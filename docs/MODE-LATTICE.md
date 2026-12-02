@@ -111,8 +111,8 @@ accessed, only whether the owned state is allowed to exit scope
 without an explicit consume. It is per-TYPE (the attribute sits
 on struct/enum decls) where axis 1 is per-BINDING — that
 asymmetry is fine; the obligation attaches to each binding of a
-marked type at its binding site (`mcCheckBinding`,
-`internal/check/checker/mustconsume.go:119`).
+marked type at its binding site (`mc_check_binding` in
+`compiler/checker.fern`).
 
 **Why the lattice is this small** (vs OCaml's eight axes — §6):
 Fern's global laws collapse the rest. E048/E056 immutability
@@ -181,15 +181,16 @@ Surface: `fip function` / `fbip function` / graded `fip(n)` /
 `fbip(n)`, contextual modifiers (`ast.FuncDecl.Fip` ast.go:2647,
 `Fbip` ast.go:2658, `FipAllowance` ast.go:2664).
 
-Native analysis: `checkFipFunctions`
-(`internal/check/checker/checker.go:6730`), a program-level default-
-deny AST walk over each `fip`/`fbip` body. Rejected with E053:
+Analysis: `e053_diags` (`compiler/checker.fern`), a default-deny
+AST walk over each `fip`/`fbip` body. Only the self-host checker
+implements it. The Go checker of the oracle does not (#16331).
+Rejected with E053:
 array literals, f-strings and string concat, methods off the
-whitelist (`fipNonAllocMethods` = `{len}`; plus `.with(i,v)` on an
+whitelist (`len`; plus `.with(i,v)` on an
 `own` array root — the COW unique-in-place branch), calls to
 non-`fip` functions (fip may call only fip; fbip may call
 fip|fbip), indirect calls, and writes whose root is not an `own`
-param (`fipWriteAllocates`).
+param.
 
 Constructor shapes — struct / tuple literals and payload-carrying
 variant construction — are admitted in EVERY tier, `fip` included
@@ -250,18 +251,18 @@ owned counted array; `[T]` (`ast.SliceType`) is a non-owning
 (`ast.StrType`) is the borrowed view of `string`
 (docs/OWNERSHIP-TYPES-PLAN.md Phase A).
 
-Analysis: `slice_escape_diags` in `compiler/checker.fern`, and
-`checkSliceEscapes` / `checkStrEscapes` in the Go oracle's checker —
-reject `return` of a view provably reaching function-local storage: an
+Analysis: `slice_escape_diags` and `e065_diags` in
+`compiler/checker.fern` reject `return` of a view provably reaching function-local storage: an
 array literal or a locally-declared owned array for a `[T]` (E063), a
 local owned `string` for a `str` (E065). Params and receivers are
-caller-owned and safe; literals are immortal. The chase runs through
+caller-owned and safe. Literals are immortal. Only the self-host checker
+implements these rules. The Go checker of the oracle does not (#16331). The chase runs through
 calls: a callee that returns a view of one of its parameters views what
-the caller passed there (`returnViewSummaries`). It also runs into
+the caller passed there (`ViewSum`). It also runs into
 aggregates: a returned struct, tuple, array or enum (`Option` included)
 that carries a view in a field, element or payload is checked view by
 view, so `return H { xs: local[0:2] }` is E063 just as
-`return local[0:2]` is (`view_parts` / `aggregateViewRoots`).
+`return local[0:2]` is (`view_parts`).
 
 Guarantee: a borrowed view never outlives the frame that owns
 its backing store — the one place Fern needs a locality-style
@@ -280,6 +281,10 @@ above unable to follow it; refusing the capture keeps "a view is
 visible in its type" true, which is what the return chase leans
 on. Swift's `~Escapable` makes the capturing closure non-escaping
 instead; Fern has no non-escaping closure type to put it in.
+Only the self-host checker implements this rule. The Go checker of
+the oracle does not (#16331), and the `diag_e082` conformance case
+and the `e082-*` rows of `TestSelfHostCheckerCodesX86_64` are its
+second check.
 
 Lending in (#6798): an owned `T[]` argument reaching a `[T]`
 parameter is accepted and rewritten by the checker
@@ -323,19 +328,20 @@ Surface: `@must_consume` on struct/enum decls
 (`ast.StructDecl.MustConsume` ast.go:2775, enum 2818;
 docs/MUST-CONSUME.md).
 
-Native analysis: `checkMustConsume`
-(`internal/check/checker/mustconsume.go:42`), an at-least-once
-obligation walk per binding of a marked type over the rest of
-its scope (`mcSeq` mustconsume.go:153): consuming uses are call
-arguments, `return`, match/if-let/let-else destructure,
-rebinding (obligation transfers), and stores into *marked*
-containers; stores into unmarked containers (structs 338, enums
-355, arrays 367, tuples 379) and closure captures (390) launder
-the obligation — violations at the store site; loop bodies are
-opaque (mustconsume.go:27-32); overwriting an unconsumed
-binding violates (139). `own` params are exempt
-(mustconsume.go:53-55): an own-marked param declares the
-function the value's sink. E050 rejects use after consumption.
+Analysis: `must_consume_diags` and the `mc_*` functions in
+`compiler/checker.fern`. Only the self-host checker implements this
+rule. The Go checker of the oracle does not (#16331), and the
+`diag_e067_*` and `must_consume_*` conformance cases are its second
+check. The pass is an at-least-once obligation walk for each binding of
+a marked type over the rest of its scope (`mc_seq`). These uses
+consume the value: a call argument, a `return`, and a destructure in a
+match, an if-let or a let-else. A second local that takes the value, and
+a store into a *marked* container, move the obligation. A store into an unmarked struct, enum, array or tuple, and a
+closure capture, each lose the obligation, and the checker reports the
+violation at the store site. A loop body is opaque unless the loop
+always runs. An assignment to a binding that is not consumed is a
+violation. An `own` parameter is exempt: it declares the function to be
+the sink of the value. E050 rejects use after consumption.
 The sink can leave the parameter unconsumed, so this boundary does not
 prove that the resource operation occurs exactly once.
 
@@ -347,11 +353,6 @@ zero runtime cost.
 this "exactly-once obligations". As implemented E067 is
 **at-least-once**. The `own` sink exemption also prevents an
 exactly-once guarantee across that boundary.
-
-Self-host status: **ported.** `must_consume_diags` + the `mc_*`
-family (checker.fern:2798-3277; reports at 2972, 3009, 3037,
-3051, 3063, 3192, 3206), 21 `mc-*` fixtures in the unfiltered
-differential gate (MUST-CONSUME.md "Self-host parity").
 
 ## 3. Placing everything on the lattice
 
@@ -370,10 +371,10 @@ Derived placements (all existing spellings, no new ones):
 - **`[T]` / `str` view** = borrowed + frame fact; E063/E065 are
   the borrowed-escape rule.
 - **closure capture (pointer-shaped)** = borrowed, read-only;
-  E049 (checker.go:14908; self-host `e049_*`
-  checker.fern:10691-10980) rejects writes through it — a write
-  needs ≥ owned, a capture is ≤ borrowed. E049 IS a lattice
-  rule.
+  E049 (the `e049_*` functions of `compiler/checker.fern`) rejects
+  writes through it — a write needs ≥ owned, a capture is
+  ≤ borrowed. E049 IS a lattice rule. Only the self-host checker
+  implements it. The Go checker of the oracle does not (#16331).
 - **`@must_consume` type** = axis 2 applied per-type; E067.
 - **`fip`** = a function-level constraint over the same walk:
   no transition may mint a new owned heap value, all writes
@@ -549,8 +550,8 @@ What Fern's simpler world removes:
   once ≤ many is future-facing linearity on arbitrary values.
   Fern pays for it only where annotated: affine `own`
   (at-most-once, E050) plus at-least-once `@must_consume`
-  (E067), composing to exactly-once at a sink boundary
-  (mustconsume.go:46-52). Granule's ESOP 2022 distinction —
+  (E067), composing to exactly-once at a sink boundary.
+  Granule's ESOP 2022 distinction —
   uniqueness constrains a value's *past*, linearity its
   *future* — is the clean statement of why these are different
   axes (NICHE-LANGUAGE-RESEARCH.md "Granule / Clean").

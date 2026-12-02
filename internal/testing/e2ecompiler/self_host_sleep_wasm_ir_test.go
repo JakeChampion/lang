@@ -116,9 +116,11 @@ func TestSelfHostSleepWasmBinary(t *testing.T) {
 		t.Fatalf("abs stdlib root: %v", err)
 	}
 
-	const src = `function main(): i32 {
-    sleep_ms(1 as i64);
-    sleep_ns(1000 as i64);
+	const src = `import "std/clock";
+
+function main(): i32 {
+    clock.sleep_millis(1 as i64);
+    clock.sleep_nanos(1000 as i64);
     return 9;
 }
 `

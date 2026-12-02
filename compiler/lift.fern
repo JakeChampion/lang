@@ -2,6 +2,7 @@ import "./deferlower";
 import "./viewerase";
 import "./ast";
 import "./parser";
+import "./astbuild";
 import "./returninfer";
 import "./defaultargs";
 import "./util";
@@ -20,7 +21,7 @@ function fn_param_decl(name: string, tys: string[], ret: string): ast.ParamDecl 
   return decltypes.fn_param_decl(name, tys, ret);
 }
 
-pub function fn_param_from_func(name: string, f: parser.FuncDecl, skip: i32): ast.ParamDecl {
+pub function fn_param_from_func(name: string, f: ast.FuncDecl, skip: i32): ast.ParamDecl {
   let tys: string[] = [];
   for i in skip..f.params.len() {
     let ty = nested_fn_spelling(f.params[i].type_name, f.params[i].fn_ret, f.params[i].fn_param_types);
@@ -43,7 +44,7 @@ pub function fn_spelling_of(p: ast.ParamDecl): string {
   return "(" + p.fn_param_types.join(",") + ") => " + p.fn_ret;
 }
 
-function fn_local_spelling_for(v: ast.StmtVar, funcs: parser.FuncDecl[]): string {
+function fn_local_spelling_for(v: ast.StmtVar, funcs: ast.FuncDecl[]): string {
   if (fn_param_from_spelling("", v.type_name).type_name == "fn") {
     return "";
   }
@@ -77,41 +78,41 @@ function fn_local_spelling_for(v: ast.StmtVar, funcs: parser.FuncDecl[]): string
   }
 }
 
-function stamp_fn_local_types(funcs: parser.FuncDecl[]): parser.FuncDecl[] {
-  let out: parser.FuncDecl[] = [];
+function stamp_fn_local_types(funcs: ast.FuncDecl[]): ast.FuncDecl[] {
+  let out: ast.FuncDecl[] = [];
   for fn in funcs {
-    out = out.append(parser.FuncDecl { ...fn, body: stamp_fn_local_types_stmts(fn.body, funcs) });
+    out = out.append(ast.FuncDecl { ...fn, body: stamp_fn_local_types_stmts(fn.body, funcs) });
   }
   return out;
 }
 
-function stamp_fn_local_types_stmts(body: ast.Stmt[], funcs: parser.FuncDecl[]): ast.Stmt[] {
+function stamp_fn_local_types_stmts(body: ast.Stmt[], funcs: ast.FuncDecl[]): ast.Stmt[] {
   let out: ast.Stmt[] = [];
   for i in 0..body.len() {
     match (body[i]) {
       ast.StmtVar(v) => {
         let sp = fn_local_spelling_for(v, funcs);
         if (sp.len() > 0) {
-          out = out.append(ast.StmtVar { ...v, type_name: sp });
+          out = out.append(ast.StmtVar(ast.StmtVar { ...v, type_name: sp }));
         } else {
           out = out.append(body[i]);
         }
       },
       ast.StmtIf(f) => {
-        out = out.append(ast.StmtIf { ...f, then_body: stamp_fn_local_types_stmts(f.then_body, funcs), else_body: stamp_fn_local_types_stmts(f.else_body, funcs) });
+        out = out.append(ast.StmtIf(ast.StmtIf { ...f, then_body: stamp_fn_local_types_stmts(f.then_body, funcs), else_body: stamp_fn_local_types_stmts(f.else_body, funcs) }));
       },
       ast.StmtWhile(w) => {
-        out = out.append(ast.StmtWhile { ...w, body: stamp_fn_local_types_stmts(w.body, funcs) });
+        out = out.append(ast.StmtWhile(ast.StmtWhile { ...w, body: stamp_fn_local_types_stmts(w.body, funcs) }));
       },
       ast.StmtFor(fr) => {
-        out = out.append(ast.StmtFor { ...fr, body: stamp_fn_local_types_stmts(fr.body, funcs) });
+        out = out.append(ast.StmtFor(ast.StmtFor { ...fr, body: stamp_fn_local_types_stmts(fr.body, funcs) }));
       },
       ast.StmtMatch(m) => {
         let na: ast.MatchArm[] = [];
         for arm in m.arms {
           na = na.append(ast.MatchArm { ...arm, body: stamp_fn_local_types_stmts(arm.body, funcs) });
         }
-        out = out.append(ast.StmtMatch { ...m, arms: na });
+        out = out.append(ast.StmtMatch(ast.StmtMatch { ...m, arms: na }));
       },
       _ => {
         out = out.append(body[i]);
@@ -125,7 +126,7 @@ pub function fn_param_from_spelling(name: string, sp: string): ast.ParamDecl {
   return decltypes.fn_param_from_spelling(name, sp);
 }
 
-pub struct LiftAcc { funcs: parser.FuncDecl[], counter: i32 }
+pub struct LiftAcc { funcs: ast.FuncDecl[], counter: i32 }
 
 struct LiftExpr { expr: ast.Expr, acc: LiftAcc }
 
@@ -137,7 +138,7 @@ function lift_call_arg(e: ast.Expr, acc: LiftAcc, gfns: string[]): LiftExpr {
       if (irtables.lambda_has_no_captures(lam, gfns)) {
         let nm = parser.lambda_name(acc.counter);
         let tp: string[] = [];
-        let nf = parser.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: tp, params: lam.params, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false };
+        let nf = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: tp, params: lam.params, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false };
         let nacc = LiftAcc { funcs: acc.funcs.append(nf), counter: acc.counter + 1 };
         return LiftExpr { expr: ast.ExprIdent { name: nm, line: 0, col: 0, ty: "", builtin: false }, acc: nacc };
       }
@@ -178,11 +179,11 @@ function lift_capturing_iife(c: ast.ExprCall, lam: ast.ExprLambda, acc: LiftAcc,
     if (cp.type_name.len() == 0) {
       return declined;
     }
-    params = params.append(ast.ParamDecl { ...cp, own: false, send: false, has_default: false, default_value: parser.e_unknown("") });
+    params = params.append(ast.ParamDecl { ...cp, own: false, send: false, has_default: false, default_value: astbuild.e_unknown("") });
     capargs = capargs.append(ast.ExprIdent { name: cap.name, line: 0, col: 0, ty: "", builtin: false });
   }
   let nm = parser.lambda_name(acc.counter);
-  let nf = parser.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: [], params: params, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false };
+  let nf = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: [], params: params, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false };
   let a = LiftAcc { funcs: acc.funcs.append(nf), counter: acc.counter + 1 };
   let nargs: ast.Expr[] = [];
   for arg in c.args {
@@ -315,7 +316,7 @@ function lamret_slot(rn: string, value: ast.Expr, sig: RetSig, line: i32, col: i
       init = ast.ExprLambda { ...lm, ret_type: sig.fn_ret };
     }
   }
-  return ast.StmtVar { decl_id: 0, name: rn, type_name: sig.tag, init: init, line: line, col: col, fn_ret: sig.fn_ret, fn_param_types: sig.fn_ptys, destr: ast.no_destr(), header: false };
+  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: rn, type_name: sig.tag, init: init, line: line, col: col, fn_ret: sig.fn_ret, fn_param_types: sig.fn_ptys, destr: ast.no_destr(), header: false });
 }
 
 function contract_spelling(tag: string, fn_ret: string, fn_ptys: string[]): string {
@@ -439,7 +440,7 @@ function desugar_lambda_returns(body: ast.Stmt[], counter: i32, sig: RetSig): De
           let rn = "$lamret$" + util.i32_to_string(c);
           c += 1;
           out = out.append(lamret_slot(rn, r.value, sig, r.line, r.col));
-          out = out.append(ast.StmtReturn { value: ast.ExprIdent { name: rn, line: r.line, col: r.col, ty: "", builtin: false }, line: r.line, col: r.col });
+          out = out.append(ast.StmtReturn(ast.StmtReturn { value: ast.ExprIdent { name: rn, line: r.line, col: r.col, ty: "", builtin: false }, line: r.line, col: r.col }));
         } else {
           out = out.append(body[i]);
         }
@@ -449,17 +450,17 @@ function desugar_lambda_returns(body: ast.Stmt[], counter: i32, sig: RetSig): De
         c = td.counter;
         let ed = desugar_lambda_returns(f.else_body, c, sig);
         c = ed.counter;
-        out = out.append(ast.StmtIf { ...f, cond: f.cond, then_body: td.body, else_body: ed.body });
+        out = out.append(ast.StmtIf(ast.StmtIf { ...f, cond: f.cond, then_body: td.body, else_body: ed.body }));
       },
       ast.StmtWhile(w) => {
         let wd = desugar_lambda_returns(w.body, c, sig);
         c = wd.counter;
-        out = out.append(ast.StmtWhile { cond: w.cond, body: wd.body, label: w.label, line: 0, is_loop: w.is_loop });
+        out = out.append(ast.StmtWhile(ast.StmtWhile { cond: w.cond, body: wd.body, label: w.label, line: 0, is_loop: w.is_loop }));
       },
       ast.StmtFor(fo) => {
         let fod = desugar_lambda_returns(fo.body, c, sig);
         c = fod.counter;
-        out = out.append(ast.StmtFor { decl_id: fo.decl_id, var_name: fo.var_name, iter: fo.iter, body: fod.body, label: fo.label, line: 0, col: 0, destr: fo.destr });
+        out = out.append(ast.StmtFor(ast.StmtFor { decl_id: fo.decl_id, var_name: fo.var_name, iter: fo.iter, body: fod.body, label: fo.label, line: 0, col: 0, destr: fo.destr }));
       },
       ast.StmtMatch(m) => {
         let narms: ast.MatchArm[] = [];
@@ -468,7 +469,7 @@ function desugar_lambda_returns(body: ast.Stmt[], counter: i32, sig: RetSig): De
           c = ad.counter;
           narms = narms.append(ast.MatchArm { pattern: arm.pattern, body: ad.body, line: arm.line, col: arm.col, guard: arm.guard, has_guard: arm.has_guard, alt_cont: false });
         }
-        out = out.append(ast.StmtMatch { ...m, scrutinee: m.scrutinee, arms: narms });
+        out = out.append(ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: m.scrutinee, arms: narms }));
       },
       _ => {
         out = out.append(body[i]);
@@ -478,42 +479,42 @@ function desugar_lambda_returns(body: ast.Stmt[], counter: i32, sig: RetSig): De
   return DesugarRet { body: out, counter: c };
 }
 
-function desugar_lifted_lambda_returns(fd: parser.FuncDecl): parser.FuncDecl {
+function desugar_lifted_lambda_returns(fd: ast.FuncDecl): ast.FuncDecl {
   let sig = ret_sig_of(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types);
   let ldr = desugar_lambda_returns(fd.body, 0, sig);
   if (ldr.counter == 0) {
     return fd;
   }
-  return parser.FuncDecl { ...fd, body: ldr.body };
+  return ast.FuncDecl { ...fd, body: ldr.body };
 }
 
 function lift_stmt(st: ast.Stmt, acc: LiftAcc, gfns: string[]): LiftStmts {
   match (st) {
     ast.StmtReturn(r) => {
       let e = lift_call_arg(r.value, acc, gfns);
-      let ns: ast.Stmt = ast.StmtReturn { value: e.expr, line: r.line, col: r.col };
+      let ns: ast.Stmt = ast.StmtReturn(ast.StmtReturn { value: e.expr, line: r.line, col: r.col });
       return LiftStmts { stmts: [ns], acc: e.acc };
     },
     ast.StmtVar(v) => {
       let e = lift_expr_walk(v.init, acc, gfns);
-      let ns: ast.Stmt = ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: e.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header };
+      let ns: ast.Stmt = ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: e.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header });
       return LiftStmts { stmts: [ns], acc: e.acc };
     },
     ast.StmtExpr(s) => {
       let e = lift_expr_walk(s.value, acc, gfns);
-      let ns: ast.Stmt = ast.StmtExpr { value: e.expr, line: 0, op: "" };
+      let ns: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: e.expr, line: 0, op: "" });
       return LiftStmts { stmts: [ns], acc: e.acc };
     },
     ast.StmtAssign(asg) => {
       let e = lift_call_arg(asg.value, acc, gfns);
-      let ns: ast.Stmt = ast.StmtAssign { ...asg, value: e.expr };
+      let ns: ast.Stmt = ast.StmtAssign(ast.StmtAssign { ...asg, value: e.expr });
       return LiftStmts { stmts: [ns], acc: e.acc };
     },
     ast.StmtIf(f) => {
       let ce = lift_expr_walk(f.cond, acc, gfns);
       let tb = lift_stmts(f.then_body, ce.acc, gfns);
       let eb = lift_stmts(f.else_body, tb.acc, gfns);
-      let ns: ast.Stmt = ast.StmtIf { cond: ce.expr, then_body: tb.stmts, else_body: eb.stmts, line: 0, else_chained: false, sugar: parser.no_match_sugar(), origin: f.origin };
+      let ns: ast.Stmt = ast.StmtIf(ast.StmtIf { cond: ce.expr, then_body: tb.stmts, else_body: eb.stmts, line: 0, else_chained: false, sugar: astbuild.no_match_sugar(), origin: f.origin });
       return LiftStmts { stmts: [ns], acc: eb.acc };
     },
     ast.StmtMatch(m) => {
@@ -526,19 +527,19 @@ function lift_stmt(st: ast.Stmt, acc: LiftAcc, gfns: string[]): LiftStmts {
         ma = ab.acc;
         narms = narms.append(ast.MatchArm { pattern: arm.pattern, body: ab.stmts, line: arm.line, col: arm.col, guard: ge.expr, has_guard: arm.has_guard, alt_cont: false });
       }
-      let nm: ast.Stmt = ast.StmtMatch { ...m, scrutinee: se.expr, arms: narms };
+      let nm: ast.Stmt = ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: se.expr, arms: narms });
       return LiftStmts { stmts: [nm], acc: ma };
     },
     ast.StmtWhile(w) => {
       let ce = lift_expr_walk(w.cond, acc, gfns);
       let b = lift_stmts(w.body, ce.acc, gfns);
-      let ns: ast.Stmt = ast.StmtWhile { cond: ce.expr, body: b.stmts, label: w.label, line: w.line, is_loop: w.is_loop };
+      let ns: ast.Stmt = ast.StmtWhile(ast.StmtWhile { cond: ce.expr, body: b.stmts, label: w.label, line: w.line, is_loop: w.is_loop });
       return LiftStmts { stmts: [ns], acc: b.acc };
     },
     ast.StmtFor(fo) => {
       let ie = lift_expr_walk(fo.iter, acc, gfns);
       let b = lift_stmts(fo.body, ie.acc, gfns);
-      let ns: ast.Stmt = ast.StmtFor { decl_id: fo.decl_id, var_name: fo.var_name, iter: ie.expr, body: b.stmts, label: fo.label, line: fo.line, col: fo.col, destr: fo.destr };
+      let ns: ast.Stmt = ast.StmtFor(ast.StmtFor { decl_id: fo.decl_id, var_name: fo.var_name, iter: ie.expr, body: b.stmts, label: fo.label, line: fo.line, col: fo.col, destr: fo.destr });
       return LiftStmts { stmts: [ns], acc: b.acc };
     },
     _ => {
@@ -560,7 +561,7 @@ function lift_stmts(stmts: ast.Stmt[], acc: LiftAcc, gfns: string[]): LiftStmts 
   return LiftStmts { stmts: out, acc: a };
 }
 
-function lambda_captures(lam: ast.ExprLambda, fd: parser.FuncDecl): string[] {
+function lambda_captures(lam: ast.ExprLambda, fd: ast.FuncDecl): string[] {
   let names: string[] = [];
   for cap in lam.captures {
     names = names.append(cap.name);
@@ -576,20 +577,20 @@ function lambda_captures(lam: ast.ExprLambda, fd: parser.FuncDecl): string[] {
 // closure is lifted when the function has its concrete types.
 function named_tvars(t: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeErased(e) = t {
-    return typeinfo.TypeStruct { name: e.name, args: [] };
+    return typeinfo.TypeStruct(typeinfo.TypeStruct { name: e.name, args: [] });
   }
   let tv = checker.tvar_name(t);
   if (tv.len() > 0) {
-    return typeinfo.TypeStruct { name: tv, args: [] };
+    return typeinfo.TypeStruct(typeinfo.TypeStruct { name: tv, args: [] });
   }
   if let typeinfo.TypeArray(a) = t {
-    return typeinfo.TypeArray { ...a, elem: named_tvars(a.elem) };
+    return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: named_tvars(a.elem) });
   }
   if let typeinfo.TypeTuple(p) = t {
-    return typeinfo.TypeTuple { elements: named_tvars_each(p.elements) };
+    return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: named_tvars_each(p.elements) });
   }
   if let typeinfo.TypeFunc(f) = t {
-    return typeinfo.TypeFunc { ...f, param_types: named_tvars_each(f.param_types), ret_type: named_tvars(f.ret_type) };
+    return typeinfo.TypeFunc(typeinfo.TypeFunc { ...f, param_types: named_tvars_each(f.param_types), ret_type: named_tvars(f.ret_type) });
   }
   return t;
 }
@@ -810,7 +811,7 @@ function occurrences(names: string[], name: string): i32 {
   return n;
 }
 
-function lifted_fn(lam: ast.ExprLambda, fd: parser.FuncDecl, lname: string): Option[parser.FuncDecl] {
+function lifted_fn(lam: ast.ExprLambda, fd: ast.FuncDecl, lname: string): Option[ast.FuncDecl] {
   let lparams: ast.ParamDecl[] = [];
   for pj in 0..lam.params.len() {
     lparams = lparams.append(lam.params[pj]);
@@ -820,21 +821,21 @@ function lifted_fn(lam: ast.ExprLambda, fd: parser.FuncDecl, lname: string): Opt
     if (lcp.type_name.len() == 0) {
       return None;
     }
-    lparams = lparams.append(ast.ParamDecl { ...lcp, own: false, send: false, has_default: false, default_value: parser.e_unknown("") });
+    lparams = lparams.append(ast.ParamDecl { ...lcp, own: false, send: false, has_default: false, default_value: astbuild.e_unknown("") });
   }
   let notp: string[] = [];
   let lbody = lam.body;
   if (lam.origin == ast.ORIGIN_NESTED_FN) {
     lbody = desugar_lambda_returns(lbody, 0, ret_sig_of(lam.ret_type, lam.ret_fn_ret, lam.ret_fn_param_types)).body;
   }
-  return Some(parser.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: lname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: lparams, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lbody, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false });
+  return Some(ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: lname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: lparams, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lbody, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false });
 }
 
 // Lifts the closure bound at idx to a function when each use of its name
 // after the binding is a call. The calls then name the function and pass the
 // captures. A binding statement of the name or of a capture ends the calls
 // that change, and only the statements that read the name change.
-function lift_binding_at(own lb: LiftBody, idx: i32, fname: string, lam: ast.ExprLambda, fd: parser.FuncDecl, prefix: string, own acc: LiftAcc): LiftStep {
+function lift_binding_at(own lb: LiftBody, idx: i32, fname: string, lam: ast.ExprLambda, fd: ast.FuncDecl, prefix: string, own acc: LiftAcc): LiftStep {
   lb = ready_body(settled(lb));
   let k = lb.keys.find(fname);
   if (lb.assigns.has(fname) || lb.bound[k] != 1) {
@@ -935,13 +936,13 @@ function with_nested_bodies(st: ast.Stmt, changed: boolean[], bodies: ast.Stmt[]
       if (!changed[0]) {
         return st;
       }
-      return ast.StmtWhile { cond: w.cond, body: bodies[0], label: w.label, line: 0, is_loop: w.is_loop };
+      return ast.StmtWhile(ast.StmtWhile { cond: w.cond, body: bodies[0], label: w.label, line: 0, is_loop: w.is_loop });
     },
     ast.StmtFor(fr) => {
       if (!changed[0]) {
         return st;
       }
-      return ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fr.iter, body: bodies[0], label: fr.label, line: 0, col: 0, destr: fr.destr };
+      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fr.iter, body: bodies[0], label: fr.label, line: 0, col: 0, destr: fr.destr });
     },
     ast.StmtIf(f) => {
       let then_body = f.then_body;
@@ -952,7 +953,7 @@ function with_nested_bodies(st: ast.Stmt, changed: boolean[], bodies: ast.Stmt[]
       if (changed[1]) {
         else_body = bodies[1];
       }
-      return ast.StmtIf { ...f, cond: f.cond, then_body: then_body, else_body: else_body };
+      return ast.StmtIf(ast.StmtIf { ...f, cond: f.cond, then_body: then_body, else_body: else_body });
     },
     ast.StmtMatch(mm) => {
       let narms: ast.MatchArm[] = [];
@@ -963,7 +964,7 @@ function with_nested_bodies(st: ast.Stmt, changed: boolean[], bodies: ast.Stmt[]
           narms = narms.append(mm.arms[q]);
         }
       }
-      return ast.StmtMatch { ...mm, scrutinee: mm.scrutinee, arms: narms };
+      return ast.StmtMatch(ast.StmtMatch { ...mm, scrutinee: mm.scrutinee, arms: narms });
     },
     _ => {
       return st;
@@ -973,7 +974,7 @@ function with_nested_bodies(st: ast.Stmt, changed: boolean[], bodies: ast.Stmt[]
 
 // One lift: the first binding, in the order of the statements, that can
 // lift now.
-function lift_step(own lb: LiftBody, fd: parser.FuncDecl, prefix: string, own acc: LiftAcc): LiftStep {
+function lift_step(own lb: LiftBody, fd: ast.FuncDecl, prefix: string, own acc: LiftAcc): LiftStep {
   let k = 0;
   while (k < lb.failed.len()) {
     let j = lb.failed[k];
@@ -1039,7 +1040,7 @@ function lift_step(own lb: LiftBody, fd: parser.FuncDecl, prefix: string, own ac
 
 // Lifts each closure binding of body that can lift, as repeated single lifts
 // from the first statement would.
-function closure_lift_all(body: ast.Stmt[], fd: parser.FuncDecl, prefix: string, own acc: LiftAcc): ClosureLift {
+function closure_lift_all(body: ast.Stmt[], fd: ast.FuncDecl, prefix: string, own acc: LiftAcc): ClosureLift {
   let lb = lift_body(body);
   let more = true;
   while (more) {
@@ -1055,7 +1056,7 @@ function cap_slot_ok(t: string): boolean {
   return t.len() > 0 && !is_wide_cap_type(t);
 }
 
-function make_clo_func(lam: ast.ExprLambda, cloname: string, fd: parser.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): Option[parser.FuncDecl] {
+function make_clo_func(lam: ast.ExprLambda, cloname: string, fd: ast.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): Option[ast.FuncDecl] {
   let caps = lambda_captures(lam, fd);
   if (caps.len() == 0) {
     return None;
@@ -1075,34 +1076,34 @@ function make_clo_func(lam: ast.ExprLambda, cloname: string, fd: parser.FuncDecl
     }
     ctys = ctys.append(cty);
   }
-  let ps: ast.ParamDecl[] = [ast.ParamDecl { name: "__env", type_name: "i32[]", own: false, send: false, has_default: false, default_value: parser.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+  let ps: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "__env", type_name: "i32[]", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
   for pj in 0..lam.params.len() {
     ps = ps.append(lam.params[pj]);
   }
   let bd: ast.Stmt[] = [];
   for cj in 0..caps.len() {
     let env: ast.Expr = ast.ExprIdent { name: "__env", line: 0, col: 0, ty: "", builtin: false };
-    let at: ast.Expr = parser.e_number(util.i32_to_string(1 + cj), "", false);
+    let at: ast.Expr = astbuild.e_number(util.i32_to_string(1 + cj), "", false);
     let read: ast.Expr = ast.ExprIndex { array: env, index: at, unchecked: false, ty: "", line: 0, col: 0 };
     // The body of a `once` lambda takes its captures out of the environment.
     if (lam.once) {
       read = ast.ExprCall { callee: ast.ExprIdent { name: "__env_take", line: 0, col: 0, ty: "", builtin: true }, args: [env, at], line: 0, col: 0, type_args: [], ty: ctys[cj] };
     }
-    bd = bd.append(ast.StmtVar { decl_id: 0, name: caps[cj], type_name: ctys[cj], init: read, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false });
+    bd = bd.append(ast.StmtVar(ast.StmtVar { decl_id: 0, name: caps[cj], type_name: ctys[cj], init: read, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false }));
   }
   for bk in 0..lam.body.len() {
     bd = bd.append(lam.body[bk]);
   }
   let notp: string[] = [];
-  let clo = parser.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: cloname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: lam.ret_own, ret_type: lam.ret_type, body: bd, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: fd.module, impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false };
+  let clo = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: cloname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: lam.ret_own, ret_type: lam.ret_type, body: bd, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: fd.module, impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false };
   return Some(clo);
 }
 
-struct InlineCloRes { expr: ast.Expr, funcs: parser.FuncDecl[], counter: i32 }
+struct InlineCloRes { expr: ast.Expr, funcs: ast.FuncDecl[], counter: i32 }
 
-struct InlineCloAcc { funcs: parser.FuncDecl[], counter: i32 }
+struct InlineCloAcc { funcs: ast.FuncDecl[], counter: i32 }
 
-function try_inline_closure(lam: ast.ExprLambda, fd: parser.FuncDecl, funcs: parser.FuncDecl[], counter: i32, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): InlineCloRes {
+function try_inline_closure(lam: ast.ExprLambda, fd: ast.FuncDecl, funcs: ast.FuncDecl[], counter: i32, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): InlineCloRes {
   let caps = lambda_captures(lam, fd);
   if (caps.len() == 0) {
     return InlineCloRes { expr: ast.ExprLambda { ...lam, body: lam.body }, funcs: funcs, counter: counter };
@@ -1119,45 +1120,45 @@ function try_inline_closure(lam: ast.ExprLambda, fd: parser.FuncDecl, funcs: par
   return InlineCloRes { expr: ast.ExprLambda { ...lam, body: lam.body }, funcs: funcs, counter: counter };
 }
 
-function make_wrap_lambda_func(lam: ast.ExprLambda, wrapname: string): parser.FuncDecl {
-  let ps: ast.ParamDecl[] = [ast.ParamDecl { name: "__env", type_name: "i32[]", own: false, send: false, has_default: false, default_value: parser.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+function make_wrap_lambda_func(lam: ast.ExprLambda, wrapname: string): ast.FuncDecl {
+  let ps: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "__env", type_name: "i32[]", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
   for pj in 0..lam.params.len() {
     ps = ps.append(lam.params[pj]);
   }
   let notp: string[] = [];
-  return parser.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: wrapname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: wrapname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false };
 }
 
-function make_wrap_named_func(fnname: string, wrapname: string, mfuncs: MFuncs): Option[parser.FuncDecl] {
+function make_wrap_named_func(fnname: string, wrapname: string, mfuncs: MFuncs): Option[ast.FuncDecl] {
   let fi = first_free_decl(mfuncs, fnname, false);
   if (fi < 0) {
     return None;
   }
   let tgt = mfuncs.decls[fi];
-  let ps: ast.ParamDecl[] = [ast.ParamDecl { name: "__env", type_name: "i32[]", own: false, send: false, has_default: false, default_value: parser.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+  let ps: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "__env", type_name: "i32[]", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
   let args: ast.Expr[] = [];
   for pj in 0..tgt.params.len() {
     ps = ps.append(tgt.params[pj]);
     args = args.append(ast.ExprIdent { name: tgt.params[pj].name, line: 0, col: 0, ty: "", builtin: false });
   }
   let call: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: fnname, line: 0, col: 0, ty: "", builtin: false }, args: args, line: 0, col: 0, type_args: [], ty: "" };
-  let body: ast.Stmt = ast.StmtReturn { value: call, line: 0, col: 0 };
+  let body: ast.Stmt = ast.StmtReturn(ast.StmtReturn { value: call, line: 0, col: 0 });
   if (tgt.ret_type == "void") {
-    body = ast.StmtExpr { value: call, line: 0, op: "" };
+    body = ast.StmtExpr(ast.StmtExpr { value: call, line: 0, op: "" });
   }
   let bd: ast.Stmt[] = [body];
   let notp: string[] = [];
-  return Some(parser.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: wrapname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: tgt.ret_own, ret_type: tgt.ret_type, body: bd, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: tgt.ret_fn_ret, ret_fn_param_types: tgt.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false });
+  return Some(ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: wrapname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: tgt.ret_own, ret_type: tgt.ret_type, body: bd, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: tgt.ret_fn_ret, ret_fn_param_types: tgt.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false });
 }
 
-function named_wrap_name(fnname: string, fd: parser.FuncDecl, counter: i32, mfuncs: MFuncs): string {
+function named_wrap_name(fnname: string, fd: ast.FuncDecl, counter: i32, mfuncs: MFuncs): string {
   if (irtables.sig_reg_has_exact(mfuncs.local, fnname)) {
     return fnname + "$wrap";
   }
   return parser.decl_key(fd) + "$wrap" + util.i32_to_string(counter);
 }
 
-function with_hoisted(funcs: parser.FuncDecl[], f: parser.FuncDecl): parser.FuncDecl[] {
+function with_hoisted(funcs: ast.FuncDecl[], f: ast.FuncDecl): ast.FuncDecl[] {
   for g in funcs {
     if (g.name == f.name) {
       return funcs;
@@ -1166,7 +1167,7 @@ function with_hoisted(funcs: parser.FuncDecl[], f: parser.FuncDecl): parser.Func
   return funcs.append(f);
 }
 
-function try_fn_field_value(e: ast.Expr, fd: parser.FuncDecl, vars: VarDecls, funcs: parser.FuncDecl[], counter: i32, gfns: string[], mfuncs: MFuncs, structs: irtables.StructTab): InlineCloRes {
+function try_fn_field_value(e: ast.Expr, fd: ast.FuncDecl, vars: VarDecls, funcs: ast.FuncDecl[], counter: i32, gfns: string[], mfuncs: MFuncs, structs: irtables.StructTab): InlineCloRes {
   match (e) {
     ast.ExprLambda(lam) => {
       let caps = lambda_captures(lam, fd);
@@ -1249,7 +1250,7 @@ function try_fn_field_value(e: ast.Expr, fd: parser.FuncDecl, vars: VarDecls, fu
   }
 }
 
-function iife_arms_all_boxable(stmts: ast.Stmt[], fd: parser.FuncDecl, mfuncs: MFuncs): boolean {
+function iife_arms_all_boxable(stmts: ast.Stmt[], fd: ast.FuncDecl, mfuncs: MFuncs): boolean {
   match (iife_arm_values_boxable(stmts, 0, fd, mfuncs)) {
     Some(n) => {
       return n > 0;
@@ -1260,15 +1261,15 @@ function iife_arms_all_boxable(stmts: ast.Stmt[], fd: parser.FuncDecl, mfuncs: M
   }
 }
 
-function iife_scope_fd(fd: parser.FuncDecl, body: ast.Stmt[]): parser.FuncDecl {
+function iife_scope_fd(fd: ast.FuncDecl, body: ast.Stmt[]): ast.FuncDecl {
   let nb = fd.body;
   for i in 0..body.len() {
     nb = nb.append(body[i]);
   }
-  return parser.FuncDecl { ...fd, body: nb };
+  return ast.FuncDecl { ...fd, body: nb };
 }
 
-function iife_arm_values_boxable(stmts: ast.Stmt[], seen: i32, fd: parser.FuncDecl, mfuncs: MFuncs): Option[i32] {
+function iife_arm_values_boxable(stmts: ast.Stmt[], seen: i32, fd: ast.FuncDecl, mfuncs: MFuncs): Option[i32] {
   let n = seen;
   for stmt in stmts {
     match (stmt) {
@@ -1335,7 +1336,7 @@ function iife_arm_values_boxable(stmts: ast.Stmt[], seen: i32, fd: parser.FuncDe
   return Some(n);
 }
 
-function passthrough_call_boxable(rc: ast.ExprCall, callee: string, fd: parser.FuncDecl, mfuncs: MFuncs): boolean {
+function passthrough_call_boxable(rc: ast.ExprCall, callee: string, fd: ast.FuncDecl, mfuncs: MFuncs): boolean {
   let found = false;
   for i in 0..rc.args.len() {
     if (lift_callee_is_typevar_passthrough(mfuncs, callee, i)) {
@@ -1386,7 +1387,7 @@ function arg_names_local_fn_value(arg: ast.Expr, mfuncs: MFuncs): boolean {
   return false;
 }
 
-function passthrough_arg_boxable(arg: ast.Expr, fd: parser.FuncDecl, mfuncs: MFuncs): boolean {
+function passthrough_arg_boxable(arg: ast.Expr, fd: ast.FuncDecl, mfuncs: MFuncs): boolean {
   match (arg) {
     ast.ExprLambda(_) => {
       return true;
@@ -1504,7 +1505,7 @@ function iife_arms_all_marked(stmts: ast.Stmt[], mfuncs: MFuncs): boolean {
   return true;
 }
 
-function lift_iife_body(stmts: ast.Stmt[], fd: parser.FuncDecl, vars: VarDecls, funcs: parser.FuncDecl[], counter: i32, gfns: string[], mfuncs: MFuncs, structs: irtables.StructTab): (ast.Stmt[], InlineCloAcc) {
+function lift_iife_body(stmts: ast.Stmt[], fd: ast.FuncDecl, vars: VarDecls, funcs: ast.FuncDecl[], counter: i32, gfns: string[], mfuncs: MFuncs, structs: irtables.StructTab): (ast.Stmt[], InlineCloAcc) {
   let scope = iife_scope_fd(fd, stmts);
   let scope_vars = iife_scope_vars(vars, stmts);
   let cl = closure_lift_all(stmts, scope, parser.decl_key(scope) + "$direct", LiftAcc { funcs: funcs, counter: counter });
@@ -1536,7 +1537,7 @@ function lift_iife_body(stmts: ast.Stmt[], fd: parser.FuncDecl, vars: VarDecls, 
           ct = aba.counter;
           narms = narms.append(ast.MatchArm { ...arm, guard: ng, body: abs });
         }
-        return (ast.StmtMatch { ...mm, scrutinee: sr.expr, arms: narms }, InlineCloAcc { funcs: fs, counter: ct }, true);
+        return (ast.StmtMatch(ast.StmtMatch { ...mm, scrutinee: sr.expr, arms: narms }), InlineCloAcc { funcs: fs, counter: ct }, true);
       },
       ast.StmtVar(_) => {
         return ilc_stmt_at(s, a, scope, scope_vars, gfns, structs, mfuncs);
@@ -1577,7 +1578,7 @@ function ilc_keep_expr(x: ast.Expr, a: InlineCloAcc): (ast.Expr, InlineCloAcc, b
   return (x, a, true);
 }
 
-function lift_iife_arm_values(stmts: ast.Stmt[], fd: parser.FuncDecl, vars: VarDecls, funcs: parser.FuncDecl[], counter: i32, gfns: string[], mfuncs: MFuncs, structs: irtables.StructTab): (ast.Stmt[], InlineCloAcc) {
+function lift_iife_arm_values(stmts: ast.Stmt[], fd: ast.FuncDecl, vars: VarDecls, funcs: ast.FuncDecl[], counter: i32, gfns: string[], mfuncs: MFuncs, structs: irtables.StructTab): (ast.Stmt[], InlineCloAcc) {
   function vs(s: ast.Stmt, a: InlineCloAcc): (ast.Stmt, InlineCloAcc, boolean) {
     match (s) {
       ast.StmtReturn(r) => {
@@ -1590,7 +1591,7 @@ function lift_iife_arm_values(stmts: ast.Stmt[], fd: parser.FuncDecl, vars: VarD
           return (s, a, true);
         }
         let vr = lift_inline_closures_expr(r.value, fd, vars, a.funcs, a.counter, gfns, structs, mfuncs);
-        return (ast.StmtReturn { value: vr.expr, line: r.line, col: r.col }, InlineCloAcc { funcs: vr.funcs, counter: vr.counter }, true);
+        return (ast.StmtReturn(ast.StmtReturn { value: vr.expr, line: r.line, col: r.col }), InlineCloAcc { funcs: vr.funcs, counter: vr.counter }, true);
       },
       ast.StmtIf(_) => {
         return (s, a, false);
@@ -1605,7 +1606,7 @@ function lift_iife_arm_values(stmts: ast.Stmt[], fd: parser.FuncDecl, vars: VarD
           ct = aba.counter;
           narms = narms.append(ast.MatchArm { ...arm, body: abs });
         }
-        return (ast.StmtMatch { ...mm, arms: narms }, InlineCloAcc { funcs: fs, counter: ct }, true);
+        return (ast.StmtMatch(ast.StmtMatch { ...mm, arms: narms }), InlineCloAcc { funcs: fs, counter: ct }, true);
       },
       ast.StmtVar(_) => {
         return (s, a, true);
@@ -1639,12 +1640,12 @@ function lift_iife_arm_values(stmts: ast.Stmt[], fd: parser.FuncDecl, vars: VarD
   return astwalk.map_stmts_where(stmts, InlineCloAcc { funcs: funcs, counter: counter }, vs, ilc_keep_expr, astwalk.descend_all);
 }
 
-function box_iife_arm_values(stmts: ast.Stmt[], fd: parser.FuncDecl, vars: VarDecls, funcs: parser.FuncDecl[], counter: i32, gfns: string[], mfuncs: MFuncs, structs: irtables.StructTab): (ast.Stmt[], InlineCloAcc) {
+function box_iife_arm_values(stmts: ast.Stmt[], fd: ast.FuncDecl, vars: VarDecls, funcs: ast.FuncDecl[], counter: i32, gfns: string[], mfuncs: MFuncs, structs: irtables.StructTab): (ast.Stmt[], InlineCloAcc) {
   function vs(s: ast.Stmt, a: InlineCloAcc): (ast.Stmt, InlineCloAcc, boolean) {
     match (s) {
       ast.StmtReturn(r) => {
         let vr = try_fn_field_value(r.value, fd, vars, a.funcs, a.counter, gfns, mfuncs, structs);
-        return (ast.StmtReturn { value: vr.expr, line: r.line, col: r.col }, InlineCloAcc { funcs: vr.funcs, counter: vr.counter }, true);
+        return (ast.StmtReturn(ast.StmtReturn { value: vr.expr, line: r.line, col: r.col }), InlineCloAcc { funcs: vr.funcs, counter: vr.counter }, true);
       },
       ast.StmtIf(_) => {
         return (s, a, false);
@@ -1768,7 +1769,7 @@ function passthrough_rebuilt_with(e: ast.Expr, repl: ast.Expr, mfuncs: MFuncs): 
   }
 }
 
-function array_literal_boxes(arr: ast.ExprArray, fd: parser.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
+function array_literal_boxes(arr: ast.ExprArray, fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
   if (array_holds_fn_value(arr, mfuncs)) {
     return true;
   }
@@ -1810,7 +1811,7 @@ function array_holds_fn_value(arr: ast.ExprArray, mfuncs: MFuncs): boolean {
   return false;
 }
 
-function fd_bound_names(fd: parser.FuncDecl): string[] {
+function fd_bound_names(fd: ast.FuncDecl): string[] {
   let acc: string[] = [];
   for p in 0..fd.params.len() {
     acc = acc.append(fd.params[p].name);
@@ -1818,7 +1819,7 @@ function fd_bound_names(fd: parser.FuncDecl): string[] {
   return astwalk.collect_bound_stmts(fd.body, acc);
 }
 
-function lift_binding_param_is_fn(fd: parser.FuncDecl, vars: VarDecls, callee: string, idx: i32, mfuncs: MFuncs): boolean {
+function lift_binding_param_is_fn(fd: ast.FuncDecl, vars: VarDecls, callee: string, idx: i32, mfuncs: MFuncs): boolean {
   return binding_param_is_fn(fd, vars, callee, idx, mfuncs, 0);
 }
 
@@ -1831,7 +1832,7 @@ function typed_callee_param_is_fn(callee: ast.Expr, idx: i32): boolean {
   return signature.type_name == "fn" && spelled_param_is_fn(signature.fn_param_types, idx);
 }
 
-function named_argument_needs_box(call: ast.ExprCall, name: string, idx: i32, fd: parser.FuncDecl, vars: VarDecls, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
+function named_argument_needs_box(call: ast.ExprCall, name: string, idx: i32, fd: ast.FuncDecl, vars: VarDecls, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
   let arg = call.args[idx];
   if ((name == "Some" || name == "Ok" || name == "Err") && call.args.len() == 1 && lift_arg_is_fn_value(arg, mfuncs)) {
     return true;
@@ -1843,7 +1844,7 @@ function named_argument_needs_box(call: ast.ExprCall, name: string, idx: i32, fd
     || lift_callee_is_typevar_passthrough(mfuncs, name, idx) && lift_arg_is_fn_value(arg, mfuncs);
 }
 
-function call_argument_needs_box(call: ast.ExprCall, name: string, field: string, idx: i32, fd: parser.FuncDecl, vars: VarDecls, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
+function call_argument_needs_box(call: ast.ExprCall, name: string, field: string, idx: i32, fd: ast.FuncDecl, vars: VarDecls, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
   if (parser.is_mkclo_name(name)) {
     return false;
   }
@@ -1858,7 +1859,7 @@ function call_argument_needs_box(call: ast.ExprCall, name: string, field: string
     || lift_store_arg_is_fn_name(call.args[idx], field, idx, fd, mfuncs));
 }
 
-function binding_param_is_fn(fd: parser.FuncDecl, vars: VarDecls, callee: string, idx: i32, mfuncs: MFuncs, depth: i32): boolean {
+function binding_param_is_fn(fd: ast.FuncDecl, vars: VarDecls, callee: string, idx: i32, mfuncs: MFuncs, depth: i32): boolean {
   for p in fd.params {
     if (p.name == callee) {
       return p.type_name == "fn" && spelled_param_is_fn(p.fn_param_types, idx);
@@ -1870,7 +1871,7 @@ function binding_param_is_fn(fd: parser.FuncDecl, vars: VarDecls, callee: string
   return var_param_is_fn(vars.decls[d], fd, vars, idx, mfuncs, depth);
 }
 
-function var_param_is_fn(v: ast.StmtVar, fd: parser.FuncDecl, vars: VarDecls, idx: i32, mfuncs: MFuncs, depth: i32): boolean {
+function var_param_is_fn(v: ast.StmtVar, fd: ast.FuncDecl, vars: VarDecls, idx: i32, mfuncs: MFuncs, depth: i32): boolean {
   let ann = decltypes.fn_param_from_var(v);
   if (ann.type_name != "fn") {
     ann = fn_param_from_spelling(v.name, v.type_name);
@@ -1943,7 +1944,7 @@ function first_var_decl(vars: VarDecls, name: string): Option[i32] {
 }
 
 pub struct MFuncs {
-  decls: parser.FuncDecl[],
+  decls: ast.FuncDecl[],
   head: i32[],
   next: i32[],
   local: irtables.SigReg,
@@ -1953,7 +1954,7 @@ function mfuncs_buckets(): i32 {
   return 4093;
 }
 
-pub function mfuncs_table(decls: parser.FuncDecl[], local: irtables.SigReg): MFuncs {
+pub function mfuncs_table(decls: ast.FuncDecl[], local: irtables.SigReg): MFuncs {
   let head: i32[] = [];
   let b = 0;
   let nb = mfuncs_buckets();
@@ -2018,7 +2019,7 @@ function lift_callee_param_is_fn(mfuncs: MFuncs, callee: string, idx: i32): bool
   return false;
 }
 
-function lift_ident_is_param(fd: parser.FuncDecl, name: string): boolean {
+function lift_ident_is_param(fd: ast.FuncDecl, name: string): boolean {
   if (fd.receiver_name == name && fd.receiver_name.len() > 0) {
     return true;
   }
@@ -2091,7 +2092,7 @@ function lift_arg_is_passthrough_fn_value(arg: ast.Expr, mfuncs: MFuncs): boolea
   return false;
 }
 
-function array_elem_is_env_boxed(e: ast.Expr, fd: parser.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
+function array_elem_is_env_boxed(e: ast.Expr, fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
   match (e) {
     ast.ExprLambda(_) => {
       return true;
@@ -2139,7 +2140,7 @@ function element_store_arg(mfield: string, idx: i32): boolean {
   return idx == 1 && (mfield == "with" || mfield == "insert" || mfield == "get_or");
 }
 
-function lift_store_arg_is_fn_name(arg: ast.Expr, mfield: string, idx: i32, fd: parser.FuncDecl, mfuncs: MFuncs): boolean {
+function lift_store_arg_is_fn_name(arg: ast.Expr, mfield: string, idx: i32, fd: ast.FuncDecl, mfuncs: MFuncs): boolean {
   if (!element_store_arg(mfield, idx)) {
     return false;
   }
@@ -2155,7 +2156,7 @@ function lift_store_arg_is_fn_name(arg: ast.Expr, mfield: string, idx: i32, fd: 
   return false;
 }
 
-function iife_arms_have_unboxed_fn(stmts: ast.Stmt[], fd: parser.FuncDecl, mfuncs: MFuncs): boolean {
+function iife_arms_have_unboxed_fn(stmts: ast.Stmt[], fd: ast.FuncDecl, mfuncs: MFuncs): boolean {
   for stmt in stmts {
     match (stmt) {
       ast.StmtReturn(r) => {
@@ -2189,18 +2190,18 @@ function iife_arms_have_unboxed_fn(stmts: ast.Stmt[], fd: parser.FuncDecl, mfunc
   return false;
 }
 
-function arm_value_is_unboxed_fn(e: ast.Expr, fd: parser.FuncDecl, mfuncs: MFuncs): boolean {
+function arm_value_is_unboxed_fn(e: ast.Expr, fd: ast.FuncDecl, mfuncs: MFuncs): boolean {
   if let ast.ExprIdent(id) = e {
     return arm_names_module_fn(id.name, fd, mfuncs);
   }
   return passthrough_arg_has_lambda(e, fd, mfuncs);
 }
 
-function arm_names_module_fn(name: string, fd: parser.FuncDecl, mfuncs: MFuncs): boolean {
+function arm_names_module_fn(name: string, fd: ast.FuncDecl, mfuncs: MFuncs): boolean {
   return !lift_ident_is_param(fd, name) && lift_names_fn_value(mfuncs, name);
 }
 
-function arm_calls_fn_returning(rc: ast.ExprCall, cid: ast.ExprIdent, fd: parser.FuncDecl, mfuncs: MFuncs): boolean {
+function arm_calls_fn_returning(rc: ast.ExprCall, cid: ast.ExprIdent, fd: ast.FuncDecl, mfuncs: MFuncs): boolean {
   if (lift_ident_is_param(fd, cid.name)) {
     return calls_local_fn_returning(rc, cid, mfuncs);
   }
@@ -2211,7 +2212,7 @@ function calls_local_fn_returning(rc: ast.ExprCall, cid: ast.ExprIdent, mfuncs: 
   return rc.ty == "fn" && names_local_fn_value(cid, mfuncs);
 }
 
-function passthrough_arg_has_lambda(e: ast.Expr, fd: parser.FuncDecl, mfuncs: MFuncs): boolean {
+function passthrough_arg_has_lambda(e: ast.Expr, fd: ast.FuncDecl, mfuncs: MFuncs): boolean {
   match (e) {
     ast.ExprLambda(_) => {
       return true;
@@ -2243,7 +2244,7 @@ function is_arm_value_store(a: ast.StmtAssign): boolean {
   return parser.is_value_local_name(lexical.source_name(a.target));
 }
 
-function iife_return_holds_fn_value(v: ast.Expr, fd: parser.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
+function iife_return_holds_fn_value(v: ast.Expr, fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
   if (lift_arg_is_fn_value(v, mfuncs)) {
     return true;
   }
@@ -2263,7 +2264,7 @@ function iife_return_holds_fn_value(v: ast.Expr, fd: parser.FuncDecl, structs: i
   }
 }
 
-function iife_arms_hold_fn_value(stmts: ast.Stmt[], fd: parser.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
+function iife_arms_hold_fn_value(stmts: ast.Stmt[], fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
   for stmt in stmts {
     match (stmt) {
       ast.StmtAssign(a) => {
@@ -2297,7 +2298,7 @@ function iife_arms_hold_fn_value(stmts: ast.Stmt[], fd: parser.FuncDecl, structs
   return false;
 }
 
-function iife_arms_return_fn_array_literal(stmts: ast.Stmt[], fd: parser.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
+function iife_arms_return_fn_array_literal(stmts: ast.Stmt[], fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
   for stmt in stmts {
     match (stmt) {
       ast.StmtReturn(r) => {
@@ -2342,7 +2343,7 @@ function iife_arms_return_fn_array_literal(stmts: ast.Stmt[], fd: parser.FuncDec
   return false;
 }
 
-function box_iife_arm_array_elems(stmts: ast.Stmt[], fd: parser.FuncDecl, vars: VarDecls, funcs: parser.FuncDecl[], counter: i32, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): (ast.Stmt[], InlineCloAcc) {
+function box_iife_arm_array_elems(stmts: ast.Stmt[], fd: ast.FuncDecl, vars: VarDecls, funcs: ast.FuncDecl[], counter: i32, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): (ast.Stmt[], InlineCloAcc) {
   function vs(s: ast.Stmt, a: InlineCloAcc): (ast.Stmt, InlineCloAcc, boolean) {
     match (s) {
       ast.StmtReturn(r) => {
@@ -2413,7 +2414,7 @@ function box_iife_arm_array_elems(stmts: ast.Stmt[], fd: parser.FuncDecl, vars: 
             nv = oer.expr;
           }
         }
-        return (ast.StmtReturn { value: nv, line: r.line, col: r.col }, InlineCloAcc { funcs: fs, counter: ct }, true);
+        return (ast.StmtReturn(ast.StmtReturn { value: nv, line: r.line, col: r.col }), InlineCloAcc { funcs: fs, counter: ct }, true);
       },
       ast.StmtIf(_) => {
         return (s, a, false);
@@ -2453,7 +2454,7 @@ function box_iife_arm_array_elems(stmts: ast.Stmt[], fd: parser.FuncDecl, vars: 
   return astwalk.map_stmts_where(stmts, InlineCloAcc { funcs: funcs, counter: counter }, vs, ilc_keep_expr, astwalk.descend_all);
 }
 
-function hoist_value_iife(lam: ast.ExprLambda, fd: parser.FuncDecl, funcs: parser.FuncDecl[], counter: i32, structs: irtables.StructTab, mfuncs: MFuncs): InlineCloRes {
+function hoist_value_iife(lam: ast.ExprLambda, fd: ast.FuncDecl, funcs: ast.FuncDecl[], counter: i32, structs: irtables.StructTab, mfuncs: MFuncs): InlineCloRes {
   let caps = lambda_captures(lam, fd);
   let ps: ast.ParamDecl[] = [];
   let args: ast.Expr[] = [];
@@ -2475,12 +2476,12 @@ function hoist_value_iife(lam: ast.ExprLambda, fd: parser.FuncDecl, funcs: parse
     fnptys = armptys;
   }
   let dlr = desugar_lambda_returns(lam.body, 0, ret_sig_of("fn", fnret, fnptys));
-  let nf = parser.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: false, ret_type: "fn", body: dlr.body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: fnret, ret_fn_param_types: fnptys, is_package: false, module: fd.module, impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false };
+  let nf = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: false, ret_type: "fn", body: dlr.body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: fnret, ret_fn_param_types: fnptys, is_package: false, module: fd.module, impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false };
   let ncall: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: nm, line: 0, col: 0, ty: "", builtin: false }, args: args, line: 0, col: 0, type_args: [], ty: "" };
   return InlineCloRes { expr: ncall, funcs: funcs.append(nf), counter: counter + 1 };
 }
 
-function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: parser.FuncDecl, vars: VarDecls, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): (ast.Expr, InlineCloAcc, boolean) {
+function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: VarDecls, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): (ast.Expr, InlineCloAcc, boolean) {
   match (e) {
     ast.ExprBytes(_) => {
       return (e, acc, false);
@@ -2736,7 +2737,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: parser.FuncDecl, vars: 
   }
 }
 
-function lift_inline_closures_expr(e: ast.Expr, fd: parser.FuncDecl, vars: VarDecls, funcs: parser.FuncDecl[], counter: i32, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): InlineCloRes {
+function lift_inline_closures_expr(e: ast.Expr, fd: ast.FuncDecl, vars: VarDecls, funcs: ast.FuncDecl[], counter: i32, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): InlineCloRes {
   function ve(x: ast.Expr, a: InlineCloAcc): (ast.Expr, InlineCloAcc, boolean) {
     return ilc_expr_at(x, a, fd, vars, gfns, structs, mfuncs);
   }
@@ -2936,7 +2937,7 @@ function value_use_idents_stmt(st: ast.Stmt, own acc: string[]): string[] {
 }
 
 // The names that the hoisted IIFEs of the body capture.
-function hoisted_iife_captures(fd: parser.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): string[] {
+function hoisted_iife_captures(fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): string[] {
   function visit(e: ast.Expr, own names: string[]): string[] {
     if let ast.ExprCall(c) = e {
       if let ast.ExprLambda(il) = c.callee {
@@ -2956,7 +2957,7 @@ function hoisted_iife_captures(fd: parser.FuncDecl, structs: irtables.StructTab,
   return names;
 }
 
-function lambda_uses(fd: parser.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): LambdaUses {
+function lambda_uses(fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): LambdaUses {
   let used: string[] = [];
   for stmt in fd.body {
     used = value_use_idents_stmt(stmt, used);
@@ -2965,7 +2966,7 @@ function lambda_uses(fd: parser.FuncDecl, structs: irtables.StructTab, mfuncs: M
 }
 
 // Whether the body of fd uses the lambda bound to name as a value.
-function lambda_used_as_value(vars: VarDecls, name: string, fd: parser.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
+function lambda_used_as_value(vars: VarDecls, name: string, fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
   let uses = vars.uses.get();
   if let Some(u) = uses {
     return u.values.has(name) || u.iife.has(name);
@@ -2975,7 +2976,7 @@ function lambda_used_as_value(vars: VarDecls, name: string, fd: parser.FuncDecl,
   return made.values.has(name) || made.iife.has(name);
 }
 
-function ilc_stmt_at(st: ast.Stmt, acc: InlineCloAcc, fd: parser.FuncDecl, vars: VarDecls, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): (ast.Stmt, InlineCloAcc, boolean) {
+function ilc_stmt_at(st: ast.Stmt, acc: InlineCloAcc, fd: ast.FuncDecl, vars: VarDecls, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): (ast.Stmt, InlineCloAcc, boolean) {
   let fs = acc.funcs;
   let ct = acc.counter;
   match (st) {
@@ -2986,7 +2987,7 @@ function ilc_stmt_at(st: ast.Stmt, acc: InlineCloAcc, fd: parser.FuncDecl, vars:
             let wn = named_wrap_name(vid.name, fd, ct, mfuncs);
             if let Some(wrapped) = make_wrap_named_func(vid.name, wn, mfuncs) {
               let marker: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: parser.mkclo_name(wn), line: 0, col: 0, ty: "", builtin: false }, args: [], line: 0, col: 0, type_args: [], ty: "" };
-              return (ast.StmtVar { ...v, init: marker }, InlineCloAcc { funcs: with_hoisted(fs, wrapped), counter: ct + 1 }, true);
+              return (ast.StmtVar(ast.StmtVar { ...v, init: marker }), InlineCloAcc { funcs: with_hoisted(fs, wrapped), counter: ct + 1 }, true);
             }
           }
         },
@@ -2995,7 +2996,7 @@ function ilc_stmt_at(st: ast.Stmt, acc: InlineCloAcc, fd: parser.FuncDecl, vars:
             let lr = try_fn_field_value(v.init, fd, vars, fs, ct, gfns, mfuncs, structs);
             match (lr.expr) {
               ast.ExprCall(_) => {
-                return (ast.StmtVar { ...v, init: lr.expr }, InlineCloAcc { funcs: lr.funcs, counter: lr.counter }, true);
+                return (ast.StmtVar(ast.StmtVar { ...v, init: lr.expr }), InlineCloAcc { funcs: lr.funcs, counter: lr.counter }, true);
               },
               _ => {}
             }
@@ -3004,7 +3005,7 @@ function ilc_stmt_at(st: ast.Stmt, acc: InlineCloAcc, fd: parser.FuncDecl, vars:
         _ => {}
       }
       let er = lift_inline_closures_expr(v.init, fd, vars, fs, ct, gfns, structs, mfuncs);
-      return (ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: er.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header }, InlineCloAcc { funcs: er.funcs, counter: er.counter }, true);
+      return (ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: er.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header }), InlineCloAcc { funcs: er.funcs, counter: er.counter }, true);
     },
     ast.StmtReturn(r) => {
       let rpre = r.value;
@@ -3034,28 +3035,28 @@ function ilc_stmt_at(st: ast.Stmt, acc: InlineCloAcc, fd: parser.FuncDecl, vars:
         }
       }
       let er = lift_inline_closures_expr(rpre, fd, vars, fs, ct, gfns, structs, mfuncs);
-      return (ast.StmtReturn { value: er.expr, line: r.line, col: r.col }, InlineCloAcc { funcs: er.funcs, counter: er.counter }, true);
+      return (ast.StmtReturn(ast.StmtReturn { value: er.expr, line: r.line, col: r.col }), InlineCloAcc { funcs: er.funcs, counter: er.counter }, true);
     },
     ast.StmtExpr(es) => {
       let er = lift_inline_closures_expr(es.value, fd, vars, fs, ct, gfns, structs, mfuncs);
-      return (ast.StmtExpr { value: er.expr, line: 0, op: "" }, InlineCloAcc { funcs: er.funcs, counter: er.counter }, true);
+      return (ast.StmtExpr(ast.StmtExpr { value: er.expr, line: 0, op: "" }), InlineCloAcc { funcs: er.funcs, counter: er.counter }, true);
     },
     ast.StmtAssign(a) => {
       match (a.value) {
         ast.ExprLambda(_) => {
           let asgr = try_fn_field_value(a.value, fd, vars, fs, ct, gfns, mfuncs, structs);
-          return (ast.StmtAssign { ...a, value: asgr.expr }, InlineCloAcc { funcs: asgr.funcs, counter: asgr.counter }, true);
+          return (ast.StmtAssign(ast.StmtAssign { ...a, value: asgr.expr }), InlineCloAcc { funcs: asgr.funcs, counter: asgr.counter }, true);
         },
         ast.ExprIdent(avid) => {
           if (lift_names_fn_value(mfuncs, avid.name)) {
             let asgr2 = try_fn_field_value(a.value, fd, vars, fs, ct, gfns, mfuncs, structs);
-            return (ast.StmtAssign { ...a, value: asgr2.expr }, InlineCloAcc { funcs: asgr2.funcs, counter: asgr2.counter }, true);
+            return (ast.StmtAssign(ast.StmtAssign { ...a, value: asgr2.expr }), InlineCloAcc { funcs: asgr2.funcs, counter: asgr2.counter }, true);
           }
         },
         _ => {}
       }
       let er = lift_inline_closures_expr(a.value, fd, vars, fs, ct, gfns, structs, mfuncs);
-      return (ast.StmtAssign { ...a, value: er.expr }, InlineCloAcc { funcs: er.funcs, counter: er.counter }, true);
+      return (ast.StmtAssign(ast.StmtAssign { ...a, value: er.expr }), InlineCloAcc { funcs: er.funcs, counter: er.counter }, true);
     },
     ast.StmtDefer(_) => {
       return (st, acc, true);
@@ -3084,7 +3085,7 @@ function ilc_stmt_at(st: ast.Stmt, acc: InlineCloAcc, fd: parser.FuncDecl, vars:
   }
 }
 
-function lift_inline_closures(fd: parser.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): (ast.Stmt[], parser.FuncDecl[]) {
+function lift_inline_closures(fd: ast.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): (ast.Stmt[], ast.FuncDecl[]) {
   let vars = var_decls_of(fd.body);
   function ve(x: ast.Expr, a: InlineCloAcc): (ast.Expr, InlineCloAcc, boolean) {
     return ilc_expr_at(x, a, fd, vars, gfns, structs, mfuncs);
@@ -3321,16 +3322,16 @@ function wcaps_join(a: WCaps, b: WCaps): WCaps {
 
 function wcap_cell_decl(c: string, ty: string): ast.Stmt {
   let src: ast.Expr = ast.ExprIdent { name: c, line: 0, col: 0, ty: "", builtin: false };
-  return ast.StmtVar { decl_id: 0, name: wcap_cell_name(c), type_name: ty + "[]", init: ast.ExprArray { elements: [src], elem_ty: ty, line: 0, col: 0 }, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false };
+  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: wcap_cell_name(c), type_name: ty + "[]", init: ast.ExprArray { elements: [src], elem_ty: ty, line: 0, col: 0 }, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false });
 }
 
 function wcap_cell_read(c: string, ty: string): ast.Stmt {
   let cell: ast.Expr = ast.ExprIdent { name: wcap_cell_name(c), line: 0, col: 0, ty: "", builtin: false };
   let idx: ast.Expr = ast.ExprIndex { array: cell, index: ast.ExprNumber { text: "0", suffix: "", raw: "", is_float: false, bits: 0, line: 0, col: 0 }, unchecked: false, ty: "", line: 0, col: 0 };
-  return ast.StmtVar { decl_id: 0, name: c, type_name: ty, init: idx, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false };
+  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: c, type_name: ty, init: idx, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false });
 }
 
-function wcap_expr(e: ast.Expr, fd: parser.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs, acc: WCaps, atargets: string[]): WCapExpr {
+function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs, acc: WCaps, atargets: string[]): WCapExpr {
   match (e) {
     ast.ExprLambda(lm) => {
       let mine = WCaps { names: [], types: [] };
@@ -3361,7 +3362,7 @@ function wcap_expr(e: ast.Expr, fd: parser.FuncDecl, gfns: string[], structs: ir
       let typed_caps: ast.TypedBinding[] = [];
       for cap in lm.captures {
         if (util.has_str(mine.names, cap.name)) {
-          typed_caps = typed_caps.append(ast.TypedBinding { name: wcap_cell_name(cap.name), ty: typeinfo.TypeArray { elem: cap.ty, view: false } });
+          typed_caps = typed_caps.append(ast.TypedBinding { name: wcap_cell_name(cap.name), ty: typeinfo.TypeArray(typeinfo.TypeArray { elem: cap.ty, view: false }) });
         } else {
           typed_caps = typed_caps.append(cap);
         }
@@ -3488,39 +3489,39 @@ function wcap_expr(e: ast.Expr, fd: parser.FuncDecl, gfns: string[], structs: ir
   }
 }
 
-function wcap_stmt(st: ast.Stmt, fd: parser.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs, acc: WCaps, atargets: string[]): WCapStmt {
+function wcap_stmt(st: ast.Stmt, fd: ast.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs, acc: WCaps, atargets: string[]): WCapStmt {
   match (st) {
     ast.StmtVar(v) => {
       let r = wcap_expr(v.init, fd, gfns, structs, mfuncs, acc, atargets);
-      return WCapStmt { stmt: ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: r.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header }, caps: r.caps, changed: r.changed };
+      return WCapStmt { stmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: r.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header }), caps: r.caps, changed: r.changed };
     },
     ast.StmtAssign(a) => {
       let r = wcap_expr(a.value, fd, gfns, structs, mfuncs, acc, atargets);
-      return WCapStmt { stmt: ast.StmtAssign { ...a, value: r.expr }, caps: r.caps, changed: r.changed };
+      return WCapStmt { stmt: ast.StmtAssign(ast.StmtAssign { ...a, value: r.expr }), caps: r.caps, changed: r.changed };
     },
     ast.StmtReturn(r) => {
       let rr = wcap_expr(r.value, fd, gfns, structs, mfuncs, acc, atargets);
-      return WCapStmt { stmt: ast.StmtReturn { value: rr.expr, line: r.line, col: r.col }, caps: rr.caps, changed: rr.changed };
+      return WCapStmt { stmt: ast.StmtReturn(ast.StmtReturn { value: rr.expr, line: r.line, col: r.col }), caps: rr.caps, changed: rr.changed };
     },
     ast.StmtExpr(e) => {
       let er = wcap_expr(e.value, fd, gfns, structs, mfuncs, acc, atargets);
-      return WCapStmt { stmt: ast.StmtExpr { value: er.expr, line: 0, op: "" }, caps: er.caps, changed: er.changed };
+      return WCapStmt { stmt: ast.StmtExpr(ast.StmtExpr { value: er.expr, line: 0, op: "" }), caps: er.caps, changed: er.changed };
     },
     ast.StmtIf(f) => {
       let cr = wcap_expr(f.cond, fd, gfns, structs, mfuncs, acc, atargets);
       let tb = box_wide_captures_stmts(f.then_body, fd, gfns, structs, mfuncs, atargets);
       let eb = box_wide_captures_stmts(f.else_body, fd, gfns, structs, mfuncs, atargets);
-      return WCapStmt { stmt: ast.StmtIf { cond: cr.expr, then_body: tb.stmts, else_body: eb.stmts, line: 0, else_chained: false, sugar: parser.no_match_sugar(), origin: f.origin }, caps: cr.caps, changed: cr.changed || tb.changed || eb.changed };
+      return WCapStmt { stmt: ast.StmtIf(ast.StmtIf { cond: cr.expr, then_body: tb.stmts, else_body: eb.stmts, line: 0, else_chained: false, sugar: astbuild.no_match_sugar(), origin: f.origin }), caps: cr.caps, changed: cr.changed || tb.changed || eb.changed };
     },
     ast.StmtWhile(w) => {
       let cr = wcap_expr(w.cond, fd, gfns, structs, mfuncs, acc, atargets);
       let wb = box_wide_captures_stmts(w.body, fd, gfns, structs, mfuncs, atargets);
-      return WCapStmt { stmt: ast.StmtWhile { cond: cr.expr, body: wb.stmts, label: w.label, line: w.line, is_loop: w.is_loop }, caps: cr.caps, changed: cr.changed || wb.changed };
+      return WCapStmt { stmt: ast.StmtWhile(ast.StmtWhile { cond: cr.expr, body: wb.stmts, label: w.label, line: w.line, is_loop: w.is_loop }), caps: cr.caps, changed: cr.changed || wb.changed };
     },
     ast.StmtFor(fr) => {
       let itr = wcap_expr(fr.iter, fd, gfns, structs, mfuncs, acc, atargets);
       let fb = box_wide_captures_stmts(fr.body, fd, gfns, structs, mfuncs, atargets);
-      return WCapStmt { stmt: ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: itr.expr, body: fb.stmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }, caps: itr.caps, changed: itr.changed || fb.changed };
+      return WCapStmt { stmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: itr.expr, body: fb.stmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }), caps: itr.caps, changed: itr.changed || fb.changed };
     },
     ast.StmtMatch(m) => {
       let sr = wcap_expr(m.scrutinee, fd, gfns, structs, mfuncs, acc, atargets);
@@ -3543,7 +3544,7 @@ function wcap_stmt(st: ast.Stmt, fd: parser.FuncDecl, gfns: string[], structs: i
         }
         na = na.append(ast.MatchArm { ...arm, body: ab.stmts, guard: ng });
       }
-      return WCapStmt { stmt: ast.StmtMatch { ...m, scrutinee: sr.expr, arms: na }, caps: a, changed: mchanged };
+      return WCapStmt { stmt: ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: sr.expr, arms: na }), caps: a, changed: mchanged };
     },
     _ => {
       return WCapStmt { stmt: st, caps: acc, changed: false };
@@ -3551,32 +3552,49 @@ function wcap_stmt(st: ast.Stmt, fd: parser.FuncDecl, gfns: string[], structs: i
   }
 }
 
-function wcap_stmt_needs_env_box(stmts: ast.Stmt[], i: i32, uses: ValueUses): boolean {
-  let bname = "";
-  match (stmts[i]) {
-    ast.StmtVar(v) => {
-      match (v.init) {
-        ast.ExprLambda(_) => {
-          bname = v.name;
-        },
-        _ => {}
+// Whether the lambda of each statement stays a closure. The lift takes a
+// closure binding when each later use is a call and no lambda that stays a
+// closure reads it. A lambda that stays a closure captures each name it reads,
+// its callees too.
+function stays_closure(stmts: ast.Stmt[]): boolean[] {
+  let stays: boolean[] = [];
+  for _ in stmts {
+    stays = stays.append(true);
+  }
+  if (!binds_lambda(stmts)) {
+    return stays;
+  }
+  let uses = binding_value_uses(stmts);
+  let captured: string[] = [];
+  let i = stmts.len() - 1;
+  while (i >= 0) {
+    let st = stmts[i];
+    if let ast.StmtVar(v) = st {
+      if let ast.ExprLambda(lam) = v.init {
+        if (uses.used_after(v.name, i) || util.has_str(captured, v.name)) {
+          captured = astwalk.collect_lambda_idents(lam, captured);
+        } else {
+          stays = stays.with(i, false);
+        }
+        i -= 1;
+        continue;
       }
-    },
-    _ => {}
+    }
+    for lam in astwalk.fold_stmt_pruned(st, [], astwalk.collect_lambda, astwalk.not_lambda) {
+      captured = astwalk.collect_lambda_idents(lam, captured);
+    }
+    i -= 1;
   }
-  if (bname.len() == 0) {
-    return true;
-  }
-  return uses.used_after(bname, i);
+  return stays;
 }
 
-function box_wide_captures_stmts(stmts: ast.Stmt[], fd: parser.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs, atargets: string[]): WCapBody {
+function box_wide_captures_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs, atargets: string[]): WCapBody {
   let out: ast.Stmt[] = [];
   let changed = false;
-  let uses = binding_value_uses(stmts);
+  let closures = stays_closure(stmts);
   let i = 0;
   while (i < stmts.len()) {
-    if (!wcap_stmt_needs_env_box(stmts, i, uses)) {
+    if (!closures[i]) {
       out = out.append(stmts[i]);
       i += 1;
       continue;
@@ -3596,7 +3614,7 @@ function box_wide_captures_stmts(stmts: ast.Stmt[], fd: parser.FuncDecl, gfns: s
   return WCapBody { stmts: out, changed: changed };
 }
 
-function has_wide_cap_expr(e: ast.Expr, fd: parser.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs, atargets: string[]): boolean {
+function has_wide_cap_expr(e: ast.Expr, fd: ast.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs, atargets: string[]): boolean {
   match (e) {
     ast.ExprLambda(lm) => {
       let caps = lambda_captures(lm, fd);
@@ -3686,7 +3704,7 @@ function has_wide_cap_expr(e: ast.Expr, fd: parser.FuncDecl, gfns: string[], str
   }
 }
 
-function has_wide_cap_stmt(st: ast.Stmt, fd: parser.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs, atargets: string[]): boolean {
+function has_wide_cap_stmt(st: ast.Stmt, fd: ast.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs, atargets: string[]): boolean {
   match (st) {
     ast.StmtVar(v) => {
       return has_wide_cap_expr(v.init, fd, gfns, structs, mfuncs, atargets);
@@ -3729,7 +3747,7 @@ function has_wide_cap_stmt(st: ast.Stmt, fd: parser.FuncDecl, gfns: string[], st
   }
 }
 
-function has_wide_cap_stmts(stmts: ast.Stmt[], fd: parser.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs, atargets: string[]): boolean {
+function has_wide_cap_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs, atargets: string[]): boolean {
   for stmt in stmts {
     if (has_wide_cap_stmt(stmt, fd, gfns, structs, mfuncs, atargets)) {
       return true;
@@ -3738,7 +3756,7 @@ function has_wide_cap_stmts(stmts: ast.Stmt[], fd: parser.FuncDecl, gfns: string
   return false;
 }
 
-function box_wide_captures(fd: parser.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): parser.FuncDecl {
+function box_wide_captures(fd: ast.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): ast.FuncDecl {
   let atargets = irtables.body_assign_targets(fd.body);
   if (!has_wide_cap_stmts(fd.body, fd, gfns, structs, mfuncs, atargets)) {
     return fd;
@@ -3747,10 +3765,10 @@ function box_wide_captures(fd: parser.FuncDecl, gfns: string[], structs: irtable
   if (!b.changed) {
     return fd;
   }
-  return parser.FuncDecl { ...fd, body: b.stmts };
+  return ast.FuncDecl { ...fd, body: b.stmts };
 }
 
-function box_mutated_scalar_captures(fd: parser.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): parser.FuncDecl {
+function box_mutated_scalar_captures(fd: ast.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): ast.FuncDecl {
   let otargets = irtables.capture_assign_targets(fd.body);
   let dvars = body_var_decl_names(fd.body);
   let acc = box_scan_stmts(fd.body, fd, structs, mfuncs, otargets, dvars, captureflow.root(otargets, fd.body), BoxScan { names: [], types: [] });
@@ -3775,7 +3793,7 @@ function box_mutated_scalar_captures(fd: parser.FuncDecl, gfns: string[], struct
   for st in body {
     pcells = pcells.append(st);
   }
-  return parser.FuncDecl { ...fd, body: pcells };
+  return ast.FuncDecl { ...fd, body: pcells };
 }
 
 function is_param_name(params: ast.ParamDecl[], name: string): boolean {
@@ -3824,14 +3842,13 @@ function keep_decl_site(e: ast.Expr, own sites: CaptureSites): CaptureSites {
 
 struct BoxScan { names: string[], types: string[] }
 
-function box_scan_stmts(stmts: ast.Stmt[], fd: parser.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs, otargets: string[], dvars: string[], future: captureflow.Scope, acc: BoxScan): BoxScan {
+function box_scan_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs, otargets: string[], dvars: string[], future: captureflow.Scope, acc: BoxScan): BoxScan {
   let writes = captureflow.block(stmts, future);
-  let uses = binding_value_uses(stmts);
+  let closures = stays_closure(stmts);
   let boxed = acc.names;
   let btypes = acc.types;
   for i in 0..stmts.len() {
     let lam_ok = false;
-    let bname = "";
     let lam = ast.ExprLambda { params: [], ret_own: false, ret_type: "", body: [], use_infer: false, origin: "", line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false };
     let nested: ast.ExprLambda[] = [];
     match (stmts[i]) {
@@ -3840,7 +3857,6 @@ function box_scan_stmts(stmts: ast.Stmt[], fd: parser.FuncDecl, structs: irtable
           ast.ExprLambda(l) => {
             lam = l;
             lam_ok = true;
-            bname = v.name;
           },
           _ => {
             nested = box_nested_lambdas(v.init, nested);
@@ -3899,11 +3915,7 @@ function box_scan_stmts(stmts: ast.Stmt[], fd: parser.FuncDecl, structs: irtable
       btypes = nacc.types;
     }
     if (lam_ok) {
-      let esc = true;
-      if (bname.len() > 0) {
-        esc = uses.used_after(bname, i);
-      }
-      let applied = box_apply_lambda(lam, esc, fd, structs, mfuncs, otargets, dvars, captureflow.following(writes, i, true), BoxScan { names: boxed, types: btypes });
+      let applied = box_apply_lambda(lam, closures[i], fd, structs, mfuncs, otargets, dvars, captureflow.following(writes, i, true), BoxScan { names: boxed, types: btypes });
       boxed = applied.names;
       btypes = applied.types;
     }
@@ -3911,7 +3923,7 @@ function box_scan_stmts(stmts: ast.Stmt[], fd: parser.FuncDecl, structs: irtable
   return BoxScan { names: boxed, types: btypes };
 }
 
-function box_apply_lambda(lam: ast.ExprLambda, esc: boolean, fd: parser.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs, otargets: string[], dvars: string[], future: captureflow.Scope, acc: BoxScan): BoxScan {
+function box_apply_lambda(lam: ast.ExprLambda, esc: boolean, fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs, otargets: string[], dvars: string[], future: captureflow.Scope, acc: BoxScan): BoxScan {
   let boxed = acc.names;
   let btypes = acc.types;
   let caps = lambda_captures(lam, fd);
@@ -4033,7 +4045,7 @@ function box_nested_lambdas_stmts(stmts: ast.Stmt[], acc: ast.ExprLambda[]): ast
   return out;
 }
 
-function unwrap_sole_iife_return(fd: parser.FuncDecl): parser.FuncDecl {
+function unwrap_sole_iife_return(fd: ast.FuncDecl): ast.FuncDecl {
   if (fd.body.len() != 1) {
     return fd;
   }
@@ -4049,7 +4061,7 @@ function unwrap_sole_iife_return(fd: parser.FuncDecl): parser.FuncDecl {
               if (lam.params.len() != 0) {
                 return fd;
               }
-              return parser.FuncDecl { ...fd, body: desugar_lambda_returns(lam.body, 0, ret_sig_of(lam.ret_type, lam.ret_fn_ret, lam.ret_fn_param_types)).body };
+              return ast.FuncDecl { ...fd, body: desugar_lambda_returns(lam.body, 0, ret_sig_of(lam.ret_type, lam.ret_fn_ret, lam.ret_fn_param_types)).body };
             },
             _ => {
               return fd;
@@ -4071,8 +4083,8 @@ pub function lift_lambdas(raw_mod: parser.Module): parser.Module {
   return lift_lambdas_view(raw_mod, []);
 }
 
-pub function module_sig_view(mods: parser.Module[]): parser.FuncDecl[] {
-  let view: parser.FuncDecl[] = [];
+pub function module_sig_view(mods: parser.Module[]): ast.FuncDecl[] {
+  let view: ast.FuncDecl[] = [];
   for i in 0..mods.len() {
     let f = 0;
     while (f < mods[i].funcs.len()) {
@@ -4091,7 +4103,7 @@ pub function prepare_lambda_parts(mods: parser.Module[]): parser.Module[] {
   return checker.ensure_annotated_parts(prepared);
 }
 
-pub function lift_lambdas_view(raw_mod: parser.Module, view: parser.FuncDecl[]): parser.Module {
+pub function lift_lambdas_view(raw_mod: parser.Module, view: ast.FuncDecl[]): parser.Module {
   return viewerase.erase_view_module(lift_lambdas_view_typed(raw_mod, view));
 }
 
@@ -4128,7 +4140,7 @@ function needs_lift(body: ast.Stmt[], gset: irtables.SigReg): boolean {
   return n > 0;
 }
 
-function free_fn_names(decls: parser.FuncDecl[]): string[] {
+function free_fn_names(decls: ast.FuncDecl[]): string[] {
   let names: string[] = [];
   for d in decls {
     if (d.receiver_type.len() == 0) {
@@ -4138,7 +4150,7 @@ function free_fn_names(decls: parser.FuncDecl[]): string[] {
   return names;
 }
 
-pub function lift_lambdas_view_typed(raw_mod: parser.Module, view: parser.FuncDecl[]): parser.Module {
+pub function lift_lambdas_view_typed(raw_mod: parser.Module, view: ast.FuncDecl[]): parser.Module {
   let mod = checker.ensure_annotated(defaultargs.fill_module(raw_mod));
   let sigs = mod.funcs;
   if (view.len() > 0) {
@@ -4149,16 +4161,16 @@ pub function lift_lambdas_view_typed(raw_mod: parser.Module, view: parser.FuncDe
   let gfns = free_fn_names(sigs);
   let gset = irtables.sig_reg_of(gfns);
   let acc = LiftAcc { funcs: [], counter: 0 };
-  let newfuncs: parser.FuncDecl[] = [];
+  let newfuncs: ast.FuncDecl[] = [];
   let hoisted: string[] = [];
-  let worklist: parser.FuncDecl[] = [];
+  let worklist: ast.FuncDecl[] = [];
   for wlcp in 0..mod.funcs.len() {
     let wf = mod.funcs[wlcp];
     let resolved = lexical.resolve_func(wf);
     wf = deferlower.lower_defers_func(resolved.func);
     let wdlr = desugar_lambda_returns(wf.body, 0, ret_sig_of(wf.ret_type, wf.ret_fn_ret, wf.ret_fn_param_types));
     if (wdlr.counter != 0) {
-      wf = parser.FuncDecl { ...wf, body: wdlr.body };
+      wf = ast.FuncDecl { ...wf, body: wdlr.body };
     }
     worklist = worklist.append(wf);
   }
@@ -4177,7 +4189,7 @@ pub function lift_lambdas_view_typed(raw_mod: parser.Module, view: parser.FuncDe
     let before = acc.funcs.len();
     let (ic_stmts, ic_funcs) = lift_inline_closures(fd, gfns, mstab, mf);
     if (ic_funcs.len() > 0) {
-      fd = parser.FuncDecl { ...fd, body: ic_stmts };
+      fd = ast.FuncDecl { ...fd, body: ic_stmts };
       for icf in ic_funcs {
         if (!util.has_str(hoisted, icf.name)) {
           hoisted = hoisted.append(icf.name);
@@ -4190,9 +4202,9 @@ pub function lift_lambdas_view_typed(raw_mod: parser.Module, view: parser.FuncDe
     let r = lift_stmts(cl.body, acc, irtables.gfns_visible_in(fd, gfns, gset));
     acc = r.acc;
     let nb = r.stmts;
-    newfuncs = newfuncs.append(parser.FuncDecl { ...fd, body: nb });
+    newfuncs = newfuncs.append(ast.FuncDecl { ...fd, body: nb });
     for k in before..acc.funcs.len() {
-      worklist = worklist.append(parser.FuncDecl { ...acc.funcs[k], module: fd.module });
+      worklist = worklist.append(ast.FuncDecl { ...acc.funcs[k], module: fd.module });
     }
     acc = LiftAcc { funcs: [], counter: acc.counter };
     wi += 1;

@@ -33,6 +33,7 @@ import "std/json";
 import "std/f64";
 import "./common";
 import "./live";
+import "std/clock";
 
 @derive(json.Json)
 pub struct Game {
@@ -147,7 +148,7 @@ function join(state: State, input: Input, peer: string): Result[Joined, string] 
     if (rooms.len() >= 16) {
       return Err("all game rooms are in use");
     }
-    let created = Room { id: common.token(), game: initial(input.mode != "duo"), seats: ["", ""], targets: [0.5, 0.5], clock: now_ns() };
+    let created = Room { id: common.token(), game: initial(input.mode != "duo"), seats: ["", ""], targets: [0.5, 0.5], clock: clock.unix_nanos() };
     state.rooms.set(rooms.append(created));
     room = Some(created);
   }
@@ -202,7 +203,7 @@ function reply(state: State, joined: Joined, connection: websocket.Conn, input: 
     connection.close(1008, "room expired");
     return;
   };
-  let now = now_ns();
+  let now = clock.unix_nanos();
   let targets = room.targets.with(joined.seat, input.y);
   let game = room.game;
   game = advance(game, targets[0], targets[1], (now - room.clock) as f64 / 1000000000.0);
@@ -223,7 +224,7 @@ function reply(state: State, joined: Joined, connection: websocket.Conn, input: 
   }
   store(state, Room { ...room, game: game, targets: targets, clock: now });
   state.messages.set(state.messages.get() + 1);
-  let frame = Frame { room: room.id, seat: joined.seat, players: players, game: game, tick: now / 1000000, seq: input.seq, server_us: (now_ns() - started) / 1000 };
+  let frame = Frame { room: room.id, seat: joined.seat, players: players, game: game, tick: now / 1000000, seq: input.seq, server_us: (clock.unix_nanos() - started) / 1000 };
   let sent = connection.send_text(frame.to_json());
 }
 ```
@@ -245,7 +246,7 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
   let handlers = websocket.Handlers {
     open: (connection: websocket.Conn): void => live.wake(subscription),
     message: (connection: websocket.Conn, message: websocket.Message): void => {
-      let started = now_ns();
+      let started = clock.unix_nanos();
       match (message) {
         Text(text) => {
           if (text.len() > 512) {

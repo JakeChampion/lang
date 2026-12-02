@@ -211,9 +211,9 @@ function main(): i32 {
 	t.Run("dyn_view_merged_past_source_runs", func(t *testing.T) {
 		proj := t.TempDir()
 		entry := filepath.Join(proj, "main.fern")
-		write(t, entry, `trait Size { function size(self: Self): i32; }
+		write(t, entry, `trait Size { function (self: Self) size(): i32; }
 struct P { a: str }
-impl Size for P { function size(self: P): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
+impl Size for P { function (self: P) size(): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
 function mk(n: i32): string {
     let s: string = "ab";
     let i: i32 = 0;

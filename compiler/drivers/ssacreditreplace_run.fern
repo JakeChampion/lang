@@ -77,7 +77,7 @@ function physical_mutation(f: ssa.SFunc, mode: i32): ssa.SFunc {
         changed = ssa.SInst { ...op, result: f.nvals };
       } else {
         ops = ops.append(op);
-        changed = ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: f.nvals, args: [op.result], imm: 0, str: "" };
+        changed = ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: f.nvals, args: [op.result], imm: 0, str: "", counted: false };
       }
       hits += 1;
     }
@@ -92,7 +92,7 @@ function physical_mutation(f: ssa.SFunc, mode: i32): ssa.SFunc {
 }
 
 function target_checks(target: string): void {
-  let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { child: Leaf }\n@noinline\nfunction replace(own p: Parent, child: Leaf): Parent { return Parent { ...p, child: child }; }\nfunction main(): i32 { let l = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = Parent { child: l }; return replace(p, l).child.n; }\n";
+  let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { child: Leaf }\n@noinline\nfunction replace(own p: Parent, child: Leaf): Parent { return Parent { ...p, child: child }; }\nfunction main(): i32 { let l = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = Parent { child: l }; let kept = [replace(p, l)]; return kept[0].child.n; }\n";
   let driven = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
   let subjects: irtables.LowerResult[] = [];
   let drops: irtables.LowerResult[] = [];

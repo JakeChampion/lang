@@ -17,15 +17,15 @@ func TestSelfHostImplTraitModuleIdentity(t *testing.T) {
 		name, declaration string
 		reject            bool
 	}{
-		{"chosen-module-declares-trait", "pub trait Witness { function get(self: Self): i32; }\n", false},
-		{"only-other-module-declares-trait", "pub trait Other { function other(self: Self): i32; }\n", true},
+		{"chosen-module-declares-trait", "pub trait Witness { function (self: Self) get(): i32; }\n", false},
+		{"only-other-module-declares-trait", "pub trait Other { function (self: Self) other(): i32; }\n", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			for name, source := range map[string]string{
 				"first.fern":  tc.declaration,
-				"second.fern": "pub trait Witness { function get(self: Self): i32; }\n",
-				"main.fern":   "import \"./first\" as chosen;\nimport \"./second\";\nstruct Box { v: i32 }\nimpl chosen.Witness for Box { function get(self: Self): i32 { return self.v; } }\nfunction main(): i32 { return 0; }\n",
+				"second.fern": "pub trait Witness { function (self: Self) get(): i32; }\n",
+				"main.fern":   "import \"./first\" as chosen;\nimport \"./second\";\nstruct Box { v: i32 }\nimpl chosen.Witness for Box { function (self: Self) get(): i32 { return self.v; } }\nfunction main(): i32 { return 0; }\n",
 			} {
 				if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0o644); err != nil {
 					t.Fatal(err)

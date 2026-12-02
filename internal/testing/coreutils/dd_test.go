@@ -123,12 +123,26 @@ func ddCases(t *testing.T) []invocation {
 	add("count-bytes-suffix", "if=in5000", "of=out", "bs=100", "count=2B", "status=noxfer")
 	add("count-bytes-suffix-kb", "if=in5000", "of=out", "bs=100", "count=1kB", "status=noxfer")
 	add("count-bytes-suffix-kib", "if=in5000", "of=out", "bs=100", "count=1KiB", "status=noxfer")
+	add("count-bytes-suffix-kd", "if=in5000", "of=out", "bs=100", "count=1kD", "status=noxfer")
+	add("suffix-m-is-not-one", "if=in10", "of=out", "bs=1", "count=1m", "status=noxfer")
+	add("suffix-after-a-plus-sign", "if=in10", "of=out", "bs=+k", "status=noxfer")
 	add("count-blocks-no-suffix", "if=in5000", "of=out", "bs=100", "count=1k", "status=noxfer")
 	add("count-bytes-suffix-product", "if=in5000", "of=out", "bs=100", "count=1cx7Bx2", "status=noxfer")
 	add("count-bytes-suffix-after-b", "if=in5000", "of=out", "bs=100", "count=1bB", "status=noxfer")
 	add("skip-bytes-suffix", "if=in10", "of=out", "bs=4", "skip=3B", "status=noxfer")
 	add("seek-bytes-suffix", "if=in10", "of=out", "bs=4", "seek=3B", "status=noxfer")
 	add("bytes-suffix-on-bs", "if=in10", "of=out", "bs=3B", "status=noxfer")
+	add("bs-suffix-kd", "if=in5000", "of=out", "bs=1KD", "count=2", "status=noxfer")
+	add("bs-suffix-small-kd", "if=in5000", "of=out", "bs=1kD", "count=2", "status=noxfer")
+	add("ibs-obs-suffix-kd", "if=in5000", "of=out", "ibs=1KD", "obs=2KD", "status=noxfer")
+	add("count-suffix-kd", "if=in5000", "of=out", "bs=1", "count=1KD", "status=noxfer")
+	add("skip-suffix-kd", "if=in5000", "of=out", "bs=1", "skip=1KD", "status=noxfer")
+	add("seek-suffix-kd", "if=in10", "of=out", "bs=1", "seek=1KD", "status=noxfer")
+	add("count-bytes-suffix-after-kd", "if=in5000", "of=out", "bs=100", "count=1KDB", "status=noxfer")
+	add("suffix-d-alone", "if=in10", "of=out", "bs=1D", "status=noxfer")
+	add("suffix-bd", "if=in10", "of=out", "bs=1bD", "status=noxfer")
+	add("suffix-zd", "if=in10", "of=out", "bs=1ZD", "status=noxfer")
+	add("suffix-md-is-refused", "if=in10", "of=out", "bs=1mD", "status=noxfer")
 	add("invalid-number-uppercase-c", "if=in10", "count=1C")
 	add("invalid-number-uppercase-w", "if=in10", "count=1W")
 	add("invalid-number-c-then-ib", "if=in10", "count=1ciB")
@@ -256,6 +270,10 @@ func ddCases(t *testing.T) []invocation {
 		invocation{name: "stdin-to-file", args: []string{"of=out", "bs=3", "status=noxfer"}, stdin: "abcdefghij", seedTree: ddSeed},
 		invocation{name: "stdin-nocache", args: []string{"of=out", "iflag=nocache", "status=noxfer"}, stdin: "abcdefghij", seedTree: ddSeed},
 		invocation{name: "stdin-nocache-count0", args: []string{"of=out", "iflag=nocache", "count=0", "status=noxfer"}, stdin: "abcdefghij", seedTree: ddSeed},
+		invocation{name: "stdin-is-a-directory", args: []string{"status=noxfer"}, stdinPath: "/", seedTree: ddSeed},
+		invocation{name: "stdin-is-a-directory-quietly", args: []string{"status=none"}, stdinPath: "/", seedTree: ddSeed},
+		invocation{name: "stdin-is-a-directory-fullblock", args: []string{"bs=4", "iflag=fullblock", "of=out", "status=noxfer"}, stdinPath: "/", seedTree: ddSeed},
+		invocation{name: "stdin-is-a-directory-one-record", args: []string{"bs=1", "count=1", "status=noxfer"}, stdinPath: "/", seedTree: ddSeed},
 	)
 
 	return cases

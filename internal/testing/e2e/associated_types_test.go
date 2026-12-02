@@ -10,12 +10,12 @@ import (
 
 const assocTypesSrc = `trait Iterator {
     type Item;
-    function next(self: Self): Self::Item;
+    function (self: Self) next(): Self::Item;
 }
 struct IntBox { v: i32 }
 impl Iterator for IntBox {
     type Item = i32;
-    function next(self: Self): Self::Item { return self.v; }
+    function (self: Self) next(): Self::Item { return self.v; }
 }
 function first[I: Iterator](it: I): I::Item { return it.next(); }
 function main(): i32 {
@@ -26,12 +26,12 @@ function main(): i32 {
 
 const assocTypesConcreteSrc = `trait Iterator {
     type Item;
-    function next(self: Self): Self::Item;
+    function (self: Self) next(): Self::Item;
 }
 struct IntBox { v: i32 }
 impl Iterator for IntBox {
     type Item = i32;
-    function next(self: Self): Self::Item { return self.v; }
+    function (self: Self) next(): Self::Item { return self.v; }
 }
 function main(): i32 {
     let b: IntBox = IntBox { v: 9 };
@@ -78,12 +78,12 @@ func TestWASMAssociatedTypes(t *testing.T) {
 
 const assocTypesGenericImplSrc = `trait Carrier {
     type Ok;
-    function get(self: Self): Self::Ok;
+    function (self: Self) get(): Self::Ok;
 }
 struct Box[T] { v: T }
 impl[T] Carrier for Box[T] {
     type Ok = T;
-    function get(self: Self): Self::Ok { return self.v; }
+    function (self: Self) get(): Self::Ok { return self.v; }
 }
 function unwrap[C: Carrier](c: C): C::Ok { return c.get(); }
 function main(): i32 {
@@ -131,17 +131,17 @@ func TestWASMAssociatedTypesGenericImpl(t *testing.T) {
 
 const assocTypesProjInParamSrc = `trait Holder {
     type Item;
-    function get(self: Self, d: Self::Item): Self::Item;
+    function (self: Self) get(d: Self::Item): Self::Item;
 }
 struct Box[T] { v: T }
 impl[T] Holder for Box[T] {
     type Item = T;
-    function get(self: Self, d: Self::Item): Self::Item { return self.v; }
+    function (self: Self) get(d: Self::Item): Self::Item { return self.v; }
 }
 enum E[T] { A(T), B }
 impl[T] Holder for E[T] {
     type Item = T;
-    function get(self: Self, d: Self::Item): Self::Item {
+    function (self: Self) get(d: Self::Item): Self::Item {
         match (self) { A(x) => { return x; }, B => { return d; } }
     }
 }

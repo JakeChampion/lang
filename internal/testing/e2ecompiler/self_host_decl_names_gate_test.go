@@ -33,7 +33,7 @@ func TestSelfHostDeclNamesGate(t *testing.T) {
 		{"keyword-impl", "function impl(): i32 { return 1; }\nfunction main(): i32 { return impl(); }", true, "expected a name, got"},
 
 		{"untyped-param", "function f(x): i32 { return 0; }\nfunction main(): i32 { return f(1); }", true, "expected \":\", got"},
-		{"untyped-impl-self", "trait Conv { function conv(self: Self): i32; }\nstruct A { v: i32 }\nimpl Conv for A { function conv(self): i32 { return 1; } }\nfunction main(): i32 { return 0; }", true, "expected \":\", got"},
+		{"untyped-impl-self", "trait Conv { function (self: Self) conv(): i32; }\nstruct A { v: i32 }\nimpl Conv for A { function conv(self): i32 { return 1; } }\nfunction main(): i32 { return 0; }", true, "expected \":\", got"},
 		{"untyped-trait-requirement", "trait Conv { function conv(self): i32; }\nfunction main(): i32 { return 0; }", true, "expected \":\", got"},
 		{"keyword-trait-requirement", "trait Conv { function use(): i32; }\nfunction main(): i32 { return 0; }", true, "expected a name, got"},
 		{"untyped-local-fn", "function outer(): i32 {\n    function g(y): i32 { return 0; }\n    return g(1);\n}\nfunction main(): i32 { return outer(); }", true, "expected \":\", got"},
@@ -53,7 +53,7 @@ func TestSelfHostDeclNamesGate(t *testing.T) {
 		{"pathless-reexport", "pub use;\nfunction main(): i32 { return 0; }", true, "malformed re-export: its path could not be read"},
 		{"pathless-import-list", "import x.{a};\nfunction main(): i32 { return 0; }", true, "malformed import: its path could not be read"},
 		{"pathless-reexport-list", "pub use x.{a};\nfunction main(): i32 { return 0; }", true, "malformed re-export: its path could not be read"},
-		{"primitive-impl-type", "trait T { function f(self: Self): i32; }\nimpl T for i32 { function f(self: i32): i32 { return self; } }\nfunction main(): i32 { return 0; }", false, ""},
+		{"primitive-impl-type", "trait T { function (self: Self) f(): i32; }\nimpl T for i32 { function (self: i32) f(): i32 { return self; } }\nfunction main(): i32 { return 0; }", false, ""},
 		{"sentinel", "function main(): i32 { return @; }", true, "expected an expression, got"},
 
 		{"ordinary-name", "function helper(): i32 { return 42; }\nfunction main(): i32 { return helper(); }", false, ""},
@@ -106,7 +106,7 @@ func TestSelfHostDeclNamesGateNativeX86_64(t *testing.T) {
 	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/asm_run.fern", "driver")
 	for _, tc := range []struct{ name, src, cause string }{
 		{"untyped-param", "function f(x): i32 { return 0; }\nfunction main(): i32 { return f(1); }", "expected \":\", got"},
-		{"untyped-impl-self", "trait Conv { function conv(self: Self): i32; }\nstruct A { v: i32 }\nimpl Conv for A { function conv(self): i32 { return 1; } }\nfunction main(): i32 { return 0; }", "expected \":\", got"},
+		{"untyped-impl-self", "trait Conv { function (self: Self) conv(): i32; }\nstruct A { v: i32 }\nimpl Conv for A { function conv(self): i32 { return 1; } }\nfunction main(): i32 { return 0; }", "expected \":\", got"},
 		{"untyped-local-fn", "function outer(): i32 {\n    function g(y): i32 { return 0; }\n    return g(1);\n}\nfunction main(): i32 { return outer(); }", "expected \":\", got"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -192,7 +192,7 @@ func TestSelfHostDeclNamesGateRawPathsX86_64(t *testing.T) {
 			{"keyword-function", "function use(): i32 { return 0; }\nfunction main(): i32 { return 0; }\n", "expected a name, got \"use\" (1:10)"},
 			{"keyword-trait-requirement", "trait Conv { function use(): i32; }\nfunction main(): i32 { return 0; }\n", "expected a name, got \"use\" (1:23)"},
 			{"numeric-trait-name", "trait 123 { }\nfunction main(): i32 { return 0; }\n", "expected a name, got \"123\" (1:7)"},
-			{"keyword-trait-name", "trait use { function conv(self: Self): i32; }\nfunction main(): i32 { return 0; }\n", "expected a name, got \"use\" (1:7)"},
+			{"keyword-trait-name", "trait use { function (self: Self) conv(): i32; }\nfunction main(): i32 { return 0; }\n", "expected a name, got \"use\" (1:7)"},
 			{"keyword-struct", "struct match { x: i32 }\nfunction main(): i32 { return 0; }\n", "expected a name, got \"match\" (1:8)"},
 			{"numeric-struct-name", "struct 123 { x: i32 }\nfunction main(): i32 { return 0; }\n", "expected a name, got \"123\" (1:8)"},
 			{"keyword-enum", "enum match { A, B }\nfunction main(): i32 { return 0; }\n", "expected a name, got \"match\" (1:6)"},

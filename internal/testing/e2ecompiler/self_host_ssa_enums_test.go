@@ -1,7 +1,7 @@
 package e2ecompiler
 
 const semanticEnum = `
-let shape: typeinfo.Type = typeinfo.TypeUnion { name: "Shape", args: [] };
+let shape: typeinfo.Type = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Shape", args: [] });
 let dot = semrecords.Variant { name: "Dot", fields: [] };
 let full = semrecords.Variant { name: "Full", fields: [semrecords.Field { name: "__ev", ty: ia }] };
 let line = semrecords.Variant { name: "Line", fields: [semrecords.Field { name: "__ev", ty: i32t }] };
@@ -21,7 +21,7 @@ graph = ssa.SFunc { name: "measure", nparams: 1, nvals: 7, entry: 7, takes_env: 
 // at args again with an unchecked read, whose imm differs from the first.
 func semanticTwinReads(args string) string {
 	return `
-let shapes: typeinfo.Type = typeinfo.TypeArray { elem: shape, view: false };
+let shapes: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: shape, view: false });
 params = [shapes]; types = [shapes, i32t, shape, bt, shape, ia, i32t, i32t, i32t]; result = i32t;
 graph = ssa.SFunc { name: "first", nparams: 1, nvals: 9, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(1, 1, [], 0), inst(1, 8, [], 1), inst(ssasem.array_get(), 2, [0, 1], 0), variant_test(3, 2, "Full")], term: branch_on(3) },
@@ -36,7 +36,7 @@ graph = ssa.SFunc { name: "first", nparams: 1, nvals: 9, entry: 7, takes_env: fa
 // read after the loop. `test` is the body of the second side.
 func semanticJoinedReads(test string) string {
 	return `
-let shapes: typeinfo.Type = typeinfo.TypeArray { elem: shape, view: false };
+let shapes: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: shape, view: false });
 params = [shapes, i32t, i32t, bt];
 types = [shapes, i32t, i32t, bt, shape, bt, shape, bt, i32t, shape, ia, i32t, i32t, i32t]; result = i32t;
 graph = ssa.SFunc { name: "joined", nparams: 4, nvals: 14, entry: 7, takes_env: false, blocks: [
@@ -54,7 +54,7 @@ graph = ssa.SFunc { name: "joined", nparams: 4, nvals: 14, entry: 7, takes_env: 
 }
 
 const semanticSingleVariant = `
-let absent = semrecords.Variant { ...line, fields: [semrecords.Field { name: "__ev", ty: typeinfo.TypeNever { tag: 0 } }] };
+let absent = semrecords.Variant { ...line, fields: [semrecords.Field { name: "__ev", ty: typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 }) }] };
 enums = [semrecords.Enum { ...shapeEnum, variants: [full, absent] }];
 if (semrecords.find_variant(enums[0], "Line") != 1) { return 80; }
 types = [shape, ia, i32t, i32t];
@@ -68,9 +68,9 @@ func semanticEnumCases() []struct{ name, change, want string } {
 		{"enum-guarded-projection", "", ""},
 		{"enum-never-proves-projection", semanticSingleVariant, ""},
 		{"enum-inhabited-needs-guard", semanticSingleVariant + `enums = [semrecords.Enum { ...shapeEnum, variants: [full, dot] }];`, "unguarded variant projection"},
-		{"enum-never-field-schema", `enums = [semrecords.Enum { ...shapeEnum, variants: [dot, full, semrecords.Variant { ...line, fields: [semrecords.Field { name: "__ev", ty: typeinfo.TypeNever { tag: 0 } }] }] }];`, ""},
+		{"enum-never-field-schema", `enums = [semrecords.Enum { ...shapeEnum, variants: [dot, full, semrecords.Variant { ...line, fields: [semrecords.Field { name: "__ev", ty: typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 }) }] }] }];`, ""},
 		{"enum-unknown-field-schema", `enums = [semrecords.Enum { ...shapeEnum, variants: [dot, full, semrecords.Variant { ...line, fields: [semrecords.Field { name: "__ev", ty: typeinfo.unchecked() }] }] }];`, "unresolved record field type"},
-		{"enum-never-construction", `enums = [semrecords.Enum { ...shapeEnum, variants: [dot, full, semrecords.Variant { ...line, fields: [semrecords.Field { name: "__ev", ty: typeinfo.TypeNever { tag: 0 } }] }] }]; let b = graph.blocks[2]; graph = ssa.SFunc { ...graph, blocks: graph.blocks.with(2, ssa.SBlock { ...b, insts: b.insts.with(1, variant_make(6, "Line", [5])) }) };`, "variant field type"},
+		{"enum-never-construction", `enums = [semrecords.Enum { ...shapeEnum, variants: [dot, full, semrecords.Variant { ...line, fields: [semrecords.Field { name: "__ev", ty: typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 }) }] }] }]; let b = graph.blocks[2]; graph = ssa.SFunc { ...graph, blocks: graph.blocks.with(2, ssa.SBlock { ...b, insts: b.insts.with(1, variant_make(6, "Line", [5])) }) };`, "variant field type"},
 		{"enum-unguarded-projection", `let b = graph.blocks[0]; graph = ssa.SFunc { ...graph, blocks: graph.blocks.with(0, ssa.SBlock { ...b, term: ssa.STerm { ...b.term, t: 27, f: 17 } }) };`, "unguarded variant projection"},
 		{"enum-projection-other-test", `graph = change(graph, 1, variant_test(1, 0, "Line"));`, "unguarded variant projection"},
 		{"enum-proven-twin-read", semanticTwinReads("[0, 1]"), ""},
@@ -81,7 +81,7 @@ func semanticEnumCases() []struct{ name, change, want string } {
 		{"enum-missing-schema", "enums = [];", "missing variant schema"},
 		{"enum-unknown-variant", `graph = change(graph, 1, variant_test(1, 0, "Blob"));`, "unknown variant"},
 		{"enum-test-type", "types = types.with(1, i32t);", "variant test type"},
-		{"enum-test-arity", `graph = change(graph, 1, ssa.SInst { ir_kind: 0, kind_tag: ssasem.variant_is(), result: 1, args: [0, 0], imm: 0, str: "Full" });`, "variant test arity"},
+		{"enum-test-arity", `graph = change(graph, 1, ssa.SInst { ir_kind: 0, kind_tag: ssasem.variant_is(), result: 1, args: [0, 0], imm: 0, str: "Full", counted: false });`, "variant test arity"},
 		{"enum-projection-index", `let b = graph.blocks[1]; graph = ssa.SFunc { ...graph, blocks: graph.blocks.with(1, ssa.SBlock { ...b, insts: b.insts.with(0, variant_field(2, 0, 1, "Full")) }) };`, "variant projection index"},
 		{"enum-projection-type", "types = types.with(2, sa);", "variant projection type"},
 		{"enum-construction-arity", `let b = graph.blocks[2]; graph = ssa.SFunc { ...graph, blocks: graph.blocks.with(2, ssa.SBlock { ...b, insts: b.insts.with(1, variant_make(6, "Dot", [5])) }) };`, "variant construction arity"},
@@ -93,8 +93,8 @@ func semanticEnumCases() []struct{ name, change, want string } {
 		{"enum-empty-variant-name", `enums = [semrecords.Enum { ...shapeEnum, variants: [semrecords.Variant { ...dot, name: "" }] }];`, "empty variant name"},
 		{"enum-nonunion-identity", `enums = [semrecords.Enum { ...shapeEnum, ty: ia }];`, "non-union enum identity"},
 		{"enum-unresolved-identity", `enums = [semrecords.Enum { ...shapeEnum, ty: typeinfo.unchecked() }];`, "unresolved enum identity"},
-		{"enum-variant-field-missing-schema", `enums = [semrecords.Enum { ...shapeEnum, variants: [semrecords.Variant { name: "Boxed", fields: [semrecords.Field { name: "__ev", ty: typeinfo.TypeStruct { name: "Box", args: [] } }] }] }];`, "missing nested record schema"},
-		{"enum-record-field-missing-enum", `records = [semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: typeinfo.TypeStruct { name: "Holder", args: [] }, fields: [semrecords.Field { name: "s", ty: shape }] }]; enums = [];`, "missing nested record schema"},
+		{"enum-variant-field-missing-schema", `enums = [semrecords.Enum { ...shapeEnum, variants: [semrecords.Variant { name: "Boxed", fields: [semrecords.Field { name: "__ev", ty: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [] }) }] }] }];`, "missing nested record schema"},
+		{"enum-record-field-missing-enum", `records = [semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Holder", args: [] }), fields: [semrecords.Field { name: "s", ty: shape }] }]; enums = [];`, "missing nested record schema"},
 	}
 	for i := range cases {
 		cases[i].change = semanticEnum + cases[i].change

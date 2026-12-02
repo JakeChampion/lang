@@ -54,7 +54,7 @@ The cases themselves are run by `TestFernFixtures` like any other, so
 "pinned" means the behaviour is checked on every backend the case opts
 into, not merely that a file exists.
 
-**184 of 187** claims are pinned by a conformance case. The remaining
+**185 of 188** claims are pinned by a conformance case. The remaining
 **three are freedoms** — see below. There are no gaps left.
 
 ## Freedoms are not gaps
@@ -78,7 +78,7 @@ of them.
 
 | Claim | Doc | Rule | Pinned by |
 | --- | --- | --- | --- |
-| `AA-01` | `docs/ARRAY-ALGEBRA.md` | Positional pairing truncates to the shorter input: `zip`, `dot`, `distance_f64` and `add` drop the longer tail rather than aborting or answering an `Option` | `array_pair_truncates` |
+| `AA-01` | `docs/ARRAY-ALGEBRA.md` | Positional pairing truncates to the shorter input: `zip`, `dot`, `distance` and `add` drop the longer tail rather than aborting or answering an `Option` | `array_pair_truncates` |
 | `AA-02` | `docs/ARRAY-ALGEBRA.md` | A float reduction evaluates in index order, so no implementation may reassociate `sum` over an `f64[]` | `float_reduce_in_index_order` |
 | `AB-01` | `docs/ARRAY-BOUNDS.md` | Reading an array past its end aborts | `oob_index_read` |
 | `AB-02` | `docs/ARRAY-BOUNDS.md` | A negative index aborts | `oob_index_negative` |
@@ -205,6 +205,7 @@ of them.
 | `SC-01` | `docs/SAFETY-CONTRACT.md` | A call to an unsafe function is accepted only inside an `unsafe` block, through a direct call, a method, a trait object, a bound type parameter, an import, or a closure that holds its own block (`E095` otherwise) | `unsafe_block_accepts_obligations` |
 | `SC-02` | `docs/SAFETY-CONTRACT.md` | A call to a raw builtin (the raw allocation, load, store, copy, fill and release builtins, the box count helpers, `__arr_set_len`, the heap checkpoints, the `__c_call` forms, the task hooks and the syscall floor) is accepted only inside an `unsafe` block, in a function body or in a closure (`E095` otherwise) | `unsafe_block_accepts_raw_builtins` |
 | `SC-03` | `docs/SAFETY-CONTRACT.md` | A byte count that passes the largest `i32` stops the program before the raw allocation or copy; the count is not narrowed first, so a product that wraps to a small `i32` is refused too | `alloc_size_wrapped_product_stops` |
+| `SC-04` | `docs/SAFETY-CONTRACT.md` | No cast forges a view from an address, also inside an `unsafe` block (`E033`), so a safe wrapper over memory that the language does not own returns an owned copy, and the copy stays valid after that memory is released | `secret_bytes_outlive_their_pages` |
 | `RH-01` | `docs/security/HANDLE-AUDIT.md` | A handle whose `close` consumes its receiver cannot be closed twice; the first close is not the local's last use (`E051`) | `diag_e051_handle_closed_twice` |
 | `RH-02` | `docs/security/HANDLE-AUDIT.md` | A handle is not read after a consuming close (`E051`) | `diag_e051_handle_read_after_close` |
 | `RH-03` | `docs/security/HANDLE-AUDIT.md` | A handle passed to an `own` parameter is not used after the transfer (`E051`) | `diag_e051_handle_used_after_transfer` |

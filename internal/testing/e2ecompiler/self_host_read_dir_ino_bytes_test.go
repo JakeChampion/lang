@@ -14,8 +14,8 @@ import (
 
 // The program makes a directory with a file, a link, a directory and, with
 // bad, a file whose name is not UTF-8. Each exit status names the check that
-// failed.
-func readDirInoBytesSource(bad, kinds, handles bool) string {
+// failed. With dots, the reader of all entries gives the two dot entries.
+func readDirInoBytesSource(bad, kinds, handles, dots bool) string {
 	src := `function same(a: u8[], b: u8[]): boolean {
     if (a.len() != b.len()) { return false; }
     for i in 0..a.len() {
@@ -28,22 +28,27 @@ function bad_name(): u8[] {
     return [98u8, 97u8, 100u8, 255u8, 254u8];
 }
 
-// The number of entries with a known name, plus 100 for the name that is not UTF-8.
+// The number of entries with a known name, plus 100 for the name that is not
+// UTF-8 and 1000 for each dot entry.
 function check(es: DirEntryBytes[]): i32 {
     let seen: i32 = 0;
     for e in es {
         let name: string = unsafe { string_from_bytes_unchecked(e.name) };
         let Ok(st) = lstat("d/" + name) else { return -20; };
-        if (st.ino != e.ino) { return -21; }
+        // A WASI host does not give the dot entries the inode that lstat gives.
+        let dot: boolean = name == "." || name == "..";
+        if (!dot && st.ino != e.ino) { return -21; }
         let want: u32 = 32768u32;
         if (name == "lnk") { want = 40960u32; }
-        if (name == "sub") { want = 16384u32; }
+        if (name == "sub" || dot) { want = 16384u32; }
         if (!KINDS) { want = 0u32; }
         if (e.kind != want) { return -22; }
         if (same(e.name, bad_name())) {
             seen = seen + 100;
         } else if (name == "a.txt" || name == "lnk" || name == "sub") {
             seen = seen + 1;
+        } else if (dot) {
+            seen = seen + 1000;
         } else {
             return -23;
         }
@@ -72,6 +77,19 @@ function main(): i32 {
         Err(NotFound(p)) => { if (p != "missing") { return 8; } },
         _ => { return 9; },
     }
+    let all: i32 = want;
+    if (DOTS) { all = all + 2000; }
+    match (read_dir_ino_all_bytes("d")) {
+        Err(_) => { return 13; },
+        Ok(es) => {
+            let got: i32 = check(es);
+            if (got != all) { print(got.to_string()); return 14; }
+        },
+    }
+    match (read_dir_ino_all_bytes("missing")) {
+        Err(NotFound(p)) => { if (p != "missing") { return 15; } },
+        _ => { return 16; },
+    }
 HANDLES    return 0;
 }
 `
@@ -91,23 +109,23 @@ HANDLES    return 0;
     }
 `
 	}
-	for _, r := range [][2]string{{"HANDLES", handleChecks}, {"BAD", fmt.Sprint(bad)}, {"KINDS", fmt.Sprint(kinds)}} {
+	for _, r := range [][2]string{{"HANDLES", handleChecks}, {"BAD", fmt.Sprint(bad)}, {"KINDS", fmt.Sprint(kinds)}, {"DOTS", fmt.Sprint(dots)}} {
 		src = strings.ReplaceAll(src, r[0], r[1])
 	}
 	return src
 }
 
-func writeReadDirInoBytesSource(t *testing.T, bad, kinds, handles bool) string {
+func writeReadDirInoBytesSource(t *testing.T, bad, kinds, handles, dots bool) string {
 	t.Helper()
 	src := filepath.Join(t.TempDir(), "main.fern")
-	if err := os.WriteFile(src, []byte(readDirInoBytesSource(bad, kinds, handles)), 0o644); err != nil {
+	if err := os.WriteFile(src, []byte(readDirInoBytesSource(bad, kinds, handles, dots)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return src
 }
 
 func TestSelfHostReadDirInoBytes(t *testing.T) {
-	native := writeReadDirInoBytesSource(t, true, true, true)
+	native := writeReadDirInoBytesSource(t, true, true, true, true)
 	t.Run("oracle", func(t *testing.T) {
 		runReadDirIno(t, exec.Command(buildLangBinForInterp(t), "-interp", native))
 	})
@@ -124,12 +142,12 @@ func TestSelfHostReadDirInoBytes(t *testing.T) {
 	// A WASI host gives a name as a string, so a name that is not UTF-8 does
 	// not reach the program.
 	t.Run("wasm32-wasi-preview1", func(t *testing.T) {
-		wat := cli.emit(t, writeReadDirInoBytesSource(t, false, true, false), "wasm32-wasi", "FERN_LEAKCHECK=1")
+		wat := cli.emit(t, writeReadDirInoBytesSource(t, false, true, false, true), "wasm32-wasi", "FERN_LEAKCHECK=1")
 		_, _, stderr := runReadDirIno(t, exec.Command(e2eharness.Wasmtime(t), "run", "--dir=.", wat))
 		assertBalancedCensus(t, stderr)
 	})
 	t.Run("wasm32-wasi-preview2", func(t *testing.T) {
-		comp := cli.wasmComponent(t, writeReadDirInoBytesSource(t, false, false, false), "FERN_LEAKCHECK=1")
+		comp := cli.wasmComponent(t, writeReadDirInoBytesSource(t, false, false, false, false), "FERN_LEAKCHECK=1")
 		_, _, stderr := runReadDirIno(t, exec.Command(e2eharness.Wasmtime(t), "run", "--dir=.", comp))
 		assertBalancedCensus(t, stderr)
 	})
@@ -143,7 +161,7 @@ func TestSelfHostArm64DarwinReadDirInoBytes(t *testing.T) {
 	copySelfHostDriver(t, dir, "fern.fern")
 	cli := buildSelfHostBinArm64Darwin(t, dir, "fern.fern", "fern")
 	// APFS refuses a file name that is not UTF-8.
-	src := writeReadDirInoBytesSource(t, false, true, true)
+	src := writeReadDirInoBytesSource(t, false, true, true, true)
 	bin := filepath.Join(t.TempDir(), "read_dir_ino_bytes")
 	compile := exec.Command(cli, "-target", "arm64-darwin", "-o", bin, src, e2eharness.SelfHostStdlibRoot(t))
 	compile.Env = append(os.Environ(), "FERN_LEAKCHECK=1")

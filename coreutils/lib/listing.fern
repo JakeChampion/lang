@@ -18,6 +18,7 @@ import "./timefmt";
 import "std/tz";
 import "./selinux";
 import "./vercmp";
+import "std/clock";
 
 function op_all(): i32 {
   return 1;
@@ -2293,20 +2294,11 @@ function dir_header(c: Cfg, st: State, path: string, header: boolean): State {
   return State { ...state, wrote: true };
 }
 
-// The entries of a directory that holds a name that is not UTF-8. The byte
-// reader omits the dot entries, so it cannot give their positions to an
-// unsorted -a listing (#18050).
-function byte_entries(c: Cfg, path: string, refused: IoError): Result[DirEntry[], IoError] {
-  let all = c.ignore_mode == ignore_minimal();
-  if (all && c.sort_key == sort_none()) {
-    return Err(refused);
-  }
-  let read = read_dir_ino_bytes(path)?;
+// The entries of a directory that holds a name that is not UTF-8.
+function byte_entries(c: Cfg, path: string): Result[DirEntry[], IoError] {
+  let read = if (c.ignore_mode == ignore_minimal()) { read_dir_ino_all_bytes(path) } else { read_dir_ino_bytes(path) };
   let entries: DirEntry[] = [];
-  if (all) {
-    entries = [DirEntry { name: ".", ino: 0i64, kind: 0u32 }, DirEntry { name: "..", ino: 0i64, kind: 0u32 }];
-  }
-  for e in read {
+  for e in read? {
     entries = entries.append(DirEntry { name: unsafe { string_from_bytes_unchecked(e.name) }, ino: e.ino, kind: e.kind });
   }
   return Ok(entries);
@@ -2317,7 +2309,7 @@ function list_dir(c: Cfg, st: State, p: Pending, header: boolean): State {
   let entries = match (read) {
     Ok(es) => es,
     Err(e) => {
-      let bytes = if let InvalidUtf8(_) = e { byte_entries(c, p.path, e) } else { Err(e) };
+      let bytes = if let InvalidUtf8(_) = e { byte_entries(c, p.path) } else { Err(e) };
       match (bytes) {
         Ok(es) => es,
         Err(e2) => { return State { ...st, out: fail(st.out, "cannot open directory " + gnu.quotea(p.path) + ": " + gnu.io_error_text(e2), status_minor()) }; },
@@ -3075,7 +3067,7 @@ function run(format: i32, qstyle: i32, qmark: boolean): i32 {
   let s = scan(argv, start);
   let c = resolve_width(s.c, s.width_seen);
   c = Cfg { ...c, qmark_newline: s.hide_opt != 0 && !c.zero && (c.width != 0 as i64 && (c.format == fmt_commas() || c.format == fmt_vertical() || c.format == fmt_across()) || c.format == fmt_single() || c.format == fmt_long()) };
-  c = Cfg { ...c, zone: tz.local_zone(), now: now_unix_ms() / (1000 as i64), glyphs: locale_glyphs() };
+  c = Cfg { ...c, zone: tz.local_zone(), now: clock.unix_millis() / (1000 as i64), glyphs: locale_glyphs() };
   let o = run_operands(c, out_new(), s.operands);
   let status = o.status;
   gnu.close_stdout_with(o.w, false, status_usage());

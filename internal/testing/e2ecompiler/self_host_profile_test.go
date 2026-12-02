@@ -107,7 +107,7 @@ func TestSelfHostProfiles(t *testing.T) {
 								t.Errorf("row %s lacks %s: %q", name, cell, row)
 							}
 						}
-						if name != "mte" && !strings.Contains(row, "compiled="+p.harden) {
+						if !strings.Contains(row, "compiled="+p.harden) {
 							t.Errorf("row %s = %q, want compiled=%s", name, row, p.harden)
 						}
 					}

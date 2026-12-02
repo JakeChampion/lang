@@ -6,6 +6,7 @@ import "./lib/gnu";
 import "./lib/resolv";
 import "std/tz";
 import "./lib/utmp";
+import "std/clock";
 
 function opt_all(): i32 {
   return 1;
@@ -409,7 +410,7 @@ function scan(m: Mode, path: string): string {
       }
     }
   }
-  let c = Ctx { m: m, z: tz.local_zone(), now: now_unix_ms() / (1000 as i64), boot: 0 - 9223372036854775807 as i64 };
+  let c = Ctx { m: m, z: tz.local_zone(), now: clock.unix_millis() / (1000 as i64), boot: 0 - 9223372036854775807 as i64 };
   let entries = utmp.read_all(path);
   let i = 0;
   while (i < entries.len()) {

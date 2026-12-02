@@ -7,8 +7,10 @@ import "./ir";
 import "std/string";
 
 // `ir_kind` is the IR kind of a lifted binary or lane instruction. It is 0
-// when the instruction has no IR kind.
-pub struct SInst { kind_tag: i32, result: i32, args: i32[], imm: i32, str: string, ir_kind: i32 }
+// when the instruction has no IR kind. `counted` marks a load that gives its
+// result a count, or a scalar lane call whose word holds a reference and its
+// count.
+pub struct SInst { kind_tag: i32, result: i32, args: i32[], imm: i32, str: string, ir_kind: i32, counted: boolean }
 
 pub struct STerm { kind_tag: i32, cond: i32, target: i32, t: i32, f: i32, value: i32 }
 
@@ -152,7 +154,7 @@ pub const BOUND: i32 = 64;
 pub const FRAME_AREA: i32 = 65;
 
 pub function frame_cell(result: i32, cell: i32, offset: i32): SInst {
-  return SInst { ir_kind: 0, kind_tag: FRAME_CELL, result: result, args: [], imm: cell * 4096 + offset, str: "" };
+  return SInst { ir_kind: 0, kind_tag: FRAME_CELL, result: result, args: [], imm: cell * 4096 + offset, str: "", counted: false };
 }
 
 pub function cell_number(ins: SInst): i32 {
@@ -302,13 +304,6 @@ function semantic_names_symbol(id: i32): boolean {
     || id == SEM_VARIANT_UP || id == SEM_VARIANT_AS || id == SEM_CLOSURE_NEW;
 }
 
-pub function plain_str(ins: SInst): string {
-  if ((ins.kind_tag == LD_AT || ins.kind_tag == ARR_AT) && ins.str.len() >= 2 && ins.str.ends_with("rc")) {
-    return slice_unchecked(ins.str, 0, ins.str.len() - 2).to_owned();
-  }
-  return ins.str;
-}
-
 // A count or a uniqueness test of a value with no tag in bit 1. The mark 8
 // adds that the value is never an odd address (ir.boxed_count).
 pub function aligned_count(ins: SInst): boolean {
@@ -340,7 +335,7 @@ function shows_imm(ins: SInst): boolean {
 }
 
 function shows_str(ins: SInst): boolean {
-  return carries_str(ins.kind_tag) || ins.kind_tag >= LD_AT && ins.kind_tag <= LANE_STORE && ins.str != "";
+  return carries_str(ins.kind_tag) || ins.kind_tag >= LD_AT && ins.kind_tag <= LANE_STORE && (ins.str != "" || ins.counted);
 }
 
 function inst_detail(ins: SInst): string {
@@ -354,7 +349,7 @@ function inst_detail(ins: SInst): string {
   if (ins.kind_tag == BINARY && ins.ir_kind != 0) {
     out = out + " " + ir.kind_name(ins.ir_kind) + ins.str;
   } else if (shows_str(ins)) {
-    out = out + " " + ins.str;
+    out = out + " " + ins.str + (if (ins.counted) { "rc" } else { "" });
   }
   return out;
 }
@@ -538,7 +533,7 @@ pub function kind_name(id: i32): string {
 
 // A binary instruction of the lifted form, with the IR kind `kind`.
 pub function binary_inst(result: i32, args: i32[], imm: i32, kind: i32): SInst {
-  return SInst { kind_tag: BINARY, result: result, args: args, imm: imm, str: "", ir_kind: kind };
+  return SInst { kind_tag: BINARY, result: result, args: args, imm: imm, str: "", ir_kind: kind, counted: false };
 }
 
 // The IR kind that the lift gives an op of kind `kind_tag` named `name`, or 0.
@@ -570,7 +565,7 @@ pub function lifted_kind(kind_tag: i32, name: string): i32 {
 pub function lifted_inst(kind_tag: i32, result: i32, args: i32[], imm: i32, name: string): SInst {
   let kind = lifted_kind(kind_tag, name);
   let text = if (kind_tag == BINARY && kind != 0) { "" } else { name };
-  return SInst { kind_tag: kind_tag, result: result, args: args, imm: imm, str: text, ir_kind: kind };
+  return SInst { kind_tag: kind_tag, result: result, args: args, imm: imm, str: text, ir_kind: kind, counted: false };
 }
 
 // The id of an instruction kind name, or 0. Semantic names are not looked up.
@@ -621,9 +616,19 @@ pub function term_name(id: i32): string {
 }
 
 function rewrite_args(ins: SInst, resolved: i32[]): SInst {
-  let na: i32[] = [];
+  let moved = false;
   for a in ins.args {
     // An argument below zero names no value.
+    if (a >= 0 && resolved[a] != a) {
+      moved = true;
+      break;
+    }
+  }
+  if (!moved) {
+    return ins;
+  }
+  let na: i32[] = [];
+  for a in ins.args {
     na = na.append(if (a >= 0) { resolved[a] } else { a });
   }
   return SInst { ...ins, args: na };
@@ -659,7 +664,7 @@ pub function result_word_masks(f: SFunc, ops: ir.Op[]): i32[] {
       if (result_word(ins)) {
         let slot = ops[ins.imm].i32_imm;
         if (slot >= 0 && slot < 3) {
-          held = held | 1 << slot;
+          held |= 1 << slot;
         }
         row = row.with(k, held);
       } else if (inst_is_call(ins)) {
@@ -763,16 +768,12 @@ pub struct FrameSplit { early: boolean[], sites: boolean[] }
 // block that only passes it on to the end of that chain (`forward_target`),
 // and `fwd` has that end for each position.
 function block_successors(at: i32[], fwd: i32[], t: STerm): i32[] {
-  let ids: i32[] = [];
-  if (t.kind_tag == TERM_BR) {
-    ids = [t.target];
-  } else if (t.kind_tag == TERM_BRIF && t.t == t.f) {
-    ids = [t.t];
-  } else if (t.kind_tag == TERM_BRIF) {
-    ids = [t.t, t.f];
-  }
   let out: i32[] = [];
-  for id in ids {
+  for which in 0..edge_count(t) {
+    let id = distinct_successor(t, which);
+    if (id < 0) {
+      continue;
+    }
     let to = block_index(at, id);
     out = out.append(if (to >= 0) { fwd[to] } else { to });
   }
@@ -972,7 +973,7 @@ function cold_blocks_with_dominators(f: SFunc, at: i32[], idom: i32[]): boolean[
     span = span.with(i, n + 1);
   }
   for bi in 0..n {
-    for which in 0..2 {
+    for which in 0..edge_count(f.blocks[bi].term) {
       let tgt = distinct_successor_position(at, f.blocks[bi].term, which);
       if (tgt >= 0 && tgt <= bi) {
         for k in tgt..=bi {
@@ -1069,7 +1070,7 @@ function postorder(f: SFunc, at: i32[], entry: i32): i32[] {
     let top = depth - 1;
     let b = stack[top];
     let which = next[top];
-    if (which < 2) {
+    if (which < edge_count(f.blocks[b].term)) {
       next = next.with(top, which + 1);
       let s = distinct_successor_position(at, f.blocks[b].term, which);
       if (s >= 0 && !seen[s]) {
@@ -1290,17 +1291,8 @@ function back_edges(f: SFunc): BackEdges {
   let lstart = 0;
   for lblk in f.blocks {
     let lterm_pos = lstart + lblk.insts.len();
-    for th in 0..2 {
-      let tgt: i32 = -1;
-      if (th == 0) {
-        if (lblk.term.kind_tag == TERM_BR) {
-          tgt = lblk.term.target;
-        } else if (lblk.term.kind_tag == TERM_BRIF) {
-          tgt = lblk.term.t;
-        }
-      } else if (lblk.term.kind_tag == TERM_BRIF) {
-        tgt = lblk.term.f;
-      }
+    for th in 0..edge_count(lblk.term) {
+      let tgt = successor_id(lblk.term, th);
       if (tgt >= 0 && tgt <= top) {
         let hstart = start_of[tgt];
         if (hstart >= 0 && hstart <= lstart) {
@@ -1589,7 +1581,7 @@ function still_holds(ev: i32, hi: i32[], now: i32): boolean {
 function furthest_latches(f: SFunc, at: i32[]): i32[] {
   let latch = util.minus_ones(f.blocks.len());
   for bi in 0..f.blocks.len() {
-    for which in 0..2 {
+    for which in 0..edge_count(f.blocks[bi].term) {
       let tgt = distinct_successor_position(at, f.blocks[bi].term, which);
       if (tgt >= 0 && tgt <= bi && bi > latch[tgt]) {
         latch = latch.with(tgt, bi);
@@ -2181,7 +2173,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   let hard = hard_spans(f, bw, cum, cold, lo, hi, weight, crossing);
   let sole = sole_readers(f);
 
-  let sites = ReadSites { start: [], blk: [], pos: [], succ_a: [], succ_b: [], phi_end: [], nparams: f.nparams };
+  let sites = ReadSites { start: [], blk: [], pos: [], succ_at: [], succ: [], phi_end: [], nparams: f.nparams };
   let phi_side: boolean[] = [];
   let phi_only: boolean[] = [];
   let phi_none: boolean[] = [];
@@ -2945,7 +2937,7 @@ function copy_loop_index(f: SFunc, at: i32[], head: i32, last: i32, param: i32, 
   }
   let blocks = f.blocks;
   let source = blocks[pre];
-  let copy = SInst { ir_kind: 0, kind_tag: COPY, result: f.nvals, args: [param], imm: 0, str: "" };
+  let copy = SInst { ir_kind: 0, kind_tag: COPY, result: f.nvals, args: [param], imm: 0, str: "", counted: false };
   blocks = blocks.with(pre, SBlock { ...source, insts: source.insts.append(copy) });
   for b in sites {
     if (b < head || b > last) {
@@ -3282,7 +3274,7 @@ function with_entry_homes(f: SFunc, a: Alloc, copies: EntryCopy[]): EntryHomes {
     let p = c.plan;
     let copy = f.nvals + i;
     let pre = blocks[p.pre];
-    blocks = blocks.with(p.pre, SBlock { ...pre, insts: pre.insts.append(SInst { ir_kind: 0, kind_tag: COPY, result: copy, args: [p.v], imm: 0, str: "" }) });
+    blocks = blocks.with(p.pre, SBlock { ...pre, insts: pre.insts.append(SInst { ir_kind: 0, kind_tag: COPY, result: copy, args: [p.v], imm: 0, str: "", counted: false }) });
     for b in p.blocks {
       blocks = blocks.with(b, reads_renamed(blocks[b], p.v, copy));
     }
@@ -3487,7 +3479,7 @@ function split_by(f: SFunc, at: i32[], idom: i32[], plans: SplitPlan[], cells: i
       made = made.append(head_v);
     }
     let pre = blocks[p.pre];
-    blocks = blocks.with(p.pre, SBlock { ...pre, insts: pre.insts.append(frame_cell(stored, cell, 0)).append(SInst { ir_kind: 0, kind_tag: ST_AT, result: wrote, args: [stored, p.v], imm: 0, str: "" }) });
+    blocks = blocks.with(p.pre, SBlock { ...pre, insts: pre.insts.append(frame_cell(stored, cell, 0)).append(SInst { ir_kind: 0, kind_tag: ST_AT, result: wrote, args: [stored, p.v], imm: 0, str: "", counted: false }) });
     cost += split_cost(p, weights, cold);
     // The value in each block of the loop: the phi before the inner loop,
     // and the load in each block that the load dominates. Other blocks
@@ -3503,12 +3495,12 @@ function split_by(f: SFunc, at: i32[], idom: i32[], plans: SplitPlan[], cells: i
     if (p.early) {
       let h = blocks[p.head];
       let head_args = h.preds.map((id: i32): i32 => if (position_of(at, id) < p.head) { p.v } else if (position_of(at, id) < p.inner) { head_v } else { back });
-      blocks = blocks.with(p.head, SBlock { ...h, insts: [SInst { ir_kind: 0, kind_tag: PHI, result: head_v, args: head_args, imm: 0, str: "" }].concat(h.insts) });
+      blocks = blocks.with(p.head, SBlock { ...h, insts: [SInst { ir_kind: 0, kind_tag: PHI, result: head_v, args: head_args, imm: 0, str: "", counted: false }].concat(h.insts) });
     }
     let e = blocks[exit];
     let phis = e.insts.filter((ins: SInst): boolean => ins.kind_tag == PHI);
     let rest = e.insts.filter((ins: SInst): boolean => ins.kind_tag != PHI);
-    blocks = blocks.with(exit, SBlock { ...e, insts: phis.append(frame_cell(addr, cell, 0)).append(SInst { ir_kind: 0, kind_tag: LD_AT, result: back, args: [addr], imm: 0, str: "" }).concat(rest) });
+    blocks = blocks.with(exit, SBlock { ...e, insts: phis.append(frame_cell(addr, cell, 0)).append(SInst { ir_kind: 0, kind_tag: LD_AT, result: back, args: [addr], imm: 0, str: "", counted: false }).concat(rest) });
     for b in p.head..p.last + 1 {
       if (cur[b] >= 0) {
         blocks = blocks.with(b, renamed_in(blocks[b], p.v, cur[b], head_v));
@@ -3591,7 +3583,7 @@ function unused_saved_reg(a: Alloc, saved: i32[], first: i32, last: i32): i32 {
   for v in 0..a.reg_of.len() {
     let r = a.reg_of[v];
     if (r >= 0 && r < 32 && a.lo[v] <= last && a.hi[v] >= first) {
-      busy = busy | 1 << r;
+      busy |= 1 << r;
     }
   }
   for r in saved {
@@ -3641,7 +3633,7 @@ function with_array_home(f: SFunc, w: LoopHome, read: i32, use_at: i32): SFunc {
   let k = load.insts.len() - 2;
   let left = load.insts[k];
   let right = next.insts[use_at];
-  let copy = SInst { ir_kind: 0, kind_tag: COPY, result: f.nvals, args: [w.value], imm: 0, str: "" };
+  let copy = SInst { ir_kind: 0, kind_tag: COPY, result: f.nvals, args: [w.value], imm: 0, str: "", counted: false };
   let blocks = f.blocks.with(w.head - 1, SBlock { ...pre, insts: [copy] });
   blocks = blocks.with(read, SBlock { ...load, insts: load.insts.with(k, SInst { ...left, args: left.args.with(0, f.nvals) }) });
   blocks = blocks.with(read + 1, SBlock { ...next, insts: next.insts.with(use_at, SInst { ...right, args: right.args.with(0, f.nvals) }) });
@@ -3935,7 +3927,7 @@ pub function live_masks(alloc: Alloc, nregs: i32, at: i32[], skip: i32[]): i32[]
         active = active.with(kept, v);
         kept += 1;
         if (v != skip[k]) {
-          mask = mask | 1 << alloc.reg_of[v];
+          mask |= 1 << alloc.reg_of[v];
         }
       }
     }
@@ -3975,23 +3967,11 @@ pub function positions_of(blocks: SBlock[]): i32[] {
   return out;
 }
 
-// The distinct blocks a terminator can jump to.
-pub function successors(t: STerm): i32[] {
+// The number of edges that leave a terminator. Two edges can reach one block.
+// `edge_count` and `successor_id` are the only functions that read the
+// targets of a terminator.
+pub function edge_count(t: STerm): i32 {
   if (t.kind_tag == TERM_BR) {
-    return [t.target];
-  }
-  if (t.kind_tag == TERM_BRIF && t.t == t.f) {
-    return [t.t];
-  }
-  if (t.kind_tag == TERM_BRIF) {
-    return [t.t, t.f];
-  }
-  return [];
-}
-
-// The number of distinct blocks a terminator can jump to.
-pub function successor_count(t: STerm): i32 {
-  if (t.kind_tag == TERM_BR || t.kind_tag == TERM_BRIF && t.t == t.f) {
     return 1;
   }
   if (t.kind_tag == TERM_BRIF) {
@@ -4000,6 +3980,7 @@ pub function successor_count(t: STerm): i32 {
   return 0;
 }
 
+// The block that edge `which` of a terminator reaches, or -1 for no edge.
 pub function successor_id(t: STerm, which: i32): i32 {
   if (t.kind_tag == TERM_BR && which == 0) {
     return t.target;
@@ -4015,12 +3996,65 @@ pub function successor_id(t: STerm, which: i32): i32 {
   return -1;
 }
 
-function distinct_successor_position(at: i32[], t: STerm, which: i32): i32 {
+// The first edge of a terminator that reaches block `id`, or -1.
+pub function edge_to(t: STerm, id: i32): i32 {
+  for e in 0..edge_count(t) {
+    if (successor_id(t, e) == id) {
+      return e;
+    }
+  }
+  return -1;
+}
+
+// The block that edge `which` reaches, or -1 when an earlier edge reaches it.
+pub function distinct_successor(t: STerm, which: i32): i32 {
   let id = successor_id(t, which);
-  if (id < 0 || which == 1 && id == t.t) {
+  if (id < 0 || edge_to(t, id) != which) {
     return -1;
   }
-  return position_of(at, id);
+  return id;
+}
+
+// The distinct blocks a terminator can jump to.
+pub function successors(t: STerm): i32[] {
+  let out: i32[] = [];
+  for e in 0..edge_count(t) {
+    let id = distinct_successor(t, e);
+    if (id >= 0) {
+      out = out.append(id);
+    }
+  }
+  return out;
+}
+
+// The number of distinct blocks a terminator can jump to.
+pub function successor_count(t: STerm): i32 {
+  let n = 0;
+  for e in 0..edge_count(t) {
+    if (distinct_successor(t, e) >= 0) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+// The distinct successor `n` of a terminator, for n below `successor_count`.
+pub function nth_successor(t: STerm, n: i32): i32 {
+  let left = n;
+  for e in 0..edge_count(t) {
+    let id = distinct_successor(t, e);
+    if (id >= 0 && left == 0) {
+      return id;
+    }
+    if (id >= 0) {
+      left -= 1;
+    }
+  }
+  return -1;
+}
+
+function distinct_successor_position(at: i32[], t: STerm, which: i32): i32 {
+  return position_of(at, distinct_successor(t, which));
 }
 
 pub function position_of(at: i32[], id: i32): i32 {
@@ -4238,7 +4272,9 @@ function still_in(occ: i32[], hi: i32[], from: i32): i32[] {
   return out;
 }
 
-struct ReadSites { start: i32[], blk: i32[], pos: i32[], succ_a: i32[], succ_b: i32[], phi_end: i32[], nparams: i32 }
+// `succ` has the positions of the distinct successors of each block. The
+// successors of block b are succ[succ_at[b]] to succ[succ_at[b + 1] - 1].
+struct ReadSites { start: i32[], blk: i32[], pos: i32[], succ_at: i32[], succ: i32[], phi_end: i32[], nparams: i32 }
 
 function cached_read_sites(f: SFunc, own sites: ReadSites, at: i32[], blk_start: i32[]): ReadSites {
   if (sites.start.len() == 0) {
@@ -4256,14 +4292,19 @@ function later_interval_end(a: i32, b: i32): i32 {
 
 function read_sites(f: SFunc, at: i32[], blk_start: i32[]): ReadSites {
   let count = __alloc_i32(f.nvals + 1);
-  let succ_a = __alloc_i32(f.blocks.len());
-  let succ_b = __alloc_i32(f.blocks.len());
+  let succ_at: i32[] = [0];
+  let succ: i32[] = [];
   let phi_end: i32[] = [];
   let bi = 0;
   while (bi < f.blocks.len()) {
     let t = f.blocks[bi].term;
-    succ_a = succ_a.with(bi, distinct_successor_position(at, t, 0));
-    succ_b = succ_b.with(bi, distinct_successor_position(at, t, 1));
+    for e in 0..edge_count(t) {
+      let s = distinct_successor_position(at, t, e);
+      if (s >= 0) {
+        succ = succ.append(s);
+      }
+    }
+    succ_at = succ_at.append(succ.len());
     let end = 0;
     let k = 0;
     while (k < f.blocks[bi].insts.len()) {
@@ -4338,7 +4379,7 @@ function read_sites(f: SFunc, at: i32[], blk_start: i32[]): ReadSites {
     }
     pass += 1;
   }
-  return ReadSites { start: start, blk: blk, pos: pos, succ_a: succ_a, succ_b: succ_b, phi_end: phi_end, nparams: f.nparams };
+  return ReadSites { start: start, blk: blk, pos: pos, succ_at: succ_at, succ: succ, phi_end: phi_end, nparams: f.nparams };
 }
 
 // phi marks each phi and each value a phi reads: an edge copy writes outside
@@ -4584,7 +4625,7 @@ function live_at_def(sites: ReadSites, r: i32, a: i32, def_blk: i32[], def_pos: 
   let rb = def_blk[r];
   let first = sites.start[r];
   let last = sites.start[r + 1];
-  let n = sites.succ_a.len();
+  let n = sites.succ_at.len() - 1;
   let walk = __alloc_i32(3 * n);
   for i in first..last {
     walk = walk.with(2 * n + sites.blk[i], 1);
@@ -4592,15 +4633,12 @@ function live_at_def(sites: ReadSites, r: i32, a: i32, def_blk: i32[], def_pos: 
   let top = 0;
   let b = ab;
   while (true) {
-    let s = sites.succ_a[b];
-    if (s >= 0 && s != rb && walk[n + s] == 0) {
-      walk = walk.with(n + s, 1).with(top, s);
-      top += 1;
-    }
-    s = sites.succ_b[b];
-    if (s >= 0 && s != rb && walk[n + s] == 0) {
-      walk = walk.with(n + s, 1).with(top, s);
-      top += 1;
+    for i in sites.succ_at[b]..sites.succ_at[b + 1] {
+      let s = sites.succ[i];
+      if (s != rb && walk[n + s] == 0) {
+        walk = walk.with(n + s, 1).with(top, s);
+        top += 1;
+      }
     }
     if (top == 0) {
       return false;
@@ -4620,7 +4658,7 @@ function no_spill_live(): SpillLive {
 }
 
 function spill_live(sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32): SpillLive {
-  let n = sites.succ_a.len();
+  let n = sites.succ_at.len() - 1;
   let words: i32 = (values.len() + 63) / 64;
   let index = util.minus_ones(nvals);
   let uses = __alloc_i64(n * words);
@@ -4649,12 +4687,9 @@ function spill_live(sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32)
     let b = n - 1;
     while (b >= 0) {
       for w in 0..words {
-        let out: i64 = 0i64;
-        if (sites.succ_a[b] >= 0) {
-          out = out | live_in[sites.succ_a[b] * words + w];
-        }
-        if (sites.succ_b[b] >= 0) {
-          out = out | live_in[sites.succ_b[b] * words + w];
+        let out = 0i64;
+        for i in sites.succ_at[b]..sites.succ_at[b + 1] {
+          out |= live_in[sites.succ[i] * words + w];
         }
         let next = uses[b * words + w] | out & (kills[b * words + w] ^ all);
         if (next != live_in[b * words + w]) {
@@ -4686,8 +4721,9 @@ function spill_live_at(live: SpillLive, sites: ReadSites, r: i32, a: i32, def_bl
     return live_at_def(sites, r, a, def_blk, def_pos);
   }
   let ab = def_blk[a];
-  for s in [sites.succ_a[ab], sites.succ_b[ab]] {
-    if (s >= 0 && (live.live_in[s * live.words + k / 64] >> (k % 64) as i64 & 1i64) != 0i64) {
+  for i in sites.succ_at[ab]..sites.succ_at[ab + 1] {
+    let s = sites.succ[i];
+    if ((live.live_in[s * live.words + k / 64] >> (k % 64) as i64 & 1i64) != 0i64) {
       return true;
     }
   }
@@ -5221,7 +5257,7 @@ pub function inline_leaves(f: SFunc, leaves: Leaves): SFunc {
         }
       }
       if (ins.result >= 0) {
-        insts = insts.append(SInst { ir_kind: 0, kind_tag: COPY, result: ins.result, args: [map[leaf.blocks[0].term.value]], imm: 0, str: "" });
+        insts = insts.append(SInst { ir_kind: 0, kind_tag: COPY, result: ins.result, args: [map[leaf.blocks[0].term.value]], imm: 0, str: "", counted: false });
       }
       k += 1;
     }
@@ -5550,9 +5586,9 @@ pub function fold_constant_operations(f: SFunc): SFunc {
 
 function constant_inst(result: i32, c: i64): SInst {
   if (c >= 0i64 - 2147483648i64 && c <= 2147483647i64) {
-    return SInst { ir_kind: 0, kind_tag: CONST_INT, result: result, args: [], imm: c as i32, str: "" };
+    return SInst { ir_kind: 0, kind_tag: CONST_INT, result: result, args: [], imm: c as i32, str: "", counted: false };
   }
-  return SInst { ir_kind: 0, kind_tag: CONST_I64, result: result, args: [], imm: 64, str: util.i64_to_string(c) };
+  return SInst { ir_kind: 0, kind_tag: CONST_I64, result: result, args: [], imm: 64, str: util.i64_to_string(c), counted: false };
 }
 
 function constant_value(defs: SInst[], v: i32): Option[i64] {
@@ -5681,7 +5717,7 @@ function fold_f32_round_trips(f: SFunc): SFunc {
       }
       let d = defs[ins.args[0]];
       if (d.kind_tag == UNARY && d.ir_kind == ir.K_F32_FROM_BITS && d.args.len() == 1) {
-        insts = insts.with(k, SInst { ir_kind: ir.K_INT_CAST, kind_tag: UNARY, result: ins.result, args: [d.args[0]], imm: 0, str: "int_cast:i32" });
+        insts = insts.with(k, SInst { ir_kind: ir.K_INT_CAST, kind_tag: UNARY, result: ins.result, args: [d.args[0]], imm: 0, str: "int_cast:i32", counted: false });
         edited = true;
       }
     }
@@ -5730,7 +5766,7 @@ function identity_operand(ins: SInst, defs: SInst[]): i32 {
     }
     return -1;
   }
-  let unit: i64 = 0i64;
+  let unit = 0i64;
   if (k == ir.K_MUL) {
     unit = 1i64;
   }
@@ -5884,7 +5920,7 @@ function inst_hash(ins: SInst, canon: i32[]): i32 {
 }
 
 function same_operation(a: SInst, b: SInst, canon: i32[]): boolean {
-  if (a.kind_tag != b.kind_tag || a.ir_kind != b.ir_kind || a.imm != b.imm || a.args.len() != b.args.len() || a.str != b.str) {
+  if (a.kind_tag != b.kind_tag || a.ir_kind != b.ir_kind || a.imm != b.imm || a.args.len() != b.args.len() || a.str != b.str || a.counted != b.counted) {
     return false;
   }
   for k in 0..a.args.len() {
@@ -5975,9 +6011,9 @@ pub function thread_forwarding(f: SFunc): Threading {
       continue;
     }
     live = live.with(b, true);
-    for which in 0..2 {
-      let id = successor_id(g.blocks[b].term, which);
-      if (id >= 0 && (which == 0 || id != g.blocks[b].term.t)) {
+    for which in 0..edge_count(g.blocks[b].term) {
+      let id = distinct_successor(g.blocks[b].term, which);
+      if (id >= 0) {
         work = work.append(position_of(at, id));
       }
     }
@@ -6049,7 +6085,7 @@ pub function refreshed_preds(f: SFunc): SBlock[] {
   }
   i = 0;
   while (i < f.blocks.len()) {
-    for which in 0..2 {
+    for which in 0..edge_count(f.blocks[i].term) {
       let s = distinct_successor_position(at, f.blocks[i].term, which);
       if (s >= 0 && !has_pred(preds[s], f.blocks[i].id)) {
         preds = preds.with(s, preds[s].append(f.blocks[i].id));
@@ -6650,10 +6686,10 @@ struct TokenCopy { insts: SInst[], map: i32[], nvals: i32, last: i32 }
 // One side of the split as one block: each head and the arm that side takes,
 // with fresh results. map gives the value on this side of each value the
 // copied blocks define. last is the id of the block this side enters e from.
-function token_copy(f: SFunc, sp: TokenSplit, defs: SInst[], arms: i32[], tok_value: i32, own insts: SInst[], nvals: i32): TokenCopy {
+function token_copy(f: SFunc, sp: TokenSplit, defs: SInst[], above: SInst[], arms: i32[], tok_value: i32, own insts: SInst[], nvals: i32): TokenCopy {
   let map = util.minus_ones(f.nvals);
   map = map.with(sp.tok, tok_value);
-  let loads = loads_above(f, sp.p);
+  let loads = above;
   let n = nvals;
   let prev = -1;
   for k in 0..sp.heads.len() {
@@ -6752,7 +6788,7 @@ function same_load(loads: SInst[], ins: SInst): i32 {
     return -1;
   }
   for l in loads {
-    if (l.args[0] == ins.args[0] && l.imm == ins.imm && l.str == ins.str) {
+    if (l.args[0] == ins.args[0] && l.imm == ins.imm && l.str == ins.str && l.counted == ins.counted) {
       return l.result;
     }
   }
@@ -6798,9 +6834,10 @@ function token_split(f: SFunc, sp: TokenSplit): SFunc {
   }
   let from = f.blocks[sp.p].id;
   let eb = f.blocks[sp.e];
-  let fast = token_copy(f, sp, defs, sp.fast_arms, sp.box, [], f.nvals);
+  let above = loads_above(f, sp.p);
+  let fast = token_copy(f, sp, defs, above, sp.fast_arms, sp.box, [], f.nvals);
   let zero = fast.nvals;
-  let slow = token_copy(f, sp, defs, sp.slow_arms, zero, [SInst { ir_kind: 0, kind_tag: CONST_INT, result: zero, args: [], imm: 0, str: "" }], zero + 1);
+  let slow = token_copy(f, sp, defs, above, sp.slow_arms, zero, [SInst { ir_kind: 0, kind_tag: CONST_INT, result: zero, args: [], imm: 0, str: "", counted: false }], zero + 1);
   let join = token_joined(f, sp, region, fast, slow);
   let after = token_renamed(eb, join.map, true);
   let sunk = write_backs(after.insts, join.insts, sp.box, defs, fast.insts);
@@ -6876,7 +6913,7 @@ function writes_back(ins: SInst, box: i32, defs: SInst[]): boolean {
     return false;
   }
   let d = defs[v];
-  return d.kind_tag == LD_AT && d.args.len() == 1 && d.args[0] == box && d.imm == ins.imm && d.str == ins.str;
+  return d.kind_tag == LD_AT && d.args.len() == 1 && d.args[0] == box && d.imm == ins.imm && d.str == ins.str && !d.counted;
 }
 
 // The blocks the split replaces: the arms of the uniqueness test, each head
@@ -6912,7 +6949,7 @@ function token_joined(f: SFunc, sp: TokenSplit, region: boolean[], fast: TokenCo
   let read = token_read_outside(f, region, sp.e);
   for v in 0..f.nvals {
     if (read[v] && fast.map[v] >= 0 && slow.map[v] >= 0) {
-      insts = insts.append(SInst { ir_kind: 0, kind_tag: PHI, result: nvals, args: [fast.map[v], slow.map[v]], imm: 0, str: "" });
+      insts = insts.append(SInst { ir_kind: 0, kind_tag: PHI, result: nvals, args: [fast.map[v], slow.map[v]], imm: 0, str: "", counted: false });
       map = map.with(v, nvals);
       nvals += 1;
     }
@@ -7066,8 +7103,8 @@ function merge_join(m: Merging, h: i32, j: i32, at: i32[]): Merging {
   if (hb.term.kind_tag != TERM_BR || hb.term.target != jb.id || jb.preds.len() != 1 || jb.preds[0] != hb.id || has_phi(jb)) {
     return m;
   }
-  let succ: i32[] = [distinct_successor_position(at, jb.term, 0), distinct_successor_position(at, jb.term, 1)];
-  if (succ[0] == h || succ[1] == h) {
+  let succ = successors(jb.term).map((id: i32): i32 => position_of(at, id));
+  if (util.has_i32(succ, h)) {
     return m;
   }
   let blocks = m.blocks.with(h, SBlock { ...hb, insts: util.append_all(hb.insts, jb.insts), term: jb.term });
@@ -7102,7 +7139,7 @@ function flatten_diamond(f: SFunc, d: Diamond, r: Flattening): Flattening {
   if (vt == vf) {
     return Flattening { ...r, blocks: r.blocks.with(d.head, SBlock { ...head, insts: insts, term: t_ret(vt) }) };
   }
-  let pick = SInst { ir_kind: 0, kind_tag: SELECT, result: r.nvals, args: [head.term.cond, vt, vf], imm: 0, str: "" };
+  let pick = SInst { ir_kind: 0, kind_tag: SELECT, result: r.nvals, args: [head.term.cond, vt, vf], imm: 0, str: "", counted: false };
   return Flattening { ...r, blocks: r.blocks.with(d.head, SBlock { ...head, insts: insts.append(pick), term: t_ret(r.nvals) }), nvals: r.nvals + 1 };
 }
 
@@ -7360,9 +7397,9 @@ function join_selects(j: SBlock, cond: i32, from_t: i32, from_f: i32): SInst[] {
       let vt = ins.args[pred_slot(j, from_t)];
       let vf = ins.args[pred_slot(j, from_f)];
       if (vt == vf) {
-        copies = copies.append(SInst { ir_kind: 0, kind_tag: COPY, result: ins.result, args: [vt], imm: 0, str: "" });
+        copies = copies.append(SInst { ir_kind: 0, kind_tag: COPY, result: ins.result, args: [vt], imm: 0, str: "", counted: false });
       } else {
-        picks = picks.append(SInst { ir_kind: 0, kind_tag: SELECT, result: ins.result, args: [cond, vt, vf], imm: 0, str: "" });
+        picks = picks.append(SInst { ir_kind: 0, kind_tag: SELECT, result: ins.result, args: [cond, vt, vf], imm: 0, str: "", counted: false });
       }
     }
   }
@@ -7545,7 +7582,7 @@ function rejoined_words(f: SFunc, defs: SInst[], parts0: Parts): SFunc {
       parts = with_placed(parts, ins.result, j.word, j.mask);
       let mask = f.nvals + masks.len();
       masks = masks.append(j.mask);
-      insts = insts.append(SInst { ir_kind: 0, kind_tag: CONST_I64, result: mask, args: [], imm: 0, str: util.i64_to_string(j.mask) });
+      insts = insts.append(SInst { ir_kind: 0, kind_tag: CONST_I64, result: mask, args: [], imm: 0, str: util.i64_to_string(j.mask), counted: false });
       insts = insts.append(binary_inst(ins.result, [j.word, mask], 0, ir.K_AND));
     }
     blocks = blocks.append(SBlock { ...blk, insts: insts });
@@ -7665,10 +7702,10 @@ function narrow_byte(defs: SInst[], from: SInst): SInst {
 
 // The load of `mark` at byte `at` of the word that `word` loads.
 function part_of(word: SInst, at: i32, mark: string): SInst {
-  if (word.kind_tag != LD_AT || word.str != "" || word.imm < 0) {
+  if (word.kind_tag != LD_AT || word.str != "" || word.counted || word.imm < 0) {
     return no_inst();
   }
-  return SInst { ir_kind: 0, kind_tag: LD_AT, result: word.result, args: word.args, imm: word.imm + at, str: mark };
+  return SInst { ir_kind: 0, kind_tag: LD_AT, result: word.result, args: word.args, imm: word.imm + at, str: mark, counted: false };
 }
 
 // The value of a constant, or -1 for a value that is not a constant.
@@ -7884,7 +7921,7 @@ function reads_only(ins: SInst): boolean {
 function entry_counts(f: SFunc, at: i32[]): i32[] {
   let out = __alloc_i32(f.blocks.len());
   for blk in f.blocks {
-    for which in 0..2 {
+    for which in 0..edge_count(blk.term) {
       let s = distinct_successor_position(at, blk.term, which);
       if (s >= 0) {
         out = out.with(s, out[s] + 1);
@@ -8156,7 +8193,7 @@ function span_below(defs: SInst[], lo: i32, base: i32): i32 {
   if (c.kind_tag != CONST_INT) {
     return -1;
   }
-  let s = if (l.ir_kind == ir.K_SUB) { c.imm } else if (l.ir_kind == ir.K_ADD) { 0 - c.imm } else { -1 };
+  let s = if (l.ir_kind == ir.K_SUB) { c.imm } else if (l.ir_kind == ir.K_ADD) { -c.imm } else { -1 };
   return if (s >= 0 && s <= 65536) { s } else { -1 };
 }
 
@@ -8223,8 +8260,8 @@ pub function unsigned_group_checks(f: SFunc): SFunc {
       if (signed_extension(def_of(defs, src))) {
         src = def_of(defs, src).args[0];
       }
-      insts = insts.append(SInst { ir_kind: ir.K_INT_CAST, kind_tag: UNARY, result: nvals, args: [src], imm: 0, str: "int_cast:u32" });
-      insts = insts.append(SInst { ir_kind: 0, kind_tag: CONST_INT, result: nvals + 1, args: [], imm: g.span, str: "" });
+      insts = insts.append(SInst { ir_kind: ir.K_INT_CAST, kind_tag: UNARY, result: nvals, args: [src], imm: 0, str: "int_cast:u32", counted: false });
+      insts = insts.append(SInst { ir_kind: 0, kind_tag: CONST_INT, result: nvals + 1, args: [], imm: g.span, str: "", counted: false });
       insts = insts.append(binary_inst(nvals + 2, [nvals, nvals + 1], 64, ir.K_ADD));
       insts = insts.append(SInst { ...ins, args: ins.args.with(1, nvals + 2) });
       if (reads_of(blk.insts, k + 1, g.lo) == uses[g.lo] - g.chain) {
@@ -8436,7 +8473,7 @@ function slot_reads(f: SFunc): i32[] {
   let env_of = util.minus_ones(f.nvals);
   for blk in f.blocks {
     for ins in blk.insts {
-      if (ins.kind_tag == ARR_AT && ins.imm == 1 && ins.str == "" && zero[ins.args[1]]) {
+      if (ins.kind_tag == ARR_AT && ins.imm == 1 && ins.str == "" && !ins.counted && zero[ins.args[1]]) {
         env_of = env_of.with(ins.result, ins.args[0]);
       }
     }
@@ -8520,9 +8557,9 @@ pub function shared_lengths(f: SFunc): SFunc {
       if (lens[w] < 0) {
         lens = lens.with(w, f.nvals + made.len());
         made = made.append(w);
-        insts = insts.append(SInst { ir_kind: 0, kind_tag: LD_AT, result: lens[w], args: [ins.args[0]], imm: if (ins.kind_tag == STR_AT) { 8 } else { 0 }, str: "" });
+        insts = insts.append(SInst { ir_kind: 0, kind_tag: LD_AT, result: lens[w], args: [ins.args[0]], imm: if (ins.kind_tag == STR_AT) { 8 } else { 0 }, str: "", counted: false });
       }
-      insts = insts.append(SInst { ir_kind: 0, kind_tag: BOUND, result: -1, args: [ins.args[1], lens[w]], imm: if (ins.kind_tag == STR_AT) { 1 } else { 0 }, str: "" });
+      insts = insts.append(SInst { ir_kind: 0, kind_tag: BOUND, result: -1, args: [ins.args[1], lens[w]], imm: if (ins.kind_tag == STR_AT) { 1 } else { 0 }, str: "", counted: false });
       if (ins.kind_tag == ARR_ST || ins.imm == 0) {
         insts = insts.append(SInst { ...ins, imm: 1 });
       }
@@ -8552,7 +8589,7 @@ function scaled_read(ins: SInst, defs: SInst[], nvals: i32): boolean {
   if (ins.kind_tag != ARR_AT || ins.result < 0 || ins.imm > 1 || ins.args.len() < 2) {
     return false;
   }
-  if (!scaled_sum_mark(ins.str) && ins.str != "") {
+  if (!scaled_sum_mark(ins.str) && ins.str != "" || ins.counted) {
     return false;
   }
   let i = ins.args[1];
@@ -8623,7 +8660,7 @@ pub function hoisted_lengths(f: SFunc): SFunc {
     let loads: SInst[] = [];
     let head: SInst[] = [];
     for ins in blocks[h].insts {
-      if (ins.kind_tag == LD_AT && ins.imm == 0 && ins.str == "" && ins.result >= 0 && defined_before(f, def_pos, ins.args[0], h, last)) {
+      if (ins.kind_tag == LD_AT && ins.imm == 0 && ins.str == "" && !ins.counted && ins.result >= 0 && defined_before(f, def_pos, ins.args[0], h, last)) {
         loads = loads.append(ins);
       } else {
         head = head.append(ins);
@@ -8656,19 +8693,19 @@ pub function hoisted_lengths(f: SFunc): SFunc {
             made = made.append(b).append(b);
             addressed = addressed.append(b);
             datas = datas.append(eight + 1);
-            loads = loads.append(SInst { ir_kind: 0, kind_tag: CONST_INT, result: eight, args: [], imm: 8, str: "" });
+            loads = loads.append(SInst { ir_kind: 0, kind_tag: CONST_INT, result: eight, args: [], imm: 8, str: "", counted: false });
             loads = loads.append(binary_inst(eight + 1, [b, eight], 64, ir.K_ADD));
           }
           data = datas[dk];
         }
         let word = scaled && ins.str == "";
-        let read = SInst { ir_kind: if (scaled && !word) { SUM_SCALED } else { 0 }, kind_tag: if (word) { LD_IDX } else { LD_SUM }, result: ins.result, args: [data, if (ins.args.len() > 1) { ins.args[1] } else { -1 }], imm: 0, str: if (word) { "array_word" } else if (scaled) { ins.str } else { "" } };
+        let read = SInst { ir_kind: if (scaled && !word) { SUM_SCALED } else { 0 }, kind_tag: if (word) { LD_IDX } else { LD_SUM }, result: ins.result, args: [data, if (ins.args.len() > 1) { ins.args[1] } else { -1 }], imm: 0, str: if (word) { "array_word" } else if (scaled) { ins.str } else { "" }, counted: false };
         // A write of such an element, or of a byte, is one store at that
         // address with the index.
         let stored = ins;
         if (write) {
           let narrow = scaled_sum_mark(ins.str);
-          stored = SInst { ir_kind: if (narrow) { SUM_SCALED } else { 0 }, kind_tag: if (ins.str == "") { ST_IDX } else { ST_BYTE }, result: ins.result, args: [data, ins.args[1], ins.args[2]], imm: 0, str: if (narrow) { ins.str } else { "" } };
+          stored = SInst { ir_kind: if (narrow) { SUM_SCALED } else { 0 }, kind_tag: if (ins.str == "") { ST_IDX } else { ST_BYTE }, result: ins.result, args: [data, ins.args[1], ins.args[2]], imm: 0, str: if (narrow) { ins.str } else { "" }, counted: false };
         }
         if ((scaled || write) && ins.imm == 1) {
           insts = insts.append(if (write) { stored } else { read });
@@ -8686,9 +8723,9 @@ pub function hoisted_lengths(f: SFunc): SFunc {
           let id = f.nvals + made.len();
           made = made.append(b);
           lens = lens.append(id);
-          loads = loads.append(SInst { ir_kind: 0, kind_tag: LD_AT, result: id, args: [b], imm: if (ins.kind_tag == STR_AT) { 8 } else { 0 }, str: "" });
+          loads = loads.append(SInst { ir_kind: 0, kind_tag: LD_AT, result: id, args: [b], imm: if (ins.kind_tag == STR_AT) { 8 } else { 0 }, str: "", counted: false });
         }
-        insts = insts.append(SInst { ir_kind: 0, kind_tag: BOUND, result: -1, args: [ins.args[1], lens[k]], imm: if (ins.kind_tag == STR_AT) { 1 } else { 0 }, str: "" });
+        insts = insts.append(SInst { ir_kind: 0, kind_tag: BOUND, result: -1, args: [ins.args[1], lens[k]], imm: if (ins.kind_tag == STR_AT) { 1 } else { 0 }, str: "", counted: false });
         if (write) {
           insts = insts.append(stored);
         } else if (data >= 0) {
@@ -8729,7 +8766,11 @@ function def_positions(f: SFunc): i32[] {
 function position_preds(f: SFunc, at: i32[]): i32[][] {
   let preds: i32[][] = f.blocks.map((b: SBlock): i32[] => []);
   for bi in 0..f.blocks.len() {
-    for id in successors(f.blocks[bi].term) {
+    for which in 0..edge_count(f.blocks[bi].term) {
+      let id = distinct_successor(f.blocks[bi].term, which);
+      if (id < 0) {
+        continue;
+      }
       let p = position_of(at, id);
       if (p >= 0 && !util.has_i32(preds[p], bi)) {
         preds = preds.with(p, preds[p].append(bi));
@@ -8950,8 +8991,25 @@ function loop_calls(blocks: SBlock[], h: i32, last: i32): boolean {
 // of the loop, and it holds a register across the loop there. A lane value of
 // constants takes more than one instruction to make, so it moves. A lane value
 // that `reloaded` marks stays.
+//
+// A length that the loop head loads moves when a binary computation that
+// moves reads it, directly or through casts, as the division in the `len()`
+// of a flat array does. A length that only a compare reads stays, where a
+// target can compare with the word in memory.
 function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reloaded: boolean[]): boolean[] {
   let inv = __alloc_bool(f.nvals);
+  // The head length that a value waits for, plus one, or 0.
+  let waits = __alloc_i32(f.nvals);
+  let moves = __alloc_bool(f.nvals);
+  let waiting = false;
+  if (!changes_lengths(blocks, h, last)) {
+    for ins in blocks[h].insts {
+      if (ins.kind_tag == LD_AT && ins.imm == 0 && ins.str == "" && ins.result >= 0 && ins.result < f.nvals && defined_before(f, def_pos, ins.args[0], h, last)) {
+        waits = waits.with(ins.result, ins.result + 1);
+        waiting = true;
+      }
+    }
+  }
   for bi in h..=last {
     for ins in blocks[bi].insts {
       if (!hoistable(ins, defs) || pure_lane(ins) && reloaded[ins.result]) {
@@ -8959,6 +9017,7 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
       }
       let ok = true;
       let reads_non_constant = false;
+      let length = 0;
       for a in ins.args {
         if (!(a >= 0 && a < f.nvals)) {
           ok = false;
@@ -8966,12 +9025,34 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
           continue;
         } else if (inv[a] || defined_before(f, def_pos, a, h, last)) {
           reads_non_constant = true;
+        } else if (waits[a] > 0) {
+          reads_non_constant = true;
+          length = waits[a];
         } else {
           ok = false;
         }
       }
-      if (ok && (reads_non_constant || pure_lane(ins))) {
+      if (!ok || !reads_non_constant && !pure_lane(ins)) {
+        continue;
+      }
+      if (length == 0) {
         inv = inv.with(ins.result, true);
+        continue;
+      }
+      waits = waits.with(ins.result, length);
+      if (ins.kind_tag == BINARY) {
+        for a in ins.args {
+          if (waits[a] > 0) {
+            moves = moves.with(waits[a] - 1, true);
+          }
+        }
+      }
+    }
+  }
+  if (waiting) {
+    for v in 0..f.nvals {
+      if (waits[v] > 0 && moves[waits[v] - 1]) {
+        inv = inv.with(v, true);
       }
     }
   }
@@ -9155,7 +9236,11 @@ pub function hoisted_static_boxes(f: SFunc): SFunc {
   let looped = __alloc_bool(n);
   let any = false;
   for bi in 0..n {
-    for id in successors(f.blocks[bi].term) {
+    for which in 0..edge_count(f.blocks[bi].term) {
+      let id = distinct_successor(f.blocks[bi].term, which);
+      if (id < 0) {
+        continue;
+      }
       let tgt = position_of(at, id);
       if (tgt >= 0 && tgt <= bi) {
         for k in tgt..=bi {
@@ -9372,7 +9457,7 @@ function earlier_shapes(f: SFunc, stored: boolean[]): i32[] {
   let insts = 1;
   for b in 0..n {
     first = first.with(b, insts);
-    insts = insts + f.blocks[b].insts.len();
+    insts += f.blocks[b].insts.len();
     if (f.blocks[b].preds.len() == 1) {
       let pb = position_of(at, f.blocks[b].preds[0]);
       if (pb >= 0 && pb < b) {
@@ -9454,7 +9539,7 @@ function shape_load(ins: SInst, nvals: i32): boolean {
   if (ins.kind_tag != LD_AT || ins.args.len() != 1 || ins.args[0] < 0 || ins.args[0] >= nvals || ins.result < 0 || ins.result >= nvals) {
     return false;
   }
-  return ins.imm == 0 && ins.str == "" || ins.imm == tag_offset() && ins.str == "u32";
+  return ins.imm == 0 && ins.str == "" && !ins.counted || ins.imm == tag_offset() && ins.str == "u32";
 }
 
 // A load of the sum of two values and a constant: `a + b + imm`. The text is
@@ -9483,7 +9568,7 @@ function sum_read(ins: SInst, integer: i32[], uses: i32[]): SumRead {
     return SumRead { found: true, at: ins.args[0], imm: ins.imm, str: ins.str };
   }
   // A word that only float instructions read gets a float register.
-  if (ins.str == "" && integer[ins.result] > 0) {
+  if (ins.str == "" && !ins.counted && integer[ins.result] > 0) {
     return SumRead { found: true, at: ins.args[0], imm: ins.imm, str: "i64" };
   }
   return none;
@@ -9564,7 +9649,7 @@ pub function fold_sum_access(f: SFunc): Formed {
         if (ins.kind_tag == ST_BYTE) {
           ins = SInst { ...ins, args: [a, b, ins.args[2]] };
         } else {
-          ins = SInst { ir_kind: 0, kind_tag: LD_SUM, result: ins.result, args: [a, b], imm: imm, str: read.str };
+          ins = SInst { ir_kind: 0, kind_tag: LD_SUM, result: ins.result, args: [a, b], imm: imm, str: read.str, counted: false };
         }
         changed = true;
       }
@@ -9829,7 +9914,7 @@ function const_facts(c: i64): i32 {
     out = EXT_I32;
   }
   if (c >= 0i64 && c <= 4294967295i64) {
-    out = out | EXT_U32;
+    out |= EXT_U32;
   }
   return out;
 }
@@ -9844,7 +9929,7 @@ function fact_of(facts: i32[], v: i32): i32 {
 function shared_facts(facts: i32[], args: i32[], from: i32): i32 {
   let out = EXT_BYTE;
   for i in from..args.len() {
-    out = out & fact_of(facts, args[i]);
+    out &= fact_of(facts, args[i]);
   }
   return out;
 }
@@ -9866,7 +9951,7 @@ function binary_facts(f: SFunc, def_b: i32[], def_k: i32[], facts: i32[], ins: S
   if (ins.ir_kind == ir.K_SHR_U && (source & EXT_U32) != 0) {
     let result = source | narrowed_facts(f, def_b, def_k, ins.args[1]);
     if (ins.imm == 64) {
-      result = result | shifted_facts(f, def_b, def_k, ins.args[1]);
+      result |= shifted_facts(f, def_b, def_k, ins.args[1]);
     }
     return result;
   }
@@ -10456,13 +10541,11 @@ pub function term_operand(t: STerm): i32 {
 
 // term_targets lists the blocks a terminator can branch to.
 pub function term_targets(t: STerm): i32[] {
-  if (t.kind_tag == TERM_BR) {
-    return [t.target];
+  let out: i32[] = [];
+  for e in 0..edge_count(t) {
+    out = out.append(successor_id(t, e));
   }
-  if (t.kind_tag == TERM_BRIF) {
-    return [t.t, t.f];
-  }
-  return [];
+  return out;
 }
 
 // next_block_id is one more than the largest block id in g.
@@ -10482,7 +10565,7 @@ pub function t_unreachable(): STerm {
 
 // branches_to is true when t can branch to block id.
 pub function branches_to(t: STerm, id: i32): boolean {
-  return t.kind_tag == TERM_BR && t.target == id || t.kind_tag == TERM_BRIF && (t.t == id || t.f == id);
+  return edge_to(t, id) >= 0;
 }
 
 // block_with_id is the index of the block whose id is id, or -1.
@@ -10503,7 +10586,7 @@ pub function fold_offsets(f: SFunc): SFunc {
 }
 
 function offset_access(defs: SInst[], ins: SInst): SInst {
-  if (ins.kind_tag != LD_AT && ins.kind_tag != ST_AT || ins.str != "" || ins.args.len() == 0 || ins.args[0] < 0) {
+  if (ins.kind_tag != LD_AT && ins.kind_tag != ST_AT || ins.str != "" || ins.counted || ins.args.len() == 0 || ins.args[0] < 0) {
     return no_inst();
   }
   let at = def_of(defs, ins.args[0]);
@@ -10548,7 +10631,7 @@ function rotate_of(defs: SInst[], ins: SInst): SInst {
 }
 
 pub function no_inst(): SInst {
-  return SInst { ir_kind: 0, kind_tag: NONE, result: -1, args: [], imm: 0, str: "" };
+  return SInst { ir_kind: 0, kind_tag: NONE, result: -1, args: [], imm: 0, str: "", counted: false };
 }
 
 pub function inst_defs(f: SFunc): SInst[] {
@@ -10634,7 +10717,7 @@ function rotate_half_pair(defs: SInst[], or: SInst, rv: i32, lv: i32): SInst {
   if (n <= 0i64 || k <= 0i64 || n + k != w as i64) {
     return no;
   }
-  return SInst { ir_kind: ir.K_ROTR, kind_tag: UNARY, result: or.result, args: [rs.args[0]], imm: 0, str: "rotr:" + util.i32_to_string(w) + ":" + util.i64_to_string(n) };
+  return SInst { ir_kind: ir.K_ROTR, kind_tag: UNARY, result: or.result, args: [rs.args[0]], imm: 0, str: "rotr:" + util.i32_to_string(w) + ":" + util.i64_to_string(n), counted: false };
 }
 
 // The most bytes that one fused append takes. Each emitter moves the array
@@ -10876,6 +10959,55 @@ pub function fuse_carries(f: SFunc): SFunc {
     return f;
   }
   return gather_carries(prune_dead(t.f));
+}
+
+// `x ^ ((x ^ y) & m)` with the mask `m = 0 - (c & 1)` is y when c is odd,
+// and x when it is even. A SELECT on `c & 1` gives the same value with a
+// conditional move, which takes the same time for each value of c.
+pub function fuse_mask_selects(f: SFunc): SFunc {
+  let t = rewrite_insts(f, inst_defs(f), mask_select_of);
+  if (!t.changed) {
+    return f;
+  }
+  return prune_dead(t.f);
+}
+
+function mask_select_of(defs: SInst[], r: SInst): SInst {
+  if (r.kind_tag != BINARY || r.ir_kind != ir.K_XOR || r.args.len() != 2) {
+    return no_inst();
+  }
+  for i in 0..2 {
+    let t = bin_of(defs, r.args[1 - i], ir.K_AND);
+    if (t.kind_tag == NONE) {
+      continue;
+    }
+    for j in 0..2 {
+      let odd = mask_bit(defs, t.args[1 - j]);
+      let u = bin_of(defs, t.args[j], ir.K_XOR);
+      if (odd < 0 || u.kind_tag == NONE) {
+        continue;
+      }
+      for k in 0..2 {
+        if (same_value(defs, u.args[k], r.args[i])) {
+          return SInst { ir_kind: 0, kind_tag: SELECT, result: r.result, args: [odd, copy_root(defs, u.args[1 - k]), copy_root(defs, r.args[i])], imm: 0, str: "", counted: false };
+        }
+      }
+    }
+  }
+  return no_inst();
+}
+
+// The value `c & 1` of a mask `0 - (c & 1)`, or -1.
+function mask_bit(defs: SInst[], v: i32): i32 {
+  let m = bin_of(defs, v, ir.K_SUB);
+  if (m.kind_tag == NONE || !is_const(defs, m.args[0], 0i64)) {
+    return -1;
+  }
+  let b = bin_of(defs, m.args[1], ir.K_AND);
+  if (b.kind_tag == NONE || !is_const(defs, b.args[0], 1i64) && !is_const(defs, b.args[1], 1i64)) {
+    return -1;
+  }
+  return copy_root(defs, m.args[1]);
 }
 
 // The roles of the instructions of a carry chain. The emitters keep the
@@ -11585,7 +11717,7 @@ function ones_carry(defs: SInst[], shr: SInst, t: SInst, x: i32, sub: i32): SIns
     let a = copy_root(defs, t.args[j]);
     let b = t.args[1 - j];
     if (a == x && is_const(defs, b, -1i64)) {
-      return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, b)], imm: sub, str: "" };
+      return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, b)], imm: sub, str: "", counted: false };
     }
     let inner = wide_of(defs, t.args[j], kind);
     if (inner.kind_tag == NONE || !zero_one(defs, b)) {
@@ -11593,7 +11725,7 @@ function ones_carry(defs: SInst[], shr: SInst, t: SInst, x: i32, sub: i32): SIns
     }
     for i in 0..ends {
       if (copy_root(defs, inner.args[i]) == x && is_const(defs, inner.args[1 - i], -1i64)) {
-        return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, inner.args[1 - i]), copy_root(defs, b)], imm: sub, str: "" };
+        return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, inner.args[1 - i]), copy_root(defs, b)], imm: sub, str: "", counted: false };
       }
     }
   }
@@ -11630,7 +11762,7 @@ function carry_of_halves(defs: SInst[], join: SInst, first: SInst, second: SInst
       continue;
     }
     if (copy_root(defs, inner.args[0]) == x && copy_root(defs, inner.args[1]) == y || first.imm == 0 && same_pair(defs, inner.args[0], inner.args[1], x, y)) {
-      return SInst { ir_kind: 0, kind_tag: CARRY, result: join.result, args: [x, y, second.args[1 - k]], imm: first.imm, str: "" };
+      return SInst { ir_kind: 0, kind_tag: CARRY, result: join.result, args: [x, y, second.args[1 - k]], imm: first.imm, str: "", counted: false };
     }
   }
   return no_inst();
@@ -11666,12 +11798,12 @@ function add_carry(defs: SInst[], shr: SInst, p: SInst, either: i32, inv: i32): 
     return no_inst();
   }
   if (same_pair(defs, s.args[0], s.args[1], x, y)) {
-    return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [copy_root(defs, s.args[0]), copy_root(defs, s.args[1])], imm: 0, str: "" };
+    return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [copy_root(defs, s.args[0]), copy_root(defs, s.args[1])], imm: 0, str: "", counted: false };
   }
   for k in 0..2 {
     let inner = wide_of(defs, s.args[k], ir.K_ADD);
     if (inner.kind_tag != NONE && same_pair(defs, inner.args[0], inner.args[1], x, y) && zero_one(defs, s.args[1 - k])) {
-      return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [copy_root(defs, inner.args[0]), copy_root(defs, inner.args[1]), copy_root(defs, s.args[1 - k])], imm: 0, str: "" };
+      return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [copy_root(defs, inner.args[0]), copy_root(defs, inner.args[1]), copy_root(defs, s.args[1 - k])], imm: 0, str: "", counted: false };
     }
   }
   return no_inst();
@@ -11689,13 +11821,13 @@ function zero_operand_carry(defs: SInst[], shr: SInst): SInst {
     let s = wide_of(defs, not_of(defs, a.args[1 - k]), ir.K_ADD);
     for j in 0..2 {
       if (s.kind_tag != NONE && copy_root(defs, s.args[j]) == x && zero_one(defs, s.args[1 - j])) {
-        return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, s.args[1 - j])], imm: 0, str: "" };
+        return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, s.args[1 - j])], imm: 0, str: "", counted: false };
       }
     }
     let nx = not_of(defs, a.args[k]);
     let d = wide_of(defs, a.args[1 - k], ir.K_SUB);
     if (nx >= 0 && d.kind_tag != NONE && copy_root(defs, d.args[0]) == nx && zero_one(defs, d.args[1])) {
-      return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [nx, copy_root(defs, d.args[1])], imm: 1, str: "" };
+      return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [nx, copy_root(defs, d.args[1])], imm: 1, str: "", counted: false };
     }
   }
   return no_inst();
@@ -11723,11 +11855,11 @@ function borrow_from(defs: SInst[], shr: SInst, diff: i32, x: i32, y: i32): SIns
     return no_inst();
   }
   if (copy_root(defs, d.args[0]) == x && same_value(defs, d.args[1], y)) {
-    return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, d.args[1])], imm: 1, str: "" };
+    return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, d.args[1])], imm: 1, str: "", counted: false };
   }
   let inner = wide_of(defs, d.args[0], ir.K_SUB);
   if (inner.kind_tag != NONE && copy_root(defs, inner.args[0]) == x && same_value(defs, inner.args[1], y) && zero_one(defs, d.args[1])) {
-    return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, inner.args[1]), copy_root(defs, d.args[1])], imm: 1, str: "" };
+    return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, inner.args[1]), copy_root(defs, d.args[1])], imm: 1, str: "", counted: false };
   }
   return no_inst();
 }
@@ -12028,6 +12160,191 @@ pub function has_phis(f: SFunc, blk_pos: i32[], id: i32): boolean {
   return false;
 }
 
+function area_bit(rows: i64[], base: i32, k: i32): boolean {
+  return (rows[base + k / 64] >> (k % 64) as i64 & 1i64) != 0i64;
+}
+
+// A read of the address of an area that does not keep the address: the call
+// that writes the area, or a read of one of its parts.
+function reads_area_parts(ins: SInst): boolean {
+  return ins.kind_tag == CALL || ins.str == "area_get";
+}
+
+// A row of bits for each block: the areas whose address a successor reads.
+// `index` gives the bit of each area. An area that is made in the block is not
+// in its row.
+function area_live_in(f: SFunc, at: i32[], index: i32[], words: i32): i64[] {
+  let n = f.blocks.len();
+  let uses = __alloc_i64(n * words);
+  let kills = __alloc_i64(n * words);
+  for bi in 0..n {
+    for ins in f.blocks[bi].insts {
+      if (ins.kind_tag == FRAME_AREA) {
+        kills = spill_bit(kills, bi * words, index[ins.result]);
+      }
+      for a in ins.args {
+        if (a >= 0 && a < f.nvals && index[a] >= 0 && !area_bit(kills, bi * words, index[a])) {
+          uses = spill_bit(uses, bi * words, index[a]);
+        }
+      }
+    }
+  }
+  let live_in = uses;
+  let all: i64 = 0i64 - 1i64;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    let b = n - 1;
+    while (b >= 0) {
+      for w in 0..words {
+        let out = 0i64;
+        for which in 0..edge_count(f.blocks[b].term) {
+          let id = distinct_successor(f.blocks[b].term, which);
+          if (id < 0) {
+            continue;
+          }
+          let s = position_of(at, id);
+          if (s >= 0) {
+            out |= live_in[s * words + w];
+          }
+        }
+        let next = uses[b * words + w] | out & (kills[b * words + w] ^ all);
+        if (next != live_in[b * words + w]) {
+          live_in = live_in.with(b * words + w, next);
+          changed = true;
+        }
+      }
+      b -= 1;
+    }
+  }
+  return live_in;
+}
+
+// The areas that keep slots of their own: a row of bits. The address of such
+// an area goes to an instruction that can keep it, or to a terminator.
+function area_kept(f: SFunc, index: i32[], words: i32): i64[] {
+  let kept = __alloc_i64(words);
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if (reads_area_parts(ins)) {
+        continue;
+      }
+      for a in ins.args {
+        if (a >= 0 && a < f.nvals && index[a] >= 0) {
+          kept = spill_bit(kept, 0, index[a]);
+        }
+      }
+    }
+    let v = -1;
+    if (blk.term.kind_tag == TERM_RET) {
+      v = blk.term.value;
+    }
+    if (blk.term.kind_tag == TERM_BRIF) {
+      v = blk.term.cond;
+    }
+    if (v >= 0 && v < f.nvals && index[v] >= 0) {
+      kept = spill_bit(kept, 0, index[v]);
+    }
+  }
+  return kept;
+}
+
+// A row of bits for each area: the areas that hold parts while it holds
+// parts. An area holds parts from the instruction that makes its address to
+// the last read of that address.
+function area_clashes(f: SFunc, index: i32[], count: i32): i64[] {
+  let words: i32 = (count + 63) / 64;
+  let at = block_positions(f);
+  let live_in = area_live_in(f, at, index, words);
+  let kept = area_kept(f, index, words);
+  let clash = __alloc_i64(count * words);
+  for blk in f.blocks {
+    let live = kept;
+    for which in 0..edge_count(blk.term) {
+      let id = distinct_successor(blk.term, which);
+      if (id < 0) {
+        continue;
+      }
+      let s = position_of(at, id);
+      for w in 0..words {
+        if (s >= 0) {
+          live = live.with(w, live[w] | live_in[s * words + w]);
+        }
+      }
+    }
+    let i = blk.insts.len() - 1;
+    while (i >= 0) {
+      let ins = blk.insts[i];
+      if (ins.kind_tag == FRAME_AREA) {
+        let k = index[ins.result];
+        for w in 0..words {
+          clash = clash.with(k * words + w, clash[k * words + w] | live[w]);
+        }
+        for j in 0..count {
+          if (area_bit(live, 0, j)) {
+            clash = spill_bit(clash, j * words, k);
+          }
+        }
+        if (!area_bit(kept, 0, k)) {
+          live = live.with(k / 64, live[k / 64] & (1i64 << (k % 64) as i64 ^ 0i64 - 1i64));
+        }
+      }
+      for a in ins.args {
+        if (a >= 0 && a < f.nvals && index[a] >= 0) {
+          live = spill_bit(live, 0, index[a]);
+        }
+      }
+      i -= 1;
+    }
+  }
+  return clash;
+}
+
+// The first slot of area k: the lowest slot from `base` where it shares no
+// slot with an area before it that holds parts at the same time.
+function area_start(clash: i64[], start: i32[], sizes: i32[], k: i32, base: i32): i32 {
+  let words: i32 = (sizes.len() + 63) / 64;
+  let s = base;
+  let moved = true;
+  while (moved) {
+    moved = false;
+    for j in 0..k {
+      if (j != k && area_bit(clash, k * words, j) && s < start[j] + sizes[j] && start[j] < s + sizes[k]) {
+        s = start[j] + sizes[j];
+        moved = true;
+      }
+    }
+  }
+  return s;
+}
+
+// The slot of each area of `areas`, above the `base` slots of the views and
+// cells. `sizes` is the size of each area in slots. Two areas that do not hold
+// parts at the same time can take the same slots.
+function area_slots(f: SFunc, areas: i32[], sizes: i32[], base: i32, own out: i32[]): i32[] {
+  if (areas.len() == 0) {
+    return out;
+  }
+  if (out.len() == 0) {
+    out = util.minus_ones(f.nvals);
+  }
+  if (areas.len() == 1) {
+    return out.with(areas[0], base + sizes[0] - 1);
+  }
+  let index = util.minus_ones(f.nvals);
+  for k in 0..areas.len() {
+    index = index.with(areas[k], k);
+  }
+  let clash = area_clashes(f, index, areas.len());
+  let start = __alloc_i32(areas.len());
+  for k in 0..areas.len() {
+    let s = area_start(clash, start, sizes, k, base);
+    start = start.with(k, s);
+    out = out.with(areas[k], s + sizes[k] - 1);
+  }
+  return out;
+}
+
 // The frame slot of each view that lives in the frame, and of each frame
 // cell. The instructions of one cell share one slot. An area takes a slot of
 // three words for each three of its words, and its address is in the last.
@@ -12035,14 +12352,13 @@ pub function view_slots(f: SFunc): i32[] {
   let out: i32[] = [];
   let n = 0;
   let cells: i32[] = [];
+  let areas: i32[] = [];
+  let sizes: i32[] = [];
   for blk in f.blocks {
     for ins in blk.insts {
       if (ins.kind_tag == FRAME_AREA) {
-        if (out.len() == 0) {
-          out = util.minus_ones(f.nvals);
-        }
-        n += (ins.imm + 2) / 3;
-        out = out.with(ins.result, n - 1);
+        areas = areas.append(ins.result);
+        sizes = sizes.append((ins.imm + 2) / 3);
         continue;
       }
       if (ins.kind_tag != STR_VIEW && ins.kind_tag != FRAME_CELL) {
@@ -12070,7 +12386,7 @@ pub function view_slots(f: SFunc): i32[] {
       }
     }
   }
-  return out;
+  return area_slots(f, areas, sizes, n, out);
 }
 
 // The number of slots of three words that the views, cells and areas take.

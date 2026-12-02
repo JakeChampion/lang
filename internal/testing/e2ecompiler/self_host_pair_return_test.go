@@ -447,13 +447,13 @@ const pairMethodProg = `import "std/bench";
 enum Got { Chunk(string), Empty, Late }
 
 trait Source {
-  function next(self: Self, n: i32): Result[Got, i32];
+  function (self: Self) next(n: i32): Result[Got, i32];
 }
 
 struct Feed { s: string, k: i32 }
 
 impl Source for Feed {
-  @noinline function next(self: Feed, n: i32): Result[Got, i32] {
+  @noinline function (self: Feed) next(n: i32): Result[Got, i32] {
     if (n % 4 == 3) {
       return Err(n);
     }
@@ -467,13 +467,13 @@ impl Source for Feed {
 // A trait reached through a dyn value: the dispatch calls each
 // implementation with the boxed result, so they stay unpaired.
 trait Peer {
-  function next(self: Self, n: i32): Result[Got, i32];
+  function (self: Self) next(n: i32): Result[Got, i32];
 }
 
 struct Other { s: string }
 
 impl Peer for Other {
-  function next(self: Other, n: i32): Result[Got, i32] {
+  function (self: Other) next(n: i32): Result[Got, i32] {
     if (n % 2 == 0) {
       return Ok(Late);
     }
@@ -1541,6 +1541,229 @@ function main(): i32 {
 }
 `
 
+const pairTupleRecordsProg = `import "std/bench";
+
+struct Pt { x: i32, y: i32 }
+struct Wide { w: i64, z: i32 }
+struct One { n: i32 }
+
+// Each record is two fields, so the two records fill the four lanes.
+@noinline function two(i: i32): (Pt, Pt) {
+  return (Pt { x: i, y: i + 1 }, Pt { x: i + 2, y: i + 3 });
+}
+
+// The records have different types, and one field is 64 bits.
+@noinline function mixed(i: i32): (Wide, Pt) {
+  return (Wide { w: i as i64 + 4000000000i64, z: 1 }, Pt { x: i + 2, y: i + 3 });
+}
+
+// A scalar is between the records.
+@noinline function around(i: i32): (One, i32, Pt) {
+  return (One { n: i }, i * 2, Pt { x: i + 1, y: i + 2 });
+}
+
+// Each return builds the two records.
+@noinline function either(i: i32, up: boolean): (Pt, Pt) {
+  if (up) {
+    return (Pt { x: i, y: 1 }, Pt { x: 2, y: i });
+  }
+  return (Pt { x: 3, y: i }, Pt { x: i, y: 4 });
+}
+
+// The callee holds a One that it does not build, so only the Pt splits.
+@noinline function held(own o: One, i: i32): (One, Pt) {
+  let n = o.n;
+  return (o, Pt { x: i, y: n });
+}
+
+// The three records need five lanes, so the last record stays a reference.
+@noinline function three(i: i32, own p: Wide): (One, Pt, Wide) {
+  return (One { n: i }, Pt { x: i, y: i }, p);
+}
+
+function main(): i32 {
+  let o = One { n: 9 };
+  let p = Wide { w: 7i64, z: 8 };
+  let kept: Pt[] = [];
+  let total: i64 = 0i64;
+  let before: i64 = bench.alloc_count();
+  for i in 0..100 {
+    let (a, b) = two(i);
+    let (w, c) = mixed(i);
+    let (n, m, d) = around(i);
+    let (e, g) = either(i, i % 2 == 0);
+    let (no, h) = held(o, i);
+    o = no;
+    let (q, r, np) = three(i, p);
+    p = np;
+    if (a.x != i || a.y != i + 1 || b.x != i + 2 || b.y != i + 3 || w.z != 1 || c.x != i + 2 || n.n != i || m != i * 2 || d.y != i + 2) {
+      return 1;
+    }
+    if (e.x + e.y != i + (if (i % 2 == 0) { 1 } else { 3 }) || g.x + g.y != i + (if (i % 2 == 0) { 2 } else { 4 }) || h.x != i || h.y != 9 || o.n != 9 || q.n != i || r.x != i || p.w != 7i64 || p.z != 8) {
+      return 1;
+    }
+    total = total + w.w + (c.y + d.x) as i64;
+  }
+  let allocated: i64 = bench.alloc_count() - before;
+  print(allocated.to_string());
+  if (allocated != 0i64) {
+    return 2;
+  }
+  let (s, t) = two(50);
+  kept = kept.append(s).append(t);
+  if (total != 400000015250i64 || kept[0].y != 51 || kept[1].x != 52) {
+    return 1;
+  }
+  if (__rc_underflow_count() != 0) {
+    return 99;
+  }
+  return 0;
+}
+`
+
+const pairTupleWideProg = `import "std/bench";
+
+struct Pt { x: i32, y: i32 }
+struct Bits { at: i32, bit: i32, bad: boolean }
+struct Five { a: i32, b: i32, c: i64, d: i32, e: i32 }
+
+// The two records and the scalar need five words.
+@noinline function five(i: i32): (Pt, Pt, i32) {
+  return (Pt { x: i, y: i + 1 }, Pt { x: i + 2, y: i + 3 }, i * 2);
+}
+
+// One record of three fields and two words of 64 bits.
+@noinline function bits(i: i32): (Bits, u64, u64) {
+  return (Bits { at: i, bit: i + 1, bad: i % 2 == 0 }, i as u64 + 5u64, 7u64);
+}
+
+// A tuple of two elements, where the record has five fields.
+@noinline function wide(i: i32): (Five, i32) {
+  return (Five { a: i, b: 2, c: i as i64 + 4000000000i64, d: 4, e: i + 5 }, i + 6);
+}
+
+// A reference travels in the area with its count.
+@noinline function named(i: i32, s: string): (Pt, Bits, string) {
+  return (Pt { x: i, y: 1 }, Bits { at: 2, bit: i, bad: false }, s);
+}
+
+// Each return builds the records.
+@noinline function either(i: i32, up: boolean): (Pt, Bits) {
+  if (up) {
+    return (Pt { x: i, y: 1 }, Bits { at: 2, bit: i, bad: true });
+  }
+  return (Pt { x: 3, y: i }, Bits { at: i, bit: 4, bad: false });
+}
+
+// The callee holds a Bits that it does not build, so only the Pt records split.
+@noinline function held(own b: Bits, i: i32): (Bits, Pt, Pt) {
+  let at = b.at;
+  let bit = b.bit;
+  return (b, Pt { x: i, y: at }, Pt { x: bit, y: i });
+}
+
+// A callee that calls itself has no area. It returns in the lanes.
+@noinline function down(n: i32): (Pt, Pt, i32) {
+  if (n == 0) {
+    return (Pt { x: 0, y: 0 }, Pt { x: 0, y: 0 }, 0);
+  }
+  let (a, b, k) = down(n - 1);
+  return (Pt { x: a.x + 1, y: a.y + 2 }, Pt { x: b.x + 3, y: b.y + 4 }, k + n);
+}
+
+@noinline function flip(i: i32): (Pt, Pt, i32) {
+  return (Pt { x: i + 2, y: i + 3 }, Pt { x: i, y: i + 1 }, i * 3);
+}
+
+// The caller of the result cannot see which function it calls.
+@noinline function pick(n: i32): (i32) => (Pt, Pt, i32) {
+  if (n % 2 == 0) {
+    return five_value;
+  }
+  return flip;
+}
+
+@noinline function five_value(i: i32): (Pt, Pt, i32) {
+  return (Pt { x: i, y: i + 1 }, Pt { x: i + 2, y: i + 3 }, i * 2);
+}
+
+@noinline function through(n: i32, f: (i32) => (Pt, Pt, i32)): i32 {
+  let total: i32 = 0;
+  for i in 0..n {
+    let (a, b, k) = f(i);
+    total = total + a.x * 2 + b.y + k;
+  }
+  return total;
+}
+
+// The caller keeps the tuple whole, so the callee keeps the box.
+@noinline function whole(i: i32): (Pt, Pt, i32) {
+  return (Pt { x: i, y: i + 1 }, Pt { x: i + 2, y: i + 3 }, i * 2);
+}
+
+function main(): i32 {
+  let state = Bits { at: 7, bit: 8, bad: false };
+  let name = "n".repeat(3);
+  let total: i64 = 0i64;
+  let before: i64 = bench.alloc_count();
+  for i in 0..100 {
+    let (a, b, n) = five(i);
+    let (s, u, v) = bits(i);
+    let (w, m) = wide(i);
+    let (p, q, r) = named(i, name);
+    let (e, g) = either(i, i % 2 == 0);
+    let (ns, h, j) = held(state, i);
+    state = ns;
+    if (a.x != i || a.y != i + 1 || b.x != i + 2 || b.y != i + 3 || n != i * 2) {
+      return 1;
+    }
+    if (s.at != i || s.bit != i + 1 || s.bad != (i % 2 == 0) || u != i as u64 + 5u64 || v != 7u64) {
+      return 1;
+    }
+    if (w.a != i || w.b != 2 || w.c != i as i64 + 4000000000i64 || w.d != 4 || w.e != i + 5 || m != i + 6) {
+      return 1;
+    }
+    if (p.x != i || p.y != 1 || q.at != 2 || q.bit != i || q.bad || r.len() != 3) {
+      return 1;
+    }
+    if (e.x + e.y != i + (if (i % 2 == 0) { 1 } else { 3 }) || g.at + g.bit != i + (if (i % 2 == 0) { 2 } else { 4 }) || g.bad != (i % 2 == 0)) {
+      return 1;
+    }
+    if (h.x != i || h.y != 7 || j.x != 8 || j.y != i || state.at != 7 || state.bit != 8) {
+      return 1;
+    }
+    total = total + w.c + (a.x + b.y + s.bit) as i64;
+  }
+  let allocated: i64 = bench.alloc_count() - before;
+  print(allocated.to_string());
+  if (allocated != 0i64) {
+    return 2;
+  }
+  let (da, db, dk) = down(10);
+  if (da.x != 10 || da.y != 20 || db.x != 30 || db.y != 40 || dk != 55) {
+    return 1;
+  }
+  if (through(4, pick(0)) != 42 || through(4, pick(1)) != 56) {
+    return 1;
+  }
+  let kept: (Pt, Pt, i32)[] = [];
+  kept = kept.append(whole(5));
+  let ps: Pt[] = [];
+  let (ka, kb, kn) = five(50);
+  ps = ps.append(ka).append(kb);
+  if (kept[0].1.x != 7 || kept[0].2 != 10 || ps[0].y != 51 || ps[1].x != 52 || kn != 100) {
+    return 1;
+  }
+  if (total != 400000020200i64) {
+    return 1;
+  }
+  if (__rc_underflow_count() != 0) {
+    return 99;
+  }
+  return 0;
+}
+`
+
 const pairTupleRecordFlatProg = `import "std/bench";
 
 struct Pt { x: i32, y: i32 }
@@ -1604,7 +1827,7 @@ struct Watched { p: usize, s: string }
 struct View { v: [u8], n: i32 }
 
 impl mem.Drop for Watched {
-  function drop(self: Self): void {
+  function (self: Self) drop(): void {
     unsafe { __store_i64(self.p, __load_i64(self.p) + 1i64); }
   }
 }
@@ -2083,7 +2306,7 @@ function main(): i32 {
 
 func TestSelfHostPairReturn(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"tuple-record-any", pairTupleRecordAnyProg}, {"tuple-record-reference", pairTupleRecordReferenceProg}, {"tuple-record-after", pairTupleRecordAfterProg}, {"tuple-record-flat", pairTupleRecordFlatProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
+	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"tuple-record-any", pairTupleRecordAnyProg}, {"tuple-record-reference", pairTupleRecordReferenceProg}, {"tuple-record-after", pairTupleRecordAfterProg}, {"tuple-records", pairTupleRecordsProg}, {"tuple-wide", pairTupleWideProg}, {"tuple-record-flat", pairTupleRecordFlatProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
 	for _, prog := range progs {
 		for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 			t.Run(prog.name+"/"+target, func(t *testing.T) {

@@ -5,6 +5,7 @@ import "std/android";
 import "std/android/launch";
 import "std/log";
 import "./face";
+import "std/clock";
 
 struct App { ctx: usize, window: usize, started_ns: i64, before_ms: i64, running: boolean }
 
@@ -26,7 +27,7 @@ function elapsed_ms(s: App): i64 {
   if (!s.running) {
     return s.before_ms;
   }
-  return s.before_ms + (monotonic_ns() - s.started_ns) / 1000000i64;
+  return s.before_ms + (clock.monotonic_nanos() - s.started_ns) / 1000000i64;
 }
 
 function timeout(s: App): i32 {
@@ -81,7 +82,7 @@ function toggle(s: App): App {
   }
   android.keep_screen_on(s.ctx, true);
   log.info("stopwatch: started at " + s.before_ms.to_string() + " ms");
-  return App { ...s, started_ns: monotonic_ns(), running: true };
+  return App { ...s, started_ns: clock.monotonic_nanos(), running: true };
 }
 
 function draw(s: App): App {

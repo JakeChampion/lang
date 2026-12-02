@@ -1,11 +1,7 @@
 package e2e
 
 import (
-	"os"
 	"testing"
-
-	"github.com/jakechampion/lang/internal/testing/e2eharness"
-	"github.com/jakechampion/lang/internal/tools/literate"
 )
 
 // The loop thread asks the UI thread to show, change and hide the text field
@@ -14,14 +10,7 @@ import (
 // thread as a message, but a change that a request makes does not. Each
 // request releases each local reference that it makes.
 func TestAndroidTextFieldRequests(t *testing.T) {
-	raw, err := os.ReadFile(e2eharness.RepoPath("internal", "stdlib", "std", "android.fern.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	src, _, err := literate.Parse(string(raw)).Tangle()
-	if err != nil {
-		t.Fatal(err)
-	}
+	src := androidSource(t)
 	src += `
 pub function field_ctx(activity: usize): usize { return new_context(activity); }
 pub function message_fd(ctx: usize): i32 { unsafe { return Context.c_load_message_read(ctx); } }

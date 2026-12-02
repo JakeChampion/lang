@@ -903,6 +903,15 @@ func (p *parser) parseTraitDecl() (*ast.TraitDecl, error) {
 		if err != nil {
 			return nil, err
 		}
+		var params []ast.Param
+		recvClause := p.match(lexer.Punct, "(") && p.looksLikeReceiverClause()
+		if recvClause {
+			recv, err := p.parseItemReceiver()
+			if err != nil {
+				return nil, err
+			}
+			params = append(params, recv)
+		}
 		mname, err := p.expect(lexer.Ident, "")
 		if err != nil {
 			return nil, err
@@ -923,7 +932,6 @@ func (p *parser) parseTraitDecl() (*ast.TraitDecl, error) {
 		if _, err := p.expect(lexer.Punct, "("); err != nil {
 			return nil, err
 		}
-		var params []ast.Param
 		if !p.match(lexer.Punct, ")") {
 			for {
 				own := false
@@ -951,7 +959,7 @@ func (p *parser) parseTraitDecl() (*ast.TraitDecl, error) {
 		if _, err := p.expect(lexer.Punct, ")"); err != nil {
 			return nil, err
 		}
-		assoc := len(params) == 0 || params[0].Name != "self"
+		assoc := !recvClause
 		var ret ast.Type = ast.VoidType{}
 		retOwn := false
 		if _, ok := p.accept(lexer.Punct, ":"); ok {
@@ -964,7 +972,7 @@ func (p *parser) parseTraitDecl() (*ast.TraitDecl, error) {
 		}
 		var body *ast.Block
 		if p.match(lexer.Punct, "{") {
-			b, err := p.parseBlock()
+			b, err := p.parseFuncBody(ret)
 			if err != nil {
 				return nil, err
 			}
@@ -977,7 +985,7 @@ func (p *parser) parseTraitDecl() (*ast.TraitDecl, error) {
 		}
 		td.Methods = append(td.Methods, ast.TraitMethod{
 			P: mkw.Pos, Name: mname.Text, Params: params, Result: ret, ResultOwn: retOwn, Assoc: assoc, Body: body,
-			TypeParams: mtps, Bounds: mbounds, BoundArgs: mbargs, Unsafe: isUnsafe,
+			TypeParams: mtps, Bounds: mbounds, BoundArgs: mbargs, Unsafe: isUnsafe, RecvClause: recvClause,
 		})
 	}
 	if _, err := p.expect(lexer.Punct, "}"); err != nil {
@@ -1110,17 +1118,13 @@ func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
 			fn = &ast.FuncDecl{P: ckw.Pos, Name: cname.Text, ReturnType: ctype, AssocConst: true,
 				Body: &ast.Block{P: val.Pos(), Stmts: []ast.Stmt{&ast.Return{P: val.Pos(), Value: val}}}}
 		} else {
-			f, err := p.parseFunction()
+			f, err := p.parseFunctionDecl(true)
 			if err != nil {
 				return nil, nil, err
 			}
 			fn = f
 		}
 		fn.InlineHint = hint
-		if fn.Receiver != nil {
-			return nil, nil, p.errorf(fn.P,
-				"impl method %q must not declare a receiver clause; its first parameter is `self: Self`", fn.Name)
-		}
 		if len(fn.ConstParams) > 0 {
 			p.constParams = fn.ConstParams
 			return nil, nil, p.refuseConstParams(fn.NamePos)
@@ -1129,7 +1133,7 @@ func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
 			return nil, nil, p.errorf(fn.P,
 				"impl method %q has no body (only @import functions may omit a body)", fn.Name)
 		}
-		assoc := len(fn.Params) == 0 || fn.Params[0].Name != "self"
+		assoc := !fn.RecvClause
 		written := &ast.ImplSig{Result: fn.ReturnType, ResultOwn: fn.ReturnOwn}
 		for _, prm := range fn.Params {
 			written.Params = append(written.Params, prm.Type)
@@ -1691,6 +1695,38 @@ func (p *parser) parseOptBoundsWithArgs() ([]string, [][]ast.Type, error) {
 }
 
 func (p *parser) parseFunction() (*ast.FuncDecl, error) {
+	return p.parseFunctionDecl(false)
+}
+
+// parseItemReceiver reads the receiver clause of a trait item or an impl
+// item. The receiver is the first parameter of the item.
+func (p *parser) parseItemReceiver() (ast.Param, error) {
+	p.advance()
+	own := false
+	if p.match(lexer.Ident, "own") && p.i+1 < len(p.tokens) && p.tokens[p.i+1].Kind == lexer.Ident {
+		p.advance()
+		own = true
+	}
+	name, err := p.expect(lexer.Ident, "")
+	if err != nil {
+		return ast.Param{}, err
+	}
+	if _, err := p.expect(lexer.Punct, ":"); err != nil {
+		return ast.Param{}, err
+	}
+	typ, err := p.parseType()
+	if err != nil {
+		return ast.Param{}, err
+	}
+	if _, err := p.expect(lexer.Punct, ")"); err != nil {
+		return ast.Param{}, err
+	}
+	return ast.Param{Name: name.Text, NamePos: name.Pos, Type: typ, Own: own}, nil
+}
+
+// parseFunctionDecl reads a function. In an impl item, a receiver clause is
+// the first parameter of the function.
+func (p *parser) parseFunctionDecl(item bool) (*ast.FuncDecl, error) {
 	isUnsafe := p.unsafeFunctionAt(p.i)
 	if isUnsafe {
 		p.advance()
@@ -1709,7 +1745,15 @@ func (p *parser) parseFunction() (*ast.FuncDecl, error) {
 	var receiver *ast.Param
 	var recvParams recvTypeParams
 	var recvNames map[string]bool
-	if p.match(lexer.Punct, "(") && p.looksLikeReceiverClause() {
+	var params []ast.Param
+	recvClause := p.match(lexer.Punct, "(") && p.looksLikeReceiverClause()
+	if recvClause && item {
+		recv, err := p.parseItemReceiver()
+		if err != nil {
+			return nil, err
+		}
+		params = append(params, recv)
+	} else if recvClause {
 		p.advance()
 		rOwn := false
 		if p.match(lexer.Ident, "own") && p.i+1 < len(p.tokens) && p.tokens[p.i+1].Kind == lexer.Ident {
@@ -1766,7 +1810,6 @@ func (p *parser) parseFunction() (*ast.FuncDecl, error) {
 	if _, err := p.expect(lexer.Punct, "("); err != nil {
 		return nil, err
 	}
-	var params []ast.Param
 	var paramDestrs []*ast.Destructure
 	if !p.match(lexer.Punct, ")") {
 		for {
@@ -1840,9 +1883,7 @@ func (p *parser) parseFunction() (*ast.FuncDecl, error) {
 
 	var body *ast.Block
 	if _, ok := p.accept(lexer.Punct, ";"); !ok {
-		p.returnTypeStack = append(p.returnTypeStack, ret)
-		body, err = p.parseBlock()
-		p.returnTypeStack = p.returnTypeStack[:len(p.returnTypeStack)-1]
+		body, err = p.parseFuncBody(ret)
 		if err != nil {
 			return nil, err
 		}
@@ -1872,6 +1913,7 @@ func (p *parser) parseFunction() (*ast.FuncDecl, error) {
 		Unsafe:            isUnsafe,
 		Body:              body,
 		Receiver:          receiver,
+		RecvClause:        recvClause && item,
 	}, nil
 }
 
@@ -2641,6 +2683,16 @@ func (p *parser) parseBlockStmtsMode(block *ast.Block, tailValue, discardTail, s
 	}
 }
 
+// parseFuncBody reads the body of a function as a block expression: a
+// trailing expression with no semicolon is the value that the function returns.
+func (p *parser) parseFuncBody(ret ast.Type) (*ast.Block, error) {
+	p.returnTypeStack = append(p.returnTypeStack, ret)
+	_, voidResult := ret.(ast.VoidType)
+	body, err := p.parseLambdaBody(voidResult)
+	p.returnTypeStack = p.returnTypeStack[:len(p.returnTypeStack)-1]
+	return body, err
+}
+
 func (p *parser) parseLambdaBody(statementBranches bool) (*ast.Block, error) {
 	open, err := p.expect(lexer.Punct, "{")
 	if err != nil {
@@ -3150,7 +3202,7 @@ func (p *parser) parseBranchItems() ([]ast.Stmt, ast.Expr, error) {
 	var stmts []ast.Stmt
 	var tail ast.Expr
 	for !p.match(lexer.Punct, "}") && !p.match(lexer.EOF, "") {
-		if p.match(lexer.Keyword, "match") {
+		if p.match(lexer.Keyword, "match") || p.match(lexer.Keyword, "if") {
 			if stmt, ok := p.valuelessBranchTail(); ok {
 				stmts = append(stmts, stmt)
 				continue
@@ -3234,7 +3286,7 @@ func (p *parser) nestedBlockTail() bool {
 	}
 	e, err := p.parseBranchBody()
 	yes := err == nil && p.match(lexer.Punct, "}")
-	if b, ok := e.(*ast.BlockExpr); ok && b.Tail == nil {
+	if !givesValue(e) {
 		yes = false
 	}
 	p.leave()
@@ -3289,8 +3341,7 @@ func (p *parser) matchArmsBraced() bool {
 			p.i = j + 1
 			body, err := p.parseBranchBody()
 			after := p.i
-			block, noTail := body.(*ast.BlockExpr)
-			noTail = noTail && block.Tail == nil
+			noTail := !givesValue(body)
 			valid := err == nil && len(p.errors) == nErr
 			p.i = mark
 			p.typeRefs, p.todoSites, p.errors = p.typeRefs[:nRefs], p.todoSites[:nTodo], p.errors[:nErr]
@@ -4696,6 +4747,22 @@ func (p *parser) letElseValue(pos ast.Position, pats []matchPattern, src ast.Exp
 }
 
 // letElseValueStmt is the value match of a let-else that letElseValue read.
+// givesValue reports a branch body that ends in a value. A let-else gives a
+// value only when the rest of its block does.
+func givesValue(e ast.Expr) bool {
+	b, ok := e.(*ast.BlockExpr)
+	if !ok {
+		return true
+	}
+	if b.Tail == nil {
+		return false
+	}
+	if m, ok := b.Tail.(*ast.MatchExpr); ok && m.Origin == ast.OriginLetElse {
+		return givesValue(m.Arms[0].Body)
+	}
+	return true
+}
+
 func letElseValueStmt(s ast.Stmt) (ast.Expr, bool) {
 	x, ok := s.(*ast.ExprStmt)
 	if !ok || !isLetElseValue(x.Expr) {

@@ -10,20 +10,22 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const clockResolutionSource = `import "std/i64";
+const clockResolutionSource = `import "std/clock";
+import "std/i64";
 
 function main(): i32 {
-    print(clock_resolution().to_string());
+    print(clock.resolution_nanos().to_string());
     return 0;
 }
 `
 
-const clockSetSource = `function report(r: Result[void, IoError]): void {
+const clockSetSource = `import "std/clock";
+function report(r: Result[void, IoError]): void {
     match (r) {
         Ok(_) => { print("ok"); },
         Err(e) => {
@@ -38,10 +40,10 @@ const clockSetSource = `function report(r: Result[void, IoError]): void {
 
 function main(): i32 {
     let billion: i64 = 1000000000;
-    let now: i64 = now_ns();
-    report(clock_set(now / billion, now % billion));
-    report(clock_set(now / billion, billion));
-    report(clock_set(now / billion, 0 - 1));
+    let now: i64 = 1700000000 * billion;
+    report(clock.set(now / billion, now % billion));
+    report(clock.set(now / billion, billion));
+    report(clock.set(now / billion, 0 - 1));
     return 0;
 }
 `
@@ -141,7 +143,7 @@ func TestWASMClockResolution(t *testing.T) {
 }
 
 func TestWASMClockSet(t *testing.T) {
-	prog, err := parser.Parse(clockSetSource)
+	prog, _, err := modload.LoadSource(clockSetSource)
 	if err != nil {
 		t.Fatal(err)
 	}

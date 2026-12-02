@@ -205,7 +205,7 @@ function check_string_and_slice_literals(): test.TestOutcome {
 }
 
 function check_structs_and_aliases(): test.TestOutcome {
-  let src7: string = "struct Point { x: i32, y: i32 } function main(): i32 { let p = Point { x: 3, y: 4 }; return p.x; }";
+  let src7 = "struct Point { x: i32, y: i32 } function main(): i32 { let p = Point { x: 3, y: 4 }; return p.x; }";
   let rt7 = roundtrip_module(src7);
   if (rt7.structs.len() != 1) {
     return test.fail("rt7.structs.len() != 1");
@@ -646,7 +646,7 @@ function check_declaration_modifiers(): test.TestOutcome {
     return test.fail("!rtFG.funcs[1].fip || rtFG.funcs[1].fbip || rtFG.funcs[1].fip_allowance != 1");
   }
 
-  let srcMC: string = "@must_consume\nstruct Res { code: i32 } function main(): i32 { let r: Res = Res { code: 7 }; return r.code; }";
+  let srcMC = "@must_consume\nstruct Res { code: i32 } function main(): i32 { let r: Res = Res { code: 7 }; return r.code; }";
   let rtMC = roundtrip_module(srcMC);
   if (rtMC.structs.len() != 1) {
     return test.fail("rtMC.structs.len() != 1");
@@ -655,7 +655,7 @@ function check_declaration_modifiers(): test.TestOutcome {
     return test.fail("!rtMC.structs[0].must_consume");
   }
 
-  let srcDrv: string = "@derive(Eq)\nstruct Pt { x: i32 } function main(): i32 { let p: Pt = Pt { x: 1 }; return p.x; }";
+  let srcDrv = "@derive(Eq)\nstruct Pt { x: i32 } function main(): i32 { let p: Pt = Pt { x: 1 }; return p.x; }";
   let modDrv = parser.parse_module(lexer.tokenize(srcDrv));
   let rtDrv = roundtrip_module(srcDrv);
   if (rtDrv.structs.len() != 1) {
@@ -1015,7 +1015,7 @@ function check_visibility_and_destructuring(): test.TestOutcome {
       return test.fail("unexpected variant of rtTd.funcs[mti].body[0]");
     }
   }
-  let srcSd: string = "struct P { x: i32, y: i32 } function main(): i32 { let P { x, y: bb } = P { x: 1, y: 2 }; return x + bb; }";
+  let srcSd = "struct P { x: i32, y: i32 } function main(): i32 { let P { x, y: bb } = P { x: 1, y: 2 }; return x + bb; }";
   let rtSd = roundtrip_module(srcSd);
   let Some(msi) = func_index(rtSd.funcs, "main") else {
     return test.fail("no function main");
@@ -1050,7 +1050,7 @@ function check_visibility_and_destructuring(): test.TestOutcome {
 }
 
 function check_traits_and_impls(): test.TestOutcome {
-  let srcTr = "pub trait Greet[T]: Display { function hi(self: Self, x: T): string; function loud(self: Self, x: T): string { return self.hi(x); } } function main(): i32 { return 0; }";
+  let srcTr = "pub trait Greet[T]: Display { function (self: Self) hi(x: T): string; function (self: Self) loud(x: T): string { return self.hi(x); } } function main(): i32 { return 0; }";
   let pfTr = parser.parse_module_verbatim(lexer.tokenize(srcTr));
   let outTr = printer.format_module(pfTr.pmod, pfTr.ptraits, pfTr.pimpls, pfTr.pflines, [], []);
   let rtTr = parser.parse_module_verbatim(lexer.tokenize(outTr));
@@ -1106,7 +1106,7 @@ function check_traits_and_impls(): test.TestOutcome {
     return test.fail("!util.contains(printer.format_module(pfQ.pmod, pfQ.ptraits, pfQ.pimpls, pfQ.pflines, [], []), \"pub trait Sortable: cmp.Ord {}\")");
   }
 
-  let srcIm = "trait Display { function to_string(self: Self): string; } impl Display for i32 {} impl Display for boolean { function to_string(self: Self): string { return \"t\"; } } function main(): i32 { return 0; }";
+  let srcIm = "trait Display { function (self: Self) to_string(): string; } impl Display for i32 {} impl Display for boolean { function (self: Self) to_string(): string { return \"t\"; } } function main(): i32 { return 0; }";
   let pfIm = parser.parse_module_verbatim(lexer.tokenize(srcIm));
   if (pfIm.pimpls.len() != 2) {
     return test.fail("pfIm.pimpls.len() != 2");
@@ -1130,8 +1130,8 @@ function check_traits_and_impls(): test.TestOutcome {
   if (!util.contains(outIm, "impl Display for i32 {}")) {
     return test.fail("!util.contains(outIm, \"impl Display for i32 {}\")");
   }
-  if (!util.contains(outIm, "function to_string(self: Self): string {")) {
-    return test.fail("!util.contains(outIm, \"function to_string(self: Self): string {\")");
+  if (!util.contains(outIm, "function (self: Self) to_string(): string {")) {
+    return test.fail("!util.contains(outIm, \"function (self: Self) to_string(): string {\")");
   }
   let rtIm = parser.parse_module_verbatim(lexer.tokenize(outIm));
   if (rtIm.pimpls.len() != 2) {
@@ -1139,7 +1139,7 @@ function check_traits_and_impls(): test.TestOutcome {
   }
 
   let pfPa: parser.ParsedFmt = parser.parse_module_verbatim(lexer.tokenize(
-    "import \"core/cmp\"; struct Box[T] { item: T } impl[T: cmp.Eq] cmp.Eq for Box[T] { function eq(self: Self, other: Self): boolean { return true; } } function main(): i32 { return 0; }",
+    "import \"core/cmp\"; struct Box[T] { item: T } impl[T: cmp.Eq] cmp.Eq for Box[T] { function (self: Self) eq(other: Self): boolean { return true; } } function main(): i32 { return 0; }",
   ));
   if (pfPa.pimpls.len() != 1) {
     return test.fail("pfPa.pimpls.len() != 1");
@@ -1148,8 +1148,8 @@ function check_traits_and_impls(): test.TestOutcome {
   if (!util.contains(outPa, "impl[T: cmp.Eq] cmp.Eq for Box[T] {")) {
     return test.fail("!util.contains(outPa, \"impl[T: cmp.Eq] cmp.Eq for Box[T] {\")");
   }
-  if (!util.contains(outPa, "function eq(self: Self, other: Self): boolean {")) {
-    return test.fail("!util.contains(outPa, \"function eq(self: Self, other: Self): boolean {\")");
+  if (!util.contains(outPa, "function (self: Self) eq(other: Self): boolean {")) {
+    return test.fail("!util.contains(outPa, \"function (self: Self) eq(other: Self): boolean {\")");
   }
 
   let pfOor: parser.ParsedFmt = parser.parse_module_verbatim(lexer.tokenize(
@@ -1203,7 +1203,7 @@ function check_traits_and_impls(): test.TestOutcome {
   return test.pass();
 }
 
-function struct_index(structs: parser.StructDecl[], name: string): i32 {
+function struct_index(structs: ast.StructDecl[], name: string): i32 {
   for i in 0..structs.len() {
     if (structs[i].name == name && structs[i].enum_owner.len() == 0) {
       return i;
@@ -1212,7 +1212,7 @@ function struct_index(structs: parser.StructDecl[], name: string): i32 {
   return -1;
 }
 
-function func_index(funcs: parser.FuncDecl[], name: string): Option[i32] {
+function func_index(funcs: ast.FuncDecl[], name: string): Option[i32] {
   for i in 0..funcs.len() {
     if (funcs[i].name == name) {
       return Some(i);
@@ -1285,7 +1285,7 @@ function diff_lines_from(seed: i64, n: i32, alphabet: i32): string[] {
 }
 
 function diff_selftest(): test.TestOutcome {
-  let s: i64 = 12345i64;
+  let s = 12345i64;
   for iter in 0..300 {
     s = diff_rand(s);
     let alphabet = 2 + (s % 4i64) as i32;
@@ -1360,7 +1360,7 @@ function check_checked_casts(): test.TestOutcome {
   return test.pass();
 }
 
-function variant_decl_index(structs: parser.StructDecl[], owner: string, name: string): i32 {
+function variant_decl_index(structs: ast.StructDecl[], owner: string, name: string): i32 {
   for i in 0..structs.len() {
     if (structs[i].enum_owner == owner && structs[i].name == name) {
       return i;

@@ -10,6 +10,18 @@ import (
 	"testing"
 )
 
+const appleNoBinaryPrefix = "Apple's strtoumax reads no 0b prefix, which glibc 2.38 reads"
+
+// odBinaryDefect is appleNoBinaryPrefix for a count that glibc reads as a
+// binary number.
+func odBinaryDefect(v string) string {
+	v = strings.TrimPrefix(v, "-")
+	if len(v) > 2 && v[0] == '0' && (v[1] == 'b' || v[1] == 'B') && (v[2] == '0' || v[2] == '1') {
+		return appleNoBinaryPrefix
+	}
+	return ""
+}
+
 func odFile(t *testing.T, dir, name string, content []byte) string {
 	t.Helper()
 	p := filepath.Join(dir, name)
@@ -212,6 +224,17 @@ func odCases(t *testing.T) []invocation {
 		{name: "two -t options", args: []string{"-t", "x1", "-t", "x2", short}},
 		{name: "six specs", args: []string{"-t", "c", "-t", "a", "-t", "x1", "-t", "o1", "-t", "d1", "-t", "u1", allBytes}},
 		{name: "an empty type string", args: []string{"-t", "", short}},
+		{name: "two invalid type strings", args: []string{"-t", "C", "-t", "S", short}},
+		{name: "an invalid size and an invalid character", args: []string{"-t", "x3", "-t", "q", short}},
+		{name: "an invalid type string before a valid one", args: []string{"-t", "C", "-t", "x1", short}},
+		{name: "an invalid type string before an invalid count", args: []string{"-t", "C", "-N", "x", short}},
+		{name: "an invalid count before an invalid type string", args: []string{"-N", "x", "-t", "C", short}},
+		{name: "an invalid type string before an invalid width", args: []string{"-t", "C", "-w0", short}},
+		{name: "an invalid type string before an invalid radix", args: []string{"-t", "C", "-A", "q", short}},
+		{name: "an invalid type string before an unknown option", args: []string{"-t", "C", "--nosuch", short}},
+		{name: "an invalid type string and a missing file", args: []string{"-t", "C", missing}},
+		{name: "an invalid type string with strings", args: []string{"-t", "C", "-S", "3", short}},
+		{name: "an invalid type string and too many operands", args: []string{"-t", "C", "--traditional", "a", "b", "c", "d"}},
 		{name: "z trailer", args: []string{"-t", "x1z", short}},
 		{name: "z trailer on a full block", args: []string{"-t", "x1z", allBytes}},
 		{name: "z trailer on a named type", args: []string{"-t", "az", short}},
@@ -281,10 +304,57 @@ func odCases(t *testing.T) []invocation {
 		{name: "block suffix", args: []string{"-N", "1b", "-t", "x1", allBytes}},
 		{name: "K suffix", args: []string{"-N", "1K", "-t", "x1", allBytes}},
 		{name: "kB suffix", args: []string{"-N", "1kB", "-t", "x1", allBytes}},
+		{name: "m suffix", args: []string{"-N", "1m", "-t", "x1", allBytes}},
+		{name: "mB suffix", args: []string{"-N", "1mB", "-t", "x1", allBytes}},
+		{name: "miB suffix", args: []string{"-N", "1miB", "-t", "x1", allBytes}},
+		{name: "m suffix on a skip", args: []string{"-j", "1m", "-t", "x1", allBytes}},
+		{name: "m suffix on strings", args: []string{"-S", "1m", allBytes}},
+		{name: "mb is not a suffix", args: []string{"-N", "1mb", "-t", "x1", allBytes}},
+		{name: "zero skip with a suffix too large for the type", args: []string{"-j", "0Y", "-t", "x1", allBytes}},
+		{name: "zero limit with a suffix too large for the type", args: []string{"-N", "0Q", "-t", "x1", allBytes}},
+		{name: "plus before a suffix alone", args: []string{"-N", "+K", "-t", "x1", allBytes}},
 		{name: "KiB suffix", args: []string{"-N", "1KiB", "-t", "x1", allBytes}},
 		{name: "a bare suffix is one of it", args: []string{"-N", "b", "-t", "x1", allBytes}},
 		{name: "a bare suffix skipping", args: []string{"-j", "b", "-t", "x1", allBytes}},
 		{name: "B is not a bare suffix", args: []string{"-j", "B", "-t", "x1", allBytes}},
+		{name: "octal count", args: []string{"-N", "010", "-t", "x1", allBytes}},
+		{name: "octal skip", args: []string{"-j", "010", "-N", "3", "-t", "x1", allBytes}},
+		{name: "octal count with a suffix", args: []string{"-N", "010b", "-t", "x1", allBytes}},
+		{name: "8 is not an octal digit", args: []string{"-N", "08", "-t", "x1", allBytes}},
+		{name: "9 after an octal digit", args: []string{"-j", "019", "-t", "x1", allBytes}},
+		{name: "binary count", darwinLibcDefect: appleNoBinaryPrefix, args: []string{"-N", "0b11", "-t", "x1", allBytes}},
+		{name: "binary count in capitals", darwinLibcDefect: appleNoBinaryPrefix, args: []string{"-N", "0B10", "-t", "x1", allBytes}},
+		{name: "binary count with a suffix", darwinLibcDefect: appleNoBinaryPrefix, args: []string{"-N", "0b1k", "-t", "x1", allBytes}},
+		{name: "2 is not a binary digit", args: []string{"-N", "0b2", "-t", "x1", allBytes}},
+		{name: "zero blocks", args: []string{"-N", "0b", "-t", "x1", allBytes}},
+		{name: "hex prefix with no digit", args: []string{"-N", "0x", "-t", "x1", allBytes}},
+		{name: "hex prefix before a letter", args: []string{"-j", "0xg", "-t", "x1", allBytes}},
+		{name: "hex digits that look like suffixes", args: []string{"-N", "0xbB", "-t", "x1", allBytes}},
+		{name: "hex count too large", args: []string{"-N", "0x10000000000000000", "-t", "x1", allBytes}},
+		{name: "hex count above the signed range", args: []string{"-N", "0x8000000000000000", "-t", "x1", allBytes}},
+		{name: "octal count at the signed limit", args: []string{"-N", "0777777777777777777777", "-t", "x1", short}},
+		{name: "octal count above the signed range", args: []string{"-N", "01000000000000000000000", "-t", "x1", short}},
+		{name: "count at the signed limit", args: []string{"-N", "9223372036854775807", "-t", "x1", short}},
+		{name: "count above the signed range", args: []string{"-N", "9223372036854775808", "-t", "x1", short}},
+		{name: "skip above the signed range", args: []string{"-j", "18446744073709551615", "-t", "x1", short}},
+		{name: "suffix product above the signed range", args: []string{"-N", "8E", "-t", "x1", short}},
+		{name: "large count with a bad suffix", args: []string{"-N", "99999999999999999999x", "-t", "x1", short}},
+		{name: "zero with a suffix too large for the type", args: []string{"-N", "0Y", "-t", "x1", short}},
+		{name: "hex zero with a suffix too large for the type", args: []string{"-j", "0x0Q", "-t", "x1", short}},
+		{name: "bare m suffix", args: []string{"-j", "m", "-t", "x1", allBytes}},
+		{name: "kD suffix", args: []string{"-N", "1kD", "-t", "x1", allBytes}},
+		{name: "D is not a suffix", args: []string{"-N", "1D", "-t", "x1", allBytes}},
+		{name: "bB is not a suffix", args: []string{"-N", "1bB", "-t", "x1", allBytes}},
+		{name: "a suffix after a plus sign", args: []string{"-N", "+k", "-t", "x1", allBytes}},
+		{name: "a suffix after a blank", args: []string{"-N", " k", "-t", "x1", allBytes}},
+		{name: "blank and plus before an octal count", args: []string{"-N", " +010", "-t", "x1", allBytes}},
+		{name: "a blank after the plus sign", args: []string{"-N", "+ 1", "-t", "x1", allBytes}},
+		{name: "skip plus read above the signed range", args: []string{"-j", "9223372036854775807", "-N", "1", "-t", "x1", short}},
+		{name: "skip plus read at the signed limit", args: []string{"-j", "9223372036854775806", "-N", "1", "-t", "x1", short}},
+		{name: "skip with only a missing file", args: []string{"-j", "5", "-t", "x1", missing}},
+		{name: "skip with two missing files", args: []string{"-j", "5", "-t", "x1", missing, missing}},
+		{name: "skip with a missing file before a real one", args: []string{"-j", "5", "-t", "x1", missing, short}},
+		{name: "skip past the end after a missing file", args: []string{"-j", "100", "-t", "x1", missing, short}},
 		{name: "skip is not a number", args: []string{"-j", "x", "-t", "x1", allBytes}},
 		{name: "read is not a number", args: []string{"-N", "x", "-t", "x1", allBytes}},
 		{name: "skip has a bad suffix", args: []string{"-j", "1x", "-t", "x1", allBytes}},
@@ -304,12 +374,47 @@ func odCases(t *testing.T) []invocation {
 		{name: "width four", args: []string{"-w4", "-t", "x1", short}},
 		{name: "width thirty-two", args: []string{"-w32", "-t", "x1", allBytes}},
 		{name: "bare width is thirty-two", args: []string{"-w", "-t", "x1", allBytes}},
+		{name: "width zero", args: []string{"-w0", short}},
+		{name: "width zero with two digits", args: []string{"-w00", short}},
+		{name: "width zero with a plus sign", args: []string{"-w+0", short}},
+		{name: "long width zero", args: []string{"--width=0", short}},
+		{name: "width zero then a width", args: []string{"-w0", "-w4", short}},
+		{name: "width then width zero", args: []string{"-w4", "-w0", short}},
+		{name: "width zero before a missing file", args: []string{"-w0", missing}},
+		{name: "width with the suffix k", args: []string{"-w16k", short}},
+		{name: "width with the suffix K", args: []string{"-w4K", short}},
+		{name: "width with the suffix b", args: []string{"-w1b", short}},
+		{name: "width with the suffix m", args: []string{"-w2m", short}},
+		{name: "width with the suffix KiB", args: []string{"--width=1KiB", short}},
+		{name: "width in hex", args: []string{"-w0x10", short}},
+		{name: "width zero in hex", args: []string{"-w0x0", short}},
+		{name: "width zero with a suffix", args: []string{"-w0k", short}},
+		{name: "width with a letter", args: []string{"-w4x", short}},
+		{name: "width with a point", args: []string{"-w4.", short}},
+		{name: "width with a space after it", args: []string{"-w4 ", short}},
+		{name: "width with a space before it", args: []string{"-w 4", "-t", "x1", short}},
+		{name: "width with a tab before it", args: []string{"-w\t8", "-t", "x1", short}},
+		{name: "width with a plus sign", args: []string{"-w+4", "-t", "x1", short}},
+		{name: "width with a leading zero", args: []string{"-w010", "-t", "x1", short}},
+		{name: "width is a sign only", args: []string{"-w+", short}},
+		{name: "width is empty", args: []string{"--width=", short}},
+		{name: "width too large with a suffix", args: []string{"-w99999999999999999999k", short}},
 		{name: "width takes no separate argument", args: []string{"-t", "x1", "-w", "4", short}},
 		{name: "width not a multiple of the unit", args: []string{"-w7", "-t", "x2", short}},
 		{name: "width long", args: []string{"--width=8", "-t", "x1", allBytes}},
 		{name: "width long with no value", args: []string{"--width", "-t", "x1", allBytes}},
 		{name: "width long empty", args: []string{"--width=", "-t", "x1", allBytes}},
 		{name: "width with a bad suffix", args: []string{"-w1x", "-t", "x1", allBytes}},
+		{name: "width zero", args: []string{"-w0", "-t", "x1", allBytes}},
+		{name: "width of two zeros", args: []string{"-w00", "-t", "x1", allBytes}},
+		{name: "width long zero", args: []string{"--width=0", "-t", "x1", allBytes}},
+		{name: "width with a leading zero is decimal", args: []string{"-w010", "-t", "x1", allBytes}},
+		{name: "width takes no hex", args: []string{"-w0x10", "-t", "x1", allBytes}},
+		{name: "width takes no unit", args: []string{"-w8k", "-t", "x1", allBytes}},
+		{name: "width takes no block unit", args: []string{"-w0b", "-t", "x1", allBytes}},
+		{name: "width with a large unit", args: []string{"-w1E", "-t", "x1", allBytes}},
+		{name: "width that is a unit only", args: []string{"-wk", "-t", "x1", allBytes}},
+		{name: "width with a plus sign", args: []string{"-w+4", "-t", "x1", short}},
 		{name: "width past what can be held", args: []string{"-w9223372036854775807", "-t", "x1", allBytes}},
 		{name: "width one with characters", args: []string{"-w1", "-t", "c", allBytes}},
 		{name: "width seventeen", args: []string{"-w17", "-t", "c", allBytes}},
@@ -507,6 +612,15 @@ func odCases(t *testing.T) []invocation {
 		{name: "a missing file before a real one", args: []string{"-A", "o", "-t", "x1", missing, short}},
 		{name: "a missing file and stdin", args: []string{missing, "-"}, stdin: ""},
 		{name: "a directory operand", args: []string{d}},
+		{name: "a directory on stdin", args: []string{"-c"}, stdinPath: d},
+		{name: "a directory on stdin as an operand", args: []string{"-c", "-"}, stdinPath: d},
+		{name: "a directory on stdin before a file", args: []string{"-c", "-", hello}, stdinPath: d},
+		{name: "a directory on stdin before a file, narrow", args: []string{"-w4", "-t", "x1", "-", hello, hello}, stdinPath: d},
+		{name: "a missing file between two files", args: []string{"-c", hello, missing, hello}},
+		{name: "a missing file between two files, narrow", args: []string{"-w4", "-v", "-t", "x1", hello, missing, hello}},
+		{name: "a directory on stdin after a file", args: []string{"-c", hello, "-"}, stdinPath: d},
+		{name: "a directory on stdin with a skip", args: []string{"-j", "1", "-c"}, stdinPath: d},
+		{name: "a directory on stdin with strings", args: []string{"-S", "1"}, stdinPath: d},
 		{name: "an operand that is not valid UTF-8", args: []string{raw}},
 		{name: "invalid option", args: []string{"-Q", hello}},
 		{name: "unrecognized long option", args: []string{"--nope", hello}},
@@ -530,6 +644,75 @@ func odCases(t *testing.T) []invocation {
 		invocation{name: "closed stdout", args: []string{hello}, stdout: stdoutClosed},
 		invocation{name: "closed stdout with nothing to write", args: []string{empty}, stdout: stdoutClosed},
 		invocation{name: "full stdout", args: []string{hello}, stdout: stdoutFull},
+	)
+	// GNU reads a count of -j, -N and -S in the base that its prefix names,
+	// with a sign, and with a suffix. Each value is one case for each option.
+	counts := []string{
+		"010", "0010", "077", "08", "09", "018", "0778", "+010", "-08", "+08",
+		"0b", "0B", "0b1", "0B11", "0b2", "0b12", "0b1k", "0b1b", "0bb", "0b0b1", "0bk", "-0b0",
+		"0x", "0X", "0xg", "0xk", "0xx", "0x1k", "0xfKB", "0xfKiB", "0xb", "0xB", "0xbB", "0x1bb", "0x0k", "0x1p3", "+0x10", "-0x1", "-0x", "0o7",
+		"-0", "-00", "-0k", "-0kB", "-0Z", "-1", "-1k", "-1x", "-1Z", "-5 ", "- 5", "+5", "++5", "+-5", "+ 5", " 5", "\t5", "5 ", " -0", "  +5", " 5k", " k",
+		"k", "K", "m", "M", "g", "G", "t", "T", "P", "E", "Z", "Y", "R", "Q", "+k", "-k",
+		"KB", "kB", "KiB", "kiB", "MB", "mB", "MiB", "miB", "Ki", "KBB", "Kk",
+		"5m", "5mB", "5miB", "5kD", "5MD", "5ki", "5kBB", "5bi", "1c", "1w", "1B", "1D", "1kb", "1bk", "1bB", "1biB", "1gB", "07b", "07B", "07kB",
+		"0Z", "0Q", "00b", "0e", "1e3", "1.5", "1,", "1_0", "1 k", "1k0", "1kB0", "+", "-", " ",
+	}
+	limits := []string{
+		"7E", "8E", "7EB", "9EB", "10EB", "8EiB", "1Z", "1ZB", "1Q", "1QiB",
+		"9223372036854775807", "9223372036854775808", "18446744073709551615", "9223372036854775807k", "99999999999999999999k",
+		"99999999999999999999x", "9223372036854775808x", "-99999999999999999999", "-99999999999999999999x", "-99999999999999999999k",
+		"0x7fffffffffffffff", "0x8000000000000000", "0xffffffffffffffff", "0x10000000000000000",
+		"0777777777777777777777", "01000000000000000000000",
+		"0b111111111111111111111111111111111111111111111111111111111111111", "0b1000000000000000000000000000000000000000000000000000000000000000",
+		"18014398509481983b", "18014398509481984b", "9007199254740991k", "9007199254740992k", "9223372036854775kB", "9223372036854776kB",
+	}
+	for _, v := range counts {
+		cases = append(cases,
+			invocation{name: "read count " + v, args: []string{"-N", v, "-t", "x1", allBytes}, darwinLibcDefect: odBinaryDefect(v)},
+			invocation{name: "skip count " + v, args: []string{"-j", v, "-t", "x1", allBytes}, darwinLibcDefect: odBinaryDefect(v)},
+		)
+		// GNU allocates the count of -S, and the result of a count of 1 GiB
+		// or more depends on the memory of the host.
+		if v == "G" || v == "T" || v == "P" || v == "E" {
+			continue
+		}
+		cases = append(cases,
+			invocation{name: "strings count " + v, args: []string{"-S", v, strs}, darwinLibcDefect: odBinaryDefect(v)},
+			invocation{name: "strings long count " + v, args: []string{"--strings=" + v, strs}, darwinLibcDefect: odBinaryDefect(v)},
+		)
+	}
+	for _, v := range limits {
+		cases = append(cases,
+			invocation{name: "read limit " + v, args: []string{"--read-bytes=" + v, "-t", "x1", short}, darwinLibcDefect: odBinaryDefect(v)},
+			invocation{name: "skip limit " + v, args: []string{"--skip-bytes=" + v, "-t", "x1", short}, darwinLibcDefect: odBinaryDefect(v)},
+		)
+	}
+	// A width is a decimal number above zero, with a sign and with no suffix.
+	widths := []string{
+		"0", "00", "+0", "-0", "-1", "-5", "08", "09", "010", "018", "+16", " 16", "16 ", "0x10", "0x", "-0x", "0b11",
+		"16k", "1k", "k", "b", "B", "4b", "4B", "4c", "1KB", "1M", "1.5", "1e1", "+", "-", "++1", "-1x", "-5 ", "x",
+		"9223372036854775808", "99999999999999999999", "99999999999999999999x", "99999999999999999999k",
+		"-99999999999999999999", "-99999999999999999999x", "0777777777777777777777",
+	}
+	for _, v := range widths {
+		cases = append(cases,
+			invocation{name: "width " + v, args: []string{"-w" + v, "-t", "x1", short}},
+			invocation{name: "width long " + v, args: []string{"--width=" + v, short}},
+		)
+	}
+	// Each option that names a type is refused with -S, in each order.
+	for _, f := range []string{"a", "b", "c", "d", "D", "e", "f", "F", "h", "H", "i", "I", "l", "L", "o", "O", "s", "x", "X", "B"} {
+		cases = append(cases,
+			invocation{name: "strings with -" + f, args: []string{"-S2", "-" + f, strs}},
+			invocation{name: "-" + f + " then strings", args: []string{"-" + f, "--strings", strs}},
+		)
+	}
+	cases = append(cases,
+		invocation{name: "strings with a format", args: []string{"-S", "2", "-t", "x1", strs}},
+		invocation{name: "strings at the largest count", args: []string{"-S", "9223372036854775807", strs}},
+		invocation{name: "strings past the largest count", args: []string{"-S", "8E", strs}},
+		invocation{name: "strings at the largest hex count", args: []string{"-S", "0x7fffffffffffffff", strs}},
+		invocation{name: "strings with an option that names no type", args: []string{"-S2", "-v", "-w4", "-j1", "-N12", "-Ax", "--endian=big", strs}},
 	)
 	return cases
 }

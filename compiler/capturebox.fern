@@ -14,11 +14,11 @@ function cell_read(name: string, line: i32, col: i32): ast.Expr {
 
 pub function cell_decl(name: string, ty: string, init: ast.Expr, line: i32, col: i32): ast.Stmt {
   let cell: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: "cell_new", line: line, col: col, ty: "", builtin: false }, args: [init], line: line, col: col, type_args: [], ty: "" };
-  return ast.StmtVar { decl_id: 0, name: cell_name(name), type_name: "Cell[" + ty + "]", init: cell, line: line, col: col, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false };
+  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: cell_name(name), type_name: "Cell[" + ty + "]", init: cell, line: line, col: col, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false });
 }
 
 function cell_type(elem: typeinfo.Type): typeinfo.Type {
-  return typeinfo.TypeStruct { name: "Cell", args: [elem] };
+  return typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Cell", args: [elem] });
 }
 
 function same_decl(v: ast.StmtVar, site: Option[ast.StmtVar]): boolean {
@@ -156,32 +156,32 @@ function box_rewrite_stmt(st: ast.Stmt, boxed: string[], btypes: string[], bsite
       if (bxi >= 0) {
         return cell_decl(v.name, btypes[bxi], box_rewrite_expr(v.init, boxed, btypes, bsites, bound), v.line, v.col);
       }
-      return ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: box_rewrite_expr(v.init, boxed, btypes, bsites, bound), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header };
+      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: box_rewrite_expr(v.init, boxed, btypes, bsites, bound), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header });
     },
     ast.StmtAssign(a) => {
       if (util.index_of_str(boxed, a.target) >= 0 && util.index_of_str(bound, a.target) < 0) {
         let recv: ast.Expr = ast.ExprIdent { name: cell_name(a.target), line: a.target_line, col: a.target_col, ty: "", builtin: false };
         let scall: ast.Expr = ast.ExprCall { callee: ast.ExprFieldAccess { obj: recv, field: "set", line: a.line, col: a.col, ty: "", const_read: false, display: false }, args: [box_rewrite_expr(a.value, boxed, btypes, bsites, bound)], line: a.line, col: a.col, type_args: [], ty: "" };
-        return ast.StmtExpr { value: scall, line: a.line, op: "" };
+        return ast.StmtExpr(ast.StmtExpr { value: scall, line: a.line, op: "" });
       }
-      return ast.StmtAssign { ...a, value: box_rewrite_expr(a.value, boxed, btypes, bsites, bound) };
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: box_rewrite_expr(a.value, boxed, btypes, bsites, bound) });
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn { value: box_rewrite_expr(r.value, boxed, btypes, bsites, bound), line: r.line, col: r.col };
+      return ast.StmtReturn(ast.StmtReturn { value: box_rewrite_expr(r.value, boxed, btypes, bsites, bound), line: r.line, col: r.col });
     },
     ast.StmtExpr(e) => {
-      return ast.StmtExpr { ...e, value: box_rewrite_expr(e.value, boxed, btypes, bsites, bound) };
+      return ast.StmtExpr(ast.StmtExpr { ...e, value: box_rewrite_expr(e.value, boxed, btypes, bsites, bound) });
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf { ...f, cond: box_rewrite_expr(f.cond, boxed, btypes, bsites, bound), then_body: box_rewrite_stmts(f.then_body, boxed, btypes, bsites, bound), else_body: box_rewrite_stmts(f.else_body, boxed, btypes, bsites, bound) };
+      return ast.StmtIf(ast.StmtIf { ...f, cond: box_rewrite_expr(f.cond, boxed, btypes, bsites, bound), then_body: box_rewrite_stmts(f.then_body, boxed, btypes, bsites, bound), else_body: box_rewrite_stmts(f.else_body, boxed, btypes, bsites, bound) });
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { cond: box_rewrite_expr(w.cond, boxed, btypes, bsites, bound), body: box_rewrite_stmts(w.body, boxed, btypes, bsites, bound), label: w.label, line: w.line, is_loop: w.is_loop };
+      return ast.StmtWhile(ast.StmtWhile { cond: box_rewrite_expr(w.cond, boxed, btypes, bsites, bound), body: box_rewrite_stmts(w.body, boxed, btypes, bsites, bound), label: w.label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtFor(fr) => {
       let fb = bound;
       fb = ast.append_for_names(fb, fr);
-      return ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: box_rewrite_expr(fr.iter, boxed, btypes, bsites, bound), body: box_rewrite_stmts(fr.body, boxed, btypes, bsites, fb), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr };
+      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: box_rewrite_expr(fr.iter, boxed, btypes, bsites, bound), body: box_rewrite_stmts(fr.body, boxed, btypes, bsites, fb), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
     },
     ast.StmtMatch(m) => {
       let na: ast.MatchArm[] = [];
@@ -190,10 +190,10 @@ function box_rewrite_stmt(st: ast.Stmt, boxed: string[], btypes: string[], bsite
         let cells = scalar_pattern_cells(arm.pattern, boxed);
         let pattern = arm.pattern;
         if let ast.PatVariant(pv) = pattern {
-          pattern = ast.PatVariant { ...pv, scalar_cells: cells };
+          pattern = ast.PatVariant(ast.PatVariant { ...pv, scalar_cells: cells });
         }
         if let ast.PatLiteral(literal) = pattern {
-          pattern = ast.PatLiteral { ...literal, scalar_cells: cells };
+          pattern = ast.PatLiteral(ast.PatLiteral { ...literal, scalar_cells: cells });
         }
         for bxj in 0..boxed.len() {
           if (util.has_str(astwalk.pattern_binders(arm.pattern, []), boxed[bxj]) && !util.has_str(cells, boxed[bxj])) {
@@ -206,10 +206,10 @@ function box_rewrite_stmt(st: ast.Stmt, boxed: string[], btypes: string[], bsite
         }
         na = na.append(ast.MatchArm { ...arm, pattern: pattern, body: box_rewrite_stmts(arm.body, boxed, btypes, bsites, ab), guard: ng });
       }
-      return ast.StmtMatch { ...m, scrutinee: box_rewrite_expr(m.scrutinee, boxed, btypes, bsites, bound), arms: na };
+      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: box_rewrite_expr(m.scrutinee, boxed, btypes, bsites, bound), arms: na });
     },
     ast.StmtDefer(d) => {
-      return ast.StmtDefer { action: box_rewrite_stmt(d.action, boxed, btypes, bsites, bound), on_error: d.on_error, line: d.line };
+      return ast.StmtDefer(ast.StmtDefer { action: box_rewrite_stmt(d.action, boxed, btypes, bsites, bound), on_error: d.on_error, line: d.line });
     },
     _ => {
       return st;

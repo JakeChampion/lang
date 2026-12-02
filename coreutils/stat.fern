@@ -163,6 +163,8 @@ struct Directive {
   width: i32,
   prec: i32,
   has_prec: boolean,
+  // A "." with no digits: zero for a number, nine digits for a time.
+  bare_prec: boolean,
   raw: boolean,
   plain_flags: i32,
   mod: i32,
@@ -202,7 +204,7 @@ function scan(fmt: string, fs_mode: boolean, escapes: boolean): Piece[] {
     }
     let start = i;
     i += 1;
-    let d = Directive { minus: false, zero: false, hash: false, plus: false, space: false, width: 0, prec: 0, has_prec: false, raw: false, plain_flags: 0, mod: 0, conv: 0, text: "" };
+    let d = Directive { minus: false, zero: false, hash: false, plus: false, space: false, width: 0, prec: 0, has_prec: false, bare_prec: false, raw: false, plain_flags: 0, mod: 0, conv: 0, text: "" };
     while (i < fmt.len()) {
       let f = fmt[i] as i32;
       if (f == 45) {
@@ -242,6 +244,7 @@ function scan(fmt: string, fs_mode: boolean, escapes: boolean): Piece[] {
     if (i < fmt.len() && fmt[i] as i32 == 46) {
       i += 1;
       let p = 0;
+      let digits_from = i;
       while (i < fmt.len() && is_digit_byte(fmt[i] as i32)) {
         if (p < max_width()) {
           p = p * 10 + (fmt[i] as i32 - 48);
@@ -251,7 +254,7 @@ function scan(fmt: string, fs_mode: boolean, escapes: boolean): Piece[] {
       if (p > max_width()) {
         p = max_width();
       }
-      d = Directive { ...d, prec: p, has_prec: true, raw: true };
+      d = Directive { ...d, prec: p, has_prec: true, bare_prec: i == digits_from, raw: true };
     }
     if (i < fmt.len()) {
       let m = fmt[i] as i32;
@@ -263,7 +266,11 @@ function scan(fmt: string, fs_mode: boolean, escapes: boolean): Piece[] {
     if (i >= fmt.len()) {
       out = flush_literal(out, lit, escapes);
       lit = [];
-      out = out.append(Piece { literal: [], dir: Directive { ...d, conv: 0, mod: 0, text: "" }, is_dir: true, escapes: false });
+      if (d.mod == 0) {
+        out = out.append(Piece { literal: [], dir: Directive { ...d, conv: 37, text: slice_unchecked(fmt, start, i) + "" }, is_dir: true, escapes: false });
+      } else {
+        out = out.append(Piece { literal: [], dir: Directive { ...d, conv: 0, mod: 0, text: "" }, is_dir: true, escapes: false });
+      }
       continue;
     }
     let conv = fmt[i] as i32;
@@ -295,7 +302,7 @@ function flush_literal(out: Piece[], lit: u8[], escapes: boolean): Piece[] {
   if (lit.len() == 0) {
     return out;
   }
-  let empty = Directive { minus: false, zero: false, hash: false, plus: false, space: false, width: 0, prec: 0, has_prec: false, raw: false, plain_flags: 0, mod: 0, conv: 0, text: "" };
+  let empty = Directive { minus: false, zero: false, hash: false, plus: false, space: false, width: 0, prec: 0, has_prec: false, bare_prec: false, raw: false, plain_flags: 0, mod: 0, conv: 0, text: "" };
   return out.append(Piece { literal: lit, dir: empty, is_dir: false, escapes: escapes });
 }
 
@@ -577,9 +584,10 @@ function human_time(z: tz.Zone, sec: i64, nsec: i64): string {
   return pad_year(dt.date.year) + "-" + pad2(dt.date.month) + "-" + pad2(dt.date.day) + " " + pad2(dt.time.hour) + ":" + pad2(dt.time.minute) + ":" + pad2(dt.time.second) + "." + pad9(nsec) + " " + sign + pad2(mag / 3600) + pad2(mag / 60 % 60);
 }
 
-function epoch_time(d: Directive, sec: i64, nsec: i64): string {
+function epoch_time(d0: Directive, sec: i64, nsec: i64): string {
+  let d = if (d0.bare_prec) { Directive { ...d0, prec: 9 } } else { d0 };
   if (!d.has_prec || d.prec == 0) {
-    return out_signed(d, sec);
+    return out_signed(Directive { ...d, has_prec: false }, sec);
   }
   let whole = sec;
   let frac = nsec;
@@ -601,8 +609,30 @@ function epoch_time(d: Directive, sec: i64, nsec: i64): string {
   while (f.len() < d.prec) {
     f += "0";
   }
-  let digits = whole.to_string() + "." + (slice_unchecked(f, 0, d.prec) + "");
-  return out_digits(Directive { ...d, has_prec: false }, sign, digits);
+  let int_text = whole.to_string();
+  let digits = int_text + "." + (slice_unchecked(f, 0, d.prec) + "");
+  let out = out_digits(Directive { ...d, has_prec: false }, sign, digits);
+  return out + spaces(epoch_tail_spaces(d, sign.len() + int_text.len()));
+}
+
+// GNU prints the fraction with "%-*.*d" after the whole seconds. The width of
+// that field can be negative, and then it pads with spaces on the right.
+function epoch_tail_spaces(d: Directive, int_len: i32): i32 {
+  let shown = if (d.prec < 9) { d.prec } else { 9 };
+  let int_width = d.width - 1 - d.prec;
+  let ilen = int_len;
+  if (!d.minus && d.width > 2 && int_width > 1 && int_width > ilen) {
+    ilen = int_width;
+  }
+  if (ilen >= d.width || d.width - ilen <= 1) {
+    return 0;
+  }
+  let tail = d.width - ilen - 1 - shown;
+  if (tail >= 0) {
+    return 0;
+  }
+  let extra = -tail - (d.prec - shown);
+  return if (extra > 0) { extra } else { 0 };
 }
 
 function parent_of(p: string): string {

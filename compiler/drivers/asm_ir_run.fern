@@ -1,6 +1,7 @@
 import "../util";
 import "../lexer";
 import "../parser";
+import "../ast";
 import "./rundriver";
 import "../asm_ir";
 import "../asmcore";
@@ -131,9 +132,9 @@ function typed_units(mod: parser.Module, siblings: parser.Module[], target: stri
 function with_siblings(mod: parser.Module, siblings: parser.Module[]): parser.Module {
   let whole = mod;
   for sm in siblings {
-    let calls: parser.FuncDecl[] = [];
+    let calls: ast.FuncDecl[] = [];
     for fd in sm.funcs {
-      calls = calls.append(parser.FuncDecl { ...fd, no_inline: true });
+      calls = calls.append(ast.FuncDecl { ...fd, no_inline: true });
     }
     whole = parser.Module {
       ...whole,

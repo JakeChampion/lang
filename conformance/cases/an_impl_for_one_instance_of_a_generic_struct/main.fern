@@ -1,5 +1,5 @@
 trait Total {
-    function total(self: Self): i32;
+    function (self: Self) total(): i32;
 }
 
 struct Box[X] {
@@ -7,7 +7,7 @@ struct Box[X] {
 }
 
 impl Total for Box[i32] {
-    function total(self: Box[i32]): i32 {
+    function (self: Box[i32]) total(): i32 {
         return self.x + 1;
     }
 }

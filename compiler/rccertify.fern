@@ -81,6 +81,12 @@ pub function (a: Abis) lookup(name: string): Abi {
   if (rcsigs.is_children_drop(name)) {
     return abi([children_mode()], false);
   }
+  if (name == rcsigs.late_push_name()) {
+    return abi([counted_mode(), value_mode()], false);
+  }
+  if (name == rcsigs.late_run_name()) {
+    return abi([], false);
+  }
   if (env_closure(name)) {
     return env_abi(name);
   }
@@ -402,7 +408,7 @@ function is_call(ins: ssa.SInst, name: string): boolean {
 }
 
 function is_load(ins: ssa.SInst): boolean {
-  return (ins.kind_tag == ssa.LD_AT || ins.kind_tag == ssa.ARR_AT) && ins.str == "rc";
+  return (ins.kind_tag == ssa.LD_AT || ins.kind_tag == ssa.ARR_AT) && ins.counted;
 }
 
 function is_store(k: i32): boolean {
@@ -444,6 +450,9 @@ struct Walk {
   phis: i32[],
   outer: Outer,
   splits: Splits,
+  // The index of the first edge of each block in an array with one entry for
+  // each edge, and the number of edges after the last block.
+  edge_at: i32[],
   insts: ssa.SInst[],
   firsts: i32[][],
   carried: i32[][],
@@ -605,7 +614,7 @@ function shared_slot_roots(f: ssa.SFunc, defs: ssa.DefSites, dom: ssadeps.Dom, s
       }
       if (ins.kind_tag == ssa.ST_AT || ins.kind_tag == ssa.ARR_ST) {
         stores = stores.append(ins);
-      } else if (ins.kind_tag == ssa.LD_AT && ins.result >= 0 && ins.str.ends_with("rc")) {
+      } else if (ins.kind_tag == ssa.LD_AT && ins.result >= 0 && ins.counted) {
         loads = loads.append(ins.result);
       }
     }
@@ -1674,13 +1683,13 @@ function escape_paths(w: Walk, ld: ssa.SInst, lb: i32, lp: i32, mode: i32, boxed
   while (top > 0) {
     top -= 1;
     let b = stack[top];
-    for e in 0..2 {
-      let si = w.splits.to[b * 2 + e];
+    for e in 0..ssa.edge_count(w.f.blocks[b].term) {
+      let si = w.splits.to[w.edge_at[b] + e];
       if (si >= 0 && token_zero_edge(w, b, e, boxed)) {
         si = -1;
       }
       if (si >= 0) {
-        edge = took_edge(edge, b * 2 + e);
+        edge = took_edge(edge, w.edge_at[b] + e);
       }
       if (si == lb) {
         return Paths { escapes: true, edge: edge };
@@ -1711,10 +1720,20 @@ function token_zero_edge(w: Walk, b: i32, e: i32, boxed: boolean[]): boolean {
 // The ends of the blocks, for the walks that follow the edges. For each
 // block that ends in a branch with two targets, `word` is the word that the
 // branch tests and `on_true` the side that a word that is not zero takes.
-// The word is -1 for each other block. `to` has the two successors of each
-// block as block indexes, or -1. `returns` marks a block that ends in a
-// return.
+// The word is -1 for each other block. `to` has the successor of each edge
+// as a block index, or -1, at `edge_at` of its block. `returns` marks a block
+// that ends in a return.
 struct Splits { word: i32[], on_true: boolean[], to: i32[], returns: boolean[] }
+
+function edge_offsets(f: ssa.SFunc): i32[] {
+  let out: i32[] = [0];
+  let n = 0;
+  for b in f.blocks {
+    n += ssa.edge_count(b.term);
+    out = out.append(n);
+  }
+  return out;
+}
 
 function splits_of(w: Walk): Splits {
   let word: i32[] = [];
@@ -1724,7 +1743,7 @@ function splits_of(w: Walk): Splits {
   for b in w.f.blocks {
     let t = b.term;
     returns = returns.append(t.kind_tag == ssa.TERM_RET);
-    for e in 0..2 {
+    for e in 0..ssa.edge_count(t) {
       let sid = ssa.successor_id(t, e);
       to = to.append(if (sid >= 0 && sid < w.at.len()) { w.at[sid] } else { -1 });
     }
@@ -1749,7 +1768,7 @@ function edge_flags(w: Walk, edges: boolean): boolean[] {
   if (!edges) {
     return [];
   }
-  return __alloc_bool(w.f.blocks.len() * 2);
+  return __alloc_bool(w.edge_at[w.f.blocks.len()]);
 }
 
 function took_edge(own edge: boolean[], i: i32): boolean[] {
@@ -1853,8 +1872,8 @@ function box_on_edges(w: Walk, p: i32, base: i32, boxed: boolean[], edge: boolea
 }
 
 function edge_taken(w: Walk, edge: boolean[], pb: i32, sid: i32): boolean {
-  for e in 0..2 {
-    if (ssa.successor_id(w.f.blocks[pb].term, e) == sid && edge[pb * 2 + e]) {
+  for e in 0..ssa.edge_count(w.f.blocks[pb].term) {
+    if (ssa.successor_id(w.f.blocks[pb].term, e) == sid && edge[w.edge_at[pb] + e]) {
       return true;
     }
   }
@@ -1908,7 +1927,7 @@ function between(w: Walk, dom: ssadeps.Dom, ld: ssa.SInst, lb: i32, lp: i32, sb:
   while (top > 0) {
     top -= 1;
     let b = stack[top];
-    for e in 0..2 {
+    for e in 0..ssa.edge_count(w.f.blocks[b].term) {
       let sid = ssa.successor_id(w.f.blocks[b].term, e);
       let si = -1;
       if (sid >= 0) {
@@ -2244,7 +2263,7 @@ function reached_in(f: ssa.SFunc, at: i32[], sb: i32, avoid: i32): boolean[] {
   let i = 0;
   while (i < work.len()) {
     let t = f.blocks[work[i]].term;
-    for e in 0..2 {
+    for e in 0..ssa.edge_count(t) {
       let sid = ssa.successor_id(t, e);
       if (sid >= 0 && at[sid] >= 0 && at[sid] != avoid && !seen[at[sid]]) {
         seen = seen.with(at[sid], true);
@@ -2505,7 +2524,7 @@ function live_edges(w: Walk, own lv: Live): Live {
   let nout = 0;
   let doomed = doomed_blocks(w);
   for bi in 0..w.f.blocks.len() {
-    for e in 0..2 {
+    for e in 0..ssa.edge_count(w.f.blocks[bi].term) {
       let sid = ssa.successor_id(w.f.blocks[bi].term, e);
       let si = -1;
       if (sid >= 0) {
@@ -2555,7 +2574,7 @@ function ends_doomed(w: Walk, doomed: boolean[], t: ssa.STerm): boolean {
     return true;
   }
   let any = false;
-  for e in 0..2 {
+  for e in 0..ssa.edge_count(t) {
     let sid = ssa.successor_id(t, e);
     if (sid >= 0) {
       if (w.at[sid] < 0 || !doomed[w.at[sid]]) {
@@ -3423,12 +3442,11 @@ function met_maybe(own p: Progress, k: i32, bi: i32): Progress {
 }
 
 function edge_base(w: Walk, lv: Live, pb: i32, id: i32): i32 {
-  let t = w.f.blocks[pb].term;
-  let e = 0;
-  if (ssa.successor_id(t, 1) == id && ssa.successor_id(t, 0) != id) {
-    e = 1;
+  let e = ssa.edge_to(w.f.blocks[pb].term, id);
+  if (e < 0) {
+    return -1;
   }
-  return lv.out_at[pb * 2 + e];
+  return lv.out_at[w.edge_at[pb] + e];
 }
 
 function enter_phis(own p: Progress, w: Walk, bi: i32): Progress {
@@ -4155,9 +4173,9 @@ function hand_edges(own p: Progress, w: Walk, lv: Live, bi: i32): RoundResult {
   let t = w.f.blocks[bi].term;
   let saved = row_values(p, lv, bi);
   let changed = false;
-  for e in 0..2 {
-    if (lv.out_at[bi * 2 + e] >= 0 && (e == 0 || ssa.successor_id(t, 1) != ssa.successor_id(t, 0))) {
-      if (e == 1) {
+  for e in 0..ssa.edge_count(t) {
+    if (lv.out_at[w.edge_at[bi] + e] >= 0 && ssa.distinct_successor(t, e) >= 0) {
+      if (e > 0) {
         p = restore_row(p, lv, bi, saved);
       }
       if (twin_dead_on_edge(p, w, bi, ssa.successor_id(t, e))) {
@@ -4166,8 +4184,8 @@ function hand_edges(own p: Progress, w: Walk, lv: Live, bi: i32): RoundResult {
         changed = changed || r.changed;
         continue;
       }
-      if (p.dead[bi * 2 + e]) {
-        p = Progress { ...p, dead: p.dead.with(bi * 2 + e, false) };
+      if (p.dead[w.edge_at[bi] + e]) {
+        p = Progress { ...p, dead: p.dead.with(w.edge_at[bi] + e, false) };
         changed = true;
       }
       let r = hand_edge(p, w, lv, bi, e);
@@ -4183,11 +4201,8 @@ function edge_live(p: Progress, w: Walk, pb: i32, id: i32): boolean {
   if (pb < 0 || !p.done[pb]) {
     return false;
   }
-  let e = 0;
-  if (ssa.successor_id(w.f.blocks[pb].term, 0) != id) {
-    e = 1;
-  }
-  return !p.dead[pb * 2 + e];
+  let e = ssa.edge_to(w.f.blocks[pb].term, id);
+  return e < 0 || !p.dead[w.edge_at[pb] + e];
 }
 
 // A block that no live edge reaches runs nothing, and its edges carry no path.
@@ -4243,8 +4258,8 @@ function no_side_of(p: Progress, w: Walk, x: i32, y: i32, equal: boolean): boole
 function kill_edges(own p: Progress, w: Walk, lv: Live, bi: i32): RoundResult {
   let changed = false;
   let t = w.f.blocks[bi].term;
-  for e in 0..2 {
-    if (lv.out_at[bi * 2 + e] >= 0 && (e == 0 || ssa.successor_id(t, 1) != ssa.successor_id(t, 0))) {
+  for e in 0..ssa.edge_count(t) {
+    if (lv.out_at[w.edge_at[bi] + e] >= 0 && ssa.distinct_successor(t, e) >= 0) {
       let r = kill_edge(p, w, lv, bi, e);
       p = r.p;
       changed = changed || r.changed;
@@ -4255,8 +4270,8 @@ function kill_edges(own p: Progress, w: Walk, lv: Live, bi: i32): RoundResult {
 
 // The edge `e` of block `bi` carries no path: its phi inputs are absent.
 function kill_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundResult {
-  let changed = !p.dead[bi * 2 + e];
-  p = Progress { ...p, dead: p.dead.with(bi * 2 + e, true) };
+  let changed = !p.dead[w.edge_at[bi] + e];
+  p = Progress { ...p, dead: p.dead.with(w.edge_at[bi] + e, true) };
   let sid = ssa.successor_id(w.f.blocks[bi].term, e);
   let si = w.at[sid];
   if (si < 0) {
@@ -4283,8 +4298,8 @@ function hand_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundRe
   let sid = ssa.successor_id(w.f.blocks[bi].term, e);
   let si = w.at[sid];
   p = feed(p, w, bi, sid);
-  p = retire(p, w, lv, lv.die_at[bi * 2 + e], lv.die_n[bi * 2 + e], w.f.blocks[bi].id, "leaked where it dies");
-  let base = lv.out_at[bi * 2 + e];
+  p = retire(p, w, lv, lv.die_at[w.edge_at[bi] + e], lv.die_n[w.edge_at[bi] + e], w.f.blocks[bi].id, "leaked where it dies");
+  let base = lv.out_at[w.edge_at[bi] + e];
   let changed = false;
   let j = 0;
   while (j < lv.in_n[si]) {
@@ -4416,7 +4431,7 @@ function walk_of(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: 
     uses = ssa.use_counts(f);
     paired = returns_pair(f, irops);
   }
-  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, ops: ops, paired: paired, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, insts: ssa.inst_defs(f), token_loads: [], tokens: [] };
+  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, ops: ops, paired: paired, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: ssa.inst_defs(f), token_loads: [], tokens: [] };
   w = Walk { ...w, splits: splits_of(w) };
   w = Walk { ...w, carried: carried_of(w) };
   let rg = inherited_regions(unique_regions(w, dom, reach), f, reach, base);
@@ -4637,7 +4652,7 @@ function progress_of(w: Walk, lv: Live): Progress {
       }
     }
   }
-  return Progress { out: filled(lv.nout, absent()), done: __alloc_bool(f.blocks.len()), dead: __alloc_bool(f.blocks.len() * 2), phi_at: phi_at, phin: filled(nphin, absent()), state: filled(w.tracked, absent()), findings: [], opaque: [], unproved: __alloc_bool(w.tracked), maybe_at: util.minus_ones(w.tracked), ulog: [], mlog: [], keyed: __alloc_bool(f.nvals), condkey: __alloc_bool(f.nvals) };
+  return Progress { out: filled(lv.nout, absent()), done: __alloc_bool(f.blocks.len()), dead: __alloc_bool(w.edge_at[f.blocks.len()]), phi_at: phi_at, phin: filled(nphin, absent()), state: filled(w.tracked, absent()), findings: [], opaque: [], unproved: __alloc_bool(w.tracked), maybe_at: util.minus_ones(w.tracked), ulog: [], mlog: [], keyed: __alloc_bool(f.nvals), condkey: __alloc_bool(f.nvals) };
 }
 
 struct Settled { p: Progress, changed: boolean, rounds: i32 }
@@ -4801,7 +4816,7 @@ function acyclic(w: Walk, order: i32[]): boolean {
   }
   for bi in order {
     let t = w.f.blocks[bi].term;
-    for e in 0..2 {
+    for e in 0..ssa.edge_count(t) {
       let sid = ssa.successor_id(t, e);
       if (sid >= 0 && w.at[sid] >= 0 && rank[w.at[sid]] <= rank[bi]) {
         return false;
@@ -4963,9 +4978,9 @@ function token_phis(b: ssa.SBlock, phis: i32[], box: i32, hold: boolean): ssa.SB
     if (ins.kind_tag == ssa.PHI && ins.result >= 0 && util.index_of_i32(phis, ins.result) >= 0) {
       any = true;
       if (hold) {
-        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [box], imm: 0, str: "" });
+        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [box], imm: 0, str: "", counted: false });
       } else {
-        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: ins.result, args: [], imm: 0, str: "" });
+        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: ins.result, args: [], imm: 0, str: "", counted: false });
       }
     } else {
       insts = insts.append(ins);
@@ -5025,7 +5040,7 @@ function box_ops_in(own ops: BoxOps, bi: i32, root: i32[], box: i32, unique: boo
       insts = insts.append(ssa.SInst { ...ins, imm: 2 });
     } else if (on_box && ins.str == "__fern_alloc_reuse" && ins.result >= 0) {
       any = true;
-      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [box], imm: 0, str: "" });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [box], imm: 0, str: "", counted: false });
       ops = BoxOps { ...ops, reused: ops.reused.with(ins.result, true) };
     } else {
       insts = insts.append(ins);
@@ -5126,7 +5141,7 @@ function reached_over(w: Walk, terms: ssa.STerm[]): boolean[] {
   while (sp > 0) {
     sp -= 1;
     let bi = stack[sp];
-    for e in 0..2 {
+    for e in 0..ssa.edge_count(terms[bi]) {
       let sid = ssa.successor_id(terms[bi], e);
       if (sid >= 0 && w.at[sid] >= 0 && !out[w.at[sid]]) {
         out = out.with(w.at[sid], true);
@@ -5168,7 +5183,7 @@ function without_dropped_preds(w: Walk, b: ssa.SBlock, dropped: i32[], reach: bo
         }
       }
       if (args.len() == 1 && ins.args.len() > 1 && args[0] >= 0) {
-        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: args, imm: 0, str: "" });
+        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: args, imm: 0, str: "", counted: false });
       } else {
         insts = insts.append(ssa.SInst { ...ins, args: args });
       }

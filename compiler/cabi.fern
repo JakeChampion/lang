@@ -5,6 +5,8 @@
 
 import "./util";
 import "./parser";
+import "./ast";
+import "./derive";
 
 // A struct with the layout of C: the type and the offset of each field, and
 // the size in bytes. `ok` is false for a type that is not such a struct.
@@ -42,7 +44,7 @@ function is_scalar(t: string): boolean {
   return is_int(t) || is_float(t);
 }
 
-function derives_clayout(sd: parser.StructDecl): boolean {
+function derives_clayout(sd: ast.StructDecl): boolean {
   for d in sd.derives {
     if (parser.derive_simple_name(d) == "CLayout") {
       return true;
@@ -53,15 +55,15 @@ function derives_clayout(sd: parser.StructDecl): boolean {
 
 // The C layout of the struct `name`, where it derives ffi.CLayout and has a
 // field.
-pub function agg_of(structs: parser.StructDecl[], name: string): Agg {
+pub function agg_of(structs: ast.StructDecl[], name: string): Agg {
   let none: string[] = [];
   let bad = Agg { ok: false, types: none, offs: [], size: 0 };
   for sd in structs {
     if (sd.name == name) {
-      if (!derives_clayout(sd) || !parser.struct_clayout_derivable(sd) || sd.fields.len() == 0) {
+      if (!derives_clayout(sd) || !derive.struct_clayout_derivable(sd) || sd.fields.len() == 0) {
         return bad;
       }
-      let offs = parser.clayout_offsets(sd);
+      let offs = derive.clayout_offsets(sd);
       let types: string[] = [];
       for f in sd.fields {
         types = types.append(f.type_name);
@@ -261,7 +263,7 @@ function agg_arg(c: Call, a: Agg, name: string, index: i32): Call {
   return agg_to_stack(c, a, p, copy);
 }
 
-function args(c: Call, f: parser.FuncDecl, structs: parser.StructDecl[]): Call {
+function args(c: Call, f: ast.FuncDecl, structs: ast.StructDecl[]): Call {
   for i in 0..f.params.len() {
     let p = f.params[i];
     if (is_float(p.type_name)) {
@@ -334,7 +336,7 @@ function result_block(c: Call, a: Agg, p: Passing): Call {
 
 struct Built { call: Call, result: Result }
 
-function build(f: parser.FuncDecl, structs: parser.StructDecl[], arm64: boolean): Built {
+function build(f: ast.FuncDecl, structs: ast.StructDecl[], arm64: boolean): Built {
   let c = Call { arm64: arm64, ni: 0, nf: 0, ns: 0, pre: "", stores: "", post: "" };
   if (f.ret_type == "" || f.ret_type == "void" || is_scalar(f.ret_type)) {
     return Built { call: args(c, f, structs), result: scalar_result(f.ret_type) };
@@ -345,7 +347,7 @@ function build(f: parser.FuncDecl, structs: parser.StructDecl[], arm64: boolean)
 }
 
 // True when `f` has a struct parameter or a struct result.
-pub function has_struct(f: parser.FuncDecl): boolean {
+pub function has_struct(f: ast.FuncDecl): boolean {
   for p in f.params {
     if (!is_scalar(p.type_name)) {
       return true;
@@ -358,7 +360,7 @@ pub function has_struct(f: parser.FuncDecl): boolean {
 // address `callee` with the parameters of `f`. The integer arguments go in
 // the block `__ints`: the argument registers, and then the stack words. The
 // bits of the float arguments go in the block `__floats`.
-pub function body(f: parser.FuncDecl, structs: parser.StructDecl[], arm64: boolean, name: string, callee: string): string {
+pub function body(f: ast.FuncDecl, structs: ast.StructDecl[], arm64: boolean, name: string, callee: string): string {
   let b = build(f, structs, arm64);
   let params = "";
   for p in f.params {
@@ -379,7 +381,7 @@ pub function body(f: parser.FuncDecl, structs: parser.StructDecl[], arm64: boole
 
 // Why `f` cannot be a C import, or "". `sized` is false where the target has
 // no C convention, and then the stack limit is not checked.
-pub function refusal(f: parser.FuncDecl, structs: parser.StructDecl[], sized: boolean, arm64: boolean): string {
+pub function refusal(f: ast.FuncDecl, structs: ast.StructDecl[], sized: boolean, arm64: boolean): string {
   for p in f.params {
     if (!is_scalar(p.type_name) && !agg_of(structs, p.type_name).ok) {
       return "parameter " + p.name + " is " + p.type_name + "; a C import takes integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout";

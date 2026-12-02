@@ -154,9 +154,9 @@ pub function audio(req: HttpRequest): Result[HttpResponse, http.HttpError] {
   if (req.headers.get("If-None-Match").unwrap_or("") == etag) {
     return Ok(http.bytes(304, []).with_header("ETag", etag));
   }
-  let started = now_ns();
+  let started = clock.unix_nanos();
   let bytes = render(pattern);
-  let elapsed = (now_ns() - started) as f64 / 1000000.0;
+  let elapsed = (clock.unix_nanos() - started) as f64 / 1000000.0;
   let response = http.bytes(200, bytes).with_content_type("audio/wav").with_header("ETag", etag).with_header("Cache-Control", "public, max-age=3600").with_header("X-Fern-Audio-Samples", ((bytes.len() - 44) / 2).to_string()).with_header("Server-Timing", f"synthesis;dur={elapsed}");
   if (common.query(req, "download", "0") == "1") {
     response = response.with_header("Content-Disposition", "attachment; filename=fern-loop.wav");

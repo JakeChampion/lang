@@ -3,13 +3,13 @@
 
 
 trait Shape {
-  function area(self: Self): i32;
+  function (self: Self) area(): i32;
 }
 
 struct Sq { s: i32 }
 
 impl Shape for Sq {
-  function area(self: Sq): i32 {
+  function (self: Sq) area(): i32 {
     return self.s * self.s;
   }
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -294,15 +295,32 @@ const sanWasmExitWriteSrc = `function main(): i32 {
   return 0;
 }`
 
-// A read through a dangling pointer gives the poison pattern of the
-// quarantine, not the byte that the block held.
+// A read through a dangling pointer, spelled READ.
 const sanWasmPayloadReadSrc = `function main(): i32 {
   unsafe {
     let p: usize = __alloc(64);
     __store_u8(p + 40, 7);
     __free(p, 64);
-    print(__load_u8(p + 40).to_string());
+    print((READ).to_string());
   }
+  return 0;
+}`
+
+// Blocks that are released, evicted and allocated again. Each read is of a
+// block that the program owns.
+const sanWasmReuseReadSrc = `function main(): i32 {
+  let total: i64 = 0;
+  let i: i32 = 0;
+  unsafe {
+    while (i < 40000) {
+      let q: usize = __alloc(64);
+      __store_u8(q + 40, 7);
+      total = total + (__load_u8(q + 40) as i64) + __load_i64(q + 48) - __load_i64(q + 48);
+      __free(q, 64);
+      i = i + 1;
+    }
+  }
+  print(total.to_string());
   return 0;
 }`
 
@@ -394,6 +412,149 @@ func TestWasmSanitizeReportsLeakedBlockRedzone(t *testing.T) {
 	}
 }
 
+// Two Chain$Link boxes, one Pt box and one raw block leak. The count of the
+// first element of each array gets one more reference, which nothing drops.
+const sanWasmBoxLeakSrc = `enum Chain { Link(i32, Chain), End }
+struct Pt { x: i32, y: i32 }
+@noinline function make(n: i32): Chain { return Link(n, Link(n + 1, End)); }
+@noinline function sum(c: Chain): i32 { return match (c) { Link(v, rest) => v + sum(rest), End => 0 }; }
+@noinline function pt(n: i32): Pt { return Pt { x: n, y: n + 1 }; }
+function main(): i32 {
+  let cs: Chain[] = [make(3)];
+  let ps: Pt[] = [pt(4), pt(5)];
+  unsafe {
+    LEAK
+  }
+  return sum(cs[0]) + ps[0].x - 11;
+}`
+
+const sanWasmBoxLeak = `__fern_rc_inc(__load_ptr(cs as usize + 8));
+    __fern_rc_inc(__load_ptr(ps as usize + 8));
+    let q: usize = __alloc(60);`
+
+// An E$A box becomes an E$B box in place, and a second E$A box becomes a
+// tuple in place. Each of the two leaks.
+const sanWasmReuseLeakSrc = `enum E { A(i32, i32), B(i32, i32) }
+@noinline function mk(n: i32): E { return A(n, n + 1); }
+@noinline function flip(e: E): E { return match (e) { A(x, y) => B(y, x), B(x, y) => A(y, x) }; }
+@noinline function tup(e: E): (i32, i32, i32) { return match (e) { A(x, y) => (x, y, 1), B(x, y) => (y, x, 2) }; }
+function main(): i32 {
+  let es: E[] = [flip(mk(4))];
+  let ts: (i32, i32, i32)[] = [tup(mk(6))];
+  unsafe {
+    __fern_rc_inc(__load_ptr(es as usize + 8));
+    __fern_rc_inc(__load_ptr(ts as usize + 8));
+  }
+  let (a, b, c) = ts[0];
+  return match (es[0]) { A(x, y) => 1, B(x, y) => x - y - 1 } + a + b + c - 14;
+}`
+
+// A dyn box of an i32 leaks.
+const sanWasmDynLeakSrc = `trait Show { function (self: Self) show(): i32; }
+impl Show for i32 { function (self: Self) show(): i32 { return self; } }
+@noinline function boxed(n: i32): dyn Show { return n; }
+function main(): i32 {
+  let ds: (dyn Show)[] = [boxed(3)];
+  unsafe { __fern_rc_inc(__load_ptr(ds as usize + 8)); }
+  return ds[0].show() - 3;
+}`
+
+// An IoError box that the runtime makes leaks.
+const sanWasmIoErrorLeakSrc = `@noinline function fail(): IoError[] {
+  return match (read_file("/no/such/file")) { Ok(s) => [], Err(e) => [e] };
+}
+function main(): i32 {
+  let es = fail();
+  unsafe { __fern_rc_inc(__load_ptr(es as usize + 8)); }
+  return es.len() - 1;
+}`
+
+var sanWasmIoErrorRowRe = regexp.MustCompile(`fern-sanitizer: leak (\d+) bytes in 1 blocks\nfern-sanitizer:  1 IoError\$\w+, (\d+) bytes\n`)
+
+// The leak census names each shape that leaked, with its number of blocks
+// and bytes, as the native census does. The link record of a box holds its
+// shape.
+func TestWasmSanitizeCensusNamesTheShape(t *testing.T) {
+	cases := []struct {
+		name, src string
+		want      []string
+	}{
+		{"box", strings.Replace(sanWasmBoxLeakSrc, "LEAK", sanWasmBoxLeak, 1), []string{"fern-sanitizer: leak 160 bytes in 4 blocks\nfern-sanitizer:  1 blocks with no shape, 64 bytes\nfern-sanitizer:  2 Chain$Link, 64 bytes\nfern-sanitizer:  1 Pt, 32 bytes\n"}},
+		{"reuse", sanWasmReuseLeakSrc, []string{"fern-sanitizer: leak 64 bytes in 2 blocks\nfern-sanitizer:  1 blocks with no shape, 32 bytes\nfern-sanitizer:  1 E$B, 32 bytes\n"}},
+		{"dyn", sanWasmDynLeakSrc, []string{"fern-sanitizer: leak 24 bytes in 1 blocks\nfern-sanitizer:  1 i32, 24 bytes\n"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, stderr, code := runSanitizeWasm(t, c.src, "FERN_SANITIZE=1")
+			if code != 0 {
+				t.Errorf("exit=%d, want 0\nstderr: %s", code, stderr)
+			}
+			for _, want := range c.want {
+				if !strings.Contains(stderr, want) {
+					t.Errorf("stderr has no %q:\n%s", want, stderr)
+				}
+			}
+			if strings.Contains(stderr, "E$A") {
+				t.Errorf("the census names the shape that a box had before its reuse:\n%s", stderr)
+			}
+		})
+	}
+	// The variant depends on what the host lets the program open.
+	_, stderr, code := runSanitizeWasm(t, sanWasmIoErrorLeakSrc, "FERN_SANITIZE=1")
+	if m := sanWasmIoErrorRowRe.FindStringSubmatch(stderr); code != 0 || m == nil || m[1] != m[2] {
+		t.Errorf("a box of the runtime: exit=%d, want one IoError row with each byte of the verdict\nstderr: %s", code, stderr)
+	}
+	_, stderr, code = runSanitizeWasm(t, strings.Replace(sanWasmBoxLeakSrc, "LEAK", "", 1), "FERN_SANITIZE=1")
+	if code != 0 || strings.Contains(stderr, "fern-sanitizer:") {
+		t.Errorf("clean run: exit=%d, want no census line\nstderr: %s", code, stderr)
+	}
+	exits := strings.Replace(strings.Replace(sanWasmBoxLeakSrc, "LEAK", sanWasmBoxLeak, 1), "return sum(cs[0]) + ps[0].x - 11;", "exit(sum(cs[0]) + ps[0].x - 11);\n  return 1;", 1)
+	_, stderr, code = runSanitizeWasm(t, exits, "FERN_SANITIZE=1")
+	if code != 0 || !strings.Contains(stderr, "from=exit") || strings.Contains(stderr, "fern-sanitizer:") {
+		t.Errorf("exit(): exit=%d, want the census marked from=exit and no verdict\nstderr: %s", code, stderr)
+	}
+}
+
+// Two raw blocks of 64 bytes, and a write BACK bytes before the second. The
+// 16 bytes before the second block are the link record of the first.
+const sanWasmBeforeSrc = `function main(): i32 {
+  unsafe {
+    let a: usize = __alloc(64);
+    let b: usize = __alloc(64);
+    __store_u8(b - BACK, 7);
+    RELEASE
+  }
+  print("survived");
+  return 0;
+}`
+
+// A write before the start of a block lands in the link record of the block
+// before it. The release of a block and the census at exit check the record.
+func TestWasmSanitizeReportsWriteBeforeBlock(t *testing.T) {
+	const report = "fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)"
+	released := strings.Replace(sanWasmBeforeSrc, "RELEASE", "__free(b, 64);\n    __free(a, 64);", 1)
+	leaked := strings.Replace(sanWasmBeforeSrc, "RELEASE", "", 1)
+	for _, back := range []string{"1", "16"} {
+		src := strings.Replace(released, "BACK", back, 1)
+		stdout, stderr, code := runSanitizeWasm(t, src, "FERN_SANITIZE=1")
+		if code != e2eharness.ExitSanitizer || !strings.Contains(stderr, report) || strings.Contains(stdout, "survived") {
+			t.Errorf("write %s before: exit=%d, want %d with the report\nstdout: %s\nstderr: %s", back, code, e2eharness.ExitSanitizer, stdout, stderr)
+		}
+		stdout, stderr, code = runSanitizeWasm(t, src)
+		if code != 0 || !strings.Contains(stdout, "survived") {
+			t.Errorf("write %s before, release build: exit=%d\nstdout: %s\nstderr: %s", back, code, stdout, stderr)
+		}
+		stdout, stderr, code = runSanitizeWasm(t, strings.Replace(leaked, "BACK", back, 1), "FERN_SANITIZE=1")
+		if code != e2eharness.ExitSanitizer || !strings.Contains(stderr, report) || !strings.Contains(stderr, "fern-sanitizer: leak 128 bytes in 2 blocks") {
+			t.Errorf("write %s before a leaked block: exit=%d, want %d with the leak verdict and the report\nstdout: %s\nstderr: %s", back, code, e2eharness.ExitSanitizer, stdout, stderr)
+		}
+	}
+	stdout, stderr, code := runSanitizeWasm(t, strings.Replace(released, "BACK", "0", 1), "FERN_SANITIZE=1")
+	if code != 0 || !strings.Contains(stdout, "survived") || strings.Contains(stderr, "fern-sanitizer") {
+		t.Errorf("first byte of the block: exit=%d, want a clean run\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+}
+
 // The wasm quarantine fills a released block with the poison pattern and
 // checks it at eviction and at exit, as the native quarantine does.
 func TestWasmSanitizeReportsWriteAfterFree(t *testing.T) {
@@ -417,12 +578,56 @@ func TestWasmSanitizeReportsWriteAfterFree(t *testing.T) {
 	if code != 0 || !strings.Contains(stdout, "survived") {
 		t.Errorf("at exit, no flag: exit=%d\nstdout: %s", code, stdout)
 	}
-	stdout, stderr, code = runSanitizeWasm(t, sanWasmPayloadReadSrc, "FERN_SANITIZE=1")
-	if code != 0 || strings.TrimSpace(stdout) != "206" {
-		t.Errorf("read after free: exit=%d, printed %q; want the poison byte 206\nstderr: %s", code, stdout, stderr)
+}
+
+// A raw read of a block in the quarantine reports, as on x86-64 and arm64.
+// Each width of load, the first word of the block and an index that is not a
+// constant are checked. A release build reads the
+// stale byte, and reads of blocks that the quarantine evicted and the
+// allocator gave out again are clean.
+func TestWasmSanitizeReportsReadAfterFree(t *testing.T) {
+	const report = "fern-sanitizer: use-after-free (a released block was read)"
+	reads := map[string]string{
+		"u8":       "__load_u8(p + 40) as i64",
+		"load-ptr": "__load_ptr(p + 40) as i64",
+		"i32":      "__load_i32(p + 40) as i64",
+		"i64":      "__load_i64(p + 40)",
+		"word-0":   "__load_i64(p) - __load_i64(p) + (__load_u8(p + 40) as i64)",
+		"index":    "__load_u8(p + ((p & 1) + 40)) as i64",
 	}
-	stdout, _, code = runSanitizeWasm(t, sanWasmPayloadReadSrc)
+	for name, read := range reads {
+		src := strings.Replace(sanWasmPayloadReadSrc, "READ", read, 1)
+		stdout, stderr, code := runSanitizeWasmFlags(t, src, "-sanitize")
+		if code != e2eharness.ExitSanitizer || !strings.Contains(stderr, report) || stdout != "" {
+			t.Errorf("%s: exit=%d, want %d with the report and no output\nstdout: %s\nstderr: %s", name, code, e2eharness.ExitSanitizer, stdout, stderr)
+		}
+	}
+	src := strings.Replace(sanWasmPayloadReadSrc, "READ", reads["u8"], 1)
+	stdout, stderr, code := runSanitizeWasmFlags(t, src)
 	if code != 0 || strings.TrimSpace(stdout) != "7" {
-		t.Errorf("read after free, no flag: exit=%d, printed %q; want the stale byte 7", code, stdout)
+		t.Errorf("release build: exit=%d, printed %q; want the stale byte 7\nstderr: %s", code, stdout, stderr)
 	}
+	for _, flags := range [][]string{{"-sanitize", "-quarantine", "1M"}, {"-sanitize"}} {
+		stdout, stderr, code := runSanitizeWasmFlags(t, sanWasmReuseReadSrc, flags...)
+		if code != 0 || strings.TrimSpace(stdout) != "280000" || strings.Contains(stderr, "fern-sanitizer") {
+			t.Errorf("%v, reads of blocks used again: exit=%d, want a clean run that prints 280000\nstdout: %s\nstderr: %s", flags, code, stdout, stderr)
+		}
+	}
+}
+
+func runSanitizeWasmFlags(t *testing.T, src string, flags ...string) (string, string, int) {
+	t.Helper()
+	dir := t.TempDir()
+	in := filepath.Join(dir, "main.fern")
+	if err := os.WriteFile(in, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "prog.wasm")
+	args := append([]string{"-target", e2eharness.TargetWasm32Wasi, "-emit", "core-module"}, flags...)
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), append(args, "-o", out, in, e2eharness.SelfHostStdlibRoot(t))...)
+	cmd.Env = e2eharness.SelfHostChildEnv()
+	if msg, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("compile %v: %v\n%s", flags, err, msg)
+	}
+	return runSplit(t, e2eharness.RunWasmCore(t, out))
 }

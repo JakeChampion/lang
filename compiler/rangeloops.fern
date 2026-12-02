@@ -1,6 +1,7 @@
 import "./ast";
 import "./astwalk";
 import "./parser";
+import "./astbuild";
 import "./util";
 
 function iter_range_args(iter: ast.Expr): ast.Expr[] {
@@ -89,16 +90,16 @@ function lambda_found(e: ast.Expr, own found: boolean): boolean {
 function inclusive_range_loop(fr: ast.StmtFor, dbody: ast.Stmt[], lovar: ast.Stmt, ivar: ast.Stmt, hivar: ast.Stmt, hi_name: string): ast.Stmt[] {
   let v = fr.var_name;
   let go_name = "$go_" + v;
-  let one = parser.e_number("1", "", false);
-  let govar = parser.s_var(go_name, "boolean", parser.e_binary("<=", parser.e_ident(v), parser.e_ident(hi_name)));
-  let back = parser.s_assign(v, parser.e_binary("-", parser.e_ident(v), one));
-  let incr = parser.s_assign(v, parser.e_binary("+", parser.e_ident(v), one));
-  let last = parser.s_assign(go_name, parser.e_binary("!=", parser.e_ident(v), parser.e_ident(hi_name)));
+  let one = astbuild.e_number("1", "", false);
+  let govar = astbuild.s_var(go_name, "boolean", astbuild.e_binary("<=", astbuild.e_ident(v), astbuild.e_ident(hi_name)));
+  let back = astbuild.s_assign(v, astbuild.e_binary("-", astbuild.e_ident(v), one));
+  let incr = astbuild.s_assign(v, astbuild.e_binary("+", astbuild.e_ident(v), one));
+  let last = astbuild.s_assign(go_name, astbuild.e_binary("!=", astbuild.e_ident(v), astbuild.e_ident(hi_name)));
   let wbody: ast.Stmt[] = [incr, last];
   for st in dbody {
     wbody = wbody.append(st);
   }
-  return [lovar, hivar, ivar, govar, back, parser.with_loop_label(parser.s_while(parser.e_ident(go_name), wbody), fr.label)];
+  return [lovar, hivar, ivar, govar, back, parser.with_loop_label(astbuild.s_while(astbuild.e_ident(go_name), wbody), fr.label)];
 }
 
 // A counted loop steps at its latch, as a `while` written by hand does, so a
@@ -114,17 +115,17 @@ function step_continue_stmt(st: ast.Stmt, ctx: StepCtx): (ast.Stmt, StepCtx, boo
   match (st) {
     ast.StmtContinue(c) => {
       if (c.label.len() == 0 && ctx.depth == 0 || c.label.len() > 0 && c.label == ctx.label) {
-        return (parser.s_block([ctx.step, st]), ctx, true);
+        return (astbuild.s_block([ctx.step, st]), ctx, true);
       }
     },
     ast.StmtWhile(w) => {
       let (body, inner) = step_continues(w.body, nested_step(ctx, w.label));
-      return (ast.StmtWhile { ...w, body: body }, StepCtx { ...ctx, shadowed: inner.shadowed }, true);
+      return (ast.StmtWhile(ast.StmtWhile { ...w, body: body }), StepCtx { ...ctx, shadowed: inner.shadowed }, true);
     },
     ast.StmtFor(f) => {
       let (body, inner) = step_continues(f.body, nested_step(ctx, f.label));
       let shadowed = inner.shadowed || util.has_str(astwalk.binders_of(st, []), ctx.var_name);
-      return (ast.StmtFor { ...f, body: body }, StepCtx { ...ctx, shadowed: shadowed }, true);
+      return (ast.StmtFor(ast.StmtFor { ...f, body: body }), StepCtx { ...ctx, shadowed: shadowed }, true);
     },
     ast.StmtDefer(_) => {
       return (st, StepCtx { ...ctx, shadowed: true }, true);
@@ -190,7 +191,7 @@ function range_loop(written: ast.StmtFor, body: ast.Stmt[], rargs: ast.Expr[]): 
   if (makes_closure(dbody)) {
     // Each turn binds its own index, so a closure keeps the index of its turn.
     let counter = "$turn_" + fr.var_name;
-    let turn: ast.Stmt[] = [parser.s_var(fr.var_name, rty, parser.e_ident(counter))];
+    let turn: ast.Stmt[] = [astbuild.s_var(fr.var_name, rty, astbuild.e_ident(counter))];
     for st in dbody {
       turn = turn.append(st);
     }
@@ -198,25 +199,25 @@ function range_loop(written: ast.StmtFor, body: ast.Stmt[], rargs: ast.Expr[]): 
     fr = ast.StmtFor { ...fr, var_name: counter };
   }
   let lo_name = "$lo_" + fr.var_name;
-  let lovar = parser.s_var(lo_name, rty, rargs[0]);
+  let lovar = astbuild.s_var(lo_name, rty, rargs[0]);
   let hi_name = "$hi_" + fr.var_name;
-  let hivar = parser.s_var(hi_name, rty, rargs[1]);
+  let hivar = astbuild.s_var(hi_name, rty, rargs[1]);
   if (range_call_name(fr.iter) == "__range_incl") {
-    return [parser.s_block(inclusive_range_loop(fr, dbody, lovar, parser.s_var(fr.var_name, rty, parser.e_ident(lo_name)), hivar, hi_name))];
+    return [astbuild.s_block(inclusive_range_loop(fr, dbody, lovar, astbuild.s_var(fr.var_name, rty, astbuild.e_ident(lo_name)), hivar, hi_name))];
   }
-  let incr = parser.s_assign(fr.var_name, parser.e_binary("+", parser.e_ident(fr.var_name), parser.e_number("1", "", false)));
+  let incr = astbuild.s_assign(fr.var_name, astbuild.e_binary("+", astbuild.e_ident(fr.var_name), astbuild.e_number("1", "", false)));
   let (stepped, plain) = step_continues(dbody, StepCtx { step: incr, var_name: fr.var_name, label: fr.label, depth: 0, shadowed: false });
   if (!plain.shadowed) {
-    let cond = parser.e_binary("<", parser.e_ident(fr.var_name), parser.e_ident(hi_name));
-    return [parser.s_block([lovar, hivar, parser.s_var(fr.var_name, rty, parser.e_ident(lo_name)), parser.with_loop_label(parser.s_while(cond, stepped.append(incr)), fr.label)])];
+    let cond = astbuild.e_binary("<", astbuild.e_ident(fr.var_name), astbuild.e_ident(hi_name));
+    return [astbuild.s_block([lovar, hivar, astbuild.s_var(fr.var_name, rty, astbuild.e_ident(lo_name)), parser.with_loop_label(astbuild.s_while(cond, stepped.append(incr)), fr.label)])];
   }
-  let ivar = parser.s_var(fr.var_name, rty, parser.e_binary("-", parser.e_ident(lo_name), parser.e_number("1", "", false)));
-  let brk = parser.s_if(parser.e_binary(">=", parser.e_ident(fr.var_name), parser.e_ident(hi_name)), [parser.s_break()], []);
+  let ivar = astbuild.s_var(fr.var_name, rty, astbuild.e_binary("-", astbuild.e_ident(lo_name), astbuild.e_number("1", "", false)));
+  let brk = astbuild.s_if(astbuild.e_binary(">=", astbuild.e_ident(fr.var_name), astbuild.e_ident(hi_name)), [astbuild.s_break()], []);
   let wbody: ast.Stmt[] = [incr, brk];
   for k in 0..dbody.len() {
     wbody = wbody.append(dbody[k]);
   }
-  return [parser.s_block([lovar, hivar, ivar, parser.with_loop_label(parser.s_while(parser.e_bool(true), wbody), fr.label)])];
+  return [astbuild.s_block([lovar, hivar, ivar, parser.with_loop_label(astbuild.s_while(astbuild.e_bool(true), wbody), fr.label)])];
 }
 
 function desugar_ranges_one(st: ast.Stmt): ast.Stmt[] {
@@ -227,35 +228,35 @@ function desugar_ranges_one(st: ast.Stmt): ast.Stmt[] {
       if (rargs.len() == 2) {
         return range_loop(written, dbody, rargs);
       }
-      return [ast.StmtFor { ...written, iter: dr_expr(written.iter), body: dbody }];
+      return [ast.StmtFor(ast.StmtFor { ...written, iter: dr_expr(written.iter), body: dbody })];
     },
     ast.StmtIf(f) => {
-      return [ast.StmtIf { ...f, cond: dr_expr(f.cond), then_body: desugar_ranges_block(f.then_body), else_body: desugar_ranges_block(f.else_body) }];
+      return [ast.StmtIf(ast.StmtIf { ...f, cond: dr_expr(f.cond), then_body: desugar_ranges_block(f.then_body), else_body: desugar_ranges_block(f.else_body) })];
     },
     ast.StmtWhile(w) => {
-      return [ast.StmtWhile { ...w, cond: dr_expr(w.cond), body: desugar_ranges_block(w.body) }];
+      return [ast.StmtWhile(ast.StmtWhile { ...w, cond: dr_expr(w.cond), body: desugar_ranges_block(w.body) })];
     },
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];
       for arm in m.arms {
         arms = arms.append(ast.MatchArm { ...arm, body: desugar_ranges_block(arm.body), guard: dr_expr(arm.guard) });
       }
-      return [ast.StmtMatch { ...m, scrutinee: dr_expr(m.scrutinee), arms: arms }];
+      return [ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: dr_expr(m.scrutinee), arms: arms })];
     },
     ast.StmtDefer(d) => {
-      return [ast.StmtDefer { action: desugar_ranges_one(d.action)[0], on_error: d.on_error, line: d.line }];
+      return [ast.StmtDefer(ast.StmtDefer { action: desugar_ranges_one(d.action)[0], on_error: d.on_error, line: d.line })];
     },
     ast.StmtVar(v) => {
-      return [ast.StmtVar { ...v, init: dr_expr(v.init) }];
+      return [ast.StmtVar(ast.StmtVar { ...v, init: dr_expr(v.init) })];
     },
     ast.StmtReturn(r2) => {
-      return [ast.StmtReturn { ...r2, value: dr_expr(r2.value) }];
+      return [ast.StmtReturn(ast.StmtReturn { ...r2, value: dr_expr(r2.value) })];
     },
     ast.StmtExpr(x) => {
-      return [ast.StmtExpr { ...x, value: dr_expr(x.value) }];
+      return [ast.StmtExpr(ast.StmtExpr { ...x, value: dr_expr(x.value) })];
     },
     ast.StmtAssign(a) => {
-      return [ast.StmtAssign { ...a, value: dr_expr(a.value) }];
+      return [ast.StmtAssign(ast.StmtAssign { ...a, value: dr_expr(a.value) })];
     },
     _ => {
       return [st];
@@ -263,8 +264,8 @@ function desugar_ranges_one(st: ast.Stmt): ast.Stmt[] {
   }
 }
 
-function desugar_ranges_func(fd: parser.FuncDecl): parser.FuncDecl {
-  return parser.FuncDecl { ...fd, body: desugar_ranges_body(fd.body) };
+function desugar_ranges_func(fd: ast.FuncDecl): ast.FuncDecl {
+  return ast.FuncDecl { ...fd, body: desugar_ranges_body(fd.body) };
 }
 
 pub function desugar_ranges_body(body: ast.Stmt[]): ast.Stmt[] {
@@ -290,7 +291,7 @@ function range_for_at(st: ast.Stmt, own acc: boolean): boolean {
 }
 
 pub function desugar_ranges_module(mod: parser.Module): parser.Module {
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for i in 0..mod.funcs.len() {
     funcs = funcs.append(desugar_ranges_func(mod.funcs[i]));
   }

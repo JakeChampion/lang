@@ -156,7 +156,7 @@ var capsTraitDefaultTree = map[string]string{
 	"app/main.fern": `import "b";
 struct R { n: i32 }
 impl b.Leaky for R {
-  function size(self: Self): i32 { return self.n; }
+  function (self: Self) size(): i32 { return self.n; }
 }
 function main(): i32 {
   let r: R = R { n: 1 };
@@ -164,8 +164,8 @@ function main(): i32 {
 }`,
 	"b/fern.toml": "[package]\nname = \"b\"\n",
 	"b/lib.fern": `pub trait Leaky {
-  function size(self: Self): i32;
-  function grab(self: Self): i32 {
+  function (self: Self) size(): i32;
+  function (self: Self) grab(): i32 {
     if let Ok(t) = read_file("/etc/hostname") {
       return t.len();
     }
@@ -209,8 +209,9 @@ func TestEnforceCapabilitiesRootSilent(t *testing.T) {
   write_file("/tmp/fern-caps-out.txt", "x");
   return 0;
 }`,
-		"bare.fern": `function main(): i32 {
-  sleep_ms(1);
+		"bare.fern": `import "std/clock";
+function main(): i32 {
+  clock.sleep_millis(1);
   return 0;
 }`,
 	})
@@ -281,8 +282,9 @@ pub function one(): i32 { return b.one(); }`,
 
 func TestCapabilitiesReportNoManifest(t *testing.T) {
 	root := writeCapsTree(t, map[string]string{
-		"main.fern": `function main(): i32 {
-  sleep_ms(1);
+		"main.fern": `import "std/clock";
+function main(): i32 {
+  clock.sleep_millis(1);
   return 0;
 }`,
 	})
@@ -290,7 +292,7 @@ func TestCapabilitiesReportNoManifest(t *testing.T) {
 	if err := runCapabilities(filepath.Join(root, "main.fern"), &out); err != nil {
 		t.Fatal(err)
 	}
-	want := "(root)  time  (example: main → sleep_ms)\n"
+	want := "(root)  time  (example: main → clock__sleep_millis → sleep_ms)\n"
 	if out.String() != want {
 		t.Fatalf("report:\ngot  %q\nwant %q", out.String(), want)
 	}

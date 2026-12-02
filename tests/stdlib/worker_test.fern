@@ -1,6 +1,7 @@
 import "std/test";
 import "std/worker";
 import "core/map";
+import "std/clock";
 
 struct Report { total: i32, name: string }
 
@@ -175,12 +176,12 @@ const SPIN_RESULT: string = "922688";
 // and its worker is ready. `parallel` says which of the two the engine does.
 function test_poll_gives_a_running_worker_back(): test.TestOutcome {
   let parallel = worker.parallel();
-  let start = monotonic_ns();
+  let start = clock.monotonic_nanos();
   let w = worker.spawn((): i32 => spin(SPIN_STEPS));
-  let spawned = monotonic_ns();
+  let spawned = clock.monotonic_nanos();
   match (w.poll()) {
     worker.Finished(v) => {
-      let polled = monotonic_ns();
+      let polled = clock.monotonic_nanos();
       if (spawned - start < 20000000i64 && polled - start < 40000000i64) {
         return test.fail("a worker that runs apart was ready at once");
       }

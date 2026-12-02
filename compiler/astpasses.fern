@@ -13,7 +13,7 @@ pub function desugar_prepass_module(raw: parser.Module): parser.Module {
   let need_fda = defaultargs.needed(mod);
   let none: string[] = [];
   let free = defaultargs.free_funcs(mod.funcs);
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for i in 0..mod.funcs.len() {
     let fd = mod.funcs[i];
     let body = fd.body;
@@ -25,7 +25,7 @@ pub function desugar_prepass_module(raw: parser.Module): parser.Module {
       body = filled;
     }
     body = rangeloops.desugar_ranges_body(body);
-    funcs = funcs.append(parser.FuncDecl { ...fd, body: body });
+    funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
   }
   let tops = parser.resolve_labels_block(mod.top_stmts, none);
   if (need_fda) {

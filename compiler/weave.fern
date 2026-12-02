@@ -653,7 +653,7 @@ function safe_link_url(url: string): boolean {
     if (!is_alphanumeric(c) && c != b'+' && c != b'-' && c != b'.') {
       return true;
     }
-    scheme = scheme + slice_unchecked(url, i, i + 1).to_owned();
+    scheme += slice_unchecked(url, i, i + 1).to_owned();
     i += 1;
   }
   return true;

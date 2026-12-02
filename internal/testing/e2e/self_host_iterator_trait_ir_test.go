@@ -9,11 +9,11 @@ import (
 	"testing"
 )
 
-const iterPrelude = `pub trait Iterator { function next(self: Self): Option[(i32, Self)]; }
+const iterPrelude = `pub trait Iterator { function (self: Self) next(): Option[(i32, Self)]; }
 pub struct Range { lo: i32, hi: i32 }
 pub function range(lo: i32, hi: i32): Range { return Range { lo: lo, hi: hi }; }
 impl Iterator for Range {
-    function next(self: Self): Option[(i32, Self)] {
+    function (self: Self) next(): Option[(i32, Self)] {
         if (self.lo >= self.hi) { return None; }
         return Some((self.lo, Range { lo: self.lo + 1, hi: self.hi }));
     }
@@ -145,7 +145,7 @@ function main(): i32 {
 func TestNativeIteratorTraitModuleGeneric(t *testing.T) {
 	src := `import "core/iter" as iter;
 struct BoolSeq { n: i32 }
-impl iter.Iterator[boolean] for BoolSeq { function next(self: Self): Option[(boolean, Self)] { if (self.n <= 0) { return None; } return Some((true, BoolSeq { n: self.n - 1 })); } }
+impl iter.Iterator[boolean] for BoolSeq { function (self: Self) next(): Option[(boolean, Self)] { if (self.n <= 0) { return None; } return Some((true, BoolSeq { n: self.n - 1 })); } }
 function main(): i32 {
     let c = (BoolSeq { n: 3 }).len();                // 3
     let bs = (BoolSeq { n: 2 }).collect();           // [true, true]

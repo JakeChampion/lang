@@ -21,11 +21,11 @@ function shown[T: cmp.Display](x: T): string {
 enum Box[A] { Full(A), Empty }
 
 trait Show {
-  function show(self: Self): string;
+  function (self: Self) show(): string;
 }
 
 impl[A: cmp.Display] Show for Box[A] {
-  function show(self: Self): string {
+  function (self: Self) show(): string {
     match (self) {
       Full(a) => {
         return tag(a) + shown(a);

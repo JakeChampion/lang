@@ -14,3 +14,34 @@ runs:
       with:
         path: ${{ runner.temp }}/selfhost-unicache/*.verdict
         key: ${{ env.ORACLE_VERDICT_KEY }}
+    # The store job of a run of main collects these and saves one cache. A
+    # job uploads the verdicts that it added and the names of the ones that
+    # it read. An upload of each verdict that each job read was too many
+    # files: the store job passed its time limit.
+    - name: Collect the verdicts that the job added and the names that it used
+      if: env.ORACLE_VERDICT_KEY != '' && github.ref == 'refs/heads/main'
+      shell: bash
+      run: |
+        used="$RUNNER_TEMP/oracle-verdicts-used"
+        dir="$RUNNER_TEMP/selfhost-unicache"
+        mkdir -p "$used"
+        if [ -f "$RUNNER_TEMP/oracle-verdict-start" ] && [ -d "$dir" ]; then
+          (cd "$dir" && find . -maxdepth 1 -name '*.verdict' -newer "$RUNNER_TEMP/oracle-verdict-start" | sed 's|^\./||' | sort) > "$used/used-names.txt"
+          touch "$RUNNER_TEMP/oracle-verdict-before.txt"
+          comm -23 "$used/used-names.txt" "$RUNNER_TEMP/oracle-verdict-before.txt" > "$RUNNER_TEMP/oracle-verdict-added.txt"
+          # No GNU form: this step runs on the macOS runner also.
+          while IFS= read -r name; do
+            cp -p "$dir/$name" "$used/"
+          done < "$RUNNER_TEMP/oracle-verdict-added.txt"
+        fi
+        echo "oracle verdict store: $(find "$used" -name '*.verdict' | wc -l) verdict(s) added, $(wc -l < "$used/used-names.txt" 2>/dev/null || echo 0) used"
+    - name: Upload the verdicts that the job added
+      if: env.ORACLE_VERDICT_KEY != '' && github.ref == 'refs/heads/main'
+      uses: actions/upload-artifact@v7
+      continue-on-error: true
+      with:
+        name: oracle-verdicts-used-${{ env.ORACLE_VERDICT_SLOT }}-${{ runner.arch }}
+        path: ${{ runner.temp }}/oracle-verdicts-used/
+        retention-days: 1
+        if-no-files-found: ignore
+        overwrite: true

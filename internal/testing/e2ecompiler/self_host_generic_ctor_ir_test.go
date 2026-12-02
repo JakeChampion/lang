@@ -13,8 +13,8 @@ var genericCtorIRCases = []struct {
 	src  string
 }{
 	{"one_letter_struct_binds_bounded_generic", `struct P { x: i32 }
-trait A { function scale(self: Self): i32; }
-impl A for P { function scale(self: Self): i32 { return self.x; } }
+trait A { function (self: Self) scale(): i32; }
+impl A for P { function (self: Self) scale(): i32 { return self.x; } }
 function twice[T: A](v: T): i32 { return v.scale() + v.scale(); }
 function main(): i32 { let v: P = P { x: 5 }; return twice(v) + 33; }`},
 	{"array_method_chain_receiver", `import "std/array";

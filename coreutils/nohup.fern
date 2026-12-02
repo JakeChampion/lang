@@ -1,4 +1,6 @@
+import "std/errno";
 import "./lib/gnu";
+import "std/signal";
 
 function sig_hup(): i32 {
   return 1;
@@ -119,9 +121,9 @@ function announce(clauses: string[]): void {
   gnu.error(msg);
 }
 
-function fail_exec(cmd: string, errno: i32): void {
-  gnu.error("failed to run command " + gnu.quote(cmd) + ": " + gnu.exec_errno_text(errno));
-  if (errno == 2) {
+function fail_exec(cmd: string, en: i32): void {
+  gnu.error("failed to run command " + gnu.quote(cmd) + ": " + errno.text(en));
+  if (en == 2) {
     exit(127);
   }
   exit(126);
@@ -149,9 +151,9 @@ pub function main(): i32 {
   let tty_out = isatty(1);
   let tty_err = isatty(2);
 
-  let ri = signal_ignore(sig_hup());
+  let ri = signal.ignore(sig_hup());
   if (ri < 0) {
-    gnu.error("failed to set signal action for signal " + sig_hup().to_string() + ": " + gnu.exec_errno_text(-ri));
+    gnu.error("failed to set signal action for signal " + sig_hup().to_string() + ": " + errno.text(-ri));
     exit(status_canceled());
   }
 

@@ -23,8 +23,9 @@ function main(): i32 {
 }
 `
 
-const sleepSrc = `function main(): i32 {
-    sleep_ms(1 as i64);
+const sleepSrc = `import "std/clock";
+function main(): i32 {
+    clock.sleep_millis(1 as i64);
     return 0;
 }
 `

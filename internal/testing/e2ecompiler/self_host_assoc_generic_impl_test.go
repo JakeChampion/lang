@@ -14,12 +14,12 @@ var assocGenericImplCases = []struct {
 }{
 	{"binding-typed-use-site", `trait Carrier {
     type Ok;
-    function get(self: Self): Self::Ok;
+    function (self: Self) get(): Self::Ok;
 }
 struct Box[T] { v: T }
 impl[T] Carrier for Box[T] {
     type Ok = T;
-    function get(self: Self): Self::Ok { return self.v; }
+    function (self: Self) get(): Self::Ok { return self.v; }
 }
 function main(): i32 {
     let b: Box[string] = Box { v: "hello" };
@@ -27,12 +27,12 @@ function main(): i32 {
 }`, 5},
 	{"bounded-generic-projection", `trait Carrier {
     type Ok;
-    function get(self: Self): Self::Ok;
+    function (self: Self) get(): Self::Ok;
 }
 struct Box[T] { v: T }
 impl[T] Carrier for Box[T] {
     type Ok = T;
-    function get(self: Self): Self::Ok { return self.v; }
+    function (self: Self) get(): Self::Ok { return self.v; }
 }
 function unwrap[C: Carrier](c: C): C::Ok { return c.get(); }
 function main(): i32 {
@@ -41,12 +41,12 @@ function main(): i32 {
 }`, 40},
 	{"explicit-concrete-base", `trait Carrier {
     type Ok;
-    function get(self: Self): Self::Ok;
+    function (self: Self) get(): Self::Ok;
 }
 struct Box[T] { v: T }
 impl[T] Carrier for Box[T] {
     type Ok = T;
-    function get(self: Self): Self::Ok { return self.v; }
+    function (self: Self) get(): Self::Ok { return self.v; }
 }
 function twice(x: Box[i32]::Ok): i32 { return x + x; }
 function main(): i32 {
@@ -55,12 +55,12 @@ function main(): i32 {
 }`, 42},
 	{"composite-binding", `trait Holder {
     type Item;
-    function take(self: Self): Self::Item;
+    function (self: Self) take(): Self::Item;
 }
 struct Box[T] { v: T }
 impl[T] Holder for Box[T] {
     type Item = Option[T];
-    function take(self: Self): Self::Item { return Some(self.v); }
+    function (self: Self) take(): Self::Item { return Some(self.v); }
 }
 function main(): i32 {
     let b: Box[i32] = Box { v: 41 };
@@ -70,15 +70,15 @@ function main(): i32 {
 	{"parameters-bound-out-of-order", `trait Two {
     type A;
     type B;
-    function fst(self: Self): Self::A;
-    function snd(self: Self): Self::B;
+    function (self: Self) fst(): Self::A;
+    function (self: Self) snd(): Self::B;
 }
 struct P[X, Y] { a: X, b: Y }
 impl[X, Y] Two for P[X, Y] {
     type A = Y;
     type B = X;
-    function fst(self: Self): Self::A { return self.b; }
-    function snd(self: Self): Self::B { return self.a; }
+    function (self: Self) fst(): Self::A { return self.b; }
+    function (self: Self) snd(): Self::B { return self.a; }
 }
 function main(): i32 {
     let p: P[string, i32] = P { a: "hi", b: 40 };

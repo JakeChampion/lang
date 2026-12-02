@@ -289,7 +289,7 @@ pub function parse(s: string): Result[SemVer, ParseError] {
 }
 
 impl cmp.Ord for SemVer {
-  function cmp(self: SemVer, other: SemVer): i32 {
+  function (self: SemVer) cmp(other: SemVer): i32 {
     if (self.major != other.major) {
       if (self.major < other.major) {
         return -1;
@@ -344,14 +344,14 @@ impl cmp.Ord for SemVer {
 }
 
 impl cmp.Eq for SemVer {
-  function eq(self: SemVer, other: SemVer): boolean {
+  function (self: SemVer) eq(other: SemVer): boolean {
     return self.cmp(other) == 0;
   }
 }
 
 // Build metadata does not take part, because it does not take part in equality.
 impl cmp.Hash for SemVer {
-  function hash(self: SemVer): i32 {
+  function (self: SemVer) hash(): i32 {
     let h = 17;
     h = h * 31 + self.major;
     h = h * 31 + self.minor;

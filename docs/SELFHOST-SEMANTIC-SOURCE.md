@@ -5,7 +5,7 @@ Status: [reference] the typed lowering from checked source to semantic values, t
 Part of #8920's self-hosted typed-IR ownership migration, the "typed frontend
 import" step of the [cutover plan](SELFHOST-TYPED-OWNERSHIP-CUTOVER.md).
 `compiler/semsource.fern` produces an `ssasem.Func` from a checked
-`parser.FuncDecl` and the checker's function scope. It is the first
+`ast.FuncDecl` and the checker's function scope. It is the first
 self-hosted producer of the pre-RC representation; until it existed every
 `ssasem` graph was hand-built in a test.
 
@@ -54,9 +54,10 @@ Unsupported constructs refuse the whole function with a reason.
   dropped, together with its closure environment's row in the release
   tables. So `std/serve`'s HTTP/2 is not in a program that never calls
   `with_h2`.
-  - Variant facts cover `Option` and `Result` as well as declared enums. A
-    variant test is false when nothing builds the variant, and true when
-    nothing builds its siblings. An `Option` or a `Result` that a built-in
+  - Variant facts cover `Option`, `Result` and unions as well as declared
+    enums. A union builds a member where a value of the member widens to it
+    (`variant_up`). A variant test is false when nothing builds the variant,
+    and true when nothing builds its siblings. An `Option` or a `Result` that a built-in
     makes, such as the `Some` of a map lookup, has all its variants built.
     So a server that never calls `with_tls` links no TLS.
   - Roots are the tree-shaker's (`main`, top-level statements, exports, Drop

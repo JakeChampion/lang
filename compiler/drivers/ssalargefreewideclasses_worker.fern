@@ -7,7 +7,7 @@ import "std/string";
 function word(input: [u8], at: i32, count: i32): i64 {
   let value = 0 as i64;
   for index in 0..count {
-    value = value | input[at + index] as i64 << (index * 8) as i64;
+    value |= input[at + index] as i64 << (index * 8) as i64;
   }
   return value;
 }

@@ -10,19 +10,22 @@ import (
 )
 
 // The modern-form rule finds an annotation that the initializer already
-// gives, `x = x op e` and `0 - e`. It leaves an annotation that changes the
-// type of a literal, a field target, and `0 - 1`, which does not fit an
-// unsigned type as `-1`.
+// gives, `x = x op e` and `0 - e`. It leaves the annotation of a literal with
+// no suffix, because a later use can give that literal a different type: `sh`
+// is an i64 without its annotation. It also leaves a field target, and
+// `0 - 1`, which does not fit an unsigned type as `-1`.
 func TestModernFormRule(t *testing.T) {
 	src := `function f(k: i32): i32 {
-  let a: i32 = 5;
+  let a: i64 = 5i64;
   let s: string = "x";
   let w: u64 = 0;
+  let sh: i32 = 0;
+  let wide = 1i64 << sh;
   let n = k;
   n = n + 1;
   n = 0 - n;
   let u: u32 = 0 - 1;
-  return n + a + s.len() + (w as i32) + (u as i32);
+  return n + (a as i32) + s.len() + (w as i32) + (u as i32) + (wide as i32);
 }
 `
 	dir := t.TempDir()
@@ -38,10 +41,10 @@ func TestModernFormRule(t *testing.T) {
 	}
 	got := string(out)
 	for _, want := range []string{
-		"m.fern:2:3: warning[modern-form]: the initializer of `a` is already i32",
+		"m.fern:2:3: warning[modern-form]: the initializer of `a` is already i64",
 		"m.fern:3:3: warning[modern-form]: the initializer of `s` is already string",
-		"m.fern:6:3: warning[modern-form]: `n = n + ...` repeats `n`",
-		"m.fern:7:7: warning[modern-form]: `0 - e` subtracts from zero",
+		"m.fern:8:3: warning[modern-form]: `n = n + ...` repeats `n`",
+		"m.fern:9:7: warning[modern-form]: `0 - e` subtracts from zero",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -57,9 +60,9 @@ func TestModernFormRule(t *testing.T) {
 func TestModernFormSuppression(t *testing.T) {
 	src := `function f(k: i32): i32 {
   // fern-lint: allow modern-form
-  let a: i32 = 5;
-  let b: i32 = 6;
-  return a + b + k;
+  let a: i64 = 5i64;
+  let b: i64 = 6i64;
+  return (a + b) as i32 + k;
 }
 `
 	path := t.TempDir() + "/m.fern"
@@ -73,7 +76,7 @@ func TestModernFormSuppression(t *testing.T) {
 		t.Fatalf("fern -lint: %v\n%s", err, out)
 	}
 	got := string(out)
-	if strings.Contains(got, "lint-directive") || strings.Count(got, "warning[modern-form]") != 1 || !strings.Contains(got, "m.fern:4:3: warning[modern-form]: the initializer of `b` is already i32") {
+	if strings.Contains(got, "lint-directive") || strings.Count(got, "warning[modern-form]") != 1 || !strings.Contains(got, "m.fern:4:3: warning[modern-form]: the initializer of `b` is already i64") {
 		t.Errorf("want one finding, for `b`:\n%s", got)
 	}
 }

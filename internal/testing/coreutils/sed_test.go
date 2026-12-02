@@ -26,6 +26,8 @@ func sedCases(t *testing.T) []invocation {
 	cases = append(cases, sedCaptureCases()...)
 	cases = append(cases, sedDebugCases()...)
 	cases = append(cases, sedUTF8Cases()...)
+	cases = append(cases, sedNullDataMultilineCases()...)
+	cases = append(cases, sedBracketEscapeCases()...)
 	if rawByteNamesHeld(t) {
 		cases = append(cases, invocation{
 			name: "in-place backup through a raw-byte symlink target",
@@ -38,6 +40,138 @@ func sedCases(t *testing.T) []invocation {
 		})
 	}
 	return cases
+}
+
+// sedBracketEscapeCases: in POSIX mode (--posix or POSIXLY_CORRECT) sed
+// converts no escape inside a bracket expression of a regex. A ] just after
+// [ or [^ ends the bracket for this rule. \n is one of these escapes, and an
+// escaped delimiter n is the byte n. The dfa refuses a bracket such as
+// [:alpha:] in each mode, and POSIXLY_CORRECT turns that check off.
+func sedBracketEscapeCases() []invocation {
+	in := "A\tB\\d65x\\\\n:d65 [A\n"
+	posix := []string{"POSIXLY_CORRECT=1"}
+	cases := []invocation{
+		{name: "posix bracket keeps a decimal escape", args: []string{"--posix", "s/[\\d65]/Z/g"}, stdin: in},
+		{name: "posix ERE bracket keeps a hex escape", args: []string{"--posix", "-E", "s/[\\x41]/Z/g"}, stdin: in},
+		{name: "POSIXLY_CORRECT bracket keeps a tab escape", args: []string{"s/[\\t]/Z/g"}, stdin: in, env: posix},
+		{name: "posix bracket keeps \\cA", args: []string{"--posix", "s/[\\cA]/Z/g"}, stdin: in},
+		{name: "posix range of escapes", args: []string{"--posix", "s/[\\d65-\\d66]/Z/g"}, stdin: in},
+		{name: "posix escape after a class", args: []string{"--posix", "s/[[:alpha:]\\d65]/Z/g"}, stdin: in},
+		{name: "posix ] after [ ends the bracket", args: []string{"--posix", "s/[]\\d65]/Z/g"}, stdin: in},
+		{name: "posix ] after [^ ends the bracket", args: []string{"--posix", "s/[^]\\d65]/Z/g"}, stdin: in},
+		{name: "posix escape after a bracket", args: []string{"--posix", "s/[[]\\d65/Z/g"}, stdin: in},
+		{name: "posix escaped [ opens no bracket", args: []string{"--posix", "s/\\[\\d65/Z/g"}, stdin: in},
+		{name: "posix backslash in a bracket", args: []string{"--posix", "s/[\\]\\d65/Z/g"}, stdin: in},
+		{name: "posix escape after [:]", args: []string{"--posix", "s/[:]\\d65/Z/g"}, stdin: in},
+		{name: "posix escape after [.a.]", args: []string{"--posix", "-E", "s/[.a.]\\n/<&>/g"}, stdin: "a.n\\na\n"},
+		{name: "posix newline escape in a bracket", args: []string{"--posix", "N;s/[a\\n]/X/g"}, stdin: ".\nb\\n\n"},
+		{name: "posix newline escape after [.]", args: []string{"--posix", "N;s/[.]\\nb/X/"}, stdin: ".\nb\\n\n"},
+		{name: "newline escape in a bracket", args: []string{"N;s/[a\\n]/X/g"}, stdin: ".\nb\\n\n"},
+		{name: "decimal escape in a bracket", args: []string{"s/[\\d65]/Z/g"}, stdin: in},
+		{name: "escaped delimiter n", args: []string{"sn\\nnXn"}, stdin: "n\nab\n"},
+		{name: "escaped delimiter n after N", args: []string{"N;sn\\nnXn"}, stdin: "n\nab\n"},
+		{name: "escaped delimiter n in a bracket", args: []string{"N;sn[\\n]nXn"}, stdin: "n\nab\n"},
+		{name: "escaped delimiter n in an address", args: []string{"N;\\n\\nnd"}, stdin: "n\nab\n"},
+	}
+	for _, rx := range []string{"[:alpha:]", "[:a:]", "[^:a:]", "[:é:]", "[:a\\:]", "[::]", "[:a]", "[:]a:]", "[]:a:]", "[:a-b:]", "[:a[:alpha:]:]", "[:a[=a=]:]", "[:a[.a.]:]", "[:-:]"} {
+		cases = append(cases,
+			invocation{name: "colon bracket " + rx, args: []string{"s/" + rx + "/X/"}, stdin: "a:b\n"},
+			invocation{name: "colon bracket -E " + rx, args: []string{"-E", "s/" + rx + "/X/"}, stdin: "a:b\n"})
+	}
+	cases = append(cases,
+		invocation{name: "colon bracket with --posix", args: []string{"--posix", "s/[:a:]/X/"}, stdin: "a:b\n"},
+		invocation{name: "colon bracket with POSIXLY_CORRECT", args: []string{"s/[:a:]/X/"}, stdin: "a:b\n", env: posix},
+		invocation{name: "colon bracket in an address", args: []string{"-n", "$!d;/[:a:]/p"}},
+		invocation{name: "colon bracket with I", args: []string{"s/[:a:]/X/I"}, stdin: "a:b\n"},
+		invocation{name: "colon bracket before a bad regex", args: []string{"s/[:a:]/X/;s/\\(/X/"}, stdin: "a:b\n"},
+		invocation{name: "colon bracket after a bad regex", args: []string{"s/[:a:]\\(/X/"}, stdin: "a:b\n"},
+		invocation{name: "colon bracket after a bad reference", args: []string{"s/[:a:]/\\1/"}, stdin: "a:b\n"})
+	for _, c := range cases {
+		cases = append(cases, invocation{name: "C.UTF-8 " + c.name, args: c.args, stdin: c.stdin, env: append([]string{"LC_ALL=C.UTF-8"}, c.env...)})
+	}
+	return cases
+}
+
+// sedNullDataMultilineCases: with -z, a regex with the M flag matches in one
+// part of the pattern space at a time, and a NUL divides two parts. The
+// anchors match at the ends of each part. A newline is an anchor only when
+// the regex comes before -z on the command line. GNU sed first runs its dfa
+// on the pattern space, where a NUL divides nothing. The dfa decides an
+// address unless it cannot read the pattern, and its anchor is the NUL only
+// when the regex comes after -z. In the dfa, \` and \' are ^ and $. The
+// command of e stops at a NUL.
+func sedNullDataMultilineCases() []invocation {
+	var cases []invocation
+	const in = "a\nb\x00b\nc\x00d\x00"
+	for _, script := range []string{
+		`s/^/</Mg`, `s/$/>/Mg`, "s/\\`b/X/Mg", `s/b\'/X/Mg`, `s/c\'/X/Mg`, "s/\\`/X/Mg", `s/\'/X/Mg`,
+		`s/b.b/X/Mg`, `s/b.b/X/g`, `s/a.b/X/Mg`, `s/b[^x]b/X/Mg`, `s/[^x]*/X/Mg`, `s/.*/X/Mg`, `s/.*/X/M2`, `s/.*/X/M3`,
+		`s/b\x00b/X/M`, `s/\n/X/Mg`, `s/x*/-/Mg`, `s/^$/E/Mg`, `s/^b/X/Mg;s//Y/g`, `/^b/M{s//Y/g}`, `s/B/X/IMg`,
+		`s/c\x00d/X/Mg`, `s/c$/X/M;s/^d/Y/M`, `s/\W/S/Mg`, `s/^b\nc$/X/M`, `s/^a\nb$/X/M`, `s/b$/X/M2`,
+		`s/^./X/M2`, `s/^./X/M3`, `s/^./X/M2g`, `s/a*$/X/Mg`, `s/^a*/X/Mg`, `s/\(b\)\n*\(.\)$/\2\1/Mg`,
+		`s/\(^.\)\(\n\)\?/[\2\1]/Mg`, `s/\(.\)$/<\1>/M3`, `s/\(.\)$/<\1>/M2g`, `s/d$/&\x00/;s/^$/E/Mg`, `s/\(x\)*$/[\1]/Mg`,
+		`s/^\(.\)\(.\)/\2\1/Mg`, `s/\<./X/Mg;s/.\>/Y/Mg`, `s/\b/|/Mg`, `s/\B/|/Mg`,
+	} {
+		cases = append(cases,
+			invocation{name: "sed -z N;N;" + script, args: []string{"-z", "N;N;" + script}, stdin: in},
+			invocation{name: "sed -z --debug N;N;" + script, args: []string{"-z", "--debug", "N;N;" + script}, stdin: in},
+			invocation{name: "sed -z N;N;" + script + " UTF-8", args: []string{"-z", "N;N;" + script}, stdin: in, env: []string{"LC_ALL=C.UTF-8"}},
+			invocation{name: "sed -z " + script, args: []string{"-z", script}, stdin: in},
+			invocation{name: "sed N;N;" + script, args: []string{"N;N;" + script}, stdin: in})
+	}
+	for _, addr := range []string{
+		`/^b$/M`, `/^c/M`, `/^d/M`, `/c$/M`, `/^b/M`, `/b$/M`, `/a$/M`, `/^d/M,/x/`, `0,/^b/M`, `/^b/M!`, "/\\`b/M", `/c\'/M`, `/^$/M`, `/a\nb/M`, `/\(b\).\1/M`,
+	} {
+		cases = append(cases,
+			invocation{name: "sed -z -n N;N;" + addr + "p", args: []string{"-z", "-n", "N;N;" + addr + "p"}, stdin: in},
+			invocation{name: "sed -z -n " + addr + "p", args: []string{"-z", "-n", addr + "p"}, stdin: in},
+			invocation{name: "sed -n " + addr + "p", args: []string{"-n", addr + "p"}, stdin: in})
+	}
+	for _, script := range []string{
+		`s/$/\x00/;s/^/</Mg`, `s/$/\x00/;s/$/>/Mg`, `s/$/\x00/;s/^$/E/Mg`, `s/^/\x00/;s/^$/E/Mg`, `s/$/\x00/;s/x*/E/Mg`,
+		`s/$/\x00/;s/x*/E/M3`, `s/$/\x00\x00/;s/^$/E/Mgp`, `s/a/&\x00/;s/\x00/X/Mg`, `s/a/&\x00/;s/[^b]/X/Mg`,
+		`s/a/&\x00/;s/a\?$/X/Mg`, `s/a/&\x00/;s/\(a\)\?\(^b\)\?/[\1\2]/Mg`, `s/a/&\x00/;s/^./\U&/Mg`, `s/a/&\x00/;/^$/M!d`,
+	} {
+		cases = append(cases, invocation{name: "sed -z " + script, args: []string{"-z", script}, stdin: "ab\x00"})
+	}
+	for _, script := range []string{
+		"s/\\`b/X/Mg", `s/b\'/X/Mg`, `s/b.b/X/Mg`, `s/.*/X/Mg`, `s/.*/X/M3`, `s/^b/X/Mg`, `s/b$/X/Mg`, `s/b$/X/M2`,
+		`s/^./X/M4`, `s/^./X/Mg`, `s/.$/X/M3`, `s/.$/X/Mg`, `s/a*$/X/Mg`, `s/^a*/X/Mg`, `s/^[bd]/X/Mg`, `s/[bc]$/X/Mg`, `/^b/M!d`, `/b$/M!d`,
+		`s/^/</Mg`, `s/$/>/Mg`, `s/^/</M2`, `s/$/>/M2`, `s/^*/</Mg`, `s/\(^\)/</Mg`, `s/^$/E/Mg`, `s/c$/X/M`, `s/^d/Y/M`, `s/c$/X/Mg;s/^d/Y/Mg`,
+		`s/\(c\)$/X/M`, `s/\(c\)\1*$/X/M`, `s/^\(d\)\1*/X/Mg`, `s/^\(b\)\1*/X/Mg`, `s/c.\?$/X/M`, `s/c.*$/X/M`, `s/^b$/X/Mg`, `s/c.d/X/M`,
+		`s/c[[=x=]]*$/X/M`, `s/c[[.x.]]*$/X/Mg`, `s/c\W/X/M`, `s/c\>$/X/M`, `s/[^b]$/X/Mg`, `s/^[b-d]/X/Mg`, `s/C$/X/IM`,
+		`/c$/M!s/c/X/`, `/^d/M!s/d/X/`, `/b.b/M!d`, `/^c.d$/M!d`, `/\(c\).d/M!d`, `/^\(c\)\1*.d$/M!d`, `/\(c\)\1*$/M!d`, `/^\(b\)\1*/M!d`,
+		`/c[[=x=]]*$/M!d`, `/c\>$/M!d`, `/[^b]$/M!d`, `/^b$/Ms//X/`, `/b$/M{s//X/g}`, `/^c/M{s//X/g}`, `/b$/M{s//X/g};/b$/M!d`, `/[bc]$/IM{s//X/g}`,
+		"/\\`b/M!d", `/d\'/M!d`, "s/\\`a/X/Mg",
+	} {
+		cases = append(cases,
+			invocation{name: "sed -e N;N;" + script + " -z", args: []string{"-e", "N;N;" + script, "-z"}, stdin: in},
+			invocation{name: "sed -e N;N;" + script + " -z UTF-8", args: []string{"-e", "N;N;" + script, "-z"}, stdin: in, env: []string{"LC_ALL=C.UTF-8"}})
+	}
+	for _, addr := range []string{
+		`/b.b/M`, `/b\x00b/M`, `/b[^x]b/M`, `/c.d$/M`, `/\(b\).b/M`, `/b$.^b/M`, `/^b.b/M`, `/b.*d/M`, `/B.B/IM`, `/b\W\+b/M`, `/b\>.\<b/M`,
+		`/b\b.\bb/M`, `/a\nb.b\nc.d/M`, `/b.b/M!`, `/c.d/M,/x/`, `/b\(.\)b/M`, `/\w.\w/M`, `/[a-c].[a-c]/M`, `/b[[=x=]]*.b/M`, `/\(b\)\x00\1/M`,
+		"/b.\\`b/M", `/b\'.b/M`, "/\\`b.b/M", `/c\'/M`,
+	} {
+		cases = append(cases,
+			invocation{name: "sed -z -n N;N;" + addr + "p", args: []string{"-z", "-n", "N;N;" + addr + "p"}, stdin: in},
+			invocation{name: "sed -z -n N;N;" + addr + "p UTF-8", args: []string{"-z", "-n", "N;N;" + addr + "p"}, stdin: in, env: []string{"LC_ALL=C.UTF-8"}},
+			invocation{name: "sed -z -n N;N;" + addr + "{s//X/g;p}", args: []string{"-z", "-n", "N;N;" + addr + "{s//X/g;p}"}, stdin: in})
+	}
+	for _, script := range []string{
+		"/\\`b/Mp", `/a\'/Mp`, "/\\`b/M{s//X/;p}", "/\\`b/p", "s/\\`b/X/Mp", "/\\(a\\)\\1*\\n\\`b/Mp", "/\\`a\\nb/M!p", `/a\'\nb/Mp`,
+	} {
+		cases = append(cases,
+			invocation{name: "sed -n N;" + script, args: []string{"-n", "N;" + script}, stdin: "a\nb\n"},
+			invocation{name: "sed -n N;" + script + " UTF-8", args: []string{"-n", "N;" + script}, stdin: "a\nb\n", env: []string{"LC_ALL=C.UTF-8"}})
+	}
+	return append(cases,
+		invocation{name: "sed -z s///e, a NUL in the command", args: []string{"-z", `s/a/echo x\x00y/e`}, stdin: "ab\x00"},
+		invocation{name: "sed s///e, a NUL in the command", args: []string{"--debug", `s/a/echo x\x00y/e`}, stdin: "ab\n"},
+		invocation{name: "sed e, a NUL in the pattern space", args: []string{`s/$/\x00zz/;e`}, stdin: "echo q\n"},
+		invocation{name: "sed e command, a NUL in the command", args: []string{`1e echo a\x00b`}, stdin: "ab\n"},
+		invocation{name: "sed e, a NUL at the start", args: []string{`s/^/\x00/;e`}, stdin: "ab\n"},
+		invocation{name: "sed -z s///Me, a part is the command", args: []string{"-z", `s/ /\x00/;s/^.*$/echo &/Me`}, stdin: "ab cd\x00"})
 }
 
 // sedUTF8Cases: in a UTF-8 locale, sed reads characters of UTF-8 in a regex,
@@ -69,6 +203,18 @@ func sedUTF8Cases() []invocation {
 		{"a\xc3b\n", []string{"s/./X/g"}},
 		{"éÉ\n", []string{"s/é/x/Ig"}},
 		{"aéz\n", []string{"s/[à-ê]/R/g"}},
+		{"a\xc2\x80|ÿ|Ā|€|\x80|\xff|\xc3|z\n", []string{"s/[\\d128-\\d255]/H/g"}},
+		{"b|ÿ|Ā|\xff\n", []string{"s/[a-\\d255]/H/g"}},
+		{"z{\xc2\x80\xc2\x81\x80\n", []string{"s/[z-\\d128]/H/g"}},
+		{"aé\x80Ā\n", []string{"s/[^\\d128-\\d255]/H/g"}},
+		{"AéÉ\x80ÿµŸ\n", []string{"s/[\\d128-\\d255]/H/Ig"}},
+		{"Ãé©\n", []string{"s/[\\d195-\\d255]/H/g"}},
+		{"café è\n", []string{"-E", "s/[\\o200-\\xff]+/H/g"}},
+		{"a\né\n\x80\n", []string{"/[\\d128-\\d255]/d"}},
+		{"x\n", []string{"s/[\\d200-\\d128]/H/g"}},
+		{"x\n", []string{"s/[\\d128-z]/H/g"}},
+		{"x\n", []string{"s/[\\d128-ÿ]/H/g"}},
+		{"x\n", []string{"s/[\\d128-\\d255-z]/H/g"}},
 		{"aé\n", []string{"s\xa9é\xa9X\xa9"}},
 		{"aé\n", []string{"s\xa9a\xa9é\xa9"}},
 		{"aé\n", []string{"y\xa9é\xa9X\xa9"}},
@@ -268,6 +414,56 @@ func sedUTF8Cases() []invocation {
 		{"ſsS\n", []string{"s/[s]/X/Ig"}},
 		{"ẞß\n", []string{"s/ß/X/Ig;s/.*/\\U&/"}},
 		{"ǅǄǆ\n", []string{"s/.*/\\u&\\l&/"}},
+		// The mbrtowc of glibc reads a character of the first form of UTF-8, to
+		// 6 bytes. The dfa of GNU sed reads only the UTF-8 of RFC 3629, and a
+		// period of the regex takes a surrogate when the regex matches bytes.
+		{"a\xf4\x90\x80\x80b\n", []string{"s/./X/g"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"s/[^ ]/X/g"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"s/a[^ ]b/X/"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"s/\\W/X/g"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"s/\\S/N/g"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"s/\\w/W/g"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"s/.b/X/"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"/^...$/d"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"/^a.b$/Id"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"s/.\\|[^q]qqq/X/g"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"s/a.\\|[^q]qqq/X/g"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"s/.[^q]/X/"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"s/.b\\|a/X/g"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"s/x*/-/Ig"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"s/\\B/|/g"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"s/.*/\\U&/"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"s/[^[:print:]]/P/g"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"s/[[:print:]]/P/g"}},
+		{"a\xf7\xbf\xbf\xbfb\n", []string{"s/./X/g"}},
+		{"a\xf7\xbf\xbf\xbfb\n", []string{"s/[^ ]/X/g"}},
+		{"a\xf7\xbf\xbf\xbfb\n", []string{"s/x*/-/Ig"}},
+		{"a\xf8\x88\x80\x80\x80b\n", []string{"s/./X/g"}},
+		{"a\xf8\x88\x80\x80\x80b\n", []string{"s/[^ ]/X/g"}},
+		{"a\xf8\x88\x80\x80\x80b\n", []string{"s/x*/-/Ig"}},
+		{"a\xfc\x84\x80\x80\x80\x80b\n", []string{"s/./X/g"}},
+		{"a\xfc\x84\x80\x80\x80\x80b\n", []string{"s/[^ ]/X/g"}},
+		{"a\xfc\x84\x80\x80\x80\x80b\n", []string{"s/x*/-/Ig"}},
+		{"a\xfd\xbf\xbf\xbf\xbf\xbfb\n", []string{"s/./X/g"}},
+		{"a\xfd\xbf\xbf\xbf\xbf\xbfb\n", []string{"s/[^ ]/X/g"}},
+		{"a\xfd\xbf\xbf\xbf\xbf\xbfb\n", []string{"s/x*/-/Ig"}},
+		{"a\xed\xa0\x80b\n", []string{"s/./X/g"}},
+		{"a\xed\xa0\x80b\n", []string{"s/[^ ]/X/g"}},
+		{"a\xed\xa0\x80b\n", []string{"s/.\\|[^q]qqq/X/g"}},
+		{"a\xed\xa0\x80b\n", []string{"/^...$/d"}},
+		{"a\xed\xa0\x80b\n", []string{"s/.*/X/"}},
+		{"a\xf8\x80\x80\x80\x80b\n", []string{"s/[^q]\\?/<&>/g"}},
+		{"a\xf8\x80\x80\x80\x80b\n", []string{"s/./X/g"}},
+		{"a\xfc\x80\x80\x80\x80\x80b\n", []string{"s/[^q]\\?/<&>/g"}},
+		{"a\xfc\x80\x80\x80\x80\x80b\n", []string{"s/./X/g"}},
+		{"a\xf8\x88\x80\x80b\n", []string{"s/[^q]\\?/<&>/g"}},
+		{"a\xf8\x88\x80\x80b\n", []string{"s/./X/g"}},
+		{"a\xfe\x80\x80\x80\x80\x80\x80b\n", []string{"s/[^q]\\?/<&>/g"}},
+		{"a\xfe\x80\x80\x80\x80\x80\x80b\n", []string{"s/./X/g"}},
+		{"a\xf4\x90\x80\x80\xf4\x90\x80\x80b\n", []string{"s/a\xf4\x90\x80\x80*b/X/"}},
+		{"a\xfc\x84\x80\x80\x80\x80b\n", []string{"s/[\xfc\x84\x80\x80\x80\x80]/X/"}},
+		{"a\xf4\x90\x80\x80b\n", []string{"y/\xf4\x90\x80\x80/x/"}},
+		{"a\xf8\x88\x80\x80\x80b\n", []string{"s\xf8\x88\x80\x80\x80a\xf8\x88\x80\x80\x80X\xf8\x88\x80\x80\x80"}},
 	} {
 		for _, locale := range []string{"C.UTF-8", "C"} {
 			cases = append(cases, invocation{name: "locale " + locale + " " + strings.Join(c.args, " ") + " " + strconv.Quote(c.in), args: c.args, stdin: c.in, env: []string{"LC_ALL=" + locale}})
@@ -337,6 +533,7 @@ func sedDebugCases() []invocation {
 	}
 	for _, args := range [][]string{
 		{"-n", "--debug", `N;N;s/\n/+/;P;D`}, {"-z", "--debug", "s/b/x/;l"}, {"-E", "--debug", `s/(a|b)+/<\1>/g`},
+		{"--debug", `s/a\/b/x\/y/`}, {"--debug", "s|a/b|x/y|g"}, {"--debug", `s|\/|x|`}, {"--debug", "s/[/]/x/"}, {"--debug", "-n", `\,/,,\|/|Ip`}, {"--debug", "y|a/|b/|"},
 		{"--posix", "--debug", `s/a/\U&/`}, {"-s", "--debug", "-n", "$=;F", "f3", "f4"}, {"--debug", "-n", "$p;F", "f3", "-", "na"},
 		{"--debug", "-i", "s/1/X/;$F;w o", "f3", "f4"}, {"--debug", "p", "nosuch", "f3"}, {"--debug", "-i", "p"}, {"--debug", "-u", "-l", "3", "l"},
 	} {
@@ -346,7 +543,12 @@ func sedDebugCases() []invocation {
 	for _, script := range []string{`s/.*/\U&/`, `s/.*/\L&/`, `s/.*/\u&/`, `s/\(.\)\(.*\)/\l\1\U\2/`} {
 		cases = append(cases, invocation{name: "case conversion of bytes above 127 " + script, args: []string{script}, stdin: "a\x80\xc3\xa9z\xff\n"})
 	}
-	for _, script := range []string{"e", "s/^//e", "s/^//ep"} {
+	// The newline at the end of the output depends on the spare line of GNU
+	// sed: a substitution that cuts the pattern space in place does not use it.
+	for _, script := range []string{
+		"e", "s/^//e", "s/^//ep", "s/.*/&/e", "s/^/ /e", "s/ b$//e", "s/x*//ge", "s/o//2e", "s/.*/&/;e", "s/^//;e", "s/q//;s/^//e",
+		"s/.*/&/;s/^//e", "s/e/e/3;$e", "1s/.*/&/;e", "2s/.*/&/;e", "$!{s/^//e;d};e", "$!N;s/\n.*//e", `s/b/\U&/;s/^//e`,
+	} {
 		cases = append(cases, invocation{name: "e on a last line with no newline " + script, args: []string{script}, stdin: "echo a\necho b"})
 	}
 	return cases
@@ -939,6 +1141,20 @@ func sedOptionCases() []invocation {
 		{name: "sed --sandbox -e W x", args: []string{"--sandbox", "-e", "W x"}, stdin: "aa\n"},
 		{name: "sed --sandbox -e p", args: []string{"--sandbox", "-e", "p"}, stdin: "aa\n"},
 		{name: "sed --posix -e a foo", args: []string{"--posix", "-e", "a foo"}, stdin: "aa\n"},
+		{name: "sed --posix, a text that ends at the backslash", args: []string{"--posix", "a\\"}, stdin: "aa\n"},
+		{name: "sed --posix, an address and i with no text", args: []string{"--posix", "$i\\"}, stdin: "aa\n"},
+		{name: "sed --posix, c with no text in a block", args: []string{"--posix", "{c\\"}, stdin: "aa\n"},
+		{name: "sed --posix, a text does not go on in the next -e", args: []string{"--posix", "-e", "a\\", "-e", "foo"}, stdin: "aa\n"},
+		{name: "sed --posix, a text line that ends in a backslash", args: []string{"--posix", "a\\\nfoo\\"}, stdin: "aa\n"},
+		{name: "sed --posix, a text that ends in a newline", args: []string{"--posix", "a\\\n"}, stdin: "aa\n"},
+		{name: "sed --posix, a text of one line", args: []string{"--posix", "a\\\nfoo"}, stdin: "aa\n"},
+		{name: "sed, a text goes on in the next -e", args: []string{"-e", "a\\", "-e", "foo\\"}, stdin: "aa\n"},
+		{name: "sed s///e on a last line without a newline", args: []string{"s/.*/echo &/e"}, stdin: "x\ny"},
+		{name: "sed s///e, output without a newline", args: []string{"s/.*/printf &/e"}, stdin: "x\ny"},
+		{name: "sed s///e, output with two newlines", args: []string{"-n", `s/.*/printf "&\\n\\n"/e;p`}, stdin: "x\ny"},
+		{name: "sed s///ep on a last line without a newline", args: []string{"-n", "s/.*/echo q/e;h;x;p;p"}, stdin: "x\ny"},
+		{name: "sed -z s///e on a last line without a NUL", args: []string{"-z", "s/.*/echo q/e"}, stdin: "x\ny"},
+		{name: "sed e on a last line without a newline", args: []string{"e"}, stdin: "true\necho y"},
 		{name: "sed --posix -e s/a/b/I", args: []string{"--posix", "-e", "s/a/b/I"}, stdin: "aa\n"},
 		{name: "sed --posix -e F", args: []string{"--posix", "-e", "F"}, stdin: "aa\n"},
 		{name: "sed --posix -e 1,2=", args: []string{"--posix", "-e", "1,2="}, stdin: "aa\n"},

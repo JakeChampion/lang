@@ -38,8 +38,8 @@ func TestLocalFunctionBodyRuleControls(t *testing.T) {
 }
 
 func TestImplMethodMustHaveBody(t *testing.T) {
-	const prelude = "struct P { x: i32 }\ntrait T { function get(self: Self): i32; }\n"
-	_, err := Parse(prelude + `impl T for P { function get(self: Self): i32; }`)
+	const prelude = "struct P { x: i32 }\ntrait T { function (self: Self) get(): i32; }\n"
+	_, err := Parse(prelude + `impl T for P { function (self: Self) get(): i32; }`)
 	if err == nil {
 		t.Fatalf("a body-less impl method must be refused, got no error")
 	}
@@ -50,11 +50,11 @@ func TestImplMethodMustHaveBody(t *testing.T) {
 
 func TestImplMethodBodyRuleControls(t *testing.T) {
 	for _, tc := range []struct{ name, src string }{
-		{"impl-with-body", "struct P { x: i32 }\ntrait T { function get(self: Self): i32; }\n" +
-			`impl T for P { function get(self: Self): i32 { return self.x; } }`},
+		{"impl-with-body", "struct P { x: i32 }\ntrait T { function (self: Self) get(): i32; }\n" +
+			`impl T for P { function (self: Self) get(): i32 { return self.x; } }`},
 		{"assoc-fn-impl", "struct P { x: i32 }\ntrait Z { function zero(): Self; }\n" +
 			`impl Z for P { function zero(): Self { return P { x: 0 }; } }`},
-		{"trait-signature-only", `trait T { function get(self: Self): i32; }`},
+		{"trait-signature-only", `trait T { function (self: Self) get(): i32; }`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := Parse(tc.src); err != nil {

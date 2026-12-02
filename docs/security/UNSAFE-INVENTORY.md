@@ -16,7 +16,7 @@ The types come from `checker.intrinsic_params`, `checker.intrinsic_result`, and 
 | Bounded intrinsics (group C below) | Every source | `is_resolvable_callee` admits them. The operations carry a typed value and a length. |
 | `unsafe function` declarations | Every source | `E095` refuses a call outside an `unsafe` block, a function value, and an unsafe implementation of a safe trait method. |
 | Unsafe built-in methods (below) | Every source, inside an `unsafe` block | `E095` refuses a call outside an `unsafe` block. |
-| An `as` cast between an integer and a heap value | Every source, inside an `unsafe` block | Both checkers refuse the cast outside an `unsafe` block as `E095`, in each direction. A string, an array, a view and a struct are heap values. |
+| An `as` cast between an integer and a heap value | Every source, inside an `unsafe` block | Both checkers refuse the cast outside an `unsafe` block as `E095`, in each direction. A string, an array and a struct are heap values. A view is a heap value only as the source of a cast: no cast forges a view from an address, also inside an `unsafe` block (`E033`). |
 
 The set is `unsafe_intrinsics` in `compiler/checker.fern` and `UnsafeIntrinsics` in `internal/check/checker`.
 `TestUnsafeIntrinsicsMatchSelfHost` pins the two equal.
@@ -38,10 +38,10 @@ The caller must prove that the address is valid, aligned, owned, and in range fo
 | `__alloc(n)` | `i32 -> usize` | The size must not wrap. The block is uninitialized. |
 | `__alloc_reuse(p, old, new)` | `usize, i32, i32 -> usize` | `p` must be a live block of size `old`. |
 | `__free(p, n)` | `usize, i32 -> void` | `p` must be a live block of size `n` with no other reference. |
-| `__load_u8(p)`, `__load_i32(p)`, `__load_i64(p)`, `__load_ptr(p)` | `usize -> value` | `p` must point at initialized memory of the loaded width. |
+| `__load_u8(p)`, `__load_i32(p)`, `__load_i64(p)`, `__load_ptr(p)` | `usize -> value` | `p` must point at initialized memory of the loaded width. Unaligned addresses are valid. |
 | `__f32x4_load_ptr(p)`, `__f64x2_load_ptr(p)`, and `__T_load_ptr(p)` for each integer lane type `T` | address | `p` names 16 readable bytes. The range stays live through the load. Unaligned addresses are valid. |
 | `__f32x4_store(p, v)`, `__f64x2_store(p, v)`, and `__T_store(p, v)` for each integer lane type `T` | address, vector | `p` names 16 writable bytes. The range stays live through the store. Unaligned addresses are valid. |
-| `__store_u8(p, v)`, `__store_i32(p, v)`, `__store_i64(p, v)`, `__store_ptr(p, v)` | `usize, value -> void` | `p` must point at writable memory that no live value aliases. |
+| `__store_u8(p, v)`, `__store_i32(p, v)`, `__store_i64(p, v)`, `__store_ptr(p, v)` | `usize, value -> void` | `p` must point at writable memory that no live value aliases. Unaligned addresses are valid. |
 | `__mmio_load8(p)`, `__mmio_load16(p)`, `__mmio_load32(p)`, `__mmio_load64(p)` | `usize -> i32 or i64` | `p` must be a device register or memory of the loaded width, aligned to that width. No pass removes, merges or moves the load. The `mmio` capability gates it: a kernel or a freestanding target. |
 | `__mmio_store8(p, v)`, `__mmio_store16(p, v)`, `__mmio_store32(p, v)`, `__mmio_store64(p, v)` | `usize, i32 or i64 -> void` | `p` must be a writable device register or memory of the stored width, aligned to that width. No pass removes, merges or moves the store. The `mmio` capability gates it: a kernel or a freestanding target. |
 | `__mem_load8(p)` … `__mem_load64(p)`, `__mem_store8(p, v)` … `__mem_store64(p, v)` | `usize -> i32 or i64`, `usize, i32 or i64 -> void` | `p` must be memory that the kernel owns, of the accessed width and aligned to it. No pass removes, merges or moves the access. Only a kernel target grants these ops (E066), and `std/raw` is their surface. |

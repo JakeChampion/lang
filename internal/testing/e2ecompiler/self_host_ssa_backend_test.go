@@ -34,9 +34,9 @@ var ssaBackendPrograms = []ssaBackendProgram{
 function main(): i32 { effect(41); let y = effect(42); return y; }
 `},
 	{name: "defer_type_param", src: `
-trait Mk { function make(): Self; function get(self: Self): i32; }
+trait Mk { function make(): Self; function (self: Self) get(): i32; }
 struct W { v: i32 }
-impl Mk for W { function make(): W { return W { v: 41 }; } function get(self: W): i32 { return self.v; } }
+impl Mk for W { function make(): W { return W { v: 41 }; } function (self: W) get(): i32 { return self.v; } }
 function f[T: Mk](y: T, x: i32): i32 {
     let acc: i32 = 0;
     defer { acc = acc + T.make().get(); }
@@ -402,7 +402,8 @@ function main(): i32 {
     return cmp(1.0, 2.0) + cmp(2.0, 2.0) * 3 + cmp(nan, 2.0) * 5;
 }
 `},
-	{name: "host_calls", src: `
+	{name: "host_calls", src: `import "std/clock";
+
 import "std/i32";
 function probe_env(): i32 {
     let n: i32 = 0;
@@ -418,8 +419,8 @@ function probe_fs(path: string): i32 {
     return n;
 }
 function probe_clock(): i32 {
-    let a: i64 = monotonic_ns();
-    let b: i64 = monotonic_ns();
+    let a: i64 = clock.monotonic_nanos();
+    let b: i64 = clock.monotonic_nanos();
     if (a > 0 && b >= a) { return 32; }
     return 600;
 }
@@ -465,22 +466,22 @@ function main(): i32 {
 	{name: "dyn_dispatch", src: `
 import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
-    function scaled(self: Self, k: i32): i32;
+    function (self: Self) area(): i32;
+    function (self: Self) scaled(k: i32): i32;
 }
 struct Square { side: i32 }
 impl Shape for Square {
-    function area(self: Self): i32 { return self.side * self.side; }
-    function scaled(self: Self, k: i32): i32 { return self.side * k; }
+    function (self: Self) area(): i32 { return self.side * self.side; }
+    function (self: Self) scaled(k: i32): i32 { return self.side * k; }
 }
 enum Blob { Round(i32), Flat }
 impl Shape for Blob {
-    function area(self: Self): i32 { match (self) { Round(r) => { return r * 3; }, Flat => { return 0; } } }
-    function scaled(self: Self, k: i32): i32 { return self.area() * k; }
+    function (self: Self) area(): i32 { match (self) { Round(r) => { return r * 3; }, Flat => { return 0; } } }
+    function (self: Self) scaled(k: i32): i32 { return self.area() * k; }
 }
 impl Shape for i32 {
-    function area(self: Self): i32 { return self; }
-    function scaled(self: Self, k: i32): i32 { return self * k; }
+    function (self: Self) area(): i32 { return self; }
+    function (self: Self) scaled(k: i32): i32 { return self * k; }
 }
 function measure(s: dyn Shape, k: i32): i32 { return s.area() * 100 + s.scaled(k); }
 @noinline
@@ -527,7 +528,7 @@ import "core/cmp";
 
 @derive(cmp.Eq)
 struct Coarse { bucket: i32, id: i32 }
-impl cmp.Hash for Coarse { function hash(self: Coarse): i32 { return self.bucket; } }
+impl cmp.Hash for Coarse { function (self: Coarse) hash(): i32 { return self.bucket; } }
 function main(): i32 {
     let m: pmap.PMap[Coarse, i32] = pmap.new();
     let i: i32 = 0;

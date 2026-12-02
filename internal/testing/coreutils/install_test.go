@@ -22,6 +22,12 @@ func installBasic(t *testing.T, dir string) {
 	seedMkdir(t, dir, "empty")
 }
 
+func installTargets(t *testing.T, dir string) {
+	t.Helper()
+	installBasic(t, dir)
+	seedSymlink(t, dir, "nowhere", "dangle")
+}
+
 func installSame(t *testing.T, dir string) {
 	t.Helper()
 	seedWrite(t, dir, "src", "SAME\n")
@@ -278,6 +284,68 @@ func installCases(t *testing.T) []invocation {
 		{"dashdash-then-operands", []string{"--", "src", "out"}},
 	} {
 		out = append(out, invocation{name: c.name, args: c.args, seedTree: installBasic})
+	}
+
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"target-missing", []string{"src", "other", "nosuch"}},
+		{"target-missing-with-slash", []string{"src", "other", "nosuch/"}},
+		{"target-dangling-link", []string{"src", "other", "dangle"}},
+		{"target-empty-name", []string{"src", "other", ""}},
+		{"target-is-a-file", []string{"src", "other", "tgt"}},
+		{"target-is-a-link-to-a-file", []string{"src", "other", "sl"}},
+		{"target-below-a-file", []string{"src", "other", "tgt/x"}},
+		{"target-missing-with-leading", []string{"-D", "src", "other", "new/sub"}},
+		{"slash-after-missing-name", []string{"src", "nosuch/"}},
+		{"slash-after-file", []string{"src", "tgt/"}},
+		{"slash-after-link-to-file", []string{"src", "sl/"}},
+		{"slash-after-dangling-link", []string{"src", "dangle/"}},
+		{"slash-after-missing-name-in-directory", []string{"-m", "600", "src", "dir/new/"}},
+		{"name-below-file", []string{"src", "tgt/x"}},
+		{"no-target-directory-slash-after-missing-name", []string{"-T", "src", "nosuch/"}},
+		{"no-target-directory-slash-after-file", []string{"-T", "src", "tgt/"}},
+		{"compare-slash-after-file", []string{"-C", "src", "tgt/"}},
+		{"backup-slash-after-file", []string{"-b", "src", "tgt/"}},
+		{"leading-through-a-file", []string{"-D", "src", "tgt/x"}},
+		{"leading-through-a-file-twice", []string{"-D", "src", "tgt/x/y"}},
+		{"leading-through-a-link-to-a-file", []string{"-D", "src", "sl/x"}},
+		{"leading-through-a-dangling-link", []string{"-D", "src", "dangle/x"}},
+		{"leading-through-a-link-to-a-directory", []string{"-D", "-v", "src", "dirlink/a/b"}},
+		{"leading-slash-after-new-directories", []string{"-D", "src", "new/sub/"}},
+		{"directory-is-a-link-to-a-directory", []string{"-d", "-v", "dirlink"}},
+		{"directory-below-a-link-to-a-directory", []string{"-d", "-v", "dirlink/a/b"}},
+		{"leading-target-below-a-link-to-a-directory", []string{"-D", "-v", "-t", "dirlink/a", "src"}},
+		{"directory-is-a-file", []string{"-d", "tgt"}},
+		{"directory-below-a-file", []string{"-d", "tgt/x"}},
+		{"directory-below-a-file-twice", []string{"-d", "tgt/x/y"}},
+		{"directory-below-a-link-to-a-file", []string{"-d", "sl/x"}},
+		{"directory-is-a-dangling-link", []string{"-d", "dangle"}},
+		{"directory-below-a-dangling-link", []string{"-d", "dangle/x"}},
+		{"directory-below-a-file-between-others", []string{"-d", "-v", "new/a", "tgt/c", "new/d"}},
+		{"leading-target-below-a-file", []string{"-D", "-t", "tgt/x", "src"}},
+		{"leading-target-is-a-file", []string{"-D", "-t", "tgt", "src"}},
+		{"leading-target-is-a-link-to-a-file", []string{"-D", "-t", "sl", "src"}},
+		{"leading-target-is-a-dangling-link", []string{"-D", "-t", "dangle", "src"}},
+		{"leading-target-below-a-dangling-link", []string{"-D", "-t", "dangle/x", "src"}},
+		{"leading-target-is-new", []string{"-D", "-v", "-t", "new/a/b", "src", "other"}},
+	} {
+		out = append(out, invocation{name: c.name, args: c.args, seedTree: installTargets})
+	}
+
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"repeat-source", []string{"a", "a", "dir"}},
+		{"repeat-source-backup", []string{"-b", "a", "a", "dir"}},
+		{"repeat-source-compare", []string{"-C", "a", "a", "dir"}},
+		{"just-created", []string{"-v", "a", "x/a", "dir"}},
+		{"just-created-numbered-backup", []string{"--backup=numbered", "a", "x/a", "dir"}},
+		{"just-created-target-directory", []string{"-t", "dir", "a", "x/a"}},
+	} {
+		out = append(out, invocation{name: c.name, args: c.args, seedTree: seedRepeats, merged: true})
 	}
 
 	return out

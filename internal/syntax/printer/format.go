@@ -388,6 +388,9 @@ func (f *formatter) formatConstDecl(cd *ast.ConstDecl) {
 func (f *formatter) formatEnumDecl(ed *ast.EnumDecl) {
 	f.writeDeriveAttr(ed.Derives)
 	f.writeMustConsumeAttr(ed.MustConsume)
+	if ed.Try {
+		f.b.WriteString("@try\n")
+	}
 	if ed.PackageScoped {
 		f.b.WriteString("pub(package) ")
 	} else if ed.Public {
@@ -684,6 +687,24 @@ func (f *formatter) formatTraitDecl(td *ast.TraitDecl) {
 	f.b.WriteString("}\n")
 }
 
+func (f *formatter) writeParams(params []ast.Param) {
+	f.b.WriteByte('(')
+	for i, p := range params {
+		if i > 0 {
+			f.b.WriteString(", ")
+		}
+		if p.Send {
+			f.b.WriteString("send ")
+		} else if p.Own {
+			f.b.WriteString("own ")
+		}
+		f.b.WriteString(writtenName(p.Name))
+		f.b.WriteString(": ")
+		f.b.WriteString(formatType(p.Type))
+	}
+	f.b.WriteByte(')')
+}
+
 func (f *formatter) formatTraitMethod(m ast.TraitMethod) {
 	f.indent(1)
 	if m.Const {
@@ -705,23 +726,15 @@ func (f *formatter) formatTraitMethod(m ast.TraitMethod) {
 		f.b.WriteString("unsafe ")
 	}
 	f.b.WriteString("function ")
+	params := m.Params
+	if m.RecvClause {
+		f.writeParams(params[:1])
+		f.b.WriteByte(' ')
+		params = params[1:]
+	}
 	f.b.WriteString(m.Name)
 	f.writeTypeParams(m.TypeParams, m.Bounds, m.BoundArgs, nil)
-	f.b.WriteByte('(')
-	for i, p := range m.Params {
-		if i > 0 {
-			f.b.WriteString(", ")
-		}
-		if p.Send {
-			f.b.WriteString("send ")
-		} else if p.Own {
-			f.b.WriteString("own ")
-		}
-		f.b.WriteString(writtenName(p.Name))
-		f.b.WriteString(": ")
-		f.b.WriteString(formatType(p.Type))
-	}
-	f.b.WriteByte(')')
+	f.writeParams(params)
 	if m.Result != nil {
 		f.b.WriteString(": ")
 		f.b.WriteString(ast.OwnedResultPrefix(m.Result, m.ResultOwn))
@@ -829,10 +842,6 @@ func (f *formatter) formatImplMethod(fn *ast.FuncDecl, parametric bool) {
 		f.b.WriteString("unsafe ")
 	}
 	f.b.WriteString("function ")
-	f.b.WriteString(fn.Name)
-	if !parametric {
-		f.writeTypeParams(fn.TypeParams, fn.Bounds, fn.BoundArgs, fn.ConstParams)
-	}
 	params := fn.Params
 	if fn.Receiver != nil {
 		params = append([]ast.Param{*fn.Receiver}, params...)
@@ -845,21 +854,16 @@ func (f *formatter) formatImplMethod(fn *ast.FuncDecl, parametric bool) {
 		}
 		result = fn.ImplWritten.Result
 	}
-	f.b.WriteByte('(')
-	for i, p := range params {
-		if i > 0 {
-			f.b.WriteString(", ")
-		}
-		if p.Send {
-			f.b.WriteString("send ")
-		} else if p.Own {
-			f.b.WriteString("own ")
-		}
-		f.b.WriteString(writtenName(p.Name))
-		f.b.WriteString(": ")
-		f.b.WriteString(formatType(p.Type))
+	if fn.RecvClause {
+		f.writeParams(params[:1])
+		f.b.WriteByte(' ')
+		params = params[1:]
 	}
-	f.b.WriteByte(')')
+	f.b.WriteString(fn.Name)
+	if !parametric {
+		f.writeTypeParams(fn.TypeParams, fn.Bounds, fn.BoundArgs, fn.ConstParams)
+	}
+	f.writeParams(params)
 	if result != nil && !fn.ReturnUnannotated {
 		f.b.WriteString(": ")
 		f.b.WriteString(ast.OwnedResultPrefix(result, fn.ReturnOwn))

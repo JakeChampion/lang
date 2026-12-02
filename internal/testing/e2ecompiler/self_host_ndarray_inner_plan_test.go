@@ -133,7 +133,7 @@ function __inner_mul_add_f64(a: f64[], b: f64[], rows: i32, extent: i32, columns
 
 func TestSelfHostNdarrayInnerSelectedBits(t *testing.T) {
 	src := strings.Replace(innerMulAddSource(),
-		"ndarray.from_flat(array.inner_mul_add_f64(xs, ys, rows, extent, columns, init), [rows, columns])",
+		"ndarray.from_flat(xs.inner_mul_add(ys, rows, extent, columns, init), [rows, columns])",
 		"a.inner(b, init, (x: f64, y: f64): f64 => x * y, (x: f64, y: f64): f64 => x + y)", 1)
 	for _, target := range selfHostFusionTargets {
 		t.Run(target, func(t *testing.T) {

@@ -18,12 +18,12 @@ function main(): i32 {
   return 0;
 }`},
 		{"retained-record-and-enum-dyn-templates", `import "std/i32";
-trait Size { function size(self: Self): i32; }
+trait Size { function (self: Self) size(): i32; }
 struct Box[T] { value: T, tag: string }
-impl[T] Size for Box[T] { function size(self: Self): i32 { return self.tag.len(); } }
+impl[T] Size for Box[T] { function (self: Self) size(): i32 { return self.tag.len(); } }
 enum Wrapped[T] { Full(Box[T]), Empty }
 impl[T] Size for Wrapped[T] {
-  function size(self: Self): i32 { match(self) { Full(b) => { return b.size(); }, Empty => { return 0; } } }
+  function (self: Self) size(): i32 { match(self) { Full(b) => { return b.size(); }, Empty => { return 0; } } }
 }
 function exercise(i: i32): void {
   let b = Box { value: "payload" + i.to_string(), tag: "tag" + i.to_string() };
@@ -151,7 +151,7 @@ function partial(t: typeinfo.Type): boolean {
   return false;
 }
 function main(): i32 {
-  let mod = parser.parse_module(lexer.tokenize("trait Mark { function mark(self: Self): i32; } struct Box[T] { value: T } enum Choice[T, E] { Pick(T), Reject(E) } function f[T: Mark](x: T): T { return x; }"));
+  let mod = parser.parse_module(lexer.tokenize("trait Mark { function (self: Self) mark(): i32; } struct Box[T] { value: T } enum Choice[T, E] { Pick(T), Reject(E) } function f[T: Mark](x: T): T { return x; }"));
   let scope = checker.module_scopes(mod)[0];
   assert(scope.tparams.len() == 1);
   assert(partial(checker.spelled_type(scope, "Result[T, $unbound]")));

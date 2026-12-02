@@ -4,16 +4,18 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
-const signalSendSource = `function main(): i32 {
+const signalSendSource = `import "std/signal";
+function main(): i32 {
     // pid 0 is the caller's OWN process group, which it may always signal,
     // and signal 0 delivers nothing. The Ok proves the pid reaches the kernel
     // unfiltered: process_alive answers false for this same argument, because
     // a liveness question is about one process and this is not one.
-    match (signal_send(0, 0)) {
+    match (signal.send(0, 0)) {
         Ok(_) => {},
         Err(_) => { return 1; }
     }
@@ -22,7 +24,7 @@ const signalSendSource = `function main(): i32 {
     // kill(2) returns has a named IoError variant, so each arrives as
     // Other(path, strerror, errno) — and the path is empty, because the primitive
     // never saw the text a caller parsed the pid out of.
-    match (signal_send(4194304, 0)) {
+    match (signal.send(4194304, 0)) {
         Ok(_) => { return 2; },
         Err(e) => {
             match (e) {
@@ -39,7 +41,7 @@ const signalSendSource = `function main(): i32 {
     // The target has to exist for this to be portable - Linux looks the pid
     // up first and answers ESRCH for a bad signal to a missing process, where
     // Darwin validates the signal first and answers EINVAL (measured, both).
-    match (signal_send(0, 12345)) {
+    match (signal.send(0, 12345)) {
         Ok(_) => { return 6; },
         Err(e) => {
             match (e) {
@@ -55,16 +57,18 @@ const signalSendSource = `function main(): i32 {
 }
 `
 
-const signalSendDeliverySource = `function main(): i32 {
+const signalSendDeliverySource = `import "std/signal";
+import "std/clock";
+function main(): i32 {
     let pid: i32 = proc_fork();
     if (pid < 0) { return 1; }
     if (pid == 0) {
-        sleep_ms(60000 as i64);
+        clock.sleep_millis(60000 as i64);
         // Only reachable if the signal never arrived. A distinct code so a
         // child that outlives the sleep is not read as a clean exit.
         exit(70);
     }
-    match (signal_send(pid, 9)) {
+    match (signal.send(pid, 9)) {
         Ok(_) => {},
         Err(_) => { return 2; }
     }
@@ -108,13 +112,15 @@ func TestInterpSignalSend(t *testing.T) {
 }
 
 func TestWASMSignalSendRefused(t *testing.T) {
-	prog, err := parser.Parse(signalSendSource)
+	prog, _, err := modload.LoadSource(signalSendSource)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
 		vs := platforms.Enforce(prog, target)
 		if len(vs) == 0 {

@@ -205,6 +205,8 @@ function test_arithmetic(): test.TestOutcome {
     ("{a:1,b:2} + {c:3,a:4}", "null", "{\"a\":4,\"b\":2,\"c\":3}"),
     ("{a:{b:1,c:2}} * {a:{b:3},d:4}", "null", "{\"a\":{\"b\":3,\"c\":2},\"d\":4}"),
     ("{a:{b:1}} * {a:null}", "null", "{\"a\":null}"),
+    ("{a:{x:1,y:{p:1}},b:{m:1}} * {b:{n:2},a:{y:{q:2},x:{r:1}}}", "null", "{\"a\":{\"x\":{\"r\":1},\"y\":{\"p\":1,\"q\":2}},\"b\":{\"m\":1,\"n\":2}}"),
+    ("(reduce range(5000) as $i (1; {a: .})) as $x | (reduce range(5000) as $i (2; {a: .})) as $y | $x * $y | getpath([range(5000) | \"a\"])", "null", "2"),
     ("[\"ab\" * 2, 2 * \"ab\", \"ab\" * 1.5, \"ab\" * 0, \"ab\" * -1]", "null", "[\"abab\",\"abab\",\"ab\",\"\",null]"),
     ("[\"a,b,\" / \",\", \"aé\" / \"\", \"\" / \",\"]", "null", "[[\"a\",\"b\",\"\"],[\"a\",\"é\"],[]]"),
     ("[5 % -2, -5 % 2, 5.9 % 2.1, -9.7 % 3, 1e1000 % 7, 5 % 1e1000]", "null", "[1,-1,1,-0,0,5]"),
@@ -632,6 +634,23 @@ function test_order(): test.TestOutcome {
     ("[label $l | (1, 2) as $x | if $x == 2 then break $l else $x end + (3 | ., 4)]", "null", "[4,5]"),
     ("[try ((1, 2) + error(\"z\")) catch .]", "null", "[\"z\"]"),
     ("[\"\\(1, 2)\" + \"\\(3, 4)\"]", "null", "[\"13\",\"23\",\"14\",\"24\"]"),
+  ]);
+}
+
+function test_nested_order(): test.TestOutcome {
+  return checks([
+    ("[.[0] < .[1], .[0] == .[1], .[1] < .[0]]", "[[[1,2],3],[[1,2],4]]", "[true,false,false]"),
+    ("[.[0] < .[1], .[1] < .[0]]", "[[[1,2]],[[1,2],0]]", "[true,false]"),
+    ("[.[0] < .[1], .[1] < .[0]]", "[[[1,3],0],[[1,2],4]]", "[false,true]"),
+    ("[.[0] < .[1], .[0] == .[1]]", "[{\"a\":[1,{\"b\":[2]}],\"c\":0},{\"c\":0,\"a\":[1,{\"b\":[3]}]}]", "[true,false]"),
+    ("[.[0] < .[1], .[1] < .[0]]", "[{\"a\":[9]},{\"b\":[0]}]", "[true,false]"),
+    ("[.[0] < .[1], .[1] < .[0]]", "[{\"a\":[1],\"b\":2},{\"a\":[1],\"b\":1}]", "[false,true]"),
+    ("sort", "[[[1,2],3],[[1,2],3,0],[[1],9],{\"a\":[1,[2]]},[[[[]]],[]],[[[[]]]]]", "[[[1],9],[[1,2],3],[[1,2],3,0],[[[[]]]],[[[[]]],[]],{\"a\":[1,[2]]}]"),
+    ("unique", "[[[1,2],3],[[1],9],[[1,2],3]]", "[[[1],9],[[1,2],3]]"),
+    ("reduce range(2000) as $i (1; [.]) | . as $a | [$a == $a, $a < $a, ([$a, $a] | unique | length)]", "null", "[true,false,1]"),
+    ("reduce range(2000) as $i (1; [0, ., 1]) | . as $a | [$a == $a, $a < $a, ([$a] | index([$a]))]", "null", "[true,false,0]"),
+    ("reduce range(2000) as $i (1; {a: 0, b: ., c: 1}) | . as $a | [$a == $a, $a > $a, ([$a, $a] - [$a])]", "null", "[true,false,[]]"),
+    ("reduce range(2000) as $i (1; [.]) | . as $a | [$a < [$a], [$a] < $a]", "null", "[true,false]"),
   ]);
 }
 
@@ -1416,6 +1435,7 @@ function main(): i32 {
   r = r.it("the reader: depth", test_reader_depth);
   r = r.it("the reader of --seq", test_reader_seq);
   r = r.it("the order of outputs when a single side comes first", test_order);
+  r = r.it("the order of nested values", test_nested_order);
   r = r.it("fromjson, tonumber and implode", test_text_functions);
   r = r.it("string interpolation", test_interpolation);
   r = r.it("the formats", test_formats);

@@ -3,9 +3,9 @@ import "std/time";
 import "std/clock";
 
 function test_now_unix_ms_advances(): test.TestOutcome {
-  let a = now_unix_ms();
-  sleep_ms(2 as i64);
-  let b = now_unix_ms();
+  let a = clock.unix_millis();
+  clock.sleep_millis(2 as i64);
+  let b = clock.unix_millis();
   if (b < a) {
     return test.fail("now_unix_ms went backwards: "
       + a.to_string() + " then " + b.to_string());
@@ -14,8 +14,8 @@ function test_now_unix_ms_advances(): test.TestOutcome {
 }
 
 function test_monotonic_ns_advances(): test.TestOutcome {
-  let a = monotonic_ns();
-  let b = monotonic_ns();
+  let a = clock.monotonic_nanos();
+  let b = clock.monotonic_nanos();
   if (b < a) {
     return test.fail("monotonic_ns went backwards");
   }
@@ -23,11 +23,11 @@ function test_monotonic_ns_advances(): test.TestOutcome {
 }
 
 function test_sleep_actually_sleeps(): test.TestOutcome {
-  let start_ns = monotonic_ns();
-  sleep_ms(5 as i64);
-  let elapsed_ms: i64 = (monotonic_ns() - start_ns) / (1000000 as i64);
+  let start_ns = clock.monotonic_nanos();
+  clock.sleep_millis(5 as i64);
+  let elapsed_ms: i64 = (clock.monotonic_nanos() - start_ns) / (1000000 as i64);
   if (elapsed_ms < 4 as i64) {
-    return test.fail("sleep_ms(5) only elapsed " + elapsed_ms.to_string() + "ms");
+    return test.fail("clock.sleep_millis(5) only elapsed " + elapsed_ms.to_string() + "ms");
   }
   return test.pass();
 }
@@ -45,7 +45,7 @@ function test_assert_elapsed_lt_pass(): test.TestOutcome {
 
 function test_assert_elapsed_lt_fail_message(): test.TestOutcome {
   let start = clock.instant();
-  sleep_ms(10 as i64);
+  clock.sleep_millis(10 as i64);
   match (test.assert_elapsed_lt(start, time.duration_millis(1))) {
     Fail(msg) => {
       if (!msg.contains("us elapsed")) {
@@ -65,7 +65,7 @@ function test_assert_elapsed_lt_fail_message(): test.TestOutcome {
 
 function test_negative_sleep_is_immediate(): test.TestOutcome {
   let start = clock.instant();
-  sleep_ms(-5i64);
+  clock.sleep_millis(-5i64);
   return test.assert_elapsed_lt(start, time.duration_millis(50));
 }
 

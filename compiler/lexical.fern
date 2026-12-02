@@ -1,13 +1,12 @@
 import "./ast";
 import "./astwalk";
-import "./parser";
 import "./localfuncs";
 import "./util";
 import "std/string";
 
 pub struct Binding { id: i32, name: string, symbol: string, line: i32, col: i32 }
 
-pub struct ResolvedFunction { func: parser.FuncDecl, bindings: Binding[] }
+pub struct ResolvedFunction { func: ast.FuncDecl, bindings: Binding[] }
 
 // `by_name` has the entries of `visible` by the name of their binding.
 struct Scope { bindings: Binding[], visible: i32[], by_name: util.LastIndex, reserved: string[] }
@@ -119,7 +118,7 @@ function names(s: Scope, packed: string): string {
     if (i == packed.len() || packed[i] == b',' || packed[i] == b'(' || packed[i] == b')') {
       out += lookup(s, slice_unchecked(packed, start, i).to_owned());
       if (i < packed.len()) {
-        out = out + slice_unchecked(packed, i, i + 1).to_owned();
+        out += slice_unchecked(packed, i, i + 1).to_owned();
       }
       start = i + 1;
     }
@@ -211,7 +210,7 @@ function expr_at(e: ast.Expr, s: Scope): (ast.Expr, Scope, boolean) {
 function pattern(p: ast.Pattern, s: Scope): ast.Pattern {
   match (p) {
     ast.PatLiteral(literal) => {
-      return ast.PatLiteral { ...literal, at_binding: names(s, literal.at_binding) };
+      return ast.PatLiteral(ast.PatLiteral { ...literal, at_binding: names(s, literal.at_binding) });
     },
     ast.PatVariant(v) => {
       let extra: string[] = [];
@@ -230,16 +229,16 @@ function pattern(p: ast.Pattern, s: Scope): ast.Pattern {
       for p in v.tup_pats {
         tuple_pats = tuple_pats.append(pattern(p, s));
       }
-      return ast.PatVariant {
+      return ast.PatVariant(ast.PatVariant {
         ...v, type_name: if (v.scalar_binding) {
           names(s, v.type_name)
         } else { v.type_name },
         binding: names(s, v.binding),
         at_binding: names(s, v.at_binding), extra_bindings: extra,
         tup_binds: tuple, nested: nested, tup_pats: tuple_pats,
-      };
+      });
     },
-    ast.PatWildcard(_) => {
+    ast.PatWildcard => {
       return p;
     }
   }
@@ -296,7 +295,7 @@ function var_at(v: ast.StmtVar, s: Scope, mutual: string[]): (ast.Stmt, Scope) {
   if (!recursive && !util.has_str(mutual, v.name)) {
     tail = bind_var(tail, v);
   }
-  return (ast.StmtVar { ...v, name: lookup(tail, v.name), init: init, destr: destr_in(v.destr, tail) }, tail);
+  return (ast.StmtVar(ast.StmtVar { ...v, name: lookup(tail, v.name), init: init, destr: destr_in(v.destr, tail) }), tail);
 }
 
 function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, boolean) {
@@ -307,25 +306,25 @@ function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, boolean) {
     },
     ast.StmtAssign(a) => {
       let (value, tail) = expr(a.value, s);
-      return (ast.StmtAssign { ...a, target: names(s, a.target), value: value }, tail, true);
+      return (ast.StmtAssign(ast.StmtAssign { ...a, target: names(s, a.target), value: value }), tail, true);
     },
     ast.StmtIf(f) => {
       let (cond, cs) = expr(f.cond, s);
       let (tb, ts) = body(f.then_body, cs);
       let (eb, es) = body(f.else_body, leave(ts, cs));
       let out = leave(es, s);
-      return (ast.StmtIf { ...f, cond: cond, then_body: tb, else_body: eb, sugar: written_literals(f.sugar, out) }, out, true);
+      return (ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: tb, else_body: eb, sugar: written_literals(f.sugar, out) }), out, true);
     },
     ast.StmtWhile(w) => {
       let (cond, cs) = expr(w.cond, s);
       let (bs, tail) = body(w.body, cs);
-      return (ast.StmtWhile { ...w, cond: cond, body: bs }, leave(tail, s), true);
+      return (ast.StmtWhile(ast.StmtWhile { ...w, cond: cond, body: bs }), leave(tail, s), true);
     },
     ast.StmtFor(f) => {
       let (iter, cs) = expr(f.iter, s);
       let inner = bind_all(cs, ast.append_for_names([], f), f.line, 0);
       let (bs, tail) = body(f.body, inner);
-      return (ast.StmtFor { ...f, var_name: lookup(inner, f.var_name), iter: iter, body: bs, destr: destr_in(f.destr, inner) }, leave(tail, s), true);
+      return (ast.StmtFor(ast.StmtFor { ...f, var_name: lookup(inner, f.var_name), iter: iter, body: bs, destr: destr_in(f.destr, inner) }), leave(tail, s), true);
     },
     ast.StmtMatch(m) => {
       let (scrutinee, cur) = expr(m.scrutinee, s);
@@ -346,11 +345,11 @@ function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, boolean) {
         arms = arms.append(ast.MatchArm { ...arm, pattern: p, guard: guard, body: bs });
         cur = leave(tail, cur);
       }
-      return (ast.StmtMatch { ...m, scrutinee: scrutinee, arms: arms }, cur, true);
+      return (ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: scrutinee, arms: arms }), cur, true);
     },
     ast.StmtDefer(d) => {
       let (action, tail, handled) = astwalk.map_stmt_where(d.action, s, stmt_at, expr_at, astwalk.descend_all);
-      return (ast.StmtDefer { ...d, action: action }, leave(tail, s), true);
+      return (ast.StmtDefer(ast.StmtDefer { ...d, action: action }), leave(tail, s), true);
     },
     _ => {
       return (st, s, false);
@@ -413,7 +412,7 @@ function bound_params(e: ast.Expr, own names: string[]): string[] {
 }
 
 // Return true when two bindings use the same name.
-pub function binds_a_name_twice(fd: parser.FuncDecl): boolean {
+pub function binds_a_name_twice(fd: ast.FuncDecl): boolean {
   let names: string[] = [];
   for st in fd.body {
     names = astwalk.fold_stmt_nodes(st, names, astwalk.binders_of, bound_params, astwalk.descend_all);
@@ -434,7 +433,7 @@ pub function binds_a_name_twice(fd: parser.FuncDecl): boolean {
   return false;
 }
 
-pub function resolve_func(fd: parser.FuncDecl): ResolvedFunction {
+pub function resolve_func(fd: ast.FuncDecl): ResolvedFunction {
   let reserved: string[] = [];
   for n in astwalk.collect_bound_stmts(fd.body, []) {
     reserved = reserve(n, reserved);
@@ -451,6 +450,6 @@ pub function resolve_func(fd: parser.FuncDecl): ResolvedFunction {
   let receiver = lookup(s, fd.receiver_name);
   let (ps, inner) = params(fd.params, s, fd.line, fd.col);
   let (bs, tail) = body(fd.body, inner);
-  let func = parser.FuncDecl { ...fd, receiver_name: receiver, params: ps, body: bs };
+  let func = ast.FuncDecl { ...fd, receiver_name: receiver, params: ps, body: bs };
   return ResolvedFunction { func: func, bindings: tail.bindings };
 }

@@ -237,6 +237,20 @@ func wcCases(t *testing.T) []invocation {
 			cases = append(cases, invocation{name: "bytes of " + path, args: []string{"-c", path}})
 		}
 	}
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"order-directory-alone", []string{d}},
+		{"order-directory-lines", []string{"-l", d}},
+		{"order-directory-bytes", []string{"-c", d}},
+		{"order-directory-between-files", []string{"-l", f1, d, f1}},
+		{"order-directory-total-only", []string{"--total=only", "-l", f1, d}},
+		{"order-directory-total-never", []string{"--total=never", d, f1}},
+		{"order-missing-between-files", []string{f1, missing, f1}},
+	} {
+		cases = append(cases, invocation{name: c.name, args: c.args, merged: true})
+	}
 	if runtime.GOOS == "linux" {
 		cases = append(cases,
 			invocation{name: "UTF-8 word boundaries", args: []string{"-lwmcL"}, stdin: "a\xa0b\u3000c\u2028d\u2060e\n\xe2\x82", env: []string{"LC_ALL=C.UTF-8"}},

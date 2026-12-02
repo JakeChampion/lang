@@ -1,0 +1,362 @@
+import "../packages/codecs/jpeg/managed";
+import "../packages/codecs/jpeg/rgb";
+import "../packages/codecs/jpeg/chroma";
+import "../packages/codecs/jpeg/jfif";
+import "../packages/codecs/jpeg/exif";
+import "../packages/codecs/jpeg/header";
+import "../packages/codecs/jpeg/icc_app2";
+import "../packages/codecs/icc/envelope";
+import "../packages/codecs/icc/matrix_model";
+import "../packages/codecs/icc/matrix_trc_eval";
+import "../packages/codecs/icc/srgb_image";
+import "../packages/pixels/pixels";
+import "./fixtures/jpeg_rgb" as fixtures;
+import "./fixtures/jpeg_headers" as headers;
+import "std/test";
+
+function never(): boolean {
+  return false;
+}
+
+function append(output: u8[], input: [u8]): u8[] {
+  for byte in input {
+    output = output.append(byte);
+  }
+  return output;
+}
+
+function segment(marker: i32, data: [u8]): u8[] {
+  let length = data.len() + 2;
+  return append([255 as u8, marker as u8, (length >> 8) as u8, (length & 255) as u8], data);
+}
+
+function insert(input: [u8], at: i32, data: [u8]): u8[] {
+  return append(append(append([], input[:at]), data), input[at:]);
+}
+
+function frozen(): u8[] {
+  return match (read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc")) { Ok(value) => value, Err(_) => [] };
+}
+
+function be32(input: u8[], at: i32, value: i32): u8[] {
+  return input.with(at, (value >> 24 & 255) as u8).with(at + 1, (value >> 16 & 255) as u8).with(at + 2, (value >> 8 & 255) as u8).with(at + 3, (value & 255) as u8);
+}
+
+function column(input: u8[], at: i32, x: i32, y: i32, z: i32): u8[] {
+  return be32(be32(be32(input, at + 8, x), at + 12, y), at + 16, z);
+}
+
+// Wide colorants in the rXYZ, gXYZ, and bXYZ tags of the frozen profile.
+function wide(): u8[] {
+  return column(column(column(frozen(), 460, 33758, 15807, -72), 500, 19130, 45364, 2746), 480, 10302, 4365, 51387);
+}
+
+// One APP2 payload: the identifier, the sequence number, the total, and the data.
+function app2(sequence: i32, total: i32, data: [u8]): u8[] {
+  let bytes = append([b'I', b'C', b'C', b'_', b'P', b'R', b'O', b'F', b'I', b'L', b'E', 0], [sequence as u8, total as u8]);
+  return append(bytes, data);
+}
+
+// The profile in `chunks` APP2 segments, last chunk first.
+function segments(profile: [u8], chunks: i32): u8[] {
+  let size = (profile.len() + chunks - 1) / chunks;
+  let output: u8[] = [];
+  for index in 0..chunks {
+    let sequence = chunks - index;
+    let start = (sequence - 1) * size;
+    let end = if (sequence == chunks) { profile.len() } else { start + size };
+    output = append(output, segment(226, app2(sequence, chunks, profile[start:end])));
+  }
+  return output;
+}
+
+// The JFIF segment of each fixture ends at byte 20.
+function tagged(plain: [u8], profile: [u8], chunks: i32): u8[] {
+  return insert(plain, 20, segments(profile, chunks));
+}
+
+function exif_segment(): u8[] {
+  return segment(225, [b'E', b'x', b'i', b'f', 0, 0, b'M', b'M', 0, 42, 0, 0, 0, 8, 0, 1, 1, 18, 0, 3, 0, 0, 0, 1, 0, 6, 165, 90, 0, 0, 0, 0]);
+}
+
+function equal(actual: [u8], wanted: [u8]): boolean {
+  if (actual.len() != wanted.len()) {
+    return false;
+  }
+  for i in 0..actual.len() {
+    if (actual[i] != wanted[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function same_layout(a: pixels.Layout, b: pixels.Layout): boolean {
+  return a.width == b.width && a.height == b.height && a.stride == b.stride && a.bytes == b.bytes && pixels.channels(a.format) == pixels.channels(b.format);
+}
+
+// The composition of qualified parts: strict decode, model, tables, and image transform.
+function composed(plain: [u8], profile: [u8], filter: chroma.Filter): Result[pixels.Image, managed.ManagedError] {
+  let stored = match (rgb.decode(plain, filter, rgb.default_limits(), never)) { Ok(v) => v, Err(e) => { return Err(managed.ManagedError.Decode(e)); } };
+  let data = match (matrix_model.read(profile, envelope.Intent.Relative, matrix_model.default_limits(), never)) { Ok(v) => v, Err(e) => { return Err(managed.ManagedError.Model(e)); } };
+  let tables = match (srgb_image.prepare(data, matrix_trc_eval.default_limits(), srgb_image.table_bytes(), never)) { Ok(v) => v, Err(e) => { return Err(managed.ManagedError.Transform(e)); } };
+  return match (srgb_image.apply(tables, stored, srgb_image.default_limits(), never)) { Ok(v) => Ok(v), Err(e) => Err(managed.ManagedError.Transform(e)) };
+}
+
+function decode(input: [u8], filter: chroma.Filter): Result[managed.ManagedImage, managed.ManagedError] {
+  return managed.decode(input, filter, envelope.Intent.Relative, managed.default_limits(), never);
+}
+
+function rejected(input: [u8], wanted: managed.ManagedError): boolean {
+  let planned = match (managed.inspect(input, envelope.Intent.Relative, managed.default_limits(), never)) { Err(e) => e == wanted, Ok(_) => false };
+  return planned && match (decode(input, chroma.Filter.Nearest)) { Err(e) => e == wanted, Ok(_) => false };
+}
+
+function compositions(): test.TestOutcome {
+  let profiles = [frozen(), wide()];
+  if (profiles[0].len() != 588) {
+    return test.fail("frozen profile fixture");
+  }
+  for index in 0..4 {
+    let plain = fixtures.input(index);
+    for filter in [chroma.Filter.Nearest, chroma.Filter.Bilinear] {
+      for profile in profiles {
+        let Ok(wanted) = composed(plain, profile[:], filter) else {
+          return test.fail("composition of the qualified parts");
+        };
+        for chunks in 1..4 {
+          let input = tagged(plain, profile[:], chunks);
+          let Ok(plan) = managed.inspect(input, envelope.Intent.Relative, managed.default_limits(), never) else {
+            return test.fail("managed plan");
+          };
+          let Ok(result) = decode(input, filter) else {
+            return test.fail("managed decode");
+          };
+          let planned = match (plan.transform) { Some(v) => same_layout(v.layout, wanted.layout), None => false };
+          let modelled = match (plan.source) { Some(v) => v.matrix[0] == be_value(profile[:], 468), None => false };
+          if (!result.managed || !planned || !modelled || !same_layout(result.image.layout, wanted.layout)
+            || plan.rgb.input_bytes != input.len() || !equal(result.image.data, wanted.data)) {
+            return test.fail(f"managed decode of fixture {index} in {chunks} segments equals the composition byte for byte");
+          }
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
+function be_value(input: [u8], at: i32): i32 {
+  return input[at] as i32 << 24 | input[at + 1] as i32 << 16 | input[at + 2] as i32 << 8 | input[at + 3] as i32;
+}
+
+function wide_changes_pixels(): test.TestOutcome {
+  let plain = fixtures.input(0);
+  let Ok(stored) = rgb.decode(plain, chroma.Filter.Nearest, rgb.default_limits(), never) else {
+    return test.fail("strict decode");
+  };
+  let Ok(result) = decode(tagged(plain, wide()[:], 2), chroma.Filter.Nearest) else {
+    return test.fail("managed decode");
+  };
+  return test.assert_true(result.managed && !equal(result.image.data, stored.data));
+}
+
+function absence(): test.TestOutcome {
+  for index in 0..4 {
+    let plain = fixtures.input(index);
+    let Ok(stored) = rgb.decode(plain, chroma.Filter.Bilinear, rgb.default_limits(), never) else {
+      return test.fail("strict decode");
+    };
+    let Ok(plan) = managed.inspect(plain, envelope.Intent.Relative, managed.default_limits(), never) else {
+      return test.fail("plan without a profile");
+    };
+    let Ok(result) = decode(plain, chroma.Filter.Bilinear) else {
+      return test.fail("decode without a profile");
+    };
+    let untransformed = match (plan.source) { Some(_) => false, None => match (plan.transform) { Some(_) => false, None => true } };
+    if (result.managed || !untransformed || !same_layout(result.image.layout, stored.layout) || !equal(result.image.data, stored.data)) {
+      return test.fail("a file with no profile gives its device RGB");
+    }
+  }
+  return test.pass();
+}
+
+function exif_and_icc(): test.TestOutcome {
+  let plain = fixtures.input(1);
+  let input = insert(tagged(plain, wide()[:], 2), 20, exif_segment());
+  let Ok(wanted) = composed(plain, wide()[:], chroma.Filter.Nearest) else {
+    return test.fail("composition");
+  };
+  let Ok(result) = decode(input, chroma.Filter.Nearest) else {
+    return test.fail("decode with Exif and ICC segments");
+  };
+  let declared = match (result.exif) { Some(info) => match (info.orientation) { Some(exif.RightTop) => true, _ => false }, None => false };
+  if (!declared || !result.managed || !equal(result.image.data, wanted.data)) {
+    return test.fail("the Exif description and stored-orientation sRGB pixels");
+  }
+  let comment = segment(254, [b'x']);
+  let Ok(spread) = decode(insert(insert(input, 20 + exif_segment().len(), comment), input.len() - plain.len() + 20 + comment.len(), segment(254, [b'y'])), chroma.Filter.Nearest) else {
+    return test.fail("comments between the APP2 segments");
+  };
+  return test.assert_true(equal(spread.image.data, wanted.data));
+}
+
+function strict_entry_points(): test.TestOutcome {
+  let input = tagged(fixtures.input(0), frozen()[:], 1);
+  if (match (jfif.inspect(input, header.default_limits(), never)) { Err(jfif.JfifError.Metadata) => false, _ => true }
+    || match (jfif.inspect_exif(input, header.default_limits(), exif.default_limits(), never)) { Err(jfif.JfifError.Metadata) => false, _ => true }) {
+    return test.fail("the strict and Exif JFIF profiles still reject APP2");
+  }
+  if (match (rgb.decode(input, chroma.Filter.Nearest, rgb.default_limits(), never)) { Err(rgb.RgbError.Profile(jfif.JfifError.Metadata)) => false, _ => true }) {
+    return test.fail("the strict RGB decoder still rejects APP2");
+  }
+  let Ok(raw) = rgb.decode_icc(input, chroma.Filter.Nearest, rgb.default_limits(), exif.default_limits(), icc_app2.default_limits(), never) else {
+    return test.fail("ICC-admitting RGB decode");
+  };
+  let Ok(stored) = rgb.decode(fixtures.input(0), chroma.Filter.Nearest, rgb.default_limits(), never) else {
+    return test.fail("strict decode");
+  };
+  let bytes = match (raw.icc) { Some(v) => equal(v, frozen()), None => false };
+  return test.assert_true(bytes && equal(raw.image.data, stored.data));
+}
+
+function metadata_errors(): test.TestOutcome {
+  let plain = fixtures.input(2);
+  let profile = frozen();
+  let two = segments(profile[:], 2);
+  let first = segment(226, app2(1, 2, profile[:300]));
+  let other = segment(226, [b'F', b'P', b'X', b'R', 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  if (!rejected(insert(plain, 20, first), managed.ManagedError.Decode(rgb.RgbError.Profile(jfif.JfifError.Icc(icc_app2.App2Error.Missing))))
+    || !rejected(insert(plain, 20, append(two, first)), managed.ManagedError.Decode(rgb.RgbError.Profile(jfif.JfifError.Icc(icc_app2.App2Error.Duplicate))))
+    || !rejected(insert(plain, 20, other), managed.ManagedError.Decode(rgb.RgbError.Profile(jfif.JfifError.Icc(icc_app2.App2Error.Identifier))))
+    || !rejected(insert(plain, 2, two), managed.ManagedError.Decode(rgb.RgbError.Profile(jfif.JfifError.Missing)))
+    || !rejected(insert(plain, 20, segment(238, [b'A', b'd', b'o', b'b', b'e', 0])), managed.ManagedError.Decode(rgb.RgbError.Profile(jfif.JfifError.Metadata)))) {
+    return test.fail("APP2 assembly errors keep their cause, and other segments stay unsupported");
+  }
+  let empty = segment(226, app2(1, 1, []));
+  if (!rejected(insert(plain, 20, empty), managed.ManagedError.Model(matrix_model.ModelError.Envelope(envelope.IccError.Truncated)))
+    || !rejected(tagged(plain, profile[:584], 1), managed.ManagedError.Model(matrix_model.ModelError.Envelope(envelope.IccError.Header)))) {
+    return test.fail("an assembled profile that the envelope rejects is not removed");
+  }
+  let lut = profile.with(252, b'A').with(253, b'2').with(254, b'B').with(255, b'0');
+  if (!rejected(tagged(plain, lut[:], 1), managed.ManagedError.Model(matrix_model.ModelError.UnsupportedTag))) {
+    return test.fail("a forward LUT stays unsupported without a matrix fallback");
+  }
+  let gray = insert(headers.gray(), 20, segments(profile[:], 1));
+  return test.assert_true(rejected(gray, managed.ManagedError.Decode(rgb.RgbError.Unsupported)));
+}
+
+function intents(): test.TestOutcome {
+  let input = tagged(fixtures.input(0), frozen()[:], 1);
+  for intent in [envelope.Intent.Perceptual, envelope.Intent.Saturation, envelope.Intent.Absolute] {
+    for source in [input, fixtures.input(0)] {
+      let polls = cell_new(0);
+      let result = managed.decode(source, chroma.Filter.Nearest, intent, managed.default_limits(), (): boolean => {
+        polls.set(polls.get() + 1);
+        return false;
+      });
+      if (polls.get() != 0 || match (result) { Err(managed.ManagedError.Model(matrix_model.ModelError.Intent)) => false, _ => true }) {
+        return test.fail("only Relative intent, before callbacks");
+      }
+    }
+  }
+  return test.pass();
+}
+
+function limits(): test.TestOutcome {
+  let plain = fixtures.input(0);
+  let profile = frozen();
+  let input = tagged(plain, profile[:], 2);
+  let defaults = managed.default_limits();
+  let Ok(plan) = managed.inspect(input, envelope.Intent.Relative, defaults, never) else {
+    return test.fail("managed plan");
+  };
+  let Some(transform) = plan.transform else {
+    return test.fail("transform plan");
+  };
+  let exact = managed.ManagedLimits { ...defaults, app2: icc_app2.AssemblyLimits { max_profile_bytes: 588, max_chunks: 2 }, image: srgb_image.ImageLimits { ...defaults.image, max_planned_bytes: transform.planned_bytes } };
+  if (match (managed.decode(input, chroma.Filter.Nearest, envelope.Intent.Relative, exact, never)) { Ok(_) => false, Err(_) => true }) {
+    return test.fail("exact admission");
+  }
+  let app2_limit = managed.ManagedError.Decode(rgb.RgbError.Profile(jfif.JfifError.Icc(icc_app2.App2Error.Limit)));
+  for less in [
+    managed.ManagedLimits { ...exact, app2: icc_app2.AssemblyLimits { max_profile_bytes: 587, max_chunks: 2 } },
+    managed.ManagedLimits { ...exact, app2: icc_app2.AssemblyLimits { max_profile_bytes: 588, max_chunks: 1 } },
+  ] {
+    if (match (managed.decode(input, chroma.Filter.Nearest, envelope.Intent.Relative, less, never)) { Err(e) => e != app2_limit, Ok(_) => true }) {
+      return test.fail("one-less APP2 admission");
+    }
+  }
+  let model = managed.ManagedLimits { ...exact, model: matrix_model.ModelLimits { ...exact.model, profile: envelope.IccLimits { ...exact.model.profile, max_bytes: 587 } } };
+  if (match (managed.decode(input, chroma.Filter.Nearest, envelope.Intent.Relative, model, never)) { Err(managed.ManagedError.Model(matrix_model.ModelError.Envelope(envelope.IccError.Limit))) => false, _ => true }) {
+    return test.fail("one-less profile admission");
+  }
+  let transform_limit = managed.ManagedError.Transform(srgb_image.ImageError.Limit);
+  for less in [
+    managed.ManagedLimits { ...exact, max_table_bytes: srgb_image.table_bytes() - 1 },
+    managed.ManagedLimits { ...exact, image: srgb_image.ImageLimits { ...exact.image, max_planned_bytes: transform.planned_bytes - 1 } },
+  ] {
+    let polls = cell_new(0);
+    let result = managed.decode(input, chroma.Filter.Nearest, envelope.Intent.Relative, less, (): boolean => {
+      polls.set(polls.get() + 1);
+      return false;
+    });
+    let planning = cell_new(0);
+    let _ = managed.inspect(input, envelope.Intent.Relative, less, (): boolean => {
+      planning.set(planning.get() + 1);
+      return false;
+    });
+    if (polls.get() != planning.get() || match (result) { Err(e) => e != transform_limit, Ok(_) => true }) {
+      return test.fail("one-less transform admission precedes the pixel decode");
+    }
+  }
+  let none = managed.ManagedLimits { ...exact, max_table_bytes: 0, image: srgb_image.ImageLimits { ...exact.image, max_planned_bytes: 0 } };
+  return test.assert_true(match (managed.decode(plain, chroma.Filter.Nearest, envelope.Intent.Relative, none, never)) { Ok(v) => !v.managed, Err(_) => false });
+}
+
+function framing(): test.TestOutcome {
+  let input = tagged(fixtures.input(4), frozen()[:], 2);
+  for length in 0..input.len() {
+    if (match (decode(input[:length], chroma.Filter.Nearest)) { Ok(_) => true, Err(_) => false }) {
+      return test.fail("every truncated stream prefix");
+    }
+  }
+  return test.pass();
+}
+
+function cancellation(): test.TestOutcome {
+  let input = tagged(fixtures.input(4), wide()[:], 3);
+  let count = cell_new(0);
+  let success = managed.decode(input, chroma.Filter.Bilinear, envelope.Intent.Relative, managed.default_limits(), (): boolean => {
+    count.set(count.get() + 1);
+    return false;
+  });
+  if (match (success) { Ok(_) => false, Err(_) => true } || count.get() < 2560) {
+    return test.fail("complete managed decode poll coverage");
+  }
+  for stop in 1..=count.get() {
+    let polls = cell_new(0);
+    let result = managed.decode(input, chroma.Filter.Bilinear, envelope.Intent.Relative, managed.default_limits(), (): boolean => {
+      polls.set(polls.get() + 1);
+      return polls.get() == stop;
+    });
+    if (polls.get() != stop || match (result) { Err(managed.ManagedError.Cancelled) => false, _ => true }) {
+      return test.fail(f"managed decode cancellation poll {stop}");
+    }
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let runner = test.new("ICC-managed JFIF decode to sRGB");
+  runner = runner.it("managed decodes equal the composition of the qualified parts byte for byte", compositions);
+  runner = runner.it("a wide-gamut profile changes the device pixels", wide_changes_pixels);
+  runner = runner.it("a file with no profile keeps its device RGB", absence);
+  runner = runner.it("Exif and ICC segments together", exif_and_icc);
+  runner = runner.it("strict JFIF and RGB entry points keep their metadata policy", strict_entry_points);
+  runner = runner.it("APP2, profile, and component errors keep their cause", metadata_errors);
+  runner = runner.it("only Relative intent, before callbacks", intents);
+  runner = runner.it("exact and one-less APP2, profile, and transform admission", limits);
+  runner = runner.it("all stream prefixes", framing);
+  runner = runner.it("every cooperative cancellation poll", cancellation);
+  return runner.finish();
+}

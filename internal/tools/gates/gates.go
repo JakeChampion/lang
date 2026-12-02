@@ -47,7 +47,7 @@ func Check(entry string, prog *ast.Program, target string, assets *embed.Set) ([
 	}
 	info, err := checker.CheckTarget(prog, target)
 	if err != nil {
-		return nil, err
+		return nil, appendTargetFindings(err, entry, prog, info, target)
 	}
 	constfold.PruneDeadArms(prog)
 	var warns []Warning
@@ -76,6 +76,21 @@ func Check(entry string, prog *ast.Program, target string, assets *embed.Set) ([
 		}
 	}
 	return warns, nil
+}
+
+// appendTargetFindings adds the target's findings to the checker errors of an
+// ill-typed program, as the self-host `capability_diags` does.
+func appendTargetFindings(err error, entry string, prog *ast.Program, info *checker.Info, target string) error {
+	errs, ok := err.(diag.Errors)
+	if !ok || target == "" || info == nil {
+		return err
+	}
+	more := Providers(prog)
+	if more == nil {
+		constfold.PruneDeadArms(prog)
+		more = Target(entry, prog, info, target, false, "")
+	}
+	return append(errs, more...)
 }
 
 // Providers reports each E101 of the program's capability providers.

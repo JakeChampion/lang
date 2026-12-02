@@ -536,3 +536,6 @@ rotr=586
 area=587
 area_set=588
 area_get=589
+stack_left=590
+drop_state=591
+variant_below=592

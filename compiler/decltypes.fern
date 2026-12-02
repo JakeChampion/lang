@@ -1,5 +1,6 @@
 import "./ast";
 import "./parser";
+import "./astbuild";
 import "./typeinfo";
 import "./util";
 import "std/string";
@@ -23,26 +24,26 @@ function retained_type(t: typeinfo.Type): typeinfo.Type {
       for arg in u.args {
         let kept = retained_type(arg);
         if let typeinfo.TypeUnbound(_) = arg {
-          kept = typeinfo.TypeStruct { name: "$unbound", args: [] };
+          kept = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "$unbound", args: [] });
         }
         args = args.append(kept);
       }
-      return typeinfo.TypeUnion { ...u, args: args };
+      return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: args });
     },
     typeinfo.TypeStruct(s) => {
-      return typeinfo.TypeStruct { ...s, args: retained_types(s.args) };
+      return typeinfo.TypeStruct(typeinfo.TypeStruct { ...s, args: retained_types(s.args) });
     },
     typeinfo.TypeArray(a) => {
-      return typeinfo.TypeArray { ...a, elem: retained_type(a.elem) };
+      return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: retained_type(a.elem) });
     },
     typeinfo.TypeTuple(p) => {
-      return typeinfo.TypeTuple { elements: retained_types(p.elements) };
+      return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: retained_types(p.elements) });
     },
     typeinfo.TypeMap(m) => {
-      return typeinfo.TypeMap { key: retained_type(m.key), value: retained_type(m.value) };
+      return typeinfo.TypeMap(typeinfo.TypeMap { key: retained_type(m.key), value: retained_type(m.value) });
     },
     typeinfo.TypeFunc(f) => {
-      return typeinfo.TypeFunc { ...f, param_types: retained_types(f.param_types), ret_type: retained_type(f.ret_type) };
+      return typeinfo.TypeFunc(typeinfo.TypeFunc { ...f, param_types: retained_types(f.param_types), ret_type: retained_type(f.ret_type) });
     },
     _ => {
       return t;
@@ -51,7 +52,7 @@ function retained_type(t: typeinfo.Type): typeinfo.Type {
 }
 
 function declined(name: string): ast.ParamDecl {
-  return ast.ParamDecl { name: name, type_name: "", own: false, send: false, has_default: false, default_value: parser.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
+  return ast.ParamDecl { recv: false, name: name, type_name: "", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
 }
 
 pub function param_from_type(name: string, t: typeinfo.Type): ast.ParamDecl {
@@ -70,7 +71,7 @@ pub function fn_param_decl(name: string, tys: string[], ret: string): ast.ParamD
       return declined(name);
     }
   }
-  return ast.ParamDecl { name: name, type_name: "fn", own: false, send: false, has_default: false, default_value: parser.e_unknown(""), fn_ret: ret, fn_param_types: tys, line: 0, col: 0 };
+  return ast.ParamDecl { recv: false, name: name, type_name: "fn", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: ret, fn_param_types: tys, line: 0, col: 0 };
 }
 
 pub function fn_param_from_spelling(name: string, sp: string): ast.ParamDecl {

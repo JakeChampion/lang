@@ -2,6 +2,7 @@ import "core/cmp";
 import "std/bench";
 import "std/i32";
 import "std/i64";
+import "std/clock";
 
 function max_entries(): i32 {
   return 256;
@@ -201,13 +202,13 @@ function main(): i32 {
   }
   let at_allocs = bench.alloc_count();
   let at_fresh = bench.bump_bytes();
-  let started_ns = monotonic_ns();
+  let started_ns = clock.monotonic_nanos();
   for r in 0..rounds {
-    let t0 = monotonic_ns();
+    let t0 = clock.monotonic_nanos();
     s = round(s, r as i64 * 7i64 + 1i64, queue_cap());
-    samples = samples.with(r, monotonic_ns() - t0);
+    samples = samples.with(r, clock.monotonic_nanos() - t0);
   }
-  let elapsed_ns = monotonic_ns() - started_ns;
+  let elapsed_ns = clock.monotonic_nanos() - started_ns;
   let allocs = bench.allocs_after(at_allocs);
   let fresh = bench.fresh_bytes_after(at_fresh);
   let events = rounds as i64 * (queue_cap() as i64);

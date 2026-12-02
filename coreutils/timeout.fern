@@ -1,3 +1,4 @@
+import "std/errno";
 import "std/string";
 import "std/array";
 import "std/signal";
@@ -106,7 +107,7 @@ function fork_timer(f: ld.Format, seconds: ld.LD, fwd: i32[]): i32 {
 }
 
 function cancel_timer(pid: i32): void {
-  match (signal_send(pid, 9)) {
+  match (signal.send(pid, 9)) {
     Ok(_) => {},
     Err(_) => {}
   }
@@ -178,7 +179,7 @@ function deliver(sig: i32, cmd: string, cpid: i32, foreground: boolean, verbose:
     gnu.error("sending signal " + shown + " to command " + gnu.quote(cmd));
   }
   if (!foreground && sig != 0) {
-    signal_ignore(sig);
+    signal.ignore(sig);
   }
   send(cpid, sig);
   if (foreground) {
@@ -193,16 +194,16 @@ function deliver(sig: i32, cmd: string, cpid: i32, foreground: boolean, verbose:
 }
 
 function send(pid: i32, sig: i32): void {
-  match (signal_send(pid, sig)) {
+  match (signal.send(pid, sig)) {
     Ok(_) => {},
     Err(_) => {}
   }
 }
 
 function run_child(cmd: string, argv: string[]): void {
-  let errno = gnu.exec_command(cmd, argv, environ());
-  gnu.error("failed to run command " + gnu.quote(cmd) + ": " + gnu.exec_errno_text(errno));
-  if (errno == 2) {
+  let en = gnu.exec_command(cmd, argv, environ());
+  gnu.error("failed to run command " + gnu.quote(cmd) + ": " + errno.text(en));
+  if (en == 2) {
     exit(127);
   }
   exit(126);
@@ -288,7 +289,7 @@ pub function main(): i32 {
 
   let cpid = proc_fork();
   if (cpid < 0) {
-    gnu.error("fork system call failed: " + gnu.exec_errno_text(-cpid));
+    gnu.error("fork system call failed: " + errno.text(-cpid));
     return status_canceled();
   }
   if (cpid == 0) {
@@ -311,11 +312,11 @@ function supervise(f: ld.Format, cfg: Cfg, wait_for: ld.LD, cmd: string, cpid: i
   let w = Watch { tpid: 0, timer_sig: cfg.sig, kill_after: cfg.kill_after, timed_out: false };
   if (!wait_for.is_zero()) {
     if (target_os() == "darwin" && over_setitimer_bound(f, wait_for)) {
-      gnu.error("warning: setitimer: " + gnu.exec_errno_text(22));
+      gnu.error("warning: setitimer: " + errno.text(22));
     } else {
       let tpid = fork_timer(f, wait_for, fwd);
       if (tpid < 0) {
-        gnu.error("fork system call failed: " + gnu.exec_errno_text(-tpid));
+        gnu.error("fork system call failed: " + errno.text(-tpid));
         return status_canceled();
       }
       w = Watch { ...w, tpid: tpid };

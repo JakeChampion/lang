@@ -37,6 +37,7 @@ A release that takes the queue past its budget evicts the oldest block until the
 Before the evicted block returns to its free list, the helper reads its poison word and every payload word again.
 A block whose poison is gone was written after its release, and the eviction reports `fern-sanitizer: write-after-free (a quarantined block was written)` with exit 124.
 A raw read through a dangling pointer gets the poison pattern, not the bytes the block held.
+The read reports `fern-sanitizer: use-after-free (a released block was read)` with exit 124 first: the release marks the words of the block in the shadow map, and the eviction clears them ([SANITIZER-AUDIT.md](SANITIZER-AUDIT.md)).
 At exit the leak report runs the same check over every block still in the queue, so `-quarantine 0` reports a write after free too.
 
 A large block, 512 KiB and up, returns to the large free list through the same path.
@@ -81,11 +82,11 @@ Its `-harden` keeps the canary, the indirect-call check, the signed return addre
 | Build | x86-64-linux | arm64-linux under QEMU |
 |---|---|---|
 | release | 120 bytes, one block recycled | 120 bytes |
-| `-sanitize`, the 64 MiB default | 10476848 bytes, 104 per release and the skipped bytes | 10476848 bytes |
-| `-sanitize -quarantine 0` | 10476848 bytes | 10476848 bytes |
-| `-sanitize -quarantine 1M` | 1056360 bytes, the budget plus one block | 1056360 bytes |
+| `-sanitize`, the 64 MiB default | 14505752 bytes, 144 per release and the skipped bytes | 14505752 bytes |
+| `-sanitize -quarantine 0` | 14505752 bytes | 14505752 bytes |
+| `-sanitize -quarantine 1M` | 1056376 bytes, the budget plus one block | 1056376 bytes |
 
-A released block holds its box of 88 bytes and its redzone of 16 bytes.
+A released block holds its box of 88 bytes. It also holds its redzone of 16 bytes and its link record of 40 bytes.
 
 `TestSelfHostQuarantinePolicy` runs on both targets:
 

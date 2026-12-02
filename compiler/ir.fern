@@ -824,6 +824,10 @@ pub function op_raw_task_state(): Op {
   return op0(K_RAW_TASK_STATE);
 }
 
+pub function op_drop_state(): Op {
+  return op0(K_DROP_STATE);
+}
+
 pub function op_raw_vdso(): Op {
   return op0(K_RAW_VDSO);
 }
@@ -1543,6 +1547,10 @@ pub function op_open_file(flags: i32): Op {
 
 pub function op_heap_bump_bytes(): Op {
   return op0(K_HEAP_BUMP_BYTES);
+}
+
+pub function op_stack_left(): Op {
+  return op0(K_STACK_LEFT);
 }
 
 pub function op_heap_alloc_count(): Op {
@@ -2617,6 +2625,13 @@ pub function op_variant_is(name: string): Op {
   return Op { source: 0, decl: -1, kind_tag: K_VARIANT_IS, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name };
 }
 
+// The test that the tag of a box is below the tag of the shape `name`. Tags
+// go up in the order of the struct table. `index` is the index of `name` in
+// the table of the lowering, and each emitter verifies the order with it.
+pub function op_variant_below(name: string, index: i32): Op {
+  return Op { source: 0, decl: -1, kind_tag: K_VARIANT_BELOW, i32_imm: index, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name };
+}
+
 // The test of a variant with no field. Each value of such a variant is the one
 // static box of its shape, so a target can compare addresses and load no tag.
 pub function op_static_variant_is(name: string): Op {
@@ -3674,6 +3689,15 @@ pub const K_AREA_SET: i32 = 588;
 
 pub const K_AREA_GET: i32 = 589;
 
+// The bytes of the program's own stack below the stack pointer, or -1.
+pub const K_STACK_LEFT: i32 = 590;
+
+// The address of the two words of the deferred drops: the depth of the
+// releases that run, and the list of the boxes that wait.
+pub const K_DROP_STATE: i32 = 591;
+
+pub const K_VARIANT_BELOW: i32 = 592;
+
 pub const K_BUF_PUSH_DECIMAL: i32 = 485;
 
 pub const K_TCP_ADDR_INTO: i32 = 486;
@@ -4302,10 +4326,13 @@ const KIND_NAMES: string[] = [
   "area",  // 587
   "area_set",  // 588
   "area_get",  // 589
+  "stack_left",  // 590
+  "drop_state",  // 591
+  "variant_below",  // 592
 ];
 
 // BEGIN GENERATED KIND ORDER (cmd/irkindgen) — do not edit by hand.
-const KIND_ORDER: i32[] = [237, 21, 403, 575, 402, 445, 444, 76, 77, 515, 28, 584, 587, 589, 588, 180, 88, 90, 87, 92, 95, 94, 93, 303, 302, 217, 216, 91, 383, 89, 96, 227, 524, 523, 521, 522, 152, 499, 157, 506, 158, 329, 369, 411, 386, 489, 297, 295, 291, 292, 488, 487, 294, 372, 371, 370, 351, 485, 328, 326, 325, 293, 306, 296, 347, 502, 503, 519, 151, 149, 150, 385, 557, 556, 554, 277, 268, 321, 275, 316, 389, 388, 405, 219, 4, 6, 1, 2, 3, 5, 218, 482, 235, 359, 327, 379, 252, 309, 373, 480, 481, 260, 231, 262, 263, 399, 220, 424, 426, 427, 422, 421, 428, 423, 425, 396, 24, 25, 159, 146, 147, 155, 156, 176, 249, 164, 35, 166, 14, 15, 585, 16, 17, 12, 13, 56, 45, 58, 366, 311, 300, 307, 299, 241, 301, 48, 414, 49, 59, 572, 574, 54, 53, 52, 51, 47, 50, 55, 78, 61, 57, 46, 60, 40, 44, 251, 239, 238, 247, 248, 246, 362, 374, 404, 39, 43, 491, 315, 80, 229, 230, 240, 416, 11, 154, 382, 9, 7, 8, 507, 510, 508, 509, 232, 38, 42, 363, 375, 288, 67, 69, 70, 18, 71, 153, 365, 377, 236, 37, 41, 568, 222, 225, 358, 74, 75, 245, 378, 446, 274, 412, 413, 182, 558, 398, 23, 484, 430, 36, 34, 183, 184, 420, 203, 304, 305, 120, 123, 124, 122, 29, 381, 408, 187, 555, 221, 418, 419, 483, 163, 282, 213, 280, 211, 560, 212, 286, 397, 271, 79, 165, 185, 186, 223, 81, 224, 287, 207, 83, 85, 205, 331, 82, 84, 86, 367, 443, 342, 341, 343, 178, 348, 171, 310, 391, 432, 169, 233, 264, 179, 407, 573, 242, 330, 26, 27, 261, 172, 173, 267, 357, 356, 384, 160, 435, 434, 438, 439, 436, 272, 234, 360, 586, 322, 569, 571, 324, 361, 559, 525, 582, 581, 583, 495, 497, 406, 269, 283, 284, 314, 318, 319, 317, 364, 376, 440, 441, 552, 553, 409, 410, 579, 577, 578, 31, 32, 33, 392, 394, 244, 279, 243, 278, 395, 285, 393, 181, 266, 417, 175, 270, 580, 68, 72, 199, 19, 73, 104, 100, 98, 345, 99, 103, 380, 390, 101, 97, 113, 108, 111, 102, 105, 107, 106, 109, 139, 138, 140, 141, 22, 177, 253, 368, 298, 204, 206, 228, 323, 401, 500, 501, 201, 511, 486, 116, 338, 437, 200, 332, 320, 112, 344, 387, 353, 346, 333, 20, 174, 312, 313, 188, 504, 505, 273, 143, 142, 144, 10, 334, 442, 335, 337, 517, 516, 336, 355, 265, 250, 340, 339, 518, 433, 458, 450, 470, 473, 145, 479, 461, 453, 464, 448, 514, 460, 456, 400, 469, 477, 468, 542, 526, 528, 529, 536, 546, 537, 544, 545, 539, 540, 534, 535, 532, 533, 548, 565, 566, 538, 541, 547, 549, 550, 551, 543, 527, 530, 531, 567, 563, 564, 561, 562, 467, 475, 520, 466, 455, 454, 452, 465, 459, 471, 512, 513, 449, 463, 474, 478, 570, 447, 457, 476, 451, 462, 472, 162, 576, 167, 161, 148, 415, 276, 493, 494, 492, 496, 349, 170, 352, 226, 308, 350, 490, 498, 431, 281, 202, 30];
+const KIND_ORDER: i32[] = [237, 21, 403, 575, 402, 445, 444, 76, 77, 515, 28, 584, 587, 589, 588, 180, 88, 90, 87, 92, 95, 94, 93, 303, 302, 217, 216, 91, 383, 89, 96, 227, 524, 523, 521, 522, 152, 499, 157, 506, 158, 329, 369, 411, 386, 489, 297, 295, 291, 292, 488, 487, 294, 372, 371, 370, 351, 485, 328, 326, 325, 293, 306, 296, 347, 502, 503, 519, 151, 149, 150, 385, 557, 556, 554, 277, 268, 321, 275, 316, 389, 388, 405, 219, 4, 6, 1, 2, 3, 5, 218, 482, 235, 359, 327, 379, 252, 309, 373, 480, 481, 260, 231, 262, 263, 399, 220, 424, 426, 427, 422, 421, 428, 423, 425, 396, 24, 25, 159, 591, 146, 147, 155, 156, 176, 249, 164, 35, 166, 14, 15, 585, 16, 17, 12, 13, 56, 45, 58, 366, 311, 300, 307, 299, 241, 301, 48, 414, 49, 59, 572, 574, 54, 53, 52, 51, 47, 50, 55, 78, 61, 57, 46, 60, 40, 44, 251, 239, 238, 247, 248, 246, 362, 374, 404, 39, 43, 491, 315, 80, 229, 230, 240, 416, 11, 154, 382, 9, 7, 8, 507, 510, 508, 509, 232, 38, 42, 363, 375, 288, 67, 69, 70, 18, 71, 153, 365, 377, 236, 37, 41, 568, 222, 225, 358, 74, 75, 245, 378, 446, 274, 412, 413, 182, 558, 398, 23, 484, 430, 36, 34, 183, 184, 420, 203, 304, 305, 120, 123, 124, 122, 29, 381, 408, 187, 555, 221, 418, 419, 483, 163, 282, 213, 280, 211, 560, 212, 286, 397, 271, 79, 165, 185, 186, 223, 81, 224, 287, 207, 83, 85, 205, 331, 82, 84, 86, 367, 443, 342, 341, 343, 178, 348, 171, 310, 391, 432, 169, 233, 264, 179, 407, 573, 242, 330, 26, 27, 261, 172, 173, 267, 357, 356, 384, 160, 435, 434, 438, 439, 436, 272, 234, 360, 586, 322, 569, 571, 324, 361, 559, 525, 582, 581, 583, 495, 497, 406, 269, 283, 284, 314, 318, 319, 317, 364, 376, 440, 441, 552, 553, 409, 410, 579, 577, 578, 31, 32, 33, 392, 394, 244, 279, 243, 278, 395, 285, 393, 181, 266, 417, 590, 175, 270, 580, 68, 72, 199, 19, 73, 104, 100, 98, 345, 99, 103, 380, 390, 101, 97, 113, 108, 111, 102, 105, 107, 106, 109, 139, 138, 140, 141, 22, 177, 253, 368, 298, 204, 206, 228, 323, 401, 500, 501, 201, 511, 486, 116, 338, 437, 200, 332, 320, 112, 344, 387, 353, 346, 333, 20, 174, 312, 313, 188, 504, 505, 273, 143, 142, 144, 10, 334, 442, 335, 337, 517, 516, 336, 355, 265, 250, 340, 339, 518, 433, 458, 450, 470, 473, 592, 145, 479, 461, 453, 464, 448, 514, 460, 456, 400, 469, 477, 468, 542, 526, 528, 529, 536, 546, 537, 544, 545, 539, 540, 534, 535, 532, 533, 548, 565, 566, 538, 541, 547, 549, 550, 551, 543, 527, 530, 531, 567, 563, 564, 561, 562, 467, 475, 520, 466, 455, 454, 452, 465, 459, 471, 512, 513, 449, 463, 474, 478, 570, 447, 457, 476, 451, 462, 472, 162, 576, 167, 161, 148, 415, 276, 493, 494, 492, 496, 349, 170, 352, 226, 308, 350, 490, 498, 431, 281, 202, 30];
 
 // END GENERATED KIND ORDER
 
@@ -4346,7 +4373,7 @@ function pops0(t: i32): boolean {
   return t == K_CONST_I32 || t == K_CONST_I32_TEXT || t == K_CONST_I64 || t == K_CONST_F64 || t == K_CONST_STR || t == K_CONST_FUNC
     || t == K_LOAD_LOCAL
     || t == K_CALL_WORD || t == K_AREA
-    || t == K_PTR_WIDTH || t == K_HEAP_BUMP_BYTES || t == K_HEAP_ALLOC_COUNT
+    || t == K_PTR_WIDTH || t == K_HEAP_BUMP_BYTES || t == K_HEAP_ALLOC_COUNT || t == K_STACK_LEFT
     || is_sha_hw_op(t)
     || t == K_REACTOR_NEW
     || t == K_HEAP_MARK
@@ -4359,7 +4386,7 @@ function pops0(t: i32): boolean {
     || t == K_RAW_SPLICE_PIPE
     || t == K_RAW_COVER
     || t == K_LINE
-    || t == K_RAW_TASK_STATE
+    || t == K_RAW_TASK_STATE || t == K_DROP_STATE
     || t == K_RAW_VDSO
     || t == K_ARR_PUSH_SHARED_COUNT || t == K_ARR_PUSH_SHARED_BYTES || t == K_CONST_STRUCT
     || t == K_MAP_HASH_SEED
@@ -4397,7 +4424,7 @@ function pops1_mem(t: i32): boolean {
     || t == K_STR_TO_UPPER || t == K_STR_TO_LOWER || t == K_STR_TRIM
     || t == K_STR_LINES
     || t == K_OPT_MAKE || t == K_OPT_TAG || t == K_OPT_PAYLOAD
-    || t == K_STRUCT_GET || t == K_STRUCT_SET_SHAPE || t == K_TUPLE_GET || t == K_VARIANT_IS
+    || t == K_STRUCT_GET || t == K_STRUCT_SET_SHAPE || t == K_TUPLE_GET || t == K_VARIANT_IS || t == K_VARIANT_BELOW
     || t == K_DYN_BOX || t == K_MMIO_LOAD || t == K_PORT_IN || t == K_AREA_GET;
 }
 
@@ -4854,7 +4881,7 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
         && cur[i + 1].kind_tag == K_INT_EXTEND && cur[i + 1].width == 64) {
         let xv = const_i32_value(cur[i]) as i64;
         if (cur[i + 1].unsigned) {
-          xv = xv & 4294967295i64;
+          xv &= 4294967295i64;
         }
         out = out.append(op_const_i64_text(util.i64_to_string(xv)));
         i += 2;
@@ -5218,7 +5245,7 @@ function log2_i32(n: i32): i32 {
   let v = n;
   while (v > 1) {
     r += 1;
-    v = v >> 1;
+    v >>= 1;
   }
   return r;
 }
@@ -5655,6 +5682,13 @@ function slots_read(own loads: i32[], first: i32, n: i32): i32[] {
 
 struct Cancelled { ops: Op[], loads: i32[], emptied: boolean }
 
+// An operation on one value that has no effect and cannot trap. A counted
+// read of an area gives a reference that its reader releases.
+function inert_unary(o: Op): boolean {
+  let t = o.kind_tag;
+  return t == K_F32_BITS || t == K_F32_FROM_BITS || t == K_F32_ROUND || t == K_F64_FROM_BITS || t == K_INT_WRAP || t == K_AREA_GET && !counted_area(o);
+}
+
 function cancel_dropped_pushes(ops: Op[], own loads: i32[]): Cancelled {
   let expanded = false;
   for i in 1..ops.len() {
@@ -5675,8 +5709,8 @@ function cancel_dropped_pushes(ops: Op[], own loads: i32[]): Cancelled {
   let i = 0;
   while (i < ops.len()) {
     let t = ops[i].kind_tag;
-    while (t == k_drop && top > 0 && (ops[kept[top - 1]].kind_tag == K_F32_BITS || ops[kept[top - 1]].kind_tag == K_F32_FROM_BITS || ops[kept[top - 1]].kind_tag == K_F32_ROUND)) {
-      // These conversions cannot trap. Keep the drop for their input.
+    while (t == k_drop && top > 0 && inert_unary(ops[kept[top - 1]])) {
+      // Keep the drop for the input of the operation.
       top -= 1;
       gone = gone.with(kept[top], true);
       any = true;
@@ -6570,6 +6604,9 @@ function render_op_part_3(o: Op): string {
   }
   if (o.kind_tag == K_VARIANT_IS) {
     return "variant_is " + o.str;
+  }
+  if (o.kind_tag == K_VARIANT_BELOW) {
+    return "variant_below " + o.str;
   }
   if (o.kind_tag == K_CONST_STRUCT) {
     let cfb = const_struct_fn_body(o.str);

@@ -1,11 +1,7 @@
 package e2e
 
 import (
-	"os"
 	"testing"
-
-	"github.com/jakechampion/lang/internal/testing/e2eharness"
-	"github.com/jakechampion/lang/internal/tools/literate"
 )
 
 // orientation sends its request to the UI thread, which gives the value to
@@ -13,14 +9,7 @@ import (
 // SENSOR_PORTRAIT (7) or UNSPECIFIED (-1). The loop thread calls no Java.
 // Each request releases the local references that it makes.
 func TestAndroidOrientation(t *testing.T) {
-	raw, err := os.ReadFile(e2eharness.RepoPath("internal", "stdlib", "std", "android.fern.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	src, _, err := literate.Parse(string(raw)).Tangle()
-	if err != nil {
-		t.Fatal(err)
-	}
+	src := androidSource(t)
 	src += `
 pub function context_size(): i32 { return Context.c_size() as i32; }
 pub function wire(ctx: usize, activity: usize, read: i32, write: i32, e: usize): void {

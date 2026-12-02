@@ -1,6 +1,6 @@
-// std/num imports core/ops, but this program does not, so ops.Add is not
+// std/array imports core/ops, but this program does not, so ops.Add is not
 // visible in the bound.
-import "std/num" as num;
+import "std/array";
 
 function twice[T: ops.Add](x: T): T {
   return x.add(x);

@@ -115,14 +115,14 @@ function private_values(f: ssasem.Func, c: semunroll.Counted, phi: i32, step: i3
   return true;
 }
 
-function exit_position(f: ssasem.Func, c: semunroll.Counted): i32 {
+function exit_position(f: ssasem.Func, c: semunroll.Counted): Option[i32] {
   for i in 0..f.graph.blocks.len() {
     let block = f.graph.blocks[i];
     if (block.id == c.exit && block.preds.len() == 1 && block.preds[0] == f.graph.blocks[c.head].id) {
-      return i;
+      return Some(i);
     }
   }
-  return -1;
+  return None;
 }
 
 // The caller first proves the exact scalar append loop through semreserve.
@@ -142,8 +142,10 @@ pub function fill(f: ssasem.Func, c: semunroll.Counted, phi: i32, bound: i32, be
   if (!zero_value(f, append.args[1], 0)) {
     return None;
   }
-  let exit = exit_position(f, c);
-  if (exit < 0 || !private_values(f, c, phi, induction.args[c.latch], append.result)) {
+  let Some(exit) = exit_position(f, c) else {
+    return None;
+  };
+  if (!private_values(f, c, phi, induction.args[c.latch], append.result)) {
     return None;
   }
   return Some(replace(f, c, phi, array.args[c.entry], bound, before, zero, exit));
@@ -161,10 +163,10 @@ function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, 
     }
   }
   let value = f.values.len();
-  let condition = ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: value, args: [bound, zero], imm: 0, str: ">" };
-  let allocation = ssa.SInst { ir_kind: 0, kind_tag: ssasem.array_zero(), result: value + 1, args: [bound], imm: 0, str: "" };
+  let condition = ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: value, args: [bound, zero], imm: 0, str: ">", counted: false };
+  let allocation = ssa.SInst { ir_kind: 0, kind_tag: ssasem.array_zero(), result: value + 1, args: [bound], imm: 0, str: "", counted: false };
   let fresh = ssa.SBlock { id: next, insts: [allocation], term: jump(next + 1), preds: [f.graph.blocks[before].id] };
-  let joined = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: phi, args: [original, value + 1], imm: 0, str: "" };
+  let joined = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: phi, args: [original, value + 1], imm: 0, str: "", counted: false };
   let join = ssa.SBlock { id: next + 1, insts: [joined], term: jump(c.exit), preds: [f.graph.blocks[before].id, next] };
   let blocks: ssa.SBlock[] = [];
   for i in 0..f.graph.blocks.len() {
@@ -180,7 +182,7 @@ function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, 
       blocks = blocks.append(block);
     }
   }
-  let values = f.values.append(typeinfo.TypeBool { tag: 0 }).append(f.values[phi]);
+  let values = f.values.append(typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })).append(f.values[phi]);
   let source = f.source_positions;
   if (source.entry.line != 0) {
     while (source.values.len() < values.len()) {

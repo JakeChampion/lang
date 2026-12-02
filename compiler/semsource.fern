@@ -3,6 +3,7 @@ import "./ast";
 import "./capturebox";
 import "./astwalk";
 import "./parser";
+import "./astbuild";
 import "./lexer";
 import "./lenelide";
 import "./lexical";
@@ -87,7 +88,7 @@ struct State {
   views: string[],
   name: string,
   modes: i32[],
-  funcs: parser.FuncDecl[],
+  funcs: ast.FuncDecl[],
   impls: parser.ImplInfo[],
   try_cleanup: ast.Stmt[],
   replaying: boolean,
@@ -159,7 +160,7 @@ function prefix_names(xs: string[], n: i32): string[] {
 }
 
 function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-  return ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str };
+  return ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false };
 }
 
 function t_none(): ssa.STerm {
@@ -253,7 +254,7 @@ function merge_env(s: State, envs: i32[][], count: i32): State {
   return State { ...s, vals: vals };
 }
 
-function generic_decl(fd: parser.FuncDecl): boolean {
+function generic_decl(fd: ast.FuncDecl): boolean {
   if (fd.type_params.len() > 0 || fd.all_type_params.len() > 0) {
     return true;
   }
@@ -316,7 +317,7 @@ function resolved_checked(t: typeinfo.Type, template: boolean, b: ssasem.Binding
   }
   let name = checker.tvar_name(t);
   if (name.len() > 0) {
-    return ssasem.substitute(typeinfo.TypeErased { name: name }, b);
+    return ssasem.substitute(typeinfo.TypeErased(typeinfo.TypeErased { name: name }), b);
   }
   if (checker.is_unknown(t)) {
     return t;
@@ -333,22 +334,22 @@ function runtime_callable_type(t: typeinfo.Type): typeinfo.Type {
   }
   if let typeinfo.TypeFunc(f) = t {
     let params = runtime_callable_types(f.param_types);
-    return typeinfo.TypeFunc { ...f, param_types: params, param_own: typeinfo.own_flags(f.param_own, params), ret_own: false, ret_type: runtime_callable_type(f.ret_type) };
+    return typeinfo.TypeFunc(typeinfo.TypeFunc { ...f, param_types: params, param_own: typeinfo.own_flags(f.param_own, params), ret_own: false, ret_type: runtime_callable_type(f.ret_type) });
   }
   if let typeinfo.TypeArray(a) = t {
-    return typeinfo.TypeArray { ...a, elem: runtime_callable_type(a.elem) };
+    return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: runtime_callable_type(a.elem) });
   }
   if let typeinfo.TypeTuple(a) = t {
-    return typeinfo.TypeTuple { ...a, elements: runtime_callable_types(a.elements) };
+    return typeinfo.TypeTuple(typeinfo.TypeTuple { ...a, elements: runtime_callable_types(a.elements) });
   }
   if let typeinfo.TypeStruct(a) = t {
-    return typeinfo.TypeStruct { ...a, args: runtime_callable_types(a.args) };
+    return typeinfo.TypeStruct(typeinfo.TypeStruct { ...a, args: runtime_callable_types(a.args) });
   }
   if let typeinfo.TypeUnion(a) = t {
-    return typeinfo.TypeUnion { ...a, args: runtime_callable_types(a.args) };
+    return typeinfo.TypeUnion(typeinfo.TypeUnion { ...a, args: runtime_callable_types(a.args) });
   }
   if let typeinfo.TypeMap(a) = t {
-    return typeinfo.TypeMap { ...a, key: runtime_callable_type(a.key), value: runtime_callable_type(a.value) };
+    return typeinfo.TypeMap(typeinfo.TypeMap { ...a, key: runtime_callable_type(a.key), value: runtime_callable_type(a.value) });
   }
   return t;
 }
@@ -410,30 +411,30 @@ function runtime_callable_types(ts: typeinfo.Type[]): typeinfo.Type[] {
 
 function resolved_within(t: typeinfo.Type, b: ssasem.Binding, scope: checker.Scope): typeinfo.Type {
   if let typeinfo.TypeArray(a) = t {
-    return typeinfo.TypeArray { elem: resolved_checked(a.elem, true, b, scope), view: a.view };
+    return typeinfo.TypeArray(typeinfo.TypeArray { elem: resolved_checked(a.elem, true, b, scope), view: a.view });
   }
   if let typeinfo.TypeTuple(tup) = t {
-    return typeinfo.TypeTuple { elements: resolved_list(tup.elements, b, scope) };
+    return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: resolved_list(tup.elements, b, scope) });
   }
   if let typeinfo.TypeFunc(fn) = t {
     let params = resolved_list(fn.param_types, b, scope);
-    return typeinfo.TypeFunc { ...fn, param_types: params, param_own: typeinfo.own_flags(fn.param_own, params), ret_own: false, ret_type: resolved_checked(fn.ret_type, true, b, scope) };
+    return typeinfo.TypeFunc(typeinfo.TypeFunc { ...fn, param_types: params, param_own: typeinfo.own_flags(fn.param_own, params), ret_own: false, ret_type: resolved_checked(fn.ret_type, true, b, scope) });
   }
   if let typeinfo.TypeMap(m) = t {
-    return typeinfo.TypeMap { key: resolved_checked(m.key, true, b, scope), value: resolved_checked(m.value, true, b, scope) };
+    return typeinfo.TypeMap(typeinfo.TypeMap { key: resolved_checked(m.key, true, b, scope), value: resolved_checked(m.value, true, b, scope) });
   }
   if let typeinfo.TypeStruct(r) = t {
     if (r.args.len() == 0) {
       let args: typeinfo.Type[] = [];
       for v in record_variables(r.name, scope, []) {
-        args = args.append(ssasem.substitute(typeinfo.TypeErased { name: v }, b));
+        args = args.append(ssasem.substitute(typeinfo.TypeErased(typeinfo.TypeErased { name: v }), b));
       }
-      return typeinfo.TypeStruct { ...r, args: args };
+      return typeinfo.TypeStruct(typeinfo.TypeStruct { ...r, args: args });
     }
-    return typeinfo.TypeStruct { ...r, args: resolved_list(r.args, b, scope) };
+    return typeinfo.TypeStruct(typeinfo.TypeStruct { ...r, args: resolved_list(r.args, b, scope) });
   }
   if let typeinfo.TypeUnion(u) = t {
-    return typeinfo.TypeUnion { ...u, args: resolved_list(u.args, b, scope) };
+    return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: resolved_list(u.args, b, scope) });
   }
   return t;
 }
@@ -463,22 +464,22 @@ function argued(t: typeinfo.Type, scope: checker.Scope): typeinfo.Type {
   }
   match (t) {
     typeinfo.TypeUnion(u) => {
-      return typeinfo.TypeUnion { ...u, args: union_arguments(u, scope) };
+      return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: union_arguments(u, scope) });
     },
     typeinfo.TypeArray(a) => {
-      return typeinfo.TypeArray { ...a, elem: argued(a.elem, scope) };
+      return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: argued(a.elem, scope) });
     },
     typeinfo.TypeTuple(tup) => {
-      return typeinfo.TypeTuple { elements: argued_list(tup.elements, scope) };
+      return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: argued_list(tup.elements, scope) });
     },
     typeinfo.TypeMap(m) => {
-      return typeinfo.TypeMap { key: argued(m.key, scope), value: argued(m.value, scope) };
+      return typeinfo.TypeMap(typeinfo.TypeMap { key: argued(m.key, scope), value: argued(m.value, scope) });
     },
     typeinfo.TypeStruct(r) => {
-      return typeinfo.TypeStruct { ...r, args: argued_list(r.args, scope) };
+      return typeinfo.TypeStruct(typeinfo.TypeStruct { ...r, args: argued_list(r.args, scope) });
     },
     typeinfo.TypeFunc(f) => {
-      return typeinfo.TypeFunc { ...f, param_types: argued_list(f.param_types, scope), ret_type: argued(f.ret_type, scope) };
+      return typeinfo.TypeFunc(typeinfo.TypeFunc { ...f, param_types: argued_list(f.param_types, scope), ret_type: argued(f.ret_type, scope) });
     },
     _ => {
       return t;
@@ -492,7 +493,7 @@ function union_arguments(u: typeinfo.TypeUnion, scope: checker.Scope): typeinfo.
   }
   let args: typeinfo.Type[] = [];
   for _ in checker.union_type_params(scope, u.name) {
-    args = args.append(typeinfo.TypeNever { tag: 0 });
+    args = args.append(typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 }));
   }
   return args;
 }
@@ -611,51 +612,51 @@ function bound_type(s: State, name: string, scope: checker.Scope): typeinfo.Type
 function settled(t: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeI32(i) = t {
     if (i.polymorphic) {
-      return typeinfo.TypeI32 { ...i, polymorphic: false };
+      return typeinfo.TypeI32(typeinfo.TypeI32 { ...i, polymorphic: false });
     }
   }
   if let typeinfo.TypeFloat(f) = t {
     if (f.polymorphic) {
-      return typeinfo.TypeFloat { width: f.width, polymorphic: false };
+      return typeinfo.TypeFloat(typeinfo.TypeFloat { width: f.width, polymorphic: false });
     }
   }
   if let typeinfo.TypeArray(a) = t {
-    return typeinfo.TypeArray { ...a, elem: settled(a.elem) };
+    return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: settled(a.elem) });
   }
   if let typeinfo.TypeTuple(tup) = t {
     let els: typeinfo.Type[] = [];
     for el in tup.elements {
       els = els.append(settled(el));
     }
-    return typeinfo.TypeTuple { elements: els };
+    return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: els });
   }
   if let typeinfo.TypeMap(m) = t {
-    return typeinfo.TypeMap { key: settled(m.key), value: settled(m.value) };
+    return typeinfo.TypeMap(typeinfo.TypeMap { key: settled(m.key), value: settled(m.value) });
   }
   if let typeinfo.TypeStruct(r) = t {
     let args: typeinfo.Type[] = [];
     for arg in r.args {
       args = args.append(settled(arg));
     }
-    return typeinfo.TypeStruct { ...r, args: args };
+    return typeinfo.TypeStruct(typeinfo.TypeStruct { ...r, args: args });
   }
   if let typeinfo.TypeFunc(f) = t {
     let params: typeinfo.Type[] = [];
     for p in f.param_types {
       params = params.append(settled(p));
     }
-    return typeinfo.TypeFunc { ...f, param_types: params, ret_type: settled(f.ret_type) };
+    return typeinfo.TypeFunc(typeinfo.TypeFunc { ...f, param_types: params, ret_type: settled(f.ret_type) });
   }
   if let typeinfo.TypeUnion(u) = t {
     let args: typeinfo.Type[] = [];
     for a in u.args {
       if (checker.unbound_enum_argument(a)) {
-        args = args.append(typeinfo.TypeNever { tag: 0 });
+        args = args.append(typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 }));
       } else {
         args = args.append(settled_payload(a));
       }
     }
-    return typeinfo.TypeUnion { ...u, args: args };
+    return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: args });
   }
   return t;
 }
@@ -663,7 +664,7 @@ function settled(t: typeinfo.Type): typeinfo.Type {
 function settled_payload(t: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeUnion(u) = t {
     if (u.name == "Option" && u.args.len() == 0) {
-      return typeinfo.TypeUnion { ...u, args: [typeinfo.TypeNever { tag: 0 }] };
+      return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: [typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 })] });
     }
   }
   return settled(t);
@@ -815,13 +816,77 @@ function union_layout(s: State, name: string): i32 {
       plain += 1;
     }
   }
-  if (plain == 0) {
+  if (plain == 0 && carried(s, name).structs.len() == 0) {
     return semrecords.layout_variant();
   }
-  if (owned == 0) {
+  if (owned == 0 || plain == 0) {
     return semrecords.layout_member();
   }
   return 0;
+}
+
+// The variants of an enum and the struct that each one carries, when the
+// box of that struct is the value of the variant. Then the enum has the
+// layout of a union of the structs. Both lists are empty when the enum has
+// type parameters, is an instance of a generic enum or has a trait
+// implementation, or when a variant does not carry exactly one struct of its
+// own with no type parameters. A `drop` and a `dyn` value find the type from
+// the tag of the box.
+struct CarriedStructs { variants: string[], structs: string[] }
+
+function carried(s: State, owner: string): CarriedStructs {
+  let none = CarriedStructs { variants: [], structs: [] };
+  let Some(sig) = checker.union_sig(s.scope, owner) else {
+    return none;
+  };
+  if (sig.type_params.len() > 0 || sig.instance != "") {
+    return none;
+  }
+  for imp in s.impls {
+    if (parser.receiver_base(imp.impl_type) == owner) {
+      return none;
+    }
+  }
+  let variants = union_variants(s, owner);
+  let structs: string[] = [];
+  for v in variants {
+    let Some(vs) = checker.variant_shape_sig(s.scope, v, owner) else {
+      return none;
+    };
+    if (vs.enum_owner != owner || vs.field_types.len() != 1) {
+      return none;
+    }
+    let member = carried_struct(s, vs.field_types[0]);
+    if (member == "" || util.has_str(structs, member)) {
+      return none;
+    }
+    structs = structs.append(member);
+  }
+  return CarriedStructs { variants: variants, structs: structs };
+}
+
+// The name of the record of `ty`, or "" when it is not a struct with no type
+// parameters.
+function carried_struct(s: State, ty: typeinfo.Type): string {
+  if let typeinfo.TypeStruct(r) = resolved(ty, false, ssasem.unbound(), s.scope) {
+    if (r.args.len() == 0 && has_record_schema(r.name, s)) {
+      return r.name;
+    }
+  }
+  return "";
+}
+
+// The member that stands for variant `name` of a union layout.
+function carried_name(c: CarriedStructs, name: string): string {
+  let at = util.index_of_str(c.variants, name);
+  return if (at >= 0) { c.structs[at] } else { name };
+}
+
+function member_shape_sig(s: State, c: CarriedStructs, name: string, owner: string): Option[checker.StructSig] {
+  if (util.has_str(c.structs, name)) {
+    return checker.struct_sig(s.scope, name);
+  }
+  return checker.variant_shape_sig(s.scope, name, owner);
 }
 
 function builtin_union_layout(name: string): i32 {
@@ -869,7 +934,8 @@ function arm_payloads(s: State, whole: typeinfo.Type, name: string, layout: i32)
   if (layout == semrecords.layout_option()) {
     return builtin_payloads(whole, name);
   }
-  let Some(shape) = checker.variant_shape_sig(s.scope, name, typeinfo.union_name(whole)) else {
+  let owner = typeinfo.union_name(whole);
+  let Some(shape) = member_shape_sig(s, carried(s, owner), name, owner) else {
     return None;
   };
   let sig = checker.instantiated_variant(shape, s.scope, whole);
@@ -988,7 +1054,7 @@ function array(e: ast.Expr, a: ast.ExprArray, s: State, expected: typeinfo.Type)
     s = v.s;
     ids = ids.append(v.id);
   }
-  let owned: typeinfo.Type = typeinfo.TypeArray { elem: elem, view: false };
+  let owned: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: elem, view: false });
   return widen(define(s, ssasem.array_new(), ids, 0, "", owned), ty);
 }
 
@@ -1031,7 +1097,7 @@ function packed_bytes(e: ast.Expr, bytes: u8[], s: State, expected: typeinfo.Typ
   if (!byteconst.valid(words, bytes.len())) {
     return refused(s, "constant byte array payload size");
   }
-  let owned: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.array_elem(ty), view: false };
+  let owned: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.array_elem(ty), view: false });
   return widen(define(s, ssasem.bytes_new(), [], bytes.len(), words, owned), ty);
 }
 
@@ -1052,7 +1118,7 @@ function tuple(e: ast.Expr, t: ast.ExprTuple, s: State, expected: typeinfo.Type)
     ids = ids.append(v.id);
     types = types.append(s.values[v.id]);
   }
-  let built: typeinfo.Type = typeinfo.TypeTuple { elements: types };
+  let built: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: types });
   if (semtypes.concrete(ty, false) && !semtypes.equal(built, ty)) {
     return refused(s, "tuple element type");
   }
@@ -1228,7 +1294,7 @@ function array_slice(sl: ast.ExprSlice, src: i32, elem: typeinfo.Type, s: State)
   if (!is_i32(s.values[lo.id]) || !is_i32(s.values[hi.id])) {
     return refused(s, "slice bound type");
   }
-  return define(s, ssasem.arr_slice(), [src, lo.id, hi.id], 0, "", typeinfo.TypeArray { elem: elem, view: true });
+  return define(s, ssasem.arr_slice(), [src, lo.id, hi.id], 0, "", typeinfo.TypeArray(typeinfo.TypeArray { elem: elem, view: true }));
 }
 
 function slice_expr(e: ast.Expr, sl: ast.ExprSlice, s: State): Value {
@@ -1477,12 +1543,16 @@ function record_type(name: string, s: State): Option[typeinfo.Type] {
   let Some(sig) = record_declaration(name, s) else {
     return None;
   };
-  return Some(resolved(typeinfo.TypeStruct { name: sig.name, args: [] }, s.template, s.binding, s.scope));
+  return Some(resolved(typeinfo.TypeStruct(typeinfo.TypeStruct { name: sig.name, args: [] }), s.template, s.binding, s.scope));
 }
 
 function variant(name: string, whole: typeinfo.Type, written: ast.Expr[], s: State): Value {
   name = literal_variant_name(s, whole, name);
   let layout = union_layout(s, typeinfo.union_name(whole));
+  let c = carried(s, typeinfo.union_name(whole));
+  if (util.has_str(c.variants, name)) {
+    return carried_literal(name, carried_name(c, name), whole, written, s);
+  }
   if (layout != semrecords.layout_variant() && layout != semrecords.layout_option()) {
     return refused(s, "unsupported variant literal");
   }
@@ -1513,6 +1583,20 @@ function variant(name: string, whole: typeinfo.Type, written: ast.Expr[], s: Sta
   return variant_built(s, ids, shape.types, name, whole, layout);
 }
 
+function carried_literal(name: string, member: string, whole: typeinfo.Type, written: ast.Expr[], s: State): Value {
+  let Some(sig) = checker.variant_sig(s.scope, name, typeinfo.union_name(whole)) else {
+    return refused(s, "unsupported variant literal");
+  };
+  if (written.len() != 1 || sig.field_types.len() != 1) {
+    return refused(s, "unsupported variant literal");
+  }
+  let v = payload_value(written[0], resolved_types(sig.field_types, s.scope)[0], s);
+  if (!v.s.ok) {
+    return v;
+  }
+  return define(v.s, ssasem.variant_up(), [v.id], 0, member, whole);
+}
+
 function payload_value(arg: ast.Expr, ty: typeinfo.Type, s: State): Value {
   let v = expr(arg, s, ty);
   s = v.s;
@@ -1535,6 +1619,10 @@ function payload_value(arg: ast.Expr, ty: typeinfo.Type, s: State): Value {
 function variant_record(sl: ast.ExprStructLit, whole: typeinfo.Type, s: State): Value {
   let name = literal_variant_name(s, whole, sl.type_name);
   let layout = union_layout(s, typeinfo.union_name(whole));
+  let c = carried(s, typeinfo.union_name(whole));
+  if (util.has_str(c.variants, name) && !sl.has_base) {
+    return carried_literal(name, carried_name(c, name), whole, sl.field_values, s);
+  }
   if (layout != semrecords.layout_variant() || sl.has_base || !semtypes.concrete(whole, false)) {
     return refused(s, "unsupported variant literal");
   }
@@ -2145,7 +2233,7 @@ function negated_half(s: State, operand: i32, ty: typeinfo.Type, literal: boolea
   if (ins.result != operand || ins.kind_tag != ssa.CONST_INT || ins.str != "" || ins.args.len() != 0 || ins.imm < 0 || ins.imm > 32768) {
     return None;
   }
-  return Some(folded(s, 0 - ins.imm, ty, [operand], literal));
+  return Some(folded(s, -ins.imm, ty, [operand], literal));
 }
 
 function negated_wide(s: State, operand: i32, ty: typeinfo.Type, literal: boolean): Option[Value] {
@@ -2168,7 +2256,7 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   if let ast.ExprCall(c) = u.operand {
     if let ast.ExprIdent(cn) = c.callee {
       if (cn.name == "Some" && semtypes.concrete(expected, false)) {
-        want = typeinfo.TypeUnion { name: "Option", args: [expected] };
+        want = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [expected] });
       }
     }
   }
@@ -2180,27 +2268,27 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   let from = s.values[v.id];
   let flayout = union_layout(s, typeinfo.union_name(from));
   let rlayout = union_layout(s, typeinfo.union_name(s.result));
-  if (!try_layout(flayout)) {
+  if (!try_layout(s, from, flayout)) {
     return refused(s, "try of a value that is not a union");
   }
-  if (!try_layout(rlayout)) {
+  if (!try_layout(s, s.result, rlayout)) {
     return refused(s, "try in a body whose result is not a union");
   }
   let fnames = variant_names(s, from, flayout);
   let rnames = variant_names(s, s.result, rlayout);
   if (fnames.len() == 1 && rnames.len() == 2 && fnames[0] == rnames[0]) {
-    if let Some(only) = arm_payloads(s, from, fnames[0], flayout) {
+    if let Some(only) = try_payloads(s, from, fnames[0], flayout) {
       if (only.types.len() == 1) {
-        return define(s, ssasem.variant_get(), [v.id], 0, fnames[0], only.types[0]);
+        return try_payload(s, v.id, fnames[0], only.types[0], flayout);
       }
     }
   }
   if (fnames.len() != 2 || rnames.len() != 2) {
     return refused(s, "try of a union that is not two variants");
   }
-  let good_match = arm_payloads(s, from, fnames[0], flayout);
-  let gone_match = arm_payloads(s, from, fnames[1], flayout);
-  let out_match = literal_payloads(s, s.result, rnames[1], rlayout);
+  let good_match = try_payloads(s, from, fnames[0], flayout);
+  let gone_match = try_payloads(s, from, fnames[1], flayout);
+  let out_match = if (rlayout == semrecords.layout_member()) { try_payloads(s, s.result, rnames[1], rlayout) } else { literal_payloads(s, s.result, rnames[1], rlayout) };
   let Some(good_shape) = good_match else {
     return refused(s, "try of a success variant that is not one payload");
   };
@@ -2239,7 +2327,7 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   }
   let args: i32[] = [];
   if (gone_shape.types.len() == 1) {
-    let carried = define(gone, ssasem.variant_get(), [v.id], 0, fnames[1], gone_shape.types[0]);
+    let carried = try_payload(gone, v.id, fnames[1], gone_shape.types[0], flayout);
     if (convert == "dyn") {
       carried = widen(carried, out_shape.types[0]);
     }
@@ -2255,14 +2343,29 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
     }
     args = [carried.id];
   }
-  let out = define(gone, ssasem.variant_new(), args, 0, rnames[1], s.result);
+  let out = define(gone, if (rlayout == semrecords.layout_member()) { ssasem.variant_up() } else { ssasem.variant_new() }, args, 0, rnames[1], s.result);
   s = terminate(out.s, ssa.t_ret(out.id));
   s = State { ...s, names: entry.names, by_name: entry.by_name, vals: entry.vals, scope: entry.scope, replaying: entry.replaying };
 
   if (unit_good) {
     return define(open(s, good, [pred]), 1, [], 0, "", typeinfo.t_void());
   }
-  return define(open(s, good, [pred]), ssasem.variant_get(), [v.id], 0, fnames[0], good_shape.types[0]);
+  return try_payload(open(s, good, [pred]), v.id, fnames[0], good_shape.types[0], flayout);
+}
+
+// In a union layout the member box is the payload of its variant.
+function try_payloads(s: State, whole: typeinfo.Type, name: string, layout: i32): Option[Payloads] {
+  if (layout == semrecords.layout_member()) {
+    return Some(Payloads { types: [typeinfo.TypeStruct(typeinfo.TypeStruct { name: name, args: [] })], unit: false });
+  }
+  return arm_payloads(s, whole, name, layout);
+}
+
+function try_payload(s: State, v: i32, name: string, ty: typeinfo.Type, layout: i32): Value {
+  if (layout == semrecords.layout_member()) {
+    return define(s, ssasem.variant_as(), [v], 0, name, ty);
+  }
+  return define(s, ssasem.variant_get(), [v], 0, name, ty);
 }
 
 function armed_cleanup(s: State): ast.Stmt[] {
@@ -2395,8 +2498,9 @@ function checked_int_cast(u: ast.ExprUnary, v: Value, s: State): Value {
   return define(open(s, join, [hit_end, miss_end]), 8, [yes.id, no.id], 0, "", whole);
 }
 
-function try_layout(layout: i32): boolean {
-  return layout == semrecords.layout_option() || layout == semrecords.layout_variant();
+function try_layout(s: State, whole: typeinfo.Type, layout: i32): boolean {
+  return layout == semrecords.layout_option() || layout == semrecords.layout_variant()
+    || layout == semrecords.layout_member() && carried(s, typeinfo.union_name(whole)).structs.len() > 0;
 }
 
 function type_detail(t: typeinfo.Type): string {
@@ -2741,7 +2845,7 @@ function map_column(s: State, recv: i32, kind: i32, elem: typeinfo.Type): Value 
   if (!ssasem.retained_column(elem)) {
     return refused(s, "aliased column element: " + typeinfo.spelling(elem));
   }
-  return define(s, kind, [recv], 0, "", typeinfo.TypeArray { elem: elem, view: false });
+  return define(s, kind, [recv], 0, "", typeinfo.TypeArray(typeinfo.TypeArray { elem: elem, view: false }));
 }
 
 function map_key_value(e: ast.Expr, s: State, t: typeinfo.Type, stored: boolean): Value {
@@ -2942,9 +3046,9 @@ function builtin_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: St
   }
   if ((fa.field == "bytes" || fa.field == "as_bytes") && c.args.len() == 0 && ssasem.is_text(s.values[recv])) {
     if (fa.field == "as_bytes") {
-      return define(s, ssasem.str_byte_view(), [recv], 0, "", typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true });
+      return define(s, ssasem.str_byte_view(), [recv], 0, "", typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }));
     }
-    return define(s, ssasem.str_bytes(), [recv], 0, "", typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false });
+    return define(s, ssasem.str_bytes(), [recv], 0, "", typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }));
   }
   if (fa.field == "append" && c.args.len() == 1) {
     return builtin_append(c, recv, s);
@@ -3188,7 +3292,7 @@ function cell_construction(c: ast.ExprCall, s: State, expected: typeinfo.Type): 
   if (ssasem.is_view(elem)) {
     return refused(s, "view element escapes its source");
   }
-  return define(s, ssasem.cell_new(), [v.id], 0, "", typeinfo.TypeStruct { name: "Cell", args: [elem] });
+  return define(s, ssasem.cell_new(), [v.id], 0, "", typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Cell", args: [elem] }));
 }
 
 function map_construction(e: ast.Expr, c: ast.ExprCall, s: State, expected: typeinfo.Type): Value {
@@ -3627,7 +3731,7 @@ function settled_union(whole: typeinfo.Type, name: string, args: ast.Expr[], s: 
   }
   let pattern = whole;
   if (name == "Some" && !names_variant(s, whole, name)) {
-    pattern = typeinfo.TypeUnion { name: "Option", args: [typeinfo.TypeErased { name: "$payload" }] };
+    pattern = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [typeinfo.TypeErased(typeinfo.TypeErased { name: "$payload" })] });
   }
   let Some(shape) = builtin_payloads(pattern, name) else {
     return whole;
@@ -3669,7 +3773,7 @@ function written_binding(c: ast.ExprCall, contract: ssasem.Contract, s: State): 
     if (c.type_args[i].len() > 0) {
       let t = settled(resolved(checker.spelled_type(s.scope, c.type_args[i]), s.template, s.binding, s.scope));
       if (semtypes.concrete(t, false)) {
-        b = ssasem.bind_type(b, typeinfo.TypeErased { name: tps[skip + i] }, t);
+        b = ssasem.bind_type(b, typeinfo.TypeErased(typeinfo.TypeErased { name: tps[skip + i] }), t);
       }
     }
   }
@@ -3733,7 +3837,7 @@ function type_head(obj: ast.Expr, s: State): string {
       return "";
     }
     if (util.has_str(s.binding.names, id.name)) {
-      let actual = ssasem.substitute(typeinfo.TypeErased { name: id.name }, s.binding);
+      let actual = ssasem.substitute(typeinfo.TypeErased(typeinfo.TypeErased { name: id.name }), s.binding);
       if (semtypes.concrete(actual, false)) {
         return parser.receiver_base(typeinfo.spelling(actual));
       }
@@ -4864,7 +4968,7 @@ function field_read(s: State, base: i32, at: i32, field: string, ty: typeinfo.Ty
 }
 
 function member_type(pv: ast.PatVariant): typeinfo.Type {
-  return typeinfo.TypeStruct { name: pv.type_name, args: [] };
+  return typeinfo.TypeStruct(typeinfo.TypeStruct { name: pv.type_name, args: [] });
 }
 
 function at_bound(pv: ast.PatVariant, scrut: i32, s: State): State {
@@ -4953,7 +5057,7 @@ function variant_arm(a: ast.MatchArm, pv: ast.PatVariant, scrut: i32, owner: str
   // name a struct pattern binds does. The scrutinee is the instance here, so
   // the arm takes the instance's variant, by declaration order as a literal
   // pattern does.
-  pv = ast.PatVariant { ...pv, type_name: literal_variant_name(s, s.values[scrut], pv.type_name) };
+  pv = ast.PatVariant { ...pv, type_name: carried_name(carried(s, owner), literal_variant_name(s, s.values[scrut], pv.type_name)) };
   let shape: Payloads = match (pattern_payloads(a, pv, arm_payloads(s, s.values[scrut], pv.type_name, layout), layout)) { Ok(value) => value, Err(why) => { return gathered(fail(s, why), g); } };
   if (closing) {
     return closing_arm(a, pv, scrut, shape, s, g, entry, join, count, scope, layout, ty);
@@ -5012,7 +5116,7 @@ function match_arm(a: ast.MatchArm, scrut: i32, owner: string, layout: i32, arms
     ast.PatLiteral(literal) => {
       return scalar_arm(a, scrut, arms, entry, join, count, scope, closing, ty);
     },
-    ast.PatWildcard(_) => {
+    ast.PatWildcard => {
       return wildcard_arm(a, arms, entry, join, count, scope, ty);
     },
     ast.PatVariant(pv) => {
@@ -5065,7 +5169,7 @@ function bind_scalar_pattern(a: ast.MatchArm, scrut: i32, s: State): State {
         s = bind_var(s, literal.at_binding, scrut);
       }
     },
-    ast.PatWildcard(_) => {}
+    ast.PatWildcard => {}
   }
   let whole = s.values[scrut];
   s = State { ...s, scope: checker.arm_scope(a, s.scope, whole) };
@@ -5128,17 +5232,17 @@ function inhabited_names(variants: semrecords.Variant[]): string[] {
   return out;
 }
 
-function arm_variant_name(a: ast.MatchArm, owner: string): string {
+function arm_variant_name(a: ast.MatchArm, owner: string, c: CarriedStructs): string {
   if (a.has_guard || a.alt_cont) {
     return "";
   }
   if let ast.PatVariant(pv) = a.pattern {
-    return unqualified(pv, owner).type_name;
+    return carried_name(c, unqualified(pv, owner).type_name);
   }
   return "";
 }
 
-function total_match(m: ast.StmtMatch, whole: typeinfo.Type, variants: semrecords.Variant[]): boolean {
+function total_match(m: ast.StmtMatch, whole: typeinfo.Type, variants: semrecords.Variant[], c: CarriedStructs): boolean {
   let declared = inhabited_names(variants);
   if (declared.len() == 0 || m.arms.len() == 0 || m.arms[m.arms.len() - 1].has_guard) {
     return false;
@@ -5148,7 +5252,7 @@ function total_match(m: ast.StmtMatch, whole: typeinfo.Type, variants: semrecord
     if (a.has_guard) {
       continue;
     }
-    let name = arm_variant_name(a, typeinfo.union_name(whole));
+    let name = arm_variant_name(a, typeinfo.union_name(whole), c);
     if (util.index_of_str(declared, name) < 0) {
       return false;
     }
@@ -5178,7 +5282,7 @@ function literal_guard(e: ast.Expr): boolean {
 // Each variant has an arm with no guard, or with a guard of payload
 // literals only, as Ok(true) and Ok(false) cover Ok together. The checker
 // proves such a match exhaustive, so no value falls past its last arm.
-function covered_match(m: ast.StmtMatch, whole: typeinfo.Type, variants: semrecords.Variant[]): boolean {
+function covered_match(m: ast.StmtMatch, whole: typeinfo.Type, variants: semrecords.Variant[], c: CarriedStructs): boolean {
   let declared = inhabited_names(variants);
   if (declared.len() == 0) {
     return false;
@@ -5189,7 +5293,7 @@ function covered_match(m: ast.StmtMatch, whole: typeinfo.Type, variants: semreco
       continue;
     }
     if let ast.PatVariant(pv) = a.pattern {
-      let name = unqualified(pv, typeinfo.union_name(whole)).type_name;
+      let name = carried_name(c, unqualified(pv, typeinfo.union_name(whole)).type_name);
       if (util.index_of_str(declared, name) >= 0 && util.index_of_str(named, name) < 0) {
         named = named.append(name);
       }
@@ -5221,9 +5325,11 @@ function learn_escaping(m: ast.StmtMatch, s: State, whole: typeinfo.Type, owner:
   if (s.escaping.len() == s.learned.len()) {
     return s;
   }
+  let c = carried(s, owner);
   for a in m.arms {
     if let ast.PatVariant(raw) = a.pattern {
       let pv = unqualified(raw, owner);
+      pv = ast.PatVariant { ...pv, type_name: carried_name(c, pv.type_name) };
       let types: typeinfo.Type[] = if (layout == semrecords.layout_member()) { [member_type(pv)] } else { match (arm_payloads(s, whole, pv.type_name, layout)) { Some(shape) => shape.types, None => [] } };
       let names: string[] = [pv.binding];
       for n in pv.extra_bindings {
@@ -5243,7 +5349,7 @@ function learn_escaping(m: ast.StmtMatch, s: State, whole: typeinfo.Type, owner:
 
 function only_wildcards(m: ast.StmtMatch): boolean {
   for a in m.arms {
-    if let ast.PatWildcard(_) = a.pattern {} else {
+    if let ast.PatWildcard = a.pattern {} else {
       return false;
     }
   }
@@ -5273,13 +5379,14 @@ function match_chain(m: ast.StmtMatch, s: State, ty: typeinfo.Type): Chain {
   let owner = typeinfo.union_name(whole);
   let layout = union_layout(s, owner);
   let variants = laid_variants(s, whole, layout);
-  m = inhabited_arms(m, whole, variants);
+  let c = carried(s, owner);
+  m = inhabited_arms(m, whole, variants, c);
   let scalar = scalar_match_type(whole);
   if (!supported_match_scrutinee(m, owner, layout, scalar)) {
     return no_chain(fail(s, "unsupported match scrutinee"));
   }
   let closes: i32 = -1;
-  if (total_match(m, whole, variants)) {
+  if (total_match(m, whole, variants, c)) {
     closes = m.arms.len() - 1;
   }
   if (ssasem.is_bool(whole) && scalar_boolean_total(m)) {
@@ -5298,7 +5405,7 @@ function match_chain(m: ast.StmtMatch, s: State, ty: typeinfo.Type): Chain {
     arms = match_arm(m.arms[i], scrut, owner, layout, arms, current, join, count, scope, i == closes, ty);
     i += 1;
   }
-  return Chain { arms: arms, join: join, count: count, covered: covered_match(m, whole, variants) };
+  return Chain { arms: arms, join: join, count: count, covered: covered_match(m, whole, variants, c) };
 }
 
 function scalar_boolean_total(m: ast.StmtMatch): boolean {
@@ -5317,7 +5424,7 @@ function scalar_boolean_total(m: ast.StmtMatch): boolean {
   return yes && no;
 }
 
-function inhabited_arms(m: ast.StmtMatch, whole: typeinfo.Type, variants: semrecords.Variant[]): ast.StmtMatch {
+function inhabited_arms(m: ast.StmtMatch, whole: typeinfo.Type, variants: semrecords.Variant[], c: CarriedStructs): ast.StmtMatch {
   let absent: string[] = [];
   for v in variants {
     if (!semrecords.inhabited(v)) {
@@ -5331,7 +5438,7 @@ function inhabited_arms(m: ast.StmtMatch, whole: typeinfo.Type, variants: semrec
   for a in m.arms {
     let name = "";
     if let ast.PatVariant(pv) = a.pattern {
-      name = unqualified(pv, typeinfo.union_name(whole)).type_name;
+      name = carried_name(c, unqualified(pv, typeinfo.union_name(whole)).type_name);
     }
     if (util.index_of_str(absent, name) < 0) {
       arms = arms.append(a);
@@ -5647,17 +5754,17 @@ function discarded_tail(body: ast.Stmt[]): ast.Stmt[] {
     if (parser.bare_return(r.value)) {
       return body;
     }
-    return out.append(ast.StmtExpr { value: r.value, line: r.line, op: "" });
+    return out.append(ast.StmtExpr(ast.StmtExpr { value: r.value, line: r.line, op: "" }));
   }
   if let ast.StmtIf(f) = tail {
-    return out.append(ast.StmtIf { ...f, then_body: discarded_tail(f.then_body), else_body: discarded_tail(f.else_body) });
+    return out.append(ast.StmtIf(ast.StmtIf { ...f, then_body: discarded_tail(f.then_body), else_body: discarded_tail(f.else_body) }));
   }
   if let ast.StmtMatch(m) = tail {
     let arms: ast.MatchArm[] = [];
     for arm in m.arms {
       arms = arms.append(ast.MatchArm { ...arm, body: discarded_tail(arm.body) });
     }
-    return out.append(ast.StmtMatch { ...m, arms: arms });
+    return out.append(ast.StmtMatch(ast.StmtMatch { ...m, arms: arms }));
   }
   return body;
 }
@@ -5793,7 +5900,11 @@ function reached(blocks: ssa.SBlock[], at: i32[]): boolean[] {
   let work: i32[] = [blocks[0].id];
   let head = 0;
   while (head < work.len()) {
-    for next in ssa.successors(blocks[at[work[head]]].term) {
+    for which in 0..ssa.edge_count(blocks[at[work[head]]].term) {
+      let next = ssa.distinct_successor(blocks[at[work[head]]].term, which);
+      if (next < 0) {
+        continue;
+      }
       if (next < at.len() && at[next] >= 0 && !seen[next]) {
         seen = seen.with(next, true);
         work = work.append(next);
@@ -5901,11 +6012,11 @@ function mode(p: ast.ParamDecl, t: typeinfo.Type): i32 {
   return ssaunits.borrow_mode();
 }
 
-pub function has_receiver(fd: parser.FuncDecl): boolean {
+pub function has_receiver(fd: ast.FuncDecl): boolean {
   return fd.receiver_name.len() > 0;
 }
 
-function decl_param_names(fd: parser.FuncDecl): string[] {
+function decl_param_names(fd: ast.FuncDecl): string[] {
   let out: string[] = [];
   if (has_receiver(fd)) {
     out = out.append(fd.receiver_name);
@@ -5916,7 +6027,7 @@ function decl_param_names(fd: parser.FuncDecl): string[] {
   return out;
 }
 
-function decl_param_mode(fd: parser.FuncDecl, at: i32, t: typeinfo.Type): i32 {
+function decl_param_mode(fd: ast.FuncDecl, at: i32, t: typeinfo.Type): i32 {
   if (!has_receiver(fd)) {
     return mode(fd.params[at], t);
   }
@@ -5932,11 +6043,11 @@ function decl_param_mode(fd: parser.FuncDecl, at: i32, t: typeinfo.Type): i32 {
   return ssaunits.borrow_mode();
 }
 
-function coarse_fn_tag_without_contract(fd: parser.FuncDecl): boolean {
+function coarse_fn_tag_without_contract(fd: ast.FuncDecl): boolean {
   return fd.ret_fn_ret.len() == 0 && parser.is_coarse_fn_tag(fd.ret_type);
 }
 
-function inferred_result(fd: parser.FuncDecl, scope: checker.Scope, b: ssasem.Binding, contracts: ssasem.Contract[]): typeinfo.Type {
+function inferred_result(fd: ast.FuncDecl, scope: checker.Scope, b: ssasem.Binding, contracts: ssasem.Contract[]): typeinfo.Type {
   let (returned, at) = checker.first_returned(fd.body, scope);
   if (parser.bare_return(returned)) {
     return typeinfo.t_void();
@@ -6012,7 +6123,7 @@ function slot_init(body: ast.Stmt[], name: string): ast.Expr {
       }
     }
   }
-  return parser.e_unknown("no such slot");
+  return astbuild.e_unknown("no such slot");
 }
 
 function calls_synthesised(e: ast.Expr): boolean {
@@ -6043,7 +6154,7 @@ function literal_adapts(returned: ast.Expr, declared: typeinfo.Type): boolean {
   return false;
 }
 
-function synthesised(fd: parser.FuncDecl): boolean {
+function synthesised(fd: ast.FuncDecl): boolean {
   return synthesised_name(fd.name);
 }
 
@@ -6051,7 +6162,7 @@ function synthesised_name(name: string): boolean {
   return parser.is_lambda_name(name) || parser.is_iife_name(name);
 }
 
-function result_type(fd: parser.FuncDecl, scope: checker.Scope, b: ssasem.Binding, contracts: ssasem.Contract[]): typeinfo.Type {
+function result_type(fd: ast.FuncDecl, scope: checker.Scope, b: ssasem.Binding, contracts: ssasem.Contract[]): typeinfo.Type {
   if (fd.ret_type.len() == 0) {
     return inferred_result(fd, scope, b, contracts);
   }
@@ -6075,7 +6186,7 @@ function result_type(fd: parser.FuncDecl, scope: checker.Scope, b: ssasem.Bindin
   return declared;
 }
 
-function is_closure_body(fd: parser.FuncDecl): boolean {
+function is_closure_body(fd: ast.FuncDecl): boolean {
   return !has_receiver(fd) && fd.params.len() > 0 && fd.params[0].name == "__env";
 }
 
@@ -6106,7 +6217,7 @@ function env_slot_is(env: ast.Expr, index: ast.Expr, slot: i32): boolean {
 }
 
 // A `once` body takes its captures, so its prelude starts with a take.
-function takes_env(fd: parser.FuncDecl): boolean {
+function takes_env(fd: ast.FuncDecl): boolean {
   for st in fd.body {
     if let ast.StmtVar(v) = st {
       return takes_env_slot(v.init, 1);
@@ -6116,7 +6227,7 @@ function takes_env(fd: parser.FuncDecl): boolean {
   return false;
 }
 
-function env_captures(fd: parser.FuncDecl, scope: checker.Scope, template: boolean, b: ssasem.Binding): typeinfo.Type[] {
+function env_captures(fd: ast.FuncDecl, scope: checker.Scope, template: boolean, b: ssasem.Binding): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
   let at = scope;
   for st in fd.body {
@@ -6135,15 +6246,15 @@ function env_captures(fd: parser.FuncDecl, scope: checker.Scope, template: boole
   return out;
 }
 
-function env_type(fd: parser.FuncDecl, scope: checker.Scope, template: boolean, b: ssasem.Binding, name: string): typeinfo.Type {
+function env_type(fd: ast.FuncDecl, scope: checker.Scope, template: boolean, b: ssasem.Binding, name: string): typeinfo.Type {
   let caps = env_captures(fd, scope, template, b);
   if (caps.len() == 0) {
-    return typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false };
+    return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false });
   }
   return ssasem.env_type(name, caps, takes_env(fd));
 }
 
-function parameters(fd: parser.FuncDecl, s: State): State {
+function parameters(fd: ast.FuncDecl, s: State): State {
   let names = decl_param_names(fd);
   for at in 0..names.len() {
     let ty = bound_type(s, names[at], s.scope);
@@ -6182,7 +6293,7 @@ function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[]): Layout {
   return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs };
 }
 
-function initial(fd: parser.FuncDecl, scope: checker.Scope, contracts: ssasem.Contracts, binding: ssasem.Binding, name: string, handers: Handers, shadows: string[], views: string[], funcs: parser.FuncDecl[], impls: parser.ImplInfo[], layout: Layout): State {
+function initial(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Contracts, binding: ssasem.Binding, name: string, handers: Handers, shadows: string[], views: string[], funcs: ast.FuncDecl[], impls: parser.ImplInfo[], layout: Layout): State {
   let entry = ssa.SBlock { id: 0, insts: [], term: t_none(), preds: [] };
   return State {
     ok: true, why: "", blocks: [], cur: entry, live: true, next_block: 1, values: [],
@@ -6637,7 +6748,7 @@ function enum_members(e: semrecords.Enum, s: State, out: Schemas): Schemas {
     return out;
   }
   for v in e.variants {
-    out = schema_of(typeinfo.TypeStruct { name: v.name, args: [] }, s, out);
+    out = schema_of(typeinfo.TypeStruct(typeinfo.TypeStruct { name: v.name, args: [] }), s, out);
     if (!out.ok) {
       return out;
     }
@@ -6911,7 +7022,7 @@ function packed_word(s: State, ids: i32[], types: typeinfo.Type[], p: Packing): 
       continue;
     }
     if let Some(v) = constant_field(acc.s, ids[i], types[i]) {
-      fixed = fixed | (v & field_mask(p.bits[i])) << p.shift[i] as i64;
+      fixed |= (v & field_mask(p.bits[i])) << p.shift[i] as i64;
     } else {
       acc = joined(acc, shifted_part(acc.s, ids[i], types[i], p.shift[i]));
     }
@@ -7091,10 +7202,13 @@ function declared_layout(s: State, whole: typeinfo.Type, layout: i32): semrecord
   if (layout == semrecords.layout_option()) {
     return builtin_variants(whole);
   }
+  let owner = typeinfo.union_name(whole);
+  let c = carried(s, owner);
   let variants: semrecords.Variant[] = [];
-  for name in union_variants(s, typeinfo.union_name(whole)) {
+  for written in union_variants(s, owner) {
+    let name = carried_name(c, written);
     let fields: semrecords.Field[] = [];
-    if let Some(shape) = checker.variant_shape_sig(s.scope, name, typeinfo.union_name(whole)) {
+    if let Some(shape) = member_shape_sig(s, c, name, owner) {
       fields = fields_of(checker.instantiated_variant(shape, s.scope, whole), s.scope);
     }
     variants = variants.append(semrecords.Variant { name: name, fields: fields });
@@ -7299,9 +7413,9 @@ function dyn_concretes(t: typeinfo.Type, s: State): typeinfo.Type[] {
     } else if (checker.union_type_params(s.scope, n).len() > 0 || checker.struct_type_params(s.scope, n).len() > 0) {
       continue;
     } else if (has_record_schema(n, s)) {
-      out = out.append(typeinfo.TypeStruct { name: n, args: [] });
+      out = out.append(typeinfo.TypeStruct(typeinfo.TypeStruct { name: n, args: [] }));
     } else if (union_layout(s, n) == semrecords.layout_variant()) {
-      out = out.append(typeinfo.TypeUnion { name: n, args: [] });
+      out = out.append(typeinfo.TypeUnion(typeinfo.TypeUnion { name: n, args: [] }));
     }
   }
   return out;
@@ -7500,14 +7614,14 @@ struct Made { p: Produced, memo: SchemaMemo }
 
 // The name that a call of the declaration has. The graph of a method has the
 // bare name of the method, and an instance has its own name.
-function self_call_name(fd: parser.FuncDecl, name: string): string {
+function self_call_name(fd: ast.FuncDecl, name: string): string {
   if (name == fd.name) {
     return parser.decl_key(fd);
   }
   return name;
 }
 
-function complete(fd: parser.FuncDecl, s: State, name: string, memo: SchemaMemo, finalizers: ssasem.Finalizer[], envs: EnvContract[]): Made {
+function complete(fd: ast.FuncDecl, s: State, name: string, memo: SchemaMemo, finalizers: ssasem.Finalizer[], envs: EnvContract[]): Made {
   if (!s.ok) {
     return Made { p: refuse(s.why), memo: memo };
   }
@@ -7549,7 +7663,7 @@ function complete(fd: parser.FuncDecl, s: State, name: string, memo: SchemaMemo,
   return Made { p: Produced { ok: true, why: "", func: f, modes: modes, template: false, key: "", requests: util.append_all(s.requests, closed.requests), bodyless: false, analysis: None, view_escape: 0, dropped: false }, memo: table.memo };
 }
 
-function unresolved_result_spelling(fd: parser.FuncDecl, s: State): string {
+function unresolved_result_spelling(fd: ast.FuncDecl, s: State): string {
   let resolved = typeinfo.spelling(s.result);
   if (resolved.len() > 0) {
     return resolved;
@@ -7560,7 +7674,7 @@ function unresolved_result_spelling(fd: parser.FuncDecl, s: State): string {
   return "inferred from the first returned value";
 }
 
-function build(fd: parser.FuncDecl, scope: checker.Scope, contracts: ssasem.Contracts, binding: ssasem.Binding, name: string, handers: Handers, shadows: string[], views: string[], funcs: parser.FuncDecl[], impls: parser.ImplInfo[], finalizers: ssasem.Finalizer[], memo: SchemaMemo, layout: Layout, envs: EnvContract[]): Made {
+function build(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Contracts, binding: ssasem.Binding, name: string, handers: Handers, shadows: string[], views: string[], funcs: ast.FuncDecl[], impls: parser.ImplInfo[], finalizers: ssasem.Finalizer[], memo: SchemaMemo, layout: Layout, envs: EnvContract[]): Made {
   if (fd.import_iface.len() > 0) {
     return Made { p: external_entry(), memo: memo };
   }
@@ -7574,7 +7688,7 @@ function build(fd: parser.FuncDecl, scope: checker.Scope, contracts: ssasem.Cont
   return complete(fd, s, name, memo, finalizers, envs);
 }
 
-function learn_body(fd: parser.FuncDecl, body: ast.Stmt[], s: State): State {
+function learn_body(fd: ast.FuncDecl, body: ast.Stmt[], s: State): State {
   let known: i32 = -1;
   while (s.learned.len() < s.escaping.len() && s.learned.len() > known) {
     known = s.learned.len();
@@ -7594,7 +7708,7 @@ function prebind(s: State): State {
   return s;
 }
 
-function contract(fd: parser.FuncDecl, scope: checker.Scope, contracts: ssasem.Contract[]): ssasem.Contract {
+function contract(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Contract[]): ssasem.Contract {
   let none = ssasem.Contract { name: "", params: [], modes: [], result: typeinfo.t_void() };
   let result = result_type(fd, scope, ssasem.unbound(), contracts);
   if (!semtypes.shaped(result, true)) {
@@ -7634,7 +7748,8 @@ function method_name_of(key: string): string {
 // receiver is parameter 0. `method_masks` joins the methods that have one
 // name. `statics` holds the keys of the functions of a type that have no
 // receiver, and `static_masks` joins them by name. `method_names` names each
-// method, and `closure_fields` each field of a function type.
+// method, `closure_fields` each field of a function type, and `variants`
+// each enum variant, by its name in the merged program.
 pub struct Handers {
   keys: util.NameIndex,
   masks: i64[],
@@ -7648,6 +7763,7 @@ pub struct Handers {
   static_stores: i64[],
   method_names: util.NameIndex,
   closure_fields: util.NameIndex,
+  variants: util.NameIndex,
 }
 
 // Each parameter after the 62nd has the bit of the 62nd.
@@ -7745,7 +7861,7 @@ function (c: Carried) find(name: string): i32 {
 function reach_all(es: ast.Expr[], c: Carried, known: Handers): i64 {
   let out: i64 = 0;
   for e in es {
-    out = out | reach(e, c, known);
+    out |= reach(e, c, known);
   }
   return out;
 }
@@ -7762,7 +7878,7 @@ function reach(e: ast.Expr, c: Carried, known: Handers): i64 {
   if let ast.ExprStructLit(sl) = e {
     let out = reach_all(sl.field_values, c, known);
     if (sl.has_base) {
-      out = out | reach(sl.base, c, known);
+      out |= reach(sl.base, c, known);
     }
     return out;
   }
@@ -7837,7 +7953,7 @@ function reach_positions(call: ast.ExprCall, kept: i64, c: Carried, known: Hande
     for i in 0..call.args.len() {
       let bits = if (how == CALL_EITHER) { param_bit(i) | param_bit(i + 1) } else { param_bit(i + 1) };
       if ((kept & bits) != 0) {
-        out = out | reach(call.args[i], c, known);
+        out |= reach(call.args[i], c, known);
       }
     }
     return out;
@@ -7851,7 +7967,7 @@ function reach_args(args: ast.Expr[], kept: i64, c: Carried, known: Handers): i6
   let out: i64 = 0;
   for i in 0..args.len() {
     if ((kept & param_bit(i)) != 0) {
-      out = out | reach(args[i], c, known);
+      out |= reach(args[i], c, known);
     }
   }
   return out;
@@ -7869,7 +7985,7 @@ function stores_argument(name: string): boolean {
 
 function kept_params(call: ast.ExprCall, c: Carried, known: Handers): i64 {
   if let ast.ExprIdent(id) = call.callee {
-    if (stores_argument(id.name) || c.values.has(id.name)) {
+    if (stores_argument(id.name) || known.variants.has(id.name) || c.values.has(id.name)) {
       return every_param();
     }
     return known.mask(id.name);
@@ -7912,7 +8028,7 @@ function field_bits(fa: ast.ExprFieldAccess, c: Carried, known: Handers, methods
   }
   let sat = known.static_names.find(fa.field);
   if (how == CALL_EITHER && sat >= 0) {
-    out = out | statics[sat];
+    out |= statics[sat];
   }
   return out;
 }
@@ -7961,7 +8077,7 @@ function stored_params(call: ast.ExprCall, c: Carried, known: Handers): i64 {
 // `values` names each parameter and each local that the body binds.
 struct FlowBody { key: string, names: string[], binds: Bound[], outs: ast.Expr[], calls: ast.ExprCall[], receiver: boolean, values: util.NameIndex }
 
-function body_of(fd: parser.FuncDecl): FlowBody {
+function body_of(fd: ast.FuncDecl): FlowBody {
   let binds: Bound[] = [];
   let outs: ast.Expr[] = [];
   let calls: ast.ExprCall[] = [];
@@ -7982,7 +8098,7 @@ function body_of(fd: parser.FuncDecl): FlowBody {
 function stores_params(b: FlowBody, c: Carried, known: Handers): i64 {
   let out: i64 = 0;
   for call in b.calls {
-    out = out | reach_positions(call, stored_params(call, c, known), c, known);
+    out |= reach_positions(call, stored_params(call, c, known), c, known);
   }
   return out;
 }
@@ -8027,6 +8143,14 @@ function closure_fields(mod: parser.Module): string[] {
   return out;
 }
 
+function enum_variant_names(mod: parser.Module): string[] {
+  let out: string[] = [];
+  for ed in mod.enums {
+    out = out.concat(ed.variant_names);
+  }
+  return out;
+}
+
 function handers(mod: parser.Module): Handers {
   let bodies: FlowBody[] = [];
   for fd in mod.funcs {
@@ -8046,7 +8170,7 @@ function handers(mod: parser.Module): Handers {
   let found = Handers {
     keys: util.name_index(none), masks: [], stores: [], methods: util.name_index(none), method_masks: [], method_stores: [],
     statics: util.name_index(statics), static_names: util.name_index(none), static_masks: [], static_stores: [],
-    method_names: util.name_index(methods), closure_fields: util.name_index(closure_fields(mod)),
+    method_names: util.name_index(methods), closure_fields: util.name_index(closure_fields(mod)), variants: util.name_index(enum_variant_names(mod)),
   };
   let changed = true;
   while (changed) {
@@ -8149,11 +8273,11 @@ function handle_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "open_writer_with", params: [typeinfo.t_string(), typeinfo.t_i32()], modes: path_flags, result: t_io_result(writer) },
     ssasem.Contract { name: "reader_from_fd", params: [typeinfo.t_i32()], modes: value, result: t_io_result(reader) },
     ssasem.Contract { name: "Reader.read_chunk", params: [reader, typeinfo.t_i32()], modes: [ssaunits.value_mode(), ssaunits.value_mode()], result: t_io_result(typeinfo.t_string()) },
-    ssasem.Contract { name: "Reader.read_chunk_bytes", params: [reader, typeinfo.t_i32()], modes: [ssaunits.value_mode(), ssaunits.value_mode()], result: t_io_result(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }) },
+    ssasem.Contract { name: "Reader.read_chunk_bytes", params: [reader, typeinfo.t_i32()], modes: [ssaunits.value_mode(), ssaunits.value_mode()], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })) },
     ssasem.Contract { name: "Reader.close", params: [reader], modes: value, result: done },
     ssasem.Contract { name: "Writer.close", params: [writer], modes: value, result: done },
-    ssasem.Contract { name: "Writer.write_bytes", params: [writer, typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }], modes: [ssaunits.value_mode(), ssaunits.borrow_mode()], result: done },
-    ssasem.Contract { name: "Writer.write_some_bytes", params: [writer, typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }], modes: [ssaunits.value_mode(), ssaunits.borrow_mode()], result: t_io_result(typeinfo.t_i64()) },
+    ssasem.Contract { name: "Writer.write_bytes", params: [writer, typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true })], modes: [ssaunits.value_mode(), ssaunits.borrow_mode()], result: done },
+    ssasem.Contract { name: "Writer.write_some_bytes", params: [writer, typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true })], modes: [ssaunits.value_mode(), ssaunits.borrow_mode()], result: t_io_result(typeinfo.t_i64()) },
     ssasem.Contract { name: "Writer.write", params: [writer, typeinfo.t_string()], modes: [ssaunits.value_mode(), ssaunits.borrow_mode()], result: done },
     ssasem.Contract { name: "Writer.splice_forever", params: [writer, typeinfo.t_string()], modes: [ssaunits.value_mode(), ssaunits.borrow_mode()], result: done },
   ];
@@ -8185,8 +8309,8 @@ function handle_metadata_contracts(reader: typeinfo.Type, writer: typeinfo.Type)
   }
   out = out.append(ssasem.Contract { name: "Reader.splice_to", params: [reader, writer, typeinfo.t_i32()], modes: [v, v, v], result: t_io_result(typeinfo.t_i64()) });
   out = out.append(ssasem.Contract { name: "Reader.copy_range_to", params: [reader, writer, typeinfo.t_i32()], modes: [v, v, v], result: t_io_result(typeinfo.t_i64()) });
-  out = out.append(ssasem.Contract { name: "Reader.window_size", params: [reader], modes: [v], result: t_io_result(typeinfo.TypeStruct { name: "WinSize", args: [] }) });
-  let termios: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false };
+  out = out.append(ssasem.Contract { name: "Reader.window_size", params: [reader], modes: [v], result: t_io_result(typeinfo.TypeStruct(typeinfo.TypeStruct { name: "WinSize", args: [] })) });
+  let termios: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false });
   out = out.append(ssasem.Contract { name: "Reader.set_window_size", params: [reader, typeinfo.t_i32(), typeinfo.t_i32()], modes: [v, v, v], result: done });
   out = out.append(ssasem.Contract { name: "Reader.termios_get", params: [reader], modes: [v], result: t_io_result(termios) });
   out = out.append(ssasem.Contract { name: "Reader.set_extproc", params: [reader, typeinfo.t_bool()], modes: [v, v], result: done });
@@ -8201,7 +8325,7 @@ function os_contracts(): ssasem.Contract[] {
   let v = ssaunits.value_mode();
   let b = ssaunits.borrow_mode();
   let done = t_io_result(typeinfo.t_void());
-  let strs: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.t_string(), view: false };
+  let strs: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_string(), view: false });
   let out: ssasem.Contract[] = [
     ssasem.Contract { name: "getcwd", params: [], modes: [], result: t_io_result(typeinfo.t_string()) },
     ssasem.Contract { name: "hostname", params: [], modes: [], result: typeinfo.t_string() },
@@ -8228,12 +8352,12 @@ function os_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "proc_wait_any", params: [], modes: [], result: typeinfo.t_i64() },
     ssasem.Contract { name: "temp_dir", params: [typeinfo.t_string()], modes: [b], result: t_io_result(typeinfo.t_string()) },
     ssasem.Contract { name: "read_link", params: [typeinfo.t_string()], modes: [b], result: t_io_result(typeinfo.t_string()) },
-    ssasem.Contract { name: "read_link_bytes", params: [typeinfo.t_string()], modes: [b], result: t_io_result(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }) },
+    ssasem.Contract { name: "read_link_bytes", params: [typeinfo.t_string()], modes: [b], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })) },
     ssasem.Contract { name: "map_file_unchecked", params: [typeinfo.t_string()], modes: [b], result: t_io_result(typeinfo.t_string()) },
     ssasem.Contract { name: "remove_dir", params: [typeinfo.t_string()], modes: [b], result: done },
-    ssasem.Contract { name: "statfs", params: [typeinfo.t_string()], modes: [b], result: t_io_result(typeinfo.TypeStruct { name: "FsStat", args: [] }) },
-    ssasem.Contract { name: "mounts", params: [], modes: [], result: t_io_result(typeinfo.TypeArray { elem: typeinfo.TypeStruct { name: "MountEntry", args: [] }, view: false }) },
-    ssasem.Contract { name: "sysctl", params: [typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false }], modes: [b], result: t_io_result(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }) },
+    ssasem.Contract { name: "statfs", params: [typeinfo.t_string()], modes: [b], result: t_io_result(typeinfo.TypeStruct(typeinfo.TypeStruct { name: "FsStat", args: [] })) },
+    ssasem.Contract { name: "mounts", params: [], modes: [], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "MountEntry", args: [] }), view: false })) },
+    ssasem.Contract { name: "sysctl", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false })], modes: [b], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })) },
   ];
   for c in fs_op_contracts(done, strs) {
     out = out.append(c);
@@ -8247,10 +8371,10 @@ function os_contracts(): ssasem.Contract[] {
 function os_floor_contracts(done: typeinfo.Type, strs: typeinfo.Type): ssasem.Contract[] {
   let v = ssaunits.value_mode();
   let b = ssaunits.borrow_mode();
-  let gids: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false };
-  let bytes: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false };
-  let fds: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false };
-  let win = t_io_result(typeinfo.TypeStruct { name: "WinSize", args: [] });
+  let gids: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false });
+  let bytes: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false });
+  let fds: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false });
+  let win = t_io_result(typeinfo.TypeStruct(typeinfo.TypeStruct { name: "WinSize", args: [] }));
   return [
     ssasem.Contract { name: "set_file_times", params: [typeinfo.t_string(), typeinfo.t_i64(), typeinfo.t_i64(), typeinfo.t_i64(), typeinfo.t_i64(), typeinfo.t_i32()], modes: [b, v, v, v, v, v], result: done },
     ssasem.Contract { name: "mknod", params: [typeinfo.t_string(), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32()], modes: [b, v, v, v], result: done },
@@ -8284,10 +8408,10 @@ function os_floor_contracts(done: typeinfo.Type, strs: typeinfo.Type): ssasem.Co
     ssasem.Contract { name: "vsock_connect", params: [typeinfo.t_i32(), typeinfo.t_i32()], modes: [v, v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "reactor_new", params: [], modes: [], result: typeinfo.t_i32() },
     ssasem.Contract { name: "reactor_ctl", params: [typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32()], modes: [v, v, v, v], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "reactor_wait", params: [typeinfo.t_i32(), typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false }, typeinfo.t_i32()], modes: [v, b, v], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "reactor_wait", params: [typeinfo.t_i32(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false }), typeinfo.t_i32()], modes: [v, b, v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "ring_new", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i64() },
     ssasem.Contract { name: "ring_ctl", params: [typeinfo.t_i64(), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32()], modes: [v, v, v, v], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "ring_wait", params: [typeinfo.t_i64(), typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false }, typeinfo.t_i32()], modes: [v, b, v], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "ring_wait", params: [typeinfo.t_i64(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false }), typeinfo.t_i32()], modes: [v, b, v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "ring_recv", params: [typeinfo.t_i64(), typeinfo.t_i32(), bytes], modes: [v, v, b], result: typeinfo.t_i32() },
     ssasem.Contract { name: "ring_send_zc", params: [typeinfo.t_i64(), typeinfo.t_i32(), bytes, typeinfo.t_i32()], modes: [v, v, b, v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "tcp_recv_into", params: [typeinfo.t_i32(), bytes], modes: [v, b], result: typeinfo.t_i32() },
@@ -8304,7 +8428,7 @@ function os_floor_contracts(done: typeinfo.Type, strs: typeinfo.Type): ssasem.Co
     ssasem.Contract { name: "signal_mask", params: [typeinfo.t_i32(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_i64() },
     ssasem.Contract { name: "proc_exec", params: [typeinfo.t_string(), strs], modes: [b, b], result: typeinfo.t_i32() },
     ssasem.Contract { name: "proc_exec_as", params: [typeinfo.t_string(), strs, strs], modes: [b, b, b], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "pipe", params: [], modes: [], result: t_io_result(typeinfo.TypeStruct { name: "Pipe", args: [] }) },
+    ssasem.Contract { name: "pipe", params: [], modes: [], result: t_io_result(typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Pipe", args: [] })) },
     ssasem.Contract { name: "wasm_timer_pollable", params: [typeinfo.t_i64()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "wasm_pollable_drop", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "wasm_block", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
@@ -8334,13 +8458,13 @@ function fs_op_contracts(done: typeinfo.Type, strs: typeinfo.Type): ssasem.Contr
     ssasem.Contract { name: "rename", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: done },
     ssasem.Contract { name: "rename_noreplace", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: done },
     ssasem.Contract { name: "getxattr", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: t_io_result(typeinfo.t_string()) },
-    ssasem.Contract { name: "getxattr_bytes", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: t_io_result(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }) },
+    ssasem.Contract { name: "getxattr_bytes", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })) },
     ssasem.Contract { name: "lgetxattr", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: t_io_result(typeinfo.t_string()) },
-    ssasem.Contract { name: "lgetxattr_bytes", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: t_io_result(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }) },
+    ssasem.Contract { name: "lgetxattr_bytes", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })) },
     ssasem.Contract { name: "setxattr", params: [typeinfo.t_string(), typeinfo.t_string(), typeinfo.t_string()], modes: [b, b, b], result: done },
-    ssasem.Contract { name: "setxattr_bytes", params: [typeinfo.t_string(), typeinfo.t_string(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [b, b, b], result: done },
+    ssasem.Contract { name: "setxattr_bytes", params: [typeinfo.t_string(), typeinfo.t_string(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [b, b, b], result: done },
     ssasem.Contract { name: "lsetxattr", params: [typeinfo.t_string(), typeinfo.t_string(), typeinfo.t_string()], modes: [b, b, b], result: done },
-    ssasem.Contract { name: "lsetxattr_bytes", params: [typeinfo.t_string(), typeinfo.t_string(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [b, b, b], result: done },
+    ssasem.Contract { name: "lsetxattr_bytes", params: [typeinfo.t_string(), typeinfo.t_string(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [b, b, b], result: done },
     ssasem.Contract { name: "rename_exchange", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: done },
     ssasem.Contract { name: "create_link", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: done },
     ssasem.Contract { name: "clone_file", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: done },
@@ -8352,24 +8476,24 @@ function fs_op_contracts(done: typeinfo.Type, strs: typeinfo.Type): ssasem.Contr
     ssasem.Contract { name: "signal_send", params: [typeinfo.t_i32(), typeinfo.t_i32()], modes: [v, v], result: done },
     ssasem.Contract { name: "chown_at", params: [typeinfo.t_string(), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_bool()], modes: [b, v, v, v], result: done },
     ssasem.Contract { name: "truncate", params: [typeinfo.t_string(), typeinfo.t_i64()], modes: [b, v], result: done },
-    ssasem.Contract { name: "subprocess", params: [typeinfo.t_string(), strs, typeinfo.t_string()], modes: [b, b, b], result: typeinfo.TypeStruct { name: "ProcessResult", args: [] } },
+    ssasem.Contract { name: "subprocess", params: [typeinfo.t_string(), strs, typeinfo.t_string()], modes: [b, b, b], result: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "ProcessResult", args: [] }) },
   ];
 }
 
 function t_handle(name: string): typeinfo.Type {
-  return typeinfo.TypeStruct { name: name, args: [] };
+  return typeinfo.TypeStruct(typeinfo.TypeStruct { name: name, args: [] });
 }
 
 function t_option(payload: typeinfo.Type): typeinfo.Type {
-  return typeinfo.TypeUnion { name: "Option", args: [payload] };
+  return typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [payload] });
 }
 
 function t_io_result(ok: typeinfo.Type): typeinfo.Type {
-  return typeinfo.TypeUnion { name: "Result", args: [ok, typeinfo.TypeUnion { name: "IoError", args: [] }] };
+  return typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Result", args: [ok, typeinfo.TypeUnion(typeinfo.TypeUnion { name: "IoError", args: [] })] });
 }
 
 function t_file_stat(): typeinfo.Type {
-  return typeinfo.TypeStruct { name: "FileStat", args: [] };
+  return typeinfo.TypeStruct(typeinfo.TypeStruct { name: "FileStat", args: [] });
 }
 
 function dir_contracts(): ssasem.Contract[] {
@@ -8385,10 +8509,10 @@ function dir_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "Dir.open_writer", params: [dir, typeinfo.t_string()], modes: [v, b], result: t_io_result(t_handle("Writer")) },
     ssasem.Contract { name: "Dir.open_reader_with", params: [dir, typeinfo.t_string(), typeinfo.t_i32()], modes: [v, b, v], result: t_io_result(t_handle("Reader")) },
     ssasem.Contract { name: "Dir.open_writer_with", params: [dir, typeinfo.t_string(), typeinfo.t_i32()], modes: [v, b, v], result: t_io_result(t_handle("Writer")) },
-    ssasem.Contract { name: "Dir.entries", params: [dir], modes: [v], result: t_io_result(typeinfo.TypeArray { elem: typeinfo.t_string(), view: false }) },
-    ssasem.Contract { name: "Dir.entries_bytes", params: [dir], modes: [v], result: t_io_result(typeinfo.TypeArray { elem: typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }, view: false }) },
-    ssasem.Contract { name: "Dir.entries_ino", params: [dir], modes: [v], result: t_io_result(typeinfo.TypeArray { elem: typeinfo.TypeStruct { name: "DirEntry", args: [] }, view: false }) },
-    ssasem.Contract { name: "Dir.entries_ino_bytes", params: [dir], modes: [v], result: t_io_result(typeinfo.TypeArray { elem: typeinfo.TypeStruct { name: "DirEntryBytes", args: [] }, view: false }) },
+    ssasem.Contract { name: "Dir.entries", params: [dir], modes: [v], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_string(), view: false })) },
+    ssasem.Contract { name: "Dir.entries_bytes", params: [dir], modes: [v], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), view: false })) },
+    ssasem.Contract { name: "Dir.entries_ino", params: [dir], modes: [v], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "DirEntry", args: [] }), view: false })) },
+    ssasem.Contract { name: "Dir.entries_ino_bytes", params: [dir], modes: [v], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "DirEntryBytes", args: [] }), view: false })) },
     ssasem.Contract { name: "Dir.stat", params: [dir, typeinfo.t_string()], modes: [v, b], result: stat },
     ssasem.Contract { name: "Dir.lstat", params: [dir, typeinfo.t_string()], modes: [v, b], result: stat },
     ssasem.Contract { name: "Dir.access", params: [dir, typeinfo.t_string(), typeinfo.t_i32()], modes: [v, b, v], result: done },
@@ -8401,8 +8525,8 @@ function dir_contracts(): ssasem.Contract[] {
 }
 
 function byte_copy_contracts(): ssasem.Contract[] {
-  let bytes = typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false };
-  let view = typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true };
+  let bytes = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false });
+  let view = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true });
   let counted = ssaunits.counted_mode();
   let borrow = ssaunits.borrow_mode();
   let value = ssaunits.value_mode();
@@ -8453,8 +8577,8 @@ function string_method_contracts(): ssasem.Contract[] {
   for n in fresh {
     out = out.append(ssasem.Contract { name: "string." + n, params: [typeinfo.t_string()], modes: lent, result: typeinfo.t_string() });
   }
-  out = out.append(ssasem.Contract { name: "string.lines", params: [typeinfo.t_string()], modes: lent, result: typeinfo.TypeArray { elem: typeinfo.t_string(), view: false } });
-  out = out.append(ssasem.Contract { name: "string.split", params: [typeinfo.t_string(), typeinfo.t_string()], modes: two, result: typeinfo.TypeArray { elem: typeinfo.t_string(), view: false } });
+  out = out.append(ssasem.Contract { name: "string.lines", params: [typeinfo.t_string()], modes: lent, result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_string(), view: false }) });
+  out = out.append(ssasem.Contract { name: "string.split", params: [typeinfo.t_string(), typeinfo.t_string()], modes: two, result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_string(), view: false }) });
   out = out.append(ssasem.Contract { name: "string.repeat", params: [typeinfo.t_string(), typeinfo.t_i32()], modes: [ssaunits.borrow_mode(), ssaunits.value_mode()], result: typeinfo.t_string() });
   return out.append(ssasem.Contract {
     name: "string.replace", params: [typeinfo.t_string(), typeinfo.t_string(), typeinfo.t_string()],
@@ -8562,9 +8686,9 @@ function range_rewrites(f: ssasem.Func): ssasem.Func {
 function word_load_contracts(): ssasem.Contract[] {
   let v = ssaunits.value_mode();
   let b = ssaunits.borrow_mode();
-  let view: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true };
+  let view: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true });
   return [
-    ssasem.Contract { name: "__raw_arr_ptr", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [b], result: typeinfo.t_usize() },
+    ssasem.Contract { name: "__raw_arr_ptr", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [b], result: typeinfo.t_usize() },
     ssasem.Contract { name: "__raw_data", params: [typeinfo.t_string()], modes: [b], result: typeinfo.t_usize() },
     ssasem.Contract { name: "__load_u16", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "__load_i32", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_i32() },
@@ -8580,7 +8704,7 @@ function word_load_contracts(): ssasem.Contract[] {
 function word_store_contracts(): ssasem.Contract[] {
   let v = ssaunits.value_mode();
   return [
-    ssasem.Contract { name: "__raw_arr_ptr", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [ssaunits.borrow_mode()], result: typeinfo.t_usize() },
+    ssasem.Contract { name: "__raw_arr_ptr", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssaunits.borrow_mode()], result: typeinfo.t_usize() },
     ssasem.Contract { name: "__store_i32", params: [typeinfo.t_usize(), typeinfo.t_i32()], modes: [v, v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__store_i64", params: [typeinfo.t_usize(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_void() },
     ssasem.Contract { name: ssabytes.swap_name(4), params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
@@ -8615,8 +8739,8 @@ function rc_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "__fern_rc_is_unique", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "__fern_rc_dec", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__fern_box_free", params: [typeinfo.t_usize(), typeinfo.t_i32()], modes: [v, v], result: typeinfo.t_usize() },
-    ssasem.Contract { name: "__rc_dec", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [ssaunits.borrow_mode()], result: typeinfo.t_void() },
-    ssasem.Contract { name: "__rc_inc", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [ssaunits.borrow_mode()], result: typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false } },
+    ssasem.Contract { name: "__rc_dec", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssaunits.borrow_mode()], result: typeinfo.t_void() },
+    ssasem.Contract { name: "__rc_inc", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssaunits.borrow_mode()], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }) },
     ssasem.Contract { name: "__rc_underflow_count", params: [], modes: [], result: typeinfo.t_i32() },
     ssasem.Contract { name: "__arr_push_shared_count", params: [], modes: [], result: typeinfo.t_i32() },
     ssasem.Contract { name: "__arr_push_shared_bytes", params: [], modes: [], result: typeinfo.t_i64() },
@@ -8655,22 +8779,23 @@ function bit_count_contracts(): ssasem.Contract[] {
 function memory_contracts(): ssasem.Contract[] {
   let v = ssaunits.value_mode();
   let b = ssaunits.borrow_mode();
-  let fds: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false };
+  let fds: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false });
   let out: ssasem.Contract[] = [
     ssasem.Contract { name: "__alloc", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_usize() },
-    ssasem.Contract { name: "__alloc_u8", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false } },
-    ssasem.Contract { name: "__alloc_u8_uninit", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false } },
-    ssasem.Contract { name: "__alloc_i32", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false } },
-    ssasem.Contract { name: "__alloc_u16", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray { elem: typeinfo.t_u16(), view: false } },
-    ssasem.Contract { name: "__alloc_i16", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray { elem: typeinfo.t_i16(), view: false } },
-    ssasem.Contract { name: "__alloc_i64", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false } },
-    ssasem.Contract { name: "__alloc_f64", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false } },
-    ssasem.Contract { name: "__alloc_bool", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray { elem: typeinfo.t_bool(), view: false } },
+    ssasem.Contract { name: "__alloc_u8", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }) },
+    ssasem.Contract { name: "__alloc_u8_uninit", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }) },
+    ssasem.Contract { name: "__alloc_i32", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false }) },
+    ssasem.Contract { name: "__alloc_u16", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u16(), view: false }) },
+    ssasem.Contract { name: "__alloc_i16", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i16(), view: false }) },
+    ssasem.Contract { name: "__alloc_i64", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false }) },
+    ssasem.Contract { name: "__alloc_f64", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false }) },
+    ssasem.Contract { name: "__alloc_bool", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_bool(), view: false }) },
     ssasem.Contract { name: "__free", params: [typeinfo.t_usize(), typeinfo.t_i32()], modes: [v, v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__ptr_width", params: [], modes: [], result: typeinfo.t_i32() },
     ssasem.Contract { name: "__heap_bump_bytes", params: [], modes: [], result: typeinfo.t_i64() },
     ssasem.Contract { name: "__alloc_len", params: [typeinfo.t_i64()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "__heap_alloc_count", params: [], modes: [], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "__stack_left", params: [], modes: [], result: typeinfo.t_i64() },
     ssasem.Contract { name: "__heap_mark", params: [], modes: [], result: typeinfo.t_i64() },
     ssasem.Contract { name: "__heap_release_to", params: [typeinfo.t_i64()], modes: [v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__heap_adopt", params: [typeinfo.t_i64(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_void() },
@@ -8717,8 +8842,8 @@ function load_store_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "__load_ptr", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_usize() },
     ssasem.Contract { name: "__store_u8", params: [typeinfo.t_usize(), typeinfo.t_i32()], modes: [v, v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__str_bytes", params: [typeinfo.t_string(), typeinfo.t_usize()], modes: [b, v], result: typeinfo.t_usize() },
-    ssasem.Contract { name: "__bytes_data", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }], modes: [b], result: typeinfo.t_usize() },
-    ssasem.Contract { name: "__arr_set_len", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }, typeinfo.t_i32()], modes: [b, v], result: typeinfo.t_void() },
+    ssasem.Contract { name: "__bytes_data", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true })], modes: [b], result: typeinfo.t_usize() },
+    ssasem.Contract { name: "__arr_set_len", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), typeinfo.t_i32()], modes: [b, v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__store_i32", params: [typeinfo.t_usize(), typeinfo.t_i32()], modes: [v, v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__store_i64", params: [typeinfo.t_usize(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__store_ptr", params: [typeinfo.t_usize(), typeinfo.t_usize()], modes: [v, v], result: typeinfo.t_void() },
@@ -8767,17 +8892,17 @@ function load_store_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "__port_out8", params: [typeinfo.t_i32(), typeinfo.t_i32()], modes: [v, v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__port_out16", params: [typeinfo.t_i32(), typeinfo.t_i32()], modes: [v, v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__port_out32", params: [typeinfo.t_i32(), typeinfo.t_i32()], modes: [v, v], result: typeinfo.t_void() },
-    ssasem.Contract { name: "__ct_secret", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }], modes: [b], result: typeinfo.t_void() },
-    ssasem.Contract { name: "__ct_public", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }], modes: [b], result: typeinfo.t_void() },
+    ssasem.Contract { name: "__ct_secret", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true })], modes: [b], result: typeinfo.t_void() },
+    ssasem.Contract { name: "__ct_public", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true })], modes: [b], result: typeinfo.t_void() },
   ];
 }
 
 function aes_gcm_contracts(): ssasem.Contract[] {
   let b = ssaunits.borrow_mode();
-  let view: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true };
-  let bytes: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false };
-  let limbs: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.t_i64(), view: true };
-  let slots: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false };
+  let view: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true });
+  let bytes: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false });
+  let limbs: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i64(), view: true });
+  let slots: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false });
   return [
     ssasem.Contract { name: "__bytes_owned", params: [view], modes: [b], result: bytes },
     ssasem.Contract { name: "__bytes_range", params: [view, typeinfo.t_i32(), typeinfo.t_i32()], modes: [b, ssaunits.value_mode(), ssaunits.value_mode()], result: bytes },
@@ -8807,7 +8932,7 @@ function aes_gcm_contracts(): ssasem.Contract[] {
     },
     ssasem.Contract { name: "__chacha20_poly1305_seal_into", params: chacha20_poly1305_params(), modes: chacha20_poly1305_modes(), result: bytes },
     ssasem.Contract { name: "__chacha20_poly1305_open_into", params: chacha20_poly1305_params(), modes: chacha20_poly1305_modes(), result: bytes },
-    ssasem.Contract { name: "__mont_mul", params: [limbs, limbs, limbs], modes: [b, b, b], result: typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false } },
+    ssasem.Contract { name: "__mont_mul", params: [limbs, limbs, limbs], modes: [b, b, b], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false }) },
     ssasem.Contract {
       name: "__scrypt_block_mix", params: [slots, typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32()],
       modes: [ssaunits.counted_mode(), ssaunits.value_mode(), ssaunits.value_mode(), ssaunits.value_mode(), ssaunits.value_mode()], result: slots,
@@ -8816,8 +8941,8 @@ function aes_gcm_contracts(): ssasem.Contract[] {
 }
 
 function aes_gcm_into_params(): typeinfo.Type[] {
-  let view: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true };
-  return [view, view, view, typeinfo.t_u64(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }, typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32()];
+  let view: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true });
+  return [view, view, view, typeinfo.t_u64(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32()];
 }
 
 function aes_gcm_into_modes(): i32[] {
@@ -8827,8 +8952,8 @@ function aes_gcm_into_modes(): i32[] {
 }
 
 function chacha20_poly1305_params(): typeinfo.Type[] {
-  let view: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true };
-  return [view, view, typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }, typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32()];
+  let view: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true });
+  return [view, view, typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32()];
 }
 
 function chacha20_poly1305_modes(): i32[] {
@@ -8842,31 +8967,31 @@ function byte_scan_contracts(): ssasem.Contract[] {
   let value = ssaunits.value_mode();
   return [
     ssasem.Contract { name: "__sum_bytes", params: [typeinfo.t_string()], modes: [lent], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__scale_f64", params: [typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false }, typeinfo.t_f64()], modes: [lent, value], result: typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false } },
-    ssasem.Contract { name: "__outer_mul_f64", params: [typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false }, typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false }], modes: [lent, lent], result: typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false } },
-    ssasem.Contract { name: "__inner_mul_add_f64", params: [typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false }, typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false }, typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_f64()], modes: [lent, lent, value, value, value, value], result: typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false } },
+    ssasem.Contract { name: "__scale_f64", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false }), typeinfo.t_f64()], modes: [lent, value], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false }) },
+    ssasem.Contract { name: "__outer_mul_f64", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false }), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false })], modes: [lent, lent], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false }) },
+    ssasem.Contract { name: "__inner_mul_add_f64", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false }), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false }), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_f64()], modes: [lent, lent, value, value, value, value], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false }) },
     ssasem.Contract { name: "__crc32_cksum", params: [typeinfo.t_i32(), typeinfo.t_string()], modes: [value, lent], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__crc32_cksum_array", params: [typeinfo.t_i32(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }], modes: [value, lent], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__crc32_ieee_array", params: [typeinfo.t_i32(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }], modes: [value, lent], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__crc32_cksum_array", params: [typeinfo.t_i32(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true })], modes: [value, lent], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__crc32_ieee_array", params: [typeinfo.t_i32(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true })], modes: [value, lent], result: typeinfo.t_i32() },
     ssasem.Contract { name: "__ascii_run", params: [typeinfo.t_string(), typeinfo.t_i32()], modes: [lent, value], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__scan_set", params: [typeinfo.t_string(), typeinfo.t_i32(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [lent, value, lent], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__scan_masks", params: [typeinfo.t_string(), typeinfo.t_i32(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [lent, value, lent], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__scan_masks_bytes", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }, typeinfo.t_i32(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [lent, value, lent], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__scan_set_bytes", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }, typeinfo.t_i32(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [lent, value, lent], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__scan_set", params: [typeinfo.t_string(), typeinfo.t_i32(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [lent, value, lent], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__scan_masks", params: [typeinfo.t_string(), typeinfo.t_i32(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [lent, value, lent], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__scan_masks_bytes", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }), typeinfo.t_i32(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [lent, value, lent], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__scan_set_bytes", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }), typeinfo.t_i32(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [lent, value, lent], result: typeinfo.t_i32() },
     ssasem.Contract { name: "__bsd_sum", params: [typeinfo.t_string(), typeinfo.t_i32()], modes: [lent, value], result: typeinfo.t_i32() },
     ssasem.Contract { name: "__str_hash", params: [typeinfo.t_string(), typeinfo.t_i32()], modes: [lent, value], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__count_runs", params: [typeinfo.t_string(), typeinfo.t_i32(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [lent, value, lent], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__count_runs_bytes", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }, typeinfo.t_i32(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [lent, value, lent], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__count_runs", params: [typeinfo.t_string(), typeinfo.t_i32(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [lent, value, lent], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__count_runs_bytes", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), typeinfo.t_i32(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [lent, value, lent], result: typeinfo.t_i32() },
     ssasem.Contract { name: "__count_byte", params: [typeinfo.t_string(), typeinfo.t_i32()], modes: [lent, value], result: typeinfo.t_i32() },
     ssasem.Contract { name: "__memchr", params: [typeinfo.t_string(), typeinfo.t_i32(), typeinfo.t_i32()], modes: [lent, value, value], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__count_byte_bytes", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }, typeinfo.t_i32()], modes: [lent, value], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__count_below_u64", params: [typeinfo.TypeArray { elem: typeinfo.t_u64(), view: false }, typeinfo.t_u64()], modes: [lent, value], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__sum_bytes_array", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }], modes: [lent], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__bsd_sum_bytes", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }, typeinfo.t_i32()], modes: [lent, value], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__memchr_bytes", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }, typeinfo.t_i32(), typeinfo.t_i32()], modes: [lent, value, value], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__rmemchr_bytes", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }, typeinfo.t_i32(), typeinfo.t_i32()], modes: [lent, value, value], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__mismatch_bytes", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }, typeinfo.t_i32(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }, typeinfo.t_i32(), typeinfo.t_i32()], modes: [lent, value, lent, value, value], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__mismatch_bytes_str", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }, typeinfo.t_i32(), typeinfo.t_string(), typeinfo.t_i32(), typeinfo.t_i32()], modes: [lent, value, lent, value, value], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__count_byte_bytes", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), typeinfo.t_i32()], modes: [lent, value], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__count_below_u64", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u64(), view: false }), typeinfo.t_u64()], modes: [lent, value], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__sum_bytes_array", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true })], modes: [lent], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__bsd_sum_bytes", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }), typeinfo.t_i32()], modes: [lent, value], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__memchr_bytes", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }), typeinfo.t_i32(), typeinfo.t_i32()], modes: [lent, value, value], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__rmemchr_bytes", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }), typeinfo.t_i32(), typeinfo.t_i32()], modes: [lent, value, value], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__mismatch_bytes", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }), typeinfo.t_i32(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }), typeinfo.t_i32(), typeinfo.t_i32()], modes: [lent, value, lent, value, value], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__mismatch_bytes_str", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), typeinfo.t_i32(), typeinfo.t_string(), typeinfo.t_i32(), typeinfo.t_i32()], modes: [lent, value, lent, value, value], result: typeinfo.t_i32() },
     ssasem.Contract { name: "__rmemchr", params: [typeinfo.t_string(), typeinfo.t_i32(), typeinfo.t_i32()], modes: [lent, value, value], result: typeinfo.t_i32() },
     ssasem.Contract {
       name: "__mismatch", params: [typeinfo.t_string(), typeinfo.t_i32(), typeinfo.t_string(), typeinfo.t_i32(), typeinfo.t_i32()],
@@ -8882,22 +9007,22 @@ function builder_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "buf_new", params: [typeinfo.t_i32()], modes: handle, result: typeinfo.t_usize() },
     ssasem.Contract { name: "buf_push", params: [typeinfo.t_usize(), typeinfo.t_string()], modes: push, result: typeinfo.t_void() },
     ssasem.Contract { name: "buf_push_range", params: [typeinfo.t_usize(), typeinfo.t_string(), typeinfo.t_i32(), typeinfo.t_i32()], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.value_mode(), ssaunits.value_mode()], result: typeinfo.t_void() },
-    ssasem.Contract { name: "buf_push_bytes_range", params: [typeinfo.t_usize(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }, typeinfo.t_i32(), typeinfo.t_i32()], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.value_mode(), ssaunits.value_mode()], result: typeinfo.t_void() },
-    ssasem.Contract { name: "buf_push_mapped", params: [typeinfo.t_usize(), typeinfo.t_string(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
-    ssasem.Contract { name: "buf_push_bytes_mapped", params: [typeinfo.t_usize(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }, typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
-    ssasem.Contract { name: "buf_push_filtered", params: [typeinfo.t_usize(), typeinfo.t_string(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
-    ssasem.Contract { name: "buf_push_bytes_filtered", params: [typeinfo.t_usize(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }, typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
-    ssasem.Contract { name: "buf_push_expanded", params: [typeinfo.t_usize(), typeinfo.t_string(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
-    ssasem.Contract { name: "buf_push_bytes_expanded", params: [typeinfo.t_usize(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }, typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
+    ssasem.Contract { name: "buf_push_bytes_range", params: [typeinfo.t_usize(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), typeinfo.t_i32(), typeinfo.t_i32()], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.value_mode(), ssaunits.value_mode()], result: typeinfo.t_void() },
+    ssasem.Contract { name: "buf_push_mapped", params: [typeinfo.t_usize(), typeinfo.t_string(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
+    ssasem.Contract { name: "buf_push_bytes_mapped", params: [typeinfo.t_usize(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
+    ssasem.Contract { name: "buf_push_filtered", params: [typeinfo.t_usize(), typeinfo.t_string(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
+    ssasem.Contract { name: "buf_push_bytes_filtered", params: [typeinfo.t_usize(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
+    ssasem.Contract { name: "buf_push_expanded", params: [typeinfo.t_usize(), typeinfo.t_string(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
+    ssasem.Contract { name: "buf_push_bytes_expanded", params: [typeinfo.t_usize(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
     ssasem.Contract { name: "buf_push_byte", params: [typeinfo.t_usize(), typeinfo.t_i32()], modes: [ssaunits.value_mode(), ssaunits.value_mode()], result: typeinfo.t_void() },
     ssasem.Contract { name: "buf_push_u64", params: [typeinfo.t_usize(), typeinfo.t_u64()], modes: [ssaunits.value_mode(), ssaunits.value_mode()], result: typeinfo.t_void() },
     ssasem.Contract { name: "buf_push_decimal", params: [typeinfo.t_usize(), typeinfo.t_u64()], modes: [ssaunits.value_mode(), ssaunits.value_mode()], result: typeinfo.t_void() },
-    ssasem.Contract { name: "buf_push_base64", params: [typeinfo.t_usize(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }, typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.value_mode(), ssaunits.value_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
-    ssasem.Contract { name: "buf_push_base32", params: [typeinfo.t_usize(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }, typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.value_mode(), ssaunits.value_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
-    ssasem.Contract { name: "buf_decode_base32", params: [typeinfo.t_usize(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }, typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.value_mode(), ssaunits.value_mode(), ssaunits.borrow_mode()], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "buf_push_base64", params: [typeinfo.t_usize(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.value_mode(), ssaunits.value_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
+    ssasem.Contract { name: "buf_push_base32", params: [typeinfo.t_usize(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.value_mode(), ssaunits.value_mode(), ssaunits.borrow_mode()], result: typeinfo.t_void() },
+    ssasem.Contract { name: "buf_decode_base32", params: [typeinfo.t_usize(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssaunits.value_mode(), ssaunits.borrow_mode(), ssaunits.value_mode(), ssaunits.value_mode(), ssaunits.borrow_mode()], result: typeinfo.t_i32() },
     ssasem.Contract { name: "buf_len", params: [typeinfo.t_usize()], modes: handle, result: typeinfo.t_i32() },
     ssasem.Contract { name: "buf_take", params: [typeinfo.t_usize()], modes: handle, result: typeinfo.t_string() },
-    ssasem.Contract { name: "buf_take_bytes", params: [typeinfo.t_usize()], modes: handle, result: typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false } },
+    ssasem.Contract { name: "buf_take_bytes", params: [typeinfo.t_usize()], modes: handle, result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }) },
     ssasem.Contract { name: "buf_clear", params: [typeinfo.t_usize()], modes: handle, result: typeinfo.t_void() },
     ssasem.Contract { name: "buf_free", params: [typeinfo.t_usize()], modes: handle, result: typeinfo.t_void() },
   ];
@@ -8909,13 +9034,14 @@ function union_result_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "env", params: [typeinfo.t_string()], modes: path, result: t_option(typeinfo.t_string()) },
     ssasem.Contract { name: "config_get", params: [typeinfo.t_string()], modes: path, result: t_option(typeinfo.t_string()) },
     ssasem.Contract { name: "read_file", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.t_string()) },
-    ssasem.Contract { name: "read_file_bytes", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }) },
-    ssasem.Contract { name: "read_dir", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.TypeArray { elem: typeinfo.t_string(), view: false }) },
-    ssasem.Contract { name: "read_dir_bytes", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.TypeArray { elem: typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }, view: false }) },
-    ssasem.Contract { name: "read_dir_all", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.TypeArray { elem: typeinfo.t_string(), view: false }) },
-    ssasem.Contract { name: "read_dir_ino", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.TypeArray { elem: typeinfo.TypeStruct { name: "DirEntry", args: [] }, view: false }) },
-    ssasem.Contract { name: "read_dir_ino_all", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.TypeArray { elem: typeinfo.TypeStruct { name: "DirEntry", args: [] }, view: false }) },
-    ssasem.Contract { name: "read_dir_ino_bytes", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.TypeArray { elem: typeinfo.TypeStruct { name: "DirEntryBytes", args: [] }, view: false }) },
+    ssasem.Contract { name: "read_file_bytes", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })) },
+    ssasem.Contract { name: "read_dir", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_string(), view: false })) },
+    ssasem.Contract { name: "read_dir_bytes", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), view: false })) },
+    ssasem.Contract { name: "read_dir_all", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_string(), view: false })) },
+    ssasem.Contract { name: "read_dir_ino", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "DirEntry", args: [] }), view: false })) },
+    ssasem.Contract { name: "read_dir_ino_all", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "DirEntry", args: [] }), view: false })) },
+    ssasem.Contract { name: "read_dir_ino_bytes", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "DirEntryBytes", args: [] }), view: false })) },
+    ssasem.Contract { name: "read_dir_ino_all_bytes", params: [typeinfo.t_string()], modes: path, result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "DirEntryBytes", args: [] }), view: false })) },
     ssasem.Contract { name: "stat", params: [typeinfo.t_string()], modes: path, result: t_io_result(t_file_stat()) },
     ssasem.Contract { name: "lstat", params: [typeinfo.t_string()], modes: path, result: t_io_result(t_file_stat()) },
   ];
@@ -8931,7 +9057,7 @@ function outcome_contracts(): ssasem.Contract[] {
   let done = t_io_result(typeinfo.t_void());
   return [
     ssasem.Contract { name: "write_file", params: [typeinfo.t_string(), typeinfo.t_string()], modes: written, result: done },
-    ssasem.Contract { name: "write_file_bytes", params: [typeinfo.t_string(), typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: written, result: done },
+    ssasem.Contract { name: "write_file_bytes", params: [typeinfo.t_string(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: written, result: done },
     ssasem.Contract { name: "write_file_exec", params: [typeinfo.t_string(), typeinfo.t_string()], modes: written, result: done },
     ssasem.Contract { name: "create_dir_all", params: [typeinfo.t_string()], modes: path, result: done },
     ssasem.Contract { name: "remove_dir_all", params: [typeinfo.t_string()], modes: path, result: done },
@@ -8941,11 +9067,11 @@ function outcome_contracts(): ssasem.Contract[] {
 
 function value_contracts(): ssasem.Contract[] {
   let value: i32[] = [ssaunits.value_mode()];
-  let strs: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.t_string(), view: false };
+  let strs: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_string(), view: false });
   return [
     ssasem.Contract { name: "args", params: [], modes: [], result: strs },
     ssasem.Contract { name: "set_args", params: [strs], modes: [ssaunits.borrow_mode()], result: typeinfo.t_void() },
-    ssasem.Contract { name: "random_bytes", params: [typeinfo.t_i32()], modes: value, result: typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false } },
+    ssasem.Contract { name: "random_bytes", params: [typeinfo.t_i32()], modes: value, result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }) },
     ssasem.Contract { name: "random_i32", params: [], modes: [], result: typeinfo.t_i32() },
     ssasem.Contract { name: "now_unix_ms", params: [], modes: [], result: typeinfo.t_i64() },
     ssasem.Contract { name: "now_ns", params: [], modes: [], result: typeinfo.t_i64() },
@@ -8967,8 +9093,8 @@ function string_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "__memchr", params: [typeinfo.t_string(), typeinfo.t_i32(), typeinfo.t_i32()], modes: [ssaunits.borrow_mode(), ssaunits.value_mode(), ssaunits.value_mode()], result: typeinfo.t_i32() },
     ssasem.Contract { name: "write", params: [typeinfo.t_string()], modes: writer, result: typeinfo.t_void() },
     ssasem.Contract { name: "exit", params: [typeinfo.t_i32()], modes: [ssaunits.value_mode()], result: typeinfo.t_void() },
-    ssasem.Contract { name: "string_from_bytes_unchecked", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [ssaunits.counted_mode()], result: typeinfo.t_string() },
-    ssasem.Contract { name: "string_from_bytes_range_unchecked", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }, typeinfo.t_i32(), typeinfo.t_i32()], modes: [ssaunits.borrow_mode(), ssaunits.value_mode(), ssaunits.value_mode()], result: typeinfo.t_string() },
+    ssasem.Contract { name: "string_from_bytes_unchecked", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssaunits.counted_mode()], result: typeinfo.t_string() },
+    ssasem.Contract { name: "string_from_bytes_range_unchecked", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), typeinfo.t_i32(), typeinfo.t_i32()], modes: [ssaunits.borrow_mode(), ssaunits.value_mode(), ssaunits.value_mode()], result: typeinfo.t_string() },
     ssasem.Contract { name: "f64_bits", params: [typeinfo.t_f64()], modes: [ssaunits.value_mode()], result: typeinfo.t_i64() },
     ssasem.Contract { name: "f64_from_bits", params: [typeinfo.t_i64()], modes: [ssaunits.value_mode()], result: typeinfo.t_f64() },
   ];
@@ -10207,12 +10333,12 @@ function outside_names(all: Produced[], mod: parser.Module): string[] {
   return out;
 }
 
-function entry_decl(fd: parser.FuncDecl, mod: parser.Module): boolean {
+function entry_decl(fd: ast.FuncDecl, mod: parser.Module): boolean {
   return parser.decl_named_outside(mod, fd) || fd.import_iface != "";
 }
 
 // A Drop finalizer: the release glue calls it, and no body names it.
-function rooted_method(fd: parser.FuncDecl, mod: parser.Module): boolean {
+function rooted_method(fd: ast.FuncDecl, mod: parser.Module): boolean {
   if (fd.receiver_type == "") {
     return false;
   }
@@ -10263,7 +10389,7 @@ function decl_of(p: Produced, i: i32, ndecls: i32, keys: util.NameIndex): i32 {
   return keys.find(p.key);
 }
 
-function decl_keys(decls: parser.FuncDecl[]): util.NameIndex {
+function decl_keys(decls: ast.FuncDecl[]): util.NameIndex {
   let out: string[] = [];
   for fd in decls {
     out = out.append(parser.decl_key(fd));
@@ -10271,7 +10397,7 @@ function decl_keys(decls: parser.FuncDecl[]): util.NameIndex {
   return util.name_index(out);
 }
 
-function inlinable_decl(fd: parser.FuncDecl): boolean {
+function inlinable_decl(fd: ast.FuncDecl): boolean {
   return !fd.no_inline && !fd.fip && !fd.fbip;
 }
 
@@ -10303,7 +10429,7 @@ function outside_uncalled(p: Produced, name: string, i: i32, mod: parser.Module,
   return fd.receiver_type.len() > 0 && fd.import_iface == "" && !parser.decl_named_outside(mod, fd) && !rooted_method(fd, mod);
 }
 
-function decl_unnamed(fd: parser.FuncDecl, mod: parser.Module): boolean {
+function decl_unnamed(fd: ast.FuncDecl, mod: parser.Module): boolean {
   return fd.receiver_type.len() == 0 && fd.import_iface == "" && !parser.decl_named_outside(mod, fd);
 }
 
@@ -10371,7 +10497,7 @@ function kernel_calls(all: Produced[], names: string[], mod: parser.Module): str
   return out;
 }
 
-function fuse_pipelines(all: Produced[], names: string[], decls: parser.FuncDecl[], sink: i32, passes: PassSwitches): Produced[] {
+function fuse_pipelines(all: Produced[], names: string[], decls: ast.FuncDecl[], sink: i32, passes: PassSwitches): Produced[] {
   let enabled = passes.fusion;
   let report = sink != semarrayreport.off();
   if (!enabled && !report) {
@@ -10543,7 +10669,7 @@ function scale_ndarray_maps(all: Produced[], names: string[], mod: parser.Module
   return result;
 }
 
-function stdlib_names(all: Produced[], names: string[], decls: parser.FuncDecl[], library: string): string[] {
+function stdlib_names(all: Produced[], names: string[], decls: ast.FuncDecl[], library: string): string[] {
   let keys: string[] = [];
   for fd in decls {
     keys = keys.append(parser.decl_key(fd));
@@ -10583,7 +10709,7 @@ function ndarray_open(all: Produced[], names: string[], mod: parser.Module, func
   return open;
 }
 
-pub function dyn_arms(funcs: parser.FuncDecl[], impls: parser.ImplInfo[], method: string, traits: string[]): string[] {
+pub function dyn_arms(funcs: ast.FuncDecl[], impls: parser.ImplInfo[], method: string, traits: string[]): string[] {
   let out: string[] = [];
   for fd in funcs {
     let n = fd.receiver_type.len();

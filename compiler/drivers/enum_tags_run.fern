@@ -1,23 +1,25 @@
+import "../ir";
 import "../irtables";
 import "../parser";
+import "../ast";
 import "../util";
 
-function decl(name: string, owner: string): parser.StructDecl {
-  return parser.StructDecl { name: name, fields: [], type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: owner, must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" };
+function decl(name: string, owner: string): ast.StructDecl {
+  return ast.StructDecl { name: name, fields: [], type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: owner, must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" };
 }
 
-function order(decls: parser.StructDecl[]): string {
+function order(decls: ast.StructDecl[]): string {
   let out = "";
   for i in 0..decls.len() {
     if (i > 0) {
-      out = out + " ";
+      out += " ";
     }
-    out = out + irtables.decl_shape(decls[i]);
+    out += irtables.decl_shape(decls[i]);
   }
   return out;
 }
 
-function gap(decls: parser.StructDecl[]): string {
+function gap(decls: ast.StructDecl[]): string {
   let g = irtables.enum_tag_gap(decls);
   if (g.len() == 0) {
     return "(none)";
@@ -37,6 +39,10 @@ function main(): i32 {
   for s in shapes {
     out = out + s + " -> " + util.i32_to_string(irtables.shape_index(tab, s)) + "\n";
   }
+  out = out + "order kept: [" + irtables.variant_order_fault([ir.op_variant_below("F$Q", 9), ir.op_variant_below("E$C", 3), ir.op_variant_below("X", 5), ir.op_variant_below("E$C", 3)], tab) + "]\n";
+  out = out + "order moved: [" + irtables.variant_order_fault([ir.op_variant_below("E$B", 4), ir.op_variant_below("E$C", 2)], tab) + "]\n";
+  out = out + "order joined: [" + irtables.variant_order_fault([ir.op_variant_below("E$B", 2), ir.op_variant_below("E$C", 2)], tab) + "]\n";
+  out = out + "order lost: [" + irtables.variant_order_fault([ir.op_variant_below("E$Z", 2)], tab) + "]\n";
   let plain = [decl("X", ""), decl("A", "E"), decl("B", "E")];
   out = out + "kept: " + order(irtables.enum_grouped(plain)) + "\n";
   out = out + "builtin gap: " + gap(parser.inject_builtin_enums([])) + "\n";

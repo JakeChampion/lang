@@ -39,7 +39,11 @@ The parts of `s` and the escapes:
 - In a replacement: `&`, `\0` to `\9`, `\L`, `\U`, `\l`, `\u`, `\E` and a
   newline.
 - The escapes `\a`, `\f`, `\n`, `\r`, `\t`, `\v`, `\cX`, `\dNNN`, `\oNNN` and
-  `\xHH` in a regex, a replacement, `y` and a text.
+  `\xHH` in a regex, a replacement, `y` and a text. With `--posix` or
+  POSIXLY_CORRECT, an escape in a bracket expression of a regex stays as it
+  is.
+- The check of the dfa of GNU sed for a bracket such as `[:alpha:]`. Without
+  POSIXLY_CORRECT, the port stops with exit status 4.
 
 The options are `-n`, `-e`, `-f`, `-E` and `-r`, `-s`, `-i[SUFFIX]`,
 `-l N`, `-z`, `-u` and `-b`. The long options `--debug`, `--posix`,
@@ -99,6 +103,21 @@ expression takes two ASCII ends, as in C.UTF-8. On the other targets, GNU
 sed has the regex of gnulib. There an end can be any character, and the
 range holds the code points from one end to the other.
 
+The targets of glibc read the first form of UTF-8 also, as the mbrtowc of
+glibc does. There a character has to 6 bytes, and its code point goes to
+0x7fffffff. A character above U+10FFFF is in no class. The darwin targets
+read the UTF-8 of RFC 3629 only. On each target, a surrogate is no
+character. GNU sed matches such bytes in two steps, and the port does the
+same:
+
+- When a search starts at the first byte, the dfa of GNU sed reads the
+  whole text first. For the dfa, a period is a character of RFC 3629.
+  Thus `s/.b/X/` does not change the line `a`, F4 90 80 80, `b`.
+- Then the regex finds the match. When the regex matches bytes, a period
+  takes each sequence that has the form of a character, to 6 bytes and
+  with the surrogates. Thus `s/./X/g` changes that line to `XXX`. When the
+  regex matches characters, a period takes a character of the libc.
+
 In the C locale each byte is a character. In glibc, a byte above 127 has
 no case. There `\U`, `\L`, `\u` and `\l` change the byte to 255. On
 Darwin, these escapes do not change a byte above 127.
@@ -119,7 +138,24 @@ The two steps disagree only for some characters and ranges. In a UTF-8
 locale, the counterparts leave out U+1C80 to U+1C88. Thus `s/т/X/I` changes
 `ᲄ т` to `X т`, but it does not change `ᲄ`. In the C locale, the dfa reads
 a range before the upper case, so `[a-C]` matches nothing. The port runs
-the dfa step only for a regex that has such a character or range.
+the dfa step only for a regex that has such a character or range, or a
+period.
+
+A regex with the `M` flag also takes the dfa step. GNU sed 4.9 shows the
+step in these cases:
+
+- The dfa decides an address unless it cannot read the pattern. It cannot
+  read a back-reference or a collating element. In a UTF-8 locale it also
+  cannot read a word assertion, `\w`, `\s`, or a bracket expression that
+  needs characters. The dfa reads `` \` `` and `\'` as `^` and `$`. Thus
+  ``sed -n 'N;/\`b/Mp'`` prints the lines `a` and `b`.
+- With `-z`, the regex matches in one part of the pattern space at a time,
+  and a NUL divides two parts. The dfa reads the whole pattern space. Thus
+  `sed -z -n 'N;/b.b/Mp'` prints the pattern space `b`, NUL, `b`.
+- A regex that comes before `-z` on the command line keeps the newline as
+  its anchor. Its dfa rejects a pattern space in which no line matches. A
+  regex that is only `^` or only `$` takes the NUL. A regex of an address
+  takes the NUL after an `s` command with an empty regex uses it.
 
 The regular expressions are the BRE and ERE of GNU sed, with character
 classes and back references. The GNU operators are `\+`, `\?`, `\|`, `\w`,

@@ -10,9 +10,10 @@ import (
 	"time"
 )
 
-const signalDispositionSrc = `function main(): i32 {
-    if (args().len() == 2) { signal_ignore(13); }
-    if (args().len() == 3) { signal_ignore(13); signal_default(13); }
+const signalDispositionSrc = `import "std/signal";
+function main(): i32 {
+    if (args().len() == 2) { signal.ignore(13); }
+    if (args().len() == 3) { signal.ignore(13); signal.default(13); }
     let i: i32 = 0;
     while (i < 200000) {
         print("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
@@ -62,11 +63,12 @@ func TestInterpSignalDisposition(t *testing.T) {
 }
 
 func TestWASMSignalDispositionIsANoOp(t *testing.T) {
-	src := `function main(): i32 {
+	src := `import "std/signal";
+function main(): i32 {
     let n: i32 = 40;
-    signal_ignore(13);
+    signal.ignore(13);
     n = n + 1;
-    signal_default(2);
+    signal.default(2);
     return n + 1;
 }`
 	if got := runWasm(t, src); got != 42 {
@@ -81,9 +83,9 @@ func TestInterpSignalDispositionOutOfRangeDoesNotHang(t *testing.T) {
 	dir := t.TempDir()
 	fern := buildLangBinForInterp(t)
 	for _, sig := range []string{"0 - 1", "0", "65", "99", "1000000"} {
-		for _, fn := range []string{"signal_ignore", "signal_default"} {
+		for _, fn := range []string{"signal.ignore", "signal.default"} {
 			src := filepath.Join(dir, "prog.fern")
-			body := "function main(): i32 { " + fn + "(" + sig + "); return 7; }\n"
+			body := "import \"std/signal\";\nfunction main(): i32 { " + fn + "(" + sig + "); return 7; }\n"
 			if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 				t.Fatalf("write prog.fern: %v", err)
 			}

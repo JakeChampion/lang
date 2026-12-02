@@ -40,19 +40,19 @@ func (g *Generator) declareTrait(b *strings.Builder) {
 	}
 	g.trait = ts
 
-	fmt.Fprintf(b, "trait Tr0 { function t0_m(self: Self, x: i32): i32; "+
-		"function t0_d(self: Self): i32 { return (self.t0_m(%di32) ^ %di32); } }\n", k1, k2)
+	fmt.Fprintf(b, "trait Tr0 { function (self: Self) t0_m(x: i32): i32; "+
+		"function (self: Self) t0_d(): i32 { return (self.t0_m(%di32) ^ %di32); } }\n", k1, k2)
 	prevRet := g.currentReturnType
 	g.currentReturnType = tI32
 	for i, t := range ts.impls {
-		fmt.Fprintf(b, "impl Tr0 for %s { function t0_m(self: Self, x: i32): i32 { return ", g.typeName(t))
+		fmt.Fprintf(b, "impl Tr0 for %s { function (self: Self) t0_m(x: i32): i32 { return ", g.typeName(t))
 		sc := newScope(nil)
 		sc.declare(t, "self")
 		sc.declare(tI32, "x")
 		g.expr(b, sc, tI32, 1)
 		b.WriteString("; }")
 		if ts.overrides[i] {
-			b.WriteString(" function t0_d(self: Self): i32 { return ")
+			b.WriteString(" function (self: Self) t0_d(): i32 { return ")
 			sc := newScope(nil)
 			sc.declare(t, "self")
 			g.expr(b, sc, tI32, 1)
@@ -83,10 +83,10 @@ func (g *Generator) declareTrait(b *strings.Builder) {
 }
 
 func (g *Generator) declareAssocTypeTrait(b *strings.Builder, impls, items []gtype) {
-	b.WriteString("trait Pr0 { type Item; function pr0_get(self: Self): Self::Item; }\n")
+	b.WriteString("trait Pr0 { type Item; function (self: Self) pr0_get(): Self::Item; }\n")
 	prevRet := g.currentReturnType
 	for i, t := range impls {
-		fmt.Fprintf(b, "impl Pr0 for %s { type Item = %s; function pr0_get(self: Self): Self::Item { return ",
+		fmt.Fprintf(b, "impl Pr0 for %s { type Item = %s; function (self: Self) pr0_get(): Self::Item { return ",
 			g.typeName(t), g.typeName(items[i]))
 		g.currentReturnType = items[i]
 		sc := newScope(nil)
@@ -106,11 +106,11 @@ func (g *Generator) declareAssocTypeTrait(b *strings.Builder, impls, items []gty
 }
 
 func (g *Generator) declareGenericTrait(b *strings.Builder, impls []gtype) {
-	b.WriteString("trait Tc0[T] { function tc0_get(self: Self, d: T): T; }\n")
+	b.WriteString("trait Tc0[T] { function (self: Self) tc0_get(d: T): T; }\n")
 	prevRet := g.currentReturnType
 	g.currentReturnType = tI32
 	for _, t := range impls {
-		fmt.Fprintf(b, "impl Tc0[i32] for %s { function tc0_get(self: Self, d: i32): i32 { return ", g.typeName(t))
+		fmt.Fprintf(b, "impl Tc0[i32] for %s { function (self: Self) tc0_get(d: i32): i32 { return ", g.typeName(t))
 		sc := newScope(nil)
 		sc.declare(t, "self")
 		sc.declare(tI32, "d")
@@ -128,7 +128,7 @@ func (g *Generator) declareGenericTrait(b *strings.Builder, impls []gtype) {
 }
 
 func (g *Generator) declareAssocTrait(b *strings.Builder, impls []gtype) {
-	b.WriteString("trait Mk0 { function mk0_new(x: i32): Self; function mk0_v(self: Self): i32; }\n")
+	b.WriteString("trait Mk0 { function mk0_new(x: i32): Self; function (self: Self) mk0_v(): i32; }\n")
 	prevRet := g.currentReturnType
 	for _, t := range impls {
 		fmt.Fprintf(b, "impl Mk0 for %s { function mk0_new(x: i32): Self { return ", g.typeName(t))
@@ -136,7 +136,7 @@ func (g *Generator) declareAssocTrait(b *strings.Builder, impls []gtype) {
 		sc := newScope(nil)
 		sc.declare(tI32, "x")
 		g.expr(b, sc, t, 1)
-		b.WriteString("; } function mk0_v(self: Self): i32 { return ")
+		b.WriteString("; } function (self: Self) mk0_v(): i32 { return ")
 		g.currentReturnType = tI32
 		sc = newScope(nil)
 		sc.declare(t, "self")

@@ -7,8 +7,8 @@ name: Bootstrap
 # compiler/fern.fern with it. The result must compile and run a
 # program before it is installed as bin/fern-selfhost. Nothing here builds or
 # runs bin/fern: this is the demonstration that a checkout reaches a Fern
-# binary without the Go toolchain or the native backends
-# (docs/NATIVE-CONVERGENCE.md §3a precondition 1).
+# binary without the Go toolchain (docs/NATIVE-CONVERGENCE.md §3a
+# precondition 1).
 #
 # `make distcheck` — the compiler stage1 built recompiling the compiler, and
 # the result doing it once more, byte-identical (stage2 == stage3) — runs on
@@ -216,6 +216,7 @@ jobs:
       group: ${{ inputs.publish && 'bootstrap-dispatch-release' || format('bootstrap-called-release-{0}', github.run_id) }}
       cancel-in-progress: true
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     permissions:
       contents: write
     steps:

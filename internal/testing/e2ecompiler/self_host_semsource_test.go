@@ -1030,7 +1030,8 @@ func goldenDiff(want, got string) string {
 		len(w), len(g), at+1, window(w), window(g))
 }
 
-const semsourceRCProgram = `import "core/map";
+const semsourceRCProgram = `import "std/clock";
+import "core/map";
 import "std/string";
 @noinline function pick(k: i32): i32[] {
     let rows: i32[][] = [[1, 2], [3, 4], [5, 6]];
@@ -3499,7 +3500,7 @@ enum MS { One(MV), Two(MV, MV), Zero }
 // the register legs and refuses growth past the floor on wasm, which is the
 // assertion that leak could not pass.
 @noinline function napped(n: i32): i32 {
-    sleep_ns(1000 as i64);
+    clock.sleep_nanos(1000 as i64);
     return n;
 }
 // tick_ns is the fixture's only HOST-builtin caller: a produced callee reaching
@@ -3509,7 +3510,7 @@ enum MS { One(MV), Two(MV, MV), Zero }
 // #9481's unguarded wasm struct-drop fault: nothing else in this program
 // leaves a large word in the low scratch a null box could read as a pointer.
 @noinline function tick_ns(n: i32): i32 {
-    let t: i64 = monotonic_ns();
+    let t: i64 = clock.monotonic_nanos();
     if (t > 0 as i64) { return n; }
     return 0;
 }

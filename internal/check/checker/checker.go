@@ -714,6 +714,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			Variants:     variants,
 			Public:       ud.Public,
 			SourceModule: ud.SourceModule,
+			FromUnion:    true,
 		})
 	}
 	prog.Unions = nil
@@ -941,6 +942,10 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		Result: ast.NumberType{},
 	}
 	c.info.FuncSigs["__heap_bump_bytes"] = &ast.FuncType{
+		Params: []ast.Type{},
+		Result: ast.NumberType{Width: 64, Signed: true},
+	}
+	c.info.FuncSigs["__stack_left"] = &ast.FuncType{
 		Params: []ast.Type{},
 		Result: ast.NumberType{Width: 64, Signed: true},
 	}
@@ -1683,12 +1688,14 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			ast.EnumType{Name: "IoError"},
 		}},
 	}
-	c.info.FuncSigs["read_dir_ino_bytes"] = &ast.FuncType{
-		Params: []ast.Type{ast.StringType{}},
-		Result: ast.EnumType{Name: "Result", Args: []ast.Type{
-			ast.ArrayType{Elem: ast.StructType{Name: "DirEntryBytes"}},
-			ast.EnumType{Name: "IoError"},
-		}},
+	for _, name := range []string{"read_dir_ino_bytes", "read_dir_ino_all_bytes"} {
+		c.info.FuncSigs[name] = &ast.FuncType{
+			Params: []ast.Type{ast.StringType{}},
+			Result: ast.EnumType{Name: "Result", Args: []ast.Type{
+				ast.ArrayType{Elem: ast.StructType{Name: "DirEntryBytes"}},
+				ast.EnumType{Name: "IoError"},
+			}},
+		}
 	}
 	c.info.FuncSigs["stat"] = &ast.FuncType{
 		Params: []ast.Type{ast.StringType{}},
@@ -2641,18 +2648,8 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 				}
 				typeName = rt.Name
 			case ast.ArrayType:
-				if !elemDispatchable(rt.Elem) {
-					c.errfCode(fn.P, "E021", "array-receiver method cannot take a nested array/slice element (%s); make the receiver element-polymorphic (e.g. `(xs: T[])`) or take the array as a plain parameter", fn.Receiver.Type)
-					hoistReceiver(fn)
-					continue
-				}
 				typeName = "Array"
 			case ast.SliceType:
-				if !elemDispatchable(rt.Elem) {
-					c.errfCode(fn.P, "E021", "slice-receiver method cannot take a nested array/slice element (%s); make the receiver element-polymorphic (e.g. `(xs: [T])`) or take the slice as a plain parameter", fn.Receiver.Type)
-					hoistReceiver(fn)
-					continue
-				}
 				typeName = "slice"
 			case ast.TupleType:
 				typeName = ast.TupleNamespace(len(rt.Elems))
@@ -3174,8 +3171,6 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		}
 		c.checkFunction(fn)
 	}
-	c.checkEscapes(prog)
-	c.checkFipFunctions(prog)
 	c.checkNoRCFunctions(prog)
 	c.checkInterruptFunctions(prog)
 	c.checkEarlyFunctions(prog)
@@ -3494,7 +3489,7 @@ func (c *checker) methodDeclConflict(typeName, name, trait string) (int, methodC
 // type: only a first parameter named `self` makes an impl function a method.
 func (c *checker) errAssocOnValue(pos ast.Position, typeName, name string) {
 	t := demangle(typeName)
-	c.errfCode(pos, "E043", "%s.%s is an associated function, not a method: its first parameter is not `self`, so call it as %s.%s(...)", t, name, t, name)
+	c.errfCode(pos, "E043", "%s.%s is an associated function, not a method: it has no receiver, so call it as %s.%s(...)", t, name, t, name)
 }
 
 func (c *checker) errAmbiguousMethod(pos ast.Position, typeName, name string, cands []methodCand) {
@@ -4035,7 +4030,7 @@ func (c *checker) checkDynMethodCall(n *ast.Call, fa *ast.FieldAccess, dt ast.Dy
 	c.checkUnsafeTraitCall(n, fa.Field, tm.Unsafe)
 	if tm.Assoc {
 		c.errfCode(fa.FieldPos, "E021",
-			"%q is an associated function of trait %s, not a method; it has no `self` receiver, so it cannot be called through a `%s` value — call it on a concrete type",
+			"%q is an associated function of trait %s, not a method; it has no receiver, so it cannot be called through a `%s` value — call it on a concrete type",
 			fa.Field, demangle(ownerTrait), dt.String())
 		return nil
 	}
@@ -4079,12 +4074,7 @@ func (c *checker) checkDynMethodCall(n *ast.Call, fa *ast.FieldAccess, dt ast.Dy
 			tm = &resolved
 		}
 	}
-	wantParams := tm.Params
-	if len(wantParams) > 0 {
-		if _, isSelf := wantParams[0].Type.(ast.SelfType); isSelf || wantParams[0].Name == "self" {
-			wantParams = wantParams[1:]
-		}
-	}
+	wantParams := tm.Params[1:]
 	if len(n.Args) != len(wantParams) {
 		c.errfCode(n.P, "E004", "%s", arityMsg(fmt.Sprintf("method %q", fa.Field), len(wantParams), len(n.Args), "argument"))
 		return ast.SubstSelf(tm.Result, dt)
@@ -5960,8 +5950,6 @@ func isScalarBuiltinMethod(mangled string) bool {
 func IsPrimitiveDisplayMethod(name string) bool { return isScalarBuiltinMethod(name) }
 
 type checker struct {
-	// declaredFuncs names each function that the program declares.
-	declaredFuncs map[string]bool
 	// failedExprs holds each expression that has no type because its check
 	// reported an error.
 	failedExprs map[ast.Expr]bool
@@ -6049,18 +6037,13 @@ type checker struct {
 	// consumingTypes names the types with a method that consumes its
 	// receiver. Such a type is a user-defined handle.
 	consumingTypes   map[string]bool
-	callOwnFlags     map[*ast.Call][]bool
 	callOwnResults   map[*ast.Call]bool
 	callValueCallees map[*ast.Call]bool
 	callValueResults map[*ast.Call]ast.Type
 	// onceCalls holds each call of a value of a `once` function type. The
 	// call consumes its callee.
-	onceCalls           map[*ast.Call]bool
-	callCopyTypes       map[string]bool
-	resultCopyParts     map[ast.Expr]bool
-	resultCallbackParts map[ast.Expr]bool
-	scalarArgs          map[ast.Expr]bool
-	valueArgs           map[ast.Expr]bool
+	onceCalls     map[*ast.Call]bool
+	callCopyTypes map[string]bool
 	// handleFreeArgs holds the name arguments whose type cannot hold a handle.
 	handleFreeArgs map[ast.Expr]bool
 
@@ -6088,9 +6071,6 @@ type checker struct {
 	// types are resolved: a struct's own, or a function's own and those its
 	// receiver names.
 	resolvingConsts []string
-
-	capturedVars map[*ast.Var]bool
-	cellStores   []cellStore
 
 	// mutualRecSiblings maps a local function of a cycle to the first function of the cycle.
 	mutualRecSiblings map[string]string
@@ -6142,6 +6122,7 @@ func (c *checker) resolveTypeNames(prog *ast.Program) {
 				c.resolveType(&td.Methods[i].Params[j].Type, mparams, td.Methods[i].P)
 			}
 			c.resolveType(&td.Methods[i].Result, mparams, td.Methods[i].P)
+			c.resolveBoundArgs(td.Methods[i].BoundArgs, mparams, td.Methods[i].P)
 		}
 	}
 	for _, fn := range prog.Funcs {
@@ -6161,6 +6142,7 @@ func (c *checker) resolveTypeNames(prog *ast.Program) {
 			c.resolveType(&fn.Params[i].Type, params, orPos(fn.Params[i].NamePos, fn.P))
 		}
 		c.resolveType(&fn.ReturnType, params, fn.P)
+		c.resolveBoundArgs(fn.BoundArgs, params, fn.P)
 		if fn.Body != nil {
 			c.resolveTypesInBlock(fn.Body, params)
 		}
@@ -6197,12 +6179,12 @@ func (c *checker) resolveTypeNames(prog *ast.Program) {
 		c.resolvingConsts = nil
 	}
 	for _, impl := range prog.Impls {
+		params := typeParamSet(impl.TypeParams)
+		for i := range impl.TraitArgs {
+			c.resolveType(&impl.TraitArgs[i], params, impl.P)
+		}
 		if len(impl.TypeParams) == 0 {
 			continue
-		}
-		params := make(map[string]bool, len(impl.TypeParams))
-		for _, n := range impl.TypeParams {
-			params[n] = true
 		}
 		c.resolvingConsts = impl.ConstParams
 		c.resolveType(&impl.Type, params, impl.P)
@@ -6211,6 +6193,18 @@ func (c *checker) resolveTypeNames(prog *ast.Program) {
 			impl.AssocTypeBindings[name] = bt
 		}
 		c.resolvingConsts = nil
+	}
+}
+
+// resolveBoundArgs resolves the type arguments of each trait bound, as
+// resolveType does for a parameter, so an enum argument is an EnumType.
+func (c *checker) resolveBoundArgs(boundArgs map[string][][]ast.Type, params map[string]bool, pos ast.Position) {
+	for _, lists := range boundArgs {
+		for _, args := range lists {
+			for i := range args {
+				c.resolveType(&args[i], params, pos)
+			}
+		}
 	}
 }
 
@@ -8341,7 +8335,7 @@ func (c *checker) maybeWrapForUnion(dst ast.Type, holder *ast.Expr, srcType ast.
 		return srcType
 	}
 	ed, edOk := c.info.Enums[du.Name]
-	if !edOk {
+	if !edOk || !ed.FromUnion {
 		return srcType
 	}
 	matched := false
@@ -9148,22 +9142,39 @@ func receiverArgParam(fn *ast.FuncDecl, i int) (string, bool) {
 	return pt.Name, ok
 }
 
-func elemDispatchable(elem ast.Type) bool {
-	switch elem.(type) {
-	case ast.ArrayType, ast.SliceType:
+// nestedListReceiver reports a generic method whose receiver is a list of
+// lists, such as `(xss: T[][])`. The element of the receiver at a call is
+// then not a type argument, and the call infers its type parameters from
+// the receiver as it does from each other argument.
+func (c *checker) nestedListReceiver(mangled string) bool {
+	fn, ok := c.info.GenericFuncs[mangled]
+	if !ok || len(fn.Params) == 0 {
 		return false
 	}
-	return true
+	var elem ast.Type
+	switch r := fn.Params[0].Type.(type) {
+	case ast.ArrayType:
+		elem = r.Elem
+	case ast.SliceType:
+		elem = r.Elem
+	}
+	switch elem.(type) {
+	case ast.ArrayType, ast.SliceType:
+		return true
+	}
+	return false
 }
 
-func (c *checker) errArgMismatch(n *ast.Call, i int, recvIsArg0 bool, expected, at ast.Type) {
+// errArgMismatch reports true when the argument is the receiver of a method
+// call. The method then does not apply to the call.
+func (c *checker) errArgMismatch(n *ast.Call, i int, recvIsArg0 bool, expected, at ast.Type) bool {
 	if mentionsUnresolvedQualifier(expected) {
-		return
+		return false
 	}
 	if recvIsArg0 && i == 0 && n.Method != nil {
 		c.errfCode(n.Method.FieldPos, "E043", "no method %q on %s — %q is declared for %s",
 			n.Method.Field, at, n.Method.Field, expected)
-		return
+		return true
 	}
 	num := i + 1
 	if recvIsArg0 {
@@ -9171,6 +9182,7 @@ func (c *checker) errArgMismatch(n *ast.Call, i int, recvIsArg0 bool, expected, 
 	}
 	c.errfCode(n.Args[i].Pos(), "E038", "%s: expected %s, got %s%s",
 		argSubject(n, num), expected, at, assignHint(expected, at))
+	return false
 }
 
 // A type name still spelled `q.T` names a module that was never imported;
@@ -9284,158 +9296,6 @@ func (c *checker) checkUnusedCollectionResult(e ast.Expr) {
 	c.errfCode(call.Method.FieldPos, "E055",
 		"result of `.%s(...)` is unused; assign it back (e.g. `x = x.%s(...)`) — collection operations return a new value, they do not mutate in place (use `let _ = …` to discard intentionally)",
 		call.Method.Field, call.Method.Field)
-}
-
-var fipNonAllocMethods = map[string]bool{"len": true}
-
-var fipNonAllocBuiltins = map[string]bool{
-	"__memchr": true, "__mismatch_bytes": true, "__mismatch_bytes_str": true, "__count_byte_bytes": true, "__count_below_u64": true, "__sum_bytes_array": true, "__bsd_sum_bytes": true, "__memchr_bytes": true, "__rmemchr_bytes": true, "__rmemchr": true, "__ascii_run": true, "__count_byte": true,
-	"__sum_bytes": true, "__scan_set": true, "__scan_masks": true, "__scan_masks_bytes": true, "__scan_set_bytes": true, "__bsd_sum": true, "__str_hash": true, "__count_runs": true, "__count_runs_bytes": true,
-	"__crc32_cksum": true, "__crc32_cksum_array": true, "__crc32_ieee_array": true,
-	"__clz32": true, "__ctz32": true, "__popcount32": true,
-	"__clz64": true, "__ctz64": true, "__popcount64": true, "__mulhi_u64": true,
-	"__ptr_width": true, "__heap_bump_bytes": true, "__heap_alloc_count": true,
-	"monotonic_ns": true,
-	"__f64x2_of":   true, "__f64x2_splat": true, "__f64x2_lane": true,
-	"__f64x2_reverse": true, "__f64x2_swap_halves": true, "__f64x2_zip_lo": true, "__f64x2_zip_hi": true, "__f64x2_lane_bits": true,
-	"__f32x4_reverse": true, "__f32x4_swap_halves": true, "__f32x4_zip_lo": true, "__f32x4_zip_hi": true, "__f32x4_lane_bits": true,
-	"__f64x2_lt": true, "__f64x2_ne": true, "__f64x2_bitmask": true, "__f32x4_bitmask": true,
-}
-
-func (c *checker) checkFipFunctions(prog *ast.Program) {
-	fip := map[string]bool{}
-	fbip := map[string]bool{}
-	declared := map[string]bool{}
-	for _, fn := range prog.Funcs {
-		declared[fn.Name] = true
-		if fn.Fip {
-			fip[fn.Name] = true
-		}
-		if fn.Fbip {
-			fbip[fn.Name] = true
-		}
-	}
-	if len(fip)+len(fbip) == 0 {
-		return
-	}
-	for _, fn := range prog.Funcs {
-		if (!fn.Fip && !fn.Fbip) || fn.Body == nil {
-			continue
-		}
-		kw := "fip"
-		if fn.Fbip {
-			kw = "fbip"
-		}
-		own := map[string]bool{}
-		for _, p := range fn.Params {
-			if p.Own {
-				own[p.Name] = true
-			}
-		}
-		ast.Walk(fn.Body, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.ArrayLit:
-				if x.Const {
-					return false
-				}
-				c.errfCode(x.Pos(), "E053", "`%s` function %q may not allocate (array literal)", kw, fn.Name)
-			case *ast.FString:
-				c.errfCode(x.Pos(), "E053", "`%s` function %q may not allocate (string interpolation)", kw, fn.Name)
-			case *ast.Binary:
-				if x.IsStringConcat {
-					c.errfCode(x.Pos(), "E053", "`%s` function %q may not allocate (string concatenation)", kw, fn.Name)
-				}
-			case *ast.Call:
-				if x.IsVariantCall {
-					return true
-				}
-				if x.Method != nil {
-					if x.Method.Field == "with" && len(x.Args) > 0 && own[fipRootIdent(x.Args[0])] && !fipLinkReadsRoot(x) {
-						return true
-					}
-					if x.Method.Field == "map" && len(x.Args) > 0 && own[fipRootIdent(x.Args[0])] {
-						return true
-					}
-					if !fipNonAllocMethods[x.Method.Field] {
-						c.errfCode(x.Pos(), "E053", "`%s` function %q may not call method %q (not proven allocation-free)", kw, fn.Name, x.Method.Field)
-					}
-					return true
-				}
-				if id, ok := x.Callee.(*ast.Ident); ok {
-					if fipNonAllocBuiltins[id.Name] && !declared[id.Name] {
-						return true
-					}
-					if fn.Fbip {
-						if !fip[id.Name] && !fbip[id.Name] {
-							c.errfCode(x.Pos(), "E053", "`fbip` function %q may only call `fip` or `fbip` functions, not %q", fn.Name, id.Name)
-						}
-					} else if !fip[id.Name] {
-						c.errfCode(x.Pos(), "E053", "`fip` function %q may only call other `fip` functions, not %q", fn.Name, id.Name)
-					}
-					return true
-				}
-				c.errfCode(x.Pos(), "E053", "`%s` function %q may not make an indirect call (not proven allocation-free)", kw, fn.Name)
-			case *ast.Assign:
-				if fipWriteAllocates(x.Target, own) {
-					c.errfCode(x.Pos(), "E053", "`%s` function %q may not write to a non-`own` heap value (triggers a copy-on-write)", kw, fn.Name)
-				}
-			}
-			return true
-		})
-	}
-}
-
-func fipWriteAllocates(target ast.Expr, own map[string]bool) bool {
-	switch t := target.(type) {
-	case *ast.Ident:
-		return false
-	case *ast.Index:
-		return !own[fipRootIdent(t.Array)]
-	case *ast.FieldAccess:
-		return !own[fipRootIdent(t.Target)]
-	}
-	return true
-}
-
-func fipLinkReadsRoot(c *ast.Call) bool {
-	inner, ok := c.Args[0].(*ast.Call)
-	if !ok || inner.Method == nil || inner.Method.Field != "with" {
-		return false
-	}
-	root := fipRootIdent(c.Args[0])
-	for _, a := range c.Args[1:] {
-		mentioned := false
-		ast.Walk(a, func(n ast.Node) bool {
-			if id, ok := n.(*ast.Ident); ok && id.Name == root {
-				mentioned = true
-			}
-			return !mentioned
-		})
-		if mentioned {
-			return true
-		}
-	}
-	return false
-}
-
-func fipRootIdent(e ast.Expr) string {
-	for {
-		switch x := e.(type) {
-		case *ast.Ident:
-			return x.Name
-		case *ast.Index:
-			e = x.Array
-		case *ast.FieldAccess:
-			e = x.Target
-		case *ast.Call:
-			if x.Method == nil || x.Method.Field != "with" || len(x.Args) == 0 {
-				return ""
-			}
-			e = x.Args[0]
-		default:
-			return ""
-		}
-	}
 }
 
 func (c *checker) needCoreMap(pos ast.Position) {
@@ -9789,10 +9649,29 @@ var UnsafeIntrinsics = map[string]bool{
 }
 
 // StdlibOnlyBuiltins maps each builtin only the standard library may name to
-// the std function a program calls instead.
+// the std function a program calls instead. stdlib_only_wrapper in
+// compiler/checker.fern holds the same pairs (TestStdlibOnlyBuiltinsMatchCompiler).
 var StdlibOnlyBuiltins = map[string]string{
 	"random_i32":   "rand.next_i32 from \"std/rand\"",
 	"random_bytes": "rand.bytes from \"std/rand\"",
+	"now_ns":       "clock.unix_nanos from \"std/clock\"",
+	"now_unix_ms":  "clock.unix_millis from \"std/clock\"",
+	"monotonic_ns": "clock.monotonic_nanos from \"std/clock\"",
+
+	"clock_resolution": "clock.resolution_nanos from \"std/clock\"",
+	"clock_set":        "clock.set from \"std/clock\"",
+	"sleep_ms":         "clock.sleep_millis from \"std/clock\"",
+	"sleep_ns":         "clock.sleep_nanos from \"std/clock\"",
+
+	"signal_catch":              "signal.catch from \"std/signal\"",
+	"signal_catch_interrupting": "signal.catch_interrupting from \"std/signal\"",
+	"signal_default":            "signal.default from \"std/signal\"",
+	"signal_disposition":        "signal.disposition from \"std/signal\"",
+	"signal_ignore":             "signal.ignore from \"std/signal\"",
+	"signal_mask":               "signal.block, signal.unblock or signal.set_blocked from \"std/signal\"",
+	"signal_raise":              "signal.raise from \"std/signal\"",
+	"signal_send":               "signal.send from \"std/signal\"",
+	"signal_taken":              "signal.taken from \"std/signal\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {
@@ -9890,23 +9769,9 @@ func (c *checker) checkUnsafeImpls(prog *ast.Program) {
 	}
 }
 
-type cellStore struct {
-	pos      ast.Position
-	name     string
-	decl     *ast.Var
-	declType ast.Type
-	valType  ast.Type
-}
-
 func (c *checker) checkFunction(fn *ast.FuncDecl) {
 	c.current = fn
 	defer func() { c.current = nil }()
-	c.capturedVars = nil
-	c.cellStores = nil
-	defer func() {
-		c.capturedVars = nil
-		c.cellStores = nil
-	}()
 
 	if fn.Body == nil {
 		return
@@ -9957,101 +9822,8 @@ func (c *checker) checkFunction(fn *ast.FuncDecl) {
 	if infer {
 		c.inferReturnType(fn, rets)
 	}
-	c.checkMustConsume(fn)
 	if fn.Body != nil && !isVoidReturn(fn.ReturnType) && !c.funcBodyExits(fn.Body) {
 		c.errfCode(fn.P, "E052", "missing return: %q has return type %s but can fall off the end without returning a value", c.funcDisplayName(fn), fn.ReturnType.String())
-	}
-	c.checkCaptureCycleStores()
-}
-
-func (c *checker) checkCaptureCycleStores() {
-	for _, st := range c.cellStores {
-		if !c.capturedVars[st.decl] {
-			continue
-		}
-		if st.valType == nil {
-			continue
-		}
-		if !c.typeReachesFunc(st.valType, map[string]bool{}) {
-			continue
-		}
-		c.errfCode(st.pos, "E049",
-			"cannot assign a value of type %s to captured %s %q: a captured variable is shared by reference, so storing a value that can reach a closure would close a reference cycle the runtime cannot collect; keep the closure in a variable it does not capture",
-			st.valType, st.declType, st.name)
-	}
-}
-
-func (c *checker) freshLambdaCannotReach(v ast.Expr, decl *ast.Var, s *scope) bool {
-	lam, ok := v.(*ast.Lambda)
-	if !ok {
-		return false
-	}
-	for _, capture := range lam.Captures {
-		if s.lookupVarDecl(capture.Name) == decl {
-			return false
-		}
-		if c.typeReachesFunc(capture.Type, map[string]bool{}) {
-			return false
-		}
-	}
-	return true
-}
-
-func (c *checker) typeHoldsView(t ast.Type, seen map[string]bool) bool {
-	switch v := t.(type) {
-	case ast.StrType, ast.SliceType:
-		return true
-	case ast.ArrayType:
-		return c.typeHoldsView(v.Elem, seen)
-	case ast.TupleType:
-		for _, e := range v.Elems {
-			if c.typeHoldsView(e, seen) {
-				return true
-			}
-		}
-	case ast.StructType:
-		if seen[v.Name] {
-			return false
-		}
-		seen[v.Name] = true
-		for _, a := range v.Args {
-			if c.typeHoldsView(a, seen) {
-				return true
-			}
-		}
-		if sd, ok := c.info.Structs[v.Name]; ok {
-			for _, f := range sd.Fields {
-				if c.typeHoldsView(f.Type, seen) {
-					return true
-				}
-			}
-		}
-	case ast.EnumType:
-		if seen[v.Name] {
-			return false
-		}
-		seen[v.Name] = true
-		for _, a := range v.Args {
-			if c.typeHoldsView(a, seen) {
-				return true
-			}
-		}
-		if ed, ok := c.info.Enums[v.Name]; ok {
-			for _, variant := range ed.Variants {
-				for _, pt := range variant.Payloads {
-					if c.typeHoldsView(pt, seen) {
-						return true
-					}
-				}
-			}
-		}
-	}
-	return false
-}
-
-func (c *checker) captureView(p ast.Position, name string, t ast.Type) {
-	if c.typeHoldsView(t, map[string]bool{}) {
-		c.errfCode(p, "E082", "closure captures %q, which holds a borrowed view: a function value's environment cannot carry a view — copy it into an owned value before the closure (`.to_owned()` on a `str`)", name)
 	}
 }
 
@@ -10064,461 +9836,6 @@ func declArgs(params []string, args []ast.Type) map[string]ast.Type {
 		sub[p] = args[i]
 	}
 	return sub
-}
-
-func (c *checker) typeReachesFunc(t ast.Type, seen map[string]bool) bool {
-	switch v := t.(type) {
-	case nil:
-		return false
-	case *ast.FuncType:
-		return true
-	case ast.DynTraitType, ast.ParamType, ast.SelfType, ast.ProjType:
-		return true
-	case ast.ArrayType:
-		return c.typeReachesFunc(v.Elem, seen)
-	case ast.SliceType:
-		return c.typeReachesFunc(v.Elem, seen)
-	case ast.StreamType:
-		return c.typeReachesFunc(v.Elem, seen)
-	case ast.TupleType:
-		for _, e := range v.Elems {
-			if c.typeReachesFunc(e, seen) {
-				return true
-			}
-		}
-		return false
-	case ast.StructType:
-		if seen[v.Name] {
-			return false
-		}
-		seen[v.Name] = true
-		for _, a := range v.Args {
-			if c.typeReachesFunc(a, seen) {
-				return true
-			}
-		}
-		if sd, ok := c.info.Structs[v.Name]; ok {
-			sub := declArgs(sd.TypeParams, v.Args)
-			for _, f := range sd.Fields {
-				if c.typeReachesFunc(substituteType(f.Type, sub), seen) {
-					return true
-				}
-			}
-		}
-		return false
-	case ast.EnumType:
-		if seen[v.Name] {
-			return false
-		}
-		seen[v.Name] = true
-		for _, a := range v.Args {
-			if c.typeReachesFunc(a, seen) {
-				return true
-			}
-		}
-		if ed, ok := c.info.Enums[v.Name]; ok {
-			sub := declArgs(ed.TypeParams, v.Args)
-			for _, variant := range ed.Variants {
-				for _, pt := range variant.Payloads {
-					if c.typeReachesFunc(substituteType(pt, sub), seen) {
-						return true
-					}
-				}
-			}
-		}
-		return false
-	}
-	return false
-}
-
-func (c *checker) checkEscapes(prog *ast.Program) {
-	c.checkSliceEscapes(prog)
-	c.checkStrEscapes(prog)
-}
-
-type escapeEnv struct {
-	params     map[string]int
-	paramTypes []ast.Type
-	locals     map[string]*ast.Var
-	armViews   map[string]ast.Expr
-	visiting   map[string]bool
-	reassigned map[string]bool
-	// outlives names the locals that a store check leaves out of locals:
-	// their storage lives as long as the target of the store.
-	outlives map[string]bool
-	// places holds the initialiser of each local that is declared once and
-	// never assigned, so that paramPlace can follow it to a parameter.
-	places map[string]ast.Expr
-}
-
-func (c *checker) escapeEnv(fn *ast.FuncDecl) *escapeEnv {
-	if fn.Body == nil {
-		return nil
-	}
-	env := &escapeEnv{
-		params:     map[string]int{},
-		locals:     map[string]*ast.Var{},
-		armViews:   map[string]ast.Expr{},
-		visiting:   map[string]bool{},
-		reassigned: map[string]bool{},
-	}
-	for i, p := range fn.Params {
-		env.params[p.Name] = i
-		env.paramTypes = append(env.paramTypes, p.Type)
-	}
-	for _, v := range c.info.Locals[fn] {
-		env.locals[v.Name] = v
-	}
-	ast.Walk(fn.Body, func(n ast.Node) bool {
-		switch m := n.(type) {
-		case *ast.Assign:
-			if id, ok := m.Target.(*ast.Ident); ok {
-				env.reassigned[id.Name] = true
-			}
-		case *ast.Match:
-			for _, arm := range m.Arms {
-				bindArmViews(m.Tag, arm.Bindings, arm.BindingTypes, env)
-			}
-		case *ast.MatchExpr:
-			for _, arm := range m.Arms {
-				bindArmViews(m.Tag, arm.Bindings, arm.BindingTypes, env)
-			}
-		}
-		return true
-	})
-	env.places = map[string]ast.Expr{}
-	decls := map[string]int{}
-	for _, v := range c.info.Locals[fn] {
-		decls[v.Name]++
-	}
-	for _, v := range c.info.Locals[fn] {
-		if decls[v.Name] == 1 && v.Init != nil && !env.reassigned[v.Name] {
-			env.places[v.Name] = v.Init
-		}
-	}
-	return env
-}
-
-// paramPlace is the parameter that e names: the parameter itself, a field of
-// it at any depth, or a local of env.places bound to such a place.
-func paramPlace(e ast.Expr, env *escapeEnv) (int, bool) {
-	switch x := e.(type) {
-	case *ast.FieldAccess:
-		return paramPlace(x.Target, env)
-	case *ast.Ident:
-		if i, ok := env.params[x.Name]; ok {
-			return i, true
-		}
-		init, ok := env.places[x.Name]
-		if !ok || env.visiting[x.Name] {
-			return 0, false
-		}
-		env.visiting[x.Name] = true
-		defer delete(env.visiting, x.Name)
-		return paramPlace(init, env)
-	}
-	return 0, false
-}
-
-func (c *checker) escapeEnvs(prog *ast.Program, wants func(ast.Type) bool) (map[*ast.FuncDecl]*escapeEnv, []*ast.FuncDecl) {
-	envs := map[*ast.FuncDecl]*escapeEnv{}
-	var order []*ast.FuncDecl
-	for _, fn := range prog.Funcs {
-		if _, dup := envs[fn]; dup || !wants(fn.ReturnType) {
-			continue
-		}
-		env := c.escapeEnv(fn)
-		if env == nil {
-			continue
-		}
-		envs[fn] = env
-		order = append(order, fn)
-	}
-	return envs, order
-}
-
-// params are the parameters whose storage the value views; carried are the
-// aggregate parameters whose own views the value passes on.
-type viewRoots struct {
-	local   bool
-	params  map[int]bool
-	carried map[int]bool
-}
-
-func (r *viewRoots) merge(o viewRoots) {
-	r.local = r.local || o.local
-	for i := range o.params {
-		r.params[i] = true
-	}
-	for i := range o.carried {
-		if r.carried == nil {
-			r.carried = map[int]bool{}
-		}
-		r.carried[i] = true
-	}
-}
-
-func forEachReturn(fn *ast.FuncDecl, f func(*ast.Return)) {
-	ast.Walk(fn.Body, func(n ast.Node) bool {
-		if ret, ok := n.(*ast.Return); ok && ret.Value != nil {
-			f(ret)
-		}
-		return true
-	})
-}
-
-type viewSummary struct {
-	params  map[int]bool
-	carried map[int]bool
-	fresh   bool
-}
-
-func returnViewSummaries(fns []*ast.FuncDecl, rootsOf func(*ast.FuncDecl, ast.Expr, map[string]viewSummary) viewRoots) map[string]viewSummary {
-	sums := map[string]viewSummary{}
-	returns := make([][]*ast.Return, len(fns))
-	for i, fn := range fns {
-		sums[fn.Name] = viewSummary{params: map[int]bool{}, carried: map[int]bool{}}
-		forEachReturn(fn, func(ret *ast.Return) { returns[i] = append(returns[i], ret) })
-	}
-	for changed := true; changed; {
-		changed = false
-		for i, fn := range fns {
-			cur := sums[fn.Name]
-			owned := !isViewReturn(fn.ReturnType)
-			for _, ret := range returns[i] {
-				roots := rootsOf(fn, ret.Value, sums)
-				changed = addFlags(cur.params, roots.params) || changed
-				changed = addFlags(cur.carried, roots.carried) || changed
-				if roots.local && owned && !cur.fresh {
-					cur.fresh = true
-					sums[fn.Name] = cur
-					changed = true
-				}
-			}
-		}
-	}
-	return sums
-}
-
-func addFlags(into, from map[int]bool) bool {
-	added := false
-	for i := range from {
-		if !into[i] {
-			into[i] = true
-			added = true
-		}
-	}
-	return added
-}
-
-func isViewReturn(t ast.Type) bool {
-	switch t.(type) {
-	case ast.SliceType, ast.StrType:
-		return true
-	}
-	return false
-}
-
-// viewLeaf is one kind of view (`[T]` or `str`) the escape analysis follows
-// into an aggregate: the roots of an expression in a slot of that type, and of
-// argument i of a callee whose returned value may view it.
-type viewLeaf struct {
-	is   func(ast.Type) bool
-	slot func(ast.Expr) viewRoots
-	arg  func(callee string, i int, e ast.Expr) viewRoots
-}
-
-func (c *checker) sliceLeaf(env *escapeEnv, sums map[string]viewSummary) viewLeaf {
-	return viewLeaf{
-		is:   func(t ast.Type) bool { _, ok := t.(ast.SliceType); return ok },
-		slot: func(e ast.Expr) viewRoots { return c.sliceViewRoots(e, env, sums) },
-		arg:  func(_ string, _ int, e ast.Expr) viewRoots { return c.sliceSourceRoots(e, env, sums) },
-	}
-}
-
-func (c *checker) strLeaf(env *escapeEnv, sums map[string]viewSummary) viewLeaf {
-	return viewLeaf{
-		is:   func(t ast.Type) bool { _, ok := t.(ast.StrType); return ok },
-		slot: func(e ast.Expr) viewRoots { return c.strViewRoots(e, env, sums) },
-		arg: func(callee string, i int, e ast.Expr) viewRoots {
-			return c.strArgRoots(callee, i, e, env, sums)
-		},
-	}
-}
-
-// aggregateViewRoots finds the roots of every leaf view that a value of type t
-// carries in a struct field, tuple element, array element or variant payload.
-func (c *checker) aggregateViewRoots(expr ast.Expr, t ast.Type, env *escapeEnv, sums map[string]viewSummary, leaf viewLeaf) viewRoots {
-	if leaf.is(t) {
-		return leaf.slot(expr)
-	}
-	if _, isParam := t.(ast.ParamType); isParam {
-		// A type-parameter slot holds a view only through what the caller passed.
-		r := leaf.slot(expr)
-		r.local = false
-		return r
-	}
-	out := viewRoots{params: map[int]bool{}}
-	if !c.holdsViewAggregate(t) {
-		return out
-	}
-	part := func(e ast.Expr, pt ast.Type) {
-		out.merge(c.aggregateViewRoots(e, pt, env, sums, leaf))
-	}
-	switch e := expr.(type) {
-	case *ast.StructLit:
-		c.structLitParts(e, t, part)
-	case *ast.TupleLit:
-		if tt, ok := t.(ast.TupleType); ok && len(tt.Elems) == len(e.Elems) {
-			for i, el := range e.Elems {
-				part(el, tt.Elems[i])
-			}
-		}
-	case *ast.ArrayLit:
-		if at, ok := t.(ast.ArrayType); ok {
-			for _, el := range e.Elems {
-				part(el, at.Elem)
-			}
-		}
-	case *ast.Call:
-		if e.IsVariantCall {
-			c.variantCallParts(e, t, part)
-		} else if !c.containerCallParts(e, t, env, part) {
-			out.merge(c.aggregateCallRoots(e, env, sums, leaf))
-		}
-	case *ast.FieldAccess:
-		out.merge(c.holderViewRoots(e.Target, env, sums, leaf))
-	case *ast.Index:
-		out.merge(c.holderViewRoots(e.Array, env, sums, leaf))
-	case *ast.IfExpr:
-		part(e.Then, t)
-		part(e.Else, t)
-	case *ast.BlockExpr:
-		part(e.Tail, t)
-	case *ast.Ident:
-		if i, ok := env.params[e.Name]; ok {
-			out.carried = map[int]bool{i: true}
-			return out
-		}
-		if v, ok := env.locals[e.Name]; ok && v.Init != nil && !env.visiting[e.Name] {
-			env.visiting[e.Name] = true
-			defer delete(env.visiting, e.Name)
-			part(v.Init, t)
-		}
-	}
-	return out
-}
-
-// projType is the declared type of a parameter or a local, or of a field, a
-// tuple element or an array element reached from one.
-func (c *checker) projType(e ast.Expr, env *escapeEnv) ast.Type {
-	switch x := e.(type) {
-	case *ast.Ident:
-		if i, ok := env.params[x.Name]; ok {
-			return env.paramTypes[i]
-		}
-		if v, ok := env.locals[x.Name]; ok {
-			return v.Type
-		}
-	case *ast.FieldAccess:
-		return c.declaredFieldType(c.projType(x.Target, env), x.Field)
-	case *ast.Index:
-		switch t := c.projType(x.Array, env).(type) {
-		case ast.ArrayType:
-			return t.Elem
-		case ast.SliceType:
-			return t.Elem
-		}
-	}
-	return nil
-}
-
-// holderViewRoots is the roots of every view in the value that a field or an
-// element is read from. The part that is read can hold any of them.
-func (c *checker) holderViewRoots(holder ast.Expr, env *escapeEnv, sums map[string]viewSummary, leaf viewLeaf) viewRoots {
-	t := c.projType(holder, env)
-	if t == nil {
-		return viewRoots{params: map[int]bool{}}
-	}
-	return c.aggregateViewRoots(holder, t, env, sums, leaf)
-}
-
-// partSourceRoots is the storage of a field or an element: the storage that a
-// view part views, and otherwise the storage of the value that holds the part.
-func (c *checker) partSourceRoots(part, holder ast.Expr, env *escapeEnv, sums map[string]viewSummary) viewRoots {
-	if _, isSlice := c.projType(part, env).(ast.SliceType); isSlice {
-		return c.sliceViewRoots(part, env, sums)
-	}
-	return c.sliceSourceRoots(holder, env, sums)
-}
-
-func (c *checker) structLitParts(e *ast.StructLit, t ast.Type, part func(ast.Expr, ast.Type)) {
-	sd, ok := c.info.Structs[e.TypeName]
-	if !ok {
-		return
-	}
-	st, _ := t.(ast.StructType)
-	sub := declArgs(sd.TypeParams, st.Args)
-	for _, fi := range e.Fields {
-		for _, f := range sd.Fields {
-			if f.Name == fi.Name {
-				part(fi.Value, substituteType(f.Type, sub))
-			}
-		}
-	}
-	if e.Base != nil {
-		part(e.Base, t)
-	}
-}
-
-func (c *checker) variantCallParts(e *ast.Call, t ast.Type, part func(ast.Expr, ast.Type)) {
-	id, isIdent := e.Callee.(*ast.Ident)
-	et, isEnum := t.(ast.EnumType)
-	if !isIdent || !isEnum {
-		return
-	}
-	ed, ok := c.info.Enums[et.Name]
-	if !ok {
-		return
-	}
-	sub := declArgs(ed.TypeParams, et.Args)
-	for _, variant := range ed.Variants {
-		if variant.Name != id.Name {
-			continue
-		}
-		for i, a := range e.Args {
-			if i < len(variant.Payloads) {
-				part(a, substituteType(variant.Payloads[i], sub))
-			}
-		}
-	}
-}
-
-func (c *checker) aggregateCallRoots(e *ast.Call, env *escapeEnv, sums map[string]viewSummary, leaf viewLeaf) viewRoots {
-	out := viewRoots{params: map[int]bool{}}
-	id, ok := e.Callee.(*ast.Ident)
-	if !ok {
-		return out
-	}
-	sum := sums[id.Name]
-	for i := range sum.params {
-		if i < len(e.Args) {
-			out.merge(leaf.arg(id.Name, i, e.Args[i]))
-		}
-	}
-	sig := c.info.FuncSigs[id.Name]
-	for i := range sum.carried {
-		if i < len(e.Args) && sig != nil && i < len(sig.Params) {
-			out.merge(c.aggregateViewRoots(e.Args[i], sig.Params[i], env, sums, leaf))
-		}
-	}
-	return out
-}
-
-// holdsViewAggregate reports a type that is not itself a view but may carry
-// one: a view inside it, or a type parameter a view can instantiate.
-func (c *checker) holdsViewAggregate(t ast.Type) bool {
-	return !isViewReturn(t) && (c.typeHoldsView(t, map[string]bool{}) || mentionsTypeParam(t))
 }
 
 // fitsOpen reports whether `open` has a type parameter that nothing in
@@ -10588,412 +9905,6 @@ func mentionsTypeParam(t ast.Type) bool {
 		return slices.ContainsFunc(v.Args, mentionsTypeParam)
 	}
 	return false
-}
-
-const sliceEscapeMsg = "returning a `[T]` slice that views function-local storage: the backing array is reclaimed when %q returns, leaving a dangling view — return an owned array (`T[]`) or slice a parameter instead"
-
-const strEscapeMsg = "returning a `str` view of a function-local string: the backing string is reclaimed when %q returns, leaving a dangling view — return an owned `string` (materialise with .to_owned()) or view a parameter instead"
-
-func (c *checker) checkSliceEscapes(prog *ast.Program) {
-	c.declaredFuncs = make(map[string]bool, len(prog.Funcs))
-	for _, fn := range prog.Funcs {
-		c.declaredFuncs[fn.Name] = true
-	}
-	envs, order := c.escapeEnvs(prog, func(t ast.Type) bool { return true })
-	sums := returnViewSummaries(order, func(fn *ast.FuncDecl, ret ast.Expr, sums map[string]viewSummary) viewRoots {
-		if _, isSlice := fn.ReturnType.(ast.SliceType); isSlice {
-			return c.sliceViewRoots(ret, envs[fn], sums)
-		}
-		if c.holdsViewAggregate(fn.ReturnType) {
-			return c.aggregateViewRoots(ret, fn.ReturnType, envs[fn], sums, c.sliceLeaf(envs[fn], sums))
-		}
-		return viewRoots{params: map[int]bool{}}
-	})
-	for _, fn := range prog.Funcs {
-		env, ok := envs[fn]
-		if !ok {
-			continue
-		}
-		_, isSlice := fn.ReturnType.(ast.SliceType)
-		if !isSlice && !c.holdsViewAggregate(fn.ReturnType) {
-			continue
-		}
-		forEachReturn(fn, func(ret *ast.Return) {
-			if c.aggregateViewRoots(ret.Value, fn.ReturnType, env, sums, c.sliceLeaf(env, sums)).local {
-				c.errfCode(ret.P, "E063", sliceEscapeMsg, fn.Name)
-			}
-		})
-	}
-	for _, fn := range prog.Funcs {
-		if env, ok := envs[fn]; ok {
-			c.checkSliceStores(fn, env, sums)
-		}
-	}
-}
-
-func (c *checker) sliceViewRoots(expr ast.Expr, env *escapeEnv, sums map[string]viewSummary) viewRoots {
-	out := viewRoots{params: map[int]bool{}}
-	switch e := expr.(type) {
-	case *ast.SliceExpr:
-		if e.IsString {
-			return out
-		}
-		out.merge(c.slicedRoots(e, env, sums))
-	case *ast.FieldAccess:
-		out.merge(c.holderViewRoots(e.Target, env, sums, c.sliceLeaf(env, sums)))
-	case *ast.Index:
-		out.merge(c.holderViewRoots(e.Array, env, sums, c.sliceLeaf(env, sums)))
-	case *ast.IfExpr:
-		out.merge(c.sliceViewRoots(e.Then, env, sums))
-		out.merge(c.sliceViewRoots(e.Else, env, sums))
-	case *ast.BlockExpr:
-		out.merge(c.sliceViewRoots(e.Tail, env, sums))
-	case *ast.Call:
-		if id, ok := e.Callee.(*ast.Ident); ok {
-			if id.Name == "__method_string_as_bytes" && len(e.Args) == 1 {
-				return c.bytesSourceRoots(e.Args[0], env, sums)
-			}
-			for i := range sums[id.Name].params {
-				if i < len(e.Args) {
-					out.merge(c.viewArgRoots(id.Name, i, e.Args[i], env, sums))
-				}
-			}
-			sig := c.info.FuncSigs[id.Name]
-			for i := range sums[id.Name].carried {
-				if i < len(e.Args) && sig != nil && i < len(sig.Params) {
-					out.merge(c.aggregateViewRoots(e.Args[i], sig.Params[i], env, sums, c.sliceLeaf(env, sums)))
-				}
-			}
-		}
-	case *ast.Ident:
-		if i, ok := env.params[e.Name]; ok {
-			out.params[i] = true
-			return out
-		}
-		v, ok := env.locals[e.Name]
-		if !ok || v.Init == nil || env.visiting[e.Name] {
-			return out
-		}
-		env.visiting[e.Name] = true
-		defer delete(env.visiting, e.Name)
-		out.merge(c.sliceViewRoots(v.Init, env, sums))
-	}
-	return out
-}
-
-// viewArgRoots is the storage that argument i of callee lends to a view the
-// callee returns: a `string` argument lends its bytes through `as_bytes`.
-func (c *checker) viewArgRoots(callee string, i int, arg ast.Expr, env *escapeEnv, sums map[string]viewSummary) viewRoots {
-	if sig := c.info.FuncSigs[callee]; sig != nil && i < len(sig.Params) {
-		if _, isString := sig.Params[i].(ast.StringType); isString {
-			return c.bytesSourceRoots(arg, env, sums)
-		}
-		if _, isArray := sig.Params[i].(ast.ArrayType); isArray && c.ownedCallResult(arg) {
-			return viewRoots{params: map[int]bool{}, local: true}
-		}
-	}
-	return c.sliceSourceRoots(arg, env, sums)
-}
-
-// bytesSourceRoots is the storage a `string` lends to a view of its bytes. A
-// reassigned local may hold another string by then, so it is left to the flow
-// analysis in semsource.
-func (c *checker) bytesSourceRoots(str ast.Expr, env *escapeEnv, sums map[string]viewSummary) viewRoots {
-	if id, ok := str.(*ast.Ident); ok && env.reassigned[id.Name] {
-		return viewRoots{params: map[int]bool{}}
-	}
-	if c.ownedCallResult(str) {
-		return viewRoots{params: map[int]bool{}, local: true}
-	}
-	return c.stringSourceRoots(str, env, sums)
-}
-
-// ownedCallResult reports storage that a call returns owned, or a part of it:
-// the function that makes the call releases that storage when it returns.
-func (c *checker) ownedCallResult(e ast.Expr) bool {
-	switch v := e.(type) {
-	case *ast.FieldAccess:
-		return c.ownedCallResult(v.Target)
-	case *ast.Index:
-		return c.ownedCallResult(v.Array)
-	case *ast.Call:
-		id, ok := v.Callee.(*ast.Ident)
-		if !ok || id.Name == "__method_string_as_bytes" {
-			return false
-		}
-		sig := c.info.FuncSigs[id.Name]
-		return sig != nil && !isViewReturn(sig.Result)
-	}
-	return false
-}
-
-// slicedRoots is the storage of the source of a slice expression. An owned
-// call result, or a part of it, is storage that the function releases. The
-// result of a builtin is new storage: the analysis has no summary for a builtin.
-func (c *checker) slicedRoots(e *ast.SliceExpr, env *escapeEnv, sums map[string]viewSummary) viewRoots {
-	if !e.SourceIsSlice && c.ownedCallResult(e.Source) {
-		return viewRoots{params: map[int]bool{}, local: true}
-	}
-	out := c.sliceSourceRoots(e.Source, env, sums)
-	call, ok := e.Source.(*ast.Call)
-	if !ok {
-		return out
-	}
-	id, ok := call.Callee.(*ast.Ident)
-	if !ok || id.Name == "__method_string_as_bytes" {
-		return out
-	}
-	_, summarised := sums[id.Name]
-	_, isParam := env.params[id.Name]
-	_, isLocal := env.locals[id.Name]
-	if !summarised && !isParam && !isLocal {
-		out.local = true
-	}
-	return out
-}
-
-func (c *checker) sliceSourceRoots(src ast.Expr, env *escapeEnv, sums map[string]viewSummary) viewRoots {
-	out := viewRoots{params: map[int]bool{}}
-	switch s := src.(type) {
-	case *ast.ArrayLit, *ast.StructLit, *ast.TupleLit:
-		out.local = true
-	case *ast.SliceExpr:
-		if s.IsString {
-			return out
-		}
-		out.merge(c.slicedRoots(s, env, sums))
-	case *ast.FieldAccess:
-		out.merge(c.partSourceRoots(s, s.Target, env, sums))
-	case *ast.Index:
-		out.merge(c.partSourceRoots(s, s.Array, env, sums))
-	case *ast.IfExpr:
-		out.merge(c.sliceSourceRoots(s.Then, env, sums))
-		out.merge(c.sliceSourceRoots(s.Else, env, sums))
-	case *ast.BlockExpr:
-		out.merge(c.sliceSourceRoots(s.Tail, env, sums))
-	case *ast.Call:
-		if id, ok := s.Callee.(*ast.Ident); ok {
-			if id.Name == "__method_string_as_bytes" && len(s.Args) == 1 {
-				return c.bytesSourceRoots(s.Args[0], env, sums)
-			}
-			for i := range sums[id.Name].params {
-				if i < len(s.Args) {
-					out.merge(c.viewArgRoots(id.Name, i, s.Args[i], env, sums))
-				}
-			}
-		}
-	case *ast.Ident:
-		if i, ok := env.params[s.Name]; ok {
-			out.params[i] = true
-			return out
-		}
-		if env.visiting[s.Name] {
-			return out
-		}
-		v, ok := env.locals[s.Name]
-		if !ok {
-			return out
-		}
-		switch v.Type.(type) {
-		case ast.ArrayType, ast.StructType, ast.TupleType:
-			if !namesPlaces(v.Init) || env.reassigned[s.Name] {
-				out.local = true
-				return out
-			}
-			// A local that only names places has the storage of those places.
-			env.visiting[s.Name] = true
-			defer delete(env.visiting, s.Name)
-			out.merge(c.sliceSourceRoots(v.Init, env, sums))
-		case ast.SliceType:
-			if v.Init != nil {
-				env.visiting[s.Name] = true
-				defer delete(env.visiting, s.Name)
-				out.merge(c.sliceViewRoots(v.Init, env, sums))
-			}
-		}
-	}
-	return out
-}
-
-// namesPlaces reports an initialiser that only names places: a name, a field
-// or an element, or a choice between such values.
-func namesPlaces(e ast.Expr) bool {
-	switch x := e.(type) {
-	case *ast.Ident, *ast.FieldAccess, *ast.Index:
-		return true
-	case *ast.IfExpr:
-		return namesPlaces(x.Then) && namesPlaces(x.Else)
-	case *ast.BlockExpr:
-		return len(x.Stmts) == 0 && namesPlaces(x.Tail)
-	}
-	return false
-}
-
-func (c *checker) checkStrEscapes(prog *ast.Program) {
-	envs, order := c.escapeEnvs(prog, func(t ast.Type) bool {
-		switch t.(type) {
-		case ast.StrType, ast.StringType:
-			return true
-		}
-		return c.holdsViewAggregate(t)
-	})
-	sums := returnViewSummaries(order, func(fn *ast.FuncDecl, ret ast.Expr, sums map[string]viewSummary) viewRoots {
-		if _, isString := fn.ReturnType.(ast.StringType); isString {
-			return c.stringSourceRoots(ret, envs[fn], sums)
-		}
-		return c.aggregateViewRoots(ret, fn.ReturnType, envs[fn], sums, c.strLeaf(envs[fn], sums))
-	})
-	for _, fn := range order {
-		if _, isString := fn.ReturnType.(ast.StringType); isString {
-			continue
-		}
-		forEachReturn(fn, func(ret *ast.Return) {
-			if c.aggregateViewRoots(ret.Value, fn.ReturnType, envs[fn], sums, c.strLeaf(envs[fn], sums)).local {
-				c.errfCode(ret.P, "E065", strEscapeMsg, fn.Name)
-			}
-		})
-	}
-}
-
-func bindArmViews(tag ast.Expr, names []string, types []ast.Type, env *escapeEnv) {
-	src := viewedSource(tag, env, map[string]bool{})
-	if src == nil {
-		return
-	}
-	for i, name := range names {
-		if i >= len(types) {
-			break
-		}
-		if _, isStr := types[i].(ast.StrType); isStr {
-			env.armViews[name] = src
-		}
-	}
-}
-
-func viewedSource(e ast.Expr, env *escapeEnv, visiting map[string]bool) ast.Expr {
-	switch x := e.(type) {
-	case *ast.SliceExpr:
-		return x.Source
-	case *ast.Call:
-		if id, ok := x.Callee.(*ast.Ident); ok && id.Name == "slice_unchecked" && len(x.Args) == 3 {
-			return x.Args[0]
-		}
-	case *ast.Ident:
-		if visiting[x.Name] {
-			return nil
-		}
-		if v, ok := env.locals[x.Name]; ok && v.Init != nil {
-			visiting[x.Name] = true
-			defer delete(visiting, x.Name)
-			return viewedSource(v.Init, env, visiting)
-		}
-	}
-	return nil
-}
-
-func (c *checker) stringSourceRoots(expr ast.Expr, env *escapeEnv, sums map[string]viewSummary) viewRoots {
-	out := viewRoots{params: map[int]bool{}}
-	switch e := expr.(type) {
-	case *ast.StringLit:
-		return out
-	case *ast.FieldAccess:
-		if i, ok := paramPlace(e, env); ok {
-			out.params[i] = true
-			return out
-		}
-	case *ast.Ident:
-		if i, ok := paramPlace(e, env); ok {
-			out.params[i] = true
-			return out
-		}
-		if v, ok := env.locals[e.Name]; ok {
-			switch v.Type.(type) {
-			case ast.StringType, ast.StructType:
-				out.local = true
-				return out
-			}
-			if v.Init != nil && !env.visiting[e.Name] {
-				env.visiting[e.Name] = true
-				defer delete(env.visiting, e.Name)
-				return c.stringSourceRoots(v.Init, env, sums)
-			}
-		} else if env.outlives[e.Name] {
-			return out
-		}
-		out.local = true
-		return out
-	case *ast.Call:
-		if id, ok := e.Callee.(*ast.Ident); ok {
-			sum, summarised := sums[id.Name]
-			out.local = !summarised || sum.fresh
-			for i := range sum.params {
-				if i < len(e.Args) {
-					out.merge(c.stringSourceRoots(e.Args[i], env, sums))
-				}
-			}
-			return out
-		}
-	}
-	out.local = true
-	return out
-}
-
-// strArgRoots is the storage that argument i of callee lends to a `str` that
-// the callee returns. A record lends the storage of its fields.
-func (c *checker) strArgRoots(callee string, i int, arg ast.Expr, env *escapeEnv, sums map[string]viewSummary) viewRoots {
-	if sig := c.info.FuncSigs[callee]; sig != nil && i < len(sig.Params) {
-		if _, isRecord := sig.Params[i].(ast.StructType); isRecord {
-			return c.stringSourceRoots(arg, env, sums)
-		}
-	}
-	return c.strViewRoots(arg, env, sums)
-}
-
-func (c *checker) strViewRoots(expr ast.Expr, env *escapeEnv, sums map[string]viewSummary) viewRoots {
-	out := viewRoots{params: map[int]bool{}}
-	switch e := expr.(type) {
-	case *ast.StringLit:
-		return out
-	case *ast.SliceExpr:
-		return out
-	case *ast.Call:
-		if id, ok := e.Callee.(*ast.Ident); ok {
-			if id.Name == "slice_unchecked" && len(e.Args) == 3 {
-				out.merge(c.stringSourceRoots(e.Args[0], env, sums))
-				return out
-			}
-			for i := range sums[id.Name].params {
-				if i < len(e.Args) {
-					out.merge(c.strArgRoots(id.Name, i, e.Args[i], env, sums))
-				}
-			}
-		}
-		return out
-	case *ast.Ident:
-		if src, ok := env.armViews[e.Name]; ok && !env.visiting[e.Name] {
-			env.visiting[e.Name] = true
-			defer delete(env.visiting, e.Name)
-			return c.strViewRoots(src, env, sums)
-		}
-		if i, ok := paramPlace(e, env); ok {
-			out.params[i] = true
-			return out
-		}
-		v, ok := env.locals[e.Name]
-		if !ok || env.visiting[e.Name] {
-			return out
-		}
-		if _, isStr := v.Type.(ast.StrType); isStr && v.Init != nil {
-			env.visiting[e.Name] = true
-			defer delete(env.visiting, e.Name)
-			return c.strViewRoots(v.Init, env, sums)
-		}
-		if _, isString := v.Type.(ast.StringType); isString {
-			out.local = true
-		}
-		return out
-	}
-	return out
 }
 
 func (c *checker) inferReturnType(fn *ast.FuncDecl, rets []ast.Type) {
@@ -11753,7 +10664,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			}
 		}
 	case *ast.ExprStmt:
-		c.checkDiscardedObligation(n.Expr, c.checkExpr(n.Expr, s))
+		c.checkExpr(n.Expr, s)
 		c.checkUnusedCollectionResult(n.Expr)
 	case *ast.Match:
 		c.checkMatch(n, s)
@@ -13665,6 +12576,18 @@ func (c *checker) retagIndexAsTypeArgs(n *ast.Call, s *scope) {
 	if !ok || len(n.TypeArgs) > 0 {
 		return
 	}
+	if fa, ok := ix.Array.(*ast.FieldAccess); ok {
+		// No value is indexed by a type, so a type in the brackets is a
+		// type argument of the method.
+		params := c.typeParamsInScope()
+		if t, ok := c.indexAsType(ix.Idx, params, s); ok {
+			c.resolveType(&t, params, ix.Idx.Pos())
+			n.Callee = fa
+			n.TypeArgs = []ast.Type{t}
+			n.TypeArgsWritten = true
+		}
+		return
+	}
 	fn, ok := ix.Array.(*ast.Ident)
 	if !ok || !c.calleeIsGenericFunc(fn, s) {
 		return
@@ -13805,6 +12728,9 @@ func (c *checker) indexAsType(e ast.Expr, params map[string]bool, s *scope) (ast
 		}
 		if x.Name == "str" {
 			return ast.StrType{}, true
+		}
+		if x.Name == "bool" {
+			return ast.BoolType{}, true
 		}
 		_, isStruct := c.info.Structs[x.Name]
 		_, isEnum := c.info.Enums[x.Name]
@@ -14005,7 +12931,6 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 		if mySiblings[name] != "" {
 			return
 		}
-		c.captureView(fn.P, name, t)
 		captured[name] = t
 		captureOrder = append(captureOrder, name)
 	}
@@ -14029,13 +12954,6 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 		fn.Captures = append(fn.Captures, ast.Param{Name: name, Type: captured[name]})
 	}
 	c.restampLitCaptures(fn.Captures, outer)
-	if fn.ReturnOwn {
-		checked := *fn
-		checked.Params = append(append([]ast.Param(nil), fn.Captures...), fn.Params...)
-		if c.funcResultBorrowsWith(&checked, true) {
-			c.errfCode(fn.Pos(), "E051", "an `own` result must not borrow a closure capture or parameter")
-		}
-	}
 }
 
 // checkConsts type-checks the initializers constfold left in prog.Consts,
@@ -14149,38 +13067,6 @@ func (c *checker) checkExpr(e ast.Expr, s *scope) ast.Type {
 			c.callbackResultCalls[call] = true
 		} else {
 			delete(c.callbackResultCalls, call)
-		}
-	}
-	if definitelyScalar(t) {
-		if c.scalarArgs == nil {
-			c.scalarArgs = map[ast.Expr]bool{}
-		}
-		c.scalarArgs[e] = true
-	} else {
-		delete(c.scalarArgs, e)
-	}
-	if c.current != nil && c.current.ReturnOwn {
-		// Callbacks can lend captured resources, even when their representation
-		// holds no resource handle. Only immutable data has a copy contract.
-		callback, isCallback := t.(*ast.FuncType)
-		callbackCopies := isCallback && (callback.ResultOwn || c.copyableCallResult(callback.Result))
-		if c.copyableCallResult(t) || callbackCopies {
-			if c.resultCopyParts == nil {
-				c.resultCopyParts = map[ast.Expr]bool{}
-			}
-			c.resultCopyParts[e] = true
-		}
-		if c.callbackCanLend(t) {
-			if c.resultCallbackParts == nil {
-				c.resultCallbackParts = map[ast.Expr]bool{}
-			}
-			c.resultCallbackParts[e] = true
-		}
-		if st, ok := t.(ast.StructType); ok && c.valueType(st.Name) && c.valueData(t, map[string]bool{}) {
-			if c.valueArgs == nil {
-				c.valueArgs = map[ast.Expr]bool{}
-			}
-			c.valueArgs[e] = true
 		}
 	}
 	if sl, ok := e.(*ast.StructLit); ok && t != nil {
@@ -14420,10 +13306,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 					if decl := ent.scope.lookupVarDecl(n.Name); decl != nil {
 						c.noteLitIdent(n, t, decl)
-						if c.capturedVars == nil {
-							c.capturedVars = map[*ast.Var]bool{}
-						}
-						c.capturedVars[decl] = true
 					}
 					return t
 				}
@@ -14866,7 +13748,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 								}
 								n.Callee = &ast.Ident{P: fa.P, Name: mangled}
 							} else {
-								c.errfCode(n.P, "E043", "%s.%s is a method; call it on a value (`v.%s(...)`), not on the type — only associated functions (no `self`) use `%s.%s(...)`",
+								c.errfCode(n.P, "E043", "%s.%s is a method; call it on a value (`v.%s(...)`), not on the type — only associated functions (no receiver) use `%s.%s(...)`",
 									demangle(tid.Name), fa.Field, fa.Field, demangle(tid.Name), fa.Field)
 								return nil
 							}
@@ -15169,11 +14051,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = st.Args, true
 					}
-					if at, ok := tt.(ast.ArrayType); ok {
+					nested := c.nestedListReceiver(mangled)
+					if at, ok := tt.(ast.ArrayType); ok && !nested {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = []ast.Type{at.Elem}, true
 					}
-					if sl, ok := tt.(ast.SliceType); ok {
+					if sl, ok := tt.(ast.SliceType); ok && !nested {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = []ast.Type{sl.Elem}, true
 					}
@@ -15278,6 +14161,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		var sub map[string]ast.Type
 		var genericFn *ast.FuncDecl
+		recvRefused := false
 		if id, ok := n.Callee.(*ast.Ident); ok && !c.shadowedGenericCalls[n] {
 			if fn, isGen := c.info.GenericFuncs[id.Name]; isGen {
 				genericFn = fn
@@ -15373,12 +14257,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.callbackValues[n.Callee] = true
 		}
-		if (len(calleeOwnFlags) > 0 || calleeIsValue) && !recvIsArg0 && n.Method == nil {
-			if c.callOwnFlags == nil {
-				c.callOwnFlags = map[*ast.Call][]bool{}
-			}
-			c.callOwnFlags[n] = calleeOwnFlags
-		}
 		type deferredEmptyArg struct {
 			i        int
 			expected ast.Type
@@ -15434,18 +14312,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.expectedType = nil
 			}
 			c.elemHint = nil
-			if st, ok := at.(ast.StructType); ok && c.valueType(st.Name) && c.valueData(at, map[string]bool{}) {
-				if c.valueArgs == nil {
-					c.valueArgs = map[ast.Expr]bool{}
-				}
-				c.valueArgs[n.Args[i]] = true
-			}
-			if definitelyScalar(at) {
-				if c.scalarArgs == nil {
-					c.scalarArgs = map[ast.Expr]bool{}
-				}
-				c.scalarArgs[n.Args[i]] = true
-			}
 			if _, isName := n.Args[i].(*ast.Ident); isName && at != nil && c.holdsNoHandle(at) {
 				if c.handleFreeArgs == nil {
 					c.handleFreeArgs = map[ast.Expr]bool{}
@@ -15490,7 +14356,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				if sub != nil {
 					if id, isName := n.Args[i].(*ast.Ident); isName && len(id.TypeArgs) > 0 && containsParamType(at) {
 					} else if !c.unifyArrayArg(&n.Args[i], expected, at, sub, own) {
-						c.errArgMismatch(n, i, recvIsArg0, substituteType(expected, sub), at)
+						recvRefused = c.errArgMismatch(n, i, recvIsArg0, substituteType(expected, sub), at) || recvRefused
 					}
 				} else if recvWidth {
 				} else if !c.argOK(&n.Args[i], expected, at, own) {
@@ -15583,7 +14449,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				n.TypeArgs = args
 				return c.resolveProj(substituteType(ft.Result, sub))
 			}
-			c.errUninferredParams(n, genericFn, sub)
+			if !recvRefused {
+				c.errUninferredParams(n, genericFn, sub)
+			}
 			return nil
 		}
 		if intrinsic != IntrinsicNone {
@@ -16043,19 +14911,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					"closure passed to `send` parameter %q assigns the captured variable %q: a worker has its own copy, so the write does not reach the variable",
 					pname, id.Name)
 			}
-			if ct, isCap := c.capturedType(id.Name, s); isCap && ast.IsPointerType(ct) {
-				c.errfCode(id.Pos(), "E049",
-					"cannot assign to captured %s %q: a reference-typed closure capture is read-only (it could close a reference cycle); return the new value from the closure instead",
-					ct, id.Name)
-			} else if decl := s.lookupVarDecl(id.Name); decl != nil && lt != nil && ast.IsPointerType(lt) && !c.freshLambdaCannotReach(n.Value, decl, s) {
-				c.cellStores = append(c.cellStores, cellStore{
-					pos:      id.Pos(),
-					name:     id.Name,
-					decl:     decl,
-					declType: lt,
-					valType:  rt,
-				})
-			}
 		}
 		return lt
 	case *ast.Lambda:
@@ -16099,7 +14954,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			case ast.LanesType:
 				c.errfCode(n.P, "E085", "a lambda cannot capture %q of type %s; a lane value lives only in a local, a parameter or a result", name, t)
 			default:
-				c.captureView(n.P, name, t)
 				captured[name] = t
 				captureOrder = append(captureOrder, name)
 			}

@@ -5,6 +5,7 @@ import "std/time";
 import "./lib/gnu";
 import "./lib/timefmt";
 import "std/tz";
+import "std/clock";
 
 function opt_pages(): i32 {
   return 1;
@@ -306,14 +307,14 @@ function (l: Line) space(c: Cfg): Line {
   return Line { ...l, pos: l.pos + 1 };
 }
 
-struct Src { r: Reader, name: string, is_stdin: boolean, open: boolean, buf: u8[], pos: i32, eof: boolean, fatal: boolean, nlat: i32, ffat: i32, mtime: i64, mnsec: i64 }
+struct Src { r: Reader, name: string, is_stdin: boolean, open: boolean, buf: u8[], pos: i32, eof: boolean, fatal: boolean, err: string, nlat: i32, ffat: i32, mtime: i64, mnsec: i64 }
 
 function read_size(): i32 {
   return 65536;
 }
 
 function src_closed(): Src {
-  return Src { r: stdin(), name: "", is_stdin: false, open: false, buf: [], pos: 0, eof: true, fatal: false, nlat: 0 - 1, ffat: 0 - 1, mtime: 0 as i64, mnsec: 0 as i64 };
+  return Src { r: stdin(), name: "", is_stdin: false, open: false, buf: [], pos: 0, eof: true, fatal: false, err: "", nlat: 0 - 1, ffat: 0 - 1, mtime: 0 as i64, mnsec: 0 as i64 };
 }
 
 function src_release(own s: Src): void {
@@ -337,8 +338,7 @@ function src_fill(s: Src): Src {
         },
         Err(_) => {}
       }
-      gnu.error(gnu.quotef(s.name) + ": " + message);
-      return Src { ...s, buf: [], pos: 0, eof: true, fatal: true, nlat: 0 - 1, ffat: 0 - 1 };
+      return Src { ...s, buf: [], pos: 0, eof: true, fatal: true, err: gnu.quotef(if (s.is_stdin) { "standard input" } else { s.name }) + ": " + message, nlat: 0 - 1, ffat: 0 - 1 };
     }
   }
 }
@@ -955,6 +955,11 @@ function merge_eof_number(l: Line, c: Cfg, number: i64, count: i32): Line {
 }
 
 function merge_row_into(out: usize, c: Cfg, rows: Text[], from: i32, count: i32, number: i64, extra_number: boolean, number_tab: boolean): void {
+  merge_cells_into(out, c, rows, from, count, number, extra_number, number_tab);
+  buf_push_byte(out, 10);
+}
+
+function merge_cells_into(out: usize, c: Cfg, rows: Text[], from: i32, count: i32, number: i64, extra_number: boolean, number_tab: boolean): void {
   let l = line_on(out);
   if (c.num_prefix > 0 && count > 0) {
     l = l.to(c.offset, c);
@@ -966,7 +971,6 @@ function merge_row_into(out: usize, c: Cfg, rows: Text[], from: i32, count: i32,
       l = merge_eof_number(l, c, wrap32(number + 1 as i64), count);
     }
   }
-  buf_push_byte(out, 10);
 }
 
 function merge_body_into(out: usize, c: Cfg, rows: Text[], width: i32, row_widths: i32[], terminated: boolean[], extra_numbers: boolean[], number_tabs: boolean[], first_no: i64): i32 {
@@ -1030,12 +1034,12 @@ function page_tail(out: usize, c: Cfg, lines: i32): void {
 struct Job { o: io_buffered.BufWriter, ok: boolean, fatal: boolean }
 
 function now_seconds(): i64 {
-  return now_unix_ms() / (1000 as i64);
+  return clock.unix_millis() / (1000 as i64);
 }
 
-function open_src(c: Cfg, name: string): (Src, boolean) {
+function open_src(c: Cfg, name: string, o: io_buffered.BufWriter): (Src, boolean, io_buffered.BufWriter) {
   if (name == "-") {
-    return (Src { r: stdin(), name: "-", is_stdin: true, open: true, buf: [], pos: 0, eof: false, fatal: false, nlat: 0 - 1, ffat: 0 - 1, mtime: now_seconds(), mnsec: 0 as i64 }, true);
+    return (Src { r: stdin(), name: "-", is_stdin: true, open: true, buf: [], pos: 0, eof: false, fatal: false, err: "", nlat: 0 - 1, ffat: 0 - 1, mtime: now_seconds(), mnsec: 0 as i64 }, true, o);
   }
   let mt = 0 as i64;
   let ns = 0 as i64;
@@ -1048,13 +1052,13 @@ function open_src(c: Cfg, name: string): (Src, boolean) {
   }
   match (open_reader(name)) {
     Ok(r) => {
-      return (Src { r: r, name: name, is_stdin: false, open: true, buf: [], pos: 0, eof: false, fatal: false, nlat: 0 - 1, ffat: 0 - 1, mtime: mt, mnsec: ns }, true);
+      return (Src { r: r, name: name, is_stdin: false, open: true, buf: [], pos: 0, eof: false, fatal: false, err: "", nlat: 0 - 1, ffat: 0 - 1, mtime: mt, mnsec: ns }, true, o);
     },
     Err(e) => {
       if (!c.nowarn) {
-        gnu.error(gnu.quotef(name) + ": " + gnu.io_error_text(e));
+        return (src_closed(), false, gnu.error_out(o, gnu.quotef(name) + ": " + gnu.io_error_text(e)));
       }
-      return (src_closed(), false);
+      return (src_closed(), false, o);
     }
   }
 }
@@ -1085,12 +1089,12 @@ function page_warning(c: Cfg, pages: u64, o0: io_buffered.BufWriter): io_buffere
 }
 
 function run_serial(c: Cfg, name: string, o0: io_buffered.BufWriter, ok0: boolean): Job {
-  let opened: (Src, boolean) = open_src(c, name);
+  let opened: (Src, boolean, io_buffered.BufWriter) = open_src(c, name, o0);
   if (!opened.1) {
-    return Job { o: o0, ok: false, fatal: false };
+    return Job { o: opened.2, ok: false, fatal: false };
   }
   let s = opened.0;
-  let o = o0;
+  let o = opened.2;
   let ok = ok0;
   let paginate = !c.omit_header;
   let cap = rows_per_page(c) * c.columns;
@@ -1115,6 +1119,7 @@ function run_serial(c: Cfg, name: string, o0: io_buffered.BufWriter, ok0: boolea
       let record = src_line(s);
       s = record.src;
       if (s.fatal) {
+        o = gnu.error_out(o, s.err);
         fatal = true;
         break;
       }
@@ -1183,7 +1188,8 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
   let stdin_slot = -1;
   let i = 0;
   while (i < names.len()) {
-    let opened: (Src, boolean) = open_src(c, names[i]);
+    let opened: (Src, boolean, io_buffered.BufWriter) = open_src(c, names[i], o);
+    o = opened.2;
     if (opened.1) {
       if (opened.0.is_stdin && stdin_slot >= 0) {
         slot = slot.append(stdin_slot);
@@ -1240,6 +1246,9 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
     let skipped_numbers = 0;
     let filled = 0;
     let page_ff = false;
+    let read_error = "";
+    let partial = 0;
+    let partial_tab = true;
     let r = 0;
     while (r < rows) {
       let row_width = 0;
@@ -1261,7 +1270,11 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
           full = full.with(col, false);
           srcs = srcs.with(k, got.src);
           if (got.src.fatal) {
+            read_error = got.src.err;
+            partial = cells.len() - filled * width;
+            partial_tab = !c.numbering || first_column || !second_column;
             fatal = true;
+            break;
           } else {
             skipped_numbers += skipped_number(printing, col, got.line, got.ff);
             if (got.line) {
@@ -1323,7 +1336,7 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
       filled += 1;
       r += 1;
     }
-    if (fatal || filled == 0 && !page_ff) {
+    if (!fatal && filled == 0 && !page_ff) {
       break;
     }
     if (filled == rows) {
@@ -1339,6 +1352,19 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
       if (c.has_first_line) {
         line_no = c.first_line as i64;
       }
+    }
+    if (fatal) {
+      // GNU writes each cell when it reads it, so the rows and cells before the error stay.
+      if (printing && (filled > 0 || partial > 0)) {
+        let h = o.handle();
+        page_head(h, c, page, "", now, 0 as i64);
+        merge_body_into(h, c, cells, width, row_widths, terminated, extra_numbers, number_tabs, line_no);
+        if (partial > 0) {
+          merge_cells_into(h, c, cells, filled * width, partial, wrap32(line_no + (filled + number_count) as i64), false, partial_tab);
+        }
+      }
+      o = gnu.error_out(o, read_error);
+      break;
     }
     if (printing) {
       let h = o.handle();

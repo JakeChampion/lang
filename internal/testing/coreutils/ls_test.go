@@ -166,6 +166,7 @@ func lsCases(t *testing.T) []invocation {
 		for _, args := range [][]string{{"-v"}, {"-vr"}, {"-A"}, {"-B"}, {"--zero", "-v"}, {"-av"}, {"-arv", "-I", "a?2"}, {"-v", "--hide=a*"}, {"-Av", "--hide=a*"},
 			{"-l"}, {"-la"}, {"-C"}, {"-x", "-w", "30"}, {"-m"}, {"-q"}, {"-F"}, {"-R"}, {"-U"}, {"-S"}, {"-b"},
 			{"--quoting-style=c"}, {"--quoting-style=shell-escape"}, {"--quoting-style=locale"}, {"--hide=a*", "-C"},
+			{"-f"}, {"-aU"}, {"-fi"}, {"-ai"},
 		} {
 			cases = append(cases, invocation{name: "raw-names" + strings.Join(args, ""), dir: dir, args: args})
 		}

@@ -706,6 +706,22 @@ trap.
 `fern -interp` gets the same stack, being a native program itself, once the
 `fern` running it was built by a compiler with this runtime.
 
+`__stack_left()` gives the bytes between the stack pointer and the guard, as
+an `i64`. It gives -1 where the program does not own its stack: on wasm, in a
+shared object, on a stack that the start code did not map, and in the
+interpreters. The value is different on each target and for each build, so a
+test must not compare it with a fixed number.
+
+The interpreter stops a recursion with `fern: recursion limit` at 500,000
+active calls (`MAX_CALL_DEPTH` in `compiler/interp.fern`). It also stops a
+recursion when `__stack_left()` gives less than 8 MiB (`MIN_STACK_LEFT`). On
+x86-64, one interpreted call of the smallest shape takes about 1.4 KB of the
+stack, so such a recursion stops at the limit on calls. A call in a deeper
+expression takes more stack, so such a recursion stops on the stack first, at
+a number of calls that is different for each build (#18075). On wasm,
+`__stack_left()` gives -1, and only the limit on calls applies.
+`make distcheck` runs a recursion at the limit in the self-built compiler.
+
 ### Tail-call optimisation — every target
 
 The typed lowering turns a self-recursive call in tail position, and a tail

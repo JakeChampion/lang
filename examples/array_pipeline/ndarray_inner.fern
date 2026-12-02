@@ -5,6 +5,7 @@ import "std/result";
 import "std/ndarray";
 import "std/array";
 import "std/string";
+import "std/clock";
 
 function input(rows: i32, columns: i32, bias: i32): ndarray.NdArray[f64] {
   let data: f64[] = [];
@@ -48,7 +49,7 @@ function ordinary_inner(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], init: 
 @noinline
 function run_inner(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], init: f64, mode: i32): ndarray.NdArray[f64] {
   if (mode == 2) {
-    return ndarray.from_flat(array.inner_mul_add_f64(a.to_flat(), b.to_flat(), a.shape()[0], a.shape()[1], b.shape()[1], init), [a.shape()[0], b.shape()[1]]);
+    return ndarray.from_flat(a.to_flat().inner_mul_add(b.to_flat(), a.shape()[0], a.shape()[1], b.shape()[1], init), [a.shape()[0], b.shape()[1]]);
   }
   if (mode == 1) {
     return packed_inner(a, b, init, (x: f64, y: f64): f64 => x * y, (x: f64, y: f64): f64 => x + y);
@@ -120,9 +121,9 @@ function main(): i32 {
   let mark_bytes = __heap_bump_bytes();
   let elapsed = 0i64;
   for _ in 0..rounds {
-    let start = monotonic_ns();
+    let start = clock.monotonic_nanos();
     let out = run_inner(a, b, init, mode);
-    elapsed += monotonic_ns() - start;
+    elapsed += clock.monotonic_nanos() - start;
     if (!correct(out, a, b, init)) {
       return 2;
     }

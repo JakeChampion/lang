@@ -1181,11 +1181,11 @@ function dw_uleb(b: i32[], v: i32): i32[] {
   let more = true;
   while (more) {
     let c = x & 127;
-    x = x >> 7;
+    x >>= 7;
     if (x == 0) {
       more = false;
     } else {
-      c = c | 128;
+      c |= 128;
     }
     out = out.append(c);
   }
@@ -1202,11 +1202,11 @@ function dw_sleb(b: i32[], v: i32): i32[] {
   let more = true;
   while (more) {
     let c = x & 127;
-    x = x >> 7;
+    x >>= 7;
     if (x == 0 && (c & 64) == 0 || x == -1 && (c & 64) != 0) {
       more = false;
     } else {
-      c = c | 128;
+      c |= 128;
     }
     out = out.append(c);
   }

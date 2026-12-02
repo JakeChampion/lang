@@ -8,20 +8,17 @@ import (
 
 const printerAssignmentContract = `import "./printer";
 import "./parser";
+import "./astbuild";
 import "./lexer";
 import "./ast";
 
 function tagged(body: ast.Stmt[], origin: string): ast.Stmt {
-  let form = match (parser.s_if(parser.e_bool(true), body, [])) {
-    ast.StmtIf(value) => value,
-    _ => { exit(90); }
-  };
-  return ast.StmtIf { ...form, origin: origin };
+  return astbuild.s_if_tagged(body, origin);
 }
 
 function format(body: ast.Stmt[]): string {
   let mod = parser.parse_module(lexer.tokenize("function main(): i32 { return 0; }"));
-  let fd = parser.FuncDecl { ...mod.funcs[0], body: body };
+  let fd = ast.FuncDecl { ...mod.funcs[0], body: body };
   return printer.print_module(parser.Module { ...mod, funcs: [fd] });
 }
 
@@ -30,12 +27,12 @@ function unchanged(body: ast.Stmt[]): boolean {
 }
 
 function main(): i32 {
-  let value = parser.e_number("7", "", false);
-  let valid = parser.s_assign("x", value);
-  let ret = parser.s_return(value);
-  let expr = ast.StmtExpr { value: value, op: "", line: 0 };
-  let wrong_name = ast.StmtExpr { value: parser.e_call(parser.e_ident("call"), [value, value]), op: "", line: 0 };
-  let wrong_arity = ast.StmtExpr { value: parser.e_call(parser.e_ident("__set_field"), [value]), op: "", line: 0 };
+  let value = astbuild.e_number("7", "", false);
+  let valid = astbuild.s_assign("x", value);
+  let ret = astbuild.s_return(value);
+  let expr = astbuild.s_expr(value);
+  let wrong_name = astbuild.s_expr(astbuild.e_call(astbuild.e_ident("call"), [value, value]));
+  let wrong_arity = astbuild.s_expr(astbuild.e_call(astbuild.e_ident("__set_field"), [value]));
   if (!unchanged([])) { return 1; }
   if (!unchanged([ret])) { return 2; }
   if (!unchanged([expr])) { return 3; }

@@ -2,6 +2,7 @@ import "std/i32";
 import "std/string";
 import "./lib/gnu";
 import "./lib/signals";
+import "std/signal";
 
 function help_text(): string {
   let out = "";
@@ -221,7 +222,7 @@ function run_send(sig: i32, pids: string[]): i32 {
   for p in pids {
     match (parse_pid(p)) {
       Some(n) => {
-        match (signal_send(n, sig)) {
+        match (signal.send(n, sig)) {
           Ok(_) => {},
           Err(e) => {
             gnu.error(gnu.quote(p) + ": " + gnu.io_error_text(e));

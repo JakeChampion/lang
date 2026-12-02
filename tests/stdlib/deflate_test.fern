@@ -116,6 +116,11 @@ function test_gzip_header_fields(): test.TestOutcome {
   return test.assert_eq(bytes_text(deflate.gunzip(__codec_bytes(hex.decode("1f8b081e000000000003040001020000612e747874006e6f7465006de14bcb494c4f4f4d0100c11f521707000000")), 1024)), "flagged");
 }
 
+// The header of `test_gzip_header_fields` with one bit of its CRC16 changed.
+function test_gzip_header_checksum(): test.TestOutcome {
+  return test.assert_eq(bytes_text(deflate.gunzip(__codec_bytes(hex.decode("1f8b081e000000000003040001020000612e747874006e6f7465006ce14bcb494c4f4f4d0100c11f521707000000")), 1024)), "error: malformed compressed data: a gzip header that does not match its checksum");
+}
+
 function test_gzip_two_members(): test.TestOutcome {
   return test.assert_eq(bytes_text(deflate.gunzip(__codec_bytes(hex.decode("1f8b08000000000000034bcb2c2a2ed10100d7364715060000001f8b08000000000000032b4e4dcecf4b010069111fb606000000")), 1024)), "first,second");
 }
@@ -700,6 +705,7 @@ function main(): i32 {
   r = r.it("consumed stops at the stream's end", test_consumed);
   r = r.it("corpus gzip", test_corpus_gzip);
   r = r.it("gzip header fields", test_gzip_header_fields);
+  r = r.it("gzip header checksum", test_gzip_header_checksum);
   r = r.it("gzip two members", test_gzip_two_members);
   r = r.it("zlib", test_zlib);
   r = r.it("adler32", test_adler32);

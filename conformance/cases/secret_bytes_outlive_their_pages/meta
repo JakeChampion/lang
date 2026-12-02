@@ -1,0 +1,6 @@
+waiver: harness-limit
+reason: a case carries one expected.stdout, and secret pages are defined
+  per target. The Linux, Android and Darwin targets map them. A WASI target
+  has no kernel that maps pages, so secret.new answers Unsupported there and
+  the case has no bytes to keep. TestSecretPagesRefusedOffNativeHosts pins
+  the WASI refusal.

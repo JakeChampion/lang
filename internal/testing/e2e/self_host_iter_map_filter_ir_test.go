@@ -9,11 +9,11 @@ import (
 	"testing"
 )
 
-const iterMapFilterPrelude = `pub trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+const iterMapFilterPrelude = `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 pub struct Range { lo: i32, hi: i32 }
 pub function range(lo: i32, hi: i32): Range { return Range { lo: lo, hi: hi }; }
 impl Iterator[i32] for Range {
-    function next(self: Self): Option[(i32, Self)] {
+    function (self: Self) next(): Option[(i32, Self)] {
         if (self.lo >= self.hi) { return None; }
         return Some((self.lo, Range { lo: self.lo + 1, hi: self.hi }));
     }

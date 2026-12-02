@@ -445,7 +445,7 @@ const (
 
 // MaxCallDepth is the number of Fern calls that can be active at one time.
 // One call takes about 11 KB of the Go stack, so the limit of fern -interp,
-// 1 000 000, is out of reach here.
+// 500 000, is out of reach here.
 const MaxCallDepth = 50000
 
 // tooDeep is the abort of a call at the recursion limit, at the call site.
@@ -868,6 +868,7 @@ func New() *Interp {
 	i.Builtins["random_i32"] = &Builtin{Fn: builtinRandomI32}
 	i.Builtins["__heap_bump_bytes"] = &Builtin{Fn: func(_ *Interp, _ []Value) (Value, error) { return Number(0), nil }}
 	i.Builtins["__heap_alloc_count"] = &Builtin{Fn: func(_ *Interp, _ []Value) (Value, error) { return Number(0), nil }}
+	i.Builtins["__stack_left"] = &Builtin{Fn: func(_ *Interp, _ []Value) (Value, error) { return Number(-1), nil }}
 	ctMark := &Builtin{Fn: func(_ *Interp, _ []Value) (Value, error) { return Void{}, nil }}
 	i.Builtins["__ct_secret"] = ctMark
 	i.Builtins["__ct_public"] = ctMark
@@ -1700,6 +1701,7 @@ func New() *Interp {
 	i.Builtins["read_dir_ino"] = &Builtin{Fn: builtinReadDirIno}
 	i.Builtins["read_dir_ino_bytes"] = &Builtin{Fn: builtinReadDirInoBytes}
 	i.Builtins["read_dir_ino_all"] = &Builtin{Fn: builtinReadDirInoAll}
+	i.Builtins["read_dir_ino_all_bytes"] = &Builtin{Fn: builtinReadDirInoAllBytes}
 	i.Builtins["stat"] = &Builtin{Fn: builtinStat}
 	i.Builtins["lstat"] = &Builtin{Fn: builtinLstat}
 	i.Builtins["access"] = &Builtin{Fn: builtinAccess}
@@ -3492,7 +3494,15 @@ func builtinReadDirInoAll(_ *Interp, args []Value) (Value, error) {
 }
 
 func builtinReadDirInoBytes(_ *Interp, args []Value) (Value, error) {
-	entries, res, err := readDirEntriesMode("read_dir_ino_bytes", true, args, true)
+	return readDirInoBytesLike("read_dir_ino_bytes", true, args)
+}
+
+func builtinReadDirInoAllBytes(_ *Interp, args []Value) (Value, error) {
+	return readDirInoBytesLike("read_dir_ino_all_bytes", false, args)
+}
+
+func readDirInoBytesLike(name string, skipDots bool, args []Value) (Value, error) {
+	entries, res, err := readDirEntriesMode(name, skipDots, args, true)
 	if entries == nil {
 		return res, err
 	}

@@ -417,25 +417,25 @@ pub function map_expr(e: ast.Expr, visit: (ast.Expr) => ast.Expr): ast.Expr {
 pub function map_stmt(st: ast.Stmt, visit: (ast.Expr) => ast.Expr): ast.Stmt {
   match (st) {
     ast.StmtVar(v) => {
-      return ast.StmtVar { ...v, init: map_expr(v.init, visit) };
+      return ast.StmtVar(ast.StmtVar { ...v, init: map_expr(v.init, visit) });
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn { ...r, value: map_expr(r.value, visit) };
+      return ast.StmtReturn(ast.StmtReturn { ...r, value: map_expr(r.value, visit) });
     },
     ast.StmtExpr(x) => {
-      return ast.StmtExpr { ...x, value: map_expr(x.value, visit) };
+      return ast.StmtExpr(ast.StmtExpr { ...x, value: map_expr(x.value, visit) });
     },
     ast.StmtAssign(a) => {
-      return ast.StmtAssign { ...a, value: map_expr(a.value, visit) };
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: map_expr(a.value, visit) });
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf { ...f, cond: map_expr(f.cond, visit), then_body: map_stmts(f.then_body, visit), else_body: map_stmts(f.else_body, visit) };
+      return ast.StmtIf(ast.StmtIf { ...f, cond: map_expr(f.cond, visit), then_body: map_stmts(f.then_body, visit), else_body: map_stmts(f.else_body, visit) });
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { ...w, cond: map_expr(w.cond, visit), body: map_stmts(w.body, visit) };
+      return ast.StmtWhile(ast.StmtWhile { ...w, cond: map_expr(w.cond, visit), body: map_stmts(w.body, visit) });
     },
     ast.StmtFor(fo) => {
-      return ast.StmtFor { ...fo, iter: map_expr(fo.iter, visit), body: map_stmts(fo.body, visit) };
+      return ast.StmtFor(ast.StmtFor { ...fo, iter: map_expr(fo.iter, visit), body: map_stmts(fo.body, visit) });
     },
     ast.StmtMatch(mt) => {
       let arms: ast.MatchArm[] = [];
@@ -447,10 +447,10 @@ pub function map_stmt(st: ast.Stmt, visit: (ast.Expr) => ast.Expr): ast.Stmt {
         let pattern = map_pattern(arm.pattern, visit);
         arms = arms.append(ast.MatchArm { ...arm, pattern: pattern, body: map_stmts(arm.body, visit), guard: g });
       }
-      return ast.StmtMatch { ...mt, scrutinee: map_expr(mt.scrutinee, visit), arms: arms };
+      return ast.StmtMatch(ast.StmtMatch { ...mt, scrutinee: map_expr(mt.scrutinee, visit), arms: arms });
     },
     ast.StmtDefer(d) => {
-      return ast.StmtDefer { ...d, action: map_stmt(d.action, visit) };
+      return ast.StmtDefer(ast.StmtDefer { ...d, action: map_stmt(d.action, visit) });
     },
     ast.StmtBreak(_) => {
       return st;
@@ -653,7 +653,7 @@ pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) =
       a = ia;
       changed = ih;
       if (changed) {
-        out = ast.StmtVar { ...v, init: ie };
+        out = ast.StmtVar(ast.StmtVar { ...v, init: ie });
       }
     },
     ast.StmtReturn(rt) => {
@@ -661,7 +661,7 @@ pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) =
       a = vla;
       changed = vlh;
       if (changed) {
-        out = ast.StmtReturn { ...rt, value: ve };
+        out = ast.StmtReturn(ast.StmtReturn { ...rt, value: ve });
       }
     },
     ast.StmtExpr(x) => {
@@ -669,7 +669,7 @@ pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) =
       a = vla;
       changed = vlh;
       if (changed) {
-        out = ast.StmtExpr { ...x, value: ve };
+        out = ast.StmtExpr(ast.StmtExpr { ...x, value: ve });
       }
     },
     ast.StmtAssign(asg) => {
@@ -677,7 +677,7 @@ pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) =
       a = vla;
       changed = vlh;
       if (changed) {
-        out = ast.StmtAssign { ...asg, value: ve };
+        out = ast.StmtAssign(ast.StmtAssign { ...asg, value: ve });
       }
     },
     ast.StmtIf(f) => {
@@ -687,7 +687,7 @@ pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) =
       a = ea;
       changed = ch || th || eh;
       if (changed) {
-        out = ast.StmtIf { ...f, cond: ce, then_body: tb, else_body: eb };
+        out = ast.StmtIf(ast.StmtIf { ...f, cond: ce, then_body: tb, else_body: eb });
       }
     },
     ast.StmtWhile(w) => {
@@ -696,7 +696,7 @@ pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) =
       a = wa;
       changed = ch || wh;
       if (changed) {
-        out = ast.StmtWhile { ...w, cond: ce, body: wb };
+        out = ast.StmtWhile(ast.StmtWhile { ...w, cond: ce, body: wb });
       }
     },
     ast.StmtFor(fo) => {
@@ -705,7 +705,7 @@ pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) =
       a = fba;
       changed = ih || fbh;
       if (changed) {
-        out = ast.StmtFor { ...fo, iter: ie, body: fb };
+        out = ast.StmtFor(ast.StmtFor { ...fo, iter: ie, body: fb });
       }
     },
     ast.StmtMatch(mt) => {
@@ -730,7 +730,7 @@ pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) =
         arms = arms.append(ast.MatchArm { ...arm, pattern: pattern, body: ab, guard: g });
       }
       if (changed) {
-        out = ast.StmtMatch { ...mt, scrutinee: se, arms: arms };
+        out = ast.StmtMatch(ast.StmtMatch { ...mt, scrutinee: se, arms: arms });
       }
     },
     ast.StmtDefer(d) => {
@@ -738,7 +738,7 @@ pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) =
       a = da;
       changed = dh;
       if (changed) {
-        out = ast.StmtDefer { ...d, action: de };
+        out = ast.StmtDefer(ast.StmtDefer { ...d, action: de });
       }
     },
     _ => {}
@@ -805,23 +805,23 @@ function splice_own(stmts: ast.Stmt[], visit: (ast.Stmt) => ast.Stmt[]): ast.Stm
 function splice_own_children(st: ast.Stmt, visit: (ast.Stmt) => ast.Stmt[]): ast.Stmt {
   match (st) {
     ast.StmtIf(f) => {
-      return ast.StmtIf { ...f, then_body: splice_own(f.then_body, visit), else_body: splice_own(f.else_body, visit) };
+      return ast.StmtIf(ast.StmtIf { ...f, then_body: splice_own(f.then_body, visit), else_body: splice_own(f.else_body, visit) });
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { ...w, body: splice_own(w.body, visit) };
+      return ast.StmtWhile(ast.StmtWhile { ...w, body: splice_own(w.body, visit) });
     },
     ast.StmtFor(fo) => {
-      return ast.StmtFor { ...fo, body: splice_own(fo.body, visit) };
+      return ast.StmtFor(ast.StmtFor { ...fo, body: splice_own(fo.body, visit) });
     },
     ast.StmtMatch(mt) => {
       let arms: ast.MatchArm[] = [];
       for arm in mt.arms {
         arms = arms.append(ast.MatchArm { ...arm, body: splice_own(arm.body, visit) });
       }
-      return ast.StmtMatch { ...mt, arms: arms };
+      return ast.StmtMatch(ast.StmtMatch { ...mt, arms: arms });
     },
     ast.StmtDefer(d) => {
-      return ast.StmtDefer { ...d, action: splice_own_children(d.action, visit) };
+      return ast.StmtDefer(ast.StmtDefer { ...d, action: splice_own_children(d.action, visit) });
     },
     _ => {
       return st;
@@ -1153,7 +1153,7 @@ function map_pattern_where[T](p: ast.Pattern, acc: T, changed: boolean, visit_st
   let (le, la, lh) = map_expr_where(lp.lit, acc, visit_stmt, visit, applies);
   let (he, ha, hh) = map_expr_where(lp.range_hi, la, visit_stmt, visit, applies);
   if (lh || hh) {
-    return (ast.PatLiteral { ...lp, lit: le, range_hi: he }, ha, true);
+    return (ast.PatLiteral(ast.PatLiteral { ...lp, lit: le, range_hi: he }), ha, true);
   }
   return (p, ha, changed);
 }
@@ -1163,7 +1163,7 @@ pub function map_pattern(p: ast.Pattern, visit: (ast.Expr) => ast.Expr): ast.Pat
   let ast.PatLiteral(lp) = p else {
     return p;
   };
-  return ast.PatLiteral { ...lp, lit: map_expr(lp.lit, visit), range_hi: map_expr(lp.range_hi, visit) };
+  return ast.PatLiteral(ast.PatLiteral { ...lp, lit: map_expr(lp.lit, visit), range_hi: map_expr(lp.range_hi, visit) });
 }
 
 pub function scalar_pattern_binders(p: ast.Pattern): string[] {
@@ -1176,7 +1176,7 @@ pub function scalar_pattern_binders(p: ast.Pattern): string[] {
         return append_bound_name([pv.type_name], pv.at_binding);
       }
     },
-    ast.PatWildcard(_) => {}
+    ast.PatWildcard => {}
   }
   return [];
 }
@@ -1214,7 +1214,7 @@ pub function pattern_binders(p: ast.Pattern, own acc: string[]): string[] {
       }
       return acc;
     },
-    ast.PatWildcard(_) => {
+    ast.PatWildcard => {
       return acc;
     }
   }
@@ -1492,7 +1492,7 @@ function cs_pattern(p: ast.Pattern, c: ConstSubst): ast.Pattern {
   let ast.PatLiteral(lp) = p else {
     return p;
   };
-  return ast.PatLiteral { ...lp, lit: cs_expr(lp.lit, c), range_hi: cs_expr(lp.range_hi, c) };
+  return ast.PatLiteral(ast.PatLiteral { ...lp, lit: cs_expr(lp.lit, c), range_hi: cs_expr(lp.range_hi, c) });
 }
 
 function cs_expr(e: ast.Expr, c: ConstSubst): ast.Expr {
@@ -1592,16 +1592,16 @@ function cs_stmt_at(st: ast.Stmt, c: ConstSubst): (ast.Stmt, ConstSubst, boolean
       if (ast.var_binds_itself(v)) {
         before = cs_bind(before, ast.append_var_names([], v));
       }
-      return (ast.StmtVar { ...v, init: cs_expr(v.init, before) }, cs_bind(c, ast.append_var_names([], v)), true);
+      return (ast.StmtVar(ast.StmtVar { ...v, init: cs_expr(v.init, before) }), cs_bind(c, ast.append_var_names([], v)), true);
     },
     ast.StmtIf(f) => {
-      return (ast.StmtIf { ...f, cond: cs_expr(f.cond, c), then_body: cs_body(f.then_body, c), else_body: cs_body(f.else_body, c) }, c, true);
+      return (ast.StmtIf(ast.StmtIf { ...f, cond: cs_expr(f.cond, c), then_body: cs_body(f.then_body, c), else_body: cs_body(f.else_body, c) }), c, true);
     },
     ast.StmtWhile(w) => {
-      return (ast.StmtWhile { ...w, cond: cs_expr(w.cond, c), body: cs_body(w.body, c) }, c, true);
+      return (ast.StmtWhile(ast.StmtWhile { ...w, cond: cs_expr(w.cond, c), body: cs_body(w.body, c) }), c, true);
     },
     ast.StmtFor(f) => {
-      return (ast.StmtFor { ...f, iter: cs_expr(f.iter, c), body: cs_body(f.body, cs_bind(c, ast.append_for_names([], f))) }, c, true);
+      return (ast.StmtFor(ast.StmtFor { ...f, iter: cs_expr(f.iter, c), body: cs_body(f.body, cs_bind(c, ast.append_for_names([], f))) }), c, true);
     },
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];
@@ -1615,11 +1615,11 @@ function cs_stmt_at(st: ast.Stmt, c: ConstSubst): (ast.Stmt, ConstSubst, boolean
         }
         arms = arms.append(ast.MatchArm { ...arm, pattern: pattern, guard: guard, body: cs_body(arm.body, inner) });
       }
-      return (ast.StmtMatch { ...m, scrutinee: cs_expr(m.scrutinee, c), arms: arms }, c, true);
+      return (ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: cs_expr(m.scrutinee, c), arms: arms }), c, true);
     },
     ast.StmtDefer(d) => {
       let (action, tail, handled) = map_stmt_where(d.action, c, cs_stmt_at, cs_expr_at, descend_all);
-      return (ast.StmtDefer { ...d, action: action }, c, true);
+      return (ast.StmtDefer(ast.StmtDefer { ...d, action: action }), c, true);
     },
     _ => {
       return (st, c, false);

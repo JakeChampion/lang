@@ -1,3 +1,4 @@
+import "std/errno";
 import "../coreutils/lib/gnu";
 import "diff";
 
@@ -234,7 +235,7 @@ function spawn_diff(prog: string, argv: string[]): u8[] {
     exit(if (rc == 2) { 127 } else { 126 });
   }
   if (pid < 0) {
-    fatal("fork: " + gnu.exec_errno_text(-pid));
+    fatal("fork: " + errno.text(-pid));
   }
   p.w.close();
   let h = buf_new(65536);
@@ -602,7 +603,12 @@ function flush(o: Out): void {
   }
   let bytes = buf_take_bytes(o.buf);
   if let Err(e) = stdout().write_bytes(bytes) {
-    gnu.error("standard output: " + gnu.io_error_text(e));
+    // GNU diff3 names standard output only when stdio first writes at the close.
+    if (bytes.len() > gnu.stdio_new().cap) {
+      gnu.error("write failed");
+    } else {
+      gnu.error("standard output: " + gnu.io_error_text(e));
+    }
     exit(EXIT_TROUBLE);
   }
 }
@@ -857,6 +863,7 @@ function flush_source(o: Out, src: u8[], from: i32, to: i32): void {
 }
 
 function main(): i32 {
+  gnu.open_std_streams(EXIT_TROUBLE);
   let argv = args();
   let parsed = parse(argv);
   let cfg = parsed.0;

@@ -116,7 +116,7 @@ function hex_escape(cp: i32, digits: i32, prefix: string): string {
   for i in 0..digits {
     let d = value & 15;
     out = slice_unchecked(hex, d, d + 1) + out;
-    value = value >> 4;
+    value >>= 4;
   }
   return prefix + out;
 }

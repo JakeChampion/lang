@@ -17,16 +17,16 @@ let records: semrecords.Record[] = [];
 let enums: semrecords.Enum[] = [];
 let calls: ssasem.Contract[] = [];
 let anchors: ssasem.Anchor[] = [];
-let i32t: typeinfo.Type = typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false };
-let i64t: typeinfo.Type = typeinfo.TypeI32 { width: 64, unsigned: false, is_char: false, polymorphic: false };
-let bt: typeinfo.Type = typeinfo.TypeBool { tag: 0 };
-let st: typeinfo.Type = typeinfo.TypeString { tag: 0 };
-let view: typeinfo.Type = typeinfo.TypeString { tag: 1 };
-let sa: typeinfo.Type = typeinfo.TypeArray { elem: st, view: false };
-let saa: typeinfo.Type = typeinfo.TypeArray { elem: sa, view: false };
-let root: typeinfo.Type = typeinfo.TypeTuple { elements: [saa, bt] };
-let ia: typeinfo.Type = typeinfo.TypeArray { elem: i32t, view: false };
-let pair: typeinfo.Type = typeinfo.TypeTuple { elements: [st, i32t] };
+let i32t: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
+let i64t: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 64, unsigned: false, is_char: false, polymorphic: false });
+let bt: typeinfo.Type = typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
+let st: typeinfo.Type = typeinfo.TypeString(typeinfo.TypeString { tag: 0 });
+let view: typeinfo.Type = typeinfo.TypeString(typeinfo.TypeString { tag: 1 });
+let sa: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: st, view: false });
+let saa: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: sa, view: false });
+let root: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [saa, bt] });
+let ia: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: i32t, view: false });
+let pair: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [st, i32t] });
 let types: typeinfo.Type[] = [root, i32t, saa, sa, st, st, sa, bt, ia, i32t, pair];
 let params: typeinfo.Type[] = [root, i32t];
 let result: typeinfo.Type = st;
@@ -47,23 +47,23 @@ let graph = ssa.SFunc { name: "semantic", nparams: 2, nvals: 11, entry: 7, takes
 
 const semanticHelpers = `
 function field(value: i32, parent: i32, index: i32, name: string): ssa.SInst {
-    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: value, args: [parent], imm: index, str: name };
+    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: value, args: [parent], imm: index, str: name, counted: false };
 }
 function inst(kind: i32, value: i32, args: i32[], imm: i32): ssa.SInst {
-    return ssa.SInst { ir_kind: 0, kind_tag: kind, result: value, args: args, imm: imm, str: "" };
+    return ssa.SInst { ir_kind: 0, kind_tag: kind, result: value, args: args, imm: imm, str: "", counted: false };
 }
 function variant_make(value: i32, name: string, args: i32[]): ssa.SInst {
-    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.variant_new(), result: value, args: args, imm: 0, str: name };
+    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.variant_new(), result: value, args: args, imm: 0, str: name, counted: false };
 }
 function variant_test(value: i32, subject: i32, name: string): ssa.SInst {
-    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.variant_is(), result: value, args: [subject], imm: 0, str: name };
+    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.variant_is(), result: value, args: [subject], imm: 0, str: name, counted: false };
 }
 function variant_field(value: i32, subject: i32, index: i32, name: string): ssa.SInst {
-    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.variant_get(), result: value, args: [subject], imm: index, str: name };
+    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.variant_get(), result: value, args: [subject], imm: index, str: name, counted: false };
 }
 function branch_on(cond: i32): ssa.STerm { return ssa.STerm { kind_tag: 3, value: 0, cond: cond, target: 0, t: 17, f: 27 }; }
 function call_inst(value: i32, callee: string, args: i32[]): ssa.SInst {
-    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: value, args: args, imm: 0, str: callee };
+    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: value, args: args, imm: 0, str: callee, counted: false };
 }
 function contract(name: string, params: typeinfo.Type[], modes: i32[], result: typeinfo.Type): ssasem.Contract {
     return ssasem.Contract { name: name, params: params, modes: modes, result: result };
@@ -77,53 +77,53 @@ function change(g: ssa.SFunc, at: i32, ins: ssa.SInst): ssa.SFunc {
     return ssa.SFunc { ...g, blocks: g.blocks.with(0, b) };
 }
 function type_checks(): i32 {
-    let i: typeinfo.Type = typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false };
-    let wide: typeinfo.Type = typeinfo.TypeI32 { width: 64, unsigned: false, is_char: false, polymorphic: false };
-    let u: typeinfo.Type = typeinfo.TypeI32 { width: 32, unsigned: true, is_char: false, polymorphic: false };
-    let c: typeinfo.Type = typeinfo.TypeI32 { width: 32, unsigned: false, is_char: true, polymorphic: false };
-    let s: typeinfo.Type = typeinfo.TypeString { tag: 0 };
-    let v: typeinfo.Type = typeinfo.TypeString { tag: 1 };
-    let f: typeinfo.Type = typeinfo.TypeFloat { width: 64, polymorphic: false };
-    let p: typeinfo.Type = typeinfo.TypeFloat { width: 64, polymorphic: true };
-    let n: typeinfo.Type = typeinfo.TypeStruct { name: "Box", args: [i] };
-    let nw: typeinfo.Type = typeinfo.TypeStruct { name: "Box", args: [wide] };
-    let un: typeinfo.Type = typeinfo.TypeUnion { name: "Option", args: [i] };
-    let unw: typeinfo.Type = typeinfo.TypeUnion { name: "Option", args: [wide] };
-    let sig: typeinfo.Type = typeinfo.TypeFunc { param_types: [s], param_own: [], ret_own: false, ret_type: f, params_known: true, once: false };
-    let opaque: typeinfo.Type = typeinfo.TypeFunc { param_types: [s], param_own: [], ret_own: false, ret_type: f, params_known: false, once: false };
-    let sv: typeinfo.Type = typeinfo.TypeFunc { param_types: [v], param_own: [], ret_own: false, ret_type: f, params_known: true, once: false };
-    let tuple: typeinfo.Type = typeinfo.TypeTuple { elements: [n, sig] };
-    let tuple2: typeinfo.Type = typeinfo.TypeTuple { elements: [nw, sig] };
-    let map: typeinfo.Type = typeinfo.TypeMap { key: s, value: un };
-    let map2: typeinfo.Type = typeinfo.TypeMap { key: v, value: un };
+    let i: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
+    let wide: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 64, unsigned: false, is_char: false, polymorphic: false });
+    let u: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: true, is_char: false, polymorphic: false });
+    let c: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: true, polymorphic: false });
+    let s: typeinfo.Type = typeinfo.TypeString(typeinfo.TypeString { tag: 0 });
+    let v: typeinfo.Type = typeinfo.TypeString(typeinfo.TypeString { tag: 1 });
+    let f: typeinfo.Type = typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: false });
+    let p: typeinfo.Type = typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: true });
+    let n: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [i] });
+    let nw: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [wide] });
+    let un: typeinfo.Type = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [i] });
+    let unw: typeinfo.Type = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [wide] });
+    let sig: typeinfo.Type = typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: [s], param_own: [], ret_own: false, ret_type: f, params_known: true, once: false });
+    let opaque: typeinfo.Type = typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: [s], param_own: [], ret_own: false, ret_type: f, params_known: false, once: false });
+    let sv: typeinfo.Type = typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: [v], param_own: [], ret_own: false, ret_type: f, params_known: true, once: false });
+    let tuple: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [n, sig] });
+    let tuple2: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [nw, sig] });
+    let map: typeinfo.Type = typeinfo.TypeMap(typeinfo.TypeMap { key: s, value: un });
+    let map2: typeinfo.Type = typeinfo.TypeMap(typeinfo.TypeMap { key: v, value: un });
     if (semtypes.equal(i, wide) || semtypes.equal(i, u) || semtypes.equal(i, c)) { return 1; }
     if (semtypes.equal(s, v) || semtypes.equal(f, p) || typeinfo.spelling(f) != typeinfo.spelling(p)) { return 2; }
     if (semtypes.equal(n, nw) || semtypes.equal(un, unw) || semtypes.equal(n, un)) { return 3; }
     if (semtypes.equal(sig, opaque) || semtypes.equal(sig, sv) || semtypes.equal(tuple, tuple2) || semtypes.equal(map, map2)) { return 4; }
-    let array: typeinfo.Type = typeinfo.TypeArray { elem: tuple, view: false };
+    let array: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: tuple, view: false });
     if (!semtypes.equal(array, array) || !semtypes.equal(map, map) || !semtypes.concrete(array, false)) { return 5; }
     if (semtypes.concrete(p, false) || semtypes.concrete(opaque, false) || semtypes.equal(typeinfo.unchecked(), typeinfo.unchecked())) { return 6; }
-    let av: typeinfo.Type = typeinfo.TypeArray { elem: tuple, view: true };
+    let av: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: tuple, view: true });
     if (ssasem.type_key(array) == ssasem.type_key(av)) { return 7; }
-    let never: typeinfo.Type = typeinfo.TypeNever { tag: 0 };
-    let unit_type: typeinfo.Type = typeinfo.TypeVoid { tag: 0 };
+    let never: typeinfo.Type = typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 });
+    let unit_type: typeinfo.Type = typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 });
     if (!semtypes.equal(never, never) || semtypes.equal(never, unit_type)) { return 8; }
     if (semtypes.concrete(never, false) || semtypes.concrete(never, true)) { return 9; }
-    let partial: typeinfo.Type = typeinfo.TypeUnion { name: "Result", args: [i, never] };
-    let unit: typeinfo.Type = typeinfo.TypeUnion { name: "Result", args: [i, unit_type] };
+    let partial: typeinfo.Type = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Result", args: [i, never] });
+    let unit: typeinfo.Type = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Result", args: [i, unit_type] });
     if (!semtypes.concrete(partial, false) || semtypes.equal(partial, unit)) { return 10; }
     if (ssasem.type_key(partial) == ssasem.type_key(unit)) { return 11; }
-    let literal: typeinfo.Type = typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: true };
-    let inferred: typeinfo.Type = typeinfo.TypeUnion { name: "Result", args: [literal, never] };
+    let literal: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: true });
+    let inferred: typeinfo.Type = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Result", args: [literal, never] });
     if (semtypes.equal(literal, i) || semtypes.concrete(literal, false) || semtypes.concrete(inferred, false)) { return 12; }
-    let empty_values: typeinfo.Type = typeinfo.TypeMap { key: s, value: never };
-    let empty_keys: typeinfo.Type = typeinfo.TypeMap { key: never, value: i };
-    let empty_both: typeinfo.Type = typeinfo.TypeMap { key: never, value: never };
+    let empty_values: typeinfo.Type = typeinfo.TypeMap(typeinfo.TypeMap { key: s, value: never });
+    let empty_keys: typeinfo.Type = typeinfo.TypeMap(typeinfo.TypeMap { key: never, value: i });
+    let empty_both: typeinfo.Type = typeinfo.TypeMap(typeinfo.TypeMap { key: never, value: never });
     for m in [empty_values, empty_keys, empty_both] {
         if (!semtypes.concrete(m, false) || !ssasem.is_supported_map(m)) { return 13; }
     }
     if (!ssasem.narrow_map_value(never) || !ssasem.retained_column(never)) { return 14; }
-    let unknown: typeinfo.Type = typeinfo.TypeMap { key: s, value: typeinfo.unchecked() };
+    let unknown: typeinfo.Type = typeinfo.TypeMap(typeinfo.TypeMap { key: s, value: typeinfo.unchecked() });
     if (semtypes.concrete(unknown, false) || ssasem.is_supported_map(unknown)) { return 15; }
     return 0;
 }
@@ -140,7 +140,7 @@ graph = ssa.SFunc { name: "phi", nparams: 3, nvals: 4, entry: 7, takes_env: fals
 `
 
 const semanticArrayLend = `
-let av: typeinfo.Type = typeinfo.TypeArray { elem: i32t, view: true };
+let av: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: i32t, view: true });
 params = [ia]; types = [ia, av]; result = av;
 graph = ssa.SFunc { name: "lend", nparams: 1, nvals: 2, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(ssasem.array_lend(), 1, [0], 0)], term: ret(1) }
@@ -148,8 +148,8 @@ graph = ssa.SFunc { name: "lend", nparams: 1, nvals: 2, entry: 7, takes_env: fal
 `
 
 const semanticByteView = `
-let byte: typeinfo.Type = typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false };
-let bv: typeinfo.Type = typeinfo.TypeArray { elem: byte, view: true };
+let byte: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false });
+let bv: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte, view: true });
 params = [st]; types = [st, bv]; result = bv;
 graph = ssa.SFunc { name: "byte_view", nparams: 1, nvals: 2, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(ssasem.str_byte_view(), 1, [0], 0)], term: ret(1) }
@@ -157,8 +157,8 @@ graph = ssa.SFunc { name: "byte_view", nparams: 1, nvals: 2, entry: 7, takes_env
 `
 
 const semanticProjectedViewPhi = `
-let av: typeinfo.Type = typeinfo.TypeArray { elem: i32t, view: true };
-let stored: typeinfo.Type = typeinfo.TypeTuple { elements: [ia, ia] };
+let av: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: i32t, view: true });
+let stored: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [ia, ia] });
 params = [stored, bt]; types = [stored, bt, i32t, ia, i32t, av, ia, i32t, av, av, i32t]; result = i32t;
 graph = ssa.SFunc { name: "projected_view_phi", nparams: 2, nvals: 11, entry: 7, takes_env: false, blocks: [
   ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(ssa.CONST_INT, 2, [], 0)], term: branch_on(1) },
@@ -177,7 +177,7 @@ graph = ssa.SFunc { name: "append_range", nparams: 4, nvals: 5, entry: 7, takes_
 `
 
 const semanticViewMutation = `
-let av: typeinfo.Type = typeinfo.TypeArray { elem: i32t, view: true };
+let av: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: i32t, view: true });
 params = [av, i32t, i32t]; types = [av, i32t, i32t, av]; result = av;
 graph = ssa.SFunc { name: "view_mutation", nparams: 3, nvals: 4, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2),
@@ -211,18 +211,18 @@ graph = ssa.SFunc { ...graph, blocks: blocks };
 		{"byte-view", semanticByteView, ""},
 		{"byte-view-string-view", semanticByteView + "types = [view, bv]; params = [view];", ""},
 		{"byte-view-call", semanticByteView + `calls = [contract("lend", [st], [2], bv)]; anchors = [ssasem.Anchor { name: "lend", params: [0] }]; graph = change(graph, 1, call_inst(1, "lend", [0]));`, ""},
-		{"byte-view-literal", semanticByteView + `params = []; graph = ssa.SFunc { ...graph, nparams: 0 }; graph = change(graph, 0, ssa.SInst { ir_kind: 0, kind_tag: 5, result: 0, args: [], imm: 0, str: "hello" });`, ""},
+		{"byte-view-literal", semanticByteView + `params = []; graph = ssa.SFunc { ...graph, nparams: 0 }; graph = change(graph, 0, ssa.SInst { ir_kind: 0, kind_tag: 5, result: 0, args: [], imm: 0, str: "hello", counted: false });`, ""},
 		{"byte-view-local-source", semanticByteView + `params = []; calls = [contract("source", [], [], st)]; graph = ssa.SFunc { ...graph, nparams: 0 }; graph = change(graph, 0, call_inst(0, "source", []));`, ""},
-		{"array-view-local-source", semanticByteView + `let owned: typeinfo.Type = typeinfo.TypeArray { elem: byte, view: false }; params = []; types = [owned, bv]; graph = ssa.SFunc { ...graph, nparams: 0 }; graph = change(graph, 0, inst(ssasem.array_new(), 0, [], 0)); graph = change(graph, 1, inst(ssasem.array_lend(), 1, [0], 0));`, ""},
-		{"byte-view-tuple", semanticByteView + `result = typeinfo.TypeTuple { elements: [bv, bv] }; types = types.append(result); let b = graph.blocks[0]; graph = ssa.SFunc { ...graph, nvals: 3, blocks: [ssa.SBlock { ...b, insts: b.insts.append(inst(ssasem.tuple_new(), 2, [1, 1], 0)), term: ret(2) }] };`, ""},
+		{"array-view-local-source", semanticByteView + `let owned: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte, view: false }); params = []; types = [owned, bv]; graph = ssa.SFunc { ...graph, nparams: 0 }; graph = change(graph, 0, inst(ssasem.array_new(), 0, [], 0)); graph = change(graph, 1, inst(ssasem.array_lend(), 1, [0], 0));`, ""},
+		{"byte-view-tuple", semanticByteView + `result = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [bv, bv] }); types = types.append(result); let b = graph.blocks[0]; graph = ssa.SFunc { ...graph, nvals: 3, blocks: [ssa.SBlock { ...b, insts: b.insts.append(inst(ssasem.tuple_new(), 2, [1, 1], 0)), term: ret(2) }] };`, ""},
 		{"byte-view-arity", semanticByteView + "graph = change(graph, 1, inst(ssasem.str_byte_view(), 1, [], 0));", "str bytes arity"},
 		{"byte-view-receiver", semanticByteView + "types = [ia, bv]; params = [ia];", "str bytes receiver"},
-		{"byte-view-cannot-own", semanticByteView + "result = typeinfo.TypeArray { elem: byte, view: false }; types = [st, result];", "str bytes result"},
-		{"byte-view-element-type", semanticByteView + "result = typeinfo.TypeArray { elem: i32t, view: true }; types = [st, result];", "str bytes result"},
+		{"byte-view-cannot-own", semanticByteView + "result = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte, view: false }); types = [st, result];", "str bytes result"},
+		{"byte-view-element-type", semanticByteView + "result = typeinfo.TypeArray(typeinfo.TypeArray { elem: i32t, view: true }); types = [st, result];", "str bytes result"},
 		{"byte-copy-cannot-view", semanticByteView + "graph = change(graph, 1, inst(ssasem.str_bytes(), 1, [0], 0));", "str bytes result"},
 		{"array-view-copy-needs-lend", semanticArrayLend + "graph = change(graph, 1, inst(7, 1, [0], 0));", "copy or phi type"},
 		{"array-lend-cannot-own", semanticArrayLend + "types = [av, ia]; params = [av]; result = ia;", "array lend type"},
-		{"array-lend-element-type", semanticArrayLend + "let wrong: typeinfo.Type = typeinfo.TypeArray { elem: st, view: true }; types = [ia, wrong]; result = types[1];", "array lend type"},
+		{"array-lend-element-type", semanticArrayLend + "let wrong: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: st, view: true }); types = [ia, wrong]; result = types[1];", "array lend type"},
 		{"array-lend-arity", semanticArrayLend + "graph = change(graph, 1, inst(ssasem.array_lend(), 1, [], 0));", "array lend arity"},
 		{"phi", semanticPhi, ""},
 		{"phi-view-mismatch", semanticPhi + "types = types.with(2, view); params = params.with(2, view);", "copy or phi type"},
@@ -242,15 +242,15 @@ graph = ssa.SFunc { ...graph, blocks: blocks };
 		{"return-type", "result = view;", "return type"},
 		{"missing-return", "let b = graph.blocks[0]; b = ssa.SBlock { ...b, term: ret(0 - 1) }; graph = ssa.SFunc { ...graph, blocks: [b] };", "missing return value"},
 		{"unknown-type", "types = types.with(5, typeinfo.unchecked());", "unresolved value type"},
-		{"never-value", "types = types.with(5, typeinfo.TypeNever { tag: 0 });", "unresolved value type"},
-		{"polymorphic-type", "types = types.with(5, typeinfo.TypeFloat { width: 64, polymorphic: true });", "unresolved value type"},
-		{"opaque-signature", "types = types.with(5, typeinfo.TypeFunc { param_types: [], param_own: [], ret_own: false, ret_type: st, params_known: false, once: false });", "unresolved value type"},
-		{"string-constant", `graph = change(graph, 5, ssa.SInst { ir_kind: 0, kind_tag: 5, result: 5, args: [], imm: 0, str: "a" });`, ""},
-		{"string-constant-type", `graph = change(graph, 9, ssa.SInst { ir_kind: 0, kind_tag: 5, result: 9, args: [], imm: 0, str: "a" });`, "string constant type"},
-		{"string-concat", `graph = change(graph, 5, ssa.SInst { ir_kind: 0, kind_tag: 9, result: 5, args: [4, 4], imm: 0, str: "+" });`, ""},
-		{"string-equality", `graph = change(graph, 7, ssa.SInst { ir_kind: 0, kind_tag: 9, result: 7, args: [4, 5], imm: 0, str: "==" });`, ""},
-		{"string-ordering", `graph = change(graph, 7, ssa.SInst { ir_kind: 0, kind_tag: 9, result: 7, args: [4, 5], imm: 0, str: "<" });`, ""},
-		{"string-concat-type", `graph = change(graph, 9, ssa.SInst { ir_kind: 0, kind_tag: 9, result: 9, args: [4, 4], imm: 0, str: "+" });`, "binary operator contract"},
+		{"never-value", "types = types.with(5, typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 }));", "unresolved value type"},
+		{"polymorphic-type", "types = types.with(5, typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: true }));", "unresolved value type"},
+		{"opaque-signature", "types = types.with(5, typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: [], param_own: [], ret_own: false, ret_type: st, params_known: false, once: false }));", "unresolved value type"},
+		{"string-constant", `graph = change(graph, 5, ssa.SInst { ir_kind: 0, kind_tag: 5, result: 5, args: [], imm: 0, str: "a", counted: false });`, ""},
+		{"string-constant-type", `graph = change(graph, 9, ssa.SInst { ir_kind: 0, kind_tag: 5, result: 9, args: [], imm: 0, str: "a", counted: false });`, "string constant type"},
+		{"string-concat", `graph = change(graph, 5, ssa.SInst { ir_kind: 0, kind_tag: 9, result: 5, args: [4, 4], imm: 0, str: "+", counted: false });`, ""},
+		{"string-equality", `graph = change(graph, 7, ssa.SInst { ir_kind: 0, kind_tag: 9, result: 7, args: [4, 5], imm: 0, str: "==", counted: false });`, ""},
+		{"string-ordering", `graph = change(graph, 7, ssa.SInst { ir_kind: 0, kind_tag: 9, result: 7, args: [4, 5], imm: 0, str: "<", counted: false });`, ""},
+		{"string-concat-type", `graph = change(graph, 9, ssa.SInst { ir_kind: 0, kind_tag: 9, result: 9, args: [4, 4], imm: 0, str: "+", counted: false });`, "binary operator contract"},
 		{"physical-allocation", "graph = change(graph, 6, inst(14, 6, [5], 0));", "unsupported semantic operation"},
 		{"physical-load", "graph = change(graph, 4, inst(15, 4, [3, 1], 32));", "unsupported semantic operation"},
 		{"call", `calls = [contract("g", [sa], [2], st)]; graph = change(graph, 5, call_inst(5, "g", [3]));`, ""},

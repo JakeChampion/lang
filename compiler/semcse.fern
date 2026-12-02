@@ -121,11 +121,11 @@ struct Word { insts: ssa.SInst[], values: typeinfo.Type[] }
 function owned_word(own insts: ssa.SInst[], own values: typeinfo.Type[], ins: ssa.SInst, arr: i32): Word {
   let v = values.len();
   let addr = typeinfo.t_usize();
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [arr], imm: 0, str: "__raw_arr_ptr" });
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 1, args: [], imm: 8, str: "" });
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 2, args: [v, v + 1], imm: 0, str: "+" });
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: v + 3, args: [ins.args[1]], imm: 0, str: "" });
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 4, args: [v + 2, v + 3], imm: 0, str: "+" });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [arr], imm: 0, str: "__raw_arr_ptr", counted: false });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 1, args: [], imm: 8, str: "", counted: false });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 2, args: [v, v + 1], imm: 0, str: "+", counted: false });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: v + 3, args: [ins.args[1]], imm: 0, str: "", counted: false });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 4, args: [v + 2, v + 3], imm: 0, str: "+", counted: false });
   insts = insts.append(ssa.SInst { ...ins, args: [v + 4], str: ssabounds.word_loader(ssabytes.word_bytes(ins.str)) });
   return Word { insts: insts, values: values.append(addr).append(addr).append(addr).append(addr).append(addr) };
 }
@@ -176,8 +176,7 @@ function merge_dominated(a: Across, values: typeinfo.Type[], own same: Same): Sa
   for k in 0..a.reads.len() {
     let r = a.reads[k];
     if (same.of[r.result] == r.result) {
-      let first = dominating(a, k, same.of, values);
-      if (first >= 0) {
+      if let Some(first) = dominating(a, k, same.of, values) {
         same = Same { of: same.of.with(r.result, first), merged: same.merged + 1 };
       }
     }
@@ -185,16 +184,16 @@ function merge_dominated(a: Across, values: typeinfo.Type[], own same: Same): Sa
   return same;
 }
 
-function dominating(a: Across, k: i32, same: i32[], values: typeinfo.Type[]): i32 {
+function dominating(a: Across, k: i32, same: i32[], values: typeinfo.Type[]): Option[i32] {
   let r = a.reads[k];
   let i = a.slots.head[slot_hash(r) & a.slots.head.len() - 1];
   while (i >= 0) {
     if (a.at[i] != a.at[k] && ssadeps.dom_holds(a.dom, a.at[k], a.at[i]) && same_slot(a.reads[i], r, same, values)) {
-      return stand_in(same, a.reads[i].result);
+      return Some(stand_in(same, a.reads[i].result));
     }
     i = a.slots.next[i];
   }
-  return -1;
+  return None;
 }
 
 pub struct Slots { head: i32[], next: i32[] }
@@ -244,8 +243,7 @@ function merge_block(b: ssa.SBlock, values: typeinfo.Type[], own same: Same): Sa
       }
       let u = ssa.SInst { ...ins, args: renamed(ins.args, same.of) };
       let slot = read_hash(u) & head.len() - 1;
-      let first = earlier(seen, next, head[slot], u, values);
-      if (first >= 0) {
+      if let Some(first) = earlier(seen, next, head[slot], u, values) {
         same = Same { of: same.of.with(ins.result, first), merged: same.merged + 1 };
       } else {
         next = next.append(head[slot]);
@@ -292,16 +290,16 @@ function read(kind: i32): boolean {
   return kind == ssasem.record_get() || kind == ssasem.tuple_get() || kind == ssasem.variant_get() || kind == ssasem.array_get() || kind == ssasem.str_index();
 }
 
-function earlier(seen: ssa.SInst[], next: i32[], at: i32, u: ssa.SInst, values: typeinfo.Type[]): i32 {
+function earlier(seen: ssa.SInst[], next: i32[], at: i32, u: ssa.SInst, values: typeinfo.Type[]): Option[i32] {
   let i = at;
   while (i >= 0) {
     let s = seen[i];
     if (s.kind_tag == u.kind_tag && s.imm == u.imm && s.str == u.str && util.same_i32s(s.args, u.args) && semtypes.equal(values[s.result], values[u.result])) {
-      return s.result;
+      return Some(s.result);
     }
     i = next[i];
   }
-  return -1;
+  return None;
 }
 
 function renamed(args: i32[], same: i32[]): i32[] {

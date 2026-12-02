@@ -49,7 +49,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<5 pub function (arr: string[]) all_starts_with(prefix: string): boolean>>
 
-<<6 pub function stddev_f64(arr: f64[]): Option[f64]>>
+<<6 pub function (arr: f64[]) stddev(): Option[f64]>>
 
 <<7 pub function (xs: T[]) first(): Option[T]>>
 
@@ -82,7 +82,6 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "core/cmp";
 import "std/i32";
 import "std/string";
-import "std/num";
 import "core/ops";
 ```
 
@@ -437,12 +436,12 @@ pub function (arr: string[]) all_eq_str(target: string): boolean {
 }
 ```
 
-### `6 pub function stddev_f64(arr: f64[]): Option[f64]`
+### `6 pub function (arr: f64[]) stddev(): Option[f64]`
 
 ```fern
-<<6 pub function stddev_f64(arr: f64[]): Option[f64]>>=
-pub function stddev_f64(arr: f64[]): Option[f64] {
-  match (num.variance(arr)) {
+<<6 pub function (arr: f64[]) stddev(): Option[f64]>>=
+pub function (arr: f64[]) stddev(): Option[f64] {
+  match (arr.variance()) {
     Some(v) => {
       return Some(__sqrt_f64(v));
     },
@@ -452,7 +451,7 @@ pub function stddev_f64(arr: f64[]): Option[f64] {
   }
 }
 
-pub function norm_f64(arr: f64[]): f64 {
+pub function (arr: f64[]) norm(): f64 {
   let n = arr.len();
   let s: f64 = 0.0;
   let i = 0;
@@ -463,7 +462,7 @@ pub function norm_f64(arr: f64[]): f64 {
   return __sqrt_f64(s);
 }
 
-pub function distance_f64(a: f64[], b: f64[]): f64 {
+pub function (a: f64[]) distance(b: f64[]): f64 {
   let n = a.len();
   let m = b.len();
   if (m < n) {
@@ -479,8 +478,8 @@ pub function distance_f64(a: f64[], b: f64[]): f64 {
   return __sqrt_f64(s);
 }
 
-pub function normalize_f64(arr: f64[]): f64[] {
-  let mag = norm_f64(arr);
+pub function (arr: f64[]) normalize(): f64[] {
+  let mag = arr.norm();
   if (mag == 0.0) {
     return arr;
   }
@@ -494,15 +493,15 @@ pub function normalize_f64(arr: f64[]): f64[] {
   return out;
 }
 
-pub function scale_f64(arr: f64[], k: f64): f64[] {
+pub function (arr: f64[]) scale(k: f64): f64[] {
   return __scale_f64(arr, k);
 }
 
-pub function outer_mul_f64(a: f64[], b: f64[]): f64[] {
+pub function (a: f64[]) outer_mul(b: f64[]): f64[] {
   return __outer_mul_f64(a, b);
 }
 
-pub function inner_mul_add_f64(a: f64[], b: f64[], rows: i32, extent: i32, columns: i32, init: f64): f64[] {
+pub function (a: f64[]) inner_mul_add(b: f64[], rows: i32, extent: i32, columns: i32, init: f64): f64[] {
   return __inner_mul_add_f64(a, b, rows, extent, columns, init);
 }
 
@@ -1300,17 +1299,60 @@ pub function (xs: (T: cmp.Eq)[]) contains(target: T): boolean {
   return cmp.contains(xs, target);
 }
 
+pub function (xs: (T: ops.Add)[]) sum_with(zero: T): T {
+  let acc = zero;
+  for x in xs {
+    acc = acc.add(x);
+  }
+  return acc;
+}
+
+pub function (xs: (T: ops.Mul)[]) product_with(one: T): T {
+  let acc = one;
+  for x in xs {
+    acc = acc.mul(x);
+  }
+  return acc;
+}
+
 pub function (xs: (T: ops.Add + ops.Zero)[]) sum(): T {
-  return num.sum(xs);
+  let acc = T.zero();
+  for x in xs {
+    acc = acc.add(x);
+  }
+  return acc;
+}
+
+// The element count as a T, built from One so no integer conversion is needed.
+function __count[T: ops.Add + ops.Zero + ops.One](xs: T[]): T {
+  let n = T.zero();
+  for x in xs {
+    n = n.add(T.one());
+  }
+  return n;
 }
 
 // The mean, summed in T as sum is, so an integer sum wraps; None when empty.
 pub function (xs: (T: ops.Add + ops.Div + ops.Zero + ops.One)[]) avg(): Option[T] {
-  return num.avg(xs);
+  if (xs.len() == 0) {
+    return None;
+  }
+  return Some(xs.sum().div(__count(xs)));
 }
 
+// The population variance; None when empty.
 pub function (xs: (T: ops.Num + ops.Zero + ops.One)[]) variance(): Option[T] {
-  return num.variance(xs);
+  if (xs.len() == 0) {
+    return None;
+  }
+  let n = __count(xs);
+  let mean = xs.sum().div(n);
+  let acc = T.zero();
+  for x in xs {
+    let d = x.sub(mean);
+    acc = acc.add(d.mul(d));
+  }
+  return Some(acc.div(n));
 }
 
 // The middle element of the sorted array, or the mean of the two middle
@@ -1328,8 +1370,19 @@ pub function (xs: (T: cmp.Ord + ops.Add + ops.Div + ops.One)[]) median(): Option
   return Some(sorted[n / 2 - 1].add(sorted[n / 2]).div(two));
 }
 
+// The dot product over the shorter of the two arrays.
 pub function (xs: (T: ops.Add + ops.Mul + ops.Zero)[]) dot(other: T[]): T {
-  return num.dot(xs, other);
+  let n = xs.len();
+  if (other.len() < n) {
+    n = other.len();
+  }
+  let acc = T.zero();
+  let i = 0;
+  while (i < n) {
+    acc = acc.add(xs[i].mul(other[i]));
+    i += 1;
+  }
+  return acc;
 }
 
 // Elementwise sum, as long as the shorter array.
@@ -1348,19 +1401,41 @@ pub function (xs: (T: ops.Add)[]) add(other: T[]): T[] {
 }
 
 pub function (xs: (T: ops.Mul + ops.One)[]) product(): T {
-  return num.product(xs);
+  let acc = T.one();
+  for x in xs {
+    acc = acc.mul(x);
+  }
+  return acc;
 }
 
 pub function (xs: (T: ops.Add + ops.Zero)[]) cumsum(): T[] {
-  return num.cumsum(xs);
+  let out: T[] = [];
+  let run = T.zero();
+  for x in xs {
+    run = run.add(x);
+    out = out.append(run);
+  }
+  return out;
 }
 
 pub function (xs: (T: ops.Mul + ops.One)[]) cumproduct(): T[] {
-  return num.cumproduct(xs);
+  let out: T[] = [];
+  let run = T.one();
+  for x in xs {
+    run = run.mul(x);
+    out = out.append(run);
+  }
+  return out;
 }
 
 pub function (xs: (T: ops.Sub)[]) adjacent_diff(): T[] {
-  return num.adjacent_diff(xs);
+  let out: T[] = [];
+  let i = 1;
+  while (i < xs.len()) {
+    out = out.append(xs[i].sub(xs[i - 1]));
+    i += 1;
+  }
+  return out;
 }
 
 pub function (xs: (T: cmp.Ord)[]) max(): Option[T] {

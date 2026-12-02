@@ -21,9 +21,9 @@ func TestSelfHostPrimitiveDisplayRoots(t *testing.T) {
 		{"generic-primitive", `import "core/cmp";
 function show[T:cmp.Display](value:T):string {return value.to_string();}
 function main():i32 {write(show(7));write("|");write(show(1.25));return 0;}`, "7|1.25", nil},
-		{"generic-struct", `trait Display {function to_string(self:Self):string;}
+		{"generic-struct", `trait Display {function (self: Self) to_string():string;}
 struct Label {text:string}
-impl Display for Label {function to_string(self:Self):string {return self.text;}}
+impl Display for Label {function (self: Self) to_string():string {return self.text;}}
 function show[T:Display](value:T):string {return value.to_string();}
 function main():i32 {write(show(Label {text:"label"}));return 0;}`, "label", nil},
 		{"function-value", `function convert(value:i32):string {return value.to_string();}

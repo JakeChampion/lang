@@ -2,9 +2,9 @@ package e2ecompiler
 
 import "testing"
 
-const prefixIRPrelude = `trait Eq { function eq(self: Self, other: Self): boolean; }
-impl Eq for i32 { function eq(self: Self, other: Self): boolean { return self == other; } }
-impl Eq for string { function eq(self: Self, other: Self): boolean { return self == other; } }
+const prefixIRPrelude = `trait Eq { function (self: Self) eq(other: Self): boolean; }
+impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } }
+impl Eq for string { function (self: Self) eq(other: Self): boolean { return self == other; } }
 pub function starts_with[T: Eq](xs: T[], prefix: T[]): boolean {
     if (prefix.len() > xs.len()) { return false; }
     let i: i32 = 0;

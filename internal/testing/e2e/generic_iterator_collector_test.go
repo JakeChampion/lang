@@ -14,64 +14,64 @@ var genericCollectorCases = []struct {
 	main string
 	want int
 }{
-	{"count-i32", `pub trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+	{"count-i32", `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct RangeIter { cur: i32, end: i32 }
-impl Iterator[i32] for RangeIter { function next(self: Self): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
+impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
 function count[T, I: Iterator[T]](it: I): i32 { let n = 0; let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { n = n + 1; cur = t.1; }, None => { go = false; }, } } return n; }
 function main(): i32 { return count(RangeIter { cur: 0, end: 6 }); }`, 6},
-	{"last-i32", `pub trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+	{"last-i32", `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct RangeIter { cur: i32, end: i32 }
-impl Iterator[i32] for RangeIter { function next(self: Self): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
+impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
 function last[T, I: Iterator[T]](it: I, dflt: T): T { let acc = dflt; let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { acc = t.0; cur = t.1; }, None => { go = false; }, } } return acc; }
 function main(): i32 { return last(RangeIter { cur: 0, end: 5 }, -1); }`, 4},
-	{"to-array-i32", `pub trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+	{"to-array-i32", `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct RangeIter { cur: i32, end: i32 }
-impl Iterator[i32] for RangeIter { function next(self: Self): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
+impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
 function to_array[T, I: Iterator[T]](it: I): T[] { let out: T[] = []; let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { out = out.append(t.0); cur = t.1; }, None => { go = false; }, } } return out; }
 function main(): i32 { let xs = to_array(RangeIter { cur: 0, end: 4 }); let s = 0; for x in xs { s = s + x; } return s + xs.len(); }`, 10},
-	{"fold-sum", `pub trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+	{"fold-sum", `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct RangeIter { cur: i32, end: i32 }
-impl Iterator[i32] for RangeIter { function next(self: Self): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
+impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
 function fold[T, A, I: Iterator[T]](it: I, init: A, f: (A, T) => A): A { let acc = init; let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { acc = f(acc, t.0); cur = t.1; }, None => { go = false; }, } } return acc; }
 function main(): i32 { return fold(RangeIter { cur: 0, end: 5 }, 0, (a: i32, x: i32): i32 => { return a + x; }); }`, 10},
-	{"nth-i32", `pub trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+	{"nth-i32", `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct RangeIter { cur: i32, end: i32 }
-impl Iterator[i32] for RangeIter { function next(self: Self): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
+impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
 function nth[T, I: Iterator[T]](it: I, n: i32): Option[T] { let cur = it; let k = n; let go = true; while (go) { match (cur.next()) { Some(t) => { if (k == 0) { return Some(t.0); } k = k - 1; cur = t.1; }, None => { go = false; }, } } return None; }
 function main(): i32 { match (nth(RangeIter { cur: 0, end: 9 }, 4)) { Some(v) => { return v; }, None => { return 99; } } }`, 4},
-	{"min-max-i32", `pub trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+	{"min-max-i32", `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct RangeIter { cur: i32, end: i32 }
-impl Iterator[i32] for RangeIter { function next(self: Self): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
+impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
 function min[I: Iterator[i32]](it: I): Option[i32] { let cur = it; let best = 0; let seen = false; let go = true; while (go) { match (cur.next()) { Some(t) => { if (!seen || t.0 < best) { best = t.0; seen = true; } cur = t.1; }, None => { go = false; }, } } if (seen) { return Some(best); } return None; }
 function max[I: Iterator[i32]](it: I): Option[i32] { let cur = it; let best = 0; let seen = false; let go = true; while (go) { match (cur.next()) { Some(t) => { if (!seen || t.0 > best) { best = t.0; seen = true; } cur = t.1; }, None => { go = false; }, } } if (seen) { return Some(best); } return None; }
 function main(): i32 { let lo = 0; match (min(RangeIter { cur: 3, end: 7 })) { Some(v) => { lo = v; }, None => {} } let hi = 0; match (max(RangeIter { cur: 3, end: 7 })) { Some(v) => { hi = v; }, None => {} } return lo + hi; }`, 9},
-	{"product-position", `pub trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+	{"product-position", `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct RangeIter { cur: i32, end: i32 }
-impl Iterator[i32] for RangeIter { function next(self: Self): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
+impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
 function product[I: Iterator[i32]](it: I): i32 { let p = 1; let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { p = p * t.0; cur = t.1; }, None => { go = false; }, } } return p; }
 function position[I: Iterator[i32]](it: I, target: i32): Option[i32] { let cur = it; let i = 0; let go = true; while (go) { match (cur.next()) { Some(t) => { if (t.0 == target) { return Some(i); } i = i + 1; cur = t.1; }, None => { go = false; }, } } return None; }
 function main(): i32 { let pr = product(RangeIter { cur: 1, end: 5 }); let po = 0; match (position(RangeIter { cur: 0, end: 9 }, 3)) { Some(v) => { po = v; }, None => {} } return pr - 7 * po; }`, 3},
-	{"last-opt", `pub trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+	{"last-opt", `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct RangeIter { cur: i32, end: i32 }
-impl Iterator[i32] for RangeIter { function next(self: Self): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
+impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
 function last[T, I: Iterator[T]](it: I): Option[T] { let cur = it; let acc: Option[T] = None; let go = true; while (go) { match (cur.next()) { Some(t) => { acc = Some(t.0); cur = t.1; }, None => { go = false; }, } } return acc; }
 function main(): i32 { match (last(RangeIter { cur: 0, end: 5 })) { Some(v) => { return v; }, None => { return 99; } } }`, 4},
-	{"contains-count-value", `pub trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+	{"contains-count-value", `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct RangeIter { cur: i32, end: i32 }
-impl Iterator[i32] for RangeIter { function next(self: Self): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
+impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
 function contains[I: Iterator[i32]](it: I, target: i32): boolean { let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { if (t.0 == target) { return true; } cur = t.1; }, None => { go = false; }, } } return false; }
 function count_value[I: Iterator[i32]](it: I, target: i32): i32 { let n = 0; let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { if (t.0 == target) { n = n + 1; } cur = t.1; }, None => { go = false; }, } } return n; }
 function main(): i32 { let a = 0; if (contains(RangeIter { cur: 0, end: 5 }, 3)) { a = 5; } return a + count_value(RangeIter { cur: 0, end: 5 }, 2) + 1; }`, 7},
-	{"last-bool", `pub trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+	{"last-bool", `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct BoolSeq { n: i32 }
-impl Iterator[boolean] for BoolSeq { function next(self: Self): Option[(boolean, Self)] { if (self.n <= 0) { return None; } return Some((true, BoolSeq { n: self.n - 1 })); } }
+impl Iterator[boolean] for BoolSeq { function (self: Self) next(): Option[(boolean, Self)] { if (self.n <= 0) { return None; } return Some((true, BoolSeq { n: self.n - 1 })); } }
 function last[T, I: Iterator[T]](it: I, dflt: T): T { let acc = dflt; let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { acc = t.0; cur = t.1; }, None => { go = false; }, } } return acc; }
 function main(): i32 { if (last(BoolSeq { n: 2 }, false)) { return 7; } return 0; }`, 7},
 }
 
-const foldCrossTypeProg = `pub trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+const foldCrossTypeProg = `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct RangeIter { cur: i32, end: i32 }
-impl Iterator[i32] for RangeIter { function next(self: Self): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
+impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
 function fold[T, A, I: Iterator[T]](it: I, init: A, f: (A, T) => A): A { let acc = init; let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { acc = f(acc, t.0); cur = t.1; }, None => { go = false; }, } } return acc; }
 function main(): i32 { if (fold(RangeIter { cur: 0, end: 4 }, true, (a: boolean, x: i32): boolean => { if (x < 10) { return a; } return false; })) { return 5; } return 0; }
 `

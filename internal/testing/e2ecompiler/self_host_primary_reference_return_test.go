@@ -30,7 +30,7 @@ func TestSelfHostPrimaryReferenceReturns(t *testing.T) {
 const primaryReferenceLifetime = `import "core/mem";
 struct DropCell { p: usize }
 impl mem.Drop for DropCell {
- function drop(self: Self): void { unsafe { __store_i64(self.p, __load_i64(self.p) + 1i64); } }
+ function (self: Self) drop(): void { unsafe { __store_i64(self.p, __load_i64(self.p) + 1i64); } }
 }
 struct Bundle { xs: string[], label: string, cell: DropCell }
 @noinline function triple(xs: string[], n: i32): (string[], i32, boolean) { return (xs, n, n % 2 == 0); }

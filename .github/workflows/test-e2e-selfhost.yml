@@ -106,7 +106,7 @@ env:
   # self-builds) measure 50 to 165 seconds each and ride the shards.
   # Gather's server and 512-participant client need CPU time together. Its
   # unchanged throughput assertions run in cli after the compiler workers.
-  OWN_JOB_TESTS: "TestSelfHostStdTestE2E|TestSelfHostStdTestE2ETLS|TestSelfHostStdTestHarden|TestSelfHostStdTestHardenArm64|TestSelfHostStdTestFewRegisters|TestSelfHostStdTestInterp|TestSelfHostStdTestE2EArm64|TestSelfHostStdTestE2EArm64TLS|TestSelfHostCryptoSuitesWasm|TestSelfHostStdTestWasm|TestSelfHostStdTestWasmSanitize|TestSelfHostCheckAgreesWithGoOnStdlibTests|TestSelfHostCheckAgreesWithGoOnExamples|TestSelfHostGatherConcurrency|TestSelfHostKernelBootsOnQemu|TestSelfHostKernelLinuxImageOnQemu|TestSelfHostKernelEarlyHookOnQemu|TestSelfHostKernelUserModeOnQemu|TestSelfHostKernelX86UserModeOnQemu|TestSelfHostKernelX86UserModeMasksLegacyPIC|TestSelfHostKernelX86ProcessOnQemu|TestSelfHostKernelX86SchedulerOnQemu|TestSelfHostKernelAtomicsOnQemu|TestSelfHostKernelX86AtomicsOnQemu|TestSelfHostKernelSecondaryCountsOnQemu|TestSelfHostKernelTwoCoreSchedulerOnQemu|TestSelfHostKernelSavesItsRootOnQemu|TestSelfHostKernelServesFromAProcessOnQemu|TestSelfHostKernelProcessOnQemu|TestSelfHostKernelSchedulerOnQemu|TestSelfHostKernelCompilesOnQemu|TestSelfHostKernelSelfCompilesOnQemu|TestSelfHostKernelX86EarlyHookOnQemu|TestSelfHostKernelX86BootsOnQemu|TestSelfHostKernelTicksOnQemu|TestSelfHostKernelX86TicksOnQemu|TestSelfHostKernelFramesOnQemu|TestSelfHostKernelX86FramesOnQemu|TestSelfHostKernelMapsOnQemu|TestSelfHostKernelX86MapsOnQemu|TestSelfHostKernelDMAOnQemu|TestSelfHostKernelX86DMAOnQemu|TestSelfHostKernelRawOnQemu|TestSelfHostKernelX86RawOnQemu|TestSelfHostKernelVirtioNetOnQemu|TestSelfHostKernelX86VirtioNetOnQemu|TestSelfHostKernelVirtioBlkOnQemu|TestSelfHostKernelX86VirtioBlkOnQemu|TestSelfHostKernelUDPEchoOnQemu|TestSelfHostKernelX86UDPEchoOnQemu|TestSelfHostKernelHTTPOnQemu|TestSelfHostKernelX86HTTPOnQemu|TestSelfHostKernelHTTPByInterruptOnQemu|TestSelfHostKernelX86HTTPByInterruptOnQemu|TestSelfHostKernelServeMatchesHostedOnQemu|TestSelfHostKernelX86ServeMatchesHostedOnQemu"
+  OWN_JOB_TESTS: "TestSelfHostStdTestOracleVerdicts|TestSelfHostStdTestE2E|TestSelfHostStdTestE2ETLS|TestSelfHostStdTestHarden|TestSelfHostStdTestHardenArm64|TestSelfHostStdTestFewRegisters|TestSelfHostStdTestInterp|TestSelfHostStdTestE2EArm64|TestSelfHostStdTestE2EArm64TLS|TestSelfHostCryptoSuitesWasm|TestSelfHostStdTestWasm|TestSelfHostStdTestWasmSanitize|TestSelfHostCheckAgreesWithGoOnStdlibTests|TestSelfHostCheckAgreesWithGoOnExamples|TestSelfHostGatherConcurrency|TestSelfHostKernelBootsOnQemu|TestSelfHostKernelLinuxImageOnQemu|TestSelfHostKernelEarlyHookOnQemu|TestSelfHostKernelUserModeOnQemu|TestSelfHostKernelX86UserModeOnQemu|TestSelfHostKernelX86UserModeMasksLegacyPIC|TestSelfHostKernelX86ProcessOnQemu|TestSelfHostKernelX86SchedulerOnQemu|TestSelfHostKernelAtomicsOnQemu|TestSelfHostKernelX86AtomicsOnQemu|TestSelfHostKernelSecondaryCountsOnQemu|TestSelfHostKernelTwoCoreSchedulerOnQemu|TestSelfHostKernelSavesItsRootOnQemu|TestSelfHostKernelServesFromAProcessOnQemu|TestSelfHostKernelProcessOnQemu|TestSelfHostKernelSchedulerOnQemu|TestSelfHostKernelCompilesOnQemu|TestSelfHostKernelSelfCompilesOnQemu|TestSelfHostKernelX86EarlyHookOnQemu|TestSelfHostKernelX86BootsOnQemu|TestSelfHostKernelTicksOnQemu|TestSelfHostKernelX86TicksOnQemu|TestSelfHostKernelFramesOnQemu|TestSelfHostKernelX86FramesOnQemu|TestSelfHostKernelMapsOnQemu|TestSelfHostKernelX86MapsOnQemu|TestSelfHostKernelDMAOnQemu|TestSelfHostKernelX86DMAOnQemu|TestSelfHostKernelRawOnQemu|TestSelfHostKernelX86RawOnQemu|TestSelfHostKernelVirtioNetOnQemu|TestSelfHostKernelX86VirtioNetOnQemu|TestSelfHostKernelVirtioBlkOnQemu|TestSelfHostKernelX86VirtioBlkOnQemu|TestSelfHostKernelUDPEchoOnQemu|TestSelfHostKernelX86UDPEchoOnQemu|TestSelfHostKernelHTTPOnQemu|TestSelfHostKernelX86HTTPOnQemu|TestSelfHostKernelHTTPByInterruptOnQemu|TestSelfHostKernelX86HTTPByInterruptOnQemu|TestSelfHostKernelServeMatchesHostedOnQemu|TestSelfHostKernelX86ServeMatchesHostedOnQemu"
   # QUARANTINED: tests excluded from shard selection (they still run locally)
   # while their root cause is fixed. EXACT names only, each with its issue in
   # the comment, and re-run the list when that issue closes: a quarantine with
@@ -270,8 +270,72 @@ jobs:
   # 1,400 seconds, half or more of a shard worker's 28-minute budget, so no
   # weight could place one without crowding its worker (#6667); run 39091470716
   # timed out two workers that each held one of them.
+  # THE ORACLE'S VERDICTS, ONE TIME FOR EACH RUN. Each stdlib leg compares a
+  # suite with the verdict of the Go interpreter on that suite, and the
+  # interpreter takes most of the time of a leg that has no verdict: 568 s
+  # for the bidi suite, which the compiler builds and runs in 3 s. A leg did
+  # not find the verdicts of an earlier run in the cache, so each of the legs
+  # ran the interpreter on the same suites. This job runs it one time and the
+  # legs download its verdicts.
+  stdtest-oracle:
+    name: stdtest-oracle-${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      # Eight shards: with four, a shard with no verdict in the store took
+      # 2075 s of its limit of 2100 s in main run 46663326703.
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    env:
+      FERN_STDTEST_SHARD: "${{ matrix.shard }}/8"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-fern
+        with:
+          wasmtime: "true"
+      - uses: ./.github/actions/selfhost-driver-cache
+      - uses: ./.github/actions/oracle-verdict-cache
+        with:
+          slot: stdtest-oracle-${{ matrix.shard }}
+      - uses: ./.github/actions/build-e2e-binaries
+      - name: the Go interpreter on each stdlib suite
+        run: |
+          set -euo pipefail
+          chmod +x e2ecompiler.test
+          BIN="$PWD/e2ecompiler.test"
+          cd internal/testing/e2ecompiler
+          gotestsum --format standard-verbose --raw-command -- \
+            go tool test2json -t -p e2ecompiler "$BIN" -test.run '^TestSelfHostStdTestOracleVerdicts$' -test.v -test.timeout 33m
+      - name: name the failed tests as annotations
+        if: failure()
+        run: scripts/ci-annotate-failures "$GOTESTSUM_JSONFILE"
+      # Only the verdicts that this shard read or added: a suite is in one
+      # shard, so no two artifacts have a file of the same name. The legs
+      # download the artifacts at the same time into one directory, and two
+      # writers of one file left a verdict with the tail of another copy.
+      - name: the verdicts of this shard
+        if: ${{ !cancelled() }}
+        run: |
+          own="$RUNNER_TEMP/stdtest-oracle-verdicts"
+          mkdir -p "$own"
+          find "$RUNNER_TEMP/selfhost-unicache" -maxdepth 1 -name '*.verdict' -newer "$RUNNER_TEMP/oracle-verdict-start" -exec cp -p {} "$own/" \;
+          echo "stdtest oracle: $(find "$own" -name '*.verdict' | wc -l) verdict(s) of this shard"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: stdtest-oracle-verdicts-${{ matrix.shard }}
+          path: ${{ runner.temp }}/stdtest-oracle-verdicts/*.verdict
+          retention-days: 1
+          if-no-files-found: ignore
+      - uses: ./.github/actions/oracle-verdict-save
+        if: always()
+
+  # A leg runs when the oracle job failed also. It then runs the interpreter
+  # on the suites that have no verdict.
   selfhost-stdtest:
-    needs: [driver-sizes]
+    needs: [driver-sizes, stdtest-oracle]
+    if: ${{ !cancelled() && needs.driver-sizes.result == 'success' }}
     name: selfhost-stdtest-${{ matrix.leg }}-${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -349,6 +413,14 @@ jobs:
         if: ${{ env.LEG_RUNS == 'true' }}
         with:
           slot: stdtest-${{ matrix.leg }}-${{ matrix.shard }}
+      - name: the verdicts of the oracle job
+        if: ${{ env.LEG_RUNS == 'true' }}
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: stdtest-oracle-verdicts-*
+          path: ${{ runner.temp }}/selfhost-unicache
+          merge-multiple: true
       - name: aarch64 cross-gcc + qemu
         if: ${{ env.LEG_RUNS == 'true' && (startsWith(matrix.leg, 'arm64')) }}
         uses: ./.github/actions/apt-cross-toolchain
@@ -1095,6 +1167,7 @@ jobs:
           - { leg: arm64-linux-android, test: "TestFernFixturesSelfHostArm64|TestFernFixturesSelfHostArm64Android", wasmtime: "false", qemu: "true" }
           - { leg: arm64-harden, test: "TestFernFixturesSelfHostArm64Harden", wasmtime: "false", qemu: "true" }
           - { leg: wasm-core-component-http, test: "TestFernFixturesSelfHostWasm|TestFernFixturesSelfHostWasmComponent|TestFernFixturesSelfHostWasiHttp", wasmtime: "true", qemu: "false" }
+          - { leg: wasm-sanitize, test: "TestFernFixturesSelfHostWasmSanitize", wasmtime: "true", qemu: "false" }
           - { leg: front-end, test: "TestFernFixturesSelfHostInterp|TestFernFixturesSelfHostCheck|TestGrammarDerivesSelfHostParsedSources", wasmtime: "false", qemu: "false" }
     steps:
       - uses: actions/checkout@v7

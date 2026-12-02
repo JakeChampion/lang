@@ -3,17 +3,18 @@
 import "./ast";
 import "./astwalk";
 import "./parser";
+import "./astbuild";
 
 function tuple_pattern(a: ast.TupArm): ast.Pattern {
   if (a.is_wild) {
-    return ast.PatWildcard { tag: 0 };
+    return ast.PatWildcard;
   }
-  return ast.PatVariant {
+  return ast.PatVariant(ast.PatVariant {
     type_name: "", binding: "", extra_bindings: [], nested: [], at_binding: a.at_binding,
-    field_names: [], lit_cond: parser.e_bool(true), has_lit_cond: false,
+    field_names: [], lit_cond: astbuild.e_bool(true), has_lit_cond: false,
     tup_kinds: a.elem_kinds, tup_binds: a.binds, tup_lits: a.lits, tup_pats: a.elem_pats,
     record_syntax: false, bare_name: false, scalar_binding: false, scalar_cells: [], rest_written: false,
-  };
+  });
 }
 
 function match_source(scrut: ast.Expr, arms: ast.MatchArm[], line: i32, col: i32, origin: string): ast.Stmt {
@@ -21,7 +22,7 @@ function match_source(scrut: ast.Expr, arms: ast.MatchArm[], line: i32, col: i32
   for arm in arms {
     normalized = normalized.append(ast.MatchArm { ...arm, body: source(arm.body), guard: expression(arm.guard) });
   }
-  return ast.StmtMatch { scrutinee: expression(scrut), arms: normalized, sugar: [], line: line, col: col, origin: origin, else_chained: false, arms_open: 0 };
+  return ast.StmtMatch(ast.StmtMatch { scrutinee: expression(scrut), arms: normalized, sugar: [], line: line, col: col, origin: origin, else_chained: false, arms_open: 0 });
 }
 
 function expression(value: ast.Expr): ast.Expr {

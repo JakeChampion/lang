@@ -195,7 +195,7 @@ function type_declared(p: lspquery.Program, q: lspquery.Query, toks: lspquery.To
   return None;
 }
 
-function struct_declared(q: lspquery.Query, toks: lspquery.Tok[], sd: parser.StructDecl): Option[Target] {
+function struct_declared(q: lspquery.Query, toks: lspquery.Tok[], sd: ast.StructDecl): Option[Target] {
   let name = util.unqualified(sd.name, q.quals.own);
   let a = named_after(toks, sd.line, sd.col, name);
   if (name == q.site.name && at_site(a, q.site)) {
@@ -298,11 +298,11 @@ function named_in(body: ast.Stmt[], own n: Named): Named {
   return n;
 }
 
-function local_uses(fd: parser.FuncDecl, symbol: string): Anchor[] {
+function local_uses(fd: ast.FuncDecl, symbol: string): Anchor[] {
   return named_in(lexical.resolve_func(fd).func.body, Named { name: symbol, out: [] }).out;
 }
 
-function global_uses(funcs: parser.FuncDecl[], name: string): Anchor[] {
+function global_uses(funcs: ast.FuncDecl[], name: string): Anchor[] {
   let out: Anchor[] = [];
   for fd in funcs {
     if (fd.line > 0 && named_in(fd.body, Named { name: name, out: [] }).out.len() > 0) {
@@ -424,7 +424,7 @@ function called_at(acc: MemberSite[], fa: ast.ExprFieldAccess): boolean {
   return acc.len() > 0 && acc[acc.len() - 1].called && acc[acc.len() - 1].line == fa.line && acc[acc.len() - 1].col == fa.col;
 }
 
-function member_is(v: checker.QueryView, fd: parser.FuncDecl, site: MemberSite, t: Target): boolean {
+function member_is(v: checker.QueryView, fd: ast.FuncDecl, site: MemberSite, t: Target): boolean {
   if (site.literal.len() > 0) {
     return t.kind == R_FIELD && site.literal == t.owner;
   }
@@ -599,7 +599,7 @@ struct Read { line: i32, col: i32, value: boolean }
 
 struct Reads { name: string, out: Read[] }
 
-function value_idents(funcs: parser.FuncDecl[], m: i32, name: string): Read[] {
+function value_idents(funcs: ast.FuncDecl[], m: i32, name: string): Read[] {
   let f = Reads { name: name, out: [] };
   for fd in funcs {
     if (lspquery.declared_in(fd.line, m)) {

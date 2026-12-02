@@ -54,7 +54,7 @@ function call(result: i32, name: string, args: i32[]): ssa.SInst { return inst(1
 function param(i: i32): ssa.SInst { return inst(6, i, [], i, ""); }
 function const_int(result: i32, v: i32): ssa.SInst { return inst(1, result, [], v, ""); }
 function fresh_box(result: i32): ssa.SInst { return inst(48, result, [], 48, ""); }
-function counted_load(result: i32, base: i32, off: i32): ssa.SInst { return inst(40, result, [base], off, "rc"); }
+function counted_load(result: i32, base: i32, off: i32): ssa.SInst { return ssa.SInst { ...inst(40, result, [base], off, ""), counted: true }; }
 function store(base: i32, off: i32, value: i32): ssa.SInst { return inst(41, 0 - 1, [base, value], off, ""); }
 function ret(v: i32): ssa.STerm { return ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: v }; }
 function br(target: i32): ssa.STerm { return ssa.STerm { kind_tag: 2, cond: 0, target: target, t: 0, f: 0, value: 0 - 1 }; }
@@ -67,13 +67,13 @@ function func(nparams: i32, nvals: i32, blocks: ssa.SBlock[]): ssa.SFunc {
 }
 
 
-function array_type(): typeinfo.Type { return typeinfo.TypeArray { elem: typeinfo.TypeString { tag: 0 }, view: false }; }
-function triple_type(): typeinfo.Type { return typeinfo.TypeTuple { elements: [array_type(), array_type(), typeinfo.TypeBool { tag: 0 }] }; }
-function quad_type(): typeinfo.Type { return typeinfo.TypeTuple { elements: [array_type(), array_type(), typeinfo.TypeBool { tag: 0 }, typeinfo.TypeBool { tag: 0 }] }; }
+function array_type(): typeinfo.Type { return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeString(typeinfo.TypeString { tag: 0 }), view: false }); }
+function triple_type(): typeinfo.Type { return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [array_type(), array_type(), typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })] }); }
+function quad_type(): typeinfo.Type { return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [array_type(), array_type(), typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })] }); }
 function main(): i32 {
  let name = args()[1]; let in_callee = name.starts_with("callee-");
- let params: typeinfo.Type[] = []; let modes: i32[] = []; let result: typeinfo.Type = typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false };
- if (in_callee) { params = [array_type(), array_type(), typeinfo.TypeBool { tag: 0 }]; modes = [ssasem.counted_mode(), ssasem.counted_mode(), ssasem.value_mode()]; result = triple_type(); }
+ let params: typeinfo.Type[] = []; let modes: i32[] = []; let result: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
+ if (in_callee) { params = [array_type(), array_type(), typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })]; modes = [ssasem.counted_mode(), ssasem.counted_mode(), ssasem.value_mode()]; result = triple_type(); }
  if (name == "call-return-primary" || name == "call-return-secondary") { result = array_type(); }
  let m = physicalbody.Metadata { contracts: [ssasem.Contract { name: "triple", params: [], modes: [], result: triple_type() }, ssasem.Contract { name: "quad", params: [], modes: [], result: quad_type() }, ssasem.Contract { name: "case", params: params, modes: modes, result: result }], records: semrecords.no_records(), enums: [], finalizers: [] };
  let abis = physicalbody.abis(physicalbody.Collection { producers: [m], rows: [] });

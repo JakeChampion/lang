@@ -113,7 +113,7 @@ function private_types(mod: parser.Module): string[] {
   return out;
 }
 
-function on_private_type(fd: parser.FuncDecl, private: string[]): boolean {
+function on_private_type(fd: ast.FuncDecl, private: string[]): boolean {
   if (fd.receiver_type.len() == 0) {
     return false;
   }
@@ -299,7 +299,12 @@ function doc_block(doc: string): string {
   return doc + "\n\n";
 }
 
-function render_func(fd: parser.FuncDecl, doc: string): string {
+function receiver_clause(fd: ast.FuncDecl, recv: string): string {
+  let own = if (fd.receiver_own) { "own " } else { "" };
+  return "(" + own + fd.receiver_name + ": " + recv + ") ";
+}
+
+function render_func(fd: ast.FuncDecl, doc: string): string {
   // A function of a type with no receiver, such as one a derive makes, is
   // called as `Type.name()`, so its heading names it that way.
   let heading = fd.name;
@@ -311,7 +316,7 @@ function render_func(fd: parser.FuncDecl, doc: string): string {
   if (fd.receiver_type.len() > 0 && fd.receiver_name.len() > 0) {
     let rp = parser.receiver_with_bounds(fd);
     tps = rp.names;
-    out = out + "(" + fd.receiver_name + ": " + rp.recv + ") ";
+    out += receiver_clause(fd, rp.recv);
   }
   out = out + fd.name + join_type_params(tps) + "(";
   for i in 0..fd.params.len() {
@@ -324,7 +329,7 @@ function render_func(fd: parser.FuncDecl, doc: string): string {
   return out + doc_block(doc);
 }
 
-function render_const(fd: parser.FuncDecl, doc: string): string {
+function render_const(fd: ast.FuncDecl, doc: string): string {
   let out = "## `const " + fd.name + "`\n\n```fern\npub const " + fd.name;
   if (fd.ret_type.len() > 0) {
     out = out + ": " + fd.ret_type;
@@ -332,7 +337,7 @@ function render_const(fd: parser.FuncDecl, doc: string): string {
   return out + "\n```\n\n" + doc_block(doc);
 }
 
-function render_struct(sd: parser.StructDecl, doc: string): string {
+function render_struct(sd: ast.StructDecl, doc: string): string {
   let out: string = "## `struct " + sd.name + "`\n\n```fern\npub struct "
     + sd.name + join_type_params(sd.type_params) + " { ";
   for i in 0..sd.fields.len() {
@@ -344,7 +349,7 @@ function render_struct(sd: parser.StructDecl, doc: string): string {
   return out + " }\n```\n\n" + doc_block(doc);
 }
 
-function variant_payloads(enum_name: string, variant: string, structs: parser.StructDecl[]): string {
+function variant_payloads(enum_name: string, variant: string, structs: ast.StructDecl[]): string {
   for i in 0..structs.len() {
     let sd = structs[i];
     if (sd.enum_owner == enum_name && sd.name == variant) {
@@ -364,7 +369,7 @@ function variant_payloads(enum_name: string, variant: string, structs: parser.St
   return "";
 }
 
-function render_enum(ed: parser.EnumDecl, structs: parser.StructDecl[], doc: string): string {
+function render_enum(ed: parser.EnumDecl, structs: ast.StructDecl[], doc: string): string {
   let out: string = "## `enum " + ed.name + "`\n\n```fern\npub enum "
     + ed.name + join_type_params(ed.type_params) + " {\n";
   for v in 0..ed.variant_names.len() {
@@ -382,7 +387,11 @@ function render_trait(td: parser.TraitDecl, doc: string): string {
   out += " {\n";
   for m in 0..td.methods.len() {
     let md = td.methods[m];
-    out = out + "    function " + md.name + "(";
+    out += "    function ";
+    if (md.receiver_name.len() > 0) {
+      out += receiver_clause(md, md.receiver_type);
+    }
+    out = out + md.name + "(";
     for pi in 0..md.params.len() {
       if (pi > 0) {
         out += ", ";

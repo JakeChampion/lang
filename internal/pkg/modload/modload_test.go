@@ -338,6 +338,16 @@ func TestLoadStdlibFlatAllowsCycles(t *testing.T) {
 	}
 }
 
+func TestLoadStdlibFlatResolvesPubUse(t *testing.T) {
+	// std/video/mp4 calls config.data_reference and std/audio/mp4/cursor
+	// names mp4.Limits. Each name reaches its module through a `pub use`.
+	for _, mod := range []string{"std/video/mp4", "std/audio/mp4/cursor"} {
+		if _, err := modload.LoadStdlibFlat([]string{mod}); err != nil {
+			t.Errorf("LoadStdlibFlat(%s): %v", mod, err)
+		}
+	}
+}
+
 func TestLoadAllowsStdlibCyclesViaUserImport(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
 		"main.fern": `
@@ -1288,14 +1298,14 @@ func TestMethodRankPrefersLocallyDeclaredTrait(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
 		"p.fern": `pub struct P { x: i32 }`,
 		"far.fern": `import "./p";
-pub trait Far { function scale(self: Self): i32; }
-impl Far for p.P { function scale(self: Self): i32 { return 1; } }`,
+pub trait Far { function (self: Self) scale(): i32; }
+impl Far for p.P { function (self: Self) scale(): i32 { return 1; } }`,
 		"mid.fern": `import "./far";
 pub function ping(): i32 { return 0; }`,
 		"main.fern": `import "./p";
 import "./mid";
-trait Near { function scale(self: Self): i32; }
-impl Near for p.P { function scale(self: Self): i32 { return 2; } }
+trait Near { function (self: Self) scale(): i32; }
+impl Near for p.P { function (self: Self) scale(): i32 { return 2; } }
 function main(): i32 { let v: p.P = p.P { x: 1 }; return v.scale() + mid.ping(); }`,
 	})
 	prog, _, err := modload.Load(filepath.Join(dir, "main.fern"))
@@ -1322,12 +1332,12 @@ func TestMethodRankTieIsAmbiguous(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
 		"p.fern": `pub struct P { x: i32 }`,
 		"far.fern": `import "./p";
-pub trait Far { function scale(self: Self): i32; }
-impl Far for p.P { function scale(self: Self): i32 { return 1; } }`,
+pub trait Far { function (self: Self) scale(): i32; }
+impl Far for p.P { function (self: Self) scale(): i32 { return 1; } }`,
 		"main.fern": `import "./p";
 import "./far";
-trait Near { function scale(self: Self): i32; }
-impl Near for p.P { function scale(self: Self): i32 { return 2; } }
+trait Near { function (self: Self) scale(): i32; }
+impl Near for p.P { function (self: Self) scale(): i32 { return 2; } }
 function main(): i32 { let v: p.P = p.P { x: 1 }; return v.scale(); }`,
 	})
 	prog, _, err := modload.Load(filepath.Join(dir, "main.fern"))

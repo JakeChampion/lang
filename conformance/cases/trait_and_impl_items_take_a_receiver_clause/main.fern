@@ -1,0 +1,98 @@
+// A trait item and an impl item write the receiver as a clause, as an
+// inherent method does. The clause makes the item a method. The name of the
+// receiver is free.
+trait Shape {
+    function (self: Self) area(): i32;
+    function (s: Self) twice(): i32 {
+        return s.area() * 2;
+    }
+    function (self: Self) scaled(by: i32): i32 {
+        return self.area() * by;
+    }
+    function unit(): Self;
+}
+
+struct Sq { side: i32 }
+
+impl Shape for Sq {
+    function (q: Self) area(): i32 {
+        return q.side * q.side;
+    }
+    function unit(): Self {
+        return Sq { side: 1 };
+    }
+}
+
+struct Rect { w: i32, h: i32 }
+
+// A trait item and its impl item can use different spellings.
+impl Shape for Rect {
+    function (self: Self) area(): i32 {
+        return self.w * self.h;
+    }
+    function (r: Self) scaled(by: i32): i32 {
+        return r.w * r.h * by + 1;
+    }
+    function unit(): Self {
+        return Rect { w: 1, h: 1 };
+    }
+}
+
+trait Named {
+    function (self: Self) name(): string;
+}
+
+impl Named for Sq {
+    function (self: Self) name(): string {
+        return "sq";
+    }
+}
+
+struct Acc { n: i32[] }
+
+trait Take {
+    function (own self: Self) take(by: i32): i32[];
+}
+
+impl Take for Acc {
+    function (own a: Self) take(by: i32): i32[] {
+        return a.n.append(by);
+    }
+}
+
+struct Box[T] { v: T }
+
+trait Get[T] {
+    function (self: Self) get(): T;
+}
+
+impl[T] Get[T] for Box[T] {
+    function (b: Self) get(): T {
+        return b.v;
+    }
+}
+
+function total[T: Shape](x: T): i32 {
+    return x.twice() + x.scaled(3);
+}
+
+function dyn_name(n: dyn Named): string {
+    return n.name();
+}
+
+function main(): void {
+    let s = Sq { side: 3 };
+    print(s.area());
+    print(s.twice());
+    print(s.scaled(4));
+    print(total(s));
+    print(total(Sq.unit()));
+    let r = Rect { w: 2, h: 5 };
+    print(r.area());
+    print(r.scaled(2));
+    print(total(r));
+    print(s.name());
+    print(Acc { n: [4] }.take(5).len());
+    print(Box { v: 7 }.get());
+    print(dyn_name(s));
+}

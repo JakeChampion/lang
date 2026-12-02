@@ -50,8 +50,9 @@ function main(): i32 { print("hi"); return 0; }`, 0},
 		{"concat", `
 import "std/string";
 function main(): i32 { let a: string = "foo"; return (a + "bar").len(); }`, 6},
-		{"now_unix_ms", `function main(): i32 {
-  let t: i64 = now_unix_ms();
+		{"now_unix_ms", `import "std/clock";
+function main(): i32 {
+  let t: i64 = clock.unix_millis();
   if (t > 1700000000000) { return 7; }
   return 1;
 }`, 7},
@@ -224,11 +225,12 @@ func TestArm64DarwinMonotonicNs(t *testing.T) {
 	bin := buildFernCLI(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "prog.fern")
-	prog := "function main(): i32 {\n" +
-		"    let t0: i64 = monotonic_ns();\n" +
+	prog := "import \"std/clock\";\n" +
+		"function main(): i32 {\n" +
+		"    let t0: i64 = clock.monotonic_nanos();\n" +
 		"    if (t0 <= (0 as i64)) { return 91; }\n" +
-		"    sleep_ms(50);\n" +
-		"    let t1: i64 = monotonic_ns();\n" +
+		"    clock.sleep_millis(50);\n" +
+		"    let t1: i64 = clock.monotonic_nanos();\n" +
 		"    let ms: i64 = (t1 - t0) / (1000000 as i64);\n" +
 		"    if (ms < (25 as i64)) { return 92; }\n" +
 		"    if (ms > (5000 as i64)) { return 93; }\n" +
@@ -253,7 +255,7 @@ func TestArm64DarwinMonotonicNs(t *testing.T) {
 	switch code := ps.ExitCode(); code {
 	case 0:
 	case 91:
-		t.Error("monotonic_ns() returned <= 0 (CNTVCT_EL0 not read?)")
+		t.Error("monotonic_ns returned <= 0 (CNTVCT_EL0 not read?)")
 	case 92, 93:
 		t.Errorf("50 ms sleep measured outside 25..5000 ms (exit %d): CNTFRQ_EL0 scaling wrong?", code)
 	default:
@@ -265,10 +267,11 @@ func TestArm64DarwinSleepNsCarry(t *testing.T) {
 	bin := buildFernCLI(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "prog.fern")
-	prog := "function main(): i32 {\n" +
-		"    let t0: i64 = monotonic_ns();\n" +
-		"    sleep_ns(999999500 as i64);\n" +
-		"    if (monotonic_ns() - t0 < (999999500 as i64)) { return 94; }\n" +
+	prog := "import \"std/clock\";\n" +
+		"function main(): i32 {\n" +
+		"    let t0: i64 = clock.monotonic_nanos();\n" +
+		"    clock.sleep_nanos(999999500 as i64);\n" +
+		"    if (clock.monotonic_nanos() - t0 < (999999500 as i64)) { return 94; }\n" +
 		"    return 0;\n" +
 		"}\n"
 	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {

@@ -1011,8 +1011,8 @@ function main(): i32 {
 }`},
 	{name: "a-trait-method-implemented-for-str", atLeast: 4, want: "3|bc! bc!bc! yz! a!bc!\n\n", src: `
 import "std/i32";
-trait Shout { function shout(self: Self): string; }
-impl Shout for str { function shout(self: Self): string { return self + "!"; } }
+trait Shout { function (self: Self) shout(): string; }
+impl Shout for str { function (self: Self) shout(): string { return self + "!"; } }
 function loud[T: Shout](x: T): string { return x.shout() + x.shout(); }
 function all(xs: str[]): string {
     let out: string = "";
@@ -2934,13 +2934,14 @@ function main(): i32 {
     return total;
 }
 `},
-	{name: "os-floor-signals-and-process", atLeast: 2, want: "9|", nativeOnly: true, src: `
+	{name: "os-floor-signals-and-process", atLeast: 2, want: "9|", nativeOnly: true, src: `import "std/signal";
+
 function signals(): i32 {
     let n: i32 = 0;
-    if (signal_ignore(2) >= 0) { n = n + 1; }
-    if (signal_disposition(2) >= 0) { n = n + 1; }
-    if (signal_default(2) >= 0) { n = n + 1; }
-    let was: i64 = signal_mask(0, 0i64);
+    if (signal.ignore(2) >= 0) { n = n + 1; }
+    if (signal.disposition(2) >= 0) { n = n + 1; }
+    if (signal.default(2) >= 0) { n = n + 1; }
+    let was: i64 = signal.block(0i64);
     if (was >= 0i64) { n = n + 1; }
     if (priority() > -21) { n = n + 1; }
     let gs: i64[] = getgroups();
@@ -4160,9 +4161,9 @@ function main(): i32 { print(f(3) + " " + f(0)); return f(2).len(); }
 `},
 	{name: "a-dyn-holding-a-view-keeps-its-source-alive", atLeast: 4, want: "0|31 31\n", src: `
 import "std/i32";
-trait Size { function size(self: Self): i32; }
+trait Size { function (self: Self) size(): i32; }
 struct P { a: str }
-impl Size for P { function size(self: P): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
+impl Size for P { function (self: P) size(): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
 function mk(n: i32): string {
     let s: string = "ab";
     let i: i32 = 0;
@@ -4181,9 +4182,9 @@ function main(): i32 { print(g(3).to_string() + " " + g(2).to_string()); return 
 `},
 	{name: "a-dyn-holding-a-view-merged-past-its-source-is-copied", atLeast: 4, want: "0|31 26\n", src: `
 import "std/i32";
-trait Size { function size(self: Self): i32; }
+trait Size { function (self: Self) size(): i32; }
 struct P { a: str }
-impl Size for P { function size(self: P): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
+impl Size for P { function (self: P) size(): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
 function mk(n: i32): string {
     let s: string = "ab";
     let i: i32 = 0;
@@ -4285,19 +4286,19 @@ function main(): i32 { print(g(3).to_string() + " " + g(0).to_string()); return 
 `},
 	{name: "a-dyn-over-several-boxes-merged-in-a-loop-is-copied", atLeast: 4, want: "0|31,103,213,7,1009,1009 26 31,103,213,213\n", src: `
 import "std/i32";
-trait Size { function size(self: Self): i32; }
+trait Size { function (self: Self) size(): i32; }
 struct P { a: str }
 struct Q { n: i32 }
 enum E { One(str), Two(str, str) }
-impl Size for P { function size(self: P): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
-impl Size for Q { function size(self: Q): i32 { return self.n; } }
+impl Size for P { function (self: P) size(): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
+impl Size for Q { function (self: Q) size(): i32 { return self.n; } }
 impl Size for E {
-    function size(self: E): i32 {
+    function (self: E) size(): i32 {
         match (self) { One(a) => { return 100 + a.len(); }, Two(a, b) => { return 200 + a.len() * 10 + b.len(); } }
         return 0;
     }
 }
-impl Size for string { function size(self: string): i32 { return 1000 + self.len(); } }
+impl Size for string { function (self: string) size(): i32 { return 1000 + self.len(); } }
 function mk(n: i32): string {
     let s: string = "ab";
     let i: i32 = 0;
@@ -4338,11 +4339,11 @@ function main(): i32 { print(g(5) + " " + g(0) + " " + g(3)); return 0; }
 `},
 	{name: "a-dyn-widened-from-a-viewless-branch-local-is-produced", atLeast: 4, want: "0|21 26\n", src: `
 import "std/i32";
-trait Size { function size(self: Self): i32; }
+trait Size { function (self: Self) size(): i32; }
 struct P { a: str }
 struct Q { n: i32 }
-impl Size for P { function size(self: P): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
-impl Size for Q { function size(self: Q): i32 { return self.n; } }
+impl Size for P { function (self: P) size(): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
+impl Size for Q { function (self: Q) size(): i32 { return self.n; } }
 function churn(): i32 {
     let junk: string[] = [];
     let i: i32 = 0;
@@ -4573,12 +4574,13 @@ function main(): i32 {
     return names(xs) - 1;
 }
 `},
-	{name: "a-literal-takes-its-operands-width", atLeast: 2, want: "0|", src: `
+	{name: "a-literal-takes-its-operands-width", atLeast: 2, want: "0|", src: `import "std/clock";
+
 function ms(recv_deadline_ms: i32): i32 {
-    let read_start_ns: i64 = monotonic_ns();
+    let read_start_ns: i64 = clock.monotonic_nanos();
     let deadline_ns: i64 = (recv_deadline_ms as i64) * 1000000;
-    let remaining_ms: i32 = ((deadline_ns - (monotonic_ns() - read_start_ns)) / 1000000) as i32;
-    let back: i64 = 7000000000 - (monotonic_ns() - read_start_ns);
+    let remaining_ms: i32 = ((deadline_ns - (clock.monotonic_nanos() - read_start_ns)) / 1000000) as i32;
+    let back: i64 = 7000000000 - (clock.monotonic_nanos() - read_start_ns);
     if (back < 6000000000) { return 0 - 1; }
     return remaining_ms;
 }
@@ -4700,11 +4702,12 @@ function main(): i32 {
 		"runtime __fern_isatty: produced", "runtime __fern_process_alive: produced",
 		"runtime __fern_cpu_count: produced", "runtime __fern_sleep_ms: produced",
 		"runtime __fern_sleep_ns: produced",
-	}, src: `
+	}, src: `import "std/clock";
+
 import "std/rand";
 function main(): i32 {
-    sleep_ms(1 as i64);
-    sleep_ns(1000 as i64);
+    clock.sleep_millis(1 as i64);
+    clock.sleep_nanos(1000 as i64);
     let r: i32 = rand.next_i32();
     let bs: u8[] = rand.bytes(8);
     let n: i32 = cpu_count();
@@ -4826,7 +4829,8 @@ function main(): i32 {
 		"runtime __fern_sp_exec_at: produced", "runtime __fern_proc_fork: produced",
 		"runtime __fern_proc_waitpid: produced", "runtime __fern_signal_mask: produced",
 		"runtime __fern_timer_fd: produced",
-	}, src: `
+	}, src: `import "std/signal";
+
 function main(): i32 {
     let n: i32 = 0;
     let r: ProcessResult = subprocess("/bin/echo", ["hi", "there"], "");
@@ -4835,7 +4839,7 @@ function main(): i32 {
     if (pid == 0) { exit(7); }
     let st: i32 = proc_waitpid(pid);
     n = n + st * 1000;
-    let old: i64 = signal_mask(0, 0 as i64);
+    let old: i64 = signal.block(0 as i64);
     if (old >= (0 as i64)) { n = n + 1; }
     let tfd: i32 = timer_fd(5);
     if (tfd >= 0) { n = n + 1; }
@@ -4892,18 +4896,18 @@ function main(): i32 {
 `},
 	{name: "dyn-dispatch", atLeast: 6, want: "42|", src: `
 trait Shape {
-    function area(self: Self): i32;
-    function sides(self: Self): i32;
+    function (self: Self) area(): i32;
+    function (self: Self) sides(): i32;
 }
 struct Square { side: i32 }
 impl Shape for Square {
-    function area(self: Self): i32 { return self.side * self.side; }
-    function sides(self: Self): i32 { return 4; }
+    function (self: Self) area(): i32 { return self.side * self.side; }
+    function (self: Self) sides(): i32 { return 4; }
 }
 struct Triangle { base: i32, height: i32 }
 impl Shape for Triangle {
-    function area(self: Self): i32 { return (self.base * self.height) / 2; }
-    function sides(self: Self): i32 { return 3; }
+    function (self: Self) area(): i32 { return (self.base * self.height) / 2; }
+    function (self: Self) sides(): i32 { return 3; }
 }
 function describe(s: dyn Shape): i32 {
     return s.area() * 10 + s.sides();
@@ -4918,10 +4922,10 @@ function main(): i32 {
 	{name: "dyn-over-a-counted-record", atLeast: 3, want: "29|", src: `
 import "std/i32";
 
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct Named { label: string, side: i32 }
 impl Shape for Named {
-    function area(self: Self): i32 { return self.side * self.side + self.label.len(); }
+    function (self: Self) area(): i32 { return self.side * self.side + self.label.len(); }
 }
 function describe(s: dyn Shape): i32 { return s.area(); }
 
@@ -4940,23 +4944,23 @@ function main(): i32 {
 import "std/i32";
 
 trait Label {
-    function tag(self: Self, prefix: string, n: i32): string;
-    function weight(self: Self, k: f64): f64;
+    function (self: Self) tag(prefix: string, n: i32): string;
+    function (self: Self) weight(k: f64): f64;
 }
 struct Box { name: string, size: i32 }
 impl Label for Box {
-    function tag(self: Self, prefix: string, n: i32): string { return prefix + self.name + n.to_string(); }
-    function weight(self: Self, k: f64): f64 { return k * 2.0; }
+    function (self: Self) tag(prefix: string, n: i32): string { return prefix + self.name + n.to_string(); }
+    function (self: Self) weight(k: f64): f64 { return k * 2.0; }
 }
 enum Shape { Dot, Line(i32) }
 impl Label for Shape {
-    function tag(self: Self, prefix: string, n: i32): string {
+    function (self: Self) tag(prefix: string, n: i32): string {
         match (self) {
             Dot => { return prefix + "dot"; },
             Line(len) => { return prefix + "line" + (len + n).to_string(); }
         }
     }
-    function weight(self: Self, k: f64): f64 { return k + 1.0; }
+    function (self: Self) weight(k: f64): f64 { return k + 1.0; }
 }
 function show(l: dyn Label, i: i32): i32 {
     let s: string = l.tag("<", i);
@@ -4980,18 +4984,18 @@ function main(): i32 {
 `},
 	{name: "dyn-dispatch-into-two-implementations", atLeast: 4, want: "42|", src: `
 trait Shape {
-    function area(self: Self): i32;
-    function sides(self: Self): i32;
+    function (self: Self) area(): i32;
+    function (self: Self) sides(): i32;
 }
 struct Square { side: i32 }
 impl Shape for Square {
-    function area(self: Self): i32 { return self.side * self.side; }
-    function sides(self: Self): i32 { return 4; }
+    function (self: Self) area(): i32 { return self.side * self.side; }
+    function (self: Self) sides(): i32 { return 4; }
 }
 struct Triangle { base: i32, height: i32 }
 impl Shape for Triangle {
-    function area(self: Self): i32 { return (self.base * self.height) / 2; }
-    function sides(self: Self): i32 { return 3; }
+    function (self: Self) area(): i32 { return (self.base * self.height) / 2; }
+    function (self: Self) sides(): i32 { return 3; }
 }
 function describe(s: dyn Shape): i32 { return s.area() * 10 + s.sides(); }
 
@@ -5104,9 +5108,9 @@ function main(): i32 {
 }
 `},
 	{name: "a-dyn-array-lent-to-a-produced-callee", atLeast: 4, want: "0|", src: `
-trait Show { function show(self: Self): i32; }
-impl Show for i32 { function show(self: Self): i32 { return self * 2; } }
-impl Show for string { function show(self: Self): i32 { return self.len(); } }
+trait Show { function (self: Self) show(): i32; }
+impl Show for i32 { function (self: Self) show(): i32 { return self * 2; } }
+impl Show for string { function (self: Self) show(): i32 { return self.len(); } }
 function total(xs: dyn Show[]): i32 { let t: i32 = 0; for x in xs { t = t + x.show(); } return t; }
 
 function main(): i32 {
@@ -5144,10 +5148,10 @@ function main(): i32 {
 `},
 	{name: "a-boxed-string-returned-as-a-view-holding-dyn-is-produced", atLeast: 6, want: "0|1005 31\n", src: `
 import "std/i32";
-trait Size { function size(self: Self): i32; }
-impl Size for string { function size(self: string): i32 { return 1000 + self.len(); } }
+trait Size { function (self: Self) size(): i32; }
+impl Size for string { function (self: string) size(): i32 { return 1000 + self.len(); } }
 struct P { a: str }
-impl Size for P { function size(self: P): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
+impl Size for P { function (self: P) size(): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
 function mk(n: i32): string {
     let s: string = "ab";
     let i: i32 = 0;
@@ -5167,16 +5171,16 @@ function main(): i32 {
 }
 `},
 	{name: "a-str-only-dyn-implementation-is-produced", atLeast: 2, want: "0|", src: `
-trait Size { function size(self: Self): i32; }
-impl Size for str { function size(self: str): i32 { return self.len(); } }
+trait Size { function (self: Self) size(): i32; }
+impl Size for str { function (self: str) size(): i32 { return self.len(); } }
 function main(): i32 { let d: dyn Size = "abc"; return d.size() - 3; }
 `},
 	{name: "a-string-boxed-through-an-impl-for-str-is-produced", atLeast: 6, want: "0|1050 1043 1050 26\n", src: `
 import "std/i32";
-trait Size { function size(self: Self): i32; }
-impl Size for str { function size(self: str): i32 { return 1000 + self.len() * 10 + (self[0] as i32) - 97; } }
+trait Size { function (self: Self) size(): i32; }
+impl Size for str { function (self: str) size(): i32 { return 1000 + self.len() * 10 + (self[0] as i32) - 97; } }
 struct P { a: str }
-impl Size for P { function size(self: P): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
+impl Size for P { function (self: P) size(): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
 function mk(n: i32): string {
     let s: string = "ab";
     let i: i32 = 0;
@@ -5206,8 +5210,8 @@ function main(): i32 {
 `},
 	{name: "a-dyn-whose-only-implementer-is-str-is-produced", atLeast: 2, want: "0|1073 1043\n", src: `
 import "std/i32";
-trait Size { function size(self: Self): i32; }
-impl Size for str { function size(self: str): i32 { return 1000 + self.len() * 10 + (self[0] as i32) - 97; } }
+trait Size { function (self: Self) size(): i32; }
+impl Size for str { function (self: str) size(): i32 { return 1000 + self.len() * 10 + (self[0] as i32) - 97; } }
 function pick(n: i32): dyn Size { if (n > 0) { return "x" + "yz"; } return "ab"; }
 function main(): i32 {
     let d: dyn Size = pick(1);
@@ -5217,10 +5221,10 @@ function main(): i32 {
 }
 `},
 	{name: "a-wide-scalar-dyn-value-is-boxed-at-its-width", atLeast: 5, want: "0|", src: `
-trait Show { function show(self: Self): i32; }
-impl Show for i64 { function show(self: Self): i32 { return (self / 1000000000) as i32; } }
-impl Show for f64 { function show(self: Self): i32 { return (self * 4.0) as i32; } }
-impl Show for boolean { function show(self: Self): i32 { if (self) { return 1; } return 0; } }
+trait Show { function (self: Self) show(): i32; }
+impl Show for i64 { function (self: Self) show(): i32 { return (self / 1000000000) as i32; } }
+impl Show for f64 { function (self: Self) show(): i32 { return (self * 4.0) as i32; } }
+impl Show for boolean { function (self: Self) show(): i32 { if (self) { return 1; } return 0; } }
 function pick(i: i32): dyn Show {
     if (i % 3 == 0) { return 5000000000 as i64; }
     if (i % 3 == 1) { return 2.5; }
@@ -5239,9 +5243,9 @@ function main(): i32 {
 }
 `},
 	{name: "a-mixed-dyn-array-literal-at-each-destination", atLeast: 5, want: "0|", src: `
-trait Show { function show(self: Self): i32; }
-impl Show for i32 { function show(self: Self): i32 { return self * 2; } }
-impl Show for string { function show(self: Self): i32 { return self.len(); } }
+trait Show { function (self: Self) show(): i32; }
+impl Show for i32 { function (self: Self) show(): i32 { return self * 2; } }
+impl Show for string { function (self: Self) show(): i32 { return self.len(); } }
 struct H { xs: dyn Show[] }
 function total(xs: dyn Show[]): i32 { let t: i32 = 0; for x in xs { t = t + x.show(); } return t; }
 function mk(): dyn Show[] { return [3, "abc"]; }
@@ -5255,9 +5259,9 @@ function main(): i32 {
 	{name: "an-owned-dyn-value-over-a-generic-implementation", atLeast: 3, want: "0|", src: `
 import "std/i32";
 
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct W[T] { v: T, tag: string }
-impl[T] Shape for W[T] { function area(self: Self): i32 { return self.tag.len(); } }
+impl[T] Shape for W[T] { function (self: Self) area(): i32 { return self.tag.len(); } }
 function make(i: i32): dyn Shape { return W { v: "v" + i.to_string(), tag: "w" + i.to_string() }; }
 
 function main(): i32 {
@@ -5274,11 +5278,11 @@ function main(): i32 {
 	{name: "a-dyn-array-over-a-generic-implementations-instances", atLeast: 3, want: "44|", src: `
 import "std/i32";
 
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct W[T] { v: T, tag: string }
-impl[T] Shape for W[T] { function area(self: Self): i32 { return self.tag.len(); } }
+impl[T] Shape for W[T] { function (self: Self) area(): i32 { return self.tag.len(); } }
 struct Sq { side: i32, name: string }
-impl Shape for Sq { function area(self: Self): i32 { return self.side * self.side + self.name.len(); } }
+impl Shape for Sq { function (self: Self) area(): i32 { return self.side * self.side + self.name.len(); } }
 
 function mk(i: i32): dyn Shape {
     if (i % 3 == 0) { return W { v: "s" + i.to_string(), tag: "ab" + i.to_string() }; }
@@ -5299,9 +5303,9 @@ function main(): i32 {
 `},
 	{name: "an-owned-dyn-value-over-a-generic-enum-implementation", atLeast: 3, want: "0|", src: `
 import "std/i32";
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 enum Opt[T] { Sm(T, string), Nn }
-impl[T] Shape for Opt[T] { function area(self: Self): i32 { match (self) { Sm(_, s) => { return s.len(); }, Nn => { return 0; } } } }
+impl[T] Shape for Opt[T] { function (self: Self) area(): i32 { match (self) { Sm(_, s) => { return s.len(); }, Nn => { return 0; } } } }
 
 function mk(i: i32): dyn Shape {
     let o: Opt[i32] = Sm(i, "abc" + i.to_string());
@@ -5318,14 +5322,14 @@ function main(): i32 {
 	{name: "an-owned-dyn-value-over-a-generic-implementation-of-a-generic-trait", atLeast: 3, want: "0|", src: `
 import "std/i32";
 
-trait Source[M] { function next(self: Self): M; }
+trait Source[M] { function (self: Self) next(): M; }
 struct Fixed[M] { v: M }
-impl[M] Source[M] for Fixed[M] { function next(self: Fixed[M]): M { return self.v; } }
+impl[M] Source[M] for Fixed[M] { function (self: Fixed[M]) next(): M { return self.v; } }
 struct Twice { s: string }
-impl Source[string] for Twice { function next(self: Twice): string { return self.s + self.s; } }
+impl Source[string] for Twice { function (self: Twice) next(): string { return self.s + self.s; } }
 enum Hold[M] { One(M, string), Zero }
 impl[M] Source[Option[M]] for Hold[M] {
-    function next(self: Hold[M]): Option[M] { return match (self) { One(m, _) => Some(m), Zero => None }; }
+    function (self: Hold[M]) next(): Option[M] { return match (self) { One(m, _) => Some(m), Zero => None }; }
 }
 function make[M](v: M): dyn Source[M] { return Fixed { v: v }; }
 function pull[M](s: dyn Source[M]): M { return s.next(); }
@@ -5350,9 +5354,9 @@ function main(): i32 {
 	{name: "a-borrowed-dyn-value-over-a-generic-implementation", atLeast: 2, want: "0|", src: `
 import "std/i32";
 
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct W[T] { v: T, tag: string }
-impl[T] Shape for W[T] { function area(self: Self): i32 { return self.tag.len(); } }
+impl[T] Shape for W[T] { function (self: Self) area(): i32 { return self.tag.len(); } }
 
 function main(): i32 {
     let t: i32 = 0;
@@ -6266,14 +6270,14 @@ function main(): i32 {
 const semDynShapes = `
 import "std/i32";
 
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct Square { side: i32, tag: string }
 impl Shape for Square {
-    function area(self: Self): i32 { return self.side * self.side + self.tag.len(); }
+    function (self: Self) area(): i32 { return self.side * self.side + self.tag.len(); }
 }
 enum Tri { Right(i32, string), Flat }
 impl Shape for Tri {
-    function area(self: Self): i32 {
+    function (self: Self) area(): i32 {
         match (self) { Right(b, t) => { return b + t.len(); }, Flat => { return 0; } }
     }
 }
@@ -6286,11 +6290,11 @@ function make(n: i32): dyn Shape {
 const semPrimitiveShows = `
 import "std/i32";
 
-trait Show { function show(self: Self): i32; }
-impl Show for i32 { function show(self: Self): i32 { return self * 2; } }
-impl Show for string { function show(self: Self): i32 { return self.len(); } }
+trait Show { function (self: Self) show(): i32; }
+impl Show for i32 { function (self: Self) show(): i32 { return self * 2; } }
+impl Show for string { function (self: Self) show(): i32 { return self.len(); } }
 struct Sq { side: i32, tag: string }
-impl Show for Sq { function show(self: Self): i32 { return self.side + self.tag.len(); } }
+impl Show for Sq { function (self: Self) show(): i32 { return self.side + self.tag.len(); } }
 function make(i: i32): dyn Show {
     if (i % 3 == 0) { return i; }
     if (i % 3 == 1) { return "s" + i.to_string(); }

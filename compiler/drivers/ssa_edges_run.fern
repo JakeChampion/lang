@@ -1,0 +1,71 @@
+import "../ssa";
+import "../util";
+
+function jump(to: i32): ssa.STerm {
+  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: to, t: 0, f: 0, value: 0 };
+}
+
+function branch(t: i32, f: i32): ssa.STerm {
+  return ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: 0, target: 0, t: t, f: f, value: 0 };
+}
+
+function back(): ssa.STerm {
+  return ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 0 };
+}
+
+function same(a: i32[], b: i32[]): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  for i in 0..a.len() {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function check(cond: boolean, what: string, failures: i32): i32 {
+  if (cond) {
+    return failures;
+  }
+  eprint("FAIL: " + what);
+  return failures + 1;
+}
+
+// Each helper agrees with the edges that `edge_count` and `successor_id` give.
+function agrees(t: ssa.STerm, edges: i32[], distinct: i32[], what: string, failures: i32): i32 {
+  let raw: i32[] = [];
+  for e in 0..ssa.edge_count(t) {
+    raw = raw.append(ssa.successor_id(t, e));
+  }
+  let nth: i32[] = [];
+  for n in 0..ssa.successor_count(t) {
+    nth = nth.append(ssa.nth_successor(t, n));
+  }
+  failures = check(same(raw, edges), what + ": the edges", failures);
+  failures = check(same(ssa.term_targets(t), edges), what + ": term_targets", failures);
+  failures = check(same(ssa.successors(t), distinct), what + ": successors", failures);
+  failures = check(same(nth, distinct), what + ": nth_successor", failures);
+  failures = check(ssa.successor_id(t, edges.len()) == -1, what + ": no edge after the last", failures);
+  failures = check(ssa.nth_successor(t, distinct.len()) == -1, what + ": no successor after the last", failures);
+  return failures;
+}
+
+function main(): i32 {
+  let failures = 0;
+  failures = agrees(jump(4), [4], [4], "a jump", failures);
+  failures = agrees(branch(1, 2), [1, 2], [1, 2], "a branch", failures);
+  failures = agrees(branch(3, 3), [3, 3], [3], "a branch with one target", failures);
+  failures = agrees(back(), [], [], "a return", failures);
+  failures = agrees(ssa.t_unreachable(), [], [], "an unreachable end", failures);
+  let two = branch(1, 2);
+  failures = check(ssa.edge_to(two, 1) == 0 && ssa.edge_to(two, 2) == 1 && ssa.edge_to(two, 5) == -1, "edge_to finds each target of a branch", failures);
+  failures = check(ssa.branches_to(two, 2) && !ssa.branches_to(two, 0), "branches_to reads the targets", failures);
+  let one = branch(3, 3);
+  failures = check(ssa.edge_to(one, 3) == 0, "edge_to gives the first of two edges to one block", failures);
+  failures = check(ssa.distinct_successor(one, 0) == 3 && ssa.distinct_successor(one, 1) == -1, "the second edge to one block is not distinct", failures);
+  failures = check(ssa.edge_to(back(), 0) == -1 && !ssa.branches_to(back(), 0), "a return has no edge to block 0", failures);
+  print("failures=" + util.i32_to_string(failures));
+  return failures;
+}

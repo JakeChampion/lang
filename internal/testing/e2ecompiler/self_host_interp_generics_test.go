@@ -35,11 +35,11 @@ impl Lanes for f64 {
     function splat(x: f64): f64 { return x; }
 }
 struct P { v: f64 }
-impl ops.Mul for P { function mul(self: P, o: P): P { return P { v: self.v * o.v }; } }
-impl ops.Neg for P { function neg(self: P): P { return P { v: -self.v }; } }
+impl ops.Mul for P { function (self: P) mul(o: P): P { return P { v: self.v * o.v }; } }
+impl ops.Neg for P { function (self: P) neg(): P { return P { v: -self.v }; } }
 struct G[T] { v: T }
 impl[T: Lanes + ops.Num] ops.Add for G[T] {
-    function add(self: G[T], o: G[T]): G[T] { return G { v: self.v + o.v }; }
+    function (self: G[T]) add(o: G[T]): G[T] { return G { v: self.v + o.v }; }
 }
 impl[T: Lanes + ops.Num] Lanes for G[T] {
     const LANES: i32 = T.LANES + 1;
@@ -76,16 +76,16 @@ const selfHostAssocConstSrc = `import "std/i32";
 trait Lanes {
     const LANES: i32;
     const NAME: string = "lanes";
-    function width(self: Self): i32;
+    function (self: Self) width(): i32;
 }
 struct V2 { a: f64, b: f64 }
 impl Lanes for V2 {
     const LANES: i32 = 2;
-    function width(self: Self): i32 { return Self.LANES * 10; }
+    function (self: Self) width(): i32 { return Self.LANES * 10; }
 }
 impl Lanes for f64 {
     const LANES: i32 = 1;
-    function width(self: Self): i32 { return Self.LANES; }
+    function (self: Self) width(): i32 { return Self.LANES; }
 }
 function chunk[T: Lanes](n: i32): i32 { return n / T.LANES; }
 function main(): i32 {

@@ -10,9 +10,8 @@ import (
 	"testing"
 )
 
-// Each reuse takes the same freed block of 20 MiB again and writes all of it.
-// The pad keeps that block in the part of the arena that asks for huge pages.
-const forkReclaimProg = `import "std/worker";
+// The minor faults of the process, and a byte array filled with one value.
+const forkProbeHelpers = `import "std/worker";
 import "std/time";
 import "std/i64";
 import "std/result";
@@ -34,6 +33,11 @@ function fill(n: i32, v: u8): u8[] {
   for i in 0..n { a = a.with(i, v); }
   return a;
 }
+`
+
+// Each reuse takes the same freed block of 20 MiB again and writes all of it.
+// The pad keeps that block in the part of the arena that asks for huge pages.
+const forkReclaimProg = forkProbeHelpers + `import "std/clock";
 
 function reuse(n: i32, v: u8): i64 {
   let before = minflt();
@@ -52,7 +56,7 @@ function main(): i32 {
   let quiet = reuse(n, 3u8);
   let _ = reuse(n / 2, 8u8);
   let w = worker.spawn((): i32 => {
-    sleep_ms(200i64);
+    clock.sleep_millis(200i64);
     return reuse(n, 5u8) as i32;
   });
   let forked = reuse(n, 4u8);
@@ -60,11 +64,35 @@ function main(): i32 {
   let _ = reuse(n / 2, 9u8);
   let repeated = reuse(n, 6u8);
   let child = w.join();
-  let other = worker.spawn((): i32 => { sleep_ms(200i64); return 0; });
+  let other = worker.spawn((): i32 => { clock.sleep_millis(200i64); return 0; });
   let again = reuse(n, 7u8);
   if (other.join() != 0) { return 7; }
   if (pad[4194303] != 1u8) { return 8; }
   print("fresh " + fresh.to_string() + " quiet " + quiet.to_string() + " forked " + forked.to_string() + " child " + child.to_string() + " repeated " + repeated.to_string() + " again " + again.to_string());
+  return 0;
+}
+`
+
+// The pad ends inside a huge page, so the bump cursor at the fork is in a page
+// that the worker shares with the parent.
+const forkFreshProg = forkProbeHelpers + `
+function fresh(n: i32, v: u8): i64 {
+  let before = minflt();
+  let a = fill(n, v);
+  let after = minflt();
+  for i in 0..n / 4096 {
+    if (a[i * 4096] != v || a[i * 4096 + 4095] != v) { exit(9); }
+  }
+  return after - before;
+}
+
+function main(): i32 {
+  let pad = fill(7405568, 1u8);
+  let w = worker.spawn((): i32 => { return fresh(1048576, 2u8) as i32; });
+  let child = w.join();
+  let parent = fresh(16777216, 3u8);
+  if (pad[7405567] != 1u8) { return 8; }
+  print("child " + child.to_string() + " fresh " + parent.to_string());
   return 0;
 }
 `
@@ -154,6 +182,49 @@ func TestSelfHostForkGivesBackSharedLargeBlocks(t *testing.T) {
 				}
 				if child > fresh+1024 {
 					t.Errorf("harden=%v: a reuse in the worker took %d faults, fresh memory %d", harden, child, fresh)
+				}
+			}
+		})
+	}
+}
+
+// A worker allocates its fresh memory from the next huge page, not from the
+// rest of the huge page that holds the bump cursor of the parent at the fork.
+func TestSelfHostWorkerFreshMemoryAfterFork(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	counts := regexp.MustCompile(`^child (\d+) fresh (\d+)$`)
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		t.Run(target, func(t *testing.T) {
+			for _, harden := range []bool{false, true} {
+				var flags []string
+				if harden {
+					flags = append(flags, "-harden")
+				}
+				bin := compileCPUProfile(t, cli, forkFreshProg, target, "", flags...)
+				cmd := runX86_64Bin(cli.runner, bin)
+				if target == "arm64-linux" {
+					_, runner := arm64Tooling(t)
+					cmd = runArm64Bin(runner, bin)
+				}
+				var stdout, stderr bytes.Buffer
+				cmd.Stdout, cmd.Stderr = &stdout, &stderr
+				if err := cmd.Run(); err != nil {
+					t.Fatalf("harden=%v: %v: stdout %q; stderr %s", harden, err, &stdout, &stderr)
+				}
+				m := counts.FindStringSubmatch(strings.TrimSpace(stdout.String()))
+				if m == nil {
+					t.Fatalf("harden=%v: no fault counts in %q", harden, &stdout)
+				}
+				if target != "x86-64-linux" || len(cli.runner) != 0 {
+					continue
+				}
+				child, _ := strconv.ParseInt(m[1], 10, 64)
+				fresh, _ := strconv.ParseInt(m[2], 10, 64)
+				t.Logf("harden=%v: child=%d fresh=%d", harden, child, fresh)
+				// A copy of each 4 KiB page of the shared huge page is about 230
+				// faults. Fresh memory of 16 MiB takes one fault for each huge page.
+				if child > fresh+64 {
+					t.Errorf("harden=%v: 1 MiB of fresh memory in the worker took %d faults, 16 MiB in the parent %d", harden, child, fresh)
 				}
 			}
 		})

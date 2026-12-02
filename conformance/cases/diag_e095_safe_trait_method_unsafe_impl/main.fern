@@ -6,17 +6,17 @@ struct Item { v: i32 }
 struct Plain { v: i32 }
 
 trait Read {
-    function peek(self: Self): i32;
-    unsafe function read(self: Self): i32;
+    function (self: Self) peek(): i32;
+    unsafe function (self: Self) read(): i32;
 }
 
 impl Read for Item {
-    unsafe function peek(self: Self): i32 {
+    unsafe function (self: Self) peek(): i32 {
         unsafe {
             return self.v;
         }
     }
-    unsafe function read(self: Self): i32 {
+    unsafe function (self: Self) read(): i32 {
         unsafe {
             return self.v;
         }
@@ -24,10 +24,10 @@ impl Read for Item {
 }
 
 impl Read for Plain {
-    function peek(self: Self): i32 {
+    function (self: Self) peek(): i32 {
         return self.v;
     }
-    function read(self: Self): i32 {
+    function (self: Self) read(): i32 {
         return self.v;
     }
 }

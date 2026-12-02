@@ -12,7 +12,7 @@ pub function wit_read_uleb(buf: i32[], pos: i32): UlebRead {
   while (!done) {
     let c = buf[p];
     p += 1;
-    v = v | (c & 127) << shift;
+    v |= (c & 127) << shift;
     if ((c & 128) == 0) {
       done = true;
     } else {
@@ -68,11 +68,11 @@ pub function wit_read_sleb(buf: i32[], pos: i32): SlebR {
   while (!done) {
     let c = buf[p];
     p += 1;
-    result = result | (c & 127) << shift;
+    result |= (c & 127) << shift;
     shift += 7;
     if ((c & 128) == 0) {
       if (shift < 32 && (c & 64) != 0) {
-        result = result | 0 - (1 << shift);
+        result |= -(1 << shift);
       }
       done = true;
     }
@@ -548,7 +548,7 @@ function wasm_sections(b: i32[]): Option[WasmSection[]] {
     for k in 0..5 {
       let at = pos + 1 + k;
       if (p < 0 && at < b.len()) {
-        size = size | (b[at] & 127) << 7 * k;
+        size |= (b[at] & 127) << 7 * k;
         if ((b[at] & 128) == 0) {
           p = at + 1;
         }
@@ -754,7 +754,7 @@ pub struct WitImportPlan {
 pub function wit_import_plan(tbody: i32[], ifaces: string[], names: string[]): WitImportPlan {
   let d = wit_world_decls(tbody);
   let n_imp = d.imp_names.len();
-  let n: WitNeeds = WitNeeds {
+  let n = WitNeeds {
     keep: __alloc_bool(n_imp),
     whole: __alloc_bool(n_imp),
     want: wit_no_names(n_imp),

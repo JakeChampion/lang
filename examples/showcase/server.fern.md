@@ -54,6 +54,7 @@ import "./labs";
 import "./bench";
 import "./live";
 import "./tracker";
+import "std/clock";
 
 pub struct State { studios: studio.State, labs: labs.State, voxels: blockyard.State, arena: gather.State, games: rally.State, canvases: mosaic.State, guestbook: notes.State, metrics: metrics.State, fractal: fractal.Stats, bench: bench.State, tracker: tracker.State }
 
@@ -63,7 +64,7 @@ struct Meta { apps: i32, instance: string, binary_bytes: i64, uptime_ms: i64, re
 pub function state(binary_bytes: i64, version: string): State {
   let games = rally.state();
   let canvases = mosaic.state();
-  let renderer = fractal.stats(common.token().take(8), now_unix_ms(), binary_bytes, version);
+  let renderer = fractal.stats(common.token().take(8), clock.unix_millis(), binary_bytes, version);
   let arena = gather.state(renderer.instance);
   let voxels = blockyard.state(renderer.instance);
   let studios = studio.state();
@@ -130,7 +131,7 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
     return Ok(response);
   });
   app = app.get("/api/meta", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
-    let meta = Meta { apps: 20, instance: state.metrics.instance, binary_bytes: state.fractal.binary_bytes, uptime_ms: (now_ns() - state.metrics.started) / 1000000, requests: state.metrics.requests.get() };
+    let meta = Meta { apps: 20, instance: state.metrics.instance, binary_bytes: state.fractal.binary_bytes, uptime_ms: (clock.unix_nanos() - state.metrics.started) / 1000000, requests: state.metrics.requests.get() };
     return Ok(http.json_of(meta).with_header("Cache-Control", "no-store"));
   });
   app = app.get("/healthz", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(http.ok("ok")));
@@ -240,7 +241,7 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
   });
   app = app.route("/{path...}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(static.serve(req, static.dir(root + "/showcase/web"), plat)));
   return app.wrap((req: HttpRequest, plat: P, next: (HttpRequest) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] => {
-    let started = now_ns();
+    let started = clock.unix_nanos();
     let normalized = encoding.request(req, original_encoding);
     let response = compress.response(normalized, http.respond(next(normalized)), compress.options());
     if (original_encoding != "") {

@@ -23,6 +23,7 @@ import "./report";
 import "./screen";
 import "./sim";
 import "./trail";
+import "std/clock";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
   launch.start(activity, app_main_entry());
@@ -54,7 +55,7 @@ struct App {
 }
 
 function now_ms(): i64 {
-  return monotonic_ns() / 1000000i64;
+  return clock.monotonic_nanos() / 1000000i64;
 }
 
 // The values of the simulation, with each setting that the Intent of the
@@ -92,7 +93,7 @@ function app_main(ctx: usize): usize {
   log.info("fluid: still " + still.to_string());
   let first = App {
     ctx: ctx,
-    model: fluid.new(settings(ctx), still, rand.rng_seed_from_os(), monotonic_ns()),
+    model: fluid.new(settings(ctx), still, rand.rng_seed_from_os(), clock.monotonic_nanos()),
     fs: system_fonts(ctx),
     window: 0 as usize,
     canvas: None,
@@ -163,7 +164,7 @@ function on_event(own s: App, e: android.Event): App {
       return on_window(s, w);
     },
     android.WindowRedraw(_) => {
-      return App { ...s, model: s.model.woke(monotonic_ns()) };
+      return App { ...s, model: s.model.woke(clock.monotonic_nanos()) };
     },
     android.WindowDestroyed(_) => {
       return off_window(s);
@@ -177,7 +178,7 @@ function on_event(own s: App, e: android.Event): App {
       if (s.model.animating(ns / 1000000i64)) {
         android.request_frame(s.ctx);
       }
-      let started = monotonic_ns();
+      let started = clock.monotonic_nanos();
       let (paced, due) = s.pace.vsync(ns);
       if (!due) {
         return App { ...s, pace: paced };
@@ -187,7 +188,7 @@ function on_event(own s: App, e: android.Event): App {
     android.Touch(action, x, y) => {
       let pointers = android.touch_pointers(s.ctx);
       if (pointers.len() == 0) {
-        return App { ...s, model: s.model.touched(action, x as f64, y as f64, monotonic_ns()) };
+        return App { ...s, model: s.model.touched(action, x as f64, y as f64, clock.monotonic_nanos()) };
       }
       return App { ...s, model: s.model.touch_event(action, android.touch_index(s.ctx), contacts(pointers)), touches: read(s.touches, pointers) };
     },
@@ -203,16 +204,16 @@ function on_event(own s: App, e: android.Event): App {
       return s;
     },
     android.Char(c) => {
-      return App { ...s, model: s.model.typed(c, monotonic_ns()) };
+      return App { ...s, model: s.model.typed(c, clock.monotonic_nanos()) };
     },
     android.Access(id, _) => {
       return App { ...s, model: clicked(s.model, id) };
     },
     android.Resume => {
-      return App { ...s, model: s.model.woke(monotonic_ns()) };
+      return App { ...s, model: s.model.woke(clock.monotonic_nanos()) };
     },
     android.Focus(_) => {
-      return App { ...s, model: s.model.woke(monotonic_ns()) };
+      return App { ...s, model: s.model.woke(clock.monotonic_nanos()) };
     },
     _ => {
       return s;
@@ -226,7 +227,7 @@ function read(t: report.Touch, pointers: android.TouchPointer[]): report.Touch {
   if (samples.len() == 0) {
     return t;
   }
-  return t.read(samples.len(), pointers.len(), monotonic_ns() - samples[samples.len() - 1].ns);
+  return t.read(samples.len(), pointers.len(), clock.monotonic_nanos() - samples[samples.len() - 1].ns);
 }
 
 // The pointers of an Android touch event, for the model.
@@ -252,7 +253,7 @@ function clicked(m: fluid.Model, id: i32): fluid.Model {
   }
   let row = id - overlay.ITEM_ROW;
   if (m.open && row >= 0 && row < fluid.actions().len()) {
-    return m.act(fluid.actions()[row], monotonic_ns());
+    return m.act(fluid.actions()[row], clock.monotonic_nanos());
   }
   return m;
 }
@@ -293,7 +294,7 @@ function on_window(own s: App, w: android.Window): App {
   }
   let mt = overlay.Metrics { ...s.mt, width: width, height: height, scale: scale, font: scale * android.font_scale(s.ctx) };
   let on = laid_out(App { ...s, window: w.ptr, canvas: canvas, fluid: fl, unfit: unfit, mt: mt });
-  return App { ...on, model: on.model.woke(monotonic_ns()) };
+  return App { ...on, model: on.model.woke(clock.monotonic_nanos()) };
 }
 
 // The app with no window. The context of the GPU and the fluid stay.
@@ -341,7 +342,7 @@ function saved(own s: App): App {
     let picture = f.capture(s.model.cfg);
     if (picture.width > 0) {
       if let Ok(bytes) = png.encode_rgba8(picture.width, picture.height, picture.pixels) {
-        ok = device.save_png(s.ctx, "fluid-" + now_unix_ms().to_string() + ".png", bytes);
+        ok = device.save_png(s.ctx, "fluid-" + clock.unix_millis().to_string() + ".png", bytes);
       }
     }
   }

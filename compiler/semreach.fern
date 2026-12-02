@@ -138,7 +138,7 @@ function with_enum(u: Universe, e: semrecords.Enum): Universe {
     return u;
   }
   u = Universe { ...u, enum_ix: u.enum_ix.added(owner), enums: u.enums.append(e) };
-  if (e.layout != semrecords.layout_variant() && e.layout != semrecords.layout_option()) {
+  if (e.layout != semrecords.layout_variant() && e.layout != semrecords.layout_option() && e.layout != semrecords.layout_member()) {
     return u;
   }
   let first = u.variant_owner.len();
@@ -205,13 +205,21 @@ function semantic_arrives(k: i32, result: typeinfo.Type, u: Universe): boolean {
   }
   // A cast to an enum takes the index of a variant from a word, so it can
   // give each variant.
-  return k == ssasem.dyn_as() || k == ssasem.variant_up() || k == ssasem.cast() && is_variant_enum(result, u);
+  return k == ssasem.dyn_as() || k == ssasem.variant_up() && !is_member_enum(result, u) || k == ssasem.cast() && (is_variant_enum(result, u) || is_member_enum(result, u));
 }
 
 function is_option_enum(t: typeinfo.Type, u: Universe): boolean {
   if let typeinfo.TypeUnion(_) = t {
     let e = u.enum_ix.find(ssasem.type_key(t));
     return e >= 0 && u.enums[e].layout == semrecords.layout_option();
+  }
+  return false;
+}
+
+function is_member_enum(t: typeinfo.Type, u: Universe): boolean {
+  if let typeinfo.TypeUnion(_) = t {
+    let e = u.enum_ix.find(ssasem.type_key(t));
+    return e >= 0 && u.enums[e].layout == semrecords.layout_member();
   }
   return false;
 }
@@ -274,6 +282,9 @@ function held_types(u: Universe, key: string): typeinfo.Type[] {
   let e = u.enum_ix.find(key);
   if (e >= 0) {
     for v in u.enums[e].variants {
+      if (u.enums[e].layout == semrecords.layout_member()) {
+        out = out.append(typeinfo.TypeStruct(typeinfo.TypeStruct { name: v.name, args: [] }));
+      }
       for fl in v.fields {
         out = out.append(fl.ty);
       }
@@ -524,7 +535,7 @@ function key_of(ix: util.NameIndex, usable: boolean[], u: Universe, f: ssasem.Fu
   if (k == ssasem.variant_is()) {
     return u.variants.find(variant_key(f.values[ins.args[0]], ins.str));
   }
-  if (k == ssasem.variant_new()) {
+  if (k == ssasem.variant_new() || k == ssasem.variant_up()) {
     return u.variants.find(variant_key(f.values[ins.result], ins.str));
   }
   if (k == ssasem.record_new()) {
@@ -1033,7 +1044,7 @@ function absorb_inst(ctx: Ctx, w: World, nm: Names, wk: Walk, ins: ssa.SInst): W
   if (ins.kind_tag == ssasem.closure_new()) {
     return built_record(ctx, w, wk.keys[ins.result], wk, ins.args, 1);
   }
-  if (ins.kind_tag == ssasem.variant_new()) {
+  if (ins.kind_tag == ssasem.variant_new() || ins.kind_tag == ssasem.variant_up()) {
     let vk = wk.keys[ins.result];
     if (vk >= 0 && !w.built[vk]) {
       w = World { ...w, built: w.built.with(vk, true) };

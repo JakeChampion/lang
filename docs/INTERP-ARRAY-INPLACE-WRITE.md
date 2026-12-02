@@ -247,3 +247,55 @@ n `a = a.with(j, j)` writes:
 `tests/proposals/prime_gaps.fern`, the app #7287 named: **5 527 ms →
 734 ms**. A 200 000-element append-then-read-five-times loop is 893/989 ms
 before and 941/949 ms after — no read regression outside noise.
+
+## The self-hosted interpreter
+
+The sections above describe the Go oracle. `fern -interp` runs
+`compiler/interp.fern`, and that interpreter holds each value by the
+reference count of the compiled program. An array write is in place when
+the array has one holder.
+
+A read at the last use of a local moves the value out of its slot. The
+slot then holds a marker, and the reader is the one holder. The checker
+finds the last uses: `checker.last_use_keys` gives the keys of each
+function and of the top-level statements (#16387). The interpreter keeps
+the keys of each declaration in `Funcs.moves`, and the keys of the function
+that runs in `Env.moves`. A closure keeps the keys of the frame that made it.
+
+The keys of the interpreter differ from the keys of the compiler in these
+ways:
+
+- The receiver of `append`, `with` and `truncate` is a key, so that the
+  write takes the array.
+- An `own` parameter at its last use is a key. The compiler moves it in
+  the ownership walk, which the interpreter does not run.
+- A field that a literal based on its owner writes again is a key. The
+  interpreter reads the base first, and drops the written fields from it
+  before it runs their values.
+- A name that the body does not declare is a key where an assignment
+  replaces it (`x = f(x)`). This is how a binding of a REPL session moves.
+- A key that can read out of a borrowed structure moves. A slot holds its
+  own reference.
+- The tag of a match is a key only when no arm reads the local again. The
+  compiler leaves the local whole on an arm that binds nothing. The
+  interpreter moves the local on each arm.
+
+The interpreter applies a key only when these conditions are true:
+
+- No other identifier of the lowered body has the position of the key. A
+  lowering pass can copy an identifier.
+- The slot holds an array, a struct, a map, a tuple or a string. A scalar
+  gains nothing from a move. The lowering of a range loop reads its
+  variable again after the last use in the source.
+- The slot holds no cell.
+
+A REPL input does not move a name that it declares at its top level. The
+session keeps that binding for the next input.
+
+A call gives each argument to its parameter with no second holder:
+`call_func_targs` and `bind_params` take the argument array `own`. A method
+call gives its receiver to `array_method` in the same way.
+
+`TestSelfHostInterpArrayInPlace` checks the values that a move must not
+change. It also compares the time of each shape of #16387 for 20,000 and
+80,000 elements. `TestSelfHostREPLMovesKeepSession` checks the REPL.

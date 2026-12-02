@@ -5,6 +5,7 @@ import "./lib/gnu";
 import "std/tz";
 import "./lib/timefmt";
 import "./lib/datetime";
+import "std/clock";
 
 function opt_date(): i32 {
   return 1;
@@ -179,7 +180,7 @@ function adjust_resolution(fmt: string): string {
   while (i < fmt.len()) {
     if (fmt[i] as i32 == 37) {
       if (i + 2 < fmt.len() && fmt[i + 1] as i32 == 45 && fmt[i + 2] as i32 == 78) {
-        out = out + slice_unchecked(fmt, start, i) + "%" + res_width(clock_resolution()).to_string() + "N";
+        out = out + slice_unchecked(fmt, start, i) + "%" + res_width(clock.resolution_nanos()).to_string() + "N";
         i += 3;
         start = i;
         continue;
@@ -230,7 +231,7 @@ function trace_bytes(r: datetime.ByteResult): void {
 }
 
 function parse_bytes(s: Show, text: [u8], hint: i64): datetime.ByteResult {
-  let ns = now_ns();
+  let ns = clock.unix_nanos();
   return datetime.parse_full_bytes(text, s.zone, s.tzstring, s.has_tz, ns / (1000000000 as i64), ns % (1000000000 as i64), hint, s.debug);
 }
 
@@ -473,11 +474,11 @@ pub function main(): i32 {
     if (has_operand) {
       set_date = true;
       shown = operand;
-      let pt: (boolean, i64, i64) = datetime.posixtime(operand, 2 + 4 + 8, zone, now_ns() / (1000000000 as i64), 0);
+      let pt: (boolean, i64, i64) = datetime.posixtime(operand, 2 + 4 + 8, zone, clock.unix_nanos() / (1000000000 as i64), 0);
       valid = pt.0;
       when_sec = pt.1;
     } else {
-      let ns = now_ns();
+      let ns = clock.unix_nanos();
       when_sec = ns / (1000000000 as i64);
       when_nsec = ns % (1000000000 as i64);
     }
@@ -492,7 +493,7 @@ pub function main(): i32 {
       }
     }
   } else if (resolution) {
-    let res = clock_resolution();
+    let res = clock.resolution_nanos();
     when_sec = res / (1000000000 as i64);
     when_nsec = res % (1000000000 as i64);
   } else {
@@ -511,7 +512,7 @@ pub function main(): i32 {
   }
   let ok = true;
   if (set_date) {
-    match (clock_set(when_sec, when_nsec)) {
+    match (clock.set(when_sec, when_nsec)) {
       Ok(_) => {},
       Err(e) => {
         o = gnu.error_out(o, "cannot set date: " + gnu.io_error_text(e));

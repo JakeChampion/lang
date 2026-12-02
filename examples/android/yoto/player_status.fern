@@ -9,6 +9,7 @@ import "std/tls/client" as tls;
 import "std/tls/verify";
 import "std/utf8";
 import "./api";
+import "std/clock";
 
 const HOST: string = "aqrphjqbp3u2z-ats.iot.eu-west-2.amazonaws.com";
 
@@ -63,7 +64,7 @@ function write(w: Wire, data: u8[]): Result[Wire, string] {
 }
 
 function read(w: Wire, until: i64): Result[Wire, string] {
-  let left = until - monotonic_ns();
+  let left = until - clock.monotonic_nanos();
   if (left <= 0i64) {
     return Err("The player did not report playback status.");
   }
@@ -153,7 +154,7 @@ function packet(input: u8[]): Result[Option[Packet], string] {
 
 function next_packet(w: Wire, until: i64): Result[(Wire, Packet), string] {
   let state = w;
-  while (monotonic_ns() < until) {
+  while (clock.monotonic_nanos() < until) {
     if let Some(p) = packet(state.mqtt)? {
       return Ok((Wire { ...state, mqtt: state.mqtt.drop(p.end) }, p));
     }
@@ -210,7 +211,7 @@ function listen[T](w: Wire, token: string, id: string, name: string, until: i64,
   }
   let current = send(ready, 48u8, text("device/" + id + "/command/" + name + "/request"))?;
   let prefix = text(topic);
-  while (monotonic_ns() < until) {
+  while (clock.monotonic_nanos() < until) {
     let (next, p) = next_packet(current, until)?;
     current = next;
     if (p.header != 48 || p.data.take(prefix.len()) != prefix) {
@@ -235,7 +236,7 @@ function report[T](token: string, id: string, name: string, parse: (u8[]) => Opt
     return Err("Could not connect to the player status service.");
   };
   defer conn.close();
-  let until = monotonic_ns() + 8000000000i64;
+  let until = clock.monotonic_nanos() + 8000000000i64;
   let wire = upgrade(Wire { conn: conn, input: [], mqtt: [] }, until)?;
   return listen(wire, token, id, name, until, parse);
 }

@@ -13,17 +13,33 @@ runtime cost. Dispatch is resolved at compile time.
 ## Declaring a trait
 
 A trait lists method signatures. `Self` stands for the implementing
-type. A method with a `self` parameter is called on a value; one without
-is an *associated function* (a constructor-like operation on the type
-itself).
+type. A method has a receiver clause, `(self: Self)`, before its name, as
+a [method without a trait](#methods-without-a-trait) does. A method is
+called on a value. A signature with no receiver clause is an *associated
+function* (a constructor-like operation on the type itself). The name of
+a parameter does not make a method: `function area(self: Self)` is an
+associated function.
 
 ```fern
 trait Display {
-    function to_string(self: Self): string;
+    function (self: Self) to_string(): string;
 }
 
 trait Default {
-    function default(): Self;          // associated — no `self`
+    function default(): Self;          // associated: no receiver
+}
+```
+
+An impl item writes the receiver the same way. The name of the receiver
+is free.
+
+```fern
+trait Area {
+    function (s: Self) area(): i32;
+}
+
+impl Area for Point {
+    function (p: Self) area(): i32 { return p.x * p.y; }
 }
 ```
 
@@ -35,7 +51,7 @@ trait Default {
 struct Point { x: i32, y: i32 }
 
 impl Display for Point {
-    function to_string(self: Self): string {
+    function (self: Self) to_string(): string {
         return "(" + self.x.to_string() + ", " + self.y.to_string() + ")";
     }
 }
@@ -77,18 +93,18 @@ import "std/string";
 import "std/unicode";
 
 trait Named {
-    function name(self: Self): string;
-    function greet(self: Self): string { return "hello, " + self.name(); }
+    function (self: Self) name(): string;
+    function (self: Self) greet(): string { return "hello, " + self.name(); }
 }
 
 trait Loud: Named {
-    function shout(self: Self): string;
+    function (self: Self) shout(): string;
 }
 
 struct Ash { }
-impl Named for Ash { function name(self: Self): string { return "ash"; } }
+impl Named for Ash { function (self: Self) name(): string { return "ash"; } }
 impl Loud for Ash {
-    function shout(self: Self): string { return self.name().to_upper(); }
+    function (self: Self) shout(): string { return self.name().to_upper(); }
 }
 
 function both[T: Loud](t: T): string {
@@ -103,8 +119,7 @@ function main(): i32 {
 
 ### Generic traits
 
-A trait can take type parameters — `trait Sink[T] { function put(self:
-Self, v: T): i32; }` — and an impl names its argument:
+A trait can take type parameters — `trait Sink[T] { function (self: Self) put(v: T): i32; }` — and an impl names its argument:
 `impl Sink[i32] for Counter { … }`. A type implements a given trait once,
 so a second `impl Sink[string] for Counter` is a redeclaration (`E006`).
 [`core/convert`](../../stdlib/convert/)'s `From[T]` and `Into[T]` are
@@ -120,18 +135,18 @@ which instantiations qualify:
 import "std/i32";
 
 trait Describe {
-    function describe(self: Self): string;
+    function (self: Self) describe(): string;
 }
 
 impl Describe for i32 {
-    function describe(self: i32): string { return "the number " + self.to_string(); }
+    function (self: i32) describe(): string { return "the number " + self.to_string(); }
 }
 
 struct Boxed[T] { inner: T }
 
 // Boxed[i32], Boxed[Boxed[i32]], … — every Boxed[T] whose T is Describe.
 impl[T: Describe] Describe for Boxed[T] {
-    function describe(self: Boxed[T]): string { return "a box holding " + self.inner.describe(); }
+    function (self: Boxed[T]) describe(): string { return "a box holding " + self.inner.describe(); }
 }
 
 function main(): i32 {
@@ -162,14 +177,14 @@ import "std/i32";
 
 trait Container {
     type Item;
-    function first(self: Self): Self::Item;
+    function (self: Self) first(): Self::Item;
 }
 
 struct Ints { xs: i32[] }
 
 impl Container for Ints {
     type Item = i32;
-    function first(self: Self): Self::Item { return self.xs[0]; }
+    function (self: Self) first(): Self::Item { return self.xs[0]; }
 }
 
 function head[C: Container](c: C): C::Item {
@@ -194,7 +209,7 @@ import "std/i32";
 
 trait Container {
     type Item;
-    function first(self: Self): Self::Item;
+    function (self: Self) first(): Self::Item;
 }
 
 struct Ints { xs: i32[] }
@@ -202,11 +217,11 @@ struct One { x: i32 }
 
 impl Container for Ints {
     type Item = i32;
-    function first(self: Self): Self::Item { return self.xs[0]; }
+    function (self: Self) first(): Self::Item { return self.xs[0]; }
 }
 impl Container for One {
     type Item = i32;
-    function first(self: Self): Self::Item { return self.x; }
+    function (self: Self) first(): Self::Item { return self.x; }
 }
 
 function main(): i32 {
@@ -252,7 +267,7 @@ name, and read without an argument list: `T.LANES()` is `E043`, as is
 
 ### Associated functions
 
-A trait function without `self` is called on the type: `Point.default()`,
+A trait function without a receiver is called on the type: `Point.default()`,
 `Celsius.from(20)`. Inside a generic function the type parameter stands in
 for the type, so `[T: convert.From[i32]]` can build a `T` with
 `T.from(v)`.
@@ -467,7 +482,7 @@ import "std/i32";
 struct V2 { x: i32, y: i32 }
 
 impl ops.Add for V2 {
-    function add(self: Self, b: V2): V2 { return V2 { x: self.x + b.x, y: self.y + b.y }; }
+    function (self: Self) add(b: V2): V2 { return V2 { x: self.x + b.x, y: self.y + b.y }; }
 }
 
 function main(): i32 {
@@ -544,12 +559,12 @@ type, giving `Option[T]`:
 ```fern
 import "std/f64";
 
-trait Shape { function area(self: Self): f64; }
+trait Shape { function (self: Self) area(): f64; }
 
 struct Circle { r: f64 }
 struct Rect { w: f64, h: f64 }
-impl Shape for Circle { function area(self: Self): f64 { return 3.0 * self.r * self.r; } }
-impl Shape for Rect { function area(self: Self): f64 { return self.w * self.h; } }
+impl Shape for Circle { function (self: Self) area(): f64 { return 3.0 * self.r * self.r; } }
+impl Shape for Rect { function (self: Self) area(): f64 { return self.w * self.h; } }
 
 function main(): i32 {
     let shapes: dyn Shape[] = [Circle { r: 1.0 }, Rect { w: 2.0, h: 3.0 }];

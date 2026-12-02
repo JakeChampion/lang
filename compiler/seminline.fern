@@ -89,7 +89,7 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
   let sp = splice_plan(funcs0, ix, calls, inlinable, unnamed, always, size);
   let done = splice_rounds(funcs0, rewrite, modes, sp);
   let rounds = unrolled_all(done.out, rewrite, sp);
-  sp = grown_leaves(rounds, done.sp);
+  sp = grown_leaves(rounds, done.sp, all_of(rounds.funcs.len()));
   let ctors = constructor_leaves(rounds.funcs, sp);
   let scalars = scalar_all(rounds, names, rewrite, uncalled, modes);
   let laid = fields_all(scalars.out, names, rewrite);
@@ -961,13 +961,12 @@ function loops(g: ssa.SFunc): boolean {
   let depth = 1;
   while (depth > 0) {
     let top = depth - 1;
-    let succ = ssa.term_targets(g.blocks[at[path[top]]].term);
-    if (next[top] >= succ.len()) {
+    let s = ssa.successor_id(g.blocks[at[path[top]]].term, next[top]);
+    if (s < 0) {
       state = state.with(at[path[top]], 2);
       depth = top;
       continue;
     }
-    let s = succ[next[top]];
     next = next.with(top, next[top] + 1);
     if (state[at[s]] == 1) {
       return true;
@@ -1152,8 +1151,9 @@ function splice_rounds(funcs0: ssasem.Func[], rewrite: boolean[], modes: i32[][]
   let round = 0;
   let more = true;
   let s = sp;
+  let fresh = all_of(funcs0.len());
   while (more && round < 32) {
-    s = grown_leaves(out, s);
+    s = grown_leaves(out, s, fresh);
     if (folded) {
       s = grown_shared(out, s);
       once = s.once;
@@ -1183,6 +1183,7 @@ function splice_rounds(funcs0: ssasem.Func[], rewrite: boolean[], modes: i32[][]
     settled = kept.settled;
     was = ready;
     out = next.out;
+    fresh = next.touched;
     round += 1;
   }
   if (more) {
@@ -1216,13 +1217,15 @@ function splice_rounds(funcs0: ssasem.Func[], rewrite: boolean[], modes: i32[][]
   return Rounds { out: out, sp: Spliceable { ...s, once: merged } };
 }
 
-function grown_leaves(sofar: Inlined, sp: Spliceable): Spliceable {
+// `fresh` marks the functions that changed after the last call. A function
+// that did not change gives the same answer.
+function grown_leaves(sofar: Inlined, sp: Spliceable, fresh: boolean[]): Spliceable {
   if (sp.size) {
     return sp;
   }
   let leaves = sp.leaves;
   for i in 0..sofar.funcs.len() {
-    if (!leaves[i] && sofar.rewritten[i] && sp.inlinable[i] && (leaf(sofar.funcs[i]) || updater(sofar.funcs[i]))) {
+    if (!leaves[i] && fresh[i] && sofar.rewritten[i] && sp.inlinable[i] && (leaf(sofar.funcs[i]) || updater(sofar.funcs[i]))) {
       leaves = leaves.with(i, true);
     }
   }
@@ -1246,7 +1249,7 @@ function grown_shared(sofar: Inlined, sp: Spliceable): Spliceable {
   return Spliceable { ...sp, shared: shared, once: once, small: small };
 }
 
-struct Round { out: Inlined, changed: boolean, sizes: i32[], callees: i32[][], words: Words, tries: Tries }
+struct Round { out: Inlined, changed: boolean, touched: boolean[], sizes: i32[], callees: i32[][], words: Words, tries: Tries }
 
 // A splice attempt reads the caller, each callee with its flags, and the
 // words of each callee's callees. stamp[i] is the event at which any of these
@@ -1261,19 +1264,19 @@ function no_tries(n: i32): Tries {
 function packed_flags(at: i32, ready: boolean[], ctors: boolean[], shared: boolean[], small: boolean[], words: boolean[]): u8 {
   let out = 32u8;
   if (ready[at]) {
-    out = out | 1u8;
+    out |= 1u8;
   }
   if (ctors[at]) {
-    out = out | 2u8;
+    out |= 2u8;
   }
   if (shared[at]) {
-    out = out | 4u8;
+    out |= 4u8;
   }
   if (small[at]) {
-    out = out | 8u8;
+    out |= 8u8;
   }
   if (words[at]) {
-    out = out | 16u8;
+    out |= 16u8;
   }
   return out;
 }
@@ -1324,6 +1327,7 @@ function splice_round(prev: Inlined, own sizes: i32[], planned: i32[], own calle
   let t = flags_marked(t0, ready, ctors, shared, small, words);
   let rewritten = prev.rewritten;
   let changed = false;
+  let touched = none_of(funcs.len());
   let i = 0;
   while (i < funcs.len()) {
     if (rewrite[i] && (sizes[i] <= max_caller_insts() || sizes[i] <= max_box_saving_caller_insts() && any_box_saving(funcs, sizes, planned, callees[i], ready, shared)) && any_ready(callees[i], ready) && !tried_already(t, i, callees[i], state)) {
@@ -1337,13 +1341,14 @@ function splice_round(prev: Inlined, own sizes: i32[], planned: i32[], own calle
         callees = callees.with(i, callees_of(spliced.f, ix));
         funcs = funcs.with(i, spliced.f);
         rewritten = rewritten.with(i, true);
+        touched = touched.with(i, true);
         state = changed_words(state, i);
         changed = true;
       }
     }
     i += 1;
   }
-  return Round { out: Inlined { ...prev, funcs: funcs, rewritten: rewritten }, changed: changed, sizes: sizes, callees: callees, words: state, tries: t };
+  return Round { out: Inlined { ...prev, funcs: funcs, rewritten: rewritten }, changed: changed, touched: touched, sizes: sizes, callees: callees, words: state, tries: t };
 }
 
 struct Scalars { out: Inlined, modes: i32[][] }
@@ -2392,7 +2397,7 @@ function splice(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func): ssase
     kind = 7;
   }
   if (call.result >= 0 && ret_vals.len() > 0 && swap.len() == 0) {
-    tail = tail.append(ssa.SInst { ir_kind: 0, kind_tag: kind, result: call.result, args: ret_vals, imm: 0, str: "" });
+    tail = tail.append(ssa.SInst { ir_kind: 0, kind_tag: kind, result: call.result, args: ret_vals, imm: 0, str: "", counted: false });
   }
   for p in 0..b.insts.len() {
     if (p < k) {
@@ -2468,7 +2473,7 @@ function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Fun
   }
   let swap = result_swap(call, [0], ret_vals, f.values, callee.values);
   if (call.result >= 0 && ret_vals.len() > 0 && swap.len() == 0) {
-    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: call.result, args: ret_vals, imm: 0, str: "" });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: call.result, args: ret_vals, imm: 0, str: "", counted: false });
   }
   for p in k + 1..b.insts.len() {
     insts = insts.append(b.insts[p]);
@@ -2828,7 +2833,7 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
   let d0 = e0.defs;
   let nv = e0.base + e0.added.len();
   let pb = d0.blocks[x];
-  let cur: Walk = Walk {
+  let cur = Walk {
     e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ssa.no_inst()), blocks: d0.blocks.append(pb) }, added: e0.added.append(ty) },
     value: -1, phis: w.phis.append(x), parts: w.parts.append(nv),
   };
@@ -2837,7 +2842,7 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
     cur = part_of(f, cur, read, a, depth + 1);
     args = args.append(cur.value);
   }
-  let ins = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: nv, args: args, imm: 0, str: "" };
+  let ins = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: nv, args: args, imm: 0, str: "", counted: false };
   let e1 = cur.e;
   let d1 = e1.defs;
   return Walk { ...cur, e: Edits { ...e1, defs: Defs { ...d1, insts: d1.insts.with(nv, ins) }, heads: e1.heads.append(Head { block: pb, ins: ins, of: x, read: read }) }, value: nv };
@@ -2905,9 +2910,9 @@ function part_value(own w: Walk, p: Part, ty: typeinfo.Type): Walk {
   let e0 = w.e;
   let d0 = e0.defs;
   let nv = e0.base + e0.added.len();
-  let ins = ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: nv, args: [], imm: p.flag, str: "" };
+  let ins = ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: nv, args: [], imm: p.flag, str: "", counted: false };
   if (p.filler) {
-    ins = ssa.SInst { ir_kind: 0, kind_tag: ssasem.zero(), result: nv, args: [], imm: 0, str: "" };
+    ins = ssa.SInst { ir_kind: 0, kind_tag: ssasem.zero(), result: nv, args: [], imm: 0, str: "", counted: false };
   }
   return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(-1) }, added: e0.added.append(ty), entry: e0.entry.append(ins) }, value: nv };
 }
@@ -2944,7 +2949,7 @@ function block_insts(b: ssa.SBlock, entry: ssa.SInst[], swap: i32[]): ssa.SInst[
       placed = true;
     }
     if (ins.result >= 0 && ins.result < swap.len() && swap[ins.result] >= 0) {
-      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ssasem.swapped(swap, ins.result)], imm: 0, str: "" });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ssasem.swapped(swap, ins.result)], imm: 0, str: "", counted: false });
     } else {
       insts = insts.append(ssasem.swapped_inst(swap, ins));
     }

@@ -28,6 +28,7 @@ a_deep_type_argument_that_does_not_grow_is_accepted  0
 a_drop_frees_a_node_that_both_fields_hold            0
 a_float_array_or_a_tuple_element_takes_the_type_of_its_first_use 0
 a_float_literal_array_takes_the_width_of_its_first_use 0
+a_function_body_ends_in_its_value                    0
 a_function_named_like_a_safe_intrinsic_shadows_it    0
 a_function_named_like_an_intrinsic_is_a_plain_call   0
 a_function_type_argument_binds_through_its_array     0
@@ -44,6 +45,8 @@ a_literal_local_takes_the_type_of_an_index_read      0
 a_local_holds_a_void_value                           0
 a_map_holds_named_functions                          0
 a_map_key_eq_may_take_its_keys_owned                 0
+a_mask_select_takes_the_value_its_bit_names          0
+a_match_arm_that_binds_nothing_reads_its_tag         0
 a_match_arm_that_is_a_void_if_falls_through          0
 a_match_value_of_owned_arms_is_owned                 0
 a_module_calls_methods_its_imports_reach             0
@@ -65,8 +68,10 @@ a_struct_literal_takes_its_type_argument_from_a_returned_function 0
 a_struct_name_call_wraps_a_union_member_across_modules 0
 a_struct_pattern_matches_an_instance_of_a_generic_struct 0
 a_three_trait_bound_in_an_imported_module            0
+a_trailing_statement_is_not_a_value                  0
 a_two_parameter_enum_takes_generic_instances_as_arguments 0
 a_type_parameter_is_inferred_from_an_expected_type   0
+a_union_member_keeps_its_struct_fields_whole         0
 a_value_if_of_literals_takes_the_type_of_its_first_use 0
 a_value_moved_into_a_lending_call_is_not_a_view_of_a_local 0
 a_variant_may_share_its_name_with_a_struct_of_its_module 0
@@ -99,9 +104,11 @@ an_array_of_generic_struct_literals_takes_the_float_instance 0
 an_at_binding_binds_its_own_alternative              0
 an_empty_map_arm_takes_the_type_of_the_other_arm     0
 an_empty_map_takes_the_type_of_its_first_use         0
+an_enum_of_structs_holds_each_struct_in_its_own_box  0
 an_impl_for_one_instance_of_a_generic_struct         0
 an_import_named_like_a_scalar_type                   0
 an_imported_module_does_not_see_the_programs_variants 0
+an_imported_variant_keeps_a_lent_view                0
 an_index_read_gives_a_literal_array_its_element_type 0
 an_integer_literal_array_takes_the_element_type_of_append 0
 an_io_error_pattern_beside_std_net                   0
@@ -137,6 +144,7 @@ array_literal_takes_its_sibling_float_width          0
 array_literal_takes_the_join_of_its_typed_values     0
 array_literal_wide_integer_literal_widens_the_value_beside_it 0
 array_match_wildcard                                 0
+array_method_on_a_list_of_lists                      0
 array_methods                                        0
 array_min_max_by_empty_none                          0
 array_min_max_by_max_min                             0
@@ -397,6 +405,7 @@ factorial_print                                      0
 fib_recursion                                        0
 field_holder_shadows_callee                          0
 field_read_off_a_call_through_a_function_field       0
+field_stays_live_before_a_method_call_on_its_owner   0
 fip_range_for_and_value_blocks                       0
 fizzbuzz                                             0
 float_arith_ops                                      0
@@ -639,6 +648,7 @@ let_else_destructure_forms_untouched                 0
 let_else_else_breaks                                 0
 let_else_inner_block_scope                           0
 let_else_loop_else_diverges                          0
+let_else_named_field_variant                         0
 let_else_nested_pattern                              0
 let_else_or_pattern                                  0
 let_else_pattern_forms                               0
@@ -867,6 +877,7 @@ owned_let_arm_result_in_loop                         0
 owned_literal_field_values                           0
 owned_match_results_rebuild_literal                  0
 owned_spread_borrows_its_source                      0
+owned_spread_local_reassigned_in_a_loop              0
 owned_spread_reads_replaced_field                    0
 owned_state_restored_on_each_loop_jump               0
 owner_moved_into_an_argument_lends_through_its_holder 0
@@ -1249,6 +1260,7 @@ rc_corpus_with_struct_elem_bare_ident_forced_copy    0
 rc_corpus_with_struct_elem_functional_update_loop    0
 rc_corpus_with_struct_string_elem_functional_update_loop 0
 read_all_stdin_chunks                                0
+read_before_a_break_keeps_its_local                  0
 read_line                                            0
 receiver_writes_its_bounds                           0
 record_holder_assigned_on_a_returning_branch         0
@@ -1278,6 +1290,7 @@ result_register_pair                                 0
 scalar_edge_cases                                    0
 scalar_match_bindings                                0
 scalar_sum_reassign                                  0
+secret_bytes_outlive_their_pages                     0
 secret_record_keeps_a_shared_array                   0
 secret_record_keeps_a_shared_enum                    0
 secret_record_keeps_a_shared_nested_record           0
@@ -1319,6 +1332,7 @@ socket_udp_round_trip                                0
 some_branch                                          0
 sort_strings_delegation_wasm                         0
 split_once                                           0
+spread_literal_keeps_a_field_that_another_value_reads 0
 sso_concat_inline_plus_inline_heap                   0
 sso_concat_inline_plus_inline_inline                 0
 sso_concat_roundtrip_bytes                           0
@@ -1421,6 +1435,7 @@ to_string_round_trip                                 0
 todo_reached_with_shadowing_exit                     0
 totp_period_below_one_stops                          0
 trailing_commas                                      0
+trait_and_impl_items_take_a_receiver_clause          0
 trait_method_bound_wins                              0
 trmc_map                                             0
 try_binding_takes_its_success_payload                0

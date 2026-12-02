@@ -17,11 +17,11 @@ func TestSelfHostCheckImplConformanceDiagnostics(t *testing.T) {
 	oracle := e2eharness.BuildLangBinForInterp(t)
 	cases := []struct{ name, src string }{
 		{"associated-function-signature", "trait Mk { function mk(x: Option[i32]): Self; }\nstruct S { v: i32 }\nimpl Mk for S { function mk(x: i32): Self { return S { v: x }; } }\n"},
-		{"receiver-at-a-concrete-type", "trait Tr { function d(self: i32): i32; }\nstruct S { v: i32 }\nimpl Tr for S { function d(self: Self): i32 { return self.v; } }\n"},
-		{"method-signature", "trait Tr { function d(self: Self, a: i32): void; }\nstruct S { v: i32 }\nimpl Tr for S { function d(self: Self, a: string): void { } }\n"},
-		{"missing-method", "trait Tr { function d(self: Self): i32; }\nstruct S { v: i32 }\nimpl Tr for S { }\n"},
-		{"missing-supertrait-impl", "trait A { function a(self: Self): i32; }\ntrait B: A { function b(self: Self): i32; }\nstruct S { v: i32 }\nimpl B for S { function b(self: Self): i32 { return 1; } }\n"},
-		{"unbound-associated-type", "trait It { type Item; function n(self: Self): i32; }\nstruct S { v: i32 }\nimpl It for S { function n(self: Self): i32 { return 1; } }\n"},
+		{"receiver-at-a-concrete-type", "trait Tr { function (self: i32) d(): i32; }\nstruct S { v: i32 }\nimpl Tr for S { function (self: Self) d(): i32 { return self.v; } }\n"},
+		{"method-signature", "trait Tr { function (self: Self) d(a: i32): void; }\nstruct S { v: i32 }\nimpl Tr for S { function (self: Self) d(a: string): void { } }\n"},
+		{"missing-method", "trait Tr { function (self: Self) d(): i32; }\nstruct S { v: i32 }\nimpl Tr for S { }\n"},
+		{"missing-supertrait-impl", "trait A { function (self: Self) a(): i32; }\ntrait B: A { function (self: Self) b(): i32; }\nstruct S { v: i32 }\nimpl B for S { function (self: Self) b(): i32 { return 1; } }\n"},
+		{"unbound-associated-type", "trait It { type Item; function (self: Self) n(): i32; }\nstruct S { v: i32 }\nimpl It for S { function (self: Self) n(): i32 { return 1; } }\n"},
 	}
 	diag := regexp.MustCompile(`(?m)^[^\s:]+:(\d+:\d+): error\[(\w+)\]: (.*)$`)
 	diags := func(out []byte) []string {

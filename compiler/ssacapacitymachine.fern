@@ -97,7 +97,7 @@ function shift(r: value.Interval, v: value.Value, count: value.Value, left: bool
     if (n > 4294967295 as i64) {
       return value.unknown();
     }
-    i = i + 1 as i64;
+    i += 1 as i64;
   }
   return value.number(r, n);
 }

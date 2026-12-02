@@ -1,5 +1,6 @@
 import "./ast";
 import "./parser";
+import "./astbuild";
 import "./util";
 import "./astwalk";
 
@@ -12,7 +13,7 @@ function lit_int(v: i64, suffix: string): ast.Expr {
 }
 
 function num_lit(text: string, suffix: string): ast.Expr {
-  return parser.e_number(text, suffix, false);
+  return astbuild.e_number(text, suffix, false);
 }
 
 function fits(v: i64, suffix: string, peak: i64): boolean {
@@ -47,7 +48,7 @@ function as_int_lit(e: ast.Expr): Option[IntLiteral] {
       if (u.op == "-") {
         if let Some(inner) = as_int_lit(u.operand) {
           if (!float_negative_zero(inner.v, inner.suffix)) {
-            return Some(IntLiteral { v: 0 - inner.v, suffix: inner.suffix });
+            return Some(IntLiteral { v: -inner.v, suffix: inner.suffix });
           }
         }
       }
@@ -192,8 +193,8 @@ function fold_arith(v: i64, suffix: string, peak: i64, unfolded: ast.Expr): ast.
 function fold_unary(op: string, operand: ast.Expr, unfolded: ast.Expr): ast.Expr {
   if (op == "-") {
     if let Some(oi) = as_int_lit(operand) {
-      if (!float_negative_zero(oi.v, oi.suffix) && fits(0 - oi.v, oi.suffix, oi.v)) {
-        return lit_int(0 - oi.v, oi.suffix);
+      if (!float_negative_zero(oi.v, oi.suffix) && fits(-oi.v, oi.suffix, oi.v)) {
+        return lit_int(-oi.v, oi.suffix);
       }
     }
   }
@@ -214,17 +215,17 @@ function fold_block(body: ast.Stmt[]): ast.Stmt[] {
 }
 
 pub function fold_module(mod: parser.Module): parser.Module {
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for i in 0..mod.funcs.len() {
-    funcs = funcs.append(parser.FuncDecl { ...mod.funcs[i], body: fold_block(mod.funcs[i].body) });
+    funcs = funcs.append(ast.FuncDecl { ...mod.funcs[i], body: fold_block(mod.funcs[i].body) });
   }
   return parser.Module { ...mod, funcs: funcs, top_stmts: fold_block(mod.top_stmts) };
 }
 
 pub function prune_literal_branches(mod: parser.Module): parser.Module {
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
-    funcs = funcs.append(parser.FuncDecl { ...fd, body: prune_block(fd.body) });
+    funcs = funcs.append(ast.FuncDecl { ...fd, body: prune_block(fd.body) });
   }
   return parser.Module { ...mod, funcs: funcs, top_stmts: prune_block(mod.top_stmts) };
 }
@@ -268,7 +269,7 @@ function prune_arm(body: ast.Stmt[]): ast.Stmt[] {
   let last = body[body.len() - 1];
   match (last) {
     ast.StmtIf(f) => {
-      return out.append(ast.StmtIf { ...f, cond: fold_expr(f.cond), then_body: prune_arm(f.then_body), else_body: prune_arm(f.else_body) });
+      return out.append(ast.StmtIf(ast.StmtIf { ...f, cond: fold_expr(f.cond), then_body: prune_arm(f.then_body), else_body: prune_arm(f.else_body) }));
     },
     _ => {
       for st in prune_block([last]) {
@@ -295,11 +296,11 @@ function pruned_if(f: ast.StmtIf): ast.Stmt {
   let none: ast.Stmt[] = [];
   if let ast.ExprBool(lit) = cond {
     if (lit.value) {
-      return ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body), else_body: none, else_chained: false };
+      return ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body), else_body: none, else_chained: false });
     }
-    return ast.StmtIf { ...f, cond: lit_bool(true), then_body: prune_block(f.else_body), else_body: none, else_chained: false };
+    return ast.StmtIf(ast.StmtIf { ...f, cond: lit_bool(true), then_body: prune_block(f.else_body), else_body: none, else_chained: false });
   }
-  return ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body), else_body: prune_block(f.else_body) };
+  return ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body), else_body: prune_block(f.else_body) });
 }
 
 const TARGET_OS_BUILTIN: string = "target_os";
@@ -314,7 +315,7 @@ pub function fold_target_name(mod: parser.Module, env: string, arch: string): pa
   }
   let acc = TargetAcc { env: env, arch: arch };
   let named = util.name_index([TARGET_OS_BUILTIN, TARGET_ARCH_BUILTIN]);
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
     if (!astwalk.names_any(fd.body, named)) {
       funcs = funcs.append(fd);
@@ -322,7 +323,7 @@ pub function fold_target_name(mod: parser.Module, env: string, arch: string): pa
     }
     let (body, a2) = astwalk.map_stmts_where(fd.body, acc, to_keep_stmt, to_expr, to_applies);
     acc = a2;
-    funcs = funcs.append(parser.FuncDecl { ...fd, body: body });
+    funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
   }
   if (!astwalk.names_any(mod.top_stmts, named)) {
     return parser.Module { ...mod, funcs: funcs };
@@ -369,9 +370,9 @@ function to_expr(e: ast.Expr, a: TargetAcc): (ast.Expr, TargetAcc, boolean) {
 }
 
 pub function elide_asserts(mod: parser.Module): parser.Module {
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for i in 0..mod.funcs.len() {
-    funcs = funcs.append(parser.FuncDecl { ...mod.funcs[i], body: astwalk.splice_stmts_with_lambda(mod.funcs[i].body, drop_assert, elided_lambda_captures) });
+    funcs = funcs.append(ast.FuncDecl { ...mod.funcs[i], body: astwalk.splice_stmts_with_lambda(mod.funcs[i].body, drop_assert, elided_lambda_captures) });
   }
   return parser.Module { ...mod, funcs: funcs, top_stmts: astwalk.splice_stmts_with_lambda(mod.top_stmts, drop_assert, elided_lambda_captures) };
 }

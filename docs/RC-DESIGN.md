@@ -769,6 +769,13 @@ pointer that flows through the program points past the header.
   shape in its first slot.
 - A value of an enum whose variants hold no field is the index of its
   variant, and not an address (`ssasem.immediate_enum`).
+- A value of an **enum of structs** is the box of the struct that its variant
+  holds (`semsource.carried`). Each variant of such an enum holds one struct
+  with no type parameters, and no two variants hold the same struct. The
+  enum has no type parameters and no trait implementation, because a `dyn`
+  value and a `drop` find the type from the tag of the box. The typed
+  lowering gives the enum the layout of a union of the structs, so a
+  construction is `variant_up` and a match arm is `variant_as`.
 - A **variant with no field** of an enum of boxes is a static box with an
   immortal count (`ssaunits.empty_variant`). The program has one such box for
   each shape, with a label that does not depend on the unit
@@ -845,6 +852,49 @@ The drop helpers the lowering emits per type (`__sem_release_<T>`,
 entries it supersedes or walks (`release_helper_name`), so one release
 discipline covers values the frame holds and values a container holds.
 
+The drop helper of an enum or of a `type A | B` union finds the member of
+its box before it releases the fields (`ssarc.drop_variant_fields`, and
+`ssarc.drop_variant_chain` for a type that holds itself). With four or fewer
+members that hold a counted field, it tests each of them in turn with
+`variant_is`. With more, it does a binary search on the tag with the op
+`variant_below` (`ssarc.variant_search`). The bounds of the search are the
+members that have an arm, and the member that follows each of them in the
+order of the tags (`ssarc.tag_bounds`). A box with a tag from one bound up to
+the next bound takes the arm of the first one, so the search ends with no
+equality test. The order of the tags is the order of the shapes in the struct
+table, which `ssarc.Helpers` holds. Each `variant_below` op keeps the index
+that the lowering read, and each emitter stops the compile when its own table
+gives the shapes a different order (`ircore.require_variant_order`).
+
+The drop helper of a recursive type bounds the stack that a release uses
+(`ssarc.late_of`). A type is recursive when the release of a value of it
+can run the release of a value of it, through each container and each named
+type (`ssarc.recursive`). A child that the loop of a chain drop takes uses no
+call, so a list whose only link is its next node is not recursive, and a type
+that holds such a list has no count for it. The helper counts its depth in word 0 of
+`__fern_drop_state` (`ir.op_drop_state`). At a depth of `LATE_DEPTH` (256) it
+calls `__sem_drop_<T>$late` and returns. That helper drops the children of
+the box as the drop helper does, but it puts each child of a recursive type
+on a list (`__sem_late_push`), and a map gets a closure that does the same
+for its values (`__sem_release_<T>$late$env`). Word 1 of the drop state is
+the head of the list. Each cell of the list holds a box and the closure that
+releases it. The helper that goes back to depth zero releases each box of
+the list (`__sem_late_run`), and a box that is again too deep goes on the
+list again. Thus the stack of a release holds 256 levels at most, for each
+depth of the data, on each target. The caller of a drop helper frees the box
+when the helper returns, as before, so each fast path of a release is
+unchanged. An enum that links its next node still takes its last child in a
+loop, and that loop does not count as a level. A helper that takes each
+recursive child in that loop calls no helper, so it has no count.
+
+The drop of a function value and of a `dyn` value is inline, and such a
+value can hold each type. Thus the helper for a box that is too deep also
+puts each child of those types on the list (`ssarc.holds_any`), with a
+release helper for the type. The drop helper of a `@secret` record counts its
+depth as each other drop helper does. A wipe helper
+(`__sem_release_<T>$wipe`) releases its box, so at `LATE_DEPTH` it puts the
+box itself on the list, with the closure `__sem_release_<T>$wipe$env`.
+
 ### 2.1 One context per heap
 
 Counts and the allocator's freelists are not atomic, and stay that way
@@ -880,7 +930,11 @@ thread (#12169).
 After a fork, each block of the heap below the bump cursor shares its pages
 with the other process. A write to a shared page copies it, 4 KiB at a time,
 also inside a huge page. Thus each process that `proc_fork` gives records
-that cursor in `__fern_fork_mark`.
+that cursor in `__fern_fork_mark`. The child then moves its cursor to the next
+2 MiB, at most to the end of the heap. Its fresh memory thus starts in a huge
+page that it does not share. The parent keeps its cursor. A program that forks
+for each request would otherwise lose up to 2 MiB of its arena each time.
+`TestSelfHostWorkerFreshMemoryAfterFork` counts the faults.
 
 A large block is a block of 512 KiB or more. When `__fern_alloc` takes a large
 block below the mark from its free list, it calls `__fern_large_reclaim`.

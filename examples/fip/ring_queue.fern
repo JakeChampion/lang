@@ -4,6 +4,7 @@ import "std/bench";
 import "std/i32";
 import "std/i64";
 import "std/string";
+import "std/clock";
 
 function snapshot(q: bounded_ring.Ring[i64]): bounded_ring.Ring[i64] {
   return q;
@@ -21,7 +22,7 @@ function operation(own q: bounded_ring.Ring[i64], value: i64, mode: string): bou
 }
 
 function run(capacity: i32, turns: i32, mode: string, sharing: string, export_samples: boolean): i32 {
-  let startup = monotonic_ns();
+  let startup = clock.monotonic_nanos();
   let startup_mark = bench.alloc_count();
   let startup_fresh = bench.bump_bytes();
   let samples = __alloc_i64(turns);
@@ -33,12 +34,12 @@ function run(capacity: i32, turns: i32, mode: string, sharing: string, export_sa
     q = bounded_ring.push(q, i as i64 + 1i64);
   }
   let fill_allocs = bench.allocs_after(fill_mark);
-  let startup_ns = monotonic_ns() - startup;
+  let startup_ns = clock.monotonic_nanos() - startup;
   let startup_allocs = bench.allocs_after(startup_mark);
   let startup_bytes = bench.fresh_bytes_after(startup_fresh);
   let mark = bench.alloc_count();
   let fresh_mark = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let checks = 0i64;
   let first_allocs = 0i64;
   for i in 0..turns {
@@ -46,15 +47,15 @@ function run(capacity: i32, turns: i32, mode: string, sharing: string, export_sa
     let duration = 0i64;
     if (sharing == "shared") {
       let saved = snapshot(q);
-      let t = monotonic_ns();
+      let t = clock.monotonic_nanos();
       q = operation(q, value, mode);
-      duration = monotonic_ns() - t;
+      duration = clock.monotonic_nanos() - t;
       checks += endpoints(saved);
     } else {
       checks += endpoints(q);
-      let t = monotonic_ns();
+      let t = clock.monotonic_nanos();
       q = operation(q, value, mode);
-      duration = monotonic_ns() - t;
+      duration = clock.monotonic_nanos() - t;
     }
     samples = samples.with(i, duration);
     if (q.count != capacity || mode == "flow" && q.status != 0 || mode == "full" && q.status != 1) {
@@ -64,7 +65,7 @@ function run(capacity: i32, turns: i32, mode: string, sharing: string, export_sa
       first_allocs = bench.allocs_after(mark);
     }
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark);
   let fresh = bench.fresh_bytes_after(fresh_mark);
   let sum = 0i64;

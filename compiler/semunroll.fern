@@ -503,7 +503,7 @@ function trips_while(op: string, side: i32, bound: i64, c: Counted, on_true: boo
       return trips;
     }
     trips += 1;
-    v = v + c.step as i64;
+    v += c.step as i64;
   }
   return -1;
 }
@@ -716,7 +716,7 @@ function bound_phi(cp: Copy, phi: ssa.SInst, value: i32, iv: boolean, at: i32, l
       next = fresh(cp, phi.result);
       r = next.nvals - 1;
     }
-    return emitted(next, ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: r, args: [], imm: at, str: "" }, true, at);
+    return emitted(next, ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: r, args: [], imm: at, str: "", counted: false }, true, at);
   }
   return Copy { ...cp, map: cp.map.with(phi.result, value) };
 }
@@ -787,7 +787,7 @@ function folded_phi(ins: ssa.SInst, known: boolean[], konst: i32[]): Folded {
 function folded_negation(f: ssasem.Func, ins: ssa.SInst, known: boolean[], konst: i32[]): Folded {
   if (ins.args.len() == 1 && is_marked(known, ins.args[0]) && ssasem.is_i32(f.values[ins.result])) {
     if let Some(v) = folded_i32(ins.str, 0, konst[ins.args[0]]) {
-      return Folded { ins: ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: ins.result, args: [], imm: v, str: "" }, known: true, value: v };
+      return Folded { ins: ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: ins.result, args: [], imm: v, str: "", counted: false }, known: true, value: v };
     }
   }
   return unfolded(ins);
@@ -808,11 +808,11 @@ function folded_binary(f: ssasem.Func, ins: ssa.SInst, konst: i32[]): Folded {
     if (compared(ins.str, a, b)) {
       yes = 1;
     }
-    return Folded { ins: ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: ins.result, args: [], imm: yes, str: "" }, known: false, value: 0 };
+    return Folded { ins: ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: ins.result, args: [], imm: yes, str: "", counted: false }, known: false, value: 0 };
   }
   if (ssasem.is_i32(f.values[ins.result])) {
     if let Some(v) = folded_i32(ins.str, konst[ins.args[0]], konst[ins.args[1]]) {
-      return Folded { ins: ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: ins.result, args: [], imm: v, str: "" }, known: true, value: v };
+      return Folded { ins: ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: ins.result, args: [], imm: v, str: "", counted: false }, known: true, value: v };
     }
   }
   return unfolded(ins);
@@ -885,7 +885,7 @@ function fold_block(f: ssasem.Func, d: ssa.DefSites, st: Fold, bi: i32): Fold {
     }
     let lane = lane_operand(f, d, ins);
     if (lane >= 0) {
-      insts = insts.with(ii, ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [lane], imm: 0, str: "" });
+      insts = insts.with(ii, ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [lane], imm: 0, str: "", counted: false });
       touched = true;
       st = Fold { ...st, folded: st.folded + 1, changed: true };
       continue;
@@ -930,7 +930,7 @@ function reassociated(f: ssasem.Func, d: ssa.DefSites, st: Fold, ins: ssa.SInst)
   let total = sign_of(inner.str) * c1 + sign_of(ins.str) * c2;
   let x = inner.args[0];
   if (total == 0i64) {
-    return Some(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [x], imm: 0, str: "" });
+    return Some(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [x], imm: 0, str: "", counted: false });
   }
   for c in [ins.args[1], inner.args[1]] {
     let v = st.konst[c] as i64;
@@ -1096,11 +1096,11 @@ function versioned_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[ssasem.F
   let first_phi = next + 5;
   let wide = typeinfo.t_i64();
   let guard = [
-    ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: next, args: [b.x], imm: 0, str: "" },
-    ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: next + 1, args: [b.n], imm: 0, str: "" },
-    ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: next + 2, args: [], imm: 0, str: "0" },
-    ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: next + 3, args: [next, next + 2], imm: 0, str: "+" },
-    ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: next + 4, args: [next + 3, next + 1], imm: 0, str: if (b.inclusive) { "<=" } else { "<" } },
+    ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: next, args: [b.x], imm: 0, str: "", counted: false },
+    ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: next + 1, args: [b.n], imm: 0, str: "", counted: false },
+    ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: next + 2, args: [], imm: 0, str: "0", counted: false },
+    ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: next + 3, args: [next, next + 2], imm: 0, str: "+", counted: false },
+    ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: next + 4, args: [next + 3, next + 1], imm: 0, str: if (b.inclusive) { "<=" } else { "<" }, counted: false },
   ];
   let types = cl.values.values.append(wide).append(wide).append(wide).append(wide).append(typeinfo.t_bool());
   let h = g.blocks[hi];
@@ -1116,7 +1116,7 @@ function versioned_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[ssasem.F
     for p in x_preds {
       args = args.append(if (p == head_copy) { cl.map[r] } else { r });
     }
-    phis = phis.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: first_phi + k, args: args, imm: 0, str: "" });
+    phis = phis.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: first_phi + k, args: args, imm: 0, str: "", counted: false });
     joins = joins.with(r, first_phi + k);
     types = types.append(f.values[r]);
   }

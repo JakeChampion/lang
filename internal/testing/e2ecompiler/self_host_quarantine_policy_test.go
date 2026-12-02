@@ -63,16 +63,64 @@ const quarantineExitWriteSrc = `function main(): i32 {
 }
 `
 
-// A raw read through a dangling pointer. The quarantine fills the payload
-// of a released block with the poison pattern, so the read sees its low
-// byte, 0xce, and not the byte the block held.
-const quarantinePayloadReadSrc = `function main(): i32 {
+// A raw read through a dangling pointer, spelled READ. A release build reads
+// the stale byte 7 at offset 40, past the link that the free list writes.
+const quarantineReadAfterFreeSrc = `function main(): i32 {
+  unsafe {
+    let p: usize = __alloc(SIZE);
+    __store_u8(p + OFF, 7);
+    __free(p, SIZE);
+    print(READ.to_string());
+  }
+  return 0;
+}
+`
+
+// The loads of quarantineReadAfterFreeSrc: each width, the first word of the
+// block, and a byte at an index that is not a constant.
+var quarantineReads = map[string]string{
+	"u8":        "__load_u8(p + OFF)",
+	"i32":       "__load_i32(p + OFF)",
+	"i64":       "__load_i64(p + OFF)",
+	"last-byte": "__load_u8(p + 63)",
+	"word-0":    "(__load_i64(p) - __load_i64(p) + (__load_u8(p + OFF) as i64))",
+	"index":     "__load_u8(p + ((p & 1) + OFF))",
+}
+
+// A loop whose compare reads a released word from memory, spelled COND. A
+// release build reads the stale 7 and runs the loop two times.
+const quarantineCompareReadSrc = `function main(): i32 {
+  let n: i32 = 0;
   unsafe {
     let p: usize = __alloc(64);
-    __store_u8(p + 40, 7);
+    __store_i64(p + 40, 7);
     __free(p, 64);
-    print(__load_u8(p + 40).to_string());
+    let i: i64 = (p & 1) as i64;
+    while (COND) {
+      n = n + 1;
+      i = i + 4;
+    }
   }
+  print(n.to_string());
+  return 0;
+}
+`
+
+// Blocks that are released, evicted and allocated again. Each read is of a
+// block that the program owns.
+const quarantineReuseReadSrc = `function main(): i32 {
+  let total: i64 = 0;
+  let i: i32 = 0;
+  unsafe {
+    while (i < 40000) {
+      let q: usize = __alloc(64);
+      __store_u8(q + 40, 7);
+      total = total + (__load_u8(q + 40) as i64) + __load_i64(q + 48) - __load_i64(q + 48);
+      __free(q, 64);
+      i = i + 1;
+    }
+  }
+  print(total.to_string());
   return 0;
 }
 `
@@ -298,6 +346,20 @@ const quarantineLargeGrowthSrc = `function main(): i32 {
 }
 `
 
+// Two raw blocks of 64 bytes, and a write BACK bytes before the second. The
+// five words before the second block are the link record of the first.
+const redzoneBeforeSrc = `function main(): i32 {
+  unsafe {
+    let a: usize = __alloc(64);
+    let b: usize = __alloc(64);
+    __store_u8(b - BACK, 7);
+    RELEASE
+  }
+  print("survived");
+  return 0;
+}
+`
+
 type quarantineRun struct {
 	stdout, stderr string
 	code           int
@@ -418,14 +480,66 @@ func TestSelfHostQuarantinePolicy(t *testing.T) {
 					t.Fatalf("release build: exit %d\n%s%s", plain.code, plain.stdout, plain.stderr)
 				}
 			})
-			t.Run("payload-read-after-free", func(t *testing.T) {
-				r := quarantineBuild(t, cli, qemu, target, quarantinePayloadReadSrc, []string{"-sanitize"})
-				if r.code != 0 || strings.TrimSpace(r.stdout) != "206" {
-					t.Fatalf("-sanitize: exit %d, printed %q; want the poison byte 206\n%s", r.code, r.stdout, r.stderr)
+			t.Run("before-the-start", func(t *testing.T) {
+				const report = "fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)"
+				released := strings.Replace(redzoneBeforeSrc, "RELEASE", "__free(b, 64);\n    __free(a, 64);", 1)
+				leaked := strings.Replace(redzoneBeforeSrc, "RELEASE", "", 1)
+				for _, back := range []string{"1", "40"} {
+					src := strings.Replace(released, "BACK", back, 1)
+					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+					if r.code != 124 || !strings.Contains(r.stderr, report) || strings.Contains(r.stdout, "survived") {
+						t.Fatalf("write %s before: exit %d, want 124 with the report\n%s%s", back, r.code, r.stdout, r.stderr)
+					}
+					plain := quarantineBuild(t, cli, qemu, target, src, nil)
+					if plain.code != 0 || !strings.Contains(plain.stdout, "survived") {
+						t.Fatalf("write %s before, release build: exit %d\n%s%s", back, plain.code, plain.stdout, plain.stderr)
+					}
+					r = quarantineBuild(t, cli, qemu, target, strings.Replace(leaked, "BACK", back, 1), []string{"-sanitize"})
+					if r.code != 124 || !strings.Contains(r.stderr, report) || !strings.Contains(r.stdout+r.stderr, "fern-sanitizer: leak 128 bytes in 2 blocks") {
+						t.Fatalf("write %s before a leaked block: exit %d, want 124 with the leak verdict and the report\n%s%s", back, r.code, r.stdout, r.stderr)
+					}
 				}
-				plain := quarantineBuild(t, cli, qemu, target, quarantinePayloadReadSrc, nil)
+				r := quarantineBuild(t, cli, qemu, target, strings.Replace(released, "BACK", "0", 1), []string{"-sanitize"})
+				if r.code != 0 || !strings.Contains(r.stdout, "survived") || strings.Contains(r.stderr, "fern-sanitizer") || !strings.Contains(r.stdout+r.stderr, "allocs=2 frees=2 live_bytes=0") {
+					t.Fatalf("first byte of the block: exit %d, want a clean run with a balanced census\n%s%s", r.code, r.stdout, r.stderr)
+				}
+			})
+			t.Run("read-after-free", func(t *testing.T) {
+				const report = "fern-sanitizer: use-after-free (a released block was read)"
+				for name, read := range quarantineReads {
+					for _, size := range []string{"64", "8"} {
+						if size == "8" && (name == "last-byte" || name == "i64") {
+							continue
+						}
+						off := map[string]string{"64": "40", "8": "2"}[size]
+						src := strings.ReplaceAll(strings.ReplaceAll(strings.Replace(quarantineReadAfterFreeSrc, "READ", read, 1), "SIZE", size), "OFF", off)
+						r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+						if r.code != 124 || !strings.Contains(r.stderr, report) || r.stdout != "" {
+							t.Fatalf("%s of a %s-byte block: exit %d, want 124 with the report and no output\n%s%s", name, size, r.code, r.stdout, r.stderr)
+						}
+					}
+				}
+				for _, cond := range []string{"i < __load_i64(p + 40)", "__load_i64(p + 40) > i"} {
+					src := strings.Replace(quarantineCompareReadSrc, "COND", cond, 1)
+					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+					if r.code != 124 || !strings.Contains(r.stderr, report) || r.stdout != "" {
+						t.Fatalf("compare %q: exit %d, want 124 with the report and no output\n%s%s", cond, r.code, r.stdout, r.stderr)
+					}
+					plain := quarantineBuild(t, cli, qemu, target, src, nil)
+					if plain.code != 0 || strings.TrimSpace(plain.stdout) != "2" {
+						t.Fatalf("compare %q, release build: exit %d, printed %q; want 2\n%s", cond, plain.code, plain.stdout, plain.stderr)
+					}
+				}
+				src := strings.ReplaceAll(strings.ReplaceAll(strings.Replace(quarantineReadAfterFreeSrc, "READ", quarantineReads["u8"], 1), "SIZE", "64"), "OFF", "40")
+				plain := quarantineBuild(t, cli, qemu, target, src, nil)
 				if plain.code != 0 || strings.TrimSpace(plain.stdout) != "7" {
 					t.Fatalf("release build: exit %d, printed %q; want the stale byte 7\n%s", plain.code, plain.stdout, plain.stderr)
+				}
+				for _, flags := range [][]string{{"-sanitize", "-quarantine", "1M"}, {"-sanitize"}} {
+					r := quarantineBuild(t, cli, qemu, target, quarantineReuseReadSrc, flags)
+					if r.code != 0 || strings.TrimSpace(r.stdout) != "280000" || strings.Contains(r.stderr, "fern-sanitizer") {
+						t.Fatalf("%v, reads of blocks used again: exit %d, want a clean run that prints 280000\n%s%s", flags, r.code, r.stdout, r.stderr)
+					}
 				}
 			})
 			t.Run("placement", func(t *testing.T) {

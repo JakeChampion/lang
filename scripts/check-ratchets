@@ -8,7 +8,8 @@
 #
 # Four ratchets:
 #
-#   modern-form   No new finding in coreutils, examples or internal/stdlib.
+#   modern-form   No new finding in compiler, coreutils, examples or
+#                 internal/stdlib.
 #   unreachable   No unreachable-code finding in compiler, coreutils, examples
 #                 or internal/stdlib. The trees have none, so no base is read.
 #   complexity    TestSelfHostRepoComplexityDelta: the total over the limit and
@@ -46,7 +47,7 @@ fi
 # The position is left out, because an edit above a finding moves it.
 findings() {
   (cd "$1" && "$fern" -lint -lint-set modern-form=warn -lint-set cyclomatic-complexity=allow \
-    -lint-set change-risk=allow coreutils examples internal/stdlib) 2>&1 |
+    -lint-set change-risk=allow compiler coreutils examples internal/stdlib) 2>&1 |
     sed -n 's/^\([^ :]*\):[0-9]*:[0-9]*: warning\[modern-form\]: \(.*\)$/\1: \2/p' | sort
 }
 

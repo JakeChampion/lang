@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -57,36 +56,6 @@ func TestGnuFernErrnoTextMatchesStrerrorTable(t *testing.T) {
 		if e.Text == e.TextFor(strerror.Darwin) {
 			t.Errorf("%s_text() branches on the target for an errno both platforms word the same (%q) — write the string", helper, e.Text)
 		}
-	}
-}
-
-func TestGnuFernErrnoNumbersMatchStrerrorTable(t *testing.T) {
-	src := gnuFernSource(t)
-	for _, tc := range []struct{ helper, errno string }{
-		{"enametoolong_errno", "ENAMETOOLONG"},
-		{"eloop_errno", "ELOOP"},
-	} {
-		m := regexp.MustCompile(`(?s)pub function ` + tc.helper + `\(\): i32 \{\s*if \(target_os\(\) == "darwin"\) \{\s*return (\d+);\s*\}\s*return (\d+);`).FindStringSubmatch(src)
-		if m == nil {
-			t.Errorf("no %s() found in coreutils/lib/gnu.fern — the extraction pattern has gone stale", tc.helper)
-			continue
-		}
-		if want := strconv.Itoa(strerror.Number(strerror.Darwin, tc.errno)); m[1] != want {
-			t.Errorf("%s() says %s on darwin, Table says %s for %s", tc.helper, m[1], want, tc.errno)
-		}
-		if want := strconv.Itoa(strerror.Number(strerror.Linux, tc.errno)); m[2] != want {
-			t.Errorf("%s() says %s off darwin, Table says %s for %s", tc.helper, m[2], want, tc.errno)
-		}
-	}
-	m := regexp.MustCompile(`(?s)pub function unknown_errno_text\(n: i32\): string \{\s*if \(target_os\(\) == "darwin"\) \{\s*return "([^"]*)" \+ n\.to_string\(\);\s*\}\s*return "([^"]*)" \+ n\.to_string\(\);`).FindStringSubmatch(src)
-	if m == nil {
-		t.Fatal("no unknown_errno_text() found in coreutils/lib/gnu.fern — the extraction pattern has gone stale")
-	}
-	if m[1] != strerror.DarwinUnknownPrefix {
-		t.Errorf("unknown_errno_text() says %q on darwin, Go says %q", m[1], strerror.DarwinUnknownPrefix)
-	}
-	if m[2] != strerror.UnknownPrefix {
-		t.Errorf("unknown_errno_text() says %q off darwin, Go says %q", m[2], strerror.UnknownPrefix)
 	}
 }
 

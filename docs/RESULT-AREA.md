@@ -1,6 +1,6 @@
 # Results in an area of the caller's frame
 
-Status: [plan] steps 1 and 2 are done. Step 3 is open. Tracking issue: #16964.
+Status: [plan] steps 1 to 4 are done. Step 5 is open. Tracking issue: #16964.
 
 ## The problem
 
@@ -41,7 +41,14 @@ over a frame.
 ### The parts
 
 The parts of a value are its fields, in order, with each nested record
-replaced by its own parts. A part is a scalar or a reference that is not a
+replaced by its own fields (`semscalarreturn.area_layout`, step 3). A nested
+record is replaced when each of its fields is a part, and when each return
+builds it fresh (`semscalarreturn.fresh_fields`). The nesting goes one level
+deep. A nested record that the callee updates in place keeps its box: the
+update reuses the box, and a caller that keeps the record builds a new one.
+A return of a value that is not a construction makes no field fresh.
+
+A part is a scalar or a reference that is not a
 view and has no finalizer. A value with a view or a finalizer stays a box.
 A reference part is a string, an array, a record or an enum
 (`semscalarreturn.lane_reference`). An enum of unit variants has no count,
@@ -51,9 +58,31 @@ use the same rule.
 An enum (step 2) has its tag as part 0, and the parts of the payload of each
 variant after it. Two variants share the words after the tag.
 
-The parts of a payload are the fields of a record
-(`semscalarreturn.area_fields`), or else the payload itself. A field that is
-a record stays one counted reference until step 3.
+The parts of a payload are the parts of a record, as above, or else the
+payload itself.
+
+A record with a nested record of parts goes to the area, also when it has
+four parts or less (`semscalarreturn.eligible`). The lanes keep the box of
+the nested record.
+
+The parts of a tuple are its elements, in order. The fields of a record of
+scalars replace that element when it passes the guards of
+`semscalarreturn.split_elements` (`semscalarreturn.area_tuple_parts`). Each
+return of the callee builds the record, and the callee holds no other value
+of its type. The lanes apply the same guards, but they take four parts at
+most.
+
+A tuple goes to the area when the area takes apart a record that the lanes
+leave as a box (`semscalarreturn.area_split`). `(Pt, Pt, i32)` and
+`(Bits, u64, u64)` are such tuples. The guards read the body of the callee.
+Thus one callee of a tuple type can have an area while another returns in
+the lanes.
+
+The callee reads each part through the fields that lead to it
+(`semscalarreturn.area_part_read`). The caller builds each nested record
+from its parts, and then the record (`semscalarreturn.area_part_build`). The
+caller gets the record types of the callee that it does not know
+(`semscalarreturn.with_records_of`).
 
 ### The callee
 
@@ -75,6 +104,11 @@ only reads fields keeps the parts: the passes that remove a record that is
 only read remove the rebuilt record (`semcse`, `sempair.donors`). A
 reference part read from the area is a fresh reference, with the count
 that the callee gave.
+
+A read of a part that is not counted has no effect other than its result.
+`ir.eliminate_dead_stores` removes the read when the caller does not use the
+part, together with its conversion. A counted read stays, because the caller
+releases the reference.
 
 The caller of an enum callee (`sempair.rebuild_area_enum`) reads the tag
 from word 0. It then reads the parts of each variant in its own branch.
@@ -98,8 +132,13 @@ There the payload is one reference and is not built again.
 
 The native frame already has slots of three words for the views of a
 function (`ssa.view_slots`). An area takes one slot for each three of its
-words, and its address is in the last slot. Each call site has its own area,
-so two areas never share words, and the frame holds the sum.
+words, and its address is in the last slot. Each call site has its own area.
+An area holds parts from the instruction that makes its address to the last
+read of that address. Two areas that do not hold parts at the same time take
+the same slots (`ssa.area_slots`).
+
+Some areas share no slot. The address of such an area goes to a terminator.
+Or it goes to an instruction that is not its call and not a read of a part.
 
 A part goes through the area as a 64-bit word. The callee converts it with
 `__scalar_bits`, and the caller converts it back with `__scalar_as`, as a lane
@@ -123,6 +162,9 @@ The area is not a box, so nothing releases it.
 - A call through a function value. The caller does not know the callee, so
   it cannot know that the callee writes an area.
 - A value with a view or a finalizer, as above.
+- A callee that calls itself. A tuple that goes to an area only because of
+  `area_split` then returns in the lanes or the pair words, as it does when
+  the callee or its caller suspends.
 
 ## What the callee and caller rewrite must keep
 
@@ -142,12 +184,11 @@ The area is not a box, so nothing releases it.
    direct calls. The caller only reads the parts.
 2. An enum result, with the tag in part 0, where a payload is a record of
    three or more parts (`TestSelfHostResultAreaEnum`).
-3. Nested records that each return builds fresh, which remove the boxes
-   of the `Step` of `server.__read`. #18036 took this step, and #18052
-   reverted it: a compiler with it miscompiled
-   `compiler/drivers/ssacreditreplace_run.fern`
-   (`TestSelfHostPhysicalReplacementCredits`).
-4. The callers that keep the value whole or give it on.
+3. Nested records that each return builds fresh
+   (`TestSelfHostResultAreaNested`).
+4. A tuple result where the split of each record needs more than four
+   lanes (`TestSelfHostPairReturn/tuple-wide`).
+5. The callers that keep the value whole or give it on.
 
    A caller that keeps a nested record builds it again from its parts, so
    the box only moves from the callee to the caller. The box of `Out` in

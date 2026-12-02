@@ -1,6 +1,7 @@
 import "../util";
 import "../lexer";
 import "../parser";
+import "../ast";
 import "../returninfer";
 import "../flatten";
 import "../treeshake";
@@ -98,7 +99,7 @@ function provided_audit(): i32 {
 
 struct View {
   u: ircore.Units,
-  all_funcs: parser.FuncDecl[],
+  all_funcs: ast.FuncDecl[],
   stab: irtables.StructTab,
   contracts: string[],
   rt: (parser.Module) => physicalbody.Lowered,

@@ -22,6 +22,7 @@ import "./store";
 import "./stream";
 import "../look";
 import "../matrix";
+import "std/clock";
 
 // A storage of the phone, with its size and its free room in bytes.
 pub struct Root { label: string, path: string, total: i64, free: i64 }
@@ -464,7 +465,7 @@ function remove_items(m: Model, items: smb.Entry[], key: string): Model {
   // A delete on the phone moves the items to the trash. A delete in the
   // trash, or on a server, removes them.
   if (trash.len() > 0 && !inside(m.path, trash)) {
-    return Model { ...next, job: Some(Trash(revision, store.parent(trash), m.path, items, now_unix_ms())) };
+    return Model { ...next, job: Some(Trash(revision, store.parent(trash), m.path, items, clock.unix_millis())) };
   }
   return Model { ...next, job: Some(Remove(revision, m.place, m.path, items)) };
 }
@@ -1216,7 +1217,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       },
       Advance(revision, src, dst, step, offset, wait) => {
         if (wait > 0i64) {
-          sleep_ms(wait);
+          clock.sleep_millis(wait);
         }
         return Advanced(revision, store.advance(src, dst, step, offset));
       },

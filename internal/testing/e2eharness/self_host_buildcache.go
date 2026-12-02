@@ -73,7 +73,27 @@ func linkCacheBaseDir() (string, error) {
 
 var fernImportRe = regexp.MustCompile(`(?m)^\s*import\s+"([^"]+)"`)
 
+type sourceImports struct {
+	imports []string
+	err     error
+}
+
+// The imports of each source text that this process has lexed. A test reads
+// the compiler's sources for its own project directory, and their text is
+// the same in each one.
+var sourceImportsMemo sync.Map
+
 func fernSourceImports(src string) ([]string, error) {
+	if hit, ok := sourceImportsMemo.Load(src); ok {
+		got := hit.(sourceImports)
+		return got.imports, got.err
+	}
+	imports, err := lexSourceImports(src)
+	sourceImportsMemo.Store(src, sourceImports{imports, err})
+	return imports, err
+}
+
+func lexSourceImports(src string) ([]string, error) {
 	tokens, _, err := lexer.Tokenize(src)
 	if err != nil {
 		return nil, err

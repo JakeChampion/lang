@@ -12,24 +12,24 @@ func TestSelfHostSemanticArrayViewIdentity(t *testing.T) {
 	const source = `import "./semtypes";
 import "./typeinfo";
 function main(): i32 {
-    let byte: typeinfo.Type = typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false };
-    let word: typeinfo.Type = typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false };
-    let owned: typeinfo.Type = typeinfo.TypeArray { elem: byte, view: false };
-    let view: typeinfo.Type = typeinfo.TypeArray { elem: byte, view: true };
-    let words: typeinfo.Type = typeinfo.TypeArray { elem: word, view: true };
+    let byte: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false });
+    let word: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
+    let owned: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte, view: false });
+    let view: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte, view: true });
+    let words: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: word, view: true });
     if (!semtypes.equal(owned, owned) || !semtypes.equal(view, view)) { return 1; }
     if (semtypes.equal(owned, view) || semtypes.equal(view, owned)) { return 2; }
     if (!semtypes.lends_array(owned, view)) { return 3; }
     if (semtypes.lends_array(view, owned) || semtypes.lends_array(owned, owned)) { return 4; }
     if (semtypes.lends_array(owned, words)) { return 5; }
-    let arrays: typeinfo.Type = typeinfo.TypeArray { elem: owned, view: false };
-    let views: typeinfo.Type = typeinfo.TypeArray { elem: view, view: false };
+    let arrays: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: owned, view: false });
+    let views: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: view, view: false });
     if (semtypes.equal(arrays, views)) { return 6; }
-    let a: typeinfo.Type = typeinfo.TypeTuple { elements: [owned, word] };
-    let b: typeinfo.Type = typeinfo.TypeTuple { elements: [view, word] };
+    let a: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [owned, word] });
+    let b: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [view, word] });
     if (semtypes.equal(a, b)) { return 7; }
-    let ma: typeinfo.Type = typeinfo.TypeMap { key: word, value: owned };
-    let mb: typeinfo.Type = typeinfo.TypeMap { key: word, value: view };
+    let ma: typeinfo.Type = typeinfo.TypeMap(typeinfo.TypeMap { key: word, value: owned });
+    let mb: typeinfo.Type = typeinfo.TypeMap(typeinfo.TypeMap { key: word, value: view });
     if (semtypes.equal(ma, mb)) { return 8; }
     return 0;
 }

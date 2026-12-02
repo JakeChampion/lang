@@ -87,6 +87,7 @@ jobs:
           - host: ${{ inputs.hosts == 'x86_64' && 'aarch64' || 'no-such-host' }}
     name: test-units-${{ matrix.host }}-${{ matrix.group }}${{ matrix.group == 'heavy' && format('-shard{0}', matrix.shard) || '' }}
     runs-on: ${{ matrix.host == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       # THE REPO'S ONE Go-BUILD-CACHE PRODUCER. Every other job in every
@@ -206,26 +207,6 @@ jobs:
         # scripts/unit-test-packages, which is also what the Netlify smoke
         # lane's `units` stage runs, so the two cannot cover different sets.
         #
-        # This step used to carry a hand-written list of ./internal/<pkg>/...
-        # patterns, along with a comment conceding that "an unlisted package
-        # is simply never run, silently. If you add a package, add it here;
-        # nothing will remind you." Nothing did. Three rounds of drift were
-        # already recorded there:
-        #   - internal/{caps,literate,manifest,mvs,pkgcache,sourcelint} had
-        #     accumulated off the list, and internal/pkg/caps was RED on main for
-        #     it (a builtin added to the checker + interp with no capability
-        #     classification) while CI stayed green.
-        #   - ./cmd/... was never listed AT ALL — 42 tests across cmd/fern +
-        #     cmd/ferndoc, one of which (the -async-provider params bundling
-        #     test) had gone red under the wasmtime v46 component-model-async
-        #     port and nobody could see it (#5490).
-        #   - ./internal/native/... likewise, the pure-Go assemblers and
-        #     linkers since retired.
-        # A fourth was live when the list was replaced: internal/pkg/embed had a
-        # test file and no lane ran it.
-        #
-        # `go list` cannot go stale, so the fifth round does not happen.
-        #
         # -timeout is set EXPLICITLY rather than left to go test's ten-minute
         # default: a binary that default kills reports whichever cases were in
         # flight as failures with no output and an unknown elapsed, so the lane
@@ -267,6 +248,7 @@ jobs:
     if: ${{ contains(fromJSON(inputs.groups || '["heavy","rest"]'), 'rest') && (inputs.packages == '' || inputs.packages == '[]' || contains(fromJSON(inputs.packages), './cmd/fern')) }}
     name: check-corpus-${{ matrix.host }}-${{ matrix.shard }}
     runs-on: ${{ matrix.host == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
     permissions:
       contents: read
     strategy:
@@ -298,6 +280,7 @@ jobs:
     if: ${{ !cancelled() }}
     needs: [test, check-corpus]
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Require every unit worker
         env:

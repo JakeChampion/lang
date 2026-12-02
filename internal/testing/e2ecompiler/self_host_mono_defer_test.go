@@ -9,10 +9,10 @@ var monoDeferCases = []struct {
 	name, src, want string
 }{
 	{"bounded-generic-call", `import "std/i32";
-trait Tr { function m(self: Self, x: i32): i32; function d(self: Self): i32 { return self.m(2) * 10; } }
-impl Tr for i32 { function m(self: Self, x: i32): i32 { return self - x; } }
+trait Tr { function (self: Self) m(x: i32): i32; function (self: Self) d(): i32 { return self.m(2) * 10; } }
+impl Tr for i32 { function (self: Self) m(x: i32): i32 { return self - x; } }
 struct S { a: i32 }
-impl Tr for S { function m(self: Self, x: i32): i32 { return self.a + x; } }
+impl Tr for S { function (self: Self) m(x: i32): i32 { return self.a + x; } }
 function tg[T: Tr](a: T, b: T, x: i32): i32 { return a.m(x) + b.d(); }
 function h(n: i32): i32 {
     defer { print("h=" + tg(S { a: n }, S { a: 1 }, 4).to_string()); }

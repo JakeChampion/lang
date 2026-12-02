@@ -6,6 +6,7 @@ import "../coreutils/lib/libc_ctype";
 import "../coreutils/lib/locale";
 import "../coreutils/lib/signals";
 import "./lib/cmdline";
+import "std/signal";
 
 const EXIT_USAGE: i32 = 1;
 
@@ -681,18 +682,18 @@ function abort_status(name: string, res: cmdline.Outcome): i32 {
 // SIGUSR1 and SIGUSR2 add a command to -P and take one away, as in GNU
 // xargs. The handlers do not restart a wait, so a wait can see them.
 function catch_usr_signals(): void {
-  signal_catch_interrupting(signals.number("USR1"));
-  signal_catch_interrupting(signals.number("USR2"));
+  signal.catch_interrupting(signals.number("USR1"));
+  signal.catch_interrupting(signals.number("USR2"));
 }
 
 // Applies the SIGUSR1 and SIGUSR2 that came, and tells whether SIGUSR1 came.
 function take_usr_signals(own run: Run): (boolean, Run) {
-  let more = signal_taken(signals.number("USR1"));
+  let more = signal.taken(signals.number("USR1"));
   let procs = run.procs;
   if (more && procs < MAX_PROCS) {
     procs += 1i64;
   }
-  if (signal_taken(signals.number("USR2")) && procs > 1i64) {
+  if (signal.taken(signals.number("USR2")) && procs > 1i64) {
     procs -= 1i64;
   }
   return (more, Run { ...run, procs: procs });
@@ -719,7 +720,7 @@ function wait_child(own run0: Run, early: boolean): (i32, Run) {
       return (-1, Run { ...run, children: [] });
     }
     if (err != errno.EINTR) {
-      fail("error waiting for child process: " + gnu.exec_errno_text(err), 1);
+      fail("error waiting for child process: " + errno.text(err), 1);
     }
     let (more, r2) = take_usr_signals(run);
     run = r2;
@@ -843,7 +844,7 @@ function execute(o: Opts, own run0: Run, argv: string[]): Run {
   let (pid, err) = cmdline.start(argv, "", stdin_mode(o), envp);
   if (err != 0) {
     let code = if (err == errno.ENOENT) { EXIT_NOT_FOUND } else { EXIT_CANNOT_RUN };
-    stop(run, argv[0] + ": " + gnu.exec_errno_text(err), code);
+    stop(run, argv[0] + ": " + errno.text(err), code);
   }
   return Run { ...run, children: run.children.append(Child { pid: pid, slot: slot }) };
 }

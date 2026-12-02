@@ -318,7 +318,7 @@ stage_conformance() {
 }
 
 # The self-hosted compiler's x86-64 IR path, end to end: the driver build
-# compiles the whole self-host front-end + asm_ir with the Go backend, and the
+# compiles the whole self-host front-end + asm_ir with stage0, and the
 # tests then feed programs through that binary and run what it emits.
 #
 # The DRIVER is the entire cost — measured at ~38s, against ~0.3s for each test

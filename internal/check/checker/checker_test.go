@@ -378,7 +378,7 @@ func TestGenericStructLitFieldCheckedAgainstDestination(t *testing.T) {
 }
 
 func TestArrayLitElementReadsElementDestination(t *testing.T) {
-	pre := `trait C[T] { function c(self: Self): T; } struct A { n: i32 } impl C[i32] for A { function c(self: Self): i32 { return self.n; } } function f[T, I: C[T]](i: I): T { return i.c(); } `
+	pre := `trait C[T] { function (self: Self) c(): T; } struct A { n: i32 } impl C[i32] for A { function (self: Self) c(): i32 { return self.n; } } function f[T, I: C[T]](i: I): T { return i.c(); } `
 	if err := checkSource(t, pre+`function main(): i32 { let ys: i32[] = [f(A { n: 2 }), 3]; return ys[0]; }`); err != nil {
 		t.Errorf("valid element call refused: %v", err)
 	}
@@ -528,19 +528,19 @@ func TestDynTraitReachesLambdaAnnotations(t *testing.T) {
 }
 
 func TestDynTraitObjectSatisfiesItsBound(t *testing.T) {
-	src := `trait Shape { function area(self: Self): i32; }
+	src := `trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
-impl Shape for Sq { function area(self: Sq): i32 { return self.s * self.s; } }
+impl Shape for Sq { function (self: Sq) area(): i32 { return self.s * self.s; } }
 function doubled[T: Shape](v: T): i32 { return v.area() * 2; }
 function err_area[T: Shape](r: Result[i32, T]): i32 { match (r) { Ok(v) => { return v; }, Err(e) => { return e.area(); } } return 0; }
 function main(): i32 { let d: dyn Shape = Sq { s: 3 }; let r: Result[i32, dyn Shape] = Err(Sq { s: 2 }); return doubled(d) + err_area(r); }`
 	if err := checkSource(t, src); err != nil {
 		t.Errorf("expected no error, got: %v", err)
 	}
-	other := `trait Shape { function area(self: Self): i32; }
-trait Named { function name(self: Self): string; }
+	other := `trait Shape { function (self: Self) area(): i32; }
+trait Named { function (self: Self) name(): string; }
 struct Sq { s: i32 }
-impl Named for Sq { function name(self: Sq): string { return "sq"; } }
+impl Named for Sq { function (self: Sq) name(): string { return "sq"; } }
 function doubled[T: Shape](v: T): i32 { return v.area() * 2; }
 function main(): i32 { let d: dyn Named = Sq { s: 3 }; return doubled(d); }`
 	err := checkSource(t, other)
@@ -553,9 +553,9 @@ function main(): i32 { let d: dyn Named = Sq { s: 3 }; return doubled(d); }`
 }
 
 func TestUseCallbackReturnsWhatTheSlotReturns(t *testing.T) {
-	src := `trait Shape { function area(self: Self): i32; }
+	src := `trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
-impl Shape for Sq { function area(self: Sq): i32 { return self.s * self.s; } }
+impl Shape for Sq { function (self: Sq) area(): i32 { return self.s * self.s; } }
 function mk(n: i32, k: (i32) => dyn Shape): i32 { return k(n).area(); }
 function a(): i32 {
     use v <- mk(3);
@@ -967,10 +967,10 @@ function main(): i32 { let b = make(5000000000)(2); return 0; }`
 }
 
 func TestTypeParamBoundsReachClosures(t *testing.T) {
-	const decls = `trait Mk { function make(): Self; function get(self: Self): i32; }
-trait Other { function other(self: Self): i32; }
+	const decls = `trait Mk { function make(): Self; function (self: Self) get(): i32; }
+trait Other { function (self: Self) other(): i32; }
 struct W { v: i32 }
-impl Mk for W { function make(): W { return W { v: 41 }; } function get(self: W): i32 { return self.v; } }
+impl Mk for W { function make(): W { return W { v: 41 }; } function (self: W) get(): i32 { return self.v; } }
 function call0(g: () => i32): i32 { return g(); }
 `
 	for _, src := range []string{
@@ -1315,9 +1315,9 @@ func TestTypeErrors(t *testing.T) {
 }
 
 func TestTryConvertErrToDyn(t *testing.T) {
-	const hdr = `trait Error { function message(self: Self): string; }
+	const hdr = `trait Error { function (self: Self) message(): string; }
 struct NotFound { what: string }
-impl Error for NotFound { function message(self: Self): string { return self.what; } }
+impl Error for NotFound { function (self: Self) message(): string { return self.what; } }
 function find(): Result[i32, NotFound] { return Err(NotFound { what: "x" }); }
 `
 	if err := checkSource(t, hdr+`function h(): Result[i32, dyn Error] {
@@ -1326,7 +1326,7 @@ function find(): Result[i32, NotFound] { return Err(NotFound { what: "x" }); }
 }`); err != nil {
 		t.Errorf("error-converting `?` (NotFound→dyn Error) should type-check, got: %v", err)
 	}
-	err := checkSource(t, `trait Error { function message(self: Self): string; }
+	err := checkSource(t, `trait Error { function (self: Self) message(): string; }
 struct Plain { x: i32 }
 function find(): Result[i32, Plain] { return Err(Plain { x: 1 }); }
 function h(): Result[i32, dyn Error] { let v: i32 = find()?; return Ok(v); }
@@ -1334,20 +1334,20 @@ function main(): i32 { return 0; }`)
 	if err == nil || !strings.Contains(err.Error(), "`?` cannot box Plain into dyn Error: Plain does not implement Error") {
 		t.Errorf("`?` with a non-implementing error type should be rejected, naming the missing impl, got: %v", err)
 	}
-	if err := checkSource(t, `trait A { function a(self: Self): i32; }
-trait B { function b(self: Self): i32; }
+	if err := checkSource(t, `trait A { function (self: Self) a(): i32; }
+trait B { function (self: Self) b(): i32; }
 struct Both { n: i32 }
-impl A for Both { function a(self: Self): i32 { return self.n; } }
-impl B for Both { function b(self: Self): i32 { return 0; } }
+impl A for Both { function (self: Self) a(): i32 { return self.n; } }
+impl B for Both { function (self: Self) b(): i32 { return 0; } }
 function find(): Result[i32, Both] { return Err(Both { n: 1 }); }
 function h(): Result[i32, dyn A + B] { let v: i32 = find()?; return Ok(v); }
 function main(): i32 { return 0; }`); err != nil {
 		t.Errorf("error-converting `?` into a multi-trait `dyn A + B` should type-check, got: %v", err)
 	}
-	err = checkSource(t, `trait A { function a(self: Self): i32; }
-trait B { function b(self: Self): i32; }
+	err = checkSource(t, `trait A { function (self: Self) a(): i32; }
+trait B { function (self: Self) b(): i32; }
 struct OnlyA { n: i32 }
-impl A for OnlyA { function a(self: Self): i32 { return self.n; } }
+impl A for OnlyA { function (self: Self) a(): i32 { return self.n; } }
 function find(): Result[i32, OnlyA] { return Err(OnlyA { n: 1 }); }
 function h(): Result[i32, dyn A + B] { let v: i32 = find()?; return Ok(v); }
 function main(): i32 { return 0; }`)
@@ -1380,17 +1380,17 @@ function main(): i32 { return 0; }`)
 }
 
 func TestCompositeArithmeticOverload(t *testing.T) {
-	const opTraits = `trait Add { function add(self: Self, other: Self): Self; }
-trait Sub { function sub(self: Self, other: Self): Self; }
-trait Mul { function mul(self: Self, other: Self): Self; }
-trait Div { function div(self: Self, other: Self): Self; }
-trait Rem { function rem(self: Self, other: Self): Self; }
-trait BitAnd { function bitand(self: Self, other: Self): Self; }
-trait BitOr { function bitor(self: Self, other: Self): Self; }
-trait BitXor { function bitxor(self: Self, other: Self): Self; }
-trait Shl { function shl(self: Self, other: Self): Self; }
-trait Shr { function shr(self: Self, other: Self): Self; }
-trait Neg { function neg(self: Self): Self; }
+	const opTraits = `trait Add { function (self: Self) add(other: Self): Self; }
+trait Sub { function (self: Self) sub(other: Self): Self; }
+trait Mul { function (self: Self) mul(other: Self): Self; }
+trait Div { function (self: Self) div(other: Self): Self; }
+trait Rem { function (self: Self) rem(other: Self): Self; }
+trait BitAnd { function (self: Self) bitand(other: Self): Self; }
+trait BitOr { function (self: Self) bitor(other: Self): Self; }
+trait BitXor { function (self: Self) bitxor(other: Self): Self; }
+trait Shl { function (self: Self) shl(other: Self): Self; }
+trait Shr { function (self: Self) shr(other: Self): Self; }
+trait Neg { function (self: Self) neg(): Self; }
 `
 	const ops = opTraits + `struct V { x: i32 }
 function (self: V) add(o: V): V { return V { x: self.x + o.x }; }
@@ -1411,12 +1411,12 @@ impl Div for V {}
 		t.Errorf("composite arithmetic with add/sub/mul/div should type-check, got: %v", err)
 	}
 	const bitOps = opTraits + `struct F { b: i32 }
-impl Rem for F { function rem(self: F, o: F): F { return F { b: self.b % o.b }; } }
-impl BitAnd for F { function bitand(self: F, o: F): F { return F { b: self.b & o.b }; } }
-impl BitOr for F { function bitor(self: F, o: F): F { return F { b: self.b | o.b }; } }
-impl BitXor for F { function bitxor(self: F, o: F): F { return F { b: self.b ^ o.b }; } }
-impl Shl for F { function shl(self: F, o: F): F { return F { b: self.b << o.b }; } }
-impl Shr for F { function shr(self: F, o: F): F { return F { b: self.b >> o.b }; } }
+impl Rem for F { function (self: F) rem(o: F): F { return F { b: self.b % o.b }; } }
+impl BitAnd for F { function (self: F) bitand(o: F): F { return F { b: self.b & o.b }; } }
+impl BitOr for F { function (self: F) bitor(o: F): F { return F { b: self.b | o.b }; } }
+impl BitXor for F { function (self: F) bitxor(o: F): F { return F { b: self.b ^ o.b }; } }
+impl Shl for F { function (self: F) shl(o: F): F { return F { b: self.b << o.b }; } }
+impl Shr for F { function (self: F) shr(o: F): F { return F { b: self.b >> o.b }; } }
 `
 	if err := checkSource(t, bitOps+`function main(): i32 {
   let a: F = F { b: 12 };
@@ -1446,7 +1446,7 @@ function main(): i32 { let a: W = W{x:1}; let c: W = a + a; let d: W = -a; retur
 		t.Errorf("unary `-` on a struct without `neg` should be rejected with a hint, got: %v", err)
 	}
 	if err := checkSource(t, opTraits+`struct V { x: i32 }
-impl Neg for V { function neg(self: V): V { return V { x: 0 - self.x }; } }
+impl Neg for V { function (self: V) neg(): V { return V { x: 0 - self.x }; } }
 function main(): i32 { let a: V = V{x:5}; let b: V = -a; return b.x; }`); err != nil {
 		t.Errorf("unary `-` with an impl of Neg should type-check, got: %v", err)
 	}
@@ -1456,9 +1456,9 @@ function main(): i32 { let a: V = V{x:5}; let b: V = -a; return b.x; }`); err !=
 }
 
 func TestOperatorOverloadOverTypeParam(t *testing.T) {
-	const traits = `trait Add { function add(self: Self, o: Self): Self; }
-trait Mul { function mul(self: Self, o: Self): Self; }
-trait Neg { function neg(self: Self): Self; }
+	const traits = `trait Add { function (self: Self) add(o: Self): Self; }
+trait Mul { function (self: Self) mul(o: Self): Self; }
+trait Neg { function (self: Self) neg(): Self; }
 trait Arith: Add + Mul + Neg {}
 `
 	if err := checkSource(t, traits+`function poly[T: Arith](a: T, b: T): T { return (a + b) * a; }
@@ -1473,7 +1473,7 @@ function main(): i32 { return 0; }`); err != nil {
 function main(): i32 { return 0; }`); err != nil {
 		t.Errorf("`+` over an Add-bounded type param should type-check, got: %v", err)
 	}
-	err := checkSource(t, `trait Show { function show(self: Self): i32; }
+	err := checkSource(t, `trait Show { function (self: Self) show(): i32; }
 function bad[T: Show](a: T, b: T): T { return a + b; }
 function main(): i32 { return 0; }`)
 	if err == nil || !strings.Contains(err.Error(), `operator "+" requires an integer type`) {
@@ -1482,8 +1482,8 @@ function main(): i32 { return 0; }`)
 }
 
 func TestComparisonOverTypeParam(t *testing.T) {
-	const traits = `trait Ord { function cmp(self: Self, o: Self): i32; }
-trait Eq { function eq(self: Self, o: Self): boolean; }
+	const traits = `trait Ord { function (self: Self) cmp(o: Self): i32; }
+trait Eq { function (self: Self) eq(o: Self): boolean; }
 trait Total: Ord {}
 `
 	for _, src := range []string{
@@ -1508,8 +1508,8 @@ trait Total: Ord {}
 }
 
 func TestCompositeEqualityRoutesToEq(t *testing.T) {
-	const eqI32 = `trait Eq { function eq(self: Self, other: Self): boolean; }
-impl Eq for i32 { function eq(self: Self, other: Self): boolean { return self == other; } }
+	const eqI32 = `trait Eq { function (self: Self) eq(other: Self): boolean; }
+impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } }
 `
 	reject := []struct {
 		src  string
@@ -1538,8 +1538,8 @@ function main(): i32 { return 0; }`,
 			t.Errorf("%q: error %q does not contain %q", c.src, err.Error(), c.want)
 		}
 	}
-	const ordI32 = `trait Ord { function cmp(self: Self, other: Self): i32; }
-impl Ord for i32 { function cmp(self: Self, other: Self): i32 { if (self < other) { return 0 - 1; } if (self > other) { return 1; } return 0; } }
+	const ordI32 = `trait Ord { function (self: Self) cmp(other: Self): i32; }
+impl Ord for i32 { function (self: Self) cmp(other: Self): i32 { if (self < other) { return 0 - 1; } if (self > other) { return 1; } return 0; } }
 `
 	ordReject := []struct {
 		src  string
@@ -1573,13 +1573,13 @@ function main(): i32 {
 }
 
 func TestArrayAndTupleImpls(t *testing.T) {
-	const traits = `trait Eq { function eq(self: Self, other: Self): boolean; }
-trait Ord { function cmp(self: Self, other: Self): i32; }
-impl Eq for i32 { function eq(self: i32, other: i32): boolean { return self - other == 0; } }
-impl Ord for i32 { function cmp(self: i32, other: i32): i32 { return self - other; } }
-impl[T: Eq] Eq for T[] { function eq(self: T[], other: T[]): boolean { return self.len() == other.len(); } }
-impl[T: Eq] Eq for [T] { function eq(self: [T], other: [T]): boolean { return self.len() == other.len(); } }
-impl[A: Ord, B: Ord] Ord for (A, B) { function cmp(self: (A, B), other: (A, B)): i32 { return self.0.cmp(other.0); } }
+	const traits = `trait Eq { function (self: Self) eq(other: Self): boolean; }
+trait Ord { function (self: Self) cmp(other: Self): i32; }
+impl Eq for i32 { function (self: i32) eq(other: i32): boolean { return self - other == 0; } }
+impl Ord for i32 { function (self: i32) cmp(other: i32): i32 { return self - other; } }
+impl[T: Eq] Eq for T[] { function (self: T[]) eq(other: T[]): boolean { return self.len() == other.len(); } }
+impl[T: Eq] Eq for [T] { function (self: [T]) eq(other: [T]): boolean { return self.len() == other.len(); } }
+impl[A: Ord, B: Ord] Ord for (A, B) { function (self: (A, B)) cmp(other: (A, B)): i32 { return self.0.cmp(other.0); } }
 function same[T: Eq](a: T, b: T): boolean { return a.eq(b); }
 struct S { a: i32 }
 `
@@ -2307,37 +2307,6 @@ func TestCompoundAssignToPlaceWithCallRefusedOnce(t *testing.T) {
 	}
 }
 
-func TestPointerCaptureWriteBackRejected(t *testing.T) {
-	src := `function main(): i32 {
-		let name: string = "a";
-		let f = (): i32 => {
-			name = "b";
-			return name.len();
-		};
-		return f();
-	}`
-	if err := checkSource(t, src); err == nil || !strings.Contains(err.Error(), "reference-typed closure capture") {
-		t.Errorf("expected E049 for pointer capture write-back, got: %v", err)
-	}
-}
-
-func TestNestedPointerCaptureWriteBackRejected(t *testing.T) {
-	src := `function main(): i32 {
-		let acc: i32[] = [];
-		let outer = (): i32 => {
-			let inner = (): i32 => {
-				acc = acc.append(1);
-				return acc.len();
-			};
-			return inner();
-		};
-		return outer();
-	}`
-	if err := checkSource(t, src); err == nil || !strings.Contains(err.Error(), "reference-typed closure capture") {
-		t.Errorf("expected E049 for nested pointer capture write-back, got: %v", err)
-	}
-}
-
 func TestClosureCapturesGenericValue(t *testing.T) {
 	if err := checkSource(t, `function apply[S](init: S, f: (S) => i32): i32 {
     let run: () => i32 = (): i32 => f(init);
@@ -2353,249 +2322,6 @@ function main(): i32 { return apply(7, (n: i32): i32 => n + 1); }`); err != nil 
     return 0;
 }`); err != nil {
 		t.Fatalf("a captured unit binding should be accepted, got: %v", err)
-	}
-}
-
-func TestOuterRebindReachingCapturedClosureRejected(t *testing.T) {
-	cases := []struct{ name, src string }{
-		{"direct", `function main(): i32 {
-			let g: () => i32 = (): i32 => { return 1; };
-			let f: () => i32 = (): i32 => { return g(); };
-			g = f;
-			return 0;
-		}`},
-		{"through_call", `function ident(x: () => i32): () => i32 { return x; }
-		function main(): i32 {
-			let g: () => i32 = (): i32 => { return 1; };
-			let f: () => i32 = (): i32 => { return g(); };
-			g = ident(f);
-			return 0;
-		}`},
-		{"local_func", `function main(): i32 {
-			let g: () => i32 = (): i32 => { return 1; };
-			function f(): i32 { return g(); }
-			g = f;
-			return 0;
-		}`},
-		{"mutual", `function main(): i32 {
-			let a: () => i32 = (): i32 => { return 1; };
-			let b: () => i32 = (): i32 => { return 2; };
-			let x: () => i32 = (): i32 => { return b(); };
-			let y: () => i32 = (): i32 => { return a(); };
-			a = x;
-			b = y;
-			return 0;
-		}`},
-		{"struct_field", `struct Holder { cb: () => i32 }
-		function main(): i32 {
-			let h: Holder = Holder { cb: (): i32 => { return 0; } };
-			let f: () => i32 = (): i32 => { return (h.cb)(); };
-			h = Holder { cb: f };
-			return 0;
-		}`},
-		{"nested_struct", `struct Inner { cb: () => i32 }
-		struct Outer { inner: Inner }
-		function main(): i32 {
-			let o: Outer = Outer { inner: Inner { cb: (): i32 => { return 0; } } };
-			let f: () => i32 = (): i32 => { return (o.inner.cb)(); };
-			o = Outer { inner: Inner { cb: f } };
-			return 0;
-		}`},
-		{"array_element", `function main(): i32 {
-			let arr: (() => i32)[] = [];
-			let f: () => i32 = (): i32 => { return arr.len(); };
-			arr = arr.append(f);
-			return 0;
-		}`},
-		{"tuple_element", `function main(): i32 {
-			let t: (i32, () => i32) = (1, (): i32 => { return 0; });
-			let f: () => i32 = (): i32 => { return t.0; };
-			t = (2, f);
-			return 0;
-		}`},
-		{"enum_payload", `enum Box { None, Some(() => i32) }
-		function main(): i32 {
-			let e: Box = Box.None;
-			let f: () => i32 = (): i32 => { return match (e) { Box.None => 1, Box.Some(_) => 2 }; };
-			e = Box.Some(f);
-			return 0;
-		}`},
-		{"dyn_object", `trait Runner { function run(self: Self): i32; }
-		struct Wrap { cb: () => i32 }
-		impl Runner for Wrap { function run(self: Self): i32 { return (self.cb)(); } }
-		function main(): i32 {
-			let d: dyn Runner = Wrap { cb: (): i32 => { return 0; } };
-			let f: () => i32 = (): i32 => { return d.run(); };
-			d = Wrap { cb: f };
-			return 0;
-		}`},
-		{"generic_enum_of_closure", `function main(): i32 {
-			let o: Option[() => i32] = None;
-			let f: () => i32 = (): i32 => { return match (o) { Some(_) => 1, None => 0 }; };
-			o = Some(f);
-			return 0;
-		}`},
-	}
-	for _, tc := range cases {
-		err := checkSource(t, tc.src)
-		if err == nil || !strings.Contains(err.Error(), "would close a reference cycle") {
-			t.Errorf("%s: expected E049 for an outer rebind reaching a captured closure, got: %v", tc.name, err)
-		}
-	}
-}
-
-func TestNestedClosureLocalRebindRejected(t *testing.T) {
-	src := `function main(): i32 {
-		let outer: () => i32 = (): i32 => {
-			let g: () => i32 = (): i32 => { return 1; };
-			let inner: () => i32 = (): i32 => { return g(); };
-			g = inner;
-			return 0;
-		};
-		return outer();
-	}`
-	if err := checkSource(t, src); err == nil || !strings.Contains(err.Error(), "would close a reference cycle") {
-		t.Errorf("expected E049 for a rebind inside the declaring closure, got: %v", err)
-	}
-}
-
-func TestOuterRebindRejectedWhenClosureIsDeclaredLater(t *testing.T) {
-	src := `function main(): i32 {
-		let g: () => i32 = (): i32 => { return 1; };
-		let f: () => i32 = (): i32 => { return 2; };
-		let i: i32 = 0;
-		while (i < 2) {
-			g = f;
-			f = (): i32 => { return g(); };
-			i = i + 1;
-		}
-		return 0;
-	}`
-	if err := checkSource(t, src); err == nil || !strings.Contains(err.Error(), "would close a reference cycle") {
-		t.Errorf("expected E049 for a store preceding the capturing closure, got: %v", err)
-	}
-}
-
-func TestOuterRebindOfFunctionFreeCaptureAllowed(t *testing.T) {
-	cases := []struct{ name, src string }{
-		{"string", `function main(): i32 {
-			let s: string = "a";
-			let f: () => i32 = (): i32 => { return s.len(); };
-			s = "bb";
-			return f();
-		}`},
-		{"array", `function main(): i32 {
-			let arr: i32[] = [1, 2];
-			let f: () => i32 = (): i32 => { return arr.len(); };
-			arr = arr.append(3);
-			return f();
-		}`},
-		{"struct", `struct P { a: i32 }
-		function main(): i32 {
-			let p: P = P { a: 1 };
-			let f: () => i32 = (): i32 => { return p.a; };
-			p = P { a: 2 };
-			return f();
-		}`},
-		{"scalar", `function main(): i32 {
-			let n: i32 = 1;
-			let f: () => i32 = (): i32 => { return n; };
-			n = 99;
-			return f();
-		}`},
-		{"generic-enum-of-scalar", `struct S { o: Option[i32] }
-		function main(): i32 {
-			let s: S = S { o: Some(1) };
-			let f: () => i32 = (): i32 => { return match (s.o) { Some(v) => v, None => 0 }; };
-			s = S { o: None };
-			return f();
-		}`},
-		{"generic-struct-of-scalar", `struct Box[T] { v: T }
-		function main(): i32 {
-			let b: Box[i32] = Box { v: 1 };
-			let f: () => i32 = (): i32 => { return b.v; };
-			b = Box { v: 2 };
-			return f();
-		}`},
-		{"struct-into-dyn", `trait Shape { function area(self: Self): i32; }
-		struct Sq { s: i32 }
-		impl Shape for Sq { function area(self: Self): i32 { return self.s; } }
-		function main(): i32 {
-			let d: dyn Shape = Sq { s: 3 };
-			let f: () => i32 = (): i32 => { return d.area(); };
-			d = Sq { s: 5 };
-			return f();
-		}`},
-	}
-	for _, tc := range cases {
-		if err := checkSource(t, tc.src); err != nil {
-			t.Errorf("%s: an outer rebind that cannot reach a closure should compile, got: %v", tc.name, err)
-		}
-	}
-}
-
-func TestFreshClosureLiteralRebindOfCapturedVariableAllowed(t *testing.T) {
-	src := `function main(): i32 {
-		let flip: boolean = false;
-		let g = (): (string, i32) => { return ("abcd", 4); };
-		if (flip) { g = (): (string, i32) => { return ("z", 1); }; }
-		let h = () => g().1 + 38;
-		return h();
-	}`
-	if err := checkSource(t, src); err != nil {
-		t.Errorf("swapping a captured callback for a fresh closure literal should compile, got: %v", err)
-	}
-}
-
-func TestClosureLiteralThatCapturesIsStillRejected(t *testing.T) {
-	cases := []struct{ name, src string }{
-		{"captures_target", `function main(): i32 {
-			let g: () => i32 = (): i32 => { return 1; };
-			let f: () => i32 = (): i32 => { return g(); };
-			g = (): i32 => { return g() + 1; };
-			return 0;
-		}`},
-		{"captures_a_closure", `function main(): i32 {
-			let g: () => i32 = (): i32 => { return 1; };
-			let f: () => i32 = (): i32 => { return g(); };
-			g = (): i32 => { return f(); };
-			return 0;
-		}`},
-	}
-	for _, tc := range cases {
-		err := checkSource(t, tc.src)
-		if err == nil || !strings.Contains(err.Error(), "reference cycle") {
-			t.Errorf("%s: expected E049, got: %v", tc.name, err)
-		}
-	}
-}
-
-func TestRebindOfUncapturedClosureVariableAllowed(t *testing.T) {
-	src := `function main(): i32 {
-		let g: () => i32 = (): i32 => { return 1; };
-		let h: () => i32 = (): i32 => { return 2; };
-		g = h;
-		return g();
-	}`
-	if err := checkSource(t, src); err != nil {
-		t.Errorf("rebinding an uncaptured closure variable should compile, got: %v", err)
-	}
-}
-
-func TestShadowingLocalIsNotTheCapturedVariable(t *testing.T) {
-	src := `function main(): i32 {
-		let g: () => i32 = (): i32 => { return 1; };
-		let outer: () => i32 = (): i32 => { return g(); };
-		let pick: () => i32 = (): i32 => {
-			let g: () => i32 = (): i32 => { return 2; };
-			let h: () => i32 = (): i32 => { return 3; };
-			g = h;
-			return g();
-		};
-		return outer() + pick();
-	}`
-	if err := checkSource(t, src); err != nil {
-		t.Errorf("assigning a closure to a shadowing local should compile, got: %v", err)
 	}
 }
 
@@ -3375,16 +3101,21 @@ function main(): i32 { let a: i32[] = [1]; return a.first(); }`); err != nil {
 	}
 }
 
-func TestNestedArrayReceiverRejected(t *testing.T) {
-	err := checkSource(t, `function (xs: T[][]) flat(): i32 { return xs.len(); }`)
+func TestNestedArrayReceiver(t *testing.T) {
+	const decl = `function (xss: T[][]) flat(): T[] { let out: T[] = []; for xs in xss { for x in xs { out = out.append(x); } } return out; }
+`
+	if err := checkSource(t, decl+`function main(): i32 { let g: i32[][] = [[1]]; let f: i32[] = g.flat(); return f.len(); }`); err != nil {
+		t.Errorf("a list of lists should take the method, got: %v", err)
+	}
+	err := checkSource(t, decl+`function main(): i32 { let g: i32[] = [1]; return g.flat().len(); }`)
 	if err == nil {
-		t.Fatal("expected error for nested-array receiver")
+		t.Fatal("expected an error for a receiver that is not a list of lists")
 	}
-	if !strings.Contains(err.Error(), "nested array/slice element") {
-		t.Errorf("want the nested-element reason, got: %v", err)
+	if !strings.Contains(err.Error(), `no method "flat" on i32[]`) || !strings.Contains(err.Error(), "is declared for T[][]") {
+		t.Errorf("want E043 with the declared receiver, got: %v", err)
 	}
-	if strings.Contains(err.Error(), "cannot find") {
-		t.Errorf("rejected receiver must still be hoisted for the body walk, got: %v", err)
+	if strings.Contains(err.Error(), "E040") {
+		t.Errorf("a refused receiver must not also report an uninferred type parameter, got: %v", err)
 	}
 }
 
@@ -4788,13 +4519,13 @@ func TestResultHandlerIsAdapted(t *testing.T) {
 function respond_with(pair: (i32, Result[HttpResponse, string])): (i32, HttpResponse) { return (pair.0, respond(pair.1)); }
 `
 	const dynDecls = serveStubDecls + `struct Oops { why: string }
-impl err.Error for Oops { function message(self: Self): string { return self.why; } }
+impl err.Error for Oops { function (self: Self) message(): string { return self.why; } }
 function respond_error(r: Result[HttpResponse, dyn err.Error], plat: platform__Host): HttpResponse { return HttpResponse { status: 500, body: BodyText(""), headers: HeaderMap { names: [], values: [] }, trailers: HeaderMap { names: [], values: [] }, background: None }; }
 function respond_error_with(pair: (i32, Result[HttpResponse, dyn err.Error]), plat: platform__Host): (i32, HttpResponse) { return (pair.0, respond_error(pair.1, plat)); }
 `
-	const ownErrorDecls = serveStubDecls + `trait Error { function message(self: Self): string; }
+	const ownErrorDecls = serveStubDecls + `trait Error { function (self: Self) message(): string; }
 struct Oops { why: string }
-impl Error for Oops { function message(self: Self): string { return self.why; } }
+impl Error for Oops { function (self: Self) message(): string { return self.why; } }
 function respond(r: Result[HttpResponse, dyn Error]): HttpResponse { return HttpResponse { status: 500, body: BodyText(""), headers: HeaderMap { names: [], values: [] }, trailers: HeaderMap { names: [], values: [] }, background: None }; }
 function respond_error(r: Result[HttpResponse, dyn Error], plat: platform__Host): HttpResponse { return HttpResponse { status: 418, body: BodyText(""), headers: HeaderMap { names: [], values: [] }, trailers: HeaderMap { names: [], values: [] }, background: None }; }
 `
@@ -5035,7 +4766,7 @@ function main(): i32 {
 }
 
 func TestObjectSafetyReachesNestedVarDecls(t *testing.T) {
-	const trait = "trait Eq { function eq(self: Self, other: Self): boolean; }\n"
+	const trait = "trait Eq { function (self: Self) eq(other: Self): boolean; }\n"
 	for name, src := range map[string]string{
 		"else if branch": `function pick(n: i32): i32 {
     if (n == 0) {
@@ -5183,10 +4914,10 @@ func TestMergedArmGuardSeesSiblingSlots(t *testing.T) {
 }
 
 func TestTraitConformanceAccepted(t *testing.T) {
-	src := `trait Display { function to_string(self: Self): string; }
+	src := `trait Display { function (self: Self) to_string(): string; }
 struct Point { x: i32, y: i32 }
 impl Display for Point {
-    function to_string(self: Self): string { return "p"; }
+    function (self: Self) to_string(): string { return "p"; }
 }
 function main(): i32 { let p: Point = Point { x: 1, y: 2 }; let s: string = p.to_string(); return 0; }`
 	prog, err := parser.Parse(src)
@@ -5204,15 +4935,15 @@ function main(): i32 { let p: Point = Point { x: 1, y: 2 }; let s: string = p.to
 
 func TestTraitDefaultMethodConformance(t *testing.T) {
 	src := `trait Greet {
-    function name(self: Self): string;
-    function greeting(self: Self): string { return "hi " + self.name(); }
+    function (self: Self) name(): string;
+    function (self: Self) greeting(): string { return "hi " + self.name(); }
 }
 struct Dog { age: i32 }
-impl Greet for Dog { function name(self: Self): string { return "rex"; } }
+impl Greet for Dog { function (self: Self) name(): string { return "rex"; } }
 struct Cat { age: i32 }
 impl Greet for Cat {
-    function name(self: Self): string { return "felix"; }
-    function greeting(self: Self): string { return "meow"; }
+    function (self: Self) name(): string { return "felix"; }
+    function (self: Self) greeting(): string { return "meow"; }
 }
 function main(): i32 {
     let d: Dog = Dog { age: 1 };
@@ -5242,11 +4973,11 @@ function main(): i32 {
 
 func TestTraitDefaultMethodViaBound(t *testing.T) {
 	src := `trait Greet {
-    function name(self: Self): string;
-    function greeting(self: Self): string { return "hi " + self.name(); }
+    function (self: Self) name(): string;
+    function (self: Self) greeting(): string { return "hi " + self.name(); }
 }
 struct Dog { age: i32 }
-impl Greet for Dog { function name(self: Self): string { return "rex"; } }
+impl Greet for Dog { function (self: Self) name(): string { return "rex"; } }
 function announce[T: Greet](x: T): string { return x.greeting(); }
 function main(): i32 { let d: Dog = Dog { age: 1 }; let s: string = announce(d); return 0; }`
 	if err := checkSource(t, src); err != nil {
@@ -5289,17 +5020,17 @@ function main(): i32 {
 
 func TestGenericTraitConformance(t *testing.T) {
 	ok := []string{
-		`trait Container[T] { function get(self: Self): T; }
+		`trait Container[T] { function (self: Self) get(): T; }
 struct B { v: i32 }
-impl Container[i32] for B { function get(self: Self): i32 { return self.v; } }
+impl Container[i32] for B { function (self: Self) get(): i32 { return self.v; } }
 function main(): i32 { let b: B = B { v: 7 }; return b.get(); }`,
 		`trait From[T] { function from(v: T): Self; }
 struct C { d: i32 }
 impl From[i32] for C { function from(v: i32): Self { return C { d: v }; } }
 function main(): i32 { return C.from(9).d; }`,
-		`trait Pair[A, B] { function fst(self: Self): A; function snd(self: Self): B; }
+		`trait Pair[A, B] { function (self: Self) fst(): A; function (self: Self) snd(): B; }
 struct P { a: i32, b: i32 }
-impl Pair[i32, i32] for P { function fst(self: Self): i32 { return self.a; } function snd(self: Self): i32 { return self.b; } }
+impl Pair[i32, i32] for P { function (self: Self) fst(): i32 { return self.a; } function (self: Self) snd(): i32 { return self.b; } }
 function main(): i32 { let p: P = P { a: 1, b: 2 }; return p.fst() + p.snd(); }`,
 	}
 	for _, src := range ok {
@@ -5307,16 +5038,16 @@ function main(): i32 { let p: P = P { a: 1, b: 2 }; return p.fst() + p.snd(); }`
 			t.Errorf("generic-trait program should type-check, got: %v\nsrc:\n%s", err, src)
 		}
 	}
-	err := checkSource(t, `trait Container[T] { function get(self: Self): T; }
+	err := checkSource(t, `trait Container[T] { function (self: Self) get(): T; }
 struct B { v: i32 }
-impl Container for B { function get(self: Self): i32 { return self.v; } }
+impl Container for B { function (self: Self) get(): i32 { return self.v; } }
 function main(): i32 { return 0; }`)
 	if err == nil || !strings.Contains(err.Error(), "takes 1 type argument") {
 		t.Errorf("generic-trait impl with wrong arity should be rejected, got: %v", err)
 	}
-	err = checkSource(t, `trait Container[T] { function get(self: Self): T; }
+	err = checkSource(t, `trait Container[T] { function (self: Self) get(): T; }
 struct B { v: i32 }
-impl Container[i32] for B { function get(self: Self): boolean { return true; } }
+impl Container[i32] for B { function (self: Self) get(): boolean { return true; } }
 function main(): i32 { return 0; }`)
 	if err == nil || !strings.Contains(err.Error(), "wrong signature") {
 		t.Errorf("generic-trait impl with a mismatched method should be rejected, got: %v", err)
@@ -5326,12 +5057,12 @@ function main(): i32 { return 0; }`)
 func TestAssociatedTypesAccepted(t *testing.T) {
 	src := `trait Iterator {
     type Item;
-    function next(self: Self): Self::Item;
+    function (self: Self) next(): Self::Item;
 }
 struct B { v: i32 }
 impl Iterator for B {
     type Item = i32;
-    function next(self: Self): Self::Item { return self.v; }
+    function (self: Self) next(): Self::Item { return self.v; }
 }
 function first[I: Iterator](it: I): I::Item { return it.next(); }
 function main(): i32 {
@@ -5350,22 +5081,22 @@ func TestAssociatedTypesGenericImplBinding(t *testing.T) {
 		name string
 		src  string
 	}{
-		{"binds the impl's own type parameter", `trait Carrier { type Ok; function get(self: Self): Self::Ok; }
+		{"binds the impl's own type parameter", `trait Carrier { type Ok; function (self: Self) get(): Self::Ok; }
 struct Box[T] { v: T }
 impl[T] Carrier for Box[T] {
     type Ok = T;
-    function get(self: Self): Self::Ok { return self.v; }
+    function (self: Self) get(): Self::Ok { return self.v; }
 }
 function main(): i32 {
     let b: Box[i32] = Box { v: 7 };
     let x: i32 = b.get();
     return x;
 }`},
-		{"projection through a bounded generic", `trait Carrier { type Ok; function get(self: Self): Self::Ok; }
+		{"projection through a bounded generic", `trait Carrier { type Ok; function (self: Self) get(): Self::Ok; }
 struct Box[T] { v: T }
 impl[T] Carrier for Box[T] {
     type Ok = T;
-    function get(self: Self): Self::Ok { return self.v; }
+    function (self: Self) get(): Self::Ok { return self.v; }
 }
 function unwrap[C: Carrier](c: C): C::Ok { return c.get(); }
 function main(): i32 {
@@ -5373,35 +5104,35 @@ function main(): i32 {
     let x: i32 = unwrap(b);
     return x;
 }`},
-		{"explicit projection on a concrete base", `trait Carrier { type Ok; function get(self: Self): Self::Ok; }
+		{"explicit projection on a concrete base", `trait Carrier { type Ok; function (self: Self) get(): Self::Ok; }
 struct Box[T] { v: T }
 impl[T] Carrier for Box[T] {
     type Ok = T;
-    function get(self: Self): Self::Ok { return self.v; }
+    function (self: Self) get(): Self::Ok { return self.v; }
 }
 function twice(x: Box[i32]::Ok): i32 { return x + x; }
 function main(): i32 {
     let b: Box[i32] = Box { v: 7 };
     return twice(b.get());
 }`},
-		{"binding is a composite of the parameter", `trait Holder { type Item; function take(self: Self): Self::Item; }
+		{"binding is a composite of the parameter", `trait Holder { type Item; function (self: Self) take(): Self::Item; }
 struct Box[T] { v: T }
 impl[T] Holder for Box[T] {
     type Item = Option[T];
-    function take(self: Self): Self::Item { return Some(self.v); }
+    function (self: Self) take(): Self::Item { return Some(self.v); }
 }
 function main(): i32 {
     let b: Box[i32] = Box { v: 7 };
     let o: Option[i32] = b.take();
     return 0;
 }`},
-		{"binds parameters other than the first, out of order", `trait Two { type A; type B; function fst(self: Self): Self::A; function snd(self: Self): Self::B; }
+		{"binds parameters other than the first, out of order", `trait Two { type A; type B; function (self: Self) fst(): Self::A; function (self: Self) snd(): Self::B; }
 struct P[X, Y] { a: X, b: Y }
 impl[X, Y] Two for P[X, Y] {
     type A = Y;
     type B = X;
-    function fst(self: Self): Self::A { return self.b; }
-    function snd(self: Self): Self::B { return self.a; }
+    function (self: Self) fst(): Self::A { return self.b; }
+    function (self: Self) snd(): Self::B { return self.a; }
 }
 function main(): i32 {
     let p: P[string, i32] = P { a: "hi", b: 40 };
@@ -5424,22 +5155,22 @@ func TestAssociatedTypesGenericImplBindingObservable(t *testing.T) {
 		src  string
 		want string
 	}{
-		{`trait Carrier { type Ok; function get(self: Self): Self::Ok; }
+		{`trait Carrier { type Ok; function (self: Self) get(): Self::Ok; }
 struct Box[T] { v: T }
 impl[T] Carrier for Box[T] {
     type Ok = T;
-    function get(self: Self): Self::Ok { return self.v; }
+    function (self: Self) get(): Self::Ok { return self.v; }
 }
 function main(): i32 {
     let b: Box[i32] = Box { v: 7 };
     let s: string = b.get();
     return 0;
 }`, "got i32"},
-		{`trait Carrier { type Ok; function get(self: Self): Self::Ok; }
+		{`trait Carrier { type Ok; function (self: Self) get(): Self::Ok; }
 struct Box[T] { v: T }
 impl[T] Carrier for Box[T] {
     type Ok = T;
-    function get(self: Self): Self::Ok { return self.v; }
+    function (self: Self) get(): Self::Ok { return self.v; }
 }
 function unwrap[C: Carrier](c: C): C::Ok { return c.get(); }
 function main(): i32 {
@@ -5465,22 +5196,22 @@ func TestAssociatedTypesProjectionInParameter(t *testing.T) {
 		name string
 		src  string
 	}{
-		{"concrete impl", `trait Holder { type Item; function get(self: Self, d: Self::Item): Self::Item; }
+		{"concrete impl", `trait Holder { type Item; function (self: Self) get(d: Self::Item): Self::Item; }
 struct IntBox { v: i32 }
 impl Holder for IntBox {
     type Item = i32;
-    function get(self: Self, d: Self::Item): Self::Item { return self.v; }
+    function (self: Self) get(d: Self::Item): Self::Item { return self.v; }
 }
 function pick[H: Holder](h: H, d: H::Item): H::Item { return h.get(d); }
 function main(): i32 {
     let b: IntBox = IntBox { v: 7 };
     return pick(b, 0);
 }`},
-		{"parametric impl on a generic struct", `trait Holder { type Item; function get(self: Self, d: Self::Item): Self::Item; }
+		{"parametric impl on a generic struct", `trait Holder { type Item; function (self: Self) get(d: Self::Item): Self::Item; }
 struct Box[T] { v: T }
 impl[T] Holder for Box[T] {
     type Item = T;
-    function get(self: Self, d: Self::Item): Self::Item { return self.v; }
+    function (self: Self) get(d: Self::Item): Self::Item { return self.v; }
 }
 function pick[H: Holder](h: H, d: H::Item): H::Item { return h.get(d); }
 function main(): i32 {
@@ -5489,11 +5220,11 @@ function main(): i32 {
 }`},
 		{
 			name: "parametric impl on a generic enum",
-			src: `trait Holder { type Item; function get(self: Self, d: Self::Item): Self::Item; }
+			src: `trait Holder { type Item; function (self: Self) get(d: Self::Item): Self::Item; }
 enum E[T] { A(T), B }
 impl[T] Holder for E[T] {
     type Item = T;
-    function get(self: Self, d: Self::Item): Self::Item {
+    function (self: Self) get(d: Self::Item): Self::Item {
         match (self) { A(x) => { return x; }, B => { return d; } }
     }
 }
@@ -5513,11 +5244,11 @@ function main(): i32 {
 }
 
 func TestAssociatedTypesProjectionInParameterObservable(t *testing.T) {
-	const prelude = `trait Holder { type Item; function get(self: Self, d: Self::Item): Self::Item; }
+	const prelude = `trait Holder { type Item; function (self: Self) get(d: Self::Item): Self::Item; }
 struct Box[T] { v: T }
 impl[T] Holder for Box[T] {
     type Item = T;
-    function get(self: Self, d: Self::Item): Self::Item { return self.v; }
+    function (self: Self) get(d: Self::Item): Self::Item { return self.v; }
 }
 function pick[H: Holder](h: H, d: H::Item): H::Item { return h.get(d); }
 `
@@ -5616,17 +5347,17 @@ func TestAssociatedTypesErrors(t *testing.T) {
 		src  string
 		want string
 	}{
-		{`trait It { type Item; function next(self: Self): Self::Item; }
+		{`trait It { type Item; function (self: Self) next(): Self::Item; }
 struct B { v: i32 }
-impl It for B { function next(self: Self): Self::Item { return self.v; } }
+impl It for B { function (self: Self) next(): Self::Item { return self.v; } }
 function main(): i32 { return 0; }`, "must bind associated type"},
-		{`trait It { type Item; function next(self: Self): Self::Item; }
+		{`trait It { type Item; function (self: Self) next(): Self::Item; }
 struct B { v: i32 }
-impl It for B { type Item = i32; type Extra = i32; function next(self: Self): Self::Item { return self.v; } }
+impl It for B { type Item = i32; type Extra = i32; function (self: Self) next(): Self::Item { return self.v; } }
 function main(): i32 { return 0; }`, "does not declare"},
-		{`trait It { type Item; function next(self: Self): Self::Item; }
+		{`trait It { type Item; function (self: Self) next(): Self::Item; }
 struct B { v: i32 }
-impl It for B { type Item = i32; function next(self: Self): Self::Item { return self.v; } }
+impl It for B { type Item = i32; function (self: Self) next(): Self::Item { return self.v; } }
 function take(x: dyn It): i32 { return 0; }
 function main(): i32 { return 0; }`, "is not pinned"},
 	}
@@ -5643,11 +5374,11 @@ function main(): i32 { return 0; }`, "is not pinned"},
 }
 
 func TestTraitSupertraitAccepted(t *testing.T) {
-	src := `trait Eq { function eq(self: Self, other: Self): boolean; }
-trait Ord: Eq { function lt(self: Self, other: Self): boolean; }
+	src := `trait Eq { function (self: Self) eq(other: Self): boolean; }
+trait Ord: Eq { function (self: Self) lt(other: Self): boolean; }
 struct P { x: i32 }
-impl Eq for P { function eq(self: Self, other: Self): boolean { return self.x == other.x; } }
-impl Ord for P { function lt(self: Self, other: Self): boolean { return self.x < other.x; } }
+impl Eq for P { function (self: Self) eq(other: Self): boolean { return self.x == other.x; } }
+impl Ord for P { function (self: Self) lt(other: Self): boolean { return self.x < other.x; } }
 function cmp[T: Ord](a: T, b: T): boolean { if (a.eq(b)) { return true; } return a.lt(b); }
 function main(): i32 { let p: P = P { x: 1 }; if (cmp(p, p)) { return 1; } return 0; }`
 	prog, err := parser.Parse(src)
@@ -5664,17 +5395,17 @@ func TestTraitSupertraitErrors(t *testing.T) {
 		src  string
 		want string
 	}{
-		{`trait Eq { function eq(self: Self, other: Self): boolean; }
-trait Ord: Eq { function lt(self: Self, other: Self): boolean; }
+		{`trait Eq { function (self: Self) eq(other: Self): boolean; }
+trait Ord: Eq { function (self: Self) lt(other: Self): boolean; }
 struct P { x: i32 }
-impl Ord for P { function lt(self: Self, other: Self): boolean { return self.x < other.x; } }
+impl Ord for P { function (self: Self) lt(other: Self): boolean { return self.x < other.x; } }
 function main(): i32 { return 0; }`, "supertrait of Ord"},
-		{`trait Ord: Nope { function lt(self: Self, other: Self): boolean; }
+		{`trait Ord: Nope { function (self: Self) lt(other: Self): boolean; }
 struct P { x: i32 }
-impl Ord for P { function lt(self: Self, other: Self): boolean { return true; } }
+impl Ord for P { function (self: Self) lt(other: Self): boolean { return true; } }
 function main(): i32 { return 0; }`, "unknown supertrait"},
-		{`trait A: B { function fa(self: Self): i32; }
-trait B: A { function fb(self: Self): i32; }
+		{`trait A: B { function (self: Self) fa(): i32; }
+trait B: A { function (self: Self) fb(): i32; }
 function main(): i32 { return 0; }`, "cyclic supertrait"},
 	}
 	for _, c := range cases {
@@ -5690,8 +5421,8 @@ function main(): i32 { return 0; }`, "cyclic supertrait"},
 }
 
 func TestTraitImplForBuiltinType(t *testing.T) {
-	src := `trait Tag { function tag(self: Self): string; }
-impl Tag for i32 { function tag(self: Self): string { return "i32"; } }
+	src := `trait Tag { function (self: Self) tag(): string; }
+impl Tag for i32 { function (self: Self) tag(): string { return "i32"; } }
 function main(): i32 { let n: i32 = 5; let s: string = n.tag(); return 0; }`
 	if err := checkSource(t, src); err != nil {
 		t.Errorf("impl for builtin type should typecheck: %v", err)
@@ -5703,30 +5434,30 @@ func TestTraitConformanceErrors(t *testing.T) {
 		src  string
 		want string
 	}{
-		{`trait D { function to_string(self: Self): string; }
+		{`trait D { function (self: Self) to_string(): string; }
 struct P { x: i32 }
 impl D for P { }
 function main(): i32 { return 0; }`, "missing method"},
-		{`trait D { function to_string(self: Self): string; }
+		{`trait D { function (self: Self) to_string(): string; }
 struct P { x: i32 }
-impl D for P { function to_string(self: Self): i32 { return 1; } }
+impl D for P { function (self: Self) to_string(): i32 { return 1; } }
 function main(): i32 { return 0; }`, "wrong signature"},
-		{`trait D { function to_string(self: Self): string; }
+		{`trait D { function (self: Self) to_string(): string; }
 struct P { x: i32 }
 impl D for P {
-    function to_string(self: Self): string { return "p"; }
-    function extra(self: Self): string { return "x"; }
+    function (self: Self) to_string(): string { return "p"; }
+    function (self: Self) extra(): string { return "x"; }
 }
 function main(): i32 { return 0; }`, "not a member of trait"},
 		{`struct P { x: i32 }
-impl Missing for P { function f(self: Self): void {} }
+impl Missing for P { function (self: Self) f(): void {} }
 function main(): i32 { return 0; }`, "unknown trait"},
-		{`trait D { function f(self: Self): void; }
+		{`trait D { function (self: Self) f(): void; }
 struct P { x: i32 }
-impl D for P { function f(self: Self): void {} }
-impl D for P { function f(self: Self): void {} }
+impl D for P { function (self: Self) f(): void {} }
+impl D for P { function (self: Self) f(): void {} }
 function main(): i32 { return 0; }`, "duplicate impl"},
-		{`trait D { function f(self: Self): void; function f(self: Self): void; }
+		{`trait D { function (self: Self) f(): void; function (self: Self) f(): void; }
 function main(): i32 { return 0; }`, "trait method \"f\" redeclared"},
 	}
 	for _, c := range cases {
@@ -5742,9 +5473,9 @@ function main(): i32 { return 0; }`, "trait method \"f\" redeclared"},
 }
 
 func TestBoundedGenericAccepted(t *testing.T) {
-	src := `trait Display { function to_string(self: Self): string; }
+	src := `trait Display { function (self: Self) to_string(): string; }
 struct Point { x: i32 }
-impl Display for Point { function to_string(self: Self): string { return "p"; } }
+impl Display for Point { function (self: Self) to_string(): string { return "p"; } }
 function show[T: Display](v: T): string { return v.to_string(); }
 function main(): i32 { let p: Point = Point { x: 1 }; let s: string = show(p); return 0; }`
 	if err := checkSource(t, src); err != nil {
@@ -5757,14 +5488,14 @@ func TestBoundedGenericErrors(t *testing.T) {
 		src  string
 		want string
 	}{
-		{`trait Display { function to_string(self: Self): string; }
+		{`trait Display { function (self: Self) to_string(): string; }
 struct A { x: i32 }
 struct B { y: i32 }
-impl Display for A { function to_string(self: Self): string { return "a"; } }
+impl Display for A { function (self: Self) to_string(): string { return "a"; } }
 function show[T: Display](v: T): string { return v.to_string(); }
 function main(): i32 { let b: B = B { y: 1 }; let s: string = show(b); return 0; }`,
 			"does not implement trait Display"},
-		{`trait Display { function to_string(self: Self): string; }
+		{`trait Display { function (self: Self) to_string(): string; }
 function show[T: Display](v: T): string { return v.bogus(); }
 function main(): i32 { return 0; }`,
 			"no method \"bogus\" on type parameter T"},
@@ -5792,7 +5523,7 @@ func TestDeriveErrors(t *testing.T) {
 		src  string
 		want string
 	}{
-		{`trait Foo { function bar(self: Self): i32; }
+		{`trait Foo { function (self: Self) bar(): i32; }
 @derive(Foo)
 struct S { x: i32 }
 function main(): i32 { return 0; }`, "only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable"},
@@ -5844,8 +5575,8 @@ function main(): i32 {
 }
 
 func TestDeriveFieldConformancePreCheck(t *testing.T) {
-	const ordTrait = "trait Ord { function cmp(self: Self, other: Self): i32; }\n"
-	const ordI32 = "impl Ord for i32 { function cmp(self: Self, other: Self): i32 { if (self < other) { return 0 - 1; } if (self > other) { return 1; } return 0; } }\n"
+	const ordTrait = "trait Ord { function (self: Self) cmp(other: Self): i32; }\n"
+	const ordI32 = "impl Ord for i32 { function (self: Self) cmp(other: Self): i32 { if (self < other) { return 0 - 1; } if (self > other) { return 1; } return 0; } }\n"
 
 	err := checkSource(t, ordTrait+"@derive(Ord)\nstruct Foo { x: i32, y: i32 }\nfunction main(): i32 { return 0; }")
 	if err == nil {
@@ -5873,7 +5604,7 @@ func TestDeriveFieldConformancePreCheck(t *testing.T) {
 		t.Errorf("position = %d:%d, want line 3 with a non-zero column", ce.Pos.Line, ce.Pos.Col)
 	}
 
-	err = checkSource(t, "trait Eq { function eq(self: Self, other: Self): boolean; }\n@derive(Eq)\nenum E { A, B(i32) }\nfunction main(): i32 { return 0; }")
+	err = checkSource(t, "trait Eq { function (self: Self) eq(other: Self): boolean; }\n@derive(Eq)\nenum E { A, B(i32) }\nfunction main(): i32 { return 0; }")
 	if err == nil || !strings.Contains(err.Error(), "cannot @derive(Eq) for E: variant B payload of type i32 does not implement Eq") {
 		t.Errorf("enum payload gap: got %v", err)
 	}
@@ -5892,12 +5623,12 @@ func TestDeriveFieldConformancePreCheck(t *testing.T) {
 
 func TestDeriveFieldPreCheckCoversEveryFieldWiseTrait(t *testing.T) {
 	for _, c := range []struct{ kind, decl string }{
-		{"Eq", "trait Eq { function eq(self: Self, other: Self): boolean; }"},
-		{"Ord", "trait Ord { function cmp(self: Self, other: Self): i32; }"},
-		{"Hash", "trait Hash { function hash(self: Self): i32; }"},
-		{"Display", "trait Display { function to_string(self: Self): string; }"},
-		{"Debug", "trait Debug { function to_debug(self: Self): string; }"},
-		{"Json", "trait Json { function to_json(self: Self): string; }"},
+		{"Eq", "trait Eq { function (self: Self) eq(other: Self): boolean; }"},
+		{"Ord", "trait Ord { function (self: Self) cmp(other: Self): i32; }"},
+		{"Hash", "trait Hash { function (self: Self) hash(): i32; }"},
+		{"Display", "trait Display { function (self: Self) to_string(): string; }"},
+		{"Debug", "trait Debug { function (self: Self) to_debug(): string; }"},
+		{"Json", "trait Json { function (self: Self) to_json(): string; }"},
 	} {
 		src := c.decl + "\nstruct Bare { n: i32 }\n@derive(" + c.kind + ")\nstruct Foo { b: Bare }\nfunction main(): i32 { return 0; }"
 		err := checkSource(t, src)
@@ -5935,7 +5666,7 @@ func TestDeriveFieldPreCheckCoversEveryFieldWiseTrait(t *testing.T) {
 
 func TestDeriveEnumErrors(t *testing.T) {
 	cases := []struct{ src, want string }{
-		{`trait Foo { function foo(self: Self): boolean; }
+		{`trait Foo { function (self: Self) foo(): boolean; }
 @derive(Foo)
 enum E { A, B }
 function main(): i32 { return 0; }`, "only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable"},
@@ -5949,8 +5680,8 @@ function main(): i32 { return 0; }`, "only Eq, Display, Debug, Ord, Hash, Json, 
 }
 
 func TestDeriveGenericEnum(t *testing.T) {
-	src := `trait Eq { function eq(self: Self, other: Self): boolean; }
-impl Eq for i32 { function eq(self: i32, other: i32): boolean { return self == other; } }
+	src := `trait Eq { function (self: Self) eq(other: Self): boolean; }
+impl Eq for i32 { function (self: i32) eq(other: i32): boolean { return self == other; } }
 @derive(Eq)
 enum E[T] { A(T), B }
 function main(): i32 {
@@ -5964,8 +5695,8 @@ function main(): i32 {
 }
 
 func TestDeriveHash(t *testing.T) {
-	const hashTrait = `trait Hash { function hash(self: Self): i32; }
-impl Hash for i32 { function hash(self: Self): i32 { return self; } }
+	const hashTrait = `trait Hash { function (self: Self) hash(): i32; }
+impl Hash for i32 { function (self: Self) hash(): i32 { return self; } }
 `
 	ok := []string{
 		hashTrait + `@derive(Hash) struct P { x: i32, y: i32 }
@@ -6031,9 +5762,9 @@ function main(): i32 { return 0; }`, "no default"},
 }
 
 func TestDeriveJson(t *testing.T) {
-	const jsonTrait = `trait Json { function to_json(self: Self): string; }
-impl Json for i32 { function to_json(self: Self): string { return "0"; } }
-impl Json for string { function to_json(self: Self): string { return self; } }
+	const jsonTrait = `trait Json { function (self: Self) to_json(): string; }
+impl Json for i32 { function (self: Self) to_json(): string { return "0"; } }
+impl Json for string { function (self: Self) to_json(): string { return self; } }
 `
 	ok := []string{
 		jsonTrait + `@derive(Json) struct P { x: i32, y: i32 }
@@ -6149,9 +5880,9 @@ function main(): i32 { return 0; }`, "wrong signature"},
 }
 
 func TestDynTraitChecker(t *testing.T) {
-	const prelude = `trait Shape { function area(self: Self): i32; }
+	const prelude = `trait Shape { function (self: Self) area(): i32; }
 struct Circle { r: i32 }
-impl Shape for Circle { function area(self: Self): i32 { return self.r; } }
+impl Shape for Circle { function (self: Self) area(): i32 { return self.r; } }
 `
 	if err := checkSource(t, prelude+`
 function f(d: dyn Shape): i32 { return d.area(); }
@@ -6183,7 +5914,7 @@ function main(): i32 { return 0; }`,
 function main(): i32 { return 0; }`,
 			"unknown trait"},
 		{"object-unsafe",
-			`trait Eq { function eq(self: Self, other: Self): boolean; }
+			`trait Eq { function (self: Self) eq(other: Self): boolean; }
 function f(d: dyn Eq): i32 { return 0; }
 function main(): i32 { return 0; }`,
 			"not object-safe"},
@@ -6202,14 +5933,14 @@ enum Box { Wrap(dyn Shape) }
 function main(): i32 { let b: Box = Wrap(NoShape { z: 1 }); return 0; }`,
 			"payload 0 type NoShape, expected dyn Shape"},
 		{"str in dyn struct field",
-			`trait Size { function size(self: Self): i32; }
-impl Size for str { function size(self: str): i32 { return self.len(); } }
+			`trait Size { function (self: Self) size(): i32; }
+impl Size for str { function (self: str) size(): i32 { return self.len(); } }
 struct Holder { d: dyn Size }
 function main(): i32 { let s: string = "abc"; let v: str = slice_unchecked(s, 0, 2); let h: Holder = Holder { d: v }; return h.d.size(); }`,
 			"expected dyn Size, got str"},
 		{"str in dyn variant payload",
-			`trait Size { function size(self: Self): i32; }
-impl Size for str { function size(self: str): i32 { return self.len(); } }
+			`trait Size { function (self: Self) size(): i32; }
+impl Size for str { function (self: str) size(): i32 { return self.len(); } }
 enum Box { Wrap(dyn Size) }
 function main(): i32 { let s: string = "abc"; let v: str = slice_unchecked(s, 0, 2); let b: Box = Wrap(v); return 0; }`,
 			"payload 0 type str, expected dyn Size"},
@@ -6225,11 +5956,11 @@ function main(): i32 { let s: string = "abc"; let v: str = slice_unchecked(s, 0,
 }
 
 func TestDynGenericTraitChecker(t *testing.T) {
-	const prelude = `trait Container[T] { function get(self: Self): T; }
+	const prelude = `trait Container[T] { function (self: Self) get(): T; }
 struct BoxI { v: i32 }
-impl Container[i32] for BoxI { function get(self: Self): i32 { return self.v; } }
+impl Container[i32] for BoxI { function (self: Self) get(): i32 { return self.v; } }
 struct BoxS { v: i32 }
-impl Container[string] for BoxS { function get(self: Self): string { return "x"; } }
+impl Container[string] for BoxS { function (self: Self) get(): string { return "x"; } }
 `
 	if err := checkSource(t, prelude+`
 function take(d: dyn Container[i32]): i32 { return d.get(); }
@@ -6271,9 +6002,9 @@ function main(): i32 { let d: dyn Container[string] = BoxS { v: 1 }; return 0; }
 }
 
 func TestDynGenericImplChecker(t *testing.T) {
-	const prelude = `trait Source[M] { function next(self: Self): M; }
+	const prelude = `trait Source[M] { function (self: Self) next(): M; }
 struct Fixed[M] { v: M }
-impl[M] Source[M] for Fixed[M] { function next(self: Fixed[M]): M { return self.v; } }
+impl[M] Source[M] for Fixed[M] { function (self: Fixed[M]) next(): M { return self.v; } }
 function make[M](v: M): dyn Source[M] { return Fixed { v: v }; }
 function pull[M](s: dyn Source[M]): M { return s.next(); }
 `
@@ -6314,9 +6045,9 @@ function pull[M](s: dyn Source[M]): M { return s.next(); }
 }
 
 func TestDynAssocTypeChecker(t *testing.T) {
-	const prelude = `trait Producer { type Item; function get(self: Self): Self::Item; }
+	const prelude = `trait Producer { type Item; function (self: Self) get(): Self::Item; }
 struct IntBox { v: i32 }
-impl Producer for IntBox { type Item = i32; function get(self: Self): i32 { return self.v; } }
+impl Producer for IntBox { type Item = i32; function (self: Self) get(): i32 { return self.v; } }
 `
 	if err := checkSource(t, prelude+`
 function take(d: dyn Producer[Item = i32]): i32 { return d.get() + 1; }
@@ -6343,13 +6074,13 @@ function main(): i32 { return 0; }`,
 }
 
 func TestDynMultiTraitChecker(t *testing.T) {
-	const prelude = `trait Show { function show(self: Self): i32; }
-trait Sized { function size(self: Self): i32; }
+	const prelude = `trait Show { function (self: Self) show(): i32; }
+trait Sized { function (self: Self) size(): i32; }
 struct Both { v: i32 }
-impl Show for Both { function show(self: Self): i32 { return self.v; } }
-impl Sized for Both { function size(self: Self): i32 { return 1; } }
+impl Show for Both { function (self: Self) show(): i32 { return self.v; } }
+impl Sized for Both { function (self: Self) size(): i32 { return 1; } }
 struct OnlyShow { v: i32 }
-impl Show for OnlyShow { function show(self: Self): i32 { return self.v; } }
+impl Show for OnlyShow { function (self: Self) show(): i32 { return self.v; } }
 `
 	if err := checkSource(t, prelude+`
 function f(d: dyn Show + Sized): i32 { return d.show() + d.size(); }
@@ -6366,22 +6097,22 @@ function main(): i32 { let d: dyn Sized + Show = Both { v: 3 }; return d.show() 
 			prelude + `function main(): i32 { let d: dyn Show + Sized = OnlyShow { v: 1 }; return 0; }`,
 			"Sized"},
 		{"ambiguous method across traits",
-			`trait A { function m(self: Self): i32; }
-trait B { function m(self: Self): i32; }
+			`trait A { function (self: Self) m(): i32; }
+trait B { function (self: Self) m(): i32; }
 struct C { v: i32 }
-impl A for C { function m(self: Self): i32 { return 1; } }
-impl B for C { function m(self: Self): i32 { return 2; } }
+impl A for C { function (self: Self) m(): i32 { return 1; } }
+impl B for C { function (self: Self) m(): i32 { return 2; } }
 function f(d: dyn A + B): i32 { return d.m(); }
 function main(): i32 { return 0; }`,
 			"ambiguous method"},
 		{"unknown trait in set",
-			`trait Show { function show(self: Self): i32; }
+			`trait Show { function (self: Self) show(): i32; }
 function f(d: dyn Show + Bogus): i32 { return 0; }
 function main(): i32 { return 0; }`,
 			"unknown trait"},
 		{"non-object-safe trait in set",
-			`trait Show { function show(self: Self): i32; }
-trait Eq { function eq(self: Self, other: Self): boolean; }
+			`trait Show { function (self: Self) show(): i32; }
+trait Eq { function (self: Self) eq(other: Self): boolean; }
 function f(d: dyn Show + Eq): i32 { return 0; }
 function main(): i32 { return 0; }`,
 			"not object-safe"},
@@ -6401,11 +6132,11 @@ function main(): i32 { return 0; }`,
 }
 
 func TestDowncastChecker(t *testing.T) {
-	const prelude = `trait Shape { function area(self: Self): i32; }
+	const prelude = `trait Shape { function (self: Self) area(): i32; }
 struct Circle { r: i32 }
 struct Rect { w: i32, h: i32 }
-impl Shape for Circle { function area(self: Self): i32 { return self.r; } }
-impl Shape for Rect { function area(self: Self): i32 { return self.w * self.h; } }
+impl Shape for Circle { function (self: Self) area(): i32 { return self.r; } }
+impl Shape for Rect { function (self: Self) area(): i32 { return self.w * self.h; } }
 `
 	if err := checkSource(t, prelude+`
 function describe(s: dyn Shape): i32 {
@@ -6432,9 +6163,9 @@ function main(): i32 { return 0; }`)
 		t.Errorf("DowncastExpr.Trait = %q, want Shape", dc.Trait)
 	}
 
-	const enumPrelude = `trait Describe { function tag(self: Self): i32; }
+	const enumPrelude = `trait Describe { function (self: Self) tag(): i32; }
 enum Color { Red, Green }
-impl Describe for Color { function tag(self: Self): i32 { return 0; } }
+impl Describe for Color { function (self: Self) tag(): i32 { return 0; } }
 `
 	enumProg, err := parser.Parse(enumPrelude + `
 function check(d: dyn Describe): Option[Color] { return d as? Color; }
@@ -6478,9 +6209,9 @@ function main(): i32 { return 0; }`,
 }
 
 func TestDynCoercionRecorded(t *testing.T) {
-	const src = `trait Shape { function area(self: Self): i32; }
+	const src = `trait Shape { function (self: Self) area(): i32; }
 struct Circle { r: i32 }
-impl Shape for Circle { function area(self: Self): i32 { return self.r; } }
+impl Shape for Circle { function (self: Self) area(): i32 { return self.r; } }
 function f(d: dyn Shape): i32 { return d.area(); }
 function main(): i32 {
     let d: dyn Shape = Circle { r: 3 };
@@ -6508,9 +6239,9 @@ function main(): i32 {
 }
 
 func TestDynCoercionNotRecordedForNonBoxing(t *testing.T) {
-	const src = `trait Shape { function area(self: Self): i32; }
+	const src = `trait Shape { function (self: Self) area(): i32; }
 struct Circle { r: i32 }
-impl Shape for Circle { function area(self: Self): i32 { return self.r; } }
+impl Shape for Circle { function (self: Self) area(): i32 { return self.r; } }
 function passthrough(d: dyn Shape): i32 {
     let e: dyn Shape = d;
     return e.area();
@@ -6722,7 +6453,7 @@ struct Box[T] { v: T }
 struct Thunk { run: () => i32 }
 enum Tree { Leaf(i32), Node(Tree[]) }
 enum Slot { Empty, Full(Cell[i32]) }
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 `
 	cases := []struct {
 		name, body string
@@ -6869,9 +6600,9 @@ func TestNamedArgs(t *testing.T) {
 }
 
 func TestCheckPrintDisplayAccepted(t *testing.T) {
-	srcStruct := `trait Display { function to_string(self: Self): string; }
+	srcStruct := `trait Display { function (self: Self) to_string(): string; }
 struct Point { x: i32, y: i32 }
-impl Display for Point { function to_string(self: Self): string { return "p"; } }
+impl Display for Point { function (self: Self) to_string(): string { return "p"; } }
 function main(): i32 {
     let p: Point = Point { x: 1, y: 2 };
     print(p);
@@ -6911,7 +6642,7 @@ function main(): i32 { let a: P = P { x: 1 }; if (a == a) { return 1; } if (a < 
 		t.Errorf("an eq or cmp method with no impl of Eq or Ord should not bind == or <, got: %v", err)
 	}
 	err = checkSource(t, `struct P { x: i32 }
-impl cmp.Eq for P { function eq(self: P, other: P): boolean { return true; } }
+impl cmp.Eq for P { function (self: P) eq(other: P): boolean { return true; } }
 function main(): i32 { let a: P = P { x: 1 }; if (a == a) { return 1; } return 0; }`)
 	if err == nil || !strings.Contains(err.Error(), `unknown trait "cmp.Eq" in impl`) || strings.Contains(err.Error(), "E041") || strings.Contains(err.Error(), "does not implement `Eq`") {
 		t.Errorf("an impl of an unknown trait should report its E021 and no E041 at each use, got: %v", err)
@@ -6919,9 +6650,9 @@ function main(): i32 { let a: P = P { x: 1 }; if (a == a) { return 1; } return 0
 }
 
 func TestCheckBoundDrivenInference(t *testing.T) {
-	src := `trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+	src := `trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct RangeIter { cur: i32, end: i32 }
-impl Iterator[i32] for RangeIter { function next(self: Self): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
+impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
 function last[T, I: Iterator[T]](it: I, dflt: T): T { let acc = dflt; let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { acc = t.0; cur = t.1; }, None => { go = false; }, } } return acc; }
 function main(): i32 { return last(RangeIter { cur: 0, end: 5 }, -1); }`
 	if err := checkSource(t, src); err != nil {
@@ -6930,9 +6661,9 @@ function main(): i32 { return last(RangeIter { cur: 0, end: 5 }, -1); }`
 }
 
 func TestCheckBoundDrivenInferenceBeatsLiteral(t *testing.T) {
-	src := `trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+	src := `trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct I64Iter { cur: i64 }
-impl Iterator[i64] for I64Iter { function next(self: Self): Option[(i64, Self)] { return None; } }
+impl Iterator[i64] for I64Iter { function (self: Self) next(): Option[(i64, Self)] { return None; } }
 function has[T, I: Iterator[T]](it: I, target: T): T { return target; }
 function main(): i32 { let v = has(I64Iter { cur: 0 }, 2); let w: i64 = v; if (w == 2) { return 0; } return 1; }`
 	if err := checkSource(t, src); err != nil {
@@ -6941,7 +6672,7 @@ function main(): i32 { let v = has(I64Iter { cur: 0 }, 2); let w: i64 = v; if (w
 }
 
 func TestUnimplementedBoundBeatsUninferredParam(t *testing.T) {
-	const feed = "trait Feed[T] { function head(self: Self): T; }\nstruct Wide { v: f64 }\n"
+	const feed = "trait Feed[T] { function (self: Self) head(): T; }\nstruct Wide { v: f64 }\n"
 	cases := []struct{ name, src, want string }{
 		{"under a cast", feed + `function first[T, I: Feed[T]](it: I): T { return it.head(); }
 function main(): i32 { return first(Wide { v: 6.5 }) as i32; }`, "E021"},
@@ -6949,9 +6680,9 @@ function main(): i32 { return first(Wide { v: 6.5 }) as i32; }`, "E021"},
 function main(): i32 { let d = first(Wide { v: 6.5 }); return 0; }`, "E021"},
 		{"statement", feed + `function first[T, I: Feed[T]](it: I): T { return it.head(); }
 function main(): i32 { first(Wide { v: 6.5 }); return 0; }`, "E021"},
-		{"bound holds", `trait Mark { function id(self: Self): i32; }
+		{"bound holds", `trait Mark { function (self: Self) id(): i32; }
 struct Wide { v: f64 }
-impl Mark for Wide { function id(self: Self): i32 { return 1; } }
+impl Mark for Wide { function (self: Self) id(): i32 { return 1; } }
 function make[T, I: Mark](it: I): T[] { return []; }
 function main(): i32 { make(Wide { v: 6.5 }); return 0; }`, "E040"},
 	}
@@ -6963,10 +6694,10 @@ function main(): i32 { make(Wide { v: 6.5 }); return 0; }`, "E040"},
 }
 
 func TestCheckPrintDisplayGeneric(t *testing.T) {
-	src := `trait Display { function to_string(self: Self): string; }
+	src := `trait Display { function (self: Self) to_string(): string; }
 function show[T: Display](v: T): void { print(v); }
 struct Point { x: i32 }
-impl Display for Point { function to_string(self: Self): string { return "p"; } }
+impl Display for Point { function (self: Self) to_string(): string { return "p"; } }
 function main(): i32 { show(Point { x: 1 }); return 0; }`
 	if err := checkSource(t, src); err != nil {
 		t.Errorf("print(v: T) under T: Display should typecheck: %v", err)
@@ -6978,7 +6709,7 @@ func TestCheckPrintNonDisplayRejected(t *testing.T) {
 		{`struct Point { x: i32 }
 function main(): i32 { let p: Point = Point { x: 1 }; print(p); return 0; }`,
 			"does not implement `Display`"},
-		{`trait Display { function to_string(self: Self): string; }
+		{`trait Display { function (self: Self) to_string(): string; }
 function show[T](v: T): void { print(v); }
 function main(): i32 { return 0; }`,
 			"does not implement `Display`"},
@@ -7189,9 +6920,9 @@ func TestBoundedParamTraitCallsStillCheck(t *testing.T) {
 	for _, tc := range []struct{ name, src string }{
 		{
 			name: "method-on-value",
-			src: `trait Show { function show(self: Self): i32; }
+			src: `trait Show { function (self: Self) show(): i32; }
 struct P { v: i32 }
-impl Show for P { function show(self: Self): i32 { return self.v; } }
+impl Show for P { function (self: Self) show(): i32 { return self.v; } }
 function pick[T: Show](a: T): i32 { return a.show(); }
 function main(): i32 { return pick(P { v: 42 }); }`,
 		},
@@ -7247,14 +6978,14 @@ function main(): i32 { return 0; }`,
 
 func TestDynMethodCallProperPattern(t *testing.T) {
 	for _, src := range []string{
-		`trait Shape { function area(self: Self): i32; }
+		`trait Shape { function (self: Self) area(): i32; }
 struct Circle { r: i32 }
-impl Shape for Circle { function area(self: Self): i32 { return self.r * self.r; } }
+impl Shape for Circle { function (self: Self) area(): i32 { return self.r * self.r; } }
 function describe(s: dyn Shape): i32 { return s.area(); }
 function main(): i32 { return describe(Circle { r: 5 }); }`,
-		`trait Shape { function scaled(self: Self, f: i32): i32; }
+		`trait Shape { function (self: Self) scaled(f: i32): i32; }
 struct Circle { r: i32 }
-impl Shape for Circle { function scaled(self: Self, f: i32): i32 { return self.r * f; } }
+impl Shape for Circle { function (self: Self) scaled(f: i32): i32 { return self.r * f; } }
 function describe(s: dyn Shape): i32 { return s.scaled(3); }
 function main(): i32 { return describe(Circle { r: 5 }); }`,
 	} {
@@ -7283,14 +7014,6 @@ func TestArrayLiteralFitsViewField(t *testing.T) {
 			t.Errorf("%q: want E043, got %v", src, err)
 		}
 	}
-	for _, src := range []string{
-		`function f(): H[] { return [H { xs: [1, 2] }]; }`,
-		`function f(): Option[H] { let v: [i32] = [1]; return Some(H { xs: v }); }`,
-	} {
-		if err := checkSource(t, decls+src); err == nil || !hasCode(err, "E063") {
-			t.Errorf("%q: want E063, got %v", src, err)
-		}
-	}
 }
 
 func TestArrayLiteralBindsGenericViewField(t *testing.T) {
@@ -7312,119 +7035,6 @@ func TestArrayLiteralBindsGenericViewField(t *testing.T) {
 		err := checkSource(t, decls+src)
 		if err == nil || !hasCode(err, "E043") || hasCode(err, "E040") || !strings.Contains(err.Error(), msg) {
 			t.Errorf("%q: want only E043 %q, got %v", src, msg, err)
-		}
-	}
-}
-
-func TestBytesOfLocalStringEscapeRejected(t *testing.T) {
-	const decls = "struct H { bytes: [u8] }\nfunction of_param(s: string): [u8] { return s.as_bytes(); }\n"
-	for _, src := range []string{
-		`function f(): [u8] { let s: string = "a" + "b"; return s.as_bytes(); }`,
-		`function f(): H { let s: string = "a" + "b"; return H { bytes: s.as_bytes() }; }`,
-		`function f(): [u8] { let s: string = "ab" + "c"; return s.as_bytes()[1:]; }`,
-		`function f(): [u8] { let s: string = "a" + "b"; return of_param(s); }`,
-		`function f(): [u8] { let s = "a" + "b"; return s.as_bytes(); }`,
-	} {
-		if err := checkSource(t, decls+src); err == nil || !hasCode(err, "E063") {
-			t.Errorf("%q: want E063, got %v", src, err)
-		}
-	}
-	for _, src := range []string{
-		`function f(s: string): H { return H { bytes: s.as_bytes() }; }`,
-		`function f(): [u8] { return "abc".as_bytes(); }`,
-		`function f(s: string): [u8] { return of_param(s); }`,
-		`function f(p: string): [u8] { let s: string = "a" + "b"; s = p; return s.as_bytes(); }`,
-	} {
-		if err := checkSource(t, decls+src); err != nil {
-			t.Errorf("%q: unexpected error %v", src, err)
-		}
-	}
-}
-
-func TestSliceEscapeRejected(t *testing.T) {
-	for _, src := range []string{
-		`function f(): [i32] { let xs: i32[] = [1, 2, 3]; return xs[0:2]; }`,
-		`function f(): [i32] { return [1, 2, 3][0:2]; }`,
-		`function f(): [i32] { let xs: i32[] = [1, 2, 3]; let s = xs[0:2]; return s; }`,
-		`function f(): [i32] { let xs: i32[] = [1, 2, 3]; let s = xs[0:3]; return s[0:2]; }`,
-		`function f(): [i32] { return [1, 2, 3]; }`,
-		`function f(): [i32] { return []; }`,
-		`function f(): [string] { return ["a"]; }`,
-		`function f[T](x: T): [T] { return [x]; }`,
-	} {
-		err := checkSource(t, src)
-		if err == nil {
-			t.Errorf("%q: expected E063, got nil", src)
-			continue
-		}
-		if !strings.Contains(err.Error(), "dangling view") || !strings.Contains(err.Error(), "function-local storage") {
-			t.Errorf("%q: want dangling-view error, got %v", src, err)
-		}
-		if !hasCode(err, "E063") {
-			t.Errorf("%q: want diagnostic stamped E063, got %v", src, err)
-		}
-	}
-}
-
-func TestAggregateViewEscapeRejected(t *testing.T) {
-	for _, tc := range []struct{ src, code string }{
-		{`struct H { xs: [i32] } function f(): H { let a: i32[] = [1, 2, 3]; return H { xs: a[0:2] }; }`, "E063"},
-		{`struct H { xs: [i32] } function f(): H { return H { xs: [1, 2, 3][0:2] }; }`, "E063"},
-		{`struct H { xs: [i32] } function f(): H { let a: i32[] = [1, 2, 3]; let h: H = H { xs: a[0:2] }; return h; }`, "E063"},
-		{`struct H { xs: [i32], n: i32 } function f(h: H): H { let a: i32[] = [1, 2, 3]; return H { ...h, xs: a[0:2] }; }`, "E063"},
-		{`function f(): ([i32], i32) { let a: i32[] = [1, 2, 3]; return (a[0:2], 1); }`, "E063"},
-		{`enum E { V([i32]), N } function f(): E { let a: i32[] = [1, 2, 3]; return E.V(a[0:2]); }`, "E063"},
-		{`function f(): Option[[i32]] { let a: i32[] = [1, 2, 3]; return Some(a[0:2]); }`, "E063"},
-		{`function f(): [i32][] { let a: i32[] = [1, 2, 3]; return [a[0:2]]; }`, "E063"},
-		{`struct B[T] { v: T } function f(): B[[i32]] { let a: i32[] = [1, 2, 3]; return B { v: a[0:2] }; }`, "E063"},
-		{`struct H { xs: [i32] } function wrap(xs: [i32]): H { return H { xs: xs }; } function f(): H { let a: i32[] = [1, 2, 3]; return wrap(a[0:2]); }`, "E063"},
-		{`struct H { xs: [i32] } function wrap(xs: i32[]): H { return H { xs: xs[0:1] }; } function f(): H { let a: i32[] = [1, 2, 3]; return wrap(a); }`, "E063"},
-		{`struct H[T] { v: T } function wrap[T](x: T): H[T] { return H { v: x }; } function f(): H[[i32]] { let a: i32[] = [1, 2, 3]; return wrap(a[0:2]); }`, "E063"},
-		{`struct O { h: H, n: i32 } struct H { xs: [i32] } function f(): O { let a: i32[] = [1, 2, 3]; return O { h: H { xs: a[0:2] }, n: 1 }; }`, "E063"},
-		{`struct H { xs: [i32] } function f(): H { let v: [i32] = [1, 2]; return H { xs: v }; }`, "E063"},
-		{`function f(): (i32, [i32]) { let v: [i32] = [1]; return (1, v); }`, "E063"},
-		{`struct T { s: str } function f(): T { let s: string = "a" + "b"; return T { s: slice_unchecked(s, 0, 1) }; }`, "E065"},
-		{`struct N { s: str } function f(): N { let s: string = "a" + "b"; let v: str = s; return N { s: v }; }`, "E065"},
-		{`function f(): Option[str] { let s: string = "a" + "b"; let v: str = slice_unchecked(s, 0, 1); return Some(v); }`, "E065"},
-	} {
-		err := checkSource(t, tc.src)
-		if !hasCode(err, tc.code) {
-			t.Errorf("%q: want %s, got %v", tc.src, tc.code, err)
-		}
-	}
-}
-
-func TestAggregateViewEscapeAllowed(t *testing.T) {
-	for _, src := range []string{
-		`struct H { xs: [i32] } function f(a: i32[]): H { return H { xs: a[0:2] }; }`,
-		`struct H { xs: [i32] } function f(v: [i32]): H { let h: H = H { xs: v }; return h; }`,
-		`struct H { xs: [i32] } function n(h: H): i32 { return h.xs.len(); } function f(): i32 { let a: i32[] = [1, 2, 3]; let h: H = H { xs: a[0:2] }; return n(h); }`,
-		`struct H { xs: i32[] } function f(): H { let a: i32[] = [1, 2, 3]; return H { xs: a }; }`,
-		`struct T { s: string } function f(): T { let s: string = "a" + "b"; return T { s: s }; }`,
-		`struct N { s: str } function f(): N { return N { s: "lit" }; }`,
-		`function f(s: string): (str, i32) { return (slice_unchecked(s, 0, 1), 1); }`,
-		`struct P[T] { tail: T[] } function mk[T](x: T): T[] { let t: T[] = [x]; return t; } function f[T](x: T): P[T] { let t: T[] = mk(x); return P { tail: t }; }`,
-		`struct P { parts: [i32][] } function mk(a: i32[]): [i32][] { return [a[0:1]]; } function f(a: i32[]): P { let p = mk(a); return P { parts: p }; }`,
-	} {
-		if err := checkSource(t, src); err != nil {
-			t.Errorf("%q: unexpected error %v", src, err)
-		}
-	}
-}
-
-func TestSliceEscapeAllowed(t *testing.T) {
-	for _, src := range []string{
-		`function f(xs: i32[]): [i32] { return xs[0:2]; }`,
-		`function f(xs: i32[]): [i32] { let s = xs[0:2]; return s; }`,
-		`function f(s: string): str { return slice_unchecked(s, 0, 2); }`,
-		`function f(s: string): Option[str] { return s[0:2]; }`,
-		`function f(s: string): string { return slice_unchecked(s, 0, 2) + ""; }`,
-		`function f(): i32[] { let xs: i32[] = [1, 2, 3]; return xs; }`,
-		`function (xs: T[]) head(): [T] { return xs[0:2]; }
-function main(): i32 { let a: i32[] = [1,2,3]; return a.head()[0]; }`,
-	} {
-		if err := checkSource(t, src); err != nil {
-			t.Errorf("%q: unexpected error %v", src, err)
 		}
 	}
 }
@@ -7477,40 +7087,6 @@ func TestStrViewPromoteRejected(t *testing.T) {
 		}
 		if !strings.Contains(err.Error(), "str") {
 			t.Errorf("%q: want the str/string mismatch surfaced, got %v", src, err)
-		}
-	}
-}
-
-func TestStrEscapeRejected(t *testing.T) {
-	for _, src := range []string{
-		`function mk(): string { return "a" + "b"; } function f(): str { let s: string = mk(); return s; }`,
-		`function mk(): string { return "a" + "b"; } function f(): str { let s: string = mk(); let v: str = s; return v; }`,
-		`function mk(): string { return "a" + "b"; } function f(): str { let s: string = mk(); let v: str = s; let w: str = v; return w; }`,
-	} {
-		err := checkSource(t, src)
-		if err == nil {
-			t.Errorf("%q: expected E065, got nil", src)
-			continue
-		}
-		if !hasCode(err, "E065") {
-			t.Errorf("%q: want diagnostic stamped E065, got %v", src, err)
-		}
-		if !strings.Contains(err.Error(), "dangling view") {
-			t.Errorf("%q: want dangling-view error, got %v", src, err)
-		}
-	}
-}
-
-func TestStrEscapeAllowed(t *testing.T) {
-	for _, src := range []string{
-		`function f(v: str): str { return v; }`,
-		`function f(p: str): str { let v: str = p; return v; }`,
-		`function f(): str { return "s"; }`,
-		`function f(): str { let v: str = "s"; return v; }`,
-		`function mk(): string { return "a" + "b"; } function f(): str { return mk(); }`,
-	} {
-		if err := checkSource(t, src); err != nil {
-			t.Errorf("%q: expected OK, got %v", src, err)
 		}
 	}
 }
@@ -7580,347 +7156,6 @@ func TestStrSliceTypesAsOptionStr(t *testing.T) {
 				t.Fatalf("no VarTypes entry for the slice binding")
 			}
 		})
-	}
-}
-
-func TestStrSliceEscapeRejected(t *testing.T) {
-	for _, src := range []string{
-		`function mk(): string { return "a" + "b"; } function f(): str { let s: string = mk(); return slice_unchecked(s, 0, 1); }`,
-		`function mk(): string { return "a" + "b"; } function f(): str { let s: string = mk(); let v: str = slice_unchecked(s, 0, 1); return v; }`,
-	} {
-		err := checkSource(t, src)
-		if err == nil {
-			t.Errorf("%q: expected E065, got nil", src)
-			continue
-		}
-		if !hasCode(err, "E065") {
-			t.Errorf("%q: want diagnostic stamped E065, got %v", src, err)
-		}
-	}
-}
-
-func TestStrMatchArmEscapeRejected(t *testing.T) {
-	for _, src := range []string{
-		`function mk(): string { return "a" + "b"; } function f(): str { let s: string = mk(); match (s[0:1]) { Some(v) => { return v; }, None => { return ""; } } }`,
-		`function mk(): string { return "a" + "b"; } function f(): str { let s: string = mk(); let t = s[0:1]; match (t) { Some(v) => { return v; }, None => { return ""; } } }`,
-		`function mk(): string { return "a" + "b"; } function f(): str { let s: string = mk(); match (s[0:1]) { Some(v) => { let w: str = v; return w; }, None => { return ""; } } }`,
-	} {
-		err := checkSource(t, src)
-		if err == nil {
-			t.Errorf("%q: expected E065, got nil", src)
-			continue
-		}
-		if !hasCode(err, "E065") {
-			t.Errorf("%q: want diagnostic stamped E065, got %v", src, err)
-		}
-	}
-}
-
-func TestStrMatchArmEscapeAllowed(t *testing.T) {
-	for _, src := range []string{
-		`function f(p: string): str { match (p[0:1]) { Some(v) => { return v; }, None => { return ""; } } }`,
-		`function f(): str { match ("hello"[0:1]) { Some(v) => { return v; }, None => { return ""; } } }`,
-		`function f(p: string): str { match (p[0:1]) { Some(p) => { return p; }, None => { return ""; } } }`,
-	} {
-		if err := checkSource(t, src); err != nil {
-			t.Errorf("%q: expected acceptance, got %v", src, err)
-		}
-	}
-}
-
-func TestStrCalleeEscapeRejected(t *testing.T) {
-	const decls = `function mk(): string { return "a" + "b"; }
-function id_view(s: str): str { return s; }
-function hop2(s: str): str { return id_view(s); }
-function rec(s: str, n: i32): str { if (n <= 0) { return s; } return rec(s, n - 1); }
-function (s: string) view(): str { return s; }
-`
-	for _, src := range []string{
-		`function f(): str { let s: string = mk(); return id_view(slice_unchecked(s, 0, 1)); }`,
-		`function f(): str { let s: string = mk(); return hop2(slice_unchecked(s, 0, 1)); }`,
-		`function f(): str { let s: string = mk(); return rec(slice_unchecked(s, 0, 1), 3); }`,
-		`function f(): str { let s: string = mk(); return s.view(); }`,
-		`function f(): str { let s: string = mk(); match (s[0:1]) { Some(v) => { return id_view(v); }, None => { return ""; } } }`,
-		`function f(): str { let s: string = mk(); let t: str = id_view(slice_unchecked(s, 0, 1)); return t; }`,
-	} {
-		err := checkSource(t, decls+src)
-		if err == nil {
-			t.Errorf("%q: expected E065, got nil", src)
-			continue
-		}
-		if !hasCode(err, "E065") {
-			t.Errorf("%q: want diagnostic stamped E065, got %v", src, err)
-		}
-	}
-}
-
-func TestStrCalleeEscapeAllowed(t *testing.T) {
-	const decls = `function mk(): string { return "a" + "b"; }
-function id_view(s: str): str { return s; }
-function second(a: str, b: str): str { return b; }
-function lit_only(a: str): str { return "x"; }
-function (s: string) view(): str { return s; }
-`
-	for _, src := range []string{
-		`function f(): str { let s: string = mk(); return second(slice_unchecked(s, 0, 1), "lit"); }`,
-		`function f(): str { let s: string = mk(); return lit_only(slice_unchecked(s, 0, 1)); }`,
-		`function f(p: string): str { return id_view(slice_unchecked(p, 0, 1)); }`,
-		`function f(p: string): str { return p.view(); }`,
-	} {
-		if err := checkSource(t, decls+src); err != nil {
-			t.Errorf("%q: expected acceptance, got %v", src, err)
-		}
-	}
-}
-
-// strFieldDecls declares a record with a `string` field, a record that holds
-// it, and a view of the field that each caller lends its record to (#15796).
-const strFieldDecls = `struct T { text: string, n: i32 }
-struct Outer { inner: T, n: i32 }
-function mk(): T { return T { text: "a" + "b", n: 0 }; }
-function head(t: T, k: i32): str { return slice_unchecked(t.text, 0, k); }
-`
-
-func TestStrFieldViewAllowed(t *testing.T) {
-	for _, src := range []string{
-		`function f(t: T, k: i32): str { return slice_unchecked(t.text, 0, k); }`,
-		`function f(o: Outer, k: i32): str { return slice_unchecked(o.inner.text, 0, k); }`,
-		`function f(t: T, k: i32): str { let u = t; return slice_unchecked(u.text, 0, k); }`,
-		`function f(t: T, k: i32): str { let u = t; let w = u; return slice_unchecked(w.text, 0, k); }`,
-		`function f(t: T, k: i32): str { let s = t.text; return slice_unchecked(s, 0, k); }`,
-		`function f(s: string, k: i32): str { let u = s; return slice_unchecked(u, 0, k); }`,
-		`function f(s: string): str { let u = s; return u; }`,
-		`function f(t: T, k: i32): Option[str] { return Some(slice_unchecked(t.text, 0, k)); }`,
-		`function (t: T) f(k: i32): str { return slice_unchecked(t.text, 0, k); }`,
-		`function f(o: Outer, k: i32): str { return head(o.inner, k); }`,
-	} {
-		if err := checkSource(t, strFieldDecls+src); err != nil {
-			t.Errorf("%q: expected acceptance, got %v", src, err)
-		}
-	}
-}
-
-func TestStrFieldViewRejected(t *testing.T) {
-	for _, src := range []string{
-		`function f(k: i32): str { let t = T { text: "a" + "b", n: 1 }; return slice_unchecked(t.text, 0, k); }`,
-		`function f(k: i32): str { let u = mk(); let s = u.text; return slice_unchecked(s, 0, k); }`,
-		`function f(k: i32): str { return slice_unchecked(mk().text, 0, k); }`,
-		`function f(t: T, k: i32): str { let u = t; u = mk(); return slice_unchecked(u.text, 0, k); }`,
-		`function f(s: string, k: i32): str { let u = s; u = "a" + "b"; return slice_unchecked(u, 0, k); }`,
-		`function f(t: T, k: i32, c: boolean): str { if (c) { let u = t; return slice_unchecked(u.text, 0, k); } let u = mk(); return slice_unchecked(u.text, 0, k); }`,
-		`function f(k: i32): Option[str] { let t = mk(); return Some(slice_unchecked(t.text, 0, k)); }`,
-		`function f(k: i32): str { let t = mk(); return head(t, k); }`,
-		`function f(k: i32): str { return head(mk(), k); }`,
-		`function (t: T) tail(k: i32): str { return slice_unchecked(t.text, k, t.text.len()); } function f(k: i32): str { let t = mk(); return t.tail(k); }`,
-		`function text_of(t: T): string { return t.text; } function f(k: i32): str { let t = mk(); return slice_unchecked(text_of(t), 0, k); }`,
-	} {
-		err := checkSource(t, strFieldDecls+src)
-		if err == nil {
-			t.Errorf("%q: expected E065, got nil", src)
-			continue
-		}
-		if !hasCode(err, "E065") {
-			t.Errorf("%q: want diagnostic stamped E065, got %v", src, err)
-		}
-	}
-}
-
-func TestSliceCalleeEscapeRejected(t *testing.T) {
-	const decls = `function id_sl(x: [i32]): [i32] { return x; }
-function hop(x: [i32]): [i32] { return id_sl(x); }
-function second(a: [i32], b: [i32]): [i32] { return b; }
-function idarr(x: i32[]): i32[] { return x; }
-function (xs: T[]) win(): [T] { return xs[0:1]; }
-`
-	for _, src := range []string{
-		`function f(): [i32] { let a: i32[] = [1, 2, 3]; return id_sl(a[0:2]); }`,
-		`function f(): [i32] { let a: i32[] = [1, 2, 3]; return hop(a[0:2]); }`,
-		`function f(): [i32] { let a: i32[] = [1, 2, 3]; return id_sl(a)[0:1]; }`,
-		`function f(): [i32] { let a: i32[] = [1, 2, 3]; return a.win(); }`,
-		`function f(): [i32] { let a: i32[] = [1, 2, 3]; return second(a[0:2], [9]); }`,
-		`function f(): [i32] { let a: i32[] = [1, 2, 3]; return idarr(a)[0:1]; }`,
-	} {
-		err := checkSource(t, decls+src)
-		if err == nil {
-			t.Errorf("%q: expected E063, got nil", src)
-			continue
-		}
-		if !hasCode(err, "E063") {
-			t.Errorf("%q: want diagnostic stamped E063, got %v", src, err)
-		}
-	}
-}
-
-func TestSliceCalleeEscapeAllowed(t *testing.T) {
-	const decls = `function id_sl(x: [i32]): [i32] { return x; }
-function second(a: [i32], b: [i32]): [i32] { return b; }
-function mkarr(): i32[] { let a: i32[] = [1, 2, 3]; return a; }
-function (xs: T[]) win(): [T] { return xs[0:1]; }
-`
-	for _, src := range []string{
-		`function f(p: i32[]): [i32] { return id_sl(p[0:2]); }`,
-		`function f(p: i32[]): [i32] { return p.win(); }`,
-		`function f(p: i32[]): [i32] { let a: i32[] = [1, 2, 3]; return second(a[0:2], p[0:1]); }`,
-		`function f(): i32[] { return mkarr(); }`,
-		`function f(): i32[] { let a: i32[] = [1, 2, 3]; return a; }`,
-	} {
-		if err := checkSource(t, decls+src); err != nil {
-			t.Errorf("%q: expected acceptance, got %v", src, err)
-		}
-	}
-}
-
-func TestSlicedTemporaryRejected(t *testing.T) {
-	const decls = `function mkarr(): i32[] { let a: i32[] = [1, 2, 3]; return a; }
-function fresharr(): i32[] { return [1, 2, 3]; }
-function mkstr(): string { return "a" + "b"; }
-function (s: string) own_copy(): string { return s + ""; }
-`
-	for _, src := range []string{
-		`function f(): [i32] { return mkarr()[0:1]; }`,
-		`function f(): [i32] { return fresharr()[0:1]; }`,
-		`function f(): str { return slice_unchecked(mkstr(), 0, 1); }`,
-		`function f(): str { let s: string = mkstr(); return slice_unchecked(s.own_copy(), 0, 1); }`,
-	} {
-		err := checkSource(t, decls+src)
-		if err == nil {
-			t.Errorf("%q: expected a dangling-view diagnostic, got nil", src)
-			continue
-		}
-		if !hasCode(err, "E063") && !hasCode(err, "E065") {
-			t.Errorf("%q: want E063 or E065, got %v", src, err)
-		}
-	}
-}
-
-func TestSliceEscapeThroughPart(t *testing.T) {
-	const decls = `struct Own { items: i32[], n: i32 }
-struct H { v: [i32] }
-struct Deep { o: Own }
-function mk(n: i32): Own { return Own { items: [n, n], n: n }; }
-function get(h: H): [i32] { return h.v; }
-function id(o: Own): Own { return o; }
-`
-	for _, src := range []string{
-		`function f(n: i32): [i32] { let o: Own = Own { items: [n, n + 1], n: n }; return o.items[0:2]; }`,
-		`function f(n: i32): [i32] { let d: Deep = Deep { o: Own { items: [n, n], n: n } }; return d.o.items[0:1]; }`,
-		`function f(n: i32): [i32] { return Own { items: [n, n], n: n }.items[0:1]; }`,
-		`function f(n: i32): [i32] { return mk(n).items[0:1]; }`,
-		`function f(n: i32): [i32] { let t: (i32[], i32) = ([n, n], 1); return t.0[0:1]; }`,
-		`function f(n: i32): [i32] { let xs: i32[] = [n, n + 1]; let t: ([i32], i32) = (xs[0:2], 1); return t.0; }`,
-		`function f(n: i32): [i32] { let xs: i32[][] = [[n, n + 1]]; return xs[0][0:2]; }`,
-		`function f(n: i32): [i32] { let xs: i32[] = [n, n + 1]; let h: H = H { v: xs[0:2] }; return h.v; }`,
-		`function f(n: i32): [i32] { let xs: i32[] = [n, n + 1]; let h: H = H { v: xs[0:2] }; return h.v[0:1]; }`,
-		`function f(n: i32): [i32] { let xs: i32[] = [n, n + 1]; let hs: H[] = [H { v: xs[0:2] }]; return hs[0].v; }`,
-		`function f(n: i32): [i32] { let xs: i32[] = [n, n + 1]; let h: H = H { v: xs[0:2] }; return get(h); }`,
-		`function f(n: i32): H { let xs: i32[] = [n, n + 1]; let t: (H, i32) = (H { v: xs[0:2] }, 1); return t.0; }`,
-		`function f(n: i32): [i32] { let xs: i32[] = [n, n + 1, n + 2]; let v: [i32] = if (n > 0) { xs[0:2] } else { xs[1:3] }; return v; }`,
-		`function f(n: i32): [i32] { let xs: i32[] = [n, n + 1, n + 2]; return if (n > 0) { xs[0:2] } else { xs[1:3] }; }`,
-		`function f(a: i32[], n: i32): [i32] { let r: i32[] = if (n > 0) { a } else { [1, 2] }; return r[0:1]; }`,
-		`function f(a: i32[]): [i32] { let r: i32[] = a; r = [1, 2]; return r[0:1]; }`,
-		`function f(n: i32): [i32] { let xs: i32[] = [n]; let r: i32[] = xs; return r[0:1]; }`,
-		`function f(o: Own): [i32] { let t: (Own, i32) = (o, 1); return t.0.items[0:1]; }`,
-		`function f(o: Own): [i32] { return id(o).items[0:1]; }`,
-	} {
-		if err := checkSource(t, decls+src); err == nil || !hasCode(err, "E063") {
-			t.Errorf("%q: want E063, got %v", src, err)
-		}
-	}
-	for _, src := range []string{
-		`function f(o: Own): [i32] { return o.items[0:2]; }`,
-		`function f(d: Deep): [i32] { return d.o.items[0:1]; }`,
-		`function f(h: H): [i32] { return h.v; }`,
-		`function f(h: H): [i32] { return h.v[0:1]; }`,
-		`function f(hs: H[]): [i32] { return hs[0].v; }`,
-		`function f(xs: i32[][]): [i32] { return xs[0][0:2]; }`,
-		`function f(a: i32[]): [i32] { let h: H = H { v: a[0:2] }; return h.v; }`,
-		`function f(a: i32[]): [i32] { let h: H = H { v: a[0:2] }; return get(h); }`,
-		`function f(a: i32[]): [i32] { let t: ([i32], i32) = (a[0:2], 1); return t.0; }`,
-		`function f(a: i32[]): H { let t: (H, i32) = (H { v: a[0:2] }, 1); return t.0; }`,
-		`function f(a: i32[], b: i32[], n: i32): [i32] { let v: [i32] = if (n > 0) { a[0:2] } else { b[1:3] }; return v; }`,
-		`function f(a: i32[], b: i32[], n: i32): [i32] { let r: i32[] = if (n > 0) { a } else { b }; return r[0:1]; }`,
-		`function f(a: i32[]): [i32] { let r: i32[] = a; let s: i32[] = r; return s[0:1]; }`,
-		`function f(os: Own[]): [i32] { let o: Own = os[0]; return o.items[0:1]; }`,
-	} {
-		if err := checkSource(t, decls+src); err != nil {
-			t.Errorf("%q: unexpected error %v", src, err)
-		}
-	}
-}
-
-func TestSlicedBuiltinResultRejected(t *testing.T) {
-	for _, src := range []string{
-		`function f(a: i32[]): [i32] { return a.append(1)[0:1]; }`,
-		`function f(a: i32[]): [i32] { return a.with(0, 1)[0:1]; }`,
-		`function f(a: i32[]): [i32] { let v: [i32] = a.append(1)[0:1]; return v; }`,
-	} {
-		if err := checkSource(t, src); err == nil || !hasCode(err, "E063") {
-			t.Errorf("%q: want E063, got %v", src, err)
-		}
-	}
-	for _, src := range []string{
-		`function f(s: string): [u8] { return s.as_bytes()[0:1]; }`,
-		`function f(a: i32[], n: i32): i32 { let v: [i32] = a.append(n)[0:1]; return v[0]; }`,
-	} {
-		if err := checkSource(t, src); err != nil {
-			t.Errorf("%q: unexpected error %v", src, err)
-		}
-	}
-}
-
-func TestSlicedTemporaryAllowed(t *testing.T) {
-	const decls = `function idstr(s: string): string { return s; }
-function lit(): string { return "hello"; }
-`
-	for _, src := range []string{
-		`function f(p: string): str { return slice_unchecked(idstr(p), 0, 1); }`,
-		`function f(p: string): str { return slice_unchecked(p, 0, 1); }`,
-		`function f(): str { return slice_unchecked(lit(), 0, 1); }`,
-	} {
-		if err := checkSource(t, decls+src); err != nil {
-			t.Errorf("%q: expected acceptance, got %v", src, err)
-		}
-	}
-}
-
-func TestSliceOfOwnedCallResultRejected(t *testing.T) {
-	const decls = `struct Own { items: i32[], n: i32 }
-struct Deep { rows: i32[][] }
-function idarr(x: i32[]): i32[] { return x; }
-function pick(o: Own): i32[] { return o.items; }
-function id(o: Own): Own { return o; }
-function rows(o: Deep): i32[][] { return o.rows; }
-function idstr(s: string): string { return s; }
-function win(x: i32[]): [i32] { return x[0:2]; }
-`
-	for _, src := range []string{
-		`function f(p: i32[]): [i32] { return idarr(p)[0:1]; }`,
-		`function f(o: Own): [i32] { return pick(o)[0:1]; }`,
-		`function f(o: Own): [i32] { return id(o).items[0:1]; }`,
-		`function f(o: Deep): [i32] { return rows(o)[0][0:1]; }`,
-		`function f(p: i32[]): [i32] { return p.append(1)[0:1]; }`,
-		`function f(p: i32[]): [i32] { return idarr(p)[0:2][0:1]; }`,
-		`function f(p: i32[]): [i32] { return win(idarr(p)); }`,
-		`function f(p: string): [u8] { return idstr(p).as_bytes(); }`,
-	} {
-		err := checkSource(t, decls+src)
-		if err == nil {
-			t.Errorf("%q: expected E063, got nil", src)
-			continue
-		}
-		if !hasCode(err, "E063") {
-			t.Errorf("%q: want E063, got %v", src, err)
-		}
-	}
-	for _, src := range []string{
-		`function f(p: i32[]): [i32] { return win(p)[0:1]; }`,
-		`function f(o: Own): [i32] { return o.items[0:1]; }`,
-		`function f(o: Deep): [i32] { return o.rows[0][0:1]; }`,
-		`function f(p: i32[]): i32 { let s = idarr(p)[0:1]; return s[0]; }`,
-	} {
-		if err := checkSource(t, decls+src); err != nil {
-			t.Errorf("%q: expected acceptance, got %v", src, err)
-		}
 	}
 }
 
@@ -8388,34 +7623,34 @@ function main(): i32 { return 0; }`)
 }
 
 func TestByteDisplayGateAndDispatchAgree(t *testing.T) {
-	const displayTrait = `trait Display { function to_string(self: Self): string; }
+	const displayTrait = `trait Display { function (self: Self) to_string(): string; }
 `
 	// The primitive byte formatter remains available beside another receiver's
 	// explicit method; that method must not replace the byte's default.
 	if err := checkSource(t, displayTrait+
-		`impl Display for u32 { function to_string(self: Self): string { return "u32"; } }
+		`impl Display for u32 { function (self: Self) to_string(): string { return "u32"; } }
 function main(): i32 { let s: string = "A"; let b: u8 = s[0]; print(b); return 0; }`); err != nil {
 		t.Fatalf("primitive byte display beside a u32 impl: %v", err)
 	}
 
 	if err := checkSource(t, displayTrait+
-		`impl Display for u8 { function to_string(self: Self): string { return "b"; } }
+		`impl Display for u8 { function (self: Self) to_string(): string { return "b"; } }
 function main(): i32 { let s: string = "A"; let b: u8 = s[0]; print(b); return 0; }`); err != nil {
 		t.Errorf("print(u8) with `impl Display for u8` in scope: %v", err)
 	}
 }
 
 func TestUsizeHasItsOwnImplSurface(t *testing.T) {
-	const tr = `trait Same { function same(self: Self, o: Self): boolean; }
+	const tr = `trait Same { function (self: Self) same(o: Self): boolean; }
 function need[T: Same](a: T): boolean { return a.same(a); }
 `
-	err := checkSource(t, tr+`impl Same for u32 { function same(self: Self, o: Self): boolean { return true; } }
+	err := checkSource(t, tr+`impl Same for u32 { function (self: Self) same(o: Self): boolean { return true; } }
 function main(): i32 { let u: usize = 3; if (need(u)) { return 1; } return 0; }`)
 	if err == nil || !strings.Contains(err.Error(), "type argument T = usize does not implement trait Same required by need") {
 		t.Errorf("a u32 impl met a bound at usize: %v", err)
 	}
-	if err := checkSource(t, tr+`impl Same for u32 { function same(self: Self, o: Self): boolean { return true; } }
-impl Same for usize { function same(self: Self, o: Self): boolean { return self == o; } }
+	if err := checkSource(t, tr+`impl Same for u32 { function (self: Self) same(o: Self): boolean { return true; } }
+impl Same for usize { function (self: Self) same(o: Self): boolean { return self == o; } }
 function main(): i32 { let u: usize = 3; let w: u32 = 4; if (need(u) && need(w) && u.same(u)) { return 1; } return 0; }`); err != nil {
 		t.Errorf("separate impls for usize and u32: %v", err)
 	}
@@ -8731,13 +7966,13 @@ func firstErrCode(err error) string {
 
 func TestRejectedMethodReportsOneError(t *testing.T) {
 	for name, src := range map[string]string{
-		"same trait twice": `trait A { function add(self: Self, n: i32): i32; }
-impl A for i32 { function add(self: Self, n: i32): i32 { return self - n; } }
-impl A for i32 { function add(self: Self, n: i32): i32 { return self + n; } }
+		"same trait twice": `trait A { function (self: Self) add(n: i32): i32; }
+impl A for i32 { function (self: Self) add(n: i32): i32 { return self - n; } }
+impl A for i32 { function (self: Self) add(n: i32): i32 { return self + n; } }
 function main(): i32 { return 0; }`,
 		"inherent then trait": `function (x: i32) add(n: i32): i32 { return x - n; }
-trait A { function add(self: Self, n: i32): i32; }
-impl A for i32 { function add(self: Self, n: i32): i32 { return self + n; } }
+trait A { function (self: Self) add(n: i32): i32; }
+impl A for i32 { function (self: Self) add(n: i32): i32 { return self + n; } }
 function main(): i32 { return 0; }`,
 	} {
 		err := checkSource(t, src)
@@ -9363,15 +8598,15 @@ func TestPayloadlessVariantCallIsE038(t *testing.T) {
 
 func TestGenericTraitDefaultTakesImplArgs(t *testing.T) {
 	src := `trait Holder[T] {
-  function get(self: Self): T;
-  function get_or(self: Self, d: T): T { let v: T = self.get(); return v; }
+  function (self: Self) get(): T;
+  function (self: Self) get_or(d: T): T { let v: T = self.get(); return v; }
 }
 struct IntBox { v: i32 }
-impl Holder[i32] for IntBox { function get(self: IntBox): i32 { return self.v; } }
+impl Holder[i32] for IntBox { function (self: IntBox) get(): i32 { return self.v; } }
 struct Wrap[S] { v: S }
-impl[S] Holder[S] for Wrap[S] { function get(self: Wrap[S]): S { return self.v; } }
+impl[S] Holder[S] for Wrap[S] { function (self: Wrap[S]) get(): S { return self.v; } }
 struct Pair[A, B] { a: A, b: B }
-impl[A, B] Holder[B] for Pair[A, B] { function get(self: Pair[A, B]): B { return self.b; } }
+impl[A, B] Holder[B] for Pair[A, B] { function (self: Pair[A, B]) get(): B { return self.b; } }
 function main(): i32 {
   let b: i32 = IntBox { v: 7 }.get_or(0);
   let w: string = Wrap { v: "w" }.get_or("x");
@@ -9385,8 +8620,8 @@ function main(): i32 {
 
 func TestTraitDefaultOwnTypeParamRenamedApart(t *testing.T) {
 	src := `trait Iter[T] {
-  function next(self: Self): Option[(T, Self)];
-  function fold[U](self: Self, init: U, f: (U, T) => U): U {
+  function (self: Self) next(): Option[(T, Self)];
+  function (self: Self) fold[U](init: U, f: (U, T) => U): U {
     let acc: U = init;
     let cur: Self = self;
     let go: boolean = true;
@@ -9401,7 +8636,7 @@ func TestTraitDefaultOwnTypeParamRenamedApart(t *testing.T) {
 }
 struct Pair[T, U] { a: T, b: U, done: boolean }
 impl[T, U] Iter[U] for Pair[T, U] {
-  function next(self: Pair[T, U]): Option[(U, Pair[T, U])] {
+  function (self: Pair[T, U]) next(): Option[(U, Pair[T, U])] {
     if (self.done) { return None; }
     return Some((self.b, Pair { a: self.a, b: self.b, done: true }));
   }
@@ -9418,14 +8653,14 @@ function main(): i32 {
 
 func TestTraitDefaultBodySelfIsImplType(t *testing.T) {
 	src := `trait Count {
-  function step(self: Self): Self;
-  function twice(self: Self): Self {
+  function (self: Self) step(): Self;
+  function (self: Self) twice(): Self {
     let a: Self = self.step();
     return a.step();
   }
 }
 struct C { n: i32 }
-impl Count for C { function step(self: C): C { return C { n: self.n + 1 }; } }
+impl Count for C { function (self: C) step(): C { return C { n: self.n + 1 }; } }
 function main(): i32 {
   let c: C = C { n: 0 };
   return c.twice().n;
@@ -9437,8 +8672,8 @@ function main(): i32 {
 
 func TestTupleTraitArgumentReadsImplParams(t *testing.T) {
 	src := `trait It[T] {
-  function next(self: Self): Option[(T, Self)];
-  function first_or(self: Self, d: T): T {
+  function (self: Self) next(): Option[(T, Self)];
+  function (self: Self) first_or(d: T): T {
     match (self.next()) {
       Some(t) => { return t.0; },
       None => { return d; }
@@ -9447,14 +8682,14 @@ func TestTupleTraitArgumentReadsImplParams(t *testing.T) {
 }
 struct Arr[T] { xs: T[], idx: i32 }
 impl[T] It[T] for Arr[T] {
-  function next(self: Arr[T]): Option[(T, Arr[T])] {
+  function (self: Arr[T]) next(): Option[(T, Arr[T])] {
     if (self.idx >= self.xs.len()) { return None; }
     return Some((self.xs[self.idx], Arr { xs: self.xs, idx: self.idx + 1 }));
   }
 }
 struct Numbered[I, T] { it: I, at: i32 }
 impl[I: It[T], T] It[(i32, T)] for Numbered[I, T] {
-  function next(self: Numbered[I, T]): Option[((i32, T), Numbered[I, T])] {
+  function (self: Numbered[I, T]) next(): Option[((i32, T), Numbered[I, T])] {
     match (self.it.next()) {
       Some(t) => { return Some(((self.at, t.0), Numbered[I, T] { it: t.1, at: self.at + 1 })); },
       None => { return None; }

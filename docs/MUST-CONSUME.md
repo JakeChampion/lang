@@ -60,7 +60,7 @@ it claims:
    type is marked: require every path from the binding site to
    function exit to contain ≥1 consuming use of the binding.
    Implemented as the same style of conservative divergence-aware
-   walk as `checkSliceEscapes` / `blockDiverges` — if/match arms
+   walk as `slc_walk` in `compiler/checker.fern` — if/match arms
    each checked, loops treated conservatively (a consuming use
    inside a loop body counts; the zero-iteration path is a
    violation unless consumed after the loop too). A `loop`, and a
@@ -98,12 +98,13 @@ it claims:
    naming the type, the binding, and the unconsumed path's exit
    point.
 
-## Self-host parity
+## The checker that owns the rule
 
-Both checkers implement E067.
-The Go oracle uses `internal/check/checker/mustconsume.go`.
-The self-hosted compiler uses the `mc_*` functions in `compiler/checker.fern`.
-The checker differential compares unfiltered diagnostic codes.
+Only the self-host checker implements E067.
+It uses the `mc_*` functions in `compiler/checker.fern`.
+The Go checker of the oracle does not implement the rule (#16331).
+`e2eharness.SharedCodes` removes E067 from the comparison of the two checkers.
+The `diag_e067_*` and `must_consume_*` conformance cases are the second check of the rule.
 The `MC-*` entries in `spec/semantics.md` identify the portable conformance cases.
 
 ## First real users

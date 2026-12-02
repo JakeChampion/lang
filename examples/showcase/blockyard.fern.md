@@ -194,7 +194,7 @@ struct Chunk { x: i32, z: i32, revision: i64, blocks: Block[] }
 
 pub function status(state: State, request: HttpRequest): Result[HttpResponse, http.HttpError] {
   let value = world(state, common.query(request, "world", "commons"))?;
-  model.advance(value, monotonic_ns());
+  model.advance(value, clock.monotonic_nanos());
   return Ok(http.json_of(Status { world: value.name, players: value.count.get(), capacity: model.CAPACITY, revision: value.revision.get(), edited_blocks: value.blocks.get().len(), persistent: state.directory != "", instance: state.instance }).with_header("Cache-Control", "no-store"));
 }
 
@@ -242,14 +242,14 @@ function rejected(connection: websocket.Conn, nonce: i64, message: string): void
 
 pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dyn http.ToResponse] {
   let value = world(state, common.query(request, "world", "commons"))?;
-  let seat = model.reserve(value, monotonic_ns()).map_err((reason: string): http.HttpError => http.fail(503, reason))?;
+  let seat = model.reserve(value, clock.monotonic_nanos()).map_err((reason: string): http.HttpError => http.fail(503, reason))?;
   let alive = cell_new(true);
   let opened = cell_new(false);
   let sent = cell_new(0 as i64);
   let cursor = cell_new(value.serial.get());
   let handlers = websocket.Handlers {
     open: (connection: websocket.Conn): void => {
-      model.advance(value, monotonic_ns());
+      model.advance(value, clock.monotonic_nanos());
       let player = value.players.get()[seat.at];
       cursor.set(value.serial.get());
       let welcome = connection.send_text(Welcome { kind: "welcome", id: seat.at + 1, capacity: model.CAPACITY, instance: state.instance, world: value.name, cursor: cursor.get(), revision: value.revision.get(), persistent: state.directory != "", snapshot_hz: 10, x: player.x, y: player.y, z: player.z }.to_json());
@@ -258,7 +258,7 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
       opened.set(true);
     },
     message: (connection: websocket.Conn, message: websocket.Message): void => {
-      let started = monotonic_ns();
+      let started = clock.monotonic_nanos();
       match (message) {
         Binary(bytes) => {
           if (bytes.len() != 16) {
@@ -316,7 +316,7 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
         let waited = async.wait_any([] as i32[], Some(clock.instant().add(time.duration_millis(1))));
         continue;
       }
-      let now = monotonic_ns();
+      let now = clock.monotonic_nanos();
       if (!model.owns(value, seat) || now - value.players.get()[seat.at].seen > 60000000000) {
         connection.close(1001, "Participant inactive.");
         let result = connection.flush();
@@ -361,7 +361,7 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
       if let websocket.Dropped = connection.flush() {
         break;
       }
-      let delay = ((value.updated.get().unwrap_or(now) + model.PERIOD - monotonic_ns() + 999999) / 1000000).max(1).min(100) as i32;
+      let delay = ((value.updated.get().unwrap_or(now) + model.PERIOD - clock.monotonic_nanos() + 999999) / 1000000).max(1).min(100) as i32;
       let waited = async.wait_any([] as i32[], Some(clock.instant().add(time.duration_millis(delay))));
     }
     alive.set(false);

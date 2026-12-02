@@ -13,7 +13,7 @@ pub function words(bs: u8[]): string {
     }
   }
   if (bs.len() > 0) {
-    size = size + (bs.len() - 1) as i64;
+    size += (bs.len() - 1) as i64;
   }
   if (size > 2147483647i64) {
     return "";

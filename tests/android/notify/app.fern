@@ -8,6 +8,7 @@ import "std/android/launch";
 import "std/android/notify";
 import "std/android/shortcuts";
 import "std/log";
+import "std/clock";
 
 const ID: i32 = 7;
 
@@ -35,7 +36,7 @@ function step(s: App, e: android.Event): App {
       return post(s);
     },
     android.Tick => {
-      if (s.posted_ns < 0i64 || s.done || monotonic_ns() - s.posted_ns < 5000000000i64) {
+      if (s.posted_ns < 0i64 || s.done || clock.monotonic_nanos() - s.posted_ns < 5000000000i64) {
         return s;
       }
       notify.cancel(s.ctx, ID);
@@ -55,11 +56,11 @@ function post(s: App): App {
     let held = notify.note(ID, "fern-test", "Fern intent probe", "Paper held intent probe");
     log.warn("notifytest: held probe " + notify.post(s.ctx, held).to_string());
     android.finish(s.ctx);
-    return App { ...s, posted_ns: monotonic_ns(), done: true };
+    return App { ...s, posted_ns: clock.monotonic_nanos(), done: true };
   }
   log.warn("notifytest: allowed " + notify.allowed(s.ctx).to_string());
   let n = notify.note(ID, "fern-test", "Fern notify test", "posted by std/android/notify");
   log.warn("notifytest: posted " + notify.post(s.ctx, n).to_string());
   log.warn("notifytest: progress " + notify.post(s.ctx, notify.Note { ...n, text: "half done", progress: 50, ongoing: true }).to_string());
-  return App { ...s, posted_ns: monotonic_ns() };
+  return App { ...s, posted_ns: clock.monotonic_nanos() };
 }

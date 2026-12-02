@@ -1,0 +1,163 @@
+// Each variant of `Node` and of `Lookup` carries one struct, so a value of
+// those enums is the box of that struct. `?` takes the payload of the
+// success variant of `Lookup`, a `@try` enum. `Shape` implements a trait, so
+// each of its variants keeps a box of its own. The program behaves the same
+// in each layout.
+
+struct Leaf { n: i32, label: string }
+
+struct Pair { left: Node, right: Node }
+
+struct Many { items: Node[] }
+
+enum Node { Leaf(Leaf), Branch(Pair), Spread(Many) }
+
+function sum(t: Node): i32 {
+  match (t) {
+    Leaf(l) => {
+      return l.n;
+    },
+    Branch(p) => {
+      return sum(p.left) + sum(p.right);
+    },
+    Node.Spread(m) => {
+      let total = 0;
+      for item in m.items {
+        total = total + sum(item);
+      }
+      return total;
+    }
+  }
+}
+
+function labels(t: Node): string {
+  if let Leaf(l) = t {
+    return l.label;
+  }
+  match (t) {
+    Branch(p) => {
+      return labels(p.left) + labels(p.right);
+    },
+    _ => {
+      return "*";
+    }
+  }
+}
+
+function first_leaf(t: Node): i32 {
+  let Branch(p) = t else {
+    return -1;
+  };
+  let Leaf(l) = p.left else {
+    return -2;
+  };
+  return l.n;
+}
+
+function build(depth: i32, n: i32): Node {
+  if (depth == 0) {
+    return Leaf(Leaf { n: n, label: n.to_string() });
+  }
+  if (depth % 2 == 0) {
+    return Node.Spread(Many { items: [build(depth - 1, n), build(depth - 1, n + 1), Leaf(Leaf { n: 100, label: "h" })] });
+  }
+  return Branch(Pair { left: build(depth - 1, n * 2), right: build(depth - 1, n * 2 + 1) });
+}
+
+struct Found { at: i32 }
+
+struct Missing { why: string }
+
+@try
+enum Lookup { Found(Found), Missing(Missing) }
+
+function find(xs: i32[], want: i32): Lookup {
+  for i in 0..xs.len() {
+    if (xs[i] == want) {
+      return Found(Found { at: i });
+    }
+  }
+  return Missing(Missing { why: "no " + want.to_string() });
+}
+
+function find_two(xs: i32[], a: i32, b: i32): Lookup {
+  let Found(fa) = find(xs, a) else {
+    return Missing(Missing { why: "first" });
+  };
+  let Found(fb) = find(xs, b) else {
+    return Missing(Missing { why: "second" });
+  };
+  return Found(Found { at: fa.at * 10 + fb.at });
+}
+
+function find_sum(xs: i32[], a: i32, b: i32): Lookup {
+  let fa = find(xs, a)?;
+  let fb = find(xs, b)?;
+  return Found(Found { at: fa.at + fb.at });
+}
+
+function show(r: Lookup): string {
+  match (r) {
+    Found(f) => {
+      return "found " + f.at.to_string();
+    },
+    Missing(m) => {
+      return "missing " + m.why;
+    }
+  }
+}
+
+trait Area {
+  function (s: Self) area(): i32;
+}
+
+struct Square { side: i32 }
+
+struct Rect { w: i32, h: i32 }
+
+enum Shape { Square(Square), Rect(Rect) }
+
+impl Area for Shape {
+  function (sh: Self) area(): i32 {
+    match (sh) {
+      Square(s) => {
+        return s.side * s.side;
+      },
+      Rect(r) => {
+        return r.w * r.h;
+      }
+    }
+  }
+}
+
+function area_of(d: dyn Area): i32 {
+  return d.area();
+}
+
+function main(): i32 {
+  let tree = build(4, 1);
+  print(sum(tree).to_string());
+  print(labels(build(3, 1)));
+  print(first_leaf(build(1, 3)).to_string());
+  print(first_leaf(build(2, 3)).to_string());
+  print(first_leaf(Leaf(Leaf { n: 1, label: "x" })).to_string());
+
+  let leaf = Leaf { n: 7, label: "kept" };
+  let held = Leaf(leaf);
+  let other = Leaf { ...leaf, n: 8 };
+  print(sum(held).to_string() + " " + leaf.n.to_string() + " " + other.n.to_string());
+
+  let xs = [4, 5, 6];
+  print(show(find_two(xs, 5, 6)));
+  print(show(find_two(xs, 9, 6)));
+  print(show(find_two(xs, 4, 9)));
+  print(show(find_sum(xs, 5, 6)));
+  print(show(find_sum(xs, 9, 6)));
+  print(show(find_sum(xs, 4, 8)));
+
+  let shapes: Shape[] = [Square(Square { side: 3 }), Rect(Rect { w: 2, h: 5 })];
+  for sh in shapes {
+    print(sh.area().to_string() + " " + area_of(sh).to_string());
+  }
+  return 0;
+}

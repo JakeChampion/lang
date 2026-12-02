@@ -595,6 +595,78 @@ func cpCases(t *testing.T) []invocation {
 		out = append(out, invocation{name: c.name, args: c.args, seedTree: cpWalk, merged: true})
 	}
 
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"slash-after-missing-name", []string{"f1", "nosuch/"}},
+		{"slash-after-file", []string{"f1", "f2/"}},
+		{"slash-after-file-verbose", []string{"-v", "f1", "f2/"}},
+		{"slash-after-link-to-file", []string{"f1", "sl/"}},
+		{"slash-after-dangling-link", []string{"f1", "dangle/"}},
+		{"slash-after-missing-name-in-directory", []string{"f1", "d2/new/"}},
+		{"name-below-file", []string{"f1", "f2/x"}},
+		{"name-below-link-to-file", []string{"f1", "sl/x"}},
+		{"name-below-dangling-link", []string{"f1", "dangle/x"}},
+		{"recursive-slash-after-file", []string{"-r", "d1", "f2/"}},
+		{"recursive-name-below-file", []string{"-r", "d1", "f2/x"}},
+		{"recursive-slash-after-missing-name", []string{"-r", "d1", "new/"}},
+		{"attributes-only-slash-after-missing-name", []string{"--attributes-only", "f1", "nosuch/"}},
+		{"attributes-only-slash-after-file", []string{"--attributes-only", "f1", "f2/"}},
+		{"force-slash-after-file", []string{"-f", "f1", "f2/"}},
+		{"backup-slash-after-file", []string{"-b", "f1", "f2/"}},
+		{"no-clobber-slash-after-file", []string{"-n", "f1", "f2/"}},
+		{"update-slash-after-file", []string{"-u", "f1", "f2/"}},
+		{"remove-destination-slash-after-file", []string{"--remove-destination", "f1", "f2/"}},
+		{"no-target-directory-slash-after-file", []string{"-T", "f1", "f2/"}},
+		{"hard-link-slash-after-missing-name", []string{"-l", "f1", "nosuch/"}},
+		{"hard-link-slash-after-file", []string{"-l", "f1", "f2/"}},
+		{"symlink-slash-after-missing-name", []string{"-s", "f1", "nosuch/"}},
+		{"symlink-slash-after-file", []string{"-s", "f1", "f2/"}},
+		{"symlink-dot-slash-name", []string{"-s", "f1", "./new"}},
+		{"symlink-into-directory-name", []string{"-s", "f1", "d2/new"}},
+		{"symlink-into-directory", []string{"-s", "f1", "d2/"}},
+	} {
+		out = append(out, invocation{name: c.name, args: c.args, seedTree: cpBasic})
+	}
+
+	for _, c := range []struct {
+		name  string
+		args  []string
+		stdin string
+	}{
+		{"repeat-source", []string{"-v", "a", "a", "dir"}, ""},
+		{"repeat-source-other-spelling", []string{"-v", "a", "./a", "dir"}, ""},
+		{"repeat-source-hard-link-is-another-name", []string{"-v", "a", "h", "dir"}, ""},
+		{"repeat-source-symlink-no-dereference", []string{"-P", "sl", "sl", "dir"}, ""},
+		{"repeat-source-target-directory", []string{"-t", "dir", "a", "a"}, ""},
+		{"repeat-source-parents", []string{"--parents", "x/a", "x/a", "dir"}, ""},
+		{"repeat-source-hard-link-mode", []string{"-l", "a", "a", "dir"}, ""},
+		{"repeat-source-interactive", []string{"-i", "a", "a", "dir"}, ""},
+		{"repeat-source-simple-backup", []string{"-b", "a", "a", "dir"}, ""},
+		{"repeat-source-numbered-backup", []string{"--backup=numbered", "a", "a", "dir"}, ""},
+		{"repeat-source-backup-none", []string{"--backup=none", "a", "a", "dir"}, ""},
+		{"repeat-directory", []string{"-r", "-v", "e", "e", "dir"}, ""},
+		{"repeat-directory-other-spelling", []string{"-r", "e", "./e", "dir"}, ""},
+		{"repeat-directory-with-backup", []string{"-r", "-b", "e", "e", "dir"}, ""},
+		{"two-directories-one-name-merge", []string{"-r", "e", "x/e", "dir"}, ""},
+		{"just-created", []string{"-v", "a", "x/a", "dir"}, ""},
+		{"just-created-then-other", []string{"a", "x/a", "e/q", "dir"}, ""},
+		{"just-created-force", []string{"-f", "a", "x/a", "dir"}, ""},
+		{"just-created-remove-destination", []string{"--remove-destination", "a", "x/a", "dir"}, ""},
+		{"just-created-hard-link-mode", []string{"-l", "a", "x/a", "dir"}, ""},
+		{"just-created-simple-backup", []string{"--backup=simple", "a", "x/a", "dir"}, ""},
+		{"just-created-existing-backup", []string{"--backup=existing", "a", "x/a", "dir"}, ""},
+		{"just-created-numbered-backup", []string{"--backup=numbered", "a", "x/a", "dir"}, ""},
+		{"just-created-no-clobber", []string{"-n", "a", "x/a", "dir"}, ""},
+		{"just-created-update", []string{"-u", "a", "x/a", "dir"}, ""},
+		{"just-created-interactive-yes", []string{"-i", "a", "x/a", "dir"}, "y\n"},
+		{"just-created-interactive-no", []string{"-i", "a", "x/a", "dir"}, "n\n"},
+		{"repeat-then-just-created", []string{"-v", "a", "a", "x/a", "dir"}, ""},
+	} {
+		out = append(out, invocation{name: c.name, args: c.args, stdin: c.stdin, seedTree: seedRepeats, merged: true})
+	}
+
 	return out
 }
 

@@ -1,6 +1,7 @@
 import "./ast";
 import "./astwalk";
 import "./parser";
+import "./astbuild";
 import "./util";
 import "./asmcore";
 import "./checker";
@@ -9,36 +10,33 @@ import "./rtmodule";
 // exits: the calls of the function being covered that end the process.
 struct Ctx { files: string[], entry: string, exits: checker.ExitCalls }
 
-struct Tab { keys: string[], head: i32[], next: i32[] }
-
 pub function instrument(mod: parser.Module, files: string[], entry: string): parser.Module {
   let m = asmcore.synth_script_main(mod);
   let ret = main_ret(m);
   let wrap = ret == "i32" || ret == "" || ret == "void";
-  let marked: parser.FuncDecl[] = [];
+  let marked: ast.FuncDecl[] = [];
   for f in m.funcs {
     let body = cover_stmts(f.body, Ctx { files: files, entry: entry, exits: checker.builtin_exit_calls(m, f) }, true);
     if (wrap && f.name == "main" && f.receiver_type == "") {
-      marked = marked.append(parser.FuncDecl { ...f, name: "__fern_cov_main", body: body });
+      marked = marked.append(ast.FuncDecl { ...f, name: "__fern_cov_main", body: body });
     } else {
-      marked = marked.append(parser.FuncDecl { ...f, body: body });
+      marked = marked.append(ast.FuncDecl { ...f, body: body });
     }
   }
-  let seen: string[] = [];
+  let t = util.name_index([]);
   for f in marked {
     for st in f.body {
-      seen = astwalk.fold_stmt(st, seen, collect_site);
+      t = astwalk.fold_stmt(st, t, collect_site);
     }
   }
-  let t = table(seen);
   function numbered(e: ast.Expr): ast.Expr {
     return number_site(e, t);
   }
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for f in marked {
-    funcs = funcs.append(parser.FuncDecl { ...f, body: astwalk.map_stmts(f.body, numbered) });
+    funcs = funcs.append(ast.FuncDecl { ...f, body: astwalk.map_stmts(f.body, numbered) });
   }
-  let helpers = helper_module(t.keys, ret);
+  let helpers = helper_module(t.names, ret);
   for h in helpers.funcs {
     funcs = funcs.append(h);
   }
@@ -52,39 +50,6 @@ function main_ret(m: parser.Module): string {
     }
   }
   return "-";
-}
-
-function table(seen: string[]): Tab {
-  let head: i32[] = [];
-  while (head.len() < 16381) {
-    head = head.append(-1);
-  }
-  let keys: string[] = [];
-  let next: i32[] = [];
-  for key in seen {
-    let b = util.hash_bucket(key, head.len());
-    let i = head[b];
-    while (i >= 0 && keys[i] != key) {
-      i = next[i];
-    }
-    if (i < 0) {
-      next = next.append(head[b]);
-      head = head.with(b, keys.len());
-      keys = keys.append(key);
-    }
-  }
-  return Tab { keys: keys, head: head, next: next };
-}
-
-function find(t: Tab, key: string): i32 {
-  let i = t.head[util.hash_bucket(key, t.head.len())];
-  while (i >= 0) {
-    if (t.keys[i] == key) {
-      return i;
-    }
-    i = t.next[i];
-  }
-  return -1;
 }
 
 function site_key(e: ast.Expr): string {
@@ -115,20 +80,20 @@ function site_key(e: ast.Expr): string {
   }
 }
 
-function collect_site(e: ast.Expr, own seen: string[]): string[] {
+function collect_site(e: ast.Expr, own seen: util.NameIndex): util.NameIndex {
   let key = site_key(e);
-  if (key == "") {
+  if (key == "" || seen.has(key)) {
     return seen;
   }
-  return seen.append(key);
+  return util.grown(seen, key);
 }
 
-function number_site(e: ast.Expr, t: Tab): ast.Expr {
+function number_site(e: ast.Expr, t: util.NameIndex): ast.Expr {
   let key = site_key(e);
   if (key == "") {
     return e;
   }
-  let n: ast.Expr = parser.e_number(util.i32_to_string(find(t, key)), "", false);
+  let n: ast.Expr = astbuild.e_number(util.i32_to_string(t.find(key)), "", false);
   return ast.ExprCall { callee: ast.ExprIdent { name: "__fern_cov_hit", line: 0, col: 0, ty: "", builtin: false }, args: [n], line: 0, col: 0, type_args: [], ty: "" };
 }
 
@@ -154,7 +119,7 @@ function hit(key: string): ast.Expr {
 }
 
 function hit_stmt(key: string): ast.Stmt {
-  return ast.StmtExpr { value: hit(key), line: 0, op: "" };
+  return ast.StmtExpr(ast.StmtExpr { value: hit(key), line: 0, op: "" });
 }
 
 function and(a: ast.Expr, b: ast.Expr): ast.Expr {
@@ -163,7 +128,7 @@ function and(a: ast.Expr, b: ast.Expr): ast.Expr {
 
 function report_stmt(): ast.Stmt {
   let none: ast.Expr[] = [];
-  return ast.StmtExpr { value: ast.ExprCall { callee: ast.ExprIdent { name: "__fern_cov_report", line: 0, col: 0, ty: "", builtin: false }, args: none, line: 0, col: 0, type_args: [], ty: "" }, line: 0, op: "" };
+  return ast.StmtExpr(ast.StmtExpr { value: ast.ExprCall { callee: ast.ExprIdent { name: "__fern_cov_report", line: 0, col: 0, ty: "", builtin: false }, args: none, line: 0, col: 0, type_args: [], ty: "" }, line: 0, op: "" });
 }
 
 function cover_stmts(stmts: ast.Stmt[], c: Ctx, exprs: boolean): ast.Stmt[] {
@@ -248,36 +213,36 @@ function maybe(e: ast.Expr, c: Ctx, exprs: boolean): ast.Expr {
 function cover_stmt(st: ast.Stmt, c: Ctx, exprs: boolean): ast.Stmt {
   match (st) {
     ast.StmtVar(v) => {
-      return ast.StmtVar { ...v, init: maybe(v.init, c, exprs) };
+      return ast.StmtVar(ast.StmtVar { ...v, init: maybe(v.init, c, exprs) });
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn { ...r, value: maybe(r.value, c, exprs) };
+      return ast.StmtReturn(ast.StmtReturn { ...r, value: maybe(r.value, c, exprs) });
     },
     ast.StmtExpr(x) => {
-      return ast.StmtExpr { ...x, value: maybe(x.value, c, exprs) };
+      return ast.StmtExpr(ast.StmtExpr { ...x, value: maybe(x.value, c, exprs) });
     },
     ast.StmtAssign(a) => {
-      return ast.StmtAssign { ...a, value: maybe(a.value, c, exprs) };
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: maybe(a.value, c, exprs) });
     },
     ast.StmtIf(f) => {
       let tb = cover_stmts(f.then_body, c, exprs);
       let eb = cover_stmts(f.else_body, c, exprs);
       if (f.line > 0 && f.origin == "" && !ast.is_true_literal(f.cond)) {
         let taken = branch_key(c, f.line, start_col(f.cond), "T");
-        return ast.StmtIf { ...f, cond: guarded(f.cond, c, f.line, exprs), then_body: opened(taken, tb), else_body: eb };
+        return ast.StmtIf(ast.StmtIf { ...f, cond: guarded(f.cond, c, f.line, exprs), then_body: opened(taken, tb), else_body: eb });
       }
-      return ast.StmtIf { ...f, cond: maybe(f.cond, c, exprs), then_body: tb, else_body: eb };
+      return ast.StmtIf(ast.StmtIf { ...f, cond: maybe(f.cond, c, exprs), then_body: tb, else_body: eb });
     },
     ast.StmtWhile(w) => {
       let body = cover_stmts(w.body, c, exprs);
       if (w.line > 0 && !w.is_loop && !ast.is_true_literal(w.cond)) {
         let taken = branch_key(c, w.line, start_col(w.cond), "T");
-        return ast.StmtWhile { ...w, cond: guarded(w.cond, c, w.line, exprs), body: opened(taken, body) };
+        return ast.StmtWhile(ast.StmtWhile { ...w, cond: guarded(w.cond, c, w.line, exprs), body: opened(taken, body) });
       }
-      return ast.StmtWhile { ...w, cond: maybe(w.cond, c, exprs), body: body };
+      return ast.StmtWhile(ast.StmtWhile { ...w, cond: maybe(w.cond, c, exprs), body: body });
     },
     ast.StmtFor(fo) => {
-      return ast.StmtFor { ...fo, iter: maybe(fo.iter, c, exprs), body: cover_stmts(fo.body, c, exprs) };
+      return ast.StmtFor(ast.StmtFor { ...fo, iter: maybe(fo.iter, c, exprs), body: cover_stmts(fo.body, c, exprs) });
     },
     ast.StmtMatch(mt) => {
       let arms: ast.MatchArm[] = [];
@@ -288,7 +253,7 @@ function cover_stmt(st: ast.Stmt, c: Ctx, exprs: boolean): ast.Stmt {
         }
         arms = arms.append(ast.MatchArm { ...arm, body: cover_stmts(arm.body, c, exprs), guard: g });
       }
-      return ast.StmtMatch { ...mt, scrutinee: maybe(mt.scrutinee, c, exprs), arms: arms };
+      return ast.StmtMatch(ast.StmtMatch { ...mt, scrutinee: maybe(mt.scrutinee, c, exprs), arms: arms });
     },
     _ => {
       return st;
@@ -377,7 +342,7 @@ function cover_value_lambda(lm: ast.ExprLambda, c: Ctx): ast.Expr {
     }
   }
   let inner: ast.Expr = ast.ExprCall { callee: ast.ExprLambda { ...lm, body: body }, args: [], line: 0, col: 0, type_args: [], ty: "" };
-  return ast.ExprLambda { ...lm, origin: parser.ORIGIN_BLOCK, body: prefix.append(parser.s_return(inner)) };
+  return ast.ExprLambda { ...lm, origin: parser.ORIGIN_BLOCK, body: prefix.append(astbuild.s_return(inner)) };
 }
 
 function helper_module(keys: string[], ret: string): parser.Module {
@@ -391,15 +356,15 @@ function helper_module(keys: string[], ret: string): parser.Module {
   for key in keys {
     names = names.append(key + "\n");
   }
-  let values: ast.Expr[] = [parser.e_number(util.i32_to_string(keys.len()), "", false), ast.ExprString { value: util.str_join_chunks(names), line: 0, col: 0 }];
+  let values: ast.Expr[] = [astbuild.e_number(util.i32_to_string(keys.len()), "", false), ast.ExprString { value: util.str_join_chunks(names), line: 0, col: 0 }];
   let mod = rtmodule.template(roots, ["__FERN_COVER_COUNT", "__FERN_COVER_NAMES"], values);
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
     let name = fd.name;
     if (name == "__fern_cov_entry_i32" || name == "__fern_cov_entry_void") {
       name = "main";
     }
-    funcs = funcs.append(parser.FuncDecl { ...fd, name: name });
+    funcs = funcs.append(ast.FuncDecl { ...fd, name: name });
   }
   return parser.Module { ...mod, funcs: funcs };
 }

@@ -3,6 +3,7 @@ import "./planes";
 import "./chroma";
 import "./ycbcr";
 import "./exif";
+import "./icc_app2";
 import "../../pixels/pixels";
 import "core/cmp";
 
@@ -16,6 +17,11 @@ pub struct RgbPlan { layout: pixels.Layout, planes: planes.PlanePlan, input_byte
 pub struct ExifRgbPlan { plan: RgbPlan, exif: Option[exif.ExifInfo] }
 
 pub struct ExifRgb { image: pixels.Image, exif: Option[exif.ExifInfo] }
+
+pub struct IccRgbPlan { plan: RgbPlan, exif: Option[exif.ExifInfo], icc: Option[u8[]] }
+
+// The pixels are device RGB. This function does not interpret `icc`.
+pub struct IccRgb { image: pixels.Image, exif: Option[exif.ExifInfo], icc: Option[u8[]] }
 
 pub function default_limits(): RgbLimits {
   return RgbLimits { planes: planes.default_limits(), max_output_bytes: 67108864, max_planned_bytes: 67108864 };
@@ -68,6 +74,15 @@ pub function inspect_exif(input: [u8], limits: RgbLimits, exif_limits: exif.Exif
   return Ok(ExifRgbPlan { plan: plan_profile(profile.info, input, limits, cancelled)?, exif: profile.exif });
 }
 
+// This plan also admits the Exif and ICC APP2 segments of jfif.inspect_icc.
+pub function inspect_icc(input: [u8], limits: RgbLimits, exif_limits: exif.ExifLimits, app2_limits: icc_app2.AssemblyLimits, cancelled: () => boolean): Result[IccRgbPlan, RgbError] {
+  if (limits.max_output_bytes <= 0 || limits.max_planned_bytes <= 0) {
+    return Err(RgbError.Limit);
+  }
+  let profile = match (jfif.inspect_icc(input, limits.planes.blocks.headers, exif_limits, app2_limits, cancelled)) { Ok(v) => v, Err(e) => { return Err(profile_error(e)); } };
+  return Ok(IccRgbPlan { plan: plan_profile(profile.info, input, limits, cancelled)?, exif: profile.exif, icc: profile.icc });
+}
+
 // Complete raw-plane decoding validates the final entropy framing before RGB allocation.
 function assemble(plan: RgbPlan, input: [u8], filter: chroma.Filter, limits: RgbLimits, cancelled: () => boolean): Result[pixels.Image, RgbError] {
   let decoded = match (planes.decode(input, limits.planes, cancelled)) { Ok(v) => v, Err(e) => { return Err(plane_error(e)); } };
@@ -111,4 +126,10 @@ pub function decode(input: [u8], filter: chroma.Filter, limits: RgbLimits, cance
 pub function decode_exif(input: [u8], filter: chroma.Filter, limits: RgbLimits, exif_limits: exif.ExifLimits, cancelled: () => boolean): Result[ExifRgb, RgbError] {
   let planned = inspect_exif(input, limits, exif_limits, cancelled)?;
   return Ok(ExifRgb { image: assemble(planned.plan, input, filter, limits, cancelled)?, exif: planned.exif });
+}
+
+// The pixels keep their stored orientation and their device color.
+pub function decode_icc(input: [u8], filter: chroma.Filter, limits: RgbLimits, exif_limits: exif.ExifLimits, app2_limits: icc_app2.AssemblyLimits, cancelled: () => boolean): Result[IccRgb, RgbError] {
+  let planned = inspect_icc(input, limits, exif_limits, app2_limits, cancelled)?;
+  return Ok(IccRgb { image: assemble(planned.plan, input, filter, limits, cancelled)?, exif: planned.exif, icc: planned.icc });
 }

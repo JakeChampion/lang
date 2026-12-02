@@ -93,12 +93,13 @@ which ones.
 | `ARRAY-FUSION-OPERATORS.md` | [reference] | Per-operator proof behind `compiler/semfuse.fern`: what map, filter, fold, reduce, scan, take, take_while and flat_map each contribute to a fused loop. |
 | `BACKEND-PARITY.md` | [reference] | The targets, CPU baselines, syscall floor, macOS support stance and known limitations of each backend. |
 | `BYTE-COPY-LOOPS.md` | [reference] | The `compiler/sembytecopy.fern` pass: copy loops over owned `u8[]` values, write loops from `[u8]` views and append loops over other arrays and views become bulk copies and range concats, and fill and move loops over scalar arrays become kernel calls. |
-| `INTERP-ARRAY-INPLACE-WRITE.md` | [reference] | How the interpreter's arrays carry an owner count so `arr.with(i, v)` writes in place (#7287). |
+| `INTERP-ARRAY-INPLACE-WRITE.md` | [reference] | How the oracle interpreter counts array owners so `arr.with(i, v)` writes in place (#7287), and how the self-hosted interpreter moves a value at its last use (#16387). |
 | `NATIVE-REGISTER-POOLS.md` | [reference] | Register homes, emitter temporaries and fixed clobbers of the SSA register allocator on arm64 and x86-64 (#12210). |
 | `RUNTIME-INTRINSICS.md` | [reference] | The raw-memory intrinsic floor (syscalls, scratch, environ, raw loads and stores) the Fern runtime helpers are built on. |
 | `RUNTIME-IN-FERN.md` | [tracker] | Rewriting the runtime helpers in Fern (#2649): Tiers 0–2 done, and syscall leaves moving onto shared Fern source. |
 | `BARE-METAL-PLAN.md` | [plan] | Scope below the OS (guest libraries, drivers, kernels, an OS in Fern), why the interrupt/RC memory model gates it, and the order of work; nothing built. |
 | `COMPILER-PERFORMANCE.md` | [plan] | Controlled compiler measurements, current profiles, and priorities for parser and compiler performance. |
+| `FETCH-PROTOCOL-SPLIT.md` | [record] | `std/fetch` gives each program HTTP/3 and QUIC: the measurements, three ways to let a program leave them out, and the decision to keep the module as it is. |
 | `MULTICORE-RESEARCH.md` | [research] | Survey of parallelism: share-nothing workers with per-worker heaps, given non-atomic refcounts (#5366). |
 | `PERFORMANCE-RESEARCH.md` | [research] | Survey of compiler and runtime performance techniques from Zig, Rust, OCaml, APL, LuaJIT, SBCL and others. |
 | `PLATFORM-RESEARCH.md` | [research] | Historical survey of the handler and host interfaces. `PLATFORM-IMPLEMENTATION-STATUS.md` records the state of its proposals. |
@@ -180,6 +181,7 @@ which ones.
 | `FIP-APPLICATION-GUIDE.md` | [reference] | Building bounded applications with FIP and FBIP: what own/fip/fbip guarantee, capacity design, and measuring. |
 | `RC-DESIGN.md` | [reference] | How the self-host compiler decides and emits reference counting: semantic graph, ownership inference, unit plan, physical lowering, certifier, runtime box contract. |
 | `RESULT-AREA.md` | [plan] | A result that does not fit the words of the result goes to an area of the caller's frame: the parts, the rewrite of the callee and the caller, the IR ops, the certifier rules and the steps (#16964). |
+| `SHARED-CLEANUP-TAILS.md` | [record] | Release code is 57% of the calls of a `std/fetch` binary. A design to share it between the exits of a function, and the measurement that stopped it: 3.8% of the instructions. |
 | `SEMANTIC-GENERICS.md` | [reference] | The typed lowering builds a body per generic instantiation, so reference counting sees concrete types. |
 | `MODE-LATTICE.md` | [reference] | Current ownership, view, allocation, and consumption contracts, followed by the historical lattice study. |
 | `ARENA-DECISION.md` | [record] | The 2026-06 decision to remove the arena block and `arena_save`/`arena_restore`; per-request memory is reclaimed by reference counting only. |

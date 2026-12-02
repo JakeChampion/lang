@@ -6,11 +6,11 @@ import (
 )
 
 const genericCallInGuardSrc = `trait Tr {
-  function m(self: Self, x: i32): i32;
+  function (self: Self) m(x: i32): i32;
 }
 
 impl Tr for i32 {
-  function m(self: Self, x: i32): i32 {
+  function (self: Self) m(x: i32): i32 {
     return self * 10 + x;
   }
 }

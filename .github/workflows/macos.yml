@@ -365,7 +365,11 @@ jobs:
       # Linux units lane runs them. The arm64-darwin self-host path is gated
       # two steps down instead.
       #
-      # A shard runs its half by NAME, but the names come from `go test -list`
+      # One process ran the tests of a shard one after the other, on a runner
+      # with three cores. cmd/ci-test-workers gives each core a process, and
+      # each process writes a DONE line of its own to the log.
+      #
+      # A shard runs its half by NAME, but the names come from the test binary
       # on this runner, so a Linux-only test is never in the list and the
       # objection above does not apply: scripts/shard-tests partitions exactly
       # the tests that exist here, with .github/darwin-corpus-test-weights.txt
@@ -405,10 +409,24 @@ jobs:
         # The runner's bash is macOS's 3.2, so no mapfile and no bash-4 forms.
         run: |
           set -euo pipefail
+          W="$PWD/.github/darwin-corpus-test-weights.txt"
+          BIN="$RUNNER_TEMP/coreutils.test"
+          go test -c -o "$BIN" ./internal/testing/coreutils/
+          go build -o "$RUNNER_TEMP/ci-test-workers" ./cmd/ci-test-workers
+          # TestMulticallParity runs each case of the catalogue again, a
+          # subtest for each utility, with the cases in parallel. It takes
+          # as long as the other tests together, so the two shards each take
+          # a half of its utilities.
+          GIANT=TestMulticallParity
           tops=$(
-            go test -list '^Test' ./internal/testing/coreutils/ |
-              grep -E '^Test' | grep -v '^TestSelfHost' | sort |
-              scripts/shard-tests "${{ matrix.shard }}" "${{ matrix.nshard }}" .github/darwin-corpus-test-weights.txt
+            (cd internal/testing/coreutils && "$BIN" -test.list '^Test') |
+              grep -E '^Test' | grep -v '^TestSelfHost' | grep -vx "$GIANT" | sort |
+              scripts/shard-tests "${{ matrix.shard }}" "${{ matrix.nshard }}" "$W"
+          )
+          utils=$(
+            find coreutils diffutils sed findutils -maxdepth 1 -name '*.fern' |
+              sed 's|.*/||; s|\.fern$||' | sort |
+              scripts/shard-tests "${{ matrix.shard }}" "${{ matrix.nshard }}"
           )
           n=$(printf '%s\n' "$tops" | grep -c . || true)
           if [ "$n" -eq 0 ]; then
@@ -417,8 +435,22 @@ jobs:
           fi
           echo "shard ${{ matrix.shard }}/${{ matrix.nshard }}: $n top-level tests"
           PAT="^($(printf '%s\n' "$tops" | paste -s -d '|' -))\$"
+          # The utility `[` is a metacharacter of the pattern.
+          UTIL_PAT="^$GIANT\$/^($(printf '%s\n' "$utils" | sed 's|\[|\\[|' | paste -s -d '|' -))\$"
           set +e
-          gotestsum --format standard-verbose -- -timeout 45m -run "$PAT" ./internal/testing/coreutils/ > corpus-darwin.log 2>&1
+          LOG="$PWD/corpus-darwin.log"
+          # The tests read ../../../coreutils, so the binary runs from the
+          # package directory.
+          (cd internal/testing/coreutils && "$RUNNER_TEMP/ci-test-workers" \
+            -binary "$BIN" -output "$RUNNER_TEMP/corpus-darwin-results" \
+            -weights "$W" -workers "$(sysctl -n hw.ncpu)" -timeout 45m \
+            -format standard-verbose -run "$PAT") > "$LOG" 2>&1
+          # A worker has one core, and the cases of a utility run in
+          # parallel. Thus this half of the utilities has one process with
+          # each core, after the workers.
+          (cd internal/testing/coreutils && gotestsum --format standard-verbose \
+            --jsonfile "$RUNNER_TEMP/corpus-darwin-results/worker-multicall.jsonl" --raw-command -- \
+            go tool test2json -t -p coreutils "$BIN" -test.run "$UTIL_PAT" -test.v -test.count=1 -test.timeout 45m) >> "$LOG" 2>&1
           echo "EXIT=$?"
           # Deliberately not the step's exit status. The catalogue does not
           # pass on Darwin yet, so a non-zero here is the expected state; what
@@ -520,7 +552,7 @@ jobs:
           fi
       - name: name the failed tests as annotations
         if: failure()
-        run: scripts/ci-annotate-failures "$GOTESTSUM_JSONFILE"
+        run: scripts/ci-annotate-failures "$GOTESTSUM_JSONFILE" "$RUNNER_TEMP"/corpus-darwin-results/worker-*.jsonl
 
       - name: Compile + run every example for arm64-darwin (native, default)
         if: ${{ contains(inputs.groups || '["profile","coreutils","native","fixtures","examples"]', 'examples') && (!cancelled() && matrix.shard == 1) }}
@@ -567,6 +599,7 @@ jobs:
     needs: [test-arm64-darwin]
     if: ${{ !cancelled() && contains(inputs.groups || '["profile","coreutils","native","fixtures","examples"]', 'coreutils') && needs.test-arm64-darwin.outputs.signed != 'true' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8

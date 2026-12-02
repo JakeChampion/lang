@@ -440,7 +440,7 @@ Allocator calls fell from 6,200 to 3,600 and fresh bytes from 20,248 to
 20,016. Every result and both inputs were checked outside the timer.
 This is the scalar baseline for subsequent product kernels.
 
-The primary compiler also provides `std/array.outer_mul_f64(a, b)`, backed
+The primary compiler also provides the `std/array` method `a.outer_mul(b)`, backed
 by `__outer_mul_f64`. It borrows two flat `f64[]` inputs and allocates a fresh
 array in left-index-first order: element `i * b.len() + j` is `a[i] * b[j]`.
 Empty inputs produce an empty array. A length product above signed i32
@@ -504,7 +504,7 @@ from the two-round pilot. Allocator calls rose from 3,800 to 4,000 because
 the two packed predicates build stride arrays while the packed path removes
 one index array; fresh bytes stayed at 10,472.
 
-`std/array.inner_mul_add_f64(a, b, rows, extent, columns, init)` provides an
+The `std/array` method `a.inner_mul_add(b, rows, extent, columns, init)` provides an
 explicit packed contraction kernel. It validates dimensions, input lengths
 and the signed-i32 output limit before allocating a fresh result. Each output
 starts at `init` and performs a separate multiply then add for every increasing
@@ -630,7 +630,7 @@ kernels remain faster than their scalar paths; no baseline was increased.
 ## 9. What this does not decide
 
 - **The kernels**: the rest of #9735. The first one exists, `__scale_f64`,
-  the elementwise multiply over an `f64[]` that `std/array`'s `scale_f64`
+  the elementwise multiply over an `f64[]` that `std/array`'s `scale`
   now is: vectorised on all eight backends, and reached by
   `xs.map((x: f64): f64 => x * k)` without the wrapper being written, for a
   literal k or a captured one (`ATLAS-PLATFORM-PLAN.md` §3.4's four steps,

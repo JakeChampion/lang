@@ -109,32 +109,32 @@ pub trait Lanes: ops.Num + ops.Neg {
   const LANES: i32;
   const SPLIT: f64;
   function splat(x: f64): Self;
-  function lane(self: Self, i: i32): f64;
-  function with_lane(self: Self, i: i32, x: f64): Self;
-  function mul_add(self: Self, b: Self, c: Self): Self;
-  function sqrt(self: Self): Self;
-  function abs(self: Self): Self;
-  function floor(self: Self): Self;
-  function round(self: Self): Self;
-  function min(self: Self, o: Self): Self;
-  function max(self: Self, o: Self): Self;
-  function lt(self: Self, o: Self): Self;
-  function ne(self: Self, o: Self): Self;
+  function (self: Self) lane(i: i32): f64;
+  function (self: Self) with_lane(i: i32, x: f64): Self;
+  function (self: Self) mul_add(b: Self, c: Self): Self;
+  function (self: Self) sqrt(): Self;
+  function (self: Self) abs(): Self;
+  function (self: Self) floor(): Self;
+  function (self: Self) round(): Self;
+  function (self: Self) min(o: Self): Self;
+  function (self: Self) max(o: Self): Self;
+  function (self: Self) lt(o: Self): Self;
+  function (self: Self) ne(o: Self): Self;
   function select(m: Self, a: Self, b: Self): Self;
-  function ldexp(self: Self, k: Self): Self;
+  function (self: Self) ldexp(k: Self): Self;
 }
 
 pub trait Math: Lanes {
-  function exp(self: Self): Self;
-  function log(self: Self): Self;
-  function sin(self: Self): Self;
-  function cos(self: Self): Self;
-  function tan(self: Self): Self;
-  function tanh(self: Self): Self;
-  function atan(self: Self): Self;
-  function expm1(self: Self): Self;
-  function log1p(self: Self): Self;
-  function pow(self: Self, y: Self): Self;
+  function (self: Self) exp(): Self;
+  function (self: Self) log(): Self;
+  function (self: Self) sin(): Self;
+  function (self: Self) cos(): Self;
+  function (self: Self) tan(): Self;
+  function (self: Self) tanh(): Self;
+  function (self: Self) atan(): Self;
+  function (self: Self) expm1(): Self;
+  function (self: Self) log1p(): Self;
+  function (self: Self) pow(y: Self): Self;
 }
 
 impl Lanes for f64 {
@@ -143,19 +143,19 @@ impl Lanes for f64 {
   function splat(x: f64): f64 {
     return x;
   }
-  function lane(self: f64, i: i32): f64 {
+  function (self: f64) lane(i: i32): f64 {
     return self;
   }
-  function with_lane(self: f64, i: i32, x: f64): f64 {
+  function (self: f64) with_lane(i: i32, x: f64): f64 {
     return x;
   }
-  function lt(self: f64, o: f64): f64 {
+  function (self: f64) lt(o: f64): f64 {
     if (self < o) {
       return 1.0;
     }
     return 0.0;
   }
-  function ne(self: f64, o: f64): f64 {
+  function (self: f64) ne(o: f64): f64 {
     if (self != o) {
       return 1.0;
     }
@@ -167,7 +167,7 @@ impl Lanes for f64 {
     }
     return b;
   }
-  function ldexp(self: f64, k: f64): f64 {
+  function (self: f64) ldexp(k: f64): f64 {
     return self * pow2_f64(k);
   }
 }
@@ -202,19 +202,19 @@ impl Lanes for f32 {
   function splat(x: f64): f32 {
     return x as f32;
   }
-  function lane(self: f32, i: i32): f64 {
+  function (self: f32) lane(i: i32): f64 {
     return self as f64;
   }
-  function with_lane(self: f32, i: i32, x: f64): f32 {
+  function (self: f32) with_lane(i: i32, x: f64): f32 {
     return x as f32;
   }
-  function lt(self: f32, o: f32): f32 {
+  function (self: f32) lt(o: f32): f32 {
     if (self < o) {
       return 1.0;
     }
     return 0.0;
   }
-  function ne(self: f32, o: f32): f32 {
+  function (self: f32) ne(o: f32): f32 {
     if (self != o) {
       return 1.0;
     }
@@ -226,7 +226,7 @@ impl Lanes for f32 {
     }
     return b;
   }
-  function ldexp(self: f32, k: f32): f32 {
+  function (self: f32) ldexp(k: f32): f32 {
     return (self as f64 * pow2_f64(k as f64)) as f32;
   }
 }
@@ -240,50 +240,50 @@ impl Lanes for f64x2 {
     return __f64x2_splat(x);
   }
   @inline
-  function lane(self: f64x2, i: i32): f64 {
+  function (self: f64x2) lane(i: i32): f64 {
     if (i == 0) {
       return __f64x2_lane(self, 0);
     }
     return __f64x2_lane(self, 1);
   }
   @inline
-  function with_lane(self: f64x2, i: i32, x: f64): f64x2 {
+  function (self: f64x2) with_lane(i: i32, x: f64): f64x2 {
     if (i == 0) {
       return __f64x2_of(x, __f64x2_lane(self, 1));
     }
     return __f64x2_of(__f64x2_lane(self, 0), x);
   }
-  function mul_add(self: f64x2, b: f64x2, c: f64x2): f64x2 {
+  function (self: f64x2) mul_add(b: f64x2, c: f64x2): f64x2 {
     return __f64x2_mul_add(self, b, c);
   }
-  function sqrt(self: f64x2): f64x2 {
+  function (self: f64x2) sqrt(): f64x2 {
     return __f64x2_sqrt(self);
   }
-  function abs(self: f64x2): f64x2 {
+  function (self: f64x2) abs(): f64x2 {
     return __f64x2_abs(self);
   }
-  function floor(self: f64x2): f64x2 {
+  function (self: f64x2) floor(): f64x2 {
     return __f64x2_floor(self);
   }
-  function round(self: f64x2): f64x2 {
+  function (self: f64x2) round(): f64x2 {
     return __f64x2_round(self);
   }
-  function min(self: f64x2, o: f64x2): f64x2 {
+  function (self: f64x2) min(o: f64x2): f64x2 {
     return __f64x2_min(self, o);
   }
-  function max(self: f64x2, o: f64x2): f64x2 {
+  function (self: f64x2) max(o: f64x2): f64x2 {
     return __f64x2_max(self, o);
   }
-  function lt(self: f64x2, o: f64x2): f64x2 {
+  function (self: f64x2) lt(o: f64x2): f64x2 {
     return __f64x2_select(__f64x2_splat(1.0), __f64x2_splat(0.0), __f64x2_lt(self, o));
   }
-  function ne(self: f64x2, o: f64x2): f64x2 {
+  function (self: f64x2) ne(o: f64x2): f64x2 {
     return __f64x2_select(__f64x2_splat(1.0), __f64x2_splat(0.0), __f64x2_ne(self, o));
   }
   function select(m: f64x2, a: f64x2, b: f64x2): f64x2 {
     return __f64x2_select(a, b, __f64x2_ne(m, __f64x2_splat(0.0)));
   }
-  function ldexp(self: f64x2, k: f64x2): f64x2 {
+  function (self: f64x2) ldexp(k: f64x2): f64x2 {
     return __f64x2_of(__f64x2_lane(self, 0) * pow2_f64(__f64x2_lane(k, 0)), __f64x2_lane(self, 1) * pow2_f64(__f64x2_lane(k, 1)));
   }
 }
@@ -300,7 +300,7 @@ impl Lanes for f32x4 {
     return __f32x4_splat(x as f32);
   }
   @inline
-  function lane(self: f32x4, i: i32): f64 {
+  function (self: f32x4) lane(i: i32): f64 {
     if (i == 0) {
       return __f32x4_lane(self, 0) as f64;
     }
@@ -313,7 +313,7 @@ impl Lanes for f32x4 {
     return __f32x4_lane(self, 3) as f64;
   }
   @inline
-  function with_lane(self: f32x4, i: i32, x: f64): f32x4 {
+  function (self: f32x4) with_lane(i: i32, x: f64): f32x4 {
     let a = __f32x4_lane(self, 0);
     let b = __f32x4_lane(self, 1);
     let c = __f32x4_lane(self, 2);
@@ -329,37 +329,37 @@ impl Lanes for f32x4 {
     }
     return __f32x4_of(a, b, c, x as f32);
   }
-  function mul_add(self: f32x4, b: f32x4, c: f32x4): f32x4 {
+  function (self: f32x4) mul_add(b: f32x4, c: f32x4): f32x4 {
     return __f32x4_mul_add(self, b, c);
   }
-  function sqrt(self: f32x4): f32x4 {
+  function (self: f32x4) sqrt(): f32x4 {
     return __f32x4_sqrt(self);
   }
-  function abs(self: f32x4): f32x4 {
+  function (self: f32x4) abs(): f32x4 {
     return __f32x4_abs(self);
   }
-  function floor(self: f32x4): f32x4 {
+  function (self: f32x4) floor(): f32x4 {
     return __f32x4_floor(self);
   }
-  function round(self: f32x4): f32x4 {
+  function (self: f32x4) round(): f32x4 {
     return __f32x4_round(self);
   }
-  function min(self: f32x4, o: f32x4): f32x4 {
+  function (self: f32x4) min(o: f32x4): f32x4 {
     return __f32x4_min(self, o);
   }
-  function max(self: f32x4, o: f32x4): f32x4 {
+  function (self: f32x4) max(o: f32x4): f32x4 {
     return __f32x4_max(self, o);
   }
-  function lt(self: f32x4, o: f32x4): f32x4 {
+  function (self: f32x4) lt(o: f32x4): f32x4 {
     return __f32x4_select(__f32x4_splat(1.0), __f32x4_splat(0.0), __f32x4_lt(self, o));
   }
-  function ne(self: f32x4, o: f32x4): f32x4 {
+  function (self: f32x4) ne(o: f32x4): f32x4 {
     return __f32x4_select(__f32x4_splat(1.0), __f32x4_splat(0.0), __f32x4_ne(self, o));
   }
   function select(m: f32x4, a: f32x4, b: f32x4): f32x4 {
     return __f32x4_select(a, b, __f32x4_ne(m, __f32x4_splat(0.0)));
   }
-  function ldexp(self: f32x4, k: f32x4): f32x4 {
+  function (self: f32x4) ldexp(k: f32x4): f32x4 {
     return __f32x4_of((__f32x4_lane(self, 0) as f64 * pow2_f64(__f32x4_lane(k, 0) as f64)) as f32, (__f32x4_lane(self, 1) as f64 * pow2_f64(__f32x4_lane(k, 1) as f64)) as f32, (__f32x4_lane(self, 2) as f64 * pow2_f64(__f32x4_lane(k, 2) as f64)) as f32, (__f32x4_lane(self, 3) as f64 * pow2_f64(__f32x4_lane(k, 3) as f64)) as f32);
   }
 }
@@ -372,70 +372,70 @@ Each method applies the scalar method to each lane. The loop has a constant trip
 ```fern
 <<impl[const N: i32, T] Math for Vec[N, T]>>=
 impl[const N: i32, T] Math for Vec[N, T] {
-  function exp(self: Vec[N, T]): Vec[N, T] {
+  function (self: Vec[N, T]) exp(): Vec[N, T] {
     let out = self;
     for i in 0..N {
       out = out.with_lane(i, self.lane(i).exp());
     }
     return out;
   }
-  function log(self: Vec[N, T]): Vec[N, T] {
+  function (self: Vec[N, T]) log(): Vec[N, T] {
     let out = self;
     for i in 0..N {
       out = out.with_lane(i, self.lane(i).log());
     }
     return out;
   }
-  function sin(self: Vec[N, T]): Vec[N, T] {
+  function (self: Vec[N, T]) sin(): Vec[N, T] {
     let out = self;
     for i in 0..N {
       out = out.with_lane(i, self.lane(i).sin());
     }
     return out;
   }
-  function cos(self: Vec[N, T]): Vec[N, T] {
+  function (self: Vec[N, T]) cos(): Vec[N, T] {
     let out = self;
     for i in 0..N {
       out = out.with_lane(i, self.lane(i).cos());
     }
     return out;
   }
-  function tan(self: Vec[N, T]): Vec[N, T] {
+  function (self: Vec[N, T]) tan(): Vec[N, T] {
     let out = self;
     for i in 0..N {
       out = out.with_lane(i, self.lane(i).tan());
     }
     return out;
   }
-  function tanh(self: Vec[N, T]): Vec[N, T] {
+  function (self: Vec[N, T]) tanh(): Vec[N, T] {
     let out = self;
     for i in 0..N {
       out = out.with_lane(i, self.lane(i).tanh());
     }
     return out;
   }
-  function atan(self: Vec[N, T]): Vec[N, T] {
+  function (self: Vec[N, T]) atan(): Vec[N, T] {
     let out = self;
     for i in 0..N {
       out = out.with_lane(i, self.lane(i).atan());
     }
     return out;
   }
-  function expm1(self: Vec[N, T]): Vec[N, T] {
+  function (self: Vec[N, T]) expm1(): Vec[N, T] {
     let out = self;
     for i in 0..N {
       out = out.with_lane(i, self.lane(i).expm1());
     }
     return out;
   }
-  function log1p(self: Vec[N, T]): Vec[N, T] {
+  function (self: Vec[N, T]) log1p(): Vec[N, T] {
     let out = self;
     for i in 0..N {
       out = out.with_lane(i, self.lane(i).log1p());
     }
     return out;
   }
-  function pow(self: Vec[N, T], y: Vec[N, T]): Vec[N, T] {
+  function (self: Vec[N, T]) pow(y: Vec[N, T]): Vec[N, T] {
     let out = self;
     for i in 0..N {
       out = out.with_lane(i, self.lane(i).pow(y.lane(i)));
@@ -489,31 +489,31 @@ pub function dual[T: Lanes](v: T, d: T): Dual[T] {
 ```fern
 <<10 impl[T: Lanes] ops.Add for Dual[T]>>=
 impl[T: Lanes] ops.Add for Dual[T] {
-  function add(self: Dual[T], o: Dual[T]): Dual[T] {
+  function (self: Dual[T]) add(o: Dual[T]): Dual[T] {
     return Dual { v: self.v + o.v, d: self.d + o.d };
   }
 }
 
 impl[T: Lanes] ops.Sub for Dual[T] {
-  function sub(self: Dual[T], o: Dual[T]): Dual[T] {
+  function (self: Dual[T]) sub(o: Dual[T]): Dual[T] {
     return Dual { v: self.v - o.v, d: self.d - o.d };
   }
 }
 
 impl[T: Lanes] ops.Mul for Dual[T] {
-  function mul(self: Dual[T], o: Dual[T]): Dual[T] {
+  function (self: Dual[T]) mul(o: Dual[T]): Dual[T] {
     return Dual { v: self.v * o.v, d: self.d * o.v + self.v * o.d };
   }
 }
 
 impl[T: Lanes] ops.Div for Dual[T] {
-  function div(self: Dual[T], o: Dual[T]): Dual[T] {
+  function (self: Dual[T]) div(o: Dual[T]): Dual[T] {
     return Dual { v: self.v / o.v, d: (self.d * o.v - self.v * o.d) / (o.v * o.v) };
   }
 }
 
 impl[T: Lanes] ops.Neg for Dual[T] {
-  function neg(self: Dual[T]): Dual[T] {
+  function (self: Dual[T]) neg(): Dual[T] {
     return Dual { v: -self.v, d: -self.d };
   }
 }
@@ -526,83 +526,83 @@ impl[T: Lanes] Lanes for Dual[T] {
   function splat(x: f64): Dual[T] {
     return Dual { v: T.splat(x), d: T.splat(0.0) };
   }
-  function lane(self: Dual[T], i: i32): f64 {
+  function (self: Dual[T]) lane(i: i32): f64 {
     return self.v.lane(i);
   }
-  function with_lane(self: Dual[T], i: i32, x: f64): Dual[T] {
+  function (self: Dual[T]) with_lane(i: i32, x: f64): Dual[T] {
     return Dual { v: self.v.with_lane(i, x), d: self.d.with_lane(i, 0.0) };
   }
-  function mul_add(self: Dual[T], b: Dual[T], c: Dual[T]): Dual[T] {
+  function (self: Dual[T]) mul_add(b: Dual[T], c: Dual[T]): Dual[T] {
     return Dual { v: self.v.mul_add(b.v, c.v), d: self.d * b.v + self.v * b.d + c.d };
   }
-  function sqrt(self: Dual[T]): Dual[T] {
+  function (self: Dual[T]) sqrt(): Dual[T] {
     let r = self.v.sqrt();
     return Dual { v: r, d: self.d / (r + r) };
   }
-  function abs(self: Dual[T]): Dual[T] {
+  function (self: Dual[T]) abs(): Dual[T] {
     let neg = self.v.lt(T.splat(0.0));
     return Dual { v: self.v.abs(), d: T.select(neg, -self.d, self.d) };
   }
-  function floor(self: Dual[T]): Dual[T] {
+  function (self: Dual[T]) floor(): Dual[T] {
     return Dual { v: self.v.floor(), d: T.splat(0.0) };
   }
-  function round(self: Dual[T]): Dual[T] {
+  function (self: Dual[T]) round(): Dual[T] {
     return Dual { v: self.v.round(), d: T.splat(0.0) };
   }
-  function min(self: Dual[T], o: Dual[T]): Dual[T] {
+  function (self: Dual[T]) min(o: Dual[T]): Dual[T] {
     let m = o.v.lt(self.v);
     return Dual { v: T.select(m, o.v, self.v), d: T.select(m, o.d, self.d) };
   }
-  function max(self: Dual[T], o: Dual[T]): Dual[T] {
+  function (self: Dual[T]) max(o: Dual[T]): Dual[T] {
     let m = self.v.lt(o.v);
     return Dual { v: T.select(m, o.v, self.v), d: T.select(m, o.d, self.d) };
   }
-  function lt(self: Dual[T], o: Dual[T]): Dual[T] {
+  function (self: Dual[T]) lt(o: Dual[T]): Dual[T] {
     return Dual { v: self.v.lt(o.v), d: T.splat(0.0) };
   }
-  function ne(self: Dual[T], o: Dual[T]): Dual[T] {
+  function (self: Dual[T]) ne(o: Dual[T]): Dual[T] {
     return Dual { v: self.v.ne(o.v), d: T.splat(0.0) };
   }
   function select(m: Dual[T], a: Dual[T], b: Dual[T]): Dual[T] {
     return Dual { v: T.select(m.v, a.v, b.v), d: T.select(m.v, a.d, b.d) };
   }
-  function ldexp(self: Dual[T], k: Dual[T]): Dual[T] {
+  function (self: Dual[T]) ldexp(k: Dual[T]): Dual[T] {
     return Dual { v: self.v.ldexp(k.v), d: self.d.ldexp(k.v) };
   }
 }
 
 impl[T: Math] Math for Dual[T] {
-  function exp(self: Dual[T]): Dual[T] {
+  function (self: Dual[T]) exp(): Dual[T] {
     let e = self.v.exp();
     return Dual { v: e, d: self.d * e };
   }
-  function log(self: Dual[T]): Dual[T] {
+  function (self: Dual[T]) log(): Dual[T] {
     return Dual { v: self.v.log(), d: self.d / self.v };
   }
-  function sin(self: Dual[T]): Dual[T] {
+  function (self: Dual[T]) sin(): Dual[T] {
     return Dual { v: self.v.sin(), d: self.d * self.v.cos() };
   }
-  function cos(self: Dual[T]): Dual[T] {
+  function (self: Dual[T]) cos(): Dual[T] {
     return Dual { v: self.v.cos(), d: -(self.d * self.v.sin()) };
   }
-  function tan(self: Dual[T]): Dual[T] {
+  function (self: Dual[T]) tan(): Dual[T] {
     let t = self.v.tan();
     return Dual { v: t, d: self.d * (T.splat(1.0) + t * t) };
   }
-  function tanh(self: Dual[T]): Dual[T] {
+  function (self: Dual[T]) tanh(): Dual[T] {
     let t = self.v.tanh();
     return Dual { v: t, d: self.d * (T.splat(1.0) - t * t) };
   }
-  function atan(self: Dual[T]): Dual[T] {
+  function (self: Dual[T]) atan(): Dual[T] {
     return Dual { v: self.v.atan(), d: self.d / (T.splat(1.0) + self.v * self.v) };
   }
-  function expm1(self: Dual[T]): Dual[T] {
+  function (self: Dual[T]) expm1(): Dual[T] {
     return Dual { v: self.v.expm1(), d: self.d * self.v.exp() };
   }
-  function log1p(self: Dual[T]): Dual[T] {
+  function (self: Dual[T]) log1p(): Dual[T] {
     return Dual { v: self.v.log1p(), d: self.d / (T.splat(1.0) + self.v) };
   }
-  function pow(self: Dual[T], y: Dual[T]): Dual[T] {
+  function (self: Dual[T]) pow(y: Dual[T]): Dual[T] {
     let p = self.v.pow(y.v);
     return Dual { v: p, d: p * (y.d * self.v.log() + y.v * self.d / self.v) };
   }
@@ -655,7 +655,7 @@ function two_prod[T: Lanes](a: T, b: T): DoubleDouble[T] {
 ```fern
 <<13 impl[T: Lanes] ops.Add for DoubleDouble[T]>>=
 impl[T: Lanes] ops.Add for DoubleDouble[T] {
-  function add(self: DoubleDouble[T], o: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) add(o: DoubleDouble[T]): DoubleDouble[T] {
     let s = two_sum(self.hi, o.hi);
     let t = two_sum(self.lo, o.lo);
     let u = quick_two_sum(s.hi, s.lo + t.hi);
@@ -664,20 +664,20 @@ impl[T: Lanes] ops.Add for DoubleDouble[T] {
 }
 
 impl[T: Lanes] ops.Sub for DoubleDouble[T] {
-  function sub(self: DoubleDouble[T], o: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) sub(o: DoubleDouble[T]): DoubleDouble[T] {
     return self + -o;
   }
 }
 
 impl[T: Lanes] ops.Mul for DoubleDouble[T] {
-  function mul(self: DoubleDouble[T], o: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) mul(o: DoubleDouble[T]): DoubleDouble[T] {
     let p = two_prod(self.hi, o.hi);
     return quick_two_sum(p.hi, p.lo + (self.hi * o.lo + self.lo * o.hi));
   }
 }
 
 impl[T: Lanes] ops.Div for DoubleDouble[T] {
-  function div(self: DoubleDouble[T], o: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) div(o: DoubleDouble[T]): DoubleDouble[T] {
     let q1 = self.hi / o.hi;
     let r = self - o * dd_of(q1);
     let q2 = r.hi / o.hi;
@@ -689,7 +689,7 @@ impl[T: Lanes] ops.Div for DoubleDouble[T] {
 }
 
 impl[T: Lanes] ops.Neg for DoubleDouble[T] {
-  function neg(self: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) neg(): DoubleDouble[T] {
     return DoubleDouble { hi: -self.hi, lo: -self.lo };
   }
 }
@@ -733,16 +733,16 @@ impl[T: Lanes] Lanes for DoubleDouble[T] {
   function splat(x: f64): DoubleDouble[T] {
     return DoubleDouble { hi: T.splat(x), lo: T.splat(0.0) };
   }
-  function lane(self: DoubleDouble[T], i: i32): f64 {
+  function (self: DoubleDouble[T]) lane(i: i32): f64 {
     return self.hi.lane(i) + self.lo.lane(i);
   }
-  function with_lane(self: DoubleDouble[T], i: i32, x: f64): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) with_lane(i: i32, x: f64): DoubleDouble[T] {
     return DoubleDouble { hi: self.hi.with_lane(i, x), lo: self.lo.with_lane(i, 0.0) };
   }
-  function mul_add(self: DoubleDouble[T], b: DoubleDouble[T], c: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) mul_add(b: DoubleDouble[T], c: DoubleDouble[T]): DoubleDouble[T] {
     return self * b + c;
   }
-  function sqrt(self: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) sqrt(): DoubleDouble[T] {
     let x = self.hi.sqrt();
     let xd = dd_of(x);
     let r: DoubleDouble[T] = (self - xd * xd) / (xd + xd);
@@ -750,37 +750,37 @@ impl[T: Lanes] Lanes for DoubleDouble[T] {
     let root = xd + r;
     return DoubleDouble { hi: T.select(zero, x, root.hi), lo: T.select(zero, T.splat(0.0), root.lo) };
   }
-  function abs(self: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) abs(): DoubleDouble[T] {
     let neg = self.hi.lt(T.splat(0.0));
     return DoubleDouble { hi: T.select(neg, -self.hi, self.hi), lo: T.select(neg, -self.lo, self.lo) };
   }
-  function floor(self: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) floor(): DoubleDouble[T] {
     let f = self.hi.floor();
     let whole = eq(f, self.hi);
     return quick_two_sum(f, T.select(whole, self.lo.floor(), T.splat(0.0)));
   }
-  function round(self: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) round(): DoubleDouble[T] {
     let r = self.hi.round();
     let whole = eq(r, self.hi);
     return quick_two_sum(r, T.select(whole, self.lo.round(), T.splat(0.0)));
   }
-  function min(self: DoubleDouble[T], o: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) min(o: DoubleDouble[T]): DoubleDouble[T] {
     return dd_select(o.lt(self).hi, o, self);
   }
-  function max(self: DoubleDouble[T], o: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) max(o: DoubleDouble[T]): DoubleDouble[T] {
     return dd_select(self.lt(o).hi, o, self);
   }
-  function lt(self: DoubleDouble[T], o: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) lt(o: DoubleDouble[T]): DoubleDouble[T] {
     let m = self.hi.lt(o.hi) + eq(self.hi, o.hi) * self.lo.lt(o.lo);
     return DoubleDouble { hi: m, lo: T.splat(0.0) };
   }
-  function ne(self: DoubleDouble[T], o: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) ne(o: DoubleDouble[T]): DoubleDouble[T] {
     return DoubleDouble { hi: T.splat(1.0) - eq(self.hi, o.hi) * eq(self.lo, o.lo), lo: T.splat(0.0) };
   }
   function select(m: DoubleDouble[T], a: DoubleDouble[T], b: DoubleDouble[T]): DoubleDouble[T] {
     return DoubleDouble { hi: T.select(m.hi, a.hi, b.hi), lo: T.select(m.hi, a.lo, b.lo) };
   }
-  function ldexp(self: DoubleDouble[T], k: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) ldexp(k: DoubleDouble[T]): DoubleDouble[T] {
     return DoubleDouble { hi: self.hi.ldexp(k.hi), lo: self.lo.ldexp(k.hi) };
   }
 }
@@ -887,35 +887,35 @@ function dd_pick[T: Lanes](q: T, s: DoubleDouble[T], c: DoubleDouble[T], shift: 
 ```fern
 <<20 impl[T: Math] Math for DoubleDouble[T]>>=
 impl[T: Math] Math for DoubleDouble[T] {
-  function exp(self: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) exp(): DoubleDouble[T] {
     let k = (self.hi / dd_ln2[T]().hi).round();
     let r = self - dd_ln2[T]() * dd_of(k);
     let e = dd_exp_reduced(r) + dd_splat[T](1.0);
     return e.ldexp(dd_of(k));
   }
-  function log(self: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) log(): DoubleDouble[T] {
     let y = dd_of(self.hi.log());
     let one = dd_splat[T](1.0);
     y = y + self * (-y).exp() - one;
     y = y + self * (-y).exp() - one;
     return y;
   }
-  function sin(self: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) sin(): DoubleDouble[T] {
     let red = dd_quadrant(self);
     return dd_pick(red.q, dd_sin_reduced(red.r), dd_cos_reduced(red.r), 0.0);
   }
-  function cos(self: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) cos(): DoubleDouble[T] {
     let red = dd_quadrant(self);
     return dd_pick(red.q, dd_sin_reduced(red.r), dd_cos_reduced(red.r), 1.0);
   }
-  function tan(self: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) tan(): DoubleDouble[T] {
     return self.sin() / self.cos();
   }
-  function tanh(self: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) tanh(): DoubleDouble[T] {
     let e = (self + self).expm1();
     return e / (e + dd_splat[T](2.0));
   }
-  function atan(self: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) atan(): DoubleDouble[T] {
     let y = dd_of(self.hi.atan());
     let i = 0;
     while (i < 2) {
@@ -926,13 +926,13 @@ impl[T: Math] Math for DoubleDouble[T] {
     }
     return y;
   }
-  function expm1(self: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) expm1(): DoubleDouble[T] {
     let small = self.hi.abs().lt(T.splat(0.5));
     let direct = dd_series(self, 1, 30, dd_splat[T](0.0));
     let far = self.exp() - dd_splat[T](1.0);
     return dd_select(small, direct, far);
   }
-  function log1p(self: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) log1p(): DoubleDouble[T] {
     let small = self.hi.abs().lt(T.splat(0.5));
     let s = self / (self + dd_splat[T](2.0));
     let s2 = s * s;
@@ -947,7 +947,7 @@ impl[T: Math] Math for DoubleDouble[T] {
     let far = (self + dd_splat[T](1.0)).log();
     return dd_select(small, sum + sum, far);
   }
-  function pow(self: DoubleDouble[T], y: DoubleDouble[T]): DoubleDouble[T] {
+  function (self: DoubleDouble[T]) pow(y: DoubleDouble[T]): DoubleDouble[T] {
     return (y * self.log()).exp();
   }
 }

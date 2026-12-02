@@ -224,13 +224,13 @@ function main(): i32 {
 
 struct P { x: i32 }
 
-trait A { function scale(self: Self): i32; }
-trait B { function scale(self: Self): i32; }
+trait A { function (self: Self) scale(): i32; }
+trait B { function (self: Self) scale(): i32; }
 
 @noinline function kept(x: i32): i32 { return x; }
 
-impl A for P { @noinline function scale(self: Self): i32 { return kept(self.x); } }
-impl B for P { @noinline function scale(self: Self): i32 { return kept(100); } }
+impl A for P { @noinline function (self: Self) scale(): i32 { return kept(self.x); } }
+impl B for P { @noinline function (self: Self) scale(): i32 { return kept(100); } }
 
 function twice[T: A](v: T): i32 { return v.scale() + v.scale(); }
 
@@ -276,10 +276,10 @@ function main(): i32 {
 		}
 		src := `import "core/ops";
 
-trait MyAdd { function add(self: Self, o: Self): Self; }
+trait MyAdd { function (self: Self) add(o: Self): Self; }
 @noinline function kept(x: i32): i32 { return x; }
 
-impl MyAdd for i32 { @noinline function add(self: Self, o: Self): Self { return kept(self + o + 1); } }
+impl MyAdd for i32 { @noinline function (self: Self) add(o: Self): Self { return kept(self + o + 1); } }
 
 function sum[T: ops.Add](a: T, b: T): T { return a.add(b); }
 function mine[T: MyAdd](a: T, b: T): T { return a.add(b); }
@@ -315,11 +315,11 @@ function main(): i32 { return sum(2, 3) * 10 + mine(2, 3); }
 		if _, err := exec.LookPath("wasmtime"); err != nil {
 			t.Skip("wasmtime not on PATH; skipping dyn provider check")
 		}
-		const decls = `trait A { function m(self: Self): i32; }
-trait B { function m(self: Self): i32; }
+		const decls = `trait A { function (self: Self) m(): i32; }
+trait B { function (self: Self) m(): i32; }
 struct S { v: i32 }
-impl A for S { function m(self: Self): i32 { return self.v; } }
-impl B for S { function m(self: Self): i32 { return 7; } }
+impl A for S { function (self: Self) m(): i32 { return self.v; } }
+impl B for S { function (self: Self) m(): i32 { return 7; } }
 `
 		for _, tc := range []struct {
 			name string
@@ -351,11 +351,11 @@ impl B for S { function m(self: Self): i32 { return 7; } }
 			})
 		}
 		t.Run("multi-trait-distinct-names", func(t *testing.T) {
-			src := `trait A { function m(self: Self): i32; }
-trait B { function n(self: Self): i32; }
+			src := `trait A { function (self: Self) m(): i32; }
+trait B { function (self: Self) n(): i32; }
 struct S { v: i32 }
-impl A for S { function m(self: Self): i32 { return self.v; } }
-impl B for S { function n(self: Self): i32 { return 7; } }
+impl A for S { function (self: Self) m(): i32 { return self.v; } }
+impl B for S { function (self: Self) n(): i32 { return 7; } }
 function main(): i32 {
     let d: dyn A + B = S { v: 3 };
     return d.m() + d.n();
@@ -1065,9 +1065,9 @@ function main(): i32 {
 
 	t.Run("check-dyn-bind-ok", func(t *testing.T) {
 		srcPath := filepath.Join(dir, "dyn_bind.fern")
-		src := "trait Greet { function hi(self: Self): i32; }\n" +
+		src := "trait Greet { function (self: Self) hi(): i32; }\n" +
 			"struct Dog { }\n" +
-			"impl Greet for Dog { function hi(self: Self): i32 { return 7; } }\n" +
+			"impl Greet for Dog { function (self: Self) hi(): i32 { return 7; } }\n" +
 			"function main(): i32 { let d: dyn Greet = Dog { }; return 0; }\n"
 		if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
 			t.Fatalf("write src: %v", err)
@@ -1079,9 +1079,9 @@ function main(): i32 {
 
 	t.Run("check-dyn-dispatch-ok", func(t *testing.T) {
 		srcPath := filepath.Join(dir, "dyn_dispatch.fern")
-		src := "trait Greet { function hi(self: Self): i32; }\n" +
+		src := "trait Greet { function (self: Self) hi(): i32; }\n" +
 			"struct Dog { }\n" +
-			"impl Greet for Dog { function hi(self: Self): i32 { return 7; } }\n" +
+			"impl Greet for Dog { function (self: Self) hi(): i32 { return 7; } }\n" +
 			"function main(): i32 { let d: dyn Greet = Dog { }; return d.hi(); }\n"
 		if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
 			t.Fatalf("write src: %v", err)
@@ -2221,12 +2221,12 @@ function main(): i32 {
 			t.Errorf("args: stdout = %q, want %q (argv0 + 2)", string(out), "3")
 		}
 
-		clockBin := build(t, "clock", "function main(): i32 { let t: i64 = now_unix_ms(); if (t > 0) { write(\"ok\"); return 0; } return 1; }\n")
+		clockBin := build(t, "clock", "import \"std/clock\";\nfunction main(): i32 { let t: i64 = clock.unix_millis(); if (t > 0) { write(\"ok\"); return 0; } return 1; }\n")
 		if out, _ := exec.Command(wasmtime, "run", clockBin).Output(); string(out) != "ok" {
 			t.Errorf("clock: stdout = %q, want %q", string(out), "ok")
 		}
 
-		monoBin := build(t, "mono", "function main(): i32 { let t: i64 = monotonic_ns(); if (t > 0) { write(\"ok\"); return 0; } return 1; }\n")
+		monoBin := build(t, "mono", "import \"std/clock\";\nfunction main(): i32 { let t: i64 = clock.monotonic_nanos(); if (t > 0) { write(\"ok\"); return 0; } return 1; }\n")
 		if out, _ := exec.Command(wasmtime, "run", monoBin).Output(); string(out) != "ok" {
 			t.Errorf("clock-mono: stdout = %q, want %q", string(out), "ok")
 		}

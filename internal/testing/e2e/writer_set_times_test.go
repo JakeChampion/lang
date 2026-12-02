@@ -23,7 +23,8 @@ func writerSetTimesSource(dir string, closed bool) string {
 	} else {
 		shut = `w.close();`
 	}
-	return fmt.Sprintf(`function main(): i32 {
+	return fmt.Sprintf(`import "std/clock";
+function main(): i32 {
     match (open_writer(%[1]q)) {
       Err(_) => { return 1; },
       Ok(w) => {
@@ -53,7 +54,7 @@ func writerSetTimesSource(dir string, closed bool) string {
             if (s.atime != 1600000000i64 || s.atime_nsec != 11i64 || s.mtime != 1600000001i64 || s.mtime_nsec != 22i64) { return 15; }
           }
         }
-        // The kernel stamps UTIME_NOW from its coarse clock, which can lag now_ns(),
+        // The kernel stamps UTIME_NOW from its coarse clock, which can lag clock.unix_nanos(),
         // so the lower bound is a stamp of the same clock, read from the other file.
         match (set_file_times(%[1]q, 1, 2, 1, 2, 24)) { Err(_) => { return 19; }, Ok(_) => {} }
         let before = 0i64;
@@ -62,7 +63,7 @@ func writerSetTimesSource(dir string, closed bool) string {
           Ok(s) => { before = s.mtime * 1000000000i64 + s.mtime_nsec; }
         }
         match (w.set_times(1, 2, 1, 2, 24)) { Err(_) => { return 16; }, Ok(_) => {} }
-        let after: i64 = now_ns();
+        let after: i64 = clock.unix_nanos();
         match (w.stat()) {
           Err(_) => { return 17; },
           Ok(s) => {

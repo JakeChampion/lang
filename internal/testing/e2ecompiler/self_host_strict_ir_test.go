@@ -16,9 +16,9 @@ var strictIRCorpus = []struct {
 	want int
 }{
 	{"dyn-view-merged-past-its-source", `import "std/i32";
-trait Size { function size(self: Self): i32; }
+trait Size { function (self: Self) size(): i32; }
 struct P { a: str }
-impl Size for P { function size(self: P): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
+impl Size for P { function (self: P) size(): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
 function mk(n: i32): string {
     let s: string = "ab";
     let i: i32 = 0;
@@ -545,8 +545,8 @@ func TestSelfHostStrictIRNamesBailReason(t *testing.T) {
 	seen := map[string]string{}
 	for _, tc := range strictIRBailReasons {
 		t.Run(tc.name, func(t *testing.T) {
-			if out, err := nativeCheck(t, langBin, tc.src); err != nil {
-				t.Fatalf("the native compiler rejects this fixture, so its refusal says nothing about the typed lowering: %v\n%s", err, out)
+			if out, err := oracleCheck(t, langBin, tc.src); err != nil {
+				t.Fatalf("the oracle checker rejects this fixture, so its refusal says nothing about the typed lowering: %v\n%s", err, out)
 			}
 			_, diags, err := cli.tryEmit(t, "x86-64-linux", tc.src)
 			if code := strictExit(t, err); code != 3 {
@@ -568,7 +568,7 @@ func TestSelfHostStrictIRNamesBailReason(t *testing.T) {
 	}
 }
 
-func nativeCheck(t *testing.T, langBin, src string) ([]byte, error) {
+func oracleCheck(t *testing.T, langBin, src string) ([]byte, error) {
 	t.Helper()
 	f := filepath.Join(t.TempDir(), "fixture.fern")
 	if err := os.WriteFile(f, []byte(src), 0o644); err != nil {

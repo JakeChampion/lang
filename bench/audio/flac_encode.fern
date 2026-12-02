@@ -7,6 +7,7 @@ import "std/u32";
 import "std/result";
 import "std/string";
 import "std/bench";
+import "std/clock";
 
 function peak_rss(): i32 {
   let Ok(status) = read_file("/proc/self/status") else {
@@ -74,11 +75,11 @@ function main(): i32 {
   }
   let allocs = bench.alloc_count();
   let fresh = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let Ok((hash, total)) = run(input, format, rounds) else {
     return 5;
   };
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(allocs);
   let bytes = bench.fresh_bytes_after(fresh);
   print("wall_ns=" + elapsed.to_string());

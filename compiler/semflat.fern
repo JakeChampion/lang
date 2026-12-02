@@ -277,14 +277,14 @@ pub function retype(p: Plan, t: typeinfo.Type): typeinfo.Type {
     for x in tup.elements {
       elements = elements.append(retype(p, x));
     }
-    return typeinfo.TypeTuple { elements: elements };
+    return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: elements });
   }
   let at = flat_of(p, t);
   if (at < 0) {
     return t;
   }
   if let typeinfo.TypeArray(a) = t {
-    return typeinfo.TypeArray { elem: p.flats[at].slot, view: a.view };
+    return typeinfo.TypeArray(typeinfo.TypeArray { elem: p.flats[at].slot, view: a.view });
   }
   return t;
 }
@@ -309,7 +309,11 @@ function renamed(p: Plan, name: string, t: typeinfo.Type): string {
 struct Body { values: typeinfo.Type[], insts: ssa.SInst[], at: i32 }
 
 function put(own b: Body, kind: i32, result: i32, args: i32[], imm: i32, str: string): Body {
-  return Body { ...b, insts: b.insts.append(ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str }), at: result };
+  return keep(b, ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false });
+}
+
+function keep(own b: Body, ins: ssa.SInst): Body {
+  return Body { ...b, insts: b.insts.append(ins), at: ins.result };
 }
 
 // The result of the new instruction is the next value.
@@ -476,9 +480,6 @@ function parts_of(p: Plan, f: ssasem.Func, own b: Body): Split {
       whole = whole_use(whole, blk.term.cond);
     }
   }
-  for v in f.dbg_vals {
-    whole = whole_use(whole, v);
-  }
   let fields: i32[][] = [];
   for v in 0..n {
     let ids: i32[] = [];
@@ -635,7 +636,7 @@ function literal(own b: Body, fl: Flat, ins: ssa.SInst): Body {
 
 // A length is never negative, and an unsigned division by k is the shorter one.
 function length(own b: Body, fl: Flat, ins: ssa.SInst): Body {
-  let unsigned = typeinfo.TypeI32 { width: 32, unsigned: true, is_char: false, polymorphic: false };
+  let unsigned = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: true, is_char: false, polymorphic: false });
   b = def(b, ssasem.length(), ins.args, ins.imm, ins.str, typeinfo.t_i32());
   let words = b.at;
   b = def(b, ssasem.cast(), [words], 0, "", unsigned);
@@ -690,7 +691,7 @@ function range_concat(own b: Body, fl: Flat, ins: ssa.SInst): Body {
   let from = b.at;
   b = counted_slots(b, ins.args[3], k);
   let n = b.at;
-  return put(b, ins.kind_tag, ins.result, [ins.args[0], ins.args[1], from, n], ins.imm, ins.str);
+  return keep(b, ssa.SInst { ...ins, args: [ins.args[0], ins.args[1], from, n] });
 }
 
 function reserve(own b: Body, fl: Flat, ins: ssa.SInst): Body {
@@ -714,11 +715,11 @@ function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: s
     return put(b, ssa.COPY, ins.result, [parts.fields[ins.args[0]][ins.imm]], 0, "");
   }
   if (k == ssasem.call() && ins.result >= 0) {
-    return put(b, k, ins.result, ins.args, ins.imm, renamed(p, ins.str, f.values[ins.result]));
+    return keep(b, ssa.SInst { ...ins, str: renamed(p, ins.str, f.values[ins.result]) });
   }
   let base = ssasem.update_base(ins);
   if (base >= 0 && base < parts.fields.len() && parts.fields[base].len() > 0) {
-    return put(b, ins.kind_tag, ins.result, ins.args, 0, ins.str);
+    return keep(b, ssa.SInst { ...ins, imm: 0 });
   }
   if (k == ssasem.length() && ins.args.len() == 1) {
     let at = flat_of(p, f.values[ins.args[0]]);
@@ -751,7 +752,7 @@ function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: s
       }
     }
   }
-  return put(b, ins.kind_tag, ins.result, ins.args, ins.imm, ins.str);
+  return keep(b, ins);
 }
 
 pub struct Rewritten { f: ssasem.Func, changed: boolean }
@@ -790,5 +791,13 @@ pub function rewrite(p: Plan, f: ssasem.Func): Rewritten {
       calls = calls.append(r);
     }
   }
-  return Rewritten { f: ssasem.Func { ...f, values: values, params: params, result: retype(p, f.result), calls: calls, graph: ssa.SFunc { ...f.graph, nvals: values.len(), blocks: blocks }, source_positions: sourcepos.pad_values(f.source_positions, values.len()) }, changed: true };
+  let dbg_vals: i32[] = [];
+  let dbg_names: string[] = [];
+  for i in 0..f.dbg_vals.len() {
+    if (parts.fields[f.dbg_vals[i]].len() == 0) {
+      dbg_vals = dbg_vals.append(f.dbg_vals[i]);
+      dbg_names = dbg_names.append(f.dbg_names[i]);
+    }
+  }
+  return Rewritten { f: ssasem.Func { ...f, values: values, params: params, result: retype(p, f.result), calls: calls, dbg_vals: dbg_vals, dbg_names: dbg_names, graph: ssa.SFunc { ...f.graph, nvals: values.len(), blocks: blocks }, source_positions: sourcepos.pad_values(f.source_positions, values.len()) }, changed: true };
 }

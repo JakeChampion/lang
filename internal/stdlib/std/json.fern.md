@@ -2057,35 +2057,35 @@ pub function is_null(v: JsonValue): boolean {
 ```fern
 <<46 pub trait Json>>=
 pub trait Json {
-  function to_json(self: Self): string;
+  function (self: Self) to_json(): string;
 }
 
 impl Json for i32 {
-  function to_json(self: i32): string {
+  function (self: i32) to_json(): string {
     return self.to_string();
   }
 }
 
 impl Json for i64 {
-  function to_json(self: i64): string {
+  function (self: i64) to_json(): string {
     return self.to_string();
   }
 }
 
 impl Json for u32 {
-  function to_json(self: u32): string {
+  function (self: u32) to_json(): string {
     return self.to_string();
   }
 }
 
 impl Json for u64 {
-  function to_json(self: u64): string {
+  function (self: u64) to_json(): string {
     return self.to_string();
   }
 }
 
 impl Json for boolean {
-  function to_json(self: boolean): string {
+  function (self: boolean) to_json(): string {
     if (self) {
       return "true";
     }
@@ -2094,19 +2094,19 @@ impl Json for boolean {
 }
 
 impl Json for f64 {
-  function to_json(self: f64): string {
+  function (self: f64) to_json(): string {
     return self.to_string();
   }
 }
 
 impl Json for f32 {
-  function to_json(self: f32): string {
+  function (self: f32) to_json(): string {
     return self.to_string();
   }
 }
 
 impl Json for string {
-  function to_json(self: string): string {
+  function (self: string) to_json(): string {
     return "\"" + escape(self) + "\"";
   }
 }
@@ -2148,7 +2148,7 @@ An absent value encodes as JSON null. A present value uses the codec of its elem
 <<Optional JSON values>>=
 // An absent value maps to JSON null. Present values keep their own codec.
 impl[T: Json] Json for Option[T] {
-  function to_json(self: Option[T]): string {
+  function (self: Option[T]) to_json(): string {
     match (self) {
       Some(inner) => {
         return inner.to_json();
@@ -2688,7 +2688,7 @@ Two values are equal when they have the same kind and equal contents. Numbers co
 ```fern
 <<cmp impls>>=
 impl cmp.Eq for JsonValue {
-  function eq(self: JsonValue, other: JsonValue): boolean {
+  function (self: JsonValue) eq(other: JsonValue): boolean {
     match (self) {
       JNull => {
         return is_null(other);
@@ -2748,7 +2748,7 @@ impl cmp.Eq for JsonValue {
 }
 
 impl cmp.Eq for JsonObject {
-  function eq(self: JsonObject, other: JsonObject): boolean {
+  function (self: JsonObject) eq(other: JsonObject): boolean {
     if (self.len() != other.len()) {
       return false;
     }
@@ -2771,7 +2771,7 @@ impl cmp.Eq for JsonObject {
 }
 
 impl cmp.Hash for JsonValue {
-  function hash(self: JsonValue): i32 {
+  function (self: JsonValue) hash(): i32 {
     match (self) {
       JNull => {
         return 1;
@@ -2806,19 +2806,19 @@ impl cmp.Hash for JsonValue {
 
 // The sum does not depend on the order of the members, so equal objects give equal hashes.
 impl cmp.Hash for JsonObject {
-  function hash(self: JsonObject): i32 {
+  function (self: JsonObject) hash(): i32 {
     return self.fold(13, (h: i32, k: string, v: JsonValue) => h + (k.hash() * 31 + v.hash()));
   }
 }
 
 impl cmp.Display for JsonValue {
-  function to_string(self: JsonValue): string {
+  function (self: JsonValue) to_string(): string {
     return encode(self);
   }
 }
 
 impl cmp.Display for JsonObject {
-  function to_string(self: JsonObject): string {
+  function (self: JsonObject) to_string(): string {
     return encode(JObject(self));
   }
 }

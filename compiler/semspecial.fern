@@ -126,7 +126,7 @@ function unread_closures_dropped(g: ssa.SFunc, blocks: ssa.SBlock[]): ssa.SBlock
 struct Cloned { r: Round, at: i32, contract: ssasem.Contract }
 
 function refused(r: Round): Cloned {
-  return Cloned { r: r, at: -1, contract: ssasem.Contract { name: "", params: [], modes: [], result: typeinfo.TypeVoid { tag: 0 } } };
+  return Cloned { r: r, at: -1, contract: ssasem.Contract { name: "", params: [], modes: [], result: typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 }) } };
 }
 
 // The clone of callee with each parameter js[i] bound to targets[i], made
@@ -160,7 +160,7 @@ function clone_for(r: Round, callee: string, js: i32[], targets: string[], known
     made = bound(ssasem.Func { ...made, calls: ssasem.with_contract(made.calls, known[ssasem.find_contract_in(known, targets[i])]) }, js[i], targets[i]);
     i -= 1;
   }
-  let st: Specialized = Specialized {
+  let st = Specialized {
     funcs: r.st.funcs.append(made),
     names: r.st.names.append(name),
     modes: r.st.modes.append(without(r.st.modes[gi], js)),
@@ -195,7 +195,7 @@ function bound(g: ssasem.Func, j: i32, target: string): ssasem.Func {
     for ins in b.insts {
       let moved = ssasem.mapped_inst(map, ssa.SInst { ...ins, result: ssasem.mapped(map, ins.result) });
       if (ins.kind_tag == ssasem.param() && ins.imm == j) {
-        rest = [ssa.SInst { ir_kind: 0, kind_tag: ssasem.closure_new(), result: last, args: [], imm: 0, str: target }].concat(rest);
+        rest = [ssa.SInst { ir_kind: 0, kind_tag: ssasem.closure_new(), result: last, args: [], imm: 0, str: target, counted: false }].concat(rest);
       } else if (ins.kind_tag == ssasem.param()) {
         params = params.append(ssa.SInst { ...moved, imm: moved.result });
       } else {

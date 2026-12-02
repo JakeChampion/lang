@@ -9,10 +9,12 @@
 
 
 
+import "std/clock";
+
 function main(): i32 {
-    let a: i64 = monotonic_ns();
-    sleep_ms(1);
-    let b: i64 = monotonic_ns();
+    let a: i64 = clock.monotonic_nanos();
+    clock.sleep_millis(1);
+    let b: i64 = clock.monotonic_nanos();
     if (b >= a) { return 7; }
     return 1;
 }

@@ -32,7 +32,7 @@ runs:
         set -euo pipefail
         work="$(mktemp -d)"
         cd "$work"
-        curl -fsSLO "https://ftp.gnu.org/gnu/diffutils/diffutils-$VER.tar.xz"
+        curl -fsSLO --connect-timeout 30 --max-time 600 --retry 3 --retry-all-errors "https://ftp.gnu.org/gnu/diffutils/diffutils-$VER.tar.xz"
         tar xf "diffutils-$VER.tar.xz"
         cd "diffutils-$VER"
         ./configure --quiet --disable-nls --prefix="$HOME/gnu-diffutils"

@@ -1,6 +1,7 @@
 import "./ast";
 import "./util";
 import "./parser";
+import "./astbuild";
 import "./decltypes";
 import "./astwalk";
 import "./platforms";
@@ -379,7 +380,7 @@ pub function with_handler_main(entry: parser.Module, target: string): parser.Mod
       return entry;
     }
   }
-  let port: ast.Expr = ast.ExprCall { callee: serve_ref(qual, "__port_from_env"), args: [ast.ExprString { value: "PORT", line: 0, col: 0 }, parser.e_number("8080", "", false)], line: 0, col: 0, type_args: [], ty: "" };
+  let port: ast.Expr = ast.ExprCall { callee: serve_ref(qual, "__port_from_env"), args: [ast.ExprString { value: "PORT", line: 0, col: 0 }, astbuild.e_number("8080", "", false)], line: 0, col: 0, type_args: [], ty: "" };
   let handle: ast.Expr = ast.ExprIdent { name: "handle", line: 0, col: 0, ty: "", builtin: false };
   let init_call: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: "init", line: 0, col: 0, ty: "", builtin: false }, args: init_args, line: 0, col: 0, type_args: [], ty: "" };
   let hook: ast.Expr = ast.ExprIdent { name: "shutdown", line: 0, col: 0, ty: "", builtin: false };
@@ -387,13 +388,13 @@ pub function with_handler_main(entry: parser.Module, target: string): parser.Mod
   let opts: ast.Expr = ast.ExprCall { callee: serve_ref(qual, "config"), args: [], line: 0, col: 0, type_args: [], ty: "" };
   let state: ast.Expr = init_call;
   if (init_kind == 3) {
-    body = body.append(ast.StmtVar { decl_id: 0, name: "", type_name: "", init: init_call, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.tuple_destr(["__fern_opts", "__fern_state"]), header: false });
+    body = body.append(ast.StmtVar(ast.StmtVar { decl_id: 0, name: "", type_name: "", init: init_call, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.tuple_destr(["__fern_opts", "__fern_state"]), header: false }));
     opts = ast.ExprIdent { name: "__fern_opts", line: 0, col: 0, ty: "", builtin: false };
     state = ast.ExprIdent { name: "__fern_state", line: 0, col: 0, ty: "", builtin: false };
   } else if (init_kind == 2) {
     opts = init_call;
   } else if (init_index.is_some() && init_kind == 0) {
-    body = body.append(ast.StmtExpr { value: init_call, line: 0, op: "" });
+    body = body.append(ast.StmtExpr(ast.StmtExpr { value: init_call, line: 0, op: "" }));
   }
   let supervised = target.len() == 0 || platforms.has_capability(target, "proc");
   let entry_name = "run";
@@ -411,8 +412,8 @@ pub function with_handler_main(entry: parser.Module, target: string): parser.Mod
   }
   let serve: ast.Expr = ast.ExprCall { callee: serve_ref(qual, entry_name), args: args, line: 0, col: 0, type_args: [], ty: "" };
   let status: ast.Expr = ast.ExprCall { callee: serve_ref(qual, "exit_code"), args: [serve], line: 0, col: 0, type_args: [], ty: "" };
-  body = body.append(ast.StmtReturn { value: status, line: 0, col: 0 });
-  let main: parser.FuncDecl = parser.FuncDecl {
+  body = body.append(ast.StmtReturn(ast.StmtReturn { value: status, line: 0, col: 0 }));
+  let main = ast.FuncDecl {
     bound_modules: [], is_unsafe: false,
     stdlib: "", no_inline: false, always_inline: false,
     name: "main", receiver_name: "", receiver_type: "", receiver_own: false, type_params: [],
@@ -470,11 +471,11 @@ pub function with_result_handler(entry: parser.Module, error_pfx: string, http_p
     adapter = mangled_name(http_pfx, adapter);
   }
   let call: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: adapter, line: 0, col: 0, ty: "", builtin: false }, args: adapter_args, line: 0, col: 0, type_args: [], ty: "" };
-  let wrapper = parser.FuncDecl { ...handle, name: "handle", ret_type: ret, body: [ast.StmtReturn { value: call, line: 0, col: 0 }], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, ret_fn_ret: "", ret_fn_param_types: [] };
-  let funcs: parser.FuncDecl[] = [];
+  let wrapper = ast.FuncDecl { ...handle, name: "handle", ret_type: ret, body: [ast.StmtReturn(ast.StmtReturn { value: call, line: 0, col: 0 })], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, ret_fn_ret: "", ret_fn_param_types: [] };
+  let funcs: ast.FuncDecl[] = [];
   for i in 0..entry.funcs.len() {
     if (i == hi) {
-      funcs = funcs.append(parser.FuncDecl { ...handle, name: "__fern_handle_result" });
+      funcs = funcs.append(ast.FuncDecl { ...handle, name: "__fern_handle_result" });
     } else {
       funcs = funcs.append(entry.funcs[i]);
     }
@@ -608,7 +609,7 @@ function module_ids(imports: LoadedModule[]): string[] {
 
 // A callback names a function of its own module, so the target is mangled
 // with the declaration.
-function callback_target(fd: parser.FuncDecl, ctx: RewriteCtx): string {
+function callback_target(fd: ast.FuncDecl, ctx: RewriteCtx): string {
   if (fd.import_iface == parser.CALLBACK_IFACE) {
     return mangle_bare(fd.import_wit, ctx);
   }
@@ -806,10 +807,10 @@ function rewrite_pattern(p: ast.Pattern, ctx: RewriteCtx): ast.Pattern {
       if (pv.has_lit_cond) {
         cond = rewrite_expr(cond, ctx);
       }
-      return ast.PatVariant { ...pv, type_name: rewrite_variant_name(pv.type_name, ctx), nested: nested, tup_pats: tuple_patterns, lit_cond: cond };
+      return ast.PatVariant(ast.PatVariant { ...pv, type_name: rewrite_variant_name(pv.type_name, ctx), nested: nested, tup_pats: tuple_patterns, lit_cond: cond });
     },
     ast.PatLiteral(lp) => {
-      return ast.PatLiteral { ...lp, lit: rewrite_expr(lp.lit, ctx), range_hi: rewrite_expr(lp.range_hi, ctx) };
+      return ast.PatLiteral(ast.PatLiteral { ...lp, lit: rewrite_expr(lp.lit, ctx), range_hi: rewrite_expr(lp.range_hi, ctx) });
     },
     _ => {
       return p;
@@ -995,7 +996,7 @@ function rewrite_destr(d: ast.Destr, ctx: RewriteCtx): ast.Destr {
 function rewrite_stmt(st: ast.Stmt, ctx: RewriteCtx): ast.Stmt {
   match (st) {
     ast.StmtVar(v) => {
-      return ast.StmtVar {
+      return ast.StmtVar(ast.StmtVar {
         decl_id: v.decl_id,
         name: v.name,
         type_name: rewrite_type_name(v.type_name, ctx),
@@ -1005,32 +1006,32 @@ function rewrite_stmt(st: ast.Stmt, ctx: RewriteCtx): ast.Stmt {
         fn_param_types: rewrite_type_name_list(v.fn_param_types, ctx),
         destr: rewrite_destr(v.destr, ctx),
         header: v.header,
-      };
+      });
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn { value: rewrite_expr(r.value, ctx), line: r.line, col: r.col };
+      return ast.StmtReturn(ast.StmtReturn { value: rewrite_expr(r.value, ctx), line: r.line, col: r.col });
     },
     ast.StmtExpr(x) => {
-      return ast.StmtExpr { ...x, value: rewrite_expr(x.value, ctx) };
+      return ast.StmtExpr(ast.StmtExpr { ...x, value: rewrite_expr(x.value, ctx) });
     },
     ast.StmtAssign(a) => {
-      return ast.StmtAssign { ...a, value: rewrite_expr(a.value, ctx) };
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: rewrite_expr(a.value, ctx) });
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf {
+      return ast.StmtIf(ast.StmtIf {
         ...f,
         cond: rewrite_expr(f.cond, ctx),
         then_body: rewrite_block(f.then_body, ctx),
         else_body: rewrite_block(f.else_body, ctx),
         sugar: rewrite_match_sugar(f.sugar, ctx),
-      };
+      });
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { cond: rewrite_expr(w.cond, ctx), body: rewrite_block(w.body, ctx), label: w.label, line: w.line, is_loop: w.is_loop };
+      return ast.StmtWhile(ast.StmtWhile { cond: rewrite_expr(w.cond, ctx), body: rewrite_block(w.body, ctx), label: w.label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtFor(f) => {
       let loop_locals = ctx.locals;
-      return ast.StmtFor {
+      return ast.StmtFor(ast.StmtFor {
         decl_id: f.decl_id,
         var_name: f.var_name,
         iter: rewrite_expr(f.iter, ctx),
@@ -1039,13 +1040,13 @@ function rewrite_stmt(st: ast.Stmt, ctx: RewriteCtx): ast.Stmt {
         line: f.line,
         col: f.col,
         destr: f.destr,
-      };
+      });
     },
     ast.StmtMatch(m) => {
-      return ast.StmtMatch { ...m, scrutinee: rewrite_expr(m.scrutinee, ctx), arms: rewrite_match_arms(m.arms, ctx), sugar: rewrite_match_arms(m.sugar, ctx) };
+      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rewrite_expr(m.scrutinee, ctx), arms: rewrite_match_arms(m.arms, ctx), sugar: rewrite_match_arms(m.sugar, ctx) });
     },
     ast.StmtDefer(d) => {
-      return ast.StmtDefer { action: rewrite_stmt(d.action, ctx), on_error: d.on_error, line: d.line };
+      return ast.StmtDefer(ast.StmtDefer { action: rewrite_stmt(d.action, ctx), on_error: d.on_error, line: d.line });
     },
     _ => {
       return st;
@@ -1176,10 +1177,10 @@ function canon_dyn(set: string, ctx: RewriteCtx): string {
   return out;
 }
 
-function rewrite_struct_fields(fields: parser.StructFieldDecl[], ctx: RewriteCtx): parser.StructFieldDecl[] {
-  let out: parser.StructFieldDecl[] = [];
+function rewrite_struct_fields(fields: ast.StructFieldDecl[], ctx: RewriteCtx): ast.StructFieldDecl[] {
+  let out: ast.StructFieldDecl[] = [];
   for i in 0..fields.len() {
-    out = out.append(parser.StructFieldDecl {
+    out = out.append(ast.StructFieldDecl {
       ...fields[i],
       type_name: rewrite_type_name(fields[i].type_name, ctx),
       fn_ret: rewrite_type_name(fields[i].fn_ret, ctx),
@@ -1189,7 +1190,7 @@ function rewrite_struct_fields(fields: parser.StructFieldDecl[], ctx: RewriteCtx
   return out;
 }
 
-function param_names(fd: parser.FuncDecl): string[] {
+function param_names(fd: ast.FuncDecl): string[] {
   let out: string[] = [];
   if (fd.receiver_name.len() > 0) {
     out = out.append(fd.receiver_name);
@@ -1201,7 +1202,7 @@ function param_names(fd: parser.FuncDecl): string[] {
 }
 
 function rewrite_module_bodies(mod: parser.Module, ctx: RewriteCtx): parser.Module {
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for i in 0..mod.funcs.len() {
     let fd = mod.funcs[i];
     let tctx = with_type_params(ctx, fd.all_type_params);
@@ -1218,11 +1219,11 @@ function rewrite_module_bodies(mod: parser.Module, ctx: RewriteCtx): parser.Modu
         bound_modules = bound_modules.append(module);
       }
     }
-    funcs = funcs.append(parser.FuncDecl { ...fd, name: new_name, import_wit: callback_target(fd, ctx), receiver_type: rewrite_type_name(fd.receiver_type, tctx), params: rewrite_params(fd.params, bctx), ret_type: rewrite_type_name(fd.ret_type, tctx), ret_fn_ret: rewrite_type_name(fd.ret_fn_ret, tctx), ret_fn_param_types: rewrite_type_name_list(fd.ret_fn_param_types, tctx), body: rewrite_block(fd.body, bctx), module: ctx.prefix, bound_modules: bound_modules });
+    funcs = funcs.append(ast.FuncDecl { ...fd, name: new_name, import_wit: callback_target(fd, ctx), receiver_type: rewrite_type_name(fd.receiver_type, tctx), params: rewrite_params(fd.params, bctx), ret_type: rewrite_type_name(fd.ret_type, tctx), ret_fn_ret: rewrite_type_name(fd.ret_fn_ret, tctx), ret_fn_param_types: rewrite_type_name_list(fd.ret_fn_param_types, tctx), body: rewrite_block(fd.body, bctx), module: ctx.prefix, bound_modules: bound_modules });
   }
-  let structs: parser.StructDecl[] = [];
+  let structs: ast.StructDecl[] = [];
   for j in 0..mod.structs.len() {
-    structs = structs.append(parser.StructDecl {
+    structs = structs.append(ast.StructDecl {
       name: mangle_bare(mod.structs[j].name, ctx),
       fields: rewrite_struct_fields(mod.structs[j].fields, with_type_params(ctx, mod.structs[j].type_params)),
       type_params: mod.structs[j].type_params, const_params: mod.structs[j].const_params,
@@ -1299,11 +1300,11 @@ function mangle_trait_reqs(reqs: parser.TraitReq[], ctx: RewriteCtx): parser.Tra
   return out;
 }
 
-function mangle_sigs(sigs: parser.FuncDecl[], ctx: RewriteCtx): parser.FuncDecl[] {
-  let out: parser.FuncDecl[] = [];
+function mangle_sigs(sigs: ast.FuncDecl[], ctx: RewriteCtx): ast.FuncDecl[] {
+  let out: ast.FuncDecl[] = [];
   for fd in sigs {
     let tctx = with_type_params(ctx, fd.all_type_params);
-    out = out.append(parser.FuncDecl { ...fd, params: rewrite_params(fd.params, tctx), ret_type: rewrite_type_name(fd.ret_type, tctx), ret_fn_ret: rewrite_type_name(fd.ret_fn_ret, tctx), ret_fn_param_types: rewrite_type_name_list(fd.ret_fn_param_types, tctx) });
+    out = out.append(ast.FuncDecl { ...fd, params: rewrite_params(fd.params, tctx), ret_type: rewrite_type_name(fd.ret_type, tctx), ret_fn_ret: rewrite_type_name(fd.ret_fn_ret, tctx), ret_fn_param_types: rewrite_type_name_list(fd.ret_fn_param_types, tctx) });
   }
   return out;
 }
@@ -1358,6 +1359,7 @@ function mangle_enum_decls(enums: parser.EnumDecl[], ctx: RewriteCtx): parser.En
       is_package: e.is_package, module: ctx.prefix,
       instance: rewrite_type_name(e.instance, with_type_params(ctx, e.type_params)),
       visible_from: e.visible_from,
+      from_union: e.from_union,
     });
   }
   return out;
@@ -1489,7 +1491,7 @@ function variant_names(mod: parser.Module): string[] {
   return names;
 }
 
-struct TraitDefaultIn { key: string, params: string[], consts: string[], method: parser.FuncDecl }
+struct TraitDefaultIn { key: string, params: string[], consts: string[], method: ast.FuncDecl }
 
 function module_trait_defaults(mod: parser.Module, ctx: RewriteCtx, acc: TraitDefaultIn[]): TraitDefaultIn[] {
   for td in mod.trait_decls {
@@ -1497,7 +1499,7 @@ function module_trait_defaults(mod: parser.Module, ctx: RewriteCtx, acc: TraitDe
       if (m.body.len() > 0) {
         let tctx = with_type_params(with_type_params(ctx, td.type_params), m.all_type_params);
         let bctx = RewriteCtx { ...tctx, locals: util.name_index(param_names(m)) };
-        let rm = parser.FuncDecl { ...m, params: rewrite_params(m.params, bctx), ret_type: rewrite_type_name(m.ret_type, tctx), ret_fn_ret: rewrite_type_name(m.ret_fn_ret, tctx), ret_fn_param_types: rewrite_type_name_list(m.ret_fn_param_types, tctx), body: rewrite_block(m.body, bctx), module: ctx.prefix };
+        let rm = ast.FuncDecl { ...m, params: rewrite_params(m.params, bctx), ret_type: rewrite_type_name(m.ret_type, tctx), ret_fn_ret: rewrite_type_name(m.ret_fn_ret, tctx), ret_fn_param_types: rewrite_type_name_list(m.ret_fn_param_types, tctx), body: rewrite_block(m.body, bctx), module: ctx.prefix };
         acc = acc.append(TraitDefaultIn { key: ctx.prefix + "." + td.name, params: td.type_params, consts: td.const_params, method: rm });
       }
     }
@@ -1512,7 +1514,7 @@ function inherit_trait_defaults(mod: parser.Module, own: string, defaults: Trait
       let key = parser.impl_trait_key(im);
       for d in defaults {
         if (d.key == key && util.index_of_str(im.method_names, d.method.name) < 0) {
-          funcs = funcs.append(parser.FuncDecl { ...parser.inherit_default(d.method, d.params, d.consts, im), module: d.method.module, impl_trait: im.trait_name });
+          funcs = funcs.append(ast.FuncDecl { ...parser.inherit_default(d.method, d.params, d.consts, im), module: d.method.module, impl_trait: im.trait_name });
         }
       }
     }
@@ -1555,7 +1557,7 @@ pub function modules(loaded: LoadedModule[]): parser.Module[] {
 struct MethodDedup { mod: parser.Module, keys: string[] }
 
 function disambiguate_methods(mod: parser.Module, ns: string, claimed: string[]): MethodDedup {
-  let out: parser.FuncDecl[] = [];
+  let out: ast.FuncDecl[] = [];
   let added: string[] = [];
   let i = 0;
   while (i < mod.funcs.len()) {
@@ -1586,7 +1588,7 @@ function disambiguate_methods(mod: parser.Module, ns: string, claimed: string[])
       continue;
     }
     added = added.append(rkey);
-    out = out.append(parser.FuncDecl { ...fd, name: renamed });
+    out = out.append(ast.FuncDecl { ...fd, name: renamed });
     i += 1;
   }
   let keys = claimed;
@@ -1669,8 +1671,8 @@ pub function bundle(entry0: parser.Module, imports0: LoadedModule[], target: str
 
 pub function bundle_with_prefixes(entry0: parser.Module, imports0: LoadedModule[], target: string, pfxs: string[]): parser.Module {
   let (entry, imports) = desugar_imported_trait_params(with_handler_main(entry0, target), imports0);
-  let funcs: parser.FuncDecl[] = [];
-  let structs: parser.StructDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
+  let structs: ast.StructDecl[] = [];
   let aliases: parser.TypeAlias[] = [];
   let enums: parser.EnumDecl[] = [];
   let resources: parser.ResourceDecl[] = [];
@@ -1765,7 +1767,7 @@ pub function bundle_with_prefixes(entry0: parser.Module, imports0: LoadedModule[
       cmi += 1;
     }
   }
-  let merged: parser.Module = parser.Module {
+  let merged = parser.Module {
     funcs: funcs,
     structs: structs,
     aliases: aliases,
@@ -1795,7 +1797,7 @@ function mangled_substituted_consts(imports: LoadedModule[], pfxs: string[], ent
   return util.append_all(out, entry.substituted_consts);
 }
 
-function merged_const_table(funcs: parser.FuncDecl[], inferred: string[]): parser.ConstTable {
+function merged_const_table(funcs: ast.FuncDecl[], inferred: string[]): parser.ConstTable {
   let nothing: string[] = [];
   return parser.inferred_const_table(funcs, inferred, parser.ConstTable { names: nothing, values: [] });
 }
@@ -1932,7 +1934,7 @@ pub function bundle_per_module(entry0: parser.Module, imports0: LoadedModule[], 
   let graph = import_graph(imports, ids, pfxs);
   let inferred = mangled_substituted_consts(imports, pfxs, entry);
   let mods: parser.Module[] = [];
-  let all_funcs: parser.FuncDecl[] = [];
+  let all_funcs: ast.FuncDecl[] = [];
   let paths = method_paths(imports, pfxs);
   let renamed = rename_imports(entry, imports, ids, pfxs, graph, ivar_names, ivar_mangled, rx, paths);
   let mclaims: string[] = [];

@@ -1222,13 +1222,13 @@ Two arrays are equal when they have the same shape and the same elements in row-
 ```fern
 <<22 cmp impls>>=
 impl[T: cmp.Eq] cmp.Eq for NdArray[T] {
-  function eq(self: NdArray[T], other: NdArray[T]): boolean {
+  function (self: NdArray[T]) eq(other: NdArray[T]): boolean {
     return self.shape == other.shape && self.to_flat() == other.to_flat();
   }
 }
 
 impl[T: cmp.Hash] cmp.Hash for NdArray[T] {
-  function hash(self: NdArray[T]): i32 {
+  function (self: NdArray[T]) hash(): i32 {
     let h = 17;
     let k = 0;
     while (k < self.shape.len()) {
@@ -1241,7 +1241,7 @@ impl[T: cmp.Hash] cmp.Hash for NdArray[T] {
 
 // The text nests one bracket pair for each axis, so a 2 by 2 array gives [[1, 2], [3, 4]].
 impl[T: cmp.Display] cmp.Display for NdArray[T] {
-  function to_string(self: NdArray[T]): string {
+  function (self: NdArray[T]) to_string(): string {
     return display_axis(self.to_flat(), self.shape, 0, 0);
   }
 }

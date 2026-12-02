@@ -74,35 +74,35 @@ import "core/ops";
 ```fern
 <<3 pub trait Iterator[T]>>=
 pub trait Iterator[T] {
-  function next(self: Self): Option[(T, Self)];
+  function (self: Self) next(): Option[(T, Self)];
 
-  function map[U](self: Self, f: (T) => U): Mapped[Self, T, U] {
+  function (self: Self) map[U](f: (T) => U): Mapped[Self, T, U] {
     return Mapped { it: self, f: f };
   }
-  function filter(self: Self, keep: (T) => boolean): Filtered[Self, T] {
+  function (self: Self) filter(keep: (T) => boolean): Filtered[Self, T] {
     return Filtered { it: self, keep: keep };
   }
-  function take(self: Self, n: i32): Taken[Self, T] {
+  function (self: Self) take(n: i32): Taken[Self, T] {
     return Taken[Self, T] { it: self, left: n };
   }
-  function skip(self: Self, n: i32): Skipped[Self, T] {
+  function (self: Self) skip(n: i32): Skipped[Self, T] {
     return Skipped[Self, T] { it: self, left: n };
   }
-  function step_by(self: Self, n: i32): Stepped[Self, T] {
+  function (self: Self) step_by(n: i32): Stepped[Self, T] {
     return Stepped[Self, T] { it: self, step: n, first: true };
   }
-  function flat_map[U](self: Self, f: (T) => U[]): FlatMapped[Self, T, U] {
+  function (self: Self) flat_map[U](f: (T) => U[]): FlatMapped[Self, T, U] {
     let none: U[] = [];
     return FlatMapped[Self, T, U] { it: self, f: f, ys: none, at: 0 };
   }
-  function enumerate(self: Self): Enumerated[Self, T] {
+  function (self: Self) enumerate(): Enumerated[Self, T] {
     return Enumerated[Self, T] { it: self, at: 0 };
   }
-  function zip[U, J: Iterator[U]](self: Self, other: J): Zipped[Self, T, J, U] {
+  function (self: Self) zip[U, J: Iterator[U]](other: J): Zipped[Self, T, J, U] {
     return Zipped[Self, T, J, U] { a: self, b: other };
   }
 
-  function fold[A](self: Self, init: A, f: (A, T) => A): A {
+  function (self: Self) fold[A](init: A, f: (A, T) => A): A {
     let acc = init;
     let cur = self;
     let go = true;
@@ -119,10 +119,10 @@ pub trait Iterator[T] {
     }
     return acc;
   }
-  function len(self: Self): i32 {
+  function (self: Self) len(): i32 {
     return self.fold(0, (n: i32, v: T): i32 => n + 1);
   }
-  function collect(self: Self): T[] {
+  function (self: Self) collect(): T[] {
     let out: T[] = [];
     let cur = self;
     let go = true;
@@ -139,7 +139,7 @@ pub trait Iterator[T] {
     }
     return out;
   }
-  function find(self: Self, pred: (T) => boolean): Option[T] {
+  function (self: Self) find(pred: (T) => boolean): Option[T] {
     let cur = self;
     let go = true;
     while (go) {
@@ -157,7 +157,7 @@ pub trait Iterator[T] {
     }
     return None;
   }
-  function any(self: Self, pred: (T) => boolean): boolean {
+  function (self: Self) any(pred: (T) => boolean): boolean {
     match (self.find(pred)) {
       Some(_) => {
         return true;
@@ -167,7 +167,7 @@ pub trait Iterator[T] {
       }
     }
   }
-  function all(self: Self, pred: (T) => boolean): boolean {
+  function (self: Self) all(pred: (T) => boolean): boolean {
     match (self.find((v: T): boolean => !pred(v))) {
       Some(_) => {
         return false;
@@ -182,7 +182,7 @@ pub trait Iterator[T] {
 pub struct Mapped[I, T, U] { it: I, f: (T) => U }
 
 impl[I: Iterator[T], T, U] Iterator[U] for Mapped[I, T, U] {
-  function next(self: Mapped[I, T, U]): Option[(U, Mapped[I, T, U])] {
+  function (self: Mapped[I, T, U]) next(): Option[(U, Mapped[I, T, U])] {
     match (self.it.next()) {
       Some(t) => {
         return Some((self.f(t.0), Mapped { it: t.1, f: self.f }));
@@ -202,7 +202,7 @@ pub struct Filtered[I, T] { it: I, keep: (T) => boolean }
 ```fern
 <<4 impl[I: Iterator[T], T] Iterator[T] for Filtered[I, T]>>=
 impl[I: Iterator[T], T] Iterator[T] for Filtered[I, T] {
-  function next(self: Filtered[I, T]): Option[(T, Filtered[I, T])] {
+  function (self: Filtered[I, T]) next(): Option[(T, Filtered[I, T])] {
     let cur = self.it;
     while (true) {
       match (cur.next()) {
@@ -223,7 +223,7 @@ impl[I: Iterator[T], T] Iterator[T] for Filtered[I, T] {
 pub struct Taken[I, T] { it: I, left: i32 }
 
 impl[I: Iterator[T], T] Iterator[T] for Taken[I, T] {
-  function next(self: Taken[I, T]): Option[(T, Taken[I, T])] {
+  function (self: Taken[I, T]) next(): Option[(T, Taken[I, T])] {
     if (self.left <= 0) {
       return None;
     }
@@ -241,7 +241,7 @@ impl[I: Iterator[T], T] Iterator[T] for Taken[I, T] {
 pub struct Skipped[I, T] { it: I, left: i32 }
 
 impl[I: Iterator[T], T] Iterator[T] for Skipped[I, T] {
-  function next(self: Skipped[I, T]): Option[(T, Skipped[I, T])] {
+  function (self: Skipped[I, T]) next(): Option[(T, Skipped[I, T])] {
     let cur = self.it;
     let left = self.left;
     while (true) {
@@ -265,7 +265,7 @@ impl[I: Iterator[T], T] Iterator[T] for Skipped[I, T] {
 pub struct Stepped[I, T] { it: I, step: i32, first: boolean }
 
 impl[I: Iterator[T], T] Iterator[T] for Stepped[I, T] {
-  function next(self: Stepped[I, T]): Option[(T, Stepped[I, T])] {
+  function (self: Stepped[I, T]) next(): Option[(T, Stepped[I, T])] {
     if (self.step <= 0) {
       return None;
     }
@@ -296,7 +296,7 @@ impl[I: Iterator[T], T] Iterator[T] for Stepped[I, T] {
 pub struct FlatMapped[I, T, U] { it: I, f: (T) => U[], ys: U[], at: i32 }
 
 impl[I: Iterator[T], T, U] Iterator[U] for FlatMapped[I, T, U] {
-  function next(self: FlatMapped[I, T, U]): Option[(U, FlatMapped[I, T, U])] {
+  function (self: FlatMapped[I, T, U]) next(): Option[(U, FlatMapped[I, T, U])] {
     let cur = self.it;
     let ys = self.ys;
     let at = self.at;
@@ -319,7 +319,7 @@ impl[I: Iterator[T], T, U] Iterator[U] for FlatMapped[I, T, U] {
 pub struct Enumerated[I, T] { it: I, at: i32 }
 
 impl[I: Iterator[T], T] Iterator[(i32, T)] for Enumerated[I, T] {
-  function next(self: Enumerated[I, T]): Option[((i32, T), Enumerated[I, T])] {
+  function (self: Enumerated[I, T]) next(): Option[((i32, T), Enumerated[I, T])] {
     match (self.it.next()) {
       Some(t) => {
         return Some(((self.at, t.0), Enumerated[I, T] { it: t.1, at: self.at + 1 }));
@@ -334,7 +334,7 @@ impl[I: Iterator[T], T] Iterator[(i32, T)] for Enumerated[I, T] {
 pub struct Zipped[I, T, J, U] { a: I, b: J }
 
 impl[I: Iterator[T], T, J: Iterator[U], U] Iterator[(T, U)] for Zipped[I, T, J, U] {
-  function next(self: Zipped[I, T, J, U]): Option[((T, U), Zipped[I, T, J, U])] {
+  function (self: Zipped[I, T, J, U]) next(): Option[((T, U), Zipped[I, T, J, U])] {
     match (self.a.next()) {
       Some(x) => {
         match (self.b.next()) {
@@ -374,7 +374,7 @@ pub function range_incl(lo: i32, hi: i32): Range {
 ```fern
 <<6 impl Iterator[i32] for Range>>=
 impl Iterator[i32] for Range {
-  function next(self: Range): Option[(i32, Range)] {
+  function (self: Range) next(): Option[(i32, Range)] {
     if (self.lo >= self.hi) {
       return None;
     }
@@ -399,7 +399,7 @@ pub function of[T](xs: T[]): ArrayIter[T] {
 ```fern
 <<8 impl[T] Iterator[T] for ArrayIter[T]>>=
 impl[T] Iterator[T] for ArrayIter[T] {
-  function next(self: ArrayIter[T]): Option[(T, ArrayIter[T])] {
+  function (self: ArrayIter[T]) next(): Option[(T, ArrayIter[T])] {
     if (self.idx >= self.xs.len()) {
       return None;
     }

@@ -79,7 +79,7 @@ function instances(target: string): void {
 }
 
 function methods(target: string): void {
-  let source = "struct Token { n: i32 } struct Other { n: i64 } trait Drop { function drop(self: Self): void; } impl Drop for Token { function drop(self: Self): void {} } impl Drop for Other { function drop(self: Self): void {} } function main(): i32 { let a = Token { n: 1 }; let b = Other { n: 2i64 }; return a.n + (b.n as i32); }";
+  let source = "struct Token { n: i32 } struct Other { n: i64 } trait Drop { function (self: Self) drop(): void; } impl Drop for Token { function (self: Self) drop(): void {} } impl Drop for Other { function (self: Self) drop(): void {} } function main(): i32 { let a = Token { n: 1 }; let b = Other { n: 2i64 }; return a.n + (b.n as i32); }";
   let sub = selected(source, target);
   require(sub.physical_origins.producers[0].finalizers.len() == 2, 163);
   let count = 0;

@@ -1086,8 +1086,13 @@ function rc_carried_checks(): i32 {
   if (!counts_kept(carried(hold_gate(1), dec_exit))) {
     return 67;
   }
-  if (!counts_kept(carried(keep_gate(1, 7), []))) {
-    return 68;
+  let inner_block: ir.Op[] = [ir.op_block(0), ir.op_const_i32(1), ir.op_brif(0), ir.op_br(0), ir.op_end()];
+  let inner_loop: ir.Op[] = [ir.op_loop(0), ir.op_const_i32(0), ir.op_brif(0), ir.op_end()];
+  let no_span: ir.Op[] = [];
+  for span in [no_span, inner_block, inner_loop] {
+    if (!counts_kept(carried(insert_ops(keep_gate(1, 7), 9, span), []))) {
+      return 68;
+    }
   }
   let in_keep = insert_ops(keep_gate(1, 7), 9, count_call(1, "__fern_rc_inc"));
   if (!counts_changed(carried(in_keep, []))) {
@@ -1099,6 +1104,10 @@ function rc_carried_checks(): i32 {
   let one_arm = concat_ops([ir.op_const_i32(1), ir.op_if(0)], hold_gate(1));
   one_arm = concat_ops(one_arm, [ir.op_end()]);
   if (!rc_only_skip(carried(one_arm, []), "a path to the carried reuse has no uniqueness gate")) {
+    return 54;
+  }
+  let leaves = concat_ops([ir.op_block(0)], insert_ops(keep_gate(1, 7), 9, [ir.op_const_i32(1), ir.op_brif(0)]));
+  if (!rc_only_skip(carried(concat_ops(leaves, [ir.op_end()]), []), "a path to the carried reuse has no uniqueness gate")) {
     return 54;
   }
   if (!rc_only_skip(carried(hold_gate(2), []), "a path to the carried reuse has no uniqueness gate")) {

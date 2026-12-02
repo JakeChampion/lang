@@ -88,7 +88,7 @@ const constInLambdaProbe = `import "./ast";
 import "./lexer";
 import "./parser";
 
-function lambda_value(fd: parser.FuncDecl): ast.Expr {
+function lambda_value(fd: ast.FuncDecl): ast.Expr {
   if let ast.StmtVar(v) = fd.body[0] {
     if let ast.ExprLambda(lm) = v.init {
       if let ast.StmtReturn(r) = lm.body[0] {
