@@ -261,6 +261,26 @@ function binary_log(ctx: Ctx, name: string, at: i32): void {
   logs.debug(p.log, module, logs.source("grep-printer-0.2.1", file), line, f"ignoring {name}: found binary data at offset {at}");
 }
 
+// Binary detection bans a literal NUL in a parsed regex. The upstream
+// fixed-string shortcut bypasses this check. An alternation of characters
+// can also become a class before the check, so leave alternatives to the
+// matcher until it can distinguish those classes from literal branches.
+function bans_pattern_nul(o: flags.Options, terminators: u8[]): boolean {
+  if (o.binary == 2 || o.eol == "\x00" || o.patterns.len() != 1) {
+    return false;
+  }
+  let pat = o.patterns[0];
+  if (!o.has(flags.FIXED) && pat.contains("|")) {
+    return false;
+  }
+  for b in terminators {
+    if (__memchr(pat, b as i32, 0) >= 0) {
+      return true;
+    }
+  }
+  return o.case != 0 || !o.has(flags.FIXED) && has_meta(pat);
+}
+
 // The error of the default engine, or "".
 function default_error(ctx: Ctx, o: flags.Options, banned: u8[]): string {
   if let Some(e) = regex.check(flags.joined(o), !o.has(flags.NO_UNICODE)) {
@@ -268,6 +288,9 @@ function default_error(ctx: Ctx, o: flags.Options, banned: u8[]): string {
   }
   match (regex.compile(ctx.pattern)) {
     Ok(re) => {
+      if (re.has_literal_byte(0u8) && bans_pattern_nul(o, banned)) {
+        return "pattern contains \"\\0\" but it is impossible to match\n\nConsider enabling text mode with the --text flag (or -a for short). Otherwise,\nbinary detection is enabled and matching a NUL byte is impossible.";
+      }
       for b in banned {
         if (re.has_literal_byte(b)) {
           return "the literal \"" + byte_name(b) + "\" is not allowed in a regex\n\n" + MULTILINE_HINT;
