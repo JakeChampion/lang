@@ -31496,32 +31496,38 @@ function own_setup(mod: parser.Module, env: ModuleEnv, typed: ast.FuncDecl[]): O
   return OwnSetup { ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders(mod, ofuncs, decls, kinds), fresh_methods: fresh_methods } };
 }
 
-// The last-use keys of the interpreter for each function of mod, in order,
-// and then for its top-level statements. mod is annotated. The receiver of an
-// array update is a key, so that the update can take it. A slot of the
-// interpreter holds its own reference, so a key that can read out of a
-// borrowed structure ("^") moves too. A key whose call reads the name again
-// ("~") is left out.
-pub function last_use_keys(mod: parser.Module): util.NameIndex[] {
+// The facts for the last-use keys of the interpreter in mod. mod is
+// annotated.
+pub function interp_last_uses(mod: parser.Module): InterpLastUses {
   let s = own_setup(mod, module_env(mod), mod.funcs);
   let methods = s.ofuncs.methods;
   for name in ["append", "with", "truncate"] {
     methods = methods.added(name);
   }
-  let ofuncs = OwnFuncs { ...s.ofuncs, methods: methods };
-  let out: util.NameIndex[] = [];
-  for fn in mod.funcs.append(top_func(mod)) {
-    let keys: string[] = [];
-    for key in lu_last_use_args(lu_resolved(ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) }), ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret, true) {
-      if (key.ends_with("^")) {
-        keys = keys.append(slice_unchecked(key, 0, key.len() - 1).to_owned());
-      } else if (!key.ends_with("~")) {
-        keys = keys.append(key);
-      }
+  return InterpLastUses { setup: OwnSetup { ...s, ofuncs: OwnFuncs { ...s.ofuncs, methods: methods } }, funcs: mod.funcs.append(top_func(mod)) };
+}
+
+// The facts that keys_of reads. `funcs` holds the functions of a module and
+// then its top-level statements as one function.
+pub struct InterpLastUses { setup: OwnSetup, funcs: ast.FuncDecl[] }
+
+// The last-use keys of function i of the module, or of its top-level
+// statements when i is the number of its functions. The receiver of an array
+// update is a key, so that the update can take it. A slot of the interpreter
+// holds its own reference, so a key that can read out of a borrowed structure
+// ("^") moves too. A key whose call reads the name again ("~") is left out.
+pub function (lu: InterpLastUses) keys_of(i: i32): util.NameIndex {
+  let s = lu.setup;
+  let fn = lu.funcs[i];
+  let keys: string[] = [];
+  for key in lu_last_use_args(lu_resolved(ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) }), s.ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret, true) {
+    if (key.ends_with("^")) {
+      keys = keys.append(slice_unchecked(key, 0, key.len() - 1).to_owned());
+    } else if (!key.ends_with("~")) {
+      keys = keys.append(key);
     }
-    out = out.append(util.name_index(keys));
   }
-  return out;
+  return util.name_index(keys);
 }
 
 // The top-level statements of mod as the body of a function with no
