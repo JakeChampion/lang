@@ -14,8 +14,12 @@ pub function nearest_index(index: i32, source_size: i32, output_size: i32): Resu
   if (index < 0 || index >= output_size) {
     return Err(pixels.Bounds);
   }
+  return Ok(center_index(index, source_size, output_size));
+}
+
+function center_index(index: i32, source_size: i32, output_size: i32): i32 {
   let numerator: i64 = (index as i64 * 2 + 1) * (source_size as i64);
-  return Ok((numerator / (output_size as i64 * 2)) as i32);
+  return (numerator / (output_size as i64 * 2)) as i32;
 }
 
 pub function fit_dimensions(width: i32, height: i32, max_width: i32, max_height: i32): Result[Dimensions, pixels.ImageError] {
@@ -108,6 +112,33 @@ function bilinear(source: pixels.Image, x: BilinearAxis, y: BilinearAxis): Resul
   return interpolate(a, b, c, d, x.weight, y.weight);
 }
 
+// Both layouts have been validated. Sample the original packed channels,
+// including hidden RGB under zero alpha.
+function nearest_image(source: pixels.Image, layout: pixels.Layout): pixels.Image {
+  if (source.layout.width == layout.width && source.layout.height == layout.height && source.layout.stride == layout.stride) {
+    return source;
+  }
+  let n = pixels.channels(layout.format);
+  let data = __alloc_u8(layout.bytes);
+  for y in 0..layout.height {
+    let from = center_index(y, source.layout.height, layout.height) * source.layout.stride;
+    let to = y * layout.stride;
+    if (source.layout.width == layout.width) {
+      data = __bytes_into(data, to, source.data, from, layout.stride);
+      continue;
+    }
+    for x in 0..layout.width {
+      let at = from + center_index(x, source.layout.width, layout.width) * n;
+      data = data.with(to, source.data[at]).with(to + 1, source.data[at + 1]).with(to + 2, source.data[at + 2]);
+      if (n == 4) {
+        data = data.with(to + 3, source.data[at + 3]);
+      }
+      to += n;
+    }
+  }
+  return pixels.Image { layout: layout, data: data };
+}
+
 pub function resize(source: pixels.Image, width: i32, height: i32, filter: Filter, limits: pixels.Limits): Result[pixels.Image, pixels.ImageError] {
   if (width <= 0 || height <= 0) {
     return Err(pixels.Dimensions);
@@ -116,10 +147,14 @@ pub function resize(source: pixels.Image, width: i32, height: i32, filter: Filte
   let Some(stride) = width *? pixels.channels(source.layout.format) else {
     return Err(pixels.Overflow);
   };
+  if let Nearest = filter {
+    let layout = pixels.checked_layout(width, height, stride, source.layout.format, limits)?;
+    return Ok(nearest_image(source, layout));
+  }
   let output = pixels.create(width, height, stride, source.layout.format, limits)?;
   for y in 0..height {
     for x in 0..width {
-      let value = match (filter) { Nearest => pixels.read_pixel(source, nearest_index(x, source.layout.width, width)?, nearest_index(y, source.layout.height, height)?)?, Bilinear => bilinear(source, bilinear_axis(x, source.layout.width, width)?, bilinear_axis(y, source.layout.height, height)?)? };
+      let value = bilinear(source, bilinear_axis(x, source.layout.width, width)?, bilinear_axis(y, source.layout.height, height)?)?;
       output = pixels.write_pixel(output, x, y, value)?;
     }
   }
