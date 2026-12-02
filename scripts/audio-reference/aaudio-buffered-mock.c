@@ -58,6 +58,7 @@ int32_t AAudioStream_waitForStateChange(Stream *s, int32_t state, int32_t *next,
     return 0;
 }
 int32_t AAudioStream_close(Stream *s) { s->closed = 1; return 0; }
+int32_t AAudioStream_getDeviceId(Stream *s) { return s->started ? 73 : 0; }
 int32_t AAudioStream_getSampleRate(Stream *s) { return s->settings.rate; }
 int32_t AAudioStream_getChannelCount(Stream *s) { return s->settings.channels; }
 int32_t AAudioStream_getFormat(Stream *s) { return s->settings.format; }

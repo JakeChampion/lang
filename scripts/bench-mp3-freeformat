@@ -12,6 +12,8 @@ import statistics
 import struct
 import subprocess
 
+from mp3_bench_metrics import timed_metrics
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -32,27 +34,6 @@ def run(command, log):
     with log.open('w') as output:
         subprocess.run([str(part) for part in command], stdout=output,
                        stderr=subprocess.STDOUT, check=True, timeout=300)
-
-
-def timed_metrics(raw, frame_samples, mode, timing, rounds):
-    samples = sum(frame_samples)
-    if not samples or len(raw) != samples * 4:
-        raise ValueError(f'{len(raw)} PCM bytes for {samples} decoded samples')
-    if timing == 'checksum':
-        payload = raw
-    elif mode == 'whole':
-        payload = raw[:4]
-    else:
-        payload = bytearray()
-        at = 0
-        for count in frame_samples:
-            payload.extend(raw[at:at + 4])
-            at += count * 4
-    checksum = 2166136261
-    for _ in range(rounds):
-        for byte in payload:
-            checksum = ((checksum ^ byte) * 16777619) & 0xffffffff
-    return checksum, samples * rounds
 
 
 def main():
@@ -171,6 +152,7 @@ def main():
               'binaries': {name: sha(path) for name, path in binaries.items()},
               'driver_sha256': sha(ROOT / 'bench/audio/mp3_freeformat.fern'),
               'script_sha256': sha(Path(__file__)),
+              'metrics_sha256': sha(Path(__file__).with_name('mp3_bench_metrics.py')),
               'c_driver_sha256': sha(source), 'rounds': args.rounds, 'trials': args.trials,
               'sample_rate': args.sample_rate, 'channels': args.channels, 'timing': args.timing,
               'cpu_scope': 'Process CPU includes two warmups, timed decode, and the final PCM dump.',

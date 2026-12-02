@@ -112,17 +112,34 @@ function convert_image(source: pixels.Image, format: pixels.Format, background: 
   let Some(stride) = source.layout.width *? pixels.channels(format) else {
     return Err(pixels.Overflow);
   };
-  let output = pixels.create(source.layout.width, source.layout.height, stride, format, limits)?;
-  for y in 0..source.layout.height {
-    for x in 0..source.layout.width {
-      let pixel = pixels.read_pixel(source, x, y)?;
-      if (pixels.channels(format) == 3) {
-        pixel = source_over(pixel, background);
+  let layout = pixels.checked_layout(source.layout.width, source.layout.height, stride, format, limits)?;
+  let input_channels = pixels.channels(source.layout.format);
+  let output_channels = pixels.channels(format);
+  if (input_channels == output_channels && source.layout.stride == stride) {
+    return Ok(source);
+  }
+  let data = __alloc_u8(layout.bytes);
+  for y in 0..layout.height {
+    let from = y * source.layout.stride;
+    let to = y * stride;
+    if (input_channels == output_channels) {
+      data = __bytes_into(data, to, source.data, from, stride);
+      continue;
+    }
+    for _ in 0..layout.width {
+      let pixel = rgb(source.data[from], source.data[from + 1], source.data[from + 2]);
+      if (input_channels == 4 && source.data[from + 3] != 255) {
+        pixel = source_over(with_alpha(pixel, source.data[from + 3]), background);
       }
-      output = pixels.write_pixel(output, x, y, pixel)?;
+      data = data.with(to, pixel.r).with(to + 1, pixel.g).with(to + 2, pixel.b);
+      if (output_channels == 4) {
+        data = data.with(to + 3, 255u8);
+      }
+      from += input_channels;
+      to += output_channels;
     }
   }
-  return Ok(output);
+  return Ok(pixels.Image { layout: layout, data: data });
 }
 
 pub function to_rgba(source: pixels.Image, limits: pixels.Limits): Result[pixels.Image, pixels.ImageError] {

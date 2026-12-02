@@ -329,7 +329,7 @@ function line_for(c: Counts, show: Show, width: i32, name: string, named: boolea
     out += field(c.maxlen, width);
   }
   if (named) {
-    out = out + " " + name;
+    out += " " + (if (name.contains("\n")) { gnu.quotef(name) } else { name });
   }
   return out + "\n";
 }

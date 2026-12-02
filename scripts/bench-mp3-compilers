@@ -4,12 +4,15 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import math
 from pathlib import Path
 import platform
 import resource
 import statistics
 import struct
 import subprocess
+
+from mp3_bench_metrics import timed_metrics
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -48,7 +51,9 @@ def main():
     vectors.reference(work)
     indexed = vectors.encoded(work, 48000, 2, values=vectors.signal(48000, 2, 48000))
     free = bytearray(indexed)
-    for at, *_ in vectors.frame_offsets(indexed):
+    frame_samples = []
+    for at, _, rate, channels in vectors.frame_offsets(indexed):
+        frame_samples.append((1152 if rate >= 32000 else 576) * channels)
         assert free[at + 1] & 1
         free[at + 2] &= 15
     inputs = {'indexed': work / 'indexed.mp3', 'free': work / 'free.mp3'}
@@ -89,16 +94,25 @@ def main():
         assert len({(row['checksum'], row['samples']) for row in rows if (row['name'] == 'simd') == simd}) == 1
     raw_reference = (work / 'scalar-indexed-whole.f32').read_bytes()
     expected = struct.unpack('<' + 'f' * (len(raw_reference) // 4), raw_reference)
+    expected_metrics = {}
     summaries = []
     for key, digest in hashes.items():
         raw = (work / (key + '.f32')).read_bytes()
         assert len(raw) == len(raw_reference)
         values = struct.unpack('<' + 'f' * (len(raw) // 4), raw)
+        if not all(map(math.isfinite, values)):
+            raise ValueError(f"nonfinite PCM in {key}")
         error = max(abs(a - b) for a, b in zip(values, expected))
         assert error < 0.00002
         if not key.startswith('simd-'):
             assert raw == raw_reference
         group = [row for row in rows if key == f"{row['name']}-{row['input']}-{row['mode']}"]
+        if digest not in expected_metrics:
+            expected_metrics[digest] = timed_metrics(raw, frame_samples, group[0]['mode'], 'checksum', args.rounds)
+        for row in group:
+            actual = row['checksum'], row['samples']
+            if actual != expected_metrics[digest]:
+                raise ValueError(f'{key} trial {row["trial"]}: {actual} expected {expected_metrics[digest]}')
         summaries.append({'variant': key, 'pcm_sha256': digest, 'max_absolute_error': error,
                           'medians': {metric: statistics.median(row[metric] for row in group)
                                       for metric in group[0] if metric not in ['name', 'input', 'mode', 'trial']}})
@@ -112,9 +126,11 @@ def main():
               'codec_revision': subprocess.check_output(['git', '-C', str(codec), 'rev-parse', 'HEAD'], text=True).strip(),
               'library_sha256': tree_hash(codec / 'internal/stdlib'),
               'compiler_sha256': {name: sha(path) for name, path in compilers.items()},
-              'compiler_core_sha256': {name: sha(path.with_name('fern-selfhost')) for name, path in compilers.items()},
+              'compiler_core_sha256': {name: sha(path.with_name('fern-selfhost')) if path.with_name('fern-selfhost').is_file() else sha(path)
+                                       for name, path in compilers.items()},
               'candidate_sources_sha256': tree_hash(ROOT / 'compiler'),
               'driver_sha256': sha(driver), 'c_driver_sha256': sha(reference), 'script_sha256': sha(Path(__file__)),
+              'metrics_sha256': sha(Path(__file__).with_name('mp3_bench_metrics.py')),
               'reference_revision': vectors.tables.REV, 'reference_headers': vectors.tables.SHA,
               'inputs': {name: sha(path) for name, path in inputs.items()},
               'binaries': {name: sha(work / name) for name in commands}, 'build_commands': commands,

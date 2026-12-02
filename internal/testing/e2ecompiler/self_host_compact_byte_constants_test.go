@@ -61,9 +61,9 @@ function check(n: i32): i32 {
         for text in ["256", "-1", "01", "1,", ",1", "1,,2", "a"] {
           if (!refused(p.func, bi, at, ssa.SInst { ...ins, imm: 1, str: text })) { return 7; }
         }
-        let integer: typeinfo.Type = typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false };
-        let byte: typeinfo.Type = typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false };
-        let bad_types: typeinfo.Type[] = [integer, typeinfo.TypeArray { elem: integer, view: false }, typeinfo.TypeArray { elem: byte, view: true }];
+        let integer: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
+        let byte: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false });
+        let bad_types: typeinfo.Type[] = [integer, typeinfo.TypeArray(typeinfo.TypeArray { elem: integer, view: false }), typeinfo.TypeArray(typeinfo.TypeArray { elem: byte, view: true })];
         for ty in bad_types {
           let wrong = ssasem.Func { ...p.func, result: ty, values: p.func.values.with(ins.result, ty) };
           let verdict = ssasem.analyze(wrong);

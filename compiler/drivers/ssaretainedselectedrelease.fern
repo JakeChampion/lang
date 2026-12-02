@@ -51,7 +51,7 @@ function controls(pair: ssaprepare.Emitted[], arch: string): void {
     check(pair.with(i, ssaprepare.Emitted { ...row, release_entry: ssaprepare.ReleaseEntry { ...entry, unique_drop: "wrong" } }), arch, false);
     if let Some(h) = row.body.selected.origin.helper {
       check(pair.with(i, described(row, Some(physicalbody.Helper { ...h, children_only: !h.children_only }))), arch, false);
-      check(pair.with(i, described(row, Some(physicalbody.Helper { ...h, ty: typeinfo.TypeStruct { name: "Missing", args: [] } }))), arch, false);
+      check(pair.with(i, described(row, Some(physicalbody.Helper { ...h, ty: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Missing", args: [] }) }))), arch, false);
     } else {
       require(false, 221);
     }
@@ -67,7 +67,7 @@ function controls(pair: ssaprepare.Emitted[], arch: string): void {
   let wrong: ssaprepare.Emitted[] = [];
   for row in pair {
     if let Some(h) = row.body.selected.origin.helper {
-      wrong = wrong.append(described(row, Some(physicalbody.Helper { ...h, ty: typeinfo.TypeStruct { name: "Missing", args: [] } })));
+      wrong = wrong.append(described(row, Some(physicalbody.Helper { ...h, ty: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Missing", args: [] }) })));
     }
   }
   check(wrong, arch, false);

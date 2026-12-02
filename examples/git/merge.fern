@@ -870,7 +870,13 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
 }
 
 @derive(cmp.Eq)
-enum Conversion { Unchanged, Text, Ident, TextIdent, Unsupported }
+enum Conversion { Unchanged, Text, Ident, TextIdent, Auto, AutoIdent, Unsupported }
+
+// The value of a `text` or `crlf` attribute that `git_path_check_crlf`
+// knows. Git reads any other value as unspecified.
+function crlf_action(value: string): string {
+  return if (value == attr.SET || value == attr.UNSET || value == "input" || value == "auto") { value } else { attr.UNSPECIFIED };
+}
 
 // Git builds a temporary attribute index from the merge's root
 // .gitattributes. Otherwise the path uses checkout and config attributes.
@@ -890,9 +896,9 @@ function conversion(st: State, path: string): Conversion {
         return Unsupported;
       }
     }
-    let text = attr.value_of(a, path, "text");
+    let text = crlf_action(attr.value_of(a, path, "text"));
     if (text == attr.UNSPECIFIED) {
-      text = attr.value_of(a, path, "crlf");
+      text = crlf_action(attr.value_of(a, path, "crlf"));
     }
     if (text == attr.UNSET) {
       return if (ident) { Ident } else { Unchanged };
@@ -900,18 +906,18 @@ function conversion(st: State, path: string): Conversion {
     if (text == attr.SET || text == "input") {
       return if (ident) { TextIdent } else { Text };
     }
-    if (text != attr.UNSPECIFIED) {
-      return Unsupported;
+    if (text == "auto") {
+      return if (ident) { AutoIdent } else { Auto };
     }
     let eol = attr.value_of(a, path, "eol");
     if (eol == "lf" || eol == "crlf") {
       return if (ident) { TextIdent } else { Text };
     }
-    if (eol != attr.UNSPECIFIED && eol != attr.UNSET) {
-      return Unsupported;
-    }
   }
-  return if (st.o.autocrlf) { Unsupported } else if (ident) { Ident } else { Unchanged };
+  if (st.o.autocrlf) {
+    return if (ident) { AutoIdent } else { Auto };
+  }
+  return if (ident) { Ident } else { Unchanged };
 }
 
 // Convert one side of Git's checkout/check-in ident round trip. A foreign
@@ -948,18 +954,50 @@ function ident_keywords(bytes: u8[], replacement: u8[], checkout: boolean): u8[]
   return out;
 }
 
-// Forced text conversion removes one CR immediately before each LF.
+// The binary test of `convert_is_binary` in git: a lone CR, a NUL, or
+// more than one control byte for each 128 printable bytes.
+function binary_text(bytes: u8[]): boolean {
+  let printable = 0;
+  let control = 0;
+  let i = 0;
+  while (i < bytes.len()) {
+    let c = bytes[i];
+    if (c == 13u8) {
+      if (i + 1 == bytes.len() || bytes[i + 1] != 10u8) {
+        return true;
+      }
+      i += 2;
+      continue;
+    }
+    if (c == 0u8) {
+      return true;
+    }
+    if (c == 127u8 || c < 32u8 && c != 10u8 && c != 8u8 && c != 9u8 && c != 27u8 && c != 12u8) {
+      control += 1;
+    } else if (c != 10u8) {
+      printable += 1;
+    }
+    i += 1;
+  }
+  if (bytes.len() > 0 && bytes[bytes.len() - 1] == 26u8) {
+    control -= 1;
+  }
+  return printable >> 7 < control;
+}
+
+// Forced text conversion removes one CR immediately before each LF. Automatic
+// conversion does the same, but it keeps the bytes of a binary file.
 function normalized(input: u8[], how: Conversion, oid: string): u8[] {
   let bytes = input;
-  let ident = how == Ident || how == TextIdent;
+  let ident = how == Ident || how == TextIdent || how == AutoIdent;
   if (ident) {
     bytes = ident_keywords(bytes, ("$Id: " + oid + " $").bytes(), true);
   }
   if (how == Unchanged) {
     return bytes;
   }
-  if (how == Ident) {
-    return ident_keywords(bytes, "$Id$".bytes(), false);
+  if (how == Ident || (how == Auto || how == AutoIdent) && binary_text(bytes)) {
+    return if (ident) { ident_keywords(bytes, "$Id$".bytes(), false) } else { bytes };
   }
   let out: u8[] = [];
   for i in 0..bytes.len() {

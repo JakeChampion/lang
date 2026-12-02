@@ -13,15 +13,45 @@ function channel(value: u8): Channel {
   return Channel { first: value, second: value };
 }
 
-function sample(image: pixels.Image, offset: i32, component: i32, n: i32): u8 {
+function sample(image: pixels.Image, offset: i32, component: i32, n: i32, subtract_green: boolean): u8 {
   if (component == 3 && n == 3) {
     return 255;
   }
-  return image.data[offset + component];
+  let value = image.data[offset + component];
+  if (subtract_green && (component == 0 || component == 2)) {
+    return value - image.data[offset + 1];
+  }
+  return value;
 }
 
 function field(value: u64, width: i32): bits.Field {
   return bits.Field { value: value, width: width };
+}
+
+function literal_channels(image: pixels.Image, order: i32[], n: i32, subtract_green: boolean, cancelled: () => boolean): Result[Channel[], EncodeError] {
+  let l = image.layout;
+  let channels: Channel[] = [];
+  for k in order {
+    channels = channels.append(channel(sample(image, 0, k, n, subtract_green)));
+  }
+  for y in 0..l.height {
+    if (cancelled()) {
+      return Err(Cancelled);
+    }
+    for x in 0..l.width {
+      let off = y * l.stride + x * n;
+      for k in 0..4 {
+        let v = sample(image, off, order[k], n, subtract_green);
+        if (v != channels[k].first && v != channels[k].second) {
+          if (channels[k].first != channels[k].second) {
+            return Err(Unsupported);
+          }
+          channels = channels.with(k, Channel { first: channels[k].first, second: v });
+        }
+      }
+    }
+  }
+  return Ok(channels);
 }
 
 pub function encode_simple(image: pixels.Image, max_bytes: i32, cancelled: () => boolean): Result[u8[], EncodeError] {
@@ -41,30 +71,25 @@ pub function encode_simple(image: pixels.Image, max_bytes: i32, cancelled: () =>
   let n = pixels.channels(l.format);
   // VP8L emits green, red, blue, alpha, in that order.
   let order: i32[] = [1, 0, 2, 3];
-  let channels: Channel[] = [];
-  for k in order {
-    channels = channels.append(channel(sample(image, 0, k, n)));
-  }
-  for y in 0..l.height {
-    if (cancelled()) {
-      return Err(Cancelled);
-    }
-    for x in 0..l.width {
-      let off = y * l.stride + x * n;
-      for k in 0..4 {
-        let v = sample(image, off, order[k], n);
-        if (v != channels[k].first && v != channels[k].second) {
-          if (channels[k].first != channels[k].second) {
-            return Err(Unsupported);
-          }
-          channels = channels.with(k, Channel { first: channels[k].first, second: v });
-        }
-      }
-    }
-  }
+  let subtract_green = false;
+  let channels = match (literal_channels(image, order, n, false, cancelled)) {
+    Ok(values) => values,
+    Err(EncodeError.Unsupported) => {
+      subtract_green = true;
+      literal_channels(image, order, n, true, cancelled)?
+    },
+    Err(e) => { return Err(e); },
+  };
   let alpha = channels[3];
   let has_alpha = alpha.first != 255 || alpha.second != 255;
-  let fields: bits.Field[] = [field(47u64, 8), field((l.width - 1) as u64, 14), field((l.height - 1) as u64, 14), field(if (has_alpha) { 1u64 } else { 0u64 }, 1), field(0u64, 6)];
+  let fields: bits.Field[] = [field(47u64, 8), field((l.width - 1) as u64, 14), field((l.height - 1) as u64, 14), field(if (has_alpha) { 1u64 } else { 0u64 }, 1)];
+  if (subtract_green) {
+    // Version zero, subtract-green transform (type 2), then no more
+    // transforms, color cache or additional prefix-code groups.
+    fields = fields.append(field(0u64, 3)).append(field(1u64, 1)).append(field(2u64, 2)).append(field(0u64, 3));
+  } else {
+    fields = fields.append(field(0u64, 6));
+  }
   let varying: i32[] = [];
   for k in 0..4 {
     let c = channels[k];
@@ -110,7 +135,7 @@ pub function encode_simple(image: pixels.Image, max_bytes: i32, cancelled: () =>
         let offset = y * l.stride + x * n;
         for k in varying {
           let c = channels[k];
-          let value = sample(image, offset, order[k], n);
+          let value = sample(image, offset, order[k], n, subtract_green);
           if (value == (if (c.first > c.second) { c.first } else { c.second })) {
             let byte = 20 + at / 8;
             output = output.with(byte, output[byte] | 1u8 << (at % 8) as u8);

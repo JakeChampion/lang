@@ -82,7 +82,7 @@ function value_block(e: ast.Expr): Option[ast.Expr] {
     return None;
   }
   let body: ast.Stmt[] = [match_source(m.scrutinee, m.sugar, m.line, m.col, m.origin)];
-  return Some(ast.ExprCall { ...c, callee: ast.ExprLambda { ...lm, body: body } });
+  return Some(ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: body }) }));
 }
 
 function keep(e: ast.Expr, count: i32): (ast.Expr, i32, boolean) {

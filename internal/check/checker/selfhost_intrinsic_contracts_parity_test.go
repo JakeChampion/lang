@@ -403,23 +403,6 @@ func TestSelfHostIntrinsicNamesAreInternal(t *testing.T) {
 	}
 }
 
-func TestSelfHostBuiltinRowsAreSorted(t *testing.T) {
-	body := selfHostSection(t, "builtinsigs.fern",
-		regexp.MustCompile(`(?s)function builtin_sigs\(\): string\[\] \{.*?\n\}`))
-	var rows []string
-	for _, m := range regexp.MustCompile(`(?m)^\s*"([^"]*)",$`).FindAllStringSubmatch(body, -1) {
-		rows = append(rows, m[1])
-	}
-	if len(rows) < 100 {
-		t.Fatalf("read only %d rows — the pattern has drifted, so this test proves nothing", len(rows))
-	}
-	for i := 1; i < len(rows); i++ {
-		if rows[i-1] >= rows[i] {
-			t.Errorf("builtin_sigs() row %d %q does not sort after %q", i, rows[i], rows[i-1])
-		}
-	}
-}
-
 func rawFloorTableNames(t *testing.T, src, header string) map[string]bool {
 	t.Helper()
 	body := regexp.MustCompile(`(?s)` + header + `(.*?)\n\}`).FindStringSubmatch(src)

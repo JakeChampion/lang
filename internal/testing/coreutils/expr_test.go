@@ -10,6 +10,8 @@ func exprCases(t *testing.T) []invocation {
 	t.Helper()
 	return []invocation{
 		{name: "no arguments"},
+		{name: "^ after a newline that the match reads", args: []string{"a\nb", ":", "a.\\(^b\\)"}},
+		{name: "^ after a newline before the match", args: []string{"a\nb", ":", "a\\(.^b\\)"}},
 		{name: "dashdash alone", args: []string{"--"}},
 		{name: "dashdash then operand", args: []string{"--", "-1"}},
 		{name: "dashdash then expression", args: []string{"--", "-1", "+", "2"}},

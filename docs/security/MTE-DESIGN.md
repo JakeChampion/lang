@@ -18,7 +18,7 @@ QEMU 8.2.2 emulates it, and `std/mitigations` reports `mte` as present in the em
 3. A box allocation rounds its size to a 16-byte granule, which changes the size classes from multiples of 8 to multiples of 16. It tags the granules with a fresh random tag (`irg`, `st2g`), and the box pointer carries the tag.
 4. A release retags the block with a different tag before it enters a free list, so a stale pointer faults on its next access. That is the use-after-free detector the sanitizer provides today without hardware.
 5. The raw `__free` bounds check and every arena comparison strip the top byte before they compare.
-6. The fault handler reads `si_code` and reports `fern: memory tag mismatch` with a backtrace, instead of the plain fault.
+6. Done: the fault handler reads `si_code`. A tag-check fault (`SEGV_MTESERR` or `SEGV_MTEAERR`) writes `fern: memory tag mismatch` and a backtrace. The process then ends by `SIGSEGV`, as after a `SIGILL` or a `SIGBUS` that the kernel raised.
 
 ## Costs and open questions
 
@@ -36,13 +36,12 @@ QEMU 8.2.2 emulates it, and `std/mitigations` reports `mte` as present in the em
 
 ## Remaining limits
 
-The startup request and the tagged arena are the parts that are implemented.
+The startup request, the tagged arena and the fault report are the parts that are implemented.
 Every granule of the arena and every pointer into it has tag 0. A use after free and a read past a box thus pass the check.
 A load or a store through a pointer with a different tag faults. This is the only access that the mode refuses today.
 
-The fault is the plain `SIGSEGV`, without a report, until step 6.
 The next step gives each box a tag. It is gated on the size-class change, which moves every allocation baseline.
 
 `TestSelfHostMteRequest` checks the request in the image and the mode that the kernel reports, under QEMU.
-`TestSelfHostMteArena` checks the fault of a load through a wrong tag, with the load through the correct pointer as its control.
+`TestSelfHostMteArena` checks the fault of a load through a wrong tag and its report, with the load through the correct pointer as its control.
 `TestSelfHostMteRequestBeforeSandbox` checks that the request comes before the seccomp filter.

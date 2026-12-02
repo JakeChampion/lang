@@ -399,6 +399,8 @@ func fmtCases(t *testing.T) []invocation {
 		{name: "missing file", args: []string{"-w", "40", missing}},
 		{name: "missing then good", args: []string{"-w", "40", missing, two}},
 		{name: "missing name that needs quoting", args: []string{filepath.Join(dir, "no such")}},
+		{name: "missing name with apostrophe", args: []string{filepath.Join(dir, "can't open")}},
+		{name: "missing name with control byte", args: []string{filepath.Join(dir, "no\nfile")}},
 		{name: "not a directory", args: []string{filepath.Join(two, "sub")}},
 		{name: "directory", args: []string{"-w", "40", d}},
 		{name: "directory then a file", args: []string{"-w", "40", d, two}},

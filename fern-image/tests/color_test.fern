@@ -111,6 +111,42 @@ function converted_images(): test.TestOutcome {
   return test.assert_true(layout && alpha);
 }
 
+function packed_and_padded(): test.TestOutcome {
+  for format in [pixels.RGB8, pixels.RGBA8] {
+    let n = pixels.channels(format);
+    for padding in [0, 5] {
+      let stride = 2 * n + padding;
+      let Ok(image) = pixels.create(2, 3, stride, format, pixels.default_limits()) else {
+        return test.fail("create");
+      };
+      let input = image.data;
+      for i in 0..input.len() {
+        input = input.with(i, (i + 1) as u8);
+      }
+      let source = pixels.Image { ...image, data: input };
+      let limit = pixels.Limits { max_pixels: 6, max_bytes: 6 * n };
+      let result = if (n == 3) { color.flatten_rgb(source, color.rgb(0, 0, 0), limit) } else { color.to_rgba(source, limit) };
+      let Ok(out) = result else {
+        return test.fail("same format");
+      };
+      for y in 0..3 {
+        for i in 0..2 * n {
+          if (out.data[y * 2 * n + i] != input[y * stride + i]) {
+            return test.fail("row padding");
+          }
+        }
+      }
+      let Ok(changed) = pixels.write_pixel(out, 0, 0, color.rgb(90, 91, 92)) else {
+        return test.fail("update");
+      };
+      if (out.layout.stride != 2 * n || changed.data[0] != 90 || source.data[0] != 1) {
+        return test.fail("retained source");
+      }
+    }
+  }
+  return test.pass();
+}
+
 function image_errors(): test.TestOutcome {
   let Ok(image) = pixels.create(1, 1, 3, pixels.RGB8, pixels.default_limits()) else {
     return test.fail("create image");
@@ -130,6 +166,7 @@ function main(): i32 {
   r = r.it("linear source over and transparent pixels", composite);
   r = r.it("linear luminance and channel operations", gray);
   r = r.it("whole-image conversion, padding, and alpha preservation", converted_images);
+  r = r.it("same-format conversion packs each row and preserves a retained input", packed_and_padded);
   r = r.it("image conversion rejects unsafe storage, budgets, and background", image_errors);
   return r.finish();
 }

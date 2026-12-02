@@ -299,6 +299,11 @@ function doc_block(doc: string): string {
   return doc + "\n\n";
 }
 
+function receiver_clause(fd: ast.FuncDecl, recv: string): string {
+  let own = if (fd.receiver_own) { "own " } else { "" };
+  return "(" + own + fd.receiver_name + ": " + recv + ") ";
+}
+
 function render_func(fd: ast.FuncDecl, doc: string): string {
   // A function of a type with no receiver, such as one a derive makes, is
   // called as `Type.name()`, so its heading names it that way.
@@ -311,7 +316,7 @@ function render_func(fd: ast.FuncDecl, doc: string): string {
   if (fd.receiver_type.len() > 0 && fd.receiver_name.len() > 0) {
     let rp = parser.receiver_with_bounds(fd);
     tps = rp.names;
-    out = out + "(" + fd.receiver_name + ": " + rp.recv + ") ";
+    out += receiver_clause(fd, rp.recv);
   }
   out = out + fd.name + join_type_params(tps) + "(";
   for i in 0..fd.params.len() {
@@ -384,7 +389,7 @@ function render_trait(td: parser.TraitDecl, doc: string): string {
     let md = td.methods[m];
     out += "    function ";
     if (md.receiver_name.len() > 0) {
-      out = out + "(" + md.receiver_name + ": " + md.receiver_type + ") ";
+      out += receiver_clause(md, md.receiver_type);
     }
     out = out + md.name + "(";
     for pi in 0..md.params.len() {
