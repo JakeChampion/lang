@@ -136,6 +136,11 @@ def emit_collision_warning(p, tag):
         p(f"// {algorithm} has practical collisions. Use SHA-256 when collision resistance is required.")
 
 
+# The constructors whose state HMAC builds on its own buffer, and the name of
+# the function that takes that buffer.
+IV_HELPERS = {"sha256_new": "__sha256_iv", "sha384_new": "__sha384_iv"}
+
+
 def emit_family(p, *, tag, struct, ty, width, nwords, block, len_bytes, big_endian, ivs, rounds_body, doc, hw=False):
     """Everything but the block function's round body: struct, constructors,
     absorb, update, finish and the one-shot wrappers. `ivs` maps a constructor
@@ -162,8 +167,16 @@ def emit_family(p, *, tag, struct, ty, width, nwords, block, len_bytes, big_endi
         emit_collision_warning(p, tag)
         p(f"pub function {name}(): {struct} {{")
         fields = ", ".join(f"h{i}: {const(v, width)}" for i, v in enumerate(iv))
+        helper = IV_HELPERS.get(name)
+        if helper:
+            # HMAC gives the helper its key pad as the buffer.
+            p(f"    return {helper}(__zero_u8({block}));")
+            p("}")
+            p("")
+            p(f"function {helper}(own buf: u8[]): {struct} {{")
         p(f"    return {struct} {{ {fields},")
-        p(f"        buf: __zero_u8({block}), buf_len: 0, total: 0 as u64, out_len: {out_len} }};")
+        buf = "buf" if helper else f"__zero_u8({block})"
+        p(f"        buf: {buf}, buf_len: 0, total: 0 as u64, out_len: {out_len} }};")
         p("}")
         p("")
     rounds = f"__{tag}_blocks"
