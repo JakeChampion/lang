@@ -4405,8 +4405,10 @@ function widen(v: Value, expected: typeinfo.Type): Value {
   }
   let layout = union_layout(s, owner);
   if (layout == semrecords.layout_member()) {
-    if let None = checker.variant_shape_sig(s.scope, member, owner) {
-      return v;
+    if (!util.has_str(carried(s, owner).structs, member)) {
+      if let None = checker.variant_shape_sig(s.scope, member, owner) {
+        return v;
+      }
     }
     return define(s, ssasem.variant_up(), [v.id], 0, member, expected);
   }
