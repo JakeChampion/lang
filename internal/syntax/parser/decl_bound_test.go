@@ -9,7 +9,6 @@ func TestDeclTypeParamBoundIsP001(t *testing.T) {
 	cases := []struct{ name, src, want string }{
 		{"struct", "struct W[T: B] { v: T }", "struct W: a bound on type parameter T belongs on an impl"},
 		{"enum", "enum E[T: B] { A(T), N }", "enum E: a bound on type parameter T belongs on an impl"},
-		{"alias", "struct L[T] { v: T }\nstruct Q { n: i32 }\ntype V[T: B] = L[T] | Q;", "type V: a bound on type parameter T belongs on an impl"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -28,7 +27,6 @@ func TestDeclTypeParamBoundIsP001(t *testing.T) {
 	for _, src := range []string{
 		"struct W[T] { v: T }",
 		"enum E[T, U] { A(T), B(U) }",
-		"struct L[T] { v: T }\nstruct Q { n: i32 }\ntype V[T] = L[T] | Q;",
 	} {
 		if _, err := Parse(src); err != nil {
 			t.Errorf("refused a declaration without a bound: %v\n%s", err, src)

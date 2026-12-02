@@ -27,7 +27,7 @@ func normalizeSynthName(s string) string {
 	return synthPos.ReplaceAllString(s, "_#_#")
 }
 
-var skippedShapeFields = map[string]bool{"TypeRefs": true, "Comments": true, "BlankLines": true, "MemberLines": true}
+var skippedShapeFields = map[string]bool{"TypeRefs": true, "Comments": true, "BlankLines": true}
 
 func shapeValue(b *strings.Builder, v reflect.Value) {
 	switch v.Kind() {

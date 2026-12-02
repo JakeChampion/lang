@@ -868,63 +868,40 @@ func TestCompoundAssignmentStandsAlone(t *testing.T) {
 	}
 }
 
-func TestGenericUnionDeclParses(t *testing.T) {
-	prog, err := Parse(`struct Leaf[T] { v: T }
-struct Node[T] { v: T }
-struct Lit { v: i32 }
-type Tree[T] = Leaf[T] | Node[T] | Lit;
-function main(): i32 { return 0; }`)
-	if err != nil {
-		t.Fatal(err)
+func TestTypeDeclIsRefused(t *testing.T) {
+	src := `struct Circle { r: i32 }
+struct Square { side: i32 }
+pub type Shape[T] = Circle | Square;
+function main(): i32 { return 0; }
+type Broken = Circle | ;
+struct After { n: i32 }`
+	prog, err := Parse(src)
+	if err == nil {
+		t.Fatal("accepted a top-level type declaration")
 	}
-	if len(prog.Unions) != 1 {
-		t.Fatalf("unions = %d, want 1", len(prog.Unions))
+	want := `a "type" declaration is not part of Fern: declare an enum, for example "enum Shape { Circle(Circle), Square(Square) }"`
+	if code := firstCode(err); code != "P001" {
+		t.Errorf("want P001, got %q: %v", code, err)
 	}
-	ud := prog.Unions[0]
-	if got := ud.TypeParams; len(got) != 1 || got[0] != "T" {
-		t.Errorf("TypeParams = %v, want [T]", got)
+	if got := strings.Count(err.Error(), want); got != 2 {
+		t.Errorf("want the refusal twice, got %d: %v", got, err)
 	}
-	if len(ud.Members) != 3 {
-		t.Fatalf("members = %d, want 3", len(ud.Members))
-	}
-	for i, want := range []string{"Leaf", "Node", "Lit"} {
-		if ud.Members[i].Name != want {
-			t.Errorf("member %d = %q, want %q", i, ud.Members[i].Name, want)
+	for _, at := range []string{"at 3:5:", "at 5:1:"} {
+		if !strings.Contains(err.Error(), at) {
+			t.Errorf("want an error %s, got %v", at, err)
 		}
 	}
-	for _, i := range []int{0, 1} {
-		args := ud.Members[i].Args
-		if len(args) != 1 {
-			t.Fatalf("member %q args = %v, want one", ud.Members[i].Name, args)
-		}
-		st, ok := args[0].(ast.StructType)
-		if !ok || st.Name != "T" {
-			t.Errorf("member %q arg = %#v, want the type parameter T", ud.Members[i].Name, args[0])
-		}
+	if strings.Count(err.Error(), "parse error at") != 2 {
+		t.Errorf("want no other parse error, got %v", err)
 	}
-	if got := ud.Members[2].Args; len(got) != 0 {
-		t.Errorf("plain member Lit carries args %v, want none", got)
+	if prog == nil {
+		t.Fatal("no partial program after the refusal")
 	}
-}
-
-func TestUnionMemberConcreteTypeArgParses(t *testing.T) {
-	prog, err := Parse(`struct Leaf[T] { v: T }
-struct Lit { v: i32 }
-type Tree = Leaf[i32] | Lit;
-function main(): i32 { return 0; }`)
-	if err != nil {
-		t.Fatal(err)
+	if len(prog.Funcs) != 1 || prog.Funcs[0].Name != "main" {
+		t.Errorf("parsing did not resume at the function after the refusal: funcs = %v", prog.Funcs)
 	}
-	ud := prog.Unions[0]
-	if len(ud.TypeParams) != 0 {
-		t.Errorf("TypeParams = %v, want none", ud.TypeParams)
-	}
-	args := ud.Members[0].Args
-	if len(args) != 1 {
-		t.Fatalf("Leaf args = %v, want one", args)
-	}
-	if _, ok := args[0].(ast.NumberType); !ok {
-		t.Errorf("Leaf arg = %#v, want i32", args[0])
+	if len(prog.Structs) != 3 || prog.Structs[2].Name != "After" {
+		t.Errorf("parsing did not resume at the struct after the refusal: %d structs", len(prog.Structs))
 	}
 }
 

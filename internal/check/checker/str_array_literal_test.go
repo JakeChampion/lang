@@ -9,7 +9,7 @@ import (
 )
 
 func TestElementCheckedDestinationReportsOnlyTheElement(t *testing.T) {
-	const decls = "struct P { x: i32 }\nstruct A { a: i32 }\nstruct B { b: i32 }\ntype U = A | B;\nenum E { X, Y(i32) }\n"
+	const decls = "struct P { x: i32 }\nstruct A { a: i32 }\nstruct B { b: i32 }\nenum U { A(A), B(B) }\nenum E { X, Y(i32) }\n"
 	for _, src := range []string{
 		"function f(p: P): U[] { return [p]; }",
 		"function f(): U[] { return [5]; }",

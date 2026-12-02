@@ -63,7 +63,7 @@ function main(): i32 { return f("abc"); }`, "std/json"},
 	}
 }
 
-func TestBuiltinUnionMethodNamesItsModule(t *testing.T) {
+func TestBuiltinEnumMethodNamesItsModule(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		src  string

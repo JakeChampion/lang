@@ -437,7 +437,7 @@ func (p *parser) parseProgram() *ast.Program {
 				!p.unsafeFunctionAt(p.i) &&
 				!p.match(lexer.Ident, "async") {
 				p.errors = append(p.errors, p.errorfCode(pubTok.Pos, "P001",
-					"`pub` must be followed by `function`, `struct`, `enum`, `type`, `trait`, `const`, `opaque`, `fip`, `fbip`, or `async`"))
+					"`pub` must be followed by `function`, `struct`, `enum`, `trait`, `const`, `opaque`, `fip`, `fbip`, or `async`"))
 				p.syncToTopLevel()
 				if p.i == before {
 					p.advance()
@@ -586,20 +586,7 @@ func (p *parser) parseProgram() *ast.Program {
 			continue
 		}
 		if p.match(lexer.Keyword, "type") {
-			ud, err := p.parseUnionDecl()
-			if err != nil {
-				p.errors = append(p.errors, err)
-				p.syncToTopLevel()
-				if p.i == before {
-					p.advance()
-				}
-				continue
-			}
-			if ud != nil {
-				ud.Public = isPub
-				ud.PackageScoped = isPackage
-				prog.Unions = append(prog.Unions, ud)
-			}
+			p.refuseTypeDecl()
 			continue
 		}
 		if p.match(lexer.Keyword, "trait") {
@@ -768,19 +755,20 @@ func importLocalName(path string) string {
 }
 
 func (p *parser) syncToTopLevel() {
-	for !p.match(lexer.EOF, "") {
-		if p.match(lexer.Keyword, "function") ||
-			p.match(lexer.Keyword, "struct") ||
-			p.match(lexer.Keyword, "enum") ||
-			p.match(lexer.Keyword, "import") ||
-			p.match(lexer.Keyword, "const") ||
-			p.match(lexer.Keyword, "trait") ||
-			p.match(lexer.Keyword, "impl") ||
-			p.match(lexer.Keyword, "pub") {
-			return
-		}
+	for !p.match(lexer.EOF, "") && !p.atTopLevelDecl() {
 		p.advance()
 	}
+}
+
+func (p *parser) atTopLevelDecl() bool {
+	return p.match(lexer.Keyword, "function") ||
+		p.match(lexer.Keyword, "struct") ||
+		p.match(lexer.Keyword, "enum") ||
+		p.match(lexer.Keyword, "import") ||
+		p.match(lexer.Keyword, "const") ||
+		p.match(lexer.Keyword, "trait") ||
+		p.match(lexer.Keyword, "impl") ||
+		p.match(lexer.Keyword, "pub")
 }
 
 func (p *parser) skipBraced() {
@@ -2155,84 +2143,17 @@ func (p *parser) parseEnumDecl() (*ast.EnumDecl, error) {
 	return &ast.EnumDecl{P: kw.Pos, Name: name.Text, TypeParams: typeParams, ConstParams: constParams, Variants: variants}, nil
 }
 
-func (p *parser) parseUnionDecl() (*ast.UnionDecl, error) {
-	kw, err := p.expect(lexer.Keyword, "type")
-	if err != nil {
-		return nil, err
-	}
-	name, err := p.expect(lexer.Ident, "")
-	if err != nil {
-		return nil, err
-	}
-	var typeParams, constParams []string
-	if _, ok := p.accept(lexer.Punct, "["); ok {
-		typeParams, err = p.parseDeclTypeParams("type", name.Text)
-		if err != nil {
-			return nil, err
-		}
-		constParams, p.constParams = p.constParams, nil
-	}
-	if _, err := p.expect(lexer.Punct, "="); err != nil {
-		return nil, err
-	}
-	var members []ast.StructType
-	var lines []int
-	for {
-		lines = append(lines, p.peek().Pos.Line)
-		mem, err := p.parseUnionMember()
-		if err != nil {
-			return nil, err
-		}
-		members = append(members, mem)
-		if !p.match(lexer.Punct, "|") {
-			break
+// refuseTypeDecl reports a top-level `type` declaration and skips past its `;`.
+func (p *parser) refuseTypeDecl() {
+	kw := p.advance()
+	p.errors = append(p.errors, p.errorfCode(kw.Pos, "P001",
+		"a \"type\" declaration is not part of Fern: declare an enum, for example \"enum Shape { Circle(Circle), Square(Square) }\""))
+	for !p.match(lexer.EOF, "") && !p.atTopLevelDecl() {
+		if _, ok := p.accept(lexer.Punct, ";"); ok {
+			return
 		}
 		p.advance()
 	}
-	if _, err := p.expect(lexer.Punct, ";"); err != nil {
-		return nil, err
-	}
-	if len(members) < 2 {
-		return nil, p.errorfCode(name.Pos, "P001", "union %q must list two or more struct members", name.Text)
-	}
-	return &ast.UnionDecl{P: kw.Pos, Name: name.Text, TypeParams: typeParams, ConstParams: constParams, Members: members, MemberLines: lines}, nil
-}
-
-func (p *parser) parseUnionMember() (ast.StructType, error) {
-	name, err := p.expect(lexer.Ident, "")
-	if err != nil {
-		return ast.StructType{}, err
-	}
-	st := ast.StructType{Name: name.Text}
-	if p.match(lexer.Punct, "[") && p.peekAt(1).Text == "]" {
-		return ast.StructType{}, unionArrayMember(p, name.Pos)
-	}
-	if p.match(lexer.Punct, "[") {
-		p.advance()
-		for {
-			arg, err := p.parseTypeArg()
-			if err != nil {
-				return ast.StructType{}, err
-			}
-			st.Args = append(st.Args, arg)
-			if p.match(lexer.Punct, ",") {
-				p.advance()
-				continue
-			}
-			break
-		}
-		if _, err := p.expect(lexer.Punct, "]"); err != nil {
-			return ast.StructType{}, err
-		}
-		if p.match(lexer.Punct, "[") {
-			return ast.StructType{}, unionArrayMember(p, name.Pos)
-		}
-	}
-	return st, nil
-}
-
-func unionArrayMember(p *parser, pos ast.Position) *Error {
-	return p.errorfCode(pos, "P001", "a union member names a struct, not an array type")
 }
 
 func (p *parser) parenListIsFuncParams() bool {

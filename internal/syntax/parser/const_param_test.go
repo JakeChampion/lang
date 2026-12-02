@@ -61,16 +61,16 @@ func TestConstParamOnEnumAndImpl(t *testing.T) {
 	}
 }
 
-// A type alias and a trait declare a const parameter. A bound and an impl
+// An enum and a trait declare a const parameter. A bound and an impl
 // write an integer for it.
-func TestConstParamOnAliasAndTrait(t *testing.T) {
-	prog, err := Parse("struct Ring[const N: i32, T] { items: T[] }\nstruct Gone { n: i32 }\ntype Slot[const N: i32] = Ring[N, i32] | Gone;\ntrait Fixed[const N: i32] {\n  function (self: Self) room(): i32;\n}\nstruct B { n: i32 }\nimpl Fixed[8] for B {\n  function (self: B) room(): i32 {\n    return 0;\n  }\n}\nfunction f[F: Fixed[4]](x: F): i32 {\n  return 0;\n}")
+func TestConstParamOnEnumAndTrait(t *testing.T) {
+	prog, err := Parse("struct Ring[const N: i32, T] { items: T[] }\nstruct Gone { n: i32 }\nenum Slot[const N: i32] { Ring(Ring[N, i32]), Gone(Gone) }\ntrait Fixed[const N: i32] {\n  function (self: Self) room(): i32;\n}\nstruct B { n: i32 }\nimpl Fixed[8] for B {\n  function (self: B) room(): i32 {\n    return 0;\n  }\n}\nfunction f[F: Fixed[4]](x: F): i32 {\n  return 0;\n}")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ud := prog.Unions[0]
-	if !slices.Equal(ud.TypeParams, []string{"N"}) || !slices.Equal(ud.ConstParams, []string{"N"}) {
-		t.Errorf("alias TypeParams = %v, ConstParams = %v, want [N] and [N]", ud.TypeParams, ud.ConstParams)
+	ed := prog.Enums[0]
+	if !slices.Equal(ed.TypeParams, []string{"N"}) || !slices.Equal(ed.ConstParams, []string{"N"}) {
+		t.Errorf("enum TypeParams = %v, ConstParams = %v, want [N] and [N]", ed.TypeParams, ed.ConstParams)
 	}
 	td := prog.Traits[0]
 	if !slices.Equal(td.TypeParams, []string{"N"}) || !slices.Equal(td.ConstParams, []string{"N"}) {

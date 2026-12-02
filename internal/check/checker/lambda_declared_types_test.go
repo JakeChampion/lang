@@ -10,7 +10,7 @@ import (
 func TestLambdaDeclaredTypesResolve(t *testing.T) {
 	const decls = `struct A { v: i32 }
 struct B { w: i32 }
-type U = A | B;
+enum U { A(A), B(B) }
 enum E { X, Y }
 function applyU(u: U, f: (U) => i32): i32 { return f(u); }
 function applyA(a: A, f: (A) => i32): i32 { return f(a); }
@@ -22,23 +22,23 @@ function takesU(u: U): i32 { return 1; }
 function main(): i32 {
     return applyA(A { v: 7 }, (x: A) => x.v);
 }`},
-		{"union-annotated lambda inside a generic function", decls + `
-function wrap[T](t: T): i32 { return applyU(A { v: 7 }, (x: U) => 1); }
+		{"enum-annotated U lambda inside a generic function", decls + `
+function wrap[T](t: T): i32 { return applyU(A(A { v: 7 }), (x: U) => 1); }
 function main(): i32 { return wrap(0i32); }`},
 		{"top-level function used as a function value", decls + `
 function main(): i32 {
     let h: (U) => i32 = takesU;
-    return h(A { v: 7 });
+    return h(A(A { v: 7 }));
 }`},
 
-		{"union-annotated lambda param in a non-generic function", decls + `
+		{"enum-annotated U lambda param in a non-generic function", decls + `
 function main(): i32 {
-    return applyU(A { v: 7 }, (x: U) => 1);
+    return applyU(A(A { v: 7 }), (x: U) => 1);
 }`},
-		{"union-annotated lambda in a let initialiser", decls + `
+		{"enum-annotated U lambda in a let initialiser", decls + `
 function main(): i32 {
     let g: (U) => i32 = ((v: U) => takesU(v));
-    return g(A { v: 7 });
+    return g(A(A { v: 7 }));
 }`},
 
 		{"enum-annotated lambda param", decls + `
@@ -46,12 +46,12 @@ function main(): i32 { return applyE(E.X, (x: E) => 1); }`},
 
 		{"lambda nested inside a lambda", decls + `
 function main(): i32 {
-    let outer: (i32) => i32 = ((n: i32) => applyU(A { v: n }, (x: U) => 1));
+    let outer: (i32) => i32 = ((n: i32) => applyU(A(A { v: n }), (x: U) => 1));
     return outer(7);
 }`},
 		{"lambda inside a nested named function", decls + `
 function main(): i32 {
-    function inner(): i32 { return applyU(A { v: 7 }, (x: U) => 1); }
+    function inner(): i32 { return applyU(A(A { v: 7 }), (x: U) => 1); }
     return inner();
 }`},
 
@@ -59,7 +59,7 @@ function main(): i32 {
 function main(): i32 {
     let t: i32 = {
         let h: (U) => i32 = takesU;
-        h(A { v: 7 })
+        h(A(A { v: 7 }))
     };
     return t;
 }`},

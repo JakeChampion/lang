@@ -54,8 +54,8 @@ func TestFormatConstParams(t *testing.T) {
 		t.Errorf("format:\ngot  %q\nwant %q", got, want)
 	}
 	in = "struct Ring[const N: i32, T] { items: T[] }\nenum Slot[const N: i32, T] { Full(Ring[N, T]), Empty }\ntrait Cap { function (self: Self) cap(): i32; }\nimpl[const N: i32, T] Cap for Ring[N, T] { function (self: Ring[N, T]) cap(): i32 { return N; } }\n"
-	in += "struct Gone { n: i32 }\ntype Hold[const N: i32] = Ring[N, i32] | Gone;\ntrait Fixed[const N: i32] { function (self: Self) room(): i32; }\n"
-	for _, line := range []string{"enum Slot[const N: i32, T] { Full(Ring[N, T]), Empty }", "impl[const N: i32, T] Cap for Ring[N, T] {", "type Hold[const N: i32] = Ring[N, i32] | Gone;", "trait Fixed[const N: i32] {"} {
+	in += "trait Fixed[const N: i32] { function (self: Self) room(): i32; }\n"
+	for _, line := range []string{"enum Slot[const N: i32, T] { Full(Ring[N, T]), Empty }", "impl[const N: i32, T] Cap for Ring[N, T] {", "trait Fixed[const N: i32] {"} {
 		if got := formatSrc(t, in); !strings.Contains(got, line) {
 			t.Errorf("format:\ngot  %q\nwant a line %q", got, line)
 		}
@@ -311,23 +311,6 @@ func TestFormatKeepsOrPatterns(t *testing.T) {
 		if got := formatSrc(t, src); got != src {
 			t.Errorf("%s: formatted output differs from source\n--- got ---\n%s\n--- want ---\n%s", tc.name, got, src)
 		}
-	}
-}
-
-func TestFormatKeepsUnionLines(t *testing.T) {
-	decls := "struct A { n: i32 }\n\nstruct B { n: i32 }\n\nstruct C { n: i32 }\n\n"
-	want := decls + "type U = A | B\n  | C;\n"
-	for _, src := range []string{
-		decls + "type U = A | B\n  | C;\n",
-		decls + "type U = A | B |\n    C;\n",
-	} {
-		if got := formatSrc(t, src); got != want {
-			t.Errorf("formatted\n%s\n--- got ---\n%s\n--- want ---\n%s", src, got, want)
-		}
-	}
-	flat := decls + "type U = A | B | C;\n"
-	if got := formatSrc(t, flat); got != flat {
-		t.Errorf("a one-line union moved\n--- got ---\n%s", got)
 	}
 }
 
@@ -989,26 +972,6 @@ function main(): i32 { return f(Err(A.Bar), 1); }`)
 	}
 	if strings.Contains(got, "A.Bar()") {
 		t.Errorf("a qualified unit variant kept its parentheses:\n%s", got)
-	}
-	again := formatSrc(t, got)
-	if got != again {
-		t.Errorf("format not idempotent:\nfirst:\n%s\nsecond:\n%s", got, again)
-	}
-}
-
-func TestFormatUnionDeclRoundTrip(t *testing.T) {
-	got := formatSrc(t, `struct Add { l: i32, r: i32 }
-struct Mul { l: i32, r: i32 }
-pub type Expr = Add | Mul;
-function main(): i32 { return 0; }`)
-	for _, want := range []string{
-		"struct Add { l: i32, r: i32 }",
-		"struct Mul { l: i32, r: i32 }",
-		"pub type Expr = Add | Mul;",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("expected %q in output:\n%s", want, got)
-		}
 	}
 	again := formatSrc(t, got)
 	if got != again {
