@@ -381,14 +381,42 @@ function cache_get(cache: Option[Cell[RowCache]], at: i32, y: i32): Option[pixel
   return None;
 }
 
-function cache_remove(state: RowCache, at: i32): RowCache {
-  let entries: CacheEntry[] = [];
+// Keep the newest two rows per node. Make room under both FIFO limits
+// before rebuilding the surviving entries once in their original order.
+function cache_room(state: RowCache, node: i32, added: i32): RowCache {
+  let first = -1;
+  let skip = -1;
   for i in 0..state.entries.len() {
-    if (i != at) {
-      entries = entries.append(state.entries[i]);
+    if (state.entries[i].node == node) {
+      if (first >= 0) {
+        skip = first;
+        break;
+      }
+      first = i;
     }
   }
-  return RowCache { ...state, entries: entries, bytes: state.bytes - state.entries[at].row.layout.bytes };
+  let bytes = state.bytes;
+  let count = state.entries.len();
+  if (skip >= 0) {
+    bytes -= state.entries[skip].row.layout.bytes;
+    count -= 1;
+  } else if (bytes + added <= state.limit && count < state.max_entries) {
+    return state;
+  }
+  let entries: CacheEntry[] = [];
+  for i in 0..state.entries.len() {
+    if (i == skip) {
+      continue;
+    }
+    let entry = state.entries[i];
+    if (bytes + added > state.limit || count >= state.max_entries) {
+      bytes -= entry.row.layout.bytes;
+      count -= 1;
+    } else {
+      entries = entries.append(entry);
+    }
+  }
+  return RowCache { ...state, entries: entries, bytes: bytes };
 }
 
 function cache_put(cache: Option[Cell[RowCache]], at: i32, y: i32, row: pixels.Image): void {
@@ -397,22 +425,7 @@ function cache_put(cache: Option[Cell[RowCache]], at: i32, y: i32, row: pixels.I
     if (row.layout.bytes > state.limit) {
       return;
     }
-    let count = 0;
-    let first = 0;
-    for i in 0..state.entries.len() {
-      if (state.entries[i].node == at) {
-        if (count == 0) {
-          first = i;
-        }
-        count += 1;
-      }
-    }
-    if (count == 2) {
-      state = cache_remove(state, first);
-    }
-    while (state.entries.len() > 0 && (state.bytes + row.layout.bytes > state.limit || state.entries.len() >= state.max_entries)) {
-      state = cache_remove(state, 0);
-    }
+    state = cache_room(state, at, row.layout.bytes);
     let entries = state.entries.append(CacheEntry { node: at, y: y, row: row });
     let bytes = state.bytes + row.layout.bytes;
     let peak_bytes = if (bytes > state.stats.peak_cache_bytes) { bytes } else { state.stats.peak_cache_bytes };
