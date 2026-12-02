@@ -995,6 +995,13 @@ function v_absent(): Value {
   return VErr(VErr { msg: "__absent__", abort: false });
 }
 
+function is_absent(v: Value): boolean {
+  if let VErr(e) = v {
+    return e.msg == "__absent__";
+  }
+  return false;
+}
+
 function is_err(v: Value): boolean {
   match (v) {
     VControl(_) => {
@@ -1917,7 +1924,7 @@ function (e: Env) slot_named(name: string): Value {
     }
     i -= 1;
   }
-  return match (e.outer) { Some(parent) => parent.slot_named(name), None => v_err("undefined identifier: " + name) };
+  return match (e.outer) { Some(parent) => parent.slot_named(name), None => v_absent() };
 }
 
 function deref_cell(v: Value): Value {
@@ -6428,6 +6435,9 @@ function resolve_ident_value(name: string, env: Env): Value {
         });
       }
       vfi = env.funcs.after_named(name, vfi);
+    }
+    if (is_absent(idv)) {
+      return v_err("undefined identifier: " + name);
     }
   }
   return idv;

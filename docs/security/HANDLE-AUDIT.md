@@ -123,6 +123,7 @@ A `Socket` held as a `Socket` is refused the same way.
 | The payload that `?` gives from a Result that borrows a handle, used after the close | `E050` | `diag_e050_handle_kept_through_try` |
 | The handle that a closure returns from its captures, used after the close | `E050` | `diag_e050_handle_returned_by_closure` |
 | A destructured name, the payload of `?` and the result of a closure, used before the close, and a destructured name of plain data or of another handle used after the close | accepted | `handle_holders_used_before_the_close` |
+| A record built from some names of a destructured owned record, used after another name is consumed | accepted | `destructured_parts_move_with_their_owner` |
 
 The rows for `diag_e051_variant_result_borrows_its_payload` and `diag_e051_local_from_borrowing_call` close two holes that the consuming close exposed.
 
@@ -134,6 +135,7 @@ A write through the record after the close went to the next file that took the d
 A variant constructor carries its payload, so its result borrows what the payload borrows.
 A loop variable borrows what the array that the loop reads borrows, as a match binder borrows what its scrutinee borrows.
 Each name of a destructured let borrows what the field or element of its initializer that it binds borrows.
+It does not borrow the whole initializer, because the pattern moves the parts out or reads them from a value that the function cannot consume.
 The payload that `?` gives borrows what its Result or Option borrows.
 A closure can return a handle that it captures, so a handle that a closure call returns borrows what the closure and its arguments hold.
 A built-in method, such as `Map.insert` or the array `append`, has no declaration.
