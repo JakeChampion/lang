@@ -6655,16 +6655,13 @@ function scan_set_loop(names: string[], shape: asmcore.ScanShape, setup: string)
   let r = "    leaq (%rax,%rcx), %r9\n    leaq -16(%rax,%r8), %r10\n    cmpq %r10, %r9\n    jg " + l_tail + "\n" + setup;
   r = r + l_loop + ":\n    leaq 16(%r9), %rdx\n    cmpq %r10, %rdx\n    jg " + l_half + "\n";
   r = r + "    vmovdqu (%r9), %ymm0\n" + scan_set_classify(shape, "ymm") + "    vpmovmskb %ymm1, %edx\n";
-  if (shape.invert) {
-    r += "    notl %edx\n";
-  }
-  r = r + "    testl %edx, %edx\n    jnz " + l_hit16 + "\n    addq $32, %r9\n    jmp " + l_loop + "\n";
+  // The lowest clear bit of a mask is the lowest set bit of the mask plus one.
+  r += if (shape.invert) { "    incl %edx\n" } else { "    testl %edx, %edx\n" };
+  r = r + "    jnz " + l_hit16 + "\n    addq $32, %r9\n    jmp " + l_loop + "\n";
   r = r + l_half + ":\n    cmpq %r10, %r9\n    jg " + l_rest + "\n";
   r = r + "    vmovdqu (%r9), %xmm0\n" + scan_set_classify(shape, "xmm") + "    vpmovmskb %xmm1, %edx\n";
-  if (shape.invert) {
-    r += "    xorl $65535, %edx\n";
-  }
-  r = r + "    testl %edx, %edx\n    jnz " + l_hit16 + "\n    addq $16, %r9\n";
+  r += if (shape.invert) { "    xorl $65535, %edx\n" } else { "    testl %edx, %edx\n" };
+  r = r + "    jnz " + l_hit16 + "\n    addq $16, %r9\n";
   r = r + l_rest + ":\n    vzeroupper\n    movq %r9, %rcx\n    subq %rax, %rcx\n";
   r = r + l_tail + ":\n    cmpq %r8, %rcx\n    jge " + l_end + "\n";
   r = r + "    movzbq (%rax,%rcx), %r9\n    cmpb $0, 96(%r11,%r9)\n    jne " + l_done + "\n    addq $1, %rcx\n    jmp " + l_tail + "\n";
