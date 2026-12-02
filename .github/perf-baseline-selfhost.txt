@@ -99,11 +99,11 @@ selfhost/wasm32-wasi/pmap_insert.emit	4259
 selfhost/wasm32-wasi/pvec_with.emit	2864
 selfhost/wasm32-wasi/record_update.emit	627
 selfhost/wasm32-wasi/sort_inplace.emit	1079
-selfhost/wasm32-wasi/sort_ints.emit	2512
+selfhost/wasm32-wasi/sort_ints.emit	2486
 selfhost/wasm32-wasi/sort_strings.emit	3631
 selfhost/wasm32-wasi/string_build.emit	1270
 selfhost/wasm32-wasi/string_count_byte.emit	492
-selfhost/wasm32-wasi/string_find_byte.emit	1685
+selfhost/wasm32-wasi/string_find_byte.emit	1637
 selfhost/wasm32-wasi/string_rfind_byte.emit	1718
 selfhost/wasm32-wasi/string_scan.emit	1500
 selfhost/wasm32-wasi/string_slice.emit	524
@@ -122,7 +122,7 @@ selfhost/x86-64-linux/call_overhead.emit	370
 selfhost/x86-64-linux/closure_call.emit	1145
 selfhost/x86-64-linux/deflate_decode.emit	14850
 selfhost/x86-64-linux/deflate_encode.emit	7539
-selfhost/x86-64-linux/enum_match.emit	1111
+selfhost/x86-64-linux/enum_match.emit	1088
 selfhost/x86-64-linux/http_hello.emit	19293
 selfhost/x86-64-linux/int_loop.emit	298
 selfhost/x86-64-linux/map_int.emit	8690
@@ -161,8 +161,8 @@ selfhost/x86-64-linux/perceus_rbtree_ck.emit	3154
 selfhost/arm64-linux/perceus_rbtree_ck.emit	3530
 selfhost/wasm32-wasi/perceus_rbtree_ck.emit	4423
 selfhost/x86-64-linux/video_qtrle.emit 5093
-selfhost/arm64-linux/video_qtrle.emit 5686
-selfhost/wasm32-wasi/video_qtrle.emit 5810
+selfhost/arm64-linux/video_qtrle.emit 5571
+selfhost/wasm32-wasi/video_qtrle.emit 5740
 selfhost/x86-64-linux/hex_encode.emit	1790
 selfhost/arm64-linux/hex_encode.emit	1968
 selfhost/wasm32-wasi/hex_encode.emit	1466
