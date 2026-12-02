@@ -31,7 +31,9 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   standard input with `--stdin`. With `--stdin-paths` it hashes one file per
   input line. A double-quoted name accepts Git’s C-style escapes. The `ident` attribute contracts expanded `$Id: ... $` fields in blobs.
   `--path` selects the attribute path for files or standard input, and
-  `--no-filters` hashes the original bytes. Other clean conversions are pending. With `-w` it writes the object to the
+  `--no-filters` hashes the original bytes. The `text`, `crlf`, and `eol` attributes and the repository’s
+  `core.autocrlf` setting control line endings. Writes honor `core.safecrlf`.
+  Other clean conversions are pending. With `-w` it writes the object to the
   store. A commit, a tree and a tag get the checks of `git fsck`, with the
   messages of git, before the port prints or writes them. `--literally`
   takes an object of any form and any kind.

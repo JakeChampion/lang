@@ -1088,6 +1088,75 @@ function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion
   return if (ident) { Ident } else { Unchanged };
 }
 
+// Line-ending settings used when importing a worktree blob.
+@derive(cmp.Eq)
+pub enum SafeCrlf { IgnoreChanges, WarnChanges, RejectChanges }
+
+pub struct CleanEol { auto_enabled: boolean, checkout_crlf: boolean, check: SafeCrlf }
+
+pub function clean_eol_config(c: config.Config): Result[CleanEol, string] {
+  let enabled = false;
+  let crlf = false;
+  let checkout = false;
+  let check = WarnChanges;
+  for e in c.entries {
+    if (e.name == "core.eol") {
+      checkout = e.value.to_ascii_lower() == "crlf";
+    } else if (e.name == "core.autocrlf" || e.name == "core.safecrlf") {
+      let word = e.value.to_ascii_lower();
+      let flag = e.maybe_bool();
+      if (e.name == "core.autocrlf" && word == "input") {
+        enabled = true;
+        crlf = false;
+      } else if (e.name == "core.safecrlf" && word == "warn") {
+        check = WarnChanges;
+      } else if (flag < 0) {
+        return Err("bad boolean config value '" + e.value + "' for '" + e.name + "'");
+      } else if (e.name == "core.safecrlf") {
+        check = if (flag == 1) { RejectChanges } else { IgnoreChanges };
+      } else {
+        enabled = flag == 1;
+        crlf = enabled;
+      }
+    }
+  }
+  return Ok(CleanEol { auto_enabled: enabled, checkout_crlf: if (enabled) { crlf } else { checkout }, check: check });
+}
+
+// Hash-object does not load the index before applying its clean conversions.
+pub function clean_eol(c: CleanEol, a: attr.Attrs, name: string, bytes: u8[], writing: boolean): (u8[], string) {
+  let text = crlf_action(attr.value_of(a, name, "text"));
+  if (text == attr.UNSPECIFIED) {
+    text = crlf_action(attr.value_of(a, name, "crlf"));
+  }
+  if (text == attr.UNSET) {
+    return (bytes, "");
+  }
+  let eol = attr.value_of(a, name, "eol");
+  let explicit = eol == "lf" || eol == "crlf";
+  if (text == attr.UNSPECIFIED && !explicit && !c.auto_enabled) {
+    return (bytes, "");
+  }
+  let auto = text == "auto" || text == attr.UNSPECIFIED && !explicit;
+  if (auto && binary_text(bytes)) {
+    return (bytes, "");
+  }
+  let checkout = if (explicit) { eol == "crlf" } else { text != "input" && c.checkout_crlf };
+  let change = "";
+  if (writing && c.check != IgnoreChanges) {
+    for i in 0..bytes.len() {
+      if (bytes[i] == 10u8) {
+        let crlf = i > 0 && bytes[i - 1] == 13u8;
+        if (checkout != crlf) {
+          change = if (checkout) { "LF" } else { "CRLF" };
+          break;
+        }
+      }
+    }
+  }
+  return (git_form(bytes, Text), change);
+}
+
 // Convert one side of Git's checkout/check-in ident round trip. A foreign
 // expansion is retained on checkout, so its closing dollar can open another
 // keyword. Check-in then contracts every expansion on a single line.
