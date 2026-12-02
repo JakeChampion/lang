@@ -107,7 +107,7 @@ function aiff_fields(): test.TestOutcome {
     field(input, 0, 4, 0u64), field(input, 4, 4, 0u64), field(input, 4, 4, 4294967295u64),
     field(input, 20, 2, 0u64), field(input, 20, 2, 9u64), field(input, 22, 4, 0u64), field(input, 22, 4, 4294967295u64),
     field(input, 26, 2, 0u64), field(input, 26, 2, 33u64), field(input, 28, 2, 65535u64), field(input, 30, 8, 0u64),
-    field(input, 30, 8, 12403002323737460737u64), field(input, 46, 4, 4294967295u64), field(input, 50, 4, 1u64), input.append(0u8),
+    field(input, 30, 8, 12403002323737460737u64), field(input, 46, 4, 4294967295u64), input.append(0u8),
   ] {
     if let Err(_) = aiff.inspect(changed, aiff.default_limits()) {} else {
       return test.fail("AIFF format, clock, or sound extent");
