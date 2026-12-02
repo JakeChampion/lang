@@ -504,6 +504,10 @@ const MULTI: string = "one\nabc\ndefxxxabc\ndefxxx\nlast abc\nmid\nabc\ndef\n";
 
 function test_multiline(): test.TestOutcome {
   let got = [
+    run(["-U", "-n", "-r!", "$", "a"], "x\na"),
+    run(["-U", "--vimgrep", "$", "a"], "a"),
+    run(["-U", "--count-matches", "$", "a"], "a"),
+    run(["-U", "-n", "^", "a"], ""),
     run(["-U", "-n", "abc\\ndef", "a"], MULTI),
     run(["-U", "-c", "abc\\ndef", "a"], MULTI),
     run(["-U", "-o", "--column", "c\\nd", "a"], MULTI),
@@ -519,6 +523,7 @@ function test_multiline(): test.TestOutcome {
     pattern_of(["--multiline-dotall", "a"]),
   ];
   return test.assert_eq_array(got, [
+    "1:x!\n2:a\n0", "a:1:a\n0", "1", "1",
     "2:abc\n3:defxxxabc\n4:defxxx\n7:abc\n8:def\n0",
     "3\n0",
     "2:3:c\n3:3:d\n3:13:c\n4:13:d\n7:3:c\n8:3:d\n0",
