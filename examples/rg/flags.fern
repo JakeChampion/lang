@@ -518,37 +518,49 @@ function size_digits(digits: string): Result[u64, boolean] {
 // `text` with the escapes \\, \n, \r, \t, \0 and \xHH made bytes, as
 // ripgrep reads a separator.
 pub function unescape(text: string): string {
-  let out = "";
-  let i = 0;
-  while (i < text.len()) {
-    if (text[i] != b'\\' || i + 1 >= text.len()) {
-      out += slice_unchecked(text, i, i + 1);
-      i += 1;
-      continue;
+  let slash = __memchr(text, 92, 0);
+  if (slash < 0) {
+    return text;
+  }
+  let out = buf_new(text.len());
+  let start = 0;
+  while (slash >= 0 && slash + 1 < text.len()) {
+    buf_push_range(out, text, start, slash);
+    let at = slash + 1;
+    let c = text[at];
+    start = at + 1;
+    if (c == b'x') {
+      // Consume through the first invalid digit, keeping the whole escape literal.
+      let high = if (start < text.len()) { hex(text[start]) } else { -1 };
+      if (start < text.len()) {
+        start += 1;
+      }
+      let low = -1;
+      if (high >= 0 && start < text.len()) {
+        low = hex(text[start]);
+        start += 1;
+      }
+      if (low >= 0) {
+        buf_push_byte(out, high * 16 + low);
+      } else {
+        buf_push_range(out, text, slash, start);
+      }
+    } else {
+      let byte = match (c) {
+        b'n' => 10, b'r' => 13, b't' => 9, b'0' => 0, b'\\' => 92, _ => -1,
+      };
+      if (byte < 0) {
+        buf_push_range(out, text, slash, start);
+      } else {
+        buf_push_byte(out, byte);
+      }
     }
-    let (piece, used) = escape_at(text, i + 1);
-    out += piece;
-    i += 1 + used;
+    slash = __memchr(text, 92, start);
   }
-  return out;
-}
-
-// The byte of the escape whose letter is at `at`, and the count of bytes
-// that it takes after the `\`.
-function escape_at(text: string, at: i32): (string, i32) {
-  let c = text[at];
-  if (c == b'x' && at + 2 < text.len() && hex(text[at + 1]) >= 0 && hex(text[at + 2]) >= 0) {
-    let b = hex(text[at + 1]) * 16 + hex(text[at + 2]);
-    return (unsafe { string_from_bytes_unchecked([b as u8]) }, 3);
-  }
-  return match (c) {
-    b'n' => ("\n", 1),
-    b'r' => ("\r", 1),
-    b't' => ("\t", 1),
-    b'0' => ("\x00", 1),
-    b'\\' => ("\\", 1),
-    _ => ("\\" + slice_unchecked(text, at, at + 1), 1),
-  };
+  buf_push_range(out, text, start, text.len());
+  let decoded = unsafe { string_from_bytes_unchecked(buf_take_bytes(out)) };
+  buf_free(out);
+  return decoded;
 }
 
 function hex(c: u8): i32 {

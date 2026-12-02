@@ -1215,10 +1215,13 @@ function test_separators_and_zero(): test.TestOutcome {
       run(["-c", "--include-zero", "--no-include-zero", "zzz", "a", "b"], text),
       run(["-l", "--include-zero", "zzz", "a"], text),
       flags.unescape("a\\x41\\n\\\\\\q"),
+      flags.unescape("\\x6\\n\\t"),
+      flags.unescape("\\xg\\n"),
     ],
     [
       "foo\nx\nXX\nfoo\nz\n0", "foo\nx\n0", "foo\nx\n\nfoo\nz\n0", "foo\nx\nfoo\nz\n0", "foo\nx\na\tb\nfoo\nz\n0",
       "a:0\n1", "1", "1", "aA\n\\\\q",
+      "\\x6\\n\t", "\\xg\n",
     ],
   );
 }
