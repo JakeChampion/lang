@@ -246,12 +246,10 @@ function coerce_scalar(val: Value, k: i32, type_name: string): Value {
   if (k == ast.SC_CHAR) {
     return char_value(val);
   }
+  if (holds_scalar(val, k)) {
+    return val;
+  }
   if (k == ast.SC_USIZE && is_int_like(val)) {
-    if let VInt64(i) = val {
-      if (i.ptr && i.unsigned && i.hi == 0) {
-        return val;
-      }
-    }
     return v_usize(vint_as_i64(val));
   }
   if (k == ast.SC_I64 || k == ast.SC_U64) {
@@ -261,9 +259,6 @@ function coerce_scalar(val: Value, k: i32, type_name: string): Value {
         return v_wide(i.v as i64, uns64);
       },
       VInt64(i) => {
-        if (i.unsigned == uns64 && !i.ptr) {
-          return val;
-        }
         return v_wide(unpack_i64(i), uns64);
       },
       VUint(u) => {
@@ -274,20 +269,10 @@ function coerce_scalar(val: Value, k: i32, type_name: string): Value {
       }
     }
   }
-  if (k == ast.SC_I32) {
-    if let VInt(_) = val {
-      return val;
-    }
-    if (is_int_like(val)) {
-      return v_int(vint_as_i64(val) as i32);
-    }
+  if (k == ast.SC_I32 && is_int_like(val)) {
+    return v_int(vint_as_i64(val) as i32);
   }
   if (k == ast.SC_U8 && is_int_like(val)) {
-    if let VInt(i) = val {
-      if (i.is_byte && !i.is_char && (i.v & 255) == i.v) {
-        return val;
-      }
-    }
     return v_byte(vint_as_i64(val) as i32);
   }
   if ((k == ast.SC_U16 || k == ast.SC_I16) && is_int_like(val)) {
@@ -400,10 +385,53 @@ function coerce_to_declared(val: Value, type_name: string, types: TypeTable): Va
   }
 }
 
+// Reports a value that coerce_scalar returns unchanged for the scalar code
+// `k`, other than a char.
+function holds_scalar(val: Value, k: i32): boolean {
+  if (k == ast.SC_OTHER) {
+    return !takes_shape(val);
+  }
+  if let VInt(i) = val {
+    return k == ast.SC_I32 || k == ast.SC_U8 && i.is_byte && !i.is_char && (i.v & 255) == i.v;
+  }
+  if let VInt64(i) = val {
+    if (k == ast.SC_USIZE) {
+      return i.ptr && i.unsigned && i.hi == 0;
+    }
+    return (k == ast.SC_I64 || k == ast.SC_U64) && i.unsigned == (k == ast.SC_U64) && !i.ptr;
+  }
+  return false;
+}
+
+// Reports a tuple whose parts each have the width of `ty` already.
+function tuple_holds(t: VTuple, ty: parser.TypeRef): boolean {
+  for i in 0..t.elements.len() {
+    let part = ty.args[i];
+    if (part.is_tuple && part.array_depth == 0) {
+      let VTuple(inner) = t.elements[i] else {
+        return false;
+      };
+      if (part.args.len() != inner.elements.len() || !tuple_holds(inner, part)) {
+        return false;
+      }
+    } else if (!plain_part(part) || !holds_scalar(t.elements[i], ast.scalar_code(part.base))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function plain_part(part: parser.TypeRef): boolean {
+  return part.args.len() == 0 && part.array_depth == 0 && !part.is_tuple && !part.is_fn && !part.is_view;
+}
+
 // A tuple from a value block takes each part of its declared result type.
 function coerce_tuple_parts(val: Value, ty: parser.TypeRef): Value {
   if let VTuple(t) = val {
     if (ty.is_tuple && ty.array_depth == 0 && ty.args.len() == t.elements.len()) {
+      if (tuple_holds(t, ty)) {
+        return val;
+      }
       let parts: Value[] = [];
       for i in 0..t.elements.len() {
         let part = ty.args[i];
