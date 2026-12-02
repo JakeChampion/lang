@@ -1123,6 +1123,47 @@ function is_revision_flag(arg: string): boolean {
   return false;
 }
 
+function prefixed_path(prefix: string, path: string): string {
+  return if (path.starts_with("/")) { path } else { prefix + path };
+}
+
+// Git sets up its working directory before applying a positional prefix.
+function setup_directory(r: refs.Repo): string {
+  let cwd = canon.current_dir().unwrap_or("");
+  let top = r.worktree().unwrap_or("");
+  return if (refs.inside_path(cwd, top)) { top } else { cwd };
+}
+
+function prefix_path_exists(r: refs.Repo, arg: string, prefix: Option[string]): boolean {
+  let Some(text) = prefix else {
+    return path_exists(r, arg);
+  };
+  if (arg.starts_with(":/")) {
+    return path_exists(r, arg);
+  }
+  if (arg == ":!" || arg == ":^") {
+    return true;
+  }
+  let name = if (arg.starts_with(":!") || arg.starts_with(":^")) { objects.part(arg, 2, arg.len()) } else { arg };
+  let path = prefixed_path(text, name);
+  return path_exists(r, if (path.starts_with("/")) { path } else { setup_directory(r) + "/" + path });
+}
+
+function show_relative(r: refs.Repo, path: string, prefix: Option[string]): i32 {
+  let Ok(cwd) = canon.current_dir() else {
+    return fatal("could not get current working directory");
+  };
+  let base = cwd;
+  if let Some(text) = prefix {
+    if (text == "") {
+      return fatal("The empty string is not a valid path");
+    }
+    base = if (text.starts_with("/")) { text } else { canon.canonicalize(setup_directory(r) + "/" + text, canon.missing(), false).unwrap_or(text) };
+  }
+  put(relative_to(path.bytes(), base).append(b'\n'));
+  return 0;
+}
+
 function show_path(p: RevParse, path: string): boolean {
   if ((p.hidden & (NON_REVISIONS | NON_FLAGS)) != 0) {
     return false;
@@ -1526,7 +1567,7 @@ function index_read_error(name: string, e: IoError): i32 {
   return fatal(name + ": index file open failed: " + why(e));
 }
 
-function show_shared_index(r: refs.Repo, format: string): i32 {
+function show_shared_index(r: refs.Repo, format: string, prefix_override: Option[string]): i32 {
   let dir = if (r.prefix != "" && r.dir == r.top + "/.git" && env("GIT_DIR").is_none()) { ".git" } else { r.shown };
   let name = env("GIT_INDEX_FILE").unwrap_or(dir + "/index");
   let b = match (read_file_bytes(r.index_path())) {
@@ -1560,56 +1601,60 @@ function show_shared_index(r: refs.Repo, format: string): i32 {
   if (format == "absolute") {
     put_line(physical);
   } else {
-    let Ok(cwd) = canon.current_dir() else {
-      return fatal("could not get current working directory");
-    };
-    put(relative_to(physical.bytes(), cwd).append(b'\n'));
+    return show_relative(r, physical, prefix_override);
   }
   return 0;
 }
 
 // Git keeps a relative common directory relative to the worktree root.
 // Explicit formats resolve symlinks and are relative to the caller's cwd.
-function show_repo_dir(r: refs.Repo, option: string, format: string): i32 {
-  let name = r.shown;
+function show_repo_dir(r: refs.Repo, option: string, format: string, prefix_override: Option[string]): i32 {
+  let name = if (prefix_override.is_some() && r.shown == ".git" && env("GIT_DIR").is_none()) { r.dir } else { r.shown };
   if (option == "--git-common-dir") {
     if let Some(common) = env("GIT_COMMON_DIR") {
       name = common;
     } else if (r.common != r.dir) {
       name = canon.canonicalize(r.common, canon.existing(), false).unwrap_or(r.common);
-    } else if (r.prefix != "" && r.dir == r.top + "/.git") {
+    } else if ((r.prefix != "" || prefix_override.is_some()) && r.dir == r.top + "/.git" && env("GIT_DIR").is_none()) {
       name = ".git";
     }
   }
   let from_root = r.prefix != "" && !name.starts_with("/");
   if (format == "" && option != "--absolute-git-dir") {
-    if (from_root) {
+    if (prefix_override.is_some()) {
+      if (option == "--git-common-dir" && name.starts_with("/") == r.prefix.starts_with("/")) {
+        put(relative_to(name.bytes(), r.prefix).append(b'\n'));
+      } else {
+        put_line(name);
+      }
+    } else if (from_root) {
       put(relative_to(name.bytes(), r.prefix).append(b'\n'));
     } else {
       put_line(name);
     }
     return 0;
   }
-  let physical = if (from_root) { r.top + "/" + name } else { name };
+  let physical = if (prefix_override.is_some() && !name.starts_with("/")) { setup_directory(r) + "/" + name } else if (from_root) { r.top + "/" + name } else { name };
   let Ok(dir) = canon.canonicalize(physical, canon.all_but_last(), false) else {
     return fatal("could not resolve Git directory: " + physical);
   };
   if (format == "relative" && option != "--absolute-git-dir") {
-    let Ok(cwd) = canon.current_dir() else {
-      return fatal("could not get current working directory");
-    };
-    put(relative_to(dir.bytes(), cwd).append(b'\n'));
+    return show_relative(r, dir, prefix_override);
   } else {
     put_line(dir);
   }
   return 0;
 }
 
-function show_worktree_path(r: refs.Repo, option: string, format: string): i32 {
+function show_worktree_path(r: refs.Repo, option: string, format: string, prefix_override: Option[string]): i32 {
   let top = match (r.worktree()) {
     Ok(path) => path,
     Err(message) => { return fatal(message); },
   };
+  if (option == "--show-prefix" && prefix_override.is_some()) {
+    put_line(prefix_override.unwrap_or(""));
+    return 0;
+  }
   if (option == "--is-bare-repository") {
     put_line(if (top == "" && r.config.flag("core.bare", true)) { "true" } else { "false" });
     return 0;
@@ -1621,7 +1666,7 @@ function show_worktree_path(r: refs.Repo, option: string, format: string): i32 {
     let parent = refs.superproject(if (refs.inside_path(cwd, top)) { top } else { cwd });
     if (parent != "") {
       if (format == "relative") {
-        put(relative_to(parent.bytes(), cwd).append(b'\n'));
+        return show_relative(r, parent, prefix_override);
       } else {
         put_line(parent);
       }
@@ -1633,7 +1678,7 @@ function show_worktree_path(r: refs.Repo, option: string, format: string): i32 {
       return fatal("this operation must be run in a work tree");
     }
     if (format == "relative") {
-      put(relative_to(top.bytes(), cwd).append(b'\n'));
+      return show_relative(r, top, prefix_override);
     } else {
       put_line(top);
     }
@@ -1654,7 +1699,7 @@ function show_worktree_path(r: refs.Repo, option: string, format: string): i32 {
     }
   } else {
     let start = if (top == "/") { 1 } else { top.len() + 1 };
-    let prefix = if (cwd == top) { "" } else { objects.part(cwd, start, cwd.len()) + "/" };
+    let prefix = prefix_override.unwrap_or(if (cwd == top) { "" } else { objects.part(cwd, start, cwd.len()) + "/" });
     if (option == "--show-prefix") {
       put_line(prefix);
     } else {
@@ -1704,18 +1749,19 @@ function rev_parse(argv: string[]): i32 {
   let as_is = 0;
   let excludes = no_exclusions();
   let path_format = "";
+  let prefix_override: Option[string] = None;
   let i = start;
   while (i < argv.len()) {
     let x = argv[i];
     i += 1;
     if (as_is > 0) {
-      if (!show_path(p, x)) {
+      if (!show_path(p, prefixed_path(prefix_override.unwrap_or(""), x))) {
         continue;
       }
       if (as_is < 2 && x.starts_with("-")) {
         return fatal("option '" + x + "' must come before non-option arguments");
       }
-      if (as_is < 2 && !looks_like_pathspec(x) && !path_exists(r, x)) {
+      if (as_is < 2 && !looks_like_pathspec(x) && !prefix_path_exists(r, x, prefix_override)) {
         return fatal(x + ": no such path in the working tree.\nUse 'git <command> -- <path>...' to specify paths that do not exist locally.");
       }
       continue;
@@ -1736,7 +1782,14 @@ function rev_parse(argv: string[]): i32 {
       continue;
     }
     if (options && x.starts_with("-")) {
-      if (x == "--default") {
+      if (x == "--prefix") {
+        if (i == argv.len()) {
+          return fatal("--prefix requires an argument");
+        }
+        prefix_override = Some(argv[i]);
+        r = refs.Repo { ...r, prefix: argv[i] };
+        i += 1;
+      } else if (x == "--default") {
         if (i >= argv.len()) {
           return fatal("--default requires an argument");
         }
@@ -1828,12 +1881,12 @@ function rev_parse(argv: string[]): i32 {
           return fatal("unknown argument to --path-format: " + path_format);
         }
       } else if (x == "--shared-index-path") {
-        let code = show_shared_index(r, path_format);
+        let code = show_shared_index(r, path_format, prefix_override);
         if (code != 0) {
           return code;
         }
       } else if (x == "--git-dir" || x == "--absolute-git-dir" || x == "--git-common-dir") {
-        let code = show_repo_dir(r, x, path_format);
+        let code = show_repo_dir(r, x, path_format, prefix_override);
         if (code != 0) {
           return code;
         }
@@ -1844,7 +1897,7 @@ function rev_parse(argv: string[]): i32 {
         }
         put_line(if (shallow.present) { "true" } else { "false" });
       } else if (x == "--show-superproject-working-tree" || x == "--show-toplevel" || x == "--show-prefix" || x == "--show-cdup" || x == "--is-bare-repository" || x == "--is-inside-git-dir" || x == "--is-inside-work-tree") {
-        let code = show_worktree_path(r, x, path_format);
+        let code = show_worktree_path(r, x, path_format, prefix_override);
         if (code != 0) {
           return code;
         }
@@ -1915,10 +1968,10 @@ function rev_parse(argv: string[]): i32 {
     if (p.error != "") {
       return fatal(p.error);
     }
-    if (!show_path(p, x)) {
+    if (!show_path(p, prefixed_path(prefix_override.unwrap_or(""), x))) {
       continue;
     }
-    if (x.starts_with("-") || !looks_like_pathspec(x) && !path_exists(r, x)) {
+    if (x.starts_with("-") || !looks_like_pathspec(x) && !prefix_path_exists(r, x, prefix_override)) {
       return no_such_name(r, x, named);
     }
   }
