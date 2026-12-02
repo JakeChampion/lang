@@ -270,6 +270,18 @@ function test_wait_any_returns_the_first_to_finish(): test.TestOutcome {
 // A pool gives each input a ticket, and the output of each input comes back
 // with its ticket. The inputs are larger than the buffer of a pipe, and the
 // pool has fewer workers than inputs.
+function pool_output_ok(out: u8[], n: i32, mark: u8): boolean {
+  if (out.len() != n + 1 || out[n] != mark) {
+    return false;
+  }
+  for i in 0..n {
+    if (out[i] != (i * 7) as u8) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function test_a_pool_returns_each_output_with_its_ticket(): test.TestOutcome {
   let mark: u8 = 9 as u8;
   let p = worker.pool(2, (input: u8[]): u8[] => input.append(mark));
@@ -280,7 +292,7 @@ function test_a_pool_returns_each_output_with_its_ticket(): test.TestOutcome {
     while (p.idle() == 0) {
       let (p2, ticket, out) = worker.wait_pool(p);
       p = p2;
-      ok = ok && out.len() == sizes[ticket] + 1 && out[out.len() - 1] == mark;
+      ok = ok && pool_output_ok(out, sizes[ticket], mark);
       seen = seen.append(ticket);
     }
     let n = k * 70001;
@@ -300,7 +312,7 @@ function test_a_pool_returns_each_output_with_its_ticket(): test.TestOutcome {
   while (p.pending() > 0) {
     let (p2, ticket, out) = worker.wait_pool(p);
     p = p2;
-    ok = ok && out.len() == sizes[ticket] + 1;
+    ok = ok && pool_output_ok(out, sizes[ticket], mark);
     seen = seen.append(ticket);
   }
   worker.close(p);
