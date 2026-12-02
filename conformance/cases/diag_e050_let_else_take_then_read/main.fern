@@ -2,8 +2,10 @@
 // later read of the own parameter is a use after move. Only the else arm,
 // whose pattern did not match, sees the parameter whole.
 struct A { items: Writer[], n: i32 }
+
 struct B { w: Writer }
-type V = A | B;
+
+enum V { A(A), B(B) }
 
 function eat(own v: V): i32 {
   return 0;
@@ -18,5 +20,5 @@ function take_then_read(own cur: V): i32 {
 }
 
 function main(): i32 {
-  return take_then_read(A { items: [], n: 1 });
+  return take_then_read(A(A { items: [], n: 1 }));
 }

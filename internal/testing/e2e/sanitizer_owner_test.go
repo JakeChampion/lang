@@ -264,7 +264,7 @@ func TestWasmSanitizeReportsFreedBlocks(t *testing.T) {
 	}
 }
 
-// A write into a released block by a __memset, which has no check at the
+// A write into a released block by a vector store, which has no check at the
 // store. The churn of 72 MiB passes the default
 // budget of the quarantine, so its eviction finds the write before the
 // program prints. Offset 0 is the count word, and offset 40 is the payload.
@@ -272,7 +272,7 @@ const sanWasmEvictWriteSrc = `function main(): i32 {
   unsafe {
     let keep: usize = __alloc(64);
     __free(keep, 64);
-    __memset(keep + OFFSET, 7, 1);
+    __i64x2_store(keep + OFFSET, __i64x2_splat(7));
     let i: i32 = 0;
     while (i < 1100) {
       let p: usize = __alloc(65536);
@@ -285,13 +285,13 @@ const sanWasmEvictWriteSrc = `function main(): i32 {
 }`
 
 // A write into a released block with no release after it: the block is
-// still in the quarantine when the program exits. The write is a __memset,
-// which has no check at the store.
+// still in the quarantine when the program exits. The write is a
+// vector store, which has no check at the store.
 const sanWasmExitWriteSrc = `function main(): i32 {
   unsafe {
     let p: usize = __alloc(64);
     __free(p, 64);
-    __memset(p + 40, 7, 1);
+    __i64x2_store(p + 40, __i64x2_splat(7));
   }
   print("survived");
   return 0;
@@ -654,6 +654,47 @@ func TestWasmSanitizeReportsStoreAfterFree(t *testing.T) {
 	stdout, stderr, code := runSanitizeWasmFlags(t, src)
 	if code != 0 || strings.TrimSpace(stdout) != "survived" {
 		t.Errorf("release build: exit=%d, printed %q\nstderr: %s", code, stdout, stderr)
+	}
+}
+
+// A __memcpy or a __memset into a block in the quarantine, or a __memcpy out of
+// one, reports before the program prints. The same calls on a live block are
+// clean.
+func TestWasmSanitizeReportsBulkAfterFree(t *testing.T) {
+	const waf = "fern-sanitizer: write-after-free (a quarantined block was written)"
+	const raf = "fern-sanitizer: use-after-free (a released block was read)"
+	const src = `function main(): i32 {
+  unsafe {
+    let p: usize = __alloc(64);
+    let q: usize = __alloc(64);
+    __free(p, 64);
+    BULK;
+    __free(q, 64);
+  }
+  print("survived");
+  return 0;
+}`
+	for _, tc := range []struct{ bulk, report string }{
+		{"__memcpy(p + 40, q, 16)", waf},
+		{"__memset(p + 40, 7, 16)", waf},
+		{"__memset(p + 63, 7, 1)", waf},
+		{"__memcpy(q, p + 40, 16)", raf},
+	} {
+		prog := strings.Replace(src, "BULK", tc.bulk, 1)
+		stdout, stderr, code := runSanitizeWasmFlags(t, prog, "-sanitize")
+		if code != e2eharness.ExitSanitizer || !strings.Contains(stderr, tc.report) || stdout != "" {
+			t.Errorf("%s: exit=%d, want %d with %q and no output\nstdout: %s\nstderr: %s", tc.bulk, code, e2eharness.ExitSanitizer, tc.report, stdout, stderr)
+		}
+		stdout, stderr, code = runSanitizeWasmFlags(t, prog)
+		if code != 0 || strings.TrimSpace(stdout) != "survived" {
+			t.Errorf("%s, release build: exit=%d, printed %q\nstderr: %s", tc.bulk, code, stdout, stderr)
+		}
+	}
+	for _, bulk := range []string{"__memcpy(q, q + 32, 16)", "__memset(q, 7, 64)", "__memset(q, 7, 0)"} {
+		stdout, stderr, code := runSanitizeWasmFlags(t, strings.Replace(src, "BULK", bulk, 1), "-sanitize")
+		if code != 0 || strings.TrimSpace(stdout) != "survived" {
+			t.Errorf("%s on a live block: exit=%d, want a clean run\nstdout: %s\nstderr: %s", bulk, code, stdout, stderr)
+		}
 	}
 }
 

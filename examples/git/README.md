@@ -387,7 +387,10 @@ With git 2.43, these settings, messages and merges are also different:
   paths. A worktree-specific gitdir setting overrides the shared one.
   The second part is
   `merge.renormalize` for a three-way blob merge or a modify/delete
-  comparison when the path has a `filter` or a nondefault working-tree encoding.
+  comparison when the path has a filter driver with a `process` command,
+  or a nondefault working-tree encoding. The smudge and clean commands of
+  a filter driver run on each version, as in git. Before a smudge
+  command, the port writes CRLF ends of lines when git does.
   When the merge has a root `.gitattributes`, the port reads it before the
   file of the worktree, as git does. A `text`, `crlf` or `eol`
   value that git does not know is unspecified, as in git. With no
@@ -598,8 +601,8 @@ The corpus was a single-branch clone of facebook/zstd at
   each kind of merge: clean merges, each kind of conflict, renamed files
   and directories, two merge bases, and a merge of three parents. The
   test runs them with each style of conflict and with the other
-  settings of a merge. It runs them with the attributes of a merge. It
-  also runs random histories of merges, and the merges that the port
+  settings of a merge. It runs them with the attributes of a merge and
+  with filter drivers. It also runs random histories of merges, and the merges that the port
   refuses.
 
 - `TestSelfHostExampleGitSignatures` runs the signatures of ssh-keygen,

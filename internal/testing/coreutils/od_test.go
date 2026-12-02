@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/rand"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -700,6 +701,11 @@ func odCases(t *testing.T) []invocation {
 			invocation{name: "width long " + v, args: []string{"--width=" + v, short}},
 		)
 	}
+	wide := odFile(t, dir, "wide", []byte(strings.Repeat("A", 3*8192)+"abc"))
+	cases = append(cases,
+		invocation{name: "wide duplicate rows and partial unit", args: []string{"-w8192", "-t", "o4x2z", wide}},
+		invocation{name: "wide row across files", args: []string{"-w5100", "-t", "d4x1", short, wide}},
+	)
 	// Each option that names a type is refused with -S, in each order.
 	for _, f := range []string{"a", "b", "c", "d", "D", "e", "f", "F", "h", "H", "i", "I", "l", "L", "o", "O", "s", "x", "X", "B"} {
 		cases = append(cases,
@@ -724,4 +730,20 @@ func TestOd(t *testing.T) {
 func TestOdHelpVersion(t *testing.T) {
 	requireHelp(t, "od", []string{"--help"}, 0)
 	requireVersion(t, "od", []string{"--version"}, 0)
+}
+
+// GNU prints a single row for this input at every width below. Pin that
+// output without requiring the oracle to reserve several GiB on each runner.
+func TestOdWideRowOnShortInput(t *testing.T) {
+	bin := fernBin(t, "od")
+	for _, width := range []string{"536870912", "1073741824", "2147483647", "2147483648", "3037000500"} {
+		argv := crossArgv(bin, "-w"+width, "-tx1")
+		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd.Stdin = strings.NewReader("0123456789abcdef!")
+		got, err := cmd.CombinedOutput()
+		const want = "0000000 30 31 32 33 34 35 36 37 38 39 61 62 63 64 65 66 21\n0000021\n"
+		if err != nil || string(got) != want {
+			t.Errorf("width %s: got %q, %v; want %q", width, got, err, want)
+		}
+	}
 }

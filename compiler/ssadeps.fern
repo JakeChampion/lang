@@ -65,27 +65,24 @@ pub function dominates_at(f: ssa.SFunc, at: i32[]): Dom {
   let pre = util.minus_ones(n);
   let post = util.minus_ones(n);
   let clock = 0;
-  let walk: i32[] = [entry];
-  let wp = 1;
-  let cursor = util.minus_ones(n);
+  let block = entry;
   pre = pre.with(entry, clock);
   clock += 1;
-  while (wp > 0) {
-    let top = walk[wp - 1];
-    let c = first_child[top];
-    if (cursor[top] >= 0) {
-      c = next_sibling[cursor[top]];
-    }
+  // Consume the child list on descent and follow the parent on ascent.
+  while (true) {
+    let c = first_child[block];
     if (c >= 0) {
-      cursor = cursor.with(top, c);
+      first_child = first_child.with(block, next_sibling[c]);
       pre = pre.with(c, clock);
       clock += 1;
-      walk = push_at(walk, wp, c);
-      wp += 1;
+      block = c;
     } else {
-      post = post.with(top, clock);
+      post = post.with(block, clock);
       clock += 1;
-      wp -= 1;
+      if (block == entry) {
+        break;
+      }
+      block = idom[block];
     }
   }
   let by_clock = util.minus_ones(clock);
