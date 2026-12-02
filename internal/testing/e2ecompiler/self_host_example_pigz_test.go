@@ -294,8 +294,8 @@ func pigzInputs(t *testing.T, port func(dir string, args ...string) []byte) pigz
 	files["flags.Z"][2] = 0x70
 	files["half.Z"] = files["lines.Z"][:len(files["lines.Z"])/2]
 	files["longhalf.Z"] = files["long.Z"][:len(files["long.Z"])/2]
-	files["zd.zip"] = pigzZip(t, corpus[:50000], zip.Deflate)
-	files["zs.zip"] = pigzZip(t, []byte("stored\n"), zip.Store)
+	files["zd.zip"] = pigzZip(t, corpus[:50000], zip.FileHeader{Name: "entry.txt", Method: zip.Deflate, Modified: pigzStamp})
+	files["zs.zip"] = pigzZip(t, []byte("stored\n"), zip.FileHeader{Name: "entry.txt", Method: zip.Store, Modified: pigzStamp})
 	files["subgz/x.gz"] = files["x.gz"]
 	files["subgz/deeper/g.gz"] = g
 	files["sub/y"] = corpus[:5000]
@@ -305,11 +305,11 @@ func pigzInputs(t *testing.T, port func(dir string, args ...string) []byte) pigz
 
 // pigzZip is a zip file whose entry has a data descriptor, as zip -
 // writes it.
-func pigzZip(t *testing.T, data []byte, method uint16) []byte {
+func pigzZip(t *testing.T, data []byte, header zip.FileHeader) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
-	f, err := w.CreateHeader(&zip.FileHeader{Name: "entry.txt", Method: method, Modified: pigzStamp})
+	f, err := w.CreateHeader(&header)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -463,6 +463,35 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 				bin := pigzNamed(t, cli.arm64Binary(t, src))
 				port = func(args ...string) *exec.Cmd { return runArm64Bin(qemu, bin, args...) }
 			}
+			t.Run("ZIP time in a clock gap", func(t *testing.T) {
+				for _, tc := range []struct {
+					zone      string
+					day, hour int
+					want      int64
+				}{
+					{"America/New_York", 10, 2, 1710055800},
+					{"Europe/Dublin", 31, 1, 1711845000},
+				} {
+					dir := t.TempDir()
+					header := zip.FileHeader{Name: "entry.txt", Method: zip.Deflate,
+						ModifiedDate: uint16((2024-1980)<<9 | 3<<5 | tc.day),
+						ModifiedTime: uint16(tc.hour<<11 | 30<<5)}
+					pigzWrite(t, filepath.Join(dir, "file.zip"), pigzZip(t, []byte("data"), header), 0644)
+					cmd := port("-dkN", "file.zip")
+					cmd.Dir = dir
+					cmd.Env = append(os.Environ(), "TZ="+tc.zone)
+					if out, err := cmd.CombinedOutput(); err != nil {
+						t.Fatalf("%s: %v: %s", tc.zone, err, out)
+					}
+					info, err := os.Stat(filepath.Join(dir, "entry.txt"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got := info.ModTime().Unix(); got != tc.want {
+						t.Errorf("%s: got %d, want %d", tc.zone, got, tc.want)
+					}
+				}
+			})
 			t.Run("recursive byte paths", func(t *testing.T) {
 				dir := t.TempDir()
 				paths := []string{"plain", "bad\xff", "dir\xfe/nested\x80"}
