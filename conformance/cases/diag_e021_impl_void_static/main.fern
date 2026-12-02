@@ -1,0 +1,13 @@
+trait Named {
+  function label(): string;
+}
+
+impl Named for void {
+  function label(): string {
+    return "void";
+  }
+}
+
+function main(): i32 {
+  return 0;
+}

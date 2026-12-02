@@ -65,6 +65,7 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
   let stream = flac.inspect(input, limits.audio)?;
   let count = pcm.sample_count(stream.max_block, stream.format.channels, limits.audio)?;
   let scratch = pcm.zeros(count);
+  let work = flac.workspace();
   let offsets: i32[] = [];
   let positions: i64[] = [];
   let chain = Chain { frames: 0i64, index: 0, variable: false, block_size: 0, previous: 0 };
@@ -73,7 +74,9 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
     if (chain.index >= limits.max_entries) {
       return Err(pcm.Limit);
     }
-    let frame = flac.decode_frame_into(input, at, stream, scratch, limits.audio)?;
+    let (kept, result) = flac.decode_frame_with(input, at, stream, scratch, work, limits.audio);
+    work = kept;
+    let frame = result?;
     offsets = offsets.append(at);
     positions = positions.append(chain.frames);
     chain = advance(chain, frame)?;

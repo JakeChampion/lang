@@ -200,7 +200,13 @@ that cannot outlive the call would cancel. A value that the frame takes apart
 is consumed too when the frame can build a variant of the same type after
 it (`ownership.reusable`): its box can then supply the construction, and a box
 that the frame does not own cannot. A construction that only runs before the
-value is taken apart, or on another path, is no reason to consume it. A caller that keeps such a value pays a
+value is taken apart, or on another path, is no reason to consume it. A part
+that leaves the frame consumes the parameter it was read from only while
+that slot is eager (below). A part is a field, an element or a payload read,
+with copies and casts between (`ownership.carry_out`). A caller that keeps the
+parameter keeps its count, so the frame cannot take the part, and a count of
+the parameter only adds a retain and a release for each call
+(`TestSelfHostPartOfAKeptParameterBorrows`). A caller that keeps such a value pays a
 retain, and the callee then finds each box shared and copies. It is a greatest fixpoint over the
 module's produced graphs: every parameter starts consumed and is demoted when
 a round finds no escaping use, so a recursive traversal that rebuilds keeps
@@ -556,7 +562,13 @@ locals sit above `nvals`. It emits:
   between the take and the death can have changed its count. A classified
   death drops those fields inline when there are at most two, or at most
   four and fewer than it freed (`inline_rest`). Otherwise it stores null in
-  each freed slot and calls the drop helper, which tests each field. On the shared
+  each freed slot and calls the drop helper, which tests each field. A tested
+  run in a block that dominates the death can take some of those fields from
+  the same record. The run then copies its uniqueness read to a local of the
+  function (`ssaunits.Verdicts`), if those fields are all that the death
+  leaves. Where that local is not null, the run cleared those slots, and the
+  death drops nothing. The donor must be a parameter, because the certifier
+  does not prove this for a box that a call or a phi makes. On the shared
   arm of a kept or a classified donor, the box of a record or a variant
   loses one count inline, with no free path (`ir.shared_dec`). Each
   instruction from the read to the death must read a field or the variant

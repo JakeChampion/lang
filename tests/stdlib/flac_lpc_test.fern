@@ -7,5 +7,6 @@ function main(): i32 {
   for vector in flac_lpc_vectors.all() {
     runner = runner.it(vector.name, () => flac_lpc_check.reference(vector));
   }
+  runner = runner.it("one workspace for every vector", () => flac_lpc_check.shared_workspace(flac_lpc_vectors.all()));
   return runner.finish();
 }
