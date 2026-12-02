@@ -553,7 +553,9 @@ function push_marked_line(p: Printer, h: usize, m: Marked, selected: boolean, fo
   } else {
     // The uncolored printer compares whole-line match offsets to its trimmed slice.
     if (!p.match_colored && from > 0) {
-      beyond = starts_before(m.spans, m.text.len() + term_bytes - from) - starts_before(m.spans, to - from);
+      // A CRLF occupies one preview character and two bytes in the span range.
+      let preview_end = if (term_bytes > 0 && to == m.text.len() && after_chars(m.text, from, p.max_columns - 1) == to) { to + term_bytes } else { to };
+      beyond = starts_before(m.spans, m.text.len() + term_bytes - from) - starts_before(m.spans, preview_end - from);
     }
     push_remaining(h, beyond);
   }
@@ -705,12 +707,11 @@ function push_only_text(p: Printer, h: usize, text: string, selected: boolean, s
 // replacement. Only the match of the row has color.
 function push_vimgrep(p: Printer, re: matcher.Matcher, h: usize, name: string, start: i32, line: string, ln: i32, sep: string, eol: string, term_bytes: i32): void {
   let m = marked_spans(p, re, line);
+  let omit = !p.preview && p.max_columns > 0 && m.text.len() + term_bytes > p.max_columns;
   let k = 0;
   while (k < m.spans.len()) {
     push_prefix(p, h, name, ln, m.spans[k] + 1, start + m.spans[k], sep);
-    let from = if (p.trim) { trim_start(m.text) } else { 0 };
-    let long = p.max_columns > 0 && m.text.len() - from > p.max_columns;
-    let spans = if (long && !p.preview || !p.match_colored) { m.spans } else { [m.spans[k], m.spans[k + 1]] };
+    let spans = if (omit || !p.match_colored) { m.spans } else { [m.spans[k], m.spans[k + 1]] };
     let exceeded = push_marked_line(p, h, Marked { text: m.text, spans: spans }, true, true, term_bytes);
     buf_push(h, if (exceeded) { p.eol } else { eol });
     k += 2;
