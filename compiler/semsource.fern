@@ -3848,7 +3848,7 @@ function type_head(obj: ast.Expr, s: State): string {
         return parser.receiver_base(typeinfo.spelling(actual));
       }
     }
-    return declared_type_head(id.name, s);
+    return declared_type_head(checker.receiver_namespace(id.name), s);
   }
   return "";
 }
@@ -3910,6 +3910,11 @@ function qualified_call(e: ast.Expr, head: string, name: string, c: ast.ExprCall
 
 function qualified_binding(c: ast.ExprCall, contract: ssasem.Contract, head: string, name: string, s: State): ssasem.Binding {
   let binding = written_binding(c, contract, s);
+  // str and string name the same namespace. An associated call has no
+  // receiver value, and neither spelling supplies receiver type arguments.
+  if (head == "string") {
+    return binding;
+  }
   let Some(sig) = s.scope.lookup_assoc_sig(head, name) else {
     return binding;
   };

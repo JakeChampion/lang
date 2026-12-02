@@ -1145,10 +1145,8 @@ func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
 		fn.ReturnType = ast.SubstSelf(fn.ReturnType, implType)
 		fn.ImplTrait = trait
 		if assoc {
-			if st, ok := implType.(ast.StructType); ok {
-				fn.AssocType = st.Name
-			} else if et, ok := implType.(ast.EnumType); ok {
-				fn.AssocType = et.Name
+			if owner, ok := ast.ReceiverTypeName(implType); ok {
+				fn.AssocType = owner
 			} else {
 				fn.AssocType = implType.String()
 			}
