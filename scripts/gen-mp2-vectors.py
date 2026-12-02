@@ -23,15 +23,18 @@ def packed(value):
 def frame_offsets(data):
     out, at = [], 0
     while at < len(data):
-        assert len(data) - at >= 4 and data[at] == 255
+        if len(data) - at < 4 or data[at] != 255:
+            raise ValueError(f"invalid MPEG header at byte {at}")
         a, b, c = data[at + 1:at + 4]
-        assert a & 6 == 4 and (a >> 3 & 3) in (2, 3)
+        if a & 6 != 4 or (a >> 3 & 3) not in (2, 3):
+            raise ValueError(f"invalid MPEG version or layer at byte {at}")
         version = 1 if a & 8 else 2
         rate = [44100, 48000, 32000][b >> 2 & 3] // version
         kbps = ([0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384] if version == 1 else
                 [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160])[b >> 4]
         size = 144000 * kbps // rate + (b >> 1 & 1)
-        assert 4 <= size <= len(data) - at
+        if not 4 <= size <= len(data) - at:
+            raise ValueError(f"invalid frame size {size} at byte {at}")
         out.append((at, size, rate, 1 if c >> 6 == 3 else 2, kbps, c >> 6, not bool(a & 1)))
         at += size
     return out
@@ -61,7 +64,8 @@ def main():
     parser.add_argument('--keep', type=Path)
     args = parser.parse_args()
     header = args.minimp3.read_bytes()
-    assert hashlib.sha256(header).hexdigest() == HEADER_SHA
+    if hashlib.sha256(header).hexdigest() != HEADER_SHA:
+        raise SystemExit("minimp3 header differs from the pinned revision")
     version = subprocess.check_output(['ffmpeg', '-version'], text=True).splitlines()[0]
     rows, manifest = [], []
     smoke_row = None
@@ -93,28 +97,34 @@ def main():
                         subprocess.run(command, check=True)
                         data = encoded.read_bytes()
                         frames = frame_offsets(data)
-                        assert frames and all(row[2] == rate and row[3] == channels and row[4] == kbps for row in frames)
+                        if not frames or any(row[2:5] != (rate, channels, kbps) for row in frames):
+                            raise ValueError(f"{name}: unexpected encoded frame parameters")
                         # Exercise both defined nonzero emphasis values on unprotected frames.
                         if name == 'mp2-48000-0-tone':
                             data = bytearray(data)
-                            assert len(frames) == 2
+                            if len(frames) != 2:
+                                raise ValueError(f"{name}: expected two emphasis test frames")
                             for frame, emphasis in zip(frames, [1, 3]):
                                 at = frame[0] + 3
-                                assert not frame[6]
+                                if frame[6]:
+                                    raise ValueError(f"{name}: emphasis test frame is CRC-protected")
                                 data[at] = (data[at] & 0xfc) | emphasis
                             encoded.write_bytes(data)
                         golden = temp / 'output.f32'
                         subprocess.run([str(reference), str(encoded), str(golden)], check=True)
                         pcm = golden.read_bytes()
-                        assert len(pcm) == len(frames) * 1152 * channels * 4
+                        if len(pcm) != len(frames) * 1152 * channels * 4:
+                            raise ValueError(f"{name}: unexpected reference PCM size")
                         fmt = struct.pack('<HHIIHHH', 0x50, channels, rate, kbps * 125, 1, 0, 0)
                         body = b'WAVEfmt ' + struct.pack('<I', len(fmt)) + fmt + b'data' + struct.pack('<I', len(data)) + data
                         wrapped = temp / 'input.wav'
                         wrapped.write_bytes(b'RIFF' + struct.pack('<I', len(body)) + body)
                         other = subprocess.check_output(['ffmpeg', '-v', 'error', '-xerror', '-err_detect', 'crccheck+explode', '-f', 'wav', '-c:a', 'mp2float', '-i', str(wrapped), '-f', 'f32le', '-c:a', 'pcm_f32le', '-'])
-                        assert len(pcm) == len(other)
+                        if len(pcm) != len(other):
+                            raise ValueError(f"{name}: reference decoders returned different PCM lengths")
                         error = max(abs(a[0] - b[0]) for a, b in zip(struct.iter_unpack('<f', pcm), struct.iter_unpack('<f', other)))
-                        assert error < 0.00003, (name, error)
+                        if not error < 0.00003:
+                            raise ValueError(f"{name}: maximum PCM error {error} exceeds tolerance")
                         rows.append(f'    Vector {{ name: "{name}", rate: {rate}, channels: {channels}, frames: {len(frames) * 1152}, encoded: "{packed(data)}", pcm: "{packed(pcm)}" }},\n')
                         manifest.append({'name': name, 'input_sha256': hashlib.sha256(data).hexdigest(), 'pcm_sha256': hashlib.sha256(pcm).hexdigest(), 'frames': len(frames), 'mode': frames[0][5], 'protected': frames[0][6], 'ffmpeg_max_abs': error})
                         if name == 'libtwolame-16000-3-noise-low':
@@ -136,13 +146,15 @@ def main():
     for name, content in sources.items():
         path = ROOT / 'tests/stdlib' / name
         if args.check:
-            assert path.read_text() == content, name + ' is stale'
+            if path.read_text() != content:
+                raise SystemExit(f"{path} is stale")
         else:
             path.write_text(content)
     content = json.dumps({'minimp3_revision': REVISION, 'minimp3_sha256': HEADER_SHA, 'reference_source_sha256': hashlib.sha256((ROOT / 'scripts/audio-reference/mp2.c').read_bytes()).hexdigest(), 'ffmpeg': version, 'ffmpeg_input': 'RIFF/WAVE tag 0x50 with unchanged MPEG audio payload', 'vectors': manifest}, indent=2) + '\n'
     path = ROOT / 'scripts/audio-reference/mp2.json'
     if args.check:
-        assert path.read_text() == content
+        if path.read_text() != content:
+            raise SystemExit(f"{path} is stale")
     else:
         path.write_text(content)
 
