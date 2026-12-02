@@ -944,7 +944,7 @@ function check_let_else_value_tail(): test.TestOutcome {
   let ast.ExprLambda(bl) = block.callee else {
     return test.fail("the value block has no body");
   };
-  if (bl.origin != parser.ORIGIN_BLOCK || bl.body.len() != 1) {
+  if (bl.origin != ast.ORIGIN_BLOCK || bl.body.len() != 1) {
     return test.fail("the value block does not end in one value");
   }
   let ast.StmtReturn(tail) = bl.body[0] else {
