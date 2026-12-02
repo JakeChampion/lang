@@ -288,8 +288,13 @@ function read_block(r: Reader, n: i32): Result[u8[], IoError] {
   if (first.len() == 0 || first.len() == n) {
     return Ok(first);
   }
+  let second = r.read_chunk_bytes(n - first.len())?;
+  if (second.len() == 0) {
+    return Ok(first);
+  }
   let h = buf_new(n);
   buf_push_bytes_range(h, first, 0, first.len());
+  buf_push_bytes_range(h, second, 0, second.len());
   while (buf_len(h) < n) {
     match (r.read_chunk_bytes(n - buf_len(h))) {
       Ok(chunk) => {
