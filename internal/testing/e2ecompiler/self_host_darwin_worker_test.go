@@ -46,15 +46,15 @@ func TestSelfHostArm64DarwinWorkers(t *testing.T) {
 	dir := writeSelfHostAsmProject(t)
 	copySelfHostDriver(t, dir, "fern.fern")
 	cli := buildSelfHostBinArm64Darwin(t, dir, "fern.fern", "fern")
-	compile := func(t *testing.T, src string, env ...string) string {
+	compile := func(t *testing.T, src string, flags ...string) string {
 		t.Helper()
 		in := filepath.Join(t.TempDir(), "main.fern")
 		if err := os.WriteFile(in, []byte(src), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		bin := filepath.Join(t.TempDir(), "prog")
-		cmd := exec.Command(cli, "-target", "arm64-darwin", "-o", bin, in, e2eharness.SelfHostStdlibRoot(t))
-		cmd.Env = append(os.Environ(), env...)
+		args := append(flags, "-target", "arm64-darwin", "-o", bin, in, e2eharness.SelfHostStdlibRoot(t))
+		cmd := exec.Command(cli, args...)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("compile: %v\n%s", err, out)
 		}
@@ -87,7 +87,10 @@ func TestSelfHostArm64DarwinWorkers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cmd := exec.Command(compile(t, string(src), "FERN_SANITIZE=1", "FERN_LEAKCHECK=1"))
+		// The pool read measures heap growth against a 6 MiB ceiling. Bound
+		// the quarantine so released pipe chunks can be reused during the read.
+		t.Setenv("FERN_LEAKCHECK", "1")
+		cmd := exec.Command(compile(t, string(src), "-sanitize", "-quarantine", "1M"))
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		if err := cmd.Run(); err != nil {
@@ -98,7 +101,8 @@ func TestSelfHostArm64DarwinWorkers(t *testing.T) {
 		}
 	})
 	t.Run("a body that frees a box of the parent", func(t *testing.T) {
-		cmd := exec.Command(compile(t, workerImageFreeProg, "FERN_SANITIZE=1", "FERN_LEAKCHECK=1"))
+		t.Setenv("FERN_LEAKCHECK", "1")
+		cmd := exec.Command(compile(t, workerImageFreeProg, "-sanitize"))
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
 		if err := cmd.Run(); err != nil {

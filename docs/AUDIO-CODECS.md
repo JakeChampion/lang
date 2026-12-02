@@ -15,7 +15,7 @@ The Opus packet API reuses the Fern CELT implementation.
 | ULC2 | Yes | Yes | Example library under `examples/ulc`, with block APIs, transient windows, and VBR/CBR/ABR encoding. |
 | Opus | Yes | Partial | SILK, hybrid, and CELT packets, multistream channel maps, loss concealment, and forward error correction. Ogg files decode at 48 kHz with gain and exact sample boundaries. The CELT encoder uses 48 kHz fullband mono or stereo. |
 | Ogg | Pages | No | Incremental pages and packets, checksums, interleaved streams, and chained streams. The Opus and Vorbis layers supply file playback. |
-| MP3 | Yes | Partial | Indexed-bitrate and free-format MPEG-1/2/2.5 Layer III, mono/stereo, long/short/mixed blocks, bit reservoir, and recognized Xing/LAME gapless metadata. The encoder writes MPEG-1 constant-bitrate long-block frames, with mid-side stereo and the bit reservoir, after an Info frame with gapless fields. |
+| MP3 | Yes | Partial | Indexed-bitrate and free-format MPEG-1/2/2.5 Layer III, mono/stereo, long/short/mixed blocks, bit reservoir, and recognized Xing/LAME gapless metadata. The encoder writes MPEG-1, MPEG-2 and MPEG-2.5 constant-bitrate long-block frames, with mid-side stereo and the bit reservoir, after an Info frame with gapless fields. |
 | MP1 | Yes | No | Indexed-bitrate and free-format MPEG-1/2 Layer I raw streams, all six sample rates and four channel modes, with protected-frame CRC checks. |
 | MP2 | Yes | No | Indexed-bitrate and free-format MPEG-1/2 Layer II at all six sample rates. Mono, stereo, dual channel, joint stereo, and protected frames. Raw frames and complete compatible streams. |
 | AAC-LC | Yes | No | Raw access units and ADTS with or without CRC protection, 1024 samples per block, all 13 ADTS rates, and declared channel configurations 1 through 7. |
@@ -186,10 +186,11 @@ Use frame APIs for long tracks:
 
 - `qoa.decode_frame_into` consumes a reusable `i32[]` output buffer. A frame needs at most `5120 * channels` entries.
 - `flac.decode_frame_into` consumes a reusable output buffer. STREAMINFO supplies the maximum block size, at most 65,535 frames.
+- `flac.decode_frame_with` also consumes and returns a `flac.Workspace` that holds the subframes. The workspace grows to the largest frame and is then reused.
 - `mp3.Decoder.decode_frame_into` consumes a reusable `f32[]` buffer of at most 2304 required entries. The decoder retains bounded history between frames.
 - Each result declares its valid frame count and consumed byte count. Buffer entries after the valid samples retain their previous values.
 - QOA frame state permits independent decode and seek. FLAC frame decode uses the format from STREAMINFO.
-- FLAC still allocates bounded channel scratch space for each frame. These APIs do not promise zero allocations.
+- Without a workspace, FLAC allocates bounded channel scratch space for each frame. With one, a frame allocates only the boxes of its bit cursor (#18402). These APIs do not promise zero allocations.
 
 The frame APIs need one complete encoded frame. They can return `Truncated` when a caller supplies an incomplete frame.
 They do not own a file reader or retain encoded input between calls.
@@ -577,8 +578,12 @@ The frame API does not scan damaged input for synchronization.
 
 ## Native MP3 encoding
 
-`std/audio/mp3/encoder` encodes normalized `f32` PCM as MPEG-1 Layer III frames at a constant bitrate.
-It accepts 32000, 44100 and 48000 Hz, one or two channels, and the MPEG-1 bitrates from 32 to 320 kbit/s.
+`std/audio/mp3/encoder` encodes normalized `f32` PCM as MPEG Layer III frames at a constant bitrate, with one or two channels.
+At 32000, 44100 and 48000 Hz it writes MPEG-1 frames at the bitrates from 32 to 320 kbit/s.
+At 16000, 22050 and 24000 Hz it writes MPEG-2 frames of one granule at the bitrates from 8 to 160 kbit/s.
+At 8000, 11025 and 12000 Hz it writes MPEG-2.5 frames, with the frame layout and the bitrates of MPEG-2.
+An MPEG-2 or MPEG-2.5 frame has no scalefactor bits and a reservoir of at most 255 bytes.
+At a low bitrate the Info frame takes the smallest larger bitrate that holds the LAME tag.
 `encode` codes a complete input. `encoder` creates bounded state, and `push` appends each complete frame to an output buffer.
 The state keeps less than one frame of PCM. `finish` codes the remaining PCM and the silence that flushes the codec delay.
 The state also keeps each coded frame until the main data of the next frames fills its bytes. This is less than one frame of main data.
@@ -599,7 +604,7 @@ This is a first encoder with a limited scope:
 
 The stream starts with an Info frame. Its LAME tag gives the encoder delay (`encoder.DELAY`, 1057 samples) and the final padding.
 `std/audio/mp3.decode` and FFmpeg then give exactly the input samples.
-`decode_raw` decodes the Info frame as 1152 samples of silence, before the delay.
+`decode_raw` decodes the Info frame as one frame of silence, 1152 or 576 samples, before the delay.
 `tag` gives the Info frame of a streamed encode after `finish`. The tag also holds the frame count, the byte count, and the CRC-16 of the audio frames.
 
 `tests/stdlib/mp3_encoder_test.fern` decodes each supported rate with `std/audio/mp3`.
@@ -1192,7 +1197,7 @@ Each line names the issue that owns the work.
 - AAC: HE-AAC/SBR/PS ([#14517](https://github.com/JakeChampion/lang/issues/14517)).
 - MP4/M4A: decode timeline gaps, composition offsets, and further codecs ([#14518](https://github.com/JakeChampion/lang/issues/14518)).
 - ALAC: native ARM64 and Android measurements, and ARM64 Android qualification ([#14685](https://github.com/JakeChampion/lang/issues/14685)).
-- Encoders: AAC and Vorbis have no encoder. The MP3 encoder has no psychoacoustic model, short blocks, bit reservoir, or intensity stereo. The Opus encoder is partial, and further FLAC encoder work remains ([#14688](https://github.com/JakeChampion/lang/issues/14688)).
+- Encoders: AAC and Vorbis have no encoder. The MP3 encoder has no psychoacoustic model, scalefactors, short blocks, or intensity stereo. The Opus encoder is partial, and further FLAC encoder work remains ([#14688](https://github.com/JakeChampion/lang/issues/14688)).
 - Conformance: independent corpora and malformed-stream qualification for each decoder ([#14520](https://github.com/JakeChampion/lang/issues/14520)).
 - Performance: reference baselines ([#14515](https://github.com/JakeChampion/lang/issues/14515)) and the measured CPU and allocation gaps ([#14516](https://github.com/JakeChampion/lang/issues/14516), [#16437](https://github.com/JakeChampion/lang/issues/16437)).
 - Android: the playback and measurement harness, with physical-device memory, power, thermal, and sustained-playback measurements ([#14514](https://github.com/JakeChampion/lang/issues/14514)).
