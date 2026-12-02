@@ -30,15 +30,15 @@ pub function parameters(input: [u8], at: i64, info: config.Info, depth: i32): Re
   if (info.pb < 0 || info.pb > 255) {
     return Err(pcm.Header);
   }
-  let (p1, mode) = bits.read(input, at, 4)?;
-  let (p2, shift) = bits.read(input, p1, 4)?;
-  let (p3, factor) = bits.read(input, p2, 3)?;
-  let (p4, order) = bits.read(input, p3, 5)?;
-  at = p4;
+  let (end, header) = bits.read(input, at, 16)?;
+  let mode = header >> 12u32;
+  let shift = header >> 8u32 & 15u32;
+  let factor = header >> 5u32 & 7u32;
+  let order = header & 31u32;
   if (mode != 0u32 && mode != 15u32) {
     return Err(pcm.Header);
   }
-  return Ok((at, Parameters { depth: depth, mode: mode as i32, shift: shift as i32, factor: factor * (info.pb as u32) >> 2u32, order: order as i32 }));
+  return Ok((end, Parameters { depth: depth, mode: mode as i32, shift: shift as i32, factor: factor * (info.pb as u32) >> 2u32, order: order as i32 }));
 }
 
 // Read the predictor coefficients of `parameters` into the prefix of `taps`.
