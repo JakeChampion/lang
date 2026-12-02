@@ -128,6 +128,11 @@ function unsupported(): test.TestOutcome {
   if let Err(pcm.Header) = config.speakers([16, 144]) {} else {
     return test.fail("two pairs with one tag");
   }
+  for element in [-2147483648, -1, 256, 2147483647] {
+    if let Err(pcm.Header) = config.programmed(2, 48000, [element]) {} else {
+      return test.fail("an element outside the encoded layout range");
+    }
+  }
   if let Err(pcm.Header) = config.speakers([]) {} else {
     return test.fail("no channels");
   }
