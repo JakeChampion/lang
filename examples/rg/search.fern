@@ -433,6 +433,25 @@ function push_marked(p: Printer, h: usize, m: Marked, from: i32, to: i32): i32 {
   return beyond;
 }
 
+// Number of spans starting before a byte offset. Starts are sorted.
+function starts_before(spans: i32[], offset: i32): i32 {
+  let lo = 0;
+  let hi = spans.len() / 2;
+  while (lo < hi) {
+    let mid = lo + (hi - lo) / 2;
+    if (spans[2 * mid] < offset) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+}
+
+function push_remaining(h: usize, count: i32): void {
+  buf_push(h, " [... " + count.to_string() + (if (count == 1) { " more match]" } else { " more matches]" }));
+}
+
 // Writes the text from `done` to `start`, and the span from `start` to
 // `hi` in color. `open` says that the color of a match is on, and the
 // result says the same after the span.
@@ -527,11 +546,16 @@ function push_marked_line(p: Printer, h: usize, m: Marked, selected: boolean, fo
     buf_push(h, long_note(m, selected, found));
     return true;
   }
-  let beyond = push_marked(p, h, m, from, after_chars(m.text, from, p.max_columns));
+  let to = after_chars(m.text, from, p.max_columns);
+  let beyond = push_marked(p, h, m, from, to);
   if (!found) {
     buf_push(h, " [... omitted end of long line]");
   } else {
-    buf_push(h, " [... " + beyond.to_string() + (if (beyond == 1) { " more match]" } else { " more matches]" }));
+    // The uncolored printer compares whole-line match offsets to its trimmed slice.
+    if (!p.match_colored && from > 0) {
+      beyond = starts_before(m.spans, m.text.len() + term_bytes - from) - starts_before(m.spans, to - from);
+    }
+    push_remaining(h, beyond);
   }
   return true;
 }
@@ -628,6 +652,7 @@ function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: S
 // column and the byte offset count the replacements before the match, as
 // in ripgrep.
 function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, start: i32, line: string, ln: i32, sep: string): void {
+  let spans: i32[] = [];
   let at = 0;
   let last = -1;
   let shift = 0;
@@ -637,14 +662,18 @@ function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, star
     };
     let col = m.start + shift + 1;
     push_prefix(p, h, name, ln, col, start + m.start + shift, sep);
-    push_only_text(p, h, m.text, sep == ":");
+    // The uncolored printer counts line-wide spans against each match's displayed slice.
+    if (p.max_columns > 0 && m.text.len() > p.max_columns && p.preview && !p.match_colored && spans.len() == 0) {
+      spans = marked_spans(p, re, line).spans;
+    }
+    push_only_text(p, h, m.text, sep == ":", spans);
     shift += m.text.len() - (m.end - m.start);
     at = m.end;
     last = m.end;
   }
 }
 
-function push_only_text(p: Printer, h: usize, text: string, selected: boolean): void {
+function push_only_text(p: Printer, h: usize, text: string, selected: boolean, spans: i32[]): void {
   let end = text.len();
   let terminated = end > 0 && text[end - 1] as i32 == p.term;
   let body_end = if (terminated) { cr_stop(p, text, 0, end - 1) } else { end };
@@ -660,11 +689,12 @@ function push_only_text(p: Printer, h: usize, text: string, selected: boolean): 
     buf_push(h, if (selected) { "[Omitted long matching line]" } else { "[Omitted long context line]" });
   } else {
     let to = after_chars(text, from, p.max_columns);
+    let beyond = starts_before(spans, width) - starts_before(spans, to - from);
     if (to > from && text[to - 1] as i32 == p.term) {
       to = cr_stop(p, text, from, to - 1);
     }
     push_piece(p, h, slice_unchecked(text, from, to).to_owned());
-    buf_push(h, " [... 0 more matches]");
+    push_remaining(h, beyond);
   }
   buf_push(h, p.eol);
 }
@@ -1634,7 +1664,7 @@ function push_block_only(p: Printer, re: matcher.Matcher, h: usize, name: string
       let to = if (m.spans[k + 1] < stop) { m.spans[k + 1] } else { stop };
       if (from < to) {
         push_prefix(p, h, name, n, at + 1, lo + at, ":");
-        push_only_text(piece_printer, h, slice_unchecked(m.text, from, to).to_owned(), true);
+        push_only_text(piece_printer, h, slice_unchecked(m.text, from, to).to_owned(), true, []);
       }
       if (m.spans[k + 1] > end) {
         break;
