@@ -457,7 +457,13 @@ function subnet_broadcast(owner: string): Option[net.IpAddr] {
 }
 
 function grouped(own s: App, g: p2p.Group): App {
-  let t = App { ...s, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None };
+  let current = s.node;
+  if (!g.formed) {
+    if let Some(st) = s.stream {
+      current = node.transport_lost(current, st.peer, now_ms());
+    }
+  }
+  let t = App { ...s, node: current, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None };
   if (!g.formed) {
     log.info("walkie: no Wi-Fi Direct group");
     return App { ...t, group_broadcast: None, group_role: lan.ROLE_ANY, node: node.with_role(t.node, lan.ROLE_ANY, node_id()), drawn: "" };
@@ -965,9 +971,7 @@ function streamed(own s: App, now: i64): App {
     return App { ...t, node: n };
   }
   log.info("walkie: the control stream to " + st.peer.to_string() + " closed");
-  if (n.peer_addr.ip.eq(st.peer)) {
-    n = node.transport_lost(n, now);
-  }
+  n = node.transport_lost(n, st.peer, now);
   return App { ...t, node: n, stream: control.close_option(t.stream), dial_at: now + 1000i64 };
 }
 
