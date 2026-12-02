@@ -8968,7 +8968,7 @@ function emit_quarantine(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    stp x6, x7, [sp, #-16]!\n");
   s = s.write("    str x8, [sp, #-16]!\n");
   if (san_redzone_on(s)) {
-    s = s.write("    mov w14, #1\n" + san_shadow_fill("mark", "w14"));
+    s = s.write("    mov w14, #1\n" + san_shadow_fill(s, "mark", "w14"));
   }
   s = s.write("    cmp x2, #8\n");
   s = s.write("    b.eq .Lquar_meta0\n");
@@ -9026,7 +9026,7 @@ function emit_quarantine(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write(".Lquar_recycle:\n");
     s = quar_payload(s, "scan", "    ldr x12, [x10], #8\n    cmp x12, x9\n    b.ne .Lquar_waf\n");
     if (san_redzone_on(s)) {
-      s = s.write(san_shadow_fill("clear", "wzr"));
+      s = s.write(san_shadow_fill(s, "clear", "wzr"));
     }
     s = s.write(quar_addr("x12", "__fern_quar_bytes"));
     s = s.write("    ldr x13, [x12]\n");
@@ -9099,10 +9099,12 @@ function san_shadow_bytes(s: asmcore.EmitState): i64 {
 
 // Writes `byte` into the shadow of the x1 words of the block at x0. A block
 // outside the arena has no shadow. x12 and x13 are scratch.
-function san_shadow_fill(name: string, byte: string): string {
+function san_shadow_fill(s: asmcore.EmitState, name: string, byte: string): string {
   let done = ".Lsan_" + name + "_done";
-  let o = quar_addr("x12", "__fern_san_hi") + "    ldr x12, [x12]\n    cmp x0, x12\n    b.hs " + done + "\n";
-  o = o + quar_addr("x12", "__fern_san_lo") + "    ldr x12, [x12]\n    subs x13, x0, x12\n    b.lo " + done + "\n";
+  let tag = strip_tag(s, "x13", "x0");
+  let key = if (tag == "") { "x0" } else { "x13" };
+  let o = tag + quar_addr("x12", "__fern_san_hi") + "    ldr x12, [x12]\n    cmp " + key + ", x12\n    b.hs " + done + "\n";
+  o = o + quar_addr("x12", "__fern_san_lo") + "    ldr x12, [x12]\n    subs x13, " + key + ", x12\n    b.lo " + done + "\n";
   o = o + quar_addr("x12", "__fern_san_shadow") + "    ldr x12, [x12]\n    add x12, x12, x13, lsr #3\n    mov x13, x1\n    cbz x13, " + done + "\n";
   o = o + ".Lsan_" + name + "_loop:\n    strb " + byte + ", [x12], #1\n    subs x13, x13, #1\n    b.ne .Lsan_" + name + "_loop\n";
   return o + done + ":\n";
@@ -9137,9 +9139,9 @@ function san_probe(s: asmcore.EmitState, probe: string, base: string, index: str
 
 // The shadow check `probe`: x16 is an address in a released block, or the
 // check returns. `abort` names the report.
-function san_probe_body(probe: string, abort: string): string {
+function san_probe_body(s: asmcore.EmitState, probe: string, abort: string): string {
   let ret = ".Lsan_" + probe + "_ret";
-  let o = "__fern_san_" + probe + ":\n    mrs x17, nzcv\n    str x17, [sp, #-16]!\n";
+  let o = "__fern_san_" + probe + ":\n    mrs x17, nzcv\n    str x17, [sp, #-16]!\n" + strip_tag(s, "x16", "x16");
   o = o + quar_addr("x17", "__fern_san_hi") + "    ldr x17, [x17]\n    cmp x16, x17\n    b.hs " + ret + "\n";
   o = o + quar_addr("x17", "__fern_san_lo") + "    ldr x17, [x17]\n    subs x16, x16, x17\n    b.lo " + ret + "\n";
   o = o + quar_addr("x17", "__fern_san_shadow") + "    ldr x17, [x17]\n    lsr x16, x16, #3\n    ldrb w17, [x17, x16]\n";
@@ -9150,9 +9152,9 @@ function san_probe_body(probe: string, abort: string): string {
 // The check `probe` of each word of the x17 bytes from x16. The part of the
 // range past the arena has no shadow. It keeps each register but x16, x17
 // and the flags.
-function san_range_body(probe: string, abort: string): string {
+function san_range_body(s: asmcore.EmitState, probe: string, abort: string): string {
   let l = ".Lsan_" + probe + "_n";
-  let o = "__fern_san_" + probe + "_n:\n    cbz x17, " + l + "_ret\n    stp x12, x13, [sp, #-16]!\n";
+  let o = "__fern_san_" + probe + "_n:\n    cbz x17, " + l + "_ret\n    stp x12, x13, [sp, #-16]!\n" + strip_tag(s, "x16", "x16");
   o += quar_addr("x12", "__fern_san_hi") + "    ldr x12, [x12]\n    cmp x16, x12\n    b.hs " + l + "_pop\n";
   o += quar_addr("x13", "__fern_san_lo") + "    ldr x13, [x13]\n    subs x16, x16, x13\n    b.lo " + l + "_pop\n";
   o += "    sub x12, x12, x13\n    sub x12, x12, #1\n    add x17, x16, x17\n    sub x17, x17, #1\n    cmp x17, x12\n    csel x17, x17, x12, ls\n";
@@ -9181,8 +9183,8 @@ function san_bulk_check(s: asmcore.EmitState, copy: boolean): asmcore.EmitState 
 // and the flags. __fern_san_rd_n and __fern_san_wr_n check a range.
 function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    .bss\n    .align 3\n__fern_san_shadow: .quad 0\n__fern_san_lo: .quad 0\n__fern_san_hi: .quad 0\n    .text\n");
-  s = s.write(san_probe_body("rd", "raf") + san_probe_body("wr", "waf"));
-  s = s.write(san_range_body("rd", "raf") + san_range_body("wr", "waf"));
+  s = s.write(san_probe_body(s, "rd", "raf") + san_probe_body(s, "wr", "waf"));
+  s = s.write(san_range_body(s, "rd", "raf") + san_range_body(s, "wr", "waf"));
   return emit_san_text_abort(s, "raf", asmcore.san_raf_text());
 }
 
@@ -10122,16 +10124,21 @@ function lc_bump_free_add(s: asmcore.EmitState, addend: string, t1: string, t2: 
   let skip = asmcore.fresh_label(s);
   let count = asmcore.fresh_label(skip.state);
   s = count.state;
-  s = s.write("    adrp " + t1 + ", __fern_lc_adopt_lo\n");
-  s = s.write("    add " + t1 + ", " + t1 + ", :lo12:__fern_lc_adopt_lo\n");
-  s = s.write("    ldr " + t2 + ", [" + t1 + "]\n");
+  s = s.write("    adrp " + t2 + ", __fern_lc_adopt_lo\n");
+  s = s.write("    add " + t2 + ", " + t2 + ", :lo12:__fern_lc_adopt_lo\n");
+  s = s.write("    ldr " + t2 + ", [" + t2 + "]\n");
   s = s.write("    cbz " + t2 + ", " + count.name + "\n");
-  s = s.write("    cmp " + box + ", " + t2 + "\n");
+  let key = box;
+  if (top_byte_ignored(s)) {
+    s = s.write(strip_tag(s, t1, box));
+    key = t1;
+  }
+  s = s.write("    cmp " + key + ", " + t2 + "\n");
   s = s.write("    b.lo " + skip.name + "\n");
-  s = s.write("    adrp " + t1 + ", __fern_lc_adopt_hi\n");
-  s = s.write("    add " + t1 + ", " + t1 + ", :lo12:__fern_lc_adopt_hi\n");
-  s = s.write("    ldr " + t2 + ", [" + t1 + "]\n");
-  s = s.write("    cmp " + box + ", " + t2 + "\n");
+  s = s.write("    adrp " + t2 + ", __fern_lc_adopt_hi\n");
+  s = s.write("    add " + t2 + ", " + t2 + ", :lo12:__fern_lc_adopt_hi\n");
+  s = s.write("    ldr " + t2 + ", [" + t2 + "]\n");
+  s = s.write("    cmp " + key + ", " + t2 + "\n");
   s = s.write("    b.hs " + skip.name + "\n");
   s = s.write(count.name + ":\n");
   s = lc_bump_free_counted(s, addend, t1, t2);
@@ -10893,6 +10900,11 @@ function arena_huge_pages(s: asmcore.EmitState): asmcore.EmitState {
 // memory tag. A free strips it, so the block enters its list untagged.
 function top_byte_ignored(s: asmcore.EmitState): boolean {
   return s.runtime_target != "arm64-darwin" && asmcore.process_entry(s);
+}
+
+// Writes `src` with its memory tag cleared to `dst`, for an arena comparison.
+function strip_tag(s: asmcore.EmitState, dst: string, src: string): string {
+  return if (top_byte_ignored(s)) { "    and " + dst + ", " + src + ", #0xffffffffffffff\n" } else { "" };
 }
 
 // Under -harden on Linux and Android each block is a whole number of 16-byte
@@ -11946,7 +11958,7 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
     s = s.write(rt_restore_lr(s, "x0"));
     s = s.write("    ret\n");
     s = s.write(".Lso_view:\n");
-    s = s.write("    sub x1, x0, #8\n");
+    s = s.write("    sub x1, x0, #8\n" + strip_tag(s, "x1", "x1"));
     s = s.write("    adrp x11, __fern_heap_base\n");
     s = s.write("    add x11, x11, :lo12:__fern_heap_base\n");
     s = s.write("    ldr x11, [x11]\n");
@@ -12194,10 +12206,7 @@ function emit_rt_large_tier_and_rc(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("__fern_raw_free:\n");
   s = s.write(rt_frame(s));
   s = s.write("    mov x29, sp\n");
-  s = s.write("    cbz x0, .Lrawfree_done\n");
-  if (top_byte_ignored(s)) {
-    s = s.write("    and x0, x0, #0xffffffffffffff\n");
-  }
+  s = s.write("    cbz x0, .Lrawfree_done\n" + strip_tag(s, "x0", "x0"));
   if (s.has_need("heap_adopt")) {
     s = s.write("    adrp x9, __fern_image_lo\n    add x9, x9, :lo12:__fern_image_lo\n    ldr x9, [x9]\n    cmp x0, x9\n    b.lo .Lrawfree_own\n");
     s = s.write("    adrp x9, __fern_image_hi\n    add x9, x9, :lo12:__fern_image_hi\n    ldr x9, [x9]\n    cmp x0, x9\n    b.lo .Lrawfree_done\n");
@@ -12318,7 +12327,7 @@ function emit_rt_large_tier_and_rc(s: asmcore.EmitState): asmcore.EmitState {
     s = mov_mapped_marker(s, "w3");
     s = s.write("    cmp w2, w3\n    beq .Lstrfree_mapped\n");
   }
-  s = s.write("    ldr x1, [x0]\n");
+  s = s.write("    ldr x1, [x0]\n" + strip_tag(s, "x1", "x1"));
   s = s.write("    ldr x2, [x0, #8]\n");
   s = s.write("    cmp x1, x9\n");
   s = s.write("    blo .Lstrfree_box\n");
@@ -12346,7 +12355,7 @@ function emit_rt_large_tier_and_rc(s: asmcore.EmitState): asmcore.EmitState {
   }
   s = s.write(".Lstrfree_box:\n");
   s = s.write(quarantine_rc("[x0, #-8]", "w10", s.rc_free_debug));
-  s = s.write("    sub x1, x0, #8\n");
+  s = s.write("    sub x1, x0, #8\n" + strip_tag(s, "x1", "x1"));
   s = lc_bump_free_add(s, "#24", "x3", "x10", "x1");
   if (!s.rc_free_debug) {
     s = str_header_push(s);
@@ -12441,7 +12450,7 @@ function emit_rt_large_tier_and_rc(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    tbnz w4, #31, .Lstrvfree_view\n");
   s = s.write("    b __fn___fern_str_free\n");
   s = s.write(".Lstrvfree_view:\n");
-  s = s.write("    sub x1, x0, #8\n");
+  s = s.write("    sub x1, x0, #8\n" + strip_tag(s, "x1", "x1"));
   s = s.write("    adrp x11, __fern_heap_base\n");
   s = s.write("    add x11, x11, :lo12:__fern_heap_base\n");
   s = s.write("    ldr x11, [x11]\n");
