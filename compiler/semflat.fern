@@ -317,7 +317,7 @@ function renamed(p: Plan, name: string, t: typeinfo.Type): string {
 struct Body { values: typeinfo.Type[], insts: ssa.SInst[], at: i32 }
 
 function put(own b: Body, kind: i32, result: i32, args: i32[], imm: i32, str: string): Body {
-  return keep(b, ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false, op: 0 });
+  return keep(b, ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false });
 }
 
 function keep(own b: Body, ins: ssa.SInst): Body {
@@ -331,6 +331,12 @@ function def(own b: Body, kind: i32, args: i32[], imm: i32, str: string, t: type
   return put(b, kind, id, args, imm, str);
 }
 
+function def_binary(own b: Body, args: i32[], imm: i32, op: i32, t: typeinfo.Type): Body {
+  let id = b.values.len();
+  b = Body { ...b, values: b.values.append(t) };
+  return keep(b, ssa.semantic_binary(id, args, imm, op));
+}
+
 function given(own b: Body, v: i32): Body {
   return Body { ...b, at: v };
 }
@@ -339,16 +345,10 @@ function constant(own b: Body, n: i32): Body {
   return def(b, ssa.CONST_INT, [], n, "", typeinfo.t_i32());
 }
 
-function def_binary(own b: Body, args: i32[], op: i32, t: typeinfo.Type): Body {
-  let id = b.values.len();
-  b = Body { ...b, values: b.values.append(t) };
-  return keep(b, ssa.binary_op(id, args, 0, op));
-}
-
 function binary(own b: Body, op: i32, x: i32, n: i32): Body {
   b = constant(b, n);
   let y = b.at;
-  return def_binary(b, [x, y], op, typeinfo.t_i32());
+  return def_binary(b, [x, y], 0, op, typeinfo.t_i32());
 }
 
 function scaled(own b: Body, i: i32, k: i32): Body {
@@ -374,7 +374,7 @@ function signed(own b: Body, i: i32, k: i32, j: i32): Body {
   let s0 = b.at;
   b = offset(b, s0, j);
   let at = b.at;
-  return def_binary(b, [at, bad], ast.OP_OR, typeinfo.t_i32());
+  return def_binary(b, [at, bad], 0, ast.OP_OR, typeinfo.t_i32());
 }
 
 // The index of slot j of element i for a read or a write with check `imm`.
@@ -390,9 +390,9 @@ function checked_index(own b: Body, i: i32, k: i32, j: i32, imm: i32): Body {
 function guarded(own b: Body, i: i32, k: i32, j: i32, limit: i32): Body {
   b = constant(b, limit);
   let top = b.at;
-  b = def_binary(b, [top, i], ast.OP_SUB, typeinfo.t_i32());
+  b = def_binary(b, [top, i], 0, ast.OP_SUB, typeinfo.t_i32());
   let room = b.at;
-  b = def_binary(b, [room, i], ast.OP_OR, typeinfo.t_i32());
+  b = def_binary(b, [room, i], 0, ast.OP_OR, typeinfo.t_i32());
   let cur1 = b.at;
   b = binary(b, ast.OP_SHR, cur1, 31);
   let bad = b.at;
@@ -400,7 +400,7 @@ function guarded(own b: Body, i: i32, k: i32, j: i32, limit: i32): Body {
   let cur2 = b.at;
   b = offset(b, cur2, j);
   let at = b.at;
-  return def_binary(b, [at, bad], ast.OP_OR, typeinfo.t_i32());
+  return def_binary(b, [at, bad], 0, ast.OP_OR, typeinfo.t_i32());
 }
 
 function max_i32(): i32 {
@@ -660,7 +660,7 @@ function length(own b: Body, fl: Flat, ins: ssa.SInst): Body {
   let w = b.at;
   b = def(b, ssa.CONST_INT, [], 0, fl.fields.len().to_string(), unsigned);
   let k = b.at;
-  b = def_binary(b, [w, k], ast.OP_DIV, unsigned);
+  b = def_binary(b, [w, k], 0, ast.OP_DIV, unsigned);
   let n = b.at;
   return put(b, ssasem.cast(), ins.result, [n], 0, "");
 }
@@ -680,9 +680,9 @@ function slice(own b: Body, fl: Flat, ins: ssa.SInst): Body {
 function counted_slots(own b: Body, n: i32, k: i32): Body {
   b = constant(b, bound_limit(k));
   let top = b.at;
-  b = def_binary(b, [top, n], ast.OP_SUB, typeinfo.t_i32());
+  b = def_binary(b, [top, n], 0, ast.OP_SUB, typeinfo.t_i32());
   let room = b.at;
-  b = def_binary(b, [room, n], ast.OP_OR, typeinfo.t_i32());
+  b = def_binary(b, [room, n], 0, ast.OP_OR, typeinfo.t_i32());
   let spread = b.at;
   b = binary(b, ast.OP_SHR, spread, 31);
   let bad = b.at;
@@ -690,15 +690,15 @@ function counted_slots(own b: Body, n: i32, k: i32): Body {
   let neg = b.at;
   b = binary(b, ast.OP_XOR, neg, max_i32());
   let far = b.at;
-  b = def_binary(b, [far, bad], ast.OP_AND, typeinfo.t_i32());
+  b = def_binary(b, [far, bad], 0, ast.OP_AND, typeinfo.t_i32());
   let forced = b.at;
   b = binary(b, ast.OP_XOR, bad, -1);
   let keep = b.at;
   b = scaled(b, n, k);
   let s0 = b.at;
-  b = def_binary(b, [s0, keep], ast.OP_AND, typeinfo.t_i32());
+  b = def_binary(b, [s0, keep], 0, ast.OP_AND, typeinfo.t_i32());
   let kept = b.at;
-  return def_binary(b, [kept, forced], ast.OP_OR, typeinfo.t_i32());
+  return def_binary(b, [kept, forced], 0, ast.OP_OR, typeinfo.t_i32());
 }
 
 // A concat of the `n` elements of `src` from `from` copies their slots.

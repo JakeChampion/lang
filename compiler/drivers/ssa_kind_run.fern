@@ -4,7 +4,7 @@ import "../ssa";
 import "../util";
 
 function unary(kind: i32, name: string): ssa.SInst {
-  return ssa.SInst { ir_kind: kind, kind_tag: ssa.UNARY, result: 1, args: [0], imm: 0, str: name, counted: false, op: 0 };
+  return ssa.SInst { op: 0, ir_kind: kind, kind_tag: ssa.UNARY, result: 1, args: [0], imm: 0, str: name, counted: false };
 }
 
 function rotate_operands_match(): boolean {
@@ -32,12 +32,12 @@ function unary_loads_match(): boolean {
 }
 
 // A lifted binary op holds its kind in `ir_kind` only, and the printer shows
-// the kind name and the payload. A semantic op holds its operator in `op`.
+// the kind name and the payload. A semantic op holds its operator code.
 function lifted_binary_holds_no_name(): boolean {
   let add = ssa.binary_inst(2, [0, 1], 64, ir.K_ADD);
   let named = ssa.lifted_inst(ssa.BINARY, 3, [0, 1], 64, "eq");
-  let semantic = ssa.binary_op(4, [0, 1], 0, ast.OP_ADD);
-  let lane = ssa.SInst { ir_kind: ir.K_VREPLACE, kind_tag: ssa.BINARY, result: 5, args: [0, 1], imm: 0, str: ":3", counted: false, op: 0 };
+  let semantic = ssa.semantic_binary(4, [0, 1], 0, ast.OP_ADD);
+  let lane = ssa.SInst { op: 0, ir_kind: ir.K_VREPLACE, kind_tag: ssa.BINARY, result: 5, args: [0, 1], imm: 0, str: ":3", counted: false };
   let f = ssa.SFunc { name: "f", nparams: 0, nvals: 6, blocks: [ssa.SBlock { id: 0, preds: [], insts: [add, named, semantic, lane], term: ssa.t_ret(2) }], entry: 0, takes_env: false };
   let text = ssa.print_func(f);
   return add.str == "" && named.str == "" && named.ir_kind == ir.K_EQ && semantic.str == "" && semantic.op == ast.OP_ADD && semantic.ir_kind == 0

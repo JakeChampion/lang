@@ -1,10 +1,10 @@
+import "./ast";
 import "./sourcepos";
 import "./ir";
 import "./irtables";
 import "./ssa";
 import "./ssadeps";
 import "./ssasem";
-import "./ast";
 import "./ssalayout";
 import "./ssaunits";
 import "./ssakeepregion";
@@ -2754,7 +2754,7 @@ function reuse_construct(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SI
         r = emit(r, ir.op_load_local(ins.result));
         if (util.index_of_i32(k.late[at], ins.args[ki]) >= 0) {
           r = emit(r, ir.op_load_local(k.donors[at]));
-          r = field_get(r, f, ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: ins.args[ki], args: [k.donors[at]], imm: ki, str: "", counted: false, op: 0 });
+          r = field_get(r, f, ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: ins.args[ki], args: [k.donors[at]], imm: ki, str: "", counted: false });
           if (ssasem.counted(f, fields[ki].ty)) {
             r = emit(r, ir.op_call_direct("__fern_rc_inc", 1));
           }
@@ -4031,7 +4031,7 @@ function send_map(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func):
   r = send_map_slot(r, key, kt);
   r = send_map_slot(r, val, vt);
   let fh = ssasem.Func { ...f, values: [t, typeinfo.t_i32(), t, kt, vt, keys_t, vals_t, typeinfo.t_i32()] };
-  let put = ssa.SInst { ir_kind: 0, kind_tag: ssasem.map_insert(), result: out, args: [out, key, val], imm: 0, str: "", counted: false, op: 0 };
+  let put = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.map_insert(), result: out, args: [out, key, val], imm: 0, str: "", counted: false };
   r = emit(r, ir.op_load_local(0));
   r = emit(r, ir.op_call_direct("__map_len_impl", 1));
   r = emit(r, ir.op_const_i32(routed_key_tag(kt)));
@@ -4593,14 +4593,11 @@ function dbg_type_name(s: string): string {
   return out + slice_unchecked(s, run, s.len());
 }
 
-// The signed IR op of each `ast.OP_*` code up to `ast.OP_EQ`.
+// The IR kind of each operator code from `ast.OP_ADD` to `ast.OP_EQ`.
 const BINARY_KINDS: string[] = ["", "add", "sub", "mul", "div_s", "rem_s", "and", "or", "xor", "shl", "shr_s", "lt_s", "le_s", "gt_s", "ge_s", "eq"];
 
 function binary_kind(op: i32): string {
-  if (op > 0 && op < BINARY_KINDS.len()) {
-    return BINARY_KINDS[op];
-  }
-  return "ne";
+  return if (op >= ast.OP_ADD && op <= ast.OP_EQ) { BINARY_KINDS[op] } else { "ne" };
 }
 
 // The quotient of the least i16 and -1 is the one result of an i16 division
@@ -4861,13 +4858,12 @@ function scalar(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irt
     return emit(r, ir.op_lane(irtables.lane_operator(ins.kind_tag, ins.op), l.width));
   }
   let w = operand_width(f, ins);
-  let op = ast.OP_SUB;
   if (ins.kind_tag == ssa.BINARY) {
-    op = ins.op;
-    r = emit(r, ir.op_bin(integer_kind(op, f.values[ins.args[0]]), w, false));
+    r = emit(r, ir.op_bin(integer_kind(ins.op, f.values[ins.args[0]]), w, false));
   } else {
     r = emit(r, ir.op_bin("sub", w, false));
   }
+  let op = if (ins.kind_tag == ssa.UNARY) { ast.OP_SUB } else { ins.op };
   if (!wraps(op, f.values[ins.result]) || register_width(f.values[ins.result])) {
     return r;
   }
@@ -5847,6 +5843,9 @@ function source_tagged(own r: irtables.LowerState, begin: i32, pos: sourcepos.So
 
 function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, structs: irtables.StructTab, defer0: boolean, link: Link, token: i32, tested: boolean): irtables.LowerState {
   let scratch_start = r.scratch_start;
+  if (ins.kind_tag == ssa.BINARY && ins.op == 0) {
+    return irtables.LowerState { ...r, ok: false, why: "a binary op v" + util.i32_to_string(ins.result) + " has no operator code" };
+  }
   r = negation_zero(r, f, ins);
   if (ins.kind_tag == ssa.LINE) {
     return r;

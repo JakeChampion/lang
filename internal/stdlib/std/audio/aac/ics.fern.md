@@ -31,11 +31,11 @@ struct Scales { normal: i32, intensity: i32, noise: i32, first_noise: boolean }
 
 // Validate the public window description before any band indexing.
 // fern-lint: allow cyclomatic-complexity
-pub function valid_info(i: Info, rate: i32): boolean {
-  if (rate < 0 || rate > 12 || i.sequence < 0 || i.sequence > 3 || i.shape < 0 || i.shape > 1 || i.groups.len() < 2 || i.groups.len() > 9) {
+pub function valid_info(i: Info, grid: tables.Grid): boolean {
+  if (!tables.valid(grid) || i.sequence < 0 || i.sequence > 3 || i.shape < 0 || i.shape > 1 || i.groups.len() < 2 || i.groups.len() > 9) {
     return false;
   }
-  let bands = tables.bands(rate, i.sequence == 2);
+  let bands = tables.bands(grid, i.sequence == 2);
   if (i.max_sfb < 0 || i.max_sfb >= bands.count || i.groups[0] != 0 || i.groups[i.groups.len() - 1] != (if (i.sequence == 2) { 8 } else { 1 })) {
     return false;
   }
@@ -49,8 +49,8 @@ pub function valid_info(i: Info, rate: i32): boolean {
 
 // Keep window grouping and prediction-field validation in syntax order.
 // fern-lint: allow cyclomatic-complexity
-pub function info(input: [u8], reader: bits.Reader, rate: i32): Result[(bits.Reader, Info), pcm.AudioError] {
-  if (rate < 0 || rate >= 13) {
+pub function info(input: [u8], reader: bits.Reader, grid: tables.Grid): Result[(bits.Reader, Info), pcm.AudioError] {
+  if (!tables.valid(grid)) {
     return Err(pcm.Header);
   }
   let (b1, reserved) = bits.read(input, reader, 1)?;
@@ -62,7 +62,7 @@ pub function info(input: [u8], reader: bits.Reader, rate: i32): Result[(bits.Rea
   let short = sequence == 2u32;
   let (b4, maximum) = bits.read(input, b3, if (short) { 4 } else { 6 })?;
   reader = b4;
-  let bands = tables.bands(rate, short);
+  let bands = tables.bands(grid, short);
   if (maximum >= bands.count as u32) {
     return Err(pcm.Header);
   }
@@ -294,16 +294,17 @@ function spectral_band(input: [u8], reader: bits.Reader, book: i32, own values: 
   return Ok((reader, values));
 }
 
-function spectrum(input: [u8], reader: bits.Reader, i: Info, books: i32[], rate: i32): Result[(bits.Reader, i32[]), pcm.AudioError] {
+function spectrum(input: [u8], reader: bits.Reader, i: Info, books: i32[], grid: tables.Grid): Result[(bits.Reader, i32[]), pcm.AudioError] {
   let values = pcm.zeros(1024);
-  let bands = tables.bands(rate, i.sequence == 2);
+  let bands = tables.bands(grid, i.sequence == 2);
+  let width = tables.window(grid, true);
   for group in 0..i.groups.len() - 1 {
     for band in 0..i.max_sfb {
       let book = books[group * i.max_sfb + band];
       if (book > 0 && book < 12) {
         for window in i.groups[group]..i.groups[group + 1] {
-          let start = window * 128 + tables.BANDS[bands.start + band];
-          let end = window * 128 + tables.BANDS[bands.start + band + 1];
+          let start = window * width + tables.BANDS[bands.start + band];
+          let end = window * width + tables.BANDS[bands.start + band + 1];
           let (next, output) = spectral_band(input, reader, book, values, start, end)?;
           reader = next;
           values = output;
@@ -316,16 +317,16 @@ function spectrum(input: [u8], reader: bits.Reader, i: Info, books: i32[], rate:
 
 // Check pulse positions and quantized amplitudes before dequantization.
 // fern-lint: allow cyclomatic-complexity
-function apply_pulse(own values: i32[], p: Option[Pulse], i: Info, books: i32[], rate: i32): Result[i32[], pcm.AudioError] {
+function apply_pulse(own values: i32[], p: Option[Pulse], i: Info, books: i32[], grid: tables.Grid): Result[i32[], pcm.AudioError] {
   let Some(pulse) = p else {
     return Ok(values);
   };
-  let bands = tables.bands(rate, false);
+  let bands = tables.bands(grid, false);
   let at = tables.BANDS[bands.start + pulse.start];
   let band = pulse.start;
   for n in 0..pulse.offsets.len() {
     at += pulse.offsets[n];
-    if (at >= 1024) {
+    if (at >= grid.frame) {
       return Err(pcm.Header);
     }
     while (band + 1 < bands.count && tables.BANDS[bands.start + band + 1] <= at) {
@@ -385,16 +386,17 @@ function inverse_band(own values: f32[], quants: [i32], start: i32, end: i32, sc
   return values;
 }
 
-function dequantize(quants: [i32], i: Info, books: i32[], scales: f32[], rate: i32, seed: u32, other: Option[Channel], mask: [i32]): Result[(f32[], u32), pcm.AudioError] {
+function dequantize(quants: [i32], i: Info, books: i32[], scales: f32[], grid: tables.Grid, seed: u32, other: Option[Channel], mask: [i32]): Result[(f32[], u32), pcm.AudioError] {
   let values = dsp.zeros(1024);
-  let bands = tables.bands(rate, i.sequence == 2);
+  let bands = tables.bands(grid, i.sequence == 2);
+  let width = tables.window(grid, true);
   for group in 0..i.groups.len() - 1 {
     for sfb in 0..i.max_sfb {
       let band = group * i.max_sfb + sfb;
       let book = books[band];
       for window in i.groups[group]..i.groups[group + 1] {
-        let start = window * 128 + tables.BANDS[bands.start + sfb];
-        let end = window * 128 + tables.BANDS[bands.start + sfb + 1];
+        let start = window * width + tables.BANDS[bands.start + sfb];
+        let end = window * width + tables.BANDS[bands.start + sfb + 1];
         if (book == 13) {
           if (correlated(other, mask, band)) {
             values = copied_noise(values, other, band, scales[band], start, end)?;
@@ -414,14 +416,14 @@ function dequantize(quants: [i32], i: Info, books: i32[], scales: f32[], rate: i
 
 // Read the ordered ICS syntax and retain the cursor at each checked step.
 // fern-lint: allow cyclomatic-complexity
-pub function decode(input: [u8], reader: bits.Reader, common: Option[Info], rate: i32, seed: u32, other: Option[Channel], mask: [i32]): Result[(bits.Reader, Channel, u32), pcm.AudioError] {
+pub function decode(input: [u8], reader: bits.Reader, common: Option[Info], grid: tables.Grid, seed: u32, other: Option[Channel], mask: [i32]): Result[(bits.Reader, Channel, u32), pcm.AudioError] {
   let (b1, gain) = bits.read(input, reader, 8)?;
   reader = b1;
   let i = match (common) {
     Some(value) => value,
-    None => { let (b2, value) = info(input, reader, rate)?; reader = b2; value },
+    None => { let (b2, value) = info(input, reader, grid)?; reader = b2; value },
   };
-  if (!valid_info(i, rate)) {
+  if (!valid_info(i, grid)) {
     return Err(pcm.Header);
   }
   let (b3, books) = sections(input, reader, i)?;
@@ -434,20 +436,20 @@ pub function decode(input: [u8], reader: bits.Reader, common: Option[Info], rate
   }
   let (b4, factors) = scales(input, b3, books, gain as i32)?;
   let (b5, pulses) = pulse(input, b4, i)?;
-  let (b6, filters) = tns.read(input, b5, rate, i.sequence == 2)?;
+  let (b6, filters) = tns.read(input, b5, grid, i.sequence == 2)?;
   let (b7, gain_control) = bits.read(input, b6, 1)?;
   if (gain_control != 0u32) {
     return Err(pcm.Header);
   }
-  let (end, quantized) = spectrum(input, b7, i, books, rate)?;
-  let values = apply_pulse(quantized, pulses, i, books, rate)?;
-  let (coefficients, next_seed) = dequantize(values, i, books, factors, rate, seed, other, mask)?;
+  let (end, quantized) = spectrum(input, b7, i, books, grid)?;
+  let values = apply_pulse(quantized, pulses, i, books, grid)?;
+  let (coefficients, next_seed) = dequantize(values, i, books, factors, grid, seed, other, mask)?;
   return Ok((end, Channel { info: i, books: books, scales: factors, coefficients: coefficients, filters: filters }, next_seed));
 }
 
-pub function shape(own channel: Channel, rate: i32): Result[Channel, pcm.AudioError] {
+pub function shape(own channel: Channel, grid: tables.Grid): Result[Channel, pcm.AudioError] {
   let Channel { info, books, scales, coefficients, filters } = channel;
-  let output = tns.apply(coefficients, filters, rate, info.sequence == 2, info.max_sfb)?;
+  let output = tns.apply(coefficients, filters, grid, info.sequence == 2, info.max_sfb)?;
   return Ok(Channel { info: info, books: books, scales: scales, coefficients: output, filters: filters });
 }
 ```

@@ -939,14 +939,11 @@ pub function to_unsigned_kind(kind: string): string {
   };
 }
 
-// The float IR op of each `ast.OP_*` code, or "" when there is none.
-const FLOAT_OPS: string[] = ["", "fadd", "fsub", "fmul", "fdiv", "", "", "", "", "", "", "flt", "fle", "fgt", "fge", "feq", "fne"];
+// The float IR kind of each operator code from `ast.OP_ADD` to `ast.OP_NE`.
+const FLOAT_KINDS: string[] = ["", "fadd", "fsub", "fmul", "fdiv", "", "", "", "", "", "", "flt", "fle", "fgt", "fge", "feq", "fne"];
 
 pub function map_fbinop(op: i32): string {
-  if (op < 0 || op >= FLOAT_OPS.len()) {
-    return "";
-  }
-  return FLOAT_OPS[op];
+  return if (op >= ast.OP_ADD && op <= ast.OP_NE) { FLOAT_KINDS[op] } else { "" };
 }
 
 pub function f64_math_builtin_kind(name: string): string {

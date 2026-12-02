@@ -34,6 +34,16 @@ function explicit_arguments(x: boolean): bool {
     };
 }
 
+// A tuple in the brackets of a call is a type argument, when each element is
+// a type.
+function tuple_arguments(x: bool): bool {
+    let a = identity[(bool, i32)]((x, 1));
+    let b = identity[(Probe, bool)]((Probe { n: 1 }, a.0));
+    let c = identity[(Probe, Probe)]((b.0, Probe { n: 0 }));
+    let d = identity[(Probe, (bool, Probe[]))]((c.0, (b.1, [c.1])));
+    return d.1.0 && d.0.n + d.1.1[0].n + a.1 == 2;
+}
+
 // A local with the name `bool` is a value, so the brackets index the array.
 function typed_and_indexed(): bool {
     let bool = 0;
@@ -57,5 +67,6 @@ function main(): i32 {
     print(bool.bool().to_string());
     print(explicit_arguments(picked).to_string());
     print(typed_and_indexed().to_string());
+    print(tuple_arguments(picked).to_string());
     return 0;
 }

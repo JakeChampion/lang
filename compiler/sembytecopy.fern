@@ -207,7 +207,7 @@ function chain_op(d: ssa.SInst): boolean {
 }
 
 function chain_binary(op: i32): boolean {
-  return op == ast.OP_ADD || op == ast.OP_SUB || op == ast.OP_MUL || op == ast.OP_AND || op == ast.OP_OR || op == ast.OP_XOR;
+  return op >= ast.OP_ADD && op <= ast.OP_MUL || op >= ast.OP_AND && op <= ast.OP_XOR;
 }
 
 function header(f: ssasem.Func, ix: Index, h: ssa.SBlock): Loop {
@@ -765,7 +765,7 @@ function may_have_copy_loop(g: ssa.SFunc): boolean {
 }
 
 function copy(result: i32, v: i32): ssa.SInst {
-  return ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: result, args: [v], imm: 0, str: "", counted: false, op: 0 };
+  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.COPY, result: result, args: [v], imm: 0, str: "", counted: false };
 }
 
 function replacement(v: i32, l: Loop, fresh: i32): i32 {
@@ -810,12 +810,13 @@ function wide(): typeinfo.Type {
 }
 
 function emit(sp: Span, kind: i32, args: i32[], text: string, t: typeinfo.Type, next: i32): Span {
-  let ins = ssa.SInst { ir_kind: 0, kind_tag: kind, result: next + sp.insts.len(), args: args, imm: 0, str: text, counted: false, op: 0 };
+  let ins = ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: next + sp.insts.len(), args: args, imm: 0, str: text, counted: false };
   return Span { ...sp, insts: sp.insts.append(ins), types: sp.types.append(t) };
 }
 
 function emit_binary(sp: Span, args: i32[], op: i32, t: typeinfo.Type, next: i32): Span {
-  return Span { ...sp, insts: sp.insts.append(ssa.binary_op(next + sp.insts.len(), args, 0, op)), types: sp.types.append(t) };
+  let ins = ssa.semantic_binary(next + sp.insts.len(), args, 0, op);
+  return Span { ...sp, insts: sp.insts.append(ins), types: sp.types.append(t) };
 }
 
 function last(sp: Span): i32 {
@@ -887,7 +888,7 @@ function replace(f: ssasem.Func, ix: Index, l: Loop, contracts: ssasem.Contract[
     if (!ssasem.is_byte_view(values[src])) {
       src = values.len();
       values = values.append(contracts[1].params[2]);
-      distance = distance.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.array_lend(), result: src, args: [l.src], imm: 0, str: "", counted: false, op: 0 });
+      distance = distance.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.array_lend(), result: src, args: [l.src], imm: 0, str: "", counted: false });
     }
     args = [receiver, at, src, from, sp.count];
     ci = 1;
@@ -915,8 +916,8 @@ function replace(f: ssasem.Func, ix: Index, l: Loop, contracts: ssasem.Contract[
     } else {
       b = outside(b, l, fresh);
       if (b.id == l.exit) {
-        let joined = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: l.array.result, args: [receiver, copied], imm: 0, str: "", counted: false, op: 0 };
-        let counted = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: fresh, args: [zero, l.count], imm: 0, str: "", counted: false, op: 0 };
+        let joined = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: l.array.result, args: [receiver, copied], imm: 0, str: "", counted: false };
+        let counted = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: fresh, args: [zero, l.count], imm: 0, str: "", counted: false };
         let phis = if (zeroed) { [counted] } else { [joined, counted] };
         b = ssa.SBlock { ...b, preds: [l.head, l.body], insts: util.append_all(phis, b.insts) };
       }
@@ -1008,11 +1009,11 @@ function rebased_distance(l: Loop, receiver: i32, next: i32): ssa.SInst[] {
   if (!l.rebased) {
     return [];
   }
-  let len = ssa.SInst { ir_kind: 0, kind_tag: ssasem.length(), result: next, args: [receiver], imm: 0, str: "", counted: false, op: 0 };
+  let len = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.length(), result: next, args: [receiver], imm: 0, str: "", counted: false };
   if (l.from < 0) {
     return [len];
   }
-  return [len, ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: next + 1, args: [next, l.from], imm: 0, str: "", counted: false, op: ast.OP_SUB }];
+  return [len, ssa.SInst { op: ast.OP_SUB, ir_kind: 0, kind_tag: ssa.BINARY, result: next + 1, args: [next, l.from], imm: 0, str: "", counted: false }];
 }
 
 // The header keeps its test, so an empty range makes no call. The

@@ -11105,6 +11105,14 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmc
     s = s.write(slice_unchecked(body, 0, body.len() - ssa_push_line(result).len()).to_owned());
     return ssa_store(reg_of, ins.result, result, asmcore.ssa_x0_forget(s));
   }
+  let zero = "    pushq $0\n";
+  if (body.ends_with(zero)) {
+    s = asmcore.ssa_x0_forget(s.write(slice_unchecked(body, 0, body.len() - zero.len()).to_owned()));
+    if (reg_of[ins.result] == -1) {
+      return s;
+    }
+    return ssa_imm_to(0i64, reg_of[ins.result], s);
+  }
   s = s.write(body + "    popq %rax\n");
   return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
 }
@@ -13530,7 +13538,7 @@ function ssa_emit_tail_call(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, pos: so
   }
   s = ssa_parallel_moves(srcs, dsts, asmcore.ssa_x0_forget(s));
   if (pos.line > 0) {
-    s = asmcore.ssa_line_loc(ssa.SInst { ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col, counted: false, op: 0 }, s);
+    s = asmcore.ssa_line_loc(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col, counted: false }, s);
   }
   return ssa_emit_exit(fr, s, target);
 }

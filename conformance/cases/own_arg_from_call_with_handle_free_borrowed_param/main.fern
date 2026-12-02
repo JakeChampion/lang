@@ -3,14 +3,16 @@
 // passes to an `own` parameter, although its type holds a handle.
 
 struct A { items: i32[], w: Writer }
+
 struct B { w: Writer }
-type V = A | B;
+
+enum V { A(A), B(B) }
 
 function step(own a: A, name: string): Option[V] {
   if (name == "x") {
     return None;
   }
-  return Some(A { ...a, items: a.items.append(name.len()) });
+  return Some(A(A { ...a, items: a.items.append(name.len()) }));
 }
 
 function size(own v: V): i32 {

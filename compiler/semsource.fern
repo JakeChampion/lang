@@ -160,7 +160,7 @@ function prefix_names(xs: string[], n: i32): string[] {
 }
 
 function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-  return ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false, op: 0 };
+  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false };
 }
 
 function t_none(): ssa.STerm {
@@ -180,7 +180,7 @@ function define(s: State, kind: i32, args: i32[], imm: i32, str: string, ty: typ
 function define_binary(s: State, args: i32[], imm: i32, op: i32, ty: typeinfo.Type): Value {
   let id = s.values.len();
   let next = State { ...s, values: s.values.append(ty) };
-  return Value { s: emit(next, ssa.binary_op(id, args, imm, op)), id: id };
+  return Value { s: emit(next, ssa.semantic_binary(id, args, imm, op)), id: id };
 }
 
 function open(s: State, id: i32, preds: i32[]): State {

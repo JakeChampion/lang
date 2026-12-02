@@ -4,7 +4,7 @@ import "../ssafixed";
 import "../util";
 
 function inst(kind: i32, v: i32, args: i32[]): ssa.SInst {
-  return ssa.SInst { ir_kind: 0, kind_tag: kind, result: v, args: args, imm: 7, str: "clz", counted: false, op: 0 };
+  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: v, args: args, imm: 7, str: "clz", counted: false };
 }
 
 function probe(reads: i32): ssa.Alloc {
@@ -74,7 +74,7 @@ function factor_probe(fold: boolean): ssa.Alloc {
 // Parameter 1 is read once, as the right operand of an add. When it arrives
 // on the stack, it keeps no register and takes the last slot.
 function stack_probe(stack_params: i32): ssa.Alloc {
-  let ops: ssa.SInst[] = [ssa.SInst { ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false, op: 0 }, ssa.SInst { ir_kind: 0, kind_tag: ssa.PARAM, result: 1, args: [], imm: 1, str: "", counted: false, op: 0 }, inst(ssa.UNARY, 2, [0]), inst(ssa.UNARY, 3, [0]), ssa.binary_inst(4, [0, 1], 0, ir.K_ADD), ssa.binary_inst(5, [4, 2], 0, ir.K_MUL), ssa.binary_inst(6, [5, 3], 0, ir.K_MUL)];
+  let ops: ssa.SInst[] = [ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PARAM, result: 1, args: [], imm: 1, str: "", counted: false }, inst(ssa.UNARY, 2, [0]), inst(ssa.UNARY, 3, [0]), ssa.binary_inst(4, [0, 1], 0, ir.K_ADD), ssa.binary_inst(5, [4, 2], 0, ir.K_MUL), ssa.binary_inst(6, [5, 3], 0, ir.K_MUL)];
   let f = ssa.SFunc { name: "stack", nparams: 2, nvals: 7, entry: 0, takes_env: false, blocks: [ssa.SBlock { id: 0, insts: ops, preds: [], term: ret_of(6) }] };
   return ssa.regalloc_linear_fixed_costs(f, 4, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], [], [], [], ssa.SpillCosts { fold_alu_rhs: true, two_address: false, spilled: [], stack_params: stack_params });
 }

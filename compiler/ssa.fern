@@ -7,9 +7,10 @@ import "./ir";
 import "std/string";
 
 // `ir_kind` is the IR kind of a lifted binary or lane instruction. It is 0
-// when the instruction has no IR kind. `op` is the `ast.OP_*` code of a
-// semantic binary instruction. `counted` marks a load that gives its result a
-// count, or a scalar lane call whose word holds a reference and its count.
+// when the instruction has no IR kind. `counted` marks a load that gives its
+// result a count, or a scalar lane call whose word holds a reference and its
+// count. `op` is the `ast.OP_*` code of a semantic binary operator, and 0 for
+// each other instruction.
 pub struct SInst { kind_tag: i32, result: i32, args: i32[], imm: i32, str: string, ir_kind: i32, counted: boolean, op: i32 }
 
 pub struct STerm { kind_tag: i32, cond: i32, target: i32, t: i32, f: i32, value: i32 }
@@ -154,7 +155,7 @@ pub const BOUND: i32 = 64;
 pub const FRAME_AREA: i32 = 65;
 
 pub function frame_cell(result: i32, cell: i32, offset: i32): SInst {
-  return SInst { ir_kind: 0, kind_tag: FRAME_CELL, result: result, args: [], imm: cell * 4096 + offset, str: "", counted: false, op: 0 };
+  return SInst { op: 0, ir_kind: 0, kind_tag: FRAME_CELL, result: result, args: [], imm: cell * 4096 + offset, str: "", counted: false };
 }
 
 pub function cell_number(ins: SInst): i32 {
@@ -533,15 +534,14 @@ pub function kind_name(id: i32): string {
   return KIND_NAMES[id];
 }
 
-// A binary instruction of the semantic form, with the operator `op`, an
-// `ast.OP_*` code.
-pub function binary_op(result: i32, args: i32[], imm: i32, op: i32): SInst {
-  return SInst { kind_tag: BINARY, result: result, args: args, imm: imm, str: "", ir_kind: 0, counted: false, op: op };
+// A semantic binary instruction with the operator code `op`.
+pub function semantic_binary(result: i32, args: i32[], imm: i32, op: i32): SInst {
+  return SInst { op: op, ir_kind: 0, kind_tag: BINARY, result: result, args: args, imm: imm, str: "", counted: false };
 }
 
 // A binary instruction of the lifted form, with the IR kind `kind`.
 pub function binary_inst(result: i32, args: i32[], imm: i32, kind: i32): SInst {
-  return SInst { kind_tag: BINARY, result: result, args: args, imm: imm, str: "", ir_kind: kind, counted: false, op: 0 };
+  return SInst { op: 0, kind_tag: BINARY, result: result, args: args, imm: imm, str: "", ir_kind: kind, counted: false };
 }
 
 // The IR kind that the lift gives an op of kind `kind_tag` named `name`, or 0.
@@ -573,7 +573,7 @@ pub function lifted_kind(kind_tag: i32, name: string): i32 {
 pub function lifted_inst(kind_tag: i32, result: i32, args: i32[], imm: i32, name: string): SInst {
   let kind = lifted_kind(kind_tag, name);
   let text = if (kind_tag == BINARY && kind != 0) { "" } else { name };
-  return SInst { kind_tag: kind_tag, result: result, args: args, imm: imm, str: text, ir_kind: kind, counted: false, op: 0 };
+  return SInst { op: 0, kind_tag: kind_tag, result: result, args: args, imm: imm, str: text, ir_kind: kind, counted: false };
 }
 
 // The id of an instruction kind name, or 0. Semantic names are not looked up.
@@ -2945,7 +2945,7 @@ function copy_loop_index(f: SFunc, at: i32[], head: i32, last: i32, param: i32, 
   }
   let blocks = f.blocks;
   let source = blocks[pre];
-  let copy = SInst { ir_kind: 0, kind_tag: COPY, result: f.nvals, args: [param], imm: 0, str: "", counted: false, op: 0 };
+  let copy = SInst { op: 0, ir_kind: 0, kind_tag: COPY, result: f.nvals, args: [param], imm: 0, str: "", counted: false };
   blocks = blocks.with(pre, SBlock { ...source, insts: source.insts.append(copy) });
   for b in sites {
     if (b < head || b > last) {
@@ -3282,7 +3282,7 @@ function with_entry_homes(f: SFunc, a: Alloc, copies: EntryCopy[]): EntryHomes {
     let p = c.plan;
     let copy = f.nvals + i;
     let pre = blocks[p.pre];
-    blocks = blocks.with(p.pre, SBlock { ...pre, insts: pre.insts.append(SInst { ir_kind: 0, kind_tag: COPY, result: copy, args: [p.v], imm: 0, str: "", counted: false, op: 0 }) });
+    blocks = blocks.with(p.pre, SBlock { ...pre, insts: pre.insts.append(SInst { op: 0, ir_kind: 0, kind_tag: COPY, result: copy, args: [p.v], imm: 0, str: "", counted: false }) });
     for b in p.blocks {
       blocks = blocks.with(b, reads_renamed(blocks[b], p.v, copy));
     }
@@ -3487,7 +3487,7 @@ function split_by(f: SFunc, at: i32[], idom: i32[], plans: SplitPlan[], cells: i
       made = made.append(head_v);
     }
     let pre = blocks[p.pre];
-    blocks = blocks.with(p.pre, SBlock { ...pre, insts: pre.insts.append(frame_cell(stored, cell, 0)).append(SInst { ir_kind: 0, kind_tag: ST_AT, result: wrote, args: [stored, p.v], imm: 0, str: "", counted: false, op: 0 }) });
+    blocks = blocks.with(p.pre, SBlock { ...pre, insts: pre.insts.append(frame_cell(stored, cell, 0)).append(SInst { op: 0, ir_kind: 0, kind_tag: ST_AT, result: wrote, args: [stored, p.v], imm: 0, str: "", counted: false }) });
     cost += split_cost(p, weights, cold);
     // The value in each block of the loop: the phi before the inner loop,
     // and the load in each block that the load dominates. Other blocks
@@ -3503,12 +3503,12 @@ function split_by(f: SFunc, at: i32[], idom: i32[], plans: SplitPlan[], cells: i
     if (p.early) {
       let h = blocks[p.head];
       let head_args = h.preds.map((id: i32): i32 => if (position_of(at, id) < p.head) { p.v } else if (position_of(at, id) < p.inner) { head_v } else { back });
-      blocks = blocks.with(p.head, SBlock { ...h, insts: [SInst { ir_kind: 0, kind_tag: PHI, result: head_v, args: head_args, imm: 0, str: "", counted: false, op: 0 }].concat(h.insts) });
+      blocks = blocks.with(p.head, SBlock { ...h, insts: [SInst { op: 0, ir_kind: 0, kind_tag: PHI, result: head_v, args: head_args, imm: 0, str: "", counted: false }].concat(h.insts) });
     }
     let e = blocks[exit];
     let phis = e.insts.filter((ins: SInst): boolean => ins.kind_tag == PHI);
     let rest = e.insts.filter((ins: SInst): boolean => ins.kind_tag != PHI);
-    blocks = blocks.with(exit, SBlock { ...e, insts: phis.append(frame_cell(addr, cell, 0)).append(SInst { ir_kind: 0, kind_tag: LD_AT, result: back, args: [addr], imm: 0, str: "", counted: false, op: 0 }).concat(rest) });
+    blocks = blocks.with(exit, SBlock { ...e, insts: phis.append(frame_cell(addr, cell, 0)).append(SInst { op: 0, ir_kind: 0, kind_tag: LD_AT, result: back, args: [addr], imm: 0, str: "", counted: false }).concat(rest) });
     for b in p.head..p.last + 1 {
       if (cur[b] >= 0) {
         blocks = blocks.with(b, renamed_in(blocks[b], p.v, cur[b], head_v));
@@ -3641,7 +3641,7 @@ function with_array_home(f: SFunc, w: LoopHome, read: i32, use_at: i32): SFunc {
   let k = load.insts.len() - 2;
   let left = load.insts[k];
   let right = next.insts[use_at];
-  let copy = SInst { ir_kind: 0, kind_tag: COPY, result: f.nvals, args: [w.value], imm: 0, str: "", counted: false, op: 0 };
+  let copy = SInst { op: 0, ir_kind: 0, kind_tag: COPY, result: f.nvals, args: [w.value], imm: 0, str: "", counted: false };
   let blocks = f.blocks.with(w.head - 1, SBlock { ...pre, insts: [copy] });
   blocks = blocks.with(read, SBlock { ...load, insts: load.insts.with(k, SInst { ...left, args: left.args.with(0, f.nvals) }) });
   blocks = blocks.with(read + 1, SBlock { ...next, insts: next.insts.with(use_at, SInst { ...right, args: right.args.with(0, f.nvals) }) });
@@ -5265,7 +5265,7 @@ pub function inline_leaves(f: SFunc, leaves: Leaves): SFunc {
         }
       }
       if (ins.result >= 0) {
-        insts = insts.append(SInst { ir_kind: 0, kind_tag: COPY, result: ins.result, args: [map[leaf.blocks[0].term.value]], imm: 0, str: "", counted: false, op: 0 });
+        insts = insts.append(SInst { op: 0, ir_kind: 0, kind_tag: COPY, result: ins.result, args: [map[leaf.blocks[0].term.value]], imm: 0, str: "", counted: false });
       }
       k += 1;
     }
@@ -5594,9 +5594,9 @@ pub function fold_constant_operations(f: SFunc): SFunc {
 
 function constant_inst(result: i32, c: i64): SInst {
   if (c >= 0i64 - 2147483648i64 && c <= 2147483647i64) {
-    return SInst { ir_kind: 0, kind_tag: CONST_INT, result: result, args: [], imm: c as i32, str: "", counted: false, op: 0 };
+    return SInst { op: 0, ir_kind: 0, kind_tag: CONST_INT, result: result, args: [], imm: c as i32, str: "", counted: false };
   }
-  return SInst { ir_kind: 0, kind_tag: CONST_I64, result: result, args: [], imm: 64, str: util.i64_to_string(c), counted: false, op: 0 };
+  return SInst { op: 0, ir_kind: 0, kind_tag: CONST_I64, result: result, args: [], imm: 64, str: util.i64_to_string(c), counted: false };
 }
 
 function constant_value(defs: SInst[], v: i32): Option[i64] {
@@ -5737,7 +5737,7 @@ function fold_f32_round_trips(f: SFunc): SFunc {
       } else if (src >= 0 && src < defs.len() && f32_unary(defs[src], ir.K_F32_FROM_BITS)) {
         let raw = defs[src].args[0];
         insts = insts.with(k, if (bits) {
-          SInst { ir_kind: ir.K_INT_CAST, kind_tag: UNARY, result: ins.result, args: [raw], imm: 0, str: "int_cast:i32", counted: false, op: 0 }
+          SInst { op: 0, ir_kind: ir.K_INT_CAST, kind_tag: UNARY, result: ins.result, args: [raw], imm: 0, str: "int_cast:i32", counted: false }
         } else {
           SInst { ...ins, ir_kind: ir.K_VISPLAT, args: [raw] }
         });
@@ -5942,7 +5942,7 @@ function operand_id(a: i32, canon: i32[]): i32 {
 }
 
 function inst_hash(ins: SInst, canon: i32[]): i32 {
-  let h: i32 = ((ins.kind_tag * 31 + ins.ir_kind) * 31 + (ins.imm & 65535)) * 31 + (__str_hash(ins.str, 0) & 65535) & 1048575;
+  let h: i32 = ((ins.kind_tag * 31 + ins.ir_kind + ins.op) * 31 + (ins.imm & 65535)) * 31 + (__str_hash(ins.str, 0) & 65535) & 1048575;
   for a in ins.args {
     h = h * 31 + (operand_id(a, canon) & 1048575) & 1048575;
   }
@@ -5950,7 +5950,7 @@ function inst_hash(ins: SInst, canon: i32[]): i32 {
 }
 
 function same_operation(a: SInst, b: SInst, canon: i32[]): boolean {
-  if (a.kind_tag != b.kind_tag || a.ir_kind != b.ir_kind || a.imm != b.imm || a.args.len() != b.args.len() || a.str != b.str || a.counted != b.counted) {
+  if (a.kind_tag != b.kind_tag || a.ir_kind != b.ir_kind || a.op != b.op || a.imm != b.imm || a.args.len() != b.args.len() || a.str != b.str || a.counted != b.counted) {
     return false;
   }
   for k in 0..a.args.len() {
@@ -6867,7 +6867,7 @@ function token_split(f: SFunc, sp: TokenSplit): SFunc {
   let above = loads_above(f, sp.p);
   let fast = token_copy(f, sp, defs, above, sp.fast_arms, sp.box, [], f.nvals);
   let zero = fast.nvals;
-  let slow = token_copy(f, sp, defs, above, sp.slow_arms, zero, [SInst { ir_kind: 0, kind_tag: CONST_INT, result: zero, args: [], imm: 0, str: "", counted: false, op: 0 }], zero + 1);
+  let slow = token_copy(f, sp, defs, above, sp.slow_arms, zero, [SInst { op: 0, ir_kind: 0, kind_tag: CONST_INT, result: zero, args: [], imm: 0, str: "", counted: false }], zero + 1);
   let join = token_joined(f, sp, region, fast, slow);
   let after = token_renamed(eb, join.map, true);
   let sunk = write_backs(after.insts, join.insts, sp.box, defs, fast.insts);
@@ -6979,7 +6979,7 @@ function token_joined(f: SFunc, sp: TokenSplit, region: boolean[], fast: TokenCo
   let read = token_read_outside(f, region, sp.e);
   for v in 0..f.nvals {
     if (read[v] && fast.map[v] >= 0 && slow.map[v] >= 0) {
-      insts = insts.append(SInst { ir_kind: 0, kind_tag: PHI, result: nvals, args: [fast.map[v], slow.map[v]], imm: 0, str: "", counted: false, op: 0 });
+      insts = insts.append(SInst { op: 0, ir_kind: 0, kind_tag: PHI, result: nvals, args: [fast.map[v], slow.map[v]], imm: 0, str: "", counted: false });
       map = map.with(v, nvals);
       nvals += 1;
     }
@@ -7169,7 +7169,7 @@ function flatten_diamond(f: SFunc, d: Diamond, r: Flattening): Flattening {
   if (vt == vf) {
     return Flattening { ...r, blocks: r.blocks.with(d.head, SBlock { ...head, insts: insts, term: t_ret(vt) }) };
   }
-  let pick = SInst { ir_kind: 0, kind_tag: SELECT, result: r.nvals, args: [head.term.cond, vt, vf], imm: 0, str: "", counted: false, op: 0 };
+  let pick = SInst { op: 0, ir_kind: 0, kind_tag: SELECT, result: r.nvals, args: [head.term.cond, vt, vf], imm: 0, str: "", counted: false };
   return Flattening { ...r, blocks: r.blocks.with(d.head, SBlock { ...head, insts: insts.append(pick), term: t_ret(r.nvals) }), nvals: r.nvals + 1 };
 }
 
@@ -7427,9 +7427,9 @@ function join_selects(j: SBlock, cond: i32, from_t: i32, from_f: i32): SInst[] {
       let vt = ins.args[pred_slot(j, from_t)];
       let vf = ins.args[pred_slot(j, from_f)];
       if (vt == vf) {
-        copies = copies.append(SInst { ir_kind: 0, kind_tag: COPY, result: ins.result, args: [vt], imm: 0, str: "", counted: false, op: 0 });
+        copies = copies.append(SInst { op: 0, ir_kind: 0, kind_tag: COPY, result: ins.result, args: [vt], imm: 0, str: "", counted: false });
       } else {
-        picks = picks.append(SInst { ir_kind: 0, kind_tag: SELECT, result: ins.result, args: [cond, vt, vf], imm: 0, str: "", counted: false, op: 0 });
+        picks = picks.append(SInst { op: 0, ir_kind: 0, kind_tag: SELECT, result: ins.result, args: [cond, vt, vf], imm: 0, str: "", counted: false });
       }
     }
   }
@@ -7612,7 +7612,7 @@ function rejoined_words(f: SFunc, defs: SInst[], parts0: Parts): SFunc {
       parts = with_placed(parts, ins.result, j.word, j.mask);
       let mask = f.nvals + masks.len();
       masks = masks.append(j.mask);
-      insts = insts.append(SInst { ir_kind: 0, kind_tag: CONST_I64, result: mask, args: [], imm: 0, str: util.i64_to_string(j.mask), counted: false, op: 0 });
+      insts = insts.append(SInst { op: 0, ir_kind: 0, kind_tag: CONST_I64, result: mask, args: [], imm: 0, str: util.i64_to_string(j.mask), counted: false });
       insts = insts.append(binary_inst(ins.result, [j.word, mask], 0, ir.K_AND));
     }
     blocks = blocks.append(SBlock { ...blk, insts: insts });
@@ -7735,7 +7735,7 @@ function part_of(word: SInst, at: i32, mark: string): SInst {
   if (word.kind_tag != LD_AT || word.str != "" || word.counted || word.imm < 0) {
     return no_inst();
   }
-  return SInst { ir_kind: 0, kind_tag: LD_AT, result: word.result, args: word.args, imm: word.imm + at, str: mark, counted: false, op: 0 };
+  return SInst { op: 0, ir_kind: 0, kind_tag: LD_AT, result: word.result, args: word.args, imm: word.imm + at, str: mark, counted: false };
 }
 
 // The value of a constant, or -1 for a value that is not a constant.
@@ -8290,8 +8290,8 @@ pub function unsigned_group_checks(f: SFunc): SFunc {
       if (signed_extension(def_of(defs, src))) {
         src = def_of(defs, src).args[0];
       }
-      insts = insts.append(SInst { ir_kind: ir.K_INT_CAST, kind_tag: UNARY, result: nvals, args: [src], imm: 0, str: "int_cast:u32", counted: false, op: 0 });
-      insts = insts.append(SInst { ir_kind: 0, kind_tag: CONST_INT, result: nvals + 1, args: [], imm: g.span, str: "", counted: false, op: 0 });
+      insts = insts.append(SInst { op: 0, ir_kind: ir.K_INT_CAST, kind_tag: UNARY, result: nvals, args: [src], imm: 0, str: "int_cast:u32", counted: false });
+      insts = insts.append(SInst { op: 0, ir_kind: 0, kind_tag: CONST_INT, result: nvals + 1, args: [], imm: g.span, str: "", counted: false });
       insts = insts.append(binary_inst(nvals + 2, [nvals, nvals + 1], 64, ir.K_ADD));
       insts = insts.append(SInst { ...ins, args: ins.args.with(1, nvals + 2) });
       if (reads_of(blk.insts, k + 1, g.lo) == uses[g.lo] - g.chain) {
@@ -8587,9 +8587,9 @@ pub function shared_lengths(f: SFunc): SFunc {
       if (lens[w] < 0) {
         lens = lens.with(w, f.nvals + made.len());
         made = made.append(w);
-        insts = insts.append(SInst { ir_kind: 0, kind_tag: LD_AT, result: lens[w], args: [ins.args[0]], imm: if (ins.kind_tag == STR_AT) { 8 } else { 0 }, str: "", counted: false, op: 0 });
+        insts = insts.append(SInst { op: 0, ir_kind: 0, kind_tag: LD_AT, result: lens[w], args: [ins.args[0]], imm: if (ins.kind_tag == STR_AT) { 8 } else { 0 }, str: "", counted: false });
       }
-      insts = insts.append(SInst { ir_kind: 0, kind_tag: BOUND, result: -1, args: [ins.args[1], lens[w]], imm: if (ins.kind_tag == STR_AT) { 1 } else { 0 }, str: "", counted: false, op: 0 });
+      insts = insts.append(SInst { op: 0, ir_kind: 0, kind_tag: BOUND, result: -1, args: [ins.args[1], lens[w]], imm: if (ins.kind_tag == STR_AT) { 1 } else { 0 }, str: "", counted: false });
       if (ins.kind_tag == ARR_ST || ins.imm == 0) {
         insts = insts.append(SInst { ...ins, imm: 1 });
       }
@@ -8723,19 +8723,19 @@ pub function hoisted_lengths(f: SFunc): SFunc {
             made = made.append(b).append(b);
             addressed = addressed.append(b);
             datas = datas.append(eight + 1);
-            loads = loads.append(SInst { ir_kind: 0, kind_tag: CONST_INT, result: eight, args: [], imm: 8, str: "", counted: false, op: 0 });
+            loads = loads.append(SInst { op: 0, ir_kind: 0, kind_tag: CONST_INT, result: eight, args: [], imm: 8, str: "", counted: false });
             loads = loads.append(binary_inst(eight + 1, [b, eight], 64, ir.K_ADD));
           }
           data = datas[dk];
         }
         let word = scaled && ins.str == "";
-        let read = SInst { ir_kind: if (scaled && !word) { SUM_SCALED } else { 0 }, kind_tag: if (word) { LD_IDX } else { LD_SUM }, result: ins.result, args: [data, if (ins.args.len() > 1) { ins.args[1] } else { -1 }], imm: 0, str: if (word) { "array_word" } else if (scaled) { ins.str } else { "" }, counted: false, op: 0 };
+        let read = SInst { op: 0, ir_kind: if (scaled && !word) { SUM_SCALED } else { 0 }, kind_tag: if (word) { LD_IDX } else { LD_SUM }, result: ins.result, args: [data, if (ins.args.len() > 1) { ins.args[1] } else { -1 }], imm: 0, str: if (word) { "array_word" } else if (scaled) { ins.str } else { "" }, counted: false };
         // A write of such an element, or of a byte, is one store at that
         // address with the index.
         let stored = ins;
         if (write) {
           let narrow = scaled_sum_mark(ins.str);
-          stored = SInst { ir_kind: if (narrow) { SUM_SCALED } else { 0 }, kind_tag: if (ins.str == "") { ST_IDX } else { ST_BYTE }, result: ins.result, args: [data, ins.args[1], ins.args[2]], imm: 0, str: if (narrow) { ins.str } else { "" }, counted: false, op: 0 };
+          stored = SInst { op: 0, ir_kind: if (narrow) { SUM_SCALED } else { 0 }, kind_tag: if (ins.str == "") { ST_IDX } else { ST_BYTE }, result: ins.result, args: [data, ins.args[1], ins.args[2]], imm: 0, str: if (narrow) { ins.str } else { "" }, counted: false };
         }
         if ((scaled || write) && ins.imm == 1) {
           insts = insts.append(if (write) { stored } else { read });
@@ -8753,9 +8753,9 @@ pub function hoisted_lengths(f: SFunc): SFunc {
           let id = f.nvals + made.len();
           made = made.append(b);
           lens = lens.append(id);
-          loads = loads.append(SInst { ir_kind: 0, kind_tag: LD_AT, result: id, args: [b], imm: if (ins.kind_tag == STR_AT) { 8 } else { 0 }, str: "", counted: false, op: 0 });
+          loads = loads.append(SInst { op: 0, ir_kind: 0, kind_tag: LD_AT, result: id, args: [b], imm: if (ins.kind_tag == STR_AT) { 8 } else { 0 }, str: "", counted: false });
         }
-        insts = insts.append(SInst { ir_kind: 0, kind_tag: BOUND, result: -1, args: [ins.args[1], lens[k]], imm: if (ins.kind_tag == STR_AT) { 1 } else { 0 }, str: "", counted: false, op: 0 });
+        insts = insts.append(SInst { op: 0, ir_kind: 0, kind_tag: BOUND, result: -1, args: [ins.args[1], lens[k]], imm: if (ins.kind_tag == STR_AT) { 1 } else { 0 }, str: "", counted: false });
         if (write) {
           insts = insts.append(stored);
         } else if (data >= 0) {
@@ -9679,7 +9679,7 @@ pub function fold_sum_access(f: SFunc): Formed {
         if (ins.kind_tag == ST_BYTE) {
           ins = SInst { ...ins, args: [a, b, ins.args[2]] };
         } else {
-          ins = SInst { ir_kind: 0, kind_tag: LD_SUM, result: ins.result, args: [a, b], imm: imm, str: read.str, counted: false, op: 0 };
+          ins = SInst { op: 0, ir_kind: 0, kind_tag: LD_SUM, result: ins.result, args: [a, b], imm: imm, str: read.str, counted: false };
         }
         changed = true;
       }
@@ -10661,7 +10661,7 @@ function rotate_of(defs: SInst[], ins: SInst): SInst {
 }
 
 pub function no_inst(): SInst {
-  return SInst { ir_kind: 0, kind_tag: NONE, result: -1, args: [], imm: 0, str: "", counted: false, op: 0 };
+  return SInst { op: 0, ir_kind: 0, kind_tag: NONE, result: -1, args: [], imm: 0, str: "", counted: false };
 }
 
 pub function inst_defs(f: SFunc): SInst[] {
@@ -10747,7 +10747,7 @@ function rotate_half_pair(defs: SInst[], or: SInst, rv: i32, lv: i32): SInst {
   if (n <= 0i64 || k <= 0i64 || n + k != w as i64) {
     return no;
   }
-  return SInst { ir_kind: ir.K_ROTR, kind_tag: UNARY, result: or.result, args: [rs.args[0]], imm: 0, str: "rotr:" + util.i32_to_string(w) + ":" + util.i64_to_string(n), counted: false, op: 0 };
+  return SInst { op: 0, ir_kind: ir.K_ROTR, kind_tag: UNARY, result: or.result, args: [rs.args[0]], imm: 0, str: "rotr:" + util.i32_to_string(w) + ":" + util.i64_to_string(n), counted: false };
 }
 
 // The most bytes that one fused append takes. Each emitter moves the array
@@ -11019,7 +11019,7 @@ function mask_select_of(defs: SInst[], r: SInst): SInst {
       }
       for k in 0..2 {
         if (same_value(defs, u.args[k], r.args[i])) {
-          return SInst { ir_kind: 0, kind_tag: SELECT, result: r.result, args: [odd, copy_root(defs, u.args[1 - k]), copy_root(defs, r.args[i])], imm: 0, str: "", counted: false, op: 0 };
+          return SInst { op: 0, ir_kind: 0, kind_tag: SELECT, result: r.result, args: [odd, copy_root(defs, u.args[1 - k]), copy_root(defs, r.args[i])], imm: 0, str: "", counted: false };
         }
       }
     }
@@ -11747,7 +11747,7 @@ function ones_carry(defs: SInst[], shr: SInst, t: SInst, x: i32, sub: i32): SIns
     let a = copy_root(defs, t.args[j]);
     let b = t.args[1 - j];
     if (a == x && is_const(defs, b, -1i64)) {
-      return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, b)], imm: sub, str: "", counted: false, op: 0 };
+      return SInst { op: 0, ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, b)], imm: sub, str: "", counted: false };
     }
     let inner = wide_of(defs, t.args[j], kind);
     if (inner.kind_tag == NONE || !zero_one(defs, b)) {
@@ -11755,7 +11755,7 @@ function ones_carry(defs: SInst[], shr: SInst, t: SInst, x: i32, sub: i32): SIns
     }
     for i in 0..ends {
       if (copy_root(defs, inner.args[i]) == x && is_const(defs, inner.args[1 - i], -1i64)) {
-        return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, inner.args[1 - i]), copy_root(defs, b)], imm: sub, str: "", counted: false, op: 0 };
+        return SInst { op: 0, ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, inner.args[1 - i]), copy_root(defs, b)], imm: sub, str: "", counted: false };
       }
     }
   }
@@ -11792,7 +11792,7 @@ function carry_of_halves(defs: SInst[], join: SInst, first: SInst, second: SInst
       continue;
     }
     if (copy_root(defs, inner.args[0]) == x && copy_root(defs, inner.args[1]) == y || first.imm == 0 && same_pair(defs, inner.args[0], inner.args[1], x, y)) {
-      return SInst { ir_kind: 0, kind_tag: CARRY, result: join.result, args: [x, y, second.args[1 - k]], imm: first.imm, str: "", counted: false, op: 0 };
+      return SInst { op: 0, ir_kind: 0, kind_tag: CARRY, result: join.result, args: [x, y, second.args[1 - k]], imm: first.imm, str: "", counted: false };
     }
   }
   return no_inst();
@@ -11828,12 +11828,12 @@ function add_carry(defs: SInst[], shr: SInst, p: SInst, either: i32, inv: i32): 
     return no_inst();
   }
   if (same_pair(defs, s.args[0], s.args[1], x, y)) {
-    return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [copy_root(defs, s.args[0]), copy_root(defs, s.args[1])], imm: 0, str: "", counted: false, op: 0 };
+    return SInst { op: 0, ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [copy_root(defs, s.args[0]), copy_root(defs, s.args[1])], imm: 0, str: "", counted: false };
   }
   for k in 0..2 {
     let inner = wide_of(defs, s.args[k], ir.K_ADD);
     if (inner.kind_tag != NONE && same_pair(defs, inner.args[0], inner.args[1], x, y) && zero_one(defs, s.args[1 - k])) {
-      return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [copy_root(defs, inner.args[0]), copy_root(defs, inner.args[1]), copy_root(defs, s.args[1 - k])], imm: 0, str: "", counted: false, op: 0 };
+      return SInst { op: 0, ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [copy_root(defs, inner.args[0]), copy_root(defs, inner.args[1]), copy_root(defs, s.args[1 - k])], imm: 0, str: "", counted: false };
     }
   }
   return no_inst();
@@ -11851,13 +11851,13 @@ function zero_operand_carry(defs: SInst[], shr: SInst): SInst {
     let s = wide_of(defs, not_of(defs, a.args[1 - k]), ir.K_ADD);
     for j in 0..2 {
       if (s.kind_tag != NONE && copy_root(defs, s.args[j]) == x && zero_one(defs, s.args[1 - j])) {
-        return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, s.args[1 - j])], imm: 0, str: "", counted: false, op: 0 };
+        return SInst { op: 0, ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, s.args[1 - j])], imm: 0, str: "", counted: false };
       }
     }
     let nx = not_of(defs, a.args[k]);
     let d = wide_of(defs, a.args[1 - k], ir.K_SUB);
     if (nx >= 0 && d.kind_tag != NONE && copy_root(defs, d.args[0]) == nx && zero_one(defs, d.args[1])) {
-      return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [nx, copy_root(defs, d.args[1])], imm: 1, str: "", counted: false, op: 0 };
+      return SInst { op: 0, ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [nx, copy_root(defs, d.args[1])], imm: 1, str: "", counted: false };
     }
   }
   return no_inst();
@@ -11885,11 +11885,11 @@ function borrow_from(defs: SInst[], shr: SInst, diff: i32, x: i32, y: i32): SIns
     return no_inst();
   }
   if (copy_root(defs, d.args[0]) == x && same_value(defs, d.args[1], y)) {
-    return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, d.args[1])], imm: 1, str: "", counted: false, op: 0 };
+    return SInst { op: 0, ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, d.args[1])], imm: 1, str: "", counted: false };
   }
   let inner = wide_of(defs, d.args[0], ir.K_SUB);
   if (inner.kind_tag != NONE && copy_root(defs, inner.args[0]) == x && same_value(defs, inner.args[1], y) && zero_one(defs, d.args[1])) {
-    return SInst { ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, inner.args[1]), copy_root(defs, d.args[1])], imm: 1, str: "", counted: false, op: 0 };
+    return SInst { op: 0, ir_kind: 0, kind_tag: CARRY, result: shr.result, args: [x, copy_root(defs, inner.args[1]), copy_root(defs, d.args[1])], imm: 1, str: "", counted: false };
   }
   return no_inst();
 }
