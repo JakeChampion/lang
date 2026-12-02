@@ -787,6 +787,8 @@ function cat_quote_high(r: refs.Repo): Result[boolean, i32] {
   return Ok(quote_high);
 }
 
+const CAT_FILE_USAGE: string = "usage: git cat-file <type> <object>\n   or: git cat-file (-e | -p | -t | -s) <object>\n   or: git cat-file (--textconv | --filters)\n                    [<rev>:<path|tree-ish> | --path=<path|tree-ish> <rev>]\n   or: git cat-file (--batch | --batch-check | --batch-command) [--batch-all-objects]\n                    [--buffer] [--follow-symlinks] [--unordered]\n                    [--textconv | --filters] [-Z]\n\nCheck object existence or emit object contents\n    -e                    check if <object> exists\n    -p                    pretty-print <object> content\n\nEmit [broken] object attributes\n    -t                    show object type (one of 'blob', 'tree', 'commit', 'tag', ...)\n    -s                    show object size\n    --[no-]use-mailmap    use mail map file\n    --[no-]mailmap ...    alias of --use-mailmap\n\nBatch objects requested on stdin (or --batch-all-objects)\n    --batch[=<format>]    show full <object> or <rev> contents\n    --batch-check[=<format>]\n                          like --batch, but don't emit <contents>\n    -Z                    stdin and stdout is NUL-terminated\n    --batch-command[=<format>]\n                          read commands from stdin\n    --batch-all-objects   with --batch[-check]: ignores stdin, batches all known objects\n\nChange or optimize batch output\n    --[no-]buffer         buffer --batch output\n    --[no-]follow-symlinks\n                          follow in-tree symlinks\n    --[no-]unordered      do not order objects before emitting them\n\nEmit object (blob or tree) with conversion or filter (stand-alone, or with batch)\n    --textconv            run textconv on object's content\n    --filters             run filters on object's content\n    --[no-]path blob|tree use a <path> for (--textconv | --filters); Not with 'batch'\n    --[no-]filter <args>  object filtering\n";
+
 function cat_file(argv: string[]): i32 {
   if (argv.len() == 0) {
     return usage();
@@ -809,7 +811,17 @@ function cat_file(argv: string[]): i32 {
     }
   } else {
     mode = "";
+    let positional = false;
+    let options = true;
     for arg in args {
+      if (!options || arg == "-" || !arg.starts_with("-")) {
+        positional = true;
+        continue;
+      }
+      if (arg == "--") {
+        options = false;
+        continue;
+      }
       let eq = arg.index_of("=").unwrap_or(arg.len());
       let opt = objects.part(arg, 0, eq);
       if (opt == "--batch" || opt == "--batch-check" || opt == "--batch-command") {
@@ -825,7 +837,7 @@ function cat_file(argv: string[]): i32 {
         all_objects = true;
       } else if (arg == "--buffer" || arg == "--no-buffer") {
         buffered = arg == "--buffer";
-      } else if (arg.len() > 1 && arg[0] == b'-') {
+      } else {
         for i in 1..arg.len() {
           if (arg[i] == b'Z') {
             output_term = "\x00";
@@ -834,12 +846,14 @@ function cat_file(argv: string[]): i32 {
           }
           input_term = 0;
         }
-      } else {
-        return usage();
       }
     }
     if (mode.len() == 0) {
       return usage();
+    }
+    if (positional) {
+      eprint("fatal: batch modes take no arguments\n\n" + CAT_FILE_USAGE);
+      return 129;
     }
   }
   let (repo, status) = repo_or_fail();
