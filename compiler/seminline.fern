@@ -128,13 +128,16 @@ function unrolled_all(own out: Inlined, rewrite: boolean[], sp: Spliceable): Inl
     return out;
   }
   for i in 0..out.funcs.len() {
+    if (!rewrite[i] || !sp.inlinable[i]) {
+      continue;
+    }
     let sites = self_calls(out.funcs[i], sp.ix, i);
-    if (rewrite[i] && sp.inlinable[i] && sites.len() == 2 && unrollable(out.funcs[i])) {
+    if (sites.len() == 2 && unrollable(out.funcs[i])) {
       let f = out.funcs[i];
       let g = f;
       for d in 0..sites.len() {
         let site = sites[sites.len() - 1 - d];
-        g = splice(g, site / 65536, site % 65536, f);
+        g = splice(g, site.block, site.inst, f);
       }
       out = Inlined { ...out, funcs: out.funcs.with(i, g), rewritten: out.rewritten.with(i, true) };
     }
@@ -142,14 +145,19 @@ function unrolled_all(own out: Inlined, rewrite: boolean[], sp: Spliceable): Inl
   return out;
 }
 
-// The calls of function `self` to itself, as block * 65536 + position.
-function self_calls(f: ssasem.Func, ix: util.NameIndex, self: i32): i32[] {
-  let out: i32[] = [];
+struct CallSite { block: i32, inst: i32 }
+
+// The first three calls to self. A third call rules out unrolling.
+function self_calls(f: ssasem.Func, ix: util.NameIndex, self: i32): CallSite[] {
+  let out: CallSite[] = [];
   for bi in 0..f.graph.blocks.len() {
     let insts = f.graph.blocks[bi].insts;
     for k in 0..insts.len() {
-      if (called(insts[k], ix) == self && k < 65536) {
-        out = out.append(bi * 65536 + k);
+      if (called(insts[k], ix) == self) {
+        out = out.append(CallSite { block: bi, inst: k });
+        if (out.len() == 3) {
+          return out;
+        }
       }
     }
   }

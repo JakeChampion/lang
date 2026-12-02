@@ -577,12 +577,15 @@ function test_fitted(): test.TestOutcome {
     layout.fitted(2097152, block, 4, 40i64 * mib),
     layout.fitted(big, block, 4, 4i64 * mib),
     layout.fitted(big, 2097152, 4, 60i64 * mib),
+    layout.fitted(big, block, 4, 1i64 * mib),
+    layout.grown(layout.job_size(block)),
+    layout.grown(layout.MAX_JOB),
   ];
   let got: string[] = [];
   for n in sizes {
     got = got.append(n.to_string());
   }
-  return test.assert_eq_array(got, ["8388608", "8388608", "5242880", "5242880", "2097152", "1048576", "6291456"]);
+  return test.assert_eq_array(got, ["8388608", "8388608", "5242880", "5242880", "2097152", "524288", "6291456", "262144", "524288", "524288"]);
 }
 
 function main(): i32 {

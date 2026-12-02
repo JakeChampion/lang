@@ -3539,7 +3539,7 @@ struct Reused { tag: string, cells: i32[], n: i32 }
 }
 // The donor and the recipient of a pairing need not share a TYPE: a box is
 // slots, and the runtime's alloc_reuse compares the count itself. Mote and Glyph are
-// members of a struct-union, so the shape word a construction writes is READ by
+// the variants of an enum, so the shape word a construction writes is READ by
 // the match below — a recipient inheriting the donor's would take the wrong arm
 // rather than leak, which is what makes these witness the word and not just the
 // storage. Trio is one field wider than either, so the pairing declines it: the

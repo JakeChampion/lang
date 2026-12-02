@@ -68,6 +68,12 @@ of scalars replaced by its fields (`semscalarreturn.payload_layout`). It has
 parts only when the area can take apart one of its records. Thus
 `Result[(Pt, i32), E]` goes to an area, and `Result[(i32, i32), E]` does not.
 
+An `Option` of a scalar in such a tuple is two parts, its flag and its
+payload, when each return builds it fresh. The callee writes the flag with
+`variant_is` and the payload with `variant_get`. The caller builds the
+`Option` again on a branch on the flag (`sempair.branched_selects`). Then
+`semoption.split` takes the `Option` apart on both sides, and no box is made.
+
 A record with a nested record of parts goes to the area, also when it has
 four parts or less (`semscalarreturn.eligible`). The lanes keep the box of
 the nested record.

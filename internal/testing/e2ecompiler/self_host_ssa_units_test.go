@@ -81,7 +81,7 @@ graph = ssa.SFunc { name: "call", nparams: 2, nvals: 4, entry: 7, takes_env: fal
 const unitString = `
 params = [st]; types = [st, st, st]; result = st; modes = [2];
 graph = ssa.SFunc { name: "concat", nparams: 1, nvals: 3, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), ssa.SInst { op: 0, ir_kind: 0, kind_tag: 5, result: 1, args: [], imm: 0, str: "a", counted: false }, ssa.SInst { op: 0, ir_kind: 0, kind_tag: 9, result: 2, args: [0, 1], imm: 0, str: "+", counted: false }], term: ret(0) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), ssa.SInst { op: 0, ir_kind: 0, kind_tag: 5, result: 1, args: [], imm: 0, str: "a", counted: false }, ssa.semantic_binary(2, [0, 1], 0, ast.OP_ADD)], term: ret(0) }
 ] };
 `
 
@@ -304,7 +304,7 @@ func unitReplayCases() []unitCase {
 
 func unitSource(indices []int, named bool) (string, string) {
 	var source, main, want strings.Builder
-	source.WriteString("import \"./ssa\";\nimport \"./ssasem\";\nimport \"./sourcepos\";\nimport \"./semtypes\";\nimport \"./semrecords\";\nimport \"./typeinfo\";\nimport \"./ssaunits\";\n")
+	source.WriteString("import \"./ssa\";\nimport \"./ssasem\";\nimport \"./sourcepos\";\nimport \"./semtypes\";\nimport \"./semrecords\";\nimport \"./typeinfo\";\nimport \"./ssaunits\";\nimport \"./ast\";\n")
 	source.WriteString(semanticHelpers + unitHelpers)
 	main.WriteString("function main(): i32 {\n")
 	if named {

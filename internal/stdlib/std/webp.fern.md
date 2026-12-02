@@ -43,7 +43,7 @@ The canvas is transparent at the start. A frame with the blend flag is blended o
 | Part of the format | Status |
 | --- | --- |
 | RIFF container, `VP8X`, and `ICCP`, `EXIF`, `XMP ` and unknown chunks | Read. The metadata chunks are skipped. |
-| Lossless still image (`VP8L`) | Decoded by `decode`. Written by `encode_lossless`, with the subtract-green transform and copies, and with no other transform and no color cache. |
+| Lossless still image (`VP8L`) | Decoded by `decode`. Written by `encode_lossless`, with the subtract-green and predictor transforms, copies and a color cache. The color transform and the color-indexing transform are not written. |
 | Lossy still image (`VP8 `), key frames | Decoded by `decode`. Not written. |
 | Alpha of a lossy image (`ALPH`), raw or lossless, with each filter | Decoded by `decode`. |
 | Animation (`ANIM`, `ANMF` with `VP8L` frames or `VP8 ` frames with alpha) | Decoded by `decode_animation`. Written by `animate`. |
@@ -3131,7 +3131,11 @@ pub function decode_animation(file: [u8]): Result[Animation, DecodeError] {
 
 ### `lossless encoding`
 
-`encode_lossless` writes a still file with one `VP8L` chunk. It applies the subtract-green transform, and then it codes the pixels with one group of prefix codes and with no color cache. A copy takes the longest match of three candidates: the pixel to the left, the pixel above, and the last position whose two pixels have the same hash. A copy must have three pixels or more.
+`encode_lossless` writes a still file with one `VP8L` chunk. It applies the subtract-green transform, and then it codes the pixels with one group of prefix codes. A copy takes the longest match of three candidates: the pixel to the left, the pixel above, and the last position whose two pixels have the same hash. A copy must have three pixels or more.
+
+The encoder also makes a second stream with the predictor transform after the subtract-green transform. For each block of 16 by 16 pixels, it selects the mode from 0 to 13 that gives the smallest sum of the residual bytes, each byte a signed number. The image of the modes is coded as the pixels are coded. The encoder keeps the shorter of the two streams.
+
+A literal pixel that the color cache holds is coded as its slot in the cache. The encoder tries each size of the cache, from none to 2048 entries. It keeps the size that gives the fewest bits for the codes and the symbols.
 
 Each prefix code is a Huffman code of the counts of its symbols, with no code longer than 15 bits. The code of code lengths has no code longer than 7 bits. When a Huffman code is too long, each count below a floor goes up to the floor. The floor doubles until the code is short enough. A code with one or two symbols below 256 is a simple code.
 
@@ -3547,16 +3551,54 @@ function counted(own counts: i32[], s: i32): i32[] {
   return counts.with(s, counts[s] + 1);
 }
 
-// The lengths of the codes of green, red, blue, alpha and distance.
-function token_codes(t: Tokens): i32[][] {
-  let green = __alloc_i32(280);
+// The slot of each literal in a color cache of `bits` bits when the cache
+// holds the literal, or -1. A copy gives -1. Each pixel goes into the cache.
+function cache_hits(px: [i32], t: Tokens, bits: i32): i32[] {
+  let n = t.lengths.len();
+  let hits = __alloc_i32(n);
+  if (bits == 0) {
+    for k in 0..n {
+      hits = hits.with(k, -1);
+    }
+    return hits;
+  }
+  let colors = __alloc_i32(1 << bits);
+  let known = __alloc_u8(1 << bits);
+  let at = 0;
+  for k in 0..n {
+    let run = t.lengths[k];
+    let hit = -1;
+    if (run == 0) {
+      let slot = cache_slot(px[at], bits);
+      if (known[slot] == 1u8 && colors[slot] == px[at]) {
+        hit = slot;
+      }
+      run = 1;
+    }
+    hits = hits.with(k, hit);
+    for j in at..at + run {
+      let slot = cache_slot(px[j], bits);
+      colors = colors.with(slot, px[j]);
+      known = known.with(slot, 1u8);
+    }
+    at += run;
+  }
+  return hits;
+}
+
+// The counts of the symbols of green, red, blue, alpha and distance, with a
+// color cache of `cache` entries.
+function token_counts(t: Tokens, hits: [i32], cache: i32): i32[][] {
+  let green = __alloc_i32(280 + cache);
   let red = __alloc_i32(256);
   let blue = __alloc_i32(256);
   let alpha = __alloc_i32(256);
   let dist = __alloc_i32(40);
   for k in 0..t.lengths.len() {
     let v = t.values[k];
-    if (t.lengths[k] == 0) {
+    if (hits[k] >= 0) {
+      green = counted(green, 280 + hits[k]);
+    } else if (t.lengths[k] == 0) {
       green = counted(green, byte_of(v, 8));
       red = counted(red, byte_of(v, 16));
       blue = counted(blue, byte_of(v, 0));
@@ -3568,7 +3610,46 @@ function token_codes(t: Tokens): i32[][] {
       dist = counted(dist, ds);
     }
   }
-  return [limited_lengths(green, 15), limited_lengths(red, 15), limited_lengths(blue, 15), limited_lengths(alpha, 15), limited_lengths(dist, 15)];
+  return [green, red, blue, alpha, dist];
+}
+
+// The bits of the codes and of the symbols that they code. The extra bits
+// of copies are not counted, because the color cache does not change them.
+function coded_bits(counts: [i32[]], lengths: [i32[]]): i64 {
+  let total = 0i64;
+  for k in 0..counts.len() {
+    let w = put_code(Writer { out: [], word: 0i64, count: 0 }, lengths[k]);
+    total += (w.out.len() * 8 + w.count) as i64;
+    for s in 0..counts[k].len() {
+      total += counts[k][s] as i64 * (lengths[k][s] as i64);
+    }
+  }
+  return total;
+}
+
+// The size of the color cache in bits, the cache slot of each token, and
+// the lengths of the codes.
+struct Coding { cache_bits: i32, hits: i32[], lengths: i32[][] }
+
+// The cache and the codes for `t` that give the fewest bits. The cache
+// can have no entries.
+function cheapest_coding(px: [i32], t: Tokens): Coding {
+  let best = Coding { cache_bits: 0, hits: [], lengths: [] };
+  let best_bits = 0i64;
+  for bits in 0..12 {
+    let hits = cache_hits(px, t, bits);
+    let counts = token_counts(t, hits, if (bits == 0) { 0 } else { 1 << bits });
+    let lengths: i32[][] = [];
+    for c in counts {
+      lengths = lengths.append(limited_lengths(c, 15));
+    }
+    let cost = coded_bits(counts, lengths);
+    if (bits == 0 || cost < best_bits) {
+      best = Coding { cache_bits: bits, hits: hits, lengths: lengths };
+      best_bits = cost;
+    }
+  }
+  return best;
 }
 
 // The pixels of `image` as words, with green taken from red and from blue.
@@ -3596,11 +3677,13 @@ function has_alpha(image: Image): boolean {
 }
 
 // The bits of the pixels, as the codes `codes` give them.
-function put_tokens(own w: Writer, t: Tokens, codes: [Prefix]): Writer {
+function put_tokens(own w: Writer, t: Tokens, hits: [i32], codes: [Prefix]): Writer {
   for k in 0..t.lengths.len() {
     let v = t.values[k];
     let n = t.lengths[k];
-    if (n == 0) {
+    if (hits[k] >= 0) {
+      w = put_symbol(w, codes[0], 280 + hits[k]);
+    } else if (n == 0) {
       w = put_symbol(w, codes[0], byte_of(v, 8));
       w = put_symbol(w, codes[1], byte_of(v, 16));
       w = put_symbol(w, codes[2], byte_of(v, 0));
@@ -3612,6 +3695,82 @@ function put_tokens(own w: Writer, t: Tokens, codes: [Prefix]): Writer {
     }
   }
   return w;
+}
+
+// A block of the predictor transform is 16 by 16 pixels.
+const PREDICT_BITS: i32 = 4;
+
+// The difference of two pixels, byte by byte, modulo 256.
+function sub_pixels(a: i32, b: i32): i32 {
+  let out = 0;
+  for shift in [0, 8, 16, 24] {
+    out |= (byte_of(a, shift) - byte_of(b, shift) & 255) << shift;
+  }
+  return out;
+}
+
+// The prediction of the pixel at `x`, `y` with the mode `mode`, as
+// `unpredict` makes it.
+function prediction(px: [i32], x: i32, y: i32, width: i32, mode: i32): i32 {
+  let pos = y * width + x;
+  if (y == 0) {
+    return if (x == 0) { -16777216 } else { px[pos - 1] };
+  }
+  if (x == 0) {
+    return px[pos - width];
+  }
+  return predicted(mode, px[pos - 1], px[pos - width], px[pos - width + 1], px[pos - width - 1]);
+}
+
+// The sum of the magnitudes of the four bytes of a residual, each byte a
+// signed number.
+function residual_cost(r: i32): i32 {
+  let cost = 0;
+  for shift in [0, 8, 16, 24] {
+    cost += signed(byte_of(r, shift)).abs();
+  }
+  return cost;
+}
+
+// The mode of each block, in the green byte, that gives the smallest
+// residuals. Equal costs take the lower mode.
+function best_modes(px: [i32], width: i32, height: i32): i32[] {
+  let across = blocks(width, PREDICT_BITS);
+  let down = blocks(height, PREDICT_BITS);
+  let modes = __alloc_i32(across * down);
+  for by in 0..down {
+    for bx in 0..across {
+      let best = 0;
+      let best_cost = -1i64;
+      for mode in 0..14 {
+        let cost = 0i64;
+        for y in by << PREDICT_BITS..(by + 1 << PREDICT_BITS).min(height) {
+          for x in bx << PREDICT_BITS..(bx + 1 << PREDICT_BITS).min(width) {
+            cost += residual_cost(sub_pixels(px[y * width + x], prediction(px, x, y, width, mode))) as i64;
+          }
+        }
+        if (best_cost < 0i64 || cost < best_cost) {
+          best = mode;
+          best_cost = cost;
+        }
+      }
+      modes = modes.with(by * across + bx, best << 8);
+    }
+  }
+  return modes;
+}
+
+// The pixels less their predictions with the modes `modes`.
+function predicted_residuals(px: [i32], width: i32, height: i32, modes: [i32]): i32[] {
+  let across = blocks(width, PREDICT_BITS);
+  let out = __alloc_i32(px.len());
+  for y in 0..height {
+    for x in 0..width {
+      let mode = modes[(y >> PREDICT_BITS) * across + (x >> PREDICT_BITS)] >> 8 & 15;
+      out = out.with(y * width + x, sub_pixels(px[y * width + x], prediction(px, x, y, width, mode)));
+    }
+  }
+  return out;
 }
 
 function image_error(image: Image): Option[EncodeError] {
@@ -3626,14 +3785,9 @@ function image_error(image: Image): Option[EncodeError] {
   return None;
 }
 
-// The lossless still WebP file of `image`. `decode` gives the same pixels
-// back.
-pub function encode_lossless(image: Image): Result[u8[], EncodeError] {
-  if let Some(e) = image_error(image) {
-    return Err(e);
-  }
-  let tokens = matched(green_subtracted(image), image.width);
-  let lengths = token_codes(tokens);
+// The file up to the transforms: the RIFF header, the chunk header, the size
+// of the image, the alpha hint and the subtract-green transform.
+function vp8l_head(image: Image): Writer {
   let out = riff_header();
   for c in "VP8L".as_bytes() {
     out = out.append(c);
@@ -3641,16 +3795,46 @@ pub function encode_lossless(image: Image): Result[u8[], EncodeError] {
   let w = Writer { out: le32(out, 0).append(47u8), word: 0i64, count: 0 };
   w = put(put(w, image.width - 1, 14), image.height - 1, 14);
   w = put(put(w, if (has_alpha(image)) { 1 } else { 0 }, 1), 0, 3);
-  // The subtract-green transform, no other transform, no color cache, and
-  // no entropy image.
-  w = put(put(put(w, 1, 1), 2, 2), 0, 3);
+  return put(put(w, 1, 1), 2, 2);
+}
+
+function bit_count(w: Writer): i64 {
+  return w.out.len() as i64 * 8i64 + w.count as i64;
+}
+
+// The color cache, the codes and the pixels of `px`, an image `width` pixels
+// across. Only the main image has the flag of an entropy image.
+function put_image(own w: Writer, px: [i32], width: i32, main: boolean): Writer {
+  let tokens = matched(px, width);
+  let coding = cheapest_coding(px, tokens);
+  w = if (coding.cache_bits > 0) { put(put(w, 1, 1), coding.cache_bits, 4) } else { put(w, 0, 1) };
+  if (main) {
+    // No entropy image.
+    w = put(w, 0, 1);
+  }
   let codes: Prefix[] = [];
-  for l in lengths {
+  for l in coding.lengths {
     w = put_code(w, l);
     codes = codes.append(prefix_of(l));
   }
-  w = put_tokens(w, tokens, codes);
-  out = flushed(w);
+  return put_tokens(w, tokens, coding.hits, codes);
+}
+
+// The lossless still WebP file of `image`. `decode` gives the same pixels
+// back.
+pub function encode_lossless(image: Image): Result[u8[], EncodeError] {
+  if let Some(e) = image_error(image) {
+    return Err(e);
+  }
+  let width = image.width;
+  let height = image.height;
+  let px = green_subtracted(image);
+  let plain = put_image(put(vp8l_head(image), 0, 1), px, width, true);
+  let modes = best_modes(px, width, height);
+  let predictor = put(put(put(vp8l_head(image), 1, 1), 0, 2), PREDICT_BITS - 2, 3);
+  predictor = put_image(predictor, modes, blocks(width, PREDICT_BITS), false);
+  predictor = put_image(put(predictor, 0, 1), predicted_residuals(px, width, height, modes), width, true);
+  let out = if (bit_count(predictor) < bit_count(plain)) { flushed(predictor) } else { flushed(plain) };
   let size = out.len() - 20;
   out = set_le32(out, 16, size);
   if (size % 2 == 1) {

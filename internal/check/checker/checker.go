@@ -2324,12 +2324,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	// A scalar builtin method is a signature with no Methods entry, so a
 	// declared method of the name takes over the dispatch and the signature
 	// (builtinScalarMethod, isScalarBuiltinMethod).
-	for name, recv := range map[string]ast.Type{
-		"i32": ast.NumberType{}, "i64": ast.NumberType{Width: 64, Signed: true},
-		"u8": ast.NumberType{Width: 8}, "u32": ast.NumberType{Width: 32}, "u64": ast.NumberType{Width: 64},
-		"usize": ast.NumberType{Width: ast.WidthPtr}, "f32": ast.FloatType{Width: 32}, "f64": ast.FloatType{Width: 64},
-		"boolean": ast.BoolType{}, "char": ast.CharType{}, "string": ast.StringType{},
-	} {
+	for name, recv := range scalarToStringReceivers {
 		method, _ := builtinScalarMethod(name, "to_string")
 		c.info.FuncSigs[method] = &ast.FuncType{Params: []ast.Type{recv}, Result: ast.StringType{}}
 	}
@@ -4185,12 +4180,20 @@ func deriveHint(tn, derive, trait string) string {
 	return fmt.Sprintf("add %s in module `%s`, which declares it and needs %s there%s", routes, mod, cmpImport, orphan)
 }
 
+// derivableTraits are the traits that @derive accepts, in the order that E021
+// names them.
+var derivableTraits = []string{"Eq", "Display", "Debug", "Ord", "Hash", "Json", "FromJson", "Default", "CLayout"}
+
 func deriveKind(name string) string {
-	switch simple := SimpleTraitName(name); simple {
-	case "Eq", "Display", "Ord", "Hash", "Json", "FromJson", "Default", "Debug", "CLayout":
+	if simple := SimpleTraitName(name); slices.Contains(derivableTraits, simple) {
 		return simple
 	}
 	return ""
+}
+
+func notDerivable(name string) string {
+	last := len(derivableTraits) - 1
+	return fmt.Sprintf("cannot @derive(%s): only %s, and %s are derivable", demangle(name), strings.Join(derivableTraits[:last], ", "), derivableTraits[last])
 }
 
 func hasStdJson(prog *ast.Program) bool {
@@ -4412,7 +4415,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			}
 			kind := deriveKind(dn)
 			if kind == "" {
-				c.errfCode(sd.P, "E021", "cannot @derive(%s): only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable", demangle(dn))
+				c.errfCode(sd.P, "E021", "%s", notDerivable(dn))
 				continue
 			}
 			labels := make([]string, len(sd.Fields))
@@ -4539,7 +4542,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				}
 				method = m
 			default:
-				c.errfCode(ed.P, "E021", "cannot @derive(%s): only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable", demangle(dn))
+				c.errfCode(ed.P, "E021", "%s", notDerivable(dn))
 				continue
 			}
 			method.SourceModule = ed.SourceModule
@@ -5891,21 +5894,32 @@ func (c *checker) typeImplementsDisplay(t ast.Type) bool {
 	return c.implementsNamed(t, "Display")
 }
 
+// scalarToStringReceivers holds each scalar type with a builtin `to_string`.
+var scalarToStringReceivers = map[string]ast.Type{
+	"i32": ast.NumberType{}, "i64": ast.NumberType{Width: 64, Signed: true},
+	"u8": ast.NumberType{Width: 8}, "u32": ast.NumberType{Width: 32}, "u64": ast.NumberType{Width: 64},
+	"usize": ast.NumberType{Width: ast.WidthPtr}, "f32": ast.FloatType{Width: 32}, "f64": ast.FloatType{Width: 64},
+	"boolean": ast.BoolType{}, "char": ast.CharType{}, "string": ast.StringType{},
+}
+
+// displayOwners maps a type to the type whose `to_string` shows it, as
+// display_owner in compiler/typeinfo.fern does.
+var displayOwners = map[string]string{"u16": "u32", "i16": "i32"}
+
 func builtinScalarMethod(typeName, name string) (string, bool) {
-	if name == "to_string" {
-		if typeName == "boolean" {
-			return "__method_boolean_to_string", true
-		}
-		switch typeName {
-		case "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "char", "string":
-			return "__primitive_" + typeName + "_to_string", true
-		case "u16":
-			return "__primitive_u32_to_string", true
-		case "i16":
-			return "__primitive_i32_to_string", true
-		}
+	if name != "to_string" {
+		return "", false
 	}
-	return "", false
+	if owner, ok := displayOwners[typeName]; ok {
+		typeName = owner
+	}
+	if _, ok := scalarToStringReceivers[typeName]; !ok {
+		return "", false
+	}
+	if typeName == "boolean" {
+		return "__method_boolean_to_string", true
+	}
+	return "__primitive_" + typeName + "_to_string", true
 }
 
 func isScalarBuiltinMethod(mangled string) bool {

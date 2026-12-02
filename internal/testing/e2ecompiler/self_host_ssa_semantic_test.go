@@ -247,10 +247,10 @@ graph = ssa.SFunc { ...graph, blocks: blocks };
 		{"opaque-signature", "types = types.with(5, typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: [], param_own: [], ret_own: false, ret_type: st, params_known: false, once: false }));", "unresolved value type"},
 		{"string-constant", `graph = change(graph, 5, ssa.SInst { op: 0, ir_kind: 0, kind_tag: 5, result: 5, args: [], imm: 0, str: "a", counted: false });`, ""},
 		{"string-constant-type", `graph = change(graph, 9, ssa.SInst { op: 0, ir_kind: 0, kind_tag: 5, result: 9, args: [], imm: 0, str: "a", counted: false });`, "string constant type"},
-		{"string-concat", `graph = change(graph, 5, ssa.SInst { op: 0, ir_kind: 0, kind_tag: 9, result: 5, args: [4, 4], imm: 0, str: "+", counted: false });`, ""},
-		{"string-equality", `graph = change(graph, 7, ssa.SInst { op: 0, ir_kind: 0, kind_tag: 9, result: 7, args: [4, 5], imm: 0, str: "==", counted: false });`, ""},
-		{"string-ordering", `graph = change(graph, 7, ssa.SInst { op: 0, ir_kind: 0, kind_tag: 9, result: 7, args: [4, 5], imm: 0, str: "<", counted: false });`, ""},
-		{"string-concat-type", `graph = change(graph, 9, ssa.SInst { op: 0, ir_kind: 0, kind_tag: 9, result: 9, args: [4, 4], imm: 0, str: "+", counted: false });`, "binary operator contract"},
+		{"string-concat", `graph = change(graph, 5, ssa.semantic_binary(5, [4, 4], 0, ast.OP_ADD));`, ""},
+		{"string-equality", `graph = change(graph, 7, ssa.semantic_binary(7, [4, 5], 0, ast.OP_EQ));`, ""},
+		{"string-ordering", `graph = change(graph, 7, ssa.semantic_binary(7, [4, 5], 0, ast.OP_LT));`, ""},
+		{"string-concat-type", `graph = change(graph, 9, ssa.semantic_binary(9, [4, 4], 0, ast.OP_ADD));`, "binary operator contract"},
 		{"physical-allocation", "graph = change(graph, 6, inst(14, 6, [5], 0));", "unsupported semantic operation"},
 		{"physical-load", "graph = change(graph, 4, inst(15, 4, [3, 1], 32));", "unsupported semantic operation"},
 		{"call", `calls = [contract("g", [sa], [2], st)]; graph = change(graph, 5, call_inst(5, "g", [3]));`, ""},
@@ -268,7 +268,7 @@ graph = ssa.SFunc { ...graph, blocks: blocks };
 
 func semanticSource(indices []int) (string, string) {
 	var source, main, want strings.Builder
-	source.WriteString("import \"./ssa\";\nimport \"./ssasem\";\nimport \"./sourcepos\";\nimport \"./semtypes\";\nimport \"./semrecords\";\nimport \"./typeinfo\";\n")
+	source.WriteString("import \"./ssa\";\nimport \"./ssasem\";\nimport \"./sourcepos\";\nimport \"./semtypes\";\nimport \"./semrecords\";\nimport \"./typeinfo\";\nimport \"./ast\";\n")
 	source.WriteString(semanticHelpers)
 	main.WriteString("function main(): i32 { if (type_checks() != 0) { return 90; }\n")
 	for _, i := range indices {
