@@ -15,9 +15,11 @@ An inactive frame has the signal type 1. A voiced frame has the type 3, and each
 
 `quantize_lsf` gives the NLSF indices of a frame, as libopus does. It also gives the NLSFs that the decoder computes from them.
 `lsf_weights` gives the Laroia weights of the NLSFs, which `quantize_lsf` takes.
+`process_lsf` quantizes the NLSFs of a frame and gives its two prediction filters, as libopus does.
+It sets the weights and the rate weight from the interpolation factor, the speech activity and the subframe count.
 
 The decoder derives from [Pion Opus](https://github.com/pion/opus/tree/e7b8aa55508cfd30a968dbc695d4272a8e04f2f2) and RFC 6716.
-The encoder derives from `encode_indices.c`, `encode_pulses.c`, `gain_quant.c`, `NLSF_encode.c`, `NLSF_VQ.c`, `NLSF_del_dec_quant.c` and `NLSF_VQ_weights_laroia.c` of libopus `22244de5`.
+The encoder derives from `encode_indices.c`, `encode_pulses.c`, `gain_quant.c`, `process_NLSFs.c`, `NLSF_encode.c`, `NLSF_VQ.c`, `NLSF_del_dec_quant.c` and `NLSF_VQ_weights_laroia.c` of libopus `22244de5`.
 Copyright 2026 The Pion community. Copyright 2006–2011 Skype Limited.
 The source uses the MIT and BSD-3-Clause licenses in `licenses/opus/`.
 
@@ -141,6 +143,12 @@ const LSF_TRELLIS_STATES: i32 = 4;
 const LSF_EXTENSION_RATE_Q5: i32 = 280;
 
 const LSF_EXTENSION_STEP_RATE_Q5: i32 = 43;
+
+// The rate weight of the NLSF quantizer is 0.003 - 0.001 * activity, with
+// the speech activity from 0 to 1.
+const LSF_MU_Q20: i32 = 3146;
+
+const LSF_MU_ACTIVITY_Q28: i32 = -268434;
 
 // The rate in Q5 of each stage-two index from -4 to 4, for each row of
 // ICDF_NORMALIZED_LSF_STAGE_TWO_INDEX: the eight narrowband rows, then the
@@ -416,6 +424,47 @@ pub function quantize_lsf(lsf: [i32], weights_q2: [i32], mu_q20: i32, survivors:
   }
   let quantized = lsf_coefficients(lsf_residuals(best.indices, wide, best.first), wide, best.first)?;
   return Ok(LsfChoice { ...best, lsf: quantized });
+}
+
+// The NLSF choice of a frame and its prediction filters in Q12. `first_lpc`
+// is the filter of the first half of the frame. It is equal to `lpc` when
+// the frame does not interpolate.
+pub struct LsfFrame { choice: LsfChoice, first_lpc: i32[], lpc: i32[] }
+
+// Quantizes the NLSFs `lsf` of a frame and gives its prediction filters, as
+// silk_process_NLSFs of libopus does. `previous` holds the quantized NLSFs of
+// the previous frame. `interpolation` is the factor of the first half, and 4
+// is no interpolation. Only a frame of 4 subframes interpolates. The speech
+// activity in Q8 and the subframe count set the rate weight.
+pub function process_lsf(lsf: [i32], previous: [i32], interpolation: i32, activity_q8: i32, subframes: i32, survivors: i32, voiced: boolean): Result[LsfFrame, pcm.AudioError] {
+  let interpolates = interpolation < 4;
+  if (!in_range(interpolation, 0, 4) || !in_range(activity_q8, 0, 256) || subframes != 2 && subframes != 4 || interpolates && (subframes != 4 || previous.len() != lsf.len())) {
+    return Err(pcm.Header);
+  }
+  let wide = lsf.len() == 16;
+  let mu_q20 = math.smlawb(LSF_MU_Q20, LSF_MU_ACTIVITY_Q28, activity_q8);
+  if (subframes == 2) {
+    mu_q20 += mu_q20 >> 1;
+  }
+  let weights = lsf_weights(lsf)?;
+  if (interpolates) {
+    let (_, first) = lsf_interpolate(interpolation, previous, lsf, true);
+    let first_weights = lsf_weights(first)?;
+    let square_q15 = interpolation * interpolation << 11;
+    let combined: i32[] = [];
+    for i in 0..weights.len() {
+      combined = combined.append(math.s16((weights[i] >> 1) + (math.smulbb(first_weights[i], square_q15) >> 16)));
+    }
+    weights = combined;
+  }
+  let choice = quantize_lsf(lsf, weights, mu_q20, survivors, voiced)?;
+  let lpc = predict.to_lpc(choice.lsf, wide)?;
+  if (!interpolates) {
+    return Ok(LsfFrame { choice: choice, first_lpc: lpc, lpc: lpc });
+  }
+  let (_, first) = lsf_interpolate(interpolation, previous, choice.lsf, true);
+  let first_lpc = predict.to_lpc(first, wide)?;
+  return Ok(LsfFrame { choice: choice, first_lpc: first_lpc, lpc: lpc });
 }
 
 function valid_lsf_request(lsf: [i32], weights_q2: [i32], mu_q20: i32, survivors: i32): boolean {
