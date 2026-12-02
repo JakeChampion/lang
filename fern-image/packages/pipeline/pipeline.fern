@@ -217,6 +217,26 @@ function packed_row(width: i32, format: pixels.Format, limits: Limits): Result[p
   return match (pixels.create(width, 1, width * pixels.channels(format), format, row_limits)) { Ok(v) => Ok(v), Err(e) => Err(Pixel(e)) };
 }
 
+function put_pixel(own data: u8[], at: i32, channels: i32, pixel: pixels.Pixel): u8[] {
+  data = data.with(at, pixel.r).with(at + 1, pixel.g).with(at + 2, pixel.b);
+  return if (channels == 4) { data.with(at + 3, pixel.a) } else { data };
+}
+
+// Graph analysis validates the source pixel, including opaque alpha for RGB.
+function solid_row(node: Node, pixel: pixels.Pixel, limits: Limits, cancelled: () => boolean): Result[pixels.Image, PipelineError] {
+  let pixels.Image { layout, data } = packed_row(node.width, node.format, limits)?;
+  let channels = pixels.channels(layout.format);
+  let at = 0;
+  for x in 0..node.width {
+    if (x % 64 == 0 && cancelled()) {
+      return Err(Cancelled);
+    }
+    data = put_pixel(data, at, channels, pixel);
+    at += channels;
+  }
+  return Ok(pixels.Image { layout: layout, data: data });
+}
+
 function fill_row(node: Node, limits: Limits, cancelled: () => boolean, sample: (i32) => Result[pixels.Pixel, PipelineError]): Result[pixels.Image, PipelineError] {
   let pixels.Image { layout, data } = packed_row(node.width, node.format, limits)?;
   let channels = pixels.channels(layout.format);
@@ -229,10 +249,7 @@ function fill_row(node: Node, limits: Limits, cancelled: () => boolean, sample: 
     if (channels == 3 && pixel.a != 255) {
       return Err(Pixel(pixels.Alpha));
     }
-    data = data.with(at, pixel.r).with(at + 1, pixel.g).with(at + 2, pixel.b);
-    if (channels == 4) {
-      data = data.with(at + 3, pixel.a);
-    }
+    data = put_pixel(data, at, channels, pixel);
     at += channels;
   }
   return Ok(pixels.Image { layout: layout, data: data });
@@ -338,7 +355,7 @@ function render_uncached(graph: Graph, at: i32, y: i32, limits: Limits, provider
       return image_row(image, y, limits, cancelled);
     },
     SolidSource(value) => {
-      return fill_row(node, limits, cancelled, (_x: i32): Result[pixels.Pixel, PipelineError] => Ok(value));
+      return solid_row(node, value, limits, cancelled);
     },
     ProviderSource(spec) => {
       return render_provider(providers, node, at, y, spec.access, cancelled);
