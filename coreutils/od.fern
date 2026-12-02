@@ -1002,7 +1002,7 @@ function negated(n: i64): u64 {
   return 0 as u64 - n as u64;
 }
 
-struct Settings { specs: Spec[], base: i32, block: i32, wpb: i32, skip: u64, limit: u64, limited: boolean, dups: boolean, big: boolean, strings: boolean, min_string: u64, label: u64, labelled: boolean }
+struct Settings { specs: Spec[], base: i32, width: u64, block: i32, wpb: i32, skip: u64, limit: u64, limited: boolean, dups: boolean, big: boolean, strings: boolean, min_string: u64, label: u64, labelled: boolean }
 
 function write_block(h: usize, t: Tables, s: Settings, block: u8[], base: i32, n: i32, off: u64): void {
   let i = 0;
@@ -1019,21 +1019,29 @@ function write_block(h: usize, t: Tables, s: Settings, block: u8[], base: i32, n
 }
 
 function spec_line(h: usize, t: Tables, sp: Spec, s: Settings, block: u8[], base: i32, n: i32): void {
-  let fields = s.block / sp.size;
-  let blank = (s.block - n) / sp.size;
-  let used = 0;
-  if (sp.kind == k_hex()) {
-    used = hex_line(h, t, sp, block, base, fields, blank, s.big);
-  } else if (sp.kind == k_octal()) {
-    used = oct_line(h, t, sp, block, base, fields, blank, s.big);
-  } else {
-    used = other_line(h, t, sp, block, base, fields, blank, s.big);
-  }
+  let used = numeric_line(h, t, sp, s, block, base, n);
   if (!sp.z) {
     return;
   }
   push_blanks(h, t, s.wpb - used);
   buf_push(h, "  >");
+  push_text_bytes(h, block, base, n);
+  buf_push_byte(h, 60);
+}
+
+function numeric_line(h: usize, t: Tables, sp: Spec, s: Settings, block: u8[], base: i32, n: i32): i32 {
+  let fields = s.block / sp.size;
+  let blank = (s.block - n) / sp.size;
+  if (sp.kind == k_hex()) {
+    return hex_line(h, t, sp, block, base, fields, blank, s.big);
+  } else if (sp.kind == k_octal()) {
+    return oct_line(h, t, sp, block, base, fields, blank, s.big);
+  } else {
+    return other_line(h, t, sp, block, base, fields, blank, s.big);
+  }
+}
+
+function push_text_bytes(h: usize, block: u8[], base: i32, n: i32): void {
   let from = base;
   let i = 0;
   while (i < n) {
@@ -1045,7 +1053,6 @@ function spec_line(h: usize, t: Tables, sp: Spec, s: Settings, block: u8[], base
     i += 1;
   }
   buf_push_bytes_range(h, block, from, base + n);
-  buf_push_byte(h, 60);
 }
 
 function hex_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, fields: i32, blank: i32, big: boolean): i32 {
@@ -1477,9 +1484,140 @@ function pad_block(chunk: u8[], at: i32, n: i32): u8[] {
   return out;
 }
 
+// The logical row may exceed the largest Fern array. Its pieces are allocated
+// as input arrives and retained for column formats and duplicate comparison.
+struct WideRow { pieces: u8[][], count: u64 }
+
+function wide_equal(a: WideRow, b: WideRow): boolean {
+  if (a.count != b.count) {
+    return false;
+  }
+  for i in 0..a.pieces.len() {
+    let n = a.pieces[i].len();
+    if (__mismatch_bytes(a.pieces[i], 0, b.pieces[i], 0, n) != n) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function write_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, row: WideRow, off: u64): io_buffered.BufWriter {
+  let h = w.handle();
+  for i in 0..s.specs.len() {
+    let sp = s.specs[i];
+    if (i == 0) {
+      push_address(h, t, s, off);
+    } else {
+      push_blanks(h, t, address_width(s.base));
+    }
+    let used = 0 as u64;
+    for piece in row.pieces {
+      let n = piece.len();
+      let bytes = piece;
+      if (n % sp.size != 0) {
+        bytes = pad_block(piece, 0, n + sp.size - n % sp.size);
+      }
+      used += numeric_line(h, t, sp, s, bytes, 0, n) as u64;
+      w = gnu.settle(w);
+    }
+    if (sp.z) {
+      let total = s.width * (s.wpb as u64) / (s.block as u64);
+      let remaining = total - used;
+      while (remaining > 0 as u64) {
+        let n = if (remaining > 8192 as u64) { 8192 } else { remaining as i32 };
+        push_blanks(h, t, n);
+        remaining -= n as u64;
+        w = gnu.settle(w);
+      }
+      buf_push(h, "  >");
+      for piece in row.pieces {
+        push_text_bytes(h, piece, 0, piece.len());
+        w = gnu.settle(w);
+      }
+      buf_push_byte(h, 60);
+    }
+    buf_push_byte(h, 10);
+  }
+  return w;
+}
+
+function dump_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, own src: Src): (io_buffered.BufWriter, Src) {
+  let off = s.skip;
+  let left = s.limit;
+  let fails0 = src.fails;
+  let previous = WideRow { pieces: [], count: 0 as u64 };
+  let folded = false;
+  while (true) {
+    let pieces: u8[][] = [];
+    let count = 0 as u64;
+    let failed = false;
+    while (count < s.width && (!s.limited || left > 0 as u64)) {
+      let remaining = s.width - count;
+      if (s.limited && left < remaining) {
+        remaining = left;
+      }
+      let want = if (remaining > s.block as u64) { s.block } else { remaining as i32 };
+      let (piece, next) = src_read(src, want);
+      src = next;
+      failed = failed || src.fail_got >= 0;
+      if (piece.len() > 0) {
+        pieces = pieces.append(piece);
+        count += piece.len() as u64;
+        left -= piece.len() as u64;
+      }
+      if (piece.len() < want) {
+        break;
+      }
+    }
+    let row = WideRow { pieces: pieces, count: count };
+    if (row.count == 0 as u64) {
+      break;
+    }
+    if (!s.dups && wide_equal(row, previous)) {
+      if (!folded) {
+        buf_push(w.handle(), "*\n");
+      }
+      folded = true;
+    } else {
+      w = write_wide(w, t, s, row, off);
+      folded = false;
+    }
+    off += row.count;
+    if (row.count < s.width) {
+      break;
+    }
+    if (failed) {
+      if (previous.count == 0 as u64) {
+        let zeros: u8[][] = [];
+        let full = __alloc_u8(s.block);
+        for piece in row.pieces {
+          zeros = zeros.append(if (piece.len() == s.block) { full } else { __alloc_u8(piece.len()) });
+        }
+        previous = WideRow { pieces: zeros, count: row.count };
+      }
+      if (s.dups || !wide_equal(row, previous)) {
+        w = write_wide(w, t, s, previous, off);
+      } else if (!folded) {
+        buf_push(w.handle(), "*\n");
+      }
+      off += previous.count;
+      break;
+    }
+    previous = row;
+  }
+  if ((s.base != radix_none() || s.labelled) && src.opened && (src.fails == fails0 || off != 0 as u64)) {
+    push_address(w.handle(), t, s, off);
+    buf_push_byte(w.handle(), 10);
+  }
+  return (gnu.check_kept(w), src);
+}
+
 function dump_any(strings: boolean, own w: io_buffered.BufWriter, t: Tables, s: Settings, own src: Src): (io_buffered.BufWriter, Src) {
   if (strings) {
     return dump_strings(w, t, s, src);
+  }
+  if (s.width > s.block as u64) {
+    return dump_wide(w, t, s, src);
   }
   return dump(w, t, s, src);
 }
@@ -1877,7 +2015,14 @@ pub function main(): i32 {
     gnu.error("no type may be specified when dumping strings");
     exit(1);
   }
-  let block = block_bytes(specs, width, width_given);
+  let row_width = block_bytes(specs, width, width_given);
+  // Format wide rows in pieces aligned to every output type. Keeping each
+  // piece small also bounds the products used to distribute field padding.
+  let block = row_width as i32;
+  if (row_width > 4096 as u64) {
+    let unit = lcm_of(specs);
+    block = 4096 / unit * unit;
+  }
   let wpb = 0;
   let i = 0;
   while (i < specs.len()) {
@@ -1893,7 +2038,7 @@ pub function main(): i32 {
     i += 1;
   }
 
-  let s = Settings { specs: specs, base: base, block: block, wpb: wpb, skip: skip, limit: limit, limited: limited, dups: dups, big: big, strings: strings, min_string: min_string, label: label, labelled: labelled };
+  let s = Settings { specs: specs, base: base, width: row_width, block: block, wpb: wpb, skip: skip, limit: limit, limited: limited, dups: dups, big: big, strings: strings, min_string: min_string, label: label, labelled: labelled };
 
   let src = src_ensure(src_new(files));
   if (skip > 0 as u64 && src.open) {
@@ -1908,7 +2053,7 @@ pub function main(): i32 {
   return 0;
 }
 
-function block_bytes(specs: Spec[], width: u64, given: boolean): i32 {
+function block_bytes(specs: Spec[], width: u64, given: boolean): u64 {
   let l = lcm_of(specs);
   let chosen = l as u64;
   if (!given) {
@@ -1928,11 +2073,7 @@ function block_bytes(specs: Spec[], width: u64, given: boolean): i32 {
     }
     i += 1;
   }
-  if (chosen > 2147483647 as u64) {
-    gnu.error("memory exhausted");
-    exit(1);
-  }
-  return chosen as i32;
+  return chosen;
 }
 
 function radix_of(v: string): i32 {
