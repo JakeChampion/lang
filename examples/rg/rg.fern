@@ -603,22 +603,33 @@ function search_part(ctx: Ctx, items: walk.Item[]): Part {
 // As search_items, but the output stays in the buffer.
 function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usize): Part {
   let r = empty_part();
-  let written = false;
+  // The parallel printer separates complete file buffers outside their byte counts.
+  let sep = search.file_separator(ctx.p, true);
+  let separate = sep != "" && items.len() > 1;
+  let file_buf = if (separate) { buf_new(FLUSH_BYTES) } else { h };
   let cap = search.BUFFER;
   for it in items {
     r = Part { ...r, searched: true };
-    let f = search_file(ctx, re, it, cap, h, written);
+    let f = search_file(ctx, re, it, cap, file_buf, false);
     if (f.errors.len() > 0) {
       r = Part { ...r, errors: r.errors.concat(f.errors), failed: true };
     }
     if let Some(out) = f.out {
-      written = out.written;
       cap = out.cap;
       r = Part { ...r, matched: r.matched || out.matched, totals: tally(ctx, r.totals, out, f.nanos) };
+    }
+    if (separate && buf_len(file_buf) > 0) {
+      if (buf_len(h) > 0) {
+        buf_push(h, sep);
+      }
+      buf_push(h, buf_take(file_buf));
     }
     if (r.matched && ctx.quiet) {
       break;
     }
+  }
+  if (separate) {
+    buf_free(file_buf);
   }
   return r;
 }
@@ -680,7 +691,7 @@ function merge(ctx: Ctx, r0: Part, part: Part): Part {
     r = note(ctx, r, e, true);
   }
   if (part.out != "") {
-    let sep = search.file_separator(ctx.p);
+    let sep = search.file_separator(ctx.p, true);
     if (r.out != "" && sep != "") {
       print_raw(sep);
     }
@@ -1209,6 +1220,9 @@ function run(o: flags.Options, t0: i64): i32 {
   let r = if (ctx.threads > 1) { search_parallel(ctx, items, ctx.threads) } else { search_serial(ctx, re, items) };
   if (ctx.implicit && !r.searched) {
     r = note(ctx, r, NOTHING_SEARCHED, true);
+  }
+  if (ctx.threads > 1 && r.out != "" && o.has(flags.STATS)) {
+    print_raw(search.file_separator(ctx.p, true));
   }
   print_totals(ctx, o, r.totals, clock.monotonic_nanos() - t0);
   return status(r.matched, r.failed, ctx.quiet);

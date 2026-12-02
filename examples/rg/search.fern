@@ -1079,24 +1079,25 @@ function push_first(p: Printer, h: usize, name: string, g: Group): void {
 
 // The separator that comes between the output of two files: an empty line
 // with --heading, and with context a `--` line.
-pub function file_separator(p: Printer): string {
-  if (p.mode != flags.Lines) {
+pub function file_separator(p: Printer, parallel: boolean = false): string {
+  if (p.mode != flags.Lines || p.json) {
     return "";
   }
+  let eol = if (parallel) { "\n" } else { p.eol };
   if (p.heading) {
-    return "\n";
+    return eol;
   }
-  return context_line(p);
+  return context_line(p, eol);
 }
 
 // The line between groups of context: the separator and a line terminator,
 // or "" without context or with --no-context-separator.
-function context_line(p: Printer): string {
+function context_line(p: Printer, eol: string): string {
   if (p.json || (p.after == 0 && p.before == 0)) {
     return "";
   }
   return match (p.context_separator) {
-    Some(sep) => sep + p.eol,
+    Some(sep) => sep + eol,
     None => "",
   };
 }
@@ -1123,7 +1124,7 @@ function stops(s: Scan, g: Group, start: i32, end: i32): Group {
 // The separator between two groups of lines of one file.
 function push_separator(p: Printer, h: usize, g: Group, first: i32): void {
   if (g.last > 0 && first > g.last + 1) {
-    buf_push(h, context_line(p));
+    buf_push(h, context_line(p, p.eol));
   }
 }
 
