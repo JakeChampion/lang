@@ -1224,6 +1224,26 @@ func TestSelfHostExampleGitRemergeRootAttributes(t *testing.T) {
 			scenario("content-union", "attrs", union, "*.txt -text merge=union\n")
 			// A clean deletion: both checks read the worktree.
 			scenario("deleted", "attrs", "", text)
+			// A deletion with a conflict: both checks read the base.
+			scenario("modify-delete", "attrs", "*.txt -text\n", "")
+			scenario("delete-modify", "attrs", "", "*.txt -text\n")
+			scenario("delete-delete", "attrs", "", "")
+			// Side 1 alone: the index has stage 1, which no check reads.
+			scenario("first", "base", text, "")
+			scenario("untouched", "attrs", text, text)
+			scenario("macro", "base", "", "[attr]lf text\n*.txt lf\n")
+			// "-x.txt" comes before ".gitattributes" in the order of the
+			// paths. Git resolves the root file before the index exists, so
+			// the index holds the file of side 1.
+			g.scenario("before", "base", func() {
+				g.write(".gitattributes", text)
+				g.write("-x.txt", "left\nb\nc\n")
+			}, func() {
+				g.write("-x.txt", "a\r\nb\r\nright\r\n")
+			}, func() {
+				g.write("-x.txt", "left\nb\nright\n")
+			})
+			merges = append(merges, "before-1")
 			// Two merge bases with an add/add conflict. The checks keep what
 			// they read in the merge of the bases.
 			g.git("checkout", "-q", "-b", "cross-1", "base")
@@ -1259,6 +1279,16 @@ func TestSelfHostExampleGitRemergeRootAttributes(t *testing.T) {
 					gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", m)
 				}
 			}
+			// `working-tree-encoding` with no value stops git, also when
+			// only .gitattributes has it.
+			os.Remove(filepath.Join(dir, ".gitattributes"))
+			for _, attrs := range []string{".gitattributes working-tree-encoding\n", "f.txt working-tree-encoding\n", "* -working-tree-encoding\n"} {
+				g.write(".git/info/attributes", attrs)
+				for _, m := range []string{"same-1", "untouched-1", "first-1"} {
+					gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", m)
+				}
+			}
+			os.Remove(filepath.Join(dir, ".git", "info", "attributes"))
 		})
 	}
 }
