@@ -984,6 +984,19 @@ function type_answers(changes: string[], paths: string[]): string {
   }
 }
 
+function test_type_listing_order(): test.TestOutcome {
+  let Ok(types) = ignore.build_types(["add:x1:*.z", "add:x:*.base", "add:x1:*.a"]) else {
+    return test.fail("type definitions");
+  };
+  let lines: string[] = [];
+  for line in types.listing() {
+    if (line.starts_with("x:") || line.starts_with("x1:")) {
+      lines = lines.append(line);
+    }
+  }
+  return test.assert_eq_array(lines, ["x: *.base", "x1: *.a, *.z"]);
+}
+
 function test_types(): test.TestOutcome {
   let Ok(all) = ignore.build_types([]) else {
     return test.fail("defaults");
@@ -1211,6 +1224,7 @@ function main(): i32 {
   r = r.it("json", test_json);
   r = r.it("gitignore rules", test_gitignore);
   r = r.it("globs", test_overrides);
+  r = r.it("type listing name order", test_type_listing_order);
   r = r.it("types", test_types);
   r = r.it("ignore precedence", test_precedence);
   r = r.it("max count", test_max_count);
