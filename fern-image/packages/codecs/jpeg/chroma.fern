@@ -84,16 +84,29 @@ pub function reconstruct_row(source: planes.SamplePlane, grid: FrameGrid, row: i
   let vertical = axis(row, p.vertical, grid.max_vertical, p.height);
   let near_y = nearest(row, p.vertical, grid.max_vertical, p.height);
   // Equal sampling factors put each destination center on its source sample.
-  let full = p.horizontal == grid.max_horizontal && p.vertical == grid.max_vertical;
+  let full_width = p.horizontal == grid.max_horizontal;
+  let copy_row = match (filter) {
+    Filter.Nearest => near_y,
+    Filter.Bilinear => if (vertical.weight == 0i64) { vertical.first } else { -1 },
+  };
   let x = 0;
   while (x < grid.width) {
     if (cancelled()) {
       return Err(ChromaError.Cancelled);
     }
     let end = if (grid.width - x < 64) { grid.width } else { x + 64 };
-    if (full) {
-      output = __bytes_into(output, x, source.data, row * p.stride + x, end - x);
+    if (full_width && copy_row >= 0) {
+      output = __bytes_into(output, x, source.data, copy_row * p.stride + x, end - x);
       x = end;
+    } else if (full_width) {
+      let top = vertical.first * p.stride;
+      let bottom = vertical.second * p.stride;
+      while (x < end) {
+        let total = source.data[top + x] as i64 * (vertical.scale - vertical.weight)
+          + source.data[bottom + x] as i64 * vertical.weight;
+        output = output.with(x, ((total + vertical.scale / 2i64) / vertical.scale) as u8);
+        x += 1;
+      }
     } else {
       match (filter) {
         Filter.Nearest => {
