@@ -15,7 +15,7 @@ The Opus packet API reuses the Fern CELT implementation.
 | ULC2 | Yes | Yes | Example library under `examples/ulc`, with block APIs, transient windows, and VBR/CBR/ABR encoding. |
 | Opus | Yes | Partial | SILK, hybrid, and CELT packets, multistream channel maps, loss concealment, and forward error correction. Ogg files decode at 48 kHz with gain and exact sample boundaries. The CELT encoder uses 48 kHz fullband mono or stereo. |
 | Ogg | Pages | No | Incremental pages and packets, checksums, interleaved streams, and chained streams. The Opus and Vorbis layers supply file playback. |
-| MP3 | Yes | Partial | Indexed-bitrate and free-format MPEG-1/2/2.5 Layer III, mono/stereo, long/short/mixed blocks, bit reservoir, and recognized Xing/LAME gapless metadata. The encoder writes MPEG-1 constant-bitrate long-block frames, with mid-side stereo, after an Info frame with gapless fields. |
+| MP3 | Yes | Partial | Indexed-bitrate and free-format MPEG-1/2/2.5 Layer III, mono/stereo, long/short/mixed blocks, bit reservoir, and recognized Xing/LAME gapless metadata. The encoder writes MPEG-1 constant-bitrate long-block frames, with mid-side stereo and the bit reservoir, after an Info frame with gapless fields. |
 | MP1 | Yes | No | Indexed-bitrate and free-format MPEG-1/2 Layer I raw streams, all six sample rates and four channel modes, with protected-frame CRC checks. |
 | MP2 | Yes | No | Indexed-bitrate and free-format MPEG-1/2 Layer II at all six sample rates. Mono, stereo, dual channel, joint stereo, and protected frames. Raw frames and complete compatible streams. |
 | AAC-LC | Yes | No | Raw access units and ADTS with or without CRC protection, 1024 samples per block, all 13 ADTS rates, and declared channel configurations 1 through 7. |
@@ -425,7 +425,7 @@ No common encoder writes them. `scripts/gen-aac-cce-vectors.py` puts them into F
 A raw access unit can hold 960 samples per channel when its AudioSpecificConfig sets `frameLengthFlag`.
 The inverse transform of that frame is a 15-point DFT for each block, then radix-2 stages.
 FFmpeg decodes FFmpeg-encoded access units as 960-sample frames to give the reference PCM (`scripts/gen-aac-960-vectors.py`).
-An MP4 track with 960-sample frames returns `Unsupported`.
+An MP4 track of 960-sample frames decodes and seeks when each packet lasts 960 ticks of a clock at the sample rate (`scripts/gen-mp4-960-vectors.py`).
 The decoder accepts a program configuration element in a raw data block when it describes the declared layout and its element tags.
 
 Channel configuration 0 takes its layout from a program configuration element.
@@ -581,17 +581,19 @@ The frame API does not scan damaged input for synchronization.
 It accepts 32000, 44100 and 48000 Hz, one or two channels, and the MPEG-1 bitrates from 32 to 320 kbit/s.
 `encode` codes a complete input. `encoder` creates bounded state, and `push` appends each complete frame to an output buffer.
 The state keeps less than one frame of PCM. `finish` codes the remaining PCM and the silence that flushes the codec delay.
+The state also keeps each coded frame until the main data of the next frames fills its bytes. This is less than one frame of main data.
 
 The encoder uses the ISO 11172-3 analysis filterbank and the long-block MDCT.
 The window comes from public-domain PDMP3 through `scripts/gen-mp3-window.py`.
 The Huffman codes come from the decoder trees of `std/audio/mp3/tables`, so the encoder and the decoder share one source.
 For each granule, a binary search selects the smallest global gain whose code fits the granule's bits.
 The table and region selection compares the exact bit cost of each region split.
+The encoder uses the bit reservoir. The main data of a frame starts in the bytes that earlier frames did not use, up to 511 bytes before the frame.
+Silent and simple frames thus give their bytes to the frames after them.
 
 This is a first encoder with a limited scope:
 
 - No psychoacoustic model, scalefactors, or short blocks. The quantization noise follows the spectrum, and a transient can spread before its attack.
-- No bit reservoir. Each frame holds its own main data. The granules of one frame share its bytes.
 - No intensity stereo. A stereo frame uses mid-side stereo when that halves the product of the two channel energies. Otherwise it uses left and right.
 - No ID3 tag.
 
@@ -1188,7 +1190,7 @@ Each line names the issue that owns the work.
 - MPEG Layers I and II: decoder CPU performance ([#14689](https://github.com/JakeChampion/lang/issues/14689)).
 - MP3: damaged-stream synchronization and more tag formats. No issue owns this work.
 - AAC: HE-AAC/SBR/PS ([#14517](https://github.com/JakeChampion/lang/issues/14517)).
-- MP4/M4A: decode timeline gaps, composition offsets, 960-sample AAC frames, and further codecs ([#14518](https://github.com/JakeChampion/lang/issues/14518)).
+- MP4/M4A: decode timeline gaps, composition offsets, and further codecs ([#14518](https://github.com/JakeChampion/lang/issues/14518)).
 - ALAC: native ARM64 and Android measurements, and ARM64 Android qualification ([#14685](https://github.com/JakeChampion/lang/issues/14685)).
 - Encoders: AAC and Vorbis have no encoder. The MP3 encoder has no psychoacoustic model, short blocks, bit reservoir, or intensity stereo. The Opus encoder is partial, and further FLAC encoder work remains ([#14688](https://github.com/JakeChampion/lang/issues/14688)).
 - Conformance: independent corpora and malformed-stream qualification for each decoder ([#14520](https://github.com/JakeChampion/lang/issues/14520)).

@@ -11,16 +11,17 @@ import "./zopfli";
 pub const DICT: i32 = 32768;
 
 // The input bytes of the first jobs of parallel_compress: whole blocks,
-// about 1 MiB, so that a small input still runs on each process.
+// about 256 KiB, so that a small input still runs on each process.
 pub function job_size(block: i32): i32 {
-  if (block >= 1048576) {
+  if (block >= 262144) {
     return block;
   }
-  return 1048576 / block * block;
+  return 262144 / block * block;
 }
 
-// The largest job that `grown` makes.
-pub const MAX_JOB: i32 = 2097152;
+// The largest job that `grown` makes. The parent and each worker hold a few
+// jobs, so the memory of a run grows with this size.
+pub const MAX_JOB: i32 = 524288;
 
 // The size of the job after a job of `size` bytes. Each job goes to a
 // worker through a pipe, so the jobs after the first ones double up to

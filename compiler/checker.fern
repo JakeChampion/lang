@@ -3676,6 +3676,10 @@ function variant_payload_type_at(s: Scope, type_name: string, idx: i32): typeinf
   let Some(ss) = variant_payload_struct(s, type_name) else {
     return t_unknown("built-in variant payload `" + type_name + "`");
   };
+  return payload_slot_type(ss, idx);
+}
+
+function payload_slot_type(ss: StructSig, idx: i32): typeinfo.Type {
   let want = parser.variant_payload_name(idx);
   for i in 0..ss.field_names.len() {
     if (ss.field_names[i] == want) {
@@ -3714,6 +3718,14 @@ function variant_pattern_payload_type(s: Scope, name: string, whole: typeinfo.Ty
   let g = generic_variant_payload_type(s, name, whole, index);
   if (!is_unknown(g) || lit_id(g) >= 0 || unbound_enum_argument(g)) {
     return g;
+  }
+  // A bare variant name can belong to more than one enum. The expected enum picks the variant.
+  if let typeinfo.TypeUnion(u) = whole {
+    if let Some(ss) = s.lookup_owned_struct(variant_pattern_name(name), u.name) {
+      if (ss.enum_owner == u.name) {
+        return payload_slot_type(ss, index);
+      }
+    }
   }
   return variant_payload_type_at(s, name, index);
 }
@@ -34088,6 +34100,30 @@ function fromjson_field_shape(elem: string): boolean {
   return !(elem.len() > 3 && elem.starts_with("fn("));
 }
 
+// The traits that @derive accepts, in the order that E021 names them.
+function derivable_traits(): string[] {
+  return ["Eq", "Display", "Debug", "Ord", "Hash", "Json", "FromJson", "Default", "CLayout"];
+}
+
+function is_derivable_trait(kind: string): boolean {
+  for name in derivable_traits() {
+    if (name == kind) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function derivable_trait_list(): string {
+  let names = derivable_traits();
+  let last = names.len() - 1;
+  let out = "";
+  for i in 0..last {
+    out = out + names[i] + ", ";
+  }
+  return out + "and " + names[last];
+}
+
 function e021_derive_one_diag(mod: parser.Module, tr: string, tname: string, labels: string[], ftys: string[], tps: string[], ln: i32, cl: i32): util.Diag[] {
   let kind = parser.derive_simple_name(tr);
   let tidx = derive_trait_idx(tr, mod.trait_reqs);
@@ -34097,8 +34133,8 @@ function e021_derive_one_diag(mod: parser.Module, tr: string, tname: string, lab
     }
     return [dg_at("E021", "@derive(" + tr + "): unknown trait", ln, cl)];
   }
-  if (kind != "Eq" && kind != "Ord" && kind != "Hash" && kind != "Display" && kind != "Debug" && kind != "Json" && kind != "FromJson" && kind != "Default" && kind != "CLayout") {
-    return [dg_at("E021", "cannot @derive(" + tr + "): only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable", ln, cl)];
+  if (!is_derivable_trait(kind)) {
+    return [dg_at("E021", "cannot @derive(" + tr + "): only " + derivable_trait_list() + " are derivable", ln, cl)];
   }
   if (kind == "CLayout") {
     return e021_clayout_diags(tr, tname, labels, ftys, tps, ln, cl);
