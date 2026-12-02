@@ -33,6 +33,24 @@ function test_upsample_by_three(): test.TestOutcome {
   return test.assert_eq(a.len().to_string() + " " + a[1].to_string() + " " + a[2].to_string() + " " + a[3].to_string(), "6 100 200 300");
 }
 
+function test_signed_interpolation(): test.TestOutcome {
+  let r = pcm.resampler(16000, 48000);
+  let (next, first) = pcm.resample(r, [300, 0]);
+  let (_, rest) = pcm.resample(next, [-300]);
+  let (_, whole) = pcm.resample(r, [300, 0, -300]);
+  if (first.concat(rest) != whole || whole != [300, 200, 100, 0, -100, -200]) {
+    return test.fail("descending ramp across blocks");
+  }
+  let half = pcm.resampler(24000, 48000);
+  let (_, positive) = pcm.resample(half, [0, 1, 0]);
+  let (_, negative) = pcm.resample(half, [0, -1, 0]);
+  if (positive != [0, 1, 1, 1] || negative != [0, -1, -1, -1]) {
+    return test.fail("half-sample ties");
+  }
+  let (_, extreme) = pcm.resample(half, [-2147483647 - 1, 2147483647, -2147483647 - 1]);
+  return test.assert_eq_array(extreme, [-2147483647 - 1, -1, 2147483647, -1]);
+}
+
 // The samples that the speaker did not take stay, and an old backlog goes.
 function test_unplayed(): test.TestOutcome {
   let q = ramp(10, 1);
@@ -111,6 +129,7 @@ function main(): i32 {
   r = r.it("the same rate is the identity", test_same_rate_is_identity);
   r = r.it("48 kHz to 16 kHz keeps one sample in three", test_downsample_by_three);
   r = r.it("16 kHz to 48 kHz interpolates", test_upsample_by_three);
+  r = r.it("interpolation rounds both signal polarities", test_signed_interpolation);
   r = r.it("the samples that the speaker did not take stay", test_unplayed);
   r = r.it("the gain raises quiet speech", test_gain_raises_quiet_speech);
   r = r.it("the gain stops at its limit and not on noise", test_gain_limits);
