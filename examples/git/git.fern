@@ -129,8 +129,8 @@ function repo_or_fail(): (refs.Repo[], i32) {
   return (setup.repo, 0);
 }
 
-function bad_switch(arg: string, at: i32, help: string, long_names: string[]): i32 {
-  let word = objects.part(arg, 1, arg.len());
+function suggests_long_switch(word: string, long_names: string[]): boolean {
+  if (word.len() < 3) { return false; }
   let suggest = word.starts_with("no-");
   for name in long_names {
     if (name.starts_with(word)) {
@@ -138,7 +138,12 @@ function bad_switch(arg: string, at: i32, help: string, long_names: string[]): i
       break;
     }
   }
-  if (word.len() >= 3 && suggest) {
+  return suggest;
+}
+
+function bad_switch(arg: string, at: i32, help: string, long_names: string[]): i32 {
+  let word = objects.part(arg, 1, arg.len());
+  if (suggests_long_switch(word, long_names)) {
     eprint("error: did you mean `--" + switch_text(word) + "` (with two dashes)?");
     return 129;
   }
@@ -856,7 +861,11 @@ function cat_file(argv: string[]): i32 {
     }
     let eq = arg.index_of("=").unwrap_or(arg.len());
     let opt = objects.part(arg, 0, eq);
-    if (opt.starts_with("--b") || opt.starts_with("--no-b")) {
+    if (opt.starts_with("--a") && "--allow-unknown-type".starts_with(opt)) {
+      opt = "--allow-unknown-type";
+    } else if (opt.starts_with("--no-a") && "--no-allow-unknown-type".starts_with(opt)) {
+      opt = "--no-allow-unknown-type";
+    } else if (opt.starts_with("--b") || opt.starts_with("--no-b")) {
       opt = match (cat_batch_option(opt, arg)) {
         Ok(name) => name,
         Err(status) => { return status; },
@@ -887,6 +896,7 @@ function cat_file(argv: string[]): i32 {
       }
       // The historical allow-unknown-type switch has no effect.
     } else {
+      let names = ["allow-unknown-type", "use-mailmap", "mailmap", "batch", "batch-check", "batch-command", "batch-all-objects", "buffer", "follow-symlinks", "unordered", "textconv", "filters", "path", "filter"];
       for i in 1..arg.len() {
         let ch = arg[i];
         if (ch == b'h') {
@@ -907,7 +917,10 @@ function cat_file(argv: string[]): i32 {
           }
           operation = flag;
         } else {
-          return usage();
+          return bad_switch(arg, i, cat_usage(true, false), names);
+        }
+        if (i == 1 && suggests_long_switch(objects.part(arg, 1, arg.len()), names)) {
+          return bad_switch(arg, i, cat_usage(true, false), names);
         }
       }
     }
