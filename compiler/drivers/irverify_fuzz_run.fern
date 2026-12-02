@@ -89,7 +89,7 @@ function main(): i32 {
   ]);
   let structural = irverify.verify_fn("f", ops, n_params, n_locals, sigs).len();
   let stack = irverifystack.verify_stack_fn("f", ops, ir.pops_by_kind());
-  let rc = irverifyrc.verify_rc_fn("f", ops, rcsigs.table());
+  let rc = irverifyrc.verify_rc_fn("f", ops, n_params, rcsigs.table());
   print("verify ops " + util.i32_to_string(ops.len())
     + " structural " + util.i32_to_string(structural)
     + " stack " + util.i32_to_string(stack.problems.len())
