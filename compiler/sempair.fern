@@ -1705,8 +1705,9 @@ function repointed(f: ssasem.Func, targets: i32[], from: i32, to: i32): ssasem.F
 pub struct Scalarized { funcs: ssasem.Func[], modes: i32[][], changed: boolean[] }
 
 // Passes a record parameter of scalar fields as its fields when every call
-// names the callee directly and the callee only reads the record apart or
-// hands it on to another such parameter.
+// names the callee directly and the callee only reads the record apart, hands
+// it on to another such parameter, or joins it in a phi that joined_apart
+// accepts.
 pub function scalar_params(funcs: ssasem.Func[], names: string[], rewrite: boolean[], unnamed: boolean[], modes: i32[][]): Scalarized {
   let ix = util.name_index(names);
   let split = param_candidates(funcs, names, ix, rewrite, unnamed, modes);
@@ -1945,11 +1946,76 @@ function param_read_apart(funcs: ssasem.Func[], ix: util.NameIndex, split: boole
   if (reads_apart(ins.kind_tag) && ins.args.len() == 1) {
     return true;
   }
+  if (ins.kind_tag == ssa.PHI) {
+    // A record with a counted part stays whole: a loop can update its box in place.
+    let t = f.params[ins.args[pos]];
+    return semscalarreturn.option_payload(f, t).len() == 0 && !counts_a_part(semscalarreturn.param_parts(f, t)) && joined_apart(f, ins.result);
+  }
   if (ins.kind_tag != ssasem.call()) {
     return false;
   }
   let at = ix.find(ins.str);
   return at >= 0 && pos < split[at].len() && split[at][pos] && semtypes.equal(funcs[at].params[pos], f.params[ins.args[pos]]);
+}
+
+// True when phi `v` and each value that it reaches through phis and
+// constructions are only read apart, or returned in a result that the return
+// takes apart. A split parameter that such a phi takes is built again from
+// its parts at the entry, and that construction is fresh, so no box is made.
+function joined_apart(f: ssasem.Func, v: i32): boolean {
+  let seen = __alloc_bool(f.graph.nvals).with(v, true);
+  let work = [v];
+  let rets = semscalarreturn.returned_values(f);
+  let returned = false;
+  while (work.len() > 0) {
+    let next: i32[] = [];
+    for w in work {
+      let Some(joined) = joins_of(f, w) else {
+        return false;
+      };
+      for r in joined {
+        if (!seen[r]) {
+          seen = seen.with(r, true);
+          next = next.append(r);
+        }
+      }
+      returned = returned || util.has_i32(rets, w);
+    }
+    work = next;
+  }
+  return !returned || returns_apart(f);
+}
+
+// The phis and constructions that take `v`, or nothing when another
+// instruction or a branch uses it whole.
+function joins_of(f: ssasem.Func, v: i32): Option[i32[]] {
+  let out: i32[] = [];
+  for b in f.graph.blocks {
+    if (b.term.kind_tag == ssa.TERM_BRIF && b.term.cond == v) {
+      return None;
+    }
+    for ins in b.insts {
+      if (!util.has_i32(ins.args, v) || reads_apart(ins.kind_tag) && ins.args.len() == 1) {
+        continue;
+      }
+      let k = ins.kind_tag;
+      let joins = k == ssa.PHI || k == ssasem.record_new() || k == ssasem.tuple_new() || k == ssasem.variant_new();
+      if (!joins || ssasem.update_base(ins) == v) {
+        return None;
+      }
+      out = out.append(ins.result);
+    }
+  }
+  return Some(out);
+}
+
+// A result whose return carries each record of scalars as its fields. A
+// record in a payload of an enum result stays whole in the pair words.
+function returns_apart(f: ssasem.Func): boolean {
+  if (semrecords.find_enum(f.enums, f.result) >= 0) {
+    return false;
+  }
+  return semscalarreturn.eligible(f, f.result) || semscalarreturn.area_split_type(f, f.result) || semscalarreturn.area_eligible(f, f.result);
 }
 
 // The instructions whose operands travel as parts: calls to callees taking
