@@ -166,11 +166,7 @@ function decode_block(input: [u8], cursor: Cell[BitCursor], part: ScanPart, prev
   let Some(dc) = previous +? delta else {
     return Err(EntropyCoefficient);
   };
-  let values: i32[] = [];
-  for i in 0..64 {
-    values = values.append(0);
-  }
-  values = values.with(0, dc);
+  let values = __alloc_i32(64).with(0, dc);
   let k = 1;
   while (k < 64) {
     let tag = symbol(input, cursor, part.ac, cancelled)?;
