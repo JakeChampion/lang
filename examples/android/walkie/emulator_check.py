@@ -178,8 +178,8 @@ def has(log, p, text):
     return any(text in line for line in lines_of(log, p))
 
 
-def last_state(log, p):
-    states = [line.split("walkie: state ", 1)[1].strip() for line in lines_of(log, p) if "walkie: state " in line]
+def last_state(log, p, start=0):
+    states = [line.split("walkie: state ", 1)[1].strip() for line in lines_of(log, p)[start:] if "walkie: state " in line]
     return states[-1] if states else ""
 
 
@@ -238,14 +238,25 @@ def talk_from_notice(a, b, out):
     # Before the tap: the listener can log "hearing the peer" in the same flush as the talk line.
     before = logcat()
     marks = {a: len(lines_of(before, a)), b: len(lines_of(before, b))}
+
+    def started(log, process):
+        return any("walkie: talk from the notification true" in line for line in lines_of(log, process)[marks[process]:])
+
     tap_notice_button("Talk", out)
-    wait_for("a copy talks from its notification", lambda log: has(log, a, "walkie: talk from the notification true") or has(log, b, "walkie: talk from the notification true"), 10)
-    log = logcat()
-    talker, listener = (a, b) if has(log, a, "walkie: talk from the notification true") else (b, a)
+    log = wait_for("a copy talks from its notification", lambda log: started(log, a) or started(log, b), 10)
+    talker, listener = (a, b) if started(log, a) else (b, a)
     mark = marks[listener]
     wait_for("the other copy hears the notification talk", lambda log: any("walkie: hearing the peer" in line for line in lines_of(log, listener)[mark:]), 10)
+    stop_mark = len(lines_of(logcat(), talker))
     tap_notice_button("Stop talking", out)
-    wait_for("the copy stops talking from its notification", lambda log: last_state(log, talker) == "CONNECTED_LISTENING", 10)
+
+    def stopped(log):
+        for index, line in enumerate(lines_of(log, talker)[stop_mark:], start=stop_mark):
+            if "walkie: talk from the notification false" in line:
+                return last_state(log, talker, index + 1) == "CONNECTED_LISTENING"
+        return False
+
+    wait_for("the copy stops talking from its notification", stopped, 10)
 
 
 def save(out):

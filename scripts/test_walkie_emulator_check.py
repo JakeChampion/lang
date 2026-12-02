@@ -217,13 +217,14 @@ class ForegroundTalkTest(unittest.TestCase):
 
 
 class NotificationTalkTest(unittest.TestCase):
-    def replay(self, talker, same_flush, hears=True):
+    def replay(self, talker, same_flush, hears=True, stop_event=True, stop_state=True):
         listener = "202" if talker == "101" else "101"
 
         def line(pid, text):
             return f"I/fern( {pid}): walkie: {text}\n"
 
-        stale = line(listener, "hearing the peer")
+        stale = (line(listener, "hearing the peer") + line(listener, "talk from the notification true")
+                 + line(talker, "talk from the notification false") + line(talker, "state CONNECTED_LISTENING"))
         event = line(listener, "hearing the peer") if hears else ""
         current = stale
         stopped = False
@@ -236,7 +237,10 @@ class NotificationTalkTest(unittest.TestCase):
                     current += event
             else:
                 stopped = True
-                current += line(talker, "state CONNECTED_LISTENING")
+                if stop_event:
+                    current += line(talker, "talk from the notification false")
+                if stop_state:
+                    current += line(talker, "state CONNECTED_LISTENING")
 
         def wait(label, predicate, timeout):
             nonlocal current
@@ -274,6 +278,11 @@ class NotificationTalkTest(unittest.TestCase):
             for same_flush in [False, True]:
                 with self.subTest(talker=talker, same_flush=same_flush):
                     self.replay(talker, same_flush)
+
+    def test_stop_requires_both_the_toggle_and_listening_state_after_the_tap(self):
+        for event, state in [(False, False), (False, True), (True, False)]:
+            with self.subTest(event=event, state=state), self.assertRaisesRegex(walkie.Failure, "stops talking"):
+                self.replay("101", True, stop_event=event, stop_state=state)
 
     def test_stale_listener_audio_does_not_pass(self):
         for talker in ["101", "202"]:
