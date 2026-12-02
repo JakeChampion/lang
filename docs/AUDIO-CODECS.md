@@ -524,6 +524,9 @@ Fern output matches pinned scalar minimp3 bit for bit.
 The generator also compares every stream with the FFmpeg float decoder and enables CRC checks.
 The FFmpeg input uses a WAVE wrapper with unchanged MPEG payload bytes.
 This wrapper avoids raw-demux rejection of valid short streams with channel-mode changes.
+The four corpus shards also flip eight seeded bits in each stream.
+A mutated frame or stream must decode to finite PCM in its declared limits, or return an error.
+After the mutations, the same decoder and workspace decode each clean stream to the reference PCM.
 
 ```sh
 python3 scripts/gen-mp2-tables.py --source /path/to/minimp3.h --check
