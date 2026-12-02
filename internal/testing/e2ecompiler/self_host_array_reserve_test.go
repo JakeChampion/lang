@@ -14,21 +14,21 @@ import "./sourcepos";
 import "./semrecords";
 import "./typeinfo";
 function main(): i32 {
-  let word: typeinfo.Type = typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false };
+  let word: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
   let row: i32 = 0;
   while (row < 11) {
     let elem = word;
-    if (row == 1) { elem = typeinfo.TypeFloat { width: 64, polymorphic: false }; }
-    if (row == 7) { elem = typeinfo.TypeFloat { width: 32, polymorphic: false }; }
-    if (row == 8) { elem = typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false }; }
-    if (row == 9) { elem = typeinfo.TypeBool { tag: 0 }; }
-    if (row == 10) { elem = typeinfo.TypeI32 { width: 32, unsigned: false, is_char: true, polymorphic: false }; }
-    if (row == 5) { elem = typeinfo.TypeString { tag: 0 }; }
-    let result: typeinfo.Type = typeinfo.TypeArray { elem: elem, view: row == 4 };
+    if (row == 1) { elem = typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: false }); }
+    if (row == 7) { elem = typeinfo.TypeFloat(typeinfo.TypeFloat { width: 32, polymorphic: false }); }
+    if (row == 8) { elem = typeinfo.TypeI32(typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false }); }
+    if (row == 9) { elem = typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }); }
+    if (row == 10) { elem = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: true, polymorphic: false }); }
+    if (row == 5) { elem = typeinfo.TypeString(typeinfo.TypeString { tag: 0 }); }
+    let result: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: elem, view: row == 4 });
     if (row == 6) { result = word; }
     let capacity = word;
     let kind: i32 = 1;
-    if (row == 2) { capacity = typeinfo.TypeBool { tag: 0 }; kind = 2; }
+    if (row == 2) { capacity = typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }); kind = 2; }
     let args = [0];
     if (row == 3) { args = []; }
     let ops = [ssa.SInst { ir_kind: 0, kind_tag: kind, result: 0, args: [], imm: 0, str: "", counted: false },

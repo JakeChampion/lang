@@ -99,14 +99,18 @@ static int playback(const char *path) {
     uint64_t samples = 0;
     uint32_t checksum = 2166136261u, frames;
     int64_t first = 0;
-    uint32_t first_frames = WavpackGetNumSamplesInFrame(context);
-    if (!first_frames || first_frames > 4096) {
+    uint32_t first_request = WavpackGetNumSamplesInFrame(context);
+    uint32_t first_frames = 0;
+    if (!first_request || first_request > 4096) {
         WavpackCloseFile(context);
         free(output);
         return 5;
     }
-    while ((frames = WavpackUnpackSamples(context, output, samples ? 4096 : first_frames)) != 0) {
-        if (!samples) first = nanoseconds() - start;
+    while ((frames = WavpackUnpackSamples(context, output, samples ? 4096 : first_request)) != 0) {
+        if (!samples) {
+            first = nanoseconds() - start;
+            first_frames = frames;
+        }
         uint32_t count = frames * (uint32_t)channels;
         for (uint32_t i = 0; i < count; ++i) checksum = (checksum ^ (uint32_t)output[i]) * 16777619u;
         samples += count;

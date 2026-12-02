@@ -2,7 +2,7 @@ import "./ast";
 import "./util";
 
 pub function e_number(text: string, suffix: string, is_float: boolean): ast.Expr {
-  return ast.ExprNumber { text: text, suffix: suffix, raw: "", is_float: is_float, bits: literal_bits(text, is_float), line: 0, col: 0 };
+  return ast.ExprNumber(ast.ExprNumber { text: text, suffix: suffix, raw: "", is_float: is_float, bits: literal_bits(text, is_float), line: 0, col: 0 });
 }
 
 pub function literal_bits(text: string, is_float: boolean): i64 {
@@ -13,35 +13,35 @@ pub function literal_bits(text: string, is_float: boolean): i64 {
 }
 
 pub function e_spelled_at(text: string, suffix: string, raw: string, is_float: boolean, line: i32, col: i32): ast.Expr {
-  return ast.ExprNumber { text: text, suffix: suffix, raw: raw, is_float: is_float, bits: literal_bits(text, is_float), line: line, col: col };
+  return ast.ExprNumber(ast.ExprNumber { text: text, suffix: suffix, raw: raw, is_float: is_float, bits: literal_bits(text, is_float), line: line, col: col });
 }
 
 pub function e_unit_at(line: i32, col: i32): ast.Expr {
-  return ast.ExprNumber { text: "0", suffix: "", raw: "()", is_float: false, bits: 0, line: line, col: col };
+  return ast.ExprNumber(ast.ExprNumber { text: "0", suffix: "", raw: "()", is_float: false, bits: 0, line: line, col: col });
 }
 
 pub function e_ident(name: string): ast.Expr {
-  return ast.ExprIdent { name: name, line: 0, col: 0, ty: "", builtin: false };
+  return ast.ExprIdent(ast.ExprIdent { name: name, line: 0, col: 0, ty: "", builtin: false });
 }
 
 pub function e_ident_at(name: string, line: i32, col: i32): ast.Expr {
-  return ast.ExprIdent { name: name, line: line, col: col, ty: "", builtin: false };
+  return ast.ExprIdent(ast.ExprIdent { name: name, line: line, col: col, ty: "", builtin: false });
 }
 
 pub function e_string(value: string): ast.Expr {
-  return ast.ExprString { value: value, line: 0, col: 0 };
+  return ast.ExprString(ast.ExprString { value: value, line: 0, col: 0 });
 }
 
 pub function e_string_at(value: string, line: i32, col: i32): ast.Expr {
-  return ast.ExprString { value: value, line: line, col: col };
+  return ast.ExprString(ast.ExprString { value: value, line: line, col: col });
 }
 
 pub function e_bool(value: boolean): ast.Expr {
-  return ast.ExprBool { value: value, line: 0, col: 0 };
+  return ast.ExprBool(ast.ExprBool { value: value, line: 0, col: 0 });
 }
 
 pub function e_bool_at(value: boolean, line: i32, col: i32): ast.Expr {
-  return ast.ExprBool { value: value, line: line, col: col };
+  return ast.ExprBool(ast.ExprBool { value: value, line: line, col: col });
 }
 
 pub function e_binary(op: string, left: ast.Expr, right: ast.Expr): ast.Expr {
@@ -65,63 +65,63 @@ pub function e_cast(target: string, operand: ast.Expr): ast.Expr {
 }
 
 pub function e_call(callee: ast.Expr, args: ast.Expr[]): ast.Expr {
-  return ast.ExprCall { callee: callee, args: args, line: 0, col: 0, type_args: [], ty: "" };
+  return ast.ExprCall(ast.ExprCall { callee: callee, args: args, line: 0, col: 0, type_args: [], ty: "" });
 }
 
 pub function e_call_at(callee: ast.Expr, args: ast.Expr[], line: i32, col: i32): ast.Expr {
-  return ast.ExprCall { callee: callee, args: args, line: line, col: col, type_args: [], ty: "" };
+  return ast.ExprCall(ast.ExprCall { callee: callee, args: args, line: line, col: col, type_args: [], ty: "" });
 }
 
 pub function e_array(elements: ast.Expr[]): ast.Expr {
-  return ast.ExprArray { elements: elements, elem_ty: "", line: 0, col: 0 };
+  return ast.ExprArray(ast.ExprArray { elements: elements, elem_ty: "", line: 0, col: 0 });
 }
 
 pub function e_array_at(elements: ast.Expr[], line: i32, col: i32): ast.Expr {
-  return ast.ExprArray { elements: elements, elem_ty: "", line: line, col: col };
+  return ast.ExprArray(ast.ExprArray { elements: elements, elem_ty: "", line: line, col: col });
 }
 
 pub function e_tuple_at(elements: ast.Expr[], line: i32, col: i32): ast.Expr {
-  return ast.ExprTuple { elements: elements, line: line, col: col };
+  return ast.ExprTuple(ast.ExprTuple { elements: elements, line: line, col: col });
 }
 
 pub function e_index(array: ast.Expr, index: ast.Expr, line: i32, col: i32): ast.Expr {
-  return ast.ExprIndex { array: array, index: index, unchecked: false, ty: "", line: line, col: col };
+  return ast.ExprIndex(ast.ExprIndex { array: array, index: index, unchecked: false, ty: "", line: line, col: col });
 }
 
 pub function e_slice(array: ast.Expr, start: ast.Expr, end: ast.Expr, line: i32, col: i32): ast.Expr {
-  return ast.ExprSlice { array: array, start: start, end: end, ty: "", open_end: false, open_start: false, line: line, col: col };
+  return ast.ExprSlice(ast.ExprSlice { array: array, start: start, end: end, ty: "", open_end: false, open_start: false, line: line, col: col });
 }
 
 pub function e_slice_open(array: ast.Expr, start: ast.Expr, line: i32, col: i32): ast.Expr {
-  return ast.ExprSlice { array: array, start: start, end: e_number("0", "", false), ty: "", open_end: true, open_start: false, line: line, col: col };
+  return ast.ExprSlice(ast.ExprSlice { array: array, start: start, end: e_number("0", "", false), ty: "", open_end: true, open_start: false, line: line, col: col });
 }
 
 pub function e_slice_from_start(array: ast.Expr, end: ast.Expr, line: i32, col: i32): ast.Expr {
-  return ast.ExprSlice { array: array, start: e_number("0", "", false), end: end, ty: "", open_end: false, open_start: true, line: line, col: col };
+  return ast.ExprSlice(ast.ExprSlice { array: array, start: e_number("0", "", false), end: end, ty: "", open_end: false, open_start: true, line: line, col: col });
 }
 
 pub function e_slice_all(array: ast.Expr, line: i32, col: i32): ast.Expr {
-  return ast.ExprSlice { array: array, start: e_number("0", "", false), end: e_number("0", "", false), ty: "", open_end: true, open_start: true, line: line, col: col };
+  return ast.ExprSlice(ast.ExprSlice { array: array, start: e_number("0", "", false), end: e_number("0", "", false), ty: "", open_end: true, open_start: true, line: line, col: col });
 }
 
 pub function e_struct_lit(type_name: string, field_names: string[], field_lines: i32[], field_cols: i32[], field_values: ast.Expr[], line: i32, col: i32): ast.Expr {
-  return ast.ExprStructLit { type_name: type_name, field_names: field_names, field_lines: field_lines, field_cols: field_cols, field_values: field_values, has_base: false, base: e_unknown("no-base"), line: line, col: col, written: "", enum_owner: "" };
+  return ast.ExprStructLit(ast.ExprStructLit { type_name: type_name, field_names: field_names, field_lines: field_lines, field_cols: field_cols, field_values: field_values, has_base: false, base: e_unknown("no-base"), line: line, col: col, written: "", enum_owner: "" });
 }
 
 pub function e_struct_update(type_name: string, field_names: string[], field_lines: i32[], field_cols: i32[], field_values: ast.Expr[], base: ast.Expr, line: i32, col: i32): ast.Expr {
-  return ast.ExprStructLit { type_name: type_name, field_names: field_names, field_lines: field_lines, field_cols: field_cols, field_values: field_values, has_base: true, base: base, line: line, col: col, written: "", enum_owner: "" };
+  return ast.ExprStructLit(ast.ExprStructLit { type_name: type_name, field_names: field_names, field_lines: field_lines, field_cols: field_cols, field_values: field_values, has_base: true, base: base, line: line, col: col, written: "", enum_owner: "" });
 }
 
 pub function e_field_access(obj: ast.Expr, field: string): ast.Expr {
-  return ast.ExprFieldAccess { obj: obj, field: field, line: 0, col: 0, ty: "", const_read: false, display: false };
+  return ast.ExprFieldAccess(ast.ExprFieldAccess { obj: obj, field: field, line: 0, col: 0, ty: "", const_read: false, display: false });
 }
 
 pub function e_field_access_at(obj: ast.Expr, field: string, line: i32, col: i32): ast.Expr {
-  return ast.ExprFieldAccess { obj: obj, field: field, line: line, col: col, ty: "", const_read: false, display: false };
+  return ast.ExprFieldAccess(ast.ExprFieldAccess { obj: obj, field: field, line: line, col: col, ty: "", const_read: false, display: false });
 }
 
 pub function e_lambda_at(params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], origin: string, line: i32, col: i32, ret_fn_ret: string, ret_fn_param_types: string[], ret_own: boolean): ast.Expr {
-  return ast.ExprLambda { params: params, ret_own: ret_own, ret_type: ret_type, body: body, use_infer: false, origin: origin, line: line, col: col, captures: [], captures_known: false, ret_fn_ret: ret_fn_ret, ret_fn_param_types: ret_fn_param_types, once: false };
+  return ast.ExprLambda(ast.ExprLambda { params: params, ret_own: ret_own, ret_type: ret_type, body: body, use_infer: false, origin: origin, line: line, col: col, captures: [], captures_known: false, ret_fn_ret: ret_fn_ret, ret_fn_param_types: ret_fn_param_types, once: false });
 }
 
 pub function e_lambda_origin(params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], origin: string): ast.Expr {
@@ -129,11 +129,11 @@ pub function e_lambda_origin(params: ast.ParamDecl[], ret_type: string, body: as
 }
 
 pub function e_unknown(kind: string): ast.Expr {
-  return ast.ExprUnknown { fault: ast.fault_mark(kind), line: 0, col: 0 };
+  return ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(kind), line: 0, col: 0 });
 }
 
 pub function e_unknown_at(f: ast.Fault, line: i32, col: i32): ast.Expr {
-  return ast.ExprUnknown { fault: f, line: line, col: col };
+  return ast.ExprUnknown(ast.ExprUnknown { fault: f, line: line, col: col });
 }
 
 pub function s_var(name: string, type_name: string, init: ast.Expr): ast.Stmt {

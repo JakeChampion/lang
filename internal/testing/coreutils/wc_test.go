@@ -36,6 +36,7 @@ func wcCases(t *testing.T) []invocation {
 	empty := wcFile(t, dir, "e0", "")
 	words := wcFile(t, dir, "words", "  spaced  words  \nand\tmore\n")
 	spaced := wcFile(t, dir, "f name", "x\n")
+	unicodeName := wcFile(t, dir, "é\nβ", "line\n")
 	quoted := wcFile(t, dir, "f'n", "x\n")
 	raw := rawByteFile(t, dir, "x\n")
 	missing := filepath.Join(dir, "nosuch")
@@ -149,6 +150,8 @@ func wcCases(t *testing.T) []invocation {
 		{name: "empty operand", args: []string{""}},
 		{name: "empty operand before a file", args: []string{"", f1}},
 		{name: "empty operand after a file", args: []string{f1, ""}},
+		{name: "UTF-8 name with embedded newline", args: []string{"-l", unicodeName}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "C locale name with embedded newline", args: []string{"-l", unicodeName}, env: []string{"LC_ALL=C"}},
 		{name: "missing file", args: []string{missing}},
 		{name: "missing then present", args: []string{missing, f1}},
 		{name: "present then missing", args: []string{f1, missing}},

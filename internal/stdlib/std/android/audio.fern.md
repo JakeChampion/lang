@@ -62,6 +62,10 @@ to measure the change during playback.
 platform gave to an open stream. `Stream`, `Music` and `Buffered` supply it.
 A missing stream or an invalid platform result returns `None`.
 
+On a started stream, `device_id` reads the routed Android audio device ID.
+`Stream`, `Music` and `Buffered` return `None` if the stream is missing or
+AAudio reports no device ID.
+
 ## Module assembly
 
 ```fern
@@ -153,6 +157,9 @@ pub(package) function c_write(stream: usize, buffer: usize, frames: i32, timeout
 
 @import("libaaudio.so", "AAudioStream_getSampleRate")
 function c_sample_rate(stream: usize): i32;
+
+@import("libaaudio.so", "AAudioStream_getDeviceId")
+function c_device_id(stream: usize): i32;
 
 @import("libaaudio.so", "AAudioStream_getChannelCount")
 function c_channel_count(stream: usize): i32;
@@ -314,6 +321,14 @@ function read_pending_frames(ptr: usize): Option[i64] {
 // stream. Android may convert between this format and the hardware format.
 pub struct StreamFormat { channels: i32, sample_format: i32 }
 
+function read_device_id(ptr: usize): Option[i32] {
+  if (ptr == 0 as usize) {
+    return None;
+  }
+  let id = c_device_id(ptr);
+  return if (id > 0) { Some(id) } else { None };
+}
+
 function read_format(ptr: usize): Option[StreamFormat] {
   if (ptr == 0 as usize) {
     return None;
@@ -324,6 +339,10 @@ function read_format(ptr: usize): Option[StreamFormat] {
     return None;
   }
   return Some(StreamFormat { channels: channels, sample_format: format });
+}
+
+pub function (s: Stream) device_id(): Option[i32] {
+  return read_device_id(s.ptr);
 }
 
 pub function (s: Stream) stream_format(): Option[StreamFormat] {
@@ -439,6 +458,10 @@ function write_frames(ptr: usize, samples: [i32], frames: i32, timeout_ms: i32):
 // frame are one after the other.
 pub struct Music { ptr: usize, rate: i32, channels: i32 }
 
+pub function (m: Music) device_id(): Option[i32] {
+  return read_device_id(m.ptr);
+}
+
 pub function (m: Music) stream_format(): Option[StreamFormat] {
   return read_format(m.ptr);
 }
@@ -530,6 +553,10 @@ A `Buffered` stream has the fields of a `Music` stream and the address of its ri
 // from `ring`. `channels` is 1 or 2, and the samples of a frame are one
 // after the other.
 pub struct Buffered { ptr: usize, rate: i32, channels: i32, ring: usize }
+
+pub function (m: Buffered) device_id(): Option[i32] {
+  return read_device_id(m.ptr);
+}
 
 pub function (m: Buffered) stream_format(): Option[StreamFormat] {
   return read_format(m.ptr);

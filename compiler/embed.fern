@@ -267,7 +267,7 @@ function callee_ident(callee: ast.Expr): string {
 
 function fail(c: ast.ExprCall, a: FoldAcc, msg: string): (ast.Expr, FoldAcc, boolean) {
   let d = util.Diag { related: [], length: 0, code: "E094", message: msg, line: c.line, col: c.col, fix: None };
-  return (ast.ExprCall { ...c }, FoldAcc { ...a, errs: a.errs.append(d) }, true);
+  return (ast.ExprCall(ast.ExprCall { ...c }), FoldAcc { ...a, errs: a.errs.append(d) }, true);
 }
 
 function is_bytes_form(name: string): boolean {
@@ -283,16 +283,16 @@ function content(c: ast.ExprCall, a: Assets, idx: i32, name: string): Content {
   }
   match (utf8.from_bytes(bs)) {
     Ok(text) => {
-      return Content { lit: ast.ExprString { value: text, line: c.line, col: c.col }, err: "" };
+      return Content { lit: ast.ExprString(ast.ExprString { value: text, line: c.line, col: c.col }), err: "" };
     },
     Err(_) => {}
   }
   let msg = name + ": embedded asset \"" + a.names[idx] + "\" under " + a.root;
-  return Content { lit: ast.ExprCall { ...c }, err: msg + " is not valid UTF-8 — read it as u8[] with " + name + "_bytes" };
+  return Content { lit: ast.ExprCall(ast.ExprCall { ...c }), err: msg + " is not valid UTF-8 — read it as u8[] with " + name + "_bytes" };
 }
 
 function bytes_literal(bs: u8[], line: i32, col: i32): ast.Expr {
-  return ast.ExprBytes { value: bs, line: line, col: col };
+  return ast.ExprBytes(ast.ExprBytes { value: bs, line: line, col: col });
 }
 
 function resolve_one(c: ast.ExprCall, a: FoldAcc, name: string): (ast.Expr, FoldAcc, boolean) {
@@ -344,13 +344,13 @@ function resolve_all(c: ast.ExprCall, a: FoldAcc, name: string): (ast.Expr, Fold
       return fail(c, a, got.err);
     }
     let pair: ast.Expr[] = [];
-    pair = pair.append(ast.ExprString { value: a.assets.names[i], line: c.line, col: c.col });
+    pair = pair.append(ast.ExprString(ast.ExprString { value: a.assets.names[i], line: c.line, col: c.col }));
     pair = pair.append(got.lit);
-    elems = elems.append(ast.ExprTuple { elements: pair, line: c.line, col: c.col });
+    elems = elems.append(ast.ExprTuple(ast.ExprTuple { elements: pair, line: c.line, col: c.col }));
   }
   let elem_ty = "(string, string)";
   if (is_bytes_form(name)) {
     elem_ty = "(string, u8[])";
   }
-  return (ast.ExprArray { elements: elems, elem_ty: elem_ty, line: c.line, col: c.col }, a, true);
+  return (ast.ExprArray(ast.ExprArray { elements: elems, elem_ty: elem_ty, line: c.line, col: c.col }), a, true);
 }

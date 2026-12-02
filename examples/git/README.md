@@ -387,14 +387,18 @@ With git 2.43, these settings, messages and merges are also different:
   paths. A worktree-specific gitdir setting overrides the shared one.
   The second part is
   `merge.renormalize` for a three-way blob merge or a modify/delete
-  comparison that may convert content. As git does, the port reads the
-  root attributes from the `.gitattributes` of the merge when it has one,
-  and else from the worktree. With
-  no active conversion attributes for the path and automatic CRLF
-  conversion disabled, the port uses the original blob bytes. Explicit
-  text conversion (`text`, legacy `crlf` or `eol=lf/crlf`) normalizes CRLF to LF for blob merges and modify/delete
-  comparisons. An explicit `-text` keeps the bytes even with automatic
-  CRLF conversion enabled. Gitlink
+  comparison when the path has a `filter` or a `working-tree-encoding`.
+  As git does, the port reads the root attributes from the
+  `.gitattributes` of the merge when it has one, and else from the
+  worktree. A `text`, `crlf` or `eol`
+  value that git does not know is unspecified, as in git. With no
+  conversion attributes for the path and automatic CRLF conversion
+  disabled, the port uses the original blob bytes. Explicit text conversion (`text`, legacy `crlf` or
+  `eol=lf/crlf`) normalizes CRLF to LF for blob merges and modify/delete
+  comparisons. Automatic conversion (`text=auto`, or no `text` attribute
+  and `core.autocrlf` set to `true` or `input`) does the same, but keeps
+  the bytes of a file that git finds binary. An explicit `-text` keeps the
+  bytes even with automatic CRLF conversion enabled. Gitlink
   merges and one-sided changes need no conversion.
   For a merge that needs one of them, the port stops with a message
   that names the part. The port also stops when a merge driver exits

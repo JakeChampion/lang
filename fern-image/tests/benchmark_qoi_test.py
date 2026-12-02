@@ -2,7 +2,7 @@
 
 import unittest
 
-from benchmark_qoi import observation
+from benchmark_qoi import observation, timing_summary, trial_order
 
 
 class ObservationTests(unittest.TestCase):
@@ -45,6 +45,21 @@ class ObservationTests(unittest.TestCase):
             text = '1048576 maximum resident set size\nleakcheck: ' + census
             with self.subTest(census=census), self.assertRaises(ValueError):
                 observation(self.stdout, text, self.value, 3, 1000, True)
+
+
+class TrialTests(unittest.TestCase):
+    def test_order_alternates_and_sanitized_runs_once(self):
+        self.assertEqual(list(trial_order(0, 0, 2)), [
+            (1, 'fern'), (1, 'reference'), (2, 'reference'), (2, 'fern'), (1, 'sanitized-correctness')])
+        self.assertEqual(next(trial_order(1, 0, 1)), (1, 'reference'))
+
+    def test_nearest_rank_and_aggregate_throughput(self):
+        result = timing_summary(list(range(20, 0, -1)), 100, 2)
+        self.assertEqual((result['p50_batch_ns'], result['p95_batch_ns']), (10, 19))
+        self.assertEqual(result['pixels_per_second'], 4000 * 1_000_000_000 / 210)
+        result = timing_summary([2, 0], 3, 1)
+        self.assertEqual(result['resolution_limited_trials'], 1)
+        self.assertIsNone(result['pixels_per_second'])
 
 
 if __name__ == '__main__':

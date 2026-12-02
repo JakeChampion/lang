@@ -48,3 +48,14 @@ A controlled campaign needs repeated samples, host-load controls and representat
 It also needs additional competitive implementations before any fastest-in-the-world claim.
 Full image feature completeness remains an independent requirement.
 This harness changes no public codec API or runtime behavior.
+
+
+Use `--trials N` to run each release worker in N fresh processes per fixture and
+operation. The default is one. The order of the Fern and C workers alternates
+between trials. Each worker warms up twice before timing its batch. The sanitized
+correctness worker runs once per fixture and operation.
+
+The collector retains every batch interval and reports nearest-rank p50 and p95
+batch times. Throughput divides the total pixels processed by total batch time.
+A zero interval leaves throughput unavailable and increments the count of
+resolution-limited trials. File I/O and process startup are outside these times.

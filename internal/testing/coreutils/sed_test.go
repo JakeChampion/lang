@@ -28,6 +28,7 @@ func sedCases(t *testing.T) []invocation {
 	cases = append(cases, sedUTF8Cases()...)
 	cases = append(cases, sedNullDataMultilineCases()...)
 	cases = append(cases, sedBracketEscapeCases()...)
+	cases = append(cases, sedReadNewlineCases()...)
 	if rawByteNamesHeld(t) {
 		cases = append(cases, invocation{
 			name: "in-place backup through a raw-byte symlink target",
@@ -38,6 +39,38 @@ func sedCases(t *testing.T) []invocation {
 				seedSymlink(t, dir, "middle", "link")
 			},
 		})
+	}
+	return cases
+}
+
+// sedReadNewlineCases: glibc takes a ^ in the middle of a regex as true
+// after a newline that the match reads, also without the M flag. A newline
+// before the start of the match does not count. With -z the dfa of GNU sed
+// first runs on the whole text when a search starts at its first byte. Its
+// line end is the NUL, so it refuses such a match.
+func sedReadNewlineCases() []invocation {
+	two := "ab\nc\n"
+	cases := []invocation{
+		{name: "read newline then ^", args: []string{"-E", "N;s/\\n^/[&]/"}, stdin: two},
+		{name: "read newline then ^ in a group", args: []string{"-E", "N;s/(\\n)^|c/[&]/"}, stdin: two},
+		{name: "read newline then ^ before a letter", args: []string{"-E", "N;s/b\\n^c/[&]/"}, stdin: two},
+		{name: "period then ^", args: []string{"-E", "N;s/.^/[&]/g"}, stdin: "a\nb\nc\n"},
+		{name: "negated bracket then ^", args: []string{"-E", "N;N;s/[^a]^/[&]/g"}, stdin: "\nbaaa\n\n"},
+		{name: "^ after a newline that the match does not read", args: []string{"-E", "N;s/a|^c/[&]/g"}, stdin: two},
+		{name: "^ after a newline in an address", args: []string{"-E", "-n", "N;/b\\n^c/p"}, stdin: two},
+		{name: "^ alone after a newline in an address", args: []string{"-n", "N;/^c/p"}, stdin: two},
+		{name: "BRE ^ after a group open", args: []string{"N;s/a\\|\\n\\(^\\)/[&]/g"}, stdin: two},
+		{name: "-z first search refuses ^ after a newline", args: []string{"-z", "-E", "s/\\n^/[&]/"}, stdin: two},
+		{name: "-z first search refuses .^", args: []string{"-z", "-E", "s/.^/[&]/g"}, stdin: two},
+		{name: "-z later search takes ^ after a newline", args: []string{"-z", "-E", "s/a|\\n^/[&]/g"}, stdin: two},
+		{name: "-z first search takes another branch", args: []string{"-z", "-E", "s/\\n^|c/[&]/"}, stdin: two},
+		{name: "-z second match", args: []string{"-z", "-E", "s/a|\\n^/[&]/2"}, stdin: two},
+		{name: "-z \\B and an interval before ^", args: []string{"-z", "-E", "s/\\B[^ ]{1,2}^|é/[&]/g"}, stdin: "b\xc3\xfd\xbf\xbf\xbf\xbf\xbf\n"},
+		{name: "-z address refuses ^ after a newline", args: []string{"-z", "-E", "/a[^a]^/s/^/X/"}, stdin: "ba\naa\n\naa\n"},
+		{name: "-z with \\` before ^", args: []string{"-z", "-E", "s/\\`b\\n^|a/X/"}, stdin: "b\na"},
+	}
+	for _, c := range cases {
+		cases = append(cases, invocation{name: "C.UTF-8 " + c.name, args: c.args, stdin: c.stdin, env: []string{"LC_ALL=C.UTF-8"}})
 	}
 	return cases
 }
@@ -464,6 +497,27 @@ func sedUTF8Cases() []invocation {
 		{"a\xfc\x84\x80\x80\x80\x80b\n", []string{"s/[\xfc\x84\x80\x80\x80\x80]/X/"}},
 		{"a\xf4\x90\x80\x80b\n", []string{"y/\xf4\x90\x80\x80/x/"}},
 		{"a\xf8\x88\x80\x80\x80b\n", []string{"s\xf8\x88\x80\x80\x80a\xf8\x88\x80\x80\x80X\xf8\x88\x80\x80\x80"}},
+		// Under I, glibc keeps the state of a character that the end of the
+		// line cuts. A cut character of 5 bytes with 3 left, or of 6 bytes
+		// with 4 left, takes its next 2 bytes as its last 2 bytes.
+		{"\xf8\x88\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"a\xf8\x88\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"\xf9\x80\x80\n", []string{"s/[^q]/[&]/I"}},
+		{"\xfc\x84\x80\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"\xfd\xbf\xbf\xbf\n", []string{"s/\\W/[&]/Ig"}},
+		{"\xfc\x84\x80\x80\n", []string{"s/[^q]\\{2\\}/[&]/Ig"}},
+		{"\xf8\x87\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"\xfc\x83\x80\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"\xf8\x88\x80\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"\xf8\x88\x80\xf8\x88\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"a\xf8\x88\x80\n", []string{"s/[^q]*/[&]/Ig"}},
+		{"a\xf8\x88\x80\n", []string{"s/\\(a\\)\\?\\([^q]\\)$/<\\2>/I"}},
+		{"qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq\xf8\x88\x80\n", []string{"s/q*\\([^q]\\)$/<\\1>/I"}},
+		{"a\xf8\x88\x80\n", []string{"s/./[&]/Ig"}},
+		{"\xf8\x88\x80\n", []string{"s/./[&]/Ig"}},
+		{"é\xf8\x88\x80\n", []string{"s/.$/[&]/I"}},
+		{"é\xf8\x88\x80\n", []string{"/.$/Id"}},
+		{"\xf8\x88\x80\n", []string{"/[^q]$/Id"}},
 	} {
 		for _, locale := range []string{"C.UTF-8", "C"} {
 			cases = append(cases, invocation{name: "locale " + locale + " " + strings.Join(c.args, " ") + " " + strconv.Quote(c.in), args: c.args, stdin: c.in, env: []string{"LC_ALL=" + locale}})

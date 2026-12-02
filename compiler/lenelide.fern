@@ -396,13 +396,13 @@ function elb_mark_expr(e: ast.Expr, idx: string, arr: string): ast.Expr {
         },
         _ => {}
       }
-      return ast.ExprIndex { array: elb_mark_expr(ix.array, idx, arr), index: elb_mark_expr(ix.index, idx, arr), unchecked: mark, ty: ix.ty, line: ix.line, col: ix.col };
+      return ast.ExprIndex(ast.ExprIndex { array: elb_mark_expr(ix.array, idx, arr), index: elb_mark_expr(ix.index, idx, arr), unchecked: mark, ty: ix.ty, line: ix.line, col: ix.col });
     },
     ast.ExprBinary(b) => {
       return ast.binary(b.op, elb_mark_expr(b.left, idx, arr), elb_mark_expr(b.right, idx, arr), b.line, b.col, b.ty);
     },
     ast.ExprUnary(u) => {
-      return ast.rebuild_unary(u, elb_mark_expr(u.operand, idx, arr), u.line, u.col, u.ty);
+      return ast.ExprUnary(ast.rebuild_unary(u, elb_mark_expr(u.operand, idx, arr), u.line, u.col, u.ty));
     },
     ast.ExprCall(c) => {
       let na: ast.Expr[] = [];
@@ -411,7 +411,7 @@ function elb_mark_expr(e: ast.Expr, idx: string, arr: string): ast.Expr {
         na = na.append(elb_mark_expr(c.args[i], idx, arr));
         i += 1;
       }
-      return ast.ExprCall { callee: elb_mark_expr(c.callee, idx, arr), args: na, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty };
+      return ast.ExprCall(ast.ExprCall { callee: elb_mark_expr(c.callee, idx, arr), args: na, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
     },
     ast.ExprArray(a) => {
       let ne: ast.Expr[] = [];
@@ -420,7 +420,7 @@ function elb_mark_expr(e: ast.Expr, idx: string, arr: string): ast.Expr {
         ne = ne.append(elb_mark_expr(a.elements[i], idx, arr));
         i += 1;
       }
-      return ast.ExprArray { ...a, elements: ne };
+      return ast.ExprArray(ast.ExprArray { ...a, elements: ne });
     },
     ast.ExprTuple(t) => {
       let ne: ast.Expr[] = [];
@@ -429,10 +429,10 @@ function elb_mark_expr(e: ast.Expr, idx: string, arr: string): ast.Expr {
         ne = ne.append(elb_mark_expr(t.elements[i], idx, arr));
         i += 1;
       }
-      return ast.ExprTuple { elements: ne, line: t.line, col: t.col };
+      return ast.ExprTuple(ast.ExprTuple { elements: ne, line: t.line, col: t.col });
     },
     ast.ExprSlice(sl) => {
-      return ast.ExprSlice { ...sl, array: elb_mark_expr(sl.array, idx, arr), start: elb_mark_expr(sl.start, idx, arr), end: elb_mark_expr(sl.end, idx, arr) };
+      return ast.ExprSlice(ast.ExprSlice { ...sl, array: elb_mark_expr(sl.array, idx, arr), start: elb_mark_expr(sl.start, idx, arr), end: elb_mark_expr(sl.end, idx, arr) });
     },
     ast.ExprStructLit(sl) => {
       let nv: ast.Expr[] = [];
@@ -443,10 +443,10 @@ function elb_mark_expr(e: ast.Expr, idx: string, arr: string): ast.Expr {
       if (sl.has_base) {
         nbase = elb_mark_expr(sl.base, idx, arr);
       }
-      return ast.ExprStructLit { ...sl, field_values: nv, base: nbase };
+      return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nv, base: nbase });
     },
     ast.ExprFieldAccess(fa) => {
-      return ast.ExprFieldAccess { ...fa, obj: elb_mark_expr(fa.obj, idx, arr) };
+      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: elb_mark_expr(fa.obj, idx, arr) });
     },
     _ => {
       return e;

@@ -16,7 +16,12 @@ The convenience method allocates exactly that prefix.
 It checks the input and sample budgets. A packet read validates all channels and the complete payload.
 
 Errors consume decoder state. Input, frame, and output limits apply before allocation.
+
 Compressed stereo with more than 32 predictor bits returns `Unsupported`.
+The stereo transform adds one bit, so 32-bit input with no shifted bytes needs 33 bits.
+Apple's encoder always shifts 16 bits off 32-bit stereo for this reason.
+Apple's decoder and FFmpeg also do not decode a 33-bit channel.
+
 This module is available under MPL-2.0. See `licenses/alac/NOTICE.txt`.
 
 ```fern
@@ -131,10 +136,13 @@ function raw_element(input: [u8], info: config.Info, fields: ElementHeader, coun
   let unused = 64i64 - width;
   for i in 0..fields.frames {
     let start = i * info.format.channels;
-    output = output.with(start + first_channel, (bits.window_prefix(input, at) as i64 >> unused) as i32);
+    let word = bits.window_prefix(input, at);
+    output = output.with(start + first_channel, (word as i64 >> unused) as i32);
     at += width;
     if (count == 2) {
-      output = output.with(start + second_channel, (bits.window_prefix(input, at) as i64 >> unused) as i32);
+      // Two 16-, 20-, or 24-bit samples fit in the 57 exact prefix bits.
+      let second = if (width == 32i64) { bits.window_prefix(input, at) } else { word << width as u64 };
+      output = output.with(start + second_channel, (second as i64 >> unused) as i32);
       at += width;
     }
   }

@@ -148,6 +148,30 @@ function rows(count: i32, retain: boolean): Result[Observation, i32] {
   return Ok(observation);
 }
 
+// Retain every delivered row in the fold state until cancellation unwinds it.
+@noinline
+function cancelled_rows(count: i32): Result[Observation, i32] {
+  let input = graph()?;
+  let delivered = cell_new(0);
+  let cancelled = (): boolean => delivered.get() == count;
+  let consume = (kept: pixels.Image[], row: pixels.Image): Result[pixels.Image[], i32] => {
+    if (!pixel_is(row, 511, 0, 17, 128) || row.data.len() != 2048) {
+      return Err(31);
+    }
+    delivered.set(delivered.get() + 1);
+    return Ok(kept.append(row));
+  };
+  let seed: pixels.Image[] = [];
+  let result = pipeline.fold_rows(input, 10000, count + 1, pipeline.default_limits(), 12288, cancelled, seed, consume);
+  match (result) {
+    Err(pipeline.GraphFailure(pipeline.Cancelled)) => {},
+    _ => {
+      return Err(32);
+    }
+  }
+  return observe(delivered.get() * 17);
+}
+
 @noinline
 function tiles(count: i32, retain: boolean): Result[Observation, i32] {
   let input = graph()?;
@@ -188,7 +212,7 @@ function main(): i32 {
   };
   let allocated = __heap_alloc_count();
   let bump = __heap_bump_bytes();
-  let work = match (av[1]) { "unique" => unique(count), "shared" => shared(count), "retained" => retained(count), "eager" => eager(count, false), "eager-retained" => eager(count, true), "rows" => rows(count, false), "rows-retained" => rows(count, true), "tiles" => tiles(count, false), "tiles-retained" => tiles(count, true), _ => { return 3; } };
+  let work = match (av[1]) { "unique" => unique(count), "shared" => shared(count), "retained" => retained(count), "eager" => eager(count, false), "eager-retained" => eager(count, true), "rows" => rows(count, false), "rows-retained" => rows(count, true), "rows-cancelled" => cancelled_rows(count), "tiles" => tiles(count, false), "tiles-retained" => tiles(count, true), _ => { return 3; } };
   let observation = match (work) { Ok(v) => v, Err(code) => { return code; } };
   let allocations = __heap_alloc_count() - allocated;
   let fresh = __heap_bump_bytes() - bump;

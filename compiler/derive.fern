@@ -193,7 +193,7 @@ function synth_from_json_value(json_alias: string, sd: ast.StructDecl): ast.Func
     fnames = fnames.append(sd.fields[k].name);
     fvals = fvals.append(astbuild.e_ident(fj_local_prefix(json_alias) + sd.fields[k].name));
   }
-  let lit: ast.Expr = ast.ExprStructLit { type_name: sd.name, field_names: fnames, field_lines: [], field_cols: [], field_values: fvals, has_base: false, base: astbuild.e_unknown("no-base"), line: 0, col: 0, written: derived_self_type(sd), enum_owner: "" };
+  let lit: ast.Expr = ast.ExprStructLit(ast.ExprStructLit { type_name: sd.name, field_names: fnames, field_lines: [], field_cols: [], field_values: fvals, has_base: false, base: astbuild.e_unknown("no-base"), line: 0, col: 0, written: derived_self_type(sd), enum_owner: "" });
   let body: ast.Stmt[] = [astbuild.s_return(astbuild.e_call(astbuild.e_ident("Ok"), [lit]))];
   let fi = sd.fields.len() - 1;
   while (fi >= 0) {
@@ -235,7 +235,7 @@ function applied_type(name: string, type_params: string[]): string {
 }
 
 function synth_from_json_text(json_alias: string, name: string, self_ty: string): ast.FuncDecl {
-  let call: ast.Expr = ast.ExprCall { callee: astbuild.e_field_access(astbuild.e_ident(json_alias), "decode"), args: [astbuild.e_ident(fj_text_name(json_alias))], line: 0, col: 0, type_args: [self_ty], ty: "" };
+  let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: astbuild.e_field_access(astbuild.e_ident(json_alias), "decode"), args: [astbuild.e_ident(fj_text_name(json_alias))], line: 0, col: 0, type_args: [self_ty], ty: "" });
   let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: fj_text_name(json_alias), type_name: "string", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
   let notp: string[] = [];
   return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "from_json", receiver_name: "", receiver_type: name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "Result[" + name + ", " + json_alias + ".JsonError]", body: [astbuild.s_return(call)], line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "FromJson", dyn_traits: [], streams: [], is_unsafe: false };
@@ -250,7 +250,7 @@ function fromjson_decode(json_alias: string, t: string, value: string): ast.Expr
   if (c == "option") {
     reader = "from_json_option";
   }
-  return ast.ExprCall { callee: astbuild.e_field_access(astbuild.e_ident(json_alias), reader), args: [astbuild.e_ident(value)], line: 0, col: 0, type_args: [fromjson_elem(t)], ty: "" };
+  return ast.ExprCall(ast.ExprCall { callee: astbuild.e_field_access(astbuild.e_ident(json_alias), reader), args: [astbuild.e_ident(value)], line: 0, col: 0, type_args: [fromjson_elem(t)], ty: "" });
 }
 
 function fj_call(json_alias: string, f: string, args: ast.Expr[]): ast.Expr {
