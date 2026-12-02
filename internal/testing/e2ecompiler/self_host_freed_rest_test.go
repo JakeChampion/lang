@@ -1,6 +1,7 @@
 package e2ecompiler
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -8,7 +9,10 @@ import (
 // update takes three fields of h, runs a loop, and then takes the four other
 // fields where h dies. The death frees the four. The three fields that it
 // does not free are dropped inline, because the drop helper would test all
-// seven again.
+// seven again. Where the first uniqueness read found h unique, the three
+// slots are null, and the death does not read them. update_pair gets h
+// shared at the first read and unique at the death, so the death drops the
+// three fields that the first read retained.
 const freedRestSrc = `struct Hash {
   head: i32[],
   prev: i32[],
@@ -43,6 +47,39 @@ function update(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
     amount += 1;
   }
   same = same.with(hpos, amount);
+  let val2 = amount - 3 & 63 ^ val;
+  let head2 = h.head2;
+  let prev2 = h.prev2;
+  let hashval2 = h.hashval2.with(hpos, val2);
+  let hv2 = head2[val2];
+  prev2 = prev2.with(hpos, if (hv2 != -1 && hashval2[hv2] == val2) { hv2 } else { hpos });
+  head2 = head2.with(val2, hpos);
+  return Hash { head: head, prev: prev, hashval: hashval, val: val, head2: head2, prev2: prev2, hashval2: hashval2, val2: val2, same: same };
+}
+
+@noinline
+function update_pair(own h: Hash, own o: Hash, data: u8[], pos: i32, end: i32): Hash {
+  let hpos = pos & 63;
+  let c = if (pos + 3 <= end) { data[pos + 2] as i32 } else { 0 };
+  let val = (h.val << 2 ^ c) & 63;
+  let head = h.head;
+  let prev = h.prev;
+  let hashval = h.hashval.with(hpos, val);
+  let hv = head[val];
+  prev = prev.with(hpos, if (hv != -1 && hashval[hv] == val) { hv } else { hpos });
+  head = head.with(val, hpos);
+  let same = h.same;
+  let amount = 0;
+  let before = same[pos - 1 & 63];
+  if (before > 1) {
+    amount = before - 1;
+  }
+  let first = data[pos];
+  while (pos + amount + 1 < end && first == data[pos + amount + 1] && amount < 60) {
+    amount += 1;
+  }
+  let extra = o.val2;
+  same = same.with(hpos, amount + extra * 0);
   let val2 = amount - 3 & 63 ^ val;
   let head2 = h.head2;
   let prev2 = h.prev2;
@@ -91,22 +128,32 @@ function main(): i32 {
   if (total(next) != 10667416) {
     bad += 2;
   }
+  let a = fresh();
+  let b = a;
+  let c = update_pair(a, b, data, 5, 200);
+  if (total(c) != 13162500) {
+    bad += 4;
+  }
   return bad;
 }`
 
-const freedRestExit = "exit = %d, want 0 (bit 1: the updates of a unique record, 2: the update of a shared one)"
+const freedRestExit = "exit = %d, want 0 (bit 1: the updates of a unique record, 2: the update of a shared one, 4: a record shared at the first read and unique at the death)"
 
-func freedRestShape(t *testing.T, body string) {
+// verdict matches the test of the first read's local before the death's drop.
+func freedRestShape(t *testing.T, body string, verdict *regexp.Regexp) {
 	t.Helper()
 	if strings.Contains(body, "__sem_drop_Hash") {
 		t.Errorf("update: the death of h calls the drop helper, which tests the four freed fields again:\n%s", body)
+	}
+	if !verdict.MatchString(body) {
+		t.Errorf("update: the death of h does not test the first uniqueness read, so it reads the three cleared slots again:\n%s", body)
 	}
 }
 
 func TestSelfHostFreedRestX86_64(t *testing.T) {
 	emit, run := x86ShapeHarness(t)
 	asm := emit(t, freedRestSrc)
-	freedRestShape(t, fnText(t, asm, "update"))
+	freedRestShape(t, fnText(t, asm, "update"), regexp.MustCompile(`cmpq \$0, -\d+\(%rbp\)\n\s+jne `))
 	if got := run(t, "freedrest", asm); got != 0 {
 		t.Errorf(freedRestExit, got)
 	}
@@ -122,7 +169,7 @@ func TestSelfHostFreedRestX86_64(t *testing.T) {
 func TestSelfHostFreedRestArm64(t *testing.T) {
 	emit, run := arm64ShapeHarness(t)
 	asm := emit(t, freedRestSrc)
-	freedRestShape(t, fnText(t, asm, "update"))
+	freedRestShape(t, fnText(t, asm, "update"), regexp.MustCompile(`ldr x\d+, \[sp, #\d+\]\n\s+cbnz x\d+,`))
 	if got := run(t, "freedrest", asm); got != 0 {
 		t.Errorf(freedRestExit, got)
 	}

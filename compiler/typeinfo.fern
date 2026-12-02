@@ -6,6 +6,7 @@ pub function width_ptr(): i32 {
   return -1;
 }
 
+// The names of the builtin types. `primitiveTypeNames` in the Go checker names the same set.
 pub function is_primitive_type_name(t: string): boolean {
   return t == "i32" || t == "i64" || t == "u8" || t == "u16" || t == "i16" || t == "u32" || t == "u64" || t == "usize"
     || t == "f32" || t == "f64" || lanes_width(t) > 0

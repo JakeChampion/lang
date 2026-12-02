@@ -179,27 +179,10 @@ var (
 )
 
 func numericSuffixIndex(s string) uint8 {
-	switch s {
-	case "i32":
-		return 1
-	case "i64":
-		return 2
-	case "u8":
-		return 3
-	case "u32":
-		return 4
-	case "u64":
-		return 5
-	case "usize":
-		return 6
-	case "f32":
-		return 7
-	case "f64":
-		return 8
-	case "u16":
-		return 9
-	case "i16":
-		return 10
+	for i := 1; i < len(numericSuffixes); i++ {
+		if numericSuffixes[i] == s {
+			return uint8(i)
+		}
 	}
 	return 0
 }

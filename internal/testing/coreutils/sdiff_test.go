@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -183,7 +184,10 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 	}
 	if runtime.GOOS == "linux" {
 		const mem = "/proc/self/mem"
+		w("long-line", strings.Repeat("L", 8192)+"\n")
 		cases = append(cases,
+			in("merge output fails at close", "l\n", "-o", "/dev/full", "a", "b"),
+			in("merge output fails during a line", "l\n", "-o", "/dev/full", "long-line", "b"),
 			c("read error", "a", mem),
 			merge("merge a read error in the second file", "", nil, "a", mem),
 			merge("merge a read error in the first file", "", nil, mem, "a"),

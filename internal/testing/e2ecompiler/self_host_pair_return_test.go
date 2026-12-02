@@ -1764,6 +1764,68 @@ function main(): i32 {
 }
 `
 
+const pairTupleRecordCountedProg = `import "std/bench";
+import "std/string";
+
+struct Fmt { rate: i32, ch: i32 }
+struct Frame { format: Fmt, frames: i32, read: i32, samples: i32[], name: string }
+struct Work { a: i64[], b: i64[] }
+
+// The record has a nested record and two references. Each return builds it,
+// so the area takes it apart, and the references travel with their counts.
+@noinline function step(own out: i32[], own w: Work, n: i32, s: string): (Work, Frame) {
+  let o = out.with(0, n);
+  return (w, Frame { format: Fmt { rate: 44100, ch: 2 }, frames: n, read: n + 1, samples: o, name: s });
+}
+
+// The caller keeps the Frame whole.
+@noinline function kept(own out: i32[], own w: Work, n: i32, s: string): (Work, Frame) {
+  return (w, Frame { format: Fmt { rate: 44100, ch: 2 }, frames: n, read: n + 1, samples: out.with(0, n), name: s });
+}
+
+// The callee holds a Frame that it does not build, so the Frame keeps its box.
+@noinline function again(own f: Frame, n: i32): (i32, Frame) {
+  return (n, f);
+}
+
+function main(): i32 {
+  let w = Work { a: [1, 2], b: [3] };
+  // A copy of the literal, so the first update of the loop does not copy it.
+  let buf: i32[] = [0, 0, 0, 0].with(0, 0);
+  let name = "f".repeat(4);
+  let total = 0;
+  let before: i64 = bench.alloc_count();
+  for i in 0..100 {
+    let (kept, f) = step(buf, w, i, name);
+    w = kept;
+    if (f.format.rate != 44100 || f.format.ch != 2 || f.frames != i || f.read != i + 1 || f.samples[0] != i || f.name.len() != 4) {
+      return 1;
+    }
+    total += f.frames + f.read;
+    buf = f.samples;
+  }
+  let allocated: i64 = bench.alloc_count() - before;
+  print(allocated.to_string());
+  if (allocated != 0i64) {
+    return 2;
+  }
+  let (last, whole) = kept(buf, w, 7, name);
+  let frames: Frame[] = [];
+  frames = frames.append(whole);
+  if (frames[0].samples[0] != 7 || frames[0].format.ch != 2 || last.a.len() != 2 || total != 10000) {
+    return 1;
+  }
+  let (n, held) = again(Frame { format: Fmt { rate: 1, ch: 1 }, frames: 2, read: 8, samples: [5], name: name }, 3);
+  if (held.read != 8 || held.samples[0] != 5 || n != 3) {
+    return 1;
+  }
+  if (__rc_underflow_count() != 0) {
+    return 99;
+  }
+  return 0;
+}
+`
+
 const pairTupleRecordFlatProg = `import "std/bench";
 
 struct Pt { x: i32, y: i32 }
@@ -2306,7 +2368,7 @@ function main(): i32 {
 
 func TestSelfHostPairReturn(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"tuple-record-any", pairTupleRecordAnyProg}, {"tuple-record-reference", pairTupleRecordReferenceProg}, {"tuple-record-after", pairTupleRecordAfterProg}, {"tuple-records", pairTupleRecordsProg}, {"tuple-wide", pairTupleWideProg}, {"tuple-record-flat", pairTupleRecordFlatProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
+	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"tuple-record-any", pairTupleRecordAnyProg}, {"tuple-record-reference", pairTupleRecordReferenceProg}, {"tuple-record-after", pairTupleRecordAfterProg}, {"tuple-records", pairTupleRecordsProg}, {"tuple-wide", pairTupleWideProg}, {"tuple-record-counted", pairTupleRecordCountedProg}, {"tuple-record-flat", pairTupleRecordFlatProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
 	for _, prog := range progs {
 		for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 			t.Run(prog.name+"/"+target, func(t *testing.T) {

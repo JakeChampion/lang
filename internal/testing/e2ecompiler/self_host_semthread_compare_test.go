@@ -11,7 +11,9 @@ import (
 // Each function tests an i32 against a constant under a test that decides
 // it: the same test, an implied bound, a swapped operand, a negation, the
 // ends of the i32 range, and a test inside a loop. The u32 tests are not
-// signed facts and must stay.
+// signed facts and must stay. In siblings, partial and joined_loop the
+// deciding tests are above a join, and a value of the copied blocks is read
+// after them.
 const semthreadCompareFuncs = `import "std/i32";
 
 function extra(l: i32): i32 {
@@ -103,6 +105,28 @@ function extra(l: i32): i32 {
     }
     return acc;
 }
+@noinline function siblings(l: i32, d: i32): i32 {
+    let a = extra(l);
+    let b = if (d > 3) { a * 2 } else { a + 1 };
+    return b + extra(l) * 3;
+}
+@noinline function partial(l: i32, d: i32): i32 {
+    let a = if (d == 4) { 1 } else if (l < 11) { 2 } else { 3 };
+    let b = if (a > d) { a * d } else { a - d };
+    if (l < 11) { return b + 5; }
+    return b - 1;
+}
+@noinline function joined_loop(n: i32): i32 {
+    let acc = 0;
+    let i = 0;
+    while (i < n) {
+        let a = extra(i);
+        let b = if ((acc & 1) == 0) { a + 1 } else { a + 2 };
+        acc = acc + b + extra(i);
+        i = i + 1;
+    }
+    return acc;
+}
 `
 
 const semthreadCompareMain = `function main(): i32 {
@@ -116,8 +140,10 @@ const semthreadCompareMain = `function main(): i32 {
     for v in xs {
         let s: i64 = (symbol(v) + implied(v) * 3 + swapped(v) * 5 + negated(v) * 7 + equal(v) * 11 + ends(v) * 13 + wide(v) * 17) as i64;
         acc = (acc * 31i64 + s) % 1000000007i64;
+        let t: i64 = (siblings(v, v & 7) + partial(v, v & 7) * 3) as i64;
+        acc = (acc * 37i64 + t) % 1000000007i64;
     }
-    acc = acc + looped(12) as i64;
+    acc = acc + looped(12) as i64 + joined_loop(300) as i64;
     return (acc % 251i64) as i32;
 }
 `
@@ -167,6 +193,38 @@ func TestSelfHostSemthreadDropsDecidedCompares(t *testing.T) {
 			body := asmFunction(string(asm), "__fn_symbol:")
 			if body == "" {
 				t.Fatalf("no __fn_symbol in the listing")
+			}
+			for _, re := range compares {
+				if n := len(re.FindAllString(body, -1)); n != 1 {
+					t.Errorf("%d compares match %s, want 1:\n%s", n, re, body)
+				}
+			}
+		})
+	}
+}
+
+// siblings tests l < 11 and l == 258 one time each: each arm of the first
+// extra gets its own copy of the join and the diamond below it.
+func TestSelfHostSemthreadCopiesDecidedJoins(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "siblings.fern")
+	program := semthreadCompareFuncs + "function main(): i32 { return siblings(12, 4) + siblings(258, 2) - siblings(3, 5); }\n"
+	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tests := map[string][]*regexp.Regexp{
+		"x86-64-linux": {regexp.MustCompile(`cmp[lq]?\s+\$11,`), regexp.MustCompile(`cmp[lq]?\s+\$258,`)},
+		"arm64-linux":  {regexp.MustCompile(`cmp\s+\w+, #11\b`), regexp.MustCompile(`cmp\s+\w+, #258\b`)},
+	}
+	for target, compares := range tests {
+		t.Run(target, func(t *testing.T) {
+			asm, err := os.ReadFile(cli.emit(t, src, target))
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := asmFunction(string(asm), "__fn_siblings:")
+			if body == "" {
+				t.Fatalf("no __fn_siblings in the listing")
 			}
 			for _, re := range compares {
 				if n := len(re.FindAllString(body, -1)); n != 1 {
