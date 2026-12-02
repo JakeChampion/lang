@@ -1587,11 +1587,19 @@ function read_zip_comment(own f: Feed, offset: i32, len: i32): Result[Option[u8[
 
 function central_at(data: u8[], from: i32): Option[i32] {
   let i = from;
-  while (i + 4 <= data.len()) {
-    if (data[i] == 80 as u8 && data[i + 1] == 75 as u8 && data[i + 2] == 1 as u8 && data[i + 3] == 2 as u8) {
+  while (i <= data.len() - 4) {
+    if (data[i + 3] != 2u8) {
+      let last = __memchr_bytes(data, 2, i + 3);
+      if (last < 0) {
+        break;
+      }
+      i = last - 3;
+    }
+    if (data[i] == b'P' && data[i + 1] == b'K' && data[i + 2] == 1u8) {
       return Some(i);
     }
-    i += 1;
+    // The final byte (2) cannot start or occur inside the three-byte prefix.
+    i += 4;
   }
   return None;
 }
