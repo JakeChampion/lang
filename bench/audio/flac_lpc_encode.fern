@@ -61,11 +61,14 @@ function main(): i32 {
   let Ok(raw) = io.read_input_bytes(argv[1]) else {
     return 2;
   };
+  let format = pcm.Format { bits_per_sample: i32.parse_i32_radix(argv[3], 10).unwrap_or(0), channels: i32.parse_i32_radix(argv[4], 10).unwrap_or(0), sample_rate: 48000 };
+  if (format.channels < 1 || format.channels > 8 || raw.len() == 0 || raw.len() % (4 * format.channels) != 0) {
+    return 2;
+  }
   let input: i32[] = [];
   for i in 0..raw.len() / 4 {
     input = input.append(wire.le(raw, i * 4, 4) as i32);
   }
-  let format = pcm.Format { bits_per_sample: i32.parse_i32_radix(argv[3], 10).unwrap_or(0), channels: i32.parse_i32_radix(argv[4], 10).unwrap_or(0), sample_rate: 48000 };
   let rounds = i32.parse_i32_radix(argv[5], 10).unwrap_or(0);
   let order = i32.parse_i32_radix(argv[6], 10).unwrap_or(-1);
   let options = encoder.Options { ...encoder.default_options(), max_lpc_order: order };
