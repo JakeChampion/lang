@@ -237,6 +237,25 @@ function starts(): test.TestOutcome {
   return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" ") + " | " + refused.map((b: boolean): string => b.to_string()).join(" "), "true true true true | true true true true");
 }
 
+function data_padding(): test.TestOutcome {
+  let limits = pcm.default_limits();
+  let format = pcm.Format { sample_rate: 8000, channels: 1, bits_per_sample: 8 };
+  let Ok(file) = wav.encode([0, 1, 2], format, limits) else {
+    return test.fail("encode odd data");
+  };
+  let size = file.len();
+  let missing = field(file[0:size - 1], 4, 4, (size - 9) as u64);
+  for n in 44..size {
+    if (wav.inspect_start(file[0:n], size as i64, limits).is_err()) {
+      return test.fail("valid odd final chunk");
+    }
+    if let Err(pcm.Truncated) = wav.inspect_start(missing[0:n], missing.len() as i64, limits) {} else {
+      return test.fail("missing final pad byte");
+    }
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let runner = test.new("WAVE float headers, payloads, and reusable ranges");
   runner = runner.it("ordinary/extensible float bits, suffixes, and live aliases", samples);
@@ -246,5 +265,6 @@ function main(): i32 {
   runner = runner.it("ranges, output budgets, exact end, and empty files", ranges);
   runner = runner.it("every-byte mutations remain bounded", mutations);
   runner = runner.it("the start of a file gives its layout, and a part gives its samples", starts);
+  runner = runner.it("odd final data requires a pad byte even for a partial head", data_padding);
   return runner.finish();
 }
