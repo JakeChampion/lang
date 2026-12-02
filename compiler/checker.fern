@@ -20214,7 +20214,7 @@ function collect_decl_diags(mod: parser.Module): util.Diag[] {
         out = out.append(dg_at("E006", "method \"" + decl_key(f2) + "\" on " + parser.receiver_namespace(f2.receiver_type) + " redeclared", f2.line, f2.col));
       }
     }
-    if (f2.receiver_name.len() > 0 && !receiver_type_ok(f2.receiver_type, mod)) {
+    if (!receiver_type_ok(f2.receiver_type, mod)) {
       out = out.append(dg_at("E021", "method receiver type must be a struct, enum, array, slice, tuple, or built-in type, got " + util.base_type_name(f2.receiver_type), f2.line, f2.col));
     }
   }
