@@ -94,6 +94,13 @@ class TimestampDiagnostics(unittest.TestCase):
                     self.assertEqual(any(p.search(line) for p in audio.LINES),
                                      value in ("0", "4294967296", "unavailable"))
 
+    def test_device_ids(self):
+        for name in ("capture", "playback", "music", "music after flush", "buffered"):
+            for value in ("42", "unavailable", "0", "-1", "42 stale"):
+                with self.subTest(name=name, value=value):
+                    line = f"audiotest: {name} device id {value}"
+                    self.assertEqual(any(p.search(line) for p in audio.LINES), value in ("42", "unavailable"))
+
     def test_stream_format(self):
         for stream, channels in (("capture", 1), ("playback", 1), ("music", 2), ("buffered", 2)):
             prefix = f"audiotest: {stream} stream format "
@@ -112,6 +119,19 @@ class TimestampDiagnostics(unittest.TestCase):
             partial = full.replace('wrote 24000', 'wrote 23999').replace('wrote 44100', 'wrote 44098')
             self.assertTrue(any(pattern.search(full) for pattern in audio.LINES))
             self.assertFalse(any(pattern.search(partial) for pattern in audio.LINES))
+
+    def test_complete_summary_lines(self):
+        for message in (
+            "sdk 36, record permission true",
+            "capture rate 48000, read 24000 samples",
+            "playback rate 48000, wrote 24000 samples",
+            "music rate 44100, channels 2, wrote 44100 samples, 0 odd, 4 after the flush",
+        ):
+            line = "W/fern (123): audiotest: " + message
+            for suffix, valid in (("", True), (" (incomplete)", False), ("0", False)):
+                with self.subTest(message=message, suffix=suffix):
+                    log = "starting\n" + line + suffix + "\nfinished\n"
+                    self.assertEqual(any(p.search(log) for p in audio.LINES), valid)
 
     def test_buffered_playback(self):
         full = ('audiotest: buffered rate 48000, channels 2, wrote 44100 samples, played true, '
