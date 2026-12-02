@@ -671,6 +671,18 @@ func sedCaptureCases() []invocation {
 	} {
 		cases = append(cases, invocation{name: "groups " + script, args: []string{script}, stdin: "abcdab\nabcabc\naaa\n"})
 	}
+	// In a UTF-8 locale a shorthand, a period or a bracket reads one character
+	// through more than one byte node. The repeated groups take the other
+	// matcher, and its lines of different lengths reuse its arrays.
+	in := "fox éte fox\nla fox ébène, fox x\xffy fox\nfoxé\nsans renard\n\xc3fox ü\n"
+	for _, script := range []string{
+		`s/\(fox\) \(\w*\)/\2 \1/g`, `s/\(\w*\) \(.*\)/[\2|\1]/`, `s/\([^ ]*\)\(fox\)/[\1|\2]/g`,
+		`s/\(o\w\)\+/<\1>/g`, `s/\(\w\+ \)\{2\}/[\1]/g`, `s/\(\W*\)\(\w\)\(\w*\)/\1\3\2/g`,
+	} {
+		for _, locale := range []string{"C.UTF-8", "C"} {
+			cases = append(cases, invocation{name: "groups " + locale + " " + script, args: []string{script}, stdin: in, env: []string{"LC_ALL=" + locale}})
+		}
+	}
 	return cases
 }
 
