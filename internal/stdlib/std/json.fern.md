@@ -1113,9 +1113,8 @@ function __json_p_array(s: string, start: i32, at: Cell[i32], depth: i32): JsonV
     return JArray(empty);
   }
   let arr: JsonValue[] = [];
-  at.set(i);
   while (true) {
-    let elem = __json_p_value(s, at, depth);
+    let elem = __json_p_value(s, i, at, depth);
     i = at.get();
     if (i < 0) {
       return JNull;
@@ -1124,7 +1123,7 @@ function __json_p_array(s: string, start: i32, at: Cell[i32], depth: i32): JsonV
     i = __json_ws(s, i);
     let b = __json_byte(s, i);
     if (b == 44) {
-      at.set(i + 1);
+      i += 1;
       continue;
     }
     if (b == 93) {
@@ -1155,8 +1154,7 @@ function __json_p_object(s: string, start: i32, at: Cell[i32], depth: i32): Json
       __json_fail(at, i);
       return JNull;
     }
-    at.set(i + 1);
-    let val = __json_p_value(s, at, depth);
+    let val = __json_p_value(s, i + 1, at, depth);
     i = at.get();
     if (i < 0) {
       return JNull;
@@ -1178,8 +1176,8 @@ function __json_p_object(s: string, start: i32, at: Cell[i32], depth: i32): Json
   }
 }
 
-function __json_p_value(s: string, at: Cell[i32], depth: i32): JsonValue {
-  let i = __json_ws(s, at.get());
+function __json_p_value(s: string, start: i32, at: Cell[i32], depth: i32): JsonValue {
+  let i = __json_ws(s, start);
   let b = __json_byte(s, i);
   if (b == 34) {
     let str = __json_p_string(s, i, at);
@@ -2595,7 +2593,7 @@ function __json_start_depth(depth: i32): i32 {
 // limit of the module and cannot raise it.
 pub function parse_with_depth(s: string, depth: i32): Result[JsonValue, JsonError] {
   let at = cell_new(0);
-  let v = __json_p_value(s, at, __json_start_depth(depth));
+  let v = __json_p_value(s, 0, at, __json_start_depth(depth));
   let end = at.get();
   if (end < 0) {
     let off = -1 - end;
@@ -2626,7 +2624,7 @@ pub function parse_with_depth(s: string, depth: i32): Result[JsonValue, JsonErro
 // one value at a time so.
 pub function parse_at(s: string, start: i32): Result[(JsonValue, i32), JsonError] {
   let at = cell_new(start);
-  let v = __json_p_value(s, at, 0);
+  let v = __json_p_value(s, start, at, 0);
   let end = at.get();
   if (end < 0) {
     let off = -1 - end;
