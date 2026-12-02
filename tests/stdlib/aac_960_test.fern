@@ -1,0 +1,220 @@
+import "std/audio/aac";
+import "std/audio/aac/config";
+import "std/audio/aac/dsp";
+import "std/audio/mp4";
+import "std/audio/mp4/cursor";
+import "std/audio/mp4/file";
+import "std/audio/pcm";
+import "std/test";
+import "std/hex";
+import "std/f32";
+import "aac_kernel_check" as ref;
+import "aac_960_vectors";
+import "video_mp4_file_check" as memory;
+
+function reference(v: aac_960_vectors.Vector): Result[void, string] {
+  let limits = pcm.default_limits();
+  let input = ref.unpack(v.bytes)?;
+  let expected = ref.unpack(v.pcm)?;
+  let asc = match (hex.decode(v.config)) { Ok(value) => value, Err(_) => { return Err(v.name + " configuration hex"); } };
+  let c = match (config.inspect(asc, limits)) { Ok(value) => value, Err(e) => { return Err(v.name + " configuration: " + e.message()); } };
+  if (c.frame_size != 960 || c.sample_rate != v.rate || c.channels != v.channels || expected.len() != 4 * v.count) {
+    return Err(v.name + " configuration fields");
+  }
+  let decoder = match (aac.create(c, limits)) { Ok(value) => value, Err(e) => { return Err(v.name + " decoder: " + e.message()); } };
+  let at = 0;
+  let sample = 0;
+  for size in v.sizes {
+    let (next, frame) = match (decoder.decode_packet(input[at:at + size], limits)) { Ok(value) => value, Err(e) => { return Err(v.name + " packet at " + at.to_string() + ": " + e.message()); } };
+    decoder = next;
+    if (frame.frames != 960 || frame.samples.len() != 960 * v.channels || frame.bytes_read != size) {
+      return Err(v.name + " frame size");
+    }
+    for value in frame.samples {
+      let error = value - f32_from_bits(ref.word(expected, 4 * sample));
+      if (!value.is_finite() || error > 0.000001f32 || error < -0.000001f32) {
+        return Err(v.name + " sample " + sample.to_string());
+      }
+      sample += 1;
+    }
+    at += size;
+  }
+  if (at != input.len() || sample != v.count) {
+    return Err(v.name + " packet or sample count");
+  }
+  return Ok(());
+}
+
+function streams(): test.TestOutcome {
+  let count = 0;
+  for v in aac_960_vectors.vectors() {
+    if let Err(message) = reference(v) {
+      return test.fail(message);
+    }
+    count += 1;
+  }
+  return test.assert_eq(count, 11);
+}
+
+function close(actual: [f32], expected: [u8], from: i32): boolean {
+  for i in 0..actual.len() {
+    let error = actual[i] - f32_from_bits(ref.word(expected, 4 * (from + i)));
+    if (!actual[i].is_finite() || error > 0.000001f32 || error < -0.000001f32) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Read the presentation from `target` to the end and compare each block with the reference.
+function drain(index: mp4.Index, bytes: [u8], expected: [u8], channels: i32, target: i64): Result[i64, string] {
+  let input = memory.memory([memory.Segment { at: 0i64, bytes: memory.copy(bytes) }], [], 0);
+  let state = match (cursor.create(index, 0, file.default_limits())) { Ok(value) => value, Err(e) => { return Err("cursor: " + e.message()); } };
+  state = match (state.seek(target)) { Ok(value) => value, Err(e) => { return Err("seek: " + e.message()); } };
+  let position = target;
+  let output: f32[] = [];
+  for _ in 0..10000 {
+    let (next, event) = match (state.step_into_with(output, input.seek, input.read)) { Ok(value) => value, Err(e) => { return Err("step: " + e.message()); } };
+    state = next;
+    match (event) {
+      cursor.BufferPending(value) => {
+        output = value;
+      },
+      cursor.BufferSamples(audio) => {
+        if (audio.position != position || audio.frames < 1 || audio.frames > 960) {
+          return Err("block position or size");
+        }
+        if (!close(audio.samples[0:audio.frames * channels], expected, position as i32 * channels)) {
+          return Err("block samples at " + position.to_string());
+        }
+        position += audio.frames as i64;
+        output = audio.samples;
+      },
+      cursor.BufferFinished(_) => {
+        return Ok(position);
+      }
+    }
+  }
+  return Err("cursor did not finish");
+}
+
+function movie(v: aac_960_vectors.Vector): Result[void, string] {
+  let bytes = ref.unpack(v.movie)?;
+  let expected = ref.unpack(v.pcm)?;
+  let whole = match (mp4.decode(bytes, mp4.default_limits())) { Ok(value) => value, Err(e) => { return Err(v.name + " M4A: " + e.message()); } };
+  if (whole.sample_rate != v.rate || whole.channels != v.channels || whole.frames * (v.channels as i64) != v.count as i64 || !close(whole.samples, expected, 0)) {
+    return Err(v.name + " M4A samples");
+  }
+  let index = match (mp4.inspect(bytes, mp4.default_limits())) { Ok(value) => value, Err(e) => { return Err(v.name + " index: " + e.message()); } };
+  for target in [0i64, 1500i64] {
+    let end = match (drain(index, bytes, expected, v.channels, target)) { Ok(value) => value, Err(message) => { return Err(v.name + " from " + target.to_string() + ": " + message); } };
+    if (end != whole.frames) {
+      return Err(v.name + " cursor length");
+    }
+  }
+  return Ok(());
+}
+
+function movies(): test.TestOutcome {
+  for v in aac_960_vectors.vectors() {
+    if let Err(message) = movie(v) {
+      return test.fail(message);
+    }
+  }
+  return test.pass();
+}
+
+function configurations(): test.TestOutcome {
+  let limits = pcm.default_limits();
+  let Ok(bytes) = hex.decode("1194") else {
+    return test.fail("ASC reference");
+  };
+  let Ok(c) = config.inspect(bytes, limits) else {
+    return test.fail("960-sample ASC");
+  };
+  if (c.sample_rate != 48000 || c.channels != 2 || c.frame_size != 960) {
+    return test.fail("960-sample ASC fields");
+  }
+  if let Err(pcm.Header) = aac.create(config.Config { ...c, frame_size: 512 }, limits) {} else {
+    return test.fail("a frame of 512 samples");
+  }
+  let Ok(decoder) = aac.create(c, limits) else {
+    return test.fail("960-sample decoder");
+  };
+  if (decoder.configuration().frame_size != 960) {
+    return test.fail("retained frame size");
+  }
+  return test.pass();
+}
+
+// A silent single-channel element with only-long windows and max_sfb 50: one zero section, then the end element.
+function element(): u8[] {
+  return [0u8, 0u8, 25u8, 3u8, 243u8, 28u8];
+}
+
+function bands_and_buffers(): test.TestOutcome {
+  let limits = pcm.default_limits();
+  let Ok(long) = config.create(2, 32000, 1) else {
+    return test.fail("configuration");
+  };
+  let short = config.Config { ...long, frame_size: 960 };
+  // At 32 kHz a 1024-sample frame has 51 bands and a 960-sample frame has 49.
+  let Ok(first) = aac.create(short, limits) else {
+    return test.fail("960-sample decoder");
+  };
+  if let Err(pcm.Header) = first.decode_packet(element(), limits) {} else {
+    return test.fail("max_sfb past the 960-sample bands");
+  }
+  let Ok(second) = aac.create(long, limits) else {
+    return test.fail("1024-sample decoder");
+  };
+  let Ok(_) = second.decode_packet(element(), limits) else {
+    return test.fail("max_sfb within the 1024-sample bands");
+  };
+  let Ok(third) = aac.create(short, limits) else {
+    return test.fail("960-sample decoder");
+  };
+  if let Err(pcm.Buffer) = third.decode_packet_into([0u8, 0u8, 0u8, 7u8], dsp.zeros(959), limits) {} else {
+    return test.fail("a buffer of 959 samples");
+  }
+  let Ok(fourth) = aac.create(short, limits) else {
+    return test.fail("960-sample decoder");
+  };
+  let Ok((_, frame)) = fourth.decode_packet_into([0u8, 0u8, 0u8, 7u8], dsp.zeros(960), limits) else {
+    return test.fail("a buffer of 960 samples");
+  };
+  if (frame.frames != 960 || frame.samples.len() != 960) {
+    return test.fail("silent 960-sample frame");
+  }
+  for value in frame.samples {
+    if (value != 0.0f32) {
+      return test.fail("silent PCM");
+    }
+  }
+  return test.pass();
+}
+
+function transforms(): test.TestOutcome {
+  let work = dsp.Work { delay: dsp.zeros(960), scratch: dsp.create(), pcm: dsp.zeros(960) };
+  if let Err(pcm.Header) = dsp.synth(dsp.zeros(1024), work, 512, 0, 1, 0, 0, 0, 0) {} else {
+    return test.fail("a transform of 512 samples");
+  }
+  let small = dsp.Work { delay: dsp.zeros(959), scratch: dsp.create(), pcm: dsp.zeros(960) };
+  if let Err(pcm.Buffer) = dsp.synth(dsp.zeros(1024), small, 960, 0, 1, 0, 0, 0, 0) {} else {
+    return test.fail("delay storage of 959 samples");
+  }
+  if let Err(pcm.Header) = dsp.imdct(dsp.zeros(1024), 0, 480, dsp.create(), 0) {} else {
+    return test.fail("an inverse transform of 480 points");
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let runner = test.new("AAC-LC frames of 960 samples");
+  runner = runner.it("all window sequences, rates, stereo tools and six channels against FFmpeg", streams);
+  runner = runner.it("M4A files of 960-sample packets, whole and through a seeking cursor", movies);
+  runner = runner.it("the frame length flag of the AudioSpecificConfig", configurations);
+  runner = runner.it("the 960-sample band count and output storage", bands_and_buffers);
+  runner = runner.it("transform sizes and delay storage", transforms);
+  return runner.finish();
+}

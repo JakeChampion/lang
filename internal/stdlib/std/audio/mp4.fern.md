@@ -66,7 +66,7 @@ pub(package) function packet_config(track: Track): Result[aac_config.Config, pcm
   }
   let first = track.configurations[0];
   let canonical = aac_config.create(first.object_type, first.sample_rate, first.channel_config)?;
-  if (canonical != first) {
+  if (aac_config.Config { ...canonical, frame_size: first.frame_size } != first) {
     return Err(pcm.Header);
   }
   for current in track.configurations {
@@ -81,7 +81,8 @@ pub(package) function packet_config(track: Track): Result[aac_config.Config, pcm
 // fern-lint: allow cyclomatic-complexity
 function render(input: [u8], track: Track, configuration: aac_config.Config, plan: presentation.Plan, limits: pcm.Limits): Result[f32[], pcm.AudioError] {
   let decoder = aac.create(configuration, limits)?;
-  let count = pcm.sample_count(1024, configuration.channels, limits)?;
+  let size = configuration.frame_size as i64;
+  let count = pcm.sample_count(configuration.frame_size, configuration.channels, limits)?;
   let buffer = dsp.zeros(count);
   let samples = dsp.zeros(pcm.sample_count(plan.frames, configuration.channels, limits)?);
   for packet_no in 0..track.packets.len() {
@@ -92,7 +93,7 @@ function render(input: [u8], track: Track, configuration: aac_config.Config, pla
     if (packet.offset < 0i64 || packet.bytes < 1 || packet.offset > input.len() as i64 || packet.bytes as i64 > input.len() as i64 - packet.offset) {
       return Err(pcm.Header);
     }
-    let first = packet_no as i64 * 1024i64;
+    let first = packet_no as i64 * size;
     let position = time.rescale(packet.position, configuration.sample_rate as u32, track.clock.scale)?;
     if (position < first - 1i64 || position > first + 1i64) {
       return Err(pcm.Unsupported);
@@ -103,7 +104,7 @@ function render(input: [u8], track: Track, configuration: aac_config.Config, pla
     buffer = frame.samples;
     for span in plan.spans {
       let start = if (span.start > first) { span.start } else { first };
-      let end = if (span.end < first + 1024i64) { span.end } else { first + 1024i64 };
+      let end = if (span.end < first + size) { span.end } else { first + size };
       if (end > start) {
         let from = ((start - first) * (configuration.channels as i64)) as i32;
         let to = span.output + ((start - span.start) * (configuration.channels as i64)) as i32;
@@ -129,7 +130,7 @@ pub function decode_track(input: [u8], index: Index, track_number: i32, limits: 
     return Err(pcm.Limit);
   }
   let configuration = packet_config(track)?;
-  let plan = presentation.create(track.packets, track.edits, track.clock, index.movie, configuration.sample_rate, configuration.channels, track.packets.len() as i64 * 1024i64, limits.audio)?;
+  let plan = presentation.create(track.packets, track.edits, track.clock, index.movie, configuration.sample_rate, configuration.channels, track.packets.len() as i64 * (configuration.frame_size as i64), limits.audio)?;
   let samples = render(input, track, configuration, plan, limits.audio)?;
   return Ok(Decoded { sample_rate: configuration.sample_rate, channels: configuration.channels, channel_config: configuration.channel_config, track_id: track.id, frames: (samples.len() / configuration.channels) as i64, samples: samples });
 }

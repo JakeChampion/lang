@@ -11,10 +11,35 @@ import urllib.request
 ROOT = Path(__file__).resolve().parent.parent
 PIN = '6d533f26150953a882a6a111ebd13f0abf7129d5'
 HASHES = {
-    'codebooks.rs': 'c42aa790154d9085be8cc11213322e9ea87127e4c0e1de3c91664039d2a02e7b',
-    'common.rs': '23402e0a4e20595f3f9d55bf07f2cee4959b2fb6faab38105b15017a40124fea',
+    'codebooks.rs': 'e44752c36cf9faf9880db95d34afa4b2e21ea88eea670c579e3d20ab7adfb5f8',
+    'common.rs': '654099600baa7d4ef91e9d1e0ea5fb18df27b3a86e2288fdc882baf1368d19ce',
 }
 MISSING = 2147483647
+# Scalefactor band offsets of 960-sample frames: ISO/IEC 14496-3, 4.5.4.
+# The 120-sample short windows of 96 and 64 kHz share one table.
+OFFSETS_960 = {
+    '96': [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 64, 72, 80, 88, 96, 108, 120, 132, 144, 156, 172,
+           188, 212, 240, 276, 320, 384, 448, 512, 576, 640, 704, 768, 832, 896, 960],
+    '64': [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 64, 72, 80, 88, 100, 112, 124, 140, 156, 172, 192,
+           216, 240, 268, 304, 344, 384, 424, 464, 504, 544, 584, 624, 664, 704, 744, 784, 824, 864, 904, 944, 960],
+    '48': [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 80, 88, 96, 108, 120, 132, 144, 160, 176, 196, 216,
+           240, 264, 292, 320, 352, 384, 416, 448, 480, 512, 544, 576, 608, 640, 672, 704, 736, 768, 800, 832, 864, 896,
+           928, 960],
+    '24': [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 52, 60, 68, 76, 84, 92, 100, 108, 116, 124, 136, 148, 160, 172,
+           188, 204, 220, 240, 260, 284, 308, 336, 364, 396, 432, 468, 508, 552, 600, 652, 704, 768, 832, 896, 960],
+    '16': [0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 100, 112, 124, 136, 148, 160, 172, 184, 196, 212, 228, 244, 260,
+           280, 300, 320, 344, 368, 396, 424, 456, 492, 532, 572, 616, 664, 716, 772, 832, 896, 960],
+    '8': [0, 12, 24, 36, 48, 60, 72, 84, 96, 108, 120, 132, 144, 156, 172, 188, 204, 220, 236, 252, 268, 288, 308, 328,
+          348, 372, 396, 420, 448, 476, 508, 544, 580, 620, 664, 712, 764, 820, 880, 944, 960],
+}
+OFFSETS_960['32'] = OFFSETS_960['48']
+OFFSETS_120 = {
+    '64': [0, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 92, 120],
+    '48': [0, 4, 8, 12, 16, 20, 28, 36, 44, 56, 68, 80, 96, 112, 120],
+    '24': [0, 4, 8, 12, 16, 20, 24, 28, 36, 44, 52, 64, 76, 92, 108, 120],
+    '16': [0, 4, 8, 12, 16, 20, 24, 28, 32, 40, 48, 60, 72, 88, 108, 120],
+    '8': [0, 4, 8, 12, 16, 20, 24, 28, 36, 44, 52, 60, 72, 88, 108, 120],
+}
 
 
 def reference(name, source):
@@ -121,6 +146,7 @@ def generate(codebooks, common):
 These fixed tables support AAC-LC spectral decoding and inverse transforms.
 The codebooks and band boundaries follow Symphonia v0.5.5 at `6d533f26150953a882a6a111ebd13f0abf7129d5`.
 Generated prefix tables preserve every codeword in the pinned reference.
+The band boundaries of 960-sample frames follow ISO/IEC 14496-3, 4.5.4.
 Window and transform coefficients use binary32 values generated from their mathematical definitions.
 
 This module is available under MPL-2.0. See `licenses/aac/MPL-2.0.txt` and `licenses/aac/NOTICE.txt`.
@@ -139,13 +165,14 @@ Regenerate with `scripts/gen-aac-tables.py`; use `--check` for a byte-exact chec
     text += declaration('POW43', [math.pow(i, 4.0 / 3.0) for i in range(8192)], True) + '\n'
     text += declaration('NORMAL_SCF', [math.pow(2.0, (i - 156) * .25) for i in range(256)], True) + '\n'
     text += declaration('INTENSITY_SCF', [math.pow(.5, (i - 155) * .25) for i in range(256)], True) + '\n'
-    for size, name, alpha in [(1024, 'LONG', 4.0), (128, 'SHORT', 6.0)]:
+    for size, name, alpha in [(1024, 'LONG', 4.0), (128, 'SHORT', 6.0), (960, '960', 4.0), (120, '120', 6.0)]:
         text += declaration('SINE_' + name, [math.sin((i + .5) * math.pi / (2 * size)) for i in range(size)], True) + '\n'
         text += declaration('KBD_' + name, kbd(size, alpha), True) + '\n'
         scale = math.sqrt(1.0 / (2 * size))
         twiddle = [v for k in range(size // 2) for v in (scale * math.cos(math.pi * (k + .125) / size), scale * math.sin(math.pi * (k + .125) / size))]
         text += declaration('MDCT_' + name, twiddle, True) + '\n'
     text += declaration('FFT', [v for k in range(256) for v in (math.cos(-2 * math.pi * k / 512), math.sin(-2 * math.pi * k / 512))], True) + '\n'
+    text += declaration('FFT_480', [v for k in range(480) for v in (math.cos(-2 * math.pi * k / 480), math.sin(-2 * math.pi * k / 480))], True) + '\n'
     long = ['96', '96', '64', '48', '48', '32', '24', '24', '16', '16', '16', '8', '8']
     short = ['64', '64', '64', '48', '48', '48', '24', '24', '16', '16', '16', '8', '8']
     bands, starts, lengths = [], [], []
@@ -155,6 +182,11 @@ Regenerate with `scripts/gen-aac-tables.py`; use `--check` for a byte-exact chec
             starts.append(len(bands))
             lengths.append(len(values))
             bands.extend(values)
+    for table, rates in [(OFFSETS_960, long), (OFFSETS_120, short)]:
+        for rate in rates:
+            starts.append(len(bands))
+            lengths.append(len(table[rate]))
+            bands.extend(table[rate])
     text += declaration('BANDS', bands) + '\n' + declaration('BAND_START', starts) + '\n' + declaration('BAND_LENGTH', lengths) + '\n'
     text += declaration('TNS_LONG_BANDS', [31, 31, 34, 40, 42, 51, 46, 46, 42, 42, 42, 39, 39]) + '\n'
     text += declaration('TNS_SHORT_BANDS', [9, 9, 10, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14]) + '\n'
@@ -170,8 +202,9 @@ Regenerate with `scripts/gen-aac-tables.py`; use `--check` for a byte-exact chec
     text += '''
 pub struct Bands { start: i32, count: i32 }
 
-pub function bands(rate: i32, short: boolean): Bands {
-  let index = rate + (if (short) { 13 } else { 0 });
+// The band layout of a rate index, a frame of 1024 or 960 samples, and a window kind.
+pub function bands(rate: i32, frame: i32, short: boolean): Bands {
+  let index = rate + (if (short) { 13 } else { 0 }) + (if (frame == 960) { 26 } else { 0 });
   let start = BAND_START[index];
   return Bands { start: start, count: BAND_LENGTH[index] };
 }
