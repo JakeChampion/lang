@@ -137,3 +137,61 @@ func TestSelfHostInterpGenericMethodRet(t *testing.T) {
 		t.Fatalf("x86-64 output:\n%s\nwant:\n%s", native, interpGenericMethodRetWant)
 	}
 }
+
+// A generic body reads fields of generic structs and calls a method on a
+// generic receiver on each turn of a loop. The interpreter keeps each field
+// type and each parsed spelling of the frame for the whole run, so the second
+// instantiation and the later turns read them. The kept spellings name the
+// type parameter, so a u8 result must still wrap.
+const interpGenericFieldProg = `
+struct Pair[A, B] { a: A, b: B }
+struct Box[T] { v: T, xs: T[] }
+
+function (p: Pair[A, B]) swap(): Pair[B, A] { return Pair[B, A] { a: p.b, b: p.a }; }
+
+function (b: Box[T]) get(): T { return b.v; }
+
+function pick[T](p: Pair[T, Box[T]]): T {
+  let q = p.swap();
+  let xs = q.a.xs;
+  let v = q.swap().b.get();
+  let e = xs[1];
+  return e;
+}
+
+function main(): i32 {
+  for i in 0..3 {
+    let bu = Box[u8] { v: (250 + i) as u8, xs: [(251 + i) as u8, (253 + i) as u8] };
+    let x = pick[u8](Pair[u8, Box[u8]] { a: 1 as u8, b: bu });
+    print(x + (3 as u8));
+    let bi = Box[i64] { v: 250 + i as i64, xs: [251 + i as i64, 253 + i as i64] };
+    let y = pick[i64](Pair[i64, Box[i64]] { a: 1 as i64, b: bi });
+    print(y + 3);
+  }
+  return 0;
+}
+`
+
+const interpGenericFieldWant = "0\n256\n1\n257\n2\n258\n"
+
+func TestSelfHostInterpGenericFieldTypes(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(interpGenericFieldProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runX86_64Bin(cli.runner, cli.bin, "-interp", src, cli.stdlib).CombinedOutput()
+	if err != nil {
+		t.Fatalf("interp: %v\n%s", err, out)
+	}
+	if string(out) != interpGenericFieldWant {
+		t.Fatalf("interp output:\n%s\nwant:\n%s", out, interpGenericFieldWant)
+	}
+	native, err := runX86_64Bin(cli.runner, cli.x86Binary(t, src)).Output()
+	if err != nil {
+		t.Fatalf("x86-64: %v", err)
+	}
+	if string(native) != interpGenericFieldWant {
+		t.Fatalf("x86-64 output:\n%s\nwant:\n%s", native, interpGenericFieldWant)
+	}
+}

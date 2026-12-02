@@ -1222,11 +1222,29 @@ pub struct CallParams { names: string[], types: string[], codes: i32[], result_c
 // `plain` is true for a function with no receiver whose name no builtin takes.
 // `moves` holds the last-use keys of each declaration (`checker.last_use_keys`).
 // `types` holds the parsed type spellings of the declarations.
-// `method_results` holds each result of method_ret_type.
-pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], moves: interpheap.MoveKeys[], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[MethodResults] }
+// `method_results` holds each result of method_ret_type, `field_types` each
+// result of field_type_of, and `parsed` each spelling that a run parses
+// because `types` does not hold it.
+pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], moves: interpheap.MoveKeys[], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs] }
 
-// Each result of method_ret_type: `rets[i]` is the result for the key `keys.names[i]`.
-struct MethodResults { keys: util.NameIndex, rets: string[] }
+// A memo of type spellings: `rets[i]` is the result for the key `keys.names[i]`.
+struct SpellingMemo { keys: util.NameIndex, rets: string[] }
+
+struct ParsedRefs { index: util.NameIndex, refs: parser.TypeRef[] }
+
+function no_spellings(): SpellingMemo {
+  return SpellingMemo { keys: util.name_index([]), rets: [] };
+}
+
+// Keeps `found` as the result for `key`. The cell is empty while the memo
+// grows, so the arrays of the memo have one reference.
+@noinline
+function remembered(memo: Cell[SpellingMemo], key: string, found: string): string {
+  let known = memo.get();
+  memo.set(no_spellings());
+  memo.set(SpellingMemo { keys: util.grown(known.keys, key), rets: known.rets.append(found) });
+  return found;
+}
 
 // The result type of a generic function for one list of bound type arguments.
 struct RetInstance { type_args: string[], ret: string }
@@ -1586,7 +1604,7 @@ function funcs_of(decls: ast.FuncDecl[], keys: util.NameIndex[], structs: ast.St
   for fd in decls {
     no_results = no_results.append([]);
   }
-  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves, types: type_table(index, runtime_names), ret_instances: no_results, method_results: cell_new(MethodResults { keys: util.name_index([]), rets: [] }) };
+  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves, types: type_table(index, runtime_names), ret_instances: no_results, method_results: cell_new(no_spellings()), field_types: cell_new(no_spellings()), parsed: cell_new(ParsedRefs { index: util.name_index([]), refs: [] }) };
   return derived_types(Funcs { ...funcs, ret_instances: ret_instances_of(funcs, spellings.calls) }, spellings.seeds, structs);
 }
 
@@ -1777,7 +1795,7 @@ function (e: Env) static_type_of(x: ast.Expr): string {
       if (ot.len() == 0) {
         return "";
       }
-      return struct_field_type(e.type_decls, e.funcs.types, ot, fa.field);
+      return field_type_of(e, ot, fa.field);
     },
     ast.ExprStructLit(st) => {
       return st.written;
@@ -1809,21 +1827,53 @@ function (e: Env) static_type_of(x: ast.Expr): string {
 }
 
 function method_ret_type(funcs: Funcs, recv_ty: string, name: string): string {
-  let key = method_result_key(recv_ty, name);
+  let key = memo_key(recv_ty, name);
   let known = funcs.method_results.get();
   let at = known.keys.find(key);
   if (at >= 0) {
     return known.rets[at];
   }
-  let found = matched_method_ret_type(funcs, recv_ty, name);
-  funcs.method_results.set(MethodResults { keys: util.name_index([]), rets: [] });
-  funcs.method_results.set(MethodResults { keys: util.grown(known.keys, key), rets: known.rets.append(found) });
-  return found;
+  return remembered(funcs.method_results, key, matched_method_ret_type(funcs, recv_ty, name));
 }
 
-// A method name has no space, so no two pairs give the same key.
-function method_result_key(recv_ty: string, name: string): string {
-  return name + " " + recv_ty;
+// The declared type of `field` in the struct type `sname`, as struct_field_type gives it.
+@noinline
+function field_type_of(e: Env, sname: string, field: string): string {
+  if (parser.plain_type_spelling(sname)) {
+    return struct_field_type(e.type_decls, e.funcs.types, sname, field);
+  }
+  return applied_field_type(e, sname, field);
+}
+
+@noinline
+function applied_field_type(e: Env, sname: string, field: string): string {
+  let key = memo_key(sname, field);
+  let known = e.funcs.field_types.get();
+  let at = known.keys.find(key);
+  if (at >= 0) {
+    return known.rets[at];
+  }
+  return remembered(e.funcs.field_types, key, struct_field_type(e.type_decls, e.funcs.types, sname, field));
+}
+
+// A method or field name has no space, so no two pairs give the same key.
+@inline
+function memo_key(spelling: string, name: string): string {
+  return name + " " + spelling;
+}
+
+// The parsed type of a spelling that `funcs.types` does not hold.
+@noinline
+function run_time_ref(funcs: Funcs, spelling: string): parser.TypeRef {
+  let known = funcs.parsed.get();
+  let at = known.index.find(spelling);
+  if (at >= 0) {
+    return known.refs[at];
+  }
+  let ref = parser.parse_type_ref(spelling);
+  funcs.parsed.set(ParsedRefs { index: util.name_index([]), refs: [] });
+  funcs.parsed.set(ParsedRefs { index: util.grown(known.index, spelling), refs: known.refs.append(ref) });
+  return ref;
 }
 
 function matched_method_ret_type(funcs: Funcs, recv_ty: string, name: string): string {
@@ -7090,7 +7140,7 @@ function bound_type_spelling(spelling: string, env: Env): string {
   let types = env.funcs.types;
   let i = types.index.find(spelling);
   if (i < 0) {
-    return bound_ref_spelling(parser.parse_type_ref(spelling), spelling, env);
+    return bound_ref_spelling(run_time_ref(env.funcs, spelling), spelling, env);
   }
   if (!env.tynames && types.bound[i].len() > 0) {
     return types.bound[i];
