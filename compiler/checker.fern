@@ -28206,7 +28206,7 @@ function send_unsafe_struct_reason(st: typeinfo.TypeStruct, s: Scope, seen: stri
   if (st.name == "Cell") {
     return "a Cell is shared by aliasing";
   }
-  if (util.has_str(["Reader", "Writer", "Dir", "Socket"], st.name)) {
+  if (semtypes.is_fd_handle_name(st.name)) {
     return "a built-in handle owns a descriptor";
   }
   if (util.has_str(seen, st.name)) {
