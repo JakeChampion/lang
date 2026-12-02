@@ -2328,7 +2328,7 @@ function ls_tree(argv: string[]): i32 {
         } else if (c == b'z') {
           o = LsOpts { ...o, zero: true };
         } else {
-          return usage();
+          return bad_switch(x, i, LS_TREE_USAGE, ["long", "name-only", "name-status", "object-only", "full-name", "full-tree", "format", "abbrev"]);
         }
       }
     } else if (flags && (x == "--long" || x == "--name-only" || x == "--name-status" || x == "--object-only")) {
