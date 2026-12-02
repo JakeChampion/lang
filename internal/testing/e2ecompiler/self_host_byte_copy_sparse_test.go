@@ -37,8 +37,8 @@ function main(): i32 {
   let mod = parser.parse_module(lexer.tokenize("function seed(own a: u8[], src: u8[], n: i32): u8[] { return a; }"));
   let f = semsource.build_module(mod).decls[0].func;
   let a = f.params[0]; let n = f.params[2];
-  let b: typeinfo.Type = typeinfo.TypeBool { tag: 0 };
-  let u: typeinfo.Type = typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false };
+  let b: typeinfo.Type = typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
+  let u: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false });
   let values = [a, a, n, n, a, n, b, u, a, n, n];
   let blocks = [
     ssa.SBlock { id: 100, preds: [], insts: [ins(6,0,[],0,""), ins(6,1,[],1,""), ins(6,2,[],2,""), ins(1,3,[],0,"")], term: term(2,500) },

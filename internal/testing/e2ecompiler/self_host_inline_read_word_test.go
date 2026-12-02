@@ -264,16 +264,16 @@ import "./seminline";
 import "./semrecords";
 import "./typeinfo";
 import "./ssabytes";
-function int_type(): typeinfo.Type { return typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false }; }
-function word_type(): typeinfo.Type { return typeinfo.TypeI32 { width: typeinfo.width_ptr(), unsigned: true, is_char: false, polymorphic: false }; }
-function byte_type(): typeinfo.Type { return typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false }; }
+function int_type(): typeinfo.Type { return typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false }); }
+function word_type(): typeinfo.Type { return typeinfo.TypeI32(typeinfo.TypeI32 { width: typeinfo.width_ptr(), unsigned: true, is_char: false, polymorphic: false }); }
+function byte_type(): typeinfo.Type { return typeinfo.TypeI32(typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false }); }
 function op(k: i32, r: i32, args: i32[], imm: i32, name: string): ssa.SInst { return ssa.lifted_inst(k, r, args, imm, name); }
 function func(name: string, params: typeinfo.Type[], types: typeinfo.Type[], blocks: ssa.SBlock[], result: typeinfo.Type, calls: ssasem.Contract[]): ssasem.Func {
  return ssasem.Func { graph: ssa.SFunc { name: name, nparams: params.len(), nvals: types.len(), entry: 0, takes_env: false, blocks: blocks }, values: types, params: params, result: result, records: semrecords.no_records(), enums: [], calls: calls, envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], source_positions: sourcepos.no_source(), shape_slot: false, schema_checked: false };
 }
 function block(ops: ssa.SInst[], r: i32): ssa.SBlock { return ssa.SBlock { id: 0, preds: [], insts: ops, term: ssa.STerm { kind_tag: 1, value: r, cond: 0, target: 0, t: 0, f: 0 } }; }
 function main(): i32 {
- let arr: typeinfo.Type = typeinfo.TypeArray { elem: byte_type(), view: false };
+ let arr: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte_type(), view: false });
  let contract: ssasem.Contract = ssasem.Contract { name: "external_word", params: [arr], modes: [ssasem.borrow_mode()], result: word_type() };
  let consume: ssasem.Contract = ssasem.Contract { name: "use_word", params: [word_type()], modes: [ssasem.value_mode()], result: int_type() };
  let wrap: ssasem.Contract = ssasem.Contract { name: "wrapper", params: [arr], modes: [ssasem.borrow_mode()], result: int_type() };
@@ -290,9 +290,9 @@ function main(): i32 {
   if (row == 1 && calls != 0) { print("known independent result blocked"); return 78; }
   row = row + 1;
  }
- let words: typeinfo.Type = typeinfo.TypeArray { elem: typeinfo.TypeI32 { width: 64, unsigned: true, is_char: false, polymorphic: false }, view: false };
+ let words: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeI32(typeinfo.TypeI32 { width: 64, unsigned: true, is_char: false, polymorphic: false }), view: false });
  let index: typeinfo.Type = int_type();
- let word: typeinfo.Type = typeinfo.TypeI32 { width: 64, unsigned: true, is_char: false, polymorphic: false };
+ let word: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 64, unsigned: true, is_char: false, polymorphic: false });
  let scan = ssasem.Contract { name: "__count_below_u64", params: [words, word], modes: [ssasem.borrow_mode(), ssasem.value_mode()], result: index };
  let use_index = ssasem.Contract { name: "use_index", params: [index], modes: [ssasem.value_mode()], result: index };
  let wrapped = ssasem.Contract { name: "scan_wrapper", params: [words], modes: [ssasem.borrow_mode()], result: index };
@@ -301,7 +301,7 @@ function main(): i32 {
  let entry = func("scan_entry", [words], [words, index], [block([op(ssasem.param(), 0, [], 0, ""), op(ssasem.call(), 1, [0], 0, "scan_wrapper")], 1)], index, [wrapped]);
  let out = seminline.inline_leaves([kernel, wrapper, entry], ["__count_below_u64", "scan_wrapper", "scan_entry"], [[], [ssasem.borrow_mode()], [ssasem.borrow_mode()]], [false, true, false], [false, true, true], [false, true, false], [false, true, false], [false, true, false], false, false, seminline.own_roots(3));
  for b in out.funcs[2].graph.blocks { for ins in b.insts { if (ins.kind_tag == ssasem.call() && ins.str == "scan_wrapper") { print("copied index blocked"); return 79; } } }
- let bytes: typeinfo.Type = typeinfo.TypeArray { elem: byte_type(), view: false };
+ let bytes: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte_type(), view: false });
  let get_bytes = ssasem.Contract { name: "external_bytes", params: [bytes], modes: [ssasem.borrow_mode()], result: bytes };
  let use_bytes = ssasem.Contract { name: "use_bytes", params: [bytes], modes: [ssasem.borrow_mode()], result: int_type() };
  let wrap_bytes = ssasem.Contract { name: "bytes_wrapper", params: [bytes], modes: [ssasem.borrow_mode()], result: int_type() };
@@ -310,7 +310,7 @@ function main(): i32 {
  let bytes_entry = func("bytes_entry", [bytes], [bytes, int_type()], [block([op(ssasem.param(), 0, [], 0, ""), op(ssasem.call(), 1, [0], 0, "bytes_wrapper")], 1)], int_type(), [wrap_bytes]);
  let bytes_out = seminline.inline_leaves([opaque_bytes, bytes_wrapper, bytes_entry], ["external_bytes", "bytes_wrapper", "bytes_entry"], [[], [ssasem.borrow_mode()], [ssasem.borrow_mode()]], [false, true, false], [false, true, true], [false, true, false], [false, true, false], [false, true, false], false, false, seminline.own_roots(3));
  for b in bytes_out.funcs[2].graph.blocks { for ins in b.insts { if (ins.kind_tag == ssasem.call() && ins.str == "bytes_wrapper") { print("managed bytes blocked"); return 80; } } }
- let loaded: typeinfo.Type = typeinfo.TypeI32 { width: 32, unsigned: true, is_char: false, polymorphic: false };
+ let loaded: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: true, is_char: false, polymorphic: false });
  let load_name: string = ssabytes.word_name(4);
  let load = ssasem.Contract { name: load_name, params: [bytes, int_type()], modes: [ssasem.borrow_mode(), ssasem.value_mode()], result: loaded };
  let use_loaded = ssasem.Contract { name: "use_loaded", params: [loaded], modes: [ssasem.value_mode()], result: int_type() };
@@ -324,8 +324,8 @@ function main(): i32 {
  while (row_load < 6) {
   let owner: typeinfo.Type = bytes;
   let raw_name: string = "__raw_arr_ptr";
-  if (row_load == 2) { owner = typeinfo.TypeString { tag: 0 }; raw_name = "__raw_data"; }
-  if (row_load == 5) { owner = typeinfo.TypeArray { elem: word_type(), view: false }; }
+  if (row_load == 2) { owner = typeinfo.TypeString(typeinfo.TypeString { tag: 0 }); raw_name = "__raw_data"; }
+  if (row_load == 5) { owner = typeinfo.TypeArray(typeinfo.TypeArray { elem: word_type(), view: false }); }
   let mode: i32 = ssasem.borrow_mode();
   let load_ops: ssa.SInst[] = [op(ssasem.param(), 0, [], 0, ""), op(ssasem.call(), 1, [0], 0, raw_name), op(1, 2, [], 0, ""), op(9, 3, [1, 2], 0, "+"), op(ssasem.call(), 4, [3], 0, "__load_i32")];
   let load_types: typeinfo.Type[] = [owner, word_type(), int_type(), word_type(), int_type()];
@@ -359,7 +359,7 @@ function main(): i32 {
  let shadowed_calls: i32 = 0;
  for b in shadowed_out.funcs[2].graph.blocks { for ins in b.insts { if (ins.kind_tag == ssasem.call() && ins.str == "scan_wrapper") { shadowed_calls = shadowed_calls + 1; } } }
  if (shadowed_calls != 1) { print("shadowed builtin escaped"); return 84; }
- let wide: typeinfo.Type = typeinfo.TypeI32 { width: 64, unsigned: true, is_char: false, polymorphic: false };
+ let wide: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 64, unsigned: true, is_char: false, polymorphic: false });
  let wide_get = ssasem.Contract { name: "external_u64", params: [bytes], modes: [ssasem.borrow_mode()], result: wide };
  let shadow_consume = ssasem.Contract { name: "__clz64", params: [wide], modes: [ssasem.value_mode()], result: int_type() };
  let shadow_wrap = ssasem.Contract { name: "shadow_consumer_wrapper", params: [bytes], modes: [ssasem.borrow_mode()], result: int_type() };
@@ -375,7 +375,7 @@ function main(): i32 {
  while (consumer_case < 2) {
   let data = func("copy_value", [wide], [wide, int_type()], [block([op(ssasem.param(), 0, [], 0, ""), op(ssasem.cast(), 1, [0], 0, "")], 1)], int_type(), []);
   if (consumer_case == 1) {
-   let ints = typeinfo.TypeArray { elem: int_type(), view: false };
+   let ints = typeinfo.TypeArray(typeinfo.TypeArray { elem: int_type(), view: false });
    data = func("copy_value", [wide], [wide, ints, int_type(), int_type()], [block([op(ssasem.param(), 0, [], 0, ""), op(ssasem.cast(), 1, [0], 0, ""), op(1, 2, [], 0, ""), op(ssasem.array_get(), 3, [1, 2], 0, "")], 3)], int_type(), []);
   }
   let data_contract = ssasem.Contract { name: "copy_value", params: [wide], modes: [ssasem.value_mode()], result: int_type() };
@@ -390,7 +390,7 @@ function main(): i32 {
  }
  let indirect_case: i32 = 0;
  while (indirect_case < 3) {
-  let environment = typeinfo.TypeArray { elem: int_type(), view: false };
+  let environment = typeinfo.TypeArray(typeinfo.TypeArray { elem: int_type(), view: false });
   let callback_contract = ssasem.Contract { name: "callback_value", params: [environment, bytes], modes: [ssasem.borrow_mode(), ssasem.borrow_mode()], result: wide };
   let callback = func("callback_value", [environment, bytes], [environment, bytes, wide], [block([op(ssasem.param(), 0, [], 0, ""), op(ssasem.param(), 1, [], 1, ""), op(1, 2, [], 7, "")], 2)], wide, []);
   if (indirect_case == 2) {
@@ -410,7 +410,7 @@ function main(): i32 {
  }
  let dependency_case: i32 = 1;
  while (dependency_case < 2) {
-  let values = typeinfo.TypeArray { elem: wide, view: false };
+  let values = typeinfo.TypeArray(typeinfo.TypeArray { elem: wide, view: false });
   let get_contract = ssasem.Contract { name: "external_values", params: [bytes], modes: [ssasem.borrow_mode()], result: values };
   let external = func("external_values", [], [], [], values, []);
   let select_contract = ssasem.Contract { name: "select_value", params: [values], modes: [ssasem.borrow_mode()], result: wide };
@@ -484,9 +484,9 @@ function word_flow_probe_block(id: i32, preds: i32[], insts: ssa.SInst[], term: 
   return ssa.SBlock { id: id, preds: preds, insts: insts, term: term };
 }
 function word_flow_probe_func(blocks: ssa.SBlock[]): ssasem.Func {
-  let word: typeinfo.Type = typeinfo.TypeI32 { width: typeinfo.width_ptr(), unsigned: true, is_char: false, polymorphic: false };
-  let byte: typeinfo.Type = typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false };
-  let bytes: typeinfo.Type = typeinfo.TypeArray { elem: byte, view: false };
+  let word: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: typeinfo.width_ptr(), unsigned: true, is_char: false, polymorphic: false });
+  let byte: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false });
+  let bytes: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte, view: false });
   return ssasem.Func { graph: ssa.SFunc { name: "word_flow", nparams: 1, nvals: 10, entry: 0, takes_env: false, blocks: blocks }, values: [bytes, word, word, word, word, word, word, word, word, word], params: [bytes], result: word, records: semrecords.no_records(), enums: [], calls: [], envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], source_positions: sourcepos.no_source(), shape_slot: false, schema_checked: false };
 }
 pub function test_word_flow_checks(): i32 {

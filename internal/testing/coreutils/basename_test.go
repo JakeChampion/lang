@@ -158,3 +158,13 @@ func TestBasenameHelpVersion(t *testing.T) {
 	requireVersion(t, "basename", []string{"--vers"}, 0)
 	requireVersion(t, "basename", []string{"--version", "a"}, 0)
 }
+
+func TestBasenameLibtoolOptionError(t *testing.T) {
+	inv := invocation{args: []string{"--unknown"}}
+	name := "/tmp/build/.libs/lt-renamed"
+	ref := inv.run(t, referenceBin(t, "basename"), name)
+	got := inv.run(t, fernBin(t, "basename"), name)
+	if got.how() != ref.how() || string(got.stderr) != string(ref.stderr) || string(got.stdout) != string(ref.stdout) {
+		t.Fatalf("GNU (%s): %q %q\nFern (%s): %q %q", ref.how(), ref.stdout, ref.stderr, got.how(), got.stdout, got.stderr)
+	}
+}

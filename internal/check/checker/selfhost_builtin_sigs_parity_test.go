@@ -29,12 +29,12 @@ func TestSelfHostBuiltinSigsMatch(t *testing.T) {
 	sort.Strings(missing)
 	sort.Strings(extra)
 	if len(missing) > 0 {
-		t.Errorf("%d native builtin signature(s) compiler/builtinsigs.fern's builtin_sigs() "+
-			"lacks or spells differently; the rows native renders are:\n        \"%s\",",
-			len(missing), strings.Join(missing, "\",\n        \""))
+		t.Errorf("%d native builtin signature(s) compiler/builtinsigs.fern's BUILTIN_SIGS "+
+			"lacks or spells differently; the rows native renders are:\n  %s,",
+			len(missing), strings.Join(missing, ",\n  "))
 	}
 	if len(extra) > 0 {
-		t.Errorf("%d builtin_sigs() row(s) for a name native does not register: %s",
+		t.Errorf("%d BUILTIN_SIGS row(s) for a name native does not register: %s",
 			len(extra), strings.Join(extra, "; "))
 	}
 }
@@ -62,7 +62,7 @@ func nativeBuiltinSigRows(t *testing.T) map[string]string {
 		for _, p := range sig.Params {
 			ps = append(ps, sigSpelling(p))
 		}
-		out[name] = name + "(" + strings.Join(ps, ", ") + "): " + sigSpelling(sig.Result)
+		out[name] = builtinSigRow(name, ps, sigSpelling(sig.Result))
 	}
 	return out
 }
@@ -108,13 +108,25 @@ func sigSpelling(t ast.Type) string {
 	return t.String()
 }
 
+// builtinSigRow spells a row of BUILTIN_SIGS as compiler/builtinsigs.fern writes it.
+func builtinSigRow(name string, params []string, result string) string {
+	quoted := make([]string, len(params))
+	for i, p := range params {
+		quoted[i] = `"` + p + `"`
+	}
+	return `BuiltinSig { name: "` + name + `", params: [` + strings.Join(quoted, ", ") + `], result: "` + result + `" }`
+}
+
 var (
 	selfHostBuiltinSigsRE = regexp.MustCompile(
-		`(?s)function builtin_sigs\(\): string\[\] \{\s*return \[(.*?)\n\s*\];`)
-	sigRowRE = regexp.MustCompile(`"([^"]*)"`)
+		`(?s)const BUILTIN_SIGS: BuiltinSig\[\] = \[\n(.*?)\n\];`)
+	sigRowRE   = regexp.MustCompile(`BuiltinSig \{ name: "([^"]*)", params: \[(.*?)\], result: "([^"]*)" \}`)
+	sigParamRE = regexp.MustCompile(`"([^"]*)"`)
 )
 
-func selfHostBuiltinSigRows(t *testing.T) map[string]string {
+// selfHostBuiltinSigList reads BUILTIN_SIGS in source order: the names, and
+// each row as builtinSigRow spells it.
+func selfHostBuiltinSigList(t *testing.T) (names, rows []string) {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "..", "..", "compiler", "builtinsigs.fern"))
 	if err != nil {
@@ -122,42 +134,45 @@ func selfHostBuiltinSigRows(t *testing.T) map[string]string {
 	}
 	m := selfHostBuiltinSigsRE.FindStringSubmatch(string(b))
 	if m == nil {
-		t.Fatal("cannot find builtin_sigs() in compiler/builtinsigs.fern — " +
+		t.Fatal("cannot find BUILTIN_SIGS in compiler/builtinsigs.fern — " +
 			"the pattern no longer matches, so this test proves nothing")
 	}
-	out := map[string]string{}
-	for _, q := range sigRowRE.FindAllStringSubmatch(m[1], -1) {
-		row := q[1]
-		out[row[:strings.Index(row, "(")]] = row
+	lines := strings.Split(m[1], "\n")
+	for _, line := range lines {
+		q := sigRowRE.FindStringSubmatch(line)
+		if q == nil {
+			t.Fatalf("BUILTIN_SIGS row %q does not match the row pattern", line)
+		}
+		var ps []string
+		for _, p := range sigParamRE.FindAllStringSubmatch(q[2], -1) {
+			ps = append(ps, p[1])
+		}
+		names = append(names, q[1])
+		rows = append(rows, builtinSigRow(q[1], ps, q[3]))
 	}
-	if len(out) == 0 {
-		t.Fatal("builtin_sigs() parsed to an empty list — this test would fail on everything")
+	if len(rows) < 100 {
+		t.Fatalf("BUILTIN_SIGS parsed to %d rows; the pattern no longer matches", len(rows))
+	}
+	return names, rows
+}
+
+func selfHostBuiltinSigRows(t *testing.T) map[string]string {
+	t.Helper()
+	names, rows := selfHostBuiltinSigList(t)
+	out := map[string]string{}
+	for i, name := range names {
+		out[name] = rows[i]
 	}
 	return out
 }
 
-// builtin_row binary-searches the rows for a name followed by "(", so the
-// table must stay in byte order; a row out of place hides every neighbour the
-// search steps over.
+// builtin_index binary-searches the rows by name, so the table must stay in
+// byte order. A row out of place hides every neighbour the search steps over.
 func TestSelfHostBuiltinSigsSorted(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "compiler", "builtinsigs.fern"))
-	if err != nil {
-		t.Fatalf("read self-host builtinsigs.fern: %v", err)
-	}
-	m := selfHostBuiltinSigsRE.FindStringSubmatch(string(b))
-	if m == nil {
-		t.Fatal("cannot find builtin_sigs() in compiler/builtinsigs.fern")
-	}
-	var rows []string
-	for _, q := range sigRowRE.FindAllStringSubmatch(m[1], -1) {
-		rows = append(rows, q[1])
-	}
-	if len(rows) < 100 {
-		t.Fatalf("builtin_sigs() parsed to %d rows; the pattern no longer matches", len(rows))
-	}
-	for i := 1; i < len(rows); i++ {
-		if rows[i-1] >= rows[i] {
-			t.Errorf("builtin_sigs() row %q sorts before its predecessor %q; builtin_row's binary search needs byte order", rows[i], rows[i-1])
+	names, _ := selfHostBuiltinSigList(t)
+	for i := 1; i < len(names); i++ {
+		if names[i-1] >= names[i] {
+			t.Errorf("BUILTIN_SIGS row %q sorts before its predecessor %q; builtin_index's binary search needs byte order", names[i], names[i-1])
 		}
 	}
 }

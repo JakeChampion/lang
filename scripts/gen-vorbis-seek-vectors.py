@@ -18,8 +18,8 @@ def pack(data):
     return base64.b64encode(zlib.compress(data, 9)).decode()
 
 
-def stream(serial, empty=False, setup_pad=False, audio_pad=False, interleaved=False):
-    packets = PACKET['floor0_packets'](8, 1, 1, 0)
+def stream(serial, empty=False, setup_pad=False, audio_pad=False, interleaved=False, amplitude_bits=8):
+    packets = PACKET['floor0_packets'](amplitude_bits, 1, 1, 0)
     ident, comment, setup = packets[:3]
     complete, page = FILE['complete'], FILE['page']
     encoded = complete(serial, 0, 0, 2, [ident])
@@ -61,6 +61,8 @@ def main():
         ('leading-empty-link', stream(201, empty=True) + stream(202)),
         ('trailing-empty-link', stream(203) + stream(204, empty=True)),
         ('adjacent-empty-links', stream(205, empty=True) + stream(206, empty=True) + stream(207)),
+        ('interior-empty-links', stream(211) + stream(212, empty=True) +
+         stream(213, empty=True) + stream(214, amplitude_bits=5)),
         ('continued-setup', stream(208, setup_pad=True)),
         ('continued-audio', stream(209, audio_pad=True)),
         ('interleaved-audio', stream(210, audio_pad=True, interleaved=True))]

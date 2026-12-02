@@ -698,14 +698,23 @@ function arr_len(a: VArr): i32 {
 }
 
 function arr_at(a: VArr, i: i32): Value {
+  return coerce_scalar(arr_raw_at(a, i), a.elem_code, a.elem);
+}
+
+// arr_at for a caller that has the functions of the module.
+function arr_at_in(a: VArr, i: i32, funcs: Funcs): Value {
+  return coerce_declared(arr_raw_at(a, i), a.elem_code, a.elem, funcs);
+}
+
+function arr_raw_at(a: VArr, i: i32): Value {
   let st = interpheap.get(a.store).words;
   if (st.len() == 0) {
     if (a.packed) {
-      return coerce_scalar(v_int(a.bytes[i] as i32), a.elem_code, a.elem);
+      return v_int(a.bytes[i] as i32);
     }
-    return coerce_scalar(a.items[i], a.elem_code, a.elem);
+    return a.items[i];
   }
-  return coerce_scalar(v_int(st[1 + a.offset + i] as i32), a.elem_code, a.elem);
+  return v_int(st[1 + a.offset + i] as i32);
 }
 
 // The elements of an array the caller hands over, moved out when nothing
@@ -1202,10 +1211,14 @@ pub struct CallParams { names: string[], types: string[], codes: i32[], result_c
 // `plain` is true for a function with no receiver whose name no builtin takes.
 // `moves` holds the last-use keys of each declaration (`checker.last_use_keys`).
 // `types` holds the parsed type spellings of the declarations.
-pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], moves: interpheap.MoveKeys[], types: TypeTable, ret_instances: RetInstance[][] }
+// `method_results` holds the result type of each generic method for each receiver spelling in `types`.
+pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], moves: interpheap.MoveKeys[], types: TypeTable, ret_instances: RetInstance[][], method_results: MethodResult[][] }
 
 // The result type of a generic function for one list of bound type arguments.
 struct RetInstance { type_args: string[], ret: string }
+
+// The result type of a method for the receiver spelling at `spelling` in the TypeTable.
+struct MethodResult { spelling: i32, ret: string }
 
 // The type spellings that the functions and the struct fields of a module
 // write, each parsed one time. `bound` has the result of bound_type_spelling for a frame that binds
@@ -1280,12 +1293,14 @@ function (t: TypeTable) ref_of(spelling: string): parser.TypeRef {
   return if (i >= 0) { t.refs[i] } else { parser.parse_type_ref(spelling) };
 }
 
-// A plain name needs no entry: no reader parses it.
+// A plain name needs no entry: no reader parses it. An array spelling also
+// adds the spelling of its element, which an index read coerces to.
 function with_spelling(own acc: util.NameIndex, spelling: string): util.NameIndex {
   if (spelling.len() == 0 || parser.plain_type_spelling(spelling) || acc.has(spelling)) {
     return acc;
   }
-  return util.grown(acc, spelling);
+  let grown = util.grown(acc, spelling);
+  return if (spelling.ends_with("[]")) { with_spelling(grown, parser.elem_spelling(spelling)) } else { grown };
 }
 
 // The type spellings of a module, and each call of a named function that
@@ -1541,8 +1556,37 @@ function funcs_of(decls: ast.FuncDecl[], keys: util.NameIndex[], structs: ast.St
   for fd in decls {
     no_results = no_results.append([]);
   }
-  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves, types: type_table(index, runtime_names), ret_instances: no_results };
-  return derived_types(Funcs { ...funcs, ret_instances: ret_instances_of(funcs, spellings.calls) }, spellings.seeds, structs);
+  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves, types: type_table(index, runtime_names), ret_instances: no_results, method_results: [] };
+  funcs = derived_types(Funcs { ...funcs, ret_instances: ret_instances_of(funcs, spellings.calls) }, spellings.seeds, structs);
+  return Funcs { ...funcs, method_results: method_results_of(decls, receiver_refs, funcs.types) };
+}
+
+// The matched_method_result of each method with a generic receiver, for each
+// spelling of the table. A spelling with no entry does not match.
+function method_results_of(decls: ast.FuncDecl[], receiver_refs: parser.TypeRef[], types: TypeTable): MethodResult[][] {
+  let out: MethodResult[][] = [];
+  for at in 0..decls.len() {
+    let list: MethodResult[] = [];
+    let d = receiver_refs[at];
+    if (d.args.len() > 0) {
+      for i in 0..types.index.names.len() {
+        if let Some(rt) = matched_method_result(decls[at], d, types.index.names[i], types) {
+          list = list.append(MethodResult { spelling: i, ret: rt });
+        }
+      }
+    }
+    out = out.append(list);
+  }
+  return out;
+}
+
+function found_method_result(list: MethodResult[], spelling: i32): Option[string] {
+  for r in list {
+    if (r.spelling == spelling) {
+      return Some(r.ret);
+    }
+  }
+  return None;
 }
 
 // The result type of each generic call in `calls` whose type arguments are
@@ -1766,11 +1810,13 @@ function (e: Env) static_type_of(x: ast.Expr): string {
 function method_ret_type(funcs: Funcs, recv_ty: string, name: string): string {
   let found = "";
   let seen = false;
+  let spelling = funcs.types.index.find(recv_ty);
   let at = funcs.first_named(name);
   while (at >= 0) {
     let fd = funcs.decls[at];
     if (fd.name == name) {
-      if let Some(rt) = matched_method_result(fd, funcs.receiver_refs[at], recv_ty, funcs.types) {
+      let result = if (spelling >= 0 && funcs.receiver_refs[at].args.len() > 0) { found_method_result(funcs.method_results[at], spelling) } else { matched_method_result(fd, funcs.receiver_refs[at], recv_ty, funcs.types) };
+      if let Some(rt) = result {
         if (seen && rt != found) {
           return "";
         }
@@ -7080,7 +7126,7 @@ function eval_expr_index(x: ast.ExprIndex, own env: Env): ExprResult {
       if (i < 0) {
         return with_env(index_abort(aborts.arr_oob(), value_text(iv), arr_len(arr)), env);
       }
-      return with_env(arr_at(arr, i), env);
+      return with_env(arr_at_in(arr, i, env.funcs), env);
     },
     VString(s) => {
       let si = index_in(iv, s.v.len());
@@ -7550,13 +7596,13 @@ function call_closure_mode(heap: interpheap.Heap, cv: Value, args: Value[], func
       return VControl(VControl { box: leading.ret, sig: leading.sig });
     }
     let tail = eval_stmt(fv.body[fv.body.len() - 1], leading.env);
-    return coerce_int_width(tail.ret, fv.ret_type);
+    return coerce_declared(tail.ret, ast.scalar_code(fv.ret_type), fv.ret_type, funcs);
   }
   let step = call_block(heap, fv.body, unsafe { share_unchecked(env) }, []);
   if (step.sig != 1) {
     return v_void();
   }
-  return coerce_int_width(unwrap_try(step.ret), fv.ret_type);
+  return coerce_declared(unwrap_try(step.ret), ast.scalar_code(fv.ret_type), fv.ret_type, funcs);
 }
 
 function assoc_index(funcs: Funcs, type_name: string, name: string): i32 {
@@ -11726,13 +11772,13 @@ function bind_element(env: Env, f: ast.StmtFor, elem: Value, elem_ty: string): E
 }
 
 function eval_iterator_for(f: ast.StmtFor, iv: Value, own env: Env): StepResult {
-  let held: ast.Expr = ast.ExprIdent { name: "$for_subject", line: 0, col: 0, ty: "", builtin: false };
+  let held: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "$for_subject", line: 0, col: 0, ty: "", builtin: false });
   let subject: ast.Expr = held;
   if (!receiver_has_method(env.funcs, iv, "next")) {
     if (!receiver_has_method(env.funcs, iv, "iter")) {
       return step_stop(env, v_err("for-in iter is not iterable"));
     }
-    subject = ast.ExprCall { callee: ast.ExprFieldAccess { obj: held, field: "iter", line: 0, col: 0, ty: "", const_read: false, display: false }, args: [], line: 0, col: 0, type_args: [], ty: "" };
+    subject = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: held, field: "iter", line: 0, col: 0, ty: "", const_read: false, display: false }), args: [], line: 0, col: 0, type_args: [], ty: "" });
   }
   let base = env.depth;
   let step = eval_stmt(parser.iterator_loop(f, subject, 0), unsafe { share_unchecked(scope_env(env, true).bind("$for_subject", iv)) });

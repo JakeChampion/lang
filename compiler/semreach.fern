@@ -283,7 +283,7 @@ function held_types(u: Universe, key: string): typeinfo.Type[] {
   if (e >= 0) {
     for v in u.enums[e].variants {
       if (u.enums[e].layout == semrecords.layout_member()) {
-        out = out.append(typeinfo.TypeStruct { name: v.name, args: [] });
+        out = out.append(typeinfo.TypeStruct(typeinfo.TypeStruct { name: v.name, args: [] }));
       }
       for fl in v.fields {
         out = out.append(fl.ty);

@@ -24,26 +24,26 @@ function retained_type(t: typeinfo.Type): typeinfo.Type {
       for arg in u.args {
         let kept = retained_type(arg);
         if let typeinfo.TypeUnbound(_) = arg {
-          kept = typeinfo.TypeStruct { name: "$unbound", args: [] };
+          kept = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "$unbound", args: [] });
         }
         args = args.append(kept);
       }
-      return typeinfo.TypeUnion { ...u, args: args };
+      return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: args });
     },
     typeinfo.TypeStruct(s) => {
-      return typeinfo.TypeStruct { ...s, args: retained_types(s.args) };
+      return typeinfo.TypeStruct(typeinfo.TypeStruct { ...s, args: retained_types(s.args) });
     },
     typeinfo.TypeArray(a) => {
-      return typeinfo.TypeArray { ...a, elem: retained_type(a.elem) };
+      return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: retained_type(a.elem) });
     },
     typeinfo.TypeTuple(p) => {
-      return typeinfo.TypeTuple { elements: retained_types(p.elements) };
+      return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: retained_types(p.elements) });
     },
     typeinfo.TypeMap(m) => {
-      return typeinfo.TypeMap { key: retained_type(m.key), value: retained_type(m.value) };
+      return typeinfo.TypeMap(typeinfo.TypeMap { key: retained_type(m.key), value: retained_type(m.value) });
     },
     typeinfo.TypeFunc(f) => {
-      return typeinfo.TypeFunc { ...f, param_types: retained_types(f.param_types), ret_type: retained_type(f.ret_type) };
+      return typeinfo.TypeFunc(typeinfo.TypeFunc { ...f, param_types: retained_types(f.param_types), ret_type: retained_type(f.ret_type) });
     },
     _ => {
       return t;
