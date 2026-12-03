@@ -216,6 +216,8 @@ func rgCases(dir string) []rgCase {
 		// Color.
 		"--color always foo a.txt",
 		"--color=always -n -H foo a.txt",
+		"--color=always --hyperlink-format=file --path-separator | -H foo ./a.txt",
+		"--path-separator | --heading -C1 foo ./a.txt",
 		"-j1 --color always -n -C1 foo a.txt crlf.txt",
 		"--color always -o -n foo a.txt",
 		"-j1 --color always -c foo a.txt crlf.txt",

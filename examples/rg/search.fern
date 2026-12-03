@@ -168,7 +168,7 @@ function line_terminator(p: Printer): string {
 }
 
 // `name` with each `/` replaced with the path separator.
-function display(p: Printer, name: string): string {
+pub function display_path(p: Printer, name: string): string {
   if (p.separator == "" || p.separator == "/") {
     return name;
   }
@@ -178,10 +178,10 @@ function display(p: Printer, name: string): string {
 function push_colored_path(p: Printer, h: usize, name: string): void {
   if (p.color) {
     buf_push(h, p.path_color);
-    buf_push(h, display(p, name));
+    buf_push(h, name);
     buf_push(h, RESET);
   } else {
-    buf_push(h, display(p, name));
+    buf_push(h, name);
   }
 }
 
@@ -192,6 +192,10 @@ function links(p: Printer): boolean {
 
 // A file name on its own, in a link to the file when the output has links.
 pub function push_path(p: Printer, h: usize, name: string): void {
+  push_display_path(p, h, display_path(p, name));
+}
+
+function push_display_path(p: Printer, h: usize, name: string): void {
   if (!links(p)) {
     push_colored_path(p, h, name);
     return;
@@ -203,7 +207,7 @@ pub function push_path(p: Printer, h: usize, name: string): void {
 
 // A file name and the byte after it: the terminator, or `sep`.
 function push_name_field(p: Printer, h: usize, name: string, sep: string): void {
-  push_path(p, h, name);
+  push_display_path(p, h, name);
   buf_push(h, if (p.terminator != "") { p.terminator } else { sep });
 }
 
@@ -1008,7 +1012,7 @@ function scan(text: string, src: Source, keep: i32, p: Printer, re: matcher.Matc
 
 function binary_message(p: Printer, h: usize, name: string, s: Scan): void {
   if (p.show_name) {
-    push_path(p, h, name);
+    push_display_path(p, h, name);
     buf_push(h, ": ");
   }
   let at = s.offset.to_string();
@@ -1126,7 +1130,7 @@ function push_first(p: Printer, h: usize, name: string, g: Group): void {
     buf_push(h, file_separator(p));
   }
   if (p.heading && p.show_name) {
-    push_path(p, h, name);
+    push_display_path(p, h, name);
     buf_push(h, line_terminator(p));
   }
 }
@@ -1898,7 +1902,7 @@ function summary(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usiz
   if (!listed(p, found)) {
     return Outcome { ...outcome(false, written, c.upto), binary_at: c.offset, stats: stats };
   }
-  push_summary(p, h, name, c);
+  push_summary(p, h, display_path(p, name), c);
   return Outcome { ...outcome(found || p.mode == flags.Without, true, c.upto), binary_at: c.offset, stats: stats };
 }
 
@@ -1913,7 +1917,7 @@ function listed(p: Printer, found: boolean): boolean {
 // The line of a file for -c, --count-matches, -l or --files-without-match.
 function push_summary(p: Printer, h: usize, name: string, c: Counted): void {
   if (p.mode == flags.Without || p.mode == flags.Files) {
-    push_path(p, h, name);
+    push_display_path(p, h, name);
     buf_push(h, line_terminator(p));
     return;
   }
@@ -1924,7 +1928,8 @@ function push_summary(p: Printer, h: usize, name: string, c: Counted): void {
 }
 
 // The search of the lines of a file, with or without -U.
-function search_any(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usize, written: boolean): Outcome {
+function search_any(p: Printer, re: matcher.Matcher, s: Scan, path: string, h: usize, written: boolean): Outcome {
+  let name = if (p.show_name && !p.json) { display_path(p, path) } else { path };
   if (!p.multiline) {
     return search_lines(p, re, s, name, h, written);
   }
