@@ -290,11 +290,11 @@ function is_blank(b: i32): boolean {
 
 function parse_padding(v: string): i64 {
   let parsed = read_signed(v, 0);
-  if (parsed.1 != v.len() || parsed.0 == 0 as i64) {
+  if (parsed.end != v.len() || parsed.value == 0 as i64) {
     gnu.error("invalid padding value " + diagnostic.quote(v));
     exit(1);
   }
-  return parsed.0;
+  return parsed.value;
 }
 
 function parse_header(v: string): u64 {
@@ -398,8 +398,8 @@ function parse_directive(s: string, from: i32): (Fmt, i32) {
     i += 1;
   }
   let w = read_signed(s, i);
-  let width = w.0;
-  i = w.1;
+  let width = w.value;
+  i = w.end;
   if (i >= s.len()) {
     gnu.error("format " + diagnostic.quote(s) + " ends in %");
     exit(1);
@@ -417,48 +417,42 @@ function parse_directive(s: string, from: i32): (Fmt, i32) {
   return (Fmt { prefix: "", suffix: "", width: width, prec: prec, zero: zero, left: width < 0, group: group, given: true }, i + 1);
 }
 
-function read_signed(v: string, from: i32): (i64, i32) {
+struct SignedField { value: i64, end: i32, overflow: boolean }
+
+function read_signed(v: string, from: i32): SignedField {
   let i = from;
   while (i < v.len() && gnu.is_blank(v[i] as i32)) {
     i += 1;
   }
-  let sign = 1 as i64;
+  let start = i;
   if (i < v.len() && (v[i] as i32 == 45 || v[i] as i32 == 43)) {
-    if (v[i] as i32 == 45) {
-      sign = -(1 as i64);
-    }
     i += 1;
   }
   let digits = i;
-  let width = 0 as i64;
   while (i < v.len() && is_digit(v[i] as i32)) {
-    let digit = (v[i] as i32 - 48) as i64;
-    width = width.saturating_mul(10 as i64).saturating_add(sign * digit);
     i += 1;
   }
-  return (width, if (i == digits) { from } else { i });
+  if (i == digits) {
+    return SignedField { value: 0 as i64, end: from, overflow: false };
+  }
+  match (i64.parse_i64(slice_unchecked(v, start, i))) {
+    Ok(n) => {
+      return SignedField { value: n, end: i, overflow: false };
+    },
+    Err(_) => {
+      let limit = if (v[start] as i32 == 45) { i64.MIN } else { i64.MAX };
+      return SignedField { value: limit, end: i, overflow: true };
+    }
+  }
 }
 
 function read_precision(s: string, from: i32): (i64, i32) {
-  let i = from;
-  if (i >= s.len()) {
-    return (-1i64, from - 1);
-  }
-  if (s[i] as i32 == 102) {
-    return (0 as i64, i);
-  }
-  if (!is_digit(s[i] as i32)) {
+  let n = read_signed(s, from);
+  if (n.overflow || n.value < 0 || from < s.len() && (is_blank(s[from] as i32) || s[from] as i32 == 43)) {
     gnu.error("invalid precision in format " + diagnostic.quote(s));
     exit(1);
   }
-  let acc = 0 as i64;
-  while (i < s.len() && is_digit(s[i] as i32)) {
-    if (acc <= 1000000000000000000 as i64) {
-      acc = acc * (10 as i64) + (s[i] as i32 - 48) as i64;
-    }
-    i += 1;
-  }
-  return (acc, i);
+  return (n.value, n.end);
 }
 
 struct Num { val: ld.LD, prec: i32, loss: boolean, err: string, ok: boolean }
