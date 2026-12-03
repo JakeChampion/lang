@@ -214,17 +214,21 @@ pub function niche(f: ssasem.Func): Niched {
   let changed = false;
   for b in 0..blocks.len() {
     let insts = blocks[b].insts;
+    let rewritten = false;
     for i in 0..insts.len() {
       let ins = insts[i];
       if (ins.kind_tag == ssasem.variant_new() && ins.str == "Some" && ins.args.len() == 1 && ins.result >= 0 && ssasem.niche_option(f, f.values[ins.result])) {
         insts = insts.with(i, ssa.SInst { ...ins, kind_tag: ssasem.variant_up(), imm: 0 });
-        changed = true;
+        rewritten = true;
       } else if (ins.kind_tag == ssasem.variant_get() && ins.str == "Some" && ins.args.len() == 1 && ins.args[0] >= 0 && ssasem.niche_option(f, f.values[ins.args[0]])) {
         insts = insts.with(i, ssa.SInst { ...ins, kind_tag: ssasem.variant_as(), imm: 0 });
-        changed = true;
+        rewritten = true;
       }
     }
-    blocks = blocks.with(b, ssa.SBlock { ...blocks[b], insts: insts });
+    if (rewritten) {
+      blocks = blocks.with(b, ssa.SBlock { ...blocks[b], insts: insts });
+      changed = true;
+    }
   }
   if (!changed) {
     return Niched { f: f, changed: false };
