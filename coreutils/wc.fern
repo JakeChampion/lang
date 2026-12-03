@@ -104,7 +104,9 @@ function show_count(s: Show): i32 {
   return n;
 }
 
-struct Scan { in_word: boolean, linepos: i64, tail: u8[], widths: u8[], widths_loaded: boolean, spaces: u8[], spaces_loaded: boolean }
+struct WideTables { widths: u8[], widths_loaded: boolean, spaces: u8[], spaces_loaded: boolean }
+
+struct Scan { in_word: boolean, linepos: i64, tail: u8[], tables: WideTables }
 
 function other_table(): u8[] {
   let t = __alloc_u8(256);
@@ -155,7 +157,7 @@ function count_words(c: Counts, st: Scan, s: u8[], space: u8[]): (Counts, Scan) 
 }
 
 // GNU wc excludes encoding errors from both characters and display columns.
-function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: boolean, multibyte: boolean, words: boolean, gnu_spaces: boolean): (Counts, Scan) {
+function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: boolean, multibyte: boolean, words: boolean, gnu_spaces: boolean, cache: Cell[WideTables]): (Counts, Scan) {
   let bytes = if (st.tail.len() == 0) { chunk } else { st.tail.concat(chunk) };
   let text = unsafe { string_from_bytes_unchecked(bytes) };
   let in_word = st.in_word;
@@ -184,17 +186,21 @@ function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: boole
       if let Some(pair) = utf8.decode_at(text, at) {
         chars += 1i64;
         if (columns) {
-          if (!st.widths_loaded) {
-            st = Scan { ...st, widths: locale.glibc_widths(), widths_loaded: true };
+          if (!st.tables.widths_loaded) {
+            let tables = WideTables { ...st.tables, widths: locale.glibc_widths(), widths_loaded: true };
+            cache.set(tables);
+            st = Scan { ...st, tables: tables };
           }
-          pos += locale.glibc_width(st.widths, pair.0) as i64;
+          pos += locale.glibc_width(st.tables.widths, pair.0) as i64;
         }
         if (words) {
-          if (!st.spaces_loaded) {
-            st = Scan { ...st, spaces: locale.glibc_spaces(), spaces_loaded: true };
+          if (!st.tables.spaces_loaded) {
+            let tables = WideTables { ...st.tables, spaces: locale.glibc_spaces(), spaces_loaded: true };
+            cache.set(tables);
+            st = Scan { ...st, tables: tables };
           }
           let cp = pair.0;
-          separator = locale.glibc_class_member(st.spaces, cp) || gnu_spaces && (cp == 160 || cp == 0x2007 || cp == 0x202f || cp == 0x2060);
+          separator = locale.glibc_class_member(st.tables.spaces, cp) || gnu_spaces && (cp == 160 || cp == 0x2007 || cp == 0x202f || cp == 0x2060);
         }
         size = pair.1;
       } else if (b >= 194 && b <= 244 && bytes.len() - at < 4) {
@@ -238,7 +244,7 @@ function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: boole
   return (Counts { ...c, words: completed, chars: chars, lines: lines, maxlen: maxlen }, Scan { ...st, in_word: in_word, linepos: pos, tail: tail });
 }
 
-struct ScanSettings { show: Show, multibyte: boolean, wide_words: boolean, gnu_spaces: boolean, space: u8[], other: u8[], word_stops: u8[] }
+struct ScanSettings { show: Show, multibyte: boolean, wide_words: boolean, gnu_spaces: boolean, space: u8[], other: u8[], word_stops: u8[], wide_tables: Cell[WideTables] }
 
 function scan_settings(show: Show): ScanSettings {
   let multibyte = (show.chars || (show.maxlen || show.words) && target_os() == "linux") && locale.utf8();
@@ -262,13 +268,13 @@ function scan_settings(show: Show): ScanSettings {
     }
   }
   let word_stops = if (wide_words) { other.with(32, 1u8) } else { other };
-  return ScanSettings { show: show, multibyte: multibyte, wide_words: wide_words, gnu_spaces: gnu_spaces, space: space, other: other, word_stops: word_stops };
+  return ScanSettings { show: show, multibyte: multibyte, wide_words: wide_words, gnu_spaces: gnu_spaces, space: space, other: other, word_stops: word_stops, wide_tables: cell_new(WideTables { widths: [], widths_loaded: false, spaces: [], spaces_loaded: false }) };
 }
 
 function count_stream(r: Reader, cfg: ScanSettings): (Counts, Option[IoError]) {
   let show = cfg.show;
   let c = zero_counts();
-  let st = Scan { in_word: false, linepos: 0i64, tail: [], widths: [], widths_loaded: false, spaces: [], spaces_loaded: false };
+  let st = Scan { in_word: false, linepos: 0i64, tail: [], tables: cfg.wide_tables.get() };
   while (true) {
     match (r.read_chunk_bytes(read_size())) {
       Ok(chunk) => {
@@ -285,7 +291,7 @@ function count_stream(r: Reader, cfg: ScanSettings): (Counts, Option[IoError]) {
         let decode_words = cfg.wide_words && (st.tail.len() > 0 || __ascii_run(unsafe { string_from_bytes_unchecked(chunk) }, 0) < chunk.len());
         if (show.maxlen || cfg.multibyte && (show.chars || decode_words)) {
           let stops = if (decode_words) { cfg.word_stops } else { cfg.other };
-          let (counts, state) = scan_text(c, st, chunk, stops, show.maxlen, cfg.multibyte, decode_words, cfg.gnu_spaces);
+          let (counts, state) = scan_text(c, st, chunk, stops, show.maxlen, cfg.multibyte, decode_words, cfg.gnu_spaces, cfg.wide_tables);
           c = counts;
           st = state;
         } else if (show.chars) {
