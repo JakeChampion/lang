@@ -131,6 +131,8 @@ function table_page(name: string): string {
     "866" | "cp866" | "csibm866" | "ibm866" => "ibm866",
     "cskoi8r" | "koi8-r" | "koi8r" => "koi8-r",
     "koi8-u" | "koi8u" => "koi8-u",
+    "874" | "cp874" | "ibm874" | "windows-874" => "windows-874",
+    "tis-620" | "tis620" | "tis620-0" | "tis620.2529-1" | "tis620.2533-0" | "iso-ir-166" => "tis-620",
     "cp1250" | "windows-1250" | "ms-ee" => "windows-1250",
     "cp1251" | "windows-1251" | "ms-cyrl" => "windows-1251",
     "cp1252" | "windows-1252" | "ms-ansi" => "windows-1252",
@@ -163,7 +165,7 @@ function high_bytes(page: string): i32[] {
   let key = match (page) {
     "mac-uk" | "cp10007" => "x-mac-cyrillic",
     "iso-8859-9" => "windows-1254",
-    "iso-8859-11" => "windows-874",
+    "iso-8859-11" | "tis-620" => "windows-874",
     _ => page,
   };
   let table = charset.decoder(key).table;
@@ -182,6 +184,11 @@ function high_bytes(page: string): i32[] {
   if (page == "iso-8859-9" || page == "iso-8859-11") {
     for i in 0..32 {
       table = table.with(i, i + 128);
+    }
+  } else if (page == "tis-620") {
+    // TIS-620 reserves the C1 range and has no nonbreaking space.
+    for i in 0..33 {
+      table = table.with(i, -1);
     }
   } else if (page.starts_with("windows-")) {
     // The web decoder preserves unmapped C1 bytes. Git rejects them.
