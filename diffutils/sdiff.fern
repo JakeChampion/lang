@@ -639,24 +639,15 @@ function forked_commands(cfg: Cfg, argv: string[]): (u8[], i32) {
     exit(EXIT_TROUBLE);
   }
   p.w.close();
-  let h = buf_new(65536);
-  while (true) {
-    match (p.r.read_chunk_bytes(65536)) {
-      Ok(chunk) => {
-        if (chunk.len() == 0) {
-          break;
-        }
-        buf_push_bytes_range(h, chunk, 0, chunk.len());
-      },
-      Err(e) => {
-        gnu.error("read failed: " + gnu.io_error_text(e));
-        exit(EXIT_TROUBLE);
-      }
-    }
-  }
+  let bytes = match (diff.read_stream(p.r, 0i64)) {
+    Ok(data) => data,
+    Err(e) => {
+      gnu.error("read failed: " + gnu.io_error_text(e));
+      exit(EXIT_TROUBLE);
+      return (__alloc_u8(0), 0);
+    },
+  };
   p.r.close();
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
   return (bytes, proc_waitpid_status(pid));
 }
 
