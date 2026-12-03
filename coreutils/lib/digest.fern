@@ -680,6 +680,9 @@ function bsd_split(a: Algo, s: Settings, cs: u8[], start: i32, bits: i32, full_l
 }
 
 function raw_split(a: Algo, s: Settings, cs: u8[], i: i32, full_len: i32, escaped: boolean): Line {
+  if (escaped && cs.len() != full_len) {
+    return bad_line(a);
+  }
   let n = 0;
   let bits = a.bits;
   if (a.variable) {

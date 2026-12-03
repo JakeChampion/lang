@@ -272,6 +272,8 @@ func checkCases(t *testing.T, spec digestSpec, tr digestTree) []invocation {
 		{name: "check two files", args: []string{"-c", okTwo}},
 		{name: "check raw filename", args: []string{"-c"}, stdin: strings.Fields(refOutput(t, spec.util, tr.spaced))[0] + "  " + tr.raw + "\n", rawByteName: true},
 		{name: "check escaped names", args: []string{"-c", esc}},
+		{name: "check escaped name with embedded NUL", args: []string{"-cw"}, stdin: "\\" + digestOfA + "  " + tr.a + "\x00suffix\n"},
+		{name: "check ordinary name with embedded NUL", args: []string{"-cw"}, stdin: digestOfA + "  " + tr.a + "\x00suffix\n"},
 		{name: "check escaped tagged names", args: []string{"-c", escTag}},
 		{name: "check a name with a space", args: []string{"-c", spacedName}},
 		{name: "check mismatch", args: []string{"-c", fail}},
