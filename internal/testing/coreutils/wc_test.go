@@ -53,6 +53,7 @@ func wcCases(t *testing.T) []invocation {
 	namesOne := wcFile(t, dir, "n1", f1+"\x00")
 	namesNoTerm := wcFile(t, dir, "nnt", f1)
 	namesEmpty := wcFile(t, dir, "nempty", "")
+	namesRaw := wcFile(t, dir, "nraw", f1+"\x00"+raw+"\x00")
 	namesZero := wcFile(t, dir, "nzero", "\x00")
 	namesZeroMid := wcFile(t, dir, "nzmid", f1+"\x00\x00")
 	namesZeroLast := wcFile(t, dir, "nzlast", f1+"\x00"+one+"\x00\x00")
@@ -175,6 +176,7 @@ func wcCases(t *testing.T) []invocation {
 		{name: "files0 one name three counts", args: []string{"--files0-from=" + namesBig}},
 		{name: "files0 total always", args: []string{"--total=always", "--files0-from=" + namesOne}},
 		{name: "files0 without a trailing NUL", args: []string{"--files0-from=" + namesNoTerm}},
+		{name: "files0 raw filename after a regular file", args: []string{"--files0-from=" + namesRaw}, rawByteName: true},
 		{name: "files0 empty list", args: []string{"--files0-from=" + namesEmpty}},
 		{name: "files0 zero-length name", args: []string{"--files0-from=" + namesZero}},
 		{name: "files0 zero-length name in the middle", args: []string{"--files0-from=" + namesZeroMid}},
