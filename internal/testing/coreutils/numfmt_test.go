@@ -41,6 +41,8 @@ func numfmtCases(t *testing.T) []invocation {
 		{name: "numeric locale decimal input and output", args: []string{"--format=%08.2f", "--invalid=warn", "1,5", "2", ",25"}, env: []string{"LC_ALL=", "LC_NUMERIC=de_DE.UTF-8", "LANG=C"}},
 		{name: "locale grouping", args: []string{"--grouping", "--", "123456789", "-123456789"}, env: []string{"LC_ALL=", "LC_NUMERIC=ta_IN", "LANG=C"}},
 		{name: "locale grouping with zero padding", args: []string{"--format=%'015.2f", "1234567"}, env: []string{"LC_ALL=", "LC_NUMERIC=fr_FR.UTF-8", "LC_CTYPE=fr_FR.UTF-8", "LANG=C"}},
+		{name: "grouped input without grouped output", args: []string{"--invalid=warn", "--", "1,23,4", "-1,234.5", "1,,2", ",1", "1,"}, env: []string{"LC_ALL=", "LC_NUMERIC=en_US.UTF-8", "LANG=C"}},
+		{name: "multibyte grouping in fractions", args: []string{"--invalid=warn", "--from=auto"}, stdin: "1 2,3 4K\n2 3bad\n", env: []string{"LC_ALL=", "LC_NUMERIC=fr_FR.UTF-8", "LC_CTYPE=fr_FR.UTF-8", "LANG=C"}},
 		{name: "leading repeated decimal point", args: []string{"--invalid=warn", "..1"}},
 		{name: "empty operand", args: []string{""}},
 		{name: "non UTF-8 operand", args: []string{"\xff"}},
