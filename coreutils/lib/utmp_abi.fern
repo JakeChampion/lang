@@ -1,0 +1,2 @@
+// Generated from the target headers by scripts/gen-utmp-abi.c.
+pub const X86_64_UNSIGNED_SECONDS: boolean = false;
