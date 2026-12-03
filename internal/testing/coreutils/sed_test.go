@@ -433,6 +433,7 @@ func sedUTF8Cases() []invocation {
 		{"ab\n", []string{"y/aa/bc/"}},
 		{"é\n", []string{"y/\\xc3/X/"}},
 		{"aé\n", []string{"--debug", "y/aa/bc/"}},
+		{"\x00ABC\n", []string{"--debug", `y/A\x00BC/12\x004/`}},
 		{"é\xc3\n", []string{"y/\\xc3/X/"}},
 		{"a\xffbé\n", []string{"s/.*/\\U&/"}},
 		{"\xffab\n", []string{"s/.*/\\U&/"}},

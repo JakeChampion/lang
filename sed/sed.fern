@@ -1390,7 +1390,9 @@ function compile_translate(c0: Comp, cmd: Cmd): Comp {
   }
   let src = y_text(c, m1.1);
   let dst = y_text(c, m2.1);
-  if (c.o.utf8) {
+  // ASCII pairs need no character arrays. Debug output keeps the original
+  // pairs in script order, including duplicates.
+  if (c.o.utf8 && (c.o.debug || src.any((b: u8): boolean => b >= 128u8) || dst.any((b: u8): boolean => b >= 128u8))) {
     return compile_translate_utf8(c, cmd, chars_of(src), chars_of(dst));
   }
   if (src.len() != dst.len()) {
@@ -1401,7 +1403,9 @@ function compile_translate(c0: Comp, cmd: Cmd): Comp {
     table = table.with(b, b as u8);
   }
   for k in 0..src.len() {
-    table = table.with(src[k] as i32, dst[k]);
+    // GNU sed keeps the first duplicate in UTF-8 and the last in C.
+    let i = if (c.o.utf8) { src.len() - 1 - k } else { k };
+    table = table.with(src[i] as i32, dst[i]);
   }
   return push_cmd(read_end_of_cmd(c), Cmd { ...cmd, table: table });
 }
@@ -3589,7 +3593,10 @@ function debug_pairs(h: usize, pairs: u8[][]): void {
     buf_push_byte(h, 47);
     let k = half;
     while (k < pairs.len()) {
-      buf_push_bytes_range(h, pairs[k], 0, pairs[k].len());
+      // GNU prints each character as a C string, so NUL prints nothing.
+      if (pairs[k][0] != 0u8) {
+        buf_push_bytes_range(h, pairs[k], 0, pairs[k].len());
+      }
       k += 2;
     }
   }
