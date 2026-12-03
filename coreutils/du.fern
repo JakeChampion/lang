@@ -7,6 +7,7 @@ import "std/io";
 import "std/u8";
 import "core/map";
 import "./lib/gnu";
+import "./lib/diagnostic";
 import "./lib/fnmatch";
 import "./lib/timefmt";
 import "std/tz";
@@ -755,16 +756,16 @@ function time_word(v: string): i32 {
   if (ambiguous) {
     what = "ambiguous";
   }
-  gnu.error(what + " argument " + gnu.quote(v) + " for " + gnu.quote("--time"));
+  gnu.error(what + " argument " + diagnostic.quote(v) + " for " + diagnostic.quote("--time"));
   eprint("Valid arguments are:");
-  eprint("  - 'atime', 'access', 'use'");
-  eprint("  - 'ctime', 'status'");
+  eprint("  - " + diagnostic.quote("atime") + ", " + diagnostic.quote("access") + ", " + diagnostic.quote("use"));
+  eprint("  - " + diagnostic.quote("ctime") + ", " + diagnostic.quote("status"));
   gnu.try_help(1);
   return time_mtime();
 }
 
 pub function die_time_style(spec: string, names: string[], posix: boolean, status: i32, what: string): void {
-  gnu.error(what + " argument " + gnu.quote(spec) + " for " + gnu.quote("time style"));
+  gnu.error(what + " argument " + diagnostic.quote(spec) + " for " + diagnostic.quote("time style"));
   eprint("Valid arguments are:");
   let prefix = "";
   if (posix) {
@@ -821,7 +822,7 @@ function parse_depth(spec: string): u64 {
   }
   let n: (u64, i32, boolean) = blocks.scan_number(spec, i);
   if (n.1 == i || n.1 != spec.len() || n.2 || n.0 > 9223372036854775807u64 || neg && n.0 != 0 as u64) {
-    gnu.die_usage("invalid maximum depth " + gnu.quote(spec), 1);
+    gnu.die_usage("invalid maximum depth " + diagnostic.quote(spec), 1);
   }
   return n.0;
 }
@@ -1017,7 +1018,7 @@ pub function main(): i32 {
   let stream: Option[io_buffered.ByteLineReader] = None;
   if (have_files0) {
     if (operands.len() > 0) {
-      gnu.error("extra operand " + gnu.quote(operands[0]) + "\nfile operands cannot be combined with --files0-from");
+      gnu.error("extra operand " + diagnostic.quote(operands[0]) + "\nfile operands cannot be combined with --files0-from");
       gnu.try_help(1);
     }
     if (files0 != "-") {
