@@ -49,12 +49,25 @@ def complete_cases():
             for _ in range(comments):
                 reader.blob()
             reader.blob()  # Binary suffix.
+            pcm = reader.blob()
+            if frames < 0 or not 1 <= fields[1] <= 255 or len(pcm) != frames * fields[1] * 4:
+                raise ValueError('unexpected complete-file PCM extent')
             links.append({'serial': serial, 'initial': initial, 'frames': frames,
-                          'channels': fields[1], 'pcm': reader.blob()})
+                          'channels': fields[1], 'pcm': pcm})
         if reader.at != len(reader.data):
             raise ValueError('trailing complete-file fixture data')
         cases.append((raw, links))
     return cases
+
+
+def expected_points(links):
+    points = []
+    for index, link in enumerate(links):
+        frames = link['frames']
+        for position in (0, frames, frames // 2, frames - 1, 1, frames * 3 // 4, 3840, 4160):
+            if 0 <= position <= frames:
+                points.append((index, position))
+    return points
 
 
 def generate(records):
@@ -70,6 +83,8 @@ def generate(records):
             raise ValueError('reference input differs from the frozen complete-file corpus')
         if [zlib.crc32(link['pcm']) for link in links] != row['pcm_crc']:
             raise ValueError('reference full decode differs from the frozen corpus')
+        if [(p['link'], p['position']) for p in row['points']] != expected_points(links):
+            raise ValueError(f"unexpected cold-seek positions for case {row['case']}")
         data = bytearray(struct.pack('<I', len(row['points'])))
         for point in row['points']:
             full = bytearray()
@@ -81,6 +96,8 @@ def generate(records):
                 raise ValueError('seek sample count differs from the remaining playable frames')
             delta = bytearray()
             for (baseline,), bits in zip(struct.iter_unpack('<I', full), samples, strict=True):
+                if baseline & 0x7f800000 == 0x7f800000 or bits & 0x7f800000 == 0x7f800000:
+                    raise ValueError('nonfinite full or cold-seek PCM')
                 delta.extend(struct.pack('<I', baseline ^ bits))
             data.extend(struct.pack('<IqI', point['link'], point['position'], len(delta)))
             data.extend(delta)
