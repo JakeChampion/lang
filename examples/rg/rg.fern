@@ -13,8 +13,6 @@
 import "core/cmp";
 import "std/encoding" as whatwg;
 import "std/io";
-import "std/errno";
-import "std/signal";
 import "std/filetime";
 import "std/time";
 import "std/pcre";
@@ -37,6 +35,8 @@ import "./matcher";
 import "./search";
 import "./walk";
 import "std/clock";
+import "std/errno";
+import "std/signal";
 
 const FLUSH_BYTES: i32 = 65536;
 
@@ -1475,6 +1475,20 @@ function read_patterns(path: string): Result[string[], string] {
   return Ok(out);
 }
 
+function write_special(text: string): i32 {
+  if (target_os() != "wasi") {
+    signal.ignore(signal.SIGPIPE);
+  }
+  if let Err(e) = stdout().write(text) {
+    let n = errno.of(e);
+    if (n != errno.EPIPE && n != errno.EBADF) {
+      report_error(errno.text(n) + " (os error " + n.to_string() + ")");
+      return 2;
+    }
+  }
+  return 0;
+}
+
 // The text of a special mode, which rg writes with no other check.
 function special(mode: string): i32 {
   let text = match (mode) {
@@ -1484,8 +1498,7 @@ function special(mode: string): i32 {
     "version-long" => version_long(),
     _ => PCRE2_VERSION,
   };
-  print_raw(text.trim_end() + "\n");
-  return 0;
+  return write_special(text.trim_end() + "\n");
 }
 
 // The PCRE2 of the port is std/pcre, which follows PCRE2 10.42 and has no
@@ -1505,14 +1518,13 @@ function version_long(): string {
 
 // The output of --generate.
 function generate(kind: string): i32 {
-  print_raw(match (kind) {
+  return write_special(match (kind) {
     "man" => help.MAN,
     "complete-bash" => help.COMPLETE_BASH,
     "complete-zsh" => help.COMPLETE_ZSH,
     "complete-fish" => help.COMPLETE_FISH,
     _ => help.COMPLETE_POWERSHELL,
   });
-  return 0;
 }
 
 // Trim Unicode whitespace at the edges of a string or a byte-valued config argument

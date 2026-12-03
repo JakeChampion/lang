@@ -975,6 +975,17 @@ func TestSelfHostExampleRgPcre2Version(t *testing.T) {
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
 			port := rgPort(t, cli, target)
+			reader, writer, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			reader.Close()
+			defer writer.Close()
+			versionToPipe := port("--version")
+			versionToPipe.Stdout = writer
+			if err := versionToPipe.Run(); err != nil {
+				t.Errorf("rg --version to a closed pipe: %v", err)
+			}
 			if got := rgRun(t, port("--pcre2-version"), dir, rgCase{args: []string{"--pcre2-version"}}); got != (rgResult{version, "", 0}) {
 				t.Errorf("rg --pcre2-version: got exit %d, stdout %q, stderr %q", got.code, got.stdout, got.stderr)
 			}
