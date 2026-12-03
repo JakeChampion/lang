@@ -1,4 +1,5 @@
 import "std/string";
+import "std/simd";
 import "std/array";
 import "std/utf8";
 import "std/io_buffered";
@@ -864,6 +865,12 @@ function cmp_bytes(ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 
   return 0;
 }
 
+function folded_block(text: u8[], start: i32): u8x16 {
+  let bytes = simd.load_u8x16(text, start);
+  let lower = simd.and_u8x16(simd.lt_u8x16(simd.splat_u8x16(96u8), bytes), simd.lt_u8x16(bytes, simd.splat_u8x16(123u8)));
+  return simd.xor_u8x16(bytes, simd.and_u8x16(lower, simd.splat_u8x16(32u8)));
+}
+
 function cmp_folded(ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
   let la = a1 - a0;
   let lb = b1 - b0;
@@ -872,6 +879,14 @@ function cmp_folded(ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32
     n = lb;
   }
   let i = 0;
+  while (n - i >= 16) {
+    let unequal = simd.bitmask_u8x16(simd.ne_u8x16(folded_block(ta, a0 + i), folded_block(tb, b0 + i)));
+    if (unequal != 0) {
+      i += unequal.trailing_zeros();
+      return fold_up(ta[a0 + i] as i32) - fold_up(tb[b0 + i] as i32);
+    }
+    i += 16;
+  }
   while (i < n) {
     let x = fold_up(ta[a0 + i] as i32);
     let y = fold_up(tb[b0 + i] as i32);
