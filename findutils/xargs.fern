@@ -688,12 +688,15 @@ function take_usr_signals(own run: Run): (boolean, Run) {
 // status of the command, or -1 when no command runs. A child that xargs did
 // not start does not end the wait, as in GNU xargs. A signal does not end
 // the wait. When `early` is set, SIGUSR1 ends it with -2, because -P then
-// has room for one more command.
-function wait_child(own run0: Run, early: boolean): (i32, Run) {
+// has room for one more command. A poll also returns -1 when no child is ready.
+function wait_child(own run0: Run, early: boolean, block: boolean): (i32, Run) {
   let run = run0;
   loop {
-    let r = proc_wait_any();
-    if (r >= 0) {
+    let r = if (block) { proc_wait_any() } else { proc_wait_any_nohang() };
+    if (r == 0) {
+      return (-1, run);
+    }
+    if (r > 0) {
       let kept = without(run.children, (r >> 32) as i32);
       if (kept.len() < run.children.len()) {
         return ((r & 65535) as i32, Run { ...run, children: kept });
@@ -726,19 +729,28 @@ function without(children: Child[], pid: i32): Child[] {
   return kept;
 }
 
-// Waits for one command. SIGUSR1 ends the wait early.
-function wait_one(own run0: Run): Run {
-  let (st, run) = wait_child(run0, true);
-  if (st < 0) {
-    return run;
-  }
-  let res = cmdline.outcome_of(st);
-  let abort = abort_status(run.cmd[0], res);
-  if (abort != 0) {
-    exit(finish(run, abort));
-  }
-  if (res.code != 0) {
-    return Run { ...run, status: EXIT_CHILD_FAILED };
+// Collect completed commands. At capacity, wait for the first completion.
+function reap(own run0: Run, wait_first: boolean): Run {
+  let run = run0;
+  let block = wait_first;
+  while (run.children.len() > 0) {
+    let (st, next) = wait_child(run, block, block);
+    run = next;
+    block = false;
+    if (st == -2) {
+      continue;
+    }
+    if (st < 0) {
+      break;
+    }
+    let res = cmdline.outcome_of(st);
+    let abort = abort_status(run.cmd[0], res);
+    if (abort != 0) {
+      exit(finish(run, abort));
+    }
+    if (res.code != 0) {
+      run = Run { ...run, status: EXIT_CHILD_FAILED };
+    }
   }
   return run;
 }
@@ -767,7 +779,7 @@ function input_status(failed: boolean, code: i32): i32 {
 function finish(own run0: Run, code: i32): i32 {
   let run = run0;
   while (run.children.len() > 0) {
-    let (st, r2) = wait_child(run, false);
+    let (st, r2) = wait_child(run, false, true);
     run = r2;
     if (st >= 0) {
       let res = cmdline.outcome_of(st);
@@ -822,6 +834,11 @@ function stdin_mode(o: Opts): i32 {
 // Runs one command line, with -t and -p before it.
 function execute(o: Opts, own run0: Run, argv: string[]): Run {
   let run = Run { ...run0, ran: true };
+  let (_, r1) = take_usr_signals(run);
+  run = r1;
+  while (run.procs > 0i64 && run.children.len() as i64 >= run.procs) {
+    run = reap(run, true);
+  }
   if (o.interactive) {
     let (yes, r2) = confirm(run, argv);
     run = r2;
@@ -829,15 +846,11 @@ function execute(o: Opts, own run0: Run, argv: string[]): Run {
       return run;
     }
   }
-  let (_, r1) = take_usr_signals(run);
-  run = r1;
-  while (run.procs > 0i64 && run.children.len() as i64 >= run.procs) {
-    run = wait_one(run);
-  }
   if (o.verbose && !o.interactive) {
     let w = stderr();
     w.write(shown(argv) + "\n");
   }
+  run = reap(run, false);
   let slot = free_slot(run);
   let envp = run.env;
   if (o.has_slot_var) {

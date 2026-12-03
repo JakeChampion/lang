@@ -188,6 +188,7 @@ pub const BUILTIN_SIGS: BuiltinSig[] = [
   BuiltinSig { name: "proc_exec_as", params: ["string", "string[]", "string[]"], result: "i32" },
   BuiltinSig { name: "proc_fork", params: [], result: "i32" },
   BuiltinSig { name: "proc_wait_any", params: [], result: "i64" },
+  BuiltinSig { name: "proc_wait_any_nohang", params: [], result: "i64" },
   BuiltinSig { name: "proc_waitpid", params: ["i32"], result: "i32" },
   BuiltinSig { name: "proc_waitpid_nohang", params: ["i32"], result: "i32" },
   BuiltinSig { name: "proc_waitpid_status", params: ["i32"], result: "i32" },
