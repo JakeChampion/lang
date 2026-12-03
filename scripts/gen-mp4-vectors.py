@@ -15,6 +15,17 @@ ROOT = Path(__file__).resolve().parent.parent
 AAC = runpy.run_path(str(ROOT / 'scripts/gen-aac-vectors.py'))
 
 
+def alternate_tracks(mono, stereo, path):
+    AAC['run'](['-i', str(mono), '-i', str(stereo), '-map', '0:a:0', '-map', '1:a:0',
+                '-c', 'copy', '-disposition:a:0', '0', '-disposition:a:1', 'default', str(path)])
+    probe = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'a',
+                       '-show_entries', 'stream=sample_rate,channels:stream_disposition=default',
+                       '-of', 'json', str(path)]))
+    tracks = [(int(s['sample_rate']), s['channels'], s['disposition']['default']) for s in probe['streams']]
+    if tracks != [(44100, 1, 0), (48000, 2, 1)]:
+        raise ValueError(f"{path}: unexpected alternate track layout {tracks}")
+
+
 def interleaved_movie(raw, path):
     AAC['run'](['-f', 'lavfi', '-i', 'color=c=black:size=32x32:rate=30:duration=0.2',
                 '-f', 'f32le', '-ar', '44100', '-ac', '2', '-i', str(raw),

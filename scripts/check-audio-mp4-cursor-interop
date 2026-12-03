@@ -51,8 +51,8 @@ def output(path, mode, wasm=False, start=0, track=None):
     return (rate, channels, frames), samples
 
 
-def verify(path, expected=None, track=None):
-    selection = f"a:{0 if track is None else track}"
+def verify(path, expected=None, track=None, default_track=0):
+    selection = f"a:{default_track if track is None else track}"
     results = []
     for index, wasm in enumerate((False, True)):
         target = 'WASI' if wasm else 'native'
@@ -124,8 +124,8 @@ with tempfile.TemporaryDirectory() as directory:
             FIXTURE['sparse_movie'](path, sparse)
             verify(sparse, expected)
     path = temp / 'two-tracks.m4a'
-    AAC['run'](['-i', str(temp / 'mono.m4a'), '-i', str(temp / 'stereo.m4a'),
-                '-map', '0:a:0', '-map', '1:a:0', '-c', 'copy', str(path)])
+    FIXTURE['alternate_tracks'](temp / 'mono.m4a', temp / 'stereo.m4a', path)
+    verify(path, default_track=1)
     verify(path, track=0)
     verify(path, track=1)
     path = temp / 'interleaved.mp4'
