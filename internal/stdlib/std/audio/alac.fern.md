@@ -227,17 +227,17 @@ function compressed_element(input: [u8], info: config.Info, paired: boolean, fie
 // fern-lint: allow cyclomatic-complexity
 function ancillary(input: [u8], at: i64, tag: u32): Result[i64, pcm.AudioError] {
   if (tag == 4u32) {
-    let (p1, _) = bits.read(input, at, 4)?;
-    let (p2, align) = bits.read(input, p1, 1)?;
-    let (p3, size) = bits.read(input, p2, 8)?;
-    at = p3;
+    // Four instance bits, the byte-alignment flag, and the eight-bit size.
+    let (next, fields) = bits.read(input, at, 13)?;
+    at = next;
+    let size = fields & 255u32;
     let count = size;
     if (size == 255u32) {
       let (p4, extra) = bits.read(input, at, 8)?;
       at = p4;
       count += extra;
     }
-    if (align != 0u32) {
+    if ((fields & 256u32) != 0u32) {
       at = bits.skip(input, at, (8i64 - at % 8i64) % 8i64)?;
     }
     return bits.skip(input, at, count as i64 * 8i64);
