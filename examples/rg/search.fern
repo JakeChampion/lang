@@ -2015,8 +2015,7 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   // After-context and an inverted --stop-on-nonmatch can consume a later
   // buffer than the one containing the last selected line.
   let binary_stop = s.known_from >= 0 && out.upto >= s.known_from;
-  let context_stop = lines && !p.invert && (p.stop_on_nonmatch || p.max_count >= 0 && out.stats.lines >= p.max_count);
-  let buffered_stop = raw_file && !src.mapped && p.counts && !p.multiline && (p.after == 0 || binary_stop || context_stop)
+  let buffered_stop = raw_file && !src.mapped && p.counts && !p.multiline && (p.after == 0 || binary_stop || sink_stop)
     && (!p.invert || !p.stop_on_nonmatch) && out.upto < text.len();
   let cap = src.cap;
   if (buffered_stop) {
