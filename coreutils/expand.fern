@@ -342,7 +342,7 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
                 take = need as i32;
               }
               while (pad.len() < take) {
-                pad += "                                ";
+                pad += pad;
               }
               buf_push_range(h, pad, 0, take);
               need = need - take as u64;
