@@ -19,14 +19,7 @@ function help_text(): string {
 }
 
 function name_range(s: string, suffix: string): (i32, i32) {
-  let end = s.len();
-  while (end > 0 && s[end - 1] as i32 == 47) {
-    end -= 1;
-  }
-  if (end == 0) {
-    return (0, s.len().min(1));
-  }
-  let start = __rmemchr(s, 47, end - 1) + 1;
+  let (start, end) = gnu.base_range(s);
   if (suffix.len() > 0 && suffix.len() < end - start && slice_unchecked(s, end - suffix.len(), end) == suffix) {
     end -= suffix.len();
   }
