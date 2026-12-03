@@ -243,59 +243,25 @@ function parse_invalid(v: string): i32 {
 }
 
 function parse_unit(f: ld.Format, v: string): ld.LD {
-  let i = 0;
-  while (i < v.len() && is_blank(v[i] as i32)) {
-    i += 1;
+  let end = v.len();
+  let parsed: (u64, i32) = (0 as u64, 1);
+  // numfmt writes K for decimal KB and Ki for binary K in the shared parser.
+  if (end > 0 && unit_power(v[end - 1] as i32) > 0) {
+    parsed = gnu.parse_units(v + "B");
+  } else if (end >= 2 && v[end - 1] as i32 == 105 && unit_power(v[end - 2] as i32) > 0) {
+    parsed = gnu.parse_units(slice_unchecked(v, 0, end - 1));
+  } else {
+    parsed = gnu.parse_number(v);
   }
-  if (i < v.len() && v[i] as i32 == 43) {
-    i += 1;
-  }
-  let digits = 0;
-  let acc = 0 as u64;
-  let ok = true;
-  while (i < v.len() && is_digit(v[i] as i32)) {
-    let d = (v[i] as i32 - 48) as u64;
-    if (acc > (18446744073709551615 as u64 - d) / (10 as u64)) {
-      ok = false;
-    } else {
-      acc = acc * (10 as u64) + d;
-    }
-    digits += 1;
-    i += 1;
-  }
-  let power = 0;
-  let base = 1000;
-  if (i < v.len()) {
-    power = unit_power(v[i] as i32);
-    i += 1;
-    if (i < v.len() && v[i] as i32 == 105) {
-      base = 1024;
-      i += 1;
-    }
-  }
-  if (digits == 0 || !ok || power < 0 || i < v.len() || acc == 0 as u64) {
-    gnu.error("invalid unit size: " + gnu.quote(v));
+  if (parsed.1 != 0 || parsed.0 == 0 as u64) {
+    gnu.error("invalid unit size: " + diagnostic.quote(v));
     exit(1);
   }
-  let out = f.from_u64(acc);
-  let k = 0;
-  while (k < power) {
-    out = f.mul(out, f.from_i64(base as i64));
-    k += 1;
-  }
-  if (!fits_u64(f, out)) {
-    gnu.error("invalid unit size: " + gnu.quote(v));
-    exit(1);
-  }
-  return out;
+  return f.from_u64(parsed.0);
 }
 
 function is_one(f: ld.Format, v: ld.LD): boolean {
   return v.eq(f.from_i64(1 as i64));
-}
-
-function fits_u64(f: ld.Format, v: ld.LD): boolean {
-  return v.cmp(f.from_u64(18446744073709551615 as u64)) <= 0;
 }
 
 function unit_power(b: i32): i32 {
