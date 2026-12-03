@@ -1322,6 +1322,10 @@ pub function (s: Stdio) report(msg: string): Stdio {
 }
 
 pub function (own s: Stdio) close_stdout(): void {
+  s.close_stdout_with(1);
+}
+
+pub function (own s: Stdio) close_stdout_with(status: i32): void {
   let some_pending = s.buf.len() > 0;
   let prev_fail = false;
   match (s.err) {
@@ -1357,7 +1361,7 @@ pub function (own s: Stdio) close_stdout(): void {
     } else {
       error("write error");
     }
-    exit(1);
+    exit(status);
   }
 }
 
