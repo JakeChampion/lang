@@ -11,10 +11,7 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
   if (coefficients.len() != 64 || quantizers.len() != 64) {
     return Err(IdctError.Shape);
   }
-  let values: f64[] = [];
-  for i in 0..64 {
-    values = values.append(0.0);
-  }
+  let values = __alloc_f64(64);
   let horizontal_only = true;
   let dc_only = true;
   for i in 0..64 {
@@ -41,13 +38,13 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
   if (dc_only) {
     // The exact DC form preserves half-sample ties after dequantization.
     let value = values[0] / 8.0;
-    let output: f64[] = [];
+    let output = __alloc_f64(64);
     for y in 0..8 {
       if (cancelled()) {
         return Err(IdctError.Cancelled);
       }
       for x in 0..8 {
-        output = output.append(value);
+        output = output.with(y * 8 + x, value);
       }
     }
     if (cancelled()) {
@@ -55,7 +52,7 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
     }
     return Ok(output);
   }
-  let rows: f64[] = [];
+  let rows = __alloc_f64(if (horizontal_only) { 8 } else { 64 });
   for v in 0..8 {
     if (cancelled()) {
       return Err(IdctError.Cancelled);
@@ -70,8 +67,8 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
     // The horizontal DC basis is the same at every output column.
     if (last == 0) {
       let dc = values[v * 8] * transform_basis.BASIS[0];
-      for _ in 0..8 {
-        rows = rows.append(dc);
+      for x in 0..8 {
+        rows = rows.with(v * 8 + x, dc);
       }
       continue;
     }
@@ -80,10 +77,10 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
       for u in 0..8 {
         sum += values[v * 8 + u] * transform_basis.BASIS[x * 8 + u];
       }
-      rows = rows.append(sum);
+      rows = rows.with(v * 8 + x, sum);
     }
   }
-  let output: f64[] = [];
+  let output = __alloc_f64(64);
   for y in 0..8 {
     if (cancelled()) {
       return Err(IdctError.Cancelled);
@@ -91,7 +88,7 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
     if (horizontal_only) {
       // The vertical DC basis is constant. Every output row is identical.
       for x in 0..8 {
-        output = output.append(rows[x] * transform_basis.BASIS[0]);
+        output = output.with(y * 8 + x, rows[x] * transform_basis.BASIS[0]);
       }
       continue;
     }
@@ -100,7 +97,7 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
       for v in 0..8 {
         sum += rows[v * 8 + x] * transform_basis.BASIS[y * 8 + v];
       }
-      output = output.append(sum);
+      output = output.with(y * 8 + x, sum);
     }
   }
   if (cancelled()) {
@@ -114,7 +111,7 @@ pub function samples(values: [f64], cancelled: () => boolean): Result[u8[], Idct
   if (values.len() != 64) {
     return Err(IdctError.Shape);
   }
-  let output: u8[] = [];
+  let output = __alloc_u8(64);
   for i in 0..64 {
     if (i % 8 == 0 && cancelled()) {
       return Err(IdctError.Cancelled);
@@ -124,7 +121,7 @@ pub function samples(values: [f64], cancelled: () => boolean): Result[u8[], Idct
     }
     let shifted = values[i] + 128.0;
     let sample = if (shifted <= 0.0) { 0 } else if (shifted >= 255.0) { 255 } else { (shifted + 0.5).floor() as i32 };
-    output = output.append(sample as u8);
+    output = output.with(i, sample as u8);
   }
   if (cancelled()) {
     return Err(IdctError.Cancelled);
