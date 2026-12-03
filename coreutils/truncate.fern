@@ -2,6 +2,7 @@ import "std/string";
 import "std/i64";
 import "std/errno";
 import "./lib/gnu";
+import "./lib/diagnostic";
 
 function opt_no_create(): i32 {
   return 1;
@@ -249,11 +250,11 @@ function parse_size(text: string): Size {
   }
   let p = parse_len(rest);
   if (p.status == st_overflow()) {
-    gnu.error("Invalid number: " + gnu.quote(rest) + ": " + gnu.eoverflow_text());
+    gnu.error("Invalid number: " + diagnostic.quote(rest) + ": " + gnu.eoverflow_text());
     exit(1);
   }
   if (p.status == st_invalid()) {
-    gnu.error("Invalid number: " + gnu.quote(rest));
+    gnu.error("Invalid number: " + diagnostic.quote(rest));
     exit(1);
   }
   return Size { rel: rel, value: p.value };
@@ -475,13 +476,13 @@ pub function main(): i32 {
   let s = scanned.0;
 
   if (!s.size_given && !s.ref_given) {
-    gnu.die_usage("you must specify either '--size' or '--reference'", 1);
+    gnu.die_usage("you must specify either " + diagnostic.quote("--size") + " or " + diagnostic.quote("--reference"), 1);
   }
   if (s.ref_given && s.size_given && s.size.rel == rm_abs()) {
-    gnu.die_usage("you must specify a relative '--size' with '--reference'", 1);
+    gnu.die_usage("you must specify a relative " + diagnostic.quote("--size") + " with " + diagnostic.quote("--reference"), 1);
   }
   if (s.io_blocks && !s.size_given) {
-    gnu.die_usage("'--io-blocks' was specified but '--size' was not", 1);
+    gnu.die_usage(diagnostic.quote("--io-blocks") + " was specified but " + diagnostic.quote("--size") + " was not", 1);
   }
   if ((s.size.rel == rm_rdn() || s.size.rel == rm_rup()) && s.size.value == 0 as i64) {
     gnu.error("division by zero");
