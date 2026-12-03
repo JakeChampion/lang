@@ -111,6 +111,19 @@ def workspace(output, start, batch):
             raise
 
 
+def worker_fields(case, line, index):
+    if case["expected"] is None:
+        error = r"(truncated|malformed|limit|checksum|length|header)"
+        match = re.fullmatch(rf"index={index} status=error error={error} eager_error={error}", line)
+        if match and (case["name"] != "output-limit" or match.groups() == ("limit", "limit")):
+            return dict(index=str(index), status="error", error=match[1], eager_error=match[2])
+    else:
+        raw, consumed = case["expected"]
+        if line == f"index={index} status=ok bytes={len(raw)} consumed={consumed}":
+            return dict(index=str(index), status="ok", bytes=str(len(raw)), consumed=str(consumed))
+    raise ValueError(f"invalid worker result for {case['name']}: {line}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
@@ -167,15 +180,13 @@ def main():
                 raise ValueError("invalid worker output count")
             batches.append({"first": start, "count": len(batch), "allocations": int(census[1]), "exit_code": result.returncode})
             for i, (name, case, line) in enumerate(zip(names, batch, lines)):
-                fields = dict(field.split("=", 1) for field in line.split())
+                fields = worker_fields(case, line, i)
                 expected = case["expected"]
-                if fields.get("index") != str(i) or fields.get("status") != ("ok" if expected else "error"):
-                    raise ValueError("reference outcome mismatch: " + case["name"] + ": " + line)
                 sample = {"name": case["name"], "input_sha256": sha(case["data"]), "input_bytes": len(case["data"]), **fields}
                 if expected is not None:
-                    raw, consumed = expected
-                    if (directory / (name + ".raw")).read_bytes() != raw or int(fields["bytes"]) != len(raw) or int(fields["consumed"]) != consumed:
-                        raise ValueError("reference bytes or consumption mismatch: " + case["name"])
+                    raw, _ = expected
+                    if (directory / (name + ".raw")).read_bytes() != raw:
+                        raise ValueError("reference bytes mismatch: " + case["name"])
                     sample["output_sha256"] = sha(raw)
                 if (directory / name).read_bytes() != case["data"]:
                     raise ValueError("input changed")
