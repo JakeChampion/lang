@@ -38,16 +38,6 @@ pub function fit_dimensions(width: i32, height: i32, max_width: i32, max_height:
   return Ok(Dimensions { width: if (fitted < 1) { 1 } else { fitted }, height: max_height });
 }
 
-function clamp(value: i32, maximum: i32): i32 {
-  if (value < 0) {
-    return 0;
-  }
-  if (value > maximum) {
-    return maximum;
-  }
-  return value;
-}
-
 pub function bilinear_axis(index: i32, source_size: i32, output_size: i32): Result[BilinearAxis, pixels.ImageError] {
   if (source_size <= 0 || output_size <= 0) {
     return Err(pixels.Dimensions);
@@ -55,10 +45,14 @@ pub function bilinear_axis(index: i32, source_size: i32, output_size: i32): Resu
   if (index < 0 || index >= output_size) {
     return Err(pixels.Bounds);
   }
-  let scaled = (index as f64 + 0.5) * (source_size as f64) / (output_size as f64) - 0.5;
-  let position = if (scaled < 0.0) { 0.0 } else { scaled };
-  let first = clamp(position as i32, source_size - 1);
-  return Ok(BilinearAxis { first: first, second: clamp(first + 1, source_size - 1), weight: position - first as f64 });
+  // Keep the integer source coordinate exact before converting its remainder to a weight.
+  let numerator = (index as i64 * 2 + 1) * (source_size as i64) - output_size as i64;
+  let position = if (numerator < 0) { 0 } else { numerator };
+  let denominator = output_size as i64 * 2;
+  let first = (position / denominator) as i32;
+  let second = if (first < source_size - 1) { first + 1 } else { first };
+  let weight = (position % denominator) as f64 / (denominator as f64);
+  return Ok(BilinearAxis { first: first, second: second, weight: weight });
 }
 
 function byte(value: f64): u8 {

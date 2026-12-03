@@ -170,6 +170,14 @@ function bilinear_identity(): test.TestOutcome {
   return test.pass();
 }
 
+function large_bilinear_axis(): test.TestOutcome {
+  let Ok(axis) = resize.bilinear_axis(2147483645, 2147483647, 2147483646) else {
+    return test.fail("large bilinear center");
+  };
+  return test.assert_true(axis.first == 2147483645 && axis.second == 2147483646
+    && axis.weight == 4294967291.0 / 4294967292.0);
+}
+
 function aspect(): test.TestOutcome {
   let Ok(a) = resize.fit_dimensions(7, 3, 5, 5) else {
     return test.fail("fit");
@@ -326,6 +334,7 @@ function main(): i32 {
   r = r.it("nearest scanlines match the center formula across widths", nearest_widths);
   r = r.it("bilinear identity packs rows and clears only transparent RGB", bilinear_identity);
   r = r.it("nearest rows skip padding and preserve transparent RGB", nearest_padded);
+  r = r.it("large bilinear center just below a source pixel", large_bilinear_axis);
   r = r.it("aspect ratio and extreme dimensions", aspect);
   r = r.it("unsafe output and source rejection", rejection);
   r = r.it("RGB8 two-dimensional bilinear grid", rgb_grid);
