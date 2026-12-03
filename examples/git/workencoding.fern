@@ -68,7 +68,7 @@ function unit(bytes: [u8], at: i32, width: i32, little: boolean): i32 {
   return value;
 }
 
-function decode_wide(bytes: [u8], start: i32, width: i32, little: boolean): Option[u8[]] {
+function decode_wide(bytes: [u8], start: i32, width: i32, little: boolean, surrogate_pairs: boolean): Option[u8[]] {
   if ((bytes.len() - start) % width != 0) {
     return None;
   }
@@ -77,7 +77,7 @@ function decode_wide(bytes: [u8], start: i32, width: i32, little: boolean): Opti
   while (at < bytes.len()) {
     let cp = unit(bytes, at, width, little);
     at += width;
-    if (width == 2 && cp >= 0xd800 && cp <= 0xdbff) {
+    if (surrogate_pairs && cp >= 0xd800 && cp <= 0xdbff) {
       if (at == bytes.len()) {
         return None;
       }
@@ -174,6 +174,21 @@ pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], s
   let failed = "failed to encode '" + path + "' from " + encoding + " to UTF-8";
   let name = encoding.to_ascii_lower();
   if (!name.starts_with("utf")) {
+    // UCS-2 uses individual 16-bit scalars. Only the UNICODE aliases consume
+    // a byte-order mark; fixed-endian names preserve it in the blob.
+    let little: Option[boolean] = match (name) {
+      "ucs-2" | "ucs2" | "ucs-2le" | "unicodelittle" | "iso-10646/ucs2" | "iso-10646/ucs2/" => Some(true),
+      "ucs-2be" | "unicodebig" => Some(false),
+      "unicode" | "csunicode" => Some(bytes.len() < 2 || unit(bytes, 0, 2, false) != 0xfeff),
+      _ => None,
+    };
+    if let Some(le) = little {
+      let marked = (name == "unicode" || name == "csunicode") && bytes.len() >= 2 && unit(bytes, 0, 2, le) == 0xfeff;
+      return match (decode_wide(bytes, if (marked) { 2 } else { 0 }, 2, le, false)) {
+        Some(out) => Ok(out),
+        None => Err(failed),
+      };
+    }
     let page = table_page(name);
     let converted = if (page == "") { single_byte_encoding(encoding, bytes, false) } else { from_table(page, bytes) };
     return match (converted) { Some(out) => Ok(out), None => Err(failed) };
@@ -199,7 +214,7 @@ pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], s
     return Err("BOM is required in '" + path + "' if encoded as " + encoding);
   }
   let little = le_bom || !marked && (format.ends_with("le") || format == "16le-bom");
-  return match (decode_wide(bytes, if (marked) { width } else { 0 }, width, little)) {
+  return match (decode_wide(bytes, if (marked) { width } else { 0 }, width, little, width == 2)) {
     Some(out) => Ok(out),
     None => Err(failed),
   };
