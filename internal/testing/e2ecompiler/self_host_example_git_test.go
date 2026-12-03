@@ -1143,6 +1143,30 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 					gitCompare(t, oracle, port, dir, "", "cat-file", mode, "--batch-all-objects", "--unordered", "-Z")
 				}
 			})
+			t.Run("mixed-case loose object names", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				fanout := filepath.Join(dir, ".git", "objects", "ab")
+				if err := os.Mkdir(fanout, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				for i := 0; i < 24; i++ {
+					name := strings.Repeat("f", run.digits-4) + fmt.Sprintf("%02x", i)
+					if i%2 == 0 {
+						name = strings.ToUpper(name)
+					}
+					if err := os.WriteFile(filepath.Join(fanout, name), nil, 0o600); err != nil {
+						t.Fatal(err)
+					}
+					if i%4 == 0 {
+						if err := os.WriteFile(filepath.Join(fanout, strings.ToLower(name)), nil, 0o600); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				gitCompare(t, oracle, port, dir, "", "cat-file", "--batch-check=%(objectname)", "--batch-all-objects", "--unordered")
+				gitCompare(t, oracle, port, dir, "", "rev-parse", "--disambiguate=abff")
+			})
 			t.Run("case of alternate paths", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
