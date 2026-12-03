@@ -253,6 +253,13 @@ function read_palette(input: [u8], next: i64, restore_green: boolean): Result[(p
   return Ok((entries, at));
 }
 
+function copy_first_row(own data: u8[], row: i32, stride: i32): u8[] {
+  for i in 0..stride {
+    data = data.with(row + i, data[i]);
+  }
+  return data;
+}
+
 pub function decode_simple(input: [u8], limits: pixels.Limits, cancelled: () => boolean): Result[pixels.Image, DecodeError] {
   if (cancelled()) {
     return Err(Cancelled);
@@ -305,7 +312,8 @@ pub function decode_simple(input: [u8], limits: pixels.Limits, cancelled: () => 
   let index_bits = 8 / packed;
   let columns = (width + packed - 1) / packed;
   let data = __alloc_u8(layout.bytes);
-  if (palette.len() == 0 && codes.green.symbols.len() == 1 && codes.red.symbols.len() == 1 && codes.blue.symbols.len() == 1 && codes.alpha.symbols.len() == 1) {
+  let constant_literal = codes.green.symbols.len() == 1 && codes.red.symbols.len() == 1 && codes.blue.symbols.len() == 1 && codes.alpha.symbols.len() == 1;
+  if (palette.len() == 0 && constant_literal) {
     // Each pixel reads zero bits, so fill the image with one color.
     let (p, _) = literal(input, codes, start)?;
     if ((start + 7i64) / 8i64 < input.len() as i64) {
@@ -321,9 +329,7 @@ pub function decode_simple(input: [u8], limits: pixels.Limits, cancelled: () => 
       let row = y * layout.stride;
       // A row of at least 32 bytes can use the bulk array copy.
       if (y > 0 && layout.stride >= 32) {
-        for i in 0..layout.stride {
-          data = data.with(row + i, data[i]);
-        }
+        data = copy_first_row(data, row, layout.stride);
         continue;
       }
       for x in 0..width {
@@ -339,6 +345,12 @@ pub function decode_simple(input: [u8], limits: pixels.Limits, cancelled: () => 
       return Err(Cancelled);
     }
     let row = y * layout.stride;
+    // A singleton packed index consumes no bits. Each row expands identically,
+    // including the transparent entries and any partial group at the end.
+    if (constant_literal && y > 0 && layout.stride >= 32) {
+      data = copy_first_row(data, row, layout.stride);
+      continue;
+    }
     for col in 0..columns {
       let (p, next) = literal(input, codes, at)?;
       at = next;
