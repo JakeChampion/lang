@@ -1,4 +1,5 @@
 import "std/i32";
+import "std/i64";
 import "std/simd";
 import "std/string";
 import "std/array";
@@ -288,39 +289,28 @@ function is_blank(b: i32): boolean {
 }
 
 function parse_padding(v: string): i64 {
-  let s = v;
   let i = 0;
-  while (i < s.len() && is_blank(s[i] as i32)) {
+  while (i < v.len() && gnu.is_blank(v[i] as i32)) {
     i += 1;
   }
-  let neg = false;
-  if (i < s.len() && (s[i] as i32 == 45 || s[i] as i32 == 43)) {
-    neg = s[i] as i32 == 45;
-    i += 1;
-  }
-  let acc = 0 as i64;
-  let digits = 0;
-  let over = false;
-  while (i < s.len() && is_digit(s[i] as i32)) {
-    if (acc > 922337203685477580 as i64) {
-      over = true;
-    } else {
-      acc = acc * (10 as i64) + (s[i] as i32 - 48) as i64;
+  let sign = 1 as i64;
+  if (i < v.len() && (v[i] as i32 == 45 || v[i] as i32 == 43)) {
+    if (v[i] as i32 == 45) {
+      sign = -(1 as i64);
     }
-    digits += 1;
     i += 1;
   }
-  if (over) {
-    acc = 9223372036854775807 as i64;
+  let width = 0 as i64;
+  while (i < v.len() && is_digit(v[i] as i32)) {
+    let digit = (v[i] as i32 - 48) as i64;
+    width = width.saturating_mul(10 as i64).saturating_add(sign * digit);
+    i += 1;
   }
-  if (digits == 0 || i < s.len() || acc == 0 as i64) {
-    gnu.error("invalid padding value " + gnu.quote(v));
+  if (i < v.len() || width == 0 as i64) {
+    gnu.error("invalid padding value " + diagnostic.quote(v));
     exit(1);
   }
-  if (neg) {
-    return 0 as i64 - acc;
-  }
-  return acc;
+  return width;
 }
 
 function parse_header(v: string): u64 {
