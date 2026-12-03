@@ -1131,8 +1131,11 @@ function __json_p_array(s: string, start: i32, at: Cell[i32], depth: i32): JsonV
       return JNull;
     }
     arr = arr.append(elem);
-    i = __json_ws(s, i);
     let b = __json_byte(s, i);
+    if (b <= 32) {
+      i = __json_ws(s, i);
+      b = __json_byte(s, i);
+    }
     if (b == 44) {
       i += 1;
       continue;
@@ -1172,8 +1175,11 @@ function __json_p_object(s: string, start: i32, at: Cell[i32], depth: i32): Json
     }
     keys = keys.append(key);
     values = values.append(val);
-    i = __json_ws(s, i);
     let b = __json_byte(s, i);
+    if (b <= 32) {
+      i = __json_ws(s, i);
+      b = __json_byte(s, i);
+    }
     if (b == 44) {
       i = __json_ws(s, i + 1);
       continue;
