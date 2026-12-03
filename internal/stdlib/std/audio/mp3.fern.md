@@ -489,6 +489,7 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioE
   let at = track.data_offset;
   let frames = 0u64;
   let samples = 0i64;
+  let frame_samples = 0;
   let free_bytes = track.free_bytes;
   while (at < track.data_end) {
     let h = inspect_cached(input, at, free_bytes, limits)?;
@@ -498,7 +499,8 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioE
     if (h.bytes > track.data_end - at) {
       return Err(pcm.Truncated);
     }
-    samples += h.frames as i64 * (h.channels as i64);
+    frame_samples = h.frames * h.channels;
+    samples += frame_samples as i64;
     if (samples > limits.max_samples as i64) {
       return Err(pcm.Limit);
     }
@@ -523,7 +525,7 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioE
   if (free_bytes > 0) {
     d = Decoder { ...d, free_bytes: free_bytes };
   }
-  let scratch = spectral.zeros(2304);
+  let scratch = spectral.zeros(frame_samples);
   let absolute = 0;
   at = track.data_offset;
   while (at < track.data_end) {
