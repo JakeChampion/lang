@@ -199,8 +199,11 @@ def observation(case, line):
 
 
 def heap(stderr):
-    reports = re.findall(r"leakcheck: allocs=(\d+) frees=(\d+) live_bytes=(\d+)", stderr)
-    if len(reports) != 1 or any(int(a) <= 0 or a != b or c != "0" for a, b, c in reports):
+    lines = [line for line in stderr.splitlines() if "leakcheck:" in line]
+    if len(lines) != 1:
+        raise ValueError("missing or duplicate heap report")
+    report = re.fullmatch(r"leakcheck: allocs=([1-9][0-9]*) frees=([1-9][0-9]*) live_bytes=0", lines[0])
+    if report is None or report[1] != report[2]:
         raise ValueError("missing or unbalanced heap report")
 
 

@@ -490,6 +490,12 @@ jobs:
           path: fern-image/build/jpeg-padded-blocks-*.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('fern-image/build/jpeg-entropy-writer-*.json') != ''
+        with:
+          name: image-jpeg-entropy-writer
+          path: fern-image/build/jpeg-entropy-writer-*.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
         if: always() && hashFiles('fern-image/build/jpeg-mcu-entropy-*.json') != ''
         with:
           name: image-jpeg-mcu-entropy
