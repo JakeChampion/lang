@@ -232,7 +232,7 @@ function usage_of(fs: FsStat): Usage {
   return Usage { ok: true, bsize: fs.block_size as u64, blocks: fs.blocks as u64, bfree: fs.blocks_free as u64, bavail: fs.blocks_avail as u64, files: fs.files as u64, ffree: fs.files_free as u64 };
 }
 
-struct Conf { block_size: u64, suffix: string, isuffix: string, human: u64, label: string, inodes: boolean, posix: boolean, print_type: boolean, all: boolean, local: boolean, total: boolean, output: boolean, fields: i32[], include: string[], exclude: string[] }
+struct Conf { block_size: u64, suffix: string, isuffix: string, human: u64, radix: blocks.Radix, label: string, inodes: boolean, posix: boolean, print_type: boolean, all: boolean, local: boolean, total: boolean, output: boolean, fields: i32[], include: string[], exclude: string[] }
 
 function block_label(size: u64, base: u64, with_b: boolean, bare: boolean): string {
   if (bare) {
@@ -282,14 +282,14 @@ function rescale(n: u64, from: u64, to: u64): u64 {
 
 function show_blocks(c: Conf, n: u64, bsize: u64): string {
   if (c.human > 0 as u64) {
-    return blocks.human(n * bsize, c.human, true);
+    return blocks.human(n * bsize, c.human, true, c.radix.text);
   }
   return rescale(n, bsize, c.block_size).to_string() + c.suffix;
 }
 
 function show_inodes(c: Conf, n: u64): string {
   if (c.human > 0 as u64) {
-    return blocks.human(n, c.human, true);
+    return blocks.human(n, c.human, true, c.radix.text);
   }
   return n.to_string() + c.isuffix;
 }
@@ -454,8 +454,9 @@ function print_table(c: Conf, rows: Row[]): void {
     let h = header_of(c, c.fields[fi]);
     cells = cells.append(h);
     let w = field_min(c.fields[fi]);
-    if (h.len() > w) {
-      w = h.len();
+    let columns = blocks.size_columns(c.radix, h);
+    if (columns > w) {
+      w = columns;
     }
     widths = widths.append(w);
     fi += 1;
@@ -466,8 +467,9 @@ function print_table(c: Conf, rows: Row[]): void {
     while (fi < c.fields.len()) {
       let v = cell_of(c, rows[ri], c.fields[fi]);
       cells = cells.append(v);
-      if (v.len() > widths[fi]) {
-        widths = widths.with(fi, v.len());
+      let columns = if (field_left(c.fields[fi])) { v.len() } else { blocks.size_columns(c.radix, v) };
+      if (columns > widths[fi]) {
+        widths = widths.with(fi, columns);
       }
       fi += 1;
     }
@@ -481,7 +483,8 @@ function print_table(c: Conf, rows: Row[]): void {
     fi = 0;
     while (fi < c.fields.len()) {
       let cell = cells[line * c.fields.len() + fi];
-      let pad = widths[fi] - cell.len();
+      let columns = if (field_left(c.fields[fi])) { cell.len() } else { blocks.size_columns(c.radix, cell) };
+      let pad = widths[fi] - columns;
       if (fi > 0) {
         text += " ";
       }
@@ -951,6 +954,10 @@ pub function main(): i32 {
     }
   }
   let label = block_label(unit.block_size, unit.base, unit.with_b, unit.show_suffix);
+  let radix = if (unit.human != 0u64 || label.contains(".")) { blocks.local_radix() } else { blocks.plain_radix() };
+  if (radix.text != ".") {
+    label = label.replace(".", radix.text);
+  }
   let suffix = "";
   let isuffix = "";
   if (unit.show_suffix) {
@@ -958,7 +965,7 @@ pub function main(): i32 {
     isuffix = blocks.unit_text(1 as u64, unit.base, unit.with_b);
   }
 
-  let c = Conf { block_size: unit.block_size, suffix: suffix, isuffix: isuffix, human: unit.human, label: label, inodes: inodes, posix: posix, print_type: print_type, all: all, local: local, total: total, output: output, fields: [], include: include, exclude: exclude };
+  let c = Conf { block_size: unit.block_size, suffix: suffix, isuffix: isuffix, human: unit.human, radix: radix, label: label, inodes: inodes, posix: posix, print_type: print_type, all: all, local: local, total: total, output: output, fields: [], include: include, exclude: exclude };
   if (output) {
     if (fields.len() == 0) {
       fields = all_fields();

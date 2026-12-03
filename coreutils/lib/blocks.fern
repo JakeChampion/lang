@@ -2,6 +2,8 @@ import "std/string";
 import "std/array";
 import "std/u64";
 import "./gnu";
+import "./locale";
+import "std/utf8";
 
 function valid_suffix(c: i32, wide: boolean): boolean {
   if (wide) {
@@ -266,7 +268,31 @@ pub function unit_text(divisor: u64, base: u64, with_b: boolean): string {
   return out;
 }
 
-pub function human(n: u64, base: u64, point_zero: boolean): string {
+pub struct Radix { text: string, extra_bytes: i32 }
+
+pub function plain_radix(): Radix {
+  return Radix { text: ".", extra_bytes: 0 };
+}
+
+pub function local_radix(): Radix {
+  let text = locale.decimal_point();
+  let extra = 0;
+  if (text.len() > 1 && locale.utf8()) {
+    if let Some((cp, n)) = utf8.decode_at(text, 0) {
+      if (n == text.len()) {
+        extra = n - locale.width(locale.widths(), cp, n);
+      }
+    }
+  }
+  return Radix { text: text, extra_bytes: extra };
+}
+
+// A formatted size or column heading contains at most one decimal point.
+pub function size_columns(r: Radix, s: string): i32 {
+  return if (r.extra_bytes != 0 && s.contains(r.text)) { s.len() - r.extra_bytes } else { s.len() };
+}
+
+pub function human(n: u64, base: u64, point_zero: boolean, radix: string = "."): string {
   let div = 1 as u64;
   let exp = 0;
   while (n / div >= base) {
@@ -287,7 +313,7 @@ pub function human(n: u64, base: u64, point_zero: boolean): string {
       if (!point_zero && tenths % (10 as u64) == 0 as u64) {
         return (tenths / (10 as u64)).to_string() + power_letter(exp, base);
       }
-      return (tenths / (10 as u64)).to_string() + "." + (tenths % (10 as u64)).to_string() + power_letter(exp, base);
+      return (tenths / (10 as u64)).to_string() + radix + (tenths % (10 as u64)).to_string() + power_letter(exp, base);
     }
   }
   let up = whole;
@@ -298,7 +324,7 @@ pub function human(n: u64, base: u64, point_zero: boolean): string {
     if (!point_zero) {
       return "1" + power_letter(exp + 1, base);
     }
-    return "1.0" + power_letter(exp + 1, base);
+    return "1" + radix + "0" + power_letter(exp + 1, base);
   }
   return up.to_string() + power_letter(exp, base);
 }
@@ -352,9 +378,9 @@ pub function posix_default(): Unit {
   return default_unit();
 }
 
-pub function format_size(n: u64, block_size: u64, suffix: string, human_base: u64): string {
+pub function format_size(n: u64, block_size: u64, suffix: string, human_base: u64, radix: string = "."): string {
   if (human_base > 0 as u64) {
-    return human(n, human_base, true);
+    return human(n, human_base, true, radix);
   }
   let q = n / block_size;
   if (n % block_size != 0 as u64) {

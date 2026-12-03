@@ -148,6 +148,7 @@ func dfCases(t *testing.T) []invocation {
 		add("block-size-header-"+spec, "-B", spec, "--output=size", "/proc")
 	}
 	add("block-size-inodes-suffix", "-B", "KiB", "-i", "/proc")
+	env("locale-block-size-heading", []string{"LC_ALL=", "LANG=C", "LC_NUMERIC=de_DE.UTF-8"}, "-B1500", "--output=size", "/proc")
 	add("block-size-inodes-no-suffix", "-B", "M", "-i", "/proc")
 	add("block-size-suffix-per-column", "-B", "KiB", "--output=size,itotal", "/proc")
 	add("block-size-suffix-per-column-k", "-B", "K", "--output=size,itotal", "/proc")

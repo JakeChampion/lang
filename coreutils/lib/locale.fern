@@ -264,14 +264,18 @@ function codeset_item(category: string): (i64, i32) {
 }
 
 function category_codeset(path: string, base: i64, length: i64, category: string): string {
+  let (magic, item) = codeset_item(category);
+  return category_string(path, base, length, magic, item);
+}
+
+function category_string(path: string, base: i64, length: i64, magic: i64, item: i32): string {
   let Ok(rd) = open_reader(path) else {
     return "";
   };
-  let (magic, item) = codeset_item(category);
   let header = 8 + 4 * (item + 1);
   let head = read_at(rd, base, header as i64);
   let off = u32_at(head, header - 4);
-  let codeset = "";
+  let value = "";
   if (u32_at(head, 0) == magic && u32_at(head, 4) > item as i64 && off >= 8i64 + 4i64 * u32_at(head, 4) && off < length) {
     let n = length - off;
     let bytes = read_at(rd, base + off, if (n < 256i64) { n } else { 256i64 });
@@ -280,11 +284,11 @@ function category_codeset(path: string, base: i64, length: i64, category: string
       i += 1;
     }
     if (i < bytes.len()) {
-      codeset = unsafe { string_from_bytes_range_unchecked(bytes, 0, i) };
+      value = unsafe { string_from_bytes_range_unchecked(bytes, 0, i) };
     }
   }
   let _ = rd.close();
-  return codeset;
+  return value;
 }
 
 const GLIBC_ARCHIVE: string = "/usr/lib/locale/locale-archive";
@@ -410,10 +414,10 @@ function ctype_table(path: string, base: i64, length: i64, class_offset: i64): u
   return table;
 }
 
-struct CTypeFile { path: string, base: i64, length: i64, name: string }
+struct CategoryFile { path: string, base: i64, length: i64, name: string }
 
-function glibc_ctype_file(): Option[CTypeFile] {
-  let name = category_name("LC_CTYPE");
+function glibc_category_file(category: string, index: i32): Option[CategoryFile] {
+  let name = category_name(category);
   let (dirs, from_env) = glibc_dirs();
   let entries: ArchiveLocale[] = [];
   if (!from_env) {
@@ -431,19 +435,19 @@ function glibc_ctype_file(): Option[CTypeFile] {
     let Ok(rd) = open_reader(GLIBC_ARCHIVE) else {
       return None;
     };
-    let pair = read_at(rd, at + 4i64, 8i64);
+    let pair = read_at(rd, at + 4i64 + 8i64 * (index as i64), 8i64);
     let _ = rd.close();
     if (pair.len() != 8) {
       return None;
     }
-    return Some(CTypeFile { path: GLIBC_ARCHIVE, base: u32_at(pair, 0), length: u32_at(pair, 4), name: name });
+    return Some(CategoryFile { path: GLIBC_ARCHIVE, base: u32_at(pair, 0), length: u32_at(pair, 4), name: name });
   }
   for variant in variants(explode(name)) {
     for d in dirs {
-      let path = category_file(d + "/" + variant, "LC_CTYPE");
+      let path = category_file(d + "/" + variant, category);
       if (path != "") {
         if let Ok(st) = stat(path) {
-          return Some(CTypeFile { path: path, base: 0i64, length: st.size, name: name });
+          return Some(CategoryFile { path: path, base: 0i64, length: st.size, name: name });
         }
       }
     }
@@ -451,11 +455,55 @@ function glibc_ctype_file(): Option[CTypeFile] {
   return None;
 }
 
+function ctype_codeset(f: CategoryFile): string {
+  let code = category_codeset(f.path, f.base, f.length, "LC_CTYPE");
+  let parts = explode(f.name);
+  return if (parts.has_codeset && normalize(parts.codeset) != normalize(code)) { "" } else { code };
+}
+
+// Decimal point from LC_NUMERIC after setlocale(LC_ALL, "").
+pub function decimal_point(): string {
+  let name = category_name("LC_NUMERIC");
+  if (name == "C" || name == "POSIX") {
+    return ".";
+  }
+  if (target_os() == "darwin" && load_darwin(false)) {
+    let need = darwin_need(name, "LC_NUMERIC");
+    for dir in darwin_dirs(env("PATH_LOCALE")) {
+      if let Ok(bytes) = read_file_bytes(dir + "/" + need.file) {
+        let end = __memchr_bytes(bytes, 10, 0);
+        if (end > 0) {
+          return unsafe { string_from_bytes_range_unchecked(bytes, 0, end) };
+        }
+        break;
+      }
+    }
+  }
+  if (target_os() == "linux" && plain_name(name) && load_glibc(false, true)) {
+    let ctype = category_name("LC_CTYPE");
+    if (ctype != "C" && ctype != "POSIX") {
+      let Some(f) = glibc_category_file("LC_CTYPE", 0) else {
+        return ".";
+      };
+      if (ctype_codeset(f) == "") {
+        return ".";
+      }
+    }
+    if let Some(f) = glibc_category_file("LC_NUMERIC", 1) {
+      let point = category_string(f.path, f.base, f.length, 0x20031114i64, 0);
+      if (point != "") {
+        return point;
+      }
+    }
+  }
+  return ".";
+}
+
 function glibc_ctype_table(class_offset: i64): u8[] {
   if (target_os() != "linux" || !utf8()) {
     return [];
   }
-  let Some(f) = glibc_ctype_file() else {
+  let Some(f) = glibc_category_file("LC_CTYPE", 0) else {
     return [];
   };
   return ctype_table(f.path, f.base, f.length, class_offset);
@@ -471,12 +519,11 @@ pub function glibc_byte_classes(): Option[ByteClasses] {
   if (target_os() != "linux" || name == "C" || name == "POSIX" || !plain_name(name)) {
     return None;
   }
-  let Some(f) = glibc_ctype_file() else {
+  let Some(f) = glibc_category_file("LC_CTYPE", 0) else {
     return None;
   };
-  let parts = explode(f.name);
-  let codeset = category_codeset(f.path, f.base, f.length, "LC_CTYPE");
-  if (codeset == "" || parts.has_codeset && normalize(parts.codeset) != normalize(codeset)) {
+  let codeset = ctype_codeset(f);
+  if (codeset == "") {
     return None;
   }
   let Ok(rd) = open_reader(f.path) else {

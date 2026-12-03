@@ -7,6 +7,7 @@ import "std/io";
 import "std/u8";
 import "core/map";
 import "./lib/gnu";
+import "./lib/locale";
 import "./lib/fnmatch";
 import "./lib/timefmt";
 import "std/tz";
@@ -144,7 +145,7 @@ function time_ctime(): i32 {
   return 2;
 }
 
-pub struct Conf { all: boolean, apparent: boolean, block_size: u64, suffix: string, human: u64, total: boolean, deref: i32, max_depth: u64, inodes: boolean, count_links: boolean, separate_dirs: boolean, threshold: i64, has_threshold: boolean, time_kind: i32, time_format: timefmt.Format, zone: tz.Zone, excludes: fnmatch.BytePattern[], one_file_system: boolean, terminator: string }
+pub struct Conf { all: boolean, apparent: boolean, block_size: u64, suffix: string, human: u64, radix: string, total: boolean, deref: i32, max_depth: u64, inodes: boolean, count_links: boolean, separate_dirs: boolean, threshold: i64, has_threshold: boolean, time_kind: i32, time_format: timefmt.Format, zone: tz.Zone, excludes: fnmatch.BytePattern[], one_file_system: boolean, terminator: string }
 
 function help_text(): string {
   let out = "";
@@ -310,7 +311,7 @@ function wants_line(c: Conf, depth: i32, is_dir: boolean): boolean {
 }
 
 function emit(c: Conf, o: io_buffered.BufWriter, size: u64, tsec: i64, tnsec: i64, display: string): io_buffered.BufWriter {
-  let w = gnu.put(o, blocks.format_size(size, c.block_size, c.suffix, c.human) + "\t");
+  let w = gnu.put(o, blocks.format_size(size, c.block_size, c.suffix, c.human, c.radix) + "\t");
   if (c.time_kind != time_none()) {
     w = gnu.put_bytes(w, timefmt.format_bytes(c.time_format, c.zone, tsec, tnsec));
     w = gnu.put(w, "\t");
@@ -861,7 +862,7 @@ pub function main(): i32 {
   let argv = args();
   let opts = declare_options();
 
-  let c = Conf { all: false, apparent: false, block_size: 1024 as u64, suffix: "", human: 0 as u64, total: false, deref: deref_none(), max_depth: 0 as u64 - 1 as u64, inodes: false, count_links: false, separate_dirs: false, threshold: 0 as i64, has_threshold: false, time_kind: time_none(), time_format: timefmt.compile("%Y-%m-%d %H:%M"), zone: tz.utc_zone(), excludes: [], one_file_system: false, terminator: "\n" };
+  let c = Conf { all: false, apparent: false, block_size: 1024 as u64, suffix: "", human: 0 as u64, radix: ".", total: false, deref: deref_none(), max_depth: 0 as u64 - 1 as u64, inodes: false, count_links: false, separate_dirs: false, threshold: 0 as i64, has_threshold: false, time_kind: time_none(), time_format: timefmt.compile("%Y-%m-%d %H:%M"), zone: tz.utc_zone(), excludes: [], one_file_system: false, terminator: "\n" };
   let unit = blocks.default_unit();
   let summarize = false;
   let depth_text = "";
@@ -1009,7 +1010,7 @@ pub function main(): i32 {
   if (unit.show_suffix) {
     suffix = blocks.unit_text(unit.block_size, unit.base, unit.with_b);
   }
-  c = Conf { ...c, block_size: unit.block_size, human: unit.human, suffix: suffix };
+  c = Conf { ...c, block_size: unit.block_size, human: unit.human, radix: if (unit.human != 0u64) { locale.decimal_point() } else { "." }, suffix: suffix };
 
   let operands = g.operands();
   let names = operands;

@@ -372,6 +372,7 @@ func duCases(t *testing.T) []invocation {
 	add("depth-hex", "-d", "0x2", "a")
 	add("depth-binary", "-d", "0B10", "a")
 	add("block-size-binary-with-unit", "-B", "0b11KiB", "a")
+	env("locale-human-decimal-point", []string{"LC_ALL=", "LANG=C", "LC_NUMERIC=de_DE.UTF-8"}, "--apparent-size", "-h", "hr/f_1536")
 	add("abbreviated-human-block-size", "-B", "hu", "a")
 	add("legacy-decimal-block-size", "-B", "KD", "a")
 	add("block-size-decimal-addition-overflow", "-B", "18446744073709551616", "a")

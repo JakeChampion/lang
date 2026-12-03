@@ -319,6 +319,7 @@ func listingCases(t *testing.T, util string) []invocation {
 	add("size-human-blocks", "-lsh")
 	add("size-si", "-l", "--si")
 	add("size-block-1", "-l", "--block-size=1")
+	env("locale-human-block-count", []string{"LC_ALL=", "LANG=C", "LC_NUMERIC=de_DE.UTF-8"}, "-sh", "plain")
 	add("size-block-512", "-l", "--block-size=512")
 	add("size-block-1k", "-l", "--block-size=1K")
 	add("size-block-suffix", "-l", "--block-size=K")
