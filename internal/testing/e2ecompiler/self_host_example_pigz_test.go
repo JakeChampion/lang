@@ -497,6 +497,31 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 					t.Fatalf("empty filename with .gz suffix: %q, %v", out, err)
 				}
 			})
+			t.Run("verbose output open error", func(t *testing.T) {
+				for _, tc := range []struct{ flag, input, output string }{
+					{"-fv", "a", "a.gz"}, {"-dfv", "a.gz", "a"},
+				} {
+					dir := t.TempDir()
+					cmd := port("-nc")
+					cmd.Stdin = strings.NewReader("input")
+					data, err := cmd.Output()
+					if err != nil {
+						t.Fatal(err)
+					}
+					pigzWrite(t, filepath.Join(dir, tc.input), data, 0o644)
+					if err := os.Mkdir(filepath.Join(dir, tc.output), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					cmd = port(tc.flag, tc.input)
+					cmd.Dir = dir
+					out, err := cmd.CombinedOutput()
+					exit, ok := err.(*exec.ExitError)
+					want := "pigz: abort: write error on " + tc.output + " (Is a directory)\n"
+					if !ok || exit.ExitCode() != int(syscall.EISDIR) || string(out) != want {
+						t.Fatalf("%s: got %q, %v", tc.flag, out, err)
+					}
+				}
+			})
 			t.Run("overwrite prompt", func(t *testing.T) {
 				dir := t.TempDir()
 				pigzWrite(t, filepath.Join(dir, "a"), []byte("input"), 0o644)
