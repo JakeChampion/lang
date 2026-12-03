@@ -892,7 +892,11 @@ function convert(line: u8[], from: i32, to: i32, o: Opts, auto: i32, w: io_buffe
     return h;
   }
   let tail = h.unit + o.suffix;
-  let pad = number_pad(h, tail, o, auto);
+  let input_width = auto;
+  if (input_width > 0) {
+    input_width -= to - body_end;
+  }
+  let pad = number_pad(h, tail, o, input_width);
   if (o.zero_width > 0 && h.text.len() as i64 + h.zeros + pad + tail.len() as i64 > 2147483647 as i64) {
     return Human { text: "", zeros: 0 as i64, unit: "", err: "failed to prepare value " + gnu.quote(o.ldbl.to_fixed(val, 6)) + " for printing", fatal: true, pad: 0 as i64 };
   }
