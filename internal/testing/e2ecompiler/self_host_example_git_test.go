@@ -242,6 +242,29 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					}
 				}
 			})
+			t.Run("batch final write errors", func(t *testing.T) {
+				out, err := os.Open(os.DevNull)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer out.Close()
+				for _, data := range []string{"missing\n", "HEAD\n", "missing\nHEAD\n", "HEAD\nmissing\n"} {
+					var want string
+					for _, tool := range []gitTool{oracle, port} {
+						cmd := tool.cmd("cat-file", "--batch-check", "--buffer")
+						var diagnostic bytes.Buffer
+						cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = top, strings.NewReader(data), out, &diagnostic
+						if err := cmd.Run(); err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 128 {
+							t.Fatalf("%s with %q: expected exit 128, got %v", tool.name, data, err)
+						}
+						if tool.name == oracle.name {
+							want = diagnostic.String()
+						} else if got := diagnostic.String(); got != want {
+							t.Errorf("%s with %q: stderr %q, want %q", tool.name, data, got, want)
+						}
+					}
+				}
+			})
 			t.Run("global working directory", func(t *testing.T) {
 				outside := t.TempDir()
 				for _, args := range [][]string{
