@@ -924,15 +924,19 @@ func TestSelfHostExampleRgAgainstRipgrep(t *testing.T) {
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
 			port := rgPort(t, cli, target)
-			t.Run("file listing on full stdout", func(t *testing.T) {
+			t.Run("serial output on full stdout", func(t *testing.T) {
 				out, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
 				if err != nil {
 					t.Fatal(err)
 				}
 				defer out.Close()
-				for _, flags := range [][]string{{"--line-buffered"}, {"--line-buffered", "--null"}, {"--block-buffered"}} {
-					args := append([]string{"--files", "-j1"}, flags...)
-					args = append(args, ".")
+				for _, args := range [][]string{
+					{"--files", "-j1", "--line-buffered", "."},
+					{"--files", "-j1", "--line-buffered", "--null", "."},
+					{"--files", "-j1", "--block-buffered", "."},
+					{"-j1", "--line-buffered", "foo", "a.txt", "a.txt", "missing"},
+					{"-j1", "--block-buffered", "foo", "a.txt"},
+				} {
 					run := func(cmd *exec.Cmd) (int, string) {
 						t.Helper()
 						var diagnostic bytes.Buffer
