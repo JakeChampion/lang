@@ -497,6 +497,7 @@ func lengthCases(t *testing.T, spec digestSpec, tr digestTree) []invocation {
 		{name: "check a tagged octal length", args: []string{"-c", "-w", line("BLAKE2b-020 (" + name + ") = aaaa\n")}},
 		{name: "check a tagged hex length", args: []string{"-c", "-w", line("BLAKE2b-0x10 (" + name + ") = aaaa\n")}},
 		{name: "check a tagged length with leading zeros", args: []string{"-c", "-w", line("BLAKE2b-08 (" + name + ") = aa\n")}},
+		{name: "check a tagged binary length", args: []string{"-cw", line("BLAKE2b-0b1000000000 (" + name + ") = " + full + "\n")}},
 		{name: "check a tagged length with a plus", args: []string{"-c", "-w", line("BLAKE2b-+8 (" + name + ") = aa\n")}},
 		{name: "check a tagged length with no digits", args: []string{"-c", "-w", line("BLAKE2b- (" + name + ") = " + full + "\n")}},
 		{name: "check a tagged negative length", args: []string{"-c", "-w", line("BLAKE2b--8 (" + name + ") = aa\n")}},
