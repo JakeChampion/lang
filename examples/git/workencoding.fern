@@ -100,6 +100,9 @@ function decode_wide(bytes: [u8], start: i32, width: i32, little: boolean): Opti
 // need sequence composition beyond their single-byte mapping.
 function table_page(name: string): string {
   return match (name) {
+    "866" | "cp866" | "csibm866" | "ibm866" => "ibm866",
+    "cskoi8r" | "koi8-r" | "koi8r" => "koi8-r",
+    "koi8-u" | "koi8u" => "koi8-u",
     "cp1250" | "windows-1250" | "ms-ee" => "windows-1250",
     "cp1251" | "windows-1251" | "ms-cyrl" => "windows-1251",
     "cp1252" | "windows-1252" | "ms-ansi" => "windows-1252",
@@ -128,10 +131,14 @@ function from_table(page: string, bytes: u8[]): Option[u8[]] {
     return Some(bytes);
   }
   let windows = page.starts_with("windows-");
-  let decoder = charset.decoder(page);
+  let table = charset.decoder(page).table;
+  if (page == "koi8-u") {
+    // iconv keeps these two box-drawing characters in KOI8-U.
+    table = table.with(0xae - 128, 0x255d).with(0xbe - 128, 0x256c);
+  }
   let chars: char[] = [];
   for b in bytes {
-    let cp = if (b < 128u8) { b as i32 } else { decoder.table[b as i32 - 128] };
+    let cp = if (b < 128u8) { b as i32 } else { table[b as i32 - 128] };
     // The web decoder preserves unmapped C1 bytes. Git rejects them.
     if (cp < 0 || windows && cp >= 128 && cp <= 159) {
       return None;
