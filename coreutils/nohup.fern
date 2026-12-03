@@ -66,14 +66,13 @@ function ignore_input(): void {
   }
 }
 
-struct Appended { name: string }
+struct Appended { name: string, writer: Writer }
 
 function append_output(): Appended {
   let here = open_nohup_out("nohup.out");
   match (here) {
     Ok(w) => {
-      redirect(w, 1, "output");
-      return Appended { name: "nohup.out" };
+      return Appended { name: "nohup.out", writer: w };
     },
     Err(e) => {
       let first = "failed to open " + gnu.quote("nohup.out") + ": " + gnu.io_error_text(e);
@@ -87,8 +86,7 @@ function append_output(): Appended {
           let home_out = open_nohup_out(path);
           match (home_out) {
             Ok(w2) => {
-              redirect(w2, 1, "output");
-              return Appended { name: path };
+              return Appended { name: path, writer: w2 };
             },
             Err(e2) => {
               gnu.error(first);
@@ -100,7 +98,7 @@ function append_output(): Appended {
       }
     }
   }
-  return Appended { name: "" };
+  return Appended { name: "", writer: stdout() };
 }
 
 function redirect_error(): void {
@@ -166,17 +164,29 @@ pub function main(): i32 {
     ignore_input();
     clauses = clauses.append("ignoring input");
   }
-  if (tty_out) {
-    let a = append_output();
-    clauses = clauses.append("appending output to " + gnu.quote(a.name));
-  } else {
-    if (tty_err) {
-      clauses = clauses.append("redirecting standard error to standard output");
+  let err_notice = "redirecting standard error to standard output";
+  let closed_out = false;
+  if (tty_err && !tty_out) {
+    if let Err(e) = stdout().stat() {
+      closed_out = errno.of(e) == errno.EBADF;
     }
   }
-
-  announce(clauses);
-  if (tty_err) {
+  if (tty_out || closed_out) {
+    let a = append_output();
+    announce(clauses.append("appending output to " + gnu.quote(a.name)));
+    if (closed_out) {
+      announce(clauses.append(err_notice));
+      redirect(a.writer, 2, "error");
+    } else {
+      redirect(a.writer, 1, "output");
+    }
+  } else {
+    if (tty_err) {
+      clauses = clauses.append(err_notice);
+    }
+    announce(clauses);
+  }
+  if (tty_err && !closed_out) {
     redirect_error();
   }
 
