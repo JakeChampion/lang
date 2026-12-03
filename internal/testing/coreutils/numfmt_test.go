@@ -19,6 +19,8 @@ func init() {
 func numfmtCases(t *testing.T) []invocation {
 	t.Helper()
 	return []invocation{
+		{name: "numeric locale in precision range diagnostic", args: []string{"--format=%.5f", "123456789012345678901234"}, env: []string{"LC_ALL=", "LC_NUMERIC=de_DE.UTF-8", "LANG=C"}},
+		{name: "numeric locale in zero fill size diagnostic", args: []string{"--format=%02147483647.0f", "--suffix=X", "12"}, env: []string{"LC_ALL=", "LC_NUMERIC=de_DE.UTF-8", "LANG=C"}},
 		{name: "zero width with a scaled unit exceeds int max", args: []string{"--format=[%05000000000.0f]", "--to=si", "--", "-1000"}},
 		{name: "zero width with a user suffix exceeds int max", args: []string{"--format=%02147483647.0f", "--suffix=Z", "1"}},
 		{name: "zero width preparation failure stops ignored operands", args: []string{"--format=%02147483647.0f", "--to=si", "--invalid=ignore", "1000", "2"}},
