@@ -276,6 +276,13 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "arguments after the split string are appended", args: []string{"-S/bin/echo a", "b", "c"}})
 	add(invocation{name: "a second split string is a literal argument", args: []string{"-S/bin/echo a", "-Sb c"}})
 	add(invocation{name: "split after an operand is not an option", args: []string{"FOO=bar", "-S/bin/echo a"}})
+	add(invocation{name: "abbreviated split option", args: []string{"--split-s", "/bin/echo first", "last"}})
+	add(invocation{name: "successive split options", args: []string{"-S", "-i", "-S", "/bin/echo second", "last"}})
+	add(invocation{name: "split generates a split option", args: []string{"-S", "-S '/bin/echo nested'", "last"}})
+	add(invocation{name: "debug enabled after a split", args: []string{"-S", "-v", "-S", "/bin/echo traced"}})
+	add(invocation{name: "split trace quotes expanded values", args: []string{"-vS/bin/echo ${FERN_SPLIT_VALUE}"}, env: []string{"FERN_SPLIT_VALUE=a\tb"}})
+	add(invocation{name: "empty split has no trace", args: []string{"-v", "-S", "", "/bin/echo", "last"}})
+	add(invocation{name: "argv0 value resembling split", args: []string{"-a", "-Signored", "/bin/echo", "last"}})
 	add(invocation{name: "split in a cluster", args: []string{"-vS/bin/echo hi"}})
 	add(invocation{name: "an empty first token is an empty command", args: []string{"-S", "'' /bin/echo"}})
 
