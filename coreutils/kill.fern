@@ -179,7 +179,10 @@ pub function main(): i32 {
   let sig: i32 = -1;
   let mode = mode_send();
   let rest: string[] = [];
-  let g = gnu.getopt_new(args(), opts, "kill", help_text(), 1).return_in_order();
+  let g = gnu.getopt_new(args(), opts, "kill", help_text(), 1);
+  if (!g.in_order) {
+    g = g.return_in_order();
+  }
 
   match (g.peek()) {
     Some(first) => {
