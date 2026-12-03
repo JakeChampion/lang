@@ -588,35 +588,23 @@ function shown(argv: string[]): string {
   return s;
 }
 
-function replace_all(a: string, r: string, line: string): string {
-  if (r.len() == 0 || !a.contains(r)) {
-    return a;
+function substitute(arg: string, offsets: [i32], width: i32, line: string, length: i32): string {
+  if (offsets.len() == 0) {
+    return arg;
   }
-  let h = buf_new(a.len() + line.len());
-  let i = 0;
-  while (i < a.len()) {
-    if (i + r.len() <= a.len() && match_at(a, i, r)) {
-      buf_push(h, line);
-      i += r.len();
-      continue;
+  let h = buf_new(length);
+  let start = 0;
+  for at in offsets {
+    if (start < at) {
+      buf_push_range(h, arg, start, at);
     }
-    buf_push_byte(h, a[i] as i32);
-    i += 1;
+    buf_push(h, line);
+    start = at + width;
   }
-  let s = take(h);
+  buf_push_range(h, arg, start, arg.len());
+  let result = take(h);
   buf_free(h);
-  return s;
-}
-
-function match_at(a: string, at: i32, r: string): boolean {
-  let k = 0;
-  while (k < r.len()) {
-    if (a[at + k] != r[k]) {
-      return false;
-    }
-    k += 1;
-  }
-  return true;
+  return result;
 }
 
 // Asks before a command, on the terminal.
@@ -914,7 +902,7 @@ function item_cap(o: Opts, run: Run): i64 {
   return run.limit;
 }
 
-function run_replace(o: Opts, own run: Run, line: string): Run {
+function run_replace(o: Opts, own run: Run, templates: i32[][], line: string): Run {
   if (line.len() as i64 >= item_cap(o, run)) {
     stop(run, "argument line too long", 1);
   }
@@ -928,16 +916,18 @@ function run_replace(o: Opts, own run: Run, line: string): Run {
     if (o.replace.len() == 0) {
       stop(run, "command too long", 1);
     }
-    let a = replace_all(run.cmd[i], o.replace, line);
+    let arg = run.cmd[i];
+    let offsets = templates[i - 1];
+    let length = arg.len() as i64 + offsets.len() as i64 * (line.len() as i64 - o.replace.len() as i64);
     // GNU builds each argument in a buffer of the size limit, less one byte.
-    if (cmdline.arg_size(a) >= run.limit) {
+    if (length + 1i64 >= run.limit) {
       stop(run, "command too long", 1);
     }
-    size += cmdline.arg_size(a);
+    size += length + 1i64;
     if (size > run.limit) {
       stop(run, "argument list too long", 1);
     }
-    argv = argv.append(a);
+    argv = argv.append(substitute(arg, offsets, o.replace.len(), line, length as i32));
   }
   for i in 1..argv.len() {
     argv = argv.with(i, arg_text(argv[i]));
@@ -1045,6 +1035,13 @@ function run_xargs(): i32 {
     env = cmdline.without_var(env, o.slot_var);
   }
   let run = Run { cmd: cmd, env: env, base: base, args: [], size: base, lines: 0i64, limit: o.max_chars, status: 0, children: [], ran: false, tty: None, procs: o.procs };
+  // A template has the same non-overlapping placeholder positions for every input line.
+  let templates: i32[][] = [];
+  if (o.has_replace) {
+    for i in 1..cmd.len() {
+      templates = templates.append(cmd[i].find_all(o.replace));
+    }
+  }
   let error = "";
   loop {
     // GNU stops reading an item that cannot fit in a command by itself.
@@ -1056,7 +1053,7 @@ function run_xargs(): i32 {
     }
     if (it.has) {
       if (o.has_replace) {
-        run = run_replace(o, run, it.text);
+        run = run_replace(o, run, templates, it.text);
       } else {
         run = add_item(o, run, it, arg_text(it.text));
       }
