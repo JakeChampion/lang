@@ -126,11 +126,14 @@ pub function line(h: usize, kind: string, path: string, text: string, start: i32
   buf_push(h, path);
   buf_push(h, ",\"lines\":");
   push_data(h, text, start, stop);
-  let number = match (ln) { Some(n) => n.to_string(), None => "null" };
   buf_push(h, ",\"line_number\":");
-  buf_push(h, number);
+  if let Some(n) = ln {
+    buf_push_decimal(h, n as u64);
+  } else {
+    buf_push(h, "null");
+  }
   buf_push(h, ",\"absolute_offset\":");
-  buf_push(h, start.to_string());
+  buf_push_decimal(h, start as u64);
   buf_push(h, ",\"submatches\":[");
   let k = 0;
   while (k < spans.len()) {
@@ -140,9 +143,9 @@ pub function line(h: usize, kind: string, path: string, text: string, start: i32
     buf_push(h, "{\"match\":");
     push_data(h, text, start + spans[k], start + spans[k + 1]);
     buf_push(h, ",\"start\":");
-    buf_push(h, spans[k].to_string());
+    buf_push_decimal(h, spans[k] as u64);
     buf_push(h, ",\"end\":");
-    buf_push(h, spans[k + 1].to_string());
+    buf_push_decimal(h, spans[k + 1] as u64);
     buf_push(h, "}");
     k += 2;
   }
