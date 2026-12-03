@@ -2140,14 +2140,8 @@ pub function resolve_command(cmd: string, envp: string[]): Exec {
     return Exec { path: cmd, errno: 0 };
   }
   let (path, found) = env_value(envp, "PATH");
-  if (found) {
-    if (path.len() == 0) {
-      return Exec { path: "", errno: 2 };
-    }
-  } else if (target_os() == "darwin") {
-    path = "/usr/bin:/bin";
-  } else {
-    path = "/bin:/usr/bin";
+  if (!found) {
+    path = if (target_os() == "darwin") { "/usr/bin:/bin" } else { "/bin:/usr/bin" };
   }
   let best = 2;
   let start = 0;
@@ -2155,10 +2149,12 @@ pub function resolve_command(cmd: string, envp: string[]): Exec {
   while (j <= path.len()) {
     if (j == path.len() || path[j] == b':') {
       let dir = slice_unchecked(path, start, j) + "";
-      if (dir.len() == 0) {
-        dir = ".";
+      let cand = cmd;
+      if (dir.len() > 0) {
+        cand = dir + "/" + cmd;
+      } else if (target_os() == "darwin") {
+        cand = "./" + cmd;
       }
-      let cand = dir + "/" + cmd;
       match (access(cand, 1)) {
         Ok(_) => {
           return Exec { path: cand, errno: 0 };
