@@ -1712,11 +1712,9 @@ function push_block_group(p: Printer, re: matcher.Matcher, h: usize, name: strin
 // The spans of `ms` that start in the block from `lo` to `hi`.
 function block_matches(ms: i32[], lo: i32, hi: i32): i32[] {
   let out: i32[] = [];
-  let k = 0;
-  while (k < ms.len()) {
-    if (ms[k] >= lo && (ms[k] < hi || ms[k] == lo)) {
-      out = out.append(ms[k]).append(ms[k + 1]);
-    }
+  let k = 2 * starts_before(ms, lo);
+  while (k < ms.len() && (ms[k] < hi || ms[k] == lo)) {
+    out = out.append(ms[k]).append(ms[k + 1]);
     k += 2;
   }
   return out;
