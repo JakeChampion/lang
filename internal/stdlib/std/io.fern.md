@@ -24,8 +24,6 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<4 pub function read_all_bytes(r: Reader): Result[u8[], IoError]>>
 
-<<4a pub function read_all_bytes_sized(r: Reader, size_hint: i32): Result[u8[], IoError]>>
-
 <<6 pub function read_all_stdin_bytes(): Result[u8[], IoError]>>
 
 <<6a pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError]>>
@@ -54,33 +52,19 @@ Return an empty or single-chunk input directly. Start a collection buffer once a
 ```fern
 <<4 pub function read_all_bytes(r: Reader): Result[u8[], IoError]>>=
 pub function read_all_bytes(r: Reader): Result[u8[], IoError] {
-  return read_all_bytes_sized(r, 4096);
-}
-
-```
-
-### `4a pub function read_all_bytes_sized(r: Reader, size_hint: i32): Result[u8[], IoError]`
-
-Collect a reader using the requested read size. A nonpositive hint uses the default of 4096 bytes. The caller retains the reader and is responsible for closing it.
-
-```fern
-<<4a pub function read_all_bytes_sized(r: Reader, size_hint: i32): Result[u8[], IoError]>>=
-pub function read_all_bytes_sized(r: Reader, size_hint: i32): Result[u8[], IoError] {
-  let size = if (size_hint > 0) { size_hint } else { 4096 };
-  let first = r.read_chunk_bytes(size)?;
+  let first = r.read_chunk_bytes(4096)?;
   if (first.len() == 0) {
     return Ok(first);
   }
-  let second = r.read_chunk_bytes(size)?;
+  let second = r.read_chunk_bytes(4096)?;
   if (second.len() == 0) {
     return Ok(first);
   }
-  let received = first.len() + second.len();
-  let b = buf_new(if (received < size) { size } else { received });
+  let b = buf_new(first.len() + second.len());
   buf_push_bytes_range(b, first, 0, first.len());
   buf_push_bytes_range(b, second, 0, second.len());
   while (true) {
-    match (r.read_chunk_bytes(size)) {
+    match (r.read_chunk_bytes(4096)) {
       Ok(chunk) => {
         if (chunk.len() == 0) {
           break;

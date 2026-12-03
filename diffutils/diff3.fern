@@ -1,4 +1,3 @@
-import "std/io";
 import "std/errno";
 import "../coreutils/lib/gnu";
 import "diff";
@@ -239,7 +238,7 @@ function spawn_diff(prog: string, argv: string[]): u8[] {
     fatal("fork: " + errno.text(-pid));
   }
   p.w.close();
-  let out = match (io.read_all_bytes_sized(p.r, 65536)) {
+  let out = match (diff.read_stream(p.r, 0i64)) {
     Ok(data) => data,
     Err(e) => {
       fatal("read failed: " + gnu.io_error_text(e));
