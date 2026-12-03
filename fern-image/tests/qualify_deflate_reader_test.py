@@ -1,9 +1,17 @@
 import unittest
 
-from qualify_deflate_reader import worker_fields
+from unittest.mock import patch
+
+from qualify_deflate_reader import corpus, worker_fields
 
 
 class DeflateResultTests(unittest.TestCase):
+    def test_known_stream_checks_reference_output_and_consumption(self):
+        for wrong in (None, (b"x", 5), (b"", 0)):
+            with self.subTest(wrong=wrong), patch("qualify_deflate_reader.reference", return_value=wrong):
+                with self.assertRaisesRegex(ValueError, "zlib-0-zero-0-0"):
+                    corpus()
+
     def test_rejections_require_both_decoder_results(self):
         case = dict(name="invalid", expected=None)
         prefix = "index=0 status=error"
