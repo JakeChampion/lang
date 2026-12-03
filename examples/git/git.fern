@@ -645,7 +645,7 @@ function cat_typed(own s: store.Store, hash: string, kind: string, name: string,
     return fatal("invalid object type \"" + kind + "\"");
   }
   let at = hash;
-  let seen: string[] = [];
+  let seen: Map[string, boolean] = Map { };
   loop {
     let got = store.read(s, at);
     s = got.store;
@@ -664,7 +664,7 @@ function cat_typed(own s: store.Store, hash: string, kind: string, name: string,
       }
       break;
     }
-    seen = seen.append(at);
+    seen = seen.insert(at, true);
     at = next.to_ascii_lower();
     if (seen.contains(at)) {
       break;
