@@ -51,6 +51,9 @@ func whoCases(t *testing.T) []invocation {
 	runlevels := utmpFile(t, dir, "runlevels",
 		utmpRec{typ: utRunLvl, pid: int32('N')<<8 | int32('3'), user: "runlevel", sec: utmpWhen},
 		utmpRec{typ: utRunLvl, pid: int32('2')<<8 | int32('5'), user: "runlevel", sec: utmpWhen},
+		utmpRec{typ: utRunLvl, pid: 1<<8 | int32('3'), user: "runlevel", sec: utmpWhen},
+		utmpRec{typ: utRunLvl, pid: 128<<8 | int32('3'), user: "runlevel", sec: utmpWhen},
+		utmpRec{typ: utRunLvl, pid: -190*256 + int32('3'), user: "runlevel", sec: utmpWhen},
 		utmpRec{typ: utRunLvl, pid: int32('5'), user: "runlevel", sec: utmpWhen},
 		utmpRec{typ: utRunLvl, pid: int32('X') << 8, user: "runlevel", sec: utmpWhen},
 		utmpRec{typ: utRunLvl, pid: 0, user: "runlevel", sec: utmpWhen},
@@ -60,6 +63,8 @@ func whoCases(t *testing.T) []invocation {
 		utmpRec{typ: utDeadProcess, pid: 5, line: "p", id: "x", user: "carol", sec: utmpWhen, exit: [2]int16{1, 2}},
 		utmpRec{typ: utDeadProcess, pid: 6, line: "q", id: "abcd", sec: utmpWhen, exit: [2]int16{-1, 32767}},
 		utmpRec{typ: utLoginProcess, pid: 7, line: "r", id: "y", user: "LOGIN", sec: utmpWhen},
+		utmpRec{typ: utLoginProcess, pid: 8, line: "s", id: "z", user: "alice", sec: utmpWhen},
+		utmpRec{typ: utLoginProcess, pid: 9, line: "t", sec: utmpWhen},
 		utmpRec{typ: utInitProcess, pid: 8, id: "si", sec: utmpWhen},
 	)
 
