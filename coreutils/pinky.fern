@@ -176,8 +176,8 @@ function two(v: i32): string {
   return v.to_string();
 }
 
-function idle_string(now: i64, at: i64, present: boolean): string {
-  if (!present) {
+function idle_string(now: i64, at: i64): string {
+  if (at == 0 as i64) {
     return "?????";
   }
   let secs = now - at;
@@ -230,7 +230,7 @@ function entry_row(m: Mode, z: tz.Zone, now: i64, e: utmp.Entry): string {
   }
   out = out + " " + state + pad_right(e.line, 8);
   if (m.idle) {
-    out = out + " " + pad_right(idle_string(now, info.atime, info.present), 6);
+    out = out + " " + pad_right(idle_string(now, info.atime), 6);
   }
   out = out + " " + m.times.stamp(z, e.sec);
   if (m.where && e.host.len() > 0) {
@@ -273,7 +273,7 @@ function short_format(options: Mode, names: string[]): string {
 }
 
 function dot_file(o: io_buffered.BufWriter, label: string, dir: string, name: string): io_buffered.BufWriter {
-  match (open_reader(dir + "/" + name)) {
+  match (open_reader(gnu.join_path(dir, name))) {
     Ok(r) => {
       let out = gnu.put(o, label);
       while (true) {
