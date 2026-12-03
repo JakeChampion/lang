@@ -37,6 +37,7 @@ func numfmtCases(t *testing.T) []invocation {
 		{name: "dashdash then operand", args: []string{"--", "1"}},
 		{name: "negative operand", args: []string{"--", "-1"}},
 		{name: "lone dash", args: []string{"-"}},
+		{name: "locale diagnostic in malformed number", args: []string{"--invalid=warn"}, stdin: "é\xff’\n", env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "empty operand", args: []string{""}},
 		{name: "non UTF-8 operand", args: []string{"\xff"}},
 		{name: "two operands", args: []string{"1000", "2000"}},

@@ -401,6 +401,7 @@ func rgFlagCases() []rgCase {
 		"-Uvc abc\\ndef ml.txt", "-Un -C1 abc\\ndef ml.txt", "-Un -m1 abc\\ndef ml.txt", "-U --json abc\\ndef ml.txt",
 		"-Un c$ ml.txt", "-Un --column xxx ml.txt", "-Un -r ? \\n hw.txt", "-Un --multiline-dotall one.*?xxx ml.txt",
 		"-Un one.*?xxx ml.txt", "-Un --passthru c\\nd ml.txt", "-Un --trim -M8 --max-columns-preview .*c\\nd.* ml.txt",
+		"-U --column -M1 \\n ml.txt", "-U --color always -M1 --max-columns-preview (?:\\n|$) ml.txt",
 		"-Uo -M3 --max-columns-preview c\\nd ml.txt", "-Un --crlf two\\r?\\nthree crlf.txt", "-U --stats c\\nd ml.txt",
 		"--multiline --no-multiline c\\nd ml.txt", "-U --color always c\\nd ml.txt", "-l -U c\\nd ml.txt hw.txt",
 		"c\\nd ml.txt", "--null-data a\\x00b ml.txt", "--null-data -c c\\nd ml.txt", "--crlf c\\rd ml.txt",
@@ -411,6 +412,8 @@ func rgFlagCases() []rgCase {
 		cases = append(cases, rgCase{args: rgArgs(l)})
 	}
 	return append(cases,
+		rgCase{args: []string{"-Un", "-r", "", `a\nb`, "-"}, stdin: "a\nb"},
+		rgCase{args: []string{"-Un", "-r", "", `a\nb`, "-"}, stdin: "a\nb\n"},
 		rgCase{args: rgArgs("--json $ -"), stdin: "one\ntwo"},
 		rgCase{args: rgArgs("--json --null-data $ -"), stdin: "one\x00two"},
 		rgCase{args: rgArgs("--json foo -"), stdin: "x foo\n"},

@@ -5,3 +5,7 @@ import "./libc_ctype";
 pub function quote(s: string): string {
   return if (locale.utf8()) { gnu.quote_utf8(s, libc_ctype.class_ranges("print")) } else { gnu.quote(s) };
 }
+
+pub function quote_bytes(bytes: [u8]): string {
+  return if (locale.utf8()) { gnu.locale_quote(bytes, "", libc_ctype.class_ranges("print")) } else { gnu.quote_bytes(bytes) };
+}

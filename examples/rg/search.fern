@@ -1774,7 +1774,7 @@ function shifted(spans: i32[], by: i32): i32[] {
 function block_text(p: Printer, re: matcher.Matcher, s: Scan, lo: i32, hi: i32, found: i32[]): Marked {
   let spans: i32[] = [];
   if (p.replace == None) {
-    return Marked { text: slice_unchecked(s.text, lo, hi).to_owned(), spans: if (p.match_colored) { shifted(found, -lo) } else { spans } };
+    return Marked { text: slice_unchecked(s.text, lo, hi).to_owned(), spans: if (p.match_colored || p.max_columns > 0 && granular(p)) { shifted(found, -lo) } else { spans } };
   }
   let b = buf_new(hi - lo);
   let at = lo;
@@ -1810,7 +1810,7 @@ function push_block_text(p0: Printer, h: usize, name: string, s: Scan, lo: i32, 
   let n = ln;
   let span = 0;
   let term = if (p.term == 0) { "\x00" } else { "\n" };
-  while (start < m.text.len() || start == 0) {
+  while (start < m.text.len()) {
     let nl = __memchr(m.text, p.term, start);
     let end = if (nl < 0) { m.text.len() } else { nl };
     let stop = cr_stop(p, m.text, start, end);
@@ -1819,11 +1819,34 @@ function push_block_text(p0: Printer, h: usize, name: string, s: Scan, lo: i32, 
       span += 2;
     }
     push_prefix(p, h, name, n, col, lo + start, ":");
-    let exceeded = push_marked_line(p, h, Marked { text: slice_unchecked(m.text, start, stop).to_owned(), spans: clipped(m.spans, span, start, stop) }, true, finds(p), if (nl < 0) { 0 } else { end + 1 - stop });
+    let record_end = if (nl < 0) { end } else { end + 1 };
+    let row = Marked { text: slice_unchecked(m.text, start, stop).to_owned(), spans: clipped(m.spans, span, start, stop) };
+    let exceeded = push_block_row(p, h, m, row, start, record_end);
     buf_push(h, if (exceeded || nl < 0 || stop < end || col > 0 && granular(p)) { p.eol } else { term });
     start = end + 1;
     n += 1;
   }
+}
+
+// Multiline notices use the original block's spans. The grapheme limit
+// includes the row terminator, which can form one cluster with a preceding CR.
+function push_block_row(p: Printer, h: usize, block: Marked, row: Marked, start: i32, end: i32): boolean {
+  if (p.max_columns > 0 && block.spans.len() > 0) {
+    let from = if (p.trim) { trim_start(row.text) } else { 0 };
+    if (end - start - from > p.max_columns) {
+      if (!p.preview) {
+        buf_push(h, long_note(block, true, true));
+      } else {
+        let to = after_chars(slice_unchecked(block.text, start, end), from, p.max_columns);
+        push_marked(p, h, row, from, to.min(row.text.len()));
+        push_remaining(h, starts_before(block.spans, end) - starts_before(block.spans, start + to));
+      }
+      return true;
+    }
+    push_marked(p, h, row, from, row.text.len());
+    return false;
+  }
+  return push_marked_line(p, h, row, true, finds(p), end - start - row.text.len());
 }
 
 // -o with -U: each match, or its replacement, with each of its lines on a

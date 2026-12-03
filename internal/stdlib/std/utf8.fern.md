@@ -55,6 +55,11 @@ import "core/utf8_scalar";
 ```fern
 <<2 pub function decode_at(s: string, i: i32): Option[(i32, i32)]>>=
 pub function decode_at(s: string, i: i32): Option[(i32, i32)] {
+  return decode_bytes_at(s.as_bytes(), i);
+}
+
+// Decode a scalar at a byte offset, including in a buffer with malformed UTF-8.
+pub function decode_bytes_at(s: [u8], i: i32): Option[(i32, i32)] {
   let n = s.len();
   if (i < 0 || i >= n) {
     return None;
