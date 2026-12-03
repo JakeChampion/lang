@@ -4,6 +4,7 @@ import "std/string";
 import "std/array";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/diagnostic";
 import "./lib/ld";
 import "./lib/setfields";
 
@@ -171,13 +172,13 @@ function no_format(): Fmt {
   return Fmt { prefix: "", suffix: "", width: 0, prec: 0 - 1 as i64, zero: false, left: false, group: false, given: false };
 }
 
-struct Opts { ldbl: ld.Format, from: i32, to: i32, from_unit: ld.LD, to_unit: ld.LD, units: boolean, round: i32, suffix: string, padding: i64, grouping: boolean, delim: i32, sep: i32, fields: setfields.Ranges, debug: boolean, fmt: Fmt, invalid: i32, header: i32, zero: boolean, conv: boolean, ten: ld.LD, thousand: ld.LD, kibi: ld.LD, p10: ld.LD[], fold_safe: i32, zero_width: i32, unit_sep: string, unit_sep_given: boolean }
+struct Opts { ldbl: ld.Format, from: i32, to: i32, from_unit: ld.LD, to_unit: ld.LD, units: boolean, round: i32, suffix: string, padding: i64, grouping: boolean, delim: i32, sep: i32, fields: setfields.Ranges, debug: boolean, fmt: Fmt, invalid: i32, header: u64, zero: boolean, conv: boolean, ten: ld.LD, thousand: ld.LD, kibi: ld.LD, p10: ld.LD[], fold_safe: i32, zero_width: i32, unit_sep: string, unit_sep_given: boolean }
 
 function default_opts(): Opts {
   let none: u64[] = [];
   let f = ld.format();
   let one = f.from_i64(1 as i64);
-  return Opts { ldbl: f, from: scale_none(), to: scale_none(), from_unit: one, to_unit: one, units: false, round: ld.round_from_zero(), suffix: "", padding: 0 as i64, grouping: false, delim: 0 - 1, sep: 32, fields: setfields.Ranges { los: none, his: none }, debug: false, fmt: no_format(), invalid: inv_abort(), header: 0, zero: false, conv: false, ten: f.from_i64(10 as i64), thousand: f.from_i64(1000 as i64), kibi: f.from_i64(1024 as i64), p10: pow10_table(f), fold_safe: safe_digits(f), zero_width: 0, unit_sep: "", unit_sep_given: false };
+  return Opts { ldbl: f, from: scale_none(), to: scale_none(), from_unit: one, to_unit: one, units: false, round: ld.round_from_zero(), suffix: "", padding: 0 as i64, grouping: false, delim: 0 - 1, sep: 32, fields: setfields.Ranges { los: none, his: none }, debug: false, fmt: no_format(), invalid: inv_abort(), header: 0 as u64, zero: false, conv: false, ten: f.from_i64(10 as i64), thousand: f.from_i64(1000 as i64), kibi: f.from_i64(1024 as i64), p10: pow10_table(f), fold_safe: safe_digits(f), zero_width: 0, unit_sep: "", unit_sep_given: false };
 }
 
 function pow10_table(f: ld.Format): ld.LD[] {
@@ -320,35 +321,6 @@ function is_blank(b: i32): boolean {
   return b == 32 || b == 9;
 }
 
-function parse_int_arg(v: string, msg: string): i32 {
-  let i = 0;
-  let neg = false;
-  if (i < v.len() && (v[i] as i32 == 45 || v[i] as i32 == 43)) {
-    neg = v[i] as i32 == 45;
-    i += 1;
-  }
-  let acc = 0;
-  let digits = 0;
-  let ok = true;
-  while (i < v.len() && is_digit(v[i] as i32)) {
-    if (acc > 200000000) {
-      ok = false;
-    } else {
-      acc = acc * 10 + (v[i] as i32 - 48);
-    }
-    digits += 1;
-    i += 1;
-  }
-  if (digits == 0 || i < v.len() || !ok || acc == 0) {
-    gnu.error(msg + " " + gnu.quote(v));
-    exit(1);
-  }
-  if (neg) {
-    return -acc;
-  }
-  return acc;
-}
-
 function parse_padding(v: string): i64 {
   let s = v;
   let i = 0;
@@ -385,13 +357,13 @@ function parse_padding(v: string): i64 {
   return acc;
 }
 
-function parse_header(v: string): i32 {
-  let n = parse_int_arg(v, "invalid header value");
-  if (n < 0) {
-    gnu.error("invalid header value " + gnu.quote(v));
+function parse_header(v: string): u64 {
+  let n = gnu.parse_number(v);
+  if (n.1 != 0 || n.0 == 0 as u64) {
+    gnu.error("invalid header value " + diagnostic.quote(v));
     exit(1);
   }
-  return n;
+  return n.0;
 }
 
 function parse_fields(v: string, o: Opts): Opts {
@@ -1281,7 +1253,7 @@ function apply_option(o: Opts, m: gnu.OptMatch): Opts {
     if (m.has_value) {
       return Opts { ...o, header: parse_header(m.value) };
     }
-    return Opts { ...o, header: 1 };
+    return Opts { ...o, header: 1 as u64 };
   }
   return Opts { ...o, zero: true };
 }
@@ -1305,7 +1277,7 @@ function check_options(o: Opts, operands: string[]): Opts {
   if (o.debug && grouping) {
     gnu.error("grouping has no effect in this locale");
   }
-  if (o.debug && o.header > 0 && operands.len() > 0) {
+  if (o.debug && o.header > 0 as u64 && operands.len() > 0) {
     gnu.error("--header ignored with command-line input");
   }
   return Opts { ...o, zero_width: zero_pad_width(o) };
@@ -1323,13 +1295,13 @@ function run_stdin(o: Opts, out0: Out): Out {
   let r = stdin();
   let term = line_end(o);
   let carry = 0 as usize;
-  let line = 0;
+  let headers_left = o.header;
   while (true) {
     match (r.read_chunk_bytes(read_size())) {
       Ok(chunk) => {
         if (chunk.len() == 0) {
           r.close();
-          return finish_stdin(carry, term, line, o, out);
+          return finish_stdin(carry, term, headers_left > 0 as u64, o, out);
         }
         let i = 0;
         while (true) {
@@ -1337,15 +1309,18 @@ function run_stdin(o: Opts, out0: Out): Out {
           if (end < 0) {
             break;
           }
-          line += 1;
+          let header = headers_left > 0 as u64;
+          if (header) {
+            headers_left -= 1 as u64;
+          }
           if (carry == 0 as usize) {
-            out = one_line(chunk, i, end, true, term, line, o, out);
+            out = one_line(chunk, i, end, true, term, header, o, out);
           } else {
             buf_push_bytes_range(carry, chunk, i, end);
             let record = buf_take_bytes(carry);
             buf_free(carry);
             carry = 0 as usize;
-            out = one_line(record, 0, record.len(), true, term, line, o, out);
+            out = one_line(record, 0, record.len(), true, term, header, o, out);
           }
           if (out.stopped) {
             r.close();
@@ -1362,32 +1337,32 @@ function run_stdin(o: Opts, out0: Out): Out {
       },
       Err(e) => {
         r.close();
-        out = finish_stdin(carry, term, line, o, out);
+        out = finish_stdin(carry, term, headers_left > 0 as u64, o, out);
         return Out { w: gnu.error_out(out.w, "error reading input: " + gnu.io_error_text(e)), status: 1, failed: true, stopped: true };
       }
     }
   }
 }
 
-function finish_stdin(carry: usize, term: i32, line: i32, o: Opts, out: Out): Out {
+function finish_stdin(carry: usize, term: i32, header: boolean, o: Opts, out: Out): Out {
   if (carry == 0 as usize) {
     return out;
   }
   let record = buf_take_bytes(carry);
   buf_free(carry);
-  return one_line(record, 0, record.len(), false, term, line + 1, o, out);
+  return one_line(record, 0, record.len(), false, term, header, o, out);
 }
 
 function read_size(): i32 {
   return 65536;
 }
 
-function one_line(text: u8[], from: i32, to0: i32, had_term: boolean, term: i32, line: i32, o: Opts, out: Out): Out {
+function one_line(text: u8[], from: i32, to0: i32, had_term: boolean, term: i32, header: boolean, o: Opts, out: Out): Out {
   let to = to0;
   if (term != 0) {
     to = byte_end(text, from, to, 0u8);
   }
-  if (line <= o.header) {
+  if (header) {
     let w = gnu.check(out.w.write_bytes_range(text, from, to));
     if (had_term && term != 0 && to == to0) {
       w = gnu.check(w.write_byte(term));
