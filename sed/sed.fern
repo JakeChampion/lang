@@ -323,6 +323,14 @@ function read_end_of_cmd(c0: Comp): Comp {
   return c;
 }
 
+// GNU consumes the complete token but stores its name as a C string.
+function take_script_name(h: usize): string {
+  let bytes = buf_take_bytes(h);
+  buf_free(h);
+  let nul = __memchr_bytes(bytes, 0u8, 0);
+  return unsafe { string_from_bytes_unchecked(if (nul < 0) { bytes } else { bytes.truncate(nul) }) };
+}
+
 function read_filename(c0: Comp): (Comp, string) {
   let c = in_nonblank(c0);
   let h = buf_new(32);
@@ -330,21 +338,17 @@ function read_filename(c0: Comp): (Comp, string) {
     buf_push_byte(h, c.ch);
     c = inchar(c);
   }
-  let name = buf_take(h);
-  buf_free(h);
-  return (c, name);
+  return (c, take_script_name(h));
 }
 
 function read_label(c0: Comp): (Comp, string) {
   let c = in_nonblank(c0);
   let h = buf_new(16);
-  while (c.ch != EOF && !is_space(c.ch) && c.ch != 59 && c.ch != 125 && c.ch != 35) {
+  while (c.ch != EOF && c.ch != 10 && !is_blank(c.ch) && c.ch != 59 && c.ch != 125 && c.ch != 35) {
     buf_push_byte(h, c.ch);
     c = inchar(c);
   }
-  let label = buf_take(h);
-  buf_free(h);
-  return (savchar(c), label);
+  return (savchar(c), take_script_name(h));
 }
 
 // glibc accepts the historical five-byte and six-byte encodings.
