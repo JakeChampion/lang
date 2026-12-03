@@ -206,7 +206,7 @@ pub function read_input(path: string): Result[string, IoError] {
 
 ### `6a pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError]`
 
-A read of a pipe or a socket can return fewer bytes than it asks for. Such a read allocates all of the request and then copies what it got. Thus each later read asks for no more than the first read returned, which is the most that the source gives in one read. The parts go into one buffer of `n` bytes.
+A read of a pipe or a socket can return fewer bytes than it asks for. Such a read allocates all of the request and then copies what it got. Use the first short read to size subsequent requests. When tiny requests fill, grow them up to 4096 bytes so that a short prefix does not force one read per byte for the rest of the input. The parts go into one buffer of `n` bytes.
 
 ```fern
 <<6a pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError]>>=
@@ -229,6 +229,12 @@ pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError] {
     }
     out = __bytes_into(out, got, chunk, 0, chunk.len());
     got += chunk.len();
+    if (part < 4096) {
+      part = chunk.len() * 2;
+      if (part > 4096) {
+        part = 4096;
+      }
+    }
   }
   return Ok(out);
 }
