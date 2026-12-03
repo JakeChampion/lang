@@ -54,8 +54,12 @@ def frame_offsets(data):
         for b in data[6:10]:
             size = size * 128 + b
         at = 10 + size
+        if at > len(data):
+            raise ValueError("truncated ID3 tag")
     offsets = []
-    while at + 4 <= len(data):
+    while at < len(data):
+        if len(data) - at < 4:
+            raise ValueError(f"truncated Layer III frame header at byte {at}")
         a, b, c = data[at + 1:at + 4]
         if data[at] != 255 or a & 0xe6 != 0xe2 or a & 0x18 == 0x08:
             raise ValueError(f"invalid Layer III frame header at byte {at}")
@@ -68,7 +72,7 @@ def frame_offsets(data):
                 [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160])[b >> 4]
         size = (144000 if version == 1 else 72000) * kbps // rate + (b >> 1 & 1)
         if size > len(data) - at:
-            break
+            raise ValueError(f"truncated Layer III frame at byte {at}")
         offsets.append((at, size, rate, 1 if c >> 6 == 3 else 2))
         at += size
     return offsets
@@ -207,6 +211,11 @@ def main():
         for name, data, rate, cc, gapless, pcm in cases:
             path = temp / 'verify.mp3'
             path.write_bytes(data)
+            if not gapless:
+                samples = sum((1152 if rate >= 32000 else 576) * channels
+                              for _, _, rate, channels in frame_offsets(data))
+                if len(pcm) != samples * 4:
+                    raise ValueError(f"{name}: expected {samples} raw samples, got {len(pcm)} PCM bytes")
             b = struct.unpack('<' + 'f' * (len(pcm) // 4), pcm)
             if name in ISO_PCM:
                 source = download('vectors/' + name.removesuffix('.bit') + '.pcm', ISO_PCM[name])
