@@ -403,6 +403,7 @@ func duCases(t *testing.T) []invocation {
 	add("threshold-0-all", "-a", "-t", "0", "a")
 	add("threshold-5000", "-s", "-t", "5000", "-a", "a")
 	add("threshold-long-too-large", "--threshold=1R", "-s", "a")
+	add("threshold-whitespace-before-negative-zero", "--threshold= -00K", "-s", "a")
 	for _, s := range []string{"k", "K", "m", "M", "g", "G", "t", "T", "p", "P",
 		"e", "E", "z", "Z", "y", "Y", "r", "R", "q", "Q", "b", "B", "c"} {
 		add("threshold-bare-"+s, "-s", "-t", s, "a")
