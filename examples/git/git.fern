@@ -737,15 +737,19 @@ function write_batch_header(out: io_buffered.BufWriter, line: string, found: boo
   return out;
 }
 
-function batch_object(r: refs.Repo, s: store.Store, name: string, contents: boolean, output_term: string, format: batchformat.Format, rest: string, out: io_buffered.BufWriter, mm: mailmap.Mailmap, location: Option[(i32, i64)], filter: objectfilter.Filter, listing: boolean): (store.Store, io_buffered.BufWriter) {
+@derive(cmp.Eq)
+enum BatchSource { BatchInput, RetriedInput, ObjectListing }
+
+function batch_object(r: refs.Repo, s: store.Store, name: string, contents: boolean, output_term: string, format: batchformat.Format, rest: string, out: io_buffered.BufWriter, mm: mailmap.Mailmap, location: Option[(i32, i64)], filter: objectfilter.Filter, source: BatchSource): (store.Store, io_buffered.BufWriter) {
   // A full name needs no search: git does not look for a ref of that
   // name in a batch.
   let hash = objects.canonical_name(r.width, name);
+  let errors: string[] = [];
   let failure = " missing";
   let mode = "";
   if (hash == "") {
     let named = rev.parse(r, s, name);
-    print_errors(named.errors);
+    errors = named.errors;
     if (named.ambiguous_oid) {
       failure = " ambiguous";
     }
@@ -766,7 +770,8 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
       kind = got.kind;
       size = got.size;
       if (filter.excludes(kind, size)) {
-        if (listing) {
+        print_errors(errors);
+        if (source == ObjectListing) {
           return (s, out);
         }
         out = write_batch_header(out, name + " excluded" + output_term, false);
@@ -790,6 +795,13 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
     s = next;
     found = present;
   }
+  if (!found && source == BatchInput) {
+    let (next, changed) = store.refresh_packs(s);
+    if (changed) {
+      return batch_object(r, next, name, contents, output_term, format, rest, out, mm, location, filter, RetriedInput);
+    }
+  }
+  print_errors(errors);
   let line = if (found) {
     let disk = 0i64;
     let base = "";
@@ -972,7 +984,7 @@ function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, uno
     }
     let i = owners.get_or(name, 0);
     let location = if (physical_details) { locations[n] } else { None };
-    let (next, writer) = batch_object(r, stores[i], name, contents, term, format, "", out, mm, location, filter, true);
+    let (next, writer) = batch_object(r, stores[i], name, contents, term, format, "", out, mm, location, filter, ObjectListing);
     out = writer;
     stores = stores.with(i, next);
   }
@@ -1006,7 +1018,7 @@ function dispatch_batch(r: refs.Repo, s: store.Store, pending: BatchRequest[], o
     if (request.command == "mailmap") {
       maps = toggle_mailmap(r, s, maps, request.name, out);
     } else {
-      let (next, writer) = batch_object(r, s, request.name, request.command == "contents", output_term, format, "", out, maps.active, None, filter, false);
+      let (next, writer) = batch_object(r, s, request.name, request.command == "contents", output_term, format, "", out, maps.active, None, filter, BatchInput);
       s = next;
       out = writer;
     }
@@ -1034,7 +1046,7 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
     let (name, empty) = input_name(bytes, input_term);
     if (!commands) {
       let (object, rest) = if (format.rest) { batchformat.split(name) } else { (name, "") };
-      let (next_store, writer) = batch_object(r, s, object, contents, output_term, format, rest, out, maps.active, None, filter, false);
+      let (next_store, writer) = batch_object(r, s, object, contents, output_term, format, rest, out, maps.active, None, filter, BatchInput);
       s = next_store;
       out = writer;
       continue;
@@ -1072,7 +1084,7 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
     } else if (command == "mailmap") {
       maps = toggle_mailmap(r, s, maps, object, out);
     } else {
-      let (next_store, writer) = batch_object(r, s, object, command == "contents", output_term, format, "", out, maps.active, None, filter, false);
+      let (next_store, writer) = batch_object(r, s, object, command == "contents", output_term, format, "", out, maps.active, None, filter, BatchInput);
       s = next_store;
       out = writer;
     }

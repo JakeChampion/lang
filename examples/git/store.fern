@@ -142,21 +142,23 @@ pub function cached_shallow(cache: Cell[Option[Shallow]], path: string, width: i
   return info;
 }
 
-// The store of the directory `objects`, with the index of each packfile,
-// and the multi-pack index when `multi` is true.
-pub function open(dir: string, a: i32, multi: boolean, shallow_path: string): Store {
-  let empty: Option[Shallow] = None;
-  let packs: Packed[] = [];
-  let names = match (read_dir_bytes(dir + "/pack")) {
-    Ok(ns) => ns,
-    Err(_) => {
-      return Store { others: [], alternates: None, abbrev: 0, objects: dir, width: a, packs: packs, shallow_path: shallow_path, shallow: cell_new(empty), loose: [], listed: false, hot: 0, multi: [], multi_packs: [], trees: cell_new(Trees { names: [], lists: [] }), held: cell_new(no_objects()) };
-    },
+// Keep existing packs and their caches when an object lookup discovers
+// another index in the pack directory. New packs go after existing MIDX slots.
+function scan_packs(dir: string, a: i32, packs: Packed[]): Packed[] {
+  let Ok(names) = read_dir_bytes(dir + "/pack") else {
+    return packs;
   };
+  let known: Map[string, boolean] = Map { };
+  for p in packs {
+    known = known.insert(p.path, true);
+  }
   for bytes in names {
     let n = unsafe { string_from_bytes_unchecked(bytes) };
     if (n.ends_with(".idx")) {
       let path = dir + "/pack/" + objects.part(n, 0, n.len() - 4) + ".pack";
+      if (known.contains(path)) {
+        continue;
+      }
       if let Ok(bytes) = read_file_bytes(dir + "/pack/" + n) {
         if let Ok(ix) = pack.index_of(bytes, a, path) {
           packs = packs.append(Packed { index_by_offset: Map { }, path: path, ix: ix, verified: cell_new(false), data: "", loaded: false, cache: cell_new(pack.cache_new()), order: [], reads: 0, file: [], size: 0 });
@@ -164,6 +166,29 @@ pub function open(dir: string, a: i32, multi: boolean, shallow_path: string): St
       }
     }
   }
+  return packs;
+}
+
+// Retry a batch miss only if a primary or alternate database gained a pack.
+pub function refresh_packs(s: Store): (Store, boolean) {
+  let packs = scan_packs(s.objects, s.width, s.packs);
+  let changed = packs.len() != s.packs.len();
+  let others = other_stores(s);
+  for i in 0..others.len() {
+    let other = others[i];
+    let found = scan_packs(other.objects, other.width, other.packs);
+    if (found.len() != other.packs.len()) {
+      changed = true;
+      others = others.with(i, Store { ...other, packs: found });
+    }
+  }
+  return (Store { ...s, packs: packs, others: others }, changed);
+}
+
+// The store of the directory `objects`, with its pack indexes and optional MIDX.
+pub function open(dir: string, a: i32, multi: boolean, shallow_path: string): Store {
+  let empty: Option[Shallow] = None;
+  let packs = scan_packs(dir, a, []);
   let s = Store { others: [], alternates: None, abbrev: 0, objects: dir, width: a, packs: packs, shallow_path: shallow_path, shallow: cell_new(empty), loose: [], listed: false, hot: 0, multi: [], multi_packs: [], trees: cell_new(Trees { names: [], lists: [] }), held: cell_new(no_objects()) };
   if (!multi) {
     return s;
