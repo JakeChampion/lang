@@ -23,7 +23,7 @@ import "./store";
 // end, or "". `top` is the top of the worktree, or "" for a bare
 // repository that `GIT_DIR` names. `algo` is the hash of the names of the objects.
 // `packed` holds the refs of the file `packed-refs`.
-pub struct Repo { ignore_case: boolean, index: Cell[Option[dircache.Index]], version: i64, abbrev: Result[i32, string], warn_ambiguous: Result[boolean, string], dir: string, common: string, object_dir: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
+pub struct Repo { shallow: Cell[Option[store.Shallow]], ignore_case: boolean, index: Cell[Option[dircache.Index]], version: i64, abbrev: Result[i32, string], warn_ambiguous: Result[boolean, string], dir: string, common: string, object_dir: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
 
 // Git can use an explicit worktree, the discovered checkout, or no worktree.
 pub function (r: Repo) worktree(): Result[string, string] {
@@ -78,15 +78,22 @@ pub function (r: Repo) objects(): string {
   return r.object_dir;
 }
 
-// The object store of the repository.
-pub function (r: Repo) store(): store.Store {
-  let path = match (env("GIT_SHALLOW_FILE")) {
+function (r: Repo) shallow_path(): string {
+  return match (env("GIT_SHALLOW_FILE")) {
     Some(file) => if (file != "" && r.top != "") { joined(r.top, file) } else { file },
     None => r.common + "/shallow",
   };
+}
+
+pub function (r: Repo) shallow_info(): store.Shallow {
+  return store.cached_shallow(r.shallow, r.shallow_path(), r.width);
+}
+
+// The object store of the repository.
+pub function (r: Repo) store(): store.Store {
   let multi = r.config.flag("core.multipackindex", true);
-  let s = store.with_alternates(store.open(r.objects(), r.width, multi, path), multi, r.ignore_case);
-  return store.Store { ...s, abbrev: r.abbrev.unwrap_or(0) };
+  let s = store.with_alternates(store.open(r.objects(), r.width, multi, r.shallow_path()), multi, r.ignore_case);
+  return store.Store { ...s, shallow: r.shallow, abbrev: r.abbrev.unwrap_or(0) };
 }
 
 function is_dir(path: string): boolean {
@@ -298,7 +305,8 @@ function repo_at(dir: string, prefix: string, shown: string, top: string, primar
   let width = objects.width_of(cfg.format_extension(version, "objectformat").unwrap_or(""));
   let unread: Option[dircache.Index] = None;
   let ignore_case = cfg.ignore_case()?;
-  return Ok(Repo { ignore_case: ignore_case, index: cell_new(unread), object_dir: common + "/objects", version: version, abbrev: cfg.abbrev(width), warn_ambiguous: cfg.checked_flag("core.warnambiguousrefs", true), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
+  let shallow: Option[store.Shallow] = None;
+  return Ok(Repo { shallow: cell_new(shallow), ignore_case: ignore_case, index: cell_new(unread), object_dir: common + "/objects", version: version, abbrev: cfg.abbrev(width), warn_ambiguous: cfg.checked_flag("core.warnambiguousrefs", true), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
 }
 
 // The primary repository honors the object directory override. Git resolves

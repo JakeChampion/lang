@@ -6,10 +6,14 @@ function help_text(): string {
   let out = "";
   out = out + "Usage: " + gnu.prog() + " [OPTION]...\n";
   out += "Print the number of processing units available to the current process,\n";
-  out += "which may be less than the number of online processors\n";
+  out += "which may be less than the number of online processors.\n";
+  out += "If the 'OMP_NUM_THREADS' or 'OMP_THREAD_LIMIT' environment variables are set,\n";
+  out += "then they will determine the minimum and maximum returned value respectively.\n";
   out += "\n";
-  out += "      --all      print the number of installed processors\n";
-  out += "      --ignore=N  if possible, exclude N processing units\n";
+  out += "      --all      print the number of installed processors,\n";
+  out += "                 disregarding any OpenMP environment variables, or CPU quotas.\n";
+  out += "      --ignore=N  if possible, exclude N processing units.\n";
+  out += "                 The result is guaranteed to be at least 1.\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
   return out;
@@ -225,6 +229,9 @@ function count_for(all: boolean): u64 {
     return installed_count();
   }
   let limit = parse_omp("OMP_THREAD_LIMIT");
+  if (limit == 1 as u64) {
+    return limit;
+  }
   if (limit == 0 as u64) {
     limit = ulong_max();
   }
@@ -232,10 +239,12 @@ function count_for(all: boolean): u64 {
   if (threads != 0 as u64) {
     return min_u64(threads, limit);
   }
-  let n = available_count();
   let quota = cpuquota.current();
-  if (quota > 0 as u64) {
-    n = min_u64(n, quota);
+  if (quota == 1 as u64) {
+    return quota;
   }
-  return min_u64(n, limit);
+  if (quota > 0 as u64) {
+    limit = min_u64(limit, quota);
+  }
+  return min_u64(available_count(), limit);
 }

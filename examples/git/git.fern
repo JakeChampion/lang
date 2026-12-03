@@ -786,7 +786,9 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
       found = false;
     }
   } else if (hash != "" && filter.kind == "" && !format.object_header) {
-    found = store.exists(s, hash);
+    let (next, present) = store.lookup_exists(s, hash);
+    s = next;
+    found = present;
   }
   let line = if (found) {
     let disk = 0i64;
@@ -2321,9 +2323,7 @@ function rev_parse(argv: string[]): i32 {
           return code;
         }
       } else if (x == "--is-shallow-repository") {
-        let st = p.object_store(r);
-        p = RevParse { ...p, store: Some(st) };
-        let shallow = st.shallow_info();
+        let shallow = r.shallow_info();
         if (shallow.error != "") {
           return fatal(shallow.error);
         }
