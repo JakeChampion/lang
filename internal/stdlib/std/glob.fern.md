@@ -641,9 +641,6 @@ function __glob_state_kind(kind: i32): u8 {
 function __glob_states(tokens: GlobTok[]): GlobVariant {
   let states: u8[] = [];
   let args: i32[] = [];
-  if (tokens.len() == 1 && tokens[0].kind == GLOB_PREFIX) {
-    return GlobVariant { kind: VARIANT_STATES, lit: "", states: [STATE_ALL, STATE_END], args: [0, 0] };
-  }
   for t in tokens {
     let s = __glob_state_kind(t.kind);
     states = states.append(s);
@@ -667,11 +664,18 @@ pub function compile(pattern: string, opts: GlobOptions): Result[Glob, GlobError
   if (p.stack.len() > 1) {
     return Err(__glob_err(pattern, "unclosed alternate group; missing '}' (maybe escape '{' with '[{]'?)"));
   }
-  let Some(count) = __glob_variant_count(p.stack[0], p.groups) else {
+  // Only a whole recursive prefix matches every path. A prefix left by
+  // expanding braces still ends at a component boundary.
+  let tokens = p.stack[0];
+  if (tokens.len() == 1 && tokens[0].kind == GLOB_PREFIX) {
+    let all = GlobVariant { kind: VARIANT_STATES, lit: "", states: [STATE_ALL, STATE_END], args: [0, 0] };
+    return Ok(Glob { variants: [all], classes: p.classes, fold: opts.case_insensitive, sep: opts.literal_separator });
+  }
+  let Some(count) = __glob_variant_count(tokens, p.groups) else {
     return Err(__glob_err(pattern, f"more than {GLOB_MAX_VARIANTS} alternates"));
   };
   let variants: GlobVariant[] = [];
-  for v in __glob_variants(p.stack[0], p.groups, count) {
+  for v in __glob_variants(tokens, p.groups, count) {
     variants = variants.append(__glob_variant(v, opts.literal_separator));
   }
   return Ok(Glob { variants: variants, classes: p.classes, fold: opts.case_insensitive, sep: opts.literal_separator });
