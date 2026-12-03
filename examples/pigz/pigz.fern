@@ -1028,7 +1028,9 @@ function convert(r: Run, own src: Source): Result[Run, gz.Fail] {
   if (r.o.decode == 0 && !r.o.list) {
     return output(r, src);
   }
-  let done = match (gz.read_header(feed_of(src.path, src.reader), true, 0, r.now)) {
+  // Listings display header metadata. File output can restore its name or time.
+  let restore = r.o.decode == 1 && !r.o.pipeout && src.st.is_some() && (r.o.headis & 3) != 0;
+  let done = match (gz.read_header(feed_of(src.path, src.reader), r.o.list || restore, 0, r.now)) {
     Ok((f, h)) => decode_convert(r, src, f, h),
     Err(e) => Err(e),
   };
