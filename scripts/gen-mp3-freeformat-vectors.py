@@ -4,6 +4,7 @@ import ctypes
 import hashlib
 import importlib.util
 import json
+import math
 import re
 from pathlib import Path
 import struct
@@ -97,7 +98,7 @@ def alternative_decoder():
     return library
 
 
-def decode_alternative(library, data, gapless):
+def decode_alternative(library, data, gapless, expected_rate, expected_channels):
     error = ctypes.c_int()
     state = library.mpg123_new(None, ctypes.byref(error))
     require(state, f'mpg123 could not allocate a decoder: {error.value}')
@@ -119,13 +120,21 @@ def decode_alternative(library, data, gapless):
                 rate, channels, encoding = ctypes.c_long(), ctypes.c_int(), ctypes.c_int()
                 status = library.mpg123_getformat(state, ctypes.byref(rate), ctypes.byref(channels), ctypes.byref(encoding))
                 require(status == 0, 'mpg123 did not report an output format')
-                require(encoding.value == 0x200, 'expected mpg123 float32 PCM')
+                require((rate.value, channels.value, encoding.value) == (expected_rate, expected_channels, 0x200),
+                        'unexpected mpg123 output format')
             elif status == -10:
                 return bytes(answer)
             else:
                 require(status == 0, f'mpg123 decode failed: {status}')
     finally:
         library.mpg123_delete(state)
+
+
+def pcm_samples(name, data, count):
+    require(len(data) == count * 4, f'{name}: expected {count} float32 samples, got {len(data)} bytes')
+    values = struct.unpack(f'<{count}f', data)
+    require(all(map(math.isfinite, values)), f'{name}: nonfinite decoded PCM')
+    return values
 
 
 def library_hash(name):
@@ -194,18 +203,17 @@ def main():
                 at += base + pad
             require(at == len(data), f'{name}: frame boundaries end at {at}, expected {len(data)}')
             raw = vectors.pcm_of(work, reference, data)
+            physical = len(padding) * (1152 if rate >= 32000 else 576) * channels
+            raw_values = pcm_samples(name, raw, physical)
             if tag and crc:
                 playable = protected_playable(data, raw, base, rate, channels)
             else:
                 playable = vectors.pcm_of(work, reference, data, gapless=True) if tag else raw
-            alternative = decode_alternative(mpg123, data, tag)
-            values = struct.unpack('<' + 'f' * (len(playable) // 4), playable)
-            other = struct.unpack('<' + 'f' * (len(alternative) // 4), alternative)
-            require(len(values) == len(other), f'{name}: independent PCM lengths differ')
+            alternative = decode_alternative(mpg123, data, tag, rate, channels)
+            values = pcm_samples(name, playable, frames * channels) if tag else raw_values
+            other = pcm_samples(name, alternative, len(values))
             error = max(abs(a - b) for a, b in zip(values, other))
             require(error < 0.00002, f'{name}: independent PCM error {error}')
-            if tag:
-                require(len(values) == frames * channels, f'{name}: gapless PCM length differs')
             rows.append((name, rate, channels, base, free, len(raw) // 4, zlib.crc32(raw),
                          len(playable) // 4, zlib.crc32(playable), data.hex()))
             metadata.append({'name': name, 'settings': settings, 'input_frames': frames,
@@ -225,10 +233,9 @@ def main():
         indexed_pcm = vectors.pcm_of(work, reference, indexed)
         smoke_pcm = vectors.pcm_of(work, reference, smoke_input)
         require(len(indexed_pcm) == 576 * 4 and smoke_pcm[:len(indexed_pcm)] == indexed_pcm, 'smoke first frame differs from indexed PCM')
-        alternative = decode_alternative(mpg123, smoke_input, False)
-        first = struct.unpack('<' + 'f' * (len(smoke_pcm) // 4), smoke_pcm)
-        other = struct.unpack('<' + 'f' * (len(alternative) // 4), alternative)
-        require(len(first) == len(other), 'smoke PCM lengths differ')
+        alternative = decode_alternative(mpg123, smoke_input, False, 8000, 1)
+        first = pcm_samples('smoke', smoke_pcm, 3 * 576)
+        other = pcm_samples('smoke', alternative, 3 * 576)
         # This smoke repeats an isolated frame. Compare its independent first frame.
         smoke_error = max(abs(a - b) for a, b in zip(first[:576], other[:576]))
         require(smoke_error < 0.00002, f'smoke PCM error {smoke_error}')
