@@ -3275,6 +3275,7 @@ function builtin_i32_names(): string[] {
     "proc_waitpid_nohang",
     "proc_waitpid_status",
     "proc_wait_any",
+    "proc_wait_any_nohang",
     "proc_exec",
     "proc_exec_as",
     "f64_bits", "f32_bits",

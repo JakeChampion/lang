@@ -152,7 +152,7 @@ struct Opts {
   exit_size: boolean,
   procs: i64,
   slot_var: string,
-  has_slot_var: boolean,
+  env: string[],
   open_tty: boolean,
   show_limits: boolean,
 }
@@ -382,7 +382,13 @@ function apply_option2(own o: Opts, m: gnu.OptMatch): Opts {
     return Opts { ...o, procs: p };
   }
   if (id == OPT_SLOT_VAR) {
-    return Opts { ...o, slot_var: m.value, has_slot_var: true };
+    if (m.value.contains("=")) {
+      fail("option --process-slot-var may not be set to a value which includes `='", 1);
+    }
+    if (m.value.len() == 0) {
+      fail("failed to unset environment variable : Invalid argument", 1);
+    }
+    return Opts { ...o, slot_var: m.value, env: cmdline.without_var(o.env, m.value) };
   }
   return Opts { ...o, verbose: o.verbose || id == OPT_VERBOSE, interactive: o.interactive || id == OPT_INTERACTIVE, no_empty: o.no_empty || id == OPT_NO_EMPTY, exit_size: o.exit_size || id == OPT_EXIT, open_tty: o.open_tty || id == OPT_TTY, show_limits: o.show_limits || id == OPT_SHOW_LIMITS };
 }
@@ -596,10 +602,19 @@ function shown(argv: string[], printable: [i32]): string {
   return s;
 }
 
+// A command may start only after its trace or prompt has been written.
+function write_trace(own run: Run, text: string): Run {
+  let w = stderr();
+  if let Err(e) = w.write(text) {
+    stop(run, "Failed to write to stderr: " + gnu.io_error_text(e), 1);
+  }
+  return run;
+}
+
 // Asks before a command, on the terminal.
 function confirm(own run: Run, argv: string[]): (boolean, Run) {
-  let w = stderr();
-  w.write(shown(argv, run.printable));
+  let text = shown(argv, run.printable);
+  run = write_trace(run, text);
   let tty = run.tty;
   match (tty) {
     Some(_) => {},
@@ -614,40 +629,43 @@ function confirm(own run: Run, argv: string[]): (boolean, Run) {
       }
     }
   }
-  w.write("?...");
+  run = write_trace(run, "?...");
   let yes = false;
   if let Some(t) = tty {
-    yes = cmdline.affirmative(read_tty_line(t));
+    match (read_confirmation(t)) {
+      Ok(answer) => {
+        yes = answer;
+      },
+      Err(message) => {
+        stop(run, message, 1);
+      }
+    }
   }
   return (yes, Run { ...run, tty: tty });
 }
 
-function read_tty_line(t: Reader): Option[string] {
-  let h = buf_new(16);
-  let got = false;
+// GNU decides from the first byte only after reading the terminating newline.
+function read_confirmation(t: Reader): Result[boolean, string] {
+  let first = -1;
   loop {
     match (t.read_chunk_bytes(1)) {
       Ok(b) => {
         if (b.len() == 0) {
-          break;
+          return Err("Failed to read from stdin");
         }
-        got = true;
         if (b[0] == 10u8) {
-          break;
+          return Ok(first == 121 || first == 89);
         }
-        buf_push_byte(h, b[0] as i32);
+        if (first < 0) {
+          first = b[0] as i32;
+        }
       },
-      Err(_) => {
-        break;
+      Err(e) => {
+        return Err("Failed to read from stdin: " + gnu.io_error_text(e));
       }
     }
   }
-  let s = take(h);
-  buf_free(h);
-  if (!got) {
-    return None;
-  }
-  return Some(s);
+  return Ok(false);
 }
 
 // The status that ends xargs when a command ends with a signal or with
@@ -688,12 +706,15 @@ function take_usr_signals(own run: Run): (boolean, Run) {
 // status of the command, or -1 when no command runs. A child that xargs did
 // not start does not end the wait, as in GNU xargs. A signal does not end
 // the wait. When `early` is set, SIGUSR1 ends it with -2, because -P then
-// has room for one more command.
-function wait_child(own run0: Run, early: boolean): (i32, Run) {
+// has room for one more command. A poll also returns -1 when no child is ready.
+function wait_child(own run0: Run, early: boolean, block: boolean): (i32, Run) {
   let run = run0;
   loop {
-    let r = proc_wait_any();
-    if (r >= 0) {
+    let r = if (block) { proc_wait_any() } else { proc_wait_any_nohang() };
+    if (r == 0) {
+      return (-1, run);
+    }
+    if (r > 0) {
       let kept = without(run.children, (r >> 32) as i32);
       if (kept.len() < run.children.len()) {
         return ((r & 65535) as i32, Run { ...run, children: kept });
@@ -726,19 +747,28 @@ function without(children: Child[], pid: i32): Child[] {
   return kept;
 }
 
-// Waits for one command. SIGUSR1 ends the wait early.
-function wait_one(own run0: Run): Run {
-  let (st, run) = wait_child(run0, true);
-  if (st < 0) {
-    return run;
-  }
-  let res = cmdline.outcome_of(st);
-  let abort = abort_status(run.cmd[0], res);
-  if (abort != 0) {
-    exit(finish(run, abort));
-  }
-  if (res.code != 0) {
-    return Run { ...run, status: EXIT_CHILD_FAILED };
+// Collect completed commands. At capacity, wait for the first completion.
+function reap(own run0: Run, wait_first: boolean): Run {
+  let run = run0;
+  let block = wait_first;
+  while (run.children.len() > 0) {
+    let (st, next) = wait_child(run, block, block);
+    run = next;
+    block = false;
+    if (st == -2) {
+      continue;
+    }
+    if (st < 0) {
+      break;
+    }
+    let res = cmdline.outcome_of(st);
+    let abort = abort_status(run.cmd[0], res);
+    if (abort != 0) {
+      exit(finish(run, abort));
+    }
+    if (res.code != 0) {
+      run = Run { ...run, status: EXIT_CHILD_FAILED };
+    }
   }
   return run;
 }
@@ -767,7 +797,7 @@ function input_status(failed: boolean, code: i32): i32 {
 function finish(own run0: Run, code: i32): i32 {
   let run = run0;
   while (run.children.len() > 0) {
-    let (st, r2) = wait_child(run, false);
+    let (st, r2) = wait_child(run, false, true);
     run = r2;
     if (st >= 0) {
       let res = cmdline.outcome_of(st);
@@ -835,6 +865,11 @@ function execute(o: Opts, own run0: Run, argv: string[]): Run {
     run = Run { ...run, printable: libc_ctype.class_ranges("print") };
   }
   run = Run { ...run, ran: true };
+  let (_, r1) = take_usr_signals(run);
+  run = r1;
+  while (run.procs > 0i64 && run.children.len() as i64 >= run.procs) {
+    run = reap(run, true);
+  }
   if (o.interactive) {
     let (yes, r2) = confirm(run, argv);
     run = r2;
@@ -842,18 +877,14 @@ function execute(o: Opts, own run0: Run, argv: string[]): Run {
       return run;
     }
   }
-  let (_, r1) = take_usr_signals(run);
-  run = r1;
-  while (run.procs > 0i64 && run.children.len() as i64 >= run.procs) {
-    run = wait_one(run);
-  }
   if (o.verbose && !o.interactive) {
-    let w = stderr();
-    w.write(shown(argv, run.printable) + "\n");
+    let text = shown(argv, run.printable) + "\n";
+    run = write_trace(run, text);
   }
+  run = reap(run, false);
   let slot = 0;
   let envp = run.env;
-  if (o.has_slot_var) {
+  if (o.slot_var.len() > 0) {
     slot = free_slot(run.children);
     envp = envp.append(o.slot_var + "=" + slot.to_string());
   }
@@ -955,15 +986,22 @@ function run_replace(o: Opts, own run: Run, templates: i32[][], line: string): R
   return execute(o, run, argv);
 }
 
-function show_limits(o: Opts): void {
+function show_limits(o: Opts, command: string): void {
   let w = stderr();
-  let env = cmdline.env_size();
+  let env = cmdline.env_size(o.env);
+  let posix = cmdline.posix_limit();
   let out = "Your environment variables take up " + env.to_string() + " bytes\n";
-  out += "POSIX upper limit on argument length (this system): " + cmdline.posix_limit().to_string() + "\n";
+  out += "POSIX upper limit on argument length (this system): " + posix.to_string() + "\n";
   out += "POSIX smallest allowable upper limit on argument length (all systems): 4096\n";
-  out += "Maximum length of command we could actually use: " + cmdline.usable_limit().to_string() + "\n";
+  out += "Maximum length of command we could actually use: " + (posix - env).to_string() + "\n";
   out += "Size of command buffer we are actually using: " + o.max_chars.to_string() + "\n";
   out += "Maximum parallelism (--max-procs must be no greater): 2147483647\n";
+  if (isatty(0)) {
+    out += "\nExecution of xargs will continue now, and it will try to read its input and run commands; if this is not what you wanted to happen, please type the end-of-file keystroke.\n";
+    if (!o.no_empty) {
+      out += "Warning: " + command + " will be run at least once.  If you do not want that to happen, then press the interrupt keystroke.\n";
+    }
+  }
   w.write(out);
 }
 
@@ -983,19 +1021,7 @@ function open_input(o: Opts): Reader {
 }
 
 function opts_new(): Opts {
-  return Opts { null: false, delim: -1, arg_file: "", has_arg_file: false, eof: "", has_eof: false, replace: "", has_replace: false, max_lines: 0i64, max_args: 0i64, limit: LIMIT_NONE, max_chars: 0i64, has_max_chars: false, verbose: false, interactive: false, no_empty: false, exit_size: false, procs: 1i64, slot_var: "", has_slot_var: false, open_tty: false, show_limits: false };
-}
-
-function check_slot_var(o: Opts): void {
-  if (!o.has_slot_var) {
-    return;
-  }
-  if (o.slot_var.contains("=")) {
-    fail("option --process-slot-var may not be set to a value which includes `='", 1);
-  }
-  if (o.slot_var.len() == 0) {
-    fail("failed to unset environment variable : Invalid argument", 1);
-  }
+  return Opts { null: false, delim: -1, arg_file: "", has_arg_file: false, eof: "", has_eof: false, replace: "", has_replace: false, max_lines: 0i64, max_args: 0i64, limit: LIMIT_NONE, max_chars: 0i64, has_max_chars: false, verbose: false, interactive: false, no_empty: false, exit_size: false, procs: 1i64, slot_var: "", env: environ(), open_tty: false, show_limits: false };
 }
 
 function main(): i32 {
@@ -1029,13 +1055,12 @@ function run_xargs(): i32 {
     gnu.error("warning: the -E option has no effect if -0 or -d is used.\n");
     o = Opts { ...o, has_eof: false };
   }
-  check_slot_var(o);
   let cmd = g.operands();
   if (cmd.len() == 0) {
     cmd = ["echo"];
   }
   if (o.show_limits) {
-    show_limits(o);
+    show_limits(o, cmd[0]);
   }
   // With -I, each initial argument after the command name is a template, and
   // its size is known only after the replacement.
@@ -1050,11 +1075,7 @@ function run_xargs(): i32 {
   }
   catch_usr_signals();
   let inp = Input { r: open_input(o), buf: [], pos: 0, eof: false, failed: false, nul_warned: false, continued: false };
-  let env = environ();
-  if (o.has_slot_var) {
-    env = cmdline.without_var(env, o.slot_var);
-  }
-  let run = Run { cmd: cmd, env: env, base: base, args: [], size: base, lines: 0i64, limit: o.max_chars, status: 0, stdin_failed: false, children: [], ran: false, printable: [], tty: None, procs: o.procs };
+  let run = Run { cmd: cmd, env: o.env, base: base, args: [], size: base, lines: 0i64, limit: o.max_chars, status: 0, stdin_failed: false, children: [], ran: false, printable: [], tty: None, procs: o.procs };
   // A template has the same non-overlapping placeholder positions for every input line.
   let templates: i32[][] = [];
   if (o.has_replace) {

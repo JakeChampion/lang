@@ -2,6 +2,8 @@ package coreutils
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -250,6 +252,9 @@ func xargsOptionCases() []invocation {
 		xc("a\n", `--show-limits=1`),
 		xc("a\n", `--process-slot-var= echo`),
 		xc("a\n", `--process-slot-var=A=B echo`),
+		xc("a\n", `--process-slot-var=A=B --process-slot-var=S echo`),
+		xc("a\n", `--process-slot-var= --help`),
+		{name: "xargs removes all earlier slot variables", args: []string{"--process-slot-var=X", "--process-slot-var=Y", "sh", "-c", `echo "${X-unset} $Y"`}, stdin: "a\n", env: []string{"X=before", "Y=before"}},
 		xc("a\n", `--process-slot-var=FOO sh -c 'echo ${FOO-unset}'`),
 		xc("a\n", `sh -c 'echo ${FOO-unset}'`),
 		xc("a\n", `-p true`),
@@ -257,6 +262,9 @@ func xargsOptionCases() []invocation {
 		xc("a\n", `-p -t echo`),
 		xcDarwin("a b\n", `-o echo`, appleAssertForm),
 		xcDarwin("a b\n", `--open-tty echo`, appleAssertForm),
+		{name: "xargs terminal limits name the default command", args: []string{"-a", "/dev/null", "--show-limits"}, ttyIn: true},
+		{name: "xargs terminal limits name the explicit command", args: []string{"-a", "/dev/null", "--show-limits", "/bin/true"}, ttyIn: true},
+		{name: "xargs terminal limits skip the command warning with -r", args: []string{"-a", "/dev/null", "--show-limits", "-r"}, ttyIn: true},
 		xc("a\n", `--show-limits -r true`),
 		xc("a\n", `--show-limits echo`),
 		xc("a\n", `-s 2000 --show-limits true`),
@@ -465,4 +473,22 @@ func TestXargsHelpVersion(t *testing.T) {
 	requireHelp(t, "xargs", []string{"--he"}, 0)
 	requireVersion(t, "xargs", []string{"--version"}, 0)
 	requireVersion(t, "xargs", []string{"--vers"}, 0)
+}
+
+func TestXargsTraceWriteError(t *testing.T) {
+	stderr, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stderr.Close()
+	for _, bin := range []string{referenceBin(t, "xargs"), fernBin(t, "xargs")} {
+		argv := crossArgv(bin, "-t", "echo", "ran")
+		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd.Env = baseEnv()
+		cmd.Stderr = stderr
+		out, err := cmd.Output()
+		if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 || len(out) != 0 {
+			t.Errorf("%s: stdout %q, error %v; want no command output and status 1", bin, out, err)
+		}
+	}
 }
