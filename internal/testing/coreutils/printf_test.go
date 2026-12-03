@@ -68,6 +68,8 @@ func printfCases(t *testing.T) []invocation {
 		{name: "non UTF-8 format", args: []string{"\xff%s\xfe\n", "x"}},
 		{name: "long operand", args: []string{`%s\n`, long}},
 		{name: "excess warning quotes control bytes", args: []string{"x", "a\tb\x01\xff'\\"}},
+		{name: "UTF-8 numeric diagnostics", args: []string{"%d", "é", "12界"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 excess warning", args: []string{"x", "🙂\xff"}, env: []string{"LC_ALL=C.UTF-8"}},
 
 		{name: "named escapes", args: []string{`a\ab\bc\ed\ff\nn\rr\tt\vv\\\"\'\z\q\8\9\'`}},
 		{name: "trailing backslash", args: []string{`x\`}},

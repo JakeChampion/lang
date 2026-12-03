@@ -4,6 +4,7 @@ import "std/array";
 import "std/i64";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/diagnostic";
 import "./lib/ld";
 
 // Like glibc's printf, a failed write is not answered where it happens: `o`
@@ -494,13 +495,13 @@ function warn_char_rest(own p: Pf, s: string): Pf {
 
 function verify_numeric(own p: Pf, s: string, erange: boolean, end: i32): Pf {
   if (end == 0) {
-    return Pf { ...diag(p, gnu.quote(s) + ": expected a numeric value"), status: 1 };
+    return Pf { ...diag(p, diagnostic.quote(s) + ": expected a numeric value"), status: 1 };
   }
   if (erange) {
-    return Pf { ...diag(p, gnu.quote(s) + ": " + gnu.erange_text()), status: 1 };
+    return Pf { ...diag(p, diagnostic.quote(s) + ": " + gnu.erange_text()), status: 1 };
   }
   if (end < s.len()) {
-    return Pf { ...diag(p, gnu.quote(s) + ": value not completely converted"), status: 1 };
+    return Pf { ...diag(p, diagnostic.quote(s) + ": value not completely converted"), status: 1 };
   }
   return p;
 }
@@ -911,7 +912,7 @@ function star_width(own p: Pf, a: Args): (Pf, i64) {
   let (q, n) = arg_int(p, text, false);
   let v = n as i64;
   if (v > 2147483647 as i64 || v < 0 as i64 - 2147483648 as i64) {
-    fatal(q, "invalid field width: " + gnu.quote(text));
+    fatal(q, "invalid field width: " + diagnostic.quote(text));
   }
   return (q, v);
 }
@@ -927,7 +928,7 @@ function star_precision(own p: Pf, a: Args): (Pf, i64) {
     return (q, none());
   }
   if (v > 2147483647 as i64) {
-    fatal(q, "invalid precision: " + gnu.quote(text));
+    fatal(q, "invalid precision: " + diagnostic.quote(text));
   }
   return (q, v);
 }
@@ -1140,7 +1141,7 @@ pub function main(): i32 {
     }
   }
   if (!stopped && base < argv.len()) {
-    p = diag(p, "warning: ignoring excess arguments, starting with " + gnu.quote(argv[base]));
+    p = diag(p, "warning: ignoring excess arguments, starting with " + diagnostic.quote(argv[base]));
   }
   let status = p.status;
   if (stopped) {
