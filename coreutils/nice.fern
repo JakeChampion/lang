@@ -151,8 +151,7 @@ pub function main(): i32 {
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.valued("n", "adjustment", opt_adjust()));
 
-  let adj = default_adjustment();
-  let given = false;
+  let adjustment: Option[string] = None;
   let g = gnu.getopt_new(rewrite_obsolete(args()), opts, "nice", help_text(), 125).in_order();
   while (true) {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
@@ -160,13 +159,7 @@ pub function main(): i32 {
     match (res.0) {
       Some(m) => {
         if (m.id == opt_adjust()) {
-          let p = parse_adjustment(m.value);
-          if (!p.ok) {
-            gnu.error("invalid adjustment " + gnu.quote(m.value));
-            exit(125);
-          }
-          adj = p.value;
-          given = true;
+          adjustment = Some(m.value);
         }
       },
       None => {
@@ -176,10 +169,19 @@ pub function main(): i32 {
   }
   let rest = g.operands();
 
-  if (rest.len() == 0) {
-    if (given) {
+  let adj = default_adjustment();
+  if let Some(value) = adjustment {
+    let p = parse_adjustment(value);
+    if (!p.ok) {
+      gnu.error("invalid adjustment " + gnu.quote(value));
+      exit(125);
+    }
+    adj = p.value;
+    if (rest.len() == 0) {
       gnu.die_usage("a command must be given with an adjustment", 125);
     }
+  }
+  if (rest.len() == 0) {
     gnu.write_out_with(priority().to_string() + "\n", 125);
     return 0;
   }
@@ -188,7 +190,14 @@ pub function main(): i32 {
   match (set_priority(target)) {
     Ok(_) => {},
     Err(e) => {
-      gnu.error("cannot set niceness: " + gnu.io_error_text(e));
+      let message = gnu.prog() + ": cannot set niceness: " + gnu.io_error_text(e) + "\n";
+      if let Err(_) = stderr().write(message) {
+        return 125;
+      }
+      let en = errno.of(e);
+      if (en != errno.EACCES && en != errno.EPERM) {
+        return 125;
+      }
     }
   }
 
