@@ -773,7 +773,7 @@ function finish_line(a: Algo, d: Digest, bits: i32, raw_name: u8[], escaped: boo
   return Line { ok: true, bytes: d.bytes, name: path, algo: a, bits: bits };
 }
 
-function parse_line(a: Algo, s: Settings, cs: u8[], full_len: i32): Line {
+function parse_line(a: Algo, s: Settings, cs: u8[], full_len: i32, candidates: Algo[]): Line {
   let i = 0;
   while (iswhite(at(cs, i))) {
     i += 1;
@@ -783,33 +783,21 @@ function parse_line(a: Algo, s: Settings, cs: u8[], full_len: i32): Line {
     i += 1;
     escaped = true;
   }
-  if (s.detect) {
-    let all = checkable();
+  if (s.detect || a.fam == fam_sha2()) {
     let k = 0;
-    while (k < all.len()) {
-      if (tag_name_at(all[k], cs, i)) {
-        let d: (i32, i32) = tag_open(all[k], s, cs, i);
+    while (k < candidates.len()) {
+      let candidate = candidates[k];
+      if (tag_name_at(candidate, cs, i)) {
+        let d: (i32, i32) = tag_open(candidate, s, cs, i);
         if (d.0 < 0) {
-          return bad_line(all[k]);
+          return bad_line(candidate);
         }
-        return bsd_split(all[k], s, cs, d.0, d.1, full_len, escaped);
+        return bsd_split(candidate, s, cs, d.0, d.1, full_len, escaped);
       }
       k += 1;
     }
-    return bad_line(a);
-  }
-  if (a.fam == fam_sha2()) {
-    let m = sha2_members();
-    let j = 0;
-    while (j < m.len()) {
-      if (tag_name_at(m[j], cs, i)) {
-        let md: (i32, i32) = tag_open(m[j], s, cs, i);
-        if (md.0 < 0) {
-          return bad_line(m[j]);
-        }
-        return bsd_split(m[j], s, cs, md.0, md.1, full_len, escaped);
-      }
-      j += 1;
+    if (s.detect) {
+      return bad_line(a);
     }
   }
   let t: (i32, i32) = tag_open(a, s, cs, i);
@@ -874,6 +862,7 @@ function check_lines(a: Algo, s: Settings, r: Reader, file: string, o: io_buffer
   let lr = io_buffered.byte_line_reader_new(r, 10, read_size());
   let no = 0 as i64;
   let cur = a;
+  let candidates: Algo[] = if (s.detect) { checkable() } else if (a.fam == fam_sha2()) { sha2_members() } else { [] };
   while (true) {
     let nx: (Option[u8[]], io_buffered.ByteLineReader) = (None, lr);
     match (lr.next_line_bytes()) {
@@ -894,7 +883,7 @@ function check_lines(a: Algo, s: Settings, r: Reader, file: string, o: io_buffer
         }
         let nul = __memchr_bytes(raw, 0, 0);
         let end = if (nul < 0) { length } else { nul };
-        let ln = parse_line(cur, s, raw.truncate(end), length);
+        let ln = parse_line(cur, s, raw.truncate(end), length, candidates);
         cur = ln.algo;
         if (!ln.ok) {
           st = Check { ...st, improper: st.improper + 1 as i64 };
