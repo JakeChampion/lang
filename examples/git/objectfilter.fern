@@ -1,0 +1,124 @@
+// Object filters accepted by cat-file. Combined filters are parsed so a
+// malformed sub-filter is diagnosed before the batch-mode restriction.
+import "./objects";
+import "std/option";
+import "std/string";
+import "std/u64";
+
+pub struct Filter { kind: string, limit: u64 }
+
+pub function none(): Filter {
+  return Filter { kind: "", limit: 0 };
+}
+
+pub function (f: Filter) excludes(kind: string, size: i64): boolean {
+  if (f.kind == "blob:limit") {
+    return kind == "blob" && size as u64 >= f.limit;
+  }
+  return f.kind != "" && kind != f.kind;
+}
+
+function unsigned(text: string): Option[u64] {
+  let i = 0;
+  while (i < text.len() && (objects.is_space(text[i]) || text[i] == 11 || text[i] == 12)) {
+    i += 1;
+  }
+  if (i < text.len() && text[i] == b'+') {
+    i += 1;
+  }
+  let base = 10;
+  if (i < text.len() && text[i] == b'0') {
+    base = 8;
+    if (i + 1 < text.len()) {
+      let marker = text[i + 1];
+      if (marker == b'x' || marker == b'X' || marker == b'b' || marker == b'B') {
+        base = if (marker == b'x' || marker == b'X') { 16 } else { 2 };
+        i += 2;
+      }
+    }
+  }
+  let start = i;
+  while (i < text.len()) {
+    let digit = objects.hex_digit(text[i]);
+    if (digit < 0 || digit >= base) {
+      break;
+    }
+    i += 1;
+  }
+  let Ok(n) = u64.parse_u64_radix(objects.part(text, start, i), base) else {
+    return None;
+  };
+  let suffix = objects.part(text, i, text.len()).to_ascii_lower();
+  let factor: u64 = match (suffix) { "" => 1, "k" => 1024, "m" => 1048576, "g" => 1073741824, _ => 0 };
+  if (factor == 0 || n > u64.MAX / factor) {
+    return None;
+  }
+  return Some(n * factor);
+}
+
+function subfilter(text: string): Result[string, string] {
+  let bytes: u8[] = [];
+  let i = 0;
+  while (i < text.len()) {
+    let ch = text[i];
+    if (ch <= 32 || "!\"#$&'()*,;<>?@[\\]^`{}~".contains(objects.part(text, i, i + 1))) {
+      return Err("must escape char in sub-filter-spec: '" + objects.part(text, i, i + 1) + "'");
+    }
+    if (ch == b'%' && i + 2 < text.len()) {
+      let a = objects.hex_digit(text[i + 1]);
+      let b = objects.hex_digit(text[i + 2]);
+      if (a >= 0 && b >= 0 && (a != 0 || b != 0)) {
+        bytes = bytes.append((a * 16 + b) as u8);
+        i += 3;
+        continue;
+      }
+    }
+    bytes = bytes.append(ch);
+    i += 1;
+  }
+  return Ok(unsafe { string_from_bytes_unchecked(bytes) });
+}
+
+pub function parse(spec: string): Result[Filter, string] {
+  let f = none();
+  if (spec == "blob:none") {
+    return Ok(Filter { ...f, kind: "blob:limit" });
+  }
+  if (spec.starts_with("blob:limit=")) {
+    if let Some(n) = unsigned(objects.part(spec, 11, spec.len())) {
+      return Ok(Filter { kind: "blob:limit", limit: n });
+    }
+  } else if (spec.starts_with("object:type=")) {
+    let kind = objects.part(spec, 12, spec.len());
+    if (kind == "commit" || kind == "tag" || kind == "tree" || kind == "blob") {
+      return Ok(Filter { ...f, kind: kind });
+    }
+    return Err("'" + kind + "' for 'object:type=<type>' is not a valid object type");
+  } else if (spec.starts_with("tree:")) {
+    if (unsigned(objects.part(spec, 5, spec.len())).is_none()) {
+      return Err("expected 'tree:<depth>'");
+    }
+    return Ok(Filter { ...f, kind: "tree:depth" });
+  } else if (spec.starts_with("sparse:oid=")) {
+    return Ok(Filter { ...f, kind: "sparse:oid" });
+  } else if (spec.starts_with("sparse:path=")) {
+    return Err("sparse:path filters support has been dropped");
+  } else if (spec.starts_with("combine:")) {
+    if (spec.len() == 8) {
+      return Err("expected something after combine:");
+    }
+    for part in objects.part(spec, 8, spec.len()).split("+") {
+      if (part == "") {
+        continue;
+      }
+      let decoded = match (subfilter(part)) { Ok(s) => s, Err(e) => { return Err(e); } };
+      if let Err(e) = parse(decoded) {
+        return Err(e);
+      }
+    }
+    return Ok(Filter { ...f, kind: "combine" });
+  } else if (spec == "auto") {
+    return Err("'auto' filter not supported by this command");
+  }
+  return Err("invalid filter-spec '" + spec + "'");
+}
