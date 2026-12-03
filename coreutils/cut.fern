@@ -317,6 +317,7 @@ function write_characters(h: usize, buf: u8[], lo: i32, end: i32, s: Settings): 
   let index = 0u64;
   let range_no = 0;
   let printed = false;
+  let run = -1;
   while (pos < end && range_no < s.r.los.len()) {
     let width = if (buf[pos] < 128u8) { 1 } else { bre.utf8_decode(buf, pos).1 };
     let items = if (s.characters) { 1 } else { width };
@@ -339,12 +340,24 @@ function write_characters(h: usize, buf: u8[], lo: i32, end: i32, s: Settings): 
     }
     if (selected && !gap) {
       if (printed && starts_range && s.out_delim_set) {
+        if (run >= 0) {
+          buf_push_bytes_range(h, buf, run, pos);
+          run = -1;
+        }
         buf_push_bytes_range(h, s.out_delim, 0, s.out_delim.len());
       }
-      buf_push_bytes_range(h, buf, pos, pos + width);
+      if (run < 0) {
+        run = pos;
+      }
       printed = true;
+    } else if (run >= 0) {
+      buf_push_bytes_range(h, buf, run, pos);
+      run = -1;
     }
     pos += width;
+  }
+  if (run >= 0) {
+    buf_push_bytes_range(h, buf, run, pos);
   }
 }
 
