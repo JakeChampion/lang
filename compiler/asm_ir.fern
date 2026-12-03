@@ -10726,6 +10726,9 @@ function ssa_str_eq(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, s: 
 }
 
 function ssa_str_marks(op: string, s: asmcore.EmitState): asmcore.EmitState {
+  if (op.starts_with("dir_entries_")) {
+    return s.need("heap").need("dir_entries").need(op);
+  }
   if (op == "temp_dir") {
     return s.need("heap").need("monotonic_ns").need("temp_dir");
   }
@@ -13718,40 +13721,6 @@ function emit_function_via_ir_named(r: irtables.LowerResult, selected: physicalb
   return emit_ssa_function(body, selected, pre, label_name, s, vgate);
 }
 
-function emit_dir_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
-  let name = ir.kind_name(o.kind_tag);
-  if (o.kind_tag == ir.K_DIR_ENTRIES && o.i32_imm == 1) {
-    name = "dir_entries_bytes";
-    s = s.need("dir_entries");
-  }
-  if (o.kind_tag == ir.K_DIR_ENTRIES && o.i32_imm == 2) {
-    name = "dir_entries_ino";
-    s = s.need("dir_entries");
-  }
-  if (o.kind_tag == ir.K_DIR_ENTRIES && o.i32_imm == 3) {
-    name = "dir_entries_ino_bytes";
-    s = s.need("dir_entries");
-  }
-  let regs: string[] = ["%rdi", "%rsi", "%rdx", "%rcx", "%r8"];
-  let n = ir.op_pops(o);
-  let k = n - 1;
-  while (k >= 0) {
-    s = s.write("    popq " + regs[k] + "\n");
-    k -= 1;
-  }
-  if (o.kind_tag == ir.K_DIR_STAT || o.kind_tag == ir.K_DIR_UNLINK || o.kind_tag == ir.K_DIR_OPEN_FILE) {
-    s = s.write("    movq $" + util.i32_to_string(o.i32_imm) + ", " + regs[n] + "\n");
-    n += 1;
-  }
-  k = n - 1;
-  while (k >= 0) {
-    s = s.write("    pushq " + regs[k] + "\n");
-    k -= 1;
-  }
-  s = s.write("    call __fn___fern_" + name + "\n    addq $" + util.i32_to_string(8 * n) + ", %rsp\n    pushq %rax\n");
-  return s.need("heap").need(name);
-}
-
 // fern-lint: allow cyclomatic-complexity
 function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asmcore.EmitState {
   if (ir.native_word_identity(o.kind_tag)) {
@@ -13806,8 +13775,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    pushq (%rax)\n");
   } else if (o.kind_tag == ir.K_WORKER_UNMAP) {
     s = emit_worker_unmap(s);
-  } else if (o.kind_tag >= ir.K_OPEN_DIR && o.kind_tag <= ir.K_DIR_OPEN_FILE) {
-    s = emit_dir_op(o, s);
   } else if (o.kind_tag == ir.K_DISABLE_CORE_DUMPS) {
     s = s.write("    call __fn___fern_disable_core_dumps\n    pushq %rax\n");
     s = s.need("disable_core_dumps");
