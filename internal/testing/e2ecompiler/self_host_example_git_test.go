@@ -1117,6 +1117,9 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 					t.Fatal(err)
 				}
 				gitCompare(t, oracle, port, dir, "ignored\n", "cat-file", "--batch-check", "--batch-all-objects", "-Z")
+				for _, mode := range []string{"--batch", "--batch-check=%(objectname)", "--batch-command"} {
+					gitCompare(t, oracle, port, dir, "", "cat-file", mode, "--batch-all-objects", "--unordered", "-Z")
+				}
 			})
 			t.Run("unrelated pack directory entry", func(t *testing.T) {
 				path := filepath.Join(filepath.Dir(idx), "other\xff")

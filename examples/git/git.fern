@@ -14,6 +14,7 @@ import "./attr";
 import "./workencoding";
 import "./alternates";
 import "./batchformat";
+import "./midx";
 import "std/process";
 import "std/errno";
 import "../../coreutils/lib/canon";
@@ -842,39 +843,94 @@ function warn_promisors(c: config.Config): i32 {
   return 0;
 }
 
+// Git visits non-indexed packs newest first, breaking ties by directory
+// order. It then loads the packs named by the multi-pack index in its order.
+function listing_packs(s: store.Store, loose: [string]): i32[] {
+  if (s.packs.len() < 2) {
+    return if (s.packs.len() == 0) { [] } else { [0] };
+  }
+  let times: i64[] = [];
+  let order: i32[] = [];
+  for i in 0..s.packs.len() {
+    let time = match (stat(s.packs[i].path)) { Ok(st) => st.mtime, Err(_) => 0i64 };
+    times = times.append(time);
+    if (!s.multi_packs.contains(i)) {
+      order = order.append(i);
+    }
+  }
+  order = cmp.sort_by(order, (a: i32, b: i32): i32 => if (times[a] == times[b]) { a - b } else { times[b].cmp(times[a]) });
+  // Resolving a loose entry can find a duplicate in a pack. Git moves
+  // that pack to the front, or loads its indexed pack on first use.
+  for name in loose {
+    let Some(raw) = objects.raw_name(name) else {
+      continue;
+    };
+    let indexed = if (s.multi.len() > 0) { midx.locate(s.multi[0], raw).0 } else { -1 };
+    if (indexed >= 0 && s.multi_packs[indexed] >= 0) {
+      let i = s.multi_packs[indexed];
+      if (!order.contains(i)) {
+        order = order.append(i);
+      }
+      continue;
+    }
+    for j in 0..order.len() {
+      if (pack.find(s.packs[order[j]].ix, raw) >= 0) {
+        order = order.moved(j, 0);
+        break;
+      }
+    }
+  }
+  for i in s.multi_packs {
+    if (i >= 0 && !order.contains(i)) {
+      order = order.append(i);
+    }
+  }
+  return order;
+}
+
 // Walk object databases directly, including objects unreachable from refs.
-// Prefer the first database holding a duplicate, and emit the sorted IDs.
-function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, term: string, format: batchformat.Format): i32 {
+// Prefer the first database holding a duplicate.
+function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, unordered: boolean, term: string, format: batchformat.Format): i32 {
   let status = warn_promisors(r.config);
   if (status != 0) {
     return status;
   }
   let stores: store.Store[] = [];
   let owners: Map[string, i32] = Map { };
+  let names: string[] = [];
+  let reads_info = contents || format.standard || format.base || format.disk;
+  for p in format.pieces {
+    reads_info = reads_info || p.atom && (p.text == "objecttype" || p.text == "objectsize");
+  }
   for dir in alternates.directories(r.objects()) {
-    let s = store.listed(store.open(dir, r.width, r.config.flag("core.multipackindex", true), ""));
+    let s = store.open(dir, r.width, r.config.flag("core.multipackindex", true), "");
     let i = stores.len();
     stores = stores.append(s);
-    for name in s.loose {
+    let start = names.len();
+    for name in store.loose_object_names(s) {
       if (!owners.contains(name)) {
         owners = owners.insert(name, i);
+        names = names.append(name);
       }
     }
-    for packed in s.packs {
+    let pack_order = if (unordered) { listing_packs(s, names[if (reads_info) { start } else { names.len() }:names.len()]) } else { [] };
+    for k in 0..s.packs.len() {
+      let packed = s.packs[if (unordered) { pack_order[k] } else { k }];
+      let physical = if (unordered) { by_offset(packed.ix) } else { [] };
       for n in 0..packed.ix.count {
-        let name = pack.hex_name_at(packed.ix, n);
+        let name = pack.hex_name_at(packed.ix, if (unordered) { physical[n] } else { n });
         if (!owners.contains(name)) {
           owners = owners.insert(name, i);
+          names = names.append(name);
         }
       }
     }
   }
-  let names: string[] = [];
-  for entry in owners.entries() {
-    names = names.append(entry.0);
+  if (!unordered) {
+    names = cmp.sort(names);
   }
   let out = io_buffered.buf_writer_new(stdout(), if (buffered) { 4096 } else { 0 });
-  for name in cmp.sort(names) {
+  for name in names {
     let i = owners.get_or(name, 0);
     let (next, writer) = batch_object(r, stores[i], name, contents, term, format, "", out);
     out = writer;
@@ -1052,6 +1108,7 @@ function cat_file(argv: string[]): i32 {
   let options = true;
   let mode = "";
   let operation = "";
+  let unordered = false;
   let buffer_set = false;
   let buffered = false;
   let template = batchformat.DEFAULT;
@@ -1074,10 +1131,10 @@ function cat_file(argv: string[]): i32 {
     }
     let eq = arg.index_of("=").unwrap_or(arg.len());
     let opt = objects.part(arg, 0, eq);
-    if (opt.starts_with("--a") || opt.starts_with("--b") || opt.starts_with("--no-") && opt.len() > 5) {
+    if (opt == "--u" || opt.starts_with("--un") || opt.starts_with("--a") || opt.starts_with("--b") || opt.starts_with("--no-") && opt.len() > 5) {
       opt = match (resolve_long_option(
         opt, arg, [
-          "--allow-unknown-type", "--no-allow-unknown-type", "--no-use-mailmap", "--no-mailmap",
+          "--use-mailmap", "--unordered", "--allow-unknown-type", "--no-allow-unknown-type", "--no-use-mailmap", "--no-mailmap",
           "--batch", "--batch-check", "--batch-command", "--batch-all-objects", "--buffer", "--no-buffer",
           "--no-follow-symlinks", "--no-unordered", "--no-path", "--no-filter",
         ],
@@ -1098,7 +1155,7 @@ function cat_file(argv: string[]): i32 {
       }
     } else if (opt == "--batch-all-objects" || opt == "--buffer" || opt == "--no-buffer" || opt == "--allow-unknown-type"
       || opt == "--no-allow-unknown-type" || opt == "--no-mailmap" || opt == "--no-use-mailmap"
-      || opt == "--no-follow-symlinks" || opt == "--no-unordered" || opt == "--no-path" || opt == "--no-filter") {
+      || opt == "--no-follow-symlinks" || opt == "--unordered" || opt == "--no-unordered" || opt == "--no-path" || opt == "--no-filter") {
       if (eq < arg.len()) {
         eprint("error: option `" + objects.part(opt, 2, opt.len()) + "' takes no value");
         return 129;
@@ -1108,6 +1165,8 @@ function cat_file(argv: string[]): i32 {
           return cat_conflict(opt, operation);
         }
         operation = opt;
+      } else if (opt == "--unordered" || opt == "--no-unordered") {
+        unordered = opt == "--unordered";
       } else if (opt == "--buffer" || opt == "--no-buffer") {
         buffer_set = true;
         buffered = opt == "--buffer";
@@ -1180,7 +1239,7 @@ function cat_file(argv: string[]): i32 {
       Err(why) => { return fatal(why); },
     };
     if (all_objects) {
-      return cat_all_objects(repo[0], mode == "--batch", !buffer_set || buffered, output_term, format);
+      return cat_all_objects(repo[0], mode == "--batch", !buffer_set || buffered, unordered, output_term, format);
     }
     return cat_batch(repo[0], mode, buffered, input_term, output_term, format);
   }

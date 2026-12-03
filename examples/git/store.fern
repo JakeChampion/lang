@@ -616,16 +616,20 @@ function loose_fanouts(root: string): string[] {
   return dirs;
 }
 
-// The store with the name of each loose object. A caller that asks for
-// many short names lists the loose objects one time.
-pub function listed(s: Store): Store {
+// Ordered fanouts, then the directory entries within each fanout.
+pub function loose_object_names(s: Store): string[] {
   let names: string[] = [];
   for dir in loose_fanouts(s.objects) {
     for n in loose_names(s, dir) {
       names = names.append(dir + n);
     }
   }
-  return Store { ...s, loose: cmp.sort(names), listed: true };
+  return names;
+}
+
+// A caller that asks for many short names lists the loose objects one time.
+pub function listed(s: Store): Store {
+  return Store { ...s, loose: cmp.sort(loose_object_names(s)), listed: true };
 }
 
 // The names that start with the hexadecimal digits `short`, one time each,
