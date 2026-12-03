@@ -14,6 +14,7 @@ import "std/string";
 import "core/cmp";
 import "core/map";
 import "./attr";
+import "./workencoding";
 import "./commitgraph";
 import "./config";
 import "./dircache";
@@ -1034,19 +1035,6 @@ function conversion(st_in: State, path: string): (State, Conversion) {
   return (st, how);
 }
 
-// Names for US-ASCII used by Git's iconv conversion.
-function ascii_encoding(name: string): boolean {
-  return name == "ascii" || name == "us-ascii" || name == "ansi_x3.4-1968"
-    || name == "ansi_x3.4-1986" || name == "iso_646.irv:1991" || name == "iso-ir-6"
-    || name == "iso646-us" || name == "us" || name == "ibm367" || name == "cp367" || name == "csascii";
-}
-
-function latin1_encoding(name: string): boolean {
-  return name == "iso-8859-1" || name == "iso8859-1" || name == "latin1" || name == "l1"
-    || name == "iso-ir-100" || name == "iso_8859-1" || name == "iso_8859-1:1987"
-    || name == "ibm819" || name == "cp819" || name == "csisolatin1";
-}
-
 function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion {
   let ident = false;
   for a in attrs {
@@ -1060,7 +1048,7 @@ function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion
     let enc = attr.value_of(a, path, "working-tree-encoding");
     if (enc != attr.UNSPECIFIED && enc != attr.UNSET && enc != "") {
       let name = enc.to_ascii_lower();
-      if (name != "utf-8" && name != "utf8" && !ascii_encoding(name) && !latin1_encoding(name)) {
+      if (name != "utf-8" && name != "utf8" && !workencoding.is_single_byte(name)) {
         return Unsupported;
       }
     }
@@ -1318,48 +1306,12 @@ function with_crlf(bytes: u8[], how: i32): u8[] {
   return out;
 }
 
-// Convert between UTF-8 and an ASCII or Latin-1 worktree encoding.
-// An unsupported encoding or an unrepresentable value gives None.
-pub function single_byte_encoding(encoding: string, bytes: u8[], checkout: boolean): Option[u8[]] {
-  let name = encoding.to_ascii_lower();
-  let latin1 = latin1_encoding(name);
-  if (!latin1 && !ascii_encoding(name)) {
-    return None;
-  }
-  if (!bytes.any((b: u8): boolean => b >= 128u8)) {
-    return Some(bytes);
-  }
-  if (latin1) {
-    let out: u8[] = [];
-    let i = 0;
-    while (i < bytes.len()) {
-      let b = bytes[i];
-      if (b < 128u8) {
-        out = out.append(b);
-      } else if (!checkout) {
-        out = out.append(192u8 | b >> 6).append(128u8 | b & 63u8);
-      } else {
-        if (b != 194u8 && b != 195u8 || i + 1 >= bytes.len() || (bytes[i + 1] & 192u8) != 128u8) {
-          break;
-        }
-        i += 1;
-        out = out.append((b & 3u8) << 6 | bytes[i] & 63u8);
-      }
-      i += 1;
-    }
-    if (i == bytes.len()) {
-      return Some(out);
-    }
-  }
-  return None;
-}
-
 function convert_encoding(st: State, path: string, encoding: string, bytes: u8[], checkout: boolean): (State, u8[]) {
   let name = encoding.to_ascii_lower();
-  if (!ascii_encoding(name) && !latin1_encoding(name)) {
+  if (!workencoding.is_single_byte(name)) {
     return (st, bytes);
   }
-  if let Some(out) = single_byte_encoding(encoding, bytes, checkout) {
+  if let Some(out) = workencoding.single_byte_encoding(encoding, bytes, checkout) {
     return (st, out);
   }
   let direction = if (checkout) { "UTF-8 to " + encoding } else { encoding + " to UTF-8" };

@@ -11,6 +11,7 @@
 // The port reads loose objects and packfiles, and writes loose objects.
 import "std/array";
 import "./attr";
+import "./workencoding";
 import "./alternates";
 import "./batchformat";
 import "std/process";
@@ -299,14 +300,16 @@ function hash_one(a: HashArgs, repo: refs.Repo[], input: u8[], path: Option[stri
     }
     let lower = encoding.to_ascii_lower();
     if (input.len() > 0 && encoding != "" && encoding != attr.UNSPECIFIED && encoding != attr.UNSET && lower != "utf-8" && lower != "utf8") {
-      if let Some(converted) = merge.single_byte_encoding(encoding, input, false) {
-        body = converted;
-      } else {
-        let message = "failed to encode '" + switch_text(path.unwrap_or("")) + "' from " + encoding + " to UTF-8";
-        if (a.write) {
-          return fatal(message);
+      match (workencoding.to_git(encoding, input, switch_text(path.unwrap_or("")))) {
+        Ok(converted) => {
+          body = converted;
+        },
+        Err(message) => {
+          if (a.write) {
+            return fatal(message);
+          }
+          eprint("error: " + message);
         }
-        eprint("error: " + message);
       }
     }
     if (__memchr_bytes(body, 10u8, 0) >= 0) {
