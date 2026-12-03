@@ -426,6 +426,33 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 			for _, mode := range []string{"--batch", "--batch-check"} {
 				t.Run(mode, func(t *testing.T) { gitInteractiveBatch(t, oracle, port, top, blob, mode) })
 			}
+			t.Run("batch reads the surviving duplicate pack", func(t *testing.T) {
+				dir := t.TempDir()
+				commit, _, blob := gitFixture(t, oracle, dir, run)
+				objects := filepath.Join(dir, ".git", "objects")
+				var packs []string
+				for _, names := range []string{blob, blob + "\n" + commit} {
+					hash, stderr, code := oracle.run(t, dir, names+"\n", "pack-objects", ".git/objects/pack/pack")
+					if code != 0 {
+						t.Fatal(stderr)
+					}
+					packs = append(packs, filepath.Join(objects, "pack", "pack-"+strings.TrimSpace(hash)+".pack"))
+				}
+				if err := os.Remove(filepath.Join(objects, blob[:2], blob[2:])); err != nil {
+					t.Fatal(err)
+				}
+				for _, path := range packs {
+					if err := os.Rename(path, path+".away"); err != nil {
+						t.Fatal(err)
+					}
+					for _, mode := range []string{"--batch", "--batch-check", "--batch-check=%(objectname) %(objectsize:disk)"} {
+						gitCompare(t, oracle, port, dir, blob+"\n", "cat-file", mode)
+					}
+					if err := os.Rename(path+".away", path); err != nil {
+						t.Fatal(err)
+					}
+				}
+			})
 			t.Run("batch discovers a new pack", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
