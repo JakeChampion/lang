@@ -48,16 +48,22 @@ func handleOpRegisterCallSource(dir string) string {
         Ok(_) => { return 15; },
         Err(_) => {}
     }
+    let Ok(dir) = open_dir(%[3]q) else { return 16; };
+    let Ok(child) = dir.open_dir(".") else { return 17; };
+    match (child.access("file", 0)) { Ok(_) => {}, Err(_) => { return 18; } }
+    match (child.chmod("file", 384, true)) { Ok(_) => {}, Err(_) => { return 19; } }
+    match (child.chown("file", -1, -1, false)) { Ok(_) => {}, Err(_) => { return 20; } }
+    match (child.stat("file")) { Ok(st) => { if ((st.mode & 4095u32) != 384u32) { return 21; } }, Err(_) => { return 22; } }
     return 0;
 }
-`, filepath.Join(dir, "file"), filepath.Join(dir, "copy"))
+`, filepath.Join(dir, "file"), filepath.Join(dir, "copy"), dir)
 }
 
 // The handle ops pass their operands in registers. A call of the stack
 // entry shows that the emitter captured a stack arm.
 func checkHandleOpRegisterCalls(t *testing.T, asm []byte, call string) {
 	t.Helper()
-	helpers := []string{"reader_from_fd", "reader_seek", "reader_splice", "reader_copy_range", "writer_truncate", "writer_nonblocking"}
+	helpers := []string{"reader_from_fd", "reader_seek", "reader_splice", "reader_copy_range", "writer_truncate", "writer_nonblocking", "open_dir", "dir_open", "dir_access", "dir_chmod", "dir_chown"}
 	for _, helper := range helpers {
 		sym := call + " __fn___fern_" + helper
 		if !bytes.Contains(asm, []byte(sym+".r\n")) {
