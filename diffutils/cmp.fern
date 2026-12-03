@@ -534,7 +534,12 @@ function compare_span(cfg: Cfg, run: Run, own a: u8[], b: u8[], n: i32): Run {
       break;
     }
     let off = done + k;
-    run = Run { ...run, differ: true };
+    if (!run.differ) {
+      if (!cfg.quiet && !cfg.null_output) {
+        run = Run { ...run, out: buf_new(0), output_size: output_block_size() };
+      }
+      run = Run { ...run, differ: true };
+    }
     if (!cfg.verbose) {
       if (!cfg.quiet && !cfg.null_output) {
         let ca = a[off];
@@ -582,8 +587,7 @@ function at_eof(cfg: Cfg, run: Run, name: string): i32 {
 }
 
 function compare(cfg: Cfg, inputs: Input[], width: i32, block_size: i32): i32 {
-  let output_size = output_block_size();
-  let run = Run { inputs: inputs, at: 0 as u64, lines: 0 as u64, last: 0 as u8, differ: false, out: buf_new(0), output_size: output_size, write_failed: false, padding: width - 1, next_decimal: 10u64 };
+  let run = Run { inputs: inputs, at: 0 as u64, lines: 0 as u64, last: 0 as u8, differ: false, out: 0 as usize, output_size: 0, write_failed: false, padding: width - 1, next_decimal: 10u64 };
   let status = 0;
   // Even a zero-byte read can report an input error.
   while (true) {
@@ -608,7 +612,9 @@ function compare(cfg: Cfg, inputs: Input[], width: i32, block_size: i32): i32 {
       break;
     }
   }
-  finish_output(run);
+  if (run.out != 0 as usize) {
+    finish_output(run);
+  }
   return status;
 }
 
