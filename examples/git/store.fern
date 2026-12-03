@@ -130,11 +130,15 @@ function shallow_file(path: string, width: i32): Shallow {
 
 // Commands that do not parse a commit need not open the shallow file.
 pub function (s: Store) shallow_info(): Shallow {
-  if let Some(info) = s.shallow.get() {
+  return cached_shallow(s.shallow, s.shallow_path, s.width);
+}
+
+pub function cached_shallow(cache: Cell[Option[Shallow]], path: string, width: i32): Shallow {
+  if let Some(info) = cache.get() {
     return info;
   }
-  let info = shallow_file(s.shallow_path, s.width);
-  s.shallow.set(Some(info));
+  let info = shallow_file(path, width);
+  cache.set(Some(info));
   return info;
 }
 
