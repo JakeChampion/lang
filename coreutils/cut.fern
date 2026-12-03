@@ -433,6 +433,9 @@ function run(files: string[], s: Settings): i32 {
       high_bytes = high_bytes.with(i, 1u8);
     }
   }
+  let stream_bytes = !s.fields && !wide;
+  let byte_offset = 0u64;
+  let byte_range = 0;
   let first_high = 0;
   let fi = 0;
   let have_reader = false;
@@ -462,6 +465,11 @@ function run(files: string[], s: Settings): i32 {
       let got = false;
       while (!got) {
         if (!have_reader) {
+          if (byte_offset > 0u64) {
+            buf_push_byte(h, s.term);
+            byte_offset = 0u64;
+            byte_range = 0;
+          }
           if (rec_open) {
             if (!(s.suppress && rec_k == 1 && !first_sel)) {
               buf_push_byte(h, s.term);
@@ -553,8 +561,9 @@ function run(files: string[], s: Settings): i32 {
     }
 
     let j = __memchr_bytes(chunk, s.term, pos);
+    let terminated = j >= 0 && !tail;
     if (j < 0) {
-      if (!tail) {
+      if (!tail && !stream_bytes) {
         buf_push_bytes_range(carry, chunk, pos, chunk.len());
         pos = chunk.len();
         continue;
@@ -573,7 +582,6 @@ function run(files: string[], s: Settings): i32 {
       hi = buf.len();
     }
     pos = j + 1;
-    let terminated = !tail;
     let body = hi;
     if (terminated) {
       body = hi - 1;
@@ -592,25 +600,28 @@ function run(files: string[], s: Settings): i32 {
       write_characters(h, buf, lo, body, s);
       buf_push_byte(h, s.term);
     } else if (!s.fields) {
-      let len = (body - lo) as u64;
-      let printed = false;
-      let k = 0;
-      while (k < s.r.los.len() && s.r.los[k] <= len) {
-        let a = s.r.los[k];
-        let b = s.r.his[k];
-        if (b > len) {
-          b = len;
+      let end = byte_offset + (body - lo) as u64;
+      while (byte_range < s.r.los.len() && s.r.los[byte_range] <= end) {
+        let a = s.r.los[byte_range];
+        let b = s.r.his[byte_range];
+        if (a > byte_offset && s.out_delim_set && byte_range > 0) {
+          buf_push_bytes_range(h, s.out_delim, 0, s.out_delim.len());
         }
-        if (a <= b) {
-          if (s.out_delim_set && printed) {
-            buf_push_bytes_range(h, s.out_delim, 0, s.out_delim.len());
-          }
-          buf_push_bytes_range(h, buf, lo + a as i32 - 1, lo + b as i32);
-          printed = true;
+        let start = if (a > byte_offset) { lo + (a - byte_offset - 1u64) as i32 } else { lo };
+        let stop = if (b < end) { lo + (b - byte_offset) as i32 } else { body };
+        buf_push_bytes_range(h, buf, start, stop);
+        if (b > end) {
+          break;
         }
-        k += 1;
+        byte_range += 1;
       }
-      buf_push_byte(h, s.term);
+      if (terminated || !stream_bytes) {
+        buf_push_byte(h, s.term);
+        byte_offset = 0u64;
+        byte_range = 0;
+      } else {
+        byte_offset = end;
+      }
     } else if (one_record) {
       if (rec_k == 0 && !terminated) {
         if (!s.suppress) {
