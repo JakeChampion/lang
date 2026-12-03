@@ -100,21 +100,6 @@ function character(buf: u8[], at: i32, end: i32): (i32, i32) {
   return if (at + n <= end) { (cp, n) } else { (-1, 1) };
 }
 
-// Index of a trailing UTF-8 sequence that might continue in the next read.
-function complete_bytes(buf: u8[]): i32 {
-  let end = buf.len();
-  if (end == 0 || buf[end - 1] < 128u8) {
-    return end;
-  }
-  let at = end - 1;
-  while (at > 0 && end - at < 4 && (buf[at] & 192u8) == 128u8) {
-    at -= 1;
-  }
-  let lead = buf[at];
-  let width = if (lead >= 194u8 && lead <= 223u8) { 2 } else if (lead >= 224u8 && lead <= 239u8) { 3 } else if (lead >= 240u8 && lead <= 244u8) { 4 } else { 1 };
-  return if (end - at < width) { at } else { end };
-}
-
 function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
   let o = gnu.out_with(block_size());
   let h = o.handle();
@@ -209,7 +194,7 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
             chunk = if (pending.len() == 0) { piece } else { pending.concat(piece) };
             pending = [];
             if (wide) {
-              let end = complete_bytes(chunk);
+              let end = tabs.complete_bytes(chunk);
               if (end < chunk.len()) {
                 pending = array.slice(chunk, end, chunk.len());
                 chunk = chunk.take(end);
