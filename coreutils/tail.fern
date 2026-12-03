@@ -613,11 +613,8 @@ function copy_from_start(c: Copy, r: Reader, pretty: string, s: Settings): Copy 
           if (here < skip) {
             skip -= here;
           } else {
-            let i = 0;
-            while (skip > 0 as u64) {
-              i = __memchr_bytes(chunk, s.term, i) + 1;
-              skip = skip - 1 as u64;
-            }
+            let i = lines.after_delimiters(chunk, s.term, skip, here);
+            skip = 0u64;
             out = Copy { ...out, o: gnu.stream_put_bytes_range(out.o, chunk, i, chunk.len()) };
           }
         }
@@ -752,19 +749,9 @@ function file_lines(c: Copy, r: Reader, pretty: string, s: Settings, start: i64,
     if (found <= left) {
       left -= found;
     } else {
-      let n = chunk.len();
-      while (n > 0) {
-        let nl = __rmemchr_bytes(chunk, s.term, n - 1);
-        if (nl < 0) {
-          break;
-        }
-        n = nl;
-        if (left == 0 as u64) {
-          out = Copy { ...out, o: gnu.stream_put_bytes_range(out.o, chunk, nl + 1, chunk.len()), pos: pos + chunk.len() as i64 };
-          return dump_rest(out, r, pretty, false, false);
-        }
-        left = left - 1 as u64;
-      }
+      let end = lines.after_delimiters(chunk, s.term, found - left, found);
+      out = Copy { ...out, o: gnu.stream_put_bytes_range(out.o, chunk, end, chunk.len()), pos: pos + chunk.len() as i64 };
+      return dump_rest(out, r, pretty, false, false);
     }
     if (pos == start) {
       seek_to(r, start);
@@ -807,8 +794,8 @@ function pipe_lines(c: Copy, r: Reader, pretty: string, s: Settings): Copy {
         out = Copy { ...out, pos: out.pos + chunk.len() as i64 };
         let here = __count_byte_bytes(chunk, s.term) as u64;
         let start = -1;
-        if (here >= s.count) {
-          start = lines.tail_start(chunk, s.count, s.term);
+        if (here > s.count) {
+          start = lines.after_delimiters(chunk, s.term, here - s.count, here);
         }
         if (start >= 0) {
           hold = lines.hold_from(chunk, start);
