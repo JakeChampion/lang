@@ -1003,10 +1003,6 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
     if (b == 92) {
       i += 1;
       let esc = __json_byte(s, i);
-      if (esc == 0) {
-        __json_fail(at, i);
-        return "";
-      }
       if (esc == 117) {
         i += 1;
         let u = __json_p_uhex(s, i, at);
@@ -1043,24 +1039,12 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
         }
         out = __json_append_cp(out, cp1);
       } else {
-        let ch = -1;
-        if (esc == 34 || esc == 92 || esc == 47) {
-          ch = esc;
-        } else if (esc == 110) {
-          ch = 10;
-        } else if (esc == 114) {
-          ch = 13;
-        } else if (esc == 116) {
-          ch = 9;
-        } else if (esc == 98) {
-          ch = 8;
-        } else if (esc == 102) {
-          ch = 12;
-        } else {
+        let ch = __json_short_escape(esc);
+        if (ch == 0u8) {
           __json_fail(at, i);
           return "";
         }
-        out = out.append(ch as u8);
+        out = out.append(ch);
         i += 1;
       }
     } else {
@@ -1385,13 +1369,34 @@ function __json_string_end(s: string, plain: i32): i32 {
   }
 }
 
-function __json_short_escape(esc: i32): boolean {
-  return esc == 34 || esc == 92 || esc == 47 || esc == 110 || esc == 114 || esc == 116 || esc == 98 || esc == 102;
+// Indexed by the ASCII byte following a backslash. Zero denotes an invalid
+// short escape; the Unicode escape is handled separately by both parsers.
+const JSON_SHORT_ESCAPES: u8[] = [
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 34u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 47u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 92u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 8u8, 0u8, 0u8, 0u8, 12u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 10u8, 0u8,
+  0u8, 0u8, 13u8, 0u8, 9u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+];
+
+function __json_short_escape(esc: i32): u8 {
+  return JSON_SHORT_ESCAPES[esc as u8 as i32];
 }
 
 function __json_escape_end(s: string, i: i32): i32 {
   let esc = __json_byte(s, i);
-  if (__json_short_escape(esc)) {
+  if (__json_short_escape(esc) != 0u8) {
     return i + 1;
   }
   if (esc != 117) {
