@@ -847,27 +847,35 @@ function u32_at(b: u8[], at: i32): i64 {
 
 // `n` bytes of the reader from the offset `at`, or fewer at the end.
 function read_at(rd: Reader, at: i64, n: i64): u8[] {
-  let out: u8[] = [];
   if (n <= 0i64 || n > 67108864i64) {
-    return out;
+    return [];
   }
   let Ok(_) = rd.seek(at, 0) else {
-    return out;
+    return [];
   };
-  while (out.len() as i64 < n) {
-    let want = n - out.len() as i64;
-    let chunk = if (want > 65536i64) { 65536 } else { want as i32 };
-    let Ok(got) = rd.read_chunk_bytes(chunk) else {
-      return out;
-    };
-    if (got.len() == 0) {
-      return out;
-    }
-    for b in got {
-      out = out.append(b);
-    }
+  let Ok(first) = rd.read_chunk_bytes(if (n < 65536i64) { n as i32 } else { 65536 }) else {
+    return [];
+  };
+  let used = first.len();
+  if (used == 0 || used == n as i32) {
+    return first;
   }
-  return out;
+  let h = buf_new(used);
+  buf_push_bytes_range(h, first, 0, used);
+  while (used < n as i32) {
+    let want = n as i32 - used;
+    let Ok(chunk) = rd.read_chunk_bytes(if (want < 65536) { want } else { 65536 }) else {
+      break;
+    };
+    if (chunk.len() == 0) {
+      break;
+    }
+    buf_push_bytes_range(h, chunk, 0, chunk.len());
+    used += chunk.len();
+  }
+  let bytes = buf_take_bytes(h);
+  buf_free(h);
+  return bytes;
 }
 
 // The names of the locales in glibc's locale archive. The header holds the
