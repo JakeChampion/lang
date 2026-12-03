@@ -17,6 +17,7 @@ import "./batchformat";
 import "std/process";
 import "std/errno";
 import "../../coreutils/lib/canon";
+import "../../coreutils/lib/gnu";
 import "std/io";
 import "std/io_buffered";
 import "std/string";
@@ -168,7 +169,43 @@ function bad_switch(arg: string, at: i32, help: string, long_names: string[]): i
 
 const HASH_USAGE: string = "usage: git hash-object [-t <type>] [-w] [--path=<file> | --no-filters]\n                       [--stdin [--literally]] [--] <file>...\n   or: git hash-object [-t <type>] [-w] --stdin-paths [--no-filters]\n\n    -t <type>             object type\n    -w                    write the object into the object database\n    --[no-]stdin          read the object from stdin\n    --[no-]stdin-paths    read file names from stdin\n    --no-filters          store file as is without filters\n    --filters             opposite of --no-filters\n    --[no-]literally      just hash any random garbage to create corrupt objects for debugging Git\n    --[no-]path <file>    process file as it were from this path\n";
 
-struct HashArgs { attrs: Cell[Option[attr.Stack]], eol: merge.CleanEol, path: Option[string], no_filters: boolean, write: boolean, stdin_count: i32, stdin_paths: boolean, literally: boolean, kind: string, files: string[] }
+struct HashOutput { stream: Cell[gnu.Stdio], flush: i32, setting: string, terminal: boolean }
+
+function hash_output(): HashOutput {
+  let stream = gnu.stdio_new();
+  let setting = env("GIT_FLUSH");
+  let flush = match (setting) {
+    Some(text) => config.Entry { name: "", value: text, line: 0, bare: false }.maybe_bool(),
+    None => match (stream.w.stat()) { Ok(st) => if (st.is_file) { 0 } else { 1 }, Err(_) => 1 },
+  };
+  return HashOutput { stream: cell_new(stream), flush: flush, setting: setting.unwrap_or(""), terminal: isatty(1) };
+}
+
+function emit_hash(output: HashOutput, name: string): i32 {
+  let line = name + "\n";
+  if (output.flush > 0) {
+    if let Err(e) = stdout().write(line) {
+      return fatal("write failure on 'hash to stdout': " + errno.text(errno.of(e)));
+    }
+    return 0;
+  }
+  let stream = output.stream.get();
+  let prior = stream.err;
+  stream = stream.fwrite(line);
+  if (output.terminal) {
+    stream = stream.fflush();
+  }
+  output.stream.set(stream);
+  if (output.flush < 0) {
+    return fatal("bad boolean environment value '" + output.setting + "' for 'GIT_FLUSH'");
+  }
+  if let Some(e) = prior {
+    return fatal("write failure on 'hash to stdout': " + errno.text(errno.of(e)));
+  }
+  return 0;
+}
+
+struct HashArgs { output: HashOutput, attrs: Cell[Option[attr.Stack]], eol: merge.CleanEol, path: Option[string], no_filters: boolean, write: boolean, stdin_count: i32, stdin_paths: boolean, literally: boolean, kind: string, files: string[] }
 
 // Resolve long option prefixes before parsing their values.
 function hash_input_option(arg: string): Result[string, i32] {
@@ -199,7 +236,7 @@ function hash_input_option(arg: string): Result[string, i32] {
 }
 
 function hash_args(argv: string[]): Result[HashArgs, i32] {
-  let a = HashArgs { attrs: cell_new(None), eol: merge.CleanEol { auto_enabled: false, checkout_crlf: false, check: merge.WarnChanges }, path: None, no_filters: false, write: false, stdin_count: 0, stdin_paths: false, literally: false, kind: "blob", files: [] };
+  let a = HashArgs { output: hash_output(), attrs: cell_new(None), eol: merge.CleanEol { auto_enabled: false, checkout_crlf: false, check: merge.WarnChanges }, path: None, no_filters: false, write: false, stdin_count: 0, stdin_paths: false, literally: false, kind: "blob", files: [] };
   let i = 0;
   let flags = true;
   while (i < argv.len()) {
@@ -345,14 +382,10 @@ function hash_one(a: HashArgs, repo: refs.Repo[], input: u8[], path: Option[stri
     }
   }
   if (!a.write) {
-    put_line(objects.hash_of(algo, a.kind, body));
-    return 0;
+    return emit_hash(a.output, objects.hash_of(algo, a.kind, body));
   }
   return match (objects.write_loose(repo[0].objects(), algo, a.kind, body)) {
-    Ok(name) => {
-      put_line(name);
-      0
-    },
+    Ok(name) => emit_hash(a.output, name),
     Err(message) => fatal(message),
   };
 }
@@ -496,6 +529,21 @@ function hash_object(argv: string[]): i32 {
     Ok(args) => args,
     Err(status) => { return status; },
   };
+  let status = hash_inputs(a);
+  let stream = a.output.stream.get();
+  let final_stream = stream.fflush();
+  if (status == 0) {
+    if (stream.err.is_some()) {
+      return fatal("unknown write failure on standard output");
+    }
+    if let Some(e) = final_stream.err {
+      return fatal("write failure on standard output: " + errno.text(errno.of(e)));
+    }
+  }
+  return status;
+}
+
+function hash_inputs(a: HashArgs): i32 {
   let setup = setup_repo(a.write, false);
   if (setup.warning != "") {
     eprint(setup.warning);
