@@ -104,6 +104,14 @@ pub function uses_direct(m: Mode): boolean {
   return index(m) == 0 || index(m) == 2;
 }
 
+// Android 13 replaced fine location with the nearby-devices permission for discovery.
+pub function discovery_permission(m: Mode, sdk: i32): Option[string] {
+  if (!uses_direct(m)) {
+    return None;
+  }
+  return Some(if (sdk >= 33) { "android.permission.NEARBY_WIFI_DEVICES" } else { "android.permission.ACCESS_FINE_LOCATION" });
+}
+
 // True when the phone can make or join a room. A build with no server has
 // no rooms.
 pub function uses_rooms(m: Mode, server: string): boolean {

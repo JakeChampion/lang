@@ -49,12 +49,6 @@ const RECEIVER: string = "dev.fern.walkie.Direct";
 
 const FOCUS: string = "dev.fern.walkie.Focus";
 
-// Wi-Fi Direct discovery needs NEARBY_WIFI_DEVICES from API level 33, and
-// the fine location before that.
-const NEARBY: string = "android.permission.NEARBY_WIFI_DEVICES";
-
-const LOCATION: string = "android.permission.ACCESS_FINE_LOCATION";
-
 struct App {
   ctx: usize,
   window: usize,
@@ -510,17 +504,27 @@ function grouped(own s: App, g: p2p.Group): App {
   return App { ...t, group_broadcast: subnet_broadcast(g.owner_address), group_role: role, node: n, listener: listener, owner_ip: owner, dial_at: 0i64, drawn: "" };
 }
 
-function nearby_permission(ctx: usize): string {
-  if (android.sdk_version(ctx) >= 33) {
-    return NEARBY;
+function request_missing(ctx: usize, mode: modes.Mode, need_mic: boolean): void {
+  let missing: string[] = [];
+  if (need_mic) {
+    missing = missing.append(MIC);
   }
-  return LOCATION;
+  if let Some(permission) = modes.discovery_permission(mode, android.sdk_version(ctx)) {
+    if (!android.has_permission(ctx, permission)) {
+      missing = missing.append(permission);
+    }
+  }
+  if (missing.len() > 0) {
+    android.request_permissions(ctx, missing);
+  }
 }
 
 // Starts Wi-Fi Direct once the app may look for nearby devices, when the
 // mode uses it.
 function start_direct(own s: App): App {
-  if (!modes.uses_direct(s.mode) || s.p2p.is_some() || !android.has_permission(s.ctx, nearby_permission(s.ctx))) {
+  if (s.p2p.is_some()) { return s; }
+  let Some(permission) = modes.discovery_permission(s.mode, android.sdk_version(s.ctx)) else { return s; };
+  if (!android.has_permission(s.ctx, permission)) {
     return s;
   }
   match (p2p.start(s.ctx, RECEIVER)) {
@@ -561,9 +565,8 @@ function invite(own s: App, k: i32): App {
 // Wi-Fi awake while the screen is off.
 function resumed(own s: App): App {
   let mic: boolean = android.has_permission(s.ctx, MIC);
-  let nearby: string = nearby_permission(s.ctx);
-  if (!s.asked && (!mic || !android.has_permission(s.ctx, nearby))) {
-    android.request_permissions(s.ctx, [MIC, nearby]);
+  if (!s.asked) {
+    request_missing(s.ctx, s.mode, !mic);
   }
   let serving: boolean = s.serving;
   let awake: Option[service.Awake] = s.awake;
@@ -816,6 +819,9 @@ function save_host(own s: App, name: string): App {
 // Starts the search again in mode `m`. Wi-Fi Direct stops when `m` does not
 // use it, and starts when it does.
 function choose(own s: App, m: modes.Mode): App {
+  if (!modes.uses_direct(s.mode) && modes.uses_direct(m)) {
+    request_missing(s.ctx, m, false);
+  }
   save_mode(s.dir, m);
   log.info("walkie: mode " + modes.name(m));
   return start_direct(restart(drop_direct(App { ...s, mode: m, menu: false })));
