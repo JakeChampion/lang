@@ -2,6 +2,8 @@ import "std/errno";
 import "std/string";
 import "std/array";
 import "std/i32";
+import "std/i64";
+import "std/result";
 import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/signals";
@@ -306,13 +308,13 @@ function chunk_operand(value: string, s: Settings): Settings {
   let k = 0 as u64;
   let n = 0 as u64;
   if (slash < 0) {
-    n = chunk_count(body, body);
+    n = chunk_count(body, body, false);
   } else {
     let kstr = slice_unchecked(body, 0, slash) + "";
     let nstr = slice_unchecked(body, slash + 1, body.len()) + "";
-    k = chunk_count(kstr, body);
-    n = chunk_count(nstr, nstr);
-    if (k > n) {
+    k = chunk_count(kstr, body, true);
+    n = chunk_count(nstr, nstr, false);
+    if (k == 0 as u64 || k > n) {
       gnu.error("invalid chunk number: " + gnu.quote(kstr));
       exit(1);
     }
@@ -320,25 +322,31 @@ function chunk_operand(value: string, s: Settings): Settings {
   return Settings { ...set_mode(s, mode_chunks()), units: n, chunk_k: k, style: style };
 }
 
-function chunk_count(value: string, blame: string): u64 {
-  let r: (u64, i32) = gnu.parse_number(value);
-  if (gnu.count_malformed(r.1)) {
+function chunk_count(value: string, blame: string, selector: boolean): u64 {
+  let i = 0;
+  while (i < value.len() && gnu.is_blank(value[i] as i32)) {
+    i += 1;
+  }
+  let start = i;
+  let negative = i < value.len() && value[i] as i32 == 45;
+  if (negative || i < value.len() && value[i] as i32 == 43) {
+    i += 1;
+  }
+  let digits = i;
+  while (i < value.len() && gnu.is_digit(value[i] as i32)) {
+    i += 1;
+  }
+  let parsed = i64.parse_i64(slice_unchecked(value, start, i));
+  let n = parsed.unwrap_or(9223372036854775807i64);
+  if (i > digits && parsed.is_err() && (negative || selector || i != value.len())) {
+    gnu.error("invalid number of chunks: " + gnu.quote(blame) + ": " + gnu.erange_text());
+    exit(1);
+  }
+  if (i == digits || i != value.len() || !selector && n <= 0i64) {
     gnu.error("invalid number of chunks: " + gnu.quote(blame));
     exit(1);
   }
-  let n = r.0;
-  if (gnu.count_overflow(r.1)) {
-    n = u64_max();
-  }
-  if (n == 0 as u64) {
-    if (blame == value) {
-      gnu.error("invalid number of chunks: " + gnu.quote(blame));
-    } else {
-      gnu.error("invalid chunk number: " + gnu.quote(value));
-    }
-    exit(1);
-  }
-  return n;
+  return n.max(0i64) as u64;
 }
 
 struct Suffix { alpha: string, idx: i32[], reserved: i32, auto: boolean, done: boolean }
