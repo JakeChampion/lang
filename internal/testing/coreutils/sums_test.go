@@ -454,6 +454,7 @@ func lengthCases(t *testing.T, spec digestSpec, tr digestTree) []invocation {
 		{name: "length 128", args: []string{"-l", "128", tr.a}},
 		{name: "length 512", args: []string{"-l", "512", tr.a}},
 		{name: "length 0 is the default", args: []string{"-l", "0", tr.a}},
+		{name: "two length signs", args: []string{"--length=+-1", tr.a}},
 		{name: "length 504", args: []string{"-l", "504", tr.a}},
 		{name: "length glued", args: []string{"-l8", tr.a}},
 		{name: "length long", args: []string{"--length=8", tr.a}},

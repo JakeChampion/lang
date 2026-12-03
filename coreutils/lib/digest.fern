@@ -974,20 +974,9 @@ pub function parse_bits_value(v: string): i32 {
   while (i < v.len() && isspace(v[i] as i32)) {
     i += 1;
   }
-  if (i < v.len() && v[i] as i32 == 43) {
+  let negative = i < v.len() && v[i] as i32 == 45;
+  if (negative || i < v.len() && v[i] as i32 == 43) {
     i += 1;
-  }
-  if (i < v.len() && v[i] as i32 == 45) {
-    let j = i + 1;
-    let nd = 0;
-    while (j < v.len() && isdigit(v[j] as i32)) {
-      nd += 1;
-      j += 1;
-    }
-    if (nd > 0 && j == v.len()) {
-      gnu.error("invalid length: " + gnu.quote(v) + ": " + gnu.eoverflow_text());
-      exit(1);
-    }
   }
   let digits = 0;
   let over = false;
@@ -1004,6 +993,10 @@ pub function parse_bits_value(v: string): i32 {
   }
   if (digits == 0 || i != v.len()) {
     gnu.error("invalid length: " + gnu.quote(v));
+    exit(1);
+  }
+  if (negative && (over || acc != 0 as u64)) {
+    gnu.error("invalid length: " + gnu.quote(v) + ": " + gnu.eoverflow_text());
     exit(1);
   }
   if (over || acc > 100000 as u64) {
