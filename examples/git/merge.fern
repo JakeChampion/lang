@@ -1308,14 +1308,22 @@ function with_crlf(bytes: u8[], how: i32): u8[] {
 
 function convert_encoding(st: State, path: string, encoding: string, bytes: u8[], checkout: boolean): (State, u8[]) {
   let name = encoding.to_ascii_lower();
-  if (!workencoding.can_renormalize(name)) {
+  if (bytes.len() == 0 || !workencoding.can_renormalize(name)) {
     return (st, bytes);
   }
-  if let Some(out) = workencoding.renormalize(name, bytes, checkout) {
-    return (st, out);
+  if (checkout) {
+    if let Some(out) = workencoding.to_worktree_encoding(encoding, bytes) {
+      return (st, out);
+    }
+    return (State { ...st, warnings: st.warnings.append("error: failed to encode '" + path + "' from UTF-8 to " + encoding + "\n") }, bytes);
   }
-  let direction = if (checkout) { "UTF-8 to " + encoding } else { encoding + " to UTF-8" };
-  return (State { ...st, warnings: st.warnings.append("error: failed to encode '" + path + "' from " + direction + "\n") }, bytes);
+  return match (workencoding.to_git(encoding, bytes, path)) {
+    Ok(out) => (st, out),
+    Err(problem) => {
+      let hint = if (problem.hint == "") { "" } else { "hint: " + problem.hint + "\n" };
+      (State { ...st, warnings: st.warnings.append(hint + "error: " + problem.message + "\n") }, bytes)
+    },
+  };
 }
 
 // The bytes of a blob after `renormalize_buffer` of git: the conversion to
@@ -1325,17 +1333,19 @@ function renormalized(st_in: State, path: string, input: u8[], how: Conversion, 
   let (st, attrs) = attrs_of(st_in, true);
   let bytes = worktree_ident(input, how, oid);
   let encoding = if (attrs.len() != 0) { attr.value_of(attrs[0], path, "working-tree-encoding") } else { "" };
+  let driver = filter_of(st.o, attrs, path);
+  if let Some((_, f)) = driver {
+    if (f.smudge.is_some() || f.process.is_some()) {
+      bytes = with_crlf(bytes, worktree_crlf(st.o, attrs, path));
+    }
+  }
   let (checkout, worktree) = convert_encoding(st, path, encoding, bytes, true);
-  let Some(found) = filter_of(st.o, attrs, path) else {
+  let Some(found) = driver else {
     let (checkin, blob) = convert_encoding(checkout, path, encoding, worktree, false);
     return (checkin, git_form(blob, how));
   };
-  bytes = worktree;
   let (name, f) = found;
-  if (f.smudge.is_some() || f.process.is_some()) {
-    bytes = with_crlf(bytes, worktree_crlf(st.o, attrs, path));
-  }
-  let (st1, smudged, ok1) = run_filter(checkout, path, bytes, if (f.process.is_some()) { None } else { f.smudge });
+  let (st1, smudged, ok1) = run_filter(checkout, path, worktree, if (f.process.is_some()) { None } else { f.smudge });
   if (st1.fatal.len() > 0 || !ok1 && f.required) {
     return (State { ...st1, fatal: if (st1.fatal.len() > 0) { st1.fatal } else { path + ": smudge filter " + name + " failed" } }, []);
   }
