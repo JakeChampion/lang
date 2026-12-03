@@ -2173,6 +2173,12 @@ pub function exec_command(cmd: string, argv: string[], envp: string[]): i32 {
   let j = 0;
   while (j <= path.len()) {
     if (j == path.len() || path[j] == b':') {
+      // Linux execvp skips a PATH entry that fills its PATH_MAX search buffer.
+      if (target_os() == "linux" && j - start >= 4096 && j < path.len()) {
+        start = j + 1;
+        j = start;
+        continue;
+      }
       let dir = slice_unchecked(path, start, j) + "";
       let cand = cmd;
       if (dir.len() > 0) {
