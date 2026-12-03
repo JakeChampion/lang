@@ -101,9 +101,10 @@ function flags_and_oversized(s: string): void {
   mutation(s, cmp, "shll $32, %esi\n" + cmp, false);
   mutation(s, cmp, cmp + "\nshlq $64, %rax", true);
   mutation(s, cmp, cmp + "\naddq $0, %rax", false);
-  mutation(s, "jae .L2", "jnb .L2", true);
-  mutation(s, "jae .L2", "jge .L2", false);
-  mutation(s, "jae .L2", "je .L2", false);
+  let threshold = "cmpq $524288, %rax\n    ";
+  mutation(s, threshold + "jae ", threshold + "jnb ", true);
+  mutation(s, threshold + "jae ", threshold + "jge ", false);
+  mutation(s, threshold + "jae ", threshold + "je ", false);
   mutation(s, "cmpq $524288, %rax", "cmpl $524288, %eax", false);
   mutation(s, "cmpq $524288, %rax", "cmpq $524288, %rax\nshlq $1, %rax\nshrq $1, %rax", false);
 }
