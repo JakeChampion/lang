@@ -364,6 +364,25 @@ def workspace(output, cases):
             raise
 
 
+def worker_fields(line, index, case):
+    pairs = [field.split("=", 1) for field in line.split()]
+    fields = dict(pairs)
+    accepted = case["expected"] is not None
+    row_errors = {"row_error", "provider_error", "incremental_error", "incremental_provider_error"}
+    required = {"width", "height", "channels", "first", "count"} if accepted else {"error", *row_errors}
+    if (len(fields) != len(pairs) or fields.keys() != required | {"index", "status"}
+            or fields["index"] != str(index) or fields["status"] != ("ok" if accepted else "error")):
+        raise ValueError(f"case {case['name']}: invalid worker record {line}")
+    if not accepted:
+        error = fields["error"]
+        known = {"signature", "truncated", "length", "crc", "order", "unsupported",
+                 "dimensions", "limit", "compressed", "scanline"}
+        if (error not in known or any(error != case[key] for key in ("expected_error", "eager_error") if key in case)
+                or any(fields[key] != case.get("row_error", error) for key in row_errors)):
+            raise ValueError(f"case {case['name']}: unexpected worker rejection {line}")
+    return fields
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
@@ -443,12 +462,8 @@ def main():
                 raise ValueError("worker allocations remain live")
             batch_records.append({"first": start, "count": len(batch), "allocations": int(leak[1]), "exit_code": result.returncode})
             for i, (case, name, line) in enumerate(zip(batch, names, lines)):
-                fields = dict(field.split("=", 1) for field in line.split())
+                fields = worker_fields(line, i, case)
                 expected = case["expected"]
-                if fields.get("index") != str(i) or fields.get("status") != ("ok" if expected else "error"):
-                    raise ValueError(f"case {case['name']}: unexpected result {line}")
-                if "expected_error" in case and fields.get("error") != case["expected_error"]:
-                    raise ValueError("unexpected rejection in " + case["name"])
                 sample = {"name": case["name"], "input_sha256": sha(case["data"]), "input_bytes": len(case["data"]),
                           "expected_status": "ok" if expected else "error", **fields}
                 if expected:
@@ -487,11 +502,6 @@ def main():
                     sample.update({"pixel_sha256": sha(raw), "row_pixel_sha256": sha(rows), "selected_pixel_sha256": sha(selected), "encoded_sha256": sha(encoded), "encoded_bytes": len(encoded)})
                     sample.update({"incremental_row_pixel_sha256": sha(incremental_rows),
                                    "incremental_selected_pixel_sha256": sha(incremental_selected)})
-                elif any(fields.get(api) != case.get('row_error', fields.get("error")) for api in
-                         ["row_error", "provider_error", "incremental_error", "incremental_provider_error"]):
-                    raise ValueError("row or provider rejection mismatch in " + case["name"])
-                if 'eager_error' in case and fields.get('error') != case['eager_error']:
-                    raise ValueError('eager interlaced error differs in ' + case['name'])
                 if (directory / name).read_bytes() != case["data"]:
                     raise ValueError("input fixture changed")
                 samples.append(sample)
