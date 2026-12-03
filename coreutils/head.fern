@@ -179,11 +179,7 @@ function copy_head(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.Str
             out = gnu.stream_put_bytes(out, chunk);
             left -= here;
           } else {
-            let i = 0;
-            while (left > 0 as u64) {
-              i = __memchr_bytes(chunk, s.term, i) + 1;
-              left = left - 1 as u64;
-            }
+            let i = lines.after_delimiters(chunk, s.term, left, here);
             let back = (i - chunk.len()) as i64;
             if (back < 0) {
               if let Err(e) = r.seek(back, 1) {
@@ -368,18 +364,8 @@ function elide_lines_seekable(r: Reader, o: gnu.Stream, s: Settings, name: strin
     if (found <= skip) {
       skip -= found;
     } else {
-      let j = buf.len() - 1;
-      while (j >= 0) {
-        j = __rmemchr_bytes(buf, s.term, j);
-        if (j < 0) {
-          break;
-        }
-        if (skip == 0 as u64) {
-          return copy_span(r, out, name, reg.start, pos + j as i64 + 1 as i64 - reg.start);
-        }
-        skip -= 1 as u64;
-        j -= 1;
-      }
+      let end = lines.after_delimiters(buf, s.term, found - skip, found);
+      return copy_span(r, out, name, reg.start, pos + end as i64 - reg.start);
     }
     if (pos <= reg.start) {
       return out;
@@ -447,8 +433,8 @@ function copy_elide_lines(r: Reader, o: gnu.Stream, s: Settings, name: string, s
         }
         let here = __count_byte_bytes(chunk, s.term) as u64;
         let start = -1;
-        if (here >= s.count.n) {
-          start = lines.tail_start(chunk, s.count.n, s.term);
+        if (here > s.count.n) {
+          start = lines.after_delimiters(chunk, s.term, here - s.count.n, here);
         }
         if (start >= 0) {
           emitted += hold.n as i64 + start as i64;
