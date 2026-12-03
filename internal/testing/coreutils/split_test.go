@@ -122,6 +122,8 @@ func splitCases(*testing.T) []invocation {
 		splitCase("suffix length three", "-a", "3", "-l", "3", "in"),
 		splitCase("suffix length long", "--suffix-length=3", "-l", "3", "in"),
 		splitCase("suffix length zero is the default", "-a", "0", "-l", "3", "in"),
+		splitCase("suffix length negative zero is the default", "-a", "-00", "-l", "3", "in"),
+		splitCase("suffix length with a second sign", "-a", "-+1", "in"),
 		splitCase("suffix length exhausted", "-a", "1", "-b", "1", "big"),
 		splitCase("suffix widens past two letters", "-b", "1", "big"),
 		splitCase("suffix widens with three declared", "-a", "3", "-b", "1", "big"),
