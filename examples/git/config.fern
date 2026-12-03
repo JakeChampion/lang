@@ -254,13 +254,13 @@ pub function (c: Config) ignore_case(): Result[boolean, string] {
   return Ok(ignore);
 }
 
-// The settings lookup for warnAmbiguousRefs uses the last entry.
-pub function (c: Config) warn_ambiguous_refs(): Result[boolean, string] {
+// Read the final value of a boolean setting and diagnose an invalid value.
+pub function (c: Config) checked_flag(name: string, fallback: boolean): Result[boolean, string] {
   let i = c.entries.len();
   while (i > 0) {
     i -= 1;
     let e = c.entries[i];
-    if (e.name == "core.warnambiguousrefs") {
+    if (e.name == name) {
       let flag = e.maybe_bool();
       if (flag < 0) {
         return Err("bad boolean config value '" + e.value + "' for '" + e.name + "'");
@@ -268,20 +268,12 @@ pub function (c: Config) warn_ambiguous_refs(): Result[boolean, string] {
       return Ok(flag != 0);
     }
   }
-  return Ok(true);
+  return Ok(fallback);
 }
 
 // The value of `name` as a boolean, or `otherwise` when it is not set.
 pub function (c: Config) flag(name: string, otherwise: boolean): boolean {
-  let i = c.entries.len();
-  while (i > 0) {
-    i -= 1;
-    let e = c.entries[i];
-    if (e.name == name) {
-      return e.maybe_bool() != 0;
-    }
-  }
-  return otherwise;
+  return c.checked_flag(name, otherwise).unwrap_or(true);
 }
 
 function is_space(b: u8): boolean {

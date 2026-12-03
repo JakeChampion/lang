@@ -174,6 +174,16 @@ func TestSelfHostExampleGitOptions(t *testing.T) {
 			gitCompare(t, oracle, port, dir, "", "log", "-2")
 			must("config", "log.excludeDecoration", "refs/tags")
 			gitCompare(t, oracle, port, dir, "", "log", "--oneline", "--decorate")
+			t.Run("rev-parse multi-pack setting", func(t *testing.T) {
+				repo := t.TempDir()
+				gitInit(t, oracle, repo, run)
+				if _, stderr, code := oracle.run(t, repo, "", "config", "core.multiPackIndex", "invalid"); code != 0 {
+					t.Fatal(stderr)
+				}
+				gitCompare(t, oracle, port, repo, "", "rev-parse")
+				gitCompare(t, oracle, port, repo, "", "rev-parse", "--git-dir")
+				gitCompare(t, oracle, port, repo, "", "rev-parse", "--local-env-vars")
+			})
 			t.Run("repository format version", func(t *testing.T) {
 				path := filepath.Join(dir, ".git", "config")
 				original, err := os.ReadFile(path)

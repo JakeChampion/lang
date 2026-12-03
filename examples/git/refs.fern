@@ -266,7 +266,7 @@ function repo_at(dir: string, prefix: string, shown: string, top: string): Resul
   let width = objects.width_of(cfg.format_extension(version, "objectformat").unwrap_or(""));
   let unread: Option[dircache.Index] = None;
   let ignore_case = cfg.ignore_case()?;
-  return Ok(Repo { ignore_case: ignore_case, index: cell_new(unread), object_dir: common + "/objects", version: version, abbrev: cfg.abbrev(width), warn_ambiguous: cfg.warn_ambiguous_refs(), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
+  return Ok(Repo { ignore_case: ignore_case, index: cell_new(unread), object_dir: common + "/objects", version: version, abbrev: cfg.abbrev(width), warn_ambiguous: cfg.checked_flag("core.warnambiguousrefs", true), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
 }
 
 // The primary repository honors the object directory override. Git resolves
