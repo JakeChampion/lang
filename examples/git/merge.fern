@@ -1318,13 +1318,16 @@ function with_crlf(bytes: u8[], how: i32): u8[] {
   return out;
 }
 
-// Git keeps the original bytes on a conversion error, including any
-// prefix that was representable in the target encoding.
-function convert_encoding(st: State, path: string, encoding: string, bytes: u8[], checkout: boolean): (State, u8[]) {
+// Convert between UTF-8 and an ASCII or Latin-1 worktree encoding.
+// An unsupported encoding or an unrepresentable value gives None.
+pub function single_byte_encoding(encoding: string, bytes: u8[], checkout: boolean): Option[u8[]] {
   let name = encoding.to_ascii_lower();
   let latin1 = latin1_encoding(name);
-  if (!latin1 && !ascii_encoding(name) || !bytes.any((b: u8): boolean => b >= 128u8)) {
-    return (st, bytes);
+  if (!latin1 && !ascii_encoding(name)) {
+    return None;
+  }
+  if (!bytes.any((b: u8): boolean => b >= 128u8)) {
+    return Some(bytes);
   }
   if (latin1) {
     let out: u8[] = [];
@@ -1345,8 +1348,19 @@ function convert_encoding(st: State, path: string, encoding: string, bytes: u8[]
       i += 1;
     }
     if (i == bytes.len()) {
-      return (st, out);
+      return Some(out);
     }
+  }
+  return None;
+}
+
+function convert_encoding(st: State, path: string, encoding: string, bytes: u8[], checkout: boolean): (State, u8[]) {
+  let name = encoding.to_ascii_lower();
+  if (!ascii_encoding(name) && !latin1_encoding(name)) {
+    return (st, bytes);
+  }
+  if let Some(out) = single_byte_encoding(encoding, bytes, checkout) {
+    return (st, out);
   }
   let direction = if (checkout) { "UTF-8 to " + encoding } else { encoding + " to UTF-8" };
   return (State { ...st, warnings: st.warnings.append("error: failed to encode '" + path + "' from " + direction + "\n") }, bytes);
