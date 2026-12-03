@@ -81,17 +81,6 @@ struct Totals { all: jsonl.Counts, json: jsonl.Counts, nanos: i64 }
 // searched, and the totals.
 struct Part { out: string, errors: string[], matched: boolean, failed: boolean, searched: boolean, totals: Totals }
 
-// Writes the buffer when it is full, or when `all` is true.
-function flush(h: usize, all: boolean): boolean {
-  if (!all && buf_len(h) < FLUSH_BYTES) {
-    return true;
-  }
-  if let Err(_) = stdout().write_bytes(buf_take_bytes(h)) {
-    return false;
-  }
-  return true;
-}
-
 const MULTILINE_HINT: string = "Consider enabling multiline mode with the --multiline flag (or -U for short).\nWhen multiline mode is enabled, new line characters can be matched.";
 
 // The bytes that a pattern cannot have as a literal without -U, as in
@@ -440,13 +429,31 @@ function search_items(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usiz
     for e in f.errors {
       r = note(ctx, r, e, true);
     }
+    let size = buf_len(h);
+    if (ctx.line_buffered && size > 0) {
+      let text = raw(buf_take_bytes(h));
+      let end = if (size < 1024) { text.last_index_of("\n").unwrap_or(-1) + 1 } else { size };
+      if let Err(e) = stdout().write(slice_unchecked(text, 0, end)) {
+        let n = errno.of(e);
+        if (n == errno.EPIPE) {
+          break;
+        }
+        if (n != errno.EBADF) {
+          r = note(ctx, r, display_name(ctx, it.path) + ": " + errno.text(n) + " (os error " + n.to_string() + ")", true);
+          continue;
+        }
+      }
+      buf_push_range(h, text, end, size);
+    }
     if let Some(out) = f.out {
       written = out.written;
       cap = out.cap;
       r = Part { ...r, matched: r.matched || out.matched, totals: tally(ctx, r.totals, out, f.nanos) };
     }
-    if (!flush(h, ctx.line_buffered)) {
-      return Part { ...r, failed: true };
+    if (!ctx.line_buffered && size >= FLUSH_BYTES) {
+      if let Err(_) = stdout().write_bytes(buf_take_bytes(h)) {
+        return Part { ...r, failed: true };
+      }
     }
     if (r.matched && ctx.quiet && !ctx.p.counts) {
       break;
@@ -1408,10 +1415,11 @@ function stats_text(t: Totals, total: i64): string {
 
 function search_serial(ctx: Ctx, re: matcher.Matcher, items: walk.Item[]): Part {
   let h = buf_new(FLUSH_BYTES);
-  let r = search_items(ctx, re, items, h);
-  if (!flush(h, true)) {
-    r = Part { ...r, failed: true };
+  if (target_os() != "wasi") {
+    signal.ignore(signal.SIGPIPE);
   }
+  let r = search_items(ctx, re, items, h);
+  let _ = stdout().write_bytes(buf_take_bytes(h));
   buf_free(h);
   return r;
 }
