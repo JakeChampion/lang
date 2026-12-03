@@ -39,12 +39,11 @@ int main(int argc, char **argv) {
         while (at < size) {
             mp3dec_frame_info_t info = {0};
             int count = mp3dec_decode_frame(&state, input + at, size - at, samples, &info);
-            if (!info.frame_bytes) break;
+            if (count <= 0 || info.frame_offset != 0 || info.frame_bytes < 4 || info.frame_bytes > size - at) return 2;
             at += info.frame_bytes;
             if (write_samples(file, samples, count * info.channels)) return 3;
         }
     }
-    fclose(file);
     free(input);
-    return 0;
+    return fclose(file) ? 3 : 0;
 }
