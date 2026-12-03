@@ -426,6 +426,7 @@ function test_replace(): test.TestOutcome {
     run(["-r", "X", "foo", "a"], text),
     run(["-r", "[$0|$1|${x}|$$|$2x]", "f(o)(?P<x>o)", "a"], text),
     run(["-o", "-b", "--column", "-r", "XY", "foo", "a"], text),
+    run(["-r", "${a.b}|${+1}|${é}|${a$1}|${${1}}|$$${1}|${}", "(o)", "a"], "o\n"),
     run(["-r", "", "foo", "a"], text),
     run(["--color", "always", "-r", "X", "foo", "a"], "a foo\n"),
   ];
@@ -433,6 +434,7 @@ function test_replace(): test.TestOutcome {
     "alpha X beta\n  gamma X X\n0",
     "alpha [foo|o|o|$|] beta\n  gamma [foo|o|o|$|] [foo|o|o|$|]\n0",
     "1:7:6:XY\n2:9:23:XY\n2:12:26:XY\n0",
+    "${a.b}|${+1}|${é}|${ao}|${o}|$o|${}\n0",
     "alpha  beta\n  gamma  \n0",
     "a \x1b[0m\x1b[1m\x1b[31mX\x1b[0m\n0",
   ]);
