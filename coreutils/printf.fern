@@ -208,6 +208,9 @@ function print_esc(own p: Pf, s: string, i: i32, octal_0: boolean): (Pf, i32, bo
     if (code < 128 as i64) {
       return (emit_byte(p, code as i32), j, false);
     }
+    if (code <= 0x10ffffi64 && locale.utf8()) {
+      return (emit(p, utf8.encode((code as i32) as char)), j, false);
+    }
     if (code <= 65535 as i64) {
       return (emit(p, "\\u" + hex_padded(code, 4, true)), j, false);
     }
