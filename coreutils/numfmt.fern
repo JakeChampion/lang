@@ -697,7 +697,7 @@ function apply_suffix(s: u8[], from: i32, at: i32, n: i32, val0: ld.LD, prec: i3
   return Num { width_adjust: 0, val: val, prec: 0, loss: loss, err: "", ok: true };
 }
 
-struct Human { text: string, zeros: i64, unit: string, err: string, fatal: boolean, pad: i64 }
+struct Human { text: string, zeros: i64, unit: string, err: string, fatal: boolean, pad: i64, leading_zeros: i64 }
 
 function to_human(val0: ld.LD, prec: i32, o: Opts): Human {
   let f = o.ldbl;
@@ -705,7 +705,7 @@ function to_human(val0: ld.LD, prec: i32, o: Opts): Human {
     let p = effective_prec(o, prec) as i32;
     let rounded = scale_none_value(val0, p, o);
     let un: (string, i64) = fixed_parts(f, rounded, p);
-    return Human { text: un.0, zeros: un.1, unit: "", err: "", fatal: false, pad: 0 as i64 };
+    return Human { text: un.0, zeros: un.1, unit: "", err: "", fatal: false, pad: 0 as i64, leading_zeros: 0i64 };
   }
   let b = o.thousand;
   if (o.to == scale_iec() || o.to == scale_iec_i()) {
@@ -748,7 +748,7 @@ function to_human(val0: ld.LD, prec: i32, o: Opts): Human {
   if (power > 0 && o.unit_sep_given) {
     unit = o.unit_sep + unit;
   }
-  return Human { text: parts.0, zeros: parts.1, unit: unit, err: "", fatal: false, pad: 0 as i64 };
+  return Human { text: parts.0, zeros: parts.1, unit: unit, err: "", fatal: false, pad: 0 as i64, leading_zeros: 0i64 };
 }
 
 function fixed_parts(f: ld.Format, v: ld.LD, prec: i32): (string, i64) {
@@ -879,10 +879,10 @@ function pad_for(w: i64, o: Opts, auto: i32): i64 {
   if (o.padding != 0 as i64) {
     width = o.padding;
   }
-  if (o.fmt.given && o.fmt.width != 0) {
+  if (o.fmt.given && o.zero_width == 0 && o.fmt.width != 0) {
     width = o.fmt.width as i64;
   }
-  if (o.zero_width > 0 || width == 0 as i64) {
+  if (width == 0 as i64) {
     return 0 as i64;
   }
   if (width < 0 as i64) {
@@ -918,7 +918,7 @@ function convert(line: u8[], from: i32, to: i32, o: Opts, auto: i32, w: io_buffe
     gnu.error_out(w, "large input value " + quoted_from(line, number_start, body_end) + ": possible precision loss");
   }
   if (!n.ok) {
-    return (Human { text: "", zeros: 0 as i64, unit: "", err: n.err, fatal: false, pad: 0 as i64 }, to);
+    return (Human { text: "", zeros: 0 as i64, unit: "", err: n.err, fatal: false, pad: 0 as i64, leading_zeros: 0i64 }, to);
   }
   let input_width = auto;
   if (input_width > 0) {
@@ -930,10 +930,10 @@ function convert(line: u8[], from: i32, to: i32, o: Opts, auto: i32, w: io_buffe
 function format_number(n: Num, o: Opts, input_width: i32): Human {
   let val = scaled(n, o);
   if (o.to == scale_none() && too_wide(o, val, effective_prec(o, n.prec))) {
-    return Human { text: "", zeros: 0 as i64, unit: "", err: wide_message(val, n.prec, o), fatal: false, pad: 0 as i64 };
+    return Human { text: "", zeros: 0 as i64, unit: "", err: wide_message(val, n.prec, o), fatal: false, pad: 0 as i64, leading_zeros: 0i64 };
   }
   if (exceeds_scaled_limit(o, val)) {
-    return Human { text: "", zeros: 0 as i64, unit: "", err: "value too large to be printed: " + gnu.quote(o.ldbl.to_g(val)) + " (cannot handle values > 999Q)", fatal: false, pad: 0 as i64 };
+    return Human { text: "", zeros: 0 as i64, unit: "", err: "value too large to be printed: " + gnu.quote(o.ldbl.to_g(val)) + " (cannot handle values > 999Q)", fatal: false, pad: 0 as i64, leading_zeros: 0i64 };
   }
   let h = to_human(val, n.prec, o);
   if (h.err.len() > 0) {
@@ -942,21 +942,24 @@ function format_number(n: Num, o: Opts, input_width: i32): Human {
   let tail = h.unit + o.suffix;
   let text = if (o.numeric.point == ".") { h.text } else { h.text.replace(".", o.numeric.point) };
   let (shown, groups) = if (o.grouping) { locale.grouped(text, o.numeric) } else { (text, 0) };
-  let pad = number_pad(h, o, input_width, groups);
-  if (o.zero_width > 0 && shown.len() as i64 + h.zeros + pad + tail.len() as i64 > 2147483647 as i64) {
-    return Human { text: "", zeros: 0 as i64, unit: "", err: "failed to prepare value " + gnu.quote(o.ldbl.to_fixed(val, 6)) + " for printing", fatal: true, pad: 0 as i64 };
+  let leading = leading_zeros(h, o, groups);
+  if (o.zero_width > 0 && shown.len() as i64 + h.zeros + leading + tail.len() as i64 > 2147483647 as i64) {
+    return Human { text: "", zeros: 0 as i64, unit: "", err: "failed to prepare value " + gnu.quote(o.ldbl.to_fixed(val, 6)) + " for printing", fatal: true, pad: 0 as i64, leading_zeros: 0i64 };
   }
-  return Human { text: shown, zeros: h.zeros, unit: tail, err: "", fatal: false, pad: pad };
+  return Human { text: shown, zeros: h.zeros, unit: tail, err: "", fatal: false, pad: number_pad(h, o, input_width, groups, leading), leading_zeros: leading };
 }
 
-function number_pad(h: Human, o: Opts, auto: i32, groups: i32): i64 {
+function leading_zeros(h: Human, o: Opts, groups: i32): i64 {
   if (o.zero_width > 0) {
     let body_width = h.text.len() as i64 + h.zeros + groups as i64;
     if (body_width < o.zero_width as i64) {
       return o.zero_width as i64 - body_width;
     }
-    return 0 as i64;
   }
+  return 0i64;
+}
+
+function number_pad(h: Human, o: Opts, auto: i32, groups: i32, leading: i64): i64 {
   if (groups > 0 && o.group_columns < 0 || o.suffix_columns < 0 || h.unit.len() > 0 && o.separator_columns < 0) {
     return 0 as i64;
   }
@@ -970,7 +973,7 @@ function number_pad(h: Human, o: Opts, auto: i32, groups: i32): i64 {
   if (h.unit.len() > 0) {
     width += (o.separator_columns - o.unit_sep.len()) as i64;
   }
-  return pad_for(width, o, auto);
+  return pad_for(width + leading, o, auto);
 }
 
 function scaled(n: Num, o: Opts): ld.LD {
@@ -1099,16 +1102,15 @@ function process_line(line: u8[], from: i32, n: i32, term: i32, o: Opts, out: Ou
 function push_number(w: io_buffered.BufWriter, h: usize, hm: Human, o: Opts): io_buffered.BufWriter {
   let ww = w;
   let from = 0;
-  let fill = " ";
   buf_push(h, o.fmt.prefix);
-  if (o.zero_width > 0) {
-    fill = "0";
+  ww = push_fill(ww, h, " ", hm.pad);
+  if (hm.leading_zeros > 0) {
     if (hm.text.len() > 0 && hm.text[0] as i32 == 45) {
       buf_push_byte(h, 45);
       from = 1;
     }
+    ww = push_fill(ww, h, "0", hm.leading_zeros);
   }
-  ww = push_fill(ww, h, fill, hm.pad);
   buf_push_range(h, hm.text, from, hm.text.len());
   ww = push_fill(ww, h, "0", hm.zeros);
   buf_push(h, hm.unit);
