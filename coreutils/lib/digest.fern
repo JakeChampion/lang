@@ -357,28 +357,32 @@ pub function escape_name(name: string): string {
 }
 
 function unescape(name: u8[]): (boolean, u8[]) {
-  let bs: u8[] = [];
-  let i = 0;
-  while (i < name.len()) {
-    let b = name[i] as i32;
-    if (b != 92) {
-      bs = bs.append(b as u8);
-      i += 1;
-      continue;
-    }
-    let n = at(name, i + 1);
-    if (n == 92) {
-      bs = bs.append(92 as u8);
-    } else if (n == 110) {
-      bs = bs.append(10 as u8);
-    } else if (n == 114) {
-      bs = bs.append(13 as u8);
+  let escape = __memchr_bytes(name, 92, 0);
+  if (escape < 0) {
+    return (true, name);
+  }
+  let h = buf_new(name.len());
+  let start = 0;
+  while (escape >= 0) {
+    buf_push_bytes_range(h, name, start, escape);
+    let code = at(name, escape + 1);
+    if (code == 92) {
+      buf_push_byte(h, 92);
+    } else if (code == 110) {
+      buf_push_byte(h, 10);
+    } else if (code == 114) {
+      buf_push_byte(h, 13);
     } else {
+      buf_free(h);
       return (false, []);
     }
-    i += 2;
+    start = escape + 2;
+    escape = __memchr_bytes(name, 92, start);
   }
-  return (true, bs);
+  buf_push_bytes_range(h, name, start, name.len());
+  let bytes = buf_take_bytes(h);
+  buf_free(h);
+  return (true, bytes);
 }
 
 pub struct Sum { bin: u8[], err: Option[IoError], failed: boolean }

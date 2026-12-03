@@ -500,6 +500,7 @@ func duCases(t *testing.T) []invocation {
 	add("files0-directory", "--files0-from=a")
 	add("files0-dash-name-in-file", "--files0-from=fdash")
 	add("files0-zero-length-name", "--files0-from=fnul")
+	add("files0-directory-read-error-with-total", "-c", "--files0-from=.")
 	add("files0-missing-name", "--files0-from=fmiss", "-s", "-c")
 	add("files0-trailing-slash", "--files0-from=fsl", "-s")
 	add("files0-exclude", "--exclude=f1", "--files0-from=f0")

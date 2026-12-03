@@ -114,6 +114,12 @@ def main():
             data = b"".join(MP1["frame"](version, rate, mode, ext, seq, dense, 0, slots) for seq in range(3))
             row(1, [44100, 48000, 32000][rate] // version, 1 if mode == 3 else 2, 3, data, reference(data, 1))
 
+        # Keep the free-format extent and synthesis history through two joint-stereo bounds and dual channel.
+        modes = [(1, 1), (2, 0), (1, 3)]
+        data = b"".join(MP1["frame"](1, 2, mode, ext, seq, True, 0, 150)
+                        for seq, (mode, ext) in enumerate(modes))
+        row(1, 32000, 2, len(modes), data, reference(data, 1))
+
         # Layer II: the table that free format selects matches the indexed stream at 192 kbit/s per
         # channel for MPEG-1, and at every bitrate for MPEG-2, so both streams must decode identically.
         layer2_modes = set()
