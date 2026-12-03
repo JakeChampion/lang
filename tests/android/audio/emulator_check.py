@@ -31,7 +31,7 @@ PLAYBACK_UNDERRUNS = re.compile(r"audiotest: playback underruns (?:unavailable|(
 MUSIC_UNDERRUNS = re.compile(r"audiotest: music underruns (?:unavailable|(?P<value>\d+))$", re.MULTILINE)
 BUFFERED_TIMESTAMP = re.compile(r"audiotest: buffered timestamp (?:unavailable|frames (?P<frames>\d+) monotonic_ns (?P<monotonic_ns>\d+))$", re.MULTILINE)
 BUFFERED_UNDERRUNS = re.compile(r"audiotest: buffered underruns (?:unavailable|(?P<value>\d+))$", re.MULTILINE)
-BUFFERED = re.compile(r"audiotest: buffered rate (?P<value>[1-9]\d*), channels 2, wrote 44100 samples, 4 before the flush, played true, "
+BUFFERED = re.compile(r"audiotest: buffered rate ([1-9]\d*), channels 2, wrote 44100 samples, 4 before the flush, played true, "
                       r"last 8000,0,8000,0, kept 0, 4 after the flush, played true, last 100,100,200,200$", re.MULTILINE)
 READINGS = {
     "playback": {"timestamp": TIMESTAMP, "underruns": PLAYBACK_UNDERRUNS,
@@ -40,12 +40,7 @@ READINGS = {
               "pending_frames": re.compile(r"audiotest: music pending frames (?:unavailable|(?P<value>\d+))$", re.MULTILINE)},
     "buffered": {"timestamp": BUFFERED_TIMESTAMP, "underruns": BUFFERED_UNDERRUNS},
 }
-RATES = {
-    "capture": re.compile(r"audiotest: capture rate (?P<value>[1-9]\d*), read [1-9]\d* samples$", re.MULTILINE),
-    "playback": re.compile(r"audiotest: playback rate (?P<value>[1-9]\d*), wrote 24000 samples$", re.MULTILINE),
-    "music": re.compile(r"audiotest: music rate (?P<value>[1-9]\d*), channels 2, wrote 44100 samples, 0 odd, 4 after the flush$", re.MULTILINE),
-    "buffered": BUFFERED,
-}
+STREAM_CHANNELS = {"capture": 1, "playback": 1, "music": 2, "buffered": 2}
 
 
 def device_id_pattern(name):
@@ -54,17 +49,24 @@ def device_id_pattern(name):
 
 CONFIGURATIONS = {
     name: {
-        "rate_hz": RATES[name],
-        "format": re.compile(rf"audiotest: {name} stream format channels (?P<channels>{channels}) sample_format (?P<sample_format>1)$", re.MULTILINE),
+        "rate_hz": re.compile(rf"audiotest: {name} rate (?P<value>[1-9]\d*), "),
+        "format": re.compile(rf"audiotest: {name} stream format (?:unavailable|channels (?P<channels>\d+) sample_format (?P<sample_format>-?\d+))$", re.MULTILINE),
         "device_id": device_id_pattern(name),
     }
-    for name, channels in (("capture", 1), ("playback", 1), ("music", 2), ("buffered", 2))
+    for name in STREAM_CHANNELS
 }
 CONFIGURATIONS["music"]["device_id_after_flush"] = device_id_pattern("music after flush")
 LINES = (
     re.compile(r"audiotest: sdk (\d+), record permission true$", re.MULTILINE),
-    *(pattern for stream in CONFIGURATIONS.values() for pattern in stream.values()),
+    re.compile(r"audiotest: capture rate ([1-9]\d*), read ([1-9]\d*) samples$", re.MULTILINE),
+    re.compile(r"audiotest: playback rate ([1-9]\d*), wrote 24000 samples$", re.MULTILINE),
+    re.compile(r"audiotest: music rate ([1-9]\d*), channels 2, wrote 44100 samples, 0 odd, 4 after the flush$", re.MULTILINE),
+    *(re.compile(rf"audiotest: {name} stream format channels {channels} sample_format 1$", re.MULTILINE)
+      for name, channels in STREAM_CHANNELS.items()),
+    *(CONFIGURATIONS[name]["device_id"] for name in STREAM_CHANNELS),
+    CONFIGURATIONS["music"]["device_id_after_flush"],
     *(pattern for stream in READINGS.values() for pattern in stream.values()),
+    BUFFERED,
 )
 CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|fern: ")
 

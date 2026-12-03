@@ -62,7 +62,9 @@ class DeviceState(unittest.TestCase):
                                   "audiotest: music timestamp unavailable", "audiotest: music device id 7",
                                   "audiotest: music after flush device id unavailable",
                                   "audiotest: music stream format channels 2 sample_format 1",
-                                  "audiotest: capture rate 48000, read 50 samples"))
+                                  "audiotest: capture rate 48000, read 0 samples",
+                                  "audiotest: capture stream format unavailable",
+                                  "audiotest: buffered stream format channels 1 sample_format 2"))
             return ""
 
         with tempfile.TemporaryDirectory() as directory, patch.object(audio, "adb", fake_adb), \
@@ -73,7 +75,8 @@ class DeviceState(unittest.TestCase):
             audio.main(apk, out)
             report = json.loads((out / "run.json").read_text())
             self.assertEqual(report["stream_configurations"], {
-                "capture": {"rate_hz": 48000},
+                "capture": {"rate_hz": 48000, "format": None},
+                "buffered": {"format": {"channels": 1, "sample_format": 2}},
                 "music": {"device_id": 7, "device_id_after_flush": None,
                           "format": {"channels": 2, "sample_format": 1}},
             })
