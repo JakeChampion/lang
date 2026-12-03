@@ -11,6 +11,7 @@ import "std/tz";
 import "std/time";
 import "std/f64";
 import "std/u32";
+import "std/u64";
 
 pub const VERSION: string = "pigz 2.8";
 
@@ -2015,26 +2016,20 @@ const X2N_TABLE: u32[] = [
   0x429a969eu32, 0x148d302au32, 0xc40ba6d0u32, 0xc4e22c3cu32,
 ];
 
-// x2nmodp(): x to the power n times 2 to the power k, modulo the polynomial.
-function x2nmodp(n0: i64, k0: i32): u32 {
-  let p = 2147483648u32;
-  let n = n0;
-  let k = k0;
-  while (n != 0i64) {
-    if ((n & 1i64) != 0i64) {
-      p = multmodp(X2N_TABLE[k & 31], p);
-    }
-    n >>= 1;
-    k += 1;
-  }
-  return p;
-}
-
 // COMB of pigz: the check of two runs of data from the check of each, and
 // the length of the second. `adler` combines Adler-32, else CRC-32.
 pub function crc_combine(check1: u32, check2: u32, len2: i64, adler: boolean): u32 {
   if (!adler) {
-    return multmodp(x2nmodp(len2, 3), check1) ^ check2;
+    // Each set bit in the byte count advances the first CRC by one
+    // table factor. A power-of-two worker block needs just one multiply.
+    let n = len2 as u64;
+    let crc = check1;
+    while (n != 0u64) {
+      let bit = n.trailing_zeros();
+      crc = multmodp(X2N_TABLE[bit + 3 & 31], crc);
+      n &= n - 1u64;
+    }
+    return crc ^ check2;
   }
   let base = 65521i64;
   let rem = len2 % base;
