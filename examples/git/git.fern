@@ -719,7 +719,7 @@ function cat_one(r: refs.Repo, mode: string, name: string, typed: boolean, quote
 
 struct BatchRequest { name: string, command: string }
 
-function batch_object(r: refs.Repo, s: store.Store, name: string, contents: boolean, output_term: string, format: batchformat.Format, rest: string, out: io_buffered.BufWriter, mm: mailmap.Mailmap): (store.Store, io_buffered.BufWriter) {
+function batch_object(r: refs.Repo, s: store.Store, name: string, contents: boolean, output_term: string, format: batchformat.Format, rest: string, out: io_buffered.BufWriter, mm: mailmap.Mailmap, location: Option[(i32, i64)]): (store.Store, io_buffered.BufWriter) {
   // A full name needs no search: git does not look for a ref of that
   // name in a batch.
   let hash = objects.canonical_name(r.width, name);
@@ -768,7 +768,7 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
     let disk = 0i64;
     let base = "";
     if (format.disk || format.base) {
-      let (next, bytes, parent) = store.storage_details(s, hash, format.disk, format.base);
+      let (next, bytes, parent) = store.storage_details(s, hash, format.disk, format.base, location);
       s = next;
       disk = bytes;
       base = parent;
@@ -909,6 +909,8 @@ function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, uno
   }
   let stores: store.Store[] = [];
   let owners: Map[string, i32] = Map { };
+  let physical_details = unordered && (format.disk || format.base);
+  let locations: Option[(i32, i64)][] = [];
   let names: string[] = [];
   let reads_info = contents || format.standard || format.base || format.disk;
   for p in format.pieces {
@@ -922,17 +924,25 @@ function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, uno
     for name in store.loose_object_names(s) {
       if (!owners.contains(name)) {
         owners = owners.insert(name, i);
+        if (physical_details) {
+          locations = locations.append(None);
+        }
         names = names.append(name);
       }
     }
     let pack_order = if (unordered) { listing_packs(s, names[if (reads_info) { start } else { names.len() }:names.len()]) } else { [] };
     for k in 0..s.packs.len() {
-      let packed = s.packs[if (unordered) { pack_order[k] } else { k }];
+      let pack_index = if (unordered) { pack_order[k] } else { k };
+      let packed = s.packs[pack_index];
       let physical = if (unordered) { by_offset(packed.ix) } else { [] };
       for n in 0..packed.ix.count {
-        let name = pack.hex_name_at(packed.ix, if (unordered) { physical[n] } else { n });
+        let index = if (unordered) { physical[n] } else { n };
+        let name = pack.hex_name_at(packed.ix, index);
         if (!owners.contains(name)) {
           owners = owners.insert(name, i);
+          if (physical_details) {
+            locations = locations.append(Some((pack_index, pack.offset_at(packed.ix, index))));
+          }
           names = names.append(name);
         }
       }
@@ -942,9 +952,11 @@ function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, uno
     names = cmp.sort(names);
   }
   let out = io_buffered.buf_writer_new(stdout(), if (buffered) { 4096 } else { 0 });
-  for name in names {
+  for n in 0..names.len() {
+    let name = names[n];
     let i = owners.get_or(name, 0);
-    let (next, writer) = batch_object(r, stores[i], name, contents, term, format, "", out, mm);
+    let location = if (physical_details) { locations[n] } else { None };
+    let (next, writer) = batch_object(r, stores[i], name, contents, term, format, "", out, mm, location);
     out = writer;
     stores = stores.with(i, next);
   }
@@ -978,7 +990,7 @@ function dispatch_batch(r: refs.Repo, s: store.Store, pending: BatchRequest[], o
     if (request.command == "mailmap") {
       maps = toggle_mailmap(r, s, maps, request.name, out);
     } else {
-      let (next, writer) = batch_object(r, s, request.name, request.command == "contents", output_term, format, "", out, maps.active);
+      let (next, writer) = batch_object(r, s, request.name, request.command == "contents", output_term, format, "", out, maps.active, None);
       s = next;
       out = writer;
     }
@@ -1006,7 +1018,7 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
     let (name, empty) = input_name(bytes, input_term);
     if (!commands) {
       let (object, rest) = if (format.rest) { batchformat.split(name) } else { (name, "") };
-      let (next_store, writer) = batch_object(r, s, object, contents, output_term, format, rest, out, maps.active);
+      let (next_store, writer) = batch_object(r, s, object, contents, output_term, format, rest, out, maps.active, None);
       s = next_store;
       out = writer;
       continue;
@@ -1044,7 +1056,7 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
     } else if (command == "mailmap") {
       maps = toggle_mailmap(r, s, maps, object, out);
     } else {
-      let (next_store, writer) = batch_object(r, s, object, command == "contents", output_term, format, "", out, maps.active);
+      let (next_store, writer) = batch_object(r, s, object, command == "contents", output_term, format, "", out, maps.active, None);
       s = next_store;
       out = writer;
     }

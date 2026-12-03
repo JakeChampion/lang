@@ -481,9 +481,15 @@ pub function info(s: Store, name: string): Info {
 
 // The span in the pack and the immediate delta base, when a batch format
 // requests them. Cache the offset index across objects in the same pack.
-pub function storage_details(s: Store, name: string, disk: boolean, base: boolean): (Store, i64, string) {
+pub function storage_details(s: Store, name: string, disk: boolean, base: boolean, location: Option[(i32, i64)]): (Store, i64, string) {
   let zero = "0".repeat(s.width * 2);
-  let (now, i, offset) = packed_at(s, name);
+  if (location.is_none() && memory_object(s, name).is_some()) {
+    return (s, 0i64, zero);
+  }
+  let (now, i, offset) = match (location) {
+    Some((index, at)) => (ready(s, index), index, at),
+    None => packed_at(s, name),
+  };
   if (i < 0) {
     let size = if (disk) { match (stat(objects.loose_path(s.objects, name))) { Ok(st) => st.size, Err(_) => 0i64 } } else { 0i64 };
     return (now, size, zero);

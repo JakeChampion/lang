@@ -1132,6 +1132,17 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 					gitCompare(t, oracle, port, dir, "", "cat-file", mode, "--batch-all-objects", "--unordered", "-Z")
 				}
 			})
+			t.Run("cached empty tree storage size", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				name, stderr, code := oracle.run(t, dir, "", "hash-object", "-t", "tree", "-w", "--stdin")
+				if code != 0 {
+					t.Fatal(stderr)
+				}
+				format := "--batch-check=%(objectsize:disk):%(deltabase)"
+				gitCompare(t, oracle, port, dir, name, "cat-file", format)
+				gitCompare(t, oracle, port, dir, "", "cat-file", format, "--batch-all-objects", "--unordered")
+			})
 			t.Run("unrelated pack directory entry", func(t *testing.T) {
 				path := filepath.Join(filepath.Dir(idx), "other\xff")
 				if err := os.WriteFile(path, nil, 0o600); err != nil {
