@@ -214,7 +214,8 @@ function ucs2_format(name: string): Option[Ucs2] {
 
 function ucs4_byte_order(name: string): Option[boolean] {
   return match (name) {
-    "ucs-4le" => Some(true),
+    // Native wchar_t uses four little-endian bytes on the supported Linux targets.
+    "ucs-4le" | "wchar_t" => Some(true),
     "ucs-4" | "ucs4" | "ucs-4be" | "csucs4" | "iso-10646" | "10646-1:1993" | "iso-10646/ucs4" | "iso-10646/ucs4/" | "10646-1:1993/ucs4" | "10646-1:1993/ucs4/" | "osf00010104" | "osf00010105" | "osf00010106" => Some(false),
     _ => None,
   };
