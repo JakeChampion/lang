@@ -1254,6 +1254,28 @@ pub function (s: Stdio) fwrite(data: string): Stdio {
   return xsputn(s, [], data, 0, data.len());
 }
 
+// Keep short fields in the caller's reusable buffer. At a stream boundary,
+// account for the field and its separator as separate stdio writes.
+pub function (s: Stdio) write_field(h: usize, text: string, lo: i32, hi: i32, sep: string): Stdio {
+  if (hi - lo + sep.len() < s.cap - buf_len(h)) {
+    buf_push_range(h, text, lo, hi);
+    buf_push(h, sep);
+    return s;
+  }
+  if (buf_len(h) > 0) {
+    s = Stdio { ...s, alloc: true, buf: buf_take_bytes(h) };
+  }
+  s = xsputn(s, [], text, lo, hi).fwrite(sep);
+  buf_push_bytes_range(h, s.buf, 0, s.buf.len());
+  return Stdio { ...s, buf: [] };
+}
+
+pub function (s: Stdio) finish_fields(h: usize): Stdio {
+  let bytes = buf_take_bytes(h);
+  buf_free(h);
+  return Stdio { ...s, buf: bytes };
+}
+
 pub function (s: Stdio) fwrite_bytes(data: u8[]): Stdio {
   return xsputn(s, data, "", 0, data.len());
 }

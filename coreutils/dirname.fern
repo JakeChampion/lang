@@ -1,6 +1,5 @@
 import "std/string";
 import "std/array";
-import "std/io_buffered";
 import "./lib/gnu";
 
 function help_text(): string {
@@ -58,19 +57,17 @@ pub function main(): i32 {
   if (operands.len() == 0) {
     gnu.die_usage("missing operand", 1);
   }
-  let term = if (zero) { 0u8 } else { 10u8 };
-  let o = gnu.out_new();
-  let h = o.handle();
+  let term = if (zero) { "\x00" } else { "\n" };
+  let o = gnu.stdio_new();
+  let h = buf_new(o.cap);
   for name in operands {
     let end = dir_end(name);
     if (end == 0) {
-      buf_push_byte(h, b'.');
+      o = o.write_field(h, ".", 0, 1, term);
     } else {
-      buf_push_range(h, name, 0, end);
+      o = o.write_field(h, name, 0, end, term);
     }
-    buf_push_byte(h, term);
-    o = gnu.settle(o);
   }
-  gnu.finish(o);
+  o.finish_fields(h).close_stdout();
   return 0;
 }

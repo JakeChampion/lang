@@ -117,24 +117,12 @@ function literal_output(argv: string[], first: i32, newline: boolean, stream: gn
   for i in first..argv.len() {
     let arg = argv[i];
     let sep = if (i + 1 < argv.len()) { " " } else if (newline) { "\n" } else { "" };
-    if (arg.len() + sep.len() < stream.cap - buf_len(h)) {
-      buf_push(h, arg);
-      buf_push(h, sep);
-    } else {
-      if (buf_len(h) > 0) {
-        stream = gnu.Stdio { ...stream, alloc: true, buf: buf_take_bytes(h) };
-      }
-      stream = stream.fwrite(arg).fwrite(sep);
-      buf_push_bytes_range(h, stream.buf, 0, stream.buf.len());
-      stream = gnu.Stdio { ...stream, buf: [] };
-    }
+    stream = stream.write_field(h, arg, 0, arg.len(), sep);
   }
   if (first == argv.len() && newline) {
     buf_push_byte(h, 10u8);
   }
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
-  return gnu.Stdio { ...stream, buf: bytes };
+  return stream.finish_fields(h);
 }
 
 pub function main(): i32 {

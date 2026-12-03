@@ -1,6 +1,9 @@
 package coreutils
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func init() {
 	registerCorpus("basename", basenameCases)
@@ -8,6 +11,7 @@ func init() {
 
 func basenameCases(t *testing.T) []invocation {
 	return []invocation{
+		{name: "full stdout on record separator", args: []string{"-a", "z", strings.Repeat("x", 4094)}, stdout: stdoutFull},
 		{name: "plain name", args: []string{"a"}},
 		{name: "path", args: []string{"/a/b"}},
 		{name: "trailing slash", args: []string{"/a/b/"}},

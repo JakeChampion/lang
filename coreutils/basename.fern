@@ -1,6 +1,5 @@
 import "std/string";
 import "std/array";
-import "std/io_buffered";
 import "./lib/gnu";
 
 function help_text(): string {
@@ -18,14 +17,13 @@ function help_text(): string {
   return out;
 }
 
-function push_name(h: usize, s: string, suffix: string): void {
+function name_range(s: string, suffix: string): (i32, i32) {
   let end = s.len();
   while (end > 0 && s[end - 1] as i32 == 47) {
     end -= 1;
   }
   if (end == 0) {
-    buf_push_range(h, s, 0, s.len().min(1));
-    return;
+    return (0, s.len().min(1));
   }
   let start = end;
   while (start > 0 && s[start - 1] as i32 != 47) {
@@ -34,7 +32,7 @@ function push_name(h: usize, s: string, suffix: string): void {
   if (suffix.len() > 0 && suffix.len() < end - start && slice_unchecked(s, end - suffix.len(), end) == suffix) {
     end -= suffix.len();
   }
-  buf_push_range(h, s, start, end);
+  return (start, end);
 }
 
 pub function main(): i32 {
@@ -77,14 +75,13 @@ pub function main(): i32 {
       suffix = operands[1];
     }
   }
-  let term = if (zero) { 0u8 } else { 10u8 };
-  let o = gnu.out_new();
-  let h = o.handle();
+  let term = if (zero) { "\x00" } else { "\n" };
+  let o = gnu.stdio_new();
+  let h = buf_new(o.cap);
   for name in names {
-    push_name(h, name, suffix);
-    buf_push_byte(h, term);
-    o = gnu.settle(o);
+    let span = name_range(name, suffix);
+    o = o.write_field(h, name, span.0, span.1, term);
   }
-  gnu.finish(o);
+  o.finish_fields(h).close_stdout();
   return 0;
 }
