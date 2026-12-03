@@ -1,7 +1,7 @@
 {
   "minimp3_revision": "ea99364f61c14656440e8d77e9c233ccf3124633",
   "minimp3_sha256": "57e437c5c1f0e8b243885d3929c8973b5e6c778451e0100ab4251d19915cb3ad",
-  "reference_source_sha256": "9cad1885a8a555cf1770872005c82906508a7d732e28232b2f51ee2221a02291",
+  "reference_source_sha256": "f4354851c8edbffe6b6abecbefe95b6f8aca15e60dafdff208e7d8cc41a80e51",
   "ffmpeg": "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
   "ffmpeg_input": "RIFF/WAVE tag 0x50 with unchanged MPEG audio payload",
   "vectors": [

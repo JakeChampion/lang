@@ -4,6 +4,7 @@
 #define MINIMP3_NO_SIMD
 #endif
 #include "minimp3.h"
+#include <math.h>
 #include <stdio.h>
 
 int main(int argc, char **argv) {
@@ -25,8 +26,10 @@ int main(int argc, char **argv) {
         float pcm[2304];
         mp3dec_frame_info_t info = {0};
         int frames = mp3dec_decode_frame(&state, bytes + at, (int)size - at, pcm, &info);
+        if (info.frame_offset != 0) return 2;
         if (info.layer != layer || frames != (layer == 1 ? 384 : 1152) || info.frame_bytes < 4 || info.frame_bytes > size - at) return 2;
         for (int i = 0; i < frames * info.channels; i++) {
+            if (!isfinite(pcm[i])) return 2;
             uint32_t bits;
             memcpy(&bits, pcm + i, sizeof(bits));
             unsigned char value[4] = {bits & 255, (bits >> 8) & 255, (bits >> 16) & 255, bits >> 24};
