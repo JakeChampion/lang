@@ -1962,7 +1962,8 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   let probe = if (keep > 0 && !src.mapped && re.pc.is_some()) { matcher.Matcher { ...re, error: cell_new("") } } else { re };
   let s = scan(text, src, keep, p, probe, raw_file);
   let lines = p.mode == flags.Lines && !p.quiet;
-  let out = if (lines) { search_any(p, re, s, name, h, written) } else { summary(p, re, s, name, h, written) };
+  let path = if (lines && p.json) { jsonl.path_field(name) } else { name };
+  let out = if (lines) { search_any(p, re, s, path, h, written) } else { summary(p, re, s, name, h, written) };
   let printed = if (lines) { (buf_len(h) - before) as i64 } else { 0i64 };
   let searched = if (s.binary_consumed >= 0) { s.binary_consumed } else { s.end };
   // A forward search of a mapped file advances past the selected line before
@@ -1993,7 +1994,7 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   }
   let done = Outcome { ...out, cap: cap, binary_at: if (s.quit) { binary_offset } else { -1 }, stats: Stats { ...out.stats, printed: printed, searched: searched as i64 } };
   if (p.json && printed > 0i64) {
-    push_json_end(h, name, binary_offset, done, clock.monotonic_nanos() - t0);
+    push_json_end(h, path, binary_offset, done, clock.monotonic_nanos() - t0);
   }
   if (buffered_stop) {
     return done;
