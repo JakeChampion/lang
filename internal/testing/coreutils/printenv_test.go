@@ -1,6 +1,10 @@
 package coreutils
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func init() {
 	registerCorpus("printenv", printenvCases)
@@ -23,7 +27,7 @@ func printenvCases(t *testing.T) []invocation {
 		{name: "a name containing an equals sign", args: []string{"FERN_EQ=a"}, env: one},
 		{name: "two names", args: []string{"FERN_A", "FERN_B"}, env: one},
 		{name: "the same name twice", args: []string{"FERN_A", "FERN_A"}, env: one},
-		{name: "a duplicate name resolves to the first", args: []string{"FERN_DUP"}, env: dup},
+		{name: "a duplicate name", args: []string{"FERN_DUP"}, env: dup},
 		{name: "a name that is not set", args: []string{"FERN_NOPE"}, env: one},
 		{name: "set then unset", args: []string{"FERN_A", "FERN_NOPE"}, env: one},
 		{name: "unset then set", args: []string{"FERN_NOPE", "FERN_A"}, env: one},
@@ -75,4 +79,37 @@ func TestPrintenvHelpVersion(t *testing.T) {
 	requireVersion(t, "printenv", []string{"--version"}, 0)
 	requireVersion(t, "printenv", []string{"--vers"}, 0)
 	requireVersion(t, "printenv", []string{"--version", "x"}, 0)
+}
+
+// os/exec deduplicates environment names before launching a command.
+func TestPrintenvRawEnvironment(t *testing.T) {
+	if len(crossPrefix()) != 0 {
+		t.Skip("requires a native process environment")
+	}
+	bin := fernBin(t, "printenv")
+	path := filepath.Join(t.TempDir(), "stdout")
+	out, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	proc, err := os.StartProcess(bin, []string{"printenv", "-0", "A", "", "A"}, &os.ProcAttr{
+		Env:   []string{"A=first", "=ignored", "AB=other", "A=second=value", "A="},
+		Files: []*os.File{os.Stdin, out, os.Stderr},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := proc.Wait()
+	if err != nil || status.ExitCode() != 1 {
+		t.Fatalf("wait returned %v, %v", status, err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const values = "first\x00second=value\x00\x00"
+	if string(got) != values+values {
+		t.Fatalf("stdout = %q, want %q", got, values+values)
+	}
 }
