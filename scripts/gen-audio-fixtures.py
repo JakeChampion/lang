@@ -123,9 +123,10 @@ def native_flac(channels, depth, kinds, *, assignment=None, **options):
 
 
 def frame_number(value):
+    if not 0 <= value < 2048:
+        raise ValueError(f"fixture frame number out of range: {value}")
     if value < 128:
         return bytes([value])
-    assert value < 2048
     return bytes([0xc0 | (value >> 6), 0x80 | (value & 63)])
 
 
@@ -209,12 +210,14 @@ def main():
         depth = ((packed >> 36) & 31) + 1
         decoded = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'flac', '-i', 'pipe:0', '-f', 's32le', 'pipe:1'], input=data, capture_output=True, check=True).stdout
         actual = [v >> (32 - depth) for v in struct.unpack('<' + 'i' * (len(decoded) // 4), decoded)]
-        assert actual == values, name
+        if actual != values:
+            raise ValueError(f"{name}: FFmpeg decoded different PCM samples")
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         url = f'https://raw.githubusercontent.com/phoboslab/qoa/{QOA_REV}/qoa.h'
         header = urllib.request.urlopen(url).read()
-        assert hashlib.sha256(header).hexdigest() == QOA_SHA
+        if hashlib.sha256(header).hexdigest() != QOA_SHA:
+            raise ValueError(f"QOA reference header differs from the pinned digest at {QOA_REV}")
         (tmp / 'qoa.h').write_bytes(header)
         shutil.copy(ROOT / 'scripts/audio-reference/qoa.c', tmp / 'qoa.c')
         subprocess.run(['cc', '-O3', '-fwrapv', '-o', str(tmp / 'qoa'), str(tmp / 'qoa.c')], check=True)
@@ -231,7 +234,10 @@ def main():
             qoa = tmp / 'output.qoa'
             decoded = tmp / 'decoded.raw'
             subprocess.run([str(tmp / 'qoa'), str(path), str(qoa), str(decoded)], check=True)
-            qoas.append((frames, cc, zlib.crc32(qoa.read_bytes()), zlib.crc32(decoded.read_bytes())))
+            pcm = decoded.read_bytes()
+            if len(pcm) != frames * cc * 4:
+                raise ValueError(f"QOA reference returned {len(pcm)} PCM bytes for {frames} frames and {cc} channels")
+            qoas.append((frames, cc, zlib.crc32(qoa.read_bytes()), zlib.crc32(pcm)))
         for depth in [16, 24]:
             for cc in [1, 2, 8]:
                 n = 193
