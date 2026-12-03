@@ -127,7 +127,7 @@ function named_line(body: u8[], at: i32, key: string, width: i32): string {
     return "";
   }
   let name = objects.part_bytes(body, at + key.len(), end);
-  return if (objects.is_name(width, name)) { name.to_ascii_lower() } else { "" };
+  return objects.canonical_name(width, name);
 }
 
 struct Parsed { links: Links, lines: string[], ok: boolean }

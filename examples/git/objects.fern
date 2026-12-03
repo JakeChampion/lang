@@ -73,6 +73,23 @@ pub function is_hex(s: string, least: i32): boolean {
   return all >= 0;
 }
 
+// A full object ID in its canonical spelling, or "" for a revision expression.
+pub function canonical_name(width: i32, name: string): string {
+  if (name.len() != 2 * width) {
+    return "";
+  }
+  let upper = false;
+  for byte in name {
+    if (HEX[byte] < 0) {
+      return "";
+    }
+    if (byte >= b'A' && byte <= b'F') {
+      upper = true;
+    }
+  }
+  return if (upper) { name.to_ascii_lower() } else { name };
+}
+
 // The bytes of the hexadecimal name `name`, or none when it is not one.
 pub function raw_name(name: string): Option[u8[]] {
   if (name.len() % 2 != 0) {
