@@ -2,10 +2,13 @@ import "std/i32";
 import "std/i64";
 import "std/simd";
 import "std/string";
+import "std/utf8";
+import "std/option";
 import "std/array";
 import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/diagnostic";
+import "./lib/locale";
 import "./lib/ld";
 import "./lib/setfields";
 
@@ -173,13 +176,13 @@ function no_format(): Fmt {
   return Fmt { prefix: "", suffix: "", width: 0, prec: 0 - 1 as i64, zero: false, left: false, group: false, given: false };
 }
 
-struct Opts { ldbl: ld.Format, from: i32, to: i32, from_unit: ld.LD, to_unit: ld.LD, units: boolean, round: i32, suffix: string, padding: i64, grouping: boolean, delim: i32, sep: i32, fields: setfields.Ranges, debug: boolean, fmt: Fmt, invalid: i32, header: u64, zero: boolean, conv: boolean, ten: ld.LD, thousand: ld.LD, kibi: ld.LD, p10: ld.LD[], fold_safe: i32, zero_width: i32, unit_sep: string, unit_sep_given: boolean }
+struct Opts { ldbl: ld.Format, from: i32, to: i32, from_unit: ld.LD, to_unit: ld.LD, units: boolean, round: i32, suffix: string, padding: i64, grouping: boolean, delim: string, fields: setfields.Ranges, debug: boolean, fmt: Fmt, invalid: i32, header: u64, zero: boolean, conv: boolean, ten: ld.LD, thousand: ld.LD, kibi: ld.LD, p10: ld.LD[], fold_safe: i32, zero_width: i32, unit_sep: string, unit_sep_given: boolean }
 
 function default_opts(): Opts {
   let none: u64[] = [];
   let f = ld.format();
   let one = f.from_i64(1 as i64);
-  return Opts { ldbl: f, from: scale_none(), to: scale_none(), from_unit: one, to_unit: one, units: false, round: ld.round_from_zero(), suffix: "", padding: 0 as i64, grouping: false, delim: 0 - 1, sep: 32, fields: setfields.Ranges { los: none, his: none }, debug: false, fmt: no_format(), invalid: inv_abort(), header: 0 as u64, zero: false, conv: false, ten: f.from_i64(10 as i64), thousand: f.from_i64(1000 as i64), kibi: f.from_i64(1024 as i64), p10: pow10_table(f), fold_safe: safe_digits(f), zero_width: 0, unit_sep: "", unit_sep_given: false };
+  return Opts { ldbl: f, from: scale_none(), to: scale_none(), from_unit: one, to_unit: one, units: false, round: ld.round_from_zero(), suffix: "", padding: 0 as i64, grouping: false, delim: "", fields: setfields.Ranges { los: none, his: none }, debug: false, fmt: no_format(), invalid: inv_abort(), header: 0 as u64, zero: false, conv: false, ten: f.from_i64(10 as i64), thousand: f.from_i64(1000 as i64), kibi: f.from_i64(1024 as i64), p10: pow10_table(f), fold_safe: safe_digits(f), zero_width: 0, unit_sep: "", unit_sep_given: false };
 }
 
 function pow10_table(f: ld.Format): ld.LD[] {
@@ -525,7 +528,7 @@ function skip_blanks_from(s: u8[], from: i32, n: i32): i32 {
 }
 
 function starts_at(s: u8[], from: i32, n: i32, what: string): boolean {
-  if (from + what.len() > n) {
+  if (what.len() > n - from) {
     return false;
   }
   let i = 0;
@@ -970,7 +973,7 @@ function process_line(line: u8[], from: i32, n: i32, term: i32, o: Opts, out: Ou
   while (true) {
     field += 1;
     let start = i;
-    if (o.delim < 0) {
+    if (o.delim.len() == 0) {
       while (i < n) {
         let b = line[i] as i32;
         if (b != 32 && b != 9 && b != 10) {
@@ -980,7 +983,7 @@ function process_line(line: u8[], from: i32, n: i32, term: i32, o: Opts, out: Ou
       }
     }
     let text_start = i;
-    if (o.delim < 0) {
+    if (o.delim.len() == 0) {
       while (i < n) {
         let c = line[i] as i32;
         if (c == 32 || c == 9 || c == 10) {
@@ -989,14 +992,18 @@ function process_line(line: u8[], from: i32, n: i32, term: i32, o: Opts, out: Ou
         i += 1;
       }
     } else {
-      i = byte_end(line, i, n, o.delim as u8);
+      i = delimiter_end(line, i, n, o.delim);
     }
     let raw_from = start;
-    if (field > 1 && o.delim < 0) {
+    if (field > 1 && o.delim.len() == 0) {
       raw_from = start + 1;
     }
     if (field > 1) {
-      buf_push_byte(h, o.sep);
+      if (o.delim.len() == 0) {
+        buf_push_byte(h, 32);
+      } else {
+        buf_push(h, o.delim);
+      }
     }
     let converted = false;
     let selected = field_selected(o, field);
@@ -1023,8 +1030,8 @@ function process_line(line: u8[], from: i32, n: i32, term: i32, o: Opts, out: Ou
     if (i >= n) {
       break;
     }
-    if (o.delim >= 0) {
-      i += 1;
+    if (o.delim.len() > 0) {
+      i += o.delim.len();
     }
   }
   if (term >= 0) {
@@ -1079,7 +1086,7 @@ function fill_block(): i32 {
 }
 
 function auto_width(o: Opts, start: i32, text_start: i32, end: i32, field: i32): i32 {
-  if (o.delim >= 0 || text_start <= start) {
+  if (o.delim.len() > 0 || text_start <= start) {
     return 0;
   }
   let width = end - start;
@@ -1143,14 +1150,14 @@ function apply_option(o: Opts, m: gnu.OptMatch): Opts {
     return Opts { ...o, grouping: true, conv: true };
   }
   if (m.id == opt_delimiter()) {
-    if (m.value.len() > 1) {
+    if (m.value.len() > 1 && (!locale.utf8() || utf8.decode_at(m.value, 0).unwrap_or((0, 0)).1 != m.value.len())) {
       gnu.error("the delimiter must be a single character");
       exit(1);
     }
     if (m.value.len() == 0) {
-      return Opts { ...o, delim: 0, sep: 0 };
+      return Opts { ...o, delim: "\x00" };
     }
-    return Opts { ...o, delim: m.value[0] as i32, sep: m.value[0] as i32 };
+    return Opts { ...o, delim: m.value };
   }
   if (m.id == opt_field()) {
     return parse_fields(m.value, o);
@@ -1288,6 +1295,17 @@ function one_line(text: u8[], from: i32, to0: i32, had_term: boolean, term: i32,
     return process_line(text, from, to, term, o, out);
   }
   return process_line(text, from, to, -1, o, out);
+}
+
+function delimiter_end(text: u8[], from: i32, end: i32, delim: string): i32 {
+  let at = byte_end(text, from, end, delim[0]);
+  if (delim.len() == 1) {
+    return at;
+  }
+  while (at < end && !starts_at(text, at, end, delim)) {
+    at = byte_end(text, at + 1, end, delim[0]);
+  }
+  return at;
 }
 
 function byte_end(text: u8[], from: i32, end: i32, byte: u8): i32 {
