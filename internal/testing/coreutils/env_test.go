@@ -154,6 +154,9 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "env0 from a directory", args: []string{"--env0-from", env0Tree}})
 	add(invocation{name: "env0 then -u", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "two"), "-u", "E0A"}})
 	add(invocation{name: "env0 then an assignment", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "two"), "E0A=changed"}})
+	add(invocation{name: "assignment replaces only the first duplicate", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "dupes"), "E0A=changed"}})
+	add(invocation{name: "assignment preserves a bare entry with the same spelling", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "noequals"), "bare-entry=value"}})
+	add(invocation{name: "unset preserves a bare entry", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "noequals"), "-u", "bare-entry"}})
 	add(invocation{name: "env0 traced", args: []string{"-v", "-i", "--env0-from", filepath.Join(env0Tree, "noequals")}})
 	add(invocation{name: "env0 with a command", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "two"), "/bin/echo", "ran"}})
 

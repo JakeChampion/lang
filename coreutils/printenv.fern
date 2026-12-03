@@ -1,5 +1,6 @@
 import "std/string";
 import "std/array";
+import "std/string";
 import "std/io_buffered";
 import "./lib/gnu";
 
@@ -44,8 +45,8 @@ pub function main(): i32 {
   }
   let o = gnu.out_new();
   let ok = true;
+  let all = environ();
   if (operands.len() == 0) {
-    let all = environ();
     let i = 0;
     while (i < all.len()) {
       let shown = all[i];
@@ -59,17 +60,18 @@ pub function main(): i32 {
     let k = 0;
     while (k < operands.len()) {
       let found = false;
-      if (!operands[k].contains("=")) {
-        match (env(operands[k])) {
-          Some(v) => {
-            let shown = v;
+      let name = operands[k];
+      if (name.len() > 0 && !name.contains("=")) {
+        let prefix = name + "=";
+        for entry in all {
+          if (entry.starts_with(prefix)) {
+            let shown = slice_unchecked(entry, prefix.len(), entry.len()) + "";
             if (quoted_out) {
               shown = gnu.quote_style(shown, qstyle);
             }
             o = gnu.put_with(o, shown + term, 2);
             found = true;
-          },
-          None => {}
+          }
         }
       }
       if (!found) {

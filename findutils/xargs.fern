@@ -392,7 +392,7 @@ function apply_option2(own o: Opts, m: gnu.OptMatch): Opts {
 
 // The reader of the arguments. `buf` holds what the last read gave from
 // `pos` on.
-struct Input { r: Reader, buf: u8[], pos: i32, eof: boolean, nul_warned: boolean, continued: boolean }
+struct Input { r: Reader, buf: u8[], pos: i32, eof: boolean, failed: boolean, nul_warned: boolean, continued: boolean }
 
 // One item of the input, and whether a line ends after it. `end` says that
 // the input has ended (an item may come with it).
@@ -410,7 +410,7 @@ function read_more(own inp: Input): Input {
       return Input { ...inp, buf: b, pos: 0 };
     },
     Err(_) => {
-      return Input { ...inp, buf: [], pos: 0, eof: true };
+      return Input { ...inp, buf: [], pos: 0, eof: true, failed: true };
     }
   }
   return inp;
@@ -572,6 +572,7 @@ struct Run {
   lines: i64,
   limit: i64,
   status: i32,
+  stdin_failed: boolean,
   children: Child[],
   ran: boolean,
   printable: i32[],
@@ -742,6 +743,23 @@ function wait_one(own run0: Run): Run {
   return run;
 }
 
+// GNU reports a pending stdin error at exit. An ordinary child failure exits
+// with 123 before this final stream check.
+function input_status(failed: boolean, code: i32): i32 {
+  if (!failed || code == EXIT_CHILD_FAILED) {
+    return code;
+  }
+  match (stdin().close()) {
+    Ok(_) => {
+      gnu.error("error closing file");
+    },
+    Err(e) => {
+      gnu.error("error closing file: " + gnu.io_error_text(e));
+    }
+  }
+  return EXIT_USAGE;
+}
+
 // The exit status of xargs, after the commands that still run end. This is
 // what GNU xargs does at exit. A command that ends with a signal or with
 // 255 ends xargs at once. Otherwise the status is 123 when a command
@@ -755,7 +773,7 @@ function finish(own run0: Run, code: i32): i32 {
       let res = cmdline.outcome_of(st);
       let abort = abort_status(run.cmd[0], res);
       if (abort != 0) {
-        exit(abort);
+        exit(input_status(run.stdin_failed, abort));
       }
       if (res.code != 0) {
         run = Run { ...run, status: EXIT_CHILD_FAILED };
@@ -765,7 +783,7 @@ function finish(own run0: Run, code: i32): i32 {
   if (run.status != 0) {
     return run.status;
   }
-  return code;
+  return input_status(run.stdin_failed, code);
 }
 
 // Reports an error and ends xargs after the commands that still run end.
@@ -1021,12 +1039,12 @@ function run_xargs(): i32 {
     fail("cannot fit single argument within argument list size limit", 1);
   }
   catch_usr_signals();
-  let inp = Input { r: open_input(o), buf: [], pos: 0, eof: false, nul_warned: false, continued: false };
+  let inp = Input { r: open_input(o), buf: [], pos: 0, eof: false, failed: false, nul_warned: false, continued: false };
   let env = environ();
   if (o.has_slot_var) {
     env = cmdline.without_var(env, o.slot_var);
   }
-  let run = Run { cmd: cmd, env: env, base: base, args: [], size: base, lines: 0i64, limit: o.max_chars, status: 0, children: [], ran: false, printable: [], tty: None, procs: o.procs };
+  let run = Run { cmd: cmd, env: env, base: base, args: [], size: base, lines: 0i64, limit: o.max_chars, status: 0, stdin_failed: false, children: [], ran: false, printable: [], tty: None, procs: o.procs };
   // A template has the same non-overlapping placeholder positions for every input line.
   let templates: i32[][] = [];
   if (o.has_replace) {
@@ -1039,6 +1057,9 @@ function run_xargs(): i32 {
     // GNU stops reading an item that cannot fit in a command by itself.
     let (it, i2) = next_item(o, inp, item_cap(o, run));
     inp = i2;
+    if (inp.failed && !o.has_arg_file) {
+      run = Run { ...run, stdin_failed: true };
+    }
     if (it.error.len() > 0) {
       error = it.error;
       break;
