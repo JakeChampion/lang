@@ -2510,28 +2510,28 @@ function item_of(prefix: string, arg: string, repo: refs.Repo, original: string 
   return if (absolute) { absolute_item("/" + normalized, arg, repo, original) } else { Ok(normalized) };
 }
 
+function pathspec_env(name: string): Result[boolean, string] {
+  if let Some(value) = env(name) {
+    let flag = config.Entry { name: "", value: value, line: 0, bare: false }.maybe_bool();
+    if (flag < 0) {
+      return Err("bad boolean environment value '" + value + "' for '" + name + "'");
+    }
+    return Ok(flag == 1);
+  }
+  return Ok(false);
+}
+
 // Top pathspecs use tree names verbatim, including any dot components.
 function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, string] {
   if (arg == "") {
     return item_of(prefix, arg, r);
   }
-  if let Some(value) = env("GIT_LITERAL_PATHSPECS") {
-    let literal = config.Entry { name: "", value: value, line: 0, bare: false }.maybe_bool();
-    if (literal < 0) {
-      return Err("bad boolean environment value '" + value + "' for 'GIT_LITERAL_PATHSPECS'");
-    }
-    if (literal == 1) {
-      return item_of(prefix, arg, r);
-    }
-  }
-  if (!arg.starts_with(":")) {
-    return item_of(prefix, arg, r);
-  }
-  let at = 1;
+  let literal = pathspec_env("GIT_LITERAL_PATHSPECS")?;
+  let magic = !literal && arg.starts_with(":");
+  let at = 0;
   let from_top = false;
-  let unsupported: string[] = [];
-  if (arg.starts_with(":(")) {
-    let words: string[] = [];
+  let words: string[] = [];
+  if (magic && arg.starts_with(":(")) {
     let close = 2;
     let start = close;
     while (close <= arg.len()) {
@@ -2556,18 +2556,10 @@ function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, stri
     if (close == arg.len()) {
       return Err("Missing ')' at the end of pathspec magic in '" + arg + "'");
     }
-    if (words.any((w: string): boolean => w == "literal") && words.any((w: string): boolean => w == "glob")) {
-      return Err(arg + ": 'literal' and 'glob' are incompatible");
-    }
-    for name in ["glob", "icase", "exclude", "attr"] {
-      if (words.any((w: string): boolean => w == name)) {
-        let label = if (name == "exclude") { "'exclude' (mnemonic: '!')" } else { "'" + name + "'" };
-        unsupported = unsupported.append(label);
-      }
-    }
     from_top = words.any((w: string): boolean => w == "top");
     at = close + 1;
-  } else {
+  } else if (magic) {
+    at = 1;
     while (at < arg.len()) {
       let c = arg[at];
       if (c == b':') {
@@ -2575,7 +2567,7 @@ function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, stri
         break;
       }
       if (c == b'!' || c == b'^') {
-        unsupported = ["'exclude' (mnemonic: '!')"];
+        words = ["exclude"];
       } else if (c == b'/') {
         from_top = true;
       } else {
@@ -2586,6 +2578,33 @@ function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, stri
         break;
       }
       at += 1;
+    }
+  }
+  let glob = pathspec_env("GIT_GLOB_PATHSPECS")?;
+  if (glob && pathspec_env("GIT_NOGLOB_PATHSPECS")?) {
+    return Err("global 'glob' and 'noglob' pathspec settings are incompatible");
+  }
+  let icase = pathspec_env("GIT_ICASE_PATHSPECS")?;
+  if (literal && (glob || icase)) {
+    return Err("global 'literal' pathspec setting is incompatible with all other global pathspec settings");
+  }
+  let noglob = pathspec_env("GIT_NOGLOB_PATHSPECS")?;
+  let local_glob = words.any((w: string): boolean => w == "glob");
+  let local_literal = words.any((w: string): boolean => w == "literal");
+  if (local_glob && local_literal) {
+    return Err(arg + ": 'literal' and 'glob' are incompatible");
+  }
+  if (glob && !local_literal && !noglob) {
+    words = words.append("glob");
+  }
+  if (icase) {
+    words = words.append("icase");
+  }
+  let unsupported: string[] = [];
+  for name in ["glob", "icase", "exclude", "attr"] {
+    if (words.any((w: string): boolean => w == name)) {
+      let label = if (name == "exclude") { "'exclude' (mnemonic: '!')" } else { "'" + name + "'" };
+      unsupported = unsupported.append(label);
     }
   }
   let path = objects.part(arg, at, arg.len());
