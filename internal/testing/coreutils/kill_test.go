@@ -68,6 +68,11 @@ func killCases(t *testing.T) []invocation {
 		{name: "list with an invalid explicit signal", args: []string{"-l", "-s", "BOGUS"}},
 		{name: "duplicate listing flags after signal", args: []string{"-s", "TERM", "-l", "-t"}},
 		{name: "duplicate signals after list", args: []string{"-l", "-s", "TERM", "-s", "HUP"}},
+		{name: "clustered table and list", args: []string{"-Ll"}},
+		{name: "signal option attached to table", args: []string{"-Ls0"}},
+		{name: "uppercase signal inside a cluster", args: []string{"-lHUP"}},
+		{name: "digit inside first cluster", args: []string{"-L9"}},
+		{name: "digit inside later cluster starts operand list", args: []string{"TERM", "-l9", "INT"}},
 		{name: "list then table", args: []string{"-l", "-t"}},
 		{name: "table then list", args: []string{"-t", "-l"}},
 

@@ -162,6 +162,8 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "env0 file that is not there", args: []string{"--env0-from", filepath.Join(env0Tree, "nosuch9090")}})
 	add(invocation{name: "env0 from a directory", args: []string{"--env0-from", env0Tree}})
 	add(invocation{name: "env0 then -u", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "two"), "-u", "E0A"}})
+	add(invocation{name: "new assignment after merged env0", args: []string{"--env0-from", filepath.Join(env0Tree, "two"), "NEW=value"}})
+	add(invocation{name: "new assignment after empty env0", args: []string{"--env0-from", filepath.Join(env0Tree, "empty"), "NEW=value"}})
 	add(invocation{name: "env0 then an assignment", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "two"), "E0A=changed"}})
 	add(invocation{name: "assignment replaces only the first duplicate", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "dupes"), "E0A=changed"}})
 	add(invocation{name: "assignment preserves a bare entry with the same spelling", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "noequals"), "bare-entry=value"}})
