@@ -329,6 +329,22 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					check("hash-object", "a.txt")
 				}
 			})
+			t.Run("loose objects below a search-only directory", func(t *testing.T) {
+				objects := filepath.Join(top, ".git", "objects")
+				info, err := os.Stat(objects)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(objects, 0111); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					if err := os.Chmod(objects, info.Mode().Perm()); err != nil {
+						t.Error(err)
+					}
+				})
+				gitCompare(t, oracle, port, top, "", "cat-file", "--batch-check", "--batch-all-objects")
+			})
 			t.Run("pathspec environment", func(t *testing.T) {
 				for _, tc := range []struct {
 					env  []string
