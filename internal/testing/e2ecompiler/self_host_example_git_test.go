@@ -426,6 +426,31 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 			for _, mode := range []string{"--batch", "--batch-check"} {
 				t.Run(mode, func(t *testing.T) { gitInteractiveBatch(t, oracle, port, top, blob, mode) })
 			}
+			t.Run("batch discovers a new pack", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				name, stderr, code := oracle.run(t, dir, "new object", "hash-object", "--stdin")
+				if code != 0 {
+					t.Fatal(stderr)
+				}
+				name = strings.TrimSpace(name)
+				cmd := port.cmd("cat-file", "--batch-check")
+				cmd.Dir = dir
+				send, finish := gitLineClient(t, cmd)
+				send(name, name+" missing\n")
+				if _, stderr, code := oracle.run(t, dir, "new object", "hash-object", "-w", "--stdin"); code != 0 {
+					t.Fatal(stderr)
+				}
+				if _, stderr, code := oracle.run(t, dir, name+"\n", "pack-objects", ".git/objects/pack/pack"); code != 0 {
+					t.Fatal(stderr)
+				}
+				if err := os.Remove(filepath.Join(dir, ".git", "objects", name[:2], name[2:])); err != nil {
+					t.Fatal(err)
+				}
+				send(name[:12], name+" blob 10\n")
+				send(name, name+" blob 10\n")
+				finish()
+			})
 			t.Run("byte directory records", func(t *testing.T) {
 				for _, file := range []string{".git", ".git/commondir"} {
 					work := t.TempDir()
