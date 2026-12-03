@@ -15,31 +15,26 @@ function help_text(): string {
   return out;
 }
 
-function dir_name(s: string): string {
+// The directory prefix to print. A zero length denotes the implicit ".".
+function dir_end(s: string): i32 {
   let end = s.len();
   while (end > 0 && s[end - 1] as i32 == 47) {
     end -= 1;
   }
   if (end == 0) {
-    if (s.len() > 0) {
-      return "/";
-    }
-    return ".";
+    return if (s.len() > 0) { 1 } else { 0 };
   }
   let i = end;
   while (i > 0 && s[i - 1] as i32 != 47) {
     i -= 1;
   }
   if (i == 0) {
-    return ".";
+    return 0;
   }
   while (i > 0 && s[i - 1] as i32 == 47) {
     i -= 1;
   }
-  if (i == 0) {
-    return "/";
-  }
-  return slice_unchecked(s, 0, i) + "";
+  return i.max(1);
 }
 
 pub function main(): i32 {
@@ -63,15 +58,18 @@ pub function main(): i32 {
   if (operands.len() == 0) {
     gnu.die_usage("missing operand", 1);
   }
-  let term = "\n";
-  if (zero) {
-    term = "\x00";
-  }
+  let term = if (zero) { 0u8 } else { 10u8 };
   let o = gnu.out_new();
-  let i = 0;
-  while (i < operands.len()) {
-    o = gnu.put(o, dir_name(operands[i]) + term);
-    i += 1;
+  let h = o.handle();
+  for name in operands {
+    let end = dir_end(name);
+    if (end == 0) {
+      buf_push_byte(h, b'.');
+    } else {
+      buf_push_range(h, name, 0, end);
+    }
+    buf_push_byte(h, term);
+    o = gnu.settle(o);
   }
   gnu.finish(o);
   return 0;
