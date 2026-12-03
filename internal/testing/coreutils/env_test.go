@@ -15,6 +15,7 @@ var envSplitStrings = []struct {
 	s    string
 }{
 	{"plain", "/bin/echo hi"},
+	{"vertical tab and form feed split arguments", "/bin/echo left\vmiddle\fright"},
 	{"runs of whitespace collapse", "   /bin/echo   a    b "},
 	{"tab separates", "/bin/echo\ta\tb"},
 	{"escape backslash", `/bin/echo x\\y`},
@@ -116,6 +117,8 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "null with -i", args: []string{"-0", "-i", "A=1"}})
 	add(invocation{name: "null with an empty environment", args: []string{"-0", "-i"}})
 	add(invocation{name: "null with a command is refused", args: []string{"-0", "/bin/true"}})
+	add(invocation{name: "null command error precedes chdir", args: []string{"-0", "-C", filepath.Join(env0Tree, "missing"), "/bin/true"}})
+	add(invocation{name: "null command error precedes signal reporting", args: []string{"-0", "--ignore-signal=USR1", "--list-signal-handling", "/bin/true"}})
 	add(invocation{name: "null refusal beats not found", args: []string{"-0", "/no/such/cmd9090"}})
 	add(invocation{name: "null twice", args: []string{"-0", "-0"}})
 
@@ -276,6 +279,8 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "split in a cluster", args: []string{"-vS/bin/echo hi"}})
 	add(invocation{name: "an empty first token is an empty command", args: []string{"-S", "'' /bin/echo"}})
 
+	add(invocation{name: "missing command containing vertical tab", args: []string{"missing\vcommand"}})
+	add(invocation{name: "permission error on a command containing space", dir: execTree, args: []string{"./denied file"}})
 	add(invocation{name: "a script with no shebang runs under the shell", dir: execTree, args: []string{"./noshebang"}})
 	add(invocation{name: "the shell sees the resolved path and the caller's arguments", dir: execTree, args: []string{"./showargs", "a", "b"}})
 	add(invocation{name: "the shell retry also applies to a name found on PATH", dir: execTree, args: []string{"showargs"}, env: []string{"PATH=" + execTree}})
@@ -316,6 +321,7 @@ func envExecTree(t *testing.T) string {
 	write("showargs", "echo \"dollar0=[$0] count=$# args=[$*]\"\n", 0o755)
 	write("empty", "", 0o755)
 	write("badelf", "\x7fELFnot-an-elf\n", 0o755)
+	write("denied file", "", 0o644)
 	write("unreadable", "echo unreachable\n", 0o644)
 	if err := os.Mkdir(filepath.Join(dir, "adir"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
