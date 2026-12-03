@@ -18,6 +18,8 @@ REFERENCE_SHA256 = "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09
 
 
 PORTRAIT = Path(__file__).with_name("fixtures") / "astronaut-32x32.rgb"
+SCREENSHOT = PORTRAIT.with_name("ulc-readme-160x48.rgb")
+SCREENSHOT_SHA256 = "0a563be7e30194dfa139d900b447a2a5294e61ca114dc469247b6ca1067c80bb"
 PORTRAIT_SHA256 = "de7644cedc754783efd9d94dbe8989a4a7ed48868ca0f14c1f454331fbf4d36d"
 
 
@@ -69,6 +71,7 @@ def fixtures():
                     yield pattern, Descriptor(width, height, channels, color), raw
 
     yield portrait_fixture()
+    yield screenshot_fixture()
     yield from thin_line_art()
 
 
@@ -92,10 +95,18 @@ def thin_line_art():
 
 
 def portrait_fixture():
-    raw = PORTRAIT.read_bytes()
-    if len(raw) != 32 * 32 * 3 or hashlib.sha256(raw).hexdigest() != PORTRAIT_SHA256:
-        raise ValueError("unexpected astronaut RGB fixture")
-    return "nasa-astronaut", Descriptor(32, 32, 3, 0), raw
+    return rgb_fixture("nasa-astronaut", PORTRAIT, 32, 32, PORTRAIT_SHA256)
+
+
+def screenshot_fixture():
+    return rgb_fixture("ulc-readme", SCREENSHOT, 160, 48, SCREENSHOT_SHA256)
+
+
+def rgb_fixture(name, path, width, height, expected):
+    raw = path.read_bytes()
+    if len(raw) != width * height * 3 or hashlib.sha256(raw).hexdigest() != expected:
+        raise ValueError(f"unexpected RGB fixture: {name}")
+    return name, Descriptor(width, height, 3, 0), raw
 
 
 def main():
@@ -113,7 +124,7 @@ def main():
     out.mkdir(parents=True, exist_ok=False)
     if digest(args.reference_header) != REFERENCE_SHA256:
         raise ValueError("reference header hash differs")
-    inputs = [image / "packages/codecs/qoi/qoi.fern", image / "packages/pixels/pixels.fern", Path(__file__).resolve(), PORTRAIT]
+    inputs = [image / "packages/codecs/qoi/qoi.fern", image / "packages/pixels/pixels.fern", Path(__file__).resolve(), PORTRAIT, SCREENSHOT]
     frozen = {str(p): digest(p) for p in inputs}
     compiler_hash = digest(args.fern)
     wrapper = out / "reference.c"

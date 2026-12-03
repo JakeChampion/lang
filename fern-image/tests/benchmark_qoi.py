@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import time
 
-from qualify_qoi import Descriptor, PORTRAIT, REFERENCE_REVISION, REFERENCE_SHA256, check_framing, portrait_fixture, thin_line_art
+from qualify_qoi import Descriptor, PORTRAIT, SCREENSHOT, REFERENCE_REVISION, REFERENCE_SHA256, check_framing, portrait_fixture, screenshot_fixture, thin_line_art
 
 
 def digest(path):
@@ -70,6 +70,7 @@ def fixtures(side):
                 yield f"{channels}-{color}-{pattern}", Descriptor(side, side, channels, color), raw
 
     yield portrait_fixture()
+    yield screenshot_fixture()
     yield from thin_line_art()
 
 
@@ -136,7 +137,7 @@ def main():
              "collector": Path(__file__).resolve(), "fixture_tools": Path(__file__).with_name("qualify_qoi.py"),
              "collector_tests": Path(__file__).with_name("benchmark_qoi_test.py"),
              "timer": options.time.resolve()}
-    for path in (PORTRAIT, PORTRAIT.with_suffix('.md')):
+    for path in (PORTRAIT, PORTRAIT.with_suffix('.md'), SCREENSHOT, SCREENSHOT.with_suffix('.md')):
         paths[str(path.relative_to(root))] = path
     for folder in ['compiler', 'internal/stdlib', 'internal/syntax/diag/explanations', 'fern-image/packages']:
         for path in sorted((root / folder).rglob('*')):
@@ -148,7 +149,8 @@ def main():
     record = dict(status='running', scope='Pipeline smoke observations only. Host load is uncontrolled. No performance ranking, physical memory bound or fastest implementation claim.',
                   target=fern_target, host=platform.platform(), machine=platform.machine(), load_before=os.getloadavg(),
                   reference_revision=REFERENCE_REVISION, reference_header_sha256=REFERENCE_SHA256,
-                  fixture_provenance={'nasa-astronaut': str(PORTRAIT.with_suffix('.md').relative_to(root))},
+                  fixture_provenance={'nasa-astronaut': str(PORTRAIT.with_suffix('.md').relative_to(root)),
+                                      'ulc-readme': str(SCREENSHOT.with_suffix('.md').relative_to(root))},
                   host_logical_cpus=os.cpu_count(),
                   cpu_affinity=sorted(os.sched_getaffinity(0)) if system == 'Linux' else None,
                   concurrent_workers=1, codec_threads_per_worker=1,
