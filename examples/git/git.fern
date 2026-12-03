@@ -640,7 +640,7 @@ function cat_write(body: u8[], blob: string, formatted: boolean): i32 {
 
 // Write the requested object body, following the leading reference in a tag
 // or commit. A tree in this form keeps its binary entries.
-function cat_typed(own s: store.Store, hash: string, kind: string, name: string): i32 {
+function cat_typed(own s: store.Store, hash: string, kind: string, name: string, mm: mailmap.Mailmap): i32 {
   if (!objects.is_kind(kind)) {
     return fatal("invalid object type \"" + kind + "\"");
   }
@@ -653,7 +653,7 @@ function cat_typed(own s: store.Store, hash: string, kind: string, name: string)
       break;
     };
     if (o.kind == kind) {
-      return cat_write(o.body, if (kind == "blob") { at } else { "" }, false);
+      return cat_write(mailmap.object_body(mm, o), if (kind == "blob") { at } else { "" }, false);
     }
     let header = match (o.kind) { "tag" => "object ", "commit" => "tree ", _ => "" };
     let end = header.len() + 2 * s.width;
@@ -673,7 +673,7 @@ function cat_typed(own s: store.Store, hash: string, kind: string, name: string)
   return fatal("git cat-file " + name + ": bad file");
 }
 
-function cat_one(r: refs.Repo, mode: string, name: string, typed: boolean, quote_high: boolean): i32 {
+function cat_one(r: refs.Repo, mode: string, name: string, typed: boolean, quote_high: boolean, mm: mailmap.Mailmap): i32 {
   let found = rev.parse_to_die(r, r.store(), name);
   print_errors(found.errors);
   let hash = found.hash;
@@ -684,7 +684,7 @@ function cat_one(r: refs.Repo, mode: string, name: string, typed: boolean, quote
     return fatal(if (found.message.len() > 0) { found.message } else { "Not a valid object name " + name });
   }
   if (typed) {
-    return cat_typed(found.store, hash, mode, name);
+    return cat_typed(found.store, hash, mode, name, mm);
   }
   if (mode == "-e") {
     return if (store.exists(found.store, hash)) { 0 } else { 1 };
@@ -692,6 +692,11 @@ function cat_one(r: refs.Repo, mode: string, name: string, typed: boolean, quote
   if (mode == "-t" || mode == "-s") {
     let meta = store.info(found.store, hash);
     if (meta.why.len() == 0) {
+      if (mode == "-s" && !mm.is_empty() && (meta.kind == "commit" || meta.kind == "tag")) {
+        if let Ok(o) = store.read(meta.store, hash).object {
+          return cat_write((mailmap.object_body(mm, o).len().to_string() + "\n").bytes(), "", true);
+        }
+      }
       let line = if (mode == "-t") { meta.kind } else { meta.size.to_string() };
       return cat_write((line + "\n").bytes(), "", true);
     }
@@ -706,15 +711,15 @@ function cat_one(r: refs.Repo, mode: string, name: string, typed: boolean, quote
       return fatal("Not a valid object name " + name);
     },
   };
-  return match (pretty(r.width, o, quote_high)) {
+  return match (pretty(r.width, objects.Object { ...o, body: mailmap.object_body(mm, o) }, quote_high)) {
     Ok(text) => cat_write(text, if (o.kind == "blob") { hash } else { "" }, o.kind == "tree"),
     Err(message) => fatal(message),
   };
 }
 
-struct BatchRequest { name: string, contents: boolean }
+struct BatchRequest { name: string, command: string }
 
-function batch_object(r: refs.Repo, s: store.Store, name: string, contents: boolean, output_term: string, format: batchformat.Format, rest: string, out: io_buffered.BufWriter): (store.Store, io_buffered.BufWriter) {
+function batch_object(r: refs.Repo, s: store.Store, name: string, contents: boolean, output_term: string, format: batchformat.Format, rest: string, out: io_buffered.BufWriter, mm: mailmap.Mailmap): (store.Store, io_buffered.BufWriter) {
   // A full name needs no search: git does not look for a ref of that
   // name in a batch.
   let hash = objects.canonical_name(r.width, name);
@@ -739,8 +744,8 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
     s = got.store;
     if let Ok(o) = got.object {
       kind = o.kind;
-      size = o.body.len() as i64;
-      body = o.body;
+      body = mailmap.object_body(mm, o);
+      size = body.len() as i64;
       has = true;
     }
   } else if (hash.len() > 0) {
@@ -750,6 +755,13 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
     if (got.why.len() == 0) {
       kind = got.kind;
       size = got.size;
+      if (!mm.is_empty() && (kind == "commit" || kind == "tag")) {
+        let read = store.read(s, hash);
+        s = read.store;
+        if let Ok(o) = read.object {
+          size = mailmap.object_body(mm, o).len() as i64;
+        }
+      }
     }
   }
   let line = if (kind != "") {
@@ -890,7 +902,7 @@ function listing_packs(s: store.Store, loose: [string]): i32[] {
 
 // Walk object databases directly, including objects unreachable from refs.
 // Prefer the first database holding a duplicate.
-function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, unordered: boolean, term: string, format: batchformat.Format): i32 {
+function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, unordered: boolean, term: string, format: batchformat.Format, mm: mailmap.Mailmap): i32 {
   let status = warn_promisors(r.config);
   if (status != 0) {
     return status;
@@ -932,7 +944,7 @@ function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, uno
   let out = io_buffered.buf_writer_new(stdout(), if (buffered) { 4096 } else { 0 });
   for name in names {
     let i = owners.get_or(name, 0);
-    let (next, writer) = batch_object(r, stores[i], name, contents, term, format, "", out);
+    let (next, writer) = batch_object(r, stores[i], name, contents, term, format, "", out, mm);
     out = writer;
     stores = stores.with(i, next);
   }
@@ -945,18 +957,38 @@ function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, uno
   return 0;
 }
 
-function dispatch_batch(r: refs.Repo, s: store.Store, pending: BatchRequest[], output_term: string, format: batchformat.Format, out: io_buffered.BufWriter): (store.Store, io_buffered.BufWriter) {
-  for request in pending {
-    let (next, writer) = batch_object(r, s, request.name, request.contents, output_term, format, "", out);
-    s = next;
-    out = writer;
+// Batch commands load the map on first use and retain it across toggles.
+struct BatchMailmap { cached: Option[mailmap.Mailmap], active: mailmap.Mailmap }
+
+function toggle_mailmap(r: refs.Repo, s: store.Store, current: BatchMailmap, value: string, out: io_buffered.BufWriter): BatchMailmap {
+  let flag = config.Entry { name: "", value: value, line: 0, bare: false }.maybe_bool();
+  if (flag < 0) {
+    let _ = out.flush();
+    exit(fatal("mailmap: invalid boolean '" + objects.diagnostic(value) + "'"));
   }
-  return (s, out.flush().unwrap_or(out));
+  if (flag == 0) {
+    return BatchMailmap { ...current, active: mailmap.empty() };
+  }
+  let m = match (current.cached) { Some(m) => m, None => read_mailmap(r, s) };
+  return BatchMailmap { cached: Some(m), active: m };
+}
+
+function dispatch_batch(r: refs.Repo, s: store.Store, pending: BatchRequest[], output_term: string, format: batchformat.Format, out: io_buffered.BufWriter, maps: BatchMailmap): (store.Store, io_buffered.BufWriter, BatchMailmap) {
+  for request in pending {
+    if (request.command == "mailmap") {
+      maps = toggle_mailmap(r, s, maps, request.name, out);
+    } else {
+      let (next, writer) = batch_object(r, s, request.name, request.command == "contents", output_term, format, "", out, maps.active);
+      s = next;
+      out = writer;
+    }
+  }
+  return (s, out.flush().unwrap_or(out), maps);
 }
 
 // Batch names may contain arbitrary path bytes. In newline mode Git reads
 // through the line ending and treats its first NUL as the end of the name.
-function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8, output_term: string, format: batchformat.Format): i32 {
+function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8, output_term: string, format: batchformat.Format, maps: BatchMailmap): i32 {
   let commands = mode == "--batch-command";
   let contents = mode == "--batch";
   let pending: BatchRequest[] = [];
@@ -974,7 +1006,7 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
     let (name, empty) = input_name(bytes, input_term);
     if (!commands) {
       let (object, rest) = if (format.rest) { batchformat.split(name) } else { (name, "") };
-      let (next_store, writer) = batch_object(r, s, object, contents, output_term, format, rest, out);
+      let (next_store, writer) = batch_object(r, s, object, contents, output_term, format, rest, out, maps.active);
       s = next_store;
       out = writer;
       continue;
@@ -992,13 +1024,14 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
       if (!buffered) {
         return fatal("flush is only for --buffer mode");
       }
-      let (next, writer) = dispatch_batch(r, s, pending, output_term, format, out);
+      let (next, writer, updated) = dispatch_batch(r, s, pending, output_term, format, out, maps);
       s = next;
       out = writer;
+      maps = updated;
       pending = [];
       continue;
     }
-    let command = if (name.starts_with("info")) { "info" } else if (name.starts_with("contents")) { "contents" } else { "" };
+    let command = if (name.starts_with("info")) { "info" } else if (name.starts_with("contents")) { "contents" } else if (name.starts_with("mailmap")) { "mailmap" } else { "" };
     if (command == "") {
       return fatal("unknown command: '" + objects.diagnostic(name) + "'");
     }
@@ -1007,9 +1040,11 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
     }
     let object = objects.part(name, command.len() + 1, name.len());
     if (buffered) {
-      pending = pending.append(BatchRequest { name: object, contents: command == "contents" });
+      pending = pending.append(BatchRequest { name: object, command: command });
+    } else if (command == "mailmap") {
+      maps = toggle_mailmap(r, s, maps, object, out);
     } else {
-      let (next_store, writer) = batch_object(r, s, object, command == "contents", output_term, format, "", out);
+      let (next_store, writer) = batch_object(r, s, object, command == "contents", output_term, format, "", out, maps.active);
       s = next_store;
       out = writer;
     }
@@ -1026,7 +1061,7 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
       return fatal("bad boolean environment value '" + setting + "' for 'GIT_TEST_CAT_FILE_NO_FLUSH_ON_EXIT'");
     }
     if (flag == 0) {
-      let (_, writer) = dispatch_batch(r, s, pending, output_term, format, out);
+      let (_, writer, _) = dispatch_batch(r, s, pending, output_term, format, out, maps);
       out = writer;
     }
   }
@@ -1109,6 +1144,7 @@ function cat_file(argv: string[]): i32 {
   let mode = "";
   let operation = "";
   let unordered = false;
+  let use_mailmap = false;
   let buffer_set = false;
   let buffered = false;
   let template = batchformat.DEFAULT;
@@ -1131,10 +1167,10 @@ function cat_file(argv: string[]): i32 {
     }
     let eq = arg.index_of("=").unwrap_or(arg.len());
     let opt = objects.part(arg, 0, eq);
-    if (opt == "--u" || opt.starts_with("--un") || opt.starts_with("--a") || opt.starts_with("--b") || opt.starts_with("--no-") && opt.len() > 5) {
+    if (opt.starts_with("--u") || opt.starts_with("--m") || opt.starts_with("--a") || opt.starts_with("--b") || opt.starts_with("--no-") && opt.len() > 5) {
       opt = match (resolve_long_option(
         opt, arg, [
-          "--use-mailmap", "--unordered", "--allow-unknown-type", "--no-allow-unknown-type", "--no-use-mailmap", "--no-mailmap",
+          "--use-mailmap", "--mailmap", "--unordered", "--allow-unknown-type", "--no-allow-unknown-type", "--no-use-mailmap", "--no-mailmap",
           "--batch", "--batch-check", "--batch-command", "--batch-all-objects", "--buffer", "--no-buffer",
           "--no-follow-symlinks", "--no-unordered", "--no-path", "--no-filter",
         ],
@@ -1154,7 +1190,7 @@ function cat_file(argv: string[]): i32 {
         template = objects.part(arg, eq + 1, arg.len());
       }
     } else if (opt == "--batch-all-objects" || opt == "--buffer" || opt == "--no-buffer" || opt == "--allow-unknown-type"
-      || opt == "--no-allow-unknown-type" || opt == "--no-mailmap" || opt == "--no-use-mailmap"
+      || opt == "--no-allow-unknown-type" || opt == "--mailmap" || opt == "--use-mailmap" || opt == "--no-mailmap" || opt == "--no-use-mailmap"
       || opt == "--no-follow-symlinks" || opt == "--unordered" || opt == "--no-unordered" || opt == "--no-path" || opt == "--no-filter") {
       if (eq < arg.len()) {
         eprint("error: option `" + objects.part(opt, 2, opt.len()) + "' takes no value");
@@ -1165,6 +1201,8 @@ function cat_file(argv: string[]): i32 {
           return cat_conflict(opt, operation);
         }
         operation = opt;
+      } else if (opt.ends_with("mailmap")) {
+        use_mailmap = opt == "--mailmap" || opt == "--use-mailmap";
       } else if (opt == "--unordered" || opt == "--no-unordered") {
         unordered = opt == "--unordered";
       } else if (opt == "--buffer" || opt == "--no-buffer") {
@@ -1233,18 +1271,20 @@ function cat_file(argv: string[]): i32 {
   let Ok(quote_high) = quote_high_setting(repo[0], true) else {
     return 128;
   };
+  let mm = if (use_mailmap) { read_mailmap(repo[0], repo[0].store()) } else { mailmap.empty() };
   if (mode != "") {
     let format = match (batchformat.parse(template)) {
       Ok(f) => f,
       Err(why) => { return fatal(why); },
     };
     if (all_objects) {
-      return cat_all_objects(repo[0], mode == "--batch", !buffer_set || buffered, unordered, output_term, format);
+      return cat_all_objects(repo[0], mode == "--batch", !buffer_set || buffered, unordered, output_term, format, mm);
     }
-    return cat_batch(repo[0], mode, buffered, input_term, output_term, format);
+    let maps = BatchMailmap { cached: if (use_mailmap) { Some(mm) } else { None }, active: mm };
+    return cat_batch(repo[0], mode, buffered, input_term, output_term, format, maps);
   }
   let typed = operation == "";
-  return cat_one(repo[0], if (typed) { args[0] } else { operation }, args[args.len() - 1], typed, quote_high);
+  return cat_one(repo[0], if (typed) { args[0] } else { operation }, args[args.len() - 1], typed, quote_high, mm);
 }
 
 // ---- rev-parse ----
