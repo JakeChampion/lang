@@ -77,21 +77,29 @@ function field(f: string[], i: i32): string {
 }
 
 pub function (u: User) full_name(): string {
-  let out = "";
-  let i = 0;
-  while (i < u.gecos.len()) {
-    let c = u.gecos[i] as i32;
-    if (c == 44) {
-      return out;
-    }
-    if (c == 38) {
-      out += capitalised(u.name);
-    } else {
-      out += slice_unchecked(u.gecos, i, i + 1);
-    }
-    i += 1;
+  if (u.gecos.len() == 0 || u.gecos[0] == 44u8) {
+    return "";
   }
-  return out;
+  let comma = __memchr(u.gecos, 44, 0);
+  let end = if (comma < 0) { u.gecos.len() } else { comma };
+  let field = slice_unchecked(u.gecos, 0, end);
+  let amp = __memchr(field, 38, 0);
+  if (amp < 0) {
+    return if (comma < 0) { u.gecos } else { field.to_owned() };
+  }
+  let name = capitalised(u.name);
+  let out = buf_new(end);
+  let start = 0;
+  while (amp >= 0) {
+    buf_push_range(out, u.gecos, start, amp);
+    buf_push(out, name);
+    start = amp + 1;
+    amp = __memchr(field, 38, start);
+  }
+  buf_push_range(out, u.gecos, start, end);
+  let result = unsafe { string_from_bytes_unchecked(buf_take_bytes(out)) };
+  buf_free(out);
+  return result;
 }
 
 function capitalised(name: string): string {
