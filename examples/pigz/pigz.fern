@@ -145,7 +145,10 @@ function check_of(c: Check, chunk: u8[]): Check {
   if (c.zlib) {
     return Check { ...c, adler: zd.adler32_update(c.adler, chunk), ulen: c.ulen + chunk.len() as i64 };
   }
-  return check_add(c, chunk_check(false, chunk), chunk.len());
+  // finish() complements the running IEEE register. Resume it for this chunk.
+  let running = crc32.Crc32 { crc: c.crc ^ 0xffffffffu32, len: c.ulen as u64 };
+  let next = running.update(chunk);
+  return Check { ...c, crc: next.finish(), ulen: next.byte_count() as i64 };
 }
 
 function header(r: Run, name: Option[string], mtime: i64): (Run, u8[]) {
