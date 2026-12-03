@@ -472,6 +472,29 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 					t.Fatalf("got %q, %v", out, err)
 				}
 			})
+			t.Run("empty filename", func(t *testing.T) {
+				dir := t.TempDir()
+				run := func(args ...string) ([]byte, error) {
+					cmd := port(args...)
+					cmd.Dir = dir
+					cmd.Stdin = strings.NewReader("stdin data")
+					return cmd.CombinedOutput()
+				}
+				out, err := run("-c", "")
+				exit, ok := err.(*exec.ExitError)
+				if !ok || exit.ExitCode() != 1 || string(out) != "pigz: skipping:  does not exist\n" {
+					t.Fatalf("missing empty filename: %q, %v", out, err)
+				}
+				data, err := run("-nc", "-")
+				if err != nil {
+					t.Fatal(err)
+				}
+				pigzWrite(t, filepath.Join(dir, ".gz"), data, 0o644)
+				out, err = run("-dc", "--", "")
+				if err != nil || string(out) != "stdin data" {
+					t.Fatalf("empty filename with .gz suffix: %q, %v", out, err)
+				}
+			})
 			t.Run("ZIP time in a clock gap", func(t *testing.T) {
 				for _, tc := range []struct {
 					zone      string

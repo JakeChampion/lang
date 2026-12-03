@@ -51,7 +51,7 @@ function describe(p: gz.Parsed): string {
         Some(c) => " C=" + c,
         None => "",
       };
-      return flags + " " + o.level.to_string() + " s" + o.strategy.to_string() + " b" + (o.block / 1024).to_string() + " p" + o.procs.to_string() + " v" + o.verbosity.to_string() + " h" + o.headis.to_string() + " f" + o.form.to_string() + " " + o.sufx + comment + " [" + o.files.join(",") + "]";
+      return flags + " " + o.level.to_string() + " s" + o.strategy.to_string() + " b" + (o.block / 1024).to_string() + " p" + o.procs.to_string() + " v" + o.verbosity.to_string() + " h" + o.headis.to_string() + " f" + o.form.to_string() + " " + o.sufx + comment + " [" + o.files.map((file: Option[string]): string => file.unwrap_or("<stdin>")).join(",") + "]";
     },
     gz.Abort(why, verbosity) => {
       return "abort(" + verbosity.to_string() + "): " + why;
@@ -90,7 +90,7 @@ function test_parse(): test.TestOutcome {
     "k 9 s0 b128 p0 v1 h3 f0 .gz [a,b]",
     "tcfk 6 s0 b128 p0 v1 h0 f0 .gz [x]",
     " 0 s0 b128 p0 v1 h3 f0 .gz []",
-    " 6 s0 b128 p0 v1 h3 f0 .gz [,-c,-]",
+    " 6 s0 b128 p0 v1 h3 f0 .gz [<stdin>,-c,-]",
     " 11 s3 b128 p0 v1 h3 f1 .zz []",
     "lrRiY 6 s0 b128 p0 v1 h3 f2 .zip []",
     " 6 s0 b128 p0 v1 h5 f0 .gz []",
