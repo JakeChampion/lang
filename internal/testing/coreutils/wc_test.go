@@ -192,6 +192,7 @@ func wcCases(t *testing.T) []invocation {
 		{name: "files0 missing list", args: []string{"--files0-from=" + missing}},
 		{name: "files0 empty list name", args: []string{"--files0-from="}},
 		{name: "files0 list is a directory", args: []string{"--files0-from=" + d}},
+		{name: "files0 read failure still prints the requested total", args: []string{"--total=always", "--files0-from=" + d}},
 		{name: "files0 needs an argument", args: []string{"--files0-from"}},
 		{name: "files0 as a separate argument", args: []string{"--files0-from", names2}},
 
