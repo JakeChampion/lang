@@ -61,7 +61,7 @@ function coordinates(): test.TestOutcome {
   return test.assert_true(golden(pixels.RGB8) && golden(pixels.RGBA8));
 }
 
-function agrees(format: pixels.Format): boolean {
+function agrees(format: pixels.Format, widths: i32[], heights: i32[], bilinear_at: i32): boolean {
   let Ok(input) = source(format) else {
     return false;
   };
@@ -70,11 +70,9 @@ function agrees(format: pixels.Format): boolean {
     return false;
   };
   let eager = input;
-  let widths = [7, 5, 6, 3, 2];
-  let heights = [5, 7, 9, 5, 3];
   for i in 0..widths.len() {
     let filter = resize.Nearest;
-    if (i == 2) {
+    if (i == bilinear_at) {
       filter = resize.Bilinear;
       graph = match (pipeline.bilinear(graph, widths[i], heights[i], limits)) { Ok(v) => v, Err(_) => { return false; } };
     } else {
@@ -82,11 +80,11 @@ function agrees(format: pixels.Format): boolean {
     }
     eager = match (resize.resize(eager, widths[i], heights[i], filter, pixels.default_limits())) { Ok(v) => v, Err(_) => { return false; } };
   }
-  for y in 0..3 {
+  for y in 0..eager.layout.height {
     let Ok(row) = pipeline.render_row(graph, y, limits, never_cancel) else {
       return false;
     };
-    for x in 0..2 {
+    for x in 0..eager.layout.width {
       let Ok(a) = pixels.read_pixel(row, x, 0) else {
         return false;
       };
@@ -102,7 +100,14 @@ function agrees(format: pixels.Format): boolean {
 }
 
 function mixed(): test.TestOutcome {
-  return test.assert_true(agrees(pixels.RGB8) && agrees(pixels.RGBA8));
+  for format in [pixels.RGB8, pixels.RGBA8] {
+    if (!agrees(format, [7, 5, 6, 3, 2], [5, 7, 9, 5, 3], 2)
+      || !agrees(format, [4, 4, 4], [5, 7, 3], -1)
+      || !agrees(format, [2, 8, 4], [5, 7, 3], -1)) {
+      return test.fail("nearest chain differs from eager pixels");
+    }
+  }
+  return test.assert_true(true);
 }
 
 function admission(): test.TestOutcome {
@@ -211,7 +216,7 @@ function cached(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("uncached nearest fusion");
   r = r.it("sequential 4-to-3-to-2 coordinates preserve padded RGB/RGBA bytes", coordinates);
-  r = r.it("nearest chains preserve eager output across bilinear boundaries", mixed);
+  r = r.it("vertical, mixed-width and bilinear chains preserve eager output", mixed);
   r = r.it("existing work and scratch admission covers upsample fallback", admission);
   r = r.it("cancellation releases source and partially rendered rows", cancellation);
   r = r.it("64-node chains preserve retained rows and source ownership", ownership);
