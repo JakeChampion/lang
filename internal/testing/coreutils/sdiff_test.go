@@ -60,6 +60,7 @@ rm -- "$1" && mkdir -- "$1"
 	assist("invalid-count", "i1,+\n")
 	assist("wide-count", "c4294967296,2147483648\nfirst\nsecond\n")
 	assist("overflow-count", "i1,9223372036854775808\n")
+	assist("split-header", "i1,1\n"+strings.Repeat("x", 65528)+"\nc1,1\nchange\n")
 	assist("one-line", "i1,1\n  a\n")
 	path := diffutilsPath(t)
 	env := func(extra ...string) []string {
@@ -152,6 +153,7 @@ rm -- "$1" && mkdir -- "$1"
 		merge("merge with a missing diff program", "", nil, "--diff-program=nosuchprog", "a", "b"),
 		merge("merge with a diff program that fails", "", nil, "--diff-program=false", "a", "b"),
 		merge("merge with a diff program that succeeds", "", nil, "--diff-program=true", "a", "b"),
+		merge("merge command split across a pipe buffer", "r\n", nil, "--diff-program=./split-header", "a", "b"),
 		merge("merge with wide editor range headers", "ed\n", nil, "--diff-program=./wide-count", "a", "b"),
 		merge("reject a merge count above intmax", "", nil, "--diff-program=./overflow-count", "a", "b"),
 		merge("merge with a diff program that echoes", "", nil, "--diff-program=echo", "a", "b"),
