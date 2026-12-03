@@ -1036,10 +1036,24 @@ function binary_message(p: Printer, h: usize, name: string, s: Scan): void {
 // the file is binary. `matches` counts the matches for --stats.
 struct Counted { n: i32, lines: i32, binary: boolean, offset: i32, upto: i32, matches: i32 }
 
+// The fast inverted matcher advances past a regex match before delivering
+// the selected lines preceding it. A buffered search does this within one fill.
+function fast_inverted_group(p: Printer, re: matcher.Matcher, s: Scan, src: Source, raw_input: boolean): boolean {
+  return (src.mapped || raw_input) && p.invert && p.stop_on_nonmatch && !p.passthru && re.pc.is_none() && s.term != 0;
+}
+
+function inverted_fill_end(p: Printer, re: matcher.Matcher, s: Scan, src: Source, end: i32): i32 {
+  let keep = p.before.max(p.after);
+  let fill = fill_to(s.text, end.min(s.text.len() - 1), keep, src, p, re, true, true);
+  return (__rmemchr(s.text, s.term, fill.read_end - 1) + 1).max(end + 1).min(s.end);
+}
+
 // The counts of the selected lines. The count stops at -m, with
 // `stop_first` at the first selected line, and with --stop-on-nonmatch at
 // a line after a selected line that is not selected.
-function count(p: Printer, re: matcher.Matcher, s: Scan, stop_first: boolean): Counted {
+function count(p: Printer, re: matcher.Matcher, s: Scan, stop_first: boolean, src: Source, raw_input: boolean): Counted {
+  let fast_group = fast_inverted_group(p, re, s, src, raw_input);
+  let group_end = s.end;
   let text = s.text;
   let n = Counted { n: 0, lines: 0, binary: false, offset: s.offset, upto: text.len(), matches: 0 };
   let (by_match, all) = count_modes(p);
@@ -1060,11 +1074,27 @@ function count(p: Printer, re: matcher.Matcher, s: Scan, stop_first: boolean): C
     if (re.failed()) {
       break;
     }
+    if (fast_group && yes && n.lines == 0 && !src.mapped) {
+      group_end = inverted_fill_end(p, re, s, src, end);
+    }
+    if (fast_group && n.lines > 0) {
+      if (c.start >= group_end) {
+        fast_group = false;
+      } else if (!yes) {
+        fast_group = false;
+        c = advance(next, end);
+        continue;
+      }
+    }
     if (yes) {
       n = count_line(re, s, c.start, stop, n, all, by_match);
     }
     if (count_stops(p, n, yes, stop_first)) {
-      return Counted { ...n, upto: end.min(text.len() - 1) };
+      let upto = end.min(text.len() - 1);
+      if (fast_group && yes && p.counts) {
+        upto = inverted_stop(p, re, Scan { ...s, end: group_end }, upto) - 1;
+      }
+      return Counted { ...n, upto: upto };
     }
     c = advance(next, end);
   }
@@ -1341,7 +1371,7 @@ function skips(p: Printer, selected: i32, after_left: i32): boolean {
 function search_lines(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usize, written: boolean, src: Source, raw_input: boolean): Outcome {
   // The first inverted fast scan consumes the regex-matching line after
   // its first group before switching to the line-by-line stop check.
-  let fast_group = (src.mapped || raw_input) && p.invert && p.stop_on_nonmatch && !p.passthru && re.pc.is_none() && s.term != 0;
+  let fast_group = fast_inverted_group(p, re, s, src, raw_input);
   let group_end = s.end;
   let g = Group { last: 0, after_left: 0, wrote: written, count: 0, known: false, stopped: false, offset: s.offset, matches: 0 };
   let c = begin();
@@ -1364,9 +1394,7 @@ function search_lines(p: Printer, re: matcher.Matcher, s: Scan, name: string, h:
     }
     c = advance(next, end);
     if (fast_group && yes && g.count == 0 && !src.mapped) {
-      let keep = p.before.max(p.after);
-      let fill = fill_to(s.text, end.min(s.text.len() - 1), keep, src, p, re, raw_input, true);
-      group_end = (__rmemchr(s.text, s.term, fill.read_end - 1) + 1).max(c.start).min(s.end);
+      group_end = inverted_fill_end(p, re, s, src, end);
     }
     if (fast_group && g.count > 0 && start >= group_end) {
       fast_group = false;
@@ -1923,10 +1951,10 @@ function outcome(matched: boolean, written: boolean, upto: i32): Outcome {
 // The output of a summary mode: -c, --count-matches, -l and
 // --files-without-match. As in ripgrep, a walked file in which the search
 // finds binary data has no output, and counts as a file with no match.
-function summary(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usize, written: boolean): Outcome {
+function summary(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usize, written: boolean, src: Source, raw_input: boolean): Outcome {
   let first = p.mode != flags.Count && p.mode != flags.CountMatches;
   let stop_first = (first || p.quiet) && !p.counts;
-  let c = if (p.multiline) { multi_counted(p, re, s, stop_first) } else { count(p, re, s, stop_first) };
+  let c = if (p.multiline) { multi_counted(p, re, s, stop_first) } else { count(p, re, s, stop_first, src, raw_input) };
   let found = if (p.multiline) { c.n > 0 } else { c.lines > 0 };
   let stats = Stats { with_match: found, matches: c.matches, lines: c.lines, printed: 0i64, searched: 0i64 };
   if (c.binary) {
@@ -2023,15 +2051,13 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   let s = scan(text, src, keep, p, probe, raw_input);
   let lines = p.mode == flags.Lines && !p.quiet;
   let path = if (lines && p.json) { jsonl.path_field(name) } else { name };
-  let out = if (lines) { search_any(p, re, s, path, h, written, src, raw_input) } else { summary(p, re, s, name, h, written) };
+  let out = if (lines) { search_any(p, re, s, path, h, written, src, raw_input) } else { summary(p, re, s, name, h, written, src, raw_input) };
   let printed = if (lines) { (buf_len(h) - before) as i64 } else { 0i64 };
   let searched = if (s.binary_consumed >= 0) { s.binary_consumed } else { s.end };
   // A forward search of a mapped file advances past the selected line before
   // the sink can stop. With after-context or inversion it can scan ahead.
-  let sink_stop = lines && (p.stop_on_nonmatch || p.max_count >= 0 && out.stats.lines >= p.max_count);
-  // Passthru, PCRE2 and NUL-delimited searches visit each line individually.
-  let inverted_line_stop = p.invert && p.stop_on_nonmatch && (p.passthru || re.pc.is_some() || s.term == 0);
-  if (src.mapped && !p.multiline && (!p.invert || inverted_line_stop || lines && p.stop_on_nonmatch) && (p.after == 0 || sink_stop || s.check_lines && out.binary_at >= 0) && out.upto < searched) {
+  let sink_stop = p.stop_on_nonmatch || lines && p.max_count >= 0 && out.stats.lines >= p.max_count;
+  if (src.mapped && !p.multiline && (!p.invert || p.stop_on_nonmatch) && (p.after == 0 || sink_stop || s.check_lines && out.binary_at >= 0) && out.upto < searched) {
     searched = out.upto + 1;
   }
   if (src.mapped && lines && p.counts && p.invert && !p.multiline && !p.stop_on_nonmatch && p.max_count >= 0
@@ -2049,7 +2075,7 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   // buffer than the one containing the last selected line.
   let binary_stop = s.known_from >= 0 && out.upto >= s.known_from;
   let buffered_stop = raw_input && !src.mapped && p.counts && !p.multiline && (p.after == 0 || binary_stop || sink_stop)
-    && (!p.invert || !p.stop_on_nonmatch || inverted_line_stop || lines) && out.upto < text.len();
+    && out.upto < text.len();
   let cap = src.cap;
   if (buffered_stop) {
     let fill = fill_to(s.text, out.upto, keep, src, p, probe, raw_input, true);
