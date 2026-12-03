@@ -1456,7 +1456,18 @@ function __json_t_key(s: string, i: i32, own tape: u64[]): (u64[], i32) {
   if (end < 0) {
     return (t, end);
   }
-  let k = __json_ws(s, end);
+  // Check the adjacent colon and the single-whitespace case before a run scan.
+  let b = __json_byte(s, end);
+  if (b == 58) {
+    return (t, end + 1);
+  }
+  if (!__json_is_ws(b)) {
+    return (t, -1 - end);
+  }
+  if (__json_byte(s, end + 1) == 58) {
+    return (t, end + 2);
+  }
+  let k = __scan_set(s, end + 1, JSON_NOT_WS);
   if (__json_byte(s, k) != 58) {
     return (t, -1 - k);
   }
