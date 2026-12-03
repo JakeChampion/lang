@@ -27,6 +27,8 @@ func sdiffCases(t *testing.T) []invocation {
 	w("tabs2", "x\tAb\n\n\tQ\nz\nw\n")
 	w("nonl", "a\nb\nc")
 	w("nonl2", "a\nb\nd")
+	w("long-left", strings.Repeat("x", 65535)+"\n"+strings.Repeat("l", 65536)+"\nend")
+	w("long-right", strings.Repeat("x", 65535)+"\n"+strings.Repeat("r", 65536)+"\ntail")
 	w("crlf", "a\r\nB\r\nc\r\n")
 	w("ws1", "a  b\n\nC\n")
 	w("ws2", "a b\nc\n")
@@ -173,6 +175,7 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 		merge("merge with no newline after the command", "l", nil, "a", "b"),
 		merge("merge with a width and left column", "r\nl\n", nil, "-w", "30", "-l", "a", "b"),
 		merge("merge no newline", "l\nr\n", nil, "nonl", "nonl2"),
+		merge("merge across input buffer boundaries", "r\n", nil, "long-left", "long-right"),
 		merge("merge long option", "2\n", nil, "--ignore-case", "nonl", "nonl2"),
 		{name: "full stdout", args: []string{"a", "b"}, dir: dir, env: env(), stdout: stdoutFull},
 		{name: "full stdout on version", args: []string{"--version"}, dir: dir, env: env(), stdout: stdoutFull},

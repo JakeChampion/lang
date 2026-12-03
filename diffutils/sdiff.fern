@@ -1,3 +1,4 @@
+import "std/io";
 import "std/errno";
 import "std/rand";
 import "../coreutils/lib/gnu";
@@ -205,63 +206,70 @@ function exec_program(cfg: Cfg, argv: string[]): i32 {
 // lines show, and the temporary file of the editor.
 struct Merge { out: usize, merged: Cell[gnu.Stdio], input: Cell[u8[]], at: Cell[i32], eof: Cell[boolean], quiet: Cell[boolean], tmp: Cell[string] }
 
-// A file that the merge reads line by line. The first line that the merge
-// needs reads the file, as the first lf_refill of GNU does.
-struct Lines { source: Option[Reader], unread: Cell[boolean], bytes: Cell[u8[]], pos: Cell[i32] }
+// A line filter over captured diff output or a lazily read input file.
+struct Lines { source: Option[Reader], eof: Cell[boolean], bytes: Cell[u8[]], pos: Cell[i32] }
 
 function lines_of(bytes: u8[]): Lines {
-  return Lines { source: None, unread: cell_new(false), bytes: cell_new(bytes), pos: cell_new(0) };
+  return Lines { source: None, eof: cell_new(true), bytes: cell_new(bytes), pos: cell_new(0) };
 }
 
 function lines_from(r: Reader): Lines {
-  return Lines { source: Some(r), unread: cell_new(true), bytes: cell_new([]), pos: cell_new(0) };
+  return Lines { source: Some(r), eof: cell_new(false), bytes: cell_new([]), pos: cell_new(0) };
 }
 
-function lines_load(m: Merge, f: Lines): void {
+function refill_lines(m: Merge, f: Lines): boolean {
   let Some(r) = f.source else {
-    return;
+    return false;
   };
-  if (!f.unread.get()) {
-    return;
-  }
-  f.unread.set(false);
-  match (diff.read_stream(r, 0i64)) {
+  match (io.read_up_to(r, 65536)) {
     Ok(bytes) => {
+      f.eof.set(bytes.len() < 65536);
+      f.pos.set(0);
       f.bytes.set(bytes);
+      return bytes.len() > 0;
     },
     Err(e) => {
       die(m, "read failed: " + gnu.io_error_text(e));
+      return false;
     }
   }
 }
 
-// The end of `n` lines from the position of a file, or of the file.
-function lines_end(m: Merge, f: Lines, n: i64): i32 {
-  lines_load(m, f);
-  let bytes = f.bytes.get();
-  let p = f.pos.get();
-  let k = n;
-  while (k > 0 && p < bytes.len()) {
-    let nl = __memchr_bytes(bytes, 10, p);
-    p = if (nl < 0) { bytes.len() } else { nl + 1 };
-    k -= 1;
-  }
-  return p;
-}
+enum LineOutput { SkipLines, BufferLines(usize), WriteLines(Cell[gnu.Stdio]) }
 
-// lf_copy: n lines of a file to a buffer.
-function lines_copy(m: Merge, f: Lines, n: i64, h: usize): void {
-  if (n <= 0) {
-    return;
-  }
-  let end = lines_end(m, f, n);
-  buf_push_bytes_range(h, f.bytes.get(), f.pos.get(), end);
-  f.pos.set(end);
-}
-
-function lines_skip(m: Merge, f: Lines, n: i64): void {
-  if (n > 0) {
-    f.pos.set(lines_end(m, f, n));
+// GNU's line filter copies or skips up to n newlines. A line can span
+// multiple 64 KiB buffers, each of which is written before refilling.
+function take_lines(m: Merge, f: Lines, n: i64, output: LineOutput): void {
+  let left = n;
+  while (left > 0) {
+    let bytes = f.bytes.get();
+    let start = f.pos.get();
+    if (start == bytes.len()) {
+      if (f.eof.get() || !refill_lines(m, f)) {
+        return;
+      }
+      continue;
+    }
+    let end = start;
+    while (left > 0 && end < bytes.len()) {
+      let nl = __memchr_bytes(bytes, 10, end);
+      if (nl < 0) {
+        end = bytes.len();
+        break;
+      }
+      end = nl + 1;
+      left -= 1;
+    }
+    match (output) {
+      SkipLines => {},
+      BufferLines(h) => {
+        buf_push_bytes_range(h, bytes, start, end);
+      },
+      WriteLines(stream) => {
+        write_range(m, stream, bytes, start, end);
+      }
+    }
+    f.pos.set(end);
   }
 }
 
@@ -399,13 +407,13 @@ function edit(m: Merge, c: Change): boolean {
     let cmd = read_command(m);
     let c0 = cmd.0;
     if (c0 == 49 || c0 == 108) {
-      write_lines(m, c.left, c.llen, m.merged);
-      lines_skip(m, c.right, c.rlen);
+      take_lines(m, c.left, c.llen, WriteLines(m.merged));
+      take_lines(m, c.right, c.rlen, SkipLines);
       return true;
     }
     if (c0 == 50 || c0 == 114) {
-      write_lines(m, c.right, c.rlen, m.merged);
-      lines_skip(m, c.left, c.llen);
+      take_lines(m, c.right, c.rlen, WriteLines(m.merged));
+      take_lines(m, c.left, c.llen, SkipLines);
       return true;
     }
     if (c0 == 115) {
@@ -437,23 +445,6 @@ function write_range(m: Merge, stream: Cell[gnu.Stdio], bytes: u8[], start: i32,
   }
 }
 
-// GNU's line filter hands fwrite one part per 64 KiB input buffer.
-function write_lines(m: Merge, f: Lines, n: i64, stream: Cell[gnu.Stdio]): void {
-  if (n <= 0) {
-    return;
-  }
-  let end = lines_end(m, f, n);
-  let bytes = f.bytes.get();
-  let at = f.pos.get();
-  while (at < end) {
-    let count = 65536 - at % 65536;
-    let next = if (end - at < count) { end } else { at + count };
-    write_range(m, stream, bytes, at, next);
-    at = next;
-  }
-  f.pos.set(end);
-}
-
 // The 'e' commands: the chosen lines go to a temporary file, the editor of
 // EDITOR changes it, and the file goes to the output.
 function edit_with_editor(m: Merge, c: Change, how: i32): void {
@@ -463,17 +454,17 @@ function edit_with_editor(m: Merge, c: Change, how: i32): void {
     stream.set(stream.get().fwrite(range_header("---", c.lname, c.lline, c.llen)));
   }
   if (how == 100 || how == 49 || how == 98 || how == 108) {
-    write_lines(m, c.left, c.llen, stream);
+    take_lines(m, c.left, c.llen, WriteLines(stream));
   } else {
-    lines_skip(m, c.left, c.llen);
+    take_lines(m, c.left, c.llen, SkipLines);
   }
   if (how == 100 && c.rlen > 0) {
     stream.set(stream.get().fwrite(range_header("+++", c.rname, c.rline, c.rlen)));
   }
   if (how == 100 || how == 50 || how == 98 || how == 114) {
-    write_lines(m, c.right, c.rlen, stream);
+    take_lines(m, c.right, c.rlen, WriteLines(stream));
   } else {
-    lines_skip(m, c.right, c.rlen);
+    take_lines(m, c.right, c.rlen, SkipLines);
   }
   let s = stream.get().fflush();
   if let Some(e) = s.err {
@@ -720,14 +711,14 @@ function interact(m: Merge, cmds: u8[], left: Lines, lname: string, right: Lines
     let lmax = if (a.0 > b.0) { a.0 } else { b.0 };
     if (cmds[start] == b'i') {
       if (m.quiet.get()) {
-        lines_skip(m, diff_lines, lmax);
+        take_lines(m, diff_lines, lmax, SkipLines);
       } else {
-        lines_copy(m, diff_lines, lmax, m.out);
+        take_lines(m, diff_lines, lmax, BufferLines(m.out));
       }
-      write_lines(m, left, a.0, m.merged);
-      lines_skip(m, right, b.0);
+      take_lines(m, left, a.0, WriteLines(m.merged));
+      take_lines(m, right, b.0, SkipLines);
     } else if (cmds[start] == b'c') {
-      lines_copy(m, diff_lines, lmax, m.out);
+      take_lines(m, diff_lines, lmax, BufferLines(m.out));
       let c = Change { left: left, lname: lname, lline: lline, llen: a.0, right: right, rname: rname, rline: rline, rlen: b.0 };
       if (!edit(m, c)) {
         return false;
