@@ -1348,7 +1348,7 @@ function decompress_log(o: flags.Options): void {
   logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, "built glob set; 0 literals, 0 basenames, 12 extensions, 0 prefixes, 0 suffixes, 0 required extensions, 0 regexes");
 }
 
-function context_of(o: flags.Options, paths: string[], one_file: boolean): Ctx {
+function context_of(o: flags.Options, paths: string[], one_file: boolean, pre_globs: ignore.Matcher): Ctx {
   let pattern = if (o.searches()) { flags.pattern(o) } else { "" };
   return Ctx {
     p: search.printer(o, isatty(1), term_color(), one_file, paths.len() == 1 && paths[0] == "-"), pattern: pattern, pcre: false,
@@ -1356,7 +1356,7 @@ function context_of(o: flags.Options, paths: string[], one_file: boolean): Ctx {
     implicit: o.paths.len() == 0, mmap: maps(o, paths),
     binary: o.binary, threads: o.threads, quiet: o.has(flags.QUIET), messages: !o.has(flags.NO_MESSAGES),
     ignore_messages: !o.has(flags.NO_IGNORE_MESSAGES), encoding: o.encoding, decoder: encoding.decoder(o.encoding),
-    pre: o.pre, pre_globs: pre_globs(o), search_zip: o.has(flags.SEARCH_ZIP),
+    pre: o.pre, pre_globs: pre_globs, search_zip: o.has(flags.SEARCH_ZIP),
     line_buffered: o.buffer == 1 || o.buffer == 0 && isatty(1),
   };
 }
@@ -1372,15 +1372,6 @@ function linked(ctx: Ctx, path: string): search.Printer {
     return ctx.p;
   }
   return search.Printer { ...ctx.p, link: hyperlink.encode(real) };
-}
-
-// The globs of --pre-glob, as globs of -g.
-function pre_globs(o: flags.Options): ignore.Matcher {
-  let cwd = fs_paths.current_dir();
-  return match (ignore.overrides(cwd, o.pre_globs, [], false)) {
-    Ok(m) => m,
-    Err(_) => ignore.empty(""),
-  };
 }
 
 // Whether the terminal takes color, as termcolor asks for --color auto: a
@@ -1422,6 +1413,13 @@ function run(options: flags.Options, t0: i64): i32 {
       return 2;
     },
   };
+  let pre_globs = match (ignore.overrides(cfg.overrides.root, o.pre_globs, [], false)) {
+    Ok(m) => m,
+    Err(why) => {
+      report_error(why);
+      return 2;
+    },
+  };
   if (o.mode == flags.TypeList) {
     return list_types(cfg.types, o);
   }
@@ -1431,7 +1429,7 @@ function run(options: flags.Options, t0: i64): i32 {
   if (o.searches() && o.max_count == 0) {
     return 1;
   }
-  let ctx = context_of(o, paths, one_file);
+  let ctx = context_of(o, paths, one_file, pre_globs);
   let items = items_of(ctx, o, with_files(ctx, o, cfg), paths);
   if (!o.searches()) {
     return list_files(ctx, items, o);
