@@ -596,10 +596,19 @@ function shown(argv: string[], printable: [i32]): string {
   return s;
 }
 
+// A command may start only after its trace or prompt has been written.
+function write_trace(own run: Run, text: string): Run {
+  let w = stderr();
+  if let Err(e) = w.write(text) {
+    stop(run, "Failed to write to stderr: " + gnu.io_error_text(e), 1);
+  }
+  return run;
+}
+
 // Asks before a command, on the terminal.
 function confirm(own run: Run, argv: string[]): (boolean, Run) {
-  let w = stderr();
-  w.write(shown(argv, run.printable));
+  let text = shown(argv, run.printable);
+  run = write_trace(run, text);
   let tty = run.tty;
   match (tty) {
     Some(_) => {},
@@ -614,7 +623,7 @@ function confirm(own run: Run, argv: string[]): (boolean, Run) {
       }
     }
   }
-  w.write("?...");
+  run = write_trace(run, "?...");
   let yes = false;
   if let Some(t) = tty {
     yes = cmdline.affirmative(read_tty_line(t));
@@ -839,8 +848,8 @@ function execute(o: Opts, own run0: Run, argv: string[]): Run {
     run = wait_one(run);
   }
   if (o.verbose && !o.interactive) {
-    let w = stderr();
-    w.write(shown(argv, run.printable) + "\n");
+    let text = shown(argv, run.printable) + "\n";
+    run = write_trace(run, text);
   }
   let slot = free_slot(run);
   let envp = run.env;
