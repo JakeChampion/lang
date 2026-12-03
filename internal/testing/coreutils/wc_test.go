@@ -255,6 +255,7 @@ func wcCases(t *testing.T) []invocation {
 		cases = append(cases, invocation{name: c.name, args: c.args, merged: true})
 	}
 	if runtime.GOOS == "linux" {
+		cases = append(cases, invocation{name: "single-byte locale printable columns", args: []string{"-mL"}, stdin: "abc\xa0def\x80\n", env: []string{"LC_ALL=en_US.ISO-8859-1"}})
 		cases = append(cases,
 			invocation{name: "UTF-8 word boundaries", args: []string{"-lwmcL"}, stdin: "a\xa0b\u3000c\u2028d\u2060e\n\xe2\x82", env: []string{"LC_ALL=C.UTF-8"}},
 			invocation{name: "POSIX UTF-8 word boundaries", args: []string{"-w"}, stdin: "a\u2007b\u202fc\u00a0d\u2060e\u3000f", env: []string{"LC_ALL=C.UTF-8", "POSIXLY_CORRECT=1"}},

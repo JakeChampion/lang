@@ -410,11 +410,9 @@ function ctype_table(path: string, base: i64, length: i64, class_offset: i64): u
   return table;
 }
 
-function glibc_ctype_table(class_offset: i64): u8[] {
-  let empty: u8[] = [];
-  if (target_os() != "linux" || !utf8()) {
-    return empty;
-  }
+struct CTypeFile { path: string, base: i64, length: i64, name: string }
+
+function glibc_ctype_file(): Option[CTypeFile] {
   let name = category_name("LC_CTYPE");
   let (dirs, from_env) = glibc_dirs();
   let entries: ArchiveLocale[] = [];
@@ -425,32 +423,84 @@ function glibc_ctype_table(class_offset: i64): u8[] {
   if let None = record {
     name = alias_of(aliases(), name);
     if (!plain_name(name)) {
-      return empty;
+      return None;
     }
     record = archive_record(name, entries);
   }
   if let Some(at) = record {
     let Ok(rd) = open_reader(GLIBC_ARCHIVE) else {
-      return empty;
+      return None;
     };
     let pair = read_at(rd, at + 4i64, 8i64);
     let _ = rd.close();
     if (pair.len() != 8) {
-      return empty;
+      return None;
     }
-    return ctype_table(GLIBC_ARCHIVE, u32_at(pair, 0), u32_at(pair, 4), class_offset);
+    return Some(CTypeFile { path: GLIBC_ARCHIVE, base: u32_at(pair, 0), length: u32_at(pair, 4), name: name });
   }
   for variant in variants(explode(name)) {
     for d in dirs {
       let path = category_file(d + "/" + variant, "LC_CTYPE");
       if (path != "") {
         if let Ok(st) = stat(path) {
-          return ctype_table(path, 0i64, st.size, class_offset);
+          return Some(CTypeFile { path: path, base: 0i64, length: st.size, name: name });
         }
       }
     }
   }
-  return empty;
+  return None;
+}
+
+function glibc_ctype_table(class_offset: i64): u8[] {
+  if (target_os() != "linux" || !utf8()) {
+    return [];
+  }
+  let Some(f) = glibc_ctype_file() else {
+    return [];
+  };
+  return ctype_table(f.path, f.base, f.length, class_offset);
+}
+
+// The high-byte isprint flags of an active single-byte glibc locale.
+// LC_CTYPE item 0 is 384 network-order 16-bit class masks for -128..255.
+// Item 13 is MB_CUR_MAX, which distinguishes byte encodings from multibyte ones.
+pub function glibc_high_prints(): u8[] {
+  let name = category_name("LC_CTYPE");
+  if (target_os() != "linux" || name == "C" || name == "POSIX" || !plain_name(name)) {
+    return [];
+  }
+  let Some(f) = glibc_ctype_file() else {
+    return [];
+  };
+  let parts = explode(f.name);
+  let codeset = category_codeset(f.path, f.base, f.length, "LC_CTYPE");
+  if (codeset == "" || parts.has_codeset && normalize(parts.codeset) != normalize(codeset)) {
+    return [];
+  }
+  let Ok(rd) = open_reader(f.path) else {
+    return [];
+  };
+  let header = read_at(rd, f.base, 68i64);
+  let items = u32_at(header, 4);
+  let masks = u32_at(header, 8);
+  let limit = u32_at(header, 12);
+  let mb = u32_at(header, 60);
+  let next = u32_at(header, 64);
+  let data: u8[] = [];
+  if (items > 14 && masks >= 8i64 + 4i64 * items && masks + 768i64 <= limit && limit <= f.length && mb >= limit && mb + 4i64 <= next && next <= f.length) {
+    if (u32_at(read_at(rd, f.base + mb, 4i64), 0) == 1 && load_glibc(false, true)) {
+      data = read_at(rd, f.base + masks + 512i64, 256i64);
+    }
+  }
+  let _ = rd.close();
+  if (data.len() != 256) {
+    return [];
+  }
+  let flags = __alloc_u8(128);
+  for i in 0..128 {
+    flags = flags.with(i, data[2 * i + 1] & 64u8);
+  }
+  return flags;
 }
 
 pub function glibc_widths(): u8[] {
@@ -649,7 +699,7 @@ function directory_loads_glibc(p: Parts, category: string, dirs: string[]): bool
         if (category == "LC_CTYPE" || utf8_codeset(p.codeset)) {
           return utf8_codeset(actual);
         }
-        return actual != "" && (!p.has_codeset || p.codeset.to_ascii_lower() == actual.to_ascii_lower());
+        return actual != "" && (!p.has_codeset || normalize(p.codeset) == normalize(actual));
       }
     }
     k += 1;
@@ -657,7 +707,7 @@ function directory_loads_glibc(p: Parts, category: string, dirs: string[]): bool
   return false;
 }
 
-function load_glibc(ctype_only: boolean): boolean {
+function load_glibc(ctype_only: boolean, ctype_loaded: boolean = false): boolean {
   let categories = if (ctype_only) { ["LC_CTYPE"] } else { glibc_categories() };
   let (dirs, from_env) = glibc_dirs();
   let archive: ArchiveLocale[] = [];
@@ -667,6 +717,9 @@ function load_glibc(ctype_only: boolean): boolean {
   let entries: Alias[] = [];
   let read_aliases = false;
   for category in categories {
+    if (ctype_loaded && category == "LC_CTYPE") {
+      continue;
+    }
     let name = category_name(category);
     if (name == "C" || name == "POSIX") {
       continue;
