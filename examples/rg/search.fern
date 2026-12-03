@@ -13,6 +13,35 @@ import "./jsonl";
 import "./matcher";
 import "std/clock";
 
+// Serial searches render into the same byte buffer as worker searches. Keep
+// the boundaries of writes that would flush ripgrep's block writer, so a
+// failed flush can leave exactly its pending bytes for the next file.
+pub const BLOCK_CAPACITY: i32 = 8192;
+
+pub struct Block { end: i32, buffered: boolean }
+
+pub struct BlockWrites { end: i32, blocks: Block[] }
+
+pub function record_write(plan: Cell[BlockWrites], start: i32, end: i32): void {
+  if (end < BLOCK_CAPACITY) {
+    return;
+  }
+  let writes = plan.get();
+  let size = end - start;
+  if (end - writes.end <= BLOCK_CAPACITY && size < BLOCK_CAPACITY) {
+    return;
+  }
+  // Release the cell's reference before growing the array.
+  plan.set(BlockWrites { end: 0, blocks: [] });
+  if (start > writes.end) {
+    writes = BlockWrites { end: start, blocks: writes.blocks.append(Block { end: start, buffered: true }) };
+  }
+  if (size >= BLOCK_CAPACITY) {
+    writes = BlockWrites { end: end, blocks: writes.blocks.append(Block { end: end, buffered: false }) };
+  }
+  plan.set(writes);
+}
+
 // How one file is written. `show_name` and `color` are already resolved.
 pub struct Printer {
   mode: flags.Mode,
@@ -619,14 +648,17 @@ function input_term_bytes(p: Printer, s: Scan, end: i32, shown_end: i32, matchin
 // Writes a line with its fields. A selected line has `:` after its fields,
 // and a context line `-`.
 function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, start: i32, end: i32, ln: i32, sep: string): void {
+  let before = buf_len(h);
   if (p.json) {
     jsonl.line(h, json_kind(sep), name, s.text, start, end, if (p.line_number) { Some(ln) } else { None }, json_matches(p, re, s, start, end, sep));
+    record_row(s, before, before, buf_len(h), buf_len(h));
     return;
   }
   if (as_is(p)) {
     if (p.show_name || p.line_number || p.byte_offset) {
       push_prefix(p, h, name, ln, -1, start, sep);
     }
+    let body = buf_len(h);
     if (end < s.text.len() && s.text[end] as i32 == s.term) {
       buf_push_range(h, s.text, start, end + 1);
     } else {
@@ -634,6 +666,7 @@ function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: S
       buf_push_range(h, s.text, w.start, w.end);
       buf_push(h, w.eol);
     }
+    record_row(s, before, body, buf_len(h), buf_len(h));
     return;
   }
   let selected = sep == ":";
@@ -641,23 +674,40 @@ function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: S
   let w = shown(p, s, start, end, matching);
   let line = slice_unchecked(s.text, w.start, w.end);
   if (matching && p.only_matching) {
-    push_only(p, re, h, name, start, line, ln, sep);
+    push_only(p, re, h, name, start, line, ln, sep, s);
     return;
   }
   if (matching && p.vimgrep) {
     push_vimgrep(p, re, h, name, start, line, ln, sep, w.eol, input_term_bytes(p, s, end, w.end, true));
+    record_row(s, before, before, buf_len(h), buf_len(h));
     return;
   }
   let col = if (matching && needs_column(p)) { first_column(re, line) } else { -1 };
   push_prefix(p, h, name, ln, col, start, sep);
+  let body = buf_len(h);
   let exceeded = push_body(p, re, h, line, selected, input_term_bytes(p, s, end, w.end, matching));
+  let term = buf_len(h);
   buf_push(h, if (exceeded) { p.eol } else { w.eol });
+  record_row(s, before, body, term, buf_len(h));
+}
+
+// The formatter writes a prefix, a body, and sometimes a separate terminator.
+function record_row(s: Scan, before: i32, body: i32, term: i32, end: i32): void {
+  if (end >= BLOCK_CAPACITY) {
+    if let Some(plan) = s.block {
+      record_write(plan, before, body);
+      record_write(plan, body, term);
+      if (term < end) {
+        record_write(plan, term, end);
+      }
+    }
+  }
 }
 
 // Each match of a selected line on a line of its own, for -o. With -r, the
 // column and the byte offset count the replacements before the match, as
 // in ripgrep.
-function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, start: i32, line: string, ln: i32, sep: string): void {
+function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, start: i32, line: string, ln: i32, sep: string, s: Scan): void {
   let spans: i32[] = [];
   let at = 0;
   let last = -1;
@@ -667,19 +717,22 @@ function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, star
       return;
     };
     let col = m.start + shift + 1;
+    let before = buf_len(h);
     push_prefix(p, h, name, ln, col, start + m.start + shift, sep);
     // The uncolored printer counts line-wide spans against each match's displayed slice.
     if (p.max_columns > 0 && m.text.len() > p.max_columns && p.preview && !p.match_colored && spans.len() == 0) {
       spans = marked_spans(p, re, line).spans;
     }
-    push_only_text(p, h, m.text, sep == ":", spans);
+    let body = buf_len(h);
+    let term = push_only_text(p, h, m.text, sep == ":", spans);
+    record_row(s, before, body, term, buf_len(h));
     shift += m.text.len() - (m.end - m.start);
     at = m.end;
     last = m.end;
   }
 }
 
-function push_only_text(p: Printer, h: usize, text: string, selected: boolean, spans: i32[]): void {
+function push_only_text(p: Printer, h: usize, text: string, selected: boolean, spans: i32[]): i32 {
   let end = text.len();
   let terminated = end > 0 && text[end - 1] as i32 == p.term;
   let body_end = if (terminated) { cr_stop(p, text, 0, end - 1) } else { end };
@@ -688,7 +741,7 @@ function push_only_text(p: Printer, h: usize, text: string, selected: boolean, s
   if (p.max_columns <= 0 || width <= p.max_columns) {
     if (!p.match_colored && terminated) {
       buf_push_range(h, text, from, end);
-      return;
+      return buf_len(h);
     }
     push_piece(p, h, slice_unchecked(text, from, body_end).to_owned());
   } else if (!p.preview) {
@@ -702,7 +755,9 @@ function push_only_text(p: Printer, h: usize, text: string, selected: boolean, s
     push_piece(p, h, slice_unchecked(text, from, to).to_owned());
     push_remaining(h, beyond);
   }
+  let term = buf_len(h);
   buf_push(h, p.eol);
+  return term;
 }
 
 // --vimgrep: the whole line once for each match, with the column of the
@@ -840,6 +895,7 @@ function advance(c: Cursor, end: i32): Cursor {
 // `offset` is the offset of the first NUL byte, and `quit` says which
 // message ripgrep writes. `term` is the byte that ends a line.
 struct Scan {
+  block: Option[Cell[BlockWrites]],
   text: string,
   end: i32,
   known_from: i32,
@@ -853,7 +909,7 @@ struct Scan {
 }
 
 function plain(text: string, term: i32): Scan {
-  return Scan { text: text, end: text.len(), known_from: -1, known_at_end: false, binary_consumed: -1, check_lines: false, offset: -1, quit: false, term: term };
+  return Scan { block: None, text: text, end: text.len(), known_from: -1, known_at_end: false, binary_consumed: -1, check_lines: false, offset: -1, quit: false, term: term };
 }
 
 // The start of the line `count` lines before the line that ends at `end`,
@@ -1778,7 +1834,7 @@ function push_block_only(p: Printer, re: matcher.Matcher, h: usize, name: string
       let to = if (m.spans[k + 1] < stop) { m.spans[k + 1] } else { stop };
       if (from < to) {
         push_prefix(p, h, name, n, at + 1, lo + at, ":");
-        push_only_text(piece_printer, h, slice_unchecked(m.text, from, to).to_owned(), true, []);
+        let _ = push_only_text(piece_printer, h, slice_unchecked(m.text, from, to).to_owned(), true, []);
       }
       if (m.spans[k + 1] > end) {
         break;
@@ -2041,6 +2097,10 @@ function push_json_end(h: usize, name: string, binary_offset: i32, out: Outcome,
 // how ripgrep reads the file, and `written` says whether an earlier file
 // wrote output.
 pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string, src: Source, h: usize, written: boolean, raw_input: boolean = false): Outcome {
+  return search_with_blocks(p0, re, text, name, src, h, written, raw_input, None);
+}
+
+pub function search_with_blocks(p0: Printer, re: matcher.Matcher, text: string, name: string, src: Source, h: usize, written: boolean, raw_input: boolean, block: Option[Cell[BlockWrites]]): Outcome {
   let t0 = clock.monotonic_nanos();
   let p = if (p0.multiline) { Printer { ...p0, multiline: re.needs_multiline(p0.term as u8) } } else { p0 };
   let before = buf_len(h);
@@ -2048,7 +2108,7 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   // Replaying a buffered boundary must not report a PCRE error from
   // a line after the real search stops (for example with -m1).
   let probe = if (keep > 0 && !src.mapped && re.pc.is_some()) { matcher.Matcher { ...re, error: cell_new("") } } else { re };
-  let s = scan(text, src, keep, p, probe, raw_input);
+  let s = Scan { ...scan(text, src, keep, p, probe, raw_input), block: block };
   let lines = p.mode == flags.Lines && !p.quiet;
   let path = if (lines && p.json) { jsonl.path_field(name) } else { name };
   let out = if (lines) { search_any(p, re, s, path, h, written, src, raw_input) } else { summary(p, re, s, name, h, written, src, raw_input) };

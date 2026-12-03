@@ -415,47 +415,79 @@ function source(ctx: Ctx, it: walk.Item, cap: i32, buffered: boolean, read_ends:
   return search.Source { mapped: mapped, detect: detect, cap: cap, read_ends: read_ends };
 }
 
+// Write the completed blocks. A failed buffered write retains its bytes,
+// while a failed direct write discards the current file's remainder.
+function flush_blocks(h: usize, output: usize, blocks: search.Block[]): Result[void, IoError] {
+  if (blocks.len() == 0) {
+    return Ok(());
+  }
+  let text = raw(buf_take_bytes(h));
+  let start = 0;
+  for block in blocks {
+    let end = block.end;
+    if let Err(e) = stdout_chunk(output, slice_unchecked(text, start, end)) {
+      if (block.buffered && errno.of(e) != errno.EBADF) {
+        buf_push_range(h, text, start, end);
+      }
+      return Err(e);
+    }
+    start = end;
+  }
+  buf_push_range(h, text, start, text.len());
+  return Ok(());
+}
+
 // Searches the files of `items` in order, and writes their output to `h`.
 // A message of the walk goes to the standard error at its place.
-function search_items(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usize): Part {
+function search_items(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usize, output: usize): Part {
   let r = empty_part();
   let written = false;
   let cap = search.BUFFER;
+  let block: Option[Cell[search.BlockWrites]] = if (ctx.line_buffered) { None } else { Some(cell_new(search.BlockWrites { end: 0, blocks: [] })) };
   for it in items {
     if (it.path == "") {
       r = noted(ctx, r, it);
       continue;
     }
     r = Part { ...r, searched: true };
-    let f = search_file(ctx, re, it, cap, h, written);
+    let before = buf_len(h);
+    let f = search_file(ctx, re, it, cap, h, written, block);
     for e in f.errors {
       r = note(ctx, r, e, true);
     }
     let size = buf_len(h);
-    if (ctx.line_buffered && size > 0) {
+    let wrote: Result[void, IoError] = Ok(());
+    if let Some(plan) = block {
+      if (size >= search.BLOCK_CAPACITY) {
+        let last = plan.get().end;
+        if (size - last > search.BLOCK_CAPACITY) {
+          search.record_write(plan, if (last > before) { last } else { before }, size);
+        }
+        wrote = flush_blocks(h, output, plan.get().blocks);
+        plan.set(search.BlockWrites { end: 0, blocks: [] });
+      }
+    } else if (size > 0) {
       let text = raw(buf_take_bytes(h));
       let end = if (size < 1024) { text.last_index_of("\n").unwrap_or(-1) + 1 } else { size };
-      if let Err(e) = stdout().write(slice_unchecked(text, 0, end)) {
-        let n = errno.of(e);
-        if (n == errno.EPIPE) {
-          break;
-        }
-        if (n != errno.EBADF) {
-          r = note(ctx, r, display_name(ctx, it.path) + ": " + errno.text(n) + " (os error " + n.to_string() + ")", true);
-          continue;
-        }
+      wrote = stdout().write(slice_unchecked(text, 0, end));
+      if (wrote.is_ok()) {
+        buf_push_range(h, text, end, size);
       }
-      buf_push_range(h, text, end, size);
+    }
+    if let Err(e) = wrote {
+      let n = errno.of(e);
+      if (n == errno.EPIPE) {
+        break;
+      }
+      if (n != errno.EBADF) {
+        r = note(ctx, r, display_name(ctx, it.path) + ": " + errno.text(n) + " (os error " + n.to_string() + ")", true);
+        continue;
+      }
     }
     if let Some(out) = f.out {
       written = out.written;
       cap = out.cap;
       r = Part { ...r, matched: r.matched || out.matched, totals: tally(ctx, r.totals, out, f.nanos) };
-    }
-    if (!ctx.line_buffered && size >= FLUSH_BYTES) {
-      if let Err(_) = stdout().write_bytes(buf_take_bytes(h)) {
-        return Part { ...r, failed: true };
-      }
     }
     if (r.matched && ctx.quiet && !ctx.p.counts) {
       break;
@@ -477,7 +509,7 @@ struct Searched { out: Option[search.Outcome], nanos: i64, errors: string[] }
 struct Haystack { text: string, prefix: string, late: string, piped: boolean, log: string, read_ends: i32[] }
 
 // Searches the file of `it`, and writes its output to `h`.
-function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: usize, written: boolean): Searched {
+function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: usize, written: boolean, block: Option[Cell[search.BlockWrites]]): Searched {
   let name = display_name(ctx, it.path);
   let none: string[] = [];
   let hay = match (haystack(ctx, it.path, name)) {
@@ -493,7 +525,7 @@ function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: 
   let t0 = clock.monotonic_nanos();
   let (text, decoded) = encoding.decode(hay.text, ctx.encoding, ctx.decoder);
   file_logs(ctx, re, it.path, it.explicit, hay, decoded);
-  let out = search.search(linked(ctx, it.path), re, text, name, source(ctx, it, cap, decoded || hay.piped, if (decoded) { [] } else { hay.read_ends }), h, written, !decoded && !hay.piped);
+  let out = search.search_with_blocks(linked(ctx, it.path), re, text, name, source(ctx, it, cap, decoded || hay.piped, if (decoded) { [] } else { hay.read_ends }), h, written, !decoded && !hay.piped, block);
   if (out.binary_at >= 0) {
     binary_log(ctx, name, out.binary_at);
   }
@@ -696,7 +728,7 @@ function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: u
   let cap = search.BUFFER;
   for it in items {
     r = Part { ...r, searched: true };
-    let f = search_file(ctx, re, it, cap, h, false);
+    let f = search_file(ctx, re, it, cap, h, false, None);
     if (f.errors.len() > 0) {
       r = Part { ...r, errors: r.errors.concat(f.errors), failed: true };
     }
@@ -770,9 +802,9 @@ function search_parallel(ctx: Ctx, items: walk.Item[], threads: i32): Part {
   return r;
 }
 
-// The worker printer writes whole files to line-buffered stdout. Its
+// Rust stdout is line buffered below both the serial and worker printers. Its
 // trailing partial line survives between files, even when a flush fails.
-function worker_chunk(h: usize, text: string): Result[void, IoError] {
+function stdout_chunk(h: usize, text: string): Result[void, IoError] {
   let at = text.last_index_of("\n").unwrap_or(-1) + 1;
   if (buf_len(h) > 0 && (at > 0 || buf_len(h) + text.len() > 1024)) {
     let prior = buf_take_bytes(h);
@@ -801,9 +833,9 @@ function merge(ctx: Ctx, r0: Part, part: Part, h: usize): Part {
   }
   let sep = search.file_separator(ctx.p, true);
   for file in part.files {
-    let result = if (r.printed && sep != "") { worker_chunk(h, sep) } else { Ok(()) };
+    let result = if (r.printed && sep != "") { stdout_chunk(h, sep) } else { Ok(()) };
     if (result.is_ok()) {
-      result = worker_chunk(h, file.text);
+      result = stdout_chunk(h, file.text);
     }
     if let Err(e) = result {
       let n = errno.of(e);
@@ -1442,8 +1474,11 @@ function search_serial(ctx: Ctx, re: matcher.Matcher, items: walk.Item[]): Part 
   if (target_os() != "wasi") {
     signal.ignore(signal.SIGPIPE);
   }
-  let r = search_items(ctx, re, items, h);
-  let _ = stdout().write_bytes(buf_take_bytes(h));
+  let output = buf_new(1024);
+  let r = search_items(ctx, re, items, h, output);
+  let _ = stdout_chunk(output, raw(buf_take_bytes(h)));
+  let _ = stdout().write_bytes(buf_take_bytes(output));
+  buf_free(output);
   buf_free(h);
   return r;
 }

@@ -930,12 +930,21 @@ func TestSelfHostExampleRgAgainstRipgrep(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer out.Close()
+				many := filepath.Join(t.TempDir(), "many")
+				wide := filepath.Join(t.TempDir(), "wide")
+				for path, data := range map[string]string{many: strings.Repeat("foo\n", 3000), wide: "foo" + strings.Repeat("x", 16384) + "\n"} {
+					if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
 				for _, args := range [][]string{
 					{"--files", "-j1", "--line-buffered", "."},
 					{"--files", "-j1", "--line-buffered", "--null", "."},
 					{"--files", "-j1", "--block-buffered", "."},
 					{"-j1", "--line-buffered", "foo", "a.txt", "a.txt", "missing"},
 					{"-j1", "--block-buffered", "foo", "a.txt"},
+					{"-j1", "--block-buffered", "foo", many, many, "missing"},
+					{"-j1", "--block-buffered", "foo", wide, "a.txt", "missing"},
 					{"-j2", "--block-buffered", "foo", "a.txt", "a.txt"},
 					{"-j2", "--no-messages", "foo", "a.txt", "a.txt"},
 					{"--type-list", "--line-buffered"},
