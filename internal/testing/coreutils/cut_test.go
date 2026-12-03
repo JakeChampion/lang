@@ -1,10 +1,14 @@
 package coreutils
 
 import (
+	"context"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func cutFile(t *testing.T, dir, name, content string) string {
@@ -244,6 +248,7 @@ func cutCases(t *testing.T) []invocation {
 
 		{name: "stdin larger than one read block", args: []string{"-b", "1-3"}, stdin: strings.Repeat("abcdef\n", 20000)},
 		{name: "fields across read blocks", args: []string{"-d:", "-f2"}, stdin: strings.Repeat("alpha:beta:gamma\n", 8000)},
+		{name: "ranges crossing reads", args: []string{"-b2-4,65535-65539,131071-", "--output-delimiter=::"}, stdin: strings.Repeat("x", 131075)},
 		{name: "a line longer than one read block", args: []string{"-d:", "-f2"}, stdin: strings.Repeat("x", 70000) + ":tail\n"},
 		{name: "a field longer than one read block", args: []string{"-d:", "-f1"}, stdin: strings.Repeat("y", 70000) + ":tail\n"},
 	}
@@ -258,4 +263,39 @@ func TestCutHelpVersion(t *testing.T) {
 	requireHelp(t, "cut", []string{"--he"}, 0)
 	requireVersion(t, "cut", []string{"--version"}, 0)
 	requireVersion(t, "cut", []string{"--vers"}, 0)
+}
+
+func TestCutBytesStreamsBeforeEOF(t *testing.T) {
+	argv := crossArgv(fernBin(t, "cut"), "-b1-")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	prefix := strings.Repeat("x", 131072)
+	wrote := make(chan error, 1)
+	go func() { _, err := io.WriteString(in, prefix); wrote <- err }()
+	got := make([]byte, len(prefix))
+	_, readErr := io.ReadFull(out, got)
+	in.Close()
+	tail, tailErr := io.ReadAll(out)
+	waitErr := cmd.Wait()
+	if err := <-wrote; err != nil {
+		t.Fatal(err)
+	}
+	if readErr != nil || tailErr != nil || waitErr != nil {
+		t.Fatalf("reading unterminated record: %v, tail: %v, wait: %v", readErr, tailErr, waitErr)
+	}
+	if string(got) != prefix || string(tail) != "\n" {
+		t.Fatal("selected bytes or final delimiter changed")
+	}
 }
