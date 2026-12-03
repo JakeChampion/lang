@@ -461,42 +461,125 @@ function ctype_codeset(f: CategoryFile): string {
   return if (parts.has_codeset && normalize(parts.codeset) != normalize(code)) { "" } else { code };
 }
 
-// Decimal point from LC_NUMERIC after setlocale(LC_ALL, "").
-pub function decimal_point(): string {
-  let name = category_name("LC_NUMERIC");
-  if (name == "C" || name == "POSIX") {
-    return ".";
+pub struct Numeric { point: string, separator: string, groups: string }
+
+pub function plain_numeric(): Numeric {
+  return Numeric { point: ".", separator: "", groups: "" };
+}
+
+function darwin_groups(spec: string): string {
+  let sizes: u8[] = [];
+  for field in spec.split(";") {
+    if (field == "-1") {
+      sizes = sizes.append(127u8);
+      break;
+    }
+    if (field.len() == 0 || field.len() > 2 || !field.is_ascii_digits()) {
+      return "";
+    }
+    let n = field[0] - b'0';
+    if (field.len() == 2) {
+      n = 10u8 * n + field[1] - b'0';
+    }
+    if (n == 0u8) {
+      break;
+    }
+    sizes = sizes.append(n);
   }
-  if (target_os() == "darwin" && load_darwin(false)) {
-    let need = darwin_need(name, "LC_NUMERIC");
+  return unsafe { string_from_bytes_unchecked(sizes) };
+}
+
+function darwin_numeric(name: string, grouping: boolean): Numeric {
+  let need = darwin_need(name, "LC_NUMERIC");
+  if (need.file != "" && load_darwin(false)) {
     for dir in darwin_dirs(env("PATH_LOCALE")) {
       if let Ok(bytes) = read_file_bytes(dir + "/" + need.file) {
-        let end = __memchr_bytes(bytes, 10, 0);
-        if (end > 0) {
-          return unsafe { string_from_bytes_range_unchecked(bytes, 0, end) };
+        let fields = unsafe { string_from_bytes_unchecked(bytes) }.split("\n");
+        if (fields.len() >= 3) {
+          return Numeric { point: if (fields[0] == "") { "." } else { fields[0] }, separator: if (grouping) { fields[1] } else { "" }, groups: if (grouping) { darwin_groups(fields[2]) } else { "" } };
         }
         break;
       }
     }
   }
+  return plain_numeric();
+}
+
+// LC_NUMERIC after setlocale(LC_ALL, ""). The groups describe successive
+// widths from the right. The last width repeats unless CHAR_MAX ends them.
+pub function numeric(grouping: boolean): Numeric {
+  let name = category_name("LC_NUMERIC");
+  if (name == "C" || name == "POSIX") {
+    return plain_numeric();
+  }
+  if (target_os() == "darwin") {
+    return darwin_numeric(name, grouping);
+  }
   if (target_os() == "linux" && plain_name(name) && load_glibc(false, true)) {
     let ctype = category_name("LC_CTYPE");
     if (ctype != "C" && ctype != "POSIX") {
       let Some(f) = glibc_category_file("LC_CTYPE", 0) else {
-        return ".";
+        return plain_numeric();
       };
       if (ctype_codeset(f) == "") {
-        return ".";
+        return plain_numeric();
       }
     }
     if let Some(f) = glibc_category_file("LC_NUMERIC", 1) {
-      let point = category_string(f.path, f.base, f.length, 0x20031114i64, 0);
+      let magic = 0x20031114i64;
+      let point = category_string(f.path, f.base, f.length, magic, 0);
       if (point != "") {
-        return point;
+        return Numeric { point: point, separator: if (grouping) { category_string(f.path, f.base, f.length, magic, 1) } else { "" }, groups: if (grouping) { category_string(f.path, f.base, f.length, magic, 2) } else { "" } };
       }
     }
   }
-  return ".";
+  return plain_numeric();
+}
+
+pub function decimal_point(): string {
+  return numeric(false).point;
+}
+
+// Insert separators in the integer part and report how many were inserted.
+pub function grouped(text: string, n: Numeric): (string, i32) {
+  if (n.groups.len() == 0) {
+    return (text, 0);
+  }
+  let start = if (text.starts_with("-") || text.starts_with("+")) { 1 } else { 0 };
+  let end = start;
+  while (end < text.len() && text[end] >= b'0' && text[end] <= b'9') {
+    end += 1;
+  }
+  let cuts: i32[] = [];
+  let i = 0;
+  let at = end;
+  while (at > start) {
+    let width = n.groups[i] as i32;
+    if (width == 0 || width >= 127 || at - start <= width) {
+      break;
+    }
+    at -= width;
+    cuts = cuts.append(at);
+    if (i + 1 < n.groups.len()) {
+      i += 1;
+    }
+  }
+  if (cuts.len() == 0 || n.separator == "") {
+    return (text, cuts.len());
+  }
+  let out = buf_new(text.len() + cuts.len() * n.separator.len());
+  let prev = 0;
+  let k = cuts.len();
+  while (k > 0) {
+    k -= 1;
+    buf_push_range(out, text, prev, cuts[k]);
+    buf_push(out, n.separator);
+    prev = cuts[k];
+  }
+  buf_push_range(out, text, prev, text.len());
+  let bytes = buf_take_bytes(out);
+  buf_free(out);
+  return (unsafe { string_from_bytes_unchecked(bytes) }, cuts.len());
 }
 
 function glibc_ctype_table(class_offset: i64): u8[] {

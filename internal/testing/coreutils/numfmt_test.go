@@ -39,6 +39,8 @@ func numfmtCases(t *testing.T) []invocation {
 		{name: "lone dash", args: []string{"-"}},
 		{name: "locale diagnostic in malformed number", args: []string{"--invalid=warn"}, stdin: "é\xff’\n", env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "numeric locale decimal input and output", args: []string{"--format=%08.2f", "--invalid=warn", "1,5", "2", ",25"}, env: []string{"LC_ALL=", "LC_NUMERIC=de_DE.UTF-8", "LANG=C"}},
+		{name: "locale grouping", args: []string{"--grouping", "--", "123456789", "-123456789"}, env: []string{"LC_ALL=", "LC_NUMERIC=ta_IN", "LANG=C"}},
+		{name: "locale grouping with zero padding", args: []string{"--format=%'015.2f", "1234567"}, env: []string{"LC_ALL=", "LC_NUMERIC=fr_FR.UTF-8", "LC_CTYPE=fr_FR.UTF-8", "LANG=C"}},
 		{name: "leading repeated decimal point", args: []string{"--invalid=warn", "..1"}},
 		{name: "empty operand", args: []string{""}},
 		{name: "non UTF-8 operand", args: []string{"\xff"}},
