@@ -173,25 +173,28 @@ struct HashArgs { path: Option[string], no_filters: boolean, write: boolean, std
 function hash_input_option(arg: string): Result[string, i32] {
   let end = arg.index_of("=").unwrap_or(arg.len());
   let name = objects.part(arg, 0, end);
-  let prefix = if (name.starts_with("--no-")) { "--no-" } else { "--" };
-  let word = objects.part(name, prefix.len(), end);
-  if (word != "") {
-    if ("stdin".starts_with(word) && word != "stdin") {
-      eprint("error: ambiguous option: " + switch_text(objects.part(arg, 2, arg.len())) + " (could be " + prefix + "stdin or " + prefix + "stdin-paths)");
-      eprint(HASH_USAGE);
-      return Err(129);
-    }
-    if ("filters".starts_with(word) || prefix == "--no-" && word.starts_with("no-") && "no-filters".starts_with(word)) {
-      let name = if (prefix == "--no-" && !word.starts_with("no-")) { "--no-filters" } else { "--filters" };
-      return Ok(name + objects.part(arg, end, arg.len()));
-    }
-    for option in ["stdin", "stdin-paths", "literally", "path"] {
-      if (option.starts_with(word)) {
-        return Ok(prefix + option + objects.part(arg, end, arg.len()));
-      }
-    }
+  if (arg == "--" || arg == "--end-of-options" || arg == "--help" || arg == "--help-all") {
+    return Ok(arg);
   }
-  return Ok(arg);
+  let names = ["--stdin", "--stdin-paths", "--no-filters", "--literally", "--path"];
+  if (name.starts_with("--no-") || (name == "--n" || name == "--no") && end == arg.len()) {
+    names = ["--no-stdin", "--no-stdin-paths", "--no-filters", "--no-literally", "--no-path"];
+    if (arg == "--no-") {
+      names = names.append("--no-path");
+    } else if (name.starts_with("--no-no-")) {
+      names = ["--no-no-filters"];
+    }
+  } else if (name.starts_with("--f")) {
+    names = ["--filters"];
+  } else if ((name == "--n" || name == "--no") && end < arg.len()) {
+    names = [];
+  }
+  let option = match (resolve_long_option(name, arg, names, HASH_USAGE)) {
+    Ok(found) => found,
+    Err(status) => { return Err(status); },
+  };
+  let canonical = if (option == "--no-no-filters") { "--filters" } else { option };
+  return Ok(canonical + objects.part(arg, end, arg.len()));
 }
 
 function hash_args(argv: string[]): Result[HashArgs, i32] {
