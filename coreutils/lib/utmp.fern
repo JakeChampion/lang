@@ -1,6 +1,7 @@
 import "std/string";
 import "std/array";
 import "./tty";
+import "./utmp_abi";
 
 pub function empty_type(): i32 {
   return 0;
@@ -68,7 +69,11 @@ pub function record_bytes(): i32 {
 
 function sec_at(bs: u8[], off: i32): i64 {
   if (time64_compat32()) {
-    return i32_at(bs, off + 340) as i64;
+    let seconds = i32_at(bs, off + 340);
+    if (utmp_abi.X86_64_UNSIGNED_SECONDS) {
+      return (seconds as u32) as i64;
+    }
+    return seconds as i64;
   }
   return i64_at(bs, off + 344);
 }
