@@ -2059,6 +2059,13 @@ function rev_parse(argv: string[]): i32 {
         }
       } else if (x == "--show-ref-format") {
         put_line(r.config.get("extensions.refstorage").unwrap_or("files"));
+      } else if (x == "--output-object-format") {
+        return fatal("no object format specified");
+      } else if (x.starts_with("--output-object-format=")) {
+        let format = objects.part(x, "--output-object-format=".len(), x.len());
+        if (format != "storage" && format != objects.format_name(r.width)) {
+          return fatal("unsupported object format: " + format);
+        }
       } else if (x == "--show-object-format" || x.starts_with("--show-object-format=")) {
         let mode = if (x == "--show-object-format") { "storage" } else { objects.part(x, "--show-object-format=".len(), x.len()) };
         if (mode == "compat") {

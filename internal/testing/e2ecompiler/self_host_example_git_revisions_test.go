@@ -151,6 +151,8 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 		"rev-parse HEAD~1^-", "rev-parse HEAD~1^-1", "rev-parse HEAD~1^-2", "rev-parse HEAD~1^-3", "rev-parse HEAD^!x",
 		"rev-parse ..side", "rev-parse side..", "rev-parse ..", "rev-parse ...", "rev-parse HEAD..HEAD^{tree}", "rev-parse HEAD...HEAD^{tree}",
 		"rev-parse --show-object-format", "rev-parse --show-object-format=storage --show-object-format=input --show-object-format=output",
+		"rev-parse --output-object-format=storage HEAD", "rev-parse --verify --output-object-format=sha1 HEAD",
+		"rev-parse --short --output-object-format=sha256 HEAD", "rev-parse HEAD --output-object-format=bad", "rev-parse --output-object-format HEAD",
 		"rev-parse --show-object-format=bad", "rev-parse --show-object-format=", "rev-parse --verify --show-object-format HEAD",
 		"rev-parse --short HEAD~1..side", "rev-parse --short HEAD", "rev-parse --verify HEAD~1..side", "rev-parse --verify -q nosuch",
 		"rev-parse --verify --end-of-options HEAD", "rev-parse --end-of-options --short", "rev-parse --end-of-options -- HEAD",
