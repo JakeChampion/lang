@@ -719,6 +719,20 @@ function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, star
     let Some(m) = next_hit(p, re, line, at, last) else {
       return;
     };
+    if (start + m.start == s.text.len()) {
+      if (last < 0) {
+        // The search selected this record, but there is no printable match.
+        // ripgrep falls back to printing the record without a match column.
+        let before = buf_len(h);
+        push_prefix(p, h, name, ln, -1, start, sep);
+        let body = buf_len(h);
+        let _ = push_marked_line(p, h, Marked { text: line, spans: [] }, sep == ":", false, 0);
+        let term = buf_len(h);
+        buf_push(h, p.eol);
+        record_row(s, before, body, term, buf_len(h));
+      }
+      return;
+    }
     let col = m.start + shift + 1;
     let before = buf_len(h);
     push_prefix(p, h, name, ln, col, start + m.start + shift, sep);
@@ -1369,7 +1383,7 @@ function line_matches(p: Printer, re: matcher.Matcher, s: Scan, start: i32, end:
     return 0;
   }
   let line = slice_unchecked(s.text, start, body_end(match_crlf(p, re), s.text, start, end));
-  return count_matches(re, line, if (p.json) { s.text.len() - start } else { 2147483647 });
+  return count_matches(re, line, s.text.len() - start);
 }
 
 // A selected line past -m: the sink of ripgrep writes it as a match in the
