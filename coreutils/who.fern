@@ -409,7 +409,7 @@ function scan(options: Mode, path: string): string {
   let entries = utmp.read_all(path);
   let i = 0;
   while (i < entries.len()) {
-    if (!m.mine || entries[i].line == only) {
+    if (!m.mine || entries[i].line.ends_with(only)) {
       out += print_entry(c, entries[i]);
     }
     if (entries[i].kind == utmp.boot_time()) {

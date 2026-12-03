@@ -224,10 +224,14 @@ pub function read_logins(path: string): Entry[] {
 }
 
 pub function device_path(line: string): string {
-  if (line.len() > 0 && line[0] as i32 == 47) {
-    return line;
+  let device = line;
+  if let Some(space) = line.index_of(" ") {
+    device = slice_unchecked(line, space + 1, line.len()) + "";
   }
-  return "/dev/" + line;
+  if (device.len() == 0 || device[0] as i32 == 47) {
+    return device;
+  }
+  return "/dev/" + device;
 }
 
 pub struct Line { present: boolean, writable: boolean, atime: i64 }
