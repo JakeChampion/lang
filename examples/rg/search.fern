@@ -347,7 +347,7 @@ function next_hit(p: Printer, re: matcher.Matcher, line: string, from: i32, last
 }
 
 @inline
-function count_matches(re: matcher.Matcher, line: string): i32 {
+function count_matches(re: matcher.Matcher, line: string, limit: i32 = 2147483647): i32 {
   let count = 0;
   let at = 0;
   let last = -1;
@@ -355,6 +355,9 @@ function count_matches(re: matcher.Matcher, line: string): i32 {
     let Some(m) = next_match(re, line, at, last) else {
       return count;
     };
+    if (m.start >= limit) {
+      return count;
+    }
     count += 1;
     at = m.end;
     last = m.end;
@@ -795,6 +798,11 @@ function json_matches(p: Printer, re: matcher.Matcher, s: Scan, start: i32, end:
     let Some(m) = next_match(re, line, at, last) else {
       return out;
     };
+    // The JSON printer reports matches starting inside the input record,
+    // including its terminator when present.
+    if (start + m.start == s.text.len()) {
+      return out;
+    }
     out = out.append(m.start).append(m.end);
     at = m.end;
     last = m.end;
@@ -1360,7 +1368,8 @@ function line_matches(p: Printer, re: matcher.Matcher, s: Scan, start: i32, end:
   if (!p.counts || p.invert) {
     return 0;
   }
-  return count_matches(re, slice_unchecked(s.text, start, body_end(match_crlf(p, re), s.text, start, end)));
+  let line = slice_unchecked(s.text, start, body_end(match_crlf(p, re), s.text, start, end));
+  return count_matches(re, line, if (p.json) { s.text.len() - start } else { 2147483647 });
 }
 
 // A selected line past -m: the sink of ripgrep writes it as a match in the
