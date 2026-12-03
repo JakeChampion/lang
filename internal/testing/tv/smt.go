@@ -354,7 +354,14 @@ func Encode(p Pair) (string, error) {
 		}
 	}
 	// Run the bit-vector preprocessing for each query, even inside Prove's push/pop batch.
-	fmt.Fprintf(&q, "(assert (not (and true %s)))\n(check-sat-using qfbv)\n", strings.Join(eqs, " "))
+	fmt.Fprintf(&q, "(assert (not (and true %s)))\n", strings.Join(eqs, " "))
+	if e.symbolicDivisor {
+		// Congruence can prove matching divisions without expanding their bit circuits.
+		// Fall back to the original goal when simplification alone cannot decide it.
+		q.WriteString("(check-sat-using (or-else (then simplify euf-completion simplify fail-if-undecided) qfbv))\n")
+	} else {
+		q.WriteString("(check-sat-using qfbv)\n")
+	}
 	return q.String(), nil
 }
 

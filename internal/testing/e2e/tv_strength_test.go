@@ -42,6 +42,11 @@ func TestDifferential_TranslationValidationStrengthSeed206021(t *testing.T) {
 	proveStrengthSeeds(t, []uint64{206021})
 }
 
+// The two sides share a signed division with a symbolic divisor.
+func TestDifferential_TranslationValidationStrengthSeed207460(t *testing.T) {
+	proveStrengthSeeds(t, []uint64{207460})
+}
+
 func proveStrengthSeeds(t *testing.T, seeds []uint64) {
 	t.Helper()
 	z3 := tv.Z3(t)
