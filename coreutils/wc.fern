@@ -4,6 +4,7 @@ import "std/array";
 import "std/i64";
 import "std/io_buffered";
 import "std/io";
+import "std/mitigations";
 import "std/utf8";
 import "./lib/gnu";
 import "./lib/locale";
@@ -472,20 +473,45 @@ function job_label(job: Job): string {
   return gnu.quotef(job.path);
 }
 
+// A page-aligned size can be a sysfs size hint. Linux AArch64 supports
+// 4, 16 and 64 KiB pages; only ambiguous sizes need the auxiliary vector.
+function page_aligned(size: i64): boolean {
+  if (size % 4096i64 != 0) {
+    return false;
+  }
+  if (target_arch() != "arm64" || size % 65536i64 == 0) {
+    return true;
+  }
+  if (target_os() == "darwin") {
+    return size % 16384i64 == 0;
+  }
+  if let Ok(auxv) = read_file_bytes("/proc/self/auxv") {
+    if let Some(page) = mitigations.auxv_value(auxv, 6i64) {
+      if (page > 0) {
+        return size % page == 0;
+      }
+    }
+  }
+  return true;
+}
+
 function count_bytes(r: Reader, show: Show): (Counts, Option[IoError]) {
   let skipped = 0i64;
   if let Ok(st) = r.stat() {
     if (st.is_file && st.size > 0i64) {
       if let Ok(start) = r.seek(0i64, 1) {
-        // procfs can report zero and sysfs a whole page for a short file.
-        // Every native target's page size is a multiple of 4096.
-        let exact = st.size % 4096i64 != 0i64;
-        let target = if (exact) { st.size } else if (st.blksize > 0i64) { st.size - st.blksize } else { 0i64 };
-        if (target > start && r.seek(target, 0).is_ok()) {
-          skipped = target - start;
+        let exact = !page_aligned(st.size);
+        let block = if (st.blksize > 0i64) { st.blksize } else { 512i64 };
+        let step = block + 1i64;
+        let hint = st.size - st.size % step;
+        // For a size hint GNU seeks relative to the current position, but
+        // credits only the distance from the starting offset to the hint.
+        let distance = if (exact) { st.size - start } else { hint };
+        if (distance > 0 && (exact || hint > start) && r.seek(distance, 1).is_ok()) {
           if (exact) {
-            return (Counts { ...zero_counts(), bytes: skipped }, None);
+            return (Counts { ...zero_counts(), bytes: distance }, None);
           }
+          skipped = hint - start;
         }
       }
     }
@@ -520,7 +546,7 @@ function count_job(job: Job, show: Show, o: io_buffered.BufWriter, stdin_names: 
       }
     }
   }
-  let res = if (job.path != "-" && show.bytes && !show.lines && !show.words && !show.chars && !show.maxlen) { count_bytes(r, show) } else { count_stream(r, show) };
+  let res = if (show.bytes && !show.lines && !show.words && !show.chars && !show.maxlen) { count_bytes(r, show) } else { count_stream(r, show) };
   if (job.path != "-") {
     r.close();
   }
