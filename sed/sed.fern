@@ -1,4 +1,5 @@
 import "std/string";
+import "core/map";
 import "std/rand";
 import "../coreutils/lib/gnu";
 import "../coreutils/lib/bre";
@@ -208,7 +209,7 @@ struct Loc { is_file: boolean, fname: string, line: i32, expr: i32 }
 
 struct WFile { name: string, w: Writer, kind: i32 }
 
-struct Comp { o: Opts, src: u8[], pos: i32, ch: i32, loc: Loc, nexpr: i32, first: boolean, cmds: Cmd[], rxs: Rx[], subs: Sub[], wfiles: WFile[], rnames: string[], blocks: i32[], block_locs: Loc[], labels: string[], label_at: i32[], pending: i32, pend: u8[], quiet: boolean }
+struct Comp { o: Opts, src: u8[], pos: i32, ch: i32, loc: Loc, nexpr: i32, first: boolean, cmds: Cmd[], rxs: Rx[], subs: Sub[], wfiles: WFile[], rnames: string[], blocks: i32[], block_locs: Loc[], pending: i32, pend: u8[], quiet: boolean }
 
 // ---------------------------------------------------------------------------
 // Messages
@@ -257,7 +258,7 @@ function bad_command(c: Comp, ch: i32): void {
 
 function comp_new(o: Opts): Comp {
   let loc = Loc { is_file: false, fname: "", line: 0, expr: 0 };
-  return Comp { o: o, src: [], pos: 0, ch: EOF, loc: loc, nexpr: 0, first: true, cmds: [], rxs: [], subs: [], wfiles: [], rnames: [], blocks: [], block_locs: [], labels: [], label_at: [], pending: -1, pend: [], quiet: false };
+  return Comp { o: o, src: [], pos: 0, ch: EOF, loc: loc, nexpr: 0, first: true, cmds: [], rxs: [], subs: [], wfiles: [], rnames: [], blocks: [], block_locs: [], pending: -1, pend: [], quiet: false };
 }
 
 function inchar(c: Comp): Comp {
@@ -990,7 +991,6 @@ function compile_label(c0: Comp, cmd: Cmd): Comp {
   if (lr.1.len() == 0) {
     bad_prog(c, "\":\" lacks a label");
   }
-  c = Comp { ...c, labels: c.labels.append(lr.1), label_at: c.label_at.append(c.cmds.len()) };
   return push_cmd(c, Cmd { ...cmd, name: lr.1 });
 }
 
@@ -1501,14 +1501,24 @@ function finish_program(c0: Comp): Prog {
   }
   let cmds = c.cmds;
   let needs_translation = false;
-  for k in 0..cmds.len() {
+  let labels: Map[string, i32] = Map {};
+  for i in 0..cmds.len() {
+    if (cmds[i].op == b':') { labels = labels.insert(cmds[i].name, i); }
+    needs_translation = needs_translation || cmds[i].op == b'y';
+  }
+  // GNU resolves the most recently compiled jump first.
+  let k = cmds.len();
+  while (k > 0) {
+    k -= 1;
     let op = cmds[k].op;
-    needs_translation = needs_translation || op == b'y';
     if (op == b'b' || op == b't' || op == b'T') {
       let name = cmds[k].name;
       let target = cmds.len();
       if (name.len() > 0) {
-        target = find_label(c, name);
+        target = labels.get_or(name, -1);
+        if (target < 0) {
+          panic("can't find label for jump to `" + name + "'");
+        }
       }
       cmds = cmds.with(k, Cmd { ...cmds[k], jump: target });
     }
@@ -1527,19 +1537,6 @@ function finish_program(c0: Comp): Prog {
   }
   let dbg = Debug { cmds: p.cmds.map((cmd: Cmd) => debug_command(p, cmd)), level: cell_new(0), ran: cell_new(falses(cmds.len())) };
   return Prog { ...p, dbg: dbg };
-}
-
-// find_label gives the command of the last label with this name.
-function find_label(c: Comp, name: string): i32 {
-  let k = c.labels.len() - 1;
-  while (k >= 0) {
-    if (c.labels[k] == name) {
-      return c.label_at[k];
-    }
-    k -= 1;
-  }
-  panic("can't find label for jump to `" + name + "'");
-  return 0;
 }
 
 function compile_string(c0: Comp, text: u8[]): Comp {

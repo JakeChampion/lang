@@ -785,6 +785,8 @@ func sedScriptCases() []invocation {
 		{name: "sed p", args: []string{"p"}, stdin: "1\n2\n3\n"},
 		{name: "sed -n p", args: []string{"-n", "p"}, stdin: "1\n2\n3\n"},
 		{name: "sed d", args: []string{"d"}, stdin: "1\n2\n3\n"},
+		{name: "sed last missing branch", args: []string{"b first;t second;T third"}},
+		{name: "sed last duplicate label", args: []string{"-n", "-e", "b target;:target;p", "-e", ":target;="}, stdin: "input\n"},
 		{name: "sed 2d", args: []string{"2d"}, stdin: "1\n2\n3\n"},
 		{name: "sed $d", args: []string{"$d"}, stdin: "1\n2\n3\n"},
 		{name: "sed -n $p", args: []string{"-n", "$p"}, stdin: "1\n2\n3\n"},
