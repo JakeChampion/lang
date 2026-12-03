@@ -409,6 +409,8 @@ func rgFlagCases() []rgCase {
 		cases = append(cases, rgCase{args: rgArgs(l)})
 	}
 	return append(cases,
+		rgCase{args: []string{"-Un", "-r", "", `a\nb`, "-"}, stdin: "a\nb"},
+		rgCase{args: []string{"-Un", "-r", "", `a\nb`, "-"}, stdin: "a\nb\n"},
 		rgCase{args: rgArgs("--json foo -"), stdin: "x foo\n"},
 		rgCase{args: rgArgs("--json -v --stop-on-nonmatch x -"), stdin: "y\nx\ny\nx\ny\n"},
 		rgCase{args: rgArgs("--stats -m1 x -"), stdin: "y\ny\nx\ny\n"},
