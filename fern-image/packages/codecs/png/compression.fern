@@ -11,7 +11,11 @@ pub function header_error(input: [u8], max_out: i32): Option[CompressionError] {
   }
   let cmf = input[0] as i32;
   let flg = input[1] as i32;
-  if (cmf != 120 || (cmf * 256 + flg) % 31 != 0 || (flg & 32) != 0) {
+  let window_bits = cmf >> 4;
+  // Raw DEFLATE uses a 32 KiB history. If the complete output fits in a
+  // smaller advertised window, no distance can exceed that window.
+  if ((cmf & 15) != 8 || window_bits > 7 || window_bits < 7 && max_out > (256 << window_bits)
+      || (cmf * 256 + flg) % 31 != 0 || (flg & 32) != 0) {
     return Some(Header);
   }
   return None;
