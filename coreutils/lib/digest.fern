@@ -881,7 +881,7 @@ function check_one(s: Settings, ln: Line, c: Check): Check {
   return st;
 }
 
-function strip_line(line: u8[]): u8[] {
+function line_length(line: u8[]): i32 {
   let end = line.len();
   if (end > 0 && line[end - 1] as i32 == 10) {
     end -= 1;
@@ -889,15 +889,7 @@ function strip_line(line: u8[]): u8[] {
   if (end > 0 && line[end - 1] as i32 == 13) {
     end -= 1;
   }
-  return byte_range(line, 0, end);
-}
-
-function cstring(s: u8[]): u8[] {
-  let i = __memchr_bytes(s, 0, 0);
-  if (i < 0) {
-    return s;
-  }
-  return byte_range(s, 0, i);
+  return end;
 }
 
 function check_lines(a: Algo, s: Settings, r: Reader, file: string, o: io_buffered.BufWriter): Check {
@@ -919,11 +911,13 @@ function check_lines(a: Algo, s: Settings, r: Reader, file: string, o: io_buffer
     match (nx.0) {
       Some(raw) => {
         no = no + 1 as i64;
-        let full = strip_line(raw);
-        if (full.len() == 0 || full[0] as i32 == 35) {
+        let length = line_length(raw);
+        if (length == 0 || raw[0] as i32 == 35) {
           continue;
         }
-        let ln = parse_line(cur, s, cstring(full), full.len());
+        let nul = __memchr_bytes(raw, 0, 0);
+        let end = if (nul < 0) { length } else { nul };
+        let ln = parse_line(cur, s, raw.truncate(end), length);
         cur = ln.algo;
         if (ln.invalid_name) {
           st = Check {
