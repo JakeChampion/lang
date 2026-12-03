@@ -1,11 +1,15 @@
 package e2eharness
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func TestDriverCompilerKeyCoversTheCompilerAndTheStdlib(t *testing.T) {
@@ -138,5 +142,29 @@ func TestBootstrapStage0PrintsThePathAlone(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "stage0: "+fake) {
 		t.Errorf("stderr does not report the resolved stage0:\n%s", stderr.String())
+	}
+}
+
+func TestRunSelfHostCompilerBusyExecutable(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux denies exec while a writer is open")
+	}
+	compiler := filepath.Join(t.TempDir(), "compiler")
+	if err := os.WriteFile(compiler, []byte("#!/bin/sh\nprintf '%s' \"$1\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := os.OpenFile(compiler, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { writer.Close() })
+	if err := exec.Command(compiler).Run(); !errors.Is(err, syscall.ETXTBSY) {
+		t.Fatalf("initial exec: got %v, want ETXTBSY", err)
+	}
+	release := time.AfterFunc(30*time.Millisecond, func() { writer.Close() })
+	defer release.Stop()
+	out, err := runSelfHostCompiler(compiler, os.Environ(), "compiled")
+	if err != nil || string(out) != "compiled" {
+		t.Fatalf("output %q, error %v", out, err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,7 +14,9 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 )
 
 var (
@@ -85,6 +88,21 @@ const (
 	TargetWasm32Wasi  = "wasm32-wasi"
 )
 
+// On Linux, a concurrently forked process can briefly hold a writable
+// descriptor for a newly built compiler until it execs. Retry only when
+// the kernel refused to start the compiler.
+func runSelfHostCompiler(compiler string, env []string, args ...string) ([]byte, error) {
+	for delay := 10 * time.Millisecond; ; delay *= 2 {
+		cmd := exec.Command(compiler, args...)
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
+		if cmd.Process != nil || !errors.Is(err, syscall.ETXTBSY) || delay > 320*time.Millisecond {
+			return out, err
+		}
+		time.Sleep(delay)
+	}
+}
+
 func CompileWithSelfHost(t testing.TB, compiler, target, src, binPath string, weightMB int) error {
 	t.Helper()
 	stdlib := SelfHostStdlibRoot(t)
@@ -93,9 +111,8 @@ func CompileWithSelfHost(t testing.TB, compiler, target, src, binPath string, we
 		if target == TargetWasm32Wasi {
 			args = append(args, "-emit", "core-module")
 		}
-		cmd := exec.Command(compiler, append(args, "-o", binPath, src, stdlib)...)
-		cmd.Env = strippedEnv()
-		if out, err := cmd.CombinedOutput(); err != nil {
+		args = append(args, "-o", binPath, src, stdlib)
+		if out, err := runSelfHostCompiler(compiler, strippedEnv(), args...); err != nil {
 			return fmt.Errorf("%s -target %s %s: %v\n%s", filepath.Base(compiler), target, filepath.Base(src), err, out)
 		}
 		return os.Chmod(binPath, 0o755)
@@ -107,9 +124,7 @@ func EmitAsmWithSelfHost(t testing.TB, compiler, target, src string) string {
 	stdlib := SelfHostStdlibRoot(t)
 	asmPath := filepath.Join(t.TempDir(), "out.s")
 	err := withBuildMemory(DriverBuildWeightMB(filepath.Base(src)), func() error {
-		cmd := exec.Command(compiler, "-target", target, "-emit", "asm", "-o", asmPath, src, stdlib)
-		cmd.Env = SelfHostChildEnv()
-		if out, err := cmd.CombinedOutput(); err != nil {
+		if out, err := runSelfHostCompiler(compiler, SelfHostChildEnv(), "-target", target, "-emit", "asm", "-o", asmPath, src, stdlib); err != nil {
 			return fmt.Errorf("%s -target %s -emit asm %s: %v\n%s", filepath.Base(compiler), target, filepath.Base(src), err, out)
 		}
 		return nil
