@@ -300,26 +300,16 @@ function has_member(members: string, name: string): boolean {
     return false;
   }
   let start = 0;
-  let i = 0;
-  while (i <= members.len()) {
-    if (i == members.len() || members[i] as i32 == 44) {
-      if (i - start == name.len()) {
-        let same = true;
-        let k = 0;
-        while (k < name.len()) {
-          if (members[start + k] != name[k]) {
-            same = false;
-            k = name.len();
-          }
-          k += 1;
-        }
-        if (same) {
-          return true;
-        }
-      }
-      start = i + 1;
+  while (true) {
+    let comma = __memchr(members, 44, start);
+    let end = if (comma < 0) { members.len() } else { comma };
+    if (end - start == name.len() && slice_unchecked(members, start, end) == name) {
+      return true;
     }
-    i += 1;
+    if (comma < 0) {
+      break;
+    }
+    start = comma + 1;
   }
   return false;
 }
