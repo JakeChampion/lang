@@ -356,7 +356,11 @@ function suffix_new(alpha: string, width: i32, auto: boolean, start: string): Su
   }
   i = 0;
   while (i < start.len()) {
-    idx = idx.append(digit_value(start[i] as i32, alpha.len()));
+    let digit = digit_value(start[i] as i32, alpha.len());
+    if (digit < 0) {
+      gnu.die_usage(gnu.quote(start) + ": invalid start value for numerical suffix", 1);
+    }
+    idx = idx.append(digit);
     i += 1;
   }
   return Suffix { alpha: alpha, idx: idx, reserved: 0, auto: auto, done: false };
@@ -1374,15 +1378,12 @@ function scan(argv: string[]): (Settings, string[]) {
             gnu.die_usage("invalid suffix " + gnu.quote(m.value) + ", contains directory separator", 1);
           }
           s = Settings { ...s, add_suffix: m.value };
-        } else if (m.id == opt_numeric()) {
-          s = Settings { ...s, alpha: alpha_decimal(), start: "", have_start: false };
+        } else if (m.id == opt_numeric() || m.id == opt_hex()) {
+          let hex = m.id == opt_hex();
+          let alpha = if (hex) { alpha_hex() } else { alpha_decimal() };
+          s = Settings { ...s, alpha: alpha };
           if (m.has_value) {
-            s = Settings { ...s, start: start_operand(m.value, false), have_start: true };
-          }
-        } else if (m.id == opt_hex()) {
-          s = Settings { ...s, alpha: alpha_hex(), start: "", have_start: false };
-          if (m.has_value) {
-            s = Settings { ...s, start: start_operand(m.value, true), have_start: true };
+            s = Settings { ...s, start: start_operand(m.value, hex), have_start: true };
           }
         } else if (m.id == opt_filter()) {
           s = Settings { ...s, filter: true, command: m.value };

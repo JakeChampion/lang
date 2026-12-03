@@ -136,6 +136,8 @@ func splitCases(*testing.T) []invocation {
 		splitCase("numeric suffix start beyond uint64", "--numeric-suffixes=18446744073709551616", "-a", "20", "-l", "3", "in"),
 		splitCase("wide numeric start with insufficient suffix length", "--numeric-suffixes=18446744073709551616", "in"),
 		splitCase("numeric suffixes from empty", "--numeric-suffixes=", "-l", "3", "in"),
+		splitCase("bare decimal retains numeric start", "--numeric-suffixes=17", "-d", "-l", "3", "in"),
+		splitCase("bare hex retains numeric start", "--numeric-suffixes=19", "-x", "-l", "3", "in"),
 		splitCase("hex suffixes", "-x", "-l", "3", "in"),
 		splitCase("hex suffixes widen", "-x", "-b", "1", "big"),
 		splitCase("hex suffixes long", "--hex-suffixes", "-l", "3", "in"),
