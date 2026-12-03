@@ -298,7 +298,7 @@ pub function audio_start(input: [u8], limits: pcm.Limits): Result[i32, pcm.Audio
 // fern-lint: allow cyclomatic-complexity
 pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioError] {
   let at = audio_start(input, limits)?;
-  let end = audio_end(input)?;
+  let end = metadata.audio_end(input)?;
   if (at > end) {
     return Err(pcm.Header);
   }
@@ -346,34 +346,6 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
 }
 
 pub struct Track { sample_rate: i32, channels: i32, data_offset: i32, data_end: i32, declared_frames: u32, skip_frames: i32, padding_frames: i32, free_bytes: i32 }
-
-function audio_end(input: [u8]): Result[i32, pcm.AudioError] {
-  let end = input.len();
-  if (end >= 128 && wire.tag(input, end - 128, "TAG")) {
-    end -= 128;
-  }
-  return ape_start(input, end);
-}
-
-function ape_start(input: [u8], own end: i32): Result[i32, pcm.AudioError] {
-  if (end >= 32 && wire.tag(input, end - 32, "APETAGEX")) {
-    let at = end - 32;
-    let version = wire.le(input, at + 8, 4);
-    let size = wire.le(input, at + 12, 4);
-    let flags = wire.le(input, at + 20, 4);
-    if (version != 1000u64 && version != 2000u64 || size < 32u64 || size > end as u64) {
-      return Err(pcm.Header);
-    }
-    end -= size as i32;
-    if ((flags & 2147483648u64) != 0u64) {
-      if (end < 32 || !wire.tag(input, end - 32, "APETAGEX")) {
-        return Err(pcm.Header);
-      }
-      end -= 32;
-    }
-  }
-  return Ok(end);
-}
 
 function xing_fields(input: [u8], start: i32, end: i32, flags: u32): Result[(i32, u32), pcm.AudioError] {
   if ((flags & 4294967280u32) != 0u32) {
@@ -448,7 +420,7 @@ function track_header(input: [u8], at: i32, end: i32, free_bytes: i32, limits: p
 
 pub function inspect_track(input: [u8], limits: pcm.Limits): Result[Track, pcm.AudioError] {
   let at = audio_start(input, limits)?;
-  let end = audio_end(input)?;
+  let end = metadata.audio_end(input)?;
   return track_at(input, at, end, 0, limits);
 }
 
