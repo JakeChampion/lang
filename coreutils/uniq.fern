@@ -320,7 +320,7 @@ function to_lower(c: i32): i32 {
 }
 
 function eq_fold(a: u8[], ao: i32, b: u8[], bo: i32, n: i32): boolean {
-  let i = 0;
+  let i = if (n >= 16 && a[ao] == b[bo]) { __mismatch_bytes(a, ao, b, bo, n) } else { 0 };
   while (i < n) {
     if (to_lower(a[ao + i] as i32) != to_lower(b[bo + i] as i32)) {
       return false;
