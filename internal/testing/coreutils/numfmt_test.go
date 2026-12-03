@@ -305,6 +305,12 @@ func numfmtCases(t *testing.T) []invocation {
 		{name: "to-unit trailing blank", args: []string{"--to-unit=5 ", "10"}},
 
 		{name: "padding", args: []string{"--padding=5", "1"}},
+		{name: "output columns wide suffix", args: []string{"--padding=8", "--suffix=猫", "1"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "output columns combining unit separator", args: []string{"--format=%-12f", "--to=si", "--unit-separator=é", "1000", "1"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "output columns unprintable suffix", args: []string{"--padding=-8", "--suffix=\t", "1"}},
+		{name: "output columns malformed suffix", args: []string{"--padding=8", "--suffix=\xff", "1"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "output columns unavailable in C locale", args: []string{"--padding=8", "--suffix=é", "1"}, env: []string{"LC_ALL=C"}},
+		{name: "output columns separator only with scaled unit", args: []string{"--to=si", "--padding=10", "--unit-separator=\t", "1000", "1"}},
 		{name: "padding wider than the value", args: []string{"--padding=5", "1000"}},
 		{name: "padding left", args: []string{"--padding=-5", "1"}},
 		{name: "padding narrower", args: []string{"--padding=1", "1000"}},
