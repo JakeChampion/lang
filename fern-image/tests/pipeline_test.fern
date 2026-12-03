@@ -107,6 +107,24 @@ function materialized_rows(): test.TestOutcome {
         return test.fail("row data");
       }
     }
+    let Ok(vertical) = pipeline.nearest(graph, 129, 4, limits) else {
+      return test.fail("vertical resize");
+    };
+    polls.set(0);
+    let Ok(resized) = pipeline.render_row(vertical, 3, limits, (): boolean => {
+      polls.set(polls.get() + 1);
+      return false;
+    }) else {
+      return test.fail("vertical row");
+    };
+    if (polls.get() != 9 || resized.layout.stride != packed || resized.data.len() != packed) {
+      return test.fail("vertical row extent or cancellation interval");
+    }
+    for i in 0..packed {
+      if (resized.data[i] != row.data[i]) {
+        return test.fail("vertical row bytes");
+      }
+    }
     for stop in 1..=5 {
       polls.set(0);
       match (pipeline.render_row(graph, 1, limits, (): boolean => {
