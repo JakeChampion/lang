@@ -3,6 +3,7 @@ import "std/array";
 import "std/u64";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/ascii_fold";
 import "./lib/bre";
 import "./lib/locale";
 
@@ -320,7 +321,24 @@ function to_lower(c: i32): i32 {
 }
 
 function eq_fold(a: u8[], ao: i32, b: u8[], bo: i32, n: i32): boolean {
-  let i = if (n >= 16 && a[ao] == b[bo]) { __mismatch_bytes(a, ao, b, bo, n) } else { 0 };
+  let i = 0;
+  if (n >= 16) {
+    if (a[ao] == b[bo]) {
+      i = __mismatch_bytes(a, ao, b, bo, n);
+      if (i == n) {
+        return true;
+      }
+    }
+    if (to_lower(a[ao + i] as i32) != to_lower(b[bo + i] as i32)) {
+      return false;
+    }
+    while (n - i >= 16) {
+      if (ascii_fold.unequal_lanes(a, ao + i, b, bo + i) != 0) {
+        return false;
+      }
+      i += 16;
+    }
+  }
   while (i < n) {
     if (to_lower(a[ao + i] as i32) != to_lower(b[bo + i] as i32)) {
       return false;
