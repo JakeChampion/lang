@@ -396,6 +396,17 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				gitCompare(t, oracle, port, top, "", "cat-file", "-p", blob[:8])
 				gitCompare(t, oracle, port, top, blob[:8]+"\n", "cat-file", "--batch-check")
 			})
+			t.Run("cat-file mailmap", func(t *testing.T) {
+				work := t.TempDir()
+				gitFixture(t, oracle, work, run)
+				if err := os.WriteFile(filepath.Join(work, ".mailmap"), []byte("Canonical <new@example.com> <t@example.com>\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				gitCompare(t, oracle, port, work, "", "cat-file", "--mailmap", "commit", "v1")
+				gitCompare(t, oracle, port, work, "", "cat-file", "--use-mailmap", "-s", "HEAD")
+				gitCompare(t, oracle, port, work, "HEAD\nv1\n", "cat-file", "--mailmap", "--batch")
+				gitCompare(t, oracle, port, work, "info HEAD\nmailmap true\ncontents v1\nflush\nmailmap false\ninfo HEAD\n", "cat-file", "--batch-command", "--buffer")
+			})
 			t.Run("tree path quoting", func(t *testing.T) {
 				work := t.TempDir()
 				gitFixture(t, oracle, work, run)

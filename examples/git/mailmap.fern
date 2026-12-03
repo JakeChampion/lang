@@ -6,6 +6,7 @@
 // email or both. git compares the emails and the names with no regard
 // to the case of ASCII letters.
 import "core/map";
+import "std/option";
 import "./objects";
 
 // A mapping: a new name and a new email, each "" when the line does not
@@ -135,9 +136,78 @@ function add(m: Mailmap, new_name: string, new_email_in: string, old_name: strin
 // The proper name and email of the person with `name` and `email`:
 // `map_user` of git.
 pub function map_user(m: Mailmap, name: string, email: string): (string, string) {
+  return mapped_user(m, name, email).unwrap_or((name, email));
+}
+
+function mapped_user(m: Mailmap, name: string, email: string): Option[(string, string)] {
   let Some(e) = m.entries.get(lower(email)) else {
-    return (name, email);
+    return None;
   };
   let info = e.names.get_or(lower(name), e.simple);
-  return (if (info.name.len() > 0) { info.name } else { name }, if (info.email.len() > 0) { info.email } else { email });
+  if (info.name == "" && info.email == "") {
+    return None;
+  }
+  return Some((if (info.name.len() > 0) { info.name } else { name }, if (info.email.len() > 0) { info.email } else { email }));
+}
+
+// The byte range and replacement text for an identity header.
+function replacement(m: Mailmap, line: string): Option[(i32, i32, string)] {
+  let start = if (line.starts_with("author ") || line.starts_with("tagger ")) { 7 } else if (line.starts_with("committer ")) { 10 } else { return None; };
+  let Some(left) = line.index_of("<") else {
+    return None;
+  };
+  let name_end = left;
+  while (name_end > start && objects.is_space(line[name_end - 1])) {
+    name_end -= 1;
+  }
+  let right = left + 1;
+  while (right < line.len() && line[right] != b'>') {
+    right += 1;
+  }
+  if (right == line.len()) {
+    return None;
+  }
+  let Some((name, email)) = mapped_user(m, objects.part(line, start, name_end), objects.part(line, left + 1, right)) else {
+    return None;
+  };
+  return Some((start, right + 1, name + " <" + email + ">"));
+}
+
+// Rewrite identity lines using Git's raw object header walker.
+pub function object_body(m: Mailmap, o: objects.Object): u8[] {
+  if (m.is_empty() || o.kind != "commit" && o.kind != "tag") {
+    return o.body;
+  }
+  let h = buf_new(128);
+  let i = 0;
+  let copied = 0;
+  while (i < o.body.len() && o.body[i] != 0 && o.body[i] != b'\n') {
+    let end = i;
+    while (end < o.body.len() && o.body[end] != 0 && o.body[end] != b'\n') {
+      end += 1;
+    }
+    let previous = copied;
+    if let Some((start, stop, text)) = replacement(m, objects.part_bytes(o.body, i, end)) {
+      buf_push_bytes_range(h, o.body, copied, i + start);
+      buf_push(h, text);
+      copied = i + stop;
+    }
+    if (end == o.body.len() || o.body[end] == 0) {
+      break;
+    }
+    i = end + 1;
+    // Git advances past the newline after a rewritten identity. If the
+    // next byte is another newline, its header walker consumes that too.
+    if (copied != previous && i < o.body.len() && o.body[i] == b'\n') {
+      i += 1;
+    }
+  }
+  if (copied == 0) {
+    buf_free(h);
+    return o.body;
+  }
+  buf_push_bytes_range(h, o.body, copied, o.body.len());
+  let body = buf_take_bytes(h);
+  buf_free(h);
+  return body;
 }
