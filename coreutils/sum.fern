@@ -97,28 +97,28 @@ function sum_path(path: string, sysv: boolean): Tally {
   }
 }
 
-function pad(s: string, width: i32, zero: boolean): string {
-  let n = width - s.len();
-  if (n <= 0) {
-    return s;
+function write_line(out: io_buffered.BufWriter, t: Tally, sysv: boolean, name: string, named: boolean): io_buffered.BufWriter {
+  let h = out.handle();
+  let checksum = t.checksum as u64;
+  let blocks = t.blocks as u64;
+  if (!sysv) {
+    buf_push_range(h, "00000", 0, 5 - gnu.decimal_len(checksum));
   }
-  if (zero) {
-    return "0".repeat(n) + s;
+  buf_push_decimal(h, checksum);
+  buf_push_byte(h, 32);
+  if (!sysv) {
+    let n = gnu.decimal_len(blocks);
+    if (n < 5) {
+      buf_push_range(h, "     ", 0, 5 - n);
+    }
   }
-  return " ".repeat(n) + s;
-}
-
-function line_for(t: Tally, sysv: boolean, name: string, named: boolean): string {
-  let out = "";
-  if (sysv) {
-    out = t.checksum.to_string() + " " + t.blocks.to_string();
-  } else {
-    out = pad(t.checksum.to_string(), 5, true) + " " + pad(t.blocks.to_string(), 5, false);
-  }
+  buf_push_decimal(h, blocks);
   if (named) {
-    out = out + " " + name;
+    buf_push_byte(h, 32);
+    buf_push(h, name);
   }
-  return out + "\n";
+  buf_push_byte(h, 10);
+  return gnu.flush(out);
 }
 
 pub function main(): i32 {
@@ -162,7 +162,7 @@ pub function main(): i32 {
         None => {}
       }
     } else {
-      out = gnu.flush(gnu.put(out, line_for(t, sysv, operands[i], named)));
+      out = write_line(out, t, sysv, operands[i], named);
     }
     i += 1;
   }
