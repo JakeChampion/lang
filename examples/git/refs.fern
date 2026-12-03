@@ -2,6 +2,7 @@
 // full and short hashes, `HEAD`, and the refs.
 import "../../coreutils/lib/canon";
 import "std/array";
+import "std/errno";
 import "std/option";
 import "std/result";
 import "std/string";
@@ -27,8 +28,8 @@ pub struct Repo { ignore_case: boolean, index: Cell[Option[dircache.Index]], ver
 // Git can use an explicit worktree, the discovered checkout, or no worktree.
 pub function (r: Repo) worktree(): Result[string, string] {
   let explicit = env("GIT_WORK_TREE");
-  let configured = r.config.get("core.worktree");
-  if (explicit.is_none() && r.config.flag("core.bare", false)) {
+  let configured = if (r.version == -1i64) { None } else { r.config.get("core.worktree") };
+  if (explicit.is_none() && r.version != -1i64 && r.config.flag("core.bare", false)) {
     return Ok("");
   }
   if (explicit.is_some() || configured.is_some()) {
@@ -257,12 +258,43 @@ function config_name(dir: string, common: string, top: string): string {
   return (if (dir.starts_with("./")) { objects.part(dir, 2, dir.len()) } else { dir }) + "/config";
 }
 
+// A relative core.worktree is entered from the git directory during setup.
+// An absolute path or an explicit GIT_WORK_TREE does not require that chdir.
+function check_worktree(dir: string, cfg: config.Config, version: i64): Result[void, string] {
+  let explicit = env("GIT_WORK_TREE");
+  let configured = if (version == -1i64) { None } else { cfg.get("core.worktree") };
+  if (explicit.is_none() && configured.is_none() || cfg.format_warning(version) != "") {
+    return Ok(());
+  }
+  if let Some(value) = explicit {
+    if (value == "") {
+      return Err("fatal: The empty string is not a valid path");
+    }
+    return Ok(());
+  }
+  if let Some(path) = configured {
+    if (cfg.flag("core.bare", false)) {
+      eprint("warning: core.bare and core.worktree do not make sense");
+    } else if (path == "") {
+      return Err("fatal: cannot chdir to '': No such file or directory");
+    } else if (!path.starts_with("/")) {
+      if let Err(e) = access(dir + "/" + path + "/.", 1) {
+        return Err("fatal: cannot chdir to '" + path + "': " + errno.text(errno.of(e)));
+      }
+    }
+  }
+  return Ok(());
+}
+
 // The repository of the git directory `dir`, with its configuration. The
 // `config` file gives the hash of the names.
-function repo_at(dir: string, prefix: string, shown: string, top: string): Result[Repo, string] {
+function repo_at(dir: string, prefix: string, shown: string, top: string, primary: boolean): Result[Repo, string] {
   let common = common_of(dir);
   let cfg = config.read(common + "/config", config_name(dir, common, top));
   let version = cfg.repository_version()?;
+  if (primary) {
+    check_worktree(dir, cfg, version)?;
+  }
   let width = objects.width_of(cfg.format_extension(version, "objectformat").unwrap_or(""));
   let unread: Option[dircache.Index] = None;
   let ignore_case = cfg.ignore_case()?;
@@ -379,7 +411,7 @@ function checkout(top: string): Result[Option[Repo], string] {
   if (dir == "" || !is_file(dir + "/HEAD")) {
     return Ok(None);
   }
-  return Ok(Some(repo_at(dir, "", dir, top)?));
+  return Ok(Some(repo_at(dir, "", dir, top, false)?));
 }
 
 // Git resolves symlinks in ceiling directories up to the first empty entry.
@@ -439,7 +471,7 @@ pub function stored_module(dir: string): Option[Repo] {
   if (dir == "" || !is_file(dir + "/HEAD") || !is_dir(common_of(dir) + "/objects")) {
     return None;
   }
-  return match (repo_at(dir, "", dir, "")) {
+  return match (repo_at(dir, "", dir, "", false)) {
     Ok(r) => Some(r),
     Err(_) => None,
   };
@@ -462,8 +494,8 @@ pub function find(required: boolean): Result[Repo, string] {
         return Err(if (required) { "fatal: not a git repository: '" + name + "'" } else { "" });
       },
     };
-    let r = with_object_dir(repo_at(dir, "", dir, "")?, "");
-    if (r.config.flag("core.bare", false)) {
+    let r = with_object_dir(repo_at(dir, "", dir, "", true)?, "");
+    if (r.version != -1i64 && r.config.flag("core.bare", false)) {
       return Ok(r);
     }
     return match (here) {
@@ -487,11 +519,11 @@ pub function find(required: boolean): Result[Repo, string] {
     if (dir.len() > 0) {
       let prefix = if (top == cwd) { "" } else { objects.part(cwd, top.len() + 1, cwd.len()) + "/" };
       let shown = if (top == cwd && dir == top + "/.git") { ".git" } else { dir };
-      return Ok(with_object_dir(repo_at(dir, prefix, shown, top)?, top));
+      return Ok(with_object_dir(repo_at(dir, prefix, shown, top, true)?, top));
     }
     if (gitdir_signature(top, "")) {
       let shown = if (top == cwd) { "." } else { top };
-      return Ok(with_object_dir(repo_at(top, "", shown, "")?, ""));
+      return Ok(with_object_dir(repo_at(top, "", shown, "", true)?, ""));
     }
     if (top == "/" || ceilings.contains(parent(top))) {
       return Err(if (required) { NOT_A_REPOSITORY } else { "" });
