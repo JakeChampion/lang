@@ -406,7 +406,7 @@ func rgFlagCases() []rgCase {
 		rgCase{args: rgArgs("-f - -f - a.txt"), stdin: "foo\n"},
 		rgCase{args: rgArgs("-f - -"), stdin: "foo\n"},
 		rgCase{args: rgArgs("-f - a.txt"), stdin: "foo\r"},
-		rgCase{args: rgArgs("-f - a.txt"), stdin: "foo\n\xff\n"},
+		rgCase{args: rgArgs("-f - a.txt"), stdin: "foo\n0123456789abcde日\x80\xe0\xa0\r\n"},
 		rgCase{args: rgArgs("--files -f missing-pattern-file a.txt")},
 		rgCase{args: rgArgs("foo a.txt"), pty: true},
 		rgCase{args: rgArgs("-j1 foo a.txt w.txt"), pty: true},
