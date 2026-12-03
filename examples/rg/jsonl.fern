@@ -98,27 +98,32 @@ function push_base64(h: usize, text: string, lo: i32, hi: i32): void {
   }
 }
 
-function push_path(h: usize, name: string): void {
+// Serialize the path field once for all JSON records in a search.
+pub function path_field(name: string): string {
+  let h = buf_new(name.len());
   buf_push(h, "\"path\":");
   push_data(h, name, 0, name.len());
+  let field = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
+  buf_free(h);
+  return field;
 }
 
 // The message that starts the output of a file.
-pub function begin(h: usize, name: string): void {
+pub function begin(h: usize, path: string): void {
   buf_push(h, "{\"type\":\"begin\",\"data\":{");
-  push_path(h, name);
+  buf_push(h, path);
   buf_push(h, "}}\n");
 }
 
 // A "match" or a "context" message for the line from `start` to `end` of
 // `text`, with its line terminator. `spans` holds the start and the end of
 // each match in the line.
-pub function line(h: usize, kind: string, name: string, text: string, start: i32, end: i32, ln: Option[i32], spans: i32[]): void {
+pub function line(h: usize, kind: string, path: string, text: string, start: i32, end: i32, ln: Option[i32], spans: i32[]): void {
   let stop = if (end < text.len()) { end + 1 } else { end };
   buf_push(h, "{\"type\":\"");
   buf_push(h, kind);
   buf_push(h, "\",\"data\":{");
-  push_path(h, name);
+  buf_push(h, path);
   buf_push(h, ",\"lines\":");
   push_data(h, text, start, stop);
   let number = match (ln) { Some(n) => n.to_string(), None => "null" };
@@ -165,9 +170,9 @@ function elapsed(nanos: i64, sorted: boolean): string {
 
 // The message that ends the output of a file. `binary` is the offset of the
 // first NUL byte, or -1.
-pub function end(h: usize, name: string, binary: i32, c: Counts, nanos: i64): void {
+pub function end(h: usize, path: string, binary: i32, c: Counts, nanos: i64): void {
   buf_push(h, "{\"type\":\"end\",\"data\":{");
-  push_path(h, name);
+  buf_push(h, path);
   buf_push(h, ",\"binary_offset\":" + (if (binary < 0) { "null" } else { binary.to_string() }));
   buf_push(h, ",\"stats\":{\"elapsed\":" + elapsed(nanos, false) + ",\"searches\":" + c.searches.to_string());
   buf_push(h, ",\"searches_with_match\":" + c.with_match.to_string() + ",\"bytes_searched\":" + c.searched.to_string());
