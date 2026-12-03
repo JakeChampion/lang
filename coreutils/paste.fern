@@ -144,6 +144,8 @@ function run_serial(files: string[], delims: u32[], term: i32): i32 {
   let o = gnu.out_with(block_size());
   let h = o.handle();
   let ok = true;
+  let single_byte = delims.len() == 1 && delims[0] > 0u32 && delims[0] <= 255u32;
+  let table: u8[] = [];
 
   let fi = 0;
   while (fi < files.len()) {
@@ -172,6 +174,7 @@ function run_serial(files: string[], delims: u32[], term: i32): i32 {
     let pos = 0;
     let eof = false;
     let di = 0;
+    let pending_term = false;
     let first_line = true;
     let in_line = false;
     let read_error = "";
@@ -201,6 +204,31 @@ function run_serial(files: string[], delims: u32[], term: i32): i32 {
         continue;
       }
       let j = __memchr_bytes(chunk, term, pos);
+      if (single_byte) {
+        if (pending_term) {
+          buf_push_byte(h, delims[0] as i32);
+        }
+        // A final record terminator stays a terminator at EOF.
+        pending_term = chunk[chunk.len() - 1] as i32 == term;
+        let end = chunk.len() - (if (pending_term) { 1 } else { 0 });
+        if (j < 0 || j >= end || delims[0] as i32 == term) {
+          buf_push_bytes_range(h, chunk, 0, end);
+        } else {
+          if (table.len() == 0) {
+            table = __alloc_u8(256);
+            for c in 0..256 {
+              table = table.with(c, c as u8);
+            }
+            table = table.with(term, delims[0] as u8);
+          }
+          buf_push_bytes_mapped(h, if (pending_term) { chunk.take(end) } else { chunk }, table);
+        }
+        pos = chunk.len();
+        if (buf_len(h) >= block_size()) {
+          o = gnu.flush(o);
+        }
+        continue;
+      }
       let end = chunk.len();
       let terminated = false;
       if (j >= 0) {
