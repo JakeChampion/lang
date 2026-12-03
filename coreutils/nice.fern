@@ -1,5 +1,6 @@
 import "std/errno";
 import "./lib/gnu";
+import "./lib/diagnostic";
 
 function help_text(): string {
   let out = "";
@@ -173,7 +174,7 @@ pub function main(): i32 {
   if let Some(value) = adjustment {
     let p = parse_adjustment(value);
     if (!p.ok) {
-      gnu.error("invalid adjustment " + gnu.quote(value));
+      gnu.error("invalid adjustment " + diagnostic.quote(value));
       exit(125);
     }
     adj = p.value;
@@ -206,7 +207,7 @@ pub function main(): i32 {
 }
 
 function fail_exec(cmd: string, en: i32): void {
-  gnu.error(gnu.quote(cmd) + ": " + errno.text(en));
+  gnu.error(diagnostic.quote(cmd) + ": " + errno.text(en));
   if (en == 2) {
     exit(127);
   }

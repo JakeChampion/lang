@@ -54,6 +54,7 @@ func sleepCases(t *testing.T) []invocation {
 		{name: "dashdash alone is not a missing operand", args: []string{"--"}},
 		{name: "zero then a dashdash operand", args: []string{"--", "--"}},
 
+		{name: "invalid UTF-8 locale interval", args: []string{"é’", "\xff"}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "a letter", args: []string{"x"}},
 		{name: "negative", args: []string{"--", "-1"}},
 		{name: "valid then invalid", args: []string{"1", "x"}},
