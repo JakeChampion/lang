@@ -87,13 +87,13 @@ function linked(dir: string): string[] {
   return [];
 }
 
-function add(own dirs: string[], dir: string, depth: i32): string[] {
-  if (dirs.contains(dir)) {
-    return dirs;
-  }
+function add(own dirs: string[], dir: string, depth: i32, ignore_case: boolean): string[] {
   let present = match (stat(dir)) { Ok(st) => st.is_dir, Err(_) => false };
   if (!present) {
     eprint("error: object directory " + objects.diagnostic(dir) + " does not exist; check .git/objects/info/alternates");
+    return dirs;
+  }
+  if (dirs.contains(dir) || ignore_case && dirs.any((p: string): boolean => p.eq_ignore_ascii_case(dir))) {
     return dirs;
   }
   dirs = dirs.append(dir);
@@ -103,19 +103,19 @@ function add(own dirs: string[], dir: string, depth: i32): string[] {
     return dirs;
   }
   for path in next {
-    dirs = add(dirs, path, depth + 1);
+    dirs = add(dirs, path, depth + 1, ignore_case);
   }
   return dirs;
 }
 
 // Object lookup visits the primary database, then environment and file
 // alternates in depth-first order.
-pub function directories(primary: string): string[] {
+pub function directories(primary: string, ignore_case: boolean): string[] {
   let dir = canon.canonicalize(primary, canon.existing(), false).unwrap_or(primary);
   let dirs = [dir];
   let configured = paths(env("GIT_ALTERNATE_OBJECT_DIRECTORIES").unwrap_or(""), 58u8, "");
   for path in configured.concat(linked(dir)) {
-    dirs = add(dirs, path, 0);
+    dirs = add(dirs, path, 0, ignore_case);
   }
   return dirs;
 }

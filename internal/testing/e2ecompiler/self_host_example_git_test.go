@@ -1139,6 +1139,34 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 					gitCompare(t, oracle, port, dir, "", "cat-file", mode, "--batch-all-objects", "--unordered", "-Z")
 				}
 			})
+			t.Run("case of alternate paths", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				parent := t.TempDir()
+				var alternates []string
+				for _, name := range []string{"ALT", "alt"} {
+					work := filepath.Join(parent, name)
+					if err := os.Mkdir(work, 0o700); os.IsExist(err) {
+						t.Skip("filesystem folds case")
+					} else if err != nil {
+						t.Fatal(err)
+					}
+					gitInit(t, oracle, work, run)
+					if _, stderr, code := oracle.run(t, work, name, "hash-object", "-w", "--stdin"); code != 0 {
+						t.Fatal(stderr)
+					}
+					alternates = append(alternates, filepath.Join(work, ".git", "objects"))
+				}
+				if err := os.WriteFile(filepath.Join(dir, ".git", "objects", "info", "alternates"), []byte(strings.Join(alternates, "\n")+"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				for _, value := range []string{"false", "true", "invalid"} {
+					if _, stderr, code := oracle.run(t, dir, "", "config", "core.ignoreCase", value); code != 0 {
+						t.Fatal(stderr)
+					}
+					gitCompare(t, oracle, port, dir, "", "cat-file", "--batch-check", "--batch-all-objects")
+				}
+			})
 			t.Run("cached empty tree storage size", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
