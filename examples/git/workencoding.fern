@@ -95,9 +95,9 @@ function decode_wide(bytes: [u8], start: i32, width: i32, little: boolean): Opti
   return Some(utf8.encode_all(chars).bytes());
 }
 
-// The stateless Windows code pages accepted by iconv. CP1255 and CP1258
+// Names of stateless worktree encodings backed by std/encoding. CP1255 and CP1258
 // need sequence composition beyond their single-byte mapping.
-function windows_page(name: string): string {
+function table_page(name: string): string {
   return match (name) {
     "cp1250" | "windows-1250" | "ms-ee" => "windows-1250",
     "cp1251" | "windows-1251" | "ms-cyrl" => "windows-1251",
@@ -106,20 +106,33 @@ function windows_page(name: string): string {
     "cp1254" | "windows-1254" | "ms-turk" => "windows-1254",
     "cp1256" | "windows-1256" | "ms-arab" => "windows-1256",
     "cp1257" | "windows-1257" => "windows-1257",
+    "cp912" | "csisolatin2" | "ibm912" | "iso-8859-2" | "iso-ir-101" | "iso8859-2" | "iso88592" | "iso_8859-2" | "iso_8859-2:1987" | "l2" | "latin2" => "iso-8859-2",
+    "csisolatin3" | "iso-8859-3" | "iso-ir-109" | "iso8859-3" | "iso88593" | "iso_8859-3" | "iso_8859-3:1988" | "l3" | "latin3" => "iso-8859-3",
+    "csisolatin4" | "iso-8859-4" | "iso-ir-110" | "iso8859-4" | "iso88594" | "iso_8859-4" | "iso_8859-4:1988" | "l4" | "latin4" => "iso-8859-4",
+    "cp915" | "csisolatincyrillic" | "cyrillic" | "ibm915" | "iso-8859-5" | "iso-ir-144" | "iso8859-5" | "iso88595" | "iso_8859-5" | "iso_8859-5:1988" => "iso-8859-5",
+    "arabic" | "asmo-708" | "cp1089" | "csisolatinarabic" | "ecma-114" | "ibm1089" | "iso-8859-6" | "iso-ir-127" | "iso8859-6" | "iso88596" | "iso_8859-6" | "iso_8859-6:1987" => "iso-8859-6",
+    "cp813" | "csisolatingreek" | "ecma-118" | "greek" | "greek8" | "ibm813" | "iso-8859-7" | "iso-ir-126" | "iso8859-7" | "iso88597" | "iso_8859-7" | "iso_8859-7:1987" | "iso_8859-7:2003" => "iso-8859-7",
+    "cp916" | "csisolatinhebrew" | "hebrew" | "ibm916" | "iso-8859-8" | "iso-ir-138" | "iso8859-8" | "iso88598" | "iso_8859-8" | "iso_8859-8:1988" => "iso-8859-8",
+    "csisolatin6" | "iso-8859-10" | "iso-ir-157" | "iso8859-10" | "iso885910" | "iso_8859-10" | "iso_8859-10:1992" | "l6" | "latin6" => "iso-8859-10",
+    "cp921" | "ibm-921" | "ibm921" | "iso-8859-13" | "iso-ir-179" | "iso8859-13" | "iso885913" | "l7" | "latin7" => "iso-8859-13",
+    "iso-8859-14" | "iso-celtic" | "iso-ir-199" | "iso8859-14" | "iso885914" | "iso_8859-14" | "iso_8859-14:1998" | "l8" | "latin8" => "iso-8859-14",
+    "iso-8859-15" | "iso-ir-203" | "iso8859-15" | "iso885915" | "iso_8859-15" | "iso_8859-15:1998" | "latin-9" | "latin9" => "iso-8859-15",
+    "iso-8859-16" | "iso-ir-226" | "iso8859-16" | "iso885916" | "iso_8859-16" | "iso_8859-16:2001" | "l10" | "latin10" => "iso-8859-16",
     _ => "",
   };
 }
 
-function from_windows(page: string, bytes: u8[]): Option[u8[]] {
+function from_table(page: string, bytes: u8[]): Option[u8[]] {
   if (!bytes.any((b: u8): boolean => b >= 128u8)) {
     return Some(bytes);
   }
+  let windows = page.starts_with("windows-");
   let decoder = charset.decoder(page);
   let chars: char[] = [];
   for b in bytes {
     let cp = if (b < 128u8) { b as i32 } else { decoder.table[b as i32 - 128] };
     // The web decoder preserves unmapped C1 bytes. Git rejects them.
-    if (cp < 0 || cp >= 128 && cp <= 159) {
+    if (cp < 0 || windows && cp >= 128 && cp <= 159) {
       return None;
     }
     chars = chars.append(cp as char);
@@ -131,8 +144,8 @@ pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], s
   let failed = "failed to encode '" + path + "' from " + encoding + " to UTF-8";
   let name = encoding.to_ascii_lower();
   if (!name.starts_with("utf")) {
-    let page = windows_page(name);
-    let converted = if (page == "") { single_byte_encoding(encoding, bytes, false) } else { from_windows(page, bytes) };
+    let page = table_page(name);
+    let converted = if (page == "") { single_byte_encoding(encoding, bytes, false) } else { from_table(page, bytes) };
     return match (converted) { Some(out) => Ok(out), None => Err(failed) };
   }
   let tail = objects.part(encoding, if (name.starts_with("utf-")) { 4 } else { 3 }, name.len());
