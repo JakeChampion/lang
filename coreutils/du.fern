@@ -1,11 +1,9 @@
 import "./lib/canon";
 import "std/string";
-import "std/array";
 import "std/u64";
 import "std/i64";
 import "std/io_buffered";
 import "std/io";
-import "std/utf8";
 import "std/u8";
 import "core/map";
 import "./lib/gnu";
@@ -705,28 +703,18 @@ function exclude_patterns(text: u8[]): fnmatch.BytePattern[] {
   return out;
 }
 
-function files0_names(bytes: u8[], origin: string): Option[string[]] {
+function files0_names(bytes: u8[]): string[] {
   let out: string[] = [];
   let start = 0;
-  let ordinal = 0;
   while (start < bytes.len()) {
     let end = __memchr_bytes(bytes, 0, start);
     if (end < 0) {
       end = bytes.len();
     }
-    ordinal += 1;
-    match (utf8.from_bytes(array.slice(bytes, start, end))) {
-      Ok(name) => {
-        out = out.append(name);
-      },
-      Err(_) => {
-        gnu.error(gnu.quotef(origin) + ":" + (ordinal as i64).to_string() + ": invalid UTF-8 file name");
-        return None;
-      }
-    }
+    out = out.append(unsafe { string_from_bytes_range_unchecked(bytes, start, end) });
     start = end + 1;
   }
-  return Some(out);
+  return out;
 }
 
 function time_word(v: string): i32 {
@@ -1072,5 +1060,5 @@ function read_name_list(path: string): Option[string[]] {
     }
     return None;
   }
-  return files0_names(r.bytes, path);
+  return Some(files0_names(r.bytes));
 }

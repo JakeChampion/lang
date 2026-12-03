@@ -214,6 +214,7 @@ func duCases(t *testing.T) []invocation {
 	add("weird-name", "-a", "weird dir")
 	if rawByteNamesHeld(t) {
 		add("non-utf8-name", "-a", "dir\xffx")
+		cases = append(cases, invocation{name: "files0 non-UTF-8 directory", args: []string{"-a", "--files0-from=-"}, dir: dir, stdin: "dir\xffx\x00"})
 	}
 	add("non-utf8-missing", "no\xffsuch")
 	add("quoting-apostrophe", "it's")

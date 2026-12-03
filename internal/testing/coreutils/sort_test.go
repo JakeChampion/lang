@@ -384,6 +384,7 @@ func sortCases(t *testing.T) []invocation {
 		{name: "files0 directory", args: []string{"--files0-from=" + d}},
 		{name: "files0 empty", args: []string{"--files0-from=" + empty}},
 		{name: "files0 with an operand", args: []string{"--files0-from=" + names0, ab}},
+		{name: "files0 raw filename", args: []string{"--files0-from=-"}, stdin: rawName + "\x00", rawByteName: true},
 		{name: "files0 from stdin", args: []string{"--files0-from=-"}, stdin: ab + "\x00"},
 		{name: "files0 with check", args: []string{"-c", "--files0-from=" + empty}},
 
