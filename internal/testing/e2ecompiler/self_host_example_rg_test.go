@@ -308,6 +308,7 @@ func rgCases(dir string) []rgCase {
 		rgCase{args: rgArgs("foo"), stdin: stdinOf("a.txt")},
 		rgCase{args: rgArgs("-n foo -"), stdin: stdinOf("a.txt")},
 		rgCase{args: rgArgs("-j1 foo - a.txt"), stdin: stdinOf("w.txt")},
+		rgCase{args: rgArgs("-j1 -c --include-zero foo - a.txt -"), stdin: stdinOf("w.txt")},
 		rgCase{args: rgArgs("-H foo"), stdin: stdinOf("a.txt")},
 		rgCase{args: rgArgs("-c foo"), stdin: stdinOf("a.txt")},
 		rgCase{args: rgArgs("-l foo -"), stdin: stdinOf("a.txt")},
