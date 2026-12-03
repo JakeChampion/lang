@@ -820,7 +820,7 @@ function parse_depth(spec: string): u64 {
     i += 1;
   }
   let n: (u64, i32, boolean) = blocks.scan_number(spec, i);
-  if (n.1 == i || n.1 != spec.len() || n.2 || neg && n.0 != 0 as u64) {
+  if (n.1 == i || n.1 != spec.len() || n.2 || n.0 > 9223372036854775807u64 || neg && n.0 != 0 as u64) {
     gnu.die_usage("invalid maximum depth " + gnu.quote(spec), 1);
   }
   return n.0;
