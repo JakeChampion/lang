@@ -235,6 +235,14 @@ function count_stream(r: Reader, show: Show): (Counts, Option[IoError]) {
   let multibyte = (show.chars || (show.maxlen || show.words) && target_os() == "linux") && locale.utf8();
   let space = space_table();
   let other = other_table();
+  if (show.maxlen && !multibyte) {
+    let prints = locale.glibc_high_prints();
+    for i in 0..prints.len() {
+      if (prints[i] != 0u8) {
+        other = other.with(128 + i, 0u8);
+      }
+    }
+  }
   let wide_words = multibyte && show.words && target_os() == "linux";
   let word_stops = if (wide_words) { other.with(32, 1u8) } else { other };
   let gnu_spaces = space[160] != 0u8;
