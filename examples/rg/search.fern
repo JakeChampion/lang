@@ -1836,7 +1836,7 @@ function push_block_text(p0: Printer, h: usize, name: string, s: Scan, lo: i32, 
     let record_end = if (nl < 0) { end } else { end + 1 };
     let row = Marked { text: slice_unchecked(m.text, start, stop).to_owned(), spans: clipped(m.spans, span, start, stop) };
     let exceeded = push_block_row(p, h, m, row, start, record_end);
-    buf_push(h, if (exceeded || nl < 0 || stop < end || aware(p)) { p.eol } else { term });
+    buf_push(h, if (exceeded || nl < 0 || stop < end || col > 0 && granular(p)) { p.eol } else { term });
     start = end + 1;
     n += 1;
   }
