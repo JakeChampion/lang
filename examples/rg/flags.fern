@@ -798,7 +798,7 @@ function long_switch(o: Options, arg: string, name: string, flag: string, eq: i3
   }
   if (eq >= 0) {
     let value = slice_unchecked(arg, eq + 1, arg.len()).to_owned();
-    return Err("invalid CLI arguments: unexpected argument for option '" + flag + "': " + logs.quoted(value));
+    return Err("invalid CLI arguments: unexpected argument for option '" + flag + "': " + logs.quoted(value, true));
   }
   return Ok(Step { o: set_switch(o, name, flag)?, next: at });
 }

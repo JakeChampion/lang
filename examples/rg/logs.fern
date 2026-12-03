@@ -5,6 +5,9 @@
 import "std/i32";
 import "std/string";
 import "std/utf8";
+import "std/regex";
+import "std/result";
+import "std/option";
 import "./encoding";
 
 pub const DEBUG: i32 = 1;
@@ -32,9 +35,18 @@ pub function source(name: string, file: string): string {
   return REGISTRY + name + "/src/" + file;
 }
 
+// Rust Debug escapes separators, other characters and Grapheme_Extend using
+// Unicode 15.0. GCB Extend also includes emoji modifiers. The remaining
+// exceptions are assigned scalars whose Grapheme_Extend changed after 15.0.
+function debug_escapes(): Option[regex.Regex] {
+  let added = "\\x{cc0}\\x{cc7}-\\x{cc8}\\x{cca}-\\x{ccb}\\x{1715}\\x{1734}\\x{1b3b}\\x{1b3d}\\x{1b43}-\\x{1b44}\\x{1baa}\\x{1bf2}-\\x{1bf3}\\x{a953}\\x{a9c0}\\x{111c0}\\x{11235}\\x{1134d}\\x{116b6}\\x{1193d}\\x{11f41}\\x{16ff0}-\\x{16ff1}\\x{1d166}\\x{1d16d}\\x{1f3fb}-\\x{1f3ff}";
+  return regex.compile("[[\\p{C}\\p{Z}\\p{gcb=Extend}\\P{Age=15.0}\\x{1171e}]--[" + added + "]]").ok();
+}
+
 // Quote a command-line byte string, including invalid bytes in Unix arguments.
-pub function quoted(s: string): string {
+pub function quoted(s: string, escape_single: boolean = false): string {
   let out = "\"";
+  let nonprint: Option[regex.Regex] = None;
   let k = 0;
   while (k < s.len()) {
     let Some(cp) = utf8.decode_at(s, k) else {
@@ -43,14 +55,24 @@ pub function quoted(s: string): string {
       continue;
     };
     let c = cp.0;
+    let escaped = c < 32 || c >= 127 && c <= 160 || c == 173;
+    if (c > 255) {
+      if (nonprint.is_none()) {
+        nonprint = debug_escapes();
+      }
+      if let Some(re) = nonprint {
+        escaped = re.is_match(slice_unchecked(s, k, k + cp.1));
+      }
+    }
     out += match (c) {
       34 => "\\\"",
+      39 => if (escape_single) { "\\'" } else { "'" },
       92 => "\\\\",
       10 => "\\n",
       13 => "\\r",
       9 => "\\t",
       0 => "\\0",
-      _ => if (c < 32 || c >= 127 && c <= 159) { "\\u{" + c.to_string_radix(16) + "}" } else { slice_unchecked(s, k, k + cp.1).to_owned() },
+      _ => if (escaped) { "\\u{" + c.to_string_radix(16) + "}" } else { slice_unchecked(s, k, k + cp.1).to_owned() },
     };
     k += cp.1;
   }
