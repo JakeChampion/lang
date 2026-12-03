@@ -152,7 +152,7 @@ struct Opts {
   exit_size: boolean,
   procs: i64,
   slot_var: string,
-  has_slot_var: boolean,
+  env: string[],
   open_tty: boolean,
   show_limits: boolean,
 }
@@ -382,7 +382,13 @@ function apply_option2(own o: Opts, m: gnu.OptMatch): Opts {
     return Opts { ...o, procs: p };
   }
   if (id == OPT_SLOT_VAR) {
-    return Opts { ...o, slot_var: m.value, has_slot_var: true };
+    if (m.value.contains("=")) {
+      fail("option --process-slot-var may not be set to a value which includes `='", 1);
+    }
+    if (m.value.len() == 0) {
+      fail("failed to unset environment variable : Invalid argument", 1);
+    }
+    return Opts { ...o, slot_var: m.value, env: cmdline.without_var(o.env, m.value) };
   }
   return Opts { ...o, verbose: o.verbose || id == OPT_VERBOSE, interactive: o.interactive || id == OPT_INTERACTIVE, no_empty: o.no_empty || id == OPT_NO_EMPTY, exit_size: o.exit_size || id == OPT_EXIT, open_tty: o.open_tty || id == OPT_TTY, show_limits: o.show_limits || id == OPT_SHOW_LIMITS };
 }
@@ -840,7 +846,7 @@ function execute(o: Opts, own run0: Run, argv: string[]): Run {
   }
   let slot = free_slot(run);
   let envp = run.env;
-  if (o.has_slot_var) {
+  if (o.slot_var.len() > 0) {
     envp = envp.append(o.slot_var + "=" + slot.to_string());
   }
   let (pid, err) = cmdline.start(argv, "", stdin_mode(o), envp);
@@ -943,11 +949,12 @@ function run_replace(o: Opts, own run: Run, templates: i32[][], line: string): R
 
 function show_limits(o: Opts): void {
   let w = stderr();
-  let env = cmdline.env_size();
+  let env = cmdline.env_size(o.env);
+  let posix = cmdline.posix_limit();
   let out = "Your environment variables take up " + env.to_string() + " bytes\n";
-  out += "POSIX upper limit on argument length (this system): " + cmdline.posix_limit().to_string() + "\n";
+  out += "POSIX upper limit on argument length (this system): " + posix.to_string() + "\n";
   out += "POSIX smallest allowable upper limit on argument length (all systems): 4096\n";
-  out += "Maximum length of command we could actually use: " + cmdline.usable_limit().to_string() + "\n";
+  out += "Maximum length of command we could actually use: " + (posix - env).to_string() + "\n";
   out += "Size of command buffer we are actually using: " + o.max_chars.to_string() + "\n";
   out += "Maximum parallelism (--max-procs must be no greater): 2147483647\n";
   w.write(out);
@@ -969,19 +976,7 @@ function open_input(o: Opts): Reader {
 }
 
 function opts_new(): Opts {
-  return Opts { null: false, delim: -1, arg_file: "", has_arg_file: false, eof: "", has_eof: false, replace: "", has_replace: false, max_lines: 0i64, max_args: 0i64, limit: LIMIT_NONE, max_chars: 0i64, has_max_chars: false, verbose: false, interactive: false, no_empty: false, exit_size: false, procs: 1i64, slot_var: "", has_slot_var: false, open_tty: false, show_limits: false };
-}
-
-function check_slot_var(o: Opts): void {
-  if (!o.has_slot_var) {
-    return;
-  }
-  if (o.slot_var.contains("=")) {
-    fail("option --process-slot-var may not be set to a value which includes `='", 1);
-  }
-  if (o.slot_var.len() == 0) {
-    fail("failed to unset environment variable : Invalid argument", 1);
-  }
+  return Opts { null: false, delim: -1, arg_file: "", has_arg_file: false, eof: "", has_eof: false, replace: "", has_replace: false, max_lines: 0i64, max_args: 0i64, limit: LIMIT_NONE, max_chars: 0i64, has_max_chars: false, verbose: false, interactive: false, no_empty: false, exit_size: false, procs: 1i64, slot_var: "", env: environ(), open_tty: false, show_limits: false };
 }
 
 function main(): i32 {
@@ -1015,7 +1010,6 @@ function run_xargs(): i32 {
     gnu.error("warning: the -E option has no effect if -0 or -d is used.\n");
     o = Opts { ...o, has_eof: false };
   }
-  check_slot_var(o);
   let cmd = g.operands();
   if (cmd.len() == 0) {
     cmd = ["echo"];
@@ -1036,11 +1030,7 @@ function run_xargs(): i32 {
   }
   catch_usr_signals();
   let inp = Input { r: open_input(o), buf: [], pos: 0, eof: false, failed: false, nul_warned: false, continued: false };
-  let env = environ();
-  if (o.has_slot_var) {
-    env = cmdline.without_var(env, o.slot_var);
-  }
-  let run = Run { cmd: cmd, env: env, base: base, args: [], size: base, lines: 0i64, limit: o.max_chars, status: 0, stdin_failed: false, children: [], ran: false, tty: None, procs: o.procs };
+  let run = Run { cmd: cmd, env: o.env, base: base, args: [], size: base, lines: 0i64, limit: o.max_chars, status: 0, stdin_failed: false, children: [], ran: false, tty: None, procs: o.procs };
   // A template has the same non-overlapping placeholder positions for every input line.
   let templates: i32[][] = [];
   if (o.has_replace) {

@@ -171,9 +171,9 @@ function stack_limit(text: string): i64 {
 }
 
 // The bytes of the environment, as the kernel counts them for exec.
-pub function env_size(): i64 {
+pub function env_size(envp: string[]): i64 {
   let n = 0i64;
-  for e in environ() {
+  for e in envp {
     n += e.len() as i64 + 1i64;
   }
   return n;
@@ -181,12 +181,12 @@ pub function env_size(): i64 {
 
 // The largest command line POSIX allows here.
 pub function posix_limit(): i64 {
-  return arg_max() - HEADROOM - env_size();
+  return arg_max() - HEADROOM - env_size(environ());
 }
 
 // The largest command line that fits after the environment.
 pub function usable_limit(): i64 {
-  return posix_limit() - env_size();
+  return posix_limit() - env_size(environ());
 }
 
 // The size of the buffer that the command lines fill.
