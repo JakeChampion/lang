@@ -21,7 +21,7 @@ class CInitializers(unittest.TestCase):
         self.assertEqual(values, ['1.f', '-2.5f', '3e-4f'])
 
     def test_oversized_rows_fail(self):
-        with self.assertRaises(AssertionError):
+        with self.assertRaisesRegex(ValueError, "broken row has 3 values for width 2"):
             tables.initializer('static const uint8_t broken[1][2] = {{1,2,3}};', 'broken')
 
     def test_comments_do_not_add_table_entries(self):
