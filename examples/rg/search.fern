@@ -364,14 +364,6 @@ function count_matches(re: matcher.Matcher, line: string, limit: i32): i32 {
   }
 }
 
-// The column of the first match of `line`, from 1.
-function first_column(re: matcher.Matcher, line: string): i32 {
-  let Some(m) = next_match(re, line, 0, -1) else {
-    return 1;
-  };
-  return m.start + 1;
-}
-
 function push_matched(p: Printer, h: usize, text: string): void {
   buf_push(h, p.match_color);
   buf_push(h, text);
@@ -407,17 +399,17 @@ function finds(p: Printer): boolean {
   return aware(p) || granular(p);
 }
 
-function marked(p: Printer, re: matcher.Matcher, line: string): Marked {
+function marked(p: Printer, re: matcher.Matcher, line: string, limit: i32): Marked {
   if (!finds(p)) {
     let spans: i32[] = [];
     return Marked { text: line, spans: spans };
   }
-  return marked_spans(p, re, line);
+  return marked_spans(p, re, line, limit);
 }
 
 // The text of a line and the spans of its matches, or with -r of their
 // replacements.
-function marked_spans(p: Printer, re: matcher.Matcher, line: string): Marked {
+function marked_spans(p: Printer, re: matcher.Matcher, line: string, limit: i32): Marked {
   let spans: i32[] = [];
   let h = buf_new(line.len());
   let at = 0;
@@ -427,6 +419,9 @@ function marked_spans(p: Printer, re: matcher.Matcher, line: string): Marked {
     let Some(m) = next_hit(p, re, line, at, last) else {
       break;
     };
+    if (m.start >= limit) {
+      break;
+    }
     buf_push_range(h, line, done, m.start);
     let lo = buf_len(h);
     buf_push(h, m.text);
@@ -564,13 +559,6 @@ function after_chars(text: string, from: i32, n: i32): i32 {
   return i;
 }
 
-// Writes the text of a line after --trim. With -M, a longer line is a note,
-// or with --max-columns-preview its first characters and a note. When the
-// printer finds the matches, a note counts them.
-function push_body(p: Printer, re: matcher.Matcher, h: usize, line: string, selected: boolean, term_bytes: i32): boolean {
-  return push_marked_line(p, h, marked(p, re, line), selected, finds(p) && selected != p.invert, term_bytes);
-}
-
 // Writes a line with the spans to show in color, with --trim and -M.
 function push_marked_line(p: Printer, h: usize, m: Marked, selected: boolean, found: boolean, term_bytes: i32): boolean {
   let from = if (p.trim) { trim_start(m.text) } else { 0 };
@@ -680,15 +668,18 @@ function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: S
     push_only(p, re, h, name, start, line, ln, sep, s);
     return;
   }
-  if (matching && p.vimgrep) {
-    push_vimgrep(p, re, h, name, start, line, ln, sep, w.eol, input_term_bytes(p, s, end, w.end, true));
+  let m = marked(p, re, line, s.text.len() - start);
+  let has_match = matching && m.spans.len() > 0;
+  let term_bytes = input_term_bytes(p, s, end, w.end, matching);
+  if (has_match && p.vimgrep) {
+    push_vimgrep(p, h, name, start, m, ln, sep, w.eol, term_bytes);
     record_row(s, before, before, buf_len(h), buf_len(h));
     return;
   }
-  let col = if (matching && needs_column(p)) { first_column(re, line) } else { -1 };
+  let col = if (has_match && needs_column(p)) { m.spans[0] + 1 } else { -1 };
   push_prefix(p, h, name, ln, col, start, sep);
   let body = buf_len(h);
-  let exceeded = push_body(p, re, h, line, selected, input_term_bytes(p, s, end, w.end, matching));
+  let exceeded = push_marked_line(p, h, m, selected, has_match, term_bytes);
   let term = buf_len(h);
   buf_push(h, if (exceeded) { p.eol } else { w.eol });
   record_row(s, before, body, term, buf_len(h));
@@ -738,7 +729,7 @@ function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, star
     push_prefix(p, h, name, ln, col, start + m.start + shift, sep);
     // The uncolored printer counts line-wide spans against each match's displayed slice.
     if (p.max_columns > 0 && m.text.len() > p.max_columns && p.preview && !p.match_colored && spans.len() == 0) {
-      spans = marked_spans(p, re, line).spans;
+      spans = marked_spans(p, re, line, s.text.len() - start).spans;
     }
     let body = buf_len(h);
     let term = push_only_text(p, h, m.text, sep == ":", spans);
@@ -781,8 +772,7 @@ function push_only_text(p: Printer, h: usize, text: string, selected: boolean, s
 // match unless --no-column is set.
 // With -r, the line has each match replaced, and the column is that of the
 // replacement. Only the match of the row has color.
-function push_vimgrep(p: Printer, re: matcher.Matcher, h: usize, name: string, start: i32, line: string, ln: i32, sep: string, eol: string, term_bytes: i32): void {
-  let m = marked_spans(p, re, line);
+function push_vimgrep(p: Printer, h: usize, name: string, start: i32, m: Marked, ln: i32, sep: string, eol: string, term_bytes: i32): void {
   let omit = !p.preview && p.max_columns > 0 && m.text.len() + term_bytes > p.max_columns;
   let k = 0;
   while (k < m.spans.len()) {

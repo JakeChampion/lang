@@ -416,6 +416,8 @@ func rgFlagCases() []rgCase {
 		rgCase{args: rgArgs("--json $ -"), stdin: "one\ntwo"},
 		rgCase{args: rgArgs("--json --null-data $ -"), stdin: "one\x00two"},
 		rgCase{args: rgArgs("--json foo -"), stdin: "x foo\n"},
+		rgCase{args: rgArgs("--vimgrep $ -"), stdin: "ax"},
+		rgCase{args: rgArgs("--column -r Q \\b -"), stdin: "ax"},
 		rgCase{args: rgArgs("-ob $ -"), stdin: "ax"},
 		rgCase{args: rgArgs("-on -r Z \\b -"), stdin: "ax"},
 		rgCase{args: rgArgs("--null-data -ob $ -"), stdin: "ax\n"},
