@@ -788,6 +788,11 @@ function filename_print(s: string): locale.Class {
   return if (s.is_ascii_only()) { locale.no_class() } else { locale.prints() };
 }
 
+pub function quote_shell_escape(s: string): string {
+  let cls = filename_print(s);
+  return shell_quote(s, true, true, "", cls.ranges, false, cls.glibc);
+}
+
 pub function quotea(s: string): string {
   let cls = filename_print(s);
   return shell_quote(s, false, true, "", cls.ranges, false, cls.glibc);

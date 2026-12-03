@@ -106,6 +106,7 @@ func printfCases(t *testing.T) []invocation {
 		{name: "b hex without digit is fatal", args: []string{`%b`, `\x`}},
 
 		{name: "q bare words", args: []string{`%q\n`, "abc", "1", "a,b", "a/b", "a-b", "-a", "%", "a%b", "@", "+", "a:b", "x#", "a~", "{}", "a{b}", "a}b", "a]b", ".", "..", "_", "a_b", "/", "-", "--", "+a", "a=", "=a", "a."}},
+		{name: "q UTF-8 mixed bytes", args: []string{"%q\n", "é", "界 🙂", "é'界", "é\xff\t"}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "q single quoted", args: []string{`%q\n`, "a b", "a$b", "#x", "~", "{", "}", "a=b", "a^b", "a[b", "a`b", "a!b", "a?b", "a*b", "a(b", "a|b", "a<b", "a&b", "a;b", `a\b`, "]", "[", "!", "^", "*", "?", "#", "~a", "a~b", "#a", " ", "  ", "a  b", "a b~", "=", ":", "a{", "{a", "a}", "a>b", "a)b"}},
 		{name: "q double quoted", args: []string{`%q\n`, "it's", "a'b c", "#it's", "~it's", "it's:x", "it's,x", "it's@x", "it's%x", "it's a", "'", "''", "a'", "'a", "a''b", "'a'"}},
 		{name: "q quote forces single", args: []string{`%q\n`, "it's {", "a'b$", "it's#", "it's}", "it's\\", "it's\"", "it's=x", "it's~"}},
