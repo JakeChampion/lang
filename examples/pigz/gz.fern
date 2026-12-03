@@ -570,7 +570,11 @@ pub function gzip_header(name: Option[string], mtime: i64, level: i32, comment: 
     flags += 16;
   }
   let xfl = if (level >= 9) { 2 } else if (level == 1) { 4 } else { 0 };
-  let out = put32([31 as u8, 139 as u8, 8 as u8, flags as u8], mtime).append(xfl as u8).append(3 as u8);
+  let out = [
+    31 as u8, 139 as u8, 8 as u8, flags as u8,
+    mtime as u8, (mtime >> 8) as u8, (mtime >> 16) as u8, (mtime >> 24) as u8,
+    xfl as u8, 3 as u8,
+  ];
   if let Some(n) = name {
     out = out.concat(n.bytes()).append(0 as u8);
   }
