@@ -2292,9 +2292,7 @@ function rev_parse(argv: string[]): i32 {
           return code;
         }
       } else if (x == "--is-shallow-repository") {
-        let st = p.object_store(r);
-        p = RevParse { ...p, store: Some(st) };
-        let shallow = st.shallow_info();
+        let shallow = r.shallow_info();
         if (shallow.error != "") {
           return fatal(shallow.error);
         }
