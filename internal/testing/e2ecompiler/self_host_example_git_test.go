@@ -226,6 +226,17 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			t.Run("global working directory", func(t *testing.T) {
+				outside := t.TempDir()
+				for _, args := range [][]string{
+					{"-C", top, "-C", "d", "-C", "", "rev-parse", "--show-prefix", "HEAD"},
+					{"-C", top, "-C", "d/e", "hash-object", "f.bin"},
+					{"-C", top, "-C", "missing", "rev-parse", "HEAD"},
+					{"-C", top, "-C", "a.txt", "rev-parse", "HEAD"},
+				} {
+					gitCompare(t, oracle, port, outside, "", args...)
+				}
+			})
 			t.Run("ls-tree help outside a repository", func(t *testing.T) {
 				t.Setenv("GIT_DISCOVERY_ACROSS_FILESYSTEM", "1")
 				dir := t.TempDir()
