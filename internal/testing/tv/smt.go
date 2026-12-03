@@ -356,9 +356,9 @@ func Encode(p Pair) (string, error) {
 	// Run the bit-vector preprocessing for each query, even inside Prove's push/pop batch.
 	fmt.Fprintf(&q, "(assert (not (and true %s)))\n", strings.Join(eqs, " "))
 	if e.symbolicDivisor {
-		// Congruence can prove matching divisions without expanding their bit circuits.
-		// Fall back to the original goal when simplification alone cannot decide it.
-		q.WriteString("(check-sat-using (or-else (then simplify euf-completion simplify fail-if-undecided) qfbv))\n")
+		// Eliminate intermediate definitions and simplify shared divisions before solving.
+		// Keep the bit-vector fallback for goals the short SMT attempt cannot decide.
+		q.WriteString("(check-sat-using (or-else (then (try-for (then (using-params simplify :mul2concat true) solve-eqs ctx-simplify smt) 1000) fail-if-undecided) qfbv))\n")
 	} else {
 		q.WriteString("(check-sat-using qfbv)\n")
 	}

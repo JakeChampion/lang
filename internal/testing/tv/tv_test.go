@@ -126,6 +126,7 @@ func TestRefutesUnsoundRewrites(t *testing.T) {
 	z3 := Z3(t)
 	for _, c := range []struct{ before, after string }{
 		{"const_i32 2 ; div_s", "const_i32 1 ; shr_s"},
+		{"load_local 0 ; div_s", "load_local 0 ; div_u"},
 		{"const_i32 4 ; rem_s", "const_i32 3 ; and"},
 		{"const_i32 -8 ; mul", "const_i32 3 ; shl"},
 		{"const_i32 16 ; div_u", "const_i32 3 ; shr_u"},
