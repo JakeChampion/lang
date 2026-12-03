@@ -164,6 +164,7 @@ function wide_piece(h: usize, buf: u8[], lo: i32, hi: i32, state: Wide, stops: t
     let ascii = cp >= 0 && cp < 128;
     let blank = if (ascii) { classes.ascii_blanks[cp] != 0u8 } else { locale.member(classes.blanks, cp) };
     let emit = true;
+    let end = p + n;
     if (blank) {
       let (target, next_idx) = stops.next_column(column, idx);
       idx = next_idx;
@@ -210,6 +211,16 @@ function wide_piece(h: usize, buf: u8[], lo: i32, hi: i32, state: Wide, stops: t
       }
     } else {
       column += if (ascii) { classes.ascii_widths[cp] as u64 } else if (cp < 0) { 1u64 } else { locale.width(classes.widths, cp, 1) as u64 };
+      if (ascii && all) {
+        while (end < hi) {
+          let b = buf[end] as i32;
+          if (b >= 128 || b == 8 || classes.ascii_blanks[b] != 0u8) {
+            break;
+          }
+          column += classes.ascii_widths[b] as u64;
+          end += 1;
+        }
+      }
     }
     if (prefix + pending > 0) {
       flush_wide(h, carry, buf, start, pending, prefix + pending > 1 && at_stop);
@@ -223,9 +234,9 @@ function wide_piece(h: usize, buf: u8[], lo: i32, hi: i32, state: Wide, stops: t
       return Wide { ...state, converting: false, carry: 0 as usize };
     }
     if (emit) {
-      buf_push_bytes_range(h, buf, p, p + n);
+      buf_push_bytes_range(h, buf, p, end);
     }
-    p += n;
+    p = end;
     prev_blank = blank;
   }
   if (pending > 0) {
