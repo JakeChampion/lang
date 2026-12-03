@@ -486,13 +486,14 @@ function track_at(input: [u8], at: i32, end: i32, free_bytes: i32, limits: pcm.L
 // fern-lint: allow cyclomatic-complexity
 pub function decode(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioError] {
   let track = inspect_track(input, limits)?;
+  let coded = input[:track.data_end];
   let at = track.data_offset;
   let frames = 0u64;
   let samples = 0i64;
   let frame_samples = 0;
   let free_bytes = track.free_bytes;
   while (at < track.data_end) {
-    let h = inspect_cached(input, at, free_bytes, limits)?;
+    let h = inspect_cached(coded, at, free_bytes, limits)?;
     if (h.sample_rate != track.sample_rate || h.channels != track.channels) {
       return Err(pcm.Unsupported);
     }
@@ -529,7 +530,7 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioE
   let absolute = 0;
   at = track.data_offset;
   while (at < track.data_end) {
-    let (next, result) = d.decode_frame_into(input, at, scratch, limits);
+    let (next, result) = d.decode_frame_into(coded, at, scratch, limits);
     d = next;
     let frame = result?;
     if (frame.needs_history) {
