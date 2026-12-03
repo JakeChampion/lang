@@ -31,7 +31,7 @@ pub function path(cgroups: string): string {
       if (cgroups[end - 1] == 13u8) {
         end -= 1;
       }
-      return "/sys/fs/cgroup" + slice_unchecked(cgroups, start + 3, end) + "/cpu.max";
+      return slice_unchecked(cgroups, start + 3, end).to_owned();
     }
     if (newline < 0) {
       break;
@@ -41,17 +41,39 @@ pub function path(cgroups: string): string {
   return "";
 }
 
+pub function hierarchy(mount: string, group: string): u64 {
+  let limit = 0 as u64;
+  if (!group.starts_with("/") || group.split("/").contains("..")) {
+    return limit;
+  }
+  let dir = if (group == "/") { "" } else { group };
+  while (true) {
+    match (read_file(mount + dir + "/cpu.max")) {
+      Ok(text) => {
+        let n = count(text);
+        if (n == 1 as u64) {
+          return n;
+        }
+        if (n > 0 as u64 && (limit == 0 as u64 || n < limit)) {
+          limit = n;
+        }
+      },
+      Err(_) => {}
+    }
+    let Some(slash) = dir.last_index_of("/") else {
+      break;
+    };
+    dir = slice_unchecked(dir, 0, slash).to_owned();
+  }
+  return limit;
+}
+
 pub function current(): u64 {
   match (read_file("/proc/self/cgroup")) {
     Ok(groups) => {
-      let file = path(groups);
-      if (file != "") {
-        match (read_file(file)) {
-          Ok(text) => {
-            return count(text);
-          },
-          Err(_) => {}
-        }
+      let group = path(groups);
+      if (group != "") {
+        return hierarchy("/sys/fs/cgroup", group);
       }
     },
     Err(_) => {}
