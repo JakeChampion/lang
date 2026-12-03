@@ -493,18 +493,28 @@ function edit_with_editor(m: Merge, c: Change, how: i32): void {
     die(m, "fclose: " + gnu.io_error_text(e));
   }
   run_editor(m, name);
-  match (read_file_bytes(name)) {
-    Ok(b) => {
-      let at = 0;
-      while (at < b.len()) {
-        let next = if (b.len() - at < 65536) { b.len() } else { at + 65536 };
-        write_range(m, m.merged, b, at, next);
-        at = next;
-      }
-    },
+  let edited = match (open_reader(name)) {
+    Ok(r) => r,
     Err(e) => {
       die(m, name + ": " + gnu.io_error_text(e));
+      return;
+    },
+  };
+  while (true) {
+    match (edited.read_chunk_bytes(65536)) {
+      Ok(bytes) => {
+        if (bytes.len() == 0) {
+          break;
+        }
+        write_range(m, m.merged, bytes, 0, bytes.len());
+      },
+      Err(e) => {
+        die(m, "read failed: " + gnu.io_error_text(e));
+      }
     }
+  }
+  if let Err(e) = edited.close() {
+    die(m, "fclose: " + gnu.io_error_text(e));
   }
 }
 

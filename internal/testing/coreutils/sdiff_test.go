@@ -36,6 +36,12 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 	if err := os.Chmod(filepath.Join(dir, "nul-assist"), 0755); err != nil {
 		t.Fatal(err)
 	}
+	w("directory-editor", `#!/bin/sh
+rm -- "$1" && mkdir -- "$1"
+`)
+	if err := os.Chmod(filepath.Join(dir, "directory-editor"), 0755); err != nil {
+		t.Fatal(err)
+	}
 	w("bin1", "\x00a\n")
 	w("bin2", "\x00b\n")
 	diffMkdir(t, dir, "dA", "dB")
@@ -160,6 +166,7 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 		merge("merge with the editor, one side", "e1\ne2\n", nil, "a", "b"),
 		merge("merge with the editor, letters", "el\ner\n", nil, "a", "b"),
 		merge("merge with the editor, nothing", "e\ned\n", nil, "a", "b"),
+		merge("read error on the edited file", "e\n", []string{"EDITOR=./directory-editor"}, "a", "b"),
 		merge("merge with an editor that fails", "ed\n", []string{"EDITOR=false"}, "a", "b"),
 		merge("merge with an editor that is missing", "ed\n", []string{"EDITOR=nosuchcmd"}, "a", "b"),
 		merge("merge with an editor command line", "ed\n", []string{"EDITOR=sed -i s/^/Z/"}, "a", "b"),
