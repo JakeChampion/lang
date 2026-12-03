@@ -383,13 +383,10 @@ function byte_line_end_of_input[T](s: ByteLineReader, last: T): Result[(T, ByteL
 ```fern
 <<10 function copy_line_bytes(chunk: u8[], lo: i32, hi: i32): u8[]>>=
 function copy_line_bytes(chunk: u8[], lo: i32, hi: i32): u8[] {
-  let out = __alloc_u8(hi - lo);
-  let i = lo;
-  while (i < hi) {
-    out = out.with(i - lo, chunk[i]);
-    i += 1;
+  if (lo == 0 && hi == chunk.len()) {
+    return chunk;
   }
-  return out;
+  return __bytes_into(__alloc_u8(hi - lo), 0, chunk, lo, hi - lo);
 }
 
 function byte_line_end(chunk: u8[], pos: i32, term: i32): i32 {
