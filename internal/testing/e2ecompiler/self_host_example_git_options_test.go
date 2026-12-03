@@ -158,6 +158,10 @@ func TestSelfHostExampleGitOptions(t *testing.T) {
 			for _, c := range []string{"log --format=%aN|%aE|%cN", "log --oneline -1 -- ./f", "log --oneline -1 -- ../f", "rev-parse HEAD:./f"} {
 				gitCompareEnv(t, oracle, port, dir, gitDir, strings.Fields(c)...)
 			}
+			for _, value := range []string{"", "0x0", "-0k", "false", "true"} {
+				must("config", "core.bare", value)
+				gitCompare(t, oracle, port, dir, "", "rev-parse", "--is-bare-repository", "--is-inside-work-tree")
+			}
 			must("config", "core.bare", "true")
 			gitCompareEnv(t, oracle, port, dir, gitDir, "log", "--format=%aN|%aE|%cN")
 			gitCompareEnv(t, oracle, port, dir, gitDir, "rev-parse", "HEAD:./f")

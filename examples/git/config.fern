@@ -101,6 +101,9 @@ pub function integer(value: string): Result[i64, string] {
 pub function (c: Config) repository_version(): Result[i64, string] {
   let version = -1i64;
   for e in c.entries {
+    if (e.name == "core.bare" && e.maybe_bool() < 0) {
+      return Err("fatal: bad boolean config value '" + e.value + "' for 'core.bare'");
+    }
     if (e.name == "extensions.partialclone" && e.bare) {
       return Err("error: " + missing_value(e) + "\nfatal: bad config line " + e.line.to_string() + " in file " + c.file);
     }
@@ -261,14 +264,15 @@ pub function (c: Config) warn_ambiguous_refs(): Result[boolean, string] {
 
 // The value of `name` as a boolean, or `otherwise` when it is not set.
 pub function (c: Config) flag(name: string, otherwise: boolean): boolean {
-  let Some(v) = c.get(name) else {
-    return otherwise;
-  };
-  let low = v.to_ascii_lower();
-  if (low == "false" || low == "no" || low == "off" || low == "0") {
-    return false;
+  let i = c.entries.len();
+  while (i > 0) {
+    i -= 1;
+    let e = c.entries[i];
+    if (e.name == name) {
+      return e.maybe_bool() != 0;
+    }
   }
-  return true;
+  return otherwise;
 }
 
 function is_space(b: u8): boolean {
