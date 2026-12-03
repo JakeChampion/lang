@@ -502,14 +502,28 @@ pub function suffixes(): string[] {
 // compressed_suffix(): the length of the compressed suffix of `name`, or 0.
 pub function compressed_suffix(name: string): i32 {
   let n = name.len();
-  if (n > 4 && (name.ends_with(".zip") || name.ends_with(".ZIP") || name.ends_with(".tgz"))) {
-    return 4;
+  if (n < 3) {
+    return 0;
   }
-  if (n > 3 && (name.ends_with(".gz") || name.ends_with("-gz") || name.ends_with(".zz") || name.ends_with("-zz"))) {
-    return 3;
-  }
-  if (n > 2 && (name.ends_with(".z") || name.ends_with("-z") || name.ends_with("_z") || name.ends_with(".Z"))) {
+  let last = name[n - 1];
+  let prev = name[n - 2];
+  if (last == b'z') {
+    if (prev == b'.' || prev == b'-' || prev == b'_') {
+      return 2;
+    }
+    if (n > 3 && (prev == b'g' || prev == b'z')) {
+      let sep = name[n - 3];
+      if (sep == b'.' || sep == b'-') {
+        return 3;
+      }
+      if (n > 4 && prev == b'g' && sep == b't' && name[n - 4] == b'.') {
+        return 4;
+      }
+    }
+  } else if (last == b'Z' && prev == b'.') {
     return 2;
+  } else if (n > 4 && (last == b'p' && name.ends_with(".zip") || last == b'P' && name.ends_with(".ZIP"))) {
+    return 4;
   }
   return 0;
 }
@@ -541,11 +555,15 @@ pub function decompressed_name(path: string, header_name: Option[u8[]], restore_
       return slice_unchecked(path, 0, basename_start(path)) + justname(saved);
     }
   }
-  let base = path.take(path.len() - compressed_suffix(path));
-  if (path.drop(base.len()) == ".tgz") {
+  let suffix = compressed_suffix(path);
+  if (suffix == 0) {
+    return path;
+  }
+  let base = slice_unchecked(path, 0, path.len() - suffix);
+  if (suffix == 4 && path.ends_with(".tgz")) {
     return base + ".tar";
   }
-  return base;
+  return base.to_owned();
 }
 
 function put16(own out: u8[], v: i64): u8[] {
