@@ -736,7 +736,7 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
     mode = named.mode;
   }
   let body: u8[] = [];
-  let has = false;
+  let found = false;
   let kind = "";
   let size = 0i64;
   if (hash.len() > 0 && contents) {
@@ -746,13 +746,16 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
       kind = o.kind;
       body = mailmap.object_body(mm, o);
       size = body.len() as i64;
-      has = true;
+      found = true;
     }
+  } else if (hash.len() > 0 && !format.object_header) {
+    found = store.exists(s, hash);
   } else if (hash.len() > 0) {
     // The kind and the size need no content.
     let got = store.info(s, hash);
     s = got.store;
     if (got.why.len() == 0) {
+      found = true;
       kind = got.kind;
       size = got.size;
       if (!mm.is_empty() && (kind == "commit" || kind == "tag")) {
@@ -764,7 +767,7 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
       }
     }
   }
-  let line = if (kind != "") {
+  let line = if (found) {
     let disk = 0i64;
     let base = "";
     if (format.disk || format.base) {
@@ -780,7 +783,7 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
       out = writer;
     },
     Err(e) => {
-      if (kind != "") {
+      if (found) {
         if (out.cap == 0) {
           exit(fatal("write error: " + errno.text(errno.of(e))));
         }
@@ -788,7 +791,7 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
       }
     }
   }
-  if (has) {
+  if (found && contents) {
     if (kind == "blob" && out.cap > 0) {
       // A buffered blob streams after the pending headers. Its separator
       // stays in the buffer until the next flush.
@@ -804,7 +807,7 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
     out = out.write_string(output_term).unwrap_or(out);
   }
   // Git flushes lookup failures even when ordinary replies are buffered.
-  if (kind == "") {
+  if (!found) {
     out = out.flush().unwrap_or(out);
   }
   return (s, out);
@@ -912,10 +915,7 @@ function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, uno
   let physical_details = unordered && (format.disk || format.base);
   let locations: Option[(i32, i64)][] = [];
   let names: string[] = [];
-  let reads_info = contents || format.standard || format.base || format.disk;
-  for p in format.pieces {
-    reads_info = reads_info || p.atom && (p.text == "objecttype" || p.text == "objectsize");
-  }
+  let reads_info = contents || format.object_header || format.base || format.disk;
   for dir in alternates.directories(r.objects(), r.ignore_case) {
     let s = store.open(dir, r.width, r.config.flag("core.multipackindex", true), "");
     let i = stores.len();

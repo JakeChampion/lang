@@ -988,6 +988,10 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				t.Fatal(err)
 			}
 			gitCompare(t, oracle, port, top, "", "cat-file", "-e", absent)
+			for _, format := range []string{"%(objectname)", "%(objectsize:disk):%(deltabase)"} {
+				gitCompare(t, oracle, port, top, absent+"\n", "cat-file", "--batch-check="+format)
+				gitCompare(t, oracle, port, top, "", "cat-file", "--batch-check="+format, "--batch-all-objects")
+			}
 			// The port reads the object that it wrote, and writes it one time only.
 			if back, _, _ := port.run(t, top, "", "cat-file", "-p", strings.TrimSpace(name)); back != text {
 				t.Errorf("the port reads %d bytes from its own object, want %d", len(back), len(text))
