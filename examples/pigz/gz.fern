@@ -520,27 +520,30 @@ pub function compressed_suffix(name: string): i32 {
   return 0;
 }
 
-// justname(): the last component of `path`.
-pub function justname(path: string): string {
-  let bytes = path.bytes();
-  let at = bytes.len();
-  while (at > 0 && bytes[at - 1] != b'/') {
+function basename_start(path: string): i32 {
+  let at = path.len();
+  while (at > 0 && path[at - 1] != b'/') {
     at -= 1;
   }
-  return path.drop(at);
+  return at;
+}
+
+// justname(): the last component of `path`.
+pub function justname(path: string): string {
+  return path.drop(basename_start(path));
 }
 
 // The name that a decompression of `path` writes: the name in the header
 // for -N, else `path` without its compressed suffix, with .tar for .tgz.
 pub function decompressed_name(path: string, header_name: Option[u8[]], restore_name: boolean): string {
-  let base = path.take(path.len() - compressed_suffix(path));
   if (restore_name) {
     if let Some(name) = header_name {
       // Filesystem names retain each byte of the member basename.
       let saved = unsafe { string_from_bytes_unchecked(name) };
-      return path.take(path.len() - justname(path).len()) + justname(saved);
+      return path.take(basename_start(path)) + justname(saved);
     }
   }
+  let base = path.take(path.len() - compressed_suffix(path));
   if (path.drop(base.len()) == ".tgz") {
     return base + ".tar";
   }
