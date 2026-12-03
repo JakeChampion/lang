@@ -42,15 +42,30 @@ def bits_of(data):
 
 
 # The catalogued check value of CRC-16/CMS, the same polynomial and preset.
-assert crc_bits(0xffff, bits_of(b'123456789')) == 0xaee7
+if crc_bits(0xffff, bits_of(b'123456789')) != 0xaee7:
+    raise ValueError('CRC-16/CMS check value mismatch')
 
 
 def frames(stream):
+    if not stream:
+        raise ValueError('empty ADTS stream')
     at = 0
     while at < len(stream):
+        if len(stream) - at < 7 or stream[at] != 0xff or stream[at + 1] & 0xf7 != 0xf0:
+            raise ValueError(f'invalid protected ADTS header at byte {at}')
         size = (stream[at + 3] & 3) << 11 | stream[at + 4] << 3 | stream[at + 5] >> 5
+        blocks = 1 + (stream[at + 6] & 3)
+        if size <= 7 + 2 * blocks or size > len(stream) - at:
+            raise ValueError(f'invalid ADTS frame size {size} at byte {at}')
         yield stream[at:at + size]
         at += size
+
+
+def check_pcm(name, stream, channels, pcm):
+    blocks = sum(1 + (frame[6] & 3) for frame in frames(stream))
+    expected = blocks * 1024 * channels * 4
+    if len(pcm) != expected:
+        raise ValueError(f'{name}: expected {expected} PCM bytes, got {len(pcm)}')
 
 
 def header(template, size, blocks, protected):
@@ -67,6 +82,8 @@ def multi(stream, channel_config, per_frame):
     """Repack protected single-block frames into frames of `per_frame` blocks."""
     region = sum(320 if kind else 192 for kind in ELEMENTS[channel_config])
     singles = list(frames(stream))
+    if any(frame[6] & 3 for frame in singles):
+        raise ValueError('expected one raw data block per input frame')
     out = b''
     for start in range(0, len(singles), per_frame):
         group = singles[start:start + per_frame]
@@ -75,7 +92,6 @@ def multi(stream, channel_config, per_frame):
             continue
         blocks = []
         for frame in group:
-            assert frame[1] & 1 == 0 and frame[6] & 3 == 0
             stored = frame[7] << 8 | frame[8]
             after_header = crc_bits(0xffff, bits_of(frame[:7]))
             # Remove the header from the CRC: run the difference of the presets through `region` zero bits.
@@ -98,7 +114,8 @@ class Bits:
         self.data = []
 
     def put(self, value, width):
-        assert 0 <= value < 1 << width
+        if not 0 <= value < 1 << width:
+            raise ValueError(f'value {value} does not fit in {width} bits')
         self.data += [value >> (width - 1 - i) & 1 for i in range(width)]
 
     def align(self):
@@ -190,12 +207,12 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
 
-        def decode(name, stream):
+        def decode(name, stream, channels):
             (temp / 'input.aac').write_bytes(stream)
             run(['ffmpeg', '-v', 'error', '-nostdin', '-y', '-i', str(temp / 'input.aac'),
                  '-c:a', 'pcm_f32le', '-f', 'f32le', str(temp / 'output.f32')])
             pcm = (temp / 'output.f32').read_bytes()
-            assert pcm, name
+            check_pcm(name, stream, channels, pcm)
             return pcm
 
         def row(name, rate, channels, stream, pcm):
@@ -215,15 +232,18 @@ def main():
             run(['fdkaac', '-S', '-R', '--raw-channels', str(channels), '--raw-rate', str(rate), '-f', '2', '-C',
                  '-b', str(48000 * channels), '-o', str(temp / 'fdk.aac'), str(temp / 'input.s16')])
             stream = (temp / 'fdk.aac').read_bytes()
-            pcm = decode(f'fdk-{channels}', stream)
+            pcm = decode(f'fdk-{channels}', stream, channels)
             encoded = base64.b64encode(zlib.compress(pcm, 9)).decode()
             consts.append(f'const PCM_{channels}: string = "{encoded}";\n')
             row(f'single-{channels}', rate, channels, stream, pcm)
-            row(f'multi-{channels}', rate, channels, multi(stream, channels, 3), pcm)
+            repacked = multi(stream, channels, 3)
+            check_pcm(f'multi-{channels}', repacked, channels, pcm)
+            row(f'multi-{channels}', rate, channels, repacked, pcm)
         for channel_config in [1, 2]:
             stream = synthetic(channel_config, b'Fern')
-            pcm = decode(f'data-{channel_config}', stream)
-            assert pcm == bytes(len(pcm)), 'silent synthetic PCM'
+            pcm = decode(f'data-{channel_config}', stream, channel_config)
+            if any(pcm):
+                raise ValueError('expected silent synthetic PCM')
             encoded = base64.b64encode(zlib.compress(pcm, 9)).decode()
             consts.append(f'const PCM_DATA{channel_config}: string = "{encoded}";\n')
             rows.append(f'    aac_vectors.Vector {{ name: "data-{channel_config}", rate: 44100, channels: {channel_config}, '
