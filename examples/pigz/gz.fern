@@ -672,7 +672,11 @@ pub struct Civil {
 }
 
 pub function local(t: i64): Civil {
-  let off = tz.local_zone().offset_at(time.timestamp_from_unix(t)) as i64;
+  return local_in(tz.local_zone(), t);
+}
+
+function local_in(zone: tz.Zone, t: i64): Civil {
+  let off = zone.offset_at(time.timestamp_from_unix(t)) as i64;
   return civil(t + off);
 }
 
@@ -764,8 +768,13 @@ pub function dos2time(dos: i64, now: i64): i64 {
 pub function ctime(t: i64): string {
   let c = local(t);
   let days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  return days[c.weekday as i32] + " " + month_day(c) + " " + two(c.hour) + ":" + two(c.minute) + ":" + two(c.second) + " " + c.year.to_string();
+}
+
+function month_day(c: Civil): string {
   let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  return days[c.weekday as i32] + " " + months[(c.month - 1i64) as i32] + " " + c.day.to_string().pad_start(2, ' ') + " " + two(c.hour) + ":" + two(c.minute) + ":" + two(c.second) + " " + c.year.to_string();
+  return months[(c.month - 1i64) as i32] + " " + c.day.to_string().pad_start(2, ' ');
 }
 
 function two(v: i64): string {
@@ -1923,11 +1932,13 @@ function stamp_text(stamp: i64, now: i64, cont: boolean): string {
   if (stamp == 0i64 || cont) {
     return "------ -----";
   }
-  let text = ctime(stamp);
-  if (text.drop(20) != ctime(now).drop(20)) {
-    return text.drop(4).take(7) + text.drop(19).take(5);
+  let zone = tz.local_zone();
+  let date = local_in(zone, stamp);
+  let day = month_day(date);
+  if (date.year != local_in(zone, now).year) {
+    return day + "  " + date.year.to_string().take(4);
   }
-  return text.drop(4).take(12);
+  return day + " " + two(date.hour) + ":" + two(date.minute);
 }
 
 // The method and the check in a verbose listing.
