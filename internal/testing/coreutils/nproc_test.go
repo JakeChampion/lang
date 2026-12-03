@@ -55,6 +55,8 @@ func nprocCases(t *testing.T) []invocation {
 		{name: "OMP_THREAD_LIMIT junk is no limit", env: []string{"OMP_THREAD_LIMIT=abc"}},
 		{name: "the OpenMP count then ignored", args: []string{"--ignore=1"}, env: []string{"OMP_NUM_THREADS=3"}},
 
+		{name: "UTF-8 invalid number", args: []string{"--ignore=café’"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 extra operand", args: []string{"café’"}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "an operand", args: []string{"x"}},
 		{name: "two operands report the first", args: []string{"x", "y"}},
 		{name: "lone dash is an operand", args: []string{"-"}},
