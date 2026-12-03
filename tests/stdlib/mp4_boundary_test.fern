@@ -154,8 +154,23 @@ function selection(): test.TestOutcome {
   let Ok(second) = mp4.decode_track(bytes, index, 1, limits) else {
     return test.fail("second track");
   };
-  if (first.samples != second.samples || first.frames != second.frames) {
-    return test.fail("second independently encoded track PCM");
+  if (first.sample_rate != 44100 || first.channels != 1 || second.sample_rate != 48000 || second.channels != 2) {
+    return test.fail("explicit track format");
+  }
+  let Ok(stereo_file) = fixture("stereo-faststart") else {
+    return test.fail("original stereo reference");
+  };
+  let Ok(stereo) = mp4.decode(stereo_file, limits) else {
+    return test.fail("original stereo decode");
+  };
+  if (second.samples != stereo.samples || second.frames != stereo.frames) {
+    return test.fail("remuxed stereo PCM");
+  }
+  let Ok(default_audio) = mp4.decode(bytes, limits) else {
+    return test.fail("default track");
+  };
+  if (default_audio.track_id != second.track_id || default_audio.samples != second.samples) {
+    return test.fail("default track must select the enabled stereo stream");
   }
   if let Err(pcm.Header) = mp4.decode_track(bytes, index, 2, limits) {} else {
     return test.fail("invalid track selection");
