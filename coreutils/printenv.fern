@@ -1,3 +1,4 @@
+import "core/map";
 import "std/string";
 import "std/array";
 import "./lib/gnu";
@@ -12,6 +13,46 @@ function help_text(): string {
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
   return out;
+}
+
+function write_value(o: gnu.Stdio, entry: string, start: i32, qstyle: i32, term: string): gnu.Stdio {
+  let value = slice_unchecked(entry, start, entry.len()).to_owned();
+  if (qstyle != 0) {
+    value = gnu.quote_style(value, qstyle);
+  }
+  return o.fwrite(value).fwrite(term);
+}
+
+// Walk backwards so the first index for a name and its links visit duplicates
+// in their original environment order.
+function indexed_values(o: gnu.Stdio, all: string[], names: string[], qstyle: i32, term: string): (gnu.Stdio, boolean) {
+  let first: Map[string, i32] = Map { };
+  let next: i32[] = [];
+  let i = all.len();
+  while (i > 0) {
+    i -= 1;
+    let entry = all[i];
+    let eq = __memchr(entry, 61, 0);
+    let later = -1;
+    if (eq > 0) {
+      let key = slice_unchecked(entry, 0, eq).to_owned();
+      later = first.get_or(key, -1);
+      first = first.insert(key, i);
+    }
+    next = next.append(later);
+  }
+  let ok = true;
+  for name in names {
+    let at = first.get_or(name, -1);
+    if (at < 0) {
+      ok = false;
+    }
+    while (at >= 0) {
+      o = write_value(o, all[at], name.len() + 1, qstyle, term);
+      at = next[all.len() - 1 - at];
+    }
+  }
+  return (o, ok);
 }
 
 pub function main(): i32 {
@@ -54,6 +95,10 @@ pub function main(): i32 {
       o = o.fwrite(shown).fwrite(term);
       i += 1;
     }
+  } else if (operands.len() >= 32 && all.len() >= 16) {
+    let indexed = indexed_values(o, all, operands, qstyle, term);
+    o = indexed.0;
+    ok = indexed.1;
   } else {
     let k = 0;
     while (k < operands.len()) {
@@ -63,11 +108,7 @@ pub function main(): i32 {
         let prefix = name + "=";
         for entry in all {
           if (entry.starts_with(prefix)) {
-            let shown = slice_unchecked(entry, prefix.len(), entry.len()) + "";
-            if (quoted_out) {
-              shown = gnu.quote_style(shown, qstyle);
-            }
-            o = o.fwrite(shown).fwrite(term);
+            o = write_value(o, entry, prefix.len(), qstyle, term);
             found = true;
           }
         }
