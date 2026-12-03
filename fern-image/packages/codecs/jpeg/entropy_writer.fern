@@ -48,15 +48,9 @@ function legal_symbol(value: i32, ac: boolean): boolean {
 }
 
 function codes(table: header.HuffmanTable, ac: boolean, cancelled: () => boolean): Result[Codes, EncodeError] {
-  let bits: i32[] = [];
-  let sizes: i32[] = [];
-  for i in 0..256 {
-    bits = bits.append(0);
-    sizes = sizes.append(0);
-  }
   let offset = 0;
   let code = 0;
-  let result = Codes { bits: bits, sizes: sizes };
+  let result = Codes { bits: __alloc_i32(256), sizes: __alloc_i32(256) };
   for i in 0..16 {
     if (cancelled()) {
       return Err(EncodeError.Cancelled);
