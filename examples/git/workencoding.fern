@@ -117,7 +117,9 @@ function table_page(name: string): string {
     "arabic" | "asmo-708" | "cp1089" | "csisolatinarabic" | "ecma-114" | "ibm1089" | "iso-8859-6" | "iso-ir-127" | "iso8859-6" | "iso88596" | "iso_8859-6" | "iso_8859-6:1987" => "iso-8859-6",
     "cp813" | "csisolatingreek" | "ecma-118" | "greek" | "greek8" | "ibm813" | "iso-8859-7" | "iso-ir-126" | "iso8859-7" | "iso88597" | "iso_8859-7" | "iso_8859-7:1987" | "iso_8859-7:2003" => "iso-8859-7",
     "cp916" | "csisolatinhebrew" | "hebrew" | "ibm916" | "iso-8859-8" | "iso-ir-138" | "iso8859-8" | "iso88598" | "iso_8859-8" | "iso_8859-8:1988" => "iso-8859-8",
+    "8859_9" | "cp920" | "csisolatin5" | "ecma-128" | "ibm920" | "iso-8859-9" | "iso-ir-148" | "iso8859-9" | "iso88599" | "iso_8859-9" | "iso_8859-9:1989" | "l5" | "latin5" | "osf00010009" | "ts-5881" => "iso-8859-9",
     "csisolatin6" | "iso-8859-10" | "iso-ir-157" | "iso8859-10" | "iso885910" | "iso_8859-10" | "iso_8859-10:1992" | "l6" | "latin6" => "iso-8859-10",
+    "iso-8859-11" | "iso8859-11" | "iso885911" => "iso-8859-11",
     "cp921" | "ibm-921" | "ibm921" | "iso-8859-13" | "iso-ir-179" | "iso8859-13" | "iso885913" | "l7" | "latin7" => "iso-8859-13",
     "iso-8859-14" | "iso-celtic" | "iso-ir-199" | "iso8859-14" | "iso885914" | "iso_8859-14" | "iso_8859-14:1998" | "l8" | "latin8" => "iso-8859-14",
     "iso-8859-15" | "iso-ir-203" | "iso8859-15" | "iso885915" | "iso_8859-15" | "iso_8859-15:1998" | "latin-9" | "latin9" => "iso-8859-15",
@@ -131,14 +133,22 @@ function from_table(page: string, bytes: u8[]): Option[u8[]] {
     return Some(bytes);
   }
   let windows = page.starts_with("windows-");
-  let table = charset.decoder(page).table;
+  // These ISO pages share their upper 96 entries with the Windows tables.
+  // Their C1 bytes represent control characters directly.
+  let key = match (page) {
+    "iso-8859-9" => "windows-1254",
+    "iso-8859-11" => "windows-874",
+    _ => page,
+  };
+  let direct = if (key == page) { 128u8 } else { 160u8 };
+  let table = charset.decoder(key).table;
   if (page == "koi8-u") {
     // iconv keeps these two box-drawing characters in KOI8-U.
     table = table.with(0xae - 128, 0x255d).with(0xbe - 128, 0x256c);
   }
   let chars: char[] = [];
   for b in bytes {
-    let cp = if (b < 128u8) { b as i32 } else { table[b as i32 - 128] };
+    let cp = if (b < direct) { b as i32 } else { table[b as i32 - 128] };
     // The web decoder preserves unmapped C1 bytes. Git rejects them.
     if (cp < 0 || windows && cp >= 128 && cp <= 159) {
       return None;
