@@ -43,6 +43,7 @@ func printfCases(t *testing.T) []invocation {
 		{name: "posix bad number", args: []string{`%d\n`, "1.5"}, env: []string{"POSIXLY_CORRECT=1"}},
 		{name: "posix char constant warning", args: []string{`%d\n`, "'ab"}, env: []string{"POSIXLY_CORRECT=1"}},
 		{name: "UTF-8 character constants", args: []string{"%d %u %.0f", "'é", "'界tail", "'🙂"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "numeric locale floating radix", args: []string{"%+08.2f|%.2e|%g", "1,5", "2.5", "3,75"}, env: []string{"LC_ALL=", "LC_NUMERIC=de_DE.UTF-8", "LANG=C"}},
 		{name: "malformed character constant", args: []string{"%d", "'\xe2x"}, env: []string{"LC_ALL=C.UTF-8"}},
 
 		{name: "one directive three arguments", args: []string{`%s\n`, "a", "b", "c"}},
