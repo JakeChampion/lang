@@ -32,6 +32,17 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def compiler_identity(compiler):
+    core = compiler.with_name("fern-selfhost")
+    return {
+        "compiler_sha256": sha(compiler),
+        "compiler_core_sha256": sha(core) if core.is_file() else None,
+        "compiler_version": subprocess.check_output(
+            [str(compiler), "-version"], text=True
+        ).strip(),
+    }
+
+
 CASE_SPECS = [
     ("music2", 2, 24, False, 0),
     ("music8", 8, 24, False, 0),
@@ -150,7 +161,6 @@ def main():
         parser.error("CPU is outside the allowed affinity")
     os.sched_setaffinity(0, {cpu})
     compiler = Path(shutil.which(args.compiler) or args.compiler).resolve()
-    core = compiler.with_name("fern-selfhost")
     env = dict(os.environ)
     env.pop("FERN_PROFILE", None)
     env.pop("FERN_PROFILE_FILE", None)
@@ -187,11 +197,7 @@ def main():
         "trials": args.trials,
         "frames_per_file": args.frames,
         "group_frames": 4096,
-        "compiler_sha256": sha(compiler),
-        "compiler_core_sha256": sha(core) if core.exists() else None,
-        "compiler_version": subprocess.check_output(
-            [str(compiler), "-version"], text=True
-        ).strip(),
+        **compiler_identity(compiler),
         "git_head": subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
         ).strip(),
@@ -264,7 +270,8 @@ def main():
         if args.baseline_stdlib or args.baseline_compiler:
             baseline = (args.baseline_stdlib or ROOT / "internal/stdlib").resolve()
             baseline_compiler = (args.baseline_compiler or compiler).resolve()
-            result["baseline_compiler_sha256"] = sha(baseline_compiler)
+            result.update({f"baseline_{key}": value
+                           for key, value in compiler_identity(baseline_compiler).items()})
             binaries["baseline_fern"] = temp / "baseline-fern"
             subprocess.run(
                 [
