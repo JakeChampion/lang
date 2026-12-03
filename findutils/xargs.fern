@@ -623,37 +623,40 @@ function confirm(own run: Run, argv: string[]): (boolean, Run) {
   w.write("?...");
   let yes = false;
   if let Some(t) = tty {
-    yes = cmdline.affirmative(read_tty_line(t));
+    match (read_confirmation(t)) {
+      Ok(answer) => {
+        yes = answer;
+      },
+      Err(message) => {
+        stop(run, message, 1);
+      }
+    }
   }
   return (yes, Run { ...run, tty: tty });
 }
 
-function read_tty_line(t: Reader): Option[string] {
-  let h = buf_new(16);
-  let got = false;
+// GNU decides from the first byte only after reading the terminating newline.
+function read_confirmation(t: Reader): Result[boolean, string] {
+  let first = -1;
   loop {
     match (t.read_chunk_bytes(1)) {
       Ok(b) => {
         if (b.len() == 0) {
-          break;
+          return Err("Failed to read from stdin");
         }
-        got = true;
         if (b[0] == 10u8) {
-          break;
+          return Ok(first == 121 || first == 89);
         }
-        buf_push_byte(h, b[0] as i32);
+        if (first < 0) {
+          first = b[0] as i32;
+        }
       },
-      Err(_) => {
-        break;
+      Err(e) => {
+        return Err("Failed to read from stdin: " + gnu.io_error_text(e));
       }
     }
   }
-  let s = take(h);
-  buf_free(h);
-  if (!got) {
-    return None;
-  }
-  return Some(s);
+  return Ok(false);
 }
 
 // The status that ends xargs when a command ends with a signal or with
