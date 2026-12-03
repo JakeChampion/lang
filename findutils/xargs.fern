@@ -989,6 +989,7 @@ function run_replace(o: Opts, own run: Run, templates: i32[][], line: string): R
   if (size > run.limit) {
     stop(run, "cannot fit single argument within argument list size limit", 1);
   }
+  let has_nul = __memchr(line, 0, 0) >= 0;
   for i in 1..run.cmd.len() {
     // An empty replace string matches at each position without end.
     if (o.replace.len() == 0) {
@@ -1005,10 +1006,8 @@ function run_replace(o: Opts, own run: Run, templates: i32[][], line: string): R
     if (size > run.limit) {
       stop(run, "argument list too long", 1);
     }
-    argv = argv.append(cmdline.fill_template(arg, offsets, o.replace.len(), line, length as i32));
-  }
-  for i in 1..argv.len() {
-    argv = argv.with(i, arg_text(argv[i]));
+    let filled = cmdline.fill_template(arg, offsets, o.replace.len(), line, length as i32);
+    argv = argv.append(if (has_nul && offsets.len() > 0) { arg_text(filled) } else { filled });
   }
   return execute(o, run, argv);
 }
