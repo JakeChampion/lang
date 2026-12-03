@@ -3,6 +3,7 @@ package coreutils
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -83,6 +84,9 @@ func envCases(t *testing.T) []invocation {
 	env0Tree := env0Files(t)
 
 	add(invocation{name: "no arguments dumps the environment"})
+	add(invocation{name: "assignment with closed stdout", args: []string{"-i", "A=1"}, stdout: stdoutClosed})
+	add(invocation{name: "long null terminated assignment with full stdout", args: []string{"-i", "-0", "A=" + strings.Repeat("x", 8192)}, stdout: stdoutFull})
+	add(invocation{name: "empty environment with closed stdout", args: []string{"-i"}, stdout: stdoutClosed})
 	add(invocation{name: "dashdash alone still dumps", args: []string{"--"}})
 	add(invocation{name: "a command with no changes", args: []string{"/bin/echo", "hi"}})
 	add(invocation{name: "the command is open for a write", args: []string{"./busy"}, seedTree: seedBusy})
