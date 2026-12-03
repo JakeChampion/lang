@@ -2,6 +2,8 @@ package coreutils
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -471,4 +473,22 @@ func TestXargsHelpVersion(t *testing.T) {
 	requireHelp(t, "xargs", []string{"--he"}, 0)
 	requireVersion(t, "xargs", []string{"--version"}, 0)
 	requireVersion(t, "xargs", []string{"--vers"}, 0)
+}
+
+func TestXargsTraceWriteError(t *testing.T) {
+	stderr, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stderr.Close()
+	for _, bin := range []string{referenceBin(t, "xargs"), fernBin(t, "xargs")} {
+		argv := crossArgv(bin, "-t", "echo", "ran")
+		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd.Env = baseEnv()
+		cmd.Stderr = stderr
+		out, err := cmd.Output()
+		if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 || len(out) != 0 {
+			t.Errorf("%s: stdout %q, error %v; want no command output and status 1", bin, out, err)
+		}
+	}
 }
