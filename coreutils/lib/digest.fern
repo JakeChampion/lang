@@ -679,10 +679,7 @@ function bsd_split(a: Algo, s: Settings, cs: u8[], start: i32, bits: i32, full_l
   return finish_line(a, d, bits, name, escaped);
 }
 
-function raw_split(a: Algo, s: Settings, cs: u8[], i: i32, full_len: i32, escaped: boolean): Line {
-  if (escaped && cs.len() != full_len) {
-    return bad_line(a);
-  }
+function raw_split(a: Algo, s: Settings, cs: u8[], i: i32, full_len: i32, escaped: boolean, legacy: Cell[Option[boolean]]): Line {
   let n = 0;
   let bits = a.bits;
   if (a.variable) {
@@ -749,8 +746,20 @@ function raw_split(a: Algo, s: Settings, cs: u8[], i: i32, full_len: i32, escape
   }
   let p = i + n + 1;
   let c = at(cs, p);
-  if (p + 1 < full_len && (c == 32 || c == 42)) {
+  let marked = p + 1 < full_len && (c == 32 || c == 42);
+  let previous = legacy.get();
+  let use_legacy = previous.unwrap_or(!marked);
+  if (previous.is_none()) {
+    legacy.set(Some(use_legacy));
+  }
+  if (!use_legacy) {
+    if (!marked) {
+      return bad_line(a);
+    }
     p += 1;
+  }
+  if (escaped && cs.len() != full_len) {
+    return bad_line(a);
   }
   let name: u8[] = [];
   if (p < cs.len()) {
@@ -772,7 +781,7 @@ function finish_line(a: Algo, d: Digest, bits: i32, raw_name: u8[], escaped: boo
   return Line { ok: true, bytes: d.bytes, name: path, algo: a, bits: bits };
 }
 
-function parse_line(a: Algo, s: Settings, cs: u8[], full_len: i32, candidates: Algo[]): Line {
+function parse_line(a: Algo, s: Settings, cs: u8[], full_len: i32, candidates: Algo[], legacy: Cell[Option[boolean]]): Line {
   let i = 0;
   while (iswhite(at(cs, i))) {
     i += 1;
@@ -803,7 +812,7 @@ function parse_line(a: Algo, s: Settings, cs: u8[], full_len: i32, candidates: A
   if (t.0 >= 0) {
     return bsd_split(a, s, cs, t.0, t.1, full_len, escaped);
   }
-  return raw_split(a, s, cs, i, full_len, escaped);
+  return raw_split(a, s, cs, i, full_len, escaped, legacy);
 }
 
 struct Check { properly: i64, improper: i64, openfail: i64, mismatch: i64, matched: boolean, out: io_buffered.BufWriter }
@@ -856,7 +865,7 @@ function line_length(line: u8[]): i32 {
   return end;
 }
 
-function check_lines(a: Algo, s: Settings, r: Reader, file: string, o: io_buffered.BufWriter): Check {
+function check_lines(a: Algo, s: Settings, r: Reader, file: string, o: io_buffered.BufWriter, legacy: Cell[Option[boolean]]): Check {
   let st = Check { properly: 0 as i64, improper: 0 as i64, openfail: 0 as i64, mismatch: 0 as i64, matched: false, out: o };
   let lr = io_buffered.byte_line_reader_new(r, 10, read_size());
   let no = 0 as i64;
@@ -882,7 +891,7 @@ function check_lines(a: Algo, s: Settings, r: Reader, file: string, o: io_buffer
         }
         let nul = __memchr_bytes(raw, 0, 0);
         let end = if (nul < 0) { length } else { nul };
-        let ln = parse_line(cur, s, raw.truncate(end), length, candidates);
+        let ln = parse_line(cur, s, raw.truncate(end), length, candidates, legacy);
         cur = ln.algo;
         if (!ln.ok) {
           st = Check { ...st, improper: st.improper + 1 as i64 };
@@ -937,14 +946,14 @@ function report(s: Settings, st: Check, file: string): (boolean, io_buffered.Buf
   return (ok, w);
 }
 
-pub function check_file(a: Algo, s: Settings, file: string, o: io_buffered.BufWriter): (boolean, io_buffered.BufWriter) {
+function check_file(a: Algo, s: Settings, file: string, o: io_buffered.BufWriter, legacy: Cell[Option[boolean]]): (boolean, io_buffered.BufWriter) {
   if (file == "-") {
-    let st = check_lines(a, s, stdin(), "standard input", o);
+    let st = check_lines(a, s, stdin(), "standard input", o, legacy);
     return report(s, st, "standard input");
   }
   match (open_reader(file)) {
     Ok(r) => {
-      let st = check_lines(a, s, r, file, o);
+      let st = check_lines(a, s, r, file, o, legacy);
       r.close();
       return report(s, st, file);
     },
@@ -1122,12 +1131,14 @@ function compute(a: Algo, s: Settings, names: string[], o: io_buffered.BufWriter
   return (ok, out);
 }
 
-function verify(a: Algo, s: Settings, names: string[], o: io_buffered.BufWriter): (boolean, io_buffered.BufWriter) {
+pub function verify(a: Algo, s: Settings, names: string[], o: io_buffered.BufWriter): (boolean, io_buffered.BufWriter) {
   let out = o;
   let ok = true;
+  let unknown: Option[boolean] = None;
+  let legacy = cell_new(unknown);
   let i = 0;
   while (i < names.len()) {
-    let r: (boolean, io_buffered.BufWriter) = check_file(a, s, names[i], out);
+    let r: (boolean, io_buffered.BufWriter) = check_file(a, s, names[i], out, legacy);
     out = r.1;
     if (!r.0) {
       ok = false;
