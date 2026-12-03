@@ -792,21 +792,30 @@ function stop(own run: Run, msg: string, code: i32): void {
   exit(finish(run, code));
 }
 
-function free_slot(run: Run): i32 {
-  let slot = 0;
-  loop {
-    let used = false;
-    for c in run.children {
-      if (c.slot == slot) {
-        used = true;
-      }
-    }
-    if (!used) {
-      return slot;
-    }
-    slot += 1;
+// With n children the first unused slot is at most n. A child can still
+// hold a higher slot after lower-numbered children have finished.
+function free_slot(children: Child[]): i32 {
+  let n = children.len();
+  let i = 0;
+  while (i < n && children[i].slot == i) {
+    i += 1;
   }
-  return slot;
+  if (i == n) {
+    return n;
+  }
+  let used = __alloc_u8(n - i);
+  for j in i..n {
+    let slot = children[j].slot;
+    if (slot >= i && slot < n) {
+      used = used.with(slot - i, 1u8);
+    }
+  }
+  for j in 0..used.len() {
+    if (used[j] == 0u8) {
+      return i + j;
+    }
+  }
+  return n;
 }
 
 function stdin_mode(o: Opts): i32 {
@@ -842,9 +851,10 @@ function execute(o: Opts, own run0: Run, argv: string[]): Run {
     let w = stderr();
     w.write(shown(argv, run.printable) + "\n");
   }
-  let slot = free_slot(run);
+  let slot = 0;
   let envp = run.env;
   if (o.has_slot_var) {
+    slot = free_slot(run.children);
     envp = envp.append(o.slot_var + "=" + slot.to_string());
   }
   let (pid, err) = cmdline.start(argv, "", stdin_mode(o), envp);
