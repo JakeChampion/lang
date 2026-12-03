@@ -69,14 +69,23 @@ pub function hierarchy(mount: string, group: string): u64 {
 }
 
 pub function current(): u64 {
-  match (read_file("/proc/self/cgroup")) {
-    Ok(groups) => {
-      let group = path(groups);
-      if (group != "") {
-        return hierarchy("/sys/fs/cgroup", group);
+  let Ok(groups) = read_file("/proc/self/cgroup") else {
+    return 0 as u64;
+  };
+  let group = path(groups);
+  if (group == "") {
+    return 0 as u64;
+  }
+  let root = "/sys/fs/cgroup";
+  if let Ok(_) = stat(root + "/cgroup.controllers") {
+    return hierarchy(root, group);
+  }
+  if let Ok(entries) = mounts() {
+    for entry in entries {
+      if (entry.fstype == "cgroup2") {
+        return hierarchy(entry.target, group);
       }
-    },
-    Err(_) => {}
+    }
   }
   return 0 as u64;
 }
