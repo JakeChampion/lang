@@ -722,12 +722,12 @@ function in_class_ranges(cp: i32, ranges: [i32]): boolean {
 
 // GNU locale quoting for a UTF-8 locale, using the host libc's print class.
 pub function quote_utf8(s: string, printable: [i32]): string {
-  return locale_quote(s, "", printable);
+  return locale_quote(s.as_bytes(), "", printable);
 }
 
 // The locale styles of a UTF-8 locale, in curved quotes. A character of the
 // print class is not an escape. A right quote in `s` gets a backslash.
-function locale_quote(s: string, extra: string, printable: [i32]): string {
+pub function locale_quote(s: [u8], extra: string, printable: [i32]): string {
   let bs = "‘".bytes();
   let i = 0;
   while (i < s.len()) {
@@ -756,7 +756,7 @@ function locale_quote(s: string, extra: string, printable: [i32]): string {
   return unsafe { string_from_bytes_unchecked(bs.concat("’".bytes())) };
 }
 
-pub function quote_bytes(bytes: u8[]): string {
+pub function quote_bytes(bytes: [u8]): string {
   let out = buf_new(bytes.len());
   buf_push_byte(out, 39);
   for byte in bytes {
@@ -851,7 +851,7 @@ pub function quote_style_with(s: string, style: i32, extra: string, printable: [
     return c_quote(s, 0, false, extra, printable);
   }
   if (printable.len() > 0) {
-    return locale_quote(s, extra, printable);
+    return locale_quote(s.as_bytes(), extra, printable);
   }
   return c_quote(s, if (style == 9) { 34 } else { 39 }, false, extra, []);
 }
@@ -864,11 +864,11 @@ pub function quote_shell_findutils(s: string, style: i32, printable: [i32]): str
 }
 
 // The byte count of the printable multibyte character at `i`, or 0.
-function printable_at(s: string, i: i32, printable: [i32]): i32 {
+function printable_at(s: [u8], i: i32, printable: [i32]): i32 {
   if (printable.len() == 0 || s[i] as i32 < 128) {
     return 0;
   }
-  if let Some((cp, width)) = utf8.decode_at(s, i) {
+  if let Some((cp, width)) = utf8.decode_bytes_at(s, i) {
     if (in_class_ranges(cp, printable)) {
       return width;
     }
@@ -878,7 +878,7 @@ function printable_at(s: string, i: i32, printable: [i32]): i32 {
 
 function shell_printable_at(s: string, i: i32, printable: [i32], table: u8[]): i32 {
   if (table.len() == 0) {
-    return printable_at(s, i, printable);
+    return printable_at(s.as_bytes(), i, printable);
   }
   if (s[i] >= 128u8) {
     if let Some((cp, width)) = utf8.decode_at(s, i) {
@@ -917,7 +917,7 @@ function c_quote(s: string, q: i32, elide: boolean, extra: string, printable: [i
   let i = 0;
   while (i < s.len()) {
     let b = s[i] as i32;
-    let wide = printable_at(s, i, printable);
+    let wide = printable_at(s.as_bytes(), i, printable);
     if (wide > 0) {
       for j in i..i + wide {
         bs = bs.append(s[j]);
@@ -945,7 +945,7 @@ function c_needs_quotes(s: string, q: i32, extra: string, printable: [i32]): boo
   let i = 0;
   while (i < s.len()) {
     let b = s[i] as i32;
-    let wide = printable_at(s, i, printable);
+    let wide = printable_at(s.as_bytes(), i, printable);
     if (wide > 0) {
       i += wide;
       continue;

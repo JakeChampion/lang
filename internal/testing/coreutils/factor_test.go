@@ -119,6 +119,7 @@ func factorCases(t *testing.T) []invocation {
 		{name: "operand that is not valid UTF-8", args: []string{"\xff"}},
 		{name: "negative after dashdash", args: []string{"--", "-1"}},
 		{name: "negative after an operand", args: []string{"2", "--", "-h"}},
+		{name: "locale diagnostic in malformed token", stdin: "12 café\xff’ 3\n", env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "every operand is invalid", args: []string{"a", "b"}},
 
 		{name: "invalid short option", args: []string{"-x"}},

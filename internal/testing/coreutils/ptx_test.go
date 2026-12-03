@@ -405,6 +405,7 @@ func ptxCases(t *testing.T) []invocation {
 		{name: "malformed gap", args: []string{"-g", "abc", in1}},
 		{name: "width is checked before gap", args: []string{"-w", "0", "-g", "0", in1}},
 		{name: "gap is checked before width", args: []string{"-g", "0", "-w", "0", in1}},
+		{name: "locale diagnostic in invalid regexp", args: []string{"-W", "é["}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "a numeric error beats a bad regexp", args: []string{"-w", "0", "-W", "[", in1}},
 		{name: "a numeric error beats a missing file", args: []string{"-w", "0", missing}},
 

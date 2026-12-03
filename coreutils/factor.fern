@@ -1,6 +1,7 @@
 import "std/bigint";
 import "std/errno";
 import "./lib/gnu";
+import "./lib/diagnostic";
 
 function trial_limit(): u64 {
   return 1000 as u64;
@@ -817,7 +818,7 @@ function handle(h: usize, text: u8[], lo: i32, hi: i32, split: boolean, exponent
     }
   }
   if (!valid) {
-    gnu.error(gnu.quote_bytes(cut_at_nul(text, lo, end)) + " is not a valid positive integer");
+    gnu.error(diagnostic.quote_bytes(text[lo:nul_end(text, lo, end)]) + " is not a valid positive integer");
     return end as i64 << 3 as i64 | 1 as i64;
   }
   if (sig == i) {
@@ -868,16 +869,12 @@ function token_end(text: u8[], i: i32, hi: i32, split: boolean): i32 {
   return k;
 }
 
-function cut_at_nul(text: u8[], lo: i32, hi: i32): u8[] {
+function nul_end(text: u8[], lo: i32, hi: i32): i32 {
   let i = lo;
   while (i < hi && text[i] as i32 != 0) {
     i += 1;
   }
-  let h = buf_new(i - lo);
-  buf_push_bytes_range(h, text, lo, i);
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
-  return bytes;
+  return i;
 }
 
 function is_blank(b: i32): boolean {
