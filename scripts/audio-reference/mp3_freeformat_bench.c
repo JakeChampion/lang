@@ -40,7 +40,7 @@ static int decode(const unsigned char *input, int size, int frames) {
     while (at < size) {
         mp3dec_frame_info_t info = {0};
         int count = mp3dec_decode_frame(&state, input + at, size - at, pcm, &info);
-        if (!count || info.frame_bytes < 1) return 1;
+        if (!count || info.frame_offset != 0 || info.frame_bytes < 1 || info.frame_bytes > size - at) return 1;
 #ifdef FERN_MPEG_LAYER_1
         if (info.layer != 1 || count != 384) return 1;
 #elif defined(FERN_MPEG_LAYERS_12)
