@@ -167,7 +167,7 @@ function bad_switch(arg: string, at: i32, help: string, long_names: string[]): i
 
 const HASH_USAGE: string = "usage: git hash-object [-t <type>] [-w] [--path=<file> | --no-filters]\n                       [--stdin [--literally]] [--] <file>...\n   or: git hash-object [-t <type>] [-w] --stdin-paths [--no-filters]\n\n    -t <type>             object type\n    -w                    write the object into the object database\n    --[no-]stdin          read the object from stdin\n    --[no-]stdin-paths    read file names from stdin\n    --no-filters          store file as is without filters\n    --filters             opposite of --no-filters\n    --[no-]literally      just hash any random garbage to create corrupt objects for debugging Git\n    --[no-]path <file>    process file as it were from this path\n";
 
-struct HashArgs { path: Option[string], no_filters: boolean, write: boolean, stdin_count: i32, stdin_paths: boolean, literally: boolean, kind: string, files: string[] }
+struct HashArgs { eol: merge.CleanEol, path: Option[string], no_filters: boolean, write: boolean, stdin_count: i32, stdin_paths: boolean, literally: boolean, kind: string, files: string[] }
 
 // Resolve long option prefixes before parsing their values.
 function hash_input_option(arg: string): Result[string, i32] {
@@ -195,7 +195,7 @@ function hash_input_option(arg: string): Result[string, i32] {
 }
 
 function hash_args(argv: string[]): Result[HashArgs, i32] {
-  let a = HashArgs { path: None, no_filters: false, write: false, stdin_count: 0, stdin_paths: false, literally: false, kind: "blob", files: [] };
+  let a = HashArgs { eol: merge.CleanEol { auto_enabled: false, checkout_crlf: false, check: merge.WarnChanges }, path: None, no_filters: false, write: false, stdin_count: 0, stdin_paths: false, literally: false, kind: "blob", files: [] };
   let i = 0;
   let flags = true;
   while (i < argv.len()) {
@@ -280,7 +280,7 @@ function hash_args(argv: string[]): Result[HashArgs, i32] {
 // a tag has the form that fsck checks.
 function hash_one(a: HashArgs, repo: refs.Repo[], input: u8[], path: Option[string]): i32 {
   let body = input;
-  if (a.kind == "blob" && repo.len() > 0 && path.is_some() && __memchr_bytes(input, b'$', 0) >= 0) {
+  if (a.kind == "blob" && repo.len() > 0 && path.is_some() && (__memchr_bytes(input, b'$', 0) >= 0 || __memchr_bytes(input, 10u8, 0) >= 0)) {
     let r = repo[0];
     let name = path.unwrap_or("");
     if (r.top != "" && name.starts_with(r.top + "/")) {
@@ -289,8 +289,21 @@ function hash_one(a: HashArgs, repo: refs.Repo[], input: u8[], path: Option[stri
     while (name.starts_with("./")) {
       name = objects.part(name, 2, name.len());
     }
-    if (attr.value_of(attr.load(r), name, "ident") == attr.SET) {
-      body = merge.clean_ident(input);
+    let attrs = attr.load(r);
+    if (__memchr_bytes(input, 10u8, 0) >= 0) {
+      let (clean, change) = merge.clean_eol(a.eol, attrs, name, input, a.write);
+      if (change != "") {
+        let to = if (change == "LF") { "CRLF" } else { "LF" };
+        let shown = switch_text(path.unwrap_or(""));
+        if (a.eol.check == merge.RejectChanges) {
+          return fatal(change + " would be replaced by " + to + " in " + shown);
+        }
+        eprint("warning: in the working copy of '" + shown + "', " + change + " will be replaced by " + to + " the next time Git touches it");
+      }
+      body = clean;
+    }
+    if (__memchr_bytes(body, b'$', 0) >= 0 && attr.value_of(attrs, name, "ident") == attr.SET) {
+      body = merge.clean_ident(body);
     }
   }
   let algo = if (repo.len() > 0) { repo[0].width } else { objects.SHA1 };
@@ -464,6 +477,12 @@ function hash_object(argv: string[]): i32 {
     return 128;
   }
   let repo = setup.repo;
+  if (repo.len() > 0) {
+    a = match (merge.clean_eol_config(repo[0].config)) {
+      Ok(settings) => HashArgs { ...a, eol: settings },
+      Err(message) => { return fatal(message); },
+    };
+  }
   if (a.stdin_paths) {
     if (a.stdin_count > 0 || a.files.len() > 0 || a.path.is_some()) {
       eprint(if (a.stdin_count > 0) { "error: Can't use --stdin-paths with --stdin" } else if (a.files.len() > 0) { "error: Can't specify files with --stdin-paths" } else { "error: Can't use --stdin-paths with --path" });
