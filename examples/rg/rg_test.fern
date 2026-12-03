@@ -375,11 +375,15 @@ function test_logs(): test.TestOutcome {
     logs.gitignore_actual("!keep.log"), logs.gitignore_actual("a/**"), logs.gitignore_actual("**/x"),
     logs.glob_set_message(["**/*.log", "**/keep.log", "**/sub", "src", "src/**/*", "**/*foo", "**/x*.rs"], true, none),
     logs.glob_set_message(["**/*.log"], true, [true]),
+    logs.quoted("à\u{00A0}\u{2028}𑜞🫩🦀"),
+    logs.quoted("'ೀ🏿", true),
   ];
   return test.assert_eq_array(got, [
     "\"a\\\"b\\\\c\\n\\u{1}é\"", "[\"-i\", \"x y\"]", "**/*.log", "src", "**/keep.log", "a/**/*", "**/x",
     "built glob set; 1 literals, 2 basenames, 1 extensions, 0 prefixes, 0 suffixes, 1 required extensions, 2 regexes",
     "built glob set; 0 literals, 0 basenames, 0 extensions, 0 prefixes, 0 suffixes, 0 required extensions, 1 regexes",
+    "\"a\\u{300}\\u{a0}\\u{2028}\\u{1171e}\\u{1fae9}🦀\"",
+    "\"\\'ೀ🏿\"",
   ]);
 }
 
