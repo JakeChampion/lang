@@ -3,6 +3,7 @@
 // decoders of gzip, zlib, zip and compress (LZW) data, with the messages
 // of pigz 2.8.
 import "std/deflate" as deflate;
+import "std/deflate/zlib" as zd;
 import "std/hash/crc32";
 import "std/string";
 import "std/array";
@@ -1332,8 +1333,7 @@ function check_add(own c: Check, part: u8[]): Check {
   if (!c.adler) {
     return Check { ...c, crc: c.crc.update(part), len: c.len + part.len() as i64 };
   }
-  let a = deflate.adler32(part);
-  let value = if (c.len == 0i64) { a } else { crc_combine(c.value, a, part.len() as i64, true) };
+  let value = zd.adler32_update(c.value, part);
   return Check { ...c, value: value, len: c.len + part.len() as i64 };
 }
 
