@@ -204,6 +204,43 @@ function ucs2_format(name: string): Option[Ucs2] {
   };
 }
 
+function ucs4_byte_order(name: string): Option[boolean] {
+  return match (name) {
+    "ucs-4le" => Some(true),
+    "ucs-4" | "ucs4" | "ucs-4be" | "csucs4" | "iso-10646" | "10646-1:1993" | "iso-10646/ucs4" | "iso-10646/ucs4/" | "10646-1:1993/ucs4" | "10646-1:1993/ucs4/" | "osf00010104" | "osf00010105" | "osf00010106" => Some(false),
+    _ => None,
+  };
+}
+
+// Git's UCS-4 conversion uses the historical 31-bit UTF-8 encoding.
+// Keep these bytes out of Fern strings, which require Unicode scalars.
+function decode_ucs4(bytes: [u8], little: boolean): Option[u8[]] {
+  if (bytes.len() % 4 != 0) {
+    return None;
+  }
+  let out: u8[] = [];
+  let at = 0;
+  while (at < bytes.len()) {
+    let cp = unit(bytes, at, 4, little);
+    at += 4;
+    if (cp < 0 || cp >= 0xd800 && cp <= 0xdfff) {
+      return None;
+    }
+    if (cp < 0x80) {
+      out = out.append(cp as u8);
+      continue;
+    }
+    let (prefix, shift) = if (cp < 0x800) { (0xc0, 6) } else if (cp < 0x10000) { (0xe0, 12) } else if (cp < 0x200000) { (0xf0, 18) } else if (cp < 0x4000000) { (0xf8, 24) } else { (0xfc, 30) };
+    out = out.append((prefix | cp >> shift) as u8);
+    let bits = shift;
+    while (bits > 0) {
+      bits -= 6;
+      out = out.append((0x80 | cp >> bits & 0x3f) as u8);
+    }
+  }
+  return Some(out);
+}
+
 function wide_format(name: string): string {
   if (!name.starts_with("utf")) {
     return "";
@@ -295,7 +332,10 @@ pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], E
   let failed = EncodingError { hint: "", message: "failed to encode '" + path + "' from " + encoding + " to UTF-8" };
   let name = encoding.to_ascii_lower();
   if (!name.starts_with("utf")) {
-    let converted = legacy_encoding(name, bytes, false);
+    let converted = match (ucs4_byte_order(name)) {
+      Some(little) => decode_ucs4(bytes, little),
+      None => legacy_encoding(name, bytes, false),
+    };
     return match (converted) { Some(out) => Ok(out), None => Err(failed) };
   }
   let format = wide_format(name);
