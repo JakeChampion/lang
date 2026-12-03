@@ -265,11 +265,18 @@ func TestCutHelpVersion(t *testing.T) {
 	requireVersion(t, "cut", []string{"--vers"}, 0)
 }
 
-func TestCutBytesStreamsBeforeEOF(t *testing.T) {
-	argv := crossArgv(fernBin(t, "cut"), "-b1-")
+func TestCutStreamsBeforeEOF(t *testing.T) {
+	for _, flags := range [][]string{{"-b1-"}, {"-c1-"}, {"-n", "-b1-"}} {
+		t.Run(strings.Join(flags, "_"), func(t *testing.T) { testCutStreamsBeforeEOF(t, flags) })
+	}
+}
+
+func testCutStreamsBeforeEOF(t *testing.T, flags []string) {
+	argv := crossArgv(fernBin(t, "cut"), flags...)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C.UTF-8")
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
