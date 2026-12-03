@@ -41,6 +41,7 @@ struct Run {
   prog: string,
   ret: i32,
   listing: gz.Listing,
+  listing_out: Option[ListingOutput],
   now: i64,
 }
 
@@ -737,22 +738,43 @@ function input_size(src: Source): i64 {
   return -1i64;
 }
 
-function write_stdout(bytes: u8[]): Result[void, gz.Fail] {
-  match (stdout().write_bytes(bytes)) {
-    Ok(_) => {
-      return Ok(());
-    },
-    Err(e) => {
-      return Err(fatal("write", "<stdout>", e));
+// Listing rows are stdio output. A failed write leaves the input status alone.
+struct ListingOutput { h: usize, cap: i32 }
+
+function listing_writer(): ListingOutput {
+  let w = stdout();
+  let cap = if (target_os() == "darwin") { 1024 } else { 8192 };
+  if (w.isatty()) {
+    cap = 0;
+  } else if let Ok(st) = w.stat() {
+    if (st.blksize > 0 && st.blksize < cap as i64) {
+      cap = st.blksize as i32;
+    }
+  }
+  return ListingOutput { h: buf_new(cap), cap: cap };
+}
+
+function write_listing(r: Run, bytes: u8[]): void {
+  if let Some(w) = r.listing_out {
+    if (w.cap == 0) {
+      let _ = stdout().write_bytes(bytes);
+      return;
+    }
+    let pos = 0;
+    while (pos < bytes.len()) {
+      if (buf_len(w.h) == w.cap) {
+        let _ = stdout().write_bytes(buf_take_bytes(w.h));
+      }
+      let end = pos + (w.cap - buf_len(w.h)).min(bytes.len() - pos);
+      buf_push_bytes_range(w.h, bytes, pos, end);
+      pos = end;
     }
   }
 }
 
-function print_listing(r: Run): Result[Run, gz.Fail] {
-  if (r.listing.text.len() > 0) {
-    write_stdout(r.listing.text)?;
-  }
-  return Ok(Run { ...r, listing: gz.Listing { ...r.listing, text: [] } });
+function print_listing(r: Run): Run {
+  write_listing(r, r.listing.text);
+  return Run { ...r, listing: gz.Listing { ...r.listing, text: [] } };
 }
 
 // pigz seeks for zlib and LZW. For gzip it seeks only when the 32 KiB
@@ -784,18 +806,18 @@ function list_info(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Ru
   if (h.form > 1) {
     let comment = if (o.verbosity >= 2) { gz.zip_entries(gz.Feed { ...f, at: h.next }, 0u32, true)?.1 } else { None };
     r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, h.form, h.method, h.zip_crc as u32, h.zip_clen, h.zip_ulen, false, comment) };
-    return print_listing(r);
+    return Ok(print_listing(r));
   }
   let header_end = f.start + h.next as i64;
   let (size, tail) = listing_tail(src, f, h)?;
   if (h.form == 1) {
     let check = if (tail.len() >= 4) { gz.be32(tail, tail.len() - 4) } else { 0u32 };
     r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, 1, h.method, check, size - 6i64, 0i64, false, None) };
-    return print_listing(r);
+    return Ok(print_listing(r));
   }
   if (h.method == 257) {
     r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, h.form, 257, 0u32, size - 3i64, 0i64, false, None) };
-    return print_listing(r);
+    return Ok(print_listing(r));
   }
   let rest = size - header_end;
   if (tail.len() < 8 || rest < 10i64) {
@@ -804,7 +826,7 @@ function list_info(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Ru
   let check = gz.le32_of(tail, 0);
   let len = gz.le32_of(tail, 4) as i64;
   r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, h.form, h.method, check, rest - 8i64, len, false, h.comment) };
-  return print_listing(r);
+  return Ok(print_listing(r));
 }
 
 function list_refusal(method: i32, path: string): string {
@@ -819,9 +841,9 @@ function list_refusal(method: i32, path: string): string {
 
 // The listing lines of a test with -l: one for each member, and a total
 // for more than one.
-function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: i32): Result[Run, gz.Fail] {
+function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: i32): Run {
   if (!r.o.list || r.o.verbosity == 0) {
-    return Ok(r);
+    return r;
   }
   let first = r.listing.first;
   let rows = buf_new(256);
@@ -837,10 +859,7 @@ function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: 
     gz.append_info(rows, first, r.o, src.path, h.name, h.stamp, r.now, m.form, method, m.check, m.clen, m.ulen, i > 0, comment);
     first = false;
     if (buf_len(rows) >= 65536) {
-      if let Err(e) = write_stdout(buf_take_bytes(rows)) {
-        buf_free(rows);
-        return Err(e);
-      }
+      write_listing(r, buf_take_bytes(rows));
     }
     clen += m.clen;
     ulen += m.ulen;
@@ -1036,7 +1055,7 @@ function decode_convert(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Resu
 // A test, with the listing of -l.
 function tested(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Run, gz.Fail] {
   let d = decoded(r0, f, h, src.path, (b: u8[]): Result[void, gz.Fail] => Ok(()))?;
-  let r = list_members(r0, src, h, d, h.method)?;
+  let r = list_members(r0, src, h, d, h.method);
   if (d.error.len() > 0) {
     return Ok(complain(r, "skipping: " + d.error));
   }
@@ -1355,16 +1374,22 @@ function main(): i32 {
     return stopped(parsed, prog);
   };
   o = all;
-  let r = Run { o: o, prog: prog, ret: 0, listing: gz.Listing { first: true, text: [] }, now: clock.unix_millis() / 1000i64 };
-  match (run_all(r)) {
-    Ok(done) => {
-      return done.ret;
-    },
+  let listing_out: Option[ListingOutput] = if (o.list) { Some(listing_writer()) } else { None };
+  let r = Run { o: o, prog: prog, ret: 0, listing_out: listing_out, listing: gz.Listing { first: true, text: [] }, now: clock.unix_millis() / 1000i64 };
+  let status = match (run_all(r)) {
+    Ok(done) => done.ret,
     Err(f) => {
       if (f.code != 32 && o.verbosity > 0) {
         eprint(prog + ": abort: " + f.why);
       }
-      return f.code;
+      f.code
+    },
+  };
+  if let Some(w) = listing_out {
+    if (buf_len(w.h) > 0) {
+      let _ = stdout().write_bytes(buf_take_bytes(w.h));
     }
+    buf_free(w.h);
   }
+  return status;
 }

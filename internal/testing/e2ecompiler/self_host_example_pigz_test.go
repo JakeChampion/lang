@@ -480,6 +480,29 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 					t.Fatalf("got %q, %v", out, err)
 				}
 			})
+			t.Run("listing write failure preserves input status", func(t *testing.T) {
+				dir := t.TempDir()
+				var archive bytes.Buffer
+				if err := gzip.NewWriter(&archive).Close(); err != nil {
+					t.Fatal(err)
+				}
+				pigzWrite(t, filepath.Join(dir, "good.gz"), archive.Bytes(), 0o644)
+				out, err := os.Open(os.DevNull)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer out.Close()
+				for _, flag := range []string{"-l", "-ltv"} {
+					var diagnostic bytes.Buffer
+					cmd := port(flag, "good.gz", "missing")
+					cmd.Dir, cmd.Stdout, cmd.Stderr = dir, out, &diagnostic
+					err := cmd.Run()
+					exit, ok := err.(*exec.ExitError)
+					if !ok || exit.ExitCode() != 1 || diagnostic.String() != "pigz: skipping: missing does not exist\n" {
+						t.Errorf("%s: got %q, %v", flag, diagnostic.String(), err)
+					}
+				}
+			})
 			t.Run("empty filename", func(t *testing.T) {
 				dir := t.TempDir()
 				run := func(args ...string) ([]byte, error) {
