@@ -89,6 +89,14 @@ func nohupCases(t *testing.T) []invocation {
 		seedTree: blockedTree,
 	})
 
+	for _, ttyIn := range []bool{false, true} {
+		name := "closed stdout and terminal stderr"
+		if ttyIn {
+			name += " and terminal stdin"
+		}
+		add(invocation{name: name, args: nohupProbe(), ttyIn: ttyIn, ttyErr: true, stdout: stdoutClosed, seedTree: emptyTree})
+	}
+	add(invocation{name: "closed stdout falls back to HOME", args: nohupProbe(), ttyErr: true, stdout: stdoutClosed, env: []string{"HOME=home"}, seedTree: blockedWithHome})
 	add(invocation{name: "owner can write the new output despite inherited umask", args: []string{"sh", "-c", "umask"}, ttyOut: true, seedTree: emptyTree, umask: withMask(0o200)})
 	add(invocation{name: "POSIX missing command operand", env: []string{"POSIXLY_CORRECT="}})
 	add(invocation{name: "POSIX unknown option", args: []string{"--unknown"}, env: []string{"POSIXLY_CORRECT=1"}})
