@@ -3,6 +3,7 @@ package coreutils
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -95,8 +96,14 @@ func TestPrintenvRawEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer out.Close()
-	proc, err := os.StartProcess(bin, []string{"printenv", "-0", "A", "", "A"}, &os.ProcAttr{
-		Env:   []string{"A=first", "=ignored", "AB=other", "A=second=value", "A="},
+	args := []string{"printenv", "-0", "A", "", "A"}
+	env := []string{"A=first", "=ignored", "AB=other", "A=second=value", "A="}
+	for i := 0; i < 40; i++ {
+		env = append(env, "unused"+strconv.Itoa(i)+"=value")
+		args = append(args, "missing"+strconv.Itoa(i))
+	}
+	proc, err := os.StartProcess(bin, args, &os.ProcAttr{
+		Env:   env,
 		Files: []*os.File{os.Stdin, out, os.Stderr},
 	})
 	if err != nil {
