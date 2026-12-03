@@ -293,47 +293,57 @@ function die(m: Merge, msg: string): void {
   exit(EXIT_TROUBLE);
 }
 
-// getchar on stdin, -1 at its end.
-function getc(m: Merge): i32 {
-  if (m.at.get() >= m.input.get().len()) {
-    if (m.eof.get()) {
-      return -1;
-    }
-    match (stdin().read_chunk_bytes(4096)) {
-      Ok(chunk) => {
-        if (chunk.len() == 0) {
-          m.eof.set(true);
-          return -1;
-        }
-        m.input.set(chunk);
-        m.at.set(0);
-      },
-      Err(e) => {
-        die(m, "read failed: " + gnu.io_error_text(e));
+// Refill the command input when its current chunk is exhausted.
+function command_input(m: Merge): boolean {
+  if (m.at.get() < m.input.get().len()) {
+    return true;
+  }
+  if (m.eof.get()) {
+    return false;
+  }
+  match (stdin().read_chunk_bytes(4096)) {
+    Ok(chunk) => {
+      if (chunk.len() == 0) {
+        m.eof.set(true);
+        return false;
       }
+      m.input.set(chunk);
+      m.at.set(0);
+      return true;
+    },
+    Err(e) => {
+      die(m, "read failed: " + gnu.io_error_text(e));
+      return false;
     }
   }
-  let c = m.input.get()[m.at.get()] as i32;
-  m.at.set(m.at.get() + 1);
-  return c;
 }
 
 function skip_white(m: Merge): i32 {
-  while (true) {
-    let c = getc(m);
-    if (c != 32 && (c < 9 || c > 13) || c == 10) {
-      return c;
+  while (command_input(m)) {
+    let bytes = m.input.get();
+    let at = m.at.get();
+    while (at < bytes.len()) {
+      let c = bytes[at];
+      at += 1;
+      if (c == 10 || c != 32 && (c < 9 || c > 13)) {
+        m.at.set(at);
+        return c as i32;
+      }
     }
+    m.at.set(at);
   }
   return -1;
 }
 
 function flush_line(m: Merge): void {
-  while (true) {
-    let c = getc(m);
-    if (c == 10 || c < 0) {
+  while (command_input(m)) {
+    let bytes = m.input.get();
+    let nl = __memchr_bytes(bytes, 10, m.at.get());
+    if (nl >= 0) {
+      m.at.set(nl + 1);
       return;
     }
+    m.at.set(bytes.len());
   }
 }
 
