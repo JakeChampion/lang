@@ -48,6 +48,20 @@ def main():
         print(name, "PNG", len(encoded), "filtered", len(raw), "PNG_sha", hashlib.sha256(encoded).hexdigest(),
               "pixels_sha", hashlib.sha256(b"".join(rows)).hexdigest())
         parts.append(f'pub function {name}(): u8[] {{\n  let Ok(bytes) = hex.decode("{encoded.hex()}") else {{ return []; }};\n  return bytes;\n}}\n')
+    # Identical DEFLATE payloads with different valid zlib window sizes.
+    width, height = 63, 640
+    rows = bytes((width + 1) * height)
+    encoder = zlib.compressobj(wbits=9)
+    framed = encoder.compress(rows) + encoder.flush()
+    for name, bits in [("small_history", 9), ("full_history", 15)]:
+        cmf = ((bits - 8) << 4) | 8
+        stream = bytes([cmf, (-256 * cmf) % 31]) + framed[2:]
+        encoded = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
+                   + chunk(b"IDAT", stream) + chunk(b"IEND", b""))
+        with Image.open(io.BytesIO(encoded)) as image:
+            if image.size != (width, height) or image.tobytes() != bytes(width * height):
+                raise ValueError("invalid window comparison fixture")
+        parts.append(f'pub function {name}(): u8[] {{\n  let Ok(bytes) = hex.decode("{encoded.hex()}") else {{ return []; }};\n  return bytes;\n}}\n')
     invalid = zlib.compress(bytes([0, 1, 2, 3, 4, 5, 6, 5, 7, 8, 9, 10, 11, 12]), 6)
     invalid = invalid[:-1] + bytes([invalid[-1] ^ 1])
     broken = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0))
