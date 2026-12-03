@@ -475,20 +475,30 @@ func TestXargsHelpVersion(t *testing.T) {
 	requireVersion(t, "xargs", []string{"--vers"}, 0)
 }
 
-func TestXargsTraceWriteError(t *testing.T) {
+func TestXargsStderrWriteError(t *testing.T) {
 	stderr, err := os.Open(os.DevNull)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stderr.Close()
 	for _, bin := range []string{referenceBin(t, "xargs"), fernBin(t, "xargs")} {
-		argv := crossArgv(bin, "-t", "echo", "ran")
-		cmd := exec.Command(argv[0], argv[1:]...)
-		cmd.Env = baseEnv()
-		cmd.Stderr = stderr
-		out, err := cmd.Output()
-		if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 || len(out) != 0 {
-			t.Errorf("%s: stdout %q, error %v; want no command output and status 1", bin, out, err)
+		for _, tc := range []struct {
+			args   []string
+			out    string
+			status int
+		}{
+			{[]string{"-t", "echo", "ran"}, "", 1},
+			{[]string{"--show-limits", "echo", "ran"}, "ran\n", 1},
+			{[]string{"--show-limits", "false"}, "", 123},
+		} {
+			argv := crossArgv(bin, tc.args...)
+			cmd := exec.Command(argv[0], argv[1:]...)
+			cmd.Env = baseEnv()
+			cmd.Stderr = stderr
+			out, err := cmd.Output()
+			if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != tc.status || string(out) != tc.out {
+				t.Errorf("%s %v: stdout %q, error %v; want %q and status %d", bin, tc.args, out, err, tc.out, tc.status)
+			}
 		}
 	}
 }

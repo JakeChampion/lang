@@ -575,6 +575,7 @@ struct Run {
   limit: i64,
   status: i32,
   stdin_failed: boolean,
+  limits_write_failed: boolean,
   children: Child[],
   ran: boolean,
   printable: i32[],
@@ -771,9 +772,12 @@ function reap(own run0: Run, wait_first: boolean): Run {
 
 // GNU reports a pending stdin error at exit. An ordinary child failure exits
 // with 123 before this final stream check.
-function input_status(failed: boolean, code: i32): i32 {
-  if (!failed || code == EXIT_CHILD_FAILED) {
+function stream_status(run: Run, code: i32): i32 {
+  if (code == EXIT_CHILD_FAILED) {
     return code;
+  }
+  if (!run.stdin_failed) {
+    return if (run.limits_write_failed) { EXIT_USAGE } else { code };
   }
   match (stdin().close()) {
     Ok(_) => {
@@ -799,7 +803,7 @@ function finish(own run0: Run, code: i32): i32 {
       let res = cmdline.outcome_of(st);
       let abort = abort_status(run.cmd[0], res);
       if (abort != 0) {
-        exit(input_status(run.stdin_failed, abort));
+        exit(stream_status(run, abort));
       }
       if (res.code != 0) {
         run = Run { ...run, status: EXIT_CHILD_FAILED };
@@ -809,7 +813,7 @@ function finish(own run0: Run, code: i32): i32 {
   if (run.status != 0) {
     return run.status;
   }
-  return input_status(run.stdin_failed, code);
+  return stream_status(run, code);
 }
 
 // Reports an error and ends xargs after the commands that still run end.
@@ -982,7 +986,7 @@ function run_replace(o: Opts, own run: Run, templates: i32[][], line: string): R
   return execute(o, run, argv);
 }
 
-function show_limits(o: Opts, command: string): void {
+function show_limits(o: Opts, command: string): Result[void, IoError] {
   let w = stderr();
   let env = cmdline.env_size(o.env);
   let posix = cmdline.posix_limit();
@@ -998,7 +1002,7 @@ function show_limits(o: Opts, command: string): void {
       out += "Warning: " + command + " will be run at least once.  If you do not want that to happen, then press the interrupt keystroke.\n";
     }
   }
-  w.write(out);
+  return w.write(out);
 }
 
 function open_input(o: Opts): Reader {
@@ -1055,9 +1059,7 @@ function run_xargs(): i32 {
   if (cmd.len() == 0) {
     cmd = ["echo"];
   }
-  if (o.show_limits) {
-    show_limits(o, cmd[0]);
-  }
+  let limits_write_failed = o.show_limits && match (show_limits(o, cmd[0])) { Err(_) => true, Ok(_) => false };
   // With -I, each initial argument after the command name is a template, and
   // its size is known only after the replacement.
   let base = cmdline.arg_size(cmd[0]);
@@ -1071,7 +1073,7 @@ function run_xargs(): i32 {
   }
   catch_usr_signals();
   let inp = Input { r: open_input(o), buf: [], pos: 0, eof: false, failed: false, nul_warned: false, continued: false };
-  let run = Run { cmd: cmd, env: o.env, base: base, args: [], size: base, lines: 0i64, limit: o.max_chars, status: 0, stdin_failed: false, children: [], ran: false, printable: [], tty: None, procs: o.procs };
+  let run = Run { cmd: cmd, env: o.env, base: base, args: [], size: base, lines: 0i64, limit: o.max_chars, status: 0, stdin_failed: false, limits_write_failed: limits_write_failed, children: [], ran: false, printable: [], tty: None, procs: o.procs };
   // A template has the same non-overlapping placeholder positions for every input line.
   let templates: i32[][] = [];
   if (o.has_replace) {
