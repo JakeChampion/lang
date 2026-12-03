@@ -21,7 +21,7 @@ function copy(samples: [f32]): f32[] {
 }
 
 function prefix(actual: cursor.Audio, want: mp4.Decoded, position: i64): Result[void, string] {
-  if (actual.position != position || actual.frames < 1 || actual.frames > 1024 || actual.info.sample_rate != want.sample_rate || actual.info.channels != want.channels || actual.info.frames != want.frames) {
+  if (actual.position != position || actual.frames < 1 || actual.frames > 1024 || actual.info.track_id != want.track_id || actual.info.sample_rate != want.sample_rate || actual.info.channels != want.channels || actual.info.frames != want.frames) {
     return Err("presentation event metadata");
   }
   let count = actual.frames * want.channels;
@@ -45,8 +45,8 @@ function unchanged(value: [f32], old: [f32], first: i32): Result[void, string] {
   return Ok(());
 }
 
-pub function read(index: mp4.Index, input: memory.Source, want: mp4.Decoded, target: i64): Result[void, string] {
-  let state = match (cursor.create(index, 0, file.default_limits())) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
+pub function read(index: mp4.Index, input: memory.Source, want: mp4.Decoded, target: i64, number: i32 = 0): Result[void, string] {
+  let state = match (cursor.create(index, number, file.default_limits())) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
   state = match (state.seek(target)) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
   let output: f32[] = [];
   for i in 0..1024 * want.channels + 3 {
@@ -123,16 +123,22 @@ function cases(): test.TestOutcome {
     let Ok(bytes) = reference.unpack(v.bytes) else {
       return test.fail("fixture");
     };
-    let Ok(want) = mp4.decode(bytes, mp4.default_limits()) else {
-      return test.fail("whole " + v.name);
+    let limits = mp4.default_limits();
+    let Ok(whole) = mp4.inspect(bytes, limits) else {
+      return test.fail("whole index " + v.name);
     };
-    for short in [0, 7] {
-      let input = memory.memory([memory.Segment { at: 0i64, bytes: bytes }], [], short);
-      let Ok(index) = file.inspect_with(bytes.len() as i64, input.seek, input.read, file.default_limits()) else {
-        return test.fail("index " + v.name);
+    for number in 0..whole.tracks.len() {
+      let Ok(want) = mp4.decode_track(bytes, whole, number, limits) else {
+        return test.fail("whole decode " + v.name);
       };
-      if let Err(message) = read(index, input, want, 0i64) {
-        return test.fail(v.name + ": " + message);
+      for short in [0, 7] {
+        let input = memory.memory([memory.Segment { at: 0i64, bytes: bytes }], [], short);
+        let Ok(index) = file.inspect_with(bytes.len() as i64, input.seek, input.read, file.default_limits()) else {
+          return test.fail("index " + v.name);
+        };
+        if let Err(message) = read(index, input, want, 0i64, number) {
+          return test.fail(v.name + " track " + number.to_string() + ": " + message);
+        }
       }
     }
   }
