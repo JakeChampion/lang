@@ -4,6 +4,7 @@ import "std/u64";
 import "./gnu";
 import "./locale";
 import "std/utf8";
+import "./diagnostic";
 
 function valid_suffix(c: i32, wide: boolean): boolean {
   if (wide) {
@@ -389,21 +390,17 @@ pub function format_size(n: u64, block_size: u64, suffix: string, human_base: u6
   return q.to_string() + suffix;
 }
 
-function quote_size(spec: string): string {
-  return gnu.quote(spec);
-}
-
 pub function die_size(status: i32, option: string, spec: string): void {
   die_size_with(status, option, spec, 1);
 }
 
 pub function die_size_with(status: i32, option: string, spec: string, exit_status: i32): void {
   if (status == size_bad_suffix()) {
-    gnu.error("invalid suffix in " + option + " argument " + quote_size(spec));
+    gnu.error("invalid suffix in " + option + " argument " + diagnostic.quote(spec));
   } else if (status == size_overflow()) {
-    gnu.error(option + " argument " + quote_size(spec) + " too large");
+    gnu.error(option + " argument " + diagnostic.quote(spec) + " too large");
   } else {
-    gnu.error("invalid " + option + " argument " + quote_size(spec));
+    gnu.error("invalid " + option + " argument " + diagnostic.quote(spec));
   }
   exit(exit_status);
 }
