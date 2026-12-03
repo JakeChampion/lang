@@ -271,16 +271,16 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					gitCompare(t, oracle, port, dir, "", "ls-tree", flag, "HEAD")
 				}
 			})
-			t.Run("hash output errors", func(t *testing.T) {
+			t.Run("output errors", func(t *testing.T) {
 				out, err := os.Open(os.DevNull)
 				if err != nil {
 					t.Fatal(err)
 				}
 				defer out.Close()
-				for _, flush := range []string{"0", "1", "bad"} {
-					t.Setenv("GIT_FLUSH", flush)
-					runHash := func(tool gitTool) (string, int) {
-						cmd := tool.cmd("hash-object", "a.txt")
+				check := func(args ...string) {
+					t.Helper()
+					run := func(tool gitTool) (string, int) {
+						cmd := tool.cmd(args...)
 						cmd.Dir, cmd.Stdout = top, out
 						var diagnostic bytes.Buffer
 						cmd.Stderr = &diagnostic
@@ -290,10 +290,17 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 						}
 						return diagnostic.String(), cmd.ProcessState.ExitCode()
 					}
-					want, code := runHash(oracle)
-					if got, status := runHash(port); got != want || status != code || status != 128 {
-						t.Errorf("GIT_FLUSH=%s: got %q, %d; want %q, %d", flush, got, status, want, code)
+					want, code := run(oracle)
+					if got, status := run(port); got != want || status != code || status != 128 {
+						t.Errorf("%v: got %q, %d; want %q, %d", args, got, status, want, code)
 					}
+				}
+				for _, flags := range [][]string{nil, {"--buffer"}, {"--no-buffer"}} {
+					check(append([]string{"cat-file", "--batch-check", "--batch-all-objects"}, flags...)...)
+				}
+				for _, flush := range []string{"0", "1", "bad"} {
+					t.Setenv("GIT_FLUSH", flush)
+					check("hash-object", "a.txt")
 				}
 			})
 			t.Run("pathspec environment", func(t *testing.T) {
