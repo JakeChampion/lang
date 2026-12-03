@@ -294,53 +294,47 @@ function read_size(): i32 {
   return 65536;
 }
 
-function field(n: i64, width: i32): string {
-  let s = n.to_string();
-  let pad = width - s.len();
-  if (pad <= 0) {
-    return s;
+function append_field(h: usize, start: i32, n: i64, width: i32): void {
+  if (buf_len(h) > start) {
+    buf_push_byte(h, 32);
   }
-  return " ".repeat(pad) + s;
+  if (width <= 1 && n >= 0i64) {
+    buf_push_decimal(h, n as u64);
+    return;
+  }
+  let text = n.to_string();
+  let padding = width - text.len();
+  if (padding > 0) {
+    // width_for uses at most the 19 digits of an i64.
+    buf_push_range(h, "                   ", 0, padding);
+  }
+  buf_push(h, text);
 }
 
-function line_for(c: Counts, show: Show, width: i32, name: string, named: boolean): string {
-  let out = "";
-  let first = true;
+function write_counts(out: io_buffered.BufWriter, c: Counts, show: Show, width: i32, name: string, named: boolean): io_buffered.BufWriter {
+  let h = out.handle();
+  let start = buf_len(h);
   if (show.lines) {
-    out += field(c.lines, width);
-    first = false;
+    append_field(h, start, c.lines, width);
   }
   if (show.words) {
-    if (!first) {
-      out += " ";
-    }
-    out += field(c.words, width);
-    first = false;
+    append_field(h, start, c.words, width);
   }
   if (show.chars) {
-    if (!first) {
-      out += " ";
-    }
-    out += field(c.chars, width);
-    first = false;
+    append_field(h, start, c.chars, width);
   }
   if (show.bytes) {
-    if (!first) {
-      out += " ";
-    }
-    out += field(c.bytes, width);
-    first = false;
+    append_field(h, start, c.bytes, width);
   }
   if (show.maxlen) {
-    if (!first) {
-      out += " ";
-    }
-    out += field(c.maxlen, width);
+    append_field(h, start, c.maxlen, width);
   }
   if (named) {
-    out += " " + (if (name.contains("\n")) { gnu.quotef(name) } else { name });
+    buf_push_byte(h, 32);
+    buf_push(h, if (name.contains("\n")) { gnu.quotef(name) } else { name });
   }
-  return out + "\n";
+  buf_push_byte(h, 10);
+  return gnu.settle(out);
 }
 
 function total_auto(): i32 {
@@ -664,7 +658,7 @@ pub function main(): i32 {
     if (res.counted) {
       total = add_counts(total, res.counts);
       if (total_when != total_only()) {
-        out = gnu.put(out, line_for(res.counts, show, width, jobs[i].name, jobs[i].name.len() > 0));
+        out = write_counts(out, res.counts, show, width, jobs[i].name, jobs[i].name.len() > 0);
       }
     }
     if (res.read_error.len() > 0) {
@@ -675,7 +669,7 @@ pub function main(): i32 {
   let show_total = total_when == total_always() || total_when == total_only() || total_when == total_auto() && jobs.len() > 1;
   if (show_total) {
     let named = total_when != total_only();
-    out = gnu.put(out, line_for(total, show, width, "total", named));
+    out = write_counts(out, total, show, width, "total", named);
   }
   gnu.close_stdout(out, false);
   if (!ok) {
