@@ -51,6 +51,7 @@ The module executes Fern code and needs no external codec library.
 // https://github.com/lieff/minimp3/tree/ea99364f61c14656440e8d77e9c233ccf3124633
 // CC0: https://creativecommons.org/publicdomain/zero/1.0/
 import "std/audio/pcm";
+import "std/i32";
 import "std/audio/wire";
 import "std/audio/mpeg/crc";
 import "std/audio/mp3/header";
@@ -524,7 +525,6 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioE
   }
   let scratch = spectral.zeros(2304);
   let absolute = 0;
-  let written = 0;
   at = track.data_offset;
   while (at < track.data_end) {
     let (next, result) = d.decode_frame_into(input, at, scratch, limits);
@@ -535,13 +535,13 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioE
     }
     let Frame { samples: buffer, frames: frame_count, channels, bytes_read, sample_rate: _, needs_history: _ } = frame;
     let count = frame_count * channels;
-    for i in 0..count {
-      if (absolute >= skip && absolute < end) {
-        output = output.with(written, buffer[i]);
-        written += 1;
-      }
-      absolute += 1;
+    let first = (skip - absolute).max(0);
+    let last = (end - absolute).min(count);
+    let offset = absolute - skip;
+    for i in first..last {
+      output = output.with(offset + i, buffer[i]);
     }
+    absolute += count;
     scratch = buffer;
     at += bytes_read;
   }
