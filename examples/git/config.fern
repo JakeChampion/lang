@@ -125,6 +125,12 @@ pub function (c: Config) repository_version(): Result[i64, string] {
   return Ok(version);
 }
 
+// Git validates the format extensions while parsing. With no declared
+// format version (or its sentinel -1), discovery uses the defaults.
+pub function (c: Config) format_extension(version: i64, name: string): Option[string] {
+  return if (version == -1i64) { None } else { c.get("extensions." + name) };
+}
+
 // The compatibility diagnostic for repository discovery. Git preserves the
 // declaration order, including repeated names, when it lists extensions.
 pub function (c: Config) format_warning(version: i64): string {

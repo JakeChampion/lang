@@ -176,11 +176,11 @@ func TestSelfHostExampleGitOptions(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				for _, version := range []string{"2", "not-a-number", "0x1", "2\n repositoryformatversion = 1", "1\n[extensions]\n unseen = true\n other = true", "0\n[extensions]\n noop-v1 = true", "1\n[extensions]\n refstorage = other", "1\n[extensions]\n objectformat = bad\n objectformat = sha1", "1\n[extensions]\n compatobjectformat"} {
+				for _, version := range []string{"-1\n[extensions]\n objectformat = sha256\n refstorage = reftable", "-2", "2", "not-a-number", "0x1", "2\n repositoryformatversion = 1", "1\n[extensions]\n unseen = true\n other = true", "0\n[extensions]\n noop-v1 = true", "1\n[extensions]\n refstorage = other", "1\n[extensions]\n objectformat = bad\n objectformat = sha1", "1\n[extensions]\n compatobjectformat"} {
 					if err := os.WriteFile(path, append(original, []byte("\n[core]\n repositoryformatversion = "+version+"\n")...), 0o644); err != nil {
 						t.Fatal(err)
 					}
-					gitCompare(t, oracle, port, dir, "", "rev-parse", "--git-dir")
+					gitCompare(t, oracle, port, dir, "", "rev-parse", "--git-dir", "--show-object-format", "--show-ref-format")
 					gitCompare(t, oracle, port, dir, "input", "hash-object", "--stdin")
 					gitCompare(t, oracle, port, dir, "", "verify-pack", "a.idx", "b.idx")
 				}
