@@ -659,17 +659,14 @@ struct BatchRequest { name: string, contents: boolean }
 function batch_object(r: refs.Repo, s: store.Store, name: string, contents: boolean, output_term: string, format: batchformat.Format, rest: string, out: io_buffered.BufWriter): (store.Store, io_buffered.BufWriter) {
   // A full name needs no search: git does not look for a ref of that
   // name in a batch.
-  let low = name.to_ascii_lower();
-  let line = name + " missing";
-  let hash = "";
+  let hash = objects.canonical_name(r.width, name);
+  let failure = " missing";
   let mode = "";
-  if (objects.is_name(r.width, low)) {
-    hash = low;
-  } else {
+  if (hash == "") {
     let named = rev.parse(r, s, name);
     print_errors(named.errors);
     if (named.ambiguous_oid) {
-      line = name + " ambiguous";
+      failure = " ambiguous";
     }
     s = named.store;
     hash = named.hash;
@@ -697,7 +694,7 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
       size = got.size;
     }
   }
-  if (kind != "") {
+  let line = if (kind != "") {
     let disk = 0i64;
     let base = "";
     if (format.disk || format.base) {
@@ -706,8 +703,8 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
       disk = bytes;
       base = parent;
     }
-    line = batchformat.header(format, hash, kind, size, disk, base, mode, rest);
-  }
+    batchformat.header(format, hash, kind, size, disk, base, mode, rest)
+  } else { name + failure };
   out = out.write_string(line + output_term).unwrap_or(out);
   if (has) {
     out = out.write_bytes(body).unwrap_or(out);
