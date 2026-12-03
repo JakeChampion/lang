@@ -25,6 +25,7 @@ import "./decompress";
 import "./encoding";
 import "./flags";
 import "./paths" as fs_paths;
+import "./parallelism";
 import "./help";
 import "./hyperlink";
 import "./logs";
@@ -1047,8 +1048,7 @@ function threads_of(o: flags.Options, one_file: boolean): i32 {
   if (o.threads > 0) {
     return o.threads;
   }
-  let n = cpu_count() as i32;
-  return if (n > 12) { 12 } else { n };
+  return parallelism.available();
 }
 
 // The paths to search. With none, ripgrep searches the standard input when
@@ -1092,7 +1092,7 @@ function mode_name(o: flags.Options): string {
 
 // The logs of the settings: the host name and the format of the links, and
 // the count of the threads.
-function setting_logs(o: flags.Options, paths: string[], parsed: Result[ignore.Config, string]): void {
+function setting_logs(o: flags.Options, parsed: Result[ignore.Config, string]): void {
   if (o.log == 0) {
     return;
   }
@@ -1124,8 +1124,7 @@ function setting_logs(o: flags.Options, paths: string[], parsed: Result[ignore.C
     let message = logs.glob_set_message(all, true, ci);
     logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
   }
-  let one_file = paths.len() == 1 && (paths[0] == "-" || is_file(paths[0]));
-  logs.debug(o.log, module, file, 174, f"using {threads_of(o, one_file)} thread(s)");
+  logs.debug(o.log, module, file, 174, f"using {o.threads} thread(s)");
 }
 
 // The logs of the matcher of std/regex for a pattern of fixed strings,
@@ -1244,15 +1243,13 @@ function decompress_log(o: flags.Options): void {
   logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, "built glob set; 0 literals, 0 basenames, 12 extensions, 0 prefixes, 0 suffixes, 0 required extensions, 0 regexes");
 }
 
-function context_of(o: flags.Options, paths: string[]): Ctx {
-  let one_file = paths.len() == 1 && (paths[0] == "-" || is_file(paths[0]));
-  let threads = threads_of(o, one_file);
+function context_of(o: flags.Options, paths: string[], one_file: boolean): Ctx {
   let pattern = if (o.searches()) { flags.pattern(o) } else { "" };
   return Ctx {
     p: search.printer(o, isatty(1), term_color(), one_file, paths.len() == 1 && paths[0] == "-"), pattern: pattern, pcre: false,
     pcre_pattern: if (o.searches()) { flags.pcre_pattern(o) } else { "" }, pcre_options: flags.pcre_options(o),
     implicit: o.paths.len() == 0, mmap: maps(o, paths),
-    binary: o.binary, threads: threads, quiet: o.has(flags.QUIET), messages: !o.has(flags.NO_MESSAGES),
+    binary: o.binary, threads: o.threads, quiet: o.has(flags.QUIET), messages: !o.has(flags.NO_MESSAGES),
     ignore_messages: !o.has(flags.NO_IGNORE_MESSAGES), encoding: o.encoding, decoder: encoding.decoder(o.encoding),
     pre: o.pre, pre_globs: pre_globs(o), search_zip: o.has(flags.SEARCH_ZIP),
     line_buffered: o.buffer == 1 || o.buffer == 0 && isatty(1),
@@ -1309,9 +1306,10 @@ function items_of(ctx: Ctx, o: flags.Options, cfg: ignore.Config, paths: string[
 
 function run(options: flags.Options, t0: i64): i32 {
   let paths = paths_of(options);
-  let o = flags.Options { ...options, hyperlink: hyperlink.with_host(options.hyperlink, resolve_host(options)) };
+  let one_file = paths.len() == 1 && (paths[0] == "-" || is_file(paths[0]));
+  let o = flags.Options { ...options, hyperlink: hyperlink.with_host(options.hyperlink, resolve_host(options)), threads: threads_of(options, one_file) };
   let parsed = config(o);
-  setting_logs(o, paths, parsed);
+  setting_logs(o, parsed);
   let cfg = match (parsed) {
     Ok(c) => c,
     Err(why) => {
@@ -1331,7 +1329,7 @@ function run(options: flags.Options, t0: i64): i32 {
   if (o.searches() && o.max_count == 0) {
     return 1;
   }
-  let ctx = context_of(o, paths);
+  let ctx = context_of(o, paths, one_file);
   let items = items_of(ctx, o, with_files(ctx, o, cfg), paths);
   if (!o.searches()) {
     return list_files(ctx, items, o);
