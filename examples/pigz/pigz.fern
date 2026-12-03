@@ -623,6 +623,9 @@ function header_name(o: gz.Options, src: Source): Option[string] {
 // It keeps the branches of single_compress() and parallel_compress() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 function compress_to(r0: Run, src: Source, rd: Reader, w: Writer, outf: string): Result[Run, gz.Fail] {
+  if (r0.o.verbosity > 1) {
+    let _ = stderr().write(src.path + " to " + outf + " ");
+  }
   let o = r0.o;
   let name = header_name(o, src);
   let (r, head) = header(r0, name, src.mtime);
@@ -1050,9 +1053,6 @@ function output(r0: Run, own input: Source): Result[Run, gz.Fail] {
     ToStdout => "<stdout>",
   };
   let verbose = r0.o.verbosity > 1;
-  if (verbose) {
-    let _ = stderr().write(src.path + " to " + outf + " ");
-  }
   let to_stdout = src.st.is_none() || r0.o.pipeout;
   let r = r0;
   if let Some(rd) = reader {
@@ -1088,9 +1088,6 @@ function decode_output(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Resu
     ToStdout => "<stdout>",
   };
   let verbose = r0.o.verbosity > 1;
-  if (verbose) {
-    let _ = stderr().write(src.path + " to " + outf + " ");
-  }
   let to_stdout = src.st.is_none() || r0.o.pipeout;
   let w = stdout();
   if (!to_stdout) {
@@ -1102,6 +1099,9 @@ function decode_output(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Resu
         return Err(fatal("write", outf, e));
       }
     }
+  }
+  if (verbose) {
+    let _ = stderr().write(src.path + " to " + outf + " ");
   }
   let done = decoded(r0, f, h, src.path, sink(w, outf));
   let failed = match (done) {
