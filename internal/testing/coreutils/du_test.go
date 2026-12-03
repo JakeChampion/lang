@@ -671,6 +671,8 @@ func duCases(t *testing.T) []invocation {
 
 	env("env-block-size", []string{"BLOCK_SIZE=K"}, "-s", "a")
 	env("env-du-block-size", []string{"DU_BLOCK_SIZE=1M"}, "-s", "a")
+	env("env-partial-block-size", []string{"DU_BLOCK_SIZE=7xyz"}, "-s", "a")
+	env("env-overflow-block-size", []string{"DU_BLOCK_SIZE=18446744073709551616"}, "-s", "a")
 	env("env-blocksize", []string{"BLOCKSIZE=2048"}, "-s", "a")
 	env("env-block-size-invalid", []string{"BLOCK_SIZE=bogus"}, "-s", "a")
 	env("env-block-size-zero", []string{"BLOCK_SIZE=0"}, "-s", "a")
