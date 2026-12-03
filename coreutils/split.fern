@@ -226,37 +226,25 @@ function u64_max(): u64 {
 }
 
 function suffix_length_operand(value: string): i32 {
-  let r: (u64, i32) = gnu.parse_number(value);
-  if (gnu.count_malformed(r.1)) {
-    if (negated_number(value)) {
-      gnu.error("invalid suffix length: " + gnu.quote(value) + ": " + gnu.eoverflow_text());
-      exit(1);
-    }
-    gnu.error("invalid suffix length: " + gnu.quote(value));
-    exit(1);
-  }
-  if (gnu.count_overflow(r.1)) {
-    gnu.error("invalid suffix length: " + gnu.quote(value) + ": " + gnu.eoverflow_text());
-    exit(1);
-  }
-  if (r.0 > 1000000 as u64) {
-    gnu.error("invalid suffix length: " + gnu.quote(value) + ": " + gnu.eoverflow_text());
-    exit(1);
-  }
-  return r.0 as i32;
-}
-
-function negated_number(value: string): boolean {
   let i = 0;
   while (i < value.len() && gnu.is_blank(value[i] as i32)) {
     i += 1;
   }
-  if (i >= value.len() || value[i] as i32 != 45) {
-    return false;
+  let negative = i < value.len() && value[i] as i32 == 45;
+  let number = value;
+  if (negative && i + 1 < value.len() && gnu.is_digit(value[i + 1] as i32)) {
+    number = slice_unchecked(value, i + 1, value.len()).to_owned();
   }
-  let rest = slice_unchecked(value, i + 1, value.len()) + "";
-  let r: (u64, i32) = gnu.parse_number(rest);
-  return !gnu.count_malformed(r.1);
+  let r: (u64, i32) = gnu.parse_number(number);
+  if (gnu.count_malformed(r.1)) {
+    gnu.error("invalid suffix length: " + gnu.quote(value));
+    exit(1);
+  }
+  if (gnu.count_overflow(r.1) || negative && r.0 != 0 as u64 || r.0 > 1000000 as u64) {
+    gnu.error("invalid suffix length: " + gnu.quote(value) + ": " + gnu.eoverflow_text());
+    exit(1);
+  }
+  return r.0 as i32;
 }
 
 function start_operand(value: string, hex: boolean): u64 {
