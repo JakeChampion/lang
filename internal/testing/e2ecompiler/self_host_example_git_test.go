@@ -711,7 +711,7 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 			t.Run("hash-object working tree encoding", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
-				for _, encoding := range []string{"cp819", "latin2", "ISO-8859-3", "latin5", "ISO8859-11", "ascii", "UTF-8", "UTF-16", "UTF-16LE", "UTF-32BE", "MS-ANSI", "cp1251", "CP866", "KOI8-R", "KOI8U", "unknown-encoding"} {
+				for _, encoding := range []string{"cp819", "latin2", "ISO-8859-3", "latin5", "ISO8859-11", "ascii", "UTF-8", "UTF-16", "UTF-16LE", "UTF-32BE", "UCS-2", "UCS-2BE", "UNICODE", "MS-ANSI", "cp1251", "CP866", "KOI8-R", "KOI8U", "unknown-encoding"} {
 					rule := "f text ident working-tree-encoding=" + encoding + "\n"
 					if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte(rule), 0o600); err != nil {
 						t.Fatal(err)
