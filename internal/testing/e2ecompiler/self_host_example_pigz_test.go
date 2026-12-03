@@ -469,8 +469,12 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 					day, hour int
 					want      int64
 				}{
-					{"America/New_York", 10, 2, 1710055800},
-					{"Europe/Dublin", 31, 1, 1711845000},
+					// Pin the DST flags as well as the offsets. Dublin's spring
+					// gap normalizes in opposite directions under the two tzdata
+					// conventions for Irish winter time.
+					{"EST5EDT,M3.2.0/2,M11.1.0/2", 10, 2, 1710055800},
+					{"IST-1GMT0,M10.5.0/2,M3.5.0/1", 31, 1, 1711845000},
+					{"GMT0IST-1,M3.5.0/1,M10.5.0/2", 31, 1, 1711848600},
 				} {
 					dir := t.TempDir()
 					header := zip.FileHeader{Name: "entry.txt", Method: zip.Deflate,
