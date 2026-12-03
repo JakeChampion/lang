@@ -1463,7 +1463,9 @@ function config_args(messages: boolean, log: i32): string[] {
       out = out.append(line);
     }
   }
-  logs.debug(log, "rg::flags::config", "crates/core/flags/config.rs", 41, path + ": arguments loaded from config file: " + logs.quoted_list(out));
+  if (log >= logs.DEBUG) {
+    logs.debug(log, "rg::flags::config", "crates/core/flags/config.rs", 41, path + ": arguments loaded from config file: " + logs.quoted_list(out));
+  }
   return out;
 }
 
