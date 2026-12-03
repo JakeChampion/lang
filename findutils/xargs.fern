@@ -739,9 +739,10 @@ function wait_child(own run0: Run, early: boolean, block: boolean): (i32, Run) {
       return (-1, run);
     }
     if (r > 0) {
-      let kept = without(run.children, (r >> 32) as i32);
-      if (kept.len() < run.children.len()) {
-        return ((r & 65535) as i32, Run { ...run, children: kept });
+      let count = run.children.len();
+      run = Run { ...run, children: without(run.children, (r >> 32) as i32) };
+      if (run.children.len() < count) {
+        return ((r & 65535) as i32, run);
       }
       continue;
     }
@@ -761,14 +762,19 @@ function wait_child(own run0: Run, early: boolean, block: boolean): (i32, Run) {
   return (-1, run);
 }
 
-function without(children: Child[], pid: i32): Child[] {
-  let kept: Child[] = [];
-  for c in children {
-    if (c.pid != pid) {
-      kept = kept.append(c);
+// Children are identified by pid. Each child retains its assigned slot
+// when it moves into the space left by a completed command.
+function without(own children: Child[], pid: i32): Child[] {
+  for i in 0..children.len() {
+    if (children[i].pid == pid) {
+      let last = children.len() - 1;
+      if (i != last) {
+        children = children.with(i, children[last]);
+      }
+      return children.truncate(last);
     }
   }
-  return kept;
+  return children;
 }
 
 // Collect completed commands. At capacity, wait for the first completion.
