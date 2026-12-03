@@ -545,19 +545,20 @@ function test_trailer_reads(): test.TestOutcome {
 function test_list(): test.TestOutcome {
   let o = gz.defaults();
   let v = gz.Options { ...o, verbosity: 2 };
+  let clock = gz.listing_time(0i64);
   let first = gz.Listing { first: true, text: [] };
   let later = gz.Listing { first: false, text: [] };
-  let a = gz.show_info(first, o, "dir/archive.tgz", None, 0i64, 0i64, 0, 8, 190416896u32, 43i64, 24i64, false, None);
-  let b = gz.show_info(first, v, "f.gz", Some("a-rather-long-name.txt".bytes()), 0i64, 0i64, 1, 8, 190416896u32, 1000i64, 0i64, false, Some("note".bytes()));
+  let a = gz.show_info(first, o, "dir/archive.tgz", None, 0i64, clock, 0, 8, 190416896u32, 43i64, 24i64, false, None);
+  let b = gz.show_info(first, v, "f.gz", Some("a-rather-long-name.txt".bytes()), 0i64, clock, 1, 8, 190416896u32, 1000i64, 0i64, false, Some("note".bytes()));
   let c = gz.show_total(later, o, 0u32, 10i64, 0i64);
   // A name and a comment that are not UTF-8 keep their bytes.
-  let d = gz.show_info(later, v, "f.gz", Some(bytes_of("e1")), 0i64, 0i64, 0, 8, 0u32, 12i64, 20i64, false, Some(bytes_of("ef")));
+  let d = gz.show_info(later, v, "f.gz", Some(bytes_of("e1")), 0i64, clock, 0, 8, 0u32, 12i64, 20i64, false, Some(bytes_of("ef")));
   // A compressed length below zero is unsigned, so it is too long.
-  let e = gz.show_info(later, o, "f.zz", None, 0i64, 0i64, 1, 8, 0u32, -4i64, 0i64, false, None);
+  let e = gz.show_info(later, o, "f.zz", None, 0i64, clock, 1, 8, 0u32, -4i64, 0i64, false, None);
   // 100 * (16 - 17) / 16 is -6.25, a tie that glibc rounds to even.
-  let f = gz.show_info(later, o, "f.Z", None, 0i64, 0i64, -1, 257, 0u32, 17i64, 16i64, false, None);
+  let f = gz.show_info(later, o, "f.Z", None, 0i64, clock, -1, 257, 0u32, 17i64, 16i64, false, None);
   // 100 * (400 - 397) / 400 is 0.75, and 0.8 is the even digit.
-  let g = gz.show_info(later, o, "f.Z", None, 0i64, 0i64, -1, 257, 0u32, 397i64, 400i64, false, None);
+  let g = gz.show_info(later, o, "f.Z", None, 0i64, clock, -1, 257, 0u32, 397i64, 400i64, false, None);
   let got = [a.text, b.text, c.text, d.text, e.text, f.text, g.text];
   let shown: string[] = [];
   for t in got {

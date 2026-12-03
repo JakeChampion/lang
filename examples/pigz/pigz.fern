@@ -42,7 +42,7 @@ struct Run {
   ret: i32,
   listing: gz.Listing,
   listing_out: Option[ListingOutput],
-  now: i64,
+  clock: gz.ListingTime,
 }
 
 function say(r: Run, text: string): void {
@@ -160,7 +160,7 @@ function header(r: Run, name: Option[string], mtime: i64): (Run, u8[]) {
     return (r, gz.zlib_header(o.level));
   }
   if (o.form == 2) {
-    return (r, gz.zip_header(zip_name(o, name), mtime, gz.time2dos(mtime, r.now)));
+    return (r, gz.zip_header(zip_name(o, name), mtime, gz.time2dos(mtime, r.clock.now)));
   }
   return (r, gz.gzip_header(name, mtime, o.level, o.comment));
 }
@@ -172,7 +172,7 @@ function trailer(r: Run, name: Option[string], mtime: i64, c: Check, clen: i64, 
   }
   let crc = c.crc;
   if (o.form == 2) {
-    return gz.zip_trailer(zip_name(o, name), mtime, gz.time2dos(mtime, r.now), o.comment, crc, c.ulen, clen, head);
+    return gz.zip_trailer(zip_name(o, name), mtime, gz.time2dos(mtime, r.clock.now), o.comment, crc, c.ulen, clen, head);
   }
   return gz.gzip_trailer(crc, c.ulen);
 }
@@ -810,18 +810,18 @@ function list_info(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Ru
   let o = r.o;
   if (h.form > 1) {
     let comment = if (o.verbosity >= 2) { gz.zip_entries(gz.Feed { ...f, at: h.next }, 0u32, true)?.1 } else { None };
-    r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, h.form, h.method, h.zip_crc as u32, h.zip_clen, h.zip_ulen, false, comment) };
+    r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.clock, h.form, h.method, h.zip_crc as u32, h.zip_clen, h.zip_ulen, false, comment) };
     return Ok(print_listing(r));
   }
   let header_end = f.start + h.next as i64;
   let (size, tail) = listing_tail(src, f, h)?;
   if (h.form == 1) {
     let check = if (tail.len() >= 4) { gz.be32(tail, tail.len() - 4) } else { 0u32 };
-    r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, 1, h.method, check, size - 6i64, 0i64, false, None) };
+    r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.clock, 1, h.method, check, size - 6i64, 0i64, false, None) };
     return Ok(print_listing(r));
   }
   if (h.method == 257) {
-    r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, h.form, 257, 0u32, size - 3i64, 0i64, false, None) };
+    r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.clock, h.form, 257, 0u32, size - 3i64, 0i64, false, None) };
     return Ok(print_listing(r));
   }
   let rest = size - header_end;
@@ -830,7 +830,7 @@ function list_info(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Ru
   }
   let check = gz.le32_of(tail, 0);
   let len = gz.le32_of(tail, 4) as i64;
-  r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, h.form, h.method, check, rest - 8i64, len, false, h.comment) };
+  r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.clock, h.form, h.method, check, rest - 8i64, len, false, h.comment) };
   return Ok(print_listing(r));
 }
 
@@ -861,7 +861,7 @@ function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: 
   for i in 0..d.members.len() {
     let m = d.members[i];
     let comment = if (m.form > 1) { d.comment } else { h.comment };
-    gz.append_info(rows, first, r.o, src.path, h.name, h.stamp, r.now, m.form, method, m.check, m.clen, m.ulen, i > 0, comment);
+    gz.append_info(rows, first, r.o, src.path, h.name, h.stamp, r.clock, m.form, method, m.check, m.clen, m.ulen, i > 0, comment);
     first = false;
     if (buf_len(rows) >= 65536) {
       write_listing(r, buf_take_bytes(rows));
@@ -1030,7 +1030,7 @@ function convert(r: Run, own src: Source): Result[Run, gz.Fail] {
   }
   // Listings display header metadata. File output can restore its name or time.
   let restore = r.o.decode == 1 && !r.o.pipeout && src.st.is_some() && (r.o.headis & 3) != 0;
-  let done = match (gz.read_header(feed_of(src.path, src.reader), r.o.list || restore, 0, r.now)) {
+  let done = match (gz.read_header(feed_of(src.path, src.reader), r.o.list || restore, 0, r.clock.now)) {
     Ok((f, h)) => decode_convert(r, src, f, h),
     Err(e) => Err(e),
   };
@@ -1075,7 +1075,7 @@ function tested(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Run,
 // The decompression of the input, with the output to `out` as it decodes.
 function decoded(r: Run, own f: gz.Feed, h: gz.Header, path: string, out: (u8[]) => Result[void, gz.Fail]): Result[gz.Decoded, gz.Fail] {
   if (h.method == 8) {
-    return gz.inflate_stream(f, h, path, r.o, r.now, r.o.list && r.o.verbosity > 0, out);
+    return gz.inflate_stream(f, h, path, r.o, r.clock.now, r.o.list && r.o.verbosity > 0, out);
   }
   if (h.method == 257) {
     return gz.unlzw(gz.Feed { ...f, at: h.next }, path, out);
@@ -1112,7 +1112,7 @@ function destination(r: Run, src: Source, h: gz.Header): Result[Dest, gz.Fail] {
 // It keeps the branches of process() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 function output(r0: Run, own input: Source): Result[Run, gz.Fail] {
-  let h = gz.get_header([], 0, false, 0, r0.now);
+  let h = gz.get_header([], 0, false, 0, r0.clock.now);
   let Source { path, reader, st, mtime } = input;
   let src = Source { path: path, reader: None, st: st, mtime: mtime };
   let dest = destination(r0, src, h)?;
@@ -1382,7 +1382,7 @@ function main(): i32 {
   };
   o = all;
   let listing_out: Option[ListingOutput] = if (o.list) { Some(listing_writer()) } else { None };
-  let r = Run { o: o, prog: prog, ret: 0, listing_out: listing_out, listing: gz.Listing { first: true, text: [] }, now: clock.unix_millis() / 1000i64 };
+  let r = Run { o: o, prog: prog, ret: 0, listing_out: listing_out, listing: gz.Listing { first: true, text: [] }, clock: gz.listing_time(clock.unix_millis() / 1000i64) };
   let status = match (run_all(r)) {
     Ok(done) => done.ret,
     Err(f) => {
