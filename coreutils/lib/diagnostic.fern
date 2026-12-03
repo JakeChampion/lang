@@ -1,0 +1,7 @@
+import "./gnu";
+import "./locale";
+import "./libc_ctype";
+
+pub function quote(s: string): string {
+  return if (locale.utf8()) { gnu.quote_utf8(s, libc_ctype.class_ranges("print")) } else { gnu.quote(s) };
+}

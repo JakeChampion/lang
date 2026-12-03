@@ -1,6 +1,7 @@
 import "std/string";
 import "std/array";
 import "./lib/gnu";
+import "./lib/diagnostic";
 import "./lib/duration";
 import "./lib/ld";
 
@@ -34,7 +35,7 @@ pub function main(): i32 {
         total = f.add(total, v);
       },
       None => {
-        gnu.error("invalid time interval " + gnu.quote(operands[i]));
+        gnu.error("invalid time interval " + diagnostic.quote(operands[i]));
         bad = true;
       }
     }

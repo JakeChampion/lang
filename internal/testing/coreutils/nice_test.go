@@ -72,6 +72,8 @@ func niceCases(t *testing.T) []invocation {
 
 	add(invocation{name: "lowering the niceness", args: []string{"-n", "-3", probe}})
 
+	add(invocation{name: "UTF-8 adjustment with a closing quote", args: []string{"-n", "café’"}, env: []string{"LC_ALL=C.UTF-8"}})
+	add(invocation{name: "UTF-8 missing command", args: []string{"missing-é"}, env: []string{"LC_ALL=C.UTF-8"}})
 	add(invocation{name: "a word is not an adjustment", args: []string{"-n", "abc", "/bin/true"}})
 	add(invocation{name: "an empty adjustment", args: []string{"-n", "", "/bin/true"}})
 	add(invocation{name: "an empty long adjustment", args: []string{"--adjustment="}})

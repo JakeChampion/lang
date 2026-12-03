@@ -35,6 +35,9 @@ func timeoutCases(t *testing.T) []invocation {
 	trueBin := referenceBin(t, "true")
 	execDir := timeoutExecTree(t)
 
+	add(invocation{name: "UTF-8 interval diagnostic", args: []string{"é’", trueBin}, env: []string{"LC_ALL=C.UTF-8"}})
+	add(invocation{name: "UTF-8 invalid signal", args: []string{"-s", "雪", "1", trueBin}, env: []string{"LC_ALL=C.UTF-8"}})
+	add(invocation{name: "UTF-8 command diagnostic", args: []string{"0", "missing-é"}, env: []string{"LC_ALL=C.UTF-8"}})
 	add(invocation{name: "no arguments"})
 	add(invocation{name: "a duration and no command", args: []string{"1"}})
 	add(invocation{name: "dashdash alone", args: []string{"--"}})
