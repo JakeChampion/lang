@@ -806,6 +806,8 @@ function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: 
   let clen = 0i64;
   let ulen = 0i64;
   let total = 0u32;
+  let show_total = d.members.len() > 1 && d.error.len() == 0;
+  let show_check = show_total && r.o.verbosity > 1;
   for i in 0..d.members.len() {
     let m = d.members[i];
     let comment = if (m.form > 1) { d.comment } else { h.comment };
@@ -820,10 +822,12 @@ function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: 
     }
     clen += m.clen;
     ulen += m.ulen;
-    total = gz.crc_combine(total, m.check, m.ulen, m.form == 1);
+    if (show_check) {
+      total = gz.crc_combine(total, m.check, m.ulen, m.form == 1);
+    }
   }
   let l = gz.Listing { first: first, text: text };
-  if (d.members.len() > 1 && d.error.len() == 0 && r.o.verbosity > 0) {
+  if (show_total) {
     l = gz.show_total(l, r.o, total, clen, ulen);
   }
   return print_listing(Run { ...r, listing: l });
