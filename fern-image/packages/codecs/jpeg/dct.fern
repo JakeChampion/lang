@@ -14,17 +14,16 @@ function uniform(samples: [u8]): boolean {
 }
 
 function constant_block(sample: u8, cancelled: () => boolean): Result[f64[], DctError] {
-  let output: f64[] = [];
-  for i in 0..64 {
-    if (i % 8 == 0 && cancelled()) {
+  let output = __alloc_f64(64);
+  for row in 0..8 {
+    if (cancelled()) {
       return Err(DctError.Cancelled);
     }
-    output = output.append(if (i == 0) { ((sample as i32 - 128) * 8) as f64 } else { 0.0 });
   }
   if (cancelled()) {
     return Err(DctError.Cancelled);
   }
-  return Ok(output);
+  return Ok(output.with(0, ((sample as i32 - 128) * 8) as f64));
 }
 
 function repeats_row(samples: [u8], start: i32): boolean {
@@ -37,7 +36,7 @@ function repeats_row(samples: [u8], start: i32): boolean {
 }
 
 function horizontal(samples: [u8], cancelled: () => boolean): Result[f64[], DctError] {
-  let rows: f64[] = [];
+  let rows = __alloc_f64(64);
   for y in 0..8 {
     if (cancelled()) {
       return Err(DctError.Cancelled);
@@ -45,7 +44,7 @@ function horizontal(samples: [u8], cancelled: () => boolean): Result[f64[], DctE
     let start = y * 8;
     if (y > 0 && repeats_row(samples, start)) {
       for u in 0..8 {
-        rows = rows.append(rows[start - 8 + u]);
+        rows = rows.with(start + u, rows[start - 8 + u]);
       }
       continue;
     }
@@ -54,14 +53,14 @@ function horizontal(samples: [u8], cancelled: () => boolean): Result[f64[], DctE
       for x in 0..8 {
         sum += (samples[y * 8 + x] as i32 - 128) as f64 * transform_basis.BASIS[x * 8 + u];
       }
-      rows = rows.append(sum);
+      rows = rows.with(start + u, sum);
     }
   }
   return Ok(rows);
 }
 
 function vertical(rows: [f64], cancelled: () => boolean): Result[f64[], DctError] {
-  let output: f64[] = [];
+  let output = __alloc_f64(64);
   for v in 0..8 {
     if (cancelled()) {
       return Err(DctError.Cancelled);
@@ -71,7 +70,7 @@ function vertical(rows: [f64], cancelled: () => boolean): Result[f64[], DctError
       for y in 0..8 {
         sum += rows[y * 8 + u] * transform_basis.BASIS[y * 8 + v];
       }
-      output = output.append(sum);
+      output = output.with(v * 8 + u, sum);
     }
   }
   return Ok(output);
