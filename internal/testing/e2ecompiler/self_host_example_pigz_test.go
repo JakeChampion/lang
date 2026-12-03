@@ -14,9 +14,11 @@ import (
 	"hash/crc32"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -347,12 +349,14 @@ func pigzWrite(t *testing.T, path string, data []byte, mode os.FileMode) {
 func pigzSetup(t *testing.T, files pigzFiles) string {
 	t.Helper()
 	dir := t.TempDir()
-	for name, data := range files {
+	// Recursive listings follow directory order. Give the port and oracle
+	// the same insertion order when creating their separate input trees.
+	for _, name := range slices.Sorted(maps.Keys(files)) {
 		mode := os.FileMode(0o644)
 		if name == "b" {
 			mode = 0o640
 		}
-		pigzWrite(t, filepath.Join(dir, name), data, mode)
+		pigzWrite(t, filepath.Join(dir, name), files[name], mode)
 	}
 	pigzWrite(t, filepath.Join(dir, "empty"), nil, 0o644)
 	if err := os.Link(filepath.Join(dir, "hi"), filepath.Join(dir, "hard")); err != nil {
