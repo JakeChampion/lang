@@ -318,6 +318,9 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 						t.Errorf("%v: got %q, %d; want %q, %d", args, got, status, want, code)
 					}
 				}
+				for _, args := range [][]string{{"-p", blob}, {"-s", blob}, {"-t", blob}, {"-p", tree}, {"tree", "HEAD"}, {"commit", "v1"}, {"tag", "v1"}} {
+					check(append([]string{"cat-file"}, args...)...)
+				}
 				for _, flags := range [][]string{nil, {"--buffer"}, {"--no-buffer"}} {
 					check(append([]string{"cat-file", "--batch-check", "--batch-all-objects"}, flags...)...)
 				}

@@ -622,6 +622,21 @@ function pretty(raw: i32, o: objects.Object, quote_high: boolean): Result[u8[], 
   return Ok(o.body);
 }
 
+// Blobs stream through Git's object reader. Other raw bodies are written
+// directly, while metadata and formatted trees use standard output.
+function cat_write(body: u8[], blob: string, formatted: boolean): i32 {
+  if (body.len() > 0) {
+    if let Err(e) = stdout().write_bytes(body) {
+      if (blob != "") {
+        return fatal("unable to stream " + blob + " to stdout");
+      }
+      let label = if (formatted) { "write failure on standard output: " } else { "write error: " };
+      return fatal(label + errno.text(errno.of(e)));
+    }
+  }
+  return 0;
+}
+
 // Write the requested object body, following the leading reference in a tag
 // or commit. A tree in this form keeps its binary entries.
 function cat_typed(own s: store.Store, hash: string, kind: string, name: string): i32 {
@@ -637,8 +652,7 @@ function cat_typed(own s: store.Store, hash: string, kind: string, name: string)
       break;
     };
     if (o.kind == kind) {
-      put(o.body);
-      return 0;
+      return cat_write(o.body, if (kind == "blob") { at } else { "" }, false);
     }
     let header = match (o.kind) { "tag" => "object ", "commit" => "tree ", _ => "" };
     let end = header.len() + 2 * s.width;
@@ -677,8 +691,8 @@ function cat_one(r: refs.Repo, mode: string, name: string, typed: boolean, quote
   if (mode == "-t" || mode == "-s") {
     let meta = store.info(found.store, hash);
     if (meta.why.len() == 0) {
-      put_line(if (mode == "-t") { meta.kind } else { meta.size.to_string() });
-      return 0;
+      let line = if (mode == "-t") { meta.kind } else { meta.size.to_string() };
+      return cat_write((line + "\n").bytes(), "", true);
     }
     return fatal(if (meta.why == "missing") { "git cat-file: could not get object info" } else { meta.why });
   }
@@ -691,15 +705,10 @@ function cat_one(r: refs.Repo, mode: string, name: string, typed: boolean, quote
       return fatal("Not a valid object name " + name);
     },
   };
-  match (pretty(r.width, o, quote_high)) {
-    Ok(text) => {
-      put(text);
-    },
-    Err(message) => {
-      return fatal(message);
-    }
-  }
-  return 0;
+  return match (pretty(r.width, o, quote_high)) {
+    Ok(text) => cat_write(text, if (o.kind == "blob") { hash } else { "" }, o.kind == "tree"),
+    Err(message) => fatal(message),
+  };
 }
 
 struct BatchRequest { name: string, contents: boolean }
