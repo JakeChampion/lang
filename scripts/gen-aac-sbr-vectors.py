@@ -84,7 +84,8 @@ def master(rate, h):
     else:
         k2 = (h['stop'] - 12) * k0
     k2 = min(k2, 64)
-    assert k2 - k0 <= (48 if rate <= 32000 else 35 if rate == 44100 else 32), 'too many subbands'
+    if k2 - k0 > (48 if rate <= 32000 else 35 if rate == 44100 else 32):
+        raise ValueError('too many subbands')
     if h['scale'] == 0:
         dk = h['alter'] + 1
         count = ((k2 - k0 + (dk & 2)) >> dk) << 1
@@ -101,7 +102,8 @@ def master(rate, h):
         two = 49 * k2 > 110 * k0
         k1 = 2 * k0 if two else k2
         steps = sorted(make_bands(k0, k1, band_count(k1 / k0, half)))
-        assert steps and min(steps) > 0, 'empty band'
+        if not steps or min(steps) <= 0:
+            raise ValueError('empty band')
         if two:
             upper = make_bands(k1, k2, band_count(k2 / k1, half, 0.76923076923076923077 if h['alter'] else 1.0))
             if min(upper) < steps[-1]:
@@ -110,7 +112,8 @@ def master(rate, h):
                 upper[0] += change
                 upper[-1] -= change
             steps += sorted(upper)
-    assert steps and min(steps) > 0 and h['xover'] < len(steps), 'master table'
+    if not steps or min(steps) <= 0 or not 0 <= h['xover'] < len(steps):
+        raise ValueError('master table')
     return k0, k2, steps
 
 
@@ -464,7 +467,7 @@ def make(rate, channels, coupled, first, second, core, seed):
     states = [Channel() for _ in range(channels)]
     header = dict(first)
     active = False
-    for index, frame in enumerate(PCE.frames(core)):
+    for index, frame in enumerate(CCE.frames(core)):
         p = plan(index)
         if p is None:
             out += frame
@@ -486,6 +489,28 @@ def make(rate, channels, coupled, first, second, core, seed):
     return bytes(out)
 
 
+def run(*argv, expected=0):
+    result = subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-y', *argv], capture_output=True, text=True)
+    lines = result.stderr.splitlines()
+    # Frame 5 has no SBR payload, so FFmpeg turns SBR off there and reports it once.
+    if result.returncode or len(lines) != expected or any(
+            not line.endswith('No quantized data read for sbr_dequant.') for line in lines):
+        raise RuntimeError(f'FFmpeg exited {result.returncode}, expected {expected} SBR diagnostics: {result.stderr}')
+
+
+def reference_pcm(name, pcm, channels, frames):
+    # The reference decoder emits stereo even for a mono HE-AAC stream.
+    expected = frames * 2048 * 2 * 4
+    if not frames or len(pcm) != expected:
+        raise ValueError(f'{name}: expected {expected} PCM bytes for {frames} frames, got {len(pcm)}')
+    if channels == 1:
+        samples = memoryview(pcm).cast('I')
+        if samples[::2] != samples[1::2]:
+            raise ValueError(f'{name}: unequal mono channels')
+        return samples[::2].tobytes()
+    return pcm
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
@@ -500,13 +525,6 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         temp = args.keep or Path(directory)
 
-        def run(*argv, expected=0):
-            result = subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-y', *argv], capture_output=True, text=True)
-            lines = result.stderr.splitlines()
-            # Frame 5 has no SBR payload, so FFmpeg turns SBR off there and reports it once.
-            off = [line for line in lines if line.endswith('No quantized data read for sbr_dequant.')]
-            assert result.returncode == 0 and len(off) == expected and len(lines) == expected, result.stderr
-
         for seed, (name, rate, channels, coupled, first, second) in enumerate(CASES):
             layout = 'mono' if channels == 1 else 'stereo'
             source = '0.4*sin(2*PI*440*t)+0.2*sin(2*PI*(300+2000*t)*t)'
@@ -520,12 +538,8 @@ def main():
             (temp / 'he.aac').write_bytes(stream)
             run('-i', str(temp / 'he.aac'), '-c:a', 'pcm_f32le', '-f', 'f32le', str(temp / 'he.f32'), expected=1)
             pcm = (temp / 'he.f32').read_bytes()
-            frames = len(list(PCE.frames(stream)))
-            if channels == 1:
-                values = struct.unpack(f'<{len(pcm) // 4}f', pcm)
-                assert values[0::2] == values[1::2], name + ': FFmpeg mono as two equal channels'
-                pcm = struct.pack(f'<{len(values) // 2}f', *values[0::2])
-            assert len(pcm) == 4 * 2048 * channels * frames, (name, len(pcm), frames)
+            frames = len(CCE.frames(stream))
+            pcm = reference_pcm(name, pcm, channels, frames)
             rows.append(f'    Vector {{ name: "{name}", rate: {2 * rate}, channels: {channels}, count: {len(pcm) // 4}, '
                         f'bytes: "{PCE.packed(stream)}", pcm: "{PCE.packed(pcm)}" }}')
             print(name, 'frames', frames)
@@ -533,8 +547,7 @@ def main():
         core = temp / 'core.aac'
         run('-f', 'lavfi', '-i', 'aevalsrc=0.3*sin(2*PI*440*t):s=22050:d=0.05', '-c:a', 'aac', '-flags', '+bitexact', '-f', 'adts', str(core))
         rng = random.Random(99)
-        first = PCE.frames(core.read_bytes())
-        frame = next(iter(first))
+        frame = CCE.frames(core.read_bytes())[0]
         header = CASES[0][4]
         n_low, n_high, n_q = tables(44100, header)
         bits = sbr_payload(rng, 22050, header, True, [Channel()], False, False, 2, (n_low, n_high), n_q)

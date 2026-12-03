@@ -84,9 +84,16 @@ def program(reader, writer):
 
 
 def frames(stream):
+    if not stream:
+        raise ValueError("empty ADTS stream")
     at = 0
     while at < len(stream):
+        if len(stream) - at < 7 or stream[at] != 0xff or stream[at + 1] & 0xf6 != 0xf0:
+            raise ValueError(f'invalid ADTS header at byte {at}')
         size = (stream[at + 3] & 3) << 11 | stream[at + 4] << 3 | stream[at + 5] >> 5
+        header = 7 if stream[at + 1] & 1 else 7 + 2 * (1 + (stream[at + 6] & 3))
+        if size <= header or size > len(stream) - at:
+            raise ValueError(f'invalid ADTS frame size {size} at byte {at}')
         yield stream[at:at + size]
         at += size
 
