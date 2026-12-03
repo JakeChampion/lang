@@ -37,18 +37,26 @@ function reads(g: ssa.SFunc): i32[] {
 
 function prune_round(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): Round {
   let dead = dead_cycles(f, g, uses);
-  let blocks: ssa.SBlock[] = [];
+  let blocks = g.blocks;
   let removed = 0;
-  for b in g.blocks {
+  for bi in 0..g.blocks.len() {
+    let b = g.blocks[bi];
     let kept: ssa.SInst[] = [];
-    for ins in b.insts {
+    let before = removed;
+    for i in 0..b.insts.len() {
+      let ins = b.insts[i];
       if (unread_construction(f, uses, ins) || droppable(ins.kind_tag) && in_range(ins.result, dead.len()) && dead[ins.result]) {
+        if (removed == before) {
+          kept = b.insts.take(i);
+        }
         removed += 1;
-      } else {
+      } else if (removed != before) {
         kept = kept.append(ins);
       }
     }
-    blocks = blocks.append(ssa.SBlock { ...b, insts: kept });
+    if (removed != before) {
+      blocks = blocks.with(bi, ssa.SBlock { ...b, insts: kept });
+    }
   }
   if (removed == 0) {
     return Round { g: g, removed: 0 };
