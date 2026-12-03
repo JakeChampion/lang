@@ -29,6 +29,20 @@ func sedCases(t *testing.T) []invocation {
 	cases = append(cases, sedNullDataMultilineCases()...)
 	cases = append(cases, sedBracketEscapeCases()...)
 	cases = append(cases, sedReadNewlineCases()...)
+	for _, script := range []string{
+		"b done\x00target\np\n:done\x00label\n=",
+		"b a\vb\fc\rd\np\n:a\vb\fc\rd\n=",
+		"v 4.9\x00suffix\n=",
+		"b label\xff\np\n:label\xff\n=",
+		"w result\x00suffix\n",
+		"r \x00suffix\n",
+	} {
+		cases = append(cases, invocation{
+			name: "sed script name " + strconv.Quote(script),
+			args: []string{"--debug", "-n", "-f", "script"}, stdin: "first\nsecond\n",
+			seedTree: func(t *testing.T, dir string) { seedWrite(t, dir, "script", script) },
+		})
+	}
 	if rawByteNamesHeld(t) {
 		cases = append(cases, invocation{
 			name: "in-place backup through a raw-byte symlink target",
