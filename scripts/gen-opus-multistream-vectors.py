@@ -15,6 +15,13 @@ REFERENCE = runpy.run_path(str(Path(__file__).with_name('gen-silk-loss-vectors.p
 
 def encoded_case(rows):
     config = rows[0]
+    channels, streams, coupled = config['channels'], config['streams'], config['coupled']
+    coded = streams + coupled
+    if not (1 <= channels <= 255 and 1 <= streams and 0 <= coupled <= streams and coded <= 255):
+        raise ValueError('invalid multistream configuration')
+    if len(config['mapping']) != channels or any(
+            channel != 255 and not 0 <= channel < coded for channel in config['mapping']):
+        raise ValueError('invalid multistream channel map')
     data = bytearray(struct.pack('<IIIII', config['rate'], config['channels'], config['streams'], config['coupled'], len(rows)))
     data.extend(bytes(config['mapping']))
     for row in rows:
@@ -22,8 +29,12 @@ def encoded_case(rows):
             raise ValueError('configuration changed in a multistream case')
         packet = bytes.fromhex(row['packet'])
         pcm = row['pcm']
-        if len(pcm) != row['frames']*row['channels']:
+        if not 0 < row['frames'] <= config['rate'] * 120 // 1000 or row['frames'] % (config['rate'] // 400):
+            raise ValueError('invalid multistream frame duration')
+        if len(pcm) != row['frames'] * channels:
             raise ValueError('unexpected multistream PCM size')
+        if any(bits & 0x7f800000 == 0x7f800000 for bits in pcm):
+            raise ValueError('nonfinite multistream reference PCM')
         data.extend(struct.pack('<IIII', row['action'], row['frames'], row['range'], len(packet)))
         data.extend(packet)
         data.extend(struct.pack('<'+'I'*len(pcm), *pcm))
@@ -40,7 +51,12 @@ def generate(records):
              '// Unmodified libopus '+REFERENCE['PIN']+'.',
              '// Each zlib/base64 case contains configuration, packets, and complete float PCM.',
              '', 'pub const CASES: string[] = [']
-    lines.extend(encoded_case(rows) for rows in cases.values())
+    for index in range(55):
+        rows = cases[index]
+        if (len(rows) != 11 or rows[0]['rate'] != (8000, 12000, 16000, 24000, 48000)[index // 11]
+                or {r['action'] for r in rows} != {0, 1, 2, 3}):
+            raise ValueError(f'incomplete multistream playback case {index}')
+        lines.append(encoded_case(rows))
     lines.extend(['];', '', '// Small, independent cases for the self-host interpreter gate.', 'pub const SMOKE: string[] = ['])
     lines.extend(encoded_case(cases[index][:3]) for index in [8, 10])
     return '\n'.join(lines+['];', ''])

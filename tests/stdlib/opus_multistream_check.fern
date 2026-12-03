@@ -44,13 +44,17 @@ function decode_into(own state: multistream.Decoder, bytes: [u8], action: i32, f
   return state.decode_into(bytes, output);
 }
 
-function compare(actual: multistream.Audio, bytes: [u8], at: i32, frames: i32, reuse: boolean): test.TestOutcome {
-  if (actual.frames != frames || actual.samples.len() < frames * actual.channels) {
+function compare(actual: multistream.Audio, config: multistream.Config, bytes: [u8], at: i32, frames: i32, reuse: boolean): test.TestOutcome {
+  if (actual.channels != config.channels || actual.sample_rate != config.sample_rate) {
+    return test.fail("decoded channel count or sample rate");
+  }
+  let count = frames * config.channels;
+  if (actual.frames != frames || actual.samples.len() < count || !reuse && actual.samples.len() != count) {
     return test.fail("decoded frame count or output length");
   }
-  for i in 0..frames * actual.channels {
+  for i in 0..count {
     let expected = f32_from_bits(word(bytes, at + i * 4));
-    if (!actual.samples[i].is_finite() || (actual.samples[i] - expected).abs() > 0.000001f32) {
+    if (!expected.is_finite() || !actual.samples[i].is_finite() || (actual.samples[i] - expected).abs() > 0.000001f32) {
       return test.fail("sample " + i.to_string() + " actual " + actual.samples[i].to_string() + " expected " + expected.to_string());
     }
   }
@@ -93,7 +97,7 @@ pub function check_case(bytes: [u8], reuse: boolean): test.TestOutcome {
     if (state.final_range() != range) {
       return test.fail("entropy range step " + step.to_string());
     }
-    match (compare(actual, bytes, at, frames, reuse)) {
+    match (compare(actual, config, bytes, at, frames, reuse)) {
       test.Pass => {},
       test.Fail(message) => {
         return test.fail("step " + step.to_string() + ": " + message);
