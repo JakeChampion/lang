@@ -1820,7 +1820,7 @@ function push_block_text(p0: Printer, h: usize, name: string, s: Scan, lo: i32, 
     }
     push_prefix(p, h, name, n, col, lo + start, ":");
     let exceeded = push_marked_line(p, h, Marked { text: slice_unchecked(m.text, start, stop).to_owned(), spans: clipped(m.spans, span, start, stop) }, true, finds(p), if (nl < 0) { 0 } else { end + 1 - stop });
-    buf_push(h, if (exceeded || nl < 0 || stop < end || aware(p)) { p.eol } else { term });
+    buf_push(h, if (exceeded || nl < 0 || stop < end || col > 0 && granular(p)) { p.eol } else { term });
     start = end + 1;
     n += 1;
   }
