@@ -1163,6 +1163,7 @@ function resolve_long_option(opt: string, arg: string, names: string[], help: st
 function cat_file(argv: string[]): i32 {
   let args: string[] = [];
   let options = true;
+  let path_set = false;
   let mode = "";
   let operation = "";
   let unordered = false;
@@ -1173,8 +1174,10 @@ function cat_file(argv: string[]): i32 {
   let input_term: u8 = 10;
   let output_term = "\n";
   let lower_z = false;
-  for index in 0..argv.len() {
+  let index = 0;
+  while (index < argv.len()) {
     let arg = argv[index];
+    index += 1;
     if (!options || arg == "-" || !arg.starts_with("-")) {
       args = args.append(arg);
       continue;
@@ -1183,18 +1186,18 @@ function cat_file(argv: string[]): i32 {
       options = false;
       continue;
     }
-    if (arg == "--help-all" || arg == "--help" && index > 0) {
+    if (arg == "--help-all" || arg == "--help" && index > 1) {
       put_line(cat_usage(true, arg == "--help-all"));
       return 0;
     }
     let eq = arg.index_of("=").unwrap_or(arg.len());
     let opt = objects.part(arg, 0, eq);
-    if (opt.starts_with("--u") || opt.starts_with("--m") || opt.starts_with("--a") || opt.starts_with("--b") || opt.starts_with("--no-") && opt.len() > 5) {
+    if (opt.starts_with("--p") || opt.starts_with("--u") || opt.starts_with("--m") || opt.starts_with("--a") || opt.starts_with("--b") || opt.starts_with("--no-") && opt.len() > 5) {
       opt = match (resolve_long_option(
         opt, arg, [
           "--use-mailmap", "--mailmap", "--unordered", "--allow-unknown-type", "--no-allow-unknown-type", "--no-use-mailmap", "--no-mailmap",
           "--batch", "--batch-check", "--batch-command", "--batch-all-objects", "--buffer", "--no-buffer",
-          "--no-follow-symlinks", "--no-unordered", "--no-path", "--no-filter",
+          "--no-follow-symlinks", "--no-unordered", "--path", "--no-path", "--no-filter",
         ],
         cat_usage(true, false),
       )) {
@@ -1202,7 +1205,16 @@ function cat_file(argv: string[]): i32 {
         Err(status) => { return status; },
       };
     }
-    if (opt == "--batch" || opt == "--batch-check" || opt == "--batch-command") {
+    if (opt == "--path") {
+      path_set = true;
+      if (eq == arg.len()) {
+        if (index == argv.len()) {
+          eprint("error: option `path' requires a value");
+          return 129;
+        }
+        index += 1;
+      }
+    } else if (opt == "--batch" || opt == "--batch-check" || opt == "--batch-command") {
       if (mode.len() != 0) {
         eprint("error: only one batch option may be specified");
         return 129;
@@ -1223,6 +1235,8 @@ function cat_file(argv: string[]): i32 {
           return cat_conflict(opt, operation);
         }
         operation = opt;
+      } else if (opt == "--no-path") {
+        path_set = false;
       } else if (opt.ends_with("mailmap")) {
         use_mailmap = opt == "--mailmap" || opt == "--use-mailmap";
       } else if (opt == "--unordered" || opt == "--no-unordered") {
@@ -1261,6 +1275,9 @@ function cat_file(argv: string[]): i32 {
         }
       }
     }
+  }
+  if (path_set) {
+    return cat_usage_error("'--path=<path|tree-ish>' needs '--filters' or '--textconv'");
   }
   let all_objects = operation == "--batch-all-objects";
   if (mode != "") {
