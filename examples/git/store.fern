@@ -655,6 +655,9 @@ function loose_with_prefix(s: Store, short: string, limit: i32): string[] {
   for n in loose_names(s, dir) {
     if (n.starts_with(rest)) {
       found = found.append(dir + n);
+      if (found.len() == limit) {
+        break;
+      }
     }
   }
   return found;
@@ -736,12 +739,29 @@ pub function listed(s: Store): Store {
 // The names that start with the hexadecimal digits `short`, one time each,
 // `limit` names at most.
 function names_with_prefix(s: Store, short: string, limit: i32): string[] {
-  let found = local_names(s, short, limit);
+  let candidates = local_names(s, short, limit);
   for other in other_stores(s) {
-    for name in local_names(other, short, limit) {
-      if (!found.contains(name)) {
-        found = found.append(name);
+    candidates = candidates.concat(local_names(other, short, limit));
+  }
+  if (candidates.len() < 2) {
+    return candidates;
+  }
+  // Abbreviating a name only needs to distinguish zero, one and many.
+  if (limit == 2) {
+    let first = candidates[0];
+    for name in candidates {
+      if (name != first) {
+        return [first, name];
       }
+    }
+    return [first];
+  }
+  let seen: Map[string, boolean] = Map { };
+  let found: string[] = [];
+  for name in candidates {
+    if (!seen.contains(name)) {
+      seen = seen.insert(name, true);
+      found = found.append(name);
     }
   }
   return found;
@@ -751,16 +771,12 @@ function local_names(s: Store, short: string, limit: i32): string[] {
   let found = loose_with_prefix(s, short, limit);
   for e in s.held.get().entries() {
     let (name, _) = e;
-    if (name.starts_with(short) && !found.contains(name)) {
+    if (name.starts_with(short)) {
       found = found.append(name);
     }
   }
   for p in s.packs {
-    for name in pack.with_prefix(p.ix, short, limit) {
-      if (!found.contains(name)) {
-        found = found.append(name);
-      }
-    }
+    found = found.concat(pack.with_prefix(p.ix, short, limit));
   }
   return found;
 }
