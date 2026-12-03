@@ -334,15 +334,12 @@ function num(text: string): Result[u64, string] {
   if (text.len() == 0) {
     return Err("internal error: empty parameter");
   }
-  let val = 0u64;
-  for c in text.bytes() {
-    let d = (c - b'0') as u64;
-    if (!digit(c) || val != 0u64 && (18446744073709551615u64 - d) / val < 10u64) {
-      return Err("invalid numeric parameter: " + text);
+  if (digit(text[0])) {
+    if let Ok(value) = u64.parse_u64(text) {
+      return Ok(value);
     }
-    val = val * 10u64 + d;
   }
-  return Ok(val);
+  return Err("invalid numeric parameter: " + text);
 }
 
 // The parameter of -b, -p, -S, -I, -J, -A or -C.
