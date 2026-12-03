@@ -940,7 +940,11 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
       out = writer;
     }
   }
-  let _ = out.flush();
+  if (out.buffered() > 0) {
+    if let Err(e) = out.flush() {
+      return fatal("write failure on standard output: " + errno.text(errno.of(e)));
+    }
+  }
   if (pending.len() > 0) {
     let setting = env("GIT_TEST_CAT_FILE_NO_FLUSH_ON_EXIT").unwrap_or("");
     let flag = config.Entry { name: "", value: setting, line: 0, bare: false }.maybe_bool();
@@ -952,7 +956,7 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
       out = writer;
     }
   }
-  if (commands && buffered && out.error().is_some()) {
+  if (out.error().is_some()) {
     return fatal("unknown write failure on standard output");
   }
   return 0;
