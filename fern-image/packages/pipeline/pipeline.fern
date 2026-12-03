@@ -372,6 +372,16 @@ function render_uncached(graph: Graph, at: i32, y: i32, limits: Limits, provider
       }
       let source_y = match (resize.nearest_index(y, input.height, node.height)) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
       let row = render_node(graph, parent, source_y, limits, providers, cache, cancelled)?;
+      if (input.width == node.width) {
+        // The source row is already packed in the output format. Preserve
+        // the cancellation points of fill_row when sharing its bytes.
+        for _ in 0..1 + (node.width - 1) / 64 {
+          if (cancelled()) {
+            return Err(Cancelled);
+          }
+        }
+        return Ok(row);
+      }
       let sample = (x: i32): Result[pixels.Pixel, PipelineError] => {
         let source_x = match (resize.nearest_index(x, input.width, node.width)) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
         return Ok(row_pixel(row, source_x));
