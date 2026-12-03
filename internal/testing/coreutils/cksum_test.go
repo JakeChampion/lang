@@ -735,6 +735,7 @@ func ckGrammarCases(t *testing.T, tr ckTree) []invocation {
 	g("escaped", "\\MD5 ("+`na\\me`+") = "+zeros+"\n")
 	g("word then digest", "MD5"+md5+"  "+name+"\n")
 	g("base64 digest", "MD5 ("+name+") = "+md5b64+"\n")
+	g("base64 digest with nonzero unused bits", "MD5 ("+name+") = "+md5b64[:len(md5b64)-3]+"B==\n")
 	g("base64 digest one pad short", "MD5 ("+name+") = "+md5b64[:len(md5b64)-1]+"\n")
 	g("base64 digest one pad long", "MD5 ("+name+") = "+md5b64+"=\n")
 	g("base64 digest with an invalid byte", "MD5 ("+name+") = !"+md5b64[1:]+"\n")
