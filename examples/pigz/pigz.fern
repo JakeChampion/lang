@@ -863,10 +863,10 @@ function wrong_kind(o: gz.Options, inf: string, kind: u32): string {
 
 // It keeps the branches of process() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function open_source(r: Run, path: string): Result[Opened, gz.Fail] {
-  if (path == "") {
+function open_source(r: Run, operand: Option[string]): Result[Opened, gz.Fail] {
+  let Some(path) = operand else {
     return open_stdin(r);
-  }
+  };
   let o = r.o;
   let (inf, looked) = looked_up(o, path);
   let Ok(st) = looked else {
@@ -909,9 +909,9 @@ function is_missing(looked: Result[FileStat, IoError]): boolean {
   }
 }
 
-// process(): one file, or the standard input for "".
-function process(r0: Run, path: string): Result[Run, gz.Fail] {
-  let opened = open_source(r0, path)?;
+// process(): one file, or the standard input for None.
+function process(r0: Run, operand: Option[string]): Result[Run, gz.Fail] {
+  let opened = open_source(r0, operand)?;
   match (opened) {
     Skip(next) => {
       return Ok(next);
@@ -1150,11 +1150,22 @@ function overwrite(r: Run, outf: string): boolean {
     return false;
   }
   let _ = stderr().write(outf + " exists -- overwrite (y/n)? ");
-  let Ok(Some(line)) = io.read_line(stdin()) else {
-    return false;
-  };
-  let answer = line.trim_start();
-  return answer.starts_with("y") || answer.starts_with("Y");
+  let reader = stdin();
+  let first = true;
+  let accept = false;
+  while (true) {
+    let Ok(bytes) = reader.read_chunk_bytes(1) else {
+      return accept;
+    };
+    if (bytes.len() == 0 || bytes[0] == b'\n' || bytes[0] == b'\r') {
+      return accept;
+    }
+    if (first && bytes[0] != b' ' && bytes[0] != b'\t') {
+      accept = bytes[0] == b'y' || bytes[0] == b'Y';
+      first = false;
+    }
+  }
+  return accept;
 }
 
 // The end of process() for an output file: copymeta(), then the removal of
@@ -1203,7 +1214,7 @@ function recurse(r0: Run, dir: string): Result[Run, gz.Fail] {
   let base = if (dir.len() > 0 && !dir.ends_with("/")) { dir + "/" } else { dir };
   for bytes in names {
     let name = unsafe { string_from_bytes_unchecked(bytes) };
-    r = process(r, base + name)?;
+    r = process(r, Some(base + name))?;
   }
   return Ok(r);
 }
@@ -1212,7 +1223,7 @@ function run_all(r0: Run): Result[Run, gz.Fail] {
   let r = r0;
   let o = r.o;
   if (o.files.len() == 0) {
-    return process(r, "");
+    return process(r, None);
   }
   let done = 0;
   for path in o.files {

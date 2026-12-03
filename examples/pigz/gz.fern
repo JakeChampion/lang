@@ -50,7 +50,7 @@ pub struct Options {
   maxsplits: i32,
   blocksplitting: boolean,
   splitlast: boolean,
-  files: string[],
+  files: Option[string][],
   // The option that waits for its parameter, as a 1-based index into
   // "bpSIJAC", or 0.
   get: i32,
@@ -443,7 +443,7 @@ pub function parse_env(o: Options, name: string, text: string): Parsed {
 
 // The arguments after the program name, as main() of pigz reads them: each
 // option first, then the files. `--` ends the options, and `-` before it is
-// the standard input, which `files` holds as "".
+// the standard input, which `files` holds as None.
 // It keeps the branches of main() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 pub function parse_args(o: Options, args: string[]): Parsed {
@@ -454,7 +454,7 @@ pub function parse_args(o: Options, args: string[]): Parsed {
       break;
     }
   }
-  let files: string[] = [];
+  let files: Option[string][] = [];
   for i in 0..ended {
     match (option(o, Some(args[i]))) {
       Took(next, true) => {
@@ -462,7 +462,7 @@ pub function parse_args(o: Options, args: string[]): Parsed {
       },
       Took(next, false) => {
         o = next;
-        files = files.append(if (args[i] == "-") { "" } else { args[i] });
+        files = files.append(if (args[i] == "-") { None } else { Some(args[i]) });
       },
       Failed(p) => {
         return p;
@@ -478,7 +478,7 @@ pub function parse_args(o: Options, args: string[]): Parsed {
     }
   }
   for i in ended + 1..args.len() {
-    files = files.append(args[i]);
+    files = files.append(Some(args[i]));
   }
   return Run(Options { ...o, files: files });
 }
