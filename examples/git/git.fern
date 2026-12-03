@@ -753,7 +753,16 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
     }
     batchformat.header(format, hash, kind, size, disk, base, mode, rest)
   } else { name + failure };
-  out = out.write_string(line + output_term).unwrap_or(out);
+  match (out.write_string(line + output_term)) {
+    Ok(writer) => {
+      out = writer;
+    },
+    Err(e) => {
+      if (kind != "" && out.cap > 0) {
+        exit(fatal("unable to write to stdout: " + errno.text(errno.of(e))));
+      }
+    }
+  }
   if (has) {
     out = out.write_bytes(body).unwrap_or(out);
     out = out.write_string(output_term).unwrap_or(out);
@@ -851,14 +860,13 @@ function cat_all_objects(r: refs.Repo, contents: boolean, term: string, format: 
   return 0;
 }
 
-function dispatch_batch(r: refs.Repo, s: store.Store, pending: BatchRequest[], output_term: string, format: batchformat.Format): store.Store {
-  let out = io_buffered.buf_writer_new(stdout(), 0);
+function dispatch_batch(r: refs.Repo, s: store.Store, pending: BatchRequest[], output_term: string, format: batchformat.Format, out: io_buffered.BufWriter): (store.Store, io_buffered.BufWriter) {
   for request in pending {
     let (next, writer) = batch_object(r, s, request.name, request.contents, output_term, format, "", out);
     s = next;
     out = writer;
   }
-  return s;
+  return (s, out.flush().unwrap_or(out));
 }
 
 // Batch names may contain arbitrary path bytes. In newline mode Git reads
@@ -867,7 +875,7 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
   let commands = mode == "--batch-command";
   let contents = mode == "--batch";
   let pending: BatchRequest[] = [];
-  let out = io_buffered.buf_writer_new(stdout(), if (buffered && !commands) { 4096 } else { 0 });
+  let out = io_buffered.buf_writer_new(stdout(), if (buffered) { 4096 } else { 0 });
   let reader = io_buffered.byte_line_reader_new(stdin(), input_term as i32, 65536);
   let s = r.store();
   loop {
@@ -899,7 +907,9 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
       if (!buffered) {
         return fatal("flush is only for --buffer mode");
       }
-      s = dispatch_batch(r, s, pending, output_term, format);
+      let (next, writer) = dispatch_batch(r, s, pending, output_term, format, out);
+      s = next;
+      out = writer;
       pending = [];
       continue;
     }
@@ -927,8 +937,12 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
       return fatal("bad boolean environment value '" + setting + "' for 'GIT_TEST_CAT_FILE_NO_FLUSH_ON_EXIT'");
     }
     if (flag == 0) {
-      dispatch_batch(r, s, pending, output_term, format);
+      let (_, writer) = dispatch_batch(r, s, pending, output_term, format, out);
+      out = writer;
     }
+  }
+  if (commands && buffered && out.error().is_some()) {
+    return fatal("unknown write failure on standard output");
   }
   return 0;
 }
