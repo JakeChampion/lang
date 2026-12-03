@@ -100,6 +100,9 @@ function decode_wide(bytes: [u8], start: i32, width: i32, little: boolean): Opti
 // need sequence composition beyond their single-byte mapping.
 function table_page(name: string): string {
   return match (name) {
+    "mac" | "macintosh" | "csmacintosh" => "macintosh",
+    "mac-uk" | "macuk" | "macukrainian" | "mac-cyrillic" | "maccyrillic" => "mac-uk",
+    "cp10007" | "ms-mac-cyrillic" | "msmaccyrillic" => "cp10007",
     "866" | "cp866" | "csibm866" | "ibm866" => "ibm866",
     "cskoi8r" | "koi8-r" | "koi8r" => "koi8-r",
     "koi8-u" | "koi8u" => "koi8-u",
@@ -136,13 +139,22 @@ function from_table(page: string, bytes: u8[]): Option[u8[]] {
   // These ISO pages share their upper 96 entries with the Windows tables.
   // Their C1 bytes represent control characters directly.
   let key = match (page) {
+    "mac-uk" | "cp10007" => "x-mac-cyrillic",
     "iso-8859-9" => "windows-1254",
     "iso-8859-11" => "windows-874",
     _ => page,
   };
-  let direct = if (key == page) { 128u8 } else { 160u8 };
+  let direct = if (page == "iso-8859-9" || page == "iso-8859-11") { 160u8 } else { 128u8 };
   let table = charset.decoder(key).table;
-  if (page == "koi8-u") {
+  // Match the Linux iconv mappings used by Git for Macintosh encodings.
+  if (page == "macintosh") {
+    table = table.with(0xc6 - 128, 0x0394).with(0xf0 - 128, 0xe01e);
+  } else if (key == "x-mac-cyrillic") {
+    table = table.with(0xff - 128, 0x00a4);
+    if (page == "cp10007") {
+      table = table.with(0xa2 - 128, 0x00a2);
+    }
+  } else if (page == "koi8-u") {
     // iconv keeps these two box-drawing characters in KOI8-U.
     table = table.with(0xae - 128, 0x255d).with(0xbe - 128, 0x256c);
   }
