@@ -329,8 +329,19 @@ function wide_format(name: string): string {
   };
 }
 
-pub function can_renormalize(name: string): boolean {
-  return wide_format(name) != "" || is_single_byte(name) || iconv_utf8_alias(name) || ucs2_format(name).is_some() || ucs4_byte_order(name).is_some();
+// iconv accepts empty trailing modifiers. UTF-16LE-BOM is a Git-specific
+// spelling, so only the unmodified spelling selects that conversion.
+function converter_name(label: string): string {
+  if (!label.ends_with("/")) {
+    return label;
+  }
+  let name = label.trim_end_chars("/");
+  return if (wide_format(name) == "16le-bom") { label } else { name };
+}
+
+pub function can_renormalize(label: string): boolean {
+  let name = converter_name(label);
+  return wide_format(name) != "" || is_single_byte(name) || iconv_utf8_alias(label) || ucs2_format(name).is_some() || ucs4_byte_order(name).is_some();
 }
 
 function ucs2_encoding(format: Ucs2, bytes: u8[], checkout: boolean): Option[u8[]] {
@@ -394,10 +405,11 @@ function legacy_encoding(name: string, bytes: u8[], checkout: boolean): Option[u
 pub struct EncodingError { hint: string, message: string }
 
 pub function to_worktree_encoding(encoding: string, bytes: u8[]): Option[u8[]] {
-  let name = encoding.to_ascii_lower();
+  let label = encoding.to_ascii_lower();
+  let name = converter_name(label);
   let format = wide_format(name);
   if (format == "") {
-    if (iconv_utf8_alias(name)) {
+    if (iconv_utf8_alias(label)) {
       return checked_iconv_utf8(bytes);
     }
     if let Some(little) = ucs4_byte_order(name) {
@@ -413,8 +425,9 @@ pub function to_worktree_encoding(encoding: string, bytes: u8[]): Option[u8[]] {
 
 pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], EncodingError] {
   let failed = EncodingError { hint: "", message: "failed to encode '" + path + "' from " + encoding + " to UTF-8" };
-  let name = encoding.to_ascii_lower();
-  if (iconv_utf8_alias(name)) {
+  let label = encoding.to_ascii_lower();
+  let name = converter_name(label);
+  if (iconv_utf8_alias(label)) {
     return match (checked_iconv_utf8(bytes)) { Some(out) => Ok(out), None => Err(failed) };
   }
   if (!name.starts_with("utf")) {
@@ -433,21 +446,22 @@ pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], E
   let be_bom = bytes.len() >= width && unit(bytes, 0, width, false) == 0xfeff;
   let marked = le_bom || be_bom;
   let ordered = format.ends_with("le") || format.ends_with("be");
-  if (ordered && marked) {
+  if (label == name && ordered && marked) {
     let size = objects.part(format, 0, 2);
     return Err(EncodingError {
       hint: "The file '" + path + "' contains a byte order mark (BOM). Please use UTF-" + size + " as working-tree-encoding.",
       message: "BOM is prohibited in '" + path + "' if encoded as " + encoding,
     });
   }
-  if (!ordered && !marked && format != "16le-bom") {
+  if (label == name && !ordered && !marked && format != "16le-bom") {
     return Err(EncodingError {
       hint: "The file '" + path + "' is missing a byte order mark (BOM). Please use UTF-" + format + "BE or UTF-" + format + "LE (depending on the byte order) as working-tree-encoding.",
       message: "BOM is required in '" + path + "' if encoded as " + encoding,
     });
   }
-  let little = le_bom || !marked && (format.ends_with("le") || format == "16le-bom");
-  return match (decode_wide(bytes, if (marked) { width } else { 0 }, width, little, width == 2)) {
+  let skip_mark = marked && !ordered;
+  let little = if (ordered) { format.ends_with("le") } else if (marked) { le_bom } else { true };
+  return match (decode_wide(bytes, if (skip_mark) { width } else { 0 }, width, little, width == 2)) {
     Some(out) => Ok(out),
     None => Err(failed),
   };

@@ -843,7 +843,7 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 			t.Run("hash-object working tree encoding", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
-				for _, encoding := range []string{"cp819", "latin2", "ISO-8859-3", "latin5", "ISO8859-11", "ascii", "UTF-8", "ISO-IR-193", "OSF05010001", "ISO-10646/UTF-8", "utf8//", "UTF-16", "UTF-16LE", "UTF-32BE", "UCS-2", "UCS-2BE", "OSF00010100", "OSF00010101", "OSF00010102", "UNICODE", "UCS-4", "UCS-4LE", "WCHAR_T", "CSUCS4", "MS-ANSI", "cp1251", "CP866", "KOI8-R", "KOI8U", "macintosh", "mac-uk", "CP10007", "unknown-encoding"} {
+				for _, encoding := range []string{"cp819", "latin2", "ISO-8859-3", "latin5", "ISO8859-11", "ascii", "UTF-8", "ISO-IR-193", "OSF05010001", "ISO-10646/UTF-8", "utf8//", "CP1252//", "UTF-16/", "UTF-16LE///", "UCS-4LE/", "UTF-16", "UTF-16LE", "UTF-32BE", "UCS-2", "UCS-2BE", "OSF00010100", "OSF00010101", "OSF00010102", "UNICODE", "UCS-4", "UCS-4LE", "WCHAR_T", "CSUCS4", "MS-ANSI", "cp1251", "CP866", "KOI8-R", "KOI8U", "macintosh", "mac-uk", "CP10007", "unknown-encoding"} {
 					rule := "f text ident working-tree-encoding=" + encoding + "\n"
 					if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte(rule), 0o600); err != nil {
 						t.Fatal(err)
