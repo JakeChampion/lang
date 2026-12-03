@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Compare bounded native AAC presentation reads with whole-track and FFmpeg PCM."""
-from fractions import Fraction
 import json
 import math
 import os
@@ -76,13 +75,8 @@ def verify(path, expected=None, track=None, default_track=0):
         raise SystemExit(f'{path.name}: track rate or channel count differs from ffprobe')
     # The applied movie edit can round the last packet duration as well as the stream duration.
     original = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-ignore_editlist', '1',
-                                                  '-select_streams', selection, '-show_packets', '-of', 'json', str(path)]))
-    endpoint = max(Fraction(int(p['pts']) + int(p['duration'])) for p in original['packets'])
-    side_data = [s for s in description['packets'][0].get('side_data_list', []) if s['side_data_type'] == 'Skip Samples']
-    skip = int(side_data[0]['skip_samples']) if side_data else 0
-    physical = endpoint * Fraction(probe['time_base']) * rate - skip
-    edited = Fraction(int(probe['duration_ts'])) * Fraction(probe['time_base']) * rate
-    duration = min(physical, edited)
+                                                  '-select_streams', selection, '-show_streams', '-of', 'json', str(path)]))
+    duration = FIXTURE['presentation_frames'](description, original['streams'][0])
     if duration != frames:
         raise SystemExit(f'{path.name}: expected {duration} frames, got {frames}')
     raw = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(path), '-map', f'0:{selection}',

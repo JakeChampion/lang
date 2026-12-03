@@ -2,6 +2,7 @@
 """Freeze independent M4A packets, clocks, edit trimming, and FFmpeg PCM."""
 import argparse
 import base64
+from fractions import Fraction
 import hashlib
 import json
 from pathlib import Path
@@ -47,6 +48,21 @@ def verify_interleaving(path):
     audio = offsets['audio']
     if not audio or not any(min(audio) < pos < max(audio) for pos in offsets['video']):
         raise ValueError(f"{path}: expected video data between audio packets")
+
+
+def presentation_frames(description, original_stream):
+    stream = description['streams'][0]
+    samples_per_tick = Fraction(stream['time_base']) * int(stream['sample_rate'])
+    # Applying the movie edit can round both the final packet and the reported stream duration.
+    media_duration = int(original_stream['duration_ts']) * Fraction(original_stream['time_base'])
+    skip = next((int(s['skip_samples']) for s in description['packets'][0].get('side_data_list', [])
+                 if s['side_data_type'] == 'Skip Samples'), 0)
+    physical = media_duration * int(stream['sample_rate']) - skip
+    edited = int(stream['duration_ts']) * samples_per_tick
+    duration = min(physical, edited)
+    if duration < 0 or duration.denominator != 1:
+        raise ValueError(f"invalid AAC presentation length {duration}")
+    return int(duration)
 
 
 def box(kind, data):
@@ -126,10 +142,9 @@ def main():
             probe = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'a:0',
                 '-show_streams', '-show_packets', '-of', 'json', str(source)]))
             stream = probe['streams'][0]
-            raw_probe = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-ignore_editlist', '1', '-select_streams', 'a:0', '-show_packets', '-of', 'json', str(source)]))
+            raw_probe = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-ignore_editlist', '1', '-select_streams', 'a:0', '-show_packets', '-show_streams', '-of', 'json', str(source)]))
             rate, channels = int(stream['sample_rate']), int(stream['channels'])
-            numerator, denominator = map(int, stream['time_base'].split('/'))
-            frames = int(stream['duration_ts']) * numerator * rate // denominator
+            frames = presentation_frames(probe, raw_probe['streams'][0])
             AAC['run'](['-i', str(source), '-map', '0:a:0', '-c:a', 'pcm_f32le', '-f', 'f32le', str(temp / 'reference.f32')])
             reference = (temp / 'reference.f32').read_bytes()
             # FFmpeg can emit final codec padding beyond the container duration.
@@ -158,7 +173,6 @@ def main():
             ('high-rate', 96000, 2, 3073, 'tone', []),
             ('no-edit-list', 44100, 2, 2051, 'tone', ['-use_editlist', '0']),
             ('movie-clock', 44100, 2, 2051, 'tone', ['-movie_timescale', '90000']),
-            ('two-audio-tracks', 44100, 2, 2051, 'tone', ['-map', '0:a', '-map', '0:a']),
             ('silence', 44100, 1, 2048, 'silence', []),
             ('fragmented', 48000, 2, 4099, 'tone', ['-movflags', '+frag_keyframe+empty_moov+default_base_moof', '-frag_duration', '50000']),
             ('fragmented-base-offset', 44100, 1, 2051, 'tone', ['-movflags', '+frag_keyframe+empty_moov', '-frag_duration', '30000']),
@@ -171,6 +185,13 @@ def main():
             data = (temp / 'encoded.m4a').read_bytes()
             saved[name] = data
             freeze(name, data)
+            if name == 'movie-clock':
+                mono, stereo = temp / 'mono.m4a', temp / 'stereo.m4a'
+                mono.write_bytes(saved['mono'])
+                stereo.write_bytes(saved['stereo-faststart'])
+                alternate = temp / 'alternate.m4a'
+                alternate_tracks(mono, stereo, alternate)
+                freeze('two-audio-tracks', alternate.read_bytes())
 
         AAC['run'](['-f', 'lavfi', '-i', 'color=c=black:size=32x32:rate=10:duration=0.15',
             '-f', 'f32le', '-ar', '44100', '-ac', '2', '-i', str(temp / 'input.f32'),
