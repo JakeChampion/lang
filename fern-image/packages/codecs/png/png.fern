@@ -592,7 +592,7 @@ function adler_append(checksum: u32, bytes: [u8]): u32 {
 }
 
 function validate_stream(raw: u8[], prepared: Prepared, cancelled: () => boolean): Result[boolean, DecoderError] {
-  let reader = match (deflate.inflate_reader(raw, prepared.filtered_bytes)) { Ok(v) => v, Err(e) => { return Err(stream_error(e)); } };
+  let reader = match (deflate.inflate_reader_window(raw, prepared.filtered_bytes, 8 + (prepared.compressed[0] as i32 >> 4))) { Ok(v) => v, Err(e) => { return Err(stream_error(e)); } };
   let checksum: u32 = 1;
   let at = 0;
   let invalid_filter = false;
@@ -726,7 +726,7 @@ function open_incremental_prepared(prepared: Prepared, plan: RowPlan, cancelled:
     raw = raw.append(prepared.compressed[i]);
   }
   validate_stream(raw, prepared, cancelled)?;
-  let reader = match (deflate.inflate_reader(raw, prepared.filtered_bytes)) { Ok(v) => v, Err(e) => { return Err(stream_error(e)); } };
+  let reader = match (deflate.inflate_reader_window(raw, prepared.filtered_bytes, 8 + (prepared.compressed[0] as i32 >> 4))) { Ok(v) => v, Err(e) => { return Err(stream_error(e)); } };
   let scanline = prepared.scanline;
   let state: Cell[Option[StreamCursor]] = cell_new(Some(StreamCursor { next: 0, previous: [], failure: None }));
   let read = (y: i32, cancelled: () => boolean): Result[pixels.Image, DecoderError] => {

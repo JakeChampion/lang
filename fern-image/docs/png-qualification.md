@@ -231,3 +231,25 @@ The scripts write fresh records below `fern-image/build/`.
 The native and Wasm CI image jobs run the same campaigns and upload their records.
 No missing dependency produces a skipped qualification.
 The existing seven PNG TAP cases and the wider image suites remain separate checks.
+
+### Matched libvips PNG workload
+
+Run the collector with `--libvips-real-images` to compare the 32×32 NASA
+portrait and the 160×48 ULC2 browser screenshot. Each source has a license,
+provenance record and SHA-256 digest in `tests/fixtures`. Pillow and libvips
+each encode the original RGB pixels. Both libraries decode those PNGs and
+the PNGs re-encoded by Fern. The collector checks dimensions, channels and
+every pixel, including Fern’s incremental rows and cropped tiles. The native
+decoder accepts smaller advertised zlib windows and rejects back-references beyond the
+advertised history, including when a filtered image spans many windows.
+
+Use the sanitized worker built by `scripts/test-png-corpus.sh native` and
+install pyvips in the reference Python environment. The following invocation
+uses pyvips 3.2.0 and libvips 8.18.8. The result records both versions.
+Run from `fern-image`.
+
+```sh
+python3 -m pip install pyvips==3.2.0 pyvips-binary==8.18.8
+python3 tests/qualify_png.py build/png-corpus-native "$(command -v fern)" \
+  build/png-libvips-native.json --libvips-real-images
+```
