@@ -1391,7 +1391,7 @@ const JSON_SHORT_ESCAPES: u8[] = [
 ];
 
 function __json_short_escape(esc: i32): u8 {
-  return JSON_SHORT_ESCAPES[esc as u8 as i32];
+  return JSON_SHORT_ESCAPES[(esc as u8) as i32];
 }
 
 function __json_escape_end(s: string, i: i32): i32 {
