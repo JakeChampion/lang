@@ -230,14 +230,16 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
     let lo = pos;
     let hi = if (complete) { j + 1 } else { chunk.len() };
     pos = hi;
-    let first_high = high;
-    let has_wide = first_high >= 0 && first_high < hi;
     let ta = tabat;
     let ba = bsat;
     let na = nulat;
     if (!converting || complete && (ta < 0 || ta >= hi)) {
       buf_push_bytes_range(h, buf, lo, hi);
     } else {
+      if (high >= 0 && high < lo) {
+        high = __scan_set_bytes(chunk, lo, high_set);
+      }
+      let has_wide = high >= 0 && high < hi;
       if (wide && (has_wide || initial) && !tables_loaded) {
         widths = locale.widths();
         if (initial) {
@@ -286,7 +288,7 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
         }
         if (k > p) {
           buf_push_bytes_range(h, buf, p, k);
-          if (!has_wide || k <= first_high) {
+          if (!has_wide || k <= high) {
             column += (k - p) as u64;
             p = k;
           } else {
