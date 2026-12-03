@@ -305,11 +305,22 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
     i += 1;
   }
 
+  // The delimiter after each column is fixed, including empty delimiters.
+  let separators: u8[] = [];
+  let offsets = [0];
+  for col in 0..files.len() - 1 {
+    let word = delims[col % delims.len()];
+    while (word != 0u32) {
+      separators = separators.append(word as u8);
+      word >>= 8u32;
+    }
+    offsets = offsets.append(separators.len());
+  }
+
   let open_count = files.len();
   while (open_count > 0) {
     let somedone = false;
-    let di = 0;
-    let held: u8[] = [];
+    let emitted = 0;
     i = 0;
     while (i < files.len()) {
       let k = slot[i];
@@ -325,9 +336,9 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
             whole = true;
             produced = true;
             somedone = true;
-            if (held.len() > 0) {
-              buf_push_bytes_range(h, held, 0, held.len());
-              held = [];
+            if (emitted < offsets[i]) {
+              buf_push_bytes_range(h, separators, emitted, offsets[i]);
+              emitted = offsets[i];
             }
             let upto = w;
             if (i + 1 == files.len()) {
@@ -370,9 +381,9 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
         if (poss[k] < chunks[k].len()) {
           produced = true;
           somedone = true;
-          if (held.len() > 0) {
-            buf_push_bytes_range(h, held, 0, held.len());
-            held = [];
+          if (emitted < offsets[i]) {
+            buf_push_bytes_range(h, separators, emitted, offsets[i]);
+            emitted = offsets[i];
           }
           let reading = true;
           while (reading) {
@@ -443,22 +454,8 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
         }
         if (i + 1 == files.len()) {
           if (somedone) {
-            buf_push_bytes_range(h, held, 0, held.len());
-            held = [];
+            buf_push_bytes_range(h, separators, emitted, offsets[i]);
             buf_push_byte(h, term);
-          }
-        } else {
-          let word = delims[di];
-          if (word != 0u32) {
-            held = held.append(word as u8);
-            while (word > 255u32) {
-              word >>= 8u32;
-              held = held.append(word as u8);
-            }
-          }
-          di += 1;
-          if (di == delims.len()) {
-            di = 0;
           }
         }
       } else {
@@ -467,17 +464,13 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
             buf_push_byte(h, term);
           }
         } else {
-          let word = delims[di];
-          if (word != 0u32) {
-            buf_push_byte(h, (word as u8) as i32);
-            if (word > 255u32) {
-              put_delimiter(h, word >> 8u32);
-            }
+          let end = offsets[i + 1];
+          if (end == emitted + 1) {
+            buf_push_byte(h, separators[emitted] as i32);
+          } else if (end > emitted) {
+            buf_push_bytes_range(h, separators, emitted, end);
           }
-          di += 1;
-          if (di == delims.len()) {
-            di = 0;
-          }
+          emitted = end;
         }
       }
       i += 1;
