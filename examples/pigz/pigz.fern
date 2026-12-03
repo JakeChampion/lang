@@ -661,7 +661,8 @@ function compress_to(r0: Run, src: Source, rd: Reader, w: Writer, outf: string):
   } else if (s.rsync) {
     rsync_single_to(s, rd, w, src.path, outf, c)?
   } else if (n > 1) {
-    parallel_to(s, n, rd, w, src.path, outf, c, input_size(src))?
+    let total = input_size(src);
+    parallel_to(s, layout.file_workers(total, s.block, n), rd, w, src.path, outf, c, total)?
   } else {
     single_to(s, rd, w, src.path, outf, c)?
   };

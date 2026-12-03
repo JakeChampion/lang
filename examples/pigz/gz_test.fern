@@ -627,6 +627,21 @@ function test_copy_rest(): test.TestOutcome {
   return test.assert_eq_array(kept[0].concat(kept[1]), [2u8, 3u8, 4u8, 5u8]);
 }
 
+function test_file_workers(): test.TestOutcome {
+  let block = 131072;
+  let job = layout.job_size(block) as i64;
+  return test.assert_eq_array(
+    [
+      layout.file_workers(-1i64, block, 8),
+      layout.file_workers(0i64, block, 8),
+      layout.file_workers(job, block, 8),
+      layout.file_workers(job + 1i64, block, 8),
+      layout.file_workers(9223372036854775807i64, block, 8),
+    ],
+    [8, 1, 1, 2, 8],
+  );
+}
+
 function test_fitted(): test.TestOutcome {
   let mib = 1048576i64;
   let block = 131072;
@@ -669,6 +684,7 @@ function main(): i32 {
   r = r.it("a zip header gives its name and its time as pigz does", test_zip_header);
   r = r.it("the checks of two runs combine", test_combine);
   r = r.it("a passthrough sink can retain partial and complete chunks", test_copy_rest);
+  r = r.it("worker count for a known input size", test_file_workers);
   r = r.it("the jobs near the end of a known input are small", test_fitted);
   r = r.it("refill keeps unread bytes across short reads", test_feed_refill);
   return r.finish();
