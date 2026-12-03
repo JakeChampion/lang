@@ -1,6 +1,7 @@
 import "std/string";
 import "std/array";
 import "std/i32";
+import "std/u8";
 import "std/signal";
 
 pub function names(): string[] {
@@ -201,9 +202,6 @@ pub function operand2sig(operand: string): i32 {
   if (found < 0 && up.starts_with("SIG")) {
     found = str2signum(slice_unchecked(up, 3, up.len()) + "");
   }
-  if (found < 0 || name(found) == "") {
-    return -1;
-  }
   return found;
 }
 
@@ -227,24 +225,19 @@ function realtime_number(bare: string): i32 {
   } else {
     return 0;
   }
-  let rest = slice_unchecked(bare, 5, bare.len()) + "";
-  if (rest.len() < 2) {
+  let i = 5;
+  while (i < bare.len() && bare[i].is_ascii_whitespace()) {
+    i += 1;
+  }
+  let negative = i < bare.len() && bare[i] == b'-';
+  if (negative || i < bare.len() && bare[i] == b'+') {
+    i += 1;
+  }
+  let offset = parse_u31(slice_unchecked(bare, i, bare.len()) + "");
+  if (offset < 0 || offset > hi - lo) {
     return 0;
   }
-  let sign = slice_unchecked(rest, 0, 1) + "";
-  let digits = slice_unchecked(rest, 1, rest.len()) + "";
-  let off = parse_u31(digits);
-  if (off < 0) {
-    return 0;
-  }
-  let n = 0;
-  if (sign == "+") {
-    n = base + off;
-  } else if (sign == "-") {
-    n = base - off;
-  } else {
-    return 0;
-  }
+  let n = if (negative) { base - offset } else { base + offset };
   if (n < lo || n > hi) {
     return 0;
   }
