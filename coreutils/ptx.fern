@@ -2,6 +2,7 @@ import "std/string";
 import "std/array";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/diagnostic";
 import "./lib/bre";
 import "./lib/radix";
 
@@ -418,7 +419,7 @@ function parse_num(v: string, what: string): i64 {
     bad = true;
   }
   if (bad) {
-    gnu.error("invalid " + what + ": " + gnu.quote(v));
+    gnu.error("invalid " + what + ": " + diagnostic.quote(v));
     exit(1);
   }
   let val = mag as i64;
@@ -426,7 +427,7 @@ function parse_num(v: string, what: string): i64 {
     val = 0 as i64 - val;
   }
   if (val <= 0 as i64) {
-    gnu.error("invalid " + what + ": " + gnu.quote(v));
+    gnu.error("invalid " + what + ": " + diagnostic.quote(v));
     exit(1);
   }
   return val;
@@ -439,7 +440,7 @@ function default_sentence(): string {
 function compile(pat: u8[], w: io_buffered.BufWriter): bre.Bre {
   let re = bre.bre_compile_bytes_syntax(pat, bre.emacs_syntax());
   if (re.err.len() > 0) {
-    gnu.die(w, re.err + " (for regexp " + gnu.quote_bytes(pat) + ")", 1);
+    gnu.die(w, re.err + " (for regexp " + diagnostic.quote_bytes(pat[:]) + ")", 1);
   }
   return re;
 }
@@ -1271,7 +1272,7 @@ pub function main(): i32 {
   let w = io_buffered.buf_writer_new(output, gnu.block_bytes());
   if (!o.gnu_ext) {
     if (files.len() > 2) {
-      gnu.die_usage("extra operand " + gnu.quote(files[2]), 1);
+      gnu.die_usage("extra operand " + diagnostic.quote(files[2]), 1);
     }
     if (files.len() == 2) {
       files = [files[0]];
@@ -1403,7 +1404,7 @@ pub function main(): i32 {
       if (m.0 >= 0) {
         if (m.0 == pos) {
           let shown = sent_src;
-          gnu.die(w, "error: regular expression has a match of length zero: " + gnu.quote_bytes(shown), 1);
+          gnu.die(w, "error: regular expression has a match of length zero: " + diagnostic.quote_bytes(shown[:]), 1);
         }
         ce = m.1;
         pos = m.1;
