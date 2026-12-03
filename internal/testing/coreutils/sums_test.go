@@ -270,6 +270,7 @@ func checkCases(t *testing.T, spec digestSpec, tr digestTree) []invocation {
 		{name: "check binary line", args: []string{"-c", okBinary}},
 		{name: "check tagged line", args: []string{"-c", okTag}},
 		{name: "check two files", args: []string{"-c", okTwo}},
+		{name: "check raw filename", args: []string{"-c"}, stdin: strings.Fields(refOutput(t, spec.util, tr.spaced))[0] + "  " + tr.raw + "\n", rawByteName: true},
 		{name: "check escaped names", args: []string{"-c", esc}},
 		{name: "check escaped tagged names", args: []string{"-c", escTag}},
 		{name: "check a name with a space", args: []string{"-c", spacedName}},
