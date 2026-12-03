@@ -59,6 +59,10 @@ func killCases(t *testing.T) []invocation {
 		{name: "alphabetic signal after an operand", args: []string{"-0", "999999", "-HUP"}},
 		{name: "signal cannot combine with list", args: []string{"-0", "-l"}},
 		{name: "signal cannot combine with table", args: []string{"-0", "-t"}},
+		{name: "list with an invalid bare signal", args: []string{"-l", "-BOGUS"}},
+		{name: "list with an invalid explicit signal", args: []string{"-l", "-s", "BOGUS"}},
+		{name: "duplicate listing flags after signal", args: []string{"-s", "TERM", "-l", "-t"}},
+		{name: "duplicate signals after list", args: []string{"-l", "-s", "TERM", "-s", "HUP"}},
 		{name: "list then table", args: []string{"-l", "-t"}},
 		{name: "table then list", args: []string{"-t", "-l"}},
 
@@ -142,6 +146,12 @@ func killCases(t *testing.T) []invocation {
 		{name: "trailing junk on a number", args: []string{"12x"}},
 		{name: "operand that is not valid UTF-8", args: []string{"\xff\xfe"}},
 		{name: "operand after dashdash", args: []string{"--", "999999"}},
+		{name: "pid with leading plus", args: []string{"-0", "--", "+000"}},
+		{name: "pid with leading whitespace", args: []string{"-0", "--", "\t\v\f +0"}},
+		{name: "pid with trailing whitespace", args: []string{"-0", "--", "0 "}},
+		{name: "pid at signed maximum", args: []string{"-0", "--", "2147483647"}},
+		{name: "pid at signed minimum", args: []string{"-0", "--", "-2147483648"}},
+		{name: "pid beyond signed range", args: []string{"-0", "--", "2147483648", "-2147483649"}},
 		{name: "a nonexistent pid", args: []string{"999999"}},
 		{name: "two nonexistent pids", args: []string{"999999", "999998"}},
 

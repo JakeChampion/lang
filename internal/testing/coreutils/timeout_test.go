@@ -78,6 +78,7 @@ func timeoutCases(t *testing.T) []invocation {
 	add(invocation{name: "signal zero delivers nothing", args: []string{"-v", "-s", "0", "0.05", sleepBin, "0.3"}})
 	add(invocation{name: "signal CONT is survivable", args: []string{"-v", "-s", "CONT", "0.05", sleepBin, "0.3"}})
 	add(invocation{name: "a stop signal is resumed", args: []string{"-v", "-s", "TSTP", "0.05", sleepBin, "0.3"}})
+	add(invocation{name: "verbose unnamed signal is numeric", args: []string{"--foreground", "-v", "-s", "32", "0.1", sleepBin, "1"}})
 	add(invocation{name: "a realtime signal", args: []string{"-v", "-s", "RTMIN", "0.05", sleepBin, "0.3"}})
 	add(invocation{name: "a realtime signal with an offset", args: []string{"-v", "-s", "RTMIN+1", "0.05", sleepBin, "0.3"}})
 	add(invocation{name: "the top of the realtime range", args: []string{"-v", "-s", "RTMAX", "0.05", sleepBin, "0.3"}})

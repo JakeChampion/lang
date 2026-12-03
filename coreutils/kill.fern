@@ -157,41 +157,11 @@ function run_list(args: string[], table: boolean): i32 {
   return status;
 }
 
-function parse_pid(s: string): Option[i32] {
-  if (s.len() == 0) {
-    return None;
-  }
-  let i = 0;
-  let neg = false;
-  if (s[0] as i32 == 45) {
-    neg = true;
-    i = 1;
-  }
-  if (i >= s.len()) {
-    return None;
-  }
-  let v = 0;
-  while (i < s.len()) {
-    if (!gnu.is_digit(s[i] as i32)) {
-      return None;
-    }
-    v = v * 10 + (s[i] as i32 - 48);
-    if (v > 2147483000) {
-      return None;
-    }
-    i += 1;
-  }
-  if (neg) {
-    return Some(-v);
-  }
-  return Some(v);
-}
-
 function run_send(sig: i32, pids: string[]): i32 {
   let bad = false;
   for p in pids {
-    match (parse_pid(p)) {
-      Some(n) => {
+    match (i32.parse_i32(p.trim_start())) {
+      Ok(n) => {
         match (signal.send(n, sig)) {
           Ok(_) => {},
           Err(e) => {
@@ -200,7 +170,7 @@ function run_send(sig: i32, pids: string[]): i32 {
           }
         }
       },
-      None => {
+      Err(_) => {
         gnu.error(gnu.quote(p) + ": invalid process id");
         bad = true;
       }
@@ -246,9 +216,6 @@ pub function main(): i32 {
       Some(tok) => {
         let nm = bare_signal_attempt(tok);
         if (nm != "") {
-          if (mode != mode_send()) {
-            gnu.die_usage("cannot combine signal with -l or -t", 1);
-          }
           if (sig >= 0) {
             refuse_second_signal(nm);
           }
@@ -283,9 +250,6 @@ pub function main(): i32 {
           if (m.id == gnu.operand_id()) {
             rest = rest.append(m.value);
           } else if (m.id == opt_signal()) {
-            if (mode != mode_send()) {
-              gnu.die_usage("cannot combine signal with -l or -t", 1);
-            }
             if (sig >= 0) {
               refuse_second_signal(m.value);
             }
@@ -298,9 +262,6 @@ pub function main(): i32 {
             let want = mode_list();
             if (m.id == opt_table()) {
               want = mode_table();
-            }
-            if (sig >= 0) {
-              gnu.die_usage("cannot combine signal with -l or -t", 1);
             }
             if (mode != mode_send()) {
               gnu.die_usage("multiple -l or -t options specified", 1);
@@ -320,6 +281,9 @@ pub function main(): i32 {
   }
 
   if (mode == mode_list() || mode == mode_table()) {
+    if (sig >= 0) {
+      gnu.die_usage("cannot combine signal with -l or -t", 1);
+    }
     return run_list(rest, mode == mode_table());
   }
   if (rest.len() == 0) {

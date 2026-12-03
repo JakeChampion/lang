@@ -173,8 +173,8 @@ function wait_status(r: i64): i32 {
 function deliver(sig: i32, cmd: string, cpid: i32, foreground: boolean, verbose: boolean): void {
   if (verbose) {
     let shown = signals.name(sig);
-    if (sig == 0) {
-      shown = "0";
+    if (sig == 0 || shown == "") {
+      shown = sig.to_string();
     }
     gnu.error("sending signal " + shown + " to command " + gnu.quote(cmd));
   }
@@ -287,12 +287,23 @@ pub function main(): i32 {
     i += 1;
   }
 
+  // An inherited SIG_IGN for CHLD lets the kernel discard child exit statuses.
+  let chld = signal.sigchld();
+  signal.default(chld);
+  signal.unblock(signal.bit(chld) | signal.bit(sig_alrm()));
+  let ttin = signals.number("TTIN");
+  let ttou = signals.number("TTOU");
+  signal.ignore(ttin);
+  signal.ignore(ttou);
+
   let cpid = proc_fork();
   if (cpid < 0) {
     gnu.error("fork system call failed: " + errno.text(-cpid));
     return status_canceled();
   }
   if (cpid == 0) {
+    signal.default(ttin);
+    signal.default(ttou);
     run_child(cmd, argv);
     return 126;
   }
