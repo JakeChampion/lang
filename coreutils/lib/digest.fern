@@ -322,20 +322,6 @@ function hex_value(b: i32): i32 {
   return b - 55;
 }
 
-function lower_hex(s: string): string {
-  let bs: u8[] = [];
-  let i = 0;
-  while (i < s.len()) {
-    let b = s[i] as i32;
-    if (b >= 65 && b <= 70) {
-      b += 32;
-    }
-    bs = bs.append(b as u8);
-    i += 1;
-  }
-  return unsafe { string_from_bytes_unchecked(bs) };
-}
-
 pub function needs_escape(name: string): boolean {
   let i = 0;
   while (i < name.len()) {
@@ -395,7 +381,7 @@ function unescape(name: u8[]): (boolean, u8[]) {
   return (true, bs);
 }
 
-pub struct Sum { hex: string, bin: u8[], err: Option[IoError], failed: boolean }
+pub struct Sum { bin: u8[], err: Option[IoError], failed: boolean }
 
 function digest_reader(own r: Reader, kind: i32, bits: i32, owned: boolean): Sum {
   return match (ctx_new(kind, bits)) {
@@ -423,7 +409,7 @@ function digest_chunks[D: crypto.Digest](own r: Reader, state: D, owned: boolean
         if (owned) {
           r.close();
         }
-        return Sum { hex: "", bin: [], err: Some(e), failed: true };
+        return Sum { bin: [], err: Some(e), failed: true };
       }
     }
   }
@@ -431,7 +417,7 @@ function digest_chunks[D: crypto.Digest](own r: Reader, state: D, owned: boolean
     r.close();
   }
   let bin = c.finish();
-  return Sum { hex: hex.encode(bin), bin: bin, err: None, failed: false };
+  return Sum { bin: bin, err: None, failed: false };
 }
 
 pub function digest_path(path: string, kind: i32, bits: i32): Sum {
@@ -443,7 +429,7 @@ pub function digest_path(path: string, kind: i32, bits: i32): Sum {
       return digest_reader(r, kind, bits, true);
     },
     Err(e) => {
-      return Sum { hex: "", bin: [], err: Some(e), failed: true };
+      return Sum { bin: [], err: Some(e), failed: true };
     }
   }
 }
@@ -506,20 +492,20 @@ pub function sum_line(a: Algo, s: Settings, digest: string, name: string): strin
   return out + "\n";
 }
 
-struct Line { ok: boolean, invalid_name: boolean, hex: string, name: string, algo: Algo, bits: i32 }
+struct Line { ok: boolean, invalid_name: boolean, bytes: u8[], name: string, algo: Algo, bits: i32 }
 
 function bad_line(a: Algo): Line {
-  return Line { ok: false, invalid_name: false, hex: "", name: "", algo: a, bits: 0 };
+  return Line { ok: false, invalid_name: false, bytes: [], name: "", algo: a, bits: 0 };
 }
 
 function base64_len(n: i32): i32 {
   return (n + 2) / 3 * 4;
 }
 
-struct Digest { ok: boolean, hex: string }
+struct Digest { ok: boolean, bytes: u8[] }
 
 function bad_digest(): Digest {
-  return Digest { ok: false, hex: "" };
+  return Digest { ok: false, bytes: [] };
 }
 
 function isubase64(b: i32): boolean {
@@ -544,7 +530,7 @@ function read_digest_text(s: Settings, field: string, n: i32): Digest {
         if (bs.len() != n) {
           return bad_digest();
         }
-        return Digest { ok: true, hex: hex.encode(bs) };
+        return Digest { ok: true, bytes: bs };
       },
       Err(_) => {
         return bad_digest();
@@ -554,14 +540,10 @@ function read_digest_text(s: Settings, field: string, n: i32): Digest {
   if (field.len() != n * 2) {
     return bad_digest();
   }
-  let k = 0;
-  while (k < field.len()) {
-    if (!isxdigit(field[k] as i32)) {
-      return bad_digest();
-    }
-    k += 1;
-  }
-  return Digest { ok: true, hex: lower_hex(field) };
+  return match (hex.decode(field)) {
+    Ok(bytes) => Digest { ok: true, bytes: bytes },
+    Err(_) => bad_digest(),
+  };
 }
 
 function strtou_base0(s: u8[], i: i32): (i32, i32) {
@@ -785,7 +767,7 @@ function finish_line(a: Algo, d: Digest, bits: i32, raw_name: u8[], escaped: boo
   }
   match (utf8.from_bytes(name)) {
     Ok(text) => {
-      return Line { ok: true, invalid_name: false, hex: d.hex, name: text, algo: a, bits: bits };
+      return Line { ok: true, invalid_name: false, bytes: d.bytes, name: text, algo: a, bits: bits };
     },
     Err(_) => {
       return Line { ...bad_line(a), invalid_name: true };
@@ -863,11 +845,8 @@ function check_one(s: Settings, ln: Line, c: Check): Check {
     }
     return st;
   }
-  let want = sum.hex;
-  if (ln.bits / 4 < want.len()) {
-    want = slice_unchecked(want, 0, ln.bits / 4) + "";
-  }
-  if (want == ln.hex) {
+  let n = ln.bytes.len();
+  if (sum.bin.len() >= n && __mismatch_bytes(sum.bin, 0, ln.bytes, 0, n) == n) {
     st = Check { ...st, matched: true };
     if (!s.status && !s.quiet) {
       st = Check { ...st, out: gnu.put(st.out, shown + ": OK\n") };
@@ -1159,7 +1138,7 @@ function compute(a: Algo, s: Settings, names: string[], o: io_buffered.BufWriter
       out = gnu.error_out(out, gnu.quotef(name) + ": " + sum_error_text(sum));
       ok = false;
     } else {
-      out = gnu.flush(gnu.put(out, sum_line(a, s, sum.hex, name)));
+      out = gnu.flush(gnu.put(out, sum_line(a, s, hex.encode(sum.bin), name)));
     }
     i += 1;
   }
