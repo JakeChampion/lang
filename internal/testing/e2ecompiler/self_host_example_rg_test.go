@@ -421,6 +421,8 @@ func rgFlagCases() []rgCase {
 		rgCase{args: rgArgs("--null-data -ob $ -"), stdin: "ax\n"},
 		rgCase{args: rgArgs("--json -v --stop-on-nonmatch x -"), stdin: "y\nx\ny\nx\ny\n"},
 		rgCase{args: rgArgs("--stats -m1 x -"), stdin: "y\ny\nx\ny\n"},
+		rgCase{args: rgArgs("--count-matches $ -"), stdin: "ax"},
+		rgCase{args: rgArgs("-c --stats \\b -"), stdin: "ax"},
 		rgCase{args: rgArgs("-f - a.txt"), stdin: "gamma\nlast\n"},
 		rgCase{args: rgArgs("-f - -f - a.txt"), stdin: "foo\n"},
 		rgCase{args: rgArgs("-f - -"), stdin: "foo\n"},
