@@ -222,14 +222,13 @@ function option(o: Options, arg: Option[string]): Step {
     if (text == "-") {
       return Took(o, false);
     }
-    let letters = text.drop(1);
     if (text.starts_with("--")) {
       let Some(short) = long_option(text.drop(2)) else {
         return Failed(Abort("invalid option: " + text, o.verbosity));
       };
-      letters = short;
+      return shorts(o, short, 0);
     }
-    return shorts(o, letters);
+    return shorts(o, text, 1);
   }
   if (pending) {
     return parameter(o, text);
@@ -241,10 +240,8 @@ function option(o: Options, arg: Option[string]): Step {
 // option that takes a parameter is its parameter, except for -S and -C.
 // It keeps the branches of option() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function shorts(o: Options, letters: string): Step {
-  let bytes = letters.bytes();
-  let i = 0;
-  while (i < bytes.len()) {
+function shorts(o: Options, letters: string, i: i32): Step {
+  while (i < letters.len()) {
     if (o.get != 0) {
       if (o.get == 3) {
         return Failed(Abort("invalid usage: -S must be followed by space", o.verbosity));
@@ -252,14 +249,14 @@ function shorts(o: Options, letters: string): Step {
       if (o.get == 7) {
         return Failed(Abort("invalid usage: -C must be followed by space", o.verbosity));
       }
-      return parameter(o, letters.drop(i));
+      return parameter(o, slice_unchecked(letters, i, letters.len()).to_owned());
     }
-    let c = bytes[i];
+    let c = letters[i];
     if (digit(c)) {
       let level = (c - b'0') as i64;
-      while (i + 1 < bytes.len() && digit(bytes[i + 1])) {
+      while (i + 1 < letters.len() && digit(letters[i + 1])) {
         i += 1;
-        level = level * 10 + (bytes[i] - b'0') as i64;
+        level = level * 10 + (letters[i] - b'0') as i64;
         if (level > 2147483647i64) {
           return Failed(Abort("only levels 0..9 and 11 are allowed", o.verbosity));
         }
@@ -397,29 +394,23 @@ function parameter(o: Options, text: string): Step {
   return Took(Options { ...next, maxsplits: value }, true);
 }
 
-// The words of an environment variable, split as pigz splits them: at each
-// space or tab, where a space or tab at the end can leave an empty word.
-function env_words(text: string): string[] {
-  let bytes = text.bytes();
-  let words: string[] = [];
+// The options in the environment variable `name`, split on spaces and tabs.
+pub function parse_env(o: Options, name: string, text: string): Parsed {
   let at = 0;
-  while (at < bytes.len()) {
-    while (at < bytes.len() && (bytes[at] == b' ' || bytes[at] == b'\t')) {
+  while (at < text.len()) {
+    while (at < text.len() && (text[at] == b' ' || text[at] == b'\t')) {
       at += 1;
     }
-    let end = at;
-    while (end < bytes.len() && bytes[end] != b' ' && bytes[end] != b'\t') {
-      end += 1;
+    let start = at;
+    while (at < text.len() && text[at] != b' ' && text[at] != b'\t') {
+      at += 1;
     }
-    words = words.append(text.drop(at).take(end - at));
-    at = if (end < bytes.len()) { end + 1 } else { end };
-  }
-  return words;
-}
-
-// The options in the environment variable `name`, which holds `text`.
-pub function parse_env(o: Options, name: string, text: string): Parsed {
-  for word in env_words(text) {
+    // pigz consumes one separator here. Further trailing whitespace gives
+    // one empty argument on the next iteration.
+    let word = slice_unchecked(text, start, at).to_owned();
+    if (at < text.len()) {
+      at += 1;
+    }
     match (option(o, Some(word))) {
       Took(next, true) => {
         o = next;
