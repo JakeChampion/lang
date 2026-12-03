@@ -104,14 +104,27 @@ pub function crc_at(ix: Index, i: i32): i64 {
   return be32(ix.bytes, 1032 + ix.count * ix.width + 4 * i);
 }
 
-// Whether this header and trailer belong to the indexed pack.
-pub function matches_index(ix: Index, header: string, trailer: string): boolean {
-  if (header.len() != 12 || !header.starts_with("PACK")) {
-    return false;
+// The verification error for a pack opened through this index, or an empty string.
+pub function verification_error(ix: Index, path: string, size: i64, header: string, trailer: string): string {
+  if (header.len() != 12) {
+    return "file " + path + " is far too short to be a packfile";
+  }
+  if (!header.starts_with("PACK")) {
+    return "file " + path + " is not a GIT packfile";
   }
   let bytes = header.bytes();
   let version = be32(bytes, 4);
-  return (version == 2 || version == 3) && be32(bytes, 8) == ix.count as i64 && trailer == text_of(pack_sum(ix));
+  if (version != 2 && version != 3) {
+    return "packfile " + path + " is version " + version.to_string() + " and not supported (try upgrading GIT to a newer version)";
+  }
+  let count = be32(bytes, 8);
+  if (count != ix.count as i64) {
+    return "packfile " + path + " claims to have " + count.to_string() + " objects while index indicates " + ix.count.to_string() + " objects";
+  }
+  if (size < ix.width as i64) {
+    return "error reading from " + path + ": Invalid argument";
+  }
+  return if (trailer == text_of(pack_sum(ix))) { "" } else { "packfile " + path + " does not match index" };
 }
 
 // The checksum of the packfile, at the end of the index.

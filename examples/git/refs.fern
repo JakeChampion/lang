@@ -93,7 +93,7 @@ pub function (r: Repo) shallow_info(): store.Shallow {
 pub function (r: Repo) store(): store.Store {
   let multi = r.config.flag("core.multipackindex", true);
   let s = store.with_alternates(store.open(r.objects(), r.width, multi, r.shallow_path()), multi, r.ignore_case);
-  return store.Store { ...s, shallow: r.shallow, abbrev: r.abbrev.unwrap_or(0) };
+  return store.Store { ...s, shown_objects: r.raw_git_path("objects").unwrap_or(r.objects()), shallow: r.shallow, abbrev: r.abbrev.unwrap_or(0) };
 }
 
 function is_dir(path: string): boolean {
@@ -230,6 +230,11 @@ function hook_path(value: string): Result[string, string] {
 }
 
 pub function (r: Repo) git_path(name: string): Result[string, string] {
+  let out = r.raw_git_path(name)?;
+  return Ok(if (out.starts_with("./")) { objects.part(out, 2, out.len()).trim_start_matches("/") } else { out });
+}
+
+function (r: Repo) raw_git_path(name: string): Result[string, string] {
   let dir = if (env("GIT_DIR").is_none() && r.dir == r.top + "/.git") { ".git" } else { r.shown };
   let common = env("GIT_COMMON_DIR").unwrap_or(if (r.dir == r.common) { dir } else { canon.canonicalize(r.common, canon.missing(), false).unwrap_or(r.common) });
   let out = append_git_path(dir, name);
@@ -248,7 +253,7 @@ pub function (r: Repo) git_path(name: string): Result[string, string] {
       out = append_git_path(common, name);
     }
   }
-  return Ok(if (out.starts_with("./")) { objects.part(out, 2, out.len()).trim_start_matches("/") } else { out });
+  return Ok(out);
 }
 
 // The name of the file `config` in a message of git. git reads the file

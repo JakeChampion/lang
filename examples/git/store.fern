@@ -16,7 +16,7 @@ import "./pack";
 // and `order` holds the offsets of the objects in their order. Each copy
 // of a store shares the cache of the bases of the deltas: an update of a
 // cache that two stores hold would copy it.
-pub struct Packed { index_by_offset: Map[i64, i32], path: string, ix: pack.Index, verified: Cell[boolean], data: string, loaded: boolean, cache: Cell[pack.Cache], order: i64[], reads: i32, file: Reader[], size: i64 }
+pub struct Packed { index_by_offset: Map[i64, i32], path: string, ix: pack.Index, verified: Cell[boolean], observed_size: Cell[i64], data: string, loaded: boolean, cache: Cell[pack.Cache], order: i64[], reads: i32, file: Reader[], size: i64 }
 
 // A packfile larger than this is never read whole.
 const LARGE_PACK: i64 = 1073741824;
@@ -32,7 +32,7 @@ const LARGE_PACK: i64 = 1073741824;
 // copy of a store shares them.
 struct Alternates { multi: boolean, ignore_case: boolean, paths: Cell[Option[string[]]] }
 
-pub struct Store { others: Store[], alternates: Option[Alternates], abbrev: i32, objects: string, width: i32, packs: Packed[], shallow_path: string, shallow: Cell[Option[Shallow]], loose: string[], listed: boolean, hot: i32, multi: midx.Midx[], multi_packs: i32[], trees: Cell[Trees], held: Cell[Map[string, objects.Object]] }
+pub struct Store { others: Store[], alternates: Option[Alternates], abbrev: i32, objects: string, shown_objects: string, width: i32, packs: Packed[], shallow_path: string, shallow: Cell[Option[Shallow]], loose: string[], listed: boolean, hot: i32, multi: midx.Midx[], multi_packs: i32[], trees: Cell[Trees], held: Cell[Map[string, objects.Object]] }
 
 // The last trees that a diff read: a walk of the history compares the tree
 // of each commit with the tree of its parent, which the next commit of
@@ -161,7 +161,7 @@ function scan_packs(dir: string, a: i32, packs: Packed[]): Packed[] {
       }
       if let Ok(bytes) = read_file_bytes(dir + "/pack/" + n) {
         if let Ok(ix) = pack.index_of(bytes, a, path) {
-          packs = packs.append(Packed { index_by_offset: Map { }, path: path, ix: ix, verified: cell_new(false), data: "", loaded: false, cache: cell_new(pack.cache_new()), order: [], reads: 0, file: [], size: 0 });
+          packs = packs.append(Packed { index_by_offset: Map { }, path: path, ix: ix, verified: cell_new(false), observed_size: cell_new(0i64), data: "", loaded: false, cache: cell_new(pack.cache_new()), order: [], reads: 0, file: [], size: 0 });
         }
       }
     }
@@ -189,7 +189,7 @@ pub function refresh_packs(s: Store): (Store, boolean) {
 pub function open(dir: string, a: i32, multi: boolean, shallow_path: string): Store {
   let empty: Option[Shallow] = None;
   let packs = scan_packs(dir, a, []);
-  let s = Store { others: [], alternates: None, abbrev: 0, objects: dir, width: a, packs: packs, shallow_path: shallow_path, shallow: cell_new(empty), loose: [], listed: false, hot: 0, multi: [], multi_packs: [], trees: cell_new(Trees { names: [], lists: [] }), held: cell_new(no_objects()) };
+  let s = Store { others: [], alternates: None, abbrev: 0, objects: dir, shown_objects: dir, width: a, packs: packs, shallow_path: shallow_path, shallow: cell_new(empty), loose: [], listed: false, hot: 0, multi: [], multi_packs: [], trees: cell_new(Trees { names: [], lists: [] }), held: cell_new(no_objects()) };
   if (!multi) {
     return s;
   }
@@ -406,26 +406,48 @@ function part_at(file: Reader[], order: i64[], from: i64, most: i32, raw: i32): 
   return read_at(file, from, limit as i32, raw);
 }
 
-// The packfile that has the name `raw` and the offset of the object in it,
-// or -1 for each. The multi-pack index comes first, as in git.
-function located(s: Store, raw: u8[]): (i32, i64) {
+@derive(cmp.Eq)
+enum PackLookup { IndexOnly, BeforeRefresh, AfterRefresh, PreviouslyVerified }
+
+function accept_pack(s: Store, index: i32, mode: PackLookup): boolean {
+  return match (mode) {
+    IndexOnly => true,
+    PreviouslyVerified => s.packs[index].verified.get(),
+    _ => verified_pack(s, s.packs[index]),
+  };
+}
+
+// Look in the multi-pack index first. If its pack fails, the individual
+// indexes can still supply a good copy, including outside the MIDX.
+function located(s: Store, raw: u8[], mode: PackLookup): (i32, i64) {
+  let preferred = s.hot;
   for m in s.multi {
     let (id, offset) = midx.locate(m, raw);
-    if (id >= 0 && s.multi_packs[id] >= 0) {
-      return (s.multi_packs[id], offset);
+    if (id >= 0) {
+      let i = s.multi_packs[id];
+      if (i >= 0 && offset >= 12 && accept_pack(s, i, mode)) {
+        return (i, offset);
+      }
+      if (mode == BeforeRefresh) {
+        // Rescan the pack directory before falling back from a stale MIDX.
+        return (-1, -1);
+      }
+      if (i >= 0) {
+        preferred = i;
+      }
     }
   }
-  if (s.hot < s.packs.len()) {
-    let at = pack.find(s.packs[s.hot].ix, raw);
-    if (at >= 0) {
-      return (s.hot, pack.offset_at(s.packs[s.hot].ix, at));
+  if (preferred < s.packs.len()) {
+    let offset = pack.offset_of(s.packs[preferred].ix, raw);
+    if (offset >= 12 && accept_pack(s, preferred, mode)) {
+      return (preferred, offset);
     }
   }
   for i in 0..s.packs.len() {
-    if (i != s.hot) {
-      let at = pack.find(s.packs[i].ix, raw);
-      if (at >= 0) {
-        return (i, pack.offset_at(s.packs[i].ix, at));
+    if (i != preferred) {
+      let offset = pack.offset_of(s.packs[i].ix, raw);
+      if (offset >= 12 && accept_pack(s, i, mode)) {
+        return (i, offset);
       }
     }
   }
@@ -447,8 +469,8 @@ function source_of(p: Packed): pack.Source {
 
 // The packfile that has the object `name` ready for a read, its place in
 // the store, and the offset of the object, or -1 for each.
-function packed_at(s: Store, name: string): (Store, i32, i64) {
-  let (i, offset) = verified_location(s, name);
+function packed_at(s: Store, name: string, mode: PackLookup): (Store, i32, i64) {
+  let (i, offset) = verified_location(s, name, mode);
   if (i < 0) {
     return (s, -1, -1);
   }
@@ -472,54 +494,76 @@ pub function exists(s: Store, name: string): boolean {
 }
 
 pub function lookup_exists(s: Store, name: string): (Store, boolean) {
+  return find_exists(s, name, BeforeRefresh);
+}
+
+function find_exists(s: Store, name: string, mode: PackLookup): (Store, boolean) {
   let others = other_stores(s);
-  let now = Store { ...s, others: others };
-  if (local_exists(s, name)) {
+  let (now, found) = local_exists(Store { ...s, others: others }, name, mode);
+  if (found) {
     return (now, true);
   }
-  for other in others {
-    if (local_exists(other, name)) {
-      return (now, true);
+  for i in 0..others.len() {
+    let (other, present) = local_exists(others[i], name, mode);
+    if (present) {
+      return (Store { ...now, others: others.with(i, other) }, true);
+    }
+  }
+  if (mode == BeforeRefresh) {
+    if let Some(next) = retry_packed(now, name) {
+      return find_exists(next, name, AfterRefresh);
     }
   }
   return (now, false);
 }
 
-function local_exists(s: Store, name: string): boolean {
+function local_exists(s: Store, name: string, mode: PackLookup): (Store, boolean) {
   if (memory_object(s, name).is_some()) {
-    return true;
+    return (s, true);
   }
-  let (i, _) = verified_location(s, name);
-  return i >= 0 || lstat(objects.loose_path(s.objects, name)).is_ok();
+  let (i, _) = verified_location(s, name, mode);
+  if (i >= 0) {
+    return (Store { ...s, hot: i }, true);
+  }
+  return (s, lstat(objects.loose_path(s.objects, name)).is_ok());
 }
 
-function verified_location(s: Store, name: string): (i32, i64) {
+function verified_location(s: Store, name: string, mode: PackLookup): (i32, i64) {
   if (s.packs.len() == 0) {
     return (-1, -1);
   }
   let Some(raw) = objects.raw_name(name) else {
     return (-1, -1);
   };
-  let (i, offset) = located(s, raw);
-  if (i < 0) {
-    return (-1, -1);
-  }
-  if (offset >= 12 && verified_pack(s.packs[i], s.width)) {
-    return (i, offset);
-  }
-  // A failed preferred pack does not rule out a copy in another local pack.
-  for j in 0..s.packs.len() {
-    if (j != i) {
-      let at = pack.offset_of(s.packs[j].ix, raw);
-      if (at >= 12 && verified_pack(s.packs[j], s.width)) {
-        return (j, at);
-      }
-    }
-  }
-  return (-1, -1);
+  return located(s, raw, mode);
 }
 
-function verified_pack(p: Packed, width: i32): boolean {
+// An indexed name can disappear while another process is repacking. Retry
+// its lookup after scanning the primary and alternate pack directories.
+function retry_packed(s: Store, name: string): Option[Store] {
+  let Some(raw) = objects.raw_name(name) else {
+    return None;
+  };
+  let (index, _) = located(s, raw, IndexOnly);
+  if (index < 0) {
+    let found = false;
+    for other in s.others {
+      let (i, _) = located(other, raw, IndexOnly);
+      if (i >= 0) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      return None;
+    }
+  }
+  let (now, _) = refresh_packs(s);
+  return Some(now);
+}
+
+function verified_pack(s: Store, p: Packed): boolean {
+  let width = s.width;
   if (p.verified.get()) {
     return true;
   }
@@ -533,18 +577,29 @@ function verified_pack(p: Packed, width: i32): boolean {
   for reader in readers {
     reader.close();
   }
-  if (pack.matches_index(p.ix, header, trailer)) {
+  let path = s.shown_objects + objects.part(p.path, s.objects.len(), p.path.len());
+  let prior = p.observed_size.get();
+  let why = if (prior != 0 && size != prior) { "packfile " + path + " size changed" } else { pack.verification_error(p.ix, path, size, header, trailer) };
+  if (prior == 0) {
+    p.observed_size.set(size);
+  }
+  if (why == "") {
     p.verified.set(true);
     return true;
   }
+  eprint("error: " + why);
   return false;
 }
 
 // The object `name`: the object of a packfile that has the name, or
 // the loose object. The error is "missing" when no place has it.
 pub function read(s: Store, name: string): Found {
+  return find_read(s, name, BeforeRefresh);
+}
+
+function find_read(s: Store, name: string, mode: PackLookup): Found {
   let others = other_stores(s);
-  let first = local_read(Store { ...s, others: others }, name);
+  let first = local_read(Store { ...s, others: others }, name, mode);
   let Err(why) = first.object else {
     return first;
   };
@@ -552,7 +607,7 @@ pub function read(s: Store, name: string): Found {
     return first;
   }
   for i in 0..others.len() {
-    let found = local_read(others[i], name);
+    let found = local_read(others[i], name, mode);
     if let Err(reason) = found.object {
       if (reason == "missing") {
         continue;
@@ -560,14 +615,19 @@ pub function read(s: Store, name: string): Found {
     }
     return Found { store: Store { ...first.store, others: others.with(i, found.store) }, object: found.object };
   }
+  if (mode == BeforeRefresh) {
+    if let Some(next) = retry_packed(first.store, name) {
+      return find_read(next, name, AfterRefresh);
+    }
+  }
   return first;
 }
 
-function local_read(s: Store, name: string): Found {
+function local_read(s: Store, name: string, mode: PackLookup): Found {
   if let Some(o) = memory_object(s, name) {
     return Found { store: s, object: Ok(o) };
   }
-  let (now, i, offset) = packed_at(s, name);
+  let (now, i, offset) = packed_at(s, name, mode);
   if (i < 0) {
     return Found { store: now, object: objects.read_loose(now.objects, name) };
   }
@@ -591,25 +651,34 @@ pub struct Info { store: Store, kind: string, size: i64, why: string }
 // The kind and the size of the object `name`. A packed object is not
 // inflated for them.
 pub function info(s: Store, name: string): Info {
+  return find_info(s, name, BeforeRefresh);
+}
+
+function find_info(s: Store, name: string, mode: PackLookup): Info {
   let others = other_stores(s);
-  let first = local_info(Store { ...s, others: others }, name);
+  let first = local_info(Store { ...s, others: others }, name, mode);
   if (first.why != "missing") {
     return first;
   }
   for i in 0..others.len() {
-    let found = local_info(others[i], name);
+    let found = local_info(others[i], name, mode);
     if (found.why != "missing") {
       return Info { ...found, store: Store { ...first.store, others: others.with(i, found.store) } };
+    }
+  }
+  if (mode == BeforeRefresh) {
+    if let Some(next) = retry_packed(first.store, name) {
+      return find_info(next, name, AfterRefresh);
     }
   }
   return first;
 }
 
-function local_info(s: Store, name: string): Info {
+function local_info(s: Store, name: string, mode: PackLookup): Info {
   if let Some(o) = memory_object(s, name) {
     return Info { store: s, kind: o.kind, size: o.body.len() as i64, why: "" };
   }
-  let (now, i, offset) = packed_at(s, name);
+  let (now, i, offset) = packed_at(s, name, mode);
   if (i < 0) {
     return match (objects.loose_info(now.objects, name)) {
       Ok((kind, size)) => Info { store: now, kind: kind, size: size, why: "" },
@@ -634,7 +703,7 @@ pub function storage_details(s: Store, name: string, disk: boolean, base: boolea
   }
   let (now, i, offset) = match (location) {
     Some((index, at)) => (ready(s, index), index, at),
-    None => packed_at(s, name),
+    None => packed_at(s, name, PreviouslyVerified),
   };
   if (i < 0) {
     if let Ok(st) = lstat(objects.loose_path(s.objects, name)) {
@@ -642,8 +711,9 @@ pub function storage_details(s: Store, name: string, disk: boolean, base: boolea
     }
     let others = other_stores(now);
     for j in 0..others.len() {
-      if (local_exists(others[j], name)) {
-        let (updated, size, parent) = storage_details(others[j], name, disk, base, None);
+      let (other, present) = local_exists(others[j], name, PreviouslyVerified);
+      if (present) {
+        let (updated, size, parent) = storage_details(other, name, disk, base, None);
         return (Store { ...now, others: others.with(j, updated) }, size, parent);
       }
     }

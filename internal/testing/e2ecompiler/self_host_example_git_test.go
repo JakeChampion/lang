@@ -453,6 +453,38 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					}
 				}
 			})
+			t.Run("batch reports corrupt packs", func(t *testing.T) {
+				dir := t.TempDir()
+				_, _, blob := gitFixture(t, oracle, dir, run)
+				hash, stderr, code := oracle.run(t, dir, blob+"\n", "pack-objects", ".git/objects/pack/pack")
+				if code != 0 {
+					t.Fatal(stderr)
+				}
+				objects := filepath.Join(dir, ".git", "objects")
+				if err := os.Remove(filepath.Join(objects, blob[:2], blob[2:])); err != nil {
+					t.Fatal(err)
+				}
+				path := filepath.Join(objects, "pack", "pack-"+strings.TrimSpace(hash)+".pack")
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(path, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				for _, mutate := range []func([]byte) []byte{
+					func(b []byte) []byte { return b[:1] },
+					func(b []byte) []byte { b[0] = 'X'; return b },
+					func(b []byte) []byte { b[7] = 4; return b },
+					func(b []byte) []byte { b[11] = 2; return b },
+					func(b []byte) []byte { b[len(b)-1] ^= 1; return b },
+				} {
+					if err := os.WriteFile(path, mutate(bytes.Clone(data)), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					gitCompare(t, oracle, port, dir, blob+"\n"+blob+"\n", "cat-file", "--batch-check")
+				}
+			})
 			t.Run("batch discovers a new pack", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
