@@ -226,6 +226,22 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			t.Run("closed standard input", func(t *testing.T) {
+				want, _, code := oracle.run(t, top, "", "hash-object", "--stdin")
+				if code != 0 {
+					t.Fatal("could not hash the empty blob")
+				}
+				for _, tool := range []gitTool{oracle, port} {
+					target := tool.cmd("hash-object", "--stdin")
+					args := append([]string{"-c", `exec "$@" <&-`, "sh"}, target.Args...)
+					cmd := exec.Command("sh", args...)
+					cmd.Dir = top
+					out, err := cmd.CombinedOutput()
+					if err != nil || string(out) != want {
+						t.Errorf("%s with closed stdin: got %q, %v; want %q", tool.name, out, err, want)
+					}
+				}
+			})
 			t.Run("global working directory", func(t *testing.T) {
 				outside := t.TempDir()
 				for _, args := range [][]string{
