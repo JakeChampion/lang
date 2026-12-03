@@ -927,7 +927,7 @@ pub function main(): i32 {
           summarize = true;
         } else if (m.id == opt_threshold()) {
           let t = blocks.parse_num(m.value, true, false, true);
-          if (t.status == blocks.size_ok() && t.neg && t.value == 0 as u64) {
+          if (t.status == blocks.size_ok() && t.value == 0u64 && m.value.starts_with("-")) {
             gnu.error("invalid --threshold argument '-0'");
             exit(1);
           }
