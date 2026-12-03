@@ -1,6 +1,7 @@
 import "std/string";
 import "std/array";
 import "./lib/gnu";
+import "./lib/diagnostic";
 
 function help_text(): string {
   let out = "";
@@ -68,7 +69,7 @@ pub function main(): i32 {
   let names = operands;
   if (!multiple) {
     if (operands.len() > 2) {
-      gnu.die_usage("extra operand " + gnu.quote(operands[2]), 1);
+      gnu.die_usage("extra operand " + diagnostic.quote(operands[2]), 1);
     }
     names = [operands[0]];
     if (operands.len() == 2) {

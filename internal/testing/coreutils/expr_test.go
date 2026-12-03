@@ -9,6 +9,8 @@ func init() {
 func exprCases(t *testing.T) []invocation {
 	t.Helper()
 	return []invocation{
+		{name: "UTF-8 unexpected argument", args: []string{"1", "café’"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 missing closing parenthesis", args: []string{"(", "café’"}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "no arguments"},
 		{name: "^ after a newline that the match reads", args: []string{"a\nb", ":", "a.\\(^b\\)"}},
 		{name: "^ after a newline before the match", args: []string{"a\nb", ":", "a\\(.^b\\)"}},
