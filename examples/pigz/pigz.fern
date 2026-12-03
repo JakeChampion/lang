@@ -730,8 +730,21 @@ function print_listing(r: Run): Result[Run, gz.Fail] {
   return Ok(Run { ...r, listing: gz.Listing { ...r.listing, text: [] } });
 }
 
-// list_info(): one line for the input from its header and trailer. It reads
-// the input to its end, to know its length and its last bytes.
+// A large regular file can supply its trailer without reading the intervening
+// compressed data. Pipes and inputs already buffered use the sequential feed.
+function listing_tail(src: Source, own f: gz.Feed): Result[(i64, u8[]), gz.Fail] {
+  if (input_size(src) > f.start + f.buf.len() as i64) {
+    if let Some(rd) = src.reader {
+      if let Ok(at) = rd.seek(-8i64, 2) {
+        let tail = readn(rd, 8, src.path)?;
+        return Ok((at + tail.len() as i64, tail));
+      }
+    }
+  }
+  return gz.tail_of(f, 8);
+}
+
+// list_info(): one line for the input from its header and trailer.
 // It keeps the branches of list_info() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 function list_info(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Run, gz.Fail] {
@@ -745,7 +758,7 @@ function list_info(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Ru
     return print_listing(r);
   }
   let header_end = f.start + h.next as i64;
-  let (size, tail) = gz.tail_of(f, 8)?;
+  let (size, tail) = listing_tail(src, f)?;
   if (h.form == 1) {
     let check = if (tail.len() >= 4) { gz.be32(tail, tail.len() - 4) } else { 0u32 };
     r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, 1, h.method, check, size - 6i64, 0i64, false, None) };
@@ -756,7 +769,7 @@ function list_info(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Ru
     return print_listing(r);
   }
   let rest = size - header_end;
-  if (rest < 8i64 || rest - 8i64 < 2i64) {
+  if (tail.len() < 8 || rest < 10i64) {
     return Ok(complain(r, "skipping: " + src.path + " not a valid gzip file"));
   }
   let check = gz.le32_of(tail, 0);
@@ -957,14 +970,12 @@ function convert(r: Run, own src: Source): Result[Run, gz.Fail] {
   if (r.o.decode == 0 && !r.o.list) {
     return output(r, src);
   }
-  let Source { path, reader, st, mtime } = src;
-  let plain = Source { path: path, reader: None, st: st, mtime: mtime };
-  let done = match (gz.read_header(feed_of(path, reader), true, 0, r.now)) {
-    Ok((f, h)) => decode_convert(r, plain, f, h),
+  let done = match (gz.read_header(feed_of(src.path, src.reader), true, 0, r.now)) {
+    Ok((f, h)) => decode_convert(r, src, f, h),
     Err(e) => Err(e),
   };
-  if let Some(rd) = reader {
-    if (st.is_some()) {
+  if let Some(rd) = src.reader {
+    if (src.st.is_some()) {
       let _ = rd.close();
     }
   }

@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/flate"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -17,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -520,6 +522,35 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 					if !ok || exit.ExitCode() != int(syscall.EISDIR) || string(out) != want {
 						t.Fatalf("%s: got %q, %v", tc.flag, out, err)
 					}
+				}
+			})
+			t.Run("large gzip trailer on file and pipe", func(t *testing.T) {
+				var archive bytes.Buffer
+				w, err := gzip.NewWriterLevel(&archive, gzip.NoCompression)
+				if err != nil {
+					t.Fatal(err)
+				}
+				w.Name = "sample"
+				data := bytes.Repeat([]byte("payload"), 50000)
+				if _, err := w.Write(data); err != nil {
+					t.Fatal(err)
+				}
+				if err := w.Close(); err != nil {
+					t.Fatal(err)
+				}
+				path := filepath.Join(t.TempDir(), "large.gz")
+				pigzWrite(t, path, archive.Bytes(), 0o644)
+				file, err := port("-lv", path).CombinedOutput()
+				if err != nil {
+					t.Fatal(err)
+				}
+				cmd := port("-lv")
+				cmd.Stdin = bytes.NewReader(archive.Bytes())
+				pipe, err := cmd.CombinedOutput()
+				if err != nil || !bytes.Equal(file, pipe) ||
+					!strings.Contains(string(file), fmt.Sprintf("%08x", crc32.ChecksumIEEE(data))) ||
+					!strings.Contains(string(file), strconv.Itoa(len(data))) {
+					t.Fatalf("file listing %q, pipe listing %q, error %v", file, pipe, err)
 				}
 			})
 			t.Run("overwrite prompt", func(t *testing.T) {
