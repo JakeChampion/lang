@@ -206,7 +206,7 @@ function single_to(s: layout.Settings, rd: Reader, w: Writer, path: string, outf
   let st = layout.single_start(s);
   let cur = readn(rd, s.block, path)?;
   loop {
-    let next = readn(rd, s.block, path)?;
+    let next = if (cur.len() == s.block) { readn(rd, s.block, path)? } else { [] };
     let more = next.len() > 0;
     let (after, bytes) = layout.single_block(s, st, cur, 0, cur.len(), more);
     st = after;
@@ -226,7 +226,7 @@ function single_to(s: layout.Settings, rd: Reader, w: Writer, path: string, outf
 struct Feed {
   next: u8[],
   dict: u8[],
-  ended: boolean,
+  eof: boolean,
   failed: Option[gz.Fail],
 }
 
@@ -253,12 +253,14 @@ function take(own f: Feed, rd: Reader, size: i32, setdict: boolean, path: string
   let cur = f.next;
   let next: u8[] = [];
   let failed = f.failed;
-  match (readn(rd, size, path)) {
-    Ok(bytes) => {
-      next = bytes;
-    },
-    Err(e) => {
-      failed = Some(e);
+  if (!f.eof) {
+    match (readn(rd, size, path)) {
+      Ok(bytes) => {
+        next = bytes;
+      },
+      Err(e) => {
+        failed = Some(e);
+      }
     }
   }
   let more = next.len() > 0;
@@ -272,7 +274,7 @@ function take(own f: Feed, rd: Reader, size: i32, setdict: boolean, path: string
       dict = array.slice(f.dict, start, f.dict.len()).concat(cur);
     }
   }
-  let feed = Feed { next: next, dict: dict, ended: !more || failed.is_some(), failed: failed };
+  let feed = Feed { next: next, dict: dict, eof: next.len() < size, failed: failed };
   return Taken { feed: feed, dict: f.dict, cur: cur, more: more };
 }
 
@@ -341,7 +343,7 @@ function parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer, path
   let size = layout.job_size(s.block);
   let first = readn(rd, size, path)?;
   let none: Option[gz.Fail] = None;
-  let initial = take(Feed { next: first, dict: [], ended: false, failed: none }, rd, size, s.setdict, path);
+  let initial = take(Feed { next: first, dict: [], eof: first.len() < size, failed: none }, rd, size, s.setdict, path);
   let feed = initial.feed;
   if let Some(e) = feed.failed {
     return Err(e);
@@ -365,7 +367,7 @@ function parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer, path
   let started = 1;
   let written = 0;
   loop {
-    while (!feed.ended && failed.is_none() && pool.idle() > 0 && started - written < 2 * procs) {
+    while (feed.next.len() > 0 && failed.is_none() && pool.idle() > 0 && started - written < 2 * procs) {
       if (started >= procs) {
         size = layout.grown(size);
       }
