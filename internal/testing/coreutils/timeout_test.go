@@ -57,6 +57,9 @@ func timeoutCases(t *testing.T) []invocation {
 	add(invocation{name: "a negative duration is an option", args: []string{"-1", trueBin}})
 	add(invocation{name: "negative zero is an interval", args: []string{"--", "-0", trueBin}})
 
+	add(invocation{name: "positive decimal underflow arms the timer", args: []string{"1e-99999", sleepBin, "1"}})
+	add(invocation{name: "positive hex underflow with suffix arms the timer", args: []string{"0x1p-99999m", sleepBin, "1"}})
+	add(invocation{name: "exact zero with a large exponent disables the timer", args: []string{"0e-99999", trueBin}})
 	add(invocation{name: "zero waits the command out", args: []string{"0", sleepBin, "0.2"}})
 	add(invocation{name: "zero with a kill-after", args: []string{"-k", "0.2", "0", "/bin/sh", "-c", `trap "" TERM; sleep 0.2`}})
 
