@@ -158,3 +158,9 @@ func TestUnexpandHelpVersion(t *testing.T) {
 	requireHelp(t, "unexpand", []string{"--tabs=0", "--help"}, 0)
 	requireVersion(t, "unexpand", []string{"--tabs=4,2", "--version"}, 0)
 }
+
+func TestUnexpandStreamsBeforeEOF(t *testing.T) {
+	for _, loc := range []string{"C", "C.UTF-8"} {
+		t.Run(loc, func(t *testing.T) { testTabsStreamBeforeEOF(t, "unexpand", loc) })
+	}
+}

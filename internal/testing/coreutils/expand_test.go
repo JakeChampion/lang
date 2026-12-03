@@ -210,14 +210,14 @@ func TestExpandHelpVersion(t *testing.T) {
 
 func TestExpandStreamsBeforeEOF(t *testing.T) {
 	for _, loc := range []string{"C", "C.UTF-8"} {
-		t.Run(loc, func(t *testing.T) { testExpandStreamsBeforeEOF(t, loc) })
+		t.Run(loc, func(t *testing.T) { testTabsStreamBeforeEOF(t, "expand", loc) })
 	}
 }
 
-func testExpandStreamsBeforeEOF(t *testing.T, loc string) {
+func testTabsStreamBeforeEOF(t *testing.T, tool, loc string) {
 	prefix := strings.Repeat("x", 131072)
 	path := tabFile(t, t.TempDir(), "prefix", prefix)
-	argv := crossArgv(fernBin(t, "expand"), path, "-")
+	argv := crossArgv(fernBin(t, tool), path, "-")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
@@ -233,7 +233,7 @@ func testExpandStreamsBeforeEOF(t *testing.T, loc string) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	// Keep stdin open until expand emits the preceding unterminated file.
+	// Keep stdin open until the command emits the preceding unterminated file.
 	first := make([]byte, 1)
 	_, readErr := io.ReadFull(out, first)
 	in.Close()
