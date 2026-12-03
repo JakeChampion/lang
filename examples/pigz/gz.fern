@@ -581,8 +581,10 @@ pub function gzip_header(name: Option[string], mtime: i64, level: i32, comment: 
 }
 
 pub function gzip_trailer(check: u32, ulen: i64): u8[] {
-  let none: u8[] = [];
-  return put32(put32(none, check as i64), ulen);
+  return [
+    check as u8, (check >> 8) as u8, (check >> 16) as u8, (check >> 24) as u8,
+    ulen as u8, (ulen >> 8) as u8, (ulen >> 16) as u8, (ulen >> 24) as u8,
+  ];
 }
 
 // The zlib header of pigz, with its clue of the level.

@@ -711,12 +711,12 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 			t.Run("hash-object working tree encoding", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
-				for _, encoding := range []string{"cp819", "latin2", "ISO-8859-3", "ascii", "UTF-8", "UTF-16", "UTF-16LE", "UTF-32BE", "MS-ANSI", "cp1251", "unknown-encoding"} {
+				for _, encoding := range []string{"cp819", "latin2", "ISO-8859-3", "ascii", "UTF-8", "UTF-16", "UTF-16LE", "UTF-32BE", "MS-ANSI", "cp1251", "CP866", "KOI8-R", "KOI8U", "unknown-encoding"} {
 					rule := "f text ident working-tree-encoding=" + encoding + "\n"
 					if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte(rule), 0o600); err != nil {
 						t.Fatal(err)
 					}
-					for _, data := range []string{"$Id: value $\x00\xe9\r\n", "\xff\xfe=\xd8\x00\xde", "\x00\x01\xf6\x00", "\x80\x81"} {
+					for _, data := range []string{"$Id: value $\x00\xe9\r\n", "\xff\xfe=\xd8\x00\xde", "\x00\x01\xf6\x00", "\x80\x81\xae\xbe"} {
 						gitCompare(t, oracle, port, dir, data, "hash-object", "--path=f", "--stdin")
 						gitCompare(t, oracle, port, dir, data, "hash-object", "-w", "--path=f", "--stdin")
 					}
