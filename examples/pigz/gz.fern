@@ -1873,9 +1873,8 @@ pub function append_info(row: usize, first: boolean, o: Options, path: string, n
   let in_tot = clen as u64;
   let out_tot = len as u64;
   let unknown = form == 3 && o.decode == 0 || method == 8 && in_tot > out_tot + (out_tot >> 10u64) + 12u64 || method == 257 && in_tot > out_tot + (out_tot >> 1u64) + 3u64;
-  let sizes = length_text(clen) + " " + length_text(len);
+  append_lengths(row, clen, len);
   let middle = if (unknown) { "?  unk    " } else { " " + percent(len, clen) + "  " };
-  buf_push(row, sizes);
   buf_push(row, middle);
   append_tag(row, o, path, name, cont);
   buf_push(row, "\n");
@@ -1888,8 +1887,21 @@ pub function append_info(row: usize, first: boolean, o: Options, path: string, n
 }
 
 // printf("%10ju") of a length.
-function length_text(v: i64): string {
-  return (v as u64).to_string().pad_start(10, ' ');
+function append_length(row: usize, v: u64): void {
+  let padding = 9;
+  let digits = v;
+  while (digits >= 10u64 && padding > 0) {
+    digits /= 10u64;
+    padding -= 1;
+  }
+  buf_push_range(row, "         ", 0, padding);
+  buf_push_decimal(row, v);
+}
+
+function append_lengths(row: usize, clen: i64, len: i64): void {
+  append_length(row, clen as u64);
+  buf_push_byte(row, 32);
+  append_length(row, len as u64);
 }
 
 // The name in a listing: the name in the header, or the name of the input
@@ -1957,12 +1969,20 @@ function method_column(o: Options, form: i32, method: i32, check: u32): string {
 
 // The total line of a listing of more than one member.
 pub function show_total(l: Listing, o: Options, check: u32, clen: i64, len: i64): Listing {
-  let line = "";
+  let row = buf_new(l.text.len() + 80);
+  buf_push_bytes_range(row, l.text, 0, l.text.len());
+  append_total(row, o, check, clen, len);
+  let text = buf_take_bytes(row);
+  buf_free(row);
+  return Listing { ...l, text: text };
+}
+
+pub function append_total(row: usize, o: Options, check: u32, clen: i64, len: i64): void {
   if (o.verbosity > 1) {
-    line = "        " + check_hex(check) + "                ";
+    buf_push(row, "        " + check_hex(check) + "                ");
   }
-  line += length_text(clen) + " " + length_text(len) + " " + percent(len, clen) + "  (total)\n";
-  return Listing { ...l, text: l.text.concat(line.bytes()) };
+  append_lengths(row, clen, len);
+  buf_push(row, " " + percent(len, clen) + "  (total)\n");
 }
 
 function check_hex(check: u32): string {
