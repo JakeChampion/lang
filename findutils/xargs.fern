@@ -567,7 +567,9 @@ function next_item(o: Opts, own inp: Input, cap: i64): (Item, Input) {
   while (pos < inp.buf.len()) {
     let byte = inp.buf[pos];
     if (byte <= 32u8 || byte == 34u8 || byte == 39u8 || byte == 92u8) {
-      break;
+      if (!quoted || byte == inp.buf[start] || byte == 0u8 || byte == 10u8) {
+        break;
+      }
     }
     pos += 1;
   }
