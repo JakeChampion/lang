@@ -577,7 +577,7 @@ pub function storage_details(s: Store, name: string, disk: boolean, base: boolea
     None => packed_at(s, name),
   };
   if (i < 0) {
-    if let Ok(st) = stat(objects.loose_path(s.objects, name)) {
+    if let Ok(st) = lstat(objects.loose_path(s.objects, name)) {
       return (now, if (disk) { st.size } else { 0i64 }, zero);
     }
     let others = other_stores(now);
