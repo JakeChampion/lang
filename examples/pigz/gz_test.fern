@@ -191,6 +191,10 @@ function test_environment(): test.TestOutcome {
 }
 
 function test_names(): test.TestOutcome {
+  let raw = unsafe { string_from_bytes_unchecked([0x80u8, b'x']) };
+  if (gz.justname("dir/" + raw) != raw || gz.decompressed_name("dir/" + raw + ".gz", Some("saved".bytes()), true) != "dir/saved") {
+    return test.fail("directory boundary before a raw filename byte");
+  }
   for suffix in gz.suffixes() {
     if (gz.compressed_suffix("a" + suffix) != suffix.len() || gz.compressed_suffix(suffix) != 0) {
       return test.fail("compressed suffix " + suffix);

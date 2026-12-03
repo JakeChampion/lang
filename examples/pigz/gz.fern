@@ -526,7 +526,11 @@ function basename_start(path: string): i32 {
 
 // justname(): the last component of `path`.
 pub function justname(path: string): string {
-  return path.drop(basename_start(path));
+  let start = basename_start(path);
+  if (start == 0) {
+    return path;
+  }
+  return slice_unchecked(path, start, path.len()).to_owned();
 }
 
 // The name that a decompression of `path` writes: the name in the header
@@ -536,7 +540,7 @@ pub function decompressed_name(path: string, header_name: Option[u8[]], restore_
     if let Some(name) = header_name {
       // Filesystem names retain each byte of the member basename.
       let saved = unsafe { string_from_bytes_unchecked(name) };
-      return path.take(basename_start(path)) + justname(saved);
+      return slice_unchecked(path, 0, basename_start(path)) + justname(saved);
     }
   }
   let base = path.take(path.len() - compressed_suffix(path));
