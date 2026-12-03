@@ -2524,6 +2524,47 @@ function pathspec_env(name: string): Result[boolean, string] {
   return Ok(false);
 }
 
+// ls-tree rejects attribute matching after it parses the requirements.
+function ls_attr_error(spec: string): string {
+  if (spec == "") {
+    return "attr spec must not be empty";
+  }
+  for term in spec.split(" ") {
+    if (term == "") {
+      continue;
+    }
+    let name = term;
+    if (term.starts_with("-") || term.starts_with("!")) {
+      name = objects.part(term, 1, term.len());
+    } else if let Some(eq) = term.index_of("=") {
+      name = objects.part(term, 0, eq);
+      let i = eq + 1;
+      while (i < term.len()) {
+        if (term[i] == b'\\') {
+          i += 1;
+          if (i == term.len()) {
+            return "Escape character '\\' not allowed as last character in attr value";
+          }
+        }
+        let c = term[i];
+        if (!is_alnum(c) && c != b',' && c != b'-' && c != b'_') {
+          return "cannot use '" + objects.part(term, i, i + 1) + "' for value matching";
+        }
+        i += 1;
+      }
+    }
+    for c in name.as_bytes() {
+      if (!is_alnum(c) && c != b'.' && c != b'-' && c != b'_') {
+        return "invalid attribute name " + name;
+      }
+    }
+    if (name == "" || name.starts_with("-")) {
+      return "invalid attribute name " + name;
+    }
+  }
+  return "";
+}
+
 // Top pathspecs use tree names verbatim, including any dot components.
 function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, string] {
   if (arg == "") {
@@ -2535,13 +2576,25 @@ function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, stri
   let from_top = false;
   let words: string[] = [];
   if (magic && arg.starts_with(":(")) {
+    let seen_attr = false;
     let close = 2;
     let start = close;
     while (close <= arg.len()) {
       if (close == arg.len() || arg[close] == b',' || arg[close] == b')') {
         let word = objects.part(arg, start, close);
-        if (word.starts_with("prefix:") || word.starts_with("attr:")) {
+        if (word.starts_with("prefix:")) {
           return item_of(prefix, arg, r);
+        }
+        if (word.starts_with("attr:")) {
+          if (seen_attr) {
+            return Err("Only one 'attr:' specification is allowed.");
+          }
+          let error = ls_attr_error(objects.part(word, 5, word.len()));
+          if (error != "") {
+            return Err(error);
+          }
+          seen_attr = true;
+          word = "attr";
         }
         if (!["", "top", "literal", "glob", "icase", "exclude", "attr"].any((w: string): boolean => w == word)) {
           return Err("Invalid pathspec magic '" + word + "' in '" + arg + "'");
