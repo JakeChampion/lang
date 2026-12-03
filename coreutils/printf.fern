@@ -11,7 +11,7 @@ import "./lib/locale";
 
 // Like glibc's printf, a failed write is not answered where it happens: `o`
 // keeps it, stream_failed reads it, and close_stdout reports it.
-struct Pf { o: io_buffered.BufWriter, status: i32, werr: boolean, posix: boolean, utf8_locale: Option[boolean], ldbl: ld.Format }
+struct Pf { o: io_buffered.BufWriter, status: i32, werr: boolean, posix: boolean, utf8_locale: Option[boolean], decimal_point: string, ldbl: ld.Format }
 
 function load_ctype(own p: Pf): Pf {
   if (p.utf8_locale.is_none()) {
@@ -395,14 +395,14 @@ function warn_char_rest(own p: Pf, s: string, end: i32): Pf {
   return p;
 }
 
-function verify_numeric(own p: Pf, s: string, erange: boolean, end: i32): Pf {
+function verify_numeric(own p: Pf, s: string, erange: boolean, end: i32, length: i32): Pf {
   if (end == 0) {
     return Pf { ...diag(p, diagnostic.quote(s) + ": expected a numeric value"), status: 1 };
   }
   if (erange) {
     return Pf { ...diag(p, diagnostic.quote(s) + ": " + gnu.erange_text()), status: 1 };
   }
-  if (end < s.len()) {
+  if (end < length) {
     return Pf { ...diag(p, diagnostic.quote(s) + ": value not completely converted"), status: 1 };
   }
   return p;
@@ -414,7 +414,7 @@ function arg_int(own p: Pf, s: string, unsigned: boolean): (Pf, u64) {
     return (warn_char_rest(q, s, end), cc as u64);
   }
   let r = strtox(s, unsigned);
-  return (verify_numeric(q, s, r.erange, r.end), r.bits);
+  return (verify_numeric(q, s, r.erange, r.end, s.len()), r.bits);
 }
 
 function arg_float(own p: Pf, s: string): (Pf, ld.LD) {
@@ -423,8 +423,9 @@ function arg_float(own p: Pf, s: string): (Pf, ld.LD) {
     let v = q.ldbl.from_i64(cc as i64);
     return (warn_char_rest(q, s, end), v);
   }
-  let r = q.ldbl.strtold(s);
-  return (verify_numeric(q, s, r.erange, r.end), r.v);
+  let number = if (q.decimal_point != ".") { s.replace(q.decimal_point, ".") } else { s };
+  let r = q.ldbl.strtold(number);
+  return (verify_numeric(q, s, r.erange, r.end, number.len()), r.v);
 }
 
 struct Spec { minus: boolean, plus: boolean, space: boolean, hash: boolean, zero: boolean, no_digits: boolean, width: i64, prec: i64, conv: i32 }
@@ -483,13 +484,13 @@ function fill_part(own p: Pf, was: boolean, ch: string, n: i64): Pf {
   return q;
 }
 
-function pad(own p: Pf, spec: Spec, f: Field, zero_ok: boolean): Pf {
-  let len = f.prefix.len() as i64 + f.head.len() as i64 + f.zeros + f.tail.len() as i64;
+function pad(own p: Pf, spec: Spec, f: Field, zero_ok: boolean, extra_bytes: i32 = 0): Pf {
+  let len = f.prefix.len() as i64 + f.head.len() as i64 + f.zeros + f.tail.len() as i64 - extra_bytes as i64;
   let total = len;
   if (spec.width > total) {
     total = spec.width;
   }
-  if (total >= ld.overflow_len()) {
+  if (total + extra_bytes as i64 >= ld.overflow_len()) {
     return Pf { ...p, werr: true };
   }
   let fill = total - len;
@@ -675,7 +676,8 @@ function emit_body(own p: Pf, spec: Spec, prefix: string, b: ld.Body): Pf {
   if (b.refused) {
     return Pf { ...p, werr: true };
   }
-  return pad(p, spec, Field { prefix: prefix, head: b.head, zeros: b.zeros, tail: b.tail }, true);
+  let head = if (p.decimal_point == ".") { b.head } else { b.head.replace(".", p.decimal_point) };
+  return pad(p, spec, Field { prefix: prefix, head: head, zeros: b.zeros, tail: b.tail }, true, head.len() - b.head.len());
 }
 
 function fmt_hex_float(own p: Pf, spec: Spec, v: ld.LD, prefix: string, upper: boolean): Pf {
@@ -685,7 +687,7 @@ function fmt_hex_float(own p: Pf, spec: Spec, v: ld.LD, prefix: string, upper: b
     radix = "0X";
     b = ld.Body { ...b, head: b.head.to_upper(), tail: b.tail.to_upper() };
   }
-  return pad(p, spec, Field { prefix: prefix + radix, head: b.head, zeros: b.zeros, tail: b.tail }, true);
+  return emit_body(p, spec, prefix + radix, b);
 }
 
 struct Args { argv: string[], base: i32, curr: i32, seq: i32, used: i32, direc: i32 }
@@ -956,6 +958,9 @@ function directive(own p: Pf, s: string, i: i32, a: Args): (Pf, i32, Args, boole
   }
   let lc = lower(conv);
   if (lc == 102 || lc == 101 || lc == 103 || lc == 97) {
+    if (q.decimal_point == "") {
+      q = Pf { ...q, decimal_point: locale.decimal_point() };
+    }
     if (!given) {
       let zero = q.ldbl.from_i64(0 as i64);
       return (fmt_float(q, spec, zero), j + 1, args, false);
@@ -1025,7 +1030,7 @@ pub function main(): i32 {
     },
     None => {}
   }
-  let p = Pf { o: gnu.out_new(), status: 0, werr: false, posix: posix, utf8_locale: None, ldbl: ld.format() };
+  let p = Pf { o: gnu.out_new(), status: 0, werr: false, posix: posix, utf8_locale: None, decimal_point: "", ldbl: ld.format() };
   let base = first + 1;
   let stopped = false;
   while (true) {
