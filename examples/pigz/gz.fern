@@ -9,6 +9,7 @@ import "std/array";
 import "std/tz";
 import "std/time";
 import "std/f64";
+import "std/u32";
 
 pub const VERSION: string = "pigz 2.8";
 
@@ -1940,14 +1941,7 @@ pub function show_total(l: Listing, o: Options, check: u32, clen: i64, len: i64)
 }
 
 function check_hex(check: u32): string {
-  let digits = "0123456789abcdef";
-  let text = "";
-  let v = check;
-  for i in 0..8 {
-    text = digits.drop((v & 15u32) as i32).take(1) + text;
-    v >>= 4u32;
-  }
-  return text;
+  return check.to_hex().pad_start(8, '0');
 }
 
 // printf("%6.1f%%") of 100 * (len - clen) / len, with -inf% and -nan% when
