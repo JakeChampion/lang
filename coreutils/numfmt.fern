@@ -469,13 +469,9 @@ function quoted_from(s: u8[], from: i32, n: i32): string {
   return gnu.quote_bytes(bytes);
 }
 
-function parse_number(s: u8[], start: i32, n: i32, o: Opts): Num {
+function parse_number(s: u8[], from: i32, n: i32, o: Opts): Num {
   let f = o.ldbl;
-  let i = start;
-  while (i < n && is_blank(s[i] as i32)) {
-    i += 1;
-  }
-  let from = i;
+  let i = from;
   let neg = false;
   if (i < n && s[i] as i32 == 45) {
     neg = true;
@@ -873,9 +869,14 @@ function convert(line: u8[], from: i32, to: i32, o: Opts, auto: i32, w: io_buffe
   if (o.suffix.len() > 0 && to - from >= o.suffix.len() && ends_with_at(line, to, o.suffix)) {
     body_end = to - o.suffix.len();
   }
-  let n = parse_number(line, from, body_end, o);
+  let number_start = skip_blanks_from(line, from, body_end);
+  let n = parse_number(line, number_start, body_end, o);
   if (o.debug && n.ok && n.loss) {
-    gnu.error_out(w, "large input value " + quoted_from(line, from, to) + ": possible precision loss");
+    let h = buf_new(body_end - number_start);
+    buf_push_bytes_range(h, line, number_start, body_end);
+    let number = buf_take(h);
+    buf_free(h);
+    gnu.error_out(w, "large input value " + diagnostic.quote(number) + ": possible precision loss");
   }
   if (!n.ok) {
     return Human { text: "", zeros: 0 as i64, unit: "", err: n.err, fatal: false, pad: 0 as i64 };
