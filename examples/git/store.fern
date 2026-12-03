@@ -664,28 +664,32 @@ function loose_with_prefix(s: Store, short: string, limit: i32): string[] {
 // contain arbitrary bytes and do not take part in abbreviation.
 function loose_names(s: Store, dir: string): string[] {
   let names: string[] = [];
-  let aliases: string[] = [];
+  let has_alias = false;
   if let Ok(entries) = read_dir_bytes(s.objects + "/" + dir) {
     for bytes in entries {
       if (bytes.len() == 2 * s.width - 2) {
         let name = unsafe { string_from_bytes_unchecked(bytes) };
         if (objects.is_hex(name, 0)) {
           let lower = name.to_ascii_lower();
-          if (lower == name) {
-            names = names.append(name);
-          } else {
-            aliases = aliases.append(lower);
-          }
+          has_alias = has_alias || lower != name;
+          names = names.append(lower);
         }
       }
     }
   }
-  for alias in aliases {
-    if (!names.contains(alias)) {
-      names = names.append(alias);
+  if (!has_alias) {
+    return names;
+  }
+  // Keep the first spelling in directory order for --unordered.
+  let seen: Map[string, boolean] = Map { };
+  let unique: string[] = [];
+  for name in names {
+    if (!seen.contains(name)) {
+      seen = seen.insert(name, true);
+      unique = unique.append(name);
     }
   }
-  return names;
+  return unique;
 }
 
 // A searchable object directory can deny readdir. Its fanouts are still
