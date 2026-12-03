@@ -778,7 +778,7 @@ function list_refusal(method: i32, path: string): string {
 // The listing lines of a test with -l: one for each member, and a total
 // for more than one.
 function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: i32): Result[Run, gz.Fail] {
-  if (!r.o.list) {
+  if (!r.o.list || r.o.verbosity == 0) {
     return Ok(r);
   }
   let first = r.listing.first;
@@ -1004,7 +1004,7 @@ function tested(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Run,
 // The decompression of the input, with the output to `out` as it decodes.
 function decoded(r: Run, own f: gz.Feed, h: gz.Header, path: string, out: (u8[]) => Result[void, gz.Fail]): Result[gz.Decoded, gz.Fail] {
   if (h.method == 8) {
-    return gz.inflate_stream(f, h, path, r.o, r.now, r.o.list, out);
+    return gz.inflate_stream(f, h, path, r.o, r.now, r.o.list && r.o.verbosity > 0, out);
   }
   if (h.method == 257) {
     return gz.unlzw(gz.Feed { ...f, at: h.next }, path, out);
