@@ -1998,7 +1998,9 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   // A forward search of a mapped file advances past the selected line before
   // the sink can stop. With after-context or inversion it can scan ahead.
   let sink_stop = lines && (p.stop_on_nonmatch || p.max_count >= 0 && out.stats.lines >= p.max_count);
-  if (src.mapped && !p.multiline && !p.invert && (p.after == 0 || sink_stop || s.check_lines && out.binary_at >= 0) && out.upto < searched) {
+  // Passthru, PCRE2 and NUL-delimited searches visit each line individually.
+  let inverted_line_stop = p.invert && p.stop_on_nonmatch && (p.passthru || re.pc.is_some() || s.term == 0);
+  if (src.mapped && !p.multiline && (!p.invert || inverted_line_stop) && (p.after == 0 || sink_stop || s.check_lines && out.binary_at >= 0) && out.upto < searched) {
     searched = out.upto + 1;
   }
   if (src.mapped && lines && p.counts && p.invert && !p.multiline && !p.stop_on_nonmatch && p.max_count >= 0
@@ -2016,7 +2018,7 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   // buffer than the one containing the last selected line.
   let binary_stop = s.known_from >= 0 && out.upto >= s.known_from;
   let buffered_stop = raw_file && !src.mapped && p.counts && !p.multiline && (p.after == 0 || binary_stop || sink_stop)
-    && (!p.invert || !p.stop_on_nonmatch) && out.upto < text.len();
+    && (!p.invert || !p.stop_on_nonmatch || inverted_line_stop) && out.upto < text.len();
   let cap = src.cap;
   if (buffered_stop) {
     let fill = fill_to(s.text, out.upto, keep, cap, p, probe, raw_file, true);
