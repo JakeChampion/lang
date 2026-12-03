@@ -938,16 +938,30 @@ function requires_newer_sed(request: string): boolean {
     let x = request[i] as i32;
     let y = release[i] as i32;
     if (is_digit(x) && is_digit(y)) {
-      if (x == 48) { return false; }
+      if (x == 48) {
+        return false;
+      }
       let end = i;
-      while (end < request.len() && is_digit(request[end] as i32)) { end += 1; }
+      while (end < request.len() && is_digit(request[end] as i32)) {
+        end += 1;
+      }
       let other = i;
-      while (other < release.len() && is_digit(release[other] as i32)) { other += 1; }
-      if (end != other) { return end > other; }
-      while (i < end && request[i] == release[i]) { i += 1; }
-      if (i < end) { return request[i] > release[i]; }
+      while (other < release.len() && is_digit(release[other] as i32)) {
+        other += 1;
+      }
+      if (end != other) {
+        return end > other;
+      }
+      while (i < end && request[i] == release[i]) {
+        i += 1;
+      }
+      if (i < end) {
+        return request[i] > release[i];
+      }
     } else {
-      if (x != y) { return x > y; }
+      if (x != y) {
+        return x > y;
+      }
       i += 1;
     }
   }
@@ -1501,9 +1515,11 @@ function finish_program(c0: Comp): Prog {
   }
   let cmds = c.cmds;
   let needs_translation = false;
-  let labels: Map[string, i32] = Map {};
+  let labels: Map[string, i32] = Map { };
   for i in 0..cmds.len() {
-    if (cmds[i].op == b':') { labels = labels.insert(cmds[i].name, i); }
+    if (cmds[i].op == b':') {
+      labels = labels.insert(cmds[i].name, i);
+    }
     needs_translation = needs_translation || cmds[i].op == b'y';
   }
   // GNU resolves the most recently compiled jump first.
@@ -2688,7 +2704,9 @@ function start_range(p: Prog, own r0: Run, idx: i32, cmd: Cmd): (Run, boolean) {
   }
   if (a2.kind == A_PLUS || a2.kind == A_MULT) {
     let end = l + a2.n;
-    if (a2.kind == A_MULT) { end -= l % a2.n; }
+    if (a2.kind == A_MULT) {
+      end -= l % a2.n;
+    }
     return (set_range(r, idx, RANGE_ACTIVE, end), true);
   }
   if (a2.kind == A_LAST) {

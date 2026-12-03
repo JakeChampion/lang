@@ -308,7 +308,9 @@ function hash_one(a: HashArgs, repo: refs.Repo[], input: u8[], path: Option[stri
           body = converted;
         },
         Err(problem) => {
-          if (problem.hint != "") { eprint("hint: " + problem.hint); }
+          if (problem.hint != "") {
+            eprint("hint: " + problem.hint);
+          }
           if (a.write) {
             return fatal(problem.message);
           }
