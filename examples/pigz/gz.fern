@@ -1988,9 +1988,11 @@ function fixed1(x: f64): string {
   let text = x.to_string_prec(1);
   let q = x * 4.0;
   let odd = q == q.floor() && (q / 2.0).floor() * 2.0 != q;
-  let last = text.bytes()[text.len() - 1];
-  if (odd && (last - b'0') % 2u8 == 1u8) {
-    return (x - 0.05.copysign(x)).to_string_prec(1);
+  let end = text.len() - 1;
+  if (odd && (text[end] - b'0') % 2u8 == 1u8) {
+    // The last digit is odd, so moving one tenth toward zero needs no borrow.
+    let bytes = text.bytes().with(end, text[end] - 1u8);
+    return unsafe { string_from_bytes_unchecked(bytes) };
   }
   return text;
 }
