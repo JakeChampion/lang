@@ -4,6 +4,7 @@
 // A text that is valid UTF-8 is {"text":"..."}, and another is
 // {"bytes":"..."} in base64. The escapes are those of serde_json.
 import "std/i64";
+import "std/i32";
 import "std/utf8" as utf8;
 
 const HEX: string = "0123456789abcdef";
@@ -24,8 +25,9 @@ function push_string(h: usize, text: string, lo: i32, hi: i32): void {
     while (hi - i >= 16) {
       let v = __u8x16_load_view(bytes, i);
       let quoted = __u8x16_or(__u8x16_eq(v, __u8x16_splat(34 as u8)), __u8x16_eq(v, __u8x16_splat(92 as u8)));
-      if (__u8x16_bitmask(__u8x16_or(quoted, __u8x16_lt(v, __u8x16_splat(32 as u8)))) != 0) {
-        break;
+      let escapes = __u8x16_bitmask(__u8x16_or(quoted, __u8x16_lt(v, __u8x16_splat(32 as u8))));
+      if (escapes != 0) {
+        done = push_block_escapes(h, text, i, done, escapes);
       }
       i += 16;
     }
@@ -43,13 +45,35 @@ function push_string(h: usize, text: string, lo: i32, hi: i32): void {
   buf_push_byte(h, 34);
 }
 
+@noinline
+function push_block_escapes(h: usize, text: string, i: i32, done: i32, escapes: i32): i32 {
+  while (escapes != 0) {
+    let at = i + escapes.trailing_zeros();
+    buf_push_range(h, text, done, at);
+    push_escape(h, text[at] as i32);
+    done = at + 1;
+    escapes = escapes & escapes - 1;
+  }
+  return done;
+}
+
 function push_escape(h: usize, b: i32): void {
-  let at = __memchr("\"\\\x08\x0c\n\r\t", b, 0);
-  if (at >= 0) {
-    buf_push(h, ["\\\"", "\\\\", "\\b", "\\f", "\\n", "\\r", "\\t"][at]);
+  buf_push_byte(h, 92);
+  let escaped = match (b) {
+    34 => 34,
+    92 => 92,
+    8 => 98,
+    12 => 102,
+    10 => 110,
+    13 => 114,
+    9 => 116,
+    _ => 0,
+  };
+  if (escaped != 0) {
+    buf_push_byte(h, escaped);
     return;
   }
-  buf_push(h, "\\u00");
+  buf_push(h, "u00");
   buf_push_byte(h, HEX[b >> 4] as i32);
   buf_push_byte(h, HEX[b & 15] as i32);
 }
