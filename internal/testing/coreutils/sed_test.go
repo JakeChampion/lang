@@ -1414,6 +1414,11 @@ func sedOptionCases() []invocation {
 		{name: "sed -i p d", args: []string{"-i", "p", "d"}, seedTree: sedTree},
 		{name: "sed -i p /dev/null", args: []string{"-i", "p", "/dev/null"}, seedTree: sedTree},
 		{name: "sed -i s/^/X/ link", args: []string{"-i", "s/^/X/", "link"}, seedTree: sedTree},
+		{name: "sed follows symlinks for input names", args: []string{"--follow-symlinks", "-n", "F", "link"}, seedTree: sedTree},
+		{name: "sed stops on a missing symlink target", args: []string{"--follow-symlinks", "p", "f3", "dangling", "f4"}, seedTree: func(t *testing.T, dir string) {
+			sedTree(t, dir)
+			seedSymlink(t, dir, "no-target", "dangling")
+		}},
 		{name: "sed -i --follow-symlinks s/^/X/ link", args: []string{"-i", "--follow-symlinks", "s/^/X/", "link"}, seedTree: sedTree},
 		{name: "sed -i.b s/^/X/ sub/f", args: []string{"-i.b", "s/^/X/", "sub/f"}, seedTree: sedTree},
 		{name: "sed -i bak/* s/^/X/ sub/f", args: []string{"-i", "bak/*", "s/^/X/", "sub/f"}, seedTree: sedTree},

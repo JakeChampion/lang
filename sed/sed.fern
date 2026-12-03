@@ -1,4 +1,5 @@
 import "std/string";
+import "std/errno";
 import "core/map";
 import "std/rand";
 import "../coreutils/lib/gnu";
@@ -2288,8 +2289,9 @@ function open_next(p: Prog, own r: Run): Run {
     return reset_file_state(p, Run { ...fresh, inp: Inp { ...inp, r: stdin(), open: true } });
   }
   let path = name;
-  if (p.o.in_place && p.o.follow) {
-    path = follow_links(name);
+  if (p.o.follow) {
+    path = follow_links(fresh, name);
+    inp = Inp { ...inp, name: path };
   }
   match (open_reader(path)) {
     Ok(reader) => {
@@ -2299,18 +2301,21 @@ function open_next(p: Prog, own r: Run): Run {
       return reset_file_state(p, Run { ...fresh, inp: Inp { ...inp, r: reader, open: true } });
     },
     Err(e) => {
-      say(("can't read " + name + ": " + gnu.io_error_text(e)).bytes());
+      say(("can't read " + path + ": " + gnu.io_error_text(e)).bytes());
       return Run { ...fresh, inp: Inp { ...inp, open: false }, bad: true };
     }
   }
 }
 
 // follow_links resolves a chain of symbolic links, as --follow-symlinks does.
-function follow_links(name: string): string {
+function follow_links(r: Run, name: string): string {
   let path = name;
-  for _ in 0..40 {
+  for links in 0..41 {
     match (read_link_bytes(path)) {
       Ok(bytes) => {
+        if (links == 40) {
+          fail(r, "couldn't follow symlink " + name + ": Too many levels of symbolic links");
+        }
         let target = unsafe { string_from_bytes_unchecked(bytes) };
         if (target.starts_with("/")) {
           path = target;
@@ -2318,7 +2323,10 @@ function follow_links(name: string): string {
           path = dir_part(path) + target;
         }
       },
-      Err(_) => {
+      Err(e) => {
+        if (errno.of(e) != errno.EINVAL) {
+          fail(r, "couldn't readlink " + path + ": " + gnu.io_error_text(e));
+        }
         return path;
       }
     }
