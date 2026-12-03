@@ -240,8 +240,8 @@ provenance record and SHA-256 digest in `tests/fixtures`. Pillow and libvips
 each encode the original RGB pixels. Both libraries decode those PNGs and
 the PNGs re-encoded by Fern. The collector checks dimensions, channels and
 every pixel, including Fern’s incremental rows and cropped tiles. The native
-decoder accepts smaller advertised zlib windows when the complete filtered
-frame fits inside the window.
+decoder accepts smaller advertised zlib windows and rejects back-references beyond the
+advertised history, including when a filtered image spans many windows.
 
 Use the sanitized worker built by `scripts/test-png-corpus.sh native` and
 install pyvips in the reference Python environment. The following invocation

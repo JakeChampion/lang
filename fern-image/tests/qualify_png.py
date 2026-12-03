@@ -329,6 +329,23 @@ def corpus():
         except (zlib.error, OSError, ValueError):
             pass
         add(f"deflate-bit-{i}", data, expected)
+    # A stored block establishes history. The final fixed block copies
+    # three bytes at the named distance and ends. Both distances are valid
+    # in raw DEFLATE, but only 256 fits the advertised 8-bit zlib window.
+    for distance, suffix in [(256, bytes.fromhex("03fa1f00")), (257, bytes.fromhex("03060000"))]:
+        history = bytes(i % 251 for i in range(distance))
+        payload = b"\0" + struct.pack("<HH", distance, 65535 - distance) + history + suffix
+        pixels = history + history[:3]
+        if zlib.decompress(payload, -15) != pixels:
+            raise ValueError("incorrect distance fixture")
+        for bits in [8, 9]:
+            cmf = (bits - 8) * 16 + 8
+            framed = bytes([cmf, (-cmf * 256) % 31]) + payload + struct.pack(">I", zlib.adler32(pixels))
+            ihdr = struct.pack(">IIBBBBB", len(pixels) - 1, 1, 8, 0, 0, 0, 0)
+            data = assemble([(b"IHDR", ihdr), (b"IDAT", framed), (b"IEND", b"")])
+            add(f"window-{bits}-distance-{distance}", data, reference(data) if distance <= 1 << bits else None)
+            if distance > 1 << bits:
+                cases[-1]["expected_error"] = "compressed"
     return cases
 
 
@@ -430,6 +447,8 @@ def main():
                 expected = case["expected"]
                 if fields.get("index") != str(i) or fields.get("status") != ("ok" if expected else "error"):
                     raise ValueError(f"case {case['name']}: unexpected result {line}")
+                if "expected_error" in case and fields.get("error") != case["expected_error"]:
+                    raise ValueError("unexpected rejection in " + case["name"])
                 sample = {"name": case["name"], "input_sha256": sha(case["data"]), "input_bytes": len(case["data"]),
                           "expected_status": "ok" if expected else "error", **fields}
                 if expected:
