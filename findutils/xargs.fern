@@ -422,18 +422,6 @@ function read_more(own inp: Input): Input {
   return inp;
 }
 
-// The next byte of the input, or -1 at its end.
-function next_byte(own inp: Input): (i32, Input) {
-  if (inp.pos >= inp.buf.len()) {
-    inp = read_more(inp);
-    if (inp.pos >= inp.buf.len()) {
-      return (-1, inp);
-    }
-  }
-  let c = inp.buf[inp.pos] as i32;
-  return (c, Input { ...inp, pos: inp.pos + 1 });
-}
-
 function take(h: usize): string {
   let b = buf_take_bytes(h);
   return unsafe { string_from_bytes_unchecked(b) };
@@ -500,9 +488,17 @@ function text_item(own inp: Input, o: Opts, cap: i64): (Item, Input) {
   let quote = 0;
   let escaped = false;
   let prev = -1;
+  let pos = inp.pos;
   loop {
-    let (c, i2) = next_byte(inp);
-    inp = i2;
+    if (pos == inp.buf.len()) {
+      inp = read_more(inp);
+      pos = inp.pos;
+    }
+    let c = -1;
+    if (pos < inp.buf.len()) {
+      c = inp.buf[pos] as i32;
+      pos += 1;
+    }
     if (c < 0 || c == 10 && !escaped) {
       if (c == 10 && !started) {
         continue;
@@ -511,11 +507,11 @@ function text_item(own inp: Input, o: Opts, cap: i64): (Item, Input) {
       buf_free(h);
       if (quote != 0 && (c == 10 || text.len() > 0)) {
         let which = if (quote == 39) { "single" } else { "double" };
-        return (Item { text: "", has: false, line_end: false, end: true, error: "unmatched " + which + " quote; by default quotes are special to xargs unless you use the -0 option" }, inp);
+        return (Item { text: "", has: false, line_end: false, end: true, error: "unmatched " + which + " quote; by default quotes are special to xargs unless you use the -0 option" }, Input { ...inp, pos: pos });
       }
       let marker = o.has_eof && (c == 10 || !inp.continued) && arg_text(text) == o.eof;
       let has = !marker && (c == 10 || text.len() > 0);
-      return (Item { text: text, has: has, line_end: !is_space(prev), end: c < 0 || marker, error: "" }, Input { ...inp, continued: false });
+      return (Item { text: text, has: has, line_end: !is_space(prev), end: c < 0 || marker, error: "" }, Input { ...inp, pos: pos, continued: false });
     }
     prev = c;
     if (!started && (is_space(c) || c >= 11 && c <= 13)) {
@@ -539,7 +535,7 @@ function text_item(own inp: Input, o: Opts, cap: i64): (Item, Input) {
       let text = take(h);
       buf_free(h);
       let marker = o.has_eof && arg_text(text) == o.eof;
-      return (Item { text: text, has: !marker, line_end: false, end: marker, error: "" }, Input { ...inp, continued: true });
+      return (Item { text: text, has: !marker, line_end: false, end: marker, error: "" }, Input { ...inp, pos: pos, continued: true });
     }
     if (c == 0 && !inp.nul_warned) {
       gnu.error("WARNING: a NUL character occurred in the input.  It cannot be passed through in the argument list.  Did you mean to use the --null option?");
@@ -547,10 +543,10 @@ function text_item(own inp: Input, o: Opts, cap: i64): (Item, Input) {
     }
     buf_push_byte(h, c);
     if (buf_len(h) as i64 >= cap) {
-      return (long_item(h), inp);
+      return (long_item(h), Input { ...inp, pos: pos });
     }
   }
-  return (Item { text: "", has: false, line_end: false, end: true, error: "" }, inp);
+  return (Item { text: "", has: false, line_end: false, end: true, error: "" }, Input { ...inp, pos: pos });
 }
 
 function next_item(o: Opts, own inp: Input, cap: i64): (Item, Input) {
