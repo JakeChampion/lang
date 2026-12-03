@@ -42,9 +42,15 @@ CASE_SPECS = [
 ]
 
 
-def cases(frames):
+def cases(frames, selected):
     rng = random.Random(14779)
     for name, channels, bits, floating, flags in CASE_SPECS:
+        if name not in selected:
+            # integer32 continues the deterministic stream consumed by noise2.
+            if name == "noise2" and "integer32" in selected:
+                for _ in range(frames * channels):
+                    rng.randrange(-(1 << (bits - 1)), 1 << (bits - 1))
+            continue
         samples = []
         for frame in range(frames):
             for channel in range(channels):
@@ -154,12 +160,11 @@ def main():
     env = dict(os.environ)
     env.pop("FERN_PROFILE", None)
     env.pop("FERN_PROFILE_FILE", None)
-    selected = cases(args.frames)
-    if args.cases:
-        unknown = set(args.cases) - {case[0] for case in CASE_SPECS}
-        if unknown:
-            parser.error("unknown cases: " + ", ".join(sorted(unknown)))
-        selected = (case for case in selected if case[0] in args.cases)
+    names = {case[0] for case in CASE_SPECS}
+    selected = set(args.cases) if args.cases else names
+    unknown = selected - names
+    if unknown:
+        parser.error("unknown cases: " + ", ".join(sorted(unknown)))
     sources = [
         ROOT / path
         for path in [
@@ -328,7 +333,7 @@ def main():
             order = modes[::-1] if len(modes) > 2 and cycle % 2 else modes
             trial_order.append(order[offset:] + order[:offset])
         result["trial_order"] = trial_order
-        for name, channels, bits, floating, flags, samples in selected:
+        for name, channels, bits, floating, flags, samples in cases(args.frames, selected):
             path = temp / (name + ".wv")
             encoded = encode(samples, channels, bits, 48000, flags, 4096, floating)
             path.write_bytes(encoded)
