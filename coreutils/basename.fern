@@ -18,29 +18,23 @@ function help_text(): string {
   return out;
 }
 
-function base_name(s: string): string {
+function push_name(h: usize, s: string, suffix: string): void {
   let end = s.len();
   while (end > 0 && s[end - 1] as i32 == 47) {
     end -= 1;
   }
   if (end == 0) {
-    if (s.len() > 0) {
-      return "/";
-    }
-    return "";
+    buf_push_range(h, s, 0, s.len().min(1));
+    return;
   }
   let start = end;
   while (start > 0 && s[start - 1] as i32 != 47) {
     start -= 1;
   }
-  return slice_unchecked(s, start, end) + "";
-}
-
-function strip_suffix(name: string, suffix: string): string {
-  if (suffix.len() > 0 && name.len() > suffix.len() && name.ends_with(suffix)) {
-    return slice_unchecked(name, 0, name.len() - suffix.len()) + "";
+  if (suffix.len() > 0 && suffix.len() < end - start && slice_unchecked(s, end - suffix.len(), end) == suffix) {
+    end -= suffix.len();
   }
-  return name;
+  buf_push_range(h, s, start, end);
 }
 
 pub function main(): i32 {
@@ -83,15 +77,13 @@ pub function main(): i32 {
       suffix = operands[1];
     }
   }
-  let term = "\n";
-  if (zero) {
-    term = "\x00";
-  }
+  let term = if (zero) { 0u8 } else { 10u8 };
   let o = gnu.out_new();
-  let i = 0;
-  while (i < names.len()) {
-    o = gnu.put(o, strip_suffix(base_name(names[i]), suffix) + term);
-    i += 1;
+  let h = o.handle();
+  for name in names {
+    push_name(h, name, suffix);
+    buf_push_byte(h, term);
+    o = gnu.settle(o);
   }
   gnu.finish(o);
   return 0;
