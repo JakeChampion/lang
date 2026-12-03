@@ -28,7 +28,8 @@ def checksum(data):
 
 
 def page(serial, sequence, granule, flags, payload, lacing):
-    assert len(lacing) <= 255 and sum(lacing) == len(payload)
+    if len(lacing) > 255 or sum(lacing) != len(payload):
+        raise ValueError("Ogg lacing does not describe the page payload")
     data = bytearray(b'OggS' + bytes([0, flags]) + struct.pack('<qII', granule, serial, sequence) + bytes(4) + bytes([len(lacing)]) + bytes(lacing) + payload)
     data[22:26] = struct.pack('<I', checksum(data))
     return bytes(data)
@@ -68,11 +69,45 @@ def repage(values, counts, trim=0, offset=0, separate=False, long_comment=False)
         end = min(first + (2 if first == 0 and (trim or offset) else 3), len(audio))
         rendered += sum(counts[first:end])
         granule = rendered - trim + offset
-        assert granule >= 0
+        if granule < 0:
+            raise ValueError("negative granule for a completed Vorbis audio packet")
         result += complete(42, sequence, granule, 4 if end == len(audio) else 0, audio[first:end])
         sequence += 1
         first = end
     return result
+
+
+def read_pcm(name, tracks, output):
+    if len(tracks) < 4:
+        raise ValueError(f'{name}: missing track count')
+    count, = struct.unpack_from('<I', tracks)
+    if not count or len(tracks) != 4 + 16 * count:
+        raise ValueError(f'{name}: incomplete track inventory')
+    expected = list(struct.iter_unpack('<IIQ', tracks[4:]))
+    links = []
+    at = 0
+    while at < len(output):
+        if len(output) - at < 16:
+            raise ValueError(f'{name}: truncated PCM header')
+        link, rate, channels, frames = struct.unpack_from('<IIII', output, at)
+        at += 16
+        if link >= count or (rate, channels) != expected[link][:2]:
+            raise ValueError(f'{name}: unexpected format for link {link}')
+        if not rate or not 1 <= channels <= 8 or not frames:
+            raise ValueError(f'{name}: invalid PCM dimensions')
+        if link == len(links):
+            links.append([rate, channels, 0, bytearray()])
+        if link != len(links) - 1:
+            raise ValueError(f'{name}: PCM links out of order')
+        size = frames * channels * 4
+        if size > len(output) - at:
+            raise ValueError(f'{name}: truncated PCM for link {link}')
+        links[link][2] += frames
+        links[link][3].extend(output[at:at + size])
+        at += size
+    if [tuple(link[:3]) for link in links] != expected:
+        raise ValueError(f'{name}: decoded frame counts differ from track inventory')
+    return links
 
 
 def main():
@@ -108,18 +143,8 @@ def main():
         for name, encoded in fixtures:
             path.write_bytes(encoded)
             output = subprocess.check_output([str(args.reference), 'seek', str(path)])
-            at, links = 0, []
-            while at < len(output):
-                link, rate, channels, frames = struct.unpack_from('<IIII', output, at)
-                at += 16
-                if link == len(links):
-                    links.append([rate, channels, 0, bytearray()])
-                assert 0 <= link < len(links) and links[link][:2] == [rate, channels]
-                size = frames * channels * 4
-                links[link][2] += frames
-                links[link][3] += output[at:at + size]
-                at += size
-            assert at == len(output)
+            tracks = subprocess.check_output([str(args.reference), 'tracks', str(path)])
+            links = read_pcm(name, tracks, output)
             formats = b''.join(struct.pack('<III', *link[:3]) for link in links)
             pcm = b''.join(link[3] for link in links)
             row = f'Vector {{ name: "{name}", encoded: "{pack(encoded)}", formats: "{pack(formats)}", pcm: "{pack(pcm)}" }}'
