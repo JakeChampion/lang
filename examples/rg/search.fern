@@ -1847,16 +1847,22 @@ function push_block_only(p: Printer, re: matcher.Matcher, h: usize, name: string
 // --vimgrep with -U: the first line of each match, with the column of the
 // match.
 function push_block_vimgrep(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, ln: i32, found: i32[]): void {
+  let start = lo;
+  let n = ln;
+  let end = line_end(s.text, start, s.text.len(), s.term);
   let k = 0;
   while (k < found.len()) {
-    let start = line_start(s.text, found[k], s.term);
+    if (found[k] > end) {
+      let next = line_start(s.text, found[k], s.term);
+      n += lines_in(s, start, next);
+      start = next;
+      end = line_end(s.text, start, s.text.len(), s.term);
+    }
     // A zero-width match at the start of a line overlaps no printed line.
     if (p.replace == None && found[k] == start && found[k + 1] == start) {
       k += 2;
       continue;
     }
-    let end = line_end(s.text, start, s.text.len(), s.term);
-    let n = ln + lines_in(s, lo, start);
     let w = shown(p, s, start, end, true);
     push_prefix(p, h, name, n, found[k] - start + 1, start, ":");
     let exceeded = push_body(p, re, h, slice_unchecked(s.text, w.start, w.end), true, input_term_bytes(p, s, end, w.end, true));
