@@ -10,7 +10,14 @@ import "./lib/locale";
 
 // Like glibc's printf, a failed write is not answered where it happens: `o`
 // keeps it, stream_failed reads it, and close_stdout reports it.
-struct Pf { o: io_buffered.BufWriter, status: i32, werr: boolean, posix: boolean, ldbl: ld.Format }
+struct Pf { o: io_buffered.BufWriter, status: i32, werr: boolean, posix: boolean, utf8_locale: Option[boolean], ldbl: ld.Format }
+
+function load_ctype(own p: Pf): Pf {
+  if (p.utf8_locale.is_none()) {
+    return Pf { ...p, utf8_locale: Some(locale.utf8()) };
+  }
+  return p;
+}
 
 function emit(own p: Pf, s: string): Pf {
   p.o.write_string(s);
@@ -331,8 +338,11 @@ function print_esc(own p: Pf, s: string, i: i32, octal_0: boolean): (Pf, i32, bo
     if (code < 128 as i64) {
       return (emit_byte(p, code as i32), j, false);
     }
-    if (code <= 0x10ffffi64 && locale.utf8()) {
-      return (emit(p, utf8.encode((code as i32) as char)), j, false);
+    if (code <= 0x10ffffi64) {
+      p = load_ctype(p);
+      if (p.utf8_locale.unwrap_or(false)) {
+        return (emit(p, utf8.encode((code as i32) as char)), j, false);
+      }
     }
     if (code <= 65535 as i64) {
       return (emit(p, "\\u" + hex_padded(code, 4, true)), j, false);
@@ -483,19 +493,22 @@ function strtox(s: string, unsigned: boolean): IntParse {
   return IntParse { bits: bits, erange: erange, end: i };
 }
 
-function char_constant(s: string): (i32, i32) {
+function char_constant(own p: Pf, s: string): (Pf, i32, i32) {
   if (s.len() < 2 || s[0] != b'\'' && s[0] != b'"') {
-    return (-1, 0);
+    return (p, -1, 0);
   }
-  if (s[1] >= 128u8 && s.len() > 2 && locale.utf8()) {
-    match (utf8.decode_at(s, 1)) {
-      Some(decoded) => {
-        return (decoded.0, 1 + decoded.1);
-      },
-      None => {}
+  if (s[1] >= 128u8 && s.len() > 2) {
+    p = load_ctype(p);
+    if (p.utf8_locale.unwrap_or(false)) {
+      match (utf8.decode_at(s, 1)) {
+        Some(decoded) => {
+          return (p, decoded.0, 1 + decoded.1);
+        },
+        None => {}
+      }
     }
   }
-  return (s[1] as i32, 2);
+  return (p, s[1] as i32, 2);
 }
 
 function warn_char_rest(own p: Pf, s: string, end: i32): Pf {
@@ -519,22 +532,22 @@ function verify_numeric(own p: Pf, s: string, erange: boolean, end: i32): Pf {
 }
 
 function arg_int(own p: Pf, s: string, unsigned: boolean): (Pf, u64) {
-  let (cc, end) = char_constant(s);
+  let (q, cc, end) = char_constant(p, s);
   if (cc >= 0) {
-    return (warn_char_rest(p, s, end), cc as u64);
+    return (warn_char_rest(q, s, end), cc as u64);
   }
   let r = strtox(s, unsigned);
-  return (verify_numeric(p, s, r.erange, r.end), r.bits);
+  return (verify_numeric(q, s, r.erange, r.end), r.bits);
 }
 
 function arg_float(own p: Pf, s: string): (Pf, ld.LD) {
-  let (cc, end) = char_constant(s);
+  let (q, cc, end) = char_constant(p, s);
   if (cc >= 0) {
-    let v = p.ldbl.from_i64(cc as i64);
-    return (warn_char_rest(p, s, end), v);
+    let v = q.ldbl.from_i64(cc as i64);
+    return (warn_char_rest(q, s, end), v);
   }
-  let r = p.ldbl.strtold(s);
-  return (verify_numeric(p, s, r.erange, r.end), r.v);
+  let r = q.ldbl.strtold(s);
+  return (verify_numeric(q, s, r.erange, r.end), r.v);
 }
 
 struct Spec { minus: boolean, plus: boolean, space: boolean, hash: boolean, zero: boolean, no_digits: boolean, width: i64, prec: i64, conv: i32 }
@@ -1135,7 +1148,7 @@ pub function main(): i32 {
     },
     None => {}
   }
-  let p = Pf { o: gnu.out_new(), status: 0, werr: false, posix: posix, ldbl: ld.format() };
+  let p = Pf { o: gnu.out_new(), status: 0, werr: false, posix: posix, utf8_locale: None, ldbl: ld.format() };
   let base = first + 1;
   let stopped = false;
   while (true) {
