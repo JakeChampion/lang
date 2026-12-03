@@ -3,6 +3,7 @@
 // decoders of gzip, zlib, zip and compress (LZW) data, with the messages
 // of pigz 2.8.
 import "std/deflate" as deflate;
+import "std/deflate/zlib" as zd;
 import "std/hash/crc32";
 import "std/string";
 import "std/array";
@@ -512,10 +513,14 @@ pub function suffixes(): string[] {
 // compressed_suffix(): the length of the compressed suffix of `name`, or 0.
 pub function compressed_suffix(name: string): i32 {
   let n = name.len();
-  for suffix in [".zip", ".ZIP", ".tgz", ".gz", "-gz", ".zz", "-zz", ".z", "-z", "_z", ".Z"] {
-    if (n > suffix.len() && name.ends_with(suffix)) {
-      return suffix.len();
-    }
+  if (n > 4 && (name.ends_with(".zip") || name.ends_with(".ZIP") || name.ends_with(".tgz"))) {
+    return 4;
+  }
+  if (n > 3 && (name.ends_with(".gz") || name.ends_with("-gz") || name.ends_with(".zz") || name.ends_with("-zz"))) {
+    return 3;
+  }
+  if (n > 2 && (name.ends_with(".z") || name.ends_with("-z") || name.ends_with("_z") || name.ends_with(".Z"))) {
+    return 2;
   }
   return 0;
 }
@@ -1332,8 +1337,7 @@ function check_add(own c: Check, part: u8[]): Check {
   if (!c.adler) {
     return Check { ...c, crc: c.crc.update(part), len: c.len + part.len() as i64 };
   }
-  let a = deflate.adler32(part);
-  let value = if (c.len == 0i64) { a } else { crc_combine(c.value, a, part.len() as i64, true) };
+  let value = zd.adler32_update(c.value, part);
   return Check { ...c, value: value, len: c.len + part.len() as i64 };
 }
 

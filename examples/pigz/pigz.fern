@@ -16,7 +16,7 @@ import "std/result";
 import "std/array";
 import "std/errno";
 import "std/hash/crc32";
-import "std/deflate" as deflate;
+import "std/deflate/zlib" as zd;
 import "std/worker";
 import "./gz";
 import "./layout";
@@ -127,7 +127,7 @@ function new_check(zlib: boolean): Check {
 // The check of one chunk of the input alone.
 function chunk_check(zlib: boolean, chunk: [u8]): u32 {
   if (zlib) {
-    return deflate.adler32(chunk);
+    return zd.adler32_update(1u32, chunk);
   }
   return crc32.new().update(chunk).finish();
 }
@@ -141,7 +141,10 @@ function check_add(c: Check, value: u32, len: i32): Check {
 }
 
 function check_of(c: Check, chunk: u8[]): Check {
-  return check_add(c, chunk_check(c.zlib, chunk), chunk.len());
+  if (c.zlib) {
+    return Check { ...c, adler: zd.adler32_update(c.adler, chunk), ulen: c.ulen + chunk.len() as i64 };
+  }
+  return check_add(c, chunk_check(false, chunk), chunk.len());
 }
 
 function header(r: Run, name: Option[string], mtime: i64): (Run, u8[]) {
