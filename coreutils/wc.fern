@@ -425,17 +425,9 @@ function read_names(file: string): Option[NameList] {
       end = data.len();
     }
     n += 1;
-    let origin = gnu.quotef(file) + ":" + n.to_string();
-    let name = "";
-    match (utf8.from_bytes(array.slice(data, start, end))) {
-      Ok(text) => {
-        name = text;
-      },
-      Err(_) => {
-        gnu.error(origin + ": invalid UTF-8 file name");
-        return None;
-      }
-    }
+    // NUL separates filesystem byte paths, including names outside UTF-8.
+    let name = unsafe { string_from_bytes_range_unchecked(data, start, end) };
+    let origin = if (start == end) { gnu.quotef(file) + ":" + n.to_string() } else { "" };
     jobs = jobs.append(Job { path: name, name: name, origin: origin });
     start = end + 1;
   }
