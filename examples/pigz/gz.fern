@@ -61,6 +61,8 @@ pub enum Parsed {
   // The message, and the verbosity when the error came, which prints it
   // only when above 0.
   Abort(string, i32),
+  // pigz reports the offending byte, even when it starts a UTF-8 sequence.
+  InvalidShort(u8, i32),
   // An option that writes text and stops, with the text for the standard
   // output and for the standard error.
   Stop(string, string),
@@ -268,7 +270,7 @@ function shorts(o: Options, letters: string): Step {
       i += 1;
       continue;
     }
-    match (letter(o, c, letters.drop(i))) {
+    match (letter(o, c)) {
       Took(next, _) => {
         o = next;
       },
@@ -281,11 +283,10 @@ function shorts(o: Options, letters: string): Step {
   return Took(o, true);
 }
 
-// One option letter `c`, which is the first byte of `rest`.
+// One byte in a group of short options.
 // A table with one arm for each option letter of pigz.
 // fern-lint: allow cyclomatic-complexity
-function letter(o: Options, c: u8, rest: string): Step {
-  let bad = "-" + rest.take(1);
+function letter(o: Options, c: u8): Step {
   return match (c) {
     b'A' => Took(Options { ...o, get: 6 }, true),
     b'C' => Took(Options { ...o, get: 7 }, true),
@@ -302,8 +303,8 @@ function letter(o: Options, c: u8, rest: string): Step {
     b'S' => Took(Options { ...o, get: 3 }, true),
     b'V' => Failed(Stop(VERSION + "\n" + (if (o.verbosity > 1) { "zlib 1.3\n" } else { "" }), "")),
     b'Y' => Took(Options { ...o, sync: true }, true),
-    b'Z' => Failed(Abort("invalid option: LZW output not supported: " + bad, o.verbosity)),
-    b'a' => Failed(Abort("invalid option: no ascii conversion: " + bad, o.verbosity)),
+    b'Z' => Failed(Abort("invalid option: LZW output not supported: -Z", o.verbosity)),
+    b'a' => Failed(Abort("invalid option: no ascii conversion: -a", o.verbosity)),
     b'b' => Took(Options { ...o, get: 1 }, true),
     b'c' => Took(Options { ...o, pipeout: true }, true),
     b'd' => Took(Options { ...o, headis: if (o.decode == 0) { o.headis >> 2 } else { o.headis }, decode: 1 }, true),
@@ -321,7 +322,7 @@ function letter(o: Options, c: u8, rest: string): Step {
     b'U' => Took(Options { ...o, strategy: 3 }, true),
     b'v' => Took(Options { ...o, verbosity: o.verbosity + 1 }, true),
     b'z' => Took(Options { ...o, form: 1, sufx: ".zz" }, true),
-    _ => Failed(Abort("invalid option: " + bad, o.verbosity)),
+    _ => Failed(InvalidShort(c, o.verbosity)),
   };
 }
 
