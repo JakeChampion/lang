@@ -448,10 +448,7 @@ function source_of(p: Packed): pack.Source {
 // The packfile that has the object `name` ready for a read, its place in
 // the store, and the offset of the object, or -1 for each.
 function packed_at(s: Store, name: string): (Store, i32, i64) {
-  let Some(raw) = objects.raw_name(name) else {
-    return (s, -1, -1);
-  };
-  let (i, offset) = located(s, raw);
+  let (i, offset) = verified_location(s, name);
   if (i < 0) {
     return (s, -1, -1);
   }
@@ -489,26 +486,37 @@ pub function lookup_exists(s: Store, name: string): (Store, boolean) {
 }
 
 function local_exists(s: Store, name: string): boolean {
-  if (memory_object(s, name).is_some() || lstat(objects.loose_path(s.objects, name)).is_ok()) {
+  if (memory_object(s, name).is_some()) {
     return true;
   }
+  let (i, _) = verified_location(s, name);
+  return i >= 0 || lstat(objects.loose_path(s.objects, name)).is_ok();
+}
+
+function verified_location(s: Store, name: string): (i32, i64) {
+  if (s.packs.len() == 0) {
+    return (-1, -1);
+  }
   let Some(raw) = objects.raw_name(name) else {
-    return false;
+    return (-1, -1);
   };
   let (i, offset) = located(s, raw);
   if (i < 0) {
-    return false;
+    return (-1, -1);
   }
   if (offset >= 12 && verified_pack(s.packs[i], s.width)) {
-    return true;
+    return (i, offset);
   }
   // A failed preferred pack does not rule out a copy in another local pack.
   for j in 0..s.packs.len() {
-    if (j != i && pack.offset_of(s.packs[j].ix, raw) >= 12 && verified_pack(s.packs[j], s.width)) {
-      return true;
+    if (j != i) {
+      let at = pack.offset_of(s.packs[j].ix, raw);
+      if (at >= 12 && verified_pack(s.packs[j], s.width)) {
+        return (j, at);
+      }
     }
   }
-  return false;
+  return (-1, -1);
 }
 
 function verified_pack(p: Packed, width: i32): boolean {
