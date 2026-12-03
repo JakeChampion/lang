@@ -170,16 +170,14 @@ pub function open(dir: string, a: i32, multi: boolean, shallow_path: string): St
   let Some(m) = midx.parse(bytes, a) else {
     return s;
   };
+  let by_path: Map[string, i32] = Map { };
+  for i in 0..packs.len() {
+    by_path = by_path.insert(packs[i].path, i);
+  }
   let places: i32[] = [];
   for name in m.packs {
     let path = dir + "/pack/" + objects.part(name, 0, name.len() - 4) + ".pack";
-    let place = -1;
-    for i in 0..packs.len() {
-      if (packs[i].path == path) {
-        place = i;
-      }
-    }
-    places = places.append(place);
+    places = places.append(by_path.get_or(path, -1));
   }
   return Store { ...s, multi: [m], multi_packs: places };
 }
