@@ -140,135 +140,11 @@ function is_space(b: i32): boolean {
   return b == 32 || b >= 9 && b <= 13;
 }
 
-function is_print(b: i32): boolean {
-  return b >= 32 && b <= 126;
-}
-
 function lower(b: i32): i32 {
   if (b >= 65 && b <= 90) {
     return b + 32;
   }
   return b;
-}
-
-function octal3(b: i32): string {
-  let d: u8[] = [];
-  d = d.append((48 + b / 64) as u8);
-  d = d.append((48 + b / 8 % 8) as u8);
-  d = d.append((48 + b % 8) as u8);
-  return unsafe { string_from_bytes_unchecked(d) };
-}
-
-function control_letter(b: i32): i32 {
-  if (b == 7) {
-    return 97;
-  }
-  if (b == 8) {
-    return 98;
-  }
-  if (b == 12) {
-    return 102;
-  }
-  if (b == 10) {
-    return 110;
-  }
-  if (b == 13) {
-    return 114;
-  }
-  if (b == 9) {
-    return 116;
-  }
-  if (b == 11) {
-    return 118;
-  }
-  return -1;
-}
-
-function append_str(out: u8[], s: string): u8[] {
-  let bs = out;
-  let i = 0;
-  while (i < s.len()) {
-    bs = bs.append(s[i]);
-    i += 1;
-  }
-  return bs;
-}
-
-function shell_special(b: i32): boolean {
-  return b == 32 || b == 33 || b == 34 || b == 36 || b == 38 || b == 39 || b == 40 || b == 41 || b == 42 || b == 59 || b == 60 || b == 61 || b == 62 || b == 63 || b == 91 || b == 92 || b == 94 || b == 96 || b == 124 || !is_print(b);
-}
-
-function shell_quote(s: string): string {
-  if (s.len() == 0) {
-    return "''";
-  }
-  let needs = false;
-  let has_quote = false;
-  let blocks_dq = false;
-  let i = 0;
-  while (i < s.len()) {
-    let b = s[i] as i32;
-    if (shell_special(b)) {
-      needs = true;
-    }
-    if (b == 39) {
-      has_quote = true;
-    } else if (shell_special(b) && b != 32 || b == 123 || b == 125 || (b == 35 || b == 126) && i != 0) {
-      blocks_dq = true;
-    }
-    i += 1;
-  }
-  let first = s[0] as i32;
-  if (first == 35 || first == 126) {
-    needs = true;
-  }
-  if (s.len() == 1 && (first == 123 || first == 125)) {
-    needs = true;
-  }
-  if (!needs) {
-    return s;
-  }
-  if (has_quote && !blocks_dq) {
-    return "\"" + s + "\"";
-  }
-  let out: u8[] = [];
-  out = out.append(39 as u8);
-  let in_dollar = false;
-  i = 0;
-  while (i < s.len()) {
-    let b = s[i] as i32;
-    if (b == 39) {
-      out = out.append(39 as u8);
-      out = out.append(92 as u8);
-      out = out.append(39 as u8);
-      out = out.append(39 as u8);
-      in_dollar = false;
-    } else if (is_print(b)) {
-      if (in_dollar) {
-        out = out.append(39 as u8);
-        out = out.append(39 as u8);
-        in_dollar = false;
-      }
-      out = out.append(b as u8);
-    } else {
-      if (!in_dollar) {
-        out = out.append(39 as u8);
-        out = out.append(36 as u8);
-        out = out.append(39 as u8);
-        in_dollar = true;
-      }
-      out = out.append(92 as u8);
-      let letter = control_letter(b);
-      if (letter >= 0) {
-        out = out.append(letter as u8);
-      } else {
-        out = append_str(out, octal3(b));
-      }
-    }
-    i += 1;
-  }
-  out = out.append(39 as u8);
-  return unsafe { string_from_bytes_unchecked(out) };
 }
 
 function print_esc(own p: Pf, s: string, i: i32, octal_0: boolean): (Pf, i32, boolean) {
@@ -963,7 +839,7 @@ function directive(own p: Pf, s: string, i: i32, a: Args): (Pf, i32, Args, boole
     if (!arg_present(args)) {
       return (q, j + 1, args, false);
     }
-    return (emit(q, shell_quote(arg_text(args))), j + 1, args, false);
+    return (emit(q, gnu.quote_shell_escape(arg_text(args))), j + 1, args, false);
   }
   let spec = Spec { minus: false, plus: false, space: false, hash: false, zero: false, no_digits: false, width: none(), prec: none(), conv: 0 };
   let grouped = false;
