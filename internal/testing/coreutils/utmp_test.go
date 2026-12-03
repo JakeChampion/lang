@@ -121,15 +121,17 @@ func utmpRaw(t *testing.T, dir, name string, data []byte) string {
 
 const utmpWhen = 1614834367
 
+// Use nonnumeric devpts names so live terminal allocation cannot change
+// message status or idle time between the native and self-hosted runs.
 func utmpMixed() []utmpRec {
 	return []utmpRec{
 		{typ: utBootTime, line: "~", id: "~~", user: "reboot", sec: utmpWhen - 10000},
 		{typ: utRunLvl, pid: 0x3553, line: "~", id: "~~", user: "runlevel", sec: utmpWhen - 9999},
-		{typ: utUserProcess, pid: 1001, line: "pts/0", id: "ts/0", user: "alice", host: "10.0.0.5", sec: utmpWhen},
-		{typ: utUserProcess, pid: 1002, line: "ttyQ", id: "ttyQ", user: "bob", sec: utmpWhen + 60},
-		{typ: utUserProcess, pid: 1003, line: "pts/1", id: "ts/1", user: "alice", host: "example.com", sec: utmpWhen + 120},
-		{typ: utLoginProcess, pid: 900, line: "tty2", id: "tty2", user: "LOGIN", sec: utmpWhen - 5000},
-		{typ: utDeadProcess, pid: 800, line: "pts/9", id: "ts/9", user: "carol", sec: utmpWhen - 4000, exit: [2]int16{3, 9}},
+		{typ: utUserProcess, pid: 1001, line: "pts/a", id: "ts/0", user: "alice", host: "10.0.0.5", sec: utmpWhen},
+		{typ: utUserProcess, pid: 1002, line: "pts/c", id: "ttyQ", user: "bob", sec: utmpWhen + 60},
+		{typ: utUserProcess, pid: 1003, line: "pts/b", id: "ts/1", user: "alice", host: "example.com", sec: utmpWhen + 120},
+		{typ: utLoginProcess, pid: 900, line: "pts/login", id: "tty2", user: "LOGIN", sec: utmpWhen - 5000},
+		{typ: utDeadProcess, pid: 800, line: "pts/dead", id: "ts/9", user: "carol", sec: utmpWhen - 4000, exit: [2]int16{3, 9}},
 		{typ: utInitProcess, pid: 700, id: "si", sec: utmpWhen - 6000},
 		{typ: utEmpty},
 		{typ: utNewTime, line: "|", id: "{", user: "date", sec: utmpWhen - 3000},
