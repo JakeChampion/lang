@@ -194,6 +194,8 @@ func whoCases(t *testing.T) []invocation {
 		invocation{name: "fields that are not valid UTF-8", args: []string{"-a", raw}},
 		invocation{name: "a partial record at the end is ignored", args: []string{"-a", truncated}},
 		invocation{name: "a file of text the size of a record", args: []string{"-a", text}},
+		invocation{name: "UTF-8 time locale", args: []string{"-aH", times}, env: []string{"LC_ALL=C.UTF-8"}},
+		invocation{name: "unavailable time locale", args: []string{"-aH", mixed}, env: []string{"LC_ALL=fern-unavailable"}},
 		invocation{name: "times at both ends of the field", args: []string{"-a", times}},
 
 		invocation{name: "message status and idle time", args: []string{"-a", idle}, prepare: touch},
