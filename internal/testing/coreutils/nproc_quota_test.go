@@ -34,6 +34,9 @@ function main(): i32 {
     if (cpuquota.path("0::/\n") != "/sys/fs/cgroup//cpu.max") { return 11; }
     if (cpuquota.path("2:cpu:/legacy\n0::/team/job\n") != "/sys/fs/cgroup/team/job/cpu.max") { return 12; }
     if (cpuquota.path("2:cpu:/legacy\n") != "") { return 13; }
+    if (cpuquota.path("1:cpu:/not0::/early\n0::/first\r\n0::/second") != "/sys/fs/cgroup/first/cpu.max") { return 14; }
+    if (cpuquota.path("0::/last\r") != "/sys/fs/cgroup/last/cpu.max") { return 15; }
+    if (cpuquota.path("1:cpu:/not0::/hidden") != "") { return 16; }
     return 0;
 }`
 	targets := []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"}
