@@ -656,13 +656,14 @@ function compress_to(r0: Run, src: Source, rd: Reader, w: Writer, outf: string):
   let s = settings(o);
   let n = procs(o);
   let c = new_check(o.form == 1);
+  let total = input_size(src);
+  let workers = layout.file_workers(total, s.block, n);
   let done = if (s.rsync && n > 1) {
-    rsync_parallel_to(s, n, rd, w, src.path, outf, c)?
+    rsync_parallel_to(s, workers, rd, w, src.path, outf, c)?
   } else if (s.rsync) {
     rsync_single_to(s, rd, w, src.path, outf, c)?
   } else if (n > 1) {
-    let total = input_size(src);
-    parallel_to(s, layout.file_workers(total, s.block, n), rd, w, src.path, outf, c, total)?
+    parallel_to(s, workers, rd, w, src.path, outf, c, total)?
   } else {
     single_to(s, rd, w, src.path, outf, c)?
   };
