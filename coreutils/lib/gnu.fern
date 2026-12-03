@@ -2195,18 +2195,12 @@ pub function exec_command(cmd: string, argv: string[], envp: string[]): i32 {
 }
 
 pub function env_value(envp: string[], name: string): (string, boolean) {
-  let value = "";
-  let found = false;
-  let i = 0;
-  while (i < envp.len()) {
-    let entry = envp[i];
+  for entry in envp {
     if (entry.len() > name.len() && entry[name.len()] as i32 == 61 && starts_with_name(entry, name)) {
-      value = slice_unchecked(entry, name.len() + 1, entry.len()) + "";
-      found = true;
+      return (slice_unchecked(entry, name.len() + 1, entry.len()) + "", true);
     }
-    i += 1;
   }
-  return (value, found);
+  return ("", false);
 }
 
 function starts_with_name(entry: string, name: string): boolean {
