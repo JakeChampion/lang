@@ -33,7 +33,8 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   `--path` selects the attribute path for files or standard input, and
   `--no-filters` hashes the original bytes. The `text`, `crlf`, and `eol` attributes and the repository’s
   `core.autocrlf` setting control line endings. Writes honor `core.safecrlf`.
-  Other clean conversions are pending. With `-w` it writes the object to the
+  `working-tree-encoding` accepts ASCII, ISO-8859-1, UTF-8, UTF-16 and UTF-32.
+  The wide encodings support either byte order and check Git’s BOM rules. Other clean conversions are pending. With `-w` it writes the object to the
   store. A commit, a tree and a tag get the checks of `git fsck`, with the
   messages of git, before the port prints or writes them. `--literally`
   takes an object of any form and any kind.

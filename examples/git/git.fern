@@ -11,6 +11,7 @@
 // The port reads loose objects and packfiles, and writes loose objects.
 import "std/array";
 import "./attr";
+import "./workencoding";
 import "./alternates";
 import "./batchformat";
 import "std/process";
@@ -283,7 +284,7 @@ function hash_args(argv: string[]): Result[HashArgs, i32] {
 // a tag has the form that fsck checks.
 function hash_one(a: HashArgs, repo: refs.Repo[], input: u8[], path: Option[string]): i32 {
   let body = input;
-  if (a.kind == "blob" && repo.len() > 0 && path.is_some() && (__memchr_bytes(input, b'$', 0) >= 0 || __memchr_bytes(input, 10u8, 0) >= 0)) {
+  if (a.kind == "blob" && repo.len() > 0 && path.is_some()) {
     let r = repo[0];
     let name = path.unwrap_or("");
     if (r.top != "" && name.starts_with(r.top + "/")) {
@@ -293,8 +294,26 @@ function hash_one(a: HashArgs, repo: refs.Repo[], input: u8[], path: Option[stri
       name = objects.part(name, 2, name.len());
     }
     let attrs = attr.load(r);
-    if (__memchr_bytes(input, 10u8, 0) >= 0) {
-      let (clean, change) = merge.clean_eol(a.eol, attrs, name, input, a.write);
+    let encoding = attr.value_of(attrs, name, "working-tree-encoding");
+    if (encoding == attr.SET) {
+      return fatal("true/false are no valid working-tree-encodings");
+    }
+    let lower = encoding.to_ascii_lower();
+    if (input.len() > 0 && encoding != "" && encoding != attr.UNSPECIFIED && encoding != attr.UNSET && lower != "utf-8" && lower != "utf8") {
+      match (workencoding.to_git(encoding, input, switch_text(path.unwrap_or("")))) {
+        Ok(converted) => {
+          body = converted;
+        },
+        Err(message) => {
+          if (a.write) {
+            return fatal(message);
+          }
+          eprint("error: " + message);
+        }
+      }
+    }
+    if (__memchr_bytes(body, 10u8, 0) >= 0) {
+      let (clean, change) = merge.clean_eol(a.eol, attrs, name, body, a.write);
       if (change != "") {
         let to = if (change == "LF") { "CRLF" } else { "LF" };
         let shown = switch_text(path.unwrap_or(""));
