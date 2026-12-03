@@ -33,14 +33,30 @@ def pack(value):
 
 def packet_bank(source):
     """Read the frozen packet and integer PCM bank used by container generators."""
-    pattern = r'Vector \{ name: "([^"]+)"[^\n]*?configuration: "([^"]+)"[^\n]*?packets: "([^"]+)"[^\n]*?pcm: "([^"]+)" \}'
+    pattern = (r'Vector \{ name: "([^"]+)", rate: (\d+), channels: (\d+), depth: (\d+), frames: (\d+), '
+               r'configuration: "([^"]+)", packets: "([^"]+)", pcm: "([^"]+)" \},')
     references = []
-    for name, config, bundle, pcm in re.findall(pattern, source):
+    names = set()
+    for line in source.splitlines():
+        if not line.lstrip().startswith('Vector {'):
+            continue
+        row = re.fullmatch(pattern, line.strip())
+        if row is None:
+            raise ValueError("invalid ALAC reference row")
+        name, rate, channels, depth, frames, config, bundle, pcm = row.groups()
+        if name in names:
+            raise ValueError(f"{name}: duplicate ALAC reference")
+        names.add(name)
         config, bundle, pcm = (zlib.decompress(base64.b64decode(field, validate=True))
                                for field in (config, bundle, pcm))
-        if len(config) != 24 or not 1 <= config[9] <= 8 or len(pcm) % (4 * config[9]):
-            raise ValueError(f"{name}: invalid configuration or incomplete PCM frame")
+        if (len(config) != 24 or not 1 <= config[9] <= 8 or int(channels) != config[9]
+                or int(depth) != config[5] or int(rate) != struct.unpack_from('>I', config, 20)[0]):
+            raise ValueError(f"{name}: ALAC reference format disagrees with configuration")
+        if int(frames) <= 0 or len(pcm) != int(frames) * config[9] * 4:
+            raise ValueError(f"{name}: ALAC reference frame count disagrees with PCM length")
         count, = struct.unpack_from('<I', bundle)
+        if count == 0:
+            raise ValueError(f"{name}: no ALAC packets for declared frames")
         at, packets = 4, []
         for _ in range(count):
             size, = struct.unpack_from('<I', bundle, at)
