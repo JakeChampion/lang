@@ -1048,7 +1048,7 @@ function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion
     let enc = attr.value_of(a, path, "working-tree-encoding");
     if (enc != attr.UNSPECIFIED && enc != attr.UNSET && enc != "") {
       let name = enc.to_ascii_lower();
-      if (name != "utf-8" && name != "utf8" && !workencoding.is_single_byte(name)) {
+      if (name != "utf-8" && name != "utf8" && !workencoding.can_renormalize(name)) {
         return Unsupported;
       }
     }
@@ -1308,10 +1308,10 @@ function with_crlf(bytes: u8[], how: i32): u8[] {
 
 function convert_encoding(st: State, path: string, encoding: string, bytes: u8[], checkout: boolean): (State, u8[]) {
   let name = encoding.to_ascii_lower();
-  if (!workencoding.is_single_byte(name)) {
+  if (!workencoding.can_renormalize(name)) {
     return (st, bytes);
   }
-  if let Some(out) = workencoding.single_byte_encoding(encoding, bytes, checkout) {
+  if let Some(out) = workencoding.renormalize(name, bytes, checkout) {
     return (st, out);
   }
   let direction = if (checkout) { "UTF-8 to " + encoding } else { encoding + " to UTF-8" };
