@@ -300,6 +300,7 @@ func ckLengthCases(t *testing.T, tr ckTree) []invocation {
 	add("length 512", "-l", "512", "-a", "blake2b", tr.a)
 	add("length 504", "-l", "504", "-a", "blake2b", tr.a)
 	add("length 0 is the default", "-l", "0", "-a", "blake2b", tr.a)
+	add("negative zero length", "--length=-00", "-a", "blake2b", tr.a)
 	add("length 0 on the crc", "-l", "0", tr.a)
 	add("length 0 on md5", "-l", "0", "-a", "md5", tr.a)
 	add("length glued", "-l8", "-a", "blake2b", tr.a)
