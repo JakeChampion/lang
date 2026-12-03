@@ -557,6 +557,45 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 					t.Fatalf("file listing %q, pipe listing %q, error %v", file, pipe, err)
 				}
 			})
+			t.Run("listing from positioned stdin", func(t *testing.T) {
+				const prefix = "ignored before stdin"
+				for _, size := range []int{16, 32768} {
+					var archive bytes.Buffer
+					w, err := gzip.NewWriterLevel(&archive, gzip.NoCompression)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if _, err := w.Write(make([]byte, size)); err != nil {
+						t.Fatal(err)
+					}
+					if err := w.Close(); err != nil {
+						t.Fatal(err)
+					}
+					path := filepath.Join(t.TempDir(), "input")
+					pigzWrite(t, path, append([]byte(prefix), archive.Bytes()...), 0o644)
+					in, err := os.Open(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer in.Close()
+					if _, err := in.Seek(int64(len(prefix)), io.SeekStart); err != nil {
+						t.Fatal(err)
+					}
+					cmd := port("-l")
+					cmd.Stdin = in
+					out, err := cmd.CombinedOutput()
+					// The gzip writer emits a ten-byte header and an eight-byte trailer.
+					want := archive.Len() - 18
+					if archive.Len() >= 32768 {
+						want += len(prefix)
+					}
+					_, row, _ := strings.Cut(string(out), "\n")
+					fields := strings.Fields(row)
+					if err != nil || len(fields) != 4 || fields[0] != strconv.Itoa(want) || fields[1] != strconv.Itoa(size) {
+						t.Fatalf("payload %d: got %q, %v; want compressed size %d", size, out, err, want)
+					}
+				}
+			})
 			t.Run("overwrite prompt", func(t *testing.T) {
 				dir := t.TempDir()
 				pigzWrite(t, filepath.Join(dir, "a"), []byte("input"), 0o644)
