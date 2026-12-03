@@ -334,6 +334,9 @@ func envCases(t *testing.T) []invocation {
 	if runtime.GOOS == "linux" {
 		add(invocation{name: "PATH skips a full search buffer before a usable directory", args: []string{"PATH=" + strings.Repeat("a", 4096) + ":/bin", "echo", "found"}})
 		add(invocation{name: "shorter overlong PATH entry reports the lookup error", args: []string{"PATH=" + strings.Repeat("a", 4095) + ":/bin", "echo", "found"}})
+		add(invocation{name: "oversized final PATH entry preserves missing command status", args: []string{"PATH=/no/such/dir9090:" + strings.Repeat("a", 4096), "absent"}})
+		add(invocation{name: "oversized final PATH entry preserves non-directory diagnostic", args: []string{"PATH=/dev/null:" + strings.Repeat("a", 4096), "absent"}})
+		add(invocation{name: "oversized final PATH entry preserves permission denial", args: []string{"PATH=" + execTree + ":" + strings.Repeat("a", 4096), "echo"}})
 		add(invocation{name: "oversized PATH entry before an empty entry", dir: execTree, args: []string{"PATH=" + strings.Repeat("a", 4096) + ":", "showargs", "found"}})
 	}
 	add(invocation{name: "PATH skips a directory named like the command", args: []string{"PATH=" + execTree + ":/bin", "echo", "found"}})

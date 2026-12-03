@@ -2168,13 +2168,17 @@ pub function exec_command(cmd: string, argv: string[], envp: string[]): i32 {
     path = if (target_os() == "darwin") { "/usr/bin:/bin" } else { "/bin:/usr/bin" };
   }
   let denied = false;
-  let err = errno.ENOENT;
+  // If every entry exceeds PATH_MAX, no exec attempt supplies an errno.
+  let err = errno.ENAMETOOLONG;
   let start = 0;
   let j = 0;
   while (j <= path.len()) {
     if (j == path.len() || path[j] == b':') {
       // Linux execvp skips a PATH entry that fills its PATH_MAX search buffer.
-      if (target_os() == "linux" && j - start >= 4096 && j < path.len()) {
+      if (target_os() == "linux" && j - start >= 4096) {
+        if (j == path.len()) {
+          break;
+        }
         start = j + 1;
         j = start;
         continue;
