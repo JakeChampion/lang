@@ -1750,11 +1750,10 @@ function push_block(p: Printer, re: matcher.Matcher, h: usize, name: string, s: 
 }
 
 // The parts of the spans from `lo` to `hi`, relative to `lo`.
-function clipped(spans: i32[], lo: i32, hi: i32): i32[] {
+function clipped(spans: i32[], k: i32, lo: i32, hi: i32): i32[] {
   let out: i32[] = [];
-  let k = 0;
-  while (k < spans.len()) {
-    if (spans[k + 1] > lo && spans[k] < hi || spans[k] == lo) {
+  while (k < spans.len() && (spans[k] < hi || spans[k] == lo)) {
+    if (spans[k + 1] > lo || spans[k] == lo) {
       out = out.append((if (spans[k] > lo) { spans[k] } else { lo }) - lo).append((if (spans[k + 1] < hi) { spans[k + 1] } else { hi }) - lo);
     }
     k += 2;
@@ -1809,13 +1808,18 @@ function push_block_text(p0: Printer, h: usize, name: string, s: Scan, lo: i32, 
   let p = Printer { ...p0, multiline: false };
   let start = 0;
   let n = ln;
+  let span = 0;
   let term = if (p.term == 0) { "\x00" } else { "\n" };
   while (start < m.text.len() || start == 0) {
     let nl = __memchr(m.text, p.term, start);
     let end = if (nl < 0) { m.text.len() } else { nl };
     let stop = cr_stop(p, m.text, start, end);
+    // A match crossing this row boundary is still visible on the next row.
+    while (span < m.spans.len() && m.spans[span + 1] <= start && m.spans[span] < start) {
+      span += 2;
+    }
     push_prefix(p, h, name, n, col, lo + start, ":");
-    let exceeded = push_marked_line(p, h, Marked { text: slice_unchecked(m.text, start, stop).to_owned(), spans: clipped(m.spans, start, stop) }, true, finds(p), if (nl < 0) { 0 } else { end + 1 - stop });
+    let exceeded = push_marked_line(p, h, Marked { text: slice_unchecked(m.text, start, stop).to_owned(), spans: clipped(m.spans, span, start, stop) }, true, finds(p), if (nl < 0) { 0 } else { end + 1 - stop });
     buf_push(h, if (exceeded || nl < 0 || stop < end || aware(p)) { p.eol } else { term });
     start = end + 1;
     n += 1;
