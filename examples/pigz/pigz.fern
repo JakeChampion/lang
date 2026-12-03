@@ -1155,10 +1155,10 @@ function overwrite(r: Run, outf: string): boolean {
   let accept = false;
   while (true) {
     let Ok(bytes) = reader.read_chunk_bytes(1) else {
-      return accept;
+      break;
     };
     if (bytes.len() == 0 || bytes[0] == b'\n' || bytes[0] == b'\r') {
-      return accept;
+      break;
     }
     if (first && bytes[0] != b' ' && bytes[0] != b'\t') {
       accept = bytes[0] == b'y' || bytes[0] == b'Y';
