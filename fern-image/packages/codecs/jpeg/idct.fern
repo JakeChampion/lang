@@ -116,11 +116,15 @@ pub function samples(values: [f64], cancelled: () => boolean): Result[u8[], Idct
     if (i % 8 == 0 && cancelled()) {
       return Err(IdctError.Cancelled);
     }
-    if (!values[i].is_finite()) {
+    let value = values[i];
+    if (!value.is_finite()) {
       return Err(IdctError.NonFinite);
     }
-    let shifted = values[i] + 128.0;
-    let sample = if (shifted <= 0.0) { 0 } else if (shifted >= 255.0) { 255 } else { (shifted + 0.5).floor() as i32 };
+    // Compare before the level shift, which can round a neighbor onto the tie.
+    let sample = if (value < -127.5) { 0 } else if (value >= 126.5) { 255 } else {
+      let lower = value.floor();
+      lower as i32 + (if (value < lower + 0.5) { 128 } else { 129 })
+    };
     output = output.with(i, sample as u8);
   }
   if (cancelled()) {
