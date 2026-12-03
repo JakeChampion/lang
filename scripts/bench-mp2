@@ -12,7 +12,7 @@ import statistics
 import struct
 import subprocess
 
-from mp3_bench_metrics import timed_metrics
+from mp3_bench_metrics import pin_cpu, timed_metrics
 
 ROOT = Path(__file__).resolve().parent.parent
 HEADERS = {
@@ -47,6 +47,7 @@ def main():
     parser.add_argument('--baseline-workspace', action='store_true')
     parser.add_argument('--compare-workspace', action='store_true',
                         help='compare reusable and per-frame scratch in the same standard library')
+    parser.add_argument('--cpu', type=int, help='logical CPU for all workers (default: first allowed CPU)')
     args = parser.parse_args()
     if args.compare_workspace:
         if args.baseline_stdlib or args.baseline_workspace:
@@ -59,6 +60,10 @@ def main():
         parser.error('positive rounds and at least three trials are required')
     if platform.system() != 'Linux':
         parser.error('RSS metrics use Linux /proc')
+    try:
+        allowed, cpu = pin_cpu(args.cpu)
+    except ValueError as error:
+        parser.error(str(error))
     target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux'}[platform.machine()]
     work = args.output.resolve()
     work.mkdir(parents=True, exist_ok=True)
@@ -185,7 +190,8 @@ def main():
                            if c['input'] == kind and c['mode'] == 'frames' and c['name'] in ('fern', 'baseline')}
             if allocations['fern'] >= allocations['baseline']:
                 raise ValueError(f'{kind}: workspace did not reduce allocations: {allocations}')
-    report = {'machine': platform.platform(), 'target': target, 'build_flags': build_flags,
+    report = {'allowed_affinity': allowed, 'pinned_cpu': cpu,
+              'machine': platform.platform(), 'target': target, 'build_flags': build_flags,
               'cpu': Path('/proc/cpuinfo').read_text().splitlines()[4],
               'compiler_sha256': sha(args.compiler), 'stdlib_sha256': tree_hash(ROOT / 'internal/stdlib'),
               'reference_revision': vectors.REVISION, 'headers': HEADERS,

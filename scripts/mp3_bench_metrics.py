@@ -1,4 +1,14 @@
-"""Expected timed measurements for the matched MP3 decode drivers."""
+"""Shared measurement controls for the matched MPEG decode benchmarks."""
+import os
+
+
+def pin_cpu(requested):
+    allowed = sorted(os.sched_getaffinity(0))
+    cpu = allowed[0] if requested is None else requested
+    if cpu not in allowed:
+        raise ValueError(f'CPU {cpu} is outside the allowed affinity {allowed}')
+    os.sched_setaffinity(0, {cpu})
+    return allowed, cpu
 
 
 def timed_metrics(raw, frame_samples, mode, timing, rounds):
