@@ -22,7 +22,7 @@ import "./store";
 // end, or "". `top` is the top of the worktree, or "" for a bare
 // repository that `GIT_DIR` names. `algo` is the hash of the names of the objects.
 // `packed` holds the refs of the file `packed-refs`.
-pub struct Repo { index: Cell[Option[dircache.Index]], version: i64, abbrev: Result[i32, string], warn_ambiguous: Result[boolean, string], dir: string, common: string, object_dir: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
+pub struct Repo { ignore_case: boolean, index: Cell[Option[dircache.Index]], version: i64, abbrev: Result[i32, string], warn_ambiguous: Result[boolean, string], dir: string, common: string, object_dir: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
 
 // Git can use an explicit worktree, the discovered checkout, or no worktree.
 pub function (r: Repo) worktree(): Result[string, string] {
@@ -84,7 +84,7 @@ pub function (r: Repo) store(): store.Store {
     None => r.common + "/shallow",
   };
   let multi = r.config.flag("core.multipackindex", true);
-  let s = store.with_alternates(store.open(r.objects(), r.width, multi, path), multi);
+  let s = store.with_alternates(store.open(r.objects(), r.width, multi, path), multi, r.ignore_case);
   return store.Store { ...s, abbrev: r.abbrev.unwrap_or(0) };
 }
 
@@ -265,7 +265,8 @@ function repo_at(dir: string, prefix: string, shown: string, top: string): Resul
   let version = cfg.repository_version()?;
   let width = objects.width_of(cfg.get("extensions.objectformat").unwrap_or(""));
   let unread: Option[dircache.Index] = None;
-  return Ok(Repo { index: cell_new(unread), object_dir: common + "/objects", version: version, abbrev: cfg.abbrev(width), warn_ambiguous: cfg.warn_ambiguous_refs(), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
+  let ignore_case = cfg.ignore_case()?;
+  return Ok(Repo { ignore_case: ignore_case, index: cell_new(unread), object_dir: common + "/objects", version: version, abbrev: cfg.abbrev(width), warn_ambiguous: cfg.warn_ambiguous_refs(), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
 }
 
 // The primary repository honors the object directory override. Git resolves

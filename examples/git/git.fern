@@ -916,7 +916,7 @@ function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, uno
   for p in format.pieces {
     reads_info = reads_info || p.atom && (p.text == "objecttype" || p.text == "objectsize");
   }
-  for dir in alternates.directories(r.objects()) {
+  for dir in alternates.directories(r.objects(), r.ignore_case) {
     let s = store.open(dir, r.width, r.config.flag("core.multipackindex", true), "");
     let i = stores.len();
     stores = stores.append(s);

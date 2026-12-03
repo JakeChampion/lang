@@ -227,6 +227,21 @@ pub function (e: Entry) maybe_bool(): i32 {
   };
 }
 
+// Git validates every core.ignoreCase assignment as it reads the config.
+pub function (c: Config) ignore_case(): Result[boolean, string] {
+  let ignore = false;
+  for e in c.entries {
+    if (e.name == "core.ignorecase") {
+      let value = e.maybe_bool();
+      if (value < 0) {
+        return Err("fatal: bad boolean config value '" + e.value + "' for 'core.ignorecase'");
+      }
+      ignore = value != 0;
+    }
+  }
+  return Ok(ignore);
+}
+
 // The settings lookup for warnAmbiguousRefs uses the last entry.
 pub function (c: Config) warn_ambiguous_refs(): Result[boolean, string] {
   let i = c.entries.len();

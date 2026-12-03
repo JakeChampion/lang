@@ -30,7 +30,7 @@ const LARGE_PACK: i64 = 1073741824;
 // `trees` holds the trees that the store read last, with their entries.
 // `held` holds the objects that a command makes and does not write. Each
 // copy of a store shares them.
-struct Alternates { multi: boolean, paths: Cell[Option[string[]]] }
+struct Alternates { multi: boolean, ignore_case: boolean, paths: Cell[Option[string[]]] }
 
 pub struct Store { others: Store[], alternates: Option[Alternates], abbrev: i32, objects: string, width: i32, packs: Packed[], shallow_path: string, shallow: Cell[Option[Shallow]], loose: string[], listed: boolean, hot: i32, multi: midx.Midx[], multi_packs: i32[], trees: Cell[Trees], held: Cell[Map[string, objects.Object]] }
 
@@ -186,9 +186,9 @@ pub function open(dir: string, a: i32, multi: boolean, shallow_path: string): St
 
 // A repository consults its alternates lazily. Single databases opened by
 // the all-objects walker already have an explicit traversal order.
-pub function with_alternates(s: Store, multi: boolean): Store {
+pub function with_alternates(s: Store, multi: boolean, ignore_case: boolean): Store {
   let empty: Option[string[]] = None;
-  return Store { ...s, alternates: Some(Alternates { multi: multi, paths: cell_new(empty) }) };
+  return Store { ...s, alternates: Some(Alternates { multi: multi, ignore_case: ignore_case, paths: cell_new(empty) }) };
 }
 
 function other_stores(s: Store): Store[] {
@@ -201,7 +201,7 @@ function other_stores(s: Store): Store[] {
   let dirs = match (a.paths.get()) {
     Some(paths) => paths,
     None => {
-      let paths = alternates.directories(s.objects);
+      let paths = alternates.directories(s.objects, a.ignore_case);
       a.paths.set(Some(paths));
       paths
     },
