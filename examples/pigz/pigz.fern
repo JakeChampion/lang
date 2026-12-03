@@ -872,11 +872,11 @@ function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: 
       total = gz.crc_combine(total, m.check, m.ulen, m.form == 1);
     }
   }
+  if (show_total) {
+    gz.append_total(rows, r.o, total, clen, ulen);
+  }
   let l = gz.Listing { first: first, text: buf_take_bytes(rows) };
   buf_free(rows);
-  if (show_total) {
-    l = gz.show_total(l, r.o, total, clen, ulen);
-  }
   return print_listing(Run { ...r, listing: l });
 }
 
