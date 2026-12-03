@@ -1,5 +1,6 @@
 import "std/string";
 import "std/u64";
+import "std/i64";
 import "std/errno";
 import "../coreutils/lib/gnu";
 import "../coreutils/lib/libc_ctype";
@@ -445,25 +446,31 @@ function delimited_item(own inp: Input, delim: i32, cap: i64): (Item, Input) {
   // bytes therefore never terminate an argument on targets with signed char.
   let separator = if (delim >= 128 && (target_arch() == "x86-64" || target_os() == "darwin")) { delim - 256 } else { delim };
   let h = buf_new(64);
-  let got = false;
   loop {
-    let (c, i2) = next_byte(inp);
-    inp = i2;
-    if (c < 0) {
+    if (inp.pos == inp.buf.len()) {
+      inp = read_more(inp);
+      if (inp.eof) {
+        let text = take(h);
+        buf_free(h);
+        let got = text.len() > 0;
+        return (Item { text: text, has: got, line_end: got, end: true, error: "" }, inp);
+      }
+    }
+    let at = if (separator < 0) { -1 } else { __memchr_bytes(inp.buf, separator, inp.pos) };
+    let end = if (at < 0) { inp.buf.len() } else { at };
+    let room = (cap - buf_len(h) as i64).max(1i64);
+    if ((end - inp.pos) as i64 >= room) {
+      let stop = inp.pos + room as i32;
+      buf_push_bytes_range(h, inp.buf, inp.pos, stop);
+      return (long_item(h), Input { ...inp, pos: stop });
+    }
+    buf_push_bytes_range(h, inp.buf, inp.pos, end);
+    if (at >= 0) {
       let text = take(h);
       buf_free(h);
-      return (Item { text: text, has: got, line_end: got, end: true, error: "" }, inp);
+      return (Item { text: text, has: true, line_end: true, end: false, error: "" }, Input { ...inp, pos: at + 1 });
     }
-    got = true;
-    if (c == separator) {
-      let text2 = take(h);
-      buf_free(h);
-      return (Item { text: text2, has: true, line_end: true, end: false, error: "" }, inp);
-    }
-    buf_push_byte(h, c);
-    if (buf_len(h) as i64 >= cap) {
-      return (long_item(h), inp);
-    }
+    inp = Input { ...inp, pos: end };
   }
   return (Item { text: "", has: false, line_end: false, end: true, error: "" }, inp);
 }
