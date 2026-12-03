@@ -166,8 +166,9 @@ function compressed_element(input: [u8], info: config.Info, paired: boolean, fie
   let shift = fields.shift;
   let Work { first, second, first_taps, second_taps } = work;
   let depth = info.format.bits_per_sample - shift + (if (paired) { 1 } else { 0 });
-  let (p4, mid_shift) = bits.read(input, at, 8)?;
-  let (p5, weight) = bits.signed(input, p4, 8)?;
+  let (p5, mixing) = bits.read(input, at, 16)?;
+  let mid_shift = mixing >> 8u32;
+  let weight = (mixing << 24u32) as i32 >> 24;
   if (!paired && (mid_shift != 0u32 || weight != 0) || weight != 0 && mid_shift > 31u32) {
     return Err(pcm.Header);
   }
