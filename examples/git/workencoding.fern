@@ -1,4 +1,5 @@
 // Native character conversions for worktree attributes.
+import "core/map";
 import "std/utf8";
 import "std/encoding" as charset;
 import "std/string";
@@ -19,43 +20,60 @@ function latin1_encoding(name: string): boolean {
 }
 
 pub function is_single_byte(name: string): boolean {
-  return ascii_encoding(name) || latin1_encoding(name);
+  return ascii_encoding(name) || latin1_encoding(name) || table_page(name) != "";
 }
 
-// Convert between UTF-8 and an ASCII or Latin-1 worktree encoding.
-// An unsupported encoding or an unrepresentable value gives None.
+// A supported single-byte encoding always preserves ASCII bytes.
 pub function single_byte_encoding(encoding: string, bytes: u8[], checkout: boolean): Option[u8[]] {
   let name = encoding.to_ascii_lower();
   let latin1 = latin1_encoding(name);
-  if (!latin1 && !ascii_encoding(name)) {
+  let page = table_page(name);
+  if (page == "" && !latin1 && !ascii_encoding(name)) {
     return None;
   }
   if (!bytes.any((b: u8): boolean => b >= 128u8)) {
     return Some(bytes);
   }
-  if (latin1) {
-    let out: u8[] = [];
-    let i = 0;
-    while (i < bytes.len()) {
-      let b = bytes[i];
-      if (b < 128u8) {
-        out = out.append(b);
-      } else if (!checkout) {
-        out = out.append(192u8 | b >> 6).append(128u8 | b & 63u8);
-      } else {
-        if (b != 194u8 && b != 195u8 || i + 1 >= bytes.len() || (bytes[i + 1] & 192u8) != 128u8) {
-          break;
-        }
-        i += 1;
-        out = out.append((b & 3u8) << 6 | bytes[i] & 63u8);
-      }
-      i += 1;
+  let table: i32[] = [];
+  if (page != "") {
+    table = high_bytes(page);
+  }
+  if (checkout) {
+    return to_worktree(bytes, table, latin1);
+  }
+  let chars: char[] = [];
+  for b in bytes {
+    let cp = if (b < 128u8 || latin1) { b as i32 } else if (table.len() != 0) { table[b as i32 - 128] } else { -1 };
+    if (cp < 0) {
+      return None;
     }
-    if (i == bytes.len()) {
-      return Some(out);
+    chars = chars.append(cp as char);
+  }
+  return Some(utf8.encode_all(chars).bytes());
+}
+
+function to_worktree(bytes: u8[], table: i32[], latin1: boolean): Option[u8[]] {
+  let Ok(text) = utf8.from_bytes(bytes) else { return None; };
+  let reverse: Map[i32, u8] = Map {};
+  for i in 0..table.len() {
+    if (table[i] >= 0) {
+      reverse = reverse.insert(table[i], (i + 128) as u8);
     }
   }
-  return None;
+  let out: u8[] = [];
+  let at = 0;
+  while (at < text.len()) {
+    let Some((cp, width)) = utf8.decode_at(text, at) else { return None; };
+    at += width;
+    if (cp < 128 || latin1 && cp < 256) {
+      out = out.append(cp as u8);
+    } else if (cp < 0xe0000 || cp > 0xe007f) {
+      // Linux iconv silently discards Unicode tag characters.
+      let Some(b) = reverse.get(cp) else { return None; };
+      out = out.append(b);
+    }
+  }
+  return Some(out);
 }
 
 // Read a complete UTF-16 or UTF-32 code unit in the selected byte order.
@@ -131,11 +149,8 @@ function table_page(name: string): string {
   };
 }
 
-function from_table(page: string, bytes: u8[]): Option[u8[]] {
-  if (!bytes.any((b: u8): boolean => b >= 128u8)) {
-    return Some(bytes);
-  }
-  let windows = page.starts_with("windows-");
+// Scalar values for bytes 0x80..0xff, with -1 for undefined entries.
+function high_bytes(page: string): i32[] {
   // These ISO pages share their upper 96 entries with the Windows tables.
   // Their C1 bytes represent control characters directly.
   let key = match (page) {
@@ -144,7 +159,6 @@ function from_table(page: string, bytes: u8[]): Option[u8[]] {
     "iso-8859-11" => "windows-874",
     _ => page,
   };
-  let direct = if (page == "iso-8859-9" || page == "iso-8859-11") { 160u8 } else { 128u8 };
   let table = charset.decoder(key).table;
   // Match the Linux iconv mappings used by Git for Macintosh encodings.
   if (page == "macintosh") {
@@ -158,16 +172,19 @@ function from_table(page: string, bytes: u8[]): Option[u8[]] {
     // iconv keeps these two box-drawing characters in KOI8-U.
     table = table.with(0xae - 128, 0x255d).with(0xbe - 128, 0x256c);
   }
-  let chars: char[] = [];
-  for b in bytes {
-    let cp = if (b < direct) { b as i32 } else { table[b as i32 - 128] };
-    // The web decoder preserves unmapped C1 bytes. Git rejects them.
-    if (cp < 0 || windows && cp >= 128 && cp <= 159) {
-      return None;
+  if (page == "iso-8859-9" || page == "iso-8859-11") {
+    for i in 0..32 {
+      table = table.with(i, i + 128);
     }
-    chars = chars.append(cp as char);
+  } else if (page.starts_with("windows-")) {
+    // The web decoder preserves unmapped C1 bytes. Git rejects them.
+    for i in 0..32 {
+      if (table[i] >= 128 && table[i] <= 159) {
+        table = table.with(i, -1);
+      }
+    }
   }
-  return Some(utf8.encode_all(chars).bytes());
+  return table;
 }
 
 pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], string] {
@@ -189,8 +206,7 @@ pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], s
         None => Err(failed),
       };
     }
-    let page = table_page(name);
-    let converted = if (page == "") { single_byte_encoding(encoding, bytes, false) } else { from_table(page, bytes) };
+    let converted = single_byte_encoding(name, bytes, false);
     return match (converted) { Some(out) => Ok(out), None => Err(failed) };
   }
   let tail = objects.part(encoding, if (name.starts_with("utf-")) { 4 } else { 3 }, name.len());
