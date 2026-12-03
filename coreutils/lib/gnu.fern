@@ -2140,14 +2140,8 @@ pub function resolve_command(cmd: string, envp: string[]): Exec {
     return Exec { path: cmd, errno: 0 };
   }
   let (path, found) = env_value(envp, "PATH");
-  if (found) {
-    if (path.len() == 0) {
-      return Exec { path: "", errno: 2 };
-    }
-  } else if (target_os() == "darwin") {
-    path = "/usr/bin:/bin";
-  } else {
-    path = "/bin:/usr/bin";
+  if (!found) {
+    path = if (target_os() == "darwin") { "/usr/bin:/bin" } else { "/bin:/usr/bin" };
   }
   let best = 2;
   let start = 0;
@@ -2155,10 +2149,12 @@ pub function resolve_command(cmd: string, envp: string[]): Exec {
   while (j <= path.len()) {
     if (j == path.len() || path[j] == b':') {
       let dir = slice_unchecked(path, start, j) + "";
-      if (dir.len() == 0) {
-        dir = ".";
+      let cand = cmd;
+      if (dir.len() > 0) {
+        cand = dir + "/" + cmd;
+      } else if (target_os() == "darwin") {
+        cand = "./" + cmd;
       }
-      let cand = dir + "/" + cmd;
       match (access(cand, 1)) {
         Ok(_) => {
           return Exec { path: cand, errno: 0 };
@@ -2195,18 +2191,12 @@ pub function exec_command(cmd: string, argv: string[], envp: string[]): i32 {
 }
 
 pub function env_value(envp: string[], name: string): (string, boolean) {
-  let value = "";
-  let found = false;
-  let i = 0;
-  while (i < envp.len()) {
-    let entry = envp[i];
+  for entry in envp {
     if (entry.len() > name.len() && entry[name.len()] as i32 == 61 && starts_with_name(entry, name)) {
-      value = slice_unchecked(entry, name.len() + 1, entry.len()) + "";
-      found = true;
+      return (slice_unchecked(entry, name.len() + 1, entry.len()) + "", true);
     }
-    i += 1;
   }
-  return (value, found);
+  return ("", false);
 }
 
 function starts_with_name(entry: string, name: string): boolean {

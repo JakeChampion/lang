@@ -173,6 +173,8 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "assignment preserves a bare entry with the same spelling", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "noequals"), "bare-entry=value"}})
 	add(invocation{name: "unset preserves a bare entry", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "noequals"), "-u", "bare-entry"}})
 	add(invocation{name: "env0 traced", args: []string{"-v", "-i", "--env0-from", filepath.Join(env0Tree, "noequals")}})
+	add(invocation{name: "command lookup uses first raw PATH", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "path-dupes"), "echo", "found"}})
+	add(invocation{name: "command lookup sees replaced first raw PATH", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "path-dupes"), "PATH=/bin", "echo", "found"}})
 	add(invocation{name: "env0 with a command", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "two"), "/bin/echo", "ran"}})
 
 	add(invocation{name: "one assignment", args: []string{"FOO=bar"}})
@@ -325,6 +327,9 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "permission error on a command containing space", dir: execTree, args: []string{"./denied file"}})
 	add(invocation{name: "a script with no shebang runs under the shell", dir: execTree, args: []string{"./noshebang"}})
 	add(invocation{name: "the shell sees the resolved path and the caller's arguments", dir: execTree, args: []string{"./showargs", "a", "b"}})
+	add(invocation{name: "empty PATH finds command in current directory", dir: execTree, args: []string{"PATH=", "showargs", "alpha"}})
+	add(invocation{name: "empty PATH component preserves script name", dir: execTree, args: []string{"PATH=/no/such/dir9090:", "showargs", "beta"}})
+	add(invocation{name: "explicit dot PATH component preserves script name", dir: execTree, args: []string{"PATH=.", "showargs", "gamma"}})
 	add(invocation{name: "the shell retry also applies to a name found on PATH", dir: execTree, args: []string{"showargs"}, env: []string{"PATH=" + execTree}})
 	add(invocation{name: "an empty executable file is a no-op under the shell", dir: execTree, args: []string{"./empty"}})
 	add(invocation{name: "a garbage ELF reaches the shell, which reports it", dir: execTree, args: []string{"./badelf"}})
@@ -344,6 +349,7 @@ func env0Files(t *testing.T) string {
 	}
 	write("two", "E0A=1\x00E0B=2\x00")
 	write("overrides", "LANG=from-file\x00")
+	write("path-dupes", "PATH=/usr/bin:/bin\x00PATH=/no/such/dir9090\x00")
 	write("dupes", "E0A=first\x00E0A=second\x00")
 	write("noequals", "E0A=1\x00bare-entry\x00")
 	write("empty", "")
