@@ -281,27 +281,9 @@ function print_user(c: Ctx, e: utmp.Entry): string {
   }
   let comment = "";
   if (e.host.len() > 0) {
-    comment = "(" + host_text(c.m, e.host) + ")";
+    comment = "(" + resolv.login_host(e.host, c.m.lookup) + ")";
   }
   return row(c.m, e.user, state, e.line, c.m.times.stamp(c.z, e.sec), idle_string(c.now, last, c.boot), e.pid.to_string(), comment, "");
-}
-
-function host_text(m: Mode, host: string): string {
-  let name = host;
-  let display = "";
-  if let Some(colon) = host.index_of(":") {
-    name = slice_unchecked(host, 0, colon) + "";
-    display = ":" + slice_unchecked(host, colon + 1, host.len());
-  }
-  if (m.lookup && name.len() > 0) {
-    match (resolv.canon_host(name)) {
-      Some(canon) => {
-        name = canon;
-      },
-      None => {}
-    }
-  }
-  return name + display;
 }
 
 function print_boottime(c: Ctx, e: utmp.Entry): string {
