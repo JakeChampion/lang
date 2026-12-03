@@ -347,7 +347,7 @@ function next_hit(p: Printer, re: matcher.Matcher, line: string, from: i32, last
 }
 
 @inline
-function count_matches(re: matcher.Matcher, line: string, limit: i32 = 2147483647): i32 {
+function count_matches(re: matcher.Matcher, line: string, limit: i32): i32 {
   let count = 0;
   let at = 0;
   let last = -1;
@@ -1205,7 +1205,7 @@ function count_line(re: matcher.Matcher, s: Scan, start: i32, end: i32, n: Count
   if (!all) {
     return Counted { ...n, n: n.n + (if (by_match) { 0 } else { 1 }), lines: n.lines + 1 };
   }
-  let k = count_matches(re, line);
+  let k = count_matches(re, line, s.text.len() - start);
   return Counted { ...n, n: n.n + (if (by_match) { k } else { 1 }), lines: n.lines + 1, matches: n.matches + k };
 }
 
