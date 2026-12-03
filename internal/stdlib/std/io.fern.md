@@ -206,7 +206,7 @@ pub function read_input(path: string): Result[string, IoError] {
 
 ### `6a pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError]`
 
-A read of a pipe or a socket can return fewer bytes than it asks for. Such a read allocates all of the request and then copies what it got. Use the first short read to size subsequent requests. When tiny requests fill, grow them up to 4096 bytes so that a short prefix does not force one read per byte for the rest of the input. The parts go into one buffer of `n` bytes.
+A read of a pipe or a socket can return fewer bytes than it asks for. Such a read allocates all of the request and then copies what it got. Use the first short read to size subsequent requests. When tiny requests fill, grow them up to 4096 bytes so that a short prefix does not force one read per byte for the rest of the input. Allocate the buffer of `n` bytes when a second read contributes data.
 
 ```fern
 <<6a pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError]>>=
@@ -221,11 +221,14 @@ pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError] {
     return Ok(first);
   }
   let part = got;
-  let out = __bytes_into(__alloc_u8(n), 0, first, 0, got);
+  let out = first;
   while (got < n) {
     let chunk = r.read_chunk_bytes(if (n - got < part) { n - got } else { part })?;
     if (chunk.len() == 0) {
       return Ok(out.truncate(got));
+    }
+    if (out.len() < n) {
+      out = __bytes_into(__alloc_u8(n), 0, out, 0, got);
     }
     out = __bytes_into(out, got, chunk, 0, chunk.len());
     got += chunk.len();
