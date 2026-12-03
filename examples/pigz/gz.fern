@@ -1858,7 +1858,6 @@ pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]],
 // Append one visible row directly to the caller's output buffer.
 // fern-lint: allow cyclomatic-complexity
 pub function append_info(row: usize, first: boolean, o: Options, path: string, name: Option[u8[]], stamp: i64, now: i64, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: boolean, comment: Option[u8[]]): void {
-  let tag = tag_of(o, path, name, cont);
   let lines = "";
   if (first) {
     if (o.verbosity > 1) {
@@ -1878,7 +1877,7 @@ pub function append_info(row: usize, first: boolean, o: Options, path: string, n
   let middle = if (unknown) { "?  unk    " } else { " " + percent(len, clen) + "  " };
   buf_push(row, sizes);
   buf_push(row, middle);
-  buf_push_bytes_range(row, tag, 0, tag.len());
+  append_tag(row, o, path, name, cont);
   buf_push(row, "\n");
   if (o.verbosity > 1) {
     if let Some(c) = comment {
@@ -1895,35 +1894,33 @@ function length_text(v: i64): string {
 
 // The name in a listing: the name in the header, or the name of the input
 // without its suffix, cut to 48 bytes, or to 16 with -v.
-function tag_of(o: Options, path: string, name: Option[u8[]], cont: boolean): u8[] {
+function append_tag(row: usize, o: Options, path: string, name: Option[u8[]], cont: boolean): void {
+  if (cont) {
+    buf_push(row, "<...>");
+    return;
+  }
   let max = if (o.verbosity > 1) { 16 } else { 48 };
-  let tag = "<...>".bytes();
-  if (!cont) {
-    match (name) {
-      Some(n) => {
-        tag = first_bytes(n, max + 1);
-      },
-      None => {
-        let n = path.len() - compressed_suffix(path);
-        tag = first_bytes(path.bytes(), n);
-        if (path.drop(n) == ".tgz") {
-          tag = tag.concat(".tar".bytes());
-        }
-        tag = first_bytes(tag, max + 1);
-      }
+  if let Some(saved) = name {
+    if (saved.len() > max) {
+      buf_push_bytes_range(row, saved, 0, max - 3);
+      buf_push(row, "...");
+    } else {
+      buf_push_bytes_range(row, saved, 0, saved.len());
+    }
+    return;
+  }
+  let suffix = compressed_suffix(path);
+  let n = path.len() - suffix;
+  let tar = suffix == 4 && path.ends_with(".tgz");
+  if (n > max || tar && n > max - 4) {
+    buf_push_range(row, path, 0, max - 3);
+    buf_push(row, "...");
+  } else {
+    buf_push_range(row, path, 0, n);
+    if (tar) {
+      buf_push(row, ".tar");
     }
   }
-  if (tag.len() > max) {
-    return array.slice(tag, 0, max - 3).concat("...".bytes());
-  }
-  return tag;
-}
-
-function first_bytes(bytes: u8[], n: i32): u8[] {
-  if (bytes.len() > n) {
-    return array.slice(bytes, 0, n);
-  }
-  return bytes;
 }
 
 // The time in a listing: the month, the day and the time, or the year for
