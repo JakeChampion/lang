@@ -88,6 +88,7 @@ func xargsInputCases() []invocation {
 		xc("a\x00b", `-0 -L 1 echo`),
 		xc("a\x00b\x00", `-0 -I X echo [X]`),
 		xc("a:b:c", `-d : echo`),
+		xc("a:"+strings.Repeat("x", 65536)+":\xff:", `-d : echo`),
 		xc("a:b:c", `-d '\n' echo`),
 		xc("a\nb\n", `-d '\n' -n 1 echo`),
 		xc("a\tb", `-d '\t' echo`),
