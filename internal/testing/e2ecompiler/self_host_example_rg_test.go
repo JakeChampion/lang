@@ -495,6 +495,9 @@ func rgLateCases() []rgCase {
 		"-E gb18030 --passthru x gbk.txt", "-E big5 --passthru x big5.txt", "-E koi8-r -o \\w+ koi8.txt",
 		"-E iso-2022-jp --passthru x iso2022.txt", "-E csiso2022kr foo a.txt", "-E auto foo a.txt", "-E NONE foo a.txt",
 		"-E x-user-defined --passthru x latin.txt", "-E windows-1251 --passthru x latin.txt", "-E iso-8859-8-i --passthru x latin.txt",
+		// Preprocessor glob errors precede early exits but follow file type and ordinary glob errors.
+		"--pre-glob [ foo a.txt", "--pre ./pre.sh --pre-glob [ foo a.txt", "--pre-glob [ -m0 foo a.txt",
+		"--pre-glob [ --files", "--pre-glob [ --type-list", "--pre-glob [ -g { foo a.txt", "--pre-glob [ -t nosuchtype foo a.txt",
 		// The preprocessor of --pre, and -z.
 		"--pre ./pre.sh foo a.txt", "--pre ./pre.sh -j1 pre a.txt w.txt", "--pre ./fail.sh foo a.txt", "--pre ./fail.sh -c foo a.txt", "--pre ./part.sh foo a.txt",
 		"--pre ./fail.sh -l foo a.txt", "--pre ./fail.sh -l zzz a.txt", "--pre ./quiet.sh foo a.txt", "--pre nosuchprogram foo a.txt",
