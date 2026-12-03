@@ -133,13 +133,10 @@ function run(text: u8[], fname: string): i32 {
   let count: i32[] = [];
   let head: i32[] = [];
   let chain_next: i32[] = [];
-  let inchain: i32[] = [];
   let v = 0;
   while (v < n) {
     count = count.append(0);
     head = head.append(-1);
-    chain_next = chain_next.append(-1);
-    inchain = inchain.append(0);
     v += 1;
   }
   let edge_to: i32[] = [];
@@ -202,6 +199,9 @@ function run(text: u8[], fname: string): i32 {
     o = gnu.error_out(o, fname + ": input contains a loop:");
     if (order.len() == 0) {
       order = byte_order(names);
+      for _ in 0..n {
+        chain_next = chain_next.append(-1);
+      }
     }
     let chain_head = -1;
     let found = false;
@@ -226,9 +226,8 @@ function run(text: u8[], fname: string): i32 {
         if (e2 < 0) {
           continue;
         }
-        if (inchain[node] == 0) {
+        if (chain_next[node] < 0) {
           chain_next = chain_next.with(node, chain_head);
-          inchain = inchain.with(node, 1);
           chain_head = node;
           continue;
         }
@@ -256,7 +255,6 @@ function run(text: u8[], fname: string): i32 {
     while (c2 >= 0) {
       let nx = chain_next[c2];
       chain_next = chain_next.with(c2, -1);
-      inchain = inchain.with(c2, 0);
       c2 = nx;
     }
   }
