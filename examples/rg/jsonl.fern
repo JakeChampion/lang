@@ -115,12 +115,18 @@ pub function begin(h: usize, name: string): void {
 // each match in the line.
 pub function line(h: usize, kind: string, name: string, text: string, start: i32, end: i32, ln: Option[i32], spans: i32[]): void {
   let stop = if (end < text.len()) { end + 1 } else { end };
-  buf_push(h, "{\"type\":\"" + kind + "\",\"data\":{");
+  buf_push(h, "{\"type\":\"");
+  buf_push(h, kind);
+  buf_push(h, "\",\"data\":{");
   push_path(h, name);
   buf_push(h, ",\"lines\":");
   push_data(h, text, start, stop);
   let number = match (ln) { Some(n) => n.to_string(), None => "null" };
-  buf_push(h, ",\"line_number\":" + number + ",\"absolute_offset\":" + start.to_string() + ",\"submatches\":[");
+  buf_push(h, ",\"line_number\":");
+  buf_push(h, number);
+  buf_push(h, ",\"absolute_offset\":");
+  buf_push(h, start.to_string());
+  buf_push(h, ",\"submatches\":[");
   let k = 0;
   while (k < spans.len()) {
     if (k > 0) {
@@ -128,7 +134,11 @@ pub function line(h: usize, kind: string, name: string, text: string, start: i32
     }
     buf_push(h, "{\"match\":");
     push_data(h, text, start + spans[k], start + spans[k + 1]);
-    buf_push(h, ",\"start\":" + spans[k].to_string() + ",\"end\":" + spans[k + 1].to_string() + "}");
+    buf_push(h, ",\"start\":");
+    buf_push(h, spans[k].to_string());
+    buf_push(h, ",\"end\":");
+    buf_push(h, spans[k + 1].to_string());
+    buf_push(h, "}");
     k += 2;
   }
   buf_push(h, "]}}\n");
