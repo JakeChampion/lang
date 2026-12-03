@@ -9,6 +9,10 @@ func init() {
 func killCases(t *testing.T) []invocation {
 	return []invocation{
 		{name: "no arguments"},
+		{name: "table explicitly requested unnamed signals", args: []string{"-L", "32", "SIG33"}},
+		{name: "list full output before bad operands", args: []string{"-l", "INT", "BAD", "BOGUS"}, stdout: stdoutFull},
+		{name: "table full output before bad operands", args: []string{"-L", "INT", "BAD", "BOGUS"}, stdout: stdoutFull},
+		{name: "table full output after bad operand", args: []string{"-L", "BAD", "TERM"}, stdout: stdoutFull},
 		{name: "dashdash alone", args: []string{"--"}},
 		{name: "invalid short option", args: []string{"-z"}},
 		{name: "invalid short cluster", args: []string{"-ab"}},
