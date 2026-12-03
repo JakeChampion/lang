@@ -8479,6 +8479,7 @@ pub function builtin_function_names(): string[] {
     "proc_fork", "proc_waitpid", "proc_waitpid_nohang", "proc_exec",
     "proc_waitpid_status",
     "proc_wait_any",
+    "proc_wait_any_nohang",
     "proc_exec_as",
     "pipe",
     "chdir", "signal_mask", "signal_disposition",
