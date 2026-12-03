@@ -24,7 +24,7 @@ class RunIdentity(unittest.TestCase):
                  "ro.build.version.release": "16", "ro.build.version.sdk": "36",
                  "ro.product.cpu.abi": "arm64-v8a"}
 
-        def fake_adb(*args):
+        def fake_adb(*args, **kwargs):
             if args[:2] == ("shell", "getprop"):
                 return props[args[2]] + "\n"
             self.assertEqual(args[0], "install")
@@ -44,10 +44,27 @@ class RunIdentity(unittest.TestCase):
 
 
 class DeviceState(unittest.TestCase):
+    def test_timed_out_service_retains_partial_data_and_next_service(self):
+        def fake_adb(*args, timeout):
+            self.assertEqual(timeout, 10)
+            if args[-1] == "battery":
+                raise subprocess.TimeoutExpired(args, timeout, output=b"partial charge", stderr=b"interrupted")
+            return "thermal reading"
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", fake_adb):
+            directory = Path(tmp)
+            audio.capture_device_state(directory, "after")
+            snapshot = json.loads((directory / "device-after.json").read_text())
+            self.assertIsNone(snapshot["battery"]["exit_code"])
+            self.assertEqual(snapshot["battery"]["timeout_seconds"], 10)
+            self.assertEqual(snapshot["battery"]["stdout"], "partial charge")
+            self.assertEqual(snapshot["battery"]["stderr"], "interrupted")
+            self.assertEqual(snapshot["thermalservice"]["stdout"], "thermal reading")
+
     def test_snapshots_bracket_playback_and_keep_unavailable_service(self):
         events = []
 
-        def fake_adb(*args):
+        def fake_adb(*args, **kwargs):
             if args[:2] == ("shell", "dumpsys"):
                 service = args[2]
                 events.append(service)
@@ -93,11 +110,30 @@ class DeviceState(unittest.TestCase):
 
 
 class PlaybackCleanup(unittest.TestCase):
+    def test_logcat_uses_remaining_playback_time_and_still_stops_activity(self):
+        commands = []
+        def fake_adb(*args, **kwargs):
+            commands.append(args)
+            if args[:2] == ("logcat", "-d"):
+                self.assertEqual(kwargs["timeout"], 12)
+                raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+            return ""
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", fake_adb), \
+                patch.object(audio.time, "monotonic", side_effect=[100, 128]):
+            directory = Path(tmp)
+            apk = directory / "audio.apk"
+            apk.write_bytes(b"apk")
+            with self.assertRaises(subprocess.TimeoutExpired):
+                audio.main(apk, directory)
+            self.assertTrue((directory / "device-after.json").is_file())
+            self.assertEqual(commands[-1], ("shell", "am", "force-stop", audio.PACKAGE))
+
     def test_interrupted_logcat_preserves_evidence_and_allows_retry(self):
         logs = iter(["first audio reading", subprocess.CalledProcessError(1, "adb"), "complete"])
         lifecycle = []
 
-        def fake_adb(*args):
+        def fake_adb(*args, **kwargs):
             if args[:2] == ("shell", "am"):
                 lifecycle.append(args[2])
             if args[:2] == ("logcat", "-d"):
