@@ -5,6 +5,8 @@ import "std/i64";
 import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/ld";
+import "std/utf8";
+import "./lib/locale";
 
 // Like glibc's printf, a failed write is not answered where it happens: `o`
 // keeps it, stream_failed reads it, and close_stdout reports it.
@@ -478,16 +480,24 @@ function strtox(s: string, unsigned: boolean): IntParse {
   return IntParse { bits: bits, erange: erange, end: i };
 }
 
-function char_constant(s: string): i32 {
-  if (s.len() >= 2 && (s[0] as i32 == 39 || s[0] as i32 == 34)) {
-    return s[1] as i32;
+function char_constant(s: string): (i32, i32) {
+  if (s.len() < 2 || s[0] != b'\'' && s[0] != b'"') {
+    return (-1, 0);
   }
-  return -1;
+  if (s[1] >= 128u8 && s.len() > 2 && locale.utf8()) {
+    match (utf8.decode_at(s, 1)) {
+      Some(decoded) => {
+        return (decoded.0, 1 + decoded.1);
+      },
+      None => {}
+    }
+  }
+  return (s[1] as i32, 2);
 }
 
-function warn_char_rest(own p: Pf, s: string): Pf {
-  if (s.len() > 2 && !p.posix) {
-    return diag_range(p, "warning: ", s, 2, s.len(), ": character(s) following character constant have been ignored");
+function warn_char_rest(own p: Pf, s: string, end: i32): Pf {
+  if (s.len() > end && !p.posix) {
+    return diag_range(p, "warning: ", s, end, s.len(), ": character(s) following character constant have been ignored");
   }
   return p;
 }
@@ -506,19 +516,19 @@ function verify_numeric(own p: Pf, s: string, erange: boolean, end: i32): Pf {
 }
 
 function arg_int(own p: Pf, s: string, unsigned: boolean): (Pf, u64) {
-  let cc = char_constant(s);
+  let (cc, end) = char_constant(s);
   if (cc >= 0) {
-    return (warn_char_rest(p, s), cc as u64);
+    return (warn_char_rest(p, s, end), cc as u64);
   }
   let r = strtox(s, unsigned);
   return (verify_numeric(p, s, r.erange, r.end), r.bits);
 }
 
 function arg_float(own p: Pf, s: string): (Pf, ld.LD) {
-  let cc = char_constant(s);
+  let (cc, end) = char_constant(s);
   if (cc >= 0) {
     let v = p.ldbl.from_i64(cc as i64);
-    return (warn_char_rest(p, s), v);
+    return (warn_char_rest(p, s, end), v);
   }
   let r = p.ldbl.strtold(s);
   return (verify_numeric(p, s, r.erange, r.end), r.v);
