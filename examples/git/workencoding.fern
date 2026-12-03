@@ -1,5 +1,6 @@
 // Native character conversions for worktree attributes.
 import "core/map";
+import "std/option";
 import "std/utf8";
 import "std/encoding" as charset;
 import "std/string";
@@ -230,13 +231,50 @@ function decode_ucs4(bytes: [u8], little: boolean): Option[u8[]] {
       out = out.append(cp as u8);
       continue;
     }
-    let (prefix, shift) = if (cp < 0x800) { (0xc0, 6) } else if (cp < 0x10000) { (0xe0, 12) } else if (cp < 0x200000) { (0xf0, 18) } else if (cp < 0x4000000) { (0xf8, 24) } else { (0xfc, 30) };
+    let (prefix, shift) = ucs4_utf8_shape(cp);
     out = out.append((prefix | cp >> shift) as u8);
     let bits = shift;
     while (bits > 0) {
       bits -= 6;
       out = out.append((0x80 | cp >> bits & 0x3f) as u8);
     }
+  }
+  return Some(out);
+}
+
+function ucs4_utf8_shape(cp: i32): (i32, i32) {
+  return if (cp < 128) { (0, 0) } else if (cp < 0x800) { (0xc0, 6) } else if (cp < 0x10000) { (0xe0, 12) } else if (cp < 0x200000) { (0xf0, 18) } else if (cp < 0x4000000) { (0xf8, 24) } else { (0xfc, 30) };
+}
+
+function encode_ucs4(bytes: [u8], little: boolean): Option[u8[]] {
+  let out: u8[] = [];
+  let at = 0;
+  while (at < bytes.len()) {
+    let lead = bytes[at] as i32;
+    at += 1;
+    let cp = lead;
+    if (lead >= 128) {
+      if (lead < 0xc2 || lead >= 0xfe) {
+        return None;
+      }
+      let extra = if (lead < 0xe0) { 1 } else if (lead < 0xf0) { 2 } else if (lead < 0xf8) { 3 } else if (lead < 0xfc) { 4 } else { 5 };
+      if (bytes.len() - at < extra) {
+        return None;
+      }
+      cp = lead & 0x7f >> extra + 1;
+      for i in 0..extra {
+        let next = bytes[at + i] as i32;
+        if (next < 0x80 || next > 0xbf) {
+          return None;
+        }
+        cp = cp << 6 | next & 63;
+      }
+      at += extra;
+      if (ucs4_utf8_shape(cp).1 != extra * 6 || cp >= 0xd800 && cp <= 0xdfff) {
+        return None;
+      }
+    }
+    out = append_unit(out, cp, 4, little);
   }
   return Some(out);
 }
@@ -253,7 +291,7 @@ function wide_format(name: string): string {
 }
 
 pub function can_renormalize(name: string): boolean {
-  return wide_format(name) != "" || is_single_byte(name) || match (ucs2_format(name)) { Some(_) => true, None => false };
+  return wide_format(name) != "" || is_single_byte(name) || ucs2_format(name).is_some() || ucs4_byte_order(name).is_some();
 }
 
 function ucs2_encoding(format: Ucs2, bytes: u8[], checkout: boolean): Option[u8[]] {
@@ -320,6 +358,9 @@ pub function to_worktree_encoding(encoding: string, bytes: u8[]): Option[u8[]] {
   let name = encoding.to_ascii_lower();
   let format = wide_format(name);
   if (format == "") {
+    if let Some(little) = ucs4_byte_order(name) {
+      return encode_ucs4(bytes, little);
+    }
     return legacy_encoding(name, bytes, true);
   }
   return encode_wide(
