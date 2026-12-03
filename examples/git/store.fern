@@ -496,10 +496,22 @@ function local_exists(s: Store, name: string): boolean {
     return false;
   };
   let (i, offset) = located(s, raw);
-  if (i < 0 || offset < 12) {
+  if (i < 0) {
     return false;
   }
-  let p = s.packs[i];
+  if (offset >= 12 && verified_pack(s.packs[i], s.width)) {
+    return true;
+  }
+  // A failed preferred pack does not rule out a copy in another local pack.
+  for j in 0..s.packs.len() {
+    if (j != i && pack.offset_of(s.packs[j].ix, raw) >= 12 && verified_pack(s.packs[j], s.width)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function verified_pack(p: Packed, width: i32): boolean {
   if (p.verified.get()) {
     return true;
   }
@@ -508,8 +520,8 @@ function local_exists(s: Store, name: string): boolean {
   };
   let size = file.seek(0, 2).unwrap_or(0);
   let readers = [file];
-  let header = read_at(readers, 0, 12, s.width).bytes;
-  let trailer = if (size >= 12 + s.width as i64) { read_at(readers, size - s.width as i64, s.width, s.width).bytes } else { "" };
+  let header = read_at(readers, 0, 12, width).bytes;
+  let trailer = if (size >= 12 + width as i64) { read_at(readers, size - width as i64, width, width).bytes } else { "" };
   for reader in readers {
     reader.close();
   }
