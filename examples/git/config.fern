@@ -107,7 +107,7 @@ pub function (c: Config) repository_version(): Result[i64, string] {
     if (e.name == "core.bare" && e.maybe_bool() < 0) {
       return Err("fatal: bad boolean config value '" + e.value + "' for 'core.bare'");
     }
-    if (e.name == "extensions.partialclone" && e.bare) {
+    if ((e.name == "extensions.partialclone" || e.name == "core.worktree") && e.bare) {
       return Err("error: " + missing_value(e) + "\nfatal: bad config line " + e.line.to_string() + " in file " + c.file);
     }
     if (e.name == "extensions.objectformat" || e.name == "extensions.compatobjectformat" || e.name == "extensions.refstorage") {

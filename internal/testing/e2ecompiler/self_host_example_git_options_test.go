@@ -158,6 +158,23 @@ func TestSelfHostExampleGitOptions(t *testing.T) {
 			for _, c := range []string{"log --format=%aN|%aE|%cN", "log --oneline -1 -- ./f", "log --oneline -1 -- ../f", "rev-parse HEAD:./f"} {
 				gitCompareEnv(t, oracle, port, dir, gitDir, strings.Fields(c)...)
 			}
+			t.Run("configured worktree setup", func(t *testing.T) {
+				repo := t.TempDir()
+				gitInit(t, oracle, repo, run)
+				path := filepath.Join(repo, ".git", "config")
+				original, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, setting := range []string{"worktree", "worktree =", "worktree = missing", "worktree = HEAD", "bare = true\n worktree = .."} {
+					if err := os.WriteFile(path, append(original, []byte("\n[core]\n "+setting+"\n")...), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					gitCompare(t, oracle, port, repo, "input", "hash-object", "--stdin")
+					gitCompare(t, oracle, port, repo, "", "rev-parse", "--show-toplevel")
+					gitCompareEnv(t, oracle, port, repo, []string{"GIT_WORK_TREE=."}, "rev-parse", "--git-dir")
+				}
+			})
 			for _, value := range []string{"", "0x0", "-0k", "false", "true"} {
 				must("config", "core.bare", value)
 				gitCompare(t, oracle, port, dir, "", "rev-parse", "--is-bare-repository", "--is-inside-work-tree")
