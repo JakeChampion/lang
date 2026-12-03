@@ -7,9 +7,10 @@ UV=${UV:-uv}
 mode=${1:-native}
 runner=()
 case "$mode" in
-  native) target=x86-64-linux ;;
+  native) target=x86-64-linux; runner=(--native-target "$target") ;;
+  arm64) target=arm64-linux; runner=(--qemu "$(command -v "${QEMU_AARCH64:-qemu-aarch64}")") ;;
   wasm) target=wasm32-wasi; runner=(--wasmtime "$(command -v wasmtime)") ;;
-  *) echo "usage: test-jpeg-entropy-writer.sh native|wasm" >&2; exit 1 ;;
+  *) echo "usage: test-jpeg-entropy-writer.sh native|wasm|arm64" >&2; exit 1 ;;
 esac
 read -r -a jpeg_flags <<<"$(pkg-config --cflags --libs libjpeg)"
 library=${JPEG_REFERENCE_LIBRARY:-$(pkg-config --variable=libdir libjpeg)/libjpeg.so}
