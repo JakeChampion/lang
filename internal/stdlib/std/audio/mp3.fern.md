@@ -304,6 +304,7 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
   let coded = input[:end];
   let d = decoder();
   let samples: f32[] = [];
+  let scratch: f32[] = [];
   let rate = 0;
   let cc = 0;
   while (at < end) {
@@ -318,14 +319,21 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
     if (samples.len() > limits.max_samples - count) {
       return Err(pcm.Limit);
     }
-    let (next, frame) = decode_resolved(d, coded, at, h, count, spectral.zeros(count))?;
+    if (scratch.len() == 0) {
+      scratch = spectral.zeros(count);
+    }
+    let (next, frame) = decode_resolved(d, coded, at, h, count, scratch)?;
     d = next;
     if (frame.needs_history) {
       return Err(pcm.Header);
     }
     rate = frame.sample_rate;
     cc = frame.channels;
-    for sample in frame.samples {
+    scratch = frame.samples;
+    if (samples.len() == 0 && frame.bytes_read == end - at) {
+      return Ok(Decoded { sample_rate: rate, channels: cc, samples: scratch });
+    }
+    for sample in scratch {
       samples = samples.append(sample);
     }
     at += frame.bytes_read;
