@@ -588,25 +588,6 @@ function shown(argv: string[]): string {
   return s;
 }
 
-function substitute(arg: string, offsets: [i32], width: i32, line: string, length: i32): string {
-  if (offsets.len() == 0) {
-    return arg;
-  }
-  let h = buf_new(length);
-  let start = 0;
-  for at in offsets {
-    if (start < at) {
-      buf_push_range(h, arg, start, at);
-    }
-    buf_push(h, line);
-    start = at + width;
-  }
-  buf_push_range(h, arg, start, arg.len());
-  let result = take(h);
-  buf_free(h);
-  return result;
-}
-
 // Asks before a command, on the terminal.
 function confirm(own run: Run, argv: string[]): (boolean, Run) {
   let w = stderr();
@@ -927,7 +908,7 @@ function run_replace(o: Opts, own run: Run, templates: i32[][], line: string): R
     if (size > run.limit) {
       stop(run, "argument list too long", 1);
     }
-    argv = argv.append(substitute(arg, offsets, o.replace.len(), line, length as i32));
+    argv = argv.append(cmdline.fill_template(arg, offsets, o.replace.len(), line, length as i32));
   }
   for i in 1..argv.len() {
     argv = argv.with(i, arg_text(argv[i]));

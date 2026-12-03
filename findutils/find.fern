@@ -4615,7 +4615,7 @@ function eval_exec_here(p: Prog, x: i32, own r0: Run): Run {
     let r1 = add_to_batch(p, r0, x, dir, arg);
     return set_ok(r1, true);
   }
-  let argv = cmdline.substitute(spec.words, arg);
+  let argv = cmdline.substitute(spec, arg);
   let r = flush_out(r0);
   if (spec.ask) {
     if (!cmdline.ask(argv, e.path)) {
