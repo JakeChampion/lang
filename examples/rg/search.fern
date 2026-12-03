@@ -1810,7 +1810,7 @@ function push_block_text(p0: Printer, h: usize, name: string, s: Scan, lo: i32, 
   let n = ln;
   let span = 0;
   let term = if (p.term == 0) { "\x00" } else { "\n" };
-  while (start < m.text.len() || start == 0) {
+  while (start < m.text.len()) {
     let nl = __memchr(m.text, p.term, start);
     let end = if (nl < 0) { m.text.len() } else { nl };
     let stop = cr_stop(p, m.text, start, end);

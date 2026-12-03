@@ -410,6 +410,8 @@ func rgFlagCases() []rgCase {
 		cases = append(cases, rgCase{args: rgArgs(l)})
 	}
 	return append(cases,
+		rgCase{args: []string{"-Un", "-r", "", `a\nb`, "-"}, stdin: "a\nb"},
+		rgCase{args: []string{"-Un", "-r", "", `a\nb`, "-"}, stdin: "a\nb\n"},
 		rgCase{args: rgArgs("--json $ -"), stdin: "one\ntwo"},
 		rgCase{args: rgArgs("--json --null-data $ -"), stdin: "one\x00two"},
 		rgCase{args: rgArgs("--json foo -"), stdin: "x foo\n"},
