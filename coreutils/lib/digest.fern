@@ -580,6 +580,9 @@ function base_of(s: u8[], p: i32): (i32, i32) {
     return (10, p);
   }
   let n = at(s, p + 1);
+  if (n == 98 || n == 66) {
+    return (2, p + 2);
+  }
   if (n != 120 && n != 88) {
     return (8, p + 1);
   }
@@ -593,8 +596,8 @@ function in_base(b: i32, base: i32): boolean {
   if (base == 16) {
     return isxdigit(b);
   }
-  if (base == 8) {
-    return b >= 48 && b <= 55;
+  if (base < 10) {
+    return b >= 48 && b < 48 + base;
   }
   return isdigit(b);
 }
