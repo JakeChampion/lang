@@ -245,6 +245,31 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					gitCompare(t, oracle, port, dir, "", "ls-tree", flag, "HEAD")
 				}
 			})
+			t.Run("hash output errors", func(t *testing.T) {
+				out, err := os.Open(os.DevNull)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer out.Close()
+				for _, flush := range []string{"0", "1", "bad"} {
+					t.Setenv("GIT_FLUSH", flush)
+					runHash := func(tool gitTool) (string, int) {
+						cmd := tool.cmd("hash-object", "a.txt")
+						cmd.Dir, cmd.Stdout = top, out
+						var diagnostic bytes.Buffer
+						cmd.Stderr = &diagnostic
+						_ = cmd.Run()
+						if cmd.ProcessState == nil {
+							t.Fatalf("%s did not start", tool.name)
+						}
+						return diagnostic.String(), cmd.ProcessState.ExitCode()
+					}
+					want, code := runHash(oracle)
+					if got, status := runHash(port); got != want || status != code || status != 128 {
+						t.Errorf("GIT_FLUSH=%s: got %q, %d; want %q, %d", flush, got, status, want, code)
+					}
+				}
+			})
 			t.Run("pathspec environment", func(t *testing.T) {
 				for _, tc := range []struct {
 					env  []string
