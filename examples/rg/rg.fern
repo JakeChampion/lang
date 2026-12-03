@@ -507,7 +507,7 @@ function read_stdin_haystack(reader: Reader): Result[Haystack, string] {
       Err(e) => {
         buf_free(buf);
         return Err(ignore.os_error(e));
-      }
+      },
     };
     if (chunk.len() == 0) {
       break;

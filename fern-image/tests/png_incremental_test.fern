@@ -97,11 +97,19 @@ function history_budget(): test.TestOutcome {
   let large = wide.full_history();
   let limits = png.default_row_limits();
   let pixels_limit = pixels.default_limits();
-  let Ok(plan) = png.inspect_incremental_rows(small, pixels_limit, limits) else { return test.fail("small window plan"); };
-  let Ok(full) = png.inspect_incremental_rows(large, pixels_limit, limits) else { return test.fail("full window plan"); };
+  let Ok(plan) = png.inspect_incremental_rows(small, pixels_limit, limits) else {
+    return test.fail("small window plan");
+  };
+  let Ok(full) = png.inspect_incremental_rows(large, pixels_limit, limits) else {
+    return test.fail("full window plan");
+  };
   let exact = png.RowLimits { ...limits, max_payload_bytes: plan.payload_bytes };
-  let Ok(decoder) = png.open_incremental_rows(small, pixels_limit, exact, never_cancel) else { return test.fail("exact payload"); };
-  let Ok(last) = decoder.read(639, never_cancel) else { return test.fail("wrapped history"); };
+  let Ok(decoder) = png.open_incremental_rows(small, pixels_limit, exact, never_cancel) else {
+    return test.fail("exact payload");
+  };
+  let Ok(last) = decoder.read(639, never_cancel) else {
+    return test.fail("wrapped history");
+  };
   let short = png.RowLimits { ...exact, max_payload_bytes: plan.payload_bytes - 1i64 };
   let denied = match (png.open_incremental_rows(small, pixels_limit, short, never_cancel)) { Err(png.DecoderBudget) => true, _ => false };
   return test.assert_true(denied && last.data.len() == 189 && small.len() == large.len()
