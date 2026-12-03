@@ -1364,10 +1364,7 @@ function run(options: flags.Options, t0: i64): i32 {
     },
   };
   if (o.mode == flags.TypeList) {
-    for line in cfg.types.listing() {
-      print(line);
-    }
-    return 0;
+    return list_types(cfg.types, o);
   }
   if (o.mode == flags.Generate) {
     return generate(o.generate);
@@ -1483,18 +1480,41 @@ function read_patterns(path: string): Result[string[], string] {
   return Ok(out);
 }
 
+function list_types(types: ignore.Types, o: flags.Options): i32 {
+  if (target_os() != "wasi") {
+    signal.ignore(signal.SIGPIPE);
+  }
+  let line = o.buffer == 1 || o.buffer == 0 && isatty(1);
+  let cap = if (line) { 1024 } else { 8192 };
+  let h = buf_new(cap);
+  for row in types.listing() {
+    if let Err(e) = list_chunk(h, row + "\n", cap, line) {
+      buf_free(h);
+      return output_error(e);
+    }
+  }
+  let _ = stdout().write_bytes(buf_take_bytes(h));
+  buf_free(h);
+  return 0;
+}
+
 function write_special(text: string): i32 {
   if (target_os() != "wasi") {
     signal.ignore(signal.SIGPIPE);
   }
   if let Err(e) = stdout().write(text) {
-    let n = errno.of(e);
-    if (n != errno.EPIPE && n != errno.EBADF) {
-      report_error(errno.text(n) + " (os error " + n.to_string() + ")");
-      return 2;
-    }
+    return output_error(e);
   }
   return 0;
+}
+
+function output_error(e: IoError): i32 {
+  let n = errno.of(e);
+  if (n == errno.EPIPE || n == errno.EBADF) {
+    return 0;
+  }
+  report_error(errno.text(n) + " (os error " + n.to_string() + ")");
+  return 2;
 }
 
 // The text of a special mode, which rg writes with no other check.

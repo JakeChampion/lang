@@ -936,6 +936,8 @@ func TestSelfHostExampleRgAgainstRipgrep(t *testing.T) {
 					{"--files", "-j1", "--block-buffered", "."},
 					{"-j1", "--line-buffered", "foo", "a.txt", "a.txt", "missing"},
 					{"-j1", "--block-buffered", "foo", "a.txt"},
+					{"--type-list", "--line-buffered"},
+					{"--type-list", "--block-buffered"},
 				} {
 					run := func(cmd *exec.Cmd) (int, string) {
 						t.Helper()
