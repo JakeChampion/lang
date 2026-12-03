@@ -2152,20 +2152,23 @@ pub function yesno(): boolean {
   }
 }
 
-pub struct Exec { path: string, errno: i32 }
-
-pub function resolve_command(cmd: string, envp: string[]): Exec {
+pub function exec_command(cmd: string, argv: string[], envp: string[]): i32 {
   if (cmd.len() == 0) {
-    return Exec { path: "", errno: 2 };
+    return errno.ENOENT;
   }
   if (cmd.contains("/")) {
-    return Exec { path: cmd, errno: 0 };
+    let err = -proc_exec_as(cmd, argv, envp);
+    if (err == errno.ENOEXEC) {
+      return exec_script(cmd, argv, envp);
+    }
+    return err;
   }
   let (path, found) = env_value(envp, "PATH");
   if (!found) {
     path = if (target_os() == "darwin") { "/usr/bin:/bin" } else { "/bin:/usr/bin" };
   }
-  let best = 2;
+  let denied = false;
+  let err = errno.ENOENT;
   let start = 0;
   let j = 0;
   while (j <= path.len()) {
@@ -2177,33 +2180,35 @@ pub function resolve_command(cmd: string, envp: string[]): Exec {
       } else if (target_os() == "darwin") {
         cand = "./" + cmd;
       }
-      match (access(cand, 1)) {
-        Ok(_) => {
-          return Exec { path: cand, errno: 0 };
-        },
-        Err(e) => {
-          if (errno.of(e) == errno.EACCES) {
-            best = 13;
+      err = -proc_exec_as(cand, argv, envp);
+      if (err == errno.ENOEXEC) {
+        return exec_script(cand, argv, envp);
+      }
+      if (err == errno.EACCES) {
+        denied = true;
+      } else if (err != errno.ENOENT && err != errno.ENOTDIR) {
+        if (target_os() == "darwin") {
+          // Darwin continues past a symlink loop or an overlong name.
+          let portable = errno.from_host(err);
+          if (portable != errno.ELOOP && portable != errno.ENAMETOOLONG) {
+            return err;
           }
+        } else if (err != errno.ESTALE && err != errno.ENODEV && err != errno.ETIMEDOUT) {
+          return err;
         }
       }
       start = j + 1;
     }
     j += 1;
   }
-  return Exec { path: "", errno: best };
+  if (denied) {
+    return errno.EACCES;
+  }
+  return if (target_os() == "darwin") { errno.ENOENT } else { err };
 }
 
-pub function exec_command(cmd: string, argv: string[], envp: string[]): i32 {
-  let f = resolve_command(cmd, envp);
-  if (f.errno != 0) {
-    return f.errno;
-  }
-  let rc = proc_exec_as(f.path, argv, envp);
-  if (-rc != 8) {
-    return -rc;
-  }
-  let shell_argv: string[] = ["/bin/sh", f.path];
+function exec_script(path: string, argv: string[], envp: string[]): i32 {
+  let shell_argv: string[] = ["/bin/sh", path];
   let i = 1;
   while (i < argv.len()) {
     shell_argv = shell_argv.append(argv[i]);

@@ -330,6 +330,9 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "empty PATH finds command in current directory", dir: execTree, args: []string{"PATH=", "showargs", "alpha"}})
 	add(invocation{name: "empty PATH component preserves script name", dir: execTree, args: []string{"PATH=/no/such/dir9090:", "showargs", "beta"}})
 	add(invocation{name: "explicit dot PATH component preserves script name", dir: execTree, args: []string{"PATH=.", "showargs", "gamma"}})
+	add(invocation{name: "PATH skips a directory named like the command", args: []string{"PATH=" + execTree + ":/bin", "echo", "found"}})
+	add(invocation{name: "PATH skips a script whose interpreter is missing", args: []string{"PATH=" + execTree + ":/bin", "true"}})
+	add(invocation{name: "PATH remembers earlier permission denial", args: []string{"PATH=" + execTree + ":/no/such/dir9090", "echo"}})
 	add(invocation{name: "the shell retry also applies to a name found on PATH", dir: execTree, args: []string{"showargs"}, env: []string{"PATH=" + execTree}})
 	add(invocation{name: "an empty executable file is a no-op under the shell", dir: execTree, args: []string{"./empty"}})
 	add(invocation{name: "a garbage ELF reaches the shell, which reports it", dir: execTree, args: []string{"./badelf"}})
@@ -367,6 +370,10 @@ func envExecTree(t *testing.T) string {
 			t.Fatalf("write %s: %v", name, err)
 		}
 	}
+	if err := os.Mkdir(filepath.Join(dir, "echo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write("true", "#!/no/such/interpreter9090\n", 0o755)
 	write("noshebang", "echo from-script\n", 0o755)
 	write("showargs", "echo \"dollar0=[$0] count=$# args=[$*]\"\n", 0o755)
 	write("empty", "", 0o755)
