@@ -6,7 +6,10 @@ function sig_hup(): i32 {
   return 1;
 }
 
-function status_canceled(): i32 {
+function internal_failure(): i32 {
+  if let Some(_) = env("POSIXLY_CORRECT") {
+    return 127;
+  }
   return 125;
 }
 
@@ -34,8 +37,7 @@ function help_text(): string {
 }
 
 function open_nohup_out(path: string): Result[Writer, IoError] {
-  let mask = umask(0);
-  umask(mask | 54);
+  let mask = umask(0o077);
   let r = open_appender(path);
   umask(mask);
   return r;
@@ -46,7 +48,7 @@ function redirect(own w: Writer, fd: i32, what: string): void {
     Ok(_) => {},
     Err(e) => {
       gnu.error("failed to redirect standard " + what + ": " + gnu.io_error_text(e));
-      exit(status_canceled());
+      exit(internal_failure());
     }
   }
   w.close();
@@ -59,7 +61,7 @@ function ignore_input(): void {
     },
     Err(e) => {
       gnu.error("failed to open " + gnu.quote("/dev/null") + ": " + gnu.io_error_text(e));
-      exit(status_canceled());
+      exit(internal_failure());
     }
   }
 }
@@ -78,7 +80,7 @@ function append_output(): Appended {
       match (env("HOME")) {
         None => {
           gnu.error(first);
-          exit(status_canceled());
+          exit(internal_failure());
         },
         Some(home) => {
           let path = gnu.join_path(home, "nohup.out");
@@ -91,7 +93,7 @@ function append_output(): Appended {
             Err(e2) => {
               gnu.error(first);
               gnu.error("failed to open " + gnu.quote(path) + ": " + gnu.io_error_text(e2));
-              exit(status_canceled());
+              exit(internal_failure());
             }
           }
         }
@@ -104,7 +106,7 @@ function append_output(): Appended {
 function redirect_error(): void {
   if let Err(e) = stdout().dup_onto(2) {
     gnu.error("failed to redirect standard error: " + gnu.io_error_text(e));
-    exit(status_canceled());
+    exit(internal_failure());
   }
 }
 
@@ -118,7 +120,9 @@ function announce(clauses: string[]): void {
     msg = msg + " and " + clauses[i];
     i += 1;
   }
-  gnu.error(msg);
+  if let Err(_) = stderr().write(gnu.prog() + ": " + msg + "\n") {
+    exit(internal_failure());
+  }
 }
 
 function fail_exec(cmd: string, en: i32): void {
@@ -131,7 +135,7 @@ function fail_exec(cmd: string, en: i32): void {
 
 pub function main(): i32 {
   let none: gnu.Opt[] = [];
-  let g = gnu.getopt_new(args(), none, "nohup", help_text(), status_canceled()).in_order();
+  let g = gnu.getopt_new(args(), none, "nohup", help_text(), internal_failure()).in_order();
   while (true) {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
@@ -144,7 +148,7 @@ pub function main(): i32 {
   }
   let rest = g.operands();
   if (rest.len() == 0) {
-    gnu.die_usage("missing operand", status_canceled());
+    gnu.die_usage("missing operand", internal_failure());
   }
 
   let tty_in = isatty(0);
@@ -154,7 +158,7 @@ pub function main(): i32 {
   let ri = signal.ignore(sig_hup());
   if (ri < 0) {
     gnu.error("failed to set signal action for signal " + sig_hup().to_string() + ": " + errno.text(-ri));
-    exit(status_canceled());
+    exit(internal_failure());
   }
 
   let clauses: string[] = [];

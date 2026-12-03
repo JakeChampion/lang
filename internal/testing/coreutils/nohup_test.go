@@ -2,6 +2,7 @@ package coreutils
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -88,6 +89,11 @@ func nohupCases(t *testing.T) []invocation {
 		seedTree: blockedTree,
 	})
 
+	add(invocation{name: "owner can write the new output despite inherited umask", args: []string{"sh", "-c", "umask"}, ttyOut: true, seedTree: emptyTree, umask: withMask(0o200)})
+	add(invocation{name: "POSIX missing command operand", env: []string{"POSIXLY_CORRECT="}})
+	add(invocation{name: "POSIX unknown option", args: []string{"--unknown"}, env: []string{"POSIXLY_CORRECT=1"}})
+	add(invocation{name: "POSIX output open failure", args: nohupProbe(), ttyOut: true, env: []string{"POSIXLY_CORRECT=1", "HOME=."}, seedTree: blockedTree})
+	add(invocation{name: "POSIX help output failure", args: []string{"--help"}, env: []string{"POSIXLY_CORRECT=1"}, stdout: stdoutFull})
 	add(invocation{name: "no operand"})
 	add(invocation{name: "dashdash alone", args: []string{"--"}})
 	add(invocation{name: "unknown short", args: []string{"-z", "echo", "hi"}})
@@ -126,6 +132,28 @@ func nohupCases(t *testing.T) []invocation {
 
 func TestNohup(t *testing.T) {
 	requireParity(t, "nohup", nohupCases(t))
+}
+
+func TestNohupUnwritableAnnouncement(t *testing.T) {
+	master, slave := openPty(t)
+	defer master.Close()
+	defer slave.Close()
+	stderr, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stderr.Close()
+	for _, bin := range []string{referenceBin(t, "nohup"), fernBin(t, "nohup")} {
+		argv := crossArgv(bin, "/bin/echo", "ran")
+		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd.Env = baseEnv()
+		cmd.Stdin = slave
+		cmd.Stderr = stderr
+		out, err := cmd.Output()
+		if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 125 || len(out) != 0 {
+			t.Errorf("%s: stdout %q, error %v; want empty stdout and status 125", bin, out, err)
+		}
+	}
 }
 
 func TestNohupHelpVersion(t *testing.T) {
