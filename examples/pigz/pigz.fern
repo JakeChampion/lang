@@ -151,7 +151,7 @@ function check_of(c: Check, chunk: u8[]): Check {
   return Check { ...c, crc: next.finish(), ulen: next.byte_count() as i64 };
 }
 
-function header(r: Run, name: Option[string], mtime: i64): (Run, u8[]) {
+function header(r: Run, name: Option[string], mtime: i64, dos: i64): (Run, u8[]) {
   let o = r.o;
   if (o.form == 1) {
     if (o.comment.is_some()) {
@@ -160,19 +160,19 @@ function header(r: Run, name: Option[string], mtime: i64): (Run, u8[]) {
     return (r, gz.zlib_header(o.level));
   }
   if (o.form == 2) {
-    return (r, gz.zip_header(zip_name(o, name), mtime, gz.time2dos(mtime, r.clock.now)));
+    return (r, gz.zip_header(zip_name(o, name), mtime, dos));
   }
   return (r, gz.gzip_header(name, mtime, o.level, o.comment));
 }
 
-function trailer(r: Run, name: Option[string], mtime: i64, c: Check, clen: i64, head: i64): u8[] {
+function trailer(r: Run, name: Option[string], mtime: i64, dos: i64, c: Check, clen: i64, head: i64): u8[] {
   let o = r.o;
   if (o.form == 1) {
     return gz.zlib_trailer(c.adler);
   }
   let crc = c.crc;
   if (o.form == 2) {
-    return gz.zip_trailer(zip_name(o, name), mtime, gz.time2dos(mtime, r.clock.now), o.comment, crc, c.ulen, clen, head);
+    return gz.zip_trailer(zip_name(o, name), mtime, dos, o.comment, crc, c.ulen, clen, head);
   }
   return gz.gzip_trailer(crc, c.ulen);
 }
@@ -657,7 +657,8 @@ function compress_to(r0: Run, src: Source, rd: Reader, w: Writer, outf: string):
   }
   let o = r0.o;
   let name = header_name(o, src);
-  let (r, head) = header(r0, name, src.mtime);
+  let dos = if (o.form == 2) { gz.time2dos(src.mtime, r0.clock.now) } else { 0i64 };
+  let (r, head) = header(r0, name, src.mtime, dos);
   put(w, head, outf)?;
   let s = settings(o);
   let n = procs(o);
@@ -673,7 +674,7 @@ function compress_to(r0: Run, src: Source, rd: Reader, w: Writer, outf: string):
   } else {
     single_to(s, rd, w, src.path, outf, c)?
   };
-  put(w, trailer(r, name, src.mtime, done.check, done.clen, head.len() as i64), outf)?;
+  put(w, trailer(r, name, src.mtime, dos, done.check, done.clen, head.len() as i64), outf)?;
   return Ok(r);
 }
 
