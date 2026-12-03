@@ -816,6 +816,7 @@ func rgWalkCases() []rgCase {
 		in("", "--sort path --files --null tree"),
 		in("", "--sort path --files -t rust tree"),
 		in("", "--sortr path --files tree plain"),
+		in("", "--sortr path --files tree/a.txt tree//b.log tree/./a.txt ./tree/b.log tree/src/../a.txt"),
 		in("", "--sort path -l foo tree"),
 		in("", "--sort path -l --null foo tree"),
 		in("", "--sort path --files-without-match here tree"),
