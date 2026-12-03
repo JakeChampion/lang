@@ -83,6 +83,8 @@ func printfCases(t *testing.T) []invocation {
 		{name: "hex without a digit is fatal", args: []string{`\x41\x\n`}},
 		{name: "hex with a non digit is fatal", args: []string{`\xGG\n`}},
 		{name: "unicode escapes", args: []string{`A\U0001F600 \U00000041Aé€\n`}},
+		{name: "UTF-8 unicode escapes", args: []string{`\u0080\u00e9\u754c\U0001F642\U0010ffff\U00110000`}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 unicode escapes in b", args: []string{"%b", `\u00e9\U0001F642`}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "unicode short is fatal", args: []string{`\u004\n`}},
 		{name: "unicode surrogate is fatal", args: []string{`\uD800\n`}},
 		{name: "unicode big surrogate is fatal", args: []string{`\U0000DFFF\n`}},
