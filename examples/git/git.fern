@@ -755,7 +755,18 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
   } else { name + failure };
   out = out.write_string(line + output_term).unwrap_or(out);
   if (has) {
-    out = out.write_bytes(body).unwrap_or(out);
+    if (kind == "blob" && out.cap > 0) {
+      // A buffered blob streams after the pending headers. Its separator
+      // stays in the buffer until the next flush.
+      out = out.flush().unwrap_or(out);
+      if (body.len() > 0) {
+        if let Err(_) = stdout().write_bytes(body) {
+          exit(fatal("unable to stream " + hash + " to stdout"));
+        }
+      }
+    } else {
+      out = out.write_bytes(body).unwrap_or(out);
+    }
     out = out.write_string(output_term).unwrap_or(out);
   }
   // Git flushes lookup failures even when ordinary replies are buffered.
