@@ -819,7 +819,7 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
 }
 
 // Git warns that an all-object listing in a partial clone can be incomplete.
-function warn_promisors(c: config.Config): i32 {
+function warn_promisors(c: config.Config, version: i64): i32 {
   let has = false;
   for e in c.entries {
     if (!e.name.starts_with("remote.")) {
@@ -850,7 +850,7 @@ function warn_promisors(c: config.Config): i32 {
     }
     has = true;
   }
-  if let Some(name) = c.get("extensions.partialclone") {
+  if let Some(name) = c.format_extension(version, "partialclone") {
     if (name.starts_with("/")) {
       eprint("warning: promisor remote name cannot begin with '/': " + name);
     } else {
@@ -911,7 +911,7 @@ function listing_packs(s: store.Store, loose: [string]): i32[] {
 // Walk object databases directly, including objects unreachable from refs.
 // Prefer the first database holding a duplicate.
 function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, unordered: boolean, term: string, format: batchformat.Format, mm: mailmap.Mailmap): i32 {
-  let status = warn_promisors(r.config);
+  let status = warn_promisors(r.config, r.version);
   if (status != 0) {
     return status;
   }
@@ -2288,7 +2288,7 @@ function rev_parse(argv: string[]): i32 {
           return code;
         }
       } else if (x == "--show-ref-format") {
-        put_line(r.config.get("extensions.refstorage").unwrap_or("files"));
+        put_line(r.config.format_extension(r.version, "refstorage").unwrap_or("files"));
       } else if (x == "--output-object-format") {
         return fatal("no object format specified");
       } else if (x.starts_with("--output-object-format=")) {
@@ -2299,7 +2299,7 @@ function rev_parse(argv: string[]): i32 {
       } else if (x == "--show-object-format" || x.starts_with("--show-object-format=")) {
         let mode = if (x == "--show-object-format") { "storage" } else { objects.part(x, "--show-object-format=".len(), x.len()) };
         if (mode == "compat") {
-          put_line(r.config.get("extensions.compatobjectformat").unwrap_or(""));
+          put_line(r.config.format_extension(r.version, "compatobjectformat").unwrap_or(""));
         } else if (mode == "storage" || mode == "input" || mode == "output") {
           put_line(objects.format_name(r.width));
         } else {
