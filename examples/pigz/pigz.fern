@@ -730,13 +730,17 @@ function print_listing(r: Run): Result[Run, gz.Fail] {
   return Ok(Run { ...r, listing: gz.Listing { ...r.listing, text: [] } });
 }
 
-// A large regular file can supply its trailer without reading the intervening
-// compressed data. Pipes and inputs already buffered use the sequential feed.
-function listing_tail(src: Source, own f: gz.Feed): Result[(i64, u8[]), gz.Fail] {
-  if (input_size(src) > f.start + f.buf.len() as i64) {
+// pigz seeks for zlib and LZW. For gzip it seeks only when the 32 KiB
+// input block containing the last header byte was full. A seek counts from
+// the start of the file, including any prefix before redirected stdin.
+function listing_tail(src: Source, own f: gz.Feed, h: gz.Header): Result[(i64, u8[]), gz.Fail] {
+  let header_end = f.start + h.next as i64;
+  let block_end = (header_end + 32767i64) / 32768i64 * 32768i64;
+  let n = if (h.form == 1) { 4 } else if (h.method == 257) { 0 } else { 8 };
+  if (n != 8 || f.start + f.buf.len() as i64 >= block_end) {
     if let Some(rd) = src.reader {
-      if let Ok(at) = rd.seek(-8i64, 2) {
-        let tail = readn(rd, 8, src.path)?;
+      if let Ok(at) = rd.seek(-(n as i64), 2) {
+        let tail = readn(rd, n, src.path)?;
         return Ok((at + tail.len() as i64, tail));
       }
     }
@@ -758,7 +762,7 @@ function list_info(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Ru
     return print_listing(r);
   }
   let header_end = f.start + h.next as i64;
-  let (size, tail) = listing_tail(src, f)?;
+  let (size, tail) = listing_tail(src, f, h)?;
   if (h.form == 1) {
     let check = if (tail.len() >= 4) { gz.be32(tail, tail.len() - 4) } else { 0u32 };
     r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, 1, h.method, check, size - 6i64, 0i64, false, None) };
