@@ -14,7 +14,8 @@ function ascii_encoding(name: string): boolean {
 function latin1_encoding(name: string): boolean {
   return name == "iso-8859-1" || name == "iso8859-1" || name == "latin1" || name == "l1"
     || name == "iso-ir-100" || name == "iso_8859-1" || name == "iso_8859-1:1987"
-    || name == "ibm819" || name == "cp819" || name == "csisolatin1";
+    || name == "ibm819" || name == "cp819" || name == "csisolatin1"
+    || name == "iso88591" || name == "8859_1" || name == "osf00010001";
 }
 
 pub function is_single_byte(name: string): boolean {

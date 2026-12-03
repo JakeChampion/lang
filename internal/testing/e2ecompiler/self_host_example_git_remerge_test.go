@@ -1291,7 +1291,7 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 				g.write(".git/info/attributes", "*.txt "+attrs+"\n")
 				gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "mixed-1")
 			}
-			for _, attrs := range []string{"working-tree-encoding=UTF-8", "text working-tree-encoding=uTf8", "ident text working-tree-encoding=Utf-8", "text working-tree-encoding=", "working-tree-encoding=ASCII", "text ident working-tree-encoding=uS-aScIi", "text working-tree-encoding=ANSI_X3.4-1968", "working-tree-encoding=csASCII", "text working-tree-encoding=ISO-8859-1", "text ident working-tree-encoding=Latin1"} {
+			for _, attrs := range []string{"working-tree-encoding=UTF-8", "text working-tree-encoding=uTf8", "ident text working-tree-encoding=Utf-8", "text working-tree-encoding=", "working-tree-encoding=ASCII", "text ident working-tree-encoding=uS-aScIi", "text working-tree-encoding=ANSI_X3.4-1968", "working-tree-encoding=csASCII", "text working-tree-encoding=ISO-8859-1", "text ident working-tree-encoding=Latin1", "text working-tree-encoding=ISO88591", "text working-tree-encoding=8859_1", "text working-tree-encoding=OSF00010001"} {
 				g.write(".git/info/attributes", "*.txt "+attrs+"\n")
 				gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "mixed-1")
 			}
