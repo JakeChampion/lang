@@ -252,6 +252,12 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "debug long", args: []string{"--debug", "/bin/true"}})
 	add(invocation{name: "debug twice", args: []string{"-v", "-v", "/bin/true"}})
 
+	for _, tc := range []struct{ name, space string }{
+		{"space", " "}, {"tab", "\t"}, {"newline", "\n"},
+		{"carriage return", "\r"}, {"vertical tab", "\v"}, {"form feed", "\f"},
+	} {
+		add(invocation{name: "shebang option with " + tc.name, args: []string{"-i" + tc.space + "command"}})
+	}
 	add(invocation{name: "unknown short option", args: []string{"-Q", "/bin/true"}})
 	add(invocation{name: "unknown short in a cluster", args: []string{"-iQ", "/bin/true"}})
 	add(invocation{name: "unknown long option", args: []string{"--bogus", "/bin/true"}})
