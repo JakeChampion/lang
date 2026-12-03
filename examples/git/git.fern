@@ -1420,7 +1420,13 @@ const SYMBOLIC_AS_GIVEN: i32 = 1;
 
 const SYMBOLIC_FULL: i32 = 2;
 
-struct RevParse { hidden: i32, store: store.Store, error: string, short: i32, verify: boolean, quiet: boolean, sq: boolean, symbolic: i32, abbrev_ref: Option[boolean], reversed: boolean, count: i32, last: string, last_name: string, fallback: string }
+struct RevParse { hidden: i32, store: Option[store.Store], error: string, short: i32, verify: boolean, quiet: boolean, sq: boolean, symbolic: i32, abbrev_ref: Option[boolean], reversed: boolean, count: i32, last: string, last_name: string, fallback: string }
+
+// Metadata queries do not open the pack indexes. Object operations retain
+// the opened store in the revision state for subsequent arguments.
+function (p: RevParse) object_store(r: refs.Repo): store.Store {
+  return match (p.store) { Some(s) => s, None => r.store() };
+}
 
 const REVISIONS: i32 = 1;
 
@@ -1525,7 +1531,7 @@ function show_rev(r: refs.Repo, p: RevParse, hash: string, name: string, exclude
       name = refs.shorten_ref(r, name, strict);
     }
   }
-  let shown = if ((p.symbolic != 0 || p.abbrev_ref != None) && name != "") { name } else if (p.short > 0) { refs.short_of(p.store, hash, p.short) } else { hash };
+  let shown = if ((p.symbolic != 0 || p.abbrev_ref != None) && name != "") { name } else if (p.short > 0) { refs.short_of(p.object_store(r), hash, p.short) } else { hash };
   if (excluded != p.reversed) {
     put("^".bytes());
   }
@@ -1539,9 +1545,9 @@ function show_default(r: refs.Repo, p: RevParse): (RevParse, boolean) {
   if (p.fallback == "") {
     return (p, false);
   }
-  let named = rev.parse(r, p.store, p.fallback);
+  let named = rev.parse(r, p.object_store(r), p.fallback);
   print_errors(named.errors);
-  let next = RevParse { ...p, fallback: "", store: named.store, error: named.died };
+  let next = RevParse { ...p, fallback: "", store: Some(named.store), error: named.died };
   if (named.hash == "" || named.died != "") {
     return (next, false);
   }
@@ -1551,9 +1557,9 @@ function show_default(r: refs.Repo, p: RevParse): (RevParse, boolean) {
 // The commit that `name` names, for a range: the hash, or "" after the
 // errors of git.
 function committish(r: refs.Repo, p: RevParse, name: string): (RevParse, string) {
-  let named = rev.parse_with(r, p.store, name, rev.COMMITTISH);
+  let named = rev.parse_with(r, p.object_store(r), name, rev.COMMITTISH);
   print_errors(named.errors);
-  return (RevParse { ...p, store: named.store, error: named.died }, named.hash);
+  return (RevParse { ...p, store: Some(named.store), error: named.died }, named.hash);
 }
 
 // `A..B`, `A...B`, `..B` and `A..`: true when `arg` is such a range of
@@ -1589,16 +1595,16 @@ function try_range(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, boolea
   if (!symmetric) {
     return (p, true);
   }
-  let ca = rev.commit_of(p.store, a);
+  let ca = rev.commit_of(p.object_store(r), a);
   print_errors(ca.errors);
   let cb = rev.commit_of(ca.store, b);
   print_errors(cb.errors);
-  p = RevParse { ...p, store: cb.store, error: if (ca.died != "") { ca.died } else { cb.died } };
+  p = RevParse { ...p, store: Some(cb.store), error: if (ca.died != "") { ca.died } else { cb.died } };
   if (ca.hash.len() == 0 || cb.hash.len() == 0) {
     return (p, false);
   }
-  let (g, bases) = walk.merge_bases(walk.graph_of(p.store), ca.hash, [cb.hash]);
-  p = RevParse { ...p, store: g.store };
+  let (g, bases) = walk.merge_bases(walk.graph_of(p.object_store(r)), ca.hash, [cb.hash]);
+  p = RevParse { ...p, store: Some(g.store) };
   for base in bases {
     p = show_rev(r, p, base, "", true);
   }
@@ -1644,14 +1650,14 @@ function try_parents(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, bool
   if (h.len() == 0) {
     return (p, false);
   }
-  let c = rev.commit_of(p.store, h);
+  let c = rev.commit_of(p.object_store(r), h);
   print_errors(c.errors);
-  p = RevParse { ...p, store: c.store, error: c.died };
+  p = RevParse { ...p, store: Some(c.store), error: c.died };
   if (c.hash.len() == 0) {
     return (p, false);
   }
-  let (g, node) = walk.node(walk.graph_of(p.store), c.hash);
-  p = RevParse { ...p, store: g.store };
+  let (g, node) = walk.node(walk.graph_of(p.object_store(r)), c.hash);
+  p = RevParse { ...p, store: Some(g.store) };
   if (exclude > node.parents.len()) {
     return (p, false);
   }
@@ -2107,7 +2113,13 @@ function rev_parse(argv: string[]): i32 {
     return status;
   }
   let r = repo[0];
-  let p = RevParse { hidden: 0, store: r.store(), error: "", short: 0, verify: false, quiet: false, sq: false, symbolic: 0, abbrev_ref: None, reversed: false, count: 0, last: "", last_name: "", fallback: "" };
+  if (start == argv.len()) {
+    return 0;
+  }
+  if let Err(why) = r.config.checked_flag("core.multipackindex", true) {
+    return fatal(why);
+  }
+  let p = RevParse { hidden: 0, store: None, error: "", short: 0, verify: false, quiet: false, sq: false, symbolic: 0, abbrev_ref: None, reversed: false, count: 0, last: "", last_name: "", fallback: "" };
   let dashdash = argv.contains("--");
   let options = true;
   let as_is = 0;
@@ -2185,7 +2197,8 @@ function rev_parse(argv: string[]): i32 {
       } else if (x == "-q" || x == "--quiet") {
         p = RevParse { ...p, quiet: true };
       } else if (x == "--short" || x.starts_with("--short=")) {
-        p = RevParse { ...p, short: short_length(p.store, x), verify: true, hidden: p.hidden | FLAGS | NON_REVISIONS };
+        let st = p.object_store(r);
+        p = RevParse { ...p, store: Some(st), short: short_length(st, x), verify: true, hidden: p.hidden | FLAGS | NON_REVISIONS };
       } else if (x == "--abbrev-ref" || x.starts_with("--abbrev-ref=")) {
         if let Err(message) = r.warn_ambiguous {
           return fatal(message);
@@ -2239,7 +2252,9 @@ function rev_parse(argv: string[]): i32 {
         p = show_refs(r, p, option, value, excludes);
         excludes = no_exclusions();
       } else if (x.starts_with("--disambiguate=")) {
-        for hash in store.disambiguate(p.store, objects.part(x, "--disambiguate=".len(), x.len())) {
+        let st = p.object_store(r);
+        p = RevParse { ...p, store: Some(st) };
+        for hash in store.disambiguate(st, objects.part(x, "--disambiguate=".len(), x.len())) {
           p = show_rev(r, p, hash, "", false);
         }
       } else if (x == "--resolve-git-dir") {
@@ -2277,7 +2292,9 @@ function rev_parse(argv: string[]): i32 {
           return code;
         }
       } else if (x == "--is-shallow-repository") {
-        let shallow = p.store.shallow_info();
+        let st = p.object_store(r);
+        p = RevParse { ...p, store: Some(st) };
+        let shallow = st.shallow_info();
         if (shallow.error != "") {
           return fatal(shallow.error);
         }
@@ -2336,8 +2353,8 @@ function rev_parse(argv: string[]): i32 {
     }
     let excluded = x.starts_with("^");
     let name = if (excluded) { objects.part(x, 1, x.len()) } else { x };
-    let named = rev.parse(r, p.store, name);
-    p = RevParse { ...p, store: named.store };
+    let named = rev.parse(r, p.object_store(r), name);
+    p = RevParse { ...p, store: Some(named.store) };
     print_errors(named.errors);
     if (named.died.len() > 0) {
       return fatal(named.died);
