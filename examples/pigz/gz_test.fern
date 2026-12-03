@@ -255,6 +255,12 @@ function test_zip_trailer(): test.TestOutcome {
   return test.assert_eq(hex.encode(tail), "504b07080088590b0b000000000000001800000000000000504b01022dff2d0008000800c42864520088590b0b00000018000000050009000000000000000000000000000000682e7478745554050001bf6a4060504b050600000000010001003c000000630000000000");
 }
 
+// The data descriptor puts the directory at exactly 0xffffffff.
+function test_zip64_end(): test.TestOutcome {
+  let tail = gz.zip_trailer("notes.txt", 1739490325i64, 1515044269i64, None, 287454020u32, 1i64, 4294967271i64, 0i64);
+  return test.assert_eq(hex.encode(tail[88:tail.len()]), "504b06062c000000000000002d002d000000000000000000010000000000000001000000000000004000000000000000ffffffff00000000504b0607000000003f0000000100000001000000504b050600000000ffffffffffffffffffffffff0000");
+}
+
 // Split the central-directory signature across reads, then return its comment.
 function test_split_zip_comment(): test.TestOutcome {
   let record = __alloc_u8(42).with(28, 3u8);
@@ -673,6 +679,7 @@ function main(): i32 {
   r = r.it("the names of the output files", test_names);
   r = r.it("the gzip, zip and zlib headers", test_headers);
   r = r.it("the zip data descriptor and central directory", test_zip_trailer);
+  r = r.it("the Zip64 end records at the offset limit", test_zip64_end);
   r = r.it("a central-directory signature split across reads", test_split_zip_comment);
   r = r.it("deflate gives the bytes of zlib 1.3 at each level", test_zlib);
   r = r.it("the block layouts give the bytes of pigz", test_layout);
