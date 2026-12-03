@@ -198,7 +198,7 @@ enum Ucs2 { Little, Big, Marked }
 
 function ucs2_format(name: string): Option[Ucs2] {
   return match (name) {
-    "ucs-2" | "ucs2" | "ucs-2le" | "unicodelittle" | "iso-10646/ucs2" | "iso-10646/ucs2/" => Some(Little),
+    "ucs-2" | "ucs2" | "ucs-2le" | "unicodelittle" | "iso-10646/ucs2" | "iso-10646/ucs2/" | "osf00010100" | "osf00010101" | "osf00010102" => Some(Little),
     "ucs-2be" | "unicodebig" => Some(Big),
     "unicode" | "csunicode" => Some(Marked),
     _ => None,
