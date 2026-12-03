@@ -339,18 +339,29 @@ function remove_finished[T](own xs: T[], at: i32): T[] {
 function parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer, path: string, outf: string, c0: Check, total: i64): Result[Written, gz.Fail] {
   let size = layout.job_size(s.block);
   let first = readn(rd, size, path)?;
-  let read = first.len() as i64;
   let none: Option[gz.Fail] = None;
-  let feed = Feed { next: first, dict: [], ended: false, failed: none };
+  let initial = take(Feed { next: first, dict: [], ended: false, failed: none }, rd, size, s.setdict, path);
+  let feed = initial.feed;
+  if let Some(e) = feed.failed {
+    return Err(e);
+  }
+  if (!initial.more) {
+    let bytes = layout.blocks(s, first, 0, first.len(), false);
+    put(w, bytes, outf)?;
+    return Ok(Written { check: check_of(c0, first), clen: bytes.len() as i64 });
+  }
+  let read = first.len() as i64 + feed.next.len() as i64;
   let check = c0;
   let clen = 0i64;
   let failed: Option[gz.Fail] = None;
   let zlib = c0.zlib;
   let pool = worker.pool(procs, (job: u8[]): u8[] => run_job(s, zlib, job));
+  let (running, _) = worker.submit(pool, job_bytes(initial));
+  pool = running;
   // The outputs that wait for their turn, by the ticket of their job.
   let done_numbers: i32[] = [];
   let done: JobOut[] = [];
-  let started = 0;
+  let started = 1;
   let written = 0;
   loop {
     while (!feed.ended && failed.is_none() && pool.idle() > 0 && started - written < 2 * procs) {
