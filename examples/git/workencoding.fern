@@ -1,5 +1,6 @@
 // Native character conversions for worktree attributes.
 import "std/utf8";
+import "std/encoding" as charset;
 import "std/string";
 import "./objects";
 
@@ -94,11 +95,45 @@ function decode_wide(bytes: [u8], start: i32, width: i32, little: boolean): Opti
   return Some(utf8.encode_all(chars).bytes());
 }
 
+// The stateless Windows code pages accepted by iconv. CP1255 and CP1258
+// need sequence composition beyond their single-byte mapping.
+function windows_page(name: string): string {
+  return match (name) {
+    "cp1250" | "windows-1250" | "ms-ee" => "windows-1250",
+    "cp1251" | "windows-1251" | "ms-cyrl" => "windows-1251",
+    "cp1252" | "windows-1252" | "ms-ansi" => "windows-1252",
+    "cp1253" | "windows-1253" | "ms-greek" => "windows-1253",
+    "cp1254" | "windows-1254" | "ms-turk" => "windows-1254",
+    "cp1256" | "windows-1256" | "ms-arab" => "windows-1256",
+    "cp1257" | "windows-1257" => "windows-1257",
+    _ => "",
+  };
+}
+
+function from_windows(page: string, bytes: u8[]): Option[u8[]] {
+  if (!bytes.any((b: u8): boolean => b >= 128u8)) {
+    return Some(bytes);
+  }
+  let decoder = charset.decoder(page);
+  let chars: char[] = [];
+  for b in bytes {
+    let cp = if (b < 128u8) { b as i32 } else { decoder.table[b as i32 - 128] };
+    // The web decoder preserves unmapped C1 bytes. Git rejects them.
+    if (cp < 0 || cp >= 128 && cp <= 159) {
+      return None;
+    }
+    chars = chars.append(cp as char);
+  }
+  return Some(utf8.encode_all(chars).bytes());
+}
+
 pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], string] {
   let failed = "failed to encode '" + path + "' from " + encoding + " to UTF-8";
   let name = encoding.to_ascii_lower();
   if (!name.starts_with("utf")) {
-    return match (single_byte_encoding(encoding, bytes, false)) { Some(out) => Ok(out), None => Err(failed) };
+    let page = windows_page(name);
+    let converted = if (page == "") { single_byte_encoding(encoding, bytes, false) } else { from_windows(page, bytes) };
+    return match (converted) { Some(out) => Ok(out), None => Err(failed) };
   }
   let tail = objects.part(encoding, if (name.starts_with("utf-")) { 4 } else { 3 }, name.len());
   let format = tail.to_ascii_lower();
