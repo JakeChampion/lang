@@ -14,25 +14,6 @@ function help_text(): string {
   return out;
 }
 
-// The directory prefix to print. A zero length denotes the implicit ".".
-function dir_end(s: string): i32 {
-  let end = s.len();
-  while (end > 0 && s[end - 1] as i32 == 47) {
-    end -= 1;
-  }
-  if (end == 0) {
-    return if (s.len() > 0) { 1 } else { 0 };
-  }
-  let i = __rmemchr(s, 47, end - 1);
-  if (i < 0) {
-    return 0;
-  }
-  while (i > 0 && s[i - 1] as i32 == 47) {
-    i -= 1;
-  }
-  return i.max(1);
-}
-
 pub function main(): i32 {
   let argv = args();
   let opts: gnu.Opt[] = [gnu.flag("z", "zero", 1)];
@@ -58,7 +39,7 @@ pub function main(): i32 {
   let o = gnu.stdio_new();
   let h = buf_new(o.cap);
   for name in operands {
-    let end = dir_end(name);
+    let end = gnu.dir_end(name);
     if (end == 0) {
       o = o.write_field(h, ".", 0, 1, term);
     } else {

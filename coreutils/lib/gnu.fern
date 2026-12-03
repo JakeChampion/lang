@@ -1886,49 +1886,53 @@ function is_slash(c: u8): boolean {
   return c as i32 == 47;
 }
 
-pub function base_name(s: string): string {
+// The last non-slash component, or one slash for a nonempty all-slash path.
+pub function base_range(s: string): (i32, i32) {
   let end = s.len();
   while (end > 0 && is_slash(s[end - 1])) {
     end -= 1;
   }
   if (end == 0) {
-    if (s.len() > 0) {
-      return "/";
-    }
-    return "";
+    return (0, s.len().min(1));
   }
-  let start = end;
-  while (start > 0 && !is_slash(s[start - 1])) {
-    start -= 1;
-  }
-  return slice_unchecked(s, start, end) + "";
+  return (__rmemchr(s, 47, end - 1) + 1, end);
 }
 
-pub function dir_name(s: string): string {
-  let end = s.len();
-  while (end > 0 && is_slash(s[end - 1])) {
-    end -= 1;
-  }
-  if (end == 0) {
-    if (s.len() > 0) {
+pub function base_name(s: string): string {
+  let (start, end) = base_range(s);
+  if (start == 0) {
+    if (end == s.len()) {
+      return s;
+    }
+    if (is_slash(s[0])) {
       return "/";
     }
-    return ".";
   }
-  let i = end;
-  while (i > 0 && !is_slash(s[i - 1])) {
-    i -= 1;
+  return slice_unchecked(s, start, end).to_owned();
+}
+
+// End of the directory prefix. Zero denotes the implicit current directory.
+pub function dir_end(s: string): i32 {
+  let (start, end) = base_range(s);
+  if (start == 0) {
+    return if (end > 0 && is_slash(s[0])) { 1 } else { 0 };
   }
-  if (i == 0) {
-    return ".";
-  }
+  let i = start - 1;
   while (i > 0 && is_slash(s[i - 1])) {
     i -= 1;
   }
-  if (i == 0) {
+  return i.max(1);
+}
+
+pub function dir_name(s: string): string {
+  let end = dir_end(s);
+  if (end == 0) {
+    return ".";
+  }
+  if (end == 1 && is_slash(s[0])) {
     return "/";
   }
-  return slice_unchecked(s, 0, i) + "";
+  return slice_unchecked(s, 0, end).to_owned();
 }
 
 pub function join_path(dir: string, name: string): string {
