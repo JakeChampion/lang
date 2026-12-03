@@ -558,6 +558,28 @@ function next_item(o: Opts, own inp: Input, cap: i64): (Item, Input) {
   if (o.null || o.delim >= 0) {
     return delimited_item(inp, o.delim, cap);
   }
+  // A complete plain word, including one enclosed in a single pair of
+  // quotes, can use its byte range without staging each character.
+  let start = inp.pos;
+  let quoted = start < inp.buf.len() && (inp.buf[start] == 34u8 || inp.buf[start] == 39u8);
+  let from = if (quoted) { start + 1 } else { start };
+  let pos = from;
+  while (pos < inp.buf.len()) {
+    let byte = inp.buf[pos];
+    if (byte <= 32u8 || byte == 34u8 || byte == 39u8 || byte == 92u8) {
+      break;
+    }
+    pos += 1;
+  }
+  let stop = if (quoted && pos < inp.buf.len() && inp.buf[pos] == inp.buf[start]) { pos + 1 } else { pos };
+  if (stop > start && (!quoted || stop > pos) && stop < inp.buf.len() && (pos - from) as i64 < cap) {
+    let end = inp.buf[stop] as i32;
+    if (end == 10 || !o.has_replace && is_space(end)) {
+      let text = unsafe { string_from_bytes_range_unchecked(inp.buf, from, pos) };
+      let marker = o.has_eof && text == o.eof;
+      return (Item { text: text, has: !marker, line_end: end == 10, end: marker, error: "" }, Input { ...inp, pos: stop + 1, continued: end != 10 });
+    }
+  }
   return text_item(inp, o, cap);
 }
 
