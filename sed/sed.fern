@@ -920,49 +920,36 @@ function compile_comment(c0: Comp, cmd: Cmd): Comp {
   return c;
 }
 
-// verscmp compares version strings as strverscmp does for plain versions:
-// runs of digits compare as numbers.
-function verscmp(a: string, b: string): i32 {
+// GNU sed compares the requested version with its release using strverscmp.
+// Release components start with nonzero digits. A leading zero in the
+// request therefore sorts first, even when more digits follow it.
+function requires_newer_sed(request: string): boolean {
+  let release = "4.9";
   let i = 0;
-  let j = 0;
-  while (i < a.len() && j < b.len()) {
-    let x = a[i] as i32;
-    let y = b[j] as i32;
+  while (i < request.len() && i < release.len()) {
+    let x = request[i] as i32;
+    let y = release[i] as i32;
     if (is_digit(x) && is_digit(y)) {
-      let n: i64 = 0;
-      while (i < a.len() && is_digit(a[i] as i32)) {
-        n = n * 10 + (a[i] as i32 - 48) as i64;
-        i += 1;
-      }
-      let m: i64 = 0;
-      while (j < b.len() && is_digit(b[j] as i32)) {
-        m = m * 10 + (b[j] as i32 - 48) as i64;
-        j += 1;
-      }
-      if (n != m) {
-        return if (n < m) { -1 } else { 1 };
-      }
-      continue;
+      if (x == 48) { return false; }
+      let end = i;
+      while (end < request.len() && is_digit(request[end] as i32)) { end += 1; }
+      let other = i;
+      while (other < release.len() && is_digit(release[other] as i32)) { other += 1; }
+      if (end != other) { return end > other; }
+      while (i < end && request[i] == release[i]) { i += 1; }
+      if (i < end) { return request[i] > release[i]; }
+    } else {
+      if (x != y) { return x > y; }
+      i += 1;
     }
-    if (x != y) {
-      return if (x < y) { -1 } else { 1 };
-    }
-    i += 1;
-    j += 1;
   }
-  if (i < a.len()) {
-    return 1;
-  }
-  if (j < b.len()) {
-    return -1;
-  }
-  return 0;
+  return i < request.len();
 }
 
 function compile_version(c0: Comp): Comp {
   let lr: (Comp, string) = read_label(c0);
   let c = lr.0;
-  if (lr.1.len() > 0 && verscmp(lr.1, "4.9") > 0) {
+  if (requires_newer_sed(lr.1)) {
     c = inchar(c);
     bad_prog(savchar(c), "expected newer version of sed");
   }
