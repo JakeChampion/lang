@@ -16,6 +16,40 @@ walkie = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(walkie)
 
 
+class PhaseLogTest(unittest.TestCase):
+    def test_restart_phases_save_each_log_before_clearing_it(self):
+        phases = iter(["call", "reconnect", "server-entry"])
+        with tempfile.TemporaryDirectory() as directory, contextlib.ExitStack() as mocks:
+            def adb(*args, **kwargs):
+                if args == ("logcat", "-c"):
+                    phase = next(phases)
+                    self.assertEqual(Path(directory, f"logcat-{phase}.txt").read_text(), phase)
+                return ""
+
+            mocks.enter_context(mock.patch.object(walkie, "adb", side_effect=adb))
+            mocks.enter_context(mock.patch.object(walkie, "logcat", side_effect=[
+                "call", "identity check", "reconnect", "server-entry", "final startup"
+            ]))
+            mocks.enter_context(mock.patch.object(walkie, "start_both", return_value=("1", "2")))
+            mocks.enter_context(mock.patch.object(walkie, "known_phones", return_value=1))
+            for name in ("wait_for", "to_front"):
+                mocks.enter_context(mock.patch.object(walkie, name))
+            mocks.enter_context(mock.patch.object(walkie.time, "sleep"))
+            walkie.meet_again(directory)
+            walkie.type_server(720, 1280, directory)
+            walkie.save(directory)
+            self.assertEqual(list(phases), [])
+            self.assertEqual(Path(directory, "logcat.txt").read_text(), "final startup")
+
+    def test_failed_capture_keeps_device_log(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            walkie, "logcat", side_effect=walkie.Failure("capture failed")
+        ), mock.patch.object(walkie, "adb") as adb:
+            with self.assertRaises(walkie.Failure):
+                walkie.archive_log(directory, "call")
+            adb.assert_not_called()
+
+
 class FreezerTest(unittest.TestCase):
     def test_waits_for_the_live_state_without_a_reboot(self):
         states = iter(["use_freezer=true\n", "  use_freezer=false\n"])

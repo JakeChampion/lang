@@ -25,7 +25,8 @@ not in front keeps running as a second phone would. Then it:
    types a server with key events and ENTER, and requires that the copy
    saves the server and loads it at the next start.
 
-OUT_DIR gets logcat and a screenshot of each copy.
+OUT_DIR gets logs of the call, reconnection, server entry and final startup,
+and a screenshot of each copy.
 """
 
 from contextlib import ExitStack
@@ -132,12 +133,12 @@ def start_both():
     return pid(FIRST), pid(SECOND)
 
 
-def meet_again():
+def meet_again(out):
     """Stops both copies and starts them again. Each copy loads the identity
     of the other from its files, so the two connect with no string."""
     for package in (FIRST, SECOND):
         adb("shell", "am", "force-stop", package)
-    adb("logcat", "-c")
+    archive_log(out, "call")
     a, b = start_both()
     log = logcat()
     for p in (a, b):
@@ -147,11 +148,11 @@ def meet_again():
     wait_for("each copy sees the other confirm again", lambda log: has(log, a, "walkie: the other phone confirmed") and has(log, b, "walkie: the other phone confirmed"), 10)
 
 
-def type_server(w, h):
+def type_server(w, h, out):
     """Types a room server through the key events of the phone keyboard."""
     for package in (FIRST, SECOND):
         adb("shell", "am", "force-stop", package)
-    adb("logcat", "-c")
+    archive_log(out, "reconnect")
     to_front(FIRST)
     wait_for("the first copy starts alone", lambda log: pid(FIRST) != "" and has(log, pid(FIRST), "walkie: node "))
     a = pid(FIRST)
@@ -164,7 +165,7 @@ def type_server(w, h):
     adb("shell", "input", "keyevent", "KEYCODE_ENTER")
     wait_for("the copy saves the server", lambda log: has(log, a, "walkie: server " + SERVER), 10)
     adb("shell", "am", "force-stop", FIRST)
-    adb("logcat", "-c")
+    archive_log(out, "server-entry")
     to_front(FIRST)
     wait_for("the copy loads the server", lambda log: pid(FIRST) != "" and has(log, pid(FIRST), ", server " + SERVER))
 
@@ -257,6 +258,11 @@ def talk_from_notice(a, b, out):
         return False
 
     wait_for("the copy stops talking from its notification", stopped, 10)
+
+
+def archive_log(out, phase):
+    Path(out, f"logcat-{phase}.txt").write_text(logcat())
+    adb("logcat", "-c")
 
 
 def save(out):
@@ -354,8 +360,8 @@ def run(apk, second_apk, out, cleanup):
     crashes = [line for line in log.splitlines() if CRASH.search(line)]
     if crashes:
         raise Failure("logcat: " + "; ".join(crashes))
-    meet_again()
-    type_server(w, h)
+    meet_again(out)
+    type_server(w, h, out)
 
 
 def check_device(apk, second_apk, out, cleanup):
