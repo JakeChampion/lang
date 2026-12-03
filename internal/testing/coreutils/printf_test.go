@@ -42,6 +42,8 @@ func printfCases(t *testing.T) []invocation {
 		{name: "posix excess warning", args: []string{"abc", "x"}, env: []string{"POSIXLY_CORRECT=1"}},
 		{name: "posix bad number", args: []string{`%d\n`, "1.5"}, env: []string{"POSIXLY_CORRECT=1"}},
 		{name: "posix char constant warning", args: []string{`%d\n`, "'ab"}, env: []string{"POSIXLY_CORRECT=1"}},
+		{name: "UTF-8 character constants", args: []string{"%d %u %.0f", "'é", "'界tail", "'🙂"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "malformed character constant", args: []string{"%d", "'\xe2x"}, env: []string{"LC_ALL=C.UTF-8"}},
 
 		{name: "one directive three arguments", args: []string{`%s\n`, "a", "b", "c"}},
 		{name: "two directives three arguments", args: []string{`%s %s\n`, "a", "b", "c"}},
