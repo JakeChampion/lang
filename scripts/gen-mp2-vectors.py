@@ -114,8 +114,14 @@ def main():
                         subprocess.run(command, check=True)
                         data = encoded.read_bytes()
                         frames = frame_offsets(data)
-                        if not frames or any(row[2:5] != (rate, channels, kbps) for row in frames):
-                            raise ValueError(f"{name}: unexpected encoded frame parameters")
+                        protected = encoder == 'libtwolame' and noise
+                        # TwoLAME can switch individual joint-stereo frames to ordinary stereo.
+                        allowed_modes = (1, 0) if mode == 1 else (mode,)
+                        if not any(frame[5] == mode for frame in frames):
+                            raise ValueError(f"{name}: no frame uses channel mode {mode}")
+                        for at, _, hz, cc, bitrate, channel_mode, has_crc in frames:
+                            if (hz, cc, bitrate, has_crc) != (rate, channels, kbps, protected) or channel_mode not in allowed_modes:
+                                raise ValueError(f"{name}: unexpected encoded frame parameters at byte {at}")
                         # Exercise both defined nonzero emphasis values on unprotected frames.
                         if name == 'mp2-48000-0-tone':
                             data = bytearray(data)
