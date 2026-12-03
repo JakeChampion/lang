@@ -945,7 +945,7 @@ function run_replace(o: Opts, own run: Run, templates: i32[][], line: string): R
   return execute(o, run, argv);
 }
 
-function show_limits(o: Opts): void {
+function show_limits(o: Opts, command: string): void {
   let w = stderr();
   let env = cmdline.env_size();
   let out = "Your environment variables take up " + env.to_string() + " bytes\n";
@@ -954,6 +954,12 @@ function show_limits(o: Opts): void {
   out += "Maximum length of command we could actually use: " + cmdline.usable_limit().to_string() + "\n";
   out += "Size of command buffer we are actually using: " + o.max_chars.to_string() + "\n";
   out += "Maximum parallelism (--max-procs must be no greater): 2147483647\n";
+  if (isatty(0)) {
+    out += "\nExecution of xargs will continue now, and it will try to read its input and run commands; if this is not what you wanted to happen, please type the end-of-file keystroke.\n";
+    if (!o.no_empty) {
+      out += "Warning: " + command + " will be run at least once.  If you do not want that to happen, then press the interrupt keystroke.\n";
+    }
+  }
   w.write(out);
 }
 
@@ -1025,7 +1031,7 @@ function run_xargs(): i32 {
     cmd = ["echo"];
   }
   if (o.show_limits) {
-    show_limits(o);
+    show_limits(o, cmd[0]);
   }
   // With -I, each initial argument after the command name is a template, and
   // its size is known only after the replacement.
