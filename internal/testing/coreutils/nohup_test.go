@@ -113,6 +113,9 @@ func nohupCases(t *testing.T) []invocation {
 
 	add(invocation{name: "dash as the command", args: []string{"-"}})
 	add(invocation{name: "an empty operand", args: []string{""}})
+	add(invocation{name: "missing command containing an apostrophe", args: []string{"missing'command"}})
+	add(invocation{name: "missing UTF-8 command", args: []string{"missing-é"}, env: []string{"LC_ALL=C.UTF-8"}})
+	add(invocation{name: "unavailable UTF-8 fallback directory", args: nohupProbe(), ttyOut: true, env: []string{"LC_ALL=C.UTF-8", "HOME=café"}, seedTree: blockedTree})
 	add(invocation{name: "not on PATH", args: []string{"definitely-not-a-command"}})
 	add(invocation{name: "PATH is searched", args: []string{"echo", "hello"}})
 	add(invocation{name: "the command's status passes through", args: []string{"sh", "-c", "exit 7"}})

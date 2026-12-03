@@ -60,7 +60,7 @@ function ignore_input(): void {
       redirect(w, 0, "input");
     },
     Err(e) => {
-      gnu.error("failed to open " + gnu.quote("/dev/null") + ": " + gnu.io_error_text(e));
+      gnu.error("failed to open " + gnu.quotea("/dev/null") + ": " + gnu.io_error_text(e));
       exit(internal_failure());
     }
   }
@@ -75,7 +75,7 @@ function append_output(): Appended {
       return Appended { name: "nohup.out", writer: w };
     },
     Err(e) => {
-      let first = "failed to open " + gnu.quote("nohup.out") + ": " + gnu.io_error_text(e);
+      let first = "failed to open " + gnu.quotea("nohup.out") + ": " + gnu.io_error_text(e);
       match (env("HOME")) {
         None => {
           gnu.error(first);
@@ -90,7 +90,7 @@ function append_output(): Appended {
             },
             Err(e2) => {
               gnu.error(first);
-              gnu.error("failed to open " + gnu.quote(path) + ": " + gnu.io_error_text(e2));
+              gnu.error("failed to open " + gnu.quotea(path) + ": " + gnu.io_error_text(e2));
               exit(internal_failure());
             }
           }
@@ -124,7 +124,7 @@ function announce(clauses: string[]): void {
 }
 
 function fail_exec(cmd: string, en: i32): void {
-  gnu.error("failed to run command " + gnu.quote(cmd) + ": " + errno.text(en));
+  gnu.error("failed to run command " + gnu.quotea(cmd) + ": " + errno.text(en));
   if (en == 2) {
     exit(127);
   }
@@ -173,7 +173,7 @@ pub function main(): i32 {
   }
   if (tty_out || closed_out) {
     let a = append_output();
-    announce(clauses.append("appending output to " + gnu.quote(a.name)));
+    announce(clauses.append("appending output to " + gnu.quotea(a.name)));
     if (closed_out) {
       announce(clauses.append(err_notice));
       redirect(a.writer, 2, "error");
