@@ -53,7 +53,7 @@ function bare_signal_attempt(tok: string): string {
   if (tok.len() < 2 || tok[0] as i32 != 45) {
     return "";
   }
-  if (tok == "-L") {
+  if (tok[1] == b'L') {
     return "";
   }
   let b = tok[1] as i32;
@@ -200,6 +200,18 @@ pub function main(): i32 {
   }
 
   while (true) {
+    if (g.cluster.len() > 0) {
+      let c = g.cluster[0];
+      if (gnu.is_digit(c as i32) && g.scan_index() > 1) {
+        // GNU reprocesses the whole argument as the first operand.
+        rest = [g.argv[g.scan_index()]];
+        g = g.stop();
+        break;
+      }
+      if (gnu.is_digit(c as i32) || c >= b'A' && c <= b'Z' && c != b'L') {
+        gnu.die_usage("invalid option -- " + slice_unchecked(g.cluster, 0, 1), 1);
+      }
+    }
     let stop = false;
     match (g.peek()) {
       Some(tok) => {
