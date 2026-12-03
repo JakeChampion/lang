@@ -83,6 +83,20 @@ def edit_list(data, frames, edits):
     return rewrite(data, change)
 
 
+def verify_pcm(name, decoded, depth, channels, expected, edit_tail):
+    reference = expected
+    if edit_tail and len(decoded) == len(expected) + len(edit_tail):
+        # Some FFmpeg versions emit the rest of the packet after the edit ends.
+        reference += edit_tail
+    if len(decoded) != len(reference):
+        raise ValueError(f"{name}: FFmpeg PCM length differs from the reference")
+    values = [v[0] >> (32 - depth) for v in struct.iter_unpack('<i', decoded)]
+    order = {7: [0, 1, 2, 3, 6, 4, 5], 8: [0, 1, 2, 3, 6, 7, 4, 5]}.get(channels, list(range(channels)))
+    values = [values[start + channel] for start in range(0, len(values), channels) for channel in order]
+    if struct.pack('<' + 'i' * len(values), *values) != reference:
+        raise ValueError(f"{name}: Apple and normalized FFmpeg PCM disagree")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
@@ -94,7 +108,7 @@ def main():
     rows, manifest, saved = [], [], {}
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
-        def freeze(name, path, depth, channels, expected, frames):
+        def freeze(name, path, depth, channels, expected, frames, edit_tail=b''):
             encoded = path.read_bytes()
             if args.keep:
                 args.keep.mkdir(parents=True, exist_ok=True)
@@ -104,14 +118,7 @@ def main():
             ffmpeg_verified = depth != 32 and not name.startswith('two-pass') and name != 'data-and-fill'
             if ffmpeg_verified:
                 decoded = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(path), '-map', '0:a:0', '-f', 's32le', '-'])
-                values = [v[0] >> (32 - depth) for v in struct.iter_unpack('<i', decoded)]
-                if len(values) < frames * channels:
-                    raise ValueError(f"{name}: FFmpeg returned too few samples")
-                values = values[:frames * channels]
-                order = {7: [0, 1, 2, 3, 6, 4, 5], 8: [0, 1, 2, 3, 6, 7, 4, 5]}.get(channels, list(range(channels)))
-                values = [values[frame * channels + channel] for frame in range(frames) for channel in order]
-                if struct.pack('<' + 'i' * len(values), *values) != expected:
-                    raise ValueError(f"{name}: Apple and normalized FFmpeg PCM disagree")
+                verify_pcm(name, decoded, depth, channels, expected, edit_tail)
             pcm = expected
             if len(pcm) != frames * channels * 4:
                 raise ValueError(f"{name}: wrong reference PCM length")
@@ -151,9 +158,9 @@ def main():
 
         base, cfg, packets, pcm, frames = saved['no-predictor']
         output = temp / 'variant.m4a'
-        def variant(name, data, expected=pcm, count=frames):
+        def variant(name, data, expected=pcm, count=frames, edit_tail=b''):
             output.write_bytes(data)
-            freeze(name, output, cfg[5], cfg[9], expected, count)
+            freeze(name, output, cfg[5], cfg[9], expected, count, edit_tail)
         def standard(kind, body):
             return box(kind, body)
         def version_one(body):
@@ -180,7 +187,7 @@ def main():
         repeated = clocked(rewrite(base, repeat), struct.unpack_from('>I', cfg, 20)[0], frames * 2, [frames, frames])
         variant('two-short-packets', repeated, pcm * 2, frames * 2)
         trimmed = edit_list(base, frames, [(7, 5)])
-        variant('sample-exact-edit', trimmed, pcm[5 * 4:12 * 4], 7)
+        variant('sample-exact-edit', trimmed, pcm[5 * 4:12 * 4], 7, edit_tail=pcm[12 * 4:])
         fast_input = temp / 'fast-input.m4a'
         fast_input.write_bytes(base)
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(fast_input), '-c:a', 'copy', '-movflags', '+faststart', '-movie_timescale', '48000', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', str(output)], check=True)
