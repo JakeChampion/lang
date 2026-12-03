@@ -5044,10 +5044,9 @@ function settle_shared_literal_typevars(c: ast.ExprCall, nargs: ast.Expr[], s: S
 }
 
 pub function builtin_sig(name: string): typeinfo.Type {
-  let i = builtinsigs.builtin_index(name);
-  if (i < 0) {
+  let Some(i) = builtinsigs.builtin_index(name) else {
     return t_unknown("not a builtin: " + name);
-  }
+  };
   let sig = builtinsigs.BUILTIN_SIGS[i];
   let names = type_names([], [], []);
   let params: typeinfo.Type[] = [];
