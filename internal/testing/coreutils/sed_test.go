@@ -1403,6 +1403,8 @@ func sedOptionCases() []invocation {
 		{name: "sed 1e echo one;echo two", args: []string{"1e echo one;echo two"}, stdin: "a\nb\n"},
 		{name: "sed e exit 3", args: []string{"e exit 3"}, stdin: "a\n"},
 		{name: "sed e echo err >&2", args: []string{"e echo err >&2"}, stdin: "a\n"},
+		{name: "sed separate input clears hold space", args: []string{"-ns", "x;p;x;h", "f3", "f4"}, seedTree: sedTree},
+		{name: "sed separate input rewinds R files", args: []string{"-ns", "R f4", "f3", "f3"}, seedTree: sedTree},
 		{name: "sed -i s/1/X/ f3", args: []string{"-i", "s/1/X/", "f3"}, seedTree: sedTree},
 		{name: "sed -i.bak s/1/X/ f3", args: []string{"-i.bak", "s/1/X/", "f3"}, seedTree: sedTree},
 		{name: "sed -ibak_* s/1/X/ f3", args: []string{"-ibak_*", "s/1/X/", "f3"}, seedTree: sedTree},
