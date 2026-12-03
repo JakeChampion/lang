@@ -318,7 +318,7 @@ function apply_option(own o: Opts, m: gnu.OptMatch): Opts {
     return Opts { ...o, null: true, delim: 0 };
   }
   if (id == OPT_ARG_FILE) {
-    return Opts { ...o, arg_file: m.value, has_arg_file: true };
+    return Opts { ...o, arg_file: m.value, has_arg_file: m.value != "-" };
   }
   if (id == OPT_DELIM) {
     return Opts { ...o, delim: delimiter_of(m.value), null: false };

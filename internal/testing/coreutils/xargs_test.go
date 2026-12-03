@@ -435,9 +435,12 @@ func xargsFileCases() []invocation {
 	seed := func(t *testing.T, dir string) {
 		t.Helper()
 		writeFile(t, dir, "args", "one two\nthree\n")
+		writeFile(t, dir, "-", "literal file\n")
 		writeFile(t, dir, "nul", "a\x00b c\x00")
 	}
 	return []invocation{
+		{name: "xargs -a dash reads stdin", args: []string{"-a", "-", "sh", "-c", "cat; echo $0"}, stdin: "argument\n", seedTree: seed},
+		{name: "xargs -a literal dash path", args: []string{"-a", "./-", "echo"}, stdin: "argument\n", seedTree: seed},
 		{name: "xargs -a args", args: []string{"-a", "args", "echo"}, seedTree: seed},
 		{name: "xargs -a args cat", args: []string{"-a", "args", "-n", "1", "sh", "-c", "echo $0; cat"}, stdin: "from stdin\n", seedTree: seed},
 		{name: "xargs stdin of the command is null", args: []string{"sh", "-c", "cat; echo $0"}, stdin: "x\n", seedTree: seed},
