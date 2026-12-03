@@ -49,20 +49,6 @@ function mode_table(): i32 {
   return 2;
 }
 
-function is_digit_str(s: string): boolean {
-  if (s.len() == 0) {
-    return false;
-  }
-  let i = 0;
-  while (i < s.len()) {
-    if (!gnu.is_digit(s[i] as i32)) {
-      return false;
-    }
-    i += 1;
-  }
-  return true;
-}
-
 function bare_signal_attempt(tok: string): string {
   if (tok.len() < 2 || tok[0] as i32 != 45) {
     return "";
@@ -214,6 +200,12 @@ pub function main(): i32 {
     let stop = false;
     match (g.peek()) {
       Some(tok) => {
+        if (tok.len() >= 2 && tok[0] as i32 == 45 && gnu.is_digit(tok[1] as i32)) {
+          // GNU sends or lists only the argv suffix starting at this operand.
+          rest = [];
+          g = g.stop();
+          break;
+        }
         let nm = bare_signal_attempt(tok);
         if (nm != "") {
           if (sig >= 0) {
@@ -229,18 +221,6 @@ pub function main(): i32 {
         }
       },
       None => {}
-    }
-    if (!stop) {
-      match (g.peek()) {
-        Some(tok) => {
-          if (tok.len() >= 2 && tok[0] as i32 == 45 && is_digit_str(slice_unchecked(tok, 1, tok.len()) + "")) {
-            rest = rest.append(tok);
-            g = g.advance();
-            stop = true;
-          }
-        },
-        None => {}
-      }
     }
     if (!stop) {
       let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
