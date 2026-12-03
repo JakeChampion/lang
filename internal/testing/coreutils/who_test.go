@@ -122,6 +122,12 @@ func whoCases(t *testing.T) []invocation {
 		utmpRec{typ: utUserProcess, line: "tag ", user: "missing"},
 		utmpRec{typ: utUserProcess, user: "empty"},
 	)
+	myTerminal := utmpFile(t, dir, "my-terminal",
+		utmpRec{typ: utUserProcess, line: "pts/ptmx", user: "exact"},
+		utmpRec{typ: utUserProcess, line: "tag pts/ptmx", user: "labeled"},
+		utmpRec{typ: utUserProcess, line: "/dev/pts/ptmx", user: "absolute"},
+		utmpRec{typ: utUserProcess, line: "pts/ptmx-extra", user: "other"},
+	)
 	idleBoot := utmpFile(t, dir, "idleboot",
 		utmpRec{typ: utBootTime, line: "~", user: "reboot", sec: int32(time.Now().Unix() - 60)},
 		utmpRec{typ: utUserProcess, pid: 120, line: quiet, user: "ub", sec: utmpWhen},
@@ -255,6 +261,7 @@ func whoCases(t *testing.T) []invocation {
 		invocation{name: "lookup with every column", args: []string{"-a", "--lookup", hosts}},
 		invocation{name: "the same names without lookup", args: []string{hosts}},
 
+		invocation{name: "-m matches the terminal suffix", args: []string{"-m", myTerminal}, stdinPath: "/dev/ptmx"},
 		invocation{name: "-m with no terminal", args: []string{"-m", mixed}},
 		invocation{name: "-m with a heading", args: []string{"-H", "-m", mixed}},
 		invocation{name: "-m with every column", args: []string{"-a", "-m", mixed}},
