@@ -575,13 +575,13 @@ struct Run {
   stdin_failed: boolean,
   children: Child[],
   ran: boolean,
+  printable: i32[],
   tty: Option[Reader],
   procs: i64,
 }
 
 // The command line as -t and -p show it.
-function shown(argv: string[]): string {
-  let printable: i32[] = if (locale.utf8()) { libc_ctype.class_ranges("print") } else { [] };
+function shown(argv: string[], printable: [i32]): string {
   let h = buf_new(64);
   let i = 0;
   while (i < argv.len()) {
@@ -599,7 +599,7 @@ function shown(argv: string[]): string {
 // Asks before a command, on the terminal.
 function confirm(own run: Run, argv: string[]): (boolean, Run) {
   let w = stderr();
-  w.write(shown(argv));
+  w.write(shown(argv, run.printable));
   let tty = run.tty;
   match (tty) {
     Some(_) => {},
@@ -614,7 +614,7 @@ function confirm(own run: Run, argv: string[]): (boolean, Run) {
       }
     }
   }
-  w.write(" ?...");
+  w.write("?...");
   let yes = false;
   if let Some(t) = tty {
     yes = cmdline.affirmative(read_tty_line(t));
@@ -833,7 +833,11 @@ function stdin_mode(o: Opts): i32 {
 
 // Runs one command line, with -t and -p before it.
 function execute(o: Opts, own run0: Run, argv: string[]): Run {
-  let run = Run { ...run0, ran: true };
+  let run = run0;
+  if (!run.ran && (o.verbose || o.interactive) && locale.utf8()) {
+    run = Run { ...run, printable: libc_ctype.class_ranges("print") };
+  }
+  run = Run { ...run, ran: true };
   let (_, r1) = take_usr_signals(run);
   run = r1;
   while (run.procs > 0i64 && run.children.len() as i64 >= run.procs) {
@@ -848,7 +852,7 @@ function execute(o: Opts, own run0: Run, argv: string[]): Run {
   }
   if (o.verbose && !o.interactive) {
     let w = stderr();
-    w.write(shown(argv) + "\n");
+    w.write(shown(argv, run.printable) + "\n");
   }
   run = reap(run, false);
   let slot = free_slot(run);
@@ -1053,7 +1057,7 @@ function run_xargs(): i32 {
   if (o.has_slot_var) {
     env = cmdline.without_var(env, o.slot_var);
   }
-  let run = Run { cmd: cmd, env: env, base: base, args: [], size: base, lines: 0i64, limit: o.max_chars, status: 0, stdin_failed: false, children: [], ran: false, tty: None, procs: o.procs };
+  let run = Run { cmd: cmd, env: env, base: base, args: [], size: base, lines: 0i64, limit: o.max_chars, status: 0, stdin_failed: false, children: [], ran: false, printable: [], tty: None, procs: o.procs };
   // A template has the same non-overlapping placeholder positions for every input line.
   let templates: i32[][] = [];
   if (o.has_replace) {
