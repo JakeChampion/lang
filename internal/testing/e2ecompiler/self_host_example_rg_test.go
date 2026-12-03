@@ -766,6 +766,8 @@ func rgWalkCases() []rgCase {
 		in("tree/sub", "--sort path foo ../src"),
 		in("", "--sort path foo tree"),
 		in("", "--sort path foo tree/"),
+		in("", "--sort created --files /proc/version tree/a.txt"),
+		in("", "--sortr created --files tree/a.txt /proc/version"),
 		in("", "--sortr path foo tree"),
 		in("", "--sort path foo tree plain"),
 		in("", "--sort path foo tree/a.txt tree/b.log tree/.hidden.txt"),

@@ -13,6 +13,8 @@
 import "core/cmp";
 import "std/encoding" as whatwg;
 import "std/io";
+import "std/filetime";
+import "std/time";
 import "std/pcre";
 import "std/process";
 import "std/regex";
@@ -894,18 +896,18 @@ function note_now(ctx: Ctx, text: string): void {
 }
 
 // The stat time that --sort and --sortr order by, or None.
-function time_of(path: string, kind: string): Option[(i64, i64)] {
+function time_of(path: string, kind: string): Option[time.Timestamp] {
   let Ok(st) = stat(path) else {
     return None;
   };
   return match (kind) {
-    "modified" => Some((st.mtime, st.mtime_nsec)),
-    "accessed" => Some((st.atime, st.atime_nsec)),
-    _ => Some((st.btime, st.btime_nsec)),
+    "modified" => Some(st.modified()),
+    "accessed" => Some(st.accessed()),
+    _ => st.created(),
   };
 }
 
-struct TimedFile { item: walk.Item, time: Option[(i64, i64)] }
+struct TimedFile { item: walk.Item, time: Option[time.Timestamp] }
 
 // The files in the order of --sortr path, or of a sort by a time. The
 // messages come first. Ascending times put a file with no time last.
@@ -937,25 +939,15 @@ function sorted(o: flags.Options, items: walk.Item[]): walk.Item[] {
   return msgs;
 }
 
-function time_order(a: Option[(i64, i64)], b: Option[(i64, i64)], reverse: boolean): i32 {
+function time_order(a: Option[time.Timestamp], b: Option[time.Timestamp], reverse: boolean): i32 {
   let c = match (a) {
     Some(x) => match (b) {
-      Some(y) => compare_times(x, y),
+      Some(y) => x.cmp(y),
       None => -1,
     },
     None => if (b == None) { 0 } else { 1 },
   };
   return if (reverse) { -c } else { c };
-}
-
-function compare_times(x: (i64, i64), y: (i64, i64)): i32 {
-  if (x.0 != y.0) {
-    return if (x.0 < y.0) { -1 } else { 1 };
-  }
-  if (x.1 != y.1) {
-    return if (x.1 < y.1) { -1 } else { 1 };
-  }
-  return 0;
 }
 
 // Rust's Unix path components keep the root and the initial dot. Other
