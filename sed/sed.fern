@@ -2277,7 +2277,17 @@ function reset_file_state(p: Prog, own r: Run): Run {
   if (!p.o.separate) {
     return r;
   }
-  return Run { ...r, line: 0, ranges: initial_ranges(p) };
+  let files = r.rfiles;
+  for i in 0..files.len() {
+    let f = files[i];
+    if (f.ok && p.rnames[i] != "/dev/stdin") {
+      if let Ok(_) = f.r.seek(0i64, 0) {
+        files = files.with(i, RFile { ...f, buf: [], pos: 0, eof: false });
+      }
+    }
+  }
+  // GNU empties the hold space but keeps its line-terminator state.
+  return Run { ...r, line: 0, hold: [], rfiles: files, ranges: initial_ranges(p) };
 }
 
 function open_next(p: Prog, own r: Run): Run {
