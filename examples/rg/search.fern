@@ -1735,7 +1735,7 @@ function push_block(p: Printer, re: matcher.Matcher, h: usize, name: string, s: 
   } else if (p.only_matching) {
     push_block_only(p, re, h, name, s, lo, hi, ln, found);
   } else if (p.vimgrep) {
-    push_block_vimgrep(p, re, h, name, s, lo, ln, found);
+    push_block_vimgrep(p, re, h, name, s, lo, hi, ln, found);
   } else {
     let col = found[0] - lo + 1;
     push_block_text(p, h, name, s, lo, ln, col, block_text(p, re, s, lo, hi, found));
@@ -1848,29 +1848,75 @@ function push_block_only(p: Printer, re: matcher.Matcher, h: usize, name: string
 
 // --vimgrep with -U: the first line of each match, with the column of the
 // match.
-function push_block_vimgrep(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, ln: i32, found: i32[]): void {
+function push_block_vimgrep(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, hi: i32, ln: i32, found: i32[]): void {
+  let m = Marked { text: s.text, spans: found };
   let start = lo;
+  let base = 0;
+  if (p.replace != None) {
+    m = block_text(p, re, s, lo, hi, found);
+    start = 0;
+    base = lo;
+  }
   let n = ln;
-  let end = line_end(s.text, start, s.text.len(), s.term);
+  let end = line_end(m.text, start, m.text.len(), s.term);
   let k = 0;
-  while (k < found.len()) {
-    if (found[k] > end) {
-      let next = line_start(s.text, found[k], s.term);
-      n += lines_in(s, start, next);
-      start = next;
-      end = line_end(s.text, start, s.text.len(), s.term);
+  while (k < m.spans.len()) {
+    let from = m.spans[k];
+    let to = m.spans[k + 1];
+    k += 2;
+    if (from >= m.text.len()) {
+      break;
     }
-    // A zero-width match at the start of a line overlaps no printed line.
-    if (p.replace == None && found[k] == start && found[k + 1] == start) {
-      k += 2;
+    if (from > end) {
+      let next = line_start(m.text, from, s.term);
+      n += __count_byte(slice_unchecked(m.text, start, next), s.term);
+      start = next;
+      end = line_end(m.text, start, m.text.len(), s.term);
+    }
+    if (to <= start) {
       continue;
     }
-    let w = shown(p, s, start, end, true);
-    push_prefix(p, h, name, n, found[k] - start + 1, start, ":");
-    let exceeded = push_body(p, re, h, slice_unchecked(s.text, w.start, w.end), true, input_term_bytes(p, s, end, w.end, true));
-    buf_push(h, if (exceeded) { p.eol } else { w.eol });
-    k += 2;
+    let row = start;
+    let eol = end;
+    let num = n;
+    while (row < to || row == start) {
+      let stop = cr_stop(p, m.text, row, eol);
+      let col = if (from > row) { from - row } else { 0 };
+      push_prefix(p, h, name, num, col + 1, base + row, ":");
+      let exceeded = push_vimgrep_row(p, h, m.text, row, stop, from, to, found.len() / 2);
+      buf_push(h, p.eol);
+      // The per-match printer continues after a long-line notice.
+      if (!exceeded || eol >= m.text.len() || eol + 1 >= to) {
+        break;
+      }
+      row = eol + 1;
+      eol = line_end(m.text, row, m.text.len(), s.term);
+      num += 1;
+    }
   }
+}
+
+// A vimgrep row highlights just this match. Long-line notices count the
+// original block's matches, while previews count only the current one.
+function push_vimgrep_row(p: Printer, h: usize, text: string, row: i32, stop: i32, from: i32, to: i32, count: i32): boolean {
+  let start = if (p.trim) { row + trim_start(slice_unchecked(text, row, stop)) } else { row };
+  let exceeded = p.max_columns > 0 && stop - start > p.max_columns;
+  if (exceeded && !p.preview) {
+    buf_push(h, "[Omitted long line with ");
+    buf_push_decimal(h, count as u64);
+    buf_push(h, " matches]");
+    return true;
+  }
+  let end = if (exceeded) { start + after_chars(slice_unchecked(text, start, stop), 0, p.max_columns) } else { stop };
+  if (p.match_colored) {
+    let _ = push_marked(p, h, Marked { text: text, spans: [from, to] }, start, end);
+  } else {
+    buf_push_range(h, text, start, end);
+  }
+  if (exceeded) {
+    push_remaining(h, if (from >= end && from < stop) { 1 } else { 0 });
+  }
+  return exceeded;
 }
 
 // The regions of -v with -U: the search starts again after the lines of
