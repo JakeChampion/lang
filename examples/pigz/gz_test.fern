@@ -158,6 +158,16 @@ function test_parse_refusals(): test.TestOutcome {
 }
 
 function test_environment(): test.TestOutcome {
+  let raw = unsafe { string_from_bytes_unchecked([b'-', b'C', b' ', 0x80u8, b'x']) };
+  let gz.Run(parsed) = gz.parse_env(gz.defaults(), "PIGZ", raw) else {
+    return test.fail("raw comment in PIGZ");
+  };
+  let Some(comment) = parsed.comment else {
+    return test.fail("missing PIGZ comment");
+  };
+  if (hex.encode(comment.as_bytes()) != "8078") {
+    return test.fail("changed PIGZ comment bytes");
+  }
   let got = [
     describe(gz.parse_env(gz.defaults(), "GZIP", "-9 -n")),
     describe(gz.parse_env(gz.defaults(), "GZIP", "  -k\t-c")),
@@ -181,6 +191,10 @@ function test_environment(): test.TestOutcome {
 }
 
 function test_names(): test.TestOutcome {
+  let raw = unsafe { string_from_bytes_unchecked([0x80u8, b'x']) };
+  if (gz.justname("dir/" + raw) != raw || gz.decompressed_name("dir/" + raw + ".gz", Some("saved".bytes()), true) != "dir/saved") {
+    return test.fail("directory boundary before a raw filename byte");
+  }
   for suffix in gz.suffixes() {
     if (gz.compressed_suffix("a" + suffix) != suffix.len() || gz.compressed_suffix(suffix) != 0) {
       return test.fail("compressed suffix " + suffix);
