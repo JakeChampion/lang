@@ -155,6 +155,9 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "env0 with -i keeps an entry with no equals", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "noequals")}})
 	add(invocation{name: "env0 merging an entry with no equals", args: []string{"--env0-from", filepath.Join(env0Tree, "noequals")}})
 	add(invocation{name: "env0 empty file", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "empty")}})
+	add(invocation{name: "env0 with one empty entry", args: []string{"-i", "-0", "--env0-from", filepath.Join(env0Tree, "one-empty-entry")}})
+	add(invocation{name: "env0 merges trailing empty entry", args: []string{"-v", "-0", "--env0-from", filepath.Join(env0Tree, "trailing-empty")}})
+	add(invocation{name: "trace invalid unset before error", args: []string{"-v", "-u", "A=B"}})
 	add(invocation{name: "env0 without a trailing NUL", args: []string{"--env0-from", filepath.Join(env0Tree, "unterminated")}})
 	add(invocation{name: "env0 file that is not there", args: []string{"--env0-from", filepath.Join(env0Tree, "nosuch9090")}})
 	add(invocation{name: "env0 from a directory", args: []string{"--env0-from", env0Tree}})
@@ -319,6 +322,8 @@ func env0Files(t *testing.T) string {
 	write("dupes", "E0A=first\x00E0A=second\x00")
 	write("noequals", "E0A=1\x00bare-entry\x00")
 	write("empty", "")
+	write("one-empty-entry", "\x00")
+	write("trailing-empty", "E0A=1\x00\x00")
 	write("unterminated", "E0A=1")
 	return dir
 }
