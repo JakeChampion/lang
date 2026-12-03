@@ -23,10 +23,20 @@ pub function count(text: string): u64 {
 }
 
 pub function path(cgroups: string): string {
-  for line in cgroups.lines() {
-    if (line.starts_with("0::/")) {
-      return "/sys/fs/cgroup" + slice_unchecked(line, 3, line.len()) + "/cpu.max";
+  let start = 0;
+  while (start <= cgroups.len() - 4) {
+    let newline = __memchr(cgroups, 10, start);
+    if (slice_unchecked(cgroups, start, start + 4) == "0::/") {
+      let end = if (newline < 0) { cgroups.len() } else { newline };
+      if (cgroups[end - 1] == 13u8) {
+        end -= 1;
+      }
+      return "/sys/fs/cgroup" + slice_unchecked(cgroups, start + 3, end) + "/cpu.max";
     }
+    if (newline < 0) {
+      break;
+    }
+    start = newline + 1;
   }
   return "";
 }
