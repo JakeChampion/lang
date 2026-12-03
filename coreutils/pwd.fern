@@ -85,6 +85,14 @@ function walk_message(e: canon.CwdError): string {
   };
 }
 
+function print_directory(wd: string): void {
+  let out = gnu.stdio_new().fwrite(wd);
+  if (out.err.is_none()) {
+    out = out.fwrite("\n");
+  }
+  out.close_stdout();
+}
+
 pub function main(): i32 {
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.flag("L", "logical", opt_logical()));
@@ -118,7 +126,7 @@ pub function main(): i32 {
   if (logical) {
     match (logical_cwd()) {
       Some(wd) => {
-        gnu.write_out(wd + "\n");
+        print_directory(wd);
         return 0;
       },
       None => {}
@@ -126,12 +134,12 @@ pub function main(): i32 {
   }
   match (getcwd()) {
     Ok(wd) => {
-      gnu.write_out(wd + "\n");
+      print_directory(wd);
     },
     Err(_) => {
       match (canon.walked_cwd()) {
         Ok(wd) => {
-          gnu.write_out(wd + "\n");
+          print_directory(wd);
         },
         Err(failure) => {
           gnu.error(walk_message(failure));

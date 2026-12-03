@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -114,6 +115,30 @@ func pwdCases(t *testing.T) []invocation {
 
 func TestPwdParity(t *testing.T) {
 	requireParity(t, "pwd", pwdCases(t))
+}
+
+func TestPwdLongDirectoryOutputFailure(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses the Linux path length limit and /dev/full")
+	}
+	base := t.TempDir()
+	component := strings.Repeat("d", 240)
+	prefix := filepath.Join(base, component, component)
+	if err := os.MkdirAll(prefix, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A short symlink keeps the path passed to chdir below PATH_MAX.
+	dir := filepath.Join(base, "link")
+	if err := os.Symlink(prefix, dir); err != nil {
+		t.Fatal(err)
+	}
+	for length := len(prefix); length < 4096; length += len(component) + 1 {
+		dir = filepath.Join(dir, component)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	requireParity(t, "pwd", []invocation{{name: "long physical path with full stdout", dir: dir, args: []string{"-P"}, stdout: stdoutFull}})
 }
 
 func TestPwdHelpVersion(t *testing.T) {
