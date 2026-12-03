@@ -148,12 +148,12 @@ pub function encode(ch: char): string {
 ```fern
 <<3 pub function is_valid(s: string): boolean>>=
 pub function is_valid(s: string): boolean {
-  return __valid_prefix(s) == s.len();
+  return valid_prefix(s) == s.len();
 }
 
 // The length of the longest valid prefix: the offset of the first invalid
 // sequence, or the whole length.
-function __valid_prefix(s: string): i32 {
+pub function valid_prefix(s: string): i32 {
   return __scalar_prefix(s, __lanes_prefix(s, s.as_bytes()));
 }
 
@@ -330,7 +330,7 @@ pub function from_bytes(b: [u8]): Result[string, Utf8Error] {
   unsafe {
     s = string_from_bytes_unchecked(__bytes_owned(b));
   }
-  let valid = __valid_prefix(s);
+  let valid = valid_prefix(s);
   if (valid == s.len()) {
     return Ok(s);
   }

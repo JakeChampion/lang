@@ -5,6 +5,7 @@
 // std/encoding, which gives the same text.
 import "std/encoding" as whatwg;
 import "std/string";
+import "std/utf8";
 
 const HEX: string = "0123456789ABCDEF";
 
@@ -79,71 +80,35 @@ function finish(h: usize): string {
   return out;
 }
 
-// The range of the second byte after the lead byte `b`, as low and high,
-// and the count of bytes, or a count of 0 for a byte that leads nothing.
-function utf8_lead(b: i32): (i32, i32, i32) {
-  if (b < 128) {
-    return (0, 0, 1);
-  }
-  if (b < 194 || b > 244) {
-    return (0, 0, 0);
-  }
-  if (b < 224) {
-    return (128, 191, 2);
-  }
-  if (b < 240) {
-    return (if (b == 224) { 160 } else { 128 }, if (b == 237) { 159 } else { 191 }, 3);
-  }
-  return (if (b == 240) { 144 } else { 128 }, if (b == 244) { 143 } else { 191 }, 4);
-}
-
-// The count of the bytes of the valid character at `i`, or 0.
-function utf8_valid_len(bytes: string, i: i32): i32 {
-  let (lo, hi, n) = utf8_lead(bytes[i] as i32);
-  if (n <= 1) {
-    return n;
-  }
-  if (i + n > bytes.len() || bytes[i + 1] as i32 < lo || bytes[i + 1] as i32 > hi) {
-    return 0;
-  }
-  for k in 2..n {
-    if (bytes[i + k] < 128u8 || bytes[i + k] > 191u8) {
-      return 0;
-    }
-  }
-  return n;
-}
-
 // The offset of the first byte of `text` that does not start a valid UTF-8
 // character, or -1.
 pub function invalid_at(text: string): i32 {
-  let i = 0;
-  while (i < text.len()) {
-    let n = utf8_valid_len(text, i);
-    if (n == 0) {
-      return i;
-    }
-    i += n;
-  }
-  return -1;
+  let offset = utf8.valid_prefix(text);
+  return if (offset == text.len()) { -1 } else { offset };
 }
 
 // `text` with each byte that is not part of a valid UTF-8 character written
 // as `\xHH`, as ripgrep shows a pattern.
 pub function escaped(text: string): string {
   let h = buf_new(text.len());
+  let start = 0;
   let i = 0;
   while (i < text.len()) {
-    let n = utf8_valid_len(text, i);
-    if (n > 0) {
-      buf_push_range(h, text, i, i + n);
-      i += n;
-    } else {
-      buf_push(h, "\\x");
-      buf_push_byte(h, HEX[text[i] as i32 >> 4] as i32);
-      buf_push_byte(h, HEX[text[i] as i32 & 15] as i32);
-      i += 1;
+    i = __ascii_run(text, i);
+    if (i == text.len()) {
+      break;
     }
+    if let Some((_, width)) = utf8.decode_at(text, i) {
+      i += width;
+      continue;
+    }
+    buf_push_range(h, text, start, i);
+    buf_push(h, "\\x");
+    buf_push_byte(h, HEX[text[i] as i32 >> 4] as i32);
+    buf_push_byte(h, HEX[text[i] as i32 & 15] as i32);
+    i += 1;
+    start = i;
   }
+  buf_push_range(h, text, start, i);
   return finish(h);
 }

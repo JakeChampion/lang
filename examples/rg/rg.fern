@@ -1359,9 +1359,8 @@ function read_patterns(path: string): Result[string[], string] {
     let line = slice_unchecked(text, start, stop).to_owned();
     let bad = encoding.invalid_at(line);
     if (bad >= 0) {
-      let hex = encoding.escaped(slice_unchecked(line, bad, bad + 1).to_owned());
       let source = if (path == "-") { "<stdin>" } else { path };
-      return Err(f"{source}:{n}: found invalid UTF-8 in pattern at byte offset {bad}: {encoding.escaped(line)} (disable Unicode mode and use hex escape sequences to match arbitrary bytes in a pattern, e.g., '(?-u){hex}')");
+      return Err(f"{source}:{n}: found invalid UTF-8 in pattern at byte offset {bad}: {encoding.escaped(line)} (disable Unicode mode and use hex escape sequences to match arbitrary bytes in a pattern, e.g., '(?-u)\\xFF')");
     }
     out = out.append(line);
     start = end + 1;
