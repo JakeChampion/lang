@@ -98,6 +98,13 @@ def frames(stream):
         at += size
 
 
+def check_pcm(name, stream, channels, pcm):
+    blocks = sum(1 + (frame[6] & 3) for frame in frames(stream))
+    expected = blocks * 1024 * channels * 4
+    if len(pcm) != expected:
+        raise ValueError(f'{name}: expected {expected} PCM bytes, got {len(pcm)}')
+
+
 def first_program(stream):
     if not stream[1] & 1:
         raise ValueError('unprotected ADTS')
@@ -177,8 +184,9 @@ def main():
                             '-c:a', 'pcm_f32le', '-f', 'f32le', str(temp / 'out.f32')], check=True)
             pcm = (temp / 'out.f32').read_bytes()
             outputs = order(elements)
-            if len(outputs) != count or len(pcm) % (4 * count):
-                raise ValueError('channel layout or PCM frame size mismatch')
+            check_pcm(layout, stream, count, pcm)
+            if len(outputs) != count:
+                raise ValueError(f'{layout}: invalid output channel order {outputs}')
             placed = bytearray(len(pcm))
             for frame in range(len(pcm) // (4 * count)):
                 for channel in range(count):
