@@ -513,10 +513,14 @@ pub function suffixes(): string[] {
 // compressed_suffix(): the length of the compressed suffix of `name`, or 0.
 pub function compressed_suffix(name: string): i32 {
   let n = name.len();
-  for suffix in [".zip", ".ZIP", ".tgz", ".gz", "-gz", ".zz", "-zz", ".z", "-z", "_z", ".Z"] {
-    if (n > suffix.len() && name.ends_with(suffix)) {
-      return suffix.len();
-    }
+  if (n > 4 && (name.ends_with(".zip") || name.ends_with(".ZIP") || name.ends_with(".tgz"))) {
+    return 4;
+  }
+  if (n > 3 && (name.ends_with(".gz") || name.ends_with("-gz") || name.ends_with(".zz") || name.ends_with("-zz"))) {
+    return 3;
+  }
+  if (n > 2 && (name.ends_with(".z") || name.ends_with("-z") || name.ends_with("_z") || name.ends_with(".Z"))) {
+    return 2;
   }
   return 0;
 }

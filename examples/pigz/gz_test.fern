@@ -181,6 +181,11 @@ function test_environment(): test.TestOutcome {
 }
 
 function test_names(): test.TestOutcome {
+  for suffix in gz.suffixes() {
+    if (gz.compressed_suffix("a" + suffix) != suffix.len() || gz.compressed_suffix(suffix) != 0) {
+      return test.fail("compressed suffix " + suffix);
+    }
+  }
   let got = [
     gz.compressed_suffix("a.gz").to_string(),
     gz.compressed_suffix("a.ZIP").to_string(),
