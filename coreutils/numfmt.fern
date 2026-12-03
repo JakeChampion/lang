@@ -289,28 +289,12 @@ function is_blank(b: i32): boolean {
 }
 
 function parse_padding(v: string): i64 {
-  let i = 0;
-  while (i < v.len() && gnu.is_blank(v[i] as i32)) {
-    i += 1;
-  }
-  let sign = 1 as i64;
-  if (i < v.len() && (v[i] as i32 == 45 || v[i] as i32 == 43)) {
-    if (v[i] as i32 == 45) {
-      sign = -(1 as i64);
-    }
-    i += 1;
-  }
-  let width = 0 as i64;
-  while (i < v.len() && is_digit(v[i] as i32)) {
-    let digit = (v[i] as i32 - 48) as i64;
-    width = width.saturating_mul(10 as i64).saturating_add(sign * digit);
-    i += 1;
-  }
-  if (i < v.len() || width == 0 as i64) {
+  let parsed = read_signed(v, 0);
+  if (parsed.1 != v.len() || parsed.0 == 0 as i64) {
     gnu.error("invalid padding value " + diagnostic.quote(v));
     exit(1);
   }
-  return width;
+  return parsed.0;
 }
 
 function parse_header(v: string): u64 {
@@ -365,7 +349,7 @@ function directive_start(s: string): i32 {
     }
     i += 1;
   }
-  gnu.error("format " + gnu.quote(s) + " has no % directive");
+  gnu.error("format " + diagnostic.quote(s) + " has no % directive");
   exit(1);
   return 0;
 }
@@ -378,7 +362,7 @@ function check_no_second_directive(s: string, from: i32): void {
         i += 2;
         continue;
       }
-      gnu.error("format " + gnu.quote(s) + " has too many % directives");
+      gnu.error("format " + diagnostic.quote(s) + " has too many % directives");
       exit(1);
     }
     i += 1;
@@ -399,32 +383,25 @@ function prefix_len(s: string, at: i32): i32 {
 }
 
 function parse_directive(s: string, from: i32): (Fmt, i32) {
-  let i = skip_blanks(s, from);
+  let i = from;
   let zero = false;
   let group = false;
-  if (i < s.len() && s[i] as i32 == 48) {
-    zero = true;
-    i = skip_blanks(s, i + 1);
-  }
-  if (i < s.len() && s[i] as i32 == 39) {
-    group = true;
-    i = skip_blanks(s, i + 1);
-  }
-  let w: (i64, i32, boolean) = read_signed(s, i);
-  let width = 0 as i64;
-  let left = false;
-  if (w.2 && w.0 != 0) {
-    width = w.0;
-    if (width < 0) {
-      left = true;
-      width = -width;
-    } else if (s[i] as i32 == 48) {
+  while (i < s.len()) {
+    let c = s[i] as i32;
+    if (c == 48) {
       zero = true;
+    } else if (c == 39) {
+      group = true;
+    } else if (c != 32) {
+      break;
     }
+    i += 1;
   }
+  let w = read_signed(s, i);
+  let width = w.0;
   i = w.1;
   if (i >= s.len()) {
-    gnu.error("format " + gnu.quote(s) + " ends in %");
+    gnu.error("format " + diagnostic.quote(s) + " ends in %");
     exit(1);
   }
   let prec = -1i64;
@@ -434,49 +411,32 @@ function parse_directive(s: string, from: i32): (Fmt, i32) {
     i = p.1;
   }
   if (i >= s.len() || s[i] as i32 != 102) {
-    gnu.error("invalid format " + gnu.quote(s) + ", directive must be %[0]['][-][N][.][N]f");
+    gnu.error("invalid format " + diagnostic.quote(s) + ", directive must be %[0]['][-][N][.][N]f");
     exit(1);
   }
-  if (left) {
-    width = -width;
-  }
-  return (Fmt { prefix: "", suffix: "", width: width, prec: prec, zero: zero, left: left, group: group, given: true }, i + 1);
+  return (Fmt { prefix: "", suffix: "", width: width, prec: prec, zero: zero, left: width < 0, group: group, given: true }, i + 1);
 }
 
-function skip_blanks(s: string, from: i32): i32 {
+function read_signed(v: string, from: i32): (i64, i32) {
   let i = from;
-  while (i < s.len() && is_blank(s[i] as i32)) {
+  while (i < v.len() && gnu.is_blank(v[i] as i32)) {
     i += 1;
   }
-  return i;
-}
-
-function read_signed(s: string, from: i32): (i64, i32, boolean) {
-  let i = skip_blanks(s, from);
-  let neg = false;
-  if (i < s.len() && (s[i] as i32 == 45 || s[i] as i32 == 43)) {
-    neg = s[i] as i32 == 45;
-    i += 1;
-  }
-  let acc = 0 as i64;
-  let digits = 0;
-  while (i < s.len() && is_digit(s[i] as i32)) {
-    let digit = (s[i] as i32 - 48) as i64;
-    if (acc > (9223372036854775807 as i64 - digit) / (10 as i64)) {
-      acc = 9223372036854775807 as i64;
-    } else {
-      acc = acc * (10 as i64) + digit;
+  let sign = 1 as i64;
+  if (i < v.len() && (v[i] as i32 == 45 || v[i] as i32 == 43)) {
+    if (v[i] as i32 == 45) {
+      sign = -(1 as i64);
     }
-    digits += 1;
     i += 1;
   }
-  if (digits == 0) {
-    return (0 as i64, from, false);
+  let digits = i;
+  let width = 0 as i64;
+  while (i < v.len() && is_digit(v[i] as i32)) {
+    let digit = (v[i] as i32 - 48) as i64;
+    width = width.saturating_mul(10 as i64).saturating_add(sign * digit);
+    i += 1;
   }
-  if (neg) {
-    acc = -acc;
-  }
-  return (acc, i, true);
+  return (width, if (i == digits) { from } else { i });
 }
 
 function read_precision(s: string, from: i32): (i64, i32) {
@@ -488,7 +448,7 @@ function read_precision(s: string, from: i32): (i64, i32) {
     return (0 as i64, i);
   }
   if (!is_digit(s[i] as i32)) {
-    gnu.error("invalid precision in format " + gnu.quote(s));
+    gnu.error("invalid precision in format " + diagnostic.quote(s));
     exit(1);
   }
   let acc = 0 as i64;
