@@ -363,6 +363,7 @@ func rgFlagCases() []rgCase {
 		"--mmap --stats -c foo late.dat", "--mmap --stats -c -glate.dat foo .",
 		"--mmap --json foo late.dat", "--mmap --json -glate.dat foo .", "--mmap --stats -glate.dat foo .",
 		"--mmap --json -B1 -glate.dat tail .", "--mmap --stats -B1 tail late.dat", "--mmap --json -m2 -A1 foo late.dat",
+		"--mmap --json -m1 -A1 foo a.txt", "--mmap --json -m1 -C1 o w.txt", "--mmap -P --stats -m1 -A1 foo a.txt",
 		"--mmap --stats -gbin.dat foo .", "--mmap --stats -m1 foo a.txt", "--mmap -c --stats --stop-on-nonmatch foo a.txt",
 		"--no-mmap --stats a probe.dat", "--no-mmap --stats -m1 a probe.dat", "--no-mmap --stats --stop-on-nonmatch a probe.dat",
 		"--no-mmap --json foo bin.dat", "--no-mmap --json -m1 foo bin2.dat", "--no-mmap --json -v foo bin.dat",
