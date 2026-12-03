@@ -50,6 +50,9 @@ func killCases(t *testing.T) []invocation {
 		{name: "digit led but not a number", args: []string{"-9x", "999999"}},
 
 		{name: "later numeric is a pid not a signal", args: []string{"-0", "-999998", "999999"}},
+		{name: "negative pid ends option parsing", args: []string{"-0", "-999998", "--version"}},
+		{name: "digit led malformed pid ends option parsing", args: []string{"-0", "-9x", "-s"}},
+		{name: "list resumes at negative operand", args: []string{"-l", "TERM", "-9x", "INT"}},
 		{name: "numeric signal then numeric pid", args: []string{"-0", "-0", "999999"}},
 		{name: "named signal then numeric pid", args: []string{"-INT", "-999998"}},
 
