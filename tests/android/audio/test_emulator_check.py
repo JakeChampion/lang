@@ -58,7 +58,11 @@ class DeviceState(unittest.TestCase):
                 events.append("start")
             if args[:2] == ("logcat", "-d"):
                 events.append("log")
-                return "audiotest: ok\naudiotest: playback underruns 0\naudiotest: music timestamp unavailable"
+                return "\n".join(("audiotest: ok", "audiotest: playback underruns 0",
+                                  "audiotest: music timestamp unavailable", "audiotest: music device id 7",
+                                  "audiotest: music after flush device id unavailable",
+                                  "audiotest: music stream format channels 2 sample_format 1",
+                                  "audiotest: capture rate 48000, read 50 samples"))
             return ""
 
         with tempfile.TemporaryDirectory() as directory, patch.object(audio, "adb", fake_adb), \
@@ -67,7 +71,13 @@ class DeviceState(unittest.TestCase):
             apk = out / "audio.apk"
             apk.write_bytes(b"apk")
             audio.main(apk, out)
-            self.assertEqual(json.loads((out / "run.json").read_text())["playback"],
+            report = json.loads((out / "run.json").read_text())
+            self.assertEqual(report["stream_configurations"], {
+                "capture": {"rate_hz": 48000},
+                "music": {"device_id": 7, "device_id_after_flush": None,
+                          "format": {"channels": 2, "sample_format": 1}},
+            })
+            self.assertEqual(report["playback"],
                              {"playback": {"underruns": 0}, "music": {"timestamp": None}})
             self.assertEqual(events, ["battery", "thermalservice", "start", "log", "battery", "thermalservice"])
             for number, phase in enumerate(("before", "after"), start=1):
@@ -117,7 +127,7 @@ class TimestampDiagnostics(unittest.TestCase):
             "music timestamp frames 19 monotonic_ns 1125899906842624", "music underruns 3",
             "music pending frames unavailable", "buffered timestamp unavailable",
             "buffered underruns 0", "playback underruns 11 stale"))
-        self.assertEqual(audio.playback_readings(log), {
+        self.assertEqual(audio.stream_readings(log, audio.READINGS), {
             "playback": {"timestamp": {"frames": 0, "monotonic_ns": 0}, "pending_frames": 4294967296},
             "music": {"timestamp": {"frames": 19, "monotonic_ns": 1125899906842624},
                       "underruns": 3, "pending_frames": None},

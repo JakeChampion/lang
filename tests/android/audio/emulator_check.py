@@ -10,7 +10,8 @@ stream of music that took whole frames before and after a flush, a
 buffered stream whose data callback played each frame before and after a
 flush, and a timestamp, pending frame count and underrun diagnostics for
 each playback stream. A buffered stream has no pending frame count. It fails on a crash. OUT_DIR gets logcat, run.json with the device
-build, APK identity and per-stream playback readings, and before/after battery and thermal service dumps.
+build, APK identity, negotiated stream configurations and per-stream playback readings,
+and before/after battery and thermal service dumps.
 These snapshots record what the selected device reports during this check.
 """
 
@@ -30,7 +31,7 @@ PLAYBACK_UNDERRUNS = re.compile(r"audiotest: playback underruns (?:unavailable|(
 MUSIC_UNDERRUNS = re.compile(r"audiotest: music underruns (?:unavailable|(?P<value>\d+))$", re.MULTILINE)
 BUFFERED_TIMESTAMP = re.compile(r"audiotest: buffered timestamp (?:unavailable|frames (?P<frames>\d+) monotonic_ns (?P<monotonic_ns>\d+))$", re.MULTILINE)
 BUFFERED_UNDERRUNS = re.compile(r"audiotest: buffered underruns (?:unavailable|(?P<value>\d+))$", re.MULTILINE)
-BUFFERED = re.compile(r"audiotest: buffered rate ([1-9]\d*), channels 2, wrote 44100 samples, 4 before the flush, played true, "
+BUFFERED = re.compile(r"audiotest: buffered rate (?P<value>[1-9]\d*), channels 2, wrote 44100 samples, 4 before the flush, played true, "
                       r"last 8000,0,8000,0, kept 0, 4 after the flush, played true, last 100,100,200,200$", re.MULTILINE)
 READINGS = {
     "playback": {"timestamp": TIMESTAMP, "underruns": PLAYBACK_UNDERRUNS,
@@ -39,19 +40,31 @@ READINGS = {
               "pending_frames": re.compile(r"audiotest: music pending frames (?:unavailable|(?P<value>\d+))$", re.MULTILINE)},
     "buffered": {"timestamp": BUFFERED_TIMESTAMP, "underruns": BUFFERED_UNDERRUNS},
 }
+RATES = {
+    "capture": re.compile(r"audiotest: capture rate (?P<value>[1-9]\d*), read [1-9]\d* samples$", re.MULTILINE),
+    "playback": re.compile(r"audiotest: playback rate (?P<value>[1-9]\d*), wrote 24000 samples$", re.MULTILINE),
+    "music": re.compile(r"audiotest: music rate (?P<value>[1-9]\d*), channels 2, wrote 44100 samples, 0 odd, 4 after the flush$", re.MULTILINE),
+    "buffered": BUFFERED,
+}
+
+
+def device_id_pattern(name):
+    return re.compile(rf"audiotest: {name} device id (?:unavailable|(?P<value>[1-9]\d*))$", re.MULTILINE)
+
+
+CONFIGURATIONS = {
+    name: {
+        "rate_hz": RATES[name],
+        "format": re.compile(rf"audiotest: {name} stream format channels (?P<channels>{channels}) sample_format (?P<sample_format>1)$", re.MULTILINE),
+        "device_id": device_id_pattern(name),
+    }
+    for name, channels in (("capture", 1), ("playback", 1), ("music", 2), ("buffered", 2))
+}
+CONFIGURATIONS["music"]["device_id_after_flush"] = device_id_pattern("music after flush")
 LINES = (
     re.compile(r"audiotest: sdk (\d+), record permission true$", re.MULTILINE),
-    re.compile(r"audiotest: capture rate ([1-9]\d*), read ([1-9]\d*) samples$", re.MULTILINE),
-    re.compile(r"audiotest: playback rate ([1-9]\d*), wrote 24000 samples$", re.MULTILINE),
-    re.compile(r"audiotest: music rate ([1-9]\d*), channels 2, wrote 44100 samples, 0 odd, 4 after the flush$", re.MULTILINE),
-    re.compile(r"audiotest: capture stream format channels 1 sample_format 1$", re.MULTILINE),
-    re.compile(r"audiotest: playback stream format channels 1 sample_format 1$", re.MULTILINE),
-    re.compile(r"audiotest: music stream format channels 2 sample_format 1$", re.MULTILINE),
-    *(re.compile(rf"audiotest: {name} device id (?:unavailable|[1-9]\d*)$", re.MULTILINE)
-      for name in ("capture", "playback", "music", "music after flush", "buffered")),
+    *(pattern for stream in CONFIGURATIONS.values() for pattern in stream.values()),
     *(pattern for stream in READINGS.values() for pattern in stream.values()),
-    re.compile(r"audiotest: buffered stream format channels 2 sample_format 1$", re.MULTILINE),
-    BUFFERED,
 )
 CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|fern: ")
 
@@ -60,9 +73,9 @@ def adb(*args):
     return subprocess.run(["adb", *args], check=True, capture_output=True, text=True).stdout
 
 
-def playback_readings(log):
+def stream_readings(log, streams):
     readings = {}
-    for stream, patterns in READINGS.items():
+    for stream, patterns in streams.items():
         values = {}
         for metric, pattern in patterns.items():
             match = pattern.search(log)
@@ -120,7 +133,8 @@ def main(apk, out):
                 time.sleep(0.5)
         finally:
             (directory / "logcat.txt").write_text(log)
-            record["playback"] = playback_readings(log)
+            record["playback"] = stream_readings(log, READINGS)
+            record["stream_configurations"] = stream_readings(log, CONFIGURATIONS)
             (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
     print("\n".join(line for line in log.splitlines() if "audiotest" in line), flush=True)
     failures = [f"no line matching {p.pattern!r}" for p in LINES if not p.search(log)]
