@@ -170,8 +170,8 @@ function compiled(ctx: Ctx, o: flags.Options, banned: u8[]): Option[(Ctx, matche
 
 // The host name of the links, and the logs of a --hostname-bin that fails,
 // as ripgrep writes them.
-function host_log(o: flags.Options): string {
-  let platform = hyperlink.with_host(hyperlink.none(), "").host;
+function resolve_host(o: flags.Options): string {
+  let platform = hostname();
   let bin = o.hostname_bin;
   if (bin == "") {
     return platform;
@@ -179,17 +179,20 @@ function host_log(o: flags.Options): string {
   let module = "rg::flags::hiargs";
   let file = "crates/core/flags/hiargs.rs";
   let named = logs.quoted(bin);
-  let r = subprocess(bin, [], "");
-  if (r.exit_code == 127 && r.stdout == "" && r.stderr == "") {
-    logs.debug(o.log, module, file, 1324, f"failed to spawn command '{named}' to get hostname (falling back to platform hostname): No such file or directory (os error 2)");
-    return platform;
-  }
-  if (r.exit_code != 0) {
-    let why = if (r.stderr.trim() == "") { "<stderr is empty>" } else { r.stderr.trim() };
+  let result = match (process.run(bin, [], "")) {
+    Ok(r) => r,
+    Err(e) => {
+      logs.debug(o.log, module, file, 1324, f"failed to spawn command '{named}' to get hostname (falling back to platform hostname): {ignore.os_error(e)}");
+      return platform;
+    },
+  };
+  let text = raw(result.stdout);
+  if (result.status != 0 || !utf8.is_valid(text)) {
+    let why = if (result.status != 0) { stderr_text(result.stderr) } else { "stream did not contain valid UTF-8" };
     logs.debug(o.log, module, file, 1334, f"failed to read output from command '{named}' to get hostname (falling back to platform hostname): {why}");
     return platform;
   }
-  let out = r.stdout.trim();
+  let out = trim_whitespace(text);
   if (out == "") {
     logs.debug(o.log, module, file, 1343, f"output from command '{named}' is empty after trimming leading and trailing whitespace (falling back to platform hostname)");
     return platform;
@@ -568,7 +571,7 @@ function decompressed(cmd: string[], path: string, name: string, term: i32): Res
   let args = cmd.drop(1).append(name);
   match (process.run(cmd[0], args, "")) {
     Ok(out) => {
-      let late = if (out.status == 0) { "" } else { stderr_text(unsafe { string_from_bytes_unchecked(out.stderr) }) };
+      let late = if (out.status == 0) { "" } else { stderr_text(out.stderr) };
       return Ok(Haystack { read_ends: [], text: raw(searched_output(out, term)), prefix: "", late: late, piped: true, log: "" });
     },
     Err(e) => {
@@ -608,7 +611,7 @@ function preprocess(ctx: Ctx, path: string, name: string): Result[Haystack, stri
       return Err("preprocessor command could not start: '" + cmd + "': " + ignore.os_error(e));
     },
   };
-  let late = if (out.status == 0) { "" } else { stderr_text(unsafe { string_from_bytes_unchecked(out.stderr) }) };
+  let late = if (out.status == 0) { "" } else { stderr_text(out.stderr) };
   return Ok(Haystack { read_ends: [], text: raw(searched_output(out, ctx.p.term)), prefix: "preprocessor command failed: '" + cmd + "': ", late: late, piped: true, log: "" });
 }
 
@@ -632,8 +635,8 @@ function debug_arg(text: string): string {
 }
 
 // The standard error of a command that failed, as ripgrep writes it.
-function stderr_text(err: string): string {
-  let msg = err.trim();
+function stderr_text(err: u8[]): string {
+  let msg = trim_whitespace(utf8.from_bytes_lossy(err));
   if (msg == "") {
     return "<stderr is empty>";
   }
@@ -842,7 +845,7 @@ function maps(o: flags.Options, paths: string[]): boolean {
 function config(o: flags.Options): Result[ignore.Config, string] {
   let cwd = fs_paths.current_dir();
   let ov = ignore.overrides(cwd, o.globs, o.iglobs, o.has(flags.GLOB_CASE))?;
-  let ty = if (o.types.len() == 0) {
+  let ty = if (o.types.len() == 0 && o.mode != flags.TypeList) {
     ignore.Types { defs: [], selections: [], selected: false }
   } else {
     ignore.build_types(o.types)?
@@ -1026,21 +1029,6 @@ function list_files(ctx: Ctx, items: walk.Item[], o: flags.Options): i32 {
   return status(r.matched, r.failed, ctx.quiet);
 }
 
-function type_list(o: flags.Options): i32 {
-  match (ignore.build_types(o.types)) {
-    Ok(t) => {
-      for line in t.listing() {
-        print(line);
-      }
-      return 0;
-    },
-    Err(why) => {
-      report_error(why);
-      return 2;
-    }
-  }
-}
-
 // The file of the standard output, which a walk skips.
 function stdout_file(): (i64, i64) {
   let Ok(st) = stdout().stat() else {
@@ -1092,7 +1080,13 @@ function mode_name(o: flags.Options): string {
     flags.Without => "Search(FilesWithoutMatch)",
     flags.List => "Files",
     flags.TypeList => "Types",
-    flags.Generate => "Generate",
+    flags.Generate => match (o.generate) {
+      "man" => "Generate(Man)",
+      "complete-bash" => "Generate(CompleteBash)",
+      "complete-zsh" => "Generate(CompleteZsh)",
+      "complete-fish" => "Generate(CompleteFish)",
+      _ => "Generate(CompletePowerShell)",
+    },
   };
 }
 
@@ -1104,16 +1098,17 @@ function setting_logs(o: flags.Options, paths: string[], parsed: Result[ignore.C
   }
   let module = "rg::flags::hiargs";
   let file = "crates/core/flags/hiargs.rs";
-  logs.debug(o.log, module, file, 1260, "found hostname for hyperlink configuration: " + host_log(o));
+  logs.debug(o.log, module, file, 1260, "found hostname for hyperlink configuration: " + o.hyperlink.host);
   if let Some(d) = env("WSL_DISTRO_NAME") {
     logs.debug(o.log, module, file, 1264, "found wsl_prefix for hyperlink configuration: wsl$/" + d);
   }
   logs.debug(o.log, module, file, 1270, "hyperlink format: " + logs.quoted(o.hyperlink.text()));
-  if let Ok(cfg) = parsed {
-    let message = cfg.types.glob_log();
-    if (message != "") {
-      logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
-    }
+  let Ok(cfg) = parsed else {
+    return;
+  };
+  let message = cfg.types.glob_log();
+  if (message != "") {
+    logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
   }
   if (o.globs.len() + o.iglobs.len() > 0) {
     let all: string[] = [];
@@ -1254,7 +1249,7 @@ function context_of(o: flags.Options, paths: string[]): Ctx {
   let threads = threads_of(o, one_file);
   let pattern = if (o.searches()) { flags.pattern(o) } else { "" };
   return Ctx {
-    p: with_links(search.printer(o, isatty(1), term_color(), one_file, paths.len() == 1 && paths[0] == "-"), o), pattern: pattern, pcre: false,
+    p: search.printer(o, isatty(1), term_color(), one_file, paths.len() == 1 && paths[0] == "-"), pattern: pattern, pcre: false,
     pcre_pattern: if (o.searches()) { flags.pcre_pattern(o) } else { "" }, pcre_options: flags.pcre_options(o),
     implicit: o.paths.len() == 0, mmap: maps(o, paths),
     binary: o.binary, threads: threads, quiet: o.has(flags.QUIET), messages: !o.has(flags.NO_MESSAGES),
@@ -1262,14 +1257,6 @@ function context_of(o: flags.Options, paths: string[]): Ctx {
     pre: o.pre, pre_globs: pre_globs(o), search_zip: o.has(flags.SEARCH_ZIP),
     line_buffered: o.buffer == 1 || o.buffer == 0 && isatty(1),
   };
-}
-
-// The printer with the host name of its links, when the output has links.
-function with_links(p: search.Printer, o: flags.Options): search.Printer {
-  if (!p.color || p.hyperlink.is_empty()) {
-    return p;
-  }
-  return search.Printer { ...p, hyperlink: hyperlink.with_host(p.hyperlink, o.hostname_bin) };
 }
 
 // The printer for the file at `path`, with the path of its links. The
@@ -1320,11 +1307,11 @@ function items_of(ctx: Ctx, o: flags.Options, cfg: ignore.Config, paths: string[
   return items;
 }
 
-function run(o: flags.Options, t0: i64): i32 {
-  let paths = paths_of(o);
+function run(options: flags.Options, t0: i64): i32 {
+  let paths = paths_of(options);
+  let o = flags.Options { ...options, hyperlink: hyperlink.with_host(options.hyperlink, resolve_host(options)) };
   let parsed = config(o);
   setting_logs(o, paths, parsed);
-  let ctx = context_of(o, paths);
   let cfg = match (parsed) {
     Ok(c) => c,
     Err(why) => {
@@ -1332,6 +1319,19 @@ function run(o: flags.Options, t0: i64): i32 {
       return 2;
     },
   };
+  if (o.mode == flags.TypeList) {
+    for line in cfg.types.listing() {
+      print(line);
+    }
+    return 0;
+  }
+  if (o.mode == flags.Generate) {
+    return generate(o.generate);
+  }
+  if (o.searches() && o.max_count == 0) {
+    return 1;
+  }
+  let ctx = context_of(o, paths);
   let items = items_of(ctx, o, with_files(ctx, o, cfg), paths);
   if (!o.searches()) {
     return list_files(ctx, items, o);
@@ -1478,9 +1478,9 @@ function generate(kind: string): i32 {
   return 0;
 }
 
-// Config arguments are byte strings. Trim Unicode whitespace at the edges
+// Trim Unicode whitespace at the edges of a string or a byte-valued config argument
 // and keep undecodable bytes as part of the argument.
-function trim_config_line(line: string): string {
+function trim_whitespace(line: string): string {
   let start = 0;
   let end = line.len();
   while (start < end) {
@@ -1527,7 +1527,7 @@ function config_args(messages: boolean, log: i32): string[] {
   };
   let out: string[] = [];
   for raw in text.split("\n") {
-    let line = trim_config_line(raw);
+    let line = trim_whitespace(raw);
     if (line != "" && line[0] != b'#') {
       out = out.append(line);
     }
@@ -1577,14 +1577,5 @@ function main(): i32 {
       return 2;
     },
   };
-  if (o.mode == flags.TypeList) {
-    return type_list(o);
-  }
-  if (o.mode == flags.Generate) {
-    return generate(o.generate);
-  }
-  if (o.searches() && o.max_count == 0) {
-    return 1;
-  }
   return run(o, t0);
 }
