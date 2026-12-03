@@ -12,8 +12,7 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
     return Err(IdctError.Shape);
   }
   let values = __alloc_f64(64);
-  let horizontal_only = true;
-  let dc_only = true;
+  let highest = 0;
   for i in 0..64 {
     if (i % 8 == 0 && cancelled()) {
       return Err(IdctError.Cancelled);
@@ -23,19 +22,20 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
     if (coefficient < -32768 || coefficient > 32767) {
       return Err(IdctError.Coefficient);
     }
-    if (quantizers[i] == 0) {
+    let step = quantizers[i];
+    if (step == 0) {
       return Err(IdctError.Quantizer);
     }
-    if (n != 0 && coefficient != 0) {
-      dc_only = false;
-      if (n >= 8) {
-        horizontal_only = false;
-      }
+    if (coefficient == 0) {
+      continue;
     }
-    let dequantized = coefficient as i64 * (quantizers[i] as i64);
+    if (n > highest) {
+      highest = n;
+    }
+    let dequantized = coefficient * (step as i32);
     values = values.with(n, dequantized as f64);
   }
-  if (dc_only) {
+  if (highest == 0) {
     // The exact DC form preserves half-sample ties after dequantization.
     let value = values[0] / 8.0;
     let output = __alloc_f64(64);
@@ -52,6 +52,7 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
     }
     return Ok(output);
   }
+  let horizontal_only = highest < 8;
   let rows = __alloc_f64(if (horizontal_only) { 8 } else { 64 });
   for v in 0..8 {
     if (cancelled()) {
