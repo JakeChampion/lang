@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -28,6 +29,32 @@ class Bits:
 
 def pack(value):
     return base64.b64encode(zlib.compress(value, 9)).decode()
+
+
+def packet_bank(source):
+    """Read the frozen packet and integer PCM bank used by container generators."""
+    pattern = r'Vector \{ name: "([^"]+)"[^\n]*?configuration: "([^"]+)"[^\n]*?packets: "([^"]+)"[^\n]*?pcm: "([^"]+)" \}'
+    references = []
+    for name, config, bundle, pcm in re.findall(pattern, source):
+        config, bundle, pcm = (zlib.decompress(base64.b64decode(field, validate=True))
+                               for field in (config, bundle, pcm))
+        if len(config) != 24 or not 1 <= config[9] <= 8 or len(pcm) % (4 * config[9]):
+            raise ValueError(f"{name}: invalid configuration or incomplete PCM frame")
+        count, = struct.unpack_from('<I', bundle)
+        at, packets = 4, []
+        for _ in range(count):
+            size, = struct.unpack_from('<I', bundle, at)
+            at += 4
+            if not 0 < size <= len(bundle) - at:
+                raise ValueError(f"{name}: invalid packet size {size}")
+            packets.append(bundle[at:at + size])
+            at += size
+        if at != len(bundle):
+            raise ValueError(f"{name}: trailing bytes in packet bank")
+        references.append((name, config, packets, pcm))
+    if len(references) != 38:
+        raise ValueError(f"expected 38 ALAC references, found {len(references)}")
+    return references
 
 
 def cookie(depth, channels=1, frames=4096, rate=48000, pb=0, mb=255):
