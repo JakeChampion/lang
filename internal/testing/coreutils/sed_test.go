@@ -19,8 +19,7 @@ func init() {
 }
 
 func sedCases(t *testing.T) []invocation {
-	stdinFile := filepath.Join(t.TempDir(), "redirected")
-	writeFile(t, stdinFile, "body\n")
+	stdinFile := writeFile(t, t.TempDir(), "redirected", "body\n")
 	cases := []invocation{{
 		name: "sed r reopens redirected stdin on each input line",
 		args: []string{"-n", "r /dev/stdin", "f3"}, stdinPath: stdinFile, seedTree: sedTree,
