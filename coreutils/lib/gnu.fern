@@ -1939,23 +1939,24 @@ pub function join_path(dir: string, name: string): string {
   if (dir.len() == 0) {
     return name;
   }
-  let end = dir.len();
-  while (end > 1 && is_slash(dir[end - 1])) {
-    end -= 1;
+  let end = trimmed_path_end(dir);
+  if (end == 1 && is_slash(dir[0])) {
+    return "/" + name;
   }
-  let head = slice_unchecked(dir, 0, end) + "";
-  if (head.len() > 0 && is_slash(head[head.len() - 1])) {
-    return head + name;
-  }
-  return head + "/" + name;
+  return slice_unchecked(dir, 0, end) + "/" + name;
 }
 
-pub function strip_slashes(s: string): string {
+function trimmed_path_end(s: string): i32 {
   let end = s.len();
   while (end > 1 && is_slash(s[end - 1])) {
     end -= 1;
   }
-  return slice_unchecked(s, 0, end) + "";
+  return end;
+}
+
+pub function strip_slashes(s: string): string {
+  let end = trimmed_path_end(s);
+  return if (end == s.len()) { s } else { slice_unchecked(s, 0, end).to_owned() };
 }
 
 function last_component_start(s: string): i32 {
