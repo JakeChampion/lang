@@ -236,7 +236,7 @@ struct Conf { block_size: u64, suffix: string, isuffix: string, human: u64, labe
 
 function block_label(size: u64, base: u64, with_b: boolean, bare: boolean): string {
   if (bare) {
-    return "1" + blocks.unit_text(size, base, with_b);
+    return "1" + blocks.unit_text(size, base, with_b || base == 1000u64);
   }
   if (exact_power(size, 1024 as u64) > exact_power(size, 1000 as u64)) {
     return blocks.human(size, 1024 as u64, false);

@@ -164,7 +164,7 @@ function scan_unit(s: string, i: i32, wide: boolean): (u64, u64, i32) {
   }
   let base = 1024 as u64;
   let rest = i + 1;
-  if (rest < s.len() && s[rest] as i32 == 66) {
+  if (rest < s.len() && (s[rest] == b'B' || s[rest] == b'D')) {
     base = 1000 as u64;
     rest += 1;
   } else if (rest + 1 < s.len() && s[rest] as i32 == 105 && s[rest + 1] as i32 == 66) {
@@ -196,10 +196,10 @@ pub function parse_num(spec: string, wide: boolean, words: boolean, signed: bool
     if (s.len() > 0 && s[0] as i32 == 39) {
       s = slice_unchecked(s, 1, s.len()) + "";
     }
-    if (s == "human-readable") {
+    if (s.len() > 0 && "human-readable".starts_with(s)) {
       return Num { value: 1 as u64, neg: false, base: 1024 as u64, with_b: false, show_suffix: false, human: 1024 as u64, status: size_ok() };
     }
-    if (s == "si") {
+    if (s.len() > 0 && "si".starts_with(s)) {
       return Num { value: 1 as u64, neg: false, base: 1000 as u64, with_b: false, show_suffix: false, human: 1000 as u64, status: size_ok() };
     }
   }
@@ -261,7 +261,7 @@ pub function unit_text(divisor: u64, base: u64, with_b: boolean): string {
   if (d != 1 as u64) {
     exp = 0;
   }
-  let out = power_letter(exp, base);
+  let out = power_letter(exp, if (with_b) { base } else { 1024u64 });
   if (with_b) {
     if (exp > 0 && base == 1024 as u64) {
       out += "i";

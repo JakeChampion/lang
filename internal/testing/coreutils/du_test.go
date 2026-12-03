@@ -372,6 +372,8 @@ func duCases(t *testing.T) []invocation {
 	add("depth-hex", "-d", "0x2", "a")
 	add("depth-binary", "-d", "0B10", "a")
 	add("block-size-binary-with-unit", "-B", "0b11KiB", "a")
+	add("abbreviated-human-block-size", "-B", "hu", "a")
+	add("legacy-decimal-block-size", "-B", "KD", "a")
 	add("block-size-decimal-addition-overflow", "-B", "18446744073709551616", "a")
 	add("depth-above-signed-limit", "-d", "9223372036854775808", "a")
 	add("threshold-above-signed-limit", "-t", "9223372036854775808", "a")
