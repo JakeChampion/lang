@@ -56,6 +56,9 @@ function describe(p: gz.Parsed): string {
     gz.Abort(why, verbosity) => {
       return "abort(" + verbosity.to_string() + "): " + why;
     },
+    gz.InvalidShort(c, verbosity) => {
+      return "invalid short(" + verbosity.to_string() + "): " + (c as i32).to_string();
+    },
     gz.Stop(out, err) => {
       return "stop " + out.len().to_string() + " " + err.len().to_string();
     }
@@ -126,8 +129,8 @@ function test_parse_refusals(): test.TestOutcome {
     parsed(["-qh", "a"]),
   ];
   return test.assert_eq_array(got, [
-    "abort(1): invalid option: -x",
-    "abort(1): invalid option: -x",
+    "invalid short(1): 120",
+    "invalid short(1): 120",
     "abort(1): invalid option: --bogus",
     "abort(1): only levels 0..9 and 11 are allowed",
     "abort(1): only levels 0..9 and 11 are allowed",
@@ -145,7 +148,7 @@ function test_parse_refusals(): test.TestOutcome {
     "abort(1): suffix cannot be empty",
     "abort(1): invalid option: LZW output not supported: -Z",
     "abort(1): invalid option: no ascii conversion: -a",
-    "abort(0): invalid option: -x",
+    "invalid short(0): 120",
     "stop 9 0",
     "stop 18 0",
     "stop 122 0",

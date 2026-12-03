@@ -1250,6 +1250,13 @@ function stopped(p: gz.Parsed, prog: string): i32 {
       }
       return 22;
     },
+    gz.InvalidShort(c, verbosity) => {
+      if (verbosity > 0) {
+        let message = (prog + ": abort: invalid option: -").bytes().append(c).append(10u8);
+        let _ = stderr().write_bytes(message);
+      }
+      return 22;
+    },
     gz.Stop(out, err) => {
       if (out.len() > 0) {
         let _ = stdout().write(out);

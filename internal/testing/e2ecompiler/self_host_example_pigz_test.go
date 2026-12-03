@@ -463,6 +463,15 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 				bin := pigzNamed(t, cli.arm64Binary(t, src))
 				port = func(args ...string) *exec.Cmd { return runArm64Bin(qemu, bin, args...) }
 			}
+			t.Run("non-ASCII short option", func(t *testing.T) {
+				cmd := port("-né")
+				cmd.Env = append(os.Environ(), "PIGZ=", "GZIP=")
+				out, err := cmd.CombinedOutput()
+				exit, ok := err.(*exec.ExitError)
+				if !ok || exit.ExitCode() != 22 || string(out) != "pigz: abort: invalid option: -\xc3\n" {
+					t.Fatalf("got %q, %v", out, err)
+				}
+			})
 			t.Run("ZIP time in a clock gap", func(t *testing.T) {
 				for _, tc := range []struct {
 					zone      string
