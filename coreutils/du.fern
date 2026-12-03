@@ -354,7 +354,7 @@ function stat_child(top: Frame, path: string, name: string): Result[FileStat, Io
   }
 }
 
-function walk(c: Conf, names: string[], have_files0: boolean, list_name: string, from_stdin: boolean): i32 {
+function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReader], list_name: string): i32 {
   let out = gnu.out_new();
   let seen: Map[(i64, i64), i32] = map_new(1024);
   let failed = false;
@@ -362,11 +362,37 @@ function walk(c: Conf, names: string[], have_files0: boolean, list_name: string,
   let gtime = 0 as i64;
   let gnsec = 0 as i64;
   let stack: Frame[] = [];
-  let track_all = names.len() > 1 || c.deref == deref_all();
+  let have_files0 = stream.is_some();
+  let track_all = have_files0 || names.len() > 1 || c.deref == deref_all();
 
   let oi = 0;
-  while (oi < names.len()) {
-    let arg = names[oi];
+  while (true) {
+    let arg = "";
+    if let Some(reader) = stream {
+      match (reader.next_line_bytes()) {
+        Ok((record, next)) => {
+          stream = Some(next);
+          let Some(bytes) = record else {
+            break;
+          };
+          let end = bytes.len();
+          if (end > 0 && bytes[end - 1] == 0 as u8) {
+            end -= 1;
+          }
+          arg = unsafe { string_from_bytes_range_unchecked(bytes, 0, end) };
+        },
+        Err(e) => {
+          out = gnu.error_out(out, gnu.quotef(list_name) + ": read error: " + gnu.io_error_text(e));
+          failed = true;
+          break;
+        }
+      }
+    } else {
+      if (oi == names.len()) {
+        break;
+      }
+      arg = names[oi];
+    }
     let ordinal = oi + 1;
     oi += 1;
     if (arg.len() == 0) {
@@ -378,7 +404,7 @@ function walk(c: Conf, names: string[], have_files0: boolean, list_name: string,
       failed = true;
       continue;
     }
-    if (from_stdin && arg == "-") {
+    if (have_files0 && list_name == "-" && arg == "-") {
       out = gnu.error_out(out, "when reading file names from standard input, no file name of '-' allowed");
       failed = true;
       continue;
@@ -651,7 +677,7 @@ function zero_stat(): FileStat {
   return FileStat { is_file: false, is_dir: false, size: 0 as i64, mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32, dev: 0 as i64, rdev: 0 as i64, ino: 0 as i64, blksize: 0 as i64, blocks: 0 as i64, atime: 0 as i64, atime_nsec: 0 as i64, mtime: 0 as i64, mtime_nsec: 0 as i64, ctime: 0 as i64, ctime_nsec: 0 as i64, btime: 0 as i64, btime_nsec: 0 as i64 };
 }
 
-struct Slurp { bytes: u8[], ok: boolean, at_open: boolean, err: Option[IoError] }
+struct Slurp { bytes: u8[], ok: boolean, err: Option[IoError] }
 
 function slurp(path: string): Slurp {
   let r = stdin();
@@ -661,7 +687,7 @@ function slurp(path: string): Slurp {
         r = f;
       },
       Err(e) => {
-        return Slurp { bytes: [], ok: false, at_open: true, err: Some(e) };
+        return Slurp { bytes: [], ok: false, err: Some(e) };
       }
     }
   }
@@ -671,10 +697,10 @@ function slurp(path: string): Slurp {
   }
   match (result) {
     Ok(bytes) => {
-      return Slurp { bytes: bytes, ok: true, at_open: false, err: None };
+      return Slurp { bytes: bytes, ok: true, err: None };
     },
     Err(e) => {
-      return Slurp { bytes: [], ok: false, at_open: false, err: Some(e) };
+      return Slurp { bytes: [], ok: false, err: Some(e) };
     }
   }
 }
@@ -699,20 +725,6 @@ function exclude_patterns(text: u8[]): fnmatch.BytePattern[] {
       start = i + 1;
     }
     i += 1;
-  }
-  return out;
-}
-
-function files0_names(bytes: u8[]): string[] {
-  let out: string[] = [];
-  let start = 0;
-  while (start < bytes.len()) {
-    let end = __memchr_bytes(bytes, 0, start);
-    if (end < 0) {
-      end = bytes.len();
-    }
-    out = out.append(unsafe { string_from_bytes_range_unchecked(bytes, start, end) });
-    start = end + 1;
   }
   return out;
 }
@@ -1001,28 +1013,34 @@ pub function main(): i32 {
 
   let operands = g.operands();
   let names = operands;
-  let from_stdin = false;
-  let list_name = "";
+  let source = stdin();
+  let stream: Option[io_buffered.ByteLineReader] = None;
   if (have_files0) {
     if (operands.len() > 0) {
       gnu.error("extra operand " + gnu.quote(operands[0]) + "\nfile operands cannot be combined with --files0-from");
       gnu.try_help(1);
     }
-    list_name = files0;
-    from_stdin = files0 == "-";
-    match (read_name_list(files0)) {
-      Some(list) => {
-        names = list;
-      },
-      None => {
-        return 1;
+    if (files0 != "-") {
+      match (open_reader(files0)) {
+        Ok(r) => {
+          source = r;
+        },
+        Err(e) => {
+          gnu.error("cannot open " + gnu.quotea(files0) + " for reading: " + gnu.io_error_text(e));
+          return 1;
+        }
       }
     }
+    stream = Some(io_buffered.byte_line_reader_new(source, 0, 4096));
   } else if (operands.len() == 0) {
     names = [".".to_string()];
   }
 
-  return walk(c, names, have_files0, list_name, from_stdin);
+  let code = walk(c, names, stream, files0);
+  if (have_files0 && files0 != "-") {
+    source.close();
+  }
+  return code;
 }
 
 function read_exclude_file(have: fnmatch.BytePattern[], path: string): fnmatch.BytePattern[] {
@@ -1048,17 +1066,4 @@ function slurp_error(r: Slurp): string {
     None => {}
   }
   return "";
-}
-
-function read_name_list(path: string): Option[string[]] {
-  let r = slurp(path);
-  if (!r.ok) {
-    if (r.at_open) {
-      gnu.error("cannot open " + gnu.quotea(path) + " for reading: " + slurp_error(r));
-    } else {
-      gnu.error(gnu.quotef(path) + ": read error: " + slurp_error(r));
-    }
-    return None;
-  }
-  return Some(files0_names(r.bytes));
 }
