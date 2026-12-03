@@ -1330,7 +1330,7 @@ function skips(p: Printer, selected: i32, after_left: i32): boolean {
 
 // The lines of a file. With --stop-on-nonmatch, the search stops after a
 // line that is not selected and comes after a selected line.
-function search_lines(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usize, written: boolean): Outcome {
+function search_lines(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usize, written: boolean, mapped: boolean): Outcome {
   let g = Group { last: 0, after_left: 0, wrote: written, count: 0, known: false, stopped: false, offset: s.offset, matches: 0 };
   let c = begin();
   let upto = s.text.len();
@@ -1358,9 +1358,14 @@ function search_lines(p: Printer, re: matcher.Matcher, s: Scan, name: string, h:
     }
     upto = end;
     // The fast forward search sends context to the sink before advancing
-    // its cursor to the next match. A NUL in that context can stop it there.
-    if (s.check_lines && g.stopped && g.offset >= 0 && !slow && !p.invert && (!yes || g.known && g.offset < start)) {
-      upto = last_match_end - 1;
+    // its cursor to the next match. A binary stop or the match limit can
+    // therefore leave the cursor at the previous match.
+    if (g.stopped && !slow && !p.invert) {
+      let context_limit = mapped && p.max_count >= 0 && g.count >= p.max_count && !yes;
+      let binary_context = s.check_lines && g.offset >= 0 && (!yes || g.known && g.offset < start);
+      if (context_limit || binary_context) {
+        upto = last_match_end - 1;
+      }
     }
     if (yes) {
       last_match_end = end.min(s.text.len() - 1) + 1;
@@ -1928,10 +1933,10 @@ function push_summary(p: Printer, h: usize, name: string, c: Counted): void {
 }
 
 // The search of the lines of a file, with or without -U.
-function search_any(p: Printer, re: matcher.Matcher, s: Scan, path: string, h: usize, written: boolean): Outcome {
+function search_any(p: Printer, re: matcher.Matcher, s: Scan, path: string, h: usize, written: boolean, mapped: boolean): Outcome {
   let name = if (p.show_name && !p.json) { display_path(p, path) } else { path };
   if (!p.multiline) {
-    return search_lines(p, re, s, name, h, written);
+    return search_lines(p, re, s, name, h, written, mapped);
   }
   if (p.invert) {
     return search_inverted_blocks(p, re, s, name, h, written);
@@ -1963,12 +1968,13 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   let s = scan(text, src, keep, p, probe, raw_file);
   let lines = p.mode == flags.Lines && !p.quiet;
   let path = if (lines && p.json) { jsonl.path_field(name) } else { name };
-  let out = if (lines) { search_any(p, re, s, path, h, written) } else { summary(p, re, s, name, h, written) };
+  let out = if (lines) { search_any(p, re, s, path, h, written, src.mapped) } else { summary(p, re, s, name, h, written) };
   let printed = if (lines) { (buf_len(h) - before) as i64 } else { 0i64 };
   let searched = if (s.binary_consumed >= 0) { s.binary_consumed } else { s.end };
   // A forward search of a mapped file advances past the selected line before
   // the sink can stop. With after-context or inversion it can scan ahead.
-  if (src.mapped && !p.multiline && !p.invert && (p.after == 0 || s.check_lines && out.binary_at >= 0) && out.upto < searched) {
+  let sink_stop = lines && (p.stop_on_nonmatch || p.max_count >= 0 && out.stats.lines >= p.max_count);
+  if (src.mapped && !p.multiline && !p.invert && (p.after == 0 || sink_stop || s.check_lines && out.binary_at >= 0) && out.upto < searched) {
     searched = out.upto + 1;
   }
   if (p.multiline) {
