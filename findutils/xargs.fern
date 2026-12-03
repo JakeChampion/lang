@@ -439,18 +439,22 @@ function delimited_item(own inp: Input, delim: i32, cap: i64): (Item, Input) {
   // GNU compares the unsigned input byte with a plain C char. The high
   // bytes therefore never terminate an argument on targets with signed char.
   let separator = if (delim >= 128 && (target_arch() == "x86-64" || target_os() == "darwin")) { delim - 256 } else { delim };
+  if (inp.pos == inp.buf.len()) {
+    inp = read_more(inp);
+  }
+  let at = if (separator < 0) { -1 } else { __memchr_bytes(inp.buf, separator, inp.pos) };
+  if (at >= 0 && (at - inp.pos) as i64 < cap) {
+    let text = unsafe { string_from_bytes_range_unchecked(inp.buf, inp.pos, at) };
+    return (Item { text: text, has: true, line_end: true, end: false, error: "" }, Input { ...inp, pos: at + 1 });
+  }
   let h = buf_new(64);
   loop {
-    if (inp.pos == inp.buf.len()) {
-      inp = read_more(inp);
-      if (inp.eof) {
-        let text = take(h);
-        buf_free(h);
-        let got = text.len() > 0;
-        return (Item { text: text, has: got, line_end: got, end: true, error: "" }, inp);
-      }
+    if (inp.eof) {
+      let text = take(h);
+      buf_free(h);
+      let got = text.len() > 0;
+      return (Item { text: text, has: got, line_end: got, end: true, error: "" }, inp);
     }
-    let at = if (separator < 0) { -1 } else { __memchr_bytes(inp.buf, separator, inp.pos) };
     let end = if (at < 0) { inp.buf.len() } else { at };
     let room = (cap - buf_len(h) as i64).max(1i64);
     if ((end - inp.pos) as i64 >= room) {
@@ -464,7 +468,8 @@ function delimited_item(own inp: Input, delim: i32, cap: i64): (Item, Input) {
       buf_free(h);
       return (Item { text: text, has: true, line_end: true, end: false, error: "" }, Input { ...inp, pos: at + 1 });
     }
-    inp = Input { ...inp, pos: end };
+    inp = read_more(inp);
+    at = if (separator < 0) { -1 } else { __memchr_bytes(inp.buf, separator, inp.pos) };
   }
   return (Item { text: "", has: false, line_end: false, end: true, error: "" }, inp);
 }
