@@ -1,3 +1,4 @@
+import "std/io";
 import "std/errno";
 import "../coreutils/lib/gnu";
 import "diff";
@@ -238,23 +239,14 @@ function spawn_diff(prog: string, argv: string[]): u8[] {
     fatal("fork: " + errno.text(-pid));
   }
   p.w.close();
-  let h = buf_new(65536);
-  while (true) {
-    match (p.r.read_chunk_bytes(65536)) {
-      Ok(chunk) => {
-        if (chunk.len() == 0) {
-          break;
-        }
-        buf_push_bytes_range(h, chunk, 0, chunk.len());
-      },
-      Err(e) => {
-        fatal("read failed: " + gnu.io_error_text(e));
-      }
-    }
-  }
+  let out = match (io.read_all_bytes_sized(p.r, 65536)) {
+    Ok(data) => data,
+    Err(e) => {
+      fatal("read failed: " + gnu.io_error_text(e));
+      return __alloc_u8(0);
+    },
+  };
   p.r.close();
-  let out = buf_take_bytes(h);
-  buf_free(h);
   check_status(prog, proc_waitpid_status(pid));
   return out;
 }
