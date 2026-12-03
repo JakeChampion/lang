@@ -64,9 +64,9 @@ pub function header(f: Format, hash: string, kind: string, size: i64, disk: i64,
   if (f.standard) {
     return hash + " " + kind + " " + size.to_string();
   }
-  let line = "";
+  let line = buf_new(64);
   for p in f.pieces {
-    line += if (!p.atom) { p.text } else {
+    buf_push(line, if (!p.atom) { p.text } else {
       match (p.text) {
         "objectname" => hash,
         "objecttype" => kind,
@@ -76,7 +76,9 @@ pub function header(f: Format, hash: string, kind: string, size: i64, disk: i64,
         "objectmode" => mode,
         _ => rest,
       }
-    };
+    });
   }
-  return line;
+  let bytes = buf_take_bytes(line);
+  buf_free(line);
+  return unsafe { string_from_bytes_unchecked(bytes) };
 }
