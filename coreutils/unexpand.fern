@@ -166,8 +166,14 @@ function wide_piece(h: usize, buf: u8[], lo: i32, hi: i32, state: Wide, stops: t
     let emit = true;
     let end = p + n;
     if (blank) {
-      let (target, next_idx) = stops.next_column(column, idx);
-      idx = next_idx;
+      let target = 0u64;
+      if (stops.size != 0u64) {
+        target = column + (stops.size - column % stops.size);
+      } else {
+        let next = stops.next_column(column, idx);
+        target = next.0;
+        idx = next.1;
+      }
       if (target == 0u64) {
         flush_wide(h, carry, buf, start, pending, prefix + pending > 1 && at_stop);
         buf_push_bytes_range(h, buf, p, hi);
