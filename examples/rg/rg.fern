@@ -76,10 +76,12 @@ struct Ctx {
 // counts of the files that it writes.
 struct Totals { all: jsonl.Counts, json: jsonl.Counts, nanos: i64 }
 
+struct FileOutput { path: string, text: string }
+
 // The result of a search of some files: the output, the error messages,
 // whether a file matched, whether an error happened, whether a file was
 // searched, and the totals.
-struct Part { out: string, errors: string[], matched: boolean, failed: boolean, searched: boolean, totals: Totals }
+struct Part { files: FileOutput[], printed: boolean, errors: string[], matched: boolean, failed: boolean, searched: boolean, totals: Totals }
 
 const MULTILINE_HINT: string = "Consider enabling multiline mode with the --multiline flag (or -U for short).\nWhen multiline mode is enabled, new line characters can be matched.";
 
@@ -649,7 +651,7 @@ function stderr_text(err: u8[]): string {
 
 function empty_part(): Part {
   let none: string[] = [];
-  return Part { out: "", errors: none, matched: false, failed: false, searched: false, totals: no_totals() };
+  return Part { files: [], printed: false, errors: none, matched: false, failed: false, searched: false, totals: no_totals() };
 }
 
 // Writes a message now, and records an error.
@@ -684,22 +686,17 @@ function search_part(ctx: Ctx, items: walk.Item[]): Part {
   };
   let h = buf_new(FLUSH_BYTES);
   let r = search_buffered(ctx, re, items, h);
-  let out = buf_take(h);
   buf_free(h);
-  return Part { ...r, out: out };
+  return r;
 }
 
-// As search_items, but the output stays in the buffer.
+// Keep each file's output intact until the parent writes it.
 function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usize): Part {
   let r = empty_part();
-  // The parallel printer separates complete file buffers outside their byte counts.
-  let sep = search.file_separator(ctx.p, true);
-  let separate = sep != "" && items.len() > 1;
-  let file_buf = if (separate) { buf_new(FLUSH_BYTES) } else { h };
   let cap = search.BUFFER;
   for it in items {
     r = Part { ...r, searched: true };
-    let f = search_file(ctx, re, it, cap, file_buf, false);
+    let f = search_file(ctx, re, it, cap, h, false);
     if (f.errors.len() > 0) {
       r = Part { ...r, errors: r.errors.concat(f.errors), failed: true };
     }
@@ -707,18 +704,12 @@ function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: u
       cap = out.cap;
       r = Part { ...r, matched: r.matched || out.matched, totals: tally(ctx, r.totals, out, f.nanos) };
     }
-    if (separate && buf_len(file_buf) > 0) {
-      if (buf_len(h) > 0) {
-        buf_push(h, sep);
-      }
-      buf_push(h, buf_take(file_buf));
+    if (buf_len(h) > 0) {
+      r = Part { ...r, files: r.files.append(FileOutput { path: it.path, text: buf_take(h) }) };
     }
     if (r.matched && ctx.quiet && !ctx.p.counts) {
       break;
     }
-  }
-  if (separate) {
-    buf_free(file_buf);
   }
   return r;
 }
@@ -766,26 +757,62 @@ function search_parallel(ctx: Ctx, items: walk.Item[], threads: i32): Part {
   if (n == 0) {
     return r;
   }
-  for part in parts(ctx, runs_of(files, n), 0) {
-    r = merge(ctx, r, part);
+  let results = parts(ctx, runs_of(files, n), 0);
+  if (target_os() != "wasi") {
+    signal.ignore(signal.SIGPIPE);
   }
+  let h = buf_new(1024);
+  for part in results {
+    r = merge(ctx, r, part, h);
+  }
+  let _ = stdout().write_bytes(buf_take_bytes(h));
+  buf_free(h);
   return r;
 }
 
+// The worker printer writes whole files to line-buffered stdout. Its
+// trailing partial line survives between files, even when a flush fails.
+function worker_chunk(h: usize, text: string): Result[void, IoError] {
+  let at = text.last_index_of("\n").unwrap_or(-1) + 1;
+  if (buf_len(h) > 0 && (at > 0 || buf_len(h) + text.len() > 1024)) {
+    let prior = buf_take_bytes(h);
+    if let Err(e) = stdout().write_bytes(prior) {
+      buf_push(h, raw(prior));
+      return Err(e);
+    }
+  }
+  if (at > 0) {
+    stdout().write(slice_unchecked(text, 0, at))?;
+  }
+  if (text.len() - at >= 1024) {
+    stdout().write(slice_unchecked(text, at, text.len()))?;
+  } else {
+    buf_push_range(h, text, at, text.len());
+  }
+  return Ok(());
+}
+
 // Writes the output and the messages of a worker after those of the
-// earlier workers. `r.out` keeps "x" once any output is written.
-function merge(ctx: Ctx, r0: Part, part: Part): Part {
+// earlier workers. A printer error names the file whose output failed.
+function merge(ctx: Ctx, r0: Part, part: Part, h: usize): Part {
   let r = r0;
   for e in part.errors {
     r = note(ctx, r, e, true);
   }
-  if (part.out != "") {
-    let sep = search.file_separator(ctx.p, true);
-    if (r.out != "" && sep != "") {
-      print_raw(sep);
+  let sep = search.file_separator(ctx.p, true);
+  for file in part.files {
+    let result = if (r.printed && sep != "") { worker_chunk(h, sep) } else { Ok(()) };
+    if (result.is_ok()) {
+      result = worker_chunk(h, file.text);
     }
-    print_raw(part.out);
-    r = Part { ...r, out: "x" };
+    if let Err(e) = result {
+      let n = errno.of(e);
+      if (n != errno.EBADF && n != errno.EPIPE) {
+        r = note(ctx, r, display_name(ctx, file.path) + ": " + errno.text(n) + " (os error " + n.to_string() + ")", true);
+      }
+    } else {
+      r = Part { ...r, printed: true };
+    }
   }
   return Part {
     ...r, matched: r.matched || part.matched, failed: r.failed || part.failed, searched: r.searched || part.searched,
@@ -1385,7 +1412,7 @@ function run(options: flags.Options, t0: i64): i32 {
   if (ctx.implicit && !r.searched) {
     r = note(ctx, r, NOTHING_SEARCHED, true);
   }
-  if (ctx.threads > 1 && r.out != "" && o.has(flags.STATS)) {
+  if (ctx.threads > 1 && r.printed && o.has(flags.STATS)) {
     print_raw(search.file_separator(ctx.p, true));
   }
   print_totals(ctx, o, r.totals, clock.monotonic_nanos() - t0);
