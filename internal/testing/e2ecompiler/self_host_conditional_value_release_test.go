@@ -156,23 +156,24 @@ function main(): i32 {
 }
 `
 
-// Keep the consumer call so this probe exercises conditional releases of allocated records.
-const condAliasStructSrc = `struct P { x: i32, y: i32, a:i32, b:i32, c:i32 }
+// A reference field keeps the five-field record boxed across the conditional arms.
+// Its literal string needs no allocation of its own.
+const condAliasStructSrc = `struct P { x: i32, y: i32, a:i32, b:i32, label: string }
 @noinline function px(p: P): i32 { return p.x; }
-function mkp(j: i32): P { return P { x: j, y: 4, a:0, b:0, c:0 }; }
-function retp(j: i32): P { let p = P { x: j, y: 7, a:0, b:0, c:0 }; return if (j > 1) { p } else { mkp(j) }; }
-function retq(j: i32): P { let p = P { x: j, y: 8, a:0, b:0, c:0 }; return match (j) { 0 => P { x: 1, y: j, a:0, b:0, c:0 }, _ => p }; }
+function mkp(j: i32): P { return P { x: j, y: 4, a:0, b:0, label: "alias" }; }
+function retp(j: i32): P { let p = P { x: j, y: 7, a:0, b:0, label: "alias" }; return if (j > 1) { p } else { mkp(j) }; }
+function retq(j: i32): P { let p = P { x: j, y: 8, a:0, b:0, label: "alias" }; return match (j) { 0 => P { x: 1, y: j, a:0, b:0, label: "alias" }, _ => p }; }
 function main(): i32 {
     let t: i32 = 0;
     let j: i32 = 0;
     while (j < 3) {
-        let p = P { x: j, y: 2, a:0, b:0, c:0 };
+        let p = P { x: j, y: 2, a:0, b:0, label: "alias" };
         t = t + px(if (j > 1) { p } else { mkp(j) });
-        t = t + px(match (j) { 0 => P { x: 6, y: j, a:0, b:0, c:0 }, _ => p });
-        t = t + (if (j > 1) { p } else { P { x: 5, y: j, a:0, b:0, c:0 } }).y;
+        t = t + px(match (j) { 0 => P { x: 6, y: j, a:0, b:0, label: "alias" }, _ => p });
+        t = t + (if (j > 1) { p } else { P { x: 5, y: j, a:0, b:0, label: "alias" } }).y;
         t = t + (match (j) { 1 => p, _ => mkp(j) }).x;
         let q = if (j > 0) { p } else { mkp(j) };
-        let w = match (j) { 2 => p, _ => P { x: 9, y: j, a:0, b:0, c:0 } };
+        let w = match (j) { 2 => p, _ => P { x: 9, y: j, a:0, b:0, label: "alias" } };
         t = t + q.y + w.x;
         t = t + retp(j).y;
         let rp = retq(j);
