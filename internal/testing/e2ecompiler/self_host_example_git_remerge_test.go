@@ -1221,6 +1221,7 @@ func TestSelfHostExampleGitRemergeFilter(t *testing.T) {
 			compare("*.txt text eol=crlf filter=accent working-tree-encoding=UCS-4LE\n")
 			g.git("config", "filter.accent.clean", "printf '\\177\\377\\377\\377'")
 			compare("*.txt text filter=accent working-tree-encoding=CSUCS4\n")
+			compare("*.txt text filter=accent working-tree-encoding=ISO-IR-193\n")
 			// A command that fails, and a command that is not there.
 			g.git("config", "filter.bad.clean", "echo oops %f >&2; exit 3")
 			compare("*.txt filter=bad\n")
