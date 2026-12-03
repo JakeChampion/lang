@@ -3,6 +3,7 @@ package coreutils
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -14,6 +15,7 @@ func printenvCases(t *testing.T) []invocation {
 	dup := []string{"FERN_DUP=first", "FERN_DUP=second"}
 	one := []string{"FERN_A=1", "FERN_B=", "FERN_EQ=a=b"}
 	return []invocation{
+		{name: "full stdout on record separator", args: []string{"B", "A"}, env: []string{"B=z", "A=" + strings.Repeat("x", 4094)}, stdout: stdoutFull},
 		{name: "whole environment", env: one},
 		{name: "whole environment with a duplicate name", env: dup},
 		{name: "whole environment NUL terminated", args: []string{"-0"}, env: one},

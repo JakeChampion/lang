@@ -1,7 +1,5 @@
 import "std/string";
 import "std/array";
-import "std/string";
-import "std/io_buffered";
 import "./lib/gnu";
 
 function help_text(): string {
@@ -43,7 +41,7 @@ pub function main(): i32 {
     qstyle = gnu.quoting_style_from_env_with(3);
     quoted_out = qstyle != 0;
   }
-  let o = gnu.out_new();
+  let o = gnu.stdio_new();
   let ok = true;
   let all = environ();
   if (operands.len() == 0) {
@@ -53,7 +51,7 @@ pub function main(): i32 {
       if (quoted_out) {
         shown = gnu.env_entry(all[i], qstyle);
       }
-      o = gnu.put_with(o, shown + term, 2);
+      o = o.fwrite(shown).fwrite(term);
       i += 1;
     }
   } else {
@@ -69,7 +67,7 @@ pub function main(): i32 {
             if (quoted_out) {
               shown = gnu.quote_style(shown, qstyle);
             }
-            o = gnu.put_with(o, shown + term, 2);
+            o = o.fwrite(shown).fwrite(term);
             found = true;
           }
         }
@@ -80,7 +78,7 @@ pub function main(): i32 {
       k += 1;
     }
   }
-  gnu.finish_with(o, 2);
+  o.close_stdout_with(2);
   if (ok) {
     return 0;
   }
