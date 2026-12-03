@@ -29,6 +29,20 @@ func sedCases(t *testing.T) []invocation {
 	cases = append(cases, sedNullDataMultilineCases()...)
 	cases = append(cases, sedBracketEscapeCases()...)
 	cases = append(cases, sedReadNewlineCases()...)
+	for _, script := range []string{
+		"b done\x00target\np\n:done\x00label\n=",
+		"b a\vb\fc\rd\np\n:a\vb\fc\rd\n=",
+		"v 4.9\x00suffix\n=",
+		"b label\xff\np\n:label\xff\n=",
+		"w result\x00suffix\n",
+		"r \x00suffix\n",
+	} {
+		cases = append(cases, invocation{
+			name: "sed script name " + strconv.Quote(script),
+			args: []string{"--debug", "-n", "-f", "script"}, stdin: "first\nsecond\n",
+			seedTree: func(t *testing.T, dir string) { seedWrite(t, dir, "script", script) },
+		})
+	}
 	if rawByteNamesHeld(t) {
 		cases = append(cases, invocation{
 			name: "in-place backup through a raw-byte symlink target",
@@ -771,6 +785,8 @@ func sedScriptCases() []invocation {
 		{name: "sed p", args: []string{"p"}, stdin: "1\n2\n3\n"},
 		{name: "sed -n p", args: []string{"-n", "p"}, stdin: "1\n2\n3\n"},
 		{name: "sed d", args: []string{"d"}, stdin: "1\n2\n3\n"},
+		{name: "sed last missing branch", args: []string{"b first;t second;T third"}},
+		{name: "sed last duplicate label", args: []string{"-n", "-e", "b target;:target;p", "-e", ":target;="}, stdin: "input\n"},
 		{name: "sed 2d", args: []string{"2d"}, stdin: "1\n2\n3\n"},
 		{name: "sed $d", args: []string{"$d"}, stdin: "1\n2\n3\n"},
 		{name: "sed -n $p", args: []string{"-n", "$p"}, stdin: "1\n2\n3\n"},
@@ -1135,6 +1151,11 @@ func sedScriptCases() []invocation {
 		{name: "sed 1e echo hi", args: []string{"1e echo hi"}, stdin: "a\nb\n"},
 		{name: "sed 1e", args: []string{"1e"}, stdin: "echo X\nb\n"},
 		{name: "sed v", args: []string{"v"}, stdin: "a\nb\n"},
+		{name: "sed unsigned relative range", args: []string{"-n", "1,+9223372036854775807p"}, stdin: "1\n2\n3\n"},
+		{name: "sed unsigned substitution count", args: []string{"s/a/x/18446744073709551615"}, stdin: "aaa\n"},
+		{name: "sed branch over range multiple", args: []string{"-n", "3b;1,~3p"}, stdin: "1\n2\n3\n4\n5\n"},
+		{name: "sed narrowed quit argument", args: []string{"Q4294967295"}, stdin: "input\n"},
+		{name: "sed wrapped null address", args: []string{"--debug", "-n", "+18446744073709551616p"}, stdin: "one\ntwo\n"},
 		{name: "sed v 4.2", args: []string{"v 4.2"}, stdin: "a\nb\n"},
 		{name: "sed :a;N;$!ba;s/\\n/+/g", args: []string{":a;N;$!ba;s/\\n/+/g"}, stdin: "a\nb\nc\n"},
 		{name: "sed -n : a;p", args: []string{"-n", ": a;p"}, stdin: "a\nb\n"},

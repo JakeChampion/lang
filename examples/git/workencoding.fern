@@ -198,8 +198,19 @@ function ucs2_format(name: string): Option[Ucs2] {
   };
 }
 
+function wide_format(name: string): string {
+  if (!name.starts_with("utf")) {
+    return "";
+  }
+  let tail = objects.part(name, if (name.starts_with("utf-")) { 4 } else { 3 }, name.len());
+  return match (tail) {
+    "16" | "16le" | "16be" | "16le-bom" | "32" | "32le" | "32be" => tail,
+    _ => "",
+  };
+}
+
 pub function can_renormalize(name: string): boolean {
-  return is_single_byte(name) || match (ucs2_format(name)) { Some(_) => true, None => false };
+  return wide_format(name) != "" || is_single_byte(name) || match (ucs2_format(name)) { Some(_) => true, None => false };
 }
 
 function ucs2_encoding(format: Ucs2, bytes: u8[], checkout: boolean): Option[u8[]] {
@@ -212,61 +223,82 @@ function ucs2_encoding(format: Ucs2, bytes: u8[], checkout: boolean): Option[u8[
     let bom = mark && bytes.len() >= 2 && unit(bytes, 0, 2, little) == 0xfeff;
     return decode_wide(bytes, if (bom) { 2 } else { 0 }, 2, little, false);
   }
+  return encode_wide(bytes, 2, little, mark, false);
+}
+
+function append_unit(own out: u8[], cp: i32, width: i32, little: boolean): u8[] {
+  for i in 0..width {
+    let shift = if (little) { i } else { width - 1 - i };
+    out = out.append((cp >> (shift * 8)) as u8);
+  }
+  return out;
+}
+
+function encode_wide(bytes: u8[], width: i32, little: boolean, mark: boolean, full_unicode: boolean): Option[u8[]] {
   let Ok(text) = utf8.from_bytes(bytes) else { return None; };
   let out: u8[] = [];
   if (mark && bytes.len() != 0) {
-    out = out.append(255u8).append(254u8);
+    out = append_unit(out, 0xfeff, width, little);
   }
   let at = 0;
   while (at < text.len()) {
-    let Some((cp, width)) = utf8.decode_at(text, at) else { return None; };
-    at += width;
-    if (cp >= 0xe0000 && cp <= 0xe007f) {
+    let Some((cp, step)) = utf8.decode_at(text, at) else { return None; };
+    at += step;
+    if (!full_unicode && cp >= 0xe0000 && cp <= 0xe007f) {
       continue;
     }
-    if (cp > 0xffff) {
-      return None;
+    if (width == 2 && cp > 0xffff) {
+      if (!full_unicode) { return None; }
+      out = append_unit(out, 0xd800 + ((cp - 0x10000) >> 10), 2, little);
+      out = append_unit(out, 0xdc00 + ((cp - 0x10000) & 1023), 2, little);
+    } else {
+      out = append_unit(out, cp, width, little);
     }
-    let hi = (cp >> 8) as u8;
-    let lo = cp as u8;
-    out = if (little) { out.append(lo).append(hi) } else { out.append(hi).append(lo) };
   }
   return Some(out);
 }
 
-pub function renormalize(name: string, bytes: u8[], checkout: boolean): Option[u8[]] {
+function legacy_encoding(name: string, bytes: u8[], checkout: boolean): Option[u8[]] {
   return match (ucs2_format(name)) {
     Some(format) => ucs2_encoding(format, bytes, checkout),
     None => single_byte_encoding(name, bytes, checkout),
   };
 }
 
-pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], string] {
-  let failed = "failed to encode '" + path + "' from " + encoding + " to UTF-8";
+pub struct EncodingError { hint: string, message: string }
+
+pub function to_worktree_encoding(encoding: string, bytes: u8[]): Option[u8[]] {
+  let name = encoding.to_ascii_lower();
+  let format = wide_format(name);
+  if (format == "") {
+    return legacy_encoding(name, bytes, true);
+  }
+  return encode_wide(bytes, if (format.starts_with("16")) { 2 } else { 4 }, !format.ends_with("be"),
+    format == "16" || format == "32" || format == "16le-bom", true);
+}
+
+pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], EncodingError] {
+  let failed = EncodingError { hint: "", message: "failed to encode '" + path + "' from " + encoding + " to UTF-8" };
   let name = encoding.to_ascii_lower();
   if (!name.starts_with("utf")) {
-    let converted = renormalize(name, bytes, false);
+    let converted = legacy_encoding(name, bytes, false);
     return match (converted) { Some(out) => Ok(out), None => Err(failed) };
   }
-  let tail = objects.part(encoding, if (name.starts_with("utf-")) { 4 } else { 3 }, name.len());
-  let format = tail.to_ascii_lower();
-  let width = match (format) {
-    "16" | "16le" | "16be" | "16le-bom" => 2,
-    "32" | "32le" | "32be" => 4,
-    _ => { return Err(failed); },
-  };
+  let format = wide_format(name);
+  if (format == "") { return Err(failed); }
+  let width = if (format.starts_with("16")) { 2 } else { 4 };
   let le_bom = bytes.len() >= width && unit(bytes, 0, width, true) == 0xfeff;
   let be_bom = bytes.len() >= width && unit(bytes, 0, width, false) == 0xfeff;
   let marked = le_bom || be_bom;
   let ordered = format.ends_with("le") || format.ends_with("be");
   if (ordered && marked) {
-    let size = objects.part(tail, 0, 2);
-    eprint("hint: The file '" + path + "' contains a byte order mark (BOM). Please use UTF-" + size + " as working-tree-encoding.");
-    return Err("BOM is prohibited in '" + path + "' if encoded as " + encoding);
+    let size = objects.part(format, 0, 2);
+    return Err(EncodingError { hint: "The file '" + path + "' contains a byte order mark (BOM). Please use UTF-" + size + " as working-tree-encoding.",
+      message: "BOM is prohibited in '" + path + "' if encoded as " + encoding });
   }
   if (!ordered && !marked && format != "16le-bom") {
-    eprint("hint: The file '" + path + "' is missing a byte order mark (BOM). Please use UTF-" + tail + "BE or UTF-" + tail + "LE (depending on the byte order) as working-tree-encoding.");
-    return Err("BOM is required in '" + path + "' if encoded as " + encoding);
+    return Err(EncodingError { hint: "The file '" + path + "' is missing a byte order mark (BOM). Please use UTF-" + format + "BE or UTF-" + format + "LE (depending on the byte order) as working-tree-encoding.",
+      message: "BOM is required in '" + path + "' if encoded as " + encoding });
   }
   let little = le_bom || !marked && (format.ends_with("le") || format == "16le-bom");
   return match (decode_wide(bytes, if (marked) { width } else { 0 }, width, little, width == 2)) {
