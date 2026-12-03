@@ -66,7 +66,7 @@ function prune_round(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): Round {
 
 function dead_cycles(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): boolean[] {
   let dead = candidates(f, g, uses.len());
-  let changed = true;
+  let changed = dead.len() > 0;
   while (changed) {
     changed = false;
     let by_dead = reads_by(g, dead);
@@ -81,10 +81,13 @@ function dead_cycles(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): boolean[] {
 }
 
 function candidates(f: ssasem.Func, g: ssa.SFunc, n: i32): boolean[] {
-  let out = __alloc_bool(n);
+  let out: boolean[] = [];
   for b in g.blocks {
     for ins in b.insts {
       if (droppable(ins.kind_tag) && in_range(ins.result, n) && !ssasem.has_finalizer(f, f.values[ins.result])) {
+        if (out.len() == 0) {
+          out = __alloc_bool(n);
+        }
         out = out.with(ins.result, true);
       }
     }
