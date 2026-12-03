@@ -410,6 +410,7 @@ With git 2.43, these settings, messages and merges are also different:
   or an explicit UTF-8 (also UTF8, case-insensitive) leaves the other conversions in effect.
   ASCII and US-ASCII preserve ASCII bytes. A high byte produces Git’s diagnostic for the affected conversion and the merge continues.
   The supported ISO-8859, Windows, Macintosh, KOI8 and IBM866 encodings convert UTF-8 blobs to worktree bytes before the smudge filter and back to UTF-8 after the clean filter.
+  UCS-2 supports fixed byte orders and the BOM-aware UNICODE aliases during remerge.
   For a merge that needs an unsupported conversion, the port stops with a message
   that names the part. The port also stops when a merge driver exits
   with a status above 128 or removes the file of `%A`. git 2.43 stops

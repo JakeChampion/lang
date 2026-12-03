@@ -187,26 +187,65 @@ function high_bytes(page: string): i32[] {
   return table;
 }
 
+enum Ucs2 { Little, Big, Marked }
+
+function ucs2_format(name: string): Option[Ucs2] {
+  return match (name) {
+    "ucs-2" | "ucs2" | "ucs-2le" | "unicodelittle" | "iso-10646/ucs2" | "iso-10646/ucs2/" => Some(Little),
+    "ucs-2be" | "unicodebig" => Some(Big),
+    "unicode" | "csunicode" => Some(Marked),
+    _ => None,
+  };
+}
+
+pub function can_renormalize(name: string): boolean {
+  return is_single_byte(name) || match (ucs2_format(name)) { Some(_) => true, None => false };
+}
+
+function ucs2_encoding(format: Ucs2, bytes: u8[], checkout: boolean): Option[u8[]] {
+  let (little, mark) = match (format) {
+    Little => (true, false),
+    Big => (false, false),
+    Marked => (checkout || bytes.len() < 2 || unit(bytes, 0, 2, false) != 0xfeff, true),
+  };
+  if (!checkout) {
+    let bom = mark && bytes.len() >= 2 && unit(bytes, 0, 2, little) == 0xfeff;
+    return decode_wide(bytes, if (bom) { 2 } else { 0 }, 2, little, false);
+  }
+  let Ok(text) = utf8.from_bytes(bytes) else { return None; };
+  let out: u8[] = [];
+  if (mark && bytes.len() != 0) {
+    out = out.append(255u8).append(254u8);
+  }
+  let at = 0;
+  while (at < text.len()) {
+    let Some((cp, width)) = utf8.decode_at(text, at) else { return None; };
+    at += width;
+    if (cp >= 0xe0000 && cp <= 0xe007f) {
+      continue;
+    }
+    if (cp > 0xffff) {
+      return None;
+    }
+    let hi = (cp >> 8) as u8;
+    let lo = cp as u8;
+    out = if (little) { out.append(lo).append(hi) } else { out.append(hi).append(lo) };
+  }
+  return Some(out);
+}
+
+pub function renormalize(name: string, bytes: u8[], checkout: boolean): Option[u8[]] {
+  return match (ucs2_format(name)) {
+    Some(format) => ucs2_encoding(format, bytes, checkout),
+    None => single_byte_encoding(name, bytes, checkout),
+  };
+}
+
 pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], string] {
   let failed = "failed to encode '" + path + "' from " + encoding + " to UTF-8";
   let name = encoding.to_ascii_lower();
   if (!name.starts_with("utf")) {
-    // UCS-2 uses individual 16-bit scalars. Only the UNICODE aliases consume
-    // a byte-order mark; fixed-endian names preserve it in the blob.
-    let little: Option[boolean] = match (name) {
-      "ucs-2" | "ucs2" | "ucs-2le" | "unicodelittle" | "iso-10646/ucs2" | "iso-10646/ucs2/" => Some(true),
-      "ucs-2be" | "unicodebig" => Some(false),
-      "unicode" | "csunicode" => Some(bytes.len() < 2 || unit(bytes, 0, 2, false) != 0xfeff),
-      _ => None,
-    };
-    if let Some(le) = little {
-      let marked = (name == "unicode" || name == "csunicode") && bytes.len() >= 2 && unit(bytes, 0, 2, le) == 0xfeff;
-      return match (decode_wide(bytes, if (marked) { 2 } else { 0 }, 2, le, false)) {
-        Some(out) => Ok(out),
-        None => Err(failed),
-      };
-    }
-    let converted = single_byte_encoding(name, bytes, false);
+    let converted = renormalize(name, bytes, false);
     return match (converted) { Some(out) => Ok(out), None => Err(failed) };
   }
   let tail = objects.part(encoding, if (name.starts_with("utf-")) { 4 } else { 3 }, name.len());
