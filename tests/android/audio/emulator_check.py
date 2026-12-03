@@ -71,8 +71,8 @@ LINES = (
 CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|fern: ")
 
 
-def adb(*args):
-    return subprocess.run(["adb", *args], check=True, capture_output=True, text=True).stdout
+def adb(*args, timeout=40):
+    return subprocess.run(["adb", *args], check=True, capture_output=True, text=True, timeout=timeout).stdout
 
 
 def stream_readings(log, streams):
@@ -95,8 +95,12 @@ def capture_device_state(directory, phase):
     for service in ("battery", "thermalservice"):
         start = time.monotonic_ns()
         try:
-            output = adb("shell", "dumpsys", service)
+            output = adb("shell", "dumpsys", service, timeout=10)
             state[service] = {"stdout": output, "exit_code": 0}
+        except subprocess.TimeoutExpired as exc:
+            state[service] = {"stdout": (exc.stdout or b"").decode(errors="replace"),
+                              "stderr": (exc.stderr or b"").decode(errors="replace"),
+                              "exit_code": None, "timeout_seconds": exc.timeout}
         except subprocess.CalledProcessError as exc:
             state[service] = {"stdout": exc.stdout, "stderr": exc.stderr,
                               "exit_code": exc.returncode}
@@ -117,7 +121,7 @@ def main(apk, out):
         "abi": adb("shell", "getprop", "ro.product.cpu.abi").strip(),
     }
     (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
-    adb("install", "-r", "-g", apk)
+    adb("install", "-r", "-g", apk, timeout=120)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO")
     adb("logcat", "-c")
     capture_device_state(directory, "before")
@@ -128,8 +132,8 @@ def main(apk, out):
         try:
             adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
             deadline = time.monotonic() + 40
-            while time.monotonic() < deadline:
-                log = adb("logcat", "-d", "-v", "brief", "fern:I", "AndroidRuntime:E", "*:F")
+            while (remaining := deadline - time.monotonic()) > 0:
+                log = adb("logcat", "-d", "-v", "brief", "fern:I", "AndroidRuntime:E", "*:F", timeout=remaining)
                 if all(p.search(log) for p in LINES):
                     break
                 time.sleep(0.5)
