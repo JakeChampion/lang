@@ -253,6 +253,16 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					gitCompare(t, oracle, port, outside, "", args...)
 				}
 			})
+			t.Run("buffered batch streams blobs before EOF", func(t *testing.T) {
+				for _, tool := range []gitTool{oracle, port} {
+					cmd := tool.cmd("cat-file", "--batch", "--buffer")
+					cmd.Dir = top
+					send, finish := gitLineClient(t, cmd)
+					send(blob, blob+" blob 6\nhello\n")
+					send("missing", "\nmissing missing\n")
+					finish()
+				}
+			})
 			t.Run("ls-tree help outside a repository", func(t *testing.T) {
 				t.Setenv("GIT_DISCOVERY_ACROSS_FILESYSTEM", "1")
 				dir := t.TempDir()

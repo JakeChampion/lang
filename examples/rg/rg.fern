@@ -532,15 +532,8 @@ function read_stdin_haystack(reader: Reader): Result[Haystack, string] {
 // The bytes to search for `path`, or the message of an error.
 function haystack(ctx: Ctx, path: string, name: string): Result[Haystack, string] {
   if (path == "-") {
-    let reader = stdin();
-    let result = read_stdin_haystack(reader);
-    let closed = reader.close();
-    if (result.is_ok()) {
-      if let Err(e) = closed {
-        return Err(ignore.os_error(e));
-      }
-    }
-    return result;
+    // Every "-" operand reads from the same standard input position.
+    return read_stdin_haystack(stdin());
   }
   if (ctx.pre != "" && preprocessed(ctx, name)) {
     return preprocess(ctx, path, name);
