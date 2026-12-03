@@ -35,39 +35,30 @@ function help_text(): string {
   return out;
 }
 
-function expand_into(out: u8[], s: string): (u8[], boolean) {
-  let bs = out;
+function expand_into(out: usize, s: string): boolean {
   let n = s.len();
   let i = 0;
   while (i < n) {
-    let b = s[i] as i32;
-    if (b != 92 || i + 1 >= n) {
-      bs = bs.append(b as u8);
-      i += 1;
-      continue;
+    if (s[i] != 92u8) {
+      let next = __memchr(s, 92, i);
+      let end = if (next < 0) { n } else { next };
+      buf_push_range(out, s, i, end);
+      i = end;
+    }
+    if (i >= n - 1) {
+      buf_push_range(out, s, i, n);
+      break;
     }
     let c = s[i + 1] as i32;
     i += 2;
-    if (c == 97) {
-      bs = bs.append(7 as u8);
-    } else if (c == 98) {
-      bs = bs.append(8 as u8);
+    let simple = match (c) {
+      110 => 10, 116 => 9, 92 => 92, 97 => 7, 98 => 8, 101 => 27,
+      102 => 12, 114 => 13, 118 => 11, _ => 0,
+    };
+    if (simple != 0) {
+      buf_push_byte(out, simple as u8);
     } else if (c == 99) {
-      return (bs, true);
-    } else if (c == 101) {
-      bs = bs.append(27 as u8);
-    } else if (c == 102) {
-      bs = bs.append(12 as u8);
-    } else if (c == 110) {
-      bs = bs.append(10 as u8);
-    } else if (c == 114) {
-      bs = bs.append(13 as u8);
-    } else if (c == 116) {
-      bs = bs.append(9 as u8);
-    } else if (c == 118) {
-      bs = bs.append(11 as u8);
-    } else if (c == 92) {
-      bs = bs.append(92 as u8);
+      return true;
     } else if (c >= 48 && c <= 55) {
       let oct = c - 48;
       let more = 2;
@@ -80,7 +71,7 @@ function expand_into(out: u8[], s: string): (u8[], boolean) {
         i += 1;
         taken += 1;
       }
-      bs = bs.append((oct % 256) as u8);
+      buf_push_byte(out, (oct % 256) as u8);
     } else if (c == 120) {
       let hex = 0;
       let digits = 0;
@@ -90,27 +81,17 @@ function expand_into(out: u8[], s: string): (u8[], boolean) {
         digits += 1;
       }
       if (digits == 0) {
-        bs = bs.append(92 as u8);
-        bs = bs.append(120 as u8);
+        buf_push_byte(out, 92 as u8);
+        buf_push_byte(out, 120 as u8);
       } else {
-        bs = bs.append(hex as u8);
+        buf_push_byte(out, hex as u8);
       }
     } else {
-      bs = bs.append(92 as u8);
-      bs = bs.append(c as u8);
+      buf_push_byte(out, 92 as u8);
+      buf_push_byte(out, c as u8);
     }
   }
-  return (bs, false);
-}
-
-function append_raw(out: u8[], s: string): u8[] {
-  let bs = out;
-  let i = 0;
-  while (i < s.len()) {
-    bs = bs.append(s[i]);
-    i += 1;
-  }
-  return bs;
+  return false;
 }
 
 function is_flag_token(a: string): boolean {
@@ -126,6 +107,34 @@ function is_flag_token(a: string): boolean {
     i += 1;
   }
   return true;
+}
+
+// Consecutive small operands stay in the same stdio block. Replay a
+// crossing operand and its separator separately so a failed write keeps
+// the same pending bytes as fputs followed by putchar.
+function literal_output(argv: string[], first: i32, newline: boolean, stream: gnu.Stdio): gnu.Stdio {
+  let h = buf_new(stream.cap);
+  for i in first..argv.len() {
+    let arg = argv[i];
+    let sep = if (i + 1 < argv.len()) { " " } else if (newline) { "\n" } else { "" };
+    if (arg.len() + sep.len() < stream.cap - buf_len(h)) {
+      buf_push(h, arg);
+      buf_push(h, sep);
+    } else {
+      if (buf_len(h) > 0) {
+        stream = gnu.Stdio { ...stream, alloc: true, buf: buf_take_bytes(h) };
+      }
+      stream = stream.fwrite(arg).fwrite(sep);
+      buf_push_bytes_range(h, stream.buf, 0, stream.buf.len());
+      stream = gnu.Stdio { ...stream, buf: [] };
+    }
+  }
+  if (first == argv.len() && newline) {
+    buf_push_byte(h, 10u8);
+  }
+  let bytes = buf_take_bytes(h);
+  buf_free(h);
+  return gnu.Stdio { ...stream, buf: bytes };
 }
 
 pub function main(): i32 {
@@ -165,24 +174,34 @@ pub function main(): i32 {
   }
 
   let escapes = do_v9 || posix;
-  let out: u8[] = [];
-  let stopped = false;
-  while (i < argv.len() && !stopped) {
-    if (escapes) {
-      let r: (u8[], boolean) = expand_into(out, argv[i]);
-      out = r.0;
-      stopped = r.1;
-    } else {
-      out = append_raw(out, argv[i]);
+  let stream = gnu.stdio_new();
+  if (!escapes) {
+    stream = literal_output(argv, i, newline, stream);
+  } else {
+    let out = buf_new(128);
+    let stopped = false;
+    while (i < argv.len() && !stopped) {
+      stopped = expand_into(out, argv[i]);
+      i += 1;
+      if (!stopped && i < argv.len()) {
+        buf_push_byte(out, 32u8);
+      }
     }
-    if (!stopped && i + 1 < argv.len()) {
-      out = out.append(32 as u8);
+    if (!stopped && newline) {
+      buf_push_byte(out, 10u8);
     }
-    i += 1;
+    let bytes = buf_take_bytes(out);
+    buf_free(out);
+    // Escape processing emits individual bytes. Each full stdio block
+    // stays pending until the next character triggers a flush.
+    stream = gnu.Stdio { ...stream, alloc: true };
+    let pos = 0;
+    while (pos < bytes.len()) {
+      let end = pos + (bytes.len() - pos).min(stream.cap - stream.buf.len() + 1);
+      stream = stream.fwrite_bytes_range(bytes, pos, end);
+      pos = end;
+    }
   }
-  if (!stopped && newline) {
-    out = out.append(10 as u8);
-  }
-  gnu.write_out(unsafe { string_from_bytes_unchecked(out) });
+  stream.close_stdout();
   return 0;
 }

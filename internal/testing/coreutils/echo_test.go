@@ -1,6 +1,9 @@
 package coreutils
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func init() {
 	registerCorpus("echo", echoCases)
@@ -19,6 +22,8 @@ func echoCases(t *testing.T) []invocation {
 
 		{name: "stdout closed", args: []string{"hi"}, stdout: stdoutClosed},
 		{name: "stdout full", args: []string{"hi"}, stdout: stdoutFull},
+		{name: "failed literal block", args: []string{"-n", strings.Repeat("x", 8192)}, stdout: stdoutFull},
+		{name: "failed character block", args: []string{"-ne", strings.Repeat("x", 4097)}, stdout: stdoutFull},
 
 		{name: "bundled flags", args: []string{"-en", `x\ny`}},
 		{name: "bundled flags the other way", args: []string{"-ne", `x\ny`}},
