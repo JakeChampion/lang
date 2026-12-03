@@ -867,7 +867,7 @@ function zero_pad_width(o: Opts): i32 {
   return 0;
 }
 
-function convert(line: u8[], from: i32, to: i32, o: Opts, auto: i32, w: io_buffered.BufWriter): Human {
+function convert(line: u8[], from: i32, to: i32, o: Opts, auto: i32, w: io_buffered.BufWriter): (Human, i32) {
   let body_end = to;
   if (o.suffix.len() > 0 && to - from >= o.suffix.len() && ends_with_at(line, to, o.suffix)) {
     body_end = to - o.suffix.len();
@@ -882,8 +882,16 @@ function convert(line: u8[], from: i32, to: i32, o: Opts, auto: i32, w: io_buffe
     gnu.error_out(w, "large input value " + diagnostic.quote(number) + ": possible precision loss");
   }
   if (!n.ok) {
-    return Human { text: "", zeros: 0 as i64, unit: "", err: n.err, fatal: false, pad: 0 as i64 };
+    return (Human { text: "", zeros: 0 as i64, unit: "", err: n.err, fatal: false, pad: 0 as i64 }, to);
   }
+  let input_width = auto;
+  if (input_width > 0) {
+    input_width -= to - body_end;
+  }
+  return (format_number(n, o, input_width), body_end);
+}
+
+function format_number(n: Num, o: Opts, input_width: i32): Human {
   let val = scaled(n, o);
   if (o.to == scale_none() && too_wide(o, val, effective_prec(o, n.prec))) {
     return Human { text: "", zeros: 0 as i64, unit: "", err: wide_message(val, n.prec, o), fatal: false, pad: 0 as i64 };
@@ -896,10 +904,6 @@ function convert(line: u8[], from: i32, to: i32, o: Opts, auto: i32, w: io_buffe
     return h;
   }
   let tail = h.unit + o.suffix;
-  let input_width = auto;
-  if (input_width > 0) {
-    input_width -= to - body_end;
-  }
   let pad = number_pad(h, tail, o, input_width);
   if (o.zero_width > 0 && h.text.len() as i64 + h.zeros + pad + tail.len() as i64 > 2147483647 as i64) {
     return Human { text: "", zeros: 0 as i64, unit: "", err: "failed to prepare value " + gnu.quote(o.ldbl.to_fixed(val, 6)) + " for printing", fatal: true, pad: 0 as i64 };
@@ -1006,14 +1010,16 @@ function process_line(line: u8[], from: i32, n: i32, term: i32, o: Opts, out: Ou
       }
     }
     let converted = false;
+    let raw_end = i;
     let selected = field_selected(o, field);
     if (selected) {
-      let hm = convert(line, text_start, i, o, auto_width(o, start, text_start, i, field), w);
+      let (hm, parsed_end) = convert(line, text_start, i, o, auto_width(o, start, text_start, i, field), w);
       if (hm.fatal) {
         w = gnu.error_out(w, hm.err);
         return Out { w: w, status: 1, failed: true, stopped: true };
       }
       if (hm.err.len() > 0) {
+        raw_end = parsed_end;
         status = fail_field(hm.err, o, status, w);
         failed = true;
         if (o.invalid == inv_abort()) {
@@ -1025,7 +1031,7 @@ function process_line(line: u8[], from: i32, n: i32, term: i32, o: Opts, out: Ou
       }
     }
     if (!converted) {
-      buf_push_bytes_range(h, line, raw_from, i);
+      buf_push_bytes_range(h, line, raw_from, raw_end);
     }
     if (i >= n) {
       break;

@@ -342,6 +342,8 @@ func numfmtCases(t *testing.T) []invocation {
 		{name: "automatic padding with a matching suffix", args: []string{"--suffix=kg", "--to=si", "   1000kg", "   1000", "1000kg"}},
 		{name: "automatic padding with a matching suffix in later fields", args: []string{"--field=2-", "--suffix=kg", "--to=si", "x 1000kg    1000kg"}},
 		{name: "explicit padding with a matching suffix", args: []string{"--padding=8", "--suffix=kg", "--to=si", "   1000kg"}},
+		{name: "suffix on unprintable and invalid fields", args: []string{"--invalid=warn", "--suffix=kg", "--field=-", "   12345678901234567890123kg xkg 1kg"}},
+		{name: "suffix on unprintable scaled value", args: []string{"--invalid=fail", "--to=si", "--from=si", "--suffix=B", "1000QB", "2B"}},
 		{name: "suffix and padding", args: []string{"--suffix=X", "--padding=5", "1"}},
 		{name: "suffix and left padding", args: []string{"--suffix=X", "--padding=-5", "1"}},
 		{name: "suffix padding and scale", args: []string{"--suffix=X", "--padding=5", "--to=si", "1000"}},
