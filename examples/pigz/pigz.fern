@@ -823,7 +823,8 @@ function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: 
     return Ok(r);
   }
   let first = r.listing.first;
-  let text = r.listing.text;
+  let rows = buf_new(256);
+  buf_push_bytes_range(rows, r.listing.text, 0, r.listing.text.len());
   let clen = 0i64;
   let ulen = 0i64;
   let total = 0u32;
@@ -832,14 +833,13 @@ function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: 
   for i in 0..d.members.len() {
     let m = d.members[i];
     let comment = if (m.form > 1) { d.comment } else { h.comment };
-    let line = gz.show_info(gz.Listing { first: first, text: [] }, r.o, src.path, h.name, h.stamp, r.now, m.form, method, m.check, m.clen, m.ulen, i > 0, comment);
-    first = line.first;
-    for byte in line.text {
-      text = text.append(byte);
-    }
-    if (text.len() >= 65536) {
-      write_stdout(text)?;
-      text = [];
+    gz.append_info(rows, first, r.o, src.path, h.name, h.stamp, r.now, m.form, method, m.check, m.clen, m.ulen, i > 0, comment);
+    first = false;
+    if (buf_len(rows) >= 65536) {
+      if let Err(e) = write_stdout(buf_take_bytes(rows)) {
+        buf_free(rows);
+        return Err(e);
+      }
     }
     clen += m.clen;
     ulen += m.ulen;
@@ -847,7 +847,8 @@ function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: 
       total = gz.crc_combine(total, m.check, m.ulen, m.form == 1);
     }
   }
-  let l = gz.Listing { first: first, text: text };
+  let l = gz.Listing { first: first, text: buf_take_bytes(rows) };
+  buf_free(rows);
   if (show_total) {
     l = gz.show_total(l, r.o, total, clen, ulen);
   }

@@ -1834,14 +1834,24 @@ pub struct Listing {
 // `len` its compressed and original lengths, and `cont` for a member after
 // the first. `name` is the name in the header, if any.
 // It keeps the branches of show_info() of pigz in their order, to check against it.
-// fern-lint: allow cyclomatic-complexity
 pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]], stamp: i64, now: i64, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: boolean, comment: Option[u8[]]): Listing {
   if (o.verbosity == 0) {
     return Listing { ...l, first: false };
   }
+  let row = buf_new(l.text.len() + 128);
+  buf_push_bytes_range(row, l.text, 0, l.text.len());
+  append_info(row, l.first, o, path, name, stamp, now, form, method, check, clen, len, cont, comment);
+  let text = buf_take_bytes(row);
+  buf_free(row);
+  return Listing { first: false, text: text };
+}
+
+// Append one visible row directly to the caller's output buffer.
+// fern-lint: allow cyclomatic-complexity
+pub function append_info(row: usize, first: boolean, o: Options, path: string, name: Option[u8[]], stamp: i64, now: i64, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: boolean, comment: Option[u8[]]): void {
   let tag = tag_of(o, path, name, cont);
   let lines = "";
-  if (l.first) {
+  if (first) {
     if (o.verbosity > 1) {
       lines += "method    check    timestamp    ";
     }
@@ -1850,8 +1860,6 @@ pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]],
   if (o.verbosity > 1) {
     lines += method_column(o, form, method, check) + stamp_text(stamp, now, cont) + "  ";
   }
-  let row = buf_new(l.text.len() + 128);
-  buf_push_bytes_range(row, l.text, 0, l.text.len());
   buf_push(row, lines);
   // The lengths are unsigned, as length_t of pigz is.
   let in_tot = clen as u64;
@@ -1869,9 +1877,6 @@ pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]],
       buf_push(row, "\n");
     }
   }
-  let text = buf_take_bytes(row);
-  buf_free(row);
-  return Listing { first: false, text: text };
 }
 
 // printf("%10ju") of a length.
