@@ -18,7 +18,7 @@ def chunks(data):
     output = []
     while at < len(data):
         tag, size = struct.unpack_from('>4sq', data, at)
-        if not (size >= 0 and at + 12 + size <= len(data)):
+        if size < 0 or at + 12 + size > len(data):
             raise ValueError(f"invalid CAF chunk size {size} at {at}")
         output.append((tag, data[at + 12:at + 12 + size]))
         at += 12 + size
@@ -49,7 +49,7 @@ def main():
             _, configuration, _, pcm, total = references[index]
             channels = configuration[9]
             frames = total - trim if frames is None else frames
-            if not (trim >= 0 and frames >= 0 and trim + frames <= total):
+            if trim < 0 or frames < 0 or trim + frames > total:
                 raise ValueError(f"{name}: presentation outside {total} available frames")
             order = list(range(channels))
             if remux:
@@ -62,7 +62,7 @@ def main():
                 path.write_bytes(data)
                 raw = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(path), '-f', 's32le', '-'])
                 actual = [v[0] >> (32 - configuration[5]) for v in struct.iter_unpack('<i', raw)]
-                if not (actual == expected):
+                if actual != expected:
                     raise ValueError(f"{name}: normalized FFmpeg PCM differs from reference")
             digest = hashlib.sha256(struct.pack('<' + 'i' * len(expected), *expected)).hexdigest()
             row = f'    Vector {{ name: "{name}", source: {index}, trim: {trim}, frames: {frames}, mask: {mask}u32, order: [{", ".join(map(str, order))}], encoded: "{packed(data)}" }},\n'
@@ -104,7 +104,7 @@ def main():
         freeze('whole-initial-packet-trim', 0, file(modified), trim=4098, frames=5)
         modified = [(tag, struct.pack('>qqii', len(packets), 4094, 0, 9) + body[24:] if tag == b'pakt' else body) for tag, body in base]
         freeze('whole-final-packet-trim', 0, file(modified), frames=4094)
-    if not (smoke is not None):
+    if smoke is None:
         raise ValueError("missing CAF smoke fixture")
     text = header + 'pub function vectors(): Vector[] {\n  return [\n' + ''.join(rows) + '  ];\n}\n'
     smoke_text = header + 'pub function vector(): Vector {\n  return ' + smoke.strip().removesuffix(',') + ';\n}\n'

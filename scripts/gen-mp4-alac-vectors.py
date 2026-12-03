@@ -18,22 +18,28 @@ def box(kind, data):
     return struct.pack('>I4s', len(data) + 8, kind) + data
 
 
-def clocked(data, rate, frames, durations):
-    output = bytearray()
+def boxes(data):
     at = 0
     while at < len(data):
         size, kind = struct.unpack_from('>I4s', data, at)
-        if not (size >= 8 and at + size <= len(data)):
+        if size < 8 or at + size > len(data):
             raise ValueError(f"invalid MP4 box size {size} at {at}")
-        body = bytearray(data[at + 8:at + size])
+        yield kind, data[at + 8:at + size]
+        at += size
+
+
+def clocked(data, rate, frames, durations):
+    output = bytearray()
+    for kind, payload in boxes(data):
+        body = bytearray(payload)
         if kind in [b'moov', b'trak', b'mdia', b'minf', b'stbl']:
             body = clocked(body, rate, frames, durations)
         elif kind in [b'mvhd', b'mdhd']:
-            if not (body[0] == 0):
+            if body[0] != 0:
                 raise ValueError(f"unexpected {kind!r} clock version {body[0]}")
             struct.pack_into('>II', body, 12, rate, frames)
         elif kind == b'tkhd':
-            if not (body[0] == 0):
+            if body[0] != 0:
                 raise ValueError(f"unexpected {kind!r} clock version {body[0]}")
             struct.pack_into('>I', body, 20, frames)
         elif kind == b'stts':
@@ -45,34 +51,20 @@ def clocked(data, rate, frames, durations):
                     groups.append((1, duration))
             body = bytes(4) + struct.pack('>I', len(groups)) + b''.join(struct.pack('>II', *entry) for entry in groups)
         elif kind == b'edts':
-            at += size
             continue
         output += box(kind, body)
-        at += size
     return bytes(output)
 
 
 def rewrite(data, change, entry=None):
     output = bytearray()
-    at = 0
-    while at < len(data):
-        size, kind = struct.unpack_from('>I4s', data, at)
-        if not (size >= 8 and at + size <= len(data)):
-            raise ValueError(f"invalid MP4 box size {size} at {at}")
-        body = data[at + 8:at + size]
+    for kind, body in boxes(data):
         if kind in [b'moov', b'trak', b'mdia', b'minf', b'stbl']:
             body = rewrite(body, change, entry)
         elif kind == b'stsd' and entry:
             header, body = body[:8], body[8:]
-            items = bytearray()
-            pos = 0
-            while pos < len(body):
-                width, tag = struct.unpack_from('>I4s', body, pos)
-                items += box(tag, entry(body[pos + 8:pos + width]))
-                pos += width
-            body = header + items
+            body = header + b''.join(box(tag, entry(payload)) for tag, payload in boxes(body))
         output += change(kind, body)
-        at += size
     return bytes(output)
 
 
@@ -113,17 +105,17 @@ def main():
             if ffmpeg_verified:
                 decoded = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(path), '-map', '0:a:0', '-f', 's32le', '-'])
                 values = [v[0] >> (32 - depth) for v in struct.iter_unpack('<i', decoded)]
-                if not (len(values) >= frames * channels):
+                if len(values) < frames * channels:
                     raise ValueError(f"{name}: FFmpeg returned too few samples")
                 values = values[:frames * channels]
                 order = {7: [0, 1, 2, 3, 6, 4, 5], 8: [0, 1, 2, 3, 6, 7, 4, 5]}.get(channels, list(range(channels)))
                 values = [values[frame * channels + channel] for frame in range(frames) for channel in order]
-                if not (struct.pack('<' + 'i' * len(values), *values) == expected):
+                if struct.pack('<' + 'i' * len(values), *values) != expected:
                     raise ValueError(f"{name}: Apple and normalized FFmpeg PCM disagree")
             pcm = expected
-            if not (len(pcm) == frames * channels * 4):
+            if len(pcm) != frames * channels * 4:
                 raise ValueError(f"{name}: wrong reference PCM length")
-            if not (int(stream['duration_ts']) == frames):
+            if int(stream['duration_ts']) != frames:
                 raise ValueError(f"{name}: FFprobe track duration differs from expected frame count")
             rate = int(stream['sample_rate'])
             rows.append(f'    Vector {{ name: "{name}", rate: {rate}, depth: {depth}, channels: {channels}, frames: {frames}, packets: {len(probe["packets"])}, encoded: "{packed(encoded)}", pcm: "{packed(pcm)}" }},')
@@ -147,10 +139,10 @@ def main():
             rate = struct.unpack_from('>I', configuration, 20)[0]
             block = struct.unpack_from('>I', configuration)[0]
             durations = [block] * (len(packets) - 1) + [frames - block * (len(packets) - 1)]
-            if not (all(0 < value <= block for value in durations)):
+            if any(value <= 0 or value > block for value in durations):
                 raise ValueError(f"{name}: invalid ALAC packet duration")
             data = output.read_bytes()
-            if not (data.index(b'mdat') < data.index(b'moov')):
+            if data.index(b'mdat') >= data.index(b'moov'):
                 raise ValueError(f"{name}: expected media before movie metadata")
             output.write_bytes(clocked(data, rate, frames, durations))
             expected = pcm
