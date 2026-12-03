@@ -187,9 +187,7 @@ function plain_raw(sel: i32, p: Plain): u8[] {
   return out;
 }
 
-struct PlainSum { fields: string, raw: u8[], err: Option[IoError], failed: boolean }
-
-function plain_reader(own r: Reader, sel: i32, owned: boolean): PlainSum {
+function plain_reader(own r: Reader, sel: i32, owned: boolean): Result[Plain, IoError] {
   let p = plain_new(sel);
   while (true) {
     match (r.read_chunk_bytes(65536)) {
@@ -203,17 +201,17 @@ function plain_reader(own r: Reader, sel: i32, owned: boolean): PlainSum {
         if (owned) {
           r.close();
         }
-        return PlainSum { fields: "", raw: [], err: Some(e), failed: true };
+        return Err(e);
       }
     }
   }
   if (owned) {
     r.close();
   }
-  return PlainSum { fields: plain_fields(sel, p), raw: plain_raw(sel, p), err: None, failed: false };
+  return Ok(p);
 }
 
-function plain_path(path: string, sel: i32): PlainSum {
+function plain_path(path: string, sel: i32): Result[Plain, IoError] {
   if (path == "-") {
     return plain_reader(stdin(), sel, false);
   }
@@ -222,18 +220,7 @@ function plain_path(path: string, sel: i32): PlainSum {
       return plain_reader(r, sel, true);
     },
     Err(e) => {
-      return PlainSum { fields: "", raw: [], err: Some(e), failed: true };
-    }
-  }
-}
-
-function plain_error_text(c: PlainSum): string {
-  match (c.err) {
-    Some(e) => {
-      return gnu.io_error_text(e);
-    },
-    None => {
-      return "";
+      return Err(e);
     }
   }
 }
@@ -524,14 +511,17 @@ function compute_one(c: Conf, name: string, named: boolean, o: io_buffered.BufWr
     }
     return (true, gnu.put(out, digest.sum_line(a, c.s, digest_text(c, sum.bin), name)));
   }
-  let p = plain_path(name, c.sel);
-  if (p.failed) {
-    return (false, gnu.error_out(out, gnu.quotef(name) + ": " + plain_error_text(p)));
+  match (plain_path(name, c.sel)) {
+    Ok(p) => {
+      if (c.raw) {
+        return (true, gnu.put(out, unsafe { string_from_bytes_unchecked(plain_raw(c.sel, p)) }));
+      }
+      return (true, gnu.put(out, plain_line(c, plain_fields(c.sel, p), name, named)));
+    },
+    Err(e) => {
+      return (false, gnu.error_out(out, gnu.quotef(name) + ": " + gnu.io_error_text(e)));
+    }
   }
-  if (c.raw) {
-    return (true, gnu.put(out, unsafe { string_from_bytes_unchecked(p.raw) }));
-  }
-  return (true, gnu.put(out, plain_line(c, p.fields, name, named)));
 }
 
 function compute(c: Conf, names: string[], named: boolean, o: io_buffered.BufWriter): (boolean, io_buffered.BufWriter) {
