@@ -83,7 +83,8 @@ pub function (r: Repo) store(): store.Store {
     Some(file) => if (file != "" && r.top != "") { joined(r.top, file) } else { file },
     None => r.common + "/shallow",
   };
-  let s = store.open(r.objects(), r.width, r.config.flag("core.multipackindex", true), path);
+  let multi = r.config.flag("core.multipackindex", true);
+  let s = store.with_alternates(store.open(r.objects(), r.width, multi, path), multi);
   return store.Store { ...s, abbrev: r.abbrev.unwrap_or(0) };
 }
 

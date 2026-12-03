@@ -6,6 +6,7 @@ import "std/hex";
 import "std/option";
 import "std/result";
 import "./midx";
+import "./alternates";
 import "./objects";
 import "./pack";
 
@@ -29,7 +30,9 @@ const LARGE_PACK: i64 = 1073741824;
 // `trees` holds the trees that the store read last, with their entries.
 // `held` holds the objects that a command makes and does not write. Each
 // copy of a store shares them.
-pub struct Store { abbrev: i32, objects: string, width: i32, packs: Packed[], shallow_path: string, shallow: Cell[Option[Shallow]], loose: string[], listed: boolean, hot: i32, multi: midx.Midx[], multi_packs: i32[], trees: Cell[Trees], held: Cell[Map[string, objects.Object]] }
+struct Alternates { multi: boolean, paths: Cell[Option[string[]]] }
+
+pub struct Store { others: Store[], alternates: Option[Alternates], abbrev: i32, objects: string, width: i32, packs: Packed[], shallow_path: string, shallow: Cell[Option[Shallow]], loose: string[], listed: boolean, hot: i32, multi: midx.Midx[], multi_packs: i32[], trees: Cell[Trees], held: Cell[Map[string, objects.Object]] }
 
 // The last trees that a diff read: a walk of the history compares the tree
 // of each commit with the tree of its parent, which the next commit of
@@ -143,7 +146,7 @@ pub function open(dir: string, a: i32, multi: boolean, shallow_path: string): St
   let names = match (read_dir_bytes(dir + "/pack")) {
     Ok(ns) => ns,
     Err(_) => {
-      return Store { abbrev: 0, objects: dir, width: a, packs: packs, shallow_path: shallow_path, shallow: cell_new(empty), loose: [], listed: false, hot: 0, multi: [], multi_packs: [], trees: cell_new(Trees { names: [], lists: [] }), held: cell_new(no_objects()) };
+      return Store { others: [], alternates: None, abbrev: 0, objects: dir, width: a, packs: packs, shallow_path: shallow_path, shallow: cell_new(empty), loose: [], listed: false, hot: 0, multi: [], multi_packs: [], trees: cell_new(Trees { names: [], lists: [] }), held: cell_new(no_objects()) };
     },
   };
   for bytes in names {
@@ -157,7 +160,7 @@ pub function open(dir: string, a: i32, multi: boolean, shallow_path: string): St
       }
     }
   }
-  let s = Store { abbrev: 0, objects: dir, width: a, packs: packs, shallow_path: shallow_path, shallow: cell_new(empty), loose: [], listed: false, hot: 0, multi: [], multi_packs: [], trees: cell_new(Trees { names: [], lists: [] }), held: cell_new(no_objects()) };
+  let s = Store { others: [], alternates: None, abbrev: 0, objects: dir, width: a, packs: packs, shallow_path: shallow_path, shallow: cell_new(empty), loose: [], listed: false, hot: 0, multi: [], multi_packs: [], trees: cell_new(Trees { names: [], lists: [] }), held: cell_new(no_objects()) };
   if (!multi) {
     return s;
   }
@@ -181,6 +184,35 @@ pub function open(dir: string, a: i32, multi: boolean, shallow_path: string): St
   return Store { ...s, multi: [m], multi_packs: places };
 }
 
+// A repository consults its alternates lazily. Single databases opened by
+// the all-objects walker already have an explicit traversal order.
+pub function with_alternates(s: Store, multi: boolean): Store {
+  let empty: Option[string[]] = None;
+  return Store { ...s, alternates: Some(Alternates { multi: multi, paths: cell_new(empty) }) };
+}
+
+function other_stores(s: Store): Store[] {
+  let Some(a) = s.alternates else {
+    return [];
+  };
+  if (s.others.len() > 0) {
+    return s.others;
+  }
+  let dirs = match (a.paths.get()) {
+    Some(paths) => paths,
+    None => {
+      let paths = alternates.directories(s.objects);
+      a.paths.set(Some(paths));
+      paths
+    },
+  };
+  let stores: Store[] = [];
+  for i in 1..dirs.len() {
+    stores = stores.append(open(dirs[i], s.width, a.multi, ""));
+  }
+  return stores;
+}
+
 // The least length of a short name, as git sets it: half of the bits of
 // the count of packed objects, and 7 or more.
 pub function short_length(s: Store): i32 {
@@ -190,6 +222,11 @@ pub function short_length(s: Store): i32 {
   let count = 0;
   for p in s.packs {
     count += p.ix.count;
+  }
+  for other in other_stores(s) {
+    for p in other.packs {
+      count += p.ix.count;
+    }
   }
   let bits = 0;
   while (count > 0) {
@@ -406,6 +443,19 @@ function memory_object(s: Store, name: string): Option[objects.Object] {
 
 // Test an object name without reading or inflating its contents.
 pub function exists(s: Store, name: string): boolean {
+  let others = other_stores(s);
+  if (local_exists(s, name)) {
+    return true;
+  }
+  for other in others {
+    if (local_exists(other, name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function local_exists(s: Store, name: string): boolean {
   if (memory_object(s, name).is_some() || lstat(objects.loose_path(s.objects, name)).is_ok()) {
     return true;
   }
@@ -433,6 +483,27 @@ pub function exists(s: Store, name: string): boolean {
 // The object `name`: the object of a packfile that has the name, or
 // the loose object. The error is "missing" when no place has it.
 pub function read(s: Store, name: string): Found {
+  let others = other_stores(s);
+  let first = local_read(Store { ...s, others: others }, name);
+  let Err(why) = first.object else {
+    return first;
+  };
+  if (why != "missing") {
+    return first;
+  }
+  for i in 0..others.len() {
+    let found = local_read(others[i], name);
+    if let Err(reason) = found.object {
+      if (reason == "missing") {
+        continue;
+      }
+    }
+    return Found { store: Store { ...first.store, others: others.with(i, found.store) }, object: found.object };
+  }
+  return first;
+}
+
+function local_read(s: Store, name: string): Found {
   if let Some(o) = memory_object(s, name) {
     return Found { store: s, object: Ok(o) };
   }
@@ -460,6 +531,21 @@ pub struct Info { store: Store, kind: string, size: i64, why: string }
 // The kind and the size of the object `name`. A packed object is not
 // inflated for them.
 pub function info(s: Store, name: string): Info {
+  let others = other_stores(s);
+  let first = local_info(Store { ...s, others: others }, name);
+  if (first.why != "missing") {
+    return first;
+  }
+  for i in 0..others.len() {
+    let found = local_info(others[i], name);
+    if (found.why != "missing") {
+      return Info { ...found, store: Store { ...first.store, others: others.with(i, found.store) } };
+    }
+  }
+  return first;
+}
+
+function local_info(s: Store, name: string): Info {
   if let Some(o) = memory_object(s, name) {
     return Info { store: s, kind: o.kind, size: o.body.len() as i64, why: "" };
   }
@@ -491,8 +577,17 @@ pub function storage_details(s: Store, name: string, disk: boolean, base: boolea
     None => packed_at(s, name),
   };
   if (i < 0) {
-    let size = if (disk) { match (stat(objects.loose_path(s.objects, name))) { Ok(st) => st.size, Err(_) => 0i64 } } else { 0i64 };
-    return (now, size, zero);
+    if let Ok(st) = stat(objects.loose_path(s.objects, name)) {
+      return (now, if (disk) { st.size } else { 0i64 }, zero);
+    }
+    let others = other_stores(now);
+    for j in 0..others.len() {
+      if (local_exists(others[j], name)) {
+        let (updated, size, parent) = storage_details(others[j], name, disk, base, None);
+        return (Store { ...now, others: others.with(j, updated) }, size, parent);
+      }
+    }
+    return (now, 0i64, zero);
   }
   let p = now.packs[i];
   let size = 0i64;
@@ -641,6 +736,18 @@ pub function listed(s: Store): Store {
 // The names that start with the hexadecimal digits `short`, one time each,
 // `limit` names at most.
 function names_with_prefix(s: Store, short: string, limit: i32): string[] {
+  let found = local_names(s, short, limit);
+  for other in other_stores(s) {
+    for name in local_names(other, short, limit) {
+      if (!found.contains(name)) {
+        found = found.append(name);
+      }
+    }
+  }
+  return found;
+}
+
+function local_names(s: Store, short: string, limit: i32): string[] {
   let found = loose_with_prefix(s, short, limit);
   for e in s.held.get().entries() {
     let (name, _) = e;
@@ -678,7 +785,15 @@ pub function disambiguate(s: Store, prefix: string): string[] {
   if (low.len() < 2) {
     // Git selects a single loose fanout directory using the zero-padded byte.
     let dir = objects.part(low + "00", 0, 2);
-    return cmp.sort(loose_with_prefix(s, dir, 2147483647));
+    let found = loose_with_prefix(s, dir, 2147483647);
+    for other in other_stores(s) {
+      for name in loose_with_prefix(other, dir, 2147483647) {
+        if (!found.contains(name)) {
+          found = found.append(name);
+        }
+      }
+    }
+    return cmp.sort(found);
   }
   return cmp.sort(all_with_prefix(s, low));
 }
