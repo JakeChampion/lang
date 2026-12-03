@@ -257,16 +257,13 @@ struct Opts {
   del2: u8[],
   del3: u8[],
   pad: string,
-  zeros: string,
   blank: string,
 }
 
-function spaces(n: i32): string {
-  return " ".repeat(n);
-}
-
 function with_pads(o: Opts): Opts {
-  return Opts { ...o, pad: spaces(o.width), zeros: "0".repeat(o.width), blank: spaces(o.width + o.sep.len()) };
+  let blank = " ".repeat(o.width + o.sep.len());
+  let pad = if (o.fmt == fmt_rz()) { "0".repeat(o.width) } else if (blank.len() >= o.width) { blank } else { " ".repeat(o.width) };
+  return Opts { ...o, pad: pad, blank: blank };
 }
 
 function push_lineno(h: usize, n: i64, o: Opts): void {
@@ -295,11 +292,11 @@ function push_lineno(h: usize, n: i64, o: Opts): void {
   }
   if (n < 0 as i64) {
     buf_push_byte(h, 45);
-    buf_push_range(h, o.zeros, 0, need);
+    buf_push_range(h, o.pad, 0, need);
     buf_push_decimal(h, mag);
     return;
   }
-  buf_push_range(h, o.zeros, 0, need);
+  buf_push_range(h, o.pad, 0, need);
   buf_push_decimal(h, mag);
 }
 
@@ -458,7 +455,7 @@ function field_for(q: i64, o: Opts): Field {
     return Field { q: q, head: digits, tail: slice_unchecked(o.pad, 0, need) + o.sep };
   }
   if (o.fmt == fmt_rz()) {
-    return Field { q: q, head: slice_unchecked(o.zeros, 0, need) + digits, tail: o.sep };
+    return Field { q: q, head: slice_unchecked(o.pad, 0, need) + digits, tail: o.sep };
   }
   return Field { q: q, head: slice_unchecked(o.pad, 0, need) + digits, tail: o.sep };
 }
@@ -638,7 +635,7 @@ pub function main(): i32 {
   opts = opts.append(gnu.valued("d", "section-delimiter", opt_delim()));
 
   let dels: (u8[], u8[], u8[]) = delimiters("\\:");
-  let o = Opts { header: empty_style(style_none()), body: empty_style(style_nonempty()), footer: empty_style(style_none()), sep: "\t", fmt: fmt_rn(), width: 6, start: 1 as i64, incr: 1 as i64, join_blank: 1 as i64, renumber: true, del1: dels.0, del2: dels.1, del3: dels.2, pad: "", zeros: "", blank: "" };
+  let o = Opts { header: empty_style(style_none()), body: empty_style(style_nonempty()), footer: empty_style(style_none()), sep: "\t", fmt: fmt_rn(), width: 6, start: 1 as i64, incr: 1 as i64, join_blank: 1 as i64, renumber: true, del1: dels.0, del2: dels.1, del3: dels.2, pad: "", blank: "" };
 
   let g = gnu.getopt_new(argv, opts, "nl", help_text(), 1);
   while (true) {
