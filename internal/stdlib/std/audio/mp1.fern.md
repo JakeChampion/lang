@@ -269,6 +269,9 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
     let (next, result) = render(state, input[at:], h, frame);
     state = next;
     let decoded = result?;
+    if (first.bytes == input.len()) {
+      return Ok(Decoded { sample_rate: first.rate, channels: first.channels, samples: decoded.samples });
+    }
     for sample in decoded.samples {
       samples = samples.append(sample);
     }
