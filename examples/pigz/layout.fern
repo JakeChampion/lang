@@ -19,6 +19,16 @@ pub function job_size(block: i32): i32 {
   return 262144 / block * block;
 }
 
+// A known input cannot supply more workers than its number of minimum-size
+// jobs. A size of -1 denotes a stream whose length is unknown.
+pub function file_workers(size: i64, block: i32, requested: i32): i32 {
+  if (size < 0i64) {
+    return requested;
+  }
+  let jobs = if (size == 0i64) { 1i64 } else { 1i64 + (size - 1i64) / (job_size(block) as i64) };
+  return if (jobs < requested as i64) { jobs as i32 } else { requested };
+}
+
 // The largest job that `grown` makes. The parent and each worker hold a few
 // jobs, so the memory of a run grows with this size.
 pub const MAX_JOB: i32 = 524288;
