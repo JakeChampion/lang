@@ -47,6 +47,8 @@ func pasteCases(t *testing.T) []invocation {
 	longline := pasteFile(t, dir, "long", strings.Repeat("x", 70000)+"\ntail\n")
 
 	cases := []invocation{
+		{name: "serial delimiter on read boundary", args: []string{"-s", "-d:"}, stdin: strings.Repeat("x\n", 32768) + "tail"},
+		{name: "serial final terminator on read boundary", args: []string{"-s", "-d:"}, stdin: strings.Repeat("x\n", 32768)},
 		{name: "one file", args: []string{three}},
 		{name: "two files", args: []string{three, two}},
 		{name: "three files", args: []string{three, two, one}},
