@@ -6297,11 +6297,25 @@ function verify_pack(argv: string[]): i32 {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 2) {
+  let command = 1;
+  while (command < argv.len() && argv[command] == "-C") {
+    if (command + 1 == argv.len()) {
+      eprint("no directory given for '-C' option");
+      return usage();
+    }
+    let path = argv[command + 1];
+    if (path != "") {
+      if let Err(e) = chdir(path) {
+        return fatal("cannot change to '" + switch_text(path) + "': " + errno.text(errno.of(e)));
+      }
+    }
+    command += 2;
+  }
+  if (command == argv.len()) {
     return usage();
   }
-  let rest = array.slice(argv, 2, argv.len());
-  return match (argv[1]) {
+  let rest = array.slice(argv, command + 1, argv.len());
+  return match (argv[command]) {
     "hash-object" => hash_object(rest),
     "cat-file" => cat_file(rest),
     "rev-parse" => rev_parse(rest),
@@ -6310,7 +6324,7 @@ function main(): i32 {
     "log" => log_command(rest),
     "index-pack" => index_pack(rest),
     _ => {
-      eprint("git: '" + argv[1] + "' is not a command of this port.");
+      eprint("git: '" + argv[command] + "' is not a command of this port.");
       1
     },
   };
