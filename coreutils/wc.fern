@@ -130,7 +130,7 @@ function nonbreaking_byte(codeset: string): i32 {
   };
 }
 
-function space_table(): u8[] {
+function space_table(gnu_spaces: boolean): u8[] {
   let t = __alloc_u8(256);
   t = t.with(32, 1 as u8);
   let b = 9;
@@ -138,11 +138,8 @@ function space_table(): u8[] {
     t = t.with(b, 1 as u8);
     b += 1;
   }
-  match (env("POSIXLY_CORRECT")) {
-    None => {
-      t = t.with(160, 1 as u8);
-    },
-    Some(_) => {}
+  if (gnu_spaces) {
+    t = t.with(160, 1u8);
   }
   return t;
 }
@@ -241,28 +238,37 @@ function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: boole
   return (Counts { ...c, words: completed, chars: chars, lines: lines, maxlen: maxlen }, Scan { ...st, in_word: in_word, linepos: pos, tail: tail });
 }
 
-function count_stream(r: Reader, show: Show): (Counts, Option[IoError]) {
-  let c = zero_counts();
-  let st = Scan { in_word: false, linepos: 0i64, tail: [], widths: [], widths_loaded: false, spaces: [], spaces_loaded: false };
+struct ScanSettings { show: Show, multibyte: boolean, wide_words: boolean, gnu_spaces: boolean, space: u8[], other: u8[], word_stops: u8[] }
+
+function scan_settings(show: Show): ScanSettings {
   let multibyte = (show.chars || (show.maxlen || show.words) && target_os() == "linux") && locale.utf8();
-  let space = space_table();
-  let gnu_spaces = space[160] != 0u8;
-  let other = other_table();
+  let wide_words = multibyte && show.words && target_os() == "linux";
+  let gnu_spaces = show.words && env("POSIXLY_CORRECT").is_none();
+  let space: u8[] = if (show.words) { space_table(gnu_spaces) } else { [] };
+  let other: u8[] = if (show.maxlen || wide_words) { other_table() } else { [] };
   if ((show.maxlen || show.words) && !multibyte) {
     if let Some(classes) = locale.glibc_byte_classes() {
       let extra = if (gnu_spaces) { nonbreaking_byte(classes.codeset) } else { -1 };
       for i in 0..classes.high.len() {
         let byte = 128 + i;
         let flags = classes.high[i];
-        if ((flags & 64u8) != 0u8) {
+        if (show.maxlen && (flags & 64u8) != 0u8) {
           other = other.with(byte, 0u8);
         }
-        space = space.with(byte, if ((flags & 32u8) != 0u8 || byte == extra) { 1u8 } else { 0u8 });
+        if (show.words) {
+          space = space.with(byte, if ((flags & 32u8) != 0u8 || byte == extra) { 1u8 } else { 0u8 });
+        }
       }
     }
   }
-  let wide_words = multibyte && show.words && target_os() == "linux";
   let word_stops = if (wide_words) { other.with(32, 1u8) } else { other };
+  return ScanSettings { show: show, multibyte: multibyte, wide_words: wide_words, gnu_spaces: gnu_spaces, space: space, other: other, word_stops: word_stops };
+}
+
+function count_stream(r: Reader, cfg: ScanSettings): (Counts, Option[IoError]) {
+  let show = cfg.show;
+  let c = zero_counts();
+  let st = Scan { in_word: false, linepos: 0i64, tail: [], widths: [], widths_loaded: false, spaces: [], spaces_loaded: false };
   while (true) {
     match (r.read_chunk_bytes(read_size())) {
       Ok(chunk) => {
@@ -270,16 +276,16 @@ function count_stream(r: Reader, show: Show): (Counts, Option[IoError]) {
           if (st.linepos > c.maxlen) {
             c = Counts { ...c, maxlen: st.linepos };
           }
-          if (st.in_word || wide_words && st.tail.len() > 0) {
+          if (st.in_word || cfg.wide_words && st.tail.len() > 0) {
             c = Counts { ...c, words: c.words + 1 as i64 };
           }
           return (c, None);
         }
         c = Counts { ...c, bytes: c.bytes + chunk.len() as i64 };
-        let decode_words = wide_words && (st.tail.len() > 0 || __ascii_run(unsafe { string_from_bytes_unchecked(chunk) }, 0) < chunk.len());
-        if (show.maxlen || multibyte && (show.chars || decode_words)) {
-          let stops = if (decode_words) { word_stops } else { other };
-          let (counts, state) = scan_text(c, st, chunk, stops, show.maxlen, multibyte, decode_words, gnu_spaces);
+        let decode_words = cfg.wide_words && (st.tail.len() > 0 || __ascii_run(unsafe { string_from_bytes_unchecked(chunk) }, 0) < chunk.len());
+        if (show.maxlen || cfg.multibyte && (show.chars || decode_words)) {
+          let stops = if (decode_words) { cfg.word_stops } else { cfg.other };
+          let (counts, state) = scan_text(c, st, chunk, stops, show.maxlen, cfg.multibyte, decode_words, cfg.gnu_spaces);
           c = counts;
           st = state;
         } else if (show.chars) {
@@ -289,7 +295,7 @@ function count_stream(r: Reader, show: Show): (Counts, Option[IoError]) {
           c = Counts { ...c, lines: c.lines + __count_byte_bytes(chunk, 10) as i64 };
         }
         if (show.words && !decode_words) {
-          let r3: (Counts, Scan) = count_words(c, st, chunk, space);
+          let r3: (Counts, Scan) = count_words(c, st, chunk, cfg.space);
           c = r3.0;
           st = r3.1;
         }
@@ -514,7 +520,7 @@ function page_aligned(size: i64): boolean {
   return true;
 }
 
-function count_bytes(r: Reader, show: Show): (Counts, Option[IoError]) {
+function count_bytes(r: Reader, cfg: ScanSettings): (Counts, Option[IoError]) {
   let skipped = 0i64;
   if let Ok(st) = r.stat() {
     if (st.is_file && st.size > 0i64) {
@@ -535,11 +541,12 @@ function count_bytes(r: Reader, show: Show): (Counts, Option[IoError]) {
       }
     }
   }
-  let (count, err) = count_stream(r, show);
+  let (count, err) = count_stream(r, cfg);
   return (Counts { ...count, bytes: count.bytes + skipped }, err);
 }
 
-function count_job(job: Job, show: Show, o: io_buffered.BufWriter, stdin_names: boolean): Done {
+function count_job(job: Job, cfg: ScanSettings, o: io_buffered.BufWriter, stdin_names: boolean): Done {
+  let show = cfg.show;
   let w = o;
   if (stdin_names && job.path == "-") {
     w = gnu.error_out(w, "when reading file names from standard input, no file name of '-' allowed");
@@ -565,7 +572,7 @@ function count_job(job: Job, show: Show, o: io_buffered.BufWriter, stdin_names: 
       }
     }
   }
-  let res = if (show.bytes && !show.lines && !show.words && !show.chars && !show.maxlen) { count_bytes(r, show) } else { count_stream(r, show) };
+  let res = if (show.bytes && !show.lines && !show.words && !show.chars && !show.maxlen) { count_bytes(r, cfg) } else { count_stream(r, cfg) };
   if (job.path != "-") {
     r.close();
   }
@@ -661,13 +668,14 @@ pub function main(): i32 {
     }
   }
 
+  let cfg = scan_settings(show);
   let width = if (align) { width_for(jobs, show, total_when, files0 == "-") } else { 1 };
   let out = gnu.out_new();
   let total = zero_counts();
   let ok = true;
   let i = 0;
   while (i < jobs.len()) {
-    let res = count_job(jobs[i], show, out, files0 == "-");
+    let res = count_job(jobs[i], cfg, out, files0 == "-");
     out = res.w;
     if (res.failed) {
       ok = false;
