@@ -1454,6 +1454,8 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 				changed[offset] ^= 1
 				rewriteFile(t, packed, changed)
 				compare("", "verify-pack", "-v", idx)
+				compare("", "cat-file", "--batch-check=%(objectname)", "--batch-all-objects")
+				compare("", "cat-file", "--batch-check=%(objectname)", "--batch-all-objects", "--unordered")
 			}
 			rewriteFile(t, packed, data)
 

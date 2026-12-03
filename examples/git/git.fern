@@ -719,6 +719,23 @@ function cat_one(r: refs.Repo, mode: string, name: string, typed: boolean, quote
 
 struct BatchRequest { name: string, command: string }
 
+function write_batch_header(out: io_buffered.BufWriter, line: string, found: boolean): io_buffered.BufWriter {
+  match (out.write_string(line)) {
+    Ok(writer) => {
+      return writer;
+    },
+    Err(e) => {
+      if (found) {
+        if (out.cap == 0) {
+          exit(fatal("write error: " + errno.text(errno.of(e))));
+        }
+        exit(fatal("unable to write to stdout: " + errno.text(errno.of(e))));
+      }
+    }
+  }
+  return out;
+}
+
 function batch_object(r: refs.Repo, s: store.Store, name: string, contents: boolean, output_term: string, format: batchformat.Format, rest: string, out: io_buffered.BufWriter, mm: mailmap.Mailmap, location: Option[(i32, i64)]): (store.Store, io_buffered.BufWriter) {
   // A full name needs no search: git does not look for a ref of that
   // name in a batch.
@@ -778,19 +795,7 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
     }
     batchformat.header(format, hash, kind, size, disk, base, mode, rest)
   } else { name + failure };
-  match (out.write_string(line + output_term)) {
-    Ok(writer) => {
-      out = writer;
-    },
-    Err(e) => {
-      if (found) {
-        if (out.cap == 0) {
-          exit(fatal("write error: " + errno.text(errno.of(e))));
-        }
-        exit(fatal("unable to write to stdout: " + errno.text(errno.of(e))));
-      }
-    }
-  }
+  out = write_batch_header(out, line + output_term, found);
   if (found && contents) {
     if (kind == "blob" && out.cap > 0) {
       // A buffered blob streams after the pending headers. Its separator
@@ -954,6 +959,11 @@ function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, uno
   let out = io_buffered.buf_writer_new(stdout(), if (buffered) { 4096 } else { 0 });
   for n in 0..names.len() {
     let name = names[n];
+    if (!reads_info) {
+      let line = batchformat.header(format, name, "", 0i64, 0i64, "", "", "");
+      out = write_batch_header(out, line + term, true);
+      continue;
+    }
     let i = owners.get_or(name, 0);
     let location = if (physical_details) { locations[n] } else { None };
     let (next, writer) = batch_object(r, stores[i], name, contents, term, format, "", out, mm, location);
