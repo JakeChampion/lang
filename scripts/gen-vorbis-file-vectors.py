@@ -85,6 +85,11 @@ def read_pcm(name, tracks, output):
         raise ValueError(f'{name}: incomplete track inventory')
     expected = list(struct.iter_unpack('<IIQ', tracks[4:]))
     links = []
+    for rate, channels, frames in expected:
+        if not rate or not 1 <= channels <= 8 or frames >= 2**31:
+            raise ValueError(f'{name}: invalid track dimensions')
+        links.append([rate, channels, 0, bytearray()])
+    previous = -1
     at = 0
     while at < len(output):
         if len(output) - at < 16:
@@ -93,12 +98,11 @@ def read_pcm(name, tracks, output):
         at += 16
         if link >= count or (rate, channels) != expected[link][:2]:
             raise ValueError(f'{name}: unexpected format for link {link}')
-        if not rate or not 1 <= channels <= 8 or not frames:
-            raise ValueError(f'{name}: invalid PCM dimensions')
-        if link == len(links):
-            links.append([rate, channels, 0, bytearray()])
-        if link != len(links) - 1:
+        if not frames:
+            raise ValueError(f'{name}: empty PCM record')
+        if link < previous:
             raise ValueError(f'{name}: PCM links out of order')
+        previous = link
         size = frames * channels * 4
         if size > len(output) - at:
             raise ValueError(f'{name}: truncated PCM for link {link}')
