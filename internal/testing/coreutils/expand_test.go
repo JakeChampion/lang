@@ -209,13 +209,19 @@ func TestExpandHelpVersion(t *testing.T) {
 }
 
 func TestExpandStreamsBeforeEOF(t *testing.T) {
+	for _, loc := range []string{"C", "C.UTF-8"} {
+		t.Run(loc, func(t *testing.T) { testExpandStreamsBeforeEOF(t, loc) })
+	}
+}
+
+func testExpandStreamsBeforeEOF(t *testing.T, loc string) {
 	prefix := strings.Repeat("x", 131072)
 	path := tabFile(t, t.TempDir(), "prefix", prefix)
 	argv := crossArgv(fernBin(t, "expand"), path, "-")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	cmd.Env = append(os.Environ(), "LC_ALL="+loc)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
