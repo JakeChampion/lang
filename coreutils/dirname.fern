@@ -23,11 +23,8 @@ function dir_end(s: string): i32 {
   if (end == 0) {
     return if (s.len() > 0) { 1 } else { 0 };
   }
-  let i = end;
-  while (i > 0 && s[i - 1] as i32 != 47) {
-    i -= 1;
-  }
-  if (i == 0) {
+  let i = __rmemchr(s, 47, end - 1);
+  if (i < 0) {
     return 0;
   }
   while (i > 0 && s[i - 1] as i32 == 47) {
