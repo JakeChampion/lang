@@ -548,18 +548,7 @@ function verify(c: Conf, names: string[], o: io_buffered.BufWriter): (boolean, i
       a = digest_algo(c.sel, c.s.bits);
     }
   }
-  let out = o;
-  let ok = true;
-  let i = 0;
-  while (i < names.len()) {
-    let r: (boolean, io_buffered.BufWriter) = digest.check_file(a, c.s, names[i], out);
-    out = r.1;
-    if (!r.0) {
-      ok = false;
-    }
-    i += 1;
-  }
-  return (ok, out);
+  return digest.verify(a, c.s, names, o);
 }
 
 pub function main(): i32 {

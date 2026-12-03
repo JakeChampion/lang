@@ -261,6 +261,7 @@ func checkCases(t *testing.T, spec digestSpec, tr digestTree) []invocation {
 	crlf := mk("c.crlf", strings.ReplaceAll(refOutput(t, spec.util, tr.a), "\n", "\r\n"))
 	noNewline := mk("c.nonl", strings.TrimRight(refOutput(t, spec.util, tr.a), "\n"))
 	digestOfA := strings.Fields(refOutput(t, spec.util, tr.a))[0]
+	legacy := mk("c.legacy", digestOfA+" "+tr.a+"\n")
 	dash := mk("c.dash", digestOfA+"  -\n")
 	stdinName := refOutput(t, spec.util, tr.a)
 
@@ -270,6 +271,8 @@ func checkCases(t *testing.T, spec digestSpec, tr digestTree) []invocation {
 		{name: "check binary line", args: []string{"-c", okBinary}},
 		{name: "check tagged line", args: []string{"-c", okTag}},
 		{name: "check two files", args: []string{"-c", okTwo}},
+		{name: "legacy format keeps the next filename marker", args: []string{"-cw", legacy, okBinary}},
+		{name: "marked format rejects a later legacy line", args: []string{"-cw", okBinary, legacy}},
 		{name: "check raw filename", args: []string{"-c"}, stdin: strings.Fields(refOutput(t, spec.util, tr.spaced))[0] + "  " + tr.raw + "\n", rawByteName: true},
 		{name: "check escaped names", args: []string{"-c", esc}},
 		{name: "check escaped name with embedded NUL", args: []string{"-cw"}, stdin: "\\" + digestOfA + "  " + tr.a + "\x00suffix\n"},
