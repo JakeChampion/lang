@@ -4,6 +4,7 @@ import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/login_time";
 import "./lib/pwdb";
+import "./lib/resolv";
 import "std/tz";
 import "./lib/utmp";
 import "std/clock";
@@ -72,10 +73,10 @@ function help_text(): string {
   return out;
 }
 
-struct Mode { long_format: boolean, home: boolean, project: boolean, plan: boolean, heading: boolean, name: boolean, where: boolean, idle: boolean, times: login_time.Format }
+struct Mode { long_format: boolean, home: boolean, project: boolean, plan: boolean, heading: boolean, name: boolean, where: boolean, idle: boolean, lookup: boolean, times: login_time.Format }
 
 function mode_new(): Mode {
-  return Mode { long_format: false, home: true, project: true, plan: true, heading: true, name: true, where: true, idle: true, times: login_time.Format { iso: false } };
+  return Mode { long_format: false, home: true, project: true, plan: true, heading: true, name: true, where: true, idle: true, lookup: false, times: login_time.Format { iso: false } };
 }
 
 function apply(m: Mode, id: i32): Mode {
@@ -105,6 +106,9 @@ function apply(m: Mode, id: i32): Mode {
   }
   if (id == opt_omit_idle()) {
     return Mode { ...m, name: false, where: false, idle: false };
+  }
+  if (id == opt_lookup()) {
+    return Mode { ...m, lookup: true };
   }
   return m;
 }
@@ -230,7 +234,7 @@ function entry_row(m: Mode, z: tz.Zone, now: i64, e: utmp.Entry): string {
   }
   out = out + " " + m.times.stamp(z, e.sec);
   if (m.where && e.host.len() > 0) {
-    out = out + " " + e.host;
+    out = out + " " + resolv.login_host(e.host, m.lookup);
   }
   return out + "\n";
 }
