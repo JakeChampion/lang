@@ -310,10 +310,10 @@ function print_boottime(c: Ctx, e: utmp.Entry): string {
 
 function print_runlevel(c: Ctx, e: utmp.Entry): string {
   let curr = e.pid & 255;
-  let last = e.pid >> 8 & 255;
+  let last = e.pid / 256 & 255;
   let line = "run-level " + char_text(curr);
   let comment = "";
-  if (last != 0) {
+  if (last >= 32 && last <= 126) {
     if (last == 78) {
       comment = "last=S";
     } else {
@@ -333,7 +333,7 @@ function char_text(b: i32): string {
 }
 
 function print_login(c: Ctx, e: utmp.Entry): string {
-  return row(c.m, e.user, " ", e.line, c.m.times.stamp(c.z, e.sec), "", e.pid.to_string(), "id=" + e.id, "");
+  return row(c.m, "LOGIN", " ", e.line, c.m.times.stamp(c.z, e.sec), "", e.pid.to_string(), "id=" + e.id, "");
 }
 
 function print_dead(c: Ctx, e: utmp.Entry): string {
