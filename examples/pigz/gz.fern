@@ -643,38 +643,37 @@ pub function zip_header(name: string, mtime: i64, dos: i64): u8[] {
 // fern-lint: allow cyclomatic-complexity
 pub function zip_trailer(name: string, mtime: i64, dos: i64, comment: Option[string], check: u32, ulen: i64, clen: i64, head: i64): u8[] {
   let low32 = 4294967295i64;
-  let start: u8[] = [];
-  let desc = put64(put64(put32(put32(start, 134695760i64), check as i64), clen), ulen);
+  let out: u8[] = [];
+  out = put64(put64(put32(put32(out, 134695760i64), check as i64), clen), ulen);
   let zip64 = ulen >= low32 || clen >= low32;
   let note = match (comment) {
     Some(c) => c,
     None => "",
   };
-  let first: u8[] = [];
-  let cent = put32(first, 33639248i64).append(45 as u8).append(255 as u8);
-  cent = put16(put16(put16(cent, 45i64), 8i64), 8i64);
-  cent = put32(put32(put32(put32(cent, dos), check as i64), if (zip64) { low32 } else { clen }), if (zip64) { low32 } else { ulen });
-  cent = put16(put16(put16(cent, name.len() as i64), if (zip64) { 29i64 } else { 9i64 }), note.len() as i64);
-  cent = put32(put32(put16(put16(cent, 0i64), 0i64), 0i64), 0i64);
-  cent = cent.concat(name.bytes());
+  let directory = out.len();
+  out = put32(out, 33639248i64).append(45 as u8).append(255 as u8);
+  out = put16(put16(put16(out, 45i64), 8i64), 8i64);
+  out = put32(put32(put32(put32(out, dos), check as i64), if (zip64) { low32 } else { clen }), if (zip64) { low32 } else { ulen });
+  out = put16(put16(put16(out, name.len() as i64), if (zip64) { 29i64 } else { 9i64 }), note.len() as i64);
+  out = put32(put32(put16(put16(out, 0i64), 0i64), 0i64), 0i64);
+  out = out.concat(name.bytes());
   if (zip64) {
-    cent = put64(put64(put16(put16(cent, 1i64), 16i64), ulen), clen);
+    out = put64(put64(put16(put16(out, 1i64), 16i64), ulen), clen);
   }
-  cent = put32(put16(put16(cent, 21589i64), 5i64).append(1 as u8), mtime);
-  cent = cent.concat(note.bytes());
-  let at = head + clen + desc.len() as i64;
-  let size = cent.len() as i64;
+  out = put32(put16(put16(out, 21589i64), 5i64).append(1 as u8), mtime);
+  out = out.concat(note.bytes());
+  let at = head + clen + directory as i64;
+  let size = (out.len() - directory) as i64;
   let far = at >= low32;
-  let end: u8[] = [];
   if (far) {
-    end = put64(put32(put16(put16(put64(put32(end, 101075792i64), 44i64), 45i64), 45i64), 0i64), 0i64);
-    end = put64(put64(put64(put64(put32(end, 0i64), 1i64), 1i64), size), at);
-    end = put32(put64(put32(put32(end, 117853008i64), 0i64), at + size), 1i64);
+    out = put32(put32(put16(put16(put64(put32(out, 101075792i64), 44i64), 45i64), 45i64), 0i64), 0i64);
+    out = put64(put64(put64(put64(out, 1i64), 1i64), size), at);
+    out = put32(put64(put32(put32(out, 117853008i64), 0i64), at + size), 1i64);
   }
-  end = put16(put16(put32(end, 101010256i64), 0i64), 0i64);
-  end = put16(put16(end, if (far) { 65535i64 } else { 1i64 }), if (far) { 65535i64 } else { 1i64 });
-  end = put16(put32(put32(end, if (far) { low32 } else { size }), if (far) { low32 } else { at }), 0i64);
-  return desc.concat(cent).concat(end);
+  out = put16(put16(put32(out, 101010256i64), 0i64), 0i64);
+  out = put16(put16(out, if (far) { 65535i64 } else { 1i64 }), if (far) { 65535i64 } else { 1i64 });
+  out = put16(put32(put32(out, if (far) { low32 } else { size }), if (far) { low32 } else { at }), 0i64);
+  return out;
 }
 
 // The local time of a Unix time: the year, the month from 1, the day, the
