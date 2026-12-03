@@ -766,7 +766,9 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
       found = true;
     }
   } else if (hash.len() > 0 && !format.object_header) {
-    found = store.exists(s, hash);
+    let (next, present) = store.lookup_exists(s, hash);
+    s = next;
+    found = present;
   } else if (hash.len() > 0) {
     // The kind and the size need no content.
     let got = store.info(s, hash);

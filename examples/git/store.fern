@@ -16,7 +16,7 @@ import "./pack";
 // and `order` holds the offsets of the objects in their order. Each copy
 // of a store shares the cache of the bases of the deltas: an update of a
 // cache that two stores hold would copy it.
-pub struct Packed { index_by_offset: Map[i64, i32], path: string, ix: pack.Index, data: string, loaded: boolean, cache: Cell[pack.Cache], order: i64[], reads: i32, file: Reader[], size: i64 }
+pub struct Packed { index_by_offset: Map[i64, i32], path: string, ix: pack.Index, verified: Cell[boolean], data: string, loaded: boolean, cache: Cell[pack.Cache], order: i64[], reads: i32, file: Reader[], size: i64 }
 
 // A packfile larger than this is never read whole.
 const LARGE_PACK: i64 = 1073741824;
@@ -155,7 +155,7 @@ pub function open(dir: string, a: i32, multi: boolean, shallow_path: string): St
       let path = dir + "/pack/" + objects.part(n, 0, n.len() - 4) + ".pack";
       if let Ok(bytes) = read_file_bytes(dir + "/pack/" + n) {
         if let Ok(ix) = pack.index_of(bytes, a, path) {
-          packs = packs.append(Packed { index_by_offset: Map { }, path: path, ix: ix, data: "", loaded: false, cache: cell_new(pack.cache_new()), order: [], reads: 0, file: [], size: 0 });
+          packs = packs.append(Packed { index_by_offset: Map { }, path: path, ix: ix, verified: cell_new(false), data: "", loaded: false, cache: cell_new(pack.cache_new()), order: [], reads: 0, file: [], size: 0 });
         }
       }
     }
@@ -441,16 +441,22 @@ function memory_object(s: Store, name: string): Option[objects.Object] {
 
 // Test an object name without reading or inflating its contents.
 pub function exists(s: Store, name: string): boolean {
+  let (_, present) = lookup_exists(s, name);
+  return present;
+}
+
+pub function lookup_exists(s: Store, name: string): (Store, boolean) {
   let others = other_stores(s);
+  let now = Store { ...s, others: others };
   if (local_exists(s, name)) {
-    return true;
+    return (now, true);
   }
   for other in others {
     if (local_exists(other, name)) {
-      return true;
+      return (now, true);
     }
   }
-  return false;
+  return (now, false);
 }
 
 function local_exists(s: Store, name: string): boolean {
@@ -465,6 +471,9 @@ function local_exists(s: Store, name: string): boolean {
     return false;
   }
   let p = s.packs[i];
+  if (p.verified.get()) {
+    return true;
+  }
   let Ok(file) = open_reader(p.path) else {
     return false;
   };
@@ -475,7 +484,11 @@ function local_exists(s: Store, name: string): boolean {
   for reader in readers {
     reader.close();
   }
-  return pack.matches_index(p.ix, header, trailer);
+  if (pack.matches_index(p.ix, header, trailer)) {
+    p.verified.set(true);
+    return true;
+  }
+  return false;
 }
 
 // The object `name`: the object of a packfile that has the name, or
