@@ -1944,6 +1944,30 @@ function search_any(p: Printer, re: matcher.Matcher, s: Scan, path: string, h: u
   return search_blocks(p, re, s, name, h, written);
 }
 
+// The fast inverted matcher advances through the regex match after each run
+// of selected lines before sending that run and its before-context to the sink.
+function inverted_stop(p: Printer, re: matcher.Matcher, s: Scan, upto: i32): i32 {
+  if (p.passthru || re.pc.is_some() || s.term == 0) {
+    return upto + 1;
+  }
+  let c = Cursor { start: previous_line(s.text, upto + 1, s.term), ln: 0, cand: -1 };
+  let saw_selected = false;
+  while (c.start < s.end) {
+    let end = line_end(s.text, c.start, s.end, s.term);
+    let (yes, next) = selected(re, s.text, c, body_end(match_crlf(p, re), s.text, c.start, end), s.term, true);
+    if (yes) {
+      saw_selected = true;
+    } else if (saw_selected) {
+      return (end + 1).min(s.end);
+    }
+    c = advance(next, end);
+    if (saw_selected) {
+      c = jump(re, s.text, c, s.end, s.term, false);
+    }
+  }
+  return s.end;
+}
+
 // The message of --json that ends the output of a file.
 function push_json_end(h: usize, name: string, binary_offset: i32, out: Outcome, nanos: i64): void {
   let st = out.stats;
@@ -1976,6 +2000,10 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   let sink_stop = lines && (p.stop_on_nonmatch || p.max_count >= 0 && out.stats.lines >= p.max_count);
   if (src.mapped && !p.multiline && !p.invert && (p.after == 0 || sink_stop || s.check_lines && out.binary_at >= 0) && out.upto < searched) {
     searched = out.upto + 1;
+  }
+  if (src.mapped && lines && p.counts && p.invert && !p.multiline && !p.stop_on_nonmatch && p.max_count >= 0
+    && out.stats.lines >= p.max_count && out.upto < searched && out.binary_at < 0) {
+    searched = inverted_stop(p, re, s, out.upto);
   }
   if (p.multiline) {
     searched = searched.min(out.upto);
