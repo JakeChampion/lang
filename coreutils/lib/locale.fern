@@ -461,24 +461,26 @@ function glibc_ctype_table(class_offset: i64): u8[] {
   return ctype_table(f.path, f.base, f.length, class_offset);
 }
 
-// The high-byte isprint flags of an active single-byte glibc locale.
+pub struct ByteClasses { codeset: string, high: u8[] }
+
+// High-byte ctype flags of an active single-byte glibc locale.
 // LC_CTYPE item 0 is 384 network-order 16-bit class masks for -128..255.
 // Item 13 is MB_CUR_MAX, which distinguishes byte encodings from multibyte ones.
-pub function glibc_high_prints(): u8[] {
+pub function glibc_byte_classes(): Option[ByteClasses] {
   let name = category_name("LC_CTYPE");
   if (target_os() != "linux" || name == "C" || name == "POSIX" || !plain_name(name)) {
-    return [];
+    return None;
   }
   let Some(f) = glibc_ctype_file() else {
-    return [];
+    return None;
   };
   let parts = explode(f.name);
   let codeset = category_codeset(f.path, f.base, f.length, "LC_CTYPE");
   if (codeset == "" || parts.has_codeset && normalize(parts.codeset) != normalize(codeset)) {
-    return [];
+    return None;
   }
   let Ok(rd) = open_reader(f.path) else {
-    return [];
+    return None;
   };
   let header = read_at(rd, f.base, 68i64);
   let items = u32_at(header, 4);
@@ -494,13 +496,13 @@ pub function glibc_high_prints(): u8[] {
   }
   let _ = rd.close();
   if (data.len() != 256) {
-    return [];
+    return None;
   }
   let flags = __alloc_u8(128);
   for i in 0..128 {
-    flags = flags.with(i, data[2 * i + 1] & 64u8);
+    flags = flags.with(i, data[2 * i + 1]);
   }
-  return flags;
+  return Some(ByteClasses { codeset: codeset, high: flags });
 }
 
 pub function glibc_widths(): u8[] {

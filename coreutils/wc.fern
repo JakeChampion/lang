@@ -118,6 +118,18 @@ function other_table(): u8[] {
   return t;
 }
 
+// The byte for U+00A0 in common glibc single-byte codesets. Latin,
+// Cyrillic ISO and Windows code pages use A0. Some encodings have no NBSP.
+function nonbreaking_byte(codeset: string): i32 {
+  return match (codeset) {
+    "KOI8-R" | "KOI8-U" | "KOI8-RU" => 0x9a,
+    "TIS-620" | "KOI8-T" | "VISCII" => -1,
+    "IBM866" | "CP1125" | "IBM437" => 0xff,
+    "MACINTOSH" => 0xca,
+    _ => 0xa0,
+  };
+}
+
 function space_table(): u8[] {
   let t = __alloc_u8(256);
   t = t.with(32, 1 as u8);
@@ -234,18 +246,23 @@ function count_stream(r: Reader, show: Show): (Counts, Option[IoError]) {
   let st = Scan { in_word: false, linepos: 0i64, tail: [], widths: [], widths_loaded: false, spaces: [], spaces_loaded: false };
   let multibyte = (show.chars || (show.maxlen || show.words) && target_os() == "linux") && locale.utf8();
   let space = space_table();
+  let gnu_spaces = space[160] != 0u8;
   let other = other_table();
-  if (show.maxlen && !multibyte) {
-    let prints = locale.glibc_high_prints();
-    for i in 0..prints.len() {
-      if (prints[i] != 0u8) {
-        other = other.with(128 + i, 0u8);
+  if ((show.maxlen || show.words) && !multibyte) {
+    if let Some(classes) = locale.glibc_byte_classes() {
+      let extra = if (gnu_spaces) { nonbreaking_byte(classes.codeset) } else { -1 };
+      for i in 0..classes.high.len() {
+        let byte = 128 + i;
+        let flags = classes.high[i];
+        if ((flags & 64u8) != 0u8) {
+          other = other.with(byte, 0u8);
+        }
+        space = space.with(byte, if ((flags & 32u8) != 0u8 || byte == extra) { 1u8 } else { 0u8 });
       }
     }
   }
   let wide_words = multibyte && show.words && target_os() == "linux";
   let word_stops = if (wide_words) { other.with(32, 1u8) } else { other };
-  let gnu_spaces = space[160] != 0u8;
   while (true) {
     match (r.read_chunk_bytes(read_size())) {
       Ok(chunk) => {
