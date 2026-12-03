@@ -134,6 +134,58 @@ func gitFixture(t *testing.T, oracle gitTool, dir string, run gitRun) (commit, t
 	return must("", "rev-parse", "HEAD"), must("", "rev-parse", "HEAD^{tree}"), must("", "rev-parse", "HEAD:a.txt")
 }
 
+// gitLineClient sends one record at a time and checks the response before
+// allowing the next request or a change to the files under test.
+func gitLineClient(t *testing.T, cmd *exec.Cmd) (send func(string, string), finish func()) {
+	t.Helper()
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { input.Close() })
+	output, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { output.Close() })
+	t.Cleanup(func() { writer.Close() })
+	cmd.Stdout = writer
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if cmd.ProcessState == nil {
+			cmd.Process.Kill()
+			cmd.Wait()
+		}
+	})
+	writer.Close()
+	send = func(name, want string) {
+		t.Helper()
+		if _, err := io.WriteString(input, name+"\n"); err != nil {
+			t.Fatal(err)
+		}
+		if err := output.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		got := make([]byte, len(want))
+		if _, err := io.ReadFull(output, got); err != nil {
+			t.Fatalf("%v reply for %q with stdin open: %v", cmd.Args, name, err)
+		}
+		if string(got) != want {
+			t.Fatalf("%v reply for %q = %q, want %q", cmd.Args, name, got, want)
+		}
+	}
+	finish = func() {
+		t.Helper()
+		input.Close()
+		if err := cmd.Wait(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return send, finish
+}
+
 // A batch client reads each complete response before it sends the next name.
 func gitInteractiveBatch(t *testing.T, oracle, port gitTool, dir, blob, mode string) {
 	t.Helper()
@@ -143,28 +195,7 @@ func gitInteractiveBatch(t *testing.T, oracle, port gitTool, dir, blob, mode str
 	}
 	cmd := port.cmd("cat-file", mode)
 	cmd.Dir = dir
-	input, err := cmd.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer input.Close()
-	output, writer, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer output.Close()
-	defer writer.Close()
-	cmd.Stdout = writer
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if cmd.ProcessState == nil {
-			cmd.Process.Kill()
-			cmd.Wait()
-		}
-	}()
-	writer.Close()
+	send, finish := gitLineClient(t, cmd)
 	for _, name := range []string{blob, "missing-name", blob + "\r", "HEAD:a.txt", ":a.txt", ":0:a.txt"} {
 		oracleName := name
 		if name == ":0:a.txt" {
@@ -178,24 +209,9 @@ func gitInteractiveBatch(t *testing.T, oracle, port gitTool, dir, blob, mode str
 		if code != 0 {
 			t.Fatalf("git %s: %s", mode, stderr)
 		}
-		if _, err := io.WriteString(input, name+"\n"); err != nil {
-			t.Fatal(err)
-		}
-		if err := output.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
-			t.Fatal(err)
-		}
-		got := make([]byte, len(want))
-		if _, err := io.ReadFull(output, got); err != nil {
-			t.Fatalf("%s reply for %q with stdin open: %v", mode, name, err)
-		}
-		if string(got) != want {
-			t.Fatalf("%s reply for %q = %q, want %q", mode, name, got, want)
-		}
+		send(name, want)
 	}
-	input.Close()
-	if err := cmd.Wait(); err != nil {
-		t.Fatal(err)
-	}
+	finish()
 }
 
 // TestSelfHostExampleGitAgainstGit runs each command with git and with the
@@ -657,6 +673,40 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 						gitCompare(t, oracle, port, dir, data, "hash-object", "-w", "--stdin", "--path=f")
 					}
 				}
+			})
+			t.Run("hash-object retains active attribute directories", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				write := func(path, data string) {
+					t.Helper()
+					if err := os.WriteFile(filepath.Join(dir, path), []byte(data), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				data := "$Id: expanded $"
+				write("f", data)
+				write("sub/f", data)
+				write("sub/.gitattributes", "f ident\n")
+				clean, stderr, code := oracle.run(t, dir, "", "hash-object", "sub/f")
+				if code != 0 {
+					t.Fatal(stderr)
+				}
+				raw, stderr, code := oracle.run(t, dir, "", "hash-object", "f")
+				if code != 0 || raw == clean {
+					t.Fatalf("expected distinct hashes: %q, %q, %s", raw, clean, stderr)
+				}
+				cmd := port.cmd("hash-object", "--stdin-paths")
+				cmd.Dir = dir
+				send, finish := gitLineClient(t, cmd)
+				send("sub/f", clean)
+				write("sub/.gitattributes", "f -ident\n")
+				send("sub/f", clean)
+				send("f", raw)
+				send("sub/f", raw)
+				finish()
 			})
 			t.Run("hash-object working tree encoding", func(t *testing.T) {
 				dir := t.TempDir()

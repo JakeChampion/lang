@@ -1112,15 +1112,15 @@ pub function clean_eol_config(c: config.Config): Result[CleanEol, string] {
 }
 
 // Hash-object does not load the index before applying its clean conversions.
-pub function clean_eol(c: CleanEol, a: attr.Attrs, name: string, bytes: u8[], writing: boolean): (u8[], string) {
-  let text = crlf_action(attr.value_of(a, name, "text"));
+pub function clean_eol(c: CleanEol, a: Map[string, string], bytes: u8[], writing: boolean): (u8[], string) {
+  let text = crlf_action(a.get_or("text", attr.UNSPECIFIED));
   if (text == attr.UNSPECIFIED) {
-    text = crlf_action(attr.value_of(a, name, "crlf"));
+    text = crlf_action(a.get_or("crlf", attr.UNSPECIFIED));
   }
   if (text == attr.UNSET) {
     return (bytes, "");
   }
-  let eol = attr.value_of(a, name, "eol");
+  let eol = a.get_or("eol", attr.UNSPECIFIED);
   let explicit = eol == "lf" || eol == "crlf";
   if (text == attr.UNSPECIFIED && !explicit && !c.auto_enabled) {
     return (bytes, "");
