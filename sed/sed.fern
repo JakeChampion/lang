@@ -2113,7 +2113,7 @@ function dump_append(p: Prog, own r0: Run): Run {
 }
 
 function read_appended(name: string): u8[] {
-  if (name == "/dev/stdin") {
+  if (target_os() == "wasi" && name == "/dev/stdin") {
     return read_all(stdin(), "stdin");
   }
   match (read_file_bytes(name)) {
