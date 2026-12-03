@@ -522,8 +522,12 @@ function request_missing(ctx: usize, mode: modes.Mode, need_mic: boolean): void 
 // Starts Wi-Fi Direct once the app may look for nearby devices, when the
 // mode uses it.
 function start_direct(own s: App): App {
-  if (s.p2p.is_some()) { return s; }
-  let Some(permission) = modes.discovery_permission(s.mode, android.sdk_version(s.ctx)) else { return s; };
+  if (s.p2p.is_some()) {
+    return s;
+  }
+  let Some(permission) = modes.discovery_permission(s.mode, android.sdk_version(s.ctx)) else {
+    return s;
+  };
   if (!android.has_permission(s.ctx, permission)) {
     return s;
   }

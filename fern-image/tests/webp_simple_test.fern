@@ -264,11 +264,15 @@ function indexed(): test.TestOutcome {
   }
   // Nine pixels cross the bulk-copy threshold and leave one index in the last group.
   let wide = packed.with(1, 8u8);
-  let Ok(w) = vp8l.decode_simple(wide, limits, active) else { return test.fail("wide palette"); };
+  let Ok(w) = vp8l.decode_simple(wide, limits, active) else {
+    return test.fail("wide palette");
+  };
   let group: u8[] = [85, 69, 12, 181, 0, 0, 0, 0, 85, 69, 12, 181, 199, 23, 4, 231];
   for y in 0..2 {
     for i in 0..36 {
-      if (w.data[y * 36 + i] != group[i % 16]) { return test.fail("repeated packed row"); }
+      if (w.data[y * 36 + i] != group[i % 16]) {
+        return test.fail("repeated packed row");
+      }
     }
   }
   let extra = wide.append(0u8);

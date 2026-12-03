@@ -22,7 +22,7 @@ pub function tag(value: string): u32 {
   if (value.len() != 4) {
     return 0u32;
   }
-  return (value[0] as u32 << 24) | (value[1] as u32 << 16) | (value[2] as u32 << 8) | value[3] as u32;
+  return value[0] as u32 << 24 | value[1] as u32 << 16 | value[2] as u32 << 8 | value[3] as u32;
 }
 
 // Check all three length encodings before converting extended sizes to indices.

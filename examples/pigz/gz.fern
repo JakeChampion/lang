@@ -1836,37 +1836,34 @@ pub struct Listing {
 // It keeps the branches of show_info() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]], stamp: i64, now: i64, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: boolean, comment: Option[u8[]]): Listing {
+  if (o.verbosity == 0) {
+    return Listing { ...l, first: false };
+  }
   let tag = tag_of(o, path, name, cont);
   let lines = "";
-  let first = l.first;
-  if (first) {
+  if (l.first) {
     if (o.verbosity > 1) {
       lines += "method    check    timestamp    ";
     }
-    if (o.verbosity > 0) {
-      lines += "compressed   original reduced  name\n";
-    }
-    first = false;
+    lines += "compressed   original reduced  name\n";
   }
   if (o.verbosity > 1) {
     lines += method_column(o, form, method, check) + stamp_text(stamp, now, cont) + "  ";
   }
   let text = l.text.concat(lines.bytes());
-  if (o.verbosity > 0) {
-    // The lengths are unsigned, as length_t of pigz is.
-    let in_tot = clen as u64;
-    let out_tot = len as u64;
-    let unknown = form == 3 && o.decode == 0 || method == 8 && in_tot > out_tot + (out_tot >> 10u64) + 12u64 || method == 257 && in_tot > out_tot + (out_tot >> 1u64) + 3u64;
-    let sizes = length_text(clen) + " " + length_text(len);
-    let middle = if (unknown) { "?  unk    " } else { " " + percent(len, clen) + "  " };
-    text = text.concat((sizes + middle).bytes()).concat(tag).append(b'\n');
-  }
+  // The lengths are unsigned, as length_t of pigz is.
+  let in_tot = clen as u64;
+  let out_tot = len as u64;
+  let unknown = form == 3 && o.decode == 0 || method == 8 && in_tot > out_tot + (out_tot >> 10u64) + 12u64 || method == 257 && in_tot > out_tot + (out_tot >> 1u64) + 3u64;
+  let sizes = length_text(clen) + " " + length_text(len);
+  let middle = if (unknown) { "?  unk    " } else { " " + percent(len, clen) + "  " };
+  text = text.concat((sizes + middle).bytes()).concat(tag).append(b'\n');
   if (o.verbosity > 1) {
     if let Some(c) = comment {
       text = text.concat(c).append(b'\n');
     }
   }
-  return Listing { first: first, text: text };
+  return Listing { first: false, text: text };
 }
 
 // printf("%10ju") of a length.

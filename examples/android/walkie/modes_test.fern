@@ -59,9 +59,13 @@ function test_discovery_permissions(): test.TestOutcome {
       }
     }
     for m in [modes.WifiDirect, modes.Automatic] {
-      let Some(permission) = modes.discovery_permission(m, sdk) else { return test.fail("missing discovery permission"); };
+      let Some(permission) = modes.discovery_permission(m, sdk) else {
+        return test.fail("missing discovery permission");
+      };
       let expected = if (sdk >= 33) { "android.permission.NEARBY_WIFI_DEVICES" } else { "android.permission.ACCESS_FINE_LOCATION" };
-      if (permission != expected) { return test.fail("wrong discovery permission"); }
+      if (permission != expected) {
+        return test.fail("wrong discovery permission");
+      }
     }
   }
   return test.pass();

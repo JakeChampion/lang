@@ -30,7 +30,7 @@ function headers(): test.TestOutcome {
   // All eight RFC 1950 window sizes can hold this one-byte output.
   for n in 0..8 {
     let cmf = 8 + (n << 4);
-    let flg = (31 - (cmf * 256) % 31) % 31;
+    let flg = (31 - cmf * 256 % 31) % 31;
     let Ok(data) = compression.decode(input.with(0, cmf as u8).with(1, flg as u8), 1) else {
       return test.fail("valid zlib window");
     };

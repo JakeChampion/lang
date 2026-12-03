@@ -22,7 +22,7 @@ pub function header_error(input: [u8], max_out: i32): Option[CompressionError] {
 // limit with the same bounded history used for incremental PNG rows.
 function inflate_frame(input: [u8], max_out: i32): Result[deflate.Inflated, CompressionError] {
   let bits = 8 + (input[0] as i32 >> 4);
-  if (bits == 15 || max_out <= (1 << bits)) {
+  if (bits == 15 || max_out <= 1 << bits) {
     return match (deflate.inflate_from(input, 2, max_out)) {
       Ok(v) => Ok(v),
       Err(deflate.OutputLimit) => Err(Limit),
@@ -34,7 +34,9 @@ function inflate_frame(input: [u8], max_out: i32): Result[deflate.Inflated, Comp
   for i in 2..input.len() - 4 {
     raw = raw.append(input[i]);
   }
-  let Ok(reader) = deflate.inflate_reader_window(raw, max_out, bits) else { return Err(Deflate); };
+  let Ok(reader) = deflate.inflate_reader_window(raw, max_out, bits) else {
+    return Err(Deflate);
+  };
   let out: u8[] = [];
   loop {
     let part = match (reader.read(32768, () => false)) {
