@@ -23,15 +23,19 @@ def packed(value):
 def frame_offsets(data):
     out, at = [], 0
     while at < len(data):
-        if len(data) - at < 4 or data[at] != 255:
+        if len(data) - at < 4 or data[at] != 255 or data[at + 1] & 0xe0 != 0xe0:
             raise ValueError(f"invalid MPEG header at byte {at}")
         a, b, c = data[at + 1:at + 4]
         if a & 6 != 4 or (a >> 3 & 3) not in (2, 3):
             raise ValueError(f"invalid MPEG version or layer at byte {at}")
         version = 1 if a & 8 else 2
-        rate = [44100, 48000, 32000][b >> 2 & 3] // version
+        rate_index = b >> 2 & 3
+        bitrate_index = b >> 4
+        if rate_index == 3 or bitrate_index in (0, 15):
+            raise ValueError(f"invalid indexed MPEG rate or bitrate at byte {at}")
+        rate = [44100, 48000, 32000][rate_index] // version
         kbps = ([0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384] if version == 1 else
-                [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160])[b >> 4]
+                [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160])[bitrate_index]
         size = 144000 * kbps // rate + (b >> 1 & 1)
         if not 4 <= size <= len(data) - at:
             raise ValueError(f"invalid frame size {size} at byte {at}")
@@ -55,6 +59,19 @@ def signal(rate, channels, noise, silence=False):
                     value = 0.9 if channel == 0 else -0.8
             out += struct.pack('<f', value)
     return out
+
+
+def compare_pcm(name, pcm, other):
+    if len(pcm) != len(other):
+        raise ValueError(f"{name}: reference decoders returned different PCM lengths")
+    error = 0.0
+    for (a,), (b,) in zip(struct.iter_unpack('<f', pcm), struct.iter_unpack('<f', other)):
+        if not math.isfinite(a) or not math.isfinite(b):
+            raise ValueError(f"{name}: nonfinite reference PCM sample")
+        error = max(error, abs(a - b))
+    if not error < 0.00003:
+        raise ValueError(f"{name}: maximum PCM error {error} exceeds tolerance")
+    return error
 
 
 def main():
@@ -120,11 +137,7 @@ def main():
                         wrapped = temp / 'input.wav'
                         wrapped.write_bytes(b'RIFF' + struct.pack('<I', len(body)) + body)
                         other = subprocess.check_output(['ffmpeg', '-v', 'error', '-xerror', '-err_detect', 'crccheck+explode', '-f', 'wav', '-c:a', 'mp2float', '-i', str(wrapped), '-f', 'f32le', '-c:a', 'pcm_f32le', '-'])
-                        if len(pcm) != len(other):
-                            raise ValueError(f"{name}: reference decoders returned different PCM lengths")
-                        error = max(abs(a[0] - b[0]) for a, b in zip(struct.iter_unpack('<f', pcm), struct.iter_unpack('<f', other)))
-                        if not error < 0.00003:
-                            raise ValueError(f"{name}: maximum PCM error {error} exceeds tolerance")
+                        error = compare_pcm(name, pcm, other)
                         rows.append(f'    Vector {{ name: "{name}", rate: {rate}, channels: {channels}, frames: {len(frames) * 1152}, encoded: "{packed(data)}", pcm: "{packed(pcm)}" }},\n')
                         manifest.append({'name': name, 'input_sha256': hashlib.sha256(data).hexdigest(), 'pcm_sha256': hashlib.sha256(pcm).hexdigest(), 'frames': len(frames), 'mode': frames[0][5], 'protected': frames[0][6], 'ffmpeg_max_abs': error})
                         if name == 'libtwolame-16000-3-noise-low':
