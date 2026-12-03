@@ -1128,6 +1128,13 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 					t.Fatal(err)
 				}
 				gitCompare(t, oracle, port, dir, "ignored\n", "cat-file", "--batch-check", "--batch-all-objects", "-Z")
+				name, stderr, code := oracle.run(t, top, "", "rev-parse", "HEAD")
+				if code != 0 {
+					t.Fatal(stderr)
+				}
+				gitCompare(t, oracle, port, dir, "", "cat-file", "-p", strings.TrimSpace(name))
+				gitCompare(t, oracle, port, dir, name[:8]+"\n", "cat-file", "--batch-check=%(objectname) %(objectsize:disk)")
+
 				for _, mode := range []string{"--batch", "--batch-check=%(objectname)", "--batch-command"} {
 					gitCompare(t, oracle, port, dir, "", "cat-file", mode, "--batch-all-objects", "--unordered", "-Z")
 				}
