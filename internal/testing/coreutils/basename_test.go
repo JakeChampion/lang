@@ -11,6 +11,7 @@ func init() {
 
 func basenameCases(t *testing.T) []invocation {
 	return []invocation{
+		{name: "UTF-8 extra operand with a closing quote", args: []string{"a", "b", "café’"}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "full stdout on record separator", args: []string{"-a", "z", strings.Repeat("x", 4094)}, stdout: stdoutFull},
 		{name: "plain name", args: []string{"a"}},
 		{name: "path", args: []string{"/a/b"}},

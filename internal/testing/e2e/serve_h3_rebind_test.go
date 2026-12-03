@@ -29,6 +29,7 @@ func TestServeH3RebindX86_64(t *testing.T) {
 		t.Fatalf("client build failed: %v\n%s", err, o)
 	}
 	addr, _ := e2eharness.StartInheritedServer(t, runX86Bin(w.qemu, out))
+	e2eharness.WaitServerReady(t, addr)
 	_, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		t.Fatal(err)

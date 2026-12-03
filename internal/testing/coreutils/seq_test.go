@@ -12,6 +12,9 @@ func init() {
 func seqCases(t *testing.T) []invocation {
 	t.Helper()
 	return []invocation{
+		{name: "UTF-8 invalid number", args: []string{"café’"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 invalid format", args: []string{"-f", "é%", "1"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 NaN diagnostic", args: []string{"nan"}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "one operand", args: []string{"5"}},
 		{name: "one operand zero", args: []string{"0"}},
 		{name: "one operand negative", args: []string{"-1"}},

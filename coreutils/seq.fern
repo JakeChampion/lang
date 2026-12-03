@@ -4,6 +4,7 @@ import "std/array";
 import "std/i64";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/diagnostic";
 import "./lib/ld";
 
 struct Operand { v: ld.LD, width: i32, prec: i32 }
@@ -80,10 +81,10 @@ function contains(s: string, byte: i32): boolean {
 function scan_arg(f: ld.Format, s: string): Operand {
   let r = f.strtold(s);
   if (r.end == 0 || r.end < s.len() || r.erange && r.v.abs_ge_one()) {
-    gnu.die_usage("invalid floating point argument: " + gnu.quote(s), 1);
+    gnu.die_usage("invalid floating point argument: " + diagnostic.quote(s), 1);
   }
   if (r.v.is_nan()) {
-    gnu.die_usage("invalid " + gnu.quote("not-a-number") + " argument: " + gnu.quote(s), 1);
+    gnu.die_usage("invalid " + diagnostic.quote("not-a-number") + " argument: " + diagnostic.quote(s), 1);
   }
   let wp: (i32, i32) = width_and_precision(s);
   return Operand { v: r.v, width: wp.0, prec: wp.1 };
@@ -331,7 +332,7 @@ function literal(s: string): string {
 }
 
 function format_die(f: string, what: string): void {
-  gnu.error("format " + gnu.quote(f) + " " + what);
+  gnu.error("format " + diagnostic.quote(f) + " " + what);
   exit(1);
 }
 
@@ -1427,7 +1428,7 @@ pub function main(): i32 {
     gnu.die_usage("missing operand", 1);
   }
   if (ops.len() > 3) {
-    gnu.die_usage("extra operand " + gnu.quote(ops[3]), 1);
+    gnu.die_usage("extra operand " + diagnostic.quote(ops[3]), 1);
   }
   let ldbl = ld.format();
   let f = Fmt { pre: "", spec: spec(102), post: "", ldbl: ldbl };
@@ -1450,7 +1451,7 @@ pub function main(): i32 {
     step_str = ops[1];
     step = scan_arg(ldbl, step_str);
     if (step.v.is_zero()) {
-      gnu.die_usage("invalid Zero increment value: " + gnu.quote(step_str), 1);
+      gnu.die_usage("invalid Zero increment value: " + diagnostic.quote(step_str), 1);
     }
   }
   let last = scan_arg(ldbl, last_str);
