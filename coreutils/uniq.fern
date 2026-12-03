@@ -550,9 +550,8 @@ function run(own r: Reader, cfg: Cfg, w: Writer, name: string): i32 {
 
 function push_count(h: usize, v: u64): void {
   let nd = gnu.decimal_len(v);
-  while (nd < 7) {
-    buf_push_byte(h, 32);
-    nd += 1;
+  if (nd < 7) {
+    buf_push_range(h, "      ", 0, 7 - nd);
   }
   buf_push_decimal(h, v);
   buf_push_byte(h, 32);
