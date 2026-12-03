@@ -57,8 +57,6 @@ def bit_text(data):
 def frames(stream):
     out = list(PCE.frames(stream))
     for frame in out:
-        if frame[0] != 0xff or frame[1] & 0xf6 != 0xf0:
-            raise ValueError('ADTS sync')
         if not frame[1] & 1:
             raise ValueError('unprotected ADTS')
         if frame[6] & 3 != 0:
