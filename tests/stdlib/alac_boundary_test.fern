@@ -106,6 +106,36 @@ function prefixes(): test.TestOutcome {
   return test.pass();
 }
 
+function data_elements(): test.TestOutcome {
+  let Ok((configuration, packet)) = fixture() else {
+    return test.fail("fixture");
+  };
+  let limits = pcm.default_limits();
+  for tag in [0x80u8, 0x81u8, 0x9eu8, 0x9fu8] {
+    for count in [0, 1, 254, 255, 256, 510] {
+      let header = [tag, count.min(255) as u8];
+      if (count >= 255) {
+        header = header.append((count - 255) as u8);
+      }
+      for _ in 0..count {
+        header = header.append(0xe0u8);
+      }
+      let Ok(frames) = alac.inspect_packet(header.concat(packet), configuration, limits) else {
+        return test.fail("complete data element");
+      };
+      if (frames != 19) {
+        return test.fail("frame count after data element");
+      }
+      for cut in [1, header.len() - 1, header.len()] {
+        if let Err(pcm.Truncated) = alac.inspect_packet(header[:cut], configuration, limits) {} else {
+          return test.fail("incomplete data element or missing audio tag");
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
 function budgets(): test.TestOutcome {
   let Ok((configuration, packet)) = fixture() else {
     return test.fail("fixture");
@@ -376,6 +406,7 @@ function main(): i32 {
   let runner = test.new("ALAC malformed input and resource boundaries");
   runner = runner.it("configuration prefixes, layouts, versions, and depths", configurations);
   runner = runner.it("packet prefixes, headers, frame lengths, and padding", prefixes);
+  runner = runner.it("short and extended ancillary data lengths", data_elements);
   runner = runner.it("scratch, output, packet, and declared byte budgets", budgets);
   runner = runner.it("Rice prefixes at every bit alignment", rice_prefixes);
   runner = runner.it("checked bit positions and incomplete Rice escapes", bounded_bits);
