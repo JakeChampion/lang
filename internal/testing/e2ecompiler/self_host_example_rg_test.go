@@ -924,6 +924,31 @@ func TestSelfHostExampleRgAgainstRipgrep(t *testing.T) {
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
 			port := rgPort(t, cli, target)
+			t.Run("file listing on full stdout", func(t *testing.T) {
+				out, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer out.Close()
+				for _, flags := range [][]string{{"--line-buffered"}, {"--line-buffered", "--null"}, {"--block-buffered"}} {
+					args := append([]string{"--files", "-j1"}, flags...)
+					args = append(args, ".")
+					run := func(cmd *exec.Cmd) (int, string) {
+						t.Helper()
+						var diagnostic bytes.Buffer
+						cmd.Dir, cmd.Stdout, cmd.Stderr = dir, out, &diagnostic
+						_ = cmd.Run()
+						if cmd.ProcessState == nil {
+							t.Fatal("could not run", cmd.Args)
+						}
+						return cmd.ProcessState.ExitCode(), diagnostic.String()
+					}
+					want, message := run(exec.Command(ripgrep, args...))
+					if got, diagnostic := run(port(args...)); got != want || diagnostic != message {
+						t.Errorf("rg %v: got %d, %q; want %d, %q", args, got, diagnostic, want, message)
+					}
+				}
+			})
 			for i, c := range cases {
 				got := rgRun(t, port(c.args...), dir, c)
 				if c.anyOrder {

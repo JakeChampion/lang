@@ -13,6 +13,8 @@
 import "core/cmp";
 import "std/encoding" as whatwg;
 import "std/io";
+import "std/errno";
+import "std/signal";
 import "std/filetime";
 import "std/time";
 import "std/pcre";
@@ -998,9 +1000,36 @@ function path_order(a: string, b: string): i32 {
   }
 }
 
+// Write one part of a file listing. The block writer keeps an exact fit
+// until the next write. The line writer also releases completed lines.
+function list_chunk(h: usize, text: string, cap: i32, line: boolean): Result[void, IoError] {
+  if (buf_len(h) + text.len() > cap && buf_len(h) > 0) {
+    stdout().write_bytes(buf_take_bytes(h))?;
+  }
+  if (text.len() >= cap) {
+    stdout().write(text)?;
+    return Ok(());
+  }
+  if (line) {
+    if let Some(at) = text.last_index_of("\n") {
+      buf_push_range(h, text, 0, at + 1);
+      stdout().write_bytes(buf_take_bytes(h))?;
+      buf_push_range(h, text, at + 1, text.len());
+      return Ok(());
+    }
+  }
+  buf_push(h, text);
+  return Ok(());
+}
+
 // --files: each file to search, one on each line.
 function list_files(ctx: Ctx, items: walk.Item[], o: flags.Options): i32 {
-  let h = buf_new(FLUSH_BYTES);
+  if (target_os() != "wasi") {
+    signal.ignore(signal.SIGPIPE);
+  }
+  let cap = if (ctx.line_buffered) { 1024 } else { 8192 };
+  let h = buf_new(cap);
+  let path_buf = buf_new(128);
   let r = empty_part();
   let term = if (o.has(flags.NULL)) { "\x00" } else { "\n" };
   for it in items {
@@ -1012,13 +1041,30 @@ function list_files(ctx: Ctx, items: walk.Item[], o: flags.Options): i32 {
     if (ctx.quiet) {
       break;
     }
-    search.push_path(linked(ctx, it.path), h, display_name(ctx, it.path));
-    buf_push(h, term);
-    if (!flush(h, ctx.line_buffered)) {
+    let p = linked(ctx, it.path);
+    let name = display_name(ctx, it.path);
+    let path = if (p.color) {
+      search.push_path(p, path_buf, name);
+      raw(buf_take_bytes(path_buf))
+    } else { search.display_path(p, name) };
+    let wrote = match (list_chunk(h, path, cap, ctx.line_buffered)) {
+      Ok(_) => list_chunk(h, term, cap, ctx.line_buffered),
+      Err(e) => Err(e),
+    };
+    if let Err(e) = wrote {
+      let n = errno.of(e);
+      if (n == errno.EBADF) {
+        continue;
+      }
+      if (n != errno.EPIPE) {
+        report_error(errno.text(n) + " (os error " + n.to_string() + ")");
+        r = Part { ...r, failed: true };
+      }
       break;
     }
   }
-  let _ = flush(h, true);
+  let _ = stdout().write_bytes(buf_take_bytes(h));
+  buf_free(path_buf);
   buf_free(h);
   return status(r.matched, r.failed, ctx.quiet);
 }
