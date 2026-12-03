@@ -758,7 +758,10 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
       out = writer;
     },
     Err(e) => {
-      if (kind != "" && out.cap > 0) {
+      if (kind != "") {
+        if (out.cap == 0) {
+          exit(fatal("write error: " + errno.text(errno.of(e))));
+        }
         exit(fatal("unable to write to stdout: " + errno.text(errno.of(e))));
       }
     }
@@ -832,7 +835,7 @@ function warn_promisors(c: config.Config): i32 {
 
 // Walk object databases directly, including objects unreachable from refs.
 // Prefer the first database holding a duplicate, and emit the sorted IDs.
-function cat_all_objects(r: refs.Repo, contents: boolean, term: string, format: batchformat.Format): i32 {
+function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, term: string, format: batchformat.Format): i32 {
   let status = warn_promisors(r.config);
   if (status != 0) {
     return status;
@@ -861,12 +864,18 @@ function cat_all_objects(r: refs.Repo, contents: boolean, term: string, format: 
   for entry in owners.entries() {
     names = names.append(entry.0);
   }
-  let out = io_buffered.buf_writer_new(stdout(), 0);
+  let out = io_buffered.buf_writer_new(stdout(), if (buffered) { 4096 } else { 0 });
   for name in cmp.sort(names) {
     let i = owners.get_or(name, 0);
     let (next, writer) = batch_object(r, stores[i], name, contents, term, format, "", out);
     out = writer;
     stores = stores.with(i, next);
+  }
+  if (out.error().is_some()) {
+    return fatal("unknown write failure on standard output");
+  }
+  if let Err(e) = out.flush() {
+    return fatal("write failure on standard output: " + errno.text(errno.of(e)));
   }
   return 0;
 }
@@ -1158,7 +1167,7 @@ function cat_file(argv: string[]): i32 {
       Err(why) => { return fatal(why); },
     };
     if (all_objects) {
-      return cat_all_objects(repo[0], mode == "--batch", output_term, format);
+      return cat_all_objects(repo[0], mode == "--batch", !buffer_set || buffered, output_term, format);
     }
     return cat_batch(repo[0], mode, buffered, input_term, output_term, format);
   }
