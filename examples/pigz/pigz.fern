@@ -1150,11 +1150,22 @@ function overwrite(r: Run, outf: string): boolean {
     return false;
   }
   let _ = stderr().write(outf + " exists -- overwrite (y/n)? ");
-  let Ok(Some(line)) = io.read_line(stdin()) else {
-    return false;
-  };
-  let answer = line.trim_start();
-  return answer.starts_with("y") || answer.starts_with("Y");
+  let reader = stdin();
+  let first = true;
+  let accept = false;
+  while (true) {
+    let Ok(bytes) = reader.read_chunk_bytes(1) else {
+      return accept;
+    };
+    if (bytes.len() == 0 || bytes[0] == b'\n' || bytes[0] == b'\r') {
+      return accept;
+    }
+    if (first && bytes[0] != b' ' && bytes[0] != b'\t') {
+      accept = bytes[0] == b'y' || bytes[0] == b'Y';
+      first = false;
+    }
+  }
+  return accept;
 }
 
 // The end of process() for an output file: copymeta(), then the removal of

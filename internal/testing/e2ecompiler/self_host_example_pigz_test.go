@@ -21,6 +21,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/jakechampion/lang/internal/tools/tty"
 )
 
 func TestSelfHostExamplePigzUnit(t *testing.T) {
@@ -493,6 +495,38 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 				out, err = run("-dc", "--", "")
 				if err != nil || string(out) != "stdin data" {
 					t.Fatalf("empty filename with .gz suffix: %q, %v", out, err)
+				}
+			})
+			t.Run("overwrite prompt", func(t *testing.T) {
+				dir := t.TempDir()
+				pigzWrite(t, filepath.Join(dir, "a"), []byte("input"), 0o644)
+				path := filepath.Join(dir, "a.gz")
+				pigzWrite(t, path, []byte("original"), 0o644)
+				master, slave, err := tty.OpenPTY()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer master.Close()
+				defer slave.Close()
+				if _, err := master.WriteString("\vy\ny\xff\n"); err != nil {
+					t.Fatal(err)
+				}
+				for _, wantOverwrite := range []bool{false, true} {
+					cmd := port("-k", "a")
+					cmd.Dir, cmd.Stdin = dir, slave
+					out, err := cmd.CombinedOutput()
+					if wantOverwrite && err != nil {
+						t.Fatalf("accepted answer: %v, %q", err, out)
+					}
+					if !wantOverwrite {
+						if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 {
+							t.Fatalf("declined answer: %v, %q", err, out)
+						}
+					}
+					data, err := os.ReadFile(path)
+					if err != nil || (string(data) != "original") != wantOverwrite {
+						t.Fatalf("overwrite = %v: output %q, read error %v", wantOverwrite, data, err)
+					}
 				}
 			})
 			t.Run("ZIP time in a clock gap", func(t *testing.T) {
