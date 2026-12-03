@@ -988,7 +988,7 @@ function item_cap(o: Opts, run: Run): i64 {
   return run.limit;
 }
 
-function run_replace(o: Opts, own run: Run, templates: i32[][], line: string): Run {
+function run_replace(o: Opts, own run: Run, templates: i32[][], line: string, may_have_nul: boolean): Run {
   if (line.len() as i64 >= item_cap(o, run)) {
     stop(run, "argument line too long", 1);
   }
@@ -997,7 +997,7 @@ function run_replace(o: Opts, own run: Run, templates: i32[][], line: string): R
   if (size > run.limit) {
     stop(run, "cannot fit single argument within argument list size limit", 1);
   }
-  let has_nul = __memchr(line, 0, 0) >= 0;
+  let has_nul = may_have_nul && __memchr(line, 0, 0) >= 0;
   for i in 1..run.cmd.len() {
     // An empty replace string matches at each position without end.
     if (o.replace.len() == 0) {
@@ -1128,10 +1128,12 @@ function run_xargs(): i32 {
       break;
     }
     if (it.has) {
+      // A zero separator excludes NUL. In text mode the parser warns on the first one.
+      let may_have_nul = o.delim > 0 || inp.nul_warned;
       if (o.has_replace) {
-        run = run_replace(o, run, templates, it.text);
+        run = run_replace(o, run, templates, it.text, may_have_nul);
       } else {
-        run = add_item(o, run, it, arg_text(it.text));
+        run = add_item(o, run, it, if (may_have_nul) { arg_text(it.text) } else { it.text });
       }
     }
     if (it.end) {
