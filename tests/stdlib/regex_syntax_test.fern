@@ -119,6 +119,12 @@ function test_property_aliases(): test.TestOutcome {
   return test.assert_eq(got.join(" / "), "αβ / д / α / 😀 / 😀 / © /   / 1 / α / α℘ / _9·α / α / αำ9 / (∫)");
 }
 
+function test_derived_grapheme_properties(): test.TestOutcome {
+  let text = "À🏽्\u{200D}";
+  let got = [all("\\p{Gr_Base}", text), all("\\p{Grapheme_Extend}", text), all("\\p{GrLink}", text), all("\\P{DI}+", text)];
+  return test.assert_eq(got.join(" / "), "A|🏽 / ̀|् / ् / À🏽्");
+}
+
 function test_unicode_age(): test.TestOutcome {
   let text = "A€😀🫨";
   let got = [all("\\p{Age=1.1}+", text), all("\\p{age:v2_1}+", text), all("\\p{age!=6.1}+", text), all("\\P{age=V6_1}+", text), all("\\p{age=15.0}+", text), all("\\p{age=NA}", text)];
@@ -476,6 +482,7 @@ function main(): i32 {
   r = r.it("many columns stay lazy", test_many_columns_stay_lazy);
   r = r.it("property aliases", test_property_aliases);
   r = r.it("case change properties", test_case_change_properties);
+  r = r.it("derived grapheme properties", test_derived_grapheme_properties);
   r = r.it("break classes", test_break_classes);
   r = r.it("cumulative Unicode age", test_unicode_age);
   r = r.it("script extensions", test_script_extensions);

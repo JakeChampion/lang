@@ -127,6 +127,9 @@ def main():
         if not normalized <= regular:
             raise ValueError("XID_" + prop + " exceeds ID_" + prop)
         emit(table, regular - normalized)
+    derived = properties(core, ("Default_Ignorable_Code_Point", "Grapheme_Link"))
+    emit("defaultIgnorable", derived["Default_Ignorable_Code_Point"])
+    emit("graphemeLink", derived["Grapheme_Link"])
     emit("bidiMirrored", bidi["Bidi_Mirrored"])
     # Go supplies the simple mappings from UnicodeData. Keep only the
     # differences for the full case properties defined on decomposed text.
