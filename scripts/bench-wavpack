@@ -320,6 +320,14 @@ def main():
         result["c_compiler"] = subprocess.check_output(
             ["cc", "--version"], text=True
         ).splitlines()[0]
+        modes = list(binaries)
+        trial_order = []
+        for trial in range(args.trials):
+            cycle, offset = divmod(trial, len(modes))
+            # With three builds, reverse alternate cycles to cover all six orders.
+            order = modes[::-1] if len(modes) > 2 and cycle % 2 else modes
+            trial_order.append(order[offset:] + order[:offset])
+        result["trial_order"] = trial_order
         for name, channels, bits, floating, flags, samples in selected:
             path = temp / (name + ".wv")
             encoded = encode(samples, channels, bits, 48000, flags, 4096, floating)
@@ -345,8 +353,7 @@ def main():
                     checksum = ((checksum ^ value) * 16777619) & 0xffffffff
             expected_count = len(samples) * args.rounds
             trials = {mode: [] for mode in binaries}
-            for trial in range(args.trials):
-                order = list(binaries) if trial % 2 == 0 else list(reversed(binaries))
+            for trial, order in enumerate(trial_order):
                 for mode in order:
                     argument = "source" if args.source else str(args.rounds)
                     row = run([str(binaries[mode]), str(path), argument], env, process_cpu=args.source)
