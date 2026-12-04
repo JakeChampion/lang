@@ -398,6 +398,11 @@ function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReade
     }
     let ordinal = oi + 1;
     oi += 1;
+    if (gnu.unsupported_path_bytes(arg)) {
+      out = gnu.error_out(out, gnu.quotef(list_name) + ":" + ordinal.to_string() + ": invalid UTF-8 file name");
+      failed = true;
+      continue;
+    }
     if (arg.len() == 0) {
       let where = "";
       if (have_files0) {

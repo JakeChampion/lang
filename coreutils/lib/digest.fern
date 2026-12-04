@@ -901,6 +901,10 @@ function check_lines(a: Algo, s: Settings, r: Reader, file: string, o: io_buffer
           continue;
         }
         st = Check { ...st, properly: st.properly + 1 as i64 };
+        if (gnu.unsupported_path_bytes(ln.name)) {
+          st = Check { ...st, openfail: st.openfail + 1i64, out: gnu.error_out(st.out, gnu.quotef(file) + ": " + no.to_string() + ": invalid UTF-8 file name") };
+          continue;
+        }
         st = check_one(s, ln, st);
         st = Check { ...st, out: gnu.flush(st.out) };
       },
