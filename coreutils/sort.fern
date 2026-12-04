@@ -1594,14 +1594,15 @@ function sort_groups(): string[] {
   return ["'general-numeric'", "'human-numeric'", "'month'", "'numeric'", "'random'", "'version'"];
 }
 
-function xstrtol_fatal(status: i32, option: string, arg: string): void {
+function xstrtol_message(status: i32, option: string, arg: string): string {
+  let quoted = "'" + arg + "'";
   if (status == 1) {
-    die("invalid " + option + " argument " + gnu.quote(arg));
+    return "invalid " + option + " argument " + quoted;
   }
   if (status == 2) {
-    die("invalid suffix in " + option + " argument " + gnu.quote(arg));
+    return "invalid suffix in " + option + " argument " + quoted;
   }
-  die(option + " argument " + gnu.quote(arg) + " too large");
+  return option + " argument " + quoted + " too large";
 }
 
 function parse_sort_size(s: string): i32 {
@@ -1615,10 +1616,16 @@ function parse_sort_size(s: string): i32 {
   if (i < s.len() && s[i] as i32 == 43) {
     i += 1;
   }
-  if (i >= s.len() || !gnu.is_digit(s[i] as i32)) {
+  let v = 0 as u64;
+  if (i >= s.len()) {
     return 1;
   }
-  let v = 0 as u64;
+  if (!gnu.is_digit(s[i] as i32)) {
+    if (i != 0 || sort_size_power(s[i] as i32) == 0) {
+      return 1;
+    }
+    v = 1 as u64;
+  }
   let over = false;
   while (i < s.len() && gnu.is_digit(s[i] as i32)) {
     match (v.checked_mul(10 as u64)) {
@@ -1671,14 +1678,8 @@ function parse_sort_size(s: string): i32 {
     }
     return 0;
   }
-  if (i + 1 == s.len() && (c == 98 || c == 37)) {
-    if (over) {
-      return 3;
-    }
+  if (!over && i + 1 == s.len() && (c == 98 || c == 37)) {
     return 0;
-  }
-  if (over) {
-    return 2;
   }
   return 2;
 }
@@ -2185,6 +2186,7 @@ function global_letter(a: Args, letter: string, blanktype: i32): Args {
 pub function main(): i32 {
   let argv = args();
   let a = args_new();
+  let compress_program: Option[string] = None;
   let g = gnu.getopt_new(argv, declare_options(), "sort", help_text(), sort_failure()).return_in_order();
   let posixly = false;
   match (env("POSIXLY_CORRECT")) {
@@ -2216,6 +2218,30 @@ pub function main(): i32 {
           let taken: (Args, gnu.Getopt) = operand(a, g, m.value, obsolete_usage, posixly);
           a = taken.0;
           g = taken.1;
+        } else if (m.id == o_compress()) {
+          if let Some(previous) = compress_program {
+            if (previous != m.value) {
+              gnu.error("multiple compress programs specified");
+              return sort_failure();
+            }
+          }
+          compress_program = Some(m.value);
+        } else if (m.id == o_randsource()) {
+          if (a.have_rand && a.randsource != m.value) {
+            gnu.error("multiple random sources specified");
+            return sort_failure();
+          }
+          a = Args { ...a, randsource: m.value, have_rand: true };
+        } else if (m.id == o_buffer()) {
+          let status = parse_sort_size(m.value);
+          if (status != 0) {
+            let spelling = "-S";
+            if (m.long_form) {
+              spelling = "--buffer-size";
+            }
+            gnu.error(xstrtol_message(status, spelling, m.value));
+            return sort_failure();
+          }
         } else {
           a = option(a, m);
         }
@@ -2379,20 +2405,6 @@ function option(a0: Args, m: gnu.OptMatch): Args {
   if (m.id == o_files0()) {
     return Args { ...a, files0: m.value, have_files0: true };
   }
-  if (m.id == o_randsource()) {
-    return Args { ...a, randsource: m.value, have_rand: true };
-  }
-  if (m.id == o_buffer()) {
-    let st = parse_sort_size(m.value);
-    if (st != 0) {
-      let spelling = "-S";
-      if (m.long_form) {
-        spelling = "--buffer-size";
-      }
-      xstrtol_fatal(st, spelling, m.value);
-    }
-    return a;
-  }
   if (m.id == o_parallel()) {
     return parallel(a, m.value);
   }
@@ -2424,10 +2436,10 @@ function sort_letter(w: i32): string {
 function parallel(a: Args, v: string): Args {
   let r: (i32, i32, boolean) = parse_count(v, 0);
   if (!r.2) {
-    xstrtol_fatal(1, "--parallel", v);
+    die(xstrtol_message(1, "--parallel", v));
   }
   if (r.1 != v.len()) {
-    xstrtol_fatal(2, "--parallel", v);
+    die(xstrtol_message(2, "--parallel", v));
   }
   if (r.0 == 0) {
     die("number in parallel must be nonzero");
@@ -2438,10 +2450,10 @@ function parallel(a: Args, v: string): Args {
 function batch_size(a: Args, v: string): Args {
   let r: (i32, i32, boolean) = parse_count(v, 0);
   if (!r.2) {
-    xstrtol_fatal(1, "--batch-size", v);
+    die(xstrtol_message(1, "--batch-size", v));
   }
   if (r.1 != v.len()) {
-    xstrtol_fatal(2, "--batch-size", v);
+    die(xstrtol_message(2, "--batch-size", v));
   }
   if (r.0 < 2) {
     gnu.error("invalid --batch-size argument " + gnu.quote(v));
