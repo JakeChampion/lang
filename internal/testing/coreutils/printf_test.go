@@ -302,6 +302,8 @@ func printfCases(t *testing.T) []invocation {
 		{name: "flag then end", args: []string{"%-"}},
 		{name: "dot then end", args: []string{"%."}},
 		{name: "precision then end", args: []string{"%.5"}},
+		{name: "grouped integer precision and field width", args: []string{"%'+012d|%'.12u", "-1234567", "1234567"}, env: []string{"LC_ALL=", "LC_NUMERIC=fr_FR.UTF-8", "LANG=C"}},
+		{name: "grouped floating precision and field width", args: []string{"%'012.0f|%'.9g|%'.4G", "1234567", "12345678", "-12345678"}, env: []string{"LC_ALL=", "LC_NUMERIC=ta_IN", "LANG=C"}},
 		{name: "grouping flag on integers", args: []string{`%'d|%'i|%'u|%'12d|%-'12d|%'012d|%+'d|%'.9d\n`, "1234567", "-1234567", "1234567", "1234567", "1234567", "1234567", "1234567", "1234567"}},
 		{name: "grouping flag on floats", args: []string{`%'f|%'F|%'g|%'G|%'.2f|%#'g|%'014.3f\n`, "1234567.5", "1234567.5", "1234567.5", "1234567.5", "1234567.5", "1234567.5", "1234567.5"}},
 		{name: "grouping flag given two times", args: []string{`%''d|%'-'8d|\n`, "1234567", "12"}},
