@@ -111,10 +111,18 @@ pub function reconstruct_row(source: planes.SamplePlane, grid: FrameGrid, row: i
       match (filter) {
         Filter.Nearest => {
           let start = near_y * p.stride;
-          while (x < end) {
-            let at = nearest(x, p.horizontal, grid.max_horizontal, p.width);
-            output = output.with(x, source.data[start + at]);
-            x += 1;
+          // At 2:1 sampling, the centered nearest index is floor(x / 2).
+          if (grid.max_horizontal == 2 * p.horizontal) {
+            while (x < end) {
+              output = output.with(x, source.data[start + (x >> 1)]);
+              x += 1;
+            }
+          } else {
+            while (x < end) {
+              let at = nearest(x, p.horizontal, grid.max_horizontal, p.width);
+              output = output.with(x, source.data[start + at]);
+              x += 1;
+            }
           }
         },
         Filter.Bilinear => {
