@@ -56,6 +56,9 @@ func SortByteCases() []SortByteCase {
 	}
 	cases = append(cases,
 		SortByteCase{Name: "merge no newline", Files: map[string]string{"left": "a\xff\nc\x80", "right": "b\xed\xa0\x80\nd\xff"}, Args: []string{"-m", "left", "right"}},
+		SortByteCase{Name: "check missing file", Args: []string{"-c", "missing"}},
+		SortByteCase{Name: "quiet check directory", Args: []string{"-C", "."}},
+		SortByteCase{Name: "check disorder in file", Files: map[string]string{"data": "b\na\n"}, Args: []string{"-c", "data"}},
 		SortByteCase{Name: "missing name list", Args: []string{"--files0-from=missing"}},
 		SortByteCase{Name: "directory name list", Args: []string{"--files0-from=."}},
 		SortByteCase{Name: "directory after data", Files: map[string]string{"data": "b\na\n"}, Args: []string{"data", "."}},

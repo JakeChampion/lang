@@ -2019,10 +2019,19 @@ function check_order(c: Conf, name: string, quiet: boolean): i32 {
         r = f;
       },
       Err(e) => {
-        die_file("open failed", name, e);
+        gnu.error("open failed: " + gnu.quotef(name) + ": " + gnu.io_error_text(e));
+        return sort_failure();
       }
     }
   }
+  let status = check_reader(c, r, name, quiet);
+  if (name != "-") {
+    r.close();
+  }
+  return status;
+}
+
+function check_reader(c: Conf, r: Reader, name: string, quiet: boolean): i32 {
   let buf: u8[] = [];
   let prev = -1i64;
   let at = 0;
@@ -2038,7 +2047,8 @@ function check_order(c: Conf, name: string, quiet: boolean): i32 {
         }
       },
       Err(e) => {
-        die_file("read failed", name, e);
+        gnu.error("read failed: " + gnu.quotef(name) + ": " + gnu.io_error_text(e));
+        return sort_failure();
       }
     }
     while (at < buf.len()) {
@@ -2072,9 +2082,6 @@ function check_order(c: Conf, name: string, quiet: boolean): i32 {
       prev = pack_line(0, line_len(prev));
       at -= keep;
     }
-  }
-  if (name != "-") {
-    r.close();
   }
   return 0;
 }
