@@ -4396,13 +4396,13 @@ pub function (prog: Regex) has_nullable_crlf_anchor(): boolean {
 // A literal or a single byte class with CRLF assertions can be found directly in the input. Unicode
 // word assertions may instead require checking the body of a candidate line.
 pub function (prog: Regex) has_literal_crlf_anchor(): boolean {
-  return !prog.empty && prog.uword.len() == 0 && __rx_line_crlf(prog, true);
+  return !prog.empty && __rx_line_crlf(prog, true);
 }
 
 function __rx_line_crlf(prog: Regex, literal_only: boolean): boolean {
   let crlf = false;
   let bytes = 0;
-  let has_class = false;
+  let class_mask = -1;
   for pc in 0..prog.code.len() / 3 {
     let op = prog.code[3 * pc];
     if (op == RX_ASSERT) {
@@ -4414,14 +4414,32 @@ function __rx_line_crlf(prog: Regex, literal_only: boolean): boolean {
       if (literal_only) {
         bytes += 1;
         if (op == RX_CLASS) {
-          has_class = true;
+          class_mask = prog.code[3 * pc + 1];
         } else if (op != RX_CHAR || prog.code[3 * pc + 1] != prog.code[3 * pc + 2]) {
           return false;
         }
       }
     }
   }
-  return crlf && (!has_class || bytes == 1);
+  if (!crlf || !literal_only) {
+    return crlf;
+  }
+  if (class_mask < 0) {
+    return prog.uword.len() == 0;
+  }
+  return bytes == 1 && (prog.uword.len() == 0 || !__rx_class_prefilter(prog.masks, class_mask));
+}
+
+// grep-regex uses up to three single-byte literals to locate candidate lines.
+// regex-syntax ranks space, e, t and bytes 192 through 255 too frequent for
+// this prefilter. With no usable prefilter the CRLF assertion sees the LF.
+function __rx_class_prefilter(masks: i32[], base: i32): boolean {
+  let members = 0;
+  for i in 0..8 {
+    members += masks[base + i].count_ones();
+  }
+  return members <= 3 && masks[base + 6] == 0 && masks[base + 7] == 0
+    && __rx_mask_bit(masks, base, 32) == 0 && __rx_mask_bit(masks, base, 101) == 0 && __rx_mask_bit(masks, base, 116) == 0;
 }
 
 // Whether the pattern has the ASCII byte `b` as a literal: a character, or a
