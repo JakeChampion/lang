@@ -77,11 +77,14 @@ func readDirInoWant(kinds bool) string {
 	if !kinds {
 		file, link, dir = "kind=0", "kind=0", "kind=0"
 	}
+	agreement := " agrees "
 	dots := "dots 2"
 	if !kinds {
+		// Preview 2 listings omit inode numbers, while lstat uses metadata-hash-at.
+		agreement = " differs "
 		dots = "dots 0"
 	}
-	return "a.txt N agrees " + file + "\nb.txt N agrees " + file + "\n" + dots + "\nlnk N agrees " + link + "\nmissing NotFound\nsub N agrees " + dir + "\n"
+	return "a.txt N" + agreement + file + "\nb.txt N" + agreement + file + "\n" + dots + "\nlnk N" + agreement + link + "\nmissing NotFound\nsub N" + agreement + dir + "\n"
 }
 
 const (
