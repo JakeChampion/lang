@@ -133,7 +133,16 @@ def main(apk, out):
             adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
             deadline = time.monotonic() + 40
             while (remaining := deadline - time.monotonic()) > 0:
-                log = adb("logcat", "-d", "-v", "brief", "fern:I", "AndroidRuntime:E", "*:F", timeout=remaining)
+                try:
+                    log = adb("logcat", "-d", "-v", "brief", "fern:I", "AndroidRuntime:E", "*:F", timeout=remaining)
+                except subprocess.TimeoutExpired as exc:
+                    if exc.stdout:
+                        # A dump can end mid-line or mid-character. Keep its
+                        # bytes separately from the last complete playback log.
+                        partial = directory / "logcat-partial.txt"
+                        partial.write_bytes(exc.stdout)
+                        record["partial_logcat"] = partial.name
+                    raise
                 if CRASH.search(log) or all(p.search(log) for p in LINES):
                     break
                 time.sleep(0.5)
