@@ -1,5 +1,6 @@
 import "std/net";
 import "std/test";
+import "std/string";
 import "./internet";
 import "./modes";
 
@@ -97,6 +98,22 @@ function test_valid_host(): test.TestOutcome {
   return test.assert_eq(line, "true true true true false false false false false ");
 }
 
+function test_host_labels(): test.TestOutcome {
+  let label = "a".repeat(63);
+  let longest = label + "." + label + "." + label + "." + "b".repeat(61);
+  for name in ["a-b.1-c", label, longest] {
+    if (!modes.valid_host(name)) {
+      return test.fail("rejected " + name);
+    }
+  }
+  for name in [".host", "a..b", "a.-b", "a-.b", label + "a.test", longest + "b"] {
+    if (modes.valid_host(name)) {
+      return test.fail("accepted " + name);
+    }
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let r: test.TestRunner = test.new("walkie modes");
   r = r.it("beacons go to the networks of the mode", test_beacons_go_to_the_networks_of_the_mode);
@@ -105,5 +122,6 @@ function main(): i32 {
   r = r.it("rooms need a server", test_rooms_need_a_server);
   r = r.it("a mode survives its file", test_a_mode_survives_its_file);
   r = r.it("a host name is valid", test_valid_host);
+  r = r.it("room server DNS labels stay within their bounds", test_host_labels);
   return r.finish();
 }
