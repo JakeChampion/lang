@@ -380,7 +380,7 @@ function push_bytes(h: usize, bytes: u8[], lo: i32, hi: i32): void {
 
 function slurp(r: Reader, size: i64): u8[] {
   let capacity = read_size();
-  if (size > capacity as i64 && size <= 2147483647 as i64) {
+  if (size >= 0i64 && size <= 2147483647 as i64) {
     capacity = size as i32;
   }
   let b = buf_new(capacity);
