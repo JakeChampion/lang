@@ -1288,10 +1288,7 @@ function searching_text(s: App): string {
       return "make a room, or join the room of the other phone";
     },
     modes.WifiDirect => {
-      if (s.group_broadcast.is_some()) {
-        return "looking for the other phone in the group";
-      }
-      return "tap the other phone to invite it";
+      return ui.direct_search_status(s.direct_disabled, s.group_broadcast.is_some(), s.peers.len());
     },
     _ => {
       return node.status(s.node);
