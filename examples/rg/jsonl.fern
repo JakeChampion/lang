@@ -78,10 +78,29 @@ function push_escape(h: usize, b: i32): void {
   buf_push_byte(h, HEX[b & 15] as i32);
 }
 
+// Each full ASCII block is valid UTF-8. Only the suffix starting with the
+// first non-ASCII block or byte needs the general validator.
+function valid_field(text: string, lo: i32, hi: i32): boolean {
+  let bytes = text.as_bytes();
+  let at = lo;
+  while (hi - at >= 16 && __u8x16_bitmask(__u8x16_load_view(bytes, at)) == 0) {
+    at += 16;
+  }
+  while (at < hi && text[at] < 128u8) {
+    at += 1;
+  }
+  if (at == hi) {
+    return true;
+  }
+  if (at == 0 && hi == text.len()) {
+    return utf8.is_valid(text);
+  }
+  return utf8.is_valid(slice_unchecked(text, at, hi).to_owned());
+}
+
 // Appends {"text":...} or {"bytes":...} for `text` from `lo` to `hi`.
 function push_data(h: usize, text: string, lo: i32, hi: i32): void {
-  let part = slice_unchecked(text, lo, hi);
-  if (utf8.is_valid(part.to_owned())) {
+  if (valid_field(text, lo, hi)) {
     buf_push(h, "{\"text\":");
     push_string(h, text, lo, hi);
   } else {

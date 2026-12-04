@@ -301,8 +301,12 @@ function test_word_boundaries(): test.TestOutcome {
     spans("\\b{end-half}", "ab c"),
     spans("\\b{start-half}", "ab c"),
     spans("\\b{start}\\w+\\b{end}", "one two"),
+    span_at("(?u)\\B", "🐱", 1),
+    span_at("(?u)\\b{start-half}", "🐱", 1),
+    span_at("(?u)\\b{end-half}", "🐱", 1),
+    span_at("(?-u)\\B", "🐱", 1),
   ];
-  return test.assert_eq_array(got, [" 0-4", "", " 5-8", " 5-8", " 2-2 4-4", " 0-0 3-3", " 0-3 4-7"]);
+  return test.assert_eq_array(got, [" 0-4", "", " 5-8", " 5-8", " 2-2 4-4", " 0-0 3-3", " 0-3 4-7", "4-4", "4-4", "4-4", "1-1"]);
 }
 
 function test_word_boundary_captures(): test.TestOutcome {

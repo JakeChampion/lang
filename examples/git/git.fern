@@ -1936,43 +1936,37 @@ function index_read_error(name: string, e: IoError): i32 {
   return fatal(name + ": index file open failed: " + why(e));
 }
 
-function show_shared_index(r: refs.Repo, format: string, prefix_override: Option[string]): i32 {
+function shared_index_path(r: refs.Repo): Result[string, i32] {
   let dir = if (r.prefix != "" && r.dir == r.top + "/.git" && env("GIT_DIR").is_none()) { ".git" } else { r.shown };
   let name = env("GIT_INDEX_FILE").unwrap_or(dir + "/index");
   let b = match (read_file_bytes(r.index_path())) {
     Ok(bytes) => bytes,
-    Err(e) => { return if (errno.of(e) == errno.ENOENT) { 0 } else { index_read_error(name, e) }; },
+    Err(e) => { return if (errno.of(e) == errno.ENOENT) { Ok("") } else { Err(index_read_error(name, e)) }; },
   };
   let code = check_index_header(b, name, r.width);
   if (code != 0) {
-    return code;
+    return Err(code);
   }
   let hash = dircache.shared_hash(b, r.width);
   if (hash == "" || hash.trim_start_matches("0") == "") {
-    return 0;
+    return Ok("");
   }
   let suffix = "/sharedindex." + hash;
   let path = r.dir + suffix;
   let shown = dir + suffix;
   let shared = match (read_file_bytes(path)) {
     Ok(bytes) => bytes,
-    Err(e) => { return index_read_error(shown, e); },
+    Err(e) => { return Err(index_read_error(shown, e)); },
   };
   code = check_index_header(shared, shown, r.width);
   if (code != 0) {
-    return code;
+    return Err(code);
   }
   let actual = hex.encode(array.slice(shared, shared.len() - r.width, shared.len()));
   if (actual != hash) {
-    return fatal("broken index, expect " + hash + " in " + shown + ", got " + actual);
+    return Err(fatal("broken index, expect " + hash + " in " + shown + ", got " + actual));
   }
-  let physical = canon.canonicalize(path, canon.existing(), false).unwrap_or(path);
-  if (format == "absolute") {
-    put_line(physical);
-  } else {
-    return show_relative(r, physical, prefix_override);
-  }
-  return 0;
+  return Ok(canon.canonicalize(path, canon.existing(), false).unwrap_or(path));
 }
 
 function show_git_path(r: refs.Repo, name: string, format: string, prefix: Option[string]): i32 {
@@ -2168,6 +2162,7 @@ function rev_parse(argv: string[]): i32 {
   let as_is = 0;
   let excludes = no_exclusions();
   let path_format = "";
+  let shared_path: Option[string] = None;
   let prefix_override: Option[string] = None;
   let i = start;
   while (i < argv.len()) {
@@ -2325,9 +2320,26 @@ function rev_parse(argv: string[]): i32 {
         }
         i += 1;
       } else if (x == "--shared-index-path") {
-        let code = show_shared_index(r, path_format, prefix_override);
-        if (code != 0) {
-          return code;
+        if (shared_path.is_none()) {
+          match (shared_index_path(r)) {
+            Ok(path) => {
+              shared_path = Some(path);
+            },
+            Err(code) => {
+              return code;
+            }
+          }
+        }
+        let path = shared_path.unwrap_or("");
+        if (path != "") {
+          if (path_format == "absolute") {
+            put_line(path);
+          } else {
+            let code = show_relative(r, path, prefix_override);
+            if (code != 0) {
+              return code;
+            }
+          }
         }
       } else if (x == "--git-dir" || x == "--absolute-git-dir" || x == "--git-common-dir") {
         let code = show_repo_dir(r, x, path_format, prefix_override);
