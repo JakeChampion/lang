@@ -144,12 +144,12 @@ function test_pattern(): test.TestOutcome {
     pattern_of(["(?x) a # b"]),
   ];
   return test.assert_eq_array(got, [
-    "(?:a.b)",
+    "(?m)(?:a.b)",
     "(?:a\\.b\\(c\\)\\|\\[d\\]\\{2\\}\\^\\$\\*\\+\\?\\\\)",
-    "(?:a)|(?:b)",
-    "\\b{start-half}(?:(?:a)|(?:b))\\b{end-half}",
+    "(?m)(?:a)|(?:b)",
+    "(?m)\\b{start-half}(?:(?:a)|(?:b))\\b{end-half}",
     "(?i)\\b{start-half}(?:(?:x\\.y))\\b{end-half}",
-    "(?:(?x) a # b)",
+    "(?m)(?:(?x) a # b)",
   ]);
 }
 
@@ -223,7 +223,7 @@ function run_from(args: string[], text: string, src: search.Source): string {
   let Ok(o) = flags.parse(args) else {
     return "error";
   };
-  let Ok(rx) = regex.compile(flags.pattern(o)) else {
+  let Ok(rx) = matcher.compile_regex(flags.pattern(o), o.eol, o.has(flags.MULTILINE)) else {
     return "bad pattern";
   };
   return run_with(o, matcher.of_regex(rx), text, src);
@@ -314,7 +314,7 @@ function test_separator_between_files(): test.TestOutcome {
   let Ok(o) = flags.parse(["-A1", "foo", "a", "b"]) else {
     return test.fail("parse");
   };
-  let Ok(rx) = regex.compile(flags.pattern(o)) else {
+  let Ok(rx) = matcher.compile_regex(flags.pattern(o), o.eol, o.has(flags.MULTILINE)) else {
     return test.fail("bad pattern");
   };
   let re = matcher.of_regex(rx);
@@ -560,13 +560,21 @@ function test_multiline(): test.TestOutcome {
     "A\r\n\r\r\n0", "2\r\n0", "1\r\n0",
     "(?m)(?:a)",
     "(?ms)(?:a)",
-    "(?:a)",
+    "(?m)(?:a)",
   ]);
 }
 
 function test_line_terminators(): test.TestOutcome {
   let raw = unsafe { string_from_bytes_unchecked([255u8, 9u8, 120u8]) };
   let got = [
+    run(["-w", "(?Rm)^|(?s:.)", "a"], unsafe { string_from_bytes_unchecked([255u8, 13u8, 10u8]) }),
+    run(["-w", "(?Rm:$)\\r?", "a"], "x\r\n"),
+    run(["-w", "(?Rm:^)$", "a"], "x\r\n"),
+    run(["-w", "(?Rm:^)\\z", "a"], "x\r\n"),
+    run(["-w", "(?Rm)^", "a"], "x\r\n"),
+    run(["-w", "(?Rm)$", "a"], "x\r"),
+    run(["-w", "-c", "(?Rm)$", "a"], "x\r\nx\r\r\n"),
+    run(["--stop-on-nonmatch", "-w", "(?Rm)^", "a"], "\nx\r\n\n"),
     run(["foo$", "a"], "one\r\ntwo foo\r\n"),
     run(["--crlf", "foo$", "a"], "one\r\ntwo foo\r\n"),
     run(["--crlf", "-o", "o.", "a"], "one\r\ntwo foo\r\n"),
@@ -589,6 +597,7 @@ function test_line_terminators(): test.TestOutcome {
     run(["-r", "!", "x", "a"], raw),
   ];
   return test.assert_eq_array(got, [
+    "1", "1", "1", "x\r\n0", "1", "x\r\n0", "1\n0", "\nx\r\n\n0",
     "1",
     "two foo\r\n0",
     "on\r\no \r\noo\r\n0",
@@ -934,7 +943,7 @@ function test_smart_case(): test.TestOutcome {
     pattern_of(["-S", "-i", "Foo"]),
     pattern_of(["-x", "a|b"]),
   ];
-  return test.assert_eq_array(got, ["(?i)(?:foo)", "(?:Foo)", "(?i)(?:\\Wfoo)", "(?:a)|(?:B)", "(?i)(?:Foo)", "^(?:(?:a|b))$"]);
+  return test.assert_eq_array(got, ["(?m)(?i)(?:foo)", "(?m)(?:Foo)", "(?m)(?i)(?:\\Wfoo)", "(?m)(?:a)|(?:B)", "(?m)(?i)(?:Foo)", "(?m)^(?:(?:a|b))$"]);
 }
 
 // The answers of the rules of `text`, from the root `root`, for each path.

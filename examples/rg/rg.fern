@@ -139,7 +139,7 @@ function compiled(ctx: Ctx, o: flags.Options, banned: u8[]): Option[(Ctx, matche
   }
   let why = default_error(ctx, o, banned);
   if (why == "") {
-    let Ok(re) = search_regex(ctx) else {
+    let Ok(re) = matcher.compile_regex(ctx.pattern, ctx.p.eol, ctx.p.multiline) else {
       return None;
     };
     regex_logs(o);
@@ -340,14 +340,6 @@ function pcre_matcher(ctx: Ctx): Result[matcher.Matcher, string] {
 // A pattern of std/regex that matches nothing.
 const NOTHING: string = "[^\\x00-\\x{10FFFF}]";
 
-// A lone CR can occur inside a CRLF-delimited record.
-function search_regex(ctx: Ctx): Result[regex.Regex, regex.CompileError] {
-  if (ctx.p.eol == "\r\n" && !ctx.p.multiline) {
-    return regex.compile_excluding_class_bytes(ctx.pattern, [10u8, 13u8]);
-  }
-  return regex.compile(ctx.pattern);
-}
-
 // The matcher of a worker, as the parent compiled it.
 function worker_matcher(ctx: Ctx): Option[matcher.Matcher] {
   if (ctx.pcre) {
@@ -356,7 +348,7 @@ function worker_matcher(ctx: Ctx): Option[matcher.Matcher] {
       Err(_) => None,
     };
   }
-  return match (search_regex(ctx)) {
+  return match (matcher.compile_regex(ctx.pattern, ctx.p.eol, ctx.p.multiline)) {
     Ok(re) => Some(matcher.of_regex(re)),
     Err(_) => None,
   };

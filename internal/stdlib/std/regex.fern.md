@@ -4378,6 +4378,23 @@ pub function (prog: Regex) has_text_anchor(): boolean {
   return false;
 }
 
+// Whether a match can be empty, tests a CRLF boundary, and cannot consume LF.
+pub function (prog: Regex) has_nullable_crlf_anchor(): boolean {
+  if (!prog.empty) {
+    return false;
+  }
+  let crlf = false;
+  for pc in 0..prog.code.len() / 3 {
+    let op = prog.code[3 * pc];
+    if (op == RX_ASSERT) {
+      crlf = crlf || prog.code[3 * pc + 1] >= RX_A_CRLF;
+    } else if (__rx_has_byte(prog.code, prog.masks, pc, 10)) {
+      return false;
+    }
+  }
+  return crlf;
+}
+
 // Whether the pattern has the ASCII byte `b` as a literal: a character, or a
 // class that holds only that character.
 pub function (prog: Regex) has_literal_byte(b: u8): boolean {

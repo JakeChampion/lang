@@ -1040,8 +1040,8 @@ function inline_flags(o: Options): string {
   let out = if (o.has(NO_UNICODE)) { "(?-u)" } else { "" };
   if (o.has(MULTILINE)) {
     out += if (o.has(DOTALL)) { "(?ms)" } else { "(?m)" };
-  } else if (o.eol == "\x00" && !o.has(FIXED)) {
-    // LF remains a regex line boundary inside NUL-separated records.
+  } else if (o.eol != "\r\n" && !o.has(FIXED)) {
+    // ^ and $ are line anchors by default, including inside NUL-separated records.
     out += "(?m)";
   }
   if (o.eol == "\r\n") {
