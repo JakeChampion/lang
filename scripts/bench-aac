@@ -16,6 +16,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = [
@@ -33,7 +34,7 @@ def sha(path):
 
 
 def bench_audio():
-    """Loads scripts/bench-audio for its signal generator, so both benchmarks decode the same cases."""
+    """Load the shared signal generator and trial timing checks."""
     path = str(ROOT / "scripts/bench-audio")
     loader = importlib.machinery.SourceFileLoader("bench_audio", path)
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader("bench_audio", loader))
@@ -93,7 +94,7 @@ def main():
     os.sched_setaffinity(0, {cpu})
     compiler = args.compiler or subprocess.check_output([str(ROOT / "bootstrap/bootstrap.sh"), "stage0"], text=True).strip()
     compiler = Path(shutil.which(compiler) or compiler).resolve()
-    signals = bench_audio()
+    audio = bench_audio()
     libraries = ["libavcodec", "libavutil"]
     with tempfile.TemporaryDirectory(prefix="fern-aac-bench-") as directory:
         temp = Path(directory)
@@ -105,6 +106,7 @@ def main():
                         "-o", str(fern), str(ROOT / "bench/audio/aac_decode.fern")], check=True)
         sources = [ROOT / "scripts/bench-aac", ROOT / "scripts/audio-reference/aac_bench.c", ROOT / "bench/audio/aac_decode.fern", ROOT / "bench/audio/latency.fern"]
         sources += sorted((stdlib / "std/audio/aac").glob("*.fern.md")) + [stdlib / "std/audio/aac.fern.md"]
+        sources.append(ROOT / "scripts/bench-audio")
         result = {
             "schema": 1,
             "target": target,
@@ -135,7 +137,7 @@ def main():
         for name, channels in selected:
             source = temp / (name + ".wav")
             encoded = temp / (name + ".aac")
-            signals.write_signal(source, name, channels, args.frames)
+            audio.write_signal(source, name, channels, args.frames)
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), "-c:a", "aac",
                             "-b:a", BITRATE[channels], "-f", "adts", str(encoded)], check=True)
             packet_count = int(subprocess.check_output([
@@ -153,8 +155,15 @@ def main():
             for trial in range(args.trials):
                 for side in (["fern", "c"] if trial % 2 == 0 else ["c", "fern"]):
                     binary = fern if side == "fern" else temp / "reference"
+                    start = time.monotonic_ns()
                     run = subprocess.run([str(binary), str(encoded), str(args.rounds)], check=True, capture_output=True, text=True, timeout=600)
+                    process_ns = time.monotonic_ns() - start
                     row = fields(run.stdout)
+                    try:
+                        audio.check_timing(row, process_ns)
+                    except ValueError as error:
+                        raise SystemExit(f"{name}: {side} trial {trial + 1}: {error}") from error
+                    row["process_ns"] = process_ns
                     if row["samples"] != count * args.rounds or row["frames"] * channels != count:
                         raise SystemExit(f"{name}: {side} trial {trial + 1} disagrees with the {count}-sample PCM dump")
                     if row["packets"] != packet_count:
