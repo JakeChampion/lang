@@ -4393,7 +4393,7 @@ pub function (prog: Regex) has_nullable_crlf_anchor(): boolean {
   return prog.empty && __rx_line_crlf(prog, false);
 }
 
-// A literal or a single byte class with CRLF assertions can be found directly in the input. Unicode
+// A literal optionally ending in a byte class can be found directly in the input. Unicode
 // word assertions may instead require checking the body of a candidate line.
 pub function (prog: Regex) has_literal_crlf_anchor(): boolean {
   return !prog.empty && __rx_line_crlf(prog, true);
@@ -4412,6 +4412,9 @@ function __rx_line_crlf(prog: Regex, literal_only: boolean): boolean {
         return false;
       }
       if (literal_only) {
+        if (class_mask >= 0) {
+          return false;
+        }
         bytes += 1;
         if (op == RX_CLASS) {
           class_mask = prog.code[3 * pc + 1];
@@ -4427,7 +4430,12 @@ function __rx_line_crlf(prog: Regex, literal_only: boolean): boolean {
   if (class_mask < 0) {
     return prog.uword.len() == 0;
   }
-  return bytes == 1 && (prog.uword.len() == 0 || !__rx_class_prefilter(prog.masks, class_mask));
+  if (bytes == 1) {
+    return prog.uword.len() == 0 || !__rx_class_prefilter(prog.masks, class_mask);
+  }
+  // A multi-byte literal prefix accelerates direct searches. A single-byte
+  // prefix can instead lead to verification on a stripped candidate line.
+  return prog.uword.len() == 0 && prog.prefix.len() >= 2;
 }
 
 // grep-regex uses up to three single-byte literals to locate candidate lines.
