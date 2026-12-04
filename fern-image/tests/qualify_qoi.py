@@ -52,7 +52,11 @@ def check_framing(encoded, wanted):
 
 
 def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    result = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(256 * 1024), b""):
+            result.update(chunk)
+    return result.hexdigest()
 
 
 def fixtures():
