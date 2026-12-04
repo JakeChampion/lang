@@ -403,10 +403,10 @@ function locale_glyphs(): Glyphs {
   return Glyphs { printable: libc_ctype.class_ranges("print"), widths: locale.widths() };
 }
 
-pub struct Cfg { format: i32, ignore_mode: i32, sort_key: i32, reverse: boolean, time_type: i32, deref: i32, immediate_dirs: boolean, recursive: boolean, inode: boolean, show_blocks: boolean, indicator: i32, qstyle: i32, qmark: boolean, qmark_newline: boolean, show_owner: boolean, show_group: boolean, show_author: boolean, numeric_ids: boolean, show_context: boolean, width: i64, tabsize: i64, ignores: string[], hides: string[], ignore_backups: boolean, dirs_first: boolean, dired: boolean, hyperlink: boolean, color: boolean, zero: boolean, radix: blocks.Radix, fsize: blocks.Unit, bsize: blocks.Unit, nonrecent_fmt: timefmt.Format, recent_fmt: timefmt.Format, zone: tz.Zone, now: i64, colors: Palette, glyphs: Glyphs }
+pub struct Cfg { format: i32, ignore_mode: i32, sort_key: i32, reverse: boolean, time_type: i32, deref: i32, immediate_dirs: boolean, recursive: boolean, inode: boolean, show_blocks: boolean, indicator: i32, qstyle: i32, qmark: boolean, qmark_newline: boolean, show_owner: boolean, show_group: boolean, show_author: boolean, numeric_ids: boolean, show_context: boolean, width: i64, tabsize: i64, ignores: string[], hides: string[], ignore_backups: boolean, dirs_first: boolean, dired: boolean, hyperlink: boolean, color: boolean, zero: boolean, size_locale: blocks.SizeLocale, fsize: blocks.Unit, bsize: blocks.Unit, nonrecent_fmt: timefmt.Format, recent_fmt: timefmt.Format, zone: tz.Zone, now: i64, colors: Palette, glyphs: Glyphs }
 
 pub function defaults(format: i32, qstyle: i32, qmark: boolean): Cfg {
-  return Cfg { format: format, ignore_mode: ignore_default(), sort_key: sort_name(), reverse: false, time_type: time_mtime(), deref: deref_none(), immediate_dirs: false, recursive: false, inode: false, show_blocks: false, indicator: ind_none(), qstyle: qstyle, qmark: qmark, qmark_newline: false, show_owner: true, show_group: true, show_author: false, numeric_ids: false, show_context: false, width: 80 as i64, tabsize: 8 as i64, ignores: [], hides: [], ignore_backups: false, dirs_first: false, dired: false, hyperlink: false, color: false, zero: false, radix: blocks.plain_radix(), fsize: blocks.plain_unit(1 as u64), bsize: blocks.default_unit(), nonrecent_fmt: timefmt.compile("%b %e  %Y"), recent_fmt: timefmt.compile("%b %e %H:%M"), zone: tz.utc_zone(), now: 0 as i64, colors: palette_off(), glyphs: byte_glyphs() };
+  return Cfg { format: format, ignore_mode: ignore_default(), sort_key: sort_name(), reverse: false, time_type: time_mtime(), deref: deref_none(), immediate_dirs: false, recursive: false, inode: false, show_blocks: false, indicator: ind_none(), qstyle: qstyle, qmark: qmark, qmark_newline: false, show_owner: true, show_group: true, show_author: false, numeric_ids: false, show_context: false, width: 80 as i64, tabsize: 8 as i64, ignores: [], hides: [], ignore_backups: false, dirs_first: false, dired: false, hyperlink: false, color: false, zero: false, size_locale: blocks.plain_size_locale(), fsize: blocks.plain_unit(1 as u64), bsize: blocks.default_unit(), nonrecent_fmt: timefmt.compile("%b %e  %Y"), recent_fmt: timefmt.compile("%b %e %H:%M"), zone: tz.utc_zone(), now: 0 as i64, colors: palette_off(), glyphs: byte_glyphs() };
 }
 
 struct Out { w: io_buffered.BufWriter, pos: i64, names: i64[], subs: i64[], status: i32 }
@@ -1540,11 +1540,11 @@ function render(u: blocks.Unit, radix: string, n: u64): string {
 }
 
 function size_text(c: Cfg, e: Ent): string {
-  return render(c.fsize, c.radix.text, e.st.size as u64);
+  return render(c.fsize, c.size_locale.numeric.point, e.st.size as u64);
 }
 
 function block_text(c: Cfg, e: Ent): string {
-  return render(c.bsize, c.radix.text, (e.st.blocks * (512 as i64)) as u64);
+  return render(c.bsize, c.size_locale.numeric.point, (e.st.blocks * (512 as i64)) as u64);
 }
 
 function time_width(c: Cfg): i32 {
@@ -1586,7 +1586,7 @@ function measure(c: Cfg, es: Ent[]): Widths {
       if (e.stated) {
         blk = block_text(c, e);
       }
-      w = Widths { ...w, blocks: max_i32(w.blocks, blocks.size_columns(c.radix, blk)) };
+      w = Widths { ...w, blocks: max_i32(w.blocks, blocks.size_columns(c.size_locale, blk)) };
     }
     if (c.show_context) {
       w = Widths { ...w, context: max_i32(w.context, e.context.len()) };
@@ -1615,7 +1615,7 @@ function measure(c: Cfg, es: Ent[]): Widths {
           w = Widths { ...w, major: max_i32(w.major, digits_u64(linux_dev_major(e.st.rdev as u64))), minor: max_i32(w.minor, digits_u64(linux_dev_minor(e.st.rdev as u64))) };
         }
       } else {
-        w = Widths { ...w, size: max_i32(w.size, blocks.size_columns(c.radix, size_text(c, e))) };
+        w = Widths { ...w, size: max_i32(w.size, blocks.size_columns(c.size_locale, size_text(c, e))) };
       }
     }
     i += 1;
@@ -1655,7 +1655,7 @@ function size_field(c: Cfg, w: Widths, e: Ent): string {
     return pad_left(pad_left(linux_dev_major(e.st.rdev as u64).to_string(), w.major) + ", " + pad_left(linux_dev_minor(e.st.rdev as u64).to_string(), w.minor), w.size);
   }
   let text = size_text(c, e);
-  return pad_left(text, w.size + text.len() - blocks.size_columns(c.radix, text));
+  return pad_left(text, w.size + text.len() - blocks.size_columns(c.size_locale, text));
 }
 
 function frills(c: Cfg, w: Widths, e: Ent): string {
@@ -1672,7 +1672,7 @@ function frills(c: Cfg, w: Widths, e: Ent): string {
     if (e.stated) {
       blk = block_text(c, e);
     }
-    out = out + pad_left(blk, w.blocks + blk.len() - blocks.size_columns(c.radix, blk)) + " ";
+    out = out + pad_left(blk, w.blocks + blk.len() - blocks.size_columns(c.size_locale, blk)) + " ";
   }
   if (c.show_context && c.format != fmt_long()) {
     out = out + pad_right(e.context, w.context) + " ";
@@ -2190,7 +2190,7 @@ function emit_total(c: Cfg, o: Out, es: Ent[]): Out {
     }
     i += 1;
   }
-  let text = render(c.bsize, c.radix.text, (sum * (512 as i64)) as u64);
+  let text = render(c.bsize, c.size_locale.numeric.point, (sum * (512 as i64)) as u64);
   let out = dired_indent(c, o);
   return put(out, "total " + text + eol(c));
 }
@@ -2975,7 +2975,7 @@ function scan(argv: string[], start: Cfg): Scan {
     c = Cfg { ...c, bsize: blocks.plain_unit(1024 as u64) };
   }
   if (c.fsize.human != 0u64 || c.bsize.human != 0u64) {
-    c = Cfg { ...c, radix: blocks.local_radix() };
+    c = Cfg { ...c, size_locale: blocks.size_locale() };
   }
   return Scan { c: c, width_seen: width_seen, hide_opt: hide_opt, operands: g.operands() };
 }
