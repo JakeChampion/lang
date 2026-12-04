@@ -30,7 +30,7 @@ function free_frame(own f: draw.Frame): void {
 }
 
 function base(label: string): ui.View {
-  return ui.View { title: "WALKIE", status: "connected", notice: "", label: label, code: "", searching: false, peers: [], room_buttons: false, typing: None, mode_label: "", menu: None, available: [true, true, true, true], server: "rooms.example.com", editing: None, known: false };
+  return ui.View { title: "WALKIE", status: "connected", notice: "", label: label, code: "", searching: false, peers: [], more_peers: false, room_buttons: false, typing: None, mode_label: "", menu: None, available: [true, true, true, true], server: "rooms.example.com", editing: None, known: false };
 }
 
 // Draws `v`, writes it as `name`.png when WALKIE_UI_PNG is set, and gives
@@ -121,6 +121,15 @@ function test_search_has_the_mode_button(): test.TestOutcome {
   return test.assert_eq(same(c[0], look.muted()) + " " + same(c[1], look.bg()), "true true");
 }
 
+function test_more_phones_button(): test.TestOutcome {
+  let row = screen.peer_row(W, H, screen.PEER_ROWS - 1);
+  let point = [[row.x + row.w / 2, row.y + 1]];
+  let v = ui.View { ...base("SEARCHING"), searching: true };
+  let one = colours("peer-list", v, point);
+  let pages = colours("peer-pages", ui.View { ...v, more_peers: true }, point);
+  return test.assert_eq(same(one[0], look.bg()) + " " + same(pages[0], look.ink()), "true true");
+}
+
 // The settings screen shows a card for each mode with the chosen one in a
 // white outline and a red dot, the card of the server, BACK, and FORGET in
 // red while the phone knows other phones.
@@ -204,6 +213,7 @@ function main(): i32 {
   r = r.it("the invitation notice reflects the connect result", test_invitation_notice);
   r = r.it("the keypad draws its keys", test_keypad);
   r = r.it("the search has the mode button", test_search_has_the_mode_button);
+  r = r.it("long peer lists show the next-page control", test_more_phones_button);
   r = r.it("the settings screen shows the modes", test_settings_screen);
   r = r.it("the keyboard of the server", test_host_keyboard);
   r = r.it("the dot font", test_dot_font);
