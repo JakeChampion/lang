@@ -88,7 +88,7 @@ pub struct Printer {
   multiline: boolean,
   // A multiline pattern that can match CR but cannot cross LF uses the fast line search.
   select_with_cr: boolean,
-  // The fast LF line search tests nullable CRLF patterns with their following LF.
+  // The fast LF line search tests the regex with its following LF as anchor context.
   select_crlf_anchor: boolean,
   // The level of the logs of --debug and --trace.
   log: i32,
@@ -1542,7 +1542,7 @@ function text_matches(re: matcher.Matcher, s: Scan): i32[] {
 }
 
 // grep-searcher starts each new multiline search on the remaining slice.
-function anchored_match(re: matcher.Matcher, s: Scan, at: i32): Option[regex.Match] {
+function suffix_match(re: matcher.Matcher, s: Scan, at: i32): Option[regex.Match] {
   let Some(m) = re.find_at(slice_unchecked(s.text, at, s.end), 0) else {
     return None;
   };
@@ -1550,13 +1550,13 @@ function anchored_match(re: matcher.Matcher, s: Scan, at: i32): Option[regex.Mat
 }
 
 function selected_matches(re: matcher.Matcher, s: Scan, ms: i32[]): i32[] {
-  if (!re.text_anchor) {
+  if (!re.restart_multiline) {
     return ms;
   }
   let selected: i32[] = [];
   let at = 0;
   while (at < s.end) {
-    let Some(m) = anchored_match(re, s, at) else {
+    let Some(m) = suffix_match(re, s, at) else {
       break;
     };
     if (m.start == s.end && (s.end != s.text.len() || s.text[s.end - 1] as i32 == s.term)) {
@@ -1982,7 +1982,7 @@ function inverted_regions(re: matcher.Matcher, s: Scan): i32[] {
   let out: i32[] = [];
   let at = 0;
   while (at <= s.end) {
-    let found = if (re.text_anchor) { anchored_match(re, s, at) } else { re.find_at(s.text, at) };
+    let found = if (re.restart_multiline) { suffix_match(re, s, at) } else { re.find_at(s.text, at) };
     let Some(m) = found else {
       return out;
     };
@@ -2213,7 +2213,7 @@ pub function search_with_blocks(p0: Printer, re: matcher.Matcher, text: string, 
   let t0 = clock.monotonic_nanos();
   let whole = p0.multiline && re.needs_multiline(p0.term as u8);
   let select_with_cr = p0.multiline && !whole && !p0.passthru && p0.eol == "\r\n" && re.rx.can_match_byte(13u8);
-  let crlf_anchor = !p0.multiline && !p0.passthru && p0.eol == "\n" && !re.text_anchor && re.pc.is_none() && re.rx.has_nullable_crlf_anchor();
+  let crlf_anchor = !p0.multiline && !p0.passthru && p0.eol == "\n" && re.crlf_anchor_context;
   let p = Printer { ...p0, multiline: whole, select_with_cr: select_with_cr, select_crlf_anchor: crlf_anchor };
   let before = buf_len(h);
   let keep = if (p.after > p.before) { p.after } else { p.before };
