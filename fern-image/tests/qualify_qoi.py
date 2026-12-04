@@ -175,6 +175,7 @@ def main():
     lines += ['  return 0;', '}']
     source = modules / "reference.fern"
     source.write_text('\n'.join(lines) + '\n')
+    source_hash = digest(source)
     artifact = out / "fern-reference"
     flags = ["-emit", "core-module"] if args.target == "wasm32-wasi" else ["-sanitize"]
     command = [str(args.fern.resolve()), "-target", args.target, *flags, "-o", str(artifact), str(source), str(repo / "internal/stdlib")]
@@ -183,6 +184,7 @@ def main():
     (out / "build.stdout").write_bytes(build.stdout)
     (out / "build.stderr").write_bytes(build.stderr)
     build.check_returncode()
+    artifact_hash = digest(artifact)
     run = subprocess.run([*args.runner, str(artifact)], cwd=repo, capture_output=True, timeout=120)
     (out / "run.stdout").write_bytes(run.stdout)
     (out / "run.stderr").write_bytes(run.stderr)
@@ -211,8 +213,11 @@ def main():
         manifest[i].update(fern_encoded_bytes=len(encoded), fern_encoded_sha256=hashlib.sha256(encoded).hexdigest())
     if any(digest(Path(p)) != value for p, value in frozen.items()) or digest(args.fern) != compiler_hash or digest(args.reference_header) != REFERENCE_SHA256:
         raise ValueError("qualification input changed during the run")
+    if digest(source) != source_hash or digest(artifact) != artifact_hash:
+        raise ValueError("generated qualification source or worker changed during the run")
     record = dict(complete=True, target=args.target, cases=len(expected), source_inventory=frozen,
-                  compiler_sha256=compiler_hash, reference_revision=REFERENCE_REVISION,
+                  compiler_sha256=compiler_hash, driver_sha256=source_hash, worker_sha256=artifact_hash,
+                  reference_revision=REFERENCE_REVISION,
                   reference_header_sha256=REFERENCE_SHA256, manifest=manifest,
                   python_version=sys.version, reference_library_sha256=digest(library),
                   cc_version=subprocess.check_output([args.cc, "--version"], text=True).splitlines()[0],
