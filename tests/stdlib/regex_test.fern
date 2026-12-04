@@ -293,6 +293,8 @@ function test_find_at(): test.TestOutcome {
 }
 
 function test_word_boundaries(): test.TestOutcome {
+  let nonword = unsafe { string_from_bytes_unchecked([46u8, 128u8, 33u8]) };
+  let word = unsafe { string_from_bytes_unchecked([97u8, 128u8, 33u8]) };
   let got = [
     spans("\\b{start-half}-foo\\b{end-half}", "-foo- (foo) x-foo"),
     spans("\\b-foo\\b", "-foo- (foo)"),
@@ -305,8 +307,10 @@ function test_word_boundaries(): test.TestOutcome {
     span_at("(?u)\\b{start-half}", "🐱", 1),
     span_at("(?u)\\b{end-half}", "🐱", 1),
     span_at("(?-u)\\B", "🐱", 1),
+    span_at("(?u)\\b{start-half}", nonword, 2),
+    span_at("(?u)\\b{start-half}", word, 2),
   ];
-  return test.assert_eq_array(got, [" 0-4", "", " 5-8", " 5-8", " 2-2 4-4", " 0-0 3-3", " 0-3 4-7", "4-4", "4-4", "4-4", "1-1"]);
+  return test.assert_eq_array(got, [" 0-4", "", " 5-8", " 5-8", " 2-2 4-4", " 0-0 3-3", " 0-3 4-7", "4-4", "4-4", "4-4", "1-1", "2-2", "3-3"]);
 }
 
 function test_word_boundary_captures(): test.TestOutcome {
