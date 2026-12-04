@@ -138,17 +138,11 @@ func RunWcByteCasesAgainst(t *testing.T, bin string, runner, oracle []string, ce
 				}
 			}
 			env = append(append(env, "LC_ALL=C"), tc.Env...)
-			var want []byte
-			if tc.Error == "" {
-				refArgs := append(append([]string{}, oracle[1:]...), args...)
-				ref := exec.CommandContext(ctx, oracle[0], refArgs...)
-				ref.Dir, ref.Env, ref.Stdin = dir, env, strings.NewReader(input)
-				var err error
-				want, err = ref.Output()
-				if err != nil {
-					t.Fatalf("GNU run: %v", err)
-				}
-			}
+			refArgs := append(append([]string{}, oracle[1:]...), args...)
+			ref := exec.CommandContext(ctx, oracle[0], refArgs...)
+			ref.Dir, ref.Env, ref.Stdin = dir, env, strings.NewReader(input)
+			want, wantErr, wantCode := rawPathResult(t, ref)
+			wantErr = pathDiagnostic(wantErr)
 			prefix := append([]string{}, runner...)
 			if len(prefix) > 0 && filepath.Base(prefix[0]) == "wasmtime" {
 				for _, entry := range tc.Env {
@@ -158,21 +152,15 @@ func RunWcByteCasesAgainst(t *testing.T, bin string, runner, oracle []string, ce
 			argv := append(append(prefix, bin), args...)
 			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 			cmd.Dir, cmd.Env, cmd.Stdin = dir, env, strings.NewReader(input)
-			var out, diagnostic bytes.Buffer
-			cmd.Stdout, cmd.Stderr = &out, &diagnostic
-			err := cmd.Run()
-			if tc.Error != "" {
-				if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 || !strings.Contains(diagnostic.String(), tc.Error) {
-					t.Fatalf("run: %v, want exit 1 and %q\n%s", err, tc.Error, diagnostic.String())
-				}
-			} else if err != nil {
-				t.Fatalf("run: %v\n%s", err, diagnostic.String())
+			out, diagnostic, gotCode := rawPathResult(t, cmd)
+			if tc.Error != "" && isWasiRunner(runner) {
+				wantErr = tc.Error + "\n"
 			}
-			if !bytes.Equal(out.Bytes(), want) {
-				t.Fatalf("stdout = %q, want %q", out.Bytes(), want)
+			if gotCode != wantCode || !bytes.Equal(out, want) || pathDiagnostic(diagnostic) != wantErr {
+				t.Fatalf("exit=%d want=%d; output=%q want=%q; diagnostic=%q want=%q", gotCode, wantCode, out, want, diagnostic, wantErr)
 			}
 			if census != nil {
-				census(t, diagnostic.String())
+				census(t, diagnostic)
 			}
 		})
 	}

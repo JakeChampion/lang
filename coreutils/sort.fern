@@ -2089,6 +2089,9 @@ function read_names(file: string): string[] {
     }
     n += 1;
     let name = unsafe { string_from_bytes_range_unchecked(text, start, end) };
+    if (gnu.unsupported_path_bytes(name)) {
+      die(gnu.quotef(file) + ":" + n.to_string() + ": invalid UTF-8 file name");
+    }
     if (name.len() == 0) {
       die(gnu.quotef(file) + ":" + n.to_string() + ": invalid zero-length file name");
     }

@@ -393,7 +393,7 @@ struct NameList { jobs: Job[], stream: Option[io_buffered.ByteLineReader] }
 function name_job(data: u8[], start: i32, end: i32, file: string, number: i32): Job {
   // NUL separates filesystem byte paths, including names outside UTF-8.
   let name = unsafe { string_from_bytes_range_unchecked(data, start, end) };
-  let origin = if (start == end) { gnu.quotef(file) + ":" + number.to_string() } else { "" };
+  let origin = if (start == end || gnu.unsupported_path_bytes(name)) { gnu.quotef(file) + ":" + number.to_string() } else { "" };
   return Job { path: name, name: name, origin: origin };
 }
 
@@ -442,7 +442,7 @@ function width_for(jobs: Job[], show: Show, total: i32, stdin_names: boolean): i
   let sum = 0 as i64;
   let i = 0;
   while (i < jobs.len()) {
-    if (stdin_names && jobs[i].path == "-") {
+    if (stdin_names && jobs[i].path == "-" || gnu.unsupported_path_bytes(jobs[i].path)) {
       i += 1;
       continue;
     }
@@ -539,6 +539,10 @@ function count_job(job: Job, cfg: ScanSettings, o: io_buffered.BufWriter, stdin_
   let w = o;
   if (stdin_names && job.path == "-") {
     w = gnu.error_out(w, "when reading file names from standard input, no file name of '-' allowed");
+    return Done { counts: zero_counts(), counted: false, failed: true, read_error: "", w: w };
+  }
+  if (gnu.unsupported_path_bytes(job.path)) {
+    w = gnu.error_out(w, job.origin + ": invalid UTF-8 file name");
     return Done { counts: zero_counts(), counted: false, failed: true, read_error: "", w: w };
   }
   if (job.path.len() == 0) {
