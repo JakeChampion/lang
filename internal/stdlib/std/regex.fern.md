@@ -4378,16 +4378,18 @@ pub function (prog: Regex) has_text_anchor(): boolean {
   return false;
 }
 
-// Whether the program consumes no bytes and tests a CRLF line boundary.
-pub function (prog: Regex) is_zero_width_crlf(): boolean {
+// Whether a match can be empty, tests a CRLF boundary, and cannot consume LF.
+pub function (prog: Regex) has_nullable_crlf_anchor(): boolean {
+  if (!prog.empty) {
+    return false;
+  }
   let crlf = false;
   for pc in 0..prog.code.len() / 3 {
     let op = prog.code[3 * pc];
-    if (op == RX_CHAR || op == RX_CLASS || op == RX_SPARSE) {
+    if (op == RX_ASSERT) {
+      crlf = crlf || prog.code[3 * pc + 1] >= RX_A_CRLF;
+    } else if (__rx_has_byte(prog.code, prog.masks, pc, 10)) {
       return false;
-    }
-    if (op == RX_ASSERT && prog.code[3 * pc + 1] >= RX_A_CRLF) {
-      crlf = true;
     }
   }
   return crlf;
