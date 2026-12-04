@@ -14,6 +14,19 @@ import "./screen";
 
 pub struct Peer { name: string, invited: boolean }
 
+pub function direct_search_status(disabled: boolean, grouped: boolean, peers: i32): string {
+  if (disabled) {
+    return "Wi-Fi Direct is off";
+  }
+  if (grouped) {
+    return "looking for the other phone in the group";
+  }
+  if (peers == 0) {
+    return "no nearby phones yet";
+  }
+  return "tap the other phone to invite it";
+}
+
 // A successful connect call submits the request. The group event confirms the connection.
 pub function invitation_notice(name: string, requested: boolean): string {
   if (requested) {
@@ -33,6 +46,7 @@ pub struct View {
   // True while the phone looks for a peer.
   searching: boolean,
   peers: Peer[],
+  more_peers: boolean,
   room_buttons: boolean,
   // The code that the user types, while the keypad shows.
   typing: Option[string],
@@ -105,7 +119,7 @@ pub function render(f: draw.Frame, v: View): void {
   if (v.code.len() > 0) {
     compare(f, v.code);
   } else if (v.searching) {
-    peers(f, v.peers, sc);
+    peers(f, v.peers, v.more_peers, sc);
   }
   talk(f, v.label);
   if (v.room_buttons) {
@@ -154,19 +168,21 @@ function compare(f: draw.Frame, code: string): void {
 }
 
 // The Wi-Fi Direct peers, one card each.
-function peers(f: draw.Frame, list: Peer[], sc: i32): void {
-  for k in 0..list.len() {
-    if (k < screen.PEER_ROWS) {
-      let row: screen.Rect = screen.peer_row(f.width, f.height, k);
-      look.card(f, row, look.surface());
-      let ts: i32 = fit_scale(list[k].name, row.w * 6 / 10, small_scale(sc));
-      f.text(row.x + row.h / 3, row.y + row.h / 2 - draw.text_height(ts) / 2, list[k].name, ts, look.ink());
-      if (list[k].invited) {
-        let tag: string = "INVITED";
-        let tp: i32 = look.label_pitch(row) * 3 / 4 + 1;
-        matrix.text(f, row.x + row.w - row.h / 3 - matrix.width(tag, tp), row.y + (row.h - matrix.height(tp)) / 2, tag, tp, look.red());
-      }
+function peers(f: draw.Frame, list: Peer[], more: boolean, sc: i32): void {
+  let rows = if (more) { screen.PEER_ROWS - 1 } else { screen.PEER_ROWS };
+  for k in 0..list.len().min(rows) {
+    let row: screen.Rect = screen.peer_row(f.width, f.height, k);
+    look.card(f, row, look.surface());
+    let ts: i32 = fit_scale(list[k].name, row.w * 6 / 10, small_scale(sc));
+    f.text(row.x + row.h / 3, row.y + row.h / 2 - draw.text_height(ts) / 2, list[k].name, ts, look.ink());
+    if (list[k].invited) {
+      let tag: string = "INVITED";
+      let tp: i32 = look.label_pitch(row) * 3 / 4 + 1;
+      matrix.text(f, row.x + row.w - row.h / 3 - matrix.width(tag, tp), row.y + (row.h - matrix.height(tp)) / 2, tag, tp, look.red());
     }
+  }
+  if (more) {
+    look.outlined(f, screen.peer_row(f.width, f.height, screen.PEER_ROWS - 1), "MORE PHONES", look.ink());
   }
 }
 
