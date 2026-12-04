@@ -117,19 +117,13 @@ function status_error(): i32 {
   return 2;
 }
 
+// The caller already searched the suffix of the initial chunk.
 function next_line_slow(r: Reader, chunk0: u8[], pos0: i32, eof0: boolean, term: i32): (u8[], u8[], i32, boolean, i32, string) {
   let chunk = chunk0;
   let pos = pos0;
   let eof = eof0;
   let carry = buf_new(chunk.len() - pos);
   while (true) {
-    let j = __memchr_bytes(chunk, term, pos);
-    if (j >= 0) {
-      buf_push_bytes_range(carry, chunk, pos, j + 1);
-      let line = buf_take_bytes(carry);
-      buf_free(carry);
-      return (line, chunk, j + 1, eof, status_line(), "");
-    }
     if (pos < chunk.len()) {
       buf_push_bytes_range(carry, chunk, pos, chunk.len());
       pos = chunk.len();
@@ -151,6 +145,13 @@ function next_line_slow(r: Reader, chunk0: u8[], pos0: i32, eof0: boolean, term:
         } else {
           chunk = c;
           pos = 0;
+          let j = __memchr_bytes(chunk, term, 0);
+          if (j >= 0) {
+            buf_push_bytes_range(carry, chunk, 0, j + 1);
+            let line = buf_take_bytes(carry);
+            buf_free(carry);
+            return (line, chunk, j + 1, eof, status_line(), "");
+          }
         }
       },
       Err(e) => {
