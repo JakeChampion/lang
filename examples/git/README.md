@@ -412,7 +412,7 @@ With git 2.43, these settings, messages and merges are also different:
   The supported ISO-8859, Windows, Macintosh, KOI8 and IBM437/IBM866 encodings convert UTF-8 blobs to worktree bytes before the smudge filter and back to UTF-8 after the clean filter.
   UCS-2 supports fixed byte orders and the BOM-aware UNICODE aliases during remerge.
   UCS-4 supports fixed byte orders and Git’s historical five- and six-byte blob encoding.
-  UTF-16 and UTF-32 also support fixed byte orders and BOM detection, including Git’s UTF-16LE-BOM spelling.
+  UTF-16 and UTF-32 also support fixed byte orders and BOM detection, including Git’s UTF-16LE-BOM spelling. Checkout also supports UTF-16BE-BOM.
   For a merge that needs an unsupported conversion, the port stops with a message
   that names the part. The port also stops when a merge driver exits
   with a status above 128 or removes the file of `%A`. git 2.43 stops

@@ -1217,6 +1217,7 @@ func TestSelfHostExampleGitRemergeFilter(t *testing.T) {
 			compare("*.txt text filter=accent working-tree-encoding=UTF-16\n")
 			g.git("config", "filter.accent.clean", "cat")
 			compare("*.txt text eol=crlf filter=accent working-tree-encoding=UTF-16LE-BOM\n")
+			compare("*.txt text eol=crlf filter=accent working-tree-encoding=UTF-16BE-BOM\n")
 			compare("*.txt text eol=crlf filter=accent working-tree-encoding=UTF-32BE\n")
 			compare("*.txt text eol=crlf filter=accent working-tree-encoding=UCS-4LE\n")
 			compare("*.txt text eol=crlf filter=accent working-tree-encoding=WCHAR_T\n")

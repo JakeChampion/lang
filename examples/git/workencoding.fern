@@ -360,9 +360,14 @@ function converter_name(label: string): string {
   return if (wide_format(name) == "16le-bom") { label } else { name };
 }
 
+// Git recognizes this spelling only when writing the worktree.
+function marked_utf16be(label: string): boolean {
+  return label == "utf-16be-bom" || label == "utf16be-bom";
+}
+
 pub function can_renormalize(label: string): boolean {
   let name = converter_name(label);
-  return wide_format(name) != "" || is_single_byte(name) || iconv_utf8_alias(label) || ucs2_format(name).is_some() || ucs4_byte_order(name).is_some();
+  return marked_utf16be(label) || wide_format(name) != "" || is_single_byte(name) || iconv_utf8_alias(label) || ucs2_format(name).is_some() || ucs4_byte_order(name).is_some();
 }
 
 function ucs2_encoding(format: Ucs2, bytes: u8[], checkout: boolean): Option[u8[]] {
@@ -427,6 +432,9 @@ pub struct EncodingError { hint: string, message: string }
 
 pub function to_worktree_encoding(encoding: string, bytes: u8[]): Option[u8[]] {
   let label = encoding.to_ascii_lower();
+  if (marked_utf16be(label)) {
+    return encode_wide(bytes, 2, false, true, true);
+  }
   let name = converter_name(label);
   let format = wide_format(name);
   if (format == "") {
