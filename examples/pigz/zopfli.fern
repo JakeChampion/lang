@@ -618,28 +618,16 @@ function entropy(count: i32[]): f64[] {
   return out;
 }
 
-function calculated(own s: Stats): Stats {
-  let ll = entropy(s.litlens);
-  let d = entropy(s.dists);
-  return Stats { ...s, ll_symbols: ll, d_symbols: d };
+function calculated(own litlens: i32[], own dists: i32[]): Stats {
+  let ll = entropy(litlens);
+  let d = entropy(dists);
+  return Stats { litlens: litlens, dists: dists, ll_symbols: ll, d_symbols: d };
 }
 
 function statistics(st: Store): Stats {
-  let ll = __alloc_i32(NUM_LL);
-  let d = __alloc_i32(NUM_D);
-  for i in 0..st.litlens.len() {
-    if (st.dists[i] == 0) {
-      let l = st.litlens[i];
-      ll = ll.with(l, ll[l] + 1);
-    } else {
-      let ls = length_symbol(st.litlens[i]);
-      let ds = dist_symbol(st.dists[i]);
-      ll = ll.with(ls, ll[ls] + 1);
-      d = d.with(ds, d[ds] + 1);
-    }
-  }
+  let (ll, d) = histogram(st, 0, st.litlens.len());
   ll = ll.with(256, 1);
-  return calculated(Stats { ...new_stats(), litlens: ll, dists: d });
+  return calculated(ll, d);
 }
 
 function weighed(a: i32[], w1: f64, b: i32[], w2: f64): i32[] {
@@ -848,13 +836,15 @@ function lz77_optimal(data: u8[], instart: i32, inend: i32, iterations: i32): St
     let laststats = stats;
     stats = statistics(current);
     if (lastrandomstep != -1) {
-      stats = calculated(Stats { ...stats, litlens: weighed(stats.litlens, 1.0, laststats.litlens, 0.5).with(256, 1), dists: weighed(stats.dists, 1.0, laststats.dists, 0.5) });
+      let ll = weighed(stats.litlens, 1.0, laststats.litlens, 0.5).with(256, 1);
+      let d = weighed(stats.dists, 1.0, laststats.dists, 0.5);
+      stats = calculated(ll, d);
     }
     if (i > 5 && c == lastcost) {
       let (r1, ll) = randomized(ran, beststats.litlens);
       let (r2, d) = randomized(r1, beststats.dists);
       ran = r2;
-      stats = calculated(Stats { ...beststats, litlens: ll.with(256, 1), dists: d });
+      stats = calculated(ll.with(256, 1), d);
       lastrandomstep = i;
     }
     lastcost = c;
