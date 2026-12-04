@@ -580,7 +580,8 @@ function base_of(s: u8[], p: i32): (i32, i32) {
     return (10, p);
   }
   let n = at(s, p + 1);
-  if (n == 98 || n == 66) {
+  // Darwin strtoumax with base zero does not recognize a binary prefix.
+  if ((n == 98 || n == 66) && target_os() != "darwin") {
     return (2, p + 2);
   }
   if (n != 120 && n != 88) {
