@@ -1359,7 +1359,7 @@ function read_size(): i32 {
   return 262144;
 }
 
-function read_into(h: usize, path: string, name_list: boolean): i32 {
+function read_into(h: usize, path: string, name_list: boolean): Result[i32, string] {
   let r = stdin();
   if (path != "-") {
     match (open_reader(path)) {
@@ -1367,7 +1367,7 @@ function read_into(h: usize, path: string, name_list: boolean): i32 {
         r = f;
       },
       Err(e) => {
-        die_file("open failed", path, e);
+        return Err("open failed: " + gnu.quotef(path) + ": " + gnu.io_error_text(e));
       }
     }
   }
@@ -1378,7 +1378,7 @@ function read_into(h: usize, path: string, name_list: boolean): i32 {
   return last;
 }
 
-function read_into_from(h: usize, r: Reader, path: string, name_list: boolean): i32 {
+function read_into_from(h: usize, r: Reader, path: string, name_list: boolean): Result[i32, string] {
   let last = -1;
   while (true) {
     match (r.read_chunk_bytes(read_size())) {
@@ -1391,21 +1391,24 @@ function read_into_from(h: usize, r: Reader, path: string, name_list: boolean): 
       },
       Err(e) => {
         if (name_list) {
-          die("cannot read file names from " + gnu.quote(path));
+          return Err("cannot read file names from " + gnu.quote(path));
         }
-        die_file("read failed", path, e);
+        return Err("read failed: " + gnu.quotef(path) + ": " + gnu.io_error_text(e));
       }
     }
   }
-  return last;
+  return Ok(last);
 }
 
-function read_name_bytes(path: string): u8[] {
+function read_name_bytes(path: string): Result[u8[], string] {
   let h = buf_new(read_size());
-  read_into(h, path, true);
+  if let Err(msg) = read_into(h, path, true) {
+    buf_free(h);
+    return Err(msg);
+  }
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return bytes;
+  return Ok(bytes);
 }
 
 function byte_range(bytes: u8[], lo: i32, hi: i32): u8[] {
@@ -2077,7 +2080,7 @@ function check_order(c: Conf, name: string, quiet: boolean): i32 {
 }
 
 function read_names(file: string): Result[string[], string] {
-  let text = read_name_bytes(file);
+  let text = read_name_bytes(file)?;
   if (text.len() == 0) {
     return Err("no input from " + gnu.quote(file));
   }
@@ -2571,7 +2574,14 @@ function run(a0: Args): i32 {
   let hb = buf_new(read_size());
   i = 0;
   while (i < files.len()) {
-    let last = read_into(hb, files[i], false);
+    let last = match (read_into(hb, files[i], false)) {
+      Ok(byte) => byte,
+      Err(msg) => {
+        buf_free(hb);
+        gnu.error(msg);
+        return sort_failure();
+      },
+    };
     if (last >= 0 && last != term) {
       buf_push_byte(hb, term);
     }
@@ -2732,7 +2742,14 @@ function open_feed(own m: Feeds, path: string, o_file: boolean, o_dev: i64, o_in
   }
   if (whole) {
     let h = buf_new(read_size());
-    let last = read_into_from(h, r, path, false);
+    let last = match (read_into_from(h, r, path, false)) {
+      Ok(byte) => byte,
+      Err(msg) => {
+        buf_free(h);
+        die(msg);
+        -1
+      },
+    };
     if (last >= 0 && last != term) {
       buf_push_byte(h, term);
     }

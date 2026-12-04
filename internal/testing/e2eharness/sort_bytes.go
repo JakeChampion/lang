@@ -56,6 +56,9 @@ func SortByteCases() []SortByteCase {
 	}
 	cases = append(cases,
 		SortByteCase{Name: "merge no newline", Files: map[string]string{"left": "a\xff\nc\x80", "right": "b\xed\xa0\x80\nd\xff"}, Args: []string{"-m", "left", "right"}},
+		SortByteCase{Name: "missing name list", Args: []string{"--files0-from=missing"}},
+		SortByteCase{Name: "directory name list", Args: []string{"--files0-from=."}},
+		SortByteCase{Name: "directory after data", Files: map[string]string{"data": "b\na\n"}, Args: []string{"data", "."}},
 		SortByteCase{Name: "file names Unicode", Files: map[string]string{"names": "é🙂\x00f\x00", "é🙂": "z\xff\n", "f": "a\x80\n"}, Args: []string{"--files0-from=names"}},
 		SortByteCase{Name: "file names Unicode stdin", Input: "é🙂\x00f\x00", Files: map[string]string{"é🙂": "z\xff\n", "f": "a\x80\n"}, Args: []string{"--files0-from=-"}},
 	)
@@ -171,6 +174,9 @@ func runSortByteCasesAgainst(t *testing.T, bin string, runner, oracle []string, 
 				diagnostic = label + ":1: invalid UTF-8 file name\n"
 			} else {
 				want, diagnostic, code = run(oracle)
+				if code == 2 && isWasiRunner(runner) {
+					code = wasiFailure
+				}
 				diagnostic = normalize(diagnostic)
 			}
 			out, stderr, gotCode := run(append(append([]string{}, runner...), bin))
