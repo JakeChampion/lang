@@ -732,7 +732,9 @@ function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, star
       }
       return;
     }
-    let Some(m) = hit else { return; };
+    let Some(m) = hit else {
+      return;
+    };
     let col = m.start + shift + 1;
     let before = buf_len(h);
     push_prefix(p, h, name, ln, col, start + m.start + shift, sep);
@@ -897,7 +899,9 @@ function line_is_match(re: matcher.Matcher, text: string, start: i32, end: i32, 
   if (crlf_anchor && end > start && end < text.len() && text[end - 1] == 13u8 && text[end] == 10u8) {
     // Include LF as context for the assertion between CR and LF. A match after
     // LF belongs to the next record.
-    let Some(m) = re.find_at(slice_unchecked(text, start, end + 1), 0) else { return false; };
+    let Some(m) = re.find_at(slice_unchecked(text, start, end + 1), 0) else {
+      return false;
+    };
     return m.end <= end - start;
   }
   return re.is_match(slice_unchecked(text, start, end));

@@ -65,7 +65,7 @@ function dot(a: i32, b: i32, c: i32, input: LinearRGB): f64 {
     // A sum of three i32 coefficients fits exactly in binary64. Scaling
     // it first leaves just one rounding, including for subnormal inputs.
     let sum = a as i64 + b as i64 + c as i64;
-    let value = (sum as f64 / 65536.0) * input.r;
+    let value = sum as f64 / 65536.0 * input.r;
     return if (value == 0.0) { 0.0 } else { value };
   }
   let p = product(a, input.r);
