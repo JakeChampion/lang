@@ -48,12 +48,12 @@ function write_out(o: Out, data: u8[]): void {
 }
 
 function join_prefix(front: u8[], back: u8[], end: i32): u8[] {
-  let h = buf_new(front.len() + end);
-  buf_push_bytes_range(h, front, 0, front.len());
-  buf_push_bytes_range(h, back, 0, end);
-  let result = buf_take_bytes(h);
-  buf_free(h);
-  return result;
+  if (end == 0) {
+    return front;
+  }
+  let result = __alloc_u8(front.len() + end);
+  result = __bytes_into(result, 0, front, 0, front.len());
+  return __bytes_into(result, front.len(), back, 0, end);
 }
 
 function fail(o: Out, msg: string): Out {
