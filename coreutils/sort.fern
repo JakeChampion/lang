@@ -1458,19 +1458,18 @@ function inputs_readable(files: string[]): boolean {
 
 struct Out { w: io_buffered.BufWriter, file: string, to_stdout: boolean }
 
-function out_open(file: string, to_stdout: boolean): Out {
+function out_open(file: string, to_stdout: boolean): Result[Out, string] {
   if (to_stdout) {
-    return Out { w: gnu.out_new(), file: file, to_stdout: true };
+    return Ok(Out { w: gnu.out_new(), file: file, to_stdout: true });
   }
   match (open_writer(file)) {
     Ok(w) => {
-      return Out { w: io_buffered.buf_writer_new(w, gnu.block_bytes()), file: file, to_stdout: false };
+      return Ok(Out { w: io_buffered.buf_writer_new(w, gnu.block_bytes()), file: file, to_stdout: false });
     },
     Err(e) => {
-      die_file("open failed", file, e);
+      return Err("open failed: " + gnu.quotef(file) + ": " + gnu.io_error_text(e));
     }
   }
-  return Out { w: gnu.out_new(), file: file, to_stdout: true };
 }
 
 function out_name(o: Out): string {
@@ -1725,7 +1724,7 @@ function inherit(k: Key, g: Key): Key {
   return Key { ...k, ignore: g.ignore, translate: g.translate, skipsblanks: g.skipsblanks, skipeblanks: g.skipeblanks, month: g.month, numeric: g.numeric, general: g.general, human: g.human, version: g.version, random: g.random, reverse: g.reverse };
 }
 
-function check_ordering_compatibility(keys: Key[]): void {
+function check_ordering_compatibility(keys: Key[]): Result[void, string] {
   let i = 0;
   while (i < keys.len()) {
     let k = keys[i];
@@ -1753,10 +1752,11 @@ function check_ordering_compatibility(keys: Key[]): void {
       others += 1;
     }
     if (value_orders > 0 && others > 1) {
-      die("options '-" + key_to_opts(Key { ...k, skipsblanks: false, skipeblanks: false, reverse: false }) + "' are incompatible");
+      return Err("options '-" + key_to_opts(Key { ...k, skipsblanks: false, skipeblanks: false, reverse: false }) + "' are incompatible");
     }
     i += 1;
   }
+  return Ok(());
 }
 
 function byte_width(b: i32): i32 {
@@ -2019,10 +2019,19 @@ function check_order(c: Conf, name: string, quiet: boolean): i32 {
         r = f;
       },
       Err(e) => {
-        die_file("open failed", name, e);
+        gnu.error("open failed: " + gnu.quotef(name) + ": " + gnu.io_error_text(e));
+        return sort_failure();
       }
     }
   }
+  let status = check_reader(c, r, name, quiet);
+  if (name != "-") {
+    r.close();
+  }
+  return status;
+}
+
+function check_reader(c: Conf, r: Reader, name: string, quiet: boolean): i32 {
   let buf: u8[] = [];
   let prev = -1i64;
   let at = 0;
@@ -2038,7 +2047,8 @@ function check_order(c: Conf, name: string, quiet: boolean): i32 {
         }
       },
       Err(e) => {
-        die_file("read failed", name, e);
+        gnu.error("read failed: " + gnu.quotef(name) + ": " + gnu.io_error_text(e));
+        return sort_failure();
       }
     }
     while (at < buf.len()) {
@@ -2072,9 +2082,6 @@ function check_order(c: Conf, name: string, quiet: boolean): i32 {
       prev = pack_line(0, line_len(prev));
       at -= keep;
     }
-  }
-  if (name != "-") {
-    r.close();
   }
   return 0;
 }
@@ -2443,7 +2450,7 @@ function batch_size(a: Args, v: string): Args {
   return a;
 }
 
-function random_seed(a: Args): u8[] {
+function random_seed(a: Args): Result[u8[], string] {
   let src = default_random_source();
   if (a.have_rand) {
     src = a.randsource;
@@ -2468,15 +2475,14 @@ function random_seed(a: Args): u8[] {
       }
       r.close();
       if (failed.len() > 0) {
-        die(gnu.quote(src) + failed);
+        return Err(gnu.quote(src) + failed);
       }
-      return got;
+      return Ok(got);
     },
     Err(e) => {
-      die_file("open failed", src, e);
+      return Err("open failed: " + gnu.quotef(src) + ": " + gnu.io_error_text(e));
     }
   }
-  return [];
 }
 
 function check_mode(a: Args, mode: i32): Args {
@@ -2520,7 +2526,10 @@ function run(a0: Args): i32 {
     gkey_only = true;
     keys = keys.append(a.gkey);
   }
-  check_ordering_compatibility(keys);
+  if let Err(msg) = check_ordering_compatibility(keys) {
+    gnu.error(msg);
+    return sort_failure();
+  }
   let check_letter = "o";
   if (a.checkonly == 99) {
     check_letter = "c";
@@ -2528,7 +2537,8 @@ function run(a0: Args): i32 {
     check_letter = "C";
   }
   if (a.debug && (a.checkonly != 0 || a.have_out)) {
-    die("options '-" + check_letter + " --debug' are incompatible");
+    gnu.error("options '-" + check_letter + " --debug' are incompatible");
+    return sort_failure();
   }
   if (a.debug) {
     key_warnings(keys, a.tab, gkey_only, a.gkey);
@@ -2543,14 +2553,22 @@ function run(a0: Args): i32 {
   }
   let seed: u8[] = [];
   if (need_random) {
-    seed = random_seed(a);
+    seed = match (random_seed(a)) {
+      Ok(bytes) => bytes,
+      Err(msg) => {
+        gnu.error(msg);
+        return sort_failure();
+      },
+    };
   }
   if (a.checkonly != 0) {
     if (files.len() > 1) {
-      die("extra operand " + gnu.quote(files[1]) + " not allowed with -" + check_letter);
+      gnu.error("extra operand " + gnu.quote(files[1]) + " not allowed with -" + check_letter);
+      return sort_failure();
     }
     if (a.have_out) {
-      die("options '-" + check_letter + "o' are incompatible");
+      gnu.error("options '-" + check_letter + "o' are incompatible");
+      return sort_failure();
     }
   }
   if (files.len() == 0) {
@@ -2591,7 +2609,13 @@ function run(a0: Args): i32 {
   buf_free(hb);
   let lines = sort_lines(c, all, split_lines(all, term));
 
-  let out = out_open(a.outfile, !a.have_out);
+  let out = match (out_open(a.outfile, !a.have_out)) {
+    Ok(o) => o,
+    Err(msg) => {
+      gnu.error(msg);
+      return sort_failure();
+    },
+  };
   let h = out.w.handle();
   let block = gnu.block_bytes();
   let prev = 0 as i64;
@@ -2619,12 +2643,12 @@ function run(a0: Args): i32 {
   return 0;
 }
 
-struct Feeds { rs: Reader[], names: string[], eof: boolean[], fresh: u8[] }
+struct Feeds { failed: boolean, rs: Reader[], names: string[], eof: boolean[], fresh: u8[] }
 
 function merge_files(c: Conf, a: Args, files: string[]): i32 {
   let n = files.len();
   let term = c.term;
-  let m = Feeds { rs: [], names: files, eof: [], fresh: [] };
+  let m = Feeds { failed: false, rs: [], names: files, eof: [], fresh: [] };
   let bufs: u8[][] = [];
   let at: i32[] = [];
   let cur: i64[] = [];
@@ -2649,19 +2673,36 @@ function merge_files(c: Conf, a: Args, files: string[]): i32 {
     cur = cur.append(-1i64);
     f += 1;
   }
-  let out = out_open(a.outfile, !a.have_out);
+  match (out_open(a.outfile, !a.have_out)) {
+    Ok(out) => {
+      return merge_feeds(c, a.unique, m, bufs, at, cur, out);
+    },
+    Err(msg) => {
+      close_feeds(m);
+      gnu.error(msg);
+      return sort_failure();
+    }
+  }
+}
+
+function merge_feeds(c: Conf, unique: boolean, own m: Feeds, own bufs: u8[][], own at: i32[], own cur: i64[], own out: Out): i32 {
+  let n = m.rs.len();
+  let term = c.term;
   let h = out.w.handle();
   let block = gnu.block_bytes();
   let prev_text: u8[] = [];
   let prev = 0 as i64;
   let have_prev = false;
   let primed = 0;
-  f = 0;
+  let f = 0;
   while (f >= 0) {
     let from = at[f];
     let end = __memchr_bytes(bufs[f], term, from);
     if (end < 0) {
       m = refill(m, f, bufs[f], from, term);
+      if (m.failed) {
+        break;
+      }
       bufs = bufs.with(f, m.fresh);
       from = 0;
       end = __memchr_bytes(bufs[f], term, 0);
@@ -2689,7 +2730,7 @@ function merge_files(c: Conf, a: Args, files: string[]): i32 {
       if (f >= 0) {
         let text = bufs[f];
         let v = cur[f];
-        if (!(a.unique && have_prev && compare(c, prev_text, prev, text, v) == 0)) {
+        if (!(unique && have_prev && compare(c, prev_text, prev, text, v) == 0)) {
           let lo = line_start(v);
           if (c.debug) {
             out = debug_line(out, c, text, lo, lo + line_len(v));
@@ -2707,15 +2748,27 @@ function merge_files(c: Conf, a: Args, files: string[]): i32 {
       }
     }
   }
-  f = 0;
+  let failed = m.failed;
+  close_feeds(m);
+  if (failed) {
+    if (!out.to_stdout) {
+      out.w.into_writer().close();
+    }
+    return sort_failure();
+  } else {
+    out_finish(out);
+    return 0;
+  }
+}
+
+function close_feeds(own m: Feeds): void {
+  let f = 0;
   for fed in m.rs {
-    if (f < n && files[f] != "-") {
+    if (m.names[f] != "-") {
       fed.close();
     }
     f += 1;
   }
-  out_finish(out);
-  return 0;
 }
 
 function open_feed(own m: Feeds, path: string, o_file: boolean, o_dev: i64, o_ino: i64, term: i32): Feeds {
@@ -2782,7 +2835,9 @@ function refill(own m: Feeds, f: i32, buf: u8[], from: i32, term: i32): Feeds {
         }
       },
       Err(e) => {
-        die_file("read failed", m.names[f], e);
+        buf_free(h);
+        gnu.error("read failed: " + gnu.quotef(m.names[f]) + ": " + gnu.io_error_text(e));
+        return Feeds { ...m, failed: true, fresh: [] };
       }
     }
   }
