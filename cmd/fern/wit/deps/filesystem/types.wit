@@ -42,6 +42,8 @@ interface types {
         read-only, invalid-seek, text-file-busy, cross-device,
     }
 
+    record metadata-hash-value { lower: u64, upper: u64 }
+
     resource descriptor {
         read-via-stream: func(offset: filesize) -> result<input-stream, error-code>;
         write-via-stream: func(offset: filesize) -> result<output-stream, error-code>;
@@ -58,6 +60,11 @@ interface types {
             path: string,
         ) -> result<descriptor-stat, error-code>;
         stat: func() -> result<descriptor-stat, error-code>;
+        metadata-hash: func() -> result<metadata-hash-value, error-code>;
+        metadata-hash-at: func(
+            path-flags: path-flags,
+            path: string,
+        ) -> result<metadata-hash-value, error-code>;
         set-size: func(size: filesize) -> result<_, error-code>;
         set-times: func(
             data-access-timestamp: new-timestamp,
