@@ -60,9 +60,9 @@ pub function split(text: string): (string, string) {
   return (objects.part(text, 0, end), objects.part(text, i, text.len()));
 }
 
-pub function header(f: Format, hash: string, kind: string, size: i64, disk: i64, base: string, mode: string, rest: string): string {
+pub function header(f: Format, hash: string, kind: string, size: i64, disk: i64, base: string, mode: string, rest: string, term: string): string {
   if (f.standard) {
-    return hash + " " + kind + " " + size.to_string();
+    return hash + " " + kind + " " + size.to_string() + term;
   }
   let line = buf_new(64);
   for p in f.pieces {
@@ -78,6 +78,7 @@ pub function header(f: Format, hash: string, kind: string, size: i64, disk: i64,
       }
     });
   }
+  buf_push(line, term);
   let bytes = buf_take_bytes(line);
   buf_free(line);
   return unsafe { string_from_bytes_unchecked(bytes) };

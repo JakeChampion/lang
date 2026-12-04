@@ -811,9 +811,9 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
       disk = bytes;
       base = parent;
     }
-    batchformat.header(format, hash, kind, size, disk, base, mode, rest)
-  } else { name + failure };
-  out = write_batch_header(out, line + output_term, found);
+    batchformat.header(format, hash, kind, size, disk, base, mode, rest, output_term)
+  } else { name + failure + output_term };
+  out = write_batch_header(out, line, found);
   if (found && contents) {
     if (kind == "blob" && out.cap > 0) {
       // A buffered blob streams after the pending headers. Its separator
@@ -978,8 +978,8 @@ function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, uno
   for n in 0..names.len() {
     let name = names[n];
     if (!reads_info) {
-      let line = batchformat.header(format, name, "", 0i64, 0i64, "", "", "");
-      out = write_batch_header(out, line + term, true);
+      let line = batchformat.header(format, name, "", 0i64, 0i64, "", "", "", term);
+      out = write_batch_header(out, line, true);
       continue;
     }
     let i = owners.get_or(name, 0);
