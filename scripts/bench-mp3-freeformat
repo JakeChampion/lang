@@ -12,6 +12,7 @@ import statistics
 import struct
 import subprocess
 
+from bench_cpu import cpu_model
 from mp3_bench_metrics import pin_cpu, timed_metrics
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -160,7 +161,7 @@ def main():
                             'medians': {metric: statistics.median(row[metric] for row in group)
                                         for metric in group[0] if metric not in ['name', 'input', 'mode', 'trial']}})
     report = {'allowed_affinity': allowed, 'pinned_cpu': cpu,
-              'machine': platform.platform(), 'cpu': Path('/proc/cpuinfo').read_text().splitlines()[4],
+              'machine': platform.platform(), 'cpu': cpu_model(Path('/proc/cpuinfo').read_text(), cpu),
               'compiler_sha256': sha(args.compiler), 'target': target, 'build_flags': build_flags,
               'compiler_core_sha256': sha(args.compiler.with_name('fern-selfhost') if args.compiler.with_name('fern-selfhost').exists() else args.compiler),
               'library_sha256': {name: tree_hash(path) for name, path in libraries.items()},

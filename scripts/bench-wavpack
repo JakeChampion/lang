@@ -20,6 +20,8 @@ import sys
 import tempfile
 import urllib.request
 
+from bench_cpu import cpu_model
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/audio-reference"))
 from wavpack_reference import encode, lib, verify
@@ -30,22 +32,6 @@ HEADER_SHA = "3c61d65511e258c5dc120a6daaee626d6a1051f3254ca9b67ac654a8f6212a97"
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def cpu_model(cpuinfo, cpu):
-    for record in cpuinfo.split("\n\n"):
-        fields = {}
-        for line in record.splitlines():
-            key, sep, value = line.partition(":")
-            if sep:
-                fields[key.strip()] = value.strip()
-        if fields.get("processor") == str(cpu):
-            if fields.get("model name"):
-                return fields["model name"]
-            return ", ".join(f"{key} {fields[key]}" for key in (
-                "CPU implementer", "CPU architecture", "CPU variant", "CPU part", "CPU revision"
-            ) if key in fields)
-    return ""
 
 
 def compiler_identity(compiler):

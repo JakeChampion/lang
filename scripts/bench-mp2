@@ -12,6 +12,7 @@ import statistics
 import struct
 import subprocess
 
+from bench_cpu import cpu_model
 from mp3_bench_metrics import pin_cpu, timed_metrics
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -192,7 +193,7 @@ def main():
                 raise ValueError(f'{kind}: workspace did not reduce allocations: {allocations}')
     report = {'allowed_affinity': allowed, 'pinned_cpu': cpu,
               'machine': platform.platform(), 'target': target, 'build_flags': build_flags,
-              'cpu': Path('/proc/cpuinfo').read_text().splitlines()[4],
+              'cpu': cpu_model(Path('/proc/cpuinfo').read_text(), cpu),
               'compiler_sha256': sha(args.compiler), 'stdlib_sha256': tree_hash(ROOT / 'internal/stdlib'),
               'reference_revision': vectors.REVISION, 'headers': HEADERS,
               'cc': subprocess.check_output(['cc', '--version'], text=True).splitlines()[0],
