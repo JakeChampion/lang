@@ -1900,8 +1900,12 @@ pub function append_info(row: usize, first: boolean, o: Options, path: string, n
   let out_tot = len as u64;
   let unknown = form == 3 && o.decode == 0 || method == 8 && in_tot > out_tot + (out_tot >> 10u64) + 12u64 || method == 257 && in_tot > out_tot + (out_tot >> 1u64) + 3u64;
   append_lengths(row, clen, len);
-  let middle = if (unknown) { "?  unk    " } else { " " + percent(len, clen) + "  " };
-  buf_push(row, middle);
+  if (unknown) {
+    buf_push(row, "?  unk    ");
+  } else {
+    append_percent(row, len, clen);
+    buf_push(row, "  ");
+  }
   append_tag(row, o, path, name, cont);
   buf_push(row, "\n");
   if (o.verbosity > 1) {
@@ -2021,7 +2025,8 @@ pub function append_total(row: usize, o: Options, check: u32, clen: i64, len: i6
     buf_push(row, "                ");
   }
   append_lengths(row, clen, len);
-  buf_push(row, " " + percent(len, clen) + "  (total)\n");
+  append_percent(row, len, clen);
+  buf_push(row, "  (total)\n");
 }
 
 function append_check(row: usize, check: u32): void {
@@ -2035,15 +2040,16 @@ function append_check(row: usize, check: u32): void {
 
 // printf("%6.1f%%") of 100 * (len - clen) / len, with -inf% and -nan% when
 // len is 0, as glibc prints them. clen is unsigned.
-function percent(len: i64, clen: i64): string {
+function append_percent(row: usize, len: i64, clen: i64): void {
   if (len == 0i64) {
-    if (clen == 0i64) {
-      return "  -nan%";
-    }
-    return "  -inf%";
+    buf_push(row, if (clen == 0i64) { "   -nan%" } else { "   -inf%" });
+    return;
   }
   let red = 100.0 * (len as f64 - (clen as u64) as f64) / (len as f64);
-  return fixed1(red).pad_start(6, ' ') + "%";
+  let text = fixed1(red);
+  buf_push_range(row, "       ", 0, 1 + (6 - text.len()).max(0));
+  buf_push(row, text);
+  buf_push_byte(row, 37);
 }
 
 // printf("%.1f") of x. to_string_prec rounds a tie away from zero, and
