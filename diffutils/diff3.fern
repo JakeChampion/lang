@@ -903,11 +903,9 @@ function main(): i32 {
   if (out1.len() == 0) {
     text = out0;
   } else if (out0.len() > 0) {
-    let h = buf_new(out1.len() + out0.len());
-    buf_push_bytes_range(h, out1, 0, out1.len());
-    buf_push_bytes_range(h, out0, 0, out0.len());
-    text = buf_take_bytes(h);
-    buf_free(h);
+    text = __alloc_u8(out1.len() + out0.len());
+    text = __bytes_into(text, 0, out1, 0, out1.len());
+    text = __bytes_into(text, out1.len(), out0, 0, out0.len());
   }
   let blocks = make_3way(text, t0, t1);
   let o = Out { text: text, buf: buf_new(131072) };
