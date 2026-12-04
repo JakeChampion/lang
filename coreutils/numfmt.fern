@@ -933,7 +933,7 @@ function format_number(n: Num, o: Opts, input_width: i32): Human {
     return Human { text: "", zeros: 0 as i64, unit: "", err: wide_message(val, n.prec, o), fatal: false, pad: 0 as i64, leading_zeros: 0i64 };
   }
   if (exceeds_scaled_limit(o, val)) {
-    return Human { text: "", zeros: 0 as i64, unit: "", err: "value too large to be printed: " + gnu.quote(o.ldbl.to_g(val)) + " (cannot handle values > 999Q)", fatal: false, pad: 0 as i64, leading_zeros: 0i64 };
+    return Human { text: "", zeros: 0 as i64, unit: "", err: "value too large to be printed: " + diagnostic_value(o.ldbl.to_g(val), o.numeric.point) + " (cannot handle values > 999Q)", fatal: false, pad: 0 as i64, leading_zeros: 0i64 };
   }
   let h = to_human(val, n.prec, o);
   if (h.err.len() > 0) {
@@ -944,7 +944,7 @@ function format_number(n: Num, o: Opts, input_width: i32): Human {
   let (shown, groups) = if (o.grouping) { locale.grouped(text, o.numeric) } else { (text, 0) };
   let leading = leading_zeros(h, o, groups);
   if (o.zero_width > 0 && shown.len() as i64 + h.zeros + leading + tail.len() as i64 > 2147483647 as i64) {
-    return Human { text: "", zeros: 0 as i64, unit: "", err: "failed to prepare value " + gnu.quote(o.ldbl.to_fixed(val, 6)) + " for printing", fatal: true, pad: 0 as i64, leading_zeros: 0i64 };
+    return Human { text: "", zeros: 0 as i64, unit: "", err: "failed to prepare value " + diagnostic_value(o.ldbl.to_fixed(val, 6), o.numeric.point) + " for printing", fatal: true, pad: 0 as i64, leading_zeros: 0i64 };
   }
   return Human { text: shown, zeros: h.zeros, unit: tail, err: "", fatal: false, pad: number_pad(h, o, input_width, groups, leading), leading_zeros: leading };
 }
@@ -983,6 +983,11 @@ function scaled(n: Num, o: Opts): ld.LD {
   return o.ldbl.div(o.ldbl.mul(n.val, o.from_unit), o.to_unit);
 }
 
+// GNU embeds these computed values in literal apostrophes in the message.
+function diagnostic_value(text: string, point: string): string {
+  return "'" + text.replace(".", point) + "'";
+}
+
 function wide_message(val: ld.LD, prec: i32, o: Opts): string {
   let tail = " (consider using --to)";
   let p = prec as i64;
@@ -990,9 +995,9 @@ function wide_message(val: ld.LD, prec: i32, o: Opts): string {
     p = o.fmt.prec;
   }
   if (p > 0 as i64) {
-    return "value/precision too large to be printed: " + gnu.quote(o.ldbl.to_g(val) + "/" + p.to_string()) + tail;
+    return "value/precision too large to be printed: " + diagnostic_value(o.ldbl.to_g(val) + "/" + p.to_string(), o.numeric.point) + tail;
   }
-  return "value too large to be printed: " + gnu.quote(o.ldbl.to_g(val)) + tail;
+  return "value too large to be printed: " + diagnostic_value(o.ldbl.to_g(val), o.numeric.point) + tail;
 }
 
 function ends_with_at(s: u8[], to: i32, suffix: string): boolean {

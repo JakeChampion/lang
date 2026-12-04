@@ -246,6 +246,12 @@ func Compose(coreBytes []byte, req ComposeRequest, coreExportName string) []byte
 		if req.File.Advise {
 			g.add(gImport{iface: fsTypes, name: composeAdviseName, kind: gMem, params: composeAdviseParams})
 		}
+		if req.File.HashAt {
+			g.add(gImport{iface: fsTypes, name: "[method]descriptor.metadata-hash-at", kind: gMem, params: composeStatAtParams})
+		}
+		if req.File.HashSelf {
+			g.add(gImport{iface: fsTypes, name: "[method]descriptor.metadata-hash", kind: gMem, params: composeSelfRetParams})
+		}
 		if req.File.Stat {
 			g.add(gImport{iface: fsTypes, name: composeStatAtName, kind: gMem, params: composeStatAtParams})
 		}
