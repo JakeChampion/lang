@@ -71,6 +71,7 @@ struct App {
   p2p: Option[p2p.Manager],
   direct_disabled: boolean,
   peers: p2p.Peer[],
+  peer_start: i32,
   group_broadcast: Option[net.IpAddr],
   // The role of this phone in its Wi-Fi Direct group: the owner leads.
   group_role: i32,
@@ -314,7 +315,7 @@ function app_main(ctx: usize): usize {
   let n: node.Node = fresh_node(notice, id_seed, pins, lan.ROLE_ANY);
   log.warn("walkie: identity " + hex.encode(node.identity_key(n).take(4)) + ", " + pins.len().to_string() + " known phones");
   log.warn("walkie: node " + n.link.me.to_string() + ", port " + port.to_string() + ", socket " + fd.to_string() + ", speaker rate " + spk.rate.to_string() + ", mode " + modes.name(mode) + ", server " + server);
-  let first = App { ctx: ctx, window: 0 as usize, sock: sock, node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, direct_disabled: false, peers: [], group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false };
+  let first = App { ctx: ctx, window: 0 as usize, sock: sock, node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, direct_disabled: false, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => 10);
   shut(last);
   return 0 as usize;
@@ -421,13 +422,14 @@ function direct_event(own s: App, e: android.Event): App {
       if (on) {
         return discover(App { ...s, direct_disabled: false });
       }
-      return ungrouped(App { ...s, direct_disabled: true, peers: [], drawn: "" });
+      return ungrouped(App { ...s, direct_disabled: true, peers: [], peer_start: 0, drawn: "" });
     },
     p2p.Peers(list) => {
       if (s.direct_disabled) {
         return s;
       }
-      return App { ...s, peers: list, drawn: "" };
+      let start = if (list.len() <= screen.PEER_ROWS || s.peer_start >= list.len()) { 0 } else { s.peer_start };
+      return App { ...s, peers: list, peer_start: start, drawn: "" };
     },
     p2p.Group(g) => {
       if (s.direct_disabled) {
@@ -544,8 +546,8 @@ function start_direct(own s: App): App {
 
 // The peer whose row is at (x, y), or -1.
 function peer_at(s: App, w: i32, h: i32, x: f32, y: f32): i32 {
-  for k in 0..s.peers.len() {
-    if (k < screen.PEER_ROWS && screen.contains(screen.peer_row(w, h, k), x, y)) {
+  for k in s.peer_start..screen.peer_page_end(s.peer_start, s.peers.len()) {
+    if (screen.contains(screen.peer_row(w, h, k - s.peer_start), x, y)) {
       return k;
     }
   }
@@ -681,6 +683,9 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
       return verify_touch(s, w, h, x, y, down);
     },
     lan.Searching => {
+      if (down && s.peers.len() > screen.PEER_ROWS && screen.contains(screen.peer_row(w, h, screen.PEER_ROWS - 1), x, y)) {
+        return App { ...s, peer_start: screen.next_peer_page(s.peer_start, s.peers.len()), drawn: "" };
+      }
       let k: i32 = peer_at(s, w, h, x, y);
       if (down && k >= 0) {
         return invite(s, k);
@@ -839,7 +844,7 @@ function drop_direct(own s: App): App {
   if let Some(p) = s.p2p {
     p2p.stop(s.ctx, p);
   }
-  return App { ...s, p2p: None, peers: [], group_broadcast: None, group_role: lan.ROLE_ANY, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None };
+  return App { ...s, p2p: None, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None };
 }
 
 function search_touch(own s: App, w: i32, h: i32, action: i32, x: f32, y: f32): App {
@@ -1204,7 +1209,8 @@ function beacon(sock: Socket, data: u8[], to: [net.IpAddr]): void {
 // The peers as they show, so that a change draws the screen again.
 function peer_key(s: App): string {
   let out = "";
-  for p in s.peers {
+  for i in s.peer_start..screen.peer_page_end(s.peer_start, s.peers.len()) {
+    let p = s.peers[i];
     out = out + p.name + p.status.to_string() + ";";
   }
   return out;
@@ -1225,10 +1231,11 @@ function view(s: App, label: string): ui.View {
     _ => {}
   }
   let peers: ui.Peer[] = [];
-  for p in s.peers {
+  for i in s.peer_start..screen.peer_page_end(s.peer_start, s.peers.len()) {
+    let p = s.peers[i];
     peers = peers.append(ui.Peer { name: p.name, invited: p.status == 1 });
   }
-  return ui.View { title: title(s), status: status_text(s), notice: n.notice, label: label, code: code, searching: searching, peers: peers, room_buttons: room_buttons(s), typing: s.entering, mode_label: mode_label(s), menu: menu_of(s), available: available_modes(s), server: server_label(s), editing: s.host_edit, known: s.node.pins.len() > 0 };
+  return ui.View { title: title(s), status: status_text(s), notice: n.notice, label: label, code: code, searching: searching, peers: peers, more_peers: s.peers.len() > screen.PEER_ROWS, room_buttons: room_buttons(s), typing: s.entering, mode_label: mode_label(s), menu: menu_of(s), available: available_modes(s), server: server_label(s), editing: s.host_edit, known: s.node.pins.len() > 0 };
 }
 
 function mode_label(s: App): string {

@@ -60,6 +60,17 @@ pub function differ_button(w: i32, h: i32): look.Rect {
 // The number of Wi-Fi Direct peers that the screen lists.
 pub const PEER_ROWS: i32 = 3;
 
+// For longer lists the last row advances to the next page.
+pub function peer_page_end(start: i32, count: i32): i32 {
+  let rows = if (count > PEER_ROWS) { PEER_ROWS - 1 } else { PEER_ROWS };
+  return start + rows.min(count - start);
+}
+
+pub function next_peer_page(start: i32, count: i32): i32 {
+  let end = peer_page_end(start, count);
+  return if (end == count) { 0 } else { end };
+}
+
 // The row of peer `k` in the list, above the talk button.
 pub function peer_row(w: i32, h: i32, k: i32): look.Rect {
   return look.Rect { x: w / 10, y: h * 3 / 10 + k * (h / 15), w: w * 8 / 10, h: h / 18 };
