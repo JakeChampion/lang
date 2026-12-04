@@ -194,8 +194,12 @@ def main():
             data = encoded(temp, rate, cc)
             cases.append((f'mpeg-{rate}-{cc}', data, rate, cc, False, pcm_of(temp, ref, data)))
         for rate, cc in [(16000, 2), (48000, 2)]:
-            data = encoded(temp, rate, cc, gapless=True, vbr=True)
-            cases.append((f'gapless-vbr-{rate}', data, rate, cc, True, pcm_of(temp, ref, data, True)))
+            source = signal(rate, cc, rate // 40)
+            data = encoded(temp, rate, cc, gapless=True, vbr=True, values=source)
+            pcm = pcm_of(temp, ref, data, True)
+            if len(pcm) != len(source) * 4:
+                raise ValueError(f"gapless VBR at {rate} Hz: expected {len(source)} float32 samples, got {len(pcm)} bytes")
+            cases.append((f'gapless-vbr-{rate}', data, rate, cc, True, pcm))
         for name, count in [('l3-si_block.bit', 20), ('l3-test45.bit', 8), ('l3-test46.bit', 8)]:
             data = download('vectors/' + name, ISO[name])
             offsets = frame_offsets(data)
