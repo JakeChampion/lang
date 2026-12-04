@@ -1724,7 +1724,7 @@ function inherit(k: Key, g: Key): Key {
   return Key { ...k, ignore: g.ignore, translate: g.translate, skipsblanks: g.skipsblanks, skipeblanks: g.skipeblanks, month: g.month, numeric: g.numeric, general: g.general, human: g.human, version: g.version, random: g.random, reverse: g.reverse };
 }
 
-function check_ordering_compatibility(keys: Key[]): void {
+function check_ordering_compatibility(keys: Key[]): Result[void, string] {
   let i = 0;
   while (i < keys.len()) {
     let k = keys[i];
@@ -1752,10 +1752,11 @@ function check_ordering_compatibility(keys: Key[]): void {
       others += 1;
     }
     if (value_orders > 0 && others > 1) {
-      die("options '-" + key_to_opts(Key { ...k, skipsblanks: false, skipeblanks: false, reverse: false }) + "' are incompatible");
+      return Err("options '-" + key_to_opts(Key { ...k, skipsblanks: false, skipeblanks: false, reverse: false }) + "' are incompatible");
     }
     i += 1;
   }
+  return Ok(());
 }
 
 function byte_width(b: i32): i32 {
@@ -2449,7 +2450,7 @@ function batch_size(a: Args, v: string): Args {
   return a;
 }
 
-function random_seed(a: Args): u8[] {
+function random_seed(a: Args): Result[u8[], string] {
   let src = default_random_source();
   if (a.have_rand) {
     src = a.randsource;
@@ -2474,15 +2475,14 @@ function random_seed(a: Args): u8[] {
       }
       r.close();
       if (failed.len() > 0) {
-        die(gnu.quote(src) + failed);
+        return Err(gnu.quote(src) + failed);
       }
-      return got;
+      return Ok(got);
     },
     Err(e) => {
-      die_file("open failed", src, e);
+      return Err("open failed: " + gnu.quotef(src) + ": " + gnu.io_error_text(e));
     }
   }
-  return [];
 }
 
 function check_mode(a: Args, mode: i32): Args {
@@ -2526,7 +2526,10 @@ function run(a0: Args): i32 {
     gkey_only = true;
     keys = keys.append(a.gkey);
   }
-  check_ordering_compatibility(keys);
+  if let Err(msg) = check_ordering_compatibility(keys) {
+    gnu.error(msg);
+    return sort_failure();
+  }
   let check_letter = "o";
   if (a.checkonly == 99) {
     check_letter = "c";
@@ -2534,7 +2537,8 @@ function run(a0: Args): i32 {
     check_letter = "C";
   }
   if (a.debug && (a.checkonly != 0 || a.have_out)) {
-    die("options '-" + check_letter + " --debug' are incompatible");
+    gnu.error("options '-" + check_letter + " --debug' are incompatible");
+    return sort_failure();
   }
   if (a.debug) {
     key_warnings(keys, a.tab, gkey_only, a.gkey);
@@ -2549,14 +2553,22 @@ function run(a0: Args): i32 {
   }
   let seed: u8[] = [];
   if (need_random) {
-    seed = random_seed(a);
+    seed = match (random_seed(a)) {
+      Ok(bytes) => bytes,
+      Err(msg) => {
+        gnu.error(msg);
+        return sort_failure();
+      },
+    };
   }
   if (a.checkonly != 0) {
     if (files.len() > 1) {
-      die("extra operand " + gnu.quote(files[1]) + " not allowed with -" + check_letter);
+      gnu.error("extra operand " + gnu.quote(files[1]) + " not allowed with -" + check_letter);
+      return sort_failure();
     }
     if (a.have_out) {
-      die("options '-" + check_letter + "o' are incompatible");
+      gnu.error("options '-" + check_letter + "o' are incompatible");
+      return sort_failure();
     }
   }
   if (files.len() == 0) {

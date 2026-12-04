@@ -56,6 +56,13 @@ func SortByteCases() []SortByteCase {
 	}
 	cases = append(cases,
 		SortByteCase{Name: "merge no newline", Files: map[string]string{"left": "a\xff\nc\x80", "right": "b\xed\xa0\x80\nd\xff"}, Args: []string{"-m", "left", "right"}},
+		SortByteCase{Name: "check debug conflict", Args: []string{"-c", "--debug"}},
+		SortByteCase{Name: "check extra operand", Args: []string{"-c", "a", "b"}},
+		SortByteCase{Name: "quiet check output conflict", Args: []string{"-C", "-o", "out"}},
+		SortByteCase{Name: "incompatible key ordering", Args: []string{"-k1,1nV"}},
+		SortByteCase{Name: "random missing seed", Args: []string{"-R", "--random-source=missing"}},
+		SortByteCase{Name: "random directory seed", Args: []string{"-R", "--random-source=."}},
+		SortByteCase{Name: "random short seed", Files: map[string]string{"seed": "short"}, Args: []string{"-R", "--random-source=seed"}},
 		SortByteCase{Name: "check missing file", Args: []string{"-c", "missing"}},
 		SortByteCase{Name: "quiet check directory", Args: []string{"-C", "."}},
 		SortByteCase{Name: "check disorder in file", Files: map[string]string{"data": "b\na\n"}, Args: []string{"-c", "data"}},
