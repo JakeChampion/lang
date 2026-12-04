@@ -78,7 +78,7 @@ function power_letter(p: i32, base: u64): string {
   return "Y";
 }
 
-pub struct Num { value: u64, neg: boolean, base: u64, with_b: boolean, show_suffix: boolean, human: u64, status: i32 }
+pub struct Num { value: u64, neg: boolean, base: u64, with_b: boolean, show_suffix: boolean, grouping: boolean, human: u64, status: i32 }
 
 pub function size_ok(): i32 {
   return 0;
@@ -188,20 +188,21 @@ function scan_unit(s: string, i: i32, wide: boolean): (u64, u64, i32) {
 }
 
 function bad_num(status: i32, value: u64): Num {
-  return Num { value: value, neg: false, base: 1024 as u64, with_b: false, show_suffix: false, human: 0 as u64, status: status };
+  return Num { value: value, neg: false, base: 1024 as u64, with_b: false, show_suffix: false, grouping: false, human: 0 as u64, status: status };
 }
 
 pub function parse_num(spec: string, wide: boolean, words: boolean, signed: boolean): Num {
   let s = spec;
+  let grouping = words && spec.starts_with("'");
   if (words) {
-    if (s.len() > 0 && s[0] as i32 == 39) {
+    if (grouping) {
       s = slice_unchecked(s, 1, s.len()) + "";
     }
     if (s.len() > 0 && "human-readable".starts_with(s)) {
-      return Num { value: 1 as u64, neg: false, base: 1024 as u64, with_b: false, show_suffix: false, human: 1024 as u64, status: size_ok() };
+      return Num { value: 1 as u64, neg: false, base: 1024 as u64, with_b: false, show_suffix: false, grouping: grouping, human: 1024 as u64, status: size_ok() };
     }
     if (s.len() > 0 && "si".starts_with(s)) {
-      return Num { value: 1 as u64, neg: false, base: 1000 as u64, with_b: false, show_suffix: false, human: 1000 as u64, status: size_ok() };
+      return Num { value: 1 as u64, neg: false, base: 1000 as u64, with_b: false, show_suffix: false, grouping: grouping, human: 1000 as u64, status: size_ok() };
     }
   }
   let i = 0;
@@ -246,7 +247,7 @@ pub function parse_num(spec: string, wide: boolean, words: boolean, signed: bool
   if (after + 2 < s.len() && s[after + 1] as i32 == 105 && s[after + 2] as i32 == 66) {
     with_b = true;
   }
-  return Num { value: m.0, neg: neg, base: u.1, with_b: with_b, show_suffix: bare, human: 0 as u64, status: size_ok() };
+  return Num { value: m.0, neg: neg, base: u.1, with_b: with_b, show_suffix: bare, grouping: grouping, human: 0 as u64, status: size_ok() };
 }
 
 pub function unit_text(divisor: u64, base: u64, with_b: boolean): string {
@@ -330,22 +331,22 @@ pub function human(n: u64, base: u64, point_zero: boolean, radix: string = "."):
   return up.to_string() + power_letter(exp, base);
 }
 
-pub struct Unit { block_size: u64, base: u64, with_b: boolean, show_suffix: boolean, human: u64, chosen: boolean }
+pub struct Unit { block_size: u64, base: u64, with_b: boolean, show_suffix: boolean, grouping: boolean, human: u64, chosen: boolean }
 
 pub function default_unit(): Unit {
-  return Unit { block_size: 1024 as u64, base: 1024 as u64, with_b: false, show_suffix: false, human: 0 as u64, chosen: false };
+  return Unit { block_size: 1024 as u64, base: 1024 as u64, with_b: false, show_suffix: false, grouping: false, human: 0 as u64, chosen: false };
 }
 
 pub function unit_from(n: Num): Unit {
-  return Unit { block_size: n.value, base: n.base, with_b: n.with_b, show_suffix: n.show_suffix, human: n.human, chosen: true };
+  return Unit { block_size: n.value, base: n.base, with_b: n.with_b, show_suffix: n.show_suffix, grouping: n.grouping, human: n.human, chosen: true };
 }
 
 pub function plain_unit(size: u64): Unit {
-  return Unit { block_size: size, base: 1024 as u64, with_b: false, show_suffix: false, human: 0 as u64, chosen: true };
+  return Unit { block_size: size, base: 1024 as u64, with_b: false, show_suffix: false, grouping: false, human: 0 as u64, chosen: true };
 }
 
 pub function human_unit(base: u64): Unit {
-  return Unit { block_size: 1 as u64, base: base, with_b: false, show_suffix: false, human: base, chosen: true };
+  return Unit { block_size: 1 as u64, base: base, with_b: false, show_suffix: false, grouping: false, human: base, chosen: true };
 }
 
 pub function env_unit(names: string[]): Unit {
