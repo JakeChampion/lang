@@ -511,10 +511,13 @@ function push_piece(p: Printer, h: usize, text: string): void {
 }
 
 // The count of the ASCII white space bytes at the start of `text`, which
-// --trim drops.
-function trim_start(text: string): i32 {
+// --trim drops. Stop at either line-terminator byte in CRLF mode.
+function trim_start(p: Printer, text: string): i32 {
   let i = 0;
   while (i < text.len() && (text[i] == 32u8 || text[i] >= 9u8 && text[i] <= 13u8)) {
+    if (text[i] as i32 == p.term || text[i] == 13u8 && p.eol == "\r\n") {
+      break;
+    }
     i += 1;
   }
   return i;
@@ -561,7 +564,7 @@ function after_chars(text: string, from: i32, n: i32): i32 {
 
 // Writes a line with the spans to show in color, with --trim and -M.
 function push_marked_line(p: Printer, h: usize, m: Marked, selected: boolean, found: boolean, term_bytes: i32): boolean {
-  let from = if (p.trim) { trim_start(m.text) } else { 0 };
+  let from = if (p.trim) { trim_start(p, m.text) } else { 0 };
   if (p.max_columns <= 0 || m.text.len() + term_bytes - (if (p.match_colored) { 0 } else { from }) <= p.max_columns) {
     push_marked(p, h, m, from, m.text.len());
     return false;
@@ -744,7 +747,7 @@ function push_only_text(p: Printer, h: usize, text: string, selected: boolean, s
   let end = text.len();
   let terminated = end > 0 && text[end - 1] as i32 == p.term;
   let body_end = if (terminated) { cr_stop(p, text, 0, end - 1) } else { end };
-  let from = if (p.trim) { trim_start(slice_unchecked(text, 0, body_end)) } else { 0 };
+  let from = if (p.trim) { trim_start(p, slice_unchecked(text, 0, body_end)) } else { 0 };
   let width = if (p.match_colored) { end } else { end - from };
   if (p.max_columns <= 0 || width <= p.max_columns) {
     if (!p.match_colored && terminated) {
@@ -1836,7 +1839,7 @@ function push_block_text(p0: Printer, h: usize, name: string, s: Scan, lo: i32, 
 // includes the row terminator, which can form one cluster with a preceding CR.
 function push_block_row(p: Printer, h: usize, block: Marked, row: Marked, start: i32, end: i32): boolean {
   if (p.max_columns > 0 && block.spans.len() > 0) {
-    let from = if (p.trim) { trim_start(row.text) } else { 0 };
+    let from = if (p.trim) { trim_start(p, row.text) } else { 0 };
     if (end - start - from > p.max_columns) {
       if (!p.preview) {
         buf_push(h, long_note(block, true, true));
@@ -1865,7 +1868,7 @@ function push_block_only(p: Printer, re: matcher.Matcher, h: usize, name: string
   while (start < m.text.len() && k < m.spans.len()) {
     let end = line_end(m.text, start, m.text.len(), p.term);
     let stop = cr_stop(p, m.text, start, end);
-    let first = if (p.trim) { start + trim_start(slice_unchecked(m.text, start, stop)) } else { start };
+    let first = if (p.trim) { start + trim_start(p, slice_unchecked(m.text, start, stop)) } else { start };
     while (k < m.spans.len() && m.spans[k] <= end) {
       let at = m.spans[k];
       let from = if (at > first) { at } else { first };
@@ -1937,7 +1940,7 @@ function push_block_vimgrep(p: Printer, re: matcher.Matcher, h: usize, name: str
 // A vimgrep row highlights just this match. Long-line notices count the
 // original block's matches, while previews count only the current one.
 function push_vimgrep_row(p: Printer, h: usize, text: string, row: i32, stop: i32, from: i32, to: i32, count: i32): boolean {
-  let start = if (p.trim) { row + trim_start(slice_unchecked(text, row, stop)) } else { row };
+  let start = if (p.trim) { row + trim_start(p, slice_unchecked(text, row, stop)) } else { row };
   let exceeded = p.max_columns > 0 && stop - start > p.max_columns;
   if (exceeded && !p.preview) {
     buf_push(h, "[Omitted long line with ");

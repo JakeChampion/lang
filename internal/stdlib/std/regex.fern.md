@@ -1315,7 +1315,8 @@ function __rx_uword_after(word: i32[], t: string, ti: i32): RWordSide {
   return if (__rx_in(word, dec.0)) { WordChar } else { NonwordChar };
 }
 
-// Classify the character ending at the offset.
+// Reverse word lookup follows regex-automata on byte input. It decodes the
+// leading scalar in the bounded backward scan, even before stray continuation bytes.
 function __rx_uword_before(word: i32[], t: string, ti: i32): RWordSide {
   if (ti == 0) {
     return NonwordChar;
@@ -1330,7 +1331,7 @@ function __rx_uword_before(word: i32[], t: string, ti: i32): RWordSide {
   let Some(dec) = utf8.decode_at(t, st) else {
     return InvalidChar;
   };
-  if (st + dec.1 != ti) {
+  if (st + dec.1 > ti) {
     return InvalidChar;
   }
   return if (__rx_in(word, dec.0)) { WordChar } else { NonwordChar };

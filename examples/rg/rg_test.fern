@@ -448,6 +448,8 @@ function test_trim_and_max_columns(): test.TestOutcome {
   let text = "  alpha foo beta\nfoo\n";
   let got = [
     run(["--trim", "-n", "foo", "a"], text),
+    run(["--crlf", "--trim", "foo", "a"], " \t\r foo\r\n"),
+    run(["--trim", "foo", "a"], " \t\r foo\n"),
     run(["--trim", "-o", "\\s*foo", "a"], text),
     run(["-M", "5", "-C1", "foo", "a"], "foo bar baz\nnothing to see\nfoo\n"),
     run(["-M", "5", "--max-columns-preview", "foo", "a"], "ééééé foo\n"),
@@ -464,6 +466,8 @@ function test_trim_and_max_columns(): test.TestOutcome {
   ];
   return test.assert_eq_array(got, [
     "1:alpha foo beta\n2:foo\n0",
+    "\r foo\r\n0",
+    "foo\n0",
     "foo\nfoo\n0",
     "[Omitted long matching line]\n[Omitted long context line]\nfoo\n0",
     "ééééé [... omitted end of long line]\n0",
