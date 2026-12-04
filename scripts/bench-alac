@@ -13,6 +13,7 @@ import shutil
 import statistics
 import subprocess
 import tempfile
+import time
 import urllib.request
 
 from bench_cpu import cpu_model
@@ -165,7 +166,14 @@ def main():
                 for side in order:
                     command = [str(fern), str(packets), str(args.rounds)] if side == "fern" else \
                         [str(reference), "decode", str(packets), str(args.rounds)]
-                    row = fields(subprocess.run(command, check=True, capture_output=True, text=True, timeout=600).stdout)
+                    start = time.monotonic_ns()
+                    run = subprocess.run(command, check=True, capture_output=True, text=True, timeout=600)
+                    process_ns = time.monotonic_ns() - start
+                    row = fields(run.stdout)
+                    if not 0 < row["wall_ns"] <= process_ns:
+                        raise SystemExit(f"{name}: {side} trial {trial + 1} decode time {row['wall_ns']} ns "
+                                         f"outside process duration {process_ns} ns")
+                    row["process_ns"] = process_ns
                     if row["samples"] != samples or row["checksum"] != checksum:
                         raise SystemExit(f"{name}: {side} trial {trial + 1} decoded {row['samples']} samples, "
                                          f"checksum {row['checksum']}; expected {samples} samples, checksum {checksum}")
