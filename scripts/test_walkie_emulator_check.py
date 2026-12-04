@@ -101,6 +101,18 @@ class FreezerCleanupTest(unittest.TestCase):
                     self.assertEqual(settings_writes, [restore] if restore else [])
 
 
+class WakeLockTest(unittest.TestCase):
+    def test_each_copy_must_hold_an_enabled_partial_lock(self):
+        row = "  PARTIAL_WAKE_LOCK              'fern:walkie' ACQ=-4s (uid=10180 pid=123)"
+        other = row.replace("pid=123", "pid=456")
+        dump = "\n".join(["Wake Locks: size=5", row, row, other.replace("ACQ=", "DISABLED ACQ="),
+                          other.replace("PARTIAL_WAKE_LOCK", "SCREEN_DIM_WAKE_LOCK"),
+                          other.replace("fern:walkie", "fern:walkie-other"), "", "History:", other])
+        self.assertEqual(walkie.walkie_wake_lock_owners(dump), {"123"})
+        self.assertEqual(walkie.walkie_wake_lock_owners("Wake Locks: size=2\n" + row + "\n" + other),
+                         {"123", "456"})
+
+
 class AdbTest(unittest.TestCase):
     def test_screen_size_uses_the_active_dimensions(self):
         for output, expected in [

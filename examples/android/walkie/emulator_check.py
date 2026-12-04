@@ -66,6 +66,22 @@ def foreground(package):
     return "isForeground=true" in adb("shell", "dumpsys", "activity", "services", package, check=False)
 
 
+def walkie_wake_lock_owners(power):
+    """PIDs holding the app's enabled partial wake lock in dumpsys power."""
+    owners = set()
+    active = False
+    for line in power.splitlines():
+        if line.startswith("Wake Locks: size="):
+            active = True
+        elif active:
+            if not line.startswith("  "):
+                break
+            lock = re.match(r"  PARTIAL_WAKE_LOCK\s+'fern:walkie'(.*?) \(uid=\d+ pid=(\d+)\b", line)
+            if lock and "DISABLED" not in lock[1].split():
+                owners.add(lock[2])
+    return owners
+
+
 def lines_of(log, p):
     """The fern lines of process p in a brief logcat."""
     return [line for line in log.splitlines() if re.search(r"\(\s*" + re.escape(p) + r"\)", line)]
@@ -340,7 +356,7 @@ def run(apk, second_apk, out, cleanup):
     for package in (FIRST, SECOND):
         wait_for(package + " runs its foreground service", lambda log: foreground(package))
     wait_for("both copies stay awake", lambda log: has(log, a, "walkie: awake with the screen off") and has(log, b, "walkie: awake with the screen off"))
-    if adb("shell", "dumpsys", "power").count("fern:walkie") < 2:
+    if not {a, b}.issubset(walkie_wake_lock_owners(adb("shell", "dumpsys", "power"))):
         raise Failure("Android does not list a wake lock of each copy")
     wait_for("both copies make keys", lambda log: has(log, a, "walkie: keys are ready") and has(log, b, "walkie: keys are ready"))
     w, h = screen_size()
