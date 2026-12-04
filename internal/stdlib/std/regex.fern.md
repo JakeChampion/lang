@@ -196,7 +196,7 @@ struct RParse { node: RNode, pos: i32, g: i32, f: i32 }
 
 // The first error of a parse, the names of the groups in order, and the
 // pattern. With `reps`, a repetition is an `RRep` with its bounds.
-struct RCtx { errors: Cell[Option[CompileError]], names: Cell[string[]], p: string, reps: boolean }
+struct RCtx { errors: Cell[Option[CompileError]], names: Cell[string[]], p: string, reps: boolean, class_domain: i32[] }
 
 // The flags of a pattern: `(?i)`, `(?m)`, `(?s)`, `(?x)`, `(?u)`, `(?R)` and
 // `(?U)`. `(?u)` is on at the start.
@@ -247,15 +247,15 @@ function __rx_atom(cx: RCtx, depth: i32, i: i32, g: i32, f: i32): RParse {
     return __rx_bracket(cx, i, g, f);
   }
   if (c == 46 || c == 94 || c == 36) {  // '.', '^', '$'
-    return RParse { node: __rx_meta(c, f), pos: i + 1, g: g, f: f };
+    return RParse { node: __rx_meta(cx, c, f), pos: i + 1, g: g, f: f };
   }
   return __rx_literal(cx.p, i, g, f);
 }
 
 // `.`, `^` or `$` under the flags `f`.
-function __rx_meta(c: i32, f: i32): RNode {
+function __rx_meta(cx: RCtx, c: i32, f: i32): RNode {
   if (c == 46) {
-    return __rx_dot(f);
+    return __rx_dot(cx, f);
   }
   let end = if (c == 36) { 1 } else { 0 };
   if ((f & RX_M) == 0) {
@@ -269,15 +269,15 @@ function __rx_meta(c: i32, f: i32): RNode {
 
 // `.`: each character but `\n`, or with `(?R)` but `\r` and `\n`. `(?s)`
 // adds them, and `(?-u)` makes each character a byte.
-function __rx_dot(f: i32): RNode {
+function __rx_dot(cx: RCtx, f: i32): RNode {
   let top = if ((f & RX_U) != 0) { RX_MAX_CP } else { 255 };
   if ((f & RX_S) != 0) {
-    return __rx_set([0, top], f);
+    return __rx_class_set(cx, [0, top], f);
   }
   if ((f & RX_R) != 0) {
-    return __rx_set([0, 9, 11, 12, 14, top], f);
+    return __rx_class_set(cx, [0, 9, 11, 12, 14, top], f);
   }
-  return __rx_set([0, 9, 11, top], f);
+  return __rx_class_set(cx, [0, 9, 11, top], f);
 }
 
 // The literal character at `i`. A byte that does not start a valid UTF-8
@@ -551,6 +551,14 @@ The reverse program reads a character from its last byte. It has a node for each
 
 ```fern
 <<character sets>>=
+// Restrict the final class after bracket operations and case folding.
+function __rx_class_set(cx: RCtx, rs: i32[], f: i32): RNode {
+  if (cx.class_domain.len() == 0) {
+    return __rx_set(rs, f);
+  }
+  return __rx_set(__rx_intersect(rs, cx.class_domain), f);
+}
+
 // The node of the set `rs`. A set of ASCII bytes, or of bytes under `(?-u)`,
 // is a mask. Another set is an automaton over the UTF-8 forms of its
 // characters.
@@ -2866,7 +2874,7 @@ function __rx_escape(cx: RCtx, i: i32, g: i32, f: i32): RParse {
     return RParse { node: RSeq([]), pos: p.len(), g: g, f: f };
   }
   if (item.cp < 0) {
-    return RParse { node: __rx_set(item.rs, f), pos: item.pos, g: g, f: f };
+    return RParse { node: __rx_class_set(cx, item.rs, f), pos: item.pos, g: g, f: f };
   }
   return RParse { node: __rx_cp_node(item.cp, f), pos: item.pos, g: g, f: f };
 }
@@ -3071,7 +3079,7 @@ function __rx_bracket(cx: RCtx, i: i32, g: i32, f: i32): RParse {
   if (item.pos < 0) {
     return RParse { node: RSeq([]), pos: cx.p.len(), g: g, f: f };
   }
-  return RParse { node: __rx_set(item.rs, f), pos: item.pos, g: g, f: f };
+  return RParse { node: __rx_class_set(cx, item.rs, f), pos: item.pos, g: g, f: f };
 }
 
 // The class from the `[` at `i` to its `]`: lists of items, with `&&`, `--`
@@ -3692,8 +3700,19 @@ pub function (prog: Regex) captures_all(text: string): Captures[] {
 }
 
 pub function compile(pattern: string): Result[Regex, CompileError] {
+  return compile_excluding_class_bytes(pattern, []);
+}
+
+// Remove the given byte values from character classes, including dot and
+// shorthand classes. In Unicode mode each value denotes its code point.
+pub function compile_excluding_class_bytes(pattern: string, excluded: u8[]): Result[Regex, CompileError] {
+  let ranges: i32[] = [];
+  for b in excluded {
+    ranges = ranges.append(b as i32).append(b as i32);
+  }
+  let domain = if (ranges.len() == 0) { ranges } else { __rx_negate(__rx_norm(ranges), RX_U) };
   let none: string[] = [];
-  let cx = RCtx { errors: cell_new(None), names: cell_new(none), p: pattern, reps: false };
+  let cx = RCtx { errors: cell_new(None), names: cell_new(none), p: pattern, reps: false, class_domain: domain };
   let r = __rx_alt(cx, 0, 0, 1, RX_U);
   if let Some(e) = cx.errors.get() {
     return Err(e);
@@ -5781,7 +5800,7 @@ function __gen_empty(): RGen {
 // A generator of the texts that `pattern` matches.
 pub function generator(pattern: string, max_repeat: i32): Result[Generator, CompileError] {
   let none: string[] = [];
-  let cx = RCtx { errors: cell_new(None), names: cell_new(none), p: pattern, reps: true };
+  let cx = RCtx { errors: cell_new(None), names: cell_new(none), p: pattern, reps: true, class_domain: [] };
   let r = __rx_alt(cx, 0, 0, 1, RX_U);
   if let Some(e) = cx.errors.get() {
     return Err(e);

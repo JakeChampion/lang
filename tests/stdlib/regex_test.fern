@@ -238,6 +238,18 @@ function class_row(pattern: string, text: string): string {
   return "0";
 }
 
+function test_class_exclusions(): test.TestOutcome {
+  for p in ["(?s:.)", "[^x]", "\\s", "(?-u:[\\r ])", "[[\\r ]&&[^x]]"] {
+    let Ok(re) = regex.compile_excluding_class_bytes(p, [13u8, 10u8]) else {
+      return test.fail(p);
+    };
+    if (re.is_match("\r") || re.is_match("\n") || !re.is_match(" ")) {
+      return test.fail(p);
+    }
+  }
+  return test.pass();
+}
+
 function test_class_escapes(): test.TestOutcome {
   let got: string = class_row("[\\]]", "]") + class_row("[\\]]", "\\") + class_row("[\\\\]", "\\")
     + " " + class_row("[a\\-z]", "-") + class_row("[a\\-z]", "b")
@@ -737,6 +749,7 @@ function main(): i32 {
   r = r.it("replace_groups numeric $1", test_replace_groups_numeric);
   r = r.it("replace_groups named ${name}", test_replace_groups_named);
   r = r.it("replace_groups $$ escape", test_replace_groups_escape);
+  r = r.it("class exclusions", test_class_exclusions);
   r = r.it("class escapes", test_class_escapes);
   r = r.it("class escape group numbering", test_class_escape_group_numbering);
   r = r.it("a generated text matches its pattern", test_generator_matches);
