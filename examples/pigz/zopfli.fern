@@ -782,36 +782,25 @@ function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat
   return (m, lengths);
 }
 
-function trace_backwards(size: i32, lengths: i32[]): i32[] {
-  let path: i32[] = [];
-  if (size == 0) {
-    return path;
+function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, own lengths: i32[]): (Matcher, Store) {
+  // Pack the chosen lengths into the tail in forward order. Each step
+  // consumes at least one input byte, so it only overwrites visited entries.
+  let first = lengths.len();
+  let index = inend - instart;
+  while (index > 0) {
+    let length = lengths[index];
+    first -= 1;
+    lengths = lengths.with(first, length);
+    index -= length;
   }
-  let index = size;
-  loop {
-    path = path.append(lengths[index]);
-    index -= lengths[index];
-    if (index == 0) {
-      break;
-    }
-  }
-  let n = path.len();
-  let out = __alloc_i32(n);
-  for i in 0..n {
-    out = out.with(i, path[n - 1 - i]);
-  }
-  return out;
-}
-
-function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, path: i32[]): (Matcher, Store) {
   let st = new_store();
   if (instart == inend) {
     return (m, st);
   }
   let h = window_hash(data, instart, inend);
   let pos = instart;
-  for length0 in path {
-    let length = length0;
+  for i in first..lengths.len() {
+    let length = lengths[i];
     h = update_hash(h, data, pos, inend);
     if (length >= MIN_MATCH) {
       let f = find_longest(m, h, data, pos, inend, length, false);
@@ -831,8 +820,7 @@ function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, path:
 
 function optimal_run(own m: Matcher, data: u8[], instart: i32, inend: i32, stat: boolean, s: Stats): (Matcher, Store) {
   let (m2, lengths) = best_lengths(m, data, instart, inend, stat, s);
-  let path = trace_backwards(inend - instart, lengths);
-  return follow_path(m2, data, instart, inend, path);
+  return follow_path(m2, data, instart, inend, lengths);
 }
 
 // ZopfliLZ77Optimal: repeated optimal parses, each with the statistics of
