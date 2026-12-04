@@ -26,6 +26,7 @@ def main():
                   "collector_sha256": Path(__file__)}
     tool_hashes = {key: digest(path) for key, path in tool_paths.items()}
     compiler_version = subprocess.check_output([str(compiler), "-version"], text=True).strip()
+    required = {"mode", "count", "checksum", "allocations", "bump_before", "bump_after", "bump_delta"}
     samples = []
     for mode in ["unique", "shared", "retained", "rows", "rows-retained", "rows-cancelled",
                  "eager", "eager-retained"]:
@@ -33,16 +34,22 @@ def main():
             for repeat in range(3):
                 result = subprocess.run([str(binary), mode, str(count)],
                                         capture_output=True, text=True, check=True)
-                fields = dict(item.split("=", 1) for item in result.stdout.split())
+                tokens = result.stdout.split()
+                fields = dict(item.split("=", 1) for item in tokens)
+                if fields.keys() != required or len(tokens) != len(required):
+                    raise SystemExit("unexpected allocator probe fields")
                 if fields.pop("mode") != mode:
                     raise SystemExit("unexpected mode")
                 fields = {key: int(value) for key, value in fields.items()}
                 if fields["count"] != count or fields["checksum"] != count * 17:
                     raise SystemExit("unexpected workload result")
+                if (fields["allocations"] <= 0 or fields["bump_before"] < 0 or fields["bump_delta"] < 0 or
+                        fields["bump_after"] - fields["bump_before"] != fields["bump_delta"]):
+                    raise SystemExit("inconsistent allocator counters")
                 leak = re.fullmatch(r"leakcheck: allocs=(\d+) frees=(\d+) live_bytes=0\n?",
                                     result.stderr)
-                if not leak or leak[1] != leak[2]:
-                    raise SystemExit("probe did not release every allocation")
+                if not leak or leak[1] != leak[2] or int(leak[1]) < fields["allocations"]:
+                    raise SystemExit("invalid process allocation census")
                 samples.append({"mode": mode, "repeat": repeat, **fields,
                                 "process_allocations": int(leak[1]), "exit_code": result.returncode})
     if fingerprints != {"fern-image/" + p: digest(root / p) for p in sources}:
