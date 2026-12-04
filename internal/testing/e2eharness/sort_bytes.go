@@ -155,8 +155,9 @@ func RunSortByteCasesAgainst(t *testing.T, bin string, runner, oracle []string, 
 			var want []byte
 			var diagnostic string
 			var code int
-			if tc.InvalidName {
-				code = 2
+			if tc.InvalidName && isWasiRunner(runner) {
+				// The WASI CLI component reports failure through a result with no numeric status.
+				code = 1
 				label := "names"
 				if tc.Input != "" {
 					label = "-"

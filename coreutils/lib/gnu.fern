@@ -8,6 +8,11 @@ import "std/errno";
 import "std/u64";
 import "./locale";
 
+// WASI filesystem imports take component-model strings, which must be UTF-8.
+pub function unsupported_path_bytes(path: string): boolean {
+  return target_os() == "wasi" && !utf8.is_valid(path);
+}
+
 pub function push_signed_decimal(h: usize, n: i64): void {
   if (n < 0 as i64) {
     buf_push_byte(h, 45);
