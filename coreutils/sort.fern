@@ -2076,10 +2076,10 @@ function check_order(c: Conf, name: string, quiet: boolean): i32 {
   return 0;
 }
 
-function read_names(file: string): string[] {
+function read_names(file: string): Result[string[], string] {
   let text = read_name_bytes(file);
   if (text.len() == 0) {
-    die("no input from " + gnu.quote(file));
+    return Err("no input from " + gnu.quote(file));
   }
   let names: string[] = [];
   let start = 0;
@@ -2092,18 +2092,18 @@ function read_names(file: string): string[] {
     n += 1;
     let name = unsafe { string_from_bytes_range_unchecked(text, start, end) };
     if (gnu.unsupported_path_bytes(name)) {
-      die(gnu.quotef(file) + ":" + n.to_string() + ": invalid UTF-8 file name");
+      return Err(gnu.quotef(file) + ":" + n.to_string() + ": invalid UTF-8 file name");
     }
     if (name.len() == 0) {
-      die(gnu.quotef(file) + ":" + n.to_string() + ": invalid zero-length file name");
+      return Err(gnu.quotef(file) + ":" + n.to_string() + ": invalid zero-length file name");
     }
     if (name == "-") {
-      die("when reading file names from standard input, no file name of '-' allowed");
+      return Err("when reading file names from standard input, no file name of '-' allowed");
     }
     names = names.append(name);
     start = end + 1;
   }
-  return names;
+  return Ok(names);
 }
 
 function declare_options(): gnu.Opt[] {
@@ -2495,7 +2495,15 @@ function run(a0: Args): i32 {
       gnu.error("extra operand " + gnu.quote(files[0]) + "\nfile operands cannot be combined with --files0-from");
       gnu.try_help(sort_failure());
     }
-    files = read_names(a.files0);
+    match (read_names(a.files0)) {
+      Ok(names) => {
+        files = names;
+      },
+      Err(msg) => {
+        gnu.error(msg);
+        return sort_failure();
+      }
+    }
   }
 
   let keys: Key[] = [];

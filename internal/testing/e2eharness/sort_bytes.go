@@ -68,7 +68,7 @@ func SortByteCases() []SortByteCase {
 	return cases
 }
 
-func RunSortByteCases(t *testing.T, bin string, runner []string, census func(*testing.T, string)) {
+func RunSelfHostSortByteCases(t *testing.T, bin string, runner []string, census func(*testing.T, string)) {
 	t.Helper()
 	name := "sort"
 	if runtime.GOOS == "darwin" {
@@ -101,10 +101,17 @@ func RunSortByteCases(t *testing.T, bin string, runner []string, census func(*te
 		t.Skip("requires GNU coreutils 9.4 or newer")
 	}
 	t.Logf("reference: %s", first)
-	RunSortByteCasesAgainst(t, bin, runner, []string{oracle}, census)
+	// The self-host suite executes Preview 1 modules, which preserve exit status 2.
+	runSortByteCasesAgainst(t, bin, runner, []string{oracle}, 2, census)
 }
 
 func RunSortByteCasesAgainst(t *testing.T, bin string, runner, oracle []string, census func(*testing.T, string)) {
+	t.Helper()
+	// The packaged WASI CLI component maps an unsuccessful result to status 1.
+	runSortByteCasesAgainst(t, bin, runner, oracle, 1, census)
+}
+
+func runSortByteCasesAgainst(t *testing.T, bin string, runner, oracle []string, wasiFailure int, census func(*testing.T, string)) {
 	t.Helper()
 	if len(oracle) == 0 {
 		t.Fatal("missing GNU sort reference command")
@@ -156,8 +163,7 @@ func RunSortByteCasesAgainst(t *testing.T, bin string, runner, oracle []string, 
 			var diagnostic string
 			var code int
 			if tc.InvalidName && isWasiRunner(runner) {
-				// The WASI CLI component reports failure through a result with no numeric status.
-				code = 1
+				code = wasiFailure
 				label := "names"
 				if tc.Input != "" {
 					label = "-"
