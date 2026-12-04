@@ -11,7 +11,7 @@ import "./lib/locale";
 
 // Like glibc's printf, a failed write is not answered where it happens: `o`
 // keeps it, stream_failed reads it, and close_stdout reports it.
-struct Pf { o: io_buffered.BufWriter, status: i32, werr: boolean, posix: boolean, utf8_locale: Option[boolean], decimal_point: string, ldbl: ld.Format }
+struct Pf { o: io_buffered.BufWriter, status: i32, werr: boolean, posix: boolean, utf8_locale: Option[boolean], numeric: locale.Numeric, ldbl: ld.Format }
 
 function load_ctype(own p: Pf): Pf {
   if (p.utf8_locale.is_none()) {
@@ -423,12 +423,12 @@ function arg_float(own p: Pf, s: string): (Pf, ld.LD) {
     let v = q.ldbl.from_i64(cc as i64);
     return (warn_char_rest(q, s, end), v);
   }
-  let number = if (q.decimal_point != ".") { s.replace(q.decimal_point, ".") } else { s };
+  let number = if (q.numeric.point != ".") { s.replace(q.numeric.point, ".") } else { s };
   let r = q.ldbl.strtold(number);
   return (verify_numeric(q, s, r.erange, r.end, number.len()), r.v);
 }
 
-struct Spec { minus: boolean, plus: boolean, space: boolean, hash: boolean, zero: boolean, no_digits: boolean, width: i64, prec: i64, conv: i32 }
+struct Spec { minus: boolean, plus: boolean, space: boolean, hash: boolean, zero: boolean, grouped: boolean, no_digits: boolean, width: i64, prec: i64, conv: i32 }
 
 function none(): i64 {
   return 0 as i64 - 1 as i64;
@@ -636,6 +636,9 @@ function fmt_int(own p: Pf, spec: Spec, bits: u64): Pf {
   if (conv == 111 && spec.hash && zeros == 0 as i64 && !digits.starts_with("0")) {
     digits = "0" + digits;
   }
+  if (spec.grouped) {
+    digits = locale.grouped(digits, p.numeric).0;
+  }
   return pad(p, spec, Field { prefix: prefix, head: "", zeros: zeros, tail: digits }, spec.prec < 0 as i64);
 }
 
@@ -676,8 +679,9 @@ function emit_body(own p: Pf, spec: Spec, prefix: string, b: ld.Body): Pf {
   if (b.refused) {
     return Pf { ...p, werr: true };
   }
-  let head = if (p.decimal_point == ".") { b.head } else { b.head.replace(".", p.decimal_point) };
-  return pad(p, spec, Field { prefix: prefix, head: head, zeros: b.zeros, tail: b.tail }, true, head.len() - b.head.len());
+  let head = if (p.numeric.point == ".") { b.head } else { b.head.replace(".", p.numeric.point) };
+  let (shown, groups) = if (spec.grouped) { locale.grouped(head, p.numeric) } else { (head, 0) };
+  return pad(p, spec, Field { prefix: prefix, head: shown, zeros: b.zeros, tail: b.tail }, true, shown.len() - b.head.len() - groups);
 }
 
 function fmt_hex_float(own p: Pf, spec: Spec, v: ld.LD, prefix: string, upper: boolean): Pf {
@@ -860,7 +864,7 @@ function directive(own p: Pf, s: string, i: i32, a: Args): (Pf, i32, Args, boole
     }
     return (emit(q, gnu.quote_shell_escape(arg_text(args))), j + 1, args, false);
   }
-  let spec = Spec { minus: false, plus: false, space: false, hash: false, zero: false, no_digits: false, width: none(), prec: none(), conv: 0 };
+  let spec = Spec { minus: false, plus: false, space: false, hash: false, zero: false, grouped: false, no_digits: false, width: none(), prec: none(), conv: 0 };
   let grouped = false;
   let alt_digits = false;
   while (j < n && flag_byte(s[j] as i32)) {
@@ -937,7 +941,7 @@ function directive(own p: Pf, s: string, i: i32, a: Args): (Pf, i32, Args, boole
   if ((grouped || alt_digits) && !float_fg && conv != 100 && conv != 105 && conv != 117) {
     bad_spec(q, s, i, j);
   }
-  spec = Spec { ...spec, no_digits: alt_digits && float_fg };
+  spec = Spec { ...spec, grouped: grouped, no_digits: alt_digits && float_fg };
   let c3: (i32, Args) = cursor(3, s, j, args);
   args = c3.1;
   let arg = arg_text(args);
@@ -957,10 +961,11 @@ function directive(own p: Pf, s: string, i: i32, a: Args): (Pf, i32, Args, boole
     return (pad_range(q, spec, arg, 0, hi), j + 1, args, false);
   }
   let lc = lower(conv);
-  if (lc == 102 || lc == 101 || lc == 103 || lc == 97) {
-    if (q.decimal_point == "") {
-      q = Pf { ...q, decimal_point: locale.decimal_point() };
-    }
+  let floating = lc == 102 || lc == 101 || lc == 103 || lc == 97;
+  if ((floating || grouped) && q.numeric.point == "") {
+    q = Pf { ...q, numeric: locale.numeric(true) };
+  }
+  if (floating) {
     if (!given) {
       let zero = q.ldbl.from_i64(0 as i64);
       return (fmt_float(q, spec, zero), j + 1, args, false);
@@ -1030,7 +1035,7 @@ pub function main(): i32 {
     },
     None => {}
   }
-  let p = Pf { o: gnu.out_new(), status: 0, werr: false, posix: posix, utf8_locale: None, decimal_point: "", ldbl: ld.format() };
+  let p = Pf { o: gnu.out_new(), status: 0, werr: false, posix: posix, utf8_locale: None, numeric: locale.Numeric { point: "", separator: "", groups: "" }, ldbl: ld.format() };
   let base = first + 1;
   let stopped = false;
   while (true) {
