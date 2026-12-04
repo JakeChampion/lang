@@ -493,11 +493,19 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioE
     return Err(pcm.Header);
   }
   let end = samples as i32 - padding;
-  let output = spectral.zeros(end - skip);
   let d = decoder();
   if (free_bytes > 0) {
     d = Decoder { ...d, free_bytes: free_bytes };
   }
+  if (frames == 1u64 && skip == 0 && padding == 0) {
+    let (_, result) = d.decode_frame(coded, track.data_offset, limits);
+    let frame = result?;
+    if (frame.needs_history) {
+      return Err(pcm.Header);
+    }
+    return Ok(Decoded { sample_rate: frame.sample_rate, channels: frame.channels, samples: frame.samples });
+  }
+  let output = spectral.zeros(end - skip);
   let scratch = spectral.zeros(frame_samples);
   let absolute = 0;
   at = track.data_offset;
