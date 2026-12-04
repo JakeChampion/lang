@@ -1607,11 +1607,7 @@ function xstrtol_message(status: i32, option: string, arg: string): string {
 
 function parse_sort_size(s: string): i32 {
   let i = 0;
-  while (i < s.len()) {
-    let c = s[i] as i32;
-    if (c != 32 && (c < 9 || c > 13)) {
-      break;
-    }
+  while (i < s.len() && gnu.is_blank(s[i] as i32)) {
     i += 1;
   }
   if (i < s.len() && s[i] as i32 == 45) {
