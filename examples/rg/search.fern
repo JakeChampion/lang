@@ -86,6 +86,8 @@ pub struct Printer {
   // -U, and a match can hold the line terminator: the search is of the whole
   // text, and a match can cover more than one line.
   multiline: boolean,
+  // A multiline pattern that can match CR but cannot cross LF uses the fast line search.
+  select_with_cr: boolean,
   // The level of the logs of --debug and --trace.
   log: i32,
   // The escapes of the colors of the file names, the line numbers, the
@@ -149,7 +151,7 @@ pub function printer(o: flags.Options, tty: boolean, term_color: boolean, one_fi
     include_zero: o.has(flags.INCLUDE_ZERO), column: false, byte_offset: false, vimgrep: false, replace: o.replace,
     trim: o.has(flags.TRIM), max_columns: o.max_columns, preview: o.has(flags.PREVIEW), passthru: o.has(flags.PASSTHRU),
     stop_on_nonmatch: o.has(flags.STOP_ON_NONMATCH), term: if (o.eol == "\x00") { 0 } else { 10 }, eol: o.eol,
-    json: o.has(flags.JSON), counts: o.has(flags.JSON) || o.has(flags.STATS), multiline: o.has(flags.MULTILINE), log: o.log,
+    json: o.has(flags.JSON), counts: o.has(flags.JSON) || o.has(flags.STATS), multiline: o.has(flags.MULTILINE), select_with_cr: false, log: o.log,
     path_color: o.colors.path.escape(), line_color: o.colors.line.escape(), column_color: o.colors.column.escape(),
     match_color: o.colors.matched.escape(), match_colored: false, hyperlink: o.hyperlink, link: "",
     field_match: o.field_match, field_context: o.field_context,
@@ -710,13 +712,14 @@ function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, star
   let last = -1;
   let shift = 0;
   while (true) {
-    let Some(m) = next_hit(p, re, line, at, last) else {
-      return;
+    let hit = next_hit(p, re, line, at, last);
+    let printable = match (hit) {
+      Some(m) => start + m.start < s.text.len(),
+      None => false,
     };
-    if (start + m.start == s.text.len()) {
-      if (last < 0) {
-        // The search selected this record, but there is no printable match.
-        // ripgrep falls back to printing the record without a match column.
+    if (!printable) {
+      if (last < 0 && (p.select_with_cr || hit.is_some())) {
+        // The search selected the record, but its only match is outside the printed body.
         let before = buf_len(h);
         push_prefix(p, h, name, ln, -1, start, sep);
         let body = buf_len(h);
@@ -727,6 +730,7 @@ function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, star
       }
       return;
     }
+    let Some(m) = hit else { return; };
     let col = m.start + shift + 1;
     let before = buf_len(h);
     push_prefix(p, h, name, ln, col, start + m.start + shift, sep);
@@ -967,7 +971,7 @@ function roll_start(text: string, start: i32, last: i32, keep: i32, p: Printer, 
   let end = last;
   while (end > floor) {
     let from = previous_line(text, end, p.term);
-    if (re.is_match(slice_unchecked(text, from, body_end(match_crlf(p, re), text, from, end - 1))) != p.invert) {
+    if (re.is_match(slice_unchecked(text, from, body_end(match_crlf(p, re) && !p.select_with_cr, text, from, end - 1))) != p.invert) {
       let visited = end;
       for _ in 0..p.after {
         if (visited == last) {
@@ -1141,7 +1145,7 @@ function count(p: Printer, re: matcher.Matcher, s: Scan, stop_first: boolean, sr
     }
     let end = line_end(text, c.start, s.end, s.term);
     let stop = body_end(crlf, text, c.start, end);
-    let (yes, next) = selected(re, text, c, stop, s.term, p.invert);
+    let (yes, next) = selected(re, text, c, if (p.select_with_cr) { end } else { stop }, s.term, p.invert);
     if (re.failed()) {
       break;
     }
@@ -1449,7 +1453,7 @@ function search_lines(p: Printer, re: matcher.Matcher, s: Scan, name: string, h:
   let c = begin();
   let upto = s.text.len();
   let last_match_end = 0;
-  let crlf = match_crlf(p, re);
+  let crlf = match_crlf(p, re) && !p.select_with_cr;
   while (c.start < s.end && !g.stopped) {
     if (skips(p, g.count, g.after_left)) {
       c = jump(re, s.text, c, s.end, s.term, numbered(p));
@@ -2162,7 +2166,7 @@ function inverted_stop(p: Printer, re: matcher.Matcher, s: Scan, upto: i32): i32
   let saw_selected = false;
   while (c.start < s.end) {
     let end = line_end(s.text, c.start, s.end, s.term);
-    let (yes, next) = selected(re, s.text, c, body_end(match_crlf(p, re), s.text, c.start, end), s.term, true);
+    let (yes, next) = selected(re, s.text, c, body_end(match_crlf(p, re) && !p.select_with_cr, s.text, c.start, end), s.term, true);
     if (yes) {
       saw_selected = true;
     } else if (saw_selected) {
@@ -2195,7 +2199,9 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
 
 pub function search_with_blocks(p0: Printer, re: matcher.Matcher, text: string, name: string, src: Source, h: usize, written: boolean, raw_input: boolean, block: Option[Cell[BlockWrites]]): Outcome {
   let t0 = clock.monotonic_nanos();
-  let p = if (p0.multiline) { Printer { ...p0, multiline: re.needs_multiline(p0.term as u8) } } else { p0 };
+  let whole = p0.multiline && re.needs_multiline(p0.term as u8);
+  let select_with_cr = p0.multiline && !whole && !p0.passthru && p0.eol == "\r\n" && re.rx.can_match_byte(13u8);
+  let p = Printer { ...p0, multiline: whole, select_with_cr: select_with_cr };
   let before = buf_len(h);
   let keep = if (p.after > p.before) { p.after } else { p.before };
   // Replaying a buffered boundary must not report a PCRE error from
