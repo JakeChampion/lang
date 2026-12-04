@@ -2186,6 +2186,7 @@ function global_letter(a: Args, letter: string, blanktype: i32): Args {
 pub function main(): i32 {
   let argv = args();
   let a = args_new();
+  let compress_program: Option[string] = None;
   let g = gnu.getopt_new(argv, declare_options(), "sort", help_text(), sort_failure()).return_in_order();
   let posixly = false;
   match (env("POSIXLY_CORRECT")) {
@@ -2217,6 +2218,20 @@ pub function main(): i32 {
           let taken: (Args, gnu.Getopt) = operand(a, g, m.value, obsolete_usage, posixly);
           a = taken.0;
           g = taken.1;
+        } else if (m.id == o_compress()) {
+          if let Some(previous) = compress_program {
+            if (previous != m.value) {
+              gnu.error("multiple compress programs specified");
+              return sort_failure();
+            }
+          }
+          compress_program = Some(m.value);
+        } else if (m.id == o_randsource()) {
+          if (a.have_rand && a.randsource != m.value) {
+            gnu.error("multiple random sources specified");
+            return sort_failure();
+          }
+          a = Args { ...a, randsource: m.value, have_rand: true };
         } else if (m.id == o_buffer()) {
           let status = parse_sort_size(m.value);
           if (status != 0) {
@@ -2389,9 +2404,6 @@ function option(a0: Args, m: gnu.OptMatch): Args {
   }
   if (m.id == o_files0()) {
     return Args { ...a, files0: m.value, have_files0: true };
-  }
-  if (m.id == o_randsource()) {
-    return Args { ...a, randsource: m.value, have_rand: true };
   }
   if (m.id == o_parallel()) {
     return parallel(a, m.value);
