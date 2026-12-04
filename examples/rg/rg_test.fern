@@ -569,6 +569,9 @@ function test_multiline(): test.TestOutcome {
 function test_line_terminators(): test.TestOutcome {
   let raw = unsafe { string_from_bytes_unchecked([255u8, 9u8, 120u8]) };
   let got = [
+    run(["AB[\\rX](?Rm:$)", "a"], "AB\r\n"),
+    run(["AB[\\rX](?Rm:$)", "a"], "ABX\r\n"),
+    run(["e[\\re](?Rm:$)", "a"], "e\r\n"),
     run(["-w", "[\\rABC](?Rm:$)", "a"], "\r\n"),
     run(["-w", "[\\rAB](?Rm:$)", "a"], "\r\n"),
     run(["-w", "[\\re](?Rm:^)", "a"], "\r\n"),
@@ -610,6 +613,7 @@ function test_line_terminators(): test.TestOutcome {
     run(["-r", "!", "x", "a"], raw),
   ];
   return test.assert_eq_array(got, [
+    "1", "ABX\r\n0", "e\r\n0",
     "1", "\r\n0", "1",
     "1", "X\r\n0", "\r\n0", "1",
     "1", "x\r\r\n0", "\r\n0", "1",
