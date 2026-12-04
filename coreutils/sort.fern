@@ -2631,12 +2631,12 @@ function run(a0: Args): i32 {
   return 0;
 }
 
-struct Feeds { rs: Reader[], names: string[], eof: boolean[], fresh: u8[] }
+struct Feeds { failed: boolean, rs: Reader[], names: string[], eof: boolean[], fresh: u8[] }
 
 function merge_files(c: Conf, a: Args, files: string[]): i32 {
   let n = files.len();
   let term = c.term;
-  let m = Feeds { rs: [], names: files, eof: [], fresh: [] };
+  let m = Feeds { failed: false, rs: [], names: files, eof: [], fresh: [] };
   let bufs: u8[][] = [];
   let at: i32[] = [];
   let cur: i64[] = [];
@@ -2688,6 +2688,9 @@ function merge_feeds(c: Conf, unique: boolean, own m: Feeds, own bufs: u8[][], o
     let end = __memchr_bytes(bufs[f], term, from);
     if (end < 0) {
       m = refill(m, f, bufs[f], from, term);
+      if (m.failed) {
+        break;
+      }
       bufs = bufs.with(f, m.fresh);
       from = 0;
       end = __memchr_bytes(bufs[f], term, 0);
@@ -2733,9 +2736,17 @@ function merge_feeds(c: Conf, unique: boolean, own m: Feeds, own bufs: u8[][], o
       }
     }
   }
+  let failed = m.failed;
   close_feeds(m);
-  out_finish(out);
-  return 0;
+  if (failed) {
+    if (!out.to_stdout) {
+      out.w.into_writer().close();
+    }
+    return sort_failure();
+  } else {
+    out_finish(out);
+    return 0;
+  }
 }
 
 function close_feeds(own m: Feeds): void {
@@ -2812,7 +2823,9 @@ function refill(own m: Feeds, f: i32, buf: u8[], from: i32, term: i32): Feeds {
         }
       },
       Err(e) => {
-        die_file("read failed", m.names[f], e);
+        buf_free(h);
+        gnu.error("read failed: " + gnu.quotef(m.names[f]) + ": " + gnu.io_error_text(e));
+        return Feeds { ...m, failed: true, fresh: [] };
       }
     }
   }
