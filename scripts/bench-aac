@@ -17,6 +17,8 @@ import subprocess
 import sys
 import tempfile
 
+from bench_cpu import cpu_model
+
 ROOT = Path(__file__).resolve().parents[1]
 CASES = [
     ("silence", 2),
@@ -103,14 +105,13 @@ def main():
         stdlib = args.stdlib.resolve()
         subprocess.run([str(compiler), "-stdlib", str(stdlib), "-O", "-target", target,
                         "-o", str(fern), str(ROOT / "bench/audio/aac_decode.fern")], check=True)
-        sources = [ROOT / "scripts/bench-aac", ROOT / "scripts/audio-reference/aac_bench.c", ROOT / "bench/audio/aac_decode.fern", ROOT / "bench/audio/latency.fern"]
+        sources = [ROOT / "scripts/bench-aac", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/audio-reference/aac_bench.c", ROOT / "bench/audio/aac_decode.fern", ROOT / "bench/audio/latency.fern"]
         sources += sorted((stdlib / "std/audio/aac").glob("*.fern.md")) + [stdlib / "std/audio/aac.fern.md"]
         result = {
             "schema": 1,
             "target": target,
             "platform": platform.platform(),
-            "cpu_model": next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
-                               if line.startswith("model name")), ""),
+            "cpu_model": cpu_model(Path("/proc/cpuinfo").read_text(), cpu),
             "cpu": cpu,
             "rounds": args.rounds,
             "trials": args.trials,
