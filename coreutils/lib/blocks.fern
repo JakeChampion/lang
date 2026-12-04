@@ -270,28 +270,35 @@ pub function unit_text(divisor: u64, base: u64, with_b: boolean): string {
   return out;
 }
 
-pub struct Radix { text: string, extra_bytes: i32 }
+pub struct SizeLocale { numeric: locale.Numeric, widths: locale.Widths }
 
-pub function plain_radix(): Radix {
-  return Radix { text: ".", extra_bytes: 0 };
+pub function plain_size_locale(): SizeLocale {
+  return SizeLocale { numeric: locale.plain_numeric(), widths: locale.no_widths() };
 }
 
-pub function local_radix(): Radix {
-  let text = locale.decimal_point();
-  let extra = 0;
-  if (text.len() > 1 && locale.utf8()) {
-    if let Some((cp, n)) = utf8.decode_at(text, 0) {
-      if (n == text.len()) {
-        extra = n - locale.width(locale.widths(), cp, n);
+pub function size_locale(grouping: boolean = false): SizeLocale {
+  let numeric = locale.numeric(grouping);
+  let wide = (numeric.point.len() > 1 || numeric.separator.len() > 1) && locale.wide();
+  return SizeLocale { numeric: numeric, widths: if (wide) { locale.widths() } else { locale.no_widths() } };
+}
+
+pub function size_columns(l: SizeLocale, s: string): i32 {
+  let columns = s.len();
+  if (locale.widths_loaded(l.widths)) {
+    let i = 0;
+    while (i < s.len()) {
+      if (s[i] < 128u8) {
+        i += 1;
+      } else {
+        let Some((cp, n)) = utf8.decode_at(s, i) else {
+          return s.len();
+        };
+        columns -= n - locale.width(l.widths, cp, n);
+        i += n;
       }
     }
   }
-  return Radix { text: text, extra_bytes: extra };
-}
-
-// A formatted size or column heading contains at most one decimal point.
-pub function size_columns(r: Radix, s: string): i32 {
-  return if (r.extra_bytes != 0 && s.contains(r.text)) { s.len() - r.extra_bytes } else { s.len() };
+  return columns;
 }
 
 pub function human(n: u64, base: u64, point_zero: boolean, radix: string = "."): string {
