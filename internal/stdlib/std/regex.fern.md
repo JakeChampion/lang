@@ -1259,12 +1259,16 @@ enum RWordSide { WordChar, NonwordChar, InvalidChar }
 // Whether the assertion of kind `k` holds at `ti` of `t`.
 function __rx_assert_ok(prog: Regex, k: i32, t: string, ti: i32): boolean {
   if (k >= RX_A_UWORD && k < RX_A_LINE) {
+    // Half boundaries inspect only the character on their own side.
+    if (k == RX_A_UWORD + 4) {
+      return __rx_uword_before(prog.uword, t, ti) == NonwordChar;
+    }
+    if (k == RX_A_UWORD + 5) {
+      return __rx_uword_after(prog.uword, t, ti) == NonwordChar;
+    }
     let before = __rx_uword_before(prog.uword, t, ti);
     let after = __rx_uword_after(prog.uword, t, ti);
-    // A negated or half boundary needs a decoded character on the side it negates.
-    if (k == RX_A_UWORD + 1 && (before == InvalidChar || after == InvalidChar)
-      || k == RX_A_UWORD + 4 && before == InvalidChar
-      || k == RX_A_UWORD + 5 && after == InvalidChar) {
+    if (k == RX_A_UWORD + 1 && (before == InvalidChar || after == InvalidChar)) {
       return false;
     }
     return __rx_word_assert(k - 6, before == WordChar, after == WordChar);
