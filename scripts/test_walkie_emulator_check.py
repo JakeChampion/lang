@@ -102,6 +102,21 @@ class FreezerCleanupTest(unittest.TestCase):
 
 
 class AdbTest(unittest.TestCase):
+    def test_screen_size_uses_the_active_dimensions(self):
+        for output, expected in [
+            ("Physical size: 1080x1920", (1080, 1920)),
+            ("Override size: 640x960\nPhysical size: 1080x1920\nextra info", (640, 960)),
+        ]:
+            with self.subTest(output=output), mock.patch.object(walkie, "adb", return_value=output):
+                self.assertEqual(walkie.screen_size(), expected)
+
+    def test_unusable_screen_size_is_a_device_check_failure(self):
+        for output in ["", "display unavailable", "Physical size: 0x1920",
+                       "Physical size: 1080x1920\nOverride size: unknown"]:
+            with self.subTest(output=output), mock.patch.object(walkie, "adb", return_value=output):
+                with self.assertRaises(walkie.Failure):
+                    walkie.screen_size()
+
     def test_refocus_uses_a_launcher_intent_that_reuses_the_top_activity(self):
         with mock.patch.object(walkie, "adb") as adb, mock.patch.object(walkie.time, "sleep"):
             walkie.to_front(walkie.FIRST)
