@@ -59,12 +59,11 @@ function nearest(index: i32, factor: i32, maximum: i32, length: i32): i32 {
   return if (at >= length) { length - 1 } else { at };
 }
 
-function interpolate(source: planes.SamplePlane, x: Axis, y: Axis): u8 {
-  let stride = source.layout.stride;
-  let a = source.data[y.first * stride + x.first] as i64;
-  let b = source.data[y.first * stride + x.second] as i64;
-  let c = source.data[y.second * stride + x.first] as i64;
-  let d = source.data[y.second * stride + x.second] as i64;
+function interpolate(data: u8[], top: i32, bottom: i32, x: Axis, y: Axis): u8 {
+  let a = data[top + x.first] as i64;
+  let b = data[top + x.second] as i64;
+  let c = data[bottom + x.first] as i64;
+  let d = data[bottom + x.second] as i64;
   let total = (a * (x.scale - x.weight) + b * x.weight) * (y.scale - y.weight)
     + (c * (x.scale - x.weight) + d * x.weight) * y.weight;
   let scale = x.scale * y.scale;
@@ -126,9 +125,23 @@ pub function reconstruct_row(source: planes.SamplePlane, grid: FrameGrid, row: i
           }
         },
         Filter.Bilinear => {
+          if (vertical.weight == 0i64) {
+            let start = vertical.first * p.stride;
+            while (x < end) {
+              let h = axis(x, p.horizontal, grid.max_horizontal, p.width);
+              let a = source.data[start + h.first] as i64;
+              let b = source.data[start + h.second] as i64;
+              let total = a * (h.scale - h.weight) + b * h.weight;
+              output = output.with(x, ((total + h.scale / 2i64) / h.scale) as u8);
+              x += 1;
+            }
+            continue;
+          }
+          let top = vertical.first * p.stride;
+          let bottom = vertical.second * p.stride;
           while (x < end) {
             let horizontal = axis(x, p.horizontal, grid.max_horizontal, p.width);
-            output = output.with(x, interpolate(source, horizontal, vertical));
+            output = output.with(x, interpolate(source.data, top, bottom, horizontal, vertical));
             x += 1;
           }
         }
