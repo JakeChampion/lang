@@ -461,6 +461,29 @@ function ctype_codeset(f: CategoryFile): string {
   return if (parts.has_codeset && normalize(parts.codeset) != normalize(code)) { "" } else { code };
 }
 
+// glibc LC_CTYPE items 41 through 50 hold the multibyte output digits.
+pub function output_digits(): string[] {
+  let digits: string[] = [];
+  let name = category_name("LC_CTYPE");
+  if (target_os() != "linux" || name == "C" || name == "POSIX" || !plain_name(name) || !load_glibc(false, true)) {
+    return digits;
+  }
+  let Some(f) = glibc_category_file("LC_CTYPE", 0) else {
+    return digits;
+  };
+  if (ctype_codeset(f) == "") {
+    return digits;
+  }
+  for i in 0..10 {
+    let digit = category_string(f.path, f.base, f.length, 0x20090720i64, 41 + i);
+    if (digit == "") {
+      return [];
+    }
+    digits = digits.append(digit);
+  }
+  return digits;
+}
+
 pub struct Numeric { point: string, separator: string, groups: string }
 
 pub function plain_numeric(): Numeric {

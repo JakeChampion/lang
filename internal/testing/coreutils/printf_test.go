@@ -324,6 +324,8 @@ func printfCases(t *testing.T) []invocation {
 		{name: "grouping flag before percent", args: []string{`%'%|`}},
 		{name: "grouping flag at the end", args: []string{`%'`}},
 		{name: "grouping flag refused after text", args: []string{`ab%'d-%'s\n`, "1", "x"}},
+		{name: "Tamil output digits with integer and float padding", darwinLibcDefect: appleNoIFlag, args: []string{"%I20.8d|%I020u|%I012.1f|%I.2G", "123", "42", "1234", "999"}, env: []string{"LC_ALL=", "LC_CTYPE=ta_IN", "LANG=C"}},
+		{name: "UTF-8 output digits with French radix", darwinLibcDefect: appleNoIFlag, args: []string{"%I.2f|%I012.3g", "12", "12345"}, env: []string{"LC_ALL=", "LC_CTYPE=C.UTF-8", "LC_NUMERIC=fr_FR.UTF-8", "LANG=C"}},
 		{name: "digits flag on integers", darwinLibcDefect: appleNoIFlag, args: []string{`%Id|%Ii|%Iu|%I5d|%I-5d|%I05d|%I+d|%I.4d\n`, "12", "-12", "12", "12", "12", "12", "12", "12"}},
 		{name: "digits flag with the grouping flag", darwinLibcDefect: appleNoIFlag, args: []string{`%'Id|%I'd\n`, "1234567", "1234567"}},
 		{name: "digits flag on f", darwinLibcDefect: appleNoIFlag, args: []string{`%If|%I12f|%I-12f|%I012f|%I+f|%I.0f|%I#.0f|\n`, "1234.5", "12", "12", "12", "12", "12", "12"}},
