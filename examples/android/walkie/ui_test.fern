@@ -168,6 +168,16 @@ function test_dot_font(): test.TestOutcome {
   return test.assert_eq(rows + " " + lower.to_string() + " " + matrix.lit(35u8, 2, 3).to_string() + " " + matrix.width("AB", 3).to_string(), ".###./#...#/#...#/#...#/#####/#...#/#...#/ true false 33");
 }
 
+function test_direct_search_status(): test.TestOutcome {
+  let got = [
+    ui.direct_search_status(true, false, 0),
+    ui.direct_search_status(false, false, 0),
+    ui.direct_search_status(false, false, 1),
+    ui.direct_search_status(false, true, 0),
+  ];
+  return test.assert_eq(got.join("|"), "Wi-Fi Direct is off|no nearby phones yet|tap the other phone to invite it|looking for the other phone in the group");
+}
+
 function test_invitation_notice(): test.TestOutcome {
   if (ui.invitation_notice("Radio", false) != "could not invite Radio: tap to try again") {
     return test.fail("a failed request must offer a retry");
@@ -190,6 +200,7 @@ function main(): i32 {
   r = r.it("talking and listening fill the button", test_talking_fills_the_button);
   r = r.it("the code has two pills", test_compare_has_two_pills);
   r = r.it("the search shows peers and rooms", test_search_shows_peers_and_rooms);
+  r = r.it("the Direct status reflects discovery and available peers", test_direct_search_status);
   r = r.it("the invitation notice reflects the connect result", test_invitation_notice);
   r = r.it("the keypad draws its keys", test_keypad);
   r = r.it("the search has the mode button", test_search_has_the_mode_button);
