@@ -820,8 +820,12 @@ function save_host(own s: App, name: string): App {
   save_server(s.dir, name);
   keyboard.hide(s.ctx);
   log.info("walkie: server " + name);
+  let old_server = server_of(s);
   let quiet: node.Node = node.noticed(s.node, "");
   let t: App = App { ...s, server: name, host_edit: None, node: quiet, drawn: "" };
+  if (old_server != server_of(t)) {
+    t = cancel_request(t);
+  }
   if (modes.available(t.mode, server_of(t))) {
     return t;
   }
@@ -890,6 +894,14 @@ function enter_room(own s: App, line: string, code: string): App {
   };
   let q: internet.Request = internet.request(host, rooms.PORT, line, code, roots, now_ms());
   return App { ...s, asking: Some(q), node: node.noticed(s.node, "asking the server " + host), drawn: "" };
+}
+
+// A request from the previous search or server must not join a room later.
+function cancel_request(own s: App): App {
+  if let Some(q) = s.asking {
+    internet.cancel(q);
+  }
+  return App { ...s, asking: None };
 }
 
 // One step of the request for a room, which waits for nothing.
@@ -989,6 +1001,7 @@ function talk_label(s: App, now: i64): string {
 }
 
 function restart(own s: App): App {
+  s = cancel_request(s);
   node.close(s.node);
   return App { ...s, node: fresh_node("", s.id_seed, s.pins, s.group_role), pressed: false, drawn: "", room: None, entering: None };
 }
