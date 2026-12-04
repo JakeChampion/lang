@@ -239,7 +239,9 @@ function class_row(pattern: string, text: string): string {
 }
 
 function test_class_exclusions(): test.TestOutcome {
-  let Ok(pair) = regex.compile("\\r|\\n") else { return test.fail("CRLF alternation"); };
+  let Ok(pair) = regex.compile("\\r|\\n") else {
+    return test.fail("CRLF alternation");
+  };
   if (!pair.has_byte_pair_class(10u8, 13u8) || pair.has_byte_pair_class(10u8, 32u8)) {
     return test.fail("CRLF class members");
   }
