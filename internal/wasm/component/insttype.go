@@ -181,6 +181,21 @@ func fsStat(b *instTypeBuilder, v *fsVocab, atPath, self bool) {
 	}
 }
 
+func fsMetadataHash(b *instTypeBuilder, v fsVocab, atPath, self bool) {
+	hash := b.defExport(InnerTypeRecord([]RecordField{
+		{Name: "lower", Valtype: CValtypeU64},
+		{Name: "upper", Valtype: CValtypeU64},
+	}), "metadata-hash-value")
+	result := b.def(InnerTypeResultOkErr(hash, v.errC))
+	if atPath {
+		b.funcExport(tcpMethodFuncDecl("metadata-hash-at", []string{"self", "path-flags", "path"},
+			[]byte{byte(v.bDesc), byte(v.pathFlags), CValtypeString}, byte(result)), "[method]descriptor.metadata-hash-at")
+	}
+	if self {
+		b.funcExport(tcpMethodFuncDecl("metadata-hash", []string{"self"}, []byte{byte(v.bDesc)}, byte(result)), "[method]descriptor.metadata-hash")
+	}
+}
+
 func fsReadDir(b *instTypeBuilder, v fsVocab) {
 	stream := b.sub("directory-entry-stream")
 	entry := b.defExport(InnerTypeRecord([]RecordField{

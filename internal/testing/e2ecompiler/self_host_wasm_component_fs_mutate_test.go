@@ -95,26 +95,36 @@ func TestSelfHostWasmComponentStatOnly(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
 	comp, printed := buildFsMutateComponent(t, cli, dir, `function main(): i32 {
+    let inode = 0i64;
     match (stat("s.txt")) {
         Err(e) => { return 1; },
         Ok(fs) => {
             if (!fs.is_file) { return 1; }
             if (fs.is_dir) { return 1; }
             if (fs.size != 5) { return 1; }
+            inode = fs.ino;
         }
     }
     match (stat("sub")) {
         Err(e) => { return 1; },
         Ok(fs) => { if (fs.is_file) { return 1; } if (!fs.is_dir) { return 1; } }
     }
+    match (stat("hardlink")) { Ok(fs) => { if (fs.ino != inode) { return 1; } }, Err(_) => { return 1; } }
+    match (stat("other")) { Ok(fs) => { if (fs.ino == inode) { return 1; } }, Err(_) => { return 1; } }
     match (stat("nope")) { Ok(fs) => { return 1; }, Err(e) => {} }
     return 0;
 }`)
 	checkDeclares(t, printed,
-		[]string{"[method]descriptor.stat-at", `"descriptor-stat"`, `(record (field "seconds" u64) (field "nanoseconds" u32))`},
+		[]string{"[method]descriptor.stat-at", "[method]descriptor.metadata-hash-at", `"descriptor-stat"`, `(record (field "seconds" u64) (field "nanoseconds" u32))`},
 		[]string{"[method]descriptor.open-at", "wasi:clocks/wall-clock"})
 	run := t.TempDir()
 	if err := os.WriteFile(filepath.Join(run, "s.txt"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(filepath.Join(run, "s.txt"), filepath.Join(run, "hardlink")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(run, "other"), []byte("hello"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Mkdir(filepath.Join(run, "sub"), 0o755); err != nil {

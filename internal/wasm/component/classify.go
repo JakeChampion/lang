@@ -90,6 +90,10 @@ func ClassifyCore(bin []byte) (ComposeRequest, []string) {
 			req.File.SyncData = true
 		case m == "wasi:filesystem/types@0.2.0" && n == "[method]descriptor.advise":
 			req.File.Advise = true
+		case m == "wasi:filesystem/types@0.2.0" && n == "[method]descriptor.metadata-hash-at":
+			req.File.HashAt = true
+		case m == "wasi:filesystem/types@0.2.0" && n == "[method]descriptor.metadata-hash":
+			req.File.HashSelf = true
 		case m == "wasi:filesystem/types@0.2.0" && n == "[method]descriptor.stat-at":
 			req.File.Stat = true
 		case m == "wasi:filesystem/types@0.2.0" && n == "[method]descriptor.stat":
