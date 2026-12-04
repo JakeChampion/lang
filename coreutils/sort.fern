@@ -1434,7 +1434,7 @@ function concat_bytes(a: u8[], b: u8[]): u8[] {
   return out;
 }
 
-function check_inputs(files: string[]): void {
+function inputs_readable(files: string[]): boolean {
   let i = 0;
   while (i < files.len()) {
     if (files[i] != "-") {
@@ -1443,12 +1443,14 @@ function check_inputs(files: string[]): void {
           f.close();
         },
         Err(e) => {
-          die_file("cannot read", files[i], e);
+          gnu.error("cannot read: " + gnu.quotef(files[i]) + ": " + gnu.io_error_text(e));
+          return false;
         }
       }
     }
     i += 1;
   }
+  return true;
 }
 
 struct Out { w: io_buffered.BufWriter, file: string, to_stdout: boolean }
@@ -2552,7 +2554,9 @@ function run(a0: Args): i32 {
     return check_order(c, files[0], a.checkonly == 67);
   }
 
-  check_inputs(files);
+  if (!inputs_readable(files)) {
+    return sort_failure();
+  }
   if (a.merge) {
     return merge_files(c, a, files);
   }
