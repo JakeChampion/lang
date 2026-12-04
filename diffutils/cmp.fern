@@ -354,8 +354,19 @@ function skip_bytes(inp: Input, n: u64, block_size: i32): void {
   let left = n;
   while (left > 0u64) {
     let want = block_length(left, block_size);
-    if (input_bytes(inp, want).len() < want) {
-      return;
+    let remaining = want;
+    while (remaining > 0) {
+      match (inp.r.read_chunk_bytes(remaining)) {
+        Ok(chunk) => {
+          if (chunk.len() == 0) {
+            return;
+          }
+          remaining -= chunk.len();
+        },
+        Err(e) => {
+          trouble(inp.name + ": " + gnu.io_error_text(e));
+        }
+      }
     }
     left -= want as u64;
   }
