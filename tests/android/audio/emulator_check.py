@@ -134,7 +134,7 @@ def main(apk, out):
             deadline = time.monotonic() + 40
             while (remaining := deadline - time.monotonic()) > 0:
                 log = adb("logcat", "-d", "-v", "brief", "fern:I", "AndroidRuntime:E", "*:F", timeout=remaining)
-                if all(p.search(log) for p in LINES):
+                if CRASH.search(log) or all(p.search(log) for p in LINES):
                     break
                 time.sleep(0.5)
         finally:

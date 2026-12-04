@@ -110,6 +110,28 @@ class DeviceState(unittest.TestCase):
 
 
 class PlaybackCleanup(unittest.TestCase):
+    def test_crash_ends_polling_and_preserves_evidence(self):
+        crash = "F/libc (123): Fatal signal 6"
+        commands = []
+
+        def fake_adb(*args, **kwargs):
+            commands.append(args)
+            return crash if args[:2] == ("logcat", "-d") else ""
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", fake_adb), \
+                patch.object(audio.time, "sleep", side_effect=AssertionError("polled after crash")), \
+                patch("builtins.print") as output:
+            directory = Path(tmp)
+            apk = directory / "audio.apk"
+            apk.write_bytes(b"apk")
+            with self.assertRaises(SystemExit) as failure:
+                audio.main(apk, directory)
+            self.assertEqual(failure.exception.code, 1)
+            output.assert_any_call("FAIL logcat: " + crash, flush=True)
+            self.assertEqual((directory / "logcat.txt").read_text(), crash)
+            self.assertTrue((directory / "device-after.json").is_file())
+            self.assertEqual(commands[-1], ("shell", "am", "force-stop", audio.PACKAGE))
+
     def test_logcat_uses_remaining_playback_time_and_still_stops_activity(self):
         commands = []
         def fake_adb(*args, **kwargs):
