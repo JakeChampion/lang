@@ -1253,10 +1253,21 @@ function __rx_cprog(root: RNode, rev: boolean): RInst[] {
   return prog.append(IMatch);
 }
 
+@derive(cmp.Eq)
+enum RWordSide { WordChar, NonwordChar, InvalidChar }
+
 // Whether the assertion of kind `k` holds at `ti` of `t`.
 function __rx_assert_ok(prog: Regex, k: i32, t: string, ti: i32): boolean {
   if (k >= RX_A_UWORD && k < RX_A_LINE) {
-    return __rx_word_assert(k - 6, __rx_uword_before(prog.uword, t, ti), __rx_uword_after(prog.uword, t, ti));
+    let before = __rx_uword_before(prog.uword, t, ti);
+    let after = __rx_uword_after(prog.uword, t, ti);
+    // A negated or half boundary needs a decoded character on the side it negates.
+    if (k == RX_A_UWORD + 1 && (before == InvalidChar || after == InvalidChar)
+      || k == RX_A_UWORD + 4 && before == InvalidChar
+      || k == RX_A_UWORD + 5 && after == InvalidChar) {
+      return false;
+    }
+    return __rx_word_assert(k - 6, before == WordChar, after == WordChar);
   }
   return __rx_ctx_ok(k, __rx_ctx_at(t, ti));
 }
@@ -1286,37 +1297,39 @@ function __rx_byte_ctx(b: i32): i32 {
   return 0;
 }
 
-// Whether the character after `ti` is a word character of Unicode. A byte
-// that does not start a valid character is not.
-function __rx_uword_after(word: i32[], t: string, ti: i32): boolean {
+// Classify the character after the offset. The edge counts as a nonword.
+function __rx_uword_after(word: i32[], t: string, ti: i32): RWordSide {
   if (ti >= t.len()) {
-    return false;
+    return NonwordChar;
   }
   if (t[ti] < 128) {
-    return __rx_is_word(t[ti] as i32);
+    return if (__rx_is_word(t[ti] as i32)) { WordChar } else { NonwordChar };
   }
   let Some(dec) = utf8.decode_at(t, ti) else {
-    return false;
+    return InvalidChar;
   };
-  return __rx_in(word, dec.0);
+  return if (__rx_in(word, dec.0)) { WordChar } else { NonwordChar };
 }
 
-// Whether the character before `ti` is a word character of Unicode.
-function __rx_uword_before(word: i32[], t: string, ti: i32): boolean {
+// Classify the character ending at the offset.
+function __rx_uword_before(word: i32[], t: string, ti: i32): RWordSide {
   if (ti == 0) {
-    return false;
+    return NonwordChar;
   }
   if (t[ti - 1] < 128) {
-    return __rx_is_word(t[ti - 1] as i32);
+    return if (__rx_is_word(t[ti - 1] as i32)) { WordChar } else { NonwordChar };
   }
   let st = ti - 1;
   while (st > 0 && st > ti - 4 && t[st] >= 128 && t[st] < 192) {
     st -= 1;
   }
   let Some(dec) = utf8.decode_at(t, st) else {
-    return false;
+    return InvalidChar;
   };
-  return st + dec.1 == ti && __rx_in(word, dec.0);
+  if (st + dec.1 != ti) {
+    return InvalidChar;
+  }
+  return if (__rx_in(word, dec.0)) { WordChar } else { NonwordChar };
 }
 
 // Whether the ranges `rs` hold `cp`.
