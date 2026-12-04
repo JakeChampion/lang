@@ -159,7 +159,7 @@ def main():
         expected.append((desc, raw))
         manifest.append(dict(fixture=name, width=desc.width, height=desc.height, channels=desc.channels,
                              colorspace=desc.colorspace, raw_sha256=hashlib.sha256(raw).hexdigest(),
-                             encoded_sha256=hashlib.sha256(encoded).hexdigest()))
+                             encoded_sha256=hashlib.sha256(encoded).hexdigest(), reference_encoded_bytes=len(encoded)))
         array = '[' + ','.join(str(b) for b in encoded) + ']'
         want = '[' + ','.join(str(b) for b in raw) + ']'
         color = "qoi.Srgb" if desc.colorspace == 0 else "qoi.Linear"
@@ -208,6 +208,7 @@ def main():
             ref.reference_free(pointer)
         if decoded != raw:
             raise ValueError(f"reference pixel mismatch for fixture {i}")
+        manifest[i].update(fern_encoded_bytes=len(encoded), fern_encoded_sha256=hashlib.sha256(encoded).hexdigest())
     if any(digest(Path(p)) != value for p, value in frozen.items()) or digest(args.fern) != compiler_hash or digest(args.reference_header) != REFERENCE_SHA256:
         raise ValueError("qualification input changed during the run")
     record = dict(complete=True, target=args.target, cases=len(expected), source_inventory=frozen,
