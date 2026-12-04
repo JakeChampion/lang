@@ -588,17 +588,20 @@ function resumed(own s: App): App {
 }
 
 // The keys type the name of the server while its keyboard shows. The back
-// key closes the settings screen, and otherwise moves the app to the
+// key closes settings or the room keypad, and otherwise moves the app to the
 // background, where it still hears the other phone. DISCONNECT in the
 // notification leaves the session.
 function key(own s: App, code: i32, action: i32): App {
   if let Some(name) = s.host_edit {
     return host_key(s, code, action, name);
   }
-  if (code == 4 && action == 1 && s.menu) {
-    return App { ...s, menu: false, drawn: "" };
-  }
   if (code == 4 && action == 1) {
+    if (s.menu) {
+      return App { ...s, menu: false, drawn: "" };
+    }
+    if (s.entering.is_some()) {
+      return App { ...s, entering: None, drawn: "" };
+    }
     android.to_background(s.ctx);
     log.info("walkie: to the background");
   }
