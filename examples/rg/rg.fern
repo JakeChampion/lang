@@ -94,7 +94,8 @@ function banned(o: flags.Options): u8[] {
   if (o.eol == "\x00") {
     return [0u8];
   }
-  return if (o.eol == "\r\n") { [10u8, 13u8] } else { [10u8] };
+  // ripgrep checks CR before LF when a pattern contains both literals.
+  return if (o.eol == "\r\n") { [13u8, 10u8] } else { [10u8] };
 }
 
 function byte_name(b: u8): string {
