@@ -520,6 +520,13 @@ function __rx_alt(cx: RCtx, depth: i32, i: i32, g: i32, f: i32): RParse {
   if (branches.len() == 1) {
     return first;
   }
+  if (!cx.reps) {
+    let ranges = __rx_char_union(branches);
+    if (ranges.len() > 0) {
+      // Each branch consumes one scalar. Its precedence cannot affect the match.
+      return RParse { ...r, node: __rx_class_set(cx, ranges, RX_U) };
+    }
+  }
   return RParse { ...r, node: RAlt(branches) };
 }
 
@@ -4383,6 +4390,25 @@ pub function (prog: Regex) has_literal_byte(b: u8): boolean {
   return false;
 }
 
+// Whether removing one byte from a class leaves only the other byte.
+pub function (prog: Regex) has_byte_pair_class(a: u8, b: u8): boolean {
+  for pc in 0..prog.code.len() / 3 {
+    let at = 3 * pc;
+    let base = prog.code[at + 1];
+    if (prog.code[at] != RX_CLASS || a == b || __rx_mask_bit(prog.masks, base, a as i32) == 0 || __rx_mask_bit(prog.masks, base, b as i32) == 0) {
+      continue;
+    }
+    let count = 0;
+    for w in 0..8 {
+      count += prog.masks[base + w].count_ones();
+    }
+    if (count == 2) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function __rx_has_byte(code: i32[], masks: i32[], pc: i32, byte: i32): boolean {
   let op = code[3 * pc];
   let a = code[3 * pc + 1];
@@ -5932,7 +5958,7 @@ function __gen_joined(parts: RGen[], g: RGen): RGen[] {
 // set, the alternation is the set of all of them.
 function __gen_alt(xs: RNode[], most: i32): Option[RGen] {
   let branches = __gen_branches(xs);
-  let set = __gen_char_union(branches);
+  let set = __rx_char_union(branches);
   if (set.len() > 0) {
     return Some(__gen(GSet(set)));
   }
@@ -5973,7 +5999,7 @@ function __gen_branches(xs: RNode[]): RNode[] {
 
 // The code points of the branches as ranges, when each branch is one
 // character or a set of characters, or [].
-function __gen_char_union(branches: RNode[]): i32[] {
+function __rx_char_union(branches: RNode[]): i32[] {
   let none: i32[] = [];
   let rs: i32[] = [];
   for b in branches {

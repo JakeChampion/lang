@@ -311,7 +311,7 @@ function default_error(ctx: Ctx, o: flags.Options, banned: u8[]): string {
         return "pattern contains \"\\0\" but it is impossible to match\n\nConsider enabling text mode with the --text flag (or -a for short). Otherwise,\nbinary detection is enabled and matching a NUL byte is impossible.";
       }
       for b in banned {
-        if (re.has_literal_byte(b)) {
+        if (re.has_literal_byte(b) || banned.len() == 2 && b == banned[1] && re.has_byte_pair_class(banned[0], b)) {
           return "the literal \"" + byte_name(b) + "\" is not allowed in a regex\n\n" + MULTILINE_HINT;
         }
       }
