@@ -66,6 +66,8 @@ network that does not isolate its clients, such as a phone hotspot.
 Use a build that names a room server. Connect phone 1 to Wi-Fi and phone 2
 to mobile data, so that the phones are on different networks.
 
+- [ ] Open JOIN ROOM, enter part of a code and press Android Back. The search
+  screen returns. Open JOIN ROOM again and check that the keypad is empty.
 - [ ] **Room (B).** Tap NEW ROOM on phone 1. Type its code with JOIN ROOM
   on phone 2. The phones show a code, and the talk checks pass.
 
