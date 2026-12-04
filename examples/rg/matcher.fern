@@ -8,6 +8,17 @@ import "std/regex";
 
 pub struct Matcher { rx: regex.Regex, pc: Option[pcre.Pcre], names: string[], error: Cell[string], strip_cr: boolean, text_anchor: boolean }
 
+// A line terminator is context for anchors and cannot be consumed by a class.
+pub function compile_regex(pattern: string, eol: string, multiline: boolean): Result[regex.Regex, regex.CompileError] {
+  if (!multiline && eol == "\r\n") {
+    return regex.compile_excluding_class_bytes(pattern, [10u8, 13u8]);
+  }
+  if (!multiline && eol == "\n") {
+    return regex.compile_excluding_class_bytes(pattern, [10u8]);
+  }
+  return regex.compile(pattern);
+}
+
 pub function of_regex(rx: regex.Regex): Matcher {
   return Matcher { rx: rx, pc: None, names: [], error: cell_new(""), strip_cr: false, text_anchor: rx.has_text_anchor() };
 }
