@@ -4380,14 +4380,23 @@ pub function (prog: Regex) has_text_anchor(): boolean {
 
 // Whether a match can be empty, tests a CRLF boundary, and cannot consume LF.
 pub function (prog: Regex) has_nullable_crlf_anchor(): boolean {
-  if (!prog.empty) {
-    return false;
-  }
+  return prog.empty && __rx_line_crlf(prog, false);
+}
+
+// A literal with CRLF assertions can be found directly in the input. Unicode
+// word assertions may instead require checking the body of a candidate line.
+pub function (prog: Regex) has_literal_crlf_anchor(): boolean {
+  return !prog.empty && prog.uword.len() == 0 && __rx_line_crlf(prog, true);
+}
+
+function __rx_line_crlf(prog: Regex, literal_only: boolean): boolean {
   let crlf = false;
   for pc in 0..prog.code.len() / 3 {
     let op = prog.code[3 * pc];
     if (op == RX_ASSERT) {
       crlf = crlf || prog.code[3 * pc + 1] >= RX_A_CRLF;
+    } else if (literal_only && op != RX_SAVE && op != RX_MATCH && !(op == RX_CHAR && prog.code[3 * pc + 1] == prog.code[3 * pc + 2])) {
+      return false;
     } else if (__rx_has_byte(prog.code, prog.masks, pc, 10)) {
       return false;
     }

@@ -88,7 +88,7 @@ pub struct Printer {
   multiline: boolean,
   // A multiline pattern that can match CR but cannot cross LF uses the fast line search.
   select_with_cr: boolean,
-  // The fast LF line search tests nullable CRLF patterns with their following LF.
+  // The fast LF line search tests the regex with its following LF as anchor context.
   select_crlf_anchor: boolean,
   // The level of the logs of --debug and --trace.
   log: i32,
@@ -2213,7 +2213,7 @@ pub function search_with_blocks(p0: Printer, re: matcher.Matcher, text: string, 
   let t0 = clock.monotonic_nanos();
   let whole = p0.multiline && re.needs_multiline(p0.term as u8);
   let select_with_cr = p0.multiline && !whole && !p0.passthru && p0.eol == "\r\n" && re.rx.can_match_byte(13u8);
-  let crlf_anchor = !p0.multiline && !p0.passthru && p0.eol == "\n" && !re.text_anchor && re.pc.is_none() && re.rx.has_nullable_crlf_anchor();
+  let crlf_anchor = !p0.multiline && !p0.passthru && p0.eol == "\n" && re.crlf_anchor_context;
   let p = Printer { ...p0, multiline: whole, select_with_cr: select_with_cr, select_crlf_anchor: crlf_anchor };
   let before = buf_len(h);
   let keep = if (p.after > p.before) { p.after } else { p.before };
