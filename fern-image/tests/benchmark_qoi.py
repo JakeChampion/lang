@@ -13,11 +13,7 @@ import shutil
 import subprocess
 import time
 
-from qualify_qoi import Descriptor, PORTRAIT, SCREENSHOT, REFERENCE_REVISION, REFERENCE_SHA256, check_framing, portrait_fixture, screenshot_fixture, thin_line_art
-
-
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+from qualify_qoi import Descriptor, PORTRAIT, SCREENSHOT, REFERENCE_REVISION, REFERENCE_SHA256, check_framing, digest, portrait_fixture, screenshot_fixture, thin_line_art
 
 
 def observation(stdout, stderr, value, iterations, wall, sanitized, system="Darwin"):
