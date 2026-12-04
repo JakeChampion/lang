@@ -15,6 +15,8 @@ import subprocess
 import tempfile
 import urllib.request
 
+from bench_cpu import cpu_model
+
 ROOT = Path(__file__).resolve().parents[1]
 CODEC = ["ALACDecoder.cpp", "ALACEncoder.cpp", "ALACBitUtilities.c", "EndianPortable.c",
          "ag_dec.c", "ag_enc.c", "dp_dec.c", "dp_enc.c", "matrix_dec.c", "matrix_enc.c"]
@@ -125,15 +127,14 @@ def main():
         subprocess.run([str(compiler), "-stdlib", str(args.stdlib.resolve()), "-O", "-target", target,
                         "-o", str(fern), str(ROOT / "bench/audio/alac_decode.fern")], check=True)
         stdlib = args.stdlib.resolve()
-        sources = [ROOT / "scripts/bench-alac", ROOT / "scripts/audio-reference/alac_bench.cpp",
+        sources = [ROOT / "scripts/bench-alac", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/audio-reference/alac_bench.cpp",
                    ROOT / "bench/audio/alac_decode.fern", stdlib / "std/audio/alac.fern.md",
                    *sorted((stdlib / "std/audio/alac").glob("*.fern.md"))]
         result = {
             "schema": 1,
             "target": target,
             "platform": platform.platform(),
-            "cpu_model": next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
-                               if line.startswith("model name")), ""),
+            "cpu_model": cpu_model(Path("/proc/cpuinfo").read_text(), cpu),
             "cpu": cpu,
             "rounds": args.rounds,
             "trials": args.trials,
