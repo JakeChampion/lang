@@ -171,8 +171,15 @@ def type_server(w, h, out):
 
 
 def screen_size():
-    m = re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size").splitlines()[-1])
-    return int(m.group(1)), int(m.group(2))
+    output = adb("shell", "wm", "size")
+    for label in ("Override size:", "Physical size:"):
+        for line in output.splitlines():
+            if line.startswith(label):
+                match = re.fullmatch(r"([1-9][0-9]*)x([1-9][0-9]*)", line[len(label):].strip())
+                if match:
+                    return int(match[1]), int(match[2])
+                raise Failure(f"invalid emulator display size: {line}")
+    raise Failure(f"wm size returned no display size: {output.strip()!r}")
 
 
 def has(log, p, text):
