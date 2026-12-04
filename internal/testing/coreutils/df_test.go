@@ -167,6 +167,7 @@ func dfCases(t *testing.T) []invocation {
 	env("env-df-block-size", []string{"DF_BLOCK_SIZE=M"}, "/proc")
 	env("env-block-size", []string{"BLOCK_SIZE=M"}, "/proc")
 	env("env-blocksize", []string{"BLOCKSIZE=M"}, "/proc")
+	env("locale-grouped-size-and-inode-columns", []string{"LC_ALL=", "LANG=C", "LC_CTYPE=fr_FR.UTF-8", "LC_NUMERIC=fr_FR.UTF-8"}, "--output=size,itotal", "-B'1", ".")
 	env("env-df-beats-block-size", []string{"DF_BLOCK_SIZE=M", "BLOCK_SIZE=K"}, "/proc")
 	env("env-block-size-beats-blocksize", []string{"BLOCK_SIZE=K", "BLOCKSIZE=M"}, "/proc")
 	env("env-first-set-wins-even-when-bad", []string{"DF_BLOCK_SIZE=bogus", "BLOCK_SIZE=K"}, "/proc")
