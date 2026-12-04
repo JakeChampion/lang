@@ -138,7 +138,7 @@ class PlaybackCleanup(unittest.TestCase):
             commands.append(args)
             if args[:2] == ("logcat", "-d"):
                 self.assertEqual(kwargs["timeout"], 12)
-                raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+                raise subprocess.TimeoutExpired(args, kwargs["timeout"], output=b"audiotest: playback underruns 2\npartial \xe2")
             return ""
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", fake_adb), \
@@ -148,6 +148,11 @@ class PlaybackCleanup(unittest.TestCase):
             apk.write_bytes(b"apk")
             with self.assertRaises(subprocess.TimeoutExpired):
                 audio.main(apk, directory)
+            report = json.loads((directory / "run.json").read_text())
+            self.assertEqual((directory / report["partial_logcat"]).read_bytes(),
+                             b"audiotest: playback underruns 2\npartial \xe2")
+            self.assertEqual((directory / "logcat.txt").read_text(), "")
+            self.assertEqual(report["playback"], {})
             self.assertTrue((directory / "device-after.json").is_file())
             self.assertEqual(commands[-1], ("shell", "am", "force-stop", audio.PACKAGE))
 
