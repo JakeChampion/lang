@@ -25,6 +25,30 @@ def force_fork():
     pass
 
 
+def observation(stdout, stderr, mode, count):
+    keys = {"mode", "count", "checksum", "allocations", "fresh_bytes", "before_rss",
+            "live_rss", "live_hwm", "after_rss", "after_hwm", "virtual_bytes"}
+    fields = {}
+    for field in stdout.split():
+        key, sep, value = field.partition("=")
+        if not sep or key not in keys or key in fields:
+            raise ValueError(f"unexpected RSS probe field {field!r}")
+        fields[key] = value if key == "mode" else int(value)
+    if fields.keys() != keys:
+        raise ValueError(f"missing RSS probe fields {sorted(keys - fields.keys())}")
+    if fields["mode"] != mode or fields["count"] != count or fields["checksum"] != count * 17:
+        raise ValueError("unexpected workload result")
+    if any(fields[key] < 0 for key in keys - {"mode"}):
+        raise ValueError("negative RSS probe measurement")
+    if (fields["live_rss"] > fields["live_hwm"] or
+            fields["after_rss"] > min(fields["after_hwm"], fields["virtual_bytes"])):
+        raise ValueError("inconsistent RSS probe measurement")
+    leak = re.fullmatch(r"leakcheck: allocs=(\d+) frees=(\d+) live_bytes=0\n?", stderr)
+    if not leak or int(leak[1]) == 0 or leak[1] != leak[2]:
+        raise ValueError("invalid allocation census")
+    return {**fields, "process_allocations": int(leak[1])}
+
+
 def main():
     if len(sys.argv) != 4:
         raise SystemExit("usage: measure_rss.py BINARY COMPILER OUTPUT.json")
@@ -57,17 +81,11 @@ def main():
                     # preexec_fn forces fork before exec for this single-threaded collector.
                     result = subprocess.run([str(binary), mode, str(count)], capture_output=True,
                                             text=True, check=True, preexec_fn=force_fork)
-                    fields = {key: value if key == "mode" else int(value) for key, value in
-                              (field.split("=", 1) for field in result.stdout.split())}
-                    if fields["mode"] != mode or fields["count"] != count or fields["checksum"] != count * 17:
-                        raise SystemExit("unexpected workload result")
-                    leak = re.fullmatch(r"leakcheck: allocs=(\d+) frees=(\d+) live_bytes=0\n?", result.stderr)
-                    if not leak or leak[1] != leak[2]:
-                        raise SystemExit("probe did not release every allocation")
+                    fields = observation(result.stdout, result.stderr, mode, count)
                     record = {"repeat": repeat, "parent_padding_bytes": padding_bytes,
                               "parent_rss_bytes": parent_bytes,
                               "collector_children_ru_maxrss_bytes": resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * 1024,
-                              **fields, "process_allocations": int(leak[1]), "exit_code": result.returncode}
+                              **fields, "exit_code": result.returncode}
                     (samples if padding_bytes == 0 else controls).append(record)
         del padding
     if hashes != {name: digest(path) for name, path in paths.items()}:
