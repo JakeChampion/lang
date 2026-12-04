@@ -4393,7 +4393,7 @@ pub function (prog: Regex) has_nullable_crlf_anchor(): boolean {
   return prog.empty && __rx_line_crlf(prog, false);
 }
 
-// A literal with CRLF assertions can be found directly in the input. Unicode
+// A literal or a single byte class with CRLF assertions can be found directly in the input. Unicode
 // word assertions may instead require checking the body of a candidate line.
 pub function (prog: Regex) has_literal_crlf_anchor(): boolean {
   return !prog.empty && prog.uword.len() == 0 && __rx_line_crlf(prog, true);
@@ -4401,17 +4401,27 @@ pub function (prog: Regex) has_literal_crlf_anchor(): boolean {
 
 function __rx_line_crlf(prog: Regex, literal_only: boolean): boolean {
   let crlf = false;
+  let bytes = 0;
+  let has_class = false;
   for pc in 0..prog.code.len() / 3 {
     let op = prog.code[3 * pc];
     if (op == RX_ASSERT) {
       crlf = crlf || prog.code[3 * pc + 1] >= RX_A_CRLF;
-    } else if (literal_only && op != RX_SAVE && op != RX_MATCH && !(op == RX_CHAR && prog.code[3 * pc + 1] == prog.code[3 * pc + 2])) {
-      return false;
-    } else if (__rx_has_byte(prog.code, prog.masks, pc, 10)) {
-      return false;
+    } else if (op != RX_SAVE && op != RX_MATCH) {
+      if (__rx_has_byte(prog.code, prog.masks, pc, 10)) {
+        return false;
+      }
+      if (literal_only) {
+        bytes += 1;
+        if (op == RX_CLASS) {
+          has_class = true;
+        } else if (op != RX_CHAR || prog.code[3 * pc + 1] != prog.code[3 * pc + 2]) {
+          return false;
+        }
+      }
     }
   }
-  return crlf;
+  return crlf && (!has_class || bytes == 1);
 }
 
 // Whether the pattern has the ASCII byte `b` as a literal: a character, or a
