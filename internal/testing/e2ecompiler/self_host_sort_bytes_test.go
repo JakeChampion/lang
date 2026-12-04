@@ -39,7 +39,7 @@ func TestSelfHostSortBytes(t *testing.T) {
 				bin = cli.emit(t, src, target, env...)
 				runner = []string{"wasmtime", "run", "--dir=."}
 			}
-			e2eharness.RunSortByteCases(t, bin, runner, assertBalancedCensus)
+			e2eharness.RunSelfHostSortByteCases(t, bin, runner, assertBalancedCensus)
 		})
 	}
 }
@@ -61,5 +61,5 @@ func TestSelfHostArm64DarwinSortBytes(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("compile: %v\n%s", err, out)
 	}
-	e2eharness.RunSortByteCases(t, bin, nil, assertBalancedCensus)
+	e2eharness.RunSelfHostSortByteCases(t, bin, nil, assertBalancedCensus)
 }
