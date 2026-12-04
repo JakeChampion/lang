@@ -2232,6 +2232,10 @@ pub function main(): i32 {
             return sort_failure();
           }
           a = Args { ...a, randsource: m.value, have_rand: true };
+        } else if (m.id == o_batch()) {
+          if (!valid_batch_size(m.value)) {
+            return sort_failure();
+          }
         } else if (m.id == o_buffer()) {
           let status = parse_sort_size(m.value);
           if (status != 0) {
@@ -2408,9 +2412,6 @@ function option(a0: Args, m: gnu.OptMatch): Args {
   if (m.id == o_parallel()) {
     return parallel(a, m.value);
   }
-  if (m.id == o_batch()) {
-    return batch_size(a, m.value);
-  }
   return a;
 }
 
@@ -2447,19 +2448,33 @@ function parallel(a: Args, v: string): Args {
   return a;
 }
 
-function batch_size(a: Args, v: string): Args {
-  let r: (i32, i32, boolean) = parse_count(v, 0);
-  if (!r.2) {
-    die(xstrtol_message(1, "--batch-size", v));
+function valid_batch_size(v: string): boolean {
+  let count: (u64, i32) = gnu.parse_number(v);
+  if (count.1 == 1 || count.1 == 4) {
+    let status = 1;
+    if (count.1 == 4) {
+      status = 2;
+    }
+    gnu.error(xstrtol_message(status, "--batch-size", v));
+    return false;
   }
-  if (r.1 != v.len()) {
-    die(xstrtol_message(2, "--batch-size", v));
-  }
-  if (r.0 < 2) {
+  if (count.1 == 0 && count.0 < 2 as u64) {
     gnu.error("invalid --batch-size argument " + gnu.quote(v));
-    die("minimum --batch-size argument is " + gnu.quote("2"));
+    gnu.error("minimum --batch-size argument is " + gnu.quote("2"));
+    return false;
   }
-  return a;
+  // GNU uses OPEN_MAX (20 when unavailable) and reserves the three standard descriptors.
+  let limit = 20i64;
+  if (target_os() == "linux" || target_os() == "darwin" || target_os() == "android") {
+    limit = rlimit_nofile();
+  }
+  let maximum = (limit - 3) as u32;
+  if (count.1 != 0 || count.0 > maximum as u64) {
+    gnu.error("--batch-size argument " + gnu.quote(v) + " too large");
+    gnu.error("maximum --batch-size argument with current rlimit is " + maximum.to_string());
+    return false;
+  }
+  return true;
 }
 
 function random_seed(a: Args): Result[u8[], string] {
