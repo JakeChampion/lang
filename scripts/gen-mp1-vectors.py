@@ -104,8 +104,11 @@ def main():
             fmt = struct.pack("<HHIIHHH", 0x50, channels, sample_rate, 0, 1, 0, 0)
             body = b"WAVEfmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(data)) + data
             wave = b"RIFF" + struct.pack("<I", len(body)) + body
+            # FFmpeg 7.1 checks a fixed 256 allocation bits for all stereo frames.
+            # Joint stereo shares high-band allocations and has fewer protected bits.
+            strict_crc = [] if any(mode == 1 for mode, _ in modes) else ["-err_detect", "crccheck+explode"]
             other = subprocess.check_output([
-                "ffmpeg", "-v", "error", "-xerror", "-f", "wav", "-c:a", "mp1float",
+                "ffmpeg", "-v", "error", "-xerror", *strict_crc, "-f", "wav", "-c:a", "mp1float",
                 "-i", "pipe:0", "-f", "f32le", "-c:a", "pcm_f32le", "-",
             ], input=wave)
             MP2["compare_pcm"](f"Layer I stream {len(rows) + 1}", samples, other)
