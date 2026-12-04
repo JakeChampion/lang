@@ -6,7 +6,7 @@ import "std/option";
 import "std/pcre";
 import "std/regex";
 
-pub struct Matcher { rx: regex.Regex, pc: Option[pcre.Pcre], names: string[], error: Cell[string], strip_cr: boolean, text_anchor: boolean, crlf_anchor_context: boolean }
+pub struct Matcher { rx: regex.Regex, pc: Option[pcre.Pcre], names: string[], error: Cell[string], strip_cr: boolean, text_anchor: boolean, crlf_anchor_context: boolean, restart_multiline: boolean }
 
 // A line terminator is context for anchors and cannot be consumed by a class.
 pub function compile_regex(pattern: string, eol: string, multiline: boolean): Result[regex.Regex, regex.CompileError] {
@@ -22,7 +22,7 @@ pub function compile_regex(pattern: string, eol: string, multiline: boolean): Re
 pub function of_regex(rx: regex.Regex): Matcher {
   let text_anchor = rx.has_text_anchor();
   let crlf_anchor = !text_anchor && (rx.has_nullable_crlf_anchor() || rx.has_literal_crlf_anchor());
-  return Matcher { rx: rx, pc: None, names: [], error: cell_new(""), strip_cr: false, text_anchor: text_anchor, crlf_anchor_context: crlf_anchor };
+  return Matcher { rx: rx, pc: None, names: [], error: cell_new(""), strip_cr: false, text_anchor: text_anchor, crlf_anchor_context: crlf_anchor, restart_multiline: rx.empty || rx.has_boundary_assertion() };
 }
 
 // A matcher of PCRE2. `none` is a regex that matches nothing, and no
@@ -30,7 +30,7 @@ pub function of_regex(rx: regex.Regex): Matcher {
 // without it, as the line searcher of ripgrep gives a line of --crlf
 // without its CRLF.
 pub function of_pcre(pc: pcre.Pcre, none: regex.Regex, strip_cr: boolean): Matcher {
-  return Matcher { rx: none, pc: Some(pc), names: group_names(pc), error: cell_new(""), strip_cr: strip_cr, text_anchor: false, crlf_anchor_context: false };
+  return Matcher { rx: none, pc: Some(pc), names: group_names(pc), error: cell_new(""), strip_cr: strip_cr, text_anchor: false, crlf_anchor_context: false, restart_multiline: true };
 }
 
 // Whether PCRE2 searches `text` without its last byte, a CR.

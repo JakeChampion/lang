@@ -4368,6 +4368,16 @@ pub function (prog: Regex) can_match_byte(b: u8): boolean {
   return false;
 }
 
+// Whether searching a fresh suffix can change a match at its first byte.
+pub function (prog: Regex) has_boundary_assertion(): boolean {
+  for pc in 0..prog.code.len() / 3 {
+    if (prog.code[3 * pc] == RX_ASSERT) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // A text-boundary assertion depends on the beginning or end of the haystack.
 pub function (prog: Regex) has_text_anchor(): boolean {
   for pc in 0..prog.code.len() / 3 {

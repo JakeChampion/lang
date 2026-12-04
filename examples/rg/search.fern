@@ -1542,7 +1542,7 @@ function text_matches(re: matcher.Matcher, s: Scan): i32[] {
 }
 
 // grep-searcher starts each new multiline search on the remaining slice.
-function anchored_match(re: matcher.Matcher, s: Scan, at: i32): Option[regex.Match] {
+function suffix_match(re: matcher.Matcher, s: Scan, at: i32): Option[regex.Match] {
   let Some(m) = re.find_at(slice_unchecked(s.text, at, s.end), 0) else {
     return None;
   };
@@ -1550,13 +1550,13 @@ function anchored_match(re: matcher.Matcher, s: Scan, at: i32): Option[regex.Mat
 }
 
 function selected_matches(re: matcher.Matcher, s: Scan, ms: i32[]): i32[] {
-  if (!re.text_anchor) {
+  if (!re.restart_multiline) {
     return ms;
   }
   let selected: i32[] = [];
   let at = 0;
   while (at < s.end) {
-    let Some(m) = anchored_match(re, s, at) else {
+    let Some(m) = suffix_match(re, s, at) else {
       break;
     };
     if (m.start == s.end && (s.end != s.text.len() || s.text[s.end - 1] as i32 == s.term)) {
@@ -1982,7 +1982,7 @@ function inverted_regions(re: matcher.Matcher, s: Scan): i32[] {
   let out: i32[] = [];
   let at = 0;
   while (at <= s.end) {
-    let found = if (re.text_anchor) { anchored_match(re, s, at) } else { re.find_at(s.text, at) };
+    let found = if (re.restart_multiline) { suffix_match(re, s, at) } else { re.find_at(s.text, at) };
     let Some(m) = found else {
       return out;
     };
