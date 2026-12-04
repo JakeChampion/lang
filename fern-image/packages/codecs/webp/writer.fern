@@ -15,10 +15,7 @@ function channel(value: u8): Channel {
   return Channel { first: value, second: value };
 }
 
-function sample(image: pixels.Image, offset: i32, component: i32, n: i32, subtract_green: boolean): u8 {
-  if (component == 3 && n == 3) {
-    return 255;
-  }
+function sample(image: pixels.Image, offset: i32, component: i32, subtract_green: boolean): u8 {
   let value = image.data[offset + component];
   if (subtract_green && (component == 0 || component == 2)) {
     return value - image.data[offset + 1];
@@ -34,7 +31,8 @@ function literal_channels(image: pixels.Image, order: i32[], n: i32, subtract_gr
   let l = image.layout;
   let channels: Channel[] = [];
   for k in order {
-    channels = channels.append(channel(sample(image, 0, k, n, subtract_green)));
+    let value = if (k < n) { sample(image, 0, k, subtract_green) } else { 255u8 };
+    channels = channels.append(channel(value));
   }
   for y in 0..l.height {
     if (cancelled()) {
@@ -42,8 +40,9 @@ function literal_channels(image: pixels.Image, order: i32[], n: i32, subtract_gr
     }
     for x in 0..l.width {
       let off = y * l.stride + x * n;
-      for k in 0..4 {
-        let v = sample(image, off, order[k], n, subtract_green);
+      // Alpha is last in VP8L order and is already fixed at 255 for RGB8.
+      for k in 0..n {
+        let v = sample(image, off, order[k], subtract_green);
         if (v != channels[k].first && v != channels[k].second) {
           if (channels[k].first != channels[k].second) {
             return Err(Unsupported);
@@ -138,7 +137,7 @@ pub function encode_simple(image: pixels.Image, max_bytes: i32, cancelled: () =>
       for x in 0..l.width {
         let offset = y * l.stride + x * n;
         for bit in varying {
-          let value = sample(image, offset, bit.component, n, subtract_green);
+          let value = sample(image, offset, bit.component, subtract_green);
           if (value == bit.one) {
             pending |= 1u32 << used as u32;
           }
