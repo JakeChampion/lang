@@ -226,6 +226,40 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			t.Run("batch follows tree symlinks", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				must := func(data string, args ...string) string {
+					t.Helper()
+					out, err, code := oracle.run(t, dir, data, args...)
+					if code != 0 {
+						t.Fatalf("git %v: %s", args, err)
+					}
+					return strings.TrimSpace(out)
+				}
+				var entries strings.Builder
+				for _, entry := range []struct{ mode, name, body string }{
+					{"100644", "file", "payload"}, {"120000", "alias", "file"},
+					{"120000", "abs", "/outside"}, {"120000", "up", "../outside"},
+					{"120000", "broken", "absent"}, {"120000", "cycle", "cycle"},
+				} {
+					hash := must(entry.body, "hash-object", "-w", "--stdin")
+					fmt.Fprintf(&entries, "%s blob %s\t%s\n", entry.mode, hash, entry.name)
+				}
+				tree := must(entries.String(), "mktree")
+				paths := []string{"alias", "file/", "cycle", "abs/sub", "up/sub", "broken", "missing"}
+				for _, term := range []string{"\n", "\x00"} {
+					args := []string{"cat-file", "--batch", "--follow-symlinks"}
+					if term == "\x00" {
+						args = append(args, "-Z")
+					}
+					var data strings.Builder
+					for _, path := range paths {
+						data.WriteString(tree + ":" + path + term)
+					}
+					gitCompare(t, oracle, port, dir, data.String(), args...)
+				}
+			})
 			t.Run("closed standard input", func(t *testing.T) {
 				want, _, code := oracle.run(t, top, "", "hash-object", "--stdin")
 				if code != 0 {
