@@ -719,7 +719,7 @@ function queue(s_in: store.Store, range: Entry[], base: string, tree: string, r:
 
 // The text of the blob `hash`, or none for the zero name.
 function text_of(s: store.Store, hash: string): (store.Store, u8[]) {
-  if (hash.len() == 0 || hash == "0".repeat(hash.len())) {
+  if (objects.is_null_name(hash)) {
     return (s, []);
   }
   let got = store.read(s, hash);
