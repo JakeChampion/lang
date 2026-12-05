@@ -4035,12 +4035,11 @@ pub function encode_lossless(image: Image): Result[u8[], EncodeError] {
   let plain = put_image(put(put_subtract_green(Writer { ...header }), 0, 1), px, width, true);
   let modes = best_modes(px, width, height);
   let residual = predicted_residuals(px, width, height, modes);
-  let predictor = put_predictor(put_subtract_green(Writer { ...header }), modes, width);
-  predictor = put_image(put(predictor, 0, 1), residual, width, true);
+  let predictor_head = put_predictor(put_subtract_green(Writer { ...header }), modes, width);
+  let predictor = put_image(put(Writer { ...predictor_head }, 0, 1), residual, width, true);
   let best = if (bit_count(predictor) < bit_count(plain)) { predictor } else { plain };
   let elements = color_elements(residual, width, height);
-  let colored = put_predictor(put_subtract_green(Writer { ...header }), modes, width);
-  colored = put_image(put(put(put(colored, 1, 1), 1, 2), COLOR_BITS - 2, 3), elements, blocks(width, COLOR_BITS), false);
+  let colored = put_image(put(put(put(predictor_head, 1, 1), 1, 2), COLOR_BITS - 2, 3), elements, blocks(width, COLOR_BITS), false);
   colored = put_image(put(colored, 0, 1), color_residuals(residual, width, height, elements), width, true);
   best = if (bit_count(colored) < bit_count(best)) { colored } else { best };
   let argb = argb_pixels(image);
