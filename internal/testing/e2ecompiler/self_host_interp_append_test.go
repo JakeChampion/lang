@@ -265,3 +265,49 @@ func TestSelfHostInterpValueBlockClosureSeesLaterWrite(t *testing.T) {
 		t.Errorf("fern-oracle -interp: exit %d, stdout %q (stderr %q); want %q", oCode, oOut, oErr, want)
 	}
 }
+
+func TestSelfHostInterpBuilderReturn(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "builder_return.fern")
+	const prog = `import "core/int";
+import "core/map";
+function array_case(stop: boolean): i32 {
+  let out: i32[] = Array.build((b: ArrayBuilder[i32]): void => {
+    b.append(3);
+    if (stop) { return 42; }
+    b.append(5);
+  });
+  return out[0] + out[1];
+}
+function map_case(stop: boolean): i32 {
+  let out: Map[i32, i32] = Map.build((b: MapBuilder[i32, i32]): void => {
+    b.insert(1, 4);
+    if (stop) { return 43; }
+    b.insert(2, 6);
+  });
+  return out.get_or(1, 0) + out.get_or(2, 0);
+}
+function main(): i32 {
+  print(array_case(false));
+  print(array_case(true));
+  print(map_case(false));
+  print(map_case(true));
+  return 0;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, cmd := range map[string]*exec.Cmd{
+		"interp": runX86_64Bin(cli.runner, cli.bin, "-interp", src, cli.stdlib),
+		"oracle": exec.Command(buildFernCLIBin(t), "-interp", src),
+		"native": runX86_64Bin(cli.runner, cli.x86Binary(t, src)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, err := cmd.CombinedOutput()
+			if err != nil || string(out) != "8\n42\n10\n43\n" {
+				t.Fatalf("builder returns: %v, output %q", err, out)
+			}
+		})
+	}
+}

@@ -6705,33 +6705,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.need("heap");
     s = s.need("setgroups");
     s = s.write("    bl __fn___fern_setgroups\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_GETXATTR || o.kind_tag == ir.K_LGETXATTR || o.kind_tag == ir.K_GETXATTR_BYTES || o.kind_tag == ir.K_LGETXATTR_BYTES) {
-    let op = ir.kind_name(o.kind_tag);
-    if (o.kind_tag >= ir.K_GETXATTR_BYTES && ir.is_packed(o)) {
-      op += "_u8";
-    }
-    s = s.need("heap");
-    s = s.need(op);
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n    bl __fn___fern_" + op + "\n    add sp, sp, #32\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_SETXATTR || o.kind_tag == ir.K_LSETXATTR || o.kind_tag == ir.K_SETXATTR_BYTES || o.kind_tag == ir.K_LSETXATTR_BYTES) {
-    let op = ir.kind_name(o.kind_tag);
-    if (o.kind_tag >= ir.K_GETXATTR_BYTES && ir.is_packed(o)) {
-      op += "_u8";
-    }
-    s = s.need("heap");
-    s = s.need(op);
-    s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
-    s = s.write("    str x2, [sp, #-16]!\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
-    s = s.write("    bl __fn___fern_" + op + "\n    add sp, sp, #48\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_READ_LINK) {
-    s = s.need("heap");
-    s = s.need("read_link");
-    let helper = "read_link";
-    if (o.i32_imm != 0) {
-      helper = "read_link_bytes";
-      s = s.need("read_link_bytes");
-    }
-    s = s.write("    bl __fn___fern_" + helper + "\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
   } else if (o.kind_tag == ir.K_SYSCTL) {
     s = s.need("heap");
     s = s.need("sysctl");
@@ -14938,7 +14911,7 @@ function needs_fs_runtime(s: asmcore.EmitState): boolean {
     "read_file", "read_file_bytes", "read_file_bytes_u8", "write_file", "write_file_bytes", "write_file_bytes_u8", "write_file_exec",
     "remove_file", "create_dir_all", "create_dir", "remove_dir",
     "create_link", "clone_file", "create_symlink", "rename", "rename_noreplace", "rename_exchange", "getxattr", "getxattr_bytes", "getxattr_bytes_u8", "lgetxattr", "lgetxattr_bytes", "lgetxattr_bytes_u8", "setxattr", "setxattr_bytes", "setxattr_bytes_u8", "lsetxattr", "lsetxattr_bytes", "lsetxattr_bytes_u8", "chmod", "chmod_at", "truncate",
-    "mknod", "chown_at", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "pipe", "set_file_times", "writer_set_times", "read_link", "map_file",
+    "mknod", "chown_at", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "pipe", "set_file_times", "writer_set_times", "read_link", "read_link_bytes", "map_file",
     "getcwd", "chdir", "chroot", "setuid", "setgid", "setgroups", "umask", "fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_drop_cache", "sync",
     "temp_dir", "stat", "lstat", "statfs", "mounts", "sysctl", "access", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "read_dir_ino_all_bytes",
     "remove_dir_all", "open_file", "open_with", "writer_write", "write_some", "splice_forever",

@@ -125,11 +125,18 @@ function table_page(name: string): string {
     "mac" | "macintosh" | "csmacintosh" => "macintosh",
     "mac-uk" | "macuk" | "macukrainian" | "mac-cyrillic" | "maccyrillic" => "mac-uk",
     "cp10007" | "ms-mac-cyrillic" | "msmaccyrillic" => "cp10007",
-    "437" | "cp437" | "cspc8codepage437" | "ibm437" => "ibm437",
-    "850" | "cp850" | "cspc850multilingual" | "ibm850" => "ibm850",
+    "437" | "cp437" | "cspc8codepage437" | "ibm437" | "osf100201b5" => "ibm437",
+    "850" | "cp850" | "cspc850multilingual" | "ibm850" | "osf10020352" => "ibm850",
     "858" | "cp858" | "cspc858multilingual" | "ibm858" => "ibm858",
+    "860" | "cp860" | "csibm860" | "ibm860" => "ibm860",
+    "861" | "cp861" | "cpibm861" | "ibm861" => "ibm861",
+    "862" | "cp862" | "cspc862latinhebrew" | "ibm862" => "ibm862",
+    "863" | "cp863" | "csibm863" | "ibm863" => "ibm863",
+    "865" | "cp865" | "csibm865" | "ibm865" => "ibm865",
     "866" | "cp866" | "csibm866" | "ibm866" => "ibm866",
+    "866nav" | "cp866nav" | "ibm866nav" => "ibm866nav",
     "cskoi8r" | "koi8-r" | "koi8r" => "koi8-r",
+    "koi8-ru" => "koi8-ru",
     "koi8-u" | "koi8u" => "koi8-u",
     "874" | "cp874" | "ibm874" | "windows-874" => "windows-874",
     "tis-620" | "tis620" | "tis620-0" | "tis620.2529-1" | "tis620.2533-0" | "iso-ir-166" => "tis-620",
@@ -139,18 +146,18 @@ function table_page(name: string): string {
     "cp1253" | "windows-1253" | "ms-greek" => "windows-1253",
     "cp1254" | "windows-1254" | "ms-turk" => "windows-1254",
     "cp1256" | "windows-1256" | "ms-arab" => "windows-1256",
-    "cp1257" | "windows-1257" => "windows-1257",
-    "cp912" | "csisolatin2" | "ibm912" | "iso-8859-2" | "iso-ir-101" | "iso8859-2" | "iso88592" | "iso_8859-2" | "iso_8859-2:1987" | "l2" | "latin2" => "iso-8859-2",
-    "csisolatin3" | "iso-8859-3" | "iso-ir-109" | "iso8859-3" | "iso88593" | "iso_8859-3" | "iso_8859-3:1988" | "l3" | "latin3" => "iso-8859-3",
-    "csisolatin4" | "iso-8859-4" | "iso-ir-110" | "iso8859-4" | "iso88594" | "iso_8859-4" | "iso_8859-4:1988" | "l4" | "latin4" => "iso-8859-4",
-    "cp915" | "csisolatincyrillic" | "cyrillic" | "ibm915" | "iso-8859-5" | "iso-ir-144" | "iso8859-5" | "iso88595" | "iso_8859-5" | "iso_8859-5:1988" => "iso-8859-5",
-    "arabic" | "asmo-708" | "cp1089" | "csisolatinarabic" | "ecma-114" | "ibm1089" | "iso-8859-6" | "iso-ir-127" | "iso8859-6" | "iso88596" | "iso_8859-6" | "iso_8859-6:1987" => "iso-8859-6",
-    "cp813" | "csisolatingreek" | "ecma-118" | "greek" | "greek8" | "ibm813" | "iso-8859-7" | "iso-ir-126" | "iso8859-7" | "iso88597" | "iso_8859-7" | "iso_8859-7:1987" | "iso_8859-7:2003" => "iso-8859-7",
-    "cp916" | "csisolatinhebrew" | "hebrew" | "ibm916" | "iso-8859-8" | "iso-ir-138" | "iso8859-8" | "iso88598" | "iso_8859-8" | "iso_8859-8:1988" => "iso-8859-8",
+    "cp1257" | "windows-1257" | "winbaltrim" => "windows-1257",
+    "8859_2" | "cp912" | "csisolatin2" | "ibm912" | "iso-8859-2" | "iso-ir-101" | "iso8859-2" | "iso88592" | "iso_8859-2" | "iso_8859-2:1987" | "l2" | "latin2" | "osf00010002" => "iso-8859-2",
+    "8859_3" | "csisolatin3" | "iso-8859-3" | "iso-ir-109" | "iso8859-3" | "iso88593" | "iso_8859-3" | "iso_8859-3:1988" | "l3" | "latin3" | "osf00010003" => "iso-8859-3",
+    "8859_4" | "csisolatin4" | "iso-8859-4" | "iso-ir-110" | "iso8859-4" | "iso88594" | "iso_8859-4" | "iso_8859-4:1988" | "l4" | "latin4" | "osf00010004" => "iso-8859-4",
+    "8859_5" | "cp915" | "csisolatincyrillic" | "cyrillic" | "ibm915" | "iso-8859-5" | "iso-ir-144" | "iso8859-5" | "iso88595" | "iso_8859-5" | "iso_8859-5:1988" | "osf00010005" => "iso-8859-5",
+    "8859_6" | "arabic" | "asmo-708" | "cp1089" | "csisolatinarabic" | "ecma-114" | "ibm1089" | "iso-8859-6" | "iso-ir-127" | "iso8859-6" | "iso88596" | "iso_8859-6" | "iso_8859-6:1987" | "osf00010006" => "iso-8859-6",
+    "8859_7" | "cp813" | "csisolatingreek" | "ecma-118" | "elot_928" | "greek" | "greek8" | "ibm813" | "iso-8859-7" | "iso-ir-126" | "iso8859-7" | "iso88597" | "iso_8859-7" | "iso_8859-7:1987" | "iso_8859-7:2003" | "osf00010007" => "iso-8859-7",
+    "8859_8" | "cp916" | "csisolatinhebrew" | "hebrew" | "ibm916" | "iso-8859-8" | "iso-ir-138" | "iso8859-8" | "iso88598" | "iso_8859-8" | "iso_8859-8:1988" | "osf00010008" => "iso-8859-8",
     "8859_9" | "cp920" | "csisolatin5" | "ecma-128" | "ibm920" | "iso-8859-9" | "iso-ir-148" | "iso8859-9" | "iso88599" | "iso_8859-9" | "iso_8859-9:1989" | "l5" | "latin5" | "osf00010009" | "ts-5881" => "iso-8859-9",
-    "csisolatin6" | "iso-8859-10" | "iso-ir-157" | "iso8859-10" | "iso885910" | "iso_8859-10" | "iso_8859-10:1992" | "l6" | "latin6" => "iso-8859-10",
+    "csisolatin6" | "iso-8859-10" | "iso-ir-157" | "iso8859-10" | "iso885910" | "iso_8859-10" | "iso_8859-10:1992" | "l6" | "latin6" | "osf0001000a" => "iso-8859-10",
     "iso-8859-11" | "iso8859-11" | "iso885911" => "iso-8859-11",
-    "cp921" | "ibm-921" | "ibm921" | "iso-8859-13" | "iso-ir-179" | "iso8859-13" | "iso885913" | "l7" | "latin7" => "iso-8859-13",
+    "baltic" | "cp921" | "csibm921" | "ibm-921" | "ibm921" | "iso-8859-13" | "iso-ir-179" | "iso8859-13" | "iso885913" | "l7" | "latin7" => "iso-8859-13",
     "iso-8859-14" | "iso-celtic" | "iso-ir-199" | "iso8859-14" | "iso885914" | "iso_8859-14" | "iso_8859-14:1998" | "l8" | "latin8" => "iso-8859-14",
     "iso-8859-15" | "iso-ir-203" | "iso8859-15" | "iso885915" | "iso_8859-15" | "iso_8859-15:1998" | "latin-9" | "latin9" => "iso-8859-15",
     "iso-8859-16" | "iso-ir-226" | "iso8859-16" | "iso885916" | "iso_8859-16" | "iso_8859-16:2001" | "l10" | "latin10" => "iso-8859-16",
@@ -160,8 +167,8 @@ function table_page(name: string): string {
 
 // Scalar values for bytes 0x80..0xff, with -1 for undefined entries.
 function high_bytes(page: string): i32[] {
-  if (page == "ibm437") {
-    return [
+  if (page == "ibm437" || page == "ibm860" || page == "ibm861" || page == "ibm862" || page == "ibm863" || page == "ibm865") {
+    let table: i32[] = [
       0x00c7, 0x00fc, 0x00e9, 0x00e2, 0x00e4, 0x00e0, 0x00e5, 0x00e7,
       0x00ea, 0x00eb, 0x00e8, 0x00ef, 0x00ee, 0x00ec, 0x00c4, 0x00c5,
       0x00c9, 0x00e6, 0x00c6, 0x00f4, 0x00f6, 0x00f2, 0x00fb, 0x00f9,
@@ -179,6 +186,49 @@ function high_bytes(page: string): i32[] {
       0x2261, 0x00b1, 0x2265, 0x2264, 0x2320, 0x2321, 0x00f7, 0x2248,
       0x00b0, 0x2219, 0x00b7, 0x221a, 0x207f, 0x00b2, 0x25a0, 0x00a0,
     ];
+    // Portuguese, Icelandic and French Canadian DOS use the CP437 graphics
+    // from 0xb0 onward. Replace their national character block.
+    let national: i32[] = match (page) {
+      "ibm860" => [
+        0x00c7, 0x00fc, 0x00e9, 0x00e2, 0x00e3, 0x00e0, 0x00c1, 0x00e7,
+        0x00ea, 0x00ca, 0x00e8, 0x00cd, 0x00d4, 0x00ec, 0x00c3, 0x00c2,
+        0x00c9, 0x00c0, 0x00c8, 0x00f4, 0x00f5, 0x00f2, 0x00da, 0x00f9,
+        0x00cc, 0x00d5, 0x00dc, 0x00a2, 0x00a3, 0x00d9, 0x20a7, 0x00d3,
+        0x00e1, 0x00ed, 0x00f3, 0x00fa, 0x00f1, 0x00d1, 0x00aa, 0x00ba,
+        0x00bf, 0x00d2, 0x00ac, 0x00bd, 0x00bc, 0x00a1, 0x00ab, 0x00bb,
+      ],
+      "ibm861" => [
+        0x00c7, 0x00fc, 0x00e9, 0x00e2, 0x00e4, 0x00e0, 0x00e5, 0x00e7,
+        0x00ea, 0x00eb, 0x00e8, 0x00d0, 0x00f0, 0x00de, 0x00c4, 0x00c5,
+        0x00c9, 0x00e6, 0x00c6, 0x00f4, 0x00f6, 0x00fe, 0x00fb, 0x00dd,
+        0x00fd, 0x00d6, 0x00dc, 0x00f8, 0x00a3, 0x00d8, 0x20a7, 0x0192,
+        0x00e1, 0x00ed, 0x00f3, 0x00fa, 0x00c1, 0x00cd, 0x00d3, 0x00da,
+        0x00bf, 0x2310, 0x00ac, 0x00bd, 0x00bc, 0x00a1, 0x00ab, 0x00bb,
+      ],
+      "ibm863" => [
+        0x00c7, 0x00fc, 0x00e9, 0x00e2, 0x00c2, 0x00e0, 0x00b6, 0x00e7,
+        0x00ea, 0x00eb, 0x00e8, 0x00ef, 0x00ee, 0x2017, 0x00c0, 0x00a7,
+        0x00c9, 0x00c8, 0x00ca, 0x00f4, 0x00cb, 0x00cf, 0x00fb, 0x00f9,
+        0x00a4, 0x00d4, 0x00dc, 0x00a2, 0x00a3, 0x00d9, 0x00db, 0x0192,
+        0x00a6, 0x00b4, 0x00f3, 0x00fa, 0x00a8, 0x00b8, 0x00b3, 0x00af,
+        0x00ce, 0x2310, 0x00ac, 0x00bd, 0x00bc, 0x00be, 0x00ab, 0x00bb,
+      ],
+      _ => [],
+    };
+    for i in 0..national.len() {
+      table = table.with(i, national[i]);
+    }
+    // CP862 replaces bytes 0x80 through 0x9a with aleph through tav.
+    if (page == "ibm862") {
+      for i in 0..27 {
+        table = table.with(i, 0x05d0 + i);
+      }
+    }
+    // The Nordic page replaces three symbols of CP437.
+    if (page == "ibm865") {
+      return table.with(0x9b - 128, 0x00f8).with(0x9d - 128, 0x00d8).with(0xaf - 128, 0x00a4);
+    }
+    return table;
   }
   if (page == "ibm850" || page == "ibm858") {
     // CP858 replaces the dotless i at byte D5 with the euro sign.
@@ -205,12 +255,22 @@ function high_bytes(page: string): i32[] {
   // These ISO pages share their upper 96 entries with the Windows tables.
   // Their C1 bytes represent control characters directly.
   let key = match (page) {
+    "ibm866nav" => "ibm866",
+    "koi8-ru" => "koi8-u",
     "mac-uk" | "cp10007" => "x-mac-cyrillic",
     "iso-8859-9" => "windows-1254",
     "iso-8859-11" | "tis-620" => "windows-874",
     _ => page,
   };
   let table = charset.decoder(key).table;
+  if (page == "ibm866nav") {
+    // The Ukrainian DOS variant replaces IBM866 bytes F2 through FB.
+    let replacements = [0x0490, 0x0491, 0x0404, 0x0454, 0x0406, 0x0456, 0x0407, 0x0457, 0x040e, 0x045e];
+    for i in 0..replacements.len() {
+      table = table.with(0xf2 - 128 + i, replacements[i]);
+    }
+    return table;
+  }
   // Match the Linux iconv mappings used by Git for Macintosh encodings.
   if (page == "macintosh") {
     table = table.with(0xc6 - 128, 0x0394).with(0xf0 - 128, 0xe01e);
@@ -219,6 +279,11 @@ function high_bytes(page: string): i32[] {
     if (page == "cp10007") {
       table = table.with(0xa2 - 128, 0x00a2);
     }
+  } else if (page == "koi8-ru") {
+    // The web KOI8-U index has the RU letters at AE and BE. Add its punctuation.
+    table = table.with(0x93 - 128, 0x201c).with(0x96 - 128, 0x201d).with(0x97 - 128, 0x2014);
+    table = table.with(0x98 - 128, 0x2116).with(0x99 - 128, 0x2122).with(0x9b - 128, 0x00bb);
+    table = table.with(0x9c - 128, 0x00ae).with(0x9d - 128, 0x00ab).with(0x9f - 128, 0x00a4);
   } else if (page == "koi8-u") {
     // iconv keeps these two box-drawing characters in KOI8-U.
     table = table.with(0xae - 128, 0x255d).with(0xbe - 128, 0x256c);
@@ -473,8 +538,16 @@ pub function to_worktree_encoding(encoding: string, bytes: u8[]): Option[u8[]] {
 pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], EncodingError] {
   let failed = EncodingError { hint: "", message: "failed to encode '" + path + "' from " + encoding + " to UTF-8" };
   let label = encoding.to_ascii_lower();
-  let name = converter_name(label);
-  if (iconv_utf8_alias(label)) {
+  // iconv ignores the modifier field of a source encoding. Keep the first
+  // two fields: names such as ISO-10646/UTF8 contain a slash themselves.
+  let converter = label;
+  if let Some(first) = label.index_of("/") {
+    if let Some(second) = objects.part(label, first + 1, label.len()).index_of("/") {
+      converter = objects.part(label, 0, first + second + 2);
+    }
+  }
+  let name = converter_name(converter);
+  if (iconv_utf8_alias(converter)) {
     return match (checked_iconv_utf8(bytes)) { Some(out) => Ok(out), None => Err(failed) };
   }
   if (!name.starts_with("utf")) {

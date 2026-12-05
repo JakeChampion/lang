@@ -299,14 +299,15 @@ pub function (own value: Decoder) decode_packet_into(input: [u8], own output: i3
     let count = element_channels(tag, info.format.channels - channel)?;
     let paired = count == 2;
     let fields = header(input, at, info)?;
-    if (frames != 0 && frames != fields.frames) {
+    if (frames == 0) {
+      let needed = pcm.sample_count(fields.frames, info.format.channels, limits)?;
+      if (needed > output.len()) {
+        return Err(pcm.Buffer);
+      }
+      frames = fields.frames;
+    } else if (frames != fields.frames) {
       return Err(pcm.Header);
     }
-    let needed = pcm.sample_count(fields.frames, info.format.channels, limits)?;
-    if (needed > output.len()) {
-      return Err(pcm.Buffer);
-    }
-    frames = fields.frames;
     let first_channel = config.channel(info.format.channels, channel)?;
     let second_channel = if (paired) { config.channel(info.format.channels, channel + 1)? } else { first_channel };
     if (fields.raw) {

@@ -11,7 +11,8 @@ function channel(value: i64): u8 {
   if (value >= 25500000) {
     return 255;
   }
-  return ((value + 50000) / 100000) as u8;
+  // After clipping, the rounded numerator fits in an unsigned word.
+  return ((value + 50000) as u32 / 100000u32) as u8;
 }
 
 // JFIF 1.02 page 3 decimal equations, evaluated in exact hundred-thousandths.

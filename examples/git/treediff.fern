@@ -170,7 +170,7 @@ function added(d: Diffed, t: objects.RawTree, k: i32, path: u8[], zero: string, 
 // The differences between the trees `a` and `b` ("" for no tree) whose
 // path is `base`, for the entries in the pathspec `items`.
 pub function diff_trees(d: Diffed, a: string, b: string, base: u8[], items: string[], all: boolean, quick: boolean): Diffed {
-  let zero = "0".repeat(2 * d.store.width);
+  let zero = objects.null_name(d.store.width);
   let (s1, left) = entries_of(d.store, a);
   let (s2, right) = entries_of(s1, b);
   let now = Diffed { store: s2, changes: d.changes };

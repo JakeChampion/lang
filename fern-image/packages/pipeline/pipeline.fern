@@ -285,7 +285,8 @@ function render_bilinear(graph: Graph, node: Node, parent: i32, y: i32, limits: 
   let input = graph.nodes[parent];
   let axis = match (resize.bilinear_axis(y, input.height, node.height)) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
   let first = render_node(graph, parent, axis.first, limits, providers, cache, cancelled)?;
-  let second = if (axis.second != axis.first) { render_node(graph, parent, axis.second, limits, providers, cache, cancelled)? } else { first };
+  let last = axis.last_sample();
+  let second = if (last != axis.first) { render_node(graph, parent, last, limits, providers, cache, cancelled)? } else { first };
   let sample = (x: i32): Result[pixels.Pixel, PipelineError] => {
     let horizontal = match (resize.bilinear_axis(x, input.width, node.width)) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
     let a = row_pixel(first, horizontal.first);
@@ -613,8 +614,6 @@ function fold_rows_mode[S, E](graph: Graph, first: i32, count: i32, limits: Limi
   for i in 0..count {
     let row = match (render_node(graph, output, first + i, limits, providers, Some(cache), cancelled)) { Ok(v) => v, Err(e) => { return Err(GraphFailure(e)); } };
     value = match (consume(value, row)) { Ok(next) => next, Err(e) => { return Err(ConsumerFailure(e)); } };
-    let state = cache.get();
-    cache.set(RowCache { ...state, stats: RowStats { ...state.stats, rows: state.stats.rows + 1 } });
   }
-  return Ok(RowFold[S] { value: value, stats: cache.get().stats });
+  return Ok(RowFold[S] { value: value, stats: RowStats { ...cache.get().stats, rows: count } });
 }

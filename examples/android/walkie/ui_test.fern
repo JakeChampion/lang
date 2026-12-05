@@ -146,6 +146,33 @@ function test_settings_screen(): test.TestOutcome {
   return test.assert_eq(same(c[0], look.ink()) + " " + same(c[1], look.surface()) + " " + same(c[2], look.muted()) + " " + same(c[3], look.surface()) + " " + same(c[4], look.red()) + " " + same(c[5], look.surface()) + " " + same(c[6], look.red()) + " " + same(none[0], look.muted()), "true true true true true true true true");
 }
 
+// Compare the complete text stripe, including both margins, for a long DNS name.
+function test_long_server_card(): test.TestOutcome {
+  let row = screen.server_row(W, H);
+  let inset = row.h / 4;
+  let cells = (row.w - 2 * inset) / draw.text_width(".", 1);
+  let prefix = (cells - 2) / 2;
+  let suffix = cells - 3 - prefix;
+  let v = ui.View { ...base("SEARCHING"), menu: Some(2) };
+  let name = "a".repeat(63) + "." + "b".repeat(63) + "." + "c".repeat(63) + "." + "d".repeat(61);
+  let f = frame();
+  defer free_frame(f);
+  ui.render(f, ui.View { ...v, server: name });
+  let expected = frame();
+  defer free_frame(expected);
+  ui.render(expected, ui.View { ...v, server: "" });
+  let y = row.y + row.h * 62 / 100;
+  expected.text(row.x + inset, y, name.take(prefix) + "..." + name.drop(name.len() - suffix), 1, look.muted());
+  for yy in y..y + draw.text_height(1) {
+    for x in 0..W {
+      if (f.pixel(x, yy) != expected.pixel(x, yy)) {
+        return test.fail("saved server name did not fit the settings card");
+      }
+    }
+  }
+  return test.pass();
+}
+
 // The keyboard of the server has the field in a white outline, the button of
 // the phone keyboard, its keys, CANCEL and SAVE.
 function test_host_keyboard(): test.TestOutcome {
@@ -157,6 +184,20 @@ function test_host_keyboard(): test.TestOutcome {
   let phone: screen.Rect = screen.phone_keys_button(W, H);
   let c: i32[] = colours("server", v, [[field.x + field.w / 2, field.y + 1], [key.x + key.w / 2, key.y + 3], [cancel.x + cancel.w / 2, cancel.y + 1], [save.x + save.h / 3, save.y + save.h / 2], [phone.x + phone.w / 2, phone.y + 1]]);
   return test.assert_eq(same(c[0], look.ink()) + " " + same(c[1], look.surface()) + " " + same(c[2], look.muted()) + " " + same(c[3], look.ink()) + " " + same(c[4], look.ink()), "true true true true true");
+}
+
+function test_host_field_text(): test.TestOutcome {
+  let cell = draw.text_width("_", 1);
+  return test.assert_eq_array(
+    [
+      ui.host_field_text("", cell),
+      ui.host_field_text("abc", 4 * cell),
+      ui.host_field_text("abc", 4 * cell - 1),
+      ui.host_field_text("rooms.example", cell),
+      ui.host_field_text("rooms.example", cell - 1),
+    ],
+    ["_", "abc_", "bc_", "_", ""],
+  );
 }
 
 // Rows of the letter A, and a lower-case letter, and a character with no
@@ -220,7 +261,9 @@ function main(): i32 {
   r = r.it("the search has the mode button", test_search_has_the_mode_button);
   r = r.it("long peer lists show the next-page control", test_more_phones_button);
   r = r.it("the settings screen shows the modes", test_settings_screen);
+  r = r.it("long saved server names fit the settings card", test_long_server_card);
   r = r.it("the keyboard of the server", test_host_keyboard);
+  r = r.it("visible host name and caret", test_host_field_text);
   r = r.it("the dot font", test_dot_font);
   r = r.it("identity error stays visible until Back closes the app", test_identity_error);
   return r.finish();

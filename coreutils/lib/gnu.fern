@@ -522,22 +522,14 @@ function parse_count(s: string, suffixes: boolean, small_m: boolean): (u64, i32)
   }
   let over = false;
   let digits_over = false;
+  let cutoff = 18446744073709551615u64 / 10u64;
+  let last = 18446744073709551615u64 % 10u64;
   while (i < s.len() && is_digit(s[i] as i32)) {
     let d = (s[i] as i32 - 48) as u64;
-    match (v.checked_mul(10 as u64)) {
-      Some(m) => {
-        match (m.checked_add(d)) {
-          Some(a) => {
-            v = a;
-          },
-          None => {
-            digits_over = true;
-          }
-        }
-      },
-      None => {
-        digits_over = true;
-      }
+    if (v > cutoff || v == cutoff && d > last) {
+      digits_over = true;
+    } else {
+      v = v * 10u64 + d;
     }
     i += 1;
   }

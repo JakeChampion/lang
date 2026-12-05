@@ -138,6 +138,9 @@ def main(apk, out):
                 except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
                     if isinstance(exc, subprocess.CalledProcessError):
                         record["logcat_error"] = {"exit_code": exc.returncode, "stderr": exc.stderr}
+                    else:
+                        record["logcat_error"] = {"exit_code": None, "timeout_seconds": exc.timeout,
+                                                  "stderr": (exc.stderr or b"").decode(errors="replace")}
                     if exc.stdout:
                         # A dump can end mid-line or mid-character. Keep its
                         # bytes separately from the last complete playback log.

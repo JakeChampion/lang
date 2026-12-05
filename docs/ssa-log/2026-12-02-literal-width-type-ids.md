@@ -84,6 +84,28 @@ record refuted three mutants, raising the measured checker count from 5,243 to
 unproved counts were 797 and 117 respectively on both builds. All five rows
 passed the strict check with zero tolerance.
 
+## Integration on `5ddac07f6719`
+
+Both compilers passed the bootstrap smoke tests and all 39 parser checks. The
+parser test binaries matched byte for byte. Five literal-width cases on each of
+three targets produced identical executables or identical refusal diagnostics
+and met their expected outcomes, including integer literals beside an f32.
+
+On the source revision used for the repository pins, `0cf12fa3`, the rebuilt
+compilers measured 5,246 and 5,249 refutations, respectively. Both weakened 200
+mutants and missed 302. On the current source, the candidate preserved all 2,388
+existing mutation records and added three refutations in `checker__lit_settled`.
+
+| Current source | Refuted (pin) | Weakened (pin) | Missed (pin) |
+| --- | --- | --- | --- |
+| Main | 5,248 (5,246) | 201 (200) | 302 (302) |
+| Candidate | 5,251 (5,249) | 201 (200) | 302 (302) |
+
+Both strict checks failed the refuted and weakened rows. The additional main
+record for `parser__try_payload_spelling` accounts for two refutations and one
+weakened mutant since the pinned source. The native and WASI unproved counts
+matched their pins of 797 and 117 on both builds.
+
 ## Earlier fixed input
 
 The original table at `62ab8726aa33` preceded the type enum. Both compilers built the base source at `d296b9d07932`.

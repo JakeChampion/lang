@@ -92,6 +92,15 @@ function valid_field(text: string, lo: i32, hi: i32): boolean {
   if (at == hi) {
     return true;
   }
+  if (hi - at < 16) {
+    while (at < hi) {
+      let Some(decoded) = utf8.decode_bytes_at(bytes, at) else {
+        return false;
+      };
+      at += decoded.1;
+    }
+    return at == hi;
+  }
   if (at == 0 && hi == text.len()) {
     return utf8.is_valid(text);
   }
@@ -160,7 +169,7 @@ pub function begin(h: usize, path: string): void {
 
 // A "match" or a "context" message for the line from `start` to `end` of
 // `text`, with its line terminator. `spans` holds the start and the end of
-// each match in the line.
+// each match as byte offsets into `text`.
 pub function line(h: usize, kind: string, path: string, text: string, start: i32, end: i32, ln: Option[i32], spans: i32[]): void {
   let stop = if (end < text.len()) { end + 1 } else { end };
   buf_push(h, "{\"type\":\"");
@@ -184,11 +193,11 @@ pub function line(h: usize, kind: string, path: string, text: string, start: i32
       buf_push(h, ",");
     }
     buf_push(h, "{\"match\":");
-    push_data(h, text, start + spans[k], start + spans[k + 1]);
+    push_data(h, text, spans[k], spans[k + 1]);
     buf_push(h, ",\"start\":");
-    buf_push_decimal(h, spans[k] as u64);
+    buf_push_decimal(h, (spans[k] - start) as u64);
     buf_push(h, ",\"end\":");
-    buf_push_decimal(h, spans[k + 1] as u64);
+    buf_push_decimal(h, (spans[k + 1] - start) as u64);
     buf_push(h, "}");
     k += 2;
   }
@@ -214,16 +223,36 @@ function elapsed(nanos: i64, sorted: boolean): string {
   return "{\"secs\":" + secs + ",\"nanos\":" + rest + "," + human + "}";
 }
 
+function push_count(h: usize, key: string, value: i64): void {
+  buf_push(h, key);
+  if (value < 0i64) {
+    buf_push_byte(h, 45);
+    buf_push_decimal(h, 0u64 - value as u64);
+  } else {
+    buf_push_decimal(h, value as u64);
+  }
+}
+
 // The message that ends the output of a file. `binary` is the offset of the
 // first NUL byte, or -1.
 pub function end(h: usize, path: string, binary: i32, c: Counts, nanos: i64): void {
   buf_push(h, "{\"type\":\"end\",\"data\":{");
   buf_push(h, path);
-  buf_push(h, ",\"binary_offset\":" + (if (binary < 0) { "null" } else { binary.to_string() }));
-  buf_push(h, ",\"stats\":{\"elapsed\":" + elapsed(nanos, false) + ",\"searches\":" + c.searches.to_string());
-  buf_push(h, ",\"searches_with_match\":" + c.with_match.to_string() + ",\"bytes_searched\":" + c.searched.to_string());
-  buf_push(h, ",\"bytes_printed\":" + c.printed.to_string() + ",\"matched_lines\":" + c.lines.to_string());
-  buf_push(h, ",\"matches\":" + c.matches.to_string() + "}}}\n");
+  buf_push(h, ",\"binary_offset\":");
+  if (binary < 0) {
+    buf_push(h, "null");
+  } else {
+    buf_push_decimal(h, binary as u64);
+  }
+  buf_push(h, ",\"stats\":{\"elapsed\":");
+  buf_push(h, elapsed(nanos, false));
+  push_count(h, ",\"searches\":", c.searches as i64);
+  push_count(h, ",\"searches_with_match\":", c.with_match as i64);
+  push_count(h, ",\"bytes_searched\":", c.searched);
+  push_count(h, ",\"bytes_printed\":", c.printed);
+  push_count(h, ",\"matched_lines\":", c.lines as i64);
+  push_count(h, ",\"matches\":", c.matches as i64);
+  buf_push(h, "}}}\n");
 }
 
 // The last message: the counts of all the files, the time of the searches

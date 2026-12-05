@@ -1,7 +1,6 @@
 // Encode literal pixels with at most two symbols per channel.
 import "../../pixels/pixels";
 import "../jxl/bits";
-import "std/binary";
 import "core/cmp";
 
 @derive(cmp.Eq)
@@ -113,19 +112,14 @@ pub function encode_simple(image: pixels.Image, max_bytes: i32, cancelled: () =>
   if (total > max_bytes) {
     return Err(Limit);
   }
-  let prefix: u8[] = [82, 73, 70, 70];
-  prefix = binary.append_u32_le(prefix, (total - 8) as u32);
-  for c in "WEBPVP8L".bytes() {
-    prefix = prefix.append(c);
-  }
-  prefix = binary.append_u32_le(prefix, payload as u32);
   let output = __alloc_u8(total);
-  for k in 0..prefix.len() {
-    output = output.with(k, prefix[k]);
+  output = __bytes_into(output, 0, [b'R', b'I', b'F', b'F'], 0, 4);
+  output = __bytes_into(output, 8, [b'W', b'E', b'B', b'P', b'V', b'P', b'8', b'L'], 0, 8);
+  for i in 0..4 {
+    output = output.with(4 + i, (total - 8 >> i * 8) as u8);
+    output = output.with(16 + i, (payload >> i * 8) as u8);
   }
-  for k in 0..header.bytes.len() {
-    output = output.with(20 + k, header.bytes[k]);
-  }
+  output = __bytes_into(output, 20, header.bytes, 0, header.bytes.len());
   if (varying.len() > 0) {
     let byte = 20 + (header.bits / 8i64) as i32;
     let used = (header.bits % 8i64) as i32;

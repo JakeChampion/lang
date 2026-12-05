@@ -441,19 +441,18 @@ function marked_spans(p: Printer, re: matcher.Matcher, line: string, limit: i32)
 }
 
 // Writes `m.text` from `from` to `to`, with each span that starts before
-// `to` in color. Adjacent spans share one run of color. It gives the count
-// of the spans that start at or after `to`.
-function push_marked(p: Printer, h: usize, m: Marked, from: i32, to: i32): i32 {
+// `to` in color. Adjacent spans share one run of color.
+function push_marked(p: Printer, h: usize, m: Marked, from: i32, to: i32): void {
   let done = from;
-  let beyond = 0;
   let open = false;
   let k = 0;
   while (k < m.spans.len()) {
     let lo = m.spans[k];
     let hi = if (m.spans[k + 1] < to) { m.spans[k + 1] } else { to };
     if (lo >= to) {
-      beyond += 1;
-    } else if (hi > done && hi > lo) {
+      break;
+    }
+    if (hi > done && hi > lo) {
       open = push_span(p, h, m.text, done, if (lo > done) { lo } else { done }, hi, open);
       done = hi;
     }
@@ -465,7 +464,6 @@ function push_marked(p: Printer, h: usize, m: Marked, from: i32, to: i32): i32 {
   if (done < to) {
     buf_push_range(h, m.text, done, to);
   }
-  return beyond;
 }
 
 // Number of spans starting before a byte offset. Starts are sorted.
@@ -569,7 +567,7 @@ function after_chars(text: string, from: i32, n: i32): i32 {
 // Writes a line with the spans to show in color, with --trim and -M.
 function push_marked_line(p: Printer, h: usize, m: Marked, selected: boolean, found: boolean, term_bytes: i32): boolean {
   let from = if (p.trim) { trim_start(p, m.text) } else { 0 };
-  if (p.max_columns <= 0 || m.text.len() + term_bytes - (if (p.match_colored) { 0 } else { from }) <= p.max_columns) {
+  if (p.max_columns <= 0 || m.text.len() + term_bytes - (if (p.match_colored && found) { 0 } else { from }) <= p.max_columns) {
     push_marked(p, h, m, from, m.text.len());
     return false;
   }
@@ -578,16 +576,15 @@ function push_marked_line(p: Printer, h: usize, m: Marked, selected: boolean, fo
     return true;
   }
   let to = after_chars(m.text, from, p.max_columns);
-  let beyond = push_marked(p, h, m, from, to);
+  push_marked(p, h, m, from, to);
   if (!found) {
     buf_push(h, " [... omitted end of long line]");
   } else {
     // The uncolored printer compares whole-line match offsets to its trimmed slice.
-    if (!p.match_colored && from > 0) {
-      // A CRLF occupies one preview character and two bytes in the span range.
-      let preview_end = if (term_bytes > 0 && to == m.text.len() && after_chars(m.text, from, p.max_columns - 1) == to) { to + term_bytes } else { to };
-      beyond = starts_before(m.spans, m.text.len() + term_bytes - from) - starts_before(m.spans, preview_end - from);
-    }
+    let offset = if (p.match_colored) { 0 } else { from };
+    // A CRLF occupies one preview character and two bytes in the span range.
+    let preview_end = if (term_bytes > 0 && to == m.text.len() && after_chars(m.text, from, p.max_columns - 1) == to) { to + term_bytes } else { to };
+    let beyond = starts_before(m.spans, m.text.len() + term_bytes - offset) - starts_before(m.spans, preview_end - offset);
     push_remaining(h, beyond);
   }
   return true;
@@ -818,7 +815,7 @@ function json_matches(p: Printer, re: matcher.Matcher, s: Scan, start: i32, end:
     if (start + m.start == s.text.len()) {
       return out;
     }
-    out = out.append(m.start).append(m.end);
+    out = out.append(start + m.start).append(start + m.end);
     at = m.end;
     last = m.end;
   }
@@ -1761,7 +1758,7 @@ function block_matches(ms: i32[], lo: i32, hi: i32): i32[] {
 function push_block(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, hi: i32, ln: i32, found: i32[]): void {
   if (p.json) {
     let end = if (hi > lo && s.text[hi - 1] as i32 == s.term) { hi - 1 } else { hi };
-    jsonl.line(h, "match", name, s.text, lo, end, if (p.line_number) { Some(ln) } else { None }, shifted(found, -lo));
+    jsonl.line(h, "match", name, s.text, lo, end, if (p.line_number) { Some(ln) } else { None }, found);
   } else if (found.len() == 0) {
     // The sink found a block, but its half-open byte range contains no match
     // to color, replace, or report a column for.
@@ -1970,7 +1967,7 @@ function push_vimgrep_row(p: Printer, h: usize, text: string, row: i32, stop: i3
   }
   let end = if (exceeded) { start + after_chars(slice_unchecked(text, start, stop), 0, p.max_columns) } else { stop };
   if (p.match_colored) {
-    let _ = push_marked(p, h, Marked { text: text, spans: [from, to] }, start, end);
+    push_marked(p, h, Marked { text: text, spans: [from, to] }, start, end);
   } else {
     buf_push_range(h, text, start, end);
   }

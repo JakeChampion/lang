@@ -14,14 +14,6 @@ function splice(insts: ssa.SInst[], more: ssa.SInst[]): ssa.SInst[] {
   return insts;
 }
 
-function drop_last2(a: i32[]): i32[] {
-  let out: i32[] = [];
-  for i in 0..a.len() - 2 {
-    out = out.append(a[i]);
-  }
-  return out;
-}
-
 function put_at(own xs: i32[], d: i32, v: i32): i32[] {
   if (d < xs.len()) {
     return xs.with(d, v);
@@ -177,7 +169,7 @@ function kind_facts(): KindFacts {
     "arr_get", "arr_set", "str_index", "const_func", "const_str", "variant_is", "variant_below", "struct_set_shape",
     "struct_make", "arr_make", "tuple_make", "opt_make", "str_slice",
     "raw_load_ptr", "raw_store_ptr", "raw_load8", "raw_store8", "const_struct", "call_indirect",
-    "dir_entries", "dir_stat", "dir_unlink", "dir_open_file",
+    "dir_entries", "dir_stat", "dir_unlink", "dir_open_file", "read_link",
   ];
   let two: string[] = ["str_concat", "str_eq", "str_cmp", "arr_push", "arr_push_owned", "arr_push_i64", "arr_push_f64", "arr_push_owned_i64", "arr_push_owned_f64"];
   let one: string[] = [
@@ -186,10 +178,10 @@ function kind_facts(): KindFacts {
     "read_file", "read_file_bytes", "remove_dir_all", "remove_file", "create_dir_all",
     "read_dir", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "env", "stat", "lstat", "putchar", "temp_dir", "reader_close", "process_alive", "signal_ignore", "signal_default", "signal_raise", "signal_disposition", "set_priority", "timer_fd", "uname_field", "isatty", "window_size", "termios_get", "sleep_ms", "sleep_ns",
   ];
-  let three: string[] = ["dir_access", "chmod_at", "fd_drop_cache", "reader_seek", "reader_splice", "reader_copy_range", "arr_slice", "subprocess", "str_from_bytes_range", "set_window_size", "termios_set", "proc_exec_as"];
+  let three: string[] = ["setxattr", "lsetxattr", "setxattr_bytes", "lsetxattr_bytes", "dir_access", "chmod_at", "fd_drop_cache", "reader_seek", "reader_splice", "reader_copy_range", "arr_slice", "subprocess", "str_from_bytes_range", "set_window_size", "termios_set", "proc_exec_as"];
   let four: string[] = ["dir_chmod", "mknod", "chown_at"];
   let six: string[] = ["set_file_times", "writer_set_times"];
-  let two_io: string[] = ["dir_open", "chmod", "truncate", "fd_dup_onto", "writer_truncate", "writer_nonblocking", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access", "write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some_bytes", "writer_write", "clock_set", "signal_send", "signal_mask", "set_process_group", "set_extproc", "proc_exec", "poll"];
+  let two_io: string[] = ["getxattr", "lgetxattr", "getxattr_bytes", "lgetxattr_bytes", "dir_open", "chmod", "truncate", "fd_dup_onto", "writer_truncate", "writer_nonblocking", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access", "write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some_bytes", "writer_write", "clock_set", "signal_send", "signal_mask", "set_process_group", "set_extproc", "proc_exec", "poll"];
   let host: string[] = [
     "proc_wait_any",
     "proc_wait_any_nohang",
@@ -563,6 +555,10 @@ function lift_prod_mem(kt: KindTable, tag: i32, k: string, op: ir.Op, nvals: i32
   }
   if (kt.argc[tag] > 0) {
     return lift_pop_push(lv, kt.argc[tag], prod_call_kind(k), unique_push(k, op) + counted_bit(op), k + packed_suffix(op));
+  }
+  if (tag == ir.K_READ_LINK) {
+    let helper = if (op.i32_imm == 0) { "read_link" } else { "read_link_bytes" };
+    return lift_pop_push(lv, 1, ssa.STR_CALL, counted_bit(op), helper);
   }
   if (tag == ir.K_DIR_ENTRIES) {
     let helper = match (op.i32_imm) {
@@ -1128,11 +1124,11 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
       } else {
         let r = stack[stack.len() - 1];
         let l = stack[stack.len() - 2];
-        stack = drop_last2(stack);
         let bv = nvals;
         nvals += 1;
         cur_insts = cur_insts.append(ssa.SInst { op: 0, ir_kind: tag, kind_tag: ssa.BINARY, result: bv, args: [l, r], imm: register_width(op.width), str: "", counted: false });
-        stack = stack.append(bv);
+        stack = stack.truncate(stack.len() - 1);
+        stack = stack.with(stack.len() - 1, bv);
       }
     } else if (tag == t_not) {
       if (stack.len() < 1) {

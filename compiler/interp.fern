@@ -1459,18 +1459,10 @@ function closed_ref(ref: parser.TypeRef, runtime_names: util.NameIndex): boolean
 
 // The result of bound_ref_spelling for a closed `ref`.
 function closed_spelling_of(ref: parser.TypeRef, original: string): string {
-  if (ref.args.len() == 0) {
-    return if (original.len() > 0) { original } else { parser.render_type_ref(ref) };
+  if (ref.args.len() == 0 && original.len() > 0) {
+    return original;
   }
-  let args: parser.TypeRef[] = [];
-  for a in ref.args {
-    if (a.args.len() == 0) {
-      args = args.append(a);
-    } else {
-      args = args.append(parser.parse_type_ref(closed_spelling_of(a, "")));
-    }
-  }
-  return parser.render_type_ref(parser.TypeRef { ...ref, args: args });
+  return parser.render_type_ref(ref);
 }
 
 function type_table(index: util.NameIndex, runtime_names: util.NameIndex): TypeTable {
@@ -6843,7 +6835,7 @@ function eval_expr_call(c: ast.ExprCall, own env: Env): ExprResult {
 
 function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): ExprResult {
   if let ast.ExprLambda(lm) = c.callee {
-    if (c.args.len() == 0 && lm.params.len() == 0 && (lm.origin == ast.ORIGIN_BLOCK || lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR)) {
+    if (c.args.len() == 0 && is_value_block_lambda(lm)) {
       let step = eval_value_body(lm.body, unsafe { share_unchecked(env) }, expect, []);
       if (step.sig == 0 || step.sig == 1 && is_err(step.ret)) {
         return with_env(step.ret, env);
@@ -7003,16 +6995,8 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
     targs = static_type_args(env.funcs.decls[target], c.args, arg_vals, env);
   }
   if (is_closure) {
-    let inline_value = false;
-    if let ast.ExprLambda(lm) = c.callee {
-      if (lm.params.len() == 0 && lm.body.len() >= 3 && parser.is_value_block_origin(lm.origin)) {
-        if let ast.StmtVar(v) = lm.body[0] {
-          inline_value = parser.is_iflet_value_local(lexical.source_name(v.name));
-        }
-      }
-    }
     env.heap.call_at.set((c.line, c.col));
-    return with_env(call_closure_mode(env.heap, closure_val, arg_vals, env.funcs, env.owners, env.type_decls, inline_value), env);
+    return with_env(call_closure(env.heap, closure_val, arg_vals, env.funcs, env.owners, env.type_decls), env);
   }
   if (target < 0) {
     if let Some(member) = union_member_value(name, arg_vals, env.owners) {
@@ -7830,10 +7814,6 @@ function call_block(heap: interpheap.Heap, body: ast.Stmt[], own env: Env, captu
 }
 
 function call_closure(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
-  return call_closure_mode(heap, cv, args, funcs, owners, type_decls, false);
-}
-
-function call_closure_mode(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls, inline_value: boolean): Value {
   let fv = VFunc { params: [], ret_type: "", body: [], captured_names: [], captured_values: [], captured_types: [], generic_name: "", self_name: "", peers: 0, cells: true, tynames: false, moves: interpheap.no_moves() };
   match (cv) {
     VFunc(v) => {
@@ -7853,31 +7833,13 @@ function call_closure_mode(heap: interpheap.Heap, cv: Value, args: Value[], func
   for j in 0..fv.params.len() {
     env = env.bind_decl(fv.params[j].name, args[j], fv.params[j].type_name);
   }
-  if (!inline_value) {
-    env = Env { ...env, try_cleanup: deferlower.try_cleanup(fv.body) };
-  }
+  env = Env { ...env, try_cleanup: deferlower.try_cleanup(fv.body) };
   // A nested function sees its own name.
   if (fv.self_name.len() > 0) {
     env = env.bind(fv.self_name, cv);
   }
   if (fv.peers > 0) {
     env = bind_peers(env, fv);
-  }
-  // Each evaluation branch shares the environment with its managed roots.
-  if (inline_value) {
-    let before_tail: ast.Stmt[] = [];
-    for i in 0..fv.body.len() - 1 {
-      before_tail = before_tail.append(fv.body[i]);
-    }
-    let leading = eval_block(before_tail, unsafe { share_unchecked(env) });
-    if (leading.sig != 0) {
-      if (leading.sig == 1 && is_err(leading.ret)) {
-        return leading.ret;
-      }
-      return VControl(VControl { box: leading.ret, sig: leading.sig });
-    }
-    let tail = eval_stmt(fv.body[fv.body.len() - 1], leading.env);
-    return coerce_declared(tail.ret, ast.scalar_code(fv.ret_type), fv.ret_type, funcs);
   }
   let step = call_block(heap, fv.body, unsafe { share_unchecked(env) }, []);
   if (step.sig != 1) {

@@ -1,4 +1,5 @@
 import "core/cmp";
+import "std/i32";
 
 @derive(cmp.Debug, cmp.Eq)
 pub enum App2Error { Limit, Length, Identifier, Sequence, Count, Duplicate, Missing, Cancelled }
@@ -80,12 +81,16 @@ pub function assemble(payloads: [Payload], limits: AssemblyLimits, cancelled: ()
   let written = 0;
   for position in order {
     let input = payloads[position as i32 - 1].bytes;
-    for index in 14..input.len() {
-      if (written % 64 == 0 && cancelled()) {
+    let index = 14;
+    while (index < input.len()) {
+      let offset = written % 64;
+      if (offset == 0 && cancelled()) {
         return Err(App2Error.Cancelled);
       }
-      output = output.with(written, input[index]);
-      written += 1;
+      let count = (input.len() - index).min(64 - offset);
+      output = __bytes_into(output, written, input, index, count);
+      index += count;
+      written += count;
     }
   }
   if (written != bytes) {

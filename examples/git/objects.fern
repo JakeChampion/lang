@@ -45,6 +45,21 @@ pub function format_name(width: i32): string {
   return if (width == SHA256) { "sha256" } else { "sha1" };
 }
 
+// The null object name for the repository's hash format.
+pub function null_name(width: i32): string {
+  return if (width == SHA256) { "0000000000000000000000000000000000000000000000000000000000000000" } else { "0000000000000000000000000000000000000000" };
+}
+
+// An absent name is empty or consists entirely of ASCII zeros.
+pub function is_null_name(name: string): boolean {
+  for i in 0..name.len() {
+    if (name[i] != b'0') {
+      return false;
+    }
+  }
+  return true;
+}
+
 // True if `s` is a full name of `width` bytes in hexadecimal.
 pub function is_name(width: i32, s: string): boolean {
   return s.len() == 2 * width && is_hex(s, 2 * width);

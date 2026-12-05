@@ -294,6 +294,11 @@ pub function is_cast_op(op: string): boolean {
   return op == ast.CAST;
 }
 
+function cast_result_name(u: ast.ExprUnary): string {
+  let target = if (u.cast == "float") { "f64" } else { u.cast };
+  return if (u.op == ast.CHECKED_CAST) { "Option[" + target + "]" } else { target };
+}
+
 pub const BARE_RETURN: string = "bare-return";
 
 // The import interface of a @callback("f") declaration. The compiler gives
@@ -2831,6 +2836,9 @@ function zero_expr_for(rt: string): ast.Expr {
   if (rt == "boolean") {
     return astbuild.e_bool(false);
   }
+  if (rt == "f32") {
+    return astbuild.e_number("0", "f32", true);
+  }
   if (rt == "f64") {
     return astbuild.e_number("0", "", true);
   }
@@ -2838,6 +2846,16 @@ function zero_expr_for(rt: string): ast.Expr {
     return astbuild.e_number("0", rt, false);
   }
   return astbuild.e_number("0", "", false);
+}
+
+function number_type_name(n: ast.ExprNumber): string {
+  if (n.suffix.len() > 0) {
+    return n.suffix;
+  }
+  if (n.is_float) {
+    return "f64";
+  }
+  return if (ast.literal_is_i64(n.text)) { "i64" } else { "i32" };
 }
 
 function if_expr_rt(e: ast.Expr): string {
@@ -2849,16 +2867,7 @@ function if_expr_rt(e: ast.Expr): string {
       return "boolean";
     },
     ast.ExprNumber(n) => {
-      if (n.is_float) {
-        return "f64";
-      }
-      if (n.suffix.len() > 0) {
-        return n.suffix;
-      }
-      if (ast.literal_is_i64(n.text)) {
-        return "i64";
-      }
-      return "i32";
+      return number_type_name(n);
     },
     ast.ExprCall(c) => {
       if (c.args.len() != 0) {
@@ -2886,8 +2895,8 @@ function if_expr_rt(e: ast.Expr): string {
       if (u.op == "!") {
         return "boolean";
       }
-      if (is_cast_op(u.op)) {
-        return u.cast;
+      if (u.op == ast.CAST || u.op == ast.CHECKED_CAST) {
+        return cast_result_name(u);
       }
       return if_expr_rt(u.operand);
     },
@@ -9519,20 +9528,7 @@ pub function render_type_ref(t: TypeRef): string {
 }
 
 pub function split_dunder(s: string): string[] {
-  let out: string[] = [];
-  let start = 0;
-  let i = 0;
-  while (i + 1 < s.len()) {
-    if (util.str_eq_at(s, i, "__")) {
-      out = out.append(slice_unchecked(s, start, i).to_owned());
-      i += 2;
-      start = i;
-      continue;
-    }
-    i += 1;
-  }
-  out = out.append(slice_unchecked(s, start, s.len()).to_owned());
-  return out;
+  return s.split(util.NAME_SEP);
 }
 
 pub function split_key(s: string, n: i32, structs: ast.StructDecl[], enums: EnumDecl[]): string[] {
@@ -10531,16 +10527,7 @@ function field_call_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: MFns): stri
 pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
   match (e) {
     ast.ExprNumber(n) => {
-      if (n.is_float) {
-        return "f64";
-      }
-      if (n.suffix.len() > 0) {
-        return n.suffix;
-      }
-      if (ast.literal_is_i64(n.text)) {
-        return "i64";
-      }
-      return "i32";
+      return number_type_name(n);
     },
     ast.ExprString(_) => {
       return "string";
@@ -10616,11 +10603,8 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
       if (u.op == "!") {
         return "boolean";
       }
-      if (is_cast_op(u.op)) {
-        return u.cast;
-      }
-      if (u.op == ast.CHECKED_CAST) {
-        return "Option[" + u.cast + "]";
+      if (u.op == ast.CAST || u.op == ast.CHECKED_CAST) {
+        return cast_result_name(u);
       }
       if (u.op == "try_") {
         return try_payload_spelling(mono_infer(u.operand, env, funcs));
@@ -12314,10 +12298,6 @@ function dl_itoa(n: i32): string {
   return s;
 }
 
-pub function is_iflet_value_local(name: string): boolean {
-  return is_value_local_name(name) && name.starts_with("__il");
-}
-
 // True for the local that holds the subject of a match on a struct pattern.
 pub function is_struct_match_subject(name: string): boolean {
   return name.len() > 6 && name.starts_with("__sm") && name.ends_with("_v");
@@ -13402,16 +13382,7 @@ function irt_is_cmp(op: string): boolean {
 pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl[], structs: ast.StructDecl[], enums: EnumDecl[]): string {
   match (e) {
     ast.ExprNumber(n) => {
-      if (n.is_float) {
-        return "f64";
-      }
-      if (n.suffix.len() > 0) {
-        return n.suffix;
-      }
-      if (ast.literal_is_i64(n.text)) {
-        return "i64";
-      }
-      return "i32";
+      return number_type_name(n);
     },
     ast.ExprString(_) => {
       return "string";
@@ -13457,6 +13428,9 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
     },
     ast.ExprIndex(ix) => {
       let at = irt_guess(ix.array, params, funcs, structs, enums);
+      if (at == "string" || at == "str") {
+        return "u8";
+      }
       if (at.len() >= 3 && at.ends_with("[]")) {
         return slice_unchecked(at, 0, at.len() - 2).to_owned();
       }
@@ -13467,6 +13441,9 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
     },
     ast.ExprSlice(sl) => {
       let st2 = irt_guess(sl.array, params, funcs, structs, enums);
+      if (st2 == "string" || st2 == "str") {
+        return "Option[str]";
+      }
       if (st2.len() >= 3 && st2.ends_with("[]")) {
         return "[" + slice_unchecked(st2, 0, st2.len() - 2) + "]";
       }
@@ -13487,38 +13464,17 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
       return me_field_type_of(structs, ot, fa.field);
     },
     ast.ExprUnary(u) => {
+      if (u.op == "try_") {
+        return try_payload_spelling(irt_guess(u.operand, params, funcs, structs, enums));
+      }
       if (u.op == "!") {
         return "boolean";
       }
-      if (u.op == "-" || u.op == "+") {
+      if (u.op == "-" || u.op == "+" || u.op == "~") {
         return irt_guess(u.operand, params, funcs, structs, enums);
       }
-      if (u.op == ast.CAST && u.cast == "f64" || u.op == ast.CAST && u.cast == "float") {
-        return "f64";
-      }
-      if (u.op == ast.CAST && u.cast == "f32") {
-        return "f32";
-      }
-      if (u.op == ast.CAST && u.cast == "i32") {
-        return "i32";
-      }
-      if (u.op == ast.CAST && u.cast == "i64") {
-        return "i64";
-      }
-      if (u.op == ast.CAST && u.cast == "u8") {
-        return "u8";
-      }
-      if (u.op == ast.CAST && u.cast == "u16") {
-        return "u16";
-      }
-      if (u.op == ast.CAST && u.cast == "i16") {
-        return "i16";
-      }
-      if (u.op == ast.CAST && u.cast == "u32") {
-        return "u32";
-      }
-      if (u.op == ast.CAST && u.cast == "u64") {
-        return "u64";
+      if (u.op == ast.CAST || u.op == ast.CHECKED_CAST) {
+        return cast_result_name(u);
       }
       return "";
     },
@@ -13543,6 +13499,9 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
           return irt_call_ret(cid.name, c, params, funcs, structs, enums);
         },
         ast.ExprFieldAccess(mfa) => {
+          if (mfa.display) {
+            return "string";
+          }
           let rt2 = irt_guess(mfa.obj, params, funcs, structs, enums);
           if (rt2.len() == 0) {
             return "";

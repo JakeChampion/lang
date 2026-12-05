@@ -877,6 +877,38 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				}
 				gitCompare(t, oracle, port, dir, "active.id\n", "hash-object", "--stdin-paths")
 			})
+			t.Run("hash-object validates filters on first conversion", func(t *testing.T) {
+				for _, setting := range []string{"required = rubbish", "clean", "process", "smudge"} {
+					dir := t.TempDir()
+					gitInit(t, oracle, dir, run)
+					path := filepath.Join(dir, ".git", "config")
+					config, err := os.ReadFile(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(path, append(config, []byte("\n[filter \"unused.driver\"]\n"+setting+"\n")...), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					for _, args := range [][]string{{".git/config"}, {"--path=f", "--stdin"}, {"--stdin"}, {"--no-filters", ".git/config"}, {"-t", "tree", "--path=f", "--stdin"}} {
+						gitCompare(t, oracle, port, dir, "", append([]string{"hash-object"}, args...)...)
+					}
+				}
+			})
+			t.Run("hash-object requires a clean filter for matching paths", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("f filter=example\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				for _, required := range []string{"true", "false"} {
+					if _, stderr, code := oracle.run(t, dir, "", "config", "filter.example.required", required); code != 0 {
+						t.Fatal(stderr)
+					}
+					for _, path := range []string{"f", "./f", "other"} {
+						gitCompare(t, oracle, port, dir, "input", "hash-object", "--stdin", "--path="+path)
+					}
+				}
+			})
 			t.Run("hash-object line endings", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
@@ -927,7 +959,7 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 			t.Run("hash-object working tree encoding", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
-				for _, encoding := range []string{"cp819", "latin2", "ISO-8859-3", "latin5", "ISO8859-11", "ascii", "UTF-8", "ISO-IR-193", "OSF05010001", "ISO-10646/UTF-8", "utf8//", "CP1252//", "UTF-16/", "UTF-16LE///", "UCS-4LE/", "UTF-16", "UTF-16LE", "UTF-32BE", "UCS-2", "UCS-2BE", "OSF00010100", "OSF00010101", "OSF00010102", "UNICODE", "UCS-4", "UCS-4LE", "WCHAR_T", "CSUCS4", "MS-ANSI", "cp1251", "437", "CP437", "CSPC8CODEPAGE437", "IBM437", "CP866", "KOI8-R", "KOI8U", "macintosh", "mac-uk", "CP10007", "unknown-encoding"} {
+				for _, encoding := range []string{"cp819", "latin2", "ISO-8859-3", "latin5", "ISO8859-11", "ascii", "UTF-8", "ISO-IR-193", "OSF05010001", "ISO-10646/UTF-8", "utf8//", "UTF-8//IGNORE", "ISO-10646/UTF8/TRANSLIT", "CP1252//TRANSLIT", "CP1252//UNKNOWN", "CP1252/TRANSLIT", "UTF-16BE//IGNORE", "UTF-16LE-BOM//TRANSLIT", "CP1252//", "UTF-16/", "UTF-16LE///", "UCS-4LE/", "UTF-16", "UTF-16LE", "UTF-32BE", "UCS-2", "UCS-2BE", "OSF00010100", "OSF00010101", "OSF00010102", "UNICODE", "UCS-4", "UCS-4LE", "WCHAR_T", "CSUCS4", "MS-ANSI", "cp1251", "437", "CP437", "CSPC8CODEPAGE437", "IBM437", "CP866", "KOI8-R", "KOI8-RU", "KOI8U", "macintosh", "mac-uk", "CP10007", "unknown-encoding"} {
 					rule := "f text ident working-tree-encoding=" + encoding + "\n"
 					if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte(rule), 0o600); err != nil {
 						t.Fatal(err)
@@ -942,14 +974,38 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					}
 				}
 			})
-			t.Run("hash-object DOS multilingual worktree encodings", func(t *testing.T) {
+			t.Run("hash-object worktree encoding aliases", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				for _, encoding := range []string{
+					"8859_2", "OSF00010002", "8859_3", "OSF00010003", "8859_4", "OSF00010004",
+					"8859_5", "OSF00010005", "8859_6", "OSF00010006", "8859_7", "OSF00010007",
+					"ELOT_928", "8859_8", "OSF00010008", "OSF0001000A", "BALTIC", "CSIBM921",
+					"OSF100201B5", "OSF10020352", "WINBALTRIM",
+				} {
+					if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("f working-tree-encoding="+encoding+"\n"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					gitCompare(t, oracle, port, dir, "\xc1\n", "hash-object", "--path=f", "--stdin")
+				}
+			})
+			t.Run("hash-object DOS worktree encodings", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
 				var data [256]byte
 				for i := range data {
 					data[i] = byte(i)
 				}
-				for _, encoding := range []string{"850", "CP850", "IBM850", "CSPC850MULTILINGUAL", "858", "CP858", "IBM858", "CSPC858MULTILINGUAL"} {
+				for _, encoding := range []string{
+					"850", "CP850", "IBM850", "CSPC850MULTILINGUAL",
+					"858", "CP858", "IBM858", "CSPC858MULTILINGUAL",
+					"860", "CP860", "IBM860", "CSIBM860",
+					"861", "CP861", "IBM861", "CPIBM861",
+					"862", "CP862", "IBM862", "CSPC862LATINHEBREW",
+					"863", "CP863", "IBM863", "CSIBM863",
+					"865", "CP865", "IBM865", "CSIBM865",
+					"866NAV", "CP866NAV", "IBM866NAV",
+				} {
 					if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("f working-tree-encoding="+encoding+"\n"), 0o600); err != nil {
 						t.Fatal(err)
 					}

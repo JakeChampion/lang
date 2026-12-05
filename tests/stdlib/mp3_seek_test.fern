@@ -5,23 +5,26 @@ import "std/hex";
 import "std/test";
 import "mp3_vectors";
 
-function samples_match(audio: seek.Audio, expected: [f32], position: i64): boolean {
+function samples_match(audio: seek.Audio, expected: mp3.Decoded, position: i64): boolean {
+  if (audio.sample_rate != expected.sample_rate || audio.channels != expected.channels) {
+    return false;
+  }
   if (audio.position != position || audio.frames <= 0 || audio.samples.len() != audio.frames * audio.channels) {
     return false;
   }
   let start = position as i32 * audio.channels;
-  if (audio.samples.len() > expected.len() - start) {
+  if (audio.samples.len() > expected.samples.len() - start) {
     return false;
   }
   for i in 0..audio.samples.len() {
-    if (f32_bits(audio.samples[i]) != f32_bits(expected[start + i])) {
+    if (f32_bits(audio.samples[i]) != f32_bits(expected.samples[start + i])) {
       return false;
     }
   }
   return true;
 }
 
-function read_tail(own cursor: seek.Cursor, bytes: [u8], expected: [f32], start: i64): Result[seek.Cursor, pcm.AudioError] {
+function read_tail(own cursor: seek.Cursor, bytes: [u8], expected: mp3.Decoded, start: i64): Result[seek.Cursor, pcm.AudioError] {
   let position = start;
   while (true) {
     let (next, value) = cursor.next(bytes)?;
@@ -47,7 +50,10 @@ function case_matches(v: mp3_vectors.Vector): Result[void, pcm.AudioError] {
   let bytes = match (hex.decode(v.bytes)) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
   let full = mp3.decode(bytes, pcm.default_limits())?;
   let index = seek.inspect(bytes, seek.default_limits())?;
-  if (index.frames * (v.channels as i64) != full.samples.len() as i64) {
+  if (full.sample_rate != v.rate || full.channels != v.channels || full.samples.len() != v.samples) {
+    return Err(pcm.Header);
+  }
+  if (index.track.sample_rate != v.rate || index.track.channels != v.channels || index.frames * (v.channels as i64) != v.samples as i64) {
     return Err(pcm.Header);
   }
   let frames = index.frames;
@@ -58,7 +64,7 @@ function case_matches(v: mp3_vectors.Vector): Result[void, pcm.AudioError] {
   for position in positions {
     if (position <= frames) {
       cursor = cursor.seek(bytes, position)?;
-      cursor = read_tail(cursor, bytes, full.samples, position)?;
+      cursor = read_tail(cursor, bytes, full, position)?;
     }
   }
   return Ok(());

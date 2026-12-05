@@ -127,10 +127,9 @@ pub function (own enc: Encoder) encode(samples: [f32], frame_size: i32, max_byte
     return Err(pcm.Header);
   }
   let toc = 224 + lm * 8 + (if (enc.channels == 2) { 4 } else { 0 });
-  let out: u8[] = [toc as u8];
-  for byte in result.packet {
-    out = out.append(byte);
-  }
+  let out = __alloc_u8(result.packet.len() + 1);
+  out = out.with(0, toc as u8);
+  out = __bytes_into(out, 1, result.packet, 0, result.packet.len());
   return Ok(Encoded { encoder: Encoder { state: result.st, channels: enc.channels, hp_mem: hp_mem }, packet: out });
 }
 

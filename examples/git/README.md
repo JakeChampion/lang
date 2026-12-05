@@ -35,7 +35,7 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   `core.autocrlf` setting control line endings. Writes honor `core.safecrlf`.
   `working-tree-encoding` accepts ASCII, ISO-8859 parts 1–11 and 13–16, UTF-8, UTF-16, UTF-32 and fixed-endian UCS-4.
   The wide encodings support either byte order and check Git’s BOM rules.
-  IBM437, IBM850, IBM858, IBM866, KOI8-R, KOI8-U and Windows code pages 1250–1254, 1256 and 1257 also convert to UTF-8. Other clean conversions are pending. With `-w` it writes the object to the
+  IBM437, IBM850, IBM858, IBM860–IBM863, IBM865, IBM866, IBM866NAV, KOI8-R, KOI8-RU, KOI8-U and Windows code pages 1250–1254, 1256 and 1257 also convert to UTF-8. Other clean conversions are pending. With `-w` it writes the object to the
   store. A commit, a tree and a tag get the checks of `git fsck`, with the
   messages of git, before the port prints or writes them. `--literally`
   takes an object of any form and any kind.
@@ -393,7 +393,7 @@ With git 2.43, these settings, messages and merges are also different:
   The second part is
   `merge.renormalize` for a three-way blob merge or a modify/delete
   comparison when the path has a filter driver with a `process` command,
-  or a working-tree encoding other than UTF-8, ASCII, or Latin-1. The smudge and clean commands of
+  or a working-tree encoding outside the supported set described below. The smudge and clean commands of
   a filter driver run on each version, as in git. Before a smudge
   command, the port writes CRLF ends of lines when git does.
   When the merge has a root `.gitattributes`, the port reads it before the
@@ -409,7 +409,7 @@ With git 2.43, these settings, messages and merges are also different:
   merges and one-sided changes need no conversion. An empty working-tree encoding
   or an explicit UTF-8 (also UTF8, case-insensitive) leaves the other conversions in effect.
   ASCII and US-ASCII preserve ASCII bytes. A high byte produces Git’s diagnostic for the affected conversion and the merge continues.
-  The supported ISO-8859, Windows, Macintosh, KOI8 and IBM437/850/858/866 encodings convert UTF-8 blobs to worktree bytes before the smudge filter and back to UTF-8 after the clean filter.
+  The supported ISO-8859, Windows, Macintosh, KOI8 and IBM437/850/858/865/866 encodings convert UTF-8 blobs to worktree bytes before the smudge filter and back to UTF-8 after the clean filter.
   UCS-2 supports fixed byte orders and the BOM-aware UNICODE aliases during remerge.
   UCS-4 supports fixed byte orders and Git’s historical five- and six-byte blob encoding.
   UTF-16 and UTF-32 also support fixed byte orders and BOM detection, including Git’s UTF-16LE-BOM spelling. Checkout also supports UTF-16BE-BOM.

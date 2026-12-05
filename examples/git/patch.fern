@@ -223,7 +223,7 @@ pub function abbrev_of(s: store.Store, hash: string, least: i32, full: boolean):
   if (full) {
     return hash;
   }
-  if (hash == "0".repeat(hash.len())) {
+  if (objects.is_null_name(hash)) {
     let n = least;
     while (n < hash.len() && store.with_prefix(s, objects.part(hash, 0, n)).len() > 0) {
       n += 1;
@@ -235,6 +235,16 @@ pub function abbrev_of(s: store.Store, hash: string, least: i32, full: boolean):
     n += 1;
   }
   return objects.part(hash, 0, n);
+}
+
+// Line tables for an xdiff comparison. A zero-context diff may omit the
+// common tail, but when no bytes qualify the original blobs can be shared.
+pub function diff_lines(a: u8[], b: u8[], trim: boolean): (linediff.Lines, linediff.Lines) {
+  let tail = if (trim) { linediff.common_tail(a, b) } else { 0 };
+  if (tail == 0) {
+    return (linediff.lines_of(a), linediff.lines_of(b));
+  }
+  return (linediff.lines_of(a.truncate(a.len() - tail)), linediff.lines_of(b.truncate(b.len() - tail)));
 }
 
 // The finder of the function lines of a pair with the paths `one` and
@@ -269,15 +279,7 @@ function hunks(o: Opts, a: u8[], b: u8[], one: u8[], two: u8[]): (u8[], string) 
   if let Some(ranges) = o.line_ranges.get(unsafe { string_from_bytes_unchecked(two) }) {
     return (in_ranges(o, a, b, ranges, find), "");
   }
-  let ab = a;
-  let bb = b;
-  if (o.context == 0) {
-    let t = linediff.common_tail(a, b);
-    ab = array.slice(a, 0, a.len() - t);
-    bb = array.slice(b, 0, b.len() - t);
-  }
-  let la = linediff.lines_of(ab);
-  let lb = linediff.lines_of(bb);
+  let (la, lb) = diff_lines(a, b, o.context == 0);
   let script = linediff.diff(la, lb, o.algo);
   let out = buf_new(4096);
   linediff.unified(out, la, lb, script, linediff.Emit { context: o.context, interhunk: o.interhunk, funcnames: true, find_func: find });
@@ -931,9 +933,7 @@ function words_show(t_in: Text, o: Opts, minus: u8[], plus: u8[]): Text {
   let (pb, pe) = words_of(plus, o.word_regex);
   let ma = word_lines(minus, mb, me);
   let pa = word_lines(plus, pb, pe);
-  let tail = linediff.common_tail(ma, pa);
-  let la = linediff.lines_of(array.slice(ma, 0, ma.len() - tail));
-  let lb = linediff.lines_of(array.slice(pa, 0, pa.len() - tail));
+  let (la, lb) = diff_lines(ma, pa, true);
   let plain = linediff.Options { algorithm: linediff.MYERS, minimal: false, indent_heuristic: false };
   let current = 0;
   let last_minus = 0;
@@ -1083,14 +1083,8 @@ function patch_pair(s: store.Store, o: Opts, p: Pair, least: i32, t: Text): (sto
 struct Stat { name: string, print_name: string, added: i64, deleted: i64, binary: boolean, renamed: boolean }
 
 function count_lines(o: Opts, a: u8[], b: u8[]): (i64, i64) {
-  let ab = a;
-  let bb = b;
-  if (o.context == 0) {
-    let t = linediff.common_tail(a, b);
-    ab = array.slice(a, 0, a.len() - t);
-    bb = array.slice(b, 0, b.len() - t);
-  }
-  let script = linediff.diff(linediff.lines_of(ab), linediff.lines_of(bb), o.algo);
+  let (la, lb) = diff_lines(a, b, o.context == 0);
+  let script = linediff.diff(la, lb, o.algo);
   let added: i64 = 0;
   let deleted: i64 = 0;
   for c in script {

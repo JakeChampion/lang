@@ -206,6 +206,32 @@ pub function configured(c: config.Config, base: Options, verbosity: string): Con
   return Configured { o: o, error: "", fatal: "" };
 }
 
+function invalid_filter_setting(c: config.Config, e: config.Entry, key: string): Option[(string, string)] {
+  if (e.bare && (key == "smudge" || key == "clean" || key == "process")) {
+    return Some(("error: " + config.missing_value(e), c.bad(e)));
+  }
+  if (key == "required" && e.maybe_bool() < 0) {
+    return Some(("", "bad boolean config value '" + e.value + "' for '" + e.name + "'"));
+  }
+  return None;
+}
+
+pub function conversion_filters(c: config.Config): Result[Map[string, Filter], (string, string)] {
+  let o = defaults();
+  for e in c.entries {
+    if (e.name.starts_with("filter.")) {
+      let last = e.name.last_index_of(".").unwrap_or(-1);
+      if (last >= 7) {
+        o = filter_setting(c, o, e, objects.part(e.name, 7, last), objects.part(e.name, last + 1, e.name.len()));
+        if let Some(problem) = o.filter_error {
+          return Err(problem);
+        }
+      }
+    }
+  }
+  return Ok(o.filters);
+}
+
 // The settings `o` with the entry `e` of the filter driver `name`
 // (`read_convert_config` of git). Git reads these settings at the first
 // conversion, and it stops at the first bad one.
@@ -213,18 +239,14 @@ function filter_setting(c: config.Config, o: Options, e: config.Entry, name: str
   if (o.filter_error.is_some()) {
     return o;
   }
+  if let Some(problem) = invalid_filter_setting(c, e, key) {
+    return Options { ...o, filter_error: Some(problem) };
+  }
   let f = o.filters.get_or(name, Filter { smudge: None, clean: None, process: None, required: false });
   if (key == "smudge" || key == "clean" || key == "process") {
-    if (e.bare) {
-      return Options { ...o, filter_error: Some(("error: " + config.missing_value(e), c.bad(e))) };
-    }
     f = if (key == "smudge") { Filter { ...f, smudge: Some(e.value) } } else if (key == "clean") { Filter { ...f, clean: Some(e.value) } } else { Filter { ...f, process: Some(e.value) } };
   } else if (key == "required") {
-    let b = e.maybe_bool();
-    if (b < 0) {
-      return Options { ...o, filter_error: Some(("", "bad boolean config value '" + e.value + "' for '" + e.name + "'")) };
-    }
-    f = Filter { ...f, required: b == 1 };
+    f = Filter { ...f, required: e.maybe_bool() == 1 };
   }
   return Options { ...o, filters: o.filters.insert(name, f) };
 }
@@ -346,7 +368,7 @@ struct Checks { index_ready: boolean, index_root: string, convert_ready: boolean
 struct State { checks: Checks, store: store.Store, o: Options, depth: i32, branch1: string, branch2: string, ancestor: string, paths: Map[string, Info], messages: Map[string, string[]], message_paths: string[], pairs: treediff.Change[][], relevant: Map[string, i32][], removed: Map[string, i32][], deferred: Deferred[], tables: i32[], cache: Cache[], mask: i32, redo: boolean, dir_counts: treediff.DirCount[][], warnings: string[], output: u8[], fatal: string }
 
 function no_version(s: store.Store): Version {
-  return Version { mode: "", hash: "0".repeat(2 * s.width) };
+  return Version { mode: "", hash: objects.null_name(s.width) };
 }
 
 const TREE_MODE: string = "40000";
@@ -1150,6 +1172,7 @@ pub function clean_eol(c: CleanEol, a: Map[string, string], bytes: u8[], writing
 // keyword. Check-in then contracts every expansion on a single line.
 function ident_keywords(bytes: u8[], replacement: u8[], checkout: boolean): u8[] {
   let out: u8[] = [];
+  let copied = 0;
   let i = 0;
   while (i < bytes.len()) {
     if (i + 3 < bytes.len() && bytes[i] == b'$' && bytes[i + 1] == b'I' && bytes[i + 2] == b'd') {
@@ -1166,15 +1189,24 @@ function ident_keywords(bytes: u8[], replacement: u8[], checkout: boolean): u8[]
         }
       }
       if ((marker == b':' || checkout && marker == b'$') && end < bytes.len() && bytes[end] == b'$' && !(checkout && foreign)) {
+        for k in copied..i {
+          out = out.append(bytes[k]);
+        }
         for b in replacement {
           out = out.append(b);
         }
-        i = end + 1;
+        copied = end + 1;
+        i = copied;
         continue;
       }
     }
-    out = out.append(bytes[i]);
     i += 1;
+  }
+  if (copied == 0) {
+    return bytes;
+  }
+  for k in copied..bytes.len() {
+    out = out.append(bytes[k]);
   }
   return out;
 }
