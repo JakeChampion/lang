@@ -797,10 +797,14 @@ function long_switch(o: Options, arg: string, name: string, flag: string, eq: i3
     return Err(unknown_long(name));
   }
   if (eq >= 0) {
-    let value = slice_unchecked(arg, eq + 1, arg.len()).to_owned();
-    return Err("invalid CLI arguments: unexpected argument for option '" + flag + "': " + logs.quoted(value, true));
+    return Err(unexpected_value(flag, arg, eq));
   }
   return Ok(Step { o: set_switch(o, name, flag)?, next: at });
+}
+
+function unexpected_value(flag: string, arg: string, eq: i32): string {
+  let value = slice_unchecked(arg, eq + 1, arg.len()).to_owned();
+  return "invalid CLI arguments: unexpected argument for option '" + flag + "': " + logs.quoted(value, true);
 }
 
 // The special mode of -h or -V, or "" for another letter.
@@ -814,18 +818,16 @@ function short_flags(o: Options, args: string[], at: i32): Result[Step, string] 
   let opts = o;
   for j in 1..arg.len() {
     let special = short_special(arg[j]);
-    if (special != "") {
-      opts = Options { ...opts, special: special };
-      continue;
-    }
     let name = long_name(arg[j]);
-    let flag = "-" + slice_unchecked(arg, j, j + 1);
-    if (name == "") {
+    if (special == "" && name == "") {
       return Err("unrecognized flag -" + char_at(arg, j));
     }
+    let flag = "-" + slice_unchecked(arg, j, j + 1);
+    let eq = j + 1 < arg.len() && arg[j + 1] == b'=';
     if (takes_value(name)) {
       if (j + 1 < arg.len()) {
-        let next = set_value(opts, name, flag, slice_unchecked(arg, j + 1, arg.len()).to_owned())?;
+        let start = if (eq) { j + 2 } else { j + 1 };
+        let next = set_value(opts, name, flag, slice_unchecked(arg, start, arg.len()).to_owned())?;
         return Ok(Step { o: next, next: at });
       }
       if (at >= args.len()) {
@@ -833,6 +835,13 @@ function short_flags(o: Options, args: string[], at: i32): Result[Step, string] 
       }
       let next = set_value(opts, name, flag, args[at])?;
       return Ok(Step { o: next, next: at + 1 });
+    }
+    if (eq) {
+      return Err(unexpected_value(flag, arg, j + 1));
+    }
+    if (special != "") {
+      opts = Options { ...opts, special: special };
+      continue;
     }
     opts = set_switch(opts, name, flag)?;
   }
