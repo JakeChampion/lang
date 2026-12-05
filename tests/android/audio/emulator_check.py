@@ -135,12 +135,17 @@ def main(apk, out):
             while (remaining := deadline - time.monotonic()) > 0:
                 try:
                     log = adb("logcat", "-d", "-v", "brief", "fern:I", "AndroidRuntime:E", "*:F", timeout=remaining)
-                except subprocess.TimeoutExpired as exc:
+                except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
+                    if isinstance(exc, subprocess.CalledProcessError):
+                        record["logcat_error"] = {"exit_code": exc.returncode, "stderr": exc.stderr}
                     if exc.stdout:
                         # A dump can end mid-line or mid-character. Keep its
                         # bytes separately from the last complete playback log.
                         partial = directory / "logcat-partial.txt"
-                        partial.write_bytes(exc.stdout)
+                        if isinstance(exc.stdout, bytes):
+                            partial.write_bytes(exc.stdout)
+                        else:
+                            partial.write_text(exc.stdout, encoding="utf-8")
                         record["partial_logcat"] = partial.name
                     raise
                 if CRASH.search(log) or all(p.search(log) for p in LINES):
