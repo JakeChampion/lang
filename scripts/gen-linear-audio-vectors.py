@@ -109,7 +109,7 @@ def main():
         codecs = [('pcm_s8', 8), ('pcm_s16be', 16), ('pcm_s24be', 24), ('pcm_s32be', 32),
                   ('pcm_f32be', 32), ('pcm_f64be', 64), ('pcm_alaw', 16), ('pcm_mulaw', 16)]
         for container, name in enumerate(['aiff', 'au', 'caf', 'wav']):
-            extra = [('pcm_s16le', 16)] if container == 0 else []
+            extra = [('pcm_s16le', 16), ('pcm_u8', 8)] if container == 0 else []
             if container == 2:
                 extra = [('pcm_s16le', 16), ('pcm_s24le', 24), ('pcm_s32le', 32), ('pcm_f32le', 32), ('pcm_f64le', 64)]
             selected = codecs + extra

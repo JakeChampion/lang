@@ -274,7 +274,7 @@ function reference_files(): test.TestOutcome {
     }
     count += 1;
   }
-  return test.assert_eq(count, 130);
+  return test.assert_eq(count, 132);
 }
 
 function main(): i32 {

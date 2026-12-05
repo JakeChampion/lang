@@ -290,6 +290,30 @@
       "float64_sha256": "d87a50cf878bd2000f0f540b343eb1dad391ad3aaa57f0a5278a78ee640350b4"
     },
     {
+      "name": "aiff-pcm_u8-1ch",
+      "container": "AIFF/AIFC",
+      "channels": 1,
+      "bits": 8,
+      "rate": 192000,
+      "frames": 33,
+      "floating": false,
+      "encoded_sha256": "4d055d05bbc86ad1d930b4afeaf7c49402e7a4050a23787cad5830585a99c126",
+      "integer_sha256": "7e9f92d5ddbefe67fb2209ce51080d86cc4135fc8154a8a4e677b8953fc1d551",
+      "float64_sha256": "e9122c0ca543b56d53ba56c20047d1c0d3922dcab4c69107c8064bd94dcc0398"
+    },
+    {
+      "name": "aiff-pcm_u8-2ch",
+      "container": "AIFF/AIFC",
+      "channels": 2,
+      "bits": 8,
+      "rate": 8000,
+      "frames": 33,
+      "floating": false,
+      "encoded_sha256": "85811284e2fbd85064e03d4aadc6a35b06f29f4292c61aa2267463828bf88142",
+      "integer_sha256": "9d2a211265fd93707eb370446a961360cff1f26405117f67eb3ce5df72833989",
+      "float64_sha256": "0ab1ed3de49bf79aa64c57f19ddbec57e45e978c9c92c99e5f5eab591325eea2"
+    },
+    {
       "name": "au-pcm_s8-1ch",
       "container": "AU",
       "channels": 1,

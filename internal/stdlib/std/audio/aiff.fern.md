@@ -3,7 +3,7 @@
 This module indexes complete AIFF and AIFF-C byte views.
 Integer PCM supports declared depths from 1 through 32 bits in whole-byte storage.
 Unused low bits do not contribute to the signed sample value.
-AIFF-C accepts NONE, twos, sowt, IEEE 32-bit and 64-bit float, A-law, and mu-law.
+AIFF-C accepts NONE, twos, sowt, unsigned 8-bit raw PCM, IEEE 32-bit and 64-bit float, A-law, and mu-law.
 Multichannel samples retain their stored order.
 
 Inspection checks FORM extents, padded chunks, format versions, integral sample rates, and sound offsets.
@@ -50,6 +50,9 @@ function sample_rate(input: [u8], at: i32): Result[i32, pcm.AudioError] {
 function encoding(input: [u8], at: i32): Result[(linear.Kind, i32, boolean), pcm.AudioError] {
   if (wire.tag(input, at, "NONE") || wire.tag(input, at, "twos")) {
     return Ok((linear.Signed, 0, false));
+  }
+  if (wire.tag(input, at, "raw ")) {
+    return Ok((linear.Unsigned, 8, false));
   }
   if (wire.tag(input, at, "sowt")) {
     return Ok((linear.Signed, 0, true));
