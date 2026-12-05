@@ -213,7 +213,7 @@ function file_logs(ctx: Ctx, re: matcher.Matcher, path: string, explicit: boolea
   }
   let p = ctx.p;
   let shown = display_name(ctx, path);
-  let src = source(ctx, walk.Item { path: path, explicit: explicit, message: "", error: false, log: false }, 0, false, []);
+  let src = source(ctx, walk.Item { path: path, explicit: explicit, message: "", error: false, log: false }, 0, false, [], false);
   let kind = if (src.detect == search.DETECT_NONE) { "None" } else if (src.detect == search.DETECT_CONVERT) { "Convert(0)" } else { "Quit(0)" };
   logs.trace(level, "rg::search", "crates/core/search.rs", 254, shown + ": binary detection: BinaryDetection(" + kind + ")");
   spawn_log(level, hay);
@@ -398,7 +398,7 @@ function display_name(ctx: Ctx, path: string): string {
 // --null-data turn off the search for binary data, and --binary searches a
 // walked file as one on the command line. A decoded file, and the output
 // of a program, are read in buffers.
-function source(ctx: Ctx, it: walk.Item, cap: i32, buffered: boolean, read_ends: i32[]): search.Source {
+function source(ctx: Ctx, it: walk.Item, cap: i32, buffered: boolean, read_ends: i32[], read_error: boolean): search.Source {
   let mapped = ctx.mmap && it.path != "-" && !buffered;
   let detect = if (ctx.binary == 2 || ctx.p.term == 0) {
     search.DETECT_NONE
@@ -407,7 +407,7 @@ function source(ctx: Ctx, it: walk.Item, cap: i32, buffered: boolean, read_ends:
   } else {
     search.DETECT_QUIT
   };
-  return search.Source { mapped: mapped, detect: detect, cap: cap, read_ends: read_ends };
+  return search.Source { mapped: mapped, detect: detect, cap: cap, read_ends: read_ends, read_error: read_error };
 }
 
 // Write the completed blocks. A failed buffered write retains its bytes,
@@ -483,6 +483,9 @@ function search_items(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usiz
       written = out.written;
       cap = out.cap;
       r = Part { ...r, matched: r.matched || out.matched, totals: tally(ctx, r.totals, out, f.nanos) };
+    } else if (size > before) {
+      // A read error can follow lines already sent to the printer.
+      written = true;
     }
     if (r.matched && ctx.quiet && !ctx.p.counts) {
       break;
@@ -514,27 +517,25 @@ function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: 
     },
   };
   let p = ctx.p;
-  if (hay.late != "" && (!p.quiet && counted(p.mode) || p.multiline && re.needs_multiline(p.term as u8))) {
+  if (hay.late != "" && p.multiline && re.needs_multiline(p.term as u8)) {
     return Searched { out: None, nanos: 0i64, errors: [name + ": " + hay.prefix + hay.late] };
   }
   let t0 = clock.monotonic_nanos();
   let (text, decoded) = encoding.decode(hay.text, ctx.encoding, ctx.decoder);
   file_logs(ctx, re, it.path, it.explicit, hay, decoded);
-  let out = search.search_with_blocks(linked(ctx, it.path), re, text, name, source(ctx, it, cap, decoded || hay.piped, if (decoded) { [] } else { hay.read_ends }), h, written, !decoded && !hay.piped, block);
+  let src = source(ctx, it, cap, decoded || hay.piped, if (decoded) { [] } else { hay.read_ends }, hay.late != "");
+  let out = search.search_with_blocks(linked(ctx, it.path), re, text, name, src, h, written, !decoded && (!hay.piped || src.read_error), block);
   if (out.binary_at >= 0) {
     binary_log(ctx, name, out.binary_at);
   }
   let result: Option[search.Outcome] = Some(out);
   let errors = none;
   if (hay.late != "") {
-    let early = out.matched && (p.quiet && (!p.counts || p.max_count > 0 && out.stats.lines >= p.max_count as i64) || !p.quiet && p.mode == flags.Files);
-    // A quiet search that closes early can ignore a silent child failure.
-    if (!(early && p.quiet && hay.stderr_empty)) {
+    let early = out.upto < text.len();
+    if (!(early && hay.stderr_empty)) {
       let prefix = if (early) { "" } else { hay.prefix };
       errors = [name + ": " + prefix + hay.late];
-      if (p.quiet) {
-        result = None;
-      }
+      result = None;
     }
   }
   let failure = re.take_error();
@@ -543,12 +544,6 @@ function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: 
   }
   let nanos = if (p.json && !p.quiet && p.mode == flags.Lines) { out.json_nanos } else { clock.monotonic_nanos() - t0 };
   return Searched { out: result, nanos: nanos, errors: errors };
-}
-
-// Whether the output is a count for each file, which ripgrep does not
-// write when the program of the file fails.
-function counted(mode: flags.Mode): boolean {
-  return mode == flags.Count || mode == flags.CountMatches || mode == flags.Without;
 }
 
 // Rust stdin buffers the first read. A pipe may also return short reads later.

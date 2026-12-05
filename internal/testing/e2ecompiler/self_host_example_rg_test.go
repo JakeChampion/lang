@@ -534,6 +534,11 @@ func rgLateCases() []rgCase {
 		"--pre-glob [ foo a.txt", "--pre ./pre.sh --pre-glob [ foo a.txt", "--pre-glob [ -m0 foo a.txt",
 		"--pre-glob [ --files", "--pre-glob [ --type-list", "--pre-glob [ -g { foo a.txt", "--pre-glob [ -t nosuchtype foo a.txt",
 		// The preprocessor of --pre, and -z.
+		// A search that stops before the next read can finish even when the child fails.
+		"--pre ./part.sh -l foo a.txt", "--pre ./part.sh -c -m1 foo a.txt", "--pre ./part.sh -A1 -m1 foo a.txt",
+		"--pre ./fail.sh -m1 foo a.txt", "--pre ./fail.sh --count-matches -m1 foo a.txt", "--pre ./fail.sh --files-without-match foo a.txt",
+		"--pre ./part.sh --stats -m1 foo a.txt", "--pre ./fail.sh --json foo a.txt", "--pre ./part.sh --json -m1 foo a.txt",
+		"--pre ./fail.sh -j1 --heading foo a.txt w.txt", "--pre ./fail.sh -j1 -C1 foo a.txt w.txt",
 		"--pre ./shortfail.sh x a.txt", "--pre ./shortfail.sh -q x a.txt",
 		"--pre ./pre.sh foo a.txt", "--pre ./pre.sh -j1 pre a.txt w.txt", "--pre ./fail.sh foo a.txt", "--pre ./fail.sh -c foo a.txt", "--pre ./part.sh foo a.txt",
 		"--pre ./fail.sh -l foo a.txt", "--pre ./fail.sh -l zzz a.txt", "--pre ./quiet.sh foo a.txt", "--pre nosuchprogram foo a.txt",

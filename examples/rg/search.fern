@@ -123,11 +123,12 @@ pub struct Outcome { matched: boolean, written: boolean, upto: i32, cap: i32, st
 // How ripgrep reads one file and looks for binary data in it. It maps the
 // file into memory, or it reads the file through its line buffer. The next
 // search of the same thread keeps the capacity `cap` of that buffer.
+// With `read_error`, another read after the supplied text fails.
 //
 // A file on the command line is "explicit": ripgrep makes each NUL byte a
 // line terminator. A file that a walk found is "implicit": the search stops
 // at the buffer that holds a NUL byte.
-pub struct Source { mapped: boolean, detect: i32, cap: i32, read_ends: i32[] }
+pub struct Source { mapped: boolean, detect: i32, cap: i32, read_ends: i32[], read_error: boolean }
 
 pub const DETECT_NONE: i32 = 0;
 
@@ -2118,7 +2119,7 @@ function outcome(matched: boolean, written: boolean, upto: i32): Outcome {
 // --files-without-match. As in ripgrep, a walked file in which the search
 // finds binary data has no output, and counts as a file with no match.
 function summary(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usize, written: boolean, src: Source, raw_input: boolean): Outcome {
-  let first = p.mode != flags.Count && p.mode != flags.CountMatches;
+  let first = p.mode == flags.Files;
   let stop_first = (first || p.quiet) && !p.counts;
   let c = if (p.multiline) { multi_counted(p, re, s, stop_first) } else { count(p, re, s, stop_first, src, raw_input) };
   let found = if (p.multiline) { c.n > 0 } else { c.lines > 0 };
@@ -2129,7 +2130,7 @@ function summary(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usiz
   if (p.quiet) {
     return Outcome { ...outcome(found, written, c.upto), binary_at: c.offset, stats: stats };
   }
-  if (!listed(p, found)) {
+  if (src.read_error && c.upto == s.text.len() || !listed(p, found)) {
     return Outcome { ...outcome(false, written, c.upto), binary_at: c.offset, stats: stats };
   }
   push_summary(p, h, display_path(p, name), c);
@@ -2259,7 +2260,7 @@ pub function search_with_blocks(p0: Printer, re: matcher.Matcher, text: string, 
     }
   }
   let done = Outcome { ...out, cap: cap, binary_at: if (s.quit) { binary_offset } else { -1 }, stats: Stats { ...out.stats, printed: printed, searched: searched as i64 } };
-  if (p.json && printed > 0i64) {
+  if (p.json && printed > 0i64 && !(src.read_error && out.upto == text.len())) {
     done = Outcome { ...done, json_nanos: clock.monotonic_nanos() - t0 };
     push_json_end(h, path, binary_offset, done);
   }
