@@ -116,8 +116,8 @@ pub function encode_simple(image: pixels.Image, max_bytes: i32, cancelled: () =>
   output = __bytes_into(output, 0, [b'R', b'I', b'F', b'F'], 0, 4);
   output = __bytes_into(output, 8, [b'W', b'E', b'B', b'P', b'V', b'P', b'8', b'L'], 0, 8);
   for i in 0..4 {
-    output = output.with(4 + i, ((total - 8) >> (i * 8)) as u8);
-    output = output.with(16 + i, (payload >> (i * 8)) as u8);
+    output = output.with(4 + i, (total - 8 >> i * 8) as u8);
+    output = output.with(16 + i, (payload >> i * 8) as u8);
   }
   output = __bytes_into(output, 20, header.bytes, 0, header.bytes.len());
   if (varying.len() > 0) {
