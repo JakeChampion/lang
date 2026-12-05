@@ -1843,18 +1843,14 @@ function block_text(p: Printer, re: matcher.Matcher, s: Scan, lo: i32, hi: i32, 
   let last = -1;
   let done = lo;
   let k = 0;
-  // A non-restarting search selects and prints the same spans. Literal
-  // replacements need only those offsets, even when they contain newlines.
-  let reuse = !p.expand_captures && !re.restart_multiline;
-  while (true) {
-    let m = if (reuse) {
-      if (k >= found.len()) {
-        break;
-      }
-      k += 2;
-      Hit { start: found[k - 2], end: found[k - 1], text: replacement }
+  // A non-restarting search selects and prints the same spans. Capture
+  // expansion needs the full input for context, but can start at the match.
+  while (re.restart_multiline || k < found.len()) {
+    let from = if (re.restart_multiline) { done } else { found[k] };
+    let m = if (!re.restart_multiline && !p.expand_captures) {
+      Hit { start: from, end: found[k + 1], text: replacement }
     } else {
-      let Some(hit) = next_hit(p, re, s.text, done, last) else {
+      let Some(hit) = next_hit(p, re, s.text, from, last) else {
         break;
       };
       if (hit.start >= hi && hit.start > lo) {
@@ -1862,6 +1858,9 @@ function block_text(p: Printer, re: matcher.Matcher, s: Scan, lo: i32, hi: i32, 
       }
       hit
     };
+    if (!re.restart_multiline) {
+      k += 2;
+    }
     buf_push_range(b, s.text, done, m.start);
     spans = spans.append(buf_len(b));
     buf_push(b, m.text);
