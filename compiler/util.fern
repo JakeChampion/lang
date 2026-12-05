@@ -27,35 +27,10 @@ pub function i64_to_string(n: i64): string {
   if (n == 0) {
     return "0";
   }
-  if (n < 0 && -n == n) {
+  if (n == -9223372036854775807i64 - 1i64) {
     return "-9223372036854775808";
   }
-  let neg = n < 0;
-  if (neg) {
-    n = -n;
-  }
-  let len = 0;
-  let m = n;
-  while (m > 0) {
-    len += 1;
-    m /= 10;
-  }
-  if (neg) {
-    len += 1;
-  }
-  let buf = __alloc_u8(len);
-  let at = len;
-  while (n > 0) {
-    at -= 1;
-    buf = buf.with(at, (48 + (n % 10) as i32) as u8);
-    n /= 10;
-  }
-  if (neg) {
-    buf = buf.with(0, 45 as u8);
-  }
-  unsafe {
-    return string_from_bytes_unchecked(buf);
-  }
+  return n.to_string();
 }
 
 pub function digest_start(): i64 {
