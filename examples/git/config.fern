@@ -374,7 +374,7 @@ function section_at(text: string, at: i32): (string, i32) {
 pub function parse(text: string): Config {
   let entries: Entry[] = [];
   let section = "";
-  let i = 0;
+  let i = if (text.starts_with("\u{FEFF}")) { 3 } else { 0 };
   // `line` is the line of the byte at `counted`.
   let line = 1;
   let counted = 0;
