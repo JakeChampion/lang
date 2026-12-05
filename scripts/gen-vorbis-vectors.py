@@ -97,6 +97,15 @@ def floor0_packets(amplitude_bits, order, dimension, residue_type):
     return result
 
 
+def encoded_fixtures():
+    fixtures = [('mono', 44100, 1, 4099, 'tone', 4), ('stereo', 48000, 2, 8193, 'tone', 4),
+        ('low-quality', 44100, 2, 4099, 'tone', -1), ('high-quality', 48000, 2, 4099, 'tone', 10),
+        ('transients', 48000, 2, 8193, 'transient', 4), ('silence', 44100, 1, 2048, 'silence', 4)]
+    fixtures += [(f'rate-{rate}', rate, 1, 3077, 'tone', 4) for rate in [8000, 11025, 16000, 22050, 32000, 96000, 192000]]
+    fixtures += [(f'channels-{channels}', 48000, channels, 4099, 'tone', 4) for channels in range(3, 9)]
+    return fixtures
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
@@ -144,14 +153,9 @@ def main():
             (args.keep / (name + '.ogg')).write_bytes(encoded)
             (args.keep / (name + '.f32')).write_bytes(reference)
 
-    fixtures = [('mono', 44100, 1, 4099, 'tone', 4), ('stereo', 48000, 2, 8193, 'tone', 4),
-        ('low-quality', 44100, 2, 4099, 'tone', -1), ('high-quality', 48000, 2, 4099, 'tone', 10),
-        ('transients', 48000, 2, 8193, 'transient', 4), ('silence', 44100, 1, 2048, 'silence', 4)]
-    fixtures += [(f'rate-{rate}', rate, 1, 3077, 'tone', 4) for rate in [8000, 11025, 16000, 22050, 32000, 96000, 192000]]
-    fixtures += [(f'channels-{channels}', 48000, channels, 4099, 'tone', 4) for channels in range(3, 9)]
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
-        for name, rate, channels, frames, mode, quality in fixtures:
+        for name, rate, channels, frames, mode, quality in encoded_fixtures():
             (temp / 'input.f32').write_bytes(AAC['signal'](channels, frames, mode))
             layout = ['-channel_layout', {3: '3.0', 4: 'quad'}[channels]] if channels in [3, 4] else []
             AAC['run'](['-f', 'f32le', '-ar', str(rate), '-ac', str(channels), *layout, '-i', str(temp / 'input.f32'),
