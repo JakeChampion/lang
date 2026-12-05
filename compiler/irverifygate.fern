@@ -336,7 +336,7 @@ function compared(op: i32, width: i32, a: i32, b: i32): i32 {
       y &= 4294967295i64;
     } else {
       // The sign bit flipped orders the words as unsigned under a signed compare.
-      let sign = 0 - 9223372036854775807i64 - 1i64;
+      let sign = -9223372036854775807i64 - 1i64;
       x ^= sign;
       y ^= sign;
     }

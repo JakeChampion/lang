@@ -3,7 +3,7 @@ function __fern_udp_bind_with(addr: i32[], port: i32, reuse_port: boolean): i32 
   if (addr.len() == 16) {
     af = 30;
   } else if (addr.len() != 4) {
-    return 0 - 47;
+    return -47;
   }
   let fd: i32 = __syscall3(97, af as i64, 2, 0) as i32;
   if (fd < 0) {

@@ -10268,7 +10268,7 @@ pub function macho_executable_binds(text: u8[], code_len: i32, eh: i32[], data: 
 
 pub function cfi_profile_arm64(): gas.CfiProfile {
   return gas.CfiProfile {
-    code_align: 4, data_align: 0 - 8, ra_column: 30,
+    code_align: 4, data_align: -8, ra_column: 30,
     ptr_enc: 27, ptr_size: 4, fde_align: 4,
     initial: [12, 31, 0],
     reg_names: cfi_arm64_reg_names(),
@@ -10278,7 +10278,7 @@ pub function cfi_profile_arm64(): gas.CfiProfile {
 
 pub function cfi_profile_arm64_darwin(): gas.CfiProfile {
   return gas.CfiProfile {
-    code_align: 1, data_align: 0 - 8, ra_column: 30,
+    code_align: 1, data_align: -8, ra_column: 30,
     ptr_enc: 16, ptr_size: 8, fde_align: 8,
     initial: [12, 31, 0],
     reg_names: cfi_arm64_reg_names(),

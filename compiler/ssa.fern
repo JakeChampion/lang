@@ -9965,7 +9965,7 @@ function const_facts(c: i64): i32 {
     return EXT_BYTE;
   }
   let out = 0;
-  if (c >= 0 - 2147483648i64 && c <= 2147483647i64) {
+  if (c >= -2147483648i64 && c <= 2147483647i64) {
     out = EXT_I32;
   }
   if (c >= 0i64 && c <= 4294967295i64) {

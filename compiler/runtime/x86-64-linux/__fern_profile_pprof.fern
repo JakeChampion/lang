@@ -8,7 +8,7 @@ function __fern_profile_pprof(base: usize, im: usize, size: usize): void {
     j = j + 1;
   }
   __raw_store8(buf, j, 0);
-  let fd: i64 = __syscall4(257, 0 - 100, buf as i64, 524865, 420);
+  let fd: i64 = __syscall4(257, -100, buf as i64, 524865, 420);
   if (fd < 0 as i64) {
     let msg: string = "fern profile: cannot create pprof output file\n";
     __fern_profile_write(__raw_data(msg), msg.len() as usize);

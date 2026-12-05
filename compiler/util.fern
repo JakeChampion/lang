@@ -34,11 +34,11 @@ pub function i64_to_string(n: i64): string {
 }
 
 pub function digest_start(): i64 {
-  return 0 - 3750763034362895579i64;
+  return -3750763034362895579i64;
 }
 
 pub function roll_wide(d: i64, v: i64): i64 {
-  let h: i64 = (d ^ v) * (0 - 7046029254386353131i64);
+  let h: i64 = (d ^ v) * -7046029254386353131i64;
   return h ^ h >> 32 & 4294967295i64;
 }
 

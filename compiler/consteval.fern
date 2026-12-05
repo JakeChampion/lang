@@ -237,7 +237,7 @@ function divide(op: string, a: i64, b: i64, ty: string): Value {
     return number((a as u64 % (b as u64)) as i64, ty);
   }
   // Hardware signed division traps on MIN / -1; Fern constant arithmetic wraps.
-  if (a == 0 - 9223372036854775807i64 - 1i64 && b == -1i64) {
+  if (a == I64_MIN && b == -1i64) {
     if (op == "/") {
       return number(a, ty);
     }
