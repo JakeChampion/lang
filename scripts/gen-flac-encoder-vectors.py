@@ -14,7 +14,7 @@ import tempfile
 import zlib
 
 ROOT = Path(__file__).resolve().parent.parent
-INDEPENDENT = runpy.run_path(str(ROOT / 'scripts/audio-reference/flac-independent.py'))['decode']
+VERIFY_PCM = runpy.run_path(str(ROOT / 'scripts/audio-reference/flac-independent.py'))['verify_pcm']
 
 
 def packed(value):
@@ -118,9 +118,7 @@ def main():
                                                   '-map', '0:a:0', '-f', 's32le', '-'], timeout=30)
             if ffmpeg_pcm != b''.join(struct.pack('<i', x << (32 - depth)) for x in samples):
                 raise ValueError(f'{name}: FFmpeg PCM differs from the input')
-            decoded, version = INDEPENDENT(encoded_path, channels, depth, rate)
-            if decoded != samples:
-                raise ValueError(f'{name}: libFLAC PCM differs from the input')
+            version = VERIFY_PCM(encoded_path, channels, depth, rate, samples)
             md5 = hashlib.md5(b''.join((x & ((1 << (((depth + 7) // 8) * 8)) - 1)).to_bytes((depth + 7) // 8, 'little') for x in samples)).digest()
             if encoded[26:42] != md5:
                 raise ValueError(f'{name}: STREAMINFO MD5 differs from the input PCM digest')

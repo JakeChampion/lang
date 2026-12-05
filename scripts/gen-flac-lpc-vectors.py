@@ -16,8 +16,8 @@ import tempfile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-DECODE = runpy.run_path(str(ROOT / "scripts/audio-reference/flac-independent.py"))[
-    "decode"
+VERIFY_PCM = runpy.run_path(str(ROOT / "scripts/audio-reference/flac-independent.py"))[
+    "verify_pcm"
 ]
 
 
@@ -164,9 +164,7 @@ def main():
                 at = first_offset(encoded)
                 if encoded[45] >> 4 != 10 or encoded[at] != 0 or encoded[at + 5] >> 1 != 63:
                     raise ValueError(f"{name}: expected a constant mid channel and order-32 LPC side channel")
-            pcm, version = DECODE(path, channels, depth, rate)
-            if pcm != samples:
-                raise ValueError(f"{name}: libFLAC PCM differs from the input")
+            version = VERIFY_PCM(path, channels, depth, rate, samples)
             ffmpeg_pcm = subprocess.check_output(
                 ["ffmpeg", "-v", "error", "-i", str(path), "-f", "s32le", "-"],
                 timeout=30,

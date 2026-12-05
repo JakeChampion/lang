@@ -4,7 +4,7 @@ import ctypes.util
 from pathlib import Path
 
 
-def decode(path, channels, bits, rate):
+def verify_pcm(path, channels, bits, rate, expected):
     # libFLAC skips MD5 verification when STREAMINFO carries the all-zero sentinel.
     with Path(path).open('rb') as stream:
         header = stream.read(42)
@@ -30,18 +30,26 @@ def decode(path, channels, bits, rate):
         function = getattr(library, 'FLAC__stream_decoder_get_' + field)
         function.argtypes = [pointer]
         function.restype = ctypes.c_uint
-    errors, samples = [], []
+    errors = []
+    position = 0
 
     @ctypes.CFUNCTYPE(ctypes.c_int, pointer, pointer, ctypes.POINTER(ctypes.POINTER(i32)), pointer)
     def write(decoder, frame, buffers, client):
+        nonlocal position
         # FLAC__Frame starts with FLAC__FrameHeader.blocksize, an unsigned int.
         count = ctypes.cast(frame, ctypes.POINTER(ctypes.c_uint))[0]
         if not 1 <= count <= 65535 or library.FLAC__stream_decoder_get_channels(decoder) != channels:
             errors.append('unexpected decoded frame geometry')
             return 1
+        if count * channels > len(expected) - position:
+            errors.append("decoded more PCM than expected")
+            return 1
         for at in range(count):
             for channel in range(channels):
-                samples.append(buffers[channel][at])
+                if buffers[channel][at] != expected[position]:
+                    errors.append(f"PCM differs at interleaved sample {position}")
+                    return 1
+                position += 1
         return 0
 
     @ctypes.CFUNCTYPE(None, pointer, ctypes.c_int, pointer)
@@ -61,6 +69,8 @@ def decode(path, channels, bits, rate):
             raise ValueError(f'libFLAC could not open {path}: status {status}')
         if not library.FLAC__stream_decoder_process_until_end_of_stream(decoder) or errors:
             raise ValueError(f'libFLAC failed to decode {path}: {errors}')
+        if position != len(expected):
+            raise ValueError(f"{path}: decoded {position} PCM samples, expected {len(expected)}")
         actual = (library.FLAC__stream_decoder_get_channels(decoder),
                   library.FLAC__stream_decoder_get_bits_per_sample(decoder),
                   library.FLAC__stream_decoder_get_sample_rate(decoder))
@@ -71,4 +81,4 @@ def decode(path, channels, bits, rate):
     finally:
         library.FLAC__stream_decoder_delete(decoder)
     version = ctypes.c_char_p.in_dll(library, 'FLAC__VERSION_STRING').value.decode()
-    return samples, version
+    return version
