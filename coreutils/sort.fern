@@ -1923,7 +1923,11 @@ function obsolete_advice(k: Key): string {
   let fresh = "-k " + (sword + 1).to_string();
   if (k.eword != field_max()) {
     old = old + " -" + (k.eword + 1).to_string();
-    fresh = fresh + "," + (k.eword + 1).to_string();
+    let end_field = k.eword + 1;
+    if (k.echar == field_max()) {
+      end_field += 1;
+    }
+    fresh = fresh + "," + end_field.to_string();
   }
   return "obsolescent key " + gnu.quote(old) + " used; consider " + gnu.quote(fresh) + " instead";
 }
@@ -1956,7 +1960,7 @@ function key_warnings(keys: Key[], tab: i32, gkey_only: boolean, gkey: Key): voi
       gnu.error("key " + (i + 1).to_string() + " has zero width and will be ignored");
     }
     let line_offset = k.eword == 0 && k.echar != 0;
-    let significant = !k.skipsblanks && !(num || k.month) || !k.skipeblanks && k.echar != 0;
+    let significant = !k.skipsblanks && (!(num || k.month) || k.schar != 0) || !k.skipeblanks && k.echar != 0;
     if (!zero_width && !gkey_only && tab == tab_default() && !line_offset && significant) {
       gnu.error("leading blanks are significant in key " + (i + 1).to_string() + "; consider also specifying 'b'");
     }
