@@ -346,7 +346,7 @@ struct Checks { index_ready: boolean, index_root: string, convert_ready: boolean
 struct State { checks: Checks, store: store.Store, o: Options, depth: i32, branch1: string, branch2: string, ancestor: string, paths: Map[string, Info], messages: Map[string, string[]], message_paths: string[], pairs: treediff.Change[][], relevant: Map[string, i32][], removed: Map[string, i32][], deferred: Deferred[], tables: i32[], cache: Cache[], mask: i32, redo: boolean, dir_counts: treediff.DirCount[][], warnings: string[], output: u8[], fatal: string }
 
 function no_version(s: store.Store): Version {
-  return Version { mode: "", hash: "0".repeat(2 * s.width) };
+  return Version { mode: "", hash: objects.null_name(s.width) };
 }
 
 const TREE_MODE: string = "40000";

@@ -697,7 +697,7 @@ function local_info(s: Store, name: string, mode: PackLookup): Info {
 // The span in the pack and the immediate delta base, when a batch format
 // requests them. Cache the offset index across objects in the same pack.
 pub function storage_details(s: Store, name: string, disk: boolean, base: boolean, location: Option[(i32, i64)]): (Store, i64, string) {
-  let zero = "0".repeat(s.width * 2);
+  let zero = objects.null_name(s.width);
   if (location.is_none() && memory_object(s, name).is_some()) {
     return (s, 0i64, zero);
   }
