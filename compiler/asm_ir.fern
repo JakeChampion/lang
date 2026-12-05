@@ -13882,14 +13882,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = emit_ir_op_heap_release_to(o, s);
   } else if (o.kind_tag == ir.K_HEAP_ADOPT) {
     s = emit_ir_op_heap_adopt(o, s);
-  } else if (o.kind_tag == ir.K_SETGROUPS) {
-    s = s.write("    call __fn___fern_setgroups\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("setgroups");
-  } else if (o.kind_tag == ir.K_SYSCTL) {
-    s = s.write("    call __fn___fern_sysctl\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("sysctl");
   } else if (o.kind_tag == ir.K_DYN_BOX) {
     s = emit_ir_op_dyn_box(o, s);
   } else {
