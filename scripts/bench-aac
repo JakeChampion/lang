@@ -110,7 +110,7 @@ def main():
         stdlib = args.stdlib.resolve()
         subprocess.run([str(compiler), "-stdlib", str(stdlib), "-O", "-target", target,
                         "-o", str(fern), str(ROOT / "bench/audio/aac_decode.fern")], check=True)
-        sources = [ROOT / "scripts/bench-aac", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/audio-reference/aac_bench.c", ROOT / "bench/audio/aac_decode.fern", ROOT / "bench/audio/latency.fern"]
+        sources = [ROOT / "scripts/bench-aac", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/bench_hash.py", ROOT / "scripts/audio-reference/aac_bench.c", ROOT / "bench/audio/aac_decode.fern", ROOT / "bench/audio/latency.fern"]
         sources += sorted((stdlib / "std/audio/aac").glob("*.fern.md")) + [stdlib / "std/audio/aac.fern.md"]
         sources.append(ROOT / "scripts/bench-audio")
         result = {

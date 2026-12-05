@@ -22,6 +22,7 @@ import time
 from urllib.request import urlopen
 
 from bench_cpu import cpu_model
+from bench_hash import sha
 
 ROOT = Path(__file__).resolve().parent.parent
 HEADERS = {
@@ -31,10 +32,6 @@ HEADERS = {
     'stream_encoder.h': '5aedffc9654871ed89055155b92ce3e784f3d059837b6d4d972a489d85f8dbb7',
     'stream_decoder.h': '375f08a6983ce0f75a00169b114d753965d0176fd95c620ecf265244e61be5f3',
 }
-
-
-def sha(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def fields(output):
@@ -133,7 +130,7 @@ def main():
     env.pop('FERN_PROFILE_FILE', None)
     target = 'x86-64-linux' if platform.machine() == 'x86_64' else 'arm64-linux'
     independent_decoder = ROOT / 'scripts/audio-reference/flac-independent.py'
-    sources = [independent_decoder, ROOT / 'scripts/bench_cpu.py', ROOT / 'compiler/semscalarreturn.fern', ROOT / 'bench/audio/flac_encode.fern',
+    sources = [independent_decoder, ROOT / 'scripts/bench_cpu.py', ROOT / 'scripts/bench_hash.py', ROOT / 'compiler/semscalarreturn.fern', ROOT / 'bench/audio/flac_encode.fern',
                ROOT / 'scripts/audio-reference/flac_bench.c', ROOT / 'scripts/bench-flac-encode']
     sources += sorted((ROOT / 'internal/stdlib/std/audio/flac').glob('*.fern.md'))
     if args.lpc_order:

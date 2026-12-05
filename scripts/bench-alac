@@ -17,6 +17,7 @@ import time
 import urllib.request
 
 from bench_cpu import cpu_model
+from bench_hash import sha
 
 ROOT = Path(__file__).resolve().parents[1]
 CODEC = ["ALACDecoder.cpp", "ALACEncoder.cpp", "ALACBitUtilities.c", "EndianPortable.c",
@@ -30,10 +31,6 @@ CASES = [
     ("music8_24", 8, 24),
     ("music2_32", 2, 32),
 ]
-
-
-def sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def fetch(source_dir):
@@ -133,7 +130,7 @@ def main():
         subprocess.run([str(compiler), "-stdlib", str(args.stdlib.resolve()), "-O", "-target", target,
                         "-o", str(fern), str(ROOT / "bench/audio/alac_decode.fern")], check=True)
         stdlib = args.stdlib.resolve()
-        sources = [ROOT / "scripts/bench-alac", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/audio-reference/alac_bench.cpp",
+        sources = [ROOT / "scripts/bench-alac", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/bench_hash.py", ROOT / "scripts/audio-reference/alac_bench.cpp",
                    ROOT / "bench/audio/alac_decode.fern", stdlib / "std/audio/alac.fern.md",
                    *sorted((stdlib / "std/audio/alac").glob("*.fern.md"))]
         result = {

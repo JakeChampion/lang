@@ -7,7 +7,6 @@ the complexity of std/opus. Each side times its codec loop in the process.
 """
 import argparse
 import ctypes.util
-import hashlib
 import json
 import math
 import os
@@ -20,6 +19,8 @@ import struct
 import subprocess
 import tempfile
 import time
+
+from bench_hash import sha as sha256_file
 
 root = Path(__file__).resolve().parent.parent
 os.chdir(root)
@@ -51,10 +52,6 @@ def write_speech(output, seconds):
 
 def run(program, *arguments):
     return subprocess.check_output([str(program), *map(str, arguments)], text=True)
-
-
-def sha256_file(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def framed(lines):
@@ -174,7 +171,7 @@ def main():
             'input_sha256': {'speech_f32le': sha256_file(pcm), 'libopus_framed_packets': sha256_file(stream)},
             'driver_sha256': {'fern': sha256_file(fern), 'libopus': sha256_file(c)},
             'source_sha256': {path: sha256_file(path) for path in
-                              ['scripts/bench-opus', 'bench/audio/opus_codec.fern', 'scripts/audio-reference/opus_bench.c']},
+                              ['scripts/bench-opus', 'scripts/bench_hash.py', 'bench/audio/opus_codec.fern', 'scripts/audio-reference/opus_bench.c']},
             'sample_rate': 48000, 'channels': 1, 'frame_ms': 20, 'bitrate': args.bitrate, 'complexity': 5,
             'audio_seconds_per_run': audio, 'trials': args.trials,
             'decode_checksum_per_trial': decode_checksum, 'identical_packets': f'{same}/{len(c_packets)}',

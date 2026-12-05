@@ -2,23 +2,12 @@
 import hashlib
 import math
 import os
-from pathlib import Path
 import resource
 import struct
 import subprocess
 import time
 
-
-def update_file(digest, path):
-    with Path(path).open('rb') as stream:
-        while chunk := stream.read(256 * 1024):
-            digest.update(chunk)
-
-
-def sha(path):
-    digest = hashlib.sha256()
-    update_file(digest, path)
-    return digest.hexdigest()
+from bench_hash import sha, update_file
 
 
 def tree_hash(root):
