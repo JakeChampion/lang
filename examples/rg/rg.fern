@@ -634,11 +634,13 @@ function preprocessed(ctx: Ctx, name: string): boolean {
 // The output of the preprocessor of --pre for the file. The preprocessor
 // reads the file on its standard input and gets its path as an argument.
 function preprocess(ctx: Ctx, path: string, name: string): Result[Haystack, string] {
-  if let Err(e) = open_reader(path) {
-    return Err(ignore.os_error(e));
-  }
+  let reader = match (open_reader(path)) {
+    Ok(r) => r,
+    Err(e) => { return Err(ignore.os_error(e)); },
+  };
+  defer reader.close();
   let cmd = debug_arg(ctx.pre) + " " + debug_arg(name);
-  let out = match (process.run(ctx.pre, [name], path)) {
+  let out = match (process.run_with_reader(ctx.pre, [name], reader)) {
     Ok(v) => v,
     Err(e) => {
       return Err("preprocessor command could not start: '" + cmd + "': " + ignore.os_error(e));

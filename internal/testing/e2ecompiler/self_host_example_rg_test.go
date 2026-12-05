@@ -964,6 +964,24 @@ func TestSelfHostExampleRgAgainstRipgrep(t *testing.T) {
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
 			port := rgPort(t, cli, target)
+			t.Run("preprocessing many files with a low descriptor limit", func(t *testing.T) {
+				dir := t.TempDir()
+				var want strings.Builder
+				for i := 0; i < 80; i++ {
+					name := fmt.Sprintf("file%02d", i)
+					if err := os.WriteFile(filepath.Join(dir, name), []byte("needle\n"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					fmt.Fprintf(&want, "./%s:needle\n", name)
+				}
+				cmd := port("--sort=path", "--pre", "/bin/cat", "needle", ".")
+				sh := exec.Command("sh", append([]string{"-c", `ulimit -n 32 && exec "$@"`, "sh"}, cmd.Args...)...)
+				sh.Dir, sh.Env = dir, cmd.Env
+				got, err := sh.CombinedOutput()
+				if err != nil || string(got) != want.String() {
+					t.Fatalf("preprocessing returned %v with output %q", err, got)
+				}
+			})
 			t.Run("invalid pattern before pipe EOF", func(t *testing.T) {
 				args := rgArgs("-f - a.txt")
 				input := "foo\ninvalid\xff\n"
