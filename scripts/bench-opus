@@ -7,6 +7,7 @@ the complexity of std/opus. Each side times its codec loop in the process.
 """
 import argparse
 import ctypes.util
+from itertools import zip_longest
 import json
 import math
 import os
@@ -54,12 +55,22 @@ def run(program, *arguments):
     return subprocess.check_output([str(program), *map(str, arguments)], text=True)
 
 
-def framed(lines):
-    data = bytearray()
-    for line in lines:
-        packet = bytes.fromhex(line)
-        data += struct.pack('<H', len(packet)) + packet
-    return bytes(data)
+def stage_packets(fern_dump, reference_dump, fern_stream, reference_stream, frames):
+    counts = [0, 0]
+    same = 0
+    for lines in zip_longest(map(str.strip, fern_dump), map(str.strip, reference_dump)):
+        same += lines[0] == lines[1]
+        for idx, (line, stream) in enumerate(zip(lines, (fern_stream, reference_stream))):
+            if line is not None:
+                packet = bytes.fromhex(line)
+                if not packet:
+                    raise SystemExit('encode: empty Opus packet')
+                stream.write(struct.pack('<H', len(packet)))
+                stream.write(packet)
+                counts[idx] += 1
+    if counts != [frames, frames]:
+        raise SystemExit(f"encode: expected {frames} packets, got Fern {counts[0]}, libopus {counts[1]}")
+    return same
 
 
 def verify_decode(encoder, fern_output, reference_output, frames, version):
@@ -121,16 +132,18 @@ def main():
         with pcm.open('wb') as output:
             write_speech(output, args.seconds)
 
-        fern_packets = run(fern, 'encode', pcm, 1, args.bitrate, 'dump').split()
-        c_packets = run(c, 'encode', pcm, 1, args.bitrate, 'dump').split()
         frame_count = args.seconds * 50
-        if len(fern_packets) != frame_count or len(c_packets) != frame_count:
-            raise SystemExit(f"encode: expected {frame_count} packets, got Fern {len(fern_packets)}, libopus {len(c_packets)}")
-        same = sum(a == b for a, b in zip(fern_packets, c_packets))
+        with tempfile.TemporaryFile(mode='w+t', encoding='ascii') as fern_dump, tempfile.TemporaryFile(mode='w+t', encoding='ascii') as reference_dump:
+            for program, dump in [(fern, fern_dump), (c, reference_dump)]:
+                subprocess.run([program, 'encode', pcm, '1', str(args.bitrate), 'dump'], stdout=dump, check=True)
+                dump.seek(0)
+            with (tmp / 'fern.packets').open('wb') as ours, (tmp / 'libopus.packets').open('wb') as reference:
+                same = stage_packets(fern_dump, reference_dump, ours, reference, frame_count)
         verification = {}
-        for side, packets in [('libopus', c_packets), ('fern', fern_packets)]:
+        encode_bytes = {}
+        for side in ('libopus', 'fern'):
             stream = tmp / f'{side}.packets'
-            stream.write_bytes(framed(packets))
+            encode_bytes[side] = (stream.stat().st_size - 2 * frame_count) * args.iterations
             with tempfile.TemporaryFile(mode='w+t', encoding='ascii') as ours, tempfile.TemporaryFile(mode='w+t', encoding='ascii') as reference:
                 subprocess.run([fern, 'decode', stream, '1', '0', 'verify'], stdout=ours, check=True)
                 subprocess.run([c, 'decode', stream, '1', '0', 'verify'], stdout=reference, check=True)
@@ -145,8 +158,6 @@ def main():
             }
         stream = tmp / 'libopus.packets'
         decode_checksum = verification['libopus']['final_range_sum'] * args.iterations
-        encode_bytes = {side: sum(len(packet) // 2 for packet in packets) * args.iterations
-                        for side, packets in [('fern', fern_packets), ('libopus', c_packets)]}
         seconds = {f'{side}_{mode}': [] for side in ['fern', 'libopus'] for mode in ['encode', 'decode']}
         process_seconds = {name: [] for name in seconds}
         for trial in range(args.trials):
@@ -176,7 +187,7 @@ def main():
                               ['scripts/bench-opus', 'scripts/bench_hash.py', 'bench/audio/opus_codec.fern', 'scripts/audio-reference/opus_bench.c']},
             'sample_rate': 48000, 'channels': 1, 'frame_ms': 20, 'bitrate': args.bitrate, 'complexity': 5,
             'audio_seconds_per_run': audio, 'trials': args.trials,
-            'decode_checksum_per_trial': decode_checksum, 'identical_packets': f'{same}/{len(c_packets)}',
+            'decode_checksum_per_trial': decode_checksum, 'identical_packets': f'{same}/{frame_count}',
             'max_decode_difference': verification['libopus']['max_decode_difference'],
             'encoded_stream_verification': verification,
             'seconds': seconds, 'median_seconds': median, 'process_seconds': process_seconds,
