@@ -809,7 +809,8 @@ enum BatchSource { BatchInput, RetriedInput, ObjectListing }
 function batch_object(r: refs.Repo, s: store.Store, name: string, contents: boolean, output_term: string, format: batchformat.Format, rest: string, out: io_buffered.BufWriter, mm: mailmap.Mailmap, location: Option[(i32, i64)], filter: objectfilter.Filter, source: BatchSource, follow: boolean = false): (store.Store, io_buffered.BufWriter) {
   // A full name needs no search: git does not look for a ref of that
   // name in a batch.
-  let hash = objects.canonical_name(r.width, name);
+  // The listing encodes pack IDs and normalizes loose names before this call.
+  let hash = if (source == ObjectListing) { name } else { objects.canonical_name(r.width, name) };
   let errors: string[] = [];
   let failure = " missing";
   let mode = "";
