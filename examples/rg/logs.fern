@@ -133,7 +133,7 @@ const T_RSUFFIX: i32 = 4;
 
 const T_RMIDDLE: i32 = 5;
 
-const T_OTHER: i32 = 6;
+const T_CLASS: i32 = 6;
 
 const T_OPEN: i32 = 7;
 
@@ -195,10 +195,13 @@ function tokens(glob: string): (i32[], string[]) {
       grouped = c != b'}';
       i += 1;
     } else if (c == b'[') {
-      let close = __memchr(glob, 93, i + 2);
-      kinds = kinds.append(T_OTHER);
-      chars = chars.append("");
-      i = if (close < 0) { n } else { close + 1 };
+      let first = i + (if (i + 1 < n && (glob[i + 1] == b'!' || glob[i + 1] == b'^')) { 2 } else { 1 });
+      // The first member of a class can itself be a closing bracket.
+      let close = __memchr(glob, 93, (first + 1).min(n));
+      let end = if (close < 0) { n } else { close + 1 };
+      kinds = kinds.append(T_CLASS);
+      chars = chars.append(slice_unchecked(glob, i, end).to_owned());
+      i = end;
     } else {
       let w = utf8_width(c);
       kinds = kinds.append(T_LIT);
@@ -345,6 +348,39 @@ function regex_literal(c: string): string {
   return out;
 }
 
+// Rust's Debug representation of a character, including the single quotes.
+function quoted_char(c: string): string {
+  let q = quoted(c, true);
+  let ch = if (c == "\"") { c } else { slice_unchecked(q, 1, q.len() - 1).to_owned() };
+  return "'" + ch + "'";
+}
+
+// Render globset's inclusive ranges, keeping their input order.
+function regex_class(raw: string): (string, string) {
+  let negated = raw.len() > 1 && (raw[1] == b'!' || raw[1] == b'^');
+  let at = if (negated) { 2 } else { 1 };
+  let end = raw.len() - 1;
+  let re = if (negated) { "[^" } else { "[" };
+  let ranges: string[] = [];
+  while (at < end) {
+    let next = (at + utf8_width(raw[at])).min(end);
+    let lo = slice_unchecked(raw, at, next).to_owned();
+    let hi = lo;
+    at = next;
+    while (at + 1 < end && raw[at] == b'-') {
+      let start = at + 1;
+      at = (start + utf8_width(raw[start])).min(end);
+      hi = slice_unchecked(raw, start, at).to_owned();
+    }
+    ranges = ranges.append("(" + quoted_char(lo) + ", " + quoted_char(hi) + ")");
+    re += regex_literal(lo);
+    if (lo != hi) {
+      re += "-" + regex_literal(hi);
+    }
+  }
+  return ("Class { negated: " + f"{negated}" + ", ranges: [" + ranges.join(", ") + "] }", re + "]");
+}
+
 function regex_alternates(kinds: i32[], chars: string[], open: i32, close: i32, sep: boolean): Option[(string, string)] {
   let choices: string[] = [];
   let patterns: string[] = [];
@@ -390,12 +426,8 @@ function regex_parts(kinds: i32[], chars: string[], start: i32, end: i32, sep: b
       continue;
     }
     let (name, expr) = match (kinds[i]) {
-      T_LIT => {
-        let c = chars[i];
-        let q = quoted(c, true);
-        let ch = if (c == "\"") { c } else { slice_unchecked(q, 1, q.len() - 1).to_owned() };
-        ("Literal('" + ch + "')", regex_literal(c))
-      },
+      T_LIT => ("Literal(" + quoted_char(chars[i]) + ")", regex_literal(chars[i])),
+      T_CLASS => regex_class(chars[i]),
       T_ANY => ("Any", if (sep) { "[^/]" } else { "." }),
       T_STAR => ("ZeroOrMore", if (sep) { "[^/]*" } else { ".*" }),
       T_RPREFIX => ("RecursivePrefix", if (kinds.len() == 1) { ".*" } else { "(?:/?|.*/)" }),
