@@ -10,6 +10,7 @@ import re
 import struct
 import subprocess
 import tempfile
+import time
 import zlib
 from pathlib import Path
 
@@ -21,11 +22,20 @@ def unpack(value):
     return zlib.decompress(base64.b64decode(value, validate=True))
 
 
-def measure(command, expected_frames, pcm_bytes):
+def measure(command, expected_frames, pcm_bytes, *, fern):
+    start = time.monotonic_ns()
     output = subprocess.check_output(command, text=True)
+    process_ns = time.monotonic_ns() - start
     metrics = {k: int(v) for k, v in (line.split("=") for line in output.splitlines())}
     if metrics["frames"] != expected_frames or metrics["samples"] * 4 != pcm_bytes:
         raise ValueError(f"incomplete playback for {command}")
+    if not 0 <= metrics["wall_ns"] <= process_ns:
+        raise ValueError(f"playback time {metrics['wall_ns']} ns outside process duration {process_ns} ns")
+    if metrics.get("native_peak_rss_kb", 0) <= 0:
+        raise ValueError(f"missing or invalid peak RSS for {command}")
+    if fern and any(metrics.get(key, -1) < 0 for key in ("allocs", "fresh_bytes")):
+        raise ValueError(f"missing or negative Fern allocation counters for {command}")
+    metrics["process_ns"] = process_ns
     return metrics
 
 
@@ -119,7 +129,7 @@ def main():
                 golden = unpack(pcm)
                 capture = Path(directory) / "fern.f32"
                 capture.unlink(missing_ok=True)
-                measure([exe, stream, capture], expected_frames, len(golden))
+                measure([exe, stream, capture], expected_frames, len(golden), fern=True)
                 verified_checksum, maximum = qualify_pcm(name, capture.read_bytes(), golden)
                 trials = []
                 references = []
@@ -137,7 +147,7 @@ def main():
                     if trial % 2:
                         commands.reverse()
                     for results, command in commands:
-                        metrics = measure(command, expected_frames, len(golden))
+                        metrics = measure(command, expected_frames, len(golden), fern=results is trials)
                         if results is trials and metrics["checksum"] != verified_checksum:
                             raise ValueError(f"timed PCM differs from verified playback for {name}")
                         if results is references and metrics["checksum"] != reference_checksum:
