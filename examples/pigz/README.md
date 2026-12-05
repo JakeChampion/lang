@@ -317,6 +317,13 @@ The messages and the exit codes are those of pigz 2.8. Some examples:
 - `pigz: abort: read error on f (Permission denied)` and the error number
   as the exit code for an input that does not open.
 
+Level 11 keeps at most 512 costs for the optimal LZ77 parse. A match can
+reach only 258 bytes ahead. The traceback keeps one 16-bit step per input
+byte, including 258-byte matches. On x86-64 Linux, compressing 1 MiB in
+one block with `-11 -p1 -b1024 -O -I2` took about 46 MiB peak RSS for
+repeated bytes, mixed runs, and repetitive text, down from 58 MiB. On
+incompressible input, other allocations still determine the peak.
+
 ## What remains
 
 - Memory: with four processes, the largest process of the port uses

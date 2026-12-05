@@ -13,6 +13,9 @@ import "std/u64";
 
 const MAX_MATCH: i32 = 258;
 
+// Smallest power of two greater than the longest transition in an optimal parse.
+const COST_WINDOW: i32 = 512;
+
 const MIN_MATCH: i32 = 3;
 
 const NUM_LL: i32 = 288;
@@ -681,17 +684,21 @@ function f32_of(x: f64): f64 {
 // cheapest parse.
 // It keeps the branches of GetBestLengths() of zopfli in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat: boolean, s: Stats): (Matcher, i32[]) {
+function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat: boolean, s: Stats): (Matcher, u16[]) {
   let blocksize = inend - instart;
-  let lengths = __alloc_i32(blocksize + 1);
+  let lengths = __alloc_u16(blocksize + 1);
   if (instart == inend) {
     return (m, lengths);
   }
   let mincost = min_cost(stat, s);
   let h = window_hash(data, instart, inend);
-  let costs = __alloc_f64(blocksize + 1);
+  // A transition reaches at most MAX_MATCH (258) positions ahead.
+  // Recycle each slot after all outgoing transitions from it are processed.
+  let slots = if (blocksize < COST_WINDOW) { blocksize + 1 } else { COST_WINDOW };
+  let mask = COST_WINDOW - 1;
+  let costs = __alloc_f64(slots);
   let large = f32_of(LARGE_FLOAT);
-  for i in 1..blocksize + 1 {
+  for i in 1..slots {
     costs = costs.with(i, large);
   }
   let i = instart;
@@ -701,8 +708,9 @@ function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat
     if (h.same[i & WINDOW_MASK] > MAX_MATCH * 2 && i > instart + MAX_MATCH + 1 && i + MAX_MATCH * 2 + 1 < inend && h.same[i - MAX_MATCH & WINDOW_MASK] > MAX_MATCH) {
       let symbolcost = cost(stat, s, MAX_MATCH, 1);
       for _ in 0..MAX_MATCH {
-        costs = costs.with(j + MAX_MATCH, f32_of(costs[j] + symbolcost));
-        lengths = lengths.with(j + MAX_MATCH, MAX_MATCH);
+        costs = costs.with(j + MAX_MATCH & mask, f32_of(costs[j & mask] + symbolcost));
+        lengths = lengths.with(j + MAX_MATCH, MAX_MATCH as u16);
+        costs = costs.with(j & mask, large);
         i += 1;
         j += 1;
         h = update_hash(h, data, i, inend);
@@ -711,12 +719,13 @@ function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat
     let f = find_longest(m, h, data, i, inend, MAX_MATCH, true);
     m = f.m;
     let leng = f.length;
-    let cj = costs[j];
+    let cj = costs[j & mask];
+    costs = costs.with(j & mask, large);
     if (i + 1 <= inend) {
       let c = cost(stat, s, data[i] as i32, 0) + cj;
-      if (c < costs[j + 1]) {
-        costs = costs.with(j + 1, f32_of(c));
-        lengths = lengths.with(j + 1, 1);
+      if (c < costs[j + 1 & mask]) {
+        costs = costs.with(j + 1 & mask, f32_of(c));
+        lengths = lengths.with(j + 1, 1u16);
       }
     }
     let kend = if (leng < inend - i) { leng } else { inend - i };
@@ -724,11 +733,11 @@ function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat
     let sublen = m.sublen;
     let k = 3;
     while (k <= kend) {
-      if (costs[j + k] > bound) {
+      if (costs[j + k & mask] > bound) {
         let c = cost(stat, s, k, sublen[k]) + cj;
-        if (c < costs[j + k]) {
-          costs = costs.with(j + k, f32_of(c));
-          lengths = lengths.with(j + k, k);
+        if (c < costs[j + k & mask]) {
+          costs = costs.with(j + k & mask, f32_of(c));
+          lengths = lengths.with(j + k, k as u16);
         }
       }
       k += 1;
@@ -738,7 +747,7 @@ function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat
   return (m, lengths);
 }
 
-function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, own lengths: i32[]): (Matcher, Store) {
+function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, own lengths: u16[]): (Matcher, Store) {
   // Pack the chosen lengths into the tail in forward order. Each step
   // consumes at least one input byte, so it only overwrites visited entries.
   let first = lengths.len();
@@ -747,7 +756,7 @@ function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, own l
     let length = lengths[index];
     first -= 1;
     lengths = lengths.with(first, length);
-    index -= length;
+    index -= length as i32;
   }
   let st = new_store();
   if (instart == inend) {
@@ -756,7 +765,7 @@ function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, own l
   let h = window_hash(data, instart, inend);
   let pos = instart;
   for i in first..lengths.len() {
-    let length = lengths[i];
+    let length = lengths[i] as i32;
     h = update_hash(h, data, pos, inend);
     if (length >= MIN_MATCH) {
       let f = find_longest(m, h, data, pos, inend, length, false);
