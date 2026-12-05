@@ -70,7 +70,7 @@ def frame_offsets(data):
         if len(data) - at < 4:
             raise ValueError(f"truncated Layer III frame header at byte {at}")
         a, b, c = data[at + 1:at + 4]
-        if data[at] != 255 or a & 0xe6 != 0xe2 or a & 0x18 == 0x08:
+        if data[at] != 255 or a & 0xe6 != 0xe2 or a & 0x18 == 0x08 or c & 3 == 2:
             raise ValueError(f"invalid Layer III frame header at byte {at}")
         if (b >> 2 & 3) == 3 or not 0 < b >> 4 < 15:
             raise ValueError(f"unsupported sample rate or bitrate at byte {at}")
