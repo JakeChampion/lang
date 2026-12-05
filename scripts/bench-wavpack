@@ -99,12 +99,16 @@ def fields(output):
     }
 
 
-def verify_output(row, count, checksum, case, implementation):
+def verify_output(row, count, checksum, case, implementation, counters=()):
     if row["samples"] != count or row["checksum"] != checksum:
         raise ValueError(
             f"{case} {implementation} produced {row['samples']} samples with checksum "
             f"{row['checksum']}, expected {count} with checksum {checksum}"
         )
+
+    for key in counters:
+        if key not in row or row[key] < 0:
+            raise ValueError(f"{case} {implementation} reported invalid {key}: {row.get(key)}")
 
 
 def verify_pcm_file(path, samples, name):
@@ -393,7 +397,8 @@ def main():
                         verify_first_group(row, first_group_frames, name, mode)
                     elif row["setup_ns"] <= 0:
                         raise ValueError(f"{name} {mode} recorded invalid decoder setup time")
-                    verify_output(row, expected_count, checksum, name, mode)
+                    counters = () if mode == "libwavpack" else ("allocs", "fresh_bytes")
+                    verify_output(row, expected_count, checksum, name, mode, counters)
                     if row["native_peak_rss_kb"] <= 0:
                         raise ValueError(f"{name} {mode} trial {trial + 1}: nonpositive peak RSS")
                     row["pcm_frames_per_second"] = (row["samples"] // channels) * 1_000_000_000 / row["wall_ns"]
@@ -428,11 +433,11 @@ def main():
                 result["cases"][name]["expected_first_group_frames"] = first_group_frames
             if args.allocation_profile:
                 c_row = run([str(profiled_c), str(path), argument], env)
-                verify_output(c_row, expected_count, checksum, name, "profiled C")
+                verify_output(c_row, expected_count, checksum, name, "profiled C", ("allocs", "requested_bytes"))
                 profile = subprocess.run([str(profiled_fern), str(path), argument], env=env,
                                          capture_output=True, text=True, check=True, timeout=300)
                 measurements = fields(profile.stdout)
-                verify_output(measurements, expected_count, checksum, name, "profiled Fern")
+                verify_output(measurements, expected_count, checksum, name, "profiled Fern", ("allocs", "fresh_bytes"))
                 if args.source:
                     verify_first_group(c_row, first_group_frames, name, "profiled C")
                     verify_first_group(measurements, first_group_frames, name, "profiled Fern")
