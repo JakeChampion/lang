@@ -98,6 +98,8 @@ def main():
     args = parser.parse_args()
     if min(args.seconds, args.iterations, args.trials) < 1:
         parser.error('seconds, iterations and trials must be positive')
+    if not 6000 <= args.bitrate <= 510000:
+        parser.error('bitrate must be between 6000 and 510000 bits per second')
     compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/bootstrap.sh', 'stage0'], text=True).strip()
     compiler = shutil.which(compiler) or compiler
     target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
