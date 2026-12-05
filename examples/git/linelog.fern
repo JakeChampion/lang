@@ -644,6 +644,8 @@ function find(list: Entry[], path: string): i32 {
 pub function parse(s_in: store.Store, tree: string, prefix: string, top: string, args: string[], drivers: userdiff.Drivers, attrs: attr.Attrs[]): (store.Store, Entry[], string) {
   let s = s_in;
   let list: Entry[] = [];
+  let previous: Option[string] = None;
+  let b = Blob { data: [], ends: [], lines: 0 };
   for arg in args {
     let name_at = skip_range(arg);
     if (name_at < 0 || name_at >= arg.len() || arg[name_at] != b':' || name_at + 1 >= arg.len()) {
@@ -657,16 +659,19 @@ pub function parse(s_in: store.Store, tree: string, prefix: string, top: string,
         return (s, [], message);
       },
     };
-    let (s1, data) = blob_at(s, tree, path);
-    s = s1;
-    let bytes = match (data) {
-      Ok(b) => b,
-      Err(message) => {
-        return (s, [], message);
-      },
-    };
-    let ends = line_ends(bytes);
-    let b = Blob { data: bytes, ends: ends, lines: ends.len() - 1 };
+    if (previous != Some(path)) {
+      let (s1, data) = blob_at(s, tree, path);
+      s = s1;
+      let bytes = match (data) {
+        Ok(b) => b,
+        Err(message) => {
+          return (s, [], message);
+        },
+      };
+      let ends = line_ends(bytes);
+      b = Blob { data: bytes, ends: ends, lines: ends.len() - 1 };
+      previous = Some(path);
+    }
     let at = find(list, path);
     let anchor = if (at >= 0 && list[at].ranges.len() > 0) { list[at].ranges[list[at].ranges.len() - 1] + 1 } else { 1 };
     let (begin_in, end_in, sound, died) = parse_range(range, b, anchor, drivers.for_range(attrs, path));
