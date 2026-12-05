@@ -343,7 +343,7 @@ func TestSelfHostLSPLifecycleX86_64(t *testing.T) {
 	t.Run("framing", func(t *testing.T) {
 		init := lspFrameBytes(t, lspInitialize())
 		body := init[bytes.Index(init, []byte("\r\n\r\n"))+4:]
-		in := []byte("content-length: " + strconv.Itoa(len(body)) + "\r\nContent-Type: application/vscode-jsonrpc; charset=utf-8\r\n\r\n")
+		in := []byte("content-length: 0000000000" + strconv.Itoa(len(body)) + "\r\nContent-Type: application/vscode-jsonrpc; charset=utf-8\r\n\r\n")
 		in = append(in, body...)
 		in = append(in, []byte("Content-Length: 8\r\n\r\nnot json")...)
 		for _, m := range lspShutdownExit() {
