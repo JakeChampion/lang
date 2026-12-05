@@ -134,6 +134,7 @@ function table_page(name: string): string {
     "863" | "cp863" | "csibm863" | "ibm863" => "ibm863",
     "865" | "cp865" | "csibm865" | "ibm865" => "ibm865",
     "866" | "cp866" | "csibm866" | "ibm866" => "ibm866",
+    "866nav" | "cp866nav" | "ibm866nav" => "ibm866nav",
     "cskoi8r" | "koi8-r" | "koi8r" => "koi8-r",
     "koi8-u" | "koi8u" => "koi8-u",
     "874" | "cp874" | "ibm874" | "windows-874" => "windows-874",
@@ -253,12 +254,21 @@ function high_bytes(page: string): i32[] {
   // These ISO pages share their upper 96 entries with the Windows tables.
   // Their C1 bytes represent control characters directly.
   let key = match (page) {
+    "ibm866nav" => "ibm866",
     "mac-uk" | "cp10007" => "x-mac-cyrillic",
     "iso-8859-9" => "windows-1254",
     "iso-8859-11" | "tis-620" => "windows-874",
     _ => page,
   };
   let table = charset.decoder(key).table;
+  if (page == "ibm866nav") {
+    // The Ukrainian DOS variant replaces IBM866 bytes F2 through FB.
+    let replacements = [0x0490, 0x0491, 0x0404, 0x0454, 0x0406, 0x0456, 0x0407, 0x0457, 0x040e, 0x045e];
+    for i in 0..replacements.len() {
+      table = table.with(0xf2 - 128 + i, replacements[i]);
+    }
+    return table;
+  }
   // Match the Linux iconv mappings used by Git for Macintosh encodings.
   if (page == "macintosh") {
     table = table.with(0xc6 - 128, 0x0394).with(0xf0 - 128, 0xe01e);

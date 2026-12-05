@@ -1004,6 +1004,7 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					"862", "CP862", "IBM862", "CSPC862LATINHEBREW",
 					"863", "CP863", "IBM863", "CSIBM863",
 					"865", "CP865", "IBM865", "CSIBM865",
+					"866NAV", "CP866NAV", "IBM866NAV",
 				} {
 					if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("f working-tree-encoding="+encoding+"\n"), 0o600); err != nil {
 						t.Fatal(err)
