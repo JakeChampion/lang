@@ -981,6 +981,12 @@ function with_files(ctx: Ctx, o: flags.Options, cfg: ignore.Config): ignore.Conf
   let explicit: ignore.Matcher[] = [];
   for path in o.ignore_files {
     let l = ignore.explicit_file(path, cfg.ci);
+    if (o.log >= logs.DEBUG) {
+      let message = l.m.glob_log();
+      if (message != "") {
+        logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
+      }
+    }
     if (l.errors.len() > 0) {
       note_now(ctx, l.errors.join("\n"));
     }
