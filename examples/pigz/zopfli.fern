@@ -1629,6 +1629,11 @@ function add_block_auto(own w: Bits, final: boolean, st: Store, data: u8[], lsta
 // It keeps the branches of ZopfliDeflatePart() of zopfli in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 pub function deflate_part(o: Options, data: u8[], instart: i32, inend: i32, final: boolean): (u8[], i32) {
+  if (instart == inend) {
+    // BFINAL, fixed Huffman block type, then the seven zero bits of end-of-block.
+    let empty: u8[] = [if (final) { 3u8 } else { 2u8 }, 0u8];
+    return (empty, 2);
+  }
   let starts: i32[] = [];
   if (o.blocksplitting) {
     starts = block_split(data, instart, inend, o.maxblocks);
