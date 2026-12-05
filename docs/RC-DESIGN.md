@@ -246,6 +246,16 @@ the function keeps then counts nothing
 (`TestSelfHostWalkOfAKeptListBorrows`,
 `TestSelfHostWhileWalkOfAKeptListBorrows`).
 
+A join that is not a loop slot borrows too (`ssaunits.borrows_join`). Each
+value that enters it is a borrowed parameter, a string constant, a lent phi,
+or a held value (or a part of one). The block of each held value strictly
+dominates the join, so a join in a loop never borrows a value of an earlier
+turn. Each held value has a use after each read of the join and of each
+value that borrows from the join. No operation takes a unit of the join or
+of a borrow of it, and no return and no other phi takes one. Then an arm
+that picks an array the frame keeps counts nothing
+(`TestSelfHostJoinOfKeptArraysBorrows`).
+
 `tail_recursion` also takes a self call whose result returns through the phi
 of a join, as in `a && f(x)`: the block of the call returns the result itself
 (`returned_self_calls`).
@@ -693,8 +703,8 @@ call that `ssa.slot_calls` rewrites keeps the contract after `slot:`. A raw
 call names no contract, so its operands and its result stay unproved. A phi takes one unit of an input that holds one. The exception is
 a phi that no operation touches, that no return takes, and that feeds no phi
 that is touched or returned: nothing can spend a unit of it, so its inputs
-keep their units (`spent_phis`). The slot of a loop that borrows is such a
-phi. A load inside the arm a box was proved unique in (the children
+keep their units (`spent_phis`). The slot of a loop that borrows and a join that
+borrows are such phis. A load inside the arm a box was proved unique in (the children
 release, a reuse token's non-null arm, a `__sem_drop_<T>` body) is the frame's
 to release. A join a reuse token the function branches on decides is walked
 again under each of the token's values: the function pruned to the paths
