@@ -1428,7 +1428,7 @@ function run(options: flags.Options, t0: i64): i32 {
   if (o.mode == flags.Generate) {
     return generate(o.generate);
   }
-  if (o.searches() && o.max_count == 0) {
+  if (o.searches() && (o.max_count == 0 || o.patterns.len() == 0)) {
     return 1;
   }
   let ctx = context_of(o, paths, one_file, pre_globs);
