@@ -336,6 +336,9 @@ function shut(own s: App): void {
 }
 
 function step(own s: App, e: android.Event): App {
+  if let android.Destroy = e {
+    return destroyed(s);
+  }
   let t: App = event(s, e);
   return draw(pump(t, now_ms()));
 }
@@ -383,9 +386,6 @@ function lifecycle_event(own s: App, e: android.Event): App {
   match (e) {
     android.Resume => {
       return resumed(s);
-    },
-    android.Destroy => {
-      return destroyed(s);
     },
     _ => {
       return service_event(s, e);
