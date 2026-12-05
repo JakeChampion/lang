@@ -121,6 +121,24 @@ function mixed_format(format: pixels.Format, fused: boolean): boolean {
   return all && counts.opens.get() == 2 && counts.backwards.get() == 0;
 }
 
+function aligned_bilinear_rows(): test.TestOutcome {
+  let limits = pipeline.default_limits();
+  let counts = fixtures.counters();
+  let Ok(input) = graph(pixels.RGB8, pipeline.RandomRows, 0, counts) else {
+    return test.fail("provider");
+  };
+  let Ok(output) = pipeline.bilinear(input, 5, 4, limits) else {
+    return test.fail("resize");
+  };
+  let Ok(Some(dep)) = regions.dependency_rows(output, 1, 2, limits) else {
+    return test.fail("dependency");
+  };
+  let Ok(row) = pipeline.render_row(output, 2, limits, never_cancel) else {
+    return test.fail("render");
+  };
+  return test.assert_true(dep.first == 2 && dep.last == 2 && counts.reads.get() == 1 && row.data[0] == 18);
+}
+
 function forward_dependencies(): test.TestOutcome {
   return test.assert_true(mixed_format(pixels.RGB8, false) && mixed_format(pixels.RGBA8, false)
     && mixed_format(pixels.RGB8, true) && mixed_format(pixels.RGBA8, true));
@@ -386,6 +404,7 @@ function main(): i32 {
   let r = test.new("execution row providers");
   r = r.it("factory sessions are private across graph copies and executions", fresh_sessions);
   r = r.it("provider RGB/RGBA coordinates preserve every nearest step", coordinates);
+  r = r.it("aligned bilinear rows read only their contributing source row", aligned_bilinear_rows);
   r = r.it("forward providers retain repeated bilinear dependencies in rows and tiles", forward_dependencies);
   r = r.it("source storage, setup work, and forward cache admit before factories", admission);
   r = r.it("row index, metadata, stride, and exact storage validate before reads", malformed_rows);

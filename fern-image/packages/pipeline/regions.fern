@@ -28,7 +28,7 @@ pub function dependency_rows(graph: pipeline.Graph, at: i32, y: i32, limits: pip
     },
     pipeline.BilinearSource(parent) => {
       let axis = match (resize.bilinear_axis(y, graph.nodes[parent].height, node.height)) { Ok(v) => v, Err(e) => { return Err(pipeline.Pixel(e)); } };
-      return Ok(Some(InputRows { node: parent, first: axis.first, last: axis.second }));
+      return Ok(Some(InputRows { node: parent, first: axis.first, last: axis.last_sample() }));
     },
     _ => {
       return Ok(None);
