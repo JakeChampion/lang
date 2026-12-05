@@ -48,6 +48,7 @@ function main(): i32 {
   r = r.it("struct patterns", check_struct_patterns);
   r = r.it("return types of nested match payloads", check_nested_payload_returns);
   r = r.it("result payload return types", check_result_payload_returns);
+  r = r.it("bitwise complement returns", check_complement_returns);
   r = r.it("string index and slice returns", check_string_subscript_returns);
   r = r.it("postfix try payload returns", check_try_returns);
   r = r.it("cast return types", check_cast_returns);
@@ -1921,6 +1922,19 @@ function check_nested_payload_returns(): test.TestOutcome {
     let inferred = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
     if (inferred.funcs[0].ret_type != payload) {
       return test.fail("expected " + payload + ", got " + inferred.funcs[0].ret_type);
+    }
+  }
+  return test.pass();
+}
+
+function check_complement_returns(): test.TestOutcome {
+  for ty in ["u8", "i16", "u16", "i32", "u32", "i64", "u64", "usize"] {
+    let source = "function invert(n: " + ty + "): " + ty + " { return ~n; }";
+    let mod = parser.parse_module(lexer.tokenize(source));
+    let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
+    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
+    if (out.funcs[0].ret_type != ty) {
+      return test.fail("expected " + ty + " for ~n, got " + out.funcs[0].ret_type);
     }
   }
   return test.pass();
