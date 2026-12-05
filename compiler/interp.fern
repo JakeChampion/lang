@@ -8145,13 +8145,14 @@ function has_const_token(spelling: string): boolean {
 // receiver's static type fills with a const argument: N in
 // `function (r: Ring[N, T]) cap()` called on a `Ring[4, string]`. A struct
 // value does not carry its type arguments, so the call site gives the type.
-function bind_receiver_consts(env: Env, receiver_type: string, recv_type: string, names: string[]): Env {
+function bind_receiver_consts(env: Env, receiver: parser.TypeRef, recv_type: string, names: string[]): Env {
   let e = env;
   if (!has_const_token(recv_type)) {
     return e;
   }
+  let actual = env.funcs.types.ref_of(recv_type);
   for name in names {
-    let concrete = tyarg_match_names(receiver_type, name, recv_type);
+    let concrete = tyarg_match_refs(receiver, name, actual);
     if (parser.is_const_arg(concrete)) {
       e = e.bind_type(name, v_int(util.digits_to_i32(concrete)));
     }
@@ -8667,7 +8668,7 @@ function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: s
     env = bind_tyargs(env, fd, true, recv, args, type_args, expect);
     let receiver_args = funcs.receiver_args[at];
     if (receiver_args.len() > 0) {
-      env = bind_receiver_consts(env, fd.receiver_type, recv_static, receiver_args);
+      env = bind_receiver_consts(env, funcs.receiver_refs[at], recv_static, receiver_args);
     }
     env = env.bind_params(at, unsafe { share_unchecked(args) }, recv, true);
     let step = call_block(heap, fd.body, unsafe { share_unchecked(env) }, captures);
