@@ -2831,6 +2831,9 @@ function zero_expr_for(rt: string): ast.Expr {
   if (rt == "boolean") {
     return astbuild.e_bool(false);
   }
+  if (rt == "f32") {
+    return astbuild.e_number("0", "f32", true);
+  }
   if (rt == "f64") {
     return astbuild.e_number("0", "", true);
   }
@@ -2838,6 +2841,16 @@ function zero_expr_for(rt: string): ast.Expr {
     return astbuild.e_number("0", rt, false);
   }
   return astbuild.e_number("0", "", false);
+}
+
+function number_type_name(n: ast.ExprNumber): string {
+  if (n.suffix.len() > 0) {
+    return n.suffix;
+  }
+  if (n.is_float) {
+    return "f64";
+  }
+  return if (ast.literal_is_i64(n.text)) { "i64" } else { "i32" };
 }
 
 function if_expr_rt(e: ast.Expr): string {
@@ -2849,16 +2862,7 @@ function if_expr_rt(e: ast.Expr): string {
       return "boolean";
     },
     ast.ExprNumber(n) => {
-      if (n.is_float) {
-        return "f64";
-      }
-      if (n.suffix.len() > 0) {
-        return n.suffix;
-      }
-      if (ast.literal_is_i64(n.text)) {
-        return "i64";
-      }
-      return "i32";
+      return number_type_name(n);
     },
     ast.ExprCall(c) => {
       if (c.args.len() != 0) {
@@ -10518,16 +10522,7 @@ function field_call_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: MFns): stri
 pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
   match (e) {
     ast.ExprNumber(n) => {
-      if (n.is_float) {
-        return "f64";
-      }
-      if (n.suffix.len() > 0) {
-        return n.suffix;
-      }
-      if (ast.literal_is_i64(n.text)) {
-        return "i64";
-      }
-      return "i32";
+      return number_type_name(n);
     },
     ast.ExprString(_) => {
       return "string";
@@ -13385,16 +13380,7 @@ function irt_is_cmp(op: string): boolean {
 pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl[], structs: ast.StructDecl[], enums: EnumDecl[]): string {
   match (e) {
     ast.ExprNumber(n) => {
-      if (n.is_float) {
-        return "f64";
-      }
-      if (n.suffix.len() > 0) {
-        return n.suffix;
-      }
-      if (ast.literal_is_i64(n.text)) {
-        return "i64";
-      }
-      return "i32";
+      return number_type_name(n);
     },
     ast.ExprString(_) => {
       return "string";
