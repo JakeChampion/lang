@@ -223,7 +223,7 @@ pub function abbrev_of(s: store.Store, hash: string, least: i32, full: boolean):
   if (full) {
     return hash;
   }
-  if (hash == "0".repeat(hash.len())) {
+  if (objects.is_null_name(hash)) {
     let n = least;
     while (n < hash.len() && store.with_prefix(s, objects.part(hash, 0, n)).len() > 0) {
       n += 1;
