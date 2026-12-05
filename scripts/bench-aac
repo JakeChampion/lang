@@ -3,7 +3,6 @@
 
 import argparse
 import array
-import hashlib
 import importlib.machinery
 import importlib.util
 import json
@@ -29,10 +28,6 @@ CASES = [
     ("noise", 2),
 ]
 BITRATE = {1: "96k", 2: "128k"}
-
-
-def sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def bench_audio():
@@ -129,12 +124,12 @@ def main():
             "frames_per_file": args.frames,
             "git_head": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
             "compiler": subprocess.check_output([str(compiler), "-version"], text=True).strip(),
-            "compiler_sha256": sha(compiler),
+            "compiler_sha256": audio.sha(compiler),
             "ffmpeg": subprocess.check_output(["ffmpeg", "-hide_banner", "-version"], text=True).splitlines()[0],
             "reference_libraries": {name: subprocess.check_output(["pkg-config", "--modversion", name], text=True).strip() for name in libraries},
-            "reference_sha256": sha(temp / "reference"),
-            "fern_sha256": sha(fern),
-            "source_sha256": {path.name if not path.is_relative_to(ROOT) else str(path.relative_to(ROOT)): sha(path) for path in sources},
+            "reference_sha256": audio.sha(temp / "reference"),
+            "fern_sha256": audio.sha(fern),
+            "source_sha256": {path.name if not path.is_relative_to(ROOT) else str(path.relative_to(ROOT)): audio.sha(path) for path in sources},
             "encoder": "FFmpeg native AAC-LC encoder, ADTS, constant bit rate " + ", ".join(f"{c} ch {b}" for c, b in BITRATE.items()),
             "measurement": "decode of every ADTS frame into reusable output, four warmup rounds; file read and decoder setup excluded",
             "frame_latency": "a second pass of the same rounds after the throughput region times each packet from ADTS framing through decode; "
@@ -189,8 +184,8 @@ def main():
             packets = packet_count * args.rounds
             case = {
                 "channels": channels,
-                "wav_sha256": sha(source),
-                "aac_sha256": sha(encoded),
+                "wav_sha256": audio.sha(source),
+                "aac_sha256": audio.sha(encoded),
                 "encoded_bytes": encoded.stat().st_size,
                 "decoded_samples": count,
                 "input_packets": packet_count,
