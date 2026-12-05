@@ -32,8 +32,9 @@ function valid(input: [u8], reader: Reader): boolean {
 }
 
 function advanced(reader: Reader, count: i32): Reader {
-  let tail = reader.bit + count % 8;
-  return Reader { at: reader.at + count / 8 + tail / 8, bit: tail % 8 };
+  // A nonnegative i32 count plus the current bit (0..7) fits in u32.
+  let offset = count as u32 + reader.bit as u32;
+  return Reader { at: reader.at + (offset >> 3u32) as i32, bit: (offset & 7u32) as i32 };
 }
 
 pub function read(input: [u8], reader: Reader, count: i32): Result[(Reader, u32), pcm.AudioError] {
@@ -62,7 +63,7 @@ pub function skip(input: [u8], reader: Reader, count: i32): Result[Reader, pcm.A
   if (left(input, reader) < count as i64) {
     return Err(pcm.Truncated);
   }
-  return Ok(Reader { at: reader.at + count / 8 + (reader.bit + count % 8) / 8, bit: (reader.bit + count % 8) % 8 });
+  return Ok(advanced(reader, count));
 }
 
 pub function align(input: [u8], reader: Reader): Result[Reader, pcm.AudioError] {
