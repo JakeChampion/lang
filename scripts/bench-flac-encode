@@ -34,6 +34,24 @@ HEADERS = {
 }
 
 
+def prepare_headers(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, expected in HEADERS.items():
+        path = directory / name
+        if path.exists():
+            if sha(path) != expected:
+                raise ValueError(f'{path}: header hash mismatch')
+            continue
+        with urlopen('https://raw.githubusercontent.com/xiph/flac/1.5.0/include/FLAC/' + name, timeout=30) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise ValueError(f'{path}: header hash mismatch')
+        with tempfile.TemporaryDirectory(dir=directory) as tmp:
+            staged = Path(tmp) / name
+            staged.write_bytes(data)
+            staged.replace(path)
+
+
 def fields(output):
     return {key: int(value) for key, value in (line.split('=', 1) for line in output.splitlines())}
 
@@ -116,13 +134,7 @@ def main():
     if version != '1.5.0':
         parser.error('libFLAC must be version 1.5.0, found ' + version)
     header_root = args.headers.resolve() / 'FLAC'
-    header_root.mkdir(parents=True, exist_ok=True)
-    for name, expected in HEADERS.items():
-        path = header_root / name
-        if not path.exists():
-            path.write_bytes(urlopen('https://raw.githubusercontent.com/xiph/flac/1.5.0/include/FLAC/' + name, timeout=30).read())
-        if sha(path) != expected:
-            raise ValueError(f'{path}: header hash mismatch')
+    prepare_headers(header_root)
     allowed = sorted(os.sched_getaffinity(0))
     os.sched_setaffinity(0, {allowed[0]})
     env = dict(os.environ)
