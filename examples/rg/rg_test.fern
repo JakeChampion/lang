@@ -381,8 +381,8 @@ function test_logs(): test.TestOutcome {
   let got = [
     logs.quoted("a\"b\\c\n\x01é"), logs.quoted_list(["-i", "x y"]), logs.gitignore_actual("*.log"), logs.gitignore_actual("/src/"),
     logs.gitignore_actual("!keep.log"), logs.gitignore_actual("a/**"), logs.gitignore_actual("**/x"),
-    logs.glob_set_message(["**/*.log", "**/keep.log", "**/sub", "src", "src/**/*", "**/*foo", "**/x*.rs"], true, none),
-    logs.glob_set_message(["**/*.log"], true, [true]),
+    logs.glob_set_logs(["**/*.log", "**/keep.log", "**/sub", "src", "src/**/*", "**/*foo", "**/x*.rs"], true, none).last().unwrap_or((0, "")).1,
+    logs.glob_set_logs(["**/*.log"], true, [true]).last().unwrap_or((0, "")).1,
     logs.quoted("à\u{00A0}\u{2028}𑜞🫩🦀"),
     logs.quoted("'ೀ🏿", true),
   ];

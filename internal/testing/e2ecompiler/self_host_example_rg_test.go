@@ -733,6 +733,7 @@ func rgTree(t *testing.T, dir string) {
 
 		".ignore-fixtures/it's-rules": "Makefile\n",
 		".ignore-fixtures/mixed-case": "MAIN.RS\nMakefile\n",
+		".ignore-fixtures/wildcards":  "READ.*\n**/**/猫?\n",
 
 		"linked/.git":                "gitdir: ../linked-admin\r\nignored\xff",
 		"linked/keep":                "",
@@ -856,6 +857,7 @@ func rgWalkCases() []rgCase {
 		in("", "--files --debug --sort path --ignore-file tree/extra.ignore tree/a.txt"),
 		in("", "--files --debug --sort path --ignore-file .ignore-fixtures/it's-rules tree/src"),
 		in("", "--files --sort path --ignore-file-case-insensitive --ignore-file .ignore-fixtures/mixed-case tree/src"),
+		in("", "--debug --files --sort path --ignore-file .ignore-fixtures/wildcards tree/src"),
 		in("", "--files --sort path --ignore-file /proc/self/mem tree"),
 		in("", "--files --null --sort path bytepaths"),
 		in("", "--sort path foo bytepaths"),

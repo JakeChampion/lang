@@ -98,9 +98,8 @@ function level_logs(w: Walk, l: ignore.Level, own items: Item[]): Item[] {
     return items;
   }
   for m in [l.custom, l.dot, l.git, l.exclude] {
-    let text = m.glob_log();
-    if (text != "") {
-      items = items.append(logged("globset", logs.source("globset-0.4.14", "lib.rs"), 453, text));
+    for (line, text) in m.glob_logs() {
+      items = items.append(logged("globset", logs.source("globset-0.4.14", "lib.rs"), line, text));
     }
   }
   return items;

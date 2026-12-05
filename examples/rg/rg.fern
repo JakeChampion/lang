@@ -967,9 +967,8 @@ function config(o: flags.Options): Result[ignore.Config, string] {
 
 function log_ignore_globs(level: i32, matcher: ignore.Matcher): void {
   if (level >= logs.DEBUG) {
-    let message = matcher.glob_log();
-    if (message != "") {
-      logs.debug(level, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
+    for (line, message) in matcher.glob_logs() {
+      logs.debug(level, "globset", logs.source("globset-0.4.14", "lib.rs"), line, message);
     }
   }
 }
@@ -1258,9 +1257,8 @@ function setting_logs(o: flags.Options, parsed: Result[ignore.Config, string]): 
   let Ok(cfg) = parsed else {
     return;
   };
-  let message = cfg.types.glob_log();
-  if (message != "") {
-    logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
+  for (line, message) in cfg.types.glob_logs() {
+    logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), line, message);
   }
   if (o.globs.len() + o.iglobs.len() > 0) {
     let all: string[] = [];
@@ -1273,8 +1271,9 @@ function setting_logs(o: flags.Options, parsed: Result[ignore.Config, string]): 
       all = all.append(logs.gitignore_actual(g));
       ci = ci.append(true);
     }
-    let message = logs.glob_set_message(all, true, ci);
-    logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
+    for (line, message) in logs.glob_set_logs(all, true, ci) {
+      logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), line, message);
+    }
   }
   logs.debug(o.log, module, file, 174, f"using {o.threads} thread(s)");
 }

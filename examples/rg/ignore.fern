@@ -249,10 +249,10 @@ function parse_file_bytes(root: string, bytes: u8[], ci: boolean, file: string):
   }
 }
 
-// The message of globset for the rules, or "" for none.
-pub function (m: Matcher) glob_log(): string {
+// The globset diagnostics for these ignore rules.
+pub function (m: Matcher) glob_logs(): (i32, string)[] {
   if (m.rules.len() == 0) {
-    return "";
+    return [];
   }
   let globs: string[] = [];
   let ci: boolean[] = [];
@@ -260,7 +260,7 @@ pub function (m: Matcher) glob_log(): string {
     globs = globs.append(r.actual);
     ci = ci.append(r.ci);
   }
-  return logs.glob_set_message(globs, true, ci);
+  return logs.glob_set_logs(globs, true, ci);
 }
 
 // The rule of the last rule that matches `path`, as the ignore crate
@@ -536,7 +536,7 @@ pub function (t: Types) listing(): string[] {
   return lines;
 }
 
-pub function (t: Types) glob_log(): string {
+pub function (t: Types) glob_logs(): (i32, string)[] {
   let globs: string[] = [];
   let ci: boolean[] = [];
   for s in t.selections {
@@ -545,7 +545,7 @@ pub function (t: Types) glob_log(): string {
       ci = ci.append(false);
     }
   }
-  return if (globs.len() == 0) { "" } else { logs.glob_set_message(globs, true, ci) };
+  return if (globs.len() == 0) { [] } else { logs.glob_set_logs(globs, true, ci) };
 }
 
 // A later type selection wins over an earlier one.
