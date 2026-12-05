@@ -942,6 +942,20 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					}
 				}
 			})
+			t.Run("hash-object ISO worktree encoding aliases", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				for _, encoding := range []string{
+					"8859_2", "OSF00010002", "8859_3", "OSF00010003", "8859_4", "OSF00010004",
+					"8859_5", "OSF00010005", "8859_6", "OSF00010006", "8859_7", "OSF00010007",
+					"ELOT_928", "8859_8", "OSF00010008", "OSF0001000A", "BALTIC", "CSIBM921",
+				} {
+					if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("f working-tree-encoding="+encoding+"\n"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					gitCompare(t, oracle, port, dir, "\xc1\n", "hash-object", "--path=f", "--stdin")
+				}
+			})
 			t.Run("hash-object DOS multilingual worktree encodings", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
