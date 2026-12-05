@@ -214,16 +214,36 @@ function elapsed(nanos: i64, sorted: boolean): string {
   return "{\"secs\":" + secs + ",\"nanos\":" + rest + "," + human + "}";
 }
 
+function push_count(h: usize, key: string, value: i64): void {
+  buf_push(h, key);
+  if (value < 0i64) {
+    buf_push_byte(h, 45);
+    buf_push_decimal(h, 0u64 - value as u64);
+  } else {
+    buf_push_decimal(h, value as u64);
+  }
+}
+
 // The message that ends the output of a file. `binary` is the offset of the
 // first NUL byte, or -1.
 pub function end(h: usize, path: string, binary: i32, c: Counts, nanos: i64): void {
   buf_push(h, "{\"type\":\"end\",\"data\":{");
   buf_push(h, path);
-  buf_push(h, ",\"binary_offset\":" + (if (binary < 0) { "null" } else { binary.to_string() }));
-  buf_push(h, ",\"stats\":{\"elapsed\":" + elapsed(nanos, false) + ",\"searches\":" + c.searches.to_string());
-  buf_push(h, ",\"searches_with_match\":" + c.with_match.to_string() + ",\"bytes_searched\":" + c.searched.to_string());
-  buf_push(h, ",\"bytes_printed\":" + c.printed.to_string() + ",\"matched_lines\":" + c.lines.to_string());
-  buf_push(h, ",\"matches\":" + c.matches.to_string() + "}}}\n");
+  buf_push(h, ",\"binary_offset\":");
+  if (binary < 0) {
+    buf_push(h, "null");
+  } else {
+    buf_push_decimal(h, binary as u64);
+  }
+  buf_push(h, ",\"stats\":{\"elapsed\":");
+  buf_push(h, elapsed(nanos, false));
+  push_count(h, ",\"searches\":", c.searches as i64);
+  push_count(h, ",\"searches_with_match\":", c.with_match as i64);
+  push_count(h, ",\"bytes_searched\":", c.searched);
+  push_count(h, ",\"bytes_printed\":", c.printed);
+  push_count(h, ",\"matched_lines\":", c.lines as i64);
+  push_count(h, ",\"matches\":", c.matches as i64);
+  buf_push(h, "}}}\n");
 }
 
 // The last message: the counts of all the files, the time of the searches
