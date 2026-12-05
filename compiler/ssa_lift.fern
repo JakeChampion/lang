@@ -173,7 +173,7 @@ function kind_facts(): KindFacts {
   ];
   let two: string[] = ["str_concat", "str_eq", "str_cmp", "arr_push", "arr_push_owned", "arr_push_i64", "arr_push_f64", "arr_push_owned_i64", "arr_push_owned_f64"];
   let one: string[] = [
-    "umask", "statfs", "map_file", "fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_stat", "fd_flags", "reader_from_fd", "open_dir", "remove_dir", "chdir", "chroot", "setuid", "setgid", "proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status",
+    "umask", "statfs", "map_file", "fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_stat", "fd_flags", "reader_from_fd", "open_dir", "remove_dir", "chdir", "chroot", "setuid", "setgid", "setgroups", "sysctl", "proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status",
     "str_from_bytes", "alloc", "alloc_u8", "alloc_uninit", "raw_alloc", "print_str", "eprint_str",
     "read_file", "read_file_bytes", "remove_dir_all", "remove_file", "create_dir_all",
     "read_dir", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "env", "stat", "lstat", "putchar", "temp_dir", "reader_close", "process_alive", "signal_ignore", "signal_default", "signal_raise", "signal_disposition", "set_priority", "timer_fd", "uname_field", "isatty", "window_size", "termios_get", "sleep_ms", "sleep_ns",
@@ -449,7 +449,8 @@ function packed_suffix(op: ir.Op): string {
   if ((op.kind_tag == ir.K_READ_DIR || op.kind_tag == ir.K_READ_DIR_INO || op.kind_tag == ir.K_READ_DIR_INO_ALL) && op.i32_imm != 0) {
     return "_bytes";
   }
-  if (ir.is_packed(op)) {
+  // The sysctl helper already returns packed bytes under its unsuffixed name.
+  if (ir.is_packed(op) && op.kind_tag != ir.K_SYSCTL) {
     return "_u8";
   }
   let t = op.kind_tag;
