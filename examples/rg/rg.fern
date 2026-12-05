@@ -979,7 +979,7 @@ function with_files(ctx: Ctx, o: flags.Options, cfg: ignore.Config): ignore.Conf
   let explicit: ignore.Matcher[] = [];
   if (!o.has(flags.NO_IGNORE_FILES)) {
     for path in o.ignore_files {
-      let l = ignore.explicit_file(path, cfg.ci);
+      let l = ignore.explicit_file(path);
       log_ignore_globs(o.log, l.m);
       if (l.errors.len() > 0) {
         note_now(ctx, l.errors.join("\n"));

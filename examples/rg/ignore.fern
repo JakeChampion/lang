@@ -1050,8 +1050,8 @@ pub function global(ci: boolean): Loaded {
   return Loaded { m: empty(""), errors: none };
 }
 
-// The rules of an --ignore-file, from the root "".
-pub function explicit_file(path: string, ci: boolean): Loaded {
+// ripgrep builds each explicit --ignore-file with case-sensitive globs.
+pub function explicit_file(path: string): Loaded {
   let none: string[] = [];
   let l = Loaded { m: Matcher { ...empty(""), file: path }, errors: none };
   let reader = match (open_reader(path)) {
@@ -1078,7 +1078,7 @@ pub function explicit_file(path: string, ci: boolean): Loaded {
       return Loaded { ...l, errors: l.errors.append(f"{path}: line {n}: stream did not contain valid UTF-8") };
     };
     let rule = if (text.ends_with("\n")) { text.remove_suffix("\n").remove_suffix("\r") } else { text };
-    l = add_line(l, rule, ci, path, n);
+    l = add_line(l, rule, false, path, n);
     n += 1;
   }
 }
