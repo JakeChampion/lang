@@ -28,8 +28,9 @@ import "./store";
 // object. `errors` holds the lines "error: ..." that git prints while it
 // reads the revision. `died` is the message of git when it stops in the
 // read, and `message` is the message of git that tells why a name with a
-// path names no object.
-pub struct Rev { ambiguous_oid: boolean, mode: string, store: store.Store, hash: string, message: string, errors: string[], died: string }
+// path names no object. Batch link errors carry their protocol status in
+// `link_status` and an outside target in `message`.
+pub struct Rev { link_status: string, ambiguous_oid: boolean, mode: string, store: store.Store, hash: string, message: string, errors: string[], died: string }
 
 // What an ambiguous short hash prefers: any object, a commit or a tag of
 // one, or an object that gives a tree.
@@ -912,13 +913,13 @@ function entry_named(s: store.Store, hash: string, name: string): Rev {
       }
     }
   }
-  return Rev { ambiguous_oid: false, mode: mode, store: got.store, hash: at, message: "", errors: [], died: "" };
+  return Rev { link_status: "", ambiguous_oid: false, mode: mode, store: got.store, hash: at, message: "", errors: [], died: "" };
 }
 
 // The entry `path` below the tree that `hash` peels to. An empty path is
 // the tree.
 pub function at_path(s: store.Store, hash: string, path: string): Rev {
-  let r = peel_to(Rev { ambiguous_oid: false, mode: "", store: s, hash: hash, message: "", errors: [], died: "" }, "", hash, "tree");
+  let r = peel_to(Rev { link_status: "", ambiguous_oid: false, mode: "", store: s, hash: hash, message: "", errors: [], died: "" }, "", hash, "tree");
   if (path == "") {
     return r;
   }
@@ -931,6 +932,70 @@ pub function at_path(s: store.Store, hash: string, path: string): Rev {
       return if (i == parts.len() - 1) { r } else { fail(r) };
     }
     r = entry_named(r.store, r.hash, parts[i]);
+  }
+  return r;
+}
+
+// Follow links inside the stored tree. Directory hashes give .. its parent
+// without consulting the working tree or normalizing the rest of the target.
+function follow_path(s: store.Store, hash: string, path: string): Rev {
+  let r = at_path(s, hash, "");
+  if (r.hash == "") {
+    return r;
+  }
+  let dirs = [r.hash];
+  let remaining = path;
+  let links = 0;
+  let pos = 0;
+  while (pos < remaining.len()) {
+    if (remaining[pos] == b'/') {
+      pos += 1;
+      continue;
+    }
+    let slash = __memchr(remaining, 47, pos);
+    let end = if (slash < 0) { remaining.len() } else { slash };
+    let name = objects.part(remaining, pos, end);
+    if (name == "..") {
+      if (dirs.len() == 1) {
+        return Rev { ...r, hash: "", link_status: "symlink", message: objects.part(remaining, pos, remaining.len()) };
+      }
+      dirs = array.slice(dirs, 0, dirs.len() - 1);
+      r = found(r, dirs[dirs.len() - 1]);
+    } else {
+      r = entry_named(r.store, dirs[dirs.len() - 1], name);
+      if (r.hash == "") {
+        return Rev { ...r, link_status: if (links == 0) { "" } else { "dangling" } };
+      }
+      if (r.mode == "120000") {
+        links += 1;
+        if (links > 40) {
+          return Rev { ...r, hash: "", link_status: "loop" };
+        }
+        let (next, object) = object_of(r, r.hash);
+        r = next;
+        let Some(blob) = object else {
+          return fail(r);
+        };
+        let target = objects.part_bytes(blob.body, 0, blob.body.len());
+        let nul = target.index_of("\x00");
+        if (target.starts_with("/")) {
+          return Rev { ...r, hash: "", link_status: "symlink", message: objects.part(target, 0, nul.unwrap_or(target.len())) };
+        }
+        remaining = match (nul) {
+          Some(n) => objects.part(target, 0, n),
+          None => target + objects.part(remaining, end, remaining.len()),
+        };
+        pos = 0;
+        r = found(r, dirs[dirs.len() - 1]);
+        continue;
+      }
+      if (r.mode == "040000") {
+        dirs = dirs.append(r.hash);
+      } else if (end < remaining.len()) {
+        return Rev { ...r, hash: "", link_status: "notdir" };
+      }
+    }
+    pos = end;
   }
   return r;
 }
@@ -1076,8 +1141,8 @@ pub function parse_to_die(repo: refs.Repo, s: store.Store, text: string): Rev {
   return read_name(repo, s, text, ANY, true);
 }
 
-function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to_die: boolean): Rev {
-  let st = Rev { ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" };
+function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to_die: boolean, follow: boolean = false): Rev {
+  let st = Rev { link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" };
   let first = get_oid_1(repo, st, text, flags);
   if (first.hash.len() > 0 || first.died.len() > 0) {
     return first;
@@ -1112,6 +1177,10 @@ function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to
       }
     }
   }
+  if (follow) {
+    let entry = follow_path(tree.store, tree.hash, path);
+    return Rev { ...entry, errors: errors };
+  }
   let entry = at_path(tree.store, tree.hash, path);
   if (entry.hash.len() == 0) {
     return Rev { ...tree, hash: "", store: entry.store, errors: errors, message: missing_path(repo, entry.store, tree.hash, path, rev, if (to_die) { "" } else { repo.prefix }) };
@@ -1120,16 +1189,16 @@ function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to
 }
 
 // The object that the revision `text` names.
-pub function parse(repo: refs.Repo, s: store.Store, text: string): Rev {
-  return parse_with(repo, s, text, ANY);
+pub function parse(repo: refs.Repo, s: store.Store, text: string, follow: boolean = false): Rev {
+  return read_name(repo, s, text, ANY, false, follow);
 }
 
 // Follow tags from a ref, preserving the name of an unreadable target.
 pub function peel_ref(s: store.Store, hash: string): (Rev, string, string) {
-  return deref_tag(Rev { ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
+  return deref_tag(Rev { link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
 }
 
 // The commit of `hash` after its tags, or "" with the error of git.
 pub function commit_of(s: store.Store, hash: string): Rev {
-  return commit_reference(Rev { ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
+  return commit_reference(Rev { link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
 }
