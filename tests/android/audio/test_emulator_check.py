@@ -2,6 +2,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 import re
 from pathlib import Path
 import subprocess
@@ -16,6 +17,21 @@ spec.loader.exec_module(audio)
 
 PATTERNS = ((audio.TIMESTAMP, 'timestamp'), (audio.MUSIC_TIMESTAMP, 'music timestamp'),
             (audio.BUFFERED_TIMESTAMP, 'buffered timestamp'))
+
+
+class AdbOutput(unittest.TestCase):
+    def test_invalid_bytes_preserve_output_and_exit_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            executable = Path(tmp) / "adb"
+            executable.write_text("#!/bin/sh\nprintf 'first\\n\\377last\\n'\nprintf 'warn\\376' >&2\nexit \"$1\"\n")
+            executable.chmod(0o700)
+            with patch.dict(os.environ, {"PATH": tmp}):
+                self.assertEqual(audio.adb("0"), "first\n\ufffdlast\n")
+                with self.assertRaises(subprocess.CalledProcessError) as failed:
+                    audio.adb("7")
+                self.assertEqual(failed.exception.returncode, 7)
+                self.assertEqual(failed.exception.stdout, "first\n\ufffdlast\n")
+                self.assertEqual(failed.exception.stderr, "warn\ufffd")
 
 
 class RunIdentity(unittest.TestCase):

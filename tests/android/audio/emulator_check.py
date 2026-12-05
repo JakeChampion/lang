@@ -72,7 +72,7 @@ CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|
 
 
 def adb(*args, timeout=40):
-    return subprocess.run(["adb", *args], check=True, capture_output=True, text=True, timeout=timeout).stdout
+    return subprocess.run(["adb", *args], check=True, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout).stdout
 
 
 def stream_readings(log, streams):
