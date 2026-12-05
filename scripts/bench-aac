@@ -49,19 +49,28 @@ def fields(output):
 
 
 def difference(fern, reference):
-    a = array.array("f", Path(fern).read_bytes())
-    b = array.array("f", Path(reference).read_bytes())
-    if len(a) != len(b):
-        raise SystemExit(f"PCM lengths differ: {len(a)} and {len(b)} samples")
-    if not a:
-        raise SystemExit("empty AAC decode")
-    largest = 0.0
-    for i, (x, y) in enumerate(zip(a, b)):
-        error = abs(x - y)
-        if not math.isfinite(error):
-            raise SystemExit(f"non-finite PCM at sample {i}: Fern {x}, reference {y}")
-        largest = max(largest, error)
-    return largest, len(a)
+    itemsize = array.array("f").itemsize
+    with Path(fern).open("rb") as left, Path(reference).open("rb") as right:
+        sizes = [os.fstat(stream.fileno()).st_size for stream in (left, right)]
+        if any(size % itemsize for size in sizes):
+            raise ValueError("bytes length not a multiple of item size")
+        count, reference_count = (size // itemsize for size in sizes)
+        if count != reference_count:
+            raise SystemExit(f"PCM lengths differ: {count} and {reference_count} samples")
+        if not count:
+            raise SystemExit("empty AAC decode")
+        largest = 0.0
+        for start in range(0, count, 16384):
+            length = min(16384, count - start)
+            a, b = (array.array("f", stream.read(length * itemsize)) for stream in (left, right))
+            if len(a) != length or len(b) != length:
+                raise SystemExit("AAC PCM file shrank during comparison")
+            for i, (x, y) in enumerate(zip(a, b), start):
+                error = abs(x - y)
+                if not math.isfinite(error):
+                    raise SystemExit(f"non-finite PCM at sample {i}: Fern {x}, reference {y}")
+                largest = max(largest, error)
+    return largest, count
 
 
 def main():
