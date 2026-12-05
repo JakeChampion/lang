@@ -1595,7 +1595,7 @@ function sort_groups(): string[] {
 }
 
 function xstrtol_message(status: i32, option: string, arg: string): string {
-  let quoted = "'" + arg + "'";
+  let quoted = gnu.quote(arg);
   if (status == 1) {
     return "invalid " + option + " argument " + quoted;
   }
@@ -2160,22 +2160,22 @@ function args_new(): Args {
   return Args { gkey: global_key_new(), keys: keys, tab: tab_default(), have_tab: false, checkonly: 0, merge: false, unique: false, stable: false, zero: false, debug: false, outfile: "", have_out: false, randsource: "", have_rand: false, files: files, files0: "", have_files0: false };
 }
 
-function set_tab(a: Args, v: string): Args {
+function set_tab(a: Args, v: string): Result[Args, string] {
   if (v.len() == 0) {
-    die("empty tab");
+    return Err("empty tab");
   }
   let newtab = v[0] as i32;
   if (v.len() > 1) {
     if (v == "\\0") {
       newtab = 0;
     } else {
-      die("multi-character tab " + gnu.quote(v));
+      return Err("multi-character tab " + gnu.quote(v));
     }
   }
   if (a.have_tab && a.tab != newtab) {
-    die("incompatible tabs");
+    return Err("incompatible tabs");
   }
-  return Args { ...a, tab: newtab, have_tab: true };
+  return Ok(Args { ...a, tab: newtab, have_tab: true });
 }
 
 function global_letter(a: Args, letter: string, blanktype: i32): Args {
@@ -2247,7 +2247,15 @@ pub function main(): i32 {
             return sort_failure();
           }
         } else {
-          a = option(a, m);
+          match (option(a, m)) {
+            Ok(updated) => {
+              a = updated;
+            },
+            Err(msg) => {
+              gnu.error(msg);
+              return sort_failure();
+            }
+          }
         }
       },
       None => {
@@ -2330,47 +2338,47 @@ function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean,
   return (Args { ...a, keys: a.keys.append(k) }, g);
 }
 
-function option(a0: Args, m: gnu.OptMatch): Args {
+function option(a0: Args, m: gnu.OptMatch): Result[Args, string] {
   let a = a0;
   if (m.id == o_blanks()) {
-    return global_letter(a, "b", bl_both());
+    return Ok(global_letter(a, "b", bl_both()));
   }
   if (m.id == o_dict()) {
-    return global_letter(a, "d", bl_both());
+    return Ok(global_letter(a, "d", bl_both()));
   }
   if (m.id == o_fold()) {
-    return global_letter(a, "f", bl_both());
+    return Ok(global_letter(a, "f", bl_both()));
   }
   if (m.id == o_general()) {
-    return global_letter(a, "g", bl_both());
+    return Ok(global_letter(a, "g", bl_both()));
   }
   if (m.id == o_human()) {
-    return global_letter(a, "h", bl_both());
+    return Ok(global_letter(a, "h", bl_both()));
   }
   if (m.id == o_nonprint()) {
-    return global_letter(a, "i", bl_both());
+    return Ok(global_letter(a, "i", bl_both()));
   }
   if (m.id == o_month()) {
-    return global_letter(a, "M", bl_both());
+    return Ok(global_letter(a, "M", bl_both()));
   }
   if (m.id == o_numeric()) {
-    return global_letter(a, "n", bl_both());
+    return Ok(global_letter(a, "n", bl_both()));
   }
   if (m.id == o_randsort()) {
-    return global_letter(a, "R", bl_both());
+    return Ok(global_letter(a, "R", bl_both()));
   }
   if (m.id == o_reverse()) {
-    return global_letter(a, "r", bl_both());
+    return Ok(global_letter(a, "r", bl_both()));
   }
   if (m.id == o_version()) {
-    return global_letter(a, "V", bl_both());
+    return Ok(global_letter(a, "V", bl_both()));
   }
   if (m.id == o_sort()) {
     let w = argmatch(m.value, sort_words(), sort_vals(), "--sort", sort_groups());
-    return global_letter(a, sort_letter(w), bl_both());
+    return Ok(global_letter(a, sort_letter(w), bl_both()));
   }
   if (m.id == o_key()) {
-    return Args { ...a, keys: a.keys.append(parse_key(m.value)) };
+    return Ok(Args { ...a, keys: a.keys.append(parse_key(m.value)) });
   }
   if (m.id == o_check()) {
     let mode = 99;
@@ -2383,36 +2391,36 @@ function option(a0: Args, m: gnu.OptMatch): Args {
     return check_mode(a, 67);
   }
   if (m.id == o_merge()) {
-    return Args { ...a, merge: true };
+    return Ok(Args { ...a, merge: true });
   }
   if (m.id == o_unique()) {
-    return Args { ...a, unique: true };
+    return Ok(Args { ...a, unique: true });
   }
   if (m.id == o_stable()) {
-    return Args { ...a, stable: true };
+    return Ok(Args { ...a, stable: true });
   }
   if (m.id == o_zero()) {
-    return Args { ...a, zero: true };
+    return Ok(Args { ...a, zero: true });
   }
   if (m.id == o_debug()) {
-    return Args { ...a, debug: true };
+    return Ok(Args { ...a, debug: true });
   }
   if (m.id == o_tab()) {
     return set_tab(a, m.value);
   }
   if (m.id == o_output()) {
     if (a.have_out && a.outfile != m.value) {
-      die("multiple output files specified");
+      return Err("multiple output files specified");
     }
-    return Args { ...a, outfile: m.value, have_out: true };
+    return Ok(Args { ...a, outfile: m.value, have_out: true });
   }
   if (m.id == o_files0()) {
-    return Args { ...a, files0: m.value, have_files0: true };
+    return Ok(Args { ...a, files0: m.value, have_files0: true });
   }
   if (m.id == o_parallel()) {
     return parallel(a, m.value);
   }
-  return a;
+  return Ok(a);
 }
 
 function sort_letter(w: i32): string {
@@ -2434,18 +2442,18 @@ function sort_letter(w: i32): string {
   return "V";
 }
 
-function parallel(a: Args, v: string): Args {
+function parallel(a: Args, v: string): Result[Args, string] {
   let r: (i32, i32, boolean) = parse_count(v, 0);
   if (!r.2) {
-    die(xstrtol_message(1, "--parallel", v));
+    return Err(xstrtol_message(1, "--parallel", v));
   }
   if (r.1 != v.len()) {
-    die(xstrtol_message(2, "--parallel", v));
+    return Err(xstrtol_message(2, "--parallel", v));
   }
   if (r.0 == 0) {
-    die("number in parallel must be nonzero");
+    return Err("number in parallel must be nonzero");
   }
-  return a;
+  return Ok(a);
 }
 
 function valid_batch_size(v: string): boolean {
@@ -2512,11 +2520,11 @@ function random_seed(a: Args): Result[u8[], string] {
   }
 }
 
-function check_mode(a: Args, mode: i32): Args {
+function check_mode(a: Args, mode: i32): Result[Args, string] {
   if (a.checkonly != 0 && a.checkonly != mode) {
-    die("options '-cC' are incompatible");
+    return Err("options '-cC' are incompatible");
   }
-  return Args { ...a, checkonly: mode };
+  return Ok(Args { ...a, checkonly: mode });
 }
 
 function default_random_source(): string {
