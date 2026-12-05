@@ -39,7 +39,7 @@ pub function window(input: [u8], at: i64): u64 {
 }
 
 // The first 57 bits are exact for every alignment. Packet fields need
-// at most 41 bits, so they can skip the ninth byte. The caller checks at.
+// at most 52 bits, so they can skip the ninth byte. The caller checks at.
 @inline
 pub(package) function window_prefix(input: [u8], at: i64): u64 {
   let index = (at / 8i64) as i32;
