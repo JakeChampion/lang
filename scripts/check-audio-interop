@@ -23,6 +23,9 @@ lib.opus_get_version_string.restype = ctypes.c_char_p
 lib.opus_decoder_create.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_int)]
 lib.opus_decoder_create.restype = ctypes.c_void_p
 lib.opus_decode_float.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+# Fixed arguments of the variadic opus_decoder_ctl function.
+lib.opus_decoder_ctl.argtypes = [ctypes.c_void_p, ctypes.c_int]
+OPUS_GET_FINAL_RANGE_REQUEST = 4031
 lib.opus_decoder_destroy.argtypes = [ctypes.c_void_p]
 lines = subprocess.check_output([str(output)], text=True).splitlines()
 if len(lines) != 24:
@@ -38,7 +41,7 @@ for group in range(8):
         raise SystemExit(f'cannot create Opus decoder: error {status.value}')
     try:
         for i in range(3 * group, 3 * group + 3):
-            cc, count, packet_hex, pcm = lines[i].split()
+            cc, count, packet_hex, fern_range, pcm = lines[i].split()
             if (int(cc), int(count)) != (channels, frames):
                 raise SystemExit(f'packet {i}: expected {channels} channels and {frames} frames, got {cc} and {count}')
             packet = bytes.fromhex(packet_hex)
@@ -47,6 +50,12 @@ for group in range(8):
             decoded = lib.opus_decode_float(decoder, packet, len(packet), samples, frames, 0)
             if decoded != frames:
                 raise SystemExit(f'packet {i}: expected {frames} decoded frames, got {decoded}')
+            final_range = ctypes.c_uint32()
+            ctl_status = lib.opus_decoder_ctl(decoder, OPUS_GET_FINAL_RANGE_REQUEST, ctypes.byref(final_range))
+            if ctl_status != 0:
+                raise SystemExit(f'packet {i}: libopus final-range query failed: error {ctl_status}')
+            if int(fern_range) != final_range.value:
+                raise SystemExit(f'packet {i}: Fern final range {fern_range}, libopus {final_range.value}')
             differences = [abs(a - b) for a, b in zip(samples, ours)]
             if not all(math.isfinite(d) for d in differences):
                 raise SystemExit(f'packet {i}: nonfinite PCM difference')
