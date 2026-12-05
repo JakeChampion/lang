@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func init() {
@@ -67,6 +68,8 @@ func sortCases(t *testing.T) []invocation {
 	quoted := catFile(t, dir, "f'n", "z\ny\n")
 	rawName := rawByteFile(t, dir, "z\ny\n")
 	missing := filepath.Join(dir, "nosuch")
+	fifo := filepath.Join(dir, "fifo")
+	seedFifo(t, fifo)
 	if err := os.Mkdir(filepath.Join(dir, "d"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -85,6 +88,7 @@ func sortCases(t *testing.T) []invocation {
 	cases := []invocation{
 		{name: "stdin", args: nil, stdin: "b\na\nc\n"},
 		{name: "one file", args: []string{ba}},
+		{name: "missing operand after an idle named pipe", args: []string{fifo, missing}, timeout: 3 * time.Second},
 		{name: "two files", args: []string{ba, cd}},
 		{name: "file and stdin", args: []string{ba, "-"}, stdin: "e\n"},
 		{name: "dash alone", args: []string{"-"}, stdin: "b\na\n"},
