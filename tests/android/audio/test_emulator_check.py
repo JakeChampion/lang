@@ -41,28 +41,33 @@ class RunIdentity(unittest.TestCase):
                         "device_property_error": {"property": "ro.build.fingerprint", **detail},
                     })
 
-    def test_record_survives_failed_install(self):
-        props = {"ro.product.model": "Pixel", "ro.build.fingerprint": "vendor/build",
-                 "ro.build.version.release": "16", "ro.build.version.sdk": "36",
-                 "ro.product.cpu.abi": "arm64-v8a"}
-
-        def fake_adb(*args, **kwargs):
-            if args[:2] == ("shell", "getprop"):
-                return props[args[2]] + "\n"
-            self.assertEqual(args[0], "install")
-            raise RuntimeError("install failed")
-
-        with tempfile.TemporaryDirectory() as directory, patch.object(audio, "adb", fake_adb):
-            apk = Path(directory) / "audio.apk"
+    def test_setup_failure_identifies_command_and_preserves_device_identity(self):
+        props = ["Pixel", "vendor/build", "16", "36", "arm64-v8a"]
+        failures = [
+            ("install", subprocess.CalledProcessError(1, "adb", "Failure [INSTALL_FAILED]", "install refused"),
+             {"exit_code": 1, "stdout": "Failure [INSTALL_FAILED]", "stderr": "install refused"}),
+            ("grant", subprocess.TimeoutExpired("adb", 40, output=b"partial", stderr=b"late\xff"),
+             {"timeout_seconds": 40, "stdout": "partial", "stderr": "late\ufffd"}),
+            ("clear_logcat", FileNotFoundError("adb missing"), {"error": "adb missing"}),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            apk = directory / "audio.apk"
             apk.write_bytes(b"audio test apk")
-            out = Path(directory) / "report"
-            with self.assertRaisesRegex(RuntimeError, "install failed"):
-                audio.main(apk, out)
-            self.assertEqual(json.loads((out / "run.json").read_text()), {
-                "apk_sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
-                "model": "Pixel", "fingerprint": "vendor/build", "android_release": "16",
-                "sdk": "36", "abi": "arm64-v8a",
-            })
+            report = directory / "run.json"
+            for index, (stage, failure, details) in enumerate(failures):
+                with self.subTest(stage=stage), patch.object(audio, "adb", side_effect=props + [""] * index + [failure]) as adb:
+                    with self.assertRaises(type(failure)):
+                        audio.main(apk, directory)
+                    self.assertEqual(adb.call_count, len(props) + index + 1)
+                    self.assertEqual(json.loads(report.read_text()), {
+                        "apk_sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+                        "model": "Pixel", "fingerprint": "vendor/build", "android_release": "16",
+                        "sdk": "36", "abi": "arm64-v8a", "setup_error": {"stage": stage, **details},
+                    })
+            with patch.object(audio, "adb", return_value="ok"), patch.object(audio, "LINES", (re.compile("ok"),)):
+                audio.main(apk, directory)
+            self.assertNotIn("setup_error", json.loads(report.read_text()))
 
 
 class DeviceState(unittest.TestCase):

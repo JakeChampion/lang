@@ -131,9 +131,25 @@ def main(apk, out):
         raise
     finally:
         (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
-    adb("install", "-r", "-g", apk, timeout=120)
-    adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO")
-    adb("logcat", "-c")
+    for stage, args, timeout in (
+        ("install", ("install", "-r", "-g", apk), 120),
+        ("grant", ("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO"), 40),
+        ("clear_logcat", ("logcat", "-c"), 40),
+    ):
+        try:
+            adb(*args, timeout=timeout)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+            detail = {"stage": stage}
+            if isinstance(exc, subprocess.TimeoutExpired):
+                detail.update(timeout_seconds=exc.timeout, stdout=(exc.stdout or b"").decode(errors="replace"),
+                              stderr=(exc.stderr or b"").decode(errors="replace"))
+            elif isinstance(exc, subprocess.CalledProcessError):
+                detail.update(exit_code=exc.returncode, stdout=exc.stdout, stderr=exc.stderr)
+            else:
+                detail["error"] = str(exc)
+            record["setup_error"] = detail
+            (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
+            raise
     capture_device_state(directory, "before")
     log = ""
     with ExitStack() as cleanup:
