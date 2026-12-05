@@ -4800,6 +4800,7 @@ struct SxCtx {
   name_spans: Cell[i32[]],
   checks: Cell[SxCheck[]],
   deep: Cell[i32[]],
+  on_literal: Option[(i32) => void],
 }
 
 // An item of a set, or a primitive: its kind, its offsets, and for a
@@ -4827,10 +4828,16 @@ const SX_UNCLOSED_CLASS: string = "unclosed character class";
 // that starts in the mode of `(?-u)`. A property that the crate knows, but
 // that this module does not, is not an error here.
 pub function check(pattern: string, unicode: boolean): Option[SyntaxError] {
+  return check_literals(pattern, unicode, None);
+}
+
+// As check, visiting each literal code point (including range endpoints)
+// in the parsed pattern. Escapes are decoded before the visit.
+pub function check_literals(pattern: string, unicode: boolean, on_literal: Option[(i32) => void]): Option[SyntaxError] {
   let none: string[] = [];
   let spans: i32[] = [];
   let checks: SxCheck[] = [];
-  let cx = SxCtx { p: pattern, err: cell_new(None), names: cell_new(none), name_spans: cell_new(spans), checks: cell_new(checks), deep: cell_new(spans) };
+  let cx = SxCtx { p: pattern, err: cell_new(None), names: cell_new(none), name_spans: cell_new(spans), checks: cell_new(checks), deep: cell_new(spans), on_literal: on_literal };
   if (__sx_alt(cx, 0, -1, false, unicode, 0) < 0) {
     return cx.err.get();
   }
@@ -4984,8 +4991,24 @@ function __sx_simple(cx: SxCtx, i: i32, ws: boolean, u: boolean, last: i32): i32
   if (c == 91u8) {
     return __sx_class(cx, i, ws, u);
   }
+  return __sx_primitive(cx, i, ws, u);
+}
+
+// Visit a literal outside a class, or consume an assertion or other atom.
+function __sx_primitive(cx: SxCtx, i: i32, ws: boolean, u: boolean): i32 {
+  let p = cx.p;
+  let c = p[i];
   if (c == 92u8) {
-    return __sx_escape(cx, i, ws, u).end;
+    let item = __sx_escape(cx, i, ws, u);
+    if (item.kind == SX_LITERAL) {
+      __sx_literal(cx, item.cp);
+    }
+    return item.end;
+  }
+  if let Some(visit) = cx.on_literal {
+    if (c != 46u8 && c != 94u8 && c != 36u8) {
+      visit(__sx_cp(p, i));
+    }
   }
   return i + __sx_len(p, i);
 }
@@ -5499,6 +5522,7 @@ function __sx_class_open(cx: SxCtx, start: i32, ws: boolean): i32 {
   }
   let dash = false;
   while (p[j] == 45u8) {
+    __sx_literal(cx, 45);
     dash = true;
     j = __sx_bump(p, j, ws);
     if (j >= p.len()) {
@@ -5506,6 +5530,7 @@ function __sx_class_open(cx: SxCtx, start: i32, ws: boolean): i32 {
     }
   }
   if (!dash && p[j] == 93u8) {
+    __sx_literal(cx, 93);
     j = __sx_bump(p, j, ws);
     if (j >= p.len()) {
       return __sx_fail(cx, SX_UNCLOSED_CLASS, start, j);
@@ -5589,8 +5614,17 @@ function __sx_set_item(cx: SxCtx, j: i32, ws: boolean, u: boolean): SxItem {
 
 // Records a literal of a set outside ASCII, which `(?-u)` does not allow.
 function __sx_set_literal(cx: SxCtx, x: SxItem, u: boolean): void {
+  if (x.kind == SX_LITERAL) {
+    __sx_literal(cx, x.cp);
+  }
   if (x.kind == SX_LITERAL && x.cp > 127 && !x.hex) {
     cx.checks.set(cx.checks.get().append(SxCheck { kind: 1, start: x.start, end: x.end, text: "", unicode: u }));
+  }
+}
+
+function __sx_literal(cx: SxCtx, cp: i32): void {
+  if let Some(visit) = cx.on_literal {
+    visit(cp);
   }
 }
 

@@ -14,6 +14,7 @@ import "./encoding";
 import "./hyperlink";
 import "./logs";
 import "std/pcre";
+import "std/regex";
 
 // What rg does: write the selected lines, count them, name the files with
 // or without a selected line, list the files to search, or list the types.
@@ -1001,31 +1002,39 @@ pub function escape(text: string): string {
   return out;
 }
 
-// Escaped characters do not affect smart case in a regex. In fixed-string
-// mode every character is literal, including a letter after a backslash.
-function has_upper(p: string, fixed: boolean): boolean {
+// Unicode Uppercase includes both category Lu and Other_Uppercase.
+function uppercase(cp: i32, extra: Cell[i32[]]): boolean {
+  if ((cp as char).is_upper()) {
+    return true;
+  }
+  if (cp < 128) {
+    return false;
+  }
+  let ranges = extra.get();
+  if (ranges.len() == 0) {
+    ranges = unicode.property_ranges("Other_Uppercase").unwrap_or([]);
+    extra.set(ranges);
+  }
+  for k in 0..ranges.len() / 2 {
+    if (cp >= ranges[2 * k] && cp <= ranges[2 * k + 1]) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// PCRE2 checks unescaped characters in the pattern text.
+function has_upper(p: string, fixed: boolean, extra: Cell[i32[]]): boolean {
   let i = 0;
   let escaped = false;
-  let other_upper: i32[] = [];
   while (i < p.len()) {
     let Some((cp, width)) = utf8.decode_at(p, i) else {
       i += 1;
       escaped = false;
       continue;
     };
-    if (!escaped && (cp as char).is_upper()) {
+    if (!escaped && uppercase(cp, extra)) {
       return true;
-    }
-    // Unicode Uppercase also includes uppercase symbols outside category Lu.
-    if (!escaped && cp >= 128) {
-      if (other_upper.len() == 0) {
-        other_upper = unicode.property_ranges("Other_Uppercase").unwrap_or([]);
-      }
-      for k in 0..other_upper.len() / 2 {
-        if (cp >= other_upper[2 * k] && cp <= other_upper[2 * k + 1]) {
-          return true;
-        }
-      }
     }
     escaped = !fixed && !escaped && cp == 92;
     i += width;
@@ -1033,12 +1042,25 @@ function has_upper(p: string, fixed: boolean): boolean {
   return false;
 }
 
-function ignores_case(o: Options): boolean {
+function ignores_case(o: Options, syntax: Option[string]): boolean {
   if (o.case != 2) {
     return o.case == 1;
   }
+  let empty: i32[] = [];
+  let extra = cell_new(empty);
+  if let Some(pattern) = syntax {
+    let literal = cell_new(false);
+    let upper = cell_new(false);
+    let _ = regex.check_literals(pattern, !o.has(NO_UNICODE), Some((cp: i32): void => {
+      literal.set(true);
+      if (!upper.get() && uppercase(cp, extra)) {
+        upper.set(true);
+      }
+    }));
+    return literal.get() && !upper.get();
+  }
   for p in o.patterns {
-    if (has_upper(p, o.has(FIXED))) {
+    if (has_upper(p, o.has(FIXED), extra)) {
       return false;
     }
   }
@@ -1050,6 +1072,7 @@ function ignores_case(o: Options): boolean {
 // `(?x)` end with it.
 pub function pattern(o: Options): string {
   let body = joined(o);
+  let prefix = inline_flags(o, body);
   if (o.has(LINE)) {
     // Fixed strings are escaped. Only the -x wrapper supplies anchors.
     let lines = o.has(FIXED) && o.eol == "\x00";
@@ -1057,7 +1080,7 @@ pub function pattern(o: Options): string {
   } else if (o.has(WORD)) {
     body = "\\b{start-half}(?:" + body + ")\\b{end-half}";
   }
-  return inline_flags(o) + body;
+  return prefix + body;
 }
 
 // The -e patterns as one alternation, each in a group, as ripgrep joins
@@ -1075,7 +1098,7 @@ pub function joined(o: Options): string {
 }
 
 // The inline flags that the options put before the pattern.
-function inline_flags(o: Options): string {
+function inline_flags(o: Options, pattern: string): string {
   let out = if (o.has(NO_UNICODE)) { "(?-u)" } else { "" };
   if (o.has(MULTILINE)) {
     out += if (o.has(DOTALL)) { "(?ms)" } else { "(?m)" };
@@ -1086,7 +1109,7 @@ function inline_flags(o: Options): string {
   if (o.eol == "\r\n") {
     out += "(?mR)";
   }
-  if (ignores_case(o)) {
+  if (ignores_case(o, if (o.has(FIXED)) { None } else { Some(pattern) })) {
     out += "(?i)";
   }
   return out;
@@ -1136,7 +1159,7 @@ function pcre_escape(p: string): string {
 // ignores the case when it has no capital letter outside an escape.
 pub function pcre_options(o: Options): pcre.Options {
   return pcre.Options {
-    ...pcre.options(), caseless: ignores_case(o), multiline: true, dotall: o.has(MULTILINE) && o.has(DOTALL), extended: false,
+    ...pcre.options(), caseless: ignores_case(o, None), multiline: true, dotall: o.has(MULTILINE) && o.has(DOTALL), extended: false,
     utf: !o.has(NO_UNICODE), crlf: o.eol == "\r\n",
   };
 }
