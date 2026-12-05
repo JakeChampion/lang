@@ -5892,10 +5892,16 @@ function matches_pack_file(path: string, bytes: u8[]): Result[boolean, IoError] 
   let at = 0;
   loop {
     let chunk = reader.read_chunk_bytes(65536)?;
-    if (chunk.len() == 0) { return Ok(at == bytes.len()); }
-    if (chunk.len() > bytes.len() - at) { return Ok(false); }
+    if (chunk.len() == 0) {
+      return Ok(at == bytes.len());
+    }
+    if (chunk.len() > bytes.len() - at) {
+      return Ok(false);
+    }
     for i in 0..chunk.len() {
-      if (chunk[i] != bytes[at + i]) { return Ok(false); }
+      if (chunk[i] != bytes[at + i]) {
+        return Ok(false);
+      }
     }
     at += chunk.len();
   }
@@ -5909,15 +5915,25 @@ function install_pack_file(stem: string, kind: string, bytes: u8[]): Result[void
   let temp = stage_pack_file(path, kind, 0o444 & (0o777 ^ mask), bytes)?;
   defer remove_file(temp);
   match (create_link(temp, path)) {
-    Ok(_) => { return Ok(()); },
+    Ok(_) => {
+      return Ok(());
+    },
     Err(AlreadyExists(_)) => {
       match (matches_pack_file(path, bytes)) {
-        Ok(true) => { return Ok(()); },
-        Ok(false) => { eprint("error: files '" + temp + "' and '" + path + "' differ in contents"); },
-        Err(e) => { eprint("error: unable to compare '" + path + "': " + why(e)); },
+        Ok(true) => {
+          return Ok(());
+        },
+        Ok(false) => {
+          eprint("error: files '" + temp + "' and '" + path + "' differ in contents");
+        },
+        Err(e) => {
+          eprint("error: unable to compare '" + path + "': " + why(e));
+        }
       }
     },
-    Err(e) => { eprint("error: unable to link '" + temp + "' to '" + path + "': " + why(e)); },
+    Err(e) => {
+      eprint("error: unable to link '" + temp + "' to '" + path + "': " + why(e));
+    }
   }
   return Err("unable to rename temporary '*." + kind + "' file to '" + path + "'");
 }
@@ -6059,7 +6075,9 @@ function index_pack(argv: string[]): i32 {
     };
     let status = build_index_pack(a, repo, level, algo, idx_name, rev_name, Some(writer));
     if let Err(e) = writer.close() {
-      if (status == 0) { return fatal("unable to close '" + a.file + "': " + why(e)); }
+      if (status == 0) {
+        return fatal("unable to close '" + a.file + "': " + why(e));
+      }
     }
     return status;
   }
