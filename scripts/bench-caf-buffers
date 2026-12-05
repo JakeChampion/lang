@@ -8,8 +8,10 @@ import os
 from pathlib import Path
 import platform
 import re
+import runpy
 import shutil
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
@@ -30,6 +32,24 @@ raise SystemExit(result.returncode)
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def pcm_checksum(reference, trim, frames, order):
+    name, config, _, pcm = reference
+    channels = config[9]
+    if sorted(order) != list(range(channels)) or (trim + frames) * channels * 4 > len(pcm):
+        raise ValueError(f"{name}: invalid CAF presentation")
+    checksum = 2166136261
+    frame_format = struct.Struct('<' + 'I' * channels)
+    for frame in range(trim, trim + frames):
+        samples = frame_format.unpack_from(pcm, frame * frame_format.size)
+        for channel in order:
+            checksum = ((checksum ^ samples[channel]) * 16777619) & 0xffffffff
+    return checksum
+
+
+def counters(raw):
+    return {key: int(value) for key, value in (line.split('=', 1) for line in raw.splitlines()) if key != 'mode'}
 
 
 def main():
@@ -60,9 +80,12 @@ def main():
     env.pop('FERN_PROFILE', None)
     env.pop('FERN_PROFILE_FILE', None)
     text = (ROOT / 'tests/stdlib/caf_vectors.fern').read_text()
-    vectors = {name: (zlib.decompress(base64.b64decode(encoded)), int(frames) * len(order.split(',')))
-               for name, frames, order, encoded in re.findall(
-                   r'Vector \{ name: "([^"]+)"[^\n]*?frames: (\d+)[^\n]*?order: \[([0-9, ]+)\], encoded: "([^"]+)"', text)}
+    packet_bank = runpy.run_path(str(ROOT / 'scripts/gen-alac-vectors.py'))['packet_bank']
+    references = packet_bank((ROOT / 'tests/stdlib/alac_vectors.fern').read_text())
+    vectors = {name: (int(source), int(trim), int(frames), list(map(int, order.split(','))), encoded)
+               for name, source, trim, frames, order, encoded in re.findall(
+                   r'Vector \{ name: "([^"]+)", source: (\d+), trim: (\d+), frames: (\d+), '
+                   r'mask: \d+u32, order: \[([0-9, ]+)\], encoded: "([^"]+)"', text)}
     selected = args.cases or ['remux-encoded-2ch-24bit', 'remux-encoded-8ch-24bit',
                              'direct-encoded-2ch-24bit-silence', 'direct-encoded-2ch-16bit-noise']
     unknown = set(selected) - set(vectors)
@@ -89,7 +112,9 @@ def main():
               'source_sha256': {str(p.relative_to(ROOT)): sha(p) for p in
                   [ROOT / 'internal/stdlib/std/audio/caf.fern.md',
                    ROOT / 'bench/audio/caf_common.fern', ROOT / 'bench/audio/caf_decode.fern',
-                   ROOT / 'bench/audio/caf_reuse.fern', ROOT / 'scripts/bench-caf-buffers']}}
+                   ROOT / 'bench/audio/caf_reuse.fern', ROOT / 'scripts/bench-caf-buffers',
+                   ROOT / 'scripts/gen-alac-vectors.py', ROOT / 'tests/stdlib/alac_vectors.fern',
+                   ROOT / 'tests/stdlib/caf_vectors.fern']}}
     if baseline_compiler:
         result['baseline_compiler_sha256'] = sha(baseline_compiler)
         result['baseline_compiler_version'] = subprocess.check_output(
@@ -110,17 +135,26 @@ def main():
             binaries[mode] = binary
         for name in selected:
             encoded = temp / 'input.caf'
-            data, samples_per_round = vectors[name]
+            source, trim, frames, channel_order, packed = vectors[name]
+            data = zlib.decompress(base64.b64decode(packed, validate=True))
+            samples_per_round = frames * len(channel_order)
+            expected = pcm_checksum(references[source], trim, frames, channel_order)
             encoded.write_bytes(data)
             samples = samples_per_round * args.rounds
             trials = {mode: [] for mode in modes}
-            checksum = None
+            checksum = expected if args.rounds == 1 else None
+            if args.rounds != 1:
+                for mode, binary in binaries.items():
+                    raw = subprocess.check_output([str(binary), str(encoded), '1'], text=True, env=env)
+                    row = counters(raw)
+                    if (row['samples'], row['checksum']) != (samples_per_round, expected):
+                        raise ValueError(f"{name} {mode}: one-round result disagrees with reference PCM")
             order = list(modes)
             for trial in range(args.trials):
                 for mode in order[trial % len(order):] + order[:trial % len(order)]:
                     raw = subprocess.check_output([sys.executable, '-c', WRAPPER, str(binaries[mode]),
                                                    str(encoded), str(args.rounds)], text=True, env=env)
-                    row = {key: int(value) for key, value in (line.split('=', 1) for line in raw.splitlines()) if key != 'mode'}
+                    row = counters(raw)
                     if row['samples'] != samples:
                         raise ValueError(f"{name} {mode} trial {trial + 1}: got {row['samples']} samples, expected {samples}")
                     if checksum is None:
@@ -132,7 +166,7 @@ def main():
                               for key in ['wall_ns', 'allocs', 'fresh_bytes', 'native_peak_rss_kb', 'process_peak_rss_kb']}
                        for mode, rows in trials.items()}
             result['cases'][name] = {'input_sha256': sha(encoded), 'input_bytes': len(data),
-                                     'samples': samples, 'checksum': checksum,
+                                     'samples': samples, 'checksum': checksum, 'reference_checksum_one_round': expected,
                                      'raw_trials': trials, 'median': summary,
                                      'reuse_over_default': summary['reuse']['wall_ns'] / summary['default']['wall_ns']}
             print(name + ' ' + json.dumps(summary, sort_keys=True), file=sys.stderr, flush=True)
