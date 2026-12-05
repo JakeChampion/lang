@@ -1640,13 +1640,15 @@ pub function deflate_part(o: Options, data: u8[], instart: i32, inend: i32, fina
     let start = if (i == 0) { instart } else { starts[i - 1] };
     let end = if (i == starts.len()) { inend } else { starts[i] };
     let st = lz77_optimal(data, start, end, o.iterations);
-    totalcost += block_size_auto(st, 0, st.litlens.len());
-    lz = append_store(lz, st);
+    if (starts.len() > 1) {
+      totalcost += block_size_auto(st, 0, st.litlens.len());
+    }
+    lz = if (i == 0) { st } else { append_store(lz, st) };
     if (i < starts.len()) {
       points = points.append(lz.litlens.len());
     }
   }
-  if (o.blocksplitting && starts.len() > 1) {
+  if (starts.len() > 1) {
     let points2 = split_lz77(lz, o.maxblocks);
     let totalcost2 = 0.0;
     for i in 0..points2.len() + 1 {
