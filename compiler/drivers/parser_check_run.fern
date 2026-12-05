@@ -58,6 +58,7 @@ function main(): i32 {
   r = r.it("cast return types", check_cast_returns);
   r = r.it("declared enum payload returns", check_declared_payload_returns);
   r = r.it("callback parameters supply the call result", check_callback_returns);
+  r = r.it("calls through indexed callbacks", check_indexed_callback_returns);
   r = r.it("generic call return types", check_generic_call_returns);
   r = r.it("generic result substitution", check_generic_result_substitution);
   return r.finish();
@@ -2074,6 +2075,20 @@ function check_declared_payload_returns(): test.TestOutcome {
     let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
     if (out.funcs[0].ret_type != "string") {
       return test.fail("expected string from " + pattern + ", got " + out.funcs[0].ret_type);
+    }
+  }
+  return test.pass();
+}
+
+function check_indexed_callback_returns(): test.TestOutcome {
+  for fixture in [("((i32) => string)[]", "string"), ("[(i32) => Option[u64]]", "Option[u64]"),
+                  ("((i32) => u16[])[]", "u16[]"), ("i32[]", ""), ("((i32) => i32)[][]", "")] {
+    let source = "function run(fs: " + fixture.0 + "): i32 { return fs[0](42); }";
+    let mod = parser.parse_module(lexer.tokenize(source));
+    let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
+    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
+    if (out.funcs[0].ret_type != fixture.1) {
+      return test.fail("expected '" + fixture.1 + "' from indexing " + fixture.0 + ", got '" + out.funcs[0].ret_type + "'");
     }
   }
   return test.pass();
