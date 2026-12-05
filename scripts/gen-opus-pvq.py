@@ -22,11 +22,11 @@ LAST_K = [176, 176, 176, 176, 176, 176, 96, 54, 37, 28, 24, 19, 18, 16, 14]
 
 def table():
     """U(N, K) from U(N, K) = U(N - 1, K) + U(N, K - 1) + U(N - 1, K - 1)."""
-    size = max(LAST_K) + 2
-    u = [[0] * size for _ in range(size)]
+    width = max(LAST_K) + 1
+    u = [[0] * width for _ in LAST_K]
     u[0][0] = 1
-    for n in range(1, size):
-        for k in range(1, size):
+    for n in range(1, len(LAST_K)):
+        for k in range(1, width):
             u[n][k] = u[n - 1][k] + u[n][k - 1] + u[n - 1][k - 1]
     return u
 
@@ -38,7 +38,8 @@ def main():
     for n, last in enumerate(LAST_K):
         rows.append(len(data) - n)
         for k in range(n, last + 1):
-            assert u[n][k] < 1 << 32, (n, k)
+            if u[n][k] >= 1 << 32:
+                raise ValueError(f"PVQ count U({n}, {k}) exceeds u32")
             data.append(u[n][k])
     out = [
         "// U(N, K) for the PVQ codewords of CELT, in the layout of the cwrs.c file",
