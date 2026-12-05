@@ -6852,7 +6852,7 @@ function arm64_gas_bad_excl(mnem: string, ops: string[], lm: Arm64Mem): string {
   if (ops.len() != want) {
     return "arity";
   }
-  if (want == 3 && !arm64_gas_is_w(ops[0])) {
+  if (want == 3 && (!arm64_gas_data_gp(ops[0]) || !arm64_gas_is_w(ops[0]))) {
     return "status";
   }
   if (arm64_gas_excl_size(mnem, ops[want - 2]) < 0) {
@@ -6866,6 +6866,9 @@ function arm64_gas_bad_excl(mnem: string, ops: string[], lm: Arm64Mem): string {
 }
 
 function arm64_gas_excl_size(mnem: string, rt: string): i32 {
+  if (!arm64_gas_data_gp(rt)) {
+    return -1;
+  }
   let lastc = mnem[mnem.len() - 1];
   if (lastc == b'b' || lastc == b'h') {
     if (!arm64_gas_is_w(rt)) {
@@ -6886,7 +6889,7 @@ function arm64_gas_bad_swap(mnem: string, ops: string[], lm: Arm64Mem): string {
   if (ops.len() != 3) {
     return "arity";
   }
-  if (arm64_gas_excl_size(mnem, ops[1]) < 0 || arm64_gas_is_w(ops[0]) != arm64_gas_is_w(ops[1])) {
+  if (!arm64_gas_data_gp(ops[0]) || arm64_gas_excl_size(mnem, ops[1]) < 0 || arm64_gas_is_w(ops[0]) != arm64_gas_is_w(ops[1])) {
     return "w";
   }
   let m = arm64_gas_mem_at(ops, 2, lm);
