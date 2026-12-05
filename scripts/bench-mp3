@@ -39,9 +39,11 @@ with tempfile.TemporaryDirectory() as tmp:
     times = {'fern': [], 'scalar': [], 'simd': []}
     decode_ns = {name: [] for name in times}
     pcm = vectors.pcm_of(tmp, reference, data)
-    if not pcm or len(pcm) % 4:
-        raise ValueError("invalid raw reference PCM length")
-    samples = len(pcm) // 4
+    # The fixture has no gapless tag. Each physical Layer III frame contributes all its samples.
+    samples = sum((1152 if rate >= 32000 else 576) * channels
+                  for _, _, rate, channels in vectors.frame_offsets(data))
+    if not samples or len(pcm) != samples * 4:
+        raise ValueError(f"expected {samples} float32 samples from the MP3 frame headers, got {len(pcm)} bytes")
     qualification = {}
     for name in times:
         dump = tmp / (name + '.f32')
