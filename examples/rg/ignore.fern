@@ -167,7 +167,7 @@ function rule_of(raw: string, ci: boolean): Result[Option[Rule], string] {
       return Ok(Some(Rule { glob: g, whitelist: m.whitelist, dir_only: m.dir_only, original: line, actual: actual, ci: ci }));
     },
     Err(e) => {
-      return Err(f"error parsing glob '{raw}': {e.reason}");
+      return Err(f"error parsing glob '{line}': {e.reason}");
     }
   }
 }

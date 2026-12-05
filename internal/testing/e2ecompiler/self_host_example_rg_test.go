@@ -941,6 +941,42 @@ func TestSelfHostExampleRgAgainstRipgrep(t *testing.T) {
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
 			port := rgPort(t, cli, target)
+			t.Run("summary sums emitted file durations", func(t *testing.T) {
+				cmd := port("--json", "-j1", "alpha", "a.txt", "w.txt", "a.txt")
+				cmd.Dir = dir
+				output, err := cmd.Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				var sum int64
+				var ends, summaries int
+				for _, line := range bytes.Split(bytes.TrimSpace(output), []byte{'\n'}) {
+					var msg struct {
+						Type string
+						Data struct {
+							Stats struct{ Elapsed struct{ Secs, Nanos int64 } }
+						}
+					}
+					if err := json.Unmarshal(line, &msg); err != nil {
+						t.Fatal(err)
+					}
+					elapsed := msg.Data.Stats.Elapsed
+					ns := elapsed.Secs*1_000_000_000 + elapsed.Nanos
+					switch msg.Type {
+					case "end":
+						sum += ns
+						ends++
+					case "summary":
+						if ns != sum {
+							t.Errorf("summary elapsed %d ns, file durations sum to %d ns", ns, sum)
+						}
+						summaries++
+					}
+				}
+				if ends != 2 || summaries != 1 {
+					t.Errorf("got %d file ends and %d summaries", ends, summaries)
+				}
+			})
 			t.Run("output on full stdout", func(t *testing.T) {
 				out, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
 				if err != nil {
