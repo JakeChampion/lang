@@ -16,6 +16,7 @@ These snapshots record what the selected device reports during this check.
 """
 
 from contextlib import ExitStack
+import functools
 import hashlib
 import json
 from pathlib import Path
@@ -111,7 +112,7 @@ def capture_device_state(directory, phase):
     (directory / f"device-{phase}.json").write_text(json.dumps(state, indent=2) + "\n")
 
 
-def setup_command(directory, record, stage, *args, timeout=40):
+def recorded_command(directory, record, stage, *args, timeout=40, error_key="setup_error"):
     try:
         adb(*args, timeout=timeout)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
@@ -123,9 +124,20 @@ def setup_command(directory, record, stage, *args, timeout=40):
             detail.update(exit_code=exc.returncode, stdout=exc.stdout, stderr=exc.stderr)
         else:
             detail["error"] = str(exc)
-        record["setup_error"] = detail
+        record[error_key] = detail
         (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
         raise
+
+
+def stop_activity(directory, record, exc_type, exc_value, traceback):
+    try:
+        recorded_command(directory, record, "force_stop", "shell", "am", "force-stop", PACKAGE,
+                         error_key="cleanup_error")
+    except (subprocess.SubprocessError, OSError):
+        if exc_type is None:
+            raise
+        # The report contains the cleanup failure. Propagate the original failure.
+    return False
 
 
 def main(apk, out):
@@ -155,14 +167,14 @@ def main(apk, out):
         ("grant", ("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO"), 40),
         ("clear_logcat", ("logcat", "-c"), 40),
     ):
-        setup_command(directory, record, stage, *args, timeout=timeout)
+        recorded_command(directory, record, stage, *args, timeout=timeout)
     capture_device_state(directory, "before")
     log = ""
     with ExitStack() as cleanup:
-        cleanup.callback(adb, "shell", "am", "force-stop", PACKAGE)
+        cleanup.push(functools.partial(stop_activity, directory, record))
         cleanup.callback(capture_device_state, directory, "after")
         try:
-            setup_command(directory, record, "start", "shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
+            recorded_command(directory, record, "start", "shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
             deadline = time.monotonic() + 40
             while (remaining := deadline - time.monotonic()) > 0:
                 try:

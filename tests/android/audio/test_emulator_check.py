@@ -197,6 +197,39 @@ class PlaybackCleanup(unittest.TestCase):
             audio.main(apk, out)
             self.assertNotIn("logcat_error", json.loads((out / "run.json").read_text()))
 
+    def test_force_stop_failure_preserves_playback_error_and_allows_retry(self):
+        poll_error = FileNotFoundError("adb logcat unavailable")
+        stop_error = subprocess.CalledProcessError(1, "adb", "", "stop failed")
+
+        def fake_adb(*args, **kwargs):
+            if args[:2] == ("logcat", "-d") and poll_error is not None:
+                raise poll_error
+            if args[:3] == ("shell", "am", "force-stop") and stop_error is not None:
+                raise stop_error
+            return "ok"
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", side_effect=fake_adb), \
+             patch.object(audio, "LINES", (re.compile("ok"),)):
+            directory = Path(tmp)
+            apk = directory / "audio.apk"
+            apk.write_bytes(b"audio")
+            report = directory / "run.json"
+            with self.assertRaises(FileNotFoundError) as failure:
+                audio.main(apk, directory)
+            self.assertIs(failure.exception, poll_error)
+            record = json.loads(report.read_text())
+            self.assertEqual(record["logcat_error"]["error"], str(poll_error))
+            self.assertEqual(record["cleanup_error"], {"stage": "force_stop", "exit_code": 1,
+                                                      "stdout": "", "stderr": "stop failed"})
+            poll_error = None
+            with self.assertRaises(subprocess.CalledProcessError) as failure:
+                audio.main(apk, directory)
+            self.assertIs(failure.exception, stop_error)
+            self.assertNotIn("logcat_error", json.loads(report.read_text()))
+            stop_error = None
+            audio.main(apk, directory)
+            self.assertNotIn("cleanup_error", json.loads(report.read_text()))
+
     def test_activity_start_failure_is_recorded_before_cleanup_and_retry(self):
         failure = subprocess.TimeoutExpired("adb", 40, output=b"Starting: Intent", stderr=b"late\xff")
         commands = []
