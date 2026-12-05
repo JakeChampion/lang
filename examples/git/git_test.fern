@@ -925,7 +925,7 @@ function test_config_lines(): test.TestOutcome {
       return test.fail("invalid configuration section " + header);
     }
   }
-  for entry in ["9bad=value", "-bad=value", "bare # extra", "bare another", "bad_name=value"] {
+  for entry in ["9bad=value", "-bad=value", "bare # extra", "bare another", "bad_name=value", "path\r=value", "path\r", "path\r\r\n"] {
     if (config.parse("[core]\n" + entry).bad_line != 2) {
       return test.fail("invalid configuration variable " + entry);
     }
