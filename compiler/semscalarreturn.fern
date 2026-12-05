@@ -58,7 +58,7 @@ function lane_reference(f: ssasem.Func, t: typeinfo.Type): boolean {
 // `split` counts the parts that are fields of such a record. When it is not
 // zero, part `i` is field `field[i]` of element `elem[i]`, or the whole
 // element when `field[i]` is negative.
-struct Parts { types: typeinfo.Type[], names: string[], tuple: boolean, at: i32, split: i32, can: boolean[], elems: typeinfo.Type[], elem: i32[], field: i32[] }
+pub struct Parts { types: typeinfo.Type[], names: string[], tuple: boolean, at: i32, split: i32, can: boolean[], elems: typeinfo.Type[], elem: i32[], field: i32[] }
 
 function whole_parts(types: typeinfo.Type[], tuple: boolean): Parts {
   return Parts { types: types, names: [], tuple: tuple, at: -1, split: 0, can: [], elems: types, elem: [], field: [] };
@@ -290,7 +290,7 @@ function constant_value(defs: ssa.SInst[], v: i32, depth: i32): boolean {
 
 // The instruction that reads part `i` of `whole`. A split part reads a field
 // of its record: `records` holds the value of each split element of `whole`.
-function part_get(parts: Parts, v: i32, whole: i32, records: i32[], i: i32): ssa.SInst {
+pub function part_get(parts: Parts, v: i32, whole: i32, records: i32[], i: i32): ssa.SInst {
   if (parts.split > 0) {
     if (parts.field[i] >= 0) {
       return ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: v, args: [records[parts.elem[i]]], imm: parts.field[i], str: parts.names[i], counted: false };
@@ -303,7 +303,7 @@ function part_get(parts: Parts, v: i32, whole: i32, records: i32[], i: i32): ssa
   return ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: v, args: [whole], imm: i, str: parts.names[i], counted: false };
 }
 
-function built(parts: Parts): i32 {
+pub function built(parts: Parts): i32 {
   if (parts.tuple) {
     return ssasem.tuple_new();
   }
@@ -359,7 +359,7 @@ function conversion(prefix: string, t: typeinfo.Type): string {
   return prefix + ":" + typeinfo.spelling(t);
 }
 
-struct Build { f: ssasem.Func, insts: ssa.SInst[], result: i32 }
+pub struct Build { f: ssasem.Func, insts: ssa.SInst[], result: i32 }
 
 function call(b: Build, name: string, arg: i32, from: typeinfo.Type, to: typeinfo.Type): Build {
   return lane_call(b, name, arg, from, to, false);
@@ -371,11 +371,11 @@ function lane_call(b: Build, name: string, arg: i32, from: typeinfo.Type, to: ty
   return Build { f: f, result: v, insts: b.insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [arg], imm: 0, str: name, counted: carried }) };
 }
 
-struct Values { b: Build, list: i32[] }
+pub struct Values { b: Build, list: i32[] }
 
 // Reads each element of tuple `whole` that returns as its fields. The list
 // holds the value of each such element, by element.
-function split_reads(b: Build, parts: Parts, whole: i32): Values {
+pub function split_reads(b: Build, parts: Parts, whole: i32): Values {
   let out = b;
   let records: i32[] = [];
   for i in 0..parts.types.len() {
@@ -393,7 +393,7 @@ function split_reads(b: Build, parts: Parts, whole: i32): Values {
 
 // The elements of a tuple from the values of its parts: the fields of each
 // split element make its record again.
-function elements_of(b: Build, parts: Parts, args: i32[]): Values {
+pub function elements_of(b: Build, parts: Parts, args: i32[]): Values {
   if (parts.split == 0) {
     return Values { b: b, list: args };
   }
@@ -511,8 +511,8 @@ pub function area_eligible(f: ssasem.Func, ty: typeinfo.Type): boolean {
 
 // The parts of a tuple result in an area. An area has no limit of four
 // lanes, so each record of scalars that passes the guards of split_elements
-// is its fields.
-function area_tuple_parts(f: ssasem.Func, ty: typeinfo.Type): Parts {
+// is its fields. A tuple with no record has its elements as parts.
+pub function area_tuple_parts(f: ssasem.Func, ty: typeinfo.Type): Parts {
   if let typeinfo.TypeTuple(tup) = ty {
     let e = tup.elements;
     let can: boolean[] = [];
@@ -530,18 +530,140 @@ function area_tuple_parts(f: ssasem.Func, ty: typeinfo.Type): Parts {
     if (at >= 0) {
       return split_elements(f, ty, Parts { ...whole_parts(e, true), at: at, can: can });
     }
+    return whole_parts(e, true);
   }
   return parts_of(f, ty);
 }
 
 // A tuple result where an area takes apart a record that the four lanes
-// leave as a box.
+// leave as a box, or an enum element (`enum_element`).
 pub function area_split(f: ssasem.Func): boolean {
   let wide = area_tuple_parts(f, f.result);
-  if (wide.split == 0 || wide.types.len() > 64 || ssasem.has_finalizer(f, f.result) || ssasem.holds_view(f, f.result)) {
+  if (wide.types.len() == 0 || wide.types.len() > 64 || ssasem.has_finalizer(f, f.result) || ssasem.holds_view(f, f.result)) {
     return false;
   }
-  return wide.split > parts_of(f, f.result).split;
+  if (wide.split > parts_of(f, f.result).split) {
+    return true;
+  }
+  let j = enum_element(f);
+  return j >= 0 && wide.types.len() + area_enum_words(f, tuple_element(f.result, j)) <= 65;
+}
+
+// The enum element of a tuple result that an area takes apart: the tag and
+// the parts of its payload go to the area in place of its box. Each return
+// builds the element, so the callee builds no box. -1 when there is none.
+pub function enum_element(f: ssasem.Func): i32 {
+  if let typeinfo.TypeTuple(tup) = f.result {
+    let found = -1;
+    for j in 0..tup.elements.len() {
+      let t = tup.elements[j];
+      if (area_fields(f, t).len() == 0 && !ssasem.is_scalar(t) && !lane_reference(f, t)) {
+        return -1;
+      }
+      if (found < 0 && enum_element_type(f, t) && element_constructed(f, j)) {
+        found = j;
+      }
+    }
+    return found;
+  }
+  return -1;
+}
+
+// An enum that an area can take apart in a tuple: a value of it is a box,
+// and each payload goes to the area as parts.
+pub function enum_element_type(f: ssasem.Func, t: typeinfo.Type): boolean {
+  let at = semrecords.find_enum(f.enums, t);
+  if (at < 0 || f.enums[at].views || ssasem.has_finalizer(f, t) || ssasem.immediate_enum(f, t) || ssasem.niche_option(f, t)) {
+    return false;
+  }
+  let e = f.enums[at];
+  if (e.layout != semrecords.layout_variant() && e.layout != semrecords.layout_option() || e.variants.len() == 0 || e.variants.len() > 16) {
+    return false;
+  }
+  for v in e.variants {
+    if (v.fields.len() > 1) {
+      return false;
+    }
+    if (v.fields.len() == 1) {
+      let n = area_payload(f, v.fields[0].ty).len();
+      if (n == 0 || n > 63) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// Each return of `f` builds a tuple, and element `j` of each such tuple is a
+// construction of a variant.
+function element_constructed(f: ssasem.Func, j: i32): boolean {
+  let defs = ssa.inst_defs(f.graph);
+  let values = returned_values(f);
+  if (values.len() == 0) {
+    return false;
+  }
+  for v in values {
+    let tuples = phi_sources(defs, v);
+    if (tuples.len() == 0) {
+      return false;
+    }
+    for x in tuples {
+      let d = ssa.copy_source(defs, x);
+      if (d.kind_tag != ssasem.tuple_new() || d.args.len() <= j) {
+        return false;
+      }
+      let variants = phi_sources(defs, d.args[j]);
+      if (variants.len() == 0) {
+        return false;
+      }
+      for y in variants {
+        if (ssa.copy_source(defs, y).kind_tag != ssasem.variant_new()) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+pub function tuple_element(t: typeinfo.Type, j: i32): typeinfo.Type {
+  if let typeinfo.TypeTuple(tup) = t {
+    return tup.elements[j];
+  }
+  return t;
+}
+
+// The part of tuple element `j` that is the whole element, or -1.
+pub function whole_part(parts: Parts, j: i32): i32 {
+  if (parts.split == 0) {
+    return j;
+  }
+  for i in 0..parts.types.len() {
+    if (parts.elem[i] == j && parts.field[i] < 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// A tuple type whose callee can have an area: area_split_type, or a tuple
+// with an enum that an area can take apart.
+pub function area_tuple_type(f: ssasem.Func, ty: typeinfo.Type): boolean {
+  if (area_split_type(f, ty)) {
+    return true;
+  }
+  if let typeinfo.TypeTuple(tup) = ty {
+    let found = false;
+    for t in tup.elements {
+      if (enum_element_type(f, t)) {
+        found = true;
+      } else if (area_fields(f, t).len() == 0 && !ssasem.is_scalar(t) && !lane_reference(f, t)) {
+        return false;
+      }
+    }
+    return found;
+  }
+  return false;
 }
 
 // The type of a result that area_split can accept. Only types decide it, so

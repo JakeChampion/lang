@@ -694,7 +694,7 @@ function physical_contracts(built: semsource.Built): ssasem.Contract[] {
         at = out.len() - 1;
       }
       // Only an area callee returns no value where its source returns one.
-      if (at >= 0 && typeinfo.is_void(p.func.result) && !typeinfo.is_void(out[at].result) && (semscalarreturn.area_eligible(p.func, out[at].result) || semscalarreturn.area_enum(p.func, out[at].result) || semscalarreturn.area_split_type(p.func, out[at].result))) {
+      if (at >= 0 && typeinfo.is_void(p.func.result) && !typeinfo.is_void(out[at].result) && (semscalarreturn.area_eligible(p.func, out[at].result) || semscalarreturn.area_enum(p.func, out[at].result) || semscalarreturn.area_tuple_type(p.func, out[at].result))) {
         let modes = out[at].modes;
         if (modes.len() < p.func.params.len()) {
           modes = modes.append(ssasem.value_mode());
