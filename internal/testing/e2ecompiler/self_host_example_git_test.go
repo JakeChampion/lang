@@ -1002,6 +1002,7 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					data[i] = byte(i)
 				}
 				for _, encoding := range []string{
+					"CP770", "CP771", "CP772", "CP773", "CP774", "CP775", "IBM775", "CSPC775BALTIC",
 					"850", "CP850", "IBM850", "CSPC850MULTILINGUAL",
 					"852", "CP852", "IBM852", "CSPCP852", "OSF10020354",
 					"855", "CP855", "IBM855", "CSIBM855", "OSF10020357",
