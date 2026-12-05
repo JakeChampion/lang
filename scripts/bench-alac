@@ -25,6 +25,8 @@ CODEC = ["ALACDecoder.cpp", "ALACEncoder.cpp", "ALACBitUtilities.c", "EndianPort
 CASES = [
     ("music1_16", 1, 16),
     ("music2_16", 2, 16),
+    ("music2_20", 2, 20),
+    ("noise2_20", 2, 20),
     ("music2_24", 2, 24),
     ("noise2_24", 2, 24),
     ("music6_24", 6, 24),
@@ -54,6 +56,7 @@ def fetch(source_dir):
 def write_pcm(stream, name, channels, bits, frames):
     rng = random.Random(14685)
     width = (bits + 7) // 8
+    padding = width * 8 - bits
     top = (1 << (bits - 1)) - 1
     out = bytearray()
     digest = hashlib.sha256()
@@ -74,10 +77,10 @@ def write_pcm(stream, name, channels, bits, frames):
                 value = int(signal * top) + rng.randrange(-8, 9)
                 value = max(-top - 1, min(top, value))
             samples.append(value)
-            out += (value & ((1 << (8 * width)) - 1)).to_bytes(width, "little")
+            out += (value << padding).to_bytes(width, "little", signed=True)
         if frame % 4096 == 0:
             observed["fern"] += samples[wave_order[0]] & 255
-            observed["apple"] += samples[0] & 255
+            observed["apple"] += (samples[0] << padding) & 255
         for channel in wave_order:
             checksum = ((checksum ^ samples[channel]) * 16777619) & 0xffffffff
         if (frame + 1) % 4096 == 0 or frame + 1 == frames:

@@ -285,6 +285,7 @@ Apple's encoder always shifts 16 bits off 32-bit stereo, and so it never writes 
 Apple's decoder and FFmpeg also do not decode it, so no reference defines its output.
 
 `scripts/bench-alac` compares packet decode with Apple's pinned decoder on the same packets.
+Its 20-bit stereo music and noise cases pack signed samples into the high 20 bits of each three-byte input word. Both decoders must reproduce the checksum of the original signed samples.
 The [2026-11-25 report](benchmarks/alac-decode-2026-11-25/README.md) measures x86-64.
 Fern takes 0.61–0.85 times the time of Apple's decoder on its six inputs.
 
