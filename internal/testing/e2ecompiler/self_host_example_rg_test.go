@@ -549,6 +549,7 @@ func rgLateCases() []rgCase {
 		rgCase{args: rgArgs("--debug -j1 --color=always --hyperlink-format=file:{wslprefix}{path} -H foo a.txt"), env: []string{"WSL_DISTRO_NAME=Fern"}},
 		rgCase{args: rgArgs("--debug -j1 --color=always --hyperlink-format=file:{wslprefix}{path} -H foo a.txt"), env: []string{"WSL_DISTRO_NAME=Fern\xff"}},
 		rgCase{args: rgArgs("--files --sort path tree"), env: []string{"HOME=DIR/.global-ignore-home"}},
+		rgCase{args: rgArgs("--files --sort path ../tree"), dir: ".empty-home", env: []string{"HOME="}},
 		config("--no-config foo a.txt", "rgconfig"),
 		config("-N --colors match:fg:red foo a.txt", "rgconfig"),
 		config("foo a.txt", "badconfig"),
@@ -709,6 +710,7 @@ func rgTree(t *testing.T, dir string) {
 	files := map[string]string{
 		".global-ignore-home/.gitconfig": "[core]\n excludesFile\n = \" ~/ignore \"\n#\xff\n",
 		".global-ignore-home/ignore":     "a.txt\n",
+		".empty-home/.config/git/ignore": "a.txt\n",
 
 		"linked/.git":                "gitdir: ../linked-admin\r\nignored\xff",
 		"linked/keep":                "",

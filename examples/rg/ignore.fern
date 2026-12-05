@@ -10,6 +10,7 @@ import "std/result";
 import "std/string";
 import "std/unicode";
 import "std/utf8";
+import "../../coreutils/lib/pwdb";
 import "./logs";
 import "./paths";
 import "./types";
@@ -988,29 +989,32 @@ pub function verdict(s: Stack, cfg: Config, path: string, is_dir: boolean): i32 
 // The global gitignore: core.excludesFile of the git configuration, or
 // $XDG_CONFIG_HOME/git/ignore, or $HOME/.config/git/ignore.
 pub function global_path(): string {
-  let home = env("HOME").unwrap_or("");
+  let home = env("HOME");
+  if (target_os() != "wasi") {
+    if (home.is_none()) {
+      if let Some(user) = pwdb.user_by_uid(getuid() as i64) {
+        home = Some(user.dir);
+      }
+    }
+  }
   let xdg = env("XDG_CONFIG_HOME").unwrap_or("");
-  let configs = [join(home, ".gitconfig")];
-  if (xdg != "") {
-    configs = configs.append(join(xdg, "git/config"));
-  } else if (home != "") {
-    configs = configs.append(join(home, ".config/git/config"));
+  let config_dir = if (xdg != "") { Some(xdg) } else { home.map((dir: string): string => join(dir, ".config")) };
+  let configs: string[] = [];
+  if let Some(dir) = home {
+    configs = configs.append(join(dir, ".gitconfig"));
+  }
+  if let Some(dir) = config_dir {
+    configs = configs.append(join(dir, "git/config"));
   }
   for c in configs {
     if let Ok(bytes) = read_file_bytes(c) {
       let p = excludes_file(bytes);
       if (p != "") {
-        return p.replace("~", home);
+        return match (home) { Some(dir) => p.replace("~", dir), None => p };
       }
     }
   }
-  if (xdg != "") {
-    return join(xdg, "git/ignore");
-  }
-  if (home == "") {
-    return "";
-  }
-  return join(home, ".config/git/ignore");
+  return match (config_dir) { Some(dir) => join(dir, "git/ignore"), None => "" };
 }
 
 // The ignore crate matches the setting as bytes and decodes the captured path.
