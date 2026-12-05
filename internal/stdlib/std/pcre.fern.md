@@ -276,7 +276,9 @@ const LOOK_AHEAD_NA: i32 = 5;
 const LOOK_BEHIND_NA: i32 = 6;
 
 const ATOMIC: i32 = 0;
+
 const SCRIPT_RUN: i32 = 7;
+
 const ATOMIC_SCRIPT_RUN: i32 = 9;
 
 // A look-around that is the condition of a group: its kind plus COND.
@@ -4457,7 +4459,7 @@ function __pc_back_chars(re: Pcre, text: string, pos: i32, n: i32): i32 {
 function __pc_script_number(table: string, at: i32, digits: i32): i32 {
   let value = 0;
   for i in 0..digits {
-    value |= ((table[at + i] as i32) - 32) << (6 * i);
+    value |= table[at + i] as i32 - 32 << 6 * i;
   }
   return value;
 }
@@ -4467,7 +4469,11 @@ function __pc_script_row(cp: i32): i32 {
   let hi = scriptdata.ROWS.len() / 9;
   while (lo + 1 < hi) {
     let mid = lo + (hi - lo) / 2;
-    if (__pc_script_number(scriptdata.ROWS, 9 * mid, 4) <= cp) { lo = mid; } else { hi = mid; }
+    if (__pc_script_number(scriptdata.ROWS, 9 * mid, 4) <= cp) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
   }
   return lo * 9;
 }
@@ -4475,7 +4481,7 @@ function __pc_script_row(cp: i32): i32 {
 function __pc_script_word(at: i32): u64 {
   let word = 0u64;
   for i in 0i32..10i32 {
-    word |= ((scriptdata.MASKS[at + i] as u64) - 32u64) << ((6 * i) as u64);
+    word |= scriptdata.MASKS[at + i] as u64 - 32u64 << (6 * i) as u64;
   }
   return word;
 }
@@ -4483,30 +4489,46 @@ function __pc_script_word(at: i32): u64 {
 // Han may combine with Japanese kana, Mandarin Bopomofo, or Korean Hangul.
 // The five special script IDs occupy bits 1 through 5 of the first word.
 const SR_HAN: i32 = 1;
+
 const SR_KANA: i32 = 2;
+
 const SR_BOPOMOFO: i32 = 4;
+
 const SR_HANGUL: i32 = 5;
+
 const SR_GENERAL: i32 = 6;
 
 function __pc_script_family(family: i32, primary: i32, mask: u64): i32 {
   let han = (mask & 2u64) != 0u64;
   let east = mask & 60u64;
   if (family == SR_HAN && primary != SR_HAN) {
-    if (east == 0u64) { return -1; }
-    if (east == 16u64) { return SR_BOPOMOFO; }
-    if (east == 12u64) { return SR_KANA; }
+    if (east == 0u64) {
+      return -1;
+    }
+    if (east == 16u64) {
+      return SR_BOPOMOFO;
+    }
+    if (east == 12u64) {
+      return SR_KANA;
+    }
     return family;
   }
-  if (han || family == SR_KANA && (east & 12u64) != 0u64 ||
-      family == SR_BOPOMOFO && (east & 16u64) != 0u64 ||
-      family == SR_HANGUL && (east & 32u64) != 0u64) { return family; }
+  if (han || family == SR_KANA && (east & 12u64) != 0u64
+    || family == SR_BOPOMOFO && (east & 16u64) != 0u64
+    || family == SR_HANGUL && (east & 32u64) != 0u64) {
+    return family;
+  }
   return -1;
 }
 
 function __pc_script_run(re: Pcre, text: string, start: i32, end: i32): boolean {
-  if (start >= end) { return true; }
+  if (start >= end) {
+    return true;
+  }
   let (_, first_width) = __pc_char_at(re, text, start);
-  if (start + first_width >= end) { return true; }
+  if (start + first_width >= end) {
+    return true;
+  }
   let pos = start;
   let family = SR_GENERAL;
   let digit = 0;
@@ -4517,34 +4539,48 @@ function __pc_script_run(re: Pcre, text: string, start: i32, end: i32): boolean 
   let range_end = 0;
   while (pos < end) {
     let (cp, width) = __pc_char_at(re, text, pos);
-    if (cp < 0 || width == 0) { return false; }
+    if (cp < 0 || width == 0) {
+      return false;
+    }
     pos += width;
     // Repeated characters from one range impose the same constraint.
-    if (cp >= range_start && cp < range_end) { continue; }
+    if (cp >= range_start && cp < range_end) {
+      continue;
+    }
     let row = __pc_script_row(cp);
     range_start = __pc_script_number(scriptdata.ROWS, row, 4);
     range_end = if (row + 9 == scriptdata.ROWS.len()) { 0x110000 } else { __pc_script_number(scriptdata.ROWS, row + 9, 4) };
     let primary = __pc_script_number(scriptdata.ROWS, row + 4, 1);
-    if (primary == 0) { return false; }
+    if (primary == 0) {
+      return false;
+    }
     let decimal = __pc_script_number(scriptdata.ROWS, row + 7, 2);
     if (decimal != 0) {
-      if (digit != 0 && decimal != digit) { return false; }
+      if (digit != 0 && decimal != digit) {
+        return false;
+      }
       digit = decimal;
     }
     let at = __pc_script_number(scriptdata.ROWS, row + 5, 2) * 30;
     let a = __pc_script_word(at);
     let b = __pc_script_word(at + 10);
     let c = __pc_script_word(at + 20);
-    if ((a | b | c) == 0u64) { continue; }
+    if ((a | b | c) == 0u64) {
+      continue;
+    }
     if (family == SR_GENERAL) {
       low &= a;
       middle &= b;
       high &= c;
-      if ((low | middle | high) == 0u64) { return false; }
+      if ((low | middle | high) == 0u64) {
+        return false;
+      }
       family = if (primary == 3) { SR_KANA } else { primary };
     } else {
       family = __pc_script_family(family, primary, a);
-      if (family < 0) { return false; }
+      if (family < 0) {
+        return false;
+      }
     }
   }
   return true;
