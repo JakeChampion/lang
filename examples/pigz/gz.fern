@@ -864,18 +864,6 @@ function tolong(v: i64): i64 {
   return (v & 2147483647i64) - (v & 2147483648i64);
 }
 
-// The bytes before the first zero byte.
-function c_string(bytes: u8[]): u8[] {
-  match (zero_at(bytes, 0)) {
-    Some(end) => {
-      return array.slice(bytes, 0, end);
-    },
-    None => {
-      return bytes;
-    }
-  }
-}
-
 function no_header(form: i32, at: i32): Header {
   return Header { method: -1, form: form, next: at, stamp: 0i64, name: None, comment: None, zip_crc: 0i64, zip_clen: 0i64, zip_ulen: 0i64, zip64: false };
 }
@@ -949,8 +937,11 @@ function zip_header_of(data: u8[], at: i32, save: boolean, h0: Header, now: i64)
     if (r10.eof || r10.at as i64 + fname > data.len() as i64) {
       return Header { ...h, method: -3, next: data.len() };
     }
-    h = Header { ...h, name: Some(c_string(array.slice(data, r10.at, r10.at + fname as i32))) };
-    r11 = In { ...r10, at: r10.at + fname as i32 };
+    let end = r10.at + fname as i32;
+    let nul = __memchr_bytes(data[r10.at:end], 0, 0);
+    let length = if (nul < 0) { fname as i32 } else { nul };
+    h = Header { ...h, name: Some(array.slice(data, r10.at, r10.at + length)) };
+    r11 = In { ...r10, at: end };
   } else {
     let (ok2, rs) = skip(data, r10, fname);
     if (!ok2) {
