@@ -651,6 +651,9 @@ pub function blocks(s: Settings, data: u8[], start: i32, end: i32, more: boolean
     let len = if (end - from < s.block) { end - from } else { s.block };
     let last = from + len >= end;
     let (next, bytes) = job(z, s, data, from, len, none, more || !last);
+    if (last && from == start) {
+      return bytes;
+    }
     z = next;
     out = out.concat(bytes);
     from += len;
