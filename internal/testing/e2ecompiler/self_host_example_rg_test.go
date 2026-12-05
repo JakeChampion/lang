@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jakechampion/lang/internal/tools/tty"
 )
@@ -341,7 +342,7 @@ func rgFlagCases() []rgCase {
 		"foo$ crlf2.txt", "--crlf -o o crlf2.txt", "--crlf -c foo crlf2.txt", "--crlf -l foo a.txt",
 		"--crlf --color always x? empty.txt crlf.txt", "-f pats.txt a.txt", "-f none.pat a.txt", "-f pats.txt -e nothing a.txt",
 		"-v -f none.pat a.txt", "--json -f none.pat missing", "--files-without-match -f none.pat a.txt",
-		"-f nosuch.pat a.txt", "-F -f pats.txt a.txt", "-f bad.pat a.txt", "foo u16le.txt", "-b caf u16le.txt", "foo u16be.txt",
+		"-f . a.txt", "-f nosuch.pat a.txt", "-F -f pats.txt a.txt", "-f bad.pat a.txt", "foo u16le.txt", "-b caf u16le.txt", "foo u16be.txt",
 		"foo u16nb.txt", "-E utf-16le foo u16nb.txt", "-E none foo u16le.txt", "-E latin1 foo latin.txt",
 		"-E utf-8 foo latin.txt", "-E bogus foo latin.txt", "-E UTF-16LE foo u16nb.txt", "-E latin1 caf u16le.txt",
 		"--no-line-number --vimgrep foo a.txt", "--no-filename --vimgrep foo w.txt",
@@ -604,7 +605,7 @@ func rgPcreCases() []rgCase {
 // the lines of more threads in the order that they end.
 func rgLogCases() []rgCase {
 	lines := []string{
-		"--debug foo a.txt", "--debug -e a -e b a.txt", "--trace foo a.txt", "--trace -c foo a.txt", "--trace --json foo a.txt", "--trace -l foo a.txt",
+		"--debug foo a.txt", "--debug --type-list -f -", "--debug -e a -e b a.txt", "--trace foo a.txt", "--trace -c foo a.txt", "--trace --json foo a.txt", "--trace -l foo a.txt",
 		"--trace -e foo -e bar a.txt", "--trace -e ab -e cd a.txt", "--trace -e a -e bcd a.txt", "--trace -F a.b a.txt",
 		"--trace -w foo a.txt", "--trace -x -e foo -e bar a.txt", "--trace -x -e ab -e cd a.txt", "--trace -U foo a.txt",
 		"--trace -P foo a.txt", "--trace -U -P foo a.txt", "--trace --no-mmap foo a.txt", "--trace -j1 foo a.txt w.txt",
@@ -963,6 +964,35 @@ func TestSelfHostExampleRgAgainstRipgrep(t *testing.T) {
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
 			port := rgPort(t, cli, target)
+			t.Run("invalid pattern before pipe EOF", func(t *testing.T) {
+				args := rgArgs("-f - a.txt")
+				input := "foo\ninvalid\xff\n"
+				want := rgRun(t, exec.Command(ripgrep, args...), dir, rgCase{stdin: input})
+				if want.code != 2 || !strings.Contains(want.stderr, "<stdin>:2:") {
+					t.Fatalf("unexpected ripgrep result %+v", want)
+				}
+				cmd := port(args...)
+				reader, writer, err := os.Pipe()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer reader.Close()
+				defer writer.Close()
+				var stderr bytes.Buffer
+				cmd.Dir, cmd.Stdin, cmd.Stderr = dir, reader, &stderr
+				if _, err := io.WriteString(writer, input); err != nil {
+					t.Fatal(err)
+				}
+				// Closing the pipe releases a reader that mistakenly waits for EOF.
+				timer := time.AfterFunc(10*time.Second, func() { writer.Close() })
+				_ = cmd.Run()
+				if !timer.Stop() {
+					t.Fatal("rg waited for EOF after a complete invalid pattern")
+				}
+				if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != want.code || stderr.String() != want.stderr {
+					t.Fatalf("process %v, stderr %q, want exit %d, %q", cmd.ProcessState, stderr.String(), want.code, want.stderr)
+				}
+			})
 			t.Run("summary sums emitted file durations", func(t *testing.T) {
 				cmd := port("--json", "-j1", "alpha", "a.txt", "w.txt", "a.txt")
 				cmd.Dir = dir
