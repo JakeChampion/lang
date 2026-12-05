@@ -333,7 +333,19 @@ function hash_one(a: HashArgs, repo: refs.Repo[], input: u8[], path: Option[stri
     while (name.starts_with("./")) {
       name = objects.part(name, 2, name.len());
     }
-    let previous = match (a.attrs.get()) { Some(active) => active, None => attr.stack(attr.load(r)) };
+    let previous = match (a.attrs.get()) {
+      Some(active) => active,
+      None => {
+        if let Some(problem) = merge.first_filter_error(r.config) {
+          let (line, message) = problem;
+          if (line != "") {
+            eprint(line);
+          }
+          return fatal(message);
+        }
+        attr.stack(attr.load(r))
+      },
+    };
     let active = previous.for_path(name);
     a.attrs.set(Some(active));
     let attrs = active.values(name);

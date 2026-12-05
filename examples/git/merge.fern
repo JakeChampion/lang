@@ -206,6 +206,30 @@ pub function configured(c: config.Config, base: Options, verbosity: string): Con
   return Configured { o: o, error: "", fatal: "" };
 }
 
+function invalid_filter_setting(c: config.Config, e: config.Entry, key: string): Option[(string, string)] {
+  if (e.bare && (key == "smudge" || key == "clean" || key == "process")) {
+    return Some(("error: " + config.missing_value(e), c.bad(e)));
+  }
+  if (key == "required" && e.maybe_bool() < 0) {
+    return Some(("", "bad boolean config value '" + e.value + "' for '" + e.name + "'"));
+  }
+  return None;
+}
+
+pub function first_filter_error(c: config.Config): Option[(string, string)] {
+  for e in c.entries {
+    if (e.name.starts_with("filter.")) {
+      let last = e.name.last_index_of(".").unwrap_or(-1);
+      if (last >= 7) {
+        if let Some(problem) = invalid_filter_setting(c, e, objects.part(e.name, last + 1, e.name.len())) {
+          return Some(problem);
+        }
+      }
+    }
+  }
+  return None;
+}
+
 // The settings `o` with the entry `e` of the filter driver `name`
 // (`read_convert_config` of git). Git reads these settings at the first
 // conversion, and it stops at the first bad one.
@@ -213,18 +237,14 @@ function filter_setting(c: config.Config, o: Options, e: config.Entry, name: str
   if (o.filter_error.is_some()) {
     return o;
   }
+  if let Some(problem) = invalid_filter_setting(c, e, key) {
+    return Options { ...o, filter_error: Some(problem) };
+  }
   let f = o.filters.get_or(name, Filter { smudge: None, clean: None, process: None, required: false });
   if (key == "smudge" || key == "clean" || key == "process") {
-    if (e.bare) {
-      return Options { ...o, filter_error: Some(("error: " + config.missing_value(e), c.bad(e))) };
-    }
     f = if (key == "smudge") { Filter { ...f, smudge: Some(e.value) } } else if (key == "clean") { Filter { ...f, clean: Some(e.value) } } else { Filter { ...f, process: Some(e.value) } };
   } else if (key == "required") {
-    let b = e.maybe_bool();
-    if (b < 0) {
-      return Options { ...o, filter_error: Some(("", "bad boolean config value '" + e.value + "' for '" + e.name + "'")) };
-    }
-    f = Filter { ...f, required: b == 1 };
+    f = Filter { ...f, required: e.maybe_bool() == 1 };
   }
   return Options { ...o, filters: o.filters.insert(name, f) };
 }
