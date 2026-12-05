@@ -1335,6 +1335,7 @@ function optimize_for_rle(c: i32[]): i32[] {
 // The dynamic code lengths of a block and the size of the block in bits
 // after its 3 header bits.
 struct Dynamic {
+  tree_flags: i32,
   ll: i32[],
   d: i32[],
   size: i64,
@@ -1345,16 +1346,16 @@ function dynamic_lengths(st: Store, lstart: i32, lend: i32): Dynamic {
   let llc = llc0.with(256, 1);
   let ll = code_lengths(llc, 15);
   let d = patch_distance_codes(code_lengths(dc, 15));
-  let (_, treesize) = best_tree(ll, d);
+  let (flags, treesize) = best_tree(ll, d);
   let datasize = symbol_size_counts(llc, dc, ll, d, st, lstart, lend);
   let ll2 = code_lengths(optimize_for_rle(llc), 15);
   let d2 = patch_distance_codes(code_lengths(optimize_for_rle(dc), 15));
-  let (_, treesize2) = best_tree(ll2, d2);
+  let (flags2, treesize2) = best_tree(ll2, d2);
   let datasize2 = symbol_size_counts(llc, dc, ll2, d2, st, lstart, lend);
   if (treesize2 + datasize2 < treesize + datasize) {
-    return Dynamic { ll: ll2, d: d2, size: treesize2 + datasize2 };
+    return Dynamic { tree_flags: flags2, ll: ll2, d: d2, size: treesize2 + datasize2 };
   }
-  return Dynamic { ll: ll, d: d, size: treesize + datasize };
+  return Dynamic { tree_flags: flags, ll: ll, d: d, size: treesize + datasize };
 }
 
 // ZopfliCalculateBlockSize: the size in bits of a block of type btype.
@@ -1583,7 +1584,7 @@ function add_block(own w: Bits, btype: i32, final: boolean, st: Store, data: u8[
     let dl = dynamic_lengths(st, lstart, lend);
     ll = dl.ll;
     d = dl.d;
-    let (best, _) = best_tree(ll, d);
+    let best = dl.tree_flags;
     let (_, w2) = encode_tree(ll, d, (best & 1) != 0, (best & 2) != 0, (best & 4) != 0, true, w);
     w = w2;
   }
