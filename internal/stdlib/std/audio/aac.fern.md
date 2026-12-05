@@ -797,7 +797,7 @@ function verify(bytes: [u8], header: config.Adts, own run: Run): Result[Run, aud
 function adts_block(bytes: [u8], header: config.Adts, own run: Run, block_no: i32): Result[Run, audio.AudioError] {
   run = verify(bytes, header, block(bytes, placed(bytes, header, run, block_no)?)?)?;
   let frames = if (run.upsampled) { 2048 } else { 1024 };
-  return Ok(Run { ...run, out_at: (block_no + 1) * frames * header.config.channels });
+  return Ok(Run { ...run, out_at: (block_no + 1) * frames * run.config.channels });
 }
 
 pub function (own decoder: Decoder) decode_adts_into(input: [u8], at: i32, own output: f32[], limits: audio.Limits): Result[(Decoder, Frame), audio.AudioError] {

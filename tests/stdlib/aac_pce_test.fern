@@ -1,3 +1,4 @@
+import "std/array";
 import "std/audio/aac";
 import "std/audio/aac/config";
 import "std/audio/pcm";
@@ -56,6 +57,32 @@ function adts_layout(): test.TestOutcome {
   }
   if let Err(pcm.Header) = aac.decode(bytes[at:bytes.len()], limits) {} else {
     return test.fail("a stream that starts with no program configuration");
+  }
+  return test.pass();
+}
+
+// Join the second and third raw blocks under the second header. Only the
+// first frame of each FFmpeg fixture declares the program configuration.
+function multiblock_layout(): test.TestOutcome {
+  let limits = pcm.default_limits();
+  for vector in aac_pce_vectors.vectors() {
+    let Ok(bytes) = ref.unpack(vector.bytes) else {
+      return test.fail(vector.name + ": fixture");
+    };
+    let second = frame_size(bytes, 0);
+    let third = second + frame_size(bytes, second);
+    let size = frame_size(bytes, second) + frame_size(bytes, third) - 7;
+    let joined = bytes.with(second + 3, bytes[second + 3] & 252u8 | (size >> 11) as u8).with(second + 4, (size >> 3) as u8).with(second + 5, bytes[second + 5] & 31u8 | (size << 5) as u8).with(second + 6, bytes[second + 6] & 252u8 | 1u8);
+    let packet = array.slice(joined, 0, third).concat(array.slice(joined, third + 7, joined.len()));
+    let Ok(expected) = aac.decode(bytes, limits) else {
+      return test.fail(vector.name + ": individual frames");
+    };
+    let Ok(actual) = aac.decode(packet, limits) else {
+      return test.fail(vector.name + ": combined frame");
+    };
+    if (actual.samples != expected.samples || actual.channels != expected.channels || actual.sample_rate != expected.sample_rate) {
+      return test.fail(vector.name + ": multiblock PCM differs");
+    }
   }
   return test.pass();
 }
@@ -193,6 +220,7 @@ function main(): i32 {
   let runner = test.new("AAC-LC program configuration layouts");
   runner = runner.it("FFmpeg streams of channel configuration 0 against FFmpeg, in WAVE order", reference);
   runner = runner.it("the first ADTS frame gives the layout and later frames continue it", adts_layout);
+  runner = runner.it("each raw block keeps its PCM when the frame inherits the layout", multiblock_layout);
   runner = runner.it("an AudioSpecificConfig layout with raw access units", raw_units);
   runner = runner.it("layouts with no single speaker position for each element", unsupported);
   runner = runner.it("element tags and a changed layout", mismatch);
