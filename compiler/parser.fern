@@ -12301,10 +12301,6 @@ function dl_itoa(n: i32): string {
   return s;
 }
 
-pub function is_iflet_value_local(name: string): boolean {
-  return is_value_local_name(name) && name.starts_with("__il");
-}
-
 // True for the local that holds the subject of a match on a struct pattern.
 pub function is_struct_match_subject(name: string): boolean {
   return name.len() > 6 && name.starts_with("__sm") && name.ends_with("_v");
