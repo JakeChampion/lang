@@ -669,11 +669,17 @@ function cost(stat: boolean, s: Stats, litlen: i32, dist: i32): f64 {
 }
 
 function min_cost(stat: boolean, s: Stats): f64 {
+  if (!stat) {
+    // Length three and distance one have no extra bits and the shortest fixed codes.
+    return cost(false, s, MIN_MATCH, 1);
+  }
+  // The first length of each code, including the separate code for 258.
+  let lengths = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
   let dsymbols = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
   let mincost = LARGE_FLOAT;
   let bestlength = 0;
-  for i in 3..259 {
-    let c = cost(stat, s, i, 1);
+  for i in lengths {
+    let c = cost(true, s, i, 1);
     if (c < mincost) {
       bestlength = i;
       mincost = c;
@@ -682,13 +688,13 @@ function min_cost(stat: boolean, s: Stats): f64 {
   mincost = LARGE_FLOAT;
   let bestdist = 0;
   for d in dsymbols {
-    let c = cost(stat, s, 3, d);
+    let c = cost(true, s, 3, d);
     if (c < mincost) {
       bestdist = d;
       mincost = c;
     }
   }
-  return cost(stat, s, bestlength, bestdist);
+  return cost(true, s, bestlength, bestdist);
 }
 
 function f32_of(x: f64): f64 {
