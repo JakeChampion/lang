@@ -171,6 +171,7 @@ def main():
                     row = fields(run.stdout)
                     try:
                         audio.check_timing(row, process_ns)
+                        audio.check_peak_rss(row)
                     except ValueError as error:
                         raise SystemExit(f"{name}: {side} trial {trial + 1}: {error}") from error
                     row["process_ns"] = process_ns

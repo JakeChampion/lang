@@ -101,6 +101,13 @@ def check_timing(row, process_ns):
         raise ValueError(f"invalid frame latencies {latencies} for process duration {process_ns} ns")
 
 
+def check_peak_rss(row):
+    decode = row["decode_peak_rss_kb"]
+    peak = row["peak_rss_kb"]
+    if not 0 < decode <= peak:
+        raise ValueError(f"invalid peak RSS: decode {decode} KiB, whole process {peak} KiB")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", default=os.environ.get("FERN"))
@@ -186,6 +193,7 @@ def main():
                     row = fields(run.stdout)
                     try:
                         check_timing(row, process_ns)
+                        check_peak_rss(row)
                     except ValueError as error:
                         raise SystemExit(f"{name} {side} trial {trial + 1}: {error}") from error
                     if row["samples"] != samples or row["checksum"] != checksum:
