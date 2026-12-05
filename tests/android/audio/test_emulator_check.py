@@ -157,7 +157,7 @@ class PlaybackCleanup(unittest.TestCase):
             self.assertEqual(commands[-1], ("shell", "am", "force-stop", audio.PACKAGE))
 
     def test_interrupted_logcat_preserves_evidence_and_allows_retry(self):
-        logs = iter(["first audio reading", subprocess.CalledProcessError(1, "adb"), "complete"])
+        logs = iter(["first audio reading", subprocess.CalledProcessError(1, "adb", "unfinished reading", "device offline"), "complete"])
         lifecycle = []
 
         def fake_adb(*args, **kwargs):
@@ -177,11 +177,17 @@ class PlaybackCleanup(unittest.TestCase):
             apk.write_bytes(b"apk")
             with self.assertRaises(subprocess.CalledProcessError):
                 audio.main(apk, directory)
+            report = json.loads((directory / "run.json").read_text())
+            self.assertEqual(report["logcat_error"], {"exit_code": 1, "stderr": "device offline"})
+            self.assertEqual((directory / report["partial_logcat"]).read_text(), "unfinished reading")
             self.assertEqual((directory / "logcat.txt").read_text(), "first audio reading")
             self.assertTrue((directory / "device-after.json").is_file())
             self.assertEqual(lifecycle, ["start", "force-stop"])
 
             audio.main(apk, directory)
+            report = json.loads((directory / "run.json").read_text())
+            self.assertNotIn("logcat_error", report)
+            self.assertNotIn("partial_logcat", report)
             self.assertEqual((directory / "logcat.txt").read_text(), "complete")
             self.assertEqual(lifecycle, ["start", "force-stop", "start", "force-stop"])
 
