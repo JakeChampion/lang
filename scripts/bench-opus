@@ -62,13 +62,15 @@ def framed(lines):
 
 
 def verify_decode(encoder, fern_output, reference_output, frames, version):
-    fern_frames = fern_output.splitlines()
-    reference_frames = reference_output.splitlines()
-    if len(fern_frames) != frames or len(reference_frames) != frames:
-        raise SystemExit(f"{encoder} packets: expected {frames} frames, got Fern {len(fern_frames)}, libopus {len(reference_frames)}")
+    fern_count = sum(1 for _ in fern_output)
+    reference_count = sum(1 for _ in reference_output)
+    if fern_count != frames or reference_count != frames:
+        raise SystemExit(f"{encoder} packets: expected {frames} frames, got Fern {fern_count}, libopus {reference_count}")
+    fern_output.seek(0)
+    reference_output.seek(0)
     difference = 0.0
     range_sum = 0
-    for index, (ours, reference) in enumerate(zip(fern_frames, reference_frames), 1):
+    for index, (ours, reference) in enumerate(zip(fern_output, reference_output), 1):
         final_range, theirs = reference.split()
         range_sum += int(final_range)
         ours, theirs = bytes.fromhex(ours), bytes.fromhex(theirs)
@@ -122,8 +124,12 @@ def main():
         for side, packets in [('libopus', c_packets), ('fern', fern_packets)]:
             stream = tmp / f'{side}.packets'
             stream.write_bytes(framed(packets))
-            difference, range_sum = verify_decode(side, run(fern, 'decode', stream, 1, 0, 'dump'),
-                                                  run(c, 'decode', stream, 1, 0, 'verify'), frame_count, version)
+            with tempfile.TemporaryFile(mode='w+t', encoding='ascii') as ours, tempfile.TemporaryFile(mode='w+t', encoding='ascii') as reference:
+                subprocess.run([fern, 'decode', stream, '1', '0', 'dump'], stdout=ours, check=True)
+                subprocess.run([c, 'decode', stream, '1', '0', 'verify'], stdout=reference, check=True)
+                ours.seek(0)
+                reference.seek(0)
+                difference, range_sum = verify_decode(side, ours, reference, frame_count, version)
             verification[side] = {
                 'packet_stream_sha256': sha256_file(stream),
                 'frames': frame_count,
