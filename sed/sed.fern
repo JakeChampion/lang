@@ -2940,26 +2940,33 @@ function rfile_line(p: Prog, r: Run, f0: RFile, name: string): (RFile, u8[], boo
   if (!f.ok || f.eof) {
     return (f, none, false);
   }
-  let k = __memchr_bytes(f.buf, p.delim, f.pos);
-  if (k >= 0) {
-    return (RFile { ...f, pos: k + 1 }, __bytes_range(f.buf, f.pos, k + 1), true);
-  }
-  let h = buf_new(256);
-  buf_push_bytes_range(h, f.buf, f.pos, f.buf.len());
+  let h = 0usize;
   while (true) {
+    let k = __memchr_bytes(f.buf, p.delim, f.pos);
+    if (k >= 0) {
+      let next = RFile { ...f, pos: k + 1 };
+      if (h == 0usize) {
+        return (next, __bytes_range(f.buf, f.pos, k + 1), true);
+      }
+      buf_push_bytes_range(h, f.buf, f.pos, k + 1);
+      f = next;
+      break;
+    }
+    if (f.pos < f.buf.len()) {
+      if (h == 0usize) {
+        h = buf_new(256);
+      }
+      buf_push_bytes_range(h, f.buf, f.pos, f.buf.len());
+    }
     match (f.r.read_chunk_bytes(CHUNK)) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
-          f = RFile { ...f, buf: [], pos: 0, eof: true };
+        f = RFile { ...f, buf: chunk, pos: 0, eof: chunk.len() == 0 };
+        if (f.eof) {
+          if (h == 0usize) {
+            return (f, none, false);
+          }
           break;
         }
-        let end = __memchr_bytes(chunk, p.delim, 0);
-        if (end >= 0) {
-          buf_push_bytes_range(h, chunk, 0, end + 1);
-          f = RFile { ...f, buf: chunk, pos: end + 1 };
-          break;
-        }
-        buf_push_bytes_range(h, chunk, 0, chunk.len());
       },
       Err(e) => {
         fail(r, "read error on " + name + ": " + gnu.io_error_text(e));
