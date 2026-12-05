@@ -220,9 +220,10 @@ Non-finite float input returns `Sample`.
 Each read checks the selected frame range, input extent, output capacity, and sample budget.
 Inspection permits tracks longer than the output budget because each range has its own limit.
 AIFF inspection also checks a chunk budget, sound offsets, and integral 80-bit sample rates.
-Nonzero AIFF sound block sizes and other compression tags remain unsupported.
+For block-aligned sound, the declared frames determine the playable extent.
+AIFF-C also accepts unsigned 8-bit PCM with the four-byte tag `raw `. Its samples decode to integers from −128 through 127.
 
-The 58 independent FFmpeg references cover every channel count from one through eight, byte order, partial sample bytes, and sample depths.
+The 60 independent FFmpeg references cover every channel count from one through eight, byte order, partial sample bytes, and sample depths.
 They include float values outside unity and every G.711 code word.
 Tests compare all integer samples and normalized float bit patterns exactly.
 Repeated frame ranges check suffix preservation and live buffer aliases.
