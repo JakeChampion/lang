@@ -1501,6 +1501,10 @@ function split_lz77(st: Store, maxblocks: i32): i32[] {
 // ZopfliBlockSplit: the byte positions where the blocks start, from a
 // greedy parse.
 function block_split(data: u8[], instart: i32, inend: i32, maxblocks: i32): i32[] {
+  // A byte contributes at most one LZ77 symbol to the split search.
+  if (maxblocks == 1 || inend - instart < 10) {
+    return [];
+  }
   let (_, st) = greedy(new_matcher(false, instart, inend), data, instart, inend);
   let lz = split_lz77(st, maxblocks);
   let points: i32[] = [];
