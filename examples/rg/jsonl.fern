@@ -160,7 +160,7 @@ pub function begin(h: usize, path: string): void {
 
 // A "match" or a "context" message for the line from `start` to `end` of
 // `text`, with its line terminator. `spans` holds the start and the end of
-// each match in the line.
+// each match as byte offsets into `text`.
 pub function line(h: usize, kind: string, path: string, text: string, start: i32, end: i32, ln: Option[i32], spans: i32[]): void {
   let stop = if (end < text.len()) { end + 1 } else { end };
   buf_push(h, "{\"type\":\"");
@@ -184,11 +184,11 @@ pub function line(h: usize, kind: string, path: string, text: string, start: i32
       buf_push(h, ",");
     }
     buf_push(h, "{\"match\":");
-    push_data(h, text, start + spans[k], start + spans[k + 1]);
+    push_data(h, text, spans[k], spans[k + 1]);
     buf_push(h, ",\"start\":");
-    buf_push_decimal(h, spans[k] as u64);
+    buf_push_decimal(h, (spans[k] - start) as u64);
     buf_push(h, ",\"end\":");
-    buf_push_decimal(h, spans[k + 1] as u64);
+    buf_push_decimal(h, (spans[k + 1] - start) as u64);
     buf_push(h, "}");
     k += 2;
   }

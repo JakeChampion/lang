@@ -815,7 +815,7 @@ function json_matches(p: Printer, re: matcher.Matcher, s: Scan, start: i32, end:
     if (start + m.start == s.text.len()) {
       return out;
     }
-    out = out.append(m.start).append(m.end);
+    out = out.append(start + m.start).append(start + m.end);
     at = m.end;
     last = m.end;
   }
@@ -1758,7 +1758,7 @@ function block_matches(ms: i32[], lo: i32, hi: i32): i32[] {
 function push_block(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, hi: i32, ln: i32, found: i32[]): void {
   if (p.json) {
     let end = if (hi > lo && s.text[hi - 1] as i32 == s.term) { hi - 1 } else { hi };
-    jsonl.line(h, "match", name, s.text, lo, end, if (p.line_number) { Some(ln) } else { None }, shifted(found, -lo));
+    jsonl.line(h, "match", name, s.text, lo, end, if (p.line_number) { Some(ln) } else { None }, found);
   } else if (found.len() == 0) {
     // The sink found a block, but its half-open byte range contains no match
     // to color, replace, or report a column for.
