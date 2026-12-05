@@ -514,7 +514,7 @@ function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: 
     },
   };
   let p = ctx.p;
-  if (hay.late != "" && (!p.quiet && counted(p.mode) || p.quiet && p.multiline && re.needs_multiline(p.term as u8))) {
+  if (hay.late != "" && (!p.quiet && counted(p.mode) || p.multiline && re.needs_multiline(p.term as u8))) {
     return Searched { out: None, nanos: 0i64, errors: [name + ": " + hay.prefix + hay.late] };
   }
   let t0 = clock.monotonic_nanos();
