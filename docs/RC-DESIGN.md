@@ -908,8 +908,10 @@ that the lowering read, and each emitter stops the compile when its own table
 gives the shapes a different order (`ircore.require_variant_order`).
 
 A `match` on an enum lowers to a chain of blocks, each of which tests the
-variant of the same box. When the chain has more than four tests, the
-structurizer replaces it with one table (`ssarc.chains_of`,
+variant of the same value. A chain with more than four tests can use a table.
+For a boxed enum, the structurizer keeps the tests when the enum has six or
+fewer variants. This keeps small recursive matches cheap on their common
+first arms (bench/perceus_deriv.fern). Otherwise it emits one table (`ssarc.chains_of`,
 `ssarc.chain_table`). Each block after the head must hold only its test and
 have one predecessor. The plan must do nothing in it and on the edge into it
 (`ssarc.quiet_block`). The members of the enum must have consecutive tags

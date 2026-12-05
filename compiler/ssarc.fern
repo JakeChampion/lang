@@ -9281,7 +9281,7 @@ function chain_from(f: ssasem.Func, p: ssaunits.Plan, carry: ssaunits.Carry, at:
     }
   } else {
     let members = member_order(f, t, structs);
-    if (members.len() == 0) {
+    if (members.len() <= 6) {
       return none;
     }
     first = members[0].index;
