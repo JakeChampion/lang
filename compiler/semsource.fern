@@ -1093,7 +1093,7 @@ function packed_bytes(e: ast.Expr, bytes: u8[], s: State, expected: typeinfo.Typ
 
 function tuple(e: ast.Expr, t: ast.ExprTuple, s: State, expected: typeinfo.Type): Value {
   let ty = destination_type(e, s, expected);
-  if (tuple_arity(ty) != t.elements.len()) {
+  if (!has_tuple_arity(ty, t.elements.len())) {
     ty = checked(e, s);
   }
   let ids: i32[] = [];
@@ -4544,7 +4544,7 @@ function bind_projection(s: State, name: string, id: i32, after: checker.Scope):
 
 function destructure_tuple(d: ast.Destr, whole: i32, s: State, after: checker.Scope): State {
   let ty = s.values[whole];
-  if (d.binds.len() == 0 || tuple_arity(ty) != d.binds.len()) {
+  if (d.binds.len() == 0 || !has_tuple_arity(ty, d.binds.len())) {
     return fail(s, "unsupported destructuring declaration");
   }
   for i in 0..d.binds.len() {
@@ -4587,11 +4587,11 @@ function destructure_record(d: ast.Destr, whole: i32, s: State, after: checker.S
   return s;
 }
 
-function tuple_arity(t: typeinfo.Type): i32 {
+function has_tuple_arity(t: typeinfo.Type, arity: i32): boolean {
   if let typeinfo.TypeTuple(tup) = t {
-    return tup.elements.len();
+    return tup.elements.len() == arity;
   }
-  return -1;
+  return false;
 }
 
 function mismatch(name: string, declared: typeinfo.Type, value: typeinfo.Type): string {
