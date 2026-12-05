@@ -1226,12 +1226,11 @@ function fixed_tree(): (i32[], i32[]) {
 function symbol_size_small(ll: i32[], d: i32[], st: Store, lstart: i32, lend: i32): i64 {
   let result = 0i64;
   for i in lstart..lend {
-    if (st.dists[i] == 0) {
-      result += ll[st.litlens[i]] as i64;
-    } else {
-      let ls = length_symbol(st.litlens[i]);
-      let ds = dist_symbol(st.dists[i]);
-      result += (ll[ls] + d[ds] + length_symbol_extra_bits(ls) + dist_symbol_extra_bits(ds)) as i64;
+    let ls = st.ll_symbol[i];
+    result += ll[ls] as i64;
+    if (ls > 256) {
+      let ds = st.d_symbol[i];
+      result += (d[ds] + length_symbol_extra_bits(ls) + dist_symbol_extra_bits(ds)) as i64;
     }
   }
   return result + ll[256] as i64;
