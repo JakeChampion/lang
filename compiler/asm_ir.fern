@@ -10738,6 +10738,9 @@ function ssa_str_marks(op: string, s: asmcore.EmitState): asmcore.EmitState {
   if (asmcore.ssa_host_fd(op)) {
     return s.need("heap").need("reader").need(op);
   }
+  if (op == "tcp_close") {
+    return s.need("task").need(op);
+  }
   if (op == "tcp_listen" || op == "tcp_accept") {
     return s.need(op);
   }
@@ -13831,10 +13834,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
       s = s.need("heap");
     }
     s = s.need(udp_name);
-  } else if (o.kind_tag == ir.K_TCP_CLOSE) {
-    s = s.write("    call __fn___fern_tcp_close\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("tcp_close");
-    s = s.need("task");
   } else if (o.kind_tag == ir.K_WRITE_SOME) {
     s = s.write("    popq %rsi\n    popq %rdi\n    pushq %rsi\n    pushq %rdi\n");
     s = s.write("    call __fn___fern_writer_write_some\n    addq $16, %rsp\n    pushq %rax\n");
