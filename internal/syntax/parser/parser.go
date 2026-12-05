@@ -5443,7 +5443,7 @@ func (p *parser) maybeDesugarArrayBuild(call *ast.Call) (ast.Expr, error) {
 	}
 	arrTy := ast.ArrayType{Elem: elem}
 	pos := call.P
-	stmts := make([]ast.Stmt, 0, len(lam.Body.Stmts)+2)
+	stmts := make([]ast.Stmt, 0, len(lam.Body.Stmts)+1)
 	stmts = append(stmts, &ast.Var{
 		P: pos, Name: bname, Type: arrTy, WasAnnotated: true,
 		Init: &ast.ArrayLit{P: pos, ElemType: elem},
@@ -5451,9 +5451,7 @@ func (p *parser) maybeDesugarArrayBuild(call *ast.Call) (ast.Expr, error) {
 	for _, s := range lam.Body.Stmts {
 		stmts = append(stmts, rewriteBuilderStmt(s, bname))
 	}
-	stmts = append(stmts, &ast.Return{P: pos, Value: &ast.Ident{P: pos, Name: bname}})
-	iife := &ast.Lambda{P: pos, ReturnType: arrTy, Body: &ast.Block{P: pos, Stmts: stmts}}
-	return &ast.Call{P: pos, Callee: iife}, nil
+	return &ast.BlockExpr{P: pos, Stmts: stmts, Tail: &ast.Ident{P: pos, Name: bname}}, nil
 }
 
 func arrayBuilderElem(t ast.Type) ast.Type {
@@ -5556,7 +5554,7 @@ func (p *parser) maybeDesugarMapBuild(call *ast.Call) (ast.Expr, error) {
 	}
 	mapTy := ast.StructType{Name: "Map", Args: kv}
 	pos := call.P
-	stmts := make([]ast.Stmt, 0, len(lam.Body.Stmts)+2)
+	stmts := make([]ast.Stmt, 0, len(lam.Body.Stmts)+1)
 	stmts = append(stmts, &ast.Var{
 		P: pos, Name: bname, Type: mapTy, WasAnnotated: true,
 		Init: &ast.Call{P: pos, Callee: &ast.Ident{P: pos, Name: "map_new"}, Args: []ast.Expr{&ast.NumberLit{P: pos, Value: 8}}},
@@ -5564,9 +5562,7 @@ func (p *parser) maybeDesugarMapBuild(call *ast.Call) (ast.Expr, error) {
 	for _, s := range lam.Body.Stmts {
 		stmts = append(stmts, rewriteBuilderStmt(s, bname))
 	}
-	stmts = append(stmts, &ast.Return{P: pos, Value: &ast.Ident{P: pos, Name: bname}})
-	iife := &ast.Lambda{P: pos, ReturnType: mapTy, Body: &ast.Block{P: pos, Stmts: stmts}}
-	return &ast.Call{P: pos, Callee: iife}, nil
+	return &ast.BlockExpr{P: pos, Stmts: stmts, Tail: &ast.Ident{P: pos, Name: bname}}, nil
 }
 
 func mapBuilderArgs(t ast.Type) []ast.Type {

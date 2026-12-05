@@ -300,6 +300,7 @@ function main(): i32 {
 	}
 	for name, cmd := range map[string]*exec.Cmd{
 		"interp": runX86_64Bin(cli.runner, cli.bin, "-interp", src, cli.stdlib),
+		"oracle": exec.Command(buildFernCLIBin(t), "-interp", src),
 		"native": runX86_64Bin(cli.runner, cli.x86Binary(t, src)),
 	} {
 		t.Run(name, func(t *testing.T) {

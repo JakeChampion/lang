@@ -3446,15 +3446,14 @@ func TestArrayBuildDesugars(t *testing.T) {
 		t.Fatal(err)
 	}
 	ret := prog.Funcs[0].Body.Stmts[0].(*ast.Return)
-	call, ok := ret.Value.(*ast.Call)
+	block, ok := ret.Value.(*ast.BlockExpr)
 	if !ok {
-		t.Fatalf("Array.build should desugar to an IIFE Call, got %T", ret.Value)
+		t.Fatalf("Array.build should desugar to a block expression, got %T", ret.Value)
 	}
-	lam, ok := call.Callee.(*ast.Lambda)
-	if !ok || len(call.Args) != 0 {
-		t.Fatalf("IIFE callee should be a zero-arg Lambda, got %T with %d args", call.Callee, len(call.Args))
+	if id, ok := block.Tail.(*ast.Ident); !ok || id.Name != "b" {
+		t.Fatalf("expected builder local b as block value, got %v", block.Tail)
 	}
-	stmts := lam.Body.Stmts
+	stmts := block.Stmts
 	v, ok := stmts[0].(*ast.Var)
 	if !ok || v.Name != "b" {
 		t.Fatalf("first stmt should be `let b`, got %T", stmts[0])
@@ -3479,13 +3478,6 @@ func TestArrayBuildDesugars(t *testing.T) {
 	if _, ok := inner.Expr.(*ast.Assign); !ok {
 		t.Errorf("nested b.append should desugar to an Assign, got %T", inner.Expr)
 	}
-	rb, ok := stmts[len(stmts)-1].(*ast.Return)
-	if !ok {
-		t.Fatalf("last stmt should be `return b`, got %T", stmts[len(stmts)-1])
-	}
-	if id, ok := rb.Value.(*ast.Ident); !ok || id.Name != "b" {
-		t.Errorf("should return the builder local `b`, got %v", rb.Value)
-	}
 }
 
 func TestArrayBuildMalformed(t *testing.T) {
@@ -3505,17 +3497,16 @@ func TestMapBuildDesugars(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := prog.Funcs[0].Body.Stmts[0].(*ast.Var)
-	call, ok := v.Init.(*ast.Call)
+	block, ok := v.Init.(*ast.BlockExpr)
 	if !ok {
-		t.Fatalf("Map.build should desugar to an IIFE Call, got %T", v.Init)
+		t.Fatalf("Map.build should desugar to a block expression, got %T", v.Init)
 	}
-	lam, ok := call.Callee.(*ast.Lambda)
-	if !ok || len(call.Args) != 0 {
-		t.Fatalf("IIFE callee should be a zero-arg Lambda, got %T", call.Callee)
+	if id, ok := block.Tail.(*ast.Ident); !ok || id.Name != "b" {
+		t.Fatalf("expected builder local b as block value, got %v", block.Tail)
 	}
-	bv, ok := lam.Body.Stmts[0].(*ast.Var)
+	bv, ok := block.Stmts[0].(*ast.Var)
 	if !ok || bv.Name != "b" {
-		t.Fatalf("first stmt should be `let b`, got %T", lam.Body.Stmts[0])
+		t.Fatalf("first stmt should be `let b`, got %T", block.Stmts[0])
 	}
 	if st, ok := bv.Type.(ast.StructType); !ok || st.Name != "Map" || len(st.Args) != 2 {
 		t.Fatalf("b should be typed Map[K,V], got %v", bv.Type)
@@ -3527,9 +3518,9 @@ func TestMapBuildDesugars(t *testing.T) {
 	if id, ok := mc.Callee.(*ast.Ident); !ok || id.Name != "map_new" {
 		t.Errorf("b should init from map_new, got %v", mc.Callee)
 	}
-	es, ok := lam.Body.Stmts[1].(*ast.ExprStmt)
+	es, ok := block.Stmts[1].(*ast.ExprStmt)
 	if !ok {
-		t.Fatalf("second stmt should be ExprStmt, got %T", lam.Body.Stmts[1])
+		t.Fatalf("second stmt should be ExprStmt, got %T", block.Stmts[1])
 	}
 	if _, ok := es.Expr.(*ast.Assign); !ok {
 		t.Errorf("b.insert should desugar to an Assign, got %T", es.Expr)
