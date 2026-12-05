@@ -95,7 +95,7 @@ pub function crc(input: [u8], from: Reader, to: Reader, max: i32, value: u32): R
     bit = 0;
   }
   if (length < max as i64) {
-    for _ in (length as i32)..max {
+    for _ in length as i32..max {
       value = crc_bit(value, 0u32);
     }
   }

@@ -177,8 +177,10 @@ function placements(input: [u8], reader: bits.Reader, count: i32, section: i32, 
 // The counts are front, side, back, LFE, associated data, and coupling.
 function program_counts(input: [u8], at: bits.Reader): Result[(bits.Reader, i32[]), pcm.AudioError] {
   let (reader, header) = bits.read(input, at, 31)?;
-  let counts = [(header >> 17u32 & 15u32) as i32, (header >> 13u32 & 15u32) as i32, (header >> 9u32 & 15u32) as i32,
-    (header >> 7u32 & 3u32) as i32, (header >> 4u32 & 7u32) as i32, (header & 15u32) as i32];
+  let counts = [
+    (header >> 17u32 & 15u32) as i32, (header >> 13u32 & 15u32) as i32, (header >> 9u32 & 15u32) as i32,
+    (header >> 7u32 & 3u32) as i32, (header >> 4u32 & 7u32) as i32, (header & 15u32) as i32,
+  ];
   for width in [4, 4, 3] {
     let (next, present) = bits.read(input, reader, 1)?;
     reader = if (present != 0u32) { bits.skip(input, next, width)? } else { next };

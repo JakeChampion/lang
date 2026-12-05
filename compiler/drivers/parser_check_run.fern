@@ -2107,8 +2107,10 @@ function check_local_returns(): test.TestOutcome {
 }
 
 function check_indexed_callback_returns(): test.TestOutcome {
-  for fixture in [("((i32) => string)[]", "string"), ("[(i32) => Option[u64]]", "Option[u64]"),
-                  ("((i32) => u16[])[]", "u16[]"), ("i32[]", ""), ("((i32) => i32)[][]", "")] {
+  for fixture in [
+    ("((i32) => string)[]", "string"), ("[(i32) => Option[u64]]", "Option[u64]"),
+    ("((i32) => u16[])[]", "u16[]"), ("i32[]", ""), ("((i32) => i32)[][]", ""),
+  ] {
     let source = "function run(fs: " + fixture.0 + "): i32 { return fs[0](42); }";
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
