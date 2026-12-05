@@ -31,7 +31,7 @@ function reference(v: aac_960_vectors.Vector): Result[void, string] {
     for value in frame.samples {
       let want = f32_from_bits(ref.word(expected, 4 * sample));
       let error = value - want;
-      if (!value.is_finite() || error > 0.000001f32 || error < -0.000001f32) {
+      if (!error.is_finite() || error > 0.000001f32 || error < -0.000001f32) {
         return Err(v.name + " sample " + sample.to_string() + ": actual " + value.to_string() + ", expected " + want.to_string());
       }
       sample += 1;
