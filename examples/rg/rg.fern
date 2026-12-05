@@ -965,34 +965,38 @@ function config(o: flags.Options): Result[ignore.Config, string] {
   });
 }
 
-// The global gitignore and the --ignore-file rules, with their messages.
+function log_ignore_globs(level: i32, matcher: ignore.Matcher): void {
+  if (level >= logs.DEBUG) {
+    let message = matcher.glob_log();
+    if (message != "") {
+      logs.debug(level, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
+    }
+  }
+}
+
+// ripgrep builds the command-line ignore files before the global gitignore.
 function with_files(ctx: Ctx, o: flags.Options, cfg: ignore.Config): ignore.Config {
-  let c = cfg;
+  let explicit: ignore.Matcher[] = [];
+  if (!o.has(flags.NO_IGNORE_FILES)) {
+    for path in o.ignore_files {
+      let l = ignore.explicit_file(path);
+      log_ignore_globs(o.log, l.m);
+      if (l.errors.len() > 0) {
+        note_now(ctx, l.errors.join("\n"));
+      }
+      explicit = explicit.append(l.m);
+    }
+  }
+  let c = ignore.Config { ...cfg, explicit: explicit };
   if (cfg.global) {
     let g = ignore.global(cfg.ci);
+    log_ignore_globs(o.log, g.m);
+    if (g.errors.len() > 0) {
+      logs.debug(o.log, "ignore::dir", logs.source("ignore-0.4.22", "dir.rs"), 621, g.errors.join("\n"));
+    }
     c = ignore.Config { ...c, global_rules: g.m };
-    for e in g.errors {
-      note_now(ctx, e);
-    }
   }
-  if (o.has(flags.NO_IGNORE_FILES)) {
-    return c;
-  }
-  let explicit: ignore.Matcher[] = [];
-  for path in o.ignore_files {
-    let l = ignore.explicit_file(path, cfg.ci);
-    if (o.log >= logs.DEBUG) {
-      let message = l.m.glob_log();
-      if (message != "") {
-        logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
-      }
-    }
-    if (l.errors.len() > 0) {
-      note_now(ctx, l.errors.join("\n"));
-    }
-    explicit = explicit.append(l.m);
-  }
-  return ignore.Config { ...c, explicit: explicit };
+  return c;
 }
 
 function note_now(ctx: Ctx, text: string): void {
