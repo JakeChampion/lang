@@ -157,7 +157,12 @@ pub function part(s: string, from: i32, to: i32): string {
 
 // The text of the bytes of `b` from `from` to `to`.
 pub function part_bytes(b: u8[], from: i32, to: i32): string {
-  return unsafe { string_from_bytes_unchecked(array.slice(b, from, to)) };
+  let start = from.max(0);
+  let end = to.min(b.len());
+  if (start >= end) {
+    return "";
+  }
+  return unsafe { string_from_bytes_range_unchecked(b, start, end) };
 }
 
 pub function header(kind: string, size: i32): u8[] {
