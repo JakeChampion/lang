@@ -12447,6 +12447,7 @@ pub function runtime_helper_name(op: string): string {
     "read_chunk" => "reader_read_chunk",
     "write_bytes" => "writer_write_bytes",
     "write_bytes_u8" => "writer_write_bytes_u8",
+    "write_some" => "writer_write_some",
     "write_some_bytes" => "writer_write_some_bytes",
     "write_some_bytes_u8" => "writer_write_some_bytes_u8",
     "read_chunk_bytes" => "reader_read_chunk_bytes",
