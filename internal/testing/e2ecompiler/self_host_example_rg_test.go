@@ -115,6 +115,7 @@ func rgFixtures(t *testing.T, dir string) {
 		"z/raw.br":    "foo in no brotli stream\n",
 		"rgconfig":    "\u2002# A comment\n\u3000\n  --colors=match:fg:green  \n\u00a0-n\u2003\n--color=always\n",
 		"badconfig":   "--bogus\n",
+		"cfg\xff":     "-e\nf'oo\n",
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "z"), 0o755); err != nil {
 		t.Fatal(err)
@@ -555,6 +556,7 @@ func rgLateCases() []rgCase {
 		rgCase{args: rgArgs("--pre a.txt foo a.txt"), env: []string{"PATH=DIR:DIR/z"}},
 		rgCase{args: rgArgs("--pre no-format foo a.txt"), env: []string{"PATH=DIR/z"}},
 		config("foo a.txt", "rgconfig"),
+		config("--debug -j1 a.txt", "cfg\xff"),
 		rgCase{args: rgArgs("--debug -j1 --color=always --hyperlink-format=file:{wslprefix}{path} -H foo a.txt"), env: []string{"WSL_DISTRO_NAME=Fern"}},
 		rgCase{args: rgArgs("--debug -j1 --color=always --hyperlink-format=file:{wslprefix}{path} -H foo a.txt"), env: []string{"WSL_DISTRO_NAME=Fern\xff"}},
 		rgCase{args: rgArgs("--files --sort path tree"), env: []string{"HOME=DIR/.global-ignore-home"}},
@@ -620,7 +622,7 @@ func rgLogCases() []rgCase {
 		"--trace -P foo a.txt", "--trace -U -P foo a.txt", "--trace --no-mmap foo a.txt", "--trace -j1 foo a.txt w.txt",
 		"--trace foo bin.dat", "--trace -a foo bin.dat", "--debug -c foo bin.dat", "--trace --passthru foo a.txt",
 		"--trace --null-data foo a.txt", "--trace --crlf foo crlf.txt", "--debug --no-config foo a.txt",
-		"--debug --hostname-bin /etc/passwd foo a.txt", "--debug -j2 --hostname-bin /bin/false --type-list", "--debug -j2 --generate man -t unknown",
+		"--debug --hostname-bin no'such-program foo a.txt", "--debug --hostname-bin /etc/passwd foo a.txt", "--debug -j2 --hostname-bin /bin/false --type-list", "--debug -j2 --generate man -t unknown",
 		"--debug -m0 --hostname-bin /bin/false foo a.txt", "--debug --hyperlink-format vscode foo a.txt", "--debug --hostname-bin /bin/false foo a.txt", "--debug -g *.txt foo a.txt",
 		"--debug --trace foo a.txt", "--trace --debug foo a.txt", "--debug --files a.txt", "--debug --engine auto (?<=f)oo a.txt",
 		"--trace -", "--debug -j1 foo tree", "--debug -j1 -g *.txt -g !never foo tree", "--trace -j1 -g !*.txt foo tree", "--trace -j1 foo tree", "--debug -j1 --hidden foo tree", "--debug -j1 -uu foo tree",

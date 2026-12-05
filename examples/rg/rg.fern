@@ -174,7 +174,7 @@ function resolve_host(o: flags.Options): string {
   }
   let module = "rg::flags::hiargs";
   let file = "crates/core/flags/hiargs.rs";
-  let named = logs.quoted(bin);
+  let named = logs.quoted(bin, true);
   let result = match (process.run(bin, [], "")) {
     Ok(r) => r,
     Err(e) => {
@@ -1741,7 +1741,7 @@ function config_args(messages: boolean, log: i32): string[] {
     }
   }
   if (log >= logs.DEBUG) {
-    logs.debug(log, "rg::flags::config", "crates/core/flags/config.rs", 41, path + ": arguments loaded from config file: " + logs.quoted_list(out));
+    logs.debug(log, "rg::flags::config", "crates/core/flags/config.rs", 41, display_text(path) + ": arguments loaded from config file: " + logs.quoted_list(out, true));
   }
   return out;
 }

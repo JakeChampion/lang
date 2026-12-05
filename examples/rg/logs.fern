@@ -110,10 +110,10 @@ pub function chars(s: string): i32 {
 }
 
 // A list of strings, as Rust writes a Vec of strings with {:?}.
-pub function quoted_list(items: string[]): string {
+pub function quoted_list(items: string[], escape_single: boolean = false): string {
   let parts: string[] = [];
   for s in items {
-    parts = parts.append(quoted(s));
+    parts = parts.append(quoted(s, escape_single));
   }
   return "[" + parts.join(", ") + "]";
 }
