@@ -1203,6 +1203,7 @@ func TestSelfHostExampleGitRemergeFilter(t *testing.T) {
 			compare("*.txt text filter=accent working-tree-encoding=8859_2\n")
 			g.git("config", "filter.accent.smudge", "tr 'b' '\\233'")
 			compare("*.txt text filter=accent working-tree-encoding=CP865\n")
+			compare("*.txt text filter=accent working-tree-encoding=CP775\n")
 			g.git("config", "filter.accent.smudge", "tr 'b' '\\200'")
 			compare("*.txt text filter=accent working-tree-encoding=CP1252\n")
 			compare("*.txt text filter=accent working-tree-encoding=WINDOWS-874\n")

@@ -772,6 +772,11 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
   let mode = "";
   if (hash == "") {
     let named = rev.parse(r, s, name);
+    if (named.died != "") {
+      out = out.flush().unwrap_or(out);
+      print_errors(named.errors);
+      exit(fatal(named.died));
+    }
     errors = named.errors;
     if (named.ambiguous_oid) {
       failure = " ambiguous";

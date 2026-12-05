@@ -603,6 +603,11 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"cat-file", "-e", "HEAD"}},
 				{"", []string{"cat-file", "-e", zero}},
 				{":a.txt\n:0:a.txt\nHEAD:a.txt\n:1:a.txt\n" + blob + "\n", []string{"cat-file", "--batch-check=%(objectmode)|%(objectname)"}},
+				{"HEAD:\nHEAD:/\nHEAD:d/\nHEAD:d//\nHEAD:d//e\nHEAD:a.txt/\nHEAD:./d/../a.txt/.\n", []string{"cat-file", "--batch-check=%(objectmode)|%(objectname)"}},
+				{"", []string{"cat-file", "-t", "HEAD:/d"}},
+				{"", []string{"cat-file", "-t", "HEAD:d//e"}},
+				{"", []string{"cat-file", "-t", "HEAD:./a.txt/"}},
+				{"info HEAD\ninfo HEAD:../outside\ninfo HEAD\nflush\n", []string{"cat-file", "--batch-command", "--buffer"}},
 				{"HEAD:a.txt  \tinput label\nmissing trailing\n", []string{"cat-file", "--batch-check=%(objectmode)|%(objectname)|%(rest)"}},
 				{"HEAD\n", []string{"cat-file", "--batch-ch=%(objectname)", "--no-b"}},
 				{"info HEAD\nflush\n", []string{"cat-file", "--batch-co", "--bu"}},
@@ -1012,6 +1017,7 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					data[i] = byte(i)
 				}
 				for _, encoding := range []string{
+					"CP770", "CP771", "CP772", "CP773", "CP774", "CP775", "IBM775", "CSPC775BALTIC",
 					"850", "CP850", "IBM850", "CSPC850MULTILINGUAL",
 					"852", "CP852", "IBM852", "CSPCP852", "OSF10020354",
 					"855", "CP855", "IBM855", "CSIBM855", "OSF10020357",
