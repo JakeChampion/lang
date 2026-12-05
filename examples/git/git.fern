@@ -6003,11 +6003,16 @@ function kept(a: PackArgs, stem: string): Result[string, string] {
     return Ok("pack");
   }
   let keep_name = if (a.file.len() > 0) { objects.part(a.file, 0, a.file.len() - 4) + "keep" } else { stem + ".keep" };
-  if let Ok(_) = stat(keep_name) {
-    return Ok("pack");
-  }
+  let writer = match (open_exclusive(keep_name)) {
+    Ok(w) => w,
+    Err(AlreadyExists(_)) => { return Ok("pack"); },
+    Err(e) => { return Err("cannot write keep file '" + keep_name + "': " + why(e)); },
+  };
   let text = if (a.keep.len() > 0) { a.keep + "\n" } else { "" };
-  if let Err(e) = write_file(keep_name, text) {
+  let wrote = writer.write(text);
+  let closed = writer.close();
+  let result = match (wrote) { Ok(_) => closed, Err(e) => Err(e) };
+  if let Err(e) = result {
     return Err("cannot write keep file '" + keep_name + "': " + why(e));
   }
   return Ok("keep");
