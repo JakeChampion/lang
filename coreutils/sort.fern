@@ -272,8 +272,8 @@ function die_file(msg: string, file: string, e: IoError): void {
   die(msg + ": " + gnu.quotef(file) + ": " + gnu.io_error_text(e));
 }
 
-function bad_field(spec: string, msgid: string): void {
-  die(msgid + ": invalid field specification " + gnu.quote(spec));
+function bad_field(spec: string, msgid: string): string {
+  return msgid + ": invalid field specification " + gnu.quote(spec);
 }
 
 function parse_count(s: string, from: i32): (i32, i32, boolean) {
@@ -302,12 +302,12 @@ function parse_count(s: string, from: i32): (i32, i32, boolean) {
   return (v, i, true);
 }
 
-function parse_field_count(spec: string, from: i32, msgid: string): (i32, i32) {
+function parse_field_count(spec: string, from: i32, msgid: string): Result[(i32, i32), string] {
   let r: (i32, i32, boolean) = parse_count(spec, from);
   if (!r.2) {
-    die(msgid + ": invalid count at start of " + gnu.quote(slice_unchecked(spec, from, spec.len()) + ""));
+    return Err(msgid + ": invalid count at start of " + gnu.quote(slice_unchecked(spec, from, spec.len()) + ""));
   }
-  return (r.0, r.1);
+  return Ok((r.0, r.1));
 }
 
 function bl_start(): i32 {
@@ -364,18 +364,18 @@ function set_ordering(s: string, from: i32, k: Key, blanktype: i32): (Key, i32) 
   return (key, i);
 }
 
-function parse_key(spec: string): Key {
+function parse_key(spec: string): Result[Key, string] {
   let k = key_new();
-  let r: (i32, i32) = parse_field_count(spec, 0, "invalid number at field start");
+  let r: (i32, i32) = parse_field_count(spec, 0, "invalid number at field start")?;
   if (r.0 == 0) {
-    bad_field(spec, "field number is zero");
+    return Err(bad_field(spec, "field number is zero"));
   }
   k = Key { ...k, sword: r.0 - 1 };
   let i = r.1;
   if (i < spec.len() && spec[i] as i32 == 46) {
-    let c: (i32, i32) = parse_field_count(spec, i + 1, "invalid number after '.'");
+    let c: (i32, i32) = parse_field_count(spec, i + 1, "invalid number after '.'")?;
     if (c.0 == 0) {
-      bad_field(spec, "character offset is zero");
+      return Err(bad_field(spec, "character offset is zero"));
     }
     k = Key { ...k, schar: c.0 - 1 };
     i = c.1;
@@ -387,14 +387,14 @@ function parse_key(spec: string): Key {
   k = so.0;
   i = so.1;
   if (i < spec.len() && spec[i] as i32 == 44) {
-    let e: (i32, i32) = parse_field_count(spec, i + 1, "invalid number after ','");
+    let e: (i32, i32) = parse_field_count(spec, i + 1, "invalid number after ','")?;
     if (e.0 == 0) {
-      bad_field(spec, "field number is zero");
+      return Err(bad_field(spec, "field number is zero"));
     }
     k = Key { ...k, eword: e.0 - 1 };
     i = e.1;
     if (i < spec.len() && spec[i] as i32 == 46) {
-      let ec: (i32, i32) = parse_field_count(spec, i + 1, "invalid number after '.'");
+      let ec: (i32, i32) = parse_field_count(spec, i + 1, "invalid number after '.'")?;
       k = Key { ...k, echar: ec.0 };
       i = ec.1;
     } else {
@@ -405,9 +405,9 @@ function parse_key(spec: string): Key {
     i = eo.1;
   }
   if (i != spec.len()) {
-    bad_field(spec, "stray character in field spec");
+    return Err(bad_field(spec, "stray character in field spec"));
   }
-  return k;
+  return Ok(k);
 }
 
 function begfield(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i32 {
@@ -2215,9 +2215,16 @@ pub function main(): i32 {
     match (r.0) {
       Some(m) => {
         if (m.id == gnu.operand_id()) {
-          let taken: (Args, gnu.Getopt) = operand(a, g, m.value, obsolete_usage, posixly);
-          a = taken.0;
-          g = taken.1;
+          match (operand(a, g, m.value, obsolete_usage, posixly)) {
+            Ok(taken) => {
+              a = taken.0;
+              g = taken.1;
+            },
+            Err(msg) => {
+              gnu.error(msg);
+              return sort_failure();
+            }
+          }
         } else if (m.id == o_compress()) {
           if let Some(previous) = compress_program {
             if (previous != m.value) {
@@ -2281,11 +2288,11 @@ pub function main(): i32 {
   return run(a);
 }
 
-function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean, posixly: boolean): (Args, gnu.Getopt) {
+function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean, posixly: boolean): Result[(Args, gnu.Getopt), string] {
   let a = a0;
   let g = g0;
   if (tok.len() == 0 || tok[0] as i32 != 43) {
-    return (Args { ...a, files: a.files.append(tok) }, g);
+    return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   let next = "";
   let minus_pos = false;
@@ -2299,19 +2306,19 @@ function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean,
     None => {}
   }
   if (!obsolete_usage && !(minus_pos && !posixly)) {
-    return (Args { ...a, files: a.files.append(tok) }, g);
+    return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   let k = key_new();
   let r: (i32, i32, boolean) = parse_count(tok, 1);
   if (!r.2) {
-    return (Args { ...a, files: a.files.append(tok) }, g);
+    return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   k = Key { ...k, sword: r.0 };
   let i = r.1;
   if (i < tok.len() && tok[i] as i32 == 46) {
     let c: (i32, i32, boolean) = parse_count(tok, i + 1);
     if (!c.2) {
-      return (Args { ...a, files: a.files.append(tok) }, g);
+      return Ok((Args { ...a, files: a.files.append(tok) }, g));
     }
     k = Key { ...k, schar: c.0 };
     i = c.1;
@@ -2321,16 +2328,16 @@ function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean,
   }
   let so: (Key, i32) = set_ordering(tok, i, k, bl_start());
   if (so.1 != tok.len()) {
-    return (Args { ...a, files: a.files.append(tok) }, g);
+    return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   k = so.0;
   if (minus_pos) {
     g = g.advance();
-    let e: (i32, i32) = parse_field_count(next, 1, "invalid number after '-'");
+    let e: (i32, i32) = parse_field_count(next, 1, "invalid number after '-'")?;
     k = Key { ...k, eword: e.0 };
     let j = e.1;
     if (j < next.len() && next[j] as i32 == 46) {
-      let ec: (i32, i32) = parse_field_count(next, j + 1, "invalid number after '.'");
+      let ec: (i32, i32) = parse_field_count(next, j + 1, "invalid number after '.'")?;
       k = Key { ...k, echar: ec.0 };
       j = ec.1;
     }
@@ -2339,12 +2346,12 @@ function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean,
     }
     let eo: (Key, i32) = set_ordering(next, j, k, bl_end());
     if (eo.1 != next.len()) {
-      bad_field(next, "stray character in field spec");
+      return Err(bad_field(next, "stray character in field spec"));
     }
     k = eo.0;
   }
   k = Key { ...k, obsolete: true };
-  return (Args { ...a, keys: a.keys.append(k) }, g);
+  return Ok((Args { ...a, keys: a.keys.append(k) }, g));
 }
 
 function option(a0: Args, m: gnu.OptMatch, mode: i32): Result[Args, string] {
@@ -2386,7 +2393,8 @@ function option(a0: Args, m: gnu.OptMatch, mode: i32): Result[Args, string] {
     return Ok(global_letter(a, sort_letter(mode), bl_both()));
   }
   if (m.id == o_key()) {
-    return Ok(Args { ...a, keys: a.keys.append(parse_key(m.value)) });
+    let key = parse_key(m.value)?;
+    return Ok(Args { ...a, keys: a.keys.append(key) });
   }
   if (m.id == o_check()) {
     return check_mode(a, mode);
