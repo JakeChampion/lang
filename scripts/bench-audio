@@ -98,6 +98,12 @@ def check_timing(row, process_ns):
         raise ValueError(f"invalid frame latencies {latencies} for process duration {process_ns} ns")
 
 
+def check_allocation_counters(row):
+    for key in ("allocs", "fresh_bytes"):
+        if row.get(key, -1) < 0:
+            raise ValueError(f"missing or negative {key}")
+
+
 def check_peak_rss(row):
     decode = row["decode_peak_rss_kb"]
     peak = row["peak_rss_kb"]
@@ -191,6 +197,8 @@ def main():
                     try:
                         check_timing(row, process_ns)
                         check_peak_rss(row)
+                        if side == "fern":
+                            check_allocation_counters(row)
                     except ValueError as error:
                         raise SystemExit(f"{name} {side} trial {trial + 1}: {error}") from error
                     if row["samples"] != samples or row["checksum"] != checksum:
@@ -208,8 +216,8 @@ def main():
                 "checksum": checksum,
                 "median_ns_per_sample": {side: value / samples for side, value in median.items()},
                 "fern_over_c": median["fern"] / median["c"],
-                "fern_allocs_per_frame": rows["fern"][0]["allocs"] / qoa_frames,
-                "fern_fresh_bytes_per_frame": rows["fern"][0]["fresh_bytes"] / qoa_frames,
+                "fern_allocs_per_frame": statistics.median(row["allocs"] for row in rows["fern"]) / qoa_frames,
+                "fern_fresh_bytes_per_frame": statistics.median(row["fresh_bytes"] for row in rows["fern"]) / qoa_frames,
                 "frame_latency_ns": {side: {**{key: statistics.median(row[f"frame_{key}_ns"] for row in side_rows)
                                                 for key in ("p50", "p90", "p99")},
                                              "max": max(row["frame_max_ns"] for row in side_rows)}
