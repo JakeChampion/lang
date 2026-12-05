@@ -2939,12 +2939,30 @@ function (s: Scope) is_bound(name: string): boolean {
   return s.binding_index(name) >= 0;
 }
 
+function assoc_receiver_matches(sig: FuncSig, owner: string): boolean {
+  return sig.receiver.len() > 0 && receiver_namespace(util.base_type_name(sig.receiver)) == owner;
+}
+
 pub function (s: Scope) lookup_assoc_sig(tyname: string, field: string): Option[FuncSig] {
   let owner = receiver_namespace(tyname);
-  for sig in s.sigs.sigs {
-    if (sig.name == field && sig.receiver.len() > 0 && receiver_namespace(util.base_type_name(sig.receiver)) == owner) {
-      return Some(sig);
+  // For small modules hashing the field costs more than scanning the table.
+  if (s.sigs.sigs.len() <= 8) {
+    for sig in s.sigs.sigs {
+      if (sig.name == field && assoc_receiver_matches(sig, owner)) {
+        return Some(sig);
+      }
     }
+    return None;
+  }
+  let i = s.sigs.index.chain(field);
+  while (i >= 0) {
+    if (s.sigs.index.names[i] == field) {
+      let sig = s.sigs.sigs[i];
+      if (assoc_receiver_matches(sig, owner)) {
+        return Some(sig);
+      }
+    }
+    i = s.sigs.index.next[i];
   }
   return None;
 }
