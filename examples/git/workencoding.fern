@@ -136,6 +136,7 @@ function table_page(name: string): string {
     "866" | "cp866" | "csibm866" | "ibm866" => "ibm866",
     "866nav" | "cp866nav" | "ibm866nav" => "ibm866nav",
     "cskoi8r" | "koi8-r" | "koi8r" => "koi8-r",
+    "koi8-ru" => "koi8-ru",
     "koi8-u" | "koi8u" => "koi8-u",
     "874" | "cp874" | "ibm874" | "windows-874" => "windows-874",
     "tis-620" | "tis620" | "tis620-0" | "tis620.2529-1" | "tis620.2533-0" | "iso-ir-166" => "tis-620",
@@ -255,6 +256,7 @@ function high_bytes(page: string): i32[] {
   // Their C1 bytes represent control characters directly.
   let key = match (page) {
     "ibm866nav" => "ibm866",
+    "koi8-ru" => "koi8-u",
     "mac-uk" | "cp10007" => "x-mac-cyrillic",
     "iso-8859-9" => "windows-1254",
     "iso-8859-11" | "tis-620" => "windows-874",
@@ -277,6 +279,11 @@ function high_bytes(page: string): i32[] {
     if (page == "cp10007") {
       table = table.with(0xa2 - 128, 0x00a2);
     }
+  } else if (page == "koi8-ru") {
+    // The web KOI8-U index has the RU letters at AE and BE. Add its punctuation.
+    table = table.with(0x93 - 128, 0x201c).with(0x96 - 128, 0x201d).with(0x97 - 128, 0x2014);
+    table = table.with(0x98 - 128, 0x2116).with(0x99 - 128, 0x2122).with(0x9b - 128, 0x00bb);
+    table = table.with(0x9c - 128, 0x00ae).with(0x9d - 128, 0x00ab).with(0x9f - 128, 0x00a4);
   } else if (page == "koi8-u") {
     // iconv keeps these two box-drawing characters in KOI8-U.
     table = table.with(0xae - 128, 0x255d).with(0xbe - 128, 0x256c);
