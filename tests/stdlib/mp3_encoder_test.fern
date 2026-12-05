@@ -175,7 +175,7 @@ function round_trip(): test.TestOutcome {
     }
     for ch in 0..channels {
       let value = snr(input, decoded.samples, channels, ch, 0);
-      if (value < config[3] as f64) {
+      if (value.is_nan() || value < config[3] as f64) {
         return test.fail(rate.to_string() + " Hz, " + channels.to_string() + " channels, " + bitrate.to_string() + " kbit/s: SNR " + value.to_string() + " dB");
       }
     }
@@ -279,7 +279,7 @@ function midside(): test.TestOutcome {
   for ch in 0..2 {
     let ms = snr(equal, da.samples, 2, ch, 0);
     let lr = snr(independent, db.samples, 2, 0, 0);
-    if (ms < lr + 6.0) {
+    if (ms.is_nan() || !lr.is_finite() || ms < lr + 6.0) {
       return test.fail("channel " + ch.to_string() + ": mid-side SNR " + ms.to_string() + " dB, left and right " + lr.to_string() + " dB");
     }
   }
@@ -398,13 +398,13 @@ function reservoir(): test.TestOutcome {
       return test.fail("decoded length");
     }
     for i in 0..(quiet - 1200) * channels {
-      if (decoded.samples[i].abs() > 0.0001f32) {
+      if (!decoded.samples[i].is_finite() || decoded.samples[i].abs() > 0.0001f32) {
         return test.fail("silence decodes to a sample of " + decoded.samples[i].to_string());
       }
     }
     for ch in 0..channels {
       let value = snr(loud, decoded.samples[quiet * channels:], channels, ch, 0);
-      if (value < 30.0) {
+      if (value.is_nan() || value < 30.0) {
         return test.fail(channels.to_string() + " channels: SNR " + value.to_string() + " dB");
       }
     }
