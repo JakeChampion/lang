@@ -69,7 +69,7 @@ func rgFixtures(t *testing.T, dir string) {
 		"nul.dat":     "one\x00two foo\x00three\x00",
 		"long.md":     "ééééé foo ééé\nab foo cd foo ef foo gh\n  gamma foo foo\n",
 		"pats.txt":    "foo\r\n\nbe+ta\n",
-		"bad.pat":     "fo\xffo\n",
+		"bad.pat":     "valid\r\nfo\xff é\\\t\x00\x1b\x7fo\r",
 		"none.pat":    "",
 		"latin.txt":   "caf\xe9 foo \x80\n",
 		"u16le.txt":   "\xff\xfec\x00a\x00f\x00\xe9\x00 \x00f\x00o\x00o\x00\n\x00b\x00a\x00r\x00\n\x00",
