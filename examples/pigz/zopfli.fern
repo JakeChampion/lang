@@ -242,7 +242,7 @@ function identity(n: i32): i32[] {
 }
 
 function new_hash(): Hash {
-  return Hash { head: minus_one(65536), prev: identity(WINDOW_SIZE), hashval: minus_one(WINDOW_SIZE), val: 0, head2: minus_one(65536), prev2: identity(WINDOW_SIZE), hashval2: minus_one(WINDOW_SIZE), val2: 0, same: __alloc_i32(WINDOW_SIZE) };
+  return Hash { head: minus_one(HASH_MASK + 1), prev: identity(WINDOW_SIZE), hashval: minus_one(WINDOW_SIZE), val: 0, head2: minus_one(HASH_MASK + 1), prev2: identity(WINDOW_SIZE), hashval2: minus_one(WINDOW_SIZE), val2: 0, same: __alloc_i32(WINDOW_SIZE) };
 }
 
 function update_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
