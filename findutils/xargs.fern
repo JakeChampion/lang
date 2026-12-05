@@ -577,6 +577,10 @@ function next_item(o: Opts, own inp: Input, cap: i64): (Item, Input) {
   while (pos < inp.buf.len()) {
     let byte = inp.buf[pos];
     if (byte <= 32u8 || byte == 34u8 || byte == 39u8 || byte == 92u8) {
+      if (!quoted && o.has_replace && is_space(byte as i32)) {
+        pos += 1;
+        continue;
+      }
       if (!quoted || byte == inp.buf[start] || byte == 0u8 || byte == 10u8) {
         break;
       }
@@ -589,7 +593,8 @@ function next_item(o: Opts, own inp: Input, cap: i64): (Item, Input) {
     if (end == 10 || !o.has_replace && is_space(end)) {
       let text = unsafe { string_from_bytes_range_unchecked(inp.buf, from, pos) };
       let marker = o.has_eof && text == o.eof;
-      return (Item { text: text, has: !marker, line_end: end == 10, end: marker, error: "" }, Input { ...inp, pos: stop + 1, continued: end != 10 });
+      let line_end = end == 10 && (!o.has_replace || !is_space(inp.buf[stop - 1] as i32));
+      return (Item { text: text, has: !marker, line_end: line_end, end: marker, error: "" }, Input { ...inp, pos: stop + 1, continued: end != 10 });
     }
   }
   return text_item(inp, o, cap);
