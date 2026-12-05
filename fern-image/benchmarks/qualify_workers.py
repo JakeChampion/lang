@@ -30,13 +30,14 @@ class WorkerFailure(RuntimeError):
 
 
 class Docker:
-    def __init__(self):
+    def __init__(self, cli):
+        self.cli = cli
         self.env = os.environ.copy()
         for key in ["DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_TLS", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"]:
             self.env.pop(key, None)
 
     def call(self, *args, check=True, timeout=20):
-        return subprocess.run(["docker", "--host=unix:///var/run/docker.sock", *args],
+        return subprocess.run([self.cli, "--host=unix:///var/run/docker.sock", *args],
                               env=self.env, capture_output=True, text=True, check=check, timeout=timeout)
 
     def inspect(self, container):
@@ -158,14 +159,17 @@ def main():
         raise SystemExit("usage: qualify_workers.py BINARY COMPILER OUTPUT.json")
     binary, compiler, output = (Path(arg).resolve() for arg in sys.argv[1:])
     root = Path(__file__).resolve().parents[1]
-    paths = {"binary": binary, "compiler": compiler, "collector": Path(__file__)}
+    cli = shutil.which("docker")
+    if cli is None:
+        raise SystemExit("docker CLI is unavailable")
+    paths = {"binary": binary, "compiler": compiler, "collector": Path(__file__), "docker_cli": Path(cli).absolute()}
     for directory in [root / "packages", root.parent / "internal/stdlib"]:
         for path in sorted(directory.rglob("*")):
             if path.is_file():
                 paths[str(path.relative_to(root.parent))] = path
     paths["fern-image/benchmarks/worker_probe.fern"] = root / "benchmarks/worker_probe.fern"
     hashes = {name: digest(path) for name, path in paths.items()}
-    docker = Docker()
+    docker = Docker(paths["docker_cli"])
     info = json.loads(docker.call("info", "--format", "{{json .}}").stdout)
     daemon = {key: info[key] for key in ["ServerVersion", "CgroupDriver", "CgroupVersion", "KernelVersion", "Architecture",
                                        "MemoryLimit", "SwapLimit", "CpuCfsQuota", "PidsLimit"]}
@@ -178,7 +182,7 @@ def main():
         "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip(),
         "compiler_version": subprocess.check_output([str(compiler), "-version"], text=True).strip(),
         "host": platform.platform(), "daemon": daemon, "image_id": None, "dockerfile": DOCKERFILE,
-        "docker_cli_sha256": digest(Path(shutil.which("docker"))), "sha256": hashes,
+        "docker_cli_sha256": hashes["docker_cli"], "sha256": hashes,
         "flags": "-target x86-64-linux with FERN_LEAKCHECK=1, no quarantine",
         "concurrency": 1, "samples": samples, "status": "failed",
         "limitations": "This record tests a disposable native worker fixture and a local Docker controller. It does not implement a production worker pool. A 64 MiB cgroup memory.max is a kernel control, not an exact RSS or allocator bound. Kernel memory.peak observations differ from RSS. CPU quota limits bandwidth, not elapsed time. The external controller polls after a ready observation and kills a timed worker. It does not promise an exact deadline. Forced kills do not run Fern destructors or a leak census. Later valid workers prove fresh-process recovery, not recovery inside the killed process. Collector, Docker daemon, simultaneous workers, and aggregate service memory remain outside each worker limit. The record does not qualify malicious inputs, production safety, codec compatibility, or performance parity. An incomplete record is not a passing qualification. Later state observations are diagnostic only.",

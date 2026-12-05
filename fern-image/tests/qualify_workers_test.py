@@ -146,6 +146,30 @@ class WorkerEvidenceTests(unittest.TestCase):
             qualification.run_worker(docker, "image", "valid", 0)
         self.assertIn("release every allocation", str(caught.exception))
 
+    def test_main_rejects_changed_docker_cli(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "worker"
+            cli = Path(directory) / "docker"
+            output = Path(directory) / "record.json"
+            binary.write_bytes(b"worker")
+            cli.write_bytes(b"original docker")
+
+            def run(docker, tag, mode, repeat):
+                cli.write_bytes(b"replacement docker")
+                return {"mode": mode, "status": "passed"}
+
+            with mock.patch.object(qualification, "Docker", return_value=FakeDocker()), \
+                 mock.patch.object(qualification, "run_worker", side_effect=run), \
+                 mock.patch.object(qualification.subprocess, "check_output", return_value="fixture"), \
+                 mock.patch.object(qualification.shutil, "which", return_value=str(cli)), \
+                 mock.patch.object(qualification.sys, "argv", ["qualify", str(binary), str(binary), str(output)]):
+                with self.assertRaisesRegex(RuntimeError, "sources or tools changed"):
+                    qualification.main()
+            record = json.loads(output.read_text())
+            self.assertEqual(record["status"], "failed")
+            self.assertFalse(record["sources_unchanged"])
+            self.assertEqual(len(record["samples"]), 27)
+
     def test_main_preserves_failed_sample_and_completed_prefix(self):
         docker = FakeDocker()
         sample = {"mode": "oom", "repeat": 0, "removed": True,
