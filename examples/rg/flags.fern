@@ -805,7 +805,7 @@ function long_flag(o: Options, args: string[], at: i32): Result[Step, string] {
 // The switch `--name`, which cannot take a value.
 function long_switch(o: Options, arg: string, name: string, flag: string, eq: i32, at: i32): Result[Step, string] {
   if (!known(name)) {
-    return Err(unknown_long(name));
+    return Err(unknown_long(utf8.from_bytes_lossy(name.bytes())));
   }
   if (eq >= 0) {
     return Err(unexpected_value(flag, arg, eq));
