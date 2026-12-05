@@ -29,6 +29,13 @@ function sampled(values: [i32], input: f64): Result[f64, EvalError] {
     return Ok(values[values.len() - 1] as f64 / 65535.0);
   }
   if (values.len() == 2) {
+    // Interpolate from the zero endpoint to avoid cancellation near that end.
+    if (values[0] == 0) {
+      return Ok((values[1] as f64 / 65535.0) * input);
+    }
+    if (values[1] == 0) {
+      return Ok((values[0] as f64 / 65535.0) * (1.0 - input));
+    }
     return Ok((values[0] as f64 + (values[1] - values[0]) as f64 * input) / 65535.0);
   }
   let steps = (values.len() - 1) as f64;
