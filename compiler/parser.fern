@@ -13397,7 +13397,16 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
       if (irt_is_cmp(b.op)) {
         return "boolean";
       }
-      return irt_guess(b.left, params, funcs, structs, enums);
+      let left = irt_guess(b.left, params, funcs, structs, enums);
+      if (ast.is_checked_code(b.code)) {
+        let right = irt_guess(b.right, params, funcs, structs, enums);
+        let payload = irt_checked_integer(b, left, right);
+        if (payload == "") {
+          return "";
+        }
+        return "Option[" + payload + "]";
+      }
+      return left;
     },
     ast.ExprStructLit(s) => {
       return s.type_name;
@@ -13514,6 +13523,33 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
       return "";
     }
   }
+}
+
+function irt_checked_integer(b: ast.ExprBinary, left: string, right: string): string {
+  let lc = ast.scalar_code(left);
+  let rc = ast.scalar_code(right);
+  if (lc <= ast.SC_USIZE || lc > ast.SC_LAST_INT || rc <= ast.SC_USIZE || rc > ast.SC_LAST_INT) {
+    return "";
+  }
+  if (left == right || ast.int_literal_tree(b.right) && !ast.int_literal_tree(b.left)) {
+    return left;
+  }
+  if (ast.int_literal_tree(b.left) && !ast.int_literal_tree(b.right)) {
+    return right;
+  }
+  let lt = typeinfo.integer_literal_type(left);
+  let rt = typeinfo.integer_literal_type(right);
+  let mixed = typeinfo.spelling(typeinfo.mixed_integer_join(lt, rt));
+  if (mixed != "") {
+    return mixed;
+  }
+  if (typeinfo.lossless_widen(lt, rt)) {
+    return right;
+  }
+  if (typeinfo.lossless_widen(rt, lt)) {
+    return left;
+  }
+  return "";
 }
 
 function irt_call_ret(name: string, call: ast.ExprCall, params: ast.ParamDecl[], funcs: ast.FuncDecl[], structs: ast.StructDecl[], enums: EnumDecl[]): string {
