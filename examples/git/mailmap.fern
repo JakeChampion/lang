@@ -133,7 +133,7 @@ function mapped_user(m: Mailmap, name: string, email: string): Option[(string, s
   let Some(e) = m.entries.get(lower(email)) else {
     return None;
   };
-  let info = e.names.get_or(lower(name), e.simple);
+  let info = if (e.names.len() == 0) { e.simple } else { e.names.get_or(lower(name), e.simple) };
   if (info.name == "" && info.email == "") {
     return None;
   }
