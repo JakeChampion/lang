@@ -88,6 +88,11 @@ func TestSelfHostArm64LogicalNegatedGas(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	bin := buildAsmBenchDriver(t, gcc)
 	checkPinnedSelfHost(t, bin, runner, []pinnedAsm{
+		{"orr wsp, wzr, #1", 0x320003ff},
+		{"orr sp, xzr, #1", 0xb24003ff},
+		{"ands xzr, xzr, #1", 0xf24003ff},
+		{"orn fp, lr, xzr", 0xaa3f03dd},
+		{"and wzr, wzr, wzr", 0x0a1f03ff},
 		{"tst x23, x9", 0xea0902ff},
 		{"tst w28, w9", 0x6a09039f},
 		{"tst x1, x2, lsl #3", 0xea020c3f},
@@ -135,6 +140,9 @@ func TestSelfHostArm64LogicalNegatedGas(t *testing.T) {
 		{"cmn w9, #255", 0x3103fd3f},
 	})
 	checkRefusedSelfHost(t, bin, runner, []string{
+		"eor w0, x1, w2", "and x0, x1, w2, lsl #3", "orn x0, x1, sp",
+		"mvn w0, x1", "tst w0, x1", "tst sp, #1", "ands sp, x0, #1",
+		"orr xzr, x1, #1", "and x0, sp, #1", "eor wsp, x1, #1",
 		"bic x0, x1, #0xff",
 		"bics x0, x1, #0xff",
 		"orn x0, x1, #0xff",
