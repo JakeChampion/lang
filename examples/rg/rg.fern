@@ -355,13 +355,6 @@ function worker_matcher(ctx: Ctx): Option[matcher.Matcher] {
   };
 }
 
-function read_input(path: string): Result[u8[], IoError] {
-  if (path == "-") {
-    return io.read_all_stdin_bytes();
-  }
-  return read_file_bytes(path);
-}
-
 function no_counts(): jsonl.Counts {
   return jsonl.Counts { matches: 0, lines: 0, printed: 0i64, searched: 0i64, searches: 0, with_match: 0 };
 }
@@ -595,7 +588,7 @@ function haystack(ctx: Ctx, path: string, name: string): Result[Haystack, string
       Err(e) => Err(ignore.os_error(e)),
     };
   }
-  let bytes = match (read_input(path)) {
+  let bytes = match (read_file_bytes(path)) {
     Ok(b) => b,
     Err(e) => {
       return Err(ignore.os_error(e));
@@ -615,7 +608,7 @@ function decompressed(cmd: string[], path: string, name: string, term: i32): Res
       return Ok(Haystack { read_ends: [], text: raw(searched_output(out, term)), prefix: "", late: late, piped: true, log: "" });
     },
     Err(e) => {
-      let bytes = match (read_input(path)) {
+      let bytes = match (read_file_bytes(path)) {
         Ok(b) => b,
         Err(why) => {
           return Err(ignore.os_error(why));
@@ -641,11 +634,13 @@ function preprocessed(ctx: Ctx, name: string): boolean {
 // The output of the preprocessor of --pre for the file. The preprocessor
 // reads the file on its standard input and gets its path as an argument.
 function preprocess(ctx: Ctx, path: string, name: string): Result[Haystack, string] {
-  if let Err(e) = open_reader(path) {
-    return Err(ignore.os_error(e));
-  }
+  let reader = match (open_reader(path)) {
+    Ok(r) => r,
+    Err(e) => { return Err(ignore.os_error(e)); },
+  };
+  defer reader.close();
   let cmd = debug_arg(ctx.pre) + " " + debug_arg(name);
-  let out = match (process.run(ctx.pre, [name], path)) {
+  let out = match (process.run_with_reader(ctx.pre, [name], reader)) {
     Ok(v) => v,
     Err(e) => {
       return Err("preprocessor command could not start: '" + cmd + "': " + ignore.os_error(e));
@@ -1166,7 +1161,7 @@ function paths_of(o: flags.Options): string[] {
     return o.paths;
   }
   let readable = stdin_readable();
-  let consumed = o.pattern_files.contains("-");
+  let consumed = o.searches() && o.pattern_files.contains("-");
   let module = "rg::flags::hiargs";
   let file = "crates/core/flags/hiargs.rs";
   logs.debug(o.log, module, file, 1099, f"using heuristics to determine whether to read from stdin or search ./ (is_readable_stdin={readable}, stdin_consumed={consumed}, mode={mode_name(o)})");
@@ -1531,31 +1526,52 @@ function unique_patterns(patterns: string[]): string[] {
 }
 
 function read_patterns(path: string): Result[string[], string] {
-  let bytes = match (read_input(path)) {
-    Ok(b) => b,
-    Err(e) => {
-      return Err(path + ": " + ignore.os_error(e));
-    },
-  };
-  let text = unsafe { string_from_bytes_unchecked(bytes) };
-  let out: string[] = [];
-  let start = 0;
-  let n = 1;
-  while (start < text.len()) {
-    let nl = __memchr(text, 10, start);
-    let end = if (nl < 0) { text.len() } else { nl };
-    let stop = if (nl >= 0 && end > start && text[end - 1] == 13u8) { end - 1 } else { end };
-    let line = slice_unchecked(text, start, stop).to_owned();
-    let bad = encoding.invalid_at(line);
-    if (bad >= 0) {
-      let source = if (path == "-") { "<stdin>" } else { path };
-      return Err(f"{source}:{n}: found invalid UTF-8 in pattern at byte offset {bad}: {encoding.escaped(line)} (disable Unicode mode and use hex escape sequences to match arbitrary bytes in a pattern, e.g., '(?-u)\\xFF')");
-    }
-    out = out.append(line);
-    start = end + 1;
-    n += 1;
+  if (path == "-") {
+    return patterns_from(stdin(), "<stdin>");
   }
-  return Ok(out);
+  let reader = match (open_reader(path)) {
+    Ok(r) => r,
+    Err(e) => { return Err(path + ": " + ignore.os_error(e)); },
+  };
+  defer reader.close();
+  return patterns_from(reader, path);
+}
+
+// Validate each complete line before waiting for more bytes from a pipe.
+function patterns_from(reader: Reader, source: string): Result[string[], string] {
+  let out: string[] = [];
+  let pending = buf_new(128);
+  defer buf_free(pending);
+  while (true) {
+    let chunk = match (reader.read_chunk_bytes(8192)) {
+      Ok(b) => b,
+      Err(e) => { return Err(source + ":" + ignore.os_error(e)); },
+    };
+    if (chunk.len() == 0) {
+      if (buf_len(pending) > 0) {
+        out = out.append(pattern_line(raw(buf_take_bytes(pending)), source, out.len() + 1, false)?);
+      }
+      return Ok(out);
+    }
+    let start = 0;
+    let nl = __memchr_bytes(chunk, 10, start);
+    while (nl >= 0) {
+      buf_push_bytes_range(pending, chunk, start, nl);
+      out = out.append(pattern_line(raw(buf_take_bytes(pending)), source, out.len() + 1, true)?);
+      start = nl + 1;
+      nl = __memchr_bytes(chunk, 10, start);
+    }
+    buf_push_bytes_range(pending, chunk, start, chunk.len());
+  }
+}
+
+function pattern_line(text: string, source: string, n: i32, terminated: boolean): Result[string, string] {
+  let line = if (terminated && text.ends_with("\r")) { slice_unchecked(text, 0, text.len() - 1).to_owned() } else { text };
+  let bad = encoding.invalid_at(line);
+  if (bad >= 0) {
+    return Err(f"{source}:{n}: found invalid UTF-8 in pattern at byte offset {bad}: {encoding.escaped(line)} (disable Unicode mode and use hex escape sequences to match arbitrary bytes in a pattern, e.g., '(?-u)\\xFF')");
+  }
+  return Ok(line);
 }
 
 function list_types(types: ignore.Types, o: flags.Options): i32 {

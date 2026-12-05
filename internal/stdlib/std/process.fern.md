@@ -4,7 +4,7 @@ This module runs a program as a child process, and collects all of its standard 
 
 ## Model
 
-`run` finds the program in the directories of `PATH` when its name has no `/`. The child reads its standard input from a file, or from nothing. The parent reads the two pipes of the child with `poll`, so that a child that writes much to its standard error does not block. A program that does not start gives an `IoError`, and the parent knows it from a pipe that the `exec` closes.
+`run` finds the program in the directories of `PATH` when its name has no `/`. The child reads its standard input from a file, or from nothing. `run_with_reader` uses an already-open reader as the child’s standard input. The caller retains the reader and closes it. The parent reads the two pipes of the child with `poll`, so that a child that writes much to its standard error does not block. A program that does not start gives an `IoError`, and the parent knows it from a pipe that the `exec` closes.
 
 ## Contracts
 
@@ -87,14 +87,49 @@ The child moves the file to its standard input and the pipes to its standard out
 pub function run(program: string, args: string[], input: string): Result[Output, IoError] {
   let path = __proc_find(program)?;
   let source = open_reader(if (input == "") { "/dev/null" } else { input })?;
+  defer source.close();
+  return __proc_run(path, program, args, source);
+}
+
+pub function run_with_reader(program: string, args: string[], source: Reader): Result[Output, IoError] {
+  return __proc_run(__proc_find(program)?, program, args, source);
+}
+
+// Set up all three pipes, releasing any already opened if the next fails.
+function __proc_pipes(): Result[(Pipe, Pipe, Pipe), IoError] {
   let out = pipe()?;
-  let err = pipe()?;
-  let status = pipe()?;
+  match (pipe()) {
+    Err(e) => {
+      out.r.close();
+      out.w.close();
+      return Err(e);
+    },
+    Ok(err) => {
+      match (pipe()) {
+        Ok(status) => {
+          return Ok((out, err, status));
+        },
+        Err(e) => {
+          out.r.close();
+          out.w.close();
+          err.r.close();
+          err.w.close();
+          return Err(e);
+        }
+      }
+    }
+  }
+}
+
+function __proc_run(path: string, program: string, args: string[], source: Reader): Result[Output, IoError] {
+  let (out, err, status) = __proc_pipes()?;
+  defer out.r.close();
+  defer err.r.close();
+  defer status.r.close();
   let pid = proc_fork();
   if (pid == 0) {
     __proc_child(path, [program].concat(args), source, out, err, status);
   }
-  let _ = source.close();
   let _ = out.w.close();
   let _ = err.w.close();
   let _ = status.w.close();
@@ -122,7 +157,7 @@ function __proc_child(path: string, argv: string[], source: Reader, out: Pipe, e
 }
 
 // The bytes of a pipe up to its end.
-function __proc_read_all(own r: Reader): u8[] {
+function __proc_read_all(r: Reader): u8[] {
   let parts: u8[][] = [];
   while (true) {
     let Ok(chunk) = r.read_chunk_bytes(65536) else {
@@ -133,7 +168,6 @@ function __proc_read_all(own r: Reader): u8[] {
     }
     parts = parts.append(chunk);
   }
-  let _ = r.close();
   return __proc_join(parts);
 }
 
@@ -154,7 +188,7 @@ function __proc_join(parts: u8[][]): u8[] {
 }
 
 // Reads both pipes to their end in the order that their data comes.
-function __proc_drain(own out: Reader, own err: Reader): (u8[], u8[]) {
+function __proc_drain(out: Reader, err: Reader): (u8[], u8[]) {
   let outs: u8[][] = [];
   let errs: u8[][] = [];
   let open = [true, true];
@@ -169,8 +203,6 @@ function __proc_drain(own out: Reader, own err: Reader): (u8[], u8[]) {
       errs = errs.append(chunk);
     }
   }
-  let _ = out.close();
-  let _ = err.close();
   return (__proc_join(outs), __proc_join(errs));
 }
 
