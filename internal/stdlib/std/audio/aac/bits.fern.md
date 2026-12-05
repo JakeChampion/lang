@@ -78,18 +78,26 @@ function crc_bit(value: u32, bit: u32): u32 {
 // Continue the ADTS CRC-16 over the bits from `from` to `to`.
 // A nonzero `max` takes at most `max` bits and pads a shorter span with zero bits.
 pub function crc(input: [u8], from: Reader, to: Reader, max: i32, value: u32): Result[u32, pcm.AudioError] {
-  let length = (to.at - from.at) * 8 + to.bit - from.bit;
-  if (!valid(input, from) || !valid(input, to) || length < 0 || max < 0) {
+  let length = left(input, from) - left(input, to);
+  if (!valid(input, from) || !valid(input, to) || length < 0i64 || max < 0) {
     return Err(pcm.Header);
   }
-  let count = if (max > 0 && length > max) { max } else { length };
-  let reader = from;
-  for _ in 0..count {
-    value = crc_bit(value, input[reader.at] as u32 >> (7 - reader.bit) as u32 & 1u32);
-    reader = advanced(reader, 1);
+  let end = if (max > 0 && length > max as i64) { advanced(from, max) } else { to };
+  let at = from.at;
+  let bit = from.bit;
+  while (at < end.at || at == end.at && bit < end.bit) {
+    let byte = input[at] as u32;
+    let stop = if (at == end.at) { end.bit } else { 8 };
+    for i in bit..stop {
+      value = crc_bit(value, byte >> (7 - i) as u32 & 1u32);
+    }
+    at += 1;
+    bit = 0;
   }
-  for _ in count..max {
-    value = crc_bit(value, 0u32);
+  if (length < max as i64) {
+    for _ in (length as i32)..max {
+      value = crc_bit(value, 0u32);
+    }
   }
   return Ok(value);
 }

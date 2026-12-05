@@ -13508,6 +13508,9 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
           return irt_call_ret(cid.name, c, params, funcs, structs, enums);
         },
         ast.ExprFieldAccess(mfa) => {
+          if (mfa.display) {
+            return "string";
+          }
           let rt2 = irt_guess(mfa.obj, params, funcs, structs, enums);
           if (rt2.len() == 0) {
             return "";
