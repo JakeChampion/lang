@@ -125,6 +125,16 @@ class ContentSourceTests(unittest.TestCase):
             self.assertEqual((out / "logcat-all.txt").read_text(), "platform source details\n")
             self.assertTrue((out / "media-player-final.txt").exists())
 
+    def test_unwritable_log_preserves_playback_failure_and_stops_activity(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(check, "adb") as adb:
+            out = Path(directory)
+            (out / "logcat.txt").mkdir()
+            adb.return_value = "playertest: FAIL source\n"
+            with self.assertRaisesRegex(AssertionError, "playertest: FAIL source"):
+                check.run_playback("http://source", "http://missing", out)
+            self.assertEqual(adb.call_args.args, ("shell", "am", "force-stop", check.PACKAGE))
+            self.assertTrue((out / "media-player-final.txt").is_file())
+
     def test_cleanup_failure_after_success_remains_a_failure(self):
         stops = 0
         logs = iter(("playertest: paused position_ms=1\nplayertest: seeked\n", "\n".join(
