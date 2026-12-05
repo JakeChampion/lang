@@ -132,10 +132,18 @@ def encode(
             raise ValueError(lib.WavpackGetErrorMessage(ctx))
         batch = min(frames, 4096)
         data = (C.c_int32 * (batch * channels))()
+        source = None
+        if isinstance(samples, array) and samples.typecode == "i" and samples.itemsize == 4:
+            source = memoryview(samples)
+            target = memoryview(data).cast("B").cast("i")
         for frame in range(0, frames, 4096):
             count = min(batch, frames - frame)
             start = frame * channels
-            data[:count * channels] = samples[start:start + count * channels]
+            size = count * channels
+            if source is None:
+                data[:size] = samples[start:start + size]
+            else:
+                target[:size] = source[start:start + size]
             if not lib.WavpackPackSamples(ctx, data, count):
                 raise ValueError(lib.WavpackGetErrorMessage(ctx))
         if not lib.WavpackFlushSamples(ctx):
