@@ -8,7 +8,7 @@ This module runs a program as a child process, and collects all of its standard 
 
 ## Contracts
 
-`run` gives the bytes of the standard output and of the standard error, and the exit status: the exit code, or 128 and the number of the signal that stopped the child. It reads the pipes to their end, so the output has no limit of size. The function needs fork and exec, so it works only on a target with processes.
+`run` gives the bytes of the standard output and of the standard error, and the exit status: the exit code, or 128 and the number of the signal that stopped the child. It reads the pipes to their end, so the output has no limit of size. `run_with_signal` also returns the terminating signal number, or zero for an ordinary exit. This distinguishes an explicit exit code such as 137 from termination by signal 9. The function needs fork and exec, so it works only on a target with processes.
 
 ## Executable example
 
@@ -91,6 +91,11 @@ The child moves the file to its standard input and the pipes to its standard out
 // its exit status. The standard input of the child is the file `input`, or
 // /dev/null when `input` is "". The argument 0 of the child is `program`.
 pub function run(program: string, args: string[], input: string): Result[Output, IoError] {
+  let (output, _) = run_with_signal(program, args, input)?;
+  return Ok(output);
+}
+
+pub function run_with_signal(program: string, args: string[], input: string): Result[(Output, i32), IoError] {
   let paths = __proc_paths(program)?;
   let source = open_reader(if (input == "") { "/dev/null" } else { input })?;
   defer source.close();
@@ -98,7 +103,8 @@ pub function run(program: string, args: string[], input: string): Result[Output,
 }
 
 pub function run_with_reader(program: string, args: string[], source: Reader): Result[Output, IoError] {
-  return __proc_run(__proc_paths(program)?, program, args, source);
+  let (output, _) = __proc_run(__proc_paths(program)?, program, args, source)?;
+  return Ok(output);
 }
 
 // Set up all three pipes, releasing any already opened if the next fails.
@@ -127,7 +133,7 @@ function __proc_pipes(): Result[(Pipe, Pipe, Pipe), IoError] {
   }
 }
 
-function __proc_run(paths: string[], program: string, args: string[], source: Reader): Result[Output, IoError] {
+function __proc_run(paths: string[], program: string, args: string[], source: Reader): Result[(Output, i32), IoError] {
   let (out, err, status) = __proc_pipes()?;
   defer out.r.close();
   defer err.r.close();
@@ -148,7 +154,8 @@ function __proc_run(paths: string[], program: string, args: string[], source: Re
     return Err(__proc_error(failed[0] as i32 | failed[1] as i32 << 8 | failed[2] as i32 << 16 | failed[3] as i32 << 24, program));
   }
   let (stdout, stderr) = __proc_drain(out.r, err.r);
-  return Ok(Output { stdout: stdout, stderr: stderr, status: __proc_wait(pid) });
+  let (code, signal) = __proc_wait(pid);
+  return Ok((Output { stdout: stdout, stderr: stderr, status: code }, signal));
 }
 
 // The child: it moves its streams, and runs the program. It does not
@@ -250,14 +257,15 @@ function __proc_chunk(r: Reader): u8[] {
 
 // Waits for the child, and gives its exit code, or 128 and the number of
 // the signal that stopped it.
-function __proc_wait(pid: i32): i32 {
+function __proc_wait(pid: i32): (i32, i32) {
   let w = proc_waitpid_status(pid);
   while (w == -4) {
     w = proc_waitpid_status(pid);
   }
   if (w < 0) {
-    return 127;
+    return (127, 0);
   }
-  return if ((w & 127) == 0) { w >> 8 & 255 } else { 128 + (w & 127) };
+  let signal = w & 127;
+  return if (signal == 0) { (w >> 8 & 255, 0) } else { (128 + signal, signal) };
 }
 ```

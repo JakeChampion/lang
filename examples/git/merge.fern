@@ -1452,11 +1452,11 @@ function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], comman
       direct = false;
     }
   }
-  let ran = if (direct) { process.run(line, [], file) } else { process.run("/bin/sh", ["-c", line, line], file) };
+  let ran = if (direct) { process.run_with_signal(line, [], file) } else { process.run_with_signal("/bin/sh", ["-c", line, line], file) };
   let _ = remove_file(file);
   let _ = chdir(back);
   let failed = "error: external filter '" + cmd + "' failed\n";
-  let Ok(out) = ran else {
+  let Ok((out, signal)) = ran else {
     if let Err(NotFound(_)) = ran {
       return (bytes, false, ["error: cannot run " + line + ": No such file or directory\n", "error: cannot fork to run external filter '" + cmd + "'\n", failed], "");
     }
@@ -1469,8 +1469,8 @@ function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], comman
   if (out.status == 0) {
     return (out.stdout, true, warnings, "");
   }
-  if (out.status > 128) {
-    return (bytes, false, warnings, gap("a filter that stops with the status " + out.status.to_string()));
+  if (signal != 0 && signal != 2 && signal != 3 && signal != 13) {
+    warnings = warnings.append("error: " + line + " died of signal " + signal.to_string() + "\n");
   }
   return (bytes, false, warnings.append("error: external filter '" + cmd + "' failed " + out.status.to_string() + "\n").append(failed), "");
 }
@@ -1512,10 +1512,16 @@ pub function checkout_blob(r: refs.Repo, attrs: attr.Attrs, path: string, oid: s
   let Some(driver) = drivers.get(name) else {
     return Ok(body);
   };
+  return apply_blob_filter(r, path, body, name, driver, false);
+}
+
+// A missing or failed optional command leaves the original bytes in place.
+// Both directions forward the driver's stderr before reporting a required failure.
+pub function apply_blob_filter(r: refs.Repo, path: string, body: u8[], name: string, driver: Filter, clean: boolean): Result[u8[], string] {
   if (driver.process.unwrap_or("") != "") {
     return Err("long-running process filter '" + name + "' is unsupported");
   }
-  let (result, ok, warnings, fatal) = filter_bytes(Some(r), path, body, driver.smudge);
+  let (result, ok, warnings, fatal) = filter_bytes(Some(r), path, body, if (clean) { driver.clean } else { driver.smudge });
   for warning in warnings {
     let _ = stderr().write_bytes(warning.bytes());
   }
@@ -1523,7 +1529,7 @@ pub function checkout_blob(r: refs.Repo, attrs: attr.Attrs, path: string, oid: s
     return Err(fatal);
   }
   if (!ok && driver.required) {
-    return Err(path + ": smudge filter " + name + " failed");
+    return Err(path + (if (clean) { ": clean filter '" + name + "' failed" } else { ": smudge filter " + name + " failed" }));
   }
   return Ok(result);
 }

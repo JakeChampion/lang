@@ -50,6 +50,16 @@ function test_argument_zero_and_environment(): test.TestOutcome {
   return test.assert_eq_array([ran("sh", ["-c", "printf %s \"$0\""], ""), ran("sh", ["-c", "printf %s \"$PATH\""], "")], ["sh||0", path + "||0"]);
 }
 
+function test_terminating_signal(): test.TestOutcome {
+  let Ok((exited, normal)) = process.run_with_signal("/bin/sh", ["-c", "exit 137"], "") else {
+    return test.fail("ordinary exit");
+  };
+  let Ok((killed, signal)) = process.run_with_signal("/bin/sh", ["-c", "kill -9 $$"], "") else {
+    return test.fail("signal exit");
+  };
+  return test.assert_eq_array([exited.status, normal, killed.status, signal], [137, 0, 137, 9]);
+}
+
 function test_reader_lifetime(): test.TestOutcome {
   let Ok(source) = open_reader("/dev/null") else {
     return test.fail("open input");
@@ -76,6 +86,7 @@ function test_reader_lifetime(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("process");
   r = r.it("reader and pipe lifetimes", test_reader_lifetime);
+  r = r.it("terminating signal", test_terminating_signal);
   r = r.it("output and status", test_output_and_status);
   r = r.it("input and large output", test_input_and_large_output);
   r = r.it("argument 0 and the environment", test_argument_zero_and_environment);

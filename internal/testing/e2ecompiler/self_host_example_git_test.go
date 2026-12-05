@@ -272,6 +272,36 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 						gitCompare(t, oracle, port, dir, c.input, append([]string{"cat-file", mode}, c.args...)...)
 					}
 				}
+				t.Run("clean and smudge round trip", func(t *testing.T) {
+					for key, value := range map[string]string{"filter.case.clean": "tr E e", "filter.case.required": "true"} {
+						if _, err, code := oracle.run(t, dir, "", "config", key, value); code != 0 {
+							t.Fatal(err)
+						}
+					}
+					// After cleaning and UTF-16LE decoding, the stored form has LF and a contracted ident.
+					work := "$\x00I\x00d\x00:\x00 \x00x\x00 \x00$\x00\r\x00\n\x00E\x00\r\x00\n\x00"
+					want, why, code := oracle.run(t, dir, "$Id$\ne\n", "hash-object", "--stdin", "--no-filters")
+					if code != 0 {
+						t.Fatal(why)
+					}
+					for _, tool := range []gitTool{port, oracle} {
+						got, why, code := tool.run(t, dir, work, "hash-object", "-w", "--stdin", "--path=round.work")
+						if code != 0 || got != want || why != "" {
+							t.Fatalf("%s wrote %q, exit %d, stderr %q, want %q", tool.name, got, code, why, want)
+						}
+						raw, why, code := oracle.run(t, dir, "", "cat-file", "blob", strings.TrimSpace(got))
+						if code != 0 || raw != "$Id$\ne\n" {
+							t.Fatalf("stored bytes %q, exit %d, stderr %q", raw, code, why)
+						}
+					}
+					gitCompare(t, oracle, port, dir, "", "cat-file", "--filters", "--path=round.work", strings.TrimSpace(want))
+					for _, command := range []string{"exit 137", "kill -TERM $$", "printf partial; false"} {
+						if _, err, code := oracle.run(t, dir, "", "config", "filter.case.clean", command); code != 0 {
+							t.Fatal(err)
+						}
+						gitCompare(t, oracle, port, dir, work, "hash-object", "-w", "--stdin", "--path=round.work")
+					}
+				})
 			})
 			t.Run("batch follows tree symlinks", func(t *testing.T) {
 				dir := t.TempDir()

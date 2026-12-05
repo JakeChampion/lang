@@ -353,20 +353,21 @@ function hash_one(a: HashArgs, repo: refs.Repo[], input: u8[], path: Option[stri
     let active = previous.for_path(name);
     a.attrs.set(Some((active, filters)));
     let attrs = active.values(name);
-    if let Some(driver) = attrs.get("filter") {
-      if let Some(f) = filters.get(driver) {
-        if (f.required && f.clean.unwrap_or("") == "" && f.process.unwrap_or("") == "") {
-          return fatal(switch_text(path.unwrap_or("")) + ": clean filter '" + driver + "' failed");
-        }
-      }
-    }
     let encoding = attrs.get_or("working-tree-encoding", attr.UNSPECIFIED);
     if (encoding == attr.SET) {
       return fatal("true/false are no valid working-tree-encodings");
     }
+    if let Some(name) = attrs.get("filter") {
+      if let Some(driver) = filters.get(name) {
+        body = match (merge.apply_blob_filter(r, path.unwrap_or(""), body, name, driver, true)) {
+          Ok(filtered) => filtered,
+          Err(message) => { return fatal(message); },
+        };
+      }
+    }
     let lower = encoding.to_ascii_lower();
-    if (input.len() > 0 && encoding != "" && encoding != attr.UNSPECIFIED && encoding != attr.UNSET && lower != "utf-8" && lower != "utf8") {
-      match (workencoding.to_git(encoding, input, switch_text(path.unwrap_or("")))) {
+    if (body.len() > 0 && encoding != "" && encoding != attr.UNSPECIFIED && encoding != attr.UNSET && lower != "utf-8" && lower != "utf8") {
+      match (workencoding.to_git(encoding, body, switch_text(path.unwrap_or("")))) {
         Ok(converted) => {
           if (a.write && a.roundtrip.contains(lower)) {
             let back = workencoding.to_worktree_encoding(encoding, converted);
@@ -374,7 +375,7 @@ function hash_one(a: HashArgs, repo: refs.Repo[], input: u8[], path: Option[stri
             let Some(original) = back else {
               return fatal("failed to encode '" + shown + "' from UTF-8 to " + encoding);
             };
-            if (original != input) {
+            if (original != body) {
               return fatal("encoding '" + shown + "' from " + encoding + " to UTF-8 and back is not the same");
             }
           }
