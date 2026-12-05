@@ -2619,8 +2619,9 @@ function relative_to(path: u8[], prefix: string): u8[] {
 
 // Expand a custom format after path selection, so a bad atom in an empty
 // listing produces no diagnostic. A custom path stays quoted even with -z.
-function ls_formatted(own l: Listing, e: objects.TreeEntry, name: u8[], hash: string, o: LsOpts, end: u8): Listing {
+function ls_formatted(own l: Listing, e: objects.TreeEntry, name: u8[], o: LsOpts, end: u8): Listing {
   let format = o.format;
+  let hash = "";
   let line: u8[] = [];
   let i = 0;
   while (i < format.len()) {
@@ -2656,6 +2657,9 @@ function ls_formatted(own l: Listing, e: objects.TreeEntry, name: u8[], hash: st
       if (atom == "path") {
         line = line.concat(objects.quoted(name, o.quote_high));
       } else if (atom == "objectname") {
+        if (hash == "") {
+          hash = ls_hash(l.store, e.hash, o.abbrev);
+        }
         line = line.concat(hash.bytes());
       } else if (atom == "objectmode") {
         line = line.concat(e.mode.pad_start_str(6, "0").bytes());
@@ -2683,6 +2687,10 @@ function ls_formatted(own l: Listing, e: objects.TreeEntry, name: u8[], hash: st
   return Listing { ...l, out: ls_out(l.out, "", line, end) };
 }
 
+function ls_hash(st: store.Store, hash: string, abbrev: i32): string {
+  return if (abbrev > 0) { refs.short_of(st, hash, abbrev) } else { hash };
+}
+
 // Adds the line of the entry `e`, whose path from the top is `path`.
 function ls_line(own l: Listing, e: objects.TreeEntry, path: u8[], o: LsOpts): Listing {
   let out = l.out;
@@ -2690,14 +2698,14 @@ function ls_line(own l: Listing, e: objects.TreeEntry, path: u8[], o: LsOpts): L
   let ok = l.ok;
   let name = relative_to(path, o.prefix);
   let end: u8 = if (o.zero) { 0 } else { b'\n' };
-  let hash = if (o.abbrev > 0) { refs.short_of(st, e.hash, o.abbrev) } else { e.hash };
   if (o.mode == "format") {
-    return ls_formatted(l, e, name, hash, o, end);
+    return ls_formatted(l, e, name, o, end);
   }
   let shown = if (o.zero) { name } else { objects.quoted(name, o.quote_high) };
   if (o.mode == "name") {
     return Listing { store: st, out: ls_out(out, "", shown, end), ok: ok, failure: "" };
   }
+  let hash = ls_hash(st, e.hash, o.abbrev);
   if (o.mode == "object") {
     return Listing { store: st, out: ls_out(out, hash, [], end), ok: ok, failure: "" };
   }
