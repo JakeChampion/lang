@@ -103,6 +103,22 @@ def verify_output(row, count, checksum, case, implementation):
         )
 
 
+def verify_pcm_file(path, samples, name):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for start in range(0, len(samples), 16384):
+            expected = array("i", samples[start:start + 16384])
+            if sys.byteorder != "little":
+                expected.byteswap()
+            actual = stream.read(len(expected) * expected.itemsize)
+            if actual != memoryview(expected).cast("B"):
+                raise ValueError(f"{name}: independent PCM differs")
+            digest.update(actual)
+        if stream.read(1):
+            raise ValueError(f"{name}: independent PCM differs")
+    return digest.hexdigest()
+
+
 def verify_first_group(row, expected, case, implementation):
     if row["first_group_frames"] != expected or not 0 < row["first_group_ns"] <= row["wall_ns"]:
         raise ValueError(
@@ -358,11 +374,7 @@ def main():
                 capture_output=True,
                 env=env,
             )
-            expected = array("i", samples)
-            if sys.byteorder != "little":
-                expected.byteswap()
-            if pcm.read_bytes() != expected.tobytes():
-                raise ValueError(f"{name}: independent PCM differs")
+            pcm_sha256 = verify_pcm_file(pcm, samples, name)
             checksum = 2166136261
             for _ in range(args.rounds):
                 for value in samples:
@@ -401,7 +413,7 @@ def main():
                 "input_sha256": sha(path),
                 "expected_samples": expected_count,
                 "expected_checksum": checksum,
-                "pcm_sha256": hashlib.sha256(expected).hexdigest(),
+                "pcm_sha256": pcm_sha256,
                 "reference_info": reference,
                 "raw_trials": trials,
                 "median": medians,
