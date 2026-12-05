@@ -11,18 +11,18 @@ pub function stdin_input(): Input {
 
 pub struct Frame { inp: Input, body: string, done: boolean, err: string }
 
-function fill(inp: Input): (Input, boolean) {
+function fill(inp: Input, eof: string): Result[Input, string] {
   match (inp.r.read_chunk_bytes(65536)) {
     Ok(chunk) => {
       if (chunk.len() == 0) {
-        return (inp, false);
+        return Err(eof);
       }
       unsafe {
-        return (Input { r: inp.r, pending: inp.pending + string_from_bytes_unchecked(chunk) }, true);
+        return Ok(Input { r: inp.r, pending: inp.pending + string_from_bytes_unchecked(chunk) });
       }
     },
-    Err(_) => {
-      return (inp, false);
+    Err(e) => {
+      return Err("could not read LSP input: " + e.message());
     }
   }
 }
@@ -30,11 +30,14 @@ function fill(inp: Input): (Input, boolean) {
 pub function read_frame(inp: Input): Frame {
   let at = util.index_of_sub(inp.pending, "\r\n\r\n");
   while (at < 0) {
-    let (more, ok) = fill(inp);
-    inp = more;
-    if (!ok) {
-      let err = if (inp.pending.len() == 0) { "" } else { "input ended inside a message header" };
-      return Frame { inp: inp, body: "", done: true, err: err };
+    let eof = if (inp.pending.len() == 0) { "" } else { "input ended inside a message header" };
+    match (fill(inp, eof)) {
+      Ok(more) => {
+        inp = more;
+      },
+      Err(err) => {
+        return Frame { inp: inp, body: "", done: true, err: err };
+      }
     }
     at = util.index_of_sub(inp.pending, "\r\n\r\n");
   }
@@ -44,10 +47,13 @@ pub function read_frame(inp: Input): Frame {
   }
   let start = at + 4;
   while (inp.pending.len() - start < n) {
-    let (more, ok) = fill(inp);
-    inp = more;
-    if (!ok) {
-      return Frame { inp: inp, body: "", done: true, err: "input ended inside a message" };
+    match (fill(inp, "input ended inside a message")) {
+      Ok(more) => {
+        inp = more;
+      },
+      Err(err) => {
+        return Frame { inp: inp, body: "", done: true, err: err };
+      }
     }
   }
   let body = slice_unchecked(inp.pending, start, start + n).to_owned();
