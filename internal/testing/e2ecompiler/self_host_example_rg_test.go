@@ -341,6 +341,7 @@ func rgFlagCases() []rgCase {
 		"-r X foo a.txt", "-o -r X foo w.txt", "-r [$0|$1|${x}|$$|$2x] f(o)(?P<x>o) a.txt", "-r X -C1 foo a.txt",
 		"-r X -v foo a.txt", "-o -b --column -r XY foo long.md", "--replace= foo a.txt", "--color always -r X foo a.txt",
 		"-P -o -r Ω (fo)o|f(o+) w.txt", "-U -r X -C1 f(o)o a.txt", "-U -r <$1> -C1 f(o)o a.txt",
+		"-r $$1 (foo) a.txt", "-P -r $$$1 (foo) a.txt", "-r ${bad-name}:$$ foo a.txt",
 		"--trim foo long.md", "--trim -n -C1 foo long.md", "--trim --column -b foo long.md", "--trim -o \\s*foo long.md",
 		"-M 10 foo long.md", "-M 10 --max-columns-preview foo long.md", "-M 2 -o foo long.md", "-M 5 -C1 foo a.txt",
 		"-M 12 --max-columns-preview --color always foo long.md", "-M 9 -r X foo long.md", "-M 0 foo a.txt", "-M x foo a.txt",

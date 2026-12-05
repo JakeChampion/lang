@@ -143,17 +143,38 @@ pub const BUFFER: i32 = 65536;
 
 const RESET: string = "\x1b[0m";
 
+// Interpret literal dollars once when no match can change the replacement.
+// Templates with a group reference still go through capture expansion.
+function prepare_replacement(replace: Option[string]): (Option[string], boolean) {
+  let Some(text) = replace else {
+    return (None, false);
+  };
+  let at = __memchr(text, 36, 0);
+  if (at < 0) {
+    return (replace, false);
+  }
+  while (at >= 0 && at + 1 < text.len()) {
+    let next = text[at + 1];
+    if (next == b'{' || next == b'_' || next.is_ascii_alphanumeric()) {
+      return (replace, true);
+    }
+    at = __memchr(text, 36, at + (if (next == b'$') { 2 } else { 1 }));
+  }
+  return (Some(text.replace("$$", "$")), false);
+}
+
 // The printer of the options. `one_file` is true when rg searches one file
 // or the standard input only. `tty` says whether the standard output is a
 // terminal, and `term_color` whether its TERM lets ripgrep write color.
 pub function printer(o: flags.Options, tty: boolean, term_color: boolean, one_file: boolean, only_stdin: boolean = false): Printer {
+  let (replace, expand_captures) = prepare_replacement(o.replace);
   let p = Printer {
     mode: o.mode, invert: o.has(flags.INVERT), only_matching: o.has(flags.ONLY), line_number: false,
     after: context_lines(o.after, o.context), before: context_lines(o.before, o.context), color: false, show_name: false,
     heading: false, terminator: if (o.has(flags.NULL)) { "\x00" } else { "" }, separator: o.path_separator,
     max_count: o.max_count, quiet: o.has(flags.QUIET), context_separator: o.context_separator,
-    include_zero: o.has(flags.INCLUDE_ZERO), column: false, byte_offset: false, vimgrep: false, replace: o.replace,
-    expand_captures: o.replace.unwrap_or("").contains("$"),
+    include_zero: o.has(flags.INCLUDE_ZERO), column: false, byte_offset: false, vimgrep: false, replace: replace,
+    expand_captures: expand_captures,
     trim: o.has(flags.TRIM), max_columns: o.max_columns, preview: o.has(flags.PREVIEW), passthru: o.has(flags.PASSTHRU),
     stop_on_nonmatch: o.has(flags.STOP_ON_NONMATCH), term: if (o.eol == "\x00") { 0 } else { 10 }, eol: o.eol,
     json: o.has(flags.JSON), counts: o.has(flags.JSON) || o.has(flags.STATS), multiline: o.has(flags.MULTILINE), select_with_cr: false, select_crlf_anchor: false, log: o.log,
