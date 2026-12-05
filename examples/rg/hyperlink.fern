@@ -1,6 +1,7 @@
 // The hyperlinks of the rg port: the formats of --hyperlink-format, and the
 // links that ripgrep 14.1.0 writes around a file name.
 import "std/string";
+import "std/utf8";
 
 // The aliases of a format, in order of their names.
 const ALIASES: string[] = [
@@ -243,7 +244,7 @@ pub const CLOSE: string = "\x1b]8;;\x1b\\";
 // Install the host selected during option setup and the WSL prefix.
 pub function with_host(f: Format, host: string): Format {
   let wsl = match (env("WSL_DISTRO_NAME")) {
-    Some(d) => "wsl$/" + d,
+    Some(d) => if (utf8.is_valid(d)) { "wsl$/" + d } else { "" },
     None => "",
   };
   return Format { ...f, host: host, wsl: wsl };

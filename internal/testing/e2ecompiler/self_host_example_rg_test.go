@@ -438,6 +438,7 @@ func rgFlagCases() []rgCase {
 		rgCase{args: rgArgs("-c -j1 foo a.txt w.txt"), pty: true},
 		rgCase{args: rgArgs("foo a.txt"), pty: true, term: "xterm"},
 		rgCase{args: rgArgs("foo a.txt"), pty: true, term: "dumb"},
+		rgCase{args: rgArgs("foo a.txt"), pty: true, env: []string{"TERM="}},
 	)
 }
 
@@ -531,6 +532,8 @@ func rgLateCases() []rgCase {
 	}
 	return append(cases,
 		config("foo a.txt", "rgconfig"),
+		rgCase{args: rgArgs("--debug -j1 --color=always --hyperlink-format=file:{wslprefix}{path} -H foo a.txt"), env: []string{"WSL_DISTRO_NAME=Fern"}},
+		rgCase{args: rgArgs("--debug -j1 --color=always --hyperlink-format=file:{wslprefix}{path} -H foo a.txt"), env: []string{"WSL_DISTRO_NAME=Fern\xff"}},
 		rgCase{args: rgArgs("--files --sort path tree"), env: []string{"HOME=DIR/.global-ignore-home"}},
 		config("--no-config foo a.txt", "rgconfig"),
 		config("-N --colors match:fg:red foo a.txt", "rgconfig"),
