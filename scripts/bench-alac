@@ -181,6 +181,8 @@ def main():
                     if row["observed"] != expected_observed:
                         raise SystemExit(f"{name}: {side} trial {trial + 1} timed packet observation "
                                          f"{row['observed']}; expected {expected_observed}")
+                    if row["peak_rss_kb"] <= 0:
+                        raise SystemExit(f"{name}: {side} trial {trial + 1} recorded nonpositive peak RSS")
                     rows[side].append(row)
             median = {side: statistics.median(row["wall_ns"] for row in side_rows) for side, side_rows in rows.items()}
             case = {
