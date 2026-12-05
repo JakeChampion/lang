@@ -1293,32 +1293,97 @@ function regex_logs(o: flags.Options): void {
   if (fixed) {
     logs.debug(o.log, "grep_regex::config", logs.source("grep-regex-0.1.12", "config.rs"), 175, f"assembling HIR from {o.patterns.len()} fixed string literals");
   }
+  let boundary = "";
+  if (!printable && lits.len() == 1 && !o.has(flags.FIXED)) {
+    if let Some((expr, literal)) = boundary_literal(lits[0], o.has(flags.NO_UNICODE)) {
+      boundary = expr;
+      lits = [literal];
+      printable = true;
+    }
+  }
   if (!printable || lits.len() > 1 && singles == lits.len()) {
     return;
   }
   let parts: string[] = [];
   for p in lits {
-    parts = parts.append(if (logs.chars(p) == 1) { hir_literal(p) } else { "(?:" + hir_literal(p) + ")" });
+    parts = parts.append(hir_literal_expr(p));
   }
   let core = if (parts.len() == 1) { parts[0] } else { "(?:" + parts.join("|") + ")" };
   let word = o.has(flags.WORD);
   let line = o.has(flags.LINE);
-  let final = if (word) { "(?:\\b{start-half}" + core + "\\b{end-half})" } else if (line) { "(?:(?m:^)" + core + "(?m:$))" } else { core };
+  let expr = if (boundary == "") { core } else { boundary };
+  let ascii = o.has(flags.NO_UNICODE);
+  let final = expr;
+  if (word) {
+    let start = if (ascii) { "(?-u:\\b{start-half})" } else { "\\b{start-half}" };
+    let end = if (ascii) { "(?-u:\\b{end-half})" } else { "\\b{end-half}" };
+    final = "(?:" + start + expr + end + ")";
+  } else if (line) {
+    let mode = if (o.eol == "\r\n") { "(?mR:" } else { "(?m:" };
+    final = "(?:" + mode + "^)" + expr + mode + "$))";
+  } else if (boundary != "") {
+    final = "(?:" + expr + ")";
+  }
   logs.trace(o.log, "grep_regex::matcher", logs.source("grep-regex-0.1.12", "matcher.rs"), 66, "final regex: " + logs.quoted(final));
   let module = "grep_regex::literal";
   let file = logs.source("grep-regex-0.1.12", "literal.rs");
   if (o.has(flags.MULTILINE)) {
     logs.trace(o.log, module, file, 59, "skipping inner literal extraction, no line terminator is set");
-  } else if (!word && accelerated(lits)) {
+  } else if ((!word || ascii) && (boundary == "" || ascii) && accelerated(lits)) {
     logs.trace(o.log, module, file, 75, "skipping inner literal extraction, existing regex is believed to already be accelerated");
-  } else if (!word && !line) {
+  } else if (boundary == "" && !word && !line) {
     logs.trace(o.log, module, file, 85, "skipping inner literal extraction, found alternation of literals, deferring to regex engine");
   } else {
-    let seq = "Seq[" + lits.map((l: string): string => "E(" + logs.quoted(l) + ")").join(", ") + "]";
+    let seq = "Seq[" + lits.map((l: string): string => "E(" + logs.quoted(l, true) + ")").join(", ") + "]";
     logs.trace(o.log, module, file, 154, "extracted inner literals: " + seq);
     logs.trace(o.log, module, file, 156, "extracted inner literals after optimization: " + seq);
     logs.debug(o.log, module, file, 117, "extracted fast line regex: " + logs.quoted(core));
   }
+}
+
+function hir_literal_expr(text: string): string {
+  let escaped = hir_literal(text);
+  return if (logs.chars(text) == 1) { escaped } else { "(?:" + escaped + ")" };
+}
+
+// A concatenation of literals and word assertions. The assertion is part of
+// the final regex but consumes no bytes in the extracted line literal.
+function boundary_literal(pattern: string, ascii: boolean): Option[(string, string)] {
+  let parts: string[] = [];
+  let literal = "";
+  let spans = pattern.split("\\");
+  if (spans.len() == 1) {
+    return None;
+  }
+  for i in 0..spans.len() {
+    let span = spans[i];
+    if (i > 0) {
+      if (!span.starts_with("b") && !span.starts_with("B")) {
+        return None;
+      }
+      let assertion = "\\" + slice_unchecked(span, 0, 1).to_owned();
+      parts = parts.append(if (ascii) { "(?-u:" + assertion + ")" } else { assertion });
+      span = slice_unchecked(span, 1, span.len()).to_owned();
+    }
+    if (has_special(span)) {
+      return None;
+    }
+    for k in 0..span.len() {
+      if (span[k] < 32u8 || span[k] == 127u8) {
+        return None;
+      }
+    }
+    if (span != "") {
+      parts = parts.append(hir_literal_expr(span));
+      literal += span;
+    }
+  }
+  // grep-regex treats common single bytes separately and truncates its
+  // extraction at 100 bytes. Only report the exact untruncated case.
+  if (literal.len() < 2 || literal.len() > 100) {
+    return None;
+  }
+  return Some((parts.join(""), literal));
 }
 
 // Whether regex-automata finds a fast search for the literals: one

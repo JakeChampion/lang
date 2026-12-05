@@ -108,7 +108,7 @@ function tree(input: [u8], reader: Reader, node: i32): Result[(Reader, i32), pcm
     if (reader.at == input.len()) {
       return Err(pcm.Truncated);
     }
-    let bit = input[reader.at] as i32 >> (7 - reader.bit) & 1;
+    let bit = input[reader.at] as i32 >> 7 - reader.bit & 1;
     reader = advanced(reader, 1);
     let child = tables.HUFF_CHILDREN[2 * node + bit];
     if (child == 2147483647) {
