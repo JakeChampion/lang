@@ -146,6 +146,36 @@ function test_settings_screen(): test.TestOutcome {
   return test.assert_eq(same(c[0], look.ink()) + " " + same(c[1], look.surface()) + " " + same(c[2], look.muted()) + " " + same(c[3], look.surface()) + " " + same(c[4], look.red()) + " " + same(c[5], look.surface()) + " " + same(c[6], look.red()) + " " + same(none[0], look.muted()), "true true true true true true true true");
 }
 
+function test_long_peer_names(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let expected = frame();
+  defer free_frame(expected);
+  let width = 360;
+  let height = 800;
+  let actual_frame = draw.Frame { ...f, width: width, height: height };
+  let expected_frame = draw.Frame { ...expected, width: width, height: height };
+  let row = screen.peer_row(width, height, 0);
+  let inset = row.h / 3;
+  let pitch = look.label_pitch(row) * 3 / 4 + 1;
+  let cell = draw.text_width(".", 1);
+  let plain = (row.w - 2 * inset) / cell;
+  let invited = (row.w - 3 * inset - matrix.width("INVITED", pitch)) / cell;
+  let name = "é".repeat(plain + 2);
+  let view = ui.View { ...base("SEARCHING"), searching: true };
+  ui.render(actual_frame, ui.View { ...view, peers: [ui.Peer { name: name, invited: false }, ui.Peer { name: name, invited: true }] });
+  ui.render(expected_frame, ui.View { ...view, peers: [ui.Peer { name: "é".repeat(plain - 3) + "...", invited: false }, ui.Peer { name: "é".repeat(invited - 3) + "...", invited: true }] });
+  let last = screen.peer_row(width, height, 1);
+  for y in row.y..last.y + last.h {
+    for x in 0..width {
+      if (actual_frame.pixel(x, y) != expected_frame.pixel(x, y)) {
+        return test.fail("long peer name must fit beside its invitation status");
+      }
+    }
+  }
+  return test.pass();
+}
+
 // Compare the complete text stripe, including both margins, for a long DNS name.
 function test_long_server_card(): test.TestOutcome {
   let row = screen.server_row(W, H);
@@ -261,6 +291,7 @@ function main(): i32 {
   r = r.it("the search has the mode button", test_search_has_the_mode_button);
   r = r.it("long peer lists show the next-page control", test_more_phones_button);
   r = r.it("the settings screen shows the modes", test_settings_screen);
+  r = r.it("long peer names fit beside their invitation status", test_long_peer_names);
   r = r.it("long saved server names fit the settings card", test_long_server_card);
   r = r.it("the keyboard of the server", test_host_keyboard);
   r = r.it("visible host name and caret", test_host_field_text);
