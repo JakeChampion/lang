@@ -134,6 +134,7 @@ def main():
             "measurement": "decode of every ADTS frame into reusable output, four warmup rounds; file read and decoder setup excluded",
             "frame_latency": "a second pass of the same rounds after the throughput region times each packet from ADTS framing through decode; "
                              "each percentile is nearest-rank within a trial, then the median across trials; the maximum is across all trials",
+            "max_abs_tolerance": args.tolerance,
             "agreement": "one decode of each file by a fresh decoder; the largest absolute difference of one interleaved f32 sample",
             "decode_peak_rss": "Linux process peak resident set through the timed decode, before allocating frame latency samples",
             "peak_rss": "Linux process peak resident set through the frame latency pass, including its storage",
@@ -192,6 +193,7 @@ def main():
                 "decoded_samples": count,
                 "input_packets": packet_count,
                 "max_abs_difference": largest,
+                "pcm_sha256": {side: audio.sha(temp / f"{name}.{side}.f32") for side in rows},
                 "median_ns_per_sample": {side: value / samples for side, value in median.items()},
                 "fern_over_c": median["fern"] / median["c"],
                 "fern_allocs_per_frame": statistics.median(row["allocs"] for row in rows["fern"]) / packets,
