@@ -1335,6 +1335,12 @@ function regex_logs(o: flags.Options): void {
     logs.trace(o.log, module, file, 85, "skipping inner literal extraction, found alternation of literals, deferring to regex engine");
   } else {
     let seq = "Seq[" + lits.map((l: string): string => "E(" + logs.quoted(l, true) + ")").join(", ") + "]";
+    let fast = core;
+    if (lits.len() == 1 && lits[0].len() > 100) {
+      let (quoted, expr) = truncated_literal(lits[0]);
+      seq = "Seq[I(" + quoted + ")]";
+      fast = expr;
+    }
     logs.trace(o.log, module, file, 154, "extracted inner literals: " + seq);
     let empty = lits.len() == 1 && lits[0] == "";
     logs.trace(o.log, module, file, 156, "extracted inner literals after optimization: " + (if (empty) { "Seq[∞]" } else { seq }));
@@ -1344,13 +1350,40 @@ function regex_logs(o: flags.Options): void {
       logs.trace(o.log, module, file, 161, "throwing away inner literals because they might be slow");
       return;
     }
-    logs.debug(o.log, module, file, 117, "extracted fast line regex: " + logs.quoted(core));
+    logs.debug(o.log, module, file, 117, "extracted fast line regex: " + logs.quoted(fast));
   }
 }
 
 function hir_literal_expr(text: string): string {
   let escaped = hir_literal(text);
   return if (logs.chars(text) == 1) { escaped } else { "(?:" + escaped + ")" };
+}
+
+// grep-regex keeps the first 100 bytes of a long literal. If the cut
+// splits a scalar, regex-syntax prints the whole extracted regex in byte mode.
+function truncated_literal(text: string): (string, string) {
+  let end = utf8.floor_char_boundary(text, 100);
+  let prefix = slice_unchecked(text, 0, end).to_owned();
+  let quoted = logs.quoted(prefix, true);
+  let expr = hir_literal(prefix);
+  let suffix = "";
+  if (end < 100) {
+    let hex = "0123456789ABCDEF";
+    expr = "";
+    for k in 0..100 {
+      let byte = slice_unchecked(text, k, k + 1).to_owned();
+      let c = text[k] as i32;
+      if (c > 32 && c < 127) {
+        expr += hir_literal(byte);
+      } else {
+        expr += "(?-u:\\x" + hex[c >> 4].to_ascii_string() + hex[c & 15].to_ascii_string() + ")";
+      }
+    }
+    for k in end..100 {
+      suffix += "\\x" + (text[k] as i32).to_string_radix(16);
+    }
+  }
+  return (slice_unchecked(quoted, 0, quoted.len() - 1).to_owned() + suffix + "\"", "(?:" + expr + ")");
 }
 
 // A concatenation of literals and word assertions. The assertion is part of
@@ -1384,10 +1417,6 @@ function boundary_literal(pattern: string, ascii: boolean): Option[(string, stri
       parts = parts.append(hir_literal_expr(span));
       literal += span;
     }
-  }
-  // Only report exact extractions up to the grep-regex limit.
-  if (literal.len() > 100) {
-    return None;
   }
   return Some((parts.join(""), literal));
 }
