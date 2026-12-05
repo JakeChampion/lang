@@ -322,6 +322,10 @@ function value_at(text: string, at: i32): (string, i32) {
         i += 2;
         continue;
       }
+      if (next == b'\r' && i + 2 < text.len() && text[i + 2] == b'\n') {
+        i += 3;
+        continue;
+      }
       out = out.append(match (next) {
         b'n' => b'\n',
         b't' => b'\t',
