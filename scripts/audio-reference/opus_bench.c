@@ -69,9 +69,18 @@ static int64_t decode_all(const unsigned char *data, long size, int dump, int ra
   if (!dec || error) return -1;
   float pcm[5760];
   int64_t checksum = 0;
-  for (long i = 0; i + 2 <= size;) {
+  for (long i = 0; i < size;) {
+    if (size - i < 2) {
+      opus_decoder_destroy(dec);
+      return -1;
+    }
     int n = data[i] | data[i + 1] << 8;
-    int count = opus_decode_float(dec, data + i + 2, n, pcm, 5760, 0);
+    i += 2;
+    if (!n || n > size - i) {
+      opus_decoder_destroy(dec);
+      return -1;
+    }
+    int count = opus_decode_float(dec, data + i, n, pcm, 5760, 0);
     uint32_t range = 0;
     if (count < 0 || opus_decoder_ctl(dec, GET_FINAL_RANGE, &range) != 0) {
       opus_decoder_destroy(dec);
@@ -80,7 +89,7 @@ static int64_t decode_all(const unsigned char *data, long size, int dump, int ra
     checksum += range;
     if (ranges) printf("%u ", range);
     if (dump) hex((const unsigned char *)pcm, (long)count * 4);
-    i += 2 + n;
+    i += n;
   }
   opus_decoder_destroy(dec);
   return checksum;
@@ -96,6 +105,7 @@ int main(int argc, char **argv) {
   unsigned char *input = slurp(argv[2], &size);
   int iterations = atoi(argv[3]), bitrate = atoi(argv[4]), dump = strcmp(argv[5], "dump") == 0;
   int encoding = strcmp(argv[1], "encode") == 0;
+  if (encoding && size % (FRAME * 4) != 0) return 4;
   int ranges = !encoding && strcmp(argv[5], "verify") == 0;
   if (ranges) dump = 1;
   int64_t checksum = 0;
