@@ -6847,7 +6847,14 @@ function main(): i32 {
   }
   let argv = args();
   let command = 1;
-  while (command < argv.len() && argv[command] == "-C") {
+  while (command < argv.len()) {
+    if (argv[command] == "--no-pager" || argv[command] == "-P") {
+      command += 1;
+      continue;
+    }
+    if (argv[command] != "-C") {
+      break;
+    }
     if (command + 1 == argv.len()) {
       eprint("no directory given for '-C' option");
       return usage();
