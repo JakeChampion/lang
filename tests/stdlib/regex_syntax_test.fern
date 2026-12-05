@@ -448,6 +448,16 @@ function test_many_columns_stay_lazy(): test.TestOutcome {
   return test.assert_eq(spans_of(re, "x123y x45y x6y x١٢y"), "0-5,6-10,15-21 n=3");
 }
 
+function test_syntax_literals(): test.TestOutcome {
+  let empty: i32[] = [];
+  let seen = cell_new(empty);
+  let err = regex.check_literals("(?x)(?<NAME>é)[-a-c]\\x41.\\p{Lu} # ignored", true, Some((cp: i32): void => { seen.set(seen.get().append(cp)); }));
+  if let Some(e) = err {
+    return test.fail(e.report());
+  }
+  return test.assert_eq_array(seen.get(), [233, 45, 97, 99, 65]);
+}
+
 function main(): i32 {
   let r = test.new("std/regex syntax");
   r = r.it("dot is a character", test_dot_is_a_character);
@@ -489,6 +499,7 @@ function main(): i32 {
   r = r.it("sentence break classes", test_sentence_break_classes);
   r = r.it("break class errors", test_break_class_errors);
   r = r.it("spaces and repetitions", test_spaces_and_repetitions);
+  r = r.it("decoded syntax literals", test_syntax_literals);
   r = r.it("syntax errors", test_syntax_errors);
   return r.finish();
 }
