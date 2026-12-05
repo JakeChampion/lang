@@ -716,6 +716,101 @@ function borrows_entry(f: ssasem.Func, defs: ssa.SInst[], a: ssasem.Analysis, ow
   return true;
 }
 
+// A join borrows when each value that enters it is a borrowed parameter, a
+// string constant, a lent phi, or a held value (or a part of one) that has a
+// use after each read of the join and of each value that borrows from the
+// join. The block of each held value strictly dominates the join, so a join
+// in a loop never borrows a value of an earlier turn. No operation, return or
+// phi takes the join or a borrow of it, because the certifier then counts a
+// unit in the join.
+function borrows_join(f: ssasem.Func, defs: ssa.SInst[], a: ssasem.Analysis, owned: boolean[], phi: ssa.SInst, dom: ssadeps.Dom, home: i32[]): boolean {
+  let held = join_held(f, defs, owned, phi, dom, home);
+  if (held.len() == 0) {
+    return false;
+  }
+  let borrowed = __alloc_bool(f.graph.nvals).with(phi.result, true);
+  for k in a.anchored.start[phi.result]..a.anchored.start[phi.result + 1] {
+    borrowed = borrowed.with(a.anchored.at[k], true);
+  }
+  for bi in 0..f.graph.blocks.len() {
+    let b = f.graph.blocks[bi];
+    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0 && borrowed[b.term.value]) {
+      return false;
+    }
+    for pos in 0..b.insts.len() {
+      if (!lends_at(f, a, borrowed, held, phi.result, bi, pos)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// The held values that enter the join phi, or none when a value that enters
+// it cannot lend to it.
+function join_held(f: ssasem.Func, defs: ssa.SInst[], owned: boolean[], phi: ssa.SInst, dom: ssadeps.Dom, home: i32[]): i32[] {
+  let held: i32[] = [];
+  for arg in phi.args {
+    let r = join_lender(f, defs, owned, phi.result, dom, home, arg);
+    if (r == -2) {
+      return [];
+    }
+    if (r >= 0) {
+      held = held.append(r);
+    }
+  }
+  return held;
+}
+
+// The held value that arg lends to the join, -1 when arg lends with no held
+// value, or -2 when arg cannot lend.
+function join_lender(f: ssasem.Func, defs: ssa.SInst[], owned: boolean[], join: i32, dom: ssadeps.Dom, home: i32[], arg: i32): i32 {
+  if (arg < 0) {
+    return -2;
+  }
+  let r = lent_root(f, defs, arg);
+  let kind = defs[r].kind_tag;
+  if (kind == ssa.CONST_STR || !owned[r] && (kind == ssa.PARAM || kind == ssa.PHI)) {
+    return -1;
+  }
+  if (!owned[r] || kind == ssa.PHI || home[r] == home[join] || !ssadeps.dom_holds(dom, home[join], home[r])) {
+    return -2;
+  }
+  return r;
+}
+
+// The instruction at pos reads no borrow of the join, or it reads one while
+// each held value stays alive and it takes no unit of the borrow.
+function lends_at(f: ssasem.Func, a: ssasem.Analysis, borrowed: boolean[], held: i32[], join: i32, bi: i32, pos: i32): boolean {
+  let ins = f.graph.blocks[bi].insts[pos];
+  if (ins.result == join || !reads_any(ins.args, borrowed)) {
+    return true;
+  }
+  if (ins.kind_tag == ssa.PHI) {
+    return false;
+  }
+  for s in operation_supplies(f, ins) {
+    if (borrowed[s.value]) {
+      return false;
+    }
+  }
+  for r in held {
+    if (!ssasem.used_after(a, bi, pos, r)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function reads_any(args: i32[], marked: boolean[]): boolean {
+  for arg in args {
+    if (arg >= 0 && arg < marked.len() && marked[arg]) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function phi_ownership(f: ssasem.Func, owned: boolean[], defs: ssa.SInst[], analysis: ssasem.Analysis): boolean[] {
   let out = owned;
   for b in f.graph.blocks {
@@ -763,9 +858,11 @@ function phi_ownership(f: ssasem.Func, owned: boolean[], defs: ssa.SInst[], anal
     return out;
   }
   let settled = out;
+  let dom = ssasem.dominators(f, analysis);
+  let home = ssa.def_sites_of(f.graph).block;
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssa.PHI && settled[ins.result] && borrows_entry(f, defs, analysis, settled, ins)) {
+      if (ins.kind_tag == ssa.PHI && settled[ins.result] && (borrows_entry(f, defs, analysis, settled, ins) || borrows_join(f, defs, analysis, settled, ins, dom, home))) {
         out = out.with(ins.result, false);
       }
     }
