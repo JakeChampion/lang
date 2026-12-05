@@ -112,15 +112,25 @@ def capture_device_state(directory, phase):
 def main(apk, out):
     directory = Path(out)
     directory.mkdir(parents=True, exist_ok=True)
-    record = {
-        "apk_sha256": hashlib.sha256(Path(apk).read_bytes()).hexdigest(),
-        "model": adb("shell", "getprop", "ro.product.model").strip(),
-        "fingerprint": adb("shell", "getprop", "ro.build.fingerprint").strip(),
-        "android_release": adb("shell", "getprop", "ro.build.version.release").strip(),
-        "sdk": adb("shell", "getprop", "ro.build.version.sdk").strip(),
-        "abi": adb("shell", "getprop", "ro.product.cpu.abi").strip(),
-    }
-    (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
+    record = {"apk_sha256": hashlib.sha256(Path(apk).read_bytes()).hexdigest()}
+    properties = {"model": "ro.product.model", "fingerprint": "ro.build.fingerprint",
+                  "android_release": "ro.build.version.release", "sdk": "ro.build.version.sdk",
+                  "abi": "ro.product.cpu.abi"}
+    try:
+        for key, prop in properties.items():
+            record[key] = adb("shell", "getprop", prop).strip()
+    except subprocess.TimeoutExpired as exc:
+        record["device_property_error"] = {"property": prop, "timeout_seconds": exc.timeout,
+                                           "stderr": (exc.stderr or b"").decode(errors="replace")}
+        raise
+    except subprocess.CalledProcessError as exc:
+        record["device_property_error"] = {"property": prop, "exit_code": exc.returncode, "stderr": exc.stderr}
+        raise
+    except OSError as exc:
+        record["device_property_error"] = {"property": prop, "error": str(exc)}
+        raise
+    finally:
+        (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
     adb("install", "-r", "-g", apk, timeout=120)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO")
     adb("logcat", "-c")
