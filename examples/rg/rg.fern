@@ -536,7 +536,8 @@ function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: 
   if (failure != "") {
     errors = errors.append(name + ": " + failure);
   }
-  return Searched { out: Some(out), nanos: clock.monotonic_nanos() - t0, errors: errors };
+  let nanos = if (p.json && !p.quiet && p.mode == flags.Lines) { out.json_nanos } else { clock.monotonic_nanos() - t0 };
+  return Searched { out: Some(out), nanos: nanos, errors: errors };
 }
 
 // Whether the output is a count for each file, which ripgrep does not
