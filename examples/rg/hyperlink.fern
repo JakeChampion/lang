@@ -215,19 +215,31 @@ pub function encode(path: string): string {
 
 // The escape that opens a link to the encoded path `path` at line `ln` and
 // column `col`. A line or a column of 0 is 1 in the link.
-pub function open(f: Format, path: string, ln: i32, col: i32): string {
-  let url = "";
+pub function push_open(h: usize, f: Format, path: string, ln: i32, col: i32): void {
+  buf_push(h, "\x1b]8;;");
   for p in f.parts {
-    url += match (p) {
-      "{host}" => f.host,
-      "{wslprefix}" => f.wsl,
-      "{path}" => path,
-      "{line}" => (if (ln > 0) { ln } else { 1 }).to_string(),
-      "{column}" => (if (col > 0) { col } else { 1 }).to_string(),
-      _ => slice_unchecked(p, 1, p.len()).to_owned(),
-    };
+    match (p) {
+      "{host}" => {
+        buf_push(h, f.host);
+      },
+      "{wslprefix}" => {
+        buf_push(h, f.wsl);
+      },
+      "{path}" => {
+        buf_push(h, path);
+      },
+      "{line}" => {
+        buf_push_decimal(h, ln.max(1) as u64);
+      },
+      "{column}" => {
+        buf_push_decimal(h, col.max(1) as u64);
+      },
+      _ => {
+        buf_push_range(h, p, 1, p.len());
+      }
+    }
   }
-  return "\x1b]8;;" + url + "\x1b\\";
+  buf_push(h, "\x1b\\");
 }
 
 pub const CLOSE: string = "\x1b]8;;\x1b\\";

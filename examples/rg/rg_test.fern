@@ -751,7 +751,11 @@ function link_of(format: string): string {
   match (hyperlink.parse(format)) {
     Ok(f) => {
       let g = hyperlink.Format { ...f, host: "h", wsl: "w" };
-      return hyperlink.open(g, "/a%20b", 3, 0).replace("\x1b", "E");
+      let h = buf_new(64);
+      hyperlink.push_open(h, g, "/a%20b", 3, 0);
+      let link = buf_take(h);
+      buf_free(h);
+      return link.replace("\x1b", "E");
     },
     Err(why) => {
       return "error: " + why;
