@@ -188,6 +188,10 @@ def main():
                                          f"{row['observed']}; expected {expected_observed}")
                     if row["peak_rss_kb"] <= 0:
                         raise SystemExit(f"{name}: {side} trial {trial + 1} recorded nonpositive peak RSS")
+                    if side == "fern":
+                        for counter in ("allocs", "fresh_bytes"):
+                            if row.get(counter, -1) < 0:
+                                raise SystemExit(f"{name}: fern trial {trial + 1} has missing or negative {counter}")
                     rows[side].append(row)
             median = {side: statistics.median(row["wall_ns"] for row in side_rows) for side, side_rows in rows.items()}
             case = {
@@ -198,8 +202,8 @@ def main():
                 "input_pcm_sha256": pcm_hash,
                 "median_ns_per_sample": {side: value / samples for side, value in median.items()},
                 "fern_over_apple": median["fern"] / median["apple"],
-                "fern_allocs_per_packet": rows["fern"][0]["allocs"] / (args.rounds * math.ceil(args.frames / 4096)),
-                "fern_fresh_bytes": rows["fern"][0]["fresh_bytes"],
+                "fern_allocs_per_packet": statistics.median(row["allocs"] for row in rows["fern"]) / (args.rounds * math.ceil(args.frames / 4096)),
+                "fern_fresh_bytes": statistics.median(row["fresh_bytes"] for row in rows["fern"]),
                 "peak_rss_kb": {side: max(row["peak_rss_kb"] for row in side_rows) for side, side_rows in rows.items()},
                 "trials": rows,
             }
