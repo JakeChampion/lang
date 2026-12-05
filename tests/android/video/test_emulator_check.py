@@ -13,6 +13,35 @@ check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
 
 
+class ActivityCleanupTests(unittest.TestCase):
+    def test_cleanup_preserves_launch_and_playback_failures(self):
+        for fail_launch in (True, False):
+            stops = 0
+
+            def device(*args):
+                nonlocal stops
+                if args[:2] == ("shell", "getprop"):
+                    return "34"
+                if args[:3] == ("shell", "am", "force-stop"):
+                    stops += 1
+                    if stops == 2:
+                        raise OSError("cleanup sentinel")
+                if fail_launch and args[:3] == ("shell", "am", "start"):
+                    raise subprocess.TimeoutExpired("am start", 45)
+                if args[:2] == ("logcat", "-d"):
+                    return "videotest: FAIL playback sentinel"
+                return ""
+
+            with self.subTest(fail_launch=fail_launch), tempfile.TemporaryDirectory() as directory, \
+                    patch.object(check, "adb", side_effect=device):
+                expected = subprocess.TimeoutExpired if fail_launch else AssertionError
+                with self.assertRaises(expected):
+                    check.main("video.apk", directory)
+                self.assertEqual(stops, 2)
+                if not fail_launch:
+                    self.assertIn("playback sentinel", Path(directory, "logcat.txt").read_text())
+
+
 class ContentPermissionTests(unittest.TestCase):
     def test_content_fixture_uses_the_platform_media_permission(self):
         for sdk in (29, 32, 33, 35):

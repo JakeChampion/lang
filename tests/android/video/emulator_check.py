@@ -142,9 +142,10 @@ def main(apk, out_dir, content_uri=None, av_path=None, av_uri=None):
         permission = "READ_MEDIA_VIDEO" if sdk >= 33 else "READ_EXTERNAL_STORAGE"
         adb("shell", "pm", "grant", PACKAGE, "android.permission." + permission)
         command += ["--es", "av_uri" if native_content else "uri", content_uri, "-d", content_uri]
-    adb(*command)
     log = ""
+    playback_failed = True
     try:
+        adb(*command)
         deadline = time.monotonic() + 75
         while time.monotonic() < deadline:
             log = adb("logcat", "-d", "-v", "brief", "fern:I", "AndroidRuntime:E", "*:F")
@@ -185,10 +186,21 @@ def main(apk, out_dir, content_uri=None, av_path=None, av_uri=None):
         verify_screen(screen)
         (out / "meminfo.txt").write_text(adb("shell", "dumpsys", "meminfo", PACKAGE))
         (out / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
-    finally:
+        playback_failed = False
+    except BaseException:
         if log:
-            (out / "logcat.txt").write_text(log)
-        adb("shell", "am", "force-stop", PACKAGE)
+            try:
+                (out / "logcat.txt").write_text(log)
+            except OSError as error:
+                print(f"Could not save playback log: {error}", file=sys.stderr)
+        raise
+    finally:
+        try:
+            adb("shell", "am", "force-stop", PACKAGE)
+        except (OSError, subprocess.SubprocessError) as error:
+            if not playback_failed:
+                raise
+            print(f"Could not stop video activity: {error}", file=sys.stderr)
     print("Android video export, pixels, surface playback, pause, and seek passed", flush=True)
     return directory
 
