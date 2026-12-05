@@ -137,6 +137,7 @@ function table_page(name: string): string {
     "865" | "cp865" | "csibm865" | "ibm865" => "ibm865",
     "866" | "cp866" | "csibm866" | "ibm866" => "ibm866",
     "866nav" | "cp866nav" | "ibm866nav" => "ibm866nav",
+    "cp1125" | "ruscii" | "ibm848" => "cp1125",
     "cskoi8r" | "koi8-r" | "koi8r" => "koi8-r",
     "koi8-ru" => "koi8-ru",
     "koi8-u" | "koi8u" => "koi8-u",
@@ -297,7 +298,7 @@ function high_bytes(page: string): i32[] {
   // These ISO pages share their upper 96 entries with the Windows tables.
   // Their C1 bytes represent control characters directly.
   let key = match (page) {
-    "ibm866nav" => "ibm866",
+    "ibm866nav" | "cp1125" => "ibm866",
     "koi8-ru" => "koi8-u",
     "mac-uk" | "cp10007" => "x-mac-cyrillic",
     "iso-8859-9" => "windows-1254",
@@ -305,11 +306,14 @@ function high_bytes(page: string): i32[] {
     _ => page,
   };
   let table = charset.decoder(key).table;
-  if (page == "ibm866nav") {
-    // The Ukrainian DOS variant replaces IBM866 bytes F2 through FB.
-    let replacements = [0x0490, 0x0491, 0x0404, 0x0454, 0x0406, 0x0456, 0x0407, 0x0457, 0x040e, 0x045e];
+  if (page == "cp1125" || page == "ibm866nav") {
+    // Both Ukrainian variants replace IBM866 bytes F2 through F9.
+    let replacements = [0x0490, 0x0491, 0x0404, 0x0454, 0x0406, 0x0456, 0x0407, 0x0457];
     for i in 0..replacements.len() {
       table = table.with(0xf2 - 128 + i, replacements[i]);
+    }
+    if (page == "ibm866nav") {
+      table = table.with(0xfa - 128, 0x040e).with(0xfb - 128, 0x045e);
     }
     return table;
   }
