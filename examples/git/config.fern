@@ -202,16 +202,34 @@ pub function (c: Config) abbrev(width: i32): Result[i32, string] {
   return Ok(length);
 }
 
-// The last value of the name `name`, or None.
-pub function (c: Config) get(name: string): Option[string] {
+function (c: Config) last_index(name: string): i32 {
   let i = c.entries.len();
   while (i > 0) {
     i -= 1;
     if (c.entries[i].name == name) {
-      return Some(c.entries[i].value);
+      return i;
     }
   }
-  return None;
+  return -1;
+}
+
+// The last value of the name `name`, or None.
+pub function (c: Config) get(name: string): Option[string] {
+  let i = c.last_index(name);
+  return if (i < 0) { None } else { Some(c.entries[i].value) };
+}
+
+// A path needs an explicit value, including when the value is empty.
+pub function (c: Config) path_value(name: string): Result[Option[string], string] {
+  let i = c.last_index(name);
+  if (i < 0) {
+    return Ok(None);
+  }
+  let e = c.entries[i];
+  if (e.bare) {
+    return Err("error: " + missing_value(e) + "\nfatal: " + c.bad(e));
+  }
+  return Ok(Some(e.value));
 }
 
 // Each value of the name `name`, in the order of the file.

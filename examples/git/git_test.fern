@@ -892,6 +892,10 @@ function test_config(): test.TestOutcome {
       return test.fail("invalid repository extension " + name);
     }
   }
+  let bare_path = config.parse("[core]\n hooksPath = previous\n hooksPath\n");
+  if (bare_path.path_value("core.hookspath") != Err("error: missing value for 'core.hookspath'\nfatal: bad config variable 'core.hookspath' in file '' at line 3")) {
+    return test.fail("bare hooks path reports the last entry and its line");
+  }
   let marked = config.parse("\u{FEFF}[core]\r\n hooksPath = local/\u{FEFF}hooks\r\n");
   if (marked.get("core.hookspath") != Some("local/\u{FEFF}hooks") || marked.entries[0].line != 2) {
     return test.fail("leading configuration BOM and literal BOM in a value");
