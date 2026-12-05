@@ -679,15 +679,30 @@ function legacy_encoding(name: string, bytes: u8[], checkout: boolean): Option[u
 
 pub struct EncodingError { hint: string, message: string }
 
+// A label may include a slash in its name. The second slash begins iconv's
+// modifier field. A reverse check converts bytes just produced by this codec.
+function iconv_label(label: string): string {
+  if let Some(first) = label.index_of("/") {
+    if let Some(second) = objects.part(label, first + 1, label.len()).index_of("/") {
+      return objects.part(label, 0, first + second + 2);
+    }
+  }
+  return label;
+}
+
 pub function to_worktree_encoding(encoding: string, bytes: u8[]): Option[u8[]] {
   let label = encoding.to_ascii_lower();
   if (marked_utf16be(label)) {
     return encode_wide(bytes, 2, false, true, true);
   }
-  let name = converter_name(label);
+  let converter = iconv_label(label);
+  let name = converter_name(converter);
   let format = wide_format(name);
+  if (format == "16le-bom" && bytes.len() == 0) {
+    return Some([255u8, 254u8]);
+  }
   if (format == "") {
-    if (iconv_utf8_alias(label)) {
+    if (iconv_utf8_alias(converter)) {
       return checked_iconv_utf8(bytes);
     }
     if let Some(little) = ucs4_byte_order(name) {
@@ -704,14 +719,7 @@ pub function to_worktree_encoding(encoding: string, bytes: u8[]): Option[u8[]] {
 pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], EncodingError] {
   let failed = EncodingError { hint: "", message: "failed to encode '" + path + "' from " + encoding + " to UTF-8" };
   let label = encoding.to_ascii_lower();
-  // iconv ignores the modifier field of a source encoding. Keep the first
-  // two fields: names such as ISO-10646/UTF8 contain a slash themselves.
-  let converter = label;
-  if let Some(first) = label.index_of("/") {
-    if let Some(second) = objects.part(label, first + 1, label.len()).index_of("/") {
-      converter = objects.part(label, 0, first + second + 2);
-    }
-  }
+  let converter = iconv_label(label);
   let name = converter_name(converter);
   if (iconv_utf8_alias(converter)) {
     return match (checked_iconv_utf8(bytes)) { Some(out) => Ok(out), None => Err(failed) };

@@ -35,7 +35,7 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   `core.autocrlf` setting control line endings. Writes honor `core.safecrlf`.
   `working-tree-encoding` accepts ASCII, ISO-8859 parts 1–11 and 13–16, UTF-8, UTF-16, UTF-32 and fixed-endian UCS-4.
   The wide encodings support either byte order and check Git’s BOM rules.
-  CP770–CP775, IBM437, IBM850, IBM858, IBM860–IBM863, IBM865, IBM866, IBM866NAV, CP1125, KOI8-R, KOI8-RU, KOI8-U and Windows code pages 1250–1254, 1256 and 1257 also convert to UTF-8. Other clean conversions are pending. With `-w` it writes the object to the
+  CP770–CP775, IBM437, IBM850, IBM858, IBM860–IBM863, IBM865, IBM866, IBM866NAV, CP1125, KOI8-R, KOI8-RU, KOI8-U and Windows code pages 1250–1254, 1256 and 1257 also convert to UTF-8. For encodings listed in `core.checkRoundtripEncoding`, `-w` checks that encoding the converted bytes back reproduces the input before storing the blob. Other clean conversions are pending. With `-w` it writes the object to the
   store. A commit, a tree and a tag get the checks of `git fsck`, with the
   messages of git, before the port prints or writes them. `--literally`
   takes an object of any form and any kind.
