@@ -6469,10 +6469,10 @@ function arm64_gas_bad_crc(mnem: string, ops: string[]): string {
 
 function arm64_gas_bad_ext_mem(fam: i32, mnem: string, ops: string[], lm: Arm64Mem): string {
   if (arm64_fam_is_excl(fam)) {
-    return arm64_gas_bad_excl(mnem, ops, lm);
+    return arm64_gas_bad_excl(mnem, ops);
   }
   if (fam == arm64_fam_swap() || fam == arm64_fam_lse()) {
-    return arm64_gas_bad_swap(mnem, ops, lm);
+    return arm64_gas_bad_swap(mnem, ops);
   }
   if (fam == arm64_fam_barrier()) {
     return if (arm64_barrier_word(mnem, ops) < 0) { "opt" } else { "" };
@@ -6844,7 +6844,26 @@ function arm64_gas_bad_scalar_regs(mnem: string, ops: string[]): string {
   return "";
 }
 
-function arm64_gas_bad_excl(mnem: string, ops: string[], lm: Arm64Mem): string {
+function arm64_gas_bad_atomic_address(op: string): string {
+  if (!op.starts_with("[") || !op.ends_with("]")) {
+    return "mem";
+  }
+  let end = op.len() - 1;
+  let comma = util.index_of_sub(op, ",");
+  if (comma >= 0) {
+    let offset = arm64_gas_trim_span(op, comma + 1, end);
+    if (offset.starts_with("#")) {
+      offset = arm64_gas_trim_span(offset, 1, offset.len());
+    }
+    if (offset != "0") {
+      return "mem";
+    }
+    end = comma;
+  }
+  return if (arm64_gas_page_base(arm64_gas_trim_span(op, 1, end))) { "" } else { "mem" };
+}
+
+function arm64_gas_bad_excl(mnem: string, ops: string[]): string {
   let want = 2;
   if (arm64_gas_family(mnem) == arm64_fam_excl_st()) {
     want = 3;
@@ -6858,11 +6877,7 @@ function arm64_gas_bad_excl(mnem: string, ops: string[], lm: Arm64Mem): string {
   if (arm64_gas_excl_size(mnem, ops[want - 2]) < 0) {
     return "w";
   }
-  let m = arm64_gas_mem_at(ops, want - 1, lm);
-  if (m.off != 0 || m.off_reg >= 0 || arm64_gas_has_bang(ops[want - 1])) {
-    return "mem";
-  }
-  return "";
+  return arm64_gas_bad_atomic_address(ops[want - 1]);
 }
 
 function arm64_gas_excl_size(mnem: string, rt: string): i32 {
@@ -6885,18 +6900,14 @@ function arm64_gas_excl_size(mnem: string, rt: string): i32 {
   return 3;
 }
 
-function arm64_gas_bad_swap(mnem: string, ops: string[], lm: Arm64Mem): string {
+function arm64_gas_bad_swap(mnem: string, ops: string[]): string {
   if (ops.len() != 3) {
     return "arity";
   }
   if (!arm64_gas_data_gp(ops[0]) || arm64_gas_excl_size(mnem, ops[1]) < 0 || arm64_gas_is_w(ops[0]) != arm64_gas_is_w(ops[1])) {
     return "w";
   }
-  let m = arm64_gas_mem_at(ops, 2, lm);
-  if (m.off != 0 || m.off_reg >= 0 || arm64_gas_has_bang(ops[2])) {
-    return "mem";
-  }
-  return "";
+  return arm64_gas_bad_atomic_address(ops[2]);
 }
 
 function arm64_gas_emit_swap(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
