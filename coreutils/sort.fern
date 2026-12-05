@@ -2158,7 +2158,7 @@ function declare_options(): gnu.Opt[] {
   opts = opts.append(gnu.flag("z", "zero-terminated", o_zero()));
   opts = opts.append(gnu.valued("", "parallel", o_parallel()));
   opts = opts.append(gnu.flag("C", "", o_quietcheck()));
-  opts = opts.append(gnu.valued("y", "", o_ignored()));
+  opts = opts.append(gnu.optional("y", "", o_ignored()));
   return opts;
 }
 
@@ -2232,6 +2232,24 @@ pub function main(): i32 {
             },
             Err(msg) => {
               gnu.error(msg);
+              return sort_failure();
+            }
+          }
+        } else if (m.id == o_ignored() && !m.has_value) {
+          // A detached -y size consumes only an empty or all-digit argument.
+          match (g.peek()) {
+            Some(value) => {
+              let i = 0;
+              while (i < value.len() && gnu.is_digit(value[i] as i32)) {
+                i += 1;
+              }
+              if (i == value.len()) {
+                g = g.advance();
+              }
+            },
+            None => {
+              gnu.error("option requires an argument -- 'y'");
+              eprint(gnu.try_help_message());
               return sort_failure();
             }
           }
