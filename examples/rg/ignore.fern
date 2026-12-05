@@ -2,6 +2,7 @@
 // file types, with the precedence of the ignore crate of ripgrep 14.1.0.
 import "core/cmp";
 import "std/array";
+import "std/errno";
 import "std/glob";
 import "std/io";
 import "std/option";
@@ -43,6 +44,9 @@ pub function os_error(e: IoError): string {
     },
     PermissionDenied(_) => {
       return "Permission denied (os error 13)";
+    },
+    Other("exec", _, n) => {
+      return errno.text(errno.from_host(n)) + f" (os error {n})";
     },
     Other(_, _, 20) => {
       return "Not a directory (os error 20)";

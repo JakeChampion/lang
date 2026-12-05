@@ -30,6 +30,7 @@ function main(): i32 {
 // This module runs a program as a child process, and collects all of its
 // standard output and its standard error.
 import "std/string";
+import "std/errno";
 
 <<the search of the program>>
 
@@ -44,25 +45,30 @@ import "std/string";
 // exit status.
 pub struct Output { stdout: u8[], stderr: u8[], status: i32 }
 
-// The path of the program `name`: the name itself when it has a `/`, else
-// the first file of that name in a directory of PATH that a user can run.
-function __proc_find(name: string): Result[string, IoError] {
-  if (__memchr(name, 47, 0) >= 0) {
-    return Ok(name);
+// Keep PATH order. An existing file may fail to execute, for example
+// when its interpreter is missing. The child then tries the next entry.
+function __proc_paths(name: string): Result[string[], IoError] {
+  if (name == "") {
+    return Err(NotFound(name));
   }
-  let path = match (env("PATH")) {
-    Some(p) => p,
-    None => "/usr/bin:/bin",
-  };
+  if (__memchr(name, 47, 0) >= 0) {
+    return Ok([name]);
+  }
+  let path = match (env("PATH")) { Some(p) => p, None => "/usr/bin:/bin" };
+  let paths: string[] = [];
   for dir in path.split(":") {
     let candidate = (if (dir == "") { "." } else { dir }) + "/" + name;
-    if let Ok(st) = stat(candidate) {
-      if (st.is_file && (st.mode & 73u32) != 0u32) {
-        return Ok(candidate);
+    if (paths.len() == 0) {
+      if let Err(NotFound(_)) = stat(candidate) {
+        continue;
       }
     }
+    paths = paths.append(candidate);
   }
-  return Err(NotFound(name));
+  if (paths.len() == 0) {
+    return Err(NotFound(name));
+  }
+  return Ok(paths);
 }
 
 // The error of the number `errno` that the child sends when its exec fails.
@@ -85,14 +91,14 @@ The child moves the file to its standard input and the pipes to its standard out
 // its exit status. The standard input of the child is the file `input`, or
 // /dev/null when `input` is "". The argument 0 of the child is `program`.
 pub function run(program: string, args: string[], input: string): Result[Output, IoError] {
-  let path = __proc_find(program)?;
+  let paths = __proc_paths(program)?;
   let source = open_reader(if (input == "") { "/dev/null" } else { input })?;
   defer source.close();
-  return __proc_run(path, program, args, source);
+  return __proc_run(paths, program, args, source);
 }
 
 pub function run_with_reader(program: string, args: string[], source: Reader): Result[Output, IoError] {
-  return __proc_run(__proc_find(program)?, program, args, source);
+  return __proc_run(__proc_paths(program)?, program, args, source);
 }
 
 // Set up all three pipes, releasing any already opened if the next fails.
@@ -121,14 +127,14 @@ function __proc_pipes(): Result[(Pipe, Pipe, Pipe), IoError] {
   }
 }
 
-function __proc_run(path: string, program: string, args: string[], source: Reader): Result[Output, IoError] {
+function __proc_run(paths: string[], program: string, args: string[], source: Reader): Result[Output, IoError] {
   let (out, err, status) = __proc_pipes()?;
   defer out.r.close();
   defer err.r.close();
   defer status.r.close();
   let pid = proc_fork();
   if (pid == 0) {
-    __proc_child(path, [program].concat(args), source, out, err, status);
+    __proc_child(paths, [program].concat(args), source, out, err, status);
   }
   let _ = out.w.close();
   let _ = err.w.close();
@@ -147,13 +153,31 @@ function __proc_run(path: string, program: string, args: string[], source: Reade
 
 // The child: it moves its streams, and runs the program. It does not
 // return.
-function __proc_child(path: string, argv: string[], source: Reader, out: Pipe, err: Pipe, status: Pipe): void {
+function __proc_child(paths: string[], argv: string[], source: Reader, out: Pipe, err: Pipe, status: Pipe): void {
   let _ = source.dup_onto(0);
   let _ = out.w.dup_onto(1);
   let _ = err.w.dup_onto(2);
-  let rc = -proc_exec_as(path, argv, environ());
+  let rc = __proc_exec(paths, argv);
   let _ = status.w.write_bytes([(rc & 255) as u8, (rc >> 8 & 255) as u8, (rc >> 16 & 255) as u8, (rc >> 24 & 255) as u8]);
   exit(127);
+}
+
+// A successful exec never returns. Remember a permission error while
+// searching, and report other errors (such as a bad executable format)
+// immediately.
+function __proc_exec(paths: string[], argv: string[]): i32 {
+  let envp = environ();
+  let denied = false;
+  let rc = errno.ENOENT;
+  for path in paths {
+    rc = -proc_exec_as(path, argv, envp);
+    if (rc == errno.EACCES) {
+      denied = true;
+    } else if (rc != errno.ENOENT && rc != errno.ENOTDIR) {
+      return rc;
+    }
+  }
+  return if (denied) { errno.EACCES } else { rc };
 }
 
 // The bytes of a pipe up to its end.
