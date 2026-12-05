@@ -920,6 +920,16 @@ function test_config(): test.TestOutcome {
 // The line of each entry of a configuration file, the keys with no value,
 // and the messages of git for an entry that it refuses.
 function test_config_lines(): test.TestOutcome {
+  let invalid = config.Config { ...config.parse("[core]\n hooksPath=a\\\r\n b\\q\n"), file: ".git/config" };
+  if (invalid.repository_version() != Err("fatal: bad config line 3 in file .git/config")) {
+    return test.fail("invalid escape on a continued configuration line");
+  }
+  if (config.parse("[core]\n path=\"a\\").bad_line != 3 || config.parse("[core]\n path=\"a\nb\"").bad_line != 2) {
+    return test.fail("unclosed configuration quotes at a line boundary");
+  }
+  if (config.parse("[core]\n path=a \\").get("core.path") != Some("a ")) {
+    return test.fail("configuration continuation at end of file");
+  }
   let continued = config.parse("[core]\r\n name = a\\\r\n b\\\n c\r\n flag\r\n");
   if (continued.get("core.name") != Some("a b c") || continued.entries[0].line != 4 || continued.entries[1].line != 5) {
     return test.fail("configuration continuations across CRLF and LF");
