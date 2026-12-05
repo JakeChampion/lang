@@ -393,7 +393,7 @@ With git 2.43, these settings, messages and merges are also different:
   The second part is
   `merge.renormalize` for a three-way blob merge or a modify/delete
   comparison when the path has a filter driver with a `process` command,
-  or a working-tree encoding other than UTF-8, ASCII, or Latin-1. The smudge and clean commands of
+  or a working-tree encoding outside the supported set described below. The smudge and clean commands of
   a filter driver run on each version, as in git. Before a smudge
   command, the port writes CRLF ends of lines when git does.
   When the merge has a root `.gitattributes`, the port reads it before the
