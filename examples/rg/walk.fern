@@ -149,14 +149,16 @@ function too_big(w: Walk, path: string): boolean {
 }
 
 // Whether `path` is the file of the standard output.
-function is_stdout(w: Walk, path: string, ino: i64): boolean {
-  if (w.stdout_ino == 0i64 || ino != w.stdout_ino) {
+function is_stdout(w: Walk, path: string, e: DirEntry): boolean {
+  // A followed link has its own directory-entry inode, distinct from its target.
+  let may_follow = w.follow && (e.kind == DT_LNK || e.kind == DT_UNKNOWN);
+  if (w.stdout_ino == 0i64 || !may_follow && e.ino != w.stdout_ino) {
     return false;
   }
   let Ok(st) = stat(path) else {
     return false;
   };
-  return st.dev == w.stdout_dev;
+  return st.dev == w.stdout_dev && st.ino == w.stdout_ino;
 }
 
 // The entries of `dir`, by name with --sort path.
@@ -225,7 +227,7 @@ function entry(w: Walk, dir: string, e: DirEntry, stack: ignore.Stack, depth: i3
   if (kind != DT_REG && w.log > 0 && !points_to_dir(path)) {
     return items.append(filtered_log(path));
   }
-  if (kind != DT_REG || is_stdout(w, path, e.ino)) {
+  if (kind != DT_REG || is_stdout(w, path, e)) {
     return items;
   }
   if (too_big(w, path)) {
