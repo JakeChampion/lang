@@ -126,12 +126,13 @@ func rgFixtures(t *testing.T, dir string) {
 		}
 	}
 	scripts := map[string]string{
-		"z/pre.sh":    "#!/missing-rg-test-interpreter\n",
-		"z/no-format": "unrecognised executable format\n",
-		"pre.sh":      "#!/bin/sh\necho \"pre: $1\"\ncat\n",
-		"fail.sh":     "#!/bin/sh\necho foo one\necho oops >&2\nexit 1\n",
-		"part.sh":     "#!/bin/sh\nprintf 'foo one\\nfoo two'\nexit 1\n",
-		"quiet.sh":    "#!/bin/sh\nexit 3\n",
+		"z/pre.sh":     "#!/missing-rg-test-interpreter\n",
+		"z/no-format":  "unrecognised executable format\n",
+		"pre.sh":       "#!/bin/sh\necho \"pre: $1\"\ncat\n",
+		"shortfail.sh": "#!/bin/sh\necho x\nexit 1\n",
+		"fail.sh":      "#!/bin/sh\necho foo one\necho oops >&2\nexit 1\n",
+		"part.sh":      "#!/bin/sh\nprintf 'foo one\\nfoo two'\nexit 1\n",
+		"quiet.sh":     "#!/bin/sh\nexit 3\n",
 	}
 	for name, text := range scripts {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o755); err != nil {
@@ -533,6 +534,7 @@ func rgLateCases() []rgCase {
 		"--pre-glob [ foo a.txt", "--pre ./pre.sh --pre-glob [ foo a.txt", "--pre-glob [ -m0 foo a.txt",
 		"--pre-glob [ --files", "--pre-glob [ --type-list", "--pre-glob [ -g { foo a.txt", "--pre-glob [ -t nosuchtype foo a.txt",
 		// The preprocessor of --pre, and -z.
+		"--pre ./shortfail.sh x a.txt", "--pre ./shortfail.sh -q x a.txt",
 		"--pre ./pre.sh foo a.txt", "--pre ./pre.sh -j1 pre a.txt w.txt", "--pre ./fail.sh foo a.txt", "--pre ./fail.sh -c foo a.txt", "--pre ./part.sh foo a.txt",
 		"--pre ./fail.sh -l foo a.txt", "--pre ./fail.sh -l zzz a.txt", "--pre ./quiet.sh foo a.txt", "--pre nosuchprogram foo a.txt",
 		"--pre ./pre.sh --pre-glob *.md -j1 foo a.txt long.md", "--pre ./pre.sh --pre-glob !*.md -j1 pre a.txt long.md",

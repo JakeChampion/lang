@@ -658,6 +658,11 @@ function searched_output(out: process.Output, term: i32): u8[] {
   if (out.status == 0) {
     return out.stdout;
   }
+  // The decoder reads three bytes to check the BOM. A read error during
+  // that probe reaches the searcher before it receives any bytes.
+  if (out.stdout.len() < 3) {
+    return [];
+  }
   let end = out.stdout.len();
   while (end > 0 && out.stdout[end - 1] as i32 != term) {
     end -= 1;
