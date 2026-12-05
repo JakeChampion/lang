@@ -886,6 +886,10 @@ function test_fsck(): test.TestOutcome {
 // The values of a configuration file, with sections, subsections, quotes
 // and comments.
 function test_config(): test.TestOutcome {
+  let marked = config.parse("\u{FEFF}[core]\r\n hooksPath = local/\u{FEFF}hooks\r\n");
+  if (marked.get("core.hookspath") != Some("local/\u{FEFF}hooks") || marked.entries[0].line != 2) {
+    return test.fail("leading configuration BOM and literal BOM in a value");
+  }
   let c = config.parse("[core]\n\tBare = false ; a comment\n[Extensions]\n\tobjectFormat = sha256\n[branch \"Main\"]\n\tremote = \"or igin\" # x\n\tflag\n[a.b]\nk = one \\\n two\n");
   if (c.get("core.bare") != Some("false") || c.get("extensions.objectformat") != Some("sha256") || c.get("branch.Main.remote") != Some("or igin")) {
     return test.fail("the values of a configuration");
