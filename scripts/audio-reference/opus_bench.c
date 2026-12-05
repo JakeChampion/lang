@@ -36,8 +36,20 @@ static unsigned char *slurp(const char *path, long *size) {
 }
 
 static void hex(const unsigned char *data, long n) {
-  for (long i = 0; i < n; i++) printf("%02x", data[i]);
-  putchar('\n');
+  static const char digits[] = "0123456789abcdef";
+  char text[1024];
+  while (n > 0) {
+    long count = n < 512 ? n : 512;
+    for (long i = 0; i < count; i++) {
+      text[2 * i] = digits[data[i] >> 4];
+      text[2 * i + 1] = digits[data[i] & 15];
+    }
+    size_t bytes = (size_t)count * 2;
+    if (fwrite(text, 1, bytes, stdout) != bytes) exit(5);
+    data += count;
+    n -= count;
+  }
+  if (putchar('\n') == EOF) exit(5);
 }
 
 static int64_t encode_all(const float *pcm, long samples, int bitrate, int dump) {
@@ -118,5 +130,5 @@ int main(int argc, char **argv) {
   }
   clock_gettime(CLOCK_MONOTONIC, &end);
   if (!dump) printf("%lld %lld\n", (long long)((end.tv_sec - start.tv_sec) * 1000000000LL + end.tv_nsec - start.tv_nsec), (long long)checksum);
-  return 0;
+  return fflush(stdout) == EOF || ferror(stdout) ? 5 : 0;
 }
