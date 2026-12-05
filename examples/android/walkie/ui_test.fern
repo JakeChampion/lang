@@ -159,6 +159,20 @@ function test_host_keyboard(): test.TestOutcome {
   return test.assert_eq(same(c[0], look.ink()) + " " + same(c[1], look.surface()) + " " + same(c[2], look.muted()) + " " + same(c[3], look.ink()) + " " + same(c[4], look.ink()), "true true true true true");
 }
 
+function test_host_field_text(): test.TestOutcome {
+  let cell = draw.text_width("_", 1);
+  return test.assert_eq_array(
+    [
+      ui.host_field_text("", cell),
+      ui.host_field_text("abc", 4 * cell),
+      ui.host_field_text("abc", 4 * cell - 1),
+      ui.host_field_text("rooms.example", cell),
+      ui.host_field_text("rooms.example", cell - 1),
+    ],
+    ["_", "abc_", "bc_", "_", ""],
+  );
+}
+
 // Rows of the letter A, and a lower-case letter, and a character with no
 // glyph.
 function test_dot_font(): test.TestOutcome {
@@ -221,6 +235,7 @@ function main(): i32 {
   r = r.it("long peer lists show the next-page control", test_more_phones_button);
   r = r.it("the settings screen shows the modes", test_settings_screen);
   r = r.it("the keyboard of the server", test_host_keyboard);
+  r = r.it("visible host name and caret", test_host_field_text);
   r = r.it("the dot font", test_dot_font);
   r = r.it("identity error stays visible until Back closes the app", test_identity_error);
   return r.finish();
