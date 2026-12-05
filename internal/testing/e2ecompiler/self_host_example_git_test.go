@@ -998,6 +998,8 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				}
 				for _, encoding := range []string{
 					"850", "CP850", "IBM850", "CSPC850MULTILINGUAL",
+					"852", "CP852", "IBM852", "CSPCP852", "OSF10020354",
+					"855", "CP855", "IBM855", "CSIBM855", "OSF10020357",
 					"858", "CP858", "IBM858", "CSPC858MULTILINGUAL",
 					"860", "CP860", "IBM860", "CSIBM860",
 					"861", "CP861", "IBM861", "CPIBM861",
