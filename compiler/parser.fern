@@ -13458,6 +13458,9 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
       return me_field_type_of(structs, ot, fa.field);
     },
     ast.ExprUnary(u) => {
+      if (u.op == "try_") {
+        return try_payload_spelling(irt_guess(u.operand, params, funcs, structs, enums));
+      }
       if (u.op == "!") {
         return "boolean";
       }
