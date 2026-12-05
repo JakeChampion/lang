@@ -448,6 +448,7 @@ func rgFlagCases() []rgCase {
 func rgLateCases() []rgCase {
 	lines := []string{
 		"--color always --colors match:fg:blue -n foo a.txt",
+		"--color always --colors match:fg:blacK foo a.txt",
 		"--color always --colors match:bg:0x10 --colors match:style:underline --colors match:style:intense -n foo a.txt",
 		"--color always --colors line:fg:1,2,3 --colors column:fg:yellow --column -n foo a.txt",
 		"--color always --colors path:none -j1 -H foo a.txt w.txt",
