@@ -13493,6 +13493,16 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
           }
           return irt_call_ret(cid.name, c, params, funcs, structs, enums);
         },
+        ast.ExprIndex(ix) => {
+          if let ast.ExprIdent(id) = ix.array {
+            for param in params {
+              if (param.name == id.name && (param.type_name == "fn[]" || param.type_name == "[fn]")) {
+                return spelling_without_own(param.fn_ret);
+              }
+            }
+          }
+          return "";
+        },
         ast.ExprFieldAccess(mfa) => {
           if (mfa.display) {
             return "string";
