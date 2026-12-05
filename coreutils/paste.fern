@@ -221,7 +221,10 @@ function run_serial(files: string[], delims: u32[], term: i32): i32 {
             }
             table = table.with(term, delims[0] as u8);
           }
-          buf_push_bytes_mapped(h, if (pending_term) { chunk.take(end) } else { chunk }, table);
+          if (pending_term) {
+            chunk = chunk.truncate(end);
+          }
+          buf_push_bytes_mapped(h, chunk, table);
         }
         pos = chunk.len();
         if (buf_len(h) >= block_size()) {
