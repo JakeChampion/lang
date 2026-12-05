@@ -13470,7 +13470,7 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
       if (u.op == "!") {
         return "boolean";
       }
-      if (u.op == "-" || u.op == "+") {
+      if (u.op == "-" || u.op == "+" || u.op == "~") {
         return irt_guess(u.operand, params, funcs, structs, enums);
       }
       if (u.op == ast.CAST || u.op == ast.CHECKED_CAST) {
