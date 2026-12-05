@@ -5850,21 +5850,11 @@ function derived(name: string, from: string, to: string): Result[string, string]
   return Ok(objects.part(name, 0, name.len() - from.len()) + to);
 }
 
-// Writes `bytes` to the file `path`, with the mode 0444 as git gives it.
-function write_fixed(path: string, bytes: u8[]): Result[void, string] {
-  if let Err(e) = write_file_bytes(path, bytes) {
-    return Err("unable to create '" + path + "': " + why(e));
-  }
-  let _ = chmod_at(path, 292, true);
-  return Ok(());
-}
-
-// A named index or reverse index replaces the old file, even when its mode
-// is 0444. Finish the new file before replacing the directory entry.
-function replace_index(path: string, bytes: u8[]): Result[void, string] {
+// Complete and close the new file before publishing it in the destination directory.
+function stage_pack_file(path: string, kind: string, mode: i32, bytes: u8[]): Result[string, string] {
   let dir = gnu.dir_name(path);
   for _ in 0..64 {
-    let temp = gnu.join_path(dir, "tmp_idx_" + hex.encode(rand.bytes(8)));
+    let temp = gnu.join_path(dir, "tmp_" + kind + "_" + hex.encode(rand.bytes(8)));
     let writer = match (open_exclusive(temp)) {
       Ok(w) => w,
       Err(AlreadyExists(_)) => { continue; },
@@ -5877,17 +5867,59 @@ function replace_index(path: string, bytes: u8[]): Result[void, string] {
       remove_file(temp);
       return Err("unable to write '" + path + "': " + why(e));
     }
-    if let Err(e) = chmod_at(temp, 292, true) {
+    if let Err(e) = chmod_at(temp, mode, true) {
       remove_file(temp);
       return Err("unable to chmod '" + path + "': " + why(e));
     }
-    if let Err(e) = rename(temp, path) {
-      remove_file(temp);
-      return Err("unable to create '" + path + "': " + why(e));
-    }
-    return Ok(());
+    return Ok(temp);
   }
-  return Err("unable to create temporary index for '" + path + "'");
+  return Err("unable to create temporary file for '" + path + "'");
+}
+
+// Named indexes replace the directory entry even if the previous index is read-only.
+function replace_index(path: string, bytes: u8[]): Result[void, string] {
+  let temp = stage_pack_file(path, "idx", 0o444, bytes)?;
+  if let Err(e) = rename(temp, path) {
+    remove_file(temp);
+    return Err("unable to create '" + path + "': " + why(e));
+  }
+  return Ok(());
+}
+
+function matches_pack_file(path: string, bytes: u8[]): Result[boolean, IoError] {
+  let reader = open_reader(path)?;
+  defer reader.close();
+  let at = 0;
+  loop {
+    let chunk = reader.read_chunk_bytes(65536)?;
+    if (chunk.len() == 0) { return Ok(at == bytes.len()); }
+    if (chunk.len() > bytes.len() - at) { return Ok(false); }
+    for i in 0..chunk.len() {
+      if (chunk[i] != bytes[at + i]) { return Ok(false); }
+    }
+    at += chunk.len();
+  }
+}
+
+// An automatically named file may already have been published by another index-pack.
+function install_pack_file(stem: string, kind: string, bytes: u8[]): Result[void, string] {
+  let path = stem + "." + kind;
+  let mask = umask(0o777);
+  umask(mask);
+  let temp = stage_pack_file(path, kind, 0o444 & (0o777 ^ mask), bytes)?;
+  defer remove_file(temp);
+  match (create_link(temp, path)) {
+    Ok(_) => { return Ok(()); },
+    Err(AlreadyExists(_)) => {
+      match (matches_pack_file(path, bytes)) {
+        Ok(true) => { return Ok(()); },
+        Ok(false) => { eprint("error: files '" + temp + "' and '" + path + "' differ in contents"); },
+        Err(e) => { eprint("error: unable to compare '" + path + "': " + why(e)); },
+      }
+    },
+    Err(e) => { eprint("error: unable to link '" + temp + "' to '" + path + "': " + why(e)); },
+  }
+  return Err("unable to rename temporary '*." + kind + "' file to '" + path + "'");
 }
 
 // The objects of the repository that a thin pack does not have, or none.
@@ -6139,18 +6171,18 @@ function build_index_pack(a: PackArgs, repo: refs.Repo[], level: i32, algo: i32,
       return fatal("unable to chmod '" + a.file + "': " + why(e));
     }
   } else if (a.stdin) {
-    if let Err(message) = write_fixed(stem + ".pack", built.data.bytes()) {
+    if let Err(message) = install_pack_file(stem, "pack", built.data.bytes()) {
       return fatal(message);
     }
   }
   let rev_out = if (a.stdin && a.rev && rev_name.len() == 0) { stem + ".rev" } else { rev_name };
   if (rev_out.len() > 0) {
-    let written = if (rev_name.len() > 0) { replace_index(rev_out, built.rev) } else { write_fixed(rev_out, built.rev) };
+    let written = if (rev_name.len() > 0) { replace_index(rev_out, built.rev) } else { install_pack_file(stem, "rev", built.rev) };
     if let Err(message) = written {
       return fatal(message);
     }
   }
-  let written = if (idx_name.len() > 0) { replace_index(idx_name, built.idx) } else { write_fixed(stem + ".idx", built.idx) };
+  let written = if (idx_name.len() > 0) { replace_index(idx_name, built.idx) } else { install_pack_file(stem, "idx", built.idx) };
   if let Err(message) = written {
     return fatal(message);
   }
