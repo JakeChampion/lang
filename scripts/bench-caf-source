@@ -56,7 +56,8 @@ def fixture(count):
         tag, size = original[at:at + 4], struct.unpack_from('>q', original, at + 4)[0]
         pieces[tag] = original[at + 12:at + 12 + size]
         at += 12 + size
-    assert struct.unpack_from('>q', pieces[b'pakt'])[0] == 1
+    if struct.unpack_from('>q', pieces[b'pakt'])[0] != 1:
+        raise ValueError('expected one packet in the CAF reference fixture')
     packet = pieces[b'data'][4:]
     bits = ''.join(f'{byte:08b}' for byte in packet)
     flags = int(bits[19:23], 2)
@@ -77,9 +78,12 @@ def main():
     parser.add_argument('--counts', type=int, nargs='+', default=[1000, 10000, 100000])
     parser.add_argument('--trials', type=int, default=5)
     args = parser.parse_args()
-    assert platform.system() == 'Linux'
-    assert args.trials >= 3 and all(0 < count <= 100000 for count in args.counts)
-    target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux'}[platform.machine()]
+    target = {('Linux', 'x86_64'): 'x86-64-linux', ('Linux', 'aarch64'): 'arm64-linux'}.get(
+        (platform.system(), platform.machine()))
+    if target is None:
+        parser.error('use a native Linux x86-64 or ARM64 host')
+    if args.trials < 3 or any(count < 1 or count > 100000 for count in args.counts):
+        parser.error('use at least three trials and 1 through 100000 packets')
     work = args.output.resolve()
     work.mkdir(parents=True, exist_ok=True)
     compiler = args.compiler.resolve()
