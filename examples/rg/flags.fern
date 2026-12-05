@@ -7,6 +7,7 @@ import "std/u64";
 import "std/u8";
 import "std/number_parse";
 import "std/string";
+import "std/utf8";
 import "./colors";
 import "./encoding";
 import "./hyperlink";
@@ -850,10 +851,10 @@ function short_flags(o: Options, args: string[], at: i32): Result[Step, string] 
 
 // The character of UTF-8 that starts at `at`.
 function char_at(text: string, at: i32): string {
-  let c = text[at];
-  let n = if (c < 192u8) { 1 } else if (c < 224u8) { 2 } else if (c < 240u8) { 3 } else { 4 };
-  let end = if (at + n > text.len()) { text.len() } else { at + n };
-  return slice_unchecked(text, at, end).to_owned();
+  let Some((_, width)) = utf8.decode_at(text, at) else {
+    return "�";
+  };
+  return slice_unchecked(text, at, at + width).to_owned();
 }
 
 // The options of a command line without its program name. The error is the
