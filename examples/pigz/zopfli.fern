@@ -138,25 +138,27 @@ function snapshot(own counts: i32[], size: i32, n: i32): i32[] {
 }
 
 function store_lit_len_dist(own st: Store, length: i32, dist: i32, pos: i32): Store {
+  let ls = if (dist == 0) { length } else { length_symbol(length) };
+  let ds = if (dist == 0) { 0 } else { dist_symbol(dist) };
+  return store_symbols(st, length, dist, pos, ls, ds);
+}
+
+function store_symbols(own st: Store, length: i32, dist: i32, pos: i32, ls: i32, ds: i32): Store {
   let size = st.litlens.len();
   let llc = snapshot(st.ll_counts, size, NUM_LL);
   let dc = snapshot(st.d_counts, size, NUM_D);
   let llstart = NUM_LL * (size / NUM_LL);
   let dstart = NUM_D * (size / NUM_D);
-  if (dist == 0) {
-    llc = llc.with(llstart + length, llc[llstart + length] + 1);
-    return Store { litlens: st.litlens.append(length), dists: st.dists.append(0), pos: st.pos.append(pos), ll_symbol: st.ll_symbol.append(length), d_symbol: st.d_symbol.append(0), ll_counts: llc, d_counts: dc };
-  }
-  let ls = length_symbol(length);
-  let ds = dist_symbol(dist);
   llc = llc.with(llstart + ls, llc[llstart + ls] + 1);
-  dc = dc.with(dstart + ds, dc[dstart + ds] + 1);
+  if (dist != 0) {
+    dc = dc.with(dstart + ds, dc[dstart + ds] + 1);
+  }
   return Store { litlens: st.litlens.append(length), dists: st.dists.append(dist), pos: st.pos.append(pos), ll_symbol: st.ll_symbol.append(ls), d_symbol: st.d_symbol.append(ds), ll_counts: llc, d_counts: dc };
 }
 
 function append_store(own target: Store, st: Store): Store {
   for i in 0..st.litlens.len() {
-    target = store_lit_len_dist(target, st.litlens[i], st.dists[i], st.pos[i]);
+    target = store_symbols(target, st.litlens[i], st.dists[i], st.pos[i], st.ll_symbol[i], st.d_symbol[i]);
   }
   return target;
 }
