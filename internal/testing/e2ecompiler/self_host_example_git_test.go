@@ -1223,6 +1223,30 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			idx := gitPackedFixture(t, oracle, top, run)
+			t.Run("replace read-only indexes", func(t *testing.T) {
+				pack := strings.TrimSuffix(idx, ".idx") + ".pack"
+				dir := t.TempDir()
+				for _, ext := range []string{".idx", ".rev"} {
+					if err := os.WriteFile(filepath.Join(dir, "rebuilt"+ext), []byte("previous"), 0o444); err != nil {
+						t.Fatal(err)
+					}
+				}
+				output := filepath.Join(dir, "rebuilt.idx")
+				for range 2 {
+					if _, stderr, code := port.run(t, top, "", "index-pack", "--rev-index", "-o", output, pack); code != 0 {
+						t.Fatalf("index-pack exited %d: %s", code, stderr)
+					}
+				}
+				want := filepath.Join(dir, "expected.idx")
+				if _, stderr, code := oracle.run(t, top, "", "index-pack", "--rev-index", "-o", want, pack); code != 0 {
+					t.Fatal(stderr)
+				}
+				for _, ext := range []string{".idx", ".rev"} {
+					if !bytes.Equal(fileBytes(t, filepath.Join(dir, "expected"+ext)), fileBytes(t, filepath.Join(dir, "rebuilt"+ext))) {
+						t.Fatalf("rebuilt %s differs from Git", ext)
+					}
+				}
+			})
 			t.Run("enumerate packed alternate and loose objects", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)

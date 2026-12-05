@@ -17,6 +17,7 @@ import "./batchformat";
 import "./objectfilter";
 import "./midx";
 import "std/process";
+import "std/rand";
 import "std/errno";
 import "../../coreutils/lib/canon";
 import "../../coreutils/lib/gnu";
@@ -5858,6 +5859,37 @@ function write_fixed(path: string, bytes: u8[]): Result[void, string] {
   return Ok(());
 }
 
+// A named index or reverse index replaces the old file, even when its mode
+// is 0444. Finish the new file before replacing the directory entry.
+function replace_index(path: string, bytes: u8[]): Result[void, string] {
+  let dir = gnu.dir_name(path);
+  for _ in 0..64 {
+    let temp = gnu.join_path(dir, "tmp_idx_" + hex.encode(rand.bytes(8)));
+    let writer = match (open_exclusive(temp)) {
+      Ok(w) => w,
+      Err(AlreadyExists(_)) => { continue; },
+      Err(e) => { return Err("unable to create '" + path + "': " + why(e)); },
+    };
+    let wrote = writer.write_bytes(bytes);
+    let closed = writer.close();
+    let result = match (wrote) { Ok(_) => closed, Err(e) => Err(e) };
+    if let Err(e) = result {
+      remove_file(temp);
+      return Err("unable to write '" + path + "': " + why(e));
+    }
+    if let Err(e) = chmod_at(temp, 292, true) {
+      remove_file(temp);
+      return Err("unable to chmod '" + path + "': " + why(e));
+    }
+    if let Err(e) = rename(temp, path) {
+      remove_file(temp);
+      return Err("unable to create '" + path + "': " + why(e));
+    }
+    return Ok(());
+  }
+  return Err("unable to create temporary index for '" + path + "'");
+}
+
 // The objects of the repository that a thin pack does not have, or none.
 function local_objects(repo: refs.Repo[], thin: boolean): (string) => Option[objects.Object] {
   if (!thin) {
@@ -6091,11 +6123,13 @@ function index_pack(argv: string[]): i32 {
   }
   let rev_out = if (a.stdin && a.rev && rev_name.len() == 0) { stem + ".rev" } else { rev_name };
   if (rev_out.len() > 0) {
-    if let Err(message) = write_fixed(rev_out, built.rev) {
+    let written = if (rev_name.len() > 0) { replace_index(rev_out, built.rev) } else { write_fixed(rev_out, built.rev) };
+    if let Err(message) = written {
       return fatal(message);
     }
   }
-  if let Err(message) = write_fixed(if (idx_name.len() > 0) { idx_name } else { stem + ".idx" }, built.idx) {
+  let written = if (idx_name.len() > 0) { replace_index(idx_name, built.idx) } else { write_fixed(stem + ".idx", built.idx) };
+  if let Err(message) = written {
     return fatal(message);
   }
   put_line(if (a.stdin) { report + "\t" + built.name } else { built.name });
