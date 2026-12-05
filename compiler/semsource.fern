@@ -684,23 +684,11 @@ function settled_in(t: typeinfo.Type, s: State): typeinfo.Type {
   return settled(resolved(t, s.template, s.binding, s.scope));
 }
 
-function decimal(text: string): boolean {
-  if (text.len() == 0) {
-    return false;
-  }
-  for i in 0..text.len() {
-    if (text[i] < b'0' || text[i] > b'9') {
-      return false;
-    }
-  }
-  return true;
-}
-
 function integer_literal(text: string): boolean {
   if (text.len() > 2 && text[0] == b'0' && (text[1] == b'x' || text[1] == b'X')) {
     return util.hex_digits(text, 2);
   }
-  return decimal(text);
+  return util.is_all_digits(text);
 }
 
 function float_number(n: ast.ExprNumber, s: State, expected: typeinfo.Type): Value {
@@ -1119,7 +1107,7 @@ function environment_read(ix: ast.ExprIndex, container: i32, s: State): Value {
   let caps = semtypes.env_captures(s.values[container]);
   let slot = 0;
   if let ast.ExprNumber(n) = ix.index {
-    if (decimal(n.text)) {
+    if (util.is_all_digits(n.text)) {
       slot = util.digits_to_i32(n.text);
     }
   }
@@ -1161,7 +1149,7 @@ function environment_take(c: ast.ExprCall, s: State): Value {
 function env_slot_of(c: ast.ExprCall): i32 {
   if (c.args.len() == 2) {
     if let ast.ExprNumber(n) = c.args[1] {
-      if (decimal(n.text)) {
+      if (util.is_all_digits(n.text)) {
         return util.digits_to_i32(n.text);
       }
     }
@@ -1361,7 +1349,7 @@ function field(e: ast.Expr, fa: ast.ExprFieldAccess, s: State, expected: typeinf
   if (head.len() > 0) {
     return qualified_variant(e, head, fa.field, [], s, expected);
   }
-  if (!decimal(fa.field)) {
+  if (!util.is_all_digits(fa.field)) {
     return record_field(fa, s);
   }
   let container = expr(fa.obj, s, typeinfo.unchecked());

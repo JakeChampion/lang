@@ -39,18 +39,6 @@ function word(line: string): string {
   return slice_unchecked(line, 0, at).to_owned();
 }
 
-function decimal(s: string): boolean {
-  if (s == "") {
-    return false;
-  }
-  for c in s {
-    if (c < b'0' || c > b'9') {
-      return false;
-    }
-  }
-  return true;
-}
-
 function one_of(s: string, choices: string[]): boolean {
   for choice in choices {
     if (s == choice) {
@@ -62,7 +50,7 @@ function one_of(s: string, choices: string[]): boolean {
 
 function data_values(arg: string): boolean {
   for value in arg.split(",") {
-    if (!decimal(value.trim())) {
+    if (!util.is_all_digits(value.trim())) {
       return false;
     }
   }
@@ -70,7 +58,7 @@ function data_values(arg: string): boolean {
 }
 
 function metadata(line: string, op: string, arg: string, section: i32): boolean {
-  if (op == ".globl" && symbol(arg) || one_of(op, [".align", ".balign", ".p2align"]) && decimal(arg) || line == util.ARM64_ARCH) {
+  if (op == ".globl" && symbol(arg) || one_of(op, [".align", ".balign", ".p2align"]) && util.is_all_digits(arg) || line == util.ARM64_ARCH) {
     return true;
   }
   if (section != 1) {
@@ -174,7 +162,7 @@ function native_data(line: string, section: i32): boolean {
     return true;
   }
   if (arg.len() > 1 && arg[0] == b'-') {
-    return decimal(slice_unchecked(arg, 1, arg.len()).to_owned());
+    return util.is_all_digits(slice_unchecked(arg, 1, arg.len()).to_owned());
   }
   return false;
 }
@@ -278,7 +266,7 @@ function definition_index(lines: string[]): names.Names {
 
 function positive_space(arg: string): boolean {
   let count = arg.split(",")[0].trim();
-  if (!decimal(count) || count.len() > 9) {
+  if (!util.is_all_digits(count) || count.len() > 9) {
     return false;
   }
   for c in count {
@@ -343,7 +331,7 @@ function storage_alignment(s: Scan, at: i32, name: string): boolean {
     return false;
   }
   let arg = slice_unchecked(line, 6, line.len()).to_owned().trim();
-  if (!decimal(arg) || arg.len() > 9) {
+  if (!util.is_all_digits(arg) || arg.len() > 9) {
     return false;
   }
   let n = util.digits_to_i32(arg);
@@ -356,7 +344,7 @@ function space_extent(arg: string, minimum: i32): boolean {
     return false;
   }
   let count = parts[0].trim();
-  if (!decimal(count) || count.len() > 9) {
+  if (!util.is_all_digits(count) || count.len() > 9) {
     return false;
   }
   return util.digits_to_i32(count) >= minimum;
