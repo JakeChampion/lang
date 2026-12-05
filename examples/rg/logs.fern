@@ -489,37 +489,3 @@ pub function glob_set_logs(globs: string[], sep: boolean, ci: boolean[]): (i32, 
   }
   return lines.append((453, f"built glob set; {lits.len()} literals, {bases.len()} basenames, {exts.len()} extensions, {prefixes} prefixes, {suffixes} suffixes, {required.len()} required extensions, {regexes} regexes"));
 }
-
-// The glob that the ignore crate builds for a line of a gitignore file or
-// of -g: without `!`, a leading `/` and a trailing `/`, and with `**/` in
-// front when it has no `/`.
-pub function gitignore_actual(line0: string): string {
-  let line = line0;
-  let absolute = false;
-  if (line.starts_with("\\!") || line.starts_with("\\#")) {
-    line = line.drop(1);
-    absolute = line.starts_with("/");
-  } else {
-    if (line.starts_with("!")) {
-      line = line.drop(1);
-    }
-    if (line.starts_with("/")) {
-      line = line.drop(1);
-      absolute = true;
-    }
-  }
-  if (line.ends_with("/")) {
-    line = line.take(line.len() - 1);
-    if (line.ends_with("\\")) {
-      line = line.take(line.len() - 1);
-    }
-  }
-  let actual = line;
-  if (!absolute && !line.contains("/") && !actual.starts_with("**/") && actual != "**") {
-    actual = "**/" + actual;
-  }
-  if (actual.ends_with("/**")) {
-    actual += "/*";
-  }
-  return actual;
-}

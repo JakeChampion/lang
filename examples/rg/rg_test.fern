@@ -378,9 +378,10 @@ function test_pcre(): test.TestOutcome {
 // glob of a line of an ignore file, and the counts of a glob set.
 function test_logs(): test.TestOutcome {
   let none: boolean[] = [false, false, false, false, false, false, false];
+  let rules = ignore.parse(".", "*.log\n/src/\n!keep.log\na/**\n**/x", false, "").m.rules;
   let got = [
-    logs.quoted("a\"b\\c\n\x01é"), logs.quoted_list(["-i", "x y"]), logs.gitignore_actual("*.log"), logs.gitignore_actual("/src/"),
-    logs.gitignore_actual("!keep.log"), logs.gitignore_actual("a/**"), logs.gitignore_actual("**/x"),
+    logs.quoted("a\"b\\c\n\x01é"), logs.quoted_list(["-i", "x y"]), rules[0].actual, rules[1].actual,
+    rules[2].actual, rules[3].actual, rules[4].actual,
     logs.glob_set_logs(["**/*.log", "**/keep.log", "**/sub", "src", "src/**/*", "**/*foo", "**/x*.rs"], true, none).last().unwrap_or((0, "")).1,
     logs.glob_set_logs(["**/*.log"], true, [true]).last().unwrap_or((0, "")).1,
     logs.quoted("à\u{00A0}\u{2028}𑜞🫩🦀"),
