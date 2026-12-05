@@ -208,7 +208,7 @@ function emit_hash(output: HashOutput, name: string): i32 {
   return 0;
 }
 
-struct HashArgs { output: HashOutput, attrs: Cell[Option[attr.Stack]], eol: merge.CleanEol, path: Option[string], no_filters: boolean, write: boolean, stdin_count: i32, stdin_paths: boolean, literally: boolean, kind: string, files: string[] }
+struct HashArgs { output: HashOutput, attrs: Cell[Option[(attr.Stack, Map[string, merge.Filter])]], eol: merge.CleanEol, path: Option[string], no_filters: boolean, write: boolean, stdin_count: i32, stdin_paths: boolean, literally: boolean, kind: string, files: string[] }
 
 // Resolve long option prefixes before parsing their values.
 function hash_input_option(arg: string): Result[string, i32] {
@@ -333,22 +333,32 @@ function hash_one(a: HashArgs, repo: refs.Repo[], input: u8[], path: Option[stri
     while (name.starts_with("./")) {
       name = objects.part(name, 2, name.len());
     }
-    let previous = match (a.attrs.get()) {
+    let (previous, filters) = match (a.attrs.get()) {
       Some(active) => active,
       None => {
-        if let Some(problem) = merge.first_filter_error(r.config) {
-          let (line, message) = problem;
-          if (line != "") {
-            eprint(line);
-          }
-          return fatal(message);
-        }
-        attr.stack(attr.load(r))
+        let drivers = match (merge.conversion_filters(r.config)) {
+          Ok(found) => found,
+          Err(problem) => {
+            let (line, message) = problem;
+            if (line != "") {
+              eprint(line);
+            }
+            return fatal(message);
+          },
+        };
+        (attr.stack(attr.load(r)), drivers)
       },
     };
     let active = previous.for_path(name);
-    a.attrs.set(Some(active));
+    a.attrs.set(Some((active, filters)));
     let attrs = active.values(name);
+    if let Some(driver) = attrs.get("filter") {
+      if let Some(f) = filters.get(driver) {
+        if (f.required && f.clean.unwrap_or("") == "" && f.process.unwrap_or("") == "") {
+          return fatal(switch_text(path.unwrap_or("")) + ": clean filter '" + driver + "' failed");
+        }
+      }
+    }
     let encoding = attrs.get_or("working-tree-encoding", attr.UNSPECIFIED);
     if (encoding == attr.SET) {
       return fatal("true/false are no valid working-tree-encodings");

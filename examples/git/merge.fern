@@ -216,18 +216,20 @@ function invalid_filter_setting(c: config.Config, e: config.Entry, key: string):
   return None;
 }
 
-pub function first_filter_error(c: config.Config): Option[(string, string)] {
+pub function conversion_filters(c: config.Config): Result[Map[string, Filter], (string, string)] {
+  let o = defaults();
   for e in c.entries {
     if (e.name.starts_with("filter.")) {
       let last = e.name.last_index_of(".").unwrap_or(-1);
       if (last >= 7) {
-        if let Some(problem) = invalid_filter_setting(c, e, objects.part(e.name, last + 1, e.name.len())) {
-          return Some(problem);
+        o = filter_setting(c, o, e, objects.part(e.name, 7, last), objects.part(e.name, last + 1, e.name.len()));
+        if let Some(problem) = o.filter_error {
+          return Err(problem);
         }
       }
     }
   }
-  return None;
+  return Ok(o.filters);
 }
 
 // The settings `o` with the entry `e` of the filter driver `name`
