@@ -49,14 +49,6 @@ function dist_extra_bits(dist: i32): i32 {
   return 31 - (dist - 1).leading_zeros() - 1;
 }
 
-function dist_extra_bits_value(dist: i32): i32 {
-  if (dist < 5) {
-    return 0;
-  }
-  let l = 31 - (dist - 1).leading_zeros();
-  return dist - (1 + (1 << l)) & (1 << l - 1) - 1;
-}
-
 function dist_symbol(dist: i32): i32 {
   if (dist < 5) {
     return dist - 1;
@@ -74,14 +66,6 @@ function length_extra_bits(l: i32): i32 {
     return 0;
   }
   return 31 - (l - 3).leading_zeros() - 2;
-}
-
-function length_extra_bits_value(l: i32): i32 {
-  let n = length_extra_bits(l);
-  if (n == 0) {
-    return 0;
-  }
-  return l - 3 & (1 << n) - 1;
 }
 
 function length_symbol(l: i32): i32 {
@@ -1559,12 +1543,13 @@ function add_lz77_data(own w: Bits, st: Store, lstart: i32, lend: i32, llsym: i3
     if (dist == 0) {
       w = add_huffman_bits(w, llsym[litlen], ll[litlen]);
     } else {
-      let ls = length_symbol(litlen);
-      let ds = dist_symbol(dist);
+      let ls = st.ll_symbol[i];
+      let ds = st.d_symbol[i];
       w = add_huffman_bits(w, llsym[ls], ll[ls]);
-      w = add_bits(w, length_extra_bits_value(litlen), length_extra_bits(litlen));
+      // The extra bits are the low bits of length - 3 and distance - 1.
+      w = add_bits(w, litlen - 3, length_symbol_extra_bits(ls));
       w = add_huffman_bits(w, dsym[ds], d[ds]);
-      w = add_bits(w, dist_extra_bits_value(dist), dist_extra_bits(dist));
+      w = add_bits(w, dist - 1, dist_symbol_extra_bits(ds));
     }
   }
   return w;
