@@ -68,12 +68,14 @@ def main():
              repo / 'fern-image/tests/fixtures/generate_png_adam7.py', repo / 'fern-image/tests/png_adam7_corpus.fern']
     frozen = {str(p.relative_to(repo)): digest(p) for p in paths}
     values = list(cases())
+    total_cases = len(values)
     if args.max_cases is not None:
         values = values[:args.max_cases]
     record = dict(complete=False, target=args.target, compiler_sha256=digest(compiler),
                   source_inventory=frozen, reference='PNG third edition sections 7.2, 8.1 and 9; independent tile extraction and Pillow pixel checks',
                   pillow=PIL.__version__, zlib=zlib.ZLIB_RUNTIME_VERSION, host=platform.platform(),
-                  cases=len(values), commands=[], observations=[])
+                  cases=len(values), max_cases=args.max_cases, total_cases=total_cases,
+                  verified_cases=0, corpus_complete=False, commands=[], observations=[])
     env = dict(os.environ, FERN_LEAKCHECK='1')
 
     def save():
@@ -110,11 +112,14 @@ def main():
             record['observations'].append(observation)
         result = run('batch-' + str(first), [*args.runner, binary, *names], out)
         check_worker(result.stdout.decode(), result.stderr.decode(), batch)
+        record['verified_cases'] += len(batch)
+        save()
     if frozen != {str(p.relative_to(repo)): digest(p) for p in paths} or digest(compiler) != record['compiler_sha256']:
         raise ValueError('source or compiler changed during qualification')
+    record['corpus_complete'] = record['verified_cases'] == total_cases
     record['complete'] = True
     save()
-    print(json.dumps(dict(complete=True, cases=len(values), target=args.target)))
+    print(json.dumps({key: record[key] for key in ('complete', 'corpus_complete', 'verified_cases', 'cases', 'total_cases', 'target')}))
 
 
 if __name__ == '__main__':
