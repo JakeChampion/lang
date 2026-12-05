@@ -448,18 +448,19 @@ function add_def(defs: TypeDef[], def: string): Result[TypeDef[], string] {
 
 // `name:include:a,b`: the globs of the types a and b.
 function add_include(defs: TypeDef[], name: string, types: string): Result[TypeDef[], string] {
-  let globs: string[] = [];
+  if (!is_type_name(name)) {
+    return Err(INVALID_TYPE);
+  }
+  let updated = defs;
   for t in types.split(",") {
+    // The source must exist before the include. A self-include sees earlier additions.
     let i = find_def(defs, t);
     if (i < 0) {
       return Err(INVALID_TYPE);
     }
-    globs = array_concat(globs, defs[i].globs);
+    updated = add_globs(updated, name, updated[i].globs);
   }
-  if (!is_type_name(name)) {
-    return Err(INVALID_TYPE);
-  }
-  return Ok(add_globs(defs, name, globs));
+  return Ok(updated);
 }
 
 function without_def(defs: TypeDef[], name: string): TypeDef[] {
@@ -492,42 +493,36 @@ function selection(defs: TypeDef[], i: i32, negated: boolean): Result[Selection,
   return Ok(Selection { def_index: i, globs: globs, negated: negated });
 }
 
-function change_defs(defs: TypeDef[], change: string): Result[TypeDef[], string] {
-  if (change.starts_with("add:")) {
-    return add_def(defs, rest(change, 4));
-  }
-  if (change.starts_with("clear:")) {
-    return Ok(without_def(defs, rest(change, 6)));
-  }
-  return Ok(defs);
-}
-
-// The types after the changes of --type-add, --type-clear, -t and -T, in
-// the order of the command line. A choice names a type of the final set.
+// Expand "all" against the names defined at that point on the command line.
+// Each selected name uses its final definition when the globs are compiled.
 pub function build_types(changes: string[]): Result[Types, string] {
   let defs = default_defs();
+  let choices: string[] = [];
   for c in changes {
-    defs = change_defs(defs, c)?;
+    if (c.starts_with("add:")) {
+      defs = add_def(defs, rest(c, 4))?;
+    } else if (c.starts_with("clear:")) {
+      defs = without_def(defs, rest(c, 6));
+    } else if (c == "+all" || c == "-all") {
+      let sign = c.take(1);
+      for d in defs {
+        choices = choices.append(sign + d.name);
+      }
+    } else if (c.starts_with("+") || c.starts_with("-")) {
+      choices = choices.append(c);
+    }
   }
   let sels: Selection[] = [];
   let selected = false;
-  for c in changes {
-    if (c.starts_with("+") || c.starts_with("-")) {
-      let negated = c.starts_with("-");
-      selected = selected || !negated;
-      let name = rest(c, 1);
-      if (name == "all") {
-        for i in 0..defs.len() {
-          sels = sels.append(selection(defs, i, negated)?);
-        }
-      } else {
-        let i = find_def(defs, name);
-        if (i < 0) {
-          return Err("unrecognized file type: " + name);
-        }
-        sels = sels.append(selection(defs, i, negated)?);
-      }
+  for choice in choices {
+    let negated = choice.starts_with("-");
+    let name = rest(choice, 1);
+    let i = find_def(defs, name);
+    if (i < 0) {
+      return Err("unrecognized file type: " + name);
     }
+    selected = selected || !negated;
+    sels = sels.append(selection(defs, i, negated)?);
   }
   return Ok(Types { defs: defs, selections: sels, selected: selected });
 }

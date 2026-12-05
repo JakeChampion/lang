@@ -1070,7 +1070,7 @@ function type_answers(changes: string[], paths: string[]): string {
 }
 
 function test_type_listing_order(): test.TestOutcome {
-  let Ok(types) = ignore.build_types(["add:x1:*.z", "add:x:*.base", "add:x1:*.a"]) else {
+  let Ok(types) = ignore.build_types(["add:x1:*.z", "add:x:*.base", "add:x1:*.a", "add:x:include:x,x"]) else {
     return test.fail("type definitions");
   };
   let lines: string[] = [];
@@ -1079,7 +1079,7 @@ function test_type_listing_order(): test.TestOutcome {
       lines = lines.append(line);
     }
   }
-  return test.assert_eq_array(lines, ["x: *.base", "x1: *.a, *.z"]);
+  return test.assert_eq_array(lines, ["x: *.base, *.base, *.base, *.base", "x1: *.a, *.z"]);
 }
 
 function test_types(): test.TestOutcome {
@@ -1100,6 +1100,10 @@ function test_types(): test.TestOutcome {
     type_answers(["add:foo:*.foo", "+foo"], ["a.foo", "a.bar"]),
     type_answers(["add:foo:*.foo", "add:both:include:foo,rust", "+both"], ["a.foo", "a.rs", "a.c"]),
     type_answers(["clear:rust", "+rust"], ["a.rs"]),
+    type_answers(["+all", "add:fresh:*.zzq"], ["a.rs", "a.zzq"]),
+    type_answers(["-all", "add:fresh:*.zzq"], ["a.rs", "a.zzq"]),
+    type_answers(["+all", "clear:rust"], ["a.rs"]),
+    type_answers(["+all", "add:rust:*.zzq"], ["a.zzq"]),
     type_answers(["+nosuch"], ["a"]),
     type_answers(["add:foo"], ["a"]),
     type_answers(["add:all:*.x"], ["a"]),
@@ -1107,7 +1111,7 @@ function test_types(): test.TestOutcome {
   ];
   return test.assert_eq_array(rust.concat(got), [
     "rust: *.rs", "KII", "I-", "II", "KKKI", "KI", "KKI",
-    "unrecognized file type: rust", "unrecognized file type: nosuch",
+    "unrecognized file type: rust", "KI", "I-", "unrecognized file type: rust", "K", "unrecognized file type: nosuch",
     "invalid definition (format is type:glob, e.g., html:*.html)",
     "invalid definition (format is type:glob, e.g., html:*.html)",
     "invalid definition (format is type:glob, e.g., html:*.html)",
