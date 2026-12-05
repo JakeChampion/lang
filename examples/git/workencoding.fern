@@ -473,8 +473,16 @@ pub function to_worktree_encoding(encoding: string, bytes: u8[]): Option[u8[]] {
 pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], EncodingError] {
   let failed = EncodingError { hint: "", message: "failed to encode '" + path + "' from " + encoding + " to UTF-8" };
   let label = encoding.to_ascii_lower();
-  let name = converter_name(label);
-  if (iconv_utf8_alias(label)) {
+  // iconv ignores the modifier field of a source encoding. Keep the first
+  // two fields: names such as ISO-10646/UTF8 contain a slash themselves.
+  let converter = label;
+  if let Some(first) = label.index_of("/") {
+    if let Some(second) = objects.part(label, first + 1, label.len()).index_of("/") {
+      converter = objects.part(label, 0, first + second + 2);
+    }
+  }
+  let name = converter_name(converter);
+  if (iconv_utf8_alias(converter)) {
     return match (checked_iconv_utf8(bytes)) { Some(out) => Ok(out), None => Err(failed) };
   }
   if (!name.starts_with("utf")) {
