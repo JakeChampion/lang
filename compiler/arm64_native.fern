@@ -1611,11 +1611,12 @@ function arm64_barrier_word(mnem: string, ops: string[]): i64 {
   if (opt < 0) {
     return -1;
   }
-  let base: i64 = match (mnem) {
-    "isb" => 0xd50330df,
-    "dsb" => 0xd503309f,
-    _ => 0xd50330bf,
-  };
+  let base: i64 = 0xd50330bf;
+  if (mnem == "isb") {
+    base = 0xd50330df;
+  } else if (mnem == "dsb") {
+    base = 0xd503309f;
+  }
   return base | (opt as i64 << 8);
 }
 
