@@ -60,8 +60,9 @@ def main():
     env.pop('FERN_PROFILE', None)
     env.pop('FERN_PROFILE_FILE', None)
     text = (ROOT / 'tests/stdlib/caf_vectors.fern').read_text()
-    vectors = {name: zlib.decompress(base64.b64decode(encoded))
-               for name, encoded in re.findall(r'Vector \{ name: "([^"]+)"[^\n]*?encoded: "([^"]+)"', text)}
+    vectors = {name: (zlib.decompress(base64.b64decode(encoded)), int(frames) * len(order.split(',')))
+               for name, frames, order, encoded in re.findall(
+                   r'Vector \{ name: "([^"]+)"[^\n]*?frames: (\d+)[^\n]*?order: \[([0-9, ]+)\], encoded: "([^"]+)"', text)}
     selected = args.cases or ['remux-encoded-2ch-24bit', 'remux-encoded-8ch-24bit',
                              'direct-encoded-2ch-24bit-silence', 'direct-encoded-2ch-16bit-noise']
     unknown = set(selected) - set(vectors)
@@ -109,23 +110,29 @@ def main():
             binaries[mode] = binary
         for name in selected:
             encoded = temp / 'input.caf'
-            encoded.write_bytes(vectors[name])
+            data, samples_per_round = vectors[name]
+            encoded.write_bytes(data)
+            samples = samples_per_round * args.rounds
             trials = {mode: [] for mode in modes}
-            checks = set()
+            checksum = None
             order = list(modes)
             for trial in range(args.trials):
                 for mode in order[trial % len(order):] + order[:trial % len(order)]:
                     raw = subprocess.check_output([sys.executable, '-c', WRAPPER, str(binaries[mode]),
                                                    str(encoded), str(args.rounds)], text=True, env=env)
                     row = {key: int(value) for key, value in (line.split('=', 1) for line in raw.splitlines()) if key != 'mode'}
-                    checks.add((row['samples'], row['checksum']))
+                    if row['samples'] != samples:
+                        raise ValueError(f"{name} {mode} trial {trial + 1}: got {row['samples']} samples, expected {samples}")
+                    if checksum is None:
+                        checksum = row['checksum']
+                    elif row['checksum'] != checksum:
+                        raise ValueError(f"{name} {mode} trial {trial + 1}: got checksum {row['checksum']}, expected {checksum}")
                     trials[mode].append(row)
-            assert len(checks) == 1, (name, 'PCM count or checksum differs')
             summary = {mode: {key: statistics.median(row[key] for row in rows)
                               for key in ['wall_ns', 'allocs', 'fresh_bytes', 'native_peak_rss_kb', 'process_peak_rss_kb']}
                        for mode, rows in trials.items()}
-            result['cases'][name] = {'input_sha256': sha(encoded), 'input_bytes': len(vectors[name]),
-                                     'samples': next(iter(checks))[0], 'checksum': next(iter(checks))[1],
+            result['cases'][name] = {'input_sha256': sha(encoded), 'input_bytes': len(data),
+                                     'samples': samples, 'checksum': checksum,
                                      'raw_trials': trials, 'median': summary,
                                      'reuse_over_default': summary['reuse']['wall_ns'] / summary['default']['wall_ns']}
             print(name + ' ' + json.dumps(summary, sort_keys=True), file=sys.stderr, flush=True)
