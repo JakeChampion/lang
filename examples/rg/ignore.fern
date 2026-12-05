@@ -464,13 +464,14 @@ function add_include(defs: TypeDef[], name: string, types: string): Result[TypeD
 }
 
 function without_def(defs: TypeDef[], name: string): TypeDef[] {
-  let out: TypeDef[] = [];
-  for d in defs {
-    if (d.name != name) {
-      out = out.append(d);
-    }
+  let i = find_def(defs, name);
+  if (i < 0) {
+    return defs;
   }
-  return out;
+  for k in i..defs.len() - 1 {
+    defs = defs.with(k, defs[k + 1]);
+  }
+  return defs.truncate(defs.len() - 1);
 }
 
 function type_glob(pattern: string): Result[glob.Glob, string] {
