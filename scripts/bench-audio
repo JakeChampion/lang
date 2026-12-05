@@ -22,6 +22,7 @@ import urllib.request
 import wave
 
 from bench_cpu import cpu_model
+from bench_hash import sha
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = [
@@ -33,14 +34,6 @@ CASES = [
     ("music-6ch", 6),
     ("music-8ch", 8),
 ]
-
-
-def sha(path):
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        while chunk := stream.read(256 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def fixtures():
@@ -152,7 +145,7 @@ def main():
         stdlib = args.stdlib.resolve()
         subprocess.run([str(compiler), "-stdlib", str(stdlib), "-O", "-target", target,
                         "-o", str(fern), str(ROOT / "bench/audio/qoa_decode.fern")], check=True)
-        sources = [ROOT / "scripts/bench-audio", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/audio-reference/qoa_bench.c", ROOT / "scripts/audio-reference/qoa.c",
+        sources = [ROOT / "scripts/bench-audio", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/bench_hash.py", ROOT / "scripts/audio-reference/qoa_bench.c", ROOT / "scripts/audio-reference/qoa.c",
                    ROOT / "bench/audio/qoa_decode.fern", ROOT / "bench/audio/latency.fern", stdlib / "std/audio/qoa.fern.md"]
         result = {
             "schema": 3,
