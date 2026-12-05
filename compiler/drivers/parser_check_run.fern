@@ -1962,7 +1962,7 @@ function check_declared_payload_returns(): test.TestOutcome {
 
 function check_generic_call_returns(): test.TestOutcome {
   let prefix = "function fixed[T](key: T, value: i64): i64 { return value; } function second[A, B](left: A, right: B): B { return right; }";
-  for fixture in [("fixed(true, 1)", "i64"), ("second(1, true)", "boolean"), ("second[boolean, i64](true, 1)", "i64")] {
+  for fixture in [("fixed(true, 1)", "i64"), ("second(1, true)", "boolean"), ("second(1, 1.25f32)", "f32"), ("second(1, 1.25)", "f64"), ("second[boolean, i64](true, 1)", "i64")] {
     let source = prefix + " function run(): " + fixture.1 + " { return " + fixture.0 + "; }";
     let mod = parser.parse_module(lexer.tokenize(source));
     if (mod.funcs.len() != 3) {
