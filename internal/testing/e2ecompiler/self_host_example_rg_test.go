@@ -125,10 +125,12 @@ func rgFixtures(t *testing.T, dir string) {
 		}
 	}
 	scripts := map[string]string{
-		"pre.sh":   "#!/bin/sh\necho \"pre: $1\"\ncat\n",
-		"fail.sh":  "#!/bin/sh\necho foo one\necho oops >&2\nexit 1\n",
-		"part.sh":  "#!/bin/sh\nprintf 'foo one\\nfoo two'\nexit 1\n",
-		"quiet.sh": "#!/bin/sh\nexit 3\n",
+		"z/pre.sh":    "#!/missing-rg-test-interpreter\n",
+		"z/no-format": "unrecognised executable format\n",
+		"pre.sh":      "#!/bin/sh\necho \"pre: $1\"\ncat\n",
+		"fail.sh":     "#!/bin/sh\necho foo one\necho oops >&2\nexit 1\n",
+		"part.sh":     "#!/bin/sh\nprintf 'foo one\\nfoo two'\nexit 1\n",
+		"quiet.sh":    "#!/bin/sh\nexit 3\n",
 	}
 	for name, text := range scripts {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o755); err != nil {
@@ -546,6 +548,11 @@ func rgLateCases() []rgCase {
 		return rgCase{args: rgArgs(line), env: []string{"RIPGREP_CONFIG_PATH=DIR/" + file}}
 	}
 	return append(cases,
+		rgCase{args: []string{"-f", strings.Repeat("x", 260), "a.txt"}},
+		rgCase{args: []string{"foo", strings.Repeat("x", 260)}},
+		rgCase{args: rgArgs("--pre pre.sh foo a.txt"), env: []string{"PATH=DIR/z:DIR:/bin"}},
+		rgCase{args: rgArgs("--pre a.txt foo a.txt"), env: []string{"PATH=DIR:DIR/z"}},
+		rgCase{args: rgArgs("--pre no-format foo a.txt"), env: []string{"PATH=DIR/z"}},
 		config("foo a.txt", "rgconfig"),
 		rgCase{args: rgArgs("--debug -j1 --color=always --hyperlink-format=file:{wslprefix}{path} -H foo a.txt"), env: []string{"WSL_DISTRO_NAME=Fern"}},
 		rgCase{args: rgArgs("--debug -j1 --color=always --hyperlink-format=file:{wslprefix}{path} -H foo a.txt"), env: []string{"WSL_DISTRO_NAME=Fern\xff"}},
