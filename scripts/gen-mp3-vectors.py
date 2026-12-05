@@ -47,15 +47,24 @@ def reference(temp):
 
 def frame_offsets(data):
     at = 0
-    if data[:3] == b'ID3':
-        if len(data) < 10 or any(b >= 128 for b in data[6:10]):
+    while data.startswith(b'ID3', at):
+        header = data[at:at + 10]
+        if len(header) != 10 or any(b >= 128 for b in header[6:]):
             raise ValueError("invalid ID3 header size")
+        version, revision, flags = header[3:6]
+        reserved_flags = {2: 0x3f, 3: 0x1f, 4: 0x0f}
+        if version not in reserved_flags or revision == 255 or flags & reserved_flags[version]:
+            raise ValueError("invalid ID3 version or flags")
         size = 0
-        for b in data[6:10]:
+        for b in header[6:]:
             size = size * 128 + b
-        at = 10 + size
+        at += 10 + size
         if at > len(data):
             raise ValueError("truncated ID3 tag")
+        if version == 4 and flags & 0x10:
+            if data[at:at + 10] != b'3DI' + header[3:]:
+                raise ValueError("invalid ID3 footer")
+            at += 10
     offsets = []
     while at < len(data):
         if len(data) - at < 4:
