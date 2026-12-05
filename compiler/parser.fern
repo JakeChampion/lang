@@ -294,6 +294,11 @@ pub function is_cast_op(op: string): boolean {
   return op == ast.CAST;
 }
 
+function cast_result_name(u: ast.ExprUnary): string {
+  let target = if (u.cast == "float") { "f64" } else { u.cast };
+  return if (u.op == ast.CHECKED_CAST) { "Option[" + target + "]" } else { target };
+}
+
 pub const BARE_RETURN: string = "bare-return";
 
 // The import interface of a @callback("f") declaration. The compiler gives
@@ -2886,8 +2891,8 @@ function if_expr_rt(e: ast.Expr): string {
       if (u.op == "!") {
         return "boolean";
       }
-      if (is_cast_op(u.op)) {
-        return u.cast;
+      if (u.op == ast.CAST || u.op == ast.CHECKED_CAST) {
+        return cast_result_name(u);
       }
       return if_expr_rt(u.operand);
     },
@@ -10603,11 +10608,8 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
       if (u.op == "!") {
         return "boolean";
       }
-      if (is_cast_op(u.op)) {
-        return u.cast;
-      }
-      if (u.op == ast.CHECKED_CAST) {
-        return "Option[" + u.cast + "]";
+      if (u.op == ast.CAST || u.op == ast.CHECKED_CAST) {
+        return cast_result_name(u);
       }
       if (u.op == "try_") {
         return try_payload_spelling(mono_infer(u.operand, env, funcs));
@@ -13476,32 +13478,8 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
       if (u.op == "-" || u.op == "+") {
         return irt_guess(u.operand, params, funcs, structs, enums);
       }
-      if (u.op == ast.CAST && u.cast == "f64" || u.op == ast.CAST && u.cast == "float") {
-        return "f64";
-      }
-      if (u.op == ast.CAST && u.cast == "f32") {
-        return "f32";
-      }
-      if (u.op == ast.CAST && u.cast == "i32") {
-        return "i32";
-      }
-      if (u.op == ast.CAST && u.cast == "i64") {
-        return "i64";
-      }
-      if (u.op == ast.CAST && u.cast == "u8") {
-        return "u8";
-      }
-      if (u.op == ast.CAST && u.cast == "u16") {
-        return "u16";
-      }
-      if (u.op == ast.CAST && u.cast == "i16") {
-        return "i16";
-      }
-      if (u.op == ast.CAST && u.cast == "u32") {
-        return "u32";
-      }
-      if (u.op == ast.CAST && u.cast == "u64") {
-        return "u64";
+      if (u.op == ast.CAST || u.op == ast.CHECKED_CAST) {
+        return cast_result_name(u);
       }
       return "";
     },
