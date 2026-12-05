@@ -425,6 +425,11 @@ func rgFlagCases() []rgCase {
 	return append(cases,
 		rgCase{args: []string{"-Un", "-r", "", `a\nb`, "-"}, stdin: "a\nb"},
 		rgCase{args: []string{"-Un", "-r", "", `a\nb`, "-"}, stdin: "a\nb\n"},
+		// Each block starts after an unmatched prefix. Replacements can change
+		// the output length while the next match still uses input offsets.
+		rgCase{args: []string{"-Unb", "-r", "$$\nX", `a+\nb`, "-"}, stdin: "skip\nz aa\nb a\nb\ngap\nz a\nb\n"},
+		rgCase{args: rgArgs(`-Uonb -r ${second}/$1 (?P<first>a+)\n(?P<second>b+) -`), stdin: "skip\nz aa\nbb a\nb\ngap\nz a\nbb\n"},
+		rgCase{args: rgArgs(`-UP --vimgrep -r <$1> (?<=z)(a+)\nb -`), stdin: "zaa\nb\na\nb\nza\nb\n"},
 		rgCase{args: rgArgs("--json $ -"), stdin: "one\ntwo"},
 		rgCase{args: rgArgs("--json --null-data $ -"), stdin: "one\x00two"},
 		rgCase{args: rgArgs("--json foo -"), stdin: "x foo\n"},
