@@ -92,6 +92,15 @@ function valid_field(text: string, lo: i32, hi: i32): boolean {
   if (at == hi) {
     return true;
   }
+  if (hi - at < 16) {
+    while (at < hi) {
+      let Some(decoded) = utf8.decode_bytes_at(bytes, at) else {
+        return false;
+      };
+      at += decoded.1;
+    }
+    return at == hi;
+  }
   if (at == 0 && hi == text.len()) {
     return utf8.is_valid(text);
   }
