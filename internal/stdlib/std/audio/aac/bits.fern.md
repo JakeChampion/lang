@@ -105,9 +105,12 @@ pub function crc(input: [u8], from: Reader, to: Reader, max: i32, value: u32): R
 
 function tree(input: [u8], reader: Reader, node: i32): Result[(Reader, i32), pcm.AudioError] {
   for _ in 9..19 {
-    let (next, bit) = read(input, reader, 1)?;
-    reader = next;
-    let child = tables.HUFF_CHILDREN[2 * node + bit as i32];
+    if (reader.at == input.len()) {
+      return Err(pcm.Truncated);
+    }
+    let bit = input[reader.at] as i32 >> (7 - reader.bit) & 1;
+    reader = advanced(reader, 1);
+    let child = tables.HUFF_CHILDREN[2 * node + bit];
     if (child == 2147483647) {
       return Err(pcm.Header);
     }
