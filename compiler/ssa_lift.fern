@@ -162,11 +162,11 @@ function kind_facts(): KindFacts {
     "const_i32", "const_i32_text", "const_i64",
     "int_extend", "int_wrap", "int_cast", "u32_wrap", "not",
     "load_local", "store_local", "tee_local", "drop", "return",
-    "block", "loop", "if", "else", "end", "br", "brif", "call_direct", "dyn_dispatch",
+    "block", "loop", "if", "else", "end", "br", "brif", "br_table", "call_direct", "dyn_dispatch",
   ];
   let mem: string[] = [
     "struct_get", "struct_set", "tuple_set", "arr_len", "str_len", "str_data", "tuple_get", "opt_tag", "opt_payload", "opt_set_payload",
-    "arr_get", "arr_set", "str_index", "const_func", "const_str", "variant_is", "variant_below", "struct_set_shape",
+    "arr_get", "arr_set", "str_index", "const_func", "const_str", "variant_is", "variant_below", "variant_index", "struct_set_shape",
     "struct_make", "arr_make", "tuple_make", "opt_make", "str_slice",
     "raw_load_ptr", "raw_store_ptr", "raw_load8", "raw_store8", "const_struct", "call_indirect",
     "dir_entries", "dir_stat", "dir_unlink", "dir_open_file", "read_link",
@@ -545,6 +545,9 @@ function lift_prod_mem(kt: KindTable, tag: i32, k: string, op: ir.Op, nvals: i32
   if (k == "variant_below") {
     return lift_variant_below_prod(op, lv);
   }
+  if (k == "variant_index") {
+    return lift_variant_index_prod(op, lv);
+  }
   if (k == "struct_set_shape") {
     return lift_struct_set_shape_prod(op, lv);
   }
@@ -767,6 +770,17 @@ function lift_variant_below_prod(op: ir.Op, lv: LiftVals): LiftVals {
     return tag;
   }
   return lift_binary(lift_pop_push(tag, 0, 46, 0, op.str), 0, ir.K_LT_U);
+}
+
+// The high half of a tag is the place of its shape in the table, plus one.
+function lift_variant_index_prod(op: ir.Op, lv: LiftVals): LiftVals {
+  let tag = lift_pop_push(lv, 1, ssa.LD_AT, ssa.tag_offset(), "u32");
+  if (!tag.ok) {
+    return tag;
+  }
+  let place = lift_binary(lift_pop_push(tag, 0, ssa.CONST_INT, 16, ""), 0, ir.K_SHR_U);
+  let first = lift_binary(lift_pop_push(lift_pop_push(place, 0, ssa.SHAPE_ADDR, 0, ir.variant_first(op)), 0, ssa.CONST_INT, 16, ""), 0, ir.K_SHR_U);
+  return lift_binary(first, 0, ir.K_SUB);
 }
 
 function lift_box_make(cap: i32, n: i32, first: i32, shape: string, lv: LiftVals): LiftVals {
@@ -1319,59 +1333,60 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
       cur_preds = [entry_blk];
       cur_term = STerm_none();
       cur_dead = false;
-    } else if (tag == t_br || tag == t_brif) {
-      let depth = op.i32_imm;
-      let pos = sc_n - 1 - depth;
-      if (pos < 0 || pos >= sc_n) {
-        ok = false;
-      } else {
-        let cond_b = 0;
-        let ok_b = true;
-        if (tag == t_brif) {
-          if (stack.len() < 1) {
-            ok_b = false;
-          } else {
-            cond_b = stack[stack.len() - 1];
-            stack = stack.truncate(stack.len() - 1);
-          }
-        }
-        if (!ok_b) {
+    } else if (tag == t_br || tag == t_brif || tag == ir.K_BR_TABLE) {
+      let depths = if (tag == ir.K_BR_TABLE) { ir.table_depths(op) } else { [op.i32_imm] };
+      let targets: i32[] = [];
+      let seen: i32[] = [];
+      let obid = cur_id;
+      for depth in depths {
+        let pos = sc_n - 1 - depth;
+        if (pos < 0 || pos >= sc_n) {
           ok = false;
         } else {
-          let tgt = sc_target[pos];
-          let obid = cur_id;
-          edge_link = edge_link.append(sc_edge_last[pos]);
-          sc_edge_last = sc_edge_last.with(pos, edge_link.len() - 1);
-          edge_block = edge_block.append(obid);
-          edge_from = edge_from.append(ep_slot.len());
-          for jv in sc_dl_from[pos]..dl_n {
-            let ev = slots[dl_slot[jv]];
-            if (ev != dl_old[jv]) {
-              ep_slot = ep_slot.append(dl_slot[jv]);
-              ep_val = ep_val.append(ev);
+          targets = targets.append(sc_target[pos]);
+          if (!util.has_i32(seen, pos)) {
+            seen = seen.append(pos);
+            edge_link = edge_link.append(sc_edge_last[pos]);
+            sc_edge_last = sc_edge_last.with(pos, edge_link.len() - 1);
+            edge_block = edge_block.append(obid);
+            edge_from = edge_from.append(ep_slot.len());
+            for jv in sc_dl_from[pos]..dl_n {
+              let ev = slots[dl_slot[jv]];
+              if (ev != dl_old[jv]) {
+                ep_slot = ep_slot.append(dl_slot[jv]);
+                ep_val = ep_val.append(ev);
+              }
             }
           }
-          if (tag == t_br) {
-            cur_term = STerm_br(tgt);
-            blocks = blocks.append(ssa.SBlock { id: cur_id, insts: cur_insts, term: cur_term, preds: cur_preds });
-            cur_id = next_blk;
-            next_blk += 1;
-            cur_insts = [];
-            cur_preds = [];
-            cur_term = STerm_none();
-            cur_dead = true;
-          } else {
-            let ftid = next_blk;
-            next_blk += 1;
-            cur_term = STerm_brif(cond_b, tgt, ftid);
-            blocks = blocks.append(ssa.SBlock { id: cur_id, insts: cur_insts, term: cur_term, preds: cur_preds });
-            cur_id = ftid;
-            cur_insts = [];
-            cur_preds = [obid];
-            cur_term = STerm_none();
-            cur_dead = false;
-          }
         }
+      }
+      let index: i32 = -1;
+      if (tag != t_br && stack.len() < 1) {
+        ok = false;
+      } else if (tag != t_br) {
+        index = stack[stack.len() - 1];
+        stack = stack.truncate(stack.len() - 1);
+      }
+      if (ok && tag == t_brif) {
+        let ftid = next_blk;
+        next_blk += 1;
+        cur_term = STerm_brif(index, targets[0], ftid);
+        blocks = blocks.append(ssa.SBlock { id: cur_id, insts: cur_insts, term: cur_term, preds: cur_preds });
+        cur_id = ftid;
+        cur_insts = [];
+        cur_preds = [obid];
+        cur_term = STerm_none();
+        cur_dead = false;
+      } else if (ok) {
+        let last = targets.len() - 1;
+        cur_term = if (tag == t_br) { STerm_br(targets[0]) } else { ssa.t_switch(index, targets.slice(0, last), targets[last]) };
+        blocks = blocks.append(ssa.SBlock { id: cur_id, insts: cur_insts, term: cur_term, preds: cur_preds });
+        cur_id = next_blk;
+        next_blk += 1;
+        cur_insts = [];
+        cur_preds = [];
+        cur_term = STerm_none();
+        cur_dead = true;
       }
     } else if (tag == t_end) {
       let t2 = sc_n - 1;
@@ -1984,19 +1999,19 @@ function call_mark(op: ir.Op): i32 {
 }
 
 function STerm_ret(value: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: value };
+  return ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: value, targets: [] };
 }
 
 function STerm_br(target: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: target, t: 0, f: 0, value: 0 };
+  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] };
 }
 
 function STerm_brif(cond: i32, t: i32, f: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: cond, target: 0, t: t, f: f, value: 0 };
+  return ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
 }
 
 function STerm_none(): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_NONE, cond: 0, target: 0, t: 0, f: 0, value: 0 };
+  return ssa.STerm { kind_tag: ssa.TERM_NONE, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
 }
 
 function located_values(own values: i64[], begin: i32, end: i32, pos: i64): i64[] {

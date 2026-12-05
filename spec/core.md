@@ -619,6 +619,8 @@ is the number of slots it leaves.
 | `drop_state` | 591 | 0 | 1 |
 | `variant_below` | 592 | 1 | 1 |
 | `proc_wait_any_nohang` | 593 | 0 | 1 |
+| `br_table` | 594 | 1 | 0 |
+| `variant_index` | 595 | 1 | 1 |
 <!-- END ir_effects_run -->
 
 `vpermute` preserves all lane bits in two 128-bit inputs.

@@ -1643,7 +1643,7 @@ function tests_on(f0: ssasem.Func, bi: i32, tests: i32[], first: i32, n: i32, v:
       next = tests[j + 1];
     }
     let t = test(f, v, j, sh);
-    let term = ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: t.cond, target: 0, t: first + j, f: next, value: 0 };
+    let term = ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: t.cond, target: 0, t: first + j, f: next, value: 0, targets: [] };
     f = t.f;
     if (j == 0) {
       let b = f.graph.blocks[bi];
@@ -2317,7 +2317,7 @@ function branched_block(f0: ssasem.Func, bi: i32, b: ssa.SBlock, head: ssa.SInst
     tail = tail.append(b.insts[k]);
   }
   let f = repointed(f0, ssa.term_targets(b.term), b.id, join_id);
-  let start = ssa.SBlock { ...b, insts: head, term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: branch.flag, target: 0, t: some_id, f: none_id, value: 0 } };
+  let start = ssa.SBlock { ...b, insts: head, term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: branch.flag, target: 0, t: some_id, f: none_id, value: 0, targets: [] } };
   f = with_block(f, bi, start);
   f = with_new_block(f, ssa.SBlock { id: some_id, insts: branch.some, term: ssa.t_br(join_id), preds: [b.id] });
   f = with_new_block(f, ssa.SBlock { id: none_id, insts: branch.none, term: ssa.t_br(join_id), preds: [b.id] });

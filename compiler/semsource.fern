@@ -164,7 +164,7 @@ function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.S
 }
 
 function t_none(): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_NONE, cond: 0, target: 0, t: 0, f: 0, value: 0 };
+  return ssa.STerm { kind_tag: ssa.TERM_NONE, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
 }
 
 function emit(s: State, ins: ssa.SInst): State {

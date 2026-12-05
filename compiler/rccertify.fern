@@ -3273,7 +3273,7 @@ function ended_at_exit(f: ssa.SFunc): ssa.SFunc {
   let cut = false;
   for b in f.blocks {
     if (b.term.kind_tag != ssa.TERM_UNREACHABLE && exits(b)) {
-      blocks = blocks.append(ssa.SBlock { ...b, term: ssa.STerm { kind_tag: ssa.TERM_UNREACHABLE, cond: 0, target: 0, t: 0, f: 0, value: 0 } });
+      blocks = blocks.append(ssa.SBlock { ...b, term: ssa.STerm { kind_tag: ssa.TERM_UNREACHABLE, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] } });
       cut = true;
     } else {
       blocks = blocks.append(b);
@@ -4912,7 +4912,7 @@ function prune_token(w: Walk, tok: i32, hold: boolean): PrunedFunc {
   for bi in 0..f.blocks.len() {
     let term = pr.terms[bi];
     if (!reach[bi]) {
-      term = ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: -1 };
+      term = ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: -1, targets: [] };
     }
     let b = ssa.SBlock { ...f.blocks[bi], term: term };
     out = out.append(token_phis(without_dropped_preds(w, b, pr.dropped, reach), rew, box, hold));
@@ -5115,13 +5115,13 @@ function drop_edge(w: Walk, own pr: Pruned, pb: i32, sid: i32): Pruned {
     if (t.f == sid) {
       other = t.t;
     }
-    pr = Pruned { ...pr, dropped: pr.dropped.with(pb, sid), terms: pr.terms.with(pb, ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: other, t: 0, f: 0, value: -1 }) };
+    pr = Pruned { ...pr, dropped: pr.dropped.with(pb, sid), terms: pr.terms.with(pb, ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: other, t: 0, f: 0, value: -1, targets: [] }) };
     return pr;
   }
   if (ssa.successor_id(t, 0) != sid) {
     return pr;
   }
-  let end = ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: -1 };
+  let end = ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: -1, targets: [] };
   pr = Pruned { ...pr, dropped: pr.dropped.with(pb, sid), terms: pr.terms.with(pb, end) };
   for pid in w.f.blocks[pb].preds {
     let pp = w.at[pid];
@@ -5331,16 +5331,42 @@ function extracted(f: ssa.SFunc, at: i32[], from: i32): ssa.SFunc {
 }
 
 function into_region(t: ssa.STerm, at: i32[], region: boolean[]): ssa.STerm {
+  if (t.kind_tag == ssa.TERM_SWITCH) {
+    return switch_into_region(t, at, region);
+  }
   if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
     return t;
   }
   if (!region[at[t.f]]) {
-    return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: t.t, t: 0, f: 0, value: -1 };
+    return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: t.t, t: 0, f: 0, value: -1, targets: [] };
   }
   if (!region[at[t.t]]) {
-    return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: t.f, t: 0, f: 0, value: -1 };
+    return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: t.f, t: 0, f: 0, value: -1, targets: [] };
   }
   return t;
+}
+
+// A table keeps the entries that stay in the region. An entry that leaves it
+// goes to the first target that stays, and one target that stays is a jump.
+function switch_into_region(t: ssa.STerm, at: i32[], region: boolean[]): ssa.STerm {
+  let inside: i32[] = [];
+  for e in 0..ssa.edge_count(t) {
+    let id = ssa.successor_id(t, e);
+    if (region[at[id]] && !util.has_i32(inside, id)) {
+      inside = inside.append(id);
+    }
+  }
+  if (inside.len() == 0) {
+    return t;
+  }
+  if (inside.len() == 1) {
+    return ssa.t_br(inside[0]);
+  }
+  let targets: i32[] = [];
+  for id in t.targets {
+    targets = targets.append(if (region[at[id]]) { id } else { inside[0] });
+  }
+  return ssa.t_switch(t.cond, targets, if (region[at[t.f]]) { t.f } else { inside[0] });
 }
 
 function seeded(own pa: Progress, wa: Walk, lva: Live, region: boolean[], w: Walk, lv: Live, p0: Progress): Progress {

@@ -307,6 +307,16 @@ pub function variant_order_fault(ops: ir.Op[], structs: StructTab): string {
       places = places.append(TagPlace { read: op.i32_imm, now: shape_index(structs, op.str), shape: op.str });
     }
   }
+  for op in ops {
+    if (op.kind_tag == ir.K_VARIANT_INDEX) {
+      let shapes = ir.variant_shapes(op);
+      for k in 0..shapes.len() {
+        if (shape_index(structs, shapes[k]) != op.i32_imm + k) {
+          return "the tags of " + shapes[k] + " and the shapes before it are not consecutive after the lowering";
+        }
+      }
+    }
+  }
   places = util.sorted_by(places, place_after);
   for k in 0..places.len() {
     let same_read = k > 0 && places[k].read == places[k - 1].read;

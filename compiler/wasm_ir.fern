@@ -5258,6 +5258,8 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
     parts = parts.append("    br " + util.i32_to_string(o.i32_imm) + "\n");
   } else if (o.kind_tag == ir.K_BRIF) {
     parts = parts.append("    br_if " + util.i32_to_string(o.i32_imm) + "\n");
+  } else if (o.kind_tag == ir.K_BR_TABLE) {
+    parts = parts.append("    br_table " + o.str + "\n");
   } else if (o.kind_tag == ir.K_DROP) {
     parts = parts.append("    drop\n");
   } else if (o.kind_tag == ir.K_RAW_STORE_PTR) {
@@ -5370,6 +5372,8 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
     parts = parts.append("    i32.load\n" + tid_get(o.str) + "    i32.eq\n");
   } else if (o.kind_tag == ir.K_VARIANT_BELOW) {
     parts = parts.append("    i32.load\n" + tid_get(o.str) + "    i32.lt_u\n");
+  } else if (o.kind_tag == ir.K_VARIANT_INDEX) {
+    parts = parts.append("    i32.load\n" + tid_get(ir.variant_first(o)) + "    i32.sub\n");
   } else if (o.kind_tag == ir.K_TUPLE_MAKE) {
     parts = emit_wasm_tuple_make(arrtmp, eltmp, f64tmp, i64tmp, o, parts);
   } else if (o.kind_tag == ir.K_TUPLE_GET) {

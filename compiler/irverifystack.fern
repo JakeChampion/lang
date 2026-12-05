@@ -254,6 +254,23 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], pops: i32[]): StackR
       }
       height = base;
       depth -= 1;
+    } else if (t == ir.K_BR_TABLE) {
+      if (height > base) {
+        out = class_problems(out, fn_name, i, "br_table", [C_INT], cls, height);
+        height -= 1;
+      } else if (!unreach) {
+        out = out.append(irverify.Problem {
+          fn_name: fn_name, op: i, kind: "br_table",
+          msg: "operand stack underflow - the br_table needs an index, but the enclosing scope holds none",
+        });
+      }
+      for d in ir.table_depths(o) {
+        if (d < 0 || d >= depth - 1) {
+          return StackResult { problems: none, bail: "table depth has no target inside the body" };
+        }
+      }
+      fr_unreach = fr_unreach.with(depth - 1, 1);
+      height = base;
     } else if (t == ir.K_BR || t == ir.K_BRIF) {
       if (t == ir.K_BRIF) {
         if (height > base) {

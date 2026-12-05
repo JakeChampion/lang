@@ -2355,7 +2355,7 @@ function ssa_unsupported(f: ssa.SFunc): string {
         return "ssa " + ssa.kind_name(ins.kind_tag) + " " + ins.str;
       }
     }
-    if (blk.term.kind_tag > ssa.TERM_BRIF) {
+    if (blk.term.kind_tag > ssa.TERM_BRIF && blk.term.kind_tag != ssa.TERM_SWITCH) {
       return "ssa terminator " + ssa.term_name(blk.term.kind_tag);
     }
   }
@@ -5540,6 +5540,58 @@ function ssa_brif(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, from: i32, reg_of
   return ssa_jump_on(f, fr, reg_of, lp, t.t, next, s);
 }
 
+// An index outside the table takes the last edge. Each entry of the table is
+// one branch, behind a landing pad when the code is hardened.
+function ssa_switch(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp: string, next: i32, s: asmcore.EmitState): asmcore.EmitState {
+  let t = blk.term;
+  let n = t.targets.len();
+  s = ssa_read(reg_of, t.cond, "x4", s);
+  let r = ssa_wreg(ssa_src(reg_of, t.cond, "x4"));
+  let labs: asmcore.Lab[] = [];
+  let stubs: i32[] = [];
+  for k in 0..n + 1 {
+    let to = ssa.successor_id(t, k);
+    let first = k;
+    for j in 0..k {
+      if (ssa.successor_id(t, j) == to) {
+        first = j;
+        break;
+      }
+    }
+    if (first < k) {
+      labs = labs.append(labs[first]);
+    } else if (ssa.edge_moves(f, fr.blk_pos, fr.imm, reg_of, blk.id, to)) {
+      let sn = asmcore.lab_new(s, lp + "w" + util.i32_to_string(blk.id) + "_" + util.i32_to_string(k));
+      s = sn.state;
+      labs = labs.append(sn.lab);
+      stubs = stubs.append(k);
+    } else {
+      labs = labs.append(ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, to)));
+    }
+  }
+  s = ssa_mov_imm(s, "x17", util.i32_to_string(n));
+  s = s.write("    cmp " + r + ", w17\n");
+  s = ssa_bcond(s, 2, labs[n]);
+  let pad = "";
+  let shift = "2";
+  if (s.harden) {
+    pad = "    bti j\n";
+    shift = "3";
+  }
+  let tl = asmcore.fresh_label(s);
+  s = tl.state.write("    adr x16, " + tl.name + "\n    add x16, x16, " + r + ", uxtw #" + shift + "\n    br x16\n" + tl.name + ":\n");
+  for k in 0..n {
+    s = ssa_b(s.write(pad), labs[k]);
+  }
+  s = asmcore.ssa_x0_forget(s);
+  for k in stubs {
+    let to = ssa.successor_id(t, k);
+    s = ssa_phi_moves(f, fr, reg_of, blk.id, to, s.lab_def(labs[k]));
+    s = ssa_jump_on(f, fr, reg_of, lp, to, next, s);
+  }
+  return s;
+}
+
 // Whether the branch that ends `blk` goes to its true side and jumps to its
 // false side. The block at index `from` emits it. That holds when neither
 // side is the next block, the true side needs no phi move, and the true side
@@ -5809,6 +5861,9 @@ function ssa_term(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
   if (t.kind_tag == ssa.TERM_BRIF) {
     return ssa_brif(f, fr, blk, ssa.block_index(fr.blk_pos, blk.id), reg_of, lp, next, fu, s);
   }
+  if (t.kind_tag == ssa.TERM_SWITCH) {
+    return ssa_switch(f, fr, blk, reg_of, lp, next, s);
+  }
   return ssa_exit(fr, ssa_mov_imm(s, "x0", "0"), "");
 }
 
@@ -5992,7 +6047,7 @@ function ssa_logical_imms(f: ssa.SFunc, imm: ssa.Imms): ssa.Imms {
       }
     }
     let t = blk.term;
-    if (t.kind_tag == ssa.TERM_BRIF && t.cond >= 0 && fit[t.cond]) {
+    if (ssa.tests(t) && t.cond >= 0 && fit[t.cond]) {
       fit = fit.with(t.cond, false);
     }
     if (t.kind_tag == ssa.TERM_RET && t.value >= 0 && fit[t.value]) {
@@ -6056,7 +6111,7 @@ function ssa_mul_imms(f: ssa.SFunc, imm: ssa.Imms): ssa.Imms {
       }
     }
     let t = blk.term;
-    if (t.kind_tag == ssa.TERM_BRIF && t.cond >= 0 && fit[t.cond]) {
+    if (ssa.tests(t) && t.cond >= 0 && fit[t.cond]) {
       fit = fit.with(t.cond, false);
     }
     if (t.kind_tag == ssa.TERM_RET && t.value >= 0 && fit[t.value]) {
