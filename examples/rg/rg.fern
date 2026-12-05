@@ -1206,8 +1206,10 @@ function setting_logs(o: flags.Options, parsed: Result[ignore.Config, string]): 
   let module = "rg::flags::hiargs";
   let file = "crates/core/flags/hiargs.rs";
   logs.debug(o.log, module, file, 1260, "found hostname for hyperlink configuration: " + o.hyperlink.host);
-  if let Some(d) = env("WSL_DISTRO_NAME") {
-    logs.debug(o.log, module, file, 1264, "found wsl_prefix for hyperlink configuration: wsl$/" + d);
+  if (o.hyperlink.wsl != "") {
+    logs.debug(o.log, module, file, 1264, "found wsl_prefix for hyperlink configuration: " + o.hyperlink.wsl);
+  } else if let Some(d) = env("WSL_DISTRO_NAME") {
+    logs.debug(o.log, module, file, 1390, "found WSL_DISTRO_NAME=" + logs.quoted(d, true) + ", but value is not UTF-8");
   }
   logs.debug(o.log, module, file, 1270, "hyperlink format: " + logs.quoted(o.hyperlink.text()));
   let Ok(cfg) = parsed else {
@@ -1379,11 +1381,10 @@ function linked(ctx: Ctx, path: string): search.Printer {
 // Whether the terminal takes color, as termcolor asks for --color auto: a
 // TERM that is not "dumb", and no NO_COLOR.
 function term_color(): boolean {
-  let term = match (env("TERM")) {
-    Some(t) => t,
-    None => "",
+  let Some(term) = env("TERM") else {
+    return false;
   };
-  return term != "" && term != "dumb" && env("NO_COLOR") == None;
+  return term != "dumb" && env("NO_COLOR") == None;
 }
 
 // The files to search and the messages of the walk, in the order of
