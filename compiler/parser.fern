@@ -11679,8 +11679,12 @@ pub function array_method_element(spelling: string): string {
 // innermost element is not a bare type variable.
 pub function array_method_var(receiver: string): string {
   let elem = array_method_element(receiver);
-  while (array_method_element(elem).len() > 0) {
-    elem = array_method_element(elem);
+  while (elem.len() > 0) {
+    let inner = array_method_element(elem);
+    if (inner.len() == 0) {
+      break;
+    }
+    elem = inner;
   }
   if (looks_type_var(elem)) {
     return elem;
@@ -11694,8 +11698,12 @@ pub function array_method_var(receiver: string): string {
 pub function array_fold_binding(pattern: string, concrete: string): string {
   let p = array_method_element(pattern);
   let c = array_method_element(concrete);
-  while (c.len() > 0 && array_method_element(p).len() > 0) {
-    p = array_method_element(p);
+  while (c.len() > 0) {
+    let inner = array_method_element(p);
+    if (inner.len() == 0) {
+      break;
+    }
+    p = inner;
     c = array_method_element(c);
   }
   return c;
