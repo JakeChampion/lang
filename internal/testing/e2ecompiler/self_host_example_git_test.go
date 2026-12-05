@@ -1085,12 +1085,25 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					"863", "CP863", "IBM863", "CSIBM863", "OSF1002035F",
 					"865", "CP865", "IBM865", "CSIBM865",
 					"866NAV", "CP866NAV", "IBM866NAV",
+					"CP1124", "CSIBM1124", "IBM-1124", "IBM1124",
 					"CP1125", "RUSCII", "IBM848",
 				} {
 					if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("f working-tree-encoding="+encoding+"\n"), 0o600); err != nil {
 						t.Fatal(err)
 					}
 					gitCompare(t, oracle, port, dir, string(data[:]), "hash-object", "-w", "--path=f", "--stdin")
+				}
+			})
+			t.Run("hash-object Arabic DOS worktree encoding", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				for _, encoding := range []string{"864", "CP864", "CSIBM864", "IBM864"} {
+					if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("f working-tree-encoding="+encoding+"\n"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					for _, data := range []string{"25%", "\xb0\xc1", "\x9b"} {
+						gitCompare(t, oracle, port, dir, data, "hash-object", "--path=f", "--stdin")
+					}
 				}
 			})
 			t.Run("hash-object Turkish and Greek DOS worktree encodings", func(t *testing.T) {
@@ -1182,7 +1195,7 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				gitCompare(t, oracle, port, top, "", "rev-parse", "--short", blob)
 				gitCompare(t, oracle, port, top, "", "cat-file", "-p", blob)
 			})
-			for _, value := range []string{"010", "0x10", "false", "auto", "3", "08"} {
+			for _, value := range []string{"010", "0x10", "false", "auto", "3", "08", "5\v", "5\x7f", "a\tb", "a\nb"} {
 				if _, stderr, code := oracle.run(t, top, "", "config", "core.abbrev", value); code != 0 {
 					t.Fatal(stderr)
 				}

@@ -34,7 +34,7 @@ function main(): i32 {
     let ops = [ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: 0, args: [], imm: 0, str: "", counted: false },
       ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.array_reserve(), result: 1, args: args, imm: 0, str: "", counted: false }];
     let block = ssa.SBlock { id: 0, preds: [], insts: ops,
-      term: ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: 1 } };
+      term: ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: 1, targets: [] } };
     let graph = ssa.SFunc { name: "reserve", nparams: 0, nvals: 2, entry: 0, takes_env: false, blocks: [block] };
     let f = ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  graph: graph, values: [capacity, result], params: [], result: result,
       records: semrecords.no_records(), enums: [], calls: [], envs: [], anchors: [], dyns: [],

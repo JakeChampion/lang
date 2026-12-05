@@ -106,10 +106,11 @@ function setup_repo(required: boolean, warn_ignored_gitdir: boolean): RepoSetup 
   let absent = RepoSetup { repo: [], warning: "", error: "" };
   let r = match (refs.find(required)) {
     Ok(found) => found,
-    Err(message) => { return RepoSetup { ...absent, error: message }; },
+    Err(message) => { return RepoSetup { ...absent, error: switch_text(message) }; },
   };
   let why = r.config.format_warning(r.version);
   if (why != "") {
+    why = switch_text(why);
     if (required) {
       return RepoSetup { ...absent, error: "fatal: " + why };
     }
@@ -120,7 +121,7 @@ function setup_repo(required: boolean, warn_ignored_gitdir: boolean): RepoSetup 
     return RepoSetup { ...absent, warning: warning };
   }
   if let Err(message) = r.abbrev {
-    return RepoSetup { ...absent, error: message };
+    return RepoSetup { ...absent, error: switch_text(message) };
   }
   return RepoSetup { ...absent, repo: [r] };
 }
@@ -809,7 +810,8 @@ enum BatchSource { BatchInput, RetriedInput, ObjectListing }
 function batch_object(r: refs.Repo, s: store.Store, name: string, contents: boolean, output_term: string, format: batchformat.Format, rest: string, out: io_buffered.BufWriter, mm: mailmap.Mailmap, location: Option[(i32, i64)], filter: objectfilter.Filter, source: BatchSource, follow: boolean = false): (store.Store, io_buffered.BufWriter) {
   // A full name needs no search: git does not look for a ref of that
   // name in a batch.
-  let hash = objects.canonical_name(r.width, name);
+  // The listing encodes pack IDs and normalizes loose names before this call.
+  let hash = if (source == ObjectListing) { name } else { objects.canonical_name(r.width, name) };
   let errors: string[] = [];
   let failure = " missing";
   let mode = "";

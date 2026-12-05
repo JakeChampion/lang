@@ -28,6 +28,8 @@ def frame_offsets(data):
         a, b, c = data[at + 1:at + 4]
         if a & 6 != 4 or (a >> 3 & 3) not in (2, 3):
             raise ValueError(f"invalid MPEG version or layer at byte {at}")
+        if c & 3 == 2:
+            raise ValueError(f"reserved MPEG emphasis at byte {at}")
         version = 1 if a & 8 else 2
         rate_index = b >> 2 & 3
         bitrate_index = b >> 4

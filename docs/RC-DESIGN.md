@@ -907,6 +907,24 @@ table, which `ssarc.Helpers` holds. Each `variant_below` op keeps the index
 that the lowering read, and each emitter stops the compile when its own table
 gives the shapes a different order (`ircore.require_variant_order`).
 
+A `match` on an enum lowers to a chain of blocks, each of which tests the
+variant of the same value. A chain with more than four tests can use a table.
+For a boxed enum, the structurizer keeps the tests when the enum has six or
+fewer variants. This keeps small recursive matches cheap on their common
+first arms (bench/perceus_deriv.fern). Otherwise it emits one table (`ssarc.chains_of`,
+`ssarc.chain_table`). Each block after the head must hold only its test and
+have one predecessor. The plan must do nothing in it and on the edge into it
+(`ssarc.quiet_block`). The members of the enum must have consecutive tags
+(`ssarc.member_order`). When no variant of the enum holds a field, the value
+is the index of its variant. The table then uses the value with no
+`variant_index`.
+
+Entry k of the table takes the edge of the first test that holds for member
+k. When no test holds, the entry takes the false edge of the last test. The
+entry runs the steps of its edge. A function that suspends keeps its tests,
+because the state transform has no edges for a table. `irverifyrc` follows
+each target of a `br_table` when it checks a reuse site.
+
 The drop helper of a recursive type bounds the stack that a release uses
 (`ssarc.late_of`). A type is recursive when the release of a value of it
 can run the release of a value of it, through each container and each named

@@ -941,12 +941,18 @@ function maps(o: flags.Options, paths: string[]): boolean {
 // valid.
 function config(o: flags.Options): Result[ignore.Config, string] {
   let cwd = fs_paths.current_dir();
-  let ov = ignore.overrides(cwd, o.globs, o.iglobs, o.has(flags.GLOB_CASE))?;
   let ty = if (o.types.len() == 0 && o.mode != flags.TypeList) {
     ignore.Types { defs: [], selections: [], selected: false }
   } else {
     ignore.build_types(o.types)?
   };
+  if (o.log >= logs.DEBUG) {
+    for (line, message) in ty.glob_logs() {
+      logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), line, message);
+    }
+  }
+  let ov = ignore.overrides(cwd, o.globs, o.iglobs, o.has(flags.GLOB_CASE))?;
+  log_ignore_globs(o.log, ov);
   let ci = o.has(flags.IGNORE_FILE_CASE);
   let none: ignore.Matcher[] = [];
   return Ok(ignore.Config {
@@ -1239,9 +1245,8 @@ function mode_name(o: flags.Options): string {
   };
 }
 
-// The logs of the settings: the host name and the format of the links, and
-// the count of the threads.
-function setting_logs(o: flags.Options, parsed: Result[ignore.Config, string]): void {
+// Report the hyperlink settings before compiling file types and globs.
+function hyperlink_logs(o: flags.Options): void {
   if (o.log == 0) {
     return;
   }
@@ -1254,28 +1259,6 @@ function setting_logs(o: flags.Options, parsed: Result[ignore.Config, string]): 
     logs.debug(o.log, module, file, 1390, "found WSL_DISTRO_NAME=" + logs.quoted(d, true) + ", but value is not UTF-8");
   }
   logs.debug(o.log, module, file, 1270, "hyperlink format: " + logs.quoted(o.hyperlink.text()));
-  let Ok(cfg) = parsed else {
-    return;
-  };
-  for (line, message) in cfg.types.glob_logs() {
-    logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), line, message);
-  }
-  if (o.globs.len() + o.iglobs.len() > 0) {
-    let all: string[] = [];
-    let ci: boolean[] = [];
-    for g in o.globs {
-      all = all.append(logs.gitignore_actual(g));
-      ci = ci.append(o.has(flags.GLOB_CASE));
-    }
-    for g in o.iglobs {
-      all = all.append(logs.gitignore_actual(g));
-      ci = ci.append(true);
-    }
-    for (line, message) in logs.glob_set_logs(all, true, ci) {
-      logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), line, message);
-    }
-  }
-  logs.debug(o.log, module, file, 174, f"using {o.threads} thread(s)");
 }
 
 // The logs of the matcher of std/regex for a pattern of fixed strings,
@@ -1583,9 +1566,8 @@ function run(options: flags.Options, t0: i64): i32 {
   let paths = paths_of(options);
   let one_file = paths.len() == 1 && (paths[0] == "-" || is_file(paths[0]));
   let o = flags.Options { ...options, hyperlink: hyperlink.with_host(options.hyperlink, resolve_host(options)), threads: threads_of(options, one_file) };
-  let parsed = config(o);
-  setting_logs(o, parsed);
-  let cfg = match (parsed) {
+  hyperlink_logs(o);
+  let cfg = match (config(o)) {
     Ok(c) => c,
     Err(why) => {
       report_error(why);
@@ -1599,6 +1581,10 @@ function run(options: flags.Options, t0: i64): i32 {
       return 2;
     },
   };
+  log_ignore_globs(o.log, pre_globs);
+  if (o.log >= logs.DEBUG) {
+    logs.debug(o.log, "rg::flags::hiargs", "crates/core/flags/hiargs.rs", 174, f"using {o.threads} thread(s)");
+  }
   if (o.mode == flags.TypeList) {
     return list_types(cfg.types, o);
   }
@@ -1735,15 +1721,21 @@ function patterns_from(reader: Reader, source: string): Result[string[], string]
       }
       return Ok(out);
     }
+    let text = raw(chunk);
     let start = 0;
-    let nl = __memchr_bytes(chunk, 10, start);
+    let nl = __memchr(text, 10, start);
     while (nl >= 0) {
-      buf_push_bytes_range(pending, chunk, start, nl);
-      out = out.append(pattern_line(raw(buf_take_bytes(pending)), source, out.len() + 1, true)?);
+      let line = if (buf_len(pending) == 0) {
+        slice_unchecked(text, start, nl).to_owned()
+      } else {
+        buf_push_range(pending, text, start, nl);
+        raw(buf_take_bytes(pending))
+      };
+      out = out.append(pattern_line(line, source, out.len() + 1, true)?);
       start = nl + 1;
-      nl = __memchr_bytes(chunk, 10, start);
+      nl = __memchr(text, 10, start);
     }
-    buf_push_bytes_range(pending, chunk, start, chunk.len());
+    buf_push_range(pending, text, start, text.len());
   }
 }
 
@@ -1833,9 +1825,9 @@ function generate(kind: string): i32 {
 
 // Trim Unicode whitespace at the edges of a string or a byte-valued config argument
 // and keep undecodable bytes as part of the argument.
-function trim_whitespace(line: string): string {
-  let start = 0;
-  let end = line.len();
+function trimmed_range(line: string, lo: i32, hi: i32): (i32, i32) {
+  let start = lo;
+  let end = hi;
   while (start < end) {
     let Some(cp) = utf8.decode_at(line, start) else {
       break;
@@ -1855,6 +1847,11 @@ function trim_whitespace(line: string): string {
     }
     end = pos;
   }
+  return (start, end);
+}
+
+function trim_whitespace(line: string): string {
+  let (start, end) = trimmed_range(line, 0, line.len());
   return slice_unchecked(line, start, end).to_owned();
 }
 
@@ -1892,11 +1889,18 @@ function config_args(messages: boolean, log: i32): string[] {
     },
   };
   let out: string[] = [];
-  for raw in text.split("\n") {
-    let line = trim_whitespace(raw);
-    if (line != "" && line[0] != b'#') {
-      out = out.append(line);
+  let at = 0;
+  while (at < text.len()) {
+    let newline = __memchr(text, 10, at);
+    let stop = if (newline < 0) { text.len() } else { newline };
+    let (start, end) = trimmed_range(text, at, stop);
+    if (start < end && text[start] != b'#') {
+      out = out.append(slice_unchecked(text, start, end).to_owned());
     }
+    if (newline < 0) {
+      break;
+    }
+    at = newline + 1;
   }
   if (log >= logs.DEBUG) {
     logs.debug(log, "rg::flags::config", "crates/core/flags/config.rs", 41, display_text(path) + ": arguments loaded from config file: " + logs.quoted_list(out, true));

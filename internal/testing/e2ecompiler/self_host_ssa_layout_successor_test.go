@@ -11,13 +11,13 @@ func TestSelfHostSSALayoutReadySuccessor(t *testing.T) {
 import "./ssalayout";
 import "./ssadeps";
 function br(target: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: 2, cond: 0, target: target, t: 0, f: 0, value: 0 };
+  return ssa.STerm { kind_tag: 2, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] };
 }
 function branch(t: i32, f: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: 3, cond: 0, target: 0, t: t, f: f, value: 0 };
+  return ssa.STerm { kind_tag: 3, cond: 0, target: 0, t: t, f: f, value: 0, targets: [] };
 }
 function ret(): ssa.STerm {
-  return ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: 0 };
+  return ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
 }
 function block(id: i32, preds: i32[], term: ssa.STerm): ssa.SBlock {
   let insts: ssa.SInst[] = [];

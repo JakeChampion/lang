@@ -128,7 +128,7 @@ function both(a: guard.Arena, block: ssa.SBlock, edges: phi.Edge[], nvals: i32):
 function mapping_checks(): void {
   let zero = guard.constant(guard.empty(), 0);
   let one = guard.constant(zero.arena, 1);
-  let block = ssa.SBlock { id: 2, preds: [1], insts: [inst(2147483646, [17])], term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 2147483646 } };
+  let block = ssa.SBlock { id: 2, preds: [1], insts: [inst(2147483646, [17])], term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 2147483646, targets: [] } };
   let edge = phi.Edge { predecessor: 1, path: one.id, values: [value(0, zero.id, one.id), value(-1, -1, zero.id)] };
   let ids: i32[] = [17, 2147483646];
   let got = must(phi.merge_mapped(one.arena, block, [edge], 2147483647, ids), 63);
@@ -156,7 +156,7 @@ function unit_checks(): void {
   let shared = built(guard.combine(u.arena, 1, one.id, u.id));
   let old = guard.constant(shared.arena, 17);
   let fresh = guard.constant(old.arena, 29);
-  let block = ssa.SBlock { id: 2147483647, preds: [7, 19], insts: [inst(2, [0, 1])], term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 2 } };
+  let block = ssa.SBlock { id: 2147483647, preds: [7, 19], insts: [inst(2, [0, 1])], term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 2, targets: [] } };
   let unique_values = blank(3).with(0, value(1, old.id, u.id));
   let shared_values = blank(3).with(1, value(0, zero.id, shared.id));
   let yes = phi.Edge { predecessor: 7, path: u.id, values: unique_values };

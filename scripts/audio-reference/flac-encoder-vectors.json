@@ -2,7 +2,7 @@
   "ffmpeg": "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
   "libFLAC": "1.5.0",
   "sources": {
-    "internal/stdlib/std/audio/flac/encoder.fern.md": "003694f499b9862a446948dcb7b024f73b37a58da902cfad2313ab47fff3630f",
+    "internal/stdlib/std/audio/flac/encoder.fern.md": "12c65b4313f604161a4cb482cee137de506335844532a8ad8e004fdbdb198827",
     "internal/stdlib/std/audio/flac/plan.fern.md": "02461eb90537158e7ff418d1f41c2995f863d207dba8299e6b71fbeb4c7a74cc",
     "internal/stdlib/std/audio/flac/lpc.fern.md": "25e3beb7a622fd040e16cbb0e6c7a3a6efa1cc0749cab384c38811b65a681a98",
     "internal/stdlib/std/audio/flac/bitwriter.fern.md": "5eafea9e0f38a2d5e1c1e1b4e4a237843bee5587260741ebe7fe88ae287734cf",

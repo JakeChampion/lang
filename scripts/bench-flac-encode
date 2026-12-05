@@ -161,7 +161,7 @@ def main():
               'fresh_bytes': 'new runtime heap storage, not total allocation traffic',
               'source_sha256': {str(p.relative_to(ROOT)): sha(p) for p in sources},
               'compiler_sha256': {}, 'cases': {}}
-    decode = runpy.run_path(str(independent_decoder))['decode']
+    verify_pcm = runpy.run_path(str(independent_decoder))['verify_pcm']
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
         modes = {'fern': (args.compiler.resolve(), ROOT / 'internal/stdlib')}
@@ -231,9 +231,7 @@ def main():
                     record['trials'].append(sample)
                     if trial == 0:
                         encoded = encoded_path.read_bytes()
-                        decoded, _ = decode(encoded_path, channels, bits, 48000)
-                        if array('i', decoded) != values:
-                            raise ValueError(f'{name} {mode}: libFLAC PCM mismatch')
+                        verify_pcm(encoded_path, channels, bits, 48000, values)
                         ffmpeg = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(encoded_path), '-f', 's32le', '-'])
                         if ffmpeg != ffmpeg_pcm:
                             raise ValueError(f'{name} {mode}: FFmpeg PCM mismatch')

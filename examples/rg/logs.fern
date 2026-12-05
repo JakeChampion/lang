@@ -133,7 +133,17 @@ const T_RSUFFIX: i32 = 4;
 
 const T_RMIDDLE: i32 = 5;
 
-const T_OTHER: i32 = 6;
+const T_CLASS: i32 = 6;
+
+const T_OPEN: i32 = 7;
+
+const T_COMMA: i32 = 8;
+
+const T_CLOSE: i32 = 9;
+
+function component_end(glob: string, at: i32, grouped: boolean): boolean {
+  return at == glob.len() || glob[at] == b'/' || grouped && (glob[at] == b',' || glob[at] == b'}');
+}
 
 // The tokens of `glob`: each kind, and for a literal the character.
 // Each branch reads one form of the syntax of globset.
@@ -143,6 +153,7 @@ function tokens(glob: string): (i32[], string[]) {
   let chars: string[] = [];
   let i = 0;
   let n = glob.len();
+  let grouped = false;
   while (i < n) {
     let c = glob[i];
     if (c == b'\\' && i + 1 < n) {
@@ -151,23 +162,24 @@ function tokens(glob: string): (i32[], string[]) {
       chars = chars.append(slice_unchecked(glob, i + 1, end).to_owned());
       i = end;
     } else if (c == b'*' && i + 1 < n && glob[i + 1] == b'*') {
-      let at_start = i == 0;
+      let at_start = i == 0 || grouped && (kinds.last() == Some(T_OPEN) || kinds.last() == Some(T_COMMA));
       let after_slash = kinds.len() > 0 && kinds[kinds.len() - 1] == T_LIT && chars[chars.len() - 1] == "/";
+      let first = i;
       if (at_start || after_slash) {
         // Consecutive recursive components are a single globset token.
-        while (i + 4 < n && glob[i + 2] == b'/' && glob[i + 3] == b'*' && glob[i + 4] == b'*' && (i + 5 == n || glob[i + 5] == b'/')) {
+        while (i + 4 < n && glob[i + 2] == b'/' && glob[i + 3] == b'*' && glob[i + 4] == b'*' && component_end(glob, i + 5, grouped)) {
           i += 3;
         }
       }
-      let after_sep = i + 2 >= n || glob[i + 2] == b'/';
-      if (at_start && after_sep) {
+      let slash = i + 2 < n && glob[i + 2] == b'/';
+      if (at_start && (i != first || i + 2 == n || slash)) {
         kinds = kinds.append(T_RPREFIX);
         chars = chars.append("");
-        i += if (i + 2 >= n) { 2 } else { 3 };
-      } else if (after_slash && after_sep) {
-        kinds = kinds.with(kinds.len() - 1, if (i + 2 >= n) { T_RSUFFIX } else { T_RMIDDLE });
+        i += if (slash) { 3 } else { 2 };
+      } else if (after_slash && component_end(glob, i + 2, grouped)) {
+        kinds = kinds.with(kinds.len() - 1, if (slash) { T_RMIDDLE } else { T_RSUFFIX });
         chars = chars.with(chars.len() - 1, "");
-        i += if (i + 2 >= n) { 2 } else { 3 };
+        i += if (slash) { 3 } else { 2 };
       } else {
         kinds = kinds.append(T_STAR);
         chars = chars.append("");
@@ -177,11 +189,19 @@ function tokens(glob: string): (i32[], string[]) {
       kinds = kinds.append(if (c == b'*') { T_STAR } else { T_ANY });
       chars = chars.append("");
       i += 1;
-    } else if (c == b'[' || c == b'{') {
-      let close = __memchr(glob, if (c == b'[') { 93 } else { 125 }, i + 2);
-      kinds = kinds.append(T_OTHER);
+    } else if (c == b'{' || grouped && (c == b',' || c == b'}')) {
+      kinds = kinds.append(if (c == b'{') { T_OPEN } else if (c == b',') { T_COMMA } else { T_CLOSE });
       chars = chars.append("");
-      i = if (close < 0) { n } else { close + 1 };
+      grouped = c != b'}';
+      i += 1;
+    } else if (c == b'[') {
+      let first = i + (if (i + 1 < n && (glob[i + 1] == b'!' || glob[i + 1] == b'^')) { 2 } else { 1 });
+      // The first member of a class can itself be a closing bracket.
+      let close = __memchr(glob, 93, (first + 1).min(n));
+      let end = if (close < 0) { n } else { close + 1 };
+      kinds = kinds.append(T_CLASS);
+      chars = chars.append(slice_unchecked(glob, i, end).to_owned());
+      i = end;
     } else {
       let w = utf8_width(c);
       kinds = kinds.append(T_LIT);
@@ -328,20 +348,86 @@ function regex_literal(c: string): string {
   return out;
 }
 
-// The detailed globset diagnostic for literal, wildcard and recursive tokens.
-// The tokenizer does not retain the contents of classes or alternates.
-function regex_message(glob: string, sep: boolean, ci: boolean): Option[string] {
-  let (kinds, chars) = tokens(glob);
-  let re = if (ci) { "(?-u)(?i)^" } else { "(?-u)^" };
+// Rust's Debug representation of a character, including the single quotes.
+function quoted_char(c: string): string {
+  let q = quoted(c, true);
+  let ch = if (c == "\"") { c } else { slice_unchecked(q, 1, q.len() - 1).to_owned() };
+  return "'" + ch + "'";
+}
+
+// Render globset's inclusive ranges, keeping their input order.
+function regex_class(raw: string): (string, string) {
+  let negated = raw.len() > 1 && (raw[1] == b'!' || raw[1] == b'^');
+  let at = if (negated) { 2 } else { 1 };
+  let end = raw.len() - 1;
+  let re = if (negated) { "[^" } else { "[" };
+  let ranges: string[] = [];
+  while (at < end) {
+    let next = (at + utf8_width(raw[at])).min(end);
+    let lo = slice_unchecked(raw, at, next).to_owned();
+    let hi = lo;
+    at = next;
+    while (at + 1 < end && raw[at] == b'-') {
+      let start = at + 1;
+      at = (start + utf8_width(raw[start])).min(end);
+      hi = slice_unchecked(raw, start, at).to_owned();
+    }
+    ranges = ranges.append("(" + quoted_char(lo) + ", " + quoted_char(hi) + ")");
+    re += regex_literal(lo);
+    if (lo != hi) {
+      re += "-" + regex_literal(hi);
+    }
+  }
+  return ("Class { negated: " + f"{negated}" + ", ranges: [" + ranges.join(", ") + "] }", re + "]");
+}
+
+function regex_alternates(kinds: i32[], chars: string[], open: i32, close: i32, sep: boolean): Option[(string, string)] {
+  let choices: string[] = [];
+  let patterns: string[] = [];
+  // globset pops alternatives off its parser stack in reverse order.
+  let stop = close;
+  for offset in 1..close - open + 1 {
+    let at = close - offset;
+    if (at == open || kinds[at] == T_COMMA) {
+      let Some((tokens, pattern)) = regex_parts(kinds, chars, at + 1, stop, sep) else {
+        return None;
+      };
+      choices = choices.append("Tokens([" + tokens + "])");
+      if (pattern != "") {
+        patterns = patterns.append(pattern);
+      }
+      stop = at;
+    }
+  }
+  let expr = if (patterns.is_empty()) { "" } else { "(?:" + patterns.join("|") + ")" };
+  return Some(("Alternates([" + choices.join(", ") + "])", expr));
+}
+
+// Render the token names and regex for one sequence, including brace groups.
+function regex_parts(kinds: i32[], chars: string[], start: i32, end: i32, sep: boolean): Option[(string, string)] {
+  let re = "";
   let names: string[] = [];
-  for i in 0..kinds.len() {
+  let i = start;
+  while (i < end) {
+    if (kinds[i] == T_OPEN) {
+      let close = i + 1;
+      while (close < end && kinds[close] != T_CLOSE) {
+        close += 1;
+      }
+      if (close == end) {
+        return None;
+      }
+      let Some((name, expr)) = regex_alternates(kinds, chars, i, close, sep) else {
+        return None;
+      };
+      names = names.append(name);
+      re += expr;
+      i = close + 1;
+      continue;
+    }
     let (name, expr) = match (kinds[i]) {
-      T_LIT => {
-        let c = chars[i];
-        let q = quoted(c, true);
-        let ch = if (c == "\"") { c } else { slice_unchecked(q, 1, q.len() - 1).to_owned() };
-        ("Literal('" + ch + "')", regex_literal(c))
-      },
+      T_LIT => ("Literal(" + quoted_char(chars[i]) + ")", regex_literal(chars[i])),
+      T_CLASS => regex_class(chars[i]),
       T_ANY => ("Any", if (sep) { "[^/]" } else { "." }),
       T_STAR => ("ZeroOrMore", if (sep) { "[^/]*" } else { ".*" }),
       T_RPREFIX => ("RecursivePrefix", if (kinds.len() == 1) { ".*" } else { "(?:/?|.*/)" }),
@@ -351,9 +437,19 @@ function regex_message(glob: string, sep: boolean, ci: boolean): Option[string] 
     };
     names = names.append(name);
     re += expr;
+    i += 1;
   }
+  return Some((names.join(", "), re));
+}
+
+function regex_message(glob: string, sep: boolean, ci: boolean): Option[string] {
+  let (kinds, chars) = tokens(glob);
+  let Some((names, pattern)) = regex_parts(kinds, chars, 0, kinds.len(), sep) else {
+    return None;
+  };
+  let re = (if (ci) { "(?-u)(?i)^" } else { "(?-u)^" }) + pattern;
   let opts = f"case_insensitive: {ci}, literal_separator: {sep}, backslash_escape: true, empty_alternates: false";
-  return Some("glob converted to regex: Glob { glob: " + quoted(glob) + ", re: " + quoted(re + "$") + ", opts: GlobOptions { " + opts + " }, tokens: Tokens([" + names.join(", ") + "]) }");
+  return Some("glob converted to regex: Glob { glob: " + quoted(glob) + ", re: " + quoted(re + "$") + ", opts: GlobOptions { " + opts + " }, tokens: Tokens([" + names + "]) }");
 }
 
 // The message of globset when it builds a set of the globs `globs`.
@@ -392,38 +488,4 @@ pub function glob_set_logs(globs: string[], sep: boolean, ci: boolean[]): (i32, 
     }
   }
   return lines.append((453, f"built glob set; {lits.len()} literals, {bases.len()} basenames, {exts.len()} extensions, {prefixes} prefixes, {suffixes} suffixes, {required.len()} required extensions, {regexes} regexes"));
-}
-
-// The glob that the ignore crate builds for a line of a gitignore file or
-// of -g: without `!`, a leading `/` and a trailing `/`, and with `**/` in
-// front when it has no `/`.
-pub function gitignore_actual(line0: string): string {
-  let line = line0;
-  let absolute = false;
-  if (line.starts_with("\\!") || line.starts_with("\\#")) {
-    line = line.drop(1);
-    absolute = line.starts_with("/");
-  } else {
-    if (line.starts_with("!")) {
-      line = line.drop(1);
-    }
-    if (line.starts_with("/")) {
-      line = line.drop(1);
-      absolute = true;
-    }
-  }
-  if (line.ends_with("/")) {
-    line = line.take(line.len() - 1);
-    if (line.ends_with("\\")) {
-      line = line.take(line.len() - 1);
-    }
-  }
-  let actual = line;
-  if (!absolute && !line.contains("/") && !actual.starts_with("**/") && actual != "**") {
-    actual = "**/" + actual;
-  }
-  if (actual.ends_with("/**")) {
-    actual += "/*";
-  }
-  return actual;
 }

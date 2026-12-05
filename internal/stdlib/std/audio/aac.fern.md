@@ -797,15 +797,19 @@ function verify(bytes: [u8], header: config.Adts, own run: Run): Result[Run, aud
 function adts_block(bytes: [u8], header: config.Adts, own run: Run, block_no: i32): Result[Run, audio.AudioError] {
   run = verify(bytes, header, block(bytes, placed(bytes, header, run, block_no)?)?)?;
   let frames = if (run.upsampled) { 2048 } else { 1024 };
-  return Ok(Run { ...run, out_at: (block_no + 1) * frames * header.config.channels });
+  return Ok(Run { ...run, out_at: (block_no + 1) * frames * run.config.channels });
 }
 
 pub function (own decoder: Decoder) decode_adts_into(input: [u8], at: i32, own output: f32[], limits: audio.Limits): Result[(Decoder, Frame), audio.AudioError] {
   let header = config.adts(input, at, limits)?;
+  let format = config.follows(header.config, decoder.config);
+  return decode_frame_into(decoder, input, at, header, format, output, limits);
+}
+
+function decode_frame_into(own decoder: Decoder, input: [u8], at: i32, header: config.Adts, format: config.Config, own output: f32[], limits: audio.Limits): Result[(Decoder, Frame), audio.AudioError] {
   if (header.bytes > input.len() - at) {
     return Err(audio.Truncated);
   }
-  let format = config.follows(header.config, decoder.config);
   if (format != decoder.config) {
     decoder = create(format, limits)?;
   }
@@ -823,9 +827,13 @@ pub function (own decoder: Decoder) decode_adts_into(input: [u8], at: i32, own o
 pub function (own decoder: Decoder) decode_adts(input: [u8], at: i32, limits: audio.Limits): Result[(Decoder, Frame), audio.AudioError] {
   let header = config.adts(input, at, limits)?;
   let format = config.follows(header.config, decoder.config);
+  return decode_frame(decoder, input, at, header, format, limits);
+}
+
+function decode_frame(own decoder: Decoder, input: [u8], at: i32, header: config.Adts, format: config.Config, limits: audio.Limits): Result[(Decoder, Frame), audio.AudioError] {
   let frames = if (format == decoder.config && decoder.upsampled) { 2048 } else { 1024 };
   let count = audio.sample_count(frames * header.blocks, format.channels, limits)?;
-  return decoder.decode_adts_into(input, at, dsp.zeros(count), limits);
+  return decode_frame_into(decoder, input, at, header, format, dsp.zeros(count), limits);
 }
 
 // Check cumulative PCM budgets and format consistency at each ADTS frame.
@@ -838,7 +846,7 @@ pub function decode(input: [u8], limits: audio.Limits): Result[Decoded, audio.Au
   let rate = 0;
   let at = 0;
   while (at < input.len()) {
-    let current = config.adts(input, at, limits)?;
+    let current = if (at == 0) { header } else { config.adts(input, at, limits)? };
     if (config.follows(current.config, header.config) != header.config) {
       return Err(audio.Unsupported);
     }
@@ -846,7 +854,7 @@ pub function decode(input: [u8], limits: audio.Limits): Result[Decoded, audio.Au
     if (count > limits.max_samples - samples.len()) {
       return Err(audio.Limit);
     }
-    let (next, frame) = decoder.decode_adts(input, at, limits)?;
+    let (next, frame) = decode_frame(decoder, input, at, current, header.config, limits)?;
     decoder = next;
     if (rate != 0 && frame.sample_rate != rate) {
       return Err(audio.Unsupported);

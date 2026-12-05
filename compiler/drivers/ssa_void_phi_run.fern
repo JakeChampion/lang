@@ -1,11 +1,11 @@
 import "../ssa";
 
 function jump(target: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: target, t: 0, f: 0, value: 0 };
+  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] };
 }
 
 function returned(value: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: value };
+  return ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: value, targets: [] };
 }
 
 function graph(value: i32, trivial: boolean): ssa.SFunc {
@@ -15,7 +15,7 @@ function graph(value: i32, trivial: boolean): ssa.SFunc {
       ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: 1, args: [], imm: 1, str: "", counted: false },
       ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 3, args: [], imm: 9, str: "", counted: false },
     ],
-    term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: 1, target: 0, t: 1, f: 2, value: 0 },
+    term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: 1, target: 0, t: 1, f: 2, value: 0, targets: [] },
   };
   let left = ssa.SBlock { id: 1, preds: [0], insts: [], term: jump(3) };
   let right = ssa.SBlock { id: 2, preds: [0], insts: [], term: jump(3) };
