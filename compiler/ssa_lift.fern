@@ -772,15 +772,14 @@ function lift_variant_below_prod(op: ir.Op, lv: LiftVals): LiftVals {
   return lift_binary(lift_pop_push(tag, 0, 46, 0, op.str), 0, ir.K_LT_U);
 }
 
-// The high half of a tag is the place of its shape in the table, plus one.
+// Each emitter verifies that the first shape has the index that the op holds.
 function lift_variant_index_prod(op: ir.Op, lv: LiftVals): LiftVals {
   let tag = lift_pop_push(lv, 1, ssa.LD_AT, ssa.tag_offset(), "u32");
   if (!tag.ok) {
     return tag;
   }
   let place = lift_binary(lift_pop_push(tag, 0, ssa.CONST_INT, 16, ""), 0, ir.K_SHR_U);
-  let first = lift_binary(lift_pop_push(lift_pop_push(place, 0, ssa.SHAPE_ADDR, 0, ir.variant_first(op)), 0, ssa.CONST_INT, 16, ""), 0, ir.K_SHR_U);
-  return lift_binary(first, 0, ir.K_SUB);
+  return lift_binary(lift_pop_push(place, 0, ssa.CONST_INT, ir.tag_place(op.i32_imm), ""), 0, ir.K_SUB);
 }
 
 function lift_box_make(cap: i32, n: i32, first: i32, shape: string, lv: LiftVals): LiftVals {
