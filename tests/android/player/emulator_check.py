@@ -21,8 +21,9 @@ PACKAGE = "dev.fern.playertest"
 
 
 def adb(*args, binary=False):
+    decoding = {} if binary else {"encoding": "utf-8", "errors": "replace"}
     return subprocess.run(["adb", *args], check=True, capture_output=True,
-                          text=not binary, timeout=45).stdout
+                          timeout=45, **decoding).stdout
 
 
 def handler_for(path):
