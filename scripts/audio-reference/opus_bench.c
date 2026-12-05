@@ -44,10 +44,13 @@ static int64_t encode_all(const float *pcm, long samples, int bitrate, int dump)
   int error = 0;
   OpusEncoder *enc = opus_encoder_create(48000, 1, RESTRICTED_LOWDELAY, &error);
   if (!enc || error) return -1;
-  opus_encoder_ctl(enc, SET_BITRATE, (int32_t)bitrate);
-  opus_encoder_ctl(enc, SET_VBR, 1);
-  opus_encoder_ctl(enc, SET_VBR_CONSTRAINT, 1);
-  opus_encoder_ctl(enc, SET_COMPLEXITY, 5);
+  if (opus_encoder_ctl(enc, SET_BITRATE, (int32_t)bitrate) != 0 ||
+      opus_encoder_ctl(enc, SET_VBR, 1) != 0 ||
+      opus_encoder_ctl(enc, SET_VBR_CONSTRAINT, 1) != 0 ||
+      opus_encoder_ctl(enc, SET_COMPLEXITY, 5) != 0) {
+    opus_encoder_destroy(enc);
+    return -1;
+  }
   unsigned char packet[MAX_BYTES];
   int64_t checksum = 0;
   for (long at = 0; at + FRAME <= samples; at += FRAME) {
