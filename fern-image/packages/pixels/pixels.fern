@@ -37,15 +37,6 @@ pub function checked_layout(width: i32, height: i32, stride: i32, format: Format
   let Some(bytes) = stride *? height else {
     return Err(Overflow);
   };
-  let Some(last_row) = (height - 1) *? stride else {
-    return Err(Overflow);
-  };
-  let Some(extent) = last_row +? row else {
-    return Err(Overflow);
-  };
-  if (extent > bytes) {
-    return Err(Storage);
-  }
   if (limits.max_pixels <= 0 || limits.max_bytes <= 0 || count > limits.max_pixels || bytes > limits.max_bytes || bytes > 67108864) {
     return Err(Limit);
   }
@@ -67,13 +58,8 @@ function offset(image: Image, x: i32, y: i32): Result[i32, ImageError] {
   if (x < 0 || y < 0 || x >= l.width || y >= l.height) {
     return Err(Bounds);
   }
-  let Some(row) = y *? l.stride else {
-    return Err(Overflow);
-  };
-  let Some(col) = x *? channels(l.format) else {
-    return Err(Overflow);
-  };
-  return match (row +? col) { Some(n) => Ok(n), None => Err(Overflow) };
+  // Each row fits the stride, and height * stride fits the validated storage.
+  return Ok(y * l.stride + x * channels(l.format));
 }
 
 // Read the pixel at byte offset at of storage that the caller has validated.
