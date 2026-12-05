@@ -785,6 +785,8 @@ func TestSelfHostArm64ExclusivesBarriersGas(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	bin := buildAsmBenchDriver(t, gcc)
 	checkPinnedSelfHost(t, bin, runner, []pinnedAsm{
+		{"ldxr xzr, [sp, #0]", 0xc85f7fff},
+		{"ldar lr, [fp, 0]", 0xc8dfffbe},
 		{"ldxr xzr, [sp]", 0xc85f7fff},
 		{"ldar lr, [fp]", 0xc8dfffbe},
 		{"swpal wzr, w0, [sp]", 0xb8ff83e0},
@@ -844,6 +846,8 @@ func TestSelfHostArm64ExclusivesBarriersGas(t *testing.T) {
 	checkRefusedSelfHost(t, bin, runner, []string{
 		"ldxr sp, [x1]", "stlr d4, [sp]", "stxr wsp, x3, [x4]",
 		"casal d0, d1, [x3]", "swpal s0, x1, [sp]", "ldaddal x0, sp, [x1]",
+		"ldxr x0, [w1]", "stlr x0, [xzr]", "casal x0, x1, [d4]",
+		"ldxr x0, x2", "swpal x0, x1, [x2, bad]", "ldar x0, [x1, #0, #0]",
 		"stxr x11, x23, [x9]",
 		"ldxr x0, [x1, #8]",
 		"ldaxr x0, [x1], #8",
