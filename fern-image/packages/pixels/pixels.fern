@@ -93,6 +93,9 @@ pub function write_pixel(image: Image, x: i32, y: i32, pixel: Pixel): Result[Ima
   if (n == 3 && pixel.a != 255) {
     return Err(Alpha);
   }
+  if (image.data[i] == pixel.r && image.data[i + 1] == pixel.g && image.data[i + 2] == pixel.b && (n == 3 || image.data[i + 3] == pixel.a)) {
+    return Ok(image);
+  }
   let Image { layout, data } = image;
   data = data.with(i, pixel.r).with(i + 1, pixel.g).with(i + 2, pixel.b);
   if (n == 4) {

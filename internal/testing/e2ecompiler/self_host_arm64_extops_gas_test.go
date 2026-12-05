@@ -41,6 +41,8 @@ func TestSelfHostArm64CarryMulGas(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	bin := buildAsmBenchDriver(t, gcc)
 	checkPinnedSelfHost(t, bin, runner, []pinnedAsm{
+		{"msub xzr, fp, lr, xzr", 0x9b1effbf},
+		{"udiv wzr, wzr, w30", 0x1ade0bff},
 		{"adc x0, x1, x2", 0x9a020020},
 		{"adc x23, x9, x28", 0x9a1c0137},
 		{"adc w3, w4, w5", 0x1a050083},
@@ -70,6 +72,8 @@ func TestSelfHostArm64CarryMulGas(t *testing.T) {
 		{"umsubl x23, w9, w28, x11", 0x9bbcad37},
 	})
 	checkRefusedSelfHost(t, bin, runner, []string{
+		"mul w0, w1, x2", "sdiv x0, sp, x2", "udiv s0, s1, s2",
+		"msub x0, x1, x2, w3", "msub x0, x1, x2, x3, x4",
 		"adc x0, x1, #1",
 		"sbcs w0, w1, #2",
 		"adc x0, x1, x2, lsl #1",
@@ -88,6 +92,11 @@ func TestSelfHostArm64LogicalNegatedGas(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	bin := buildAsmBenchDriver(t, gcc)
 	checkPinnedSelfHost(t, bin, runner, []pinnedAsm{
+		{"orr wsp, wzr, #1", 0x320003ff},
+		{"orr sp, xzr, #1", 0xb24003ff},
+		{"ands xzr, xzr, #1", 0xf24003ff},
+		{"orn fp, lr, xzr", 0xaa3f03dd},
+		{"and wzr, wzr, wzr", 0x0a1f03ff},
 		{"tst x23, x9", 0xea0902ff},
 		{"tst w28, w9", 0x6a09039f},
 		{"tst x1, x2, lsl #3", 0xea020c3f},
@@ -117,18 +126,27 @@ func TestSelfHostArm64LogicalNegatedGas(t *testing.T) {
 		{"mvn w28, w9", 0x2a2903fc},
 		{"mvn x1, x2, lsl #4", 0xaa2213e1},
 		{"mvn w1, w2, asr #3", 0x2aa20fe1},
+		{"neg w0, w1, lsl #31", 0x4b017fe0},
+		{"negs x0, x1, asr 63", 0xeb81ffe0},
+		{"neg x0, x1, lsl#0x1f", 0xcb017fe0},
+		{"negs xzr, xzr", 0xeb1f03ff},
 		{"negs x23, x9", 0xeb0903f7},
 		{"negs w28, w9", 0x6b0903fc},
 		{"orr x0, x1, x2, lsl #8", 0xaa022020},
 		{"orr w3, w1, w1, lsl #8", 0x2a012023},
 		{"and x1, x2, x3, lsr #4", 0x8a431041},
 		{"eor w1, w2, w3, ror #7", 0x4ac31c41},
+		{"eor w1, w2, w3, ror 7", 0x4ac31c41},
+		{"mvn w1, w2, asr 3", 0x2aa20fe1},
 		{"cmn x0, x1", 0xab01001f},
 		{"cmn w1, w2", 0x2b02003f},
 		{"cmn x23, x9", 0xab0902ff},
 		{"cmn w9, #255", 0x3103fd3f},
 	})
 	checkRefusedSelfHost(t, bin, runner, []string{
+		"eor w0, x1, w2", "and x0, x1, w2, lsl #3", "orn x0, x1, sp",
+		"mvn w0, x1", "tst w0, x1", "tst sp, #1", "ands sp, x0, #1",
+		"orr xzr, x1, #1", "and x0, sp, #1", "eor wsp, x1, #1",
 		"bic x0, x1, #0xff",
 		"bics x0, x1, #0xff",
 		"orn x0, x1, #0xff",
@@ -137,7 +155,12 @@ func TestSelfHostArm64LogicalNegatedGas(t *testing.T) {
 		"tst x0",
 		"mvn x0",
 		"negs x0, x1, x2",
+		"neg w0, x1", "negs x0, sp", "neg s0, s1",
+		"neg w0, w1, lsl #32", "negs x0, x1, asr #64", "neg x0, x1, lsl #-1",
+		"neg x0, x1, lsr", "neg x0, x1, ror #1", "neg x0, x1, asr ##1",
 		"orr x0, x1, x2, banana #1",
+		"and w0, w1, w2, lsl #32", "mvn x0, x1, ror #64",
+		"ands w0, w1, w2, asr", "orr x0, x1, #1, lsl #2",
 	})
 }
 
@@ -604,6 +627,8 @@ func TestSelfHostArm64RevClsGas(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	bin := buildAsmBenchDriver(t, gcc)
 	checkPinnedSelfHost(t, bin, runner, []pinnedAsm{
+		{"rev16 wzr, w30", 0x5ac007df},
+		{"rbit fp, lr", 0xdac003dd},
 		{"rev x0, x1", 0xdac00c20},
 		{"rev x23, x9", 0xdac00d37},
 		{"rev w0, w1", 0x5ac00820},
@@ -615,6 +640,7 @@ func TestSelfHostArm64RevClsGas(t *testing.T) {
 		{"cls w28, w9", 0x5ac0153c},
 	})
 	checkRefusedSelfHost(t, bin, runner, []string{
+		"rev w0, x1", "rev16 s0, s1", "clz sp, x1", "rbit x0, #1",
 		"rev32 w0, w1",
 		"rev x0",
 		"cls x0, x1, x2",
@@ -792,6 +818,11 @@ func TestSelfHostArm64ExclusivesBarriersGas(t *testing.T) {
 		{"stlxrh w11, w23, [x9]", 0x480bfd37},
 		{"ldarh w23, [x9]", 0x48dffd37},
 		{"stlrh w23, [x9]", 0x489ffd37},
+		{"dmb OshSt", 0xd50332bf},
+		{"dsb nshld", 0xd503359f},
+		{"dsb #0x8", 0xd503389f},
+		{"isb #0", 0xd50330df},
+		{"isb 3", 0xd50333df},
 		{"dmb sy", 0xd5033fbf},
 		{"dmb ish", 0xd5033bbf},
 		{"dmb ishld", 0xd50339bf},
@@ -816,7 +847,7 @@ func TestSelfHostArm64ExclusivesBarriersGas(t *testing.T) {
 		"stlr w0, [x1, #4]",
 		"dmb",
 		"dsb",
-		"dmb foo",
+		"dmb foo", "dmb #16", "dsb #-1", "isb #16", "isb sy, #1",
 		"isb ish",
 		"ldxr x0, [x1, x2]",
 	})

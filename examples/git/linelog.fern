@@ -1,6 +1,7 @@
 // The log of ranges of lines of `log -L` (line-log.c and line-range.c of
 // git): the ranges of each `-L`, which follow the changes of their files
 // back through the history, one commit at a time.
+import "core/cmp";
 import "std/array";
 import "std/linediff";
 import "std/string";
@@ -113,20 +114,22 @@ function shift(rs: i32[], parent: i32[], target: i32[]): i32[] {
 // with no empty range (`sort_and_merge_range_set`).
 function sort_merge(rs: i32[]): i32[] {
   let n = rs.len() / 2;
+  let canonical = true;
+  for k in 0..n {
+    let i = 2 * k;
+    if (rs[i] == rs[i + 1] || i > 0 && rs[i] <= rs[i - 1]) {
+      canonical = false;
+      break;
+    }
+  }
+  if (canonical) {
+    return rs;
+  }
   let order: i32[] = [];
   for k in 0..n {
     order = order.append(k);
   }
-  // An insertion sort keeps the order of ranges with one start, as the
-  // sort of git does for the ranges of one file.
-  for a in 1..n {
-    let k = a;
-    while (k > 0 && rs[2 * order[k - 1]] > rs[2 * order[k]]) {
-      let t = order[k - 1];
-      order = order.with(k - 1, order[k]).with(k, t);
-      k -= 1;
-    }
-  }
+  order = cmp.sort_by(order, (a: i32, b: i32): i32 => rs[2 * a].cmp(rs[2 * b]));
   let out: i32[] = [];
   for k in order {
     let s = rs[2 * k];
@@ -641,6 +644,8 @@ function find(list: Entry[], path: string): i32 {
 pub function parse(s_in: store.Store, tree: string, prefix: string, top: string, args: string[], drivers: userdiff.Drivers, attrs: attr.Attrs[]): (store.Store, Entry[], string) {
   let s = s_in;
   let list: Entry[] = [];
+  let previous: Option[string] = None;
+  let b = Blob { data: [], ends: [], lines: 0 };
   for arg in args {
     let name_at = skip_range(arg);
     if (name_at < 0 || name_at >= arg.len() || arg[name_at] != b':' || name_at + 1 >= arg.len()) {
@@ -654,16 +659,19 @@ pub function parse(s_in: store.Store, tree: string, prefix: string, top: string,
         return (s, [], message);
       },
     };
-    let (s1, data) = blob_at(s, tree, path);
-    s = s1;
-    let bytes = match (data) {
-      Ok(b) => b,
-      Err(message) => {
-        return (s, [], message);
-      },
-    };
-    let ends = line_ends(bytes);
-    let b = Blob { data: bytes, ends: ends, lines: ends.len() - 1 };
+    if (previous != Some(path)) {
+      let (s1, data) = blob_at(s, tree, path);
+      s = s1;
+      let bytes = match (data) {
+        Ok(b) => b,
+        Err(message) => {
+          return (s, [], message);
+        },
+      };
+      let ends = line_ends(bytes);
+      b = Blob { data: bytes, ends: ends, lines: ends.len() - 1 };
+      previous = Some(path);
+    }
     let at = find(list, path);
     let anchor = if (at >= 0 && list[at].ranges.len() > 0) { list[at].ranges[list[at].ranges.len() - 1] + 1 } else { 1 };
     let (begin_in, end_in, sound, died) = parse_range(range, b, anchor, drivers.for_range(attrs, path));

@@ -51,6 +51,18 @@ function sampled_values(): test.TestOutcome {
   return test.assert_true(match (value(tag_data.Samples([0, 65535, 0]), 0.25)) { Ok(v) => close(v, 0.5, 0.000000000001), Err(_) => false });
 }
 
+function full_scale_ramps(): test.TestOutcome {
+  for v in [f64_from_bits(1), f64_from_bits(0x3fb26bc5bd928000), f64_from_bits(0x3fefffffffffffff)] {
+    if (match (value(tag_data.Samples([0, 65535]), v)) { Ok(out) => f64_bits(out) != f64_bits(v), Err(_) => true }) {
+      return test.fail("ascending full-scale ramp preserves the coordinate");
+    }
+    if (match (value(tag_data.Samples([65535, 0]), v)) { Ok(out) => f64_bits(out) != f64_bits(1.0 - v), Err(_) => true }) {
+      return test.fail("descending full-scale ramp preserves the complement");
+    }
+  }
+  return test.pass();
+}
+
 function position_low_part(): test.TestOutcome {
   let samples: i32[] = [];
   for index in 0..65536 {
@@ -149,6 +161,7 @@ function main(): i32 {
   let runner = test.new("scalar ICC curv evaluation");
   runner = runner.it("exact identities, endpoints, and Decimal gamma probes", identities_and_gamma);
   runner = runner.it("independent sampled interpolation values", sampled_values);
+  runner = runner.it("exact full-scale sampled ramps", full_scale_ramps);
   runner = runner.it("large-table boundary retains the low product", position_low_part);
   runner = runner.it("public variant, input, value, shape, and limit admission", rejection);
   runner = runner.it("callback COW, typed wire input, and fresh calls", ownership_and_wire);

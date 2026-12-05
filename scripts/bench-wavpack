@@ -69,7 +69,7 @@ def cases(frames, selected):
                 for _ in range(frames * channels):
                     rng.randrange(-(1 << (bits - 1)), 1 << (bits - 1))
             continue
-        samples = []
+        samples = array("i")
         for frame in range(frames):
             for channel in range(channels):
                 if name == "noise2" or name == "integer32":
@@ -111,7 +111,7 @@ def verify_pcm_file(path, samples, name):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for start in range(0, len(samples), 16384):
-            expected = array("i", samples[start:start + 16384])
+            expected = samples[start:start + 16384]
             if sys.byteorder != "little":
                 expected.byteswap()
             actual = stream.read(len(expected) * expected.itemsize)

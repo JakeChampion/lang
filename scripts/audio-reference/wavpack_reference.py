@@ -118,7 +118,6 @@ def encode(
     }.get(channels, 0)
     if md5:
         config.flags |= 0x8000000
-    data = (C.c_int32 * len(samples))(*samples)
     if channels <= 0 or len(samples) % channels:
         raise ValueError("expected complete WavPack input frames")
     frames = len(samples) // channels
@@ -128,8 +127,16 @@ def encode(
     try:
         if not lib.WavpackSetConfiguration64(ctx, C.byref(config), frames, None):
             raise ValueError(lib.WavpackGetErrorMessage(ctx))
-        if not lib.WavpackPackInit(ctx) or not lib.WavpackPackSamples(ctx, data, frames):
+        if not lib.WavpackPackInit(ctx):
             raise ValueError(lib.WavpackGetErrorMessage(ctx))
+        batch = min(frames, 4096)
+        data = (C.c_int32 * (batch * channels))()
+        for frame in range(0, frames, 4096):
+            count = min(batch, frames - frame)
+            start = frame * channels
+            data[:count * channels] = samples[start:start + count * channels]
+            if not lib.WavpackPackSamples(ctx, data, count):
+                raise ValueError(lib.WavpackGetErrorMessage(ctx))
         if not lib.WavpackFlushSamples(ctx):
             raise ValueError(lib.WavpackGetErrorMessage(ctx))
         if md5:
@@ -158,7 +165,7 @@ def verify(path, samples, channels):
             count = min(batch, frames - frame)
             start = frame * channels
             size = count * channels
-            if lib.WavpackUnpackSamples(ctx, out, count) != count or out[:size] != samples[start:start + size]:
+            if lib.WavpackUnpackSamples(ctx, out, count) != count or out[:size] != list(samples[start:start + size]):
                 raise ValueError("decoded WavPack PCM differs from the reference")
         extra = (C.c_int32 * channels)()
         if lib.WavpackUnpackSamples(ctx, extra, 1) or lib.WavpackGetNumErrors(ctx):

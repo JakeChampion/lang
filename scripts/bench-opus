@@ -25,7 +25,7 @@ root = Path(__file__).resolve().parent.parent
 os.chdir(root)
 
 
-def speech(seconds):
+def write_speech(output, seconds):
     """Voiced harmonics with vibrato, a noise fricative, a pause, and a DC offset."""
     rng = random.Random(14083)
     rate = 48000
@@ -42,7 +42,11 @@ def speech(seconds):
         else:
             value = 0.0
         out.append(max(-1.0, min(1.0, value + 0.02 + rng.uniform(-0.002, 0.002))))
-    return struct.pack(f'<{len(out)}f', *out)
+        if len(out) == 4096:
+            output.write(struct.pack('<4096f', *out))
+            out.clear()
+    if out:
+        output.write(struct.pack(f'<{len(out)}f', *out))
 
 
 def run(program, *arguments):
@@ -71,7 +75,10 @@ def verify_decode(encoder, fern_output, reference_output, frames, version):
     difference = 0.0
     range_sum = 0
     for index, (ours, reference) in enumerate(zip(fern_output, reference_output), 1):
+        fern_range, ours = ours.split()
         final_range, theirs = reference.split()
+        if int(fern_range) != int(final_range):
+            raise SystemExit(f"{encoder} packet {index}: Fern final range {fern_range}, {version} {final_range}")
         range_sum += int(final_range)
         ours, theirs = bytes.fromhex(ours), bytes.fromhex(theirs)
         if len(ours) != 960 * 4 or len(theirs) != 960 * 4:
@@ -112,7 +119,8 @@ def main():
         subprocess.run(['cc', *build_flags['libopus_driver'], '-o', str(c), 'scripts/audio-reference/opus_bench.c', library], check=True)
         version = run(c, '--version').strip()
         pcm = tmp / 'speech.f32'
-        pcm.write_bytes(speech(args.seconds))
+        with pcm.open('wb') as output:
+            write_speech(output, args.seconds)
 
         fern_packets = run(fern, 'encode', pcm, 1, args.bitrate, 'dump').split()
         c_packets = run(c, 'encode', pcm, 1, args.bitrate, 'dump').split()
@@ -125,7 +133,7 @@ def main():
             stream = tmp / f'{side}.packets'
             stream.write_bytes(framed(packets))
             with tempfile.TemporaryFile(mode='w+t', encoding='ascii') as ours, tempfile.TemporaryFile(mode='w+t', encoding='ascii') as reference:
-                subprocess.run([fern, 'decode', stream, '1', '0', 'dump'], stdout=ours, check=True)
+                subprocess.run([fern, 'decode', stream, '1', '0', 'verify'], stdout=ours, check=True)
                 subprocess.run([c, 'decode', stream, '1', '0', 'verify'], stdout=reference, check=True)
                 ours.seek(0)
                 reference.seek(0)

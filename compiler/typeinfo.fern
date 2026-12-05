@@ -315,6 +315,21 @@ pub function depth(t: Type, limit: i32): i32 {
   return most + 1;
 }
 
+pub function integer_literal_type(suffix: string): Type {
+  return match (suffix) {
+    "u8" => t_u8(),
+    "u16" => t_u16(),
+    "i16" => t_i16(),
+    "char" => t_char(),
+    "u32" => t_u32(),
+    "i64" => t_i64(),
+    "u64" => t_u64(),
+    "usize" => t_usize(),
+    "" | "i32" => t_i32(),
+    _ => unchecked(),
+  };
+}
+
 pub function unchecked(): Type {
   return TypeUnknown(TypeUnknown { reason: "not yet checked" });
 }

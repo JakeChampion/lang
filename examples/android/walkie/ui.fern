@@ -6,6 +6,7 @@
 // tests it on a frame in memory.
 import "std/android/draw";
 import "std/string";
+import "std/utf8";
 import "../look";
 import "../matrix";
 import "./modes";
@@ -174,17 +175,34 @@ function compare(f: draw.Frame, code: string): void {
   look.outlined(f, screen.differ_button(f.width, f.height), "NO MATCH", look.red());
 }
 
+// Leave a visible truncation mark without splitting a device name's UTF-8 characters.
+function peer_label(name: string, width: i32): string {
+  let cells = width.max(0) / draw.text_width(".", 1);
+  if (draw.text_cells(name) <= cells) {
+    return name;
+  }
+  let dots = cells.min(3);
+  let end = 0;
+  for _ in 0..cells - dots {
+    end += utf8.decode_at(name, end).unwrap_or((0, 1)).1;
+  }
+  return name.take(end) + ".".repeat(dots);
+}
+
 // The Wi-Fi Direct peers, one card each.
 function peers(f: draw.Frame, list: Peer[], more: boolean, sc: i32): void {
   let rows = if (more) { screen.PEER_ROWS - 1 } else { screen.PEER_ROWS };
   for k in 0..list.len().min(rows) {
     let row: screen.Rect = screen.peer_row(f.width, f.height, k);
     look.card(f, row, look.surface());
-    let ts: i32 = fit_scale(list[k].name, row.w * 6 / 10, small_scale(sc));
-    f.text(row.x + row.h / 3, row.y + row.h / 2 - draw.text_height(ts) / 2, list[k].name, ts, look.ink());
+    let inset = row.h / 3;
+    let tag = "INVITED";
+    let tp = look.label_pitch(row) * 3 / 4 + 1;
+    let width = row.w - 2 * inset - if (list[k].invited) { matrix.width(tag, tp) + inset } else { 0 };
+    let shown = peer_label(list[k].name, width);
+    let ts = fit_scale(shown, width, small_scale(sc));
+    f.text(row.x + inset, row.y + row.h / 2 - draw.text_height(ts) / 2, shown, ts, look.ink());
     if (list[k].invited) {
-      let tag: string = "INVITED";
-      let tp: i32 = look.label_pitch(row) * 3 / 4 + 1;
       matrix.text(f, row.x + row.w - row.h / 3 - matrix.width(tag, tp), row.y + (row.h - matrix.height(tp)) / 2, tag, tp, look.red());
     }
   }

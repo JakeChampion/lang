@@ -703,21 +703,6 @@ function integer_literal(text: string): boolean {
   return decimal(text);
 }
 
-function literal_type(suffix: string): typeinfo.Type {
-  return match (suffix) {
-    "u8" => typeinfo.t_u8(),
-    "u16" => typeinfo.t_u16(),
-    "i16" => typeinfo.t_i16(),
-    "char" => typeinfo.t_char(),
-    "u32" => typeinfo.t_u32(),
-    "i64" => typeinfo.t_i64(),
-    "u64" => typeinfo.t_u64(),
-    "usize" => typeinfo.t_usize(),
-    "" | "i32" => typeinfo.t_i32(),
-    _ => typeinfo.unchecked(),
-  };
-}
-
 function float_number(n: ast.ExprNumber, s: State, expected: typeinfo.Type): Value {
   let narrow = n.suffix == "f32";
   if let typeinfo.TypeFloat(fl) = expected {
@@ -746,7 +731,7 @@ function number(n: ast.ExprNumber, s: State, expected: typeinfo.Type): Value {
   if (!integer_literal(n.text)) {
     return refused(s, "unsupported literal");
   }
-  let ty = literal_type(n.suffix);
+  let ty = typeinfo.integer_literal_type(n.suffix);
   if (n.suffix == "" && ssasem.is_integer(expected)) {
     ty = expected;
   } else if (n.suffix == "" && ast.literal_is_i64(n.text)) {

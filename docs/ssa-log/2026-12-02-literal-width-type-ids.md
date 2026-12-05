@@ -106,6 +106,19 @@ record for `parser__try_payload_spelling` accounts for two refutations and one
 weakened mutant since the pinned source. The native and WASI unproved counts
 matched their pins of 797 and 117 on both builds.
 
+## Integration on `3330093e313e`
+
+All five strict certifier checks passed on both main and the candidate. Main
+refuted 5,247 mutants, and the candidate refuted 5,250. All 2,388 existing
+records matched. The additional record was `checker__lit_settled`. Both builds
+weakened 202 mutants, missed 302, and left 797 native and 117 WASI values
+unproved. Measuring the checker sources used for the upstream pins at
+`43315ca2` reproduced the same mutation counts on both sides.
+
+Both compilers passed the bootstrap smoke tests. The 41 native parser tests
+passed with byte-identical test binaries. All 15 literal-width comparisons
+across x86-64 Linux, ARM64 Linux and WASI matched their expected outcomes.
+
 ## Earlier fixed input
 
 The original table at `62ab8726aa33` preceded the type enum. Both compilers built the base source at `d296b9d07932`.

@@ -292,11 +292,8 @@ function mixed_8khz(): test.TestOutcome {
   }
   for i in 0..audio.samples.len() {
     let reference = f32_from_bits(wire.le(expected, i * 4, 4) as i32);
-    let error = audio.samples[i] - reference;
-    if (error < 0.0f32) {
-      error = -error;
-    }
-    if (error > 0.000001f32) {
+    let error = (audio.samples[i] - reference).abs();
+    if (!error.is_finite() || error > 0.000001f32) {
       return test.fail("8 kHz mixed PCM");
     }
   }

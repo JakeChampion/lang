@@ -19,6 +19,28 @@ PATTERNS = ((audio.TIMESTAMP, 'timestamp'), (audio.MUSIC_TIMESTAMP, 'music times
 
 
 class RunIdentity(unittest.TestCase):
+    def test_failed_property_replaces_previous_run_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            apk = directory / "audio.apk"
+            apk.write_bytes(b"current build")
+            report = directory / "run.json"
+            for failure, detail in [
+                (subprocess.CalledProcessError(1, "adb", stderr="offline"), {"exit_code": 1, "stderr": "offline"}),
+                (subprocess.TimeoutExpired("adb", 40, stderr=b"late\xff"), {"timeout_seconds": 40, "stderr": "late\ufffd"}),
+                (FileNotFoundError("adb missing"), {"error": "adb missing"}),
+            ]:
+                with self.subTest(failure=type(failure).__name__):
+                    report.write_text('{"abi":"stale","playback":"previous"}')
+                    with patch.object(audio, "adb", side_effect=["new model\n", failure]) as adb:
+                        with self.assertRaises(type(failure)):
+                            audio.main(apk, directory)
+                    self.assertEqual(adb.call_count, 2)
+                    self.assertEqual(json.loads(report.read_text()), {
+                        "apk_sha256": hashlib.sha256(apk.read_bytes()).hexdigest(), "model": "new model",
+                        "device_property_error": {"property": "ro.build.fingerprint", **detail},
+                    })
+
     def test_record_survives_failed_install(self):
         props = {"ro.product.model": "Pixel", "ro.build.fingerprint": "vendor/build",
                  "ro.build.version.release": "16", "ro.build.version.sdk": "36",

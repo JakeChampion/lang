@@ -1,7 +1,8 @@
 // Encode or decode 48 kHz mono Opus at 20 ms frames, for scripts/bench-opus.
-// Usage: opus_codec encode|decode INPUT ITERATIONS BITRATE dump|time
+// Usage: opus_codec encode|decode INPUT ITERATIONS BITRATE dump|time|verify
 // encode reads f32le PCM. decode reads packets as a u16le length and the bytes.
-// dump prints each packet or each sample as hex. time prints the loop time in ns.
+// dump prints hex packets or PCM. Decode verification prefixes each PCM frame
+// with its final entropy range. time prints the loop time in ns.
 import "std/opus";
 import "std/io";
 import "std/hex";
@@ -61,7 +62,7 @@ function encode_all(frames: [f32[]], bitrate: i32, dump: boolean): i64 {
   return checksum;
 }
 
-function decode_all(packets: [u8[]], dump: boolean): i64 {
+function decode_all(packets: [u8[]], dump: boolean, ranges: boolean): i64 {
   let Ok(dec) = opus.decoder(48000, 1) else {
     return -1;
   };
@@ -72,13 +73,15 @@ function decode_all(packets: [u8[]], dump: boolean): i64 {
     let Ok(pcm) = result else {
       return -1;
     };
-    checksum += dec.final_range() as i64;
+    let final_range = dec.final_range();
+    checksum += final_range as i64;
     if (dump) {
       let bytes: u8[] = [];
       for sample in pcm {
         bytes = wire.put_le(bytes, f32_bits(sample) as u64, 4);
       }
-      print(hex.encode(bytes));
+      let samples = hex.encode(bytes);
+      print(if (ranges) { f"{final_range} {samples}" } else { samples });
     }
   }
   return checksum;
@@ -94,14 +97,15 @@ function main(): i32 {
   };
   let iterations = i32.parse_i32_radix(argv[3], 10).unwrap_or(0);
   let bitrate = i32.parse_i32_radix(argv[4], 10).unwrap_or(0);
-  let dump = argv[5] == "dump";
   let encoding = argv[1] == "encode";
+  let ranges = !encoding && argv[5] == "verify";
+  let dump = ranges || argv[5] == "dump";
   let pcm = if (encoding) { frames_of(input) } else { [] };
   let packets = if (encoding) { [] } else { packets_of(input) };
   let checksum = 0i64;
   let started = clock.monotonic_nanos();
   for _ in 0..iterations {
-    let sum = if (encoding) { encode_all(pcm, bitrate, dump) } else { decode_all(packets, dump) };
+    let sum = if (encoding) { encode_all(pcm, bitrate, dump) } else { decode_all(packets, dump, ranges) };
     if (sum < 0) {
       return 4;
     }

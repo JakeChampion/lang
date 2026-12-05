@@ -70,44 +70,40 @@ function alias_names(): string {
 pub function parse(text: string): Result[Format, string] {
   let input = alias(text);
   let parts: string[] = [];
-  let lit = "";
   let i = 0;
   while (i < input.len()) {
-    let (piece, next) = piece_at(input, i)?;
-    if (piece.len() > 1) {
-      if (lit != "") {
-        parts = parts.append("=" + lit);
-        lit = "";
-      }
-      parts = parts.append(piece);
-    } else {
-      lit += piece;
-    }
+    let variable = input[i] == b'{' && (i + 1 == input.len() || input[i + 1] != b'{');
+    let (piece, next) = if (variable) { variable_at(input, i)? } else { literal_at(input, i)? };
+    parts = parts.append(piece);
     i = next;
-  }
-  if (lit != "") {
-    parts = parts.append("=" + lit);
   }
   return checked(parts);
 }
 
-// The piece of a format at `i` and the offset after it: a byte of text, a
-// brace that `{{` or `}}` gives, or a variable in braces.
-function piece_at(input: string, i: i32): Result[(string, i32), string] {
-  let c = input[i];
-  let doubled = i + 1 < input.len() && input[i + 1] == c;
-  if (c == b'}') {
-    if (!doubled) {
+// Consume one literal up to the next variable. Doubled braces each contribute
+// one byte to its value.
+function literal_at(input: string, start: i32): Result[(string, i32), string] {
+  let i = start;
+  let escaped = false;
+  while (i < input.len()) {
+    let c = input[i];
+    if (c != b'{' && c != b'}') {
+      i += 1;
+    } else if (i + 1 < input.len() && input[i + 1] == c) {
+      escaped = true;
+      i += 2;
+    } else if (c == b'{') {
+      break;
+    } else {
       return Err("unopened variable: found '}' without a corresponding '{' preceding it");
     }
-    return Ok(("}", i + 2));
   }
-  if (c != b'{') {
-    return Ok((slice_unchecked(input, i, i + 1).to_owned(), i + 1));
-  }
-  if (doubled) {
-    return Ok(("{", i + 2));
-  }
+  let span = slice_unchecked(input, start, i).to_owned();
+  let value = if (escaped) { span.replace("{{", "{").replace("}}", "}") } else { span };
+  return Ok(("=" + value, i));
+}
+
+function variable_at(input: string, i: i32): Result[(string, i32), string] {
   let close = __memchr(input, 125, i + 1);
   if (close < 0) {
     return Err("unclosed variable: found '{' without a corresponding '}' following it");
@@ -215,19 +211,31 @@ pub function encode(path: string): string {
 
 // The escape that opens a link to the encoded path `path` at line `ln` and
 // column `col`. A line or a column of 0 is 1 in the link.
-pub function open(f: Format, path: string, ln: i32, col: i32): string {
-  let url = "";
+pub function push_open(h: usize, f: Format, path: string, ln: i32, col: i32): void {
+  buf_push(h, "\x1b]8;;");
   for p in f.parts {
-    url += match (p) {
-      "{host}" => f.host,
-      "{wslprefix}" => f.wsl,
-      "{path}" => path,
-      "{line}" => (if (ln > 0) { ln } else { 1 }).to_string(),
-      "{column}" => (if (col > 0) { col } else { 1 }).to_string(),
-      _ => slice_unchecked(p, 1, p.len()).to_owned(),
-    };
+    match (p) {
+      "{host}" => {
+        buf_push(h, f.host);
+      },
+      "{wslprefix}" => {
+        buf_push(h, f.wsl);
+      },
+      "{path}" => {
+        buf_push(h, path);
+      },
+      "{line}" => {
+        buf_push_decimal(h, ln.max(1) as u64);
+      },
+      "{column}" => {
+        buf_push_decimal(h, col.max(1) as u64);
+      },
+      _ => {
+        buf_push_range(h, p, 1, p.len());
+      }
+    }
   }
-  return "\x1b]8;;" + url + "\x1b\\";
+  buf_push(h, "\x1b\\");
 }
 
 pub const CLOSE: string = "\x1b]8;;\x1b\\";

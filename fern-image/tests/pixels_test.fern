@@ -52,6 +52,20 @@ function layouts(): test.TestOutcome {
   return test.assert_true(roundtrip(pixels.RGB8) && roundtrip(pixels.RGBA8));
 }
 
+function alpha_only_update(): test.TestOutcome {
+  let Ok(image) = pixels.create(1, 1, 4, pixels.RGBA8, pixels.default_limits()) else {
+    return test.fail("create");
+  };
+  let transparent = pixels.Pixel { r: 0, g: 0, b: 0, a: 0 };
+  let Ok(same) = pixels.write_pixel(image, 0, 0, transparent) else {
+    return test.fail("identical pixel");
+  };
+  let Ok(opaque) = pixels.write_pixel(same, 0, 0, pixels.Pixel { ...transparent, a: 255 }) else {
+    return test.fail("alpha-only change");
+  };
+  return test.assert_true(image.data[3] == 0 && same.data[3] == 0 && opaque.data[3] == 255);
+}
+
 function read_error(image: pixels.Image, x: i32, y: i32, expected: pixels.ImageError): boolean {
   return match (pixels.read_pixel(image, x, y)) { Ok(_) => false, Err(e) => e == expected };
 }
@@ -100,6 +114,7 @@ function main(): i32 {
   r = r.it("row, pixel count and allocation overflow", overflow);
   r = r.it("pixel, byte and hard allocation limits", limits);
   r = r.it("RGB8/RGBA8 layout, padding and alias isolation", layouts);
+  r = r.it("alpha-only change after an identical write", alpha_only_update);
   r = r.it("read and write bounds", bounds);
   r = r.it("untrusted public representation", invalid_storage);
   r = r.it("RGB rejects nonopaque alpha", alpha);
