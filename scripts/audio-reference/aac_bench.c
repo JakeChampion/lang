@@ -42,6 +42,23 @@ struct state {
     FILE *dump;
 };
 
+/* Write planar PCM in sample order, including the last partial block. */
+static int dump_pcm(FILE *output, const AVFrame *frame) {
+    float block[1024];
+    size_t used = 0;
+    for (int i = 0; i < frame->nb_samples; i++) {
+        for (int c = 0; c < frame->ch_layout.nb_channels; c++) {
+            block[used++] = ((const float *)frame->extended_data[c])[i];
+            if (used == sizeof(block) / sizeof(block[0])) {
+                if (fwrite(block, sizeof(block[0]), used, output) != used) return -1;
+                used = 0;
+            }
+        }
+    }
+    if (used && fwrite(block, sizeof(block[0]), used, output) != used) return -1;
+    return 0;
+}
+
 /* Sends one packet and receives every frame it produces. Returns -1 on a decoder error. */
 static int decode(struct state *s, const unsigned char *data, unsigned int length) {
     s->packet->data = (uint8_t *)data;
@@ -54,12 +71,7 @@ static int decode(struct state *s, const unsigned char *data, unsigned int lengt
         if (s->frame->format != AV_SAMPLE_FMT_FLTP) return -1;
         s->frames += s->frame->nb_samples;
         s->observed ^= *(const int32_t *)s->frame->extended_data[0];
-        if (s->dump) {
-            int channels = s->frame->ch_layout.nb_channels;
-            for (int i = 0; i < s->frame->nb_samples; i++) {
-                for (int c = 0; c < channels; c++) fwrite((const float *)s->frame->extended_data[c] + i, 4, 1, s->dump);
-            }
-        }
+        if (s->dump && dump_pcm(s->dump, s->frame)) return -1;
     }
 }
 
