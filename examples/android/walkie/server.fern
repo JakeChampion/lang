@@ -141,11 +141,21 @@ function open_server(cert_path: string, key_path: string, files: Pem, id: identi
     say("cannot listen on TCP port " + port.to_string());
     return None;
   };
+  if let Err(e) = net.set_nonblocking(listener, true) {
+    say("cannot set TCP listener nonblocking: " + e.message());
+    let closed = net.close(listener);
+    return None;
+  }
   let Some(udp) = open_udp(port) else {
+    let closed = net.close(listener);
     return None;
   };
-  let a = net.set_nonblocking(listener, true);
-  let b = net.set_nonblocking(udp, true);
+  if let Err(e) = net.set_nonblocking(udp, true) {
+    say("cannot set UDP socket nonblocking: " + e.message());
+    let closed_udp = net.close(udp);
+    let closed_tcp = net.close(listener);
+    return None;
+  }
   return Some(Server { listener: listener, udp: udp, config: config_of(id), cert_path: cert_path, key_path: key_path, cert_text: files.cert, key_text: files.key, rooms: rooms.empty(rand.bytes(32)), clients: [] });
 }
 
@@ -176,7 +186,10 @@ function new_client(s: Server, own sock: Socket, now: i64): Option[Client] {
     let full = net.close(sock);
     return None;
   }
-  let nb = net.set_nonblocking(sock, true);
+  if let Err(_) = net.set_nonblocking(sock, true) {
+    let closed = net.close(sock);
+    return None;
+  }
   match (server.start(s.config, rand.bytes(server.entropy(s.config)))) {
     Ok(step) => {
       return Some(Client { sock: sock, ip: ip, tls: step.session, line: [], out: step.output, until: now + CLIENT_MS, answered: false, closing: false });
