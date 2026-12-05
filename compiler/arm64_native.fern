@@ -1617,7 +1617,7 @@ function arm64_barrier_word(mnem: string, ops: string[]): i64 {
   } else if (mnem == "dsb") {
     base = 0xd503309f;
   }
-  return base | (opt as i64 << 8);
+  return base | opt as i64 << 8;
 }
 
 function arm64_barrier_opt(name: string, is_isb: boolean): i32 {

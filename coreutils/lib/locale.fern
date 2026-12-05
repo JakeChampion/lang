@@ -173,7 +173,9 @@ function utf8_codeset(codeset: string): boolean {
 function matches_codeset(requested: string, actual: string): boolean {
   // Alias groups from glibc gconv-modules and gconv-modules-extra.conf.
   match (actual) {
-    "UTF-8" | "UTF8" => { return utf8_codeset(requested); },
+    "UTF-8" | "UTF8" => {
+      return utf8_codeset(requested);
+    },
     "ISO-8859-1" => {
       return ["ISO-8859-1", "ISO-IR-100", "ISO_8859-1:1987", "ISO_8859-1", "ISO8859-1", "ISO88591", "LATIN1", "L1", "IBM819", "CP819", "CSISOLATIN1", "8859_1", "OSF00010001"].contains(gconv_name(requested));
     },
@@ -240,7 +242,9 @@ function matches_codeset(requested: string, actual: string): boolean {
     "BIG5-HKSCS" | "BIG5HKSCS" => {
       return ["BIG5HKSCS", "BIG5-HKSCS"].contains(gconv_name(requested));
     },
-    _ => { return gconv_name(requested) == gconv_name(actual); }
+    _ => {
+      return gconv_name(requested) == gconv_name(actual);
+    }
   }
 }
 

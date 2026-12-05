@@ -1010,7 +1010,7 @@ function lengths_to_symbols(lengths: i32[], maxbits: i32): i32[] {
       let canonical = next_code[len];
       let reversed = 0;
       for bit in 0..len {
-        reversed = (reversed << 1) | ((canonical >> bit) & 1);
+        reversed = reversed << 1 | canonical >> bit & 1;
       }
       symbols = symbols.with(i, reversed);
       next_code = next_code.with(len, next_code[len] + 1);
@@ -1033,7 +1033,7 @@ function add_bits(own w: Bits, symbol: i32, length: i32): Bits {
     return w;
   }
   let out = w.out;
-  let bits = (symbol & ((1 << length) - 1)) << w.bp;
+  let bits = (symbol & (1 << length) - 1) << w.bp;
   let used = w.bp + length;
   if (w.bp != 0) {
     let last = out.len() - 1;
@@ -1046,7 +1046,7 @@ function add_bits(own w: Bits, symbol: i32, length: i32): Bits {
     bits = bits >> 8;
     used -= 8;
   }
-  return Bits { out: out, bp: (w.bp + length) & 7 };
+  return Bits { out: out, bp: w.bp + length & 7 };
 }
 
 function patch_distance_codes(own d: i32[]): i32[] {
