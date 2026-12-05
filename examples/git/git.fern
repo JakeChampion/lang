@@ -836,7 +836,7 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
       base = parent;
     }
     batchformat.header(format, hash, kind, size, disk, base, mode, rest, output_term)
-  } else { name + failure + output_term };
+  } else if (mode == "160000") { hash + " submodule" + output_term } else { name + failure + output_term };
   out = write_batch_header(out, line, found);
   if (found && contents) {
     if (kind == "blob" && out.cap > 0) {

@@ -11,6 +11,7 @@
 //   :/TEXT      the latest commit with TEXT in its message, from each ref
 //   :N:PATH     the entry of the index file at the stage N
 import "std/array";
+import "std/i32";
 import "std/option";
 import "std/string";
 import "core/cmp";
@@ -1032,7 +1033,7 @@ function in_index(repo: refs.Repo, first: Rev, text: string): Rev {
   }
   let ix = index_of(repo);
   if let Some(e) = dircache.find(ix, path.bytes(), stage) {
-    return found(first, e.hash);
+    return Rev { ...first, mode: e.mode.to_string_radix(8), hash: e.hash };
   }
   return Rev { ...fail(first), message: if (text.len() > 1 && text[1] != b'/') { missing_index_path(repo, ix, stage, path) } else { "" } };
 }
