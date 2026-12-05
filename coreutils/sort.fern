@@ -1431,14 +1431,25 @@ function concat_bytes(a: u8[], b: u8[]): u8[] {
   return out;
 }
 
+function check_input(path: string): Result[void, IoError] {
+  if (target_os() != "wasi") {
+    return access(path, 4);
+  }
+  match (open_reader(path)) {
+    Ok(r) => {
+      r.close();
+      return Ok(());
+    },
+    Err(e) => { return Err(e); },
+  }
+}
+
 function inputs_readable(files: string[]): boolean {
   let i = 0;
   while (i < files.len()) {
     if (files[i] != "-") {
-      match (open_reader(files[i])) {
-        Ok(f) => {
-          f.close();
-        },
+      match (check_input(files[i])) {
+        Ok(_) => {},
         Err(e) => {
           gnu.error("cannot read: " + gnu.quotef(files[i]) + ": " + gnu.io_error_text(e));
           return false;
