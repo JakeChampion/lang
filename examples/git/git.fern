@@ -6848,7 +6848,8 @@ function main(): i32 {
   let argv = args();
   let command = 1;
   while (command < argv.len()) {
-    if (argv[command] == "--no-pager" || argv[command] == "-P") {
+    // The supported commands take no optional repository locks.
+    if (argv[command] == "--no-pager" || argv[command] == "-P" || argv[command] == "--no-optional-locks") {
       command += 1;
       continue;
     }
