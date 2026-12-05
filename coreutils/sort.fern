@@ -1440,7 +1440,9 @@ function check_input(path: string): Result[void, IoError] {
       r.close();
       return Ok(());
     },
-    Err(e) => { return Err(e); },
+    Err(e) => {
+      return Err(e);
+    }
   }
 }
 
