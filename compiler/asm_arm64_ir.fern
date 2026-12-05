@@ -6705,16 +6705,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.need("heap");
     s = s.need("setgroups");
     s = s.write("    bl __fn___fern_setgroups\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_SETXATTR || o.kind_tag == ir.K_LSETXATTR || o.kind_tag == ir.K_SETXATTR_BYTES || o.kind_tag == ir.K_LSETXATTR_BYTES) {
-    let op = ir.kind_name(o.kind_tag);
-    if (o.kind_tag >= ir.K_GETXATTR_BYTES && ir.is_packed(o)) {
-      op += "_u8";
-    }
-    s = s.need("heap");
-    s = s.need(op);
-    s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
-    s = s.write("    str x2, [sp, #-16]!\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
-    s = s.write("    bl __fn___fern_" + op + "\n    add sp, sp, #48\n    str x0, [sp, #-16]!\n");
   } else if (o.kind_tag == ir.K_SYSCTL) {
     s = s.need("heap");
     s = s.need("sysctl");

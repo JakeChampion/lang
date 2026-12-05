@@ -62,7 +62,7 @@ func TestSelfHostXattrIR(t *testing.T) {
 	if err != nil || len(asm) == 0 {
 		t.Fatalf("driver failed: %v\n%s", err, driverStderr(err))
 	}
-	for _, sym := range []string{"call __fn___fern_getxattr.r\n", "call __fn___fern_lgetxattr.r\n", "__fern_setxattr", "__fern_lsetxattr"} {
+	for _, sym := range []string{"call __fn___fern_getxattr.r\n", "call __fn___fern_lgetxattr.r\n", "call __fn___fern_setxattr.r\n", "call __fn___fern_lsetxattr.r\n"} {
 		if !bytes.Contains(asm, []byte(sym)) {
 			t.Fatalf("%s did not reach the IR runtime path (absent from the asm)", sym)
 		}
@@ -91,7 +91,7 @@ func TestSelfHostXattrIRArm64(t *testing.T) {
 	if err != nil || len(asm) == 0 {
 		t.Fatalf("driver failed: %v\n%s", err, driverStderr(err))
 	}
-	for _, sym := range []string{"bl __fn___fern_getxattr.r\n", "bl __fn___fern_lgetxattr.r\n"} {
+	for _, sym := range []string{"bl __fn___fern_getxattr.r\n", "bl __fn___fern_lgetxattr.r\n", "bl __fn___fern_setxattr.r\n", "bl __fn___fern_lsetxattr.r\n"} {
 		if !bytes.Contains(asm, []byte(sym)) {
 			t.Fatalf("no `%s` in the emitted asm — it did not lower through the arm64 IR path", sym)
 		}
