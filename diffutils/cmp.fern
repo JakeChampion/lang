@@ -383,9 +383,12 @@ function input_stat(inp: Input): Option[FileStat] {
 function remaining_size(position: Option[i64], stat: Option[FileStat]): Option[u64] {
   if let Some(st) = stat {
     if (st.is_file && st.size >= 0i64) {
-      if let Some(pos) = position {
-        return Some(if (pos < st.size) { (st.size - pos) as u64 } else { 0u64 });
-      }
+      // GNU computes the remaining size with position -1 when lseek fails.
+      // Add in unsigned arithmetic so a maximum-sized file still fits.
+      let Some(pos) = position else {
+        return Some(st.size as u64 + 1u64);
+      };
+      return Some(if (pos < st.size) { (st.size - pos) as u64 } else { 0u64 });
     }
   }
   return None;
