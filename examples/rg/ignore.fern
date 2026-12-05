@@ -172,8 +172,8 @@ function rule_of(raw: string, ci: boolean): Result[Option[Rule], string] {
   }
 }
 
-// Adds one line. `tag` names the line in a message.
-function add_line(l: Loaded, raw: string, ci: boolean, tag: string): Loaded {
+// Ignore files report the line number. Command-line overrides use line zero.
+function add_line(l: Loaded, raw: string, ci: boolean, file: string, line: i32): Loaded {
   match (rule_of(raw, ci)) {
     Ok(Some(r)) => {
       let ignores = if (r.whitelist) { l.m.ignores } else { l.m.ignores + 1 };
@@ -183,7 +183,8 @@ function add_line(l: Loaded, raw: string, ci: boolean, tag: string): Loaded {
       return l;
     },
     Err(why) => {
-      return Loaded { ...l, errors: l.errors.append(tag + why) };
+      let message = if (line > 0) { f"{file}: line {line}: {why}" } else { why };
+      return Loaded { ...l, errors: l.errors.append(message) };
     }
   }
 }
@@ -193,16 +194,13 @@ function add_text(l: Loaded, text: string, ci: boolean, file: string): Loaded {
   let out = l;
   let start = 0;
   let n = 1;
-  if (text.starts_with("\u{FEFF}")) {
-    start = 3;
-  }
   while (start < text.len()) {
     let end = __memchr(text, 10, start);
     if (end < 0) {
       end = text.len();
     }
     let stop = if (end > start && text[end - 1] == b'\r') { end - 1 } else { end };
-    out = add_line(out, slice_unchecked(text, start, stop).to_owned(), ci, f"{file}: line {n}: ");
+    out = add_line(out, slice_unchecked(text, start, stop).to_owned(), ci, file, n);
     start = end + 1;
     n += 1;
   }
@@ -339,10 +337,10 @@ pub function overrides(cwd: string, globs: string[], iglobs: string[], ci: boole
   let none: string[] = [];
   let l = Loaded { m: empty(cwd), errors: none };
   for g in globs {
-    l = add_line(l, g, ci, "");
+    l = add_line(l, g, ci, "", 0);
   }
   for g in iglobs {
-    l = add_line(l, g, true, "");
+    l = add_line(l, g, true, "", 0);
   }
   if (l.errors.len() > 0) {
     return Err(l.errors[0]);
