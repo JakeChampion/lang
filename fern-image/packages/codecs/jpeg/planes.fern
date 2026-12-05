@@ -2,6 +2,7 @@ import "./header";
 import "./entropy";
 import "./idct";
 import "core/cmp";
+import "std/i32";
 
 @derive(cmp.Eq)
 pub enum PlaneError { PlaneEntropy(entropy.EntropyError), PlaneTransform(idct.IdctError), PlaneLimit, PlaneStorage, PlaneCancelled }
@@ -71,7 +72,7 @@ pub function inspect(input: [u8], limits: PlaneLimits, cancelled: () => boolean)
   return Ok(prepare(input, limits, cancelled)?.plan);
 }
 
-function write_block(own plane: SamplePlane, block: entropy.CoefficientBlock, values: [u8], cancelled: () => boolean): Result[SamplePlane, PlaneError] {
+function write_block(own plane: SamplePlane, block: entropy.CoefficientBlock, values: u8[], cancelled: () => boolean): Result[SamplePlane, PlaneError] {
   if (values.len() != 64 || block.x < 0 || block.y < 0) {
     return Err(PlaneStorage);
   }
@@ -84,6 +85,7 @@ function write_block(own plane: SamplePlane, block: entropy.CoefficientBlock, va
   if (left >= plane.layout.width || top >= plane.layout.height) {
     return Err(PlaneStorage);
   }
+  let width = (plane.layout.width - left).min(8);
   let data = plane.data;
   for by in 0..8 {
     if (cancelled()) {
@@ -91,12 +93,7 @@ function write_block(own plane: SamplePlane, block: entropy.CoefficientBlock, va
     }
     let y = top + by;
     if (y < plane.layout.height) {
-      for bx in 0..8 {
-        let x = left + bx;
-        if (x < plane.layout.width) {
-          data = data.with(y * plane.layout.stride + x, values[by * 8 + bx]);
-        }
-      }
+      data = __bytes_into(data, y * plane.layout.stride + left, values, by * 8, width);
     }
   }
   return Ok(SamplePlane { layout: plane.layout, data: data });
