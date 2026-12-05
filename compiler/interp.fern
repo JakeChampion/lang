@@ -6930,7 +6930,7 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
           name = fa.field;
           is_method = true;
           if (static_type.len() > 0) {
-            let applied = applied_type_in(expect, static_type);
+            let applied = applied_type_in(expect, static_type, env.funcs.types);
             if (applied.len() > 0) {
               static_type = applied;
             }
@@ -7648,11 +7648,15 @@ function eval_var_init(v: ast.StmtVar, own env: Env): ExprResult {
   return eval_expr(v.init, env);
 }
 
+function (types: TypeTable) written_args(type_name: string): string[] {
+  let i = types.index.find(type_name);
+  return if (i >= 0) { types.targs[i] } else { arg_spellings(parser.parse_type_ref(type_name)) };
+}
+
 function struct_targs(type_name: string, env: Env): string[] {
   let out: string[] = [];
   if (!parser.plain_type_spelling(type_name)) {
-    let i = env.funcs.types.index.find(type_name);
-    let written = if (i >= 0) { env.funcs.types.targs[i] } else { arg_spellings(parser.parse_type_ref(type_name)) };
+    let written = env.funcs.types.written_args(type_name);
     if (written.len() > 0) {
       return written;
     }
@@ -7895,11 +7899,11 @@ function assoc_index(funcs: Funcs, type_name: string, name: string): i32 {
   return -1;
 }
 
-function applied_type_in(t: string, base: string): string {
+function applied_type_in(t: string, base: string, types: TypeTable): string {
   if (t.len() == 0) {
     return "";
   }
-  return applied_in_ref(parser.parse_type_ref(t), base);
+  return applied_in_ref(types.ref_of(t), base);
 }
 
 function applied_in_ref(r: parser.TypeRef, base: string): string {
@@ -7941,14 +7945,14 @@ function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args
   let captures = funcs.captures[ai];
   let env = Env { ...new_module_env(heap, funcs, owners, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[ai], cells: captures.len() > 0, moves: funcs.moves_of(ai) };
   if (!parser.plain_type_spelling(type_name)) {
-    let targs = parser.parse_type_ref(type_name).args;
+    let targs = funcs.types.written_args(type_name);
     let tps = fd.type_params;
     if (tps.len() == 0) {
       tps = decl_type_params(type_decls, owners, util.base_type_name(type_name));
     }
     let t = 0;
     while (t < tps.len() && t < targs.len()) {
-      env = env.bind_type(tps[t], v_type(parser.render_type_ref(targs[t])));
+      env = env.bind_type(tps[t], v_type(targs[t]));
       t += 1;
     }
   }
