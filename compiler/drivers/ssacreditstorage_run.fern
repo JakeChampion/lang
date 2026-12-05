@@ -178,7 +178,7 @@ function unsafe_storage(name: string, unique: boolean): ssa.SFunc {
   let c = ssa.SInst { ...p, result: 1, imm: 1 };
   let size = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 2, args: [], imm: 3, str: "", counted: false };
   let alloc = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CALL, result: 3, args: [0, 2], imm: 0, str: "__fern_alloc_reuse", counted: false };
-  let ret = ssa.STerm { kind_tag: ssa.TERM_RET, value: 3, target: 0, cond: 0, t: 0, f: 0 };
+  let ret = ssa.STerm { kind_tag: ssa.TERM_RET, value: 3, target: 0, cond: 0, t: 0, f: 0, targets: [] };
   let entry = ssa.SBlock { id: 0, insts: [p, c, size, alloc], term: ret, preds: [] };
   if (!unique) {
     return ssa.SFunc { name: name, nparams: 2, nvals: 4, blocks: [entry], entry: 0, takes_env: false };

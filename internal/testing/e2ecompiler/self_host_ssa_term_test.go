@@ -25,8 +25,8 @@ function main(): i32 {
     return 10;
   }
   let one = ssa.SInst { op: 0, ir_kind: 0, kind_tag: 1, result: 0, args: [], imm: 0, str: "1", counted: false };
-  let enter = ssa.SBlock { id: 0, preds: [], insts: [one], term: ssa.STerm { kind_tag: 2, cond: 0, target: 1, t: 0, f: 0, value: 0 } };
-  let leave = ssa.SBlock { id: 1, preds: [0], insts: [], term: ssa.STerm { kind_tag: 4, cond: 0, target: 0, t: 0, f: 0, value: 0 } };
+  let enter = ssa.SBlock { id: 0, preds: [], insts: [one], term: ssa.STerm { kind_tag: 2, cond: 0, target: 1, t: 0, f: 0, value: 0, targets: [] } };
+  let leave = ssa.SBlock { id: 1, preds: [0], insts: [], term: ssa.STerm { kind_tag: 4, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] } };
   let f = ssa.SFunc { name: "jump", nparams: 0, nvals: 1, entry: 0, takes_env: false, blocks: [enter, leave] };
   let uses = ssa.use_counts(f);
   if (uses[0] != 0) {

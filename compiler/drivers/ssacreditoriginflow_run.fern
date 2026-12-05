@@ -184,7 +184,7 @@ function phi_controls(f: ssa.SFunc, producer: ssa.SFunc): void {
   expect(ssa.SFunc { ...f, blocks: chained, nvals: f.nvals + 1 }, [producer], "unavailable caller origin phi", 52);
   expect(sparse_ids.rename(ssa.SFunc { ...f, blocks: chained, nvals: f.nvals + 1 }), [producer], "unavailable caller origin phi", 52);
   expect(ssa.SFunc { ...f, blocks: duplicate }, [producer], "invalid caller origin graph", 53);
-  let cyclic_block = ssa.SBlock { id: 2147483647, insts: [], preds: [2147483647], term: ssa.STerm { kind_tag: ssa.TERM_BR, cond: -1, target: 2147483647, t: -1, f: -1, value: -1 } };
+  let cyclic_block = ssa.SBlock { id: 2147483647, insts: [], preds: [2147483647], term: ssa.STerm { kind_tag: ssa.TERM_BR, cond: -1, target: 2147483647, t: -1, f: -1, value: -1, targets: [] } };
   expect(ssa.SFunc { ...f, blocks: f.blocks.append(cyclic_block) }, [producer], "unsupported caller origin cycle", 54);
   expect(changed(copies(f), 1), [producer], "invalid caller origin credit transfer", 55);
   let dead: ssa.SBlock[] = [];

@@ -10,10 +10,10 @@ function inst(kind: i32, v: i32, args: i32[], str: string): ssa.SInst {
 // after the loop, so the phi v5 cannot share its register. v5 starts first and
 // takes a fresh register, which must not be the one that v3 leaves to v6.
 function probe(nregs: i32, nsaved: i32): ssa.Alloc {
-  let b0 = ssa.SBlock { id: 0, insts: [inst(ssa.CONST_INT, 0, [], ""), inst(ssa.CONST_INT, 1, [], ""), inst(ssa.CONST_INT, 2, [], ""), inst(ssa.BINARY, 3, [0, 1], "sub")], term: ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: 1, t: 0, f: 0, value: 0 }, preds: [] };
-  let b1 = ssa.SBlock { id: 1, insts: [inst(ssa.PHI, 5, [0, 8], ""), inst(ssa.PHI, 6, [3, 9], ""), inst(ssa.BINARY, 7, [5, 2], "lt_s")], term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: 7, target: 0, t: 2, f: 3, value: 0 }, preds: [0, 2] };
-  let b2 = ssa.SBlock { id: 2, insts: [inst(ssa.BINARY, 8, [5, 1], "add"), inst(ssa.BINARY, 9, [6, 1], "add")], term: ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: 1, t: 0, f: 0, value: 0 }, preds: [1] };
-  let b3 = ssa.SBlock { id: 3, insts: [inst(ssa.BINARY, 10, [5, 0], "add"), inst(ssa.BINARY, 11, [10, 6], "add")], term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 11 }, preds: [1] };
+  let b0 = ssa.SBlock { id: 0, insts: [inst(ssa.CONST_INT, 0, [], ""), inst(ssa.CONST_INT, 1, [], ""), inst(ssa.CONST_INT, 2, [], ""), inst(ssa.BINARY, 3, [0, 1], "sub")], term: ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: 1, t: 0, f: 0, value: 0, targets: [] }, preds: [] };
+  let b1 = ssa.SBlock { id: 1, insts: [inst(ssa.PHI, 5, [0, 8], ""), inst(ssa.PHI, 6, [3, 9], ""), inst(ssa.BINARY, 7, [5, 2], "lt_s")], term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: 7, target: 0, t: 2, f: 3, value: 0, targets: [] }, preds: [0, 2] };
+  let b2 = ssa.SBlock { id: 2, insts: [inst(ssa.BINARY, 8, [5, 1], "add"), inst(ssa.BINARY, 9, [6, 1], "add")], term: ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: 1, t: 0, f: 0, value: 0, targets: [] }, preds: [1] };
+  let b3 = ssa.SBlock { id: 3, insts: [inst(ssa.BINARY, 10, [5, 0], "add"), inst(ssa.BINARY, 11, [10, 6], "add")], term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 11, targets: [] }, preds: [1] };
   let f = ssa.SFunc { name: "phi_mate", nparams: 0, nvals: 12, entry: 0, takes_env: false, blocks: [b0, b1, b2, b3] };
   let no_home: boolean[] = [];
   for _ in 0..12 {

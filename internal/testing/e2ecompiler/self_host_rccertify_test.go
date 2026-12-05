@@ -27,9 +27,9 @@ function const_int(result: i32, v: i32): ssa.SInst { return inst(1, result, [], 
 function fresh_box(result: i32): ssa.SInst { return inst(48, result, [], 48, ""); }
 function counted_load(result: i32, base: i32, off: i32): ssa.SInst { return ssa.SInst { ...inst(40, result, [base], off, ""), counted: true }; }
 function store(base: i32, off: i32, value: i32): ssa.SInst { return inst(41, 0 - 1, [base, value], off, ""); }
-function ret(v: i32): ssa.STerm { return ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: v }; }
-function br(target: i32): ssa.STerm { return ssa.STerm { kind_tag: 2, cond: 0, target: target, t: 0, f: 0, value: 0 - 1 }; }
-function brif(cond: i32, t: i32, f: i32): ssa.STerm { return ssa.STerm { kind_tag: 3, cond: cond, target: 0, t: t, f: f, value: 0 - 1 }; }
+function ret(v: i32): ssa.STerm { return ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] }; }
+function br(target: i32): ssa.STerm { return ssa.STerm { kind_tag: 2, cond: 0, target: target, t: 0, f: 0, value: 0 - 1, targets: [] }; }
+function brif(cond: i32, t: i32, f: i32): ssa.STerm { return ssa.STerm { kind_tag: 3, cond: cond, target: 0, t: t, f: f, value: 0 - 1, targets: [] }; }
 function block(id: i32, preds: i32[], insts: ssa.SInst[], term: ssa.STerm): ssa.SBlock {
     return ssa.SBlock { id: id, insts: insts, term: term, preds: preds };
 }
@@ -90,7 +90,7 @@ function pick(name: string): Case {
     if (name == "sparse-unused-terminator-field") {
         // A branch's inactive value field must not turn the unused retain
         // result into a use when the first defined ID is compacted to zero.
-        let end = ssa.STerm { kind_tag: 2, cond: 0, target: 1, t: 0, f: 0, value: 0 };
+        let end = ssa.STerm { kind_tag: 2, cond: 0, target: 1, t: 0, f: 0, value: 0, targets: [] };
         let b0 = block(0, [], [fresh_box(400), fresh_box(450), store(400, 8, 450), counted_load(300, 400, 8), call(200, "__fern_rc_inc", [300]), call(410, "__fern_rc_dec", [400])], end);
         let b1 = block(1, [0], [const_int(500, 0)], ret(500));
         return Case { f: func(0, 600, [b0, b1]), modes: [], returns_unit: false };

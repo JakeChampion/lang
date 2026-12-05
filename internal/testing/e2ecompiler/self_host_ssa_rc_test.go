@@ -23,7 +23,7 @@ function legacy_lower(outcome: Result[Option[irtables.Lowered], irtables.LowerSt
 function inst(kind: i32, value: i32, args: i32[], imm: i32): ssa.SInst {
     return ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: value, args: args, imm: imm, str: "", counted: false };
 }
-function ret(value: i32): ssa.STerm { return ssa.STerm { kind_tag: 1, value: value, cond: 0, target: 0, t: 0, f: 0 }; }
+function ret(value: i32): ssa.STerm { return ssa.STerm { kind_tag: 1, value: value, cond: 0, target: 0, t: 0, f: 0, targets: [] }; }
 // Explicit caller contract for ABI tests. The typed caller reads the
 // contract of the source's produce, so a hand-built callee with other modes
 // gets a caller whose supplies are written out to match them.
@@ -276,12 +276,12 @@ function main(): i32 {
     if (!refused(ssarc.lower(f, [], ssaunits.Plan { ...p, ok: false }, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none()), "missing successful unit plan")) { return 1; }
     if (!refused(ssarc.lower(f, [], ssaunits.Plan { ...p, steps: [] }, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none()), "missing or duplicate entry step")) { return 2; }
     let b = f.graph.blocks[0];
-    let first = ssa.SBlock { ...b, insts: b.insts.append(inst(2, 5, [], 0)), term: ssa.STerm { kind_tag: 2, target: 27, value: 0, cond: 0, t: 0, f: 0 } };
+    let first = ssa.SBlock { ...b, insts: b.insts.append(inst(2, 5, [], 0)), term: ssa.STerm { kind_tag: 2, target: 27, value: 0, cond: 0, t: 0, f: 0, targets: [] } };
     // Two blocks entering each other with neither dominating: a cycle no
     // single loop label can head.
-    first = ssa.SBlock { ...first, term: ssa.STerm { kind_tag: 3, target: 0, value: 0, cond: 5, t: 27, f: 37 } };
-    let left = ssa.SBlock { id: 27, preds: [7, 37], insts: [], term: ssa.STerm { kind_tag: 2, target: 37, value: 0, cond: 0, t: 0, f: 0 } };
-    let right = ssa.SBlock { id: 37, preds: [7, 27], insts: [], term: ssa.STerm { kind_tag: 3, target: 0, value: 0, cond: 5, t: 27, f: 47 } };
+    first = ssa.SBlock { ...first, term: ssa.STerm { kind_tag: 3, target: 0, value: 0, cond: 5, t: 27, f: 37, targets: [] } };
+    let left = ssa.SBlock { id: 27, preds: [7, 37], insts: [], term: ssa.STerm { kind_tag: 2, target: 37, value: 0, cond: 0, t: 0, f: 0, targets: [] } };
+    let right = ssa.SBlock { id: 37, preds: [7, 27], insts: [], term: ssa.STerm { kind_tag: 3, target: 0, value: 0, cond: 5, t: 27, f: 47, targets: [] } };
     let last = ssa.SBlock { id: 47, preds: [37], insts: [], term: b.term };
     let graph = ssa.SFunc { ...f.graph, nvals: 6, blocks: [first, left, right, last] };
     let cfg = ssasem.Func { ...f, graph: graph, values: f.values.append(typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })) };
@@ -1163,7 +1163,7 @@ function main(): i32 {
     // still dies there and no value is read.
     let endGraph = ssa.SFunc { name: "ends", nparams: 1, nvals: 1, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)],
-            term: ssa.STerm { kind_tag: 4, value: 0, cond: 0, target: 0, t: 0, f: 0 } }] };
+            term: ssa.STerm { kind_tag: 4, value: 0, cond: 0, target: 0, t: 0, f: 0, targets: [] } }] };
     let endFunc = ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], graph: endGraph, values: [strTy], params: [strTy], result: i32ty, records: semrecords.no_records(), enums: [], calls: [] };
     let endPlan = ssaunits.plan(endFunc, [3], ssaunits.no_view());
     if (!endPlan.ok) { eprint(endPlan.why); return 181; }
@@ -1350,7 +1350,7 @@ function token_func(split: boolean): ssasem.Func {
     let mk5 = inst(ssasem.record_new(), 5, [3], 0);
     let blocks: ssa.SBlock[] = [ssa.SBlock { id: 7, preds: [], insts: [p0, mk1, get, add, mk4, mk5], term: ret(5) }];
     if (split) {
-        blocks = [ssa.SBlock { id: 7, preds: [], insts: [p0, mk1, get, add], term: ssa.STerm { kind_tag: 2, target: 17, value: 0, cond: 0, t: 0, f: 0 } },
+        blocks = [ssa.SBlock { id: 7, preds: [], insts: [p0, mk1, get, add], term: ssa.STerm { kind_tag: 2, target: 17, value: 0, cond: 0, t: 0, f: 0, targets: [] } },
             ssa.SBlock { id: 17, preds: [7], insts: [mk4, mk5], term: ret(5) }];
     }
     let g = ssa.SFunc { name: "tok", nparams: 1, nvals: 6, entry: 7, takes_env: false, blocks: blocks };

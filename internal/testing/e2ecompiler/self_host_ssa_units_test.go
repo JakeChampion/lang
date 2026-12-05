@@ -64,7 +64,7 @@ params = [sa, bt]; types = [sa, bt, sa]; result = sa; modes = [3, 1];
 graph = ssa.SFunc { name: "loop", nparams: 2, nvals: 3, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 37, preds: [17], insts: [], term: ret(2) },
     ssa.SBlock { id: 27, preds: [17], insts: [], term: br(17) },
-    ssa.SBlock { id: 17, preds: [7, 27], insts: [inst(8, 2, [0, 2], 0)], term: ssa.STerm { kind_tag: 3, cond: 1, t: 27, f: 37, target: 0, value: 0 } },
+    ssa.SBlock { id: 17, preds: [7, 27], insts: [inst(8, 2, [0, 2], 0)], term: ssa.STerm { kind_tag: 3, cond: 1, t: 27, f: 37, target: 0, value: 0, targets: [] } },
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1)], term: br(17) }
 ] };
 `
@@ -121,7 +121,7 @@ params = [pair, st, bt]; types = [pair, st, bt, st, st]; result = st; modes = [2
 graph = ssa.SFunc { name: "lentphi", nparams: 3, nvals: 5, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 37, preds: [17], insts: [], term: ret(3) },
     ssa.SBlock { id: 27, preds: [17], insts: [inst(ssasem.tuple_get(), 4, [0], 0)], term: br(17) },
-    ssa.SBlock { id: 17, preds: [7, 27], insts: [inst(8, 3, [1, 4], 0)], term: ssa.STerm { kind_tag: 3, cond: 2, t: 27, f: 37, target: 0, value: 0 } },
+    ssa.SBlock { id: 17, preds: [7, 27], insts: [inst(8, 3, [1, 4], 0)], term: ssa.STerm { kind_tag: 3, cond: 2, t: 27, f: 37, target: 0, value: 0, targets: [] } },
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2)], term: br(17) }
 ] };
 `

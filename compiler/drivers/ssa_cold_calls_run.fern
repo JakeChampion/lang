@@ -8,11 +8,11 @@ function inst(kind: i32, v: i32, args: i32[], str: string): ssa.SInst {
 }
 
 function jump(to: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: to, t: 0, f: 0, value: 0 };
+  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: to, t: 0, f: 0, value: 0, targets: [] };
 }
 
 function branch(cond: i32, t: i32, f: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: cond, target: 0, t: t, f: f, value: 0 };
+  return ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
 }
 
 function looped(): ssa.SFunc {
@@ -22,7 +22,7 @@ function looped(): ssa.SFunc {
   let b3 = ssa.SBlock { id: 3, insts: [inst(ssa.CALL, 4, [1], "rare")], term: jump(4), preds: [2] };
   let join: ssa.SInst[] = [inst(ssa.CALL, 5, [0], "every"), inst(ssa.RT_CALL, 7, [0, 1], "arr_push_u8"), inst(ssa.CALL, 8, [0], "__fern_rc_is_unique"), inst(ssa.BINARY, 6, [1, 1], "add")];
   let b4 = ssa.SBlock { id: 4, insts: join, term: jump(1), preds: [2, 3] };
-  let b5 = ssa.SBlock { id: 5, insts: [], term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 1 }, preds: [1] };
+  let b5 = ssa.SBlock { id: 5, insts: [], term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 1, targets: [] }, preds: [1] };
   return ssa.SFunc { name: "looped", nparams: 0, nvals: 9, blocks: [b0, b1, b2, b3, b4, b5], entry: 0, takes_env: false };
 }
 
@@ -41,7 +41,7 @@ function aborting(name: string): ssa.SFunc {
 }
 
 function ret(v: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: v };
+  return ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] };
 }
 
 // v1 is read only on the slow path, so it is dead after the fast path's call.
