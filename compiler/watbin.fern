@@ -1191,6 +1191,19 @@ function enc_flat_body(instrs: SExpr[], lnames: util.NameIndex, fnames: util.Nam
       out = out.append(13);
       out = leb_u32(out, parse_dec(instrs[i + 1].text));
       i += 2;
+    } else if (op == "br_table") {
+      let j = instrs.len();
+      for k in i + 1..instrs.len() {
+        if (!util.is_all_digits(instrs[k].text)) {
+          j = k;
+          break;
+        }
+      }
+      out = leb_u32(out.append(14), j - i - 2);
+      for k in i + 1..j {
+        out = leb_u32(out, parse_dec(instrs[k].text));
+      }
+      i = j;
     } else if (op == "block" || op == "loop" || op == "if") {
       if (op == "block") {
         out = out.append(2);

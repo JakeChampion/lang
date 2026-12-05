@@ -364,8 +364,8 @@ pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i
       } else {
         depth -= 1;
       }
-    } else if (kt == k_br || kt == k_brif) {
-      if (op.i32_imm < 0 || op.i32_imm > depth) {
+    } else if (kt == k_br || kt == k_brif || kt == ir.K_BR_TABLE) {
+      if (op.i32_imm < 0 || ir.branch_reach(op) > depth) {
         out = out.append(Problem {
           fn_name: fn_name, op: i, kind: ir.kind_name(kt),
           msg: "branch depth " + util.i32_to_string(op.i32_imm)

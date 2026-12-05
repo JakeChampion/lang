@@ -5321,7 +5321,7 @@ pub function copy_helper_func(f: Func, t: typeinfo.Type): Func {
   let param = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false };
   let s = CopySplice { values: [t], done: [], id: 0, preds: [], insts: [param], next_block: 1, unfold: true, helpers: [] };
   let c = deep_copy(f, s, 0);
-  s = sp_close(c.s, ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: c.value });
+  s = sp_close(c.s, ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: c.value, targets: [] });
   let graph = ssa.SFunc { name: copy_helper(t), nparams: 1, nvals: s.values.len(), blocks: s.done, entry: 0, takes_env: false };
   return Func { ...f, graph: graph, values: s.values, params: [t], result: t, calls: with_copy_contracts([], s.helpers), envs: [] };
 }
@@ -6173,7 +6173,7 @@ function sliced_on_back_edge(f: Func, rows: i32[][], p: i32): boolean {
 }
 
 function branch_to(header: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: header, t: 0, f: 0, value: 0 };
+  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: header, t: 0, f: 0, value: 0, targets: [] };
 }
 
 function rewrite_block(own s: Splice, f: Func, b: ssa.SBlock, kind: i32, map: i32[], header: i32, hole: i32, ch: Chain): Splice {

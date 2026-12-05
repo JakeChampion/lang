@@ -9059,7 +9059,7 @@ function ssa_unsupported(f: ssa.SFunc): string {
         return "ssa " + ssa.kind_name(ins.kind_tag) + " " + ins.str;
       }
     }
-    if (blk.term.kind_tag > ssa.TERM_BRIF) {
+    if (blk.term.kind_tag > ssa.TERM_BRIF && blk.term.kind_tag != ssa.TERM_SWITCH) {
       return "ssa terminator " + ssa.term_name(blk.term.kind_tag);
     }
   }
@@ -12654,6 +12654,54 @@ function ssa_brif(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
   return ssa_jump_on(f, fr, reg_of, lp, t.t, next, s);
 }
 
+// An index outside the table takes the last edge. Each entry of the table is
+// a jump aligned to 8 bytes, so the entry of index k is at the table plus 8k.
+// No value lives in %rdx or %r11 at a terminator.
+function ssa_switch(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp: string, next: i32, s: asmcore.EmitState): asmcore.EmitState {
+  let t = blk.term;
+  let n = t.targets.len();
+  s = ssa_read(reg_of, t.cond, "%r11", s);
+  let r = ssa_r32(ssa_src(reg_of, t.cond, "%r11"));
+  let labs: asmcore.Lab[] = [];
+  let stubs: i32[] = [];
+  for k in 0..n + 1 {
+    let to = ssa.successor_id(t, k);
+    let first = k;
+    for j in 0..k {
+      if (ssa.successor_id(t, j) == to) {
+        first = j;
+        break;
+      }
+    }
+    if (first < k) {
+      labs = labs.append(labs[first]);
+    } else if (ssa.edge_moves(f, fr.blk_pos, fr.imm, reg_of, blk.id, to)) {
+      let sn = asmcore.lab_new(s, lp + "w" + util.i32_to_string(blk.id) + "_" + util.i32_to_string(k));
+      s = sn.state;
+      labs = labs.append(sn.lab);
+      stubs = stubs.append(k);
+    } else {
+      labs = labs.append(ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, to)));
+    }
+  }
+  s = s.write("    cmpl $" + util.i32_to_string(n) + ", " + r + "\n");
+  s = ssa_branch(s, J_JAE, labs[n]);
+  let tl = asmcore.fresh_label(s);
+  s = tl.state.write("    movl " + r + ", %r11d\n");
+  s = ssa_lea_sym(s, tl.name, "%rdx");
+  s = s.write("    leaq (%rdx,%r11,8), %rdx\n    jmp *%rdx\n    .p2align 3\n" + tl.name + ":\n");
+  for k in 0..n {
+    s = ssa_branch(s.write("    .p2align 3\n"), J_JMP, labs[k]);
+  }
+  s = asmcore.ssa_x0_forget(s);
+  for k in stubs {
+    let to = ssa.successor_id(t, k);
+    s = ssa_phi_moves(f, fr, reg_of, blk.id, to, s.lab_def(labs[k]));
+    s = ssa_jump_on(f, fr, reg_of, lp, to, next, s);
+  }
+  return s;
+}
+
 function ssa_cmp_branch(s: asmcore.EmitState, fu: SsaFuse, when_true: boolean, target: asmcore.Lab): asmcore.EmitState {
   if (!ssa.float_cmp(fu.tag) || fu.tag == ir.K_FGT || fu.tag == ir.K_FGE) {
     return ssa_branch(s, ir_cmp_jcc(fu.tag, when_true), target);
@@ -12810,6 +12858,8 @@ function ssa_loop_tops(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[]): boolean[] {
       succ = [t.target];
     } else if (t.kind_tag == ssa.TERM_BRIF) {
       succ = [t.t, t.f];
+    } else if (t.kind_tag == ssa.TERM_SWITCH) {
+      succ = t.targets.append(t.f);
     }
     for id in succ {
       let ti = ssa.block_index(fr.blk_pos, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, id));
@@ -12844,6 +12894,9 @@ function ssa_term(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
   }
   if (t.kind_tag == ssa.TERM_BRIF) {
     return ssa_brif(f, fr, blk, reg_of, lp, next, top, fu, s);
+  }
+  if (t.kind_tag == ssa.TERM_SWITCH) {
+    return ssa_switch(f, fr, blk, reg_of, lp, next, s);
   }
   return ssa_emit_epilogue(fr, ssa_zero(s, "%rax"));
 }
@@ -13007,7 +13060,7 @@ function ssa_shape_plan(f: ssa.SFunc, imm: ssa.Imms, shared: boolean): ShapePlan
     if (t.kind_tag == ssa.TERM_RET && t.value >= 0 && t.value < shape.len()) {
       shape = shape.with(t.value, false);
     }
-    if (t.kind_tag == ssa.TERM_BRIF && t.cond >= 0 && t.cond < shape.len()) {
+    if (ssa.tests(t) && t.cond >= 0 && t.cond < shape.len()) {
       shape = shape.with(t.cond, false);
     }
   }

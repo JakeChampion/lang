@@ -589,7 +589,7 @@ function unrolled_loop(f: ssasem.Func, d: ssa.DefSites, c: Counted): ssasem.Func
     }
   }
   cp = header_pass(cp, g, c, incoming, c.trips, true);
-  let head = ssa.SBlock { ...h, insts: cp.insts, term: ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: c.exit, t: 0, f: 0, value: 0 } };
+  let head = ssa.SBlock { ...h, insts: cp.insts, term: ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: c.exit, t: 0, f: 0, value: 0, targets: [] } };
   let finals = final_values(cp, h, c.iv);
   let test_id = test_block(g, c).id;
   let blocks: ssa.SBlock[] = [];
@@ -1135,7 +1135,7 @@ function unrolled_version_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[s
     }
     blk = renamed_uses(blk, joins);
     if (bi == b.pre) {
-      blk = ssa.SBlock { ...blk, insts: util.append_all(blk.insts, guard), term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: guard[4].result, target: 0, t: head_copy, f: h.id, value: 0 } };
+      blk = ssa.SBlock { ...blk, insts: util.append_all(blk.insts, guard), term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: guard[4].result, target: 0, t: head_copy, f: h.id, value: 0, targets: [] } };
     } else if (bi == b.exit) {
       blk = ssa.SBlock { ...blk, preds: x_preds, insts: util.append_all(phis, blk.insts) };
     }
@@ -1248,7 +1248,7 @@ function cloned_loop(f: ssasem.Func, span: i32[]): Cloned {
     }
     let term = ssa.STerm { ...src.term, target: moved_id(olds, ids, src.term.target), t: moved_id(olds, ids, src.term.t), f: moved_id(olds, ids, src.term.f) };
     if (k == 1) {
-      term = ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: term.t, t: 0, f: 0, value: 0 };
+      term = ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: term.t, t: 0, f: 0, value: 0, targets: [] };
     }
     blocks = blocks.append(ssa.SBlock { id: ids[k], insts: insts, term: term, preds: preds });
   }

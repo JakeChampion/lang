@@ -283,7 +283,7 @@ function body_reason(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst, index
 }
 
 function jump(id: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: id, t: 0, f: 0, value: 0 };
+  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: id, t: 0, f: 0, value: 0, targets: [] };
 }
 
 function reserved(f: ssasem.Func, p: Plan): ssasem.Func {
@@ -306,7 +306,7 @@ function reserved(f: ssasem.Func, p: Plan): ssasem.Func {
     value += 1;
   }
   let cond = ssa.SInst { op: ast.OP_GT, ir_kind: 0, kind_tag: ssa.BINARY, result: value, args: [bound, p.zero], imm: 0, str: "", counted: false };
-  before = ssa.SBlock { ...before, insts: before.insts.append(cond), term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: value, target: 0, t: next, f: next + 1, value: 0 } };
+  before = ssa.SBlock { ...before, insts: before.insts.append(cond), term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: value, target: 0, t: next, f: next + 1, value: 0, targets: [] } };
   let reserve = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.array_reserve(), result: value + 1, args: [bound], imm: 0, str: "", counted: false };
   let fresh = ssa.SBlock { id: next, insts: [reserve], term: jump(next + 1), preds: [before.id] };
   let insts: ssa.SInst[] = [];

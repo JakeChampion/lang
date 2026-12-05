@@ -153,7 +153,7 @@ pub function fill(f: ssasem.Func, c: semunroll.Counted, phi: i32, bound: i32, be
 }
 
 function jump(target: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: target, t: 0, f: 0, value: 0 };
+  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] };
 }
 
 function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, bound: i32, before: i32, zero: i32, exit: i32): ssasem.Func {
@@ -176,7 +176,7 @@ function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, 
       blocks = blocks.append(fresh).append(join);
     } else if (i != c.bodies[0]) {
       if (i == before) {
-        block = ssa.SBlock { ...block, insts: block.insts.append(condition), term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: value, target: 0, t: next, f: next + 1, value: 0 } };
+        block = ssa.SBlock { ...block, insts: block.insts.append(condition), term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: value, target: 0, t: next, f: next + 1, value: 0, targets: [] } };
       } else if (i == exit) {
         block = ssa.SBlock { ...block, preds: [next + 1] };
       }
