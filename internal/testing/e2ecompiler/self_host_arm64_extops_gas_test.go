@@ -168,6 +168,10 @@ func TestSelfHostArm64ExtrBitfieldGas(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	bin := buildAsmBenchDriver(t, gcc)
 	checkPinnedSelfHost(t, bin, runner, []pinnedAsm{
+		{"lsl w0, w1, 0x1f", 0x53010020},
+		{"lsr x0, x1, #077", 0xd37ffc20},
+		{"asr w0, w1, #0b101", 0x13057c20},
+		{"asr x0, x1, x2", 0x9ac22820},
 		{"extr x0, x1, x2, #12", 0x93c23020},
 		{"extr x23, x9, x28, #63", 0x93dcfd37},
 		{"extr w28, w9, w23, #17", 0x1397453c},
@@ -187,6 +191,9 @@ func TestSelfHostArm64ExtrBitfieldGas(t *testing.T) {
 		{"sbfiz w28, w9, #3, #5", 0x131d113c},
 	})
 	checkRefusedSelfHost(t, bin, runner, []string{
+		"lsl w0, w1, #32", "lsr x0, x1, #64", "asr w0, w1, #-1",
+		"lsr x0, x1, #1x", "asr x0, w1, #1", "lsl x0, x1, w2",
+		"asr sp, x1, #1", "lsr x0, x1, d2", "lsl w0, w1, #1, w2",
 		"extr x0, x1, x2, #64",
 		"extr w0, w1, w2, #32",
 		"extr x0, x1, x2, #-1",
