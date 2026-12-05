@@ -115,6 +115,7 @@ func rgFixtures(t *testing.T, dir string) {
 		"z/raw.br":    "foo in no brotli stream\n",
 		"rgconfig":    "\u2002# A comment\n\u3000\n  --colors=match:fg:green  \n\u00a0-n\u2003\n--color=always\n",
 		"badconfig":   "--bogus\n",
+		"cfg\xff":     "-e\nf'oo\n",
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "z"), 0o755); err != nil {
 		t.Fatal(err)
@@ -555,6 +556,7 @@ func rgLateCases() []rgCase {
 		rgCase{args: rgArgs("--pre a.txt foo a.txt"), env: []string{"PATH=DIR:DIR/z"}},
 		rgCase{args: rgArgs("--pre no-format foo a.txt"), env: []string{"PATH=DIR/z"}},
 		config("foo a.txt", "rgconfig"),
+		config("--debug -j1 a.txt", "cfg\xff"),
 		rgCase{args: rgArgs("--debug -j1 --color=always --hyperlink-format=file:{wslprefix}{path} -H foo a.txt"), env: []string{"WSL_DISTRO_NAME=Fern"}},
 		rgCase{args: rgArgs("--debug -j1 --color=always --hyperlink-format=file:{wslprefix}{path} -H foo a.txt"), env: []string{"WSL_DISTRO_NAME=Fern\xff"}},
 		rgCase{args: rgArgs("--files --sort path tree"), env: []string{"HOME=DIR/.global-ignore-home"}},
