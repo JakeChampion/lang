@@ -106,16 +106,26 @@ pub function escaped(text: string): string {
     }
     buf_push_range(h, text, start, i);
     match (byte) {
-      0u8 => buf_push(h, "\\0"),
-      9u8 => buf_push(h, "\\t"),
-      10u8 => buf_push(h, "\\n"),
-      13u8 => buf_push(h, "\\r"),
-      92u8 => buf_push(h, "\\\\"),
+      0u8 => {
+        buf_push(h, "\\0");
+      },
+      9u8 => {
+        buf_push(h, "\\t");
+      },
+      10u8 => {
+        buf_push(h, "\\n");
+      },
+      13u8 => {
+        buf_push(h, "\\r");
+      },
+      92u8 => {
+        buf_push(h, "\\\\");
+      },
       _ => {
         buf_push(h, "\\x");
         buf_push_byte(h, HEX[byte as i32 >> 4] as i32);
         buf_push_byte(h, HEX[byte as i32 & 15] as i32);
-      },
+      }
     }
     i += 1;
     start = i;

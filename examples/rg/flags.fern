@@ -1021,7 +1021,7 @@ function has_upper(p: string, fixed: boolean): boolean {
       if (other_upper.len() == 0) {
         other_upper = unicode.property_ranges("Other_Uppercase").unwrap_or([]);
       }
-      for k in 0..(other_upper.len() / 2) {
+      for k in 0..other_upper.len() / 2 {
         if (cp >= other_upper[2 * k] && cp <= other_upper[2 * k + 1]) {
           return true;
         }
