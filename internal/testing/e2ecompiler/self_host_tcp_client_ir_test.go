@@ -67,10 +67,13 @@ func TestSelfHostTcpClientIRX86_64(t *testing.T) {
 	if strings.Contains(string(asm), "__fern_tcp_pollable") {
 		t.Fatal("native pollable identity still calls a runtime helper")
 	}
-	for _, sym := range []string{"__fn___fern_tcp_connect_with_u8", "__fn___fern_tcp_send_bytes_u8", "__fn___fern_tcp_recv_into_u8", "__fn___fern_tcp_close"} {
+	for _, sym := range []string{"__fn___fern_tcp_connect_with_u8", "__fn___fern_tcp_send_bytes_u8", "__fn___fern_tcp_recv_into_u8"} {
 		if !strings.Contains(string(asm), "call "+sym+"\n") {
 			t.Errorf("emitted asm missing %q (tcp op did not lower through the IR path)", sym)
 		}
+	}
+	if !strings.Contains(string(asm), "call __fn___fern_tcp_close.r\n") || strings.Contains(string(asm), "call __fn___fern_tcp_close\n") {
+		t.Error("tcp_close must use the native register entry")
 	}
 	progBin := buildBin(t, gcc, dir, "tcp_client", string(asm))
 	var cmd *exec.Cmd
