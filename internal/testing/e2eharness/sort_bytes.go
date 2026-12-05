@@ -54,6 +54,9 @@ func SortByteCases() []SortByteCase {
 	for _, mode := range [][]string{{"-c"}, {"-C"}, {"-cu"}, {"-z", "-c"}, {"-V", "-c"}} {
 		cases = append(cases, SortByteCase{Name: "check " + strings.Join(mode, " "), Input: "z\xff\na\x80\nz\x00a\n", Args: mode})
 	}
+	for _, mode := range [][]string{{"-h"}, {"-hu"}, {"-h", "--debug"}, {"-n", "--debug"}} {
+		cases = append(cases, SortByteCase{Name: "decimal point " + strings.Join(mode, " "), Input: "1.2.3K\n..2K\n-.K\n1.K\n.5K\n-.0K\n-2.3.4M\n1.2\n", Args: mode})
+	}
 	cases = append(cases,
 		SortByteCase{Name: "merge no newline", Files: map[string]string{"left": "a\xff\nc\x80", "right": "b\xed\xa0\x80\nd\xff"}, Args: []string{"-m", "left", "right"}},
 		SortByteCase{Name: "check debug conflict", Args: []string{"-c", "--debug"}},
