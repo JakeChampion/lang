@@ -548,6 +548,7 @@ func rgLateCases() []rgCase {
 		return rgCase{args: rgArgs(line), env: []string{"RIPGREP_CONFIG_PATH=DIR/" + file}}
 	}
 	return append(cases,
+		rgCase{args: []string{"--pre", "missing-'\x01é\xff", "foo", "a.txt"}},
 		rgCase{args: []string{"-f", strings.Repeat("x", 260), "a.txt"}},
 		rgCase{args: []string{"foo", strings.Repeat("x", 260)}},
 		rgCase{args: rgArgs("--pre pre.sh foo a.txt"), env: []string{"PATH=DIR/z:DIR:/bin"}},

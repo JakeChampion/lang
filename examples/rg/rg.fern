@@ -615,7 +615,7 @@ function decompressed(cmd: string[], path: string, name: string, term: i32): Res
         },
       };
       let shown = debug_arg(cmd[0]) + " " + args.map((a: string): string => debug_arg(a)).join(" ");
-      let log = f"{name}: error spawning command '{shown}': {ignore.os_error(e)} (falling back to uncompressed reader)";
+      let log = f"{display_text(name)}: error spawning command '{shown}': {ignore.os_error(e)} (falling back to uncompressed reader)";
       return Ok(Haystack { read_ends: [], text: raw(bytes), prefix: "", late: "", piped: true, log: log });
     }
   }
@@ -639,15 +639,16 @@ function preprocess(ctx: Ctx, path: string, name: string): Result[Haystack, stri
     Err(e) => { return Err(ignore.os_error(e)); },
   };
   defer reader.close();
-  let cmd = debug_arg(ctx.pre) + " " + debug_arg(name);
   let out = match (process.run_with_reader(ctx.pre, [name], reader)) {
     Ok(v) => v,
     Err(e) => {
+      let cmd = debug_arg(ctx.pre) + " " + debug_arg(name);
       return Err("preprocessor command could not start: '" + cmd + "': " + ignore.os_error(e));
     },
   };
   let late = if (out.status == 0) { "" } else { stderr_text(out.stderr) };
-  return Ok(Haystack { read_ends: [], text: raw(searched_output(out, ctx.p.term)), prefix: "preprocessor command failed: '" + cmd + "': ", late: late, piped: true, log: "" });
+  let prefix = if (out.status == 0) { "" } else { "preprocessor command failed: '" + debug_arg(ctx.pre) + " " + debug_arg(name) + "': " };
+  return Ok(Haystack { read_ends: [], text: raw(searched_output(out, ctx.p.term)), prefix: prefix, late: late, piped: true, log: "" });
 }
 
 // The output of a program that ripgrep searches. When the program fails,
@@ -664,9 +665,42 @@ function searched_output(out: process.Output, term: i32): u8[] {
   return out.stdout.take(end);
 }
 
-// An argument in quotes, as Rust writes it for debug.
+// Rust prints the bytes of a subprocess argument with ASCII escapes.
 function debug_arg(text: string): string {
-  return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r") + "\"";
+  let hex = "0123456789abcdef";
+  let out = buf_new(text.len() + 2);
+  buf_push_byte(out, 34);
+  for i in 0..text.len() {
+    let c = text[i] as i32;
+    match (c) {
+      9 => {
+        buf_push(out, "\\t");
+      },
+      10 => {
+        buf_push(out, "\\n");
+      },
+      13 => {
+        buf_push(out, "\\r");
+      },
+      34 | 39 | 92 => {
+        buf_push_byte(out, 92);
+        buf_push_byte(out, c);
+      },
+      _ => {
+        if (c >= 32 && c < 127) {
+          buf_push_byte(out, c);
+        } else {
+          buf_push(out, "\\x");
+          buf_push_byte(out, hex[c >> 4] as i32);
+          buf_push_byte(out, hex[c & 15] as i32);
+        }
+      }
+    }
+  }
+  buf_push_byte(out, 34);
+  let value = raw(buf_take_bytes(out));
+  buf_free(out);
+  return value;
 }
 
 // The standard error of a command that failed, as ripgrep writes it.
@@ -696,9 +730,12 @@ function noted(ctx: Ctx, r: Part, it: walk.Item): Part {
 
 // Unix paths can contain arbitrary bytes. Rust displays errors as UTF-8
 // and replaces each malformed sequence with one replacement character.
+function display_text(text: string): string {
+  return if (encoding.invalid_at(text) < 0) { text } else { whatwg.decoder("UTF-8").decode(text.bytes()) };
+}
+
 function report_error(text: string): void {
-  let message = if (encoding.invalid_at(text) < 0) { text } else { whatwg.decoder("UTF-8").decode(text.bytes()) };
-  eprint("rg: " + message);
+  eprint("rg: " + display_text(text));
 }
 
 function note(ctx: Ctx, r: Part, text: string, error: boolean): Part {
