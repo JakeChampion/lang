@@ -23,7 +23,16 @@ function irt_unify(a: string, b: string): string {
 function irt_collect_returns(stmts: ast.Stmt[], params: ast.ParamDecl[], mod: parser.Module, acc: string[]): string[] {
   let out = acc;
   for i in 0..stmts.len() {
-    out = irt_collect_stmt(stmts[i], params, mod, out);
+    if let ast.StmtVar(v) = stmts[i] {
+      if (ast.destructures(v)) {
+        params = irt_mask_bindings(params, ast.append_var_names([], v));
+      } else {
+        let ty = if (v.type_name != "") { v.type_name } else { parser.irt_guess(v.init, params, mod.funcs, mod.structs, mod.enums) };
+        params = irt_bind_param(params, v.name, ty, v.fn_ret, v.fn_param_types);
+      }
+    } else {
+      out = irt_collect_stmt(stmts[i], params, mod, out);
+    }
   }
   return out;
 }
@@ -41,7 +50,8 @@ function irt_collect_stmt(st: ast.Stmt, params: ast.ParamDecl[], mod: parser.Mod
       return irt_collect_returns(w.body, params, mod, acc);
     },
     ast.StmtFor(fr) => {
-      return irt_collect_returns(fr.body, params, mod, acc);
+      let scope = irt_mask_bindings(params, ast.append_for_names([], fr));
+      return irt_collect_returns(fr.body, scope, mod, acc);
     },
     ast.StmtMatch(m) => {
       let a = acc;
@@ -80,15 +90,23 @@ function irt_arm_scope(pattern: ast.Pattern, scrut_ty: string, params: ast.Param
       let name = parser.payload_binder(pv, i);
       if (name != "" && name != "_") {
         let ty = if (i < types.len()) { types[i] } else { "" };
-        params = irt_bind_param(params, name, ty);
+        params = irt_bind_param(params, name, ty, "", []);
       }
     }
   }
   return params;
 }
 
-function irt_bind_param(params: ast.ParamDecl[], name: string, ty: string): ast.ParamDecl[] {
-  let binding = ast.ParamDecl { recv: false, name: name, type_name: ty, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
+// Unknown binder types still shadow an outer value or module function.
+function irt_mask_bindings(params: ast.ParamDecl[], names: string[]): ast.ParamDecl[] {
+  for name in names {
+    params = irt_bind_param(params, name, "", "", []);
+  }
+  return params;
+}
+
+function irt_bind_param(params: ast.ParamDecl[], name: string, ty: string, fn_ret: string, fn_params: string[]): ast.ParamDecl[] {
+  let binding = ast.ParamDecl { recv: false, name: name, type_name: ty, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: fn_ret, fn_param_types: fn_params, line: 0, col: 0 };
   for i in 0..params.len() {
     if (params[i].name == name) {
       return params.with(i, binding);
