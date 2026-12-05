@@ -275,14 +275,13 @@ function is_image(file: [u8], at: i32): boolean {
   return tag_at(file, at, "ALPH") || tag_at(file, at, "VP8 ") || tag_at(file, at, "VP8L");
 }
 
-// The image chunks of the still WebP file `file`, with their headers and
+// Append the image chunks of the still WebP file `file`, with their headers and
 // their padding: `ALPH`, `VP8 ` and `VP8L`. It is None for a file that is
 // not WebP, or that has no image chunk.
-function image_chunks(file: [u8]): Option[u8[]] {
+function append_image_chunks(own out: u8[], file: [u8]): Option[u8[]] {
   if (!is_webp(file)) {
     return None;
   }
-  let out: u8[] = [];
   let found = false;
   let at = 12;
   while (at + 8 <= file.len()) {
@@ -333,15 +332,19 @@ pub function animate(width: i32, height: i32, stills: [u8[]], durations_ms: [i32
   body = chunk(body, "VP8X", header);
   body = chunk(body, "ANIM", [0u8, 0u8, 0u8, 0u8, 0u8, 0u8]);
   for i in 0..stills.len() {
-    let Some(images) = image_chunks(stills[i]) else {
+    for c in "ANMF".as_bytes() {
+      body = body.append(c);
+    }
+    let size_at = body.len();
+    body = le32(body, 0);
+    let d = durations_ms[i].max(0).min(16777215);
+    body = le24(le24(le24(le24(le24(body, 0), 0), width - 1), height - 1), d).append(2u8);
+    let Some(next) = append_image_chunks(body, stills[i]) else {
       return Err(NotWebp);
     };
-    let d = durations_ms[i].max(0).min(16777215);
-    let frame = le24(le24(le24(le24(le24([], 0), 0), width - 1), height - 1), d).append(2u8);
-    for b in images {
-      frame = frame.append(b);
-    }
-    body = chunk(body, "ANMF", frame);
+    // The 16-byte frame header and every padded image chunk have even length.
+    let size = next.len() - size_at - 4;
+    body = set_le32(next, size_at, size);
   }
   return Ok(finish_riff(body));
 }
