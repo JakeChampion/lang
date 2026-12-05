@@ -1176,6 +1176,17 @@ function scan_fstring(own l: Lex, start_line: i32, start_col: i32): NumResult {
       let depth = 1;
       while (!l.at_end() && depth > 0) {
         let d = l.peek_byte();
+        if (d == 102 && l.i + 1 < l.n && l.src[l.i + 1] == b'"' && !is_alphanumeric(l.src[l.i - 1] as i32)) {
+          let nested_line = l.line;
+          let nested_col = l.col;
+          l = l.advance();
+          let nested = scan_fstring(l, nested_line, nested_col);
+          if (is_error_tok(nested.tok)) {
+            return nested;
+          }
+          l = nested.lex;
+          continue;
+        }
         if (d == 123) {
           depth += 1;
         } else if (d == 125) {

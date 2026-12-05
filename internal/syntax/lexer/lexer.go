@@ -753,6 +753,15 @@ func (l *lexer) scanFString(start ast.Position) ([]FStringPart, error) {
 			depth := 1
 			for l.i < len(l.src) && depth > 0 {
 				switch l.src[l.i] {
+				case 'f':
+					if l.i+1 < len(l.src) && l.src[l.i+1] == '"' && !asciiIdentCont(rune(l.src[l.i-1])) {
+						nestedStart := l.pos()
+						l.advance()
+						if _, err := l.scanFString(nestedStart); err != nil {
+							return nil, err
+						}
+						continue
+					}
 				case '{':
 					depth++
 				case '}':
