@@ -982,6 +982,35 @@ func TestSelfHostExampleRgAgainstRipgrep(t *testing.T) {
 					t.Errorf("got %d file ends and %d summaries", ends, summaries)
 				}
 			})
+			t.Run("follow skips links to stdout", func(t *testing.T) {
+				dir := t.TempDir()
+				out, err := os.CreateTemp(dir, "output-")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer out.Close()
+				if _, err := out.WriteString("foo output\n"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(out.Name(), filepath.Join(dir, "link")); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "input"), []byte("foo source\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				cmd := port("-L", "--sort=path", "foo", ".")
+				cmd.Dir, cmd.Stdout = dir, out
+				if err := cmd.Run(); err != nil {
+					t.Fatal(err)
+				}
+				got, err := os.ReadFile(out.Name())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if string(got) != "foo output\n./input:foo source\n" {
+					t.Errorf("unexpected output file contents %q", got)
+				}
+			})
 			t.Run("output on full stdout", func(t *testing.T) {
 				out, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
 				if err != nil {
