@@ -483,12 +483,13 @@ pub function parse_count(text: string): Result[i32, string] {
 // A size for --max-filesize: digits and an optional K, M or G, as ripgrep
 // reads it, or the reason it is not one.
 pub function parse_size(flag: string, value: string): Result[i64, string] {
-  let why = "error parsing flag " + flag + ": invalid size: ";
   let unit = if (value.len() > 0) { __memchr("KMG", value[value.len() - 1] as i32, 0) } else { -1 };
-  let digits = if (unit >= 0) { slice_unchecked(value, 0, value.len() - 1).to_owned() } else { value };
+  let end = if (unit >= 0) { value.len() - 1 } else { value.len() };
+  let digits = slice_unchecked(value, 0, end);
   let n = match (size_digits(digits)) {
     Ok(v) => v,
     Err(format) => {
+      let why = "error parsing flag " + flag + ": invalid size: ";
       return Err(if (format) {
         why + f"invalid format for size '{value}', which should be a non-empty sequence of digits followed by an optional 'K', 'M' or 'G' suffix"
       } else {
@@ -498,7 +499,7 @@ pub function parse_size(flag: string, value: string): Result[i64, string] {
   };
   let shift = (unit + 1) as u64 * 10u64;
   if (unit >= 0 && n > 18446744073709551615u64 >> shift) {
-    return Err(why + f"size too big in '{value}'");
+    return Err(f"error parsing flag {flag}: invalid size: size too big in '{value}'");
   }
   let size = n << shift;
   return Ok(if (size > 9223372036854775807u64) { 9223372036854775807i64 } else { size as i64 });
@@ -506,8 +507,8 @@ pub function parse_size(flag: string, value: string): Result[i64, string] {
 
 // The value of the digits of a size. The error is true for a text that is
 // not digits, and false for a value too large for a u64.
-function size_digits(digits: string): Result[u64, boolean] {
-  if (digits.starts_with("+")) {
+function size_digits(digits: str): Result[u64, boolean] {
+  if (digits.len() > 0 && digits[0] == b'+') {
     return Err(true);
   }
   return match (u64.parse_u64(digits)) {
