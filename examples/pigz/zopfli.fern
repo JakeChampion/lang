@@ -1649,7 +1649,7 @@ pub function deflate_part(o: Options, data: u8[], instart: i32, inend: i32, fina
 // data[window:from] before it, brought to a byte boundary as pigz does when
 // `more` is true. `setdict` is false for -i.
 pub function block(o: Options, data: u8[], window: i32, from: i32, len: i32, more: boolean, setdict: boolean): u8[] {
-  let part = array.slice(data, window, from + len);
+  let part = if (window == 0 && from + len == data.len()) { data } else { array.slice(data, window, from + len) };
   let (out, bits0) = deflate_part(o, part, from - window, from - window + len, !more);
   if (!more) {
     return out;
