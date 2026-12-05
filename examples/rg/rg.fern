@@ -174,7 +174,7 @@ function resolve_host(o: flags.Options): string {
   }
   let module = "rg::flags::hiargs";
   let file = "crates/core/flags/hiargs.rs";
-  let named = logs.quoted(bin);
+  let named = logs.quoted(bin, true);
   let result = match (process.run(bin, [], "")) {
     Ok(r) => r,
     Err(e) => {
