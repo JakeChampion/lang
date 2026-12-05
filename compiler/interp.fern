@@ -1459,18 +1459,10 @@ function closed_ref(ref: parser.TypeRef, runtime_names: util.NameIndex): boolean
 
 // The result of bound_ref_spelling for a closed `ref`.
 function closed_spelling_of(ref: parser.TypeRef, original: string): string {
-  if (ref.args.len() == 0) {
-    return if (original.len() > 0) { original } else { parser.render_type_ref(ref) };
+  if (ref.args.len() == 0 && original.len() > 0) {
+    return original;
   }
-  let args: parser.TypeRef[] = [];
-  for a in ref.args {
-    if (a.args.len() == 0) {
-      args = args.append(a);
-    } else {
-      args = args.append(parser.parse_type_ref(closed_spelling_of(a, "")));
-    }
-  }
-  return parser.render_type_ref(parser.TypeRef { ...ref, args: args });
+  return parser.render_type_ref(ref);
 }
 
 function type_table(index: util.NameIndex, runtime_names: util.NameIndex): TypeTable {
