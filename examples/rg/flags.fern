@@ -916,7 +916,10 @@ function unknown_long(name: string): string {
   let given = trigrams(name);
   let similar: string[] = [];
   for candidate in ALL_NAMES {
-    if (similarity(given, trigrams(candidate)) * 10 >= 4 * trigram_union(given, trigrams(candidate))) {
+    let grams = trigrams(candidate);
+    let shared = similarity(given, grams);
+    let union = given.len() + grams.len() - shared;
+    if (shared * 10 >= 4 * union) {
       similar = similar.append("--" + candidate);
     }
   }
@@ -949,10 +952,6 @@ function similarity(a: string[], b: string[]): i32 {
     }
   }
   return n;
-}
-
-function trigram_union(a: string[], b: string[]): i32 {
-  return a.len() + b.len() - similarity(a, b);
 }
 
 // As in ripgrep, -o turns -c into --count-matches, and -v turns
