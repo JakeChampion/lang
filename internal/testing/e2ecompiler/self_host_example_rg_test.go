@@ -620,6 +620,7 @@ func rgLogCases() []rgCase {
 		"--trace \\b" + strings.Repeat("x", 101) + " a.txt", "--trace " + strings.Repeat("x", 98) + "\\b猫 a.txt",
 		"--trace \\b a.txt", "--trace a\\B a.txt", "--trace e\\b a.txt", "--trace --no-unicode \\b\\B a.txt",
 		"--debug foo\\bar a.txt", "--trace \\bfoo a.txt", "--trace --no-unicode a\\Bb a.txt", "--trace -x --crlf a\\bfoo crlf.txt",
+		`--trace a\:b a.txt`, `--trace \<foo\> a.txt`, `--trace --no-unicode \> a.txt`,
 		`--trace foo\.bar a.txt`, `--trace -w \\ a.txt`, `--trace -x \$猫\? a.txt`,
 		"--trace -e foo -e bar a.txt", "--trace -e ab -e cd a.txt", "--trace -e a -e bcd a.txt", "--trace -F a.b a.txt",
 		"--trace -w foo a.txt", "--trace -x -e foo -e bar a.txt", "--trace -x -e ab -e cd a.txt", "--trace -U foo a.txt",

@@ -1389,7 +1389,12 @@ function truncated_literal(text: string): (string, string) {
   return (slice_unchecked(quoted, 0, quoted.len() - 1).to_owned() + suffix + "\"", "(?:" + expr + ")");
 }
 
-// Decode escaped metacharacters when the entire pattern is a literal.
+// Printable ASCII punctuation and space can be escaped literally, except
+// for the two angle brackets, which stand for directional word boundaries.
+function literal_escape(c: u8): boolean {
+  return c >= 32u8 && c < 127u8 && !c.is_ascii_alphanumeric() && c != b'<' && c != b'>';
+}
+
 function escaped_literal(pattern: string): Option[string] {
   if (pattern == "") {
     return None;
@@ -1402,7 +1407,7 @@ function escaped_literal(pattern: string): Option[string] {
     if (c == 92u8) {
       literal += slice_unchecked(pattern, start, i).to_owned();
       i += 1;
-      if (i == pattern.len() || !has_meta(slice_unchecked(pattern, i, i + 1).to_owned())) {
+      if (i == pattern.len() || !literal_escape(pattern[i])) {
         return None;
       }
       start = i;
@@ -1426,10 +1431,13 @@ function boundary_literal(pattern: string, ascii: boolean): Option[(string, stri
   for i in 0..spans.len() {
     let span = spans[i];
     if (i > 0) {
-      if (!span.starts_with("b") && !span.starts_with("B")) {
-        return None;
-      }
-      let assertion = "\\" + slice_unchecked(span, 0, 1).to_owned();
+      let assertion = match (span.first()) {
+        Some(b'b') => "\\b",
+        Some(b'B') => "\\B",
+        Some(b'<') => "\\b{start}",
+        Some(b'>') => "\\b{end}",
+        _ => { return None; },
+      };
       parts = parts.append(if (ascii) { "(?-u:" + assertion + ")" } else { assertion });
       span = slice_unchecked(span, 1, span.len()).to_owned();
     }
