@@ -1223,6 +1223,36 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			idx := gitPackedFixture(t, oracle, top, run)
+			t.Run("reuse automatically named pack files", func(t *testing.T) {
+				data := string(fileBytes(t, strings.TrimSuffix(idx, ".idx")+".pack"))
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				args := []string{"index-pack", "--stdin", "--rev-index"}
+				want, stderr, code := oracle.run(t, dir, data, args...)
+				if code != 0 {
+					t.Fatal(stderr)
+				}
+				stem := filepath.Join(dir, ".git", "objects", "pack", "pack-"+strings.TrimSpace(strings.TrimPrefix(want, "pack\t")))
+				files := make(map[string]os.FileInfo)
+				for _, ext := range []string{".pack", ".rev", ".idx"} {
+					path := stem + ext
+					info, err := os.Stat(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					files[path] = info
+				}
+				out, stderr, code := port.run(t, dir, data, args...)
+				if code != 0 || out != want || stderr != "" {
+					t.Fatalf("index-pack returned %d, %q, %q", code, out, stderr)
+				}
+				for path, before := range files {
+					after, err := os.Stat(path)
+					if err != nil || !os.SameFile(before, after) {
+						t.Fatalf("index-pack replaced %s", path)
+					}
+				}
+			})
 			t.Run("preserve existing stdin pack destination", func(t *testing.T) {
 				path := filepath.Join(top, "named.pack")
 				const previous = "previous contents"
