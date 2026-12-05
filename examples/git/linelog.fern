@@ -187,17 +187,6 @@ pub function map_across(rs: i32[], parent: i32[], target: i32[]): (i32[], i32[])
 
 // ---- The ranges of each file ----
 
-// The order of two paths, as `strcmp` gives it.
-function compare(a: u8[], b: u8[]): i32 {
-  let n = a.len().min(b.len());
-  for i in 0..n {
-    if (a[i] != b[i]) {
-      return if (a[i] < b[i]) { -1 } else { 1 };
-    }
-  }
-  return a.len() - b.len();
-}
-
 // The ranges of one file at one commit. `pair` holds the change of the
 // commit that touches the ranges, for the output of the commit.
 pub struct Entry { path: string, ranges: i32[], pair: treediff.Change[] }
@@ -214,7 +203,7 @@ pub function merge(a: Entry[], b: Entry[]): Entry[] {
   let i = 0;
   let j = 0;
   while (i < a.len() || j < b.len()) {
-    let cmp = if (i >= a.len()) { 1 } else if (j >= b.len()) { -1 } else { compare(a[i].path.bytes(), b[j].path.bytes()) };
+    let cmp = if (i >= a.len()) { 1 } else if (j >= b.len()) { -1 } else { a[i].path.cmp(b[j].path) };
     if (cmp < 0) {
       out = out.append(entry_of(a[i].path, a[i].ranges));
       i += 1;
@@ -633,6 +622,21 @@ function blob_at(s_in: store.Store, tree: string, path: string): (store.Store, R
   };
 }
 
+// The first entry whose path is at least path in the sorted argument list.
+function path_position(list: Entry[], path: string): i32 {
+  let lo = 0;
+  let hi = list.len();
+  while (lo < hi) {
+    let mid = lo + (hi - lo) / 2;
+    if (list[mid].path < path) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+}
+
 // The index of the entry of `path` in `list`, or -1.
 function find(list: Entry[], path: string): i32 {
   for i in 0..list.len() {
@@ -678,8 +682,9 @@ pub function parse(s_in: store.Store, tree: string, prefix: string, top: string,
       b = Blob { data: bytes, ends: ends, lines: ends.len() - 1 };
       previous = Some(path);
     }
-    let at = find(list, path);
-    let anchor = if (at >= 0 && list[at].ranges.len() > 0) { list[at].ranges[list[at].ranges.len() - 1] + 1 } else { 1 };
+    let at = path_position(list, path);
+    let known = at < list.len() && list[at].path == path;
+    let anchor = if (known && list[at].ranges.len() > 0) { list[at].ranges[list[at].ranges.len() - 1] + 1 } else { 1 };
     let (begin_in, end_in, sound, died) = parse_range(range, b, anchor, drivers.for_range(attrs, path));
     if (died.len() > 0) {
       return (s, [], died);
@@ -693,17 +698,10 @@ pub function parse(s_in: store.Store, tree: string, prefix: string, top: string,
     }
     let begin = begin_in.max(1) - 1;
     let end = if (end_in < 1 || lines < end_in) { lines } else { end_in };
-    if (at >= 0) {
+    if (known) {
       list = list.with(at, Entry { ...list[at], ranges: list[at].ranges.append(begin as i32).append(end as i32) });
     } else {
-      // A new path goes after the last path that sorts before it.
-      let k = 0;
-      for i in 0..list.len() {
-        if (compare(list[i].path.bytes(), path.bytes()) < 0) {
-          k = i + 1;
-        }
-      }
-      list = array.slice(list, 0, k).append(entry_of(path, [begin as i32, end as i32])).concat(array.slice(list, k, list.len()));
+      list = array.slice(list, 0, at).append(entry_of(path, [begin as i32, end as i32])).concat(array.slice(list, at, list.len()));
     }
   }
   return (s, list.map((e: Entry): Entry => Entry { ...e, ranges: sort_merge(e.ranges) }), "");
