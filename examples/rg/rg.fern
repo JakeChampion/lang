@@ -501,7 +501,7 @@ struct Searched { out: Option[search.Outcome], nanos: i64, errors: string[] }
 // after its output. `piped` says that ripgrep reads the bytes with its
 // generic reader, not from a map of the file. `log` is the debug log of a
 // program of -z that could not start, or "".
-struct Haystack { text: string, prefix: string, late: string, piped: boolean, log: string, read_ends: i32[] }
+struct Haystack { text: string, prefix: string, late: string, stderr_empty: boolean, piped: boolean, log: string, read_ends: i32[] }
 
 // Searches the file of `it`, and writes its output to `h`.
 function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: usize, written: boolean, block: Option[Cell[search.BlockWrites]]): Searched {
@@ -514,7 +514,7 @@ function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: 
     },
   };
   let p = ctx.p;
-  if (hay.late != "" && counted(p.mode)) {
+  if (hay.late != "" && (!p.quiet && counted(p.mode) || p.quiet && p.multiline && re.needs_multiline(p.term as u8))) {
     return Searched { out: None, nanos: 0i64, errors: [name + ": " + hay.prefix + hay.late] };
   }
   let t0 = clock.monotonic_nanos();
@@ -524,14 +524,25 @@ function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: 
   if (out.binary_at >= 0) {
     binary_log(ctx, name, out.binary_at);
   }
-  let prefix = if (p.mode == flags.Files && out.matched) { "" } else { hay.prefix };
-  let errors = if (hay.late == "") { none } else { [name + ": " + prefix + hay.late] };
+  let result: Option[search.Outcome] = Some(out);
+  let errors = none;
+  if (hay.late != "") {
+    let early = out.matched && (p.quiet && (!p.counts || p.max_count > 0 && out.stats.lines >= p.max_count as i64) || !p.quiet && p.mode == flags.Files);
+    // A quiet search that closes early can ignore a silent child failure.
+    if (!(early && p.quiet && hay.stderr_empty)) {
+      let prefix = if (early) { "" } else { hay.prefix };
+      errors = [name + ": " + prefix + hay.late];
+      if (p.quiet) {
+        result = None;
+      }
+    }
+  }
   let failure = re.take_error();
   if (failure != "") {
     errors = errors.append(name + ": " + failure);
   }
   let nanos = if (p.json && !p.quiet && p.mode == flags.Lines) { out.json_nanos } else { clock.monotonic_nanos() - t0 };
-  return Searched { out: Some(out), nanos: nanos, errors: errors };
+  return Searched { out: result, nanos: nanos, errors: errors };
 }
 
 // Whether the output is a count for each file, which ripgrep does not
@@ -565,7 +576,7 @@ function read_stdin_haystack(reader: Reader): Result[Haystack, string] {
   }
   let text = raw(buf_take_bytes(buf));
   buf_free(buf);
-  return Ok(Haystack { text: text, read_ends: ends, prefix: "", late: "", piped: false, log: "" });
+  return Ok(Haystack { text: text, read_ends: ends, prefix: "", late: "", stderr_empty: true, piped: false, log: "" });
 }
 
 // The bytes to search for `path`, or the message of an error.
@@ -584,7 +595,7 @@ function haystack(ctx: Ctx, path: string, name: string): Result[Haystack, string
   }
   if (ctx.mmap && path != "-") {
     return match (unsafe { map_file_unchecked(path) }) {
-      Ok(text) => Ok(Haystack { read_ends: [], text: text, prefix: "", late: "", piped: false, log: "" }),
+      Ok(text) => Ok(Haystack { read_ends: [], text: text, prefix: "", late: "", stderr_empty: true, piped: false, log: "" }),
       Err(e) => Err(ignore.os_error(e)),
     };
   }
@@ -594,7 +605,7 @@ function haystack(ctx: Ctx, path: string, name: string): Result[Haystack, string
       return Err(ignore.os_error(e));
     },
   };
-  return Ok(Haystack { read_ends: [], text: raw(bytes), prefix: "", late: "", piped: false, log: "" });
+  return Ok(Haystack { read_ends: [], text: raw(bytes), prefix: "", late: "", stderr_empty: true, piped: false, log: "" });
 }
 
 // The output of the program of -z for the file, as ripgrep runs it with the
@@ -605,7 +616,7 @@ function decompressed(cmd: string[], path: string, name: string, term: i32): Res
   match (process.run(cmd[0], args, "")) {
     Ok(out) => {
       let late = if (out.status == 0) { "" } else { stderr_text(out.stderr) };
-      return Ok(Haystack { read_ends: [], text: raw(searched_output(out, term)), prefix: "", late: late, piped: true, log: "" });
+      return Ok(Haystack { read_ends: [], text: raw(searched_output(out, term)), prefix: "", late: late, stderr_empty: out.stderr.len() == 0, piped: true, log: "" });
     },
     Err(e) => {
       let bytes = match (read_file_bytes(path)) {
@@ -616,7 +627,7 @@ function decompressed(cmd: string[], path: string, name: string, term: i32): Res
       };
       let shown = debug_arg(cmd[0]) + " " + args.map((a: string): string => debug_arg(a)).join(" ");
       let log = f"{display_text(name)}: error spawning command '{shown}': {ignore.os_error(e)} (falling back to uncompressed reader)";
-      return Ok(Haystack { read_ends: [], text: raw(bytes), prefix: "", late: "", piped: true, log: log });
+      return Ok(Haystack { read_ends: [], text: raw(bytes), prefix: "", late: "", stderr_empty: true, piped: true, log: log });
     }
   }
 }
@@ -648,7 +659,7 @@ function preprocess(ctx: Ctx, path: string, name: string): Result[Haystack, stri
   };
   let late = if (out.status == 0) { "" } else { stderr_text(out.stderr) };
   let prefix = if (out.status == 0) { "" } else { "preprocessor command failed: '" + debug_arg(ctx.pre) + " " + debug_arg(name) + "': " };
-  return Ok(Haystack { read_ends: [], text: raw(searched_output(out, ctx.p.term)), prefix: prefix, late: late, piped: true, log: "" });
+  return Ok(Haystack { read_ends: [], text: raw(searched_output(out, ctx.p.term)), prefix: prefix, late: late, stderr_empty: out.stderr.len() == 0, piped: true, log: "" });
 }
 
 // The output of a program that ripgrep searches. When the program fails,
