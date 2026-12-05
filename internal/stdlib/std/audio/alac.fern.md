@@ -60,23 +60,34 @@ pub function (value: Decoder) information(): config.Info {
 }
 
 function header(input: [u8], at: i64, info: config.Info): Result[ElementHeader, pcm.AudioError] {
-  let (p1, instance) = bits.read(input, at, 16)?;
-  if ((instance & 4095u32) != 0u32) {
+  // The complete header occupies at most 52 bits after the element tag.
+  let remaining = input.len() as i64 * 8i64 - at;
+  if (remaining < 16i64) {
+    return Err(pcm.Truncated);
+  }
+  let word = bits.window_prefix(input, at);
+  if ((word >> 48u64 & 4095u64) != 0u64) {
     return Err(pcm.Header);
   }
-  let (p2, flags) = bits.read(input, p1, 4)?;
+  if (remaining < 20i64) {
+    return Err(pcm.Truncated);
+  }
+  let flags = (word >> 44u64) as u32;
   let shift = (flags >> 1u32 & 3u32) as i32 * 8;
   if (shift >= 24 || shift >= info.format.bits_per_sample) {
     return Err(pcm.Header);
   }
-  at = p2;
+  at += 20i64;
   let count = info.frame_length;
   if ((flags & 8u32) != 0u32) {
-    let (p3, size) = bits.read(input, at, 32)?;
+    if (remaining < 52i64) {
+      return Err(pcm.Truncated);
+    }
+    let size = (word >> 12u64) as u32;
     if (size < 1u32 || size > info.frame_length as u32) {
       return Err(pcm.Header);
     }
-    at = p3;
+    at += 32i64;
     count = size as i32;
   }
   return Ok(ElementHeader { at: at, frames: count, shift: shift, raw: (flags & 1u32) != 0u32 });
