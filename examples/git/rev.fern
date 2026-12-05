@@ -990,17 +990,19 @@ function missing_path(repo: refs.Repo, s: store.Store, tree: string, path: strin
 }
 
 // The message of git for a path that the index does not have at `stage`.
-function missing_index_path(repo: refs.Repo, ix: dircache.Index, stage: i32, path: string): string {
+function missing_index_path(repo: refs.Repo, ix: dircache.Index, stage: i32, path: string, prefix: string): string {
   let first = dircache.first_of(ix, path.bytes());
   if (dircache.has_path(ix, first, path.bytes())) {
     let e = ix.entries[first];
     return "path '" + path + "' is in the index, but not at stage " + stage.to_string() + "\nhint: Did you mean ':" + e.stage.to_string() + ":" + path + "'?";
   }
-  let full = repo.prefix + path;
-  let at = dircache.first_of(ix, full.bytes());
-  if (dircache.has_path(ix, at, full.bytes())) {
-    let e = ix.entries[at];
-    return "path '" + full + "' is in the index, but not '" + path + "'\nhint: Did you mean ':" + e.stage.to_string() + ":" + full + "' aka ':" + e.stage.to_string() + ":./" + path + "'?";
+  if (prefix.len() > 0) {
+    let full = prefix + path;
+    let at = dircache.first_of(ix, full.bytes());
+    if (dircache.has_path(ix, at, full.bytes())) {
+      let e = ix.entries[at];
+      return "path '" + full + "' is in the index, but not '" + path + "'\nhint: Did you mean ':" + e.stage.to_string() + ":" + full + "' aka ':" + e.stage.to_string() + ":./" + path + "'?";
+    }
   }
   if (exists(repo, path)) {
     return "path '" + path + "' exists on disk, but not in the index";
@@ -1019,7 +1021,7 @@ pub function index_of(repo: refs.Repo): dircache.Index {
 }
 
 // The object of `:PATH`, `:N:PATH` or `:/TEXT`.
-function in_index(repo: refs.Repo, first: Rev, text: string): Rev {
+function in_index(repo: refs.Repo, first: Rev, text: string, prefix: string): Rev {
   if (text.len() > 2 && text[1] == b'/') {
     let (now, tips) = ref_commits(repo, first);
     return oneline(now, objects.part(text, 2, text.len()), tips);
@@ -1044,7 +1046,7 @@ function in_index(repo: refs.Repo, first: Rev, text: string): Rev {
   if let Some(e) = dircache.find(ix, path.bytes(), stage) {
     return Rev { ...first, mode: e.mode.to_string_radix(8), hash: e.hash };
   }
-  return Rev { ...fail(first), message: if (text.len() > 1 && text[1] != b'/') { missing_index_path(repo, ix, stage, path) } else { "" } };
+  return Rev { ...fail(first), message: if (text.len() > 1 && text[1] != b'/') { missing_index_path(repo, ix, stage, path, prefix) } else { "" } };
 }
 
 // The place of the first `:` of `text` that is not in braces, or -1.
@@ -1084,7 +1086,7 @@ function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to
     if (to_die && text.len() > 1 && text[1] == b'/') {
       return first;
     }
-    return in_index(repo, first, text);
+    return in_index(repo, first, text, if (to_die) { "" } else { repo.prefix });
   }
   let colon = path_colon(text);
   if (colon < 0) {
