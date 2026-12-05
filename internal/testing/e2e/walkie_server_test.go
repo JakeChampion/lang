@@ -297,6 +297,13 @@ func TestWalkieRelayServer(t *testing.T) {
 	if out, err := buildClient.CombinedOutput(); err != nil {
 		t.Fatalf("build room_client.fern: %v\n%s", err, out)
 	}
+	for _, invalidPort := range []string{"abc", "0", "-1", "65536", "2147483648"} {
+		out, err := exec.Command(client, "127.0.0.1", invalidPort, certPath, "CREATE").CombinedOutput()
+		exit, ok := err.(*exec.ExitError)
+		if !ok || exit.ExitCode() != 2 || !strings.Contains(string(out), "1 to 65535") {
+			t.Fatalf("room_client port %q: %v\n%s", invalidPort, err, out)
+		}
+	}
 	out, err := exec.Command(client, "127.0.0.1", strconv.Itoa(port), certPath, "CREATE").CombinedOutput()
 	if err != nil || !strings.HasPrefix(string(out), "ROOM ") || !strings.Contains(string(out), "relay 127.0.0.1:"+strconv.Itoa(port)) {
 		t.Fatalf("room_client CREATE: %v\n%s", err, out)
