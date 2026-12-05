@@ -772,6 +772,8 @@ function main(): i32 { let a = 5; return f"v={0 - a}".len(); }`, 4},
 function main(): i32 { let a = 1; let b = 2; return f"{a}{b}".len(); }`, 2},
 		{"fstring-interp-lit", `import "std/i32";
 function main(): i32 { let n = 42; return f"{n} apples".len(); }`, 9},
+		{"fstring-nested-quoted-escape", `import "std/string";
+function main(): i32 { return f"{f"inner {"\x61"}"}".len(); }`, 7},
 		{"fstring-empty", `function main(): i32 { return f"".len(); }`, 0},
 		{"fstring-plain", `function main(): i32 { return f"plain".len(); }`, 5},
 		{"fstring-esc-brace", `function main(): i32 { let s = f"a{{b"; return s[1] as i32; }`, 123},
