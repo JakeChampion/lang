@@ -3839,10 +3839,13 @@ function best_modes(px: [i32], width: i32, height: i32): i32[] {
     for bx in 0..across {
       let best = 0;
       let best_cost = -1i64;
+      // The first image row and column contribute the same cost to every mode.
+      let x0 = (bx << PREDICT_BITS).max(1);
+      let y0 = (by << PREDICT_BITS).max(1);
       for mode in 0..14 {
         let cost = 0i64;
-        for y in by << PREDICT_BITS..(by + 1 << PREDICT_BITS).min(height) {
-          for x in bx << PREDICT_BITS..(bx + 1 << PREDICT_BITS).min(width) {
+        for y in y0..(by + 1 << PREDICT_BITS).min(height) {
+          for x in x0..(bx + 1 << PREDICT_BITS).min(width) {
             cost += residual_cost(sub_pixels(px[y * width + x], prediction(px, x, y, width, mode))) as i64;
           }
         }
