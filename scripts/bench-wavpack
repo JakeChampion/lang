@@ -18,6 +18,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 
 from bench_cpu import cpu_model
@@ -113,10 +114,18 @@ def verify_first_group(row, expected, case, implementation):
 def run(command, env, process_cpu=False):
     if process_cpu:
         before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    start = time.monotonic_ns()
     result = subprocess.run(
         command, check=True, capture_output=True, text=True, timeout=300, env=env
     )
+    elapsed = time.monotonic_ns() - start
     row = fields(result.stdout)
+    # The warm worker times setup separately, before its decode interval.
+    # In source mode the first group is already included in wall_ns.
+    setup = row.get("setup_ns", 0)
+    if row["wall_ns"] <= 0 or setup < 0 or setup + row["wall_ns"] > elapsed:
+        raise ValueError(f"{command[0]} reported {setup} ns setup and {row['wall_ns']} ns decode "
+                         f"in a {elapsed} ns process interval")
     if process_cpu:
         after = resource.getrusage(resource.RUSAGE_CHILDREN)
         row["process_cpu_us"] = round(1e6 * (
@@ -369,8 +378,8 @@ def main():
                     elif row["setup_ns"] <= 0:
                         raise ValueError(f"{name} {mode} recorded invalid decoder setup time")
                     verify_output(row, expected_count, checksum, name, mode)
-                    if row["wall_ns"] <= 0 or row["native_peak_rss_kb"] <= 0:
-                        raise ValueError(f"{name} {mode} trial {trial + 1}: nonpositive wall time or peak RSS")
+                    if row["native_peak_rss_kb"] <= 0:
+                        raise ValueError(f"{name} {mode} trial {trial + 1}: nonpositive peak RSS")
                     row["pcm_frames_per_second"] = (row["samples"] // channels) * 1_000_000_000 / row["wall_ns"]
                     trials[mode].append(row)
             medians = {
