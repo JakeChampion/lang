@@ -51,6 +51,9 @@ func SortByteCases() []SortByteCase {
 	for i, seed := range []string{strings.Repeat("\x00", 16), strings.Repeat("\xff\x80\xc0\xaf", 4), "é🙂\xed\xa0\x80\xffabcdef"} {
 		cases = append(cases, SortByteCase{Name: fmt.Sprintf("random%d", i), Input: inputs[1] + inputs[2], Files: map[string]string{"seed": seed}, Args: []string{"-R", "--random-source=seed"}})
 	}
+	for _, mode := range []string{"-Rfu", "-Rdu", "-Riu", "-k2,2Rf"} {
+		cases = append(cases, SortByteCase{Name: "modified random key " + mode, Input: "a a\na A\na a!\na a\x00\na b\n", Files: map[string]string{"seed": strings.Repeat("\x00", 16)}, Args: []string{mode, "--random-source=seed"}})
+	}
 	for _, mode := range [][]string{{"-c"}, {"-C"}, {"-cu"}, {"-z", "-c"}, {"-V", "-c"}} {
 		cases = append(cases, SortByteCase{Name: "check " + strings.Join(mode, " "), Input: "z\xff\na\x80\nz\x00a\n", Args: mode})
 	}
@@ -58,6 +61,7 @@ func SortByteCases() []SortByteCase {
 		cases = append(cases, SortByteCase{Name: "decimal point " + strings.Join(mode, " "), Input: "1.2.3K\n..2K\n-.K\n1.K\n.5K\n-.0K\n-2.3.4M\n1.2\n", Args: mode})
 	}
 	cases = append(cases,
+		SortByteCase{Name: "fold human numeric units", Input: "1k\n999\n1m\n2K\n", Args: []string{"-hf"}},
 		SortByteCase{Name: "version dictionary order", Input: "1 b\n-2 a\nab\na 0\n", Args: []string{"-dV"}},
 		SortByteCase{Name: "version nonprinting check", Input: "a\tb\nab\n", Args: []string{"-icV"}},
 		SortByteCase{Name: "version folded unique key", Input: "x:v2\ny:V2\nz:v10\n", Args: []string{"-u", "-t:", "-k2,2Vf"}},
