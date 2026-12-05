@@ -426,6 +426,8 @@ func rgFlagCases() []rgCase {
 		rgCase{args: rgArgs("--stats -m1 x -"), stdin: "y\ny\nx\ny\n"},
 		rgCase{args: rgArgs("--count-matches $ -"), stdin: "ax"},
 		rgCase{args: rgArgs("-c --stats \\b -"), stdin: "ax"},
+		rgCase{args: rgArgs("-o -r $2 -e (foo) -f - -e (bar) a.txt"), stdin: "(foo)\n(bar)\n"},
+		rgCase{args: rgArgs("-e (?P<x>foo) -e (?P<x>foo) a.txt")},
 		rgCase{args: rgArgs("-f - a.txt"), stdin: "gamma\nlast\n"},
 		rgCase{args: rgArgs("-f - -f - a.txt"), stdin: "foo\n"},
 		rgCase{args: rgArgs("-f - -"), stdin: "foo\n"},
@@ -591,7 +593,7 @@ func rgPcreCases() []rgCase {
 // the lines of more threads in the order that they end.
 func rgLogCases() []rgCase {
 	lines := []string{
-		"--debug foo a.txt", "--trace foo a.txt", "--trace -c foo a.txt", "--trace --json foo a.txt", "--trace -l foo a.txt",
+		"--debug foo a.txt", "--debug -e a -e b a.txt", "--trace foo a.txt", "--trace -c foo a.txt", "--trace --json foo a.txt", "--trace -l foo a.txt",
 		"--trace -e foo -e bar a.txt", "--trace -e ab -e cd a.txt", "--trace -e a -e bcd a.txt", "--trace -F a.b a.txt",
 		"--trace -w foo a.txt", "--trace -x -e foo -e bar a.txt", "--trace -x -e ab -e cd a.txt", "--trace -U foo a.txt",
 		"--trace -P foo a.txt", "--trace -U -P foo a.txt", "--trace --no-mmap foo a.txt", "--trace -j1 foo a.txt w.txt",

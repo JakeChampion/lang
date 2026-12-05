@@ -17,6 +17,7 @@ import "std/filetime";
 import "std/time";
 import "std/pcre";
 import "std/process";
+import "std/pset";
 import "std/regex";
 import "std/unicode";
 import "std/utf8";
@@ -1246,24 +1247,22 @@ function regex_logs(o: flags.Options): void {
   if (o.log == 0 || o.case != 0 || o.patterns.len() == 0) {
     return;
   }
-  let lits: string[] = [];
+  let lits = o.patterns;
   let singles = 0;
   let fixed = true;
+  let printable = true;
   for p in o.patterns {
-    if (p.contains("\n") || p == "" || !o.has(flags.FIXED) && has_special(p)) {
-      return;
-    }
     fixed = fixed && (o.has(flags.FIXED) || !has_meta(p));
-    if (!lits.contains(p)) {
-      lits = lits.append(p);
-      singles += if (logs.chars(p) == 1) { 1 } else { 0 };
+    if (p.contains("\n") || p == "" || !o.has(flags.FIXED) && has_special(p)) {
+      printable = false;
     }
-  }
-  if (lits.len() > 1 && singles == lits.len()) {
-    return;
+    singles += if (logs.chars(p) == 1) { 1 } else { 0 };
   }
   if (fixed) {
     logs.debug(o.log, "grep_regex::config", logs.source("grep-regex-0.1.12", "config.rs"), 175, f"assembling HIR from {o.patterns.len()} fixed string literals");
+  }
+  if (!printable || lits.len() > 1 && singles == lits.len()) {
+    return;
   }
   let parts: string[] = [];
   for p in lits {
@@ -1512,7 +1511,21 @@ function with_pattern_files(o: flags.Options): Result[flags.Options, string] {
   if (stdin_used && o.paths.contains("-")) {
     return Err("error: attempted to read patterns from stdin while also searching stdin");
   }
-  return Ok(flags.Options { ...o, patterns: patterns });
+  return Ok(flags.Options { ...o, patterns: unique_patterns(patterns) });
+}
+
+// Keep the first occurrence so repeated patterns do not add capture groups.
+function unique_patterns(patterns: string[]): string[] {
+  if (patterns.len() < 2) { return patterns; }
+  let seen: pset.PSet[string] = pset.new();
+  let unique: string[] = [];
+  for p in patterns {
+    if (!seen.contains(p)) {
+      seen = seen.insert(p);
+      unique = unique.append(p);
+    }
+  }
+  return unique;
 }
 
 function read_patterns(path: string): Result[string[], string] {
