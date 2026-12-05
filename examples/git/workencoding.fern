@@ -128,6 +128,7 @@ function table_page(name: string): string {
     "437" | "cp437" | "cspc8codepage437" | "ibm437" | "osf100201b5" => "ibm437",
     "850" | "cp850" | "cspc850multilingual" | "ibm850" | "osf10020352" => "ibm850",
     "858" | "cp858" | "cspc858multilingual" | "ibm858" => "ibm858",
+    "865" | "cp865" | "csibm865" | "ibm865" => "ibm865",
     "866" | "cp866" | "csibm866" | "ibm866" => "ibm866",
     "cskoi8r" | "koi8-r" | "koi8r" => "koi8-r",
     "koi8-u" | "koi8u" => "koi8-u",
@@ -160,8 +161,8 @@ function table_page(name: string): string {
 
 // Scalar values for bytes 0x80..0xff, with -1 for undefined entries.
 function high_bytes(page: string): i32[] {
-  if (page == "ibm437") {
-    return [
+  if (page == "ibm437" || page == "ibm865") {
+    let table: i32[] = [
       0x00c7, 0x00fc, 0x00e9, 0x00e2, 0x00e4, 0x00e0, 0x00e5, 0x00e7,
       0x00ea, 0x00eb, 0x00e8, 0x00ef, 0x00ee, 0x00ec, 0x00c4, 0x00c5,
       0x00c9, 0x00e6, 0x00c6, 0x00f4, 0x00f6, 0x00f2, 0x00fb, 0x00f9,
@@ -179,6 +180,11 @@ function high_bytes(page: string): i32[] {
       0x2261, 0x00b1, 0x2265, 0x2264, 0x2320, 0x2321, 0x00f7, 0x2248,
       0x00b0, 0x2219, 0x00b7, 0x221a, 0x207f, 0x00b2, 0x25a0, 0x00a0,
     ];
+    // The Nordic page replaces three symbols of CP437.
+    if (page == "ibm865") {
+      return table.with(0x9b - 128, 0x00f8).with(0x9d - 128, 0x00d8).with(0xaf - 128, 0x00a4);
+    }
+    return table;
   }
   if (page == "ibm850" || page == "ibm858") {
     // CP858 replaces the dotless i at byte D5 with the euro sign.
