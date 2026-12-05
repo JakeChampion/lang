@@ -1,5 +1,8 @@
 """Shared measurement controls for the matched MPEG decode benchmarks."""
 import os
+import resource
+import subprocess
+import time
 
 
 def pin_cpu(requested):
@@ -9,6 +12,22 @@ def pin_cpu(requested):
         raise ValueError(f'CPU {cpu} is outside the allowed affinity {allowed}')
     os.sched_setaffinity(0, {cpu})
     return allowed, cpu
+
+
+def run_trial(command, name, kind, mode, trial):
+    before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    start = time.monotonic_ns()
+    result = subprocess.run(command, capture_output=True, text=True, check=True, timeout=300)
+    process_ns = time.monotonic_ns() - start
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    row = {key: int(value) for key, value in (line.split('=', 1) for line in result.stdout.splitlines())}
+    if not 0 < row['wall_ns'] <= process_ns:
+        raise ValueError(f"{name}-{kind}-{mode} trial {trial}: decode {row['wall_ns']} ns, process {process_ns} ns")
+    if row['native_peak_rss_kb'] <= 0:
+        raise ValueError(f'{name}-{kind}-{mode} trial {trial}: missing native peak RSS')
+    row.update(name=name, input=kind, mode=mode, trial=trial,
+               process_cpu_seconds=after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime)
+    return row
 
 
 def timed_metrics(raw, frame_samples, mode, timing, rounds):

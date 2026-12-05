@@ -7,12 +7,11 @@ import json
 import math
 from pathlib import Path
 import platform
-import resource
 import statistics
 import struct
 import subprocess
 
-from mp3_bench_metrics import pin_cpu, timed_metrics
+from mp3_bench_metrics import pin_cpu, run_trial, timed_metrics
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -88,13 +87,8 @@ def main():
                 key = f'{name}-{kind}-{mode}'
                 pcm = work / (key + '.f32')
                 pcm.unlink(missing_ok=True)
-                before = resource.getrusage(resource.RUSAGE_CHILDREN)
-                result = subprocess.run([str(work / name), str(inputs[kind]), mode, str(args.rounds), str(pcm)],
-                                        capture_output=True, text=True, check=True, timeout=300)
-                after = resource.getrusage(resource.RUSAGE_CHILDREN)
-                row = {key: int(value) for key, value in (line.split('=', 1) for line in result.stdout.splitlines())}
-                row.update(name=name, input=kind, mode=mode, trial=trial,
-                           process_cpu_seconds=after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime)
+                command = [str(work / name), str(inputs[kind]), mode, str(args.rounds), str(pcm)]
+                row = run_trial(command, name, kind, mode, trial)
                 digest = sha(pcm)
                 if hashes.setdefault(key, digest) != digest:
                     raise ValueError(f'{key} trial {trial}: PCM changed between trials')
