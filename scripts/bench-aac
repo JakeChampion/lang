@@ -148,7 +148,7 @@ def main():
             source = temp / (name + ".wav")
             encoded = temp / (name + ".aac")
             audio.write_signal(source, name, channels, args.frames)
-            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), "-c:a", "aac",
+            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), "-c:a", "aac", "-profile:a", "aac_low",
                             "-b:a", BITRATE[channels], "-f", "adts", str(encoded)], check=True)
             packet_count = int(subprocess.check_output([
                 "ffprobe", "-v", "error", "-select_streams", "a:0", "-count_packets",
@@ -159,6 +159,10 @@ def main():
             for side, binary in (("fern", fern), ("c", temp / "reference")):
                 subprocess.run([str(binary), str(encoded), "1", str(temp / f"{name}.{side}.f32")], check=True, timeout=600)
             largest, count = difference(temp / f"{name}.fern.f32", temp / f"{name}.c.f32")
+            # The native LC encoder writes one 1024-frame access unit per ADTS packet.
+            expected_samples = packet_count * 1024 * channels
+            if count != expected_samples:
+                raise SystemExit(f"{name}: decoded {count} samples from {packet_count} AAC-LC packets, expected {expected_samples}")
             if largest > args.tolerance:
                 raise SystemExit(f"{name}: PCM differs by {largest}, above {args.tolerance}")
             rows = {"fern": [], "c": []}
