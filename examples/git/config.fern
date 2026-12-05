@@ -18,10 +18,10 @@ import "./objects";
 pub struct Entry { name: string, value: string, line: i32, bare: boolean }
 
 // `file` is the name of the file as git writes it in a message.
-pub struct Config { entries: Entry[], file: string }
+pub struct Config { entries: Entry[], file: string, bad_line: i32 }
 
 pub function empty(): Config {
-  return Config { entries: [], file: "" };
+  return Config { entries: [], file: "", bad_line: 0 };
 }
 
 // The configuration in the file `path`, which a message of git names
@@ -131,6 +131,9 @@ pub function (c: Config) repository_version(): Result[i64, string] {
         }
       }
     }
+  }
+  if (c.bad_line > 0) {
+    return Err("fatal: bad config line " + c.bad_line.to_string() + " in file " + c.file);
   }
   return Ok(version);
 }
@@ -309,7 +312,7 @@ function is_key_byte(b: u8): boolean {
 
 // The value from `at` to the end of its line, without its comment, with the
 // quotes and the escapes of git, and the place after the line.
-function value_at(text: string, at: i32): (string, i32) {
+function value_at(text: string, at: i32): Result[(string, i32), i32] {
   let out: u8[] = [];
   let i = at;
   let quoted = false;
@@ -320,7 +323,7 @@ function value_at(text: string, at: i32): (string, i32) {
       i += 1;
       continue;
     }
-    if (b == b'\n' && !quoted) {
+    if (b == b'\n') {
       break;
     }
     if (!quoted && (b == b'#' || b == b';')) {
@@ -335,8 +338,13 @@ function value_at(text: string, at: i32): (string, i32) {
       i += 1;
       continue;
     }
-    if (b == b'\\' && i + 1 < text.len()) {
+    if (b == b'\\') {
       kept = out.len();
+      if (i + 1 == text.len()) {
+        // Git supplies a final newline. A backslash continues through it.
+        i += 2;
+        break;
+      }
       let next = text[i + 1];
       if (next == b'\n') {
         i += 2;
@@ -346,12 +354,14 @@ function value_at(text: string, at: i32): (string, i32) {
         i += 3;
         continue;
       }
-      out = out.append(match (next) {
+      let escaped: u8 = match (next) {
         b'n' => b'\n',
         b't' => b'\t',
         b'b' => 8,
-        _ => next,
-      });
+        b'\\' | b'"' => next,
+        _ => { return Err(i); },
+      };
+      out = out.append(escaped);
       kept = out.len();
       i += 2;
       continue;
@@ -362,7 +372,10 @@ function value_at(text: string, at: i32): (string, i32) {
     }
     i += 1;
   }
-  return (unsafe { string_from_bytes_unchecked(array.slice(out, 0, kept)) }, i + 1);
+  if (quoted) {
+    return Err(i);
+  }
+  return Ok((unsafe { string_from_bytes_unchecked(array.slice(out, 0, kept)) }, i + 1));
 }
 
 // The section of the header `[...]` at `at`, and the place after the `]`.
@@ -424,7 +437,13 @@ pub function parse(text: string): Config {
         i += 1;
       }
       if (i < text.len() && text[i] == b'=') {
-        let (value, next) = value_at(text, i + 1);
+        let (value, next) = match (value_at(text, i + 1)) {
+          Ok(value) => value,
+          Err(at) => {
+            let bad_line = line + newlines(text, counted, at) + (if (at > text.len()) { 1 } else { 0 });
+            return Config { entries: entries, file: "", bad_line: bad_line };
+          },
+        };
         line += newlines(text, counted, next - 1);
         counted = next - 1;
         entries = entries.append(Entry { name: section + "." + key, value: value, line: line, bare: false });
@@ -438,12 +457,10 @@ pub function parse(text: string): Config {
         entries = entries.append(Entry { name: section + "." + key, value: "true", line: line, bare: true });
       }
     } else {
-      while (i < text.len() && text[i] != b'\n') {
-        i += 1;
-      }
+      return Config { entries: entries, file: "", bad_line: line + newlines(text, counted, i) };
     }
   }
-  return Config { entries: entries, file: "" };
+  return Config { entries: entries, file: "", bad_line: 0 };
 }
 
 function newlines(text: string, from: i32, to: i32): i32 {
