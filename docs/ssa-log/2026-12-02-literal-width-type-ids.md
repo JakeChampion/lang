@@ -180,3 +180,8 @@ The five strict certifier rows passed on each source tree. Only the refuted muta
 The old float key accounts for two removed refutations. Its replacement accounts for one.
 The agreement and width functions add six. Release and drop functions for the two new record types add eight.
 Both builds measured 200 weakened and 301 missed mutants, 797 native unproved values and 117 WASI unproved values.
+
+On the same frozen main source, the full stage-2 checker-driver compile used
+60,441,461,028 instructions on main and 60,442,533,225 with the expression index.
+The increase was 1,072,197 instructions (0.0018%). Both compilers emitted the same binary
+with SHA-256 `ef2f1939218c83f299d626e5630df4040981c926eff577915d3ad8906d5cd557`.
