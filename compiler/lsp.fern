@@ -241,12 +241,23 @@ pub function semantic_tokens(toks: SemanticToken[]): string {
 }
 
 function sorted_tokens(toks: SemanticToken[]): SemanticToken[] {
+  for i in 1..toks.len() {
+    let prev = toks[i - 1];
+    let cur = toks[i];
+    if (prev.line > cur.line || prev.line == cur.line && prev.start > cur.start) {
+      return merge_sort_tokens(toks);
+    }
+  }
+  return toks;
+}
+
+function merge_sort_tokens(toks: SemanticToken[]): SemanticToken[] {
   if (toks.len() <= 1) {
     return toks;
   }
   let half = toks.len() / 2;
-  let a = sorted_tokens(token_range(toks, 0, half));
-  let b = sorted_tokens(token_range(toks, half, toks.len()));
+  let a = merge_sort_tokens(token_range(toks, 0, half));
+  let b = merge_sort_tokens(token_range(toks, half, toks.len()));
   let out: SemanticToken[] = [];
   let i = 0;
   let j = 0;
