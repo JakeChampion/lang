@@ -36,6 +36,7 @@ import "std/android";
 import "std/android/p2p/bindings";
 import "std/jni";
 import "std/result";
+import "std/url";
 ```
 
 ### `events`
@@ -310,12 +311,12 @@ function flag(on: boolean): string {
 }
 
 // The status, the address and the name of the device `d`, separated by
-// tabs.
+// tabs. Encode the name so its tabs and newlines survive transport.
 function device_line(e: usize, c: bindings.Classes, d: bindings.WifiP2pDevice): Result[string, jni.JavaError] {
   let status = c.wifi_p2p_device.status(e, d)?;
   let address = c.wifi_p2p_device.device_address(e, d)?;
   let name = c.wifi_p2p_device.device_name(e, d)?;
-  return Ok(status.to_string() + "\t" + address + "\t" + name + "\n");
+  return Ok(status.to_string() + "\t" + address + "\t" + url.encode(name) + "\n");
 }
 
 // One line for each device of the WifiP2pDeviceList `list`.
@@ -361,7 +362,7 @@ function peers_of(text: string): Peer[] {
   for line in text.split("\n") {
     let f: string[] = line.split("\t");
     if (f.len() >= 3) {
-      out = out.append(Peer { status: digit_of(f[0]), address: f[1], name: f[2] });
+      out = out.append(Peer { status: digit_of(f[0]), address: f[1], name: url.decode(f[2]) });
     }
   }
   return out;
