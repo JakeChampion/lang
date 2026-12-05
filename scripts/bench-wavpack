@@ -99,6 +99,18 @@ def fields(output):
     }
 
 
+def pcm_checksum(samples, rounds):
+    value = 2166136261
+    prime = 16777619
+    if not any(samples):
+        # XOR with a zero word leaves only the FNV multiplication.
+        return value * pow(prime, len(samples) * rounds, 1 << 32) & 0xffffffff
+    for _ in range(rounds):
+        for sample in samples:
+            value = ((value ^ sample) * prime) & 0xffffffff
+    return value
+
+
 def verify_output(row, count, checksum, case, implementation, counters=()):
     if row["samples"] != count or row["checksum"] != checksum:
         raise ValueError(
@@ -383,10 +395,7 @@ def main():
                 env=env,
             )
             pcm_sha256 = verify_pcm_file(pcm, samples, name)
-            checksum = 2166136261
-            for _ in range(args.rounds):
-                for value in samples:
-                    checksum = ((checksum ^ value) * 16777619) & 0xffffffff
+            checksum = pcm_checksum(samples, args.rounds)
             expected_count = len(samples) * args.rounds
             trials = {mode: [] for mode in binaries}
             for trial, order in enumerate(trial_order):
