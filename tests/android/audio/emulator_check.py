@@ -144,6 +144,9 @@ def main(apk, out):
     directory = Path(out)
     directory.mkdir(parents=True, exist_ok=True)
     record = {"apk_sha256": hashlib.sha256(Path(apk).read_bytes()).hexdigest()}
+    # A retry may fail before producing any new snapshots or playback logs.
+    for name in ("device-before.json", "device-after.json", "logcat.txt", "logcat-partial.txt"):
+        (directory / name).unlink(missing_ok=True)
     properties = {"model": "ro.product.model", "fingerprint": "ro.build.fingerprint",
                   "android_release": "ro.build.version.release", "sdk": "ro.build.version.sdk",
                   "abi": "ro.product.cpu.abi"}

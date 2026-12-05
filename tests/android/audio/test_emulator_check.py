@@ -48,10 +48,15 @@ class RunIdentity(unittest.TestCase):
             ]:
                 with self.subTest(failure=type(failure).__name__):
                     report.write_text('{"abi":"stale","playback":"previous"}')
+                    previous = ["logcat.txt", "logcat-partial.txt", "device-before.json", "device-after.json"]
+                    for name in previous:
+                        (directory / name).write_text("previous run")
                     with patch.object(audio, "adb", side_effect=["new model\n", failure]) as adb:
                         with self.assertRaises(type(failure)):
                             audio.main(apk, directory)
                     self.assertEqual(adb.call_count, 2)
+                    for name in previous:
+                        self.assertFalse((directory / name).exists(), name)
                     self.assertEqual(json.loads(report.read_text()), {
                         "apk_sha256": hashlib.sha256(apk.read_bytes()).hexdigest(), "model": "new model",
                         "device_property_error": {"property": "ro.build.fingerprint", **detail},
@@ -337,6 +342,7 @@ class PlaybackCleanup(unittest.TestCase):
             report = json.loads((directory / "run.json").read_text())
             self.assertNotIn("logcat_error", report)
             self.assertNotIn("partial_logcat", report)
+            self.assertFalse((directory / "logcat-partial.txt").exists())
             self.assertEqual((directory / "logcat.txt").read_text(), "complete")
             self.assertEqual(lifecycle, ["start", "force-stop", "start", "force-stop"])
 
