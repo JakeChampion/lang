@@ -43,15 +43,20 @@ def handler_for(path):
             start, end = 0, len(data) - 1
             requested = self.headers.get("Range")
             if requested:
-                match = re.fullmatch(r"bytes=(\d+)-(\d*)", requested)
-                if match is None:
-                    self.send_error(416)
-                    return
-                start = int(match[1])
-                if match[2]:
-                    end = min(end, int(match[2]))
-                if start > end or start >= len(data):
-                    self.send_error(416)
+                match = re.fullmatch(r"bytes=([0-9]*)-([0-9]*)", requested)
+                if match and match[1]:
+                    start = int(match[1])
+                    if match[2]:
+                        end = min(end, int(match[2]))
+                elif match and match[2]:
+                    start = max(0, len(data) - int(match[2]))
+                else:
+                    start = len(data)
+                if start > end:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{len(data)}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
                     return
             self.send_response(206 if requested else 200)
             self.send_header("Content-Type", "video/mp4")

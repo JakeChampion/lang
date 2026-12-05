@@ -1,15 +1,49 @@
 """Check MediaStore item validation and binary fixture transport."""
 
+import http.client
 import importlib.util
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location("player_check", Path(__file__).with_name("emulator_check.py"))
 check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
+
+
+class FixtureServerTests(unittest.TestCase):
+    def test_byte_ranges(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "av.mp4")
+            path.write_bytes(b"0123456789")
+            with check.ThreadingHTTPServer(("127.0.0.1", 0), check.handler_for(path)) as server:
+                thread = threading.Thread(target=server.serve_forever)
+                thread.start()
+                try:
+                    for value, status, selected, body in [
+                        ("bytes=-3", 206, "bytes 7-9/10", b"789"),
+                        ("bytes=-20", 206, "bytes 0-9/10", b"0123456789"),
+                        ("bytes=7-", 206, "bytes 7-9/10", b"789"),
+                        ("bytes=2-4", 206, "bytes 2-4/10", b"234"),
+                        ("bytes=10-", 416, "bytes */10", b""),
+                        ("bytes=-0", 416, "bytes */10", b""),
+                        ("bytes=-", 416, "bytes */10", b""),
+                    ]:
+                        with self.subTest(value=value):
+                            conn = http.client.HTTPConnection(*server.server_address, timeout=3)
+                            try:
+                                conn.request("GET", "/av.mp4", headers={"Range": value})
+                                response = conn.getresponse()
+                                self.assertEqual((response.status, response.getheader("Content-Range"),
+                                                  response.read()), (status, selected, body))
+                            finally:
+                                conn.close()
+                finally:
+                    server.shutdown()
+                    thread.join()
 
 
 class ContentSourceTests(unittest.TestCase):
