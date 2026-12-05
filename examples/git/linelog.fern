@@ -237,10 +237,15 @@ pub function merge(a: Entry[], b: Entry[]): Entry[] {
 // The count of lines is one less than the count of places.
 function line_ends(data: u8[]): i32[] {
   let ends: i32[] = [0];
-  for num in 0..data.len() {
-    if (data[num] == b'\n' || num == data.len() - 1) {
-      ends = ends.append(num);
+  let start = 0;
+  while (start < data.len()) {
+    let newline = __memchr_bytes(data, 10, start);
+    if (newline < 0) {
+      ends = ends.append(data.len() - 1);
+      break;
     }
+    ends = ends.append(newline);
+    start = newline + 1;
   }
   return ends;
 }
