@@ -140,6 +140,8 @@ func cmpCases(t *testing.T) []invocation {
 		{name: "shared stdin mismatch", args: []string{"-n", "2", "-", "-", "0", "1"}, stdinPath: a},
 		{name: "shared stdin verbose mismatch", args: []string{"-l", "-n", "2", "-", "-", "0", "1"}, stdinPath: a},
 		{name: "shared stdin quiet bounded comparison", args: []string{"-s", "-n", "2", "-", "-", "0", "1"}, stdinPath: a},
+		{name: "shared stdin quiet overflowing seek", args: []string{"-s", "-", "-", "9223372036854775807", "1"}, stdinPath: a},
+		{name: "shared stdin overflowing seek zero limit", args: []string{"-s", "-n", "0", "-", "-", "9223372036854775807", "1"}, stdinPath: a},
 		{name: "shared stdin zero limit", args: []string{"-n", "0", "-", "-", "0", "1"}, stdinPath: a},
 		{name: "shared stdin EOF", args: []string{"-", "-", "0", "1"}, stdinPath: a},
 		{name: "shared stdin equal bytes", args: []string{"-n", "1", "-", "-", "0", "2"}, stdinPath: a},
