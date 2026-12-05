@@ -270,6 +270,9 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				for _, args := range [][]string{
 					{"-C", top, "-C", "d", "-C", "", "rev-parse", "--show-prefix", "HEAD"},
 					{"-C", top, "-C", "d/e", "hash-object", "f.bin"},
+					{"-C", top, "-C", "d/e", "cat-file", "-t", ":f.bin"},
+					{"-C", top, "-C", "d/e", "cat-file", "-t", ":3:f.bin"},
+					{"-C", top, "-C", "d/e", "cat-file", "-t", ":3:./f.bin"},
 					{"-C", top, "-C", "missing", "rev-parse", "HEAD"},
 					{"-C", top, "-C", "a.txt", "rev-parse", "HEAD"},
 				} {
