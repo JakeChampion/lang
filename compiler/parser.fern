@@ -13556,6 +13556,11 @@ function irt_checked_integer(b: ast.ExprBinary, left: string, right: string): st
 }
 
 function irt_call_ret(name: string, call: ast.ExprCall, params: ast.ParamDecl[], funcs: ast.FuncDecl[], structs: ast.StructDecl[], enums: EnumDecl[]): string {
+  for param in params {
+    if (param.name == name) {
+      return if (param.type_name == "fn") { spelling_without_own(param.fn_ret) } else { "" };
+    }
+  }
   for fd in funcs {
     if (fd.name != name || fd.receiver_type != "") {
       continue;
