@@ -131,6 +131,7 @@ def main():
                 order = list(binaries) if trial % 2 == 0 else list(reversed(binaries))
                 for name in order:
                     output = work / f'{name}-{kind}-{mode}.pcm'
+                    output.unlink(missing_ok=True)
                     before = resource.getrusage(resource.RUSAGE_CHILDREN)
                     result = subprocess.run([str(binaries[name]), str(encoded), mode,
                                              str(args.rounds), str(output), args.timing], capture_output=True,
