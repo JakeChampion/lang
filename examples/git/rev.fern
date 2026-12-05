@@ -918,10 +918,18 @@ function entry_named(s: store.Store, hash: string, name: string): Rev {
 // the tree.
 pub function at_path(s: store.Store, hash: string, path: string): Rev {
   let r = peel_to(Rev { ambiguous_oid: false, mode: "", store: s, hash: hash, message: "", errors: [], died: "" }, "", hash, "tree");
-  for part in path.split("/") {
-    if (part.len() > 0 && r.hash.len() > 0) {
-      r = entry_named(r.store, r.hash, part);
+  if (path == "") {
+    return r;
+  }
+  let parts = path.split("/");
+  for i in 0..parts.len() {
+    if (r.hash == "" || i > 0 && r.mode != "040000") {
+      return fail(r);
     }
+    if (parts[i] == "") {
+      return if (i == parts.len() - 1) { r } else { fail(r) };
+    }
+    r = entry_named(r.store, r.hash, parts[i]);
   }
   return r;
 }
@@ -956,24 +964,25 @@ function relative_path(repo: refs.Repo, path: string): Option[Result[string, str
       parts = parts.append(p);
     }
   }
-  return Some(Ok(parts.join("/")));
+  let trailing = parts.len() > 0 && (path.ends_with("/") || path.ends_with("/.") || path.ends_with("/.."));
+  return Some(Ok(parts.join("/") + (if (trailing) { "/" } else { "" })));
 }
 
 // True if `path` exists from the top of the worktree, where git reads it.
 function exists(repo: refs.Repo, path: string): boolean {
-  return match (stat(if (repo.top.len() > 0) { repo.top + "/" + path } else { path })) {
+  return match (stat(if (repo.top.len() > 0 && !path.starts_with("/")) { repo.top + "/" + path } else { path })) {
     Ok(_) => true,
     Err(_) => false,
   };
 }
 
 // The message of git for a path that the tree of `rev` does not have.
-function missing_path(repo: refs.Repo, s: store.Store, tree: string, path: string, rev: string): string {
+function missing_path(repo: refs.Repo, s: store.Store, tree: string, path: string, rev: string, prefix: string): string {
   if (exists(repo, path)) {
     return "path '" + path + "' exists on disk, but not in '" + rev + "'";
   }
-  let full = repo.prefix + path;
-  if (repo.prefix.len() > 0 && at_path(s, tree, full).hash.len() > 0) {
+  let full = prefix + path;
+  if (prefix.len() > 0 && at_path(s, tree, full).hash.len() > 0) {
     return "path '" + full + "' exists, but not '" + path + "'\nhint: Did you mean '" + rev + ":" + full + "' aka '" + rev + ":./" + path + "'?";
   }
   return "path '" + path + "' does not exist in '" + rev + "'";
@@ -1102,7 +1111,7 @@ function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to
   }
   let entry = at_path(tree.store, tree.hash, path);
   if (entry.hash.len() == 0) {
-    return Rev { ...tree, hash: "", store: entry.store, errors: errors, message: missing_path(repo, entry.store, tree.hash, path, rev) };
+    return Rev { ...tree, hash: "", store: entry.store, errors: errors, message: missing_path(repo, entry.store, tree.hash, path, rev, if (to_die) { "" } else { repo.prefix }) };
   }
   return Rev { ...tree, mode: entry.mode, hash: entry.hash, store: entry.store, errors: errors };
 }
