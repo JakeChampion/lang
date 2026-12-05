@@ -206,6 +206,21 @@ class NodeTest(unittest.TestCase):
 
 
 class DiagnosticTest(unittest.TestCase):
+    def test_nonzero_force_stop_fails_the_check_and_attempts_both_packages(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, PATH=directory), \
+             mock.patch.object(walkie, "run"), mock.patch.object(walkie, "save", return_value=""), \
+             contextlib.redirect_stdout(io.StringIO()):
+            adb = Path(directory, "adb")
+            adb.write_text('#!/bin/sh\nprintf "%s\\n" "$4" >> "$0.calls"\nexit 7\n')
+            adb.chmod(0o700)
+            with self.assertRaises(SystemExit) as result:
+                walkie.main("first.apk", "second.apk", directory)
+            self.assertEqual(result.exception.code, 1)
+            self.assertEqual(Path(directory, "adb.calls").read_text().splitlines(), [walkie.FIRST, walkie.SECOND])
+            failure = Path(directory, "failure.txt").read_text()
+            self.assertIn(walkie.FIRST, failure)
+            self.assertIn("exit status 7", failure)
+
     def test_an_unreachable_device_keeps_the_first_failure_and_diagnostics(self):
         timeout = subprocess.TimeoutExpired(["adb", "logcat"], walkie.WAIT_SECONDS)
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(

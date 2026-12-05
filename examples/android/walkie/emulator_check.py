@@ -416,7 +416,7 @@ def check_device(apk, second_apk, out, cleanup):
             save_error(out, "diagnostics-error.txt", e)
     for package in (FIRST, SECOND):
         try:
-            adb("shell", "am", "force-stop", package, check=False)
+            adb("shell", "am", "force-stop", package)
         except errors as e:
             failure = failure or e
     return failure
