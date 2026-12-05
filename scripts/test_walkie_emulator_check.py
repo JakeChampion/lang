@@ -299,6 +299,20 @@ class DiagnosticTest(unittest.TestCase):
             self.assertGreater(kwargs["timeout"], 0)
             self.assertLessEqual(kwargs["timeout"], walkie.WAIT_SECONDS)
 
+    def test_timeout_preserves_partial_streams_without_using_a_partial_pid(self):
+        def adb(*args, **kwargs):
+            if args[:2] == ("shell", "pidof"):
+                raise subprocess.TimeoutExpired(args, 1, output=b"123", stderr=b"offline\xff")
+            return ""
+
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(walkie, "adb", side_effect=adb) as calls:
+            walkie.diagnostics(directory)
+            report = Path(directory, "diagnostics.txt").read_text()
+            self.assertIn("123", report)
+            self.assertIn("offline\ufffd", report)
+            self.assertIn("timed out", report)
+            self.assertFalse(any(call.args[:2] == ("shell", "debuggerd") for call in calls.call_args_list))
+
     def test_diagnostic_commands_share_one_deadline(self):
         times = iter([0])
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(

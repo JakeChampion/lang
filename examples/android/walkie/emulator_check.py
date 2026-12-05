@@ -305,6 +305,16 @@ def screenshot(path):
         f.write(image)
 
 
+def error_details(error):
+    lines = [str(error)]
+    if isinstance(error, (subprocess.TimeoutExpired, subprocess.CalledProcessError)):
+        for name, data in (("stdout", error.stdout), ("stderr", error.stderr)):
+            if data:
+                text = data.decode("utf-8", errors="replace") if isinstance(data, bytes) else data
+                lines.append(f"{name}: {text}")
+    return "\n".join(lines)
+
+
 def diagnostics(out):
     """Save device state and native stacks before cleanup, within one deadline."""
     deadline = time.monotonic() + WAIT_SECONDS
@@ -319,7 +329,8 @@ def diagnostics(out):
         try:
             text = adb(*command, check=False, timeout=remaining, include_stderr=True)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as error:
-            text = str(error)
+            sections.append(error_details(error) + "\n")
+            return ""
         sections.append(text + "\n")
         return text
 
@@ -391,7 +402,7 @@ def run(apk, second_apk, out, cleanup):
 
 def save_error(out, name, error):
     try:
-        Path(out, name).write_text(str(error) + "\n")
+        Path(out, name).write_text(error_details(error) + "\n")
     except OSError as write_error:
         print(f"walkie check: {write_error}", file=sys.stderr, flush=True)
 
