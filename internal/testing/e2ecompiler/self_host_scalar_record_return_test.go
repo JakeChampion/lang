@@ -305,13 +305,17 @@ const scalarRecordUnrelatedDonor = `import "std/i64";
 struct Costs { first: i64, second: i64, a: i32, b: i32 }
 struct Plan { cost: i64, a: i32, b: i32, c: i32, d: i32 }
 @noinline function costs(i: i32): Costs { return Costs { first: i as i64, second: (i + 1) as i64, a: i + 2, b: i + 3 }; }
-@noinline function take(own plan: Plan): i64 { return plan.cost + (plan.a + plan.b + plan.c + plan.d) as i64; }
+@noinline function keep(own plan: Plan, own held: Plan[]): Plan[] { return held.with(0, plan); }
 function main(): i32 {
+  let held: Plan[] = [Plan { cost: 0i64, a: 0, b: 0, c: 0, d: 0 }];
+  held = keep(Plan { cost: 0i64, a: 0, b: 0, c: 0, d: 0 }, held);
   let before = __heap_alloc_count();
   let sum = 0i64;
   for i in 0..10000 {
     let c = costs(i);
-    sum += take(Plan { cost: c.first + c.second, a: c.a, b: c.b, c: 0, d: 0 });
+    held = keep(Plan { cost: c.first + c.second, a: c.a, b: c.b, c: 0, d: 0 }, held);
+    let plan = held[0];
+    sum += plan.cost + (plan.a + plan.b + plan.c + plan.d) as i64;
   }
   let count = __heap_alloc_count() - before;
   print(count.to_string());
@@ -375,6 +379,17 @@ function main():i32 {
 const scalarTupleUnrelatedDonor = `import "std/i64";
 struct Target { a:i64,b:i64,c:i64,d:i64,e:i64 }
 @noinline function make(i:i32):(i64,i64) {return (i as i64,2i64);}
-@noinline function take(own x:Target):i64 {return x.a+x.b+x.c+x.d+x.e;}
-function main():i32 {let before=__heap_alloc_count();for i in 0..1000 {let q=make(i);if(take(Target {a:q.0,b:q.1,c:3i64,d:4i64,e:5i64})!=(i as i64)+14i64){return 72;}}let count=__heap_alloc_count()-before;print(count.to_string());return 0;}
+@noinline function keep(own x:Target,own held:Target[]):Target[] {return held.with(0,x);}
+function main():i32 {
+ let held:Target[]=[Target {a:0i64,b:0i64,c:0i64,d:0i64,e:0i64}];
+ held=keep(Target {a:0i64,b:0i64,c:0i64,d:0i64,e:0i64},held);
+ let before=__heap_alloc_count();
+ for i in 0..1000 {
+  let q=make(i);
+  held=keep(Target {a:q.0,b:q.1,c:3i64,d:4i64,e:5i64},held);
+  let x=held[0];
+  if(x.a!=i as i64||x.b!=2i64||x.c!=3i64||x.d!=4i64||x.e!=5i64){return 72;}
+ }
+ let count=__heap_alloc_count()-before;print(count.to_string());return 0;
+}
 `

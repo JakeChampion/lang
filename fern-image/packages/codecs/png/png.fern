@@ -7,6 +7,7 @@ import "./transparency";
 import "./adam7";
 import "std/hash/crc32";
 import "std/deflate";
+import "std/option";
 import "core/cmp";
 
 @derive(cmp.Debug, cmp.Eq)
@@ -560,9 +561,14 @@ function incremental_plan(prepared: Prepared, input_bytes: i32, first: i32, coun
   if (first < 0 || count <= 0 || first >= layout.height || count > layout.height - first) {
     return Err(DecoderBounds);
   }
-  let window = if (prepared.filtered_bytes > 32768) { 32768 } else { prepared.filtered_bytes };
-  let scratch = row_scratch(prepared) + window as i64 + 1i64;
-  let payload = 3i64 * (input_bytes as i64) + window as i64 + STREAM_TABLE_BYTES + scratch + palette_payload(prepared);
+  let chunk = prepared.filtered_bytes.min(32768);
+  // Inspection precedes stream validation. Keep the conservative estimate
+  // for invalid headers; opening the decoder reports their codec error.
+  let history = if (compression.header_error(prepared.compressed, prepared.filtered_bytes).is_none()) {
+    chunk.min(256 << (prepared.compressed[0] as i32 >> 4))
+  } else { chunk };
+  let scratch = row_scratch(prepared) + chunk as i64 + 1i64;
+  let payload = 3i64 * (input_bytes as i64) + history as i64 + STREAM_TABLE_BYTES + scratch + palette_payload(prepared);
   let work = input_bytes as i64 + prepared.filtered_bytes as i64 + (first as i64 + count as i64) * (2i64 * (prepared.scanline.stride as i64) + 1i64) + count as i64 * expansion_stride(prepared) + palette_work(prepared);
   if (payload > limits.max_payload_bytes || work > limits.max_row_work) {
     return Err(DecoderBudget);
@@ -592,7 +598,7 @@ function adler_append(checksum: u32, bytes: [u8]): u32 {
 }
 
 function validate_stream(raw: u8[], prepared: Prepared, cancelled: () => boolean): Result[boolean, DecoderError] {
-  let reader = match (deflate.inflate_reader(raw, prepared.filtered_bytes)) { Ok(v) => v, Err(e) => { return Err(stream_error(e)); } };
+  let reader = match (deflate.inflate_reader_window(raw, prepared.filtered_bytes, 8 + (prepared.compressed[0] as i32 >> 4))) { Ok(v) => v, Err(e) => { return Err(stream_error(e)); } };
   let checksum: u32 = 1;
   let at = 0;
   let invalid_filter = false;
@@ -726,7 +732,7 @@ function open_incremental_prepared(prepared: Prepared, plan: RowPlan, cancelled:
     raw = raw.append(prepared.compressed[i]);
   }
   validate_stream(raw, prepared, cancelled)?;
-  let reader = match (deflate.inflate_reader(raw, prepared.filtered_bytes)) { Ok(v) => v, Err(e) => { return Err(stream_error(e)); } };
+  let reader = match (deflate.inflate_reader_window(raw, prepared.filtered_bytes, 8 + (prepared.compressed[0] as i32 >> 4))) { Ok(v) => v, Err(e) => { return Err(stream_error(e)); } };
   let scanline = prepared.scanline;
   let state: Cell[Option[StreamCursor]] = cell_new(Some(StreamCursor { next: 0, previous: [], failure: None }));
   let read = (y: i32, cancelled: () => boolean): Result[pixels.Image, DecoderError] => {

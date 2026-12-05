@@ -14,7 +14,8 @@ NAMES = ['g_scf_long', 'g_scf_short', 'g_scf_partitions', 'g_scfc_decode', 'g_mo
 
 def initializer(source, name):
     m = re.search(r'static const (float|u?int\d+_t)\s+' + name + r'\s*((?:\[[^]]*\])+)\s*=\s*\{', source, re.S)
-    assert m, name
+    if m is None:
+        raise ValueError(f"missing initializer for {name}")
     start = m.end()
     depth = 1
     end = start
@@ -28,7 +29,8 @@ def initializer(source, name):
         tokens = []
         for row in re.findall(r'\{([^{}]+)\}', body):
             values = re.findall(pattern, row)
-            assert len(values) <= width
+            if len(values) > width:
+                raise ValueError(f"{name} row has {len(values)} values for width {width}")
             tokens.extend(values + ['0'] * (width - len(values)))
     else:
         tokens = re.findall(pattern, body)
@@ -62,7 +64,8 @@ if __name__ == '__main__':
     parser.add_argument('--source', type=Path, help='local pinned minimp3.h for offline verification')
     args = parser.parse_args()
     data = args.source.read_bytes() if args.source else urllib.request.urlopen(f'https://raw.githubusercontent.com/lieff/minimp3/{REV}/minimp3.h', timeout=30).read()
-    assert hashlib.sha256(data).hexdigest() == SHA
+    if hashlib.sha256(data).hexdigest() != SHA:
+        raise SystemExit("minimp3 source differs from the pinned SHA-256")
     path = ROOT / 'internal/stdlib/std/audio/mp3/tables.fern'
     generated = generate(data.decode())
     if args.check:

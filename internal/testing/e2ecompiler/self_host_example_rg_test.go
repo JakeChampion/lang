@@ -216,6 +216,8 @@ func rgCases(dir string) []rgCase {
 		// Color.
 		"--color always foo a.txt",
 		"--color=always -n -H foo a.txt",
+		"--color=always --hyperlink-format=file --path-separator | -H foo ./a.txt",
+		"--path-separator | --heading -C1 foo ./a.txt",
 		"-j1 --color always -n -C1 foo a.txt crlf.txt",
 		"--color always -o -n foo a.txt",
 		"-j1 --color always -c foo a.txt crlf.txt",
@@ -306,6 +308,7 @@ func rgCases(dir string) []rgCase {
 		rgCase{args: rgArgs("foo"), stdin: stdinOf("a.txt")},
 		rgCase{args: rgArgs("-n foo -"), stdin: stdinOf("a.txt")},
 		rgCase{args: rgArgs("-j1 foo - a.txt"), stdin: stdinOf("w.txt")},
+		rgCase{args: rgArgs("-j1 -c --include-zero foo - a.txt -"), stdin: stdinOf("w.txt")},
 		rgCase{args: rgArgs("-H foo"), stdin: stdinOf("a.txt")},
 		rgCase{args: rgArgs("-c foo"), stdin: stdinOf("a.txt")},
 		rgCase{args: rgArgs("-l foo -"), stdin: stdinOf("a.txt")},
@@ -361,9 +364,16 @@ func rgFlagCases() []rgCase {
 		"--mmap --stats -c foo late.dat", "--mmap --stats -c -glate.dat foo .",
 		"--mmap --json foo late.dat", "--mmap --json -glate.dat foo .", "--mmap --stats -glate.dat foo .",
 		"--mmap --json -B1 -glate.dat tail .", "--mmap --stats -B1 tail late.dat", "--mmap --json -m2 -A1 foo late.dat",
+		"--mmap --json -m1 -A1 foo a.txt", "--mmap --json -m1 -C1 o w.txt", "--mmap -P --stats -m1 -A1 foo a.txt",
 		"--mmap --stats -gbin.dat foo .", "--mmap --stats -m1 foo a.txt", "--mmap -c --stats --stop-on-nonmatch foo a.txt",
+		"--no-mmap -P -v --stop-on-nonmatch --json foo a.txt", "--mmap --passthru -v --stop-on-nonmatch --stats foo a.txt",
+		"--mmap -v -c --stats --stop-on-nonmatch foo a.txt", "--no-mmap -v -l --stats --stop-on-nonmatch foo a.txt",
+		"--mmap -v -C2 --stop-on-nonmatch --json foo a.txt", "--no-mmap -v -A1 --stop-on-nonmatch --json foo a.txt",
+		"--no-mmap -v --json -m1 -A1 foo a.txt", "--no-mmap -P -v --stats -m1 -C1 foo a.txt",
+		"--no-mmap --json -m1 -A1 foo a.txt", "--no-mmap --stats -m1 -A2 foo late.dat",
 		"--no-mmap --stats a probe.dat", "--no-mmap --stats -m1 a probe.dat", "--no-mmap --stats --stop-on-nonmatch a probe.dat",
 		"--no-mmap --json foo bin.dat", "--no-mmap --json -m1 foo bin2.dat", "--no-mmap --json -v foo bin.dat",
+		"--mmap -v --json -m1 foo a.txt", "--mmap -v --stats -m1 -A2 foo a.txt", "--mmap -P -v --json -m1 foo a.txt",
 		"--mmap --json foo bin.dat", "--mmap --stats -m1 foo bin.dat", "--mmap --json -m1 foo a.txt", "--stats -q -j1 foo a.txt w.txt", "--stats -q -j2 foo a.txt a.txt a.txt a.txt",
 		"--stats --files-without-match -j1 foo a.txt empty.txt", "-q --json -j1 zzz a.txt w.txt", "-q --json --stats -j1 foo a.txt w.txt",
 		"--stats -C1 -j1 foo a.txt w.txt", "--stats --heading -j1 foo a.txt w.txt", "--heading --crlf -j1 foo a.txt w.txt",
@@ -385,10 +395,13 @@ func rgFlagCases() []rgCase {
 		`a\|\x00 a.txt`, `-a a\|\x00 a.txt`, `\\|\x00 a.txt`, `\x00|\| a.txt`,
 		`[a|b]\x00 a.txt`, `[]|a]\x00 a.txt`, `[[:alpha:]|]\x00 a.txt`, `[|]|\x00 a.txt`,
 		"-Uno abc\\ndef ml.txt", "-Uno -b --column c\\nd ml.txt", "-Uno --column -r X c\\nd ml.txt",
+		"-U --vimgrep -r X abc\\ndef ml.txt", "-U --vimgrep -b -r $2 (abc)\\n(def) ml.txt",
+		"-U --crlf --column abc\\ndef ml.txt", "-U --crlf --stats abc\\ndef ml.txt",
 		"-Un --column abc\\ndef ml.txt", "-Un --vimgrep c\\nd ml.txt", "-Un -r X abc\\ndef ml.txt", "-Unv abc\\ndef ml.txt",
 		"-Uvc abc\\ndef ml.txt", "-Un -C1 abc\\ndef ml.txt", "-Un -m1 abc\\ndef ml.txt", "-U --json abc\\ndef ml.txt",
 		"-Un c$ ml.txt", "-Un --column xxx ml.txt", "-Un -r ? \\n hw.txt", "-Un --multiline-dotall one.*?xxx ml.txt",
 		"-Un one.*?xxx ml.txt", "-Un --passthru c\\nd ml.txt", "-Un --trim -M8 --max-columns-preview .*c\\nd.* ml.txt",
+		"-U --column -M1 \\n ml.txt", "-U --color always -M1 --max-columns-preview (?:\\n|$) ml.txt",
 		"-Uo -M3 --max-columns-preview c\\nd ml.txt", "-Un --crlf two\\r?\\nthree crlf.txt", "-U --stats c\\nd ml.txt",
 		"--multiline --no-multiline c\\nd ml.txt", "-U --color always c\\nd ml.txt", "-l -U c\\nd ml.txt hw.txt",
 		"c\\nd ml.txt", "--null-data a\\x00b ml.txt", "--null-data -c c\\nd ml.txt", "--crlf c\\rd ml.txt",
@@ -399,12 +412,25 @@ func rgFlagCases() []rgCase {
 		cases = append(cases, rgCase{args: rgArgs(l)})
 	}
 	return append(cases,
+		rgCase{args: []string{"-Un", "-r", "", `a\nb`, "-"}, stdin: "a\nb"},
+		rgCase{args: []string{"-Un", "-r", "", `a\nb`, "-"}, stdin: "a\nb\n"},
+		rgCase{args: rgArgs("--json $ -"), stdin: "one\ntwo"},
+		rgCase{args: rgArgs("--json --null-data $ -"), stdin: "one\x00two"},
 		rgCase{args: rgArgs("--json foo -"), stdin: "x foo\n"},
+		rgCase{args: rgArgs("--vimgrep $ -"), stdin: "ax"},
+		rgCase{args: rgArgs("--column -r Q \\b -"), stdin: "ax"},
+		rgCase{args: rgArgs("-ob $ -"), stdin: "ax"},
+		rgCase{args: rgArgs("-on -r Z \\b -"), stdin: "ax"},
+		rgCase{args: rgArgs("--null-data -ob $ -"), stdin: "ax\n"},
+		rgCase{args: rgArgs("--json -v --stop-on-nonmatch x -"), stdin: "y\nx\ny\nx\ny\n"},
+		rgCase{args: rgArgs("--stats -m1 x -"), stdin: "y\ny\nx\ny\n"},
+		rgCase{args: rgArgs("--count-matches $ -"), stdin: "ax"},
+		rgCase{args: rgArgs("-c --stats \\b -"), stdin: "ax"},
 		rgCase{args: rgArgs("-f - a.txt"), stdin: "gamma\nlast\n"},
 		rgCase{args: rgArgs("-f - -f - a.txt"), stdin: "foo\n"},
 		rgCase{args: rgArgs("-f - -"), stdin: "foo\n"},
 		rgCase{args: rgArgs("-f - a.txt"), stdin: "foo\r"},
-		rgCase{args: rgArgs("-f - a.txt"), stdin: "foo\n\xff\n"},
+		rgCase{args: rgArgs("-f - a.txt"), stdin: "foo\n0123456789abcde日\x80\xe0\xa0\r\n"},
 		rgCase{args: rgArgs("--files -f missing-pattern-file a.txt")},
 		rgCase{args: rgArgs("foo a.txt"), pty: true},
 		rgCase{args: rgArgs("-j1 foo a.txt w.txt"), pty: true},
@@ -483,6 +509,9 @@ func rgLateCases() []rgCase {
 		"-E gb18030 --passthru x gbk.txt", "-E big5 --passthru x big5.txt", "-E koi8-r -o \\w+ koi8.txt",
 		"-E iso-2022-jp --passthru x iso2022.txt", "-E csiso2022kr foo a.txt", "-E auto foo a.txt", "-E NONE foo a.txt",
 		"-E x-user-defined --passthru x latin.txt", "-E windows-1251 --passthru x latin.txt", "-E iso-8859-8-i --passthru x latin.txt",
+		// Preprocessor glob errors precede early exits but follow file type and ordinary glob errors.
+		"--pre-glob [ foo a.txt", "--pre ./pre.sh --pre-glob [ foo a.txt", "--pre-glob [ -m0 foo a.txt",
+		"--pre-glob [ --files", "--pre-glob [ --type-list", "--pre-glob [ -g { foo a.txt", "--pre-glob [ -t nosuchtype foo a.txt",
 		// The preprocessor of --pre, and -z.
 		"--pre ./pre.sh foo a.txt", "--pre ./pre.sh -j1 pre a.txt w.txt", "--pre ./fail.sh foo a.txt", "--pre ./fail.sh -c foo a.txt", "--pre ./part.sh foo a.txt",
 		"--pre ./fail.sh -l foo a.txt", "--pre ./fail.sh -l zzz a.txt", "--pre ./quiet.sh foo a.txt", "--pre nosuchprogram foo a.txt",
@@ -563,7 +592,8 @@ func rgLogCases() []rgCase {
 		"--trace -P foo a.txt", "--trace -U -P foo a.txt", "--trace --no-mmap foo a.txt", "--trace -j1 foo a.txt w.txt",
 		"--trace foo bin.dat", "--trace -a foo bin.dat", "--debug -c foo bin.dat", "--trace --passthru foo a.txt",
 		"--trace --null-data foo a.txt", "--trace --crlf foo crlf.txt", "--debug --no-config foo a.txt",
-		"--debug --hyperlink-format vscode foo a.txt", "--debug --hostname-bin /bin/false foo a.txt", "--debug -g *.txt foo a.txt",
+		"--debug --hostname-bin /etc/passwd foo a.txt", "--debug -j2 --hostname-bin /bin/false --type-list", "--debug -j2 --generate man -t unknown",
+		"--debug -m0 --hostname-bin /bin/false foo a.txt", "--debug --hyperlink-format vscode foo a.txt", "--debug --hostname-bin /bin/false foo a.txt", "--debug -g *.txt foo a.txt",
 		"--debug --trace foo a.txt", "--trace --debug foo a.txt", "--debug --files a.txt", "--debug --engine auto (?<=f)oo a.txt",
 		"--trace -", "--debug -j1 foo tree", "--debug -j1 -g *.txt -g !never foo tree", "--trace -j1 -g !*.txt foo tree", "--trace -j1 foo tree", "--debug -j1 --hidden foo tree", "--debug -j1 -uu foo tree",
 		"--debug -j1 -t txt foo tree", "--trace -j1 -T txt foo tree", "--debug -j1 --type-add z:*.txt --type-add z:*.go -t z --files tree",
@@ -755,6 +785,9 @@ func rgWalkCases() []rgCase {
 		in("tree/sub", "--sort path foo ../src"),
 		in("", "--sort path foo tree"),
 		in("", "--sort path foo tree/"),
+		in("", "--debug never-present-pattern tree/a.txt tree/b.log"),
+		in("", "--sort created --files /proc/version tree/a.txt"),
+		in("", "--sortr created --files tree/a.txt /proc/version"),
 		in("", "--sortr path foo tree"),
 		in("", "--sort path foo tree plain"),
 		in("", "--sort path foo tree/a.txt tree/b.log tree/.hidden.txt"),
@@ -805,6 +838,7 @@ func rgWalkCases() []rgCase {
 		in("", "--sort path --files --null tree"),
 		in("", "--sort path --files -t rust tree"),
 		in("", "--sortr path --files tree plain"),
+		in("", "--sortr path --files tree/a.txt tree//b.log tree/./a.txt ./tree/b.log tree/src/../a.txt"),
 		in("", "--sort path -l foo tree"),
 		in("", "--sort path -l --null foo tree"),
 		in("", "--sort path --files-without-match here tree"),
@@ -907,6 +941,48 @@ func TestSelfHostExampleRgAgainstRipgrep(t *testing.T) {
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
 			port := rgPort(t, cli, target)
+			t.Run("output on full stdout", func(t *testing.T) {
+				out, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer out.Close()
+				many := filepath.Join(t.TempDir(), "many")
+				wide := filepath.Join(t.TempDir(), "wide")
+				for path, data := range map[string]string{many: strings.Repeat("foo\n", 3000), wide: "foo" + strings.Repeat("x", 16384) + "\n"} {
+					if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for _, args := range [][]string{
+					{"--files", "-j1", "--line-buffered", "."},
+					{"--files", "-j1", "--line-buffered", "--null", "."},
+					{"--files", "-j1", "--block-buffered", "."},
+					{"-j1", "--line-buffered", "foo", "a.txt", "a.txt", "missing"},
+					{"-j1", "--block-buffered", "foo", "a.txt"},
+					{"-j1", "--block-buffered", "foo", many, many, "missing"},
+					{"-j1", "--block-buffered", "foo", wide, "a.txt", "missing"},
+					{"-j2", "--block-buffered", "foo", "a.txt", "a.txt"},
+					{"-j2", "--no-messages", "foo", "a.txt", "a.txt"},
+					{"--type-list", "--line-buffered"},
+					{"--type-list", "--block-buffered"},
+				} {
+					run := func(cmd *exec.Cmd) (int, string) {
+						t.Helper()
+						var diagnostic bytes.Buffer
+						cmd.Dir, cmd.Stdout, cmd.Stderr = dir, out, &diagnostic
+						_ = cmd.Run()
+						if cmd.ProcessState == nil {
+							t.Fatal("could not run", cmd.Args)
+						}
+						return cmd.ProcessState.ExitCode(), diagnostic.String()
+					}
+					want, message := run(exec.Command(ripgrep, args...))
+					if got, diagnostic := run(port(args...)); got != want || diagnostic != message {
+						t.Errorf("rg %v: got %d, %q; want %d, %q", args, got, diagnostic, want, message)
+					}
+				}
+			})
 			for i, c := range cases {
 				got := rgRun(t, port(c.args...), dir, c)
 				if c.anyOrder {
@@ -933,6 +1009,17 @@ func TestSelfHostExampleRgPcre2Version(t *testing.T) {
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
 			port := rgPort(t, cli, target)
+			reader, writer, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			reader.Close()
+			defer writer.Close()
+			versionToPipe := port("--version")
+			versionToPipe.Stdout = writer
+			if err := versionToPipe.Run(); err != nil {
+				t.Errorf("rg --version to a closed pipe: %v", err)
+			}
 			if got := rgRun(t, port("--pcre2-version"), dir, rgCase{args: []string{"--pcre2-version"}}); got != (rgResult{version, "", 0}) {
 				t.Errorf("rg --pcre2-version: got exit %d, stdout %q, stderr %q", got.code, got.stdout, got.stderr)
 			}

@@ -25,7 +25,7 @@ pub function compare(values: [f32], count: i32, bytes: [u8], at: i32): boolean {
   for i in 0..count {
     let expected = f32_from_bits(word(bytes, at + 4 * i));
     let error = values[i] - expected;
-    if (!values[i].is_finite() || error > 0.000001f32 || error < -0.000001f32) {
+    if (!error.is_finite() || error > 0.000001f32 || error < -0.000001f32) {
       return false;
     }
   }

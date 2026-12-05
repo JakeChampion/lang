@@ -18,6 +18,8 @@ REFERENCE_SHA256 = "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09
 
 
 PORTRAIT = Path(__file__).with_name("fixtures") / "astronaut-32x32.rgb"
+SCREENSHOT = PORTRAIT.with_name("ulc-readme-160x48.rgb")
+SCREENSHOT_SHA256 = "0a563be7e30194dfa139d900b447a2a5294e61ca114dc469247b6ca1067c80bb"
 PORTRAIT_SHA256 = "de7644cedc754783efd9d94dbe8989a4a7ed48868ca0f14c1f454331fbf4d36d"
 
 
@@ -50,7 +52,11 @@ def check_framing(encoded, wanted):
 
 
 def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    result = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(256 * 1024), b""):
+            result.update(chunk)
+    return result.hexdigest()
 
 
 def fixtures():
@@ -69,6 +75,7 @@ def fixtures():
                     yield pattern, Descriptor(width, height, channels, color), raw
 
     yield portrait_fixture()
+    yield screenshot_fixture()
     yield from thin_line_art()
 
 
@@ -92,10 +99,18 @@ def thin_line_art():
 
 
 def portrait_fixture():
-    raw = PORTRAIT.read_bytes()
-    if len(raw) != 32 * 32 * 3 or hashlib.sha256(raw).hexdigest() != PORTRAIT_SHA256:
-        raise ValueError("unexpected astronaut RGB fixture")
-    return "nasa-astronaut", Descriptor(32, 32, 3, 0), raw
+    return rgb_fixture("nasa-astronaut", PORTRAIT, 32, 32, PORTRAIT_SHA256)
+
+
+def screenshot_fixture():
+    return rgb_fixture("ulc-readme", SCREENSHOT, 160, 48, SCREENSHOT_SHA256)
+
+
+def rgb_fixture(name, path, width, height, expected):
+    raw = path.read_bytes()
+    if len(raw) != width * height * 3 or hashlib.sha256(raw).hexdigest() != expected:
+        raise ValueError(f"unexpected RGB fixture: {name}")
+    return name, Descriptor(width, height, 3, 0), raw
 
 
 def main():
@@ -113,7 +128,7 @@ def main():
     out.mkdir(parents=True, exist_ok=False)
     if digest(args.reference_header) != REFERENCE_SHA256:
         raise ValueError("reference header hash differs")
-    inputs = [image / "packages/codecs/qoi/qoi.fern", image / "packages/pixels/pixels.fern", Path(__file__).resolve(), PORTRAIT]
+    inputs = [image / "packages/codecs/qoi/qoi.fern", image / "packages/pixels/pixels.fern", Path(__file__).resolve(), PORTRAIT, SCREENSHOT]
     frozen = {str(p): digest(p) for p in inputs}
     compiler_hash = digest(args.fern)
     wrapper = out / "reference.c"
@@ -148,7 +163,7 @@ def main():
         expected.append((desc, raw))
         manifest.append(dict(fixture=name, width=desc.width, height=desc.height, channels=desc.channels,
                              colorspace=desc.colorspace, raw_sha256=hashlib.sha256(raw).hexdigest(),
-                             encoded_sha256=hashlib.sha256(encoded).hexdigest()))
+                             encoded_sha256=hashlib.sha256(encoded).hexdigest(), reference_encoded_bytes=len(encoded)))
         array = '[' + ','.join(str(b) for b in encoded) + ']'
         want = '[' + ','.join(str(b) for b in raw) + ']'
         color = "qoi.Srgb" if desc.colorspace == 0 else "qoi.Linear"
@@ -164,6 +179,7 @@ def main():
     lines += ['  return 0;', '}']
     source = modules / "reference.fern"
     source.write_text('\n'.join(lines) + '\n')
+    source_hash = digest(source)
     artifact = out / "fern-reference"
     flags = ["-emit", "core-module"] if args.target == "wasm32-wasi" else ["-sanitize"]
     command = [str(args.fern.resolve()), "-target", args.target, *flags, "-o", str(artifact), str(source), str(repo / "internal/stdlib")]
@@ -172,6 +188,7 @@ def main():
     (out / "build.stdout").write_bytes(build.stdout)
     (out / "build.stderr").write_bytes(build.stderr)
     build.check_returncode()
+    artifact_hash = digest(artifact)
     run = subprocess.run([*args.runner, str(artifact)], cwd=repo, capture_output=True, timeout=120)
     (out / "run.stdout").write_bytes(run.stdout)
     (out / "run.stderr").write_bytes(run.stderr)
@@ -197,10 +214,14 @@ def main():
             ref.reference_free(pointer)
         if decoded != raw:
             raise ValueError(f"reference pixel mismatch for fixture {i}")
+        manifest[i].update(fern_encoded_bytes=len(encoded), fern_encoded_sha256=hashlib.sha256(encoded).hexdigest())
     if any(digest(Path(p)) != value for p, value in frozen.items()) or digest(args.fern) != compiler_hash or digest(args.reference_header) != REFERENCE_SHA256:
         raise ValueError("qualification input changed during the run")
+    if digest(source) != source_hash or digest(artifact) != artifact_hash:
+        raise ValueError("generated qualification source or worker changed during the run")
     record = dict(complete=True, target=args.target, cases=len(expected), source_inventory=frozen,
-                  compiler_sha256=compiler_hash, reference_revision=REFERENCE_REVISION,
+                  compiler_sha256=compiler_hash, driver_sha256=source_hash, worker_sha256=artifact_hash,
+                  reference_revision=REFERENCE_REVISION,
                   reference_header_sha256=REFERENCE_SHA256, manifest=manifest,
                   python_version=sys.version, reference_library_sha256=digest(library),
                   cc_version=subprocess.check_output([args.cc, "--version"], text=True).splitlines()[0],

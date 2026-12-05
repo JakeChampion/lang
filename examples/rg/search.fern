@@ -13,6 +13,35 @@ import "./jsonl";
 import "./matcher";
 import "std/clock";
 
+// Serial searches render into the same byte buffer as worker searches. Keep
+// the boundaries of writes that would flush ripgrep's block writer, so a
+// failed flush can leave exactly its pending bytes for the next file.
+pub const BLOCK_CAPACITY: i32 = 8192;
+
+pub struct Block { end: i32, buffered: boolean }
+
+pub struct BlockWrites { end: i32, blocks: Block[] }
+
+pub function record_write(plan: Cell[BlockWrites], start: i32, end: i32): void {
+  if (end < BLOCK_CAPACITY) {
+    return;
+  }
+  let writes = plan.get();
+  let size = end - start;
+  if (end - writes.end <= BLOCK_CAPACITY && size < BLOCK_CAPACITY) {
+    return;
+  }
+  // Release the cell's reference before growing the array.
+  plan.set(BlockWrites { end: 0, blocks: [] });
+  if (start > writes.end) {
+    writes = BlockWrites { end: start, blocks: writes.blocks.append(Block { end: start, buffered: true }) };
+  }
+  if (size >= BLOCK_CAPACITY) {
+    writes = BlockWrites { end: end, blocks: writes.blocks.append(Block { end: end, buffered: false }) };
+  }
+  plan.set(writes);
+}
+
 // How one file is written. `show_name` and `color` are already resolved.
 pub struct Printer {
   mode: flags.Mode,
@@ -57,6 +86,10 @@ pub struct Printer {
   // -U, and a match can hold the line terminator: the search is of the whole
   // text, and a match can cover more than one line.
   multiline: boolean,
+  // A multiline pattern that can match CR but cannot cross LF uses the fast line search.
+  select_with_cr: boolean,
+  // The fast LF line search tests the regex with its following LF as anchor context.
+  select_crlf_anchor: boolean,
   // The level of the logs of --debug and --trace.
   log: i32,
   // The escapes of the colors of the file names, the line numbers, the
@@ -94,7 +127,7 @@ pub struct Outcome { matched: boolean, written: boolean, upto: i32, cap: i32, st
 // A file on the command line is "explicit": ripgrep makes each NUL byte a
 // line terminator. A file that a walk found is "implicit": the search stops
 // at the buffer that holds a NUL byte.
-pub struct Source { mapped: boolean, detect: i32, cap: i32 }
+pub struct Source { mapped: boolean, detect: i32, cap: i32, read_ends: i32[] }
 
 pub const DETECT_NONE: i32 = 0;
 
@@ -120,7 +153,7 @@ pub function printer(o: flags.Options, tty: boolean, term_color: boolean, one_fi
     include_zero: o.has(flags.INCLUDE_ZERO), column: false, byte_offset: false, vimgrep: false, replace: o.replace,
     trim: o.has(flags.TRIM), max_columns: o.max_columns, preview: o.has(flags.PREVIEW), passthru: o.has(flags.PASSTHRU),
     stop_on_nonmatch: o.has(flags.STOP_ON_NONMATCH), term: if (o.eol == "\x00") { 0 } else { 10 }, eol: o.eol,
-    json: o.has(flags.JSON), counts: o.has(flags.JSON) || o.has(flags.STATS), multiline: o.has(flags.MULTILINE), log: o.log,
+    json: o.has(flags.JSON), counts: o.has(flags.JSON) || o.has(flags.STATS), multiline: o.has(flags.MULTILINE), select_with_cr: false, select_crlf_anchor: false, log: o.log,
     path_color: o.colors.path.escape(), line_color: o.colors.line.escape(), column_color: o.colors.column.escape(),
     match_color: o.colors.matched.escape(), match_colored: false, hyperlink: o.hyperlink, link: "",
     field_match: o.field_match, field_context: o.field_context,
@@ -168,7 +201,7 @@ function line_terminator(p: Printer): string {
 }
 
 // `name` with each `/` replaced with the path separator.
-function display(p: Printer, name: string): string {
+pub function display_path(p: Printer, name: string): string {
   if (p.separator == "" || p.separator == "/") {
     return name;
   }
@@ -178,10 +211,10 @@ function display(p: Printer, name: string): string {
 function push_colored_path(p: Printer, h: usize, name: string): void {
   if (p.color) {
     buf_push(h, p.path_color);
-    buf_push(h, display(p, name));
+    buf_push(h, name);
     buf_push(h, RESET);
   } else {
-    buf_push(h, display(p, name));
+    buf_push(h, name);
   }
 }
 
@@ -192,6 +225,10 @@ function links(p: Printer): boolean {
 
 // A file name on its own, in a link to the file when the output has links.
 pub function push_path(p: Printer, h: usize, name: string): void {
+  push_display_path(p, h, display_path(p, name));
+}
+
+function push_display_path(p: Printer, h: usize, name: string): void {
   if (!links(p)) {
     push_colored_path(p, h, name);
     return;
@@ -203,7 +240,7 @@ pub function push_path(p: Printer, h: usize, name: string): void {
 
 // A file name and the byte after it: the terminator, or `sep`.
 function push_name_field(p: Printer, h: usize, name: string, sep: string): void {
-  push_path(p, h, name);
+  push_display_path(p, h, name);
   buf_push(h, if (p.terminator != "") { p.terminator } else { sep });
 }
 
@@ -314,7 +351,7 @@ function next_hit(p: Printer, re: matcher.Matcher, line: string, from: i32, last
 }
 
 @inline
-function count_matches(re: matcher.Matcher, line: string): i32 {
+function count_matches(re: matcher.Matcher, line: string, limit: i32): i32 {
   let count = 0;
   let at = 0;
   let last = -1;
@@ -322,18 +359,13 @@ function count_matches(re: matcher.Matcher, line: string): i32 {
     let Some(m) = next_match(re, line, at, last) else {
       return count;
     };
+    if (m.start >= limit) {
+      return count;
+    }
     count += 1;
     at = m.end;
     last = m.end;
   }
-}
-
-// The column of the first match of `line`, from 1.
-function first_column(re: matcher.Matcher, line: string): i32 {
-  let Some(m) = next_match(re, line, 0, -1) else {
-    return 1;
-  };
-  return m.start + 1;
 }
 
 function push_matched(p: Printer, h: usize, text: string): void {
@@ -371,17 +403,17 @@ function finds(p: Printer): boolean {
   return aware(p) || granular(p);
 }
 
-function marked(p: Printer, re: matcher.Matcher, line: string): Marked {
+function marked(p: Printer, re: matcher.Matcher, line: string, limit: i32): Marked {
   if (!finds(p)) {
     let spans: i32[] = [];
     return Marked { text: line, spans: spans };
   }
-  return marked_spans(p, re, line);
+  return marked_spans(p, re, line, limit);
 }
 
 // The text of a line and the spans of its matches, or with -r of their
 // replacements.
-function marked_spans(p: Printer, re: matcher.Matcher, line: string): Marked {
+function marked_spans(p: Printer, re: matcher.Matcher, line: string, limit: i32): Marked {
   let spans: i32[] = [];
   let h = buf_new(line.len());
   let at = 0;
@@ -391,6 +423,9 @@ function marked_spans(p: Printer, re: matcher.Matcher, line: string): Marked {
     let Some(m) = next_hit(p, re, line, at, last) else {
       break;
     };
+    if (m.start >= limit) {
+      break;
+    }
     buf_push_range(h, line, done, m.start);
     let lo = buf_len(h);
     buf_push(h, m.text);
@@ -480,10 +515,13 @@ function push_piece(p: Printer, h: usize, text: string): void {
 }
 
 // The count of the ASCII white space bytes at the start of `text`, which
-// --trim drops.
-function trim_start(text: string): i32 {
+// --trim drops. Stop at either line-terminator byte in CRLF mode.
+function trim_start(p: Printer, text: string): i32 {
   let i = 0;
   while (i < text.len() && (text[i] == 32u8 || text[i] >= 9u8 && text[i] <= 13u8)) {
+    if (text[i] as i32 == p.term || text[i] == 13u8 && p.eol == "\r\n") {
+      break;
+    }
     i += 1;
   }
   return i;
@@ -528,16 +566,9 @@ function after_chars(text: string, from: i32, n: i32): i32 {
   return i;
 }
 
-// Writes the text of a line after --trim. With -M, a longer line is a note,
-// or with --max-columns-preview its first characters and a note. When the
-// printer finds the matches, a note counts them.
-function push_body(p: Printer, re: matcher.Matcher, h: usize, line: string, selected: boolean, term_bytes: i32): boolean {
-  return push_marked_line(p, h, marked(p, re, line), selected, finds(p) && selected != p.invert, term_bytes);
-}
-
 // Writes a line with the spans to show in color, with --trim and -M.
 function push_marked_line(p: Printer, h: usize, m: Marked, selected: boolean, found: boolean, term_bytes: i32): boolean {
-  let from = if (p.trim) { trim_start(m.text) } else { 0 };
+  let from = if (p.trim) { trim_start(p, m.text) } else { 0 };
   if (p.max_columns <= 0 || m.text.len() + term_bytes - (if (p.match_colored) { 0 } else { from }) <= p.max_columns) {
     push_marked(p, h, m, from, m.text.len());
     return false;
@@ -615,14 +646,17 @@ function input_term_bytes(p: Printer, s: Scan, end: i32, shown_end: i32, matchin
 // Writes a line with its fields. A selected line has `:` after its fields,
 // and a context line `-`.
 function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, start: i32, end: i32, ln: i32, sep: string): void {
+  let before = buf_len(h);
   if (p.json) {
     jsonl.line(h, json_kind(sep), name, s.text, start, end, if (p.line_number) { Some(ln) } else { None }, json_matches(p, re, s, start, end, sep));
+    record_row(s, before, before, buf_len(h), buf_len(h));
     return;
   }
   if (as_is(p)) {
     if (p.show_name || p.line_number || p.byte_offset) {
       push_prefix(p, h, name, ln, -1, start, sep);
     }
+    let body = buf_len(h);
     if (end < s.text.len() && s.text[end] as i32 == s.term) {
       buf_push_range(h, s.text, start, end + 1);
     } else {
@@ -630,6 +664,7 @@ function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: S
       buf_push_range(h, s.text, w.start, w.end);
       buf_push(h, w.eol);
     }
+    record_row(s, before, body, buf_len(h), buf_len(h));
     return;
   }
   let selected = sep == ":";
@@ -637,54 +672,95 @@ function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: S
   let w = shown(p, s, start, end, matching);
   let line = slice_unchecked(s.text, w.start, w.end);
   if (matching && p.only_matching) {
-    push_only(p, re, h, name, start, line, ln, sep);
+    push_only(p, re, h, name, start, line, ln, sep, s);
     return;
   }
-  if (matching && p.vimgrep) {
-    push_vimgrep(p, re, h, name, start, line, ln, sep, w.eol, input_term_bytes(p, s, end, w.end, true));
+  let m = marked(p, re, line, s.text.len() - start);
+  let has_match = matching && m.spans.len() > 0;
+  let term_bytes = input_term_bytes(p, s, end, w.end, matching);
+  if (has_match && p.vimgrep) {
+    push_vimgrep(p, h, name, start, m, ln, sep, w.eol, term_bytes);
+    record_row(s, before, before, buf_len(h), buf_len(h));
     return;
   }
-  let col = if (matching && needs_column(p)) { first_column(re, line) } else { -1 };
+  let col = if (has_match && needs_column(p)) { m.spans[0] + 1 } else { -1 };
   push_prefix(p, h, name, ln, col, start, sep);
-  let exceeded = push_body(p, re, h, line, selected, input_term_bytes(p, s, end, w.end, matching));
+  let body = buf_len(h);
+  let exceeded = push_marked_line(p, h, m, selected, has_match, term_bytes);
+  let term = buf_len(h);
   buf_push(h, if (exceeded) { p.eol } else { w.eol });
+  record_row(s, before, body, term, buf_len(h));
+}
+
+// The formatter writes a prefix, a body, and sometimes a separate terminator.
+function record_row(s: Scan, before: i32, body: i32, term: i32, end: i32): void {
+  if (end >= BLOCK_CAPACITY) {
+    if let Some(plan) = s.block {
+      record_write(plan, before, body);
+      record_write(plan, body, term);
+      if (term < end) {
+        record_write(plan, term, end);
+      }
+    }
+  }
 }
 
 // Each match of a selected line on a line of its own, for -o. With -r, the
 // column and the byte offset count the replacements before the match, as
 // in ripgrep.
-function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, start: i32, line: string, ln: i32, sep: string): void {
+function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, start: i32, line: string, ln: i32, sep: string, s: Scan): void {
   let spans: i32[] = [];
   let at = 0;
   let last = -1;
   let shift = 0;
   while (true) {
-    let Some(m) = next_hit(p, re, line, at, last) else {
+    let hit = next_hit(p, re, line, at, last);
+    let printable = match (hit) {
+      Some(m) => start + m.start < s.text.len(),
+      None => false,
+    };
+    if (!printable) {
+      if (last < 0 && (p.select_with_cr || hit.is_some())) {
+        // The search selected the record, but its only match is outside the printed body.
+        let before = buf_len(h);
+        push_prefix(p, h, name, ln, -1, start, sep);
+        let body = buf_len(h);
+        let _ = push_marked_line(p, h, Marked { text: line, spans: [] }, sep == ":", false, 0);
+        let term = buf_len(h);
+        buf_push(h, p.eol);
+        record_row(s, before, body, term, buf_len(h));
+      }
+      return;
+    }
+    let Some(m) = hit else {
       return;
     };
     let col = m.start + shift + 1;
+    let before = buf_len(h);
     push_prefix(p, h, name, ln, col, start + m.start + shift, sep);
     // The uncolored printer counts line-wide spans against each match's displayed slice.
     if (p.max_columns > 0 && m.text.len() > p.max_columns && p.preview && !p.match_colored && spans.len() == 0) {
-      spans = marked_spans(p, re, line).spans;
+      spans = marked_spans(p, re, line, s.text.len() - start).spans;
     }
-    push_only_text(p, h, m.text, sep == ":", spans);
+    let body = buf_len(h);
+    let term = push_only_text(p, h, m.text, sep == ":", spans);
+    record_row(s, before, body, term, buf_len(h));
     shift += m.text.len() - (m.end - m.start);
     at = m.end;
     last = m.end;
   }
 }
 
-function push_only_text(p: Printer, h: usize, text: string, selected: boolean, spans: i32[]): void {
+function push_only_text(p: Printer, h: usize, text: string, selected: boolean, spans: i32[]): i32 {
   let end = text.len();
   let terminated = end > 0 && text[end - 1] as i32 == p.term;
   let body_end = if (terminated) { cr_stop(p, text, 0, end - 1) } else { end };
-  let from = if (p.trim) { trim_start(slice_unchecked(text, 0, body_end)) } else { 0 };
+  let from = if (p.trim) { trim_start(p, slice_unchecked(text, 0, body_end)) } else { 0 };
   let width = if (p.match_colored) { end } else { end - from };
   if (p.max_columns <= 0 || width <= p.max_columns) {
     if (!p.match_colored && terminated) {
       buf_push_range(h, text, from, end);
-      return;
+      return buf_len(h);
     }
     push_piece(p, h, slice_unchecked(text, from, body_end).to_owned());
   } else if (!p.preview) {
@@ -698,15 +774,16 @@ function push_only_text(p: Printer, h: usize, text: string, selected: boolean, s
     push_piece(p, h, slice_unchecked(text, from, to).to_owned());
     push_remaining(h, beyond);
   }
+  let term = buf_len(h);
   buf_push(h, p.eol);
+  return term;
 }
 
 // --vimgrep: the whole line once for each match, with the column of the
 // match unless --no-column is set.
 // With -r, the line has each match replaced, and the column is that of the
 // replacement. Only the match of the row has color.
-function push_vimgrep(p: Printer, re: matcher.Matcher, h: usize, name: string, start: i32, line: string, ln: i32, sep: string, eol: string, term_bytes: i32): void {
-  let m = marked_spans(p, re, line);
+function push_vimgrep(p: Printer, h: usize, name: string, start: i32, m: Marked, ln: i32, sep: string, eol: string, term_bytes: i32): void {
   let omit = !p.preview && p.max_columns > 0 && m.text.len() + term_bytes > p.max_columns;
   let k = 0;
   while (k < m.spans.len()) {
@@ -736,6 +813,11 @@ function json_matches(p: Printer, re: matcher.Matcher, s: Scan, start: i32, end:
     let Some(m) = next_match(re, line, at, last) else {
       return out;
     };
+    // The JSON printer reports matches starting inside the input record,
+    // including its terminator when present.
+    if (start + m.start == s.text.len()) {
+      return out;
+    }
     out = out.append(m.start).append(m.end);
     at = m.end;
     last = m.end;
@@ -813,15 +895,27 @@ function jump(re: matcher.Matcher, text: string, c: Cursor, end: i32, term: i32,
   return Cursor { start: start, ln: c.ln + skipped, cand: cand };
 }
 
+function line_is_match(re: matcher.Matcher, text: string, start: i32, end: i32, crlf_anchor: boolean): boolean {
+  if (crlf_anchor && end > start && end < text.len() && text[end - 1] == 13u8 && text[end] == 10u8) {
+    // Include LF as context for the assertion between CR and LF. A match after
+    // LF belongs to the next record.
+    let Some(m) = re.find_at(slice_unchecked(text, start, end + 1), 0) else {
+      return false;
+    };
+    return m.end <= end - start;
+  }
+  return re.is_match(slice_unchecked(text, start, end));
+}
+
 // Whether the line from `c.start` to `end` is selected. The cursor keeps the
 // candidate that it found.
-function selected(re: matcher.Matcher, text: string, c: Cursor, end: i32, term: i32, invert: boolean): (boolean, Cursor) {
+function selected(re: matcher.Matcher, text: string, c: Cursor, end: i32, term: i32, invert: boolean, crlf_anchor: boolean): (boolean, Cursor) {
   let cand = candidate(re, text, c, term);
   let next = Cursor { ...c, cand: cand };
   if (cand > end) {
     return (invert, next);
   }
-  return (re.is_match(slice_unchecked(text, c.start, end)) != invert, next);
+  return (line_is_match(re, text, c.start, end, crlf_anchor) != invert, next);
 }
 
 // The cursor at the line after the line that ends at `end`.
@@ -836,6 +930,7 @@ function advance(c: Cursor, end: i32): Cursor {
 // `offset` is the offset of the first NUL byte, and `quit` says which
 // message ripgrep writes. `term` is the byte that ends a line.
 struct Scan {
+  block: Option[Cell[BlockWrites]],
   text: string,
   end: i32,
   known_from: i32,
@@ -849,7 +944,7 @@ struct Scan {
 }
 
 function plain(text: string, term: i32): Scan {
-  return Scan { text: text, end: text.len(), known_from: -1, known_at_end: false, binary_consumed: -1, check_lines: false, offset: -1, quit: false, term: term };
+  return Scan { block: None, text: text, end: text.len(), known_from: -1, known_at_end: false, binary_consumed: -1, check_lines: false, offset: -1, quit: false, term: term };
 }
 
 // The start of the line `count` lines before the line that ends at `end`,
@@ -892,7 +987,7 @@ function roll_start(text: string, start: i32, last: i32, keep: i32, p: Printer, 
   let end = last;
   while (end > floor) {
     let from = previous_line(text, end, p.term);
-    if (re.is_match(slice_unchecked(text, from, body_end(match_crlf(p, re), text, from, end - 1))) != p.invert) {
+    if (line_is_match(re, text, from, body_end(match_crlf(p, re) && !p.select_with_cr, text, from, end - 1), p.select_crlf_anchor) != p.invert) {
       let visited = end;
       for _ in 0..p.after {
         if (visited == last) {
@@ -914,8 +1009,9 @@ struct Fill { consumed: i32, cap: i32, read_start: i32, read_end: i32 }
 // the end of the file. Each fill keeps the last line when it is not
 // complete, and `keep` lines more for the context. When a line does not
 // fit, the buffer grows to three times its size.
-function fill_to(text: string, upto: i32, keep: i32, cap0: i32, p: Printer, re: matcher.Matcher, raw_file: boolean, stopping_line: boolean): Fill {
-  let cap = cap0;
+function fill_to(text: string, upto: i32, keep: i32, src: Source, p: Printer, re: matcher.Matcher, raw_input: boolean, stopping_line: boolean): Fill {
+  let cap = src.cap;
+  let read = 0;
   let start = 0;
   let end = 0;
   loop {
@@ -928,10 +1024,17 @@ function fill_to(text: string, upto: i32, keep: i32, cap0: i32, p: Printer, re: 
       if (n > text.len() - end) {
         n = text.len() - end;
       }
-      // An undecoded regular file first yields the decoder's three BOM probe
+      // An undecoded input first yields the decoder's three BOM probe
       // bytes. At a sink stop, count only bytes discarded before this fill.
-      if (raw_file && end == 0) {
+      if (raw_input && end == 0) {
         n = n.min(3);
+      }
+      while (read < src.read_ends.len() && src.read_ends[read] <= end) {
+        read += 1;
+      }
+      // The decoder may gather several short reads for its initial BOM probe.
+      if (read < src.read_ends.len() && !(raw_input && end == 0)) {
+        n = n.min(src.read_ends[read] - end);
       }
       if (stopping_line && n == 0) {
         return Fill { consumed: start, cap: cap, read_start: end, read_end: end };
@@ -980,7 +1083,7 @@ function first_nul(text: string, mapped: boolean): i32 {
 }
 
 // The scan of a file read from `src`.
-function scan(text: string, src: Source, keep: i32, p: Printer, re: matcher.Matcher, raw_file: boolean): Scan {
+function scan(text: string, src: Source, keep: i32, p: Printer, re: matcher.Matcher, raw_input: boolean): Scan {
   let whole = src.mapped || p.multiline;
   let nul = if (src.detect == DETECT_NONE) { -1 } else { first_nul(text, whole) };
   let s = plain(text, p.term);
@@ -997,7 +1100,7 @@ function scan(text: string, src: Source, keep: i32, p: Printer, re: matcher.Matc
   if (nul < 0) {
     return s;
   }
-  let fill = fill_to(text, nul, keep, src.cap, p, re, raw_file, false);
+  let fill = fill_to(text, nul, keep, src, p, re, raw_input, false);
   let at = fill.read_start;
   let line = after_line(text, at);
   if (quit) {
@@ -1008,7 +1111,7 @@ function scan(text: string, src: Source, keep: i32, p: Printer, re: matcher.Matc
 
 function binary_message(p: Printer, h: usize, name: string, s: Scan): void {
   if (p.show_name) {
-    push_path(p, h, name);
+    push_display_path(p, h, name);
     buf_push(h, ": ");
   }
   let at = s.offset.to_string();
@@ -1024,10 +1127,24 @@ function binary_message(p: Printer, h: usize, name: string, s: Scan): void {
 // the file is binary. `matches` counts the matches for --stats.
 struct Counted { n: i32, lines: i32, binary: boolean, offset: i32, upto: i32, matches: i32 }
 
+// The fast inverted matcher advances past a regex match before delivering
+// the selected lines preceding it. A buffered search does this within one fill.
+function fast_inverted_group(p: Printer, re: matcher.Matcher, s: Scan, src: Source, raw_input: boolean): boolean {
+  return (src.mapped || raw_input) && p.invert && p.stop_on_nonmatch && !p.passthru && re.pc.is_none() && s.term != 0;
+}
+
+function inverted_fill_end(p: Printer, re: matcher.Matcher, s: Scan, src: Source, end: i32): i32 {
+  let keep = p.before.max(p.after);
+  let fill = fill_to(s.text, end.min(s.text.len() - 1), keep, src, p, re, true, true);
+  return (__rmemchr(s.text, s.term, fill.read_end - 1) + 1).max(end + 1).min(s.end);
+}
+
 // The counts of the selected lines. The count stops at -m, with
 // `stop_first` at the first selected line, and with --stop-on-nonmatch at
 // a line after a selected line that is not selected.
-function count(p: Printer, re: matcher.Matcher, s: Scan, stop_first: boolean): Counted {
+function count(p: Printer, re: matcher.Matcher, s: Scan, stop_first: boolean, src: Source, raw_input: boolean): Counted {
+  let fast_group = fast_inverted_group(p, re, s, src, raw_input);
+  let group_end = s.end;
   let text = s.text;
   let n = Counted { n: 0, lines: 0, binary: false, offset: s.offset, upto: text.len(), matches: 0 };
   let (by_match, all) = count_modes(p);
@@ -1044,15 +1161,31 @@ function count(p: Printer, re: matcher.Matcher, s: Scan, stop_first: boolean): C
     }
     let end = line_end(text, c.start, s.end, s.term);
     let stop = body_end(crlf, text, c.start, end);
-    let (yes, next) = selected(re, text, c, stop, s.term, p.invert);
+    let (yes, next) = selected(re, text, c, if (p.select_with_cr) { end } else { stop }, s.term, p.invert, p.select_crlf_anchor && !(p.stop_on_nonmatch && n.lines > 0));
     if (re.failed()) {
       break;
+    }
+    if (fast_group && yes && n.lines == 0 && !src.mapped) {
+      group_end = inverted_fill_end(p, re, s, src, end);
+    }
+    if (fast_group && n.lines > 0) {
+      if (c.start >= group_end) {
+        fast_group = false;
+      } else if (!yes) {
+        fast_group = false;
+        c = advance(next, end);
+        continue;
+      }
     }
     if (yes) {
       n = count_line(re, s, c.start, stop, n, all, by_match);
     }
     if (count_stops(p, n, yes, stop_first)) {
-      return Counted { ...n, upto: end.min(text.len() - 1) };
+      let upto = end.min(text.len() - 1);
+      if (fast_group && yes && p.counts) {
+        upto = inverted_stop(p, re, Scan { ...s, end: group_end }, upto) - 1;
+      }
+      return Counted { ...n, upto: upto };
     }
     c = advance(next, end);
   }
@@ -1099,7 +1232,7 @@ function count_line(re: matcher.Matcher, s: Scan, start: i32, end: i32, n: Count
   if (!all) {
     return Counted { ...n, n: n.n + (if (by_match) { 0 } else { 1 }), lines: n.lines + 1 };
   }
-  let k = count_matches(re, line);
+  let k = count_matches(re, line, s.text.len() - start);
   return Counted { ...n, n: n.n + (if (by_match) { k } else { 1 }), lines: n.lines + 1, matches: n.matches + k };
 }
 
@@ -1126,7 +1259,7 @@ function push_first(p: Printer, h: usize, name: string, g: Group): void {
     buf_push(h, file_separator(p));
   }
   if (p.heading && p.show_name) {
-    push_path(p, h, name);
+    push_display_path(p, h, name);
     buf_push(h, line_terminator(p));
   }
 }
@@ -1262,7 +1395,8 @@ function line_matches(p: Printer, re: matcher.Matcher, s: Scan, start: i32, end:
   if (!p.counts || p.invert) {
     return 0;
   }
-  return count_matches(re, slice_unchecked(s.text, start, body_end(match_crlf(p, re), s.text, start, end)));
+  let line = slice_unchecked(s.text, start, body_end(match_crlf(p, re), s.text, start, end));
+  return count_matches(re, line, s.text.len() - start);
 }
 
 // A selected line past -m: the sink of ripgrep writes it as a match in the
@@ -1326,12 +1460,16 @@ function skips(p: Printer, selected: i32, after_left: i32): boolean {
 
 // The lines of a file. With --stop-on-nonmatch, the search stops after a
 // line that is not selected and comes after a selected line.
-function search_lines(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usize, written: boolean): Outcome {
+function search_lines(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usize, written: boolean, src: Source, raw_input: boolean): Outcome {
+  // The first inverted fast scan consumes the regex-matching line after
+  // its first group before switching to the line-by-line stop check.
+  let fast_group = fast_inverted_group(p, re, s, src, raw_input);
+  let group_end = s.end;
   let g = Group { last: 0, after_left: 0, wrote: written, count: 0, known: false, stopped: false, offset: s.offset, matches: 0 };
   let c = begin();
   let upto = s.text.len();
   let last_match_end = 0;
-  let crlf = match_crlf(p, re);
+  let crlf = match_crlf(p, re) && !p.select_with_cr;
   while (c.start < s.end && !g.stopped) {
     if (skips(p, g.count, g.after_left)) {
       c = jump(re, s.text, c, s.end, s.term, numbered(p));
@@ -1342,21 +1480,43 @@ function search_lines(p: Printer, re: matcher.Matcher, s: Scan, name: string, h:
     let start = c.start;
     let end = line_end(s.text, start, s.end, s.term);
     let stop = body_end(crlf, s.text, start, end);
-    let (yes, next) = selected(re, s.text, c, stop, s.term, p.invert);
+    let (yes, next) = selected(re, s.text, c, stop, s.term, p.invert, p.select_crlf_anchor && !(p.stop_on_nonmatch && g.count > 0));
     if (re.failed()) {
       break;
     }
     c = advance(next, end);
+    if (fast_group && yes && g.count == 0 && !src.mapped) {
+      group_end = inverted_fill_end(p, re, s, src, end);
+    }
+    if (fast_group && g.count > 0 && start >= group_end) {
+      fast_group = false;
+    }
+    if (fast_group && !yes && g.count > 0) {
+      fast_group = false;
+      if (c.start >= group_end && g.after_left > 0) {
+        g = push_after(p, re, h, name, s, start, end, c.ln, g);
+      }
+      upto = end;
+      continue;
+    }
     let slow = p.passthru || p.stop_on_nonmatch && g.count > 0 || re.pc.is_some() || s.term == 0;
     g = step_line(p, re, h, name, s, start, end, c.ln, yes, g);
     if (!yes && p.stop_on_nonmatch && g.count > 0) {
       g = Group { ...g, stopped: true };
     }
     upto = end;
+    if (g.stopped && fast_group && yes) {
+      upto = inverted_stop(p, re, Scan { ...s, end: group_end }, end.min(s.text.len() - 1)) - 1;
+    }
     // The fast forward search sends context to the sink before advancing
-    // its cursor to the next match. A NUL in that context can stop it there.
-    if (s.check_lines && g.stopped && g.offset >= 0 && !slow && !p.invert && (!yes || g.known && g.offset < start)) {
-      upto = last_match_end - 1;
+    // its cursor to the next match. A binary stop or the match limit can
+    // therefore leave the cursor at the previous match.
+    if (g.stopped && !slow && !p.invert) {
+      let context_limit = src.mapped && p.max_count >= 0 && g.count >= p.max_count && !yes;
+      let binary_context = s.check_lines && g.offset >= 0 && (!yes || g.known && g.offset < start);
+      if (context_limit || binary_context) {
+        upto = last_match_end - 1;
+      }
     }
     if (yes) {
       last_match_end = end.min(s.text.len() - 1) + 1;
@@ -1386,7 +1546,7 @@ function text_matches(re: matcher.Matcher, s: Scan): i32[] {
 }
 
 // grep-searcher starts each new multiline search on the remaining slice.
-function anchored_match(re: matcher.Matcher, s: Scan, at: i32): Option[regex.Match] {
+function suffix_match(re: matcher.Matcher, s: Scan, at: i32): Option[regex.Match] {
   let Some(m) = re.find_at(slice_unchecked(s.text, at, s.end), 0) else {
     return None;
   };
@@ -1394,13 +1554,13 @@ function anchored_match(re: matcher.Matcher, s: Scan, at: i32): Option[regex.Mat
 }
 
 function selected_matches(re: matcher.Matcher, s: Scan, ms: i32[]): i32[] {
-  if (!re.text_anchor) {
+  if (!re.restart_multiline) {
     return ms;
   }
   let selected: i32[] = [];
   let at = 0;
   while (at < s.end) {
-    let Some(m) = anchored_match(re, s, at) else {
+    let Some(m) = suffix_match(re, s, at) else {
       break;
     };
     if (m.start == s.end && (s.end != s.text.len() || s.text[s.end - 1] as i32 == s.term)) {
@@ -1588,11 +1748,9 @@ function push_block_group(p: Printer, re: matcher.Matcher, h: usize, name: strin
 // The spans of `ms` that start in the block from `lo` to `hi`.
 function block_matches(ms: i32[], lo: i32, hi: i32): i32[] {
   let out: i32[] = [];
-  let k = 0;
-  while (k < ms.len()) {
-    if (ms[k] >= lo && (ms[k] < hi || ms[k] == lo)) {
-      out = out.append(ms[k]).append(ms[k + 1]);
-    }
+  let k = 2 * starts_before(ms, lo);
+  while (k < ms.len() && (ms[k] < hi || ms[k] == lo)) {
+    out = out.append(ms[k]).append(ms[k + 1]);
     k += 2;
   }
   return out;
@@ -1611,7 +1769,7 @@ function push_block(p: Printer, re: matcher.Matcher, h: usize, name: string, s: 
   } else if (p.only_matching) {
     push_block_only(p, re, h, name, s, lo, hi, ln, found);
   } else if (p.vimgrep) {
-    push_block_vimgrep(p, re, h, name, s, lo, ln, found);
+    push_block_vimgrep(p, re, h, name, s, lo, hi, ln, found);
   } else {
     let col = found[0] - lo + 1;
     push_block_text(p, h, name, s, lo, ln, col, block_text(p, re, s, lo, hi, found));
@@ -1619,11 +1777,10 @@ function push_block(p: Printer, re: matcher.Matcher, h: usize, name: string, s: 
 }
 
 // The parts of the spans from `lo` to `hi`, relative to `lo`.
-function clipped(spans: i32[], lo: i32, hi: i32): i32[] {
+function clipped(spans: i32[], k: i32, lo: i32, hi: i32): i32[] {
   let out: i32[] = [];
-  let k = 0;
-  while (k < spans.len()) {
-    if (spans[k + 1] > lo && spans[k] < hi || spans[k] == lo) {
+  while (k < spans.len() && (spans[k] < hi || spans[k] == lo)) {
+    if (spans[k + 1] > lo || spans[k] == lo) {
       out = out.append((if (spans[k] > lo) { spans[k] } else { lo }) - lo).append((if (spans[k + 1] < hi) { spans[k + 1] } else { hi }) - lo);
     }
     k += 2;
@@ -1644,7 +1801,7 @@ function shifted(spans: i32[], by: i32): i32[] {
 function block_text(p: Printer, re: matcher.Matcher, s: Scan, lo: i32, hi: i32, found: i32[]): Marked {
   let spans: i32[] = [];
   if (p.replace == None) {
-    return Marked { text: slice_unchecked(s.text, lo, hi).to_owned(), spans: if (p.match_colored) { shifted(found, -lo) } else { spans } };
+    return Marked { text: slice_unchecked(s.text, lo, hi).to_owned(), spans: if (p.match_colored || p.max_columns > 0 && granular(p)) { shifted(found, -lo) } else { spans } };
   }
   let b = buf_new(hi - lo);
   let at = lo;
@@ -1678,17 +1835,45 @@ function push_block_text(p0: Printer, h: usize, name: string, s: Scan, lo: i32, 
   let p = Printer { ...p0, multiline: false };
   let start = 0;
   let n = ln;
+  let span = 0;
   let term = if (p.term == 0) { "\x00" } else { "\n" };
-  while (start < m.text.len() || start == 0) {
+  while (start < m.text.len()) {
     let nl = __memchr(m.text, p.term, start);
     let end = if (nl < 0) { m.text.len() } else { nl };
     let stop = cr_stop(p, m.text, start, end);
+    // A match crossing this row boundary is still visible on the next row.
+    while (span < m.spans.len() && m.spans[span + 1] <= start && m.spans[span] < start) {
+      span += 2;
+    }
     push_prefix(p, h, name, n, col, lo + start, ":");
-    let exceeded = push_marked_line(p, h, Marked { text: slice_unchecked(m.text, start, stop).to_owned(), spans: clipped(m.spans, start, stop) }, true, finds(p), if (nl < 0) { 0 } else { end + 1 - stop });
-    buf_push(h, if (exceeded || nl < 0 || stop < end || aware(p)) { p.eol } else { term });
+    let record_end = if (nl < 0) { end } else { end + 1 };
+    let row = Marked { text: slice_unchecked(m.text, start, stop).to_owned(), spans: clipped(m.spans, span, start, stop) };
+    let exceeded = push_block_row(p, h, m, row, start, record_end);
+    buf_push(h, if (exceeded || nl < 0 || stop < end || col > 0 && granular(p)) { p.eol } else { term });
     start = end + 1;
     n += 1;
   }
+}
+
+// Multiline notices use the original block's spans. The grapheme limit
+// includes the row terminator, which can form one cluster with a preceding CR.
+function push_block_row(p: Printer, h: usize, block: Marked, row: Marked, start: i32, end: i32): boolean {
+  if (p.max_columns > 0 && block.spans.len() > 0) {
+    let from = if (p.trim) { trim_start(p, row.text) } else { 0 };
+    if (end - start - from > p.max_columns) {
+      if (!p.preview) {
+        buf_push(h, long_note(block, true, true));
+      } else {
+        let to = after_chars(slice_unchecked(block.text, start, end), from, p.max_columns);
+        push_marked(p, h, row, from, to.min(row.text.len()));
+        push_remaining(h, starts_before(block.spans, end) - starts_before(block.spans, start + to));
+      }
+      return true;
+    }
+    push_marked(p, h, row, from, row.text.len());
+    return false;
+  }
+  return push_marked_line(p, h, row, true, finds(p), end - start - row.text.len());
 }
 
 // -o with -U: each match, or its replacement, with each of its lines on a
@@ -1703,14 +1888,14 @@ function push_block_only(p: Printer, re: matcher.Matcher, h: usize, name: string
   while (start < m.text.len() && k < m.spans.len()) {
     let end = line_end(m.text, start, m.text.len(), p.term);
     let stop = cr_stop(p, m.text, start, end);
-    let first = if (p.trim) { start + trim_start(slice_unchecked(m.text, start, stop)) } else { start };
+    let first = if (p.trim) { start + trim_start(p, slice_unchecked(m.text, start, stop)) } else { start };
     while (k < m.spans.len() && m.spans[k] <= end) {
       let at = m.spans[k];
       let from = if (at > first) { at } else { first };
       let to = if (m.spans[k + 1] < stop) { m.spans[k + 1] } else { stop };
       if (from < to) {
         push_prefix(p, h, name, n, at + 1, lo + at, ":");
-        push_only_text(piece_printer, h, slice_unchecked(m.text, from, to).to_owned(), true, []);
+        let _ = push_only_text(piece_printer, h, slice_unchecked(m.text, from, to).to_owned(), true, []);
       }
       if (m.spans[k + 1] > end) {
         break;
@@ -1724,23 +1909,75 @@ function push_block_only(p: Printer, re: matcher.Matcher, h: usize, name: string
 
 // --vimgrep with -U: the first line of each match, with the column of the
 // match.
-function push_block_vimgrep(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, ln: i32, found: i32[]): void {
+function push_block_vimgrep(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, hi: i32, ln: i32, found: i32[]): void {
+  let m = Marked { text: s.text, spans: found };
+  let start = lo;
+  let base = 0;
+  if (p.replace != None) {
+    m = block_text(p, re, s, lo, hi, found);
+    start = 0;
+    base = lo;
+  }
+  let n = ln;
+  let end = line_end(m.text, start, m.text.len(), s.term);
   let k = 0;
-  while (k < found.len()) {
-    let start = line_start(s.text, found[k], s.term);
-    // A zero-width match at the start of a line overlaps no printed line.
-    if (p.replace == None && found[k] == start && found[k + 1] == start) {
-      k += 2;
+  while (k < m.spans.len()) {
+    let from = m.spans[k];
+    let to = m.spans[k + 1];
+    k += 2;
+    if (from >= m.text.len()) {
+      break;
+    }
+    if (from > end) {
+      let next = line_start(m.text, from, s.term);
+      n += __count_byte(slice_unchecked(m.text, start, next), s.term);
+      start = next;
+      end = line_end(m.text, start, m.text.len(), s.term);
+    }
+    if (to <= start) {
       continue;
     }
-    let end = line_end(s.text, start, s.text.len(), s.term);
-    let n = ln + lines_in(s, lo, start);
-    let w = shown(p, s, start, end, true);
-    push_prefix(p, h, name, n, found[k] - start + 1, start, ":");
-    let exceeded = push_body(p, re, h, slice_unchecked(s.text, w.start, w.end), true, input_term_bytes(p, s, end, w.end, true));
-    buf_push(h, if (exceeded) { p.eol } else { w.eol });
-    k += 2;
+    let row = start;
+    let eol = end;
+    let num = n;
+    while (row < to || row == start) {
+      let stop = cr_stop(p, m.text, row, eol);
+      let col = if (from > row) { from - row } else { 0 };
+      push_prefix(p, h, name, num, col + 1, base + row, ":");
+      let exceeded = push_vimgrep_row(p, h, m.text, row, stop, from, to, found.len() / 2);
+      buf_push(h, p.eol);
+      // The per-match printer continues after a long-line notice.
+      if (!exceeded || eol >= m.text.len() || eol + 1 >= to) {
+        break;
+      }
+      row = eol + 1;
+      eol = line_end(m.text, row, m.text.len(), s.term);
+      num += 1;
+    }
   }
+}
+
+// A vimgrep row highlights just this match. Long-line notices count the
+// original block's matches, while previews count only the current one.
+function push_vimgrep_row(p: Printer, h: usize, text: string, row: i32, stop: i32, from: i32, to: i32, count: i32): boolean {
+  let start = if (p.trim) { row + trim_start(p, slice_unchecked(text, row, stop)) } else { row };
+  let exceeded = p.max_columns > 0 && stop - start > p.max_columns;
+  if (exceeded && !p.preview) {
+    buf_push(h, "[Omitted long line with ");
+    buf_push_decimal(h, count as u64);
+    buf_push(h, " matches]");
+    return true;
+  }
+  let end = if (exceeded) { start + after_chars(slice_unchecked(text, start, stop), 0, p.max_columns) } else { stop };
+  if (p.match_colored) {
+    let _ = push_marked(p, h, Marked { text: text, spans: [from, to] }, start, end);
+  } else {
+    buf_push_range(h, text, start, end);
+  }
+  if (exceeded) {
+    push_remaining(h, if (from >= end && from < stop) { 1 } else { 0 });
+  }
+  return exceeded;
 }
 
 // The regions of -v with -U: the search starts again after the lines of
@@ -1749,7 +1986,7 @@ function inverted_regions(re: matcher.Matcher, s: Scan): i32[] {
   let out: i32[] = [];
   let at = 0;
   while (at <= s.end) {
-    let found = if (re.text_anchor) { anchored_match(re, s, at) } else { re.find_at(s.text, at) };
+    let found = if (re.restart_multiline) { suffix_match(re, s, at) } else { re.find_at(s.text, at) };
     let Some(m) = found else {
       return out;
     };
@@ -1883,10 +2120,10 @@ function outcome(matched: boolean, written: boolean, upto: i32): Outcome {
 // The output of a summary mode: -c, --count-matches, -l and
 // --files-without-match. As in ripgrep, a walked file in which the search
 // finds binary data has no output, and counts as a file with no match.
-function summary(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usize, written: boolean): Outcome {
+function summary(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usize, written: boolean, src: Source, raw_input: boolean): Outcome {
   let first = p.mode != flags.Count && p.mode != flags.CountMatches;
   let stop_first = (first || p.quiet) && !p.counts;
-  let c = if (p.multiline) { multi_counted(p, re, s, stop_first) } else { count(p, re, s, stop_first) };
+  let c = if (p.multiline) { multi_counted(p, re, s, stop_first) } else { count(p, re, s, stop_first, src, raw_input) };
   let found = if (p.multiline) { c.n > 0 } else { c.lines > 0 };
   let stats = Stats { with_match: found, matches: c.matches, lines: c.lines, printed: 0i64, searched: 0i64 };
   if (c.binary) {
@@ -1898,7 +2135,7 @@ function summary(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usiz
   if (!listed(p, found)) {
     return Outcome { ...outcome(false, written, c.upto), binary_at: c.offset, stats: stats };
   }
-  push_summary(p, h, name, c);
+  push_summary(p, h, display_path(p, name), c);
   return Outcome { ...outcome(found || p.mode == flags.Without, true, c.upto), binary_at: c.offset, stats: stats };
 }
 
@@ -1913,7 +2150,7 @@ function listed(p: Printer, found: boolean): boolean {
 // The line of a file for -c, --count-matches, -l or --files-without-match.
 function push_summary(p: Printer, h: usize, name: string, c: Counted): void {
   if (p.mode == flags.Without || p.mode == flags.Files) {
-    push_path(p, h, name);
+    push_display_path(p, h, name);
     buf_push(h, line_terminator(p));
     return;
   }
@@ -1924,14 +2161,39 @@ function push_summary(p: Printer, h: usize, name: string, c: Counted): void {
 }
 
 // The search of the lines of a file, with or without -U.
-function search_any(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usize, written: boolean): Outcome {
+function search_any(p: Printer, re: matcher.Matcher, s: Scan, path: string, h: usize, written: boolean, src: Source, raw_input: boolean): Outcome {
+  let name = if (p.show_name && !p.json) { display_path(p, path) } else { path };
   if (!p.multiline) {
-    return search_lines(p, re, s, name, h, written);
+    return search_lines(p, re, s, name, h, written, src, raw_input);
   }
   if (p.invert) {
     return search_inverted_blocks(p, re, s, name, h, written);
   }
   return search_blocks(p, re, s, name, h, written);
+}
+
+// The fast inverted matcher advances through the regex match after each run
+// of selected lines before sending that run and its before-context to the sink.
+function inverted_stop(p: Printer, re: matcher.Matcher, s: Scan, upto: i32): i32 {
+  if (p.passthru || re.pc.is_some() || s.term == 0) {
+    return upto + 1;
+  }
+  let c = Cursor { start: previous_line(s.text, upto + 1, s.term), ln: 0, cand: -1 };
+  let saw_selected = false;
+  while (c.start < s.end) {
+    let end = line_end(s.text, c.start, s.end, s.term);
+    let (yes, next) = selected(re, s.text, c, body_end(match_crlf(p, re) && !p.select_with_cr, s.text, c.start, end), s.term, true, p.select_crlf_anchor);
+    if (yes) {
+      saw_selected = true;
+    } else if (saw_selected) {
+      return (end + 1).min(s.end);
+    }
+    c = advance(next, end);
+    if (saw_selected) {
+      c = jump(re, s.text, c, s.end, s.term, false);
+    }
+  }
+  return s.end;
 }
 
 // The message of --json that ends the output of a file.
@@ -1947,23 +2209,36 @@ function push_json_end(h: usize, name: string, binary_offset: i32, out: Outcome,
 // Searches the text of one file and writes its output to `h`. `src` says
 // how ripgrep reads the file, and `written` says whether an earlier file
 // wrote output.
-pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string, src: Source, h: usize, written: boolean, raw_file: boolean = false): Outcome {
+pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string, src: Source, h: usize, written: boolean, raw_input: boolean = false): Outcome {
+  return search_with_blocks(p0, re, text, name, src, h, written, raw_input, None);
+}
+
+pub function search_with_blocks(p0: Printer, re: matcher.Matcher, text: string, name: string, src: Source, h: usize, written: boolean, raw_input: boolean, block: Option[Cell[BlockWrites]]): Outcome {
   let t0 = clock.monotonic_nanos();
-  let p = if (p0.multiline) { Printer { ...p0, multiline: re.needs_multiline(p0.term as u8) } } else { p0 };
+  let whole = p0.multiline && re.needs_multiline(p0.term as u8);
+  let select_with_cr = p0.multiline && !whole && !p0.passthru && p0.eol == "\r\n" && re.rx.can_match_byte(13u8);
+  let crlf_anchor = !p0.multiline && !p0.passthru && p0.eol == "\n" && re.crlf_anchor_context;
+  let p = Printer { ...p0, multiline: whole, select_with_cr: select_with_cr, select_crlf_anchor: crlf_anchor };
   let before = buf_len(h);
   let keep = if (p.after > p.before) { p.after } else { p.before };
   // Replaying a buffered boundary must not report a PCRE error from
   // a line after the real search stops (for example with -m1).
   let probe = if (keep > 0 && !src.mapped && re.pc.is_some()) { matcher.Matcher { ...re, error: cell_new("") } } else { re };
-  let s = scan(text, src, keep, p, probe, raw_file);
+  let s = Scan { ...scan(text, src, keep, p, probe, raw_input), block: block };
   let lines = p.mode == flags.Lines && !p.quiet;
-  let out = if (lines) { search_any(p, re, s, name, h, written) } else { summary(p, re, s, name, h, written) };
+  let path = if (lines && p.json) { jsonl.path_field(name) } else { name };
+  let out = if (lines) { search_any(p, re, s, path, h, written, src, raw_input) } else { summary(p, re, s, name, h, written, src, raw_input) };
   let printed = if (lines) { (buf_len(h) - before) as i64 } else { 0i64 };
   let searched = if (s.binary_consumed >= 0) { s.binary_consumed } else { s.end };
   // A forward search of a mapped file advances past the selected line before
   // the sink can stop. With after-context or inversion it can scan ahead.
-  if (src.mapped && !p.multiline && !p.invert && (p.after == 0 || s.check_lines && out.binary_at >= 0) && out.upto < searched) {
+  let sink_stop = p.stop_on_nonmatch || lines && p.max_count >= 0 && out.stats.lines >= p.max_count;
+  if (src.mapped && !p.multiline && (!p.invert || p.stop_on_nonmatch) && (p.after == 0 || sink_stop || s.check_lines && out.binary_at >= 0) && out.upto < searched) {
     searched = out.upto + 1;
+  }
+  if (src.mapped && lines && p.counts && p.invert && !p.multiline && !p.stop_on_nonmatch && p.max_count >= 0
+    && out.stats.lines >= p.max_count && out.upto < searched && out.binary_at < 0) {
+    searched = inverted_stop(p, re, s, out.upto);
   }
   if (p.multiline) {
     searched = searched.min(out.upto);
@@ -1975,11 +2250,11 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   // After-context and an inverted --stop-on-nonmatch can consume a later
   // buffer than the one containing the last selected line.
   let binary_stop = s.known_from >= 0 && out.upto >= s.known_from;
-  let buffered_stop = raw_file && !src.mapped && p.counts && !p.multiline && (p.after == 0 || binary_stop)
-    && (!p.invert || !p.stop_on_nonmatch) && out.upto < text.len();
+  let buffered_stop = raw_input && !src.mapped && p.counts && !p.multiline && (p.after == 0 || binary_stop || sink_stop)
+    && out.upto < text.len();
   let cap = src.cap;
   if (buffered_stop) {
-    let fill = fill_to(s.text, out.upto, keep, cap, p, probe, raw_file, true);
+    let fill = fill_to(s.text, out.upto, keep, src, p, probe, raw_input, true);
     searched = fill.consumed;
     cap = fill.cap;
     if (binary_offset >= fill.read_end) {
@@ -1988,16 +2263,16 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   }
   let done = Outcome { ...out, cap: cap, binary_at: if (s.quit) { binary_offset } else { -1 }, stats: Stats { ...out.stats, printed: printed, searched: searched as i64 } };
   if (p.json && printed > 0i64) {
-    push_json_end(h, name, binary_offset, done, clock.monotonic_nanos() - t0);
+    push_json_end(h, path, binary_offset, done, clock.monotonic_nanos() - t0);
   }
   if (buffered_stop) {
     return done;
   }
-  return with_cap(done, s, src, keep, p, probe, raw_file);
+  return with_cap(done, s, src, keep, p, probe, raw_input);
 }
 
 // The outcome with the capacity of the line buffer after the search.
-function with_cap(out: Outcome, s: Scan, src: Source, keep: i32, p: Printer, re: matcher.Matcher, raw_file: boolean): Outcome {
+function with_cap(out: Outcome, s: Scan, src: Source, keep: i32, p: Printer, re: matcher.Matcher, raw_input: boolean): Outcome {
   if (src.mapped || p.multiline) {
     return Outcome { ...out, cap: src.cap };
   }
@@ -2005,5 +2280,5 @@ function with_cap(out: Outcome, s: Scan, src: Source, keep: i32, p: Printer, re:
   if (s.quit && s.offset >= 0 && s.offset < upto) {
     upto = s.offset;
   }
-  return Outcome { ...out, cap: fill_to(s.text, upto, keep, src.cap, p, re, raw_file, false).cap };
+  return Outcome { ...out, cap: fill_to(s.text, upto, keep, src, p, re, raw_input, false).cap };
 }

@@ -264,14 +264,18 @@ function codeset_item(category: string): (i64, i32) {
 }
 
 function category_codeset(path: string, base: i64, length: i64, category: string): string {
+  let (magic, item) = codeset_item(category);
+  return category_string(path, base, length, magic, item);
+}
+
+function category_string(path: string, base: i64, length: i64, magic: i64, item: i32): string {
   let Ok(rd) = open_reader(path) else {
     return "";
   };
-  let (magic, item) = codeset_item(category);
   let header = 8 + 4 * (item + 1);
   let head = read_at(rd, base, header as i64);
   let off = u32_at(head, header - 4);
-  let codeset = "";
+  let value = "";
   if (u32_at(head, 0) == magic && u32_at(head, 4) > item as i64 && off >= 8i64 + 4i64 * u32_at(head, 4) && off < length) {
     let n = length - off;
     let bytes = read_at(rd, base + off, if (n < 256i64) { n } else { 256i64 });
@@ -280,11 +284,11 @@ function category_codeset(path: string, base: i64, length: i64, category: string
       i += 1;
     }
     if (i < bytes.len()) {
-      codeset = unsafe { string_from_bytes_range_unchecked(bytes, 0, i) };
+      value = unsafe { string_from_bytes_range_unchecked(bytes, 0, i) };
     }
   }
   let _ = rd.close();
-  return codeset;
+  return value;
 }
 
 const GLIBC_ARCHIVE: string = "/usr/lib/locale/locale-archive";
@@ -410,12 +414,10 @@ function ctype_table(path: string, base: i64, length: i64, class_offset: i64): u
   return table;
 }
 
-function glibc_ctype_table(class_offset: i64): u8[] {
-  let empty: u8[] = [];
-  if (target_os() != "linux" || !utf8()) {
-    return empty;
-  }
-  let name = category_name("LC_CTYPE");
+struct CategoryFile { path: string, base: i64, length: i64, name: string }
+
+function glibc_category_file(category: string, index: i32): Option[CategoryFile] {
+  let name = category_name(category);
   let (dirs, from_env) = glibc_dirs();
   let entries: ArchiveLocale[] = [];
   if (!from_env) {
@@ -425,32 +427,235 @@ function glibc_ctype_table(class_offset: i64): u8[] {
   if let None = record {
     name = alias_of(aliases(), name);
     if (!plain_name(name)) {
-      return empty;
+      return None;
     }
     record = archive_record(name, entries);
   }
   if let Some(at) = record {
     let Ok(rd) = open_reader(GLIBC_ARCHIVE) else {
-      return empty;
+      return None;
     };
-    let pair = read_at(rd, at + 4i64, 8i64);
+    let pair = read_at(rd, at + 4i64 + 8i64 * (index as i64), 8i64);
     let _ = rd.close();
     if (pair.len() != 8) {
-      return empty;
+      return None;
     }
-    return ctype_table(GLIBC_ARCHIVE, u32_at(pair, 0), u32_at(pair, 4), class_offset);
+    return Some(CategoryFile { path: GLIBC_ARCHIVE, base: u32_at(pair, 0), length: u32_at(pair, 4), name: name });
   }
   for variant in variants(explode(name)) {
     for d in dirs {
-      let path = category_file(d + "/" + variant, "LC_CTYPE");
+      let path = category_file(d + "/" + variant, category);
       if (path != "") {
         if let Ok(st) = stat(path) {
-          return ctype_table(path, 0i64, st.size, class_offset);
+          return Some(CategoryFile { path: path, base: 0i64, length: st.size, name: name });
         }
       }
     }
   }
-  return empty;
+  return None;
+}
+
+function ctype_codeset(f: CategoryFile): string {
+  let code = category_codeset(f.path, f.base, f.length, "LC_CTYPE");
+  let parts = explode(f.name);
+  return if (parts.has_codeset && normalize(parts.codeset) != normalize(code)) { "" } else { code };
+}
+
+// glibc LC_CTYPE items 41 through 50 hold the multibyte output digits.
+pub function output_digits(): string[] {
+  let digits: string[] = [];
+  let name = category_name("LC_CTYPE");
+  if (target_os() != "linux" || name == "C" || name == "POSIX" || !plain_name(name) || !load_glibc(false, true)) {
+    return digits;
+  }
+  let Some(f) = glibc_category_file("LC_CTYPE", 0) else {
+    return digits;
+  };
+  if (ctype_codeset(f) == "") {
+    return digits;
+  }
+  for i in 0..10 {
+    let digit = category_string(f.path, f.base, f.length, 0x20090720i64, 41 + i);
+    if (digit == "") {
+      return [];
+    }
+    digits = digits.append(digit);
+  }
+  return digits;
+}
+
+pub struct Numeric { point: string, separator: string, groups: string }
+
+pub function plain_numeric(): Numeric {
+  return Numeric { point: ".", separator: "", groups: "" };
+}
+
+function darwin_groups(spec: string): string {
+  let sizes: u8[] = [];
+  for field in spec.split(";") {
+    if (field == "-1") {
+      sizes = sizes.append(127u8);
+      break;
+    }
+    if (field.len() == 0 || field.len() > 2 || !field.is_ascii_digits()) {
+      return "";
+    }
+    let n = field[0] - b'0';
+    if (field.len() == 2) {
+      n = 10u8 * n + field[1] - b'0';
+    }
+    if (n == 0u8) {
+      break;
+    }
+    sizes = sizes.append(n);
+  }
+  return unsafe { string_from_bytes_unchecked(sizes) };
+}
+
+function darwin_numeric(name: string, grouping: boolean): Numeric {
+  let need = darwin_need(name, "LC_NUMERIC");
+  if (need.file != "" && load_darwin(false)) {
+    for dir in darwin_dirs(env("PATH_LOCALE")) {
+      if let Ok(bytes) = read_file_bytes(dir + "/" + need.file) {
+        let fields = unsafe { string_from_bytes_unchecked(bytes) }.split("\n");
+        if (fields.len() >= 3) {
+          return Numeric { point: if (fields[0] == "") { "." } else { fields[0] }, separator: if (grouping) { fields[1] } else { "" }, groups: if (grouping) { darwin_groups(fields[2]) } else { "" } };
+        }
+        break;
+      }
+    }
+  }
+  return plain_numeric();
+}
+
+// LC_NUMERIC after setlocale(LC_ALL, ""). The groups describe successive
+// widths from the right. The last width repeats unless CHAR_MAX ends them.
+pub function numeric(grouping: boolean): Numeric {
+  let name = category_name("LC_NUMERIC");
+  if (name == "C" || name == "POSIX") {
+    return plain_numeric();
+  }
+  if (target_os() == "darwin") {
+    return darwin_numeric(name, grouping);
+  }
+  if (target_os() == "linux" && plain_name(name) && load_glibc(false, true)) {
+    let ctype = category_name("LC_CTYPE");
+    if (ctype != "C" && ctype != "POSIX") {
+      let Some(f) = glibc_category_file("LC_CTYPE", 0) else {
+        return plain_numeric();
+      };
+      if (ctype_codeset(f) == "") {
+        return plain_numeric();
+      }
+    }
+    if let Some(f) = glibc_category_file("LC_NUMERIC", 1) {
+      let magic = 0x20031114i64;
+      let point = category_string(f.path, f.base, f.length, magic, 0);
+      if (point != "") {
+        return Numeric { point: point, separator: if (grouping) { category_string(f.path, f.base, f.length, magic, 1) } else { "" }, groups: if (grouping) { category_string(f.path, f.base, f.length, magic, 2) } else { "" } };
+      }
+    }
+  }
+  return plain_numeric();
+}
+
+pub function decimal_point(): string {
+  return numeric(false).point;
+}
+
+// Insert separators in the integer part and report how many were inserted.
+pub function grouped(text: string, n: Numeric): (string, i32) {
+  if (n.groups.len() == 0) {
+    return (text, 0);
+  }
+  let start = if (text.starts_with("-") || text.starts_with("+")) { 1 } else { 0 };
+  let end = start;
+  while (end < text.len() && text[end] >= b'0' && text[end] <= b'9') {
+    end += 1;
+  }
+  let cuts: i32[] = [];
+  let i = 0;
+  let at = end;
+  while (at > start) {
+    let width = n.groups[i] as i32;
+    if (width == 0 || width >= 127 || at - start <= width) {
+      break;
+    }
+    at -= width;
+    cuts = cuts.append(at);
+    if (i + 1 < n.groups.len()) {
+      i += 1;
+    }
+  }
+  if (cuts.len() == 0 || n.separator == "") {
+    return (text, cuts.len());
+  }
+  let out = buf_new(text.len() + cuts.len() * n.separator.len());
+  let prev = 0;
+  let k = cuts.len();
+  while (k > 0) {
+    k -= 1;
+    buf_push_range(out, text, prev, cuts[k]);
+    buf_push(out, n.separator);
+    prev = cuts[k];
+  }
+  buf_push_range(out, text, prev, text.len());
+  let bytes = buf_take_bytes(out);
+  buf_free(out);
+  return (unsafe { string_from_bytes_unchecked(bytes) }, cuts.len());
+}
+
+function glibc_ctype_table(class_offset: i64): u8[] {
+  if (target_os() != "linux" || !utf8()) {
+    return [];
+  }
+  let Some(f) = glibc_category_file("LC_CTYPE", 0) else {
+    return [];
+  };
+  return ctype_table(f.path, f.base, f.length, class_offset);
+}
+
+pub struct ByteClasses { codeset: string, high: u8[] }
+
+// High-byte ctype flags of an active single-byte glibc locale.
+// LC_CTYPE item 0 is 384 network-order 16-bit class masks for -128..255.
+// Item 13 is MB_CUR_MAX, which distinguishes byte encodings from multibyte ones.
+pub function glibc_byte_classes(): Option[ByteClasses] {
+  let name = category_name("LC_CTYPE");
+  if (target_os() != "linux" || name == "C" || name == "POSIX" || !plain_name(name)) {
+    return None;
+  }
+  let Some(f) = glibc_category_file("LC_CTYPE", 0) else {
+    return None;
+  };
+  let codeset = ctype_codeset(f);
+  if (codeset == "") {
+    return None;
+  }
+  let Ok(rd) = open_reader(f.path) else {
+    return None;
+  };
+  let header = read_at(rd, f.base, 68i64);
+  let items = u32_at(header, 4);
+  let masks = u32_at(header, 8);
+  let limit = u32_at(header, 12);
+  let mb = u32_at(header, 60);
+  let next = u32_at(header, 64);
+  let data: u8[] = [];
+  if (items > 14 && masks >= 8i64 + 4i64 * items && masks + 768i64 <= limit && limit <= f.length && mb >= limit && mb + 4i64 <= next && next <= f.length) {
+    if (u32_at(read_at(rd, f.base + mb, 4i64), 0) == 1 && load_glibc(false, true)) {
+      data = read_at(rd, f.base + masks + 512i64, 256i64);
+    }
+  }
+  let _ = rd.close();
+  if (data.len() != 256) {
+    return None;
+  }
+  let flags = __alloc_u8(128);
+  for i in 0..128 {
+    flags = flags.with(i, data[2 * i + 1]);
+  }
+  return Some(ByteClasses { codeset: codeset, high: flags });
 }
 
 pub function glibc_widths(): u8[] {
@@ -649,7 +854,7 @@ function directory_loads_glibc(p: Parts, category: string, dirs: string[]): bool
         if (category == "LC_CTYPE" || utf8_codeset(p.codeset)) {
           return utf8_codeset(actual);
         }
-        return actual != "" && (!p.has_codeset || p.codeset.to_ascii_lower() == actual.to_ascii_lower());
+        return actual != "" && (!p.has_codeset || normalize(p.codeset) == normalize(actual));
       }
     }
     k += 1;
@@ -657,7 +862,7 @@ function directory_loads_glibc(p: Parts, category: string, dirs: string[]): bool
   return false;
 }
 
-function load_glibc(ctype_only: boolean): boolean {
+function load_glibc(ctype_only: boolean, ctype_loaded: boolean = false): boolean {
   let categories = if (ctype_only) { ["LC_CTYPE"] } else { glibc_categories() };
   let (dirs, from_env) = glibc_dirs();
   let archive: ArchiveLocale[] = [];
@@ -667,6 +872,9 @@ function load_glibc(ctype_only: boolean): boolean {
   let entries: Alias[] = [];
   let read_aliases = false;
   for category in categories {
+    if (ctype_loaded && category == "LC_CTYPE") {
+      continue;
+    }
     let name = category_name(category);
     if (name == "C" || name == "POSIX") {
       continue;
@@ -794,27 +1002,35 @@ function u32_at(b: u8[], at: i32): i64 {
 
 // `n` bytes of the reader from the offset `at`, or fewer at the end.
 function read_at(rd: Reader, at: i64, n: i64): u8[] {
-  let out: u8[] = [];
   if (n <= 0i64 || n > 67108864i64) {
-    return out;
+    return [];
   }
   let Ok(_) = rd.seek(at, 0) else {
-    return out;
+    return [];
   };
-  while (out.len() as i64 < n) {
-    let want = n - out.len() as i64;
-    let chunk = if (want > 65536i64) { 65536 } else { want as i32 };
-    let Ok(got) = rd.read_chunk_bytes(chunk) else {
-      return out;
-    };
-    if (got.len() == 0) {
-      return out;
-    }
-    for b in got {
-      out = out.append(b);
-    }
+  let Ok(first) = rd.read_chunk_bytes(if (n < 65536i64) { n as i32 } else { 65536 }) else {
+    return [];
+  };
+  let used = first.len();
+  if (used == 0 || used == n as i32) {
+    return first;
   }
-  return out;
+  let h = buf_new(used);
+  buf_push_bytes_range(h, first, 0, used);
+  while (used < n as i32) {
+    let want = n as i32 - used;
+    let Ok(chunk) = rd.read_chunk_bytes(if (want < 65536) { want } else { 65536 }) else {
+      break;
+    };
+    if (chunk.len() == 0) {
+      break;
+    }
+    buf_push_bytes_range(h, chunk, 0, chunk.len());
+    used += chunk.len();
+  }
+  let bytes = buf_take_bytes(h);
+  buf_free(h);
+  return bytes;
 }
 
 // The names of the locales in glibc's locale archive. The header holds the

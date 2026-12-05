@@ -381,6 +381,8 @@ func uniqRangeComparisonCases() []invocation {
 	cases := []invocation{
 		{name: "range comparison boundaries", stdin: plain},
 		{name: "range comparison boundaries counts", args: []string{"-c"}, stdin: plain},
+		{name: "case-insensitive range comparison boundaries", args: []string{"-ic"}, stdin: plain},
+		{name: "case-insensitive folded suffix at read boundary", args: []string{"-ic"}, stdin: strings.Repeat("x", 65535) + "a\n" + strings.Repeat("x", 65535) + "A\n"},
 		{name: "range comparison boundaries repeated", args: []string{"-d"}, stdin: plain},
 		{name: "range comparison boundaries zero terminated", args: []string{"-zc"}, stdin: strings.ReplaceAll(strings.ReplaceAll(plain, "\x00", "\x01"), "\n", "\x00")},
 		{name: "range comparison field boundaries", args: []string{"-f1", "-c"}, stdin: fields.String()},

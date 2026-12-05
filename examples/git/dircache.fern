@@ -7,12 +7,13 @@
 // flags when the extended bit is set. Version 4 keeps only the end of each
 // path: a count of bytes to take off the path before it, and the rest.
 import "std/array";
+import "core/cmp";
 import "std/hex";
 import "./objects";
 
 pub struct Entry { path: u8[], stage: i32, mode: i32, hash: string }
 
-pub struct Index { entries: Entry[] }
+pub struct Index { entries: Entry[], extensions_at: i32 }
 
 function be32(b: u8[], at: i32): i32 {
   return b[at] as i32 << 24 | b[at + 1] as i32 << 16 | b[at + 2] as i32 << 8 | b[at + 3] as i32;
@@ -20,15 +21,123 @@ function be32(b: u8[], at: i32): i32 {
 
 // The entries of the index file `path`, or no entry when there is no
 // sound file.
-pub function read(path: string, a: i32): Index {
+pub function read(path: string, gitdir: string, width: i32): Index {
+  let none = Index { entries: [], extensions_at: 0 };
   let Ok(b) = read_file_bytes(path) else {
-    return Index { entries: [] };
+    return none;
   };
-  return parse(b, a);
+  let overlay = parse(b, width);
+  let link = link_at(b, overlay.extensions_at, width);
+  if (link == 0) {
+    return overlay;
+  }
+  let hash = hex.encode(array.slice(b, link, link + width));
+  if (hash.trim_start_matches("0") == "") {
+    return overlay;
+  }
+  let Ok(shared) = read_file_bytes(gitdir + "/sharedindex." + hash) else {
+    return none;
+  };
+  if (shared.len() < width || hex.encode(array.slice(shared, shared.len() - width, shared.len())) != hash) {
+    return none;
+  }
+  let base = parse(shared, width);
+  if (base.extensions_at == 0) {
+    return none;
+  }
+  let at = link + width;
+  let end = link + be32(b, link - 4);
+  if (at == end) {
+    return if (overlay.entries.len() == 0) { base } else { none };
+  }
+  let Some(deleted) = bitmap(b, at, end, base.entries.len()) else {
+    return none;
+  };
+  let Some(replaced) = bitmap(b, deleted.next, end, base.entries.len()) else {
+    return none;
+  };
+  if (replaced.next != end || replaced.bits.len() > overlay.entries.len()) {
+    return none;
+  }
+  let entries: Entry[] = [];
+  let d = 0;
+  let r = 0;
+  for i in 0..base.entries.len() {
+    if (d < deleted.bits.len() && deleted.bits[d] == i) {
+      d += 1;
+    } else if (r < replaced.bits.len() && replaced.bits[r] == i) {
+      entries = entries.append(Entry { ...overlay.entries[r], path: base.entries[i].path });
+      r += 1;
+    } else {
+      entries = entries.append(base.entries[i]);
+    }
+  }
+  if (r != replaced.bits.len()) {
+    return none;
+  }
+  if (r < overlay.entries.len()) {
+    entries = entries.concat(array.slice(overlay.entries, r, overlay.entries.len()));
+    entries = cmp.sort_by(entries, (a: Entry, b: Entry): i32 => entry_order(a, b));
+  }
+  return Index { entries: entries, extensions_at: overlay.extensions_at };
+}
+
+function entry_order(a: Entry, b: Entry): i32 {
+  let order = compare(a.path, b.path);
+  return if (order == 0) { a.stage - b.stage } else { order };
+}
+
+struct Bitmap { bits: i32[], next: i32 }
+
+// Each run-length word precedes its literal words. Git numbers bits from
+// the least significant end of each big-endian 64-bit word.
+function bitmap(b: u8[], start: i32, end: i32, limit: i32): Option[Bitmap] {
+  if (end - start < 12) {
+    return None;
+  }
+  let size = be32(b, start);
+  let words = be32(b, start + 4);
+  if (size < 0 || size > limit || words <= 0 || words > (end - start - 12) / 8) {
+    return None;
+  }
+  let at = start + 8;
+  let stop = at + words * 8;
+  let bits: i32[] = [];
+  let bit: i64 = 0;
+  while (at < stop) {
+    let high = be32(b, at) as u32;
+    let low = be32(b, at + 4) as u32;
+    let run = (high & 1) as i64 << 31 | (low >> 1) as i64;
+    let literal = (high >> 1) as i32;
+    at += 8;
+    let after = bit + run * 64;
+    if (after > size as i64 + 63 || literal > (stop - at) / 8) {
+      return None;
+    }
+    if ((low & 1) != 0) {
+      for i in bit as i32..after.min(size as i64) as i32 {
+        bits = bits.append(i);
+      }
+    }
+    bit = after;
+    for w in 0..literal {
+      if (bit >= size as i64) {
+        return None;
+      }
+      for j in 0..64 {
+        if (bit + j as i64 < size as i64 && (b[at + 7 - j / 8] as i32 >> j % 8 & 1) != 0) {
+          bits = bits.append(bit as i32 + j);
+        }
+      }
+      at += 8;
+      bit += 64;
+    }
+  }
+  return Some(Bitmap { bits: bits, next: stop + 4 });
 }
 
 pub function parse(b: u8[], a: i32): Index {
-  let none = Index { entries: [] };
+  let none = Index { entries: [], extensions_at: 0 };
   if (b.len() < 12 || b[0] != b'D' || b[1] != b'I' || b[2] != b'R' || b[3] != b'C') {
     return none;
   }
@@ -103,7 +212,28 @@ pub function parse(b: u8[], a: i32): Index {
     last = path;
     entries = entries.append(Entry { path: path, stage: flags >> 12 & 3, mode: mode, hash: hash });
   }
-  return Index { entries: entries };
+  return Index { entries: entries, extensions_at: at };
+}
+
+// The link extension starts with the object name of the shared index.
+pub function shared_hash(b: u8[], width: i32): string {
+  let at = link_at(b, parse(b, width).extensions_at, width);
+  return if (at == 0) { "" } else { hex.encode(array.slice(b, at, at + width)) };
+}
+
+function link_at(b: u8[], at: i32, width: i32): i32 {
+  let end = b.len() - width;
+  while (at >= 12 && at <= end - 8) {
+    let size = be32(b, at + 4);
+    if (size < 0 || size > end - at - 8) {
+      break;
+    }
+    if (b[at] == b'l' && b[at + 1] == b'i' && b[at + 2] == b'n' && b[at + 3] == b'k' && size >= width) {
+      return at + 8;
+    }
+    at += 8 + size;
+  }
+  return 0;
 }
 
 function compare(a: u8[], b: u8[]): i32 {

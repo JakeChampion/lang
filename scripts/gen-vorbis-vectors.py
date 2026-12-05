@@ -17,10 +17,15 @@ AAC = runpy.run_path(str(ROOT / 'scripts/gen-aac-vectors.py'))
 def packets(data):
     at, pending, result = 0, b'', []
     while at < len(data):
-        assert data[at:at + 4] == b'OggS'
+        if len(data) - at < 27 or data[at:at + 5] != b'OggS\x00':
+            raise ValueError(f'invalid Ogg page header at byte {at}')
         count = data[at + 26]
         lengths = data[at + 27:at + 27 + count]
         position = at + 27 + count
+        if len(lengths) != count or sum(lengths) > len(data) - position:
+            raise ValueError(f'incomplete Ogg page at byte {at}')
+        if count and bool(data[at + 5] & 1) != bool(pending):
+            raise ValueError(f'inconsistent continued packet at byte {at}')
         for size in lengths:
             pending += data[position:position + size]
             position += size
@@ -28,7 +33,8 @@ def packets(data):
                 result.append(pending)
                 pending = b''
         at = position
-    assert not pending
+    if pending:
+        raise ValueError('incomplete final Ogg packet')
     return result
 
 
@@ -41,7 +47,8 @@ class Bits:
         self.values = []
 
     def put(self, value, width):
-        assert 0 <= value < 1 << width
+        if not 0 <= value < 1 << width:
+            raise ValueError(f'value {value} exceeds {width}-bit field')
         self.values += [(value >> i) & 1 for i in range(width)]
 
     def bytes(self):
@@ -90,6 +97,15 @@ def floor0_packets(amplitude_bits, order, dimension, residue_type):
     return result
 
 
+def encoded_fixtures():
+    fixtures = [('mono', 44100, 1, 4099, 'tone', 4), ('stereo', 48000, 2, 8193, 'tone', 4),
+        ('low-quality', 44100, 2, 4099, 'tone', -1), ('high-quality', 48000, 2, 4099, 'tone', 10),
+        ('transients', 48000, 2, 8193, 'transient', 4), ('silence', 44100, 1, 2048, 'silence', 4)]
+    fixtures += [(f'rate-{rate}', rate, 1, 3077, 'tone', 4) for rate in [8000, 11025, 16000, 22050, 32000, 96000, 192000]]
+    fixtures += [(f'channels-{channels}', 48000, channels, 4099, 'tone', 4) for channels in range(3, 9)]
+    return fixtures
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
@@ -105,17 +121,27 @@ def main():
     text += 'pub function vectors(): Vector[] {\n  return [\n'
     def freeze(name, rate, channels, encoded, values):
         nonlocal text, smoke
+        if len(values) < 4 or [v[:7] for v in values[:3]] != [b'\x01vorbis', b'\x03vorbis', b'\x05vorbis']:
+            raise ValueError(f'{name}: expected three Vorbis headers followed by audio')
+        if len(values[0]) < 16 or struct.unpack_from('<BI', values[0], 11) != (channels, rate):
+            raise ValueError(f'{name}: identification header disagrees with declared channels or rate')
         framed = b''.join(struct.pack('<I', len(value)) + value for value in values)
         raw = subprocess.check_output([str(args.reference)], input=framed)
         position, reference, counts = 0, b'', b''
         for _ in values[3:]:
+            if len(raw) - position < 4:
+                raise ValueError(f'{name}: missing reference frame count')
             count = raw[position:position + 4]
             frames = struct.unpack('<I', count)[0]
             position += 4
             counts += count
-            reference += raw[position:position + frames * channels * 4]
-            position += frames * channels * 4
-        assert position == len(raw)
+            end = position + frames * channels * 4
+            if end > len(raw):
+                raise ValueError(f'{name}: incomplete reference PCM')
+            reference += raw[position:end]
+            position = end
+        if position != len(raw) or not reference:
+            raise ValueError(f'{name}: trailing reference bytes or empty PCM')
         rows = b''.join(struct.pack('<I', len(value)) + value for value in values[3:])
         row = f'Vector {{ name: "{name}", rate: {rate}, channels: {channels}, frames: {len(reference) // (4 * channels)}, counts: "{pack(counts)}", identification: "{pack(values[0])}", setup: "{pack(values[2])}", packets: "{pack(rows)}", ogg: "{pack(encoded)}", pcm: "{pack(reference)}" }}'
         text += '    ' + row + ',\n'
@@ -127,14 +153,9 @@ def main():
             (args.keep / (name + '.ogg')).write_bytes(encoded)
             (args.keep / (name + '.f32')).write_bytes(reference)
 
-    fixtures = [('mono', 44100, 1, 4099, 'tone', 4), ('stereo', 48000, 2, 8193, 'tone', 4),
-        ('low-quality', 44100, 2, 4099, 'tone', -1), ('high-quality', 48000, 2, 4099, 'tone', 10),
-        ('transients', 48000, 2, 8193, 'transient', 4), ('silence', 44100, 1, 2048, 'silence', 4)]
-    fixtures += [(f'rate-{rate}', rate, 1, 3077, 'tone', 4) for rate in [8000, 11025, 16000, 22050, 32000, 96000, 192000]]
-    fixtures += [(f'channels-{channels}', 48000, channels, 4099, 'tone', 4) for channels in range(3, 9)]
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
-        for name, rate, channels, frames, mode, quality in fixtures:
+        for name, rate, channels, frames, mode, quality in encoded_fixtures():
             (temp / 'input.f32').write_bytes(AAC['signal'](channels, frames, mode))
             layout = ['-channel_layout', {3: '3.0', 4: 'quad'}[channels]] if channels in [3, 4] else []
             AAC['run'](['-f', 'f32le', '-ar', str(rate), '-ac', str(channels), *layout, '-i', str(temp / 'input.f32'),
@@ -142,7 +163,6 @@ def main():
                 str(temp / 'encoded.ogg')])
             encoded = (temp / 'encoded.ogg').read_bytes()
             values = packets(encoded)
-            assert values[0][:7] == b'\x01vorbis' and values[2][:7] == b'\x05vorbis'
             freeze(name, rate, channels, encoded, values)
     for amplitude, order, dimension, residue in [(8, 1, 1, 0), (16, 1, 1, 1), (8, 3, 2, 1), (8, 4, 3, 1), (8, 3, 2, 2)]:
         name = f'floor0-a{amplitude}-o{order}-d{dimension}-r{residue}'

@@ -2,6 +2,8 @@ import "std/errno";
 import "std/string";
 import "std/array";
 import "std/i32";
+import "std/i64";
+import "std/result";
 import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/signals";
@@ -142,7 +144,7 @@ function style_round(): i32 {
   return 2;
 }
 
-struct Settings { mode: i32, units: u64, chunk_k: u64, style: i32, alpha: string, suffix_len: i32, start: u64, have_start: boolean, add_suffix: string, sep: i32, elide: boolean, verbose: boolean, filter: boolean, command: string, sigpipe_default: boolean, prefix: string }
+struct Settings { mode: i32, units: u64, chunk_k: u64, style: i32, alpha: string, suffix_len: i32, start: string, have_start: boolean, add_suffix: string, sep: i32, elide: boolean, verbose: boolean, filter: boolean, command: string, sigpipe_default: boolean, prefix: string }
 
 function alpha_alpha(): string {
   return "abcdefghijklmnopqrstuvwxyz";
@@ -157,7 +159,7 @@ function alpha_hex(): string {
 }
 
 function settings_new(): Settings {
-  return Settings { mode: mode_none(), units: 1000 as u64, chunk_k: 0 as u64, style: style_bytes(), alpha: alpha_alpha(), suffix_len: 0, start: 0 as u64, have_start: false, add_suffix: "", sep: 10, elide: false, verbose: false, filter: false, command: "", sigpipe_default: false, prefix: "x" };
+  return Settings { mode: mode_none(), units: 1000 as u64, chunk_k: 0 as u64, style: style_bytes(), alpha: alpha_alpha(), suffix_len: 0, start: "", have_start: false, add_suffix: "", sep: 10, elide: false, verbose: false, filter: false, command: "", sigpipe_default: false, prefix: "x" };
 }
 
 function set_mode(s: Settings, m: i32): Settings {
@@ -226,74 +228,42 @@ function u64_max(): u64 {
 }
 
 function suffix_length_operand(value: string): i32 {
-  let r: (u64, i32) = gnu.parse_number(value);
+  let i = 0;
+  while (i < value.len() && gnu.is_blank(value[i] as i32)) {
+    i += 1;
+  }
+  let negative = i < value.len() && value[i] as i32 == 45;
+  let number = value;
+  if (negative && i + 1 < value.len() && gnu.is_digit(value[i + 1] as i32)) {
+    number = slice_unchecked(value, i + 1, value.len()).to_owned();
+  }
+  let r: (u64, i32) = gnu.parse_number(number);
   if (gnu.count_malformed(r.1)) {
-    if (negated_number(value)) {
-      gnu.error("invalid suffix length: " + gnu.quote(value) + ": " + gnu.eoverflow_text());
-      exit(1);
-    }
     gnu.error("invalid suffix length: " + gnu.quote(value));
     exit(1);
   }
-  if (gnu.count_overflow(r.1)) {
-    gnu.error("invalid suffix length: " + gnu.quote(value) + ": " + gnu.eoverflow_text());
-    exit(1);
-  }
-  if (r.0 > 1000000 as u64) {
+  if (gnu.count_overflow(r.1) || negative && r.0 != 0 as u64 || r.0 > 1000000 as u64) {
     gnu.error("invalid suffix length: " + gnu.quote(value) + ": " + gnu.eoverflow_text());
     exit(1);
   }
   return r.0 as i32;
 }
 
-function negated_number(value: string): boolean {
-  let i = 0;
-  while (i < value.len() && gnu.is_blank(value[i] as i32)) {
-    i += 1;
+function start_operand(value: string, hex: boolean): string {
+  let base = if (hex) { 16 } else { 10 };
+  let first = 0;
+  while (first < value.len() && value[first] as i32 == 48) {
+    first += 1;
   }
-  if (i >= value.len() || value[i] as i32 != 45) {
-    return false;
-  }
-  let rest = slice_unchecked(value, i + 1, value.len()) + "";
-  let r: (u64, i32) = gnu.parse_number(rest);
-  return !gnu.count_malformed(r.1);
-}
-
-function start_operand(value: string, hex: boolean): u64 {
-  let word = "numerical";
-  let base = 10;
-  if (hex) {
-    word = "hexadecimal";
-    base = 16;
-  }
-  if (value.len() == 0) {
-    return 0 as u64;
-  }
-  let v = 0 as u64;
-  let i = 0;
+  let i = first;
   while (i < value.len()) {
-    let d = digit_value(value[i] as i32, base);
-    if (d < 0) {
+    if (digit_value(value[i] as i32, base) < 0) {
+      let word = if (hex) { "hexadecimal" } else { "numerical" };
       gnu.die_usage(gnu.quote(value) + ": invalid start value for " + word + " suffix", 1);
     }
-    match (v.checked_mul(base as u64)) {
-      Some(m) => {
-        match (m.checked_add(d as u64)) {
-          Some(a) => {
-            v = a;
-          },
-          None => {
-            gnu.die_usage(gnu.quote(value) + ": invalid start value for " + word + " suffix", 1);
-          }
-        }
-      },
-      None => {
-        gnu.die_usage(gnu.quote(value) + ": invalid start value for " + word + " suffix", 1);
-      }
-    }
     i += 1;
   }
-  return v;
+  return slice_unchecked(value, first, value.len()).to_owned();
 }
 
 function digit_value(c: i32, base: i32): i32 {
@@ -338,13 +308,13 @@ function chunk_operand(value: string, s: Settings): Settings {
   let k = 0 as u64;
   let n = 0 as u64;
   if (slash < 0) {
-    n = chunk_count(body, body);
+    n = chunk_count(body, body, false);
   } else {
     let kstr = slice_unchecked(body, 0, slash) + "";
     let nstr = slice_unchecked(body, slash + 1, body.len()) + "";
-    k = chunk_count(kstr, body);
-    n = chunk_count(nstr, nstr);
-    if (k > n) {
+    k = chunk_count(kstr, body, true);
+    n = chunk_count(nstr, nstr, false);
+    if (k == 0 as u64 || k > n) {
       gnu.error("invalid chunk number: " + gnu.quote(kstr));
       exit(1);
     }
@@ -352,46 +322,54 @@ function chunk_operand(value: string, s: Settings): Settings {
   return Settings { ...set_mode(s, mode_chunks()), units: n, chunk_k: k, style: style };
 }
 
-function chunk_count(value: string, blame: string): u64 {
-  let r: (u64, i32) = gnu.parse_number(value);
-  if (gnu.count_malformed(r.1)) {
+function chunk_count(value: string, blame: string, selector: boolean): u64 {
+  let i = 0;
+  while (i < value.len() && gnu.is_blank(value[i] as i32)) {
+    i += 1;
+  }
+  let start = i;
+  let negative = i < value.len() && value[i] as i32 == 45;
+  if (negative || i < value.len() && value[i] as i32 == 43) {
+    i += 1;
+  }
+  let digits = i;
+  while (i < value.len() && gnu.is_digit(value[i] as i32)) {
+    i += 1;
+  }
+  let parsed = i64.parse_i64(slice_unchecked(value, start, i));
+  let n = parsed.unwrap_or(9223372036854775807i64);
+  if (i > digits && parsed.is_err() && (negative || selector || i != value.len())) {
+    gnu.error("invalid number of chunks: " + gnu.quote(blame) + ": " + gnu.erange_text());
+    exit(1);
+  }
+  if (i == digits || i != value.len() || !selector && n <= 0i64) {
     gnu.error("invalid number of chunks: " + gnu.quote(blame));
     exit(1);
   }
-  let n = r.0;
-  if (gnu.count_overflow(r.1)) {
-    n = u64_max();
-  }
-  if (n == 0 as u64) {
-    if (blame == value) {
-      gnu.error("invalid number of chunks: " + gnu.quote(blame));
-    } else {
-      gnu.error("invalid chunk number: " + gnu.quote(value));
-    }
-    exit(1);
-  }
-  return n;
+  return n.max(0i64) as u64;
 }
 
 struct Suffix { alpha: string, idx: i32[], reserved: i32, auto: boolean, done: boolean }
 
-function suffix_new(alpha: string, width: i32, auto: boolean, start: u64): Suffix {
+function suffix_new(alpha: string, width: i32, auto: boolean, start: string): Suffix {
+  if (start.len() > width) {
+    gnu.die_usage("numerical suffix start value is too large for the suffix length", 1);
+  }
   let idx: i32[] = [];
+  let padding = width - start.len();
   let i = 0;
-  while (i < width) {
+  while (i < padding) {
     idx = idx.append(0);
     i += 1;
   }
-  let base = alpha.len() as u64;
-  let v = start;
-  let p = width - 1;
-  while (v > 0 as u64) {
-    if (p < 0) {
-      gnu.die_usage("numerical suffix start value is too large for the suffix length", 1);
+  i = 0;
+  while (i < start.len()) {
+    let digit = digit_value(start[i] as i32, alpha.len());
+    if (digit < 0) {
+      gnu.die_usage(gnu.quote(start) + ": invalid start value for numerical suffix", 1);
     }
-    idx = idx.with(p, (v % base) as i32);
-    v /= base;
-    p -= 1;
+    idx = idx.append(digit);
+    i += 1;
   }
   return Suffix { alpha: alpha, idx: idx, reserved: 0, auto: auto, done: false };
 }
@@ -1408,15 +1386,12 @@ function scan(argv: string[]): (Settings, string[]) {
             gnu.die_usage("invalid suffix " + gnu.quote(m.value) + ", contains directory separator", 1);
           }
           s = Settings { ...s, add_suffix: m.value };
-        } else if (m.id == opt_numeric()) {
-          s = Settings { ...s, alpha: alpha_decimal(), start: 0 as u64, have_start: false };
+        } else if (m.id == opt_numeric() || m.id == opt_hex()) {
+          let hex = m.id == opt_hex();
+          let alpha = if (hex) { alpha_hex() } else { alpha_decimal() };
+          s = Settings { ...s, alpha: alpha };
           if (m.has_value) {
-            s = Settings { ...s, start: start_operand(m.value, false), have_start: true };
-          }
-        } else if (m.id == opt_hex()) {
-          s = Settings { ...s, alpha: alpha_hex(), start: 0 as u64, have_start: false };
-          if (m.has_value) {
-            s = Settings { ...s, start: start_operand(m.value, true), have_start: true };
+            s = Settings { ...s, start: start_operand(m.value, hex), have_start: true };
           }
         } else if (m.id == opt_filter()) {
           s = Settings { ...s, filter: true, command: m.value };

@@ -25,7 +25,8 @@ not in front keeps running as a second phone would. Then it:
    types a server with key events and ENTER, and requires that the copy
    saves the server and loads it at the next start.
 
-OUT_DIR gets logcat and a screenshot of each copy.
+OUT_DIR gets logs of the call, reconnection, server entry and final startup,
+and a screenshot of each copy.
 """
 
 from contextlib import ExitStack
@@ -63,6 +64,22 @@ def logcat():
 def foreground(package):
     """The service of package is a foreground service."""
     return "isForeground=true" in adb("shell", "dumpsys", "activity", "services", package, check=False)
+
+
+def walkie_wake_lock_owners(power):
+    """PIDs holding the app's enabled partial wake lock in dumpsys power."""
+    owners = set()
+    active = False
+    for line in power.splitlines():
+        if line.startswith("Wake Locks: size="):
+            active = True
+        elif active:
+            if not line.startswith("  "):
+                break
+            lock = re.match(r"  PARTIAL_WAKE_LOCK\s+'fern:walkie'(.*?) \(uid=\d+ pid=(\d+)\b", line)
+            if lock and "DISABLED" not in lock[1].split():
+                owners.add(lock[2])
+    return owners
 
 
 def lines_of(log, p):
@@ -132,12 +149,12 @@ def start_both():
     return pid(FIRST), pid(SECOND)
 
 
-def meet_again():
+def meet_again(out):
     """Stops both copies and starts them again. Each copy loads the identity
     of the other from its files, so the two connect with no string."""
     for package in (FIRST, SECOND):
         adb("shell", "am", "force-stop", package)
-    adb("logcat", "-c")
+    archive_log(out, "call")
     a, b = start_both()
     log = logcat()
     for p in (a, b):
@@ -147,11 +164,11 @@ def meet_again():
     wait_for("each copy sees the other confirm again", lambda log: has(log, a, "walkie: the other phone confirmed") and has(log, b, "walkie: the other phone confirmed"), 10)
 
 
-def type_server(w, h):
+def type_server(w, h, out):
     """Types a room server through the key events of the phone keyboard."""
     for package in (FIRST, SECOND):
         adb("shell", "am", "force-stop", package)
-    adb("logcat", "-c")
+    archive_log(out, "reconnect")
     to_front(FIRST)
     wait_for("the first copy starts alone", lambda log: pid(FIRST) != "" and has(log, pid(FIRST), "walkie: node "))
     a = pid(FIRST)
@@ -164,14 +181,21 @@ def type_server(w, h):
     adb("shell", "input", "keyevent", "KEYCODE_ENTER")
     wait_for("the copy saves the server", lambda log: has(log, a, "walkie: server " + SERVER), 10)
     adb("shell", "am", "force-stop", FIRST)
-    adb("logcat", "-c")
+    archive_log(out, "server-entry")
     to_front(FIRST)
     wait_for("the copy loads the server", lambda log: pid(FIRST) != "" and has(log, pid(FIRST), ", server " + SERVER))
 
 
 def screen_size():
-    m = re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size").splitlines()[-1])
-    return int(m.group(1)), int(m.group(2))
+    output = adb("shell", "wm", "size")
+    for label in ("Override size:", "Physical size:"):
+        for line in output.splitlines():
+            if line.startswith(label):
+                match = re.fullmatch(r"([1-9][0-9]*)x([1-9][0-9]*)", line[len(label):].strip())
+                if match:
+                    return int(match[1]), int(match[2])
+                raise Failure(f"invalid emulator display size: {line}")
+    raise Failure(f"wm size returned no display size: {output.strip()!r}")
 
 
 def has(log, p, text):
@@ -259,6 +283,11 @@ def talk_from_notice(a, b, out):
     wait_for("the copy stops talking from its notification", stopped, 10)
 
 
+def archive_log(out, phase):
+    Path(out, f"logcat-{phase}.txt").write_text(logcat())
+    adb("logcat", "-c")
+
+
 def save(out):
     log = logcat()
     with open(f"{out}/logcat.txt", "w") as f:
@@ -327,7 +356,7 @@ def run(apk, second_apk, out, cleanup):
     for package in (FIRST, SECOND):
         wait_for(package + " runs its foreground service", lambda log: foreground(package))
     wait_for("both copies stay awake", lambda log: has(log, a, "walkie: awake with the screen off") and has(log, b, "walkie: awake with the screen off"))
-    if adb("shell", "dumpsys", "power").count("fern:walkie") < 2:
+    if not {a, b}.issubset(walkie_wake_lock_owners(adb("shell", "dumpsys", "power"))):
         raise Failure("Android does not list a wake lock of each copy")
     wait_for("both copies make keys", lambda log: has(log, a, "walkie: keys are ready") and has(log, b, "walkie: keys are ready"))
     w, h = screen_size()
@@ -354,8 +383,8 @@ def run(apk, second_apk, out, cleanup):
     crashes = [line for line in log.splitlines() if CRASH.search(line)]
     if crashes:
         raise Failure("logcat: " + "; ".join(crashes))
-    meet_again()
-    type_server(w, h)
+    meet_again(out)
+    type_server(w, h, out)
 
 
 def check_device(apk, second_apk, out, cleanup):

@@ -1,6 +1,7 @@
 // The index of a packfile, made from the packfile.
 import "std/array";
 import "std/deflate";
+import "std/crypto";
 import "std/hex";
 import "std/hash/crc32";
 import "std/i64";
@@ -455,7 +456,7 @@ pub function checked_offsets(data: string, count: i32, raw: i32): Result[i64[], 
     return Err("fatal: early EOF");
   }
   let view = data.as_bytes();
-  if (hex.encode(objects.digest(raw, view[0:end])) != hex.encode(view[end:end + raw])) {
+  if (!crypto.consteq(objects.digest(raw, view[0:end]), view[end:end + raw])) {
     return Err("fatal: pack is corrupted (SHA1 mismatch)");
   }
   if (end + raw != data.len()) {

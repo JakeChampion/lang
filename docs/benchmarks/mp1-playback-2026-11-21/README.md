@@ -14,7 +14,7 @@ Sharing the 1,728-float synthesis array and 128-float transform array across con
 
 Use `scripts/gen-mp1-vectors.py`'s `frame(version, rate_index, mode, ext, seq)` with the first four arguments set to `(1, 0, 3, 0)`, `(1, 1, 0, 0)`, or `(2, 0, 1, 0)`, respectively. Concatenate 120 frames with `seq = i % 3`.
 
-Build `bench/audio/mp1.fern` with the same optimized self-host compiler and the two stdlib trees (baseline `9b3a510a4c`). Build `scripts/audio-reference/mp3_freeformat_bench.c` with `cc -O3 -ffp-contract=off -DFERN_MPEG_LAYERS_12` and headers from pinned minimp3 revision `ea99364f61c14656440e8d77e9c233ccf3124633`. Add `-DFERN_MP3_BENCH_SIMD` for the SIMD build. Run each executable with arguments `INPUT whole 30 OUTPUT.f32 decode`.
+Build `bench/audio/mp1.fern` with the same optimized self-host compiler and the two stdlib trees (baseline `9b3a510a4c`). Build `scripts/audio-reference/mp3_freeformat_bench.c` with `cc -O3 -ffp-contract=off -DFERN_MPEG_LAYER_1` and headers from pinned minimp3 revision `ea99364f61c14656440e8d77e9c233ccf3124633`. Add `-DFERN_MP3_BENCH_SIMD` for the SIMD build. Run each executable with arguments `INPUT whole 30 OUTPUT.f32 decode`.
 
 ## Densely allocated subbands and an independent stream
 

@@ -520,7 +520,9 @@ The decoder keeps the unpadded extent, so later frames need no lookahead.
 A Layer I extent must be a whole number of four-byte slots.
 Free-format MPEG-1 Layer II uses the allocation tables for 192 kbit/s per channel, as ISO 11172-3 Table B.2 specifies.
 
-The nine free-format fixtures are four synthetic Layer I streams and five libtwolame Layer II streams without a bitrate index.
+The free-format fixtures include five synthetic Layer I streams and seven libtwolame Layer II streams without a bitrate index.
+The Layer I streams cover all four channel modes and all four joint-stereo bounds.
+The Layer II streams cover all four channel modes, including a protected stream that switches from joint stereo to stereo.
 Fern output matches pinned scalar minimp3 bit for bit.
 The generator also checks that each Layer II stream decodes in minimp3 to the same PCM as its indexed original.
 

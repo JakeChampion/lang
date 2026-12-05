@@ -1,0 +1,31 @@
+import "std/time";
+import "std/tz";
+import "./locale";
+
+pub struct Format { iso: boolean }
+
+pub function selected(): Format {
+  return Format { iso: locale.hard("LC_TIME") };
+}
+
+pub function (f: Format) width(): i32 {
+  return if (f.iso) { 16 } else { 12 };
+}
+
+function two(v: i32): string {
+  if (v < 10) {
+    return "0" + v.to_string();
+  }
+  return v.to_string();
+}
+
+pub function (f: Format) stamp(z: tz.Zone, sec: i64): string {
+  let dt = z.at(time.timestamp_from_unix(sec)).to_datetime();
+  let hm = two(dt.time.hour) + ":" + two(dt.time.minute);
+  if (f.iso) {
+    return dt.date.year.to_string() + "-" + two(dt.date.month) + "-" + two(dt.date.day) + " " + hm;
+  }
+  let name = time.month_name(dt.date.month);
+  let day = if (dt.date.day < 10) { " " + dt.date.day.to_string() } else { dt.date.day.to_string() };
+  return slice_unchecked(name, 0, 3) + " " + day + " " + hm;
+}

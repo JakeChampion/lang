@@ -158,6 +158,27 @@ func TestSelfHostExampleGitOptions(t *testing.T) {
 			for _, c := range []string{"log --format=%aN|%aE|%cN", "log --oneline -1 -- ./f", "log --oneline -1 -- ../f", "rev-parse HEAD:./f"} {
 				gitCompareEnv(t, oracle, port, dir, gitDir, strings.Fields(c)...)
 			}
+			t.Run("configured worktree setup", func(t *testing.T) {
+				repo := t.TempDir()
+				gitInit(t, oracle, repo, run)
+				path := filepath.Join(repo, ".git", "config")
+				original, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, setting := range []string{"worktree", "worktree =", "worktree = missing", "worktree = HEAD", "bare = true\n worktree = .."} {
+					if err := os.WriteFile(path, append(original, []byte("\n[core]\n "+setting+"\n")...), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					gitCompare(t, oracle, port, repo, "input", "hash-object", "--stdin")
+					gitCompare(t, oracle, port, repo, "", "rev-parse", "--show-toplevel")
+					gitCompareEnv(t, oracle, port, repo, []string{"GIT_WORK_TREE=."}, "rev-parse", "--git-dir")
+				}
+			})
+			for _, value := range []string{"", "0x0", "-0k", "false", "true"} {
+				must("config", "core.bare", value)
+				gitCompare(t, oracle, port, dir, "", "rev-parse", "--is-bare-repository", "--is-inside-work-tree")
+			}
 			must("config", "core.bare", "true")
 			gitCompareEnv(t, oracle, port, dir, gitDir, "log", "--format=%aN|%aE|%cN")
 			gitCompareEnv(t, oracle, port, dir, gitDir, "rev-parse", "HEAD:./f")
@@ -170,17 +191,27 @@ func TestSelfHostExampleGitOptions(t *testing.T) {
 			gitCompare(t, oracle, port, dir, "", "log", "-2")
 			must("config", "log.excludeDecoration", "refs/tags")
 			gitCompare(t, oracle, port, dir, "", "log", "--oneline", "--decorate")
+			t.Run("rev-parse multi-pack setting", func(t *testing.T) {
+				repo := t.TempDir()
+				gitInit(t, oracle, repo, run)
+				if _, stderr, code := oracle.run(t, repo, "", "config", "core.multiPackIndex", "invalid"); code != 0 {
+					t.Fatal(stderr)
+				}
+				gitCompare(t, oracle, port, repo, "", "rev-parse")
+				gitCompare(t, oracle, port, repo, "", "rev-parse", "--git-dir")
+				gitCompare(t, oracle, port, repo, "", "rev-parse", "--local-env-vars")
+			})
 			t.Run("repository format version", func(t *testing.T) {
 				path := filepath.Join(dir, ".git", "config")
 				original, err := os.ReadFile(path)
 				if err != nil {
 					t.Fatal(err)
 				}
-				for _, version := range []string{"2", "not-a-number", "0x1", "2\n repositoryformatversion = 1", "1\n[extensions]\n unseen = true\n other = true", "0\n[extensions]\n noop-v1 = true", "1\n[extensions]\n refstorage = other", "1\n[extensions]\n objectformat = bad\n objectformat = sha1", "1\n[extensions]\n compatobjectformat"} {
+				for _, version := range []string{"-1\n[extensions]\n objectformat = sha256\n refstorage = reftable", "-2", "2", "not-a-number", "0x1", "2\n repositoryformatversion = 1", "1\n[extensions]\n unseen = true\n other = true", "0\n[extensions]\n noop-v1 = true", "1\n[extensions]\n refstorage = other", "1\n[extensions]\n objectformat = bad\n objectformat = sha1", "1\n[extensions]\n compatobjectformat"} {
 					if err := os.WriteFile(path, append(original, []byte("\n[core]\n repositoryformatversion = "+version+"\n")...), 0o644); err != nil {
 						t.Fatal(err)
 					}
-					gitCompare(t, oracle, port, dir, "", "rev-parse", "--git-dir")
+					gitCompare(t, oracle, port, dir, "", "rev-parse", "--git-dir", "--show-object-format", "--show-ref-format")
 					gitCompare(t, oracle, port, dir, "input", "hash-object", "--stdin")
 					gitCompare(t, oracle, port, dir, "", "verify-pack", "a.idx", "b.idx")
 				}

@@ -48,25 +48,31 @@ def reference(temp):
 def frame_offsets(data):
     at = 0
     if data[:3] == b'ID3':
+        if len(data) < 10 or any(b >= 128 for b in data[6:10]):
+            raise ValueError("invalid ID3 header size")
         size = 0
         for b in data[6:10]:
-            assert b < 128
             size = size * 128 + b
         at = 10 + size
+        if at > len(data):
+            raise ValueError("truncated ID3 tag")
     offsets = []
-    while at + 4 <= len(data):
-        assert data[at] == 255
+    while at < len(data):
+        if len(data) - at < 4:
+            raise ValueError(f"truncated Layer III frame header at byte {at}")
         a, b, c = data[at + 1:at + 4]
-        assert a & 6 == 2
+        if data[at] != 255 or a & 0xe6 != 0xe2 or a & 0x18 == 0x08:
+            raise ValueError(f"invalid Layer III frame header at byte {at}")
+        if (b >> 2 & 3) == 3 or not 0 < b >> 4 < 15:
+            raise ValueError(f"unsupported sample rate or bitrate at byte {at}")
         version = 1 if a & 8 else 2 if a & 16 else 25
         rates = [44100, 48000, 32000]
         rate = rates[b >> 2 & 3] // (1 if version == 1 else 2 if version == 2 else 4)
         kbps = ([0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320] if version == 1 else
                 [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160])[b >> 4]
-        assert kbps
         size = (144000 if version == 1 else 72000) * kbps // rate + (b >> 1 & 1)
         if size > len(data) - at:
-            break
+            raise ValueError(f"truncated Layer III frame at byte {at}")
         offsets.append((at, size, rate, 1 if c >> 6 == 3 else 2))
         at += size
     return offsets
@@ -119,7 +125,8 @@ def remuxed(temp, data):
     data = (temp / 'remux.mp3').read_bytes()
     data = data[frame_offsets(data)[0][0]:]
     tag = data.find(b'Lavf', 0, frame_offsets(data)[0][1])
-    assert tag >= 0 and data[tag + 21:tag + 24] == bytes(3), 'zero delay and padding extension'
+    if tag < 0 or data[tag + 21:tag + 24] != bytes(3):
+        raise ValueError("expected a remux tag with zero delay and padding")
     return data
 
 
@@ -164,12 +171,14 @@ def switched(rate=8000, block=2, mixed=True):
             if kind == block:
                 # Table zero consumes no bits. Table one codes six zero pairs, then +/- one.
                 payload += '1' * 6 + '010' + '1' * 6 + '011'
-        assert len(side) == (256 if version == 3 else 136)
+        if len(side) != (256 if version == 3 else 136):
+            raise ValueError(f"invalid side information length {len(side)}")
         data = int(payload.ljust((len(payload) + 7) // 8 * 8, '0') or '0', 2).to_bytes((len(payload) + 7) // 8, 'big')
         header = bytes([255, 0xe3 | (version << 3), 0x10 | (rates.index(rate) << 2), 0])
         size = (144000 * 32 if version == 3 else 72000 * 8) // rate
         frame = header + int(side, 2).to_bytes(len(side) // 8, 'big') + data
-        assert len(frame) <= size
+        if len(frame) > size:
+            raise ValueError(f"encoded frame exceeds its {size}-byte slot")
         frames.append(frame.ljust(size, b'\0'))
     return b''.join(frames)
 
@@ -185,8 +194,12 @@ def main():
             data = encoded(temp, rate, cc)
             cases.append((f'mpeg-{rate}-{cc}', data, rate, cc, False, pcm_of(temp, ref, data)))
         for rate, cc in [(16000, 2), (48000, 2)]:
-            data = encoded(temp, rate, cc, gapless=True, vbr=True)
-            cases.append((f'gapless-vbr-{rate}', data, rate, cc, True, pcm_of(temp, ref, data, True)))
+            source = signal(rate, cc, rate // 40)
+            data = encoded(temp, rate, cc, gapless=True, vbr=True, values=source)
+            pcm = pcm_of(temp, ref, data, True)
+            if len(pcm) != len(source) * 4:
+                raise ValueError(f"gapless VBR at {rate} Hz: expected {len(source)} float32 samples, got {len(pcm)} bytes")
+            cases.append((f'gapless-vbr-{rate}', data, rate, cc, True, pcm))
         for name, count in [('l3-si_block.bit', 20), ('l3-test45.bit', 8), ('l3-test46.bit', 8)]:
             data = download('vectors/' + name, ISO[name])
             offsets = frame_offsets(data)
@@ -202,21 +215,29 @@ def main():
         for name, data, rate, cc, gapless, pcm in cases:
             path = temp / 'verify.mp3'
             path.write_bytes(data)
+            if not gapless:
+                samples = sum((1152 if rate >= 32000 else 576) * channels
+                              for _, _, rate, channels in frame_offsets(data))
+                if len(pcm) != samples * 4:
+                    raise ValueError(f"{name}: expected {samples} raw samples, got {len(pcm)} PCM bytes")
             b = struct.unpack('<' + 'f' * (len(pcm) // 4), pcm)
             if name in ISO_PCM:
                 source = download('vectors/' + name.removesuffix('.bit') + '.pcm', ISO_PCM[name])
                 values = source[:len(pcm)//2]
                 a = [v / 32768 for v in struct.unpack('<' + 'h' * (len(values)//2), values)]
-                assert len(a) == len(b), name
-                assert max(abs(x - y) for x, y in zip(a, b)) <= 1 / 32768, name
+                if not b or len(a) != len(b) or not all(abs(x - y) <= 1 / 32768 for x, y in zip(a, b)):
+                    raise ValueError(f"{name}: scalar PCM differs from the ISO reference")
             else:
                 actual = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'mp3', '-i', str(path), '-f', 'f32le', 'pipe:1'], capture_output=True, check=True).stdout
-                assert len(actual) == len(pcm), (name, len(actual), len(pcm))
+                if not pcm or len(actual) != len(pcm):
+                    raise ValueError(f"{name}: FFmpeg returned {len(actual)} bytes for {len(pcm)} bytes of scalar PCM")
                 a = struct.unpack('<' + 'f' * (len(actual) // 4), actual)
-                assert max(abs(x - y) for x, y in zip(a, b)) < 0.0001, name
+                if not all(abs(x - y) < 0.0001 for x, y in zip(a, b)):
+                    raise ValueError(f"{name}: scalar PCM differs from FFmpeg")
         (temp / 'mixed8k.mp3').write_bytes(mixed)
         mixed_pcm = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'mp3', '-i', str(temp / 'mixed8k.mp3'), '-f', 'f32le', 'pipe:1'], capture_output=True, check=True).stdout
-        assert len(mixed_pcm) == 2304 * 4
+        if len(mixed_pcm) != 2304 * 4:
+            raise ValueError(f"expected 2304 mixed-block samples, got {len(mixed_pcm)} PCM bytes")
     lines = ['// Generated by scripts/gen-mp3-vectors.py.',
              '// minimp3 reference: ' + tables.REV + ' (CC0).',
              'pub struct Vector { name: string, bytes: string, rate: i32, channels: i32, gapless: boolean, samples: i32, crc: u32 }',

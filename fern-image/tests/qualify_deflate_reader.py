@@ -41,10 +41,15 @@ def corpus():
     rng = random.Random(SEED)
     cases = []
 
-    def add(name, data):
+    unknown = object()
+
+    def add(name, data, expected=unknown):
         if len(data) > 200000:
             raise ValueError("input limit exceeded")
-        cases.append({"name": name, "data": data, "expected": reference(data)})
+        decoded = reference(data)
+        if expected is not unknown and decoded != expected:
+            raise ValueError(f"{name}: zlib disagrees with the known result")
+        cases.append({"name": name, "data": data, "expected": decoded})
 
     for size in [0, 1, 2, 3, 255, 256, 257, 258, 259, 32767, 32768, 32769, 65539]:
         for pattern in ["zero", "periodic", "noise"]:
@@ -54,21 +59,21 @@ def corpus():
                 for strategy in [zlib.Z_DEFAULT_STRATEGY, zlib.Z_FIXED]:
                     encoder = zlib.compressobj(level, zlib.DEFLATED, -15, strategy=strategy)
                     encoded = encoder.compress(raw) + encoder.flush()
-                    assert reference(encoded) == (raw, len(encoded))
-                    add(f"zlib-{size}-{pattern}-{level}-{strategy}", encoded)
+                    add(f"zlib-{size}-{pattern}-{level}-{strategy}", encoded, (raw, len(encoded)))
     raw = bytes((i * 37 + i // 251) % 256 for i in range(32768))
     distant = b"\0\0\x80\xff\x7f" + raw + bytes([3, 222, 255, 15, 0])
-    assert reference(distant) == (raw + raw[:3], len(distant))
-    add("manual-distance-32768", distant)
-    add("manual-distance-with-trailing", distant + b"trailing bytes")
-    add("empty-chain", b"\0\0\0\xff\xff" * 600 + b"\3\0")
+    distant_result = (raw + raw[:3], len(distant))
+    add("manual-distance-32768", distant, distant_result)
+    add("manual-distance-with-trailing", distant + b"trailing bytes", distant_result)
+    add("empty-chain", b"\0\0\0\xff\xff" * 600 + b"\3\0", (b"", 3002))
     encoder = zlib.compressobj(6, zlib.DEFLATED, -15)
     split = encoder.compress(b"before flush" * 300) + encoder.flush(zlib.Z_SYNC_FLUSH)
     split += encoder.compress(b"after flush" * 300) + encoder.flush()
-    add("flush-and-cross-block-history", split)
-    add("trailing-stream", split + split)
+    split_result = (b"before flush" * 300 + b"after flush" * 300, len(split))
+    add("flush-and-cross-block-history", split, split_result)
+    add("trailing-stream", split + split, split_result)
     encoder = zlib.compressobj(9, zlib.DEFLATED, -15)
-    add("output-limit", encoder.compress(b"x" * (LIMIT + 1)) + encoder.flush())
+    add("output-limit", encoder.compress(b"x" * (LIMIT + 1)) + encoder.flush(), None)
     for name, encoded, expected in [
         ("literal-only", "05c001040000000010000000000000000001000000000000000000000000000000000000000000008010", b"AAA"),
         ("empty-distance", "05c001040000000010000000000000000000000000000000000000000000000000000000000000008000", b""),
@@ -81,9 +86,7 @@ def corpus():
         ("missing-end", "05c001040000000010000000000000000003000000000000000000000000000000000000000000000000", None),
     ]:
         data = bytes.fromhex(encoded)
-        decoded = reference(data)
-        assert (decoded[0] if decoded else None) == expected
-        add(name, data)
+        add(name, data, None if expected is None else (expected, len(data)))
     base = next(c["data"] for c in cases if c["name"] == "zlib-32769-periodic-6-0")
     for end in range(len(base)):
         add(f"prefix-{end}", base[:end])
@@ -109,6 +112,19 @@ def workspace(output, start, batch):
             (failure / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
             print("failure fixtures: " + str(failure), file=sys.stderr)
             raise
+
+
+def worker_fields(case, line, index):
+    if case["expected"] is None:
+        error = r"(truncated|malformed|limit|checksum|length|header)"
+        match = re.fullmatch(rf"index={index} status=error error={error} eager_error={error}", line)
+        if match and (case["name"] != "output-limit" or match.groups() == ("limit", "limit")):
+            return dict(index=str(index), status="error", error=match[1], eager_error=match[2])
+    else:
+        raw, consumed = case["expected"]
+        if line == f"index={index} status=ok bytes={len(raw)} consumed={consumed}":
+            return dict(index=str(index), status="ok", bytes=str(len(raw)), consumed=str(consumed))
+    raise ValueError(f"invalid worker result for {case['name']}: {line}")
 
 
 def main():
@@ -167,15 +183,13 @@ def main():
                 raise ValueError("invalid worker output count")
             batches.append({"first": start, "count": len(batch), "allocations": int(census[1]), "exit_code": result.returncode})
             for i, (name, case, line) in enumerate(zip(names, batch, lines)):
-                fields = dict(field.split("=", 1) for field in line.split())
+                fields = worker_fields(case, line, i)
                 expected = case["expected"]
-                if fields.get("index") != str(i) or fields.get("status") != ("ok" if expected else "error"):
-                    raise ValueError("reference outcome mismatch: " + case["name"] + ": " + line)
                 sample = {"name": case["name"], "input_sha256": sha(case["data"]), "input_bytes": len(case["data"]), **fields}
                 if expected is not None:
-                    raw, consumed = expected
-                    if (directory / (name + ".raw")).read_bytes() != raw or int(fields["bytes"]) != len(raw) or int(fields["consumed"]) != consumed:
-                        raise ValueError("reference bytes or consumption mismatch: " + case["name"])
+                    raw, _ = expected
+                    if (directory / (name + ".raw")).read_bytes() != raw:
+                        raise ValueError("reference bytes mismatch: " + case["name"])
                     sample["output_sha256"] = sha(raw)
                 if (directory / name).read_bytes() != case["data"]:
                     raise ValueError("input changed")

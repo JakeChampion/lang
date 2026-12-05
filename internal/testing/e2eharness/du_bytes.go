@@ -98,36 +98,28 @@ func RunDUByteCases(t *testing.T, bin string, runner []string, target string, ce
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			env := append(os.Environ(), "LC_ALL=C")
-			var want []byte
-			if !tc.InvalidName {
-				ref := exec.CommandContext(ctx, oracle, tc.Args...)
-				ref.Dir, ref.Env, ref.Stdin = dir, env, strings.NewReader(tc.Input)
-				var err error
-				want, err = ref.Output()
-				if err != nil {
-					t.Fatalf("GNU run: %v", err)
-				}
-				if tc.Collation && runtime.GOOS == "darwin" && !strings.Contains(target, "darwin") {
-					want = []byte("5\tab\n2\té🙂\n0\tempty\n8\tf]\n11\t=]\n")
-				}
+			ref := exec.CommandContext(ctx, oracle, tc.Args...)
+			ref.Dir, ref.Env, ref.Stdin = dir, env, strings.NewReader(tc.Input)
+			want, wantErr, wantCode := rawPathResult(t, ref)
+			if tc.Collation && runtime.GOOS == "darwin" && !strings.Contains(target, "darwin") {
+				want = []byte("5\tab\n2\té🙂\n0\tempty\n8\tf]\n11\t=]\n")
 			}
 			argv := append(append(append([]string{}, runner...), bin), tc.Args...)
 			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 			cmd.Dir, cmd.Env, cmd.Stdin = dir, env, strings.NewReader(tc.Input)
-			var out, diagnostic bytes.Buffer
-			cmd.Stdout, cmd.Stderr = &out, &diagnostic
-			err := cmd.Run()
-			if tc.InvalidName {
-				if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 || out.Len() != 0 || !strings.Contains(diagnostic.String(), "invalid UTF-8 file name") {
-					t.Fatalf("invalid filename: %v output=%q\n%s", err, out.String(), diagnostic.String())
+			out, diagnostic, gotCode := rawPathResult(t, cmd)
+			if gotCode != wantCode || !bytes.Equal(out, want) {
+				t.Fatalf("exit=%d want=%d; output=%q want=%q; diagnostic=%q", gotCode, wantCode, out, want, diagnostic)
+			}
+			if tc.InvalidName && isWasiRunner(runner) {
+				if !strings.Contains(diagnostic, "invalid UTF-8 file name") {
+					t.Fatalf("expected a WASI filename diagnostic, got %q", diagnostic)
 				}
-			} else if err != nil || !bytes.Equal(out.Bytes(), want) {
-				t.Fatalf("run: %v output=%q want=%q\n%s", err, out.Bytes(), want, diagnostic.String())
+			} else if pathDiagnostic(diagnostic) != pathDiagnostic(wantErr) {
+				t.Fatalf("diagnostic=%q want=%q", diagnostic, wantErr)
 			}
 			if census != nil {
-				census(t, diagnostic.String())
-			} else if !tc.InvalidName && diagnostic.Len() != 0 {
-				t.Fatalf("unexpected diagnostic: %s", diagnostic.String())
+				census(t, diagnostic)
 			}
 		})
 	}

@@ -11,11 +11,20 @@ function compare(actual: [f32], count: i32, bytes: [u8], at: i32): boolean {
     let difference = actual[i] - expected;
     let magnitude = if (expected < 0.0f32) { -expected } else { expected };
     let tolerance = 0.0001f32 + 0.000002f32 * magnitude;
-    if (!actual[i].is_finite() || difference > tolerance || difference < -tolerance) {
+    if (!difference.is_finite() || difference > tolerance || difference < -tolerance) {
       return false;
     }
   }
   return true;
+}
+
+function non_finite_reference(): test.TestOutcome {
+  let nan: u8[] = [0u8, 0u8, 192u8, 127u8];
+  let infinity: u8[] = [0u8, 0u8, 128u8, 127u8];
+  if (compare([0.0f32], 1, nan, 0) || compare([0.0f32], 1, infinity, 0)) {
+    return test.fail("accepted non-finite reference PCM");
+  }
+  return test.pass();
 }
 
 function transforms(): test.TestOutcome {
@@ -153,6 +162,7 @@ function bounds(): test.TestOutcome {
 
 function main(): i32 {
   let runner = test.new("Vorbis inverse transforms and overlap against independent C");
+  runner = runner.it("rejects non-finite reference PCM", non_finite_reference);
   runner = runner.it("all eight block sizes and two spectral inputs", transforms);
   runner = runner.it("all block transitions against whole-timeline window accumulation", overlap);
   runner = runner.it("independent interleaved channel histories", channels);

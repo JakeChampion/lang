@@ -3,12 +3,15 @@
 // decoders of gzip, zlib, zip and compress (LZW) data, with the messages
 // of pigz 2.8.
 import "std/deflate" as deflate;
+import "std/deflate/zlib" as zd;
 import "std/hash/crc32";
 import "std/string";
 import "std/array";
 import "std/tz";
 import "std/time";
 import "std/f64";
+import "std/u32";
+import "std/u64";
 
 pub const VERSION: string = "pigz 2.8";
 
@@ -49,7 +52,7 @@ pub struct Options {
   maxsplits: i32,
   blocksplitting: boolean,
   splitlast: boolean,
-  files: string[],
+  files: Option[string][],
   // The option that waits for its parameter, as a 1-based index into
   // "bpSIJAC", or 0.
   get: i32,
@@ -60,6 +63,8 @@ pub enum Parsed {
   // The message, and the verbosity when the error came, which prints it
   // only when above 0.
   Abort(string, i32),
+  // pigz reports the offending byte, even when it starts a UTF-8 sequence.
+  InvalidShort(u8, i32),
   // An option that writes text and stops, with the text for the standard
   // output and for the standard error.
   Stop(string, string),
@@ -218,14 +223,13 @@ function option(o: Options, arg: Option[string]): Step {
     if (text == "-") {
       return Took(o, false);
     }
-    let letters = text.drop(1);
     if (text.starts_with("--")) {
       let Some(short) = long_option(text.drop(2)) else {
         return Failed(Abort("invalid option: " + text, o.verbosity));
       };
-      letters = short;
+      return shorts(o, short, 0);
     }
-    return shorts(o, letters);
+    return shorts(o, text, 1);
   }
   if (pending) {
     return parameter(o, text);
@@ -237,10 +241,8 @@ function option(o: Options, arg: Option[string]): Step {
 // option that takes a parameter is its parameter, except for -S and -C.
 // It keeps the branches of option() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function shorts(o: Options, letters: string): Step {
-  let bytes = letters.bytes();
-  let i = 0;
-  while (i < bytes.len()) {
+function shorts(o: Options, letters: string, i: i32): Step {
+  while (i < letters.len()) {
     if (o.get != 0) {
       if (o.get == 3) {
         return Failed(Abort("invalid usage: -S must be followed by space", o.verbosity));
@@ -248,14 +250,14 @@ function shorts(o: Options, letters: string): Step {
       if (o.get == 7) {
         return Failed(Abort("invalid usage: -C must be followed by space", o.verbosity));
       }
-      return parameter(o, letters.drop(i));
+      return parameter(o, slice_unchecked(letters, i, letters.len()).to_owned());
     }
-    let c = bytes[i];
+    let c = letters[i];
     if (digit(c)) {
       let level = (c - b'0') as i64;
-      while (i + 1 < bytes.len() && digit(bytes[i + 1])) {
+      while (i + 1 < letters.len() && digit(letters[i + 1])) {
         i += 1;
-        level = level * 10 + (bytes[i] - b'0') as i64;
+        level = level * 10 + (letters[i] - b'0') as i64;
         if (level > 2147483647i64) {
           return Failed(Abort("only levels 0..9 and 11 are allowed", o.verbosity));
         }
@@ -267,7 +269,7 @@ function shorts(o: Options, letters: string): Step {
       i += 1;
       continue;
     }
-    match (letter(o, c, letters.drop(i))) {
+    match (letter(o, c)) {
       Took(next, _) => {
         o = next;
       },
@@ -280,11 +282,10 @@ function shorts(o: Options, letters: string): Step {
   return Took(o, true);
 }
 
-// One option letter `c`, which is the first byte of `rest`.
+// One byte in a group of short options.
 // A table with one arm for each option letter of pigz.
 // fern-lint: allow cyclomatic-complexity
-function letter(o: Options, c: u8, rest: string): Step {
-  let bad = "-" + rest.take(1);
+function letter(o: Options, c: u8): Step {
   return match (c) {
     b'A' => Took(Options { ...o, get: 6 }, true),
     b'C' => Took(Options { ...o, get: 7 }, true),
@@ -301,8 +302,8 @@ function letter(o: Options, c: u8, rest: string): Step {
     b'S' => Took(Options { ...o, get: 3 }, true),
     b'V' => Failed(Stop(VERSION + "\n" + (if (o.verbosity > 1) { "zlib 1.3\n" } else { "" }), "")),
     b'Y' => Took(Options { ...o, sync: true }, true),
-    b'Z' => Failed(Abort("invalid option: LZW output not supported: " + bad, o.verbosity)),
-    b'a' => Failed(Abort("invalid option: no ascii conversion: " + bad, o.verbosity)),
+    b'Z' => Failed(Abort("invalid option: LZW output not supported: -Z", o.verbosity)),
+    b'a' => Failed(Abort("invalid option: no ascii conversion: -a", o.verbosity)),
     b'b' => Took(Options { ...o, get: 1 }, true),
     b'c' => Took(Options { ...o, pipeout: true }, true),
     b'd' => Took(Options { ...o, headis: if (o.decode == 0) { o.headis >> 2 } else { o.headis }, decode: 1 }, true),
@@ -320,7 +321,7 @@ function letter(o: Options, c: u8, rest: string): Step {
     b'U' => Took(Options { ...o, strategy: 3 }, true),
     b'v' => Took(Options { ...o, verbosity: o.verbosity + 1 }, true),
     b'z' => Took(Options { ...o, form: 1, sufx: ".zz" }, true),
-    _ => Failed(Abort("invalid option: " + bad, o.verbosity)),
+    _ => Failed(InvalidShort(c, o.verbosity)),
   };
 }
 
@@ -333,15 +334,12 @@ function num(text: string): Result[u64, string] {
   if (text.len() == 0) {
     return Err("internal error: empty parameter");
   }
-  let val = 0u64;
-  for c in text.bytes() {
-    let d = (c - b'0') as u64;
-    if (!digit(c) || val != 0u64 && (18446744073709551615u64 - d) / val < 10u64) {
-      return Err("invalid numeric parameter: " + text);
+  if (digit(text[0])) {
+    if let Ok(value) = u64.parse_u64(text) {
+      return Ok(value);
     }
-    val = val * 10u64 + d;
   }
-  return Ok(val);
+  return Err("invalid numeric parameter: " + text);
 }
 
 // The parameter of -b, -p, -S, -I, -J, -A or -C.
@@ -394,29 +392,23 @@ function parameter(o: Options, text: string): Step {
   return Took(Options { ...next, maxsplits: value }, true);
 }
 
-// The words of an environment variable, split as pigz splits them: at each
-// space or tab, where a space or tab at the end can leave an empty word.
-function env_words(text: string): string[] {
-  let bytes = text.bytes();
-  let words: string[] = [];
+// The options in the environment variable `name`, split on spaces and tabs.
+pub function parse_env(o: Options, name: string, text: string): Parsed {
   let at = 0;
-  while (at < bytes.len()) {
-    while (at < bytes.len() && (bytes[at] == b' ' || bytes[at] == b'\t')) {
+  while (at < text.len()) {
+    while (at < text.len() && (text[at] == b' ' || text[at] == b'\t')) {
       at += 1;
     }
-    let end = at;
-    while (end < bytes.len() && bytes[end] != b' ' && bytes[end] != b'\t') {
-      end += 1;
+    let start = at;
+    while (at < text.len() && text[at] != b' ' && text[at] != b'\t') {
+      at += 1;
     }
-    words = words.append(text.drop(at).take(end - at));
-    at = if (end < bytes.len()) { end + 1 } else { end };
-  }
-  return words;
-}
-
-// The options in the environment variable `name`, which holds `text`.
-pub function parse_env(o: Options, name: string, text: string): Parsed {
-  for word in env_words(text) {
+    // pigz consumes one separator here. Further trailing whitespace gives
+    // one empty argument on the next iteration.
+    let word = slice_unchecked(text, start, at).to_owned();
+    if (at < text.len()) {
+      at += 1;
+    }
     match (option(o, Some(word))) {
       Took(next, true) => {
         o = next;
@@ -441,7 +433,7 @@ pub function parse_env(o: Options, name: string, text: string): Parsed {
 
 // The arguments after the program name, as main() of pigz reads them: each
 // option first, then the files. `--` ends the options, and `-` before it is
-// the standard input, which `files` holds as "".
+// the standard input, which `files` holds as None.
 // It keeps the branches of main() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 pub function parse_args(o: Options, args: string[]): Parsed {
@@ -452,7 +444,7 @@ pub function parse_args(o: Options, args: string[]): Parsed {
       break;
     }
   }
-  let files: string[] = [];
+  let files: Option[string][] = [];
   for i in 0..ended {
     match (option(o, Some(args[i]))) {
       Took(next, true) => {
@@ -460,7 +452,7 @@ pub function parse_args(o: Options, args: string[]): Parsed {
       },
       Took(next, false) => {
         o = next;
-        files = files.append(if (args[i] == "-") { "" } else { args[i] });
+        files = files.append(if (args[i] == "-") { None } else { Some(args[i]) });
       },
       Failed(p) => {
         return p;
@@ -476,7 +468,7 @@ pub function parse_args(o: Options, args: string[]): Parsed {
     }
   }
   for i in ended + 1..args.len() {
-    files = files.append(args[i]);
+    files = files.append(Some(args[i]));
   }
   return Run(Options { ...o, files: files });
 }
@@ -510,39 +502,68 @@ pub function suffixes(): string[] {
 // compressed_suffix(): the length of the compressed suffix of `name`, or 0.
 pub function compressed_suffix(name: string): i32 {
   let n = name.len();
-  for suffix in [".zip", ".ZIP", ".tgz", ".gz", "-gz", ".zz", "-zz", ".z", "-z", "_z", ".Z"] {
-    if (n > suffix.len() && name.ends_with(suffix)) {
-      return suffix.len();
+  if (n < 3) {
+    return 0;
+  }
+  let last = name[n - 1];
+  let prev = name[n - 2];
+  if (last == b'z') {
+    if (prev == b'.' || prev == b'-' || prev == b'_') {
+      return 2;
     }
+    if (n > 3 && (prev == b'g' || prev == b'z')) {
+      let sep = name[n - 3];
+      if (sep == b'.' || sep == b'-') {
+        return 3;
+      }
+      if (n > 4 && prev == b'g' && sep == b't' && name[n - 4] == b'.') {
+        return 4;
+      }
+    }
+  } else if (last == b'Z' && prev == b'.') {
+    return 2;
+  } else if (n > 4 && (last == b'p' && name.ends_with(".zip") || last == b'P' && name.ends_with(".ZIP"))) {
+    return 4;
   }
   return 0;
 }
 
-// justname(): the last component of `path`.
-pub function justname(path: string): string {
-  let bytes = path.bytes();
-  let at = bytes.len();
-  while (at > 0 && bytes[at - 1] != b'/') {
+function basename_start(path: string): i32 {
+  let at = path.len();
+  while (at > 0 && path[at - 1] != b'/') {
     at -= 1;
   }
-  return path.drop(at);
+  return at;
+}
+
+// justname(): the last component of `path`.
+pub function justname(path: string): string {
+  let start = basename_start(path);
+  if (start == 0) {
+    return path;
+  }
+  return slice_unchecked(path, start, path.len()).to_owned();
 }
 
 // The name that a decompression of `path` writes: the name in the header
 // for -N, else `path` without its compressed suffix, with .tar for .tgz.
 pub function decompressed_name(path: string, header_name: Option[u8[]], restore_name: boolean): string {
-  let base = path.take(path.len() - compressed_suffix(path));
   if (restore_name) {
     if let Some(name) = header_name {
       // Filesystem names retain each byte of the member basename.
       let saved = unsafe { string_from_bytes_unchecked(name) };
-      return path.take(path.len() - justname(path).len()) + justname(saved);
+      return slice_unchecked(path, 0, basename_start(path)) + justname(saved);
     }
   }
-  if (path.drop(base.len()) == ".tgz") {
+  let suffix = compressed_suffix(path);
+  if (suffix == 0) {
+    return path;
+  }
+  let base = slice_unchecked(path, 0, path.len() - suffix);
+  if (suffix == 4 && path.ends_with(".tgz")) {
     return base + ".tar";
   }
-  return base;
+  return base.to_owned();
 }
 
 function put16(own out: u8[], v: i64): u8[] {
@@ -568,7 +589,11 @@ pub function gzip_header(name: Option[string], mtime: i64, level: i32, comment: 
     flags += 16;
   }
   let xfl = if (level >= 9) { 2 } else if (level == 1) { 4 } else { 0 };
-  let out = put32([31 as u8, 139 as u8, 8 as u8, flags as u8], mtime).append(xfl as u8).append(3 as u8);
+  let out = [
+    31 as u8, 139 as u8, 8 as u8, flags as u8,
+    mtime as u8, (mtime >> 8) as u8, (mtime >> 16) as u8, (mtime >> 24) as u8,
+    xfl as u8, 3 as u8,
+  ];
   if let Some(n) = name {
     out = out.concat(n.bytes()).append(0 as u8);
   }
@@ -579,8 +604,10 @@ pub function gzip_header(name: Option[string], mtime: i64, level: i32, comment: 
 }
 
 pub function gzip_trailer(check: u32, ulen: i64): u8[] {
-  let none: u8[] = [];
-  return put32(put32(none, check as i64), ulen);
+  return [
+    check as u8, (check >> 8) as u8, (check >> 16) as u8, (check >> 24) as u8,
+    ulen as u8, (ulen >> 8) as u8, (ulen >> 16) as u8, (ulen >> 24) as u8,
+  ];
 }
 
 // The zlib header of pigz, with its clue of the level.
@@ -616,38 +643,37 @@ pub function zip_header(name: string, mtime: i64, dos: i64): u8[] {
 // fern-lint: allow cyclomatic-complexity
 pub function zip_trailer(name: string, mtime: i64, dos: i64, comment: Option[string], check: u32, ulen: i64, clen: i64, head: i64): u8[] {
   let low32 = 4294967295i64;
-  let start: u8[] = [];
-  let desc = put64(put64(put32(put32(start, 134695760i64), check as i64), clen), ulen);
+  let out: u8[] = [];
+  out = put64(put64(put32(put32(out, 134695760i64), check as i64), clen), ulen);
   let zip64 = ulen >= low32 || clen >= low32;
   let note = match (comment) {
     Some(c) => c,
     None => "",
   };
-  let first: u8[] = [];
-  let cent = put32(first, 33639248i64).append(45 as u8).append(255 as u8);
-  cent = put16(put16(put16(cent, 45i64), 8i64), 8i64);
-  cent = put32(put32(put32(put32(cent, dos), check as i64), if (zip64) { low32 } else { clen }), if (zip64) { low32 } else { ulen });
-  cent = put16(put16(put16(cent, name.len() as i64), if (zip64) { 29i64 } else { 9i64 }), note.len() as i64);
-  cent = put32(put32(put16(put16(cent, 0i64), 0i64), 0i64), 0i64);
-  cent = cent.concat(name.bytes());
+  let directory = out.len();
+  out = put32(out, 33639248i64).append(45 as u8).append(255 as u8);
+  out = put16(put16(put16(out, 45i64), 8i64), 8i64);
+  out = put32(put32(put32(put32(out, dos), check as i64), if (zip64) { low32 } else { clen }), if (zip64) { low32 } else { ulen });
+  out = put16(put16(put16(out, name.len() as i64), if (zip64) { 29i64 } else { 9i64 }), note.len() as i64);
+  out = put32(put32(put16(put16(out, 0i64), 0i64), 0i64), 0i64);
+  out = out.concat(name.bytes());
   if (zip64) {
-    cent = put64(put64(put16(put16(cent, 1i64), 16i64), ulen), clen);
+    out = put64(put64(put16(put16(out, 1i64), 16i64), ulen), clen);
   }
-  cent = put32(put16(put16(cent, 21589i64), 5i64).append(1 as u8), mtime);
-  cent = cent.concat(note.bytes());
-  let at = head + clen + desc.len() as i64;
-  let size = cent.len() as i64;
+  out = put32(put16(put16(out, 21589i64), 5i64).append(1 as u8), mtime);
+  out = out.concat(note.bytes());
+  let at = head + clen + directory as i64;
+  let size = (out.len() - directory) as i64;
   let far = at >= low32;
-  let end: u8[] = [];
   if (far) {
-    end = put64(put32(put16(put16(put64(put32(end, 101075792i64), 44i64), 45i64), 45i64), 0i64), 0i64);
-    end = put64(put64(put64(put64(put32(end, 0i64), 1i64), 1i64), size), at);
-    end = put32(put64(put32(put32(end, 117853008i64), 0i64), at + size), 1i64);
+    out = put32(put32(put16(put16(put64(put32(out, 101075792i64), 44i64), 45i64), 45i64), 0i64), 0i64);
+    out = put64(put64(put64(put64(out, 1i64), 1i64), size), at);
+    out = put32(put64(put32(put32(out, 117853008i64), 0i64), at + size), 1i64);
   }
-  end = put16(put16(put32(end, 101010256i64), 0i64), 0i64);
-  end = put16(put16(end, if (far) { 65535i64 } else { 1i64 }), if (far) { 65535i64 } else { 1i64 });
-  end = put16(put32(put32(end, if (far) { low32 } else { size }), if (far) { low32 } else { at }), 0i64);
-  return desc.concat(cent).concat(end);
+  out = put16(put16(put32(out, 101010256i64), 0i64), 0i64);
+  out = put16(put16(out, if (far) { 65535i64 } else { 1i64 }), if (far) { 65535i64 } else { 1i64 });
+  out = put16(put32(put32(out, if (far) { low32 } else { size }), if (far) { low32 } else { at }), 0i64);
+  return out;
 }
 
 // The local time of a Unix time: the year, the month from 1, the day, the
@@ -663,7 +689,11 @@ pub struct Civil {
 }
 
 pub function local(t: i64): Civil {
-  let off = tz.local_zone().offset_at(time.timestamp_from_unix(t)) as i64;
+  return local_in(tz.local_zone(), t);
+}
+
+function local_in(zone: tz.Zone, t: i64): Civil {
+  let off = zone.offset_at(time.timestamp_from_unix(t)) as i64;
   return civil(t + off);
 }
 
@@ -755,8 +785,13 @@ pub function dos2time(dos: i64, now: i64): i64 {
 pub function ctime(t: i64): string {
   let c = local(t);
   let days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  return days[c.weekday as i32] + " " + month_day(c) + " " + two(c.hour) + ":" + two(c.minute) + ":" + two(c.second) + " " + c.year.to_string();
+}
+
+function month_day(c: Civil): string {
   let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  return days[c.weekday as i32] + " " + months[(c.month - 1i64) as i32] + " " + c.day.to_string().pad_start(2, ' ') + " " + two(c.hour) + ":" + two(c.minute) + ":" + two(c.second) + " " + c.year.to_string();
+  return months[(c.month - 1i64) as i32] + " " + c.day.to_string().pad_start(2, ' ');
 }
 
 function two(v: i64): string {
@@ -1321,8 +1356,7 @@ function check_add(own c: Check, part: u8[]): Check {
   if (!c.adler) {
     return Check { ...c, crc: c.crc.update(part), len: c.len + part.len() as i64 };
   }
-  let a = deflate.adler32(part);
-  let value = if (c.len == 0i64) { a } else { crc_combine(c.value, a, part.len() as i64, true) };
+  let value = zd.adler32_update(c.value, part);
   return Check { ...c, value: value, len: c.len + part.len() as i64 };
 }
 
@@ -1822,145 +1856,200 @@ pub struct Listing {
   text: u8[],
 }
 
+pub struct ListingTime { now: i64, local: Cell[Option[ListingZone]] }
+
+pub struct ListingZone { zone: tz.Zone, year: i64 }
+
+pub function listing_time(now: i64): ListingTime {
+  let empty: Option[ListingZone] = None;
+  return ListingTime { now: now, local: cell_new(empty) };
+}
+
 // One line of show_info(): `method` and `check` of the input, `clen` and
 // `len` its compressed and original lengths, and `cont` for a member after
 // the first. `name` is the name in the header, if any.
 // It keeps the branches of show_info() of pigz in their order, to check against it.
+pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: boolean, comment: Option[u8[]]): Listing {
+  if (o.verbosity == 0) {
+    return Listing { ...l, first: false };
+  }
+  let row = buf_new(l.text.len() + 128);
+  buf_push_bytes_range(row, l.text, 0, l.text.len());
+  append_info(row, l.first, o, path, name, stamp, clock, form, method, check, clen, len, cont, comment);
+  let text = buf_take_bytes(row);
+  buf_free(row);
+  return Listing { first: false, text: text };
+}
+
+// Append one visible row directly to the caller's output buffer.
 // fern-lint: allow cyclomatic-complexity
-pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]], stamp: i64, now: i64, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: boolean, comment: Option[u8[]]): Listing {
-  let tag = tag_of(o, path, name, cont);
-  let lines = "";
-  let first = l.first;
+pub function append_info(row: usize, first: boolean, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: boolean, comment: Option[u8[]]): void {
   if (first) {
     if (o.verbosity > 1) {
-      lines += "method    check    timestamp    ";
+      buf_push(row, "method    check    timestamp    ");
     }
-    if (o.verbosity > 0) {
-      lines += "compressed   original reduced  name\n";
-    }
-    first = false;
+    buf_push(row, "compressed   original reduced  name\n");
   }
   if (o.verbosity > 1) {
-    lines += method_column(o, form, method, check) + stamp_text(stamp, now, cont) + "  ";
+    append_method(row, o, form, method, check);
+    buf_push(row, stamp_text(stamp, clock, cont));
+    buf_push(row, "  ");
   }
-  let text = l.text.concat(lines.bytes());
-  if (o.verbosity > 0) {
-    // The lengths are unsigned, as length_t of pigz is.
-    let in_tot = clen as u64;
-    let out_tot = len as u64;
-    let unknown = form == 3 && o.decode == 0 || method == 8 && in_tot > out_tot + (out_tot >> 10u64) + 12u64 || method == 257 && in_tot > out_tot + (out_tot >> 1u64) + 3u64;
-    let sizes = length_text(clen) + " " + length_text(len);
-    let middle = if (unknown) { "?  unk    " } else { " " + percent(len, clen) + "  " };
-    text = text.concat((sizes + middle).bytes()).concat(tag).append(b'\n');
+  // The lengths are unsigned, as length_t of pigz is.
+  let in_tot = clen as u64;
+  let out_tot = len as u64;
+  let unknown = form == 3 && o.decode == 0 || method == 8 && in_tot > out_tot + (out_tot >> 10u64) + 12u64 || method == 257 && in_tot > out_tot + (out_tot >> 1u64) + 3u64;
+  append_lengths(row, clen, len);
+  if (unknown) {
+    buf_push(row, "?  unk    ");
+  } else {
+    append_percent(row, len, clen);
+    buf_push(row, "  ");
   }
+  append_tag(row, o, path, name, cont);
+  buf_push(row, "\n");
   if (o.verbosity > 1) {
     if let Some(c) = comment {
-      text = text.concat(c).append(b'\n');
+      buf_push_bytes_range(row, c, 0, c.len());
+      buf_push(row, "\n");
     }
   }
-  return Listing { first: first, text: text };
 }
 
 // printf("%10ju") of a length.
-function length_text(v: i64): string {
-  return (v as u64).to_string().pad_start(10, ' ');
+function append_length(row: usize, v: u64): void {
+  let padding = 9;
+  let digits = v;
+  while (digits >= 10u64 && padding > 0) {
+    digits /= 10u64;
+    padding -= 1;
+  }
+  buf_push_range(row, "         ", 0, padding);
+  buf_push_decimal(row, v);
+}
+
+function append_lengths(row: usize, clen: i64, len: i64): void {
+  append_length(row, clen as u64);
+  buf_push_byte(row, 32);
+  append_length(row, len as u64);
 }
 
 // The name in a listing: the name in the header, or the name of the input
 // without its suffix, cut to 48 bytes, or to 16 with -v.
-function tag_of(o: Options, path: string, name: Option[u8[]], cont: boolean): u8[] {
+function append_tag(row: usize, o: Options, path: string, name: Option[u8[]], cont: boolean): void {
+  if (cont) {
+    buf_push(row, "<...>");
+    return;
+  }
   let max = if (o.verbosity > 1) { 16 } else { 48 };
-  let tag = "<...>".bytes();
-  if (!cont) {
-    match (name) {
-      Some(n) => {
-        tag = first_bytes(n, max + 1);
-      },
-      None => {
-        let n = path.len() - compressed_suffix(path);
-        tag = first_bytes(path.bytes(), n);
-        if (path.drop(n) == ".tgz") {
-          tag = tag.concat(".tar".bytes());
-        }
-        tag = first_bytes(tag, max + 1);
-      }
+  if let Some(saved) = name {
+    if (saved.len() > max) {
+      buf_push_bytes_range(row, saved, 0, max - 3);
+      buf_push(row, "...");
+    } else {
+      buf_push_bytes_range(row, saved, 0, saved.len());
+    }
+    return;
+  }
+  let suffix = compressed_suffix(path);
+  let n = path.len() - suffix;
+  let tar = suffix == 4 && path.ends_with(".tgz");
+  if (n > max || tar && n > max - 4) {
+    buf_push_range(row, path, 0, max - 3);
+    buf_push(row, "...");
+  } else {
+    buf_push_range(row, path, 0, n);
+    if (tar) {
+      buf_push(row, ".tar");
     }
   }
-  if (tag.len() > max) {
-    return array.slice(tag, 0, max - 3).concat("...".bytes());
-  }
-  return tag;
-}
-
-function first_bytes(bytes: u8[], n: i32): u8[] {
-  if (bytes.len() > n) {
-    return array.slice(bytes, 0, n);
-  }
-  return bytes;
 }
 
 // The time in a listing: the month, the day and the time, or the year for
 // another year than now.
-function stamp_text(stamp: i64, now: i64, cont: boolean): string {
+function stamp_text(stamp: i64, clock: ListingTime, cont: boolean): string {
   if (stamp == 0i64 || cont) {
     return "------ -----";
   }
-  let text = ctime(stamp);
-  if (text.drop(20) != ctime(now).drop(20)) {
-    return text.drop(4).take(7) + text.drop(19).take(5);
+  let local = match (clock.local.get()) {
+    Some(saved) => saved,
+    None => {
+      let zone = tz.local_zone();
+      let saved = ListingZone { zone: zone, year: local_in(zone, clock.now).year };
+      clock.local.set(Some(saved));
+      saved
+    },
+  };
+  let date = local_in(local.zone, stamp);
+  let day = month_day(date);
+  if (date.year != local.year) {
+    return day + "  " + date.year.to_string().take(4);
   }
-  return text.drop(4).take(12);
+  return day + " " + two(date.hour) + ":" + two(date.minute);
 }
 
 // The method and the check in a verbose listing.
-function method_column(o: Options, form: i32, method: i32, check: u32): string {
+function append_method(row: usize, o: Options, form: i32, method: i32, check: u32): void {
+  if (form < 1 && method == 257) {
+    buf_push(row, "lzw     --------  ");
+    return;
+  }
+  buf_push(row, if (form > 1) { "zip" } else if (form == 1) { "zlib" } else { "gzip" });
+  let width = if (form > 1) { 3 } else { 2 };
+  let number = method.to_string();
+  buf_push_range(row, "   ", 0, (width - number.len()).max(0));
+  buf_push(row, number);
   if (form == 3 && o.decode == 0) {
-    return "zip" + method.to_string().pad_start(3, ' ') + "  --------  ";
+    buf_push(row, "  --------  ");
+  } else {
+    buf_push(row, "  ");
+    append_check(row, check);
+    buf_push(row, "  ");
   }
-  if (form > 1) {
-    return "zip" + method.to_string().pad_start(3, ' ') + "  " + check_hex(check) + "  ";
-  }
-  if (form == 1) {
-    return "zlib" + method.to_string().pad_start(2, ' ') + "  " + check_hex(check) + "  ";
-  }
-  if (method == 257) {
-    return "lzw     --------  ";
-  }
-  return "gzip" + method.to_string().pad_start(2, ' ') + "  " + check_hex(check) + "  ";
 }
 
 // The total line of a listing of more than one member.
 pub function show_total(l: Listing, o: Options, check: u32, clen: i64, len: i64): Listing {
-  let line = "";
-  if (o.verbosity > 1) {
-    line = "        " + check_hex(check) + "                ";
-  }
-  line += length_text(clen) + " " + length_text(len) + " " + percent(len, clen) + "  (total)\n";
-  return Listing { ...l, text: l.text.concat(line.bytes()) };
+  let row = buf_new(l.text.len() + 80);
+  buf_push_bytes_range(row, l.text, 0, l.text.len());
+  append_total(row, o, check, clen, len);
+  let text = buf_take_bytes(row);
+  buf_free(row);
+  return Listing { ...l, text: text };
 }
 
-function check_hex(check: u32): string {
-  let digits = "0123456789abcdef";
-  let text = "";
-  let v = check;
-  for i in 0..8 {
-    text = digits.drop((v & 15u32) as i32).take(1) + text;
-    v >>= 4u32;
+pub function append_total(row: usize, o: Options, check: u32, clen: i64, len: i64): void {
+  if (o.verbosity > 1) {
+    buf_push(row, "        ");
+    append_check(row, check);
+    buf_push(row, "                ");
   }
-  return text;
+  append_lengths(row, clen, len);
+  append_percent(row, len, clen);
+  buf_push(row, "  (total)\n");
+}
+
+function append_check(row: usize, check: u32): void {
+  let shift = 28;
+  while (shift >= 0) {
+    let digit = (check >> shift as u32 & 15u32) as i32;
+    buf_push_byte(row, "0123456789abcdef"[digit] as i32);
+    shift -= 4;
+  }
 }
 
 // printf("%6.1f%%") of 100 * (len - clen) / len, with -inf% and -nan% when
 // len is 0, as glibc prints them. clen is unsigned.
-function percent(len: i64, clen: i64): string {
+function append_percent(row: usize, len: i64, clen: i64): void {
   if (len == 0i64) {
-    if (clen == 0i64) {
-      return "  -nan%";
-    }
-    return "  -inf%";
+    buf_push(row, if (clen == 0i64) { "   -nan%" } else { "   -inf%" });
+    return;
   }
   let red = 100.0 * (len as f64 - (clen as u64) as f64) / (len as f64);
-  return fixed1(red).pad_start(6, ' ') + "%";
+  let text = fixed1(red);
+  buf_push_range(row, "       ", 0, 1 + (6 - text.len()).max(0));
+  buf_push(row, text);
+  buf_push_byte(row, 37);
 }
 
 // printf("%.1f") of x. to_string_prec rounds a tie away from zero, and
@@ -1969,9 +2058,11 @@ function fixed1(x: f64): string {
   let text = x.to_string_prec(1);
   let q = x * 4.0;
   let odd = q == q.floor() && (q / 2.0).floor() * 2.0 != q;
-  let last = text.bytes()[text.len() - 1];
-  if (odd && (last - b'0') % 2u8 == 1u8) {
-    return (x - 0.05.copysign(x)).to_string_prec(1);
+  let end = text.len() - 1;
+  if (odd && (text[end] - b'0') % 2u8 == 1u8) {
+    // The last digit is odd, so moving one tenth toward zero needs no borrow.
+    let bytes = text.bytes().with(end, text[end] - 1u8);
+    return unsafe { string_from_bytes_unchecked(bytes) };
   }
   return text;
 }
@@ -2015,26 +2106,20 @@ const X2N_TABLE: u32[] = [
   0x429a969eu32, 0x148d302au32, 0xc40ba6d0u32, 0xc4e22c3cu32,
 ];
 
-// x2nmodp(): x to the power n times 2 to the power k, modulo the polynomial.
-function x2nmodp(n0: i64, k0: i32): u32 {
-  let p = 2147483648u32;
-  let n = n0;
-  let k = k0;
-  while (n != 0i64) {
-    if ((n & 1i64) != 0i64) {
-      p = multmodp(X2N_TABLE[k & 31], p);
-    }
-    n >>= 1;
-    k += 1;
-  }
-  return p;
-}
-
 // COMB of pigz: the check of two runs of data from the check of each, and
 // the length of the second. `adler` combines Adler-32, else CRC-32.
 pub function crc_combine(check1: u32, check2: u32, len2: i64, adler: boolean): u32 {
   if (!adler) {
-    return multmodp(x2nmodp(len2, 3), check1) ^ check2;
+    // Each set bit in the byte count advances the first CRC by one
+    // table factor. A power-of-two worker block needs just one multiply.
+    let n = len2 as u64;
+    let crc = check1;
+    while (n != 0u64) {
+      let bit = n.trailing_zeros();
+      crc = multmodp(X2N_TABLE[bit + 3 & 31], crc);
+      n &= n - 1u64;
+    }
+    return crc ^ check2;
   }
   let base = 65521i64;
   let rem = len2 % base;

@@ -37,7 +37,9 @@ function check(es: DirEntryBytes[]): i32 {
         let Ok(st) = lstat("d/" + name) else { return -20; };
         // A WASI host does not give the dot entries the inode that lstat gives.
         let dot: boolean = name == "." || name == "..";
-        if (!dot && st.ino != e.ino) { return -21; }
+        if (KINDS && !dot && st.ino != e.ino) { return -21; }
+        // Preview 2 lists names without inode numbers; lstat gives a metadata hash.
+        if (!KINDS && (e.ino != 0 as i64 || st.ino == 0 as i64)) { return -21; }
         let want: u32 = 32768u32;
         if (name == "lnk") { want = 40960u32; }
         if (name == "sub" || dot) { want = 16384u32; }

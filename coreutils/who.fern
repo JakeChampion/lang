@@ -1,7 +1,7 @@
 import "std/string";
 import "std/array";
 import "std/io_buffered";
-import "std/time";
+import "./lib/login_time";
 import "./lib/gnu";
 import "./lib/resolv";
 import "std/tz";
@@ -93,10 +93,10 @@ function help_text(): string {
   return out;
 }
 
-struct Mode { users: boolean, boot: boolean, dead: boolean, login: boolean, init: boolean, runlevel: boolean, clock: boolean, idle: boolean, exit_col: boolean, mesg: boolean, heading: boolean, short_output: boolean, count: boolean, mine: boolean, lookup: boolean }
+struct Mode { users: boolean, boot: boolean, dead: boolean, login: boolean, init: boolean, runlevel: boolean, clock: boolean, idle: boolean, exit_col: boolean, mesg: boolean, heading: boolean, short_output: boolean, count: boolean, mine: boolean, lookup: boolean, times: login_time.Format }
 
 function mode_new(): Mode {
-  return Mode { users: false, boot: false, dead: false, login: false, init: false, runlevel: false, clock: false, idle: false, exit_col: false, mesg: false, heading: false, short_output: false, count: false, mine: false, lookup: false };
+  return Mode { users: false, boot: false, dead: false, login: false, init: false, runlevel: false, clock: false, idle: false, exit_col: false, mesg: false, heading: false, short_output: false, count: false, mine: false, lookup: false, times: login_time.Format { iso: false } };
 }
 
 function parse_mode(argv: string[]): (Mode, string[]) {
@@ -225,7 +225,7 @@ function row(m: Mode, user: string, state: string, line: string, at: string, idl
   } else {
     out += " ";
   }
-  out = out + pad_right(line, 12) + " " + pad_right(at, 12);
+  out = out + pad_right(line, 12) + " " + pad_right(at, m.times.width());
   if (m.idle && long_row(m)) {
     out = out + " " + pad_right(idle, 6);
   }
@@ -241,12 +241,6 @@ function row(m: Mode, user: string, state: string, line: string, at: string, idl
 
 function heading(m: Mode): string {
   return row(m, "NAME", " ", "LINE", "TIME", "IDLE", "PID", "COMMENT", "EXIT");
-}
-
-function time_string(z: tz.Zone, sec: i64): string {
-  let dt = z.at(time.timestamp_from_unix(sec)).to_datetime();
-  let name = time.month_name(dt.date.month);
-  return slice_unchecked(name, 0, 3) + " " + pad_left(dt.date.day.to_string(), 2) + " " + two(dt.time.hour) + ":" + two(dt.time.minute);
 }
 
 function two(v: i32): string {
@@ -287,46 +281,28 @@ function print_user(c: Ctx, e: utmp.Entry): string {
   }
   let comment = "";
   if (e.host.len() > 0) {
-    comment = "(" + host_text(c.m, e.host) + ")";
+    comment = "(" + resolv.login_host(e.host, c.m.lookup) + ")";
   }
-  return row(c.m, e.user, state, e.line, time_string(c.z, e.sec), idle_string(c.now, last, c.boot), e.pid.to_string(), comment, "");
-}
-
-function host_text(m: Mode, host: string): string {
-  let name = host;
-  let display = "";
-  if let Some(colon) = host.index_of(":") {
-    name = slice_unchecked(host, 0, colon) + "";
-    display = ":" + slice_unchecked(host, colon + 1, host.len());
-  }
-  if (m.lookup && name.len() > 0) {
-    match (resolv.canon_host(name)) {
-      Some(canon) => {
-        name = canon;
-      },
-      None => {}
-    }
-  }
-  return name + display;
+  return row(c.m, e.user, state, e.line, c.m.times.stamp(c.z, e.sec), idle_string(c.now, last, c.boot), e.pid.to_string(), comment, "");
 }
 
 function print_boottime(c: Ctx, e: utmp.Entry): string {
-  return row(c.m, "", " ", "system boot", time_string(c.z, e.sec), "", "", "", "");
+  return row(c.m, "", " ", "system boot", c.m.times.stamp(c.z, e.sec), "", "", "", "");
 }
 
 function print_runlevel(c: Ctx, e: utmp.Entry): string {
   let curr = e.pid & 255;
-  let last = e.pid >> 8 & 255;
+  let last = e.pid / 256 & 255;
   let line = "run-level " + char_text(curr);
   let comment = "";
-  if (last != 0) {
+  if (last >= 32 && last <= 126) {
     if (last == 78) {
       comment = "last=S";
     } else {
       comment = "last=" + char_text(last);
     }
   }
-  return row(c.m, "", " ", line, time_string(c.z, e.sec), "", "", comment, "");
+  return row(c.m, "", " ", line, c.m.times.stamp(c.z, e.sec), "", "", comment, "");
 }
 
 function char_text(b: i32): string {
@@ -339,20 +315,20 @@ function char_text(b: i32): string {
 }
 
 function print_login(c: Ctx, e: utmp.Entry): string {
-  return row(c.m, e.user, " ", e.line, time_string(c.z, e.sec), "", e.pid.to_string(), "id=" + e.id, "");
+  return row(c.m, "LOGIN", " ", e.line, c.m.times.stamp(c.z, e.sec), "", e.pid.to_string(), "id=" + e.id, "");
 }
 
 function print_dead(c: Ctx, e: utmp.Entry): string {
   let exit_text = "term=" + e.term.to_string() + " exit=" + e.exit.to_string();
-  return row(c.m, "", " ", e.line, time_string(c.z, e.sec), "", e.pid.to_string(), "id=" + e.id, exit_text);
+  return row(c.m, "", " ", e.line, c.m.times.stamp(c.z, e.sec), "", e.pid.to_string(), "id=" + e.id, exit_text);
 }
 
 function print_init(c: Ctx, e: utmp.Entry): string {
-  return row(c.m, "", " ", e.line, time_string(c.z, e.sec), "", e.pid.to_string(), "id=" + e.id, "");
+  return row(c.m, "", " ", e.line, c.m.times.stamp(c.z, e.sec), "", e.pid.to_string(), "id=" + e.id, "");
 }
 
 function print_clockchange(c: Ctx, e: utmp.Entry): string {
-  return row(c.m, "", " ", "clock change", time_string(c.z, e.sec), "", "", "", "");
+  return row(c.m, "", " ", "clock change", c.m.times.stamp(c.z, e.sec), "", "", "", "");
 }
 
 function print_entry(c: Ctx, e: utmp.Entry): string {
@@ -394,7 +370,8 @@ function count_output(path: string): string {
   return line + "\n# users=" + entries.len().to_string() + "\n";
 }
 
-function scan(m: Mode, path: string): string {
+function scan(options: Mode, path: string): string {
+  let m = Mode { ...options, times: login_time.selected() };
   let out = "";
   if (m.heading) {
     out += heading(m);
@@ -414,7 +391,7 @@ function scan(m: Mode, path: string): string {
   let entries = utmp.read_all(path);
   let i = 0;
   while (i < entries.len()) {
-    if (!m.mine || entries[i].line == only) {
+    if (!m.mine || entries[i].line.ends_with(only)) {
       out += print_entry(c, entries[i]);
     }
     if (entries[i].kind == utmp.boot_time()) {

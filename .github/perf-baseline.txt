@@ -104,7 +104,7 @@ x86_64/struct_drop.ir	172700244
 x86_64/tokenize.text	1346
 x86_64/tokenize.ir	30310112
 x86_64/utf8_ingest_unchecked.text	9757
-x86_64/utf8_ingest_unchecked.ir	1582262
+x86_64/utf8_ingest_unchecked.ir	1564062
 x86_64/utf8_ingest_validated.text	10536
 x86_64/utf8_ingest_validated.ir	3077286
 # aarch64, the arch this project defaults to. The `.ir` half comes from the
@@ -183,7 +183,7 @@ aarch64/struct_drop.ir	187140300
 aarch64/tokenize.text	1582
 aarch64/tokenize.ir	31310125
 aarch64/utf8_ingest_unchecked.text	10032
-aarch64/utf8_ingest_unchecked.ir	1656273
+aarch64/utf8_ingest_unchecked.ir	1638073
 aarch64/utf8_ingest_validated.text	10850
 aarch64/utf8_ingest_validated.ir	3605897
 x86_64/perceus_cfold.text	2344
@@ -276,8 +276,8 @@ aarch64/string_scan.dr	15509910
 aarch64/string_slice.dr	2580011
 aarch64/struct_drop.dr	39240051
 aarch64/tokenize.dr	5490013
-aarch64/utf8_ingest_unchecked.dr	408682
-aarch64/utf8_ingest_validated.dr	711086
+aarch64/utf8_ingest_unchecked.dr	401682
+aarch64/utf8_ingest_validated.dr	698086
 aarch64/utf8_validate.dr	31626180
 aarch64/video_qtrle.dr	93828773
 x86_64/array_append.dr	1601176
@@ -322,7 +322,7 @@ x86_64/string_scan.dr	16463525
 x86_64/string_slice.dr	2580009
 x86_64/struct_drop.dr	44460036
 x86_64/tokenize.dr	6270008
-x86_64/utf8_ingest_unchecked.dr	426773
+x86_64/utf8_ingest_unchecked.dr	420773
 x86_64/utf8_ingest_validated.dr	681973
 x86_64/utf8_validate.dr	31776244
 x86_64/video_qtrle.dr	241205955

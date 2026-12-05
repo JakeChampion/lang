@@ -117,19 +117,13 @@ function status_error(): i32 {
   return 2;
 }
 
+// The caller already searched the suffix of the initial chunk.
 function next_line_slow(r: Reader, chunk0: u8[], pos0: i32, eof0: boolean, term: i32): (u8[], u8[], i32, boolean, i32, string) {
   let chunk = chunk0;
   let pos = pos0;
   let eof = eof0;
   let carry = buf_new(chunk.len() - pos);
   while (true) {
-    let j = __memchr_bytes(chunk, term, pos);
-    if (j >= 0) {
-      buf_push_bytes_range(carry, chunk, pos, j + 1);
-      let line = buf_take_bytes(carry);
-      buf_free(carry);
-      return (line, chunk, j + 1, eof, status_line(), "");
-    }
     if (pos < chunk.len()) {
       buf_push_bytes_range(carry, chunk, pos, chunk.len());
       pos = chunk.len();
@@ -151,6 +145,13 @@ function next_line_slow(r: Reader, chunk0: u8[], pos0: i32, eof0: boolean, term:
         } else {
           chunk = c;
           pos = 0;
+          let j = __memchr_bytes(chunk, term, 0);
+          if (j >= 0) {
+            buf_push_bytes_range(carry, chunk, 0, j + 1);
+            let line = buf_take_bytes(carry);
+            buf_free(carry);
+            return (line, chunk, j + 1, eof, status_line(), "");
+          }
         }
       },
       Err(e) => {
@@ -283,18 +284,12 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
   let hi2 = 0;
   let have1 = first.4 == status_line();
   let have2 = false;
-  let back1a: u8[] = [];
-  let alo1 = 0;
-  let ahi1 = 0;
-  let back1b: u8[] = [];
-  let blo1 = 0;
-  let bhi1 = 0;
-  let back2a: u8[] = [];
-  let alo2 = 0;
-  let ahi2 = 0;
-  let back2b: u8[] = [];
-  let blo2 = 0;
-  let bhi2 = 0;
+  let prev1: u8[] = [];
+  let prev_lo1 = 0;
+  let prev_hi1 = 0;
+  let prev2: u8[] = [];
+  let prev_lo2 = 0;
+  let prev_hi2 = 0;
   let read1 = if (have1) { 1 } else { 0 };
   let read2 = 0;
 
@@ -347,30 +342,18 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
           gnu.die(out, gnu.quotef(name1) + ": " + u.5, 1);
         }
       }
-      back1a = back1b;
-      alo1 = blo1;
-      ahi1 = bhi1;
-      back1b = cur1;
-      blo1 = lo1;
-      bhi1 = hi1;
       if (st == status_line()) {
+        prev1 = cur1;
+        prev_lo1 = lo1;
+        prev_hi1 = hi1;
         cur1 = line;
         lo1 = llo;
         hi1 = lhi;
-        have1 = true;
         read1 += 1;
-      } else {
-        cur1 = [];
-        lo1 = 0;
-        hi1 = 0;
-        have1 = false;
       }
+      have1 = st == status_line();
       if (read1 >= 2 && should_check(cfg, seen_unpairable, issued1)) {
-        let order = cmp_lines(back1b, blo1, bhi1, cur1, lo1, hi1);
-        if (!have1) {
-          order = cmp_lines(back1a, alo1, ahi1, back1b, blo1, bhi1);
-        }
-        if (order > 0) {
+        if (cmp_lines(prev1, prev_lo1, prev_hi1, cur1, lo1, hi1) > 0) {
           out = disorder(out, cfg, 1);
           issued1 = true;
         }
@@ -405,30 +388,18 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
           gnu.die(out, gnu.quotef(name2) + ": " + u.5, 1);
         }
       }
-      back2a = back2b;
-      alo2 = blo2;
-      ahi2 = bhi2;
-      back2b = cur2;
-      blo2 = lo2;
-      bhi2 = hi2;
       if (st == status_line()) {
+        prev2 = cur2;
+        prev_lo2 = lo2;
+        prev_hi2 = hi2;
         cur2 = line;
         lo2 = llo;
         hi2 = lhi;
-        have2 = true;
         read2 += 1;
-      } else {
-        cur2 = [];
-        lo2 = 0;
-        hi2 = 0;
-        have2 = false;
       }
+      have2 = st == status_line();
       if (read2 >= 2 && should_check(cfg, seen_unpairable, issued2)) {
-        let order = cmp_lines(back2b, blo2, bhi2, cur2, lo2, hi2);
-        if (!have2) {
-          order = cmp_lines(back2a, alo2, ahi2, back2b, blo2, bhi2);
-        }
-        if (order > 0) {
+        if (cmp_lines(prev2, prev_lo2, prev_hi2, cur2, lo2, hi2) > 0) {
           out = disorder(out, cfg, 2);
           issued2 = true;
         }

@@ -14,6 +14,7 @@ import "std/string";
 import "core/cmp";
 import "core/map";
 import "./attr";
+import "./workencoding";
 import "./commitgraph";
 import "./config";
 import "./dircache";
@@ -1034,19 +1035,6 @@ function conversion(st_in: State, path: string): (State, Conversion) {
   return (st, how);
 }
 
-// Names for US-ASCII used by Git's iconv conversion.
-function ascii_encoding(name: string): boolean {
-  return name == "ascii" || name == "us-ascii" || name == "ansi_x3.4-1968"
-    || name == "ansi_x3.4-1986" || name == "iso_646.irv:1991" || name == "iso-ir-6"
-    || name == "iso646-us" || name == "us" || name == "ibm367" || name == "cp367" || name == "csascii";
-}
-
-function latin1_encoding(name: string): boolean {
-  return name == "iso-8859-1" || name == "iso8859-1" || name == "latin1" || name == "l1"
-    || name == "iso-ir-100" || name == "iso_8859-1" || name == "iso_8859-1:1987"
-    || name == "ibm819" || name == "cp819" || name == "csisolatin1";
-}
-
 function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion {
   let ident = false;
   for a in attrs {
@@ -1060,7 +1048,7 @@ function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion
     let enc = attr.value_of(a, path, "working-tree-encoding");
     if (enc != attr.UNSPECIFIED && enc != attr.UNSET && enc != "") {
       let name = enc.to_ascii_lower();
-      if (name != "utf-8" && name != "utf8" && !ascii_encoding(name) && !latin1_encoding(name)) {
+      if (name != "utf-8" && name != "utf8" && !workencoding.can_renormalize(name)) {
         return Unsupported;
       }
     }
@@ -1086,6 +1074,75 @@ function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion
     return if (ident) { AutoIdent } else { Auto };
   }
   return if (ident) { Ident } else { Unchanged };
+}
+
+// Line-ending settings used when importing a worktree blob.
+@derive(cmp.Eq)
+pub enum SafeCrlf { IgnoreChanges, WarnChanges, RejectChanges }
+
+pub struct CleanEol { auto_enabled: boolean, checkout_crlf: boolean, check: SafeCrlf }
+
+pub function clean_eol_config(c: config.Config): Result[CleanEol, string] {
+  let enabled = false;
+  let crlf = false;
+  let checkout = false;
+  let check = WarnChanges;
+  for e in c.entries {
+    if (e.name == "core.eol") {
+      checkout = e.value.to_ascii_lower() == "crlf";
+    } else if (e.name == "core.autocrlf" || e.name == "core.safecrlf") {
+      let word = e.value.to_ascii_lower();
+      let flag = e.maybe_bool();
+      if (e.name == "core.autocrlf" && word == "input") {
+        enabled = true;
+        crlf = false;
+      } else if (e.name == "core.safecrlf" && word == "warn") {
+        check = WarnChanges;
+      } else if (flag < 0) {
+        return Err("bad boolean config value '" + e.value + "' for '" + e.name + "'");
+      } else if (e.name == "core.safecrlf") {
+        check = if (flag == 1) { RejectChanges } else { IgnoreChanges };
+      } else {
+        enabled = flag == 1;
+        crlf = enabled;
+      }
+    }
+  }
+  return Ok(CleanEol { auto_enabled: enabled, checkout_crlf: if (enabled) { crlf } else { checkout }, check: check });
+}
+
+// Hash-object does not load the index before applying its clean conversions.
+pub function clean_eol(c: CleanEol, a: Map[string, string], bytes: u8[], writing: boolean): (u8[], string) {
+  let text = crlf_action(a.get_or("text", attr.UNSPECIFIED));
+  if (text == attr.UNSPECIFIED) {
+    text = crlf_action(a.get_or("crlf", attr.UNSPECIFIED));
+  }
+  if (text == attr.UNSET) {
+    return (bytes, "");
+  }
+  let eol = a.get_or("eol", attr.UNSPECIFIED);
+  let explicit = eol == "lf" || eol == "crlf";
+  if (text == attr.UNSPECIFIED && !explicit && !c.auto_enabled) {
+    return (bytes, "");
+  }
+  let auto = text == "auto" || text == attr.UNSPECIFIED && !explicit;
+  if (auto && binary_text(bytes)) {
+    return (bytes, "");
+  }
+  let checkout = if (explicit) { eol == "crlf" } else { text != "input" && c.checkout_crlf };
+  let change = "";
+  if (writing && c.check != IgnoreChanges) {
+    for i in 0..bytes.len() {
+      if (bytes[i] == 10u8) {
+        let crlf = i > 0 && bytes[i - 1] == 13u8;
+        if (checkout != crlf) {
+          change = if (checkout) { "LF" } else { "CRLF" };
+          break;
+        }
+      }
+    }
+  }
+  return (git_form(bytes, Text), change);
 }
 
 // Convert one side of Git's checkout/check-in ident round trip. A foreign
@@ -1120,6 +1177,11 @@ function ident_keywords(bytes: u8[], replacement: u8[], checkout: boolean): u8[]
     i += 1;
   }
   return out;
+}
+
+// Contract expanded ident fields when converting a worktree blob to Git form.
+pub function clean_ident(bytes: u8[]): u8[] {
+  return ident_keywords(bytes, "$Id$".bytes(), false);
 }
 
 // The binary test of `convert_is_binary` in git: a lone CR, a NUL, or
@@ -1244,38 +1306,24 @@ function with_crlf(bytes: u8[], how: i32): u8[] {
   return out;
 }
 
-// Git keeps the original bytes on a conversion error, including any
-// prefix that was representable in the target encoding.
 function convert_encoding(st: State, path: string, encoding: string, bytes: u8[], checkout: boolean): (State, u8[]) {
   let name = encoding.to_ascii_lower();
-  let latin1 = latin1_encoding(name);
-  if (!latin1 && !ascii_encoding(name) || !bytes.any((b: u8): boolean => b >= 128u8)) {
+  if (bytes.len() == 0 || !workencoding.can_renormalize(name)) {
     return (st, bytes);
   }
-  if (latin1) {
-    let out: u8[] = [];
-    let i = 0;
-    while (i < bytes.len()) {
-      let b = bytes[i];
-      if (b < 128u8) {
-        out = out.append(b);
-      } else if (!checkout) {
-        out = out.append(192u8 | b >> 6).append(128u8 | b & 63u8);
-      } else {
-        if (b != 194u8 && b != 195u8 || i + 1 >= bytes.len() || (bytes[i + 1] & 192u8) != 128u8) {
-          break;
-        }
-        i += 1;
-        out = out.append((b & 3u8) << 6 | bytes[i] & 63u8);
-      }
-      i += 1;
-    }
-    if (i == bytes.len()) {
+  if (checkout) {
+    if let Some(out) = workencoding.to_worktree_encoding(encoding, bytes) {
       return (st, out);
     }
+    return (State { ...st, warnings: st.warnings.append("error: failed to encode '" + path + "' from UTF-8 to " + encoding + "\n") }, bytes);
   }
-  let direction = if (checkout) { "UTF-8 to " + encoding } else { encoding + " to UTF-8" };
-  return (State { ...st, warnings: st.warnings.append("error: failed to encode '" + path + "' from " + direction + "\n") }, bytes);
+  return match (workencoding.to_git(encoding, bytes, path)) {
+    Ok(out) => (st, out),
+    Err(problem) => {
+      let hint = if (problem.hint == "") { "" } else { "hint: " + problem.hint + "\n" };
+      (State { ...st, warnings: st.warnings.append(hint + "error: " + problem.message + "\n") }, bytes)
+    },
+  };
 }
 
 // The bytes of a blob after `renormalize_buffer` of git: the conversion to
@@ -1285,17 +1333,19 @@ function renormalized(st_in: State, path: string, input: u8[], how: Conversion, 
   let (st, attrs) = attrs_of(st_in, true);
   let bytes = worktree_ident(input, how, oid);
   let encoding = if (attrs.len() != 0) { attr.value_of(attrs[0], path, "working-tree-encoding") } else { "" };
+  let driver = filter_of(st.o, attrs, path);
+  if let Some((_, f)) = driver {
+    if (f.smudge.is_some() || f.process.is_some()) {
+      bytes = with_crlf(bytes, worktree_crlf(st.o, attrs, path));
+    }
+  }
   let (checkout, worktree) = convert_encoding(st, path, encoding, bytes, true);
-  let Some(found) = filter_of(st.o, attrs, path) else {
+  let Some(found) = driver else {
     let (checkin, blob) = convert_encoding(checkout, path, encoding, worktree, false);
     return (checkin, git_form(blob, how));
   };
-  bytes = worktree;
   let (name, f) = found;
-  if (f.smudge.is_some() || f.process.is_some()) {
-    bytes = with_crlf(bytes, worktree_crlf(st.o, attrs, path));
-  }
-  let (st1, smudged, ok1) = run_filter(checkout, path, bytes, if (f.process.is_some()) { None } else { f.smudge });
+  let (st1, smudged, ok1) = run_filter(checkout, path, worktree, if (f.process.is_some()) { None } else { f.smudge });
   if (st1.fatal.len() > 0 || !ok1 && f.required) {
     return (State { ...st1, fatal: if (st1.fatal.len() > 0) { st1.fatal } else { path + ": smudge filter " + name + " failed" } }, []);
   }
@@ -1379,7 +1429,7 @@ function git_form(input: u8[], how: Conversion): u8[] {
     return bytes;
   }
   if (how == Ident || __memchr_bytes(bytes, 13, 0) < 0 || (how == Auto || how == AutoIdent) && binary_text(bytes)) {
-    return if (ident) { ident_keywords(bytes, "$Id$".bytes(), false) } else { bytes };
+    return if (ident) { clean_ident(bytes) } else { bytes };
   }
   let out: u8[] = [];
   for i in 0..bytes.len() {
@@ -1387,7 +1437,7 @@ function git_form(input: u8[], how: Conversion): u8[] {
       out = out.append(bytes[i]);
     }
   }
-  return if (ident) { ident_keywords(out, "$Id$".bytes(), false) } else { out };
+  return if (ident) { clean_ident(out) } else { out };
 }
 
 // The merge of the blobs `o`, `a` and `b` for `path`, and the name of its

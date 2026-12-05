@@ -119,7 +119,7 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
     }
   }
   let high = -1;
-  let file_ends: i32[] = [];
+  let pending: u8[] = [];
 
   let fi = 0;
   let have_reader = false;
@@ -131,7 +131,6 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
   let tabat = -1;
   let bsat = -1;
   let nulat = -1;
-  let carry = 0 as usize;
   let final = false;
   let column = 0 as u64;
   let idx = 0;
@@ -139,20 +138,12 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
 
   while (true) {
     if (pos >= chunk.len()) {
-      if (final) {
-        break;
-      }
       chunk = [];
       pos = 0;
       let got = false;
       while (!got) {
         if (!have_reader) {
           if (fi >= files.len()) {
-            if (carry != 0 as usize) {
-              chunk = buf_take_bytes(carry);
-              buf_free(carry);
-              carry = 0 as usize;
-            }
             final = true;
             got = true;
           } else {
@@ -200,80 +191,55 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
             }
           }
           if (read_ok && piece.len() > 0) {
-            chunk = piece;
-            pos = 0;
-            high = if (wide) { __scan_set_bytes(chunk, 0, high_set) } else { -1 };
-            tabat = __memchr_bytes(chunk, 9, 0);
-            bsat = __memchr_bytes(chunk, 8, 0);
-            nulat = __memchr_bytes(chunk, 0, 0);
-            got = true;
+            chunk = if (pending.len() == 0) { piece } else { pending.concat(piece) };
+            pending = [];
+            if (wide) {
+              let end = tabs.complete_bytes(chunk);
+              if (end < chunk.len()) {
+                pending = array.slice(chunk, end, chunk.len());
+                chunk = chunk.take(end);
+              }
+            }
+            got = chunk.len() > 0;
           } else {
             if (!is_stdin) {
               r.close();
               r = stdin();
             }
             have_reader = false;
-            if (wide && carry != 0 as usize) {
-              file_ends = file_ends.append(buf_len(carry));
-            }
+            // Each operand starts a new decoder, even when the line continues.
+            chunk = pending;
+            pending = [];
+            got = chunk.len() > 0;
           }
         }
       }
       if (final) {
-        high = if (wide) { __scan_set_bytes(chunk, 0, high_set) } else { -1 };
-        tabat = __memchr_bytes(chunk, 9, 0);
-        bsat = __memchr_bytes(chunk, 8, 0);
-        nulat = __memchr_bytes(chunk, 0, 0);
-        if (chunk.len() == 0) {
-          break;
-        }
+        break;
       }
+      high = if (wide) { __scan_set_bytes(chunk, 0, high_set) } else { -1 };
+      tabat = __memchr_bytes(chunk, 9, 0);
+      bsat = __memchr_bytes(chunk, 8, 0);
+      nulat = __memchr_bytes(chunk, 0, 0);
       continue;
     }
 
     let j = __memchr_bytes(chunk, 10, pos);
-    let complete = j >= 0 || final;
-    if (j < 0) {
-      if (wide && !final) {
-        if (carry == 0 as usize) {
-          carry = buf_new(chunk.len() - pos);
-        }
-        buf_push_bytes_range(carry, chunk, pos, chunk.len());
-        pos = chunk.len();
-        continue;
-      }
-      j = chunk.len() - 1;
-    }
-
+    let complete = j >= 0;
     let buf = chunk;
     let lo = pos;
-    let hi = j + 1;
-    let carried = carry != 0 as usize;
-    if (carried) {
-      buf_push_bytes_range(carry, chunk, pos, j + 1);
-      buf = buf_take_bytes(carry);
-      buf_free(carry);
-      carry = 0 as usize;
-      lo = 0;
-      hi = buf.len();
-    }
-    pos = j + 1;
-
-    let first_high = if (wide && carried) { __scan_set_bytes(buf, 0, high_set) } else { high };
-    let has_wide = first_high >= 0 && first_high < hi;
-    let boundaries = file_ends;
-    file_ends = [];
+    let hi = if (complete) { j + 1 } else { chunk.len() };
+    pos = hi;
     let ta = tabat;
     let ba = bsat;
     let na = nulat;
-    if (carried) {
-      ta = __memchr_bytes(buf, 9, 0);
-      ba = __memchr_bytes(buf, 8, 0);
-      na = __memchr_bytes(buf, 0, 0);
-    }
     if (!converting || complete && (ta < 0 || ta >= hi)) {
       buf_push_bytes_range(h, buf, lo, hi);
     } else {
+      if (high >= 0 && high < lo) {
+        high = __scan_set_bytes(chunk, lo, high_set);
+      }
+      let has_wide = high >= 0 && high < hi;
       if (wide && (has_wide || initial) && !tables_loaded) {
         widths = locale.widths();
         if (initial) {
@@ -290,7 +256,6 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
       let end = hi;
       if (initial) {
         end = lo;
-        let bi = 0;
         while (end < hi) {
           if (if (wide && buf[end] < 128u8) { ascii_blanks[buf[end] as i32] != 0u8 } else { buf[end] == 32u8 || buf[end] == 9u8 }) {
             end += 1;
@@ -299,11 +264,7 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
           if (!has_wide || buf[end] < 128u8) {
             break;
           }
-          while (bi < boundaries.len() && boundaries[bi] <= end) {
-            bi += 1;
-          }
-          let limit = if (bi < boundaries.len()) { boundaries[bi] } else { hi };
-          let (cp, n) = character(buf, end, limit);
+          let (cp, n) = character(buf, end, hi);
           if (!locale.member(blanks, cp)) {
             break;
           }
@@ -314,7 +275,6 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
         converting = false;
       }
       let p = lo;
-      let boundary = 0;
       while (p < end) {
         let k = end;
         if (ta >= p && ta < k) {
@@ -328,7 +288,7 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
         }
         if (k > p) {
           buf_push_bytes_range(h, buf, p, k);
-          if (!has_wide || k <= first_high) {
+          if (!has_wide || k <= high) {
             column += (k - p) as u64;
             p = k;
           } else {
@@ -338,11 +298,7 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
                 p += 1;
                 continue;
               }
-              while (boundary < boundaries.len() && boundaries[boundary] <= p) {
-                boundary += 1;
-              }
-              let limit = if (boundary < boundaries.len()) { boundaries[boundary].min(k) } else { k };
-              let (cp, n) = character(buf, p, limit);
+              let (cp, n) = character(buf, p, k);
               column += if (cp < 0) { 1u64 } else { locale.width(widths, cp, 1) as u64 };
               p += n;
             }
@@ -388,7 +344,7 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
                 take = need as i32;
               }
               while (pad.len() < take) {
-                pad += "                                ";
+                pad += pad;
               }
               buf_push_range(h, pad, 0, take);
               need = need - take as u64;
@@ -412,13 +368,13 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
     tabat = ta;
     bsat = ba;
     nulat = na;
-    if (carried || tabat >= 0 && tabat < pos) {
+    if (tabat >= 0 && tabat < pos) {
       tabat = __memchr_bytes(chunk, 9, pos);
     }
-    if (carried || bsat >= 0 && bsat < pos) {
+    if (bsat >= 0 && bsat < pos) {
       bsat = __memchr_bytes(chunk, 8, pos);
     }
-    if (carried || nulat >= 0 && nulat < pos) {
+    if (nulat >= 0 && nulat < pos) {
       nulat = __memchr_bytes(chunk, 0, pos);
     }
     if (buf_len(h) >= block_size()) {

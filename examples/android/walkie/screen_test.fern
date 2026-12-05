@@ -220,9 +220,33 @@ function test_host_text(): test.TestOutcome {
   return test.assert_eq(screen.host_text("Room 4.Example-é_net") + " " + screen.host_text(long).len().to_string(), "room4.example-net " + screen.HOST_MAX.to_string());
 }
 
+function test_peer_pages(): test.TestOutcome {
+  for count in 0..21 {
+    let start = 0;
+    let seen = 0;
+    for _ in 0..count + 1 {
+      let end = screen.peer_page_end(start, count);
+      let size = if (count > screen.PEER_ROWS) { screen.PEER_ROWS - 1 } else { screen.PEER_ROWS };
+      if (start != seen || end != (start + size).min(count)) {
+        return test.fail("invalid peer page");
+      }
+      seen = end;
+      start = screen.next_peer_page(start, count);
+      if (start == 0) {
+        break;
+      }
+    }
+    if (seen != count || start != 0) {
+      return test.fail("unreachable peer");
+    }
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let r = test.new("walkie screen");
   r = r.it("the buttons fit and do not overlap", test_buttons_fit_and_do_not_overlap);
+  r = r.it("all peers can be selected before the pages wrap", test_peer_pages);
   r = r.it("the peer rows fit above the talk button", test_peer_rows_fit_above_the_talk_button);
   r = r.it("the room buttons and the keypad fit", test_room_buttons_and_keypad_fit);
   r = r.it("the keypad types a code", test_keypad_types_a_code);

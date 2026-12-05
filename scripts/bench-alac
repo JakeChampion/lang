@@ -13,7 +13,10 @@ import shutil
 import statistics
 import subprocess
 import tempfile
+import time
 import urllib.request
+
+from bench_cpu import cpu_model
 
 ROOT = Path(__file__).resolve().parents[1]
 CODEC = ["ALACDecoder.cpp", "ALACEncoder.cpp", "ALACBitUtilities.c", "EndianPortable.c",
@@ -125,15 +128,14 @@ def main():
         subprocess.run([str(compiler), "-stdlib", str(args.stdlib.resolve()), "-O", "-target", target,
                         "-o", str(fern), str(ROOT / "bench/audio/alac_decode.fern")], check=True)
         stdlib = args.stdlib.resolve()
-        sources = [ROOT / "scripts/bench-alac", ROOT / "scripts/audio-reference/alac_bench.cpp",
+        sources = [ROOT / "scripts/bench-alac", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/audio-reference/alac_bench.cpp",
                    ROOT / "bench/audio/alac_decode.fern", stdlib / "std/audio/alac.fern.md",
                    *sorted((stdlib / "std/audio/alac").glob("*.fern.md"))]
         result = {
             "schema": 1,
             "target": target,
             "platform": platform.platform(),
-            "cpu_model": next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
-                               if line.startswith("model name")), ""),
+            "cpu_model": cpu_model(Path("/proc/cpuinfo").read_text(), cpu),
             "cpu": cpu,
             "rounds": args.rounds,
             "trials": args.trials,
@@ -164,7 +166,14 @@ def main():
                 for side in order:
                     command = [str(fern), str(packets), str(args.rounds)] if side == "fern" else \
                         [str(reference), "decode", str(packets), str(args.rounds)]
-                    row = fields(subprocess.run(command, check=True, capture_output=True, text=True, timeout=600).stdout)
+                    start = time.monotonic_ns()
+                    run = subprocess.run(command, check=True, capture_output=True, text=True, timeout=600)
+                    process_ns = time.monotonic_ns() - start
+                    row = fields(run.stdout)
+                    if not 0 < row["wall_ns"] <= process_ns:
+                        raise SystemExit(f"{name}: {side} trial {trial + 1} decode time {row['wall_ns']} ns "
+                                         f"outside process duration {process_ns} ns")
+                    row["process_ns"] = process_ns
                     if row["samples"] != samples or row["checksum"] != checksum:
                         raise SystemExit(f"{name}: {side} trial {trial + 1} decoded {row['samples']} samples, "
                                          f"checksum {row['checksum']}; expected {samples} samples, checksum {checksum}")
@@ -172,6 +181,8 @@ def main():
                     if row["observed"] != expected_observed:
                         raise SystemExit(f"{name}: {side} trial {trial + 1} timed packet observation "
                                          f"{row['observed']}; expected {expected_observed}")
+                    if row["peak_rss_kb"] <= 0:
+                        raise SystemExit(f"{name}: {side} trial {trial + 1} recorded nonpositive peak RSS")
                     rows[side].append(row)
             median = {side: statistics.median(row["wall_ns"] for row in side_rows) for side, side_rows in rows.items()}
             case = {

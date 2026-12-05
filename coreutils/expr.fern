@@ -3,6 +3,7 @@ import "std/array";
 import "std/io_buffered";
 import "std/bigint";
 import "./lib/gnu";
+import "./lib/diagnostic";
 import "./lib/bre";
 
 function help_text(): string {
@@ -176,7 +177,7 @@ function prev(s: S): string {
 
 function require_arg(s: S): void {
   if (!has(s)) {
-    die("syntax error: missing argument after " + gnu.quote(prev(s)));
+    die("syntax error: missing argument after " + diagnostic.quote(prev(s)));
   }
 }
 
@@ -278,10 +279,10 @@ function eval7(s0: S, ev: boolean): (string, S) {
     let r: (string, S) = eval_or(s, ev);
     s = r.1;
     if (!has(s)) {
-      die("syntax error: expecting ')' after " + gnu.quote(prev(s)));
+      die("syntax error: expecting ')' after " + diagnostic.quote(prev(s)));
     }
     if (peek(s) != ")") {
-      die("syntax error: expecting ')' instead of " + gnu.quote(peek(s)));
+      die("syntax error: expecting ')' instead of " + diagnostic.quote(peek(s)));
     }
     return (r.0, advance(s));
   }
@@ -465,7 +466,7 @@ pub function main(): i32 {
   let r: (string, S) = eval_or(S { ops: ops, i: 0 }, true);
   let s = r.1;
   if (has(s)) {
-    die("syntax error: unexpected argument " + gnu.quote(peek(s)));
+    die("syntax error: unexpected argument " + diagnostic.quote(peek(s)));
   }
   let o = gnu.out_with(r.0.len() + 1);
   o = gnu.put_with(o, r.0 + "\n", failure());

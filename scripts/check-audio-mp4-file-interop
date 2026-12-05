@@ -42,10 +42,15 @@ def tracks(lines):
     return output
 
 
+def require(condition, message):
+    if not condition:
+        raise SystemExit(message)
+
+
 def adts(packet, config):
     object_type, _, rate_index, channel_config, _, _ = config
     size = len(packet) + 7
-    assert object_type == 2 and 7 < size < 8192
+    require(object_type == 2 and 7 < size < 8192, f'invalid ADTS object type {object_type} or frame size {size}')
     return bytes([0xff, 0xf1, (object_type - 1) << 6 | rate_index << 2 | channel_config >> 2,
                   (channel_config & 3) << 6 | size >> 11, size >> 3 & 255,
                   (size & 7) << 5 | 31, 0xfc]) + packet
@@ -61,7 +66,7 @@ def boxes(data):
             width = 16
         if size == 0:
             size = len(data) - at
-        assert width <= size <= len(data) - at
+        require(width <= size <= len(data) - at, f'invalid {kind!r} box size {size} at offset {at}')
         yield kind, data[at + width:at + size]
         at += size
 
@@ -83,7 +88,7 @@ def metadata(path):
             file.seek(size - width, 1)
     clock = lambda data: struct.unpack_from('>II', data, 12)
     # Fresh FFmpeg fixtures use version zero movie and track clocks.
-    assert movie[b'mvhd'][0] == 0
+    require(movie[b'mvhd'][0] == 0, f'{path.name}: expected a version-zero movie clock')
     result = []
     for kind, body in children:
         if kind != b'trak':
@@ -92,13 +97,13 @@ def metadata(path):
         media = dict(boxes(track[b'mdia']))
         if media[b'hdlr'][8:12] != b'soun':
             continue
-        assert track[b'tkhd'][0] == media[b'mdhd'][0] == 0
+        require(track[b'tkhd'][0] == media[b'mdhd'][0] == 0, f'{path.name}: expected version-zero track clocks')
         identity, = struct.unpack_from('>I', track[b'tkhd'], 12)
         edits = []
         if b'edts' in track:
             edit = dict(boxes(track[b'edts']))[b'elst']
             count, = struct.unpack_from('>I', edit, 4)
-            assert edit[0] == 0
+            require(edit[0] == 0, f'{path.name}: expected a version-zero edit list')
             edits = [list(map(str, struct.unpack_from('>Ii', edit, 8 + i * 12))) for i in range(count)]
         rate, duration = clock(media[b'mdhd'])
         result.append(([str(identity), str(bool(track[b'tkhd'][3] & 1)).lower(), str(rate), str(duration)], edits))
@@ -107,39 +112,46 @@ def metadata(path):
 
 def verify(path, sparse=False):
     actual = rows(path, 'file')
-    assert actual == rows(path, 'file', True)
+    require(actual == rows(path, 'file', True), f'{path.name}: native and WASI file indexes differ')
     if not sparse:
-        assert actual == rows(path, 'complete') == rows(path, 'complete', True)
+        for wasm in (False, True):
+            target = 'WASI' if wasm else 'native'
+            require(actual == rows(path, 'complete', wasm), f'{path.name}: {target} complete-input and file indexes differ')
     probe = json.loads(run(['ffprobe', '-v', 'error', '-ignore_editlist', '1', '-select_streams', 'a',
                             '-show_streams', '-show_packets', '-of', 'json', str(path)]))
     values = tracks(actual)
     movie, expected_tracks = metadata(path)
-    assert actual[0].split()[1:] == list(map(str, [path.stat().st_size, *movie]))
-    assert len(values) == len(probe['streams'])
+    require(actual[0].split()[1:] == list(map(str, [path.stat().st_size, *movie])),
+            f'{path.name}: file size or movie clock mismatch')
+    require(len(values) == len(probe['streams']) == len(expected_tracks), f'{path.name}: audio track count mismatch')
     with path.open('rb') as original:
         for number, (track, stream) in enumerate(zip(values, probe['streams'])):
             config = list(map(int, track['config'][0]))
-            assert config[1] == int(stream['sample_rate']) and config[4] == stream['channels']
-            assert int(track['header'][0]) == int(stream['id'], 0)
-            assert (track['header'], track['edits']) == expected_tracks[number]
-            assert int(track['header'][2]) == int(stream['time_base'].split('/')[1])
+            label = f'{path.name} track {number}'
+            require(config[1] == int(stream['sample_rate']) and config[4] == stream['channels'],
+                    f'{label}: sample rate or channel count mismatch')
+            require(int(track['header'][0]) == int(stream['id'], 0), f'{label}: stream ID mismatch')
+            require((track['header'], track['edits']) == expected_tracks[number], f'{label}: header or edit list mismatch')
+            require(int(track['header'][2]) == int(stream['time_base'].split('/')[1]), f'{label}: track time base mismatch')
             packets = [p for p in probe['packets'] if p['stream_index'] == stream['index']]
-            assert len(track['packets']) == len(packets)
+            require(len(track['packets']) == len(packets), f'{label}: packet count mismatch')
             encoded = b''
             for fields, packet in zip(track['packets'], packets):
                 offset, size, position, duration, description = map(int, fields[:5])
-                assert [offset, size, position, duration] == [int(packet[k]) for k in ('pos', 'size', 'dts', 'duration')]
-                assert description == 0 and int(packet['pts']) == position
+                require([offset, size, position, duration] == [int(packet[k]) for k in ('pos', 'size', 'dts', 'duration')],
+                        f'{label}: packet location or clock mismatch at offset {offset}')
+                require(description == 0 and int(packet['pts']) == position, f'{label}: packet description or PTS mismatch')
                 original.seek(offset)
                 payload = bytes.fromhex(fields[5])
-                assert payload == original.read(size)
+                require(payload == original.read(size), f'{label}: packet bytes differ at offset {offset}')
                 encoded += adts(payload, config)
             extracted = path.parent / 'extracted.aac'
             extracted.write_bytes(encoded)
             before = run(['ffmpeg', '-v', 'error', '-ignore_editlist', '1', '-i', str(path), '-map', f'0:a:{number}',
                           '-c:a', 'pcm_f32le', '-f', 'f32le', '-'])
             after = run(['ffmpeg', '-v', 'error', '-i', str(extracted), '-c:a', 'pcm_f32le', '-f', 'f32le', '-'])
-            assert before == after and len(after) == len(packets) * 1024 * config[4] * 4
+            require(before == after and len(after) == len(packets) * 1024 * config[4] * 4,
+                    f'{label}: extracted AAC PCM differs in length or content')
     print(path.name, len(values), sum(len(t['packets']) for t in values), 'packet metadata/bytes and every decoded sample match')
 
 
@@ -149,7 +161,6 @@ with tempfile.TemporaryDirectory() as directory:
     for name, rate, channels, flags in [
         ('mono', 44100, 1, []), ('stereo-faststart', 48000, 2, ['-movflags', '+faststart']),
         ('surround', 48000, 6, []), ('high-rate', 96000, 2, []),
-        ('two-tracks', 44100, 2, ['-map', '0:a', '-map', '0:a']),
         ('no-edits', 44100, 2, ['-use_editlist', '0']),
     ]:
         raw = temp / 'input.f32'
@@ -163,9 +174,10 @@ with tempfile.TemporaryDirectory() as directory:
             large = temp / 'sparse.m4a'
             FIXTURE['sparse_movie'](path, large)
             verify(large, True)
+    path = temp / 'two-tracks.m4a'
+    FIXTURE['alternate_tracks'](temp / 'mono.m4a', temp / 'stereo-faststart.m4a', path)
+    verify(path)
     path = temp / 'interleaved.mp4'
-    AAC['run'](['-f', 'lavfi', '-i', 'color=c=black:size=32x32:rate=30:duration=0.2',
-                '-f', 'f32le', '-ar', '44100', '-ac', '2', '-i', str(raw),
-                '-c:v', 'libx264', '-c:a', 'aac', '-aac_pns', '0', '-aac_tns', '0', '-shortest', str(path)])
+    FIXTURE['interleaved_movie'](raw, path)
     verify(path)
     print('independent bounded AAC MP4 file interoperability passed')

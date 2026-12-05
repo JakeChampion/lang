@@ -53,6 +53,7 @@ func wcCases(t *testing.T) []invocation {
 	namesOne := wcFile(t, dir, "n1", f1+"\x00")
 	namesNoTerm := wcFile(t, dir, "nnt", f1)
 	namesEmpty := wcFile(t, dir, "nempty", "")
+	namesRaw := wcFile(t, dir, "nraw", f1+"\x00"+raw+"\x00")
 	namesZero := wcFile(t, dir, "nzero", "\x00")
 	namesZeroMid := wcFile(t, dir, "nzmid", f1+"\x00\x00")
 	namesZeroLast := wcFile(t, dir, "nzlast", f1+"\x00"+one+"\x00\x00")
@@ -175,6 +176,7 @@ func wcCases(t *testing.T) []invocation {
 		{name: "files0 one name three counts", args: []string{"--files0-from=" + namesBig}},
 		{name: "files0 total always", args: []string{"--total=always", "--files0-from=" + namesOne}},
 		{name: "files0 without a trailing NUL", args: []string{"--files0-from=" + namesNoTerm}},
+		{name: "files0 raw filename after a regular file", args: []string{"--files0-from=" + namesRaw}, rawByteName: true},
 		{name: "files0 empty list", args: []string{"--files0-from=" + namesEmpty}},
 		{name: "files0 zero-length name", args: []string{"--files0-from=" + namesZero}},
 		{name: "files0 zero-length name in the middle", args: []string{"--files0-from=" + namesZeroMid}},
@@ -190,6 +192,7 @@ func wcCases(t *testing.T) []invocation {
 		{name: "files0 missing list", args: []string{"--files0-from=" + missing}},
 		{name: "files0 empty list name", args: []string{"--files0-from="}},
 		{name: "files0 list is a directory", args: []string{"--files0-from=" + d}},
+		{name: "files0 read failure still prints the requested total", args: []string{"--total=always", "--files0-from=" + d}},
 		{name: "files0 needs an argument", args: []string{"--files0-from"}},
 		{name: "files0 as a separate argument", args: []string{"--files0-from", names2}},
 
@@ -255,7 +258,10 @@ func wcCases(t *testing.T) []invocation {
 		cases = append(cases, invocation{name: c.name, args: c.args, merged: true})
 	}
 	if runtime.GOOS == "linux" {
+		cases = append(cases, invocation{name: "single-byte locale printable columns", args: []string{"-mL"}, stdin: "abc\xa0def\x80\n", env: []string{"LC_ALL=en_US.ISO-8859-1"}})
 		cases = append(cases,
+			invocation{name: "KOI8-U nonbreaking space", args: []string{"-w"}, stdin: "a\x9ab c\x9ad", env: []string{"LC_ALL=uk_UA"}},
+			invocation{name: "TIS-620 unassigned byte in a word", args: []string{"-w"}, stdin: "a\xa0b", env: []string{"LC_ALL=th_TH"}},
 			invocation{name: "UTF-8 word boundaries", args: []string{"-lwmcL"}, stdin: "a\xa0b\u3000c\u2028d\u2060e\n\xe2\x82", env: []string{"LC_ALL=C.UTF-8"}},
 			invocation{name: "POSIX UTF-8 word boundaries", args: []string{"-w"}, stdin: "a\u2007b\u202fc\u00a0d\u2060e\u3000f", env: []string{"LC_ALL=C.UTF-8", "POSIXLY_CORRECT=1"}},
 			invocation{name: "UTF-8 word boundary across reads", args: []string{"-w"}, stdin: strings.Repeat("x", 65535) + "\u3000y", env: []string{"LC_ALL=C.UTF-8"}},

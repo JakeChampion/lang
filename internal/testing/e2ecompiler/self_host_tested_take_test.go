@@ -48,7 +48,7 @@ function made(p: string): Env {
 }
 
 @noinline
-function lock(e: Env): Env {
+function lock(own e: Env): Env {
   return Env { ...e, sigs: Sigs { ...e.sigs, raw_allowed: false } };
 }
 
@@ -72,8 +72,9 @@ function main(): i32 {
     bad = bad + 2;
   }
   let held: Env = made("x");
+  let saved = [held];
   let locked: Env = lock(held);
-  if (locked.sigs.raw_allowed || !held.sigs.raw_allowed || locked.sigs.index.names[0] != "x" || held.structs[0] != "x" || locked.sigs.sigs[0].arity != 1) {
+  if (locked.sigs.raw_allowed || !saved[0].sigs.raw_allowed || locked.sigs.index.names[0] != "x" || saved[0].structs[0] != "x" || locked.sigs.sigs[0].arity != 1) {
     bad = bad + 4;
   }
   let fresh: Env = lock(made("y"));

@@ -125,39 +125,23 @@ function type_letter_byte(mode: u32): i32 {
   return 63;
 }
 
-function push_triple(h: usize, mode: u32, shift: i32, extra: u32, hi: i32, lo: i32): void {
-  let bits = mode >> shift as u32 & 7 as u32;
-  if ((bits & 4 as u32) != 0 as u32) {
-    buf_push_byte(h, 114);
-  } else {
-    buf_push_byte(h, 45);
-  }
-  if ((bits & 2 as u32) != 0 as u32) {
-    buf_push_byte(h, 119);
-  } else {
-    buf_push_byte(h, 45);
-  }
-  let x = 45;
-  if ((bits & 1 as u32) != 0 as u32) {
-    x = 120;
-  }
-  if ((mode & extra) != 0 as u32) {
-    if ((bits & 1 as u32) != 0 as u32) {
-      x = hi;
-    } else {
-      x = lo;
-    }
-  }
-  buf_push_byte(h, x);
-}
+// Each entry has three permission letters and a separating space.
+const NORMAL: string = "--- --x -w- -wx r-- r-x rw- rwx";
+
+const SET_ID: string = "--S --s -wS -ws r-S r-s rwS rws";
+
+const STICKY: string = "--T --t -wT -wt r-T r-t rwT rwt";
 
 pub function mode_string(mode: u32): string {
-  let h = buf_new(10);
-  buf_push_byte(h, type_letter_byte(mode));
-  push_triple(h, mode, 6, 0x800 as u32, 115, 83);
-  push_triple(h, mode, 3, 0x400 as u32, 115, 83);
-  push_triple(h, mode, 0, 0x200 as u32, 116, 84);
-  let text = buf_take(h);
-  buf_free(h);
-  return text;
+  let owner = if ((mode & 0o4000u32) != 0u32) { SET_ID } else { NORMAL };
+  let group = if ((mode & 0o2000u32) != 0u32) { SET_ID } else { NORMAL };
+  let other = if ((mode & 0o1000u32) != 0u32) { STICKY } else { NORMAL };
+  let u = (mode >> 6u32 & 7u32) as i32 * 4;
+  let g = (mode >> 3u32 & 7u32) as i32 * 4;
+  let o = (mode & 7u32) as i32 * 4;
+  let bytes = [
+    type_letter_byte(mode) as u8, owner[u], owner[u + 1], owner[u + 2],
+    group[g], group[g + 1], group[g + 2], other[o], other[o + 1], other[o + 2],
+  ];
+  return unsafe { string_from_bytes_unchecked(bytes) };
 }

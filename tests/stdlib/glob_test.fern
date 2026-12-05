@@ -110,10 +110,12 @@ function test_compile_recursive(): test.TestOutcome {
       matches("foo/**", o, ["foo/a", "foo/a/b", "foo", "foo/"]),
       matches("a/**/b", o, ["a/b", "a/x/b", "a/x/y/b", "ab", "a/xb"]),
       matches("**", o, ["", "a", "a/b/c"]),
+      matches("**/{}", o, ["", "a", "a/", "a/b"]),
+      matches("{**/,file}", o, ["file", "a/file", "a/", "x"]),
       matches("a**b", o, ["ab", "axxb", "ax/b"]),
       matches("**a", o, ["a", "xa", "x/a"]),
     ],
-    ["11100", "1101", "11100", "111", "110", "110"],
+    ["11100", "1101", "11100", "111", "1010", "1010", "110", "110"],
   );
 }
 

@@ -1975,7 +1975,9 @@ function fs_import_gates_p2(needs: string[]): GatedImport[] {
     GatedImport { on: need_out_drop_p2(needs), text: s + "[resource-drop]output-stream\" (func $__fern_out_strm_drop (param i32)))" },
     GatedImport { on: files, text: t + "append-via-stream\" (func $__fern_append_via_stream (param i32 i32)))" },
     GatedImport { on: files_need(needs, ["fd_stat", "reader_seek"]), text: t + "stat\" (func $__fern_desc_stat (param i32 i32)))" },
+    GatedImport { on: files_need(needs, ["fd_stat"]), text: t + "metadata-hash\" (func $__fern_metadata_hash (param i32 i32)))" },
     GatedImport { on: need_any(needs, ["stat", "lstat"]), text: t + "stat-at\" (func $__fern_stat_at (param i32 i32 i32 i32 i32)))" },
+    GatedImport { on: need_any(needs, ["stat", "lstat"]), text: t + "metadata-hash-at\" (func $__fern_metadata_hash_at (param i32 i32 i32 i32 i32)))" },
     GatedImport { on: need(needs, "truncate") || files_need(needs, ["writer_truncate"]), text: t + "set-size\" (func $__fern_desc_set_size (param i32 i64 i32)))" },
     GatedImport { on: files_need(needs, ["fd_fsync"]), text: t + "sync\" (func $__fern_desc_sync (param i32 i32)))" },
     GatedImport { on: files_need(needs, ["writer_set_times"]), text: t + "set-times\" (func $__fern_desc_set_times (param i32 i32 i64 i32 i32 i64 i32 i32)))" },
@@ -2360,6 +2362,8 @@ function desc_shim(name: string, extra: string, files: boolean, method: string, 
   o += p2_fail_ret(code_off, bytes);
   if (stat) {
     o += "    (call $__fern_filestat_p2 (local.get $ra) (local.get $buf))\n";
+    o += "    (call $__fern_metadata_hash (i32.load offset=8 (local.get $slot)) (local.get $ra))\n";
+    o += p2_inode();
   }
   return o + p2_ok_ret(bytes);
 }
@@ -2443,6 +2447,13 @@ function filestat_func_p2(): string {
   return o;
 }
 
+// Match Wasmtime's preview-1 filestat projection. The low hash word
+// identifies the object across path and descriptor queries on this host.
+// Leave the initialized zero when the host cannot supply a hash.
+function p2_inode(): string {
+  return "    (if (i32.eqz (i32.load8_u (local.get $ra))) (then (i64.store offset=8 (local.get $buf) (i64.load offset=8 (local.get $ra)))))\n";
+}
+
 function path_filestat_shim(): string {
   let o = "  (func $__fern_path_filestat_get (param $dirfd i32) (param $flags i32) (param $p i32) (param $l i32) (param $buf i32) (result i32)\n";
   o += "    (local $pre i32) (local $ra i32) (local $err i32)\n";
@@ -2450,7 +2461,8 @@ function path_filestat_shim(): string {
   o += "    (call $__fern_stat_at (local.get $pre) (i32.and (local.get $flags) (i32.const 1)) (local.get $p) (local.get $l) (local.get $ra))\n";
   o += p2_fail_ret("8", "104");
   o += "    (call $__fern_filestat_p2 (local.get $ra) (local.get $buf))\n";
-  return o + p2_ok_ret("104");
+  o += "    (call $__fern_metadata_hash_at (local.get $pre) (i32.and (local.get $flags) (i32.const 1)) (local.get $p) (local.get $l) (local.get $ra))\n";
+  return o + p2_inode() + p2_ok_ret("104");
 }
 
 function path_readlink_shim(): string {

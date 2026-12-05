@@ -17,8 +17,11 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import wave
+
+from bench_cpu import cpu_model
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = [
@@ -90,6 +93,21 @@ def fields(output):
     return {key: int(value) for key, value in (line.split("=", 1) for line in output.splitlines() if "=" in line)}
 
 
+def check_timing(row, process_ns):
+    if not 0 < row["wall_ns"] <= process_ns:
+        raise ValueError(f"decode time {row['wall_ns']} ns outside process duration {process_ns} ns")
+    latencies = [row[f"frame_{key}_ns"] for key in ("p50", "p90", "p99", "max")]
+    if not 0 <= latencies[0] <= latencies[1] <= latencies[2] <= latencies[3] <= process_ns:
+        raise ValueError(f"invalid frame latencies {latencies} for process duration {process_ns} ns")
+
+
+def check_peak_rss(row):
+    decode = row["decode_peak_rss_kb"]
+    peak = row["peak_rss_kb"]
+    if not 0 < decode <= peak:
+        raise ValueError(f"invalid peak RSS: decode {decode} KiB, whole process {peak} KiB")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", default=os.environ.get("FERN"))
@@ -130,14 +148,13 @@ def main():
         stdlib = args.stdlib.resolve()
         subprocess.run([str(compiler), "-stdlib", str(stdlib), "-O", "-target", target,
                         "-o", str(fern), str(ROOT / "bench/audio/qoa_decode.fern")], check=True)
-        sources = [ROOT / "scripts/bench-audio", ROOT / "scripts/audio-reference/qoa_bench.c", ROOT / "scripts/audio-reference/qoa.c",
+        sources = [ROOT / "scripts/bench-audio", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/audio-reference/qoa_bench.c", ROOT / "scripts/audio-reference/qoa.c",
                    ROOT / "bench/audio/qoa_decode.fern", ROOT / "bench/audio/latency.fern", stdlib / "std/audio/qoa.fern.md"]
         result = {
             "schema": 3,
             "target": target,
             "platform": platform.platform(),
-            "cpu_model": next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
-                               if line.startswith("model name")), ""),
+            "cpu_model": cpu_model(Path("/proc/cpuinfo").read_text(), cpu),
             "cpu": cpu,
             "rounds": args.rounds,
             "trials": args.trials,
@@ -170,11 +187,19 @@ def main():
             for trial in range(args.trials):
                 for side in (["fern", "c"] if trial % 2 == 0 else ["c", "fern"]):
                     binary = fern if side == "fern" else temp / "reference"
+                    start = time.monotonic_ns()
                     run = subprocess.run([str(binary), str(encoded), str(args.rounds)], check=True, capture_output=True, text=True, timeout=600)
+                    process_ns = time.monotonic_ns() - start
                     row = fields(run.stdout)
+                    try:
+                        check_timing(row, process_ns)
+                        check_peak_rss(row)
+                    except ValueError as error:
+                        raise SystemExit(f"{name} {side} trial {trial + 1}: {error}") from error
                     if row["samples"] != samples or row["checksum"] != checksum:
                         raise SystemExit(f"{name}: {side} trial {trial + 1} reported {row['samples']} samples "
                                          f"and checksum {row['checksum']}, expected {samples} and {checksum}")
+                    row["process_ns"] = process_ns
                     rows[side].append(row)
             median = {side: statistics.median(row["wall_ns"] for row in side_rows) for side, side_rows in rows.items()}
             qoa_frames = args.rounds * math.ceil(args.frames / 5120)

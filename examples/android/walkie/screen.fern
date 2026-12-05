@@ -60,6 +60,17 @@ pub function differ_button(w: i32, h: i32): look.Rect {
 // The number of Wi-Fi Direct peers that the screen lists.
 pub const PEER_ROWS: i32 = 3;
 
+// For longer lists the last row advances to the next page.
+pub function peer_page_end(start: i32, count: i32): i32 {
+  let rows = if (count > PEER_ROWS) { PEER_ROWS - 1 } else { PEER_ROWS };
+  return start + rows.min(count - start);
+}
+
+pub function next_peer_page(start: i32, count: i32): i32 {
+  let end = peer_page_end(start, count);
+  return if (end == count) { 0 } else { end };
+}
+
 // The row of peer `k` in the list, above the talk button.
 pub function peer_row(w: i32, h: i32, k: i32): look.Rect {
   return look.Rect { x: w / 10, y: h * 3 / 10 + k * (h / 15), w: w * 8 / 10, h: h / 18 };
@@ -242,18 +253,17 @@ pub function phone_keys_button(w: i32, h: i32): look.Rect {
 // The name in the text `text` of the keyboard of the phone: its letters as
 // lower case, its digits, "." and "-", up to HOST_MAX of them.
 pub function host_text(text: string): string {
-  let name = "";
-  for c in text.chars() {
-    let k = c as i32;
-    if (k >= 65 && k <= 90) {
-      k += 32;
-    }
-    let ch = (k as char).to_string();
-    if (name.len() < HOST_MAX && HOST_CHARS.contains(ch)) {
-      name += ch;
+  let name: u8[] = [];
+  for byte in text.as_bytes() {
+    let c = if (byte >= b'A' && byte <= b'Z') { byte + 32u8 } else { byte };
+    if (HOST_CHARS.count_byte(c) != 0) {
+      name = name.append(c);
+      if (name.len() == HOST_MAX) {
+        break;
+      }
     }
   }
-  return name;
+  return unsafe { string_from_bytes_unchecked(name) };
 }
 
 // The key of the host keyboard for an Android key code, or -1. The letters

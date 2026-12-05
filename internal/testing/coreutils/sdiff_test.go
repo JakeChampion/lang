@@ -27,6 +27,8 @@ func sdiffCases(t *testing.T) []invocation {
 	w("tabs2", "x\tAb\n\n\tQ\nz\nw\n")
 	w("nonl", "a\nb\nc")
 	w("nonl2", "a\nb\nd")
+	w("long-left", strings.Repeat("x", 65535)+"\n"+strings.Repeat("l", 65536)+"\nend")
+	w("long-right", strings.Repeat("x", 65535)+"\n"+strings.Repeat("r", 65536)+"\ntail")
 	w("crlf", "a\r\nB\r\nc\r\n")
 	w("ws1", "a  b\n\nC\n")
 	w("ws2", "a b\nc\n")
@@ -34,6 +36,12 @@ func sdiffCases(t *testing.T) []invocation {
 printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 `)
 	if err := os.Chmod(filepath.Join(dir, "nul-assist"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	w("directory-editor", `#!/bin/sh
+rm -- "$1" && mkdir -- "$1"
+`)
+	if err := os.Chmod(filepath.Join(dir, "directory-editor"), 0755); err != nil {
 		t.Fatal(err)
 	}
 	w("bin1", "\x00a\n")
@@ -52,6 +60,7 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 	assist("invalid-count", "i1,+\n")
 	assist("wide-count", "c4294967296,2147483648\nfirst\nsecond\n")
 	assist("overflow-count", "i1,9223372036854775808\n")
+	assist("split-header", "i1,1\n"+strings.Repeat("x", 65528)+"\nc1,1\nchange\n")
 	assist("one-line", "i1,1\n  a\n")
 	path := diffutilsPath(t)
 	env := func(extra ...string) []string {
@@ -144,6 +153,7 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 		merge("merge with a missing diff program", "", nil, "--diff-program=nosuchprog", "a", "b"),
 		merge("merge with a diff program that fails", "", nil, "--diff-program=false", "a", "b"),
 		merge("merge with a diff program that succeeds", "", nil, "--diff-program=true", "a", "b"),
+		merge("merge command split across a pipe buffer", "r\n", nil, "--diff-program=./split-header", "a", "b"),
 		merge("merge with wide editor range headers", "ed\n", nil, "--diff-program=./wide-count", "a", "b"),
 		merge("reject a merge count above intmax", "", nil, "--diff-program=./overflow-count", "a", "b"),
 		merge("merge with a diff program that echoes", "", nil, "--diff-program=echo", "a", "b"),
@@ -160,6 +170,7 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 		merge("merge with the editor, one side", "e1\ne2\n", nil, "a", "b"),
 		merge("merge with the editor, letters", "el\ner\n", nil, "a", "b"),
 		merge("merge with the editor, nothing", "e\ned\n", nil, "a", "b"),
+		merge("read error on the edited file", "e\n", []string{"EDITOR=./directory-editor"}, "a", "b"),
 		merge("merge with an editor that fails", "ed\n", []string{"EDITOR=false"}, "a", "b"),
 		merge("merge with an editor that is missing", "ed\n", []string{"EDITOR=nosuchcmd"}, "a", "b"),
 		merge("merge with an editor command line", "ed\n", []string{"EDITOR=sed -i s/^/Z/"}, "a", "b"),
@@ -173,6 +184,7 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 		merge("merge with no newline after the command", "l", nil, "a", "b"),
 		merge("merge with a width and left column", "r\nl\n", nil, "-w", "30", "-l", "a", "b"),
 		merge("merge no newline", "l\nr\n", nil, "nonl", "nonl2"),
+		merge("merge across input buffer boundaries", "r\n", nil, "long-left", "long-right"),
 		merge("merge long option", "2\n", nil, "--ignore-case", "nonl", "nonl2"),
 		{name: "full stdout", args: []string{"a", "b"}, dir: dir, env: env(), stdout: stdoutFull},
 		{name: "full stdout on version", args: []string{"--version"}, dir: dir, env: env(), stdout: stdoutFull},

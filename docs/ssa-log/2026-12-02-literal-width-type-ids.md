@@ -71,6 +71,19 @@ The copy-on-write benchmark measured 576,041 shared appends and 28,451,356 copie
 bytes on main, and 576,379 shared appends and 28,467,164 copied bytes with the
 candidate. Both builds passed the existing copy-on-write limits.
 
+## Integration on `5ff8136bd7eb`
+
+Both compilers passed the bootstrap smoke tests. The two hexadecimal literal cases
+produced byte-identical executables and the expected exit codes on x86-64 Linux,
+ARM64 Linux and WASI. Both compilers rejected the two out-of-range literal cases
+with identical diagnostics on all three targets.
+
+All 2,385 existing mutation records matched. The added `checker__lit_settled`
+record refuted three mutants, raising the measured checker count from 5,243 to
+5,246. Both compilers weakened 199 mutants and missed 302. The native and WASI
+unproved counts were 797 and 117 respectively on both builds. All five rows
+passed the strict check with zero tolerance.
+
 ## Earlier fixed input
 
 The original table at `62ab8726aa33` preceded the type enum. Both compilers built the base source at `d296b9d07932`.

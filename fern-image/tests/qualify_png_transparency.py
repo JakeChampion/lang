@@ -32,6 +32,7 @@ def main():
              'reference_source': root / 'tests/png_reference.c'}
     hashes = {name: sha(path.read_bytes()) for name, path in paths.items()}
     samples = []
+    total_cases = 0
     with tempfile.TemporaryDirectory() as temporary:
         path = Path(temporary) / 'case.png'
         for depth, color in [(1, 0), (2, 0), (4, 0), (8, 0), (8, 2)]:
@@ -39,6 +40,7 @@ def main():
             for key in keys:
                 for width in [1, 7, 8, 9, 17, 129, 257, 8193]:
                     for padding in [0, 1]:
+                        total_cases += 1
                         if options.max_cases is not None and len(samples) >= options.max_cases:
                             continue
                         _, expected, normalized = vector(depth, color, width, key, padding)
@@ -51,7 +53,8 @@ def main():
                                         'rgba_sha256': sha(expected), 'exit_code': result.returncode})
     if hashes != {name: sha(path.read_bytes()) for name, path in paths.items()}:
         raise ValueError('Reference sources changed')
-    record = {'complete': True, 'host': platform.platform(), 'sha256': hashes,
+    corpus_complete = len(samples) == total_cases
+    record = {'complete': True, 'corpus_complete': corpus_complete, 'total_cases': total_cases, 'host': platform.platform(), 'sha256': hashes,
               'paths': {name: str(path.resolve()) for name, path in paths.items()},
               'reference_version': subprocess.check_output([str(reference), '--version'], text=True).strip(),
               'max_cases': options.max_cases, 'samples': samples,
@@ -60,7 +63,7 @@ def main():
                        'Pillow checks gray samples with its transparency key at the expanded depth. '
                        'The Fern corpus checks original and nonzero unused key bits. No runtime codec dependency.'}
     options.output.write_text(json.dumps(record, indent=2) + '\n')
-    print(json.dumps({'complete': True, 'cases': len(samples), 'libpng': record['reference_version']}))
+    print(json.dumps({'complete': True, 'corpus_complete': corpus_complete, 'cases': len(samples), 'total_cases': total_cases, 'libpng': record['reference_version']}))
 
 
 if __name__ == '__main__':

@@ -2,6 +2,7 @@ import "std/array";
 import "std/u64";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/diagnostic";
 
 function opt_echo(): i32 {
   return 1;
@@ -88,7 +89,7 @@ function rand_open(name: string): Rand {
 }
 
 function rand_die(s: Rand): void {
-  gnu.error(gnu.quote(s.name) + ": " + s.why);
+  gnu.error(diagnostic.quote(s.name) + ": " + s.why);
   exit(1);
 }
 
@@ -286,7 +287,7 @@ function scan_u64(text: string, from: i32): Scan {
 }
 
 function range_fatal(text: string, over: boolean): void {
-  let msg = "invalid input range: " + gnu.quote(text);
+  let msg = "invalid input range: " + diagnostic.quote(text);
   if (over) {
     msg = msg + ": " + gnu.eoverflow_text();
   }
@@ -319,7 +320,7 @@ function parse_range(text: string): (u64, u64) {
 function parse_count(text: string, held: u64): u64 {
   let s = scan_u64(text, 0);
   if (!s.digits || s.at != text.len()) {
-    gnu.error("invalid line count: " + gnu.quote(text));
+    gnu.error("invalid line count: " + diagnostic.quote(text));
     exit(1);
   }
   if (s.over) {
@@ -379,7 +380,7 @@ function push_bytes(h: usize, bytes: u8[], lo: i32, hi: i32): void {
 
 function slurp(r: Reader, size: i64): u8[] {
   let capacity = read_size();
-  if (size > capacity as i64 && size <= 2147483647 as i64) {
+  if (size >= 0i64 && size <= 2147483647 as i64) {
     capacity = size as i32;
   }
   let b = buf_new(capacity);
@@ -718,10 +719,10 @@ function check_operands(a: Args, operands: string[]): void {
   }
   if (a.range) {
     if (operands.len() > 0) {
-      gnu.die_usage("extra operand " + gnu.quote(operands[0]), 1);
+      gnu.die_usage("extra operand " + diagnostic.quote(operands[0]), 1);
     }
   } else if (!a.echo && operands.len() > 1) {
-    gnu.die_usage("extra operand " + gnu.quote(operands[1]), 1);
+    gnu.die_usage("extra operand " + diagnostic.quote(operands[1]), 1);
   }
 }
 

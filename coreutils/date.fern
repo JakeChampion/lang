@@ -1,7 +1,7 @@
 import "std/string";
-import "std/array";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/diagnostic";
 import "std/tz";
 import "./lib/timefmt";
 import "./lib/datetime";
@@ -210,11 +210,11 @@ struct Show { zone: tz.Zone, tzstring: string, has_tz: boolean, format: string, 
 function show_date(o: io_buffered.BufWriter, s: Show, sec: i64, nsec: i64): (boolean, io_buffered.BufWriter) {
   let w = o;
   if (s.debug) {
-    w = gnu.error_out(w, "output format: " + gnu.quote(s.format));
+    w = gnu.error_out(w, "output format: " + diagnostic.quote(s.format));
   }
   let year = timefmt.break_time(s.zone, sec).year - 1900 as i64;
   if (year > 2147483647 as i64 || year < 0 as i64 - 2147483648 as i64) {
-    w = gnu.error_out(w, "time " + gnu.quote(sec.to_string()) + " is out of range");
+    w = gnu.error_out(w, "time " + diagnostic.quote(sec.to_string()) + " is out of range");
     return (false, gnu.put(w, "\n"));
   }
   w = gnu.put_bytes(w, timefmt.strftime_bytes(s.format, s.zone, sec, nsec));
@@ -281,7 +281,7 @@ function batch(o: io_buffered.BufWriter, s: Show, name: string): (boolean, io_bu
           if (end > 0 && line[end - 1] as i32 == 10) {
             end -= 1;
           }
-          w = gnu.error_out(w, "invalid date " + gnu.quote_bytes(array.slice(full, 0, end)));
+          w = gnu.error_out(w, "invalid date " + diagnostic.quote_bytes(line[:end]));
           ok = false;
         } else {
           let shown: (boolean, io_buffered.BufWriter) = show_date(w, s, res.sec, res.nsec);
@@ -416,7 +416,7 @@ pub function main(): i32 {
   let has_operand = false;
   if (operands.len() > 0) {
     if (operands.len() > 1) {
-      gnu.die_usage("extra operand " + gnu.quote(operands[1]), 1);
+      gnu.die_usage("extra operand " + diagnostic.quote(operands[1]), 1);
     }
     if (operands[0].len() > 0 && operands[0][0] as i32 == 43) {
       if (has_format) {
@@ -426,7 +426,7 @@ pub function main(): i32 {
       format = slice_unchecked(operands[0], 1, operands[0].len()) + "";
       has_format = true;
     } else if (set_date || specified > 0) {
-      gnu.die_usage("the argument " + gnu.quote(operands[0]) + " lacks a leading '+';\nwhen using an option to specify date(s), any non-option\nargument must be a format string beginning with '+'", 1);
+      gnu.die_usage("the argument " + diagnostic.quote(operands[0]) + " lacks a leading '+';\nwhen using an option to specify date(s), any non-option\nargument must be a format string beginning with '+'", 1);
     } else {
       operand = operands[0];
       has_operand = true;
@@ -508,7 +508,7 @@ pub function main(): i32 {
     when_nsec = r.nsec;
   }
   if (!valid) {
-    gnu.die(o, "invalid date " + gnu.quote(shown), 1);
+    gnu.die(o, "invalid date " + diagnostic.quote(shown), 1);
   }
   let ok = true;
   if (set_date) {

@@ -34,6 +34,11 @@ func TestFStringInterpolantPositions(t *testing.T) {
 			src:  `function main(): i32 { let s = f"x{f"y{qqq}"}"; return 0; }`,
 			want: []ast.Position{{Line: 1, Col: 36}},
 		},
+		{
+			name: "nested interpolant containing a quoted escape",
+			src:  `function main(): i32 { let s = f"x{f"y{"\x61"}"}"; return 0; }`,
+			want: []ast.Position{{Line: 1, Col: 36}},
+		},
 	}
 
 	for _, tc := range cases {

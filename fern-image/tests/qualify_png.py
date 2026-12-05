@@ -25,6 +25,9 @@ from fixtures.generate_png_transparency import vector as transparency_vector
 
 SEED = 0xF3A123
 PORTRAIT = Path(__file__).parent / "fixtures/astronaut-32x32.rgb"
+SCREENSHOT = PORTRAIT.with_name("ulc-readme-160x48.rgb")
+PORTRAIT_SHA256 = "de7644cedc754783efd9d94dbe8989a4a7ed48868ca0f14c1f454331fbf4d36d"
+SCREENSHOT_SHA256 = "0a563be7e30194dfa139d900b447a2a5294e61ca114dc469247b6ca1067c80bb"
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
@@ -73,6 +76,35 @@ def reference(data):
         return image.size, image.mode, image.tobytes()
 
 
+def check_vips_rgb(vips, data, expected):
+    size, mode, raw = expected
+    image = vips.Image.pngload_buffer(data, access="sequential", fail_on="warning")
+    if ((image.width, image.height) != size or image.bands != len(mode)
+            or image.format != "uchar" or bytes(image.write_to_memory()) != raw):
+        raise ValueError("libvips PNG decode differs from the source pixels")
+
+
+def real_image_cases(vips):
+    cases = []
+    for path, size, digest in [(PORTRAIT, (32, 32), PORTRAIT_SHA256),
+                               (SCREENSHOT, (160, 48), SCREENSHOT_SHA256)]:
+        raw = path.read_bytes()
+        if sha(raw) != digest:
+            raise ValueError("source pixels differ from the provenance record for " + path.name)
+        expected = (size, "RGB", raw)
+        photo = io.BytesIO()
+        Image.frombytes("RGB", size, raw).save(photo, format="PNG")
+        image = vips.Image.new_from_memory(raw, *size, 3, "uchar")
+        for encoder, data in [("pillow", photo.getvalue()),
+                              ("libvips", image.pngsave_buffer(compression=6, strip=True))]:
+            data = bytes(data)
+            if reference(data) != expected:
+                raise ValueError("PNG encoder changed source pixels for " + path.name)
+            check_vips_rgb(vips, data, expected)
+            cases.append({"name": path.stem + "-" + encoder, "data": data, "expected": expected})
+    return cases
+
+
 def corpus():
     rng = random.Random(SEED)
     cases = []
@@ -83,7 +115,7 @@ def corpus():
         cases.append({"name": name, "data": data, "expected": expected})
 
     portrait = PORTRAIT.read_bytes()
-    if sha(portrait) != "de7644cedc754783efd9d94dbe8989a4a7ed48868ca0f14c1f454331fbf4d36d":
+    if sha(portrait) != PORTRAIT_SHA256:
         raise ValueError("portrait fixture hash differs from its provenance record")
     photo = io.BytesIO()
     Image.frombytes("RGB", (32, 32), portrait).save(photo, format="PNG")
@@ -297,6 +329,23 @@ def corpus():
         except (zlib.error, OSError, ValueError):
             pass
         add(f"deflate-bit-{i}", data, expected)
+    # A stored block establishes history. The final fixed block copies
+    # three bytes at the named distance and ends. Both distances are valid
+    # in raw DEFLATE, but only 256 fits the advertised 8-bit zlib window.
+    for distance, suffix in [(256, bytes.fromhex("03fa1f00")), (257, bytes.fromhex("03060000"))]:
+        history = bytes(i % 251 for i in range(distance))
+        payload = b"\0" + struct.pack("<HH", distance, 65535 - distance) + history + suffix
+        pixels = history + history[:3]
+        if zlib.decompress(payload, -15) != pixels:
+            raise ValueError("incorrect distance fixture")
+        for bits in [8, 9]:
+            cmf = (bits - 8) * 16 + 8
+            framed = bytes([cmf, (-cmf * 256) % 31]) + payload + struct.pack(">I", zlib.adler32(pixels))
+            ihdr = struct.pack(">IIBBBBB", len(pixels) - 1, 1, 8, 0, 0, 0, 0)
+            data = assemble([(b"IHDR", ihdr), (b"IDAT", framed), (b"IEND", b"")])
+            add(f"window-{bits}-distance-{distance}", data, reference(data) if distance <= 1 << bits else None)
+            if distance > 1 << bits:
+                cases[-1]["expected_error"] = "compressed"
     return cases
 
 
@@ -315,6 +364,25 @@ def workspace(output, cases):
             raise
 
 
+def worker_fields(line, index, case):
+    pairs = [field.split("=", 1) for field in line.split()]
+    fields = dict(pairs)
+    accepted = case["expected"] is not None
+    row_errors = {"row_error", "provider_error", "incremental_error", "incremental_provider_error"}
+    required = {"width", "height", "channels", "first", "count"} if accepted else {"error", *row_errors}
+    if (len(fields) != len(pairs) or fields.keys() != required | {"index", "status"}
+            or fields["index"] != str(index) or fields["status"] != ("ok" if accepted else "error")):
+        raise ValueError(f"case {case['name']}: invalid worker record {line}")
+    if not accepted:
+        error = fields["error"]
+        known = {"signature", "truncated", "length", "crc", "order", "unsupported",
+                 "dimensions", "limit", "compressed", "scanline"}
+        if (error not in known or any(error != case[key] for key in ("expected_error", "eager_error") if key in case)
+                or any(fields[key] != case.get("row_error", error) for key in row_errors)):
+            raise ValueError(f"case {case['name']}: unexpected worker rejection {line}")
+    return fields
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
@@ -325,6 +393,8 @@ def main():
     target.add_argument("--qemu", type=Path)
     target.add_argument("--native-target", choices=["x86-64-linux", "arm64-darwin"])
     parser.add_argument("--max-cases", type=int)
+    parser.add_argument("--libvips-real-images", action="store_true",
+                        help="compare lossless PNG paths on a licensed photo and browser screenshot")
     options = parser.parse_args()
     if options.max_cases is not None and options.max_cases <= 0:
         parser.error("--max-cases must be positive")
@@ -350,6 +420,11 @@ def main():
         for path in sorted(directory.rglob("*")):
             if path.is_file():
                 paths["reference/" + directory.name + "/" + str(path.relative_to(directory))] = path
+    vips = None
+    if options.libvips_real_images:
+        import pyvips as vips
+        for path in [PORTRAIT.with_suffix(".md"), SCREENSHOT, SCREENSHOT.with_suffix(".md")]:
+            paths[str(path.relative_to(root.parent))] = path
     runner = []
     native_target = options.native_target or "x86-64-linux"
     runtime = "native " + native_target
@@ -364,7 +439,7 @@ def main():
         runner = [str(qemu)]
         runtime = subprocess.check_output([str(qemu), "--version"], text=True).splitlines()[0]
     hashes = {name: sha(path.read_bytes()) for name, path in paths.items()}
-    cases = corpus()
+    cases = real_image_cases(vips) if vips else corpus()
     if options.max_cases is not None:
         cases = cases[:options.max_cases]
     samples = []
@@ -387,16 +462,16 @@ def main():
                 raise ValueError("worker allocations remain live")
             batch_records.append({"first": start, "count": len(batch), "allocations": int(leak[1]), "exit_code": result.returncode})
             for i, (case, name, line) in enumerate(zip(batch, names, lines)):
-                fields = dict(field.split("=", 1) for field in line.split())
+                fields = worker_fields(line, i, case)
                 expected = case["expected"]
-                if fields.get("index") != str(i) or fields.get("status") != ("ok" if expected else "error"):
-                    raise ValueError(f"case {case['name']}: unexpected result {line}")
                 sample = {"name": case["name"], "input_sha256": sha(case["data"]), "input_bytes": len(case["data"]),
                           "expected_status": "ok" if expected else "error", **fields}
                 if expected:
                     size, mode, raw = expected
                     decoded = (directory / (name + ".raw")).read_bytes()
                     encoded = (directory / (name + ".encoded.png")).read_bytes()
+                    if vips:
+                        check_vips_rgb(vips, encoded, expected)
                     rows = (directory / (name + ".rows.raw")).read_bytes()
                     selected = (directory / (name + ".selected.raw")).read_bytes()
                     incremental_rows = (directory / (name + ".incremental.rows.raw")).read_bytes()
@@ -427,11 +502,6 @@ def main():
                     sample.update({"pixel_sha256": sha(raw), "row_pixel_sha256": sha(rows), "selected_pixel_sha256": sha(selected), "encoded_sha256": sha(encoded), "encoded_bytes": len(encoded)})
                     sample.update({"incremental_row_pixel_sha256": sha(incremental_rows),
                                    "incremental_selected_pixel_sha256": sha(incremental_selected)})
-                elif any(fields.get(api) != case.get('row_error', fields.get("error")) for api in
-                         ["row_error", "provider_error", "incremental_error", "incremental_provider_error"]):
-                    raise ValueError("row or provider rejection mismatch in " + case["name"])
-                if 'eager_error' in case and fields.get('error') != case['eager_error']:
-                    raise ValueError('eager interlaced error differs in ' + case['name'])
                 if (directory / name).read_bytes() != case["data"]:
                     raise ValueError("input fixture changed")
                 samples.append(sample)
@@ -465,6 +535,10 @@ def main():
         "limitations": "Finite deterministic qualification, not an unbounded fuzz campaign or a broad compatibility claim. Pillow and Python zlib are offline references only. No throughput, visual-quality, process memory bound, aggregate service, or production-safety claim. Native sanitization and Wasm leak census have different capabilities.",
         "samples": samples, "batches": batch_records,
     }
+    if vips:
+        record["reference"].update(pyvips=vips.__version__, libvips=".".join(str(vips.version(i)) for i in range(3)))
+        record["provenance"] = [str(path.with_suffix(".md").relative_to(root)) for path in (PORTRAIT, SCREENSHOT)]
+        record["workload"] = "Pillow and libvips encode identical RGB sources. Both independently decode the inputs and the Fern outputs."
     options.output.write_text(json.dumps(record, indent=2) + "\n")
 
 

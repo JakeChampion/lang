@@ -1681,7 +1681,8 @@ func New() *Interp {
 	i.Builtins["proc_waitpid"] = &Builtin{Fn: builtinProcWaitpid}
 	i.Builtins["proc_waitpid_nohang"] = &Builtin{Fn: builtinProcWaitpidNohang}
 	i.Builtins["proc_waitpid_status"] = &Builtin{Fn: builtinProcWaitpidStatus}
-	i.Builtins["proc_wait_any"] = &Builtin{Fn: builtinProcWaitAny}
+	i.Builtins["proc_wait_any"] = &Builtin{Fn: builtinProcWaitAny("proc_wait_any")}
+	i.Builtins["proc_wait_any_nohang"] = &Builtin{Fn: builtinProcWaitAny("proc_wait_any_nohang")}
 	i.Builtins["proc_exec"] = &Builtin{Fn: builtinProcExec}
 	i.Builtins["proc_exec_as"] = &Builtin{Fn: builtinProcExecAs}
 	i.Builtins["pipe"] = &Builtin{Fn: builtinPipe}
@@ -3425,11 +3426,13 @@ func builtinProcWaitpidStatus(_ *Interp, args []Value) (Value, error) {
 	return Number(-10), nil
 }
 
-func builtinProcWaitAny(_ *Interp, args []Value) (Value, error) {
-	if len(args) != 0 {
-		return nil, fmt.Errorf("proc_wait_any: expected 0 args, got %d", len(args))
+func builtinProcWaitAny(name string) func(*Interp, []Value) (Value, error) {
+	return func(_ *Interp, args []Value) (Value, error) {
+		if len(args) != 0 {
+			return nil, fmt.Errorf("%s: expected 0 args, got %d", name, len(args))
+		}
+		return Number(-10), nil
 	}
-	return Number(-10), nil
 }
 
 // TMPDIR names the temporary root when it is an absolute path with more

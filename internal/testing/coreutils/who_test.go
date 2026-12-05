@@ -51,6 +51,9 @@ func whoCases(t *testing.T) []invocation {
 	runlevels := utmpFile(t, dir, "runlevels",
 		utmpRec{typ: utRunLvl, pid: int32('N')<<8 | int32('3'), user: "runlevel", sec: utmpWhen},
 		utmpRec{typ: utRunLvl, pid: int32('2')<<8 | int32('5'), user: "runlevel", sec: utmpWhen},
+		utmpRec{typ: utRunLvl, pid: 1<<8 | int32('3'), user: "runlevel", sec: utmpWhen},
+		utmpRec{typ: utRunLvl, pid: 128<<8 | int32('3'), user: "runlevel", sec: utmpWhen},
+		utmpRec{typ: utRunLvl, pid: -190*256 + int32('3'), user: "runlevel", sec: utmpWhen},
 		utmpRec{typ: utRunLvl, pid: int32('5'), user: "runlevel", sec: utmpWhen},
 		utmpRec{typ: utRunLvl, pid: int32('X') << 8, user: "runlevel", sec: utmpWhen},
 		utmpRec{typ: utRunLvl, pid: 0, user: "runlevel", sec: utmpWhen},
@@ -60,6 +63,8 @@ func whoCases(t *testing.T) []invocation {
 		utmpRec{typ: utDeadProcess, pid: 5, line: "p", id: "x", user: "carol", sec: utmpWhen, exit: [2]int16{1, 2}},
 		utmpRec{typ: utDeadProcess, pid: 6, line: "q", id: "abcd", sec: utmpWhen, exit: [2]int16{-1, 32767}},
 		utmpRec{typ: utLoginProcess, pid: 7, line: "r", id: "y", user: "LOGIN", sec: utmpWhen},
+		utmpRec{typ: utLoginProcess, pid: 8, line: "s", id: "z", user: "alice", sec: utmpWhen},
+		utmpRec{typ: utLoginProcess, pid: 9, line: "t", sec: utmpWhen},
 		utmpRec{typ: utInitProcess, pid: 8, id: "si", sec: utmpWhen},
 	)
 
@@ -109,6 +114,19 @@ func whoCases(t *testing.T) []invocation {
 		utmpRec{typ: utUserProcess, pid: 105, line: gone, user: "u5", host: "h", sec: utmpWhen},
 		utmpRec{typ: utUserProcess, pid: 106, line: mesgOnly, user: "u6", host: "h", sec: utmpWhen},
 		utmpRec{typ: utUserProcess, pid: 107, line: readOnly, user: "u7", host: "h", sec: utmpWhen},
+	)
+	terminalLabels := utmpFile(t, dir, "terminal-labels",
+		utmpRec{typ: utUserProcess, line: "prefix null", user: "relative"},
+		utmpRec{typ: utUserProcess, line: "tag /dev/null", user: "absolute"},
+		utmpRec{typ: utUserProcess, line: "tag  null", user: "spaces"},
+		utmpRec{typ: utUserProcess, line: "tag ", user: "missing"},
+		utmpRec{typ: utUserProcess, user: "empty"},
+	)
+	myTerminal := utmpFile(t, dir, "my-terminal",
+		utmpRec{typ: utUserProcess, line: "pts/ptmx", user: "exact"},
+		utmpRec{typ: utUserProcess, line: "tag pts/ptmx", user: "labeled"},
+		utmpRec{typ: utUserProcess, line: "/dev/pts/ptmx", user: "absolute"},
+		utmpRec{typ: utUserProcess, line: "pts/ptmx-extra", user: "other"},
 	)
 	idleBoot := utmpFile(t, dir, "idleboot",
 		utmpRec{typ: utBootTime, line: "~", user: "reboot", sec: int32(time.Now().Unix() - 60)},
@@ -176,6 +194,7 @@ func whoCases(t *testing.T) []invocation {
 		invocation{name: "the long forms", args: []string{"--all", "--heading", mixed}},
 		invocation{name: "--mesg and --writable are -T", args: []string{"--mesg", "--writable", mixed}},
 
+		invocation{name: "terminal status for labeled lines", args: []string{"-Tu", terminalLabels}},
 		invocation{name: "one login", args: []string{one}},
 		invocation{name: "an empty database", args: []string{"-a", empty}},
 		invocation{name: "an empty database with a heading", args: []string{"-H", empty}},
@@ -194,6 +213,8 @@ func whoCases(t *testing.T) []invocation {
 		invocation{name: "fields that are not valid UTF-8", args: []string{"-a", raw}},
 		invocation{name: "a partial record at the end is ignored", args: []string{"-a", truncated}},
 		invocation{name: "a file of text the size of a record", args: []string{"-a", text}},
+		invocation{name: "UTF-8 time locale", args: []string{"-aH", times}, env: []string{"LC_ALL=C.UTF-8"}},
+		invocation{name: "unavailable time locale", args: []string{"-aH", mixed}, env: []string{"LC_ALL=fern-unavailable"}},
 		invocation{name: "times at both ends of the field", args: []string{"-a", times}},
 
 		invocation{name: "message status and idle time", args: []string{"-a", idle}, prepare: touch},
@@ -240,6 +261,7 @@ func whoCases(t *testing.T) []invocation {
 		invocation{name: "lookup with every column", args: []string{"-a", "--lookup", hosts}},
 		invocation{name: "the same names without lookup", args: []string{hosts}},
 
+		invocation{name: "-m matches the terminal suffix", args: []string{"-m", myTerminal}, stdinPath: "/dev/ptmx"},
 		invocation{name: "-m with no terminal", args: []string{"-m", mixed}},
 		invocation{name: "-m with a heading", args: []string{"-H", "-m", mixed}},
 		invocation{name: "-m with every column", args: []string{"-a", "-m", mixed}},

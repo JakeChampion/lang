@@ -33,6 +33,9 @@ func TestTimeoutForwardsSignals(t *testing.T) {
 		{"a forwarded signal, then the deadline", "", []string{"-v", "1", "sh", "-c", "trap '' INT; sleep 3"}, []syscall.Signal{syscall.SIGINT}},
 		{"a zero duration still forwards", "", []string{"-v", "0", sleepBin, "30"}, []syscall.Signal{syscall.SIGTERM}},
 		{"the -s signal", "", []string{"-v", "-s", "WINCH", "10", "sh", "-c", "trap 'exit 3' WINCH; sleep 30 & wait"}, []syscall.Signal{syscall.SIGWINCH}},
+		{"ignored CHLD still returns the command status", "trap '' CHLD;", []string{"0", "sh", "-c", "exit 19"}, nil},
+		{"ignored CHLD still enforces the deadline", "trap '' CHLD;", []string{"--foreground", "0.1", sleepBin, "1"}, nil},
+		{"ignored terminal signals reset in the command", "trap '' TTIN TTOU;", []string{"2", "bash", "-c", `test -z "$(trap -p TTIN TTOU)"`}, nil},
 		{"INT ignored at the start", "trap '' INT;", []string{"-v", "10", sleepBin, "1"}, []syscall.Signal{syscall.SIGINT}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

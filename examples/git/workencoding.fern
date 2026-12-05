@@ -1,0 +1,515 @@
+// Native character conversions for worktree attributes.
+import "core/map";
+import "std/option";
+import "std/utf8";
+import "std/encoding" as charset;
+import "std/string";
+import "./objects";
+
+// Names for US-ASCII used by Git's iconv conversion.
+function ascii_encoding(name: string): boolean {
+  return name == "ascii" || name == "us-ascii" || name == "ansi_x3.4-1968"
+    || name == "ansi_x3.4-1986" || name == "iso_646.irv:1991" || name == "iso-ir-6"
+    || name == "iso646-us" || name == "us" || name == "ibm367" || name == "cp367" || name == "csascii";
+}
+
+function latin1_encoding(name: string): boolean {
+  return name == "iso-8859-1" || name == "iso8859-1" || name == "latin1" || name == "l1"
+    || name == "iso-ir-100" || name == "iso_8859-1" || name == "iso_8859-1:1987"
+    || name == "ibm819" || name == "cp819" || name == "csisolatin1"
+    || name == "iso88591" || name == "8859_1" || name == "osf00010001";
+}
+
+pub function is_single_byte(name: string): boolean {
+  return ascii_encoding(name) || latin1_encoding(name) || table_page(name) != "";
+}
+
+// A supported single-byte encoding always preserves ASCII bytes.
+pub function single_byte_encoding(encoding: string, bytes: u8[], checkout: boolean): Option[u8[]] {
+  let name = encoding.to_ascii_lower();
+  let latin1 = latin1_encoding(name);
+  let page = table_page(name);
+  if (page == "" && !latin1 && !ascii_encoding(name)) {
+    return None;
+  }
+  if (!bytes.any((b: u8): boolean => b >= 128u8)) {
+    return Some(bytes);
+  }
+  let table: i32[] = [];
+  if (page != "") {
+    table = high_bytes(page);
+  }
+  if (checkout) {
+    return to_worktree(bytes, table, latin1);
+  }
+  let chars: char[] = [];
+  for b in bytes {
+    let cp = if (b < 128u8 || latin1) { b as i32 } else if (table.len() != 0) { table[b as i32 - 128] } else { -1 };
+    if (cp < 0) {
+      return None;
+    }
+    chars = chars.append(cp as char);
+  }
+  return Some(utf8.encode_all(chars).bytes());
+}
+
+function to_worktree(bytes: u8[], table: i32[], latin1: boolean): Option[u8[]] {
+  let reverse: Map[i32, u8] = Map { };
+  for i in 0..table.len() {
+    if (table[i] >= 0) {
+      reverse = reverse.insert(table[i], (i + 128) as u8);
+    }
+  }
+  let out: u8[] = [];
+  let at = 0;
+  while (at < bytes.len()) {
+    let Some((cp, width)) = utf8.decode_bytes_at(bytes, at) else {
+      return None;
+    };
+    at += width;
+    if (cp < 128 || latin1 && cp < 256) {
+      out = out.append(cp as u8);
+    } else if (cp < 0xe0000 || cp > 0xe007f) {
+      // Linux iconv silently discards Unicode tag characters.
+      let Some(b) = reverse.get(cp) else {
+        return None;
+      };
+      out = out.append(b);
+    }
+  }
+  return Some(out);
+}
+
+// Read a complete UTF-16 or UTF-32 code unit in the selected byte order.
+function unit(bytes: [u8], at: i32, width: i32, little: boolean): i32 {
+  let value = 0;
+  for i in 0..width {
+    let pos = if (little) { at + width - 1 - i } else { at + i };
+    value = value << 8 | bytes[pos] as i32;
+  }
+  return value;
+}
+
+function decode_wide(bytes: [u8], start: i32, width: i32, little: boolean, surrogate_pairs: boolean): Option[u8[]] {
+  if ((bytes.len() - start) % width != 0) {
+    return None;
+  }
+  let chars: char[] = [];
+  let at = start;
+  while (at < bytes.len()) {
+    let cp = unit(bytes, at, width, little);
+    at += width;
+    if (surrogate_pairs && cp >= 0xd800 && cp <= 0xdbff) {
+      if (at == bytes.len()) {
+        return None;
+      }
+      let low = unit(bytes, at, width, little);
+      if (low < 0xdc00 || low > 0xdfff) {
+        return None;
+      }
+      cp = 0x10000 + (cp - 0xd800) * 1024 + low - 0xdc00;
+      at += width;
+    }
+    let Some(ch) = utf8.char_from_i32(cp) else {
+      return None;
+    };
+    chars = chars.append(ch);
+  }
+  return Some(utf8.encode_all(chars).bytes());
+}
+
+// Names of stateless worktree encodings backed by std/encoding. CP1255 and CP1258
+// need sequence composition beyond their single-byte mapping.
+function table_page(name: string): string {
+  return match (name) {
+    "mac" | "macintosh" | "csmacintosh" => "macintosh",
+    "mac-uk" | "macuk" | "macukrainian" | "mac-cyrillic" | "maccyrillic" => "mac-uk",
+    "cp10007" | "ms-mac-cyrillic" | "msmaccyrillic" => "cp10007",
+    "437" | "cp437" | "cspc8codepage437" | "ibm437" => "ibm437",
+    "850" | "cp850" | "cspc850multilingual" | "ibm850" => "ibm850",
+    "858" | "cp858" | "cspc858multilingual" | "ibm858" => "ibm858",
+    "866" | "cp866" | "csibm866" | "ibm866" => "ibm866",
+    "cskoi8r" | "koi8-r" | "koi8r" => "koi8-r",
+    "koi8-u" | "koi8u" => "koi8-u",
+    "874" | "cp874" | "ibm874" | "windows-874" => "windows-874",
+    "tis-620" | "tis620" | "tis620-0" | "tis620.2529-1" | "tis620.2533-0" | "iso-ir-166" => "tis-620",
+    "cp1250" | "windows-1250" | "ms-ee" => "windows-1250",
+    "cp1251" | "windows-1251" | "ms-cyrl" => "windows-1251",
+    "cp1252" | "windows-1252" | "ms-ansi" => "windows-1252",
+    "cp1253" | "windows-1253" | "ms-greek" => "windows-1253",
+    "cp1254" | "windows-1254" | "ms-turk" => "windows-1254",
+    "cp1256" | "windows-1256" | "ms-arab" => "windows-1256",
+    "cp1257" | "windows-1257" => "windows-1257",
+    "cp912" | "csisolatin2" | "ibm912" | "iso-8859-2" | "iso-ir-101" | "iso8859-2" | "iso88592" | "iso_8859-2" | "iso_8859-2:1987" | "l2" | "latin2" => "iso-8859-2",
+    "csisolatin3" | "iso-8859-3" | "iso-ir-109" | "iso8859-3" | "iso88593" | "iso_8859-3" | "iso_8859-3:1988" | "l3" | "latin3" => "iso-8859-3",
+    "csisolatin4" | "iso-8859-4" | "iso-ir-110" | "iso8859-4" | "iso88594" | "iso_8859-4" | "iso_8859-4:1988" | "l4" | "latin4" => "iso-8859-4",
+    "cp915" | "csisolatincyrillic" | "cyrillic" | "ibm915" | "iso-8859-5" | "iso-ir-144" | "iso8859-5" | "iso88595" | "iso_8859-5" | "iso_8859-5:1988" => "iso-8859-5",
+    "arabic" | "asmo-708" | "cp1089" | "csisolatinarabic" | "ecma-114" | "ibm1089" | "iso-8859-6" | "iso-ir-127" | "iso8859-6" | "iso88596" | "iso_8859-6" | "iso_8859-6:1987" => "iso-8859-6",
+    "cp813" | "csisolatingreek" | "ecma-118" | "greek" | "greek8" | "ibm813" | "iso-8859-7" | "iso-ir-126" | "iso8859-7" | "iso88597" | "iso_8859-7" | "iso_8859-7:1987" | "iso_8859-7:2003" => "iso-8859-7",
+    "cp916" | "csisolatinhebrew" | "hebrew" | "ibm916" | "iso-8859-8" | "iso-ir-138" | "iso8859-8" | "iso88598" | "iso_8859-8" | "iso_8859-8:1988" => "iso-8859-8",
+    "8859_9" | "cp920" | "csisolatin5" | "ecma-128" | "ibm920" | "iso-8859-9" | "iso-ir-148" | "iso8859-9" | "iso88599" | "iso_8859-9" | "iso_8859-9:1989" | "l5" | "latin5" | "osf00010009" | "ts-5881" => "iso-8859-9",
+    "csisolatin6" | "iso-8859-10" | "iso-ir-157" | "iso8859-10" | "iso885910" | "iso_8859-10" | "iso_8859-10:1992" | "l6" | "latin6" => "iso-8859-10",
+    "iso-8859-11" | "iso8859-11" | "iso885911" => "iso-8859-11",
+    "cp921" | "ibm-921" | "ibm921" | "iso-8859-13" | "iso-ir-179" | "iso8859-13" | "iso885913" | "l7" | "latin7" => "iso-8859-13",
+    "iso-8859-14" | "iso-celtic" | "iso-ir-199" | "iso8859-14" | "iso885914" | "iso_8859-14" | "iso_8859-14:1998" | "l8" | "latin8" => "iso-8859-14",
+    "iso-8859-15" | "iso-ir-203" | "iso8859-15" | "iso885915" | "iso_8859-15" | "iso_8859-15:1998" | "latin-9" | "latin9" => "iso-8859-15",
+    "iso-8859-16" | "iso-ir-226" | "iso8859-16" | "iso885916" | "iso_8859-16" | "iso_8859-16:2001" | "l10" | "latin10" => "iso-8859-16",
+    _ => "",
+  };
+}
+
+// Scalar values for bytes 0x80..0xff, with -1 for undefined entries.
+function high_bytes(page: string): i32[] {
+  if (page == "ibm437") {
+    return [
+      0x00c7, 0x00fc, 0x00e9, 0x00e2, 0x00e4, 0x00e0, 0x00e5, 0x00e7,
+      0x00ea, 0x00eb, 0x00e8, 0x00ef, 0x00ee, 0x00ec, 0x00c4, 0x00c5,
+      0x00c9, 0x00e6, 0x00c6, 0x00f4, 0x00f6, 0x00f2, 0x00fb, 0x00f9,
+      0x00ff, 0x00d6, 0x00dc, 0x00a2, 0x00a3, 0x00a5, 0x20a7, 0x0192,
+      0x00e1, 0x00ed, 0x00f3, 0x00fa, 0x00f1, 0x00d1, 0x00aa, 0x00ba,
+      0x00bf, 0x2310, 0x00ac, 0x00bd, 0x00bc, 0x00a1, 0x00ab, 0x00bb,
+      0x2591, 0x2592, 0x2593, 0x2502, 0x2524, 0x2561, 0x2562, 0x2556,
+      0x2555, 0x2563, 0x2551, 0x2557, 0x255d, 0x255c, 0x255b, 0x2510,
+      0x2514, 0x2534, 0x252c, 0x251c, 0x2500, 0x253c, 0x255e, 0x255f,
+      0x255a, 0x2554, 0x2569, 0x2566, 0x2560, 0x2550, 0x256c, 0x2567,
+      0x2568, 0x2564, 0x2565, 0x2559, 0x2558, 0x2552, 0x2553, 0x256b,
+      0x256a, 0x2518, 0x250c, 0x2588, 0x2584, 0x258c, 0x2590, 0x2580,
+      0x03b1, 0x00df, 0x0393, 0x03c0, 0x03a3, 0x03c3, 0x00b5, 0x03c4,
+      0x03a6, 0x0398, 0x03a9, 0x03b4, 0x221e, 0x03c6, 0x03b5, 0x2229,
+      0x2261, 0x00b1, 0x2265, 0x2264, 0x2320, 0x2321, 0x00f7, 0x2248,
+      0x00b0, 0x2219, 0x00b7, 0x221a, 0x207f, 0x00b2, 0x25a0, 0x00a0,
+    ];
+  }
+  if (page == "ibm850" || page == "ibm858") {
+    // CP858 replaces the dotless i at byte D5 with the euro sign.
+    let table: i32[] = [
+      0x00c7, 0x00fc, 0x00e9, 0x00e2, 0x00e4, 0x00e0, 0x00e5, 0x00e7,
+      0x00ea, 0x00eb, 0x00e8, 0x00ef, 0x00ee, 0x00ec, 0x00c4, 0x00c5,
+      0x00c9, 0x00e6, 0x00c6, 0x00f4, 0x00f6, 0x00f2, 0x00fb, 0x00f9,
+      0x00ff, 0x00d6, 0x00dc, 0x00f8, 0x00a3, 0x00d8, 0x00d7, 0x0192,
+      0x00e1, 0x00ed, 0x00f3, 0x00fa, 0x00f1, 0x00d1, 0x00aa, 0x00ba,
+      0x00bf, 0x00ae, 0x00ac, 0x00bd, 0x00bc, 0x00a1, 0x00ab, 0x00bb,
+      0x2591, 0x2592, 0x2593, 0x2502, 0x2524, 0x00c1, 0x00c2, 0x00c0,
+      0x00a9, 0x2563, 0x2551, 0x2557, 0x255d, 0x00a2, 0x00a5, 0x2510,
+      0x2514, 0x2534, 0x252c, 0x251c, 0x2500, 0x253c, 0x00e3, 0x00c3,
+      0x255a, 0x2554, 0x2569, 0x2566, 0x2560, 0x2550, 0x256c, 0x00a4,
+      0x00f0, 0x00d0, 0x00ca, 0x00cb, 0x00c8, 0x0131, 0x00cd, 0x00ce,
+      0x00cf, 0x2518, 0x250c, 0x2588, 0x2584, 0x00a6, 0x00cc, 0x2580,
+      0x00d3, 0x00df, 0x00d4, 0x00d2, 0x00f5, 0x00d5, 0x00b5, 0x00fe,
+      0x00de, 0x00da, 0x00db, 0x00d9, 0x00fd, 0x00dd, 0x00af, 0x00b4,
+      0x00ad, 0x00b1, 0x2017, 0x00be, 0x00b6, 0x00a7, 0x00f7, 0x00b8,
+      0x00b0, 0x00a8, 0x00b7, 0x00b9, 0x00b3, 0x00b2, 0x25a0, 0x00a0,
+    ];
+    return if (page == "ibm858") { table.with(0xd5 - 128, 0x20ac) } else { table };
+  }
+  // These ISO pages share their upper 96 entries with the Windows tables.
+  // Their C1 bytes represent control characters directly.
+  let key = match (page) {
+    "mac-uk" | "cp10007" => "x-mac-cyrillic",
+    "iso-8859-9" => "windows-1254",
+    "iso-8859-11" | "tis-620" => "windows-874",
+    _ => page,
+  };
+  let table = charset.decoder(key).table;
+  // Match the Linux iconv mappings used by Git for Macintosh encodings.
+  if (page == "macintosh") {
+    table = table.with(0xc6 - 128, 0x0394).with(0xf0 - 128, 0xe01e);
+  } else if (key == "x-mac-cyrillic") {
+    table = table.with(0xff - 128, 0x00a4);
+    if (page == "cp10007") {
+      table = table.with(0xa2 - 128, 0x00a2);
+    }
+  } else if (page == "koi8-u") {
+    // iconv keeps these two box-drawing characters in KOI8-U.
+    table = table.with(0xae - 128, 0x255d).with(0xbe - 128, 0x256c);
+  }
+  if (page == "iso-8859-9" || page == "iso-8859-11") {
+    for i in 0..32 {
+      table = table.with(i, i + 128);
+    }
+  } else if (page == "tis-620") {
+    // TIS-620 reserves the C1 range and has no nonbreaking space.
+    for i in 0..33 {
+      table = table.with(i, -1);
+    }
+  } else if (page.starts_with("windows-")) {
+    // The web decoder preserves unmapped C1 bytes. Git rejects them.
+    for i in 0..32 {
+      if (table[i] >= 128 && table[i] <= 159) {
+        table = table.with(i, -1);
+      }
+    }
+  }
+  return table;
+}
+
+enum Ucs2 { Little, Big, Marked }
+
+function ucs2_format(name: string): Option[Ucs2] {
+  return match (name) {
+    "ucs-2" | "ucs2" | "ucs-2le" | "unicodelittle" | "iso-10646/ucs2" | "iso-10646/ucs2/" | "osf00010100" | "osf00010101" | "osf00010102" => Some(Little),
+    "ucs-2be" | "unicodebig" => Some(Big),
+    "unicode" | "csunicode" => Some(Marked),
+    _ => None,
+  };
+}
+
+function ucs4_byte_order(name: string): Option[boolean] {
+  return match (name) {
+    // Native wchar_t uses four little-endian bytes on the supported Linux targets.
+    "ucs-4le" | "wchar_t" => Some(true),
+    "ucs-4" | "ucs4" | "ucs-4be" | "csucs4" | "iso-10646" | "10646-1:1993" | "iso-10646/ucs4" | "iso-10646/ucs4/" | "10646-1:1993/ucs4" | "10646-1:1993/ucs4/" | "osf00010104" | "osf00010105" | "osf00010106" => Some(false),
+    _ => None,
+  };
+}
+
+// Git's UCS-4 conversion uses the historical 31-bit UTF-8 encoding.
+// Keep these bytes out of Fern strings, which require Unicode scalars.
+function decode_ucs4(bytes: [u8], little: boolean): Option[u8[]] {
+  if (bytes.len() % 4 != 0) {
+    return None;
+  }
+  let out: u8[] = [];
+  let at = 0;
+  while (at < bytes.len()) {
+    let cp = unit(bytes, at, 4, little);
+    at += 4;
+    if (cp < 0 || cp >= 0xd800 && cp <= 0xdfff) {
+      return None;
+    }
+    if (cp < 0x80) {
+      out = out.append(cp as u8);
+      continue;
+    }
+    let (prefix, shift) = ucs4_utf8_shape(cp);
+    out = out.append((prefix | cp >> shift) as u8);
+    let bits = shift;
+    while (bits > 0) {
+      bits -= 6;
+      out = out.append((0x80 | cp >> bits & 0x3f) as u8);
+    }
+  }
+  return Some(out);
+}
+
+function ucs4_utf8_shape(cp: i32): (i32, i32) {
+  return if (cp < 128) { (0, 0) } else if (cp < 0x800) { (0xc0, 6) } else if (cp < 0x10000) { (0xe0, 12) } else if (cp < 0x200000) { (0xf0, 18) } else if (cp < 0x4000000) { (0xf8, 24) } else { (0xfc, 30) };
+}
+
+// Read one character of iconv's historical UTF-8, including its five-
+// and six-byte forms. A malformed sequence has zero width.
+function iconv_utf8_char(bytes: [u8], at: i32): (i32, i32) {
+  let lead = bytes[at] as i32;
+  if (lead < 128) {
+    return (lead, 1);
+  }
+  if (lead < 0xc2 || lead >= 0xfe) {
+    return (0, 0);
+  }
+  let extra = if (lead < 0xe0) { 1 } else if (lead < 0xf0) { 2 } else if (lead < 0xf8) { 3 } else if (lead < 0xfc) { 4 } else { 5 };
+  if (bytes.len() - at <= extra) {
+    return (0, 0);
+  }
+  let cp = lead & 0x7f >> extra + 1;
+  for i in 0..extra {
+    let next = bytes[at + 1 + i] as i32;
+    if (next < 0x80 || next > 0xbf) {
+      return (0, 0);
+    }
+    cp = cp << 6 | next & 63;
+  }
+  if (ucs4_utf8_shape(cp).1 != extra * 6 || cp >= 0xd800 && cp <= 0xdfff) {
+    return (0, 0);
+  }
+  return (cp, extra + 1);
+}
+
+function encode_ucs4(bytes: [u8], little: boolean): Option[u8[]] {
+  let out: u8[] = [];
+  let at = 0;
+  while (at < bytes.len()) {
+    let (cp, width) = iconv_utf8_char(bytes, at);
+    if (width == 0) {
+      return None;
+    }
+    out = append_unit(out, cp, 4, little);
+    at += width;
+  }
+  return Some(out);
+}
+
+function iconv_utf8_alias(name: string): boolean {
+  let bare = if (name.ends_with("/")) { name.trim_end_chars("/") } else { name };
+  return match (bare) {
+    "iso-ir-193" | "osf05010001" | "iso-10646/utf8" | "iso-10646/utf-8" => true,
+    "utf8" | "utf-8" => bare != name,
+    _ => false,
+  };
+}
+
+// Git special-cases UTF-8 and UTF8, but iconv validates their aliases.
+function checked_iconv_utf8(bytes: u8[]): Option[u8[]] {
+  let at = 0;
+  while (at < bytes.len()) {
+    let (_, width) = iconv_utf8_char(bytes, at);
+    if (width == 0) {
+      return None;
+    }
+    at += width;
+  }
+  return Some(bytes);
+}
+
+function wide_format(name: string): string {
+  if (!name.starts_with("utf")) {
+    return "";
+  }
+  let tail = objects.part(name, if (name.starts_with("utf-")) { 4 } else { 3 }, name.len());
+  return match (tail) {
+    "16" | "16le" | "16be" | "16le-bom" | "32" | "32le" | "32be" => tail,
+    _ => "",
+  };
+}
+
+// iconv accepts empty trailing modifiers. UTF-16LE-BOM is a Git-specific
+// spelling, so only the unmodified spelling selects that conversion.
+function converter_name(label: string): string {
+  if (!label.ends_with("/")) {
+    return label;
+  }
+  let name = label.trim_end_chars("/");
+  return if (wide_format(name) == "16le-bom") { label } else { name };
+}
+
+// Git recognizes this spelling only when writing the worktree.
+function marked_utf16be(label: string): boolean {
+  return label == "utf-16be-bom" || label == "utf16be-bom";
+}
+
+pub function can_renormalize(label: string): boolean {
+  let name = converter_name(label);
+  return marked_utf16be(label) || wide_format(name) != "" || is_single_byte(name) || iconv_utf8_alias(label) || ucs2_format(name).is_some() || ucs4_byte_order(name).is_some();
+}
+
+function ucs2_encoding(format: Ucs2, bytes: u8[], checkout: boolean): Option[u8[]] {
+  let (little, mark) = match (format) {
+    Little => (true, false),
+    Big => (false, false),
+    Marked => (checkout || bytes.len() < 2 || unit(bytes, 0, 2, false) != 0xfeff, true),
+  };
+  if (!checkout) {
+    let bom = mark && bytes.len() >= 2 && unit(bytes, 0, 2, little) == 0xfeff;
+    return decode_wide(bytes, if (bom) { 2 } else { 0 }, 2, little, false);
+  }
+  return encode_wide(bytes, 2, little, mark, false);
+}
+
+function append_unit(own out: u8[], cp: i32, width: i32, little: boolean): u8[] {
+  for i in 0..width {
+    let shift = if (little) { i } else { width - 1 - i };
+    out = out.append((cp >> shift * 8) as u8);
+  }
+  return out;
+}
+
+function encode_wide(bytes: u8[], width: i32, little: boolean, mark: boolean, full_unicode: boolean): Option[u8[]] {
+  let out: u8[] = [];
+  if (mark && bytes.len() != 0) {
+    out = append_unit(out, 0xfeff, width, little);
+  }
+  let at = 0;
+  while (at < bytes.len()) {
+    let Some((cp, step)) = utf8.decode_bytes_at(bytes, at) else {
+      return None;
+    };
+    at += step;
+    if (!full_unicode && cp >= 0xe0000 && cp <= 0xe007f) {
+      continue;
+    }
+    if (width == 2 && cp > 0xffff) {
+      if (!full_unicode) {
+        return None;
+      }
+      out = append_unit(out, 0xd800 + (cp - 0x10000 >> 10), 2, little);
+      out = append_unit(out, 0xdc00 + (cp - 0x10000 & 1023), 2, little);
+    } else {
+      out = append_unit(out, cp, width, little);
+    }
+  }
+  return Some(out);
+}
+
+function legacy_encoding(name: string, bytes: u8[], checkout: boolean): Option[u8[]] {
+  return match (ucs2_format(name)) {
+    Some(format) => ucs2_encoding(format, bytes, checkout),
+    None => single_byte_encoding(name, bytes, checkout),
+  };
+}
+
+pub struct EncodingError { hint: string, message: string }
+
+pub function to_worktree_encoding(encoding: string, bytes: u8[]): Option[u8[]] {
+  let label = encoding.to_ascii_lower();
+  if (marked_utf16be(label)) {
+    return encode_wide(bytes, 2, false, true, true);
+  }
+  let name = converter_name(label);
+  let format = wide_format(name);
+  if (format == "") {
+    if (iconv_utf8_alias(label)) {
+      return checked_iconv_utf8(bytes);
+    }
+    if let Some(little) = ucs4_byte_order(name) {
+      return encode_ucs4(bytes, little);
+    }
+    return legacy_encoding(name, bytes, true);
+  }
+  return encode_wide(
+    bytes, if (format.starts_with("16")) { 2 } else { 4 }, !format.ends_with("be"),
+    format == "16" || format == "32" || format == "16le-bom", true,
+  );
+}
+
+pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], EncodingError] {
+  let failed = EncodingError { hint: "", message: "failed to encode '" + path + "' from " + encoding + " to UTF-8" };
+  let label = encoding.to_ascii_lower();
+  let name = converter_name(label);
+  if (iconv_utf8_alias(label)) {
+    return match (checked_iconv_utf8(bytes)) { Some(out) => Ok(out), None => Err(failed) };
+  }
+  if (!name.starts_with("utf")) {
+    let converted = match (ucs4_byte_order(name)) {
+      Some(little) => decode_ucs4(bytes, little),
+      None => legacy_encoding(name, bytes, false),
+    };
+    return match (converted) { Some(out) => Ok(out), None => Err(failed) };
+  }
+  let format = wide_format(name);
+  if (format == "") {
+    return Err(failed);
+  }
+  let width = if (format.starts_with("16")) { 2 } else { 4 };
+  let le_bom = bytes.len() >= width && unit(bytes, 0, width, true) == 0xfeff;
+  let be_bom = bytes.len() >= width && unit(bytes, 0, width, false) == 0xfeff;
+  let marked = le_bom || be_bom;
+  let ordered = format.ends_with("le") || format.ends_with("be");
+  if (label == name && ordered && marked) {
+    let size = objects.part(format, 0, 2);
+    return Err(EncodingError {
+      hint: "The file '" + path + "' contains a byte order mark (BOM). Please use UTF-" + size + " as working-tree-encoding.",
+      message: "BOM is prohibited in '" + path + "' if encoded as " + encoding,
+    });
+  }
+  if (label == name && !ordered && !marked && format != "16le-bom") {
+    return Err(EncodingError {
+      hint: "The file '" + path + "' is missing a byte order mark (BOM). Please use UTF-" + format + "BE or UTF-" + format + "LE (depending on the byte order) as working-tree-encoding.",
+      message: "BOM is required in '" + path + "' if encoded as " + encoding,
+    });
+  }
+  let skip_mark = marked && !ordered;
+  let little = if (ordered) { format.ends_with("le") } else if (marked) { le_bom } else { true };
+  return match (decode_wide(bytes, if (skip_mark) { width } else { 0 }, width, little, width == 2)) {
+    Some(out) => Ok(out),
+    None => Err(failed),
+  };
+}

@@ -60,7 +60,8 @@ for a in [[0, 1] * 32, [0, 2147483647], [-2147483647, 0, 1, 2147483647]]:
     rows.append('    Case { depth: 32, order: 0, partition: 0, bits: %di64, samples: [%s] },' % (cost(a, 32, 0, 0), ', '.join(map(str, a))))
 for a in [[-2147483648, 0, 2147483647], [-2147483648, 2147483647, 2147483647, -2147483648], [-2147483647, 2147483647, 0, -2147483647, 2147483647]]:
     rows.append('    Case { depth: 32, order: 4, partition: 0, bits: %di64, samples: [%s] },' % (cost(a, 32, 4, 0), ', '.join(map(str, a))))
-assert len(rows) == 147
+if len(rows) != 147:
+    raise ValueError(f"expected 147 FLAC cost cases, generated {len(rows)}")
 
 
 def verify_mean_bound():
@@ -70,7 +71,10 @@ def verify_mean_bound():
         mean = sum(values) // len(values)
         seed = min(30, max(0, mean.bit_length() - 1))
         exact = lambda k: (len(values) * (k + 1) + sum(v >> k for v in values), k)
-        assert min(exact(k) for k in range(31)) == min(exact(k) for k in range(max(0, seed - 1), min(30, seed + 1) + 1)), values
+        exhaustive = min(exact(k) for k in range(31))
+        bounded = min(exact(k) for k in range(max(0, seed - 1), min(30, seed + 1) + 1))
+        if bounded != exhaustive:
+            raise ValueError(f"Rice parameter search found {bounded}, expected {exhaustive} for {values}")
 
 
 verify_mean_bound()
@@ -106,6 +110,7 @@ function main(): i32 {
 '''
 destination=ROOT/'tests/stdlib/flac_encoder_cost_test.fern'
 if '--check' in __import__('sys').argv:
-    assert destination.read_text()==source, str(destination)+' is stale'
+    if destination.read_text() != source:
+        raise SystemExit(f"{destination} is stale")
 else:
     destination.write_text(source)

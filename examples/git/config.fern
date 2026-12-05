@@ -61,6 +61,9 @@ pub function integer(value: string): Result[i64, string] {
     if (i + 1 < value.len() && (value[i + 1] == b'x' || value[i + 1] == b'X')) {
       base = 16;
       i += 2;
+    } else if (i + 1 < value.len() && (value[i + 1] == b'b' || value[i + 1] == b'B')) {
+      base = 2;
+      i += 2;
     }
   }
   let digits = i;
@@ -101,7 +104,10 @@ pub function integer(value: string): Result[i64, string] {
 pub function (c: Config) repository_version(): Result[i64, string] {
   let version = -1i64;
   for e in c.entries {
-    if (e.name == "extensions.partialclone" && e.bare) {
+    if (e.name == "core.bare" && e.maybe_bool() < 0) {
+      return Err("fatal: bad boolean config value '" + e.value + "' for 'core.bare'");
+    }
+    if ((e.name == "extensions.partialclone" || e.name == "core.worktree") && e.bare) {
       return Err("error: " + missing_value(e) + "\nfatal: bad config line " + e.line.to_string() + " in file " + c.file);
     }
     if (e.name == "extensions.objectformat" || e.name == "extensions.compatobjectformat" || e.name == "extensions.refstorage") {
@@ -123,6 +129,12 @@ pub function (c: Config) repository_version(): Result[i64, string] {
     }
   }
   return Ok(version);
+}
+
+// Git validates the format extensions while parsing. With no declared
+// format version (or its sentinel -1), discovery uses the defaults.
+pub function (c: Config) format_extension(version: i64, name: string): Option[string] {
+  return if (version == -1i64) { None } else { c.get("extensions." + name) };
 }
 
 // The compatibility diagnostic for repository discovery. Git preserves the
@@ -227,13 +239,28 @@ pub function (e: Entry) maybe_bool(): i32 {
   };
 }
 
-// The settings lookup for warnAmbiguousRefs uses the last entry.
-pub function (c: Config) warn_ambiguous_refs(): Result[boolean, string] {
+// Git validates every core.ignoreCase assignment as it reads the config.
+pub function (c: Config) ignore_case(): Result[boolean, string] {
+  let ignore = false;
+  for e in c.entries {
+    if (e.name == "core.ignorecase") {
+      let value = e.maybe_bool();
+      if (value < 0) {
+        return Err("fatal: bad boolean config value '" + e.value + "' for 'core.ignorecase'");
+      }
+      ignore = value != 0;
+    }
+  }
+  return Ok(ignore);
+}
+
+// Read the final value of a boolean setting and diagnose an invalid value.
+pub function (c: Config) checked_flag(name: string, fallback: boolean): Result[boolean, string] {
   let i = c.entries.len();
   while (i > 0) {
     i -= 1;
     let e = c.entries[i];
-    if (e.name == "core.warnambiguousrefs") {
+    if (e.name == name) {
       let flag = e.maybe_bool();
       if (flag < 0) {
         return Err("bad boolean config value '" + e.value + "' for '" + e.name + "'");
@@ -241,19 +268,12 @@ pub function (c: Config) warn_ambiguous_refs(): Result[boolean, string] {
       return Ok(flag != 0);
     }
   }
-  return Ok(true);
+  return Ok(fallback);
 }
 
 // The value of `name` as a boolean, or `otherwise` when it is not set.
 pub function (c: Config) flag(name: string, otherwise: boolean): boolean {
-  let Some(v) = c.get(name) else {
-    return otherwise;
-  };
-  let low = v.to_ascii_lower();
-  if (low == "false" || low == "no" || low == "off" || low == "0") {
-    return false;
-  }
-  return true;
+  return c.checked_flag(name, otherwise).unwrap_or(true);
 }
 
 function is_space(b: u8): boolean {

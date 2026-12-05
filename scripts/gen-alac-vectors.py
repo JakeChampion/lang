@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -28,6 +29,48 @@ class Bits:
 
 def pack(value):
     return base64.b64encode(zlib.compress(value, 9)).decode()
+
+
+def packet_bank(source):
+    """Read the frozen packet and integer PCM bank used by container generators."""
+    pattern = (r'Vector \{ name: "([^"]+)", rate: (\d+), channels: (\d+), depth: (\d+), frames: (\d+), '
+               r'configuration: "([^"]+)", packets: "([^"]+)", pcm: "([^"]+)" \},')
+    references = []
+    names = set()
+    for line in source.splitlines():
+        if not line.lstrip().startswith('Vector {'):
+            continue
+        row = re.fullmatch(pattern, line.strip())
+        if row is None:
+            raise ValueError("invalid ALAC reference row")
+        name, rate, channels, depth, frames, config, bundle, pcm = row.groups()
+        if name in names:
+            raise ValueError(f"{name}: duplicate ALAC reference")
+        names.add(name)
+        config, bundle, pcm = (zlib.decompress(base64.b64decode(field, validate=True))
+                               for field in (config, bundle, pcm))
+        if (len(config) != 24 or not 1 <= config[9] <= 8 or int(channels) != config[9]
+                or int(depth) != config[5] or int(rate) != struct.unpack_from('>I', config, 20)[0]):
+            raise ValueError(f"{name}: ALAC reference format disagrees with configuration")
+        if int(frames) <= 0 or len(pcm) != int(frames) * config[9] * 4:
+            raise ValueError(f"{name}: ALAC reference frame count disagrees with PCM length")
+        count, = struct.unpack_from('<I', bundle)
+        if count == 0:
+            raise ValueError(f"{name}: no ALAC packets for declared frames")
+        at, packets = 4, []
+        for _ in range(count):
+            size, = struct.unpack_from('<I', bundle, at)
+            at += 4
+            if not 0 < size <= len(bundle) - at:
+                raise ValueError(f"{name}: invalid packet size {size}")
+            packets.append(bundle[at:at + size])
+            at += size
+        if at != len(bundle):
+            raise ValueError(f"{name}: trailing bytes in packet bank")
+        references.append((name, config, packets, pcm))
+    if len(references) != 38:
+        raise ValueError(f"expected 38 ALAC references, found {len(references)}")
+    return references
 
 
 def cookie(depth, channels=1, frames=4096, rate=48000, pb=0, mb=255):
@@ -140,16 +183,21 @@ def main():
                 packet_path.write_bytes(packet)
                 decoded.append(subprocess.check_output([str(args.apple_reference), str(config_path), str(packet_path)]))
             pcm = b''.join(decoded)
-            assert len(pcm) == frames * channels * 4, (name, len(pcm), frames)
+            expected_bytes = frames * channels * 4
+            if len(pcm) != expected_bytes:
+                raise ValueError(f"{name}: Apple decoded {len(pcm)} PCM bytes, expected {expected_bytes}")
             if depth != 32 and not name.startswith('two-pass') and name != 'data-and-fill':
                 raw = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(source), '-f', 's32le', '-c:a', 'pcm_s32le', '-'])
+                if len(raw) != expected_bytes:
+                    raise ValueError(f"{name}: FFmpeg decoded {len(raw)} PCM bytes, expected {expected_bytes}")
                 values = [v[0] >> (32 - depth) for v in struct.iter_unpack('<i', raw)]
                 # FFmpeg declares the ALAC surround pair as back channels.
                 # Match the documented side-surround layouts in WAVE bit order.
                 mapping = {7: [0, 1, 2, 3, 6, 4, 5], 8: [0, 1, 2, 3, 6, 7, 4, 5]}.get(channels, list(range(channels)))
                 values = [values[frame * channels + channel] for frame in range(frames) for channel in mapping]
                 other = struct.pack('<' + 'i' * len(values), *values)
-                assert pcm == other, (name, 'Apple and FFmpeg disagree', list(struct.unpack_from('<' + 'i' * channels, pcm, channels * 4)), list(struct.unpack_from('<' + 'i' * channels, other, channels * 4)))
+                if pcm != other:
+                    raise ValueError(f"{name}: Apple and FFmpeg PCM disagree")
             encoded = struct.pack('<I', len(packets)) + b''.join(struct.pack('<I', len(p)) + p for p in packets)
             rows.append(f'    Vector {{ name: "{name}", rate: {rate}, channels: {channels}, depth: {depth}, frames: {frames}, configuration: "{pack(configuration)}", packets: "{pack(encoded)}", pcm: "{pack(pcm)}" }},\n')
             print(name, depth, channels, frames, len(packets), hashlib.sha256(pcm).hexdigest())
@@ -183,11 +231,19 @@ def main():
             encoded = temp / 'input.m4a'
             subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 's32le', '-ar', str(rate), '-ac', str(channels), '-channel_layout', layouts[channels], '-i', str(source), '-c:a', 'alac', '-sample_fmt', 's16p' if depth == 16 else 's32p', str(encoded)], check=True)
             probe = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_streams', '-show_packets', '-show_data', '-of', 'json', str(encoded)]))
+            name = f'encoded-{channels}ch-{depth}bit' + ('' if mode == 'tone' else '-' + mode)
             configuration = extra_bytes(probe['streams'][0]['extradata'])[12:36]
-            assert configuration[5] == depth
+            if (len(configuration) != 24 or configuration[5] != depth or configuration[9] != channels
+                    or struct.unpack_from('>I', configuration, 20)[0] != rate):
+                raise ValueError(f"{name}: encoded ALAC configuration disagrees with the source format")
             data = encoded.read_bytes()
-            packets = [data[int(p['pos']):int(p['pos']) + int(p['size'])] for p in probe['packets']]
-            freeze(f'encoded-{channels}ch-{depth}bit' + ('' if mode == 'tone' else '-' + mode), configuration, packets, frames)
+            packets = []
+            for packet in probe['packets']:
+                start, size = int(packet['pos']), int(packet['size'])
+                if start < 0 or size <= 0 or start + size > len(data):
+                    raise ValueError(f"{name}: packet outside encoded file at {start} with size {size}")
+                packets.append(data[start:start + size])
+            freeze(name, configuration, packets, frames)
         for name, options in [
             ('raw-16', {'raw': True}), ('raw-20', {'raw': True, 'depth': 20}),
             ('raw-24-stereo', {'raw': True, 'depth': 24, 'paired': True}),

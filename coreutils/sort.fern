@@ -1,6 +1,6 @@
 import "std/string";
+import "./lib/ascii_fold";
 import "std/array";
-import "std/utf8";
 import "std/io_buffered";
 import "std/crypto";
 import "./lib/gnu";
@@ -239,14 +239,18 @@ function ignored(kind: i32, c: i32): boolean {
   return !is_alnum_b(c) && !is_blank_b(c);
 }
 
-struct Key { sword: i32, schar: i32, eword: i32, echar: i32, skipsblanks: boolean, skipeblanks: boolean, ignore: i32, translate: boolean, numeric: boolean, general: boolean, human: boolean, month: boolean, version: boolean, random: boolean, reverse: boolean, obsolete: boolean }
+struct Key { sword: u64, schar: u64, eword: u64, echar: u64, skipsblanks: boolean, skipeblanks: boolean, ignore: i32, translate: boolean, numeric: boolean, general: boolean, human: boolean, month: boolean, version: boolean, random: boolean, reverse: boolean, obsolete: boolean }
+
+function field_max(): u64 {
+  return 18446744073709551615 as u64;
+}
 
 function key_new(): Key {
-  return Key { sword: 0, schar: 0, eword: 0 - 1, echar: 0, skipsblanks: false, skipeblanks: false, ignore: ignore_none(), translate: false, numeric: false, general: false, human: false, month: false, version: false, random: false, reverse: false, obsolete: false };
+  return Key { sword: 0, schar: 0, eword: field_max(), echar: 0, skipsblanks: false, skipeblanks: false, ignore: ignore_none(), translate: false, numeric: false, general: false, human: false, month: false, version: false, random: false, reverse: false, obsolete: false };
 }
 
 function global_key_new(): Key {
-  return Key { ...key_new(), sword: 0 - 1 };
+  return Key { ...key_new(), sword: field_max() };
 }
 
 function key_numeric(k: Key): boolean {
@@ -272,11 +276,11 @@ function die_file(msg: string, file: string, e: IoError): void {
   die(msg + ": " + gnu.quotef(file) + ": " + gnu.io_error_text(e));
 }
 
-function bad_field(spec: string, msgid: string): void {
-  die(msgid + ": invalid field specification " + gnu.quote(spec));
+function bad_field(spec: string, msgid: string): string {
+  return msgid + ": invalid field specification " + gnu.quote(spec);
 }
 
-function parse_count(s: string, from: i32): (i32, i32, boolean) {
+function parse_count(s: string, from: i32): (u64, i32, boolean) {
   let i = from;
   while (i < s.len() && gnu.is_blank(s[i] as i32)) {
     i += 1;
@@ -290,24 +294,25 @@ function parse_count(s: string, from: i32): (i32, i32, boolean) {
   if (i >= s.len() || !gnu.is_digit(s[i] as i32)) {
     return (0, from, false);
   }
-  let v = 0;
+  let v = 0 as u64;
   while (i < s.len() && gnu.is_digit(s[i] as i32)) {
-    if (v < 100000000) {
-      v = v * 10 + (s[i] as i32 - 48);
+    let digit = (s[i] as i32 - 48) as u64;
+    if (v <= (field_max() - digit) / 10) {
+      v = v * 10 + digit;
     } else {
-      v = 2147483647;
+      v = field_max();
     }
     i += 1;
   }
   return (v, i, true);
 }
 
-function parse_field_count(spec: string, from: i32, msgid: string): (i32, i32) {
-  let r: (i32, i32, boolean) = parse_count(spec, from);
+function parse_field_count(spec: string, from: i32, msgid: string): Result[(u64, i32), string] {
+  let r: (u64, i32, boolean) = parse_count(spec, from);
   if (!r.2) {
-    die(msgid + ": invalid count at start of " + gnu.quote(slice_unchecked(spec, from, spec.len()) + ""));
+    return Err(msgid + ": invalid count at start of " + gnu.quote(slice_unchecked(spec, from, spec.len()) + ""));
   }
-  return (r.0, r.1);
+  return Ok((r.0, r.1));
 }
 
 function bl_start(): i32 {
@@ -364,37 +369,37 @@ function set_ordering(s: string, from: i32, k: Key, blanktype: i32): (Key, i32) 
   return (key, i);
 }
 
-function parse_key(spec: string): Key {
+function parse_key(spec: string): Result[Key, string] {
   let k = key_new();
-  let r: (i32, i32) = parse_field_count(spec, 0, "invalid number at field start");
+  let r: (u64, i32) = parse_field_count(spec, 0, "invalid number at field start")?;
   if (r.0 == 0) {
-    bad_field(spec, "field number is zero");
+    return Err(bad_field(spec, "field number is zero"));
   }
   k = Key { ...k, sword: r.0 - 1 };
   let i = r.1;
   if (i < spec.len() && spec[i] as i32 == 46) {
-    let c: (i32, i32) = parse_field_count(spec, i + 1, "invalid number after '.'");
+    let c: (u64, i32) = parse_field_count(spec, i + 1, "invalid number after '.'")?;
     if (c.0 == 0) {
-      bad_field(spec, "character offset is zero");
+      return Err(bad_field(spec, "character offset is zero"));
     }
     k = Key { ...k, schar: c.0 - 1 };
     i = c.1;
   }
   if (k.sword == 0 && k.schar == 0) {
-    k = Key { ...k, sword: 0 - 1 };
+    k = Key { ...k, sword: field_max() };
   }
   let so: (Key, i32) = set_ordering(spec, i, k, bl_start());
   k = so.0;
   i = so.1;
   if (i < spec.len() && spec[i] as i32 == 44) {
-    let e: (i32, i32) = parse_field_count(spec, i + 1, "invalid number after ','");
+    let e: (u64, i32) = parse_field_count(spec, i + 1, "invalid number after ','")?;
     if (e.0 == 0) {
-      bad_field(spec, "field number is zero");
+      return Err(bad_field(spec, "field number is zero"));
     }
     k = Key { ...k, eword: e.0 - 1 };
     i = e.1;
     if (i < spec.len() && spec[i] as i32 == 46) {
-      let ec: (i32, i32) = parse_field_count(spec, i + 1, "invalid number after '.'");
+      let ec: (u64, i32) = parse_field_count(spec, i + 1, "invalid number after '.'")?;
       k = Key { ...k, echar: ec.0 };
       i = ec.1;
     } else {
@@ -405,9 +410,9 @@ function parse_key(spec: string): Key {
     i = eo.1;
   }
   if (i != spec.len()) {
-    bad_field(spec, "stray character in field spec");
+    return Err(bad_field(spec, "stray character in field spec"));
   }
-  return k;
+  return Ok(k);
 }
 
 function begfield(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i32 {
@@ -439,10 +444,10 @@ function begfield(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i32 {
       ptr += 1;
     }
   }
-  if (k.schar >= hi - ptr) {
+  if (k.schar >= (hi - ptr) as u64) {
     return hi;
   }
-  return ptr + k.schar;
+  return ptr + k.schar as i32;
 }
 
 function limfield(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i32 {
@@ -481,19 +486,19 @@ function limfield(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i32 {
       ptr += 1;
     }
   }
-  if (echar >= hi - ptr) {
+  if (echar >= (hi - ptr) as u64) {
     return hi;
   }
-  return ptr + echar;
+  return ptr + echar as i32;
 }
 
 function key_span(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i64 {
   let lim = hi;
-  if (k.eword != -1) {
+  if (k.eword != field_max()) {
     lim = limfield(text, lo, hi, k, tab);
   }
   let beg = lo;
-  if (k.sword != -1) {
+  if (k.sword != field_max()) {
     beg = begfield(text, lo, hi, k, tab);
   } else if (k.skipsblanks) {
     while (beg < lim && is_blank_b(text[beg] as i32)) {
@@ -717,22 +722,11 @@ function find_unit_order(text: u8[], from: i32, end: i32): i32 {
     sign = -1;
     p += 1;
   }
-  let nonzero = false;
-  while (true) {
-    let c = byte_at(text, p, end);
-    if (is_digit_b(c)) {
-      if (c != 48) {
-        nonzero = true;
-      }
-    } else if (c != 46) {
-      break;
-    }
-    p += 1;
-  }
-  if (!nonzero) {
+  if (!nonzero_after(text, p, end)) {
     return 0;
   }
-  return sign * unit_order(byte_at(text, p, end));
+  let stop = decimal_end(text, p, end);
+  return sign * unit_order(byte_at(text, stop, end));
 }
 
 function human_numcompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend: i32): i32 {
@@ -872,6 +866,14 @@ function cmp_folded(ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32
     n = lb;
   }
   let i = 0;
+  while (n - i >= 16) {
+    let unequal = ascii_fold.unequal_lanes(ta, a0 + i, tb, b0 + i);
+    if (unequal != 0) {
+      i += unequal.trailing_zeros();
+      return fold_up(ta[a0 + i] as i32) - fold_up(tb[b0 + i] as i32);
+    }
+    i += 16;
+  }
   while (i < n) {
     let x = fold_up(ta[a0 + i] as i32);
     let y = fold_up(tb[b0 + i] as i32);
@@ -925,7 +927,36 @@ function cmp_ignoring(k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1:
   return ra - rb;
 }
 
+function modified_key_bytes(k: Key, text: u8[], lo: i32, hi: i32): u8[] {
+  let h = buf_new(hi - lo);
+  for i in lo..hi {
+    let ch = text[i] as i32;
+    if (k.ignore == ignore_none() || !ignored(k.ignore, ch)) {
+      if (k.translate) {
+        ch = fold_up(ch);
+      }
+      buf_push_byte(h, ch);
+    }
+  }
+  let bytes = buf_take_bytes(h);
+  buf_free(h);
+  return bytes;
+}
+
+function plain_version(k: Key): boolean {
+  return k.version && !k.random && k.ignore == ignore_none() && !k.translate;
+}
+
 function key_diff(c: Conf, k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
+  if ((k.random || k.version || key_numeric(k) || k.month) && (k.ignore != ignore_none() || k.translate)) {
+    let a = modified_key_bytes(k, ta, a0, a1);
+    let b = modified_key_bytes(k, tb, b0, b1);
+    return compare_key_bytes(c, k, a, 0, a.len(), b, 0, b.len());
+  }
+  return compare_key_bytes(c, k, ta, a0, a1, tb, b0, b1);
+}
+
+function compare_key_bytes(c: Conf, k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
   if (k.random) {
     return compare_random(c.seed, ta, a0, a1, tb, b0, b1);
   }
@@ -1125,7 +1156,7 @@ function compare_at(c: Conf, text: u8[], input: byte_input.Array, lines: i64[], 
         if (c.keys[i].reverse) {
           d = -d;
         }
-      } else if (c.keys[i].version && !c.keys[i].random) {
+      } else if (plain_version(c.keys[i])) {
         let a = spans[i * n + ia];
         let b = spans[i * n + ib];
         let alo = line_start(a);
@@ -1351,7 +1382,7 @@ function read_size(): i32 {
   return 262144;
 }
 
-function read_into(h: usize, path: string, name_list: boolean): i32 {
+function read_into(h: usize, path: string, name_list: boolean): Result[i32, string] {
   let r = stdin();
   if (path != "-") {
     match (open_reader(path)) {
@@ -1359,7 +1390,7 @@ function read_into(h: usize, path: string, name_list: boolean): i32 {
         r = f;
       },
       Err(e) => {
-        die_file("open failed", path, e);
+        return Err("open failed: " + gnu.quotef(path) + ": " + gnu.io_error_text(e));
       }
     }
   }
@@ -1370,7 +1401,7 @@ function read_into(h: usize, path: string, name_list: boolean): i32 {
   return last;
 }
 
-function read_into_from(h: usize, r: Reader, path: string, name_list: boolean): i32 {
+function read_into_from(h: usize, r: Reader, path: string, name_list: boolean): Result[i32, string] {
   let last = -1;
   while (true) {
     match (r.read_chunk_bytes(read_size())) {
@@ -1383,21 +1414,24 @@ function read_into_from(h: usize, r: Reader, path: string, name_list: boolean): 
       },
       Err(e) => {
         if (name_list) {
-          die("cannot read file names from " + gnu.quote(path));
+          return Err("cannot read file names from " + gnu.quote(path));
         }
-        die_file("read failed", path, e);
+        return Err("read failed: " + gnu.quotef(path) + ": " + gnu.io_error_text(e));
       }
     }
   }
-  return last;
+  return Ok(last);
 }
 
-function read_name_bytes(path: string): u8[] {
+function read_name_bytes(path: string): Result[u8[], string] {
   let h = buf_new(read_size());
-  read_into(h, path, true);
+  if let Err(msg) = read_into(h, path, true) {
+    buf_free(h);
+    return Err(msg);
+  }
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return bytes;
+  return Ok(bytes);
 }
 
 function byte_range(bytes: u8[], lo: i32, hi: i32): u8[] {
@@ -1426,38 +1460,62 @@ function concat_bytes(a: u8[], b: u8[]): u8[] {
   return out;
 }
 
-function check_inputs(files: string[]): void {
+function check_input(path: string): Result[void, IoError] {
+  if (target_os() != "wasi") {
+    return access(path, 4);
+  }
+  match (open_reader(path)) {
+    Ok(r) => {
+      r.close();
+      return Ok(());
+    },
+    Err(e) => {
+      return Err(e);
+    }
+  }
+}
+
+function inputs_readable(files: string[]): boolean {
   let i = 0;
   while (i < files.len()) {
     if (files[i] != "-") {
-      match (open_reader(files[i])) {
-        Ok(f) => {
-          f.close();
-        },
+      match (check_input(files[i])) {
+        Ok(_) => {},
         Err(e) => {
-          die_file("cannot read", files[i], e);
+          gnu.error("cannot read: " + gnu.quotef(files[i]) + ": " + gnu.io_error_text(e));
+          return false;
         }
       }
     }
     i += 1;
   }
+  return true;
 }
 
 struct Out { w: io_buffered.BufWriter, file: string, to_stdout: boolean }
 
-function out_open(file: string, to_stdout: boolean): Out {
-  if (to_stdout) {
-    return Out { w: gnu.out_new(), file: file, to_stdout: true };
+// Acquire the output before reading inputs, without truncating an input alias.
+function open_output(a: Args): Result[Writer, IoError] {
+  if (a.have_out) {
+    return open_writer_with(a.outfile, 1);
   }
-  match (open_writer(file)) {
-    Ok(w) => {
-      return Out { w: io_buffered.buf_writer_new(w, gnu.block_bytes()), file: file, to_stdout: false };
-    },
-    Err(e) => {
-      die_file("open failed", file, e);
+  return Ok(stdout());
+}
+
+function start_output(own w: Writer, a: Args): Result[Out, string] {
+  if (a.have_out) {
+    if let Err(e) = w.truncate(0i64) {
+      let regular = match (w.stat()) {
+        Ok(st) => st.is_file,
+        Err(_) => true,
+      };
+      if (regular) {
+        w.close();
+        return Err(gnu.quotef(a.outfile) + ": error truncating: " + gnu.io_error_text(e));
+      }
     }
   }
-  return Out { w: gnu.out_new(), file: file, to_stdout: true };
+  return Ok(Out { w: io_buffered.buf_writer_new(w, gnu.block_bytes()), file: a.outfile, to_stdout: !a.have_out });
 }
 
 function out_name(o: Out): string {
@@ -1554,7 +1612,7 @@ function argmatch(value: string, names: string[], vals: i32[], option: string, g
     i += 1;
   }
   eprint(gnu.prog() + ": " + slice_unchecked(msg, 0, msg.len() - 1));
-  gnu.try_help(1);
+  eprint(gnu.try_help_message());
   return 0;
 }
 
@@ -1582,14 +1640,15 @@ function sort_groups(): string[] {
   return ["'general-numeric'", "'human-numeric'", "'month'", "'numeric'", "'random'", "'version'"];
 }
 
-function xstrtol_fatal(status: i32, option: string, arg: string): void {
+function xstrtol_message(status: i32, option: string, arg: string): string {
+  let quoted = gnu.quote(arg);
   if (status == 1) {
-    die("invalid " + option + " argument " + gnu.quote(arg));
+    return "invalid " + option + " argument " + quoted;
   }
   if (status == 2) {
-    die("invalid suffix in " + option + " argument " + gnu.quote(arg));
+    return "invalid suffix in " + option + " argument " + quoted;
   }
-  die(option + " argument " + gnu.quote(arg) + " too large");
+  return option + " argument " + quoted + " too large";
 }
 
 function parse_sort_size(s: string): i32 {
@@ -1603,10 +1662,16 @@ function parse_sort_size(s: string): i32 {
   if (i < s.len() && s[i] as i32 == 43) {
     i += 1;
   }
-  if (i >= s.len() || !gnu.is_digit(s[i] as i32)) {
+  let v = 0 as u64;
+  if (i >= s.len()) {
     return 1;
   }
-  let v = 0 as u64;
+  if (!gnu.is_digit(s[i] as i32)) {
+    if (i != 0 || sort_size_power(s[i] as i32) == 0) {
+      return 1;
+    }
+    v = 1 as u64;
+  }
   let over = false;
   while (i < s.len() && gnu.is_digit(s[i] as i32)) {
     match (v.checked_mul(10 as u64)) {
@@ -1659,14 +1724,8 @@ function parse_sort_size(s: string): i32 {
     }
     return 0;
   }
-  if (i + 1 == s.len() && (c == 98 || c == 37)) {
-    if (over) {
-      return 3;
-    }
+  if (!over && i + 1 == s.len() && (c == 98 || c == 37)) {
     return 0;
-  }
-  if (over) {
-    return 2;
   }
   return 2;
 }
@@ -1712,7 +1771,7 @@ function inherit(k: Key, g: Key): Key {
   return Key { ...k, ignore: g.ignore, translate: g.translate, skipsblanks: g.skipsblanks, skipeblanks: g.skipeblanks, month: g.month, numeric: g.numeric, general: g.general, human: g.human, version: g.version, random: g.random, reverse: g.reverse };
 }
 
-function check_ordering_compatibility(keys: Key[]): void {
+function check_ordering_compatibility(keys: Key[]): Result[void, string] {
   let i = 0;
   while (i < keys.len()) {
     let k = keys[i];
@@ -1740,10 +1799,11 @@ function check_ordering_compatibility(keys: Key[]): void {
       others += 1;
     }
     if (value_orders > 0 && others > 1) {
-      die("options '-" + key_to_opts(Key { ...k, skipsblanks: false, skipeblanks: false, reverse: false }) + "' are incompatible");
+      return Err("options '-" + key_to_opts(Key { ...k, skipsblanks: false, skipeblanks: false, reverse: false }) + "' are incompatible");
     }
     i += 1;
   }
+  return Ok(());
 }
 
 function byte_width(b: i32): i32 {
@@ -1774,22 +1834,33 @@ function mark_key(own o: Out, offset: i32, width: i32): Out {
   return out_put(out, "_".repeat(width) + "\n");
 }
 
+// Scan digits on either side of a single optional decimal point.
+function decimal_end(text: u8[], start: i32, end: i32): i32 {
+  let p = start;
+  while (is_digit_b(byte_at(text, p, end))) {
+    p += 1;
+  }
+  if (byte_at(text, p, end) == 46) {
+    let dot = p;
+    p += 1;
+    while (is_digit_b(byte_at(text, p, end))) {
+      p += 1;
+    }
+    if (dot == start && p == dot + 1) {
+      return start;
+    }
+  }
+  return p;
+}
+
 function raw_number_end(text: u8[], beg: i32, lim: i32, human: boolean): i32 {
   let p = beg;
   if (p < lim && text[p] as i32 == 45) {
     p += 1;
   }
-  let saw = false;
-  while (p < lim) {
-    let c = text[p] as i32;
-    if (gnu.is_digit(c)) {
-      saw = true;
-    } else if (c != 46) {
-      break;
-    }
-    p += 1;
-  }
-  if (!saw) {
+  let digits = p;
+  p = decimal_end(text, digits, lim);
+  if (p == digits) {
     return beg;
   }
   if (human && p < lim && unit_order(text[p] as i32) != 0) {
@@ -1802,16 +1873,16 @@ function debug_key(own o: Out, c: Conf, text: u8[], lo: i32, hi: i32, k: Key, ha
   let beg = lo;
   let lim = hi;
   if (has_key) {
-    if (k.sword != -1) {
+    if (k.sword != field_max()) {
       beg = begfield(text, lo, hi, k, c.tab);
     }
-    if (k.eword != -1) {
+    if (k.eword != field_max()) {
       lim = limfield(text, lo, hi, k, c.tab);
       if (lim < beg) {
         lim = beg;
       }
     }
-    if (k.skipsblanks && k.sword == -1 || k.month || key_numeric(k)) {
+    if (k.skipsblanks && k.sword == field_max() || k.month || key_numeric(k)) {
       while (beg < lim && is_blank_b(text[beg] as i32)) {
         beg += 1;
       }
@@ -1897,34 +1968,35 @@ function key_to_opts(k: Key): string {
 
 function obsolete_advice(k: Key): string {
   let sword = k.sword;
-  if (sword < 0) {
+  if (sword == field_max()) {
     sword = 0;
   }
   let old = "+" + sword.to_string();
   let fresh = "-k " + (sword + 1).to_string();
-  if (k.eword != -1) {
+  if (k.eword != field_max()) {
     old = old + " -" + (k.eword + 1).to_string();
-    fresh = fresh + "," + (k.eword + 1).to_string();
+    let end_field = k.eword + 1;
+    if (k.echar == field_max()) {
+      end_field += 1;
+    }
+    fresh = fresh + "," + end_field.to_string();
   }
   return "obsolescent key " + gnu.quote(old) + " used; consider " + gnu.quote(fresh) + " instead";
 }
 
 function spans_fields(k: Key): boolean {
   let sfield = k.sword;
-  if (sfield < 0) {
+  if (sfield == field_max()) {
     sfield = 0;
   }
-  let efield = k.eword;
-  if (efield < 0) {
-    efield = 2147483647;
-  }
-  return sfield < efield;
+  return sfield < k.eword;
 }
 
-function key_warnings(keys: Key[], tab: i32, gkey_only: boolean, gkey: Key): void {
+function key_warnings(keys: Key[], tab: i32, gkey_only: boolean, gkey: Key, last_resort: boolean): void {
   gnu.error("text ordering performed using simple byte comparison");
   let ugkey = gkey;
   let span = false;
+  let general_span = false;
   let any_numeric = false;
   let i = 0;
   while (i < keys.len()) {
@@ -1936,28 +2008,30 @@ function key_warnings(keys: Key[], tab: i32, gkey_only: boolean, gkey: Key): voi
     if (k.obsolete) {
       gnu.error(obsolete_advice(k));
     }
-    let zero_width = k.sword != -1 && k.eword != -1 && k.eword < k.sword;
+    let zero_width = k.sword != field_max() && k.eword != field_max() && k.eword < k.sword;
     if (zero_width) {
       gnu.error("key " + (i + 1).to_string() + " has zero width and will be ignored");
     }
     let line_offset = k.eword == 0 && k.echar != 0;
-    let significant = !k.skipsblanks && !(num || k.month) || !k.skipeblanks && k.echar != 0;
+    let significant = !k.skipsblanks && (!(num || k.month) || k.schar != 0) || !k.skipeblanks && k.echar != 0;
     if (!zero_width && !gkey_only && tab == tab_default() && !line_offset && significant) {
       gnu.error("leading blanks are significant in key " + (i + 1).to_string() + "; consider also specifying 'b'");
     }
     if (!gkey_only && num && spans_fields(k)) {
       gnu.error("key " + (i + 1).to_string() + " is numeric and spans multiple fields");
       span = true;
+      general_span = general_span || k.general;
     }
     ugkey = unused_globals(ugkey, k);
     i += 1;
   }
   if (any_numeric) {
-    numeric_locale_warnings(tab, span);
+    numeric_locale_warnings(tab, span, general_span);
   }
-  if (!default_key_compare(ugkey)) {
+  let unused_reverse = ugkey.reverse && !gkey_only && keys.len() > 0;
+  if (!default_key_compare(ugkey) || unused_reverse && !last_resort) {
     let shown = ugkey;
-    if (!gkey_only) {
+    if (last_resort) {
       shown = Key { ...shown, reverse: false };
     }
     let opts = key_to_opts(shown);
@@ -1967,7 +2041,7 @@ function key_warnings(keys: Key[], tab: i32, gkey_only: boolean, gkey: Key): voi
       gnu.error("options '-" + opts + "' are ignored");
     }
   }
-  if (ugkey.reverse && !gkey_only && keys.len() > 0) {
+  if (unused_reverse && last_resort) {
     gnu.error("option '-r' only applies to last-resort comparison");
   }
 }
@@ -1983,7 +2057,7 @@ function unused_globals(u: Key, k: Key): Key {
   return Key { ...out, skipsblanks: out.skipsblanks && !k.skipsblanks, skipeblanks: out.skipeblanks && !k.skipeblanks, month: out.month && !k.month, numeric: out.numeric && !k.numeric, general: out.general && !k.general, human: out.human && !k.human, random: out.random && !k.random, version: out.version && !k.version, reverse: out.reverse && !k.reverse };
 }
 
-function numeric_locale_warnings(tab: i32, span: boolean): void {
+function numeric_locale_warnings(tab: i32, span: boolean, general_span: boolean): void {
   if (tab == 46) {
     if (span) {
       gnu.error("field separator " + gnu.quote(".") + " is treated as a decimal point in numbers");
@@ -1994,6 +2068,8 @@ function numeric_locale_warnings(tab: i32, span: boolean): void {
   }
   if (span && tab == 45) {
     gnu.error("field separator " + gnu.quote("-") + " is treated as a minus sign in numbers");
+  } else if (general_span && tab == 43) {
+    gnu.error("field separator " + gnu.quote("+") + " is treated as a plus sign in numbers");
   }
   gnu.error("numbers use " + gnu.quote(".") + " as a decimal point in this locale");
 }
@@ -2006,10 +2082,19 @@ function check_order(c: Conf, name: string, quiet: boolean): i32 {
         r = f;
       },
       Err(e) => {
-        die_file("open failed", name, e);
+        gnu.error("open failed: " + gnu.quotef(name) + ": " + gnu.io_error_text(e));
+        return sort_failure();
       }
     }
   }
+  let status = check_reader(c, r, name, quiet);
+  if (name != "-") {
+    r.close();
+  }
+  return status;
+}
+
+function check_reader(c: Conf, r: Reader, name: string, quiet: boolean): i32 {
   let buf: u8[] = [];
   let prev = -1i64;
   let at = 0;
@@ -2025,7 +2110,8 @@ function check_order(c: Conf, name: string, quiet: boolean): i32 {
         }
       },
       Err(e) => {
-        die_file("read failed", name, e);
+        gnu.error("read failed: " + gnu.quotef(name) + ": " + gnu.io_error_text(e));
+        return sort_failure();
       }
     }
     while (at < buf.len()) {
@@ -2060,16 +2146,13 @@ function check_order(c: Conf, name: string, quiet: boolean): i32 {
       at -= keep;
     }
   }
-  if (name != "-") {
-    r.close();
-  }
   return 0;
 }
 
-function read_names(file: string): Option[string[]] {
-  let text = read_name_bytes(file);
+function read_names(file: string): Result[string[], string] {
+  let text = read_name_bytes(file)?;
   if (text.len() == 0) {
-    die("no input from " + gnu.quote(file));
+    return Err("no input from " + gnu.quote(file));
   }
   let names: string[] = [];
   let start = 0;
@@ -2080,26 +2163,20 @@ function read_names(file: string): Option[string[]] {
       end = text.len();
     }
     n += 1;
-    let name = "";
-    match (utf8.from_bytes(byte_range(text, start, end))) {
-      Ok(valid) => {
-        name = valid;
-      },
-      Err(_) => {
-        gnu.error(gnu.quotef(file) + ":" + n.to_string() + ": invalid UTF-8 file name");
-        return None;
-      }
+    let name = unsafe { string_from_bytes_range_unchecked(text, start, end) };
+    if (gnu.unsupported_path_bytes(name)) {
+      return Err(gnu.quotef(file) + ":" + n.to_string() + ": invalid UTF-8 file name");
     }
     if (name.len() == 0) {
-      die(gnu.quotef(file) + ":" + n.to_string() + ": invalid zero-length file name");
+      return Err(gnu.quotef(file) + ":" + n.to_string() + ": invalid zero-length file name");
     }
     if (name == "-") {
-      die("when reading file names from standard input, no file name of '-' allowed");
+      return Err("when reading file names from standard input, no file name of '-' allowed");
     }
     names = names.append(name);
     start = end + 1;
   }
-  return Some(names);
+  return Ok(names);
 }
 
 function declare_options(): gnu.Opt[] {
@@ -2133,7 +2210,7 @@ function declare_options(): gnu.Opt[] {
   opts = opts.append(gnu.flag("z", "zero-terminated", o_zero()));
   opts = opts.append(gnu.valued("", "parallel", o_parallel()));
   opts = opts.append(gnu.flag("C", "", o_quietcheck()));
-  opts = opts.append(gnu.valued("y", "", o_ignored()));
+  opts = opts.append(gnu.optional("y", "", o_ignored()));
   return opts;
 }
 
@@ -2145,22 +2222,22 @@ function args_new(): Args {
   return Args { gkey: global_key_new(), keys: keys, tab: tab_default(), have_tab: false, checkonly: 0, merge: false, unique: false, stable: false, zero: false, debug: false, outfile: "", have_out: false, randsource: "", have_rand: false, files: files, files0: "", have_files0: false };
 }
 
-function set_tab(a: Args, v: string): Args {
+function set_tab(a: Args, v: string): Result[Args, string] {
   if (v.len() == 0) {
-    die("empty tab");
+    return Err("empty tab");
   }
   let newtab = v[0] as i32;
   if (v.len() > 1) {
     if (v == "\\0") {
       newtab = 0;
     } else {
-      die("multi-character tab " + gnu.quote(v));
+      return Err("multi-character tab " + gnu.quote(v));
     }
   }
   if (a.have_tab && a.tab != newtab) {
-    die("incompatible tabs");
+    return Err("incompatible tabs");
   }
-  return Args { ...a, tab: newtab, have_tab: true };
+  return Ok(Args { ...a, tab: newtab, have_tab: true });
 }
 
 function global_letter(a: Args, letter: string, blanktype: i32): Args {
@@ -2171,6 +2248,7 @@ function global_letter(a: Args, letter: string, blanktype: i32): Args {
 pub function main(): i32 {
   let argv = args();
   let a = args_new();
+  let compress_program: Option[string] = None;
   let g = gnu.getopt_new(argv, declare_options(), "sort", help_text(), sort_failure()).return_in_order();
   let posixly = false;
   match (env("POSIXLY_CORRECT")) {
@@ -2199,11 +2277,81 @@ pub function main(): i32 {
     match (r.0) {
       Some(m) => {
         if (m.id == gnu.operand_id()) {
-          let taken: (Args, gnu.Getopt) = operand(a, g, m.value, obsolete_usage, posixly);
-          a = taken.0;
-          g = taken.1;
+          match (operand(a, g, m.value, obsolete_usage, posixly)) {
+            Ok(taken) => {
+              a = taken.0;
+              g = taken.1;
+            },
+            Err(msg) => {
+              gnu.error(msg);
+              return sort_failure();
+            }
+          }
+        } else if (m.id == o_ignored() && !m.has_value) {
+          // A detached -y size consumes only an empty or all-digit argument.
+          match (g.peek()) {
+            Some(value) => {
+              let i = 0;
+              while (i < value.len() && gnu.is_digit(value[i] as i32)) {
+                i += 1;
+              }
+              if (i == value.len()) {
+                g = g.advance();
+              }
+            },
+            None => {
+              gnu.error("option requires an argument -- 'y'");
+              eprint(gnu.try_help_message());
+              return sort_failure();
+            }
+          }
+        } else if (m.id == o_compress()) {
+          if let Some(previous) = compress_program {
+            if (previous != m.value) {
+              gnu.error("multiple compress programs specified");
+              return sort_failure();
+            }
+          }
+          compress_program = Some(m.value);
+        } else if (m.id == o_randsource()) {
+          if (a.have_rand && a.randsource != m.value) {
+            gnu.error("multiple random sources specified");
+            return sort_failure();
+          }
+          a = Args { ...a, randsource: m.value, have_rand: true };
+        } else if (m.id == o_batch()) {
+          if (!valid_batch_size(m.value)) {
+            return sort_failure();
+          }
+        } else if (m.id == o_buffer()) {
+          let status = parse_sort_size(m.value);
+          if (status != 0) {
+            let spelling = "-S";
+            if (m.long_form) {
+              spelling = "--buffer-size";
+            }
+            gnu.error(xstrtol_message(status, spelling, m.value));
+            return sort_failure();
+          }
         } else {
-          a = option(a, m);
+          let mode = 99;
+          if (m.id == o_sort()) {
+            mode = argmatch(m.value, sort_words(), sort_vals(), "--sort", sort_groups());
+          } else if (m.id == o_check() && m.has_value) {
+            mode = argmatch(m.value, check_words(), check_vals(), "--check", check_groups());
+          }
+          if (mode == 0) {
+            return 1;
+          }
+          match (option(a, m, mode)) {
+            Ok(updated) => {
+              a = updated;
+            },
+            Err(msg) => {
+              gnu.error(msg);
+              return sort_failure();
+            }
+          }
         }
       },
       None => {
@@ -2220,11 +2368,11 @@ pub function main(): i32 {
   return run(a);
 }
 
-function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean, posixly: boolean): (Args, gnu.Getopt) {
+function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean, posixly: boolean): Result[(Args, gnu.Getopt), string] {
   let a = a0;
   let g = g0;
   if (tok.len() == 0 || tok[0] as i32 != 43) {
-    return (Args { ...a, files: a.files.append(tok) }, g);
+    return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   let next = "";
   let minus_pos = false;
@@ -2238,38 +2386,38 @@ function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean,
     None => {}
   }
   if (!obsolete_usage && !(minus_pos && !posixly)) {
-    return (Args { ...a, files: a.files.append(tok) }, g);
+    return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   let k = key_new();
-  let r: (i32, i32, boolean) = parse_count(tok, 1);
+  let r: (u64, i32, boolean) = parse_count(tok, 1);
   if (!r.2) {
-    return (Args { ...a, files: a.files.append(tok) }, g);
+    return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   k = Key { ...k, sword: r.0 };
   let i = r.1;
   if (i < tok.len() && tok[i] as i32 == 46) {
-    let c: (i32, i32, boolean) = parse_count(tok, i + 1);
+    let c: (u64, i32, boolean) = parse_count(tok, i + 1);
     if (!c.2) {
-      return (Args { ...a, files: a.files.append(tok) }, g);
+      return Ok((Args { ...a, files: a.files.append(tok) }, g));
     }
     k = Key { ...k, schar: c.0 };
     i = c.1;
   }
   if (k.sword == 0 && k.schar == 0) {
-    k = Key { ...k, sword: 0 - 1 };
+    k = Key { ...k, sword: field_max() };
   }
   let so: (Key, i32) = set_ordering(tok, i, k, bl_start());
   if (so.1 != tok.len()) {
-    return (Args { ...a, files: a.files.append(tok) }, g);
+    return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   k = so.0;
   if (minus_pos) {
     g = g.advance();
-    let e: (i32, i32) = parse_field_count(next, 1, "invalid number after '-'");
+    let e: (u64, i32) = parse_field_count(next, 1, "invalid number after '-'")?;
     k = Key { ...k, eword: e.0 };
     let j = e.1;
     if (j < next.len() && next[j] as i32 == 46) {
-      let ec: (i32, i32) = parse_field_count(next, j + 1, "invalid number after '.'");
+      let ec: (u64, i32) = parse_field_count(next, j + 1, "invalid number after '.'")?;
       k = Key { ...k, echar: ec.0 };
       j = ec.1;
     }
@@ -2278,114 +2426,93 @@ function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean,
     }
     let eo: (Key, i32) = set_ordering(next, j, k, bl_end());
     if (eo.1 != next.len()) {
-      bad_field(next, "stray character in field spec");
+      return Err(bad_field(next, "stray character in field spec"));
     }
     k = eo.0;
   }
   k = Key { ...k, obsolete: true };
-  return (Args { ...a, keys: a.keys.append(k) }, g);
+  return Ok((Args { ...a, keys: a.keys.append(k) }, g));
 }
 
-function option(a0: Args, m: gnu.OptMatch): Args {
+function option(a0: Args, m: gnu.OptMatch, mode: i32): Result[Args, string] {
   let a = a0;
   if (m.id == o_blanks()) {
-    return global_letter(a, "b", bl_both());
+    return Ok(global_letter(a, "b", bl_both()));
   }
   if (m.id == o_dict()) {
-    return global_letter(a, "d", bl_both());
+    return Ok(global_letter(a, "d", bl_both()));
   }
   if (m.id == o_fold()) {
-    return global_letter(a, "f", bl_both());
+    return Ok(global_letter(a, "f", bl_both()));
   }
   if (m.id == o_general()) {
-    return global_letter(a, "g", bl_both());
+    return Ok(global_letter(a, "g", bl_both()));
   }
   if (m.id == o_human()) {
-    return global_letter(a, "h", bl_both());
+    return Ok(global_letter(a, "h", bl_both()));
   }
   if (m.id == o_nonprint()) {
-    return global_letter(a, "i", bl_both());
+    return Ok(global_letter(a, "i", bl_both()));
   }
   if (m.id == o_month()) {
-    return global_letter(a, "M", bl_both());
+    return Ok(global_letter(a, "M", bl_both()));
   }
   if (m.id == o_numeric()) {
-    return global_letter(a, "n", bl_both());
+    return Ok(global_letter(a, "n", bl_both()));
   }
   if (m.id == o_randsort()) {
-    return global_letter(a, "R", bl_both());
+    return Ok(global_letter(a, "R", bl_both()));
   }
   if (m.id == o_reverse()) {
-    return global_letter(a, "r", bl_both());
+    return Ok(global_letter(a, "r", bl_both()));
   }
   if (m.id == o_version()) {
-    return global_letter(a, "V", bl_both());
+    return Ok(global_letter(a, "V", bl_both()));
   }
   if (m.id == o_sort()) {
-    let w = argmatch(m.value, sort_words(), sort_vals(), "--sort", sort_groups());
-    return global_letter(a, sort_letter(w), bl_both());
+    return Ok(global_letter(a, sort_letter(mode), bl_both()));
   }
   if (m.id == o_key()) {
-    return Args { ...a, keys: a.keys.append(parse_key(m.value)) };
+    let key = parse_key(m.value)?;
+    return Ok(Args { ...a, keys: a.keys.append(key) });
   }
   if (m.id == o_check()) {
-    let mode = 99;
-    if (m.has_value) {
-      mode = argmatch(m.value, check_words(), check_vals(), "--check", check_groups());
-    }
     return check_mode(a, mode);
   }
   if (m.id == o_quietcheck()) {
     return check_mode(a, 67);
   }
   if (m.id == o_merge()) {
-    return Args { ...a, merge: true };
+    return Ok(Args { ...a, merge: true });
   }
   if (m.id == o_unique()) {
-    return Args { ...a, unique: true };
+    return Ok(Args { ...a, unique: true });
   }
   if (m.id == o_stable()) {
-    return Args { ...a, stable: true };
+    return Ok(Args { ...a, stable: true });
   }
   if (m.id == o_zero()) {
-    return Args { ...a, zero: true };
+    return Ok(Args { ...a, zero: true });
   }
   if (m.id == o_debug()) {
-    return Args { ...a, debug: true };
+    return Ok(Args { ...a, debug: true });
   }
   if (m.id == o_tab()) {
     return set_tab(a, m.value);
   }
   if (m.id == o_output()) {
     if (a.have_out && a.outfile != m.value) {
-      die("multiple output files specified");
+      return Err("multiple output files specified");
     }
-    return Args { ...a, outfile: m.value, have_out: true };
+    return Ok(Args { ...a, outfile: m.value, have_out: true });
   }
   if (m.id == o_files0()) {
-    return Args { ...a, files0: m.value, have_files0: true };
-  }
-  if (m.id == o_randsource()) {
-    return Args { ...a, randsource: m.value, have_rand: true };
-  }
-  if (m.id == o_buffer()) {
-    let st = parse_sort_size(m.value);
-    if (st != 0) {
-      let spelling = "-S";
-      if (m.long_form) {
-        spelling = "--buffer-size";
-      }
-      xstrtol_fatal(st, spelling, m.value);
-    }
-    return a;
+    return Ok(Args { ...a, files0: m.value, have_files0: true });
   }
   if (m.id == o_parallel()) {
     return parallel(a, m.value);
   }
-  if (m.id == o_batch()) {
-    return batch_size(a, m.value);
-  }
-  return a;
+  return Ok(a);
 }
 
 function sort_letter(w: i32): string {
@@ -2407,36 +2534,50 @@ function sort_letter(w: i32): string {
   return "V";
 }
 
-function parallel(a: Args, v: string): Args {
-  let r: (i32, i32, boolean) = parse_count(v, 0);
+function parallel(a: Args, v: string): Result[Args, string] {
+  let r: (u64, i32, boolean) = parse_count(v, 0);
   if (!r.2) {
-    xstrtol_fatal(1, "--parallel", v);
+    return Err(xstrtol_message(1, "--parallel", v));
   }
   if (r.1 != v.len()) {
-    xstrtol_fatal(2, "--parallel", v);
+    return Err(xstrtol_message(2, "--parallel", v));
   }
   if (r.0 == 0) {
-    die("number in parallel must be nonzero");
+    return Err("number in parallel must be nonzero");
   }
-  return a;
+  return Ok(a);
 }
 
-function batch_size(a: Args, v: string): Args {
-  let r: (i32, i32, boolean) = parse_count(v, 0);
-  if (!r.2) {
-    xstrtol_fatal(1, "--batch-size", v);
+function valid_batch_size(v: string): boolean {
+  let count: (u64, i32) = gnu.parse_number(v);
+  if (count.1 == 1 || count.1 == 4) {
+    let status = 1;
+    if (count.1 == 4) {
+      status = 2;
+    }
+    gnu.error(xstrtol_message(status, "--batch-size", v));
+    return false;
   }
-  if (r.1 != v.len()) {
-    xstrtol_fatal(2, "--batch-size", v);
-  }
-  if (r.0 < 2) {
+  if (count.1 == 0 && count.0 < 2 as u64) {
     gnu.error("invalid --batch-size argument " + gnu.quote(v));
-    die("minimum --batch-size argument is " + gnu.quote("2"));
+    gnu.error("minimum --batch-size argument is " + gnu.quote("2"));
+    return false;
   }
-  return a;
+  // GNU uses OPEN_MAX (20 when unavailable) and reserves the three standard descriptors.
+  let limit = 20i64;
+  if (target_os() == "linux" || target_os() == "darwin" || target_os() == "android") {
+    limit = rlimit_nofile();
+  }
+  let maximum = (limit - 3) as u32;
+  if (count.1 != 0 || count.0 > maximum as u64) {
+    gnu.error("--batch-size argument " + gnu.quote(v) + " too large");
+    gnu.error("maximum --batch-size argument with current rlimit is " + maximum.to_string());
+    return false;
+  }
+  return true;
 }
 
-function random_seed(a: Args): u8[] {
+function random_seed(a: Args): Result[u8[], string] {
   let src = default_random_source();
   if (a.have_rand) {
     src = a.randsource;
@@ -2461,22 +2602,21 @@ function random_seed(a: Args): u8[] {
       }
       r.close();
       if (failed.len() > 0) {
-        die(gnu.quote(src) + failed);
+        return Err(gnu.quote(src) + failed);
       }
-      return got;
+      return Ok(got);
     },
     Err(e) => {
-      die_file("open failed", src, e);
+      return Err("open failed: " + gnu.quotef(src) + ": " + gnu.io_error_text(e));
     }
   }
-  return [];
 }
 
-function check_mode(a: Args, mode: i32): Args {
+function check_mode(a: Args, mode: i32): Result[Args, string] {
   if (a.checkonly != 0 && a.checkonly != mode) {
-    die("options '-cC' are incompatible");
+    return Err("options '-cC' are incompatible");
   }
-  return Args { ...a, checkonly: mode };
+  return Ok(Args { ...a, checkonly: mode });
 }
 
 function default_random_source(): string {
@@ -2489,13 +2629,15 @@ function run(a0: Args): i32 {
   if (a.have_files0) {
     if (files.len() > 0) {
       gnu.error("extra operand " + gnu.quote(files[0]) + "\nfile operands cannot be combined with --files0-from");
-      gnu.try_help(sort_failure());
+      eprint(gnu.try_help_message());
+      return sort_failure();
     }
     match (read_names(a.files0)) {
-      Some(names) => {
+      Ok(names) => {
         files = names;
       },
-      None => {
+      Err(msg) => {
+        gnu.error(msg);
         return sort_failure();
       }
     }
@@ -2512,7 +2654,10 @@ function run(a0: Args): i32 {
     gkey_only = true;
     keys = keys.append(a.gkey);
   }
-  check_ordering_compatibility(keys);
+  if let Err(msg) = check_ordering_compatibility(keys) {
+    gnu.error(msg);
+    return sort_failure();
+  }
   let check_letter = "o";
   if (a.checkonly == 99) {
     check_letter = "c";
@@ -2520,10 +2665,11 @@ function run(a0: Args): i32 {
     check_letter = "C";
   }
   if (a.debug && (a.checkonly != 0 || a.have_out)) {
-    die("options '-" + check_letter + " --debug' are incompatible");
+    gnu.error("options '-" + check_letter + " --debug' are incompatible");
+    return sort_failure();
   }
   if (a.debug) {
-    key_warnings(keys, a.tab, gkey_only, a.gkey);
+    key_warnings(keys, a.tab, gkey_only, a.gkey, !(a.stable || a.unique));
   }
   let need_random = false;
   i = 0;
@@ -2535,14 +2681,22 @@ function run(a0: Args): i32 {
   }
   let seed: u8[] = [];
   if (need_random) {
-    seed = random_seed(a);
+    seed = match (random_seed(a)) {
+      Ok(bytes) => bytes,
+      Err(msg) => {
+        gnu.error(msg);
+        return sort_failure();
+      },
+    };
   }
   if (a.checkonly != 0) {
     if (files.len() > 1) {
-      die("extra operand " + gnu.quote(files[1]) + " not allowed with -" + check_letter);
+      gnu.error("extra operand " + gnu.quote(files[1]) + " not allowed with -" + check_letter);
+      return sort_failure();
     }
     if (a.have_out) {
-      die("options '-" + check_letter + "o' are incompatible");
+      gnu.error("options '-" + check_letter + "o' are incompatible");
+      return sort_failure();
     }
   }
   if (files.len() == 0) {
@@ -2557,14 +2711,39 @@ function run(a0: Args): i32 {
     return check_order(c, files[0], a.checkonly == 67);
   }
 
-  check_inputs(files);
+  if (!inputs_readable(files)) {
+    return sort_failure();
+  }
+  match (open_output(a)) {
+    Ok(w) => {
+      return sort_to(c, a, files, w);
+    },
+    Err(e) => {
+      gnu.error("open failed: " + gnu.quotef(a.outfile) + ": " + gnu.io_error_text(e));
+      return sort_failure();
+    }
+  }
+}
+
+function sort_to(c: Conf, a: Args, files: string[], own w: Writer): i32 {
+  let term = c.term;
   if (a.merge) {
-    return merge_files(c, a, files);
+    return merge_files(c, a, files, w);
   }
   let hb = buf_new(read_size());
-  i = 0;
+  let i = 0;
   while (i < files.len()) {
-    let last = read_into(hb, files[i], false);
+    let last = match (read_into(hb, files[i], false)) {
+      Ok(byte) => byte,
+      Err(msg) => {
+        buf_free(hb);
+        if (a.have_out) {
+          w.close();
+        }
+        gnu.error(msg);
+        return sort_failure();
+      },
+    };
     if (last >= 0 && last != term) {
       buf_push_byte(hb, term);
     }
@@ -2574,7 +2753,13 @@ function run(a0: Args): i32 {
   buf_free(hb);
   let lines = sort_lines(c, all, split_lines(all, term));
 
-  let out = out_open(a.outfile, !a.have_out);
+  let out = match (start_output(w, a)) {
+    Ok(o) => o,
+    Err(msg) => {
+      gnu.error(msg);
+      return sort_failure();
+    },
+  };
   let h = out.w.handle();
   let block = gnu.block_bytes();
   let prev = 0 as i64;
@@ -2602,12 +2787,12 @@ function run(a0: Args): i32 {
   return 0;
 }
 
-struct Feeds { rs: Reader[], names: string[], eof: boolean[], fresh: u8[] }
+struct Feeds { failed: boolean, rs: Reader[], names: string[], eof: boolean[], fresh: u8[] }
 
-function merge_files(c: Conf, a: Args, files: string[]): i32 {
+function merge_files(c: Conf, a: Args, files: string[], own w: Writer): i32 {
   let n = files.len();
   let term = c.term;
-  let m = Feeds { rs: [], names: files, eof: [], fresh: [] };
+  let m = Feeds { failed: false, rs: [], names: files, eof: [], fresh: [] };
   let bufs: u8[][] = [];
   let at: i32[] = [];
   let cur: i64[] = [];
@@ -2615,7 +2800,7 @@ function merge_files(c: Conf, a: Args, files: string[]): i32 {
   let o_ino = 0 as i64;
   let o_file = false;
   if (a.have_out) {
-    match (stat(a.outfile)) {
+    match (w.stat()) {
       Ok(st) => {
         o_file = st.is_file;
         o_dev = st.dev;
@@ -2632,19 +2817,36 @@ function merge_files(c: Conf, a: Args, files: string[]): i32 {
     cur = cur.append(-1i64);
     f += 1;
   }
-  let out = out_open(a.outfile, !a.have_out);
+  match (start_output(w, a)) {
+    Ok(out) => {
+      return merge_feeds(c, a.unique, m, bufs, at, cur, out);
+    },
+    Err(msg) => {
+      close_feeds(m);
+      gnu.error(msg);
+      return sort_failure();
+    }
+  }
+}
+
+function merge_feeds(c: Conf, unique: boolean, own m: Feeds, own bufs: u8[][], own at: i32[], own cur: i64[], own out: Out): i32 {
+  let n = m.rs.len();
+  let term = c.term;
   let h = out.w.handle();
   let block = gnu.block_bytes();
   let prev_text: u8[] = [];
   let prev = 0 as i64;
   let have_prev = false;
   let primed = 0;
-  f = 0;
+  let f = 0;
   while (f >= 0) {
     let from = at[f];
     let end = __memchr_bytes(bufs[f], term, from);
     if (end < 0) {
       m = refill(m, f, bufs[f], from, term);
+      if (m.failed) {
+        break;
+      }
       bufs = bufs.with(f, m.fresh);
       from = 0;
       end = __memchr_bytes(bufs[f], term, 0);
@@ -2672,7 +2874,7 @@ function merge_files(c: Conf, a: Args, files: string[]): i32 {
       if (f >= 0) {
         let text = bufs[f];
         let v = cur[f];
-        if (!(a.unique && have_prev && compare(c, prev_text, prev, text, v) == 0)) {
+        if (!(unique && have_prev && compare(c, prev_text, prev, text, v) == 0)) {
           let lo = line_start(v);
           if (c.debug) {
             out = debug_line(out, c, text, lo, lo + line_len(v));
@@ -2690,15 +2892,27 @@ function merge_files(c: Conf, a: Args, files: string[]): i32 {
       }
     }
   }
-  f = 0;
+  let failed = m.failed;
+  close_feeds(m);
+  if (failed) {
+    if (!out.to_stdout) {
+      out.w.into_writer().close();
+    }
+    return sort_failure();
+  } else {
+    out_finish(out);
+    return 0;
+  }
+}
+
+function close_feeds(own m: Feeds): void {
+  let f = 0;
   for fed in m.rs {
-    if (f < n && files[f] != "-") {
+    if (m.names[f] != "-") {
       fed.close();
     }
     f += 1;
   }
-  out_finish(out);
-  return 0;
 }
 
 function open_feed(own m: Feeds, path: string, o_file: boolean, o_dev: i64, o_ino: i64, term: i32): Feeds {
@@ -2725,7 +2939,14 @@ function open_feed(own m: Feeds, path: string, o_file: boolean, o_dev: i64, o_in
   }
   if (whole) {
     let h = buf_new(read_size());
-    let last = read_into_from(h, r, path, false);
+    let last = match (read_into_from(h, r, path, false)) {
+      Ok(byte) => byte,
+      Err(msg) => {
+        buf_free(h);
+        die(msg);
+        -1
+      },
+    };
     if (last >= 0 && last != term) {
       buf_push_byte(h, term);
     }
@@ -2758,7 +2979,9 @@ function refill(own m: Feeds, f: i32, buf: u8[], from: i32, term: i32): Feeds {
         }
       },
       Err(e) => {
-        die_file("read failed", m.names[f], e);
+        buf_free(h);
+        gnu.error("read failed: " + gnu.quotef(m.names[f]) + ": " + gnu.io_error_text(e));
+        return Feeds { ...m, failed: true, fresh: [] };
       }
     }
   }

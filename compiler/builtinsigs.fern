@@ -4,6 +4,7 @@
 import "./util";
 import "./sysreg";
 import "std/string";
+import "std/option";
 
 // A builtin function: its name, its parameter types and its result type.
 pub struct BuiltinSig { name: string, params: string[], result: string }
@@ -187,6 +188,7 @@ pub const BUILTIN_SIGS: BuiltinSig[] = [
   BuiltinSig { name: "proc_exec_as", params: ["string", "string[]", "string[]"], result: "i32" },
   BuiltinSig { name: "proc_fork", params: [], result: "i32" },
   BuiltinSig { name: "proc_wait_any", params: [], result: "i64" },
+  BuiltinSig { name: "proc_wait_any_nohang", params: [], result: "i64" },
   BuiltinSig { name: "proc_waitpid", params: ["i32"], result: "i32" },
   BuiltinSig { name: "proc_waitpid_nohang", params: ["i32"], result: "i32" },
   BuiltinSig { name: "proc_waitpid_status", params: ["i32"], result: "i32" },
@@ -305,8 +307,8 @@ pub const BUILTIN_SIGS: BuiltinSig[] = [
   BuiltinSig { name: "write_file_exec", params: ["string", "string"], result: "Result[void, IoError]" },
 ];
 
-// The index of builtin `name` in BUILTIN_SIGS, or -1.
-pub function builtin_index(name: string): i32 {
+// The index of builtin `name` in BUILTIN_SIGS, when present.
+pub function builtin_index(name: string): Option[i32] {
   let lo = 0;
   let hi = BUILTIN_SIGS.len();
   while (lo < hi) {
@@ -318,22 +320,21 @@ pub function builtin_index(name: string): i32 {
     }
   }
   if (lo < BUILTIN_SIGS.len() && BUILTIN_SIGS[lo].name == name) {
-    return lo;
+    return Some(lo);
   }
-  return -1;
+  return None;
 }
 
 // Whether a builtin has the name `name`.
 pub function is_builtin(name: string): boolean {
-  return builtin_index(name) >= 0;
+  return builtin_index(name).is_some();
 }
 
 // The result type of builtin `name`, or "".
 pub function builtin_result(name: string): string {
-  let i = builtin_index(name);
-  if (i < 0) {
+  let Some(i) = builtin_index(name) else {
     return "";
-  }
+  };
   return BUILTIN_SIGS[i].result;
 }
 

@@ -132,7 +132,7 @@ function layer1_boundaries(): test.TestOutcome {
 
 function layer2_boundaries(): test.TestOutcome {
   // MPEG-1 stereo at 48 kHz with every frame protected.
-  let v = vectors.vectors()[5];
+  let v = vectors.vectors()[6];
   let Ok(input) = ref.unpack(v.encoded) else {
     return test.fail("fixture");
   };
@@ -189,7 +189,7 @@ function layer2_boundaries(): test.TestOutcome {
 }
 
 function layer2_packet_retry(): test.TestOutcome {
-  let v = vectors.vectors()[5];
+  let v = vectors.vectors()[6];
   let Ok(input) = ref.unpack(v.encoded) else {
     return test.fail("fixture");
   };

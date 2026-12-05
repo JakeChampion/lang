@@ -1,47 +1,46 @@
 #!/usr/bin/env python3
 """Freeze independently remuxed M4A ALAC files and exact FFmpeg integer PCM."""
 import argparse
-import base64
 import hashlib
 import json
 from pathlib import Path
-import re
 import runpy
 import struct
 import subprocess
 import tempfile
-import zlib
 
 ROOT = Path(__file__).resolve().parent.parent
 ALAC = runpy.run_path(str(ROOT / 'scripts/gen-alac-vectors.py'))
-
-
-def unpack(value):
-    return zlib.decompress(base64.b64decode(value))
-
-
-def packed(value):
-    return base64.b64encode(zlib.compress(value, 9)).decode()
+packed = ALAC['pack']
 
 
 def box(kind, data):
     return struct.pack('>I4s', len(data) + 8, kind) + data
 
 
-def clocked(data, rate, frames, durations):
-    output = bytearray()
+def boxes(data):
     at = 0
     while at < len(data):
         size, kind = struct.unpack_from('>I4s', data, at)
-        assert size >= 8 and at + size <= len(data)
-        body = bytearray(data[at + 8:at + size])
+        if size < 8 or at + size > len(data):
+            raise ValueError(f"invalid MP4 box size {size} at {at}")
+        yield kind, data[at + 8:at + size]
+        at += size
+
+
+def clocked(data, rate, frames, durations):
+    output = bytearray()
+    for kind, payload in boxes(data):
+        body = bytearray(payload)
         if kind in [b'moov', b'trak', b'mdia', b'minf', b'stbl']:
             body = clocked(body, rate, frames, durations)
         elif kind in [b'mvhd', b'mdhd']:
-            assert body[0] == 0
+            if body[0] != 0:
+                raise ValueError(f"unexpected {kind!r} clock version {body[0]}")
             struct.pack_into('>II', body, 12, rate, frames)
         elif kind == b'tkhd':
-            assert body[0] == 0
+            if body[0] != 0:
+                raise ValueError(f"unexpected {kind!r} clock version {body[0]}")
             struct.pack_into('>I', body, 20, frames)
         elif kind == b'stts':
             groups = []
@@ -52,33 +51,20 @@ def clocked(data, rate, frames, durations):
                     groups.append((1, duration))
             body = bytes(4) + struct.pack('>I', len(groups)) + b''.join(struct.pack('>II', *entry) for entry in groups)
         elif kind == b'edts':
-            at += size
             continue
         output += box(kind, body)
-        at += size
     return bytes(output)
 
 
 def rewrite(data, change, entry=None):
     output = bytearray()
-    at = 0
-    while at < len(data):
-        size, kind = struct.unpack_from('>I4s', data, at)
-        assert size >= 8 and at + size <= len(data)
-        body = data[at + 8:at + size]
+    for kind, body in boxes(data):
         if kind in [b'moov', b'trak', b'mdia', b'minf', b'stbl']:
             body = rewrite(body, change, entry)
         elif kind == b'stsd' and entry:
             header, body = body[:8], body[8:]
-            items = bytearray()
-            pos = 0
-            while pos < len(body):
-                width, tag = struct.unpack_from('>I4s', body, pos)
-                items += box(tag, entry(body[pos + 8:pos + width]))
-                pos += width
-            body = header + items
+            body = header + b''.join(box(tag, entry(payload)) for tag, payload in boxes(body))
         output += change(kind, body)
-        at += size
     return bytes(output)
 
 
@@ -97,32 +83,32 @@ def edit_list(data, frames, edits):
     return rewrite(data, change)
 
 
+def verify_pcm(name, decoded, depth, channels, expected, edit_tail):
+    reference = expected
+    if edit_tail and len(decoded) == len(expected) + len(edit_tail):
+        # Some FFmpeg versions emit the rest of the packet after the edit ends.
+        reference += edit_tail
+    if len(decoded) != len(reference):
+        raise ValueError(f"{name}: FFmpeg PCM length differs from the reference")
+    values = [v[0] >> (32 - depth) for v in struct.iter_unpack('<i', decoded)]
+    order = {7: [0, 1, 2, 3, 6, 4, 5], 8: [0, 1, 2, 3, 6, 7, 4, 5]}.get(channels, list(range(channels)))
+    values = [values[start + channel] for start in range(0, len(values), channels) for channel in order]
+    if struct.pack('<' + 'i' * len(values), *values) != reference:
+        raise ValueError(f"{name}: Apple and normalized FFmpeg PCM disagree")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--keep', type=Path)
     args = parser.parse_args()
     source = (ROOT / 'tests/stdlib/alac_vectors.fern').read_text()
-    pattern = r'Vector \{ name: "([^"]+)"[^\n]*?configuration: "([^"]+)"[^\n]*?packets: "([^"]+)"[^\n]*?pcm: "([^"]+)" \}'
-    references = []
-    for name, config, bundle, pcm in re.findall(pattern, source):
-        config, bundle, pcm = map(unpack, (config, bundle, pcm))
-        count = struct.unpack_from('<I', bundle)[0]
-        packets = []
-        at = 4
-        for _ in range(count):
-            size = struct.unpack_from('<I', bundle, at)[0]
-            at += 4
-            packets.append(bundle[at:at + size])
-            at += size
-        assert at == len(bundle)
-        references.append((name, config, packets, pcm))
-    assert len(references) == 38
+    references = ALAC['packet_bank'](source)
     version = subprocess.check_output(['ffmpeg', '-version'], text=True).splitlines()[0]
     rows, manifest, saved = [], [], {}
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
-        def freeze(name, path, depth, channels, expected, frames):
+        def freeze(name, path, depth, channels, expected, frames, edit_tail=b''):
             encoded = path.read_bytes()
             if args.keep:
                 args.keep.mkdir(parents=True, exist_ok=True)
@@ -132,15 +118,12 @@ def main():
             ffmpeg_verified = depth != 32 and not name.startswith('two-pass') and name != 'data-and-fill'
             if ffmpeg_verified:
                 decoded = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(path), '-map', '0:a:0', '-f', 's32le', '-'])
-                values = [v[0] >> (32 - depth) for v in struct.iter_unpack('<i', decoded)]
-                assert len(values) >= frames * channels
-                values = values[:frames * channels]
-                order = {7: [0, 1, 2, 3, 6, 4, 5], 8: [0, 1, 2, 3, 6, 7, 4, 5]}.get(channels, list(range(channels)))
-                values = [values[frame * channels + channel] for frame in range(frames) for channel in order]
-                assert struct.pack('<' + 'i' * len(values), *values) == expected, (name, 'Apple and normalized FFmpeg PCM disagree')
+                verify_pcm(name, decoded, depth, channels, expected, edit_tail)
             pcm = expected
-            assert len(pcm) == frames * channels * 4
-            assert int(stream['duration_ts']) == frames
+            if len(pcm) != frames * channels * 4:
+                raise ValueError(f"{name}: wrong reference PCM length")
+            if int(stream['duration_ts']) != frames:
+                raise ValueError(f"{name}: FFprobe track duration differs from expected frame count")
             rate = int(stream['sample_rate'])
             rows.append(f'    Vector {{ name: "{name}", rate: {rate}, depth: {depth}, channels: {channels}, frames: {frames}, packets: {len(probe["packets"])}, encoded: "{packed(encoded)}", pcm: "{packed(pcm)}" }},')
             manifest.append({'name': name, 'rate': rate, 'depth': depth, 'channels': channels, 'frames': frames,
@@ -163,9 +146,11 @@ def main():
             rate = struct.unpack_from('>I', configuration, 20)[0]
             block = struct.unpack_from('>I', configuration)[0]
             durations = [block] * (len(packets) - 1) + [frames - block * (len(packets) - 1)]
-            assert all(0 < value <= block for value in durations)
+            if any(value <= 0 or value > block for value in durations):
+                raise ValueError(f"{name}: invalid ALAC packet duration")
             data = output.read_bytes()
-            assert data.index(b'mdat') < data.index(b'moov')
+            if data.index(b'mdat') >= data.index(b'moov'):
+                raise ValueError(f"{name}: expected media before movie metadata")
             output.write_bytes(clocked(data, rate, frames, durations))
             expected = pcm
             freeze(name, output, depth, channels, expected, frames)
@@ -173,9 +158,9 @@ def main():
 
         base, cfg, packets, pcm, frames = saved['no-predictor']
         output = temp / 'variant.m4a'
-        def variant(name, data, expected=pcm, count=frames):
+        def variant(name, data, expected=pcm, count=frames, edit_tail=b''):
             output.write_bytes(data)
-            freeze(name, output, cfg[5], cfg[9], expected, count)
+            freeze(name, output, cfg[5], cfg[9], expected, count, edit_tail)
         def standard(kind, body):
             return box(kind, body)
         def version_one(body):
@@ -202,7 +187,7 @@ def main():
         repeated = clocked(rewrite(base, repeat), struct.unpack_from('>I', cfg, 20)[0], frames * 2, [frames, frames])
         variant('two-short-packets', repeated, pcm * 2, frames * 2)
         trimmed = edit_list(base, frames, [(7, 5)])
-        variant('sample-exact-edit', trimmed, pcm[5 * 4:12 * 4], 7)
+        variant('sample-exact-edit', trimmed, pcm[5 * 4:12 * 4], 7, edit_tail=pcm[12 * 4:])
         fast_input = temp / 'fast-input.m4a'
         fast_input.write_bytes(base)
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(fast_input), '-c:a', 'copy', '-movflags', '+faststart', '-movie_timescale', '48000', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', str(output)], check=True)
@@ -215,7 +200,8 @@ def main():
                ROOT / 'scripts/audio-reference/mp4-alac-vectors.json': json.dumps({'ffmpeg': version, 'pcm_reference': 'Apple ALAC c38887c5c5e64a4b31108733bd79ca9b2496d987, frozen packet corpus', 'clock_source': 'Known packet counts, frame length, and independent decoded PCM extent', 'channel_order': 'Canonical ALAC WAVE order; FFmpeg back-surround order is normalized for 7 and 8 channels', 'source_bank_sha256': hashlib.sha256(source.encode()).hexdigest(), 'vectors': manifest}, indent=2) + '\n'}
     for path, content in outputs.items():
         if args.check:
-            assert path.read_text() == content, str(path) + ' is stale'
+            if path.read_text() != content:
+                parser.exit(1, f"{path} is stale\n")
         else:
             path.write_text(content)
     print(str(len(rows)) + ' independent M4A ALAC references')

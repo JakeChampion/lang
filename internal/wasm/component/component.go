@@ -1209,6 +1209,8 @@ type FsFeatures struct {
 	Advise   bool
 	Stat     bool
 	StatSelf bool
+	HashAt   bool
+	HashSelf bool
 	ReadDir  bool
 	DropDesc bool
 }
@@ -1217,7 +1219,7 @@ func (f FsFeatures) Any() bool {
 	return f.OpenAt || f.Read || f.Write || f.Append ||
 		f.Unlink || f.Mkdir || f.Rmdir || f.Link || f.Symlink || f.Readlink ||
 		f.Rename || f.SetTimes || f.SetSize || f.Sync || f.SyncData || f.Advise ||
-		f.Stat || f.StatSelf || f.ReadDir || f.DropDesc
+		f.Stat || f.StatSelf || f.HashAt || f.HashSelf || f.ReadDir || f.DropDesc
 }
 
 func WasiFilesystemTypesPathInstanceTypeBody(inT, outT uint32, f FsFeatures) []byte {
@@ -1261,6 +1263,9 @@ func WasiFilesystemTypesPathInstanceTypeBody(inT, outT uint32, f FsFeatures) []b
 	}
 	if f.Stat || f.StatSelf {
 		fsStat(b, &v, f.Stat, f.StatSelf)
+	}
+	if f.HashAt || f.HashSelf {
+		fsMetadataHash(b, v, f.HashAt, f.HashSelf)
 	}
 	if f.ReadDir {
 		fsReadDir(b, v)

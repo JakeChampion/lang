@@ -51,10 +51,13 @@ function describe(p: gz.Parsed): string {
         Some(c) => " C=" + c,
         None => "",
       };
-      return flags + " " + o.level.to_string() + " s" + o.strategy.to_string() + " b" + (o.block / 1024).to_string() + " p" + o.procs.to_string() + " v" + o.verbosity.to_string() + " h" + o.headis.to_string() + " f" + o.form.to_string() + " " + o.sufx + comment + " [" + o.files.join(",") + "]";
+      return flags + " " + o.level.to_string() + " s" + o.strategy.to_string() + " b" + (o.block / 1024).to_string() + " p" + o.procs.to_string() + " v" + o.verbosity.to_string() + " h" + o.headis.to_string() + " f" + o.form.to_string() + " " + o.sufx + comment + " [" + o.files.map((file: Option[string]): string => file.unwrap_or("<stdin>")).join(",") + "]";
     },
     gz.Abort(why, verbosity) => {
       return "abort(" + verbosity.to_string() + "): " + why;
+    },
+    gz.InvalidShort(c, verbosity) => {
+      return "invalid short(" + verbosity.to_string() + "): " + (c as i32).to_string();
     },
     gz.Stop(out, err) => {
       return "stop " + out.len().to_string() + " " + err.len().to_string();
@@ -87,7 +90,7 @@ function test_parse(): test.TestOutcome {
     "k 9 s0 b128 p0 v1 h3 f0 .gz [a,b]",
     "tcfk 6 s0 b128 p0 v1 h0 f0 .gz [x]",
     " 0 s0 b128 p0 v1 h3 f0 .gz []",
-    " 6 s0 b128 p0 v1 h3 f0 .gz [,-c,-]",
+    " 6 s0 b128 p0 v1 h3 f0 .gz [<stdin>,-c,-]",
     " 11 s3 b128 p0 v1 h3 f1 .zz []",
     "lrRiY 6 s0 b128 p0 v1 h3 f2 .zip []",
     " 6 s0 b128 p0 v1 h5 f0 .gz []",
@@ -126,8 +129,8 @@ function test_parse_refusals(): test.TestOutcome {
     parsed(["-qh", "a"]),
   ];
   return test.assert_eq_array(got, [
-    "abort(1): invalid option: -x",
-    "abort(1): invalid option: -x",
+    "invalid short(1): 120",
+    "invalid short(1): 120",
     "abort(1): invalid option: --bogus",
     "abort(1): only levels 0..9 and 11 are allowed",
     "abort(1): only levels 0..9 and 11 are allowed",
@@ -145,7 +148,7 @@ function test_parse_refusals(): test.TestOutcome {
     "abort(1): suffix cannot be empty",
     "abort(1): invalid option: LZW output not supported: -Z",
     "abort(1): invalid option: no ascii conversion: -a",
-    "abort(0): invalid option: -x",
+    "invalid short(0): 120",
     "stop 9 0",
     "stop 18 0",
     "stop 122 0",
@@ -155,6 +158,16 @@ function test_parse_refusals(): test.TestOutcome {
 }
 
 function test_environment(): test.TestOutcome {
+  let raw = unsafe { string_from_bytes_unchecked([b'-', b'C', b' ', 0x80u8, b'x']) };
+  let gz.Run(parsed) = gz.parse_env(gz.defaults(), "PIGZ", raw) else {
+    return test.fail("raw comment in PIGZ");
+  };
+  let Some(comment) = parsed.comment else {
+    return test.fail("missing PIGZ comment");
+  };
+  if (hex.encode(comment.as_bytes()) != "8078") {
+    return test.fail("changed PIGZ comment bytes");
+  }
   let got = [
     describe(gz.parse_env(gz.defaults(), "GZIP", "-9 -n")),
     describe(gz.parse_env(gz.defaults(), "GZIP", "  -k\t-c")),
@@ -178,6 +191,15 @@ function test_environment(): test.TestOutcome {
 }
 
 function test_names(): test.TestOutcome {
+  let raw = unsafe { string_from_bytes_unchecked([0x80u8, b'x']) };
+  if (gz.justname("dir/" + raw) != raw || gz.decompressed_name("dir/" + raw + ".gz", Some("saved".bytes()), true) != "dir/saved") {
+    return test.fail("directory boundary before a raw filename byte");
+  }
+  for suffix in gz.suffixes() {
+    if (gz.compressed_suffix("a" + suffix) != suffix.len() || gz.compressed_suffix(suffix) != 0) {
+      return test.fail("compressed suffix " + suffix);
+    }
+  }
   let got = [
     gz.compressed_suffix("a.gz").to_string(),
     gz.compressed_suffix("a.ZIP").to_string(),
@@ -231,6 +253,12 @@ function test_headers(): test.TestOutcome {
 function test_zip_trailer(): test.TestOutcome {
   let tail = gz.zip_trailer("h.txt", 1614834367i64, 1382295748i64, None, 190416896u32, 24i64, 11i64, 64i64);
   return test.assert_eq(hex.encode(tail), "504b07080088590b0b000000000000001800000000000000504b01022dff2d0008000800c42864520088590b0b00000018000000050009000000000000000000000000000000682e7478745554050001bf6a4060504b050600000000010001003c000000630000000000");
+}
+
+// The data descriptor puts the directory at exactly 0xffffffff.
+function test_zip64_end(): test.TestOutcome {
+  let tail = gz.zip_trailer("notes.txt", 1739490325i64, 1515044269i64, None, 287454020u32, 1i64, 4294967271i64, 0i64);
+  return test.assert_eq(hex.encode(tail[88:tail.len()]), "504b06062c000000000000002d002d000000000000000000010000000000000001000000000000004000000000000000ffffffff00000000504b0607000000003f0000000100000001000000504b050600000000ffffffffffffffffffffffff0000");
 }
 
 // Split the central-directory signature across reads, then return its comment.
@@ -523,19 +551,20 @@ function test_trailer_reads(): test.TestOutcome {
 function test_list(): test.TestOutcome {
   let o = gz.defaults();
   let v = gz.Options { ...o, verbosity: 2 };
+  let clock = gz.listing_time(0i64);
   let first = gz.Listing { first: true, text: [] };
   let later = gz.Listing { first: false, text: [] };
-  let a = gz.show_info(first, o, "dir/archive.tgz", None, 0i64, 0i64, 0, 8, 190416896u32, 43i64, 24i64, false, None);
-  let b = gz.show_info(first, v, "f.gz", Some("a-rather-long-name.txt".bytes()), 0i64, 0i64, 1, 8, 190416896u32, 1000i64, 0i64, false, Some("note".bytes()));
+  let a = gz.show_info(first, o, "dir/archive.tgz", None, 0i64, clock, 0, 8, 190416896u32, 43i64, 24i64, false, None);
+  let b = gz.show_info(first, v, "f.gz", Some("a-rather-long-name.txt".bytes()), 0i64, clock, 1, 8, 190416896u32, 1000i64, 0i64, false, Some("note".bytes()));
   let c = gz.show_total(later, o, 0u32, 10i64, 0i64);
   // A name and a comment that are not UTF-8 keep their bytes.
-  let d = gz.show_info(later, v, "f.gz", Some(bytes_of("e1")), 0i64, 0i64, 0, 8, 0u32, 12i64, 20i64, false, Some(bytes_of("ef")));
+  let d = gz.show_info(later, v, "f.gz", Some(bytes_of("e1")), 0i64, clock, 0, 8, 0u32, 12i64, 20i64, false, Some(bytes_of("ef")));
   // A compressed length below zero is unsigned, so it is too long.
-  let e = gz.show_info(later, o, "f.zz", None, 0i64, 0i64, 1, 8, 0u32, -4i64, 0i64, false, None);
+  let e = gz.show_info(later, o, "f.zz", None, 0i64, clock, 1, 8, 0u32, -4i64, 0i64, false, None);
   // 100 * (16 - 17) / 16 is -6.25, a tie that glibc rounds to even.
-  let f = gz.show_info(later, o, "f.Z", None, 0i64, 0i64, -1, 257, 0u32, 17i64, 16i64, false, None);
+  let f = gz.show_info(later, o, "f.Z", None, 0i64, clock, -1, 257, 0u32, 17i64, 16i64, false, None);
   // 100 * (400 - 397) / 400 is 0.75, and 0.8 is the even digit.
-  let g = gz.show_info(later, o, "f.Z", None, 0i64, 0i64, -1, 257, 0u32, 397i64, 400i64, false, None);
+  let g = gz.show_info(later, o, "f.Z", None, 0i64, clock, -1, 257, 0u32, 397i64, 400i64, false, None);
   let got = [a.text, b.text, c.text, d.text, e.text, f.text, g.text];
   let shown: string[] = [];
   for t in got {
@@ -576,7 +605,9 @@ function test_combine(): test.TestOutcome {
   let adler = gz.crc_combine(deflate.adler32(a), deflate.adler32(b), b.len() as i64, true);
   // zlib crc32_combine64 at the largest signed length exercises every table entry.
   let long_crc = gz.crc_combine(0x12345678u32, 0xabcdef01u32, 0x7fffffffffffffffi64, false);
-  return test.assert_eq_array([crc, adler, long_crc], [373007178u32, 2881871880u32, 0x53f98ec0u32]);
+  let block_crc = gz.crc_combine(0x12345678u32, 0xabcdef01u32, 131072i64, false);
+  let empty_crc = gz.crc_combine(crc, 0u32, 0i64, false);
+  return test.assert_eq_array([crc, adler, long_crc, block_crc, empty_crc], [373007178u32, 2881871880u32, 0x53f98ec0u32, 0x7c35df78u32, crc]);
 }
 
 function test_copy_rest(): test.TestOutcome {
@@ -601,6 +632,21 @@ function test_copy_rest(): test.TestOutcome {
     return test.fail("unexpected byte or chunk count");
   }
   return test.assert_eq_array(kept[0].concat(kept[1]), [2u8, 3u8, 4u8, 5u8]);
+}
+
+function test_file_workers(): test.TestOutcome {
+  let block = 131072;
+  let job = layout.job_size(block) as i64;
+  return test.assert_eq_array(
+    [
+      layout.file_workers(-1i64, block, 8),
+      layout.file_workers(0i64, block, 8),
+      layout.file_workers(job, block, 8),
+      layout.file_workers(job + 1i64, block, 8),
+      layout.file_workers(9223372036854775807i64, block, 8),
+    ],
+    [8, 1, 1, 2, 8],
+  );
 }
 
 function test_fitted(): test.TestOutcome {
@@ -634,6 +680,7 @@ function main(): i32 {
   r = r.it("the names of the output files", test_names);
   r = r.it("the gzip, zip and zlib headers", test_headers);
   r = r.it("the zip data descriptor and central directory", test_zip_trailer);
+  r = r.it("the Zip64 end records at the offset limit", test_zip64_end);
   r = r.it("a central-directory signature split across reads", test_split_zip_comment);
   r = r.it("deflate gives the bytes of zlib 1.3 at each level", test_zlib);
   r = r.it("the block layouts give the bytes of pigz", test_layout);
@@ -645,6 +692,7 @@ function main(): i32 {
   r = r.it("a zip header gives its name and its time as pigz does", test_zip_header);
   r = r.it("the checks of two runs combine", test_combine);
   r = r.it("a passthrough sink can retain partial and complete chunks", test_copy_rest);
+  r = r.it("worker count for a known input size", test_file_workers);
   r = r.it("the jobs near the end of a known input are small", test_fitted);
   r = r.it("refill keeps unread bytes across short reads", test_feed_refill);
   return r.finish();

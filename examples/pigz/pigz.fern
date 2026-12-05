@@ -16,7 +16,7 @@ import "std/result";
 import "std/array";
 import "std/errno";
 import "std/hash/crc32";
-import "std/deflate" as deflate;
+import "std/deflate/zlib" as zd;
 import "std/worker";
 import "./gz";
 import "./layout";
@@ -41,7 +41,8 @@ struct Run {
   prog: string,
   ret: i32,
   listing: gz.Listing,
-  now: i64,
+  listing_out: Option[ListingOutput],
+  clock: gz.ListingTime,
 }
 
 function say(r: Run, text: string): void {
@@ -127,7 +128,7 @@ function new_check(zlib: boolean): Check {
 // The check of one chunk of the input alone.
 function chunk_check(zlib: boolean, chunk: [u8]): u32 {
   if (zlib) {
-    return deflate.adler32(chunk);
+    return zd.adler32_update(1u32, chunk);
   }
   return crc32.new().update(chunk).finish();
 }
@@ -141,10 +142,16 @@ function check_add(c: Check, value: u32, len: i32): Check {
 }
 
 function check_of(c: Check, chunk: u8[]): Check {
-  return check_add(c, chunk_check(c.zlib, chunk), chunk.len());
+  if (c.zlib) {
+    return Check { ...c, adler: zd.adler32_update(c.adler, chunk), ulen: c.ulen + chunk.len() as i64 };
+  }
+  // finish() complements the running IEEE register. Resume it for this chunk.
+  let running = crc32.Crc32 { crc: c.crc ^ 0xffffffffu32, len: c.ulen as u64 };
+  let next = running.update(chunk);
+  return Check { ...c, crc: next.finish(), ulen: next.byte_count() as i64 };
 }
 
-function header(r: Run, name: Option[string], mtime: i64): (Run, u8[]) {
+function header(r: Run, name: Option[string], mtime: i64, dos: i64): (Run, u8[]) {
   let o = r.o;
   if (o.form == 1) {
     if (o.comment.is_some()) {
@@ -153,19 +160,19 @@ function header(r: Run, name: Option[string], mtime: i64): (Run, u8[]) {
     return (r, gz.zlib_header(o.level));
   }
   if (o.form == 2) {
-    return (r, gz.zip_header(zip_name(o, name), mtime, gz.time2dos(mtime, r.now)));
+    return (r, gz.zip_header(zip_name(o, name), mtime, dos));
   }
   return (r, gz.gzip_header(name, mtime, o.level, o.comment));
 }
 
-function trailer(r: Run, name: Option[string], mtime: i64, c: Check, clen: i64, head: i64): u8[] {
+function trailer(r: Run, name: Option[string], mtime: i64, dos: i64, c: Check, clen: i64, head: i64): u8[] {
   let o = r.o;
   if (o.form == 1) {
     return gz.zlib_trailer(c.adler);
   }
   let crc = c.crc;
   if (o.form == 2) {
-    return gz.zip_trailer(zip_name(o, name), mtime, gz.time2dos(mtime, r.now), o.comment, crc, c.ulen, clen, head);
+    return gz.zip_trailer(zip_name(o, name), mtime, dos, o.comment, crc, c.ulen, clen, head);
   }
   return gz.gzip_trailer(crc, c.ulen);
 }
@@ -202,7 +209,7 @@ function single_to(s: layout.Settings, rd: Reader, w: Writer, path: string, outf
   let st = layout.single_start(s);
   let cur = readn(rd, s.block, path)?;
   loop {
-    let next = readn(rd, s.block, path)?;
+    let next = if (cur.len() == s.block) { readn(rd, s.block, path)? } else { [] };
     let more = next.len() > 0;
     let (after, bytes) = layout.single_block(s, st, cur, 0, cur.len(), more);
     st = after;
@@ -222,7 +229,7 @@ function single_to(s: layout.Settings, rd: Reader, w: Writer, path: string, outf
 struct Feed {
   next: u8[],
   dict: u8[],
-  ended: boolean,
+  eof: boolean,
   failed: Option[gz.Fail],
 }
 
@@ -249,12 +256,14 @@ function take(own f: Feed, rd: Reader, size: i32, setdict: boolean, path: string
   let cur = f.next;
   let next: u8[] = [];
   let failed = f.failed;
-  match (readn(rd, size, path)) {
-    Ok(bytes) => {
-      next = bytes;
-    },
-    Err(e) => {
-      failed = Some(e);
+  if (!f.eof) {
+    match (readn(rd, size, path)) {
+      Ok(bytes) => {
+        next = bytes;
+      },
+      Err(e) => {
+        failed = Some(e);
+      }
     }
   }
   let more = next.len() > 0;
@@ -268,7 +277,7 @@ function take(own f: Feed, rd: Reader, size: i32, setdict: boolean, path: string
       dict = array.slice(f.dict, start, f.dict.len()).concat(cur);
     }
   }
-  let feed = Feed { next: next, dict: dict, ended: !more || failed.is_some(), failed: failed };
+  let feed = Feed { next: next, dict: dict, eof: next.len() < size, failed: failed };
   return Taken { feed: feed, dict: f.dict, cur: cur, more: more };
 }
 
@@ -336,21 +345,32 @@ function remove_finished[T](own xs: T[], at: i32): T[] {
 function parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer, path: string, outf: string, c0: Check, total: i64): Result[Written, gz.Fail] {
   let size = layout.job_size(s.block);
   let first = readn(rd, size, path)?;
-  let read = first.len() as i64;
   let none: Option[gz.Fail] = None;
-  let feed = Feed { next: first, dict: [], ended: false, failed: none };
+  let initial = take(Feed { next: first, dict: [], eof: first.len() < size, failed: none }, rd, size, s.setdict, path);
+  let feed = initial.feed;
+  if let Some(e) = feed.failed {
+    return Err(e);
+  }
+  if (!initial.more) {
+    let bytes = layout.blocks(s, first, 0, first.len(), false);
+    put(w, bytes, outf)?;
+    return Ok(Written { check: check_of(c0, first), clen: bytes.len() as i64 });
+  }
+  let read = first.len() as i64 + feed.next.len() as i64;
   let check = c0;
   let clen = 0i64;
   let failed: Option[gz.Fail] = None;
   let zlib = c0.zlib;
   let pool = worker.pool(procs, (job: u8[]): u8[] => run_job(s, zlib, job));
+  let (running, _) = worker.submit(pool, job_bytes(initial));
+  pool = running;
   // The outputs that wait for their turn, by the ticket of their job.
   let done_numbers: i32[] = [];
   let done: JobOut[] = [];
-  let started = 0;
+  let started = 1;
   let written = 0;
   loop {
-    while (!feed.ended && failed.is_none() && pool.idle() > 0 && started - written < 2 * procs) {
+    while (feed.next.len() > 0 && failed.is_none() && pool.idle() > 0 && started - written < 2 * procs) {
       if (started >= procs) {
         size = layout.grown(size);
       }
@@ -552,16 +572,25 @@ function run_rsync_group(s: layout.Settings, packet: u8[]): u8[] {
 function rsync_parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer, path: string, outf: string, c0: Check): Result[Written, gz.Fail] {
   let inp = rsync_input(c0);
   let (g0, l0) = layout.rsync_start(s, layout.lazy_reader((n: i32): u8[] => rsync_read(rd, n, path, inp)));
-  let g = g0;
-  let l = l0;
   let size = layout.job_size(s.block);
+  let (g, l, first) = rsync_group(s, g0, l0, size);
+  if let Some(e) = inp.err.get() {
+    return Err(e);
+  }
+  if (first.last) {
+    let bytes = run_rsync_group(s, first.packet);
+    put(w, bytes, outf)?;
+    return Ok(Written { check: inp.check.get(), clen: bytes.len() as i64 });
+  }
   let ended = false;
   let clen = 0i64;
   let failed: Option[gz.Fail] = None;
   let pool = worker.pool(procs, (packet: u8[]): u8[] => run_rsync_group(s, packet));
+  let (running, _) = worker.submit(pool, first.packet);
+  pool = running;
   let done_numbers: i32[] = [];
   let done: u8[][] = [];
-  let started = 0;
+  let started = 1;
   let written = 0;
   loop {
     while (!ended && failed.is_none() && inp.err.get().is_none() && pool.idle() > 0 && started - written < 2 * procs) {
@@ -623,23 +652,29 @@ function header_name(o: gz.Options, src: Source): Option[string] {
 // It keeps the branches of single_compress() and parallel_compress() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 function compress_to(r0: Run, src: Source, rd: Reader, w: Writer, outf: string): Result[Run, gz.Fail] {
+  if (r0.o.verbosity > 1) {
+    let _ = stderr().write(src.path + " to " + outf + " ");
+  }
   let o = r0.o;
   let name = header_name(o, src);
-  let (r, head) = header(r0, name, src.mtime);
+  let dos = if (o.form == 2) { gz.time2dos(src.mtime, r0.clock.now) } else { 0i64 };
+  let (r, head) = header(r0, name, src.mtime, dos);
   put(w, head, outf)?;
   let s = settings(o);
   let n = procs(o);
   let c = new_check(o.form == 1);
+  let total = input_size(src);
+  let workers = layout.file_workers(total, s.block, n);
   let done = if (s.rsync && n > 1) {
-    rsync_parallel_to(s, n, rd, w, src.path, outf, c)?
+    rsync_parallel_to(s, workers, rd, w, src.path, outf, c)?
   } else if (s.rsync) {
     rsync_single_to(s, rd, w, src.path, outf, c)?
   } else if (n > 1) {
-    parallel_to(s, n, rd, w, src.path, outf, c, input_size(src))?
+    parallel_to(s, workers, rd, w, src.path, outf, c, total)?
   } else {
     single_to(s, rd, w, src.path, outf, c)?
   };
-  put(w, trailer(r, name, src.mtime, done.check, done.clen, head.len() as i64), outf)?;
+  put(w, trailer(r, name, src.mtime, dos, done.check, done.clen, head.len() as i64), outf)?;
   return Ok(r);
 }
 
@@ -709,26 +744,64 @@ function input_size(src: Source): i64 {
   return -1i64;
 }
 
-function write_stdout(bytes: u8[]): Result[void, gz.Fail] {
-  match (stdout().write_bytes(bytes)) {
-    Ok(_) => {
-      return Ok(());
-    },
-    Err(e) => {
-      return Err(fatal("write", "<stdout>", e));
+// Listing rows are stdio output. A failed write leaves the input status alone.
+struct ListingOutput { h: usize, cap: i32 }
+
+function listing_writer(): ListingOutput {
+  let w = stdout();
+  let cap = if (target_os() == "darwin") { 1024 } else { 8192 };
+  if (w.isatty()) {
+    cap = 0;
+  } else if let Ok(st) = w.stat() {
+    if (st.blksize > 0 && st.blksize < cap as i64) {
+      cap = st.blksize as i32;
+    }
+  }
+  return ListingOutput { h: buf_new(cap), cap: cap };
+}
+
+function write_listing(r: Run, bytes: u8[]): void {
+  if let Some(w) = r.listing_out {
+    if (w.cap == 0) {
+      let _ = stdout().write_bytes(bytes);
+      return;
+    }
+    let pos = 0;
+    while (pos < bytes.len()) {
+      if (buf_len(w.h) == w.cap) {
+        let _ = stdout().write_bytes(buf_take_bytes(w.h));
+      }
+      let end = pos + (w.cap - buf_len(w.h)).min(bytes.len() - pos);
+      buf_push_bytes_range(w.h, bytes, pos, end);
+      pos = end;
     }
   }
 }
 
-function print_listing(r: Run): Result[Run, gz.Fail] {
-  if (r.listing.text.len() > 0) {
-    write_stdout(r.listing.text)?;
-  }
-  return Ok(Run { ...r, listing: gz.Listing { ...r.listing, text: [] } });
+function print_listing(r: Run): Run {
+  write_listing(r, r.listing.text);
+  return Run { ...r, listing: gz.Listing { ...r.listing, text: [] } };
 }
 
-// list_info(): one line for the input from its header and trailer. It reads
-// the input to its end, to know its length and its last bytes.
+// pigz seeks for zlib and LZW. For gzip it seeks only when the 32 KiB
+// input block containing the last header byte was full. A seek counts from
+// the start of the file, including any prefix before redirected stdin.
+function listing_tail(src: Source, own f: gz.Feed, h: gz.Header): Result[(i64, u8[]), gz.Fail] {
+  let header_end = f.start + h.next as i64;
+  let block_end = (header_end + 32767i64) / 32768i64 * 32768i64;
+  let n = if (h.form == 1) { 4 } else if (h.method == 257) { 0 } else { 8 };
+  if (n != 8 || f.start + f.buf.len() as i64 >= block_end) {
+    if let Some(rd) = src.reader {
+      if let Ok(at) = rd.seek(-(n as i64), 2) {
+        let tail = readn(rd, n, src.path)?;
+        return Ok((at + tail.len() as i64, tail));
+      }
+    }
+  }
+  return gz.tail_of(f, 8);
+}
+
+// list_info(): one line for the input from its header and trailer.
 // It keeps the branches of list_info() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 function list_info(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Run, gz.Fail] {
@@ -738,28 +811,28 @@ function list_info(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Ru
   let o = r.o;
   if (h.form > 1) {
     let comment = if (o.verbosity >= 2) { gz.zip_entries(gz.Feed { ...f, at: h.next }, 0u32, true)?.1 } else { None };
-    r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, h.form, h.method, h.zip_crc as u32, h.zip_clen, h.zip_ulen, false, comment) };
-    return print_listing(r);
+    r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.clock, h.form, h.method, h.zip_crc as u32, h.zip_clen, h.zip_ulen, false, comment) };
+    return Ok(print_listing(r));
   }
   let header_end = f.start + h.next as i64;
-  let (size, tail) = gz.tail_of(f, 8)?;
+  let (size, tail) = listing_tail(src, f, h)?;
   if (h.form == 1) {
     let check = if (tail.len() >= 4) { gz.be32(tail, tail.len() - 4) } else { 0u32 };
-    r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, 1, h.method, check, size - 6i64, 0i64, false, None) };
-    return print_listing(r);
+    r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.clock, 1, h.method, check, size - 6i64, 0i64, false, None) };
+    return Ok(print_listing(r));
   }
   if (h.method == 257) {
-    r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, h.form, 257, 0u32, size - 3i64, 0i64, false, None) };
-    return print_listing(r);
+    r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.clock, h.form, 257, 0u32, size - 3i64, 0i64, false, None) };
+    return Ok(print_listing(r));
   }
   let rest = size - header_end;
-  if (rest < 8i64 || rest - 8i64 < 2i64) {
+  if (tail.len() < 8 || rest < 10i64) {
     return Ok(complain(r, "skipping: " + src.path + " not a valid gzip file"));
   }
   let check = gz.le32_of(tail, 0);
   let len = gz.le32_of(tail, 4) as i64;
-  r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, h.form, h.method, check, rest - 8i64, len, false, h.comment) };
-  return print_listing(r);
+  r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.clock, h.form, h.method, check, rest - 8i64, len, false, h.comment) };
+  return Ok(print_listing(r));
 }
 
 function list_refusal(method: i32, path: string): string {
@@ -774,35 +847,37 @@ function list_refusal(method: i32, path: string): string {
 
 // The listing lines of a test with -l: one for each member, and a total
 // for more than one.
-function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: i32): Result[Run, gz.Fail] {
-  if (!r.o.list) {
-    return Ok(r);
+function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: i32): Run {
+  if (!r.o.list || r.o.verbosity == 0) {
+    return r;
   }
   let first = r.listing.first;
-  let text = r.listing.text;
+  let rows = buf_new(256);
+  buf_push_bytes_range(rows, r.listing.text, 0, r.listing.text.len());
   let clen = 0i64;
   let ulen = 0i64;
   let total = 0u32;
+  let show_total = d.members.len() > 1 && d.error.len() == 0;
+  let show_check = show_total && r.o.verbosity > 1;
   for i in 0..d.members.len() {
     let m = d.members[i];
     let comment = if (m.form > 1) { d.comment } else { h.comment };
-    let line = gz.show_info(gz.Listing { first: first, text: [] }, r.o, src.path, h.name, h.stamp, r.now, m.form, method, m.check, m.clen, m.ulen, i > 0, comment);
-    first = line.first;
-    for byte in line.text {
-      text = text.append(byte);
-    }
-    if (text.len() >= 65536) {
-      write_stdout(text)?;
-      text = [];
+    gz.append_info(rows, first, r.o, src.path, h.name, h.stamp, r.clock, m.form, method, m.check, m.clen, m.ulen, i > 0, comment);
+    first = false;
+    if (buf_len(rows) >= 65536) {
+      write_listing(r, buf_take_bytes(rows));
     }
     clen += m.clen;
     ulen += m.ulen;
-    total = gz.crc_combine(total, m.check, m.ulen, m.form == 1);
+    if (show_check) {
+      total = gz.crc_combine(total, m.check, m.ulen, m.form == 1);
+    }
   }
-  let l = gz.Listing { first: first, text: text };
-  if (d.members.len() > 1 && d.error.len() == 0 && r.o.verbosity > 0) {
-    l = gz.show_total(l, r.o, total, clen, ulen);
+  if (show_total) {
+    gz.append_total(rows, r.o, total, clen, ulen);
   }
+  let l = gz.Listing { first: first, text: buf_take_bytes(rows) };
+  buf_free(rows);
   return print_listing(Run { ...r, listing: l });
 }
 
@@ -863,10 +938,10 @@ function wrong_kind(o: gz.Options, inf: string, kind: u32): string {
 
 // It keeps the branches of process() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function open_source(r: Run, path: string): Result[Opened, gz.Fail] {
-  if (path == "") {
+function open_source(r: Run, operand: Option[string]): Result[Opened, gz.Fail] {
+  let Some(path) = operand else {
     return open_stdin(r);
-  }
+  };
   let o = r.o;
   let (inf, looked) = looked_up(o, path);
   let Ok(st) = looked else {
@@ -909,9 +984,9 @@ function is_missing(looked: Result[FileStat, IoError]): boolean {
   }
 }
 
-// process(): one file, or the standard input for "".
-function process(r0: Run, path: string): Result[Run, gz.Fail] {
-  let opened = open_source(r0, path)?;
+// process(): one file, or the standard input for None.
+function process(r0: Run, operand: Option[string]): Result[Run, gz.Fail] {
+  let opened = open_source(r0, operand)?;
   match (opened) {
     Skip(next) => {
       return Ok(next);
@@ -954,14 +1029,14 @@ function convert(r: Run, own src: Source): Result[Run, gz.Fail] {
   if (r.o.decode == 0 && !r.o.list) {
     return output(r, src);
   }
-  let Source { path, reader, st, mtime } = src;
-  let plain = Source { path: path, reader: None, st: st, mtime: mtime };
-  let done = match (gz.read_header(feed_of(path, reader), true, 0, r.now)) {
-    Ok((f, h)) => decode_convert(r, plain, f, h),
+  // Listings display header metadata. File output can restore its name or time.
+  let restore = r.o.decode == 1 && !r.o.pipeout && src.st.is_some() && (r.o.headis & 3) != 0;
+  let done = match (gz.read_header(feed_of(src.path, src.reader), r.o.list || restore, 0, r.clock.now)) {
+    Ok((f, h)) => decode_convert(r, src, f, h),
     Err(e) => Err(e),
   };
-  if let Some(rd) = reader {
-    if (st.is_some()) {
+  if let Some(rd) = src.reader {
+    if (src.st.is_some()) {
       let _ = rd.close();
     }
   }
@@ -988,7 +1063,7 @@ function decode_convert(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Resu
 // A test, with the listing of -l.
 function tested(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Run, gz.Fail] {
   let d = decoded(r0, f, h, src.path, (b: u8[]): Result[void, gz.Fail] => Ok(()))?;
-  let r = list_members(r0, src, h, d, h.method)?;
+  let r = list_members(r0, src, h, d, h.method);
   if (d.error.len() > 0) {
     return Ok(complain(r, "skipping: " + d.error));
   }
@@ -1001,7 +1076,7 @@ function tested(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Run,
 // The decompression of the input, with the output to `out` as it decodes.
 function decoded(r: Run, own f: gz.Feed, h: gz.Header, path: string, out: (u8[]) => Result[void, gz.Fail]): Result[gz.Decoded, gz.Fail] {
   if (h.method == 8) {
-    return gz.inflate_stream(f, h, path, r.o, r.now, r.o.list, out);
+    return gz.inflate_stream(f, h, path, r.o, r.clock.now, r.o.list && r.o.verbosity > 0, out);
   }
   if (h.method == 257) {
     return gz.unlzw(gz.Feed { ...f, at: h.next }, path, out);
@@ -1038,7 +1113,7 @@ function destination(r: Run, src: Source, h: gz.Header): Result[Dest, gz.Fail] {
 // It keeps the branches of process() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 function output(r0: Run, own input: Source): Result[Run, gz.Fail] {
-  let h = gz.get_header([], 0, false, 0, r0.now);
+  let h = gz.get_header([], 0, false, 0, r0.clock.now);
   let Source { path, reader, st, mtime } = input;
   let src = Source { path: path, reader: None, st: st, mtime: mtime };
   let dest = destination(r0, src, h)?;
@@ -1050,9 +1125,6 @@ function output(r0: Run, own input: Source): Result[Run, gz.Fail] {
     ToStdout => "<stdout>",
   };
   let verbose = r0.o.verbosity > 1;
-  if (verbose) {
-    let _ = stderr().write(src.path + " to " + outf + " ");
-  }
   let to_stdout = src.st.is_none() || r0.o.pipeout;
   let r = r0;
   if let Some(rd) = reader {
@@ -1088,9 +1160,6 @@ function decode_output(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Resu
     ToStdout => "<stdout>",
   };
   let verbose = r0.o.verbosity > 1;
-  if (verbose) {
-    let _ = stderr().write(src.path + " to " + outf + " ");
-  }
   let to_stdout = src.st.is_none() || r0.o.pipeout;
   let w = stdout();
   if (!to_stdout) {
@@ -1102,6 +1171,9 @@ function decode_output(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Resu
         return Err(fatal("write", outf, e));
       }
     }
+  }
+  if (verbose) {
+    let _ = stderr().write(src.path + " to " + outf + " ");
   }
   let done = decoded(r0, f, h, src.path, sink(w, outf));
   let failed = match (done) {
@@ -1150,11 +1222,22 @@ function overwrite(r: Run, outf: string): boolean {
     return false;
   }
   let _ = stderr().write(outf + " exists -- overwrite (y/n)? ");
-  let Ok(Some(line)) = io.read_line(stdin()) else {
-    return false;
-  };
-  let answer = line.trim_start();
-  return answer.starts_with("y") || answer.starts_with("Y");
+  let reader = stdin();
+  let first = true;
+  let accept = false;
+  while (true) {
+    let Ok(bytes) = reader.read_chunk_bytes(1) else {
+      break;
+    };
+    if (bytes.len() == 0 || bytes[0] == b'\n' || bytes[0] == b'\r') {
+      break;
+    }
+    if (first && bytes[0] != b' ' && bytes[0] != b'\t') {
+      accept = bytes[0] == b'y' || bytes[0] == b'Y';
+      first = false;
+    }
+  }
+  return accept;
 }
 
 // The end of process() for an output file: copymeta(), then the removal of
@@ -1203,7 +1286,7 @@ function recurse(r0: Run, dir: string): Result[Run, gz.Fail] {
   let base = if (dir.len() > 0 && !dir.ends_with("/")) { dir + "/" } else { dir };
   for bytes in names {
     let name = unsafe { string_from_bytes_unchecked(bytes) };
-    r = process(r, base + name)?;
+    r = process(r, Some(base + name))?;
   }
   return Ok(r);
 }
@@ -1212,7 +1295,7 @@ function run_all(r0: Run): Result[Run, gz.Fail] {
   let r = r0;
   let o = r.o;
   if (o.files.len() == 0) {
-    return process(r, "");
+    return process(r, None);
   }
   let done = 0;
   for path in o.files {
@@ -1247,6 +1330,13 @@ function stopped(p: gz.Parsed, prog: string): i32 {
     gz.Abort(why, verbosity) => {
       if (verbosity > 0) {
         eprint(prog + ": abort: " + why);
+      }
+      return 22;
+    },
+    gz.InvalidShort(c, verbosity) => {
+      if (verbosity > 0) {
+        let message = (prog + ": abort: invalid option: -").bytes().append(c).append(10u8);
+        let _ = stderr().write_bytes(message);
       }
       return 22;
     },
@@ -1292,16 +1382,22 @@ function main(): i32 {
     return stopped(parsed, prog);
   };
   o = all;
-  let r = Run { o: o, prog: prog, ret: 0, listing: gz.Listing { first: true, text: [] }, now: clock.unix_millis() / 1000i64 };
-  match (run_all(r)) {
-    Ok(done) => {
-      return done.ret;
-    },
+  let listing_out: Option[ListingOutput] = if (o.list) { Some(listing_writer()) } else { None };
+  let r = Run { o: o, prog: prog, ret: 0, listing_out: listing_out, listing: gz.Listing { first: true, text: [] }, clock: gz.listing_time(clock.unix_millis() / 1000i64) };
+  let status = match (run_all(r)) {
+    Ok(done) => done.ret,
     Err(f) => {
       if (f.code != 32 && o.verbosity > 0) {
         eprint(prog + ": abort: " + f.why);
       }
-      return f.code;
+      f.code
+    },
+  };
+  if let Some(w) = listing_out {
+    if (buf_len(w.h) > 0) {
+      let _ = stdout().write_bytes(buf_take_bytes(w.h));
     }
+    buf_free(w.h);
   }
+  return status;
 }

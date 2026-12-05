@@ -196,7 +196,7 @@ struct RParse { node: RNode, pos: i32, g: i32, f: i32 }
 
 // The first error of a parse, the names of the groups in order, and the
 // pattern. With `reps`, a repetition is an `RRep` with its bounds.
-struct RCtx { errors: Cell[Option[CompileError]], names: Cell[string[]], p: string, reps: boolean }
+struct RCtx { errors: Cell[Option[CompileError]], names: Cell[string[]], p: string, reps: boolean, class_domain: i32[] }
 
 // The flags of a pattern: `(?i)`, `(?m)`, `(?s)`, `(?x)`, `(?u)`, `(?R)` and
 // `(?U)`. `(?u)` is on at the start.
@@ -247,15 +247,15 @@ function __rx_atom(cx: RCtx, depth: i32, i: i32, g: i32, f: i32): RParse {
     return __rx_bracket(cx, i, g, f);
   }
   if (c == 46 || c == 94 || c == 36) {  // '.', '^', '$'
-    return RParse { node: __rx_meta(c, f), pos: i + 1, g: g, f: f };
+    return RParse { node: __rx_meta(cx, c, f), pos: i + 1, g: g, f: f };
   }
   return __rx_literal(cx.p, i, g, f);
 }
 
 // `.`, `^` or `$` under the flags `f`.
-function __rx_meta(c: i32, f: i32): RNode {
+function __rx_meta(cx: RCtx, c: i32, f: i32): RNode {
   if (c == 46) {
-    return __rx_dot(f);
+    return __rx_dot(cx, f);
   }
   let end = if (c == 36) { 1 } else { 0 };
   if ((f & RX_M) == 0) {
@@ -269,15 +269,15 @@ function __rx_meta(c: i32, f: i32): RNode {
 
 // `.`: each character but `\n`, or with `(?R)` but `\r` and `\n`. `(?s)`
 // adds them, and `(?-u)` makes each character a byte.
-function __rx_dot(f: i32): RNode {
+function __rx_dot(cx: RCtx, f: i32): RNode {
   let top = if ((f & RX_U) != 0) { RX_MAX_CP } else { 255 };
   if ((f & RX_S) != 0) {
-    return __rx_set([0, top], f);
+    return __rx_class_set(cx, [0, top], f);
   }
   if ((f & RX_R) != 0) {
-    return __rx_set([0, 9, 11, 12, 14, top], f);
+    return __rx_class_set(cx, [0, 9, 11, 12, 14, top], f);
   }
-  return __rx_set([0, 9, 11, top], f);
+  return __rx_class_set(cx, [0, 9, 11, top], f);
 }
 
 // The literal character at `i`. A byte that does not start a valid UTF-8
@@ -520,6 +520,13 @@ function __rx_alt(cx: RCtx, depth: i32, i: i32, g: i32, f: i32): RParse {
   if (branches.len() == 1) {
     return first;
   }
+  if (!cx.reps) {
+    let ranges = __rx_char_union(branches);
+    if (ranges.len() > 0) {
+      // Each branch consumes one scalar. Its precedence cannot affect the match.
+      return RParse { ...r, node: __rx_class_set(cx, ranges, RX_U) };
+    }
+  }
   return RParse { ...r, node: RAlt(branches) };
 }
 
@@ -551,6 +558,14 @@ The reverse program reads a character from its last byte. It has a node for each
 
 ```fern
 <<character sets>>=
+// Restrict the final class after bracket operations and case folding.
+function __rx_class_set(cx: RCtx, rs: i32[], f: i32): RNode {
+  if (cx.class_domain.len() == 0) {
+    return __rx_set(rs, f);
+  }
+  return __rx_set(__rx_intersect(rs, cx.class_domain), f);
+}
+
 // The node of the set `rs`. A set of ASCII bytes, or of bytes under `(?-u)`,
 // is a mask. Another set is an automaton over the UTF-8 forms of its
 // characters.
@@ -1253,10 +1268,25 @@ function __rx_cprog(root: RNode, rev: boolean): RInst[] {
   return prog.append(IMatch);
 }
 
+@derive(cmp.Eq)
+enum RWordSide { WordChar, NonwordChar, InvalidChar }
+
 // Whether the assertion of kind `k` holds at `ti` of `t`.
 function __rx_assert_ok(prog: Regex, k: i32, t: string, ti: i32): boolean {
   if (k >= RX_A_UWORD && k < RX_A_LINE) {
-    return __rx_word_assert(k - 6, __rx_uword_before(prog.uword, t, ti), __rx_uword_after(prog.uword, t, ti));
+    // Half boundaries inspect only the character on their own side.
+    if (k == RX_A_UWORD + 4) {
+      return __rx_uword_before(prog.uword, t, ti) == NonwordChar;
+    }
+    if (k == RX_A_UWORD + 5) {
+      return __rx_uword_after(prog.uword, t, ti) == NonwordChar;
+    }
+    let before = __rx_uword_before(prog.uword, t, ti);
+    let after = __rx_uword_after(prog.uword, t, ti);
+    if (k == RX_A_UWORD + 1 && (before == InvalidChar || after == InvalidChar)) {
+      return false;
+    }
+    return __rx_word_assert(k - 6, before == WordChar, after == WordChar);
   }
   return __rx_ctx_ok(k, __rx_ctx_at(t, ti));
 }
@@ -1286,37 +1316,40 @@ function __rx_byte_ctx(b: i32): i32 {
   return 0;
 }
 
-// Whether the character after `ti` is a word character of Unicode. A byte
-// that does not start a valid character is not.
-function __rx_uword_after(word: i32[], t: string, ti: i32): boolean {
+// Classify the character after the offset. The edge counts as a nonword.
+function __rx_uword_after(word: i32[], t: string, ti: i32): RWordSide {
   if (ti >= t.len()) {
-    return false;
+    return NonwordChar;
   }
   if (t[ti] < 128) {
-    return __rx_is_word(t[ti] as i32);
+    return if (__rx_is_word(t[ti] as i32)) { WordChar } else { NonwordChar };
   }
   let Some(dec) = utf8.decode_at(t, ti) else {
-    return false;
+    return InvalidChar;
   };
-  return __rx_in(word, dec.0);
+  return if (__rx_in(word, dec.0)) { WordChar } else { NonwordChar };
 }
 
-// Whether the character before `ti` is a word character of Unicode.
-function __rx_uword_before(word: i32[], t: string, ti: i32): boolean {
+// Reverse word lookup follows regex-automata on byte input. It decodes the
+// leading scalar in the bounded backward scan, even before stray continuation bytes.
+function __rx_uword_before(word: i32[], t: string, ti: i32): RWordSide {
   if (ti == 0) {
-    return false;
+    return NonwordChar;
   }
   if (t[ti - 1] < 128) {
-    return __rx_is_word(t[ti - 1] as i32);
+    return if (__rx_is_word(t[ti - 1] as i32)) { WordChar } else { NonwordChar };
   }
   let st = ti - 1;
   while (st > 0 && st > ti - 4 && t[st] >= 128 && t[st] < 192) {
     st -= 1;
   }
   let Some(dec) = utf8.decode_at(t, st) else {
-    return false;
+    return InvalidChar;
   };
-  return st + dec.1 == ti && __rx_in(word, dec.0);
+  if (st + dec.1 > ti) {
+    return InvalidChar;
+  }
+  return if (__rx_in(word, dec.0)) { WordChar } else { NonwordChar };
 }
 
 // Whether the ranges `rs` hold `cp`.
@@ -2848,7 +2881,7 @@ function __rx_escape(cx: RCtx, i: i32, g: i32, f: i32): RParse {
     return RParse { node: RSeq([]), pos: p.len(), g: g, f: f };
   }
   if (item.cp < 0) {
-    return RParse { node: __rx_set(item.rs, f), pos: item.pos, g: g, f: f };
+    return RParse { node: __rx_class_set(cx, item.rs, f), pos: item.pos, g: g, f: f };
   }
   return RParse { node: __rx_cp_node(item.cp, f), pos: item.pos, g: g, f: f };
 }
@@ -3053,7 +3086,7 @@ function __rx_bracket(cx: RCtx, i: i32, g: i32, f: i32): RParse {
   if (item.pos < 0) {
     return RParse { node: RSeq([]), pos: cx.p.len(), g: g, f: f };
   }
-  return RParse { node: __rx_set(item.rs, f), pos: item.pos, g: g, f: f };
+  return RParse { node: __rx_class_set(cx, item.rs, f), pos: item.pos, g: g, f: f };
 }
 
 // The class from the `[` at `i` to its `]`: lists of items, with `&&`, `--`
@@ -3674,8 +3707,19 @@ pub function (prog: Regex) captures_all(text: string): Captures[] {
 }
 
 pub function compile(pattern: string): Result[Regex, CompileError] {
+  return compile_excluding_class_bytes(pattern, []);
+}
+
+// Remove the given byte values from character classes, including dot and
+// shorthand classes. In Unicode mode each value denotes its code point.
+pub function compile_excluding_class_bytes(pattern: string, excluded: u8[]): Result[Regex, CompileError] {
+  let ranges: i32[] = [];
+  for b in excluded {
+    ranges = ranges.append(b as i32).append(b as i32);
+  }
+  let domain = if (ranges.len() == 0) { ranges } else { __rx_negate(__rx_norm(ranges), RX_U) };
   let none: string[] = [];
-  let cx = RCtx { errors: cell_new(None), names: cell_new(none), p: pattern, reps: false };
+  let cx = RCtx { errors: cell_new(None), names: cell_new(none), p: pattern, reps: false, class_domain: domain };
   let r = __rx_alt(cx, 0, 0, 1, RX_U);
   if let Some(e) = cx.errors.get() {
     return Err(e);
@@ -4324,6 +4368,16 @@ pub function (prog: Regex) can_match_byte(b: u8): boolean {
   return false;
 }
 
+// Whether searching a fresh suffix can change a match at its first byte.
+pub function (prog: Regex) has_boundary_assertion(): boolean {
+  for pc in 0..prog.code.len() / 3 {
+    if (prog.code[3 * pc] == RX_ASSERT) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // A text-boundary assertion depends on the beginning or end of the haystack.
 pub function (prog: Regex) has_text_anchor(): boolean {
   for pc in 0..prog.code.len() / 3 {
@@ -4334,12 +4388,93 @@ pub function (prog: Regex) has_text_anchor(): boolean {
   return false;
 }
 
+// Whether a match can be empty, tests a CRLF boundary, and cannot consume LF.
+pub function (prog: Regex) has_nullable_crlf_anchor(): boolean {
+  return prog.empty && __rx_line_crlf(prog, false);
+}
+
+// A literal optionally ending in a byte class can be found directly in the input. Unicode
+// word assertions may instead require checking the body of a candidate line.
+pub function (prog: Regex) has_literal_crlf_anchor(): boolean {
+  return !prog.empty && __rx_line_crlf(prog, true);
+}
+
+function __rx_line_crlf(prog: Regex, literal_only: boolean): boolean {
+  let crlf = false;
+  let bytes = 0;
+  let class_mask = -1;
+  for pc in 0..prog.code.len() / 3 {
+    let op = prog.code[3 * pc];
+    if (op == RX_ASSERT) {
+      crlf = crlf || prog.code[3 * pc + 1] >= RX_A_CRLF;
+    } else if (op != RX_SAVE && op != RX_MATCH) {
+      if (__rx_has_byte(prog.code, prog.masks, pc, 10)) {
+        return false;
+      }
+      if (literal_only) {
+        if (class_mask >= 0) {
+          return false;
+        }
+        bytes += 1;
+        if (op == RX_CLASS) {
+          class_mask = prog.code[3 * pc + 1];
+        } else if (op != RX_CHAR || prog.code[3 * pc + 1] != prog.code[3 * pc + 2]) {
+          return false;
+        }
+      }
+    }
+  }
+  if (!crlf || !literal_only) {
+    return crlf;
+  }
+  if (class_mask < 0) {
+    return prog.uword.len() == 0;
+  }
+  if (bytes == 1) {
+    return prog.uword.len() == 0 || !__rx_class_prefilter(prog.masks, class_mask);
+  }
+  // A multi-byte literal prefix accelerates direct searches. A single-byte
+  // prefix can instead lead to verification on a stripped candidate line.
+  return prog.uword.len() == 0 && prog.prefix.len() >= 2;
+}
+
+// grep-regex uses up to three single-byte literals to locate candidate lines.
+// regex-syntax ranks space, e, t and bytes 192 through 255 too frequent for
+// this prefilter. With no usable prefilter the CRLF assertion sees the LF.
+function __rx_class_prefilter(masks: i32[], base: i32): boolean {
+  let members = 0;
+  for i in 0..8 {
+    members += masks[base + i].count_ones();
+  }
+  return members <= 3 && masks[base + 6] == 0 && masks[base + 7] == 0
+    && __rx_mask_bit(masks, base, 32) == 0 && __rx_mask_bit(masks, base, 101) == 0 && __rx_mask_bit(masks, base, 116) == 0;
+}
+
 // Whether the pattern has the ASCII byte `b` as a literal: a character, or a
 // class that holds only that character.
 pub function (prog: Regex) has_literal_byte(b: u8): boolean {
   for pc in 0..prog.code.len() / 3 {
     let at = 3 * pc;
     if (prog.code[at] == RX_CHAR && prog.code[at + 1] == b as i32 && prog.code[at + 2] == b as i32) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Whether removing one byte from a class leaves only the other byte.
+pub function (prog: Regex) has_byte_pair_class(a: u8, b: u8): boolean {
+  for pc in 0..prog.code.len() / 3 {
+    let at = 3 * pc;
+    let base = prog.code[at + 1];
+    if (prog.code[at] != RX_CLASS || a == b || __rx_mask_bit(prog.masks, base, a as i32) == 0 || __rx_mask_bit(prog.masks, base, b as i32) == 0) {
+      continue;
+    }
+    let count = 0;
+    for w in 0..8 {
+      count += prog.masks[base + w].count_ones();
+    }
+    if (count == 2) {
       return true;
     }
   }
@@ -5763,7 +5898,7 @@ function __gen_empty(): RGen {
 // A generator of the texts that `pattern` matches.
 pub function generator(pattern: string, max_repeat: i32): Result[Generator, CompileError] {
   let none: string[] = [];
-  let cx = RCtx { errors: cell_new(None), names: cell_new(none), p: pattern, reps: true };
+  let cx = RCtx { errors: cell_new(None), names: cell_new(none), p: pattern, reps: true, class_domain: [] };
   let r = __rx_alt(cx, 0, 0, 1, RX_U);
   if let Some(e) = cx.errors.get() {
     return Err(e);
@@ -5895,7 +6030,7 @@ function __gen_joined(parts: RGen[], g: RGen): RGen[] {
 // set, the alternation is the set of all of them.
 function __gen_alt(xs: RNode[], most: i32): Option[RGen] {
   let branches = __gen_branches(xs);
-  let set = __gen_char_union(branches);
+  let set = __rx_char_union(branches);
   if (set.len() > 0) {
     return Some(__gen(GSet(set)));
   }
@@ -5936,7 +6071,7 @@ function __gen_branches(xs: RNode[]): RNode[] {
 
 // The code points of the branches as ranges, when each branch is one
 // character or a set of characters, or [].
-function __gen_char_union(branches: RNode[]): i32[] {
+function __rx_char_union(branches: RNode[]): i32[] {
   let none: i32[] = [];
   let rs: i32[] = [];
   for b in branches {

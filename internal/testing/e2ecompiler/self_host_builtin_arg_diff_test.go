@@ -133,6 +133,17 @@ func selfHostParameterisedBuiltins(t *testing.T) []string {
 	}
 	harvest(body)
 	for _, m := range familyPredicateRE.FindAllStringSubmatch(body, -1) {
+		if m[1] == "typeinfo.is_lane_builtin" {
+			list := selfHostFileSection(t, "typeinfo.fern", `(?s)function lane_builtin_names\(\): string\[\] \{.*?\n\}`)
+			names := regexp.MustCompile(`"(__[a-z0-9_]+)"`).FindAllStringSubmatch(list, -1)
+			if len(names) == 0 {
+				t.Fatal("lane_builtin_names names no builtins")
+			}
+			for _, name := range names {
+				seen[name[1]] = true
+			}
+			continue
+		}
 		harvest(selfHostFileSection(t, "checker.fern",
 			`(?s)function `+m[1]+`\(name: string\): boolean \{.*?\n\}`))
 	}
@@ -146,7 +157,7 @@ func selfHostParameterisedBuiltins(t *testing.T) []string {
 
 var (
 	builtinNameRE     = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	familyPredicateRE = regexp.MustCompile(`(is_[a-z0-9_]+)\(name\)`)
+	familyPredicateRE = regexp.MustCompile(`((?:[a-z0-9_]+\.)?is_[a-z0-9_]+)\(name\)`)
 	sigRowNameRE      = regexp.MustCompile(`BuiltinSig \{ name: "([A-Za-z_][A-Za-z0-9_]*)"`)
 )
 

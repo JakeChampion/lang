@@ -45,8 +45,8 @@ function unchanged(value: [f32], old: [f32], first: i32): Result[void, string] {
   return Ok(());
 }
 
-pub function read(index: mp4.Index, input: memory.Source, want: mp4.Decoded, target: i64): Result[void, string] {
-  let state = match (cursor.create(index, 0, file.default_limits())) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
+pub function read(index: mp4.Index, track: i32, input: memory.Source, want: mp4.Decoded, target: i64): Result[void, string] {
+  let state = match (cursor.create(index, track, file.default_limits())) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
   state = match (state.seek(target)) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
   let output: f32[] = [];
   for i in 0..1024 * want.channels + 3 {
@@ -123,16 +123,24 @@ function cases(): test.TestOutcome {
     let Ok(bytes) = reference.unpack(v.bytes) else {
       return test.fail("fixture");
     };
-    let Ok(want) = mp4.decode(bytes, mp4.default_limits()) else {
-      return test.fail("whole " + v.name);
+    let Ok(reference_index) = mp4.inspect(bytes, mp4.default_limits()) else {
+      return test.fail("whole index " + v.name);
     };
     for short in [0, 7] {
       let input = memory.memory([memory.Segment { at: 0i64, bytes: bytes }], [], short);
       let Ok(index) = file.inspect_with(bytes.len() as i64, input.seek, input.read, file.default_limits()) else {
         return test.fail("index " + v.name);
       };
-      if let Err(message) = read(index, input, want, 0i64) {
-        return test.fail(v.name + ": " + message);
+      if (reference_index.tracks.len() != index.tracks.len() || index.tracks.len() == 0) {
+        return test.fail("track count " + v.name);
+      }
+      for track in 0..index.tracks.len() {
+        let Ok(want) = mp4.decode_track(bytes, reference_index, track, mp4.default_limits()) else {
+          return test.fail("whole track " + v.name);
+        };
+        if let Err(message) = read(index, track, input, want, 0i64) {
+          return test.fail(v.name + ": " + message);
+        }
       }
     }
   }
@@ -153,7 +161,7 @@ function seeks(): test.TestOutcome {
     };
     for at in [0i64, 1i64, 1023i64, 1024i64, want.frames - 1i64, want.frames] {
       if (at <= want.frames) {
-        if let Err(message) = read(index, input, want, at) {
+        if let Err(message) = read(index, 0, input, want, at) {
           return test.fail(name + ": " + message);
         }
       }

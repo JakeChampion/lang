@@ -36,7 +36,7 @@ struct Cost { scratch: i64, samples: i64, setup_samples: i64, min_cache: i64, pr
 
 struct ProviderSession { node: i32, provider: RowProvider, last: Cell[i32] }
 
-struct NearestChain { root: i32, depth: i32, width_sum: i64 }
+struct NearestChain { root: i32, depth: i32, width_sum: i64, vertical_only: boolean }
 
 pub struct RowStats { rows: i32, hits: i32, misses: i32, peak_cache_bytes: i32, peak_cache_entries: i32 }
 
@@ -301,15 +301,18 @@ function nearest_chain(graph: Graph, at: i32): NearestChain {
   let cursor = at;
   let depth = 0;
   let width_sum = 0i64;
+  let vertical_only = true;
   loop {
     match (graph.nodes[cursor].operation) {
       NearestSource(parent) => {
-        width_sum += graph.nodes[cursor].width as i64;
+        let width = graph.nodes[cursor].width;
+        vertical_only = vertical_only && width == graph.nodes[parent].width;
+        width_sum += width as i64;
         depth += 1;
         cursor = parent;
       },
       _ => {
-        return NearestChain { root: cursor, depth: depth, width_sum: width_sum };
+        return NearestChain { root: cursor, depth: depth, width_sum: width_sum, vertical_only: vertical_only };
       }
     }
   }
@@ -334,9 +337,23 @@ function nearest_coordinate(graph: Graph, at: i32, root: i32, index: i32, vertic
   return Ok(mapped);
 }
 
+// The source row is already packed in the output format. Preserve the
+// cancellation points of fill_row when sharing its bytes.
+function share_nearest_row(row: pixels.Image, cancelled: () => boolean): Result[pixels.Image, PipelineError] {
+  for _ in 0..1 + (row.layout.width - 1) / 64 {
+    if (cancelled()) {
+      return Err(Cancelled);
+    }
+  }
+  return Ok(row);
+}
+
 function render_nearest_chain(graph: Graph, at: i32, chain: NearestChain, y: i32, limits: Limits, providers: ProviderSession[], cache: Option[Cell[RowCache]], cancelled: () => boolean): Result[pixels.Image, PipelineError] {
   let source_y = nearest_coordinate(graph, at, chain.root, y, true, cancelled)?;
   let row = render_node(graph, chain.root, source_y, limits, providers, cache, cancelled)?;
+  if (chain.vertical_only) {
+    return share_nearest_row(row, cancelled);
+  }
   let sample = (x: i32): Result[pixels.Pixel, PipelineError] => {
     let source_x = nearest_coordinate(graph, at, chain.root, x, false, cancelled)?;
     return Ok(row_pixel(row, source_x));
@@ -372,6 +389,9 @@ function render_uncached(graph: Graph, at: i32, y: i32, limits: Limits, provider
       }
       let source_y = match (resize.nearest_index(y, input.height, node.height)) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
       let row = render_node(graph, parent, source_y, limits, providers, cache, cancelled)?;
+      if (input.width == node.width) {
+        return share_nearest_row(row, cancelled);
+      }
       let sample = (x: i32): Result[pixels.Pixel, PipelineError] => {
         let source_x = match (resize.nearest_index(x, input.width, node.width)) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
         return Ok(row_pixel(row, source_x));

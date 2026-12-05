@@ -4,6 +4,7 @@ import "std/array";
 import "std/i64";
 import "std/io_buffered";
 import "std/io";
+import "std/mitigations";
 import "std/utf8";
 import "./lib/gnu";
 import "./lib/locale";
@@ -103,7 +104,9 @@ function show_count(s: Show): i32 {
   return n;
 }
 
-struct Scan { in_word: boolean, linepos: i64, tail: u8[], widths: u8[], widths_loaded: boolean, spaces: u8[], spaces_loaded: boolean }
+struct WideTables { widths: u8[], widths_loaded: boolean, spaces: u8[], spaces_loaded: boolean }
+
+struct Scan { in_word: boolean, linepos: i64, tail: u8[], tables: WideTables }
 
 function other_table(): u8[] {
   let t = __alloc_u8(256);
@@ -117,7 +120,19 @@ function other_table(): u8[] {
   return t;
 }
 
-function space_table(): u8[] {
+// The byte for U+00A0 in common glibc single-byte codesets. Latin,
+// Cyrillic ISO and Windows code pages use A0. Some encodings have no NBSP.
+function nonbreaking_byte(codeset: string): i32 {
+  return match (codeset) {
+    "KOI8-R" | "KOI8-U" | "KOI8-RU" => 0x9a,
+    "TIS-620" | "KOI8-T" | "VISCII" => -1,
+    "IBM866" | "CP1125" | "IBM437" => 0xff,
+    "MACINTOSH" => 0xca,
+    _ => 0xa0,
+  };
+}
+
+function space_table(gnu_spaces: boolean): u8[] {
   let t = __alloc_u8(256);
   t = t.with(32, 1 as u8);
   let b = 9;
@@ -125,11 +140,8 @@ function space_table(): u8[] {
     t = t.with(b, 1 as u8);
     b += 1;
   }
-  match (env("POSIXLY_CORRECT")) {
-    None => {
-      t = t.with(160, 1 as u8);
-    },
-    Some(_) => {}
+  if (gnu_spaces) {
+    t = t.with(160, 1u8);
   }
   return t;
 }
@@ -145,7 +157,7 @@ function count_words(c: Counts, st: Scan, s: u8[], space: u8[]): (Counts, Scan) 
 }
 
 // GNU wc excludes encoding errors from both characters and display columns.
-function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: boolean, multibyte: boolean, words: boolean, gnu_spaces: boolean): (Counts, Scan) {
+function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: boolean, multibyte: boolean, words: boolean, gnu_spaces: boolean, cache: Cell[WideTables]): (Counts, Scan) {
   let bytes = if (st.tail.len() == 0) { chunk } else { st.tail.concat(chunk) };
   let text = unsafe { string_from_bytes_unchecked(bytes) };
   let in_word = st.in_word;
@@ -174,17 +186,21 @@ function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: boole
       if let Some(pair) = utf8.decode_at(text, at) {
         chars += 1i64;
         if (columns) {
-          if (!st.widths_loaded) {
-            st = Scan { ...st, widths: locale.glibc_widths(), widths_loaded: true };
+          if (!st.tables.widths_loaded) {
+            let tables = WideTables { ...st.tables, widths: locale.glibc_widths(), widths_loaded: true };
+            cache.set(tables);
+            st = Scan { ...st, tables: tables };
           }
-          pos += locale.glibc_width(st.widths, pair.0) as i64;
+          pos += locale.glibc_width(st.tables.widths, pair.0) as i64;
         }
         if (words) {
-          if (!st.spaces_loaded) {
-            st = Scan { ...st, spaces: locale.glibc_spaces(), spaces_loaded: true };
+          if (!st.tables.spaces_loaded) {
+            let tables = WideTables { ...st.tables, spaces: locale.glibc_spaces(), spaces_loaded: true };
+            cache.set(tables);
+            st = Scan { ...st, tables: tables };
           }
           let cp = pair.0;
-          separator = locale.glibc_class_member(st.spaces, cp) || gnu_spaces && (cp == 160 || cp == 0x2007 || cp == 0x202f || cp == 0x2060);
+          separator = locale.glibc_class_member(st.tables.spaces, cp) || gnu_spaces && (cp == 160 || cp == 0x2007 || cp == 0x202f || cp == 0x2060);
         }
         size = pair.1;
       } else if (b >= 194 && b <= 244 && bytes.len() - at < 4) {
@@ -228,15 +244,37 @@ function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: boole
   return (Counts { ...c, words: completed, chars: chars, lines: lines, maxlen: maxlen }, Scan { ...st, in_word: in_word, linepos: pos, tail: tail });
 }
 
-function count_stream(r: Reader, show: Show): (Counts, Option[IoError]) {
-  let c = zero_counts();
-  let st = Scan { in_word: false, linepos: 0i64, tail: [], widths: [], widths_loaded: false, spaces: [], spaces_loaded: false };
+struct ScanSettings { show: Show, multibyte: boolean, wide_words: boolean, gnu_spaces: boolean, space: u8[], other: u8[], word_stops: u8[], wide_tables: Cell[WideTables] }
+
+function scan_settings(show: Show): ScanSettings {
   let multibyte = (show.chars || (show.maxlen || show.words) && target_os() == "linux") && locale.utf8();
-  let space = space_table();
-  let other = other_table();
   let wide_words = multibyte && show.words && target_os() == "linux";
+  let gnu_spaces = show.words && env("POSIXLY_CORRECT").is_none();
+  let space: u8[] = if (show.words) { space_table(gnu_spaces) } else { [] };
+  let other: u8[] = if (show.maxlen || wide_words) { other_table() } else { [] };
+  if ((show.maxlen || show.words) && !multibyte) {
+    if let Some(classes) = locale.glibc_byte_classes() {
+      let extra = if (gnu_spaces) { nonbreaking_byte(classes.codeset) } else { -1 };
+      for i in 0..classes.high.len() {
+        let byte = 128 + i;
+        let flags = classes.high[i];
+        if (show.maxlen && (flags & 64u8) != 0u8) {
+          other = other.with(byte, 0u8);
+        }
+        if (show.words) {
+          space = space.with(byte, if ((flags & 32u8) != 0u8 || byte == extra) { 1u8 } else { 0u8 });
+        }
+      }
+    }
+  }
   let word_stops = if (wide_words) { other.with(32, 1u8) } else { other };
-  let gnu_spaces = space[160] != 0u8;
+  return ScanSettings { show: show, multibyte: multibyte, wide_words: wide_words, gnu_spaces: gnu_spaces, space: space, other: other, word_stops: word_stops, wide_tables: cell_new(WideTables { widths: [], widths_loaded: false, spaces: [], spaces_loaded: false }) };
+}
+
+function count_stream(r: Reader, cfg: ScanSettings): (Counts, Option[IoError]) {
+  let show = cfg.show;
+  let c = zero_counts();
+  let st = Scan { in_word: false, linepos: 0i64, tail: [], tables: cfg.wide_tables.get() };
   while (true) {
     match (r.read_chunk_bytes(read_size())) {
       Ok(chunk) => {
@@ -244,16 +282,16 @@ function count_stream(r: Reader, show: Show): (Counts, Option[IoError]) {
           if (st.linepos > c.maxlen) {
             c = Counts { ...c, maxlen: st.linepos };
           }
-          if (st.in_word || wide_words && st.tail.len() > 0) {
+          if (st.in_word || cfg.wide_words && st.tail.len() > 0) {
             c = Counts { ...c, words: c.words + 1 as i64 };
           }
           return (c, None);
         }
         c = Counts { ...c, bytes: c.bytes + chunk.len() as i64 };
-        let decode_words = wide_words && (st.tail.len() > 0 || __ascii_run(unsafe { string_from_bytes_unchecked(chunk) }, 0) < chunk.len());
-        if (show.maxlen || multibyte && (show.chars || decode_words)) {
-          let stops = if (decode_words) { word_stops } else { other };
-          let (counts, state) = scan_text(c, st, chunk, stops, show.maxlen, multibyte, decode_words, gnu_spaces);
+        let decode_words = cfg.wide_words && (st.tail.len() > 0 || __ascii_run(unsafe { string_from_bytes_unchecked(chunk) }, 0) < chunk.len());
+        if (show.maxlen || cfg.multibyte && (show.chars || decode_words)) {
+          let stops = if (decode_words) { cfg.word_stops } else { cfg.other };
+          let (counts, state) = scan_text(c, st, chunk, stops, show.maxlen, cfg.multibyte, decode_words, cfg.gnu_spaces, cfg.wide_tables);
           c = counts;
           st = state;
         } else if (show.chars) {
@@ -263,7 +301,7 @@ function count_stream(r: Reader, show: Show): (Counts, Option[IoError]) {
           c = Counts { ...c, lines: c.lines + __count_byte_bytes(chunk, 10) as i64 };
         }
         if (show.words && !decode_words) {
-          let r3: (Counts, Scan) = count_words(c, st, chunk, space);
+          let r3: (Counts, Scan) = count_words(c, st, chunk, cfg.space);
           c = r3.0;
           st = r3.1;
         }
@@ -285,53 +323,47 @@ function read_size(): i32 {
   return 65536;
 }
 
-function field(n: i64, width: i32): string {
-  let s = n.to_string();
-  let pad = width - s.len();
-  if (pad <= 0) {
-    return s;
+function append_field(h: usize, start: i32, n: i64, width: i32): void {
+  if (buf_len(h) > start) {
+    buf_push_byte(h, 32);
   }
-  return " ".repeat(pad) + s;
+  if (width <= 1 && n >= 0i64) {
+    buf_push_decimal(h, n as u64);
+    return;
+  }
+  let text = n.to_string();
+  let padding = width - text.len();
+  if (padding > 0) {
+    // width_for uses at most the 19 digits of an i64.
+    buf_push_range(h, "                   ", 0, padding);
+  }
+  buf_push(h, text);
 }
 
-function line_for(c: Counts, show: Show, width: i32, name: string, named: boolean): string {
-  let out = "";
-  let first = true;
+function write_counts(out: io_buffered.BufWriter, c: Counts, show: Show, width: i32, name: string, named: boolean): io_buffered.BufWriter {
+  let h = out.handle();
+  let start = buf_len(h);
   if (show.lines) {
-    out += field(c.lines, width);
-    first = false;
+    append_field(h, start, c.lines, width);
   }
   if (show.words) {
-    if (!first) {
-      out += " ";
-    }
-    out += field(c.words, width);
-    first = false;
+    append_field(h, start, c.words, width);
   }
   if (show.chars) {
-    if (!first) {
-      out += " ";
-    }
-    out += field(c.chars, width);
-    first = false;
+    append_field(h, start, c.chars, width);
   }
   if (show.bytes) {
-    if (!first) {
-      out += " ";
-    }
-    out += field(c.bytes, width);
-    first = false;
+    append_field(h, start, c.bytes, width);
   }
   if (show.maxlen) {
-    if (!first) {
-      out += " ";
-    }
-    out += field(c.maxlen, width);
+    append_field(h, start, c.maxlen, width);
   }
   if (named) {
-    out += " " + (if (name.contains("\n")) { gnu.quotef(name) } else { name });
+    buf_push_byte(h, 32);
+    buf_push(h, if (name.contains("\n")) { gnu.quotef(name) } else { name });
   }
-  return out + "\n";
+  buf_push_byte(h, 10);
+  return gnu.settle(out);
 }
 
 function total_auto(): i32 {
@@ -356,37 +388,31 @@ function total_of(v: string): i32 {
 
 struct Job { path: string, name: string, origin: string }
 
-struct NameList { jobs: Job[], align: boolean }
+struct NameList { jobs: Job[], stream: Option[io_buffered.ByteLineReader] }
 
-function read_names(file: string): Option[NameList] {
-  let from_stdin = file == "-";
-  let r = stdin();
-  if (!from_stdin) {
-    match (open_reader(file)) {
-      Ok(f) => {
-        r = f;
-      },
-      Err(e) => {
-        gnu.error("cannot open " + gnu.quotea(file) + " for reading: " + gnu.io_error_text(e));
-        return None;
-      }
-    }
-  }
+function name_job(data: u8[], start: i32, end: i32, file: string, number: i32): Job {
+  // NUL separates filesystem byte paths, including names outside UTF-8.
+  let name = unsafe { string_from_bytes_range_unchecked(data, start, end) };
+  let origin = if (start == end || gnu.unsupported_path_bytes(name)) { gnu.quotef(file) + ":" + number.to_string() } else { "" };
+  return Job { path: name, name: name, origin: origin };
+}
+
+function read_names(r: Reader, file: string): Option[NameList] {
   let data: u8[] = [];
   let align = match (r.stat()) {
     Ok(st) => st.is_file && st.size <= 10485760i64,
     Err(_) => false,
   };
-  let result = io.read_all_bytes(r);
-  if (!from_stdin) {
-    r.close();
+  if (!align) {
+    return Some(NameList { jobs: [], stream: Some(io_buffered.byte_line_reader_new(r, 0, 4096)) });
   }
+  let result = io.read_all_bytes(r);
   match (result) {
     Ok(bytes) => {
       data = bytes;
     },
-    Err(e) => {
-      gnu.error(gnu.quotef(file) + ": read error: " + gnu.io_error_text(e));
+    Err(_) => {
+      gnu.error("cannot read file names from " + gnu.quotea(file));
       return None;
     }
   }
@@ -399,21 +425,10 @@ function read_names(file: string): Option[NameList] {
       end = data.len();
     }
     n += 1;
-    let origin = gnu.quotef(file) + ":" + n.to_string();
-    let name = "";
-    match (utf8.from_bytes(array.slice(data, start, end))) {
-      Ok(text) => {
-        name = text;
-      },
-      Err(_) => {
-        gnu.error(origin + ": invalid UTF-8 file name");
-        return None;
-      }
-    }
-    jobs = jobs.append(Job { path: name, name: name, origin: origin });
+    jobs = jobs.append(name_job(data, start, end, file, n));
     start = end + 1;
   }
-  return Some(NameList { jobs: jobs, align: align });
+  return Some(NameList { jobs: jobs, stream: None });
 }
 
 function width_for(jobs: Job[], show: Show, total: i32, stdin_names: boolean): i32 {
@@ -427,7 +442,7 @@ function width_for(jobs: Job[], show: Show, total: i32, stdin_names: boolean): i
   let sum = 0 as i64;
   let i = 0;
   while (i < jobs.len()) {
-    if (stdin_names && jobs[i].path == "-") {
+    if (stdin_names && jobs[i].path == "-" || gnu.unsupported_path_bytes(jobs[i].path)) {
       i += 1;
       continue;
     }
@@ -472,32 +487,62 @@ function job_label(job: Job): string {
   return gnu.quotef(job.path);
 }
 
-function count_bytes(r: Reader, show: Show): (Counts, Option[IoError]) {
+// A page-aligned size can be a sysfs size hint. Linux AArch64 supports
+// 4, 16 and 64 KiB pages; only ambiguous sizes need the auxiliary vector.
+function page_aligned(size: i64): boolean {
+  if (size % 4096i64 != 0) {
+    return false;
+  }
+  if (target_arch() != "arm64" || size % 65536i64 == 0) {
+    return true;
+  }
+  if (target_os() == "darwin") {
+    return size % 16384i64 == 0;
+  }
+  if let Ok(auxv) = read_file_bytes("/proc/self/auxv") {
+    if let Some(page) = mitigations.auxv_value(auxv, 6i64) {
+      if (page > 0) {
+        return size % page == 0;
+      }
+    }
+  }
+  return true;
+}
+
+function count_bytes(r: Reader, cfg: ScanSettings): (Counts, Option[IoError]) {
   let skipped = 0i64;
   if let Ok(st) = r.stat() {
     if (st.is_file && st.size > 0i64) {
       if let Ok(start) = r.seek(0i64, 1) {
-        // procfs can report zero and sysfs a whole page for a short file.
-        // Every native target's page size is a multiple of 4096.
-        let exact = st.size % 4096i64 != 0i64;
-        let target = if (exact) { st.size } else if (st.blksize > 0i64) { st.size - st.blksize } else { 0i64 };
-        if (target > start && r.seek(target, 0).is_ok()) {
-          skipped = target - start;
+        let exact = !page_aligned(st.size);
+        let block = if (st.blksize > 0i64) { st.blksize } else { 512i64 };
+        let step = block + 1i64;
+        let hint = st.size - st.size % step;
+        // For a size hint GNU seeks relative to the current position, but
+        // credits only the distance from the starting offset to the hint.
+        let distance = if (exact) { st.size - start } else { hint };
+        if (distance > 0 && (exact || hint > start) && r.seek(distance, 1).is_ok()) {
           if (exact) {
-            return (Counts { ...zero_counts(), bytes: skipped }, None);
+            return (Counts { ...zero_counts(), bytes: distance }, None);
           }
+          skipped = hint - start;
         }
       }
     }
   }
-  let (count, err) = count_stream(r, show);
+  let (count, err) = count_stream(r, cfg);
   return (Counts { ...count, bytes: count.bytes + skipped }, err);
 }
 
-function count_job(job: Job, show: Show, o: io_buffered.BufWriter, stdin_names: boolean): Done {
+function count_job(job: Job, cfg: ScanSettings, o: io_buffered.BufWriter, stdin_names: boolean): Done {
+  let show = cfg.show;
   let w = o;
   if (stdin_names && job.path == "-") {
     w = gnu.error_out(w, "when reading file names from standard input, no file name of '-' allowed");
+    return Done { counts: zero_counts(), counted: false, failed: true, read_error: "", w: w };
+  }
+  if (gnu.unsupported_path_bytes(job.path)) {
+    w = gnu.error_out(w, job.origin + ": invalid UTF-8 file name");
     return Done { counts: zero_counts(), counted: false, failed: true, read_error: "", w: w };
   }
   if (job.path.len() == 0) {
@@ -520,7 +565,7 @@ function count_job(job: Job, show: Show, o: io_buffered.BufWriter, stdin_names: 
       }
     }
   }
-  let res = if (job.path != "-" && show.bytes && !show.lines && !show.words && !show.chars && !show.maxlen) { count_bytes(r, show) } else { count_stream(r, show) };
+  let res = if (show.bytes && !show.lines && !show.words && !show.chars && !show.maxlen) { count_bytes(r, cfg) } else { count_stream(r, cfg) };
   if (job.path != "-") {
     r.close();
   }
@@ -551,7 +596,7 @@ pub function main(): i32 {
   let total_when = total_auto();
   let files0 = "";
   let have_files0 = false;
-  let align = true;
+  let stream: Option[io_buffered.ByteLineReader] = None;
 
   let g = gnu.getopt_new(argv, opts, "wc", help_text(), 1);
   while (true) {
@@ -592,15 +637,27 @@ pub function main(): i32 {
 
   let operands = g.operands();
   let jobs: Job[] = [];
+  let list_reader = stdin();
   if (have_files0) {
     if (operands.len() > 0) {
       gnu.error("extra operand " + gnu.quote(operands[0]) + "\nfile operands cannot be combined with --files0-from");
       gnu.try_help(1);
     }
-    match (read_names(files0)) {
+    if (files0 != "-") {
+      match (open_reader(files0)) {
+        Ok(r) => {
+          list_reader = r;
+        },
+        Err(e) => {
+          gnu.error("cannot open " + gnu.quotea(files0) + " for reading: " + gnu.io_error_text(e));
+          return 1;
+        }
+      }
+    }
+    match (read_names(list_reader, files0)) {
       Some(names) => {
         jobs = names.jobs;
-        align = names.align;
+        stream = names.stream;
       },
       None => {
         return 1;
@@ -616,13 +673,40 @@ pub function main(): i32 {
     }
   }
 
-  let width = if (align) { width_for(jobs, show, total_when, files0 == "-") } else { 1 };
+  let cfg = scan_settings(show);
+  let width = if (stream.is_none()) { width_for(jobs, show, total_when, files0 == "-") } else { 1 };
   let out = gnu.out_new();
   let total = zero_counts();
   let ok = true;
   let i = 0;
-  while (i < jobs.len()) {
-    let res = count_job(jobs[i], show, out, files0 == "-");
+  while (true) {
+    let job = Job { path: "", name: "", origin: "" };
+    if let Some(reader) = stream {
+      match (reader.next_line_bytes()) {
+        Ok((record, next)) => {
+          stream = Some(next);
+          let Some(bytes) = record else {
+            break;
+          };
+          let end = bytes.len();
+          if (end > 0 && bytes[end - 1] == 0 as u8) {
+            end -= 1;
+          }
+          job = name_job(bytes, 0, end, files0, i + 1);
+        },
+        Err(e) => {
+          out = gnu.error_out(out, gnu.quotef(files0) + ": read error: " + gnu.io_error_text(e));
+          ok = false;
+          break;
+        }
+      }
+    } else {
+      if (i == jobs.len()) {
+        break;
+      }
+      job = jobs[i];
+    }
+    let res = count_job(job, cfg, out, files0 == "-");
     out = res.w;
     if (res.failed) {
       ok = false;
@@ -630,7 +714,7 @@ pub function main(): i32 {
     if (res.counted) {
       total = add_counts(total, res.counts);
       if (total_when != total_only()) {
-        out = gnu.put(out, line_for(res.counts, show, width, jobs[i].name, jobs[i].name.len() > 0));
+        out = write_counts(out, res.counts, show, width, job.name, job.name.len() > 0);
       }
     }
     if (res.read_error.len() > 0) {
@@ -638,10 +722,13 @@ pub function main(): i32 {
     }
     i += 1;
   }
-  let show_total = total_when == total_always() || total_when == total_only() || total_when == total_auto() && jobs.len() > 1;
+  if (have_files0 && files0 != "-") {
+    list_reader.close();
+  }
+  let show_total = total_when == total_always() || total_when == total_only() || total_when == total_auto() && i > 1;
   if (show_total) {
     let named = total_when != total_only();
-    out = gnu.put(out, line_for(total, show, width, "total", named));
+    out = write_counts(out, total, show, width, "total", named);
   }
   gnu.close_stdout(out, false);
   if (!ok) {

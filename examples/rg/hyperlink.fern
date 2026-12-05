@@ -232,18 +232,8 @@ pub function open(f: Format, path: string, ln: i32, col: i32): string {
 
 pub const CLOSE: string = "\x1b]8;;\x1b\\";
 
-// The format with the host name and the prefix of WSL. The host name is
-// the trimmed output of `bin` when it runs and exits with 0, else the name
-// of the system.
-pub function with_host(f: Format, bin: string): Format {
-  let host = hostname();
-  if (bin != "") {
-    let r = subprocess(bin, [], "");
-    let out = r.stdout.trim();
-    if (r.exit_code == 0 && out != "") {
-      host = out;
-    }
-  }
+// Install the host selected during option setup and the WSL prefix.
+pub function with_host(f: Format, host: string): Format {
   let wsl = match (env("WSL_DISTRO_NAME")) {
     Some(d) => "wsl$/" + d,
     None => "",

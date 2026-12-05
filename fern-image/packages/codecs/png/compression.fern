@@ -11,17 +11,54 @@ pub function header_error(input: [u8], max_out: i32): Option[CompressionError] {
   }
   let cmf = input[0] as i32;
   let flg = input[1] as i32;
-  if (cmf != 120 || (cmf * 256 + flg) % 31 != 0 || (flg & 32) != 0) {
+  let window_bits = cmf >> 4;
+  if ((cmf & 15) != 8 || window_bits > 7 || (cmf * 256 + flg) % 31 != 0 || (flg & 32) != 0) {
     return Some(Header);
   }
   return None;
+}
+
+// When the output can exceed a short zlib window, enforce the distance
+// limit with the same bounded history used for incremental PNG rows.
+function inflate_frame(input: [u8], max_out: i32): Result[deflate.Inflated, CompressionError] {
+  let bits = 8 + (input[0] as i32 >> 4);
+  if (bits == 15 || max_out <= 1 << bits) {
+    return match (deflate.inflate_from(input, 2, max_out)) {
+      Ok(v) => Ok(v),
+      Err(deflate.OutputLimit) => Err(Limit),
+      Err(deflate.Truncated) => Err(CompressionError.Truncated),
+      Err(_) => Err(Deflate),
+    };
+  }
+  let raw: u8[] = [];
+  for i in 2..input.len() - 4 {
+    raw = raw.append(input[i]);
+  }
+  let Ok(reader) = deflate.inflate_reader_window(raw, max_out, bits) else {
+    return Err(Deflate);
+  };
+  let out: u8[] = [];
+  loop {
+    let part = match (reader.read(32768, () => false)) {
+      Ok(v) => v,
+      Err(deflate.ReadCodec(deflate.OutputLimit)) => { return Err(Limit); },
+      Err(deflate.ReadCodec(deflate.Truncated)) => { return Err(CompressionError.Truncated); },
+      Err(_) => { return Err(Deflate); },
+    };
+    for byte in part.bytes {
+      out = out.append(byte);
+    }
+    if (part.done) {
+      return Ok(deflate.Inflated { out: out, consumed: part.consumed });
+    }
+  }
 }
 
 pub function decode(input: [u8], max_out: i32): Result[u8[], CompressionError] {
   if let Some(error) = header_error(input, max_out) {
     return Err(error);
   }
-  let value = match (deflate.inflate_from(input, 2, max_out)) { Ok(v) => v, Err(deflate.OutputLimit) => { return Err(Limit); }, Err(deflate.Truncated) => { return Err(CompressionError.Truncated); }, Err(_) => { return Err(Deflate); } };
+  let value = inflate_frame(input, max_out)?;
   let trailer = 2 + value.consumed;
   if (trailer < 2 || trailer > input.len() - 4) {
     return Err(CompressionError.Truncated);

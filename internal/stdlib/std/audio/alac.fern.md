@@ -60,23 +60,34 @@ pub function (value: Decoder) information(): config.Info {
 }
 
 function header(input: [u8], at: i64, info: config.Info): Result[ElementHeader, pcm.AudioError] {
-  let (p1, instance) = bits.read(input, at, 16)?;
-  if ((instance & 4095u32) != 0u32) {
+  // The complete header occupies at most 52 bits after the element tag.
+  let remaining = input.len() as i64 * 8i64 - at;
+  if (remaining < 16i64) {
+    return Err(pcm.Truncated);
+  }
+  let word = bits.window_prefix(input, at);
+  if ((word >> 48u64 & 4095u64) != 0u64) {
     return Err(pcm.Header);
   }
-  let (p2, flags) = bits.read(input, p1, 4)?;
+  if (remaining < 20i64) {
+    return Err(pcm.Truncated);
+  }
+  let flags = (word >> 44u64) as u32;
   let shift = (flags >> 1u32 & 3u32) as i32 * 8;
   if (shift >= 24 || shift >= info.format.bits_per_sample) {
     return Err(pcm.Header);
   }
-  at = p2;
+  at += 20i64;
   let count = info.frame_length;
   if ((flags & 8u32) != 0u32) {
-    let (p3, size) = bits.read(input, at, 32)?;
+    if (remaining < 52i64) {
+      return Err(pcm.Truncated);
+    }
+    let size = (word >> 12u64) as u32;
     if (size < 1u32 || size > info.frame_length as u32) {
       return Err(pcm.Header);
     }
-    at = p3;
+    at += 32i64;
     count = size as i32;
   }
   return Ok(ElementHeader { at: at, frames: count, shift: shift, raw: (flags & 1u32) != 0u32 });
@@ -134,14 +145,23 @@ function raw_element(input: [u8], info: config.Info, fields: ElementHeader, coun
   let width = info.format.bits_per_sample as i64;
   let end = bits.skip(input, at, fields.frames as i64 * (count as i64) * width)?;
   let unused = 64i64 - width;
+  if (count == 2 && width == 32i64) {
+    // The full window includes the ninth byte when the pair is unaligned.
+    for i in 0..fields.frames {
+      let pair = bits.window(input, at);
+      let start = i * info.format.channels;
+      output = output.with(start + first_channel, (pair >> 32u64) as i32).with(start + second_channel, pair as i32);
+      at += 64i64;
+    }
+    return Ok((end, output));
+  }
   for i in 0..fields.frames {
     let start = i * info.format.channels;
     let word = bits.window_prefix(input, at);
     output = output.with(start + first_channel, (word as i64 >> unused) as i32);
     at += width;
     if (count == 2) {
-      // Two 16-, 20-, or 24-bit samples fit in the 57 exact prefix bits.
-      let second = if (width == 32i64) { bits.window_prefix(input, at) } else { word << width as u64 };
+      let second = word << width as u64;
       output = output.with(start + second_channel, (second as i64 >> unused) as i32);
       at += width;
     }
@@ -157,8 +177,9 @@ function compressed_element(input: [u8], info: config.Info, paired: boolean, fie
   let shift = fields.shift;
   let Work { first, second, first_taps, second_taps } = work;
   let depth = info.format.bits_per_sample - shift + (if (paired) { 1 } else { 0 });
-  let (p4, mid_shift) = bits.read(input, at, 8)?;
-  let (p5, weight) = bits.signed(input, p4, 8)?;
+  let (p5, mixing) = bits.read(input, at, 16)?;
+  let mid_shift = mixing >> 8u32;
+  let weight = (mixing << 24u32) as i32 >> 24;
   if (!paired && (mid_shift != 0u32 || weight != 0) || weight != 0 && mid_shift > 31u32) {
     return Err(pcm.Header);
   }
@@ -218,17 +239,17 @@ function compressed_element(input: [u8], info: config.Info, paired: boolean, fie
 // fern-lint: allow cyclomatic-complexity
 function ancillary(input: [u8], at: i64, tag: u32): Result[i64, pcm.AudioError] {
   if (tag == 4u32) {
-    let (p1, _) = bits.read(input, at, 4)?;
-    let (p2, align) = bits.read(input, p1, 1)?;
-    let (p3, size) = bits.read(input, p2, 8)?;
-    at = p3;
+    // Four instance bits, the byte-alignment flag, and the eight-bit size.
+    let (next, fields) = bits.read(input, at, 13)?;
+    at = next;
+    let size = fields & 255u32;
     let count = size;
     if (size == 255u32) {
       let (p4, extra) = bits.read(input, at, 8)?;
       at = p4;
       count += extra;
     }
-    if (align != 0u32) {
+    if ((fields & 256u32) != 0u32) {
       at = bits.skip(input, at, (8i64 - at % 8i64) % 8i64)?;
     }
     return bits.skip(input, at, count as i64 * 8i64);

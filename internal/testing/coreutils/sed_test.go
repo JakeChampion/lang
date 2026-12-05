@@ -19,7 +19,11 @@ func init() {
 }
 
 func sedCases(t *testing.T) []invocation {
-	var cases []invocation
+	stdinFile := writeFile(t, t.TempDir(), "redirected", "body\n")
+	cases := []invocation{{
+		name: "sed r reopens redirected stdin on each input line",
+		args: []string{"-n", "r /dev/stdin", "f3"}, stdinPath: stdinFile, seedTree: sedTree,
+	}}
 	cases = append(cases, sedScriptCases()...)
 	cases = append(cases, sedOptionCases()...)
 	cases = append(cases, sedBigCases()...)
@@ -29,6 +33,20 @@ func sedCases(t *testing.T) []invocation {
 	cases = append(cases, sedNullDataMultilineCases()...)
 	cases = append(cases, sedBracketEscapeCases()...)
 	cases = append(cases, sedReadNewlineCases()...)
+	for _, script := range []string{
+		"b done\x00target\np\n:done\x00label\n=",
+		"b a\vb\fc\rd\np\n:a\vb\fc\rd\n=",
+		"v 4.9\x00suffix\n=",
+		"b label\xff\np\n:label\xff\n=",
+		"w result\x00suffix\n",
+		"r \x00suffix\n",
+	} {
+		cases = append(cases, invocation{
+			name: "sed script name " + strconv.Quote(script),
+			args: []string{"--debug", "-n", "-f", "script"}, stdin: "first\nsecond\n",
+			seedTree: func(t *testing.T, dir string) { seedWrite(t, dir, "script", script) },
+		})
+	}
 	if rawByteNamesHeld(t) {
 		cases = append(cases, invocation{
 			name: "in-place backup through a raw-byte symlink target",
@@ -419,6 +437,7 @@ func sedUTF8Cases() []invocation {
 		{"ab\n", []string{"y/aa/bc/"}},
 		{"é\n", []string{"y/\\xc3/X/"}},
 		{"aé\n", []string{"--debug", "y/aa/bc/"}},
+		{"\x00ABC\n", []string{"--debug", `y/A\x00BC/12\x004/`}},
 		{"é\xc3\n", []string{"y/\\xc3/X/"}},
 		{"a\xffbé\n", []string{"s/.*/\\U&/"}},
 		{"\xffab\n", []string{"s/.*/\\U&/"}},
@@ -771,6 +790,8 @@ func sedScriptCases() []invocation {
 		{name: "sed p", args: []string{"p"}, stdin: "1\n2\n3\n"},
 		{name: "sed -n p", args: []string{"-n", "p"}, stdin: "1\n2\n3\n"},
 		{name: "sed d", args: []string{"d"}, stdin: "1\n2\n3\n"},
+		{name: "sed last missing branch", args: []string{"b first;t second;T third"}},
+		{name: "sed last duplicate label", args: []string{"-n", "-e", "b target;:target;p", "-e", ":target;="}, stdin: "input\n"},
 		{name: "sed 2d", args: []string{"2d"}, stdin: "1\n2\n3\n"},
 		{name: "sed $d", args: []string{"$d"}, stdin: "1\n2\n3\n"},
 		{name: "sed -n $p", args: []string{"-n", "$p"}, stdin: "1\n2\n3\n"},
@@ -873,6 +894,9 @@ func sedScriptCases() []invocation {
 		{name: "sed s/\\(/x/", args: []string{"s/\\(/x/"}, stdin: "1\n2\n3\n"},
 		{name: "sed s/a\\{1/x/", args: []string{"s/a\\{1/x/"}, stdin: "1\n2\n3\n"},
 		{name: "sed s/[a/x/", args: []string{"s/[a/x/"}, stdin: "1\n2\n3\n"},
+		{name: "sed v leading zero major", args: []string{"v 05"}, stdin: "data\n"},
+		{name: "sed v leading zero minor", args: []string{"v 4.010"}, stdin: "data\n"},
+		{name: "sed v large minor", args: []string{"v 4.18446744073709551616"}, stdin: "data\n"},
 		{name: "sed v 9.0", args: []string{"v 9.0"}, stdin: "1\n2\n3\n"},
 		{name: "sed /a", args: []string{"/a"}, stdin: "1\n2\n3\n"},
 		{name: "sed \\%a", args: []string{"\\%a"}, stdin: "1\n2\n3\n"},
@@ -1132,6 +1156,11 @@ func sedScriptCases() []invocation {
 		{name: "sed 1e echo hi", args: []string{"1e echo hi"}, stdin: "a\nb\n"},
 		{name: "sed 1e", args: []string{"1e"}, stdin: "echo X\nb\n"},
 		{name: "sed v", args: []string{"v"}, stdin: "a\nb\n"},
+		{name: "sed unsigned relative range", args: []string{"-n", "1,+9223372036854775807p"}, stdin: "1\n2\n3\n"},
+		{name: "sed unsigned substitution count", args: []string{"s/a/x/18446744073709551615"}, stdin: "aaa\n"},
+		{name: "sed branch over range multiple", args: []string{"-n", "3b;1,~3p"}, stdin: "1\n2\n3\n4\n5\n"},
+		{name: "sed narrowed quit argument", args: []string{"Q4294967295"}, stdin: "input\n"},
+		{name: "sed wrapped null address", args: []string{"--debug", "-n", "+18446744073709551616p"}, stdin: "one\ntwo\n"},
 		{name: "sed v 4.2", args: []string{"v 4.2"}, stdin: "a\nb\n"},
 		{name: "sed :a;N;$!ba;s/\\n/+/g", args: []string{":a;N;$!ba;s/\\n/+/g"}, stdin: "a\nb\nc\n"},
 		{name: "sed -n : a;p", args: []string{"-n", ": a;p"}, stdin: "a\nb\n"},
@@ -1378,6 +1407,8 @@ func sedOptionCases() []invocation {
 		{name: "sed 1e echo one;echo two", args: []string{"1e echo one;echo two"}, stdin: "a\nb\n"},
 		{name: "sed e exit 3", args: []string{"e exit 3"}, stdin: "a\n"},
 		{name: "sed e echo err >&2", args: []string{"e echo err >&2"}, stdin: "a\n"},
+		{name: "sed separate input clears hold space", args: []string{"-ns", "x;p;x;h", "f3", "f4"}, seedTree: sedTree},
+		{name: "sed separate input rewinds R files", args: []string{"-ns", "R f4", "f3", "f3"}, seedTree: sedTree},
 		{name: "sed -i s/1/X/ f3", args: []string{"-i", "s/1/X/", "f3"}, seedTree: sedTree},
 		{name: "sed -i.bak s/1/X/ f3", args: []string{"-i.bak", "s/1/X/", "f3"}, seedTree: sedTree},
 		{name: "sed -ibak_* s/1/X/ f3", args: []string{"-ibak_*", "s/1/X/", "f3"}, seedTree: sedTree},
@@ -1389,6 +1420,11 @@ func sedOptionCases() []invocation {
 		{name: "sed -i p d", args: []string{"-i", "p", "d"}, seedTree: sedTree},
 		{name: "sed -i p /dev/null", args: []string{"-i", "p", "/dev/null"}, seedTree: sedTree},
 		{name: "sed -i s/^/X/ link", args: []string{"-i", "s/^/X/", "link"}, seedTree: sedTree},
+		{name: "sed follows symlinks for input names", args: []string{"--follow-symlinks", "-n", "F", "link"}, seedTree: sedTree},
+		{name: "sed stops on a missing symlink target", args: []string{"--follow-symlinks", "p", "f3", "dangling", "f4"}, seedTree: func(t *testing.T, dir string) {
+			sedTree(t, dir)
+			seedSymlink(t, dir, "no-target", "dangling")
+		}},
 		{name: "sed -i --follow-symlinks s/^/X/ link", args: []string{"-i", "--follow-symlinks", "s/^/X/", "link"}, seedTree: sedTree},
 		{name: "sed -i.b s/^/X/ sub/f", args: []string{"-i.b", "s/^/X/", "sub/f"}, seedTree: sedTree},
 		{name: "sed -i bak/* s/^/X/ sub/f", args: []string{"-i", "bak/*", "s/^/X/", "sub/f"}, seedTree: sedTree},

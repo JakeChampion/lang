@@ -27,9 +27,18 @@ function exact_limit(): test.TestOutcome {
 
 function headers(): test.TestOutcome {
   let input = frame();
-  // Each alternate header has a valid modulo-31 check. The adapter must
-  // reject its window, method, or dictionary policy independently.
-  let window = input.with(0, 104).with(1, 5);
+  // All eight RFC 1950 window sizes can hold this one-byte output.
+  for n in 0..8 {
+    let cmf = 8 + (n << 4);
+    let flg = (31 - cmf * 256 % 31) % 31;
+    let Ok(data) = compression.decode(input.with(0, cmf as u8).with(1, flg as u8), 1) else {
+      return test.fail("valid zlib window");
+    };
+    if (data.len() != 1 || data[0] != 65) {
+      return test.fail("window changed output");
+    }
+  }
+  let window = input.with(0, 136).with(1, 28);
   let method = input.with(0, 119).with(1, 9);
   let dictionary = input.with(1, 32);
   return test.assert_true(rejects(window, 1, compression.CompressionError.Header)

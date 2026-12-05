@@ -24,7 +24,7 @@ class RunIdentity(unittest.TestCase):
                  "ro.build.version.release": "16", "ro.build.version.sdk": "36",
                  "ro.product.cpu.abi": "arm64-v8a"}
 
-        def fake_adb(*args):
+        def fake_adb(*args, **kwargs):
             if args[:2] == ("shell", "getprop"):
                 return props[args[2]] + "\n"
             self.assertEqual(args[0], "install")
@@ -44,10 +44,27 @@ class RunIdentity(unittest.TestCase):
 
 
 class DeviceState(unittest.TestCase):
+    def test_timed_out_service_retains_partial_data_and_next_service(self):
+        def fake_adb(*args, timeout):
+            self.assertEqual(timeout, 10)
+            if args[-1] == "battery":
+                raise subprocess.TimeoutExpired(args, timeout, output=b"partial charge", stderr=b"interrupted")
+            return "thermal reading"
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", fake_adb):
+            directory = Path(tmp)
+            audio.capture_device_state(directory, "after")
+            snapshot = json.loads((directory / "device-after.json").read_text())
+            self.assertIsNone(snapshot["battery"]["exit_code"])
+            self.assertEqual(snapshot["battery"]["timeout_seconds"], 10)
+            self.assertEqual(snapshot["battery"]["stdout"], "partial charge")
+            self.assertEqual(snapshot["battery"]["stderr"], "interrupted")
+            self.assertEqual(snapshot["thermalservice"]["stdout"], "thermal reading")
+
     def test_snapshots_bracket_playback_and_keep_unavailable_service(self):
         events = []
 
-        def fake_adb(*args):
+        def fake_adb(*args, **kwargs):
             if args[:2] == ("shell", "dumpsys"):
                 service = args[2]
                 events.append(service)
@@ -58,7 +75,13 @@ class DeviceState(unittest.TestCase):
                 events.append("start")
             if args[:2] == ("logcat", "-d"):
                 events.append("log")
-                return "audiotest: ok\naudiotest: playback underruns 0\naudiotest: music timestamp unavailable"
+                return "\n".join(("audiotest: ok", "audiotest: playback underruns 0",
+                                  "audiotest: music timestamp unavailable", "audiotest: music device id 7",
+                                  "audiotest: music after flush device id unavailable",
+                                  "audiotest: music stream format channels 2 sample_format 1",
+                                  "audiotest: capture rate 48000, read 0 samples",
+                                  "audiotest: capture stream format unavailable",
+                                  "audiotest: buffered stream format channels 1 sample_format 2"))
             return ""
 
         with tempfile.TemporaryDirectory() as directory, patch.object(audio, "adb", fake_adb), \
@@ -67,7 +90,14 @@ class DeviceState(unittest.TestCase):
             apk = out / "audio.apk"
             apk.write_bytes(b"apk")
             audio.main(apk, out)
-            self.assertEqual(json.loads((out / "run.json").read_text())["playback"],
+            report = json.loads((out / "run.json").read_text())
+            self.assertEqual(report["stream_configurations"], {
+                "capture": {"rate_hz": 48000, "format": None},
+                "buffered": {"format": {"channels": 1, "sample_format": 2}},
+                "music": {"device_id": 7, "device_id_after_flush": None,
+                          "format": {"channels": 2, "sample_format": 1}},
+            })
+            self.assertEqual(report["playback"],
                              {"playback": {"underruns": 0}, "music": {"timestamp": None}})
             self.assertEqual(events, ["battery", "thermalservice", "start", "log", "battery", "thermalservice"])
             for number, phase in enumerate(("before", "after"), start=1):
@@ -80,11 +110,57 @@ class DeviceState(unittest.TestCase):
 
 
 class PlaybackCleanup(unittest.TestCase):
+    def test_crash_ends_polling_and_preserves_evidence(self):
+        crash = "F/libc (123): Fatal signal 6"
+        commands = []
+
+        def fake_adb(*args, **kwargs):
+            commands.append(args)
+            return crash if args[:2] == ("logcat", "-d") else ""
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", fake_adb), \
+                patch.object(audio.time, "sleep", side_effect=AssertionError("polled after crash")), \
+                patch("builtins.print") as output:
+            directory = Path(tmp)
+            apk = directory / "audio.apk"
+            apk.write_bytes(b"apk")
+            with self.assertRaises(SystemExit) as failure:
+                audio.main(apk, directory)
+            self.assertEqual(failure.exception.code, 1)
+            output.assert_any_call("FAIL logcat: " + crash, flush=True)
+            self.assertEqual((directory / "logcat.txt").read_text(), crash)
+            self.assertTrue((directory / "device-after.json").is_file())
+            self.assertEqual(commands[-1], ("shell", "am", "force-stop", audio.PACKAGE))
+
+    def test_logcat_uses_remaining_playback_time_and_still_stops_activity(self):
+        commands = []
+        def fake_adb(*args, **kwargs):
+            commands.append(args)
+            if args[:2] == ("logcat", "-d"):
+                self.assertEqual(kwargs["timeout"], 12)
+                raise subprocess.TimeoutExpired(args, kwargs["timeout"], output=b"audiotest: playback underruns 2\npartial \xe2")
+            return ""
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", fake_adb), \
+                patch.object(audio.time, "monotonic", side_effect=[100, 128]):
+            directory = Path(tmp)
+            apk = directory / "audio.apk"
+            apk.write_bytes(b"apk")
+            with self.assertRaises(subprocess.TimeoutExpired):
+                audio.main(apk, directory)
+            report = json.loads((directory / "run.json").read_text())
+            self.assertEqual((directory / report["partial_logcat"]).read_bytes(),
+                             b"audiotest: playback underruns 2\npartial \xe2")
+            self.assertEqual((directory / "logcat.txt").read_text(), "")
+            self.assertEqual(report["playback"], {})
+            self.assertTrue((directory / "device-after.json").is_file())
+            self.assertEqual(commands[-1], ("shell", "am", "force-stop", audio.PACKAGE))
+
     def test_interrupted_logcat_preserves_evidence_and_allows_retry(self):
-        logs = iter(["first audio reading", subprocess.CalledProcessError(1, "adb"), "complete"])
+        logs = iter(["first audio reading", subprocess.CalledProcessError(1, "adb", "unfinished reading", "device offline"), "complete"])
         lifecycle = []
 
-        def fake_adb(*args):
+        def fake_adb(*args, **kwargs):
             if args[:2] == ("shell", "am"):
                 lifecycle.append(args[2])
             if args[:2] == ("logcat", "-d"):
@@ -101,11 +177,17 @@ class PlaybackCleanup(unittest.TestCase):
             apk.write_bytes(b"apk")
             with self.assertRaises(subprocess.CalledProcessError):
                 audio.main(apk, directory)
+            report = json.loads((directory / "run.json").read_text())
+            self.assertEqual(report["logcat_error"], {"exit_code": 1, "stderr": "device offline"})
+            self.assertEqual((directory / report["partial_logcat"]).read_text(), "unfinished reading")
             self.assertEqual((directory / "logcat.txt").read_text(), "first audio reading")
             self.assertTrue((directory / "device-after.json").is_file())
             self.assertEqual(lifecycle, ["start", "force-stop"])
 
             audio.main(apk, directory)
+            report = json.loads((directory / "run.json").read_text())
+            self.assertNotIn("logcat_error", report)
+            self.assertNotIn("partial_logcat", report)
             self.assertEqual((directory / "logcat.txt").read_text(), "complete")
             self.assertEqual(lifecycle, ["start", "force-stop", "start", "force-stop"])
 
@@ -117,7 +199,7 @@ class TimestampDiagnostics(unittest.TestCase):
             "music timestamp frames 19 monotonic_ns 1125899906842624", "music underruns 3",
             "music pending frames unavailable", "buffered timestamp unavailable",
             "buffered underruns 0", "playback underruns 11 stale"))
-        self.assertEqual(audio.playback_readings(log), {
+        self.assertEqual(audio.stream_readings(log, audio.READINGS), {
             "playback": {"timestamp": {"frames": 0, "monotonic_ns": 0}, "pending_frames": 4294967296},
             "music": {"timestamp": {"frames": 19, "monotonic_ns": 1125899906842624},
                       "underruns": 3, "pending_frames": None},

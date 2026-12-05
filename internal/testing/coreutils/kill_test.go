@@ -9,6 +9,10 @@ func init() {
 func killCases(t *testing.T) []invocation {
 	return []invocation{
 		{name: "no arguments"},
+		{name: "table explicitly requested unnamed signals", args: []string{"-L", "32", "SIG33"}},
+		{name: "list full output before bad operands", args: []string{"-l", "INT", "BAD", "BOGUS"}, stdout: stdoutFull},
+		{name: "table full output before bad operands", args: []string{"-L", "INT", "BAD", "BOGUS"}, stdout: stdoutFull},
+		{name: "table full output after bad operand", args: []string{"-L", "BAD", "TERM"}, stdout: stdoutFull},
 		{name: "dashdash alone", args: []string{"--"}},
 		{name: "invalid short option", args: []string{"-z"}},
 		{name: "invalid short cluster", args: []string{"-ab"}},
@@ -46,6 +50,11 @@ func killCases(t *testing.T) []invocation {
 		{name: "digit led but not a number", args: []string{"-9x", "999999"}},
 
 		{name: "later numeric is a pid not a signal", args: []string{"-0", "-999998", "999999"}},
+		{name: "posix signal zero stops options at the first pid", args: []string{"-0", "0", "--version"}, env: []string{"POSIXLY_CORRECT=1"}},
+		{name: "posix list preserves operands before negative numbers", args: []string{"-l", "TERM", "-9x", "INT"}, env: []string{"POSIXLY_CORRECT="}},
+		{name: "negative pid ends option parsing", args: []string{"-0", "-999998", "--version"}},
+		{name: "digit led malformed pid ends option parsing", args: []string{"-0", "-9x", "-s"}},
+		{name: "list resumes at negative operand", args: []string{"-l", "TERM", "-9x", "INT"}},
 		{name: "numeric signal then numeric pid", args: []string{"-0", "-0", "999999"}},
 		{name: "named signal then numeric pid", args: []string{"-INT", "-999998"}},
 
@@ -55,6 +64,15 @@ func killCases(t *testing.T) []invocation {
 		{name: "alphabetic signal after an operand", args: []string{"-0", "999999", "-HUP"}},
 		{name: "signal cannot combine with list", args: []string{"-0", "-l"}},
 		{name: "signal cannot combine with table", args: []string{"-0", "-t"}},
+		{name: "list with an invalid bare signal", args: []string{"-l", "-BOGUS"}},
+		{name: "list with an invalid explicit signal", args: []string{"-l", "-s", "BOGUS"}},
+		{name: "duplicate listing flags after signal", args: []string{"-s", "TERM", "-l", "-t"}},
+		{name: "duplicate signals after list", args: []string{"-l", "-s", "TERM", "-s", "HUP"}},
+		{name: "clustered table and list", args: []string{"-Ll"}},
+		{name: "signal option attached to table", args: []string{"-Ls0"}},
+		{name: "uppercase signal inside a cluster", args: []string{"-lHUP"}},
+		{name: "digit inside first cluster", args: []string{"-L9"}},
+		{name: "digit inside later cluster starts operand list", args: []string{"TERM", "-l9", "INT"}},
 		{name: "list then table", args: []string{"-l", "-t"}},
 		{name: "table then list", args: []string{"-t", "-l"}},
 
@@ -138,6 +156,12 @@ func killCases(t *testing.T) []invocation {
 		{name: "trailing junk on a number", args: []string{"12x"}},
 		{name: "operand that is not valid UTF-8", args: []string{"\xff\xfe"}},
 		{name: "operand after dashdash", args: []string{"--", "999999"}},
+		{name: "pid with leading plus", args: []string{"-0", "--", "+000"}},
+		{name: "pid with leading whitespace", args: []string{"-0", "--", "\t\v\f +0"}},
+		{name: "pid with trailing whitespace", args: []string{"-0", "--", "0 "}},
+		{name: "pid at signed maximum", args: []string{"-0", "--", "2147483647"}},
+		{name: "pid at signed minimum", args: []string{"-0", "--", "-2147483648"}},
+		{name: "pid beyond signed range", args: []string{"-0", "--", "2147483648", "-2147483649"}},
 		{name: "a nonexistent pid", args: []string{"999999"}},
 		{name: "two nonexistent pids", args: []string{"999999", "999998"}},
 

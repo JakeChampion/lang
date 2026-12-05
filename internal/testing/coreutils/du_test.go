@@ -214,6 +214,7 @@ func duCases(t *testing.T) []invocation {
 	add("weird-name", "-a", "weird dir")
 	if rawByteNamesHeld(t) {
 		add("non-utf8-name", "-a", "dir\xffx")
+		cases = append(cases, invocation{name: "files0 non-UTF-8 directory", args: []string{"-a", "--files0-from=-"}, dir: dir, stdin: "dir\xffx\x00"})
 	}
 	add("non-utf8-missing", "no\xffsuch")
 	add("quoting-apostrophe", "it's")
@@ -369,6 +370,19 @@ func duCases(t *testing.T) []invocation {
 	add("depth-1-all", "-a", "-d1", "a")
 	add("depth-negative", "-d", "-1", "a")
 	add("depth-hex", "-d", "0x2", "a")
+	add("depth-binary", "-d", "0B10", "a")
+	add("block-size-binary-with-unit", "-B", "0b11KiB", "a")
+	env("locale-grouped-apparent-size", []string{"LC_ALL=", "LANG=C", "LC_NUMERIC=fr_FR.UTF-8"}, "--apparent-size", "-B'1", "-c", "hr/f_1536")
+	env("locale-grouped-block-environment", []string{"LC_ALL=", "LANG=C", "LC_NUMERIC=ta_IN", "DU_BLOCK_SIZE='1"}, "--apparent-size", "hr/f_1536")
+	env("locale-human-decimal-point", []string{"LC_ALL=", "LANG=C", "LC_NUMERIC=de_DE.UTF-8"}, "--apparent-size", "-h", "hr/f_1536")
+	env("utf8-invalid-block-size", []string{"LC_ALL=C.UTF-8"}, "--block-size=界")
+	env("utf8-invalid-time", []string{"LC_ALL=C.UTF-8"}, "--time=界")
+	env("utf8-invalid-depth", []string{"LC_ALL=C.UTF-8"}, "--max-depth=界")
+	add("abbreviated-human-block-size", "-B", "hu", "a")
+	add("legacy-decimal-block-size", "-B", "KD", "a")
+	add("block-size-decimal-addition-overflow", "-B", "18446744073709551616", "a")
+	add("depth-above-signed-limit", "-d", "9223372036854775808", "a")
+	add("threshold-above-signed-limit", "-t", "9223372036854775808", "a")
 	add("depth-octal", "-d", "010", "deep")
 	add("depth-leading-blank", "-d", " 1", "a")
 	add("depth-plus", "-d", "+1", "a")
@@ -397,6 +411,7 @@ func duCases(t *testing.T) []invocation {
 	add("threshold-0-all", "-a", "-t", "0", "a")
 	add("threshold-5000", "-s", "-t", "5000", "-a", "a")
 	add("threshold-long-too-large", "--threshold=1R", "-s", "a")
+	add("threshold-whitespace-before-negative-zero", "--threshold= -00K", "-s", "a")
 	for _, s := range []string{"k", "K", "m", "M", "g", "G", "t", "T", "p", "P",
 		"e", "E", "z", "Z", "y", "Y", "r", "R", "q", "Q", "b", "B", "c"} {
 		add("threshold-bare-"+s, "-s", "-t", s, "a")
@@ -499,6 +514,7 @@ func duCases(t *testing.T) []invocation {
 	add("files0-directory", "--files0-from=a")
 	add("files0-dash-name-in-file", "--files0-from=fdash")
 	add("files0-zero-length-name", "--files0-from=fnul")
+	add("files0-directory-read-error-with-total", "-c", "--files0-from=.")
 	add("files0-missing-name", "--files0-from=fmiss", "-s", "-c")
 	add("files0-trailing-slash", "--files0-from=fsl", "-s")
 	add("files0-exclude", "--exclude=f1", "--files0-from=f0")
@@ -662,6 +678,8 @@ func duCases(t *testing.T) []invocation {
 
 	env("env-block-size", []string{"BLOCK_SIZE=K"}, "-s", "a")
 	env("env-du-block-size", []string{"DU_BLOCK_SIZE=1M"}, "-s", "a")
+	env("env-partial-block-size", []string{"DU_BLOCK_SIZE=7xyz"}, "-s", "a")
+	env("env-overflow-block-size", []string{"DU_BLOCK_SIZE=18446744073709551616"}, "-s", "a")
 	env("env-blocksize", []string{"BLOCKSIZE=2048"}, "-s", "a")
 	env("env-block-size-invalid", []string{"BLOCK_SIZE=bogus"}, "-s", "a")
 	env("env-block-size-zero", []string{"BLOCK_SIZE=0"}, "-s", "a")

@@ -44,7 +44,7 @@ func testDependencyVerificationIR(t *testing.T, target string) {
 		t.Fatal(err)
 	}
 	var source, want, main strings.Builder
-	source.WriteString("import \"./ssa\";\nimport \"./ssalive\";\nimport \"./ssadeps\";\n")
+	source.WriteString("import \"./ast\";\nimport \"./ssa\";\nimport \"./ssalive\";\nimport \"./ssadeps\";\n")
 	main.WriteString("function main(): i32 {\n")
 	for i, tc := range dependencyVerifyCases() {
 		src := dependencyVerifySource(t, tc)

@@ -76,7 +76,7 @@ pub enum Event { Requested(i64, HttpRequest), Responded(i64, HttpResponse), Stre
 
 pub struct Step { conn: Conn, output: u8[][], events: Event[], tickets: conn.Ticket[], ecn: i32 }
 
-struct Partial { id: i64, fields: qpack.Field[], body: u8[], trailers: qpack.Field[] }
+struct Partial { id: i64, fields: qpack.Field[], chunks: u8[][], size: i32, trailers: qpack.Field[] }
 
 pub struct Conn { quic: conn.Conn, session: h3.Session, started: boolean, stopping: boolean, max_body: i64, partials: Partial[], next: i64, parked: i64[], events: Event[], date: string, date_line: u8[] }
 ```
@@ -163,7 +163,7 @@ pub function (c: Conn) received(id: i64): i32 {
   if (i < 0) {
     return 0;
   }
-  return c.partials[i].body.len();
+  return c.partials[i].size;
 }
 
 // Parked is a connection between requests, without its events, so a client
@@ -438,7 +438,7 @@ function (c: Conn) __headers(id: i64, fields: qpack.Field[]): Conn {
     return Conn { ...c, session: c.session.abort(id, h3.H3_REQUEST_REJECTED) };
   }
   let kept = __without(c.partials, id);
-  return Conn { ...c, partials: kept.append(Partial { id: id, fields: fields, body: [], trailers: [] }), next: c.__next_for(id) };
+  return Conn { ...c, partials: kept.append(Partial { id: id, fields: fields, chunks: [], size: 0, trailers: [] }), next: c.__next_for(id) };
 }
 
 // __whole takes a message whose header section, the event e, ends its
@@ -484,11 +484,15 @@ function (c: Conn) __data(id: i64, data: u8[]): Conn {
     return c;
   }
   let p = c.partials[i];
-  if ((p.body.len() + data.len()) as i64 > c.max_body) {
+  let size = p.size as i64 + data.len() as i64;
+  if (size > c.max_body || size > 2147483647) {
     let s = c.session.abort(id, h3.H3_REQUEST_REJECTED);
     return Conn { ...c, session: s, partials: __without(c.partials, id), events: c.events.append(PastLimit(id)) };
   }
-  return Conn { ...c, partials: c.partials.with(i, Partial { ...p, body: p.body.concat(data) }) };
+  if (data.len() == 0) {
+    return c;
+  }
+  return Conn { ...c, partials: c.partials.with(i, Partial { ...p, chunks: p.chunks.append(data), size: size as i32 }) };
 }
 
 function (c: Conn) __with_partial(id: i64, f: (Partial) => Partial): Conn {
@@ -499,6 +503,23 @@ function (c: Conn) __with_partial(id: i64, f: (Partial) => Partial): Conn {
   return Conn { ...c, partials: c.partials.with(i, f(c.partials[i])) };
 }
 
+// Assemble the body once, when the stream ends.
+function __partial_body(p: Partial): u8[] {
+  if (p.chunks.len() == 1) {
+    return p.chunks[0];
+  }
+  if (p.size == 0) {
+    return [];
+  }
+  let out = buf_new(p.size);
+  for chunk in p.chunks {
+    buf_push_bytes_range(out, chunk, 0, chunk.len());
+  }
+  let body = buf_take_bytes(out);
+  buf_free(out);
+  return body;
+}
+
 function (c: Conn) __ended(id: i64): Conn {
   let i = __find(c.partials, id);
   if (i < 0) {
@@ -506,10 +527,11 @@ function (c: Conn) __ended(id: i64): Conn {
   }
   let p = c.partials[i];
   let rest = __without(c.partials, id);
+  let body = __partial_body(p);
   if (c.session.is_server()) {
-    return Conn { ...c, partials: rest }.__requested(id, __request(p.fields, p.body, p.trailers));
+    return Conn { ...c, partials: rest }.__requested(id, __request(p.fields, body, p.trailers));
   }
-  return Conn { ...c, partials: rest, events: c.events.append(Responded(id, __response(p.fields, p.body, p.trailers))) };
+  return Conn { ...c, partials: rest, events: c.events.append(Responded(id, __response(p.fields, body, p.trailers))) };
 }
 
 // __requested hands on a whole request. A request that came in 0-RTT can

@@ -51,7 +51,7 @@ function references(): test.TestOutcome {
       }
       for i in 0..samples.len() {
         let expected = f32_from_bits(word(bytes, at + i * 4) as i32);
-        if (!samples[i].is_finite() || (samples[i] - expected).abs() > 0.000001f32) {
+        if (!expected.is_finite() || !samples[i].is_finite() || (samples[i] - expected).abs() > 0.000001f32) {
           return test.fail("playback PCM step " + index.to_string() + " sample " + i.to_string() + " actual " + samples[i].to_string() + " expected " + expected.to_string());
         }
       }

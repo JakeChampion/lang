@@ -893,6 +893,9 @@ function test_config(): test.TestOutcome {
   if (!c.flag("branch.Main.flag", false) || c.flag("core.bare", true) || c.get("a.b.k") != Some("one  two") || c.get("core.none") != None) {
     return test.fail("the flags of a configuration: " + c.get("a.b.k").unwrap_or("?"));
   }
+  if (config.integer("+0B101k").unwrap_or(0i64) != 5120i64 || config.integer("-0b11").unwrap_or(0i64) != -3i64 || config.integer("0b102").is_ok()) {
+    return test.fail("binary configuration integers");
+  }
   return test.pass();
 }
 

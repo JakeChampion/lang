@@ -238,6 +238,24 @@ function class_row(pattern: string, text: string): string {
   return "0";
 }
 
+function test_class_exclusions(): test.TestOutcome {
+  let Ok(pair) = regex.compile("\\r|\\n") else {
+    return test.fail("CRLF alternation");
+  };
+  if (!pair.has_byte_pair_class(10u8, 13u8) || pair.has_byte_pair_class(10u8, 32u8)) {
+    return test.fail("CRLF class members");
+  }
+  for p in ["(?s:.)", "[^x]", "\\s", "(?-u:[\\r ])", "[[\\r ]&&[^x]]", "\\r| ", " |\\r"] {
+    let Ok(re) = regex.compile_excluding_class_bytes(p, [13u8, 10u8]) else {
+      return test.fail(p);
+    };
+    if (re.is_match("\r") || re.is_match("\n") || !re.is_match(" ")) {
+      return test.fail(p);
+    }
+  }
+  return test.pass();
+}
+
 function test_class_escapes(): test.TestOutcome {
   let got: string = class_row("[\\]]", "]") + class_row("[\\]]", "\\") + class_row("[\\\\]", "\\")
     + " " + class_row("[a\\-z]", "-") + class_row("[a\\-z]", "b")
@@ -293,6 +311,8 @@ function test_find_at(): test.TestOutcome {
 }
 
 function test_word_boundaries(): test.TestOutcome {
+  let nonword = unsafe { string_from_bytes_unchecked([46u8, 128u8, 33u8]) };
+  let word = unsafe { string_from_bytes_unchecked([97u8, 128u8, 33u8]) };
   let got = [
     spans("\\b{start-half}-foo\\b{end-half}", "-foo- (foo) x-foo"),
     spans("\\b-foo\\b", "-foo- (foo)"),
@@ -301,8 +321,14 @@ function test_word_boundaries(): test.TestOutcome {
     spans("\\b{end-half}", "ab c"),
     spans("\\b{start-half}", "ab c"),
     spans("\\b{start}\\w+\\b{end}", "one two"),
+    span_at("(?u)\\B", "🐱", 1),
+    span_at("(?u)\\b{start-half}", "🐱", 1),
+    span_at("(?u)\\b{end-half}", "🐱", 1),
+    span_at("(?-u)\\B", "🐱", 1),
+    span_at("(?u)\\b{start-half}", nonword, 2),
+    span_at("(?u)\\b{start-half}", word, 2),
   ];
-  return test.assert_eq_array(got, [" 0-4", "", " 5-8", " 5-8", " 2-2 4-4", " 0-0 3-3", " 0-3 4-7"]);
+  return test.assert_eq_array(got, [" 0-4", "", " 5-8", " 5-8", " 2-2 4-4", " 0-0 3-3", " 0-3 4-7", "4-4", "4-4", "4-4", "1-1", "2-2", "3-3"]);
 }
 
 function test_word_boundary_captures(): test.TestOutcome {
@@ -729,6 +755,7 @@ function main(): i32 {
   r = r.it("replace_groups numeric $1", test_replace_groups_numeric);
   r = r.it("replace_groups named ${name}", test_replace_groups_named);
   r = r.it("replace_groups $$ escape", test_replace_groups_escape);
+  r = r.it("class exclusions", test_class_exclusions);
   r = r.it("class escapes", test_class_escapes);
   r = r.it("class escape group numbering", test_class_escape_group_numbering);
   r = r.it("a generated text matches its pattern", test_generator_matches);

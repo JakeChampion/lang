@@ -24,7 +24,7 @@ pub function audio(value: vorbisfile.Audio, formats: [u8], expected: [u8], link:
   for i in 0..value.samples.len() {
     let golden = f32_from_bits(ref.word(expected, 4 * (start + i)));
     let error = value.samples[i] - golden;
-    if (!value.samples[i].is_finite() || error > 0.000001f32 || error < -0.000001f32) {
+    if (!error.is_finite() || error > 0.000001f32 || error < -0.000001f32) {
       return Err("seek PCM at " + (start + i).to_string() + ": actual " + value.samples[i].to_string() + ", expected " + golden.to_string());
     }
   }

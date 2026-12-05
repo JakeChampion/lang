@@ -406,6 +406,8 @@ func dateCases(t *testing.T) []invocation {
 	add(invocation{name: "a full stdout with --debug", args: []string{"--debug", "-d", "2024-06-15"}, stdout: stdoutFull})
 	add(invocation{name: "a full stdout with a usage error", args: []string{"-x"}, stdout: stdoutFull})
 
+	add(invocation{name: "locale diagnostic in date argument", args: []string{"-d", "café’"}, env: []string{"LC_ALL=C.UTF-8"}})
+	add(invocation{name: "locale diagnostic in date file", args: []string{"-f", "-", "+%s"}, stdin: "café\xff’\n@0\n", env: []string{"LC_ALL=C.UTF-8"}})
 	for i := range cases {
 		cases[i].withoutClockPrivilege = true
 	}

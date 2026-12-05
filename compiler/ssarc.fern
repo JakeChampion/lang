@@ -7907,6 +7907,7 @@ function proc_wait_op(name: string): ir.Op {
     "proc_waitpid_nohang" => ir.op_proc_waitpid_nohang(),
     "proc_waitpid_status" => ir.op_proc_waitpid_status(),
     "proc_wait_any" => ir.op_proc_wait_any(),
+    "proc_wait_any_nohang" => ir.op_proc_wait_any_nohang(),
     _ => ir.op_proc_waitpid(),
   };
 }
@@ -7992,7 +7993,7 @@ function os_query_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
   if (ins.str == "umask") {
     return Lowered { found: true, r: emit(r, ir.op_umask()) };
   }
-  if (util.has_str(["proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any"], ins.str)) {
+  if (util.has_str(["proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any", "proc_wait_any_nohang"], ins.str)) {
     return Lowered { found: true, r: emit(r, proc_wait_op(ins.str)) };
   }
   if (is_worker_site(ins.str)) {

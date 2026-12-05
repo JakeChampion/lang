@@ -28,7 +28,8 @@ def checksum(data):
 
 
 def page(serial, sequence, granule, flags, payload, lacing):
-    assert len(lacing) <= 255 and sum(lacing) == len(payload)
+    if len(lacing) > 255 or sum(lacing) != len(payload):
+        raise ValueError("Ogg lacing does not describe the page payload")
     data = bytearray(b'OggS' + bytes([0, flags]) + struct.pack('<qII', granule, serial, sequence) + bytes(4) + bytes([len(lacing)]) + bytes(lacing) + payload)
     data[22:26] = struct.pack('<I', checksum(data))
     return bytes(data)
@@ -68,11 +69,67 @@ def repage(values, counts, trim=0, offset=0, separate=False, long_comment=False)
         end = min(first + (2 if first == 0 and (trim or offset) else 3), len(audio))
         rendered += sum(counts[first:end])
         granule = rendered - trim + offset
-        assert granule >= 0
+        if granule < 0:
+            raise ValueError("negative granule for a completed Vorbis audio packet")
         result += complete(42, sequence, granule, 4 if end == len(audio) else 0, audio[first:end])
         sequence += 1
         first = end
     return result
+
+
+def read_pcm(name, tracks, output):
+    if len(tracks) < 4:
+        raise ValueError(f'{name}: missing track count')
+    count, = struct.unpack_from('<I', tracks)
+    if not count or len(tracks) != 4 + 16 * count:
+        raise ValueError(f'{name}: incomplete track inventory')
+    expected = list(struct.iter_unpack('<IIQ', tracks[4:]))
+    links = []
+    for rate, channels, frames in expected:
+        if not rate or not 1 <= channels <= 8 or frames >= 2**31:
+            raise ValueError(f'{name}: invalid track dimensions')
+        links.append([rate, channels, 0, bytearray()])
+    previous = -1
+    at = 0
+    while at < len(output):
+        if len(output) - at < 16:
+            raise ValueError(f'{name}: truncated PCM header')
+        link, rate, channels, frames = struct.unpack_from('<IIII', output, at)
+        at += 16
+        if link >= count or (rate, channels) != expected[link][:2]:
+            raise ValueError(f'{name}: unexpected format for link {link}')
+        if not frames:
+            raise ValueError(f'{name}: empty PCM record')
+        if link < previous:
+            raise ValueError(f'{name}: PCM links out of order')
+        previous = link
+        size = frames * channels * 4
+        if size > len(output) - at:
+            raise ValueError(f'{name}: truncated PCM for link {link}')
+        links[link][2] += frames
+        links[link][3].extend(output[at:at + size])
+        at += size
+    if [tuple(link[:3]) for link in links] != expected:
+        raise ValueError(f'{name}: decoded frame counts differ from track inventory')
+    return links
+
+
+def packet_sources(source):
+    rows = re.findall(r'Vector \{ name: "([^"]+)"[^\n]*?counts: "([^"]+)"[^\n]*?ogg: "([^"]+)"', source)
+    sources = {}
+    for name, counts, encoded in rows:
+        ogg = zlib.decompress(base64.b64decode(encoded))
+        if not ogg and name.startswith('floor0-'):
+            continue
+        if not ogg:
+            raise ValueError(f'empty encoded Vorbis fixture: {name}')
+        if name in sources:
+            raise ValueError(f'duplicate encoded Vorbis fixture: {name}')
+        sources[name] = (ogg, zlib.decompress(base64.b64decode(counts)))
+    names = [row[0] for row in PACKET['encoded_fixtures']()]
+    if set(names) != sources.keys():
+        raise ValueError(f'encoded Vorbis fixture inventory differs: {sorted(set(names) ^ sources.keys())}')
+    return [(name, sources[name][0]) for name in names], sources['mono'], sources['stereo'][0]
 
 
 def main():
@@ -81,16 +138,14 @@ def main():
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
     source = (ROOT / 'tests/stdlib/vorbis_vectors.fern').read_text()
-    rows = re.findall(r'Vector \{ name: "([^"]+)"[^\n]*?counts: "([^"]+)"[^\n]*?ogg: "([^"]+)"', source)
-    fixtures = [(name, zlib.decompress(base64.b64decode(encoded))) for name, _, encoded in rows if not name.startswith('floor0-')]
-    mono = fixtures[0][1]
+    fixtures, (mono, mono_counts), stereo = packet_sources(source)
     values = PACKET['packets'](mono)
-    counts = struct.unpack('<' + 'I' * (len(values) - 3), zlib.decompress(base64.b64decode(rows[0][1])))
+    counts = struct.unpack('<' + 'I' * (len(values) - 3), mono_counts)
     fixtures += [('repage', repage(values, counts)), ('separate-headers', repage(values, counts, separate=True)),
                  ('continued-comment', repage(values, counts, long_comment=True)),
                  ('initial-trim', repage(values, counts, trim=128)),
                  ('initial-offset', repage(values, counts, offset=12345)),
-                 ('chain-rate-channels', repage(values, counts) + fixtures[1][1])]
+                 ('chain-rate-channels', repage(values, counts) + stereo)]
     synthetic = PACKET['floor0_packets'](8, 1, 1, 0)
     small = complete(73, 0, 0, 2, synthetic[:1])
     small += complete(73, 1, 0, 0, synthetic[1:3])
@@ -108,18 +163,8 @@ def main():
         for name, encoded in fixtures:
             path.write_bytes(encoded)
             output = subprocess.check_output([str(args.reference), 'seek', str(path)])
-            at, links = 0, []
-            while at < len(output):
-                link, rate, channels, frames = struct.unpack_from('<IIII', output, at)
-                at += 16
-                if link == len(links):
-                    links.append([rate, channels, 0, bytearray()])
-                assert 0 <= link < len(links) and links[link][:2] == [rate, channels]
-                size = frames * channels * 4
-                links[link][2] += frames
-                links[link][3] += output[at:at + size]
-                at += size
-            assert at == len(output)
+            tracks = subprocess.check_output([str(args.reference), 'tracks', str(path)])
+            links = read_pcm(name, tracks, output)
             formats = b''.join(struct.pack('<III', *link[:3]) for link in links)
             pcm = b''.join(link[3] for link in links)
             row = f'Vector {{ name: "{name}", encoded: "{pack(encoded)}", formats: "{pack(formats)}", pcm: "{pack(pcm)}" }}'

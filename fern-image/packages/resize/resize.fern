@@ -38,16 +38,6 @@ pub function fit_dimensions(width: i32, height: i32, max_width: i32, max_height:
   return Ok(Dimensions { width: if (fitted < 1) { 1 } else { fitted }, height: max_height });
 }
 
-function clamp(value: i32, maximum: i32): i32 {
-  if (value < 0) {
-    return 0;
-  }
-  if (value > maximum) {
-    return maximum;
-  }
-  return value;
-}
-
 pub function bilinear_axis(index: i32, source_size: i32, output_size: i32): Result[BilinearAxis, pixels.ImageError] {
   if (source_size <= 0 || output_size <= 0) {
     return Err(pixels.Dimensions);
@@ -55,10 +45,14 @@ pub function bilinear_axis(index: i32, source_size: i32, output_size: i32): Resu
   if (index < 0 || index >= output_size) {
     return Err(pixels.Bounds);
   }
-  let scaled = (index as f64 + 0.5) * (source_size as f64) / (output_size as f64) - 0.5;
-  let position = if (scaled < 0.0) { 0.0 } else { scaled };
-  let first = clamp(position as i32, source_size - 1);
-  return Ok(BilinearAxis { first: first, second: clamp(first + 1, source_size - 1), weight: position - first as f64 });
+  // Keep the integer source coordinate exact before converting its remainder to a weight.
+  let numerator = (index as i64 * 2 + 1) * (source_size as i64) - output_size as i64;
+  let position = if (numerator < 0) { 0 } else { numerator };
+  let denominator = output_size as i64 * 2;
+  let first = (position / denominator) as i32;
+  let second = if (first < source_size - 1) { first + 1 } else { first };
+  let weight = (position % denominator) as f64 / (denominator as f64);
+  return Ok(BilinearAxis { first: first, second: second, weight: weight });
 }
 
 function byte(value: f64): u8 {
@@ -181,6 +175,12 @@ function nearest_image(source: pixels.Image, layout: pixels.Layout): pixels.Imag
     return source;
   }
   let n = pixels.channels(layout.format);
+  // The center sample is floor((x * source_width + floor(source_width / 2)) / output_width).
+  // Advance its quotient and remainder together without dividing for every pixel.
+  let step = source.layout.width / layout.width;
+  let extra = source.layout.width % layout.width;
+  let first = source.layout.width / 2 / layout.width;
+  let phase = source.layout.width / 2 % layout.width;
   let data = __alloc_u8(layout.bytes);
   for y in 0..layout.height {
     let from = center_index(y, source.layout.height, layout.height) * source.layout.stride;
@@ -189,13 +189,21 @@ function nearest_image(source: pixels.Image, layout: pixels.Layout): pixels.Imag
       data = __bytes_into(data, to, source.data, from, layout.stride);
       continue;
     }
-    for x in 0..layout.width {
-      let at = from + center_index(x, source.layout.width, layout.width) * n;
+    let sx = first;
+    let remainder = phase;
+    for _ in 0..layout.width {
+      let at = from + sx * n;
       data = data.with(to, source.data[at]).with(to + 1, source.data[at + 1]).with(to + 2, source.data[at + 2]);
       if (n == 4) {
         data = data.with(to + 3, source.data[at + 3]);
       }
       to += n;
+      sx += step;
+      remainder += extra;
+      if (remainder >= layout.width) {
+        remainder -= layout.width;
+        sx += 1;
+      }
     }
   }
   return pixels.Image { layout: layout, data: data };

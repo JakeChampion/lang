@@ -2,6 +2,7 @@
 
 The decoder supports integer PCM at 8, 16, 24, and 32 bits, including WAVE_FORMAT_EXTENSIBLE PCM.
 Extensible integer PCM can use fewer valid bits than its container, with samples aligned to the most significant bit.
+A zero valid-bit field in an extensible format uses the full container width.
 Eight-bit PCM WAVE containers are unsigned on disk. The API converts them to signed PCM.
 
 `inspect_linear` also accepts IEEE float at 32 or 64 bits, including its extensible subformat.
@@ -57,7 +58,10 @@ pub function format_prefix(input: [u8], size: i32): Result[linear.Format, pcm.Au
       || wire.le(input, 16, 2) > (size - 18) as u64) {
       return Err(pcm.Header);
     }
-    valid_bits = wire.le(input, 18, 2) as i32;
+    let declared = wire.le(input, 18, 2) as i32;
+    if (declared != 0) {
+      valid_bits = declared;
+    }
     let guid: u8[] = [1, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113];
     kind = wire.le(input, 24, 4) as i32;
     for i in 4..16 {

@@ -197,19 +197,26 @@ func idContinue(r rune) bool {
 // binaryProps are the binary properties of \p{...}: those of Go's unicode
 // package that UTS #18 names, and properties that UCD derives from them.
 func binaryProps() map[string]func(rune) bool {
+	extend := func(r rune) bool { return unicode.In(r, unicode.Me, unicode.Mn, unicode.Other_Grapheme_Extend) }
 	props := map[string]func(rune) bool{
-		"Alphabetic":    isAlphabetic,
-		"ID_Start":      idStart,
-		"ID_Continue":   idContinue,
-		"XID_Start":     func(r rune) bool { return idStart(r) && !inRuneRanges(xidStartExcluded, r) },
-		"XID_Continue":  func(r rune) bool { return idContinue(r) && !inRuneRanges(xidContinueExcluded, r) },
-		"Bidi_Mirrored": func(r rune) bool { return inRuneRanges(bidiMirrored, r) },
-		"Lowercase":     func(r rune) bool { return unicode.In(r, unicode.Ll, unicode.Other_Lowercase) },
-		"Uppercase":     func(r rune) bool { return unicode.In(r, unicode.Lu, unicode.Other_Uppercase) },
-		"Math":          func(r rune) bool { return unicode.In(r, unicode.Sm, unicode.Other_Math) },
-		"Any":           func(r rune) bool { return true },
-		"ASCII":         func(r rune) bool { return r < 128 },
-		"Assigned":      isAssigned,
+		"Grapheme_Extend": extend,
+		"Grapheme_Base": func(r rune) bool {
+			return isAssigned(r) && !unicode.In(r, unicode.C, unicode.Zl, unicode.Zp) && !extend(r)
+		},
+		"Grapheme_Link":                func(r rune) bool { return inRuneRanges(graphemeLink, r) },
+		"Default_Ignorable_Code_Point": func(r rune) bool { return inRuneRanges(defaultIgnorable, r) },
+		"Alphabetic":                   isAlphabetic,
+		"ID_Start":                     idStart,
+		"ID_Continue":                  idContinue,
+		"XID_Start":                    func(r rune) bool { return idStart(r) && !inRuneRanges(xidStartExcluded, r) },
+		"XID_Continue":                 func(r rune) bool { return idContinue(r) && !inRuneRanges(xidContinueExcluded, r) },
+		"Bidi_Mirrored":                func(r rune) bool { return inRuneRanges(bidiMirrored, r) },
+		"Lowercase":                    func(r rune) bool { return unicode.In(r, unicode.Ll, unicode.Other_Lowercase) },
+		"Uppercase":                    func(r rune) bool { return unicode.In(r, unicode.Lu, unicode.Other_Uppercase) },
+		"Math":                         func(r rune) bool { return unicode.In(r, unicode.Sm, unicode.Other_Math) },
+		"Any":                          func(r rune) bool { return true },
+		"ASCII":                        func(r rune) bool { return r < 128 },
+		"Assigned":                     isAssigned,
 	}
 	for name, t := range unicode.Properties {
 		if name == "STerm" {

@@ -14,6 +14,12 @@ pub function missing(): i32 {
   return 2;
 }
 
+// Resolve existing symlinks and allow missing names, but propagate errors
+// such as a non-directory parent. Git uses this for repository path queries.
+pub function allow_missing_names(): i32 {
+  return 3;
+}
+
 function unchecked_links(): i32 {
   return 20;
 }
@@ -124,6 +130,13 @@ pub function canonicalize_with_link_limit(name: string, mode: i32, logical: bool
       continue;
     }
 
+    if (mode == allow_missing_names() && !logical) {
+      let number = errno.of(err);
+      if (number != errno.EINVAL && number != errno.ENOENT) {
+        return Err(err);
+      }
+      continue;
+    }
     let rest = slice_unchecked(path, end, path.len()) + "";
     let ok = mode == missing();
     if (!ok) {

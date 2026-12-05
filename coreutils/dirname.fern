@@ -1,6 +1,5 @@
 import "std/string";
 import "std/array";
-import "std/io_buffered";
 import "./lib/gnu";
 
 function help_text(): string {
@@ -13,33 +12,6 @@ function help_text(): string {
   out += "      --help     display this help and exit\n";
   out += "      --version  output version information and exit\n";
   return out;
-}
-
-function dir_name(s: string): string {
-  let end = s.len();
-  while (end > 0 && s[end - 1] as i32 == 47) {
-    end -= 1;
-  }
-  if (end == 0) {
-    if (s.len() > 0) {
-      return "/";
-    }
-    return ".";
-  }
-  let i = end;
-  while (i > 0 && s[i - 1] as i32 != 47) {
-    i -= 1;
-  }
-  if (i == 0) {
-    return ".";
-  }
-  while (i > 0 && s[i - 1] as i32 == 47) {
-    i -= 1;
-  }
-  if (i == 0) {
-    return "/";
-  }
-  return slice_unchecked(s, 0, i) + "";
 }
 
 pub function main(): i32 {
@@ -63,16 +35,17 @@ pub function main(): i32 {
   if (operands.len() == 0) {
     gnu.die_usage("missing operand", 1);
   }
-  let term = "\n";
-  if (zero) {
-    term = "\x00";
+  let term = if (zero) { "\x00" } else { "\n" };
+  let o = gnu.stdio_new();
+  let h = buf_new(o.cap);
+  for name in operands {
+    let end = gnu.dir_end(name);
+    if (end == 0) {
+      o = o.write_field(h, ".", 0, 1, term);
+    } else {
+      o = o.write_field(h, name, 0, end, term);
+    }
   }
-  let o = gnu.out_new();
-  let i = 0;
-  while (i < operands.len()) {
-    o = gnu.put(o, dir_name(operands[i]) + term);
-    i += 1;
-  }
-  gnu.finish(o);
+  o.finish_fields(h).close_stdout();
   return 0;
 }

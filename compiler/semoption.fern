@@ -4,24 +4,34 @@ import "./ssasem";
 import "./semrecords";
 import "./typeinfo";
 
-function option_schema(f: ssasem.Func, t: typeinfo.Type): i32 {
-  let at = semrecords.find_enum(f.enums, t);
-  if (at < 0 || ssasem.has_finalizer(f, t)) {
-    return -1;
+struct ScalarOption { value: i32, payload: typeinfo.Type }
+
+function scalar_options(f: ssasem.Func): ScalarOption[] {
+  let options: ScalarOption[] = [];
+  if (f.enums.len() == 0) {
+    return options;
   }
-  let e = f.enums[at];
-  if (e.layout != semrecords.layout_option() || e.variants.len() != 2) {
-    return -1;
+  for v in 0..f.values.len() {
+    let t = f.values[v];
+    let at = semrecords.find_enum(f.enums, t);
+    if (at < 0 || ssasem.has_finalizer(f, t)) {
+      continue;
+    }
+    let e = f.enums[at];
+    if (e.layout != semrecords.layout_option() || e.variants.len() != 2) {
+      continue;
+    }
+    let some = e.variants[0];
+    let none = e.variants[1];
+    if (some.name != "Some" || none.name != "None" || some.fields.len() != 1 || none.fields.len() != 0) {
+      continue;
+    }
+    let payload = some.fields[0].ty;
+    if (ssasem.is_scalar(payload)) {
+      options = options.append(ScalarOption { value: v, payload: payload });
+    }
   }
-  let some = e.variants[0];
-  let none = e.variants[1];
-  if (some.name != "Some" || none.name != "None" || some.fields.len() != 1 || none.fields.len() != 0) {
-    return -1;
-  }
-  if (!ssasem.is_scalar(some.fields[0].ty)) {
-    return -1;
-  }
-  return at;
+  return options;
 }
 
 function member(active: boolean[], v: i32): boolean {
@@ -46,12 +56,14 @@ function local_read(ins: ssa.SInst, active: boolean[]): boolean {
   return ins.kind_tag == ssasem.variant_get() && ins.str == "Some" && ins.imm == 0;
 }
 
-function candidates(f: ssasem.Func): boolean[] {
-  let active: boolean[] = [];
+function candidates(f: ssasem.Func, options: ScalarOption[]): boolean[] {
+  let active = __alloc_bool(f.values.len());
+  for opt in options {
+    active = active.with(opt.value, true);
+  }
   let peers: i32[][] = [];
   let bad = __alloc_bool(f.values.len());
-  for t in f.values {
-    active = active.append(option_schema(f, t) >= 0);
+  for _ in 0..f.values.len() {
     peers = peers.append([]);
   }
   for b in f.graph.blocks {
@@ -82,13 +94,12 @@ function candidates(f: ssasem.Func): boolean[] {
     }
   }
   let queue: i32[] = [];
-  let v = 0;
-  while (v < active.len()) {
-    if (active[v] && bad[v]) {
+  for opt in options {
+    let v = opt.value;
+    if (bad[v]) {
       queue = queue.append(v);
       active = active.with(v, false);
     }
-    v += 1;
   }
   let i = 0;
   while (i < queue.len()) {
@@ -144,18 +155,20 @@ function projection(ins: ssa.SInst, payloads: i32[]): ssa.SInst {
 }
 
 pub function split(f: ssasem.Func): ssasem.Func {
-  let active = candidates(f);
+  let options = scalar_options(f);
+  if (options.len() == 0) {
+    return f;
+  }
+  let active = candidates(f, options);
   let values = f.values;
-  let payloads: i32[] = [];
-  for v in 0..f.values.len() {
-    let p: i32 = -1;
+  let payloads = __alloc_i32(f.values.len());
+  for opt in options {
+    let v = opt.value;
     if (active[v]) {
-      p = values.len();
-      let at = option_schema(f, f.values[v]);
-      values = values.append(f.enums[at].variants[0].fields[0].ty);
+      payloads = payloads.with(v, values.len());
+      values = values.append(opt.payload);
       values = values.with(v, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }));
     }
-    payloads = payloads.append(p);
   }
   if (values.len() == f.values.len()) {
     return f;
@@ -201,17 +214,21 @@ pub function niche(f: ssasem.Func): Niched {
   let changed = false;
   for b in 0..blocks.len() {
     let insts = blocks[b].insts;
+    let rewritten = false;
     for i in 0..insts.len() {
       let ins = insts[i];
       if (ins.kind_tag == ssasem.variant_new() && ins.str == "Some" && ins.args.len() == 1 && ins.result >= 0 && ssasem.niche_option(f, f.values[ins.result])) {
         insts = insts.with(i, ssa.SInst { ...ins, kind_tag: ssasem.variant_up(), imm: 0 });
-        changed = true;
+        rewritten = true;
       } else if (ins.kind_tag == ssasem.variant_get() && ins.str == "Some" && ins.args.len() == 1 && ins.args[0] >= 0 && ssasem.niche_option(f, f.values[ins.args[0]])) {
         insts = insts.with(i, ssa.SInst { ...ins, kind_tag: ssasem.variant_as(), imm: 0 });
-        changed = true;
+        rewritten = true;
       }
     }
-    blocks = blocks.with(b, ssa.SBlock { ...blocks[b], insts: insts });
+    if (rewritten) {
+      blocks = blocks.with(b, ssa.SBlock { ...blocks[b], insts: insts });
+      changed = true;
+    }
   }
   if (!changed) {
     return Niched { f: f, changed: false };

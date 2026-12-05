@@ -12,7 +12,8 @@ import statistics
 import struct
 import subprocess
 
-from mp3_bench_metrics import timed_metrics
+from bench_cpu import cpu_model
+from mp3_bench_metrics import pin_cpu, timed_metrics
 
 ROOT = Path(__file__).resolve().parent.parent
 HEADERS = {
@@ -47,6 +48,7 @@ def main():
     parser.add_argument('--baseline-workspace', action='store_true')
     parser.add_argument('--compare-workspace', action='store_true',
                         help='compare reusable and per-frame scratch in the same standard library')
+    parser.add_argument('--cpu', type=int, help='logical CPU for all workers (default: first allowed CPU)')
     args = parser.parse_args()
     if args.compare_workspace:
         if args.baseline_stdlib or args.baseline_workspace:
@@ -55,14 +57,21 @@ def main():
         args.baseline_stdlib = ROOT / 'internal/stdlib'
     if args.baseline_workspace and not args.baseline_stdlib:
         parser.error('--baseline-workspace needs --baseline-stdlib')
-    assert args.rounds > 0 and args.trials >= 3
-    assert platform.system() == 'Linux', 'RSS metrics use Linux /proc'
+    if args.rounds <= 0 or args.trials < 3:
+        parser.error('positive rounds and at least three trials are required')
+    if platform.system() != 'Linux':
+        parser.error('RSS metrics use Linux /proc')
+    try:
+        allowed, cpu = pin_cpu(args.cpu)
+    except ValueError as error:
+        parser.error(str(error))
     target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux'}[platform.machine()]
     work = args.output.resolve()
     work.mkdir(parents=True, exist_ok=True)
     for name, expected in HEADERS.items():
         path = args.reference_dir / name
-        assert sha(path) == expected, name + ' hash differs'
+        if sha(path) != expected:
+            raise ValueError(f'{name} hash differs')
         (work / name).write_bytes(path.read_bytes())
     spec = importlib.util.spec_from_file_location('vectors', ROOT / 'scripts/gen-mp2-vectors.py')
     vectors = importlib.util.module_from_spec(spec)
@@ -92,7 +101,8 @@ def main():
     if args.workspace or args.baseline_workspace:
         source_text = driver.read_text().replace('  let codec = mp2.decoder();', '  let codec = mp2.decoder();\n  let work = mp2.workspace();')
         source_text = source_text.replace('let (next, result) = codec.decode_frame_into(input, at, buffer, pcm.default_limits());', 'let (next, scratch, result) = codec.decode_frame_with(input, at, buffer, work, pcm.default_limits());\n    work = scratch;')
-        assert 'decode_frame_with' in source_text
+        if 'decode_frame_with' not in source_text:
+            raise ValueError('workspace driver does not use decode_frame_with')
         workspace_driver.write_text(source_text)
     candidate_driver = workspace_driver if args.workspace else driver
     binaries = {'fern': work / 'fern', 'scalar': work / 'scalar', 'simd': work / 'simd'}
@@ -121,6 +131,7 @@ def main():
                 order = list(binaries) if trial % 2 == 0 else list(reversed(binaries))
                 for name in order:
                     output = work / f'{name}-{kind}-{mode}.pcm'
+                    output.unlink(missing_ok=True)
                     before = resource.getrusage(resource.RUSAGE_CHILDREN)
                     result = subprocess.run([str(binaries[name]), str(encoded), mode,
                                              str(args.rounds), str(output), args.timing], capture_output=True,
@@ -150,14 +161,16 @@ def main():
             for name in binaries:
                 output = work / f'{name}-{kind}-{mode}.pcm'
                 pcm = output.read_bytes()
-                assert len(pcm) == len(reference)
+                if len(pcm) != len(reference):
+                    raise ValueError(f'{name} {kind} {mode}: PCM length differs from scalar')
                 values = [value for value, in struct.iter_unpack('<f', pcm)]
                 if not all(map(math.isfinite, values)):
                     raise ValueError(f'{name} {kind} {mode}: nonfinite PCM')
                 error = max(abs(a - b) for a, b in zip(reference_values, values))
-                assert error < 0.00002, (name, kind, mode, error)
-                if name != 'simd':
-                    assert pcm == reference, (kind, mode)
+                if error >= 0.00002:
+                    raise ValueError(f'{name} {kind} {mode}: maximum PCM error {error} exceeds tolerance')
+                if name != 'simd' and pcm != reference:
+                    raise ValueError(f'{name} {kind} {mode}: PCM differs from scalar')
                 group = [r for r in rows if (r['name'], r['input'], r['mode']) == (name, kind, mode)]
                 comparisons.append({'name': name, 'input': kind, 'mode': mode,
                                     'pcm_sha256': sha(output), 'max_absolute_error': error,
@@ -165,19 +178,23 @@ def main():
                                                 for key in group[0] if key not in ['name', 'input', 'mode', 'trial']}})
         for name in binaries:
             group = [r for r in rows if r['name'] == name and r['input'] == kind]
-            assert len({r['samples'] for r in group}) == 1
-            if args.timing == 'checksum':
-                assert len({r['checksum'] for r in group}) == 1
+            if len({r['samples'] for r in group}) != 1:
+                raise ValueError(f'{name} {kind}: sample counts differ across modes')
+            if args.timing == 'checksum' and len({r['checksum'] for r in group}) != 1:
+                raise ValueError(f'{name} {kind}: checksums differ across modes')
         group = [r for r in rows if r['name'] in ['fern', 'baseline', 'scalar'] and r['input'] == kind]
         for mode in ['whole', 'frames']:
-            assert len({(r['samples'], r['checksum']) for r in group if r['mode'] == mode}) == 1
+            if len({(r['samples'], r['checksum']) for r in group if r['mode'] == mode}) != 1:
+                raise ValueError(f'{kind} {mode}: decoder sample counts or checksums differ')
     if args.compare_workspace:
         for kind in inputs:
             allocations = {c['name']: c['medians']['allocs'] for c in comparisons
                            if c['input'] == kind and c['mode'] == 'frames' and c['name'] in ('fern', 'baseline')}
-            assert allocations['fern'] < allocations['baseline'], (kind, allocations)
-    report = {'machine': platform.platform(), 'target': target, 'build_flags': build_flags,
-              'cpu': Path('/proc/cpuinfo').read_text().splitlines()[4],
+            if allocations['fern'] >= allocations['baseline']:
+                raise ValueError(f'{kind}: workspace did not reduce allocations: {allocations}')
+    report = {'allowed_affinity': allowed, 'pinned_cpu': cpu,
+              'machine': platform.platform(), 'target': target, 'build_flags': build_flags,
+              'cpu': cpu_model(Path('/proc/cpuinfo').read_text(), cpu),
               'compiler_sha256': sha(args.compiler), 'stdlib_sha256': tree_hash(ROOT / 'internal/stdlib'),
               'reference_revision': vectors.REVISION, 'headers': HEADERS,
               'cc': subprocess.check_output(['cc', '--version'], text=True).splitlines()[0],
@@ -199,9 +216,11 @@ def main():
                 output = subprocess.check_output([binaries[name], 'state', str(count)], text=True)
                 measurements[name] = dict((k, int(v)) for k, v in
                                           (line.split('=', 1) for line in output.splitlines()))
-                assert measurements[name]['decoders'] == count
+                if measurements[name]['decoders'] != count:
+                    raise ValueError(f'{name}: expected {count} idle decoders')
             for key in ('allocs', 'fresh_bytes'):
-                assert measurements['fern'][key] == measurements['baseline'][key], (count, key)
+                if measurements['fern'][key] != measurements['baseline'][key]:
+                    raise ValueError(f'{count} idle decoders: {key} differs from baseline')
             state[str(count)] = measurements
         report['idle_decoders'] = state
     if args.baseline_stdlib:

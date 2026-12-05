@@ -30,7 +30,8 @@ class ObservationTests(unittest.TestCase):
     def test_heap_controls(self):
         valid = "leakcheck: allocs=10 frees=10 live_bytes=0\n"
         heap(valid)
-        for value in ("", valid * 2, "leakcheck: allocs=0 frees=0 live_bytes=0\n",
+        for value in ("", valid * 2, "prefix " + valid,
+                      valid.rstrip() + "x1", valid.rstrip() + " from=exit", valid + "leakcheck: broken", "leakcheck: allocs=0 frees=0 live_bytes=0\n",
                       valid.replace("frees=10", "frees=9"), valid.replace("bytes=0", "bytes=1")):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 heap(value)

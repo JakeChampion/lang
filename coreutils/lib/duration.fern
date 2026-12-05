@@ -34,8 +34,13 @@ pub function parse(f: ld.Format, s: string): Option[ld.LD] {
   if (r.v.is_nan()) {
     return None;
   }
-  if (r.v.neg && !r.v.is_zero()) {
+  if (r.v.neg && (!r.v.is_zero() || r.erange)) {
     return None;
+  }
+  // Positive underflow must still arm a timeout. Exact zero disables it.
+  if (r.erange && r.v.is_zero()) {
+    let smallest = f.zero(false);
+    return Some(ld.LD { ...smallest, lo: 1u64 });
   }
   if (scale == 1 as i64) {
     return Some(r.v);

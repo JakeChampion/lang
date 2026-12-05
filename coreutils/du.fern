@@ -1,14 +1,14 @@
 import "./lib/canon";
 import "std/string";
-import "std/array";
 import "std/u64";
 import "std/i64";
 import "std/io_buffered";
 import "std/io";
-import "std/utf8";
 import "std/u8";
 import "core/map";
 import "./lib/gnu";
+import "./lib/locale";
+import "./lib/diagnostic";
 import "./lib/fnmatch";
 import "./lib/timefmt";
 import "std/tz";
@@ -146,7 +146,7 @@ function time_ctime(): i32 {
   return 2;
 }
 
-pub struct Conf { all: boolean, apparent: boolean, block_size: u64, suffix: string, human: u64, total: boolean, deref: i32, max_depth: u64, inodes: boolean, count_links: boolean, separate_dirs: boolean, threshold: i64, has_threshold: boolean, time_kind: i32, time_format: timefmt.Format, zone: tz.Zone, excludes: fnmatch.BytePattern[], one_file_system: boolean, terminator: string }
+pub struct Conf { all: boolean, apparent: boolean, block_size: u64, suffix: string, human: u64, numeric: locale.Numeric, total: boolean, deref: i32, max_depth: u64, inodes: boolean, count_links: boolean, separate_dirs: boolean, threshold: i64, has_threshold: boolean, time_kind: i32, time_format: timefmt.Format, zone: tz.Zone, excludes: fnmatch.BytePattern[], one_file_system: boolean, terminator: string }
 
 function help_text(): string {
   let out = "";
@@ -312,7 +312,8 @@ function wants_line(c: Conf, depth: i32, is_dir: boolean): boolean {
 }
 
 function emit(c: Conf, o: io_buffered.BufWriter, size: u64, tsec: i64, tnsec: i64, display: string): io_buffered.BufWriter {
-  let w = gnu.put(o, blocks.format_size(size, c.block_size, c.suffix, c.human) + "\t");
+  let text = blocks.format_size(size, c.block_size, c.suffix, c.human, c.numeric.point);
+  let w = gnu.put(o, locale.grouped(text, c.numeric).0 + "\t");
   if (c.time_kind != time_none()) {
     w = gnu.put_bytes(w, timefmt.format_bytes(c.time_format, c.zone, tsec, tnsec));
     w = gnu.put(w, "\t");
@@ -356,7 +357,7 @@ function stat_child(top: Frame, path: string, name: string): Result[FileStat, Io
   }
 }
 
-function walk(c: Conf, names: string[], have_files0: boolean, list_name: string, from_stdin: boolean): i32 {
+function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReader], list_name: string): i32 {
   let out = gnu.out_new();
   let seen: Map[(i64, i64), i32] = map_new(1024);
   let failed = false;
@@ -364,13 +365,44 @@ function walk(c: Conf, names: string[], have_files0: boolean, list_name: string,
   let gtime = 0 as i64;
   let gnsec = 0 as i64;
   let stack: Frame[] = [];
-  let track_all = names.len() > 1 || c.deref == deref_all();
+  let have_files0 = stream.is_some();
+  let track_all = have_files0 || names.len() > 1 || c.deref == deref_all();
 
   let oi = 0;
-  while (oi < names.len()) {
-    let arg = names[oi];
+  while (true) {
+    let arg = "";
+    if let Some(reader) = stream {
+      match (reader.next_line_bytes()) {
+        Ok((record, next)) => {
+          stream = Some(next);
+          let Some(bytes) = record else {
+            break;
+          };
+          let end = bytes.len();
+          if (end > 0 && bytes[end - 1] == 0 as u8) {
+            end -= 1;
+          }
+          arg = unsafe { string_from_bytes_range_unchecked(bytes, 0, end) };
+        },
+        Err(e) => {
+          out = gnu.error_out(out, gnu.quotef(list_name) + ": read error: " + gnu.io_error_text(e));
+          failed = true;
+          break;
+        }
+      }
+    } else {
+      if (oi == names.len()) {
+        break;
+      }
+      arg = names[oi];
+    }
     let ordinal = oi + 1;
     oi += 1;
+    if (gnu.unsupported_path_bytes(arg)) {
+      out = gnu.error_out(out, gnu.quotef(list_name) + ":" + ordinal.to_string() + ": invalid UTF-8 file name");
+      failed = true;
+      continue;
+    }
     if (arg.len() == 0) {
       let where = "";
       if (have_files0) {
@@ -380,7 +412,7 @@ function walk(c: Conf, names: string[], have_files0: boolean, list_name: string,
       failed = true;
       continue;
     }
-    if (from_stdin && arg == "-") {
+    if (have_files0 && list_name == "-" && arg == "-") {
       out = gnu.error_out(out, "when reading file names from standard input, no file name of '-' allowed");
       failed = true;
       continue;
@@ -653,7 +685,7 @@ function zero_stat(): FileStat {
   return FileStat { is_file: false, is_dir: false, size: 0 as i64, mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32, dev: 0 as i64, rdev: 0 as i64, ino: 0 as i64, blksize: 0 as i64, blocks: 0 as i64, atime: 0 as i64, atime_nsec: 0 as i64, mtime: 0 as i64, mtime_nsec: 0 as i64, ctime: 0 as i64, ctime_nsec: 0 as i64, btime: 0 as i64, btime_nsec: 0 as i64 };
 }
 
-struct Slurp { bytes: u8[], ok: boolean, at_open: boolean, err: Option[IoError] }
+struct Slurp { bytes: u8[], ok: boolean, err: Option[IoError] }
 
 function slurp(path: string): Slurp {
   let r = stdin();
@@ -663,7 +695,7 @@ function slurp(path: string): Slurp {
         r = f;
       },
       Err(e) => {
-        return Slurp { bytes: [], ok: false, at_open: true, err: Some(e) };
+        return Slurp { bytes: [], ok: false, err: Some(e) };
       }
     }
   }
@@ -673,10 +705,10 @@ function slurp(path: string): Slurp {
   }
   match (result) {
     Ok(bytes) => {
-      return Slurp { bytes: bytes, ok: true, at_open: false, err: None };
+      return Slurp { bytes: bytes, ok: true, err: None };
     },
     Err(e) => {
-      return Slurp { bytes: [], ok: false, at_open: false, err: Some(e) };
+      return Slurp { bytes: [], ok: false, err: Some(e) };
     }
   }
 }
@@ -705,30 +737,6 @@ function exclude_patterns(text: u8[]): fnmatch.BytePattern[] {
   return out;
 }
 
-function files0_names(bytes: u8[], origin: string): Option[string[]] {
-  let out: string[] = [];
-  let start = 0;
-  let ordinal = 0;
-  while (start < bytes.len()) {
-    let end = __memchr_bytes(bytes, 0, start);
-    if (end < 0) {
-      end = bytes.len();
-    }
-    ordinal += 1;
-    match (utf8.from_bytes(array.slice(bytes, start, end))) {
-      Ok(name) => {
-        out = out.append(name);
-      },
-      Err(_) => {
-        gnu.error(gnu.quotef(origin) + ":" + (ordinal as i64).to_string() + ": invalid UTF-8 file name");
-        return None;
-      }
-    }
-    start = end + 1;
-  }
-  return Some(out);
-}
-
 function time_word(v: string): i32 {
   let names: string[] = ["atime", "access", "use", "ctime", "status"];
   let kinds: i32[] = [time_atime(), time_atime(), time_atime(), time_ctime(), time_ctime()];
@@ -755,16 +763,16 @@ function time_word(v: string): i32 {
   if (ambiguous) {
     what = "ambiguous";
   }
-  gnu.error(what + " argument " + gnu.quote(v) + " for " + gnu.quote("--time"));
+  gnu.error(what + " argument " + diagnostic.quote(v) + " for " + diagnostic.quote("--time"));
   eprint("Valid arguments are:");
-  eprint("  - 'atime', 'access', 'use'");
-  eprint("  - 'ctime', 'status'");
+  eprint("  - " + diagnostic.quote("atime") + ", " + diagnostic.quote("access") + ", " + diagnostic.quote("use"));
+  eprint("  - " + diagnostic.quote("ctime") + ", " + diagnostic.quote("status"));
   gnu.try_help(1);
   return time_mtime();
 }
 
 pub function die_time_style(spec: string, names: string[], posix: boolean, status: i32, what: string): void {
-  gnu.error(what + " argument " + gnu.quote(spec) + " for " + gnu.quote("time style"));
+  gnu.error(what + " argument " + diagnostic.quote(spec) + " for " + diagnostic.quote("time style"));
   eprint("Valid arguments are:");
   let prefix = "";
   if (posix) {
@@ -820,8 +828,8 @@ function parse_depth(spec: string): u64 {
     i += 1;
   }
   let n: (u64, i32, boolean) = blocks.scan_number(spec, i);
-  if (n.1 == i || n.1 != spec.len() || n.2 || neg && n.0 != 0 as u64) {
-    gnu.die_usage("invalid maximum depth " + gnu.quote(spec), 1);
+  if (n.1 == i || n.1 != spec.len() || n.2 || n.0 > 9223372036854775807u64 || neg && n.0 != 0 as u64) {
+    gnu.die_usage("invalid maximum depth " + diagnostic.quote(spec), 1);
   }
   return n.0;
 }
@@ -861,7 +869,7 @@ pub function main(): i32 {
   let argv = args();
   let opts = declare_options();
 
-  let c = Conf { all: false, apparent: false, block_size: 1024 as u64, suffix: "", human: 0 as u64, total: false, deref: deref_none(), max_depth: 0 as u64 - 1 as u64, inodes: false, count_links: false, separate_dirs: false, threshold: 0 as i64, has_threshold: false, time_kind: time_none(), time_format: timefmt.compile("%Y-%m-%d %H:%M"), zone: tz.utc_zone(), excludes: [], one_file_system: false, terminator: "\n" };
+  let c = Conf { all: false, apparent: false, block_size: 1024 as u64, suffix: "", human: 0 as u64, numeric: locale.plain_numeric(), total: false, deref: deref_none(), max_depth: 0 as u64 - 1 as u64, inodes: false, count_links: false, separate_dirs: false, threshold: 0 as i64, has_threshold: false, time_kind: time_none(), time_format: timefmt.compile("%Y-%m-%d %H:%M"), zone: tz.utc_zone(), excludes: [], one_file_system: false, terminator: "\n" };
   let unit = blocks.default_unit();
   let summarize = false;
   let depth_text = "";
@@ -927,7 +935,7 @@ pub function main(): i32 {
           summarize = true;
         } else if (m.id == opt_threshold()) {
           let t = blocks.parse_num(m.value, true, false, true);
-          if (t.status == blocks.size_ok() && t.neg && t.value == 0 as u64) {
+          if (t.status == blocks.size_ok() && t.value == 0u64 && m.value.starts_with("-")) {
             gnu.error("invalid --threshold argument '-0'");
             exit(1);
           }
@@ -1009,32 +1017,38 @@ pub function main(): i32 {
   if (unit.show_suffix) {
     suffix = blocks.unit_text(unit.block_size, unit.base, unit.with_b);
   }
-  c = Conf { ...c, block_size: unit.block_size, human: unit.human, suffix: suffix };
+  c = Conf { ...c, block_size: unit.block_size, human: unit.human, numeric: if (unit.human != 0u64 || unit.grouping) { locale.numeric(unit.grouping) } else { locale.plain_numeric() }, suffix: suffix };
 
   let operands = g.operands();
   let names = operands;
-  let from_stdin = false;
-  let list_name = "";
+  let source = stdin();
+  let stream: Option[io_buffered.ByteLineReader] = None;
   if (have_files0) {
     if (operands.len() > 0) {
-      gnu.error("extra operand " + gnu.quote(operands[0]) + "\nfile operands cannot be combined with --files0-from");
+      gnu.error("extra operand " + diagnostic.quote(operands[0]) + "\nfile operands cannot be combined with --files0-from");
       gnu.try_help(1);
     }
-    list_name = files0;
-    from_stdin = files0 == "-";
-    match (read_name_list(files0)) {
-      Some(list) => {
-        names = list;
-      },
-      None => {
-        return 1;
+    if (files0 != "-") {
+      match (open_reader(files0)) {
+        Ok(r) => {
+          source = r;
+        },
+        Err(e) => {
+          gnu.error("cannot open " + gnu.quotea(files0) + " for reading: " + gnu.io_error_text(e));
+          return 1;
+        }
       }
     }
+    stream = Some(io_buffered.byte_line_reader_new(source, 0, 4096));
   } else if (operands.len() == 0) {
     names = [".".to_string()];
   }
 
-  return walk(c, names, have_files0, list_name, from_stdin);
+  let code = walk(c, names, stream, files0);
+  if (have_files0 && files0 != "-") {
+    source.close();
+  }
+  return code;
 }
 
 function read_exclude_file(have: fnmatch.BytePattern[], path: string): fnmatch.BytePattern[] {
@@ -1060,17 +1074,4 @@ function slurp_error(r: Slurp): string {
     None => {}
   }
   return "";
-}
-
-function read_name_list(path: string): Option[string[]] {
-  let r = slurp(path);
-  if (!r.ok) {
-    if (r.at_open) {
-      gnu.error("cannot open " + gnu.quotea(path) + " for reading: " + slurp_error(r));
-    } else {
-      gnu.error(gnu.quotef(path) + ": read error: " + slurp_error(r));
-    }
-    return None;
-  }
-  return files0_names(r.bytes, path);
 }

@@ -1,6 +1,11 @@
 #define MINIMP3_IMPLEMENTATION
 #define MINIMP3_FLOAT_OUTPUT
-#if !defined(FERN_MPEG_LAYERS_12) && !defined(FERN_MPEG_LAYER_1)
+#if defined(FERN_MPEG_LAYER_1)
+#define BENCH_LAYER 1
+#elif defined(FERN_MPEG_LAYERS_12)
+#define BENCH_LAYER 2
+#else
+#define BENCH_LAYER 3
 #define MINIMP3_ONLY_MP3
 #endif
 #ifndef FERN_MP3_BENCH_SIMD
@@ -30,7 +35,11 @@ static int decode(const unsigned char *input, int size, int frames) {
     mp3dec_init(&state);
     if (!frames) {
         mp3dec_file_info_t info = {0};
-        if (mp3dec_load_buf(&state, input, size, &info, NULL, NULL) || !info.samples) return 1;
+        int error = mp3dec_load_buf(&state, input, size, &info, NULL, NULL);
+        if (error || !info.samples || info.layer != BENCH_LAYER) {
+            free(info.buffer);
+            return 1;
+        }
         hash(info.buffer, info.samples);
         free(info.buffer);
         return 0;
@@ -40,12 +49,9 @@ static int decode(const unsigned char *input, int size, int frames) {
     while (at < size) {
         mp3dec_frame_info_t info = {0};
         int count = mp3dec_decode_frame(&state, input + at, size - at, pcm, &info);
-        if (!count || info.frame_bytes < 1) return 1;
-#ifdef FERN_MPEG_LAYER_1
-        if (info.layer != 1 || count != 384) return 1;
-#elif defined(FERN_MPEG_LAYERS_12)
-        if (info.layer != 2 || count != 1152) return 1;
-#endif
+        if (!count || info.frame_offset != 0 || info.frame_bytes < 1 || info.frame_bytes > size - at) return 1;
+        if (info.layer != BENCH_LAYER) return 1;
+        if ((BENCH_LAYER == 1 && count != 384) || (BENCH_LAYER == 2 && count != 1152)) return 1;
         hash(pcm, (size_t)count * info.channels);
         at += info.frame_bytes;
     }

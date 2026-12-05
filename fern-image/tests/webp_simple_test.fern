@@ -262,6 +262,31 @@ function indexed(): test.TestOutcome {
       return test.fail("packed indices");
     }
   }
+  // Nine pixels cross the bulk-copy threshold and leave one index in the last group.
+  let wide = packed.with(1, 8u8);
+  let Ok(w) = vp8l.decode_simple(wide, limits, active) else {
+    return test.fail("wide palette");
+  };
+  let group: u8[] = [85, 69, 12, 181, 0, 0, 0, 0, 85, 69, 12, 181, 199, 23, 4, 231];
+  for y in 0..2 {
+    for i in 0..36 {
+      if (w.data[y * 36 + i] != group[i % 16]) {
+        return test.fail("repeated packed row");
+      }
+    }
+  }
+  let extra = wide.append(0u8);
+  let polls = cell_new(0);
+  let cancel_second = (): boolean => {
+    polls.set(polls.get() + 1);
+    return polls.get() == 3;
+  };
+  if (!match (vp8l.decode_simple(extra, limits, cancel_second)) { Err(vp8l.Cancelled) => true, _ => false }) {
+    return test.fail("palette row cancellation before trailing bytes");
+  }
+  if (!match (vp8l.decode_simple(extra, limits, active)) { Err(vp8l.Trailing) => true, _ => false }) {
+    return test.fail("trailing palette bytes");
+  }
   for n in 0..packed.len() {
     if let Ok(_) = vp8l.decode_simple(packed[0:n], limits, active) {
       return test.fail("truncated palette");

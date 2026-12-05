@@ -261,6 +261,7 @@ func checkCases(t *testing.T, spec digestSpec, tr digestTree) []invocation {
 	crlf := mk("c.crlf", strings.ReplaceAll(refOutput(t, spec.util, tr.a), "\n", "\r\n"))
 	noNewline := mk("c.nonl", strings.TrimRight(refOutput(t, spec.util, tr.a), "\n"))
 	digestOfA := strings.Fields(refOutput(t, spec.util, tr.a))[0]
+	legacy := mk("c.legacy", digestOfA+" "+tr.a+"\n")
 	dash := mk("c.dash", digestOfA+"  -\n")
 	stdinName := refOutput(t, spec.util, tr.a)
 
@@ -270,7 +271,12 @@ func checkCases(t *testing.T, spec digestSpec, tr digestTree) []invocation {
 		{name: "check binary line", args: []string{"-c", okBinary}},
 		{name: "check tagged line", args: []string{"-c", okTag}},
 		{name: "check two files", args: []string{"-c", okTwo}},
+		{name: "legacy format keeps the next filename marker", args: []string{"-cw", legacy, okBinary}},
+		{name: "marked format rejects a later legacy line", args: []string{"-cw", okBinary, legacy}},
+		{name: "check raw filename", args: []string{"-c"}, stdin: strings.Fields(refOutput(t, spec.util, tr.spaced))[0] + "  " + tr.raw + "\n", rawByteName: true},
 		{name: "check escaped names", args: []string{"-c", esc}},
+		{name: "check escaped name with embedded NUL", args: []string{"-cw"}, stdin: "\\" + digestOfA + "  " + tr.a + "\x00suffix\n"},
+		{name: "check ordinary name with embedded NUL", args: []string{"-cw"}, stdin: digestOfA + "  " + tr.a + "\x00suffix\n"},
 		{name: "check escaped tagged names", args: []string{"-c", escTag}},
 		{name: "check a name with a space", args: []string{"-c", spacedName}},
 		{name: "check mismatch", args: []string{"-c", fail}},
@@ -448,6 +454,7 @@ func lengthCases(t *testing.T, spec digestSpec, tr digestTree) []invocation {
 		{name: "length 128", args: []string{"-l", "128", tr.a}},
 		{name: "length 512", args: []string{"-l", "512", tr.a}},
 		{name: "length 0 is the default", args: []string{"-l", "0", tr.a}},
+		{name: "two length signs", args: []string{"--length=+-1", tr.a}},
 		{name: "length 504", args: []string{"-l", "504", tr.a}},
 		{name: "length glued", args: []string{"-l8", tr.a}},
 		{name: "length long", args: []string{"--length=8", tr.a}},
@@ -494,6 +501,7 @@ func lengthCases(t *testing.T, spec digestSpec, tr digestTree) []invocation {
 		{name: "check a tagged octal length", args: []string{"-c", "-w", line("BLAKE2b-020 (" + name + ") = aaaa\n")}},
 		{name: "check a tagged hex length", args: []string{"-c", "-w", line("BLAKE2b-0x10 (" + name + ") = aaaa\n")}},
 		{name: "check a tagged length with leading zeros", args: []string{"-c", "-w", line("BLAKE2b-08 (" + name + ") = aa\n")}},
+		{name: "check a tagged binary length", args: []string{"-cw", line("BLAKE2b-0b1000000000 (" + name + ") = " + full + "\n")}},
 		{name: "check a tagged length with a plus", args: []string{"-c", "-w", line("BLAKE2b-+8 (" + name + ") = aa\n")}},
 		{name: "check a tagged length with no digits", args: []string{"-c", "-w", line("BLAKE2b- (" + name + ") = " + full + "\n")}},
 		{name: "check a tagged negative length", args: []string{"-c", "-w", line("BLAKE2b--8 (" + name + ") = aa\n")}},

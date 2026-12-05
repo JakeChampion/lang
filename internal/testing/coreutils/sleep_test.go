@@ -26,6 +26,9 @@ func sleepCases(t *testing.T) []invocation {
 		{name: "plus sign", args: []string{"+0"}},
 		{name: "days then seconds", args: []string{"0d", "0"}},
 		{name: "negative zero after dashdash", args: []string{"--", "-0"}},
+		{name: "negative decimal underflow", args: []string{"--", "-1e-99999"}},
+		{name: "negative hex underflow", args: []string{"--", "-0x1p-99999s"}},
+		{name: "exact negative zero with exponent", args: []string{"--", "-0e-99999"}},
 		{name: "hex power", args: []string{"0x1p-30"}},
 		{name: "hex leading point", args: []string{"0x.0"}},
 		{name: "underflowing exponent", args: []string{"1e-400"}},
@@ -51,6 +54,7 @@ func sleepCases(t *testing.T) []invocation {
 		{name: "dashdash alone is not a missing operand", args: []string{"--"}},
 		{name: "zero then a dashdash operand", args: []string{"--", "--"}},
 
+		{name: "invalid UTF-8 locale interval", args: []string{"é’", "\xff"}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "a letter", args: []string{"x"}},
 		{name: "negative", args: []string{"--", "-1"}},
 		{name: "valid then invalid", args: []string{"1", "x"}},

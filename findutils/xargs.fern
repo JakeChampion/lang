@@ -1,5 +1,6 @@
 import "std/string";
 import "std/u64";
+import "std/i64";
 import "std/errno";
 import "../coreutils/lib/gnu";
 import "../coreutils/lib/libc_ctype";
@@ -151,7 +152,7 @@ struct Opts {
   exit_size: boolean,
   procs: i64,
   slot_var: string,
-  has_slot_var: boolean,
+  env: string[],
   open_tty: boolean,
   show_limits: boolean,
 }
@@ -317,7 +318,7 @@ function apply_option(own o: Opts, m: gnu.OptMatch): Opts {
     return Opts { ...o, null: true, delim: 0 };
   }
   if (id == OPT_ARG_FILE) {
-    return Opts { ...o, arg_file: m.value, has_arg_file: true };
+    return Opts { ...o, arg_file: m.value, has_arg_file: m.value != "-" };
   }
   if (id == OPT_DELIM) {
     return Opts { ...o, delim: delimiter_of(m.value), null: false };
@@ -381,7 +382,13 @@ function apply_option2(own o: Opts, m: gnu.OptMatch): Opts {
     return Opts { ...o, procs: p };
   }
   if (id == OPT_SLOT_VAR) {
-    return Opts { ...o, slot_var: m.value, has_slot_var: true };
+    if (m.value.contains("=")) {
+      fail("option --process-slot-var may not be set to a value which includes `='", 1);
+    }
+    if (m.value.len() == 0) {
+      fail("failed to unset environment variable : Invalid argument", 1);
+    }
+    return Opts { ...o, slot_var: m.value, env: cmdline.without_var(o.env, m.value) };
   }
   return Opts { ...o, verbose: o.verbose || id == OPT_VERBOSE, interactive: o.interactive || id == OPT_INTERACTIVE, no_empty: o.no_empty || id == OPT_NO_EMPTY, exit_size: o.exit_size || id == OPT_EXIT, open_tty: o.open_tty || id == OPT_TTY, show_limits: o.show_limits || id == OPT_SHOW_LIMITS };
 }
@@ -391,7 +398,7 @@ function apply_option2(own o: Opts, m: gnu.OptMatch): Opts {
 
 // The reader of the arguments. `buf` holds what the last read gave from
 // `pos` on.
-struct Input { r: Reader, buf: u8[], pos: i32, eof: boolean, nul_warned: boolean, continued: boolean }
+struct Input { r: Reader, buf: u8[], pos: i32, eof: boolean, failed: boolean, nul_warned: boolean, continued: boolean }
 
 // One item of the input, and whether a line ends after it. `end` says that
 // the input has ended (an item may come with it).
@@ -409,22 +416,10 @@ function read_more(own inp: Input): Input {
       return Input { ...inp, buf: b, pos: 0 };
     },
     Err(_) => {
-      return Input { ...inp, buf: [], pos: 0, eof: true };
+      return Input { ...inp, buf: [], pos: 0, eof: true, failed: true };
     }
   }
   return inp;
-}
-
-// The next byte of the input, or -1 at its end.
-function next_byte(own inp: Input): (i32, Input) {
-  if (inp.pos >= inp.buf.len()) {
-    inp = read_more(inp);
-    if (inp.pos >= inp.buf.len()) {
-      return (-1, inp);
-    }
-  }
-  let c = inp.buf[inp.pos] as i32;
-  return (c, Input { ...inp, pos: inp.pos + 1 });
 }
 
 function take(h: usize): string {
@@ -444,26 +439,37 @@ function delimited_item(own inp: Input, delim: i32, cap: i64): (Item, Input) {
   // GNU compares the unsigned input byte with a plain C char. The high
   // bytes therefore never terminate an argument on targets with signed char.
   let separator = if (delim >= 128 && (target_arch() == "x86-64" || target_os() == "darwin")) { delim - 256 } else { delim };
+  if (inp.pos == inp.buf.len()) {
+    inp = read_more(inp);
+  }
+  let at = if (separator < 0) { -1 } else { __memchr_bytes(inp.buf, separator, inp.pos) };
+  if (at >= 0 && (at - inp.pos) as i64 < cap) {
+    let text = unsafe { string_from_bytes_range_unchecked(inp.buf, inp.pos, at) };
+    return (Item { text: text, has: true, line_end: true, end: false, error: "" }, Input { ...inp, pos: at + 1 });
+  }
   let h = buf_new(64);
-  let got = false;
   loop {
-    let (c, i2) = next_byte(inp);
-    inp = i2;
-    if (c < 0) {
+    if (inp.eof) {
       let text = take(h);
       buf_free(h);
+      let got = text.len() > 0;
       return (Item { text: text, has: got, line_end: got, end: true, error: "" }, inp);
     }
-    got = true;
-    if (c == separator) {
-      let text2 = take(h);
+    let end = if (at < 0) { inp.buf.len() } else { at };
+    let room = (cap - buf_len(h) as i64).max(1i64);
+    if ((end - inp.pos) as i64 >= room) {
+      let stop = inp.pos + room as i32;
+      buf_push_bytes_range(h, inp.buf, inp.pos, stop);
+      return (long_item(h), Input { ...inp, pos: stop });
+    }
+    buf_push_bytes_range(h, inp.buf, inp.pos, end);
+    if (at >= 0) {
+      let text = take(h);
       buf_free(h);
-      return (Item { text: text2, has: true, line_end: true, end: false, error: "" }, inp);
+      return (Item { text: text, has: true, line_end: true, end: false, error: "" }, Input { ...inp, pos: at + 1 });
     }
-    buf_push_byte(h, c);
-    if (buf_len(h) as i64 >= cap) {
-      return (long_item(h), inp);
-    }
+    inp = read_more(inp);
+    at = if (separator < 0) { -1 } else { __memchr_bytes(inp.buf, separator, inp.pos) };
   }
   return (Item { text: "", has: false, line_end: false, end: true, error: "" }, inp);
 }
@@ -487,9 +493,17 @@ function text_item(own inp: Input, o: Opts, cap: i64): (Item, Input) {
   let quote = 0;
   let escaped = false;
   let prev = -1;
+  let pos = inp.pos;
   loop {
-    let (c, i2) = next_byte(inp);
-    inp = i2;
+    if (pos == inp.buf.len()) {
+      inp = read_more(inp);
+      pos = inp.pos;
+    }
+    let c = -1;
+    if (pos < inp.buf.len()) {
+      c = inp.buf[pos] as i32;
+      pos += 1;
+    }
     if (c < 0 || c == 10 && !escaped) {
       if (c == 10 && !started) {
         continue;
@@ -498,11 +512,11 @@ function text_item(own inp: Input, o: Opts, cap: i64): (Item, Input) {
       buf_free(h);
       if (quote != 0 && (c == 10 || text.len() > 0)) {
         let which = if (quote == 39) { "single" } else { "double" };
-        return (Item { text: "", has: false, line_end: false, end: true, error: "unmatched " + which + " quote; by default quotes are special to xargs unless you use the -0 option" }, inp);
+        return (Item { text: "", has: false, line_end: false, end: true, error: "unmatched " + which + " quote; by default quotes are special to xargs unless you use the -0 option" }, Input { ...inp, pos: pos });
       }
       let marker = o.has_eof && (c == 10 || !inp.continued) && arg_text(text) == o.eof;
       let has = !marker && (c == 10 || text.len() > 0);
-      return (Item { text: text, has: has, line_end: !is_space(prev), end: c < 0 || marker, error: "" }, Input { ...inp, continued: false });
+      return (Item { text: text, has: has, line_end: !is_space(prev), end: c < 0 || marker, error: "" }, Input { ...inp, pos: pos, continued: false });
     }
     prev = c;
     if (!started && (is_space(c) || c >= 11 && c <= 13)) {
@@ -526,7 +540,7 @@ function text_item(own inp: Input, o: Opts, cap: i64): (Item, Input) {
       let text = take(h);
       buf_free(h);
       let marker = o.has_eof && arg_text(text) == o.eof;
-      return (Item { text: text, has: !marker, line_end: false, end: marker, error: "" }, Input { ...inp, continued: true });
+      return (Item { text: text, has: !marker, line_end: false, end: marker, error: "" }, Input { ...inp, pos: pos, continued: true });
     }
     if (c == 0 && !inp.nul_warned) {
       gnu.error("WARNING: a NUL character occurred in the input.  It cannot be passed through in the argument list.  Did you mean to use the --null option?");
@@ -534,15 +548,49 @@ function text_item(own inp: Input, o: Opts, cap: i64): (Item, Input) {
     }
     buf_push_byte(h, c);
     if (buf_len(h) as i64 >= cap) {
-      return (long_item(h), inp);
+      return (long_item(h), Input { ...inp, pos: pos });
     }
   }
-  return (Item { text: "", has: false, line_end: false, end: true, error: "" }, inp);
+  return (Item { text: "", has: false, line_end: false, end: true, error: "" }, Input { ...inp, pos: pos });
 }
 
 function next_item(o: Opts, own inp: Input, cap: i64): (Item, Input) {
   if (o.null || o.delim >= 0) {
     return delimited_item(inp, o.delim, cap);
+  }
+  // A complete plain word, including one enclosed in a single pair of
+  // quotes, can use its byte range without staging each character.
+  if (inp.pos == inp.buf.len()) {
+    inp = read_more(inp);
+  }
+  let start = inp.pos;
+  while (start < inp.buf.len()) {
+    let c = inp.buf[start];
+    if (c != 32u8 && (c < 9u8 || c > 13u8)) {
+      break;
+    }
+    start += 1;
+  }
+  let quoted = start < inp.buf.len() && (inp.buf[start] == 34u8 || inp.buf[start] == 39u8);
+  let from = if (quoted) { start + 1 } else { start };
+  let pos = from;
+  while (pos < inp.buf.len()) {
+    let byte = inp.buf[pos];
+    if (byte <= 32u8 || byte == 34u8 || byte == 39u8 || byte == 92u8) {
+      if (!quoted || byte == inp.buf[start] || byte == 0u8 || byte == 10u8) {
+        break;
+      }
+    }
+    pos += 1;
+  }
+  let stop = if (quoted && pos < inp.buf.len() && inp.buf[pos] == inp.buf[start]) { pos + 1 } else { pos };
+  if (stop > start && (!quoted || stop > pos) && stop < inp.buf.len() && (pos - from) as i64 < cap) {
+    let end = inp.buf[stop] as i32;
+    if (end == 10 || !o.has_replace && is_space(end)) {
+      let text = unsafe { string_from_bytes_range_unchecked(inp.buf, from, pos) };
+      let marker = o.has_eof && text == o.eof;
+      return (Item { text: text, has: !marker, line_end: end == 10, end: marker, error: "" }, Input { ...inp, pos: stop + 1, continued: end != 10 });
+    }
   }
   return text_item(inp, o, cap);
 }
@@ -565,15 +613,17 @@ struct Run {
   lines: i64,
   limit: i64,
   status: i32,
+  stdin_failed: boolean,
+  limits_write_failed: boolean,
   children: Child[],
   ran: boolean,
+  printable: i32[],
   tty: Option[Reader],
   procs: i64,
 }
 
 // The command line as -t and -p show it.
-function shown(argv: string[]): string {
-  let printable: i32[] = if (locale.utf8()) { libc_ctype.class_ranges("print") } else { [] };
+function shown(argv: string[], printable: [i32]): string {
   let h = buf_new(64);
   let i = 0;
   while (i < argv.len()) {
@@ -588,41 +638,19 @@ function shown(argv: string[]): string {
   return s;
 }
 
-function replace_all(a: string, r: string, line: string): string {
-  if (r.len() == 0 || !a.contains(r)) {
-    return a;
+// A command may start only after its trace or prompt has been written.
+function write_trace(own run: Run, text: string): Run {
+  let w = stderr();
+  if let Err(e) = w.write(text) {
+    stop(run, "Failed to write to stderr: " + gnu.io_error_text(e), 1);
   }
-  let h = buf_new(a.len() + line.len());
-  let i = 0;
-  while (i < a.len()) {
-    if (i + r.len() <= a.len() && match_at(a, i, r)) {
-      buf_push(h, line);
-      i += r.len();
-      continue;
-    }
-    buf_push_byte(h, a[i] as i32);
-    i += 1;
-  }
-  let s = take(h);
-  buf_free(h);
-  return s;
-}
-
-function match_at(a: string, at: i32, r: string): boolean {
-  let k = 0;
-  while (k < r.len()) {
-    if (a[at + k] != r[k]) {
-      return false;
-    }
-    k += 1;
-  }
-  return true;
+  return run;
 }
 
 // Asks before a command, on the terminal.
 function confirm(own run: Run, argv: string[]): (boolean, Run) {
-  let w = stderr();
-  w.write(shown(argv));
+  let text = shown(argv, run.printable);
+  run = write_trace(run, text);
   let tty = run.tty;
   match (tty) {
     Some(_) => {},
@@ -637,40 +665,43 @@ function confirm(own run: Run, argv: string[]): (boolean, Run) {
       }
     }
   }
-  w.write(" ?...");
+  run = write_trace(run, "?...");
   let yes = false;
   if let Some(t) = tty {
-    yes = cmdline.affirmative(read_tty_line(t));
+    match (read_confirmation(t)) {
+      Ok(answer) => {
+        yes = answer;
+      },
+      Err(message) => {
+        stop(run, message, 1);
+      }
+    }
   }
   return (yes, Run { ...run, tty: tty });
 }
 
-function read_tty_line(t: Reader): Option[string] {
-  let h = buf_new(16);
-  let got = false;
+// GNU decides from the first byte only after reading the terminating newline.
+function read_confirmation(t: Reader): Result[boolean, string] {
+  let first = -1;
   loop {
     match (t.read_chunk_bytes(1)) {
       Ok(b) => {
         if (b.len() == 0) {
-          break;
+          return Err("Failed to read from stdin");
         }
-        got = true;
         if (b[0] == 10u8) {
-          break;
+          return Ok(first == 121 || first == 89);
         }
-        buf_push_byte(h, b[0] as i32);
+        if (first < 0) {
+          first = b[0] as i32;
+        }
       },
-      Err(_) => {
-        break;
+      Err(e) => {
+        return Err("Failed to read from stdin: " + gnu.io_error_text(e));
       }
     }
   }
-  let s = take(h);
-  buf_free(h);
-  if (!got) {
-    return None;
-  }
-  return Some(s);
+  return Ok(false);
 }
 
 // The status that ends xargs when a command ends with a signal or with
@@ -711,15 +742,19 @@ function take_usr_signals(own run: Run): (boolean, Run) {
 // status of the command, or -1 when no command runs. A child that xargs did
 // not start does not end the wait, as in GNU xargs. A signal does not end
 // the wait. When `early` is set, SIGUSR1 ends it with -2, because -P then
-// has room for one more command.
-function wait_child(own run0: Run, early: boolean): (i32, Run) {
+// has room for one more command. A poll also returns -1 when no child is ready.
+function wait_child(own run0: Run, early: boolean, block: boolean): (i32, Run) {
   let run = run0;
   loop {
-    let r = proc_wait_any();
-    if (r >= 0) {
-      let kept = without(run.children, (r >> 32) as i32);
-      if (kept.len() < run.children.len()) {
-        return ((r & 65535) as i32, Run { ...run, children: kept });
+    let r = if (block) { proc_wait_any() } else { proc_wait_any_nohang() };
+    if (r == 0) {
+      return (-1, run);
+    }
+    if (r > 0) {
+      let count = run.children.len();
+      run = Run { ...run, children: without(run.children, (r >> 32) as i32) };
+      if (run.children.len() < count) {
+        return ((r & 65535) as i32, run);
       }
       continue;
     }
@@ -739,31 +774,65 @@ function wait_child(own run0: Run, early: boolean): (i32, Run) {
   return (-1, run);
 }
 
-function without(children: Child[], pid: i32): Child[] {
-  let kept: Child[] = [];
-  for c in children {
-    if (c.pid != pid) {
-      kept = kept.append(c);
+// Children are identified by pid. Each child retains its assigned slot
+// when it moves into the space left by a completed command.
+function without(own children: Child[], pid: i32): Child[] {
+  for i in 0..children.len() {
+    if (children[i].pid == pid) {
+      let last = children.len() - 1;
+      if (i != last) {
+        children = children.with(i, children[last]);
+      }
+      return children.truncate(last);
     }
   }
-  return kept;
+  return children;
 }
 
-// Waits for one command. SIGUSR1 ends the wait early.
-function wait_one(own run0: Run): Run {
-  let (st, run) = wait_child(run0, true);
-  if (st < 0) {
-    return run;
-  }
-  let res = cmdline.outcome_of(st);
-  let abort = abort_status(run.cmd[0], res);
-  if (abort != 0) {
-    exit(finish(run, abort));
-  }
-  if (res.code != 0) {
-    return Run { ...run, status: EXIT_CHILD_FAILED };
+// Collect completed commands. At capacity, wait for the first completion.
+function reap(own run0: Run, wait_first: boolean): Run {
+  let run = run0;
+  let block = wait_first;
+  while (run.children.len() > 0) {
+    let (st, next) = wait_child(run, block, block);
+    run = next;
+    block = false;
+    if (st == -2) {
+      continue;
+    }
+    if (st < 0) {
+      break;
+    }
+    let res = cmdline.outcome_of(st);
+    let abort = abort_status(run.cmd[0], res);
+    if (abort != 0) {
+      exit(finish(run, abort));
+    }
+    if (res.code != 0) {
+      run = Run { ...run, status: EXIT_CHILD_FAILED };
+    }
   }
   return run;
+}
+
+// GNU reports a pending stdin error at exit. An ordinary child failure exits
+// with 123 before this final stream check.
+function stream_status(run: Run, code: i32): i32 {
+  if (code == EXIT_CHILD_FAILED) {
+    return code;
+  }
+  if (!run.stdin_failed) {
+    return if (run.limits_write_failed) { EXIT_USAGE } else { code };
+  }
+  match (stdin().close()) {
+    Ok(_) => {
+      gnu.error("error closing file");
+    },
+    Err(e) => {
+      gnu.error("error closing file: " + gnu.io_error_text(e));
+    }
+  }
+  return EXIT_USAGE;
 }
 
 // The exit status of xargs, after the commands that still run end. This is
@@ -773,13 +842,13 @@ function wait_one(own run0: Run): Run {
 function finish(own run0: Run, code: i32): i32 {
   let run = run0;
   while (run.children.len() > 0) {
-    let (st, r2) = wait_child(run, false);
+    let (st, r2) = wait_child(run, false, true);
     run = r2;
     if (st >= 0) {
       let res = cmdline.outcome_of(st);
       let abort = abort_status(run.cmd[0], res);
       if (abort != 0) {
-        exit(abort);
+        exit(stream_status(run, abort));
       }
       if (res.code != 0) {
         run = Run { ...run, status: EXIT_CHILD_FAILED };
@@ -789,7 +858,7 @@ function finish(own run0: Run, code: i32): i32 {
   if (run.status != 0) {
     return run.status;
   }
-  return code;
+  return stream_status(run, code);
 }
 
 // Reports an error and ends xargs after the commands that still run end.
@@ -798,21 +867,30 @@ function stop(own run: Run, msg: string, code: i32): void {
   exit(finish(run, code));
 }
 
-function free_slot(run: Run): i32 {
-  let slot = 0;
-  loop {
-    let used = false;
-    for c in run.children {
-      if (c.slot == slot) {
-        used = true;
-      }
-    }
-    if (!used) {
-      return slot;
-    }
-    slot += 1;
+// With n children the first unused slot is at most n. A child can still
+// hold a higher slot after lower-numbered children have finished.
+function free_slot(children: Child[]): i32 {
+  let n = children.len();
+  let i = 0;
+  while (i < n && children[i].slot == i) {
+    i += 1;
   }
-  return slot;
+  if (i == n) {
+    return n;
+  }
+  let used = __alloc_u8(n - i);
+  for j in i..n {
+    let slot = children[j].slot;
+    if (slot >= i && slot < n) {
+      used = used.with(slot - i, 1u8);
+    }
+  }
+  for j in 0..used.len() {
+    if (used[j] == 0u8) {
+      return i + j;
+    }
+  }
+  return n;
 }
 
 function stdin_mode(o: Opts): i32 {
@@ -827,7 +905,16 @@ function stdin_mode(o: Opts): i32 {
 
 // Runs one command line, with -t and -p before it.
 function execute(o: Opts, own run0: Run, argv: string[]): Run {
-  let run = Run { ...run0, ran: true };
+  let run = run0;
+  if (!run.ran && (o.verbose || o.interactive) && locale.utf8()) {
+    run = Run { ...run, printable: libc_ctype.class_ranges("print") };
+  }
+  run = Run { ...run, ran: true };
+  let (_, r1) = take_usr_signals(run);
+  run = r1;
+  while (run.procs > 0i64 && run.children.len() as i64 >= run.procs) {
+    run = reap(run, true);
+  }
   if (o.interactive) {
     let (yes, r2) = confirm(run, argv);
     run = r2;
@@ -835,18 +922,15 @@ function execute(o: Opts, own run0: Run, argv: string[]): Run {
       return run;
     }
   }
-  let (_, r1) = take_usr_signals(run);
-  run = r1;
-  while (run.procs > 0i64 && run.children.len() as i64 >= run.procs) {
-    run = wait_one(run);
-  }
   if (o.verbose && !o.interactive) {
-    let w = stderr();
-    w.write(shown(argv) + "\n");
+    let text = shown(argv, run.printable) + "\n";
+    run = write_trace(run, text);
   }
-  let slot = free_slot(run);
+  run = reap(run, false);
+  let slot = 0;
   let envp = run.env;
-  if (o.has_slot_var) {
+  if (o.slot_var.len() > 0) {
+    slot = free_slot(run.children);
     envp = envp.append(o.slot_var + "=" + slot.to_string());
   }
   let (pid, err) = cmdline.start(argv, "", stdin_mode(o), envp);
@@ -914,7 +998,7 @@ function item_cap(o: Opts, run: Run): i64 {
   return run.limit;
 }
 
-function run_replace(o: Opts, own run: Run, line: string): Run {
+function run_replace(o: Opts, own run: Run, templates: i32[][], line: string, may_have_nul: boolean): Run {
   if (line.len() as i64 >= item_cap(o, run)) {
     stop(run, "argument line too long", 1);
   }
@@ -923,38 +1007,46 @@ function run_replace(o: Opts, own run: Run, line: string): Run {
   if (size > run.limit) {
     stop(run, "cannot fit single argument within argument list size limit", 1);
   }
+  let has_nul = may_have_nul && __memchr(line, 0, 0) >= 0;
   for i in 1..run.cmd.len() {
     // An empty replace string matches at each position without end.
     if (o.replace.len() == 0) {
       stop(run, "command too long", 1);
     }
-    let a = replace_all(run.cmd[i], o.replace, line);
+    let arg = run.cmd[i];
+    let offsets = templates[i - 1];
+    let length = arg.len() as i64 + offsets.len() as i64 * (line.len() as i64 - o.replace.len() as i64);
     // GNU builds each argument in a buffer of the size limit, less one byte.
-    if (cmdline.arg_size(a) >= run.limit) {
+    if (length + 1i64 >= run.limit) {
       stop(run, "command too long", 1);
     }
-    size += cmdline.arg_size(a);
+    size += length + 1i64;
     if (size > run.limit) {
       stop(run, "argument list too long", 1);
     }
-    argv = argv.append(a);
-  }
-  for i in 1..argv.len() {
-    argv = argv.with(i, arg_text(argv[i]));
+    let filled = cmdline.fill_template(arg, offsets, o.replace.len(), line, length as i32);
+    argv = argv.append(if (has_nul && offsets.len() > 0) { arg_text(filled) } else { filled });
   }
   return execute(o, run, argv);
 }
 
-function show_limits(o: Opts): void {
+function show_limits(o: Opts, command: string): Result[void, IoError] {
   let w = stderr();
-  let env = cmdline.env_size();
+  let env = cmdline.env_size(o.env);
+  let posix = cmdline.posix_limit();
   let out = "Your environment variables take up " + env.to_string() + " bytes\n";
-  out += "POSIX upper limit on argument length (this system): " + cmdline.posix_limit().to_string() + "\n";
+  out += "POSIX upper limit on argument length (this system): " + posix.to_string() + "\n";
   out += "POSIX smallest allowable upper limit on argument length (all systems): 4096\n";
-  out += "Maximum length of command we could actually use: " + cmdline.usable_limit().to_string() + "\n";
+  out += "Maximum length of command we could actually use: " + (posix - env).to_string() + "\n";
   out += "Size of command buffer we are actually using: " + o.max_chars.to_string() + "\n";
   out += "Maximum parallelism (--max-procs must be no greater): 2147483647\n";
-  w.write(out);
+  if (isatty(0)) {
+    out += "\nExecution of xargs will continue now, and it will try to read its input and run commands; if this is not what you wanted to happen, please type the end-of-file keystroke.\n";
+    if (!o.no_empty) {
+      out += "Warning: " + command + " will be run at least once.  If you do not want that to happen, then press the interrupt keystroke.\n";
+    }
+  }
+  return w.write(out);
 }
 
 function open_input(o: Opts): Reader {
@@ -973,19 +1065,7 @@ function open_input(o: Opts): Reader {
 }
 
 function opts_new(): Opts {
-  return Opts { null: false, delim: -1, arg_file: "", has_arg_file: false, eof: "", has_eof: false, replace: "", has_replace: false, max_lines: 0i64, max_args: 0i64, limit: LIMIT_NONE, max_chars: 0i64, has_max_chars: false, verbose: false, interactive: false, no_empty: false, exit_size: false, procs: 1i64, slot_var: "", has_slot_var: false, open_tty: false, show_limits: false };
-}
-
-function check_slot_var(o: Opts): void {
-  if (!o.has_slot_var) {
-    return;
-  }
-  if (o.slot_var.contains("=")) {
-    fail("option --process-slot-var may not be set to a value which includes `='", 1);
-  }
-  if (o.slot_var.len() == 0) {
-    fail("failed to unset environment variable : Invalid argument", 1);
-  }
+  return Opts { null: false, delim: -1, arg_file: "", has_arg_file: false, eof: "", has_eof: false, replace: "", has_replace: false, max_lines: 0i64, max_args: 0i64, limit: LIMIT_NONE, max_chars: 0i64, has_max_chars: false, verbose: false, interactive: false, no_empty: false, exit_size: false, procs: 1i64, slot_var: "", env: environ(), open_tty: false, show_limits: false };
 }
 
 function main(): i32 {
@@ -1019,14 +1099,11 @@ function run_xargs(): i32 {
     gnu.error("warning: the -E option has no effect if -0 or -d is used.\n");
     o = Opts { ...o, has_eof: false };
   }
-  check_slot_var(o);
   let cmd = g.operands();
   if (cmd.len() == 0) {
     cmd = ["echo"];
   }
-  if (o.show_limits) {
-    show_limits(o);
-  }
+  let limits_write_failed = o.show_limits && match (show_limits(o, cmd[0])) { Err(_) => true, Ok(_) => false };
   // With -I, each initial argument after the command name is a template, and
   // its size is known only after the replacement.
   let base = cmdline.arg_size(cmd[0]);
@@ -1039,26 +1116,34 @@ function run_xargs(): i32 {
     fail("cannot fit single argument within argument list size limit", 1);
   }
   catch_usr_signals();
-  let inp = Input { r: open_input(o), buf: [], pos: 0, eof: false, nul_warned: false, continued: false };
-  let env = environ();
-  if (o.has_slot_var) {
-    env = cmdline.without_var(env, o.slot_var);
+  let inp = Input { r: open_input(o), buf: [], pos: 0, eof: false, failed: false, nul_warned: false, continued: false };
+  let run = Run { cmd: cmd, env: o.env, base: base, args: [], size: base, lines: 0i64, limit: o.max_chars, status: 0, stdin_failed: false, limits_write_failed: limits_write_failed, children: [], ran: false, printable: [], tty: None, procs: o.procs };
+  // A template has the same non-overlapping placeholder positions for every input line.
+  let templates: i32[][] = [];
+  if (o.has_replace) {
+    for i in 1..cmd.len() {
+      templates = templates.append(cmd[i].find_all(o.replace));
+    }
   }
-  let run = Run { cmd: cmd, env: env, base: base, args: [], size: base, lines: 0i64, limit: o.max_chars, status: 0, children: [], ran: false, tty: None, procs: o.procs };
   let error = "";
   loop {
     // GNU stops reading an item that cannot fit in a command by itself.
     let (it, i2) = next_item(o, inp, item_cap(o, run));
     inp = i2;
+    if (inp.failed && !o.has_arg_file) {
+      run = Run { ...run, stdin_failed: true };
+    }
     if (it.error.len() > 0) {
       error = it.error;
       break;
     }
     if (it.has) {
+      // A zero separator excludes NUL. In text mode the parser warns on the first one.
+      let may_have_nul = o.delim > 0 || inp.nul_warned;
       if (o.has_replace) {
-        run = run_replace(o, run, it.text);
+        run = run_replace(o, run, templates, it.text, may_have_nul);
       } else {
-        run = add_item(o, run, it, arg_text(it.text));
+        run = add_item(o, run, it, if (may_have_nul) { arg_text(it.text) } else { it.text });
       }
     }
     if (it.end) {

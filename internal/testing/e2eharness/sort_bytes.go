@@ -51,11 +51,91 @@ func SortByteCases() []SortByteCase {
 	for i, seed := range []string{strings.Repeat("\x00", 16), strings.Repeat("\xff\x80\xc0\xaf", 4), "é🙂\xed\xa0\x80\xffabcdef"} {
 		cases = append(cases, SortByteCase{Name: fmt.Sprintf("random%d", i), Input: inputs[1] + inputs[2], Files: map[string]string{"seed": seed}, Args: []string{"-R", "--random-source=seed"}})
 	}
+	for _, mode := range []string{"-Rfu", "-Rdu", "-Riu", "-k2,2Rf"} {
+		cases = append(cases, SortByteCase{Name: "modified random key " + mode, Input: "a a\na A\na a!\na a\x00\na b\n", Files: map[string]string{"seed": strings.Repeat("\x00", 16)}, Args: []string{mode, "--random-source=seed"}})
+	}
 	for _, mode := range [][]string{{"-c"}, {"-C"}, {"-cu"}, {"-z", "-c"}, {"-V", "-c"}} {
 		cases = append(cases, SortByteCase{Name: "check " + strings.Join(mode, " "), Input: "z\xff\na\x80\nz\x00a\n", Args: mode})
 	}
+	for _, mode := range [][]string{{"-h"}, {"-hu"}, {"-h", "--debug"}, {"-n", "--debug"}} {
+		cases = append(cases, SortByteCase{Name: "decimal point " + strings.Join(mode, " "), Input: "1.2.3K\n..2K\n-.K\n1.K\n.5K\n-.0K\n-2.3.4M\n1.2\n", Args: mode})
+	}
 	cases = append(cases,
+		SortByteCase{Name: "fold human numeric units", Input: "1k\n999\n1m\n2K\n", Args: []string{"-hf"}},
+		SortByteCase{Name: "version dictionary order", Input: "1 b\n-2 a\nab\na 0\n", Args: []string{"-dV"}},
+		SortByteCase{Name: "version nonprinting check", Input: "a\tb\nab\n", Args: []string{"-icV"}},
+		SortByteCase{Name: "version folded unique key", Input: "x:v2\ny:V2\nz:v10\n", Args: []string{"-u", "-t:", "-k2,2Vf"}},
+		SortByteCase{Name: "version dictionary merge", Files: map[string]string{"left": "-2\n", "right": "10\n"}, Args: []string{"-mdV", "left", "right"}},
 		SortByteCase{Name: "merge no newline", Files: map[string]string{"left": "a\xff\nc\x80", "right": "b\xed\xa0\x80\nd\xff"}, Args: []string{"-m", "left", "right"}},
+		SortByteCase{Name: "check debug conflict", Args: []string{"-c", "--debug"}},
+		SortByteCase{Name: "check extra operand", Args: []string{"-c", "a", "b"}},
+		SortByteCase{Name: "quiet check output conflict", Args: []string{"-C", "-o", "out"}},
+		SortByteCase{Name: "incompatible key ordering", Args: []string{"-k1,1nV"}},
+		SortByteCase{Name: "buffer size overflowing byte count", Args: []string{"-S", "18446744073709551616b"}},
+		SortByteCase{Name: "buffer size overflowing percentage", Args: []string{"-S", "18446744073709551616%"}},
+		SortByteCase{Name: "buffer size implicit overflow", Args: []string{"-S", "Z"}},
+		SortByteCase{Name: "buffer size implicit bad suffix", Args: []string{"-S", "KiB"}},
+		SortByteCase{Name: "buffer size whitespace before unit", Args: []string{"-S", "\vK"}},
+		SortByteCase{Name: "buffer size quote in argument", Args: []string{"-S", "1'K"}},
+		SortByteCase{Name: "missing key field", Args: []string{"-k", "x"}},
+		SortByteCase{Name: "zero key field", Args: []string{"-k0"}},
+		SortByteCase{Name: "zero key character", Args: []string{"-k1.0"}},
+		SortByteCase{Name: "missing key end field", Args: []string{"-k1,"}},
+		SortByteCase{Name: "missing key end character", Args: []string{"-k1,2."}},
+		SortByteCase{Name: "stray key modifier", Args: []string{"-k1,2x"}},
+		SortByteCase{Name: "missing obsolete end character", Args: []string{"+0", "-1."}},
+		SortByteCase{Name: "stray obsolete end modifier", Args: []string{"+0", "-1x"}},
+		SortByteCase{Name: "large obsolete key fields", Input: "b\na\n", Args: []string{"--debug", "+1000000000", "-1000000001"}},
+		SortByteCase{Name: "obsolete key above signed maximum", Input: "b\na\n", Args: []string{"--debug", "+9223372036854775808"}},
+		SortByteCase{Name: "overflowing obsolete key", Input: "b\na\n", Args: []string{"--debug", "+18446744073709551616"}},
+		SortByteCase{Name: "plus separator spanning general key", Input: "2+1\n1+2\n", Args: []string{"--debug", "-t+", "-k1g"}},
+		SortByteCase{Name: "plus separator confined general key", Input: "2+1\n1+2\n", Args: []string{"--debug", "-t+", "-k1,1g", "-k2n"}},
+		SortByteCase{Name: "stable ignores global reverse", Input: "2+1\n1+2\n", Args: []string{"--debug", "-rs", "-k1n"}},
+		SortByteCase{Name: "unique ignores global fold and reverse", Input: "2+1\n1+2\n", Args: []string{"--debug", "-fru", "-k1n"}},
+		SortByteCase{Name: "reverse used for last resort", Input: "2+1\n1+2\n", Args: []string{"--debug", "-r", "-k1n"}},
+		SortByteCase{Name: "numeric key starting after leading blank", Input: " 2\n 1\n", Args: []string{"--debug", "-n", "-k1.2"}},
+		SortByteCase{Name: "month key starting after leading blank", Input: " Jan\n Feb\n", Args: []string{"--debug", "-M", "-k1.2"}},
+		SortByteCase{Name: "obsolete key with maximum end character", Input: "a b\n", Args: []string{"--debug", "+0", "-1.18446744073709551615"}},
+		SortByteCase{Name: "large numeric key range", Input: "b\na\n", Args: []string{"--debug", "-k4294967295,4294967296n"}},
+		SortByteCase{Name: "obsolete size before input file", Input: "stdin\n", Files: map[string]string{"data": "z\na\n"}, Args: []string{"-y", "data"}},
+		SortByteCase{Name: "obsolete size before reverse", Input: "a\nz\n", Args: []string{"-y", "-r"}},
+		SortByteCase{Name: "obsolete clustered size before digits", Input: "a\nz\n", Args: []string{"-ry", "123"}},
+		SortByteCase{Name: "obsolete size with empty argument", Input: "z\na\n", Args: []string{"-y", ""}},
+		SortByteCase{Name: "obsolete size with attached text", Input: "z\na\n", Args: []string{"-ydata"}},
+		SortByteCase{Name: "missing obsolete size argument", Args: []string{"-y"}},
+		SortByteCase{Name: "empty separator", Args: []string{"-t", ""}},
+		SortByteCase{Name: "long separator", Args: []string{"-t", "ab"}},
+		SortByteCase{Name: "conflicting separators", Args: []string{"-t:", "-t,"}},
+		SortByteCase{Name: "conflicting check modes", Args: []string{"-cC"}},
+		SortByteCase{Name: "conflicting output files", Args: []string{"-oa", "-ob"}},
+		SortByteCase{Name: "invalid sort mode", Args: []string{"--sort=nope"}},
+		SortByteCase{Name: "ambiguous sort mode", Args: []string{"--sort="}},
+		SortByteCase{Name: "invalid check mode", Args: []string{"--check=nope"}},
+		SortByteCase{Name: "names and file operand", Args: []string{"--files0-from=-", "extra"}},
+		SortByteCase{Name: "zero parallelism", Args: []string{"--parallel=0"}},
+		SortByteCase{Name: "invalid parallelism", Args: []string{"--parallel=x"}},
+		SortByteCase{Name: "parallelism suffix", Args: []string{"--parallel=1k"}},
+		SortByteCase{Name: "buffer implicit kilobyte", Input: "b\na\n", Args: []string{"-S", "k"}},
+		SortByteCase{Name: "buffer implicit megabyte", Input: "b\na\n", Args: []string{"--buffer-size=M"}},
+		SortByteCase{Name: "buffer leading whitespace", Input: "b\na\n", Args: []string{"-S", "\v\r+2K"}},
+		SortByteCase{Name: "repeat identical compress program", Input: "b\na\n", Args: []string{"--compress-program=unused", "--compress-program=unused"}},
+		SortByteCase{Name: "conflicting compress programs", Args: []string{"--compress-program=", "--compress-program=other"}},
+		SortByteCase{Name: "repeat identical random source", Input: "b\na\n", Files: map[string]string{"seed": "0123456789abcdef"}, Args: []string{"-R", "--random-source=seed", "--random-source=seed"}},
+		SortByteCase{Name: "conflicting unused random sources", Args: []string{"--random-source=", "--random-source=seed"}},
+		SortByteCase{Name: "conflicting random source spellings", Args: []string{"-R", "--random-source=seed", "--random-source=./seed"}},
+		SortByteCase{Name: "random missing seed", Args: []string{"-R", "--random-source=missing"}},
+		SortByteCase{Name: "random directory seed", Args: []string{"-R", "--random-source=."}},
+		SortByteCase{Name: "random short seed", Files: map[string]string{"seed": "short"}, Args: []string{"-R", "--random-source=seed"}},
+		SortByteCase{Name: "check missing file", Args: []string{"-c", "missing"}},
+		SortByteCase{Name: "quiet check directory", Args: []string{"-C", "."}},
+		SortByteCase{Name: "check disorder in file", Files: map[string]string{"data": "b\na\n"}, Args: []string{"-c", "data"}},
+		SortByteCase{Name: "directory output", Input: "b\na\n", Args: []string{"-o", "."}},
+		SortByteCase{Name: "directory merge input", Files: map[string]string{"data": "a\nb\n"}, Args: []string{"-m", "data", "."}},
+		SortByteCase{Name: "directory merge input with output", Files: map[string]string{"data": "a\nb\n"}, Args: []string{"-m", "-o", "out", ".", "data"}},
+		SortByteCase{Name: "directory merge output", Files: map[string]string{"data": "a\nb\n"}, Args: []string{"-m", "-o", ".", "data"}},
+		SortByteCase{Name: "missing name list", Args: []string{"--files0-from=missing"}},
+		SortByteCase{Name: "directory name list", Args: []string{"--files0-from=."}},
+		SortByteCase{Name: "directory after data", Files: map[string]string{"data": "b\na\n"}, Args: []string{"data", "."}},
 		SortByteCase{Name: "file names Unicode", Files: map[string]string{"names": "é🙂\x00f\x00", "é🙂": "z\xff\n", "f": "a\x80\n"}, Args: []string{"--files0-from=names"}},
 		SortByteCase{Name: "file names Unicode stdin", Input: "é🙂\x00f\x00", Files: map[string]string{"é🙂": "z\xff\n", "f": "a\x80\n"}, Args: []string{"--files0-from=-"}},
 	)
@@ -68,7 +148,7 @@ func SortByteCases() []SortByteCase {
 	return cases
 }
 
-func RunSortByteCases(t *testing.T, bin string, runner []string, census func(*testing.T, string)) {
+func RunSelfHostSortByteCases(t *testing.T, bin string, runner []string, census func(*testing.T, string)) {
 	t.Helper()
 	name := "sort"
 	if runtime.GOOS == "darwin" {
@@ -101,10 +181,17 @@ func RunSortByteCases(t *testing.T, bin string, runner []string, census func(*te
 		t.Skip("requires GNU coreutils 9.4 or newer")
 	}
 	t.Logf("reference: %s", first)
-	RunSortByteCasesAgainst(t, bin, runner, []string{oracle}, census)
+	// The self-host suite executes Preview 1 modules, which preserve exit status 2.
+	runSortByteCasesAgainst(t, bin, runner, []string{oracle}, 2, census)
 }
 
 func RunSortByteCasesAgainst(t *testing.T, bin string, runner, oracle []string, census func(*testing.T, string)) {
+	t.Helper()
+	// The packaged WASI CLI component maps an unsuccessful result to status 1.
+	runSortByteCasesAgainst(t, bin, runner, oracle, 1, census)
+}
+
+func runSortByteCasesAgainst(t *testing.T, bin string, runner, oracle []string, wasiFailure int, census func(*testing.T, string)) {
 	t.Helper()
 	if len(oracle) == 0 {
 		t.Fatal("missing GNU sort reference command")
@@ -143,6 +230,10 @@ func RunSortByteCasesAgainst(t *testing.T, bin string, runner, oracle []string, 
 						continue
 					}
 					for _, program := range []string{bin, filepath.Base(bin), oraclePath, filepath.Base(oraclePath), "sort", "gsort"} {
+						if line == "Try '"+program+" --help' for more information.\n" {
+							line = "Try 'sort --help' for more information.\n"
+							break
+						}
 						if strings.HasPrefix(line, program+": ") {
 							line = strings.TrimPrefix(line, program+": ")
 							break
@@ -155,8 +246,8 @@ func RunSortByteCasesAgainst(t *testing.T, bin string, runner, oracle []string, 
 			var want []byte
 			var diagnostic string
 			var code int
-			if tc.InvalidName {
-				code = 2
+			if tc.InvalidName && isWasiRunner(runner) {
+				code = wasiFailure
 				label := "names"
 				if tc.Input != "" {
 					label = "-"
@@ -164,6 +255,9 @@ func RunSortByteCasesAgainst(t *testing.T, bin string, runner, oracle []string, 
 				diagnostic = label + ":1: invalid UTF-8 file name\n"
 			} else {
 				want, diagnostic, code = run(oracle)
+				if code == 2 && isWasiRunner(runner) {
+					code = wasiFailure
+				}
 				diagnostic = normalize(diagnostic)
 			}
 			out, stderr, gotCode := run(append(append([]string{}, runner...), bin))

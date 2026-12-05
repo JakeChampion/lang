@@ -147,6 +147,11 @@ func shufCases(t *testing.T) []invocation {
 	}
 
 	cases := []invocation{
+		{name: "UTF-8 exhausted random source", args: []string{shufSource(t, dir, "café’", nil), "-i", "1-10"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 invalid count", args: []string{"-n", "café’"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 invalid range", args: []string{"-i", "é"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 extra operand", args: []string{"a", "café’"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 range with operand", args: []string{"-i", "1-2", "é"}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "range identity under zeros", args: []string{"-i", "1-10", zeros}},
 		{name: "range under count", args: []string{"-i", "1-10", count}},
 		{name: "range under lcg", args: []string{"-i", "1-10", lcg}},

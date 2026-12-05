@@ -139,6 +139,11 @@ function metadata(): test.TestOutcome {
   if let Err(e) = mp3_input_check.run(two, ref, 1, false) {
     return test.fail(e);
   }
+  let indexed = repair(frame().with(2, 144u8), 32);
+  let mixed = data.concat(indexed, coded(2));
+  if (!silent(mixed, 3) || !silent(data.concat(mixed, data.id3v1()), 3)) {
+    return test.fail("free-format discovery after an indexed frame with trailing metadata");
+  }
   let tagged = data.concat(data.concat(data.id3(9000, true), coded(3)), data.concat(data.ape(data.pattern(12000), true), data.id3v1()));
   let large_ref = mp3_input_check.Reference { sample_rate: 44100, channels: 2, frames: 3456i64, start: 0i64, samples: zeros(6912) };
   if let Err(e) = mp3_input_check.run(tagged, large_ref, 17, true) {

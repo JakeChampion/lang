@@ -26,7 +26,7 @@ function close(name: string, samples: [f32], count: i32, expected: [u8]): Result
   for i in 0..count {
     let want = f32_from_bits(ref.word(expected, 4 * i));
     let error = (samples[i] - want).abs();
-    if (!samples[i].is_finite() || error > LARGEST) {
+    if (!error.is_finite() || error > LARGEST) {
       return Err(name + " sample " + i.to_string() + ": actual " + samples[i].to_string() + ", expected " + want.to_string());
     }
     sum += error as f64 * (error as f64);

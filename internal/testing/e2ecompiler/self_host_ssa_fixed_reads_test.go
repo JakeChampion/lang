@@ -16,7 +16,8 @@ func extraCallerReadSource(n int, kind string) string {
 	typeName, value, read := "u64[]", "[33u64, 55u64]", "data[0]"
 	switch kind {
 	case "record":
-		typeName, value, read = "Item", "Item { a: 33u64, b: 55u64, c: 0u64, d: 0u64, e: 0u64 }", "data.a ^ data.b"
+		// An array element keeps the record boxed across the call to combine.
+		typeName, value, read = "Item[]", "[Item { a: 33u64, b: 55u64, c: 0u64, d: 0u64, e: 0u64 }]", "data[0].a ^ data[0].b"
 	case "array-variable":
 		read = "data[(seed & 1u64) as i32]"
 	case "string-constant":

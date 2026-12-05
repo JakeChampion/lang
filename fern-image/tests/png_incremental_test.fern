@@ -92,6 +92,30 @@ function admission(): test.TestOutcome {
   return test.assert_true(good && selected);
 }
 
+function history_budget(): test.TestOutcome {
+  let small = wide.small_history();
+  let large = wide.full_history();
+  let limits = png.default_row_limits();
+  let pixels_limit = pixels.default_limits();
+  let Ok(plan) = png.inspect_incremental_rows(small, pixels_limit, limits) else {
+    return test.fail("small window plan");
+  };
+  let Ok(full) = png.inspect_incremental_rows(large, pixels_limit, limits) else {
+    return test.fail("full window plan");
+  };
+  let exact = png.RowLimits { ...limits, max_payload_bytes: plan.payload_bytes };
+  let Ok(decoder) = png.open_incremental_rows(small, pixels_limit, exact, never_cancel) else {
+    return test.fail("exact payload");
+  };
+  let Ok(last) = decoder.read(639, never_cancel) else {
+    return test.fail("wrapped history");
+  };
+  let short = png.RowLimits { ...exact, max_payload_bytes: plan.payload_bytes - 1i64 };
+  let denied = match (png.open_incremental_rows(small, pixels_limit, short, never_cancel)) { Err(png.DecoderBudget) => true, _ => false };
+  return test.assert_true(denied && last.data.len() == 189 && small.len() == large.len()
+    && full.row_scratch_bytes == plan.row_scratch_bytes && full.payload_bytes - plan.payload_bytes == 32256i64);
+}
+
 function malformed(): test.TestOutcome {
   let calls = cell_new(0);
   let consume = (n: i32, _row: pixels.Image): Result[i32, string] => {
@@ -332,6 +356,7 @@ function main(): i32 {
   r = r.it("exact logical limits preserve the eager plan", admission);
   r = r.it("entire stream validation precedes selected output", malformed);
   r = r.it("legacy and fused graph rows and crops match eager resize", graph_goldens);
+  r = r.it("short zlib history at the payload boundary", history_budget);
   r = r.it("wide rows cross chunks and history with a zero Adler A", wide_rows);
   r = r.it("owned snapshots, fresh sessions, and callback reentry", ownership_reentry);
   r = r.it("every cancellation poll terminates the session", cancellation);

@@ -15,7 +15,7 @@ pub const HEADROOM: i64 = 2048i64;
 
 // One -exec, -execdir, -ok or -okdir: the words of the command. With `plus`
 // the files go in place of the last word, "{}".
-pub struct Spec { words: string[], plus: boolean, dir: boolean, ask: boolean, name: string }
+pub struct Spec { words: string[], offsets: i32[][], plus: boolean, dir: boolean, ask: boolean, name: string }
 
 // The files that wait for one command of -exec ... +. `size` counts the
 // bytes of the whole command line.
@@ -35,7 +35,13 @@ pub const STDIN_NULL: i32 = 2;
 pub const STDIN_TTY: i32 = 3;
 
 pub function spec_new(words: string[], plus: boolean, dir: boolean, ask: boolean, name: string): Spec {
-  return Spec { words: words, plus: plus, dir: dir, ask: ask, name: name };
+  let offsets: i32[][] = [];
+  if (!plus) {
+    for word in words {
+      offsets = offsets.append(word.find_all("{}"));
+    }
+  }
+  return Spec { words: words, offsets: offsets, plus: plus, dir: dir, ask: ask, name: name };
 }
 
 pub function arg_size(s: string): i64 {
@@ -83,33 +89,36 @@ pub function batch_argv(spec: Spec, b: Batch): string[] {
 }
 
 // The words of a command with each "{}" in them replaced by `arg`.
-pub function substitute(words: string[], arg: string): string[] {
+pub function substitute(spec: Spec, arg: string): string[] {
   let out: string[] = [];
-  for w in words {
-    out = out.append(replace_braces(w, arg));
+  for i in 0..spec.words.len() {
+    let word = spec.words[i];
+    out = out.append(fill_template(word, spec.offsets[i], 2, arg, word.len() + arg.len()));
   }
   return out;
 }
 
-pub function replace_braces(w: string, arg: string): string {
-  if (!w.contains("{}")) {
-    return w;
+// Fill non-overlapping placeholders at byte offsets computed when the command was parsed.
+pub function fill_template(word: string, offsets: [i32], width: i32, value: string, capacity: i32): string {
+  if (offsets.len() == 0) {
+    return word;
   }
-  let h = buf_new(w.len() + arg.len());
-  let i = 0;
-  while (i < w.len()) {
-    if (i + 1 < w.len() && w[i] == b'{' && w[i + 1] == b'}') {
-      buf_push(h, arg);
-      i += 2;
-      continue;
+  if (offsets.len() == 1 && word.len() == width) {
+    return value;
+  }
+  let h = buf_new(capacity);
+  let start = 0;
+  for at in offsets {
+    if (start < at) {
+      buf_push_range(h, word, start, at);
     }
-    buf_push_byte(h, w[i] as i32);
-    i += 1;
+    buf_push(h, value);
+    start = at + width;
   }
-  let b = buf_take_bytes(h);
+  buf_push_range(h, word, start, word.len());
+  let bytes = buf_take_bytes(h);
   buf_free(h);
-  let s = unsafe { string_from_bytes_unchecked(b) };
-  return s;
+  return unsafe { string_from_bytes_unchecked(bytes) };
 }
 
 // The size of the argument area of the system: ARG_MAX, which Linux
@@ -162,9 +171,9 @@ function stack_limit(text: string): i64 {
 }
 
 // The bytes of the environment, as the kernel counts them for exec.
-pub function env_size(): i64 {
+pub function env_size(envp: string[]): i64 {
   let n = 0i64;
-  for e in environ() {
+  for e in envp {
     n += e.len() as i64 + 1i64;
   }
   return n;
@@ -172,12 +181,12 @@ pub function env_size(): i64 {
 
 // The largest command line POSIX allows here.
 pub function posix_limit(): i64 {
-  return arg_max() - HEADROOM - env_size();
+  return arg_max() - HEADROOM - env_size(environ());
 }
 
 // The largest command line that fits after the environment.
 pub function usable_limit(): i64 {
-  return posix_limit() - env_size();
+  return posix_limit() - env_size(environ());
 }
 
 // The size of the buffer that the command lines fill.

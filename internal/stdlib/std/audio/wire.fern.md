@@ -38,12 +38,11 @@ pub function put_le(own out: u8[], value: u64, bytes: i32): u8[] {
 }
 
 pub function tag(input: [u8], at: i32, text: string): boolean {
-  let bytes = text.as_bytes();
-  if (at < 0 || at > input.len() || bytes.len() > input.len() - at) {
+  if (at < 0 || at > input.len() || text.len() > input.len() - at) {
     return false;
   }
-  for i in 0..bytes.len() {
-    if (input[at + i] != bytes[i]) {
+  for i in 0..text.len() {
+    if (input[at + i] != text[i]) {
       return false;
     }
   }

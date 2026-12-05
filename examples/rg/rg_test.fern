@@ -72,6 +72,7 @@ function test_parse(): test.TestOutcome {
     options(["-e", "a", "x", "-e", "b", "y"]),
     options(["-efoo", "--regexp=bar"]),
     options(["--", "-foo", "-"]),
+    options(["-nA=1", "-e==x"]),
     options(["-c", "-l", "x"]),
     options(["-l", "-c", "x"]),
     options(["-n", "-N", "-H", "-I", "x"]),
@@ -88,6 +89,7 @@ function test_parse(): test.TestOutcome {
     " lines A-1 B-1 C-1 auto H-1 j0 [a,b] [x,y]",
     " lines A-1 B-1 C-1 auto H-1 j0 [foo,bar] []",
     " lines A-1 B-1 C-1 auto H-1 j0 [-foo] [-]",
+    "n lines A1 B-1 C-1 auto H-1 j0 [=x] []",
     " files A-1 B-1 C-1 auto H-1 j0 [x] []",
     " count A-1 B-1 C-1 auto H-1 j0 [x] []",
     " lines A-1 B-1 C-1 auto H0 j0 [x] []",
@@ -103,6 +105,7 @@ function test_parse_errors(): test.TestOutcome {
     options(["-Z", "x"]),
     options(["--bogus=1", "x"]),
     options(["--count=1", "x"]),
+    options(["-ni=", "x"]),
     options(["-A"]),
     options(["x", "--color"]),
     options(["-A", "x", "y"]),
@@ -117,6 +120,7 @@ function test_parse_errors(): test.TestOutcome {
     "error: unrecognized flag -Z",
     "error: unrecognized flag --bogus",
     "error: invalid CLI arguments: unexpected argument for option '--count': \"1\"",
+    "error: invalid CLI arguments: unexpected argument for option '-i': \"\"",
     "error: missing value for flag -A: missing argument for option '-A'",
     "error: missing value for flag --color: missing argument for option '--color'",
     "error: error parsing flag -A: value is not a valid number: invalid digit found in string",
@@ -144,12 +148,12 @@ function test_pattern(): test.TestOutcome {
     pattern_of(["(?x) a # b"]),
   ];
   return test.assert_eq_array(got, [
-    "(?:a.b)",
+    "(?m)(?:a.b)",
     "(?:a\\.b\\(c\\)\\|\\[d\\]\\{2\\}\\^\\$\\*\\+\\?\\\\)",
-    "(?:a)|(?:b)",
-    "\\b{start-half}(?:(?:a)|(?:b))\\b{end-half}",
+    "(?m)(?:a)|(?:b)",
+    "(?m)\\b{start-half}(?:(?:a)|(?:b))\\b{end-half}",
     "(?i)\\b{start-half}(?:(?:x\\.y))\\b{end-half}",
-    "(?:(?x) a # b)",
+    "(?m)(?:(?x) a # b)",
   ]);
 }
 
@@ -212,10 +216,10 @@ function run(args: string[], text: string): string {
 }
 
 // A file on the command line that ripgrep maps into memory.
-const MAPPED: search.Source = search.Source { mapped: true, detect: search.DETECT_CONVERT, cap: search.BUFFER };
+const MAPPED: search.Source = search.Source { mapped: true, detect: search.DETECT_CONVERT, cap: search.BUFFER, read_ends: [] };
 
 // A file that ripgrep searches as text, as with -a or --null-data.
-const TEXT_SOURCE: search.Source = search.Source { mapped: true, detect: search.DETECT_NONE, cap: search.BUFFER };
+const TEXT_SOURCE: search.Source = search.Source { mapped: true, detect: search.DETECT_NONE, cap: search.BUFFER, read_ends: [] };
 
 // The output of rg with `args` on a file `a` that holds `text` and that
 // ripgrep reads from `src`, then the exit status.
@@ -223,7 +227,7 @@ function run_from(args: string[], text: string, src: search.Source): string {
   let Ok(o) = flags.parse(args) else {
     return "error";
   };
-  let Ok(rx) = regex.compile(flags.pattern(o)) else {
+  let Ok(rx) = matcher.compile_regex(flags.pattern(o), o.eol, o.has(flags.MULTILINE)) else {
     return "bad pattern";
   };
   return run_with(o, matcher.of_regex(rx), text, src);
@@ -314,7 +318,7 @@ function test_separator_between_files(): test.TestOutcome {
   let Ok(o) = flags.parse(["-A1", "foo", "a", "b"]) else {
     return test.fail("parse");
   };
-  let Ok(rx) = regex.compile(flags.pattern(o)) else {
+  let Ok(rx) = matcher.compile_regex(flags.pattern(o), o.eol, o.has(flags.MULTILINE)) else {
     return test.fail("bad pattern");
   };
   let re = matcher.of_regex(rx);
@@ -375,11 +379,15 @@ function test_logs(): test.TestOutcome {
     logs.gitignore_actual("!keep.log"), logs.gitignore_actual("a/**"), logs.gitignore_actual("**/x"),
     logs.glob_set_message(["**/*.log", "**/keep.log", "**/sub", "src", "src/**/*", "**/*foo", "**/x*.rs"], true, none),
     logs.glob_set_message(["**/*.log"], true, [true]),
+    logs.quoted("à\u{00A0}\u{2028}𑜞🫩🦀"),
+    logs.quoted("'ೀ🏿", true),
   ];
   return test.assert_eq_array(got, [
     "\"a\\\"b\\\\c\\n\\u{1}é\"", "[\"-i\", \"x y\"]", "**/*.log", "src", "**/keep.log", "a/**/*", "**/x",
     "built glob set; 1 literals, 2 basenames, 1 extensions, 0 prefixes, 0 suffixes, 1 required extensions, 2 regexes",
     "built glob set; 0 literals, 0 basenames, 0 extensions, 0 prefixes, 0 suffixes, 0 required extensions, 1 regexes",
+    "\"a\\u{300}\\u{a0}\\u{2028}\\u{1171e}\\u{1fae9}🦀\"",
+    "\"\\'ೀ🏿\"",
   ]);
 }
 
@@ -426,6 +434,7 @@ function test_replace(): test.TestOutcome {
     run(["-r", "X", "foo", "a"], text),
     run(["-r", "[$0|$1|${x}|$$|$2x]", "f(o)(?P<x>o)", "a"], text),
     run(["-o", "-b", "--column", "-r", "XY", "foo", "a"], text),
+    run(["-r", "${a.b}|${+1}|${é}|${a$1}|${${1}}|$$${1}|${}", "(o)", "a"], "o\n"),
     run(["-r", "", "foo", "a"], text),
     run(["--color", "always", "-r", "X", "foo", "a"], "a foo\n"),
   ];
@@ -433,6 +442,7 @@ function test_replace(): test.TestOutcome {
     "alpha X beta\n  gamma X X\n0",
     "alpha [foo|o|o|$|] beta\n  gamma [foo|o|o|$|] [foo|o|o|$|]\n0",
     "1:7:6:XY\n2:9:23:XY\n2:12:26:XY\n0",
+    "${a.b}|${+1}|${é}|${ao}|${o}|$o|${}\n0",
     "alpha  beta\n  gamma  \n0",
     "a \x1b[0m\x1b[1m\x1b[31mX\x1b[0m\n0",
   ]);
@@ -442,6 +452,8 @@ function test_trim_and_max_columns(): test.TestOutcome {
   let text = "  alpha foo beta\nfoo\n";
   let got = [
     run(["--trim", "-n", "foo", "a"], text),
+    run(["--crlf", "--trim", "foo", "a"], " \t\r foo\r\n"),
+    run(["--trim", "foo", "a"], " \t\r foo\n"),
     run(["--trim", "-o", "\\s*foo", "a"], text),
     run(["-M", "5", "-C1", "foo", "a"], "foo bar baz\nnothing to see\nfoo\n"),
     run(["-M", "5", "--max-columns-preview", "foo", "a"], "ééééé foo\n"),
@@ -458,6 +470,8 @@ function test_trim_and_max_columns(): test.TestOutcome {
   ];
   return test.assert_eq_array(got, [
     "1:alpha foo beta\n2:foo\n0",
+    "\r foo\r\n0",
+    "foo\n0",
     "foo\nfoo\n0",
     "[Omitted long matching line]\n[Omitted long context line]\nfoo\n0",
     "ééééé [... omitted end of long line]\n0",
@@ -524,6 +538,10 @@ function test_multiline(): test.TestOutcome {
     run(["-U", "-n", "foo\\z", "a"], "foo\nfoo\nfoo"),
     run(["-U", "-v", "\\Afoo", "a"], "foo\nfoo\nbar"),
     run(["-U", "-c", "\\A", "a"], "foo\nfoo\nfoo"),
+    run(["-U", "-w", "-n", "(?Rm)^|(?s:.)", "a"], ".\n\n."),
+    run(["-U", "--crlf", "-o", "\\r", "a"], "A\r\n\rB\n"),
+    run(["-U", "--crlf", "-c", "\\r", "a"], "A\r\n\rB\n"),
+    run(["-U", "--crlf", "--count-matches", "\\r", "a"], "A\r\n\rB\n"),
     pattern_of(["-U", "a"]),
     pattern_of(["-U", "--multiline-dotall", "a"]),
     pattern_of(["--multiline-dotall", "a"]),
@@ -544,15 +562,39 @@ function test_multiline(): test.TestOutcome {
     "3:foo\n0",
     "bar\n0",
     "1\n0",
+    "1:.\n2:\n3:.\n0",
+    "A\r\n\r\r\n0", "2\r\n0", "1\r\n0",
     "(?m)(?:a)",
     "(?ms)(?:a)",
-    "(?:a)",
+    "(?m)(?:a)",
   ]);
 }
 
 function test_line_terminators(): test.TestOutcome {
   let raw = unsafe { string_from_bytes_unchecked([255u8, 9u8, 120u8]) };
   let got = [
+    run(["AB[\\rX](?Rm:$)", "a"], "AB\r\n"),
+    run(["AB[\\rX](?Rm:$)", "a"], "ABX\r\n"),
+    run(["e[\\re](?Rm:$)", "a"], "e\r\n"),
+    run(["-w", "[\\rABC](?Rm:$)", "a"], "\r\n"),
+    run(["-w", "[\\rAB](?Rm:$)", "a"], "\r\n"),
+    run(["-w", "[\\re](?Rm:^)", "a"], "\r\n"),
+    run(["[\\rX](?Rm:$)", "a"], "x\r\n"),
+    run(["[\\rX](?Rm:$)", "a"], "X\r\n"),
+    run(["-w", "[\\rX](?Rm:$)", "a"], "\r\n"),
+    run(["-w", "--no-unicode", "[\\rX](?Rm:$)", "a"], "\r\n"),
+    run(["\\r(?Rm:$)", "a"], "x\r\n"),
+    run(["\\r(?Rm:^)", "a"], "x\r\r\n"),
+    run(["-w", "\\r(?Rm:$)", "a"], "\r\n"),
+    run(["-w", "--no-unicode", "\\r(?Rm:$)", "a"], "\r\n"),
+    run(["-w", "(?Rm)^|(?s:.)", "a"], unsafe { string_from_bytes_unchecked([255u8, 13u8, 10u8]) }),
+    run(["-w", "(?Rm:$)\\r?", "a"], "x\r\n"),
+    run(["-w", "(?Rm:^)$", "a"], "x\r\n"),
+    run(["-w", "(?Rm:^)\\z", "a"], "x\r\n"),
+    run(["-w", "(?Rm)^", "a"], "x\r\n"),
+    run(["-w", "(?Rm)$", "a"], "x\r"),
+    run(["-w", "-c", "(?Rm)$", "a"], "x\r\nx\r\r\n"),
+    run(["--stop-on-nonmatch", "-w", "(?Rm)^", "a"], "\nx\r\n\n"),
     run(["foo$", "a"], "one\r\ntwo foo\r\n"),
     run(["--crlf", "foo$", "a"], "one\r\ntwo foo\r\n"),
     run(["--crlf", "-o", "o.", "a"], "one\r\ntwo foo\r\n"),
@@ -575,6 +617,11 @@ function test_line_terminators(): test.TestOutcome {
     run(["-r", "!", "x", "a"], raw),
   ];
   return test.assert_eq_array(got, [
+    "1", "ABX\r\n0", "e\r\n0",
+    "1", "\r\n0", "1",
+    "1", "X\r\n0", "\r\n0", "1",
+    "1", "x\r\r\n0", "\r\n0", "1",
+    "1", "1", "1", "x\r\n0", "1", "x\r\n0", "1\n0", "\nx\r\n\n0",
     "1",
     "two foo\r\n0",
     "on\r\no \r\noo\r\n0",
@@ -920,7 +967,7 @@ function test_smart_case(): test.TestOutcome {
     pattern_of(["-S", "-i", "Foo"]),
     pattern_of(["-x", "a|b"]),
   ];
-  return test.assert_eq_array(got, ["(?i)(?:foo)", "(?:Foo)", "(?i)(?:\\Wfoo)", "(?:a)|(?:B)", "(?i)(?:Foo)", "^(?:(?:a|b))$"]);
+  return test.assert_eq_array(got, ["(?m)(?i)(?:foo)", "(?m)(?:Foo)", "(?m)(?i)(?:\\Wfoo)", "(?m)(?:a)|(?:B)", "(?m)(?i)(?:Foo)", "(?m)^(?:(?:a|b))$"]);
 }
 
 // The answers of the rules of `text`, from the root `root`, for each path.
@@ -1144,8 +1191,8 @@ function late_nul(): string {
 
 function test_binary_buffers(): test.TestOutcome {
   let text = late_nul();
-  let read = search.Source { mapped: false, detect: search.DETECT_CONVERT, cap: search.BUFFER };
-  let walked = search.Source { mapped: false, detect: search.DETECT_QUIT, cap: search.BUFFER };
+  let read = search.Source { mapped: false, detect: search.DETECT_CONVERT, cap: search.BUFFER, read_ends: [] };
+  let walked = search.Source { mapped: false, detect: search.DETECT_QUIT, cap: search.BUFFER, read_ends: [] };
   let grown = search.Source { ...walked, cap: search.BUFFER * 3 };
   // The match at the first buffer boundary consumes its last context line.
   // A NUL in the next fill stops the sink before the second match.

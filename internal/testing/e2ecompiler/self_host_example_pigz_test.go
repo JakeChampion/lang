@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/flate"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -13,14 +14,19 @@ import (
 	"hash/crc32"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/jakechampion/lang/internal/tools/tty"
 )
 
 func TestSelfHostExamplePigzUnit(t *testing.T) {
@@ -343,12 +349,14 @@ func pigzWrite(t *testing.T, path string, data []byte, mode os.FileMode) {
 func pigzSetup(t *testing.T, files pigzFiles) string {
 	t.Helper()
 	dir := t.TempDir()
-	for name, data := range files {
+	// Recursive listings follow directory order. Give the port and oracle
+	// the same insertion order when creating their separate input trees.
+	for _, name := range slices.Sorted(maps.Keys(files)) {
 		mode := os.FileMode(0o644)
 		if name == "b" {
 			mode = 0o640
 		}
-		pigzWrite(t, filepath.Join(dir, name), data, mode)
+		pigzWrite(t, filepath.Join(dir, name), files[name], mode)
 	}
 	pigzWrite(t, filepath.Join(dir, "empty"), nil, 0o644)
 	if err := os.Link(filepath.Join(dir, "hi"), filepath.Join(dir, "hard")); err != nil {
@@ -463,14 +471,198 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 				bin := pigzNamed(t, cli.arm64Binary(t, src))
 				port = func(args ...string) *exec.Cmd { return runArm64Bin(qemu, bin, args...) }
 			}
+			t.Run("non-ASCII short option", func(t *testing.T) {
+				cmd := port("-né")
+				cmd.Env = append(os.Environ(), "PIGZ=", "GZIP=")
+				out, err := cmd.CombinedOutput()
+				exit, ok := err.(*exec.ExitError)
+				if !ok || exit.ExitCode() != 22 || string(out) != "pigz: abort: invalid option: -\xc3\n" {
+					t.Fatalf("got %q, %v", out, err)
+				}
+			})
+			t.Run("listing write failure preserves input status", func(t *testing.T) {
+				dir := t.TempDir()
+				var archive bytes.Buffer
+				if err := gzip.NewWriter(&archive).Close(); err != nil {
+					t.Fatal(err)
+				}
+				pigzWrite(t, filepath.Join(dir, "good.gz"), archive.Bytes(), 0o644)
+				out, err := os.Open(os.DevNull)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer out.Close()
+				for _, flag := range []string{"-l", "-ltv"} {
+					var diagnostic bytes.Buffer
+					cmd := port(flag, "good.gz", "missing")
+					cmd.Dir, cmd.Stdout, cmd.Stderr = dir, out, &diagnostic
+					err := cmd.Run()
+					exit, ok := err.(*exec.ExitError)
+					if !ok || exit.ExitCode() != 1 || diagnostic.String() != "pigz: skipping: missing does not exist\n" {
+						t.Errorf("%s: got %q, %v", flag, diagnostic.String(), err)
+					}
+				}
+			})
+			t.Run("empty filename", func(t *testing.T) {
+				dir := t.TempDir()
+				run := func(args ...string) ([]byte, error) {
+					cmd := port(args...)
+					cmd.Dir = dir
+					cmd.Stdin = strings.NewReader("stdin data")
+					return cmd.CombinedOutput()
+				}
+				out, err := run("-c", "")
+				exit, ok := err.(*exec.ExitError)
+				if !ok || exit.ExitCode() != 1 || string(out) != "pigz: skipping:  does not exist\n" {
+					t.Fatalf("missing empty filename: %q, %v", out, err)
+				}
+				data, err := run("-nc", "-")
+				if err != nil {
+					t.Fatal(err)
+				}
+				pigzWrite(t, filepath.Join(dir, ".gz"), data, 0o644)
+				out, err = run("-dc", "--", "")
+				if err != nil || string(out) != "stdin data" {
+					t.Fatalf("empty filename with .gz suffix: %q, %v", out, err)
+				}
+			})
+			t.Run("verbose output open error", func(t *testing.T) {
+				for _, tc := range []struct{ flag, input, output string }{
+					{"-fv", "a", "a.gz"}, {"-dfv", "a.gz", "a"},
+				} {
+					dir := t.TempDir()
+					cmd := port("-nc")
+					cmd.Stdin = strings.NewReader("input")
+					data, err := cmd.Output()
+					if err != nil {
+						t.Fatal(err)
+					}
+					pigzWrite(t, filepath.Join(dir, tc.input), data, 0o644)
+					if err := os.Mkdir(filepath.Join(dir, tc.output), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					cmd = port(tc.flag, tc.input)
+					cmd.Dir = dir
+					out, err := cmd.CombinedOutput()
+					exit, ok := err.(*exec.ExitError)
+					want := "pigz: abort: write error on " + tc.output + " (Is a directory)\n"
+					if !ok || exit.ExitCode() != int(syscall.EISDIR) || string(out) != want {
+						t.Fatalf("%s: got %q, %v", tc.flag, out, err)
+					}
+				}
+			})
+			t.Run("large gzip trailer on file and pipe", func(t *testing.T) {
+				var archive bytes.Buffer
+				w, err := gzip.NewWriterLevel(&archive, gzip.NoCompression)
+				if err != nil {
+					t.Fatal(err)
+				}
+				w.Name = "sample"
+				data := bytes.Repeat([]byte("payload"), 50000)
+				if _, err := w.Write(data); err != nil {
+					t.Fatal(err)
+				}
+				if err := w.Close(); err != nil {
+					t.Fatal(err)
+				}
+				path := filepath.Join(t.TempDir(), "large.gz")
+				pigzWrite(t, path, archive.Bytes(), 0o644)
+				file, err := port("-lv", path).CombinedOutput()
+				if err != nil {
+					t.Fatal(err)
+				}
+				cmd := port("-lv")
+				cmd.Stdin = bytes.NewReader(archive.Bytes())
+				pipe, err := cmd.CombinedOutput()
+				if err != nil || !bytes.Equal(file, pipe) ||
+					!strings.Contains(string(file), fmt.Sprintf("%08x", crc32.ChecksumIEEE(data))) ||
+					!strings.Contains(string(file), strconv.Itoa(len(data))) {
+					t.Fatalf("file listing %q, pipe listing %q, error %v", file, pipe, err)
+				}
+			})
+			t.Run("listing from positioned stdin", func(t *testing.T) {
+				const prefix = "ignored before stdin"
+				for _, size := range []int{16, 32768} {
+					var archive bytes.Buffer
+					w, err := gzip.NewWriterLevel(&archive, gzip.NoCompression)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if _, err := w.Write(make([]byte, size)); err != nil {
+						t.Fatal(err)
+					}
+					if err := w.Close(); err != nil {
+						t.Fatal(err)
+					}
+					path := filepath.Join(t.TempDir(), "input")
+					pigzWrite(t, path, append([]byte(prefix), archive.Bytes()...), 0o644)
+					in, err := os.Open(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer in.Close()
+					if _, err := in.Seek(int64(len(prefix)), io.SeekStart); err != nil {
+						t.Fatal(err)
+					}
+					cmd := port("-l")
+					cmd.Stdin = in
+					out, err := cmd.CombinedOutput()
+					// The gzip writer emits a ten-byte header and an eight-byte trailer.
+					want := archive.Len() - 18
+					if archive.Len() >= 32768 {
+						want += len(prefix)
+					}
+					_, row, _ := strings.Cut(string(out), "\n")
+					fields := strings.Fields(row)
+					if err != nil || len(fields) != 4 || fields[0] != strconv.Itoa(want) || fields[1] != strconv.Itoa(size) {
+						t.Fatalf("payload %d: got %q, %v; want compressed size %d", size, out, err, want)
+					}
+				}
+			})
+			t.Run("overwrite prompt", func(t *testing.T) {
+				dir := t.TempDir()
+				pigzWrite(t, filepath.Join(dir, "a"), []byte("input"), 0o644)
+				path := filepath.Join(dir, "a.gz")
+				pigzWrite(t, path, []byte("original"), 0o644)
+				master, slave, err := tty.OpenPTY()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer master.Close()
+				defer slave.Close()
+				if _, err := master.WriteString("\vy\ny\xff\n"); err != nil {
+					t.Fatal(err)
+				}
+				for _, wantOverwrite := range []bool{false, true} {
+					cmd := port("-k", "a")
+					cmd.Dir, cmd.Stdin = dir, slave
+					out, err := cmd.CombinedOutput()
+					if wantOverwrite && err != nil {
+						t.Fatalf("accepted answer: %v, %q", err, out)
+					}
+					if !wantOverwrite {
+						if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 {
+							t.Fatalf("declined answer: %v, %q", err, out)
+						}
+					}
+					data, err := os.ReadFile(path)
+					if err != nil || (string(data) != "original") != wantOverwrite {
+						t.Fatalf("overwrite = %v: output %q, read error %v", wantOverwrite, data, err)
+					}
+				}
+			})
 			t.Run("ZIP time in a clock gap", func(t *testing.T) {
 				for _, tc := range []struct {
 					zone      string
 					day, hour int
 					want      int64
 				}{
-					{"America/New_York", 10, 2, 1710055800},
-					{"Europe/Dublin", 31, 1, 1711845000},
+					// Pin the DST flags as well as the offsets. Dublin's spring
+					// gap normalizes in opposite directions under the two tzdata
+					// conventions for Irish winter time.
+					{"EST5EDT,M3.2.0/2,M11.1.0/2", 10, 2, 1710055800},
+					{"IST-1GMT0,M10.5.0/2,M3.5.0/1", 31, 1, 1711845000},
+					{"GMT0IST-1,M3.5.0/1,M10.5.0/2", 31, 1, 1711848600},
 				} {
 					dir := t.TempDir()
 					header := zip.FileHeader{Name: "entry.txt", Method: zip.Deflate,

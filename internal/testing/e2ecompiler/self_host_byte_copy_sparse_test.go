@@ -18,7 +18,8 @@ func TestSelfHostByteCopySparseBlockIDs(t *testing.T) {
 	}
 }
 
-const byteCopySparseDriver = `import "./semsource";
+const byteCopySparseDriver = `import "./ast";
+import "./semsource";
 import "./sembytecopy";
 import "./ssa";
 import "./ssasem";
@@ -42,8 +43,8 @@ function main(): i32 {
   let values = [a, a, n, n, a, n, b, u, a, n, n];
   let blocks = [
     ssa.SBlock { id: 100, preds: [], insts: [ins(6,0,[],0,""), ins(6,1,[],1,""), ins(6,2,[],2,""), ins(1,3,[],0,"")], term: term(2,500) },
-    ssa.SBlock { id: 500, preds: [100,700], insts: [ins(8,4,[0,8],0,""), ins(8,5,[3,10],0,""), ins(9,6,[5,2],0,"<")], term: ssa.STerm { ...term(3,0), cond: 6, t: 700, f: 900 } },
-    ssa.SBlock { id: 700, preds: [500], insts: [ins(ssasem.array_get(),7,[1,5],0,""), ins(ssasem.append(),8,[4,7],0,""), ins(1,9,[],1,""), ins(9,10,[5,9],0,"+")], term: term(2,500) },
+    ssa.SBlock { id: 500, preds: [100,700], insts: [ins(8,4,[0,8],0,""), ins(8,5,[3,10],0,""), ssa.semantic_binary(6, [5,2], 0, ast.OP_LT)], term: ssa.STerm { ...term(3,0), cond: 6, t: 700, f: 900 } },
+    ssa.SBlock { id: 700, preds: [500], insts: [ins(ssasem.array_get(),7,[1,5],0,""), ins(ssasem.append(),8,[4,7],0,""), ins(1,9,[],1,""), ssa.semantic_binary(10, [5,9], 0, ast.OP_ADD)], term: term(2,500) },
     ssa.SBlock { id: 900, preds: [500], insts: [], term: ssa.STerm { ...term(1,0), value: 4 } },
   ];
   f = ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, entry: 100, nvals: values.len() } };

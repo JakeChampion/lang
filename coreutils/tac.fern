@@ -48,12 +48,12 @@ function write_out(o: Out, data: u8[]): void {
 }
 
 function join_prefix(front: u8[], back: u8[], end: i32): u8[] {
-  let h = buf_new(front.len() + end);
-  buf_push_bytes_range(h, front, 0, front.len());
-  buf_push_bytes_range(h, back, 0, end);
-  let result = buf_take_bytes(h);
-  buf_free(h);
-  return result;
+  if (end == 0) {
+    return front;
+  }
+  let result = __alloc_u8(front.len() + end);
+  result = __bytes_into(result, 0, front, 0, front.len());
+  return __bytes_into(result, front.len(), back, 0, end);
 }
 
 function fail(o: Out, msg: string): Out {
@@ -265,26 +265,35 @@ function tac_backward(src: Src, name: string, size: i64, o: Out, s: Settings): O
   }
 }
 
-function hold_stream(r: Reader, name: string, o: Out): (Out, u8[], boolean) {
+function hold_stream(r: Reader): Result[u8[], IoError] {
+  let first = r.read_chunk_bytes(65536)?;
+  if (first.len() == 0) {
+    return Ok(first);
+  }
+  let next = r.read_chunk_bytes(65536)?;
+  if (next.len() == 0) {
+    return Ok(first);
+  }
   let h = buf_new(65536);
-  while (true) {
+  buf_push_bytes_range(h, first, 0, first.len());
+  loop {
+    buf_push_bytes_range(h, next, 0, next.len());
     match (r.read_chunk_bytes(65536)) {
       Ok(c) => {
         if (c.len() == 0) {
           break;
         }
-        buf_push_bytes_range(h, c, 0, c.len());
+        next = c;
       },
       Err(e) => {
         buf_free(h);
-        let empty: u8[] = [];
-        return (fail(o, gnu.quotef(name) + ": read error: " + gnu.io_error_text(e)), empty, false);
+        return Err(e);
       }
     }
   }
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return (o, bytes, true);
+  return Ok(bytes);
 }
 
 function tac_file(path: string, o: Out, s: Settings): Out {
@@ -315,13 +324,15 @@ function tac_file(path: string, o: Out, s: Settings): Out {
   }
   let src = Src { r: r, held: [], seekable: true };
   if (!seekable) {
-    let h: (Out, u8[], boolean) = hold_stream(r, name, out);
-    out = h.0;
-    if (!h.2) {
-      return out;
+    match (hold_stream(r)) {
+      Ok(bytes) => {
+        size = bytes.len() as i64;
+        src = Src { r: r, held: bytes, seekable: false };
+      },
+      Err(e) => {
+        return fail(out, gnu.quotef(name) + ": read error: " + gnu.io_error_text(e));
+      }
     }
-    src = Src { r: r, held: h.1, seekable: false };
-    size = h.1.len() as i64;
   }
   out = tac_backward(src, name, size, out, s);
   if (!is_stdin) {

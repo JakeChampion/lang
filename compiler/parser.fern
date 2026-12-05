@@ -8479,6 +8479,7 @@ pub function builtin_function_names(): string[] {
     "proc_fork", "proc_waitpid", "proc_waitpid_nohang", "proc_exec",
     "proc_waitpid_status",
     "proc_wait_any",
+    "proc_wait_any_nohang",
     "proc_exec_as",
     "pipe",
     "chdir", "signal_mask", "signal_disposition",
@@ -16483,7 +16484,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
       p = skip_failed_decl(p, decl_start);
       continue;
     }
-    if (util.has_str(["struct", "enum", "trait", "type", "const"], kw) && p.advance().peek_ident().len() == 0) {
+    if (util.has_str(["struct", "enum", "trait", "const"], kw) && p.advance().peek_ident().len() == 0) {
       for bad in expected_here(p.advance(), "a name") {
         top_stmts = top_stmts.append(bad);
       }

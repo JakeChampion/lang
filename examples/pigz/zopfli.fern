@@ -618,28 +618,16 @@ function entropy(count: i32[]): f64[] {
   return out;
 }
 
-function calculated(own s: Stats): Stats {
-  let ll = entropy(s.litlens);
-  let d = entropy(s.dists);
-  return Stats { ...s, ll_symbols: ll, d_symbols: d };
+function calculated(own litlens: i32[], own dists: i32[]): Stats {
+  let ll = entropy(litlens);
+  let d = entropy(dists);
+  return Stats { litlens: litlens, dists: dists, ll_symbols: ll, d_symbols: d };
 }
 
 function statistics(st: Store): Stats {
-  let ll = __alloc_i32(NUM_LL);
-  let d = __alloc_i32(NUM_D);
-  for i in 0..st.litlens.len() {
-    if (st.dists[i] == 0) {
-      let l = st.litlens[i];
-      ll = ll.with(l, ll[l] + 1);
-    } else {
-      let ls = length_symbol(st.litlens[i]);
-      let ds = dist_symbol(st.dists[i]);
-      ll = ll.with(ls, ll[ls] + 1);
-      d = d.with(ds, d[ds] + 1);
-    }
-  }
+  let (ll, d) = histogram(st, 0, st.litlens.len());
   ll = ll.with(256, 1);
-  return calculated(Stats { ...new_stats(), litlens: ll, dists: d });
+  return calculated(ll, d);
 }
 
 function weighed(a: i32[], w1: f64, b: i32[], w2: f64): i32[] {
@@ -782,36 +770,25 @@ function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat
   return (m, lengths);
 }
 
-function trace_backwards(size: i32, lengths: i32[]): i32[] {
-  let path: i32[] = [];
-  if (size == 0) {
-    return path;
+function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, own lengths: i32[]): (Matcher, Store) {
+  // Pack the chosen lengths into the tail in forward order. Each step
+  // consumes at least one input byte, so it only overwrites visited entries.
+  let first = lengths.len();
+  let index = inend - instart;
+  while (index > 0) {
+    let length = lengths[index];
+    first -= 1;
+    lengths = lengths.with(first, length);
+    index -= length;
   }
-  let index = size;
-  loop {
-    path = path.append(lengths[index]);
-    index -= lengths[index];
-    if (index == 0) {
-      break;
-    }
-  }
-  let n = path.len();
-  let out = __alloc_i32(n);
-  for i in 0..n {
-    out = out.with(i, path[n - 1 - i]);
-  }
-  return out;
-}
-
-function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, path: i32[]): (Matcher, Store) {
   let st = new_store();
   if (instart == inend) {
     return (m, st);
   }
   let h = window_hash(data, instart, inend);
   let pos = instart;
-  for length0 in path {
-    let length = length0;
+  for i in first..lengths.len() {
+    let length = lengths[i];
     h = update_hash(h, data, pos, inend);
     if (length >= MIN_MATCH) {
       let f = find_longest(m, h, data, pos, inend, length, false);
@@ -831,8 +808,7 @@ function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, path:
 
 function optimal_run(own m: Matcher, data: u8[], instart: i32, inend: i32, stat: boolean, s: Stats): (Matcher, Store) {
   let (m2, lengths) = best_lengths(m, data, instart, inend, stat, s);
-  let path = trace_backwards(inend - instart, lengths);
-  return follow_path(m2, data, instart, inend, path);
+  return follow_path(m2, data, instart, inend, lengths);
 }
 
 // ZopfliLZ77Optimal: repeated optimal parses, each with the statistics of
@@ -860,13 +836,15 @@ function lz77_optimal(data: u8[], instart: i32, inend: i32, iterations: i32): St
     let laststats = stats;
     stats = statistics(current);
     if (lastrandomstep != -1) {
-      stats = calculated(Stats { ...stats, litlens: weighed(stats.litlens, 1.0, laststats.litlens, 0.5).with(256, 1), dists: weighed(stats.dists, 1.0, laststats.dists, 0.5) });
+      let ll = weighed(stats.litlens, 1.0, laststats.litlens, 0.5).with(256, 1);
+      let d = weighed(stats.dists, 1.0, laststats.dists, 0.5);
+      stats = calculated(ll, d);
     }
     if (i > 5 && c == lastcost) {
       let (r1, ll) = randomized(ran, beststats.litlens);
       let (r2, d) = randomized(r1, beststats.dists);
       ran = r2;
-      stats = calculated(Stats { ...beststats, litlens: ll.with(256, 1), dists: d });
+      stats = calculated(ll.with(256, 1), d);
       lastrandomstep = i;
     }
     lastcost = c;
@@ -1248,12 +1226,11 @@ function fixed_tree(): (i32[], i32[]) {
 function symbol_size_small(ll: i32[], d: i32[], st: Store, lstart: i32, lend: i32): i64 {
   let result = 0i64;
   for i in lstart..lend {
-    if (st.dists[i] == 0) {
-      result += ll[st.litlens[i]] as i64;
-    } else {
-      let ls = length_symbol(st.litlens[i]);
-      let ds = dist_symbol(st.dists[i]);
-      result += (ll[ls] + d[ds] + length_symbol_extra_bits(ls) + dist_symbol_extra_bits(ds)) as i64;
+    let ls = st.ll_symbol[i];
+    result += ll[ls] as i64;
+    if (ls > 256) {
+      let ds = st.d_symbol[i];
+      result += (d[ds] + length_symbol_extra_bits(ls) + dist_symbol_extra_bits(ds)) as i64;
     }
   }
   return result + ll[256] as i64;
@@ -1357,6 +1334,7 @@ function optimize_for_rle(c: i32[]): i32[] {
 // The dynamic code lengths of a block and the size of the block in bits
 // after its 3 header bits.
 struct Dynamic {
+  tree_flags: i32,
   ll: i32[],
   d: i32[],
   size: i64,
@@ -1367,16 +1345,16 @@ function dynamic_lengths(st: Store, lstart: i32, lend: i32): Dynamic {
   let llc = llc0.with(256, 1);
   let ll = code_lengths(llc, 15);
   let d = patch_distance_codes(code_lengths(dc, 15));
-  let (_, treesize) = best_tree(ll, d);
+  let (flags, treesize) = best_tree(ll, d);
   let datasize = symbol_size_counts(llc, dc, ll, d, st, lstart, lend);
   let ll2 = code_lengths(optimize_for_rle(llc), 15);
   let d2 = patch_distance_codes(code_lengths(optimize_for_rle(dc), 15));
-  let (_, treesize2) = best_tree(ll2, d2);
+  let (flags2, treesize2) = best_tree(ll2, d2);
   let datasize2 = symbol_size_counts(llc, dc, ll2, d2, st, lstart, lend);
   if (treesize2 + datasize2 < treesize + datasize) {
-    return Dynamic { ll: ll2, d: d2, size: treesize2 + datasize2 };
+    return Dynamic { tree_flags: flags2, ll: ll2, d: d2, size: treesize2 + datasize2 };
   }
-  return Dynamic { ll: ll, d: d, size: treesize + datasize };
+  return Dynamic { tree_flags: flags, ll: ll, d: d, size: treesize + datasize };
 }
 
 // ZopfliCalculateBlockSize: the size in bits of a block of type btype.
@@ -1523,6 +1501,10 @@ function split_lz77(st: Store, maxblocks: i32): i32[] {
 // ZopfliBlockSplit: the byte positions where the blocks start, from a
 // greedy parse.
 function block_split(data: u8[], instart: i32, inend: i32, maxblocks: i32): i32[] {
+  // A byte contributes at most one LZ77 symbol to the split search.
+  if (maxblocks == 1 || inend - instart < 10) {
+    return [];
+  }
   let (_, st) = greedy(new_matcher(false, instart, inend), data, instart, inend);
   let lz = split_lz77(st, maxblocks);
   let points: i32[] = [];
@@ -1605,7 +1587,7 @@ function add_block(own w: Bits, btype: i32, final: boolean, st: Store, data: u8[
     let dl = dynamic_lengths(st, lstart, lend);
     ll = dl.ll;
     d = dl.d;
-    let (best, _) = best_tree(ll, d);
+    let best = dl.tree_flags;
     let (_, w2) = encode_tree(ll, d, (best & 1) != 0, (best & 2) != 0, (best & 4) != 0, true, w);
     w = w2;
   }
@@ -1651,6 +1633,11 @@ function add_block_auto(own w: Bits, final: boolean, st: Store, data: u8[], lsta
 // It keeps the branches of ZopfliDeflatePart() of zopfli in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 pub function deflate_part(o: Options, data: u8[], instart: i32, inend: i32, final: boolean): (u8[], i32) {
+  if (instart == inend) {
+    // BFINAL, fixed Huffman block type, then the seven zero bits of end-of-block.
+    let empty: u8[] = [if (final) { 3u8 } else { 2u8 }, 0u8];
+    return (empty, 2);
+  }
   let starts: i32[] = [];
   if (o.blocksplitting) {
     starts = block_split(data, instart, inend, o.maxblocks);
@@ -1662,13 +1649,15 @@ pub function deflate_part(o: Options, data: u8[], instart: i32, inend: i32, fina
     let start = if (i == 0) { instart } else { starts[i - 1] };
     let end = if (i == starts.len()) { inend } else { starts[i] };
     let st = lz77_optimal(data, start, end, o.iterations);
-    totalcost += block_size_auto(st, 0, st.litlens.len());
-    lz = append_store(lz, st);
+    if (starts.len() > 1) {
+      totalcost += block_size_auto(st, 0, st.litlens.len());
+    }
+    lz = if (i == 0) { st } else { append_store(lz, st) };
     if (i < starts.len()) {
       points = points.append(lz.litlens.len());
     }
   }
-  if (o.blocksplitting && starts.len() > 1) {
+  if (starts.len() > 1) {
     let points2 = split_lz77(lz, o.maxblocks);
     let totalcost2 = 0.0;
     for i in 0..points2.len() + 1 {

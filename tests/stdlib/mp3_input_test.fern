@@ -96,6 +96,18 @@ function bad_input(): test.TestOutcome {
     return test.fail("protected reference input");
   };
   let limits = input.default_limits();
+  let empty_footer = mp3_input_data.ape([], false).with(16, 0u8);
+  for flag in [32u8, 64u8] {
+    // APEv2 bit 29 marks a header and bit 30 says the tag has no footer.
+    let tail = empty_footer.with(23, flag);
+    let invalid = mp3_input_data.concat(bytes, tail);
+    if let Err(pcm.Header) = mp3.decode(invalid, limits.audio) {} else {
+      return test.fail("invalid APE footer in whole track");
+    }
+    if (!rejected(invalid, limits, pcm.Header)) {
+      return test.fail("invalid APE footer in stream");
+    }
+  }
   let small = input.Limits { ...limits, audio: pcm.Limits { ...limits.audio, max_samples: 1 } };
   if (!rejected(bytes, small, pcm.Limit) || !rejected(bytes.with(4, bytes[4] ^ 1u8), limits, pcm.Checksum)) {
     return test.fail("sample budget or frame checksum");

@@ -126,7 +126,7 @@ function samples(actual: opusfile.Audio, want: Expected, progress: Progress): Re
   }
   for i in 0..count {
     let expected = f32_from_bits(word(want.pcm, (progress.samples + i) * 4));
-    if (!actual.samples[i].is_finite() || (actual.samples[i] - expected).abs() > 0.000001f32) {
+    if (!expected.is_finite() || !actual.samples[i].is_finite() || (actual.samples[i] - expected).abs() > 0.000001f32) {
       return Err("PCM sample " + (progress.samples + i).to_string() + " actual " + actual.samples[i].to_string() + " expected " + expected.to_string());
     }
   }

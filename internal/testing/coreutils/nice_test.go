@@ -52,6 +52,9 @@ func niceCases(t *testing.T) []invocation {
 	add(invocation{name: "a second sign in the obsolescent form", args: []string{"-1-2", probe}})
 	add(invocation{name: "an option letter after the digits", args: []string{"-5n3", probe}})
 
+	add(invocation{name: "invalid adjustment superseded by a valid one", args: []string{"-n", "bad", "--adjustment=2", probe}})
+	add(invocation{name: "invalid obsolete adjustment superseded by empty adjustment", args: []string{"-3x", "-n", "", probe}})
+	add(invocation{name: "invalid adjustment before missing option argument", args: []string{"-n", "bad", "-n"}})
 	add(invocation{name: "the last -n wins", args: []string{"-n", "7", "-n", "3", probe}})
 	add(invocation{name: "a bare number after -n wins", args: []string{"-n", "3", "-5", probe}})
 	add(invocation{name: "-n after a bare number wins", args: []string{"-5", "-n", "3", probe}})
@@ -69,6 +72,8 @@ func niceCases(t *testing.T) []invocation {
 
 	add(invocation{name: "lowering the niceness", args: []string{"-n", "-3", probe}})
 
+	add(invocation{name: "UTF-8 adjustment with a closing quote", args: []string{"-n", "café’"}, env: []string{"LC_ALL=C.UTF-8"}})
+	add(invocation{name: "UTF-8 missing command", args: []string{"missing-é"}, env: []string{"LC_ALL=C.UTF-8"}})
 	add(invocation{name: "a word is not an adjustment", args: []string{"-n", "abc", "/bin/true"}})
 	add(invocation{name: "an empty adjustment", args: []string{"-n", "", "/bin/true"}})
 	add(invocation{name: "an empty long adjustment", args: []string{"--adjustment="}})
@@ -150,6 +155,30 @@ func TestNiceReadsTheNicenessItWasStartedAt(t *testing.T) {
 	}
 }
 
+func TestNiceUnwritableWarning(t *testing.T) {
+	stderr, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stderr.Close()
+	// A privileged process may set the priority without issuing a warning.
+	run := func(bin string) (string, int) {
+		argv := crossArgv(bin, "-n", "-39", "/bin/echo", "ran")
+		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd.Env = baseEnv()
+		cmd.Stderr = stderr
+		out, err := cmd.Output()
+		if cmd.ProcessState == nil {
+			t.Fatalf("launch %s: %v", bin, err)
+		}
+		return string(out), cmd.ProcessState.ExitCode()
+	}
+	want, status := run(referenceBin(t, "nice"))
+	if got, code := run(fernBin(t, "nice")); got != want || code != status {
+		t.Fatalf("stdout %q, exit %d; GNU stdout %q, exit %d", got, code, want, status)
+	}
+}
+
 func TestNice(t *testing.T) {
 	requireParity(t, "nice", niceCases(t))
 }
@@ -159,6 +188,7 @@ func TestNiceHelpVersion(t *testing.T) {
 	requireHelp(t, "nice", []string{"--h"}, 0)
 	requireHelp(t, "nice", []string{"--help", "extra"}, 0)
 	requireHelp(t, "nice", []string{"-n", "5", "--help"}, 0)
+	requireHelp(t, "nice", []string{"-n", "bad", "--help"}, 0)
 	requireVersion(t, "nice", []string{"--version"}, 0)
 	requireVersion(t, "nice", []string{"--v"}, 0)
 	requireVersion(t, "nice", []string{"--version", "x"}, 0)

@@ -4,8 +4,10 @@
 import "core/cmp";
 import "std/result";
 import "std/u64";
+import "std/u8";
 import "std/number_parse";
 import "std/string";
+import "std/utf8";
 import "./colors";
 import "./encoding";
 import "./hyperlink";
@@ -481,12 +483,13 @@ pub function parse_count(text: string): Result[i32, string] {
 // A size for --max-filesize: digits and an optional K, M or G, as ripgrep
 // reads it, or the reason it is not one.
 pub function parse_size(flag: string, value: string): Result[i64, string] {
-  let why = "error parsing flag " + flag + ": invalid size: ";
   let unit = if (value.len() > 0) { __memchr("KMG", value[value.len() - 1] as i32, 0) } else { -1 };
-  let digits = if (unit >= 0) { slice_unchecked(value, 0, value.len() - 1).to_owned() } else { value };
+  let end = if (unit >= 0) { value.len() - 1 } else { value.len() };
+  let digits = slice_unchecked(value, 0, end);
   let n = match (size_digits(digits)) {
     Ok(v) => v,
     Err(format) => {
+      let why = "error parsing flag " + flag + ": invalid size: ";
       return Err(if (format) {
         why + f"invalid format for size '{value}', which should be a non-empty sequence of digits followed by an optional 'K', 'M' or 'G' suffix"
       } else {
@@ -496,7 +499,7 @@ pub function parse_size(flag: string, value: string): Result[i64, string] {
   };
   let shift = (unit + 1) as u64 * 10u64;
   if (unit >= 0 && n > 18446744073709551615u64 >> shift) {
-    return Err(why + f"size too big in '{value}'");
+    return Err(f"error parsing flag {flag}: invalid size: size too big in '{value}'");
   }
   let size = n << shift;
   return Ok(if (size > 9223372036854775807u64) { 9223372036854775807i64 } else { size as i64 });
@@ -504,8 +507,8 @@ pub function parse_size(flag: string, value: string): Result[i64, string] {
 
 // The value of the digits of a size. The error is true for a text that is
 // not digits, and false for a value too large for a u64.
-function size_digits(digits: string): Result[u64, boolean] {
-  if (digits.starts_with("+")) {
+function size_digits(digits: str): Result[u64, boolean] {
+  if (digits.len() > 0 && digits[0] == b'+') {
     return Err(true);
   }
   return match (u64.parse_u64(digits)) {
@@ -561,6 +564,45 @@ pub function unescape(text: string): string {
   let decoded = unsafe { string_from_bytes_unchecked(buf_take_bytes(out)) };
   buf_free(out);
   return decoded;
+}
+
+// Escape literal dollars in malformed braced references before std/regex
+// expands the template. Ripgrep only accepts ASCII word bytes inside braces.
+function replacement_template(text: string): string {
+  if (!text.contains("${")) {
+    return text;
+  }
+  let out: usize = 0;
+  let start = 0;
+  let dollar = __memchr(text, 36, 0);
+  while (dollar >= 0 && dollar + 1 < text.len()) {
+    let at = dollar + 1;
+    if (text[at] == b'$') {
+      at += 1;
+    } else if (text[at] == b'{') {
+      at += 1;
+      let name = at;
+      while (at < text.len() && (text[at].is_ascii_alphanumeric() || text[at] == b'_')) {
+        at += 1;
+      }
+      if (at == name || at == text.len() || text[at] != b'}') {
+        if (start == 0) {
+          out = buf_new(text.len());
+        }
+        buf_push_range(out, text, start, dollar + 1);
+        buf_push_byte(out, 36);
+        start = dollar + 1;
+      }
+    }
+    dollar = __memchr(text, 36, at);
+  }
+  if (start == 0) {
+    return text;
+  }
+  buf_push_range(out, text, start, text.len());
+  let result = unsafe { string_from_bytes_unchecked(buf_take_bytes(out)) };
+  buf_free(out);
+  return result;
 }
 
 function hex(c: u8): i32 {
@@ -657,7 +699,7 @@ function set_engine(o: Options, flag: string, value: string): Result[Options, st
 function set_search_text(o: Options, name: string, flag: string, value: string): Result[Options, string] {
   return match (name) {
     "regexp" => Ok(Options { ...o, patterns: o.patterns.append(value) }),
-    "replace" => Ok(Options { ...o, replace: Some(value) }),
+    "replace" => Ok(Options { ...o, replace: Some(replacement_template(value)) }),
     "file" => Ok(Options { ...o, pattern_files: o.pattern_files.append(value), pattern_file_at: o.pattern_file_at.append(o.patterns.len()) }),
     _ => set_encoding(o, flag, value),
   };
@@ -737,12 +779,9 @@ function alias(name: string): string {
 function long_flag(o: Options, args: string[], at: i32): Result[Step, string] {
   let arg = args[at - 1];
   let eq = __memchr(arg, 61, 2);
-  let name = slice_unchecked(arg, 2, arg.len()).to_owned();
-  if (eq >= 0) {
-    name = slice_unchecked(arg, 2, eq).to_owned();
-  }
-  let flag = "--" + name;
-  name = alias(name);
+  let end = if (eq >= 0) { eq } else { arg.len() };
+  let flag = if (eq >= 0) { slice_unchecked(arg, 0, end).to_owned() } else { arg };
+  let name = alias(slice_unchecked(arg, 2, end).to_owned());
   if (!takes_value(name)) {
     return long_switch(o, arg, name, flag, eq, at);
   }
@@ -763,10 +802,14 @@ function long_switch(o: Options, arg: string, name: string, flag: string, eq: i3
     return Err(unknown_long(name));
   }
   if (eq >= 0) {
-    let value = slice_unchecked(arg, eq + 1, arg.len()).to_owned();
-    return Err("invalid CLI arguments: unexpected argument for option '" + flag + "': " + logs.quoted(value));
+    return Err(unexpected_value(flag, arg, eq));
   }
   return Ok(Step { o: set_switch(o, name, flag)?, next: at });
+}
+
+function unexpected_value(flag: string, arg: string, eq: i32): string {
+  let value = slice_unchecked(arg, eq + 1, arg.len()).to_owned();
+  return "invalid CLI arguments: unexpected argument for option '" + flag + "': " + logs.quoted(value, true);
 }
 
 // The special mode of -h or -V, or "" for another letter.
@@ -780,18 +823,16 @@ function short_flags(o: Options, args: string[], at: i32): Result[Step, string] 
   let opts = o;
   for j in 1..arg.len() {
     let special = short_special(arg[j]);
-    if (special != "") {
-      opts = Options { ...opts, special: special };
-      continue;
-    }
     let name = long_name(arg[j]);
-    let flag = "-" + slice_unchecked(arg, j, j + 1);
-    if (name == "") {
+    if (special == "" && name == "") {
       return Err("unrecognized flag -" + char_at(arg, j));
     }
+    let flag = "-" + slice_unchecked(arg, j, j + 1);
+    let eq = j + 1 < arg.len() && arg[j + 1] == b'=';
     if (takes_value(name)) {
       if (j + 1 < arg.len()) {
-        let next = set_value(opts, name, flag, slice_unchecked(arg, j + 1, arg.len()).to_owned())?;
+        let start = if (eq) { j + 2 } else { j + 1 };
+        let next = set_value(opts, name, flag, slice_unchecked(arg, start, arg.len()).to_owned())?;
         return Ok(Step { o: next, next: at });
       }
       if (at >= args.len()) {
@@ -800,6 +841,13 @@ function short_flags(o: Options, args: string[], at: i32): Result[Step, string] 
       let next = set_value(opts, name, flag, args[at])?;
       return Ok(Step { o: next, next: at + 1 });
     }
+    if (eq) {
+      return Err(unexpected_value(flag, arg, j + 1));
+    }
+    if (special != "") {
+      opts = Options { ...opts, special: special };
+      continue;
+    }
     opts = set_switch(opts, name, flag)?;
   }
   return Ok(Step { o: opts, next: at });
@@ -807,10 +855,10 @@ function short_flags(o: Options, args: string[], at: i32): Result[Step, string] 
 
 // The character of UTF-8 that starts at `at`.
 function char_at(text: string, at: i32): string {
-  let c = text[at];
-  let n = if (c < 192u8) { 1 } else if (c < 224u8) { 2 } else if (c < 240u8) { 3 } else { 4 };
-  let end = if (at + n > text.len()) { text.len() } else { at + n };
-  return slice_unchecked(text, at, end).to_owned();
+  let Some((_, width)) = utf8.decode_at(text, at) else {
+    return "�";
+  };
+  return slice_unchecked(text, at, at + width).to_owned();
 }
 
 // The options of a command line without its program name. The error is the
@@ -1006,6 +1054,9 @@ function inline_flags(o: Options): string {
   let out = if (o.has(NO_UNICODE)) { "(?-u)" } else { "" };
   if (o.has(MULTILINE)) {
     out += if (o.has(DOTALL)) { "(?ms)" } else { "(?m)" };
+  } else if (o.eol != "\r\n" && !o.has(FIXED)) {
+    // ^ and $ are line anchors by default, including inside NUL-separated records.
+    out += "(?m)";
   }
   if (o.eol == "\r\n") {
     out += "(?mR)";

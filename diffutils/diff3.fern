@@ -238,23 +238,14 @@ function spawn_diff(prog: string, argv: string[]): u8[] {
     fatal("fork: " + errno.text(-pid));
   }
   p.w.close();
-  let h = buf_new(65536);
-  while (true) {
-    match (p.r.read_chunk_bytes(65536)) {
-      Ok(chunk) => {
-        if (chunk.len() == 0) {
-          break;
-        }
-        buf_push_bytes_range(h, chunk, 0, chunk.len());
-      },
-      Err(e) => {
-        fatal("read failed: " + gnu.io_error_text(e));
-      }
-    }
-  }
+  let out = match (diff.read_stream(p.r, 0i64)) {
+    Ok(data) => data,
+    Err(e) => {
+      fatal("read failed: " + gnu.io_error_text(e));
+      return __alloc_u8(0);
+    },
+  };
   p.r.close();
-  let out = buf_take_bytes(h);
-  buf_free(h);
   check_status(prog, proc_waitpid_status(pid));
   return out;
 }
@@ -287,7 +278,11 @@ function byte_at(t: u8[], i: i32): i32 {
 
 function skip_white(t: u8[], i: i32): i32 {
   let k = i;
-  while (byte_at(t, k) == 32 || byte_at(t, k) == 9) {
+  while (k < t.len()) {
+    let c = t[k];
+    if (c != b' ' && c != b'\t') {
+      break;
+    }
     k += 1;
   }
   return k;
@@ -295,15 +290,18 @@ function skip_white(t: u8[], i: i32): i32 {
 
 // A number of a control line, and the index after it, or -1.
 function read_num(t: u8[], i: i32): (i32, i32) {
-  let c = byte_at(t, i);
-  if (c < 48 || c > 57) {
-    return (0, -1);
-  }
   let v = 0;
   let k = i;
-  while (byte_at(t, k) >= 48 && byte_at(t, k) <= 57) {
-    v = v * 10 + byte_at(t, k) - 48;
+  while (k < t.len()) {
+    let c = t[k];
+    if (c < b'0' || c > b'9') {
+      break;
+    }
+    v = v * 10 + (c - b'0') as i32;
     k += 1;
+  }
+  if (k == i) {
+    return (0, -1);
   }
   return (v, k);
 }
@@ -785,25 +783,66 @@ function put_lines(o: Out, lines: i64[]): void {
   }
 }
 
-// The first file, which the merge copies around the blocks.
-struct Source { bytes: u8[], pos: i32 }
+// Reopen the first file by name after both diff children have finished.
+struct Source { reader: Reader, bytes: Cell[u8[]], pos: Cell[i32] }
 
-// The first file of the merge, which GNU diff3 opens again by its name.
-function open_source(name: string): u8[] {
-  return match (read_file_bytes(name)) {
-    Ok(b) => b,
+function open_source(name: string): Source {
+  let r = match (open_reader(name)) {
+    Ok(r) => r,
     Err(e) => {
-      fatal("failed to reopen " + gnu.quote(name) + " with mode 'r': " + gnu.io_error_text(e));
-      __alloc_u8(0)
+      gnu.error("failed to reopen " + gnu.quote(name) + " with mode 'r': " + gnu.io_error_text(e));
+      exit(EXIT_TROUBLE);
+    },
+  };
+  return Source { reader: r, bytes: cell_new([]), pos: cell_new(0) };
+}
+
+function next_chunk(src: Source): u8[] {
+  return match (src.reader.read_chunk_bytes(65536)) {
+    Ok(bytes) => bytes,
+    Err(_) => {
+      fatal("read failed");
+      []
     },
   };
 }
 
+// Return the number of newlines still missing at EOF.
+function take_source_lines(o: Out, src: Source, count: i32, copy: boolean): i32 {
+  let left = count;
+  let bytes = src.bytes.get();
+  let pos = src.pos.get();
+  while (left > 0) {
+    if (pos == bytes.len()) {
+      bytes = next_chunk(src);
+      pos = 0;
+      if (bytes.len() == 0) {
+        break;
+      }
+    }
+    let start = pos;
+    while (left > 0 && pos < bytes.len()) {
+      let end = __memchr_bytes(bytes, 10, pos);
+      if (end < 0) {
+        pos = bytes.len();
+        break;
+      }
+      pos = end + 1;
+      left -= 1;
+    }
+    if (copy) {
+      put_range(o, bytes, start, pos);
+    }
+  }
+  src.bytes.set(bytes);
+  src.pos.set(pos);
+  return left;
+}
+
 // output_diff3_merge: the first file with the blocks put in. It gives
 // whether a block is a conflict.
-function output_merge(o: Out, cfg: Cfg, blocks: Block3[], mapping: i32[], rev: i32[], tags: string[], src: u8[]): boolean {
+function output_merge(o: Out, cfg: Cfg, blocks: Block3[], mapping: i32[], rev: i32[], tags: string[], src: Source): boolean {
   let conflicts = false;
-  let pos = 0;
   let read = 0;
   for n in 0..blocks.len() {
     let b = blocks[n];
@@ -814,17 +853,10 @@ function output_merge(o: Out, cfg: Cfg, blocks: Block3[], mapping: i32[], rev: i
     }
     let copy = b.lo[FILE0] - read - 1;
     read += copy;
-    let start = pos;
-    for _ in 0..copy {
-      let end = __memchr_bytes(src, 10, pos);
-      if (end < 0) {
-        put_range(o, src, start, src.len());
-        flush(o);
-        fatal("input file shrank");
-      }
-      pos = end + 1;
+    if (take_source_lines(o, src, copy, true) > 0) {
+      flush(o);
+      fatal("input file shrank");
     }
-    put_range(o, src, start, pos);
     if (take.1) {
       conflicts = true;
       if (kind == DIFF_ALL) {
@@ -843,21 +875,24 @@ function output_merge(o: Out, cfg: Cfg, blocks: Block3[], mapping: i32[], rev: i
     }
     let skip = count(b, FILE0);
     read += skip;
-    let k = skip;
-    while (k > 0) {
-      k -= 1;
-      let end = __memchr_bytes(src, 10, pos);
-      if (end < 0) {
-        if (k > 0 || n + 1 < blocks.len()) {
-          flush(o);
-          fatal("input file shrank");
-        }
-        return conflicts;
+    let missing = take_source_lines(o, src, skip, false);
+    if (missing > 0) {
+      if (missing > 1 || n + 1 < blocks.len()) {
+        flush(o);
+        fatal("input file shrank");
       }
-      pos = end + 1;
+      return conflicts;
     }
   }
-  put_range(o, src, pos, src.len());
+  let bytes = src.bytes.get();
+  put_range(o, bytes, src.pos.get(), bytes.len());
+  while (true) {
+    bytes = next_chunk(src);
+    if (bytes.len() == 0) {
+      break;
+    }
+    put_range(o, bytes, 0, bytes.len());
+  }
   return conflicts;
 }
 
@@ -905,11 +940,9 @@ function main(): i32 {
   if (out1.len() == 0) {
     text = out0;
   } else if (out0.len() > 0) {
-    let h = buf_new(out1.len() + out0.len());
-    buf_push_bytes_range(h, out1, 0, out1.len());
-    buf_push_bytes_range(h, out0, 0, out0.len());
-    text = buf_take_bytes(h);
-    buf_free(h);
+    text = __alloc_u8(out1.len() + out0.len());
+    text = __bytes_into(text, 0, out1, 0, out1.len());
+    text = __bytes_into(text, out1.len(), out0, 0, out0.len());
   }
   let blocks = make_3way(text, t0, t1);
   let o = Out { text: text, buf: buf_new(131072) };
@@ -917,7 +950,9 @@ function main(): i32 {
   if (edscript) {
     conflicts = output_ed(o, cfg, blocks, mapping, rev, tags);
   } else if (cfg.merge) {
-    conflicts = output_merge(o, cfg, blocks, mapping, rev, tags, open_source(files[rev[FILE0]]));
+    let src = open_source(files[rev[FILE0]]);
+    conflicts = output_merge(o, cfg, blocks, mapping, rev, tags, src);
+    src.reader.close();
   } else {
     output_normal(o, cfg, blocks, mapping, rev);
   }

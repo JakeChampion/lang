@@ -4153,7 +4153,7 @@ function call_host_contract(heap: interpheap.Heap, name: string, args: Value[]):
   if (util.has_str(["setuid", "setgid", "setgroups"], name)) {
     return enosys_error("");
   }
-  if (util.has_str(["proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any"], name)) {
+  if (util.has_str(["proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any", "proc_wait_any_nohang"], name)) {
     return no_child(name);
   }
   if (util.has_str(["ring_new", "ring_ctl", "ring_wait", "ring_recv", "ring_send_zc", "tcp_ktls", "vsock_connect", "wasm_name_lookup"], name)) {
@@ -4164,7 +4164,7 @@ function call_host_contract(heap: interpheap.Heap, name: string, args: Value[]):
 
 // The interpreter has no proc_fork, so a wait finds no child: -ECHILD.
 function no_child(name: string): Value {
-  if (name == "proc_wait_any") {
+  if (name == "proc_wait_any" || name == "proc_wait_any_nohang") {
     return v_int64(-10);
   }
   return v_int(-10);
@@ -6930,7 +6930,7 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
           name = fa.field;
           is_method = true;
           if (static_type.len() > 0) {
-            let applied = applied_type_in(expect, static_type);
+            let applied = applied_type_in(expect, static_type, env.funcs.types);
             if (applied.len() > 0) {
               static_type = applied;
             }
@@ -7648,11 +7648,15 @@ function eval_var_init(v: ast.StmtVar, own env: Env): ExprResult {
   return eval_expr(v.init, env);
 }
 
+function (types: TypeTable) written_args(type_name: string): string[] {
+  let i = types.index.find(type_name);
+  return if (i >= 0) { types.targs[i] } else { arg_spellings(parser.parse_type_ref(type_name)) };
+}
+
 function struct_targs(type_name: string, env: Env): string[] {
   let out: string[] = [];
   if (!parser.plain_type_spelling(type_name)) {
-    let i = env.funcs.types.index.find(type_name);
-    let written = if (i >= 0) { env.funcs.types.targs[i] } else { arg_spellings(parser.parse_type_ref(type_name)) };
+    let written = env.funcs.types.written_args(type_name);
     if (written.len() > 0) {
       return written;
     }
@@ -7895,11 +7899,11 @@ function assoc_index(funcs: Funcs, type_name: string, name: string): i32 {
   return -1;
 }
 
-function applied_type_in(t: string, base: string): string {
+function applied_type_in(t: string, base: string, types: TypeTable): string {
   if (t.len() == 0) {
     return "";
   }
-  return applied_in_ref(parser.parse_type_ref(t), base);
+  return applied_in_ref(types.ref_of(t), base);
 }
 
 function applied_in_ref(r: parser.TypeRef, base: string): string {
@@ -7941,14 +7945,14 @@ function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args
   let captures = funcs.captures[ai];
   let env = Env { ...new_module_env(heap, funcs, owners, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[ai], cells: captures.len() > 0, moves: funcs.moves_of(ai) };
   if (!parser.plain_type_spelling(type_name)) {
-    let targs = parser.parse_type_ref(type_name).args;
+    let targs = funcs.types.written_args(type_name);
     let tps = fd.type_params;
     if (tps.len() == 0) {
       tps = decl_type_params(type_decls, owners, util.base_type_name(type_name));
     }
     let t = 0;
     while (t < tps.len() && t < targs.len()) {
-      env = env.bind_type(tps[t], v_type(parser.render_type_ref(targs[t])));
+      env = env.bind_type(tps[t], v_type(targs[t]));
       t += 1;
     }
   }
@@ -8141,13 +8145,14 @@ function has_const_token(spelling: string): boolean {
 // receiver's static type fills with a const argument: N in
 // `function (r: Ring[N, T]) cap()` called on a `Ring[4, string]`. A struct
 // value does not carry its type arguments, so the call site gives the type.
-function bind_receiver_consts(env: Env, receiver_type: string, recv_type: string, names: string[]): Env {
+function bind_receiver_consts(env: Env, receiver: parser.TypeRef, recv_type: string, names: string[]): Env {
   let e = env;
   if (!has_const_token(recv_type)) {
     return e;
   }
+  let actual = env.funcs.types.ref_of(recv_type);
   for name in names {
-    let concrete = tyarg_match_names(receiver_type, name, recv_type);
+    let concrete = tyarg_match_refs(receiver, name, actual);
     if (parser.is_const_arg(concrete)) {
       e = e.bind_type(name, v_int(util.digits_to_i32(concrete)));
     }
@@ -8663,7 +8668,7 @@ function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: s
     env = bind_tyargs(env, fd, true, recv, args, type_args, expect);
     let receiver_args = funcs.receiver_args[at];
     if (receiver_args.len() > 0) {
-      env = bind_receiver_consts(env, fd.receiver_type, recv_static, receiver_args);
+      env = bind_receiver_consts(env, funcs.receiver_refs[at], recv_static, receiver_args);
     }
     env = env.bind_params(at, unsafe { share_unchecked(args) }, recv, true);
     let step = call_block(heap, fd.body, unsafe { share_unchecked(env) }, captures);

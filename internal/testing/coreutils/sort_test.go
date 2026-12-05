@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func init() {
@@ -67,6 +68,8 @@ func sortCases(t *testing.T) []invocation {
 	quoted := catFile(t, dir, "f'n", "z\ny\n")
 	rawName := rawByteFile(t, dir, "z\ny\n")
 	missing := filepath.Join(dir, "nosuch")
+	fifo := filepath.Join(dir, "fifo")
+	seedFifo(t, fifo)
 	if err := os.Mkdir(filepath.Join(dir, "d"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -85,6 +88,7 @@ func sortCases(t *testing.T) []invocation {
 	cases := []invocation{
 		{name: "stdin", args: nil, stdin: "b\na\nc\n"},
 		{name: "one file", args: []string{ba}},
+		{name: "missing operand after an idle named pipe", args: []string{fifo, missing}, timeout: 3 * time.Second},
 		{name: "two files", args: []string{ba, cd}},
 		{name: "file and stdin", args: []string{ba, "-"}, stdin: "e\n"},
 		{name: "dash alone", args: []string{"-"}, stdin: "b\na\n"},
@@ -372,6 +376,8 @@ func sortCases(t *testing.T) []invocation {
 		{name: "output same twice", args: []string{"-o", "/dev/null", "-o", "/dev/null", ba}},
 		{name: "output twice differing", args: []string{"-o", "/dev/null", "-o", "/dev/zero", ba}},
 		{name: "output to a directory", args: []string{"-o", d, ba}},
+		{name: "invalid output before reading named pipe", args: []string{"-o", filepath.Join(missing, "x"), fifo}, timeout: 3 * time.Second},
+		{name: "invalid merge output before reading named pipe", args: []string{"-m", "-o", filepath.Join(missing, "x"), fifo}, timeout: 3 * time.Second},
 		{name: "output into a missing directory", args: []string{"-o", filepath.Join(missing, "x"), ba}},
 		{name: "output to dev full", args: []string{"-o", "/dev/full", ba}},
 
@@ -384,6 +390,7 @@ func sortCases(t *testing.T) []invocation {
 		{name: "files0 directory", args: []string{"--files0-from=" + d}},
 		{name: "files0 empty", args: []string{"--files0-from=" + empty}},
 		{name: "files0 with an operand", args: []string{"--files0-from=" + names0, ab}},
+		{name: "files0 raw filename", args: []string{"--files0-from=-"}, stdin: rawName + "\x00", rawByteName: true},
 		{name: "files0 from stdin", args: []string{"--files0-from=-"}, stdin: ab + "\x00"},
 		{name: "files0 with check", args: []string{"-c", "--files0-from=" + empty}},
 
@@ -601,6 +608,10 @@ func sortCases(t *testing.T) []invocation {
 		{name: "parallel suffix", args: []string{"--parallel=1k"}},
 		{name: "batch size", args: []string{"--batch-size=2", ba}},
 		{name: "batch size one", args: []string{"--batch-size=1"}},
+		{name: "batch size beyond typical soft limit", args: []string{"--batch-size=1048577"}},
+		{name: "batch size above descriptor limit", args: []string{"--batch-size=4294967296"}},
+		{name: "batch size decimal overflow", args: []string{"--batch-size=18446744073709551616"}},
+		{name: "batch size overflowing number with suffix", args: []string{"--batch-size=18446744073709551616x"}},
 		{name: "batch size zero", args: []string{"--batch-size=0"}},
 		{name: "batch size invalid", args: []string{"--batch-size=x"}},
 		{name: "batch size suffix", args: []string{"--batch-size=1k"}},

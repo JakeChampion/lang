@@ -18,7 +18,10 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
+
+from bench_cpu import cpu_model
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/audio-reference"))
@@ -29,7 +32,22 @@ HEADER_SHA = "3c61d65511e258c5dc120a6daaee626d6a1051f3254ca9b67ac654a8f6212a97"
 
 
 def sha(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(256 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def compiler_identity(compiler):
+    core = compiler.with_name("fern-selfhost")
+    return {
+        "compiler_sha256": sha(compiler),
+        "compiler_core_sha256": sha(core) if core.is_file() else None,
+        "compiler_version": subprocess.check_output(
+            [str(compiler), "-version"], text=True
+        ).strip(),
+    }
 
 
 CASE_SPECS = [
@@ -42,9 +60,15 @@ CASE_SPECS = [
 ]
 
 
-def cases(frames):
+def cases(frames, selected):
     rng = random.Random(14779)
     for name, channels, bits, floating, flags in CASE_SPECS:
+        if name not in selected:
+            # integer32 continues the deterministic stream consumed by noise2.
+            if name == "noise2" and "integer32" in selected:
+                for _ in range(frames * channels):
+                    rng.randrange(-(1 << (bits - 1)), 1 << (bits - 1))
+            continue
         samples = []
         for frame in range(frames):
             for channel in range(channels):
@@ -83,6 +107,22 @@ def verify_output(row, count, checksum, case, implementation):
         )
 
 
+def verify_pcm_file(path, samples, name):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for start in range(0, len(samples), 16384):
+            expected = array("i", samples[start:start + 16384])
+            if sys.byteorder != "little":
+                expected.byteswap()
+            actual = stream.read(len(expected) * expected.itemsize)
+            if actual != memoryview(expected).cast("B"):
+                raise ValueError(f"{name}: independent PCM differs")
+            digest.update(actual)
+        if stream.read(1):
+            raise ValueError(f"{name}: independent PCM differs")
+    return digest.hexdigest()
+
+
 def verify_first_group(row, expected, case, implementation):
     if row["first_group_frames"] != expected or not 0 < row["first_group_ns"] <= row["wall_ns"]:
         raise ValueError(
@@ -94,10 +134,18 @@ def verify_first_group(row, expected, case, implementation):
 def run(command, env, process_cpu=False):
     if process_cpu:
         before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    start = time.monotonic_ns()
     result = subprocess.run(
         command, check=True, capture_output=True, text=True, timeout=300, env=env
     )
+    elapsed = time.monotonic_ns() - start
     row = fields(result.stdout)
+    # The warm worker times setup separately, before its decode interval.
+    # In source mode the first group is already included in wall_ns.
+    setup = row.get("setup_ns", 0)
+    if row["wall_ns"] <= 0 or setup < 0 or setup + row["wall_ns"] > elapsed:
+        raise ValueError(f"{command[0]} reported {setup} ns setup and {row['wall_ns']} ns decode "
+                         f"in a {elapsed} ns process interval")
     if process_cpu:
         after = resource.getrusage(resource.RUSAGE_CHILDREN)
         row["process_cpu_us"] = round(1e6 * (
@@ -150,16 +198,14 @@ def main():
         parser.error("CPU is outside the allowed affinity")
     os.sched_setaffinity(0, {cpu})
     compiler = Path(shutil.which(args.compiler) or args.compiler).resolve()
-    core = compiler.with_name("fern-selfhost")
     env = dict(os.environ)
     env.pop("FERN_PROFILE", None)
     env.pop("FERN_PROFILE_FILE", None)
-    selected = cases(args.frames)
-    if args.cases:
-        unknown = set(args.cases) - {case[0] for case in CASE_SPECS}
-        if unknown:
-            parser.error("unknown cases: " + ", ".join(sorted(unknown)))
-        selected = (case for case in selected if case[0] in args.cases)
+    names = {case[0] for case in CASE_SPECS}
+    selected = set(args.cases) if args.cases else names
+    unknown = selected - names
+    if unknown:
+        parser.error("unknown cases: " + ", ".join(sorted(unknown)))
     sources = [
         ROOT / path
         for path in [
@@ -187,11 +233,7 @@ def main():
         "trials": args.trials,
         "frames_per_file": args.frames,
         "group_frames": 4096,
-        "compiler_sha256": sha(compiler),
-        "compiler_core_sha256": sha(core) if core.exists() else None,
-        "compiler_version": subprocess.check_output(
-            [str(compiler), "-version"], text=True
-        ).strip(),
+        **compiler_identity(compiler),
         "git_head": subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
         ).strip(),
@@ -222,14 +264,7 @@ def main():
             "Fern inspects the stream and constructs its indexed reader. libwavpack opens its memory-backed "
             "decoder context and reads channel and mode metadata. The two libraries perform different work here."
         )
-    result["cpu_model"] = next(
-        (
-            line.split(":", 1)[1].strip()
-            for line in Path("/proc/cpuinfo").read_text().splitlines()
-            if line.startswith("model name")
-        ),
-        "",
-    )
+    result["cpu_model"] = cpu_model(Path("/proc/cpuinfo").read_text(), cpu)
     quota = Path("/sys/fs/cgroup/cpu.max")
     result["cpu_quota"] = quota.read_text().strip() if quota.exists() else None
     with tempfile.TemporaryDirectory(prefix="fern-wavpack-bench-") as directory:
@@ -264,7 +299,8 @@ def main():
         if args.baseline_stdlib or args.baseline_compiler:
             baseline = (args.baseline_stdlib or ROOT / "internal/stdlib").resolve()
             baseline_compiler = (args.baseline_compiler or compiler).resolve()
-            result["baseline_compiler_sha256"] = sha(baseline_compiler)
+            result.update({f"baseline_{key}": value
+                           for key, value in compiler_identity(baseline_compiler).items()})
             binaries["baseline_fern"] = temp / "baseline-fern"
             subprocess.run(
                 [
@@ -320,7 +356,15 @@ def main():
         result["c_compiler"] = subprocess.check_output(
             ["cc", "--version"], text=True
         ).splitlines()[0]
-        for name, channels, bits, floating, flags, samples in selected:
+        modes = list(binaries)
+        trial_order = []
+        for trial in range(args.trials):
+            cycle, offset = divmod(trial, len(modes))
+            # With three builds, reverse alternate cycles to cover all six orders.
+            order = modes[::-1] if len(modes) > 2 and cycle % 2 else modes
+            trial_order.append(order[offset:] + order[:offset])
+        result["trial_order"] = trial_order
+        for name, channels, bits, floating, flags, samples in cases(args.frames, selected):
             path = temp / (name + ".wv")
             encoded = encode(samples, channels, bits, 48000, flags, 4096, floating)
             path.write_bytes(encoded)
@@ -334,19 +378,14 @@ def main():
                 capture_output=True,
                 env=env,
             )
-            expected = array("i", samples)
-            if sys.byteorder != "little":
-                expected.byteswap()
-            if pcm.read_bytes() != expected.tobytes():
-                raise ValueError(f"{name}: independent PCM differs")
+            pcm_sha256 = verify_pcm_file(pcm, samples, name)
             checksum = 2166136261
             for _ in range(args.rounds):
                 for value in samples:
                     checksum = ((checksum ^ value) * 16777619) & 0xffffffff
             expected_count = len(samples) * args.rounds
             trials = {mode: [] for mode in binaries}
-            for trial in range(args.trials):
-                order = list(binaries) if trial % 2 == 0 else list(reversed(binaries))
+            for trial, order in enumerate(trial_order):
                 for mode in order:
                     argument = "source" if args.source else str(args.rounds)
                     row = run([str(binaries[mode]), str(path), argument], env, process_cpu=args.source)
@@ -355,8 +394,8 @@ def main():
                     elif row["setup_ns"] <= 0:
                         raise ValueError(f"{name} {mode} recorded invalid decoder setup time")
                     verify_output(row, expected_count, checksum, name, mode)
-                    if row["wall_ns"] <= 0 or row["native_peak_rss_kb"] <= 0:
-                        raise ValueError(f"{name} {mode} trial {trial + 1}: nonpositive wall time or peak RSS")
+                    if row["native_peak_rss_kb"] <= 0:
+                        raise ValueError(f"{name} {mode} trial {trial + 1}: nonpositive peak RSS")
                     row["pcm_frames_per_second"] = (row["samples"] // channels) * 1_000_000_000 / row["wall_ns"]
                     trials[mode].append(row)
             medians = {
@@ -378,7 +417,7 @@ def main():
                 "input_sha256": sha(path),
                 "expected_samples": expected_count,
                 "expected_checksum": checksum,
-                "pcm_sha256": hashlib.sha256(expected).hexdigest(),
+                "pcm_sha256": pcm_sha256,
                 "reference_info": reference,
                 "raw_trials": trials,
                 "median": medians,

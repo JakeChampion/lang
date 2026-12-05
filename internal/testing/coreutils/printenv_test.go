@@ -1,6 +1,12 @@
 package coreutils
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
 
 func init() {
 	registerCorpus("printenv", printenvCases)
@@ -10,6 +16,7 @@ func printenvCases(t *testing.T) []invocation {
 	dup := []string{"FERN_DUP=first", "FERN_DUP=second"}
 	one := []string{"FERN_A=1", "FERN_B=", "FERN_EQ=a=b"}
 	return []invocation{
+		{name: "full stdout on record separator", args: []string{"B", "A"}, env: []string{"B=z", "A=" + strings.Repeat("x", 4094)}, stdout: stdoutFull},
 		{name: "whole environment", env: one},
 		{name: "whole environment with a duplicate name", env: dup},
 		{name: "whole environment NUL terminated", args: []string{"-0"}, env: one},
@@ -23,7 +30,7 @@ func printenvCases(t *testing.T) []invocation {
 		{name: "a name containing an equals sign", args: []string{"FERN_EQ=a"}, env: one},
 		{name: "two names", args: []string{"FERN_A", "FERN_B"}, env: one},
 		{name: "the same name twice", args: []string{"FERN_A", "FERN_A"}, env: one},
-		{name: "a duplicate name resolves to the first", args: []string{"FERN_DUP"}, env: dup},
+		{name: "a duplicate name", args: []string{"FERN_DUP"}, env: dup},
 		{name: "a name that is not set", args: []string{"FERN_NOPE"}, env: one},
 		{name: "set then unset", args: []string{"FERN_A", "FERN_NOPE"}, env: one},
 		{name: "unset then set", args: []string{"FERN_NOPE", "FERN_A"}, env: one},
@@ -75,4 +82,43 @@ func TestPrintenvHelpVersion(t *testing.T) {
 	requireVersion(t, "printenv", []string{"--version"}, 0)
 	requireVersion(t, "printenv", []string{"--vers"}, 0)
 	requireVersion(t, "printenv", []string{"--version", "x"}, 0)
+}
+
+// os/exec deduplicates environment names before launching a command.
+func TestPrintenvRawEnvironment(t *testing.T) {
+	if len(crossPrefix()) != 0 {
+		t.Skip("requires a native process environment")
+	}
+	bin := fernBin(t, "printenv")
+	path := filepath.Join(t.TempDir(), "stdout")
+	out, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	args := []string{"printenv", "-0", "A", "", "A"}
+	env := []string{"A=first", "=ignored", "AB=other", "A=second=value", "A="}
+	for i := 0; i < 40; i++ {
+		env = append(env, "unused"+strconv.Itoa(i)+"=value")
+		args = append(args, "missing"+strconv.Itoa(i))
+	}
+	proc, err := os.StartProcess(bin, args, &os.ProcAttr{
+		Env:   env,
+		Files: []*os.File{os.Stdin, out, os.Stderr},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := proc.Wait()
+	if err != nil || status.ExitCode() != 1 {
+		t.Fatalf("wait returned %v, %v", status, err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const values = "first\x00second=value\x00\x00"
+	if string(got) != values+values {
+		t.Fatalf("stdout = %q, want %q", got, values+values)
+	}
 }

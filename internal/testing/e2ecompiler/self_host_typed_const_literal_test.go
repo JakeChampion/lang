@@ -85,6 +85,7 @@ func TestSelfHostTypedStringConstIsItsLiteral(t *testing.T) {
 }
 
 const constInLambdaProbe = `import "./ast";
+import "./astbuild";
 import "./lexer";
 import "./parser";
 
@@ -96,7 +97,7 @@ function lambda_value(fd: ast.FuncDecl): ast.Expr {
       }
     }
   }
-  return ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 };
+  return astbuild.e_unknown("");
 }
 
 function main(): i32 {

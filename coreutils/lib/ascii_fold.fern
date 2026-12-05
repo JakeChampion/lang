@@ -1,0 +1,12 @@
+import "std/simd";
+
+function folded_block(text: u8[], start: i32): u8x16 {
+  let bytes = simd.load_u8x16(text, start);
+  let lower = simd.and_u8x16(simd.lt_u8x16(simd.splat_u8x16(96u8), bytes), simd.lt_u8x16(bytes, simd.splat_u8x16(123u8)));
+  return simd.xor_u8x16(bytes, simd.and_u8x16(lower, simd.splat_u8x16(32u8)));
+}
+
+// Bits for differing bytes after ASCII case folding, starting at the low lane.
+pub function unequal_lanes(a: u8[], ao: i32, b: u8[], bo: i32): i32 {
+  return simd.bitmask_u8x16(simd.ne_u8x16(folded_block(a, ao), folded_block(b, bo)));
+}

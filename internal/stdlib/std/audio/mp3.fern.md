@@ -51,6 +51,7 @@ The module executes Fern code and needs no external codec library.
 // https://github.com/lieff/minimp3/tree/ea99364f61c14656440e8d77e9c233ccf3124633
 // CC0: https://creativecommons.org/publicdomain/zero/1.0/
 import "std/audio/pcm";
+import "std/i32";
 import "std/audio/wire";
 import "std/audio/mpeg/crc";
 import "std/audio/mp3/header";
@@ -297,13 +298,14 @@ pub function audio_start(input: [u8], limits: pcm.Limits): Result[i32, pcm.Audio
 // fern-lint: allow cyclomatic-complexity
 pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioError] {
   let at = audio_start(input, limits)?;
-  let end = audio_end(input)?;
+  let end = metadata.audio_end(input)?;
   if (at > end) {
     return Err(pcm.Header);
   }
   let coded = input[:end];
   let d = decoder();
   let samples: f32[] = [];
+  let scratch: f32[] = [];
   let rate = 0;
   let cc = 0;
   while (at < end) {
@@ -318,14 +320,21 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
     if (samples.len() > limits.max_samples - count) {
       return Err(pcm.Limit);
     }
-    let (next, frame) = decode_resolved(d, coded, at, h, count, spectral.zeros(count))?;
+    if (scratch.len() == 0) {
+      scratch = spectral.zeros(count);
+    }
+    let (next, frame) = decode_resolved(d, coded, at, h, count, scratch)?;
     d = next;
     if (frame.needs_history) {
       return Err(pcm.Header);
     }
     rate = frame.sample_rate;
     cc = frame.channels;
-    for sample in frame.samples {
+    scratch = frame.samples;
+    if (samples.len() == 0 && frame.bytes_read == end - at) {
+      return Ok(Decoded { sample_rate: rate, channels: cc, samples: scratch });
+    }
+    for sample in scratch {
       samples = samples.append(sample);
     }
     at += frame.bytes_read;
@@ -337,34 +346,6 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
 }
 
 pub struct Track { sample_rate: i32, channels: i32, data_offset: i32, data_end: i32, declared_frames: u32, skip_frames: i32, padding_frames: i32, free_bytes: i32 }
-
-function audio_end(input: [u8]): Result[i32, pcm.AudioError] {
-  let end = input.len();
-  if (end >= 128 && wire.tag(input, end - 128, "TAG")) {
-    end -= 128;
-  }
-  return ape_start(input, end);
-}
-
-function ape_start(input: [u8], own end: i32): Result[i32, pcm.AudioError] {
-  if (end >= 32 && wire.tag(input, end - 32, "APETAGEX")) {
-    let at = end - 32;
-    let version = wire.le(input, at + 8, 4);
-    let size = wire.le(input, at + 12, 4);
-    let flags = wire.le(input, at + 20, 4);
-    if (version != 1000u64 && version != 2000u64 || size < 32u64 || size > end as u64) {
-      return Err(pcm.Header);
-    }
-    end -= size as i32;
-    if ((flags & 2147483648u64) != 0u64) {
-      if (end < 32 || !wire.tag(input, end - 32, "APETAGEX")) {
-        return Err(pcm.Header);
-      }
-      end -= 32;
-    }
-  }
-  return Ok(end);
-}
 
 function xing_fields(input: [u8], start: i32, end: i32, flags: u32): Result[(i32, u32), pcm.AudioError] {
   if ((flags & 4294967280u32) != 0u32) {
@@ -439,7 +420,7 @@ function track_header(input: [u8], at: i32, end: i32, free_bytes: i32, limits: p
 
 pub function inspect_track(input: [u8], limits: pcm.Limits): Result[Track, pcm.AudioError] {
   let at = audio_start(input, limits)?;
-  let end = audio_end(input)?;
+  let end = metadata.audio_end(input)?;
   return track_at(input, at, end, 0, limits);
 }
 
@@ -477,19 +458,22 @@ function track_at(input: [u8], at: i32, end: i32, free_bytes: i32, limits: pcm.L
 // fern-lint: allow cyclomatic-complexity
 pub function decode(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioError] {
   let track = inspect_track(input, limits)?;
+  let coded = input[:track.data_end];
   let at = track.data_offset;
   let frames = 0u64;
   let samples = 0i64;
+  let frame_samples = 0;
   let free_bytes = track.free_bytes;
   while (at < track.data_end) {
-    let h = inspect_cached(input, at, free_bytes, limits)?;
+    let h = inspect_cached(coded, at, free_bytes, limits)?;
     if (h.sample_rate != track.sample_rate || h.channels != track.channels) {
       return Err(pcm.Unsupported);
     }
     if (h.bytes > track.data_end - at) {
       return Err(pcm.Truncated);
     }
-    samples += h.frames as i64 * (h.channels as i64);
+    frame_samples = h.frames * h.channels;
+    samples += frame_samples as i64;
     if (samples > limits.max_samples as i64) {
       return Err(pcm.Limit);
     }
@@ -509,17 +493,24 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioE
     return Err(pcm.Header);
   }
   let end = samples as i32 - padding;
-  let output = spectral.zeros(end - skip);
   let d = decoder();
   if (free_bytes > 0) {
     d = Decoder { ...d, free_bytes: free_bytes };
   }
-  let scratch = spectral.zeros(2304);
+  if (frames == 1u64 && skip == 0 && padding == 0) {
+    let (_, result) = d.decode_frame(coded, track.data_offset, limits);
+    let frame = result?;
+    if (frame.needs_history) {
+      return Err(pcm.Header);
+    }
+    return Ok(Decoded { sample_rate: frame.sample_rate, channels: frame.channels, samples: frame.samples });
+  }
+  let output = spectral.zeros(end - skip);
+  let scratch = spectral.zeros(frame_samples);
   let absolute = 0;
-  let written = 0;
   at = track.data_offset;
   while (at < track.data_end) {
-    let (next, result) = d.decode_frame_into(input, at, scratch, limits);
+    let (next, result) = d.decode_frame_into(coded, at, scratch, limits);
     d = next;
     let frame = result?;
     if (frame.needs_history) {
@@ -527,13 +518,13 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioE
     }
     let Frame { samples: buffer, frames: frame_count, channels, bytes_read, sample_rate: _, needs_history: _ } = frame;
     let count = frame_count * channels;
-    for i in 0..count {
-      if (absolute >= skip && absolute < end) {
-        output = output.with(written, buffer[i]);
-        written += 1;
-      }
-      absolute += 1;
+    let first = (skip - absolute).max(0);
+    let last = (end - absolute).min(count);
+    let offset = absolute - skip;
+    for i in first..last {
+      output = output.with(offset + i, buffer[i]);
     }
+    absolute += count;
     scratch = buffer;
     at += bytes_read;
   }

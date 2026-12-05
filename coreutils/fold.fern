@@ -4,6 +4,7 @@ import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/bre";
 import "./lib/locale";
+import "./lib/tabs";
 import "./lib/gnulib_tables";
 
 function opt_bytes(): i32 {
@@ -252,8 +253,9 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
   let chunk: u8[] = [];
   let pos = 0;
   let specat = -1;
-  let stream_bytes = mode == count_bytes_mode() && !wide && !break_spaces;
-  let byte_column = 0u64;
+  let saved_column = 0u64;
+  let continued = false;
+  let suffix: u8[] = [];
   let carry = buf_new(0);
   let tail = false;
   let done = false;
@@ -266,6 +268,8 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
       let got = false;
       while (!got) {
         if (!have_reader) {
+          saved_column = 0u64;
+          continued = false;
           if (fi >= files.len()) {
             done = true;
             got = true;
@@ -305,18 +309,31 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
             }
           }
           if (read_ok && piece.len() > 0) {
-            chunk = piece;
+            chunk = if (suffix.len() == 0) { piece } else { suffix.concat(piece) };
+            suffix = [];
+            if (wide && !break_spaces) {
+              let end = tabs.complete_bytes(chunk);
+              if (end < chunk.len()) {
+                suffix = array.slice(chunk, end, chunk.len());
+                chunk = chunk.take(end);
+              }
+            }
             pos = 0;
             specat = special_at(chunk, 0, specials);
-            got = true;
+            got = chunk.len() > 0;
           } else {
             if (!is_stdin) {
               r.close();
               r = stdin();
             }
             have_reader = false;
-            byte_column = 0u64;
-            if (buf_len(carry) > 0) {
+            if (suffix.len() > 0) {
+              chunk = suffix;
+              suffix = [];
+              specat = special_at(chunk, 0, specials);
+              tail = true;
+              got = true;
+            } else if (buf_len(carry) > 0) {
               chunk = buf_take_bytes(carry);
               pos = 0;
               specat = special_at(chunk, 0, specials);
@@ -335,7 +352,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
     let j = __memchr_bytes(chunk, 10, pos);
     let terminated = j >= 0;
     if (!terminated) {
-      if (!tail && !stream_bytes) {
+      if (!tail && break_spaces) {
         buf_push_bytes_range(carry, chunk, pos, chunk.len());
         pos = chunk.len();
         continue;
@@ -362,7 +379,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
 
     let start = lo;
     let p = lo;
-    let column = byte_column;
+    let column = saved_column;
     let sp = -1;
     if (wide || mode != count_bytes_mode()) {
       if (carried) {
@@ -395,6 +412,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
           let cut = break_before(buf, start, p + room as i32, break_spaces, blanks);
           buf_push_bytes_range(h, buf, start, cut);
           buf_push_byte(h, 10);
+          continued = false;
           start = cut;
           if (cut > p) {
             p = cut;
@@ -429,9 +447,10 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
         p += step.2;
       } else {
         let cut = break_before(buf, start, p, break_spaces, blanks);
-        if (cut > start) {
+        if (cut > start || continued) {
           buf_push_bytes_range(h, buf, start, cut);
           buf_push_byte(h, 10);
+          continued = false;
           start = cut;
           column = 0 as u64;
           let m = cut;
@@ -458,8 +477,9 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
       }
     }
     buf_push_bytes_range(h, buf, start, hi);
-    if (stream_bytes) {
-      byte_column = if (terminated) { 0u64 } else { column };
+    if (!break_spaces) {
+      saved_column = if (terminated) { 0u64 } else { column };
+      continued = !terminated;
     }
 
     if (specat >= 0 && specat < pos) {

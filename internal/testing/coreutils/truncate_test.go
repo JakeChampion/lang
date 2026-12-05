@@ -86,6 +86,10 @@ var truncateMasks = []int{0o000, 0o022, 0o002, 0o077, 0o111, 0o222, 0o027}
 func truncateCases(t *testing.T) []invocation {
 	var cases []invocation
 	add := func(inv invocation) { cases = append(cases, inv) }
+	add(invocation{name: "UTF-8 invalid size", args: []string{"-s", "café’"}, env: []string{"LC_ALL=C.UTF-8"}})
+	add(invocation{name: "UTF-8 missing size and reference", env: []string{"LC_ALL=C.UTF-8"}})
+	add(invocation{name: "UTF-8 absolute size with reference", args: []string{"-r", "r", "-s", "1", "f"}, env: []string{"LC_ALL=C.UTF-8"}})
+	add(invocation{name: "UTF-8 io-blocks without size", args: []string{"-r", "r", "-o", "f"}, env: []string{"LC_ALL=C.UTF-8"}})
 
 	add(invocation{name: "no arguments"})
 	add(invocation{name: "dashdash alone", args: []string{"--"}})

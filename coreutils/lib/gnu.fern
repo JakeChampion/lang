@@ -8,6 +8,11 @@ import "std/errno";
 import "std/u64";
 import "./locale";
 
+// WASI filesystem imports take component-model strings, which must be UTF-8.
+pub function unsupported_path_bytes(path: string): boolean {
+  return target_os() == "wasi" && !utf8.is_valid(path);
+}
+
 pub function push_signed_decimal(h: usize, n: i64): void {
   if (n < 0 as i64) {
     buf_push_byte(h, 45);
@@ -166,9 +171,13 @@ pub function try_help(status: i32): void {
   try_help_in("coreutils", status);
 }
 
+pub function try_help_message(): string {
+  return "Try '" + prog() + " --help' for more information.";
+}
+
 // diffutils prefixes the hint with the program name, as it does each error.
 pub function try_help_in(package: string, status: i32): void {
-  let line = "Try '" + prog() + " --help' for more information.";
+  let line = try_help_message();
   if (package == "diffutils") {
     line = prog() + ": " + line;
   }
@@ -722,12 +731,12 @@ function in_class_ranges(cp: i32, ranges: [i32]): boolean {
 
 // GNU locale quoting for a UTF-8 locale, using the host libc's print class.
 pub function quote_utf8(s: string, printable: [i32]): string {
-  return locale_quote(s, "", printable);
+  return locale_quote(s.as_bytes(), "", printable);
 }
 
 // The locale styles of a UTF-8 locale, in curved quotes. A character of the
 // print class is not an escape. A right quote in `s` gets a backslash.
-function locale_quote(s: string, extra: string, printable: [i32]): string {
+pub function locale_quote(s: [u8], extra: string, printable: [i32]): string {
   let bs = "‘".bytes();
   let i = 0;
   while (i < s.len()) {
@@ -756,7 +765,7 @@ function locale_quote(s: string, extra: string, printable: [i32]): string {
   return unsafe { string_from_bytes_unchecked(bs.concat("’".bytes())) };
 }
 
-pub function quote_bytes(bytes: u8[]): string {
+pub function quote_bytes(bytes: [u8]): string {
   let out = buf_new(bytes.len());
   buf_push_byte(out, 39);
   for byte in bytes {
@@ -786,6 +795,11 @@ pub function quote_bytes(bytes: u8[]): string {
 
 function filename_print(s: string): locale.Class {
   return if (s.is_ascii_only()) { locale.no_class() } else { locale.prints() };
+}
+
+pub function quote_shell_escape(s: string): string {
+  let cls = filename_print(s);
+  return shell_quote(s, true, true, "", cls.ranges, false, cls.glibc);
 }
 
 pub function quotea(s: string): string {
@@ -851,7 +865,7 @@ pub function quote_style_with(s: string, style: i32, extra: string, printable: [
     return c_quote(s, 0, false, extra, printable);
   }
   if (printable.len() > 0) {
-    return locale_quote(s, extra, printable);
+    return locale_quote(s.as_bytes(), extra, printable);
   }
   return c_quote(s, if (style == 9) { 34 } else { 39 }, false, extra, []);
 }
@@ -864,11 +878,11 @@ pub function quote_shell_findutils(s: string, style: i32, printable: [i32]): str
 }
 
 // The byte count of the printable multibyte character at `i`, or 0.
-function printable_at(s: string, i: i32, printable: [i32]): i32 {
+function printable_at(s: [u8], i: i32, printable: [i32]): i32 {
   if (printable.len() == 0 || s[i] as i32 < 128) {
     return 0;
   }
-  if let Some((cp, width)) = utf8.decode_at(s, i) {
+  if let Some((cp, width)) = utf8.decode_bytes_at(s, i) {
     if (in_class_ranges(cp, printable)) {
       return width;
     }
@@ -878,7 +892,7 @@ function printable_at(s: string, i: i32, printable: [i32]): i32 {
 
 function shell_printable_at(s: string, i: i32, printable: [i32], table: u8[]): i32 {
   if (table.len() == 0) {
-    return printable_at(s, i, printable);
+    return printable_at(s.as_bytes(), i, printable);
   }
   if (s[i] >= 128u8) {
     if let Some((cp, width)) = utf8.decode_at(s, i) {
@@ -917,7 +931,7 @@ function c_quote(s: string, q: i32, elide: boolean, extra: string, printable: [i
   let i = 0;
   while (i < s.len()) {
     let b = s[i] as i32;
-    let wide = printable_at(s, i, printable);
+    let wide = printable_at(s.as_bytes(), i, printable);
     if (wide > 0) {
       for j in i..i + wide {
         bs = bs.append(s[j]);
@@ -945,7 +959,7 @@ function c_needs_quotes(s: string, q: i32, extra: string, printable: [i32]): boo
   let i = 0;
   while (i < s.len()) {
     let b = s[i] as i32;
-    let wide = printable_at(s, i, printable);
+    let wide = printable_at(s.as_bytes(), i, printable);
     if (wide > 0) {
       i += wide;
       continue;
@@ -1254,6 +1268,28 @@ pub function (s: Stdio) fwrite(data: string): Stdio {
   return xsputn(s, [], data, 0, data.len());
 }
 
+// Keep short fields in the caller's reusable buffer. At a stream boundary,
+// account for the field and its separator as separate stdio writes.
+pub function (s: Stdio) write_field(h: usize, text: string, lo: i32, hi: i32, sep: string): Stdio {
+  if (hi - lo + sep.len() < s.cap - buf_len(h)) {
+    buf_push_range(h, text, lo, hi);
+    buf_push(h, sep);
+    return s;
+  }
+  if (buf_len(h) > 0) {
+    s = Stdio { ...s, alloc: true, buf: buf_take_bytes(h) };
+  }
+  s = xsputn(s, [], text, lo, hi).fwrite(sep);
+  buf_push_bytes_range(h, s.buf, 0, s.buf.len());
+  return Stdio { ...s, buf: [] };
+}
+
+pub function (s: Stdio) finish_fields(h: usize): Stdio {
+  let bytes = buf_take_bytes(h);
+  buf_free(h);
+  return Stdio { ...s, buf: bytes };
+}
+
 pub function (s: Stdio) fwrite_bytes(data: u8[]): Stdio {
   return xsputn(s, data, "", 0, data.len());
 }
@@ -1322,6 +1358,10 @@ pub function (s: Stdio) report(msg: string): Stdio {
 }
 
 pub function (own s: Stdio) close_stdout(): void {
+  s.close_stdout_with(1);
+}
+
+pub function (own s: Stdio) close_stdout_with(status: i32): void {
   let some_pending = s.buf.len() > 0;
   let prev_fail = false;
   match (s.err) {
@@ -1357,7 +1397,7 @@ pub function (own s: Stdio) close_stdout(): void {
     } else {
       error("write error");
     }
-    exit(1);
+    exit(status);
   }
 }
 
@@ -1860,72 +1900,77 @@ function is_slash(c: u8): boolean {
   return c as i32 == 47;
 }
 
-pub function base_name(s: string): string {
+// The last non-slash component, or one slash for a nonempty all-slash path.
+pub function base_range(s: string): (i32, i32) {
   let end = s.len();
   while (end > 0 && is_slash(s[end - 1])) {
     end -= 1;
   }
   if (end == 0) {
-    if (s.len() > 0) {
-      return "/";
-    }
-    return "";
+    return (0, s.len().min(1));
   }
-  let start = end;
-  while (start > 0 && !is_slash(s[start - 1])) {
-    start -= 1;
-  }
-  return slice_unchecked(s, start, end) + "";
+  return (__rmemchr(s, 47, end - 1) + 1, end);
 }
 
-pub function dir_name(s: string): string {
-  let end = s.len();
-  while (end > 0 && is_slash(s[end - 1])) {
-    end -= 1;
-  }
-  if (end == 0) {
-    if (s.len() > 0) {
+pub function base_name(s: string): string {
+  let (start, end) = base_range(s);
+  if (start == 0) {
+    if (end == s.len()) {
+      return s;
+    }
+    if (is_slash(s[0])) {
       return "/";
     }
-    return ".";
   }
-  let i = end;
-  while (i > 0 && !is_slash(s[i - 1])) {
-    i -= 1;
+  return slice_unchecked(s, start, end).to_owned();
+}
+
+// End of the directory prefix. Zero denotes the implicit current directory.
+pub function dir_end(s: string): i32 {
+  let (start, end) = base_range(s);
+  if (start == 0) {
+    return if (end > 0 && is_slash(s[0])) { 1 } else { 0 };
   }
-  if (i == 0) {
-    return ".";
-  }
+  let i = start - 1;
   while (i > 0 && is_slash(s[i - 1])) {
     i -= 1;
   }
-  if (i == 0) {
+  return i.max(1);
+}
+
+pub function dir_name(s: string): string {
+  let end = dir_end(s);
+  if (end == 0) {
+    return ".";
+  }
+  if (end == 1 && is_slash(s[0])) {
     return "/";
   }
-  return slice_unchecked(s, 0, i) + "";
+  return slice_unchecked(s, 0, end).to_owned();
 }
 
 pub function join_path(dir: string, name: string): string {
   if (dir.len() == 0) {
     return name;
   }
-  let end = dir.len();
-  while (end > 1 && is_slash(dir[end - 1])) {
-    end -= 1;
+  let end = trimmed_path_end(dir);
+  if (end == 1 && is_slash(dir[0])) {
+    return "/" + name;
   }
-  let head = slice_unchecked(dir, 0, end) + "";
-  if (head.len() > 0 && is_slash(head[head.len() - 1])) {
-    return head + name;
-  }
-  return head + "/" + name;
+  return slice_unchecked(dir, 0, end) + "/" + name;
 }
 
-pub function strip_slashes(s: string): string {
+function trimmed_path_end(s: string): i32 {
   let end = s.len();
   while (end > 1 && is_slash(s[end - 1])) {
     end -= 1;
   }
-  return slice_unchecked(s, 0, end) + "";
+  return end;
+}
+
+pub function strip_slashes(s: string): string {
+  let end = trimmed_path_end(s);
+  return if (end == s.len()) { s } else { slice_unchecked(s, 0, end).to_owned() };
 }
 
 function last_component_start(s: string): i32 {
@@ -2126,62 +2171,73 @@ pub function yesno(): boolean {
   }
 }
 
-pub struct Exec { path: string, errno: i32 }
-
-pub function resolve_command(cmd: string, envp: string[]): Exec {
+pub function exec_command(cmd: string, argv: string[], envp: string[]): i32 {
   if (cmd.len() == 0) {
-    return Exec { path: "", errno: 2 };
+    return errno.ENOENT;
   }
   if (cmd.contains("/")) {
-    return Exec { path: cmd, errno: 0 };
+    let err = -proc_exec_as(cmd, argv, envp);
+    if (err == errno.ENOEXEC) {
+      return exec_script(cmd, argv, envp);
+    }
+    return err;
   }
   let (path, found) = env_value(envp, "PATH");
-  if (found) {
-    if (path.len() == 0) {
-      return Exec { path: "", errno: 2 };
-    }
-  } else if (target_os() == "darwin") {
-    path = "/usr/bin:/bin";
-  } else {
-    path = "/bin:/usr/bin";
+  if (!found) {
+    path = if (target_os() == "darwin") { "/usr/bin:/bin" } else { "/bin:/usr/bin" };
   }
-  let best = 2;
+  let denied = false;
+  // If every entry exceeds PATH_MAX, no exec attempt supplies an errno.
+  let err = errno.ENAMETOOLONG;
   let start = 0;
   let j = 0;
   while (j <= path.len()) {
     if (j == path.len() || path[j] == b':') {
-      let dir = slice_unchecked(path, start, j) + "";
-      if (dir.len() == 0) {
-        dir = ".";
+      // Linux execvp skips a PATH entry that fills its PATH_MAX search buffer.
+      if (target_os() == "linux" && j - start >= 4096) {
+        if (j == path.len()) {
+          break;
+        }
+        start = j + 1;
+        j = start;
+        continue;
       }
-      let cand = dir + "/" + cmd;
-      match (access(cand, 1)) {
-        Ok(_) => {
-          return Exec { path: cand, errno: 0 };
-        },
-        Err(e) => {
-          if (errno.of(e) == errno.EACCES) {
-            best = 13;
+      let dir = slice_unchecked(path, start, j) + "";
+      let cand = cmd;
+      if (dir.len() > 0) {
+        cand = dir + "/" + cmd;
+      } else if (target_os() == "darwin") {
+        cand = "./" + cmd;
+      }
+      err = -proc_exec_as(cand, argv, envp);
+      if (err == errno.ENOEXEC) {
+        return exec_script(cand, argv, envp);
+      }
+      if (err == errno.EACCES) {
+        denied = true;
+      } else if (err != errno.ENOENT && err != errno.ENOTDIR) {
+        if (target_os() == "darwin") {
+          // Darwin continues past a symlink loop or an overlong name.
+          let portable = errno.from_host(err);
+          if (portable != errno.ELOOP && portable != errno.ENAMETOOLONG) {
+            return err;
           }
+        } else if (err != errno.ESTALE && err != errno.ENODEV && err != errno.ETIMEDOUT) {
+          return err;
         }
       }
       start = j + 1;
     }
     j += 1;
   }
-  return Exec { path: "", errno: best };
+  if (denied) {
+    return errno.EACCES;
+  }
+  return if (target_os() == "darwin") { errno.ENOENT } else { err };
 }
 
-pub function exec_command(cmd: string, argv: string[], envp: string[]): i32 {
-  let f = resolve_command(cmd, envp);
-  if (f.errno != 0) {
-    return f.errno;
-  }
-  let rc = proc_exec_as(f.path, argv, envp);
-  if (-rc != 8) {
-    return -rc;
-  }
-  let shell_argv: string[] = ["/bin/sh", f.path];
+function exec_script(path: string, argv: string[], envp: string[]): i32 {
+  let shell_argv: string[] = ["/bin/sh", path];
   let i = 1;
   while (i < argv.len()) {
     shell_argv = shell_argv.append(argv[i]);
@@ -2191,18 +2247,12 @@ pub function exec_command(cmd: string, argv: string[], envp: string[]): i32 {
 }
 
 pub function env_value(envp: string[], name: string): (string, boolean) {
-  let value = "";
-  let found = false;
-  let i = 0;
-  while (i < envp.len()) {
-    let entry = envp[i];
+  for entry in envp {
     if (entry.len() > name.len() && entry[name.len()] as i32 == 61 && starts_with_name(entry, name)) {
-      value = slice_unchecked(entry, name.len() + 1, entry.len()) + "";
-      found = true;
+      return (slice_unchecked(entry, name.len() + 1, entry.len()) + "", true);
     }
-    i += 1;
   }
-  return (value, found);
+  return ("", false);
 }
 
 function starts_with_name(entry: string, name: string): boolean {

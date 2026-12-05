@@ -75,31 +75,13 @@ def main():
         for name, encoded in fixtures:
             path.write_bytes(encoded)
             tracks = subprocess.check_output([str(args.reference), 'tracks', str(path)])
-            count = struct.unpack_from('<I', tracks)[0]
-            assert len(tracks) == 4 + 16 * count
-            formats, pcms = b'', []
-            for i in range(count):
-                rate, channels, frames = struct.unpack_from('<IIQ', tracks, 4 + 16 * i)
-                assert frames < 2**31
-                formats += struct.pack('<III', rate, channels, frames)
-                pcms.append(bytearray())
             mode = 'stream' if name == 'interleaved-audio' else 'seek_from_start'
             raw = subprocess.check_output([str(args.reference), mode, str(path)])
-            at = 0
-            while at < len(raw):
-                link, rate, channels, frames = struct.unpack_from('<IIII', raw, at)
-                at += 16
-                assert struct.unpack_from('<II', formats, 12 * link) == (rate, channels)
-                size = frames * channels * 4
-                pcms[link] += raw[at:at + size]
-                at += size
-            assert at == len(raw)
-            for i, pcm in enumerate(pcms):
-                _, channels, frames = struct.unpack_from('<III', formats, 12 * i)
-                assert len(pcm) == frames * channels * 4, (name, i, len(pcm), frames)
-            pcm = b''.join(pcms)
+            links = FILE['read_pcm'](name, tracks, raw)
+            formats = b''.join(struct.pack('<III', *link[:3]) for link in links)
+            pcm = b''.join(link[3] for link in links)
             text += f'    Vector {{ name: "{name}", encoded: "{pack(encoded)}", formats: "{pack(formats)}", pcm: "{pack(pcm)}" }},\n'
-            print(name, len(encoded), count, len(pcm) // 4)
+            print(name, len(encoded), len(links), len(pcm) // 4)
     text += '  ];\n}\n'
     target = ROOT / 'tests/stdlib/vorbis_seek_vectors.fern'
     if args.check:

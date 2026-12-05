@@ -30,7 +30,7 @@ function free_frame(own f: draw.Frame): void {
 }
 
 function base(label: string): ui.View {
-  return ui.View { title: "WALKIE", status: "connected", notice: "", label: label, code: "", searching: false, peers: [], room_buttons: false, typing: None, mode_label: "", menu: None, available: [true, true, true, true], server: "rooms.example.com", editing: None, known: false };
+  return ui.View { title: "WALKIE", status: "connected", notice: "", label: label, code: "", searching: false, peers: [], more_peers: false, room_buttons: false, typing: None, mode_label: "", menu: None, available: [true, true, true, true], server: "rooms.example.com", editing: None, known: false };
 }
 
 // Draws `v`, writes it as `name`.png when WALKIE_UI_PNG is set, and gives
@@ -121,6 +121,15 @@ function test_search_has_the_mode_button(): test.TestOutcome {
   return test.assert_eq(same(c[0], look.muted()) + " " + same(c[1], look.bg()), "true true");
 }
 
+function test_more_phones_button(): test.TestOutcome {
+  let row = screen.peer_row(W, H, screen.PEER_ROWS - 1);
+  let point = [[row.x + row.w / 2, row.y + 1]];
+  let v = ui.View { ...base("SEARCHING"), searching: true };
+  let one = colours("peer-list", v, point);
+  let pages = colours("peer-pages", ui.View { ...v, more_peers: true }, point);
+  return test.assert_eq(same(one[0], look.bg()) + " " + same(pages[0], look.ink()), "true true");
+}
+
 // The settings screen shows a card for each mode with the chosen one in a
 // white outline and a red dot, the card of the server, BACK, and FORGET in
 // red while the phone knows other phones.
@@ -168,6 +177,21 @@ function test_dot_font(): test.TestOutcome {
   return test.assert_eq(rows + " " + lower.to_string() + " " + matrix.lit(35u8, 2, 3).to_string() + " " + matrix.width("AB", 3).to_string(), ".###./#...#/#...#/#...#/#####/#...#/#...#/ true false 33");
 }
 
+function test_direct_search_status(): test.TestOutcome {
+  let got = [
+    ui.direct_search_status(ui.Disabled, false, 0),
+    ui.direct_search_status(ui.Searching, false, 0),
+    ui.direct_search_status(ui.Searching, false, 1),
+    ui.direct_search_status(ui.Searching, true, 0),
+    ui.direct_search_status(ui.PermissionNeeded, false, 0),
+    ui.direct_search_status(ui.Unavailable, false, 0),
+    ui.direct_search_status(ui.RequestFailed, false, 0),
+    ui.direct_search_status(ui.RequestFailed, false, 2),
+    ui.direct_search_status(ui.RequestFailed, true, 0),
+  ];
+  return test.assert_eq(got.join("|"), "Wi-Fi Direct is off|no nearby phones yet|tap the other phone to invite it|looking for the other phone in the group|allow nearby discovery in app settings|could not start Wi-Fi Direct|could not search for nearby phones|tap the other phone to invite it|looking for the other phone in the group");
+}
+
 function test_invitation_notice(): test.TestOutcome {
   if (ui.invitation_notice("Radio", false) != "could not invite Radio: tap to try again") {
     return test.fail("a failed request must offer a retry");
@@ -190,9 +214,11 @@ function main(): i32 {
   r = r.it("talking and listening fill the button", test_talking_fills_the_button);
   r = r.it("the code has two pills", test_compare_has_two_pills);
   r = r.it("the search shows peers and rooms", test_search_shows_peers_and_rooms);
+  r = r.it("the Direct status reflects discovery and available peers", test_direct_search_status);
   r = r.it("the invitation notice reflects the connect result", test_invitation_notice);
   r = r.it("the keypad draws its keys", test_keypad);
   r = r.it("the search has the mode button", test_search_has_the_mode_button);
+  r = r.it("long peer lists show the next-page control", test_more_phones_button);
   r = r.it("the settings screen shows the modes", test_settings_screen);
   r = r.it("the keyboard of the server", test_host_keyboard);
   r = r.it("the dot font", test_dot_font);

@@ -37,18 +37,26 @@ function reads(g: ssa.SFunc): i32[] {
 
 function prune_round(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): Round {
   let dead = dead_cycles(f, g, uses);
-  let blocks: ssa.SBlock[] = [];
+  let blocks = g.blocks;
   let removed = 0;
-  for b in g.blocks {
+  for bi in 0..g.blocks.len() {
+    let b = g.blocks[bi];
     let kept: ssa.SInst[] = [];
-    for ins in b.insts {
+    let before = removed;
+    for i in 0..b.insts.len() {
+      let ins = b.insts[i];
       if (unread_construction(f, uses, ins) || droppable(ins.kind_tag) && in_range(ins.result, dead.len()) && dead[ins.result]) {
+        if (removed == before) {
+          kept = b.insts.take(i);
+        }
         removed += 1;
-      } else {
+      } else if (removed != before) {
         kept = kept.append(ins);
       }
     }
-    blocks = blocks.append(ssa.SBlock { ...b, insts: kept });
+    if (removed != before) {
+      blocks = blocks.with(bi, ssa.SBlock { ...b, insts: kept });
+    }
   }
   if (removed == 0) {
     return Round { g: g, removed: 0 };
@@ -58,7 +66,7 @@ function prune_round(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): Round {
 
 function dead_cycles(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): boolean[] {
   let dead = candidates(f, g, uses.len());
-  let changed = true;
+  let changed = dead.len() > 0;
   while (changed) {
     changed = false;
     let by_dead = reads_by(g, dead);
@@ -73,10 +81,13 @@ function dead_cycles(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): boolean[] {
 }
 
 function candidates(f: ssasem.Func, g: ssa.SFunc, n: i32): boolean[] {
-  let out = __alloc_bool(n);
+  let out: boolean[] = [];
   for b in g.blocks {
     for ins in b.insts {
       if (droppable(ins.kind_tag) && in_range(ins.result, n) && !ssasem.has_finalizer(f, f.values[ins.result])) {
+        if (out.len() == 0) {
+          out = __alloc_bool(n);
+        }
         out = out.with(ins.result, true);
       }
     }
@@ -128,6 +139,9 @@ function unread_construction(f: ssasem.Func, uses: i32[], ins: ssa.SInst): boole
 
 // A lane builtin that reads only its operands.
 function pure_lane_call(ins: ssa.SInst): boolean {
+  if (ins.kind_tag != ssasem.call()) {
+    return false;
+  }
   let verb = typeinfo.lane_builtin_verb(ins.str);
-  return ins.kind_tag == ssasem.call() && verb != "" && verb != "with" && verb != "load" && verb != "store" && verb != "with_bytes" && verb != "load_bytes" && verb != "load_view" && verb != "load_ptr" && verb != "load_f32_ptr";
+  return verb != "" && verb != "with" && verb != "load" && verb != "store" && verb != "with_bytes" && verb != "load_bytes" && verb != "load_view" && verb != "load_ptr" && verb != "load_f32_ptr";
 }

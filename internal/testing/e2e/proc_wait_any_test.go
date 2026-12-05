@@ -27,7 +27,38 @@ function spawn(code: i32, delay: i64): i32 {
     return pid;
 }
 
+function poll_child(own gate: Pipe): i32 {
+    let pid = proc_fork();
+    if (pid == 0) {
+        gate.w.close();
+        gate.r.read_chunk(1);
+        exit(143);
+    }
+    if (pid < 0) { return 10; }
+    gate.r.close();
+    let pending = proc_wait_any_nohang();
+    gate.w.close();
+    if (pending != 0) { return 11; }
+    for n in 0..5000 {
+        let r = proc_wait_any_nohang();
+        if (r != 0) {
+            if ((r >> 32) as i32 != pid || (r & 65535) != 143 * 256) { return 12; }
+            return 0;
+        }
+        clock.sleep_millis(1 as i64);
+    }
+    return 13;
+}
+
 function main(): i32 {
+    match (pipe()) {
+        Ok(gate) => {
+            let rc = poll_child(gate);
+            if (rc != 0) { return rc; }
+        },
+        Err(_) => { return 14; }
+    }
+    if (proc_wait_any_nohang() != -10) { return 15; }
     let kids: i32[] = [spawn(3, 800 as i64), spawn(5, 0 as i64), spawn(7, 400 as i64)];
     for k in kids {
         if (k <= 0) {
@@ -88,7 +119,7 @@ func TestArm64DarwinProcWaitAny(t *testing.T) {
 func TestInterpProcWaitAny(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "prog.fern")
 	src := `function main(): i32 {
-    if (proc_wait_any() != -10) { return 2; }
+    if (proc_wait_any() != -10 || proc_wait_any_nohang() != -10) { return 2; }
     return 0;
 }
 `

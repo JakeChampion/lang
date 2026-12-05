@@ -2317,6 +2317,7 @@ function __extend(input: [u8], cand: i32, pos: i32, max: i32): i32 {
 ### Resumable output
 
 The reader retains encoded input and at most 32768 history bytes.
+`inflate_reader_window` enforces a window of 8 to 15 bits for framed formats.
 Each request returns at most 32768 owned output bytes.
 Earlier chunks can precede a later stream error. Callers must wait for `done` before they trust a complete stream.
 
@@ -2348,6 +2349,7 @@ struct __ReadCursor {
   literal: i32[],
   distance_code: i32[],
   history: u8[],
+  window_mask: i32,
   total: i32,
   phase: __ReadPhase,
   final_block: boolean,
@@ -2358,12 +2360,16 @@ struct __ReadCursor {
 }
 
 pub function inflate_reader(input: u8[], max_out: i32): Result[InflateReader, InflateReadError] {
-  if (max_out < 0) {
+  return inflate_reader_window(input, max_out, 15);
+}
+
+pub function inflate_reader_window(input: u8[], max_out: i32, window_bits: i32): Result[InflateReader, InflateReadError] {
+  if (max_out < 0 || window_bits < 8 || window_bits > 15) {
     return Err(ReadRequest);
   }
   let bits = __State { pos: 0, bitbuf: 0, bitcnt: 0, out: [], n: 0, max_out: max_out, last: 0, failed: false, error: Truncated, lengths: [], counts: [] };
   let initial = __ReadCursor {
-    state: bits, literal: [], distance_code: [], history: [], total: 0, phase: ReadHeader,
+    state: bits, literal: [], distance_code: [], history: [], window_mask: (1 << window_bits) - 1, total: 0, phase: ReadHeader,
     final_block: false, remaining: 0, distance: 0, byte: -1, cancelled: false,
   };
   let state = cell_new(Some(initial));
@@ -2478,10 +2484,10 @@ function __read_emit(own cursor: __ReadCursor, byte: u8): __ReadCursor {
   }
   let history = cursor.history;
   cursor = __ReadCursor { ...cursor, history: [] };
-  if (history.len() < 32768) {
+  if (history.len() <= cursor.window_mask) {
     history = history.append(byte);
   } else {
-    history = history.with(cursor.total & 32767, byte);
+    history = history.with(cursor.total & cursor.window_mask, byte);
   }
   return __ReadCursor { ...cursor, history: history, total: cursor.total + 1, byte: byte as i32 };
 }
@@ -2517,14 +2523,14 @@ function __read_match(own cursor: __ReadCursor, input: [u8], e: i32): __ReadCurs
   let d = state.last;
   state = __bits(state, input, (d & 255) - (d >> 8 & 15));
   let distance = (d >> 16) + state.last;
-  if (distance > cmp.min(cursor.total, 32768)) {
+  if (distance > cursor.history.len()) {
     state = __fail(state, Malformed("a distance before the available history"));
   }
   return __ReadCursor { ...cursor, state: state, phase: ReadCopy, remaining: length, distance: distance };
 }
 
 function __read_copy_byte(own cursor: __ReadCursor): __ReadCursor {
-  let byte = cursor.history[cursor.total - cursor.distance & 32767];
+  let byte = cursor.history[cursor.total - cursor.distance & cursor.window_mask];
   cursor = __read_emit(cursor, byte);
   cursor = __ReadCursor { ...cursor, remaining: cursor.remaining - 1 };
   if (cursor.remaining == 0) {

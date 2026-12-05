@@ -43,7 +43,10 @@ function image(width: i32, height: i32, padding: i32, format: pixels.Format): pi
   for y in 0..height {
     for x in 0..width {
       for c in 0..channels {
-        bytes = bytes.with(y * stride + x * channels + c, ((y * width + x) * 19 + c * 37 + y) as u8);
+        // Start each row with a run crossing the cancellation poll at pixel 64.
+        // RGBA alpha still varies while the three color channels repeat.
+        let sample = if (x <= 64 && c < 3) { 0 } else { x };
+        bytes = bytes.with(y * stride + x * channels + c, ((y * width + sample) * 19 + c * 37 + y) as u8);
       }
     }
   }

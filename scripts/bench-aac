@@ -16,6 +16,9 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import time
+
+from bench_cpu import cpu_model
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = [
@@ -33,7 +36,7 @@ def sha(path):
 
 
 def bench_audio():
-    """Loads scripts/bench-audio for its signal generator, so both benchmarks decode the same cases."""
+    """Load the shared signal generator and trial timing checks."""
     path = str(ROOT / "scripts/bench-audio")
     loader = importlib.machinery.SourceFileLoader("bench_audio", path)
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader("bench_audio", loader))
@@ -46,19 +49,28 @@ def fields(output):
 
 
 def difference(fern, reference):
-    a = array.array("f", Path(fern).read_bytes())
-    b = array.array("f", Path(reference).read_bytes())
-    if len(a) != len(b):
-        raise SystemExit(f"PCM lengths differ: {len(a)} and {len(b)} samples")
-    if not a:
-        raise SystemExit("empty AAC decode")
-    largest = 0.0
-    for i, (x, y) in enumerate(zip(a, b)):
-        error = abs(x - y)
-        if not math.isfinite(error):
-            raise SystemExit(f"non-finite PCM at sample {i}: Fern {x}, reference {y}")
-        largest = max(largest, error)
-    return largest, len(a)
+    itemsize = array.array("f").itemsize
+    with Path(fern).open("rb") as left, Path(reference).open("rb") as right:
+        sizes = [os.fstat(stream.fileno()).st_size for stream in (left, right)]
+        if any(size % itemsize for size in sizes):
+            raise ValueError("bytes length not a multiple of item size")
+        count, reference_count = (size // itemsize for size in sizes)
+        if count != reference_count:
+            raise SystemExit(f"PCM lengths differ: {count} and {reference_count} samples")
+        if not count:
+            raise SystemExit("empty AAC decode")
+        largest = 0.0
+        for start in range(0, count, 16384):
+            length = min(16384, count - start)
+            a, b = (array.array("f", stream.read(length * itemsize)) for stream in (left, right))
+            if len(a) != length or len(b) != length:
+                raise SystemExit("AAC PCM file shrank during comparison")
+            for i, (x, y) in enumerate(zip(a, b), start):
+                error = abs(x - y)
+                if not math.isfinite(error):
+                    raise SystemExit(f"non-finite PCM at sample {i}: Fern {x}, reference {y}")
+                largest = max(largest, error)
+    return largest, count
 
 
 def main():
@@ -93,7 +105,7 @@ def main():
     os.sched_setaffinity(0, {cpu})
     compiler = args.compiler or subprocess.check_output([str(ROOT / "bootstrap/bootstrap.sh"), "stage0"], text=True).strip()
     compiler = Path(shutil.which(compiler) or compiler).resolve()
-    signals = bench_audio()
+    audio = bench_audio()
     libraries = ["libavcodec", "libavutil"]
     with tempfile.TemporaryDirectory(prefix="fern-aac-bench-") as directory:
         temp = Path(directory)
@@ -103,14 +115,14 @@ def main():
         stdlib = args.stdlib.resolve()
         subprocess.run([str(compiler), "-stdlib", str(stdlib), "-O", "-target", target,
                         "-o", str(fern), str(ROOT / "bench/audio/aac_decode.fern")], check=True)
-        sources = [ROOT / "scripts/bench-aac", ROOT / "scripts/audio-reference/aac_bench.c", ROOT / "bench/audio/aac_decode.fern", ROOT / "bench/audio/latency.fern"]
+        sources = [ROOT / "scripts/bench-aac", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/audio-reference/aac_bench.c", ROOT / "bench/audio/aac_decode.fern", ROOT / "bench/audio/latency.fern"]
         sources += sorted((stdlib / "std/audio/aac").glob("*.fern.md")) + [stdlib / "std/audio/aac.fern.md"]
+        sources.append(ROOT / "scripts/bench-audio")
         result = {
             "schema": 1,
             "target": target,
             "platform": platform.platform(),
-            "cpu_model": next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
-                               if line.startswith("model name")), ""),
+            "cpu_model": cpu_model(Path("/proc/cpuinfo").read_text(), cpu),
             "cpu": cpu,
             "rounds": args.rounds,
             "trials": args.trials,
@@ -135,8 +147,8 @@ def main():
         for name, channels in selected:
             source = temp / (name + ".wav")
             encoded = temp / (name + ".aac")
-            signals.write_signal(source, name, channels, args.frames)
-            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), "-c:a", "aac",
+            audio.write_signal(source, name, channels, args.frames)
+            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), "-c:a", "aac", "-profile:a", "aac_low",
                             "-b:a", BITRATE[channels], "-f", "adts", str(encoded)], check=True)
             packet_count = int(subprocess.check_output([
                 "ffprobe", "-v", "error", "-select_streams", "a:0", "-count_packets",
@@ -147,14 +159,26 @@ def main():
             for side, binary in (("fern", fern), ("c", temp / "reference")):
                 subprocess.run([str(binary), str(encoded), "1", str(temp / f"{name}.{side}.f32")], check=True, timeout=600)
             largest, count = difference(temp / f"{name}.fern.f32", temp / f"{name}.c.f32")
+            # The native LC encoder writes one 1024-frame access unit per ADTS packet.
+            expected_samples = packet_count * 1024 * channels
+            if count != expected_samples:
+                raise SystemExit(f"{name}: decoded {count} samples from {packet_count} AAC-LC packets, expected {expected_samples}")
             if largest > args.tolerance:
                 raise SystemExit(f"{name}: PCM differs by {largest}, above {args.tolerance}")
             rows = {"fern": [], "c": []}
             for trial in range(args.trials):
                 for side in (["fern", "c"] if trial % 2 == 0 else ["c", "fern"]):
                     binary = fern if side == "fern" else temp / "reference"
+                    start = time.monotonic_ns()
                     run = subprocess.run([str(binary), str(encoded), str(args.rounds)], check=True, capture_output=True, text=True, timeout=600)
+                    process_ns = time.monotonic_ns() - start
                     row = fields(run.stdout)
+                    try:
+                        audio.check_timing(row, process_ns)
+                        audio.check_peak_rss(row)
+                    except ValueError as error:
+                        raise SystemExit(f"{name}: {side} trial {trial + 1}: {error}") from error
+                    row["process_ns"] = process_ns
                     if row["samples"] != count * args.rounds or row["frames"] * channels != count:
                         raise SystemExit(f"{name}: {side} trial {trial + 1} disagrees with the {count}-sample PCM dump")
                     if row["packets"] != packet_count:

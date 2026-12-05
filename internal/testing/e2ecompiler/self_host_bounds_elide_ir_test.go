@@ -272,10 +272,14 @@ function main(): i32 {
 	}
 	t.Run("recomputed_index_write", func(t *testing.T) {
 		recomputed := layer("j + len", 8)
-		other := layer("j + len + 1", 9)
+		// An adjacent index can share the read's range check. Round the
+		// index up to the next even position to keep a separate write check.
+		const otherIndex = "((j + len) | 1) + 1"
+		other := layer(otherIndex, 9)
 		got := strings.Count(emit(recomputed), "jae __fern_oob_abort")
 		base := strings.Count(emit(other), "jae __fern_oob_abort")
-		if got >= base {
+		// Only the two reads need checks when both writes reuse their indices.
+		if got > 2 || got >= base {
 			t.Fatalf("the write to the index of the read kept its check: %d checks, against %d for a write to another index", got, base)
 		}
 		for name, prog := range map[string]string{"recomputed": recomputed, "other": other} {
@@ -284,7 +288,7 @@ function main(): i32 {
 				t.Errorf("%s exited %d, want %d (interp oracle)", name, code, want)
 			}
 		}
-		if code := runExit(t, buildBin(t, gcc, dir, "belide_recomputed_short", emit(layer("j + len + 1", 8)))); code != 134 {
+		if code := runExit(t, buildBin(t, gcc, dir, "belide_recomputed_short", emit(layer(otherIndex, 8)))); code != 134 {
 			t.Errorf("a write past the end exited %d, want 134 (bounds check must remain)", code)
 		}
 	})

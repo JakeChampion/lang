@@ -7,6 +7,7 @@ import "./lib/gnu";
 import "./lib/locale";
 import "./lib/bre";
 import "./lib/setfields";
+import "./lib/tabs";
 
 function opt_bytes(): i32 {
   return 1;
@@ -310,13 +311,20 @@ pub function main(): i32 {
   return run(files, Settings { r: r, characters: wide && characters, no_partial: wide && !characters, fields: mode == 2, delim: delim, decode_delim: decode_delim, term: term, suppress: suppress, out_delim: out_delim, out_delim_set: out_delim_set, ws: ws, wide_blanks: ws && locale.utf8(), trim: trim });
 }
 
+struct Selection { offset: u64, range_no: i32, printed: boolean }
+
+function start_selection(): Selection {
+  return Selection { offset: 0u64, range_no: 0, printed: false };
+}
+
 // A byte selection with -n includes a character when the selected bytes
 // form a nonempty suffix. Adjacent ranges still keep their own separators.
-function write_characters(h: usize, buf: u8[], lo: i32, end: i32, s: Settings): void {
+function write_characters(h: usize, buf: u8[], lo: i32, end: i32, s: Settings, state: Selection): Selection {
   let pos = lo;
-  let index = 0u64;
-  let range_no = 0;
-  let printed = false;
+  let index = state.offset;
+  let range_no = state.range_no;
+  let printed = state.printed;
+  let run = -1;
   while (pos < end && range_no < s.r.los.len()) {
     let width = if (buf[pos] < 128u8) { 1 } else { bre.utf8_decode(buf, pos).1 };
     let items = if (s.characters) { 1 } else { width };
@@ -339,13 +347,52 @@ function write_characters(h: usize, buf: u8[], lo: i32, end: i32, s: Settings): 
     }
     if (selected && !gap) {
       if (printed && starts_range && s.out_delim_set) {
+        if (run >= 0) {
+          buf_push_bytes_range(h, buf, run, pos);
+          run = -1;
+        }
         buf_push_bytes_range(h, s.out_delim, 0, s.out_delim.len());
       }
-      buf_push_bytes_range(h, buf, pos, pos + width);
+      if (run < 0) {
+        run = pos;
+      }
       printed = true;
+    } else if (run >= 0) {
+      buf_push_bytes_range(h, buf, run, pos);
+      run = -1;
     }
     pos += width;
   }
+  if (run >= 0) {
+    buf_push_bytes_range(h, buf, run, pos);
+  }
+  if (range_no < s.r.his.len() && s.r.his[range_no] == index) {
+    range_no += 1;
+  }
+  return Selection { offset: index, range_no: range_no, printed: printed };
+}
+
+function write_byte_ranges(h: usize, buf: u8[], lo: i32, body: i32, s: Settings, state: Selection): Selection {
+  let byte_offset = state.offset;
+  let byte_range = state.range_no;
+  let printed = state.printed;
+  let end = byte_offset + (body - lo) as u64;
+  while (byte_range < s.r.los.len() && s.r.los[byte_range] <= end) {
+    let a = s.r.los[byte_range];
+    let b = s.r.his[byte_range];
+    if (a > byte_offset && s.out_delim_set && printed) {
+      buf_push_bytes_range(h, s.out_delim, 0, s.out_delim.len());
+    }
+    let start = if (a > byte_offset) { lo + (a - byte_offset - 1u64) as i32 } else { lo };
+    let stop = if (b < end) { lo + (b - byte_offset) as i32 } else { body };
+    buf_push_bytes_range(h, buf, start, stop);
+    printed = true;
+    if (b > end) {
+      break;
+    }
+    byte_range += 1;
+  }
+  return Selection { offset: end, range_no: byte_range, printed: printed };
 }
 
 // GNU's byte-search path handles a chunk with no field delimiter before
@@ -433,6 +480,9 @@ function run(files: string[], s: Settings): i32 {
       high_bytes = high_bytes.with(i, 1u8);
     }
   }
+  let selection = start_selection();
+  let unfinished = false;
+  let suffix: u8[] = [];
   let first_high = 0;
   let fi = 0;
   let have_reader = false;
@@ -462,6 +512,11 @@ function run(files: string[], s: Settings): i32 {
       let got = false;
       while (!got) {
         if (!have_reader) {
+          if (unfinished) {
+            buf_push_byte(h, s.term);
+            selection = start_selection();
+            unfinished = false;
+          }
           if (rec_open) {
             if (!(s.suppress && rec_k == 1 && !first_sel)) {
               buf_push_byte(h, s.term);
@@ -523,17 +578,30 @@ function run(files: string[], s: Settings): i32 {
             }
           }
           if (read_ok && piece.len() > 0) {
-            chunk = piece;
-            pos = 0;
-            delimat = __memchr_bytes(chunk, s.delim[0] as i32, 0);
-            got = true;
+            chunk = if (suffix.len() == 0) { piece } else { suffix.concat(piece) };
+            suffix = [];
+            if (wide) {
+              let end = tabs.complete_bytes(chunk);
+              if (end < chunk.len()) {
+                suffix = array.slice(chunk, end, chunk.len());
+                chunk = chunk.take(end);
+              }
+            }
+            if (s.fields) {
+              delimat = __memchr_bytes(chunk, s.delim[0] as i32, 0);
+            }
+            got = chunk.len() > 0;
           } else {
             if (!is_stdin) {
               r.close();
               r = stdin();
             }
             have_reader = false;
-            if (buf_len(carry) > 0) {
+            if (suffix.len() > 0) {
+              chunk = suffix;
+              suffix = [];
+              got = true;
+            } else if (buf_len(carry) > 0) {
               chunk = buf_take_bytes(carry);
               pos = 0;
               delimat = __memchr_bytes(chunk, s.delim[0] as i32, 0);
@@ -553,8 +621,9 @@ function run(files: string[], s: Settings): i32 {
     }
 
     let j = __memchr_bytes(chunk, s.term, pos);
+    let terminated = j >= 0 && !tail;
     if (j < 0) {
-      if (!tail) {
+      if (!tail && s.fields) {
         buf_push_bytes_range(carry, chunk, pos, chunk.len());
         pos = chunk.len();
         continue;
@@ -573,44 +642,25 @@ function run(files: string[], s: Settings): i32 {
       hi = buf.len();
     }
     pos = j + 1;
-    let terminated = !tail;
     let body = hi;
     if (terminated) {
       body = hi - 1;
     }
 
-    // ASCII records have the same ranges in byte and character modes.
-    // A joined record can contain a multibyte sequence from the previous read.
-    let high = first_high;
-    if (wide && carried) {
-      high = __scan_set_bytes(buf, 0, high_bytes);
-    } else if (wide && high < lo) {
-      first_high = __scan_set_bytes(buf, lo, high_bytes);
-      high = first_high;
-    }
-    if (wide && high < body) {
-      write_characters(h, buf, lo, body, s);
-      buf_push_byte(h, s.term);
-    } else if (!s.fields) {
-      let len = (body - lo) as u64;
-      let printed = false;
-      let k = 0;
-      while (k < s.r.los.len() && s.r.los[k] <= len) {
-        let a = s.r.los[k];
-        let b = s.r.his[k];
-        if (b > len) {
-          b = len;
-        }
-        if (a <= b) {
-          if (s.out_delim_set && printed) {
-            buf_push_bytes_range(h, s.out_delim, 0, s.out_delim.len());
-          }
-          buf_push_bytes_range(h, buf, lo + a as i32 - 1, lo + b as i32);
-          printed = true;
-        }
-        k += 1;
+    if (!s.fields) {
+      if (wide && first_high < lo) {
+        first_high = __scan_set_bytes(buf, lo, high_bytes);
       }
-      buf_push_byte(h, s.term);
+      if (wide && first_high < body) {
+        selection = write_characters(h, buf, lo, body, s, selection);
+      } else {
+        selection = write_byte_ranges(h, buf, lo, body, s, selection);
+      }
+      unfinished = !terminated;
+      if (terminated) {
+        buf_push_byte(h, s.term);
+        selection = start_selection();
+      }
     } else if (one_record) {
       if (rec_k == 0 && !terminated) {
         if (!s.suppress) {

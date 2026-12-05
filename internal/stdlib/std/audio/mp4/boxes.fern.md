@@ -19,11 +19,10 @@ pub struct Box { kind: u32, start: i32, data: i32, end: i32 }
 pub struct Budget { boxes: i32, maximum: i32 }
 
 pub function tag(value: string): u32 {
-  let bytes = value.as_bytes();
-  if (bytes.len() != 4) {
+  if (value.len() != 4) {
     return 0u32;
   }
-  return wire.be(bytes, 0, 4) as u32;
+  return value[0] as u32 << 24 | value[1] as u32 << 16 | value[2] as u32 << 8 | value[3] as u32;
 }
 
 // Check all three length encodings before converting extended sizes to indices.

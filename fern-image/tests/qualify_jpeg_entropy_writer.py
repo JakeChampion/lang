@@ -199,8 +199,11 @@ def observation(case, line):
 
 
 def heap(stderr):
-    reports = re.findall(r"leakcheck: allocs=(\d+) frees=(\d+) live_bytes=(\d+)", stderr)
-    if len(reports) != 1 or any(int(a) <= 0 or a != b or c != "0" for a, b, c in reports):
+    lines = [line for line in stderr.splitlines() if "leakcheck:" in line]
+    if len(lines) != 1:
+        raise ValueError("missing or duplicate heap report")
+    report = re.fullmatch(r"leakcheck: allocs=([1-9][0-9]*) frees=([1-9][0-9]*) live_bytes=0", lines[0])
+    if report is None or report[1] != report[2]:
         raise ValueError("missing or unbalanced heap report")
 
 
@@ -210,22 +213,35 @@ def main():
     parser.add_argument("compiler", type=Path)
     parser.add_argument("oracle", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--wasmtime", type=Path)
+    execution = parser.add_mutually_exclusive_group()
+    execution.add_argument("--wasmtime", type=Path)
+    execution.add_argument("--qemu", type=Path)
+    execution.add_argument("--native-target", choices=("x86-64-linux", "arm64-linux", "arm64-darwin"))
     parser.add_argument("--reference-library", type=Path, action="append", required=True)
     parser.add_argument("--small", action="store_true")
     args = parser.parse_args()
     tracked = [Path(__file__), Path(__file__).with_name("jpeg_entropy_writer.fern"), Path(__file__).with_name("reference_jpeg_coefficients.c"), args.binary, args.compiler, args.oracle]
     tracked += args.reference_library
-    if args.wasmtime: tracked.append(args.wasmtime)
+    prefix = []
+    target = args.native_target or "native"
+    if args.wasmtime:
+        tracked.append(args.wasmtime)
+        prefix = [str(args.wasmtime.resolve()), "run", "--dir=."]
+        target = "wasm32-wasi"
+    elif args.qemu:
+        tracked.append(args.qemu)
+        prefix = [str(args.qemu.resolve())]
+        target = "arm64-linux"
+    prefix.append(str(args.binary.resolve()))
     def inventory():
         paths = tracked + sorted((Path(__file__).parent.parent / "packages").rglob("*.fern"))
         return {str(p.resolve()): digest(p) for p in paths}
     frozen = inventory()
     samples = list(cases())
+    total_cases = len(samples)
     if args.small: samples = samples[:8] + samples[-8:]
     rows = []
     batches = []
-    prefix = [str(args.wasmtime.resolve()), "run", "--dir=.", str(args.binary.resolve())] if args.wasmtime else [str(args.binary.resolve())]
     with tempfile.TemporaryDirectory(prefix="jpeg-entropy-") as directory:
         root = Path(directory)
         for start in range(0, len(samples), 8):
@@ -259,7 +275,8 @@ def main():
                 rows.append(row)
             batches.append({"cases": len(batch), "stderr_sha256": hashlib.sha256(run.stderr.encode()).hexdigest()})
     if frozen != inventory(): raise ValueError("source or tool changed")
-    result = {"complete": True, "files_sha256": frozen, "cases": rows, "batches": batches}
+    result = {"complete": len(rows) == total_cases, "target": target, "total_cases": total_cases,
+              "files_sha256": frozen, "cases": rows, "batches": batches}
     args.output.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps({"cases": len(rows), "accepted": sum(r["observation"].startswith("ok ") for r in rows), "batches": len(batches)}))
 

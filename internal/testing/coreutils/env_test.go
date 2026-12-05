@@ -3,6 +3,8 @@ package coreutils
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -15,6 +17,7 @@ var envSplitStrings = []struct {
 	s    string
 }{
 	{"plain", "/bin/echo hi"},
+	{"vertical tab and form feed split arguments", "/bin/echo left\vmiddle\fright"},
 	{"runs of whitespace collapse", "   /bin/echo   a    b "},
 	{"tab separates", "/bin/echo\ta\tb"},
 	{"escape backslash", `/bin/echo x\\y`},
@@ -60,6 +63,9 @@ var envSplitStrings = []struct {
 	{"empty quotes survive", `/bin/echo x "" y`},
 	{"quoted unset brace survives", `/bin/echo x "${NOPE9090}" y`},
 	{"single quotes hold spaces", `/bin/echo 'a b' c`},
+	{"escaped quote inside single quotes", `/bin/echo 'a\'b'`},
+	{"escaped backslash inside single quotes", `/bin/echo 'a\\b'`},
+	{"other escapes stay literal inside single quotes", `/bin/echo 'a\nb\_c'`},
 	{"double quotes hold spaces", `/bin/echo "a b" c`},
 	{"adjacent quotes concatenate", `/bin/echo 'a'"b"c`},
 	{"single quote inside double", `/bin/echo "a'b"`},
@@ -79,6 +85,9 @@ func envCases(t *testing.T) []invocation {
 	env0Tree := env0Files(t)
 
 	add(invocation{name: "no arguments dumps the environment"})
+	add(invocation{name: "assignment with closed stdout", args: []string{"-i", "A=1"}, stdout: stdoutClosed})
+	add(invocation{name: "long null terminated assignment with full stdout", args: []string{"-i", "-0", "A=" + strings.Repeat("x", 8192)}, stdout: stdoutFull})
+	add(invocation{name: "empty environment with closed stdout", args: []string{"-i"}, stdout: stdoutClosed})
 	add(invocation{name: "dashdash alone still dumps", args: []string{"--"}})
 	add(invocation{name: "a command with no changes", args: []string{"/bin/echo", "hi"}})
 	add(invocation{name: "the command is open for a write", args: []string{"./busy"}, seedTree: seedBusy})
@@ -116,6 +125,8 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "null with -i", args: []string{"-0", "-i", "A=1"}})
 	add(invocation{name: "null with an empty environment", args: []string{"-0", "-i"}})
 	add(invocation{name: "null with a command is refused", args: []string{"-0", "/bin/true"}})
+	add(invocation{name: "null command error precedes chdir", args: []string{"-0", "-C", filepath.Join(env0Tree, "missing"), "/bin/true"}})
+	add(invocation{name: "null command error precedes signal reporting", args: []string{"-0", "--ignore-signal=USR1", "--list-signal-handling", "/bin/true"}})
 	add(invocation{name: "null refusal beats not found", args: []string{"-0", "/no/such/cmd9090"}})
 	add(invocation{name: "null twice", args: []string{"-0", "-0"}})
 
@@ -149,12 +160,22 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "env0 with -i keeps an entry with no equals", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "noequals")}})
 	add(invocation{name: "env0 merging an entry with no equals", args: []string{"--env0-from", filepath.Join(env0Tree, "noequals")}})
 	add(invocation{name: "env0 empty file", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "empty")}})
+	add(invocation{name: "env0 with one empty entry", args: []string{"-i", "-0", "--env0-from", filepath.Join(env0Tree, "one-empty-entry")}})
+	add(invocation{name: "env0 merges trailing empty entry", args: []string{"-v", "-0", "--env0-from", filepath.Join(env0Tree, "trailing-empty")}})
+	add(invocation{name: "trace invalid unset before error", args: []string{"-v", "-u", "A=B"}})
 	add(invocation{name: "env0 without a trailing NUL", args: []string{"--env0-from", filepath.Join(env0Tree, "unterminated")}})
 	add(invocation{name: "env0 file that is not there", args: []string{"--env0-from", filepath.Join(env0Tree, "nosuch9090")}})
 	add(invocation{name: "env0 from a directory", args: []string{"--env0-from", env0Tree}})
 	add(invocation{name: "env0 then -u", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "two"), "-u", "E0A"}})
+	add(invocation{name: "new assignment after merged env0", args: []string{"--env0-from", filepath.Join(env0Tree, "two"), "NEW=value"}})
+	add(invocation{name: "new assignment after empty env0", args: []string{"--env0-from", filepath.Join(env0Tree, "empty"), "NEW=value"}})
 	add(invocation{name: "env0 then an assignment", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "two"), "E0A=changed"}})
+	add(invocation{name: "assignment replaces only the first duplicate", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "dupes"), "E0A=changed"}})
+	add(invocation{name: "assignment preserves a bare entry with the same spelling", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "noequals"), "bare-entry=value"}})
+	add(invocation{name: "unset preserves a bare entry", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "noequals"), "-u", "bare-entry"}})
 	add(invocation{name: "env0 traced", args: []string{"-v", "-i", "--env0-from", filepath.Join(env0Tree, "noequals")}})
+	add(invocation{name: "command lookup uses first raw PATH", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "path-dupes"), "echo", "found"}})
+	add(invocation{name: "command lookup sees replaced first raw PATH", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "path-dupes"), "PATH=/bin", "echo", "found"}})
 	add(invocation{name: "env0 with a command", args: []string{"-i", "--env0-from", filepath.Join(env0Tree, "two"), "/bin/echo", "ran"}})
 
 	add(invocation{name: "one assignment", args: []string{"FOO=bar"}})
@@ -182,6 +203,19 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "a dash command", args: []string{"--", "-i"}})
 	add(invocation{name: "the command's own status passes through", args: []string{"/bin/false"}})
 
+	add(invocation{name: "signal trace sorts and deduplicates", args: []string{"-v", "--ignore-signal=TERM,INT,TERM", "/bin/true"}})
+	add(invocation{name: "signal trace keeps final actions", args: []string{"-v", "--block-signal=TERM", "--default-signal=TERM", "--ignore-signal=TERM", "/bin/true"}})
+	add(invocation{name: "signal trace separates dispositions and mask", args: []string{"-v", "--block-signal=INT", "--ignore-signal=TERM", "/bin/true"}})
+	add(invocation{name: "signal default all tolerates immutable signals", args: []string{"--default-signal", "/bin/true"}})
+	add(invocation{name: "signal ignore all supersedes explicit KILL", args: []string{"--ignore-signal=KILL", "--ignore-signal", "/bin/true"}})
+	add(invocation{name: "signal explicit KILL after ignore all is refused", args: []string{"--ignore-signal", "--ignore-signal=KILL", "/bin/true"}})
+	add(invocation{name: "signal trace default all", args: []string{"-v", "--default-signal", "/bin/true"}})
+	add(invocation{name: "signal block reserved name before version", args: []string{"--block-signal=32", "--version"}})
+	add(invocation{name: "signal refuse explicit reserved disposition", args: []string{"--ignore-signal=33", "/bin/true"}})
+	add(invocation{name: "signal realtime offset without a sign", args: []string{"--default-signal=RTMIN1", "/bin/true"}})
+	add(invocation{name: "signal realtime offset with leading whitespace", args: []string{"-v", "--block-signal=sigrtmax\t-1", "/bin/true"}})
+	add(invocation{name: "signal realtime offset with trailing whitespace is invalid", args: []string{"--block-signal=RTMIN+1 ", "/bin/true"}})
+	add(invocation{name: "signal prefixed reserved number", args: []string{"--block-signal=SIG032", "/bin/true"}})
 	add(invocation{name: "block a signal", args: []string{"--block-signal=INT", "/bin/true"}})
 	add(invocation{name: "block lower case", args: []string{"--block-signal=int", "/bin/true"}})
 	add(invocation{name: "block with the SIG prefix", args: []string{"--block-signal=SIGINT", "/bin/true"}})
@@ -190,6 +224,9 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "block a list with an empty element", args: []string{"--block-signal=INT,,TERM", "/bin/true"}})
 	add(invocation{name: "block an empty list is a no-op", args: []string{"--block-signal=", "/bin/true"}})
 	add(invocation{name: "block an invalid name", args: []string{"--block-signal=NOPE", "/bin/true"}})
+	add(invocation{name: "invalid block before printing environment", args: []string{"-i", "--block-signal=NOPE"}})
+	add(invocation{name: "invalid ignore before version", args: []string{"--ignore-signal=NOPE", "--version"}})
+	add(invocation{name: "invalid default before null command error", args: []string{"-0", "--default-signal=NOPE", "/bin/true"}})
 	add(invocation{name: "block signal zero", args: []string{"--block-signal=0", "/bin/true"}})
 	add(invocation{name: "block a whitespace name", args: []string{"--block-signal= INT ", "/bin/true"}})
 	add(invocation{name: "block KILL is silently allowed", args: []string{"--block-signal=KILL", "/bin/true"}})
@@ -215,6 +252,7 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "list with nothing changed", args: []string{"--list-signal-handling", "/bin/true"}})
 	add(invocation{name: "list an ignored signal", args: []string{"--ignore-signal=INT", "--list-signal-handling", "/bin/true"}})
 	add(invocation{name: "list a blocked signal", args: []string{"--block-signal=INT", "--list-signal-handling", "/bin/true"}})
+	add(invocation{name: "list both actions for one signal", args: []string{"--ignore-signal=USR1", "--block-signal=USR1", "--list-signal-handling", "/bin/true"}})
 	add(invocation{name: "list is order independent", args: []string{"--list-signal-handling", "--block-signal=INT", "/bin/true"}})
 	add(invocation{name: "list several", args: []string{"--block-signal=INT,QUIT", "--ignore-signal=TERM", "--list-signal-handling", "/bin/true"}})
 	add(invocation{name: "list without a command", args: []string{"--list-signal-handling"}})
@@ -236,6 +274,12 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "debug long", args: []string{"--debug", "/bin/true"}})
 	add(invocation{name: "debug twice", args: []string{"-v", "-v", "/bin/true"}})
 
+	for _, tc := range []struct{ name, space string }{
+		{"space", " "}, {"tab", "\t"}, {"newline", "\n"},
+		{"carriage return", "\r"}, {"vertical tab", "\v"}, {"form feed", "\f"},
+	} {
+		add(invocation{name: "shebang option with " + tc.name, args: []string{"-i" + tc.space + "command"}})
+	}
 	add(invocation{name: "unknown short option", args: []string{"-Q", "/bin/true"}})
 	add(invocation{name: "unknown short in a cluster", args: []string{"-iQ", "/bin/true"}})
 	add(invocation{name: "unknown long option", args: []string{"--bogus", "/bin/true"}})
@@ -270,11 +314,34 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "arguments after the split string are appended", args: []string{"-S/bin/echo a", "b", "c"}})
 	add(invocation{name: "a second split string is a literal argument", args: []string{"-S/bin/echo a", "-Sb c"}})
 	add(invocation{name: "split after an operand is not an option", args: []string{"FOO=bar", "-S/bin/echo a"}})
+	add(invocation{name: "abbreviated split option", args: []string{"--split-s", "/bin/echo first", "last"}})
+	add(invocation{name: "successive split options", args: []string{"-S", "-i", "-S", "/bin/echo second", "last"}})
+	add(invocation{name: "split generates a split option", args: []string{"-S", "-S '/bin/echo nested'", "last"}})
+	add(invocation{name: "debug enabled after a split", args: []string{"-S", "-v", "-S", "/bin/echo traced"}})
+	add(invocation{name: "split trace quotes expanded values", args: []string{"-vS/bin/echo ${FERN_SPLIT_VALUE}"}, env: []string{"FERN_SPLIT_VALUE=a\tb"}})
+	add(invocation{name: "empty split has no trace", args: []string{"-v", "-S", "", "/bin/echo", "last"}})
+	add(invocation{name: "argv0 value resembling split", args: []string{"-a", "-Signored", "/bin/echo", "last"}})
 	add(invocation{name: "split in a cluster", args: []string{"-vS/bin/echo hi"}})
 	add(invocation{name: "an empty first token is an empty command", args: []string{"-S", "'' /bin/echo"}})
 
+	add(invocation{name: "missing command containing vertical tab", args: []string{"missing\vcommand"}})
+	add(invocation{name: "permission error on a command containing space", dir: execTree, args: []string{"./denied file"}})
 	add(invocation{name: "a script with no shebang runs under the shell", dir: execTree, args: []string{"./noshebang"}})
 	add(invocation{name: "the shell sees the resolved path and the caller's arguments", dir: execTree, args: []string{"./showargs", "a", "b"}})
+	add(invocation{name: "empty PATH finds command in current directory", dir: execTree, args: []string{"PATH=", "showargs", "alpha"}})
+	add(invocation{name: "empty PATH component preserves script name", dir: execTree, args: []string{"PATH=/no/such/dir9090:", "showargs", "beta"}})
+	add(invocation{name: "explicit dot PATH component preserves script name", dir: execTree, args: []string{"PATH=.", "showargs", "gamma"}})
+	if runtime.GOOS == "linux" {
+		add(invocation{name: "PATH skips a full search buffer before a usable directory", args: []string{"PATH=" + strings.Repeat("a", 4096) + ":/bin", "echo", "found"}})
+		add(invocation{name: "shorter overlong PATH entry reports the lookup error", args: []string{"PATH=" + strings.Repeat("a", 4095) + ":/bin", "echo", "found"}})
+		add(invocation{name: "oversized final PATH entry preserves missing command status", args: []string{"PATH=/no/such/dir9090:" + strings.Repeat("a", 4096), "absent"}})
+		add(invocation{name: "oversized final PATH entry preserves non-directory diagnostic", args: []string{"PATH=/dev/null:" + strings.Repeat("a", 4096), "absent"}})
+		add(invocation{name: "oversized final PATH entry preserves permission denial", args: []string{"PATH=" + execTree + ":" + strings.Repeat("a", 4096), "echo"}})
+		add(invocation{name: "oversized PATH entry before an empty entry", dir: execTree, args: []string{"PATH=" + strings.Repeat("a", 4096) + ":", "showargs", "found"}})
+	}
+	add(invocation{name: "PATH skips a directory named like the command", args: []string{"PATH=" + execTree + ":/bin", "echo", "found"}})
+	add(invocation{name: "PATH skips a script whose interpreter is missing", args: []string{"PATH=" + execTree + ":/bin", "true"}})
+	add(invocation{name: "PATH remembers earlier permission denial", args: []string{"PATH=" + execTree + ":/no/such/dir9090", "echo"}})
 	add(invocation{name: "the shell retry also applies to a name found on PATH", dir: execTree, args: []string{"showargs"}, env: []string{"PATH=" + execTree}})
 	add(invocation{name: "an empty executable file is a no-op under the shell", dir: execTree, args: []string{"./empty"}})
 	add(invocation{name: "a garbage ELF reaches the shell, which reports it", dir: execTree, args: []string{"./badelf"}})
@@ -294,9 +361,12 @@ func env0Files(t *testing.T) string {
 	}
 	write("two", "E0A=1\x00E0B=2\x00")
 	write("overrides", "LANG=from-file\x00")
+	write("path-dupes", "PATH=/usr/bin:/bin\x00PATH=/no/such/dir9090\x00")
 	write("dupes", "E0A=first\x00E0A=second\x00")
 	write("noequals", "E0A=1\x00bare-entry\x00")
 	write("empty", "")
+	write("one-empty-entry", "\x00")
+	write("trailing-empty", "E0A=1\x00\x00")
 	write("unterminated", "E0A=1")
 	return dir
 }
@@ -309,10 +379,15 @@ func envExecTree(t *testing.T) string {
 			t.Fatalf("write %s: %v", name, err)
 		}
 	}
+	if err := os.Mkdir(filepath.Join(dir, "echo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write("true", "#!/no/such/interpreter9090\n", 0o755)
 	write("noshebang", "echo from-script\n", 0o755)
 	write("showargs", "echo \"dollar0=[$0] count=$# args=[$*]\"\n", 0o755)
 	write("empty", "", 0o755)
 	write("badelf", "\x7fELFnot-an-elf\n", 0o755)
+	write("denied file", "", 0o644)
 	write("unreadable", "echo unreachable\n", 0o644)
 	if err := os.Mkdir(filepath.Join(dir, "adir"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)

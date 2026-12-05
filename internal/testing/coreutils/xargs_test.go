@@ -2,6 +2,8 @@ package coreutils
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -86,6 +88,7 @@ func xargsInputCases() []invocation {
 		xc("a\x00b", `-0 -L 1 echo`),
 		xc("a\x00b\x00", `-0 -I X echo [X]`),
 		xc("a:b:c", `-d : echo`),
+		xc("a:"+strings.Repeat("x", 65536)+":\xff:", `-d : echo`),
 		xc("a:b:c", `-d '\n' echo`),
 		xc("a\nb\n", `-d '\n' -n 1 echo`),
 		xc("a\tb", `-d '\t' echo`),
@@ -250,6 +253,9 @@ func xargsOptionCases() []invocation {
 		xc("a\n", `--show-limits=1`),
 		xc("a\n", `--process-slot-var= echo`),
 		xc("a\n", `--process-slot-var=A=B echo`),
+		xc("a\n", `--process-slot-var=A=B --process-slot-var=S echo`),
+		xc("a\n", `--process-slot-var= --help`),
+		{name: "xargs removes all earlier slot variables", args: []string{"--process-slot-var=X", "--process-slot-var=Y", "sh", "-c", `echo "${X-unset} $Y"`}, stdin: "a\n", env: []string{"X=before", "Y=before"}},
 		xc("a\n", `--process-slot-var=FOO sh -c 'echo ${FOO-unset}'`),
 		xc("a\n", `sh -c 'echo ${FOO-unset}'`),
 		xc("a\n", `-p true`),
@@ -257,6 +263,9 @@ func xargsOptionCases() []invocation {
 		xc("a\n", `-p -t echo`),
 		xcDarwin("a b\n", `-o echo`, appleAssertForm),
 		xcDarwin("a b\n", `--open-tty echo`, appleAssertForm),
+		{name: "xargs terminal limits name the default command", args: []string{"-a", "/dev/null", "--show-limits"}, ttyIn: true},
+		{name: "xargs terminal limits name the explicit command", args: []string{"-a", "/dev/null", "--show-limits", "/bin/true"}, ttyIn: true},
+		{name: "xargs terminal limits skip the command warning with -r", args: []string{"-a", "/dev/null", "--show-limits", "-r"}, ttyIn: true},
 		xc("a\n", `--show-limits -r true`),
 		xc("a\n", `--show-limits echo`),
 		xc("a\n", `-s 2000 --show-limits true`),
@@ -435,13 +444,19 @@ func xargsFileCases() []invocation {
 	seed := func(t *testing.T, dir string) {
 		t.Helper()
 		writeFile(t, dir, "args", "one two\nthree\n")
+		writeFile(t, dir, "-", "literal file\n")
 		writeFile(t, dir, "nul", "a\x00b c\x00")
 	}
 	return []invocation{
+		{name: "xargs -a dash reads stdin", args: []string{"-a", "-", "sh", "-c", "cat; echo $0"}, stdin: "argument\n", seedTree: seed},
+		{name: "xargs -a literal dash path", args: []string{"-a", "./-", "echo"}, stdin: "argument\n", seedTree: seed},
 		{name: "xargs -a args", args: []string{"-a", "args", "echo"}, seedTree: seed},
 		{name: "xargs -a args cat", args: []string{"-a", "args", "-n", "1", "sh", "-c", "echo $0; cat"}, stdin: "from stdin\n", seedTree: seed},
 		{name: "xargs stdin of the command is null", args: []string{"sh", "-c", "cat; echo $0"}, stdin: "x\n", seedTree: seed},
 		{name: "xargs -0 -a nul", args: []string{"-0", "-a", "nul", "-n", "1", "echo"}, seedTree: seed},
+		{name: "xargs directory stdin", args: []string{"echo", "empty"}, stdinPath: "."},
+		{name: "xargs closed stdin", args: []string{"-r", "echo"}, stdinClosed: true},
+		{name: "xargs child failure with directory stdin", args: []string{"false"}, stdinPath: "."},
 		{name: "xargs -a a directory", args: []string{"-a", ".", "echo"}, seedTree: seed},
 		{name: "xargs -a two files", args: []string{"-a", "nul", "-a", "args", "echo"}, seedTree: seed},
 		{name: "xargs to a full stdout", args: []string{"echo"}, stdin: "a b\n", stdout: stdoutFull},
@@ -459,4 +474,32 @@ func TestXargsHelpVersion(t *testing.T) {
 	requireHelp(t, "xargs", []string{"--he"}, 0)
 	requireVersion(t, "xargs", []string{"--version"}, 0)
 	requireVersion(t, "xargs", []string{"--vers"}, 0)
+}
+
+func TestXargsStderrWriteError(t *testing.T) {
+	stderr, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stderr.Close()
+	for _, bin := range []string{referenceBin(t, "xargs"), fernBin(t, "xargs")} {
+		for _, tc := range []struct {
+			args   []string
+			out    string
+			status int
+		}{
+			{[]string{"-t", "echo", "ran"}, "", 1},
+			{[]string{"--show-limits", "echo", "ran"}, "ran\n", 1},
+			{[]string{"--show-limits", "false"}, "", 123},
+		} {
+			argv := crossArgv(bin, tc.args...)
+			cmd := exec.Command(argv[0], argv[1:]...)
+			cmd.Env = baseEnv()
+			cmd.Stderr = stderr
+			out, err := cmd.Output()
+			if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != tc.status || string(out) != tc.out {
+				t.Errorf("%s %v: stdout %q, error %v; want %q and status %d", bin, tc.args, out, err, tc.out, tc.status)
+			}
+		}
+	}
 }

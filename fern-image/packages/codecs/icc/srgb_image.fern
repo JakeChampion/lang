@@ -73,6 +73,32 @@ function pixel(tables: Tables, r: u8, g: u8, b: u8): Result[srgb_destination.Srg
   };
 }
 
+// Adjacent equal device colors have the same converted RGB. Alpha is copied per pixel.
+function write_row(tables: Tables, input: [u8], channels: i32, own output: u8[], offset: i32, cancelled: () => boolean): Result[u8[], ImageError] {
+  let previous = -1;
+  let out = srgb_destination.Srgb8 { r: 0, g: 0, b: 0 };
+  for x in 0..input.len() / channels {
+    if (x % 64 == 0 && cancelled()) {
+      return Err(ImageError.Cancelled);
+    }
+    let at = x * channels;
+    let r = input[at];
+    let g = input[at + 1];
+    let b = input[at + 2];
+    let key = r as i32 << 16 | g as i32 << 8 | b as i32;
+    if (key != previous) {
+      out = pixel(tables, r, g, b)?;
+      previous = key;
+    }
+    let to = offset + at;
+    output = output.with(to, out.r).with(to + 1, out.g).with(to + 2, out.b);
+    if (channels == 4) {
+      output = output.with(to + 3, input[at + 3]);
+    }
+  }
+  return Ok(output);
+}
+
 // Packed RGB8 or RGBA8 device bytes to sRGB bytes. An alpha byte keeps its value and position.
 pub function transform_row(tables: Tables, input: [u8], format: pixels.Format, max_output_bytes: i32, cancelled: () => boolean): Result[u8[], ImageError] {
   let checked = checked_tables(tables)?;
@@ -90,17 +116,7 @@ pub function transform_row(tables: Tables, input: [u8], format: pixels.Format, m
   if (cancelled()) {
     return Err(ImageError.Cancelled);
   }
-  for x in 0..input.len() / channels {
-    if (x % 64 == 0 && cancelled()) {
-      return Err(ImageError.Cancelled);
-    }
-    let at = x * channels;
-    let out = pixel(checked, input[at], input[at + 1], input[at + 2])?;
-    output = output.with(at, out.r).with(at + 1, out.g).with(at + 2, out.b);
-    if (channels == 4) {
-      output = output.with(at + 3, input[at + 3]);
-    }
-  }
+  output = write_row(checked, input, channels, output, 0, cancelled)?;
   if (cancelled()) {
     return Err(ImageError.Cancelled);
   }
@@ -155,18 +171,9 @@ pub function apply(tables: Tables, source: pixels.Image, limits: ImageLimits, ca
   }
   let channels = pixels.channels(source.layout.format);
   for y in 0..planned.layout.height {
-    for x in 0..planned.layout.width {
-      if (x % 64 == 0 && cancelled()) {
-        return Err(ImageError.Cancelled);
-      }
-      let from = y * source.layout.stride + x * channels;
-      let to = y * planned.layout.stride + x * channels;
-      let out = pixel(checked, source.data[from], source.data[from + 1], source.data[from + 2])?;
-      output = output.with(to, out.r).with(to + 1, out.g).with(to + 2, out.b);
-      if (channels == 4) {
-        output = output.with(to + 3, source.data[from + 3]);
-      }
-    }
+    let from = y * source.layout.stride;
+    let to = y * planned.layout.stride;
+    output = write_row(checked, source.data[from:from + planned.layout.stride], channels, output, to, cancelled)?;
   }
   if (cancelled()) {
     return Err(ImageError.Cancelled);

@@ -8,6 +8,7 @@ import "std/tz";
 import "std/bigint";
 import "core/cmp";
 import "../coreutils/lib/gnu";
+import "../coreutils/lib/filetype";
 import "../coreutils/lib/bre";
 import "../coreutils/lib/fnmatch";
 import "../coreutils/lib/pwdb";
@@ -3751,42 +3752,12 @@ function type_of_entry(p: Prog, own r0: Run): (string, Run) {
   return (type_letter(t), r);
 }
 
-function perm_char(bits: i32, mask: i32, c: i32): i32 {
-  if ((bits & mask) != 0) {
-    return c;
-  }
-  return 45;
-}
-
-function exec_char(x: i32, special: i32, letter: i32): i32 {
-  if (special != 0) {
-    if (x != 0) {
-      return letter;
-    }
-    return letter - 32;
-  }
-  if (x != 0) {
-    return 120;
-  }
-  return 45;
-}
-
 function mode_string(m: u32): string {
-  let h = buf_new(10);
-  let t = type_letter(m);
-  buf_push_byte(h, if (t == "f") { 45 } else if (t == "U") { 63 } else { t[0] as i32 });
-  let bits = m as i32;
-  buf_push_byte(h, perm_char(bits, 256, 114));
-  buf_push_byte(h, perm_char(bits, 128, 119));
-  buf_push_byte(h, exec_char(bits & 64, bits & 2048, 115));
-  buf_push_byte(h, perm_char(bits, 32, 114));
-  buf_push_byte(h, perm_char(bits, 16, 119));
-  buf_push_byte(h, exec_char(bits & 8, bits & 1024, 115));
-  buf_push_byte(h, perm_char(bits, 4, 114));
-  buf_push_byte(h, perm_char(bits, 2, 119));
-  buf_push_byte(h, exec_char(bits & 1, bits & 512, 116));
-  let s = take_text(h);
-  return s;
+  let text = filetype.mode_string(m);
+  if ((m & S_IFMT) == S_IFDOOR) {
+    return "D" + slice_unchecked(text, 1, text.len());
+  }
+  return text;
 }
 
 // ---------------------------------------------------------------------------
@@ -4644,7 +4615,7 @@ function eval_exec_here(p: Prog, x: i32, own r0: Run): Run {
     let r1 = add_to_batch(p, r0, x, dir, arg);
     return set_ok(r1, true);
   }
-  let argv = cmdline.substitute(spec.words, arg);
+  let argv = cmdline.substitute(spec, arg);
   let r = flush_out(r0);
   if (spec.ask) {
     if (!cmdline.ask(argv, e.path)) {

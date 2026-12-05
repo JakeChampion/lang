@@ -100,7 +100,12 @@ function ape_footer(input: [u8], end: i64): Result[Ape, pcm.AudioError] {
   if (version != 1000u64 && version != 2000u64 || bytes < 32i64 || bytes > end) {
     return Err(pcm.Header);
   }
-  return Ok(Ape { bytes: bytes, header: (wire.le(input, 20, 4) & 2147483648u64) != 0u64 });
+  let flags = wire.le(input, 20, 4);
+  // A footer cannot mark itself as a header or declare that the footer is absent.
+  if ((flags & 0x60000000u64) != 0u64) {
+    return Err(pcm.Header);
+  }
+  return Ok(Ape { bytes: bytes, header: (flags & 0x80000000u64) != 0u64 });
 }
 
 // Describe trailing tags from the final min(160, input_bytes) file bytes.

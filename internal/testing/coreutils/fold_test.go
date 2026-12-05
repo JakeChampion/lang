@@ -161,6 +161,10 @@ func foldCases(t *testing.T) []invocation {
 		{name: "many short lines", args: []string{"-w80"}, stdin: strings.Repeat("short\n", 20000)},
 	}
 	if runtime.GOOS == "linux" {
+		cases = append(cases,
+			invocation{name: "wide character split across reads", args: []string{"-w8"}, stdin: strings.Repeat("x", 65535) + "界\bY", env: []string{"LC_ALL=C.UTF-8"}},
+			invocation{name: "oversized tab after a continued zero-column line", args: []string{"-w1"}, stdin: strings.Repeat("\r", 65536) + "\t", env: []string{"LC_ALL=C.UTF-8"}},
+		)
 		for _, tc := range []struct{ name, width, text string }{
 			{"wide and combining columns", "3", "a猫◌́🍏z\n"},
 			{"backspaces after a wide cell", "3", "a猫\b\bX"},

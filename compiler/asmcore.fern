@@ -3275,6 +3275,7 @@ function builtin_i32_names(): string[] {
     "proc_waitpid_nohang",
     "proc_waitpid_status",
     "proc_wait_any",
+    "proc_wait_any_nohang",
     "proc_exec",
     "proc_exec_as",
     "f64_bits", "f32_bits",
@@ -6238,6 +6239,7 @@ pub function ssa_host_need(op: string): string {
     return op;
   }
   let fs: string[] = [
+    "open_dir", "dir_open", "dir_entries", "dir_stat", "dir_access", "dir_unlink", "dir_chmod", "dir_chown", "dir_open_file",
     "pipe", "read_file", "read_file_bytes", "read_file_bytes_u8", "write_file", "write_file_bytes", "write_file_bytes_u8", "write_file_exec", "remove_dir_all", "remove_file",
     "create_dir_all", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "read_dir_ino_all_bytes", "env", "stat", "lstat", "subprocess", "writer_write", "clock_set",
     "remove_dir", "chdir", "chroot", "setuid", "setgid", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access",

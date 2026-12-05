@@ -1,7 +1,7 @@
 import "std/string";
 import "std/array";
-import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/diagnostic";
 
 function help_text(): string {
   let out = "";
@@ -18,29 +18,12 @@ function help_text(): string {
   return out;
 }
 
-function base_name(s: string): string {
-  let end = s.len();
-  while (end > 0 && s[end - 1] as i32 == 47) {
-    end -= 1;
+function name_range(s: string, suffix: string): (i32, i32) {
+  let (start, end) = gnu.base_range(s);
+  if (suffix.len() > 0 && suffix.len() < end - start && slice_unchecked(s, end - suffix.len(), end) == suffix) {
+    end -= suffix.len();
   }
-  if (end == 0) {
-    if (s.len() > 0) {
-      return "/";
-    }
-    return "";
-  }
-  let start = end;
-  while (start > 0 && s[start - 1] as i32 != 47) {
-    start -= 1;
-  }
-  return slice_unchecked(s, start, end) + "";
-}
-
-function strip_suffix(name: string, suffix: string): string {
-  if (suffix.len() > 0 && name.len() > suffix.len() && name.ends_with(suffix)) {
-    return slice_unchecked(name, 0, name.len() - suffix.len()) + "";
-  }
-  return name;
+  return (start, end);
 }
 
 pub function main(): i32 {
@@ -76,23 +59,20 @@ pub function main(): i32 {
   let names = operands;
   if (!multiple) {
     if (operands.len() > 2) {
-      gnu.die_usage("extra operand " + gnu.quote(operands[2]), 1);
+      gnu.die_usage("extra operand " + diagnostic.quote(operands[2]), 1);
     }
     names = [operands[0]];
     if (operands.len() == 2) {
       suffix = operands[1];
     }
   }
-  let term = "\n";
-  if (zero) {
-    term = "\x00";
+  let term = if (zero) { "\x00" } else { "\n" };
+  let o = gnu.stdio_new();
+  let h = buf_new(o.cap);
+  for name in names {
+    let span = name_range(name, suffix);
+    o = o.write_field(h, name, span.0, span.1, term);
   }
-  let o = gnu.out_new();
-  let i = 0;
-  while (i < names.len()) {
-    o = gnu.put(o, strip_suffix(base_name(names[i]), suffix) + term);
-    i += 1;
-  }
-  gnu.finish(o);
+  o.finish_fields(h).close_stdout();
   return 0;
 }

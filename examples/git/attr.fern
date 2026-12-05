@@ -465,6 +465,35 @@ function dir_lines(a: Attrs, path: string): Line[][] {
   return out;
 }
 
+// The active directories of a streaming attribute lookup. Git keeps common
+// ancestors and drops a directory's rules when moving to a sibling.
+pub struct Stack { base: Attrs, dirs: string[], levels: Line[][] }
+
+pub function stack(a: Attrs): Stack {
+  return Stack { base: a, dirs: [], levels: [a.global, a.root] };
+}
+
+pub function (s: Stack) for_path(path: string): Stack {
+  let dirs = s.dirs;
+  let levels = s.levels;
+  let depth = 0;
+  let at = __memchr(path, b'/', 0);
+  while (at > 0) {
+    let dir = objects.part(path, 0, at);
+    if (depth >= dirs.len() || dirs[depth] != dir) {
+      dirs = dirs.truncate(depth).append(dir);
+      levels = levels.truncate(depth + 2).append(read_lines(s.base.top + "/" + dir + "/.gitattributes", dir, false));
+    }
+    depth += 1;
+    at = __memchr(path, b'/', at + 1);
+  }
+  return Stack { base: s.base, dirs: dirs.truncate(depth), levels: levels.truncate(depth + 2) };
+}
+
+pub function (s: Stack) values(path: string): Map[string, string] {
+  return collect(s.base, path, s.levels.append(s.base.info), None);
+}
+
 // The values that the attributes of `l` give, after those of `known`, with
 // the macros set in it: `fill_one` and `macroexpand_one` of git.
 function fill(a: Attrs, known_in: Map[string, string], l: Line): Map[string, string] {
@@ -489,6 +518,10 @@ function fill(a: Attrs, known_in: Map[string, string], l: Line): Map[string, str
 // SET, UNSET, UNSPECIFIED, or its text.
 pub function value_of(a: Attrs, path: string, name: string): string {
   let stack: Line[][] = [a.global, a.root].concat(dir_lines(a, path)).append(a.info);
+  return collect(a, path, stack, Some(name)).get_or(name, UNSPECIFIED);
+}
+
+function collect(a: Attrs, path: string, stack: Line[][], name: Option[string]): Map[string, string] {
   let known: Map[string, string] = Map { };
   let k = stack.len();
   while (k > 0) {
@@ -499,11 +532,11 @@ pub function value_of(a: Attrs, path: string, name: string): string {
       i -= 1;
       if (matches(lines[i], path)) {
         known = fill(a, known, lines[i]);
-        if (known.contains(name)) {
-          return known.get_or(name, UNSPECIFIED);
+        if (name.is_some() && known.contains(name.unwrap_or(""))) {
+          return known;
         }
       }
     }
   }
-  return UNSPECIFIED;
+  return known;
 }

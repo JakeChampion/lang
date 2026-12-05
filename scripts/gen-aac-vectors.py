@@ -3,6 +3,7 @@
 import argparse
 import base64
 import hashlib
+import json
 import math
 from pathlib import Path
 import runpy
@@ -21,7 +22,8 @@ class Bits:
         self.data = ''
 
     def put(self, value, width):
-        assert 0 <= value < 1 << width
+        if width <= 0 or not 0 <= value < 1 << width:
+            raise ValueError(f"{value} does not fit in a {width}-bit AAC field")
         self.data += format(value, f'0{width}b')
 
     def bytes(self):
@@ -165,12 +167,21 @@ def main():
     text += 'pub function vectors(): Vector[] {\n  return [\n'
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
-        def freeze(name, rate, channels, packet):
+        def freeze(name, rate, channels, packet, access_units):
             nonlocal text, smoke
             (temp / 'packet.aac').write_bytes(packet)
+            metadata = json.loads(subprocess.check_output([
+                'ffprobe', '-v', 'error', '-f', 'aac', '-count_packets', '-show_entries',
+                'stream=profile,sample_rate,channels,nb_read_packets', '-of', 'json', str(temp / 'packet.aac')]))
+            stream, = metadata['streams']
+            actual = (stream['profile'], int(stream['sample_rate']), stream['channels'], int(stream['nb_read_packets']))
+            if actual != ('LC', rate, channels, access_units):
+                raise ValueError(f"{name}: unexpected AAC stream {actual}")
             run(['-i', str(temp / 'packet.aac'), '-c:a', 'pcm_f32le', '-f', 'f32le', str(temp / 'output.f32')])
             pcm = (temp / 'output.f32').read_bytes()
-            assert pcm, name
+            expected_bytes = access_units * 1024 * channels * 4
+            if len(pcm) != expected_bytes:
+                raise ValueError(f"{name}: expected {expected_bytes} PCM bytes, got {len(pcm)}")
             encoded = base64.b64encode(zlib.compress(packet, 9)).decode()
             reference = base64.b64encode(zlib.compress(pcm, 9)).decode()
             row = f'    Vector {{ name: "{name}", rate: {rate}, channels: {channels}, count: {len(pcm) // 4}, bytes: "{encoded}", pcm: "{reference}" }}'
@@ -193,9 +204,10 @@ def main():
                  '-c:a', 'aac', '-b:a', str(bitrate), '-aac_pns', str(int(pns)), '-aac_tns', str(int(tns)),
                  '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-f', 'adts', str(temp / 'packet.aac')])
             packet = (temp / 'packet.aac').read_bytes()
-            freeze(name, rate, channels, packet)
+            # Two 1024-frame input blocks and one encoder priming block.
+            freeze(name, rate, channels, packet, 3)
         for name, packet in syntax_vectors(args.source_dir):
-            freeze(name, 44100, 1, packet)
+            freeze(name, 44100, 1, packet, 1)
     text += '  ];\n}\n'
     target = ROOT / 'tests/stdlib/aac_vectors.fern'
     if args.check:

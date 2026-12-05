@@ -1,9 +1,10 @@
 import "std/string";
 import "std/array";
 import "std/io_buffered";
-import "std/time";
 import "./lib/gnu";
+import "./lib/login_time";
 import "./lib/pwdb";
+import "./lib/resolv";
 import "std/tz";
 import "./lib/utmp";
 import "std/clock";
@@ -72,10 +73,10 @@ function help_text(): string {
   return out;
 }
 
-struct Mode { long_format: boolean, home: boolean, project: boolean, plan: boolean, heading: boolean, name: boolean, where: boolean, idle: boolean }
+struct Mode { long_format: boolean, home: boolean, project: boolean, plan: boolean, heading: boolean, name: boolean, where: boolean, idle: boolean, lookup: boolean, times: login_time.Format }
 
 function mode_new(): Mode {
-  return Mode { long_format: false, home: true, project: true, plan: true, heading: true, name: true, where: true, idle: true };
+  return Mode { long_format: false, home: true, project: true, plan: true, heading: true, name: true, where: true, idle: true, lookup: false, times: login_time.Format { iso: false } };
 }
 
 function apply(m: Mode, id: i32): Mode {
@@ -105,6 +106,9 @@ function apply(m: Mode, id: i32): Mode {
   }
   if (id == opt_omit_idle()) {
     return Mode { ...m, name: false, where: false, idle: false };
+  }
+  if (id == opt_lookup()) {
+    return Mode { ...m, lookup: true };
   }
   return m;
 }
@@ -172,14 +176,8 @@ function two(v: i32): string {
   return v.to_string();
 }
 
-function time_string(z: tz.Zone, sec: i64): string {
-  let dt = z.at(time.timestamp_from_unix(sec)).to_datetime();
-  let name = time.month_name(dt.date.month);
-  return slice_unchecked(name, 0, 3) + " " + pad_left(dt.date.day.to_string(), 2) + " " + two(dt.time.hour) + ":" + two(dt.time.minute);
-}
-
-function idle_string(now: i64, at: i64, present: boolean): string {
-  if (!present) {
+function idle_string(now: i64, at: i64): string {
+  if (at == 0 as i64) {
     return "?????";
   }
   let secs = now - at;
@@ -203,7 +201,7 @@ function heading(m: Mode): string {
   if (m.idle) {
     out = out + " " + pad_right("Idle", 6);
   }
-  out = out + " " + pad_right("When", 12);
+  out = out + " " + pad_right("When", m.times.width());
   if (m.where) {
     out = out + " " + "Where";
   }
@@ -232,11 +230,11 @@ function entry_row(m: Mode, z: tz.Zone, now: i64, e: utmp.Entry): string {
   }
   out = out + " " + state + pad_right(e.line, 8);
   if (m.idle) {
-    out = out + " " + pad_right(idle_string(now, info.atime, info.present), 6);
+    out = out + " " + pad_right(idle_string(now, info.atime), 6);
   }
-  out = out + " " + pad_right(time_string(z, e.sec), 12);
+  out = out + " " + m.times.stamp(z, e.sec);
   if (m.where && e.host.len() > 0) {
-    out = out + " " + e.host;
+    out = out + " " + resolv.login_host(e.host, m.lookup);
   }
   return out + "\n";
 }
@@ -255,7 +253,8 @@ function wanted(names: string[], user: string): boolean {
   return false;
 }
 
-function short_format(m: Mode, names: string[]): string {
+function short_format(options: Mode, names: string[]): string {
+  let m = Mode { ...options, times: login_time.selected() };
   let out = "";
   if (m.heading) {
     out += heading(m);
@@ -274,7 +273,7 @@ function short_format(m: Mode, names: string[]): string {
 }
 
 function dot_file(o: io_buffered.BufWriter, label: string, dir: string, name: string): io_buffered.BufWriter {
-  match (open_reader(dir + "/" + name)) {
+  match (open_reader(gnu.join_path(dir, name))) {
     Ok(r) => {
       let out = gnu.put(o, label);
       while (true) {

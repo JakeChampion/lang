@@ -2,6 +2,7 @@
 // full and short hashes, `HEAD`, and the refs.
 import "../../coreutils/lib/canon";
 import "std/array";
+import "std/errno";
 import "std/option";
 import "std/result";
 import "std/string";
@@ -10,6 +11,8 @@ import "std/i64";
 import "core/cmp";
 import "core/map";
 import "./config";
+import "./dircache";
+import "../../coreutils/lib/pwdb";
 import "../../coreutils/lib/canon";
 import "./objects";
 import "./store";
@@ -20,20 +23,77 @@ import "./store";
 // end, or "". `top` is the top of the worktree, or "" for a bare
 // repository that `GIT_DIR` names. `algo` is the hash of the names of the objects.
 // `packed` holds the refs of the file `packed-refs`.
-pub struct Repo { version: i64, abbrev: Result[i32, string], warn_ambiguous: Result[boolean, string], dir: string, common: string, object_dir: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
+pub struct Repo { shallow: Cell[Option[store.Shallow]], ignore_case: boolean, index: Cell[Option[dircache.Index]], version: i64, abbrev: Result[i32, string], warn_ambiguous: Result[boolean, string], dir: string, common: string, object_dir: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
+
+// Git can use an explicit worktree, the discovered checkout, or no worktree.
+pub function (r: Repo) worktree(): Result[string, string] {
+  let explicit = env("GIT_WORK_TREE");
+  let configured = if (r.version == -1i64) { None } else { r.config.get("core.worktree") };
+  if (explicit.is_none() && r.version != -1i64 && r.config.flag("core.bare", false)) {
+    return Ok("");
+  }
+  if (explicit.is_some() || configured.is_some()) {
+    let name = explicit.unwrap_or(configured.unwrap_or(""));
+    if (name == "") {
+      return Err("The empty string is not a valid path");
+    }
+    let path = if (explicit.is_some() || name.starts_with("/")) { name } else { r.dir + "/" + name };
+    return match (canon.canonicalize(path, canon.missing(), false)) {
+      Ok(top) => Ok(top),
+      Err(_) => Err("unable to resolve work tree: " + path),
+    };
+  }
+  if (env("GIT_DIR").is_some()) {
+    if let Some(value) = env("GIT_IMPLICIT_WORK_TREE") {
+      let flag = config.Entry { name: "", value: value, line: 0, bare: false }.maybe_bool();
+      if (flag < 0) {
+        return Err("bad boolean environment value '" + value + "' for 'GIT_IMPLICIT_WORK_TREE'");
+      }
+      if (flag == 0) {
+        return Ok("");
+      }
+    }
+  }
+  return Ok(r.top);
+}
+
+pub function inside_path(cwd: string, path: string): boolean {
+  return path != "" && (cwd == path || path == "/" || cwd.starts_with(path + "/"));
+}
+
+// Relative index overrides follow the working directory selected by Git setup.
+pub function (r: Repo) index_path(): string {
+  let Some(path) = env("GIT_INDEX_FILE") else {
+    return r.dir + "/index";
+  };
+  if (path == "" || path.starts_with("/")) {
+    return path;
+  }
+  let top = r.worktree().unwrap_or("");
+  let cwd = canon.current_dir().unwrap_or("");
+  return if (inside_path(cwd, top)) { top + "/" + path } else { path };
+}
 
 pub function (r: Repo) objects(): string {
   return r.object_dir;
 }
 
-// The object store of the repository.
-pub function (r: Repo) store(): store.Store {
-  let path = match (env("GIT_SHALLOW_FILE")) {
+function (r: Repo) shallow_path(): string {
+  return match (env("GIT_SHALLOW_FILE")) {
     Some(file) => if (file != "" && r.top != "") { joined(r.top, file) } else { file },
     None => r.common + "/shallow",
   };
-  let s = store.open(r.objects(), r.width, r.config.flag("core.multipackindex", true), path);
-  return store.Store { ...s, abbrev: r.abbrev.unwrap_or(0) };
+}
+
+pub function (r: Repo) shallow_info(): store.Shallow {
+  return store.cached_shallow(r.shallow, r.shallow_path(), r.width);
+}
+
+// The object store of the repository.
+pub function (r: Repo) store(): store.Store {
+  let multi = r.config.flag("core.multipackindex", true);
+  let s = store.with_alternates(store.open(r.objects(), r.width, multi, r.shallow_path()), multi, r.ignore_case);
+  return store.Store { ...s, shown_objects: r.raw_git_path("objects").unwrap_or(r.objects()), shallow: r.shallow, abbrev: r.abbrev.unwrap_or(0) };
 }
 
 function is_dir(path: string): boolean {
@@ -130,6 +190,72 @@ function cleaned(path: string): string {
   return kept.join("/");
 }
 
+// Refs and logs private to one worktree override the shared directory
+// containing them. Lockfiles live beside the corresponding unlocked path.
+function common_git_path(path: string): boolean {
+  let key = path.strip_suffix(".lock").unwrap_or(path);
+  while (key.contains("//")) {
+    key = key.replace("//", "/");
+  }
+  for name in ["info/sparse-checkout", "logs/HEAD", "logs/refs/bisect", "logs/refs/rewritten", "logs/refs/worktree", "refs/bisect", "refs/rewritten", "refs/worktree"] {
+    if (key == name || key.starts_with(name + "/")) {
+      return false;
+    }
+  }
+  let slash = key.index_of("/").unwrap_or(key.len());
+  let first = objects.part(key, 0, slash);
+  return ["branches", "common", "hooks", "info", "logs", "lost-found", "objects", "refs", "remotes", "worktrees", "rr-cache", "svn"].contains(first)
+    || ["config", "gc.pid", "packed-refs", "shallow"].contains(key);
+}
+
+function append_git_path(dir: string, name: string): string {
+  return dir + (if (dir.ends_with("/") || dir == "") { "" } else { "/" }) + name;
+}
+
+function hook_path(value: string): Result[string, string] {
+  if (value.starts_with("%(prefix)/")) {
+    return Ok("/usr/local/" + objects.part(value, 10, value.len()));
+  }
+  if (!value.starts_with("~")) {
+    return Ok(value);
+  }
+  let slash = value.index_of("/").unwrap_or(value.len());
+  let home = if (slash == 1) { env("HOME") } else {
+    match (pwdb.user_by_name(objects.part(value, 1, slash))) { Some(user) => Some(user.dir), None => None }
+  };
+  let Some(dir) = home else {
+    return Err("failed to expand user dir in: '" + value + "'");
+  };
+  return Ok(dir + objects.part(value, slash, value.len()));
+}
+
+pub function (r: Repo) git_path(name: string): Result[string, string] {
+  let out = r.raw_git_path(name)?;
+  return Ok(if (out.starts_with("./")) { objects.part(out, 2, out.len()).trim_start_matches("/") } else { out });
+}
+
+function (r: Repo) raw_git_path(name: string): Result[string, string] {
+  let dir = if (env("GIT_DIR").is_none() && r.dir == r.top + "/.git") { ".git" } else { r.shown };
+  let common = env("GIT_COMMON_DIR").unwrap_or(if (r.dir == r.common) { dir } else { canon.canonicalize(r.common, canon.missing(), false).unwrap_or(r.common) });
+  let out = append_git_path(dir, name);
+  if (name == "index") {
+    out = env("GIT_INDEX_FILE").unwrap_or(dir + "/index");
+  } else if (name.starts_with("info/") && objects.part(name, 4, name.len()).trim_start_matches("/") == "grafts") {
+    out = env("GIT_GRAFT_FILE").unwrap_or(common + "/info/grafts");
+  } else if (name == "objects" || name.starts_with("objects/")) {
+    out = env("GIT_OBJECT_DIRECTORY").unwrap_or(common + "/objects") + objects.part(name, 7, name.len());
+  } else {
+    let configured = r.config.get("core.hookspath");
+    let hooks = match (configured) { Some(value) => hook_path(value)?, None => "" };
+    if (configured.is_some() && (name == "hooks" || name.starts_with("hooks/"))) {
+      out = hooks + objects.part(name, 5, name.len());
+    } else if (dir != common && common_git_path(name)) {
+      out = append_git_path(common, name);
+    }
+  }
+  return Ok(out);
+}
+
 // The name of the file `config` in a message of git. git reads the file
 // from the top of the worktree, or from the current directory for a
 // repository that `GIT_DIR` names. The directory of a linked worktree
@@ -144,14 +270,48 @@ function config_name(dir: string, common: string, top: string): string {
   return (if (dir.starts_with("./")) { objects.part(dir, 2, dir.len()) } else { dir }) + "/config";
 }
 
+// A relative core.worktree is entered from the git directory during setup.
+// An absolute path or an explicit GIT_WORK_TREE does not require that chdir.
+function check_worktree(dir: string, cfg: config.Config, version: i64): Result[void, string] {
+  let explicit = env("GIT_WORK_TREE");
+  let configured = if (version == -1i64) { None } else { cfg.get("core.worktree") };
+  if (explicit.is_none() && configured.is_none() || cfg.format_warning(version) != "") {
+    return Ok(());
+  }
+  if let Some(value) = explicit {
+    if (value == "") {
+      return Err("fatal: The empty string is not a valid path");
+    }
+    return Ok(());
+  }
+  if let Some(path) = configured {
+    if (cfg.flag("core.bare", false)) {
+      eprint("warning: core.bare and core.worktree do not make sense");
+    } else if (path == "") {
+      return Err("fatal: cannot chdir to '': No such file or directory");
+    } else if (!path.starts_with("/")) {
+      if let Err(e) = access(dir + "/" + path + "/.", 1) {
+        return Err("fatal: cannot chdir to '" + path + "': " + errno.text(errno.of(e)));
+      }
+    }
+  }
+  return Ok(());
+}
+
 // The repository of the git directory `dir`, with its configuration. The
 // `config` file gives the hash of the names.
-function repo_at(dir: string, prefix: string, shown: string, top: string): Result[Repo, string] {
+function repo_at(dir: string, prefix: string, shown: string, top: string, primary: boolean): Result[Repo, string] {
   let common = common_of(dir);
   let cfg = config.read(common + "/config", config_name(dir, common, top));
   let version = cfg.repository_version()?;
-  let width = objects.width_of(cfg.get("extensions.objectformat").unwrap_or(""));
-  return Ok(Repo { object_dir: common + "/objects", version: version, abbrev: cfg.abbrev(width), warn_ambiguous: cfg.warn_ambiguous_refs(), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
+  if (primary) {
+    check_worktree(dir, cfg, version)?;
+  }
+  let width = objects.width_of(cfg.format_extension(version, "objectformat").unwrap_or(""));
+  let unread: Option[dircache.Index] = None;
+  let ignore_case = cfg.ignore_case()?;
+  let shallow: Option[store.Shallow] = None;
+  return Ok(Repo { shallow: cell_new(shallow), ignore_case: ignore_case, index: cell_new(unread), object_dir: common + "/objects", version: version, abbrev: cfg.abbrev(width), warn_ambiguous: cfg.checked_flag("core.warnambiguousrefs", true), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
 }
 
 // The primary repository honors the object directory override. Git resolves
@@ -256,14 +416,67 @@ pub function resolve_gitdir(name: string, cwd: string): Result[string, string] {
 // Open the repository at this exact worktree. A submodule can have a
 // .git directory or a .git file that points into the parent's module store.
 pub function checkout_at(top: string): Option[Repo] {
-  let dir = git_dir_of(top).unwrap_or("");
+  return checkout(top).unwrap_or(None);
+}
+
+function checkout(top: string): Result[Option[Repo], string] {
+  let dir = git_dir_of(top)?;
   if (dir == "" || !is_file(dir + "/HEAD")) {
-    return None;
+    return Ok(None);
   }
-  return match (repo_at(dir, "", dir, top)) {
-    Ok(r) => Some(r),
-    Err(_) => None,
+  return Ok(Some(repo_at(dir, "", dir, top, false)?));
+}
+
+// Git resolves symlinks in ceiling directories up to the first empty entry.
+// Later entries are supplied as absolute physical paths.
+function discovery_ceilings(): string[] {
+  let out: string[] = [];
+  let Some(value) = env("GIT_CEILING_DIRECTORIES") else {
+    return out;
   };
+  let resolve = true;
+  for path in value.split(":") {
+    if (path == "") {
+      resolve = false;
+    } else if (path.starts_with("/")) {
+      let dir = if (resolve) { canon.canonicalize(path, canon.existing(), false).unwrap_or("") } else if (path.trim_end_matches("/") == "") { "/" } else { path.trim_end_matches("/") };
+      if (dir != "") {
+        out = out.append(dir);
+      }
+    }
+  }
+  return out;
+}
+
+// Look for a gitlink in the enclosing checkout's own index. Environment
+// overrides for the inner repository do not select the outer index.
+pub function superproject(path: string): string {
+  if (path == "" || path == "/") {
+    return "";
+  }
+  let top = parent(path);
+  let ceilings = discovery_ceilings();
+  loop {
+    let Ok(found) = checkout(top) else {
+      return "";
+    };
+    if let Some(repo) = found {
+      let name = objects.part(path, if (top == "/") { 1 } else { top.len() + 1 }, path.len()).bytes();
+      let index = dircache.read(repo.dir + "/index", repo.dir, repo.width);
+      let at = dircache.first_of(index, name);
+      if (dircache.has_path(index, at, name) && index.entries[at].mode == 57344) {
+        return top;
+      }
+      return "";
+    }
+    if (top == "/" || gitdir_signature(top, "")) {
+      return "";
+    }
+    top = parent(top);
+    if (ceilings.contains(top)) {
+      return "";
+    }
+  }
 }
 
 // Open a module store that has no associated checkout.
@@ -271,7 +484,7 @@ pub function stored_module(dir: string): Option[Repo] {
   if (dir == "" || !is_file(dir + "/HEAD") || !is_dir(common_of(dir) + "/objects")) {
     return None;
   }
-  return match (repo_at(dir, "", dir, "")) {
+  return match (repo_at(dir, "", dir, "", false)) {
     Ok(r) => Some(r),
     Err(_) => None,
   };
@@ -294,8 +507,8 @@ pub function find(required: boolean): Result[Repo, string] {
         return Err(if (required) { "fatal: not a git repository: '" + name + "'" } else { "" });
       },
     };
-    let r = with_object_dir(repo_at(dir, "", dir, "")?, "");
-    if (r.config.flag("core.bare", false)) {
+    let r = with_object_dir(repo_at(dir, "", dir, "", true)?, "");
+    if (r.version != -1i64 && r.config.flag("core.bare", false)) {
       return Ok(r);
     }
     return match (here) {
@@ -310,6 +523,7 @@ pub function find(required: boolean): Result[Repo, string] {
     },
   };
   let top = cwd;
+  let ceilings = discovery_ceilings();
   while (true) {
     let dir = match (git_dir_of(top)) {
       Ok(path) => path,
@@ -318,13 +532,13 @@ pub function find(required: boolean): Result[Repo, string] {
     if (dir.len() > 0) {
       let prefix = if (top == cwd) { "" } else { objects.part(cwd, top.len() + 1, cwd.len()) + "/" };
       let shown = if (top == cwd && dir == top + "/.git") { ".git" } else { dir };
-      return Ok(with_object_dir(repo_at(dir, prefix, shown, top)?, top));
+      return Ok(with_object_dir(repo_at(dir, prefix, shown, top, true)?, top));
     }
     if (gitdir_signature(top, "")) {
       let shown = if (top == cwd) { "." } else { top };
-      return Ok(with_object_dir(repo_at(top, "", shown, "")?, ""));
+      return Ok(with_object_dir(repo_at(top, "", shown, "", true)?, ""));
     }
-    if (top == "/") {
+    if (top == "/" || ceilings.contains(parent(top))) {
       return Err(if (required) { NOT_A_REPOSITORY } else { "" });
     }
     top = parent(top);

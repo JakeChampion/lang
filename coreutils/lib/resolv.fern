@@ -221,6 +221,25 @@ pub function resolve(name: string): Option[i32] {
   return lookup(name, system_sources());
 }
 
+// A login record can append an X display to the hostname.
+pub function login_host(host: string, lookup: boolean): string {
+  if (!lookup) {
+    return host;
+  }
+  let name = host;
+  let display = "";
+  if let Some(colon) = host.index_of(":") {
+    name = slice_unchecked(host, 0, colon) + "";
+    display = slice_unchecked(host, colon, host.len()) + "";
+  }
+  if (name.len() > 0) {
+    if let Some(canon) = canon_host(name) {
+      return canon + display;
+    }
+  }
+  return host;
+}
+
 pub function canon_host(name: string): Option[string] {
   match (net.ip_parse(name)) {
     Ok(_) => {

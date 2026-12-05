@@ -48,16 +48,35 @@ func handleOpRegisterCallSource(dir string) string {
         Ok(_) => { return 15; },
         Err(_) => {}
     }
+    let Ok(dir) = open_dir(%[3]q) else { return 16; };
+    let Ok(child) = dir.open_dir(".") else { return 17; };
+    match (child.access("file", 0)) { Ok(_) => {}, Err(_) => { return 18; } }
+    match (child.chmod("file", 384, true)) { Ok(_) => {}, Err(_) => { return 19; } }
+    match (child.chown("file", -1, -1, false)) { Ok(_) => {}, Err(_) => { return 20; } }
+    match (child.stat("file")) { Ok(st) => { if ((st.mode & 4095u32) != 384u32) { return 21; } }, Err(_) => { return 22; } }
+    let Ok(names) = child.entries() else { return 23; };
+    let Ok(raw) = child.entries_bytes() else { return 24; };
+    let Ok(inodes) = child.entries_ino() else { return 25; };
+    let Ok(raw_inodes) = child.entries_ino_bytes() else { return 26; };
+    if (names.len() < 2 || names.len() != raw.len() || names.len() != inodes.len() || names.len() != raw_inodes.len()) { return 27; }
+    let Ok(w) = child.open_writer("written") else { return 28; };
+    match (w.write("ok")) { Ok(_) => {}, Err(_) => { return 29; } }
+    w.close();
+    let Ok(r) = child.open_reader("written") else { return 30; };
+    match (r.read_chunk(2)) { Ok(text) => { if (text != "ok") { return 31; } }, Err(_) => { return 32; } }
+    r.close();
+    match (child.remove_dir("written")) { Ok(_) => { return 33; }, Err(_) => {} }
+    match (child.remove_file("written")) { Ok(_) => {}, Err(_) => { return 34; } }
     return 0;
 }
-`, filepath.Join(dir, "file"), filepath.Join(dir, "copy"))
+`, filepath.Join(dir, "file"), filepath.Join(dir, "copy"), dir)
 }
 
 // The handle ops pass their operands in registers. A call of the stack
 // entry shows that the emitter captured a stack arm.
 func checkHandleOpRegisterCalls(t *testing.T, asm []byte, call string) {
 	t.Helper()
-	helpers := []string{"reader_from_fd", "reader_seek", "reader_splice", "reader_copy_range", "writer_truncate", "writer_nonblocking"}
+	helpers := []string{"reader_from_fd", "reader_seek", "reader_splice", "reader_copy_range", "writer_truncate", "writer_nonblocking", "open_dir", "dir_open", "dir_access", "dir_chmod", "dir_chown", "dir_entries", "dir_entries_bytes", "dir_entries_ino", "dir_entries_ino_bytes", "dir_stat", "dir_unlink", "dir_open_file"}
 	for _, helper := range helpers {
 		sym := call + " __fn___fern_" + helper
 		if !bytes.Contains(asm, []byte(sym+".r\n")) {

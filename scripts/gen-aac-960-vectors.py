@@ -31,31 +31,27 @@ def run(args):
     subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-y', *args], check=True)
 
 
-def packets(stream):
-    out = []
+def access_units(stream):
+    """Yield payload bounds for the unprotected, single-block ADTS fixtures."""
     at = 0
     while at < len(stream):
-        assert stream[at] == 255 and stream[at + 1] & 1 == 1 and stream[at + 6] & 3 == 0
+        if (len(stream) - at < 7 or stream[at] != 0xff or
+                stream[at + 1] & 0xf7 != 0xf1 or stream[at + 6] & 3):
+            raise ValueError(f'unexpected ADTS header at byte {at}')
         size = (stream[at + 3] & 3) << 11 | stream[at + 4] << 3 | stream[at + 5] >> 5
-        out.append(stream[at + 7:at + size])
+        if not 7 < size <= len(stream) - at:
+            raise ValueError(f'invalid ADTS frame size {size} at byte {at}')
+        yield at + 7, at + size
         at += size
-    return out
 
 
 def shaped(stream, shapes):
-    """Set the window_shape bit of the single-channel element of each frame.
-
-    The bit is bit 18 of the element, after its identifier, tag, global gain,
-    reserved bit and window sequence. It changes no other field of the syntax.
-    """
+    """Set window_shape, bit 18 of each single-channel element."""
     out = bytearray(stream)
-    at = 0
-    for shape in shapes:
-        assert out[at + 7] >> 5 == 0
-        size = (out[at + 3] & 3) << 11 | out[at + 4] << 3 | out[at + 5] >> 5
-        out[at + 9] = out[at + 9] & ~0x20 | shape << 5
-        at += size
-    assert at == len(out)
+    for (start, end), shape in zip(access_units(stream), shapes, strict=True):
+        if end - start < 3 or out[start] >> 5 != 0 or shape not in (0, 1):
+            raise ValueError(f'invalid single-channel window shape at byte {start}')
+        out[start + 2] = out[start + 2] & ~0x20 | shape << 5
     return bytes(out)
 
 
@@ -93,17 +89,23 @@ def main():
                  '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-f', 'adts', str(temp / 'packet.aac')])
             if shapes:
                 (temp / 'packet.aac').write_bytes(shaped((temp / 'packet.aac').read_bytes(), shapes))
-            units = packets((temp / 'packet.aac').read_bytes())
+            stream = (temp / 'packet.aac').read_bytes()
+            units = [stream[start:end] for start, end in access_units(stream)]
+            if not units:
+                raise ValueError(f'{name}: no AAC access units')
             run(['-i', str(temp / 'packet.aac'), '-c', 'copy', '-fflags', '+bitexact', '-f', 'mp4', str(temp / 'packet.m4a')])
             movie = bytearray((temp / 'packet.m4a').read_bytes())
             descriptor = b'\x05\x80\x80\x80\x02' + config(rate, channels, False)
-            assert movie.count(descriptor) == 1, name
+            if movie.count(descriptor) != 1:
+                raise ValueError(f'{name}: expected exactly one matching AudioSpecificConfig')
             at = movie.index(descriptor) + 5
             movie[at:at + 2] = config(rate, channels, True)
             (temp / 'packet.m4a').write_bytes(movie)
             run(['-ignore_editlist', '1', '-i', str(temp / 'packet.m4a'), '-c:a', 'pcm_f32le', '-f', 'f32le', str(temp / 'output.f32')])
             pcm = (temp / 'output.f32').read_bytes()
-            assert len(pcm) == 4 * 960 * channels * len(units), (name, len(pcm), len(units))
+            expected = 4 * 960 * channels * len(units)
+            if len(pcm) != expected:
+                raise ValueError(f'{name}: expected {expected} PCM bytes, got {len(pcm)}')
             joined = b''.join(len(unit).to_bytes(2, 'big') + unit for unit in units)
             encoded = base64.b64encode(zlib.compress(joined, 9)).decode()
             reference = base64.b64encode(zlib.compress(pcm, 9)).decode()

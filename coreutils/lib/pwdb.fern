@@ -44,6 +44,19 @@ pub function parse_id(s: string): Option[i64] {
   return Some(v);
 }
 
+// The content end and next record offset, stripping CR and LF as string.lines() does.
+function record_bounds(text: string, start: i32): (i32, i32) {
+  let lf = __memchr(text, 10, start);
+  let end = if (lf < 0) { text.len() } else { lf };
+  let stop = if (end > start && text[end - 1] == 13u8) { end - 1 } else { end };
+  return (stop, if (lf < 0) { end } else { lf + 1 });
+}
+
+function named_record(line: string, name: string): boolean {
+  let colon = __memchr(line, 58, 0);
+  return colon == name.len() && slice_unchecked(line, 0, colon) == name;
+}
+
 function passwd_entry(line: string): Option[User] {
   if (line.len() == 0) {
     return None;
@@ -77,21 +90,29 @@ function field(f: string[], i: i32): string {
 }
 
 pub function (u: User) full_name(): string {
-  let out = "";
-  let i = 0;
-  while (i < u.gecos.len()) {
-    let c = u.gecos[i] as i32;
-    if (c == 44) {
-      return out;
-    }
-    if (c == 38) {
-      out += capitalised(u.name);
-    } else {
-      out += slice_unchecked(u.gecos, i, i + 1);
-    }
-    i += 1;
+  if (u.gecos.len() == 0 || u.gecos[0] == 44u8) {
+    return "";
   }
-  return out;
+  let comma = __memchr(u.gecos, 44, 0);
+  let end = if (comma < 0) { u.gecos.len() } else { comma };
+  let field = slice_unchecked(u.gecos, 0, end);
+  let amp = __memchr(field, 38, 0);
+  if (amp < 0) {
+    return if (comma < 0) { u.gecos } else { field.to_owned() };
+  }
+  let name = capitalised(u.name);
+  let out = buf_new(end);
+  let start = 0;
+  while (amp >= 0) {
+    buf_push_range(out, u.gecos, start, amp);
+    buf_push(out, name);
+    start = amp + 1;
+    amp = __memchr(field, 38, start);
+  }
+  buf_push_range(out, u.gecos, start, end);
+  let result = unsafe { string_from_bytes_unchecked(buf_take_bytes(out)) };
+  buf_free(out);
+  return result;
 }
 
 function capitalised(name: string): string {
@@ -135,18 +156,16 @@ pub function user_by_name_in(text: string, name: string): Option[User] {
     },
     None => {}
   }
-  let lines = text.lines();
   let i = 0;
-  while (i < lines.len()) {
-    match (passwd_entry(lines[i])) {
-      Some(u) => {
-        if (u.name == name) {
-          return Some(u);
-        }
-      },
-      None => {}
+  while (i < text.len()) {
+    let (stop, next) = record_bounds(text, i);
+    let line = slice_unchecked(text, i, stop);
+    i = next;
+    if (named_record(line, name)) {
+      if let Some(u) = passwd_entry(line) {
+        return Some(u);
+      }
     }
-    i += 1;
   }
   return None;
 }
@@ -162,18 +181,16 @@ pub function group_by_name_in(text: string, name: string): Option[Group] {
     },
     None => {}
   }
-  let lines = text.lines();
   let i = 0;
-  while (i < lines.len()) {
-    match (group_entry(lines[i])) {
-      Some(pair) => {
-        if (pair.0.name == name) {
-          return Some(pair.0);
-        }
-      },
-      None => {}
+  while (i < text.len()) {
+    let (stop, next) = record_bounds(text, i);
+    let line = slice_unchecked(text, i, stop);
+    i = next;
+    if (named_record(line, name)) {
+      if let Some(pair) = group_entry(line) {
+        return Some(pair.0);
+      }
     }
-    i += 1;
   }
   return None;
 }
@@ -189,10 +206,12 @@ pub function user_by_uid_in(text: string, uid: i64): Option[User] {
     },
     None => {}
   }
-  let lines = text.lines();
   let i = 0;
-  while (i < lines.len()) {
-    match (passwd_entry(lines[i])) {
+  while (i < text.len()) {
+    let (stop, next) = record_bounds(text, i);
+    let line = slice_unchecked(text, i, stop);
+    i = next;
+    match (passwd_entry(line)) {
       Some(u) => {
         if (u.uid == uid) {
           return Some(u);
@@ -200,7 +219,6 @@ pub function user_by_uid_in(text: string, uid: i64): Option[User] {
       },
       None => {}
     }
-    i += 1;
   }
   return None;
 }
@@ -252,20 +270,24 @@ pub function group_names_in(text: string, gids: i64[]): Option[string][] {
   if (gids.len() == 0) {
     return out;
   }
+  let remaining = gids.len();
   k = 0;
   while (k < gids.len()) {
     match (account_group_id(gids[k])) {
       Some(g) => {
         out = out.with(k, Some(g.name));
+        remaining -= 1;
       },
       None => {}
     }
     k += 1;
   }
-  let lines = text.lines();
   let i = 0;
-  while (i < lines.len()) {
-    match (group_entry(lines[i])) {
+  while (remaining > 0 && i < text.len()) {
+    let (stop, next) = record_bounds(text, i);
+    let line = slice_unchecked(text, i, stop);
+    i = next;
+    match (group_entry(line)) {
       Some(e) => {
         let j = 0;
         while (j < gids.len()) {
@@ -274,6 +296,7 @@ pub function group_names_in(text: string, gids: i64[]): Option[string][] {
               Some(_) => {},
               None => {
                 out = out.with(j, Some(e.0.name));
+                remaining -= 1;
               }
             }
           }
@@ -282,7 +305,6 @@ pub function group_names_in(text: string, gids: i64[]): Option[string][] {
       },
       None => {}
     }
-    i += 1;
   }
   return out;
 }
@@ -292,26 +314,16 @@ function has_member(members: string, name: string): boolean {
     return false;
   }
   let start = 0;
-  let i = 0;
-  while (i <= members.len()) {
-    if (i == members.len() || members[i] as i32 == 44) {
-      if (i - start == name.len()) {
-        let same = true;
-        let k = 0;
-        while (k < name.len()) {
-          if (members[start + k] != name[k]) {
-            same = false;
-            k = name.len();
-          }
-          k += 1;
-        }
-        if (same) {
-          return true;
-        }
-      }
-      start = i + 1;
+  while (true) {
+    let comma = __memchr(members, 44, start);
+    let end = if (comma < 0) { members.len() } else { comma };
+    if (end - start == name.len() && slice_unchecked(members, start, end) == name) {
+      return true;
     }
-    i += 1;
+    if (comma < 0) {
+      break;
+    }
+    start = comma + 1;
   }
   return false;
 }

@@ -1,8 +1,10 @@
 import "std/string";
+import "std/simd";
 import "std/array";
 import "std/u64";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/ascii_fold";
 import "./lib/bre";
 import "./lib/locale";
 
@@ -245,7 +247,14 @@ function character_bytes(s: u8[], at: i32, size: i32, limit: u64, wide: boolean)
     return cap(limit, size);
   }
   let n = 0;
-  let used = 0;
+  // Each ASCII byte is one character. The limit is smaller than the record here.
+  while (limit as i32 - n >= 16) {
+    if (simd.bitmask_u8x16(simd.load_u8x16(s, at + n)) != 0) {
+      break;
+    }
+    n += 16;
+  }
+  let used = n;
   while (used < size && n < limit as i32) {
     used += if (s[at + used] < 128u8) { 1 } else { bre.utf8_decode(s, at + used).1 };
     n += 1;
@@ -321,6 +330,23 @@ function to_lower(c: i32): i32 {
 
 function eq_fold(a: u8[], ao: i32, b: u8[], bo: i32, n: i32): boolean {
   let i = 0;
+  if (n >= 16) {
+    if (a[ao] == b[bo]) {
+      i = __mismatch_bytes(a, ao, b, bo, n);
+      if (i == n) {
+        return true;
+      }
+    }
+    if (to_lower(a[ao + i] as i32) != to_lower(b[bo + i] as i32)) {
+      return false;
+    }
+    while (n - i >= 16) {
+      if (ascii_fold.unequal_lanes(a, ao + i, b, bo + i) != 0) {
+        return false;
+      }
+      i += 16;
+    }
+  }
   while (i < n) {
     if (to_lower(a[ao + i] as i32) != to_lower(b[bo + i] as i32)) {
       return false;
@@ -532,9 +558,8 @@ function run(own r: Reader, cfg: Cfg, w: Writer, name: string): i32 {
 
 function push_count(h: usize, v: u64): void {
   let nd = gnu.decimal_len(v);
-  while (nd < 7) {
-    buf_push_byte(h, 32);
-    nd += 1;
+  if (nd < 7) {
+    buf_push_range(h, "      ", 0, 7 - nd);
   }
   buf_push_decimal(h, v);
   buf_push_byte(h, 32);

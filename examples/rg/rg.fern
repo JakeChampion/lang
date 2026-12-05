@@ -13,6 +13,8 @@
 import "core/cmp";
 import "std/encoding" as whatwg;
 import "std/io";
+import "std/filetime";
+import "std/time";
 import "std/pcre";
 import "std/process";
 import "std/regex";
@@ -23,6 +25,7 @@ import "./decompress";
 import "./encoding";
 import "./flags";
 import "./paths" as fs_paths;
+import "./parallelism";
 import "./help";
 import "./hyperlink";
 import "./logs";
@@ -32,6 +35,8 @@ import "./matcher";
 import "./search";
 import "./walk";
 import "std/clock";
+import "std/errno";
+import "std/signal";
 
 const FLUSH_BYTES: i32 = 65536;
 
@@ -71,21 +76,12 @@ struct Ctx {
 // counts of the files that it writes.
 struct Totals { all: jsonl.Counts, json: jsonl.Counts, nanos: i64 }
 
+struct FileOutput { path: string, text: string }
+
 // The result of a search of some files: the output, the error messages,
 // whether a file matched, whether an error happened, whether a file was
 // searched, and the totals.
-struct Part { out: string, errors: string[], matched: boolean, failed: boolean, searched: boolean, totals: Totals }
-
-// Writes the buffer when it is full, or when `all` is true.
-function flush(h: usize, all: boolean): boolean {
-  if (!all && buf_len(h) < FLUSH_BYTES) {
-    return true;
-  }
-  if let Err(_) = stdout().write_bytes(buf_take_bytes(h)) {
-    return false;
-  }
-  return true;
-}
+struct Part { files: FileOutput[], printed: boolean, errors: string[], matched: boolean, failed: boolean, searched: boolean, totals: Totals }
 
 const MULTILINE_HINT: string = "Consider enabling multiline mode with the --multiline flag (or -U for short).\nWhen multiline mode is enabled, new line characters can be matched.";
 
@@ -98,7 +94,8 @@ function banned(o: flags.Options): u8[] {
   if (o.eol == "\x00") {
     return [0u8];
   }
-  return if (o.eol == "\r\n") { [10u8, 13u8] } else { [10u8] };
+  // ripgrep checks CR before LF when a pattern contains both literals.
+  return if (o.eol == "\r\n") { [13u8, 10u8] } else { [10u8] };
 }
 
 function byte_name(b: u8): string {
@@ -142,7 +139,7 @@ function compiled(ctx: Ctx, o: flags.Options, banned: u8[]): Option[(Ctx, matche
   }
   let why = default_error(ctx, o, banned);
   if (why == "") {
-    let Ok(re) = regex.compile(ctx.pattern) else {
+    let Ok(re) = matcher.compile_regex(ctx.pattern, ctx.p.eol, ctx.p.multiline) else {
       return None;
     };
     regex_logs(o);
@@ -168,8 +165,8 @@ function compiled(ctx: Ctx, o: flags.Options, banned: u8[]): Option[(Ctx, matche
 
 // The host name of the links, and the logs of a --hostname-bin that fails,
 // as ripgrep writes them.
-function host_log(o: flags.Options): string {
-  let platform = hyperlink.with_host(hyperlink.none(), "").host;
+function resolve_host(o: flags.Options): string {
+  let platform = hostname();
   let bin = o.hostname_bin;
   if (bin == "") {
     return platform;
@@ -177,17 +174,20 @@ function host_log(o: flags.Options): string {
   let module = "rg::flags::hiargs";
   let file = "crates/core/flags/hiargs.rs";
   let named = logs.quoted(bin);
-  let r = subprocess(bin, [], "");
-  if (r.exit_code == 127 && r.stdout == "" && r.stderr == "") {
-    logs.debug(o.log, module, file, 1324, f"failed to spawn command '{named}' to get hostname (falling back to platform hostname): No such file or directory (os error 2)");
-    return platform;
-  }
-  if (r.exit_code != 0) {
-    let why = if (r.stderr.trim() == "") { "<stderr is empty>" } else { r.stderr.trim() };
+  let result = match (process.run(bin, [], "")) {
+    Ok(r) => r,
+    Err(e) => {
+      logs.debug(o.log, module, file, 1324, f"failed to spawn command '{named}' to get hostname (falling back to platform hostname): {ignore.os_error(e)}");
+      return platform;
+    },
+  };
+  let text = raw(result.stdout);
+  if (result.status != 0 || !utf8.is_valid(text)) {
+    let why = if (result.status != 0) { stderr_text(result.stderr) } else { "stream did not contain valid UTF-8" };
     logs.debug(o.log, module, file, 1334, f"failed to read output from command '{named}' to get hostname (falling back to platform hostname): {why}");
     return platform;
   }
-  let out = r.stdout.trim();
+  let out = trim_whitespace(text);
   if (out == "") {
     logs.debug(o.log, module, file, 1343, f"output from command '{named}' is empty after trimming leading and trailing whitespace (falling back to platform hostname)");
     return platform;
@@ -212,7 +212,7 @@ function file_logs(ctx: Ctx, re: matcher.Matcher, path: string, explicit: boolea
   }
   let p = ctx.p;
   let shown = display_name(ctx, path);
-  let src = source(ctx, walk.Item { path: path, explicit: explicit, message: "", error: false, log: false }, 0, false);
+  let src = source(ctx, walk.Item { path: path, explicit: explicit, message: "", error: false, log: false }, 0, false, []);
   let kind = if (src.detect == search.DETECT_NONE) { "None" } else if (src.detect == search.DETECT_CONVERT) { "Convert(0)" } else { "Quit(0)" };
   logs.trace(level, "rg::search", "crates/core/search.rs", 254, shown + ": binary detection: BinaryDetection(" + kind + ")");
   spawn_log(level, hay);
@@ -311,7 +311,7 @@ function default_error(ctx: Ctx, o: flags.Options, banned: u8[]): string {
         return "pattern contains \"\\0\" but it is impossible to match\n\nConsider enabling text mode with the --text flag (or -a for short). Otherwise,\nbinary detection is enabled and matching a NUL byte is impossible.";
       }
       for b in banned {
-        if (re.has_literal_byte(b)) {
+        if (re.has_literal_byte(b) || banned.len() == 2 && b == banned[1] && re.has_byte_pair_class(banned[0], b)) {
           return "the literal \"" + byte_name(b) + "\" is not allowed in a regex\n\n" + MULTILINE_HINT;
         }
       }
@@ -348,7 +348,7 @@ function worker_matcher(ctx: Ctx): Option[matcher.Matcher] {
       Err(_) => None,
     };
   }
-  return match (regex.compile(ctx.pattern)) {
+  return match (matcher.compile_regex(ctx.pattern, ctx.p.eol, ctx.p.multiline)) {
     Ok(re) => Some(matcher.of_regex(re)),
     Err(_) => None,
   };
@@ -404,7 +404,7 @@ function display_name(ctx: Ctx, path: string): string {
 // --null-data turn off the search for binary data, and --binary searches a
 // walked file as one on the command line. A decoded file, and the output
 // of a program, are read in buffers.
-function source(ctx: Ctx, it: walk.Item, cap: i32, buffered: boolean): search.Source {
+function source(ctx: Ctx, it: walk.Item, cap: i32, buffered: boolean, read_ends: i32[]): search.Source {
   let mapped = ctx.mmap && it.path != "-" && !buffered;
   let detect = if (ctx.binary == 2 || ctx.p.term == 0) {
     search.DETECT_NONE
@@ -413,32 +413,82 @@ function source(ctx: Ctx, it: walk.Item, cap: i32, buffered: boolean): search.So
   } else {
     search.DETECT_QUIT
   };
-  return search.Source { mapped: mapped, detect: detect, cap: cap };
+  return search.Source { mapped: mapped, detect: detect, cap: cap, read_ends: read_ends };
+}
+
+// Write the completed blocks. A failed buffered write retains its bytes,
+// while a failed direct write discards the current file's remainder.
+function flush_blocks(h: usize, output: usize, blocks: search.Block[]): Result[void, IoError] {
+  if (blocks.len() == 0) {
+    return Ok(());
+  }
+  let text = raw(buf_take_bytes(h));
+  let start = 0;
+  for block in blocks {
+    let end = block.end;
+    if let Err(e) = stdout_chunk(output, slice_unchecked(text, start, end)) {
+      if (block.buffered && errno.of(e) != errno.EBADF) {
+        buf_push_range(h, text, start, end);
+      }
+      return Err(e);
+    }
+    start = end;
+  }
+  buf_push_range(h, text, start, text.len());
+  return Ok(());
 }
 
 // Searches the files of `items` in order, and writes their output to `h`.
 // A message of the walk goes to the standard error at its place.
-function search_items(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usize): Part {
+function search_items(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usize, output: usize): Part {
   let r = empty_part();
   let written = false;
   let cap = search.BUFFER;
+  let block: Option[Cell[search.BlockWrites]] = if (ctx.line_buffered) { None } else { Some(cell_new(search.BlockWrites { end: 0, blocks: [] })) };
   for it in items {
     if (it.path == "") {
       r = noted(ctx, r, it);
       continue;
     }
     r = Part { ...r, searched: true };
-    let f = search_file(ctx, re, it, cap, h, written);
+    let before = buf_len(h);
+    let f = search_file(ctx, re, it, cap, h, written, block);
     for e in f.errors {
       r = note(ctx, r, e, true);
+    }
+    let size = buf_len(h);
+    let wrote: Result[void, IoError] = Ok(());
+    if let Some(plan) = block {
+      if (size >= search.BLOCK_CAPACITY) {
+        let last = plan.get().end;
+        if (size - last > search.BLOCK_CAPACITY) {
+          search.record_write(plan, if (last > before) { last } else { before }, size);
+        }
+        wrote = flush_blocks(h, output, plan.get().blocks);
+        plan.set(search.BlockWrites { end: 0, blocks: [] });
+      }
+    } else if (size > 0) {
+      let text = raw(buf_take_bytes(h));
+      let end = if (size < 1024) { text.last_index_of("\n").unwrap_or(-1) + 1 } else { size };
+      wrote = stdout().write(slice_unchecked(text, 0, end));
+      if (wrote.is_ok()) {
+        buf_push_range(h, text, end, size);
+      }
+    }
+    if let Err(e) = wrote {
+      let n = errno.of(e);
+      if (n == errno.EPIPE) {
+        break;
+      }
+      if (n != errno.EBADF) {
+        r = note(ctx, r, display_name(ctx, it.path) + ": " + errno.text(n) + " (os error " + n.to_string() + ")", true);
+        continue;
+      }
     }
     if let Some(out) = f.out {
       written = out.written;
       cap = out.cap;
       r = Part { ...r, matched: r.matched || out.matched, totals: tally(ctx, r.totals, out, f.nanos) };
-    }
-    if (!flush(h, ctx.line_buffered)) {
-      return Part { ...r, failed: true };
     }
     if (r.matched && ctx.quiet && !ctx.p.counts) {
       break;
@@ -457,10 +507,10 @@ struct Searched { out: Option[search.Outcome], nanos: i64, errors: string[] }
 // after its output. `piped` says that ripgrep reads the bytes with its
 // generic reader, not from a map of the file. `log` is the debug log of a
 // program of -z that could not start, or "".
-struct Haystack { text: string, prefix: string, late: string, piped: boolean, log: string }
+struct Haystack { text: string, prefix: string, late: string, piped: boolean, log: string, read_ends: i32[] }
 
 // Searches the file of `it`, and writes its output to `h`.
-function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: usize, written: boolean): Searched {
+function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: usize, written: boolean, block: Option[Cell[search.BlockWrites]]): Searched {
   let name = display_name(ctx, it.path);
   let none: string[] = [];
   let hay = match (haystack(ctx, it.path, name)) {
@@ -476,7 +526,7 @@ function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: 
   let t0 = clock.monotonic_nanos();
   let (text, decoded) = encoding.decode(hay.text, ctx.encoding, ctx.decoder);
   file_logs(ctx, re, it.path, it.explicit, hay, decoded);
-  let out = search.search(linked(ctx, it.path), re, text, name, source(ctx, it, cap, decoded || hay.piped), h, written, !decoded && !hay.piped && it.path != "-");
+  let out = search.search_with_blocks(linked(ctx, it.path), re, text, name, source(ctx, it, cap, decoded || hay.piped, if (decoded) { [] } else { hay.read_ends }), h, written, !decoded && !hay.piped, block);
   if (out.binary_at >= 0) {
     binary_log(ctx, name, out.binary_at);
   }
@@ -495,9 +545,41 @@ function counted(mode: flags.Mode): boolean {
   return mode == flags.Count || mode == flags.CountMatches || mode == flags.Without;
 }
 
+// Rust stdin buffers the first read. A pipe may also return short reads later.
+// Keep their boundaries so the search can replay line-buffer fills.
+function read_stdin_haystack(reader: Reader): Result[Haystack, string] {
+  let buf = buf_new(8192);
+  let ends: i32[] = [];
+  let size = 8192;
+  loop {
+    let chunk = match (reader.read_chunk_bytes(size)) {
+      Ok(bytes) => bytes,
+      Err(e) => {
+        buf_free(buf);
+        return Err(ignore.os_error(e));
+      },
+    };
+    if (chunk.len() == 0) {
+      break;
+    }
+    buf_push_bytes_range(buf, chunk, 0, chunk.len());
+    if (ends.len() == 0 || chunk.len() < size) {
+      ends = ends.append(buf_len(buf));
+    }
+    size = search.BUFFER;
+  }
+  let text = raw(buf_take_bytes(buf));
+  buf_free(buf);
+  return Ok(Haystack { text: text, read_ends: ends, prefix: "", late: "", piped: false, log: "" });
+}
+
 // The bytes to search for `path`, or the message of an error.
 function haystack(ctx: Ctx, path: string, name: string): Result[Haystack, string] {
-  if (path != "-" && ctx.pre != "" && preprocessed(ctx, name)) {
+  if (path == "-") {
+    // Every "-" operand reads from the same standard input position.
+    return read_stdin_haystack(stdin());
+  }
+  if (ctx.pre != "" && preprocessed(ctx, name)) {
     return preprocess(ctx, path, name);
   }
   let none: string[] = [];
@@ -507,7 +589,7 @@ function haystack(ctx: Ctx, path: string, name: string): Result[Haystack, string
   }
   if (ctx.mmap && path != "-") {
     return match (unsafe { map_file_unchecked(path) }) {
-      Ok(text) => Ok(Haystack { text: text, prefix: "", late: "", piped: false, log: "" }),
+      Ok(text) => Ok(Haystack { read_ends: [], text: text, prefix: "", late: "", piped: false, log: "" }),
       Err(e) => Err(ignore.os_error(e)),
     };
   }
@@ -517,7 +599,7 @@ function haystack(ctx: Ctx, path: string, name: string): Result[Haystack, string
       return Err(ignore.os_error(e));
     },
   };
-  return Ok(Haystack { text: raw(bytes), prefix: "", late: "", piped: false, log: "" });
+  return Ok(Haystack { read_ends: [], text: raw(bytes), prefix: "", late: "", piped: false, log: "" });
 }
 
 // The output of the program of -z for the file, as ripgrep runs it with the
@@ -527,8 +609,8 @@ function decompressed(cmd: string[], path: string, name: string, term: i32): Res
   let args = cmd.drop(1).append(name);
   match (process.run(cmd[0], args, "")) {
     Ok(out) => {
-      let late = if (out.status == 0) { "" } else { stderr_text(unsafe { string_from_bytes_unchecked(out.stderr) }) };
-      return Ok(Haystack { text: raw(searched_output(out, term)), prefix: "", late: late, piped: true, log: "" });
+      let late = if (out.status == 0) { "" } else { stderr_text(out.stderr) };
+      return Ok(Haystack { read_ends: [], text: raw(searched_output(out, term)), prefix: "", late: late, piped: true, log: "" });
     },
     Err(e) => {
       let bytes = match (read_input(path)) {
@@ -539,7 +621,7 @@ function decompressed(cmd: string[], path: string, name: string, term: i32): Res
       };
       let shown = debug_arg(cmd[0]) + " " + args.map((a: string): string => debug_arg(a)).join(" ");
       let log = f"{name}: error spawning command '{shown}': {ignore.os_error(e)} (falling back to uncompressed reader)";
-      return Ok(Haystack { text: raw(bytes), prefix: "", late: "", piped: true, log: log });
+      return Ok(Haystack { read_ends: [], text: raw(bytes), prefix: "", late: "", piped: true, log: log });
     }
   }
 }
@@ -567,8 +649,8 @@ function preprocess(ctx: Ctx, path: string, name: string): Result[Haystack, stri
       return Err("preprocessor command could not start: '" + cmd + "': " + ignore.os_error(e));
     },
   };
-  let late = if (out.status == 0) { "" } else { stderr_text(unsafe { string_from_bytes_unchecked(out.stderr) }) };
-  return Ok(Haystack { text: raw(searched_output(out, ctx.p.term)), prefix: "preprocessor command failed: '" + cmd + "': ", late: late, piped: true, log: "" });
+  let late = if (out.status == 0) { "" } else { stderr_text(out.stderr) };
+  return Ok(Haystack { read_ends: [], text: raw(searched_output(out, ctx.p.term)), prefix: "preprocessor command failed: '" + cmd + "': ", late: late, piped: true, log: "" });
 }
 
 // The output of a program that ripgrep searches. When the program fails,
@@ -591,8 +673,8 @@ function debug_arg(text: string): string {
 }
 
 // The standard error of a command that failed, as ripgrep writes it.
-function stderr_text(err: string): string {
-  let msg = err.trim();
+function stderr_text(err: u8[]): string {
+  let msg = trim_whitespace(utf8.from_bytes_lossy(err));
   if (msg == "") {
     return "<stderr is empty>";
   }
@@ -602,7 +684,7 @@ function stderr_text(err: string): string {
 
 function empty_part(): Part {
   let none: string[] = [];
-  return Part { out: "", errors: none, matched: false, failed: false, searched: false, totals: no_totals() };
+  return Part { files: [], printed: false, errors: none, matched: false, failed: false, searched: false, totals: no_totals() };
 }
 
 // Writes a message now, and records an error.
@@ -637,22 +719,17 @@ function search_part(ctx: Ctx, items: walk.Item[]): Part {
   };
   let h = buf_new(FLUSH_BYTES);
   let r = search_buffered(ctx, re, items, h);
-  let out = buf_take(h);
   buf_free(h);
-  return Part { ...r, out: out };
+  return r;
 }
 
-// As search_items, but the output stays in the buffer.
+// Keep each file's output intact until the parent writes it.
 function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usize): Part {
   let r = empty_part();
-  // The parallel printer separates complete file buffers outside their byte counts.
-  let sep = search.file_separator(ctx.p, true);
-  let separate = sep != "" && items.len() > 1;
-  let file_buf = if (separate) { buf_new(FLUSH_BYTES) } else { h };
   let cap = search.BUFFER;
   for it in items {
     r = Part { ...r, searched: true };
-    let f = search_file(ctx, re, it, cap, file_buf, false);
+    let f = search_file(ctx, re, it, cap, h, false, None);
     if (f.errors.len() > 0) {
       r = Part { ...r, errors: r.errors.concat(f.errors), failed: true };
     }
@@ -660,18 +737,12 @@ function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: u
       cap = out.cap;
       r = Part { ...r, matched: r.matched || out.matched, totals: tally(ctx, r.totals, out, f.nanos) };
     }
-    if (separate && buf_len(file_buf) > 0) {
-      if (buf_len(h) > 0) {
-        buf_push(h, sep);
-      }
-      buf_push(h, buf_take(file_buf));
+    if (buf_len(h) > 0) {
+      r = Part { ...r, files: r.files.append(FileOutput { path: it.path, text: buf_take(h) }) };
     }
     if (r.matched && ctx.quiet && !ctx.p.counts) {
       break;
     }
-  }
-  if (separate) {
-    buf_free(file_buf);
   }
   return r;
 }
@@ -719,26 +790,62 @@ function search_parallel(ctx: Ctx, items: walk.Item[], threads: i32): Part {
   if (n == 0) {
     return r;
   }
-  for part in parts(ctx, runs_of(files, n), 0) {
-    r = merge(ctx, r, part);
+  let results = parts(ctx, runs_of(files, n), 0);
+  if (target_os() != "wasi") {
+    signal.ignore(signal.SIGPIPE);
   }
+  let h = buf_new(1024);
+  for part in results {
+    r = merge(ctx, r, part, h);
+  }
+  let _ = stdout().write_bytes(buf_take_bytes(h));
+  buf_free(h);
   return r;
 }
 
+// Rust stdout is line buffered below both the serial and worker printers. Its
+// trailing partial line survives between files, even when a flush fails.
+function stdout_chunk(h: usize, text: string): Result[void, IoError] {
+  let at = text.last_index_of("\n").unwrap_or(-1) + 1;
+  if (buf_len(h) > 0 && (at > 0 || buf_len(h) + text.len() > 1024)) {
+    let prior = buf_take_bytes(h);
+    if let Err(e) = stdout().write_bytes(prior) {
+      buf_push(h, raw(prior));
+      return Err(e);
+    }
+  }
+  if (at > 0) {
+    stdout().write(slice_unchecked(text, 0, at))?;
+  }
+  if (text.len() - at >= 1024) {
+    stdout().write(slice_unchecked(text, at, text.len()))?;
+  } else {
+    buf_push_range(h, text, at, text.len());
+  }
+  return Ok(());
+}
+
 // Writes the output and the messages of a worker after those of the
-// earlier workers. `r.out` keeps "x" once any output is written.
-function merge(ctx: Ctx, r0: Part, part: Part): Part {
+// earlier workers. A printer error names the file whose output failed.
+function merge(ctx: Ctx, r0: Part, part: Part, h: usize): Part {
   let r = r0;
   for e in part.errors {
     r = note(ctx, r, e, true);
   }
-  if (part.out != "") {
-    let sep = search.file_separator(ctx.p, true);
-    if (r.out != "" && sep != "") {
-      print_raw(sep);
+  let sep = search.file_separator(ctx.p, true);
+  for file in part.files {
+    let result = if (r.printed && sep != "") { stdout_chunk(h, sep) } else { Ok(()) };
+    if (result.is_ok()) {
+      result = stdout_chunk(h, file.text);
     }
-    print_raw(part.out);
-    r = Part { ...r, out: "x" };
+    if let Err(e) = result {
+      let n = errno.of(e);
+      if (n != errno.EBADF && n != errno.EPIPE) {
+        r = note(ctx, r, display_name(ctx, file.path) + ": " + errno.text(n) + " (os error " + n.to_string() + ")", true);
+      }
+    } else {
+      r = Part { ...r, printed: true };
+    }
   }
   return Part {
     ...r, matched: r.matched || part.matched, failed: r.failed || part.failed, searched: r.searched || part.searched,
@@ -801,7 +908,7 @@ function maps(o: flags.Options, paths: string[]): boolean {
 function config(o: flags.Options): Result[ignore.Config, string] {
   let cwd = fs_paths.current_dir();
   let ov = ignore.overrides(cwd, o.globs, o.iglobs, o.has(flags.GLOB_CASE))?;
-  let ty = if (o.types.len() == 0) {
+  let ty = if (o.types.len() == 0 && o.mode != flags.TypeList) {
     ignore.Types { defs: [], selections: [], selected: false }
   } else {
     ignore.build_types(o.types)?
@@ -855,18 +962,18 @@ function note_now(ctx: Ctx, text: string): void {
 }
 
 // The stat time that --sort and --sortr order by, or None.
-function time_of(path: string, kind: string): Option[(i64, i64)] {
+function time_of(path: string, kind: string): Option[time.Timestamp] {
   let Ok(st) = stat(path) else {
     return None;
   };
   return match (kind) {
-    "modified" => Some((st.mtime, st.mtime_nsec)),
-    "accessed" => Some((st.atime, st.atime_nsec)),
-    _ => Some((st.btime, st.btime_nsec)),
+    "modified" => Some(st.modified()),
+    "accessed" => Some(st.accessed()),
+    _ => st.created(),
   };
 }
 
-struct TimedFile { item: walk.Item, time: Option[(i64, i64)] }
+struct TimedFile { item: walk.Item, time: Option[time.Timestamp] }
 
 // The files in the order of --sortr path, or of a sort by a time. The
 // messages come first. Ascending times put a file with no time last.
@@ -898,10 +1005,10 @@ function sorted(o: flags.Options, items: walk.Item[]): walk.Item[] {
   return msgs;
 }
 
-function time_order(a: Option[(i64, i64)], b: Option[(i64, i64)], reverse: boolean): i32 {
+function time_order(a: Option[time.Timestamp], b: Option[time.Timestamp], reverse: boolean): i32 {
   let c = match (a) {
     Some(x) => match (b) {
-      Some(y) => compare_times(x, y),
+      Some(y) => x.cmp(y),
       None => -1,
     },
     None => if (b == None) { 0 } else { 1 },
@@ -909,32 +1016,87 @@ function time_order(a: Option[(i64, i64)], b: Option[(i64, i64)], reverse: boole
   return if (reverse) { -c } else { c };
 }
 
-function compare_times(x: (i64, i64), y: (i64, i64)): i32 {
-  if (x.0 != y.0) {
-    return if (x.0 < y.0) { -1 } else { 1 };
+// Rust's Unix path components keep the root and the initial dot. Other
+// dots and repeated separators disappear; parent directories stay literal.
+function next_component(path: string, from: i32): (i32, i32) {
+  if (from == 0 && path.starts_with("/")) {
+    return (0, 1);
   }
-  if (x.1 != y.1) {
-    return if (x.1 < y.1) { -1 } else { 1 };
+  let start = from;
+  while (start < path.len()) {
+    if (path[start] == 47u8) {
+      start += 1;
+      continue;
+    }
+    let slash = __memchr(path, 47, start);
+    let end = if (slash < 0) { path.len() } else { slash };
+    if (start == 0 || end - start != 1 || path[start] != 46u8) {
+      return (start, end);
+    }
+    start = end;
   }
-  return 0;
+  return (start, start);
 }
 
-// The order of two paths by their parts, as Rust's Path compares them.
+function component_kind(part: string): i32 {
+  return match (part) {
+    "/" => 0,
+    "." => 1,
+    ".." => 2,
+    _ => 3,
+  };
+}
+
 function path_order(a: string, b: string): i32 {
-  let x = a.split("/");
-  let y = b.split("/");
-  let n = if (x.len() < y.len()) { x.len() } else { y.len() };
-  for i in 0..n {
-    if (x[i] != y[i]) {
-      return if (cmp.lt(x[i], y[i])) { -1 } else { 1 };
+  let i = 0;
+  let j = 0;
+  loop {
+    let (lo, hi) = next_component(a, i);
+    let (start, end) = next_component(b, j);
+    if (lo == hi || start == end) {
+      return if (lo != hi) { 1 } else if (start != end) { -1 } else { 0 };
+    }
+    let x = slice_unchecked(a, lo, hi);
+    let y = slice_unchecked(b, start, end);
+    if (x != y) {
+      let kinds = component_kind(x) - component_kind(y);
+      return if (kinds != 0) { kinds } else if (cmp.lt(x, y)) { -1 } else { 1 };
+    }
+    i = hi;
+    j = end;
+  }
+}
+
+// Write one part of a file listing. The block writer keeps an exact fit
+// until the next write. The line writer also releases completed lines.
+function list_chunk(h: usize, text: string, cap: i32, line: boolean): Result[void, IoError] {
+  if (buf_len(h) + text.len() > cap && buf_len(h) > 0) {
+    stdout().write_bytes(buf_take_bytes(h))?;
+  }
+  if (text.len() >= cap) {
+    stdout().write(text)?;
+    return Ok(());
+  }
+  if (line) {
+    if let Some(at) = text.last_index_of("\n") {
+      buf_push_range(h, text, 0, at + 1);
+      stdout().write_bytes(buf_take_bytes(h))?;
+      buf_push_range(h, text, at + 1, text.len());
+      return Ok(());
     }
   }
-  return x.len() - y.len();
+  buf_push(h, text);
+  return Ok(());
 }
 
 // --files: each file to search, one on each line.
 function list_files(ctx: Ctx, items: walk.Item[], o: flags.Options): i32 {
-  let h = buf_new(FLUSH_BYTES);
+  if (target_os() != "wasi") {
+    signal.ignore(signal.SIGPIPE);
+  }
+  let cap = if (ctx.line_buffered) { 1024 } else { 8192 };
+  let h = buf_new(cap);
+  let path_buf = buf_new(128);
   let r = empty_part();
   let term = if (o.has(flags.NULL)) { "\x00" } else { "\n" };
   for it in items {
@@ -946,30 +1108,32 @@ function list_files(ctx: Ctx, items: walk.Item[], o: flags.Options): i32 {
     if (ctx.quiet) {
       break;
     }
-    search.push_path(linked(ctx, it.path), h, display_name(ctx, it.path));
-    buf_push(h, term);
-    if (!flush(h, ctx.line_buffered)) {
+    let p = linked(ctx, it.path);
+    let name = display_name(ctx, it.path);
+    let path = if (p.color) {
+      search.push_path(p, path_buf, name);
+      raw(buf_take_bytes(path_buf))
+    } else { search.display_path(p, name) };
+    let wrote = match (list_chunk(h, path, cap, ctx.line_buffered)) {
+      Ok(_) => list_chunk(h, term, cap, ctx.line_buffered),
+      Err(e) => Err(e),
+    };
+    if let Err(e) = wrote {
+      let n = errno.of(e);
+      if (n == errno.EBADF) {
+        continue;
+      }
+      if (n != errno.EPIPE) {
+        report_error(errno.text(n) + " (os error " + n.to_string() + ")");
+        r = Part { ...r, failed: true };
+      }
       break;
     }
   }
-  let _ = flush(h, true);
+  let _ = stdout().write_bytes(buf_take_bytes(h));
+  buf_free(path_buf);
   buf_free(h);
   return status(r.matched, r.failed, ctx.quiet);
-}
-
-function type_list(o: flags.Options): i32 {
-  match (ignore.build_types(o.types)) {
-    Ok(t) => {
-      for line in t.listing() {
-        print(line);
-      }
-      return 0;
-    },
-    Err(why) => {
-      report_error(why);
-      return 2;
-    }
-  }
 }
 
 // The file of the standard output, which a walk skips.
@@ -990,8 +1154,7 @@ function threads_of(o: flags.Options, one_file: boolean): i32 {
   if (o.threads > 0) {
     return o.threads;
   }
-  let n = cpu_count() as i32;
-  return if (n > 12) { 12 } else { n };
+  return parallelism.available();
 }
 
 // The paths to search. With none, ripgrep searches the standard input when
@@ -1023,28 +1186,35 @@ function mode_name(o: flags.Options): string {
     flags.Without => "Search(FilesWithoutMatch)",
     flags.List => "Files",
     flags.TypeList => "Types",
-    flags.Generate => "Generate",
+    flags.Generate => match (o.generate) {
+      "man" => "Generate(Man)",
+      "complete-bash" => "Generate(CompleteBash)",
+      "complete-zsh" => "Generate(CompleteZsh)",
+      "complete-fish" => "Generate(CompleteFish)",
+      _ => "Generate(CompletePowerShell)",
+    },
   };
 }
 
 // The logs of the settings: the host name and the format of the links, and
 // the count of the threads.
-function setting_logs(o: flags.Options, paths: string[], parsed: Result[ignore.Config, string]): void {
+function setting_logs(o: flags.Options, parsed: Result[ignore.Config, string]): void {
   if (o.log == 0) {
     return;
   }
   let module = "rg::flags::hiargs";
   let file = "crates/core/flags/hiargs.rs";
-  logs.debug(o.log, module, file, 1260, "found hostname for hyperlink configuration: " + host_log(o));
+  logs.debug(o.log, module, file, 1260, "found hostname for hyperlink configuration: " + o.hyperlink.host);
   if let Some(d) = env("WSL_DISTRO_NAME") {
     logs.debug(o.log, module, file, 1264, "found wsl_prefix for hyperlink configuration: wsl$/" + d);
   }
   logs.debug(o.log, module, file, 1270, "hyperlink format: " + logs.quoted(o.hyperlink.text()));
-  if let Ok(cfg) = parsed {
-    let message = cfg.types.glob_log();
-    if (message != "") {
-      logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
-    }
+  let Ok(cfg) = parsed else {
+    return;
+  };
+  let message = cfg.types.glob_log();
+  if (message != "") {
+    logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
   }
   if (o.globs.len() + o.iglobs.len() > 0) {
     let all: string[] = [];
@@ -1060,8 +1230,7 @@ function setting_logs(o: flags.Options, paths: string[], parsed: Result[ignore.C
     let message = logs.glob_set_message(all, true, ci);
     logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
   }
-  let one_file = paths.len() == 1 && (paths[0] == "-" || is_file(paths[0]));
-  logs.debug(o.log, module, file, 174, f"using {threads_of(o, one_file)} thread(s)");
+  logs.debug(o.log, module, file, 174, f"using {o.threads} thread(s)");
 }
 
 // The logs of the matcher of std/regex for a pattern of fixed strings,
@@ -1180,27 +1349,17 @@ function decompress_log(o: flags.Options): void {
   logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, "built glob set; 0 literals, 0 basenames, 12 extensions, 0 prefixes, 0 suffixes, 0 required extensions, 0 regexes");
 }
 
-function context_of(o: flags.Options, paths: string[]): Ctx {
-  let one_file = paths.len() == 1 && (paths[0] == "-" || is_file(paths[0]));
-  let threads = threads_of(o, one_file);
+function context_of(o: flags.Options, paths: string[], one_file: boolean, pre_globs: ignore.Matcher): Ctx {
   let pattern = if (o.searches()) { flags.pattern(o) } else { "" };
   return Ctx {
-    p: with_links(search.printer(o, isatty(1), term_color(), one_file, paths.len() == 1 && paths[0] == "-"), o), pattern: pattern, pcre: false,
+    p: search.printer(o, isatty(1), term_color(), one_file, paths.len() == 1 && paths[0] == "-"), pattern: pattern, pcre: false,
     pcre_pattern: if (o.searches()) { flags.pcre_pattern(o) } else { "" }, pcre_options: flags.pcre_options(o),
     implicit: o.paths.len() == 0, mmap: maps(o, paths),
-    binary: o.binary, threads: threads, quiet: o.has(flags.QUIET), messages: !o.has(flags.NO_MESSAGES),
+    binary: o.binary, threads: o.threads, quiet: o.has(flags.QUIET), messages: !o.has(flags.NO_MESSAGES),
     ignore_messages: !o.has(flags.NO_IGNORE_MESSAGES), encoding: o.encoding, decoder: encoding.decoder(o.encoding),
-    pre: o.pre, pre_globs: pre_globs(o), search_zip: o.has(flags.SEARCH_ZIP),
+    pre: o.pre, pre_globs: pre_globs, search_zip: o.has(flags.SEARCH_ZIP),
     line_buffered: o.buffer == 1 || o.buffer == 0 && isatty(1),
   };
-}
-
-// The printer with the host name of its links, when the output has links.
-function with_links(p: search.Printer, o: flags.Options): search.Printer {
-  if (!p.color || p.hyperlink.is_empty()) {
-    return p;
-  }
-  return search.Printer { ...p, hyperlink: hyperlink.with_host(p.hyperlink, o.hostname_bin) };
 }
 
 // The printer for the file at `path`, with the path of its links. The
@@ -1209,20 +1368,11 @@ function linked(ctx: Ctx, path: string): search.Printer {
   if (!ctx.p.color || ctx.p.hyperlink.is_empty() || path == "-") {
     return ctx.p;
   }
-  let real = fs_paths.canonical(path);
+  let real = fs_paths.canonical(search.display_path(ctx.p, display_name(ctx, path)));
   if (real == "") {
     return ctx.p;
   }
   return search.Printer { ...ctx.p, link: hyperlink.encode(real) };
-}
-
-// The globs of --pre-glob, as globs of -g.
-function pre_globs(o: flags.Options): ignore.Matcher {
-  let cwd = fs_paths.current_dir();
-  return match (ignore.overrides(cwd, o.pre_globs, [], false)) {
-    Ok(m) => m,
-    Err(_) => ignore.empty(""),
-  };
 }
 
 // Whether the terminal takes color, as termcolor asks for --color auto: a
@@ -1251,11 +1401,12 @@ function items_of(ctx: Ctx, o: flags.Options, cfg: ignore.Config, paths: string[
   return items;
 }
 
-function run(o: flags.Options, t0: i64): i32 {
-  let paths = paths_of(o);
+function run(options: flags.Options, t0: i64): i32 {
+  let paths = paths_of(options);
+  let one_file = paths.len() == 1 && (paths[0] == "-" || is_file(paths[0]));
+  let o = flags.Options { ...options, hyperlink: hyperlink.with_host(options.hyperlink, resolve_host(options)), threads: threads_of(options, one_file) };
   let parsed = config(o);
-  setting_logs(o, paths, parsed);
-  let ctx = context_of(o, paths);
+  setting_logs(o, parsed);
   let cfg = match (parsed) {
     Ok(c) => c,
     Err(why) => {
@@ -1263,6 +1414,23 @@ function run(o: flags.Options, t0: i64): i32 {
       return 2;
     },
   };
+  let pre_globs = match (ignore.overrides(cfg.overrides.root, o.pre_globs, [], false)) {
+    Ok(m) => m,
+    Err(why) => {
+      report_error(why);
+      return 2;
+    },
+  };
+  if (o.mode == flags.TypeList) {
+    return list_types(cfg.types, o);
+  }
+  if (o.mode == flags.Generate) {
+    return generate(o.generate);
+  }
+  if (o.searches() && o.max_count == 0) {
+    return 1;
+  }
+  let ctx = context_of(o, paths, one_file, pre_globs);
   let items = items_of(ctx, o, with_files(ctx, o, cfg), paths);
   if (!o.searches()) {
     return list_files(ctx, items, o);
@@ -1275,7 +1443,7 @@ function run(o: flags.Options, t0: i64): i32 {
   if (ctx.implicit && !r.searched) {
     r = note(ctx, r, NOTHING_SEARCHED, true);
   }
-  if (ctx.threads > 1 && r.out != "" && o.has(flags.STATS)) {
+  if (ctx.threads > 1 && r.printed && o.has(flags.STATS)) {
     print_raw(search.file_separator(ctx.p, true));
   }
   print_totals(ctx, o, r.totals, clock.monotonic_nanos() - t0);
@@ -1302,10 +1470,14 @@ function stats_text(t: Totals, total: i64): string {
 
 function search_serial(ctx: Ctx, re: matcher.Matcher, items: walk.Item[]): Part {
   let h = buf_new(FLUSH_BYTES);
-  let r = search_items(ctx, re, items, h);
-  if (!flush(h, true)) {
-    r = Part { ...r, failed: true };
+  if (target_os() != "wasi") {
+    signal.ignore(signal.SIGPIPE);
   }
+  let output = buf_new(1024);
+  let r = search_items(ctx, re, items, h, output);
+  let _ = stdout_chunk(output, raw(buf_take_bytes(h)));
+  let _ = stdout().write_bytes(buf_take_bytes(output));
+  buf_free(output);
   buf_free(h);
   return r;
 }
@@ -1359,15 +1531,51 @@ function read_patterns(path: string): Result[string[], string] {
     let line = slice_unchecked(text, start, stop).to_owned();
     let bad = encoding.invalid_at(line);
     if (bad >= 0) {
-      let hex = encoding.escaped(slice_unchecked(line, bad, bad + 1).to_owned());
       let source = if (path == "-") { "<stdin>" } else { path };
-      return Err(f"{source}:{n}: found invalid UTF-8 in pattern at byte offset {bad}: {encoding.escaped(line)} (disable Unicode mode and use hex escape sequences to match arbitrary bytes in a pattern, e.g., '(?-u){hex}')");
+      return Err(f"{source}:{n}: found invalid UTF-8 in pattern at byte offset {bad}: {encoding.escaped(line)} (disable Unicode mode and use hex escape sequences to match arbitrary bytes in a pattern, e.g., '(?-u)\\xFF')");
     }
     out = out.append(line);
     start = end + 1;
     n += 1;
   }
   return Ok(out);
+}
+
+function list_types(types: ignore.Types, o: flags.Options): i32 {
+  if (target_os() != "wasi") {
+    signal.ignore(signal.SIGPIPE);
+  }
+  let line = o.buffer == 1 || o.buffer == 0 && isatty(1);
+  let cap = if (line) { 1024 } else { 8192 };
+  let h = buf_new(cap);
+  for row in types.listing() {
+    if let Err(e) = list_chunk(h, row + "\n", cap, line) {
+      buf_free(h);
+      return output_error(e);
+    }
+  }
+  let _ = stdout().write_bytes(buf_take_bytes(h));
+  buf_free(h);
+  return 0;
+}
+
+function write_special(text: string): i32 {
+  if (target_os() != "wasi") {
+    signal.ignore(signal.SIGPIPE);
+  }
+  if let Err(e) = stdout().write(text) {
+    return output_error(e);
+  }
+  return 0;
+}
+
+function output_error(e: IoError): i32 {
+  let n = errno.of(e);
+  if (n == errno.EPIPE || n == errno.EBADF) {
+    return 0;
+  }
+  report_error(errno.text(n) + " (os error " + n.to_string() + ")");
+  return 2;
 }
 
 // The text of a special mode, which rg writes with no other check.
@@ -1379,8 +1587,7 @@ function special(mode: string): i32 {
     "version-long" => version_long(),
     _ => PCRE2_VERSION,
   };
-  print_raw(text.trim_end() + "\n");
-  return 0;
+  return write_special(text.trim_end() + "\n");
 }
 
 // The PCRE2 of the port is std/pcre, which follows PCRE2 10.42 and has no
@@ -1400,19 +1607,18 @@ function version_long(): string {
 
 // The output of --generate.
 function generate(kind: string): i32 {
-  print_raw(match (kind) {
+  return write_special(match (kind) {
     "man" => help.MAN,
     "complete-bash" => help.COMPLETE_BASH,
     "complete-zsh" => help.COMPLETE_ZSH,
     "complete-fish" => help.COMPLETE_FISH,
     _ => help.COMPLETE_POWERSHELL,
   });
-  return 0;
 }
 
-// Config arguments are byte strings. Trim Unicode whitespace at the edges
+// Trim Unicode whitespace at the edges of a string or a byte-valued config argument
 // and keep undecodable bytes as part of the argument.
-function trim_config_line(line: string): string {
+function trim_whitespace(line: string): string {
   let start = 0;
   let end = line.len();
   while (start < end) {
@@ -1459,12 +1665,14 @@ function config_args(messages: boolean, log: i32): string[] {
   };
   let out: string[] = [];
   for raw in text.split("\n") {
-    let line = trim_config_line(raw);
+    let line = trim_whitespace(raw);
     if (line != "" && line[0] != b'#') {
       out = out.append(line);
     }
   }
-  logs.debug(log, "rg::flags::config", "crates/core/flags/config.rs", 41, path + ": arguments loaded from config file: " + logs.quoted_list(out));
+  if (log >= logs.DEBUG) {
+    logs.debug(log, "rg::flags::config", "crates/core/flags/config.rs", 41, path + ": arguments loaded from config file: " + logs.quoted_list(out));
+  }
   return out;
 }
 
@@ -1507,14 +1715,5 @@ function main(): i32 {
       return 2;
     },
   };
-  if (o.mode == flags.TypeList) {
-    return type_list(o);
-  }
-  if (o.mode == flags.Generate) {
-    return generate(o.generate);
-  }
-  if (o.searches() && o.max_count == 0) {
-    return 1;
-  }
   return run(o, t0);
 }

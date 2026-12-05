@@ -186,7 +186,8 @@ def tagged(encoded, name):
         while at < len(encoded):
             size = struct.unpack_from("<I", encoded, at + 4)[0] + 8
             if struct.unpack_from("<I", encoded, at + 20)[0] == 0:
-                assert at + size == len(encoded) and encoded[-6] == 47
+                if at + size != len(encoded) or encoded[-6] != 47:
+                    raise ValueError("expected final reference metadata with a block checksum")
                 metadata = bytearray(encoded[at:-6])
                 struct.pack_into("<I", metadata, 4, len(metadata) - 8)
                 struct.pack_into("<I", metadata, 12, 0)
@@ -200,7 +201,8 @@ def tagged(encoded, name):
             size = struct.unpack_from("<I", encoded, at + 4)[0] + 8
             frames = struct.unpack_from("<I", encoded, at + 20)[0]
             if frames == 0:
-                assert at + size == len(encoded)
+                if at + size != len(encoded):
+                    raise ValueError("expected reference metadata at the end of the stream")
                 return encoded[at:] + encoded[:at]
             at += size
         raise AssertionError("missing reference metadata block")
@@ -290,14 +292,12 @@ def main():
             path = Path(work) / (name + ".wv")
             path.write_bytes(encoded)
             reference = verify(path, samples, channels)
-            assert (
-                reference["channels"] == channels
-                and reference["depth"] == bits
-                and reference["rate"] == rate
-            )
-            assert reference["mode"] & 2
-            if name.startswith("tag-") and name != "tag-apev1":
-                assert reference["title"] == "Fern", (name, reference)
+            if (reference["channels"], reference["depth"], reference["rate"]) != (channels, bits, rate):
+                raise ValueError(f"{name}: reference format mismatch: {reference}")
+            if not reference["mode"] & 2:
+                raise ValueError(f"{name}: reference stream is not lossless")
+            if name.startswith("tag-") and name != "tag-apev1" and reference["title"] != "Fern":
+                raise ValueError(f"{name}: unexpected reference title: {reference['title']!r}")
             pcm = normalized(samples, bits, floating)
             fmt = "f32le" if floating else "s32le"
             result = subprocess.run(
@@ -336,7 +336,8 @@ def main():
                     check=True,
                     capture_output=True,
                 )
-                assert target.read_bytes() == pcm, name
+                if target.read_bytes() != pcm:
+                    raise ValueError(f"{name}: Fern decoder PCM mismatch")
             vector = dict(
                 name=name,
                 encoded=encoded,
@@ -390,7 +391,8 @@ def main():
     }
     for path, text in outputs.items():
         if args.check:
-            assert path.read_text() == text, "generated output differs: " + str(path)
+            if path.read_text() != text:
+                raise SystemExit(f"generated output differs: {path}")
         else:
             path.write_text(text)
     differences = [r["name"] for r in records if r["ffmpeg"] != "exact"]

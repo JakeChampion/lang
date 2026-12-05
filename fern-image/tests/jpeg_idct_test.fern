@@ -34,6 +34,23 @@ function close(a: f64, b: f64): boolean {
   return (a - b).abs() <= 0.000000000001;
 }
 
+function sample_transitions(): test.TestOutcome {
+  for lower in 0..255 {
+    let tie = (lower - 128) as f64 + 0.5;
+    let bits = f64_bits(tie);
+    let below = f64_from_bits(if (tie < 0.0) { bits + 1 } else { bits - 1 });
+    let above = f64_from_bits(if (tie < 0.0) { bits - 1 } else { bits + 1 });
+    let values = uniform(tie).with(0, below).with(2, above);
+    let Ok(samples) = idct.samples(values, never) else {
+      return test.fail("finite byte transition");
+    };
+    if (samples[0] as i32 != lower || samples[1] as i32 != lower + 1 || samples[2] as i32 != lower + 1) {
+      return test.fail("rounding at adjacent binary64 values");
+    }
+  }
+  return test.pass();
+}
+
 function dc_and_rounding(): test.TestOutcome {
   let dc = [0, 4, -4, 1016, -1024, 32767, -32768];
   let expected: u8[] = [128, 129, 128, 255, 0, 255, 0];
@@ -242,6 +259,7 @@ function cancellation(): test.TestOutcome {
 function main(): i32 {
   let t = test.new("scalar JPEG inverse DCT");
   t = t.it("DC values, level shift, ties, and clipping", dc_and_rounding);
+  t = t.it("both neighbors of every byte transition", sample_transitions);
   t = t.it("natural coefficient order and transmitted quantizers", natural_and_zigzag);
   t = t.it("shapes, numeric domain, quantizers, and nonfinite samples", invalid_inputs);
   t = t.it("borrowed windows and owned transform outputs", ownership_windows);

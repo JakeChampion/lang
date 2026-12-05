@@ -18,6 +18,8 @@ func pinkyIdle(out string) string {
 func pinkyCases(t *testing.T) []invocation {
 	cases := []invocation{
 		{name: "no arguments"},
+		{name: "UTF-8 time heading", args: []string{"fernnosuchuser"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "unavailable time locale", args: []string{"fernnosuchuser"}, env: []string{"LC_ALL=fern-missing-locale"}},
 		{name: "dashdash alone", args: []string{"--"}},
 	}
 

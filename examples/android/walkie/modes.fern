@@ -4,6 +4,7 @@
 //
 // The rules here have no Android code, so the host tests them.
 import "std/net";
+import "std/string";
 import "./internet";
 
 pub enum Mode { Automatic, SameWifi, WifiDirect, InternetRoom }
@@ -104,6 +105,14 @@ pub function uses_direct(m: Mode): boolean {
   return index(m) == 0 || index(m) == 2;
 }
 
+// Android 13 replaced fine location with the nearby-devices permission for discovery.
+pub function discovery_permission(m: Mode, sdk: i32): Option[string] {
+  if (!uses_direct(m)) {
+    return None;
+  }
+  return Some(if (sdk >= 33) { "android.permission.NEARBY_WIFI_DEVICES" } else { "android.permission.ACCESS_FINE_LOCATION" });
+}
+
 // True when the phone can make or join a room. A build with no server has
 // no rooms.
 pub function uses_rooms(m: Mode, server: string): boolean {
@@ -171,21 +180,24 @@ pub function of_bytes(b: [u8]): Mode {
   return at(b[0] as i32);
 }
 
-// True when `name` is a host name or an IPv4 address that the keyboard of
-// the server can type: at most 253 characters of a-z, 0-9, "." and "-", with
-// a letter or a digit first and last. The empty name is valid, and selects
-// the server of the build.
+// A room server has lowercase DNS labels, each 1..63 bytes. The empty
+// name selects the server of the build.
 pub function valid_host(name: string): boolean {
-  let b: [u8] = name.as_bytes();
-  if (b.len() == 0) {
+  if (name.len() == 0) {
     return true;
   }
-  if (b.len() > 253 || !host_end(b[0]) || !host_end(b[b.len() - 1])) {
+  if (name.len() > 253) {
     return false;
   }
-  for c in b {
-    if (!host_end(c) && c != 46u8 && c != 45u8) {
+  for label in name.split(".") {
+    let b = label.as_bytes();
+    if (b.len() == 0 || b.len() > 63 || !host_end(b[0]) || !host_end(b[b.len() - 1])) {
       return false;
+    }
+    for c in b {
+      if (!host_end(c) && c != b'-') {
+        return false;
+      }
     }
   }
   return true;

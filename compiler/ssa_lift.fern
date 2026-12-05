@@ -177,20 +177,22 @@ function kind_facts(): KindFacts {
     "arr_get", "arr_set", "str_index", "const_func", "const_str", "variant_is", "variant_below", "struct_set_shape",
     "struct_make", "arr_make", "tuple_make", "opt_make", "str_slice",
     "raw_load_ptr", "raw_store_ptr", "raw_load8", "raw_store8", "const_struct", "call_indirect",
+    "dir_entries", "dir_stat", "dir_unlink", "dir_open_file",
   ];
   let two: string[] = ["str_concat", "str_eq", "str_cmp", "arr_push", "arr_push_owned", "arr_push_i64", "arr_push_f64", "arr_push_owned_i64", "arr_push_owned_f64"];
   let one: string[] = [
-    "umask", "statfs", "map_file", "fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_stat", "fd_flags", "reader_from_fd", "remove_dir", "chdir", "chroot", "setuid", "setgid", "proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status",
+    "umask", "statfs", "map_file", "fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_stat", "fd_flags", "reader_from_fd", "open_dir", "remove_dir", "chdir", "chroot", "setuid", "setgid", "proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status",
     "str_from_bytes", "alloc", "alloc_u8", "alloc_uninit", "raw_alloc", "print_str", "eprint_str",
     "read_file", "read_file_bytes", "remove_dir_all", "remove_file", "create_dir_all",
     "read_dir", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "env", "stat", "lstat", "putchar", "temp_dir", "reader_close", "process_alive", "signal_ignore", "signal_default", "signal_raise", "signal_disposition", "set_priority", "timer_fd", "uname_field", "isatty", "window_size", "termios_get", "sleep_ms", "sleep_ns",
   ];
-  let three: string[] = ["chmod_at", "fd_drop_cache", "reader_seek", "reader_splice", "reader_copy_range", "arr_slice", "subprocess", "str_from_bytes_range", "set_window_size", "termios_set", "proc_exec_as"];
-  let four: string[] = ["mknod", "chown_at"];
+  let three: string[] = ["dir_access", "chmod_at", "fd_drop_cache", "reader_seek", "reader_splice", "reader_copy_range", "arr_slice", "subprocess", "str_from_bytes_range", "set_window_size", "termios_set", "proc_exec_as"];
+  let four: string[] = ["dir_chmod", "mknod", "chown_at"];
   let six: string[] = ["set_file_times", "writer_set_times"];
-  let two_io: string[] = ["chmod", "truncate", "fd_dup_onto", "writer_truncate", "writer_nonblocking", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access", "write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some_bytes", "writer_write", "clock_set", "signal_send", "signal_mask", "set_process_group", "set_extproc", "proc_exec", "poll"];
+  let two_io: string[] = ["dir_open", "chmod", "truncate", "fd_dup_onto", "writer_truncate", "writer_nonblocking", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access", "write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some_bytes", "writer_write", "clock_set", "signal_send", "signal_mask", "set_process_group", "set_extproc", "proc_exec", "poll"];
   let host: string[] = [
     "proc_wait_any",
+    "proc_wait_any_nohang",
     "syscall3", "syscall4", "syscall5", "syscall6", "exit", "raw_string", "area",
     "raw_scratch", "raw_environ", "raw_splice_pipe", "raw_cover", "line", "raw_task_state", "drop_state", "raw_vdso", "raw_addr", "monotonic_ns", "now_unix_ms", "now_ns", "random_i32", "priority", "rlimit_nofile", "pipe", "clock_resolution",
     "hostname", "mounts", "sync", "getcwd", "cpu_count", "geteuid", "getegid", "getuid", "getgid", "getgroups", "environ",
@@ -209,6 +211,7 @@ function kind_facts(): KindFacts {
   f = listed(f, one, 0, 1, false);
   f = listed(f, three, 0, 3, false);
   f = listed(f, four, 0, 4, false);
+  f = listed(f, ["dir_chown"], 0, 5, false);
   f = listed(f, six, 0, 6, false);
   f = listed(f, two_io, 0, 2, false);
   f = listed(f, host, 0, 0, true);
@@ -560,6 +563,19 @@ function lift_prod_mem(kt: KindTable, tag: i32, k: string, op: ir.Op, nvals: i32
   }
   if (kt.argc[tag] > 0) {
     return lift_pop_push(lv, kt.argc[tag], prod_call_kind(k), unique_push(k, op) + counted_bit(op), k + packed_suffix(op));
+  }
+  if (tag == ir.K_DIR_ENTRIES) {
+    let helper = match (op.i32_imm) {
+      1 => "dir_entries_bytes",
+      2 => "dir_entries_ino",
+      3 => "dir_entries_ino_bytes",
+      _ => "dir_entries",
+    };
+    return lift_pop_push(lv, 1, ssa.STR_CALL, counted_bit(op), helper);
+  }
+  if (tag == ir.K_DIR_STAT || tag == ir.K_DIR_UNLINK || tag == ir.K_DIR_OPEN_FILE) {
+    let with_flag = lift_pop_push(lv, 0, ssa.CONST_INT, op.i32_imm, "");
+    return lift_pop_push(with_flag, ir.op_pops(op) + 1, ssa.STR_CALL, counted_bit(op), k);
   }
   if let Some(made) = lift_prod_make(k, op, lv) {
     return made;

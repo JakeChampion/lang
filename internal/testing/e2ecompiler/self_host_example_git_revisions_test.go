@@ -151,6 +151,8 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 		"rev-parse HEAD~1^-", "rev-parse HEAD~1^-1", "rev-parse HEAD~1^-2", "rev-parse HEAD~1^-3", "rev-parse HEAD^!x",
 		"rev-parse ..side", "rev-parse side..", "rev-parse ..", "rev-parse ...", "rev-parse HEAD..HEAD^{tree}", "rev-parse HEAD...HEAD^{tree}",
 		"rev-parse --show-object-format", "rev-parse --show-object-format=storage --show-object-format=input --show-object-format=output",
+		"rev-parse --output-object-format=storage HEAD", "rev-parse --verify --output-object-format=sha1 HEAD",
+		"rev-parse --short --output-object-format=sha256 HEAD", "rev-parse HEAD --output-object-format=bad", "rev-parse --output-object-format HEAD",
 		"rev-parse --show-object-format=bad", "rev-parse --show-object-format=", "rev-parse --verify --show-object-format HEAD",
 		"rev-parse --short HEAD~1..side", "rev-parse --short HEAD", "rev-parse --verify HEAD~1..side", "rev-parse --verify -q nosuch",
 		"rev-parse --verify --end-of-options HEAD", "rev-parse --end-of-options --short", "rev-parse --end-of-options -- HEAD",
@@ -190,6 +192,75 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					t.Errorf("git %v in %s:\n got exit %d, stdout %q, stderr %q\nwant exit %d, stdout %q, stderr %q", args, filepath.Base(dir), gotCode, gotOut, gotErr, wantCode, wantOut, wantErr)
 				}
 			}
+			t.Run("split index entries and conflict stages", func(t *testing.T) {
+				data, err := os.ReadFile(filepath.Join(conflict, ".git", "index"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				alternate := filepath.Join(t.TempDir(), "index")
+				if err := os.WriteFile(alternate, data, 0o644); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("GIT_INDEX_FILE", alternate)
+				g := &gitRemergeRepo{t: t, oracle: oracle, dir: conflict, when: 1700000000}
+				g.git("update-index", "--split-index")
+				compare(conflict, "rev-parse :1:f :2:f :3:f :k")
+				g.git("-c", "splitIndex.maxPercentChange=100", "update-index", "--force-remove", "k")
+				compare(conflict, "cat-file -p :3:f")
+				compare(conflict, "rev-parse :k")
+			})
+			t.Run("superproject worktree", func(t *testing.T) {
+				outer := t.TempDir()
+				gitInit(t, oracle, outer, run)
+				inner := filepath.Join(outer, "modules", "nested")
+				if err := os.MkdirAll(inner, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				gitInit(t, oracle, inner, run)
+				const option = "--show-superproject-working-tree"
+				gitCompare(t, oracle, port, inner, "", "rev-parse", option)
+				head, stderr, code := oracle.run(t, repo, "", "rev-parse", "HEAD")
+				if code != 0 {
+					t.Fatal(stderr)
+				}
+				if _, stderr, code := oracle.run(t, outer, "", "update-index", "--add", "--cacheinfo", "160000,"+strings.TrimSpace(head)+",modules/nested"); code != 0 {
+					t.Fatal(stderr)
+				}
+				gitCompare(t, oracle, port, inner, "", "rev-parse", option, "--path-format=relative", option)
+				if _, stderr, code := oracle.run(t, outer, "", "update-index", "--split-index"); code != 0 {
+					t.Fatal(stderr)
+				}
+				gitCompare(t, oracle, port, inner, "", "rev-parse", option)
+				t.Setenv("GIT_CEILING_DIRECTORIES", outer)
+				gitCompare(t, oracle, port, inner, "", "rev-parse", option)
+			})
+			t.Run("relative alternate index from a subdirectory", func(t *testing.T) {
+				t.Setenv("GIT_INDEX_FILE", ".git/index")
+				sub := filepath.Join(repo, "sub")
+				gitCompare(t, oracle, port, sub, "", "rev-parse", "--verify", ":a")
+				gitCompare(t, oracle, port, sub, "", "cat-file", "-p", ":0:a")
+			})
+			t.Run("positional path prefix", func(t *testing.T) {
+				for _, dir := range []string{repo, filepath.Join(repo, "sub")} {
+					compare(dir, "rev-parse --prefix")
+					compare(dir, "rev-parse --show-prefix --prefix other/ --show-prefix --show-cdup")
+					compare(dir, "rev-parse --prefix sub/ --sq HEAD -- ./x /tmp/file -x")
+					compare(dir, "rev-parse --prefix sub/ --prefix new/ -- ../x")
+					compare(dir, "rev-parse --prefix sub/ --path-format=relative --git-dir --show-toplevel")
+				}
+			})
+			t.Run("short help", func(t *testing.T) {
+				for _, dir := range []string{repo, t.TempDir()} {
+					for _, args := range []string{"-h", "-h extra", "-h --", "--sq-quote -h", "--local-env-vars -h"} {
+						compare(dir, "rev-parse "+args)
+					}
+				}
+			})
+			t.Run("revision count option", func(t *testing.T) {
+				for _, args := range []string{"-n", "-n 2 HEAD", "-n HEAD", "--sq -n --", "--revs-only -n3", "--no-revs -n 2", "--no-flags -n3"} {
+					compare(repo, "rev-parse "+args)
+				}
+			})
 			t.Run("deep annotated tags", func(t *testing.T) {
 				g := &gitRemergeRepo{t: t, oracle: oracle, dir: repo, when: 1700000000}
 				target := g.git("rev-parse", "HEAD")
@@ -299,6 +370,19 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 				})
 				for _, dir := range []string{repo, filepath.Join(repo, "sub"), linked, filepath.Join(linked, "sub")} {
 					compare(dir, "rev-parse --git-common-dir --path-format=relative --git-dir --git-common-dir --absolute-git-dir --path-format=absolute --git-common-dir")
+				}
+				query := "rev-parse --shared-index-path --path-format=absolute --shared-index-path --path-format=relative --shared-index-path"
+				compare(linked, query)
+				if _, stderr, code := oracle.run(t, linked, "", "update-index", "--split-index"); code != 0 {
+					t.Fatal(stderr)
+				}
+				compare(linked, query)
+				compare(filepath.Join(linked, "sub"), query)
+				for _, dir := range []string{repo, filepath.Join(repo, "sub"), linked, filepath.Join(linked, "sub")} {
+					compare(dir, "rev-parse --git-path")
+					compare(dir, "rev-parse --git-path HEAD --git-path config.lock --git-path refs/heads/x --git-path refs/worktree/x")
+					compare(dir, "rev-parse --git-path info/sparse-checkout --git-path logs/HEAD --git-path logs/refs/heads/x")
+					compare(dir, "rev-parse --path-format=absolute --git-path missing/a --path-format=relative --git-path objects/pack")
 				}
 				compare(repo, "rev-parse --path-format")
 				compare(repo, "rev-parse --path-format relative")

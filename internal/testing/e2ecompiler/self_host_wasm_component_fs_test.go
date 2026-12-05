@@ -192,7 +192,7 @@ function names(label: string, r: Result[string[], IoError]): void {
 function main(): i32 {
     unit("create_dir_all", create_dir_all("d/b"));
     unit("write", write_file("d/a.txt", "hello"));
-    match (stat("d/a.txt")) { Ok(s) => { print(f"stat file={s.is_file} dir={s.is_dir} size={s.size} nlink={s.nlink} ino={s.ino}"); }, Err(e) => { print("stat " + kind(e)); } }
+    match (stat("d/a.txt")) { Ok(s) => { print(f"stat file={s.is_file} dir={s.is_dir} size={s.size} nlink={s.nlink} has_inode={s.ino != 0 as i64}"); }, Err(e) => { print("stat " + kind(e)); } }
     match (stat("d/b")) { Ok(s) => { print(f"stat dir file={s.is_file} dir={s.is_dir}"); }, Err(e) => { print("stat dir " + kind(e)); } }
     match (stat("nope")) { Ok(_) => { print("stat missing ok"); }, Err(e) => { print("stat missing " + kind(e)); } }
     unit("symlink", create_symlink("a.txt", "d/link"));
@@ -215,7 +215,7 @@ function main(): i32 {
     return 0;
 }`, want: `create_dir_all ok
 write ok
-stat file=true dir=false size=5 nlink=1 ino=0
+stat file=true dir=false size=5 nlink=1 has_inode=true
 stat dir file=false dir=true
 stat missing NotFound
 symlink ok

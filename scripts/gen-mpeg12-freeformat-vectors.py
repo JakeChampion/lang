@@ -28,7 +28,8 @@ def layer2_protected(frame, kbps):
     mode, ext = c >> 6, c >> 4 & 3
     if a & 8:
         per_channel = kbps if mode == 3 else kbps // 2
-        assert per_channel >= 56
+        if per_channel < 56:
+            raise ValueError("unexpected bitrate for protected MPEG-1 fixture")
         groups, bands = [(4, 3), (4, 8), (3, 12), (2, 7)], 27
         if per_channel >= 96 and (b >> 2 & 3) != 1:
             bands = 30
@@ -69,7 +70,8 @@ def relabel(data):
         if protected:
             covered = layer2_protected(frame, kbps)
             header = "".join(format(v, "08b") for v in frame[2:4])
-            assert crc(header + covered) == struct.unpack(">H", frame[4:6])[0]
+            if crc(header + covered) != struct.unpack(">H", frame[4:6])[0]:
+                raise ValueError(f"indexed Layer II CRC mismatch at byte {at}")
         frame[2] &= 15
         if protected:
             header = "".join(format(v, "08b") for v in frame[2:4])
@@ -84,7 +86,8 @@ def main():
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     header = args.minimp3.read_bytes()
-    assert hashlib.sha256(header).hexdigest() == MP2["HEADER_SHA"]
+    if hashlib.sha256(header).hexdigest() != MP2["HEADER_SHA"]:
+        raise SystemExit("minimp3 header differs from the pinned revision")
     rows = []
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
@@ -99,8 +102,12 @@ def main():
             subprocess.run([oracle, stream, pcm] + (["layer1"] if layer == 1 else []), check=True)
             return pcm.read_bytes()
 
-        def row(layer, rate, channels, frames, data, pcm):
-            assert len(pcm) == frames * (384 if layer == 1 else 1152) * channels * 4
+        def row(layer, rate, channels, frames, data, indexed):
+            pcm = reference(data, layer)
+            if pcm != reference(indexed, layer):
+                raise ValueError(f"indexed and free-format Layer {layer} PCM differ at {rate} Hz")
+            if len(pcm) != frames * (384 if layer == 1 else 1152) * channels * 4:
+                raise ValueError(f"unexpected PCM length for Layer {layer} at {rate} Hz")
             rows.append(f'    Vector {{ layer: {layer}, rate: {rate}, channels: {channels}, frames: {frames}, '
                         f'encoded: "{MP2["packed"](data)}", pcm: "{MP2["packed"](pcm)}" }}')
 
@@ -108,25 +115,39 @@ def main():
         for version, rate, mode, ext, dense, slots in [(1, 0, 3, 0, False, 101), (1, 1, 0, 0, True, 150),
                                                        (2, 0, 1, 0, False, 64), (2, 2, 1, 2, True, 90)]:
             data = b"".join(MP1["frame"](version, rate, mode, ext, seq, dense, 0, slots) for seq in range(3))
-            row(1, [44100, 48000, 32000][rate] // version, 1 if mode == 3 else 2, 3, data, reference(data, 1))
+            indexed = b"".join(MP1["frame"](version, rate, mode, ext, seq, dense) for seq in range(3))
+            row(1, [44100, 48000, 32000][rate] // version, 1 if mode == 3 else 2, 3, data, indexed)
+
+        # Keep the free-format extent and synthesis history through two joint-stereo bounds and dual channel.
+        modes = [(1, 1), (2, 0), (1, 3)]
+        data = b"".join(MP1["frame"](1, 2, mode, ext, seq, True, 0, 150)
+                        for seq, (mode, ext) in enumerate(modes))
+        indexed = b"".join(MP1["frame"](1, 2, mode, ext, seq, True)
+                           for seq, (mode, ext) in enumerate(modes))
+        row(1, 32000, 2, len(modes), data, indexed)
 
         # Layer II: the table that free format selects matches the indexed stream at 192 kbit/s per
         # channel for MPEG-1, and at every bitrate for MPEG-2, so both streams must decode identically.
+        layer2_modes = set()
         for rate, channels, kbps, mode, protect in [(44100, 1, 192, 3, 0), (48000, 2, 384, 0, 1),
                                                     (32000, 2, 384, 1, 1), (24000, 2, 160, 1, 1),
-                                                    (16000, 1, 64, 3, 0)]:
+                                                    (16000, 1, 64, 3, 0), (24000, 2, 32, 1, 1),
+                                                    (24000, 2, 64, 2, 1)]:
             source, encoded = work / "input.f32", work / "indexed.mp2"
             source.write_bytes(tone(rate, channels, 3 * 1152))
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(rate), "-ac", str(channels),
                             "-i", str(source), "-c:a", "libtwolame", "-b:a", str(kbps * 1000), "-mode", str(mode),
                             "-error_protection", str(protect), "-f", "mp2", str(encoded)], check=True)
             indexed = encoded.read_bytes()
-            frames = len(MP2["frame_offsets"](indexed))
-            assert frames >= 3
+            headers = MP2["frame_offsets"](indexed)
+            layer2_modes.update(frame[5] for frame in headers)
+            frames = len(headers)
+            if frames < 3:
+                raise ValueError("free-format fixture needs at least three frames")
             data = relabel(indexed)
-            pcm = reference(data, 2)
-            assert pcm == reference(indexed, 2)
-            row(2, rate, channels, frames, data, pcm)
+            row(2, rate, channels, frames, data, indexed)
+        if layer2_modes != {0, 1, 2, 3}:
+            raise ValueError(f"free-format Layer II fixtures cover channel modes {sorted(layer2_modes)}")
     text = ("// Generated by scripts/gen-mpeg12-freeformat-vectors.py using pinned scalar minimp3.\n"
             "pub struct Vector { layer: i32, rate: i32, channels: i32, frames: i32, encoded: string, pcm: string }\n\n"
             "pub function vectors(): Vector[] {\n  return [\n" + ",\n".join(rows) + ",\n  ];\n}\n")

@@ -3,6 +3,7 @@ import "std/string";
 import "std/array";
 import "std/signal";
 import "./lib/gnu";
+import "./lib/diagnostic";
 import "./lib/duration";
 import "./lib/ld";
 import "./lib/signals";
@@ -84,7 +85,7 @@ function interval(f: ld.Format, s: string): ld.LD {
       return v;
     },
     None => {
-      gnu.error("invalid time interval " + gnu.quote(s));
+      gnu.error("invalid time interval " + diagnostic.quote(s));
       gnu.try_help(status_canceled());
       return f.from_i64(0 as i64);
     }
@@ -173,10 +174,10 @@ function wait_status(r: i64): i32 {
 function deliver(sig: i32, cmd: string, cpid: i32, foreground: boolean, verbose: boolean): void {
   if (verbose) {
     let shown = signals.name(sig);
-    if (sig == 0) {
-      shown = "0";
+    if (sig == 0 || shown == "") {
+      shown = sig.to_string();
     }
-    gnu.error("sending signal " + shown + " to command " + gnu.quote(cmd));
+    gnu.error("sending signal " + shown + " to command " + diagnostic.quote(cmd));
   }
   if (!foreground && sig != 0) {
     signal.ignore(sig);
@@ -202,7 +203,7 @@ function send(pid: i32, sig: i32): void {
 
 function run_child(cmd: string, argv: string[]): void {
   let en = gnu.exec_command(cmd, argv, environ());
-  gnu.error("failed to run command " + gnu.quote(cmd) + ": " + errno.text(en));
+  gnu.error("failed to run command " + diagnostic.quote(cmd) + ": " + errno.text(en));
   if (en == 2) {
     exit(127);
   }
@@ -250,7 +251,7 @@ function apply_option(f: ld.Format, cfg: Cfg, m: gnu.OptMatch): Cfg {
   }
   let sig = signals.operand2sig(m.value);
   if (sig < 0) {
-    gnu.error(gnu.quote(m.value) + ": invalid signal");
+    gnu.error(diagnostic.quote(m.value) + ": invalid signal");
     gnu.try_help(status_canceled());
   }
   return Cfg { ...cfg, sig: sig };
@@ -287,12 +288,23 @@ pub function main(): i32 {
     i += 1;
   }
 
+  // An inherited SIG_IGN for CHLD lets the kernel discard child exit statuses.
+  let chld = signal.sigchld();
+  signal.default(chld);
+  signal.unblock(signal.bit(chld) | signal.bit(sig_alrm()));
+  let ttin = signals.number("TTIN");
+  let ttou = signals.number("TTOU");
+  signal.ignore(ttin);
+  signal.ignore(ttou);
+
   let cpid = proc_fork();
   if (cpid < 0) {
     gnu.error("fork system call failed: " + errno.text(-cpid));
     return status_canceled();
   }
   if (cpid == 0) {
+    signal.default(ttin);
+    signal.default(ttou);
     run_child(cmd, argv);
     return 126;
   }

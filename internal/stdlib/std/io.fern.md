@@ -22,11 +22,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<dependencies 2>>
 
-<<3 function read_all_buffer(r: Reader): Result[usize, IoError]>>
-
 <<4 pub function read_all_bytes(r: Reader): Result[u8[], IoError]>>
-
-<<5 function read_stdin_buffer(): Result[usize, IoError]>>
 
 <<6 pub function read_all_stdin_bytes(): Result[u8[], IoError]>>
 
@@ -49,17 +45,29 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "std/utf8" as utf8;
 ```
 
-### `3 function read_all_buffer(r: Reader): Result[usize, IoError]`
+### `4 pub function read_all_bytes(r: Reader): Result[u8[], IoError]`
+
+Return an empty or single-chunk input directly. Start a collection buffer once a second read contributes bytes.
 
 ```fern
-<<3 function read_all_buffer(r: Reader): Result[usize, IoError]>>=
-function read_all_buffer(r: Reader): Result[usize, IoError] {
-  let b = buf_new(4096);
+<<4 pub function read_all_bytes(r: Reader): Result[u8[], IoError]>>=
+pub function read_all_bytes(r: Reader): Result[u8[], IoError] {
+  let first = r.read_chunk_bytes(4096)?;
+  if (first.len() == 0) {
+    return Ok(first);
+  }
+  let second = r.read_chunk_bytes(4096)?;
+  if (second.len() == 0) {
+    return Ok(first);
+  }
+  let b = buf_new(first.len() + second.len());
+  buf_push_bytes_range(b, first, 0, first.len());
+  buf_push_bytes_range(b, second, 0, second.len());
   while (true) {
     match (r.read_chunk_bytes(4096)) {
       Ok(chunk) => {
         if (chunk.len() == 0) {
-          return Ok(b);
+          break;
         }
         buf_push_bytes_range(b, chunk, 0, chunk.len());
       },
@@ -69,51 +77,9 @@ function read_all_buffer(r: Reader): Result[usize, IoError] {
       }
     }
   }
-}
-```
-
-### `4 pub function read_all_bytes(r: Reader): Result[u8[], IoError]`
-
-```fern
-<<4 pub function read_all_bytes(r: Reader): Result[u8[], IoError]>>=
-pub function read_all_bytes(r: Reader): Result[u8[], IoError] {
-  match (read_all_buffer(r)) {
-    Err(e) => {
-      return Err(e);
-    },
-    Ok(b) => {
-      let bytes = buf_take_bytes(b);
-      buf_free(b);
-      return Ok(bytes);
-    }
-  }
-}
-```
-
-### `5 function read_stdin_buffer(): Result[usize, IoError]`
-
-```fern
-<<5 function read_stdin_buffer(): Result[usize, IoError]>>=
-function read_stdin_buffer(): Result[usize, IoError] {
-  let r = stdin();
-  let result = read_all_buffer(r);
-  let closed = r.close();
-  match (result) {
-    Err(e) => {
-      return Err(e);
-    },
-    Ok(b) => {
-      match (closed) {
-        Err(e) => {
-          buf_free(b);
-          return Err(e);
-        },
-        Ok(_) => {
-          return Ok(b);
-        }
-      }
-    }
-  }
+  let bytes = buf_take_bytes(b);
+  buf_free(b);
+  return Ok(bytes);
 }
 ```
 
@@ -122,16 +88,12 @@ function read_stdin_buffer(): Result[usize, IoError] {
 ```fern
 <<6 pub function read_all_stdin_bytes(): Result[u8[], IoError]>>=
 pub function read_all_stdin_bytes(): Result[u8[], IoError] {
-  match (read_stdin_buffer()) {
-    Err(e) => {
-      return Err(e);
-    },
-    Ok(b) => {
-      let bytes = buf_take_bytes(b);
-      buf_free(b);
-      return Ok(bytes);
-    }
-  }
+  let r = stdin();
+  let result = read_all_bytes(r);
+  let closed = r.close();
+  let bytes = result?;
+  closed?;
+  return Ok(bytes);
 }
 
 pub function read_input_bytes(path: string): Result[u8[], IoError] {
@@ -177,23 +139,11 @@ pub function read_line(r: Reader): Result[Option[string], IoError] {
 }
 
 pub function read_all_stdin(): Result[string, IoError] {
-  match (read_stdin_buffer()) {
-    Err(e) => {
-      return Err(e);
-    },
-    Ok(b) => {
-      let bytes = buf_take_bytes(b);
-      buf_free(b);
-      match (utf8.from_bytes(bytes)) {
-        Ok(text) => {
-          return Ok(text);
-        },
-        Err(_) => {
-          return Err(InvalidUtf8("stdin"));
-        }
-      }
-    }
-  }
+  let bytes = read_all_stdin_bytes()?;
+  return match (utf8.from_bytes(bytes)) {
+    Ok(text) => Ok(text),
+    Err(_) => Err(InvalidUtf8("stdin")),
+  };
 }
 
 pub function read_input(path: string): Result[string, IoError] {
@@ -206,7 +156,7 @@ pub function read_input(path: string): Result[string, IoError] {
 
 ### `6a pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError]`
 
-A read of a pipe or a socket can return fewer bytes than it asks for. Such a read allocates all of the request and then copies what it got. Thus each later read asks for no more than the first read returned, which is the most that the source gives in one read. The parts go into one buffer of `n` bytes.
+A read of a pipe or a socket can return fewer bytes than it asks for. Such a read allocates all of the request and then copies what it got. Use the first short read to size subsequent requests. When tiny requests fill, grow them up to 4096 bytes so that a short prefix does not force one read per byte for the rest of the input. Allocate the buffer of `n` bytes when a second read contributes data.
 
 ```fern
 <<6a pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError]>>=
@@ -221,14 +171,23 @@ pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError] {
     return Ok(first);
   }
   let part = got;
-  let out = __bytes_into(__alloc_u8(n), 0, first, 0, got);
+  let out = first;
   while (got < n) {
     let chunk = r.read_chunk_bytes(if (n - got < part) { n - got } else { part })?;
     if (chunk.len() == 0) {
       return Ok(out.truncate(got));
     }
+    if (out.len() < n) {
+      out = __bytes_into(__alloc_u8(n), 0, out, 0, got);
+    }
     out = __bytes_into(out, got, chunk, 0, chunk.len());
     got += chunk.len();
+    if (part < 4096) {
+      part = chunk.len() * 2;
+      if (part > 4096) {
+        part = 4096;
+      }
+    }
   }
   return Ok(out);
 }

@@ -33,7 +33,7 @@ function replay(): test.TestOutcome {
   };
   let input = memory.memory([memory.Segment { at: 0i64, bytes: bytes }], [], 7);
   for at in [0i64, 36i64, 37i64, 38i64, 149i64, 150i64, 228i64, 229i64, 434i64, 497i64, 498i64] {
-    if let Err(message) = check.read(edited, input, want, at) {
+    if let Err(message) = check.read(edited, 0, input, want, at) {
       return test.fail(message);
     }
   }
@@ -51,7 +51,7 @@ function wide(): test.TestOutcome {
   }
   let shifted = changed(mp4.Index { ...index, bytes: index.bytes + offset }, mp4.Track { ...index.tracks[0], packets: rows });
   let input = memory.memory([memory.Segment { at: offset, bytes: bytes }], [], 7);
-  if let Err(message) = check.read(shifted, input, want, 0i64) {
+  if let Err(message) = check.read(shifted, 0, input, want, 0i64) {
     return test.fail(message);
   }
   return test.pass();

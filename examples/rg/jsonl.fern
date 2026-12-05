@@ -4,6 +4,7 @@
 // A text that is valid UTF-8 is {"text":"..."}, and another is
 // {"bytes":"..."} in base64. The escapes are those of serde_json.
 import "std/i64";
+import "std/i32";
 import "std/utf8" as utf8;
 
 const HEX: string = "0123456789abcdef";
@@ -18,7 +19,20 @@ pub struct Counts { matches: i32, lines: i32, printed: i64, searched: i64, searc
 function push_string(h: usize, text: string, lo: i32, hi: i32): void {
   buf_push_byte(h, 34);
   let done = lo;
-  for i in lo..hi {
+  let i = lo;
+  if (hi - lo >= 32) {
+    let bytes = text.as_bytes();
+    while (hi - i >= 16) {
+      let v = __u8x16_load_view(bytes, i);
+      let quoted = __u8x16_or(__u8x16_eq(v, __u8x16_splat(34 as u8)), __u8x16_eq(v, __u8x16_splat(92 as u8)));
+      let escapes = __u8x16_bitmask(__u8x16_or(quoted, __u8x16_lt(v, __u8x16_splat(32 as u8))));
+      if (escapes != 0) {
+        done = push_block_escapes(h, text, i, done, escapes);
+      }
+      i += 16;
+    }
+  }
+  for i in i..hi {
     let b = text[i] as i32;
     if (b >= 32 && b != 34 && b != 92) {
       continue;
@@ -31,21 +45,62 @@ function push_string(h: usize, text: string, lo: i32, hi: i32): void {
   buf_push_byte(h, 34);
 }
 
+@noinline
+function push_block_escapes(h: usize, text: string, i: i32, done: i32, escapes: i32): i32 {
+  while (escapes != 0) {
+    let at = i + escapes.trailing_zeros();
+    buf_push_range(h, text, done, at);
+    push_escape(h, text[at] as i32);
+    done = at + 1;
+    escapes = escapes & escapes - 1;
+  }
+  return done;
+}
+
 function push_escape(h: usize, b: i32): void {
-  let at = __memchr("\"\\\x08\x0c\n\r\t", b, 0);
-  if (at >= 0) {
-    buf_push(h, ["\\\"", "\\\\", "\\b", "\\f", "\\n", "\\r", "\\t"][at]);
+  buf_push_byte(h, 92);
+  let escaped = match (b) {
+    34 => 34,
+    92 => 92,
+    8 => 98,
+    12 => 102,
+    10 => 110,
+    13 => 114,
+    9 => 116,
+    _ => 0,
+  };
+  if (escaped != 0) {
+    buf_push_byte(h, escaped);
     return;
   }
-  buf_push(h, "\\u00");
+  buf_push(h, "u00");
   buf_push_byte(h, HEX[b >> 4] as i32);
   buf_push_byte(h, HEX[b & 15] as i32);
 }
 
+// Each full ASCII block is valid UTF-8. Only the suffix starting with the
+// first non-ASCII block or byte needs the general validator.
+function valid_field(text: string, lo: i32, hi: i32): boolean {
+  let bytes = text.as_bytes();
+  let at = lo;
+  while (hi - at >= 16 && __u8x16_bitmask(__u8x16_load_view(bytes, at)) == 0) {
+    at += 16;
+  }
+  while (at < hi && text[at] < 128u8) {
+    at += 1;
+  }
+  if (at == hi) {
+    return true;
+  }
+  if (at == 0 && hi == text.len()) {
+    return utf8.is_valid(text);
+  }
+  return utf8.is_valid(slice_unchecked(text, at, hi).to_owned());
+}
+
 // Appends {"text":...} or {"bytes":...} for `text` from `lo` to `hi`.
 function push_data(h: usize, text: string, lo: i32, hi: i32): void {
-  let part = slice_unchecked(text, lo, hi);
-  if (utf8.is_valid(part.to_owned())) {
+  if (valid_field(text, lo, hi)) {
     buf_push(h, "{\"text\":");
     push_string(h, text, lo, hi);
   } else {
@@ -86,29 +141,43 @@ function push_base64(h: usize, text: string, lo: i32, hi: i32): void {
   }
 }
 
-function push_path(h: usize, name: string): void {
+// Serialize the path field once for all JSON records in a search.
+pub function path_field(name: string): string {
+  let h = buf_new(name.len());
   buf_push(h, "\"path\":");
   push_data(h, name, 0, name.len());
+  let field = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
+  buf_free(h);
+  return field;
 }
 
 // The message that starts the output of a file.
-pub function begin(h: usize, name: string): void {
+pub function begin(h: usize, path: string): void {
   buf_push(h, "{\"type\":\"begin\",\"data\":{");
-  push_path(h, name);
+  buf_push(h, path);
   buf_push(h, "}}\n");
 }
 
 // A "match" or a "context" message for the line from `start` to `end` of
 // `text`, with its line terminator. `spans` holds the start and the end of
 // each match in the line.
-pub function line(h: usize, kind: string, name: string, text: string, start: i32, end: i32, ln: Option[i32], spans: i32[]): void {
+pub function line(h: usize, kind: string, path: string, text: string, start: i32, end: i32, ln: Option[i32], spans: i32[]): void {
   let stop = if (end < text.len()) { end + 1 } else { end };
-  buf_push(h, "{\"type\":\"" + kind + "\",\"data\":{");
-  push_path(h, name);
+  buf_push(h, "{\"type\":\"");
+  buf_push(h, kind);
+  buf_push(h, "\",\"data\":{");
+  buf_push(h, path);
   buf_push(h, ",\"lines\":");
   push_data(h, text, start, stop);
-  let number = match (ln) { Some(n) => n.to_string(), None => "null" };
-  buf_push(h, ",\"line_number\":" + number + ",\"absolute_offset\":" + start.to_string() + ",\"submatches\":[");
+  buf_push(h, ",\"line_number\":");
+  if let Some(n) = ln {
+    buf_push_decimal(h, n as u64);
+  } else {
+    buf_push(h, "null");
+  }
+  buf_push(h, ",\"absolute_offset\":");
+  buf_push_decimal(h, start as u64);
+  buf_push(h, ",\"submatches\":[");
   let k = 0;
   while (k < spans.len()) {
     if (k > 0) {
@@ -116,7 +185,11 @@ pub function line(h: usize, kind: string, name: string, text: string, start: i32
     }
     buf_push(h, "{\"match\":");
     push_data(h, text, start + spans[k], start + spans[k + 1]);
-    buf_push(h, ",\"start\":" + spans[k].to_string() + ",\"end\":" + spans[k + 1].to_string() + "}");
+    buf_push(h, ",\"start\":");
+    buf_push_decimal(h, spans[k] as u64);
+    buf_push(h, ",\"end\":");
+    buf_push_decimal(h, spans[k + 1] as u64);
+    buf_push(h, "}");
     k += 2;
   }
   buf_push(h, "]}}\n");
@@ -143,9 +216,9 @@ function elapsed(nanos: i64, sorted: boolean): string {
 
 // The message that ends the output of a file. `binary` is the offset of the
 // first NUL byte, or -1.
-pub function end(h: usize, name: string, binary: i32, c: Counts, nanos: i64): void {
+pub function end(h: usize, path: string, binary: i32, c: Counts, nanos: i64): void {
   buf_push(h, "{\"type\":\"end\",\"data\":{");
-  push_path(h, name);
+  buf_push(h, path);
   buf_push(h, ",\"binary_offset\":" + (if (binary < 0) { "null" } else { binary.to_string() }));
   buf_push(h, ",\"stats\":{\"elapsed\":" + elapsed(nanos, false) + ",\"searches\":" + c.searches.to_string());
   buf_push(h, ",\"searches_with_match\":" + c.with_match.to_string() + ",\"bytes_searched\":" + c.searched.to_string());

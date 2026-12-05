@@ -226,6 +226,9 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
     if (count > limits.max_samples - output.len()) {
       return Err(pcm.Limit);
     }
+    if (h.bytes == input.len()) {
+      return Ok(Decoded { sample_rate: h.sample_rate, channels: h.channels, samples: frame.samples });
+    }
     for i in 0..count {
       output = output.append(frame.samples[i]);
     }

@@ -196,7 +196,7 @@ func RunDigestCheckByteCasesAgainst(t *testing.T, utility, bin string, runner, o
 			var want []byte
 			var diagnostic string
 			var code int
-			if tc.invalid {
+			if tc.invalid && isWasiRunner(runner) {
 				code, want = 1, []byte("f: OK\n")
 				label := "checks"
 				if tc.stdin {

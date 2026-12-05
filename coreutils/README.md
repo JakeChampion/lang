@@ -32,6 +32,21 @@ them all:
 $ for f in coreutils/*.fern; do fern -O -target arm64-linux -o "bin/$(basename "$f" .fern)" "$f"; done
 ```
 
+On x86-64 Linux, glibc changed the 32-bit seconds field in utmp records
+from signed to unsigned in 2.40. The checked-in profile targets the
+Ubuntu 24.04 CI system (glibc 2.39). When packaging for another x86-64
+glibc system, generate the profile in the build tree before compiling
+the utilities. Compile the probe against the intended target's headers
+and run it on that target or under its emulator.
+
+```sh
+cc -std=c11 scripts/gen-utmp-abi.c -o /tmp/gen-utmp-abi
+/tmp/gen-utmp-abi > coreutils/lib/utmp_abi.fern
+```
+
+AArch64 Linux uses its native 64-bit seconds field. Darwin uses its own
+utmpx layout.
+
 Or all of them in ONE binary, which picks the utility from the name it is
 invoked as:
 

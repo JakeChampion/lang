@@ -57,8 +57,6 @@ def bit_text(data):
 def frames(stream):
     out = list(PCE.frames(stream))
     for frame in out:
-        if frame[0] != 0xff or frame[1] & 0xf6 != 0xf0:
-            raise ValueError('ADTS sync')
         if not frame[1] & 1:
             raise ValueError('unprotected ADTS')
         if frame[6] & 3 != 0:
@@ -286,15 +284,15 @@ def main():
             run('-i', str(temp / FILES[base]), '-c:a', 'pcm_f32le', '-f', 'f32le', str(temp / 'plain.f32'))
             pcm = (temp / 'out.f32').read_bytes()
             plain = (temp / 'plain.f32').read_bytes()
+            count = 2 if base == 'stereo' else 3
+            PCE.check_pcm(name, stream, count, pcm)
+            PCE.check_pcm(base, bases[base], count, plain)
             if pcm == plain:
                 raise ValueError(name + ': coupling changes no sample')
             (temp / 'in.aac').write_bytes(coupled(bases[base], donors, LAYOUTS[base], [], sf))
             run('-i', str(temp / 'in.aac'), '-c:a', 'pcm_f32le', '-f', 'f32le', str(temp / 'layout.f32'))
             if (temp / 'layout.f32').read_bytes() != plain:
                 raise ValueError(name + ': FFmpeg channel order')
-            count = 2 if base == 'stereo' else 3
-            if len(pcm) % (4 * count) != 0:
-                raise ValueError('partial FFmpeg PCM frame')
             rows.append(f'    aac_vectors.Vector {{ name: "{name}", rate: {RATE}, channels: {count}, '
                         f'count: {len(pcm) // 4}, bytes: "{PCE.packed(stream)}", pcm: "{PCE.packed(pcm)}" }}')
             print(name, 'frames', len(frames(stream)))

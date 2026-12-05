@@ -16,6 +16,40 @@ walkie = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(walkie)
 
 
+class PhaseLogTest(unittest.TestCase):
+    def test_restart_phases_save_each_log_before_clearing_it(self):
+        phases = iter(["call", "reconnect", "server-entry"])
+        with tempfile.TemporaryDirectory() as directory, contextlib.ExitStack() as mocks:
+            def adb(*args, **kwargs):
+                if args == ("logcat", "-c"):
+                    phase = next(phases)
+                    self.assertEqual(Path(directory, f"logcat-{phase}.txt").read_text(), phase)
+                return ""
+
+            mocks.enter_context(mock.patch.object(walkie, "adb", side_effect=adb))
+            mocks.enter_context(mock.patch.object(walkie, "logcat", side_effect=[
+                "call", "identity check", "reconnect", "server-entry", "final startup"
+            ]))
+            mocks.enter_context(mock.patch.object(walkie, "start_both", return_value=("1", "2")))
+            mocks.enter_context(mock.patch.object(walkie, "known_phones", return_value=1))
+            for name in ("wait_for", "to_front"):
+                mocks.enter_context(mock.patch.object(walkie, name))
+            mocks.enter_context(mock.patch.object(walkie.time, "sleep"))
+            walkie.meet_again(directory)
+            walkie.type_server(720, 1280, directory)
+            walkie.save(directory)
+            self.assertEqual(list(phases), [])
+            self.assertEqual(Path(directory, "logcat.txt").read_text(), "final startup")
+
+    def test_failed_capture_keeps_device_log(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            walkie, "logcat", side_effect=walkie.Failure("capture failed")
+        ), mock.patch.object(walkie, "adb") as adb:
+            with self.assertRaises(walkie.Failure):
+                walkie.archive_log(directory, "call")
+            adb.assert_not_called()
+
+
 class FreezerTest(unittest.TestCase):
     def test_waits_for_the_live_state_without_a_reboot(self):
         states = iter(["use_freezer=true\n", "  use_freezer=false\n"])
@@ -67,7 +101,34 @@ class FreezerCleanupTest(unittest.TestCase):
                     self.assertEqual(settings_writes, [restore] if restore else [])
 
 
+class WakeLockTest(unittest.TestCase):
+    def test_each_copy_must_hold_an_enabled_partial_lock(self):
+        row = "  PARTIAL_WAKE_LOCK              'fern:walkie' ACQ=-4s (uid=10180 pid=123)"
+        other = row.replace("pid=123", "pid=456")
+        dump = "\n".join(["Wake Locks: size=5", row, row, other.replace("ACQ=", "DISABLED ACQ="),
+                          other.replace("PARTIAL_WAKE_LOCK", "SCREEN_DIM_WAKE_LOCK"),
+                          other.replace("fern:walkie", "fern:walkie-other"), "", "History:", other])
+        self.assertEqual(walkie.walkie_wake_lock_owners(dump), {"123"})
+        self.assertEqual(walkie.walkie_wake_lock_owners("Wake Locks: size=2\n" + row + "\n" + other),
+                         {"123", "456"})
+
+
 class AdbTest(unittest.TestCase):
+    def test_screen_size_uses_the_active_dimensions(self):
+        for output, expected in [
+            ("Physical size: 1080x1920", (1080, 1920)),
+            ("Override size: 640x960\nPhysical size: 1080x1920\nextra info", (640, 960)),
+        ]:
+            with self.subTest(output=output), mock.patch.object(walkie, "adb", return_value=output):
+                self.assertEqual(walkie.screen_size(), expected)
+
+    def test_unusable_screen_size_is_a_device_check_failure(self):
+        for output in ["", "display unavailable", "Physical size: 0x1920",
+                       "Physical size: 1080x1920\nOverride size: unknown"]:
+            with self.subTest(output=output), mock.patch.object(walkie, "adb", return_value=output):
+                with self.assertRaises(walkie.Failure):
+                    walkie.screen_size()
+
     def test_refocus_uses_a_launcher_intent_that_reuses_the_top_activity(self):
         with mock.patch.object(walkie, "adb") as adb, mock.patch.object(walkie.time, "sleep"):
             walkie.to_front(walkie.FIRST)

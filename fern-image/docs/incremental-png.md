@@ -47,25 +47,27 @@ Each graph execution creates a fresh session after graph, cache, and budget admi
 ## Logical admission
 
 Let `F` be the exact filtered length and `R` the byte stride of one row.
-Let `W` be the smaller of `F` and 32768.
+Let `C` be the smaller of `F` and 32768, the maximum validation chunk.
+Let `W` be the smaller of `C` and the history size advertised by the zlib header.
+Inspection charges `C` for history when the header is invalid.
 The full-range plan charges these logical payload lengths:
 
 - Three times the encoded PNG length covers input, collected IDAT bytes, and the raw-body copy.
 - `W` covers reader history.
 - 16384 bytes provide a conservative allowance for bounded DEFLATE tables and their temporary arrays.
-- `2 * R + W + 1` covers two rows, an output chunk, and the filter byte.
+- `2 * R + C + 1` covers two rows, an output chunk, and the filter byte.
 
 The table allowance uses the current reader's fixed symbol and code-length limits.
 
 For grayscale, the filtered length and filter dependencies use the encoded row width.
 The row allowance covers the greater of two expanded rows and two encoded rows plus one expanded row.
-The plan adds the window and filter-byte allowances to that row allowance.
+The plan adds the output chunk and filter-byte allowances to that row allowance.
 Its work charge uses the encoded prefix width and one expanded width for each selected row.
 
 Indexed plans use the same row allowance and also retain four bytes per palette entry.
 Their extra preflight work is image height times the sum of encoded row bytes and image width.
 Validation keeps two encoded rows within that allowance, with no complete filtered frame.
-Nonindexed plans retain their previous charges and limits.
+
 
 Fixed trees use at most 288 literal/length symbols and 30 distance symbols.
 Dynamic headers use at most 316 combined code-length entries.

@@ -223,7 +223,8 @@ def main():
                     timeout=30,
                 ).read()
             )
-            assert hashlib.sha256(data).hexdigest() == digest, name
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise ValueError(f"reference source hash mismatch: {name}")
             (temp / name).write_bytes(data)
         driver = ROOT / "scripts/audio-reference/wavpack_predict.c"
         shutil.copy(driver, temp / driver.name)
@@ -250,13 +251,15 @@ def main():
             count = case["frames"] * case["channels"]
             if case.get("adaptive"):
                 case["final_weight"] = struct.unpack_from("<i", raw, at)[0]
-                assert not -32768 <= case["final_weight"] <= 32767
+                if -32768 <= case["final_weight"] <= 32767:
+                    raise ValueError(f"{case['name']}: adaptive weight did not exceed 16 bits")
                 at += 4
                 case["samples"] = list(struct.unpack_from("<" + "i" * count, raw, at))
                 at += count * 4
             case["expected"] = list(struct.unpack_from("<" + "i" * count, raw, at))
             at += count * 4
-        assert at == len(raw)
+        if at != len(raw):
+            raise ValueError(f"unexpected trailing predictor output: {len(raw) - at} bytes")
         encoded = file_control()
         path = temp / "large-history.wv"
         path.write_bytes(encoded)
@@ -292,11 +295,13 @@ def main():
     meta = ROOT / "scripts/audio-reference/wavpack-predict-vectors.json"
     meta_text = json.dumps(metadata, indent=2) + "\n"
     if args.check:
-        assert path.read_text() == text, "kernel vectors differ"
+        if path.read_text() != text:
+            raise SystemExit("kernel vectors differ")
         frozen = json.loads(meta.read_text())
-        assert {k: v for k, v in frozen.items() if k != "c_compiler"} == {
-            k: v for k, v in metadata.items() if k != "c_compiler"
-        }, "kernel metadata differs"
+        frozen.pop("c_compiler", None)
+        metadata.pop("c_compiler")
+        if frozen != metadata:
+            raise SystemExit("kernel metadata differs")
     else:
         path.write_text(text)
         meta.write_text(meta_text)

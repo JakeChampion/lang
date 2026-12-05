@@ -25,28 +25,38 @@ lib.opus_decoder_create.restype = ctypes.c_void_p
 lib.opus_decode_float.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
 lib.opus_decoder_destroy.argtypes = [ctypes.c_void_p]
 lines = subprocess.check_output([str(output)], text=True).splitlines()
-assert len(lines) == 24
+if len(lines) != 24:
+    raise SystemExit(f'expected 24 Opus packets, got {len(lines)}')
 maximum = 0.0
 maximum_rms = 0.0
-for i, line in enumerate(lines):
-    cc, count, packet, pcm = line.split()
-    cc, count = int(cc), int(count)
-    packet = bytes.fromhex(packet)
-    ours = struct.unpack('<' + 'f' * (count * cc), bytes.fromhex(pcm))
-    if i % 3 == 0:
-        error = ctypes.c_int()
-        decoder = lib.opus_decoder_create(48000, cc, ctypes.byref(error))
-        assert decoder and error.value == 0
-    samples = (ctypes.c_float * (count * cc))()
-    assert lib.opus_decode_float(decoder, packet, len(packet), samples, count, 0) == count
-    differences = [abs(a - b) for a, b in zip(samples, ours)]
-    assert all(math.isfinite(d) for d in differences)
-    error = max(differences)
-    rms = math.sqrt(sum(d * d for d in differences) / len(differences))
-    assert error <= 0.0001 and rms <= 0.00003, (i, error, rms)
-    maximum = max(maximum, error)
-    maximum_rms = max(maximum_rms, rms)
-    if i % 3 == 2:
+for group in range(8):
+    channels = 1 + group // 4
+    frames = (120, 240, 480, 960)[group % 4]
+    status = ctypes.c_int()
+    decoder = lib.opus_decoder_create(48000, channels, ctypes.byref(status))
+    if not decoder or status.value != 0:
+        raise SystemExit(f'cannot create Opus decoder: error {status.value}')
+    try:
+        for i in range(3 * group, 3 * group + 3):
+            cc, count, packet_hex, pcm = lines[i].split()
+            if (int(cc), int(count)) != (channels, frames):
+                raise SystemExit(f'packet {i}: expected {channels} channels and {frames} frames, got {cc} and {count}')
+            packet = bytes.fromhex(packet_hex)
+            ours = struct.unpack('<' + 'f' * (frames * channels), bytes.fromhex(pcm))
+            samples = (ctypes.c_float * (frames * channels))()
+            decoded = lib.opus_decode_float(decoder, packet, len(packet), samples, frames, 0)
+            if decoded != frames:
+                raise SystemExit(f'packet {i}: expected {frames} decoded frames, got {decoded}')
+            differences = [abs(a - b) for a, b in zip(samples, ours)]
+            if not all(math.isfinite(d) for d in differences):
+                raise SystemExit(f'packet {i}: nonfinite PCM difference')
+            peak = max(differences)
+            rms = math.sqrt(sum(d * d for d in differences) / len(differences))
+            if peak > 0.0001 or rms > 0.00003:
+                raise SystemExit(f'packet {i}: PCM difference exceeds tolerance (peak {peak}, RMS {rms})')
+            maximum = max(maximum, peak)
+            maximum_rms = max(maximum_rms, rms)
+    finally:
         lib.opus_decoder_destroy(decoder)
 print(f'24 Opus packets interoperate with {lib.opus_get_version_string().decode()}')
 print(f'maximum sample difference: {maximum:.8f}, maximum RMS difference: {maximum_rms:.8f}')
