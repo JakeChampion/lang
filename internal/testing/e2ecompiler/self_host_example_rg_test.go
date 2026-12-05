@@ -560,6 +560,7 @@ func rgLateCases() []rgCase {
 		rgCase{args: rgArgs("--debug -j1 --color=always --hyperlink-format=file:{wslprefix}{path} -H foo a.txt"), env: []string{"WSL_DISTRO_NAME=Fern"}},
 		rgCase{args: rgArgs("--debug -j1 --color=always --hyperlink-format=file:{wslprefix}{path} -H foo a.txt"), env: []string{"WSL_DISTRO_NAME=Fern\xff"}},
 		rgCase{args: rgArgs("--files --sort path tree"), env: []string{"HOME=DIR/.global-ignore-home"}},
+		rgCase{args: rgArgs("--debug --no-messages --sort path --ignore-file tree/extra.ignore foo tree/a.txt"), env: []string{"HOME=DIR/.global-ignore-home"}},
 		rgCase{args: rgArgs("--files --sort path ../tree"), dir: ".empty-home", env: []string{"HOME="}},
 		config("--no-config foo a.txt", "rgconfig"),
 		config("-N --colors match:fg:red foo a.txt", "rgconfig"),
@@ -727,8 +728,10 @@ func rgTree(t *testing.T, dir string) {
 	big.WriteString("abc\x00def foo\nfoo after the NUL byte\n")
 	files := map[string]string{
 		".global-ignore-home/.gitconfig": "[core]\n excludesFile\n = \" ~/ignore \"\n#\xff\n",
-		".global-ignore-home/ignore":     "a.txt\n",
+		".global-ignore-home/ignore":     "a.txt\n{bad\n",
 		".empty-home/.config/git/ignore": "a.txt\n",
+
+		".ignore-fixtures/it's-rules": "Makefile\n",
 
 		"linked/.git":                "gitdir: ../linked-admin\r\nignored\xff",
 		"linked/keep":                "",
@@ -850,6 +853,7 @@ func rgWalkCases() []rgCase {
 		in("", "--sort path --ignore-file tree/extra.ignore foo tree"),
 		in("", "--sort path --ignore-file nofile foo tree"),
 		in("", "--files --debug --sort path --ignore-file tree/extra.ignore tree/a.txt"),
+		in("", "--files --debug --sort path --ignore-file .ignore-fixtures/it's-rules tree/src"),
 		in("", "--files --sort path --ignore-file /proc/self/mem tree"),
 		in("", "--files --null --sort path bytepaths"),
 		in("", "--sort path foo bytepaths"),

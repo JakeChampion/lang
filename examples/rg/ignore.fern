@@ -271,7 +271,7 @@ function (m: Matcher) described_rule(path: string, is_dir: boolean): (i32, strin
   while (k >= 0) {
     let r = m.rules[k];
     if ((!r.dir_only || is_dir) && r.glob.matches(p)) {
-      let from = if (m.file == "") { "None" } else { "Some(" + logs.quoted(m.file) + ")" };
+      let from = if (m.file == "") { "None" } else { "Some(" + logs.quoted(m.file, true) + ")" };
       let text = "Glob { from: " + from + ", original: " + logs.quoted(r.original) + ", actual: " + logs.quoted(r.actual) + f", is_whitelist: {r.whitelist}, is_only_dir: {r.dir_only} " + "}";
       return (if (r.whitelist) { KEEP } else { IGNORE }, text);
     }
