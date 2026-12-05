@@ -13398,6 +13398,12 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
         return "boolean";
       }
       let left = irt_guess(b.left, params, funcs, structs, enums);
+      if (b.op == "+" && left == "str") {
+        let right = irt_guess(b.right, params, funcs, structs, enums);
+        if (right == "str" || right == "string") {
+          return "string";
+        }
+      }
       if (ast.is_checked_code(b.code)) {
         let right = irt_guess(b.right, params, funcs, structs, enums);
         let payload = irt_checked_integer(b, left, right);
