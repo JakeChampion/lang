@@ -10,22 +10,9 @@ import statistics
 import subprocess
 
 from bench_cpu import cpu_model
-from mp3_bench_metrics import max_pcm_error, pin_cpu, run_trial, timed_metrics
+from mp3_bench_metrics import max_pcm_error, pin_cpu, run_trial, sha, timed_metrics, tree_hash
 
 ROOT = Path(__file__).resolve().parent.parent
-
-
-def sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
-def tree_hash(root):
-    value = hashlib.sha256()
-    for path in sorted(root.rglob('*')):
-        if path.is_file():
-            value.update(path.relative_to(root).as_posix().encode() + b'\0')
-            value.update(path.read_bytes())
-    return value.hexdigest()
 
 
 def run(command, log):

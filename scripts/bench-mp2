@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Compare native Layer II decode with pinned scalar and SIMD minimp3."""
 import argparse
-import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -10,26 +9,13 @@ import statistics
 import subprocess
 
 from bench_cpu import cpu_model
-from mp3_bench_metrics import max_pcm_error, pin_cpu, run_trial, timed_metrics
+from mp3_bench_metrics import max_pcm_error, pin_cpu, run_trial, sha, timed_metrics, tree_hash
 
 ROOT = Path(__file__).resolve().parent.parent
 HEADERS = {
     'minimp3.h': '57e437c5c1f0e8b243885d3929c8973b5e6c778451e0100ab4251d19915cb3ad',
     'minimp3_ex.h': '8437f3fc1d4d8ab2269a1624f5380a08df1967a048f8887789bae6e25db7db79',
 }
-
-
-def sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
-def tree_hash(root):
-    value = hashlib.sha256()
-    for path in sorted(root.rglob('*')):
-        if path.is_file():
-            value.update(path.relative_to(root).as_posix().encode() + b'\0')
-            value.update(path.read_bytes())
-    return value.hexdigest()
 
 
 def main():
