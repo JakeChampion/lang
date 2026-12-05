@@ -14780,8 +14780,10 @@ function type_assoc_req(s: Scope, tyname: string, field: string): AssocHit {
           }
           return h;
         }
-        let is_const: boolean = match (s.lookup_assoc_sig(base, field)) { Some(sig) => sig.is_const, None => false };
-        let ret_own: boolean = match (s.lookup_assoc_sig(base, field)) { Some(sig) => sig.ret_own, None => false };
+        let (is_const, ret_own) = match (s.lookup_assoc_sig(base, field)) {
+          Some(sig) => (sig.is_const, sig.ret_own),
+          None => (false, false),
+        };
         return AssocHit { ret_own: ret_own, found: true, ret: "", owner: "", params: [], is_const: is_const };
       }
     }
