@@ -1923,7 +1923,11 @@ function obsolete_advice(k: Key): string {
   let fresh = "-k " + (sword + 1).to_string();
   if (k.eword != field_max()) {
     old = old + " -" + (k.eword + 1).to_string();
-    fresh = fresh + "," + (k.eword + 1).to_string();
+    let end_field = k.eword + 1;
+    if (k.echar == field_max()) {
+      end_field += 1;
+    }
+    fresh = fresh + "," + end_field.to_string();
   }
   return "obsolescent key " + gnu.quote(old) + " used; consider " + gnu.quote(fresh) + " instead";
 }
@@ -1936,10 +1940,11 @@ function spans_fields(k: Key): boolean {
   return sfield < k.eword;
 }
 
-function key_warnings(keys: Key[], tab: i32, gkey_only: boolean, gkey: Key): void {
+function key_warnings(keys: Key[], tab: i32, gkey_only: boolean, gkey: Key, last_resort: boolean): void {
   gnu.error("text ordering performed using simple byte comparison");
   let ugkey = gkey;
   let span = false;
+  let general_span = false;
   let any_numeric = false;
   let i = 0;
   while (i < keys.len()) {
@@ -1956,23 +1961,25 @@ function key_warnings(keys: Key[], tab: i32, gkey_only: boolean, gkey: Key): voi
       gnu.error("key " + (i + 1).to_string() + " has zero width and will be ignored");
     }
     let line_offset = k.eword == 0 && k.echar != 0;
-    let significant = !k.skipsblanks && !(num || k.month) || !k.skipeblanks && k.echar != 0;
+    let significant = !k.skipsblanks && (!(num || k.month) || k.schar != 0) || !k.skipeblanks && k.echar != 0;
     if (!zero_width && !gkey_only && tab == tab_default() && !line_offset && significant) {
       gnu.error("leading blanks are significant in key " + (i + 1).to_string() + "; consider also specifying 'b'");
     }
     if (!gkey_only && num && spans_fields(k)) {
       gnu.error("key " + (i + 1).to_string() + " is numeric and spans multiple fields");
       span = true;
+      general_span = general_span || k.general;
     }
     ugkey = unused_globals(ugkey, k);
     i += 1;
   }
   if (any_numeric) {
-    numeric_locale_warnings(tab, span);
+    numeric_locale_warnings(tab, span, general_span);
   }
-  if (!default_key_compare(ugkey)) {
+  let unused_reverse = ugkey.reverse && !gkey_only && keys.len() > 0;
+  if (!default_key_compare(ugkey) || unused_reverse && !last_resort) {
     let shown = ugkey;
-    if (!gkey_only) {
+    if (last_resort) {
       shown = Key { ...shown, reverse: false };
     }
     let opts = key_to_opts(shown);
@@ -1982,7 +1989,7 @@ function key_warnings(keys: Key[], tab: i32, gkey_only: boolean, gkey: Key): voi
       gnu.error("options '-" + opts + "' are ignored");
     }
   }
-  if (ugkey.reverse && !gkey_only && keys.len() > 0) {
+  if (unused_reverse && last_resort) {
     gnu.error("option '-r' only applies to last-resort comparison");
   }
 }
@@ -1998,7 +2005,7 @@ function unused_globals(u: Key, k: Key): Key {
   return Key { ...out, skipsblanks: out.skipsblanks && !k.skipsblanks, skipeblanks: out.skipeblanks && !k.skipeblanks, month: out.month && !k.month, numeric: out.numeric && !k.numeric, general: out.general && !k.general, human: out.human && !k.human, random: out.random && !k.random, version: out.version && !k.version, reverse: out.reverse && !k.reverse };
 }
 
-function numeric_locale_warnings(tab: i32, span: boolean): void {
+function numeric_locale_warnings(tab: i32, span: boolean, general_span: boolean): void {
   if (tab == 46) {
     if (span) {
       gnu.error("field separator " + gnu.quote(".") + " is treated as a decimal point in numbers");
@@ -2009,6 +2016,8 @@ function numeric_locale_warnings(tab: i32, span: boolean): void {
   }
   if (span && tab == 45) {
     gnu.error("field separator " + gnu.quote("-") + " is treated as a minus sign in numbers");
+  } else if (general_span && tab == 43) {
+    gnu.error("field separator " + gnu.quote("+") + " is treated as a plus sign in numbers");
   }
   gnu.error("numbers use " + gnu.quote(".") + " as a decimal point in this locale");
 }
@@ -2590,7 +2599,7 @@ function run(a0: Args): i32 {
     return sort_failure();
   }
   if (a.debug) {
-    key_warnings(keys, a.tab, gkey_only, a.gkey);
+    key_warnings(keys, a.tab, gkey_only, a.gkey, !(a.stable || a.unique));
   }
   let need_random = false;
   i = 0;
