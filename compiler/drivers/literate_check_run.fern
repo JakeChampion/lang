@@ -270,6 +270,21 @@ function test_blocks(): test.TestOutcome {
   return test.pass();
 }
 
+function test_directive_whitespace(): test.TestOutcome {
+  for space in ["\t", "\r", "\x0b", "\x0c", "\u{0085}", "\u{00A0}", "\u{1680}", "\u{2007}", "\u{2028}", "\u{202F}", "\u{3000}"] {
+    let d = literate.parse("```fern file=alpha.fern" + space + "entry\nsource\n```\n```fern test" + space + "name=sample\ncheck\n```");
+    if (d.blocks[0].kind != literate.FILE || d.blocks[0].name != "alpha.fern" || !d.blocks[0].is_entry
+      || d.blocks[1].kind != literate.TEST || d.blocks[1].name != "sample") {
+      return test.fail("whitespace between fence directives");
+    }
+  }
+  let d = literate.parse("```fern file=one\u{200B}entry\nx\n```");
+  if (d.blocks[0].name != "one\u{200B}entry" || d.blocks[0].is_entry) {
+    return test.fail("non-whitespace inside a file name");
+  }
+  return test.pass();
+}
+
 function test_doctests(): test.TestOutcome {
   let s26 = "```fern\n<<h>>=\nfn h() {}\n```\n```fern test name=\"adds\"\n<<h>>\nfn main() {}\n```\n```fern test\nfn main() {}\n```\n";
   match (literate.doctests(s26)) {
@@ -302,6 +317,7 @@ function main(): i32 {
   r = r.it("files", test_files);
   r = r.it("maps", test_maps);
   r = r.it("blocks", test_blocks);
+  r = r.it("directive whitespace", test_directive_whitespace);
   r = r.it("doctests", test_doctests);
   return r.finish();
 }

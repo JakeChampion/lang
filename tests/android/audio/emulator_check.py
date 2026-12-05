@@ -104,6 +104,8 @@ def capture_device_state(directory, phase):
         except subprocess.CalledProcessError as exc:
             state[service] = {"stdout": exc.stdout, "stderr": exc.stderr,
                               "exit_code": exc.returncode}
+        except OSError as exc:
+            state[service] = {"exit_code": None, "error": str(exc)}
         state[service]["host_start_ns"] = start
         state[service]["host_end_ns"] = time.monotonic_ns()
     (directory / f"device-{phase}.json").write_text(json.dumps(state, indent=2) + "\n")
@@ -180,6 +182,9 @@ def main(apk, out):
                         else:
                             partial.write_text(exc.stdout, encoding="utf-8")
                         record["partial_logcat"] = partial.name
+                    raise
+                except OSError as exc:
+                    record["logcat_error"] = {"exit_code": None, "error": str(exc)}
                     raise
                 if CRASH.search(log) or all(p.search(log) for p in LINES):
                     break
