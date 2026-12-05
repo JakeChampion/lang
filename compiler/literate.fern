@@ -46,16 +46,6 @@ function fence_open_len(line: string): i32 {
   return 0;
 }
 
-function fence_lang(line: string): string {
-  let info = fence_info(line);
-  let j = 0;
-  let m = info.len();
-  while (j < m && info[j] != b' ' && info[j] != b'\t') {
-    j += 1;
-  }
-  return slice_unchecked(info, 0, j).to_owned().to_ascii_lower();
-}
-
 function fence_info(line: string): string {
   let i = leading_ws_len(line);
   let n = line.len();
@@ -86,9 +76,9 @@ function split_ws(s: string): string[] {
 
 struct Directives { file: string, name: string, entry: boolean, test: boolean }
 
-function directives(line: string): Directives {
+function directives(info: string): Directives {
   let d = Directives { file: "", name: "", entry: false, test: false };
-  for w in split_ws(fence_info(line)) {
+  for w in split_ws(info) {
     if (w.starts_with("file=")) {
       d = Directives { ...d, file: trim_quotes(slice_unchecked(w, 5, w.len()).to_owned()) };
     } else if (w.starts_with("name=")) {
@@ -206,10 +196,14 @@ pub function join_range(lines: string[], from: i32, to: i32): string {
 
 function fence_block(lines: string[], open: i32, count: i32, raw: string): Block {
   let b = Block { kind: PROSE, name: "", raw: raw, line: open + 1, is_entry: false, first: open + 1, count: count };
-  if (fence_lang(lines[open]) != "fern") {
+  let info = fence_info(lines[open]);
+  if (info.len() < 4 || !slice_unchecked(info, 0, 4).eq_ignore_ascii_case("fern")) {
     return b;
   }
-  let d = directives(lines[open]);
+  if (info.len() > 4 && info[4] != b' ' && info[4] != b'\t') {
+    return b;
+  }
+  let d = directives(slice_unchecked(info, 4, info.len()));
   if (d.file.len() > 0) {
     return Block { ...b, kind: FILE, name: d.file, is_entry: d.entry };
   }
