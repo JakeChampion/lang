@@ -731,7 +731,7 @@ function reflog_at(repo: refs.Repo, st: Rev, name: string, ref: refs.Dwim, spec:
   if (entries.len() == 0) {
     return if (nth == 0) { found(st, ref.hash) } else { die(st, "log for " + real + " is empty") };
   }
-  let zero = "0".repeat(2 * repo.width);
+  let zero = objects.null_name(repo.width);
   let newer_old = zero;
   let i = entries.len();
   while (i > 0) {

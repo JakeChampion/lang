@@ -4233,7 +4233,7 @@ function follow_source(st: store.Store, base: string, tree: string, path: u8[]):
       deleted = deleted.insert(unsafe { string_from_bytes_unchecked(c.path) }, true);
     }
   }
-  let zero = "0".repeat(2 * st.width);
+  let zero = objects.null_name(st.width);
   let sources: treediff.Change[] = [];
   for c in old {
     sources = sources.append(treediff.Change { status: b'D', path: c.path, old_mode: c.new_mode, new_mode: "", old_hash: c.new_hash, new_hash: zero, old_path: c.path, score: 0 });
