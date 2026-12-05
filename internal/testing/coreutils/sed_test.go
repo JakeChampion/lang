@@ -617,6 +617,17 @@ func sedUTF8Cases() []invocation {
 			}
 		},
 	})
+	for _, codeset := range []string{"lAtIn1", "L1", "ISO_8859-1:1987", "L!1", "latin-1", "ISO.8859.1", "88591"} {
+		cases = append(cases, invocation{
+			name: "Latin-1 numeric category " + codeset, args: []string{"s/./X/g"}, stdin: "é中\n",
+			env: []string{"LC_ALL=", "LANG=C.UTF-8", "LC_NUMERIC=fern." + codeset, "LOCPATH=."},
+			seedTree: func(t *testing.T, dir string) {
+				if err := os.Symlink("/usr/lib/locale/de_DE", filepath.Join(dir, "fern")); err != nil {
+					t.Fatal(err)
+				}
+			},
+		})
+	}
 	for _, tc := range []struct{ locale, name, data string }{
 		{"fern.UTF-8", "fern", "C.utf8"},
 		{"fern_XX.utf8@euro", "fern", "C.utf8"},

@@ -149,9 +149,8 @@ function normalize(codeset: string): string {
   return out;
 }
 
-// Whether glibc's gconv takes the codeset for UTF-8. The comparison keeps
-// the letters in upper case, the digits and the bytes "_-.,:".
-function utf8_codeset(codeset: string): boolean {
+// gconv compares upper-case letters, digits and the punctuation "_-.,:".
+function gconv_name(codeset: string): string {
   let h = buf_new(codeset.len());
   for k in 0..codeset.len() {
     let c = codeset[k] as i32;
@@ -163,7 +162,19 @@ function utf8_codeset(codeset: string): boolean {
   }
   let up = buf_take(h);
   buf_free(h);
-  return up == "UTF-8" || up == "UTF8";
+  return up;
+}
+
+function utf8_codeset(codeset: string): boolean {
+  let name = gconv_name(codeset);
+  return name == "UTF-8" || name == "UTF8";
+}
+
+function matches_codeset(requested: string, actual: string): boolean {
+  if (actual == "ISO-8859-1") {
+    return ["ISO-8859-1", "ISO-IR-100", "ISO_8859-1:1987", "ISO_8859-1", "ISO8859-1", "ISO88591", "LATIN1", "L1", "IBM819", "CP819", "CSISOLATIN1", "8859_1", "OSF00010001"].contains(gconv_name(requested));
+  }
+  return normalize(requested) == normalize(actual);
 }
 
 // The names that glibc tries from most to least exact. A name never has
@@ -458,7 +469,7 @@ function glibc_category_file(category: string, index: i32): Option[CategoryFile]
 function ctype_codeset(f: CategoryFile): string {
   let code = category_codeset(f.path, f.base, f.length, "LC_CTYPE");
   let parts = explode(f.name);
-  return if (parts.has_codeset && normalize(parts.codeset) != normalize(code)) { "" } else { code };
+  return if (parts.has_codeset && !matches_codeset(parts.codeset, code)) { "" } else { code };
 }
 
 // glibc LC_CTYPE items 41 through 50 hold the multibyte output digits.
@@ -854,7 +865,7 @@ function directory_loads_glibc(p: Parts, category: string, dirs: string[]): bool
         if (category == "LC_CTYPE" || utf8_codeset(p.codeset)) {
           return utf8_codeset(actual);
         }
-        return actual != "" && (!p.has_codeset || normalize(p.codeset) == normalize(actual));
+        return actual != "" && (!p.has_codeset || matches_codeset(p.codeset, actual));
       }
     }
     k += 1;
