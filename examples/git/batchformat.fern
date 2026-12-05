@@ -6,10 +6,10 @@ pub const DEFAULT: string = "%(objectname) %(objecttype) %(objectsize)";
 
 pub struct Piece { text: string, atom: boolean }
 
-pub struct Format { standard: boolean, pieces: Piece[], object_header: boolean, rest: boolean, disk: boolean, base: boolean }
+pub struct Format { standard: boolean, pieces: Piece[], object_type: boolean, object_size: boolean, rest: boolean, disk: boolean, base: boolean }
 
 pub function parse(text: string): Result[Format, string] {
-  let f = Format { standard: text == DEFAULT, pieces: [], object_header: text == DEFAULT, rest: false, disk: false, base: false };
+  let f = Format { standard: text == DEFAULT, pieces: [], object_type: text == DEFAULT, object_size: text == DEFAULT, rest: false, disk: false, base: false };
   if (f.standard) {
     return Ok(f);
   }
@@ -38,7 +38,7 @@ pub function parse(text: string): Result[Format, string] {
       if (!["objectname", "objecttype", "objectmode", "objectsize", "objectsize:disk", "deltabase", "rest"].contains(atom)) {
         return Err("bad cat-file format: %(" + atom + ")");
       }
-      f = Format { ...f, pieces: f.pieces.append(Piece { text: atom, atom: true }), object_header: f.object_header || atom == "objecttype" || atom == "objectsize", rest: f.rest || atom == "rest", disk: f.disk || atom == "objectsize:disk", base: f.base || atom == "deltabase" };
+      f = Format { ...f, pieces: f.pieces.append(Piece { text: atom, atom: true }), object_type: f.object_type || atom == "objecttype", object_size: f.object_size || atom == "objectsize", rest: f.rest || atom == "rest", disk: f.disk || atom == "objectsize:disk", base: f.base || atom == "deltabase" };
       i = end + 1;
     }
     start = i;

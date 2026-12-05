@@ -784,7 +784,8 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
   let found = false;
   let kind = "";
   let size = 0i64;
-  if (hash != "" && (filter.kind != "" || !contents && format.object_header)) {
+  let needs_header = format.object_type || format.object_size;
+  if (hash != "" && (filter.kind != "" || !contents && needs_header)) {
     // The kind and the size need no content.
     let got = store.info(s, hash);
     s = got.store;
@@ -802,7 +803,7 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
       }
     }
   }
-  if (hash != "" && (contents || found && !mm.is_empty() && (kind == "commit" || kind == "tag"))) {
+  if (hash != "" && (contents || found && format.object_size && !mm.is_empty() && (kind == "commit" || kind == "tag"))) {
     let got = store.read(s, hash);
     s = got.store;
     if let Ok(o) = got.object {
@@ -813,7 +814,7 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
     } else if (contents) {
       found = false;
     }
-  } else if (hash != "" && filter.kind == "" && !format.object_header) {
+  } else if (hash != "" && filter.kind == "" && !needs_header) {
     let (next, present) = store.lookup_exists(s, hash);
     s = next;
     found = present;
@@ -961,7 +962,7 @@ function cat_all_objects(r: refs.Repo, contents: boolean, buffered: boolean, uno
   let physical_details = unordered && (format.disk || format.base);
   let locations: Option[(i32, i64)][] = [];
   let names: string[] = [];
-  let reads_info = contents || format.object_header || format.base || format.disk || filter.kind != "";
+  let reads_info = contents || format.object_type || format.object_size || format.base || format.disk || filter.kind != "";
   for dir in alternates.directories(r.objects(), r.ignore_case) {
     let s = store.open(dir, r.width, r.config.flag("core.multipackindex", true), "");
     let i = stores.len();
