@@ -7,12 +7,24 @@
 #include <stdint.h>
 #include <time.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <vorbis/vorbisfile.h>
 
 static void word(uint32_t value) {
   unsigned char bytes[4] = {value, value >> 8, value >> 16, value >> 24};
-  if (fwrite(bytes, 1, 4, stdout) != 4) { perror("write"); }
+  if (fwrite(bytes, 1, 4, stdout) != 4) {
+    perror("write");
+    exit(7);
+  }
+}
+
+static int finish_output(void) {
+  if (fflush(stdout) == EOF || ferror(stdout)) {
+    perror("write");
+    return 7;
+  }
+  return 0;
 }
 
 static int64_t monotonic_ns(void) {
@@ -58,7 +70,7 @@ int main(int argc, char **argv) {
       word((uint64_t)frames); word((uint64_t)frames >> 32);
     }
     ov_clear(&state);
-    return ferror(stdout) ? 7 : 0;
+    return finish_output();
   }
   if (seek && ov_pcm_seek(&state, 0)) { ov_clear(&state); return 9; }
   static const int order[9][8] = {
@@ -97,5 +109,5 @@ int main(int argc, char **argv) {
            "\nwall_ns=%" PRId64 "\nnative_peak_rss_kb=%ld\n",
            total_frames, total_samples, checksum, finished - started, peak);
   }
-  return ferror(stdout) ? 7 : 0;
+  return finish_output();
 }
