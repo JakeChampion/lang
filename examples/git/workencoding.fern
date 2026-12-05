@@ -141,6 +141,7 @@ function table_page(name: string): string {
     "866" | "cp866" | "csibm866" | "ibm866" => "ibm866",
     "869" | "cp-gr" | "cp869" | "csibm869" | "ibm869" | "osf10020365" => "ibm869",
     "866nav" | "cp866nav" | "ibm866nav" => "ibm866nav",
+    "cp1124" | "csibm1124" | "ibm-1124" | "ibm1124" => "ibm1124",
     "cp1125" | "ruscii" | "ibm848" => "cp1125",
     "cskoi8r" | "koi8-r" | "koi8r" => "koi8-r",
     "koi8-ru" => "koi8-ru",
@@ -461,6 +462,7 @@ function high_bytes(page: string): i32[] {
   // Their C1 bytes represent control characters directly.
   let key = match (page) {
     "ibm866nav" | "cp1125" => "ibm866",
+    "ibm1124" => "iso-8859-5",
     "koi8-ru" => "koi8-u",
     "mac-uk" | "cp10007" => "x-mac-cyrillic",
     "iso-8859-9" => "windows-1254",
@@ -468,6 +470,9 @@ function high_bytes(page: string): i32[] {
     _ => page,
   };
   let table = charset.decoder(key).table;
+  if (page == "ibm1124") {
+    return table.with(0xa3 - 128, 0x0490).with(0xf3 - 128, 0x0491);
+  }
   if (page == "cp1125" || page == "ibm866nav") {
     // Both Ukrainian variants replace IBM866 bytes F2 through F9.
     let replacements = [0x0490, 0x0491, 0x0404, 0x0454, 0x0406, 0x0456, 0x0407, 0x0457];
