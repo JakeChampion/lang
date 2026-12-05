@@ -6257,7 +6257,7 @@ function pack_checksum_ok(width: i32, data: string): boolean {
     return false;
   }
   let view = data.as_bytes();
-  return hex.encode(objects.digest(width, view[0:n - width])) == hex.encode(view[n - width:n]);
+  return crypto.consteq(objects.digest(width, view[0:n - width]), view[n - width:n]);
 }
 
 // None means the index could not locate or identify the packed objects.
@@ -6427,10 +6427,9 @@ function verify_one(a: i32, file: string, verbose: boolean, stats: boolean): boo
     return false;
   };
   let end = idx.len();
-  let pack_sum = hex.encode(data.as_bytes()[data.len() - a:data.len()]);
-  let recorded_pack = hex.encode(array.slice(idx, end - 2 * a, end - a));
-  let index_sum = objects.digest(a, array.slice(idx, 0, end - a));
-  if (!crcs_ok || pack_sum != recorded_pack || index_sum != array.slice(idx, end - a, end)) {
+  let pack_sum = data.as_bytes()[data.len() - a:data.len()];
+  let index_sum = objects.digest(a, idx[0:end - a]);
+  if (!crcs_ok || !crypto.consteq(pack_sum, idx[end - 2 * a:end - a]) || !crypto.consteq(index_sum, idx[end - a:end])) {
     eprint("fatal: sha1 file '" + idx_path + "' validation error");
     return false;
   }
