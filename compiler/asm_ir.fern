@@ -11127,7 +11127,18 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmc
   let arm = buf_take(h);
   buf_free(h);
   s = asmcore.EmitState { ...s, capture: outer };
-  let pops = ssa_leading_pops(arm, ins.args.len());
+  let pops: string[] = [];
+  let at = 0;
+  let prefix = "    popq %";
+  while (pops.len() < ins.args.len()) {
+    let reg = ssa_line_reg(arm, at, prefix);
+    if (reg == "") {
+      break;
+    }
+    pops = pops.append(reg);
+    // The register includes the percent sign and the line ends with a newline.
+    at += prefix.len() + reg.len();
+  }
   let moves = ssa_arg_moves(ins, reg_of, pops, s);
   for i in 0..ins.args.len() - pops.len() {
     s = ssa_push_operand(reg_of, ins.args[i], s);
@@ -11135,7 +11146,7 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmc
   for m in moves {
     s = s.write(m);
   }
-  let body = slice_unchecked(arm, ssa_pops_len(pops), arm.len()).to_owned();
+  let body = slice_unchecked(arm, at, arm.len()).to_owned();
   let result = ssa_trailing_push(body);
   if (result != "") {
     s = s.write(slice_unchecked(body, 0, body.len() - ssa_push_line(result).len()).to_owned());
@@ -11153,34 +11164,8 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmc
   return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
 }
 
-function ssa_pop_line(reg: string): string {
-  return "    popq " + reg + "\n";
-}
-
 function ssa_push_line(reg: string): string {
   return "    pushq " + reg + "\n";
-}
-
-function ssa_pops_len(pops: string[]): i32 {
-  let n = 0;
-  for p in pops {
-    n += ssa_pop_line(p).len();
-  }
-  return n;
-}
-
-function ssa_leading_pops(arm: string, limit: i32): string[] {
-  let out: string[] = [];
-  let at = 0;
-  while (out.len() < limit) {
-    let reg = ssa_line_reg(arm, at, "    popq %");
-    if (reg == "") {
-      return out;
-    }
-    out = out.append(reg);
-    at += ssa_pop_line(reg).len();
-  }
-  return out;
 }
 
 function ssa_trailing_push(body: string): string {
