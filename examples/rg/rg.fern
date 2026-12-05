@@ -1721,15 +1721,21 @@ function patterns_from(reader: Reader, source: string): Result[string[], string]
       }
       return Ok(out);
     }
+    let text = raw(chunk);
     let start = 0;
-    let nl = __memchr_bytes(chunk, 10, start);
+    let nl = __memchr(text, 10, start);
     while (nl >= 0) {
-      buf_push_bytes_range(pending, chunk, start, nl);
-      out = out.append(pattern_line(raw(buf_take_bytes(pending)), source, out.len() + 1, true)?);
+      let line = if (buf_len(pending) == 0) {
+        slice_unchecked(text, start, nl).to_owned()
+      } else {
+        buf_push_range(pending, text, start, nl);
+        raw(buf_take_bytes(pending))
+      };
+      out = out.append(pattern_line(line, source, out.len() + 1, true)?);
       start = nl + 1;
-      nl = __memchr_bytes(chunk, 10, start);
+      nl = __memchr(text, 10, start);
     }
-    buf_push_bytes_range(pending, chunk, start, chunk.len());
+    buf_push_range(pending, text, start, text.len());
   }
 }
 
