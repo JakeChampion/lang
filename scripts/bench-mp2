@@ -4,15 +4,13 @@ import argparse
 import hashlib
 import importlib.util
 import json
-import math
 from pathlib import Path
 import platform
 import statistics
-import struct
 import subprocess
 
 from bench_cpu import cpu_model
-from mp3_bench_metrics import pin_cpu, run_trial, timed_metrics
+from mp3_bench_metrics import max_pcm_error, pin_cpu, run_trial, timed_metrics
 
 ROOT = Path(__file__).resolve().parent.parent
 HEADERS = {
@@ -147,18 +145,10 @@ def main():
                     rows.append(row)
                     print(json.dumps(row), flush=True)
             reference = (work / f'scalar-{kind}-whole.pcm').read_bytes()
-            reference_values = [value for value, in struct.iter_unpack('<f', reference)]
-            if not all(map(math.isfinite, reference_values)):
-                raise ValueError(f'{kind}: nonfinite reference PCM')
             for name in binaries:
                 output = work / f'{name}-{kind}-{mode}.pcm'
                 pcm = output.read_bytes()
-                if len(pcm) != len(reference):
-                    raise ValueError(f'{name} {kind} {mode}: PCM length differs from scalar')
-                values = [value for value, in struct.iter_unpack('<f', pcm)]
-                if not all(map(math.isfinite, values)):
-                    raise ValueError(f'{name} {kind} {mode}: nonfinite PCM')
-                error = max(abs(a - b) for a, b in zip(reference_values, values))
+                error = max_pcm_error(pcm, reference, f'{name} {kind} {mode}')
                 if error >= 0.00002:
                     raise ValueError(f'{name} {kind} {mode}: maximum PCM error {error} exceeds tolerance')
                 if name != 'simd' and pcm != reference:
