@@ -11,11 +11,9 @@ import struct
 import subprocess
 import zlib
 
+from bench_hash import sha, update_file
+
 ROOT = Path(__file__).resolve().parent.parent
-
-
-def sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def variable(value):
@@ -47,7 +45,17 @@ def first_packet_reference(packet, frames, channels):
     return {'pcm_sha256': hashlib.sha256(pcm).hexdigest(), 'checksum': checksum}
 
 
-def fixture(count):
+def write_repeated(output, item, count):
+    per_block = max(1, 65536 // len(item))
+    full, tail = divmod(count, per_block)
+    if full:
+        block = item * per_block
+        for _ in range(full):
+            output.write(block)
+    output.write(item * tail)
+
+
+def write_fixture(output, count):
     text = (ROOT / 'tests/stdlib/caf_smoke_vectors.fern').read_text()
     encoded = re.search(r'encoded: "([A-Za-z0-9+/=]+)"', text)[1]
     original = zlib.decompress(base64.b64decode(encoded))
@@ -64,11 +72,14 @@ def fixture(count):
     frames = int(bits[23:55], 2) if flags & 8 else struct.unpack_from('>I', pieces[b'kuki'])[0]
     desc = bytearray(pieces[b'desc'])
     struct.pack_into('>II', desc, 16, 0, 0)
-    rows = (variable(len(packet)) + variable(frames)) * count
-    table = struct.pack('>qqii', count, frames * count, 0, 0) + rows
-    data = b'caff\0\1\0\0' + chunk(b'desc', desc) + chunk(b'kuki', pieces[b'kuki'])
-    reference = first_packet_reference(packet, frames, struct.unpack_from('>I', desc, 24)[0])
-    return data + chunk(b'pakt', table) + chunk(b'data', bytes(4) + packet * count), frames, reference
+    row = variable(len(packet)) + variable(frames)
+    table = struct.pack('>qqii', count, frames * count, 0, 0)
+    output.write(b'caff\0\1\0\0' + chunk(b'desc', desc) + chunk(b'kuki', pieces[b'kuki']))
+    output.write(b'pakt' + struct.pack('>q', len(table) + len(row) * count) + table)
+    write_repeated(output, row, count)
+    output.write(b'data' + struct.pack('>q', 4 + len(packet) * count) + bytes(4))
+    write_repeated(output, packet, count)
+    return frames, first_packet_reference(packet, frames, struct.unpack_from('>I', desc, 24)[0])
 
 
 def main():
@@ -94,10 +105,10 @@ def main():
         subprocess.run(command, check=True, stdout=log, stderr=subprocess.STDOUT, timeout=300)
     rows, inputs = [], {}
     for count in args.counts:
-        data, frames, reference = fixture(count)
         path = work / f'{count}.caf'
-        path.write_bytes(data)
-        inputs[str(count)] = {'sha256': sha(path), 'bytes': len(data), 'frames': count * frames,
+        with path.open('wb') as output:
+            frames, reference = write_fixture(output, count)
+        inputs[str(count)] = {'sha256': sha(path), 'bytes': path.stat().st_size, 'frames': count * frames,
                               'first_packet_reference': reference}
         for trial in range(args.trials):
             for mode in (['view', 'source', 'source-with'] if trial % 2 == 0 else ['source-with', 'source', 'view']):
@@ -114,7 +125,7 @@ def main():
     for path in sorted((ROOT / 'internal/stdlib').rglob('*')):
         if path.is_file():
             digest.update(path.relative_to(ROOT).as_posix().encode() + b'\0')
-            digest.update(path.read_bytes())
+            update_file(digest, path)
     report = {'target': target, 'platform': platform.platform(), 'compiler_sha256': sha(compiler),
               'driver_sha256': sha(driver), 'binary_sha256': sha(binary), 'stdlib_sha256': digest.hexdigest(),
               'source_revision': subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True).strip(),
