@@ -30,7 +30,7 @@ function irt_collect_returns(stmts: ast.Stmt[], params: ast.ParamDecl[], mod: pa
         let ty = if (v.type_name != "") { v.type_name } else { parser.irt_guess(v.init, params, mod.funcs, mod.structs, mod.enums) };
         let fn_ret = v.fn_ret;
         let fn_params = v.fn_param_types;
-        if (ty == "fn" && v.type_name == "") {
+        if (parser.is_fn_contract_tag(ty) && v.type_name == "") {
           if let ast.ExprIdent(id) = v.init {
             for source in params {
               if (source.name == id.name) {
