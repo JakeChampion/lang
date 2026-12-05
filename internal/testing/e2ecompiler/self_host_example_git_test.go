@@ -996,7 +996,15 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				for i := range data {
 					data[i] = byte(i)
 				}
-				for _, encoding := range []string{"850", "CP850", "IBM850", "CSPC850MULTILINGUAL", "858", "CP858", "IBM858", "CSPC858MULTILINGUAL", "862", "CP862", "CSPC862LATINHEBREW", "IBM862", "865", "CP865", "CSIBM865", "IBM865"} {
+				for _, encoding := range []string{
+					"850", "CP850", "IBM850", "CSPC850MULTILINGUAL",
+					"858", "CP858", "IBM858", "CSPC858MULTILINGUAL",
+					"860", "CP860", "IBM860", "CSIBM860",
+					"861", "CP861", "IBM861", "CPIBM861",
+					"862", "CP862", "IBM862", "CSPC862LATINHEBREW",
+					"863", "CP863", "IBM863", "CSIBM863",
+					"865", "CP865", "IBM865", "CSIBM865",
+				} {
 					if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("f working-tree-encoding="+encoding+"\n"), 0o600); err != nil {
 						t.Fatal(err)
 					}
