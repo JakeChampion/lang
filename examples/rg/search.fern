@@ -70,6 +70,7 @@ pub struct Printer {
   vimgrep: boolean,
   // The template of -r, or None.
   replace: Option[string],
+  expand_captures: boolean,
   trim: boolean,
   // A longer line is omitted, or with `preview` cut. 0 is no limit.
   max_columns: i32,
@@ -152,6 +153,7 @@ pub function printer(o: flags.Options, tty: boolean, term_color: boolean, one_fi
     heading: false, terminator: if (o.has(flags.NULL)) { "\x00" } else { "" }, separator: o.path_separator,
     max_count: o.max_count, quiet: o.has(flags.QUIET), context_separator: o.context_separator,
     include_zero: o.has(flags.INCLUDE_ZERO), column: false, byte_offset: false, vimgrep: false, replace: o.replace,
+    expand_captures: o.replace.unwrap_or("").contains("$"),
     trim: o.has(flags.TRIM), max_columns: o.max_columns, preview: o.has(flags.PREVIEW), passthru: o.has(flags.PASSTHRU),
     stop_on_nonmatch: o.has(flags.STOP_ON_NONMATCH), term: if (o.eol == "\x00") { 0 } else { 10 }, eol: o.eol,
     json: o.has(flags.JSON), counts: o.has(flags.JSON) || o.has(flags.STATS), multiline: o.has(flags.MULTILINE), select_with_cr: false, select_crlf_anchor: false, log: o.log,
@@ -325,11 +327,18 @@ struct Hit { start: i32, end: i32, text: string }
 
 // The next match as next_match finds it, with the text that it writes.
 function next_hit(p: Printer, re: matcher.Matcher, line: string, from: i32, last_end: i32): Option[Hit] {
-  let Some(tmpl) = p.replace else {
+  if (!p.expand_captures || p.replace == None) {
     let Some(m) = next_match(re, line, from, last_end) else {
       return None;
     };
-    return Some(Hit { start: m.start, end: m.end, text: slice_unchecked(line, m.start, m.end).to_owned() });
+    let text = match (p.replace) {
+      Some(literal) => literal,
+      None => slice_unchecked(line, m.start, m.end).to_owned(),
+    };
+    return Some(Hit { start: m.start, end: m.end, text: text });
+  }
+  let Some(tmpl) = p.replace else {
+    return None;
   };
   let at = from;
   while (at <= line.len()) {
