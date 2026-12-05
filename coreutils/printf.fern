@@ -653,6 +653,9 @@ function fmt_int(own p: Pf, spec: Spec, bits: u64): Pf {
   if (conv == 111 && spec.hash && zeros == 0 as i64 && !digits.starts_with("0")) {
     digits = "0" + digits;
   }
+  if (target_os() == "darwin" && spec.grouped && zeros > 0i64 && p.numeric.groups.len() > 0 && p.numeric.separator.len() > 0) {
+    return darwin_precision(p, spec, prefix, digits);
+  }
   if (spec.grouped) {
     digits = locale.grouped(digits, p.numeric).0;
   }
@@ -664,6 +667,54 @@ function fmt_int(own p: Pf, spec: Spec, bits: u64): Pf {
     }
   }
   return pad(p, Spec { ...spec, alt_digits: false }, Field { prefix: prefix, head: "", zeros: zeros, tail: digits }, spec.prec < 0 as i64);
+}
+
+// Darwin groups precision zeros as integer digits. Build the groups that
+// contain actual digits, then stream any repeating all-zero groups.
+function darwin_precision(own p: Pf, spec: Spec, prefix: string, digits: string): Pf {
+  let groups = p.numeric.groups;
+  let sep = p.numeric.separator;
+  let left = spec.prec;
+  let end = digits.len();
+  let tail = "";
+  let repeat = 0i64;
+  let unit = "";
+  let i = 0;
+  while (true) {
+    let width = groups[i] as i32;
+    if (width == 0 || width >= 127 || left <= width as i64) {
+      break;
+    }
+    if (end == 0 && i + 1 == groups.len()) {
+      repeat = (left - 1i64) / (width as i64);
+      unit = sep + "0".repeat(width);
+      left -= repeat * (width as i64);
+      break;
+    }
+    let take = end.min(width);
+    tail = sep + "0".repeat(width - take) + slice_unchecked(digits, end - take, end) + tail;
+    end -= take;
+    left -= width as i64;
+    if (i + 1 < groups.len()) {
+      i += 1;
+    }
+  }
+  let length = prefix.len() as i64 + left + repeat * (unit.len() as i64) + tail.len() as i64;
+  if (length >= ld.overflow_len() || spec.width >= ld.overflow_len()) {
+    return Pf { ...p, werr: true };
+  }
+  let padding = (spec.width - length).max(0i64);
+  let was = stream_failed(p);
+  let q = p;
+  if (!spec.minus) {
+    q = fill_part(q, was, " ", padding);
+  }
+  q = put_part(q, was, prefix);
+  q = fill_part(q, was, "0", left - end as i64);
+  q = put_part(q, was, slice_unchecked(digits, 0, end).to_owned());
+  q = fill_part(q, was, unit, repeat);
+  q = put_part(q, was, tail);
+  return if (spec.minus) { fill_part(q, was, " ", padding) } else { q };
 }
 
 function fmt_float(own p: Pf, spec: Spec, v: ld.LD): Pf {
