@@ -19,8 +19,8 @@ function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.S
 function block(id: i32, preds: i32[], insts: ssa.SInst[], term: ssa.STerm): ssa.SBlock {
     return ssa.SBlock { id: id, insts: insts, term: term, preds: preds };
 }
-function ret(v: i32): ssa.STerm { return ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: v }; }
-function brif(cond: i32, t: i32, f: i32): ssa.STerm { return ssa.STerm { kind_tag: 3, cond: cond, target: 0, t: t, f: f, value: 0 - 1 }; }
+function ret(v: i32): ssa.STerm { return ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] }; }
+function brif(cond: i32, t: i32, f: i32): ssa.STerm { return ssa.STerm { kind_tag: 3, cond: cond, target: 0, t: t, f: f, value: 0 - 1, targets: [] }; }
 
 function kept(op: string, width: i32, a: i32, b: i32, same: boolean): string {
     let rhs: i32 = 2;

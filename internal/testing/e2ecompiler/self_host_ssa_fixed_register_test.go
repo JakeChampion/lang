@@ -16,7 +16,7 @@ function inst(kind: i32, result: i32, args: i32[], imm: i32): ssa.SInst {
 }
 function graph(): ssa.SFunc {
   let code = [inst(1, 0, [], 40), inst(1, 1, [], 2), inst(9, 2, [0, 1], 32)];
-  let term = ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: 2 };
+  let term = ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: 2, targets: [] };
   let block = ssa.SBlock { id: 0, insts: code, term: term, preds: [] };
   return ssa.SFunc { name: "case", nparams: 0, nvals: 3, blocks: [block], entry: 0, takes_env: false };
 }

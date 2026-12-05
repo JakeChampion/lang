@@ -17,7 +17,7 @@ function graph(ops: ssa.SInst[], np: i32, nv: i32, result: i32): ssa.SFunc {
     name: "physical_mutation", nparams: np, nvals: nv, entry: 7, takes_env: false,
     blocks: [ssa.SBlock {
       id: 7, preds: [], insts: ops,
-      term: ssa.STerm { kind_tag: ssa.TERM_RET, value: result, target: 0, t: 0, f: 0, cond: 0 },
+      term: ssa.STerm { kind_tag: ssa.TERM_RET, value: result, target: 0, t: 0, f: 0, cond: 0, targets: [] },
     }],
   };
 }
@@ -31,17 +31,17 @@ function expect(f: ssa.SFunc, modes: i32[], owned: boolean, status: i32, phrase:
 }
 
 function br(id: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BR, value: 0, target: id, t: 0, f: 0, cond: 0 };
+  return ssa.STerm { kind_tag: ssa.TERM_BR, value: 0, target: id, t: 0, f: 0, cond: 0, targets: [] };
 }
 
 function ret(v: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_RET, value: v, target: 0, t: 0, f: 0, cond: 0 };
+  return ssa.STerm { kind_tag: ssa.TERM_RET, value: v, target: 0, t: 0, f: 0, cond: 0, targets: [] };
 }
 
 function flow_checks(): void {
   let entry = ssa.SBlock {
     id: 7, preds: [], insts: [inst(ssa.PARAM, 0, [], 0, ""), inst(ssa.PARAM, 1, [], 1, ""), inst(ssa.CONST_INT, 2, [], 0, "")],
-    term: ssa.STerm { kind_tag: ssa.TERM_BRIF, value: 0, target: 0, t: 17, f: 27, cond: 1 },
+    term: ssa.STerm { kind_tag: ssa.TERM_BRIF, value: 0, target: 0, t: 17, f: 27, cond: 1, targets: [] },
   };
   let left = ssa.SBlock { id: 17, preds: [7], insts: [inst(ssa.COPY, 3, [0], 0, ""), call(4, 3, "__fern_rc_inc"), call(5, 4, "__fern_rc_dec")], term: br(37) };
   let right = ssa.SBlock { id: 27, preds: [7], insts: [inst(ssa.COPY, 6, [0], 0, "")], term: br(37) };
@@ -104,7 +104,7 @@ function sparse_chain(): void {
 
 function loop_checks(): void {
   let entry = ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.PARAM, 0, [], 0, ""), inst(ssa.PARAM, 1, [], 1, ""), inst(ssa.CONST_INT, 2, [], 0, "")], term: br(17) };
-  let header = ssa.SBlock { id: 17, preds: [7, 27], insts: [inst(ssa.PHI, 3, [0, 5], 0, "")], term: ssa.STerm { kind_tag: ssa.TERM_BRIF, value: 0, target: 0, t: 27, f: 37, cond: 1 } };
+  let header = ssa.SBlock { id: 17, preds: [7, 27], insts: [inst(ssa.PHI, 3, [0, 5], 0, "")], term: ssa.STerm { kind_tag: ssa.TERM_BRIF, value: 0, target: 0, t: 27, f: 37, cond: 1, targets: [] } };
   let body = ssa.SBlock { id: 27, preds: [17], insts: [call(4, 3, "__fern_rc_inc"), call(5, 4, "__fern_rc_dec")], term: br(17) };
   let done = ssa.SBlock { id: 37, preds: [17], insts: [call(6, 3, "__fern_rc_dec")], term: ret(2) };
   let f = ssa.SFunc { name: "physical_loop", nparams: 2, nvals: 7, entry: 7, takes_env: false, blocks: [done, body, header, entry] };
@@ -125,12 +125,12 @@ function loop_checks(): void {
   expect(ssa.SFunc { ...f, blocks: [entry, wrong_alias, body, done] }, [2, 0], false, 2, "loop alias invariant", 58);
   let early_use = ssa.SBlock { ...header, insts: [inst(ssa.PHI, 3, [0, 5], 0, ""), call(7, 5, "__fern_rc_is_unique")] };
   expect(ssa.SFunc { ...f, nvals: 8, blocks: [entry, early_use, body, done] }, [2, 0], false, 3, "undefined operand", 59);
-  let split = ssa.SBlock { ...body, term: ssa.STerm { kind_tag: ssa.TERM_BRIF, value: 0, target: 0, t: 17, f: 47, cond: 1 } };
+  let split = ssa.SBlock { ...body, term: ssa.STerm { kind_tag: ssa.TERM_BRIF, value: 0, target: 0, t: 17, f: 47, cond: 1, targets: [] } };
   let latch = ssa.SBlock { id: 47, preds: [27], insts: [], term: br(17) };
   let multiple = ssa.SBlock { ...header, preds: [7, 27, 47], insts: [inst(ssa.PHI, 3, [0, 5, 5], 0, "")] };
   expect(ssa.SFunc { ...f, blocks: [latch, done, multiple, split, entry] }, [2, 0], false, 0, "certified", 60);
   expect(ssa.SFunc { ...f, nvals: 8, blocks: [ssa.SBlock { ...latch, insts: [call(7, 5, "__fern_rc_dec")] }, done, multiple, split, entry] }, [2, 0], false, 1, "loop credit invariant", 61);
-  let inner = ssa.SBlock { id: 47, preds: [27, 57], insts: [], term: ssa.STerm { kind_tag: ssa.TERM_BRIF, value: 0, target: 0, t: 57, f: 17, cond: 1 } };
+  let inner = ssa.SBlock { id: 47, preds: [27, 57], insts: [], term: ssa.STerm { kind_tag: ssa.TERM_BRIF, value: 0, target: 0, t: 57, f: 17, cond: 1, targets: [] } };
   let inner_body = ssa.SBlock { id: 57, preds: [47], insts: [call(7, 5, "__fern_rc_inc"), call(8, 7, "__fern_rc_dec")], term: br(47) };
   let outer = ssa.SBlock { ...header, preds: [7, 47] };
   let nested = ssa.SFunc { ...f, nvals: 9, blocks: [inner_body, entry, outer, ssa.SBlock { ...body, term: br(47) }, inner, done] };

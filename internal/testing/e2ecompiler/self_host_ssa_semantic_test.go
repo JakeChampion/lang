@@ -61,16 +61,16 @@ function variant_test(value: i32, subject: i32, name: string): ssa.SInst {
 function variant_field(value: i32, subject: i32, index: i32, name: string): ssa.SInst {
     return ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.variant_get(), result: value, args: [subject], imm: index, str: name, counted: false };
 }
-function branch_on(cond: i32): ssa.STerm { return ssa.STerm { kind_tag: 3, value: 0, cond: cond, target: 0, t: 17, f: 27 }; }
+function branch_on(cond: i32): ssa.STerm { return ssa.STerm { kind_tag: 3, value: 0, cond: cond, target: 0, t: 17, f: 27, targets: [] }; }
 function call_inst(value: i32, callee: string, args: i32[]): ssa.SInst {
     return ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: value, args: args, imm: 0, str: callee, counted: false };
 }
 function contract(name: string, params: typeinfo.Type[], modes: i32[], result: typeinfo.Type): ssasem.Contract {
     return ssasem.Contract { name: name, params: params, modes: modes, result: result };
 }
-function ret(value: i32): ssa.STerm { return ssa.STerm { kind_tag: 1, value: value, cond: 0, target: 0, t: 0, f: 0 }; }
-function br(target: i32): ssa.STerm { return ssa.STerm { kind_tag: 2, value: 0, cond: 0, target: target, t: 0, f: 0 }; }
-function branch(): ssa.STerm { return ssa.STerm { kind_tag: 3, value: 0, cond: 0, target: 0, t: 17, f: 27 }; }
+function ret(value: i32): ssa.STerm { return ssa.STerm { kind_tag: 1, value: value, cond: 0, target: 0, t: 0, f: 0, targets: [] }; }
+function br(target: i32): ssa.STerm { return ssa.STerm { kind_tag: 2, value: 0, cond: 0, target: target, t: 0, f: 0, targets: [] }; }
+function branch(): ssa.STerm { return ssa.STerm { kind_tag: 3, value: 0, cond: 0, target: 0, t: 17, f: 27, targets: [] }; }
 function change(g: ssa.SFunc, at: i32, ins: ssa.SInst): ssa.SFunc {
     let b = g.blocks[0];
     b = ssa.SBlock { ...b, insts: b.insts.with(at, ins) };

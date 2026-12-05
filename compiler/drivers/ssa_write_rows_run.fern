@@ -26,7 +26,7 @@ function fixture(name: string, callee: string, slot: i32): ssasem.Func {
   ];
   return ssasem.Func {
     graph: ssa.SFunc { name: name, nparams: 2, nvals: 3, entry: 0, takes_env: false, blocks: [
-      ssa.SBlock { id: 0, preds: [], insts: insts, term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 2 } },
+      ssa.SBlock { id: 0, preds: [], insts: insts, term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 2, targets: [] } },
     ] },
     values: [array, array, size], params: [array, array], result: size,
     records: semrecords.no_records(), enums: [], calls: [], envs: [], anchors: [], dyns: [], shadows: [], finalizers: [],
@@ -61,7 +61,7 @@ function returned_storage(): void {
           ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 0, args: [], imm: 0, str: "", counted: false },
           ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.array_new(), result: 1, args: [0, 0], imm: 0, str: "", counted: false },
         ],
-        term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 1 },
+        term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 1, targets: [] },
       },
     ] },
   };
@@ -73,7 +73,7 @@ function returned_storage(): void {
           ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: 0, args: [], imm: 0, str: "make", counted: false },
           ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: 1, args: [0], imm: 0, str: "__raw_arr_ptr", counted: false },
         ],
-        term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 1 },
+        term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 1, targets: [] },
       },
     ] },
   };

@@ -62,7 +62,7 @@ function outcome_controls(f: ssa.SFunc): void {
   require(!dead_effect.proof.ok && dead_effect.proof.message == "scalar helper return not proven zero", 49);
 
   let params = [ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PARAM, result: 1, args: [], imm: 1, str: "", counted: false }, ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 2, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 3, args: [], imm: -2147483648, str: "", counted: false }];
-  let branch = ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: 0, target: 0, t: 1, f: 2, value: 0 };
+  let branch = ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: 0, target: 0, t: 1, f: 2, value: 0, targets: [] };
   let jump = ssa.STerm { ...branch, kind_tag: ssa.TERM_BR, target: 3 };
   let ret = ssa.STerm { ...branch, kind_tag: ssa.TERM_RET, value: 2 };
   let selected = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: 4, args: [3, 2], imm: 0, str: "", counted: false };
@@ -80,7 +80,7 @@ function outcome_controls(f: ssa.SFunc): void {
 function select_controls(f: ssa.SFunc): void {
   let params = [ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PARAM, result: 1, args: [], imm: 1, str: "", counted: false }, ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 2, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 3, args: [], imm: -2147483648, str: "", counted: false }];
   let pick = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.SELECT, result: 4, args: [0, 3, 2], imm: 0, str: "", counted: false };
-  let branch = ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: 4, target: 0, t: 1, f: 2, value: 0 };
+  let branch = ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: 4, target: 0, t: 1, f: 2, value: 0, targets: [] };
   let ret = ssa.STerm { ...branch, kind_tag: ssa.TERM_RET, value: 2 };
   let leave = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.RT_CALL, result: 5, args: [1], imm: 0, str: "exit", counted: false };
   let blocks = [ssa.SBlock { id: 0, insts: params.append(pick), preds: [], term: branch }, ssa.SBlock { id: 1, insts: [], preds: [0], term: ret }, ssa.SBlock { id: 2, insts: [leave], preds: [0], term: ret }];
@@ -326,7 +326,7 @@ function target_checks(target: string): void {
   }
   expect(ssa.SFunc { ...f, blocks: broken }, false, "unavailable scalar helper condition", 37);
   let params = [ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PARAM, result: 1, args: [], imm: 1, str: "", counted: false }];
-  let jump = ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: 1, t: 0, f: 0, value: 0 };
+  let jump = ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: 1, t: 0, f: 0, value: 0, targets: [] };
   let cycle = [ssa.SBlock { id: 0, insts: params, preds: [], term: jump }, ssa.SBlock { id: 1, insts: [], preds: [0, 1], term: jump }];
   expect(ssa.SFunc { ...f, blocks: cycle, entry: 0, nvals: 2 }, false, "unsupported scalar helper cycle", 38);
   expect(f, true, "proved scalar zero-or-exit effects", 35);

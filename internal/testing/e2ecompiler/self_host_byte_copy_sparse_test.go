@@ -32,7 +32,7 @@ function ins(kind: i32, result: i32, args: i32[], imm: i32, text: string): ssa.S
   return ssa.lifted_inst(kind, result, args, imm, text);
 }
 function term(kind: i32, target: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: kind, target: target, t: 0, f: 0, cond: 0, value: 0 };
+  return ssa.STerm { kind_tag: kind, target: target, t: 0, f: 0, cond: 0, value: 0, targets: [] };
 }
 function main(): i32 {
   let mod = parser.parse_module(lexer.tokenize("function seed(own a: u8[], src: u8[], n: i32): u8[] { return a; }"));

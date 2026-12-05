@@ -272,7 +272,7 @@ function op(k: i32, r: i32, args: i32[], imm: i32, name: string): ssa.SInst { re
 function func(name: string, params: typeinfo.Type[], types: typeinfo.Type[], blocks: ssa.SBlock[], result: typeinfo.Type, calls: ssasem.Contract[]): ssasem.Func {
  return ssasem.Func { graph: ssa.SFunc { name: name, nparams: params.len(), nvals: types.len(), entry: 0, takes_env: false, blocks: blocks }, values: types, params: params, result: result, records: semrecords.no_records(), enums: [], calls: calls, envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], source_positions: sourcepos.no_source(), shape_slot: false, schema_checked: false };
 }
-function block(ops: ssa.SInst[], r: i32): ssa.SBlock { return ssa.SBlock { id: 0, preds: [], insts: ops, term: ssa.STerm { kind_tag: 1, value: r, cond: 0, target: 0, t: 0, f: 0 } }; }
+function block(ops: ssa.SInst[], r: i32): ssa.SBlock { return ssa.SBlock { id: 0, preds: [], insts: ops, term: ssa.STerm { kind_tag: 1, value: r, cond: 0, target: 0, t: 0, f: 0, targets: [] } }; }
 function main(): i32 {
  let arr: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte_type(), view: false });
  let contract: ssasem.Contract = ssasem.Contract { name: "external_word", params: [arr], modes: [ssasem.borrow_mode()], result: word_type() };
@@ -479,7 +479,7 @@ function word_flow_probe_op(k: i32, r: i32, args: i32[], name: string): ssa.SIns
   return ssa.SInst { op: 0, ir_kind: 0, kind_tag: k, result: r, args: args, imm: 0, str: name, counted: false };
 }
 function word_flow_probe_jump(to: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: 2, cond: -1, target: to, t: -1, f: -1, value: -1 };
+  return ssa.STerm { kind_tag: 2, cond: -1, target: to, t: -1, f: -1, value: -1, targets: [] };
 }
 function word_flow_probe_block(id: i32, preds: i32[], insts: ssa.SInst[], term: ssa.STerm): ssa.SBlock {
   return ssa.SBlock { id: id, preds: preds, insts: insts, term: term };
@@ -496,7 +496,7 @@ pub function test_word_flow_checks(): i32 {
   let constant = word_flow_probe_op(1, 8, [], "");
   let entry = word_flow_probe_block(0, [], [param, seed, constant], word_flow_probe_jump(10));
   let dead = word_flow_probe_block(50, [50], [word_flow_probe_op(8, 5, [5], ""), word_flow_probe_op(7, 6, [5], ""), word_flow_probe_op(7, 7, [6], "")], word_flow_probe_jump(50));
-  let ret = ssa.STerm { kind_tag: 1, cond: -1, target: -1, t: -1, f: -1, value: 4 };
+  let ret = ssa.STerm { kind_tag: 1, cond: -1, target: -1, t: -1, f: -1, value: 4, targets: [] };
   let tail = word_flow_probe_block(30, [20], [word_flow_probe_op(7, 4, [3], "")], ret);
   let middle = word_flow_probe_block(20, [10], [word_flow_probe_op(7, 3, [2], "")], word_flow_probe_jump(30));
   let first = word_flow_probe_block(10, [0], [word_flow_probe_op(7, 2, [1], "")], word_flow_probe_jump(20));

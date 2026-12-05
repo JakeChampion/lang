@@ -24,7 +24,7 @@ function probe_func(reads: i32, rhs: boolean): ssa.SFunc {
       ops = ops.append(inst(ssa.CONST_INT, i, []));
     }
   }
-  return ssa.SFunc { name: "spill", nparams: 0, nvals: 100, entry: 0, takes_env: false, blocks: [ssa.SBlock { id: 0, insts: ops, preds: [], term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 0 } }] };
+  return ssa.SFunc { name: "spill", nparams: 0, nvals: 100, entry: 0, takes_env: false, blocks: [ssa.SBlock { id: 0, insts: ops, preds: [], term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] } }] };
 }
 
 // spilled names the values of an earlier allocation in frame slots.
@@ -42,7 +42,7 @@ function probe_costs(reads: i32, folded: boolean, rhs: boolean, spilled: boolean
 
 // Neither a loop bound in a slot nor a register index needs a move for cmp.
 function compare_cost(regs: i32[]): i32 {
-  let term = ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: 2, target: 0, t: 1, f: 2, value: -1 };
+  let term = ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: 2, target: 0, t: 1, f: 2, value: -1, targets: [] };
   let ret = ssa.STerm { ...term, kind_tag: ssa.TERM_RET, value: -1 };
   let end = ssa.SBlock { id: 1, insts: [], preds: [0], term: ret };
   let entry = ssa.SBlock { id: 0, insts: [ssa.binary_inst(2, [0, 1], 0, ir.K_LT_S)], preds: [], term: term };
@@ -51,7 +51,7 @@ function compare_cost(regs: i32[]): i32 {
 }
 
 function ret_of(v: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: v };
+  return ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] };
 }
 
 // Value 0 is read only as a factor of a product and its high half, and value 1

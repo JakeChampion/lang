@@ -207,9 +207,9 @@ func TestSelfHostSSADependencyVerificationOff(t *testing.T) {
 }
 
 const dominanceReuseChecks = `function dominance_reuse_checks(): i32 {
-  let ret = ssa.STerm { kind_tag: 1, cond: -1, target: -1, t: -1, f: -1, value: 0 };
-  let split = ssa.STerm { kind_tag: 3, cond: 0, target: -1, t: 11, f: 30, value: -1 };
-  let dead = ssa.STerm { kind_tag: 2, cond: -1, target: 50, t: -1, f: -1, value: -1 };
+  let ret = ssa.STerm { kind_tag: 1, cond: -1, target: -1, t: -1, f: -1, value: 0, targets: [] };
+  let split = ssa.STerm { kind_tag: 3, cond: 0, target: -1, t: 11, f: 30, value: -1, targets: [] };
+  let dead = ssa.STerm { kind_tag: 2, cond: -1, target: 50, t: -1, f: -1, value: -1, targets: [] };
   let param = ssa.SInst { op: 0, ir_kind: 0, kind_tag: 6, result: 0, args: [], imm: 0, str: "", counted: false };
   let blocks: ssa.SBlock[] = [
     ssa.SBlock { id: 30, preds: [7, 11], insts: [], term: ret },

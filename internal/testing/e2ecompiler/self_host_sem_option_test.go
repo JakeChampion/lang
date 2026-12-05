@@ -52,15 +52,15 @@ function fixture(row: i32): ssasem.Func {
   }
   insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.variant_is(), result: 2, args: [1], imm: 0, str: "Some", counted: false });
   let blocks = [ssa.SBlock { id: 0, preds: [], insts: insts,
-    term: ssa.STerm { kind_tag: 3, cond: 2, target: 0, t: 1, f: 2, value: 0 } },
+    term: ssa.STerm { kind_tag: 3, cond: 2, target: 0, t: 1, f: 2, value: 0, targets: [] } },
     ssa.SBlock { id: 1, preds: [0], insts: [ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.variant_get(), result: 3, args: [1], imm: 0, str: "Some", counted: false }],
-      term: ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: 3 } },
+      term: ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: 3, targets: [] } },
     ssa.SBlock { id: 2, preds: [0], insts: [ssa.SInst { ...fallback, result: 4 }],
-      term: ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: 4 } }];
+      term: ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: 4, targets: [] } }];
   let result = payload;
   if (row == 3 || row == 10) {
     result = whole;
-    blocks = [ssa.SBlock { ...blocks[0], term: ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: 1 } }];
+    blocks = [ssa.SBlock { ...blocks[0], term: ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: 1, targets: [] } }];
   }
   let debug: i32[] = [];
   let names: string[] = [];

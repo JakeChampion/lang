@@ -18,7 +18,7 @@ function inst(k: i32, v: i32, args: i32[], imm: i32, text: string): ssa.SInst {
   return ssa.lifted_inst(k, v, args, imm, text);
 }
 function body(name: string, params: typeinfo.Type[], types: typeinfo.Type[], ops: ssa.SInst[], ret: i32): ssasem.Func {
-  let term = ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: ret };
+  let term = ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: ret, targets: [] };
   let graph = ssa.SFunc { name: name, nparams: params.len(), nvals: types.len(), entry: 0, takes_env: params.len() > 0,
     blocks: [ssa.SBlock { id: 0, preds: [], insts: ops, term: term }] };
   return ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  graph: graph, values: types, params: params, result: word(), records: semrecords.no_records(),

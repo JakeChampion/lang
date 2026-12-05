@@ -112,7 +112,7 @@ const threeReferenceMetadata = `import "./physicalbody"; import "./ssasem"; impo
 import "./rccertify"; import "./rcsigs"; import "./ssa"; import "./ir"; import "./util"; import "std/string";
 function inst(kind: i32,result: i32,args: i32[],imm: i32,str: string): ssa.SInst {return ssa.lifted_inst(kind, result, args, imm, str);}
 function call(result: i32,name: string,args: i32[]): ssa.SInst {return inst(11,result,args,0,name);}
-function ret(v: i32): ssa.STerm {return ssa.STerm {kind_tag:1,cond:0,target:0,t:0,f:0,value:v};}
+function ret(v: i32): ssa.STerm {return ssa.STerm {kind_tag:1,cond:0,target:0,t:0,f:0,value:v, targets: [] };}
 function array_type(): typeinfo.Type {return typeinfo.TypeArray(typeinfo.TypeArray {elem:typeinfo.TypeString(typeinfo.TypeString {tag:0}),view:false});}
 function triple_type(): typeinfo.Type {return typeinfo.TypeTuple(typeinfo.TypeTuple {elements:[array_type(),array_type(),array_type()]});}
 function main(): i32 {
