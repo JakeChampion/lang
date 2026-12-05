@@ -2,7 +2,6 @@
 """Compare CAF output buffer APIs with identical native decode and checksum work."""
 import argparse
 import base64
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,6 +16,8 @@ import sys
 import tempfile
 import zlib
 
+from bench_hash import sha
+
 ROOT = Path(__file__).resolve().parent.parent
 WRAPPER = """
 import platform,resource,subprocess,sys,time
@@ -28,10 +29,6 @@ print('process_peak_rss_kb=%d' % rss)
 print('process_wall_ns=%d' % ((time.perf_counter()-start)*1e9))
 raise SystemExit(result.returncode)
 """
-
-
-def sha(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def pcm_checksum(reference, trim, frames, order):
@@ -113,7 +110,8 @@ def main():
                   [ROOT / 'internal/stdlib/std/audio/caf.fern.md',
                    ROOT / 'bench/audio/caf_common.fern', ROOT / 'bench/audio/caf_decode.fern',
                    ROOT / 'bench/audio/caf_reuse.fern', ROOT / 'scripts/bench-caf-buffers',
-                   ROOT / 'scripts/gen-alac-vectors.py', ROOT / 'tests/stdlib/alac_vectors.fern',
+                   ROOT / 'scripts/bench_hash.py', ROOT / 'scripts/gen-alac-vectors.py',
+                   ROOT / 'tests/stdlib/alac_vectors.fern',
                    ROOT / 'tests/stdlib/caf_vectors.fern']}}
     if baseline_compiler:
         result['baseline_compiler_sha256'] = sha(baseline_compiler)
