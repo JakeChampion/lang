@@ -71,6 +71,10 @@ func SortByteCases() []SortByteCase {
 		SortByteCase{Name: "conflicting separators", Args: []string{"-t:", "-t,"}},
 		SortByteCase{Name: "conflicting check modes", Args: []string{"-cC"}},
 		SortByteCase{Name: "conflicting output files", Args: []string{"-oa", "-ob"}},
+		SortByteCase{Name: "invalid sort mode", Args: []string{"--sort=nope"}},
+		SortByteCase{Name: "ambiguous sort mode", Args: []string{"--sort="}},
+		SortByteCase{Name: "invalid check mode", Args: []string{"--check=nope"}},
+		SortByteCase{Name: "names and file operand", Args: []string{"--files0-from=-", "extra"}},
 		SortByteCase{Name: "zero parallelism", Args: []string{"--parallel=0"}},
 		SortByteCase{Name: "invalid parallelism", Args: []string{"--parallel=x"}},
 		SortByteCase{Name: "parallelism suffix", Args: []string{"--parallel=1k"}},
@@ -189,6 +193,10 @@ func runSortByteCasesAgainst(t *testing.T, bin string, runner, oracle []string, 
 						continue
 					}
 					for _, program := range []string{bin, filepath.Base(bin), oraclePath, filepath.Base(oraclePath), "sort", "gsort"} {
+						if line == "Try '"+program+" --help' for more information.\n" {
+							line = "Try 'sort --help' for more information.\n"
+							break
+						}
 						if strings.HasPrefix(line, program+": ") {
 							line = strings.TrimPrefix(line, program+": ")
 							break

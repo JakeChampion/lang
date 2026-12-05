@@ -1566,7 +1566,7 @@ function argmatch(value: string, names: string[], vals: i32[], option: string, g
     i += 1;
   }
   eprint(gnu.prog() + ": " + slice_unchecked(msg, 0, msg.len() - 1));
-  gnu.try_help(1);
+  eprint(gnu.try_help_message());
   return 0;
 }
 
@@ -2247,7 +2247,16 @@ pub function main(): i32 {
             return sort_failure();
           }
         } else {
-          match (option(a, m)) {
+          let mode = 99;
+          if (m.id == o_sort()) {
+            mode = argmatch(m.value, sort_words(), sort_vals(), "--sort", sort_groups());
+          } else if (m.id == o_check() && m.has_value) {
+            mode = argmatch(m.value, check_words(), check_vals(), "--check", check_groups());
+          }
+          if (mode == 0) {
+            return 1;
+          }
+          match (option(a, m, mode)) {
             Ok(updated) => {
               a = updated;
             },
@@ -2338,7 +2347,7 @@ function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean,
   return (Args { ...a, keys: a.keys.append(k) }, g);
 }
 
-function option(a0: Args, m: gnu.OptMatch): Result[Args, string] {
+function option(a0: Args, m: gnu.OptMatch, mode: i32): Result[Args, string] {
   let a = a0;
   if (m.id == o_blanks()) {
     return Ok(global_letter(a, "b", bl_both()));
@@ -2374,17 +2383,12 @@ function option(a0: Args, m: gnu.OptMatch): Result[Args, string] {
     return Ok(global_letter(a, "V", bl_both()));
   }
   if (m.id == o_sort()) {
-    let w = argmatch(m.value, sort_words(), sort_vals(), "--sort", sort_groups());
-    return Ok(global_letter(a, sort_letter(w), bl_both()));
+    return Ok(global_letter(a, sort_letter(mode), bl_both()));
   }
   if (m.id == o_key()) {
     return Ok(Args { ...a, keys: a.keys.append(parse_key(m.value)) });
   }
   if (m.id == o_check()) {
-    let mode = 99;
-    if (m.has_value) {
-      mode = argmatch(m.value, check_words(), check_vals(), "--check", check_groups());
-    }
     return check_mode(a, mode);
   }
   if (m.id == o_quietcheck()) {
@@ -2537,7 +2541,8 @@ function run(a0: Args): i32 {
   if (a.have_files0) {
     if (files.len() > 0) {
       gnu.error("extra operand " + gnu.quote(files[0]) + "\nfile operands cannot be combined with --files0-from");
-      gnu.try_help(sort_failure());
+      eprint(gnu.try_help_message());
+      return sort_failure();
     }
     match (read_names(a.files0)) {
       Ok(names) => {
