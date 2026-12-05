@@ -49,6 +49,7 @@ function main(): i32 {
   r = r.it("return types of nested match payloads", check_nested_payload_returns);
   r = r.it("result payload return types", check_result_payload_returns);
   r = r.it("interpolated string returns", check_interpolation_returns);
+  r = r.it("method returns on specialized receivers", check_receiver_returns);
   r = r.it("owned returns from text concatenation", check_text_concat_returns);
   r = r.it("checked integer returns", check_checked_integer_returns);
   r = r.it("bitwise complement returns", check_complement_returns);
@@ -1926,6 +1927,20 @@ function check_nested_payload_returns(): test.TestOutcome {
     let inferred = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
     if (inferred.funcs[0].ret_type != payload) {
       return test.fail("expected " + payload + ", got " + inferred.funcs[0].ret_type);
+    }
+  }
+  return test.pass();
+}
+
+function check_receiver_returns(): test.TestOutcome {
+  let defs = "struct Box[T] { value: T } function (b: Box[T]) read(): T { return b.value; }";
+  for ty in ["string", "Option[u8]", "i32"] {
+    let source = defs + " function unpack(b: Box[" + ty + "]): " + ty + " { return b.read(); }";
+    let mod = parser.parse_module(lexer.tokenize(source));
+    let missing = ast.FuncDecl { ...mod.funcs[1], ret_type: "" };
+    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [mod.funcs[0], missing] });
+    if (out.funcs[1].ret_type != ty) {
+      return test.fail("expected " + ty + " from Box[" + ty + "].read(), got " + out.funcs[1].ret_type);
     }
   }
   return test.pass();

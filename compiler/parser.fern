@@ -13346,32 +13346,12 @@ function stamp_value_block_ret(e: ast.Expr, decl_ty: string): ast.Expr {
 }
 
 function irt_method_ret(funcs: ast.FuncDecl[], recv_type: string, name: string): string {
-  let base = recv_type;
-  let b = 0;
-  while (b < base.len()) {
-    if (base[b] == b'[') {
-      base = slice_unchecked(base, 0, b).to_owned();
-      b = base.len();
-    }
-    b += 1;
-  }
-  for i in 0..funcs.len() {
-    if (funcs[i].name == name && funcs[i].receiver_type.len() > 0) {
-      let rb = funcs[i].receiver_type;
-      let r2 = 0;
-      while (r2 < rb.len()) {
-        if (rb[r2] == b'[') {
-          rb = slice_unchecked(rb, 0, r2).to_owned();
-          r2 = rb.len();
-        }
-        r2 += 1;
-      }
-      if (rb == base) {
-        return funcs[i].ret_type;
-      }
+  for fd in funcs {
+    if (fd.name == name && fd.receiver_type == recv_type) {
+      return fd.ret_type;
     }
   }
-  return "";
+  return generic_recv_ret_of(funcs, recv_type, name);
 }
 
 function irt_is_cmp(op: string): boolean {
