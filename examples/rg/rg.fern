@@ -981,6 +981,12 @@ function with_files(ctx: Ctx, o: flags.Options, cfg: ignore.Config): ignore.Conf
   let explicit: ignore.Matcher[] = [];
   for path in o.ignore_files {
     let l = ignore.explicit_file(path, cfg.ci);
+    if (o.log >= logs.DEBUG) {
+      let message = l.m.glob_log();
+      if (message != "") {
+        logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
+      }
+    }
     if (l.errors.len() > 0) {
       note_now(ctx, l.errors.join("\n"));
     }
@@ -1389,7 +1395,12 @@ function truncated_literal(text: string): (string, string) {
   return (slice_unchecked(quoted, 0, quoted.len() - 1).to_owned() + suffix + "\"", "(?:" + expr + ")");
 }
 
-// Decode escaped metacharacters when the entire pattern is a literal.
+// Printable ASCII punctuation and space can be escaped literally, except
+// for the two angle brackets, which stand for directional word boundaries.
+function literal_escape(c: u8): boolean {
+  return c >= 32u8 && c < 127u8 && !c.is_ascii_alphanumeric() && c != b'<' && c != b'>';
+}
+
 function escaped_literal(pattern: string): Option[string] {
   if (pattern == "") {
     return None;
@@ -1402,7 +1413,7 @@ function escaped_literal(pattern: string): Option[string] {
     if (c == 92u8) {
       literal += slice_unchecked(pattern, start, i).to_owned();
       i += 1;
-      if (i == pattern.len() || !has_meta(slice_unchecked(pattern, i, i + 1).to_owned())) {
+      if (i == pattern.len() || !literal_escape(pattern[i])) {
         return None;
       }
       start = i;
@@ -1426,10 +1437,13 @@ function boundary_literal(pattern: string, ascii: boolean): Option[(string, stri
   for i in 0..spans.len() {
     let span = spans[i];
     if (i > 0) {
-      if (!span.starts_with("b") && !span.starts_with("B")) {
-        return None;
-      }
-      let assertion = "\\" + slice_unchecked(span, 0, 1).to_owned();
+      let assertion = match (span.first()) {
+        Some(b'b') => "\\b",
+        Some(b'B') => "\\B",
+        Some(b'<') => "\\b{start}",
+        Some(b'>') => "\\b{end}",
+        _ => { return None; },
+      };
       parts = parts.append(if (ascii) { "(?-u:" + assertion + ")" } else { assertion });
       span = slice_unchecked(span, 1, span.len()).to_owned();
     }
@@ -1841,6 +1855,19 @@ function trim_whitespace(line: string): string {
   return slice_unchecked(line, start, end).to_owned();
 }
 
+// ripgrep adds the path to open errors and reports subsequent read errors directly.
+function read_config(path: string): Result[string, string] {
+  let reader = match (open_reader(path)) {
+    Ok(r) => r,
+    Err(e) => { return Err(path + ": " + ignore.os_error(e)); },
+  };
+  defer reader.close();
+  return match (io.read_all_bytes(reader)) {
+    Ok(b) => Ok(raw(b)),
+    Err(e) => Err(ignore.os_error(e)),
+  };
+}
+
 // The arguments of the file that RIPGREP_CONFIG_PATH names: each line that
 // is not empty and does not start with `#`, without the white space around
 // it.
@@ -1852,11 +1879,11 @@ function config_args(messages: boolean, log: i32): string[] {
   if (path == "") {
     return none;
   }
-  let text = match (read_file_bytes(path)) {
-    Ok(b) => unsafe { string_from_bytes_unchecked(b) },
-    Err(e) => {
+  let text = match (read_config(path)) {
+    Ok(s) => s,
+    Err(reason) => {
       if (messages) {
-        report_error("failed to read the file specified in RIPGREP_CONFIG_PATH: " + path + ": " + ignore.os_error(e));
+        report_error("failed to read the file specified in RIPGREP_CONFIG_PATH: " + reason);
       }
       return none;
     },
