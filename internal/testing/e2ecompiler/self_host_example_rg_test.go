@@ -871,6 +871,8 @@ func rgWalkCases() []rgCase {
 		in("", "--sort path -g *.txt -g !sub/** foo tree"),
 		in("", "--sort path -g *.log foo tree"),
 		in("", "--sort path --iglob *.TXT foo tree"),
+		in("", "--debug --sort path --pre-glob a? --files tree/src"),
+		in("", "--debug --sort path --type-add zz:type? -t zz -g [ --files tree/src"),
 		{args: []string{"--debug", "--sort", "path", "--files", "-g", "#comment", "--iglob", "*.TXT\u2003", "tree/src"}, noStdin: true},
 		in("", "--sort path --glob-case-insensitive -g *.TXT foo tree"),
 		in("", "--sort path -g [ foo tree"),
