@@ -17,6 +17,11 @@ func pathOpRegisterCallSource(dir string) string {
     match (access(%[3]q, 0)) { Ok(_) => { return 4; }, Err(_) => {} }
     match (create_link(%[2]q, %[3]q)) { Ok(_) => {}, Err(_) => { return 5; } }
     match (create_symlink(%[2]q, %[4]q)) { Ok(_) => {}, Err(_) => { return 6; } }
+    let Ok(target) = read_link(%[4]q) else { return 22; };
+    if (target != %[2]q) { return 23; }
+    let Ok(raw) = read_link_bytes(%[4]q) else { return 24; };
+    if (raw.len() != target.len()) { return 25; }
+    for i in 0..raw.len() { if (raw[i] != target[i]) { return 26; } }
     match (read_file(%[4]q)) { Ok(text) => { if (text != "a") { return 7; } }, Err(_) => { return 8; } }
     match (rename(%[3]q, %[5]q)) { Ok(_) => {}, Err(_) => { return 9; } }
     match (rename_noreplace(%[5]q, %[2]q)) { Ok(_) => { return 10; }, Err(_) => {} }
@@ -43,7 +48,7 @@ func checkPathOpRegisterCalls(t *testing.T, asm []byte, call string) {
 	t.Helper()
 	helpers := []string{
 		"remove_dir", "chdir", "chroot", "setuid", "setgid",
-		"create_dir", "create_link", "create_symlink", "clone_file",
+		"create_dir", "create_link", "create_symlink", "read_link", "read_link_bytes", "clone_file",
 		"rename", "rename_noreplace", "rename_exchange", "access",
 	}
 	for _, helper := range helpers {
