@@ -1,5 +1,6 @@
 # Independent WavPack 5.8.1 qualification through its public C API.
 # Source: 4827b9889665b937b6ed71b9c6c0123152cd7a02.
+from array import array
 import ctypes as C
 import hashlib
 
@@ -161,11 +162,19 @@ def verify(path, samples, channels):
         frames = len(samples) // channels
         batch = min(frames, 4096)
         out = (C.c_int32 * (batch * channels))()
+        decoded = memoryview(out).cast("B").cast("i")
+        expected = memoryview(samples) if isinstance(samples, array) and samples.typecode == "i" else None
         for frame in range(0, frames, 4096):
             count = min(batch, frames - frame)
             start = frame * channels
             size = count * channels
-            if lib.WavpackUnpackSamples(ctx, out, count) != count or out[:size] != list(samples[start:start + size]):
+            if lib.WavpackUnpackSamples(ctx, out, count) != count:
+                raise ValueError("decoded WavPack PCM differs from the reference")
+            if expected is not None:
+                matches = decoded[:size] == expected[start:start + size]
+            else:
+                matches = out[:size] == list(samples[start:start + size])
+            if not matches:
                 raise ValueError("decoded WavPack PCM differs from the reference")
         extra = (C.c_int32 * channels)()
         if lib.WavpackUnpackSamples(ctx, extra, 1) or lib.WavpackGetNumErrors(ctx):
