@@ -5,6 +5,14 @@ from pathlib import Path
 
 
 def decode(path, channels, bits, rate):
+    # libFLAC skips MD5 verification when STREAMINFO carries the all-zero sentinel.
+    with Path(path).open('rb') as stream:
+        header = stream.read(42)
+    if (len(header) != 42 or header[:4] != b'fLaC' or header[4] & 0x7f != 0
+            or int.from_bytes(header[5:8], 'big') != 34):
+        raise ValueError(f'{path}: expected native FLAC STREAMINFO')
+    if not any(header[26:42]):
+        raise ValueError(f'{path}: missing STREAMINFO PCM MD5')
     library = ctypes.CDLL(ctypes.util.find_library('FLAC'))
     pointer = ctypes.c_void_p
     i32 = ctypes.c_int32
