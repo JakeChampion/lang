@@ -15,7 +15,7 @@ pub function reference(v: aac_vectors.Vector): Result[void, string] {
   for i in 0..v.count {
     let sample = f32_from_bits(ref.word(expected, 4 * i));
     let error = value.samples[i] - sample;
-    if (!value.samples[i].is_finite() || error > 0.000001f32 || error < -0.000001f32) {
+    if (!error.is_finite() || error > 0.000001f32 || error < -0.000001f32) {
       return Err(v.name + " sample " + i.to_string() + ": actual " + value.samples[i].to_string() + ", expected " + sample.to_string());
     }
   }

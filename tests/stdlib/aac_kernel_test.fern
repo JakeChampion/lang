@@ -160,8 +160,14 @@ function configs(): test.TestOutcome {
   return test.pass();
 }
 
+function nonfinite_reference(): test.TestOutcome {
+  let nan: u8[] = [0u8, 0u8, 192u8, 127u8];
+  return test.assert_true(!ref.compare([0.0f32], 1, nan, 0));
+}
+
 function main(): i32 {
   let runner = test.new("AAC bit input, codebooks, transforms, and configuration");
+  runner = runner.it("a reference NaN fails the PCM comparison", nonfinite_reference);
   runner = runner.it("all pinned raw Huffman codewords and partial byte input", codewords);
   runner = runner.it("inverse transforms against an independent C double equation", transforms);
   runner = runner.it("all window sequences and shapes against independent C overlap", windows);
