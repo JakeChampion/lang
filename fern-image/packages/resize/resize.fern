@@ -7,6 +7,11 @@ pub struct Dimensions { width: i32, height: i32 }
 
 pub struct BilinearAxis { first: i32, second: i32, weight: f64 }
 
+// The second neighbor contributes only for a fractional coordinate.
+pub function (axis: BilinearAxis) last_sample(): i32 {
+  return if (axis.weight == 0.0) { axis.first } else { axis.second };
+}
+
 pub function nearest_index(index: i32, source_size: i32, output_size: i32): Result[i32, pixels.ImageError] {
   if (source_size <= 0 || output_size <= 0) {
     return Err(pixels.Dimensions);
