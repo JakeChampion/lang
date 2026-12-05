@@ -772,8 +772,8 @@ function set_count(o: Options, name: string, n: i32): Options {
   };
 }
 
-function missing(flag: string): string {
-  return "missing value for flag " + flag + ": missing argument for option '" + flag + "'";
+function missing(flag: string, option: string): string {
+  return "missing value for flag " + flag + ": missing argument for option '" + option + "'";
 }
 
 // The name of a long flag that is another name of a flag.
@@ -787,30 +787,35 @@ function long_flag(o: Options, args: string[], at: i32): Result[Step, string] {
   let eq = __memchr(arg, 61, 2);
   let end = if (eq >= 0) { eq } else { arg.len() };
   let flag = if (eq >= 0) { slice_unchecked(arg, 0, end).to_owned() } else { arg };
-  let name = alias(slice_unchecked(arg, 2, end).to_owned());
+  let raw = slice_unchecked(arg, 2, end).to_owned();
+  let short = if (raw.len() == 1) { long_name(raw[0]) } else { "" };
+  let name = if (short == "") { alias(raw) } else { short };
+  let display = if (short == "") { flag } else { "-" + raw };
   if (!takes_value(name)) {
-    return long_switch(o, arg, name, flag, eq, at);
+    return long_switch(o, arg, name, display, eq, at);
   }
   if (eq >= 0) {
-    let next = set_value(o, name, flag, slice_unchecked(arg, eq + 1, arg.len()).to_owned())?;
+    let next = set_value(o, name, display, slice_unchecked(arg, eq + 1, arg.len()).to_owned())?;
     return Ok(Step { o: next, next: at });
   }
   if (at >= args.len()) {
-    return Err(missing(flag));
+    return Err(missing(display, flag));
   }
-  let next = set_value(o, name, flag, args[at])?;
+  let next = set_value(o, name, display, args[at])?;
   return Ok(Step { o: next, next: at + 1 });
 }
 
 // The switch `--name`, which cannot take a value.
 function long_switch(o: Options, arg: string, name: string, flag: string, eq: i32, at: i32): Result[Step, string] {
-  if (!known(name)) {
-    return Err(unknown_long(name));
+  // Only -h/-V and --help/--version request output. --h and --V are inert switches.
+  let inert = name == "h" || name == "V";
+  if (!inert && !known(name)) {
+    return Err(unknown_long(utf8.from_bytes_lossy(name.bytes())));
   }
   if (eq >= 0) {
-    return Err(unexpected_value(flag, arg, eq));
+    return Err(unexpected_value(slice_unchecked(arg, 0, eq).to_owned(), arg, eq));
   }
-  return Ok(Step { o: set_switch(o, name, flag)?, next: at });
+  return Ok(Step { o: if (inert) { o } else { set_switch(o, name, flag)? }, next: at });
 }
 
 function unexpected_value(flag: string, arg: string, eq: i32): string {
@@ -842,7 +847,7 @@ function short_flags(o: Options, args: string[], at: i32): Result[Step, string] 
         return Ok(Step { o: next, next: at });
       }
       if (at >= args.len()) {
-        return Err(missing(flag));
+        return Err(missing(flag, flag));
       }
       let next = set_value(opts, name, flag, args[at])?;
       return Ok(Step { o: next, next: at + 1 });
