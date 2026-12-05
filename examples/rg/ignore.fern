@@ -807,10 +807,13 @@ struct Found { custom: i32, dot: i32, git: i32, exclude: i32, saw_git: boolean }
 
 function look(f: Found, l: Level, path: string, is_dir: boolean, any_git: boolean): Found {
   let use_git = any_git && !f.saw_git;
-  let custom = first(f.custom, l.custom.matched(path, is_dir));
-  let dot = first(f.dot, l.dot.matched(path, is_dir));
-  let git = if (use_git) { first(f.git, l.git.matched(path, is_dir)) } else { f.git };
-  let ex = if (use_git) { first(f.exclude, l.exclude.matched(path, is_dir)) } else { f.exclude };
+  let custom = l.custom.matched(path, is_dir);
+  if (custom != NONE) {
+    return Found { ...f, custom: custom };
+  }
+  let dot = if (f.dot == NONE) { l.dot.matched(path, is_dir) } else { f.dot };
+  let git = if (use_git && f.git == NONE) { l.git.matched(path, is_dir) } else { f.git };
+  let ex = if (use_git && f.exclude == NONE) { l.exclude.matched(path, is_dir) } else { f.exclude };
   return Found { custom: custom, dot: dot, git: git, exclude: ex, saw_git: f.saw_git || l.has_git };
 }
 
@@ -848,23 +851,43 @@ function matched_ignore(s: Stack, cfg: Config, path: string, is_dir: boolean): i
   let k = s.levels.len() - 1;
   while (k >= 0 && !s.levels[k].absolute) {
     f = look(f, s.levels[k], path, is_dir, git);
+    if (f.custom != NONE) {
+      return f.custom;
+    }
     k -= 1;
   }
   if (cfg.parents && s.base != "" && k >= 0) {
     let abs = parent_path(s, path);
     while (k >= 0) {
       f = look(f, s.levels[k], abs, is_dir, git);
+      if (f.custom != NONE) {
+        return f.custom;
+      }
       k -= 1;
     }
   }
-  let explicit = NONE;
+  let local = first(f.dot, first(f.git, f.exclude));
+  if (local != NONE) {
+    return local;
+  }
+  return matched_fallback(cfg, path, is_dir, git);
+}
+
+// Global rules take precedence over explicit ignore files.
+function matched_fallback(cfg: Config, path: string, is_dir: boolean, git: boolean): i32 {
+  let global = if (git) { cfg.global_rules.matched(path, is_dir) } else { NONE };
+  if (global != NONE) {
+    return global;
+  }
   let e = cfg.explicit.len() - 1;
-  while (e >= 0 && explicit == NONE) {
-    explicit = cfg.explicit[e].matched(path, is_dir);
+  while (e >= 0) {
+    let explicit = cfg.explicit[e].matched(path, is_dir);
+    if (explicit != NONE) {
+      return explicit;
+    }
     e -= 1;
   }
-  let global = if (git) { cfg.global_rules.matched(path, is_dir) } else { NONE };
-  return first(f.custom, first(f.dot, first(f.git, first(f.exclude, first(global, explicit)))));
+  return NONE;
 }
 
 function has_rules(cfg: Config): boolean {
