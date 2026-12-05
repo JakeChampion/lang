@@ -45,14 +45,8 @@ pub function os_error(e: IoError): string {
     PermissionDenied(_) => {
       return "Permission denied (os error 13)";
     },
-    Other("exec", _, n) => {
+    Other(_, _, n) => {
       return errno.text(errno.from_host(n)) + f" (os error {n})";
-    },
-    Other(_, _, 20) => {
-      return "Not a directory (os error 20)";
-    },
-    Other(_, _, 21) => {
-      return "Is a directory (os error 21)";
     },
     _ => {
       return e.message();
