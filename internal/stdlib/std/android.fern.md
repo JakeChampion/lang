@@ -1194,12 +1194,12 @@ pub function run[S](ctx: usize, own state: S, step: (own S, Event) => S, timeout
     } else if (ident >= IDENT_READY) {
       state = step(state, Ready(ident));
     }
-    // A Tick that is due comes also when an event is ready at each poll.
-    if (ident == POLL_TIMEOUT || wait == 0) {
-      state = step(state, Tick);
-    }
-    // The UI thread frees the context after the Destroy reply.
+    // The UI thread frees the context after the final Destroy reply.
     if (!lp.done) {
+      // A due Tick also runs when another event was ready at the poll.
+      if (ident == POLL_TIMEOUT || wait == 0) {
+        state = step(state, Tick);
+      }
       state = framed(lp, state, step);
       lp = ended_alone(lp);
     }
