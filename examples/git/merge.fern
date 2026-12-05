@@ -8,6 +8,7 @@
 import "../../coreutils/lib/canon";
 import "std/array";
 import "std/linediff";
+import "std/io";
 import "std/process";
 import "std/rand";
 import "std/string";
@@ -1276,7 +1277,7 @@ function filter_of(o: Options, attrs: attr.Attrs[], path: string): Option[(strin
 // How the conversion to the worktree of `path` writes the ends of lines
 // (`output_eol` of git): NO_CRLF, ALL_CRLF, or AUTO_CRLF, which changes
 // no file that is binary or that has a CR.
-function worktree_crlf(o: Options, attrs: attr.Attrs[], path: string): i32 {
+function worktree_crlf(autocrlf_crlf: boolean, eol_crlf: boolean, attrs: attr.Attrs[], path: string): i32 {
   if (attrs.len() > 0) {
     let a = attrs[0];
     let text = crlf_action(attr.value_of(a, path, "text"));
@@ -1288,7 +1289,7 @@ function worktree_crlf(o: Options, attrs: attr.Attrs[], path: string): i32 {
     }
     let eol = attr.value_of(a, path, "eol");
     if (text == "auto") {
-      return if (eol == "crlf" || eol != "lf" && o.eol_crlf) { AUTO_CRLF } else { NO_CRLF };
+      return if (eol == "crlf" || eol != "lf" && eol_crlf) { AUTO_CRLF } else { NO_CRLF };
     }
     if (eol == "crlf") {
       return ALL_CRLF;
@@ -1297,10 +1298,10 @@ function worktree_crlf(o: Options, attrs: attr.Attrs[], path: string): i32 {
       return NO_CRLF;
     }
     if (text == attr.SET) {
-      return if (o.eol_crlf) { ALL_CRLF } else { NO_CRLF };
+      return if (eol_crlf) { ALL_CRLF } else { NO_CRLF };
     }
   }
-  return if (o.autocrlf_crlf) { AUTO_CRLF } else { NO_CRLF };
+  return if (autocrlf_crlf) { AUTO_CRLF } else { NO_CRLF };
 }
 
 const NO_CRLF: i32 = 0;
@@ -1368,7 +1369,7 @@ function renormalized(st_in: State, path: string, input: u8[], how: Conversion, 
   let driver = filter_of(st.o, attrs, path);
   if let Some((_, f)) = driver {
     if (f.smudge.is_some() || f.process.is_some()) {
-      bytes = with_crlf(bytes, worktree_crlf(st.o, attrs, path));
+      bytes = with_crlf(bytes, worktree_crlf(st.o.autocrlf_crlf, st.o.eol_crlf, attrs, path));
     }
   }
   let (checkout, worktree) = convert_encoding(st, path, encoding, bytes, true);
@@ -1395,11 +1396,30 @@ function renormalized(st_in: State, path: string, input: u8[], how: Conversion, 
 // runs in the shell from the top of the worktree, and `%f` is the quoted
 // path.
 function run_filter(st: State, path: string, bytes: u8[], command: Option[string]): (State, u8[], boolean) {
+  let (data, ok, warnings, fatal) = filter_bytes(st.o.repo, path, bytes, command);
+  return (State { ...st, warnings: st.warnings.concat(warnings), fatal: if (fatal != "") { fatal } else { st.fatal } }, data, ok);
+}
+
+function filter_input(bytes: u8[]): string {
+  let input = match (io.temp_file("git-filter")) {
+    Ok(f) => f,
+    Err(_) => { return ""; },
+  };
+  let written = input.file.write_bytes(bytes);
+  let closed = input.file.close();
+  if (written.is_err() || closed.is_err()) {
+    let _ = remove_file(input.path);
+    return "";
+  }
+  return input.path;
+}
+
+function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], command: Option[string]): (u8[], boolean, string[], string) {
   let Some(cmd) = command else {
-    return (st, bytes, false);
+    return (bytes, false, [], "");
   };
   if (cmd.len() == 0) {
-    return (st, bytes, false);
+    return (bytes, false, [], "");
   }
   let line = "";
   let i = 0;
@@ -1416,15 +1436,15 @@ function run_filter(st: State, path: string, bytes: u8[], command: Option[string
     }
   }
   let back = canon.current_dir().unwrap_or("");
-  if let Some(r) = st.o.repo {
+  if let Some(r) = repo {
     if (r.top.len() > 0) {
       let _ = chdir(r.top);
     }
   }
-  let file = merge_file(bytes);
+  let file = filter_input(bytes);
   if (file == "") {
     let _ = chdir(back);
-    return (State { ...st, fatal: gap("a filter whose input the port cannot write") }, bytes, false);
+    return (bytes, false, [], gap("a filter whose input the port cannot write"));
   }
   let direct = true;
   for b in line.bytes() {
@@ -1438,18 +1458,74 @@ function run_filter(st: State, path: string, bytes: u8[], command: Option[string
   let failed = "error: external filter '" + cmd + "' failed\n";
   let Ok(out) = ran else {
     if let Err(NotFound(_)) = ran {
-      return (State { ...st, warnings: st.warnings.append("error: cannot run " + line + ": No such file or directory\n").append("error: cannot fork to run external filter '" + cmd + "'\n").append(failed) }, bytes, false);
+      return (bytes, false, ["error: cannot run " + line + ": No such file or directory\n", "error: cannot fork to run external filter '" + cmd + "'\n", failed], "");
     }
-    return (State { ...st, fatal: gap("a filter that the port cannot run") }, bytes, false);
+    return (bytes, false, [], gap("a filter that the port cannot run"));
   };
-  let now = if (out.stderr.len() > 0) { State { ...st, warnings: st.warnings.append(unsafe { string_from_bytes_unchecked(out.stderr) }) } } else { st };
+  let warnings: string[] = [];
+  if (out.stderr.len() > 0) {
+    warnings = warnings.append(unsafe { string_from_bytes_unchecked(out.stderr) });
+  }
   if (out.status == 0) {
-    return (now, out.stdout, true);
+    return (out.stdout, true, warnings, "");
   }
   if (out.status > 128) {
-    return (State { ...now, fatal: gap("a filter that stops with the status " + out.status.to_string()) }, bytes, false);
+    return (bytes, false, warnings, gap("a filter that stops with the status " + out.status.to_string()));
   }
-  return (State { ...now, warnings: now.warnings.append("error: external filter '" + cmd + "' failed " + out.status.to_string() + "\n").append(failed) }, bytes, false);
+  return (bytes, false, warnings.append("error: external filter '" + cmd + "' failed " + out.status.to_string() + "\n").append(failed), "");
+}
+
+// Convert a stored blob to the working-tree bytes supplied to a display driver.
+pub function checkout_blob(r: refs.Repo, attrs: attr.Attrs, path: string, oid: string, bytes: u8[]): Result[u8[], string] {
+  let eol = clean_eol_config(r.config)?;
+  let ident = attr.value_of(attrs, path, "ident") == attr.SET;
+  let expanded = worktree_ident(bytes, if (ident) { Ident } else { Unchanged }, oid);
+  let body = with_crlf(expanded, worktree_crlf(eol.auto_enabled && eol.checkout_crlf, eol.checkout_crlf, [attrs], path));
+  let enc = attr.value_of(attrs, path, "working-tree-encoding");
+  if (enc == attr.SET) {
+    return Err("true/false are no valid working-tree-encodings");
+  }
+  if (body.len() > 0 && enc != "" && enc != attr.UNSPECIFIED && enc != attr.UNSET && enc.to_ascii_lower() != "utf-8") {
+    match (workencoding.to_worktree_encoding(enc, body)) {
+      Some(converted) => {
+        body = converted;
+      },
+      None => {
+        eprint("error: failed to encode '" + path + "' from UTF-8 to " + enc);
+      }
+    }
+  }
+  let name = attr.value_of(attrs, path, "filter");
+  if (name == attr.SET || name == attr.UNSET || name == attr.UNSPECIFIED) {
+    return Ok(body);
+  }
+  let drivers = match (conversion_filters(r.config)) {
+    Ok(found) => found,
+    Err(problem) => {
+      let (line, message) = problem;
+      if (line != "") {
+        eprint(line);
+      }
+      return Err(message);
+    },
+  };
+  let Some(driver) = drivers.get(name) else {
+    return Ok(body);
+  };
+  if (driver.process.unwrap_or("") != "") {
+    return Err("long-running process filter '" + name + "' is unsupported");
+  }
+  let (result, ok, warnings, fatal) = filter_bytes(Some(r), path, body, driver.smudge);
+  for warning in warnings {
+    let _ = stderr().write_bytes(warning.bytes());
+  }
+  if (fatal != "") {
+    return Err(fatal);
+  }
+  if (!ok && driver.required) {
+    return Err(path + ": smudge filter " + name + " failed");
+  }
+  return Ok(result);
 }
 
 // The bytes in the form of git: the ends of lines and the `$Id$`

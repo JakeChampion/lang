@@ -13,7 +13,7 @@ git hash-object [-w] [-t KIND] [--literally] [--stdin] [--path=PATH | --no-filte
 git hash-object [-w] [-t KIND] --stdin-paths [--no-filters]
 git cat-file TYPE NAME
 git cat-file (-t | -s | -p | -e) NAME
-git cat-file --textconv [--path=PATH] OBJECT
+git cat-file (--textconv | --filters) [--path=PATH] OBJECT
 git cat-file (--batch | --batch-check) [--buffer | --no-buffer] [--batch-all-objects] [--follow-symlinks] [-z | -Z]
 git cat-file --batch-command [--buffer] [--batch-all-objects] [--follow-symlinks] [-z | -Z]
 git rev-parse --sq-quote [ARG...]
@@ -49,7 +49,7 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
 
 - Batch modes accept `=FORMAT` with the local header atoms `objectname`, `objecttype`, `objectmode`, `objectsize`, `objectsize:disk`, `deltabase`, and `rest`.
 - Tree and index paths supply their file mode to `%(objectmode)`. For a gitlink whose commit is absent locally, batch requests print the recorded object ID followed by `submodule`, matching Git 2.56.1.
-- `cat-file --textconv` uses the path’s diff driver to display an object. A revision or index expression supplies the path, or `--path` supplies it for an object ID. With `--batch`, each request supplies its own path after the object name. Batch headers report the original object size. Converted outputs are computed on demand without persistent textconv caching.
+- `cat-file --textconv` uses the path’s diff driver to display an object. A revision or index expression supplies the path, or `--path` supplies it for an object ID. With `--batch`, each request supplies its own path after the object name. Batch headers report the original object size. `--filters` returns the checkout representation directly. Before a display driver runs, the port expands ident keywords and applies checkout line endings, supported working-tree encodings, and configured smudge commands. Converted outputs are computed on demand without persistent textconv caching. Long-running process filters remain unsupported.
 - `cat-file --follow-symlinks` resolves links within the stored tree for batch requests. Links outside the tree produce a length-prefixed target. A dangling link, a loop, or a non-directory in the path produces the corresponding batch status.
 - `cat-file --batch-command` reads local `info NAME` and `contents NAME` requests. With `--buffer`, `flush` executes the queued requests.
 - `rev-parse --resolve-git-dir PATH` prints a Git directory or the physical target of a gitfile. It also works outside a repository.

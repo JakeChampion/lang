@@ -229,7 +229,7 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 			t.Run("textconv", func(t *testing.T) {
 				dir := t.TempDir()
 				_, _, hash := gitFixture(t, oracle, dir, run)
-				if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("*.txt diff=display\n*.raw -diff\n*.fail diff=failing\n"), 0644); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("*.txt diff=display\n*.raw -diff\n*.fail diff=failing\n*.work diff=display ident text eol=crlf working-tree-encoding=UTF-16LE filter=case\n*.unknown diff=unregistered\n"), 0644); err != nil {
 					t.Fatal(err)
 				}
 				for driver, command := range map[string]string{"display": "od -An -tx1", "failing": "false"} {
@@ -237,6 +237,16 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
+				for key, value := range map[string]string{"filter.case.smudge": "tr e E", "diff.default.textconv": "basename"} {
+					if _, err, code := oracle.run(t, dir, "", "config", key, value); code != 0 {
+						t.Fatal(err)
+					}
+				}
+				keyword, errText, code := oracle.run(t, dir, "$Id$\nhello\n", "hash-object", "-w", "--stdin")
+				if code != 0 {
+					t.Fatal(errText)
+				}
+				keyword = strings.TrimSpace(keyword)
 				for _, c := range []struct {
 					input string
 					args  []string
@@ -246,6 +256,10 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					{"", []string{"--path=other.txt", hash}},
 					{"", []string{"--path", "other.raw", hash}},
 					{"", []string{"--path=other.fail", hash}},
+					{"", []string{"--path=other.work", keyword}},
+					{"", []string{"--path=other.unknown", hash}},
+					{keyword + " other.work\n", []string{"--batch"}},
+					{keyword + " other.work\n", []string{"--batch", "unused"}},
 					{"", []string{"HEAD:d"}},
 					{"", []string{hash}},
 					{hash + " other.txt\n" + hash + " other.raw\n", []string{"--batch"}},
@@ -254,8 +268,9 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					{hash + " other.txt\n", []string{"--batch-check"}},
 					{"contents " + hash + "\n", []string{"--batch-command"}},
 				} {
-					args := []string{"cat-file", "--textconv"}
-					gitCompare(t, oracle, port, dir, c.input, append(args, c.args...)...)
+					for _, mode := range []string{"--textconv", "--filters"} {
+						gitCompare(t, oracle, port, dir, c.input, append([]string{"cat-file", mode}, c.args...)...)
+					}
 				}
 			})
 			t.Run("batch follows tree symlinks", func(t *testing.T) {
