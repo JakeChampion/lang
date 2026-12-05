@@ -2109,14 +2109,14 @@ function show_git_path(r: refs.Repo, name: string, format: string, prefix: Optio
 // Git keeps a relative common directory relative to the worktree root.
 // Explicit formats resolve symlinks and are relative to the caller's cwd.
 function show_repo_dir(r: refs.Repo, option: string, format: string, prefix_override: Option[string]): i32 {
-  let name = if (prefix_override.is_some() && r.shown == ".git" && env("GIT_DIR").is_none()) { r.dir } else { r.shown };
+  let name = if (prefix_override.is_some() && r.shown == ".git" && env("GIT_DIR").is_none() && env("GIT_WORK_TREE").is_none()) { r.dir } else { r.shown };
   if (option == "--git-common-dir") {
     if let Some(common) = env("GIT_COMMON_DIR") {
       name = common;
     } else if (r.common != r.dir) {
       name = canon.canonicalize(r.common, canon.existing(), false).unwrap_or(r.common);
-    } else if ((r.prefix != "" || prefix_override.is_some()) && r.dir == r.top + "/.git" && env("GIT_DIR").is_none()) {
-      name = ".git";
+    } else if (r.prefix != "" || prefix_override.is_some()) {
+      name = r.setup_git_dir();
     }
   }
   let from_root = r.prefix != "" && !name.starts_with("/");
@@ -2398,7 +2398,7 @@ function rev_parse(argv: string[]): i32 {
           p = show_rev(r, p, hash, "", false);
         }
       } else if (x == "--resolve-git-dir") {
-        let code = show_gitdir(argv, i, if (r.prefix == "") { "" } else { r.top });
+        let code = show_gitdir(argv, i, setup_directory(r));
         if (code != 0) {
           return code;
         }

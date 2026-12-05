@@ -391,6 +391,22 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 				t.Setenv("GIT_COMMON_DIR", "./.git")
 				compare(repo, "rev-parse --git-common-dir --path-format=relative --git-common-dir")
 			})
+			t.Run("discovered repository with explicit worktree", func(t *testing.T) {
+				repo := t.TempDir()
+				gitInit(t, oracle, repo, run)
+				worktree := filepath.Join(repo, "sub")
+				nested := filepath.Join(worktree, "nested")
+				if err := os.MkdirAll(nested, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				for _, cwd := range []string{repo, worktree, nested} {
+					for _, format := range []string{"", "--path-format=relative", "--path-format=absolute"} {
+						args := strings.Fields("rev-parse " + format + " --git-dir --git-common-dir --git-path HEAD --git-path index --show-prefix")
+						gitCompareEnv(t, oracle, port, cwd, []string{"GIT_WORK_TREE=" + worktree}, args...)
+					}
+					gitCompareEnv(t, oracle, port, cwd, []string{"GIT_WORK_TREE=" + worktree}, "rev-parse", "--prefix", "sub/", "--resolve-git-dir", ".git")
+				}
+			})
 			t.Run("absolute git directory", func(t *testing.T) {
 				compare(repo, "rev-parse --git-dir --absolute-git-dir")
 				compare(filepath.Join(repo, "sub"), "rev-parse --sq --absolute-git-dir")
