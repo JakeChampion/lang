@@ -877,6 +877,38 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				}
 				gitCompare(t, oracle, port, dir, "active.id\n", "hash-object", "--stdin-paths")
 			})
+			t.Run("hash-object validates filters on first conversion", func(t *testing.T) {
+				for _, setting := range []string{"required = rubbish", "clean", "process", "smudge"} {
+					dir := t.TempDir()
+					gitInit(t, oracle, dir, run)
+					path := filepath.Join(dir, ".git", "config")
+					config, err := os.ReadFile(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(path, append(config, []byte("\n[filter \"unused.driver\"]\n"+setting+"\n")...), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					for _, args := range [][]string{{".git/config"}, {"--path=f", "--stdin"}, {"--stdin"}, {"--no-filters", ".git/config"}, {"-t", "tree", "--path=f", "--stdin"}} {
+						gitCompare(t, oracle, port, dir, "", append([]string{"hash-object"}, args...)...)
+					}
+				}
+			})
+			t.Run("hash-object requires a clean filter for matching paths", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("f filter=example\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				for _, required := range []string{"true", "false"} {
+					if _, stderr, code := oracle.run(t, dir, "", "config", "filter.example.required", required); code != 0 {
+						t.Fatal(stderr)
+					}
+					for _, path := range []string{"f", "./f", "other"} {
+						gitCompare(t, oracle, port, dir, "input", "hash-object", "--stdin", "--path="+path)
+					}
+				}
+			})
 			t.Run("hash-object line endings", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
