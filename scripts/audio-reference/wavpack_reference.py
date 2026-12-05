@@ -165,7 +165,7 @@ def verify(path, samples, channels):
             count = min(batch, frames - frame)
             start = frame * channels
             size = count * channels
-            if lib.WavpackUnpackSamples(ctx, out, count) != count or out[:size] != samples[start:start + size]:
+            if lib.WavpackUnpackSamples(ctx, out, count) != count or out[:size] != list(samples[start:start + size]):
                 raise ValueError("decoded WavPack PCM differs from the reference")
         extra = (C.c_int32 * channels)()
         if lib.WavpackUnpackSamples(ctx, extra, 1) or lib.WavpackGetNumErrors(ctx):
