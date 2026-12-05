@@ -566,6 +566,8 @@ func rgLateCases() []rgCase {
 		config("foo a.txt", "badconfig"),
 		config("foo a.txt", "nosuch-\xff"),
 		config("foo a.txt", "nosuchconfig"),
+		config("--debug -j1 foo a.txt", "tree"),
+		config("--no-messages foo a.txt", "tree"),
 		config("--no-messages foo a.txt", "nosuchconfig"),
 		config("-V", "badconfig"),
 	)
@@ -847,6 +849,8 @@ func rgWalkCases() []rgCase {
 		in("plain", "--sort path --no-require-git foo"),
 		in("", "--sort path --ignore-file tree/extra.ignore foo tree"),
 		in("", "--sort path --ignore-file nofile foo tree"),
+		in("", "--files --debug --sort path --ignore-file tree/extra.ignore tree/a.txt"),
+		in("", "--files --sort path --ignore-file /proc/self/mem tree"),
 		in("", "--files --null --sort path bytepaths"),
 		in("", "--sort path foo bytepaths"),
 		in("", "--files --sort path badignore"),

@@ -5,6 +5,7 @@ import "std/array";
 import "std/errno";
 import "std/glob";
 import "std/io";
+import "std/io_buffered";
 import "std/option";
 import "std/regex";
 import "std/result";
@@ -212,7 +213,7 @@ pub function load(root: string, file: string, ci: boolean): Loaded {
   let Ok(bytes) = read_file_bytes(file) else {
     return parse(root, "", ci, file);
   };
-  return parse_file_bytes(root, bytes, ci, file, false);
+  return parse_file_bytes(root, bytes, ci, file);
 }
 
 // The rules of the text of the ignore file `file`, matched from `root`.
@@ -224,7 +225,7 @@ pub function parse(root: string, text: string, ci: boolean, file: string): Loade
 // The ignore reader stops at the first line that is not valid UTF-8.
 // Keep earlier rules and diagnostics. The walker suppresses a lone I/O
 // diagnostic for an automatically discovered file.
-function parse_file_bytes(root: string, bytes: u8[], ci: boolean, file: string, explicit: boolean): Loaded {
+function parse_file_bytes(root: string, bytes: u8[], ci: boolean, file: string): Loaded {
   match (utf8.from_bytes(bytes)) {
     Ok(text) => {
       return parse(root, text, ci, file);
@@ -240,7 +241,7 @@ function parse_file_bytes(root: string, bytes: u8[], ci: boolean, file: string, 
       }
       let prefix = unsafe { string_from_bytes_unchecked(bytes.slice(0, start)) };
       let l = parse(root, prefix, ci, file);
-      if (explicit || l.errors.len() > 0) {
+      if (l.errors.len() > 0) {
         return Loaded { ...l, errors: l.errors.append(f"{file}: line {line}: stream did not contain valid UTF-8") };
       }
       return l;
@@ -1052,16 +1053,32 @@ pub function global(ci: boolean): Loaded {
 // The rules of an --ignore-file, from the root "".
 pub function explicit_file(path: string, ci: boolean): Loaded {
   let none: string[] = [];
-  let l = Loaded { m: empty(""), errors: none };
-  match (read_file_bytes(path)) {
-    Ok(bytes) => {
-      return parse_file_bytes("", bytes, ci, path, true);
-    },
-    Err(Other(_, _, 21)) => {
-      return Loaded { ...l, errors: [path + ": line 1: Is a directory (os error 21)"] };
-    },
-    Err(e) => {
-      return Loaded { ...l, errors: [path + ": " + os_error(e)] };
+  let l = Loaded { m: Matcher { ...empty(""), file: path }, errors: none };
+  let reader = match (open_reader(path)) {
+    Ok(r) => r,
+    Err(e) => { return Loaded { ...l, errors: [path + ": " + os_error(e)] }; },
+  };
+  defer reader.close();
+  let lines = io_buffered.byte_line_reader_new(reader, 10, 8192);
+  let n = 1;
+  while (true) {
+    let (line, next) = match (lines.next_line_bytes()) {
+      Ok(pair) => pair,
+      Err(e) => { return Loaded { ...l, errors: l.errors.append(f"{path}: line {n}: {os_error(e)}") }; },
+    };
+    let Some(bytes) = line else {
+      return l;
+    };
+    lines = next;
+    // A partial line followed by a read error is not a complete rule.
+    if let Some(e) = next.failed {
+      return Loaded { ...l, errors: l.errors.append(f"{path}: line {n}: {os_error(e)}") };
     }
+    let Ok(text) = utf8.from_bytes(bytes) else {
+      return Loaded { ...l, errors: l.errors.append(f"{path}: line {n}: stream did not contain valid UTF-8") };
+    };
+    let rule = if (text.ends_with("\n")) { text.remove_suffix("\n").remove_suffix("\r") } else { text };
+    l = add_line(l, rule, ci, path, n);
+    n += 1;
   }
 }
