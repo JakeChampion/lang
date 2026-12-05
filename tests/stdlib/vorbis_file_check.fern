@@ -36,7 +36,7 @@ pub function event(value: vorbisfile.Event, formats: [u8], expected: [u8], progr
         }
         let golden = f32_from_bits(ref.word(expected, 4 * sample));
         let error = value - golden;
-        if (!value.is_finite() || error > 0.000001f32 || error < -0.000001f32) {
+        if (!error.is_finite() || error > 0.000001f32 || error < -0.000001f32) {
           return Err("PCM sample " + sample.to_string() + ": actual " + value.to_string() + ", expected " + golden.to_string());
         }
         sample += 1;
