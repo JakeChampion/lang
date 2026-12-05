@@ -175,11 +175,32 @@ function entries(w: Walk, dir: string): Result[DirEntry[], IoError] {
   return Ok(list);
 }
 
+// Search the directories entered by this walk, starting with the nearest parent.
+function ancestor_path(stack: ignore.Stack, device: i64, inode: i64): Option[string] {
+  let i = stack.levels.len();
+  while (i > 0) {
+    i -= 1;
+    let level = stack.levels[i];
+    if (level.absolute) {
+      break;
+    }
+    if let Ok(parent) = stat(level.dir) {
+      if (parent.dev == device && parent.ino == inode) {
+        return Some(level.dir);
+      }
+    }
+  }
+  return None;
+}
+
 // The kind of the target of a link for -L, or an error message.
-function follow_kind(w: Walk, path: string): Result[u32, string] {
+function follow_kind(w: Walk, path: string, stack: ignore.Stack): Result[u32, string] {
   match (stat(path)) {
     Ok(st) => {
       if (st.is_dir) {
+        if let Some(ancestor) = ancestor_path(stack, st.dev, st.ino) {
+          return Err(f"File system loop found: {path} points to an ancestor {ancestor}");
+        }
         return Ok(DT_DIR);
       }
       return Ok(if (st.is_file) { DT_REG } else { DT_UNKNOWN });
@@ -191,10 +212,10 @@ function follow_kind(w: Walk, path: string): Result[u32, string] {
 }
 
 // The kind of an entry, with -L the kind of the target of a link.
-function resolved_kind(w: Walk, path: string, e: DirEntry): Result[u32, string] {
+function resolved_kind(w: Walk, path: string, e: DirEntry, stack: ignore.Stack): Result[u32, string] {
   let kind = kind_of(path, e);
   if (kind == DT_LNK && w.follow) {
-    return follow_kind(w, path);
+    return follow_kind(w, path, stack);
   }
   return Ok(kind);
 }
@@ -205,7 +226,7 @@ function entry(w: Walk, dir: string, e: DirEntry, stack: ignore.Stack, depth: i3
     return items;
   }
   let path = ignore.join(dir, e.name);
-  let kind = match (resolved_kind(w, path, e)) {
+  let kind = match (resolved_kind(w, path, e, stack)) {
     Ok(k) => k,
     Err(why) => {
       return items.append(message(why, true));
