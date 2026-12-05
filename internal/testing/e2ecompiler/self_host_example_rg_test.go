@@ -483,6 +483,7 @@ func rgLateCases() []rgCase {
 		"--field-match-separator @@ --heading -n -H foo a.txt", "--color always --field-match-separator @@ -n -H --column foo a.txt",
 		"--field-match-separator \\x41\\t -n foo a.txt", "--field-context-separator \\xff -n -C1 foo a.txt",
 		"foo missing-\xff", "-j1 --files missing-\xe2\x82", "-f missing-\xf0\x90\x80", "--ignore-file missing-\xff foo a.txt",
+		"--i --n FOO a.txt", "--j=1 foo a.txt", "--A", "--j=bad", "--i=yes", "--h --V foo a.txt", "--Q=x",
 		"--help=", "--version=yes", "--help=abc\"def", "--hidden=bad\xff", "--colo\xff", "--color\xff", "-h", "--help", "-V", "-hV foo", "--help --bogus", "--generate man",
 		"--generate complete-bash", "--generate complete-zsh", "--generate complete-fish", "--generate complete-powershell",
 		"--generate bogus", "--generate man -c",
