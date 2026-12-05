@@ -9,6 +9,7 @@
 // key have no capital letters in a name. The subsection keeps its case.
 import "core/cmp";
 import "std/array";
+import "std/option";
 import "std/string";
 import "./objects";
 
@@ -379,7 +380,9 @@ function value_at(text: string, at: i32): Result[(string, i32), i32] {
   if (quoted) {
     return Err(i);
   }
-  return Ok((unsafe { string_from_bytes_unchecked(array.slice(out, 0, kept)) }, i + 1));
+  // Git validates the whole value before handing its C string to consumers.
+  let end = out.index_of(0u8).unwrap_or(kept);
+  return Ok((unsafe { string_from_bytes_unchecked(array.slice(out, 0, end)) }, i + 1));
 }
 
 // The section of the header `[...]` at `at`, and the place after the `]`.

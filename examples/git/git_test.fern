@@ -930,6 +930,12 @@ function test_config_lines(): test.TestOutcome {
       return test.fail("invalid configuration variable " + entry);
     }
   }
+  if (config.parse("[core]\npath=a \x00b\nflag=true").get("core.path") != Some("a ")) {
+    return test.fail("configuration C string ends at the first NUL");
+  }
+  if (config.parse("[core]\npath=a\x00b\\q").bad_line != 2) {
+    return test.fail("invalid escape after a configuration NUL");
+  }
   let escaped = config.parse("[BrAncH\t\"Main\\\"line\"]\nkey=yes");
   if (escaped.get("branch.Main\"line.key") != Some("yes")) {
     return test.fail("quoted subsection with an escaped quote");
