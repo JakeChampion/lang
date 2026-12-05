@@ -1299,6 +1299,9 @@ function regex_logs(o: flags.Options): void {
       boundary = expr;
       lits = [literal];
       printable = true;
+    } else if let Some(literal) = escaped_literal(lits[0]) {
+      lits = [literal];
+      printable = true;
     }
   }
   if (!printable || lits.len() > 1 && singles == lits.len()) {
@@ -1384,6 +1387,31 @@ function truncated_literal(text: string): (string, string) {
     }
   }
   return (slice_unchecked(quoted, 0, quoted.len() - 1).to_owned() + suffix + "\"", "(?:" + expr + ")");
+}
+
+// Decode escaped metacharacters when the entire pattern is a literal.
+function escaped_literal(pattern: string): Option[string] {
+  if (pattern == "") {
+    return None;
+  }
+  let literal = "";
+  let start = 0;
+  let i = 0;
+  while (i < pattern.len()) {
+    let c = pattern[i];
+    if (c == 92u8) {
+      literal += slice_unchecked(pattern, start, i).to_owned();
+      i += 1;
+      if (i == pattern.len() || !has_meta(slice_unchecked(pattern, i, i + 1).to_owned())) {
+        return None;
+      }
+      start = i;
+    } else if (c < 32u8 || c == 127u8 || __memchr(".+*?()|[]{}^$", c as i32, 0) >= 0) {
+      return None;
+    }
+    i += 1;
+  }
+  return Some(literal + slice_unchecked(pattern, start, i).to_owned());
 }
 
 // A concatenation of literals and word assertions. The assertion is part of
