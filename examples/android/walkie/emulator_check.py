@@ -84,7 +84,8 @@ def walkie_wake_lock_owners(power):
 
 def lines_of(log, p):
     """The fern lines of process p in a brief logcat."""
-    return [line for line in log.splitlines() if re.search(r"\(\s*" + re.escape(p) + r"\)", line)]
+    header = re.compile(r"[A-Z]/fern *\( *" + re.escape(p) + r"\):")
+    return [line for line in log.splitlines() if header.match(line)]
 
 
 def wait_for(what, test, seconds=WAIT_SECONDS):
