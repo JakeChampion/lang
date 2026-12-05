@@ -6019,6 +6019,22 @@ function index_pack(argv: string[]): i32 {
     Ok(names) => names,
     Err(message) => { return fatal(message); },
   };
+  if (a.stdin && !a.verify && a.file.len() > 0) {
+    let writer = match (open_exclusive(a.file)) {
+      Ok(w) => w,
+      Err(AlreadyExists(_)) => { return fatal("unable to create '" + a.file + "': File exists"); },
+      Err(e) => { return fatal("unable to create '" + a.file + "': " + why(e)); },
+    };
+    let status = build_index_pack(a, repo, level, algo, idx_name, rev_name, Some(writer));
+    if let Err(e) = writer.close() {
+      if (status == 0) { return fatal("unable to close '" + a.file + "': " + why(e)); }
+    }
+    return status;
+  }
+  return build_index_pack(a, repo, level, algo, idx_name, rev_name, None);
+}
+
+function build_index_pack(a: PackArgs, repo: refs.Repo[], level: i32, algo: i32, idx_name: string, rev_name: string, named_pack: Option[Writer]): i32 {
   // --verify writes no file: it checks the index of git, and its
   // version gives the version of the index.
   let existing_idx: u8[] = [];
@@ -6115,9 +6131,15 @@ function index_pack(argv: string[]): i32 {
       return fatal(message);
     },
   };
-  if (a.stdin) {
-    let pack_name = if (a.file.len() > 0) { a.file } else { stem + ".pack" };
-    if let Err(message) = write_fixed(pack_name, built.data.bytes()) {
+  if let Some(writer) = named_pack {
+    if let Err(e) = writer.write_bytes(built.data.bytes()) {
+      return fatal("unable to write '" + a.file + "': " + why(e));
+    }
+    if let Err(e) = chmod_at(a.file, 292, true) {
+      return fatal("unable to chmod '" + a.file + "': " + why(e));
+    }
+  } else if (a.stdin) {
+    if let Err(message) = write_fixed(stem + ".pack", built.data.bytes()) {
       return fatal(message);
     }
   }

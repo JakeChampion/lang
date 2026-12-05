@@ -1223,6 +1223,20 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			idx := gitPackedFixture(t, oracle, top, run)
+			t.Run("preserve existing stdin pack destination", func(t *testing.T) {
+				path := filepath.Join(top, "named.pack")
+				const previous = "previous contents"
+				if err := os.WriteFile(path, []byte(previous), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				pack := string(fileBytes(t, strings.TrimSuffix(idx, ".idx")+".pack"))
+				for _, input := range []string{"", pack} {
+					gitCompare(t, oracle, port, top, input, "index-pack", "--stdin", "named.pack")
+					if got := string(fileBytes(t, path)); got != previous {
+						t.Fatal("index-pack changed the existing pack")
+					}
+				}
+			})
 			t.Run("replace read-only indexes", func(t *testing.T) {
 				pack := strings.TrimSuffix(idx, ".idx") + ".pack"
 				dir := t.TempDir()
