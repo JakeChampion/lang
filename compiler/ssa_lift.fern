@@ -14,14 +14,6 @@ function splice(insts: ssa.SInst[], more: ssa.SInst[]): ssa.SInst[] {
   return insts;
 }
 
-function drop_last2(a: i32[]): i32[] {
-  let out: i32[] = [];
-  for i in 0..a.len() - 2 {
-    out = out.append(a[i]);
-  }
-  return out;
-}
-
 function put_at(own xs: i32[], d: i32, v: i32): i32[] {
   if (d < xs.len()) {
     return xs.with(d, v);
@@ -1132,11 +1124,11 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
       } else {
         let r = stack[stack.len() - 1];
         let l = stack[stack.len() - 2];
-        stack = drop_last2(stack);
         let bv = nvals;
         nvals += 1;
         cur_insts = cur_insts.append(ssa.SInst { op: 0, ir_kind: tag, kind_tag: ssa.BINARY, result: bv, args: [l, r], imm: register_width(op.width), str: "", counted: false });
-        stack = stack.append(bv);
+        stack = stack.truncate(stack.len() - 1);
+        stack = stack.with(stack.len() - 1, bv);
       }
     } else if (tag == t_not) {
       if (stack.len() < 1) {
