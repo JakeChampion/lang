@@ -239,14 +239,18 @@ function ignored(kind: i32, c: i32): boolean {
   return !is_alnum_b(c) && !is_blank_b(c);
 }
 
-struct Key { sword: i32, schar: i32, eword: i32, echar: i32, skipsblanks: boolean, skipeblanks: boolean, ignore: i32, translate: boolean, numeric: boolean, general: boolean, human: boolean, month: boolean, version: boolean, random: boolean, reverse: boolean, obsolete: boolean }
+struct Key { sword: u64, schar: u64, eword: u64, echar: u64, skipsblanks: boolean, skipeblanks: boolean, ignore: i32, translate: boolean, numeric: boolean, general: boolean, human: boolean, month: boolean, version: boolean, random: boolean, reverse: boolean, obsolete: boolean }
+
+function field_max(): u64 {
+  return 18446744073709551615 as u64;
+}
 
 function key_new(): Key {
-  return Key { sword: 0, schar: 0, eword: 0 - 1, echar: 0, skipsblanks: false, skipeblanks: false, ignore: ignore_none(), translate: false, numeric: false, general: false, human: false, month: false, version: false, random: false, reverse: false, obsolete: false };
+  return Key { sword: 0, schar: 0, eword: field_max(), echar: 0, skipsblanks: false, skipeblanks: false, ignore: ignore_none(), translate: false, numeric: false, general: false, human: false, month: false, version: false, random: false, reverse: false, obsolete: false };
 }
 
 function global_key_new(): Key {
-  return Key { ...key_new(), sword: 0 - 1 };
+  return Key { ...key_new(), sword: field_max() };
 }
 
 function key_numeric(k: Key): boolean {
@@ -276,7 +280,7 @@ function bad_field(spec: string, msgid: string): string {
   return msgid + ": invalid field specification " + gnu.quote(spec);
 }
 
-function parse_count(s: string, from: i32): (i32, i32, boolean) {
+function parse_count(s: string, from: i32): (u64, i32, boolean) {
   let i = from;
   while (i < s.len() && gnu.is_blank(s[i] as i32)) {
     i += 1;
@@ -290,20 +294,21 @@ function parse_count(s: string, from: i32): (i32, i32, boolean) {
   if (i >= s.len() || !gnu.is_digit(s[i] as i32)) {
     return (0, from, false);
   }
-  let v = 0;
+  let v = 0 as u64;
   while (i < s.len() && gnu.is_digit(s[i] as i32)) {
-    if (v < 100000000) {
-      v = v * 10 + (s[i] as i32 - 48);
+    let digit = (s[i] as i32 - 48) as u64;
+    if (v <= (field_max() - digit) / 10) {
+      v = v * 10 + digit;
     } else {
-      v = 2147483647;
+      v = field_max();
     }
     i += 1;
   }
   return (v, i, true);
 }
 
-function parse_field_count(spec: string, from: i32, msgid: string): Result[(i32, i32), string] {
-  let r: (i32, i32, boolean) = parse_count(spec, from);
+function parse_field_count(spec: string, from: i32, msgid: string): Result[(u64, i32), string] {
+  let r: (u64, i32, boolean) = parse_count(spec, from);
   if (!r.2) {
     return Err(msgid + ": invalid count at start of " + gnu.quote(slice_unchecked(spec, from, spec.len()) + ""));
   }
@@ -366,14 +371,14 @@ function set_ordering(s: string, from: i32, k: Key, blanktype: i32): (Key, i32) 
 
 function parse_key(spec: string): Result[Key, string] {
   let k = key_new();
-  let r: (i32, i32) = parse_field_count(spec, 0, "invalid number at field start")?;
+  let r: (u64, i32) = parse_field_count(spec, 0, "invalid number at field start")?;
   if (r.0 == 0) {
     return Err(bad_field(spec, "field number is zero"));
   }
   k = Key { ...k, sword: r.0 - 1 };
   let i = r.1;
   if (i < spec.len() && spec[i] as i32 == 46) {
-    let c: (i32, i32) = parse_field_count(spec, i + 1, "invalid number after '.'")?;
+    let c: (u64, i32) = parse_field_count(spec, i + 1, "invalid number after '.'")?;
     if (c.0 == 0) {
       return Err(bad_field(spec, "character offset is zero"));
     }
@@ -381,20 +386,20 @@ function parse_key(spec: string): Result[Key, string] {
     i = c.1;
   }
   if (k.sword == 0 && k.schar == 0) {
-    k = Key { ...k, sword: 0 - 1 };
+    k = Key { ...k, sword: field_max() };
   }
   let so: (Key, i32) = set_ordering(spec, i, k, bl_start());
   k = so.0;
   i = so.1;
   if (i < spec.len() && spec[i] as i32 == 44) {
-    let e: (i32, i32) = parse_field_count(spec, i + 1, "invalid number after ','")?;
+    let e: (u64, i32) = parse_field_count(spec, i + 1, "invalid number after ','")?;
     if (e.0 == 0) {
       return Err(bad_field(spec, "field number is zero"));
     }
     k = Key { ...k, eword: e.0 - 1 };
     i = e.1;
     if (i < spec.len() && spec[i] as i32 == 46) {
-      let ec: (i32, i32) = parse_field_count(spec, i + 1, "invalid number after '.'")?;
+      let ec: (u64, i32) = parse_field_count(spec, i + 1, "invalid number after '.'")?;
       k = Key { ...k, echar: ec.0 };
       i = ec.1;
     } else {
@@ -439,10 +444,10 @@ function begfield(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i32 {
       ptr += 1;
     }
   }
-  if (k.schar >= hi - ptr) {
+  if (k.schar >= (hi - ptr) as u64) {
     return hi;
   }
-  return ptr + k.schar;
+  return ptr + k.schar as i32;
 }
 
 function limfield(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i32 {
@@ -481,19 +486,19 @@ function limfield(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i32 {
       ptr += 1;
     }
   }
-  if (echar >= hi - ptr) {
+  if (echar >= (hi - ptr) as u64) {
     return hi;
   }
-  return ptr + echar;
+  return ptr + echar as i32;
 }
 
 function key_span(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i64 {
   let lim = hi;
-  if (k.eword != -1) {
+  if (k.eword != field_max()) {
     lim = limfield(text, lo, hi, k, tab);
   }
   let beg = lo;
-  if (k.sword != -1) {
+  if (k.sword != field_max()) {
     beg = begfield(text, lo, hi, k, tab);
   } else if (k.skipsblanks) {
     while (beg < lim && is_blank_b(text[beg] as i32)) {
@@ -1816,16 +1821,16 @@ function debug_key(own o: Out, c: Conf, text: u8[], lo: i32, hi: i32, k: Key, ha
   let beg = lo;
   let lim = hi;
   if (has_key) {
-    if (k.sword != -1) {
+    if (k.sword != field_max()) {
       beg = begfield(text, lo, hi, k, c.tab);
     }
-    if (k.eword != -1) {
+    if (k.eword != field_max()) {
       lim = limfield(text, lo, hi, k, c.tab);
       if (lim < beg) {
         lim = beg;
       }
     }
-    if (k.skipsblanks && k.sword == -1 || k.month || key_numeric(k)) {
+    if (k.skipsblanks && k.sword == field_max() || k.month || key_numeric(k)) {
       while (beg < lim && is_blank_b(text[beg] as i32)) {
         beg += 1;
       }
@@ -1911,12 +1916,12 @@ function key_to_opts(k: Key): string {
 
 function obsolete_advice(k: Key): string {
   let sword = k.sword;
-  if (sword < 0) {
+  if (sword == field_max()) {
     sword = 0;
   }
   let old = "+" + sword.to_string();
   let fresh = "-k " + (sword + 1).to_string();
-  if (k.eword != -1) {
+  if (k.eword != field_max()) {
     old = old + " -" + (k.eword + 1).to_string();
     fresh = fresh + "," + (k.eword + 1).to_string();
   }
@@ -1925,14 +1930,10 @@ function obsolete_advice(k: Key): string {
 
 function spans_fields(k: Key): boolean {
   let sfield = k.sword;
-  if (sfield < 0) {
+  if (sfield == field_max()) {
     sfield = 0;
   }
-  let efield = k.eword;
-  if (efield < 0) {
-    efield = 2147483647;
-  }
-  return sfield < efield;
+  return sfield < k.eword;
 }
 
 function key_warnings(keys: Key[], tab: i32, gkey_only: boolean, gkey: Key): void {
@@ -1950,7 +1951,7 @@ function key_warnings(keys: Key[], tab: i32, gkey_only: boolean, gkey: Key): voi
     if (k.obsolete) {
       gnu.error(obsolete_advice(k));
     }
-    let zero_width = k.sword != -1 && k.eword != -1 && k.eword < k.sword;
+    let zero_width = k.sword != field_max() && k.eword != field_max() && k.eword < k.sword;
     if (zero_width) {
       gnu.error("key " + (i + 1).to_string() + " has zero width and will be ignored");
     }
@@ -2309,14 +2310,14 @@ function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean,
     return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   let k = key_new();
-  let r: (i32, i32, boolean) = parse_count(tok, 1);
+  let r: (u64, i32, boolean) = parse_count(tok, 1);
   if (!r.2) {
     return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   k = Key { ...k, sword: r.0 };
   let i = r.1;
   if (i < tok.len() && tok[i] as i32 == 46) {
-    let c: (i32, i32, boolean) = parse_count(tok, i + 1);
+    let c: (u64, i32, boolean) = parse_count(tok, i + 1);
     if (!c.2) {
       return Ok((Args { ...a, files: a.files.append(tok) }, g));
     }
@@ -2324,7 +2325,7 @@ function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean,
     i = c.1;
   }
   if (k.sword == 0 && k.schar == 0) {
-    k = Key { ...k, sword: 0 - 1 };
+    k = Key { ...k, sword: field_max() };
   }
   let so: (Key, i32) = set_ordering(tok, i, k, bl_start());
   if (so.1 != tok.len()) {
@@ -2333,11 +2334,11 @@ function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean,
   k = so.0;
   if (minus_pos) {
     g = g.advance();
-    let e: (i32, i32) = parse_field_count(next, 1, "invalid number after '-'")?;
+    let e: (u64, i32) = parse_field_count(next, 1, "invalid number after '-'")?;
     k = Key { ...k, eword: e.0 };
     let j = e.1;
     if (j < next.len() && next[j] as i32 == 46) {
-      let ec: (i32, i32) = parse_field_count(next, j + 1, "invalid number after '.'")?;
+      let ec: (u64, i32) = parse_field_count(next, j + 1, "invalid number after '.'")?;
       k = Key { ...k, echar: ec.0 };
       j = ec.1;
     }
@@ -2455,7 +2456,7 @@ function sort_letter(w: i32): string {
 }
 
 function parallel(a: Args, v: string): Result[Args, string] {
-  let r: (i32, i32, boolean) = parse_count(v, 0);
+  let r: (u64, i32, boolean) = parse_count(v, 0);
   if (!r.2) {
     return Err(xstrtol_message(1, "--parallel", v));
   }
