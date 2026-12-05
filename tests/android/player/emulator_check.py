@@ -41,7 +41,7 @@ def handler_for(path):
                 self.send_error(404)
                 return
             start, end = 0, len(data) - 1
-            requested = self.headers.get("Range")
+            requested = self.headers.get("Range") if self.command == "GET" else None
             if requested:
                 match = re.fullmatch(r"bytes=([0-9]*)-([0-9]*)", requested)
                 if match and match[1]:
