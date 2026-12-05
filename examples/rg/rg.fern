@@ -1260,20 +1260,8 @@ function setting_logs(o: flags.Options, parsed: Result[ignore.Config, string]): 
   for (line, message) in cfg.types.glob_logs() {
     logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), line, message);
   }
-  if (o.globs.len() + o.iglobs.len() > 0) {
-    let all: string[] = [];
-    let ci: boolean[] = [];
-    for g in o.globs {
-      all = all.append(logs.gitignore_actual(g));
-      ci = ci.append(o.has(flags.GLOB_CASE));
-    }
-    for g in o.iglobs {
-      all = all.append(logs.gitignore_actual(g));
-      ci = ci.append(true);
-    }
-    for (line, message) in logs.glob_set_logs(all, true, ci) {
-      logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), line, message);
-    }
+  for (line, message) in cfg.overrides.glob_logs() {
+    logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), line, message);
   }
   logs.debug(o.log, module, file, 174, f"using {o.threads} thread(s)");
 }
