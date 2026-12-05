@@ -322,14 +322,26 @@ function server_card(f: draw.Frame, server: string, small: i32): void {
   f.text(left, row.y + row.h * 62 / 100, server, ts, look.muted());
 }
 
+// Host names are ASCII. Keep the caret and the most recently typed characters in view.
+pub function host_field_text(name: string, width: i32): string {
+  let cells = width / draw.text_width("_", 1);
+  if (cells <= 0) {
+    return "";
+  }
+  let start = (name.len() - cells + 1).max(0);
+  return slice_unchecked(name, start, name.len()).to_owned() + "_";
+}
+
 // The field with the name of the server, the button that opens the keyboard
 // of the phone, the keys, CANCEL and SAVE.
 function host_keyboard(f: draw.Frame, name: string, sc: i32): void {
   let field: screen.Rect = screen.host_field(f.width, f.height);
   look.card(f, field, look.ink());
-  let shown: string = name + "_";
-  let ts: i32 = fit_scale(shown, field.w * 9 / 10, sc);
-  f.text(field.x + field.h / 3, field.y + (field.h - draw.text_height(ts)) / 2, shown, ts, look.ink());
+  let inset = (field.h / 3).min(field.w / 4);
+  let width = field.w - 2 * inset;
+  let shown = host_field_text(name, width);
+  let ts: i32 = fit_scale(shown, width, sc);
+  f.text(field.x + inset, field.y + (field.h - draw.text_height(ts)) / 2, shown, ts, look.ink());
   look.outlined(f, screen.phone_keys_button(f.width, f.height), "PHONE KEYBOARD", look.ink());
   for k in 0..screen.HOST_DELETE_KEY + 1 {
     let key: screen.Rect = screen.host_key_rect(f.width, f.height, k);
