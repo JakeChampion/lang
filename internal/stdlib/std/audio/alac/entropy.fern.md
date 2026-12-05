@@ -46,10 +46,17 @@ pub function coefficients(input: [u8], at: i64, parameters: Parameters, own taps
   if (parameters.order < 0 || parameters.order > taps.len()) {
     return Err(pcm.Header);
   }
-  for i in 0..parameters.order {
-    let (next, value) = bits.signed(input, at, 16)?;
+  let i = 0;
+  while (parameters.order - i >= 2) {
+    let (next, pair) = bits.read(input, at, 32)?;
+    taps = taps.with(i, pair as i32 >> 16).with(i + 1, pair as i32 << 16 >> 16);
     at = next;
+    i += 2;
+  }
+  if (i < parameters.order) {
+    let (next, value) = bits.signed(input, at, 16)?;
     taps = taps.with(i, value);
+    at = next;
   }
   return Ok((at, taps));
 }
