@@ -117,6 +117,10 @@ func TestSelfHostArm64LogicalNegatedGas(t *testing.T) {
 		{"mvn w28, w9", 0x2a2903fc},
 		{"mvn x1, x2, lsl #4", 0xaa2213e1},
 		{"mvn w1, w2, asr #3", 0x2aa20fe1},
+		{"neg w0, w1, lsl #31", 0x4b017fe0},
+		{"negs x0, x1, asr 63", 0xeb81ffe0},
+		{"neg x0, x1, lsl#0x1f", 0xcb017fe0},
+		{"negs xzr, xzr", 0xeb1f03ff},
 		{"negs x23, x9", 0xeb0903f7},
 		{"negs w28, w9", 0x6b0903fc},
 		{"orr x0, x1, x2, lsl #8", 0xaa022020},
@@ -137,6 +141,9 @@ func TestSelfHostArm64LogicalNegatedGas(t *testing.T) {
 		"tst x0",
 		"mvn x0",
 		"negs x0, x1, x2",
+		"neg w0, x1", "negs x0, sp", "neg s0, s1",
+		"neg w0, w1, lsl #32", "negs x0, x1, asr #64", "neg x0, x1, lsl #-1",
+		"neg x0, x1, lsr", "neg x0, x1, ror #1", "neg x0, x1, asr ##1",
 		"orr x0, x1, x2, banana #1",
 	})
 }

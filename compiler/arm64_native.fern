@@ -6629,13 +6629,28 @@ function arm64_gas_bad_neg(ops: string[]): string {
   if (ops.len() < 2 || ops.len() > 3) {
     return "arity";
   }
-  if (ops[1].len() > 0 && ops[1][0] == b'#') {
-    return "imm";
+  let w = arm64_gas_is_w(ops[0]);
+  if (!arm64_gas_data_gp(ops[0]) || !arm64_gas_data_gp(ops[1]) || w != arm64_gas_is_w(ops[1])) {
+    return "register";
   }
-  if (ops.len() == 3 && arm64_gas_shift_type(ops[2]) < 0) {
-    return arm64_gas_trim(ops[2]);
+  if (ops.len() == 3) {
+    let kind = arm64_gas_shift_type(ops[2]);
+    if (kind < 0 || kind > 2 || arm64_neg_shift_amount(ops[2], w) < 0) {
+      return "shift";
+    }
   }
   return "";
+}
+
+function arm64_neg_shift_amount(op: string, w: boolean): i32 {
+  let amount = arm64_gas_trim_span(op, 3, op.len());
+  if (amount.starts_with("#")) {
+    amount = arm64_gas_trim_span(amount, 1, amount.len());
+    if (amount.starts_with("#")) {
+      return -1;
+    }
+  }
+  return arm64_gas_small_imm(amount, if (w) { 31 } else { 63 });
 }
 
 function arm64_gas_bad_shift4(ops: string[]): string {
@@ -7431,7 +7446,7 @@ function arm64_gas_emit(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64M
     let namt = 0;
     if (ops.len() >= 3) {
       nst = arm64_gas_shift_type(ops[2]);
-      namt = arm64_gas_lsl_amount(ops[2]);
+      namt = arm64_neg_shift_amount(ops[2], arm64_gas_is_w(ops[0]));
     }
     arm64_push_word(a.code, arm64_addsub_reg_word(true, mnem == "negs", arm64_gas_is_w(ops[0]), arm64_gas_reg(ops[0]), 31, arm64_gas_reg(ops[1]), nst, namt));
     return a;
