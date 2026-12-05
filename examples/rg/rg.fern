@@ -1516,7 +1516,9 @@ function with_pattern_files(o: flags.Options): Result[flags.Options, string] {
 
 // Keep the first occurrence so repeated patterns do not add capture groups.
 function unique_patterns(patterns: string[]): string[] {
-  if (patterns.len() < 2) { return patterns; }
+  if (patterns.len() < 2) {
+    return patterns;
+  }
   let seen: pset.PSet[string] = pset.new();
   let unique: string[] = [];
   for p in patterns {

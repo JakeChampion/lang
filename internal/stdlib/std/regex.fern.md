@@ -305,7 +305,8 @@ function __rx_bytes_node(p: string, lo: i32, hi: i32): RNode {
 function __rx_cp_node(cp: i32, f: i32): RNode {
   if ((f & RX_I) != 0) {
     let rs = __rx_fold_ranges([cp, cp], f);
-    if (rs.len() > 2) {
+    // Adjacent orbit members can share a single normalized range.
+    if (rs.len() > 2 || rs[0] != rs[1]) {
       return __rx_set(rs, f);
     }
   }
