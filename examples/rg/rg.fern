@@ -1321,7 +1321,7 @@ function regex_logs(o: flags.Options): void {
   } else if (line) {
     let mode = if (o.eol == "\r\n") { "(?mR:" } else { "(?m:" };
     final = "(?:" + mode + "^)" + expr + mode + "$))";
-  } else if (boundary != "") {
+  } else if (boundary != "" && o.patterns[0].len() > 2) {
     final = "(?:" + expr + ")";
   }
   logs.trace(o.log, "grep_regex::matcher", logs.source("grep-regex-0.1.12", "matcher.rs"), 66, "final regex: " + logs.quoted(final));
@@ -1329,14 +1329,21 @@ function regex_logs(o: flags.Options): void {
   let file = logs.source("grep-regex-0.1.12", "literal.rs");
   if (o.has(flags.MULTILINE)) {
     logs.trace(o.log, module, file, 59, "skipping inner literal extraction, no line terminator is set");
-  } else if ((!word || ascii) && (boundary == "" || ascii) && accelerated(lits)) {
+  } else if ((!word || ascii) && (boundary == "" || ascii) && lits[0] != "" && accelerated(lits)) {
     logs.trace(o.log, module, file, 75, "skipping inner literal extraction, existing regex is believed to already be accelerated");
   } else if (boundary == "" && !word && !line) {
     logs.trace(o.log, module, file, 85, "skipping inner literal extraction, found alternation of literals, deferring to regex engine");
   } else {
     let seq = "Seq[" + lits.map((l: string): string => "E(" + logs.quoted(l, true) + ")").join(", ") + "]";
     logs.trace(o.log, module, file, 154, "extracted inner literals: " + seq);
-    logs.trace(o.log, module, file, 156, "extracted inner literals after optimization: " + seq);
+    let empty = lits.len() == 1 && lits[0] == "";
+    logs.trace(o.log, module, file, 156, "extracted inner literals after optimization: " + (if (empty) { "Seq[∞]" } else { seq }));
+    // Among printable ASCII bytes grep-regex rejects space, e and t as
+    // standalone prefilters because of their high frequency.
+    if (empty || lits.len() == 1 && (lits[0] == " " || lits[0] == "e" || lits[0] == "t")) {
+      logs.trace(o.log, module, file, 161, "throwing away inner literals because they might be slow");
+      return;
+    }
     logs.debug(o.log, module, file, 117, "extracted fast line regex: " + logs.quoted(core));
   }
 }
@@ -1378,9 +1385,8 @@ function boundary_literal(pattern: string, ascii: boolean): Option[(string, stri
       literal += span;
     }
   }
-  // grep-regex treats common single bytes separately and truncates its
-  // extraction at 100 bytes. Only report the exact untruncated case.
-  if (literal.len() < 2 || literal.len() > 100) {
+  // Only report exact extractions up to the grep-regex limit.
+  if (literal.len() > 100) {
     return None;
   }
   return Some((parts.join(""), literal));
