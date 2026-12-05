@@ -38811,7 +38811,7 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
 
 struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[] }
 
-struct LitRewrite { keys: LitBindingIndex, tags: string[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[] }
+struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[] }
 
 const PENDING_LOCAL: i32 = 0;
 
@@ -41149,6 +41149,11 @@ function lit_rewrites(st: LitInfer): LitRewrite {
     ok = ok.append(st.wkeys[wi]);
     ot = ot.append(st.wtags[wi]);
   }
+  let bindings = lit_binding_index(ok);
+  if (st.cargs.len() == 0 && st.eargs.len() == 0 && st.pargs.len() == 0 && st.fkeys.len() == 0) {
+    let empty = LitExprIndex { sites: st.cargs, heads: [], next: [] };
+    return LitRewrite { has_exprs: false, keys: bindings, tags: ot, cargs: empty, ctags: st.ctags, fkeys: empty, ftags: st.ftags, pargs: empty, ptypes: st.ptypes };
+  }
   let call_keys = st.cargs;
   let call_tags = st.ctags;
   for ei in 0..st.eargs.len() {
@@ -41164,7 +41169,7 @@ function lit_rewrites(st: LitInfer): LitRewrite {
   for pt in st.ptypes {
     ptypes = ptypes.append(lit_typed_type(pt, st, false));
   }
-  return LitRewrite { keys: lit_binding_index(ok), tags: ot, cargs: ck, ctags: ct, fkeys: fk, ftags: ft, pargs: lit_expr_index(st.pargs), ptypes: ptypes };
+  return LitRewrite { has_exprs: ck.sites.len() > 0 || fk.sites.len() > 0 || st.pargs.len() > 0, keys: bindings, tags: ot, cargs: ck, ctags: ct, fkeys: fk, ftags: ft, pargs: lit_expr_index(st.pargs), ptypes: ptypes };
 }
 
 // The first occurrence owns the tag. Conflicting demands suppress the site.
@@ -41247,6 +41252,9 @@ function lit_rewrite_stmt(st: ast.Stmt, rw: LitRewrite): (ast.Stmt, LitRewrite, 
 }
 
 function lit_rewrite_expr(e: ast.Expr, rw: LitRewrite): (ast.Expr, LitRewrite, boolean) {
+  if (!rw.has_exprs) {
+    return (e, rw, false);
+  }
   if (rw.fkeys.sites.len() > 0) {
     let key = lit_float_site(e);
     let at = rw.fkeys.find_from(key, rw.fkeys.first(key.position));
@@ -41535,7 +41543,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
   let st = lit_resolve_pending(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [] }));
   let rw = lit_rewrites(st);
-  if (rw.keys.sites.len() == 0 && rw.fkeys.sites.len() == 0 && rw.cargs.sites.len() == 0 && rw.pargs.sites.len() == 0) {
+  if (rw.keys.sites.len() == 0 && !rw.has_exprs) {
     return (stmts, st.width_types);
   }
   let (out, ra) = astwalk.map_stmts_where(stmts, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);

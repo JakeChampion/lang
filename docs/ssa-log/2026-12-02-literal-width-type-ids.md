@@ -185,3 +185,32 @@ On the same frozen main source, the full stage-2 checker-driver compile used
 60,441,461,028 instructions on main and 60,442,533,225 with the expression index.
 The increase was 1,072,197 instructions (0.0018%). Both compilers emitted the same binary
 with SHA-256 `ef2f1939218c83f299d626e5630df4040981c926eff577915d3ad8906d5cd557`.
+
+## Skip empty expression indexes
+
+A trace of the frozen checker-driver build found 952 calls to `settle_lit_body`.
+All 952 had empty call, receiver and float fact lists. Of those bodies, 855 still had binding
+rewrite candidates. Whenever the expression fact lists are empty, the checker
+shares one empty index across the three lookups and still applies binding rewrites. Bodies that contain
+expression facts use the existing position index and agreement rules.
+
+Stage-2 Callgrind used the same source for each comparison. The first index column
+records the previous PR head. All emitted binaries matched main byte for byte.
+
+| Fixed workload | Main | First index | Shared empty index | Change from main |
+| --- | ---: | ---: | ---: | ---: |
+| Checker driver | 60,441,461,028 | 60,442,533,225 | 60,441,218,710 | -242,318 |
+| String sort, optimized | 723,051,058 | 723,073,404 | 723,045,047 | -6,011 |
+| Draw blend, optimized | 1,425,581,864 | 1,425,595,070 | 1,425,578,176 | -3,688 |
+| Nested-call regression, optimized | 225,462,356 | 225,476,041 | 225,464,514 | +2,158 |
+| 256 nested-call statements, check only | 369,537,411 | 357,440,037 | 357,434,354 | -12,103,057 |
+
+The 16- and 64-statement checks took 156,195,375 and 190,271,759 instructions.
+The 256-statement case used 3.28% fewer instructions than main. The three executables emitted the expected sums of 80, 320 and 1,280.
+
+Skipping only bodies without any rewrite candidates took 60,442,062,217
+instructions on the checker driver. Storing the expression tables in an
+`Option` took 60,441,136,951 but added one unproved ownership value in
+`checker__settle_lit_body` on native and WASI. The shared index preserved all
+five strict certifier counts and every per-function mutant record from the first
+index. The nested-call regression had zero unpaired allocations on x86-64.
