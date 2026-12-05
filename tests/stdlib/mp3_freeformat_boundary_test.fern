@@ -96,6 +96,29 @@ function false_sync(): test.TestOutcome {
   return test.pass();
 }
 
+function emphasis_boundaries(): test.TestOutcome {
+  for flags in [0u8, 1u8, 2u8, 3u8] {
+    let parsed = header.parse([255u8, 251u8, 144u8, flags], 0);
+    if (parsed.is_ok() == (flags == 2u8)) {
+      return test.fail("Layer III emphasis field");
+    }
+  }
+  for layer in [1, 2, 3] {
+    let search = framing.layered(layer, 3, 0, false, 0, false, 0);
+    for invalid in [64, 128] {
+      let bytes = frame();
+      for at in [64, 128, 200, 400] {
+        let flags = if (at == invalid) { 2u8 } else if (at == 200) { 1u8 } else { 3u8 };
+        bytes = bytes.with(at, 255u8).with(at + 1, (249 | layer << 1) as u8).with(at + 2, 0u8).with(at + 3, flags);
+      }
+      if (framing.discover(bytes, search, 200).unwrap_or(0) != 200) {
+        return test.fail("reserved emphasis selected a false frame boundary");
+      }
+    }
+  }
+  return test.pass();
+}
+
 function adjacent_context(): test.TestOutcome {
   let one = frame();
   let (_, fresh) = mp3.decoder().decode_frame(one, 0, pcm.default_limits());
@@ -274,6 +297,7 @@ function protected_metadata(): test.TestOutcome {
 function main(): i32 {
   let runner = test.new("Free-format MP3 boundaries and protected metadata");
   runner = runner.it("false sync patterns and bounded probe work", false_sync);
+  runner = runner.it("reserved emphasis at candidate frame boundaries", emphasis_boundaries);
   runner = runner.it("isolated extents and two-frame EOF", adjacent_context);
   runner = runner.it("metadata boundaries and bounded large tags", metadata);
   runner = runner.it("frame, lookahead, and invalid-state budgets", limits);

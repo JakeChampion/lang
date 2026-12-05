@@ -16,6 +16,7 @@ These snapshots record what the selected device reports during this check.
 """
 
 from contextlib import ExitStack
+import functools
 import hashlib
 import json
 from pathlib import Path
@@ -72,7 +73,7 @@ CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|
 
 
 def adb(*args, timeout=40):
-    return subprocess.run(["adb", *args], check=True, capture_output=True, text=True, timeout=timeout).stdout
+    return subprocess.run(["adb", *args], check=True, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout).stdout
 
 
 def stream_readings(log, streams):
@@ -104,15 +105,48 @@ def capture_device_state(directory, phase):
         except subprocess.CalledProcessError as exc:
             state[service] = {"stdout": exc.stdout, "stderr": exc.stderr,
                               "exit_code": exc.returncode}
+        except OSError as exc:
+            state[service] = {"exit_code": None, "error": str(exc)}
         state[service]["host_start_ns"] = start
         state[service]["host_end_ns"] = time.monotonic_ns()
     (directory / f"device-{phase}.json").write_text(json.dumps(state, indent=2) + "\n")
+
+
+def recorded_command(directory, record, stage, *args, timeout=40, error_key="setup_error"):
+    try:
+        adb(*args, timeout=timeout)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+        detail = {"stage": stage}
+        if isinstance(exc, subprocess.TimeoutExpired):
+            detail.update(timeout_seconds=exc.timeout, stdout=(exc.stdout or b"").decode(errors="replace"),
+                          stderr=(exc.stderr or b"").decode(errors="replace"))
+        elif isinstance(exc, subprocess.CalledProcessError):
+            detail.update(exit_code=exc.returncode, stdout=exc.stdout, stderr=exc.stderr)
+        else:
+            detail["error"] = str(exc)
+        record[error_key] = detail
+        (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
+        raise
+
+
+def stop_activity(directory, record, exc_type, exc_value, traceback):
+    try:
+        recorded_command(directory, record, "force_stop", "shell", "am", "force-stop", PACKAGE,
+                         error_key="cleanup_error")
+    except (subprocess.SubprocessError, OSError):
+        if exc_type is None:
+            raise
+        # The report contains the cleanup failure. Propagate the original failure.
+    return False
 
 
 def main(apk, out):
     directory = Path(out)
     directory.mkdir(parents=True, exist_ok=True)
     record = {"apk_sha256": hashlib.sha256(Path(apk).read_bytes()).hexdigest()}
+    # A retry may fail before producing any new snapshots or playback logs.
+    for name in ("device-before.json", "device-after.json", "logcat.txt", "logcat-partial.txt"):
+        (directory / name).unlink(missing_ok=True)
     properties = {"model": "ro.product.model", "fingerprint": "ro.build.fingerprint",
                   "android_release": "ro.build.version.release", "sdk": "ro.build.version.sdk",
                   "abi": "ro.product.cpu.abi"}
@@ -131,16 +165,19 @@ def main(apk, out):
         raise
     finally:
         (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
-    adb("install", "-r", "-g", apk, timeout=120)
-    adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO")
-    adb("logcat", "-c")
+    for stage, args, timeout in (
+        ("install", ("install", "-r", "-g", apk), 120),
+        ("grant", ("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO"), 40),
+        ("clear_logcat", ("logcat", "-c"), 40),
+    ):
+        recorded_command(directory, record, stage, *args, timeout=timeout)
     capture_device_state(directory, "before")
     log = ""
     with ExitStack() as cleanup:
-        cleanup.callback(adb, "shell", "am", "force-stop", PACKAGE)
+        cleanup.push(functools.partial(stop_activity, directory, record))
         cleanup.callback(capture_device_state, directory, "after")
         try:
-            adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
+            recorded_command(directory, record, "start", "shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
             deadline = time.monotonic() + 40
             while (remaining := deadline - time.monotonic()) > 0:
                 try:
@@ -160,6 +197,9 @@ def main(apk, out):
                         else:
                             partial.write_text(exc.stdout, encoding="utf-8")
                         record["partial_logcat"] = partial.name
+                    raise
+                except OSError as exc:
+                    record["logcat_error"] = {"exit_code": None, "error": str(exc)}
                     raise
                 if CRASH.search(log) or all(p.search(log) for p in LINES):
                     break

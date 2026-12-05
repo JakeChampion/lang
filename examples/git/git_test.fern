@@ -886,6 +886,24 @@ function test_fsck(): test.TestOutcome {
 // The values of a configuration file, with sections, subsections, quotes
 // and comments.
 function test_config(): test.TestOutcome {
+  for name in ["preciousobjects", "worktreeconfig", "relativeworktrees", "submodulepathconfig"] {
+    let c = config.parse("[extensions]\n" + name + "=invalid\n" + name + "=true\n");
+    if (c.repository_version() != Err("fatal: bad boolean config value 'invalid' for 'extensions." + name + "'")) {
+      return test.fail("invalid repository extension " + name);
+    }
+  }
+  let bare_path = config.parse("[core]\n hooksPath = previous\n hooksPath\n");
+  if (bare_path.path_value("core.hookspath") != Err("error: missing value for 'core.hookspath'\nfatal: bad config variable 'core.hookspath' in file '' at line 3")) {
+    return test.fail("bare hooks path reports the last entry and its line");
+  }
+  let marked = config.parse("\u{FEFF}[core]\r\n hooksPath = local/\u{FEFF}hooks\r\n");
+  if (marked.get("core.hookspath") != Some("local/\u{FEFF}hooks") || marked.entries[0].line != 2) {
+    return test.fail("leading configuration BOM and literal BOM in a value");
+  }
+  let fragments = config.parse("[core]\n a = \"\"  word\n b = word \\\n#comment\n");
+  if (fragments.get("core.a") != Some("word") || fragments.get("core.b") != Some("word ")) {
+    return test.fail("whitespace around empty quotes and a line continuation");
+  }
   let c = config.parse("[core]\n\tBare = false ; a comment\n[Extensions]\n\tobjectFormat = sha256\n[branch \"Main\"]\n\tremote = \"or igin\" # x\n\tflag\n[a.b]\nk = one \\\n two\n");
   if (c.get("core.bare") != Some("false") || c.get("extensions.objectformat") != Some("sha256") || c.get("branch.Main.remote") != Some("or igin")) {
     return test.fail("the values of a configuration");
@@ -902,6 +920,40 @@ function test_config(): test.TestOutcome {
 // The line of each entry of a configuration file, the keys with no value,
 // and the messages of git for an entry that it refuses.
 function test_config_lines(): test.TestOutcome {
+  for header in ["[]", "[core ]", "[core\"name\"]", "[core \"name\" ]", "[core \"a\\\nb\"]", "[core"] {
+    if (config.parse("# comment\n" + header + "\nkey=yes").bad_line != 2) {
+      return test.fail("invalid configuration section " + header);
+    }
+  }
+  for entry in ["9bad=value", "-bad=value", "bare # extra", "bare another", "bad_name=value", "path\r=value", "path\r", "path\r\r\n"] {
+    if (config.parse("[core]\n" + entry).bad_line != 2) {
+      return test.fail("invalid configuration variable " + entry);
+    }
+  }
+  if (config.parse("[core]\npath=a \x00b\nflag=true").get("core.path") != Some("a ")) {
+    return test.fail("configuration C string ends at the first NUL");
+  }
+  if (config.parse("[core]\npath=a\x00b\\q").bad_line != 2) {
+    return test.fail("invalid escape after a configuration NUL");
+  }
+  let escaped = config.parse("[BrAncH\t\"Main\\\"line\"]\nkey=yes");
+  if (escaped.get("branch.Main\"line.key") != Some("yes")) {
+    return test.fail("quoted subsection with an escaped quote");
+  }
+  let invalid = config.Config { ...config.parse("[core]\n hooksPath=a\\\r\n b\\q\n"), file: ".git/config" };
+  if (invalid.repository_version() != Err("fatal: bad config line 3 in file .git/config")) {
+    return test.fail("invalid escape on a continued configuration line");
+  }
+  if (config.parse("[core]\n path=\"a\\").bad_line != 3 || config.parse("[core]\n path=\"a\nb\"").bad_line != 2) {
+    return test.fail("unclosed configuration quotes at a line boundary");
+  }
+  if (config.parse("[core]\n path=a \\").get("core.path") != Some("a ")) {
+    return test.fail("configuration continuation at end of file");
+  }
+  let continued = config.parse("[core]\r\n name = a\\\r\n b\\\n c\r\n flag\r\n");
+  if (continued.get("core.name") != Some("a b c") || continued.entries[0].line != 4 || continued.entries[1].line != 5) {
+    return test.fail("configuration continuations across CRLF and LF");
+  }
   let c = config.Config { ...config.parse("[gpg]\n\t# c\n\tformat = bogus\n\n[diff \"Mine\"]\n\txfuncname\n\tfuncname = a\\\n b\n\tlast = z"), file: ".git/config" };
   let lines = c.entries.map((e: config.Entry): i32 => e.line);
   let bare = c.entries.map((e: config.Entry): boolean => e.bare);

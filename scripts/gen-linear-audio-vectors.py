@@ -109,7 +109,7 @@ def main():
         codecs = [('pcm_s8', 8), ('pcm_s16be', 16), ('pcm_s24be', 24), ('pcm_s32be', 32),
                   ('pcm_f32be', 32), ('pcm_f64be', 64), ('pcm_alaw', 16), ('pcm_mulaw', 16)]
         for container, name in enumerate(['aiff', 'au', 'caf', 'wav']):
-            extra = [('pcm_s16le', 16)] if container == 0 else []
+            extra = [('pcm_s16le', 16), ('pcm_u8', 8)] if container == 0 else []
             if container == 2:
                 extra = [('pcm_s16le', 16), ('pcm_s24le', 24), ('pcm_s32le', 32), ('pcm_f32le', 32), ('pcm_f64le', 64)]
             selected = codecs + extra
@@ -145,6 +145,12 @@ def main():
                                     '-f', name, str(path)], input=raw, check=True)
                     freeze(f'{name}-{codec}-{channels}ch', path.read_bytes(), container, channels, bits, rate, count // channels, floating)
 
+        for bits in (24, 32):
+            values = [-(1 << (bits - 1)), -0x10203, -1, 0, 1, (1 << (bits - 1)) - 1]
+            tag = f'in{bits}'
+            payload = b''.join(x.to_bytes(bits // 8, 'big', signed=True) for x in values)
+            freeze('aifc-' + tag, aiff(payload, bits, 3, channels=2, tag=tag.encode()),
+                   0, 2, bits, 44100, 3, expected=values)
         for bits in [1, 4, 12, 20, 31]:
             values = [-(1 << (bits - 1)), -1, 0, 0, 0, 1 if bits > 1 else 0, (1 << (bits - 1)) - 1]
             storage = (bits + 7) // 8

@@ -1,3 +1,4 @@
+import "std/array";
 import "std/json";
 import "./util";
 import "std/string";
@@ -10,18 +11,18 @@ pub function stdin_input(): Input {
 
 pub struct Frame { inp: Input, body: string, done: boolean, err: string }
 
-function fill(inp: Input): (Input, boolean) {
+function fill(inp: Input, eof: string): Result[Input, string] {
   match (inp.r.read_chunk_bytes(65536)) {
     Ok(chunk) => {
       if (chunk.len() == 0) {
-        return (inp, false);
+        return Err(eof);
       }
       unsafe {
-        return (Input { r: inp.r, pending: inp.pending + string_from_bytes_unchecked(chunk) }, true);
+        return Ok(Input { r: inp.r, pending: inp.pending + string_from_bytes_unchecked(chunk) });
       }
     },
-    Err(_) => {
-      return (inp, false);
+    Err(e) => {
+      return Err("could not read LSP input: " + e.message());
     }
   }
 }
@@ -29,10 +30,14 @@ function fill(inp: Input): (Input, boolean) {
 pub function read_frame(inp: Input): Frame {
   let at = util.index_of_sub(inp.pending, "\r\n\r\n");
   while (at < 0) {
-    let (more, ok) = fill(inp);
-    inp = more;
-    if (!ok) {
-      return Frame { inp: inp, body: "", done: true, err: "" };
+    let eof = if (inp.pending.len() == 0) { "" } else { "input ended inside a message header" };
+    match (fill(inp, eof)) {
+      Ok(more) => {
+        inp = more;
+      },
+      Err(err) => {
+        return Frame { inp: inp, body: "", done: true, err: err };
+      }
     }
     at = util.index_of_sub(inp.pending, "\r\n\r\n");
   }
@@ -42,10 +47,13 @@ pub function read_frame(inp: Input): Frame {
   }
   let start = at + 4;
   while (inp.pending.len() - start < n) {
-    let (more, ok) = fill(inp);
-    inp = more;
-    if (!ok) {
-      return Frame { inp: inp, body: "", done: true, err: "input ended inside a message" };
+    match (fill(inp, "input ended inside a message")) {
+      Ok(more) => {
+        inp = more;
+      },
+      Err(err) => {
+        return Frame { inp: inp, body: "", done: true, err: err };
+      }
     }
   }
   let body = slice_unchecked(inp.pending, start, start + n).to_owned();
@@ -63,7 +71,7 @@ function content_length(headers: string): i32 {
     }
     let line = slice_unchecked(rest, 0, end).to_owned();
     let colon = util.index_of_sub(line, ":");
-    if (colon > 0 && lower_ascii(slice_unchecked(line, 0, colon).to_owned().trim()) == "content-length") {
+    if (colon > 0 && slice_unchecked(line, 0, colon).to_owned().trim().eq_ignore_ascii_case("Content-Length")) {
       let v = slice_unchecked(line, colon + 1, line.len()).to_owned().trim();
       if (util.is_all_digits(v) && v.len() <= 9) {
         n = util.digits_to_i32(v);
@@ -77,20 +85,6 @@ function content_length(headers: string): i32 {
     rest = slice_unchecked(rest, end + 2, rest.len()).to_owned();
   }
   return n;
-}
-
-function lower_ascii(s: string): string {
-  let out: u8[] = [];
-  for i in 0..s.len() {
-    let b = s[i] as i32;
-    if (b >= 65 && b <= 90) {
-      b += 32;
-    }
-    out = out.append(b as u8);
-  }
-  unsafe {
-    return string_from_bytes_unchecked(out);
-  }
 }
 
 pub struct Message { method: string, id: string, params: json.JsonValue }
@@ -241,12 +235,23 @@ pub function semantic_tokens(toks: SemanticToken[]): string {
 }
 
 function sorted_tokens(toks: SemanticToken[]): SemanticToken[] {
+  for i in 1..toks.len() {
+    let prev = toks[i - 1];
+    let cur = toks[i];
+    if (prev.line > cur.line || prev.line == cur.line && prev.start > cur.start) {
+      return merge_sort_tokens(toks);
+    }
+  }
+  return toks;
+}
+
+function merge_sort_tokens(toks: SemanticToken[]): SemanticToken[] {
   if (toks.len() <= 1) {
     return toks;
   }
   let half = toks.len() / 2;
-  let a = sorted_tokens(token_range(toks, 0, half));
-  let b = sorted_tokens(token_range(toks, half, toks.len()));
+  let a = merge_sort_tokens(token_range(toks, 0, half));
+  let b = merge_sort_tokens(token_range(toks, half, toks.len()));
   let out: SemanticToken[] = [];
   let i = 0;
   let j = 0;
@@ -327,14 +332,11 @@ pub function publish_diagnostics(uri: string, diagnostics: string): string {
 }
 
 pub function json_array(items: string[]): string {
-  let out = "[";
-  for i in 0..items.len() {
-    if (i > 0) {
-      out += ",";
-    }
-    out += items[i];
-  }
-  return out + "]";
+  return match (items.len()) {
+    0 => "[]",
+    1 => "[" + items[0] + "]",
+    _ => "[" + items.join(",") + "]",
+  };
 }
 
 pub function diagnostic(src: Text, line: i32, col: i32, code: string, message: string, warning: boolean, data: string): string {

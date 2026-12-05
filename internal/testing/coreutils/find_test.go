@@ -1064,6 +1064,7 @@ var findDebugLines = []string{
 	`-D stat -maxdepth 0 -samefile lsmall`,
 	`-D stat -L -maxdepth 1 -name dangling -printf '%p %Z\n'`,
 	`-D stat -maxdepth 0 -samefile small`,
+	`-D stat -maxdepth 0 -samefile sock`,
 	`-D stat -L -maxdepth 0 -samefile dangling`,
 	`-D stat -H -maxdepth 0 -samefile lsub`,
 	`-D search '' sub -maxdepth 0`,

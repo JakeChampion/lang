@@ -1617,7 +1617,7 @@ function arm64_barrier_word(mnem: string, ops: string[]): i64 {
   } else if (mnem == "dsb") {
     base = 0xd503309f;
   }
-  return base | (opt as i64 << 8);
+  return base | opt as i64 << 8;
 }
 
 function arm64_barrier_opt(name: string, is_isb: boolean): i32 {
@@ -6441,6 +6441,9 @@ function arm64_gas_bad_ext_alu_rest(fam: i32, mnem: string, ops: string[]): stri
   if (fam == arm64_fam_logical3()) {
     return arm64_gas_bad_logical3(ops);
   }
+  if (fam == arm64_fam_shift()) {
+    return arm64_gas_bad_shift(ops);
+  }
   if (fam == arm64_fam_neg()) {
     return arm64_gas_bad_neg(ops);
   }
@@ -6469,10 +6472,10 @@ function arm64_gas_bad_crc(mnem: string, ops: string[]): string {
 
 function arm64_gas_bad_ext_mem(fam: i32, mnem: string, ops: string[], lm: Arm64Mem): string {
   if (arm64_fam_is_excl(fam)) {
-    return arm64_gas_bad_excl(mnem, ops, lm);
+    return arm64_gas_bad_excl(mnem, ops);
   }
   if (fam == arm64_fam_swap() || fam == arm64_fam_lse()) {
-    return arm64_gas_bad_swap(mnem, ops, lm);
+    return arm64_gas_bad_swap(mnem, ops);
   }
   if (fam == arm64_fam_barrier()) {
     return if (arm64_barrier_word(mnem, ops) < 0) { "opt" } else { "" };
@@ -6612,6 +6615,20 @@ function arm64_gas_bad_widening(ops: string[]): string {
     return "width";
   }
   return "";
+}
+
+function arm64_gas_shift_amount(ops: string[]): i32 {
+  return arm64_gas_small_imm(ops[2], if (arm64_gas_is_w(ops[0])) { 31 } else { 63 });
+}
+
+function arm64_gas_bad_shift(ops: string[]): string {
+  if (ops.len() != 3) {
+    return "arity";
+  }
+  if (arm64_gas_shift_amount(ops) >= 0) {
+    return if (arm64_matching_data_regs(ops, 2)) { "" } else { "register" };
+  }
+  return if (arm64_matching_data_regs(ops, 3)) { "" } else { "shift" };
 }
 
 function arm64_gas_bad_logical3(ops: string[]): string {
@@ -6844,7 +6861,26 @@ function arm64_gas_bad_scalar_regs(mnem: string, ops: string[]): string {
   return "";
 }
 
-function arm64_gas_bad_excl(mnem: string, ops: string[], lm: Arm64Mem): string {
+function arm64_gas_bad_atomic_address(op: string): string {
+  if (!op.starts_with("[") || !op.ends_with("]")) {
+    return "mem";
+  }
+  let end = op.len() - 1;
+  let comma = util.index_of_sub(op, ",");
+  if (comma >= 0) {
+    let offset = arm64_gas_trim_span(op, comma + 1, end);
+    if (offset.starts_with("#")) {
+      offset = arm64_gas_trim_span(offset, 1, offset.len());
+    }
+    if (offset != "0") {
+      return "mem";
+    }
+    end = comma;
+  }
+  return if (arm64_gas_page_base(arm64_gas_trim_span(op, 1, end))) { "" } else { "mem" };
+}
+
+function arm64_gas_bad_excl(mnem: string, ops: string[]): string {
   let want = 2;
   if (arm64_gas_family(mnem) == arm64_fam_excl_st()) {
     want = 3;
@@ -6852,20 +6888,19 @@ function arm64_gas_bad_excl(mnem: string, ops: string[], lm: Arm64Mem): string {
   if (ops.len() != want) {
     return "arity";
   }
-  if (want == 3 && !arm64_gas_is_w(ops[0])) {
+  if (want == 3 && (!arm64_gas_data_gp(ops[0]) || !arm64_gas_is_w(ops[0]))) {
     return "status";
   }
   if (arm64_gas_excl_size(mnem, ops[want - 2]) < 0) {
     return "w";
   }
-  let m = arm64_gas_mem_at(ops, want - 1, lm);
-  if (m.off != 0 || m.off_reg >= 0 || arm64_gas_has_bang(ops[want - 1])) {
-    return "mem";
-  }
-  return "";
+  return arm64_gas_bad_atomic_address(ops[want - 1]);
 }
 
 function arm64_gas_excl_size(mnem: string, rt: string): i32 {
+  if (!arm64_gas_data_gp(rt)) {
+    return -1;
+  }
   let lastc = mnem[mnem.len() - 1];
   if (lastc == b'b' || lastc == b'h') {
     if (!arm64_gas_is_w(rt)) {
@@ -6882,18 +6917,14 @@ function arm64_gas_excl_size(mnem: string, rt: string): i32 {
   return 3;
 }
 
-function arm64_gas_bad_swap(mnem: string, ops: string[], lm: Arm64Mem): string {
+function arm64_gas_bad_swap(mnem: string, ops: string[]): string {
   if (ops.len() != 3) {
     return "arity";
   }
-  if (arm64_gas_excl_size(mnem, ops[1]) < 0 || arm64_gas_is_w(ops[0]) != arm64_gas_is_w(ops[1])) {
+  if (!arm64_gas_data_gp(ops[0]) || arm64_gas_excl_size(mnem, ops[1]) < 0 || arm64_gas_is_w(ops[0]) != arm64_gas_is_w(ops[1])) {
     return "w";
   }
-  let m = arm64_gas_mem_at(ops, 2, lm);
-  if (m.off != 0 || m.off_reg >= 0 || arm64_gas_has_bang(ops[2])) {
-    return "mem";
-  }
-  return "";
+  return arm64_gas_bad_atomic_address(ops[2]);
 }
 
 function arm64_gas_emit_swap(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
@@ -7743,28 +7774,28 @@ function arm64_gas_emit_ldst(own a: Arm64Asm, mnem: string, ops: string[], lm: A
 }
 
 function arm64_gas_emit_shift(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
-  let imm = ops[2].len() > 0 && ops[2][0] == b'#';
+  let amount = arm64_gas_shift_amount(ops);
   let rd = arm64_gas_reg(ops[0]);
   let rn = arm64_gas_reg(ops[1]);
   let w = arm64_gas_is_w(ops[0]);
   if (mnem == "lsl") {
-    if (imm) {
-      util.push_bytes(a.code, arm64_lsl_imm([], rd, rn, arm64_gas_imm(ops[2]), w));
+    if (amount >= 0) {
+      util.push_bytes(a.code, arm64_lsl_imm([], rd, rn, amount, w));
       return a;
     }
     util.push_bytes(a.code, arm64_lslv([], rd, rn, arm64_gas_reg(ops[2]), w));
     return a;
   }
   if (mnem == "lsr") {
-    if (imm) {
-      util.push_bytes(a.code, arm64_lsr_imm([], rd, rn, arm64_gas_imm(ops[2]), w));
+    if (amount >= 0) {
+      util.push_bytes(a.code, arm64_lsr_imm([], rd, rn, amount, w));
       return a;
     }
     util.push_bytes(a.code, arm64_lsrv([], rd, rn, arm64_gas_reg(ops[2]), w));
     return a;
   }
-  if (imm) {
-    util.push_bytes(a.code, arm64_asr_imm([], rd, rn, arm64_gas_imm(ops[2]), w));
+  if (amount >= 0) {
+    util.push_bytes(a.code, arm64_asr_imm([], rd, rn, amount, w));
     return a;
   }
   util.push_bytes(a.code, arm64_asrv([], rd, rn, arm64_gas_reg(ops[2]), w));

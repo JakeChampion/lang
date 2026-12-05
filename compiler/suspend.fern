@@ -209,6 +209,11 @@ struct Tx {
 }
 
 pub function transform_state(r: irtables.LowerState, set: Set): irtables.LowerState {
+  for o in r.ops {
+    if (o.kind_tag == ir.K_BR_TABLE) {
+      return irtables.LowerState { ...r, ok: false, why: "a suspending function has a br_table, and the state transform has no edges for a table" };
+    }
+  }
   let t = run(r, set);
   if (t.why != "") {
     return irtables.LowerState { ...r, ok: false, why: t.why };

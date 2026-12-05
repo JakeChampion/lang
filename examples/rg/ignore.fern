@@ -2,14 +2,17 @@
 // file types, with the precedence of the ignore crate of ripgrep 14.1.0.
 import "core/cmp";
 import "std/array";
+import "std/errno";
 import "std/glob";
 import "std/io";
+import "std/io_buffered";
 import "std/option";
 import "std/regex";
 import "std/result";
 import "std/string";
 import "std/unicode";
 import "std/utf8";
+import "../../coreutils/lib/pwdb";
 import "./logs";
 import "./paths";
 import "./types";
@@ -43,11 +46,8 @@ pub function os_error(e: IoError): string {
     PermissionDenied(_) => {
       return "Permission denied (os error 13)";
     },
-    Other(_, _, 20) => {
-      return "Not a directory (os error 20)";
-    },
-    Other(_, _, 21) => {
-      return "Is a directory (os error 21)";
+    Other(_, _, n) => {
+      return errno.text(errno.from_host(n)) + f" (os error {n})";
     },
     _ => {
       return e.message();
@@ -167,13 +167,13 @@ function rule_of(raw: string, ci: boolean): Result[Option[Rule], string] {
       return Ok(Some(Rule { glob: g, whitelist: m.whitelist, dir_only: m.dir_only, original: line, actual: actual, ci: ci }));
     },
     Err(e) => {
-      return Err(f"error parsing glob '{raw}': {e.reason}");
+      return Err(f"error parsing glob '{line}': {e.reason}");
     }
   }
 }
 
-// Adds one line. `tag` names the line in a message.
-function add_line(l: Loaded, raw: string, ci: boolean, tag: string): Loaded {
+// Ignore files report the line number. Command-line overrides use line zero.
+function add_line(l: Loaded, raw: string, ci: boolean, file: string, line: i32): Loaded {
   match (rule_of(raw, ci)) {
     Ok(Some(r)) => {
       let ignores = if (r.whitelist) { l.m.ignores } else { l.m.ignores + 1 };
@@ -183,7 +183,8 @@ function add_line(l: Loaded, raw: string, ci: boolean, tag: string): Loaded {
       return l;
     },
     Err(why) => {
-      return Loaded { ...l, errors: l.errors.append(tag + why) };
+      let message = if (line > 0) { f"{file}: line {line}: {why}" } else { why };
+      return Loaded { ...l, errors: l.errors.append(message) };
     }
   }
 }
@@ -193,16 +194,13 @@ function add_text(l: Loaded, text: string, ci: boolean, file: string): Loaded {
   let out = l;
   let start = 0;
   let n = 1;
-  if (text.starts_with("\u{FEFF}")) {
-    start = 3;
-  }
   while (start < text.len()) {
     let end = __memchr(text, 10, start);
     if (end < 0) {
       end = text.len();
     }
     let stop = if (end > start && text[end - 1] == b'\r') { end - 1 } else { end };
-    out = add_line(out, slice_unchecked(text, start, stop).to_owned(), ci, f"{file}: line {n}: ");
+    out = add_line(out, slice_unchecked(text, start, stop).to_owned(), ci, file, n);
     start = end + 1;
     n += 1;
   }
@@ -215,7 +213,7 @@ pub function load(root: string, file: string, ci: boolean): Loaded {
   let Ok(bytes) = read_file_bytes(file) else {
     return parse(root, "", ci, file);
   };
-  return parse_file_bytes(root, bytes, ci, file, false);
+  return parse_file_bytes(root, bytes, ci, file);
 }
 
 // The rules of the text of the ignore file `file`, matched from `root`.
@@ -227,7 +225,7 @@ pub function parse(root: string, text: string, ci: boolean, file: string): Loade
 // The ignore reader stops at the first line that is not valid UTF-8.
 // Keep earlier rules and diagnostics. The walker suppresses a lone I/O
 // diagnostic for an automatically discovered file.
-function parse_file_bytes(root: string, bytes: u8[], ci: boolean, file: string, explicit: boolean): Loaded {
+function parse_file_bytes(root: string, bytes: u8[], ci: boolean, file: string): Loaded {
   match (utf8.from_bytes(bytes)) {
     Ok(text) => {
       return parse(root, text, ci, file);
@@ -243,7 +241,7 @@ function parse_file_bytes(root: string, bytes: u8[], ci: boolean, file: string, 
       }
       let prefix = unsafe { string_from_bytes_unchecked(bytes.slice(0, start)) };
       let l = parse(root, prefix, ci, file);
-      if (explicit || l.errors.len() > 0) {
+      if (l.errors.len() > 0) {
         return Loaded { ...l, errors: l.errors.append(f"{file}: line {line}: stream did not contain valid UTF-8") };
       }
       return l;
@@ -251,10 +249,10 @@ function parse_file_bytes(root: string, bytes: u8[], ci: boolean, file: string, 
   }
 }
 
-// The message of globset for the rules, or "" for none.
-pub function (m: Matcher) glob_log(): string {
+// The globset diagnostics for these ignore rules.
+pub function (m: Matcher) glob_logs(): (i32, string)[] {
   if (m.rules.len() == 0) {
-    return "";
+    return [];
   }
   let globs: string[] = [];
   let ci: boolean[] = [];
@@ -262,7 +260,7 @@ pub function (m: Matcher) glob_log(): string {
     globs = globs.append(r.actual);
     ci = ci.append(r.ci);
   }
-  return logs.glob_set_message(globs, true, ci);
+  return logs.glob_set_logs(globs, true, ci);
 }
 
 // The rule of the last rule that matches `path`, as the ignore crate
@@ -273,7 +271,7 @@ function (m: Matcher) described_rule(path: string, is_dir: boolean): (i32, strin
   while (k >= 0) {
     let r = m.rules[k];
     if ((!r.dir_only || is_dir) && r.glob.matches(p)) {
-      let from = if (m.file == "") { "None" } else { "Some(" + logs.quoted(m.file) + ")" };
+      let from = if (m.file == "") { "None" } else { "Some(" + logs.quoted(m.file, true) + ")" };
       let text = "Glob { from: " + from + ", original: " + logs.quoted(r.original) + ", actual: " + logs.quoted(r.actual) + f", is_whitelist: {r.whitelist}, is_only_dir: {r.dir_only} " + "}";
       return (if (r.whitelist) { KEEP } else { IGNORE }, text);
     }
@@ -339,10 +337,10 @@ pub function overrides(cwd: string, globs: string[], iglobs: string[], ci: boole
   let none: string[] = [];
   let l = Loaded { m: empty(cwd), errors: none };
   for g in globs {
-    l = add_line(l, g, ci, "");
+    l = add_line(l, g, ci, "", 0);
   }
   for g in iglobs {
-    l = add_line(l, g, true, "");
+    l = add_line(l, g, true, "", 0);
   }
   if (l.errors.len() > 0) {
     return Err(l.errors[0]);
@@ -450,18 +448,19 @@ function add_def(defs: TypeDef[], def: string): Result[TypeDef[], string] {
 
 // `name:include:a,b`: the globs of the types a and b.
 function add_include(defs: TypeDef[], name: string, types: string): Result[TypeDef[], string] {
-  let globs: string[] = [];
+  if (!is_type_name(name)) {
+    return Err(INVALID_TYPE);
+  }
+  let updated = defs;
   for t in types.split(",") {
+    // The source must exist before the include. A self-include sees earlier additions.
     let i = find_def(defs, t);
     if (i < 0) {
       return Err(INVALID_TYPE);
     }
-    globs = array_concat(globs, defs[i].globs);
+    updated = add_globs(updated, name, updated[i].globs);
   }
-  if (!is_type_name(name)) {
-    return Err(INVALID_TYPE);
-  }
-  return Ok(add_globs(defs, name, globs));
+  return Ok(updated);
 }
 
 function without_def(defs: TypeDef[], name: string): TypeDef[] {
@@ -494,42 +493,36 @@ function selection(defs: TypeDef[], i: i32, negated: boolean): Result[Selection,
   return Ok(Selection { def_index: i, globs: globs, negated: negated });
 }
 
-function change_defs(defs: TypeDef[], change: string): Result[TypeDef[], string] {
-  if (change.starts_with("add:")) {
-    return add_def(defs, rest(change, 4));
-  }
-  if (change.starts_with("clear:")) {
-    return Ok(without_def(defs, rest(change, 6)));
-  }
-  return Ok(defs);
-}
-
-// The types after the changes of --type-add, --type-clear, -t and -T, in
-// the order of the command line. A choice names a type of the final set.
+// Expand "all" against the names defined at that point on the command line.
+// Each selected name uses its final definition when the globs are compiled.
 pub function build_types(changes: string[]): Result[Types, string] {
   let defs = default_defs();
+  let choices: string[] = [];
   for c in changes {
-    defs = change_defs(defs, c)?;
+    if (c.starts_with("add:")) {
+      defs = add_def(defs, rest(c, 4))?;
+    } else if (c.starts_with("clear:")) {
+      defs = without_def(defs, rest(c, 6));
+    } else if (c == "+all" || c == "-all") {
+      let sign = c.take(1);
+      for d in defs {
+        choices = choices.append(sign + d.name);
+      }
+    } else if (c.starts_with("+") || c.starts_with("-")) {
+      choices = choices.append(c);
+    }
   }
   let sels: Selection[] = [];
   let selected = false;
-  for c in changes {
-    if (c.starts_with("+") || c.starts_with("-")) {
-      let negated = c.starts_with("-");
-      selected = selected || !negated;
-      let name = rest(c, 1);
-      if (name == "all") {
-        for i in 0..defs.len() {
-          sels = sels.append(selection(defs, i, negated)?);
-        }
-      } else {
-        let i = find_def(defs, name);
-        if (i < 0) {
-          return Err("unrecognized file type: " + name);
-        }
-        sels = sels.append(selection(defs, i, negated)?);
-      }
+  for choice in choices {
+    let negated = choice.starts_with("-");
+    let name = rest(choice, 1);
+    let i = find_def(defs, name);
+    if (i < 0) {
+      return Err("unrecognized file type: " + name);
     }
+    selected = selected || !negated;
+    sels = sels.append(selection(defs, i, negated)?);
   }
   return Ok(Types { defs: defs, selections: sels, selected: selected });
 }
@@ -543,7 +536,7 @@ pub function (t: Types) listing(): string[] {
   return lines;
 }
 
-pub function (t: Types) glob_log(): string {
+pub function (t: Types) glob_logs(): (i32, string)[] {
   let globs: string[] = [];
   let ci: boolean[] = [];
   for s in t.selections {
@@ -552,7 +545,7 @@ pub function (t: Types) glob_log(): string {
       ci = ci.append(false);
     }
   }
-  return if (globs.len() == 0) { "" } else { logs.glob_set_message(globs, true, ci) };
+  return if (globs.len() == 0) { [] } else { logs.glob_set_logs(globs, true, ci) };
 }
 
 // A later type selection wins over an earlier one.
@@ -809,10 +802,13 @@ struct Found { custom: i32, dot: i32, git: i32, exclude: i32, saw_git: boolean }
 
 function look(f: Found, l: Level, path: string, is_dir: boolean, any_git: boolean): Found {
   let use_git = any_git && !f.saw_git;
-  let custom = first(f.custom, l.custom.matched(path, is_dir));
-  let dot = first(f.dot, l.dot.matched(path, is_dir));
-  let git = if (use_git) { first(f.git, l.git.matched(path, is_dir)) } else { f.git };
-  let ex = if (use_git) { first(f.exclude, l.exclude.matched(path, is_dir)) } else { f.exclude };
+  let custom = l.custom.matched(path, is_dir);
+  if (custom != NONE) {
+    return Found { ...f, custom: custom };
+  }
+  let dot = if (f.dot == NONE) { l.dot.matched(path, is_dir) } else { f.dot };
+  let git = if (use_git && f.git == NONE) { l.git.matched(path, is_dir) } else { f.git };
+  let ex = if (use_git && f.exclude == NONE) { l.exclude.matched(path, is_dir) } else { f.exclude };
   return Found { custom: custom, dot: dot, git: git, exclude: ex, saw_git: f.saw_git || l.has_git };
 }
 
@@ -850,23 +846,43 @@ function matched_ignore(s: Stack, cfg: Config, path: string, is_dir: boolean): i
   let k = s.levels.len() - 1;
   while (k >= 0 && !s.levels[k].absolute) {
     f = look(f, s.levels[k], path, is_dir, git);
+    if (f.custom != NONE) {
+      return f.custom;
+    }
     k -= 1;
   }
   if (cfg.parents && s.base != "" && k >= 0) {
     let abs = parent_path(s, path);
     while (k >= 0) {
       f = look(f, s.levels[k], abs, is_dir, git);
+      if (f.custom != NONE) {
+        return f.custom;
+      }
       k -= 1;
     }
   }
-  let explicit = NONE;
+  let local = first(f.dot, first(f.git, f.exclude));
+  if (local != NONE) {
+    return local;
+  }
+  return matched_fallback(cfg, path, is_dir, git);
+}
+
+// Global rules take precedence over explicit ignore files.
+function matched_fallback(cfg: Config, path: string, is_dir: boolean, git: boolean): i32 {
+  let global = if (git) { cfg.global_rules.matched(path, is_dir) } else { NONE };
+  if (global != NONE) {
+    return global;
+  }
   let e = cfg.explicit.len() - 1;
-  while (e >= 0 && explicit == NONE) {
-    explicit = cfg.explicit[e].matched(path, is_dir);
+  while (e >= 0) {
+    let explicit = cfg.explicit[e].matched(path, is_dir);
+    if (explicit != NONE) {
+      return explicit;
+    }
     e -= 1;
   }
-  let global = if (git) { cfg.global_rules.matched(path, is_dir) } else { NONE };
-  return first(f.custom, first(f.dot, first(f.git, first(f.exclude, first(global, explicit)))));
+  return NONE;
 }
 
 function has_rules(cfg: Config): boolean {
@@ -972,29 +988,32 @@ pub function verdict(s: Stack, cfg: Config, path: string, is_dir: boolean): i32 
 // The global gitignore: core.excludesFile of the git configuration, or
 // $XDG_CONFIG_HOME/git/ignore, or $HOME/.config/git/ignore.
 pub function global_path(): string {
-  let home = env("HOME").unwrap_or("");
+  let home = env("HOME");
+  if (target_os() != "wasi") {
+    if (home.is_none()) {
+      if let Some(user) = pwdb.user_by_uid(getuid() as i64) {
+        home = Some(user.dir);
+      }
+    }
+  }
   let xdg = env("XDG_CONFIG_HOME").unwrap_or("");
-  let configs = [join(home, ".gitconfig")];
-  if (xdg != "") {
-    configs = configs.append(join(xdg, "git/config"));
-  } else if (home != "") {
-    configs = configs.append(join(home, ".config/git/config"));
+  let config_dir = if (xdg != "") { Some(xdg) } else { home.map((dir: string): string => join(dir, ".config")) };
+  let configs: string[] = [];
+  if let Some(dir) = home {
+    configs = configs.append(join(dir, ".gitconfig"));
+  }
+  if let Some(dir) = config_dir {
+    configs = configs.append(join(dir, "git/config"));
   }
   for c in configs {
     if let Ok(bytes) = read_file_bytes(c) {
       let p = excludes_file(bytes);
       if (p != "") {
-        return p.replace("~", home);
+        return match (home) { Some(dir) => p.replace("~", dir), None => p };
       }
     }
   }
-  if (xdg != "") {
-    return join(xdg, "git/ignore");
-  }
-  if (home == "") {
-    return "";
-  }
-  return join(home, ".config/git/ignore");
+  return match (config_dir) { Some(dir) => join(dir, "git/ignore"), None => "" };
 }
 
 // The ignore crate matches the setting as bytes and decodes the captured path.
@@ -1031,19 +1050,35 @@ pub function global(ci: boolean): Loaded {
   return Loaded { m: empty(""), errors: none };
 }
 
-// The rules of an --ignore-file, from the root "".
-pub function explicit_file(path: string, ci: boolean): Loaded {
+// ripgrep builds each explicit --ignore-file with case-sensitive globs.
+pub function explicit_file(path: string): Loaded {
   let none: string[] = [];
-  let l = Loaded { m: empty(""), errors: none };
-  match (read_file_bytes(path)) {
-    Ok(bytes) => {
-      return parse_file_bytes("", bytes, ci, path, true);
-    },
-    Err(Other(_, _, 21)) => {
-      return Loaded { ...l, errors: [path + ": line 1: Is a directory (os error 21)"] };
-    },
-    Err(e) => {
-      return Loaded { ...l, errors: [path + ": " + os_error(e)] };
+  let l = Loaded { m: Matcher { ...empty(""), file: path }, errors: none };
+  let reader = match (open_reader(path)) {
+    Ok(r) => r,
+    Err(e) => { return Loaded { ...l, errors: [path + ": " + os_error(e)] }; },
+  };
+  defer reader.close();
+  let lines = io_buffered.byte_line_reader_new(reader, 10, 8192);
+  let n = 1;
+  while (true) {
+    let (line, next) = match (lines.next_line_bytes()) {
+      Ok(pair) => pair,
+      Err(e) => { return Loaded { ...l, errors: l.errors.append(f"{path}: line {n}: {os_error(e)}") }; },
+    };
+    let Some(bytes) = line else {
+      return l;
+    };
+    lines = next;
+    // A partial line followed by a read error is not a complete rule.
+    if let Some(e) = next.failed {
+      return Loaded { ...l, errors: l.errors.append(f"{path}: line {n}: {os_error(e)}") };
     }
+    let Ok(text) = utf8.from_bytes(bytes) else {
+      return Loaded { ...l, errors: l.errors.append(f"{path}: line {n}: stream did not contain valid UTF-8") };
+    };
+    let rule = if (text.ends_with("\n")) { text.remove_suffix("\n").remove_suffix("\r") } else { text };
+    l = add_line(l, rule, false, path, n);
+    n += 1;
   }
 }

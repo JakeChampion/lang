@@ -11,6 +11,7 @@
 //   :/TEXT      the latest commit with TEXT in its message, from each ref
 //   :N:PATH     the entry of the index file at the stage N
 import "std/array";
+import "std/i32";
 import "std/option";
 import "std/string";
 import "core/cmp";
@@ -27,8 +28,9 @@ import "./store";
 // object. `errors` holds the lines "error: ..." that git prints while it
 // reads the revision. `died` is the message of git when it stops in the
 // read, and `message` is the message of git that tells why a name with a
-// path names no object.
-pub struct Rev { ambiguous_oid: boolean, mode: string, store: store.Store, hash: string, message: string, errors: string[], died: string }
+// path names no object. Batch link errors carry their protocol status in
+// `link_status` and an outside target in `message`.
+pub struct Rev { link_status: string, ambiguous_oid: boolean, mode: string, store: store.Store, hash: string, message: string, errors: string[], died: string }
 
 // What an ambiguous short hash prefers: any object, a commit or a tag of
 // one, or an object that gives a tree.
@@ -911,17 +913,89 @@ function entry_named(s: store.Store, hash: string, name: string): Rev {
       }
     }
   }
-  return Rev { ambiguous_oid: false, mode: mode, store: got.store, hash: at, message: "", errors: [], died: "" };
+  return Rev { link_status: "", ambiguous_oid: false, mode: mode, store: got.store, hash: at, message: "", errors: [], died: "" };
 }
 
 // The entry `path` below the tree that `hash` peels to. An empty path is
 // the tree.
 pub function at_path(s: store.Store, hash: string, path: string): Rev {
-  let r = peel_to(Rev { ambiguous_oid: false, mode: "", store: s, hash: hash, message: "", errors: [], died: "" }, "", hash, "tree");
-  for part in path.split("/") {
-    if (part.len() > 0 && r.hash.len() > 0) {
-      r = entry_named(r.store, r.hash, part);
+  let r = peel_to(Rev { link_status: "", ambiguous_oid: false, mode: "", store: s, hash: hash, message: "", errors: [], died: "" }, "", hash, "tree");
+  if (path == "") {
+    return r;
+  }
+  let parts = path.split("/");
+  for i in 0..parts.len() {
+    if (r.hash == "" || i > 0 && r.mode != "040000") {
+      return fail(r);
     }
+    if (parts[i] == "") {
+      return if (i == parts.len() - 1) { r } else { fail(r) };
+    }
+    r = entry_named(r.store, r.hash, parts[i]);
+  }
+  return r;
+}
+
+// Follow links inside the stored tree. Directory hashes give .. its parent
+// without consulting the working tree or normalizing the rest of the target.
+function follow_path(s: store.Store, hash: string, path: string): Rev {
+  let r = at_path(s, hash, "");
+  if (r.hash == "") {
+    return r;
+  }
+  let dirs = [r.hash];
+  let remaining = path;
+  let links = 0;
+  let pos = 0;
+  while (pos < remaining.len()) {
+    if (remaining[pos] == b'/') {
+      pos += 1;
+      continue;
+    }
+    let slash = __memchr(remaining, 47, pos);
+    let end = if (slash < 0) { remaining.len() } else { slash };
+    let name = objects.part(remaining, pos, end);
+    if (name == "..") {
+      if (dirs.len() == 1) {
+        return Rev { ...r, hash: "", link_status: "symlink", message: objects.part(remaining, pos, remaining.len()) };
+      }
+      dirs = array.slice(dirs, 0, dirs.len() - 1);
+      r = found(r, dirs[dirs.len() - 1]);
+    } else {
+      r = entry_named(r.store, dirs[dirs.len() - 1], name);
+      if (r.hash == "") {
+        return Rev { ...r, link_status: if (links == 0) { "" } else { "dangling" } };
+      }
+      if (r.mode == "120000") {
+        links += 1;
+        if (links > 40) {
+          return Rev { ...r, hash: "", link_status: "loop" };
+        }
+        let (next, object) = object_of(r, r.hash);
+        r = next;
+        let Some(blob) = object else {
+          return fail(r);
+        };
+        let target = objects.part_bytes(blob.body, 0, blob.body.len());
+        let nul = target.index_of("\x00");
+        if (target.starts_with("/")) {
+          return Rev { ...r, hash: "", link_status: "symlink", message: objects.part(target, 0, nul.unwrap_or(target.len())) };
+        }
+        remaining = match (nul) {
+          Some(n) => objects.part(target, 0, n),
+          None => target + objects.part(remaining, end, remaining.len()),
+        };
+        pos = 0;
+        r = found(r, dirs[dirs.len() - 1]);
+        continue;
+      }
+      if (r.mode == "040000") {
+        dirs = dirs.append(r.hash);
+      } else if (end < remaining.len()) {
+        return Rev { ...r, hash: "", link_status: "notdir" };
+      }
+    }
+    pos = end;
   }
   return r;
 }
@@ -956,41 +1030,44 @@ function relative_path(repo: refs.Repo, path: string): Option[Result[string, str
       parts = parts.append(p);
     }
   }
-  return Some(Ok(parts.join("/")));
+  let trailing = parts.len() > 0 && (path.ends_with("/") || path.ends_with("/.") || path.ends_with("/.."));
+  return Some(Ok(parts.join("/") + (if (trailing) { "/" } else { "" })));
 }
 
 // True if `path` exists from the top of the worktree, where git reads it.
 function exists(repo: refs.Repo, path: string): boolean {
-  return match (stat(if (repo.top.len() > 0) { repo.top + "/" + path } else { path })) {
+  return match (stat(if (repo.top.len() > 0 && !path.starts_with("/")) { repo.top + "/" + path } else { path })) {
     Ok(_) => true,
     Err(_) => false,
   };
 }
 
 // The message of git for a path that the tree of `rev` does not have.
-function missing_path(repo: refs.Repo, s: store.Store, tree: string, path: string, rev: string): string {
+function missing_path(repo: refs.Repo, s: store.Store, tree: string, path: string, rev: string, prefix: string): string {
   if (exists(repo, path)) {
     return "path '" + path + "' exists on disk, but not in '" + rev + "'";
   }
-  let full = repo.prefix + path;
-  if (repo.prefix.len() > 0 && at_path(s, tree, full).hash.len() > 0) {
+  let full = prefix + path;
+  if (prefix.len() > 0 && at_path(s, tree, full).hash.len() > 0) {
     return "path '" + full + "' exists, but not '" + path + "'\nhint: Did you mean '" + rev + ":" + full + "' aka '" + rev + ":./" + path + "'?";
   }
   return "path '" + path + "' does not exist in '" + rev + "'";
 }
 
 // The message of git for a path that the index does not have at `stage`.
-function missing_index_path(repo: refs.Repo, ix: dircache.Index, stage: i32, path: string): string {
+function missing_index_path(repo: refs.Repo, ix: dircache.Index, stage: i32, path: string, prefix: string): string {
   let first = dircache.first_of(ix, path.bytes());
   if (dircache.has_path(ix, first, path.bytes())) {
     let e = ix.entries[first];
     return "path '" + path + "' is in the index, but not at stage " + stage.to_string() + "\nhint: Did you mean ':" + e.stage.to_string() + ":" + path + "'?";
   }
-  let full = repo.prefix + path;
-  let at = dircache.first_of(ix, full.bytes());
-  if (dircache.has_path(ix, at, full.bytes())) {
-    let e = ix.entries[at];
-    return "path '" + full + "' is in the index, but not '" + path + "'\nhint: Did you mean ':" + e.stage.to_string() + ":" + full + "' aka ':" + e.stage.to_string() + ":./" + path + "'?";
+  if (prefix.len() > 0) {
+    let full = prefix + path;
+    let at = dircache.first_of(ix, full.bytes());
+    if (dircache.has_path(ix, at, full.bytes())) {
+      let e = ix.entries[at];
+      return "path '" + full + "' is in the index, but not '" + path + "'\nhint: Did you mean ':" + e.stage.to_string() + ":" + full + "' aka ':" + e.stage.to_string() + ":./" + path + "'?";
+    }
   }
   if (exists(repo, path)) {
     return "path '" + path + "' exists on disk, but not in the index";
@@ -1009,7 +1086,7 @@ pub function index_of(repo: refs.Repo): dircache.Index {
 }
 
 // The object of `:PATH`, `:N:PATH` or `:/TEXT`.
-function in_index(repo: refs.Repo, first: Rev, text: string): Rev {
+function in_index(repo: refs.Repo, first: Rev, text: string, prefix: string): Rev {
   if (text.len() > 2 && text[1] == b'/') {
     let (now, tips) = ref_commits(repo, first);
     return oneline(now, objects.part(text, 2, text.len()), tips);
@@ -1032,9 +1109,9 @@ function in_index(repo: refs.Repo, first: Rev, text: string): Rev {
   }
   let ix = index_of(repo);
   if let Some(e) = dircache.find(ix, path.bytes(), stage) {
-    return found(first, e.hash);
+    return Rev { ...first, mode: e.mode.to_string_radix(8), hash: e.hash };
   }
-  return Rev { ...fail(first), message: if (text.len() > 1 && text[1] != b'/') { missing_index_path(repo, ix, stage, path) } else { "" } };
+  return Rev { ...fail(first), message: if (text.len() > 1 && text[1] != b'/') { missing_index_path(repo, ix, stage, path, prefix) } else { "" } };
 }
 
 // The place of the first `:` of `text` that is not in braces, or -1.
@@ -1064,8 +1141,8 @@ pub function parse_to_die(repo: refs.Repo, s: store.Store, text: string): Rev {
   return read_name(repo, s, text, ANY, true);
 }
 
-function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to_die: boolean): Rev {
-  let st = Rev { ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" };
+function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to_die: boolean, follow: boolean = false): Rev {
+  let st = Rev { link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" };
   let first = get_oid_1(repo, st, text, flags);
   if (first.hash.len() > 0 || first.died.len() > 0) {
     return first;
@@ -1074,7 +1151,7 @@ function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to
     if (to_die && text.len() > 1 && text[1] == b'/') {
       return first;
     }
-    return in_index(repo, first, text);
+    return in_index(repo, first, text, if (to_die) { "" } else { repo.prefix });
   }
   let colon = path_colon(text);
   if (colon < 0) {
@@ -1100,24 +1177,28 @@ function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to
       }
     }
   }
+  if (follow) {
+    let entry = follow_path(tree.store, tree.hash, path);
+    return Rev { ...entry, errors: errors };
+  }
   let entry = at_path(tree.store, tree.hash, path);
   if (entry.hash.len() == 0) {
-    return Rev { ...tree, hash: "", store: entry.store, errors: errors, message: missing_path(repo, entry.store, tree.hash, path, rev) };
+    return Rev { ...tree, hash: "", store: entry.store, errors: errors, message: missing_path(repo, entry.store, tree.hash, path, rev, if (to_die) { "" } else { repo.prefix }) };
   }
   return Rev { ...tree, mode: entry.mode, hash: entry.hash, store: entry.store, errors: errors };
 }
 
 // The object that the revision `text` names.
-pub function parse(repo: refs.Repo, s: store.Store, text: string): Rev {
-  return parse_with(repo, s, text, ANY);
+pub function parse(repo: refs.Repo, s: store.Store, text: string, follow: boolean = false): Rev {
+  return read_name(repo, s, text, ANY, false, follow);
 }
 
 // Follow tags from a ref, preserving the name of an unreadable target.
 pub function peel_ref(s: store.Store, hash: string): (Rev, string, string) {
-  return deref_tag(Rev { ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
+  return deref_tag(Rev { link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
 }
 
 // The commit of `hash` after its tags, or "" with the error of git.
 pub function commit_of(s: store.Store, hash: string): Rev {
-  return commit_reference(Rev { ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
+  return commit_reference(Rev { link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
 }

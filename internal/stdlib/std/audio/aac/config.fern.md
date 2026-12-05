@@ -163,16 +163,12 @@ pub function follows(next: Config, current: Config): Config {
 
 // Read the channel elements of one program configuration section as `(section * 4 + kind) * 16 + tag`.
 function placements(input: [u8], reader: bits.Reader, count: i32, section: i32, own found: i32[]): Result[(bits.Reader, i32[]), pcm.AudioError] {
+  let width = if (section < 3) { 5 } else { 4 };
   for _ in 0..count {
-    let kind = 3;
-    if (section < 3) {
-      let (next, cpe) = bits.read(input, reader, 1)?;
-      reader = next;
-      kind = cpe as i32;
-    }
-    let (next, tag) = bits.read(input, reader, 4)?;
+    let (next, placement) = bits.read(input, reader, width)?;
     reader = next;
-    found = found.append((section * 4 + kind) * 16 + tag as i32);
+    let kind = if (section < 3) { (placement >> 4u32) as i32 } else { 3 };
+    found = found.append((section * 4 + kind) * 16 + (placement & 15u32) as i32);
   }
   return Ok((reader, found));
 }
@@ -180,13 +176,11 @@ function placements(input: [u8], reader: bits.Reader, count: i32, section: i32, 
 // Skip the tag, object type and rate index, then read the section counts and the mixdown fields.
 // The counts are front, side, back, LFE, associated data, and coupling.
 function program_counts(input: [u8], at: bits.Reader): Result[(bits.Reader, i32[]), pcm.AudioError] {
-  let (reader, _) = bits.read(input, at, 10)?;
-  let counts: i32[] = [];
-  for width in [4, 4, 4, 2, 3, 4] {
-    let (next, value) = bits.read(input, reader, width)?;
-    reader = next;
-    counts = counts.append(value as i32);
-  }
+  let (reader, header) = bits.read(input, at, 31)?;
+  let counts = [
+    (header >> 17u32 & 15u32) as i32, (header >> 13u32 & 15u32) as i32, (header >> 9u32 & 15u32) as i32,
+    (header >> 7u32 & 3u32) as i32, (header >> 4u32 & 7u32) as i32, (header & 15u32) as i32,
+  ];
   for width in [4, 4, 3] {
     let (next, present) = bits.read(input, reader, 1)?;
     reader = if (present != 0u32) { bits.skip(input, next, width)? } else { next };

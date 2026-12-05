@@ -32,8 +32,9 @@ function valid(input: [u8], reader: Reader): boolean {
 }
 
 function advanced(reader: Reader, count: i32): Reader {
-  let tail = reader.bit + count % 8;
-  return Reader { at: reader.at + count / 8 + tail / 8, bit: tail % 8 };
+  // A nonnegative i32 count plus the current bit (0..7) fits in u32.
+  let offset = count as u32 + reader.bit as u32;
+  return Reader { at: reader.at + (offset >> 3u32) as i32, bit: (offset & 7u32) as i32 };
 }
 
 pub function read(input: [u8], reader: Reader, count: i32): Result[(Reader, u32), pcm.AudioError] {
@@ -43,16 +44,19 @@ pub function read(input: [u8], reader: Reader, count: i32): Result[(Reader, u32)
   if (left(input, reader) < count as i64) {
     return Err(pcm.Truncated);
   }
-  let value = 0u32;
-  let remaining = count;
-  while (remaining > 0) {
-    let take = if (8 - reader.bit < remaining) { 8 - reader.bit } else { remaining };
-    let mask = (1u32 << take as u32) - 1u32;
-    value = value << take as u32 | input[reader.at] as u32 >> (8 - reader.bit - take) as u32 & mask;
-    reader = advanced(reader, take);
-    remaining -= take;
+  if (count == 0) {
+    return Ok((reader, 0u32));
   }
-  return Ok((reader, value));
+  let end = advanced(reader, count);
+  // An unaligned 32-bit field can span five bytes.
+  let word = input[reader.at] as u64;
+  let limit = end.at + (if (end.bit == 0) { 0 } else { 1 });
+  for at in reader.at + 1..limit {
+    word = word << 8u32 | input[at] as u64;
+  }
+  let shift = 8 - end.bit & 7;
+  let mask = (1u64 << count as u32) - 1u64;
+  return Ok((end, (word >> shift as u32 & mask) as u32));
 }
 
 pub function skip(input: [u8], reader: Reader, count: i32): Result[Reader, pcm.AudioError] {
@@ -62,7 +66,7 @@ pub function skip(input: [u8], reader: Reader, count: i32): Result[Reader, pcm.A
   if (left(input, reader) < count as i64) {
     return Err(pcm.Truncated);
   }
-  return Ok(Reader { at: reader.at + count / 8 + (reader.bit + count % 8) / 8, bit: (reader.bit + count % 8) % 8 });
+  return Ok(advanced(reader, count));
 }
 
 pub function align(input: [u8], reader: Reader): Result[Reader, pcm.AudioError] {
@@ -95,7 +99,7 @@ pub function crc(input: [u8], from: Reader, to: Reader, max: i32, value: u32): R
     bit = 0;
   }
   if (length < max as i64) {
-    for _ in (length as i32)..max {
+    for _ in length as i32..max {
       value = crc_bit(value, 0u32);
     }
   }
@@ -104,9 +108,12 @@ pub function crc(input: [u8], from: Reader, to: Reader, max: i32, value: u32): R
 
 function tree(input: [u8], reader: Reader, node: i32): Result[(Reader, i32), pcm.AudioError] {
   for _ in 9..19 {
-    let (next, bit) = read(input, reader, 1)?;
-    reader = next;
-    let child = tables.HUFF_CHILDREN[2 * node + bit as i32];
+    if (reader.at == input.len()) {
+      return Err(pcm.Truncated);
+    }
+    let bit = input[reader.at] as i32 >> 7 - reader.bit & 1;
+    reader = advanced(reader, 1);
+    let child = tables.HUFF_CHILDREN[2 * node + bit];
     if (child == 2147483647) {
       return Err(pcm.Header);
     }

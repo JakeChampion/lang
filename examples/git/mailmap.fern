@@ -7,6 +7,7 @@
 // to the case of ASCII letters.
 import "core/map";
 import "std/option";
+import "std/string";
 import "./objects";
 
 // A mapping: a new name and a new email, each "" when the line does not
@@ -28,23 +29,12 @@ pub function (m: Mailmap) is_empty(): boolean {
 }
 
 function lower(s: string): string {
-  let b = s.bytes();
-  let changed = false;
-  for c in b {
-    if (c >= b'A' && c <= b'Z') {
-      changed = true;
+  for i in 0..s.len() {
+    if (s[i] >= b'A' && s[i] <= b'Z') {
+      return s.to_ascii_lower();
     }
   }
-  if (!changed) {
-    return s;
-  }
-  let out = b;
-  for i in 0..out.len() {
-    if (out[i] >= b'A' && out[i] <= b'Z') {
-      out = out.with(i, out[i] + 32);
-    }
-  }
-  return unsafe { string_from_bytes_unchecked(out) };
+  return s;
 }
 
 // The name and the email of the part of `line` from `at`, and the place
@@ -143,7 +133,7 @@ function mapped_user(m: Mailmap, name: string, email: string): Option[(string, s
   let Some(e) = m.entries.get(lower(email)) else {
     return None;
   };
-  let info = e.names.get_or(lower(name), e.simple);
+  let info = if (e.names.len() == 0) { e.simple } else { e.names.get_or(lower(name), e.simple) };
   if (info.name == "" && info.email == "") {
     return None;
   }

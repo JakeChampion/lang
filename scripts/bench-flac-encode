@@ -22,6 +22,7 @@ import time
 from urllib.request import urlopen
 
 from bench_cpu import cpu_model
+from bench_hash import sha
 
 ROOT = Path(__file__).resolve().parent.parent
 HEADERS = {
@@ -33,8 +34,22 @@ HEADERS = {
 }
 
 
-def sha(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def prepare_headers(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, expected in HEADERS.items():
+        path = directory / name
+        if path.exists():
+            if sha(path) != expected:
+                raise ValueError(f'{path}: header hash mismatch')
+            continue
+        with urlopen('https://raw.githubusercontent.com/xiph/flac/1.5.0/include/FLAC/' + name, timeout=30) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise ValueError(f'{path}: header hash mismatch')
+        with tempfile.TemporaryDirectory(dir=directory) as tmp:
+            staged = Path(tmp) / name
+            staged.write_bytes(data)
+            staged.replace(path)
 
 
 def fields(output):
@@ -119,13 +134,7 @@ def main():
     if version != '1.5.0':
         parser.error('libFLAC must be version 1.5.0, found ' + version)
     header_root = args.headers.resolve() / 'FLAC'
-    header_root.mkdir(parents=True, exist_ok=True)
-    for name, expected in HEADERS.items():
-        path = header_root / name
-        if not path.exists():
-            path.write_bytes(urlopen('https://raw.githubusercontent.com/xiph/flac/1.5.0/include/FLAC/' + name, timeout=30).read())
-        if sha(path) != expected:
-            raise ValueError(f'{path}: header hash mismatch')
+    prepare_headers(header_root)
     allowed = sorted(os.sched_getaffinity(0))
     os.sched_setaffinity(0, {allowed[0]})
     env = dict(os.environ)
@@ -133,7 +142,7 @@ def main():
     env.pop('FERN_PROFILE_FILE', None)
     target = 'x86-64-linux' if platform.machine() == 'x86_64' else 'arm64-linux'
     independent_decoder = ROOT / 'scripts/audio-reference/flac-independent.py'
-    sources = [independent_decoder, ROOT / 'scripts/bench_cpu.py', ROOT / 'compiler/semscalarreturn.fern', ROOT / 'bench/audio/flac_encode.fern',
+    sources = [independent_decoder, ROOT / 'scripts/bench_cpu.py', ROOT / 'scripts/bench_hash.py', ROOT / 'compiler/semscalarreturn.fern', ROOT / 'bench/audio/flac_encode.fern',
                ROOT / 'scripts/audio-reference/flac_bench.c', ROOT / 'scripts/bench-flac-encode']
     sources += sorted((ROOT / 'internal/stdlib/std/audio/flac').glob('*.fern.md'))
     if args.lpc_order:
@@ -213,6 +222,10 @@ def main():
                         raise ValueError(f"{name} {mode} trial {trial + 1}: encode {sample['wall_ns']} ns, process {process_ns} ns")
                     if sample['native_peak_rss_kb'] <= 0:
                         raise ValueError(f'{name} {mode} trial {trial + 1}: missing native peak RSS')
+                    if mode != 'libflac':
+                        for metric in ('allocs', 'fresh_bytes'):
+                            if sample.get(metric, -1) < 0:
+                                raise ValueError(f'{name} {mode} trial {trial + 1}: missing or negative {metric}')
                     sample['process_cpu_us'] = round(1e6 * (after.ru_utime - before.ru_utime + after.ru_stime - before.ru_stime))
                     record = row['modes'].setdefault(mode, {'trials': []})
                     record['trials'].append(sample)

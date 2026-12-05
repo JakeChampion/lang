@@ -220,9 +220,10 @@ Non-finite float input returns `Sample`.
 Each read checks the selected frame range, input extent, output capacity, and sample budget.
 Inspection permits tracks longer than the output budget because each range has its own limit.
 AIFF inspection also checks a chunk budget, sound offsets, and integral 80-bit sample rates.
-Nonzero AIFF sound block sizes and other compression tags remain unsupported.
+For block-aligned sound, the declared frames determine the playable extent.
+AIFF-C also accepts unsigned 8-bit PCM with the four-byte tag `raw `. Its samples decode to integers from −128 through 127.
 
-The 58 independent FFmpeg references cover every channel count from one through eight, byte order, partial sample bytes, and sample depths.
+The 60 independent FFmpeg references cover every channel count from one through eight, byte order, partial sample bytes, and sample depths.
 They include float values outside unity and every G.711 code word.
 Tests compare all integer samples and normalized float bit patterns exactly.
 Repeated frame ranges check suffix preservation and live buffer aliases.
@@ -285,6 +286,7 @@ Apple's encoder always shifts 16 bits off 32-bit stereo, and so it never writes 
 Apple's decoder and FFmpeg also do not decode it, so no reference defines its output.
 
 `scripts/bench-alac` compares packet decode with Apple's pinned decoder on the same packets.
+Its 20-bit stereo music and noise cases pack signed samples into the high 20 bits of each three-byte input word. Both decoders must reproduce the checksum of the original signed samples.
 The [2026-11-25 report](benchmarks/alac-decode-2026-11-25/README.md) measures x86-64.
 Fern takes 0.61–0.85 times the time of Apple's decoder on its six inputs.
 

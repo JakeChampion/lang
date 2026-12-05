@@ -1,10 +1,22 @@
 """Shared measurement controls for the matched MPEG decode benchmarks."""
+import hashlib
 import math
 import os
 import resource
 import struct
 import subprocess
 import time
+
+from bench_hash import sha, update_file
+
+
+def tree_hash(root):
+    digest = hashlib.sha256()
+    for path in sorted(root.rglob('*')):
+        if path.is_file():
+            digest.update(path.relative_to(root).as_posix().encode() + b'\0')
+            update_file(digest, path)
+    return digest.hexdigest()
 
 
 def pin_cpu(requested):

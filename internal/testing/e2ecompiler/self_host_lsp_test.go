@@ -240,6 +240,20 @@ func writeTree(t *testing.T, dir string, files map[string]string) {
 func TestSelfHostLSPLifecycleX86_64(t *testing.T) {
 	s := buildLSPServers(t)
 
+	t.Run("input read error", func(t *testing.T) {
+		dir, err := os.Open(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer dir.Close()
+		cmd := s.selfHost()
+		cmd.Stdin = dir
+		out, err := cmd.CombinedOutput()
+		if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 2 || !strings.Contains(string(out), "could not read LSP input:") {
+			t.Fatalf("reading a directory as stdin: %v, output %q", err, out)
+		}
+	})
+
 	t.Run("initialize", func(t *testing.T) {
 		frames, code := runLSP(t, s.selfHost(), session())
 		var got struct {
@@ -342,6 +356,7 @@ func TestSelfHostLSPLifecycleX86_64(t *testing.T) {
 	})
 
 	for _, c := range []struct{ name, in string }{
+		{"truncated-header", "Content-Length: 2\r\n\r"},
 		{"truncated-body", "Content-Length: 100\r\n\r\n{\"jsonrpc\":\"2.0\"}"},
 		{"no-content-length", "Content-Type: application/json\r\n\r\n{}"},
 		{"content-length-past-i32", "Content-Length: 4294967298\r\n\r\n{}"},

@@ -17,6 +17,7 @@ import "std/filetime";
 import "std/time";
 import "std/pcre";
 import "std/process";
+import "std/pset";
 import "std/regex";
 import "std/unicode";
 import "std/utf8";
@@ -173,7 +174,7 @@ function resolve_host(o: flags.Options): string {
   }
   let module = "rg::flags::hiargs";
   let file = "crates/core/flags/hiargs.rs";
-  let named = logs.quoted(bin);
+  let named = logs.quoted(bin, true);
   let result = match (process.run(bin, [], "")) {
     Ok(r) => r,
     Err(e) => {
@@ -354,13 +355,6 @@ function worker_matcher(ctx: Ctx): Option[matcher.Matcher] {
   };
 }
 
-function read_input(path: string): Result[u8[], IoError] {
-  if (path == "-") {
-    return io.read_all_stdin_bytes();
-  }
-  return read_file_bytes(path);
-}
-
 function no_counts(): jsonl.Counts {
   return jsonl.Counts { matches: 0, lines: 0, printed: 0i64, searched: 0i64, searches: 0, with_match: 0 };
 }
@@ -536,7 +530,8 @@ function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: 
   if (failure != "") {
     errors = errors.append(name + ": " + failure);
   }
-  return Searched { out: Some(out), nanos: clock.monotonic_nanos() - t0, errors: errors };
+  let nanos = if (p.json && !p.quiet && p.mode == flags.Lines) { out.json_nanos } else { clock.monotonic_nanos() - t0 };
+  return Searched { out: Some(out), nanos: nanos, errors: errors };
 }
 
 // Whether the output is a count for each file, which ripgrep does not
@@ -593,7 +588,7 @@ function haystack(ctx: Ctx, path: string, name: string): Result[Haystack, string
       Err(e) => Err(ignore.os_error(e)),
     };
   }
-  let bytes = match (read_input(path)) {
+  let bytes = match (read_file_bytes(path)) {
     Ok(b) => b,
     Err(e) => {
       return Err(ignore.os_error(e));
@@ -613,14 +608,14 @@ function decompressed(cmd: string[], path: string, name: string, term: i32): Res
       return Ok(Haystack { read_ends: [], text: raw(searched_output(out, term)), prefix: "", late: late, piped: true, log: "" });
     },
     Err(e) => {
-      let bytes = match (read_input(path)) {
+      let bytes = match (read_file_bytes(path)) {
         Ok(b) => b,
         Err(why) => {
           return Err(ignore.os_error(why));
         },
       };
       let shown = debug_arg(cmd[0]) + " " + args.map((a: string): string => debug_arg(a)).join(" ");
-      let log = f"{name}: error spawning command '{shown}': {ignore.os_error(e)} (falling back to uncompressed reader)";
+      let log = f"{display_text(name)}: error spawning command '{shown}': {ignore.os_error(e)} (falling back to uncompressed reader)";
       return Ok(Haystack { read_ends: [], text: raw(bytes), prefix: "", late: "", piped: true, log: log });
     }
   }
@@ -639,18 +634,21 @@ function preprocessed(ctx: Ctx, name: string): boolean {
 // The output of the preprocessor of --pre for the file. The preprocessor
 // reads the file on its standard input and gets its path as an argument.
 function preprocess(ctx: Ctx, path: string, name: string): Result[Haystack, string] {
-  if let Err(e) = open_reader(path) {
-    return Err(ignore.os_error(e));
-  }
-  let cmd = debug_arg(ctx.pre) + " " + debug_arg(name);
-  let out = match (process.run(ctx.pre, [name], path)) {
+  let reader = match (open_reader(path)) {
+    Ok(r) => r,
+    Err(e) => { return Err(ignore.os_error(e)); },
+  };
+  defer reader.close();
+  let out = match (process.run_with_reader(ctx.pre, [name], reader)) {
     Ok(v) => v,
     Err(e) => {
+      let cmd = debug_arg(ctx.pre) + " " + debug_arg(name);
       return Err("preprocessor command could not start: '" + cmd + "': " + ignore.os_error(e));
     },
   };
   let late = if (out.status == 0) { "" } else { stderr_text(out.stderr) };
-  return Ok(Haystack { read_ends: [], text: raw(searched_output(out, ctx.p.term)), prefix: "preprocessor command failed: '" + cmd + "': ", late: late, piped: true, log: "" });
+  let prefix = if (out.status == 0) { "" } else { "preprocessor command failed: '" + debug_arg(ctx.pre) + " " + debug_arg(name) + "': " };
+  return Ok(Haystack { read_ends: [], text: raw(searched_output(out, ctx.p.term)), prefix: prefix, late: late, piped: true, log: "" });
 }
 
 // The output of a program that ripgrep searches. When the program fails,
@@ -667,9 +665,42 @@ function searched_output(out: process.Output, term: i32): u8[] {
   return out.stdout.take(end);
 }
 
-// An argument in quotes, as Rust writes it for debug.
+// Rust prints the bytes of a subprocess argument with ASCII escapes.
 function debug_arg(text: string): string {
-  return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r") + "\"";
+  let hex = "0123456789abcdef";
+  let out = buf_new(text.len() + 2);
+  buf_push_byte(out, 34);
+  for i in 0..text.len() {
+    let c = text[i] as i32;
+    match (c) {
+      9 => {
+        buf_push(out, "\\t");
+      },
+      10 => {
+        buf_push(out, "\\n");
+      },
+      13 => {
+        buf_push(out, "\\r");
+      },
+      34 | 39 | 92 => {
+        buf_push_byte(out, 92);
+        buf_push_byte(out, c);
+      },
+      _ => {
+        if (c >= 32 && c < 127) {
+          buf_push_byte(out, c);
+        } else {
+          buf_push(out, "\\x");
+          buf_push_byte(out, hex[c >> 4] as i32);
+          buf_push_byte(out, hex[c & 15] as i32);
+        }
+      }
+    }
+  }
+  buf_push_byte(out, 34);
+  let value = raw(buf_take_bytes(out));
+  buf_free(out);
+  return value;
 }
 
 // The standard error of a command that failed, as ripgrep writes it.
@@ -699,9 +730,12 @@ function noted(ctx: Ctx, r: Part, it: walk.Item): Part {
 
 // Unix paths can contain arbitrary bytes. Rust displays errors as UTF-8
 // and replaces each malformed sequence with one replacement character.
+function display_text(text: string): string {
+  return if (encoding.invalid_at(text) < 0) { text } else { whatwg.decoder("UTF-8").decode(text.bytes()) };
+}
+
 function report_error(text: string): void {
-  let message = if (encoding.invalid_at(text) < 0) { text } else { whatwg.decoder("UTF-8").decode(text.bytes()) };
-  eprint("rg: " + message);
+  eprint("rg: " + display_text(text));
 }
 
 function note(ctx: Ctx, r: Part, text: string, error: boolean): Part {
@@ -931,28 +965,37 @@ function config(o: flags.Options): Result[ignore.Config, string] {
   });
 }
 
-// The global gitignore and the --ignore-file rules, with their messages.
+function log_ignore_globs(level: i32, matcher: ignore.Matcher): void {
+  if (level >= logs.DEBUG) {
+    for (line, message) in matcher.glob_logs() {
+      logs.debug(level, "globset", logs.source("globset-0.4.14", "lib.rs"), line, message);
+    }
+  }
+}
+
+// ripgrep builds the command-line ignore files before the global gitignore.
 function with_files(ctx: Ctx, o: flags.Options, cfg: ignore.Config): ignore.Config {
-  let c = cfg;
+  let explicit: ignore.Matcher[] = [];
+  if (!o.has(flags.NO_IGNORE_FILES)) {
+    for path in o.ignore_files {
+      let l = ignore.explicit_file(path);
+      log_ignore_globs(o.log, l.m);
+      if (l.errors.len() > 0) {
+        note_now(ctx, l.errors.join("\n"));
+      }
+      explicit = explicit.append(l.m);
+    }
+  }
+  let c = ignore.Config { ...cfg, explicit: explicit };
   if (cfg.global) {
     let g = ignore.global(cfg.ci);
+    log_ignore_globs(o.log, g.m);
+    if (g.errors.len() > 0) {
+      logs.debug(o.log, "ignore::dir", logs.source("ignore-0.4.22", "dir.rs"), 621, g.errors.join("\n"));
+    }
     c = ignore.Config { ...c, global_rules: g.m };
-    for e in g.errors {
-      note_now(ctx, e);
-    }
   }
-  if (o.has(flags.NO_IGNORE_FILES)) {
-    return c;
-  }
-  let explicit: ignore.Matcher[] = [];
-  for path in o.ignore_files {
-    let l = ignore.explicit_file(path, cfg.ci);
-    if (l.errors.len() > 0) {
-      note_now(ctx, l.errors.join("\n"));
-    }
-    explicit = explicit.append(l.m);
-  }
-  return ignore.Config { ...c, explicit: explicit };
+  return c;
 }
 
 function note_now(ctx: Ctx, text: string): void {
@@ -1164,7 +1207,7 @@ function paths_of(o: flags.Options): string[] {
     return o.paths;
   }
   let readable = stdin_readable();
-  let consumed = o.pattern_files.contains("-");
+  let consumed = o.searches() && o.pattern_files.contains("-");
   let module = "rg::flags::hiargs";
   let file = "crates/core/flags/hiargs.rs";
   logs.debug(o.log, module, file, 1099, f"using heuristics to determine whether to read from stdin or search ./ (is_readable_stdin={readable}, stdin_consumed={consumed}, mode={mode_name(o)})");
@@ -1205,16 +1248,17 @@ function setting_logs(o: flags.Options, parsed: Result[ignore.Config, string]): 
   let module = "rg::flags::hiargs";
   let file = "crates/core/flags/hiargs.rs";
   logs.debug(o.log, module, file, 1260, "found hostname for hyperlink configuration: " + o.hyperlink.host);
-  if let Some(d) = env("WSL_DISTRO_NAME") {
-    logs.debug(o.log, module, file, 1264, "found wsl_prefix for hyperlink configuration: wsl$/" + d);
+  if (o.hyperlink.wsl != "") {
+    logs.debug(o.log, module, file, 1264, "found wsl_prefix for hyperlink configuration: " + o.hyperlink.wsl);
+  } else if let Some(d) = env("WSL_DISTRO_NAME") {
+    logs.debug(o.log, module, file, 1390, "found WSL_DISTRO_NAME=" + logs.quoted(d, true) + ", but value is not UTF-8");
   }
   logs.debug(o.log, module, file, 1270, "hyperlink format: " + logs.quoted(o.hyperlink.text()));
   let Ok(cfg) = parsed else {
     return;
   };
-  let message = cfg.types.glob_log();
-  if (message != "") {
-    logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
+  for (line, message) in cfg.types.glob_logs() {
+    logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), line, message);
   }
   if (o.globs.len() + o.iglobs.len() > 0) {
     let all: string[] = [];
@@ -1227,8 +1271,9 @@ function setting_logs(o: flags.Options, parsed: Result[ignore.Config, string]): 
       all = all.append(logs.gitignore_actual(g));
       ci = ci.append(true);
     }
-    let message = logs.glob_set_message(all, true, ci);
-    logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
+    for (line, message) in logs.glob_set_logs(all, true, ci) {
+      logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), line, message);
+    }
   }
   logs.debug(o.log, module, file, 174, f"using {o.threads} thread(s)");
 }
@@ -1243,48 +1288,182 @@ function regex_logs(o: flags.Options): void {
   if (o.log == 0 || o.case != 0 || o.patterns.len() == 0) {
     return;
   }
-  let lits: string[] = [];
+  let lits = o.patterns;
   let singles = 0;
   let fixed = true;
+  let printable = true;
   for p in o.patterns {
-    if (p.contains("\n") || p == "" || !o.has(flags.FIXED) && has_special(p)) {
-      return;
-    }
     fixed = fixed && (o.has(flags.FIXED) || !has_meta(p));
-    if (!lits.contains(p)) {
-      lits = lits.append(p);
-      singles += if (logs.chars(p) == 1) { 1 } else { 0 };
+    if (p.contains("\n") || p == "" || !o.has(flags.FIXED) && has_special(p)) {
+      printable = false;
     }
-  }
-  if (lits.len() > 1 && singles == lits.len()) {
-    return;
+    singles += if (logs.chars(p) == 1) { 1 } else { 0 };
   }
   if (fixed) {
     logs.debug(o.log, "grep_regex::config", logs.source("grep-regex-0.1.12", "config.rs"), 175, f"assembling HIR from {o.patterns.len()} fixed string literals");
   }
+  let boundary = "";
+  if (!printable && lits.len() == 1 && !o.has(flags.FIXED)) {
+    if let Some((expr, literal)) = boundary_literal(lits[0], o.has(flags.NO_UNICODE)) {
+      boundary = expr;
+      lits = [literal];
+      printable = true;
+    } else if let Some(literal) = escaped_literal(lits[0]) {
+      lits = [literal];
+      printable = true;
+    }
+  }
+  if (!printable || lits.len() > 1 && singles == lits.len()) {
+    return;
+  }
   let parts: string[] = [];
   for p in lits {
-    parts = parts.append(if (logs.chars(p) == 1) { hir_literal(p) } else { "(?:" + hir_literal(p) + ")" });
+    parts = parts.append(hir_literal_expr(p));
   }
   let core = if (parts.len() == 1) { parts[0] } else { "(?:" + parts.join("|") + ")" };
   let word = o.has(flags.WORD);
   let line = o.has(flags.LINE);
-  let final = if (word) { "(?:\\b{start-half}" + core + "\\b{end-half})" } else if (line) { "(?:(?m:^)" + core + "(?m:$))" } else { core };
+  let expr = if (boundary == "") { core } else { boundary };
+  let ascii = o.has(flags.NO_UNICODE);
+  let final = expr;
+  if (word) {
+    let start = if (ascii) { "(?-u:\\b{start-half})" } else { "\\b{start-half}" };
+    let end = if (ascii) { "(?-u:\\b{end-half})" } else { "\\b{end-half}" };
+    final = "(?:" + start + expr + end + ")";
+  } else if (line) {
+    let mode = if (o.eol == "\r\n") { "(?mR:" } else { "(?m:" };
+    final = "(?:" + mode + "^)" + expr + mode + "$))";
+  } else if (boundary != "" && o.patterns[0].len() > 2) {
+    final = "(?:" + expr + ")";
+  }
   logs.trace(o.log, "grep_regex::matcher", logs.source("grep-regex-0.1.12", "matcher.rs"), 66, "final regex: " + logs.quoted(final));
   let module = "grep_regex::literal";
   let file = logs.source("grep-regex-0.1.12", "literal.rs");
   if (o.has(flags.MULTILINE)) {
     logs.trace(o.log, module, file, 59, "skipping inner literal extraction, no line terminator is set");
-  } else if (!word && accelerated(lits)) {
+  } else if ((!word || ascii) && (boundary == "" || ascii) && lits[0] != "" && accelerated(lits)) {
     logs.trace(o.log, module, file, 75, "skipping inner literal extraction, existing regex is believed to already be accelerated");
-  } else if (!word && !line) {
+  } else if (boundary == "" && !word && !line) {
     logs.trace(o.log, module, file, 85, "skipping inner literal extraction, found alternation of literals, deferring to regex engine");
   } else {
-    let seq = "Seq[" + lits.map((l: string): string => "E(" + logs.quoted(l) + ")").join(", ") + "]";
+    let seq = "Seq[" + lits.map((l: string): string => "E(" + logs.quoted(l, true) + ")").join(", ") + "]";
+    let fast = core;
+    if (lits.len() == 1 && lits[0].len() > 100) {
+      let (quoted, expr) = truncated_literal(lits[0]);
+      seq = "Seq[I(" + quoted + ")]";
+      fast = expr;
+    }
     logs.trace(o.log, module, file, 154, "extracted inner literals: " + seq);
-    logs.trace(o.log, module, file, 156, "extracted inner literals after optimization: " + seq);
-    logs.debug(o.log, module, file, 117, "extracted fast line regex: " + logs.quoted(core));
+    let empty = lits.len() == 1 && lits[0] == "";
+    logs.trace(o.log, module, file, 156, "extracted inner literals after optimization: " + (if (empty) { "Seq[∞]" } else { seq }));
+    // Among printable ASCII bytes grep-regex rejects space, e and t as
+    // standalone prefilters because of their high frequency.
+    if (empty || lits.len() == 1 && (lits[0] == " " || lits[0] == "e" || lits[0] == "t")) {
+      logs.trace(o.log, module, file, 161, "throwing away inner literals because they might be slow");
+      return;
+    }
+    logs.debug(o.log, module, file, 117, "extracted fast line regex: " + logs.quoted(fast));
   }
+}
+
+function hir_literal_expr(text: string): string {
+  let escaped = hir_literal(text);
+  return if (logs.chars(text) == 1) { escaped } else { "(?:" + escaped + ")" };
+}
+
+// grep-regex keeps the first 100 bytes of a long literal. If the cut
+// splits a scalar, regex-syntax prints the whole extracted regex in byte mode.
+function truncated_literal(text: string): (string, string) {
+  let end = utf8.floor_char_boundary(text, 100);
+  let prefix = slice_unchecked(text, 0, end).to_owned();
+  let quoted = logs.quoted(prefix, true);
+  let expr = hir_literal(prefix);
+  let suffix = "";
+  if (end < 100) {
+    let hex = "0123456789ABCDEF";
+    expr = "";
+    for k in 0..100 {
+      let byte = slice_unchecked(text, k, k + 1).to_owned();
+      let c = text[k] as i32;
+      if (c > 32 && c < 127) {
+        expr += hir_literal(byte);
+      } else {
+        expr += "(?-u:\\x" + hex[c >> 4].to_ascii_string() + hex[c & 15].to_ascii_string() + ")";
+      }
+    }
+    for k in end..100 {
+      suffix += "\\x" + (text[k] as i32).to_string_radix(16);
+    }
+  }
+  return (slice_unchecked(quoted, 0, quoted.len() - 1).to_owned() + suffix + "\"", "(?:" + expr + ")");
+}
+
+// Printable ASCII punctuation and space can be escaped literally, except
+// for the two angle brackets, which stand for directional word boundaries.
+function literal_escape(c: u8): boolean {
+  return c >= 32u8 && c < 127u8 && !c.is_ascii_alphanumeric() && c != b'<' && c != b'>';
+}
+
+function escaped_literal(pattern: string): Option[string] {
+  if (pattern == "") {
+    return None;
+  }
+  let literal = "";
+  let start = 0;
+  let i = 0;
+  while (i < pattern.len()) {
+    let c = pattern[i];
+    if (c == 92u8) {
+      literal += slice_unchecked(pattern, start, i).to_owned();
+      i += 1;
+      if (i == pattern.len() || !literal_escape(pattern[i])) {
+        return None;
+      }
+      start = i;
+    } else if (c < 32u8 || c == 127u8 || __memchr(".+*?()|[]{}^$", c as i32, 0) >= 0) {
+      return None;
+    }
+    i += 1;
+  }
+  return Some(literal + slice_unchecked(pattern, start, i).to_owned());
+}
+
+// A concatenation of literals and word assertions. The assertion is part of
+// the final regex but consumes no bytes in the extracted line literal.
+function boundary_literal(pattern: string, ascii: boolean): Option[(string, string)] {
+  let parts: string[] = [];
+  let literal = "";
+  let spans = pattern.split("\\");
+  if (spans.len() == 1) {
+    return None;
+  }
+  for i in 0..spans.len() {
+    let span = spans[i];
+    if (i > 0) {
+      let assertion = match (span.first()) {
+        Some(b'b') => "\\b",
+        Some(b'B') => "\\B",
+        Some(b'<') => "\\b{start}",
+        Some(b'>') => "\\b{end}",
+        _ => { return None; },
+      };
+      parts = parts.append(if (ascii) { "(?-u:" + assertion + ")" } else { assertion });
+      span = slice_unchecked(span, 1, span.len()).to_owned();
+    }
+    if (has_special(span)) {
+      return None;
+    }
+    for k in 0..span.len() {
+      if (span[k] < 32u8 || span[k] == 127u8) {
+        return None;
+      }
+    }
+    if (span != "") {
+      parts = parts.append(hir_literal_expr(span));
+      literal += span;
+    }
+  }
+  return Some((parts.join(""), literal));
 }
 
 // Whether regex-automata finds a fast search for the literals: one
@@ -1378,11 +1557,10 @@ function linked(ctx: Ctx, path: string): search.Printer {
 // Whether the terminal takes color, as termcolor asks for --color auto: a
 // TERM that is not "dumb", and no NO_COLOR.
 function term_color(): boolean {
-  let term = match (env("TERM")) {
-    Some(t) => t,
-    None => "",
+  let Some(term) = env("TERM") else {
+    return false;
   };
-  return term != "" && term != "dumb" && env("NO_COLOR") == None;
+  return term != "dumb" && env("NO_COLOR") == None;
 }
 
 // The files to search and the messages of the walk, in the order of
@@ -1427,7 +1605,7 @@ function run(options: flags.Options, t0: i64): i32 {
   if (o.mode == flags.Generate) {
     return generate(o.generate);
   }
-  if (o.searches() && o.max_count == 0) {
+  if (o.searches() && (o.max_count == 0 || o.patterns.len() == 0)) {
     return 1;
   }
   let ctx = context_of(o, paths, one_file, pre_globs);
@@ -1510,35 +1688,72 @@ function with_pattern_files(o: flags.Options): Result[flags.Options, string] {
   if (stdin_used && o.paths.contains("-")) {
     return Err("error: attempted to read patterns from stdin while also searching stdin");
   }
-  return Ok(flags.Options { ...o, patterns: patterns });
+  return Ok(flags.Options { ...o, patterns: unique_patterns(patterns) });
+}
+
+// Keep the first occurrence so repeated patterns do not add capture groups.
+function unique_patterns(patterns: string[]): string[] {
+  if (patterns.len() < 2) {
+    return patterns;
+  }
+  let seen: pset.PSet[string] = pset.new();
+  let unique: string[] = [];
+  for p in patterns {
+    if (!seen.contains(p)) {
+      seen = seen.insert(p);
+      unique = unique.append(p);
+    }
+  }
+  return unique;
 }
 
 function read_patterns(path: string): Result[string[], string] {
-  let bytes = match (read_input(path)) {
-    Ok(b) => b,
-    Err(e) => {
-      return Err(path + ": " + ignore.os_error(e));
-    },
-  };
-  let text = unsafe { string_from_bytes_unchecked(bytes) };
-  let out: string[] = [];
-  let start = 0;
-  let n = 1;
-  while (start < text.len()) {
-    let nl = __memchr(text, 10, start);
-    let end = if (nl < 0) { text.len() } else { nl };
-    let stop = if (nl >= 0 && end > start && text[end - 1] == 13u8) { end - 1 } else { end };
-    let line = slice_unchecked(text, start, stop).to_owned();
-    let bad = encoding.invalid_at(line);
-    if (bad >= 0) {
-      let source = if (path == "-") { "<stdin>" } else { path };
-      return Err(f"{source}:{n}: found invalid UTF-8 in pattern at byte offset {bad}: {encoding.escaped(line)} (disable Unicode mode and use hex escape sequences to match arbitrary bytes in a pattern, e.g., '(?-u)\\xFF')");
-    }
-    out = out.append(line);
-    start = end + 1;
-    n += 1;
+  if (path == "-") {
+    return patterns_from(stdin(), "<stdin>");
   }
-  return Ok(out);
+  let reader = match (open_reader(path)) {
+    Ok(r) => r,
+    Err(e) => { return Err(path + ": " + ignore.os_error(e)); },
+  };
+  defer reader.close();
+  return patterns_from(reader, path);
+}
+
+// Validate each complete line before waiting for more bytes from a pipe.
+function patterns_from(reader: Reader, source: string): Result[string[], string] {
+  let out: string[] = [];
+  let pending = buf_new(128);
+  defer buf_free(pending);
+  while (true) {
+    let chunk = match (reader.read_chunk_bytes(8192)) {
+      Ok(b) => b,
+      Err(e) => { return Err(source + ":" + ignore.os_error(e)); },
+    };
+    if (chunk.len() == 0) {
+      if (buf_len(pending) > 0) {
+        out = out.append(pattern_line(raw(buf_take_bytes(pending)), source, out.len() + 1, false)?);
+      }
+      return Ok(out);
+    }
+    let start = 0;
+    let nl = __memchr_bytes(chunk, 10, start);
+    while (nl >= 0) {
+      buf_push_bytes_range(pending, chunk, start, nl);
+      out = out.append(pattern_line(raw(buf_take_bytes(pending)), source, out.len() + 1, true)?);
+      start = nl + 1;
+      nl = __memchr_bytes(chunk, 10, start);
+    }
+    buf_push_bytes_range(pending, chunk, start, chunk.len());
+  }
+}
+
+function pattern_line(text: string, source: string, n: i32, terminated: boolean): Result[string, string] {
+  let line = if (terminated && text.ends_with("\r")) { slice_unchecked(text, 0, text.len() - 1).to_owned() } else { text };
+  let bad = encoding.invalid_at(line);
+  if (bad >= 0) {
+    return Err(f"{source}:{n}: found invalid UTF-8 in pattern at byte offset {bad}: {encoding.escaped(line)} (disable Unicode mode and use hex escape sequences to match arbitrary bytes in a pattern, e.g., '(?-u)\\xFF')");
+  }
+  return Ok(line);
 }
 
 function list_types(types: ignore.Types, o: flags.Options): i32 {
@@ -1643,6 +1858,19 @@ function trim_whitespace(line: string): string {
   return slice_unchecked(line, start, end).to_owned();
 }
 
+// ripgrep adds the path to open errors and reports subsequent read errors directly.
+function read_config(path: string): Result[string, string] {
+  let reader = match (open_reader(path)) {
+    Ok(r) => r,
+    Err(e) => { return Err(path + ": " + ignore.os_error(e)); },
+  };
+  defer reader.close();
+  return match (io.read_all_bytes(reader)) {
+    Ok(b) => Ok(raw(b)),
+    Err(e) => Err(ignore.os_error(e)),
+  };
+}
+
 // The arguments of the file that RIPGREP_CONFIG_PATH names: each line that
 // is not empty and does not start with `#`, without the white space around
 // it.
@@ -1654,11 +1882,11 @@ function config_args(messages: boolean, log: i32): string[] {
   if (path == "") {
     return none;
   }
-  let text = match (read_file_bytes(path)) {
-    Ok(b) => unsafe { string_from_bytes_unchecked(b) },
-    Err(e) => {
+  let text = match (read_config(path)) {
+    Ok(s) => s,
+    Err(reason) => {
       if (messages) {
-        report_error("failed to read the file specified in RIPGREP_CONFIG_PATH: " + path + ": " + ignore.os_error(e));
+        report_error("failed to read the file specified in RIPGREP_CONFIG_PATH: " + reason);
       }
       return none;
     },
@@ -1671,7 +1899,7 @@ function config_args(messages: boolean, log: i32): string[] {
     }
   }
   if (log >= logs.DEBUG) {
-    logs.debug(log, "rg::flags::config", "crates/core/flags/config.rs", 41, path + ": arguments loaded from config file: " + logs.quoted_list(out));
+    logs.debug(log, "rg::flags::config", "crates/core/flags/config.rs", 41, display_text(path) + ": arguments loaded from config file: " + logs.quoted_list(out, true));
   }
   return out;
 }

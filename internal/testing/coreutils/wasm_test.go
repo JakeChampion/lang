@@ -78,6 +78,7 @@ func TestWasmSmoke(t *testing.T) {
 		{util: "find", args: []string{".", "-name", "in*", "-printf", "%f %s %y %d\n"}, preopen: true},
 		{util: "find", args: []string{".", "-type", "f", "-size", "-1k", "-o", "-type", "d", "-print"}, preopen: true},
 		{util: "find", args: []string{"in.txt", "nosuch", "-print0"}, preopen: true},
+		{util: "find", args: []string{"-D", "stat", "in.txt", "-samefile", "in.txt", "-print"}, preopen: true},
 		{util: "find", args: []string{".", "-name"}},
 		{util: "find", args: []string{".", "-name", "in.txt", "in2.txt"}, preopen: true},
 		{util: "find", args: []string{".", "-name", "in.txt", "nosuch"}, preopen: true},

@@ -50,8 +50,32 @@ function test_argument_zero_and_environment(): test.TestOutcome {
   return test.assert_eq_array([ran("sh", ["-c", "printf %s \"$0\""], ""), ran("sh", ["-c", "printf %s \"$PATH\""], "")], ["sh||0", path + "||0"]);
 }
 
+function test_reader_lifetime(): test.TestOutcome {
+  let Ok(source) = open_reader("/dev/null") else {
+    return test.fail("open input");
+  };
+  defer source.close();
+  let Ok(probe) = open_reader("/dev/null") else {
+    return test.fail("first probe");
+  };
+  let available = probe.fd;
+  probe.close();
+  let Err(NotFound(_)) = process.run_with_reader("/no-such-fern-process-test-program", [], source) else {
+    return test.fail("expected exec failure");
+  };
+  let Ok(out) = process.run_with_reader("/bin/cat", [], source) else {
+    return test.fail("reuse input after failed exec");
+  };
+  let Ok(next) = open_reader("/dev/null") else {
+    return test.fail("last probe");
+  };
+  defer next.close();
+  return test.assert_eq_array([out.status, next.fd], [0, available]);
+}
+
 function main(): i32 {
   let r = test.new("process");
+  r = r.it("reader and pipe lifetimes", test_reader_lifetime);
   r = r.it("output and status", test_output_and_status);
   r = r.it("input and large output", test_input_and_large_output);
   r = r.it("argument 0 and the environment", test_argument_zero_and_environment);

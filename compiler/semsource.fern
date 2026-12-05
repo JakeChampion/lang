@@ -164,7 +164,7 @@ function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.S
 }
 
 function t_none(): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_NONE, cond: 0, target: 0, t: 0, f: 0, value: 0 };
+  return ssa.STerm { kind_tag: ssa.TERM_NONE, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
 }
 
 function emit(s: State, ins: ssa.SInst): State {
@@ -282,7 +282,7 @@ function spelled_typevar(spelling: string): boolean {
     i = ident_end(spelling, i);
     if (i > start && util.str_range_eq(spelling, start, i, "dyn")) {
       i = dyn_set_end(spelling, i);
-    } else if (i > start && parser.looks_type_var(slice_unchecked(spelling, start, i).to_owned())) {
+    } else if (i > start && parser.looks_type_var(slice_unchecked(spelling, start, i))) {
       return true;
     }
     if (i == start) {
@@ -684,23 +684,11 @@ function settled_in(t: typeinfo.Type, s: State): typeinfo.Type {
   return settled(resolved(t, s.template, s.binding, s.scope));
 }
 
-function decimal(text: string): boolean {
-  if (text.len() == 0) {
-    return false;
-  }
-  for i in 0..text.len() {
-    if (text[i] < b'0' || text[i] > b'9') {
-      return false;
-    }
-  }
-  return true;
-}
-
 function integer_literal(text: string): boolean {
   if (text.len() > 2 && text[0] == b'0' && (text[1] == b'x' || text[1] == b'X')) {
     return util.hex_digits(text, 2);
   }
-  return decimal(text);
+  return util.is_all_digits(text);
 }
 
 function float_number(n: ast.ExprNumber, s: State, expected: typeinfo.Type): Value {
@@ -1049,32 +1037,31 @@ function array(e: ast.Expr, a: ast.ExprArray, s: State, expected: typeinfo.Type)
   return widen(define(s, ssasem.array_new(), ids, 0, "", owned), ty);
 }
 
-function constant_byte_element(e: ast.Expr): i32 {
+function constant_byte_element(e: ast.Expr): Option[u8] {
   if let ast.ExprUnary(u) = e {
     if (u.op == ast.CAST && u.cast == "u8") {
       return constant_byte_element(u.operand);
     }
-    return -1;
+    return None;
   }
   if let ast.ExprNumber(n) = e {
     if (!n.is_float && (n.suffix == "" || n.suffix == "u8")) {
       let value = util.lit_to_i64(n.text);
       if (value >= 0i64 && value <= 255i64) {
-        return value as i32;
+        return Some(value as u8);
       }
     }
   }
-  return -1;
+  return None;
 }
 
 function constant_byte_elements(elements: ast.Expr[]): (u8[], boolean) {
   let bytes: u8[] = [];
   for e in elements {
-    let value = constant_byte_element(e);
-    if (value < 0) {
+    let Some(value) = constant_byte_element(e) else {
       return (bytes, false);
-    }
-    bytes = bytes.append(value as u8);
+    };
+    bytes = bytes.append(value);
   }
   return (bytes, true);
 }
@@ -1094,7 +1081,7 @@ function packed_bytes(e: ast.Expr, bytes: u8[], s: State, expected: typeinfo.Typ
 
 function tuple(e: ast.Expr, t: ast.ExprTuple, s: State, expected: typeinfo.Type): Value {
   let ty = destination_type(e, s, expected);
-  if (tuple_arity(ty) != t.elements.len()) {
+  if (!has_tuple_arity(ty, t.elements.len())) {
     ty = checked(e, s);
   }
   let ids: i32[] = [];
@@ -1120,7 +1107,7 @@ function environment_read(ix: ast.ExprIndex, container: i32, s: State): Value {
   let caps = semtypes.env_captures(s.values[container]);
   let slot = 0;
   if let ast.ExprNumber(n) = ix.index {
-    if (decimal(n.text)) {
+    if (util.is_all_digits(n.text)) {
       slot = util.digits_to_i32(n.text);
     }
   }
@@ -1162,7 +1149,7 @@ function environment_take(c: ast.ExprCall, s: State): Value {
 function env_slot_of(c: ast.ExprCall): i32 {
   if (c.args.len() == 2) {
     if let ast.ExprNumber(n) = c.args[1] {
-      if (decimal(n.text)) {
+      if (util.is_all_digits(n.text)) {
         return util.digits_to_i32(n.text);
       }
     }
@@ -1362,7 +1349,7 @@ function field(e: ast.Expr, fa: ast.ExprFieldAccess, s: State, expected: typeinf
   if (head.len() > 0) {
     return qualified_variant(e, head, fa.field, [], s, expected);
   }
-  if (!decimal(fa.field)) {
+  if (!util.is_all_digits(fa.field)) {
     return record_field(fa, s);
   }
   let container = expr(fa.obj, s, typeinfo.unchecked());
@@ -3056,24 +3043,6 @@ function builtin_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: St
   return refused(s, "unsupported call target: " + typeinfo.spelling(s.values[recv]) + "." + fa.field);
 }
 
-function tuple_index(field: string, n: i32): i32 {
-  if (field.len() == 0 || field.len() > 4) {
-    return -1;
-  }
-  let at = 0;
-  for i in 0..field.len() {
-    let d = field[i] as i32 - 48;
-    if (d < 0 || d > 9) {
-      return -1;
-    }
-    at = at * 10 + d;
-  }
-  if (at >= n) {
-    return -1;
-  }
-  return at;
-}
-
 function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, statement: boolean, expected: typeinfo.Type): Value {
   let want = typeinfo.unchecked();
   if (fa.field == "insert" || fa.field == "set") {
@@ -3104,8 +3073,8 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
     }
   }
   if let typeinfo.TypeTuple(tup) = s.values[recv] {
-    let tat = tuple_index(fa.field, tup.elements.len());
-    if (tat >= 0 && ssasem.is_func(tup.elements[tat])) {
+    let tat = checker.digit_string_to_i32(fa.field);
+    if (tat >= 0 && tat < tup.elements.len() && ssasem.is_func(tup.elements[tat])) {
       let tv = define(s, ssasem.tuple_get(), [recv], tat, "", tup.elements[tat]);
       if (!tv.s.ok) {
         return tv;
@@ -4545,7 +4514,7 @@ function bind_projection(s: State, name: string, id: i32, after: checker.Scope):
 
 function destructure_tuple(d: ast.Destr, whole: i32, s: State, after: checker.Scope): State {
   let ty = s.values[whole];
-  if (d.binds.len() == 0 || tuple_arity(ty) != d.binds.len()) {
+  if (d.binds.len() == 0 || !has_tuple_arity(ty, d.binds.len())) {
     return fail(s, "unsupported destructuring declaration");
   }
   for i in 0..d.binds.len() {
@@ -4588,11 +4557,11 @@ function destructure_record(d: ast.Destr, whole: i32, s: State, after: checker.S
   return s;
 }
 
-function tuple_arity(t: typeinfo.Type): i32 {
+function has_tuple_arity(t: typeinfo.Type, arity: i32): boolean {
   if let typeinfo.TypeTuple(tup) = t {
-    return tup.elements.len();
+    return tup.elements.len() == arity;
   }
-  return -1;
+  return false;
 }
 
 function mismatch(name: string, declared: typeinfo.Type, value: typeinfo.Type): string {

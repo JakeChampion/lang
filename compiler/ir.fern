@@ -2636,6 +2636,27 @@ pub function op_variant_below(name: string, index: i32): Op {
   return Op { source: 0, decl: -1, kind_tag: K_VARIANT_BELOW, i32_imm: index, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name };
 }
 
+// The index of the member of a box in `shapes`, which are the shapes of the
+// members in the order of their tags. `index` is the index of the first shape
+// in the table of the lowering, and each emitter verifies that the shapes are
+// consecutive from it.
+pub function op_variant_index(shapes: string[], index: i32): Op {
+  let text = "";
+  for k in 0..shapes.len() {
+    text = if (k == 0) { shapes[k] } else { text + " " + shapes[k] };
+  }
+  return Op { source: 0, decl: -1, kind_tag: K_VARIANT_INDEX, i32_imm: index, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: text };
+}
+
+pub function variant_shapes(o: Op): string[] {
+  return o.str.split(" ");
+}
+
+// The shape of the member of index 0 of a `variant_index` op.
+pub function variant_first(o: Op): string {
+  return variant_shapes(o)[0];
+}
+
 // The test of a variant with no field. Each value of such a variant is the one
 // static box of its shape, so a target can compare addresses and load no tag.
 pub function op_static_variant_is(name: string): Op {
@@ -2778,6 +2799,45 @@ pub function op_br(depth: i32): Op {
 
 pub function op_brif(depth: i32): Op {
   return Op { source: 0, decl: -1, kind_tag: K_BRIF, i32_imm: depth, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+}
+
+// A branch through a table: it pops an index k and branches to depths[k], or
+// to `other` when k is not below the number of depths. `str` holds the depths
+// and then `other`, and `i32_imm` holds the number of depths.
+pub function op_br_table(depths: i32[], other: i32): Op {
+  let text = "";
+  for d in depths {
+    text = text + util.i32_to_string(d) + " ";
+  }
+  return Op { source: 0, decl: -1, kind_tag: K_BR_TABLE, i32_imm: depths.len(), i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: text + util.i32_to_string(other) };
+}
+
+// The depths of a branch through a table, with the depth for any other index
+// last.
+pub function table_depths(o: Op): i32[] {
+  let out: i32[] = [];
+  for part in o.str.split(" ") {
+    out = out.append(util.digits_to_i32(part));
+  }
+  return out;
+}
+
+// The deepest scope that a branch op leaves: its depth, the largest depth of a
+// table, or -1 for an op that does not branch.
+pub function branch_reach(o: Op): i32 {
+  if (o.kind_tag == K_BR || o.kind_tag == K_BRIF) {
+    return o.i32_imm;
+  }
+  if (o.kind_tag != K_BR_TABLE) {
+    return -1;
+  }
+  let top = -1;
+  for d in table_depths(o) {
+    if (d > top) {
+      top = d;
+    }
+  }
+  return top;
 }
 
 pub function op_drop(): Op {
@@ -3704,6 +3764,10 @@ pub const K_VARIANT_BELOW: i32 = 592;
 
 pub const K_PROC_WAIT_ANY_NOHANG: i32 = 593;
 
+pub const K_BR_TABLE: i32 = 594;
+
+pub const K_VARIANT_INDEX: i32 = 595;
+
 pub const K_BUF_PUSH_DECIMAL: i32 = 485;
 
 pub const K_TCP_ADDR_INTO: i32 = 486;
@@ -4336,10 +4400,12 @@ const KIND_NAMES: string[] = [
   "drop_state",  // 591
   "variant_below",  // 592
   "proc_wait_any_nohang",  // 593
+  "br_table",  // 594
+  "variant_index",  // 595
 ];
 
 // BEGIN GENERATED KIND ORDER (cmd/irkindgen) — do not edit by hand.
-const KIND_ORDER: i32[] = [237, 21, 403, 575, 402, 445, 444, 76, 77, 515, 28, 584, 587, 589, 588, 180, 88, 90, 87, 92, 95, 94, 93, 303, 302, 217, 216, 91, 383, 89, 96, 227, 524, 523, 521, 522, 152, 499, 157, 506, 158, 329, 369, 411, 386, 489, 297, 295, 291, 292, 488, 487, 294, 372, 371, 370, 351, 485, 328, 326, 325, 293, 306, 296, 347, 502, 503, 519, 151, 149, 150, 385, 557, 556, 554, 277, 268, 321, 275, 316, 389, 388, 405, 219, 4, 6, 1, 2, 3, 5, 218, 482, 235, 359, 327, 379, 252, 309, 373, 480, 481, 260, 231, 262, 263, 399, 220, 424, 426, 427, 422, 421, 428, 423, 425, 396, 24, 25, 159, 591, 146, 147, 155, 156, 176, 249, 164, 35, 166, 14, 15, 585, 16, 17, 12, 13, 56, 45, 58, 366, 311, 300, 307, 299, 241, 301, 48, 414, 49, 59, 572, 574, 54, 53, 52, 51, 47, 50, 55, 78, 61, 57, 46, 60, 40, 44, 251, 239, 238, 247, 248, 246, 362, 374, 404, 39, 43, 491, 315, 80, 229, 230, 240, 416, 11, 154, 382, 9, 7, 8, 507, 510, 508, 509, 232, 38, 42, 363, 375, 288, 67, 69, 70, 18, 71, 153, 365, 377, 236, 37, 41, 568, 222, 225, 358, 74, 75, 245, 378, 446, 274, 412, 413, 182, 558, 398, 23, 484, 430, 36, 34, 183, 184, 420, 203, 304, 305, 120, 123, 124, 122, 29, 381, 408, 187, 555, 221, 418, 419, 483, 163, 282, 213, 280, 211, 560, 593, 212, 286, 397, 271, 79, 165, 185, 186, 223, 81, 224, 287, 207, 83, 85, 205, 331, 82, 84, 86, 367, 443, 342, 341, 343, 178, 348, 171, 310, 391, 432, 169, 233, 264, 179, 407, 573, 242, 330, 26, 27, 261, 172, 173, 267, 357, 356, 384, 160, 435, 434, 438, 439, 436, 272, 234, 360, 586, 322, 569, 571, 324, 361, 559, 525, 582, 581, 583, 495, 497, 406, 269, 283, 284, 314, 318, 319, 317, 364, 376, 440, 441, 552, 553, 409, 410, 579, 577, 578, 31, 32, 33, 392, 394, 244, 279, 243, 278, 395, 285, 393, 181, 266, 417, 590, 175, 270, 580, 68, 72, 199, 19, 73, 104, 100, 98, 345, 99, 103, 380, 390, 101, 97, 113, 108, 111, 102, 105, 107, 106, 109, 139, 138, 140, 141, 22, 177, 253, 368, 298, 204, 206, 228, 323, 401, 500, 501, 201, 511, 486, 116, 338, 437, 200, 332, 320, 112, 344, 387, 353, 346, 333, 20, 174, 312, 313, 188, 504, 505, 273, 143, 142, 144, 10, 334, 442, 335, 337, 517, 516, 336, 355, 265, 250, 340, 339, 518, 433, 458, 450, 470, 473, 592, 145, 479, 461, 453, 464, 448, 514, 460, 456, 400, 469, 477, 468, 542, 526, 528, 529, 536, 546, 537, 544, 545, 539, 540, 534, 535, 532, 533, 548, 565, 566, 538, 541, 547, 549, 550, 551, 543, 527, 530, 531, 567, 563, 564, 561, 562, 467, 475, 520, 466, 455, 454, 452, 465, 459, 471, 512, 513, 449, 463, 474, 478, 570, 447, 457, 476, 451, 462, 472, 162, 576, 167, 161, 148, 415, 276, 493, 494, 492, 496, 349, 170, 352, 226, 308, 350, 490, 498, 431, 281, 202, 30];
+const KIND_ORDER: i32[] = [237, 21, 403, 575, 402, 445, 444, 76, 77, 515, 28, 584, 587, 589, 588, 180, 88, 90, 87, 92, 95, 94, 93, 303, 302, 217, 216, 91, 383, 89, 96, 227, 524, 523, 521, 522, 152, 499, 157, 594, 506, 158, 329, 369, 411, 386, 489, 297, 295, 291, 292, 488, 487, 294, 372, 371, 370, 351, 485, 328, 326, 325, 293, 306, 296, 347, 502, 503, 519, 151, 149, 150, 385, 557, 556, 554, 277, 268, 321, 275, 316, 389, 388, 405, 219, 4, 6, 1, 2, 3, 5, 218, 482, 235, 359, 327, 379, 252, 309, 373, 480, 481, 260, 231, 262, 263, 399, 220, 424, 426, 427, 422, 421, 428, 423, 425, 396, 24, 25, 159, 591, 146, 147, 155, 156, 176, 249, 164, 35, 166, 14, 15, 585, 16, 17, 12, 13, 56, 45, 58, 366, 311, 300, 307, 299, 241, 301, 48, 414, 49, 59, 572, 574, 54, 53, 52, 51, 47, 50, 55, 78, 61, 57, 46, 60, 40, 44, 251, 239, 238, 247, 248, 246, 362, 374, 404, 39, 43, 491, 315, 80, 229, 230, 240, 416, 11, 154, 382, 9, 7, 8, 507, 510, 508, 509, 232, 38, 42, 363, 375, 288, 67, 69, 70, 18, 71, 153, 365, 377, 236, 37, 41, 568, 222, 225, 358, 74, 75, 245, 378, 446, 274, 412, 413, 182, 558, 398, 23, 484, 430, 36, 34, 183, 184, 420, 203, 304, 305, 120, 123, 124, 122, 29, 381, 408, 187, 555, 221, 418, 419, 483, 163, 282, 213, 280, 211, 560, 593, 212, 286, 397, 271, 79, 165, 185, 186, 223, 81, 224, 287, 207, 83, 85, 205, 331, 82, 84, 86, 367, 443, 342, 341, 343, 178, 348, 171, 310, 391, 432, 169, 233, 264, 179, 407, 573, 242, 330, 26, 27, 261, 172, 173, 267, 357, 356, 384, 160, 435, 434, 438, 439, 436, 272, 234, 360, 586, 322, 569, 571, 324, 361, 559, 525, 582, 581, 583, 495, 497, 406, 269, 283, 284, 314, 318, 319, 317, 364, 376, 440, 441, 552, 553, 409, 410, 579, 577, 578, 31, 32, 33, 392, 394, 244, 279, 243, 278, 395, 285, 393, 181, 266, 417, 590, 175, 270, 580, 68, 72, 199, 19, 73, 104, 100, 98, 345, 99, 103, 380, 390, 101, 97, 113, 108, 111, 102, 105, 107, 106, 109, 139, 138, 140, 141, 22, 177, 253, 368, 298, 204, 206, 228, 323, 401, 500, 501, 201, 511, 486, 116, 338, 437, 200, 332, 320, 112, 344, 387, 353, 346, 333, 20, 174, 312, 313, 188, 504, 505, 273, 143, 142, 144, 10, 334, 442, 335, 337, 517, 516, 336, 355, 265, 250, 340, 339, 518, 433, 458, 450, 470, 473, 592, 595, 145, 479, 461, 453, 464, 448, 514, 460, 456, 400, 469, 477, 468, 542, 526, 528, 529, 536, 546, 537, 544, 545, 539, 540, 534, 535, 532, 533, 548, 565, 566, 538, 541, 547, 549, 550, 551, 543, 527, 530, 531, 567, 563, 564, 561, 562, 467, 475, 520, 466, 455, 454, 452, 465, 459, 471, 512, 513, 449, 463, 474, 478, 570, 447, 457, 476, 451, 462, 472, 162, 576, 167, 161, 148, 415, 276, 493, 494, 492, 496, 349, 170, 352, 226, 308, 350, 490, 498, 431, 281, 202, 30];
 
 // END GENERATED KIND ORDER
 
@@ -4435,11 +4501,12 @@ function pops1_mem(t: i32): boolean {
     || t == K_STR_LINES
     || t == K_OPT_MAKE || t == K_OPT_TAG || t == K_OPT_PAYLOAD
     || t == K_STRUCT_GET || t == K_STRUCT_SET_SHAPE || t == K_TUPLE_GET || t == K_VARIANT_IS || t == K_VARIANT_BELOW
+    || t == K_VARIANT_INDEX
     || t == K_DYN_BOX || t == K_MMIO_LOAD || t == K_PORT_IN || t == K_AREA_GET;
 }
 
 function pops1_io(t: i32): boolean {
-  return t == K_IF || t == K_BRIF || t == K_DROP || t == K_RETURN || worker_pops1(t)
+  return t == K_IF || t == K_BRIF || t == K_BR_TABLE || t == K_DROP || t == K_RETURN || worker_pops1(t)
     || t == K_RET_WORD
     || t == K_RING_NEW
     || t == K_PRINT_STR || t == K_EPRINT_STR || t == K_PUTCHAR || t == K_EXIT
@@ -4736,7 +4803,7 @@ pub function op_pushes(o: Op): i32 {
   if (t == K_BLOCK || t == K_LOOP || t == K_IF || t == K_ELSE || t == K_END) {
     return 0;
   }
-  if (t == K_BR || t == K_BRIF || t == K_RETURN) {
+  if (t == K_BR || t == K_BRIF || t == K_BR_TABLE || t == K_RETURN) {
     return 0;
   }
   return 1;
@@ -4749,7 +4816,7 @@ pub function is_const_kind(id: i32): boolean {
 }
 
 pub function is_terminator_kind(id: i32): boolean {
-  return id == K_RETURN || id == K_BR || id == K_EXIT;
+  return id == K_RETURN || id == K_BR || id == K_BR_TABLE || id == K_EXIT;
 }
 
 pub function is_foldable_binary_kind(id: i32): boolean {
@@ -4807,10 +4874,8 @@ function arm_escapes_scope(ops: Op[], lo: i32, hi: i32): boolean {
       if (d > 0) {
         d -= 1;
       }
-    } else if (t == k_br || t == k_brif) {
-      if (ops[i].i32_imm >= d) {
-        return true;
-      }
+    } else if (branch_reach(ops[i]) >= d) {
+      return true;
     }
   }
   return false;
@@ -5609,7 +5674,7 @@ pub function eliminate_dead_code(ops: Op[]): Op[] {
       depth += 1;
     } else if (t == k_end) {
       depth -= 1;
-    } else if (!dead && (t == k_return || t == k_br)) {
+    } else if (!dead && (t == k_return || t == k_br || t == K_BR_TABLE)) {
       dead = true;
       dead_depth = depth;
     }
@@ -6167,7 +6232,7 @@ function licm_header_end(ops: Op[], loop_idx: i32): i32 {
   let j = loop_idx + 1;
   while (j < ops.len()) {
     let t = ops[j].kind_tag;
-    if (t == k_return || t == k_br || t == k_exit || t == k_brif || t == k_if || t == k_else
+    if (t == k_return || t == k_br || t == k_exit || t == k_brif || t == K_BR_TABLE || t == k_if || t == k_else
       || t == k_loop || t == k_end) {
       return j;
     }
@@ -6352,6 +6417,12 @@ pub function const_propagate(ops: Op[]): Op[] {
       let tgt = depth - 1 - o.i32_imm;
       if (o.i32_imm >= 0 && tgt >= 0) {
         fr_br = fr_br.with(tgt, true);
+      }
+    } else if (kt == K_BR_TABLE) {
+      for d in table_depths(o) {
+        if (d >= 0 && depth - 1 - d >= 0) {
+          fr_br = fr_br.with(depth - 1 - d, true);
+        }
       }
     } else if (frame_box_base(o) >= 0) {
       let fb = frame_box_base(o);
@@ -6544,6 +6615,9 @@ function render_op_part_1(o: Op): string {
   if (o.kind_tag == K_BRIF) {
     return "brif " + util.i32_to_string(o.i32_imm);
   }
+  if (o.kind_tag == K_BR_TABLE) {
+    return "br_table " + o.str;
+  }
   if (o.kind_tag == K_LOAD) {
     return "load w" + util.i32_to_string(o.width);
   }
@@ -6617,6 +6691,9 @@ function render_op_part_3(o: Op): string {
   }
   if (o.kind_tag == K_VARIANT_BELOW) {
     return "variant_below " + o.str;
+  }
+  if (o.kind_tag == K_VARIANT_INDEX) {
+    return "variant_index " + o.str;
   }
   if (o.kind_tag == K_CONST_STRUCT) {
     let cfb = const_struct_fn_body(o.str);

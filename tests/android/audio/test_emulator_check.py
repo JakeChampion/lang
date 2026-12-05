@@ -2,6 +2,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 import re
 from pathlib import Path
 import subprocess
@@ -18,6 +19,21 @@ PATTERNS = ((audio.TIMESTAMP, 'timestamp'), (audio.MUSIC_TIMESTAMP, 'music times
             (audio.BUFFERED_TIMESTAMP, 'buffered timestamp'))
 
 
+class AdbOutput(unittest.TestCase):
+    def test_invalid_bytes_preserve_output_and_exit_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            executable = Path(tmp) / "adb"
+            executable.write_text("#!/bin/sh\nprintf 'first\\n\\377last\\n'\nprintf 'warn\\376' >&2\nexit \"$1\"\n")
+            executable.chmod(0o700)
+            with patch.dict(os.environ, {"PATH": tmp}):
+                self.assertEqual(audio.adb("0"), "first\n\ufffdlast\n")
+                with self.assertRaises(subprocess.CalledProcessError) as failed:
+                    audio.adb("7")
+                self.assertEqual(failed.exception.returncode, 7)
+                self.assertEqual(failed.exception.stdout, "first\n\ufffdlast\n")
+                self.assertEqual(failed.exception.stderr, "warn\ufffd")
+
+
 class RunIdentity(unittest.TestCase):
     def test_failed_property_replaces_previous_run_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -32,40 +48,66 @@ class RunIdentity(unittest.TestCase):
             ]:
                 with self.subTest(failure=type(failure).__name__):
                     report.write_text('{"abi":"stale","playback":"previous"}')
+                    previous = ["logcat.txt", "logcat-partial.txt", "device-before.json", "device-after.json"]
+                    for name in previous:
+                        (directory / name).write_text("previous run")
                     with patch.object(audio, "adb", side_effect=["new model\n", failure]) as adb:
                         with self.assertRaises(type(failure)):
                             audio.main(apk, directory)
                     self.assertEqual(adb.call_count, 2)
+                    for name in previous:
+                        self.assertFalse((directory / name).exists(), name)
                     self.assertEqual(json.loads(report.read_text()), {
                         "apk_sha256": hashlib.sha256(apk.read_bytes()).hexdigest(), "model": "new model",
                         "device_property_error": {"property": "ro.build.fingerprint", **detail},
                     })
 
-    def test_record_survives_failed_install(self):
-        props = {"ro.product.model": "Pixel", "ro.build.fingerprint": "vendor/build",
-                 "ro.build.version.release": "16", "ro.build.version.sdk": "36",
-                 "ro.product.cpu.abi": "arm64-v8a"}
-
-        def fake_adb(*args, **kwargs):
-            if args[:2] == ("shell", "getprop"):
-                return props[args[2]] + "\n"
-            self.assertEqual(args[0], "install")
-            raise RuntimeError("install failed")
-
-        with tempfile.TemporaryDirectory() as directory, patch.object(audio, "adb", fake_adb):
-            apk = Path(directory) / "audio.apk"
+    def test_setup_failure_identifies_command_and_preserves_device_identity(self):
+        props = ["Pixel", "vendor/build", "16", "36", "arm64-v8a"]
+        failures = [
+            ("install", subprocess.CalledProcessError(1, "adb", "Failure [INSTALL_FAILED]", "install refused"),
+             {"exit_code": 1, "stdout": "Failure [INSTALL_FAILED]", "stderr": "install refused"}),
+            ("grant", subprocess.TimeoutExpired("adb", 40, output=b"partial", stderr=b"late\xff"),
+             {"timeout_seconds": 40, "stdout": "partial", "stderr": "late\ufffd"}),
+            ("clear_logcat", FileNotFoundError("adb missing"), {"error": "adb missing"}),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            apk = directory / "audio.apk"
             apk.write_bytes(b"audio test apk")
-            out = Path(directory) / "report"
-            with self.assertRaisesRegex(RuntimeError, "install failed"):
-                audio.main(apk, out)
-            self.assertEqual(json.loads((out / "run.json").read_text()), {
-                "apk_sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
-                "model": "Pixel", "fingerprint": "vendor/build", "android_release": "16",
-                "sdk": "36", "abi": "arm64-v8a",
-            })
+            report = directory / "run.json"
+            for index, (stage, failure, details) in enumerate(failures):
+                with self.subTest(stage=stage), patch.object(audio, "adb", side_effect=props + [""] * index + [failure]) as adb:
+                    with self.assertRaises(type(failure)):
+                        audio.main(apk, directory)
+                    self.assertEqual(adb.call_count, len(props) + index + 1)
+                    self.assertEqual(json.loads(report.read_text()), {
+                        "apk_sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+                        "model": "Pixel", "fingerprint": "vendor/build", "android_release": "16",
+                        "sdk": "36", "abi": "arm64-v8a", "setup_error": {"stage": stage, **details},
+                    })
+            with patch.object(audio, "adb", return_value="ok"), patch.object(audio, "LINES", (re.compile("ok"),)):
+                audio.main(apk, directory)
+            self.assertNotIn("setup_error", json.loads(report.read_text()))
 
 
 class DeviceState(unittest.TestCase):
+    def test_failed_service_launch_preserves_peer_snapshot(self):
+        for failing in ("battery", "thermalservice"):
+            def interrupted(*args, timeout):
+                if args[-1] == failing:
+                    raise FileNotFoundError("adb unavailable")
+                return "available"
+
+            with self.subTest(service=failing), tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", interrupted):
+                audio.capture_device_state(Path(tmp), "before")
+                snapshot = json.loads((Path(tmp) / "device-before.json").read_text())
+                peer = "thermalservice" if failing == "battery" else "battery"
+                self.assertEqual(snapshot[peer]["stdout"], "available")
+                self.assertIsNone(snapshot[failing]["exit_code"])
+                self.assertEqual(snapshot[failing]["error"], "adb unavailable")
+                self.assertLessEqual(snapshot[failing]["host_start_ns"], snapshot[failing]["host_end_ns"])
+
     def test_timed_out_service_retains_partial_data_and_next_service(self):
         def fake_adb(*args, timeout):
             self.assertEqual(timeout, 10)
@@ -132,6 +174,94 @@ class DeviceState(unittest.TestCase):
 
 
 class PlaybackCleanup(unittest.TestCase):
+    def test_logcat_launch_error_preserves_last_log_and_retry_clears_error(self):
+        results = iter(["partial playback", OSError("could not launch adb"), "complete"])
+        calls = []
+
+        def interrupted(*args, **kwargs):
+            calls.append(args)
+            if args[:2] == ("logcat", "-d"):
+                value = next(results)
+                if isinstance(value, OSError):
+                    raise value
+                return value
+            return ""
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", interrupted), \
+                patch.object(audio, "LINES", (re.compile("complete"),)), patch.object(audio.time, "sleep"):
+            out = Path(tmp)
+            apk = out / "audio.apk"
+            apk.write_bytes(b"apk")
+            with self.assertRaisesRegex(OSError, "could not launch adb"):
+                audio.main(apk, out)
+            report = json.loads((out / "run.json").read_text())
+            self.assertEqual(report["logcat_error"], {"exit_code": None, "error": "could not launch adb"})
+            self.assertEqual((out / "logcat.txt").read_text(), "partial playback")
+            self.assertTrue((out / "device-after.json").exists())
+            self.assertEqual(calls[-1], ("shell", "am", "force-stop", audio.PACKAGE))
+            audio.main(apk, out)
+            self.assertNotIn("logcat_error", json.loads((out / "run.json").read_text()))
+
+    def test_force_stop_failure_preserves_playback_error_and_allows_retry(self):
+        poll_error = FileNotFoundError("adb logcat unavailable")
+        stop_error = subprocess.CalledProcessError(1, "adb", "", "stop failed")
+
+        def fake_adb(*args, **kwargs):
+            if args[:2] == ("logcat", "-d") and poll_error is not None:
+                raise poll_error
+            if args[:3] == ("shell", "am", "force-stop") and stop_error is not None:
+                raise stop_error
+            return "ok"
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", side_effect=fake_adb), \
+             patch.object(audio, "LINES", (re.compile("ok"),)):
+            directory = Path(tmp)
+            apk = directory / "audio.apk"
+            apk.write_bytes(b"audio")
+            report = directory / "run.json"
+            with self.assertRaises(FileNotFoundError) as failure:
+                audio.main(apk, directory)
+            self.assertIs(failure.exception, poll_error)
+            record = json.loads(report.read_text())
+            self.assertEqual(record["logcat_error"]["error"], str(poll_error))
+            self.assertEqual(record["cleanup_error"], {"stage": "force_stop", "exit_code": 1,
+                                                      "stdout": "", "stderr": "stop failed"})
+            poll_error = None
+            with self.assertRaises(subprocess.CalledProcessError) as failure:
+                audio.main(apk, directory)
+            self.assertIs(failure.exception, stop_error)
+            self.assertNotIn("logcat_error", json.loads(report.read_text()))
+            stop_error = None
+            audio.main(apk, directory)
+            self.assertNotIn("cleanup_error", json.loads(report.read_text()))
+
+    def test_activity_start_failure_is_recorded_before_cleanup_and_retry(self):
+        failure = subprocess.TimeoutExpired("adb", 40, output=b"Starting: Intent", stderr=b"late\xff")
+        commands = []
+
+        def fake_adb(*args, **kwargs):
+            commands.append(args)
+            if args[:3] == ("shell", "am", "start") and failure:
+                raise failure
+            return "complete"
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", fake_adb), \
+                patch.object(audio, "LINES", (re.compile("complete"),)):
+            directory = Path(tmp)
+            apk = directory / "audio.apk"
+            apk.write_bytes(b"apk")
+            with self.assertRaises(subprocess.TimeoutExpired):
+                audio.main(apk, directory)
+            report = json.loads((directory / "run.json").read_text())
+            self.assertEqual(report["setup_error"], {"stage": "start", "timeout_seconds": 40,
+                                                    "stdout": "Starting: Intent", "stderr": "late\ufffd"})
+            self.assertFalse(any(args[:2] == ("logcat", "-d") for args in commands))
+            self.assertTrue((directory / "device-after.json").is_file())
+            self.assertEqual(commands[-1], ("shell", "am", "force-stop", audio.PACKAGE))
+            failure = None
+            audio.main(apk, directory)
+            self.assertNotIn("setup_error", json.loads((directory / "run.json").read_text()))
+
     def test_crash_ends_polling_and_preserves_evidence(self):
         crash = "F/libc (123): Fatal signal 6"
         commands = []
@@ -212,6 +342,7 @@ class PlaybackCleanup(unittest.TestCase):
             report = json.loads((directory / "run.json").read_text())
             self.assertNotIn("logcat_error", report)
             self.assertNotIn("partial_logcat", report)
+            self.assertFalse((directory / "logcat-partial.txt").exists())
             self.assertEqual((directory / "logcat.txt").read_text(), "complete")
             self.assertEqual(lifecycle, ["start", "force-stop", "start", "force-stop"])
 

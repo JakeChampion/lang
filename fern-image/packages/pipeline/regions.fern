@@ -89,6 +89,11 @@ function copy_tile_row(tile: pixels.Image, y: i32, row: pixels.Image, region: Re
   return Ok(pixels.Image { layout: tile.layout, data: data });
 }
 
+// Both renderers receive their plan directly from region_plan, which checked layout.bytes.
+function allocate_tile(request: Plan): pixels.Image {
+  return pixels.Image { layout: request.layout, data: __alloc_u8(request.layout.bytes) };
+}
+
 pub function render_tile(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cancelled: () => boolean): Result[pixels.Image, pipeline.PipelineError] {
   if (cancelled()) {
     return Err(pipeline.Cancelled);
@@ -97,10 +102,7 @@ pub function render_tile(graph: pipeline.Graph, region: Region, limits: pipeline
   if (cancelled()) {
     return Err(pipeline.Cancelled);
   }
-  let tile = match (pixels.create(
-    request.layout.width, request.layout.height, request.layout.stride, request.layout.format,
-    pixels.Limits { max_pixels: limits.max_pixels, max_bytes: limits.max_scratch_bytes },
-  )) { Ok(v) => v, Err(e) => { return Err(pipeline.Pixel(e)); } };
+  let tile = allocate_tile(request);
   for y in 0..region.height {
     let row = pipeline.render_row(graph, region.y + y, limits, cancelled)?;
     tile = copy_tile_row(tile, y, row, region, cancelled)?;
@@ -124,10 +126,7 @@ function render_cached_tile_mode(graph: pipeline.Graph, region: Region, limits: 
   if (cancelled()) {
     return Err(pipeline.Cancelled);
   }
-  let tile = match (pixels.create(
-    request.layout.width, request.layout.height, request.layout.stride, request.layout.format,
-    pixels.Limits { max_pixels: limits.max_pixels, max_bytes: limits.max_scratch_bytes },
-  )) { Ok(v) => v, Err(e) => { return Err(pipeline.Pixel(e)); } };
+  let tile = allocate_tile(request);
   let consume = (state: TileState, row: pixels.Image): Result[TileState, pipeline.PipelineError] => {
     let tile = copy_tile_row(state.image, state.row, row, region, cancelled)?;
     return Ok(TileState { image: tile, row: state.row + 1 });

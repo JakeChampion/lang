@@ -53,6 +53,8 @@ struct App {
   ctx: usize,
   window: usize,
   sock: Option[Socket],
+  receive_buf: u8[],
+  sender_buf: u8[],
   node: node.Node,
   mic: audio.Stream,
   spk: audio.Stream,
@@ -166,18 +168,16 @@ function any_addr(port: i32): net.SocketAddr {
   return net.socket_addr(net.V4([0u8, 0u8, 0u8, 0u8]), port);
 }
 
-// A socket on the first free port of lan.PORT and lan.SECOND_PORT, and the
-// port. The socket is None when both ports are busy.
+// A nonblocking broadcast socket on the first usable LAN port.
 function open_socket(): (Option[Socket], i32) {
   for port in [lan.PORT, lan.SECOND_PORT] {
-    match (net.udp_socket(any_addr(port))) {
-      Ok(s) => {
-        let nb: Result[void, net.NetError] = net.set_nonblocking(s, true);
-        let bc: Result[void, net.NetError] = net.set_broadcast(s, true);
-        return (Some(s), port);
-      },
-      Err(_) => {}
+    let Ok(s) = net.udp_socket(any_addr(port)) else {
+      continue;
+    };
+    if (net.set_nonblocking(s, true).is_ok() && net.set_broadcast(s, true).is_ok()) {
+      return (Some(s), port);
     }
+    let closed = net.close(s);
   }
   return (None, lan.PORT);
 }
@@ -307,7 +307,7 @@ function app_main(ctx: usize): usize {
   if let Some(open) = sock {
     fd = open.fd;
   } else {
-    notice = "no network: ports " + lan.PORT.to_string() + " and " + lan.SECOND_PORT.to_string() + " are busy";
+    notice = "no network: cannot open UDP on port " + lan.PORT.to_string() + " or " + lan.SECOND_PORT.to_string();
   }
   android.keep_screen_on(ctx, true);
   let mode: modes.Mode = load_mode(dir);
@@ -315,7 +315,7 @@ function app_main(ctx: usize): usize {
   let n: node.Node = fresh_node(notice, id_seed, pins, lan.ROLE_ANY);
   log.warn("walkie: identity " + hex.encode(node.identity_key(n).take(4)) + ", " + pins.len().to_string() + " known phones");
   log.warn("walkie: node " + n.link.me.to_string() + ", port " + port.to_string() + ", socket " + fd.to_string() + ", speaker rate " + spk.rate.to_string() + ", mode " + modes.name(mode) + ", server " + server);
-  let first = App { ctx: ctx, window: 0 as usize, sock: sock, node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, discovery: ui.Searching, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false };
+  let first = App { ctx: ctx, window: 0 as usize, sock: sock, receive_buf: __alloc_u8(2048), sender_buf: __alloc_u8(net.SENDER_BYTES), node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, discovery: ui.Searching, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => 10);
   shut(last);
   return 0 as usize;
@@ -336,6 +336,9 @@ function shut(own s: App): void {
 }
 
 function step(own s: App, e: android.Event): App {
+  if let android.Destroy = e {
+    return destroyed(s);
+  }
   let t: App = event(s, e);
   return draw(pump(t, now_ms()));
 }
@@ -383,9 +386,6 @@ function lifecycle_event(own s: App, e: android.Event): App {
   match (e) {
     android.Resume => {
       return resumed(s);
-    },
-    android.Destroy => {
-      return destroyed(s);
     },
     _ => {
       return service_event(s, e);
@@ -1106,13 +1106,11 @@ function receive_all(own s: App, now: i64): App {
     return s;
   };
   let n: node.Node = s.node;
-  let buf: u8[] = [];
-  for k in 0..2048 {
-    buf = buf.append(0u8);
-  }
+  let buf = s.receive_buf;
   for k in 0..64 {
-    match (net.recv_from(sock, buf)) {
-      Ok((len, from)) => {
+    match (net.recv_into(sock, buf, s.sender_buf)) {
+      Ok(len) => {
+        let from = net.sender(s.sender_buf);
         if (!modes.accepts(s.mode, s.room, s.group_broadcast, from)) {
           continue;
         }
@@ -1324,10 +1322,13 @@ function searching_text(s: App): string {
 }
 
 function draw(s: App): App {
+  if (s.window == 0 as usize) {
+    return s;
+  }
   let n: node.Node = s.node;
   let label: string = talk_label(s, now_ms());
   let key: string = status_text(s) + "|" + n.notice + "|" + label + "|" + n.link.sas + "|" + peer_key(s) + "|" + room_key(s) + "|" + mode_label(s) + s.menu.to_string() + "|" + server_label(s) + "|" + s.host_edit.unwrap_or("^");
-  if (s.window == 0 as usize || key == s.drawn) {
+  if (key == s.drawn) {
     return s;
   }
   let w: android.Window = android.Window { ptr: s.window };

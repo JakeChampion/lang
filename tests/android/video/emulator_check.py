@@ -23,6 +23,11 @@ fixture = importlib.util.module_from_spec(fixture_spec)
 fixture_spec.loader.exec_module(fixture)
 
 
+def require(condition, detail):
+    if not condition:
+        raise AssertionError(detail)
+
+
 def adb(*args, binary=False):
     return subprocess.run(
         ["adb", *args], check=True, capture_output=True, text=not binary, timeout=45
@@ -37,18 +42,19 @@ def verify_clip(path):
         check=True, capture_output=True, text=True, timeout=30,
     )
     streams = json.loads(result.stdout)["streams"]
-    assert len(streams) == 1, streams
+    require(len(streams) == 1, streams)
     stream = streams[0]
-    assert stream == {
+    require(stream == {
         "codec_name": "h264", "width": 128, "height": 128, "nb_read_frames": "12"
-    }, stream
+    }, stream)
     decoded = subprocess.run(
         ["ffmpeg", "-v", "error", "-i", str(path), "-f", "rawvideo", "-pix_fmt",
          "rgb24", "-"], check=True, capture_output=True, timeout=30,
     ).stdout
-    assert len(decoded) == 12 * 128 * 128 * 3, len(decoded)
+    require(len(decoded) == 12 * 128 * 128 * 3, len(decoded))
     # Both producers generate neutral 50-percent gray. Check every decoded sample.
-    assert min(decoded) >= 110 and max(decoded) <= 145, (min(decoded), max(decoded))
+    bounds = min(decoded), max(decoded)
+    require(bounds[0] >= 110 and bounds[1] <= 145, bounds)
     return stream
 
 
@@ -59,27 +65,28 @@ def verify_screen(data):
          "crop=32:32:iw/2-16:ih/2-16", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
         input=data, check=True, capture_output=True, timeout=30,
     ).stdout
-    assert len(pixels) == 32 * 32 * 3, len(pixels)
-    assert min(pixels) >= 105 and max(pixels) <= 150, (min(pixels), max(pixels))
+    require(len(pixels) == 32 * 32 * 3, len(pixels))
+    bounds = min(pixels), max(pixels)
+    require(bounds[0] >= 105 and bounds[1] <= 150, bounds)
 
 
 def native_cursor_metrics(log):
     lines = [line for line in log.splitlines() if 'videotest: native AV cursor' in line]
-    assert len(lines) == 2, lines
+    require(len(lines) == 2, lines)
     peaks = []
     for line in lines:
         match = re.search(r'videotest: native AV cursor peak_samples=([0-9]+)$', line)
-        assert match is not None, line
+        require(match is not None, line)
         peak = int(match.group(1))
-        assert 0 < peak <= 2048, peak
+        require(0 < peak <= 2048, peak)
         peaks.append(peak)
     return peaks
 
 
 def native_av_metrics(log):
-    assert "videotest: native AAC frames=19200 rate=48000 channels=2" in log
+    require("videotest: native AAC frames=19200 rate=48000 channels=2" in log, "missing native AAC format")
     submissions = re.findall(r"videotest: native AV submitted_frames=(\d+) origin_us=(\d+)", log)
-    assert submissions == [('19200', '0'), ('14400', '100000')], submissions
+    require(submissions == [('19200', '0'), ('14400', '100000')], submissions)
     timestamps = []
     for line in log.splitlines():
         if "videotest: native AV timestamp" not in line:
@@ -88,57 +95,57 @@ def native_av_metrics(log):
             timestamps.append(None)
             continue
         value = re.search(r"videotest: native AV timestamp frames=(\d+) monotonic_ns=(\d+)$", line)
-        assert value is not None, line
+        require(value is not None, line)
         position, time_ns = map(int, value.groups())
-        assert max(position, time_ns) <= (1 << 63) - 1
+        require(max(position, time_ns) <= (1 << 63) - 1, "native timestamp exceeds int64")
         timestamps.append({'frame_position': position, 'monotonic_ns': time_ns})
-    assert len(timestamps) == 2, timestamps
+    require(len(timestamps) == 2, timestamps)
     return {'rate': 48000, 'channels': 2, 'frames': 19200, 'timestamps': timestamps,
             'cursor_peak_samples': native_cursor_metrics(log),
             'submissions': [{'frames': int(n), 'origin_us': int(at)} for n, at in submissions]}
 
 
 def native_content_metrics(log, expected):
-    assert 0 < len(expected) <= 2097152, len(expected)
+    require(0 < len(expected) <= 2097152, len(expected))
     values = re.findall(r"videotest: native content bytes=([0-9]+) sha256=([0-9a-f]{64})$", log, re.MULTILINE)
-    assert len(values) == 1, values
+    require(len(values) == 1, values)
     count, digest = values[0]
-    assert int(count) == len(expected), values
-    assert digest == hashlib.sha256(expected).hexdigest(), values
+    require(int(count) == len(expected), values)
+    require(digest == hashlib.sha256(expected).hexdigest(), values)
     return {'bytes': int(count), 'sha256': digest}
 
 
 def native_content_av_metrics(log, expected):
     lines = [line for line in log.splitlines() if 'videotest: native AV source=' in line]
-    assert len(lines) == 1 and lines[0].endswith('videotest: native AV source=content'), lines
+    require(len(lines) == 1 and lines[0].endswith('videotest: native AV source=content'), lines)
     return {'audio': native_av_metrics(log), 'content': native_content_metrics(log, expected)}
 
 
 def main(apk, out_dir, content_uri=None, av_path=None, av_uri=None):
-    assert sum(value is not None for value in (content_uri, av_path, av_uri)) <= 1
+    require(sum(value is not None for value in (content_uri, av_path, av_uri)) <= 1, "select only one fixture source")
     native_content = av_uri is not None
     if native_content:
         content_uri = av_uri
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     sdk = int(adb("shell", "getprop", "ro.build.version.sdk").strip())
-    assert sdk >= 29
+    require(sdk >= 29, f"Android API 29 required, got {sdk}")
     adb("install", "-r", apk)
     adb("shell", "am", "force-stop", PACKAGE)
     adb("logcat", "-c")
     command = ["shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity"]
     if av_path is not None:
-        assert content_uri is None
         command += ['--es', 'av_path', av_path]
     if content_uri is not None:
-        assert content_uri.startswith("content://"), content_uri
+        require(content_uri.startswith("content://"), content_uri)
         # The shell owns the MediaStore fixture and cannot grant its URI.
         permission = "READ_MEDIA_VIDEO" if sdk >= 33 else "READ_EXTERNAL_STORAGE"
         adb("shell", "pm", "grant", PACKAGE, "android.permission." + permission)
         command += ["--es", "av_uri" if native_content else "uri", content_uri, "-d", content_uri]
-    adb(*command)
     log = ""
+    playback_failed = True
     try:
+        adb(*command)
         deadline = time.monotonic() + 75
         while time.monotonic() < deadline:
             log = adb("logcat", "-d", "-v", "brief", "fern:I", "AndroidRuntime:E", "*:F")
@@ -147,16 +154,16 @@ def main(apk, out_dir, content_uri=None, av_path=None, av_uri=None):
             time.sleep(0.25)
         (out / "logcat.txt").write_text(log)
         print("\n".join(line for line in log.splitlines() if "videotest:" in line), flush=True)
-        assert "videotest: FAIL" not in log, log
-        assert not re.search(r"Fatal signal|UnsatisfiedLinkError|FATAL EXCEPTION|fern: ", log), log
-        assert "videotest: roundtrip complete" in log, "codec test timeout"
+        require("videotest: FAIL" not in log, log)
+        require(not re.search(r"Fatal signal|UnsatisfiedLinkError|FATAL EXCEPTION|fern: ", log), log)
+        require("videotest: roundtrip complete" in log, "codec test timeout")
         if content_uri is None and av_path is None:
-            assert "export surface=false frames=12" in log, log
-            assert "export surface=true frames=12" in log, log
+            require("export surface=false frames=12" in log, log)
+            require("export surface=true frames=12" in log, log)
         elif content_uri is not None:
-            assert "videotest: source=content offset=" in log, log
-        assert "decoder name=" in log, log
-        assert "videotest: same surface accepted while paused" in log, log
+            require("videotest: source=content offset=" in log, log)
+        require("decoder name=" in log, log)
+        require("videotest: same surface accepted while paused" in log, log)
         directory = re.search(r"videotest: sdk=\d+ directory=(\S+)", log).group(1)
         metrics = {"build": adb("shell", "getprop", "ro.build.fingerprint").strip(),
                    "abi": adb("shell", "getprop", "ro.product.cpu.abi").strip(),
@@ -179,10 +186,21 @@ def main(apk, out_dir, content_uri=None, av_path=None, av_uri=None):
         verify_screen(screen)
         (out / "meminfo.txt").write_text(adb("shell", "dumpsys", "meminfo", PACKAGE))
         (out / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
-    finally:
+        playback_failed = False
+    except BaseException:
         if log:
-            (out / "logcat.txt").write_text(log)
-        adb("shell", "am", "force-stop", PACKAGE)
+            try:
+                (out / "logcat.txt").write_text(log)
+            except OSError as error:
+                print(f"Could not save playback log: {error}", file=sys.stderr)
+        raise
+    finally:
+        try:
+            adb("shell", "am", "force-stop", PACKAGE)
+        except (OSError, subprocess.SubprocessError) as error:
+            if not playback_failed:
+                raise
+            print(f"Could not stop video activity: {error}", file=sys.stderr)
     print("Android video export, pixels, surface playback, pause, and seek passed", flush=True)
     return directory
 
@@ -192,12 +210,12 @@ def native_av(apk, directory, private_directory):
     path = out / 'native-av.mp4'
     metadata = fixture.create(out / 'byte.mp4', path)
     (out / 'native-av-fixture.json').write_text(json.dumps(metadata, indent=2) + '\n')
-    assert re.fullmatch(r'/data/(?:user/\d+|data)/dev\.fern\.videotest/files', private_directory), private_directory
+    require(re.fullmatch(r'/data/(?:user/\d+|data)/dev\.fern\.videotest/files', private_directory), private_directory)
     destination = private_directory + '/native-av.mp4'
     data = path.read_bytes()
     subprocess.run(['adb', 'shell', '-T', 'run-as', PACKAGE, 'tee', destination], input=data,
                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True, timeout=45)
-    assert adb('exec-out', 'run-as', PACKAGE, 'cat', destination, binary=True) == data
+    require(adb('exec-out', 'run-as', PACKAGE, 'cat', destination, binary=True) == data, "private fixture readback differs")
     main(apk, out / 'native-av', av_path=destination)
 
 

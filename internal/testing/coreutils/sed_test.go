@@ -617,6 +617,38 @@ func sedUTF8Cases() []invocation {
 			}
 		},
 	})
+	for _, group := range []struct {
+		locale   string
+		codesets []string
+	}{
+		{"de_DE", []string{"lAtIn1", "L1", "ISO_8859-1:1987", "L!1", "latin-1", "ISO.8859.1", "88591"}},
+		{"be_BY", []string{"Windows-1251", "MS-CYRL", "CP-1251"}},
+		{"ru_UA", []string{"KOI8U", "K.O.I.8.U"}},
+		{"th_TH", []string{"ISO-IR-166", "TIS620.2533-0"}},
+		{"zh_CN", []string{"CN-GB", "csGB2312"}},
+		{"zh_HK", []string{"Big5HKSCS", "BIG5_HKSCS"}},
+		{"zh_TW", []string{"CP950", "BIG-FIVE"}},
+		{"ka_GE", []string{"GEORGIAN_PS"}},
+		{"kk_KZ", []string{"PT-154"}},
+		{"bs_BA", []string{"latin2", "CP912", "latin-2"}},
+		{"mk_MK", []string{"Cyrillic", "IBM915"}},
+		{"ar_AE", []string{"Arabic", "ASMO-708"}},
+		{"el_CY", []string{"Greek8", "ELOT_928"}},
+		{"ku_TR", []string{"L5", "ECMA-128"}},
+		{"lt_LT", []string{"Baltic", "latin7", "ISO.8859.13"}},
+	} {
+		for _, codeset := range group.codesets {
+			cases = append(cases, invocation{
+				name: group.locale + " numeric category " + codeset, args: []string{"s/./X/g"}, stdin: "é中\n",
+				env: []string{"LC_ALL=", "LANG=C.UTF-8", "LC_NUMERIC=fern." + codeset, "LOCPATH=."},
+				seedTree: func(t *testing.T, dir string) {
+					if err := os.Symlink(filepath.Join("/usr/lib/locale", group.locale), filepath.Join(dir, "fern")); err != nil {
+						t.Fatal(err)
+					}
+				},
+			})
+		}
+	}
 	for _, tc := range []struct{ locale, name, data string }{
 		{"fern.UTF-8", "fern", "C.utf8"},
 		{"fern_XX.utf8@euro", "fern", "C.utf8"},

@@ -13,7 +13,7 @@ import "std/string";
 // each other instruction.
 pub struct SInst { kind_tag: i32, result: i32, args: i32[], imm: i32, str: string, ir_kind: i32, counted: boolean, op: i32 }
 
-pub struct STerm { kind_tag: i32, cond: i32, target: i32, t: i32, f: i32, value: i32 }
+pub struct STerm { kind_tag: i32, cond: i32, target: i32, t: i32, f: i32, value: i32, targets: i32[] }
 
 pub struct SBlock { id: i32, insts: SInst[], term: STerm, preds: i32[] }
 
@@ -177,16 +177,29 @@ pub const TERM_BRIF: i32 = 3;
 
 pub const TERM_UNREACHABLE: i32 = 4;
 
+// A jump through a table: edge k reaches targets[k] when cond is k, and the
+// last edge reaches f for each other value of cond.
+pub const TERM_SWITCH: i32 = 5;
+
 pub function t_ret(value: i32): STerm {
-  return STerm { kind_tag: TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: value };
+  return STerm { kind_tag: TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: value, targets: [] };
 }
 
 pub function t_br(target: i32): STerm {
-  return STerm { kind_tag: TERM_BR, cond: 0, target: target, t: 0, f: 0, value: 0 };
+  return STerm { kind_tag: TERM_BR, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] };
 }
 
 pub function t_brif(cond: i32, t: i32, f: i32): STerm {
-  return STerm { kind_tag: TERM_BRIF, cond: cond, target: 0, t: t, f: f, value: 0 };
+  return STerm { kind_tag: TERM_BRIF, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
+}
+
+pub function t_switch(cond: i32, targets: i32[], other: i32): STerm {
+  return STerm { kind_tag: TERM_SWITCH, cond: cond, target: 0, t: 0, f: other, value: 0, targets: targets };
+}
+
+// The terminator reads cond: a two-way branch or a jump through a table.
+pub function tests(t: STerm): boolean {
+  return t.kind_tag == TERM_BRIF || t.kind_tag == TERM_SWITCH;
 }
 
 // Semantic instruction kinds. Negative IDs index SEMANTIC_KIND_NAMES.
@@ -380,6 +393,12 @@ pub function print_func(f: SFunc): string {
       out = out + "    br b" + util.i32_to_string(blk.term.target) + "\n";
     } else if (blk.term.kind_tag == TERM_BRIF) {
       out = out + "    brif v" + util.i32_to_string(blk.term.cond) + " b" + util.i32_to_string(blk.term.t) + " b" + util.i32_to_string(blk.term.f) + "\n";
+    } else if (blk.term.kind_tag == TERM_SWITCH) {
+      out = out + "    switch v" + util.i32_to_string(blk.term.cond);
+      for id in blk.term.targets {
+        out = out + " b" + util.i32_to_string(id);
+      }
+      out = out + " else b" + util.i32_to_string(blk.term.f) + "\n";
     }
   }
   return out + "}\n";
@@ -601,7 +620,7 @@ pub function semantic_kind_count(): i32 {
   return SEMANTIC_KIND_NAMES.len();
 }
 
-const TERM_NAMES: string[] = ["", "ret", "br", "brif", "unreachable"];
+const TERM_NAMES: string[] = ["", "ret", "br", "brif", "unreachable", "switch"];
 
 pub function term_count(): i32 {
   return TERM_NAMES.len() - 1;
@@ -646,8 +665,8 @@ function rewrite_term(t: STerm, resolved: i32[]): STerm {
   if (t.kind_tag == TERM_RET) {
     return t_ret(resolved[t.value]);
   }
-  if (t.kind_tag == TERM_BRIF) {
-    return t_brif(resolved[t.cond], t.t, t.f);
+  if (tests(t)) {
+    return STerm { ...t, cond: resolved[t.cond] };
   }
   return t;
 }
@@ -1779,7 +1798,7 @@ pub function float_values(f: SFunc, fcalls: boolean[], tolerant: boolean): boole
         }
       }
       let t = blk.term;
-      if (t.kind_tag == TERM_BRIF && t.cond >= 0 && t.cond < f.nvals && fl[t.cond]) {
+      if (tests(t) && t.cond >= 0 && t.cond < f.nvals && fl[t.cond]) {
         fl = fl.with(t.cond, false);
         changed = true;
       }
@@ -2116,7 +2135,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
       if (blk.term.value >= 0 && blk.term.value < hi.len() && pos > hi[blk.term.value]) {
         hi = hi.with(blk.term.value, pos);
       }
-    } else if (blk.term.kind_tag == TERM_BRIF) {
+    } else if (tests(blk.term)) {
       if (blk.term.cond >= 0 && blk.term.cond < lo.len() && pos < lo[blk.term.cond]) {
         lo = lo.with(blk.term.cond, pos);
       }
@@ -2723,7 +2742,7 @@ function sole_readers(f: SFunc): i32[] {
     if (blk.term.kind_tag == TERM_RET) {
       tv = blk.term.value;
     }
-    if (blk.term.kind_tag == TERM_BRIF) {
+    if (tests(blk.term)) {
       tv = blk.term.cond;
     }
     if (tv >= 0 && tv < f.nvals) {
@@ -2782,7 +2801,7 @@ function spill_weights(f: SFunc, at: i32[], costs: SpillCosts, bw: i32[], uses: 
     if (blk.term.kind_tag == TERM_RET) {
       tv = blk.term.value;
     }
-    if (blk.term.kind_tag == TERM_BRIF) {
+    if (tests(blk.term)) {
       tv = blk.term.cond;
     }
     if (tv >= 0 && tv < f.nvals) {
@@ -3530,7 +3549,7 @@ function renamed_in(b: SBlock, from: i32, to: i32, keep: i32): SBlock {
     }
   }
   let t = b.term;
-  if (t.kind_tag == TERM_BRIF && t.cond == from) {
+  if (tests(t) && t.cond == from) {
     t = STerm { ...t, cond: to };
   }
   if (t.kind_tag == TERM_RET && t.value == from) {
@@ -3985,6 +4004,9 @@ pub function edge_count(t: STerm): i32 {
   if (t.kind_tag == TERM_BRIF) {
     return 2;
   }
+  if (t.kind_tag == TERM_SWITCH) {
+    return t.targets.len() + 1;
+  }
   return 0;
 }
 
@@ -4000,6 +4022,9 @@ pub function successor_id(t: STerm, which: i32): i32 {
     if (which == 1) {
       return t.f;
     }
+  }
+  if (t.kind_tag == TERM_SWITCH && which >= 0 && which <= t.targets.len()) {
+    return if (which < t.targets.len()) { t.targets[which] } else { t.f };
   }
   return -1;
 }
@@ -4085,7 +4110,7 @@ pub function term_reads_value(t: STerm, v: i32): boolean {
   if (t.kind_tag == TERM_RET) {
     return t.value == v;
   }
-  if (t.kind_tag == TERM_BRIF) {
+  if (tests(t)) {
     return t.cond == v;
   }
   return false;
@@ -4362,7 +4387,7 @@ function read_sites(f: SFunc, at: i32[], blk_start: i32[]): ReadSites {
       if (b.term.kind_tag == TERM_RET) {
         tv = b.term.value;
       }
-      if (b.term.kind_tag == TERM_BRIF) {
+      if (tests(b.term)) {
         tv = b.term.cond;
       }
       if (tv >= 0 && tv < f.nvals) {
@@ -4867,7 +4892,7 @@ pub function imm_operands(f: SFunc, lo: i64, hi: i64, right: i32[], left: i32[],
       }
     }
     let t = blk.term;
-    if (t.kind_tag == TERM_BRIF && t.cond >= 0 && t.cond < is_imm.len()) {
+    if (tests(t) && t.cond >= 0 && t.cond < is_imm.len()) {
       is_imm = is_imm.with(t.cond, false);
     }
   }
@@ -5015,7 +5040,7 @@ pub function use_counts(f: SFunc): i32[] {
     if (t.kind_tag == TERM_RET && t.value >= 0 && t.value < uses.len()) {
       uses = uses.with(t.value, uses[t.value] + 1);
     }
-    if (t.kind_tag == TERM_BRIF && t.cond >= 0 && t.cond < uses.len()) {
+    if (tests(t) && t.cond >= 0 && t.cond < uses.len()) {
       uses = uses.with(t.cond, uses[t.cond] + 1);
     }
   }
@@ -5974,7 +5999,7 @@ function term_moves(t: STerm, resolved: i32[]): boolean {
   if (t.kind_tag == TERM_RET) {
     return t.value >= 0 && resolved[t.value] != t.value;
   }
-  if (t.kind_tag == TERM_BRIF) {
+  if (tests(t)) {
     return resolved[t.cond] != t.cond;
   }
   return false;
@@ -7004,7 +7029,7 @@ function token_renamed(b: SBlock, map: i32[], no_phis: boolean): SBlock {
     insts = insts.append(SInst { ...ins, args: nargs });
   }
   let term = b.term;
-  if (term.kind_tag == TERM_BRIF) {
+  if (tests(term)) {
     term = STerm { ...term, cond: token_mapped(map, term.cond) };
   }
   if (term.kind_tag == TERM_RET && term.value >= 0) {
@@ -7038,7 +7063,7 @@ function token_read_outside(f: SFunc, region: boolean[], e: i32): boolean[] {
         read = marked_all(read, ins.args);
       }
     }
-    if (b.term.kind_tag == TERM_BRIF) {
+    if (tests(b.term)) {
       read = with_mark(read, b.term.cond);
     }
     if (b.term.kind_tag == TERM_RET) {
@@ -9411,7 +9436,7 @@ function used_values(f: SFunc): boolean[] {
 
 // The value that a terminator reads, or -1.
 function term_use(t: STerm): i32 {
-  if (t.kind_tag == TERM_BRIF) {
+  if (tests(t)) {
     return t.cond;
   }
   if (t.kind_tag == TERM_RET) {
@@ -10227,7 +10252,7 @@ pub function drop_low_wraps(f: SFunc): Formed {
     let t = blk.term;
     if (t.kind_tag == TERM_RET) {
       t = STerm { ...t, value: resolve_repl(repl, t.value) };
-    } else if (t.kind_tag == TERM_BRIF) {
+    } else if (tests(t)) {
       t = STerm { ...t, cond: resolve_repl(repl, t.cond) };
     }
     nblocks = nblocks.append(SBlock { ...blk, insts: ninsts, term: t });
@@ -10563,7 +10588,7 @@ pub function term_operand(t: STerm): i32 {
   if (t.kind_tag == TERM_RET) {
     return t.value;
   }
-  if (t.kind_tag == TERM_BRIF) {
+  if (tests(t)) {
     return t.cond;
   }
   return -1;
@@ -10590,7 +10615,7 @@ pub function next_block_id(g: SFunc): i32 {
 }
 
 pub function t_unreachable(): STerm {
-  return STerm { kind_tag: TERM_UNREACHABLE, cond: 0, target: 0, t: 0, f: 0, value: 0 };
+  return STerm { kind_tag: TERM_UNREACHABLE, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
 }
 
 // branches_to is true when t can branch to block id.
@@ -12068,7 +12093,7 @@ function prune_roots(f: SFunc): i32[] {
     if (blk.term.kind_tag == TERM_RET) {
       work = work.append(blk.term.value);
     }
-    if (blk.term.kind_tag == TERM_BRIF) {
+    if (tests(blk.term)) {
       work = work.append(blk.term.cond);
     }
   }
@@ -12269,7 +12294,7 @@ function area_kept(f: SFunc, index: i32[], words: i32): i64[] {
     if (blk.term.kind_tag == TERM_RET) {
       v = blk.term.value;
     }
-    if (blk.term.kind_tag == TERM_BRIF) {
+    if (tests(blk.term)) {
       v = blk.term.cond;
     }
     if (v >= 0 && v < f.nvals && index[v] >= 0) {
@@ -12447,6 +12472,7 @@ pub function runtime_helper_name(op: string): string {
     "read_chunk" => "reader_read_chunk",
     "write_bytes" => "writer_write_bytes",
     "write_bytes_u8" => "writer_write_bytes_u8",
+    "write_some" => "writer_write_some",
     "write_some_bytes" => "writer_write_some_bytes",
     "write_some_bytes_u8" => "writer_write_some_bytes_u8",
     "read_chunk_bytes" => "reader_read_chunk_bytes",

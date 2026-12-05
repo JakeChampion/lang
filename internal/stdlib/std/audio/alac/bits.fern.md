@@ -29,8 +29,8 @@ pub function window(input: [u8], at: i64): u64 {
   if (at < 0i64 || at >= input.len() as i64 * 8i64) {
     return 0u64;
   }
-  let index = (at / 8i64) as i32;
-  let bit = (at % 8i64) as u64;
+  let index = (at as u64 >> 3u64) as i32;
+  let bit = at as u64 & 7u64;
   let prefix = window_prefix(input, at);
   if (bit != 0u64 && index < input.len() - 8) {
     return prefix | input[index + 8] as u64 >> 8u64 - bit;
@@ -42,8 +42,8 @@ pub function window(input: [u8], at: i64): u64 {
 // at most 52 bits, so they can skip the ninth byte. The caller checks at.
 @inline
 pub(package) function window_prefix(input: [u8], at: i64): u64 {
-  let index = (at / 8i64) as i32;
-  let bit = (at % 8i64) as u64;
+  let index = (at as u64 >> 3u64) as i32;
+  let bit = at as u64 & 7u64;
   if (index <= input.len() - 8) {
     return (input[index] as u64 << 56 | input[index + 1] as u64 << 48 | input[index + 2] as u64 << 40 | input[index + 3] as u64 << 32
       | input[index + 4] as u64 << 24 | input[index + 5] as u64 << 16 | input[index + 6] as u64 << 8 | input[index + 7] as u64) << bit;

@@ -119,6 +119,18 @@ Both compilers passed the bootstrap smoke tests. The 41 native parser tests
 passed with byte-identical test binaries. All 15 literal-width comparisons
 across x86-64 Linux, ARM64 Linux and WASI matched their expected outcomes.
 
+## Integration on `980ce88227a9`
+
+Main refuted 5,249 mutants and the candidate refuted 5,252. The candidate
+matched all 2,388 existing mutation records. The additional record for
+`checker__lit_settled` accounted for the three extra refutations. Both builds
+weakened 200 mutants, missed 301, and left 117 WASI values unproved.
+
+Four of the five strict checks passed on each build. Both measured 797 native
+unproved values against the zero-tolerance pin of 798. The feature branch
+updates only the refuted count. All 30 literal-width and associated-call
+comparisons passed across x86-64 Linux, ARM64 Linux and WASI.
+
 ## Earlier fixed input
 
 The original table at `62ab8726aa33` preceded the type enum. Both compilers built the base source at `d296b9d07932`.

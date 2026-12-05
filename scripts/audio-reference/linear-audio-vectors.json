@@ -290,6 +290,30 @@
       "float64_sha256": "d87a50cf878bd2000f0f540b343eb1dad391ad3aaa57f0a5278a78ee640350b4"
     },
     {
+      "name": "aiff-pcm_u8-1ch",
+      "container": "AIFF/AIFC",
+      "channels": 1,
+      "bits": 8,
+      "rate": 192000,
+      "frames": 33,
+      "floating": false,
+      "encoded_sha256": "4d055d05bbc86ad1d930b4afeaf7c49402e7a4050a23787cad5830585a99c126",
+      "integer_sha256": "7e9f92d5ddbefe67fb2209ce51080d86cc4135fc8154a8a4e677b8953fc1d551",
+      "float64_sha256": "e9122c0ca543b56d53ba56c20047d1c0d3922dcab4c69107c8064bd94dcc0398"
+    },
+    {
+      "name": "aiff-pcm_u8-2ch",
+      "container": "AIFF/AIFC",
+      "channels": 2,
+      "bits": 8,
+      "rate": 8000,
+      "frames": 33,
+      "floating": false,
+      "encoded_sha256": "85811284e2fbd85064e03d4aadc6a35b06f29f4292c61aa2267463828bf88142",
+      "integer_sha256": "9d2a211265fd93707eb370446a961360cff1f26405117f67eb3ce5df72833989",
+      "float64_sha256": "0ab1ed3de49bf79aa64c57f19ddbec57e45e978c9c92c99e5f5eab591325eea2"
+    },
+    {
       "name": "au-pcm_s8-1ch",
       "container": "AU",
       "channels": 1,
@@ -1368,6 +1392,30 @@
       "encoded_sha256": "97249cf384567aaff4c19c909429abe76065bc5e18cc1bb7f5f068455a2f73d4",
       "integer_sha256": "095a5433e5f88586ce9d3ad9e9e2b61734c24ad2094a5a75c9be8b825ee82442",
       "float64_sha256": "331eacc5a47021f9d9b695824a3c5301c0d9db7ac39c681282959e2da0fc19f8"
+    },
+    {
+      "name": "aifc-in24",
+      "container": "AIFF/AIFC",
+      "channels": 2,
+      "bits": 24,
+      "rate": 44100,
+      "frames": 3,
+      "floating": false,
+      "encoded_sha256": "8b28ff1c5fabd04f9a6dfa8594f8ea2eef020e18fd9a7ad8ee321e81b9108a05",
+      "integer_sha256": "49442d32448a0afdcc7ca3fbe95ed6ab60c187301b6c09bd1df48969b74fb599",
+      "float64_sha256": "82225858bedb9e44e26ff7509ff88aa7a24be872c8af4419fc0bca8f5f8bde8c"
+    },
+    {
+      "name": "aifc-in32",
+      "container": "AIFF/AIFC",
+      "channels": 2,
+      "bits": 32,
+      "rate": 44100,
+      "frames": 3,
+      "floating": false,
+      "encoded_sha256": "cf015703322dc5c28d7cf0644782cda454420d8b80a765c3618d024b7d56332d",
+      "integer_sha256": "2a333c4479096d243ac526ce4df002c2d71d99c6196301be2a06338be8e5e023",
+      "float64_sha256": "8e3e783cc30f654369dd30c20bb962333c075ad4f321d90e0c6012aa5d5586b4"
     },
     {
       "name": "aiff-1bit",

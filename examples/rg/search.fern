@@ -118,7 +118,7 @@ pub struct Stats { with_match: boolean, matches: i32, lines: i32, printed: i64, 
 // the line buffer after the search.
 // `binary_at` is the offset of the NUL byte that stopped the search of a
 // binary file, or -1.
-pub struct Outcome { matched: boolean, written: boolean, upto: i32, cap: i32, stats: Stats, binary_at: i32 }
+pub struct Outcome { matched: boolean, written: boolean, upto: i32, cap: i32, stats: Stats, binary_at: i32, json_nanos: i64 }
 
 // How ripgrep reads one file and looks for binary data in it. It maps the
 // file into memory, or it reads the file through its line buffer. The next
@@ -2111,7 +2111,7 @@ function finish_lines(p: Printer, h: usize, name: string, s: Scan, g: Group, upt
 }
 
 function outcome(matched: boolean, written: boolean, upto: i32): Outcome {
-  return Outcome { matched: matched, written: written, upto: upto, cap: 0, stats: Stats { with_match: false, matches: 0, lines: 0, printed: 0i64, searched: 0i64 }, binary_at: -1 };
+  return Outcome { matched: matched, written: written, upto: upto, cap: 0, stats: Stats { with_match: false, matches: 0, lines: 0, printed: 0i64, searched: 0i64 }, binary_at: -1, json_nanos: 0i64 };
 }
 
 // The output of a summary mode: -c, --count-matches, -l and
@@ -2194,13 +2194,13 @@ function inverted_stop(p: Printer, re: matcher.Matcher, s: Scan, upto: i32): i32
 }
 
 // The message of --json that ends the output of a file.
-function push_json_end(h: usize, name: string, binary_offset: i32, out: Outcome, nanos: i64): void {
+function push_json_end(h: usize, name: string, binary_offset: i32, out: Outcome): void {
   let st = out.stats;
   let c = jsonl.Counts {
     matches: st.matches, lines: st.lines, printed: st.printed, searched: st.searched, searches: 1,
     with_match: if (out.matched) { 1 } else { 0 },
   };
-  jsonl.end(h, name, binary_offset, c, nanos);
+  jsonl.end(h, name, binary_offset, c, out.json_nanos);
 }
 
 // Searches the text of one file and writes its output to `h`. `src` says
@@ -2260,7 +2260,8 @@ pub function search_with_blocks(p0: Printer, re: matcher.Matcher, text: string, 
   }
   let done = Outcome { ...out, cap: cap, binary_at: if (s.quit) { binary_offset } else { -1 }, stats: Stats { ...out.stats, printed: printed, searched: searched as i64 } };
   if (p.json && printed > 0i64) {
-    push_json_end(h, path, binary_offset, done, clock.monotonic_nanos() - t0);
+    done = Outcome { ...done, json_nanos: clock.monotonic_nanos() - t0 };
+    push_json_end(h, path, binary_offset, done);
   }
   if (buffered_stop) {
     return done;

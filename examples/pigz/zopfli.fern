@@ -381,30 +381,6 @@ struct Found {
   length: i32,
 }
 
-@inline
-function match_word(data: u8[], at: i32): u64 {
-  return data[at] as u64 | data[at + 1] as u64 << 8 | data[at + 2] as u64 << 16 | data[at + 3] as u64 << 24
-    | data[at + 4] as u64 << 32 | data[at + 5] as u64 << 40 | data[at + 6] as u64 << 48 | data[at + 7] as u64 << 56;
-}
-
-function get_match(data: u8[], scan0: i32, mt0: i32, end: i32): i32 {
-  let scan = scan0;
-  let mt = mt0;
-  while (end - scan >= 8) {
-    let difference = match_word(data, scan) ^ match_word(data, mt);
-    if (difference != 0u64) {
-      return scan + difference.trailing_zeros() / 8;
-    }
-    scan += 8;
-    mt += 8;
-  }
-  while (scan != end && data[scan] == data[mt]) {
-    scan += 1;
-    mt += 1;
-  }
-  return scan;
-}
-
 // ZopfliFindLongestMatch. `want` is false where zopfli passes no sublen
 // array.
 // It keeps the branches of ZopfliFindLongestMatch() of zopfli in their order, to check against it.
@@ -464,7 +440,7 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
           scan += s;
           mt += s;
         }
-        currentlength = get_match(data, scan, mt, arrayend) - pos;
+        currentlength = scan - pos + __mismatch_bytes(data, scan, data, mt, arrayend - scan);
       }
       if (currentlength > bestlength) {
         if (want) {
@@ -989,7 +965,7 @@ function code_lengths(frequencies: i32[], maxbits0: i32): i32[] {
   return bitlengths;
 }
 
-// ZopfliLengthsToSymbols: the canonical codes of the lengths.
+// Canonical Huffman codes in DEFLATE wire order, ready for the low-bit-first writer.
 function lengths_to_symbols(lengths: i32[], maxbits: i32): i32[] {
   let n = lengths.len();
   let symbols = __alloc_i32(n);
@@ -1007,7 +983,12 @@ function lengths_to_symbols(lengths: i32[], maxbits: i32): i32[] {
   for i in 0..n {
     let len = lengths[i];
     if (len != 0) {
-      symbols = symbols.with(i, next_code[len]);
+      let canonical = next_code[len];
+      let reversed = 0;
+      for bit in 0..len {
+        reversed = reversed << 1 | canonical >> bit & 1;
+      }
+      symbols = symbols.with(i, reversed);
       next_code = next_code.with(len, next_code[len] + 1);
     }
   }
@@ -1024,31 +1005,24 @@ struct Bits {
 }
 
 function add_bits(own w: Bits, symbol: i32, length: i32): Bits {
-  let out = w.out;
-  let bp = w.bp;
-  for i in 0..length {
-    if (bp == 0) {
-      out = out.append(0 as u8);
-    }
-    let last = out.len() - 1;
-    out = out.with(last, out[last] | ((symbol >> i & 1) << bp) as u8);
-    bp = bp + 1 & 7;
+  if (length == 0) {
+    return w;
   }
-  return Bits { out: out, bp: bp };
-}
-
-function add_huffman_bits(own w: Bits, symbol: i32, length: i32): Bits {
   let out = w.out;
-  let bp = w.bp;
-  for i in 0..length {
-    if (bp == 0) {
-      out = out.append(0 as u8);
-    }
+  let bits = (symbol & (1 << length) - 1) << w.bp;
+  let used = w.bp + length;
+  if (w.bp != 0) {
     let last = out.len() - 1;
-    out = out.with(last, out[last] | ((symbol >> length - i - 1 & 1) << bp) as u8);
-    bp = bp + 1 & 7;
+    out = out.with(last, out[last] | bits as u8);
+    bits = bits >> 8;
+    used -= 8;
   }
-  return Bits { out: out, bp: bp };
+  while (used > 0) {
+    out = out.append(bits as u8);
+    bits = bits >> 8;
+    used -= 8;
+  }
+  return Bits { out: out, bp: w.bp + length & 7 };
 }
 
 function patch_distance_codes(own d: i32[]): i32[] {
@@ -1168,7 +1142,7 @@ function encode_tree(ll: i32[], d: i32[], use16: boolean, use17: boolean, use18:
     }
     for k in 0..rle.len() {
       let r = rle[k];
-      w = add_huffman_bits(w, clsymbols[r], clcl[r]);
+      w = add_bits(w, clsymbols[r], clcl[r]);
       if (r == 16) {
         w = add_bits(w, rle_bits[k], 2);
       } else if (r == 17) {
@@ -1547,14 +1521,14 @@ function add_lz77_data(own w: Bits, st: Store, lstart: i32, lend: i32, llsym: i3
     let dist = st.dists[i];
     let litlen = st.litlens[i];
     if (dist == 0) {
-      w = add_huffman_bits(w, llsym[litlen], ll[litlen]);
+      w = add_bits(w, llsym[litlen], ll[litlen]);
     } else {
       let ls = st.ll_symbol[i];
       let ds = st.d_symbol[i];
-      w = add_huffman_bits(w, llsym[ls], ll[ls]);
+      w = add_bits(w, llsym[ls], ll[ls]);
       // The extra bits are the low bits of length - 3 and distance - 1.
       w = add_bits(w, litlen - 3, length_symbol_extra_bits(ls));
-      w = add_huffman_bits(w, dsym[ds], d[ds]);
+      w = add_bits(w, dsym[ds], d[ds]);
       w = add_bits(w, dist - 1, dist_symbol_extra_bits(ds));
     }
   }
@@ -1587,7 +1561,7 @@ function add_block(own w: Bits, btype: i32, final: boolean, st: Store, data: u8[
   let llsym = lengths_to_symbols(ll, 15);
   let dsym = lengths_to_symbols(d, 15);
   w = add_lz77_data(w, st, lstart, lend, llsym, ll, dsym, d);
-  return add_huffman_bits(w, llsym[256], ll[256]);
+  return add_bits(w, llsym[256], ll[256]);
 }
 
 function add_block_auto(own w: Bits, final: boolean, st: Store, data: u8[], lstart: i32, lend: i32): Bits {
@@ -1675,7 +1649,7 @@ pub function deflate_part(o: Options, data: u8[], instart: i32, inend: i32, fina
 // data[window:from] before it, brought to a byte boundary as pigz does when
 // `more` is true. `setdict` is false for -i.
 pub function block(o: Options, data: u8[], window: i32, from: i32, len: i32, more: boolean, setdict: boolean): u8[] {
-  let part = array.slice(data, window, from + len);
+  let part = if (window == 0 && from + len == data.len()) { data } else { array.slice(data, window, from + len) };
   let (out, bits0) = deflate_part(o, part, from - window, from - window + len, !more);
   if (!more) {
     return out;

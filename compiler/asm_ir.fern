@@ -9059,7 +9059,7 @@ function ssa_unsupported(f: ssa.SFunc): string {
         return "ssa " + ssa.kind_name(ins.kind_tag) + " " + ins.str;
       }
     }
-    if (blk.term.kind_tag > ssa.TERM_BRIF) {
+    if (blk.term.kind_tag > ssa.TERM_BRIF && blk.term.kind_tag != ssa.TERM_SWITCH) {
       return "ssa terminator " + ssa.term_name(blk.term.kind_tag);
     }
   }
@@ -10738,6 +10738,12 @@ function ssa_str_marks(op: string, s: asmcore.EmitState): asmcore.EmitState {
   if (asmcore.ssa_host_fd(op)) {
     return s.need("heap").need("reader").need(op);
   }
+  if (op == "tcp_close") {
+    return s.need("task").need(op);
+  }
+  if (op == "tcp_listen" || op == "tcp_accept") {
+    return s.need(op);
+  }
   if (asmcore.ssa_host_bare(op)) {
     return s.need(op);
   }
@@ -11121,7 +11127,18 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmc
   let arm = buf_take(h);
   buf_free(h);
   s = asmcore.EmitState { ...s, capture: outer };
-  let pops = ssa_leading_pops(arm, ins.args.len());
+  let pops: string[] = [];
+  let at = 0;
+  let prefix = "    popq %";
+  while (pops.len() < ins.args.len()) {
+    let reg = ssa_line_reg(arm, at, prefix);
+    if (reg == "") {
+      break;
+    }
+    pops = pops.append(reg);
+    // The register includes the percent sign and the line ends with a newline.
+    at += prefix.len() + reg.len();
+  }
   let moves = ssa_arg_moves(ins, reg_of, pops, s);
   for i in 0..ins.args.len() - pops.len() {
     s = ssa_push_operand(reg_of, ins.args[i], s);
@@ -11129,7 +11146,7 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmc
   for m in moves {
     s = s.write(m);
   }
-  let body = slice_unchecked(arm, ssa_pops_len(pops), arm.len()).to_owned();
+  let body = slice_unchecked(arm, at, arm.len()).to_owned();
   let result = ssa_trailing_push(body);
   if (result != "") {
     s = s.write(slice_unchecked(body, 0, body.len() - ssa_push_line(result).len()).to_owned());
@@ -11147,34 +11164,8 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmc
   return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
 }
 
-function ssa_pop_line(reg: string): string {
-  return "    popq " + reg + "\n";
-}
-
 function ssa_push_line(reg: string): string {
   return "    pushq " + reg + "\n";
-}
-
-function ssa_pops_len(pops: string[]): i32 {
-  let n = 0;
-  for p in pops {
-    n += ssa_pop_line(p).len();
-  }
-  return n;
-}
-
-function ssa_leading_pops(arm: string, limit: i32): string[] {
-  let out: string[] = [];
-  let at = 0;
-  while (out.len() < limit) {
-    let reg = ssa_line_reg(arm, at, "    popq %");
-    if (reg == "") {
-      return out;
-    }
-    out = out.append(reg);
-    at += ssa_pop_line(reg).len();
-  }
-  return out;
 }
 
 function ssa_trailing_push(body: string): string {
@@ -12663,6 +12654,54 @@ function ssa_brif(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
   return ssa_jump_on(f, fr, reg_of, lp, t.t, next, s);
 }
 
+// An index outside the table takes the last edge. Each entry of the table is
+// a jump aligned to 8 bytes, so the entry of index k is at the table plus 8k.
+// No value lives in %rdx or %r11 at a terminator.
+function ssa_switch(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp: string, next: i32, s: asmcore.EmitState): asmcore.EmitState {
+  let t = blk.term;
+  let n = t.targets.len();
+  s = ssa_read(reg_of, t.cond, "%r11", s);
+  let r = ssa_r32(ssa_src(reg_of, t.cond, "%r11"));
+  let labs: asmcore.Lab[] = [];
+  let stubs: i32[] = [];
+  for k in 0..n + 1 {
+    let to = ssa.successor_id(t, k);
+    let first = k;
+    for j in 0..k {
+      if (ssa.successor_id(t, j) == to) {
+        first = j;
+        break;
+      }
+    }
+    if (first < k) {
+      labs = labs.append(labs[first]);
+    } else if (ssa.edge_moves(f, fr.blk_pos, fr.imm, reg_of, blk.id, to)) {
+      let sn = asmcore.lab_new(s, lp + "w" + util.i32_to_string(blk.id) + "_" + util.i32_to_string(k));
+      s = sn.state;
+      labs = labs.append(sn.lab);
+      stubs = stubs.append(k);
+    } else {
+      labs = labs.append(ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, to)));
+    }
+  }
+  s = s.write("    cmpl $" + util.i32_to_string(n) + ", " + r + "\n");
+  s = ssa_branch(s, J_JAE, labs[n]);
+  let tl = asmcore.fresh_label(s);
+  s = tl.state.write("    movl " + r + ", %r11d\n");
+  s = ssa_lea_sym(s, tl.name, "%rdx");
+  s = s.write("    leaq (%rdx,%r11,8), %rdx\n    jmp *%rdx\n    .p2align 3\n" + tl.name + ":\n");
+  for k in 0..n {
+    s = ssa_branch(s.write("    .p2align 3\n"), J_JMP, labs[k]);
+  }
+  s = asmcore.ssa_x0_forget(s);
+  for k in stubs {
+    let to = ssa.successor_id(t, k);
+    s = ssa_phi_moves(f, fr, reg_of, blk.id, to, s.lab_def(labs[k]));
+    s = ssa_jump_on(f, fr, reg_of, lp, to, next, s);
+  }
+  return s;
+}
+
 function ssa_cmp_branch(s: asmcore.EmitState, fu: SsaFuse, when_true: boolean, target: asmcore.Lab): asmcore.EmitState {
   if (!ssa.float_cmp(fu.tag) || fu.tag == ir.K_FGT || fu.tag == ir.K_FGE) {
     return ssa_branch(s, ir_cmp_jcc(fu.tag, when_true), target);
@@ -12819,6 +12858,8 @@ function ssa_loop_tops(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[]): boolean[] {
       succ = [t.target];
     } else if (t.kind_tag == ssa.TERM_BRIF) {
       succ = [t.t, t.f];
+    } else if (t.kind_tag == ssa.TERM_SWITCH) {
+      succ = t.targets.append(t.f);
     }
     for id in succ {
       let ti = ssa.block_index(fr.blk_pos, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, id));
@@ -12853,6 +12894,9 @@ function ssa_term(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
   }
   if (t.kind_tag == ssa.TERM_BRIF) {
     return ssa_brif(f, fr, blk, reg_of, lp, next, top, fu, s);
+  }
+  if (t.kind_tag == ssa.TERM_SWITCH) {
+    return ssa_switch(f, fr, blk, reg_of, lp, next, s);
   }
   return ssa_emit_epilogue(fr, ssa_zero(s, "%rax"));
 }
@@ -13016,7 +13060,7 @@ function ssa_shape_plan(f: ssa.SFunc, imm: ssa.Imms, shared: boolean): ShapePlan
     if (t.kind_tag == ssa.TERM_RET && t.value >= 0 && t.value < shape.len()) {
       shape = shape.with(t.value, false);
     }
-    if (t.kind_tag == ssa.TERM_BRIF && t.cond >= 0 && t.cond < shape.len()) {
+    if (ssa.tests(t) && t.cond >= 0 && t.cond < shape.len()) {
       shape = shape.with(t.cond, false);
     }
   }
@@ -13828,29 +13872,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
       s = s.need("heap");
     }
     s = s.need(udp_name);
-  } else if (o.kind_tag == ir.K_TCP_CLOSE) {
-    s = s.write("    call __fn___fern_tcp_close\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("tcp_close");
-    s = s.need("task");
-  } else if (o.kind_tag == ir.K_TCP_LISTEN) {
-    s = s.write("    call __fn___fern_tcp_listen\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("tcp_listen");
-  } else if (o.kind_tag == ir.K_TCP_ACCEPT) {
-    s = s.write("    call __fn___fern_tcp_accept\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("tcp_accept");
-  } else if (o.kind_tag == ir.K_TCP_LOCAL_PORT) {
-    s = s.write("    call __fn___fern_tcp_local_port\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("tcp_local_port");
-  } else if (o.kind_tag == ir.K_WRITE_SOME) {
-    s = s.write("    popq %rsi\n    popq %rdi\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_writer_write_some\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("write_some");
-  } else if (o.kind_tag == ir.K_WRITER_SPLICE_FOREVER) {
-    s = s.write("    popq %rsi\n    popq %rdi\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_writer_splice_forever\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("splice_forever");
   } else if (o.kind_tag == ir.K_OPEN_FILE) {
     let open_mode = 438;
     if (o.i32_imm == 193) {

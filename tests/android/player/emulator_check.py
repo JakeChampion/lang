@@ -8,7 +8,6 @@ Requires adb, FFmpeg, and ffprobe. Set ANDROID_SERIAL for a physical device.
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
 import json
-import hashlib
 from pathlib import Path
 import re
 import shlex
@@ -22,8 +21,9 @@ PACKAGE = "dev.fern.playertest"
 
 
 def adb(*args, binary=False):
+    decoding = {} if binary else {"encoding": "utf-8", "errors": "replace"}
     return subprocess.run(["adb", *args], check=True, capture_output=True,
-                          text=not binary, timeout=45).stdout
+                          timeout=45, **decoding).stdout
 
 
 def handler_for(path):
@@ -41,17 +41,22 @@ def handler_for(path):
                 self.send_error(404)
                 return
             start, end = 0, len(data) - 1
-            requested = self.headers.get("Range")
+            requested = self.headers.get("Range") if self.command == "GET" else None
             if requested:
-                match = re.fullmatch(r"bytes=(\d+)-(\d*)", requested)
-                if match is None:
-                    self.send_error(416)
-                    return
-                start = int(match[1])
-                if match[2]:
-                    end = min(end, int(match[2]))
-                if start > end or start >= len(data):
-                    self.send_error(416)
+                match = re.fullmatch(r"bytes=([0-9]*)-([0-9]*)", requested)
+                if match and match[1]:
+                    start = int(match[1])
+                    if match[2]:
+                        end = min(end, int(match[2]))
+                elif match and match[2]:
+                    start = max(0, len(data) - int(match[2]))
+                else:
+                    start = len(data)
+                if start > end:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{len(data)}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
                     return
             self.send_response(206 if requested else 200)
             self.send_header("Content-Type", "video/mp4")
@@ -84,11 +89,13 @@ def write_fixture(out):
     ], check=True, capture_output=True, text=True, timeout=15)
     metadata = json.loads(result.stdout)
     streams = metadata["streams"]
-    assert len(streams) == 2, streams
-    assert streams[0]["codec_name"] == "h264", streams
-    assert streams[0]["width"] == 320 and streams[0]["height"] == 240, streams
-    assert streams[1]["codec_name"] == "aac", streams
-    assert streams[1]["sample_rate"] == "48000" and streams[1]["channels"] == 2, streams
+    if len(streams) != 2:
+        raise AssertionError(f"expected one video and one audio stream: {streams}")
+    video, audio = streams
+    if (video.get("codec_name"), video.get("width"), video.get("height")) != ("h264", 320, 240):
+        raise AssertionError(f"invalid video fixture: {video}")
+    if (audio.get("codec_name"), audio.get("sample_rate"), audio.get("channels")) != ("aac", "48000", 2):
+        raise AssertionError(f"invalid audio fixture: {audio}")
     (out / "fixture.json").write_text(json.dumps(metadata, indent=2) + "\n")
 
 
@@ -98,9 +105,11 @@ def verify_screen(data):
         "crop=iw/2:ih/2:iw/4:ih/4,scale=32:32", "-pix_fmt", "rgb24", "-f",
         "rawvideo", "-",
     ], input=data, check=True, capture_output=True, timeout=15).stdout
-    assert len(pixels) == 32 * 32 * 3, len(pixels)
+    if len(pixels) != 32 * 32 * 3:
+        raise AssertionError(f"unexpected screenshot size: {len(pixels)} bytes")
     colors = {pixels[i:i + 3] for i in range(0, len(pixels), 3)}
-    assert len(colors) > 8 and max(pixels) - min(pixels) > 100, "video surface is blank"
+    if len(colors) <= 8 or max(pixels) - min(pixels) <= 100:
+        raise AssertionError("video surface is blank")
 
 
 def run_playback(uri, error_uri, out):
@@ -137,13 +146,15 @@ def run_playback(uri, error_uri, out):
             time.sleep(0.1)
         (out / "logcat.txt").write_text(log)
         print("\n".join(line for line in log.splitlines() if "playertest:" in line), flush=True)
-        assert "playertest: FAIL" not in log, log
-        assert not re.search(r"Fatal signal|FATAL EXCEPTION|UnsatisfiedLinkError|JNI DETECTED ERROR", log), log
+        if "playertest: FAIL" in log or re.search(r"Fatal signal|FATAL EXCEPTION|UnsatisfiedLinkError|JNI DETECTED ERROR", log):
+            raise AssertionError(log)
         for marker in ("opened", "prepared round=0", "paused position_ms=", "pause stable",
                        "seeked position_ms=", "timestamp media_us=", "completed round=0",
                        "prepared round=1", "speed took_ms=", "completed round=1", "slots ", "expected error", "passed"):
-            assert "playertest: " + marker in log, "missing " + marker
-        assert screen is not None, "no screenshot during playback"
+            if "playertest: " + marker not in log:
+                raise AssertionError("missing " + marker)
+        if screen is None:
+            raise AssertionError("no screenshot during playback")
         verify_screen(screen)
         (out / "meminfo.txt").write_text(adb("shell", "dumpsys", "meminfo", PACKAGE))
         (out / "device.txt").write_text(adb("shell", "getprop", "ro.build.fingerprint"))
@@ -190,7 +201,8 @@ def write_media(uri, path):
     subprocess.run(["adb", "shell", "-T", "content", "write", "--uri", uri],
                    input=data, check=True, capture_output=True, timeout=45)
     actual = adb("exec-out", "content", "read", "--uri", uri, binary=True)
-    assert hashlib.sha256(actual).digest() == hashlib.sha256(data).digest(), "MediaStore fixture differs"
+    if actual != data:
+        raise AssertionError("MediaStore fixture differs")
 
 
 def native_content_fixture(video, output):

@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jakechampion/lang/internal/tools/tty"
 )
@@ -69,7 +70,7 @@ func rgFixtures(t *testing.T, dir string) {
 		"nul.dat":     "one\x00two foo\x00three\x00",
 		"long.md":     "ééééé foo ééé\nab foo cd foo ef foo gh\n  gamma foo foo\n",
 		"pats.txt":    "foo\r\n\nbe+ta\n",
-		"bad.pat":     "fo\xffo\n",
+		"bad.pat":     "valid\r\nfo\xff é\\\t\x00\x1b\x7fo\r",
 		"none.pat":    "",
 		"latin.txt":   "caf\xe9 foo \x80\n",
 		"u16le.txt":   "\xff\xfec\x00a\x00f\x00\xe9\x00 \x00f\x00o\x00o\x00\n\x00b\x00a\x00r\x00\n\x00",
@@ -114,6 +115,7 @@ func rgFixtures(t *testing.T, dir string) {
 		"z/raw.br":    "foo in no brotli stream\n",
 		"rgconfig":    "\u2002# A comment\n\u3000\n  --colors=match:fg:green  \n\u00a0-n\u2003\n--color=always\n",
 		"badconfig":   "--bogus\n",
+		"cfg\xff":     "-e\nf'oo\n",
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "z"), 0o755); err != nil {
 		t.Fatal(err)
@@ -124,10 +126,12 @@ func rgFixtures(t *testing.T, dir string) {
 		}
 	}
 	scripts := map[string]string{
-		"pre.sh":   "#!/bin/sh\necho \"pre: $1\"\ncat\n",
-		"fail.sh":  "#!/bin/sh\necho foo one\necho oops >&2\nexit 1\n",
-		"part.sh":  "#!/bin/sh\nprintf 'foo one\\nfoo two'\nexit 1\n",
-		"quiet.sh": "#!/bin/sh\nexit 3\n",
+		"z/pre.sh":    "#!/missing-rg-test-interpreter\n",
+		"z/no-format": "unrecognised executable format\n",
+		"pre.sh":      "#!/bin/sh\necho \"pre: $1\"\ncat\n",
+		"fail.sh":     "#!/bin/sh\necho foo one\necho oops >&2\nexit 1\n",
+		"part.sh":     "#!/bin/sh\nprintf 'foo one\\nfoo two'\nexit 1\n",
+		"quiet.sh":    "#!/bin/sh\nexit 3\n",
 	}
 	for name, text := range scripts {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o755); err != nil {
@@ -340,7 +344,8 @@ func rgFlagCases() []rgCase {
 		"--null-data -o fo nul.dat", "--null-data -c foo nul.dat", "--null-data --crlf foo nul.dat", "--crlf foo$ crlf2.txt",
 		"foo$ crlf2.txt", "--crlf -o o crlf2.txt", "--crlf -c foo crlf2.txt", "--crlf -l foo a.txt",
 		"--crlf --color always x? empty.txt crlf.txt", "-f pats.txt a.txt", "-f none.pat a.txt", "-f pats.txt -e nothing a.txt",
-		"-f nosuch.pat a.txt", "-F -f pats.txt a.txt", "-f bad.pat a.txt", "foo u16le.txt", "-b caf u16le.txt", "foo u16be.txt",
+		"-v -f none.pat a.txt", "--json -f none.pat missing", "--files-without-match -f none.pat a.txt",
+		"-f . a.txt", "-f nosuch.pat a.txt", "-F -f pats.txt a.txt", "-f bad.pat a.txt", "foo u16le.txt", "-b caf u16le.txt", "foo u16be.txt",
 		"foo u16nb.txt", "-E utf-16le foo u16nb.txt", "-E none foo u16le.txt", "-E latin1 foo latin.txt",
 		"-E utf-8 foo latin.txt", "-E bogus foo latin.txt", "-E UTF-16LE foo u16nb.txt", "-E latin1 caf u16le.txt",
 		"--no-line-number --vimgrep foo a.txt", "--no-filename --vimgrep foo w.txt",
@@ -426,6 +431,18 @@ func rgFlagCases() []rgCase {
 		rgCase{args: rgArgs("--stats -m1 x -"), stdin: "y\ny\nx\ny\n"},
 		rgCase{args: rgArgs("--count-matches $ -"), stdin: "ax"},
 		rgCase{args: rgArgs("-c --stats \\b -"), stdin: "ax"},
+		rgCase{args: rgArgs("-o -r $2 -e (foo) -f - -e (bar) a.txt"), stdin: "(foo)\n(bar)\n"},
+		rgCase{args: rgArgs("-e (?P<x>foo) -e (?P<x>foo) a.txt")},
+		rgCase{args: rgArgs(`-S \x41 -`), stdin: "A\na\n"},
+		rgCase{args: rgArgs(`-S [\x41] -`), stdin: "A\na\n"},
+		rgCase{args: rgArgs(`-S \p{Lu} -`), stdin: "A\na\n"},
+		rgCase{args: rgArgs(`-S \p{Lu}foo -`), stdin: "Xfoo\nXFOO\n"},
+		rgCase{args: rgArgs("-S (?P<NAME>foo) -"), stdin: "foo\nFOO\n"},
+		rgCase{args: rgArgs("-PS (?P<NAME>foo) -"), stdin: "foo\nFOO\n"},
+		rgCase{args: rgArgs("-S É -"), stdin: "é\nÉ\n"},
+		rgCase{args: rgArgs("-S Ⅳ -"), stdin: "ⅳ\nⅣ\n"},
+		rgCase{args: rgArgs("-PS Λ -"), stdin: "λ\nΛ\n"},
+		rgCase{args: rgArgs(`-FS \A -`), stdin: "\\a\n\\A\n"},
 		rgCase{args: rgArgs("-f - a.txt"), stdin: "gamma\nlast\n"},
 		rgCase{args: rgArgs("-f - -f - a.txt"), stdin: "foo\n"},
 		rgCase{args: rgArgs("-f - -"), stdin: "foo\n"},
@@ -438,6 +455,7 @@ func rgFlagCases() []rgCase {
 		rgCase{args: rgArgs("-c -j1 foo a.txt w.txt"), pty: true},
 		rgCase{args: rgArgs("foo a.txt"), pty: true, term: "xterm"},
 		rgCase{args: rgArgs("foo a.txt"), pty: true, term: "dumb"},
+		rgCase{args: rgArgs("foo a.txt"), pty: true, env: []string{"TERM="}},
 	)
 }
 
@@ -447,6 +465,7 @@ func rgFlagCases() []rgCase {
 func rgLateCases() []rgCase {
 	lines := []string{
 		"--color always --colors match:fg:blue -n foo a.txt",
+		"--color always --colors match:fg:blacK foo a.txt",
 		"--color always --colors match:bg:0x10 --colors match:style:underline --colors match:style:intense -n foo a.txt",
 		"--color always --colors line:fg:1,2,3 --colors column:fg:yellow --column -n foo a.txt",
 		"--color always --colors path:none -j1 -H foo a.txt w.txt",
@@ -483,7 +502,8 @@ func rgLateCases() []rgCase {
 		"--field-match-separator @@ --heading -n -H foo a.txt", "--color always --field-match-separator @@ -n -H --column foo a.txt",
 		"--field-match-separator \\x41\\t -n foo a.txt", "--field-context-separator \\xff -n -C1 foo a.txt",
 		"foo missing-\xff", "-j1 --files missing-\xe2\x82", "-f missing-\xf0\x90\x80", "--ignore-file missing-\xff foo a.txt",
-		"--help=", "--version=yes", "--help=abc\"def", "--hidden=bad\xff", "-h", "--help", "-V", "-hV foo", "--help --bogus", "--generate man",
+		"--i --n FOO a.txt", "--j=1 foo a.txt", "--A", "--j=bad", "--i=yes", "--h --V foo a.txt", "--Q=x",
+		"--help=", "--version=yes", "--help=abc\"def", "--hidden=bad\xff", "--colo\xff", "--color\xff", "-h", "--help", "-V", "-hV foo", "--help --bogus", "--generate man",
 		"--generate complete-bash", "--generate complete-zsh", "--generate complete-fish", "--generate complete-powershell",
 		"--generate bogus", "--generate man -c",
 		"-e \xff a.txt", "--glob=\xff foo a.txt", "-m\xff foo a.txt", "--context-separator \xff foo a.txt",
@@ -529,13 +549,26 @@ func rgLateCases() []rgCase {
 		return rgCase{args: rgArgs(line), env: []string{"RIPGREP_CONFIG_PATH=DIR/" + file}}
 	}
 	return append(cases,
+		rgCase{args: []string{"--pre", "missing-'\x01é\xff", "foo", "a.txt"}},
+		rgCase{args: []string{"-f", strings.Repeat("x", 260), "a.txt"}},
+		rgCase{args: []string{"foo", strings.Repeat("x", 260)}},
+		rgCase{args: rgArgs("--pre pre.sh foo a.txt"), env: []string{"PATH=DIR/z:DIR:/bin"}},
+		rgCase{args: rgArgs("--pre a.txt foo a.txt"), env: []string{"PATH=DIR:DIR/z"}},
+		rgCase{args: rgArgs("--pre no-format foo a.txt"), env: []string{"PATH=DIR/z"}},
 		config("foo a.txt", "rgconfig"),
+		config("--debug -j1 a.txt", "cfg\xff"),
+		rgCase{args: rgArgs("--debug -j1 --color=always --hyperlink-format=file:{wslprefix}{path} -H foo a.txt"), env: []string{"WSL_DISTRO_NAME=Fern"}},
+		rgCase{args: rgArgs("--debug -j1 --color=always --hyperlink-format=file:{wslprefix}{path} -H foo a.txt"), env: []string{"WSL_DISTRO_NAME=Fern\xff"}},
 		rgCase{args: rgArgs("--files --sort path tree"), env: []string{"HOME=DIR/.global-ignore-home"}},
+		rgCase{args: rgArgs("--debug --no-messages --sort path --ignore-file tree/extra.ignore foo tree/a.txt"), env: []string{"HOME=DIR/.global-ignore-home"}},
+		rgCase{args: rgArgs("--files --sort path ../tree"), dir: ".empty-home", env: []string{"HOME="}},
 		config("--no-config foo a.txt", "rgconfig"),
 		config("-N --colors match:fg:red foo a.txt", "rgconfig"),
 		config("foo a.txt", "badconfig"),
 		config("foo a.txt", "nosuch-\xff"),
 		config("foo a.txt", "nosuchconfig"),
+		config("--debug -j1 foo a.txt", "tree"),
+		config("--no-messages foo a.txt", "tree"),
 		config("--no-messages foo a.txt", "nosuchconfig"),
 		config("-V", "badconfig"),
 	)
@@ -586,13 +619,18 @@ func rgPcreCases() []rgCase {
 // the lines of more threads in the order that they end.
 func rgLogCases() []rgCase {
 	lines := []string{
-		"--debug foo a.txt", "--trace foo a.txt", "--trace -c foo a.txt", "--trace --json foo a.txt", "--trace -l foo a.txt",
+		"--debug foo a.txt", "--debug --type-list -f -", "--debug -e a -e b a.txt", "--trace foo a.txt", "--trace -c foo a.txt", "--trace --json foo a.txt", "--trace -l foo a.txt",
+		"--trace \\b" + strings.Repeat("x", 101) + " a.txt", "--trace " + strings.Repeat("x", 98) + "\\b猫 a.txt",
+		"--trace \\b a.txt", "--trace a\\B a.txt", "--trace e\\b a.txt", "--trace --no-unicode \\b\\B a.txt",
+		"--debug foo\\bar a.txt", "--trace \\bfoo a.txt", "--trace --no-unicode a\\Bb a.txt", "--trace -x --crlf a\\bfoo crlf.txt",
+		`--trace a\:b a.txt`, `--trace \<foo\> a.txt`, `--trace --no-unicode \> a.txt`,
+		`--trace foo\.bar a.txt`, `--trace -w \\ a.txt`, `--trace -x \$猫\? a.txt`,
 		"--trace -e foo -e bar a.txt", "--trace -e ab -e cd a.txt", "--trace -e a -e bcd a.txt", "--trace -F a.b a.txt",
 		"--trace -w foo a.txt", "--trace -x -e foo -e bar a.txt", "--trace -x -e ab -e cd a.txt", "--trace -U foo a.txt",
 		"--trace -P foo a.txt", "--trace -U -P foo a.txt", "--trace --no-mmap foo a.txt", "--trace -j1 foo a.txt w.txt",
 		"--trace foo bin.dat", "--trace -a foo bin.dat", "--debug -c foo bin.dat", "--trace --passthru foo a.txt",
 		"--trace --null-data foo a.txt", "--trace --crlf foo crlf.txt", "--debug --no-config foo a.txt",
-		"--debug --hostname-bin /etc/passwd foo a.txt", "--debug -j2 --hostname-bin /bin/false --type-list", "--debug -j2 --generate man -t unknown",
+		"--debug --hostname-bin no'such-program foo a.txt", "--debug --hostname-bin /etc/passwd foo a.txt", "--debug -j2 --hostname-bin /bin/false --type-list", "--debug -j2 --generate man -t unknown",
 		"--debug -m0 --hostname-bin /bin/false foo a.txt", "--debug --hyperlink-format vscode foo a.txt", "--debug --hostname-bin /bin/false foo a.txt", "--debug -g *.txt foo a.txt",
 		"--debug --trace foo a.txt", "--trace --debug foo a.txt", "--debug --files a.txt", "--debug --engine auto (?<=f)oo a.txt",
 		"--trace -", "--debug -j1 foo tree", "--debug -j1 -g *.txt -g !never foo tree", "--trace -j1 -g !*.txt foo tree", "--trace -j1 foo tree", "--debug -j1 --hidden foo tree", "--debug -j1 -uu foo tree",
@@ -690,7 +728,12 @@ func rgTree(t *testing.T, dir string) {
 	big.WriteString("abc\x00def foo\nfoo after the NUL byte\n")
 	files := map[string]string{
 		".global-ignore-home/.gitconfig": "[core]\n excludesFile\n = \" ~/ignore \"\n#\xff\n",
-		".global-ignore-home/ignore":     "a.txt\n",
+		".global-ignore-home/ignore":     "a.txt\n{bad\n",
+		".empty-home/.config/git/ignore": "a.txt\n",
+
+		".ignore-fixtures/it's-rules": "Makefile\n",
+		".ignore-fixtures/mixed-case": "MAIN.RS\nMakefile\n",
+		".ignore-fixtures/wildcards":  "READ.*\n**/**/猫?\n",
 
 		"linked/.git":                "gitdir: ../linked-admin\r\nignored\xff",
 		"linked/keep":                "",
@@ -755,6 +798,9 @@ func rgTree(t *testing.T, dir string) {
 	if err := os.Symlink(".target\xff", filepath.Join(dir, ".link-test", "byte-link")); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Symlink(".", filepath.Join(dir, ".link-test", "self")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink("../tree/sub", filepath.Join(dir, ".link-test", "sub")); err != nil {
 		t.Fatal(err)
 	}
@@ -776,6 +822,7 @@ func rgWalkCases() []rgCase {
 		in("linked", "--sort path --files"),
 		in("badlinked", "--sort path --files"),
 		in("badlinked", "--sort path --files --no-ignore-messages"),
+		in(".link-test", "--files -L --sort path --max-depth 2 ."),
 		in(".link-test", "--files --sort path sub"),
 		in(".link-test", "--files --sort path sub/../sub"),
 		in("tree", "-j1 foo"),
@@ -807,6 +854,11 @@ func rgWalkCases() []rgCase {
 		in("plain", "--sort path --no-require-git foo"),
 		in("", "--sort path --ignore-file tree/extra.ignore foo tree"),
 		in("", "--sort path --ignore-file nofile foo tree"),
+		in("", "--files --debug --sort path --ignore-file tree/extra.ignore tree/a.txt"),
+		in("", "--files --debug --sort path --ignore-file .ignore-fixtures/it's-rules tree/src"),
+		in("", "--files --sort path --ignore-file-case-insensitive --ignore-file .ignore-fixtures/mixed-case tree/src"),
+		in("", "--debug --files --sort path --ignore-file .ignore-fixtures/wildcards tree/src"),
+		in("", "--files --sort path --ignore-file /proc/self/mem tree"),
 		in("", "--files --null --sort path bytepaths"),
 		in("", "--sort path foo bytepaths"),
 		in("", "--files --sort path badignore"),
@@ -941,6 +993,118 @@ func TestSelfHostExampleRgAgainstRipgrep(t *testing.T) {
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
 			port := rgPort(t, cli, target)
+			t.Run("preprocessing many files with a low descriptor limit", func(t *testing.T) {
+				dir := t.TempDir()
+				var want strings.Builder
+				for i := 0; i < 80; i++ {
+					name := fmt.Sprintf("file%02d", i)
+					if err := os.WriteFile(filepath.Join(dir, name), []byte("needle\n"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					fmt.Fprintf(&want, "./%s:needle\n", name)
+				}
+				cmd := port("--sort=path", "--pre", "/bin/cat", "needle", ".")
+				sh := exec.Command("sh", append([]string{"-c", `ulimit -n 32 && exec "$@"`, "sh"}, cmd.Args...)...)
+				sh.Dir, sh.Env = dir, cmd.Env
+				got, err := sh.CombinedOutput()
+				if err != nil || string(got) != want.String() {
+					t.Fatalf("preprocessing returned %v with output %q", err, got)
+				}
+			})
+			t.Run("invalid pattern before pipe EOF", func(t *testing.T) {
+				args := rgArgs("-f - a.txt")
+				input := "foo\ninvalid\xff\n"
+				want := rgRun(t, exec.Command(ripgrep, args...), dir, rgCase{stdin: input})
+				if want.code != 2 || !strings.Contains(want.stderr, "<stdin>:2:") {
+					t.Fatalf("unexpected ripgrep result %+v", want)
+				}
+				cmd := port(args...)
+				reader, writer, err := os.Pipe()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer reader.Close()
+				defer writer.Close()
+				var stderr bytes.Buffer
+				cmd.Dir, cmd.Stdin, cmd.Stderr = dir, reader, &stderr
+				if _, err := io.WriteString(writer, input); err != nil {
+					t.Fatal(err)
+				}
+				// Closing the pipe releases a reader that mistakenly waits for EOF.
+				timer := time.AfterFunc(10*time.Second, func() { writer.Close() })
+				_ = cmd.Run()
+				if !timer.Stop() {
+					t.Fatal("rg waited for EOF after a complete invalid pattern")
+				}
+				if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != want.code || stderr.String() != want.stderr {
+					t.Fatalf("process %v, stderr %q, want exit %d, %q", cmd.ProcessState, stderr.String(), want.code, want.stderr)
+				}
+			})
+			t.Run("summary sums emitted file durations", func(t *testing.T) {
+				cmd := port("--json", "-j1", "alpha", "a.txt", "w.txt", "a.txt")
+				cmd.Dir = dir
+				output, err := cmd.Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				var sum int64
+				var ends, summaries int
+				for _, line := range bytes.Split(bytes.TrimSpace(output), []byte{'\n'}) {
+					var msg struct {
+						Type string
+						Data struct {
+							Stats struct{ Elapsed struct{ Secs, Nanos int64 } }
+						}
+					}
+					if err := json.Unmarshal(line, &msg); err != nil {
+						t.Fatal(err)
+					}
+					elapsed := msg.Data.Stats.Elapsed
+					ns := elapsed.Secs*1_000_000_000 + elapsed.Nanos
+					switch msg.Type {
+					case "end":
+						sum += ns
+						ends++
+					case "summary":
+						if ns != sum {
+							t.Errorf("summary elapsed %d ns, file durations sum to %d ns", ns, sum)
+						}
+						summaries++
+					}
+				}
+				if ends != 2 || summaries != 1 {
+					t.Errorf("got %d file ends and %d summaries", ends, summaries)
+				}
+			})
+			t.Run("follow skips links to stdout", func(t *testing.T) {
+				dir := t.TempDir()
+				out, err := os.CreateTemp(dir, "output-")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer out.Close()
+				if _, err := out.WriteString("foo output\n"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(out.Name(), filepath.Join(dir, "link")); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "input"), []byte("foo source\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				cmd := port("-L", "--sort=path", "foo", ".")
+				cmd.Dir, cmd.Stdout = dir, out
+				if err := cmd.Run(); err != nil {
+					t.Fatal(err)
+				}
+				got, err := os.ReadFile(out.Name())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if string(got) != "foo output\n./input:foo source\n" {
+					t.Errorf("unexpected output file contents %q", got)
+				}
+			})
 			t.Run("output on full stdout", func(t *testing.T) {
 				out, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
 				if err != nil {

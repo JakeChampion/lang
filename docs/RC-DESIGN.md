@@ -246,6 +246,16 @@ the function keeps then counts nothing
 (`TestSelfHostWalkOfAKeptListBorrows`,
 `TestSelfHostWhileWalkOfAKeptListBorrows`).
 
+A join that is not a loop slot borrows too (`ssaunits.borrows_join`). Each
+value that enters it is a borrowed parameter, a string constant, a lent phi,
+or a held value (or a part of one). The block of each held value strictly
+dominates the join, so a join in a loop never borrows a value of an earlier
+turn. Each held value has a use after each read of the join and of each
+value that borrows from the join. No operation takes a unit of the join or
+of a borrow of it, and no return and no other phi takes one. Then an arm
+that picks an array the frame keeps counts nothing
+(`TestSelfHostJoinOfKeptArraysBorrows`).
+
 `tail_recursion` also takes a self call whose result returns through the phi
 of a join, as in `a && f(x)`: the block of the call returns the result itself
 (`returned_self_calls`).
@@ -693,8 +703,8 @@ call that `ssa.slot_calls` rewrites keeps the contract after `slot:`. A raw
 call names no contract, so its operands and its result stay unproved. A phi takes one unit of an input that holds one. The exception is
 a phi that no operation touches, that no return takes, and that feeds no phi
 that is touched or returned: nothing can spend a unit of it, so its inputs
-keep their units (`spent_phis`). The slot of a loop that borrows is such a
-phi. A load inside the arm a box was proved unique in (the children
+keep their units (`spent_phis`). The slot of a loop that borrows and a join that
+borrows are such phis. A load inside the arm a box was proved unique in (the children
 release, a reuse token's non-null arm, a `__sem_drop_<T>` body) is the frame's
 to release. A join a reuse token the function branches on decides is walked
 again under each of the token's values: the function pruned to the paths
@@ -876,8 +886,19 @@ The drop helper of an enum finds the variant of
 its box before it releases the fields (`ssarc.drop_variant_fields`, and
 `ssarc.drop_variant_chain` for a type that holds itself). With four or fewer
 members that hold a counted field, it tests each of them in turn with
-`variant_is`. With more, it does a binary search on the tag with the op
-`variant_below` (`ssarc.variant_search`). The bounds of the search are the
+`variant_is`.
+
+With more such members, the helper branches on a table when the tags of all
+members are consecutive (`ssarc.variant_table`). The op `variant_index` gives
+the place of the member in the order of the tags. A `br_table` with one entry
+for each member then goes to the arm of the member. The tags of the variants
+of an enum are consecutive. When each variant is the box of a struct, a struct
+of a different type can have a tag between them. A `variant_index` op keeps
+the shapes of all the members, and each emitter stops the compile when they
+are not consecutive in its table.
+
+When the tags are not consecutive, the helper does a binary search on the
+tag with the op `variant_below` (`ssarc.variant_search`). The bounds of the search are the
 members that have an arm, and the member that follows each of them in the
 order of the tags (`ssarc.tag_bounds`). A box with a tag from one bound up to
 the next bound takes the arm of the first one, so the search ends with no

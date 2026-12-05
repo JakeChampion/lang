@@ -198,7 +198,7 @@ function peers(f: draw.Frame, list: Peer[], more: boolean, sc: i32): void {
     let inset = row.h / 3;
     let tag = "INVITED";
     let tp = look.label_pitch(row) * 3 / 4 + 1;
-    let width = row.w - 2 * inset - if (list[k].invited) { matrix.width(tag, tp) + inset } else { 0 };
+    let width = row.w - 2 * inset - (if (list[k].invited) { matrix.width(tag, tp) + inset } else { 0 });
     let shown = peer_label(list[k].name, width);
     let ts = fit_scale(shown, width, small_scale(sc));
     f.text(row.x + inset, row.y + row.h / 2 - draw.text_height(ts) / 2, shown, ts, look.ink());

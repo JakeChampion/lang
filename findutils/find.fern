@@ -1552,10 +1552,17 @@ function id_node(kind: i32, v: i64): Pred {
 function samefile_test(own ps0: Parser): Parser {
   let (f, ps) = arg_of(ps0, "-samefile");
   let st = ref_stat(ps, f);
-  // GNU find opens the file and traces a second stat, but the open of a link
-  // fails under -P, and so does the open of a link that leads nowhere.
-  if ((st.mode & S_IFMT) != S_IFLNK) {
-    ref_debug(ps, f);
+  // GNU traces the second stat only after opening the reference for reading.
+  let kind = kind_of(st);
+  if ((ps.o.dbg & D_STAT) != 0 && kind != S_IFLNK && kind != S_IFSOCK) {
+    if (target_os() == "wasi") {
+      // WASI has no access probe. Keep the trace for the resolved reference.
+      ref_debug(ps, f);
+    } else {
+      if let Ok(_) = access(f, 4) {
+        ref_debug(ps, f);
+      }
+    }
   }
   return add_node(ps, traits(Pred { ...node(P_SAMEFILE), num: st.dev, num2: st.ino }, 0.01 as f32, NEED_STAT, false), "-samefile");
 }

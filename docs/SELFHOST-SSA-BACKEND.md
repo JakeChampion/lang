@@ -506,10 +506,19 @@ emitted, in the order it was admitted:
   `struct_get` is a load at the field's slot, `arr_len` a load at 0,
   `str_len` a load at 8, `variant_is` a load of the shape word compared with
   the variant's shape address, `variant_below` the same load with an
-  unsigned compare, a construction an allocation followed by
+  unsigned compare, `variant_index` the high half of the same load less
+  the high half of the first shape address, a construction an allocation followed by
   stores, a string op or a push the same runtime call the flat arm makes,
   `call_indirect` a call through a scratch register, a folded aggregate the
   address of its interned box.
+- **The table branch** (#17115): `br_table` lifts to the terminator
+  `TERM_SWITCH`, with one edge for each entry and the default edge last.
+  On x86-64 the dispatch is a bounds compare, then an indirect jump into a
+  table of jumps that are each aligned to 8 bytes (`ssa_switch`). On arm64 it is the same
+  compare, then `adr`, `add` and `br` into a table of branches. Hardened
+  code puts `bti j` in front of each branch. An entry with phi moves goes to
+  a stub that makes them. An index outside the entries takes the default
+  edge.
 - **f64** (#9567): a float is its 8-byte IEEE pattern in an integer
   register throughout, as on the stack machine, so the literal is its bits,
   the arithmetic and NaN-aware compares a `binary` carrying the op name, the

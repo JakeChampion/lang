@@ -13,6 +13,40 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def sample(stdout, stderr, mode, cache_bytes, count):
+    keys = {"cache_bytes", "count", "allocations", "bump_before", "bump_after", "bump_delta",
+            "hits", "misses", "peak_cache_bytes", "peak_cache_entries", "checksum"}
+    fields = {}
+    for item in stdout.split():
+        name, sep, value = item.partition("=")
+        if not sep or name in fields:
+            raise ValueError(f"invalid cached fusion measurement: {item}")
+        if name == "mode" and value == mode:
+            fields[name] = value
+        elif name in keys and re.fullmatch(r"[0-9]+", value):
+            fields[name] = int(value)
+        else:
+            raise ValueError(f"unexpected cached fusion field: {item}")
+    if fields.keys() != keys | {"mode"}:
+        raise ValueError("incomplete cached fusion measurements")
+    if fields["cache_bytes"] != cache_bytes or fields["count"] != count or fields["checksum"] != count * 17:
+        raise ValueError("unexpected workload result")
+    leak = re.fullmatch(r"leakcheck: allocs=(\d+) frees=(\d+) live_bytes=0\n?", stderr)
+    if not leak or leak[1] != leak[2] or not 0 < fields["allocations"] <= int(leak[1]):
+        raise ValueError("invalid allocation census")
+    if fields["bump_after"] - fields["bump_before"] != fields["bump_delta"]:
+        raise ValueError("inconsistent allocator bump measurements")
+    misses_without_cache = count * (5 if mode == "legacy" else 2)
+    if cache_bytes:
+        if not (0 < fields["peak_cache_bytes"] <= cache_bytes and 0 < fields["peak_cache_entries"] <= 10
+                and fields["hits"] and 0 < fields["misses"] < misses_without_cache):
+            raise ValueError("unexpected cached row work")
+    elif (fields["hits"] or fields["misses"] != misses_without_cache
+          or fields["peak_cache_bytes"] or fields["peak_cache_entries"]):
+        raise ValueError("unexpected uncached row work")
+    return {**fields, "process_allocations": int(leak[1])}
+
+
 def main():
     if len(sys.argv) != 4:
         raise SystemExit("usage: measure_cached_fusion.py BINARY COMPILER OUTPUT.json")
@@ -34,21 +68,8 @@ def main():
                 for mode in modes:
                     result = subprocess.run([str(binary), mode, str(cache_bytes), str(count)],
                                             capture_output=True, text=True, check=True, timeout=20)
-                    fields = dict(item.split("=", 1) for item in result.stdout.split())
-                    if fields.pop("mode") != mode:
-                        raise ValueError("unexpected mode")
-                    fields = {name: int(value) for name, value in fields.items()}
-                    if fields["cache_bytes"] != cache_bytes or fields["count"] != count or fields["checksum"] != count * 17:
-                        raise ValueError("unexpected workload result")
-                    if fields["peak_cache_bytes"] > cache_bytes or fields["peak_cache_entries"] > 10:
-                        raise ValueError("cache payload or entry limit exceeded")
-                    if cache_bytes == 0 and (fields["hits"] != 0 or fields["misses"] != count * (5 if mode == "legacy" else 2)):
-                        raise ValueError("unexpected uncached row work")
-                    leak = re.fullmatch(r"leakcheck: allocs=(\d+) frees=(\d+) live_bytes=0\n?", result.stderr)
-                    if not leak or leak[1] != leak[2]:
-                        raise ValueError("probe allocations remain live")
-                    samples.append({"mode": mode, "repeat": repeat, **fields,
-                                    "process_allocations": int(leak[1]), "exit_code": result.returncode})
+                    counters = sample(result.stdout, result.stderr, mode, cache_bytes, count)
+                    samples.append({"repeat": repeat, **counters, "exit_code": result.returncode})
     if hashes != {name: digest(path) for name, path in paths.items()}:
         raise ValueError("sources or tools changed")
     record = {

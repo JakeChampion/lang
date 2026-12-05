@@ -13,8 +13,8 @@ git hash-object [-w] [-t KIND] [--literally] [--stdin] [--path=PATH | --no-filte
 git hash-object [-w] [-t KIND] --stdin-paths [--no-filters]
 git cat-file TYPE NAME
 git cat-file (-t | -s | -p | -e) NAME
-git cat-file (--batch | --batch-check) [--buffer | --no-buffer] [--batch-all-objects] [-z | -Z]
-git cat-file --batch-command [--buffer] [--batch-all-objects] [-z | -Z]
+git cat-file (--batch | --batch-check) [--buffer | --no-buffer] [--batch-all-objects] [--follow-symlinks] [-z | -Z]
+git cat-file --batch-command [--buffer] [--batch-all-objects] [--follow-symlinks] [-z | -Z]
 git rev-parse --sq-quote [ARG...]
 git rev-parse [--verify] [-q] [--short[=N]] [--git-dir] [--not] [--end-of-options] ARG...
 git verify-pack [-v | -s] [--object-format=HASH] FILE.idx...
@@ -35,7 +35,7 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   `core.autocrlf` setting control line endings. Writes honor `core.safecrlf`.
   `working-tree-encoding` accepts ASCII, ISO-8859 parts 1–11 and 13–16, UTF-8, UTF-16, UTF-32 and fixed-endian UCS-4.
   The wide encodings support either byte order and check Git’s BOM rules.
-  IBM437, IBM850, IBM858, IBM860–IBM863, IBM865, IBM866, IBM866NAV, KOI8-R, KOI8-RU, KOI8-U and Windows code pages 1250–1254, 1256 and 1257 also convert to UTF-8. Other clean conversions are pending. With `-w` it writes the object to the
+  CP770–CP775, IBM437, IBM850, IBM858, IBM860–IBM863, IBM865, IBM866, IBM866NAV, CP1125, KOI8-R, KOI8-RU, KOI8-U and Windows code pages 1250–1254, 1256 and 1257 also convert to UTF-8. For encodings listed in `core.checkRoundtripEncoding`, `-w` checks that encoding the converted bytes back reproduces the input before storing the blob. Other clean conversions are pending. With `-w` it writes the object to the
   store. A commit, a tree and a tag get the checks of `git fsck`, with the
   messages of git, before the port prints or writes them. `--literally`
   takes an object of any form and any kind.
@@ -47,6 +47,8 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   standard input.
 
 - Batch modes accept `=FORMAT` with the local header atoms `objectname`, `objecttype`, `objectmode`, `objectsize`, `objectsize:disk`, `deltabase`, and `rest`.
+- Tree and index paths supply their file mode to `%(objectmode)`. For a gitlink whose commit is absent locally, batch requests print the recorded object ID followed by `submodule`, matching Git 2.56.1.
+- `cat-file --follow-symlinks` resolves links within the stored tree for batch requests. Links outside the tree produce a length-prefixed target. A dangling link, a loop, or a non-directory in the path produces the corresponding batch status.
 - `cat-file --batch-command` reads local `info NAME` and `contents NAME` requests. With `--buffer`, `flush` executes the queued requests.
 - `rev-parse --resolve-git-dir PATH` prints a Git directory or the physical target of a gitfile. It also works outside a repository.
 - `rev-parse --local-env-vars` lists the repository-local environment variables, including outside a repository.
@@ -409,7 +411,7 @@ With git 2.43, these settings, messages and merges are also different:
   merges and one-sided changes need no conversion. An empty working-tree encoding
   or an explicit UTF-8 (also UTF8, case-insensitive) leaves the other conversions in effect.
   ASCII and US-ASCII preserve ASCII bytes. A high byte produces Git’s diagnostic for the affected conversion and the merge continues.
-  The supported ISO-8859, Windows, Macintosh, KOI8 and IBM437/850/858/865/866 encodings convert UTF-8 blobs to worktree bytes before the smudge filter and back to UTF-8 after the clean filter.
+  The supported ISO-8859, Windows, Macintosh, KOI8, CP770–CP775, CP1125 and IBM437/850/852/855/857/858/860/861/862/863/865/866/869 encodings convert UTF-8 blobs to worktree bytes before the smudge filter and back to UTF-8 after the clean filter.
   UCS-2 supports fixed byte orders and the BOM-aware UNICODE aliases during remerge.
   UCS-4 supports fixed byte orders and Git’s historical five- and six-byte blob encoding.
   UTF-16 and UTF-32 also support fixed byte orders and BOM detection, including Git’s UTF-16LE-BOM spelling. Checkout also supports UTF-16BE-BOM.

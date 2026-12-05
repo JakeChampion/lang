@@ -98,9 +98,8 @@ function level_logs(w: Walk, l: ignore.Level, own items: Item[]): Item[] {
     return items;
   }
   for m in [l.custom, l.dot, l.git, l.exclude] {
-    let text = m.glob_log();
-    if (text != "") {
-      items = items.append(logged("globset", logs.source("globset-0.4.14", "lib.rs"), 453, text));
+    for (line, text) in m.glob_logs() {
+      items = items.append(logged("globset", logs.source("globset-0.4.14", "lib.rs"), line, text));
     }
   }
   return items;
@@ -149,14 +148,16 @@ function too_big(w: Walk, path: string): boolean {
 }
 
 // Whether `path` is the file of the standard output.
-function is_stdout(w: Walk, path: string, ino: i64): boolean {
-  if (w.stdout_ino == 0i64 || ino != w.stdout_ino) {
+function is_stdout(w: Walk, path: string, e: DirEntry): boolean {
+  // A followed link has its own directory-entry inode, distinct from its target.
+  let may_follow = w.follow && (e.kind == DT_LNK || e.kind == DT_UNKNOWN);
+  if (w.stdout_ino == 0i64 || !may_follow && e.ino != w.stdout_ino) {
     return false;
   }
   let Ok(st) = stat(path) else {
     return false;
   };
-  return st.dev == w.stdout_dev;
+  return st.dev == w.stdout_dev && st.ino == w.stdout_ino;
 }
 
 // The entries of `dir`, by name with --sort path.
@@ -173,11 +174,32 @@ function entries(w: Walk, dir: string): Result[DirEntry[], IoError] {
   return Ok(list);
 }
 
+// Search the directories entered by this walk, starting with the nearest parent.
+function ancestor_path(stack: ignore.Stack, device: i64, inode: i64): Option[string] {
+  let i = stack.levels.len();
+  while (i > 0) {
+    i -= 1;
+    let level = stack.levels[i];
+    if (level.absolute) {
+      break;
+    }
+    if let Ok(parent) = stat(level.dir) {
+      if (parent.dev == device && parent.ino == inode) {
+        return Some(level.dir);
+      }
+    }
+  }
+  return None;
+}
+
 // The kind of the target of a link for -L, or an error message.
-function follow_kind(w: Walk, path: string): Result[u32, string] {
+function follow_kind(w: Walk, path: string, stack: ignore.Stack): Result[u32, string] {
   match (stat(path)) {
     Ok(st) => {
       if (st.is_dir) {
+        if let Some(ancestor) = ancestor_path(stack, st.dev, st.ino) {
+          return Err(f"File system loop found: {path} points to an ancestor {ancestor}");
+        }
         return Ok(DT_DIR);
       }
       return Ok(if (st.is_file) { DT_REG } else { DT_UNKNOWN });
@@ -189,10 +211,10 @@ function follow_kind(w: Walk, path: string): Result[u32, string] {
 }
 
 // The kind of an entry, with -L the kind of the target of a link.
-function resolved_kind(w: Walk, path: string, e: DirEntry): Result[u32, string] {
+function resolved_kind(w: Walk, path: string, e: DirEntry, stack: ignore.Stack): Result[u32, string] {
   let kind = kind_of(path, e);
   if (kind == DT_LNK && w.follow) {
-    return follow_kind(w, path);
+    return follow_kind(w, path, stack);
   }
   return Ok(kind);
 }
@@ -203,7 +225,7 @@ function entry(w: Walk, dir: string, e: DirEntry, stack: ignore.Stack, depth: i3
     return items;
   }
   let path = ignore.join(dir, e.name);
-  let kind = match (resolved_kind(w, path, e)) {
+  let kind = match (resolved_kind(w, path, e, stack)) {
     Ok(k) => k,
     Err(why) => {
       return items.append(message(why, true));
@@ -225,7 +247,7 @@ function entry(w: Walk, dir: string, e: DirEntry, stack: ignore.Stack, depth: i3
   if (kind != DT_REG && w.log > 0 && !points_to_dir(path)) {
     return items.append(filtered_log(path));
   }
-  if (kind != DT_REG || is_stdout(w, path, e.ino)) {
+  if (kind != DT_REG || is_stdout(w, path, e)) {
     return items;
   }
   if (too_big(w, path)) {

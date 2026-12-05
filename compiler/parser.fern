@@ -9946,9 +9946,12 @@ pub function type_str_vars(ty: string, acc: string[]): string[] {
       while (i < n && tv_word_char(ty[i] as i32)) {
         i += 1;
       }
-      let tok = slice_unchecked(ty, start, i).to_owned();
-      if (looks_type_var(tok) && !util.has_str(out, tok)) {
-        out = out.append(tok);
+      let word = slice_unchecked(ty, start, i);
+      if (looks_type_var(word)) {
+        let name = word.to_owned();
+        if (!util.has_str(out, name)) {
+          out = out.append(name);
+        }
       }
     } else {
       i += 1;
@@ -11652,7 +11655,7 @@ pub function const_reads(fd: ast.FuncDecl, body: ast.Stmt[], tparams: string[], 
   return tv_obj_body(body, TvScope { vars: vars, cts: lits, values: values, lits: true });
 }
 
-pub function looks_type_var(s: string): boolean {
+pub function looks_type_var(s: str): boolean {
   if (s.len() < 3 || s[0] != b'0' || s[1] != b'_' || s[2] >= b'0' && s[2] <= b'9') {
     return false;
   }
@@ -11679,8 +11682,12 @@ pub function array_method_element(spelling: string): string {
 // innermost element is not a bare type variable.
 pub function array_method_var(receiver: string): string {
   let elem = array_method_element(receiver);
-  while (array_method_element(elem).len() > 0) {
-    elem = array_method_element(elem);
+  while (elem.len() > 0) {
+    let inner = array_method_element(elem);
+    if (inner.len() == 0) {
+      break;
+    }
+    elem = inner;
   }
   if (looks_type_var(elem)) {
     return elem;
@@ -11694,8 +11701,12 @@ pub function array_method_var(receiver: string): string {
 pub function array_fold_binding(pattern: string, concrete: string): string {
   let p = array_method_element(pattern);
   let c = array_method_element(concrete);
-  while (c.len() > 0 && array_method_element(p).len() > 0) {
-    p = array_method_element(p);
+  while (c.len() > 0) {
+    let inner = array_method_element(p);
+    if (inner.len() == 0) {
+      break;
+    }
+    p = inner;
     c = array_method_element(c);
   }
   return c;
@@ -13346,32 +13357,12 @@ function stamp_value_block_ret(e: ast.Expr, decl_ty: string): ast.Expr {
 }
 
 function irt_method_ret(funcs: ast.FuncDecl[], recv_type: string, name: string): string {
-  let base = recv_type;
-  let b = 0;
-  while (b < base.len()) {
-    if (base[b] == b'[') {
-      base = slice_unchecked(base, 0, b).to_owned();
-      b = base.len();
-    }
-    b += 1;
-  }
-  for i in 0..funcs.len() {
-    if (funcs[i].name == name && funcs[i].receiver_type.len() > 0) {
-      let rb = funcs[i].receiver_type;
-      let r2 = 0;
-      while (r2 < rb.len()) {
-        if (rb[r2] == b'[') {
-          rb = slice_unchecked(rb, 0, r2).to_owned();
-          r2 = rb.len();
-        }
-        r2 += 1;
-      }
-      if (rb == base) {
-        return funcs[i].ret_type;
-      }
+  for fd in funcs {
+    if (fd.name == name && fd.receiver_type == recv_type) {
+      return fd.ret_type;
     }
   }
-  return "";
+  return generic_recv_ret_of(funcs, recv_type, name);
 }
 
 function irt_is_cmp(op: string): boolean {
@@ -13398,6 +13389,12 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
         return "boolean";
       }
       let left = irt_guess(b.left, params, funcs, structs, enums);
+      if (b.op == "+" && left == "str") {
+        let right = irt_guess(b.right, params, funcs, structs, enums);
+        if (right == "str" || right == "string") {
+          return "string";
+        }
+      }
       if (ast.is_checked_code(b.code)) {
         let right = irt_guess(b.right, params, funcs, structs, enums);
         let payload = irt_checked_integer(b, left, right);
@@ -13506,6 +13503,16 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
             return "";
           }
           return irt_call_ret(cid.name, c, params, funcs, structs, enums);
+        },
+        ast.ExprIndex(ix) => {
+          if let ast.ExprIdent(id) = ix.array {
+            for param in params {
+              if (param.name == id.name && (param.type_name == "fn[]" || param.type_name == "[fn]")) {
+                return spelling_without_own(param.fn_ret);
+              }
+            }
+          }
+          return "";
         },
         ast.ExprFieldAccess(mfa) => {
           if (mfa.display) {

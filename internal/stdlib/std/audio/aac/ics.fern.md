@@ -68,10 +68,10 @@ pub function info(input: [u8], reader: bits.Reader, grid: tables.Grid): Result[(
   }
   let groups: i32[] = [0];
   if (short) {
+    let (next, grouping) = bits.read(input, reader, 7)?;
+    reader = next;
     for i in 1..8 {
-      let (next, grouped) = bits.read(input, reader, 1)?;
-      reader = next;
-      if (grouped == 0u32) {
+      if ((grouping & 1u32 << (7 - i) as u32) == 0u32) {
         groups = groups.append(i);
       }
     }

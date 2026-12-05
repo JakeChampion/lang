@@ -1,3 +1,4 @@
+import "std/f32";
 import "std/hash/crc32";
 import "std/opus/pvq";
 import "std/opus/range";
@@ -156,7 +157,7 @@ function test_rotation_round_trip(): test.TestOutcome {
   let y = vq.exp_rotation(vq.exp_rotation(ramp(), 48, 1, 2, 5, vq.SPREAD_NORMAL), 48, -1, 2, 5, vq.SPREAD_NORMAL);
   for i in 0..48 {
     let d = y[i] - x[i];
-    if (d > 0.0001f32 || d < -0.0001f32) {
+    if (!d.is_finite() || d.abs() > 0.0001f32) {
       return test.fail("value " + i.to_string() + " moved by " + d.to_string());
     }
   }

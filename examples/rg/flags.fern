@@ -8,11 +8,13 @@ import "std/u8";
 import "std/number_parse";
 import "std/string";
 import "std/utf8";
+import "std/unicode";
 import "./colors";
 import "./encoding";
 import "./hyperlink";
 import "./logs";
 import "std/pcre";
+import "std/regex";
 
 // What rg does: write the selected lines, count them, name the files with
 // or without a selected line, list the files to search, or list the types.
@@ -437,6 +439,12 @@ function is_mode(name: string): boolean {
 }
 
 function set_switch(o: Options, name: string, flag: string): Result[Options, string] {
+  if (name == "multiline" || name == "stop-on-nonmatch") {
+    return Ok(with_bit(with_bit(o, MULTILINE, name == "multiline"), STOP_ON_NONMATCH, name == "stop-on-nonmatch"));
+  }
+  if (name == "word-regexp" || name == "line-regexp") {
+    return Ok(with_bit(with_bit(o, WORD, name == "word-regexp"), LINE, name == "line-regexp"));
+  }
   if (name == "column" || name == "no-column") {
     return Ok(with_bit(with_bit(o, COLUMN, name == "column"), COLUMN_SET, true));
   }
@@ -766,8 +774,8 @@ function set_count(o: Options, name: string, n: i32): Options {
   };
 }
 
-function missing(flag: string): string {
-  return "missing value for flag " + flag + ": missing argument for option '" + flag + "'";
+function missing(flag: string, option: string): string {
+  return "missing value for flag " + flag + ": missing argument for option '" + option + "'";
 }
 
 // The name of a long flag that is another name of a flag.
@@ -781,30 +789,35 @@ function long_flag(o: Options, args: string[], at: i32): Result[Step, string] {
   let eq = __memchr(arg, 61, 2);
   let end = if (eq >= 0) { eq } else { arg.len() };
   let flag = if (eq >= 0) { slice_unchecked(arg, 0, end).to_owned() } else { arg };
-  let name = alias(slice_unchecked(arg, 2, end).to_owned());
+  let raw = slice_unchecked(arg, 2, end).to_owned();
+  let short = if (raw.len() == 1) { long_name(raw[0]) } else { "" };
+  let name = if (short == "") { alias(raw) } else { short };
+  let display = if (short == "") { flag } else { "-" + raw };
   if (!takes_value(name)) {
-    return long_switch(o, arg, name, flag, eq, at);
+    return long_switch(o, arg, name, display, eq, at);
   }
   if (eq >= 0) {
-    let next = set_value(o, name, flag, slice_unchecked(arg, eq + 1, arg.len()).to_owned())?;
+    let next = set_value(o, name, display, slice_unchecked(arg, eq + 1, arg.len()).to_owned())?;
     return Ok(Step { o: next, next: at });
   }
   if (at >= args.len()) {
-    return Err(missing(flag));
+    return Err(missing(display, flag));
   }
-  let next = set_value(o, name, flag, args[at])?;
+  let next = set_value(o, name, display, args[at])?;
   return Ok(Step { o: next, next: at + 1 });
 }
 
 // The switch `--name`, which cannot take a value.
 function long_switch(o: Options, arg: string, name: string, flag: string, eq: i32, at: i32): Result[Step, string] {
-  if (!known(name)) {
-    return Err(unknown_long(name));
+  // Only -h/-V and --help/--version request output. --h and --V are inert switches.
+  let inert = name == "h" || name == "V";
+  if (!inert && !known(name)) {
+    return Err(unknown_long(utf8.from_bytes_lossy(name.bytes())));
   }
   if (eq >= 0) {
-    return Err(unexpected_value(flag, arg, eq));
+    return Err(unexpected_value(slice_unchecked(arg, 0, eq).to_owned(), arg, eq));
   }
-  return Ok(Step { o: set_switch(o, name, flag)?, next: at });
+  return Ok(Step { o: if (inert) { o } else { set_switch(o, name, flag)? }, next: at });
 }
 
 function unexpected_value(flag: string, arg: string, eq: i32): string {
@@ -836,7 +849,7 @@ function short_flags(o: Options, args: string[], at: i32): Result[Step, string] 
         return Ok(Step { o: next, next: at });
       }
       if (at >= args.len()) {
-        return Err(missing(flag));
+        return Err(missing(flag, flag));
       }
       let next = set_value(opts, name, flag, args[at])?;
       return Ok(Step { o: next, next: at + 1 });
@@ -905,7 +918,10 @@ function unknown_long(name: string): string {
   let given = trigrams(name);
   let similar: string[] = [];
   for candidate in ALL_NAMES {
-    if (similarity(given, trigrams(candidate)) * 10 >= 4 * trigram_union(given, trigrams(candidate))) {
+    let grams = trigrams(candidate);
+    let shared = similarity(given, grams);
+    let union = given.len() + grams.len() - shared;
+    if (shared * 10 >= 4 * union) {
       similar = similar.append("--" + candidate);
     }
   }
@@ -938,10 +954,6 @@ function similarity(a: string[], b: string[]): i32 {
     }
   }
   return n;
-}
-
-function trigram_union(a: string[], b: string[]): i32 {
-  return a.len() + b.len() - similarity(a, b);
 }
 
 // As in ripgrep, -o turns -c into --count-matches, and -v turns
@@ -990,30 +1002,65 @@ pub function escape(text: string): string {
   return out;
 }
 
-// Whether a pattern has an ASCII capital letter, for -S. As in ripgrep, a
-// letter after a `\` does not count.
-function has_upper(p: string): boolean {
-  let i = 0;
-  while (i < p.len()) {
-    let c = p[i];
-    if (c == b'\\') {
-      i += 2;
-      continue;
-    }
-    if (c >= b'A' && c <= b'Z') {
+// Unicode Uppercase includes both category Lu and Other_Uppercase.
+function uppercase(cp: i32, extra: Cell[i32[]]): boolean {
+  if ((cp as char).is_upper()) {
+    return true;
+  }
+  if (cp < 128) {
+    return false;
+  }
+  let ranges = extra.get();
+  if (ranges.len() == 0) {
+    ranges = unicode.property_ranges("Other_Uppercase").unwrap_or([]);
+    extra.set(ranges);
+  }
+  for k in 0..ranges.len() / 2 {
+    if (cp >= ranges[2 * k] && cp <= ranges[2 * k + 1]) {
       return true;
     }
-    i += 1;
   }
   return false;
 }
 
-function ignores_case(o: Options): boolean {
+// PCRE2 checks unescaped characters in the pattern text.
+function has_upper(p: string, fixed: boolean, extra: Cell[i32[]]): boolean {
+  let i = 0;
+  let escaped = false;
+  while (i < p.len()) {
+    let Some((cp, width)) = utf8.decode_at(p, i) else {
+      i += 1;
+      escaped = false;
+      continue;
+    };
+    if (!escaped && uppercase(cp, extra)) {
+      return true;
+    }
+    escaped = !fixed && !escaped && cp == 92;
+    i += width;
+  }
+  return false;
+}
+
+function ignores_case(o: Options, syntax: Option[string]): boolean {
   if (o.case != 2) {
     return o.case == 1;
   }
+  let empty: i32[] = [];
+  let extra = cell_new(empty);
+  if let Some(pattern) = syntax {
+    let literal = cell_new(false);
+    let upper = cell_new(false);
+    let _ = regex.check_literals(pattern, !o.has(NO_UNICODE), Some((cp: i32): void => {
+      literal.set(true);
+      if (!upper.get() && uppercase(cp, extra)) {
+        upper.set(true);
+      }
+    }));
+    return literal.get() && !upper.get();
+  }
   for p in o.patterns {
-    if (has_upper(p)) {
+    if (has_upper(p, o.has(FIXED), extra)) {
       return false;
     }
   }
@@ -1025,6 +1072,7 @@ function ignores_case(o: Options): boolean {
 // `(?x)` end with it.
 pub function pattern(o: Options): string {
   let body = joined(o);
+  let prefix = inline_flags(o, body);
   if (o.has(LINE)) {
     // Fixed strings are escaped. Only the -x wrapper supplies anchors.
     let lines = o.has(FIXED) && o.eol == "\x00";
@@ -1032,7 +1080,7 @@ pub function pattern(o: Options): string {
   } else if (o.has(WORD)) {
     body = "\\b{start-half}(?:" + body + ")\\b{end-half}";
   }
-  return inline_flags(o) + body;
+  return prefix + body;
 }
 
 // The -e patterns as one alternation, each in a group, as ripgrep joins
@@ -1050,7 +1098,7 @@ pub function joined(o: Options): string {
 }
 
 // The inline flags that the options put before the pattern.
-function inline_flags(o: Options): string {
+function inline_flags(o: Options, pattern: string): string {
   let out = if (o.has(NO_UNICODE)) { "(?-u)" } else { "" };
   if (o.has(MULTILINE)) {
     out += if (o.has(DOTALL)) { "(?ms)" } else { "(?m)" };
@@ -1061,7 +1109,7 @@ function inline_flags(o: Options): string {
   if (o.eol == "\r\n") {
     out += "(?mR)";
   }
-  if (ignores_case(o)) {
+  if (ignores_case(o, if (o.has(FIXED)) { None } else { Some(pattern) })) {
     out += "(?i)";
   }
   return out;
@@ -1110,34 +1158,10 @@ function pcre_escape(p: string): string {
 // --multiline-dotall, and CRLF with --crlf. With --smart-case, the pattern
 // ignores the case when it has no capital letter outside an escape.
 pub function pcre_options(o: Options): pcre.Options {
-  let caseless = if (o.case != 2) { o.case == 1 } else { !pcre_upper(pcre_joined(o)) };
   return pcre.Options {
-    ...pcre.options(), caseless: caseless, multiline: true, dotall: o.has(MULTILINE) && o.has(DOTALL), extended: false,
+    ...pcre.options(), caseless: ignores_case(o, None), multiline: true, dotall: o.has(MULTILINE) && o.has(DOTALL), extended: false,
     utf: !o.has(NO_UNICODE), crlf: o.eol == "\r\n",
   };
-}
-
-// Whether a character after no backslash is a capital letter.
-function pcre_upper(p: string): boolean {
-  let i = 0;
-  while (i < p.len()) {
-    if (p[i] == 92u8) {
-      i += 2;
-      while (i < p.len() && (p[i] as i32 & 192) == 128) {
-        i += 1;
-      }
-      continue;
-    }
-    let start = i;
-    i += 1;
-    while (i < p.len() && (p[i] as i32 & 192) == 128) {
-      i += 1;
-    }
-    if (has_upper(slice_unchecked(p, start, i) + "")) {
-      return true;
-    }
-  }
-  return false;
 }
 
 // A pattern that matches nothing, for -f with no pattern.

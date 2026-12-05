@@ -4,6 +4,7 @@
 // A color is -1 for no color, 0 to 7 for a name, 256 + N for the ANSI 256
 // color N, or RGB + (r << 16 | g << 8 | b) for a color of 24 bits.
 import "std/string";
+import "std/unicode";
 
 const RGB: i32 = 16777216;
 
@@ -149,7 +150,7 @@ function styled(s: Spec, value: string): Result[Spec, string] {
 // A color name, a number of the ANSI 256 colors, or three numbers with
 // commas between them. A number is decimal, or hexadecimal after `0x`.
 function parse_color(text: string): Result[i32, string] {
-  let lower = text.to_ascii_lower();
+  let lower = text.to_lower();
   for i in 0..NAMES.len() {
     if (NAMES[i] == lower) {
       return Ok(i);

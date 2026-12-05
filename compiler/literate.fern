@@ -1,5 +1,8 @@
 import "./util";
 import "std/string";
+import "std/utf8";
+import "std/option";
+import "std/unicode";
 import "std/array";
 
 function is_backtick(b: u8): boolean {
@@ -46,16 +49,6 @@ function fence_open_len(line: string): i32 {
   return 0;
 }
 
-function fence_lang(line: string): string {
-  let info = fence_info(line);
-  let j = 0;
-  let m = info.len();
-  while (j < m && info[j] != b' ' && info[j] != b'\t') {
-    j += 1;
-  }
-  return slice_unchecked(info, 0, j).to_owned().to_ascii_lower();
-}
-
 function fence_info(line: string): string {
   let i = leading_ws_len(line);
   let n = line.len();
@@ -86,20 +79,35 @@ function split_ws(s: string): string[] {
 
 struct Directives { file: string, name: string, entry: boolean, test: boolean }
 
-function directives(line: string): Directives {
-  let d = Directives { file: "", name: "", entry: false, test: false };
-  for w in split_ws(fence_info(line)) {
-    if (w.starts_with("file=")) {
-      d = Directives { ...d, file: trim_quotes(slice_unchecked(w, 5, w.len()).to_owned()) };
-    } else if (w.starts_with("name=")) {
-      d = Directives { ...d, name: trim_quotes(slice_unchecked(w, 5, w.len()).to_owned()) };
-    } else if (w == "entry") {
-      d = Directives { ...d, entry: true };
-    } else if (w == "test") {
-      d = Directives { ...d, test: true };
-    }
+function apply_directive(d: Directives, w: string): Directives {
+  if (w.starts_with("file=")) {
+    return Directives { ...d, file: trim_quotes(slice_unchecked(w, 5, w.len()).to_owned()) };
   }
-  return d;
+  if (w.starts_with("name=")) {
+    return Directives { ...d, name: trim_quotes(slice_unchecked(w, 5, w.len()).to_owned()) };
+  }
+  return match (w) {
+    "entry" => Directives { ...d, entry: true },
+    "test" => Directives { ...d, test: true },
+    _ => d,
+  };
+}
+
+function directives(info: string): Directives {
+  let d = Directives { file: "", name: "", entry: false, test: false };
+  let start = 0;
+  let i = 0;
+  while (i < info.len()) {
+    let cp = if (info[i] < 128u8) { (info[i] as i32, 1) } else { utf8.decode_at(info, i).unwrap_or((65533, 1)) };
+    if ((cp.0 as char).is_whitespace()) {
+      if (start < i) {
+        d = apply_directive(d, slice_unchecked(info, start, i));
+      }
+      start = i + cp.1;
+    }
+    i += cp.1;
+  }
+  return if (start < i) { apply_directive(d, slice_unchecked(info, start, i)) } else { d };
 }
 
 function trim_quotes(s: string): string {
@@ -206,10 +214,14 @@ pub function join_range(lines: string[], from: i32, to: i32): string {
 
 function fence_block(lines: string[], open: i32, count: i32, raw: string): Block {
   let b = Block { kind: PROSE, name: "", raw: raw, line: open + 1, is_entry: false, first: open + 1, count: count };
-  if (fence_lang(lines[open]) != "fern") {
+  let info = fence_info(lines[open]);
+  if (info.len() < 4 || !slice_unchecked(info, 0, 4).eq_ignore_ascii_case("fern")) {
     return b;
   }
-  let d = directives(lines[open]);
+  if (info.len() > 4 && info[4] != b' ' && info[4] != b'\t') {
+    return b;
+  }
+  let d = directives(slice_unchecked(info, 4, info.len()));
   if (d.file.len() > 0) {
     return Block { ...b, kind: FILE, name: d.file, is_entry: d.entry };
   }

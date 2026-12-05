@@ -61,6 +61,12 @@ function main(): i32 {
 	if len(asm) == 0 {
 		t.Fatal("self-host compiler emitted 0 bytes for the TCP server program")
 	}
+	for _, helper := range []string{"tcp_listen", "tcp_local_port", "tcp_accept", "tcp_close"} {
+		call := "call __fn___fern_" + helper
+		if !strings.Contains(string(asm), call+".r\n") || strings.Contains(string(asm), call+"\n") {
+			t.Errorf("%s must use the native register entry", helper)
+		}
+	}
 	progBin := buildBin(t, gcc, dir, "tcp_server", string(asm))
 
 	cmd := runX86_64Bin(runner, progBin)

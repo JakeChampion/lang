@@ -197,9 +197,10 @@ not standard output, and with `e`, `=` or `F`.
 ## What the port does not do
 
 On Linux, the port reads the encoding of an unqualified locale name from
-LC_CTYPE in the locale directory or archive. For other categories it compares
-legacy codesets by name. Some gconv synonyms, such as `latin1` for
-`ISO-8859-1`, can give a different result. On Darwin the port takes the
+LC_CTYPE in the locale directory or archive. It recognizes the glibc aliases for UTF-8 and
+the ISO-8859 family, CP1251, KOI8-U, TIS-620, GB2312, Big5 and Big5-HKSCS.
+Other legacy codesets use the gconv spelling comparison, so an unlisted synonym
+can give a different result. On Darwin the port takes the
 encoding from the locale name.
 
 These differences come from faults of the regex of glibc. The port gives

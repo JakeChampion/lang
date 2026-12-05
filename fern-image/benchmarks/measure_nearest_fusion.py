@@ -33,6 +33,26 @@ def record_baseline(binary, compiler, output):
     output.write_text(json.dumps(record, indent=2) + "\n")
 
 
+PIPELINE = "fern-image/packages/pipeline/pipeline.fern"
+
+
+def check_baseline(original, hashes):
+    shared = {name: value for name, value in hashes.items()
+              if name not in {"baseline_binary", "candidate_binary", "collector", "baseline_provenance"}}
+    shared["binary"] = hashes["baseline_binary"]
+    if original.keys() != shared.keys():
+        missing = sorted(shared.keys() - original.keys())
+        extra = sorted(original.keys() - shared.keys())
+        raise SystemExit(f"baseline fingerprint set differs: missing={missing}, extra={extra}")
+    for name, expected in shared.items():
+        if name != PIPELINE and original[name] != expected:
+            raise SystemExit("baseline input or tool changed: " + name)
+    if not isinstance(original[PIPELINE], str) or not re.fullmatch(r"[0-9a-f]{64}", original[PIPELINE]):
+        raise SystemExit("invalid baseline pipeline fingerprint")
+    if original[PIPELINE] == shared[PIPELINE]:
+        raise SystemExit("pipeline implementations are identical")
+
+
 def main():
     if len(sys.argv) == 5 and sys.argv[1] == "record-baseline":
         record_baseline(*(Path(p).resolve() for p in sys.argv[2:]))
@@ -45,13 +65,7 @@ def main():
     paths.update({"compiler": compiler, "collector": Path(__file__), "baseline_binary": baseline,
                   "candidate_binary": candidate, "baseline_provenance": provenance})
     hashes = {name: digest(path) for name, path in paths.items()}
-    pipeline = "fern-image/packages/pipeline/pipeline.fern"
-    for name, value in original["sha256"].items():
-        expected = hashes["baseline_binary"] if name == "binary" else hashes.get(name)
-        if name != pipeline and value != expected:
-            raise SystemExit("baseline input or tool changed: " + name)
-    if original["sha256"][pipeline] == hashes[pipeline]:
-        raise SystemExit("pipeline implementations are identical")
+    check_baseline(original["sha256"], hashes)
     version = subprocess.check_output([str(compiler), "-version"], text=True).strip()
     if version != original["compiler_version"]:
         raise SystemExit("compiler version changed")
@@ -72,7 +86,7 @@ def main():
         raise SystemExit("measurement input or tool changed")
     record = {
         "compiler_version": version, "sha256": hashes,
-        "baseline_pipeline_sha256": original["sha256"][pipeline],
+        "baseline_pipeline_sha256": original["sha256"][PIPELINE],
         "baseline_source_commit": original["source_commit"], "baseline_build": original,
         "host": platform.platform(), "concurrency": 1, "warmup_processes": 0,
         "flags": "-target x86-64-linux with FERN_LEAKCHECK=1, no quarantine",

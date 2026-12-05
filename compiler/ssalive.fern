@@ -165,13 +165,13 @@ function graph_error_at(f: ssa.SFunc, at: i32[]): string {
     if (b.id < 0 || ssa.position_of(at, b.id) != bi) {
       return "duplicate or negative block id";
     }
-    if (b.term.kind_tag < ssa.TERM_RET || b.term.kind_tag > ssa.TERM_UNREACHABLE) {
+    if (b.term.kind_tag < ssa.TERM_RET || b.term.kind_tag > ssa.TERM_SWITCH) {
       return "invalid terminator";
     }
     if (b.term.kind_tag == ssa.TERM_RET && (b.term.value < -1 || b.term.value >= f.nvals)) {
       return "return value out of range";
     }
-    if (b.term.kind_tag == ssa.TERM_BRIF && (b.term.cond < 0 || b.term.cond >= f.nvals)) {
+    if (ssa.tests(b.term) && (b.term.cond < 0 || b.term.cond >= f.nvals)) {
       return "condition value out of range";
     }
     for pi in 0..b.preds.len() {
@@ -207,7 +207,7 @@ function graph_error_at(f: ssa.SFunc, at: i32[]): string {
         if (pred_index(f.blocks[sb], b.id) < 0) {
           return "missing predecessor edge";
         }
-      } else if (b.term.kind_tag == ssa.TERM_BRIF || b.term.kind_tag == ssa.TERM_BR && si == 0) {
+      } else if (ssa.tests(b.term) || b.term.kind_tag == ssa.TERM_BR && si == 0) {
         return "negative successor";
       }
     }
@@ -445,7 +445,7 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: boolean[], 
     if (b.term.kind_tag == ssa.TERM_RET) {
       up = exposed(up, def_b, def_k, bi, b.insts.len(), b.term.value, dependencies);
     }
-    if (b.term.kind_tag == ssa.TERM_BRIF) {
+    if (ssa.tests(b.term)) {
       up = exposed(up, def_b, def_k, bi, b.insts.len(), b.term.cond, dependencies);
     }
     bi += 1;

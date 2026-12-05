@@ -22,6 +22,7 @@ import urllib.request
 import wave
 
 from bench_cpu import cpu_model
+from bench_hash import sha
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = [
@@ -33,14 +34,6 @@ CASES = [
     ("music-6ch", 6),
     ("music-8ch", 8),
 ]
-
-
-def sha(path):
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        while chunk := stream.read(256 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def fixtures():
@@ -97,12 +90,32 @@ def fields(output):
     return {key: int(value) for key, value in (line.split("=", 1) for line in output.splitlines() if "=" in line)}
 
 
-def check_timing(row, process_ns):
+def check_timing(row, process_ns, observations):
     if not 0 < row["wall_ns"] <= process_ns:
         raise ValueError(f"decode time {row['wall_ns']} ns outside process duration {process_ns} ns")
     latencies = [row[f"frame_{key}_ns"] for key in ("p50", "p90", "p99", "max")]
     if not 0 <= latencies[0] <= latencies[1] <= latencies[2] <= latencies[3] <= process_ns:
         raise ValueError(f"invalid frame latencies {latencies} for process duration {process_ns} ns")
+
+    # Each increase at rank r applies to all observations from r through the maximum.
+    minimum_ns = 0
+    previous_rank = 0
+    previous_ns = 0
+    for percentile, elapsed in zip((50, 90, 99, 100), latencies):
+        rank = (percentile * observations + 99) // 100
+        if rank == previous_rank and elapsed != previous_ns:
+            raise ValueError(f"inconsistent frame latencies at rank {rank} of {observations}")
+        minimum_ns += (elapsed - previous_ns) * (observations - rank + 1)
+        previous_rank = rank
+        previous_ns = elapsed
+    if row["wall_ns"] + minimum_ns > process_ns:
+        raise ValueError(f"decode and frame latency passes exceed process duration {process_ns} ns")
+
+
+def check_allocation_counters(row):
+    for key in ("allocs", "fresh_bytes"):
+        if row.get(key, -1) < 0:
+            raise ValueError(f"missing or negative {key}")
 
 
 def check_peak_rss(row):
@@ -152,7 +165,7 @@ def main():
         stdlib = args.stdlib.resolve()
         subprocess.run([str(compiler), "-stdlib", str(stdlib), "-O", "-target", target,
                         "-o", str(fern), str(ROOT / "bench/audio/qoa_decode.fern")], check=True)
-        sources = [ROOT / "scripts/bench-audio", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/audio-reference/qoa_bench.c", ROOT / "scripts/audio-reference/qoa.c",
+        sources = [ROOT / "scripts/bench-audio", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/bench_hash.py", ROOT / "scripts/audio-reference/qoa_bench.c", ROOT / "scripts/audio-reference/qoa.c",
                    ROOT / "bench/audio/qoa_decode.fern", ROOT / "bench/audio/latency.fern", stdlib / "std/audio/qoa.fern.md"]
         result = {
             "schema": 3,
@@ -187,6 +200,7 @@ def main():
             checksum = pcm_checksum(decoded, args.frames * channels)
             decoded.unlink()
             samples = args.frames * channels * args.rounds
+            qoa_frames = args.rounds * math.ceil(args.frames / 5120)
             rows = {"fern": [], "c": []}
             for trial in range(args.trials):
                 for side in (["fern", "c"] if trial % 2 == 0 else ["c", "fern"]):
@@ -196,8 +210,10 @@ def main():
                     process_ns = time.monotonic_ns() - start
                     row = fields(run.stdout)
                     try:
-                        check_timing(row, process_ns)
+                        check_timing(row, process_ns, qoa_frames)
                         check_peak_rss(row)
+                        if side == "fern":
+                            check_allocation_counters(row)
                     except ValueError as error:
                         raise SystemExit(f"{name} {side} trial {trial + 1}: {error}") from error
                     if row["samples"] != samples or row["checksum"] != checksum:
@@ -206,7 +222,6 @@ def main():
                     row["process_ns"] = process_ns
                     rows[side].append(row)
             median = {side: statistics.median(row["wall_ns"] for row in side_rows) for side, side_rows in rows.items()}
-            qoa_frames = args.rounds * math.ceil(args.frames / 5120)
             case = {
                 "channels": channels,
                 "wav_sha256": sha(source),
@@ -215,8 +230,8 @@ def main():
                 "checksum": checksum,
                 "median_ns_per_sample": {side: value / samples for side, value in median.items()},
                 "fern_over_c": median["fern"] / median["c"],
-                "fern_allocs_per_frame": rows["fern"][0]["allocs"] / qoa_frames,
-                "fern_fresh_bytes_per_frame": rows["fern"][0]["fresh_bytes"] / qoa_frames,
+                "fern_allocs_per_frame": statistics.median(row["allocs"] for row in rows["fern"]) / qoa_frames,
+                "fern_fresh_bytes_per_frame": statistics.median(row["fresh_bytes"] for row in rows["fern"]) / qoa_frames,
                 "frame_latency_ns": {side: {**{key: statistics.median(row[f"frame_{key}_ns"] for row in side_rows)
                                                 for key in ("p50", "p90", "p99")},
                                              "max": max(row["frame_max_ns"] for row in side_rows)}

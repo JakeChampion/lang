@@ -87,25 +87,46 @@ pub function invalid_at(text: string): i32 {
   return if (offset == text.len()) { -1 } else { offset };
 }
 
-// `text` with each byte that is not part of a valid UTF-8 character written
-// as `\xHH`, as ripgrep shows a pattern.
+// Display pattern bytes as ripgrep does in invalid UTF-8 diagnostics.
 pub function escaped(text: string): string {
   let h = buf_new(text.len());
   let start = 0;
   let i = 0;
   while (i < text.len()) {
-    i = __ascii_run(text, i);
-    if (i == text.len()) {
-      break;
-    }
-    if let Some((_, width)) = utf8.decode_at(text, i) {
-      i += width;
+    let byte = text[i];
+    if (byte > 32u8 && byte < 127u8 && byte != 92u8) {
+      i += 1;
       continue;
     }
+    if (byte >= 128u8) {
+      if let Some((_, width)) = utf8.decode_at(text, i) {
+        i += width;
+        continue;
+      }
+    }
     buf_push_range(h, text, start, i);
-    buf_push(h, "\\x");
-    buf_push_byte(h, HEX[text[i] as i32 >> 4] as i32);
-    buf_push_byte(h, HEX[text[i] as i32 & 15] as i32);
+    match (byte) {
+      0u8 => {
+        buf_push(h, "\\0");
+      },
+      9u8 => {
+        buf_push(h, "\\t");
+      },
+      10u8 => {
+        buf_push(h, "\\n");
+      },
+      13u8 => {
+        buf_push(h, "\\r");
+      },
+      92u8 => {
+        buf_push(h, "\\\\");
+      },
+      _ => {
+        buf_push(h, "\\x");
+        buf_push_byte(h, HEX[byte as i32 >> 4] as i32);
+        buf_push_byte(h, HEX[byte as i32 & 15] as i32);
+      }
+    }
     i += 1;
     start = i;
   }

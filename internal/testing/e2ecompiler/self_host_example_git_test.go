@@ -226,6 +226,40 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			t.Run("batch follows tree symlinks", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				must := func(data string, args ...string) string {
+					t.Helper()
+					out, err, code := oracle.run(t, dir, data, args...)
+					if code != 0 {
+						t.Fatalf("git %v: %s", args, err)
+					}
+					return strings.TrimSpace(out)
+				}
+				var entries strings.Builder
+				for _, entry := range []struct{ mode, name, body string }{
+					{"100644", "file", "payload"}, {"120000", "alias", "file"},
+					{"120000", "abs", "/outside"}, {"120000", "up", "../outside"},
+					{"120000", "broken", "absent"}, {"120000", "cycle", "cycle"},
+				} {
+					hash := must(entry.body, "hash-object", "-w", "--stdin")
+					fmt.Fprintf(&entries, "%s blob %s\t%s\n", entry.mode, hash, entry.name)
+				}
+				tree := must(entries.String(), "mktree")
+				paths := []string{"alias", "file/", "cycle", "abs/sub", "up/sub", "broken", "missing"}
+				for _, term := range []string{"\n", "\x00"} {
+					args := []string{"cat-file", "--batch", "--follow-symlinks"}
+					if term == "\x00" {
+						args = append(args, "-Z")
+					}
+					var data strings.Builder
+					for _, path := range paths {
+						data.WriteString(tree + ":" + path + term)
+					}
+					gitCompare(t, oracle, port, dir, data.String(), args...)
+				}
+			})
 			t.Run("closed standard input", func(t *testing.T) {
 				want, _, code := oracle.run(t, top, "", "hash-object", "--stdin")
 				if code != 0 {
@@ -269,7 +303,14 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				outside := t.TempDir()
 				for _, args := range [][]string{
 					{"-C", top, "-C", "d", "-C", "", "rev-parse", "--show-prefix", "HEAD"},
+					{"--no-pager", "-C", top, "log", "-1", "--oneline"},
+					{"--no-optional-locks", "-C", top, "rev-parse", "HEAD"},
+					{"-C", top, "--no-optional-locks", "hash-object", "-w", "a.txt"},
+					{"-C", top, "-P", "-C", "d", "--no-pager", "rev-parse", "--show-prefix"},
 					{"-C", top, "-C", "d/e", "hash-object", "f.bin"},
+					{"-C", top, "-C", "d/e", "cat-file", "-t", ":f.bin"},
+					{"-C", top, "-C", "d/e", "cat-file", "-t", ":3:f.bin"},
+					{"-C", top, "-C", "d/e", "cat-file", "-t", ":3:./f.bin"},
 					{"-C", top, "-C", "missing", "rev-parse", "HEAD"},
 					{"-C", top, "-C", "a.txt", "rev-parse", "HEAD"},
 				} {
@@ -485,6 +526,20 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					gitCompare(t, oracle, port, dir, blob+"\n"+blob+"\n", "cat-file", "--batch-check")
 				}
 			})
+			t.Run("batch reports a missing submodule commit", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				oid := strings.Repeat("1", run.digits)
+				tree, stderr, code := oracle.run(t, dir, "160000 commit "+oid+"\tchild\n", "mktree", "--missing")
+				if code != 0 {
+					t.Fatal(stderr)
+				}
+				path := strings.TrimSpace(tree) + ":child"
+				out, stderr, code := port.run(t, dir, path+"\n"+oid+"\n", "cat-file", "--batch")
+				if code != 0 || stderr != "" || out != oid+" submodule\n"+oid+" missing\n" {
+					t.Fatalf("got exit %d, stdout %q, stderr %q", code, out, stderr)
+				}
+			})
 			t.Run("batch discovers a new pack", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
@@ -588,6 +643,12 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"cat-file", "-s", zero}},
 				{"", []string{"cat-file", "-e", "HEAD"}},
 				{"", []string{"cat-file", "-e", zero}},
+				{":a.txt\n:0:a.txt\nHEAD:a.txt\n:1:a.txt\n" + blob + "\n", []string{"cat-file", "--batch-check=%(objectmode)|%(objectname)"}},
+				{"HEAD:\nHEAD:/\nHEAD:d/\nHEAD:d//\nHEAD:d//e\nHEAD:a.txt/\nHEAD:./d/../a.txt/.\n", []string{"cat-file", "--batch-check=%(objectmode)|%(objectname)"}},
+				{"", []string{"cat-file", "-t", "HEAD:/d"}},
+				{"", []string{"cat-file", "-t", "HEAD:d//e"}},
+				{"", []string{"cat-file", "-t", "HEAD:./a.txt/"}},
+				{"info HEAD\ninfo HEAD:../outside\ninfo HEAD\nflush\n", []string{"cat-file", "--batch-command", "--buffer"}},
 				{"HEAD:a.txt  \tinput label\nmissing trailing\n", []string{"cat-file", "--batch-check=%(objectmode)|%(objectname)|%(rest)"}},
 				{"HEAD\n", []string{"cat-file", "--batch-ch=%(objectname)", "--no-b"}},
 				{"info HEAD\nflush\n", []string{"cat-file", "--batch-co", "--bu"}},
@@ -974,6 +1035,22 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					}
 				}
 			})
+			t.Run("hash-object worktree encoding round trip", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("f working-tree-encoding=UTF-16 text eol=lf\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				for _, setting := range []string{"UTF-16LE", "ASCII, utf-16", "UTF16", ""} {
+					if _, stderr, code := oracle.run(t, dir, "", "config", "core.checkRoundtripEncoding", setting); code != 0 {
+						t.Fatal(stderr)
+					}
+					for _, data := range []string{"\xfe\xff\x00A", "\xff\xfeA\x00", "\xff\xfe", "\xff\xfe\r\x00\n\x00"} {
+						gitCompare(t, oracle, port, dir, data, "hash-object", "--stdin", "--path=f")
+						gitCompare(t, oracle, port, dir, data, "hash-object", "-w", "--stdin", "--path=f")
+					}
+				}
+			})
 			t.Run("hash-object worktree encoding aliases", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
@@ -997,19 +1074,35 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					data[i] = byte(i)
 				}
 				for _, encoding := range []string{
+					"CP770", "CP771", "CP772", "CP773", "CP774", "CP775", "IBM775", "CSPC775BALTIC",
 					"850", "CP850", "IBM850", "CSPC850MULTILINGUAL",
+					"852", "CP852", "IBM852", "CSPCP852", "OSF10020354",
+					"855", "CP855", "IBM855", "CSIBM855", "OSF10020357",
 					"858", "CP858", "IBM858", "CSPC858MULTILINGUAL",
 					"860", "CP860", "IBM860", "CSIBM860",
-					"861", "CP861", "IBM861", "CPIBM861",
-					"862", "CP862", "IBM862", "CSPC862LATINHEBREW",
-					"863", "CP863", "IBM863", "CSIBM863",
+					"861", "CP861", "IBM861", "CPIBM861", "OSF1002035D",
+					"862", "CP862", "IBM862", "CSPC862LATINHEBREW", "OSF1002035E",
+					"863", "CP863", "IBM863", "CSIBM863", "OSF1002035F",
 					"865", "CP865", "IBM865", "CSIBM865",
 					"866NAV", "CP866NAV", "IBM866NAV",
+					"CP1125", "RUSCII", "IBM848",
 				} {
 					if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("f working-tree-encoding="+encoding+"\n"), 0o600); err != nil {
 						t.Fatal(err)
 					}
 					gitCompare(t, oracle, port, dir, string(data[:]), "hash-object", "-w", "--path=f", "--stdin")
+				}
+			})
+			t.Run("hash-object Turkish and Greek DOS worktree encodings", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				for _, encoding := range []string{"857", "CP857", "CSIBM857", "IBM857", "OSF10020359", "869", "CP-GR", "CP869", "CSIBM869", "IBM869", "OSF10020365"} {
+					if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("f working-tree-encoding="+encoding+"\n"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					for _, data := range []string{"\xa1\xe0\xfe", "\x80", "\xd5", "\xe7"} {
+						gitCompare(t, oracle, port, dir, data, "hash-object", "--path=f", "--stdin")
+					}
 				}
 			})
 			t.Run("hash-object Thai worktree encodings", func(t *testing.T) {

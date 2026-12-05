@@ -1,3 +1,4 @@
+import "std/f32";
 import "std/f64";
 import "std/opus/pitch";
 import "std/test";
@@ -49,7 +50,7 @@ function test_iir_undoes_fir(): test.TestOutcome {
   let back = pitch.iir(err, 0, a, 240, 24, mem);
   for i in 0..240 {
     let d = back.y[i] - s[i];
-    if (d > 0.01f32 || d < -0.01f32) {
+    if (!d.is_finite() || d.abs() > 0.01f32) {
       return test.fail("sample " + i.to_string() + " is " + back.y[i].to_string() + ", not " + s[i].to_string());
     }
   }
@@ -60,7 +61,7 @@ function test_iir_undoes_fir(): test.TestOutcome {
 function test_lpc_of_a_first_order_process(): test.TestOutcome {
   let a = pitch.lpc([1.0f32, 0.5f32, 0.25f32], 2);
   let d0 = a[0] + 0.5f32;
-  if (d0 > 0.0001f32 || d0 < -0.0001f32 || a[1] > 0.0001f32 || a[1] < -0.0001f32) {
+  if (!d0.is_finite() || !a[1].is_finite() || d0.abs() > 0.0001f32 || a[1].abs() > 0.0001f32) {
     return test.fail("the coefficients are " + a[0].to_string() + " and " + a[1].to_string());
   }
   return test.pass();

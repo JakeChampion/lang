@@ -32,6 +32,8 @@ def tone(frames, channels, rate, equal):
 
 
 def ratio(signal, noise):
+    if not math.isfinite(signal) or signal <= 0 or not math.isfinite(noise) or noise < 0:
+        raise ValueError(f'invalid PCM power: signal={signal}, noise={noise}')
     return 10 * math.log10(signal / noise) if noise > 0 else math.inf
 
 

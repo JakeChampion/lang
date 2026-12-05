@@ -1,15 +1,65 @@
 """Check MediaStore item validation and binary fixture transport."""
 
+import http.client
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location("player_check", Path(__file__).with_name("emulator_check.py"))
 check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
+
+
+class AdbTests(unittest.TestCase):
+    def test_invalid_utf8_in_android_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            adb = Path(directory, "adb")
+            adb.write_text("#!/bin/sh\nprintf 'log\\377\\r\\n'\n")
+            adb.chmod(0o755)
+            with patch.dict(os.environ, {"PATH": directory}):
+                self.assertEqual(check.adb("logcat"), "log\ufffd\n")
+                self.assertEqual(check.adb("exec-out", binary=True), b"log\xff\r\n")
+
+
+class FixtureServerTests(unittest.TestCase):
+    def test_byte_ranges(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "av.mp4")
+            path.write_bytes(b"0123456789")
+            with check.ThreadingHTTPServer(("127.0.0.1", 0), check.handler_for(path)) as server:
+                thread = threading.Thread(target=server.serve_forever)
+                thread.start()
+                try:
+                    for method, value, status, selected, length, body in [
+                        ("GET", "bytes=-3", 206, "bytes 7-9/10", 3, b"789"),
+                        ("GET", "bytes=-20", 206, "bytes 0-9/10", 10, b"0123456789"),
+                        ("GET", "bytes=7-", 206, "bytes 7-9/10", 3, b"789"),
+                        ("GET", "bytes=2-4", 206, "bytes 2-4/10", 3, b"234"),
+                        ("GET", "bytes=10-", 416, "bytes */10", 0, b""),
+                        ("GET", "bytes=-0", 416, "bytes */10", 0, b""),
+                        ("GET", "bytes=-", 416, "bytes */10", 0, b""),
+                        ("HEAD", "bytes=2-4", 200, None, 10, b""),
+                        ("HEAD", "bytes=10-", 200, None, 10, b""),
+                    ]:
+                        with self.subTest(method=method, value=value):
+                            conn = http.client.HTTPConnection(*server.server_address, timeout=3)
+                            try:
+                                conn.request(method, "/av.mp4", headers={"Range": value})
+                                response = conn.getresponse()
+                                self.assertEqual(response.status, status)
+                                self.assertEqual(response.getheader("Content-Range"), selected)
+                                self.assertEqual(response.getheader("Content-Length"), str(length))
+                                self.assertEqual(response.read(), body)
+                            finally:
+                                conn.close()
+                finally:
+                    server.shutdown()
+                    thread.join()
 
 
 class ContentSourceTests(unittest.TestCase):

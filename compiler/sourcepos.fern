@@ -7,8 +7,11 @@ pub function no_source(): SourceInfo {
 }
 
 pub function blanks(n: i32): SourcePos[] {
-  let out: SourcePos[] = [];
-  for i in 0..n {
+  return padded([], n);
+}
+
+function padded(out: SourcePos[], n: i32): SourcePos[] {
+  for i in out.len()..n {
     out = out.append(SourcePos { line: 0, col: "0" });
   }
   return out;
@@ -20,13 +23,12 @@ pub function merge(a: SourceInfo, b: SourceInfo, map: i32[]): SourceInfo {
   }
   let out = a;
   out = grow_values(out, map);
-  let i = 0;
-  while (i < b.values.len() && i < map.len()) {
+  let count = if (b.values.len() < map.len()) { b.values.len() } else { map.len() };
+  for i in 0..count {
     let v = map[i];
     if (v >= 0 && b.values[i].line > 0) {
       out = SourceInfo { ...out, values: out.values.with(v, b.values[i]) };
     }
-    i += 1;
   }
   return out;
 }
@@ -42,11 +44,8 @@ pub function continued(source: SourceInfo, block: i32, cont: i32): SourceInfo {
   if (source.entry.line == 0 || block < 0 || block >= source.terms.len()) {
     return source;
   }
-  let out = source;
-  while (out.terms.len() <= cont) {
-    out = SourceInfo { ...out, terms: out.terms.append(SourcePos { line: 0, col: "0" }) };
-  }
-  return SourceInfo { ...out, terms: out.terms.with(cont, source.terms[block]) };
+  let terms = padded(source.terms, cont + 1);
+  return SourceInfo { ...source, terms: terms.with(cont, source.terms[block]) };
 }
 
 // The value `to` takes the position of the value `from`.
@@ -54,10 +53,7 @@ pub function copied_value(source: SourceInfo, from: i32, to: i32): SourceInfo {
   if (source.entry.line == 0) {
     return source;
   }
-  let rows = source.values;
-  while (rows.len() <= to) {
-    rows = rows.append(SourcePos { line: 0, col: "0" });
-  }
+  let rows = padded(source.values, to + 1);
   return SourceInfo { ...source, values: rows.with(to, at(source.values, from)) };
 }
 
@@ -75,10 +71,7 @@ function grow_values(own out: SourceInfo, map: i32[]): SourceInfo {
       n = v + 1;
     }
   }
-  while (out.values.len() < n) {
-    out = SourceInfo { ...out, values: out.values.append(SourcePos { line: 0, col: "0" }) };
-  }
-  return out;
+  return SourceInfo { ...out, values: padded(out.values, n) };
 }
 
 // pad_values pads the value positions of a source with empty ones up to n.
@@ -86,9 +79,5 @@ pub function pad_values(source: SourceInfo, n: i32): SourceInfo {
   if (source.entry.line == 0) {
     return source;
   }
-  let values = source.values;
-  while (values.len() < n) {
-    values = values.append(SourcePos { line: 0, col: "0" });
-  }
-  return SourceInfo { ...source, values: values };
+  return SourceInfo { ...source, values: padded(source.values, n) };
 }

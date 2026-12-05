@@ -402,26 +402,17 @@ function xing_side(input: [u8], at: i32, h: header.Header): Result[void, pcm.Aud
   return Ok(());
 }
 
-function track_header(input: [u8], at: i32, end: i32, free_bytes: i32, limits: pcm.Limits): Result[(header.Header, i32), pcm.AudioError] {
-  if (at > end) {
-    return Err(pcm.Header);
-  }
-  let h = inspect_cached(input[:end], at, free_bytes, limits)?;
-  if (h.bytes > end - at) {
-    return Err(pcm.Truncated);
-  }
-  let side_start = at + 4 + (if (h.crc) { 2 } else { 0 });
-  let end = side_start + header.side_bytes(h);
-  if (end > at + h.bytes) {
-    return Err(pcm.Header);
-  }
-  return Ok((h, xing_position(input, at, h)));
-}
-
 pub function inspect_track(input: [u8], limits: pcm.Limits): Result[Track, pcm.AudioError] {
   let at = audio_start(input, limits)?;
   let end = metadata.audio_end(input)?;
-  return track_at(input, at, end, 0, limits);
+  if (at > end) {
+    return Err(pcm.Header);
+  }
+  let h = inspect_cached(input[:end], at, 0, limits)?;
+  if (h.bytes > end - at) {
+    return Err(pcm.Truncated);
+  }
+  return track_at(input, at, end, h, 0);
 }
 
 pub function inspect_first_frame(input: [u8], at: i32, limits: pcm.Limits): Result[Track, pcm.AudioError] {
@@ -433,11 +424,15 @@ pub function inspect_first_frame_cached(input: [u8], at: i32, free_bytes: i32, l
   if (h.bytes > input.len() - at) {
     return Err(pcm.Truncated);
   }
-  return track_at(input, at, at + h.bytes, framing.extent(h, free_bytes), limits);
+  return track_at(input, at, at + h.bytes, h, free_bytes);
 }
 
-function track_at(input: [u8], at: i32, end: i32, free_bytes: i32, limits: pcm.Limits): Result[Track, pcm.AudioError] {
-  let (h, tag) = track_header(input, at, end, free_bytes, limits)?;
+function track_at(input: [u8], at: i32, end: i32, h: header.Header, free_bytes: i32): Result[Track, pcm.AudioError] {
+  let side_bytes = 4 + (if (h.crc) { 2 } else { 0 }) + header.side_bytes(h);
+  if (side_bytes > h.bytes) {
+    return Err(pcm.Header);
+  }
+  let tag = xing_position(input, at, h);
   let declared = 0u32;
   let skip = 0;
   let padding = 0;

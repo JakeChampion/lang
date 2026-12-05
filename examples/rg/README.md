@@ -25,7 +25,7 @@ searches the current directory, and it writes each name without the leading
 | Option | Long form | Effect |
 | --- | --- | --- |
 | `-e P` | `--regexp P` | A pattern. Give it more than once for more patterns. |
-| `-i`, `-s`, `-S` | `--ignore-case`, `--case-sensitive`, `--smart-case` | The case rule. The last one wins. `-S` ignores the case when no pattern has a capital letter. |
+| `-i`, `-s`, `-S` | `--ignore-case`, `--case-sensitive`, `--smart-case` | The case rule. The last one wins. With the default regex engine, `-S` ignores case when the patterns contain a literal and none of their literals is uppercase. |
 | `-v` | `--invert-match` | Select the lines that do not match. |
 | `-w` | `--word-regexp` | Match only between `\b{start-half}` and `\b{end-half}`. |
 | `-P` | `--pcre2`, `--no-pcre2` | Search with `std/pcre`, which has the syntax and the matches of PCRE2: look-ahead and look-behind, back references, atomic groups, possessive repetitions, `\K`, named groups, calls of groups and conditions. |

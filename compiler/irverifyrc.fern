@@ -422,9 +422,18 @@ function arg_local(ops: ir.Op[], i: i32, k: i32): i32 {
   return ops[j].i32_imm;
 }
 
+function has_table(ops: ir.Op[]): boolean {
+  for o in ops {
+    if (o.kind_tag == ir.K_BR_TABLE) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function is_flow_kind(t: i32): boolean {
   return t == ir.K_BLOCK || t == ir.K_LOOP || t == ir.K_IF || t == ir.K_ELSE || t == ir.K_END
-    || t == ir.K_BR || t == ir.K_BRIF || t == ir.K_RETURN;
+    || t == ir.K_BR || t == ir.K_BRIF || t == ir.K_BR_TABLE || t == ir.K_RETURN;
 }
 
 // True when the call at i retains, releases or moves one of the locals in
@@ -894,7 +903,7 @@ function plain_span(ops: ir.Op[], from: i32, to: i32, donor: i32, flag: i32): bo
   let depth = 0;
   for j in from + 1..to {
     let t = ops[j].kind_tag;
-    if (t == ir.K_RETURN || (t == ir.K_BR || t == ir.K_BRIF) && ops[j].i32_imm >= depth
+    if (t == ir.K_RETURN || ir.branch_reach(ops[j]) >= depth
       || writes_local(ops[j], donor) || writes_local(ops[j], flag)) {
       return false;
     }
@@ -1226,6 +1235,13 @@ pub function verify_rc_fn(fn_name: string, ops: ir.Op[], n_params: i32, sigs: rc
   for i in 0..ops.len() {
     if (is_reuse_alloc(ops[i], k_calld)) {
       r = RcResult { ...r, sites: r.sites + 1 };
+      if (has_table(ops)) {
+        r = RcResult { ...r, problems: r.problems.append(irverify.Problem {
+          fn_name: fn_name, op: i, kind: "br_table",
+          msg: "a reuse site in a function with a br_table: the flow graph has no edges for a table",
+        }) };
+        continue;
+      }
       if (null_token(ops, i)) {
         r = RcResult { ...r, checked: r.checked + 1 };
         continue;

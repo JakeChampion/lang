@@ -1,6 +1,7 @@
 import contextlib
 import importlib.util
 import io
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -14,6 +15,20 @@ spec = importlib.util.spec_from_file_location(
 )
 walkie = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(walkie)
+
+
+class AdbTextTest(unittest.TestCase):
+    def test_malformed_device_text_preserves_logs_and_command_status(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, PATH=directory):
+            adb = Path(directory, "adb")
+            adb.write_text("#!/bin/sh\nprintf 'Walkie\\377ready'\nprintf 'error\\376detail' >&2\nexit \"$1\"\n")
+            adb.chmod(0o700)
+            self.assertEqual(walkie.adb("0"), "Walkie\ufffdready")
+            self.assertEqual(walkie.adb("7", check=False, include_stderr=True), "Walkie\ufffdreadyerror\ufffddetail")
+            with self.assertRaises(subprocess.CalledProcessError) as failure:
+                walkie.adb("7")
+            self.assertEqual(failure.exception.returncode, 7)
+            self.assertEqual(failure.exception.stderr, "error\ufffddetail")
 
 
 class PhaseLogTest(unittest.TestCase):
@@ -191,6 +206,21 @@ class NodeTest(unittest.TestCase):
 
 
 class DiagnosticTest(unittest.TestCase):
+    def test_nonzero_force_stop_fails_the_check_and_attempts_both_packages(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, PATH=directory), \
+             mock.patch.object(walkie, "run"), mock.patch.object(walkie, "save", return_value=""), \
+             contextlib.redirect_stdout(io.StringIO()):
+            adb = Path(directory, "adb")
+            adb.write_text('#!/bin/sh\nprintf "%s\\n" "$4" >> "$0.calls"\nexit 7\n')
+            adb.chmod(0o700)
+            with self.assertRaises(SystemExit) as result:
+                walkie.main("first.apk", "second.apk", directory)
+            self.assertEqual(result.exception.code, 1)
+            self.assertEqual(Path(directory, "adb.calls").read_text().splitlines(), [walkie.FIRST, walkie.SECOND])
+            failure = Path(directory, "failure.txt").read_text()
+            self.assertIn(walkie.FIRST, failure)
+            self.assertIn("exit status 7", failure)
+
     def test_an_unreachable_device_keeps_the_first_failure_and_diagnostics(self):
         timeout = subprocess.TimeoutExpired(["adb", "logcat"], walkie.WAIT_SECONDS)
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(
@@ -204,6 +234,32 @@ class DiagnosticTest(unittest.TestCase):
             self.assertIn("FAIL the peer was lost", output.getvalue())
             self.assertEqual(Path(directory, "failure.txt").read_text(), "the peer was lost\n")
             self.assertIn("timed out", Path(directory, "logcat.txt").read_text())
+
+    def test_host_launch_errors_preserve_the_first_failure_and_attempt_both_stops(self):
+        for stage in ("run", "logcat", "force-stop"):
+            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as directory:
+                run_error = FileNotFoundError("missing install executable") if stage == "run" else None
+                log_error = PermissionError("logcat launch denied") if stage != "force-stop" else None
+
+                def adb(*args, **kwargs):
+                    if args == ("shell", "am", "force-stop", walkie.FIRST):
+                        raise OSError("first force-stop failed")
+                    return ""
+
+                with mock.patch.object(walkie, "run", side_effect=run_error), mock.patch.object(
+                    walkie, "logcat", side_effect=log_error, return_value=""
+                ), mock.patch.object(walkie, "adb", side_effect=adb) as commands, contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaises(SystemExit) as result:
+                        walkie.main("first.apk", "second.apk", directory)
+                self.assertEqual(result.exception.code, 1)
+                self.assertEqual([call.args for call in commands.call_args_list[-2:]], [
+                    ("shell", "am", "force-stop", walkie.FIRST), ("shell", "am", "force-stop", walkie.SECOND)
+                ])
+                expected = str(run_error or log_error or "first force-stop failed")
+                self.assertEqual(Path(directory, "failure.txt").read_text(), expected + "\n")
+                if log_error:
+                    self.assertIn(str(log_error), Path(directory, "logcat.txt").read_text())
+                    self.assertIn("/proc/net/udp", Path(directory, "diagnostics.txt").read_text())
 
     def test_a_timeout_during_the_run_fails_after_cleanup(self):
         timeout = subprocess.TimeoutExpired(["adb", "install"], walkie.WAIT_SECONDS)
@@ -242,6 +298,20 @@ class DiagnosticTest(unittest.TestCase):
         for _, kwargs in commands[:-2]:
             self.assertGreater(kwargs["timeout"], 0)
             self.assertLessEqual(kwargs["timeout"], walkie.WAIT_SECONDS)
+
+    def test_timeout_preserves_partial_streams_without_using_a_partial_pid(self):
+        def adb(*args, **kwargs):
+            if args[:2] == ("shell", "pidof"):
+                raise subprocess.TimeoutExpired(args, 1, output=b"123", stderr=b"offline\xff")
+            return ""
+
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(walkie, "adb", side_effect=adb) as calls:
+            walkie.diagnostics(directory)
+            report = Path(directory, "diagnostics.txt").read_text()
+            self.assertIn("123", report)
+            self.assertIn("offline\ufffd", report)
+            self.assertIn("timed out", report)
+            self.assertFalse(any(call.args[:2] == ("shell", "debuggerd") for call in calls.call_args_list))
 
     def test_diagnostic_commands_share_one_deadline(self):
         times = iter([0])

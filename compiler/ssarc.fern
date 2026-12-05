@@ -1374,6 +1374,10 @@ function drop_variant_fields(own r: irtables.LowerState, slot: i32, t: typeinfo.
       drops = drops.append(v);
     }
   }
+  let members = table_members(f, t, drops, structs);
+  if (members.len() > 0) {
+    return variant_table(r, t, f, drops, members, Search { slot: slot, scratch: scratch, chain: false, secret: false });
+  }
   let bounds = tag_bounds(f, t, drops, structs);
   if (bounds.len() > 0) {
     return variant_search(r, t, f, drops, bounds, 0, bounds.len(), 0, Search { slot: slot, scratch: scratch, chain: false, secret: false });
@@ -1386,6 +1390,68 @@ function drop_variant_fields(own r: irtables.LowerState, slot: i32, t: typeinfo.
     r = drop_member_fields(r, slot, t, drops[k], scratch, f);
   }
   return close_ifs(r, drops.len());
+}
+
+// The members of `t` in the order of their tags, for a table on the tag with
+// one entry for each member. It is empty when a test of each arm in turn is
+// not slower, or when the tags of the members are not consecutive, as in a
+// `type A | B` union.
+function table_members(f: ssasem.Func, t: typeinfo.Type, arms: semrecords.Variant[], structs: irtables.StructTab): Bound[] {
+  let none: Bound[] = [];
+  if (tag_bounds(f, t, arms, structs).len() == 0) {
+    return none;
+  }
+  let all: Bound[] = [];
+  for v in f.enums[semrecords.find_enum(f.enums, t)].variants {
+    if (semrecords.inhabited(v)) {
+      let shape = member_shape(f, t, v.name);
+      let arm: i32 = -1;
+      for k in 0..arms.len() {
+        if (arms[k].name == v.name) {
+          arm = k;
+        }
+      }
+      all = all.append(Bound { shape: shape, index: irtables.shape_index(structs, shape), arm: arm });
+    }
+  }
+  all = util.sorted_by(all, bound_after);
+  for k in 0..all.len() {
+    if (all[k].index != all[0].index + k) {
+      return none;
+    }
+  }
+  return all;
+}
+
+// The arm for the box in `s.slot`, by a table on its index in `members`.
+// Block k ends at the arm of `arms[k]`, and the outer block ends after all of
+// them. A member with no arm goes to the end of the outer block.
+function variant_table(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func, arms: semrecords.Variant[], members: Bound[], s: Search): irtables.LowerState {
+  let n = arms.len();
+  let shapes: string[] = [];
+  let depths: i32[] = [];
+  for m in members {
+    shapes = shapes.append(m.shape);
+    depths = depths.append(if (m.arm >= 0) { m.arm } else { n });
+  }
+  for _ in 0..n + 1 {
+    r = emit(r, ir.op_block(0));
+  }
+  r = emit(r, ir.op_load_local(s.slot));
+  r = emit(r, ir.op_variant_index(shapes, members[0].index));
+  r = emit(r, ir.op_br_table(depths, n));
+  for k in 0..n {
+    r = emit(r, ir.op_end());
+    if (s.chain) {
+      r = chain_arm(r, n - k, arms[k], t, f, s.secret);
+    } else {
+      r = drop_member_fields(r, s.slot, t, arms[k], s.scratch, f);
+      if (k < n - 1) {
+        r = emit(r, ir.op_br(n - 1 - k));
+      }
+    }
+  }
+  return emit(r, ir.op_end());
 }
 
 // One bound of the search of a drop helper: the shape of a member, its index
@@ -1956,8 +2022,8 @@ function popped(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func): i
   return emit(r, ir.op_end());
 }
 
-// One arm of the chain loop, with `d` `if` ops around it. It ends with a
-// branch on each path.
+// One arm of the chain loop, with `d` `if` or `block` ops around it inside the
+// block of the arms. It ends with a branch on each path.
 function chain_arm(own r: irtables.LowerState, d: i32, v: semrecords.Variant, t: typeinfo.Type, f: ssasem.Func, secret: boolean): irtables.LowerState {
   r = drop_chain_fields(r, d, v, t, f, secret);
   let tail = self_tail_field(v, t);
@@ -1994,8 +2060,11 @@ function drop_variant_chain(own r: irtables.LowerState, t: typeinfo.Type, f: ssa
       arms = arms.append(v);
     }
   }
+  let members = table_members(f, t, arms, structs);
   let bounds = tag_bounds(f, t, arms, structs);
-  if (bounds.len() > 0) {
+  if (members.len() > 0) {
+    r = variant_table(r, t, f, arms, members, Search { slot: CHAIN_NODE, scratch: 0, chain: true, secret: secret });
+  } else if (bounds.len() > 0) {
     r = variant_search(r, t, f, arms, bounds, 0, bounds.len(), 0, Search { slot: CHAIN_NODE, scratch: 0, chain: true, secret: secret });
   } else {
     for v in arms {
@@ -2506,7 +2575,7 @@ function block_of(f: ssasem.Func, id: i32): ssa.SBlock {
       return b;
     }
   }
-  return ssa.SBlock { id: -1, insts: [], term: ssa.STerm { kind_tag: ssa.TERM_NONE, cond: 0, target: 0, t: 0, f: 0, value: 0 }, preds: [] };
+  return ssa.SBlock { id: -1, insts: [], term: ssa.STerm { kind_tag: ssa.TERM_NONE, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] }, preds: [] };
 }
 
 function links_none(links: i32[], d: i32): boolean {

@@ -49,7 +49,8 @@ WAIT_SECONDS = 30
 
 
 def adb(*args, check=True, timeout=WAIT_SECONDS, include_stderr=False):
-    result = subprocess.run(["adb", *args], check=check, capture_output=True, text=True, timeout=timeout)
+    result = subprocess.run(["adb", *args], check=check, capture_output=True,
+                            encoding="utf-8", errors="replace", timeout=timeout)
     return result.stdout + (result.stderr if include_stderr else "")
 
 
@@ -304,6 +305,16 @@ def screenshot(path):
         f.write(image)
 
 
+def error_details(error):
+    lines = [str(error)]
+    if isinstance(error, (subprocess.TimeoutExpired, subprocess.CalledProcessError)):
+        for name, data in (("stdout", error.stdout), ("stderr", error.stderr)):
+            if data:
+                text = data.decode("utf-8", errors="replace") if isinstance(data, bytes) else data
+                lines.append(f"{name}: {text}")
+    return "\n".join(lines)
+
+
 def diagnostics(out):
     """Save device state and native stacks before cleanup, within one deadline."""
     deadline = time.monotonic() + WAIT_SECONDS
@@ -318,7 +329,8 @@ def diagnostics(out):
         try:
             text = adb(*command, check=False, timeout=remaining, include_stderr=True)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as error:
-            text = str(error)
+            sections.append(error_details(error) + "\n")
+            return ""
         sections.append(text + "\n")
         return text
 
@@ -388,9 +400,16 @@ def run(apk, second_apk, out, cleanup):
     type_server(w, h, out)
 
 
+def save_error(out, name, error):
+    try:
+        Path(out, name).write_text(error_details(error) + "\n")
+    except OSError as write_error:
+        print(f"walkie check: {write_error}", file=sys.stderr, flush=True)
+
+
 def check_device(apk, second_apk, out, cleanup):
     failure = None
-    errors = (Failure, subprocess.CalledProcessError, subprocess.TimeoutExpired)
+    errors = (Failure, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError)
     try:
         run(apk, second_apk, out, cleanup)
     except errors as e:
@@ -399,16 +418,16 @@ def check_device(apk, second_apk, out, cleanup):
         log = save(out)
         print("\n".join(line for line in log.splitlines() if "walkie" in line or "DEBUG" in line), flush=True)
     except errors as e:
-        Path(out, "logcat.txt").write_text(str(e) + "\n")
         failure = failure or e
+        save_error(out, "logcat.txt", e)
     if failure is not None:
         try:
             diagnostics(out)
         except OSError as e:
-            Path(out, "diagnostics-error.txt").write_text(str(e) + "\n")
+            save_error(out, "diagnostics-error.txt", e)
     for package in (FIRST, SECOND):
         try:
-            adb("shell", "am", "force-stop", package, check=False)
+            adb("shell", "am", "force-stop", package)
         except errors as e:
             failure = failure or e
     return failure
@@ -424,7 +443,7 @@ def main(apk, second_apk, out):
         print(f"walkie check: {e}", file=sys.stderr, flush=True)
         failure = failure or e
     if failure is not None:
-        Path(out, "failure.txt").write_text(str(failure) + "\n")
+        save_error(out, "failure.txt", failure)
         print(f"FAIL {failure}", flush=True)
         sys.exit(1)
     print("ok", flush=True)

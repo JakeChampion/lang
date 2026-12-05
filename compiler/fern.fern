@@ -5091,13 +5091,19 @@ function lsp_inlay_hints(q: Asked, m: lsp.Message): string {
 
 function lsp_semantic_tokens(q: Asked): string {
   let out: lsp.SemanticToken[] = [];
+  let cached_line = 0;
+  let text = "";
   for mi in lsp_doc_modules(q.d, q.path) {
     for t in lsptokens.semantic_tokens(q.d.prog, mi) {
       let (line, col) = util.doc_pos(q.d.maps, t.line, t.col);
       if (line > 0) {
-        let text = lsp.line_text(q.text, util.pos_line(line));
+        let doc_line = util.pos_line(line);
+        if (cached_line != doc_line) {
+          cached_line = doc_line;
+          text = lsp.line_text(q.text, doc_line);
+        }
         let start = lsp.utf16_col(text, col);
-        out = out.append(lsp.SemanticToken { line: util.pos_line(line) - 1, start: start, len: lsp.utf16_col(text, col + t.len) - start, kind: t.kind });
+        out = out.append(lsp.SemanticToken { line: doc_line - 1, start: start, len: lsp.utf16_col(text, col + t.len) - start, kind: t.kind });
       }
     }
   }

@@ -27,15 +27,11 @@ compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/boots
 target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
 
 
-def floats(data):
-    return struct.unpack('<' + 'f' * (len(data) // 4), data)
-
-
 def check_pcm(label, actual, expected, tolerance):
     if not expected or len(actual) != len(expected):
         raise ValueError(f"{label}: expected {len(expected)} PCM bytes, got {len(actual)}")
     peak = 0.0
-    for a, b in zip(floats(actual), floats(expected)):
+    for (a,), (b,) in zip(struct.iter_unpack('<f', actual), struct.iter_unpack('<f', expected)):
         error = abs(a - b)
         if not error < tolerance:
             raise ValueError(f"{label}: sample difference {error} exceeds tolerance {tolerance}")
@@ -108,15 +104,22 @@ with tempfile.TemporaryDirectory() as tmp:
             actual = (tmp / 'ours.f32').read_bytes()
             if actual != reference:
                 raise ValueError(f"{vector['name']}: scalar reference mismatch")
-            decoded = [min(32767, max(-32768, int(v * 32768 + (0.5 if v >= 0 else -0.5)))) for v in floats(actual)]
-            expected = struct.unpack('<' + 'h' * (len(pcm) // 2), pcm)
             # Some ISO PCM files omit the final encoded frame. Compare every supplied sample.
-            if not expected or not len(expected) <= len(decoded) <= len(expected) + 2304:
-                raise ValueError(f"{vector['name']}: unexpected decoded sample count {len(decoded)}")
-            difference = max(abs(a - b) for a, b in zip(decoded, expected))
+            decoded_count, expected_count = len(actual) // 4, len(pcm) // 2
+            if not expected_count or not expected_count <= decoded_count <= expected_count + 2304:
+                raise ValueError(f"{vector['name']}: unexpected decoded sample count {decoded_count}")
+            decoded = struct.iter_unpack('<f', actual)
+            difference = squared_error = 0
+            for (expected,), (sample,) in zip(struct.iter_unpack('<h', pcm), decoded):
+                integer = min(32767, max(-32768, int(sample * 32768 + (0.5 if sample >= 0 else -0.5))))
+                delta = integer - expected
+                difference = max(difference, abs(delta))
+                squared_error += delta * delta
+            if any(not math.isfinite(sample) for (sample,) in decoded):
+                raise ValueError(f"{vector['name']}: nonfinite trailing PCM")
             if difference > 1:
                 raise ValueError(f"{vector['name']}: maximum ISO integer difference {difference}")
-            mse = sum((a - b) ** 2 for a, b in zip(decoded, expected)) / len(expected)
+            mse = squared_error / expected_count
             psnr = 10 * math.log10(32767 ** 2 / mse) if mse else math.inf
             if psnr < 96:
                 raise ValueError(f"{vector['name']}: ISO PSNR {psnr} below 96 dB")

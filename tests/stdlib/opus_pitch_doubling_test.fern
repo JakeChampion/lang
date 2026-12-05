@@ -1,3 +1,4 @@
+import "std/f32";
 import "std/hash/crc32";
 import "std/opus/pitch";
 import "std/test";
@@ -121,7 +122,7 @@ function test_a_doubled_period_is_removed(): test.TestOutcome {
     x = x.append((1000.0f64 * phase.sin()) as f32);
   }
   let d = pitch.remove_doubling(x, 1024, 15, 960, 400, 0, 0.0f32);
-  if (d.period < 199 || d.period > 201 || d.gain < 0.9f32) {
+  if (d.period < 199 || d.period > 201 || !d.gain.is_finite() || d.gain < 0.9f32) {
     return test.fail("the period is " + d.period.to_string() + " with the gain " + d.gain.to_string());
   }
   return test.pass();

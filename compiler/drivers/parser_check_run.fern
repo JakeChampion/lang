@@ -49,6 +49,8 @@ function main(): i32 {
   r = r.it("return types of nested match payloads", check_nested_payload_returns);
   r = r.it("result payload return types", check_result_payload_returns);
   r = r.it("interpolated string returns", check_interpolation_returns);
+  r = r.it("method returns on specialized receivers", check_receiver_returns);
+  r = r.it("owned returns from text concatenation", check_text_concat_returns);
   r = r.it("checked integer returns", check_checked_integer_returns);
   r = r.it("bitwise complement returns", check_complement_returns);
   r = r.it("string index and slice returns", check_string_subscript_returns);
@@ -56,6 +58,8 @@ function main(): i32 {
   r = r.it("cast return types", check_cast_returns);
   r = r.it("declared enum payload returns", check_declared_payload_returns);
   r = r.it("callback parameters supply the call result", check_callback_returns);
+  r = r.it("block-local return bindings", check_local_returns);
+  r = r.it("calls through indexed callbacks", check_indexed_callback_returns);
   r = r.it("generic call return types", check_generic_call_returns);
   r = r.it("generic result substitution", check_generic_result_substitution);
   return r.finish();
@@ -1930,6 +1934,33 @@ function check_nested_payload_returns(): test.TestOutcome {
   return test.pass();
 }
 
+function check_receiver_returns(): test.TestOutcome {
+  let defs = "struct Box[T] { value: T } function (b: Box[T]) read(): T { return b.value; }";
+  for ty in ["string", "Option[u8]", "i32"] {
+    let source = defs + " function unpack(b: Box[" + ty + "]): " + ty + " { return b.read(); }";
+    let mod = parser.parse_module(lexer.tokenize(source));
+    let missing = ast.FuncDecl { ...mod.funcs[1], ret_type: "" };
+    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [mod.funcs[0], missing] });
+    if (out.funcs[1].ret_type != ty) {
+      return test.fail("expected " + ty + " from Box[" + ty + "].read(), got " + out.funcs[1].ret_type);
+    }
+  }
+  return test.pass();
+}
+
+function check_text_concat_returns(): test.TestOutcome {
+  for expr in ["a + a", "a + b", "b + a", "b + b", "(a + a) + b", "a + (a + b)"] {
+    let source = "function join(a: str, b: string): string { return " + expr + "; }";
+    let mod = parser.parse_module(lexer.tokenize(source));
+    let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
+    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
+    if (out.funcs[0].ret_type != "string") {
+      return test.fail("expected string from " + expr + ", got " + out.funcs[0].ret_type);
+    }
+  }
+  return test.pass();
+}
+
 function check_interpolation_returns(): test.TestOutcome {
   for text in ["{n}", "{n} units", "count {n}"] {
     let source = "function label(n: i32): string { return f\"" + text + "\"; }";
@@ -2045,6 +2076,49 @@ function check_declared_payload_returns(): test.TestOutcome {
     let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
     if (out.funcs[0].ret_type != "string") {
       return test.fail("expected string from " + pattern + ", got " + out.funcs[0].ret_type);
+    }
+  }
+  return test.pass();
+}
+
+function check_local_returns(): test.TestOutcome {
+  let prefix = "function read(n: i32): i32 { return n; } ";
+  for (body, want) in [
+    ("let copy = text; let another = copy; return another;", "string"),
+    ("let value: i64 = 42; return value;", "i64"),
+    ("if (true) { let text = 1u64; } return text;", "string"),
+    ("let read: (i32) => string = callback; return read(42);", "string"),
+    ("let read = callback; return read(42);", "string"),
+    ("let copy = callback; let read = copy; return read(42);", "string"),
+    ("let copy = callback; if (true) { let copy = 1; return copy(42); }", ""),
+    ("let read = 0; return read(42);", ""),
+    ("let value = text; for value in other_module.items() { return value; }", ""),
+    ("let (text, other) = other_module.pair(); return text;", ""),
+  ] {
+    let source = prefix + "function run(text: string, callback: (i32) => string): i32 { " + body + " }";
+    let mod = parser.parse_module(lexer.tokenize(source));
+    let missing = ast.FuncDecl { ...mod.funcs[1], ret_type: "" };
+    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: mod.funcs.with(1, missing) });
+    if (out.funcs[1].ret_type != want) {
+      return test.fail("expected '" + want + "' from " + body + ", got '" + out.funcs[1].ret_type + "'");
+    }
+  }
+  return test.pass();
+}
+
+function check_indexed_callback_returns(): test.TestOutcome {
+  for fixture in [
+    ("((i32) => string)[]", "string"), ("[(i32) => Option[u64]]", "Option[u64]"),
+    ("((i32) => u16[])[]", "u16[]"), ("i32[]", ""), ("((i32) => i32)[][]", ""),
+  ] {
+    for body in ["return fs[0](42);", "let alias = fs; let copy = alias; return copy[0](42);"] {
+      let source = "function run(fs: " + fixture.0 + "): i32 { " + body + " }";
+      let mod = parser.parse_module(lexer.tokenize(source));
+      let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
+      let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
+      if (out.funcs[0].ret_type != fixture.1) {
+        return test.fail("expected '" + fixture.1 + "' from indexing " + fixture.0 + " in " + body + ", got '" + out.funcs[0].ret_type + "'");
+      }
     }
   }
   return test.pass();

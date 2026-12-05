@@ -13,6 +13,33 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def sample(stdout, stderr, cache_bytes, count):
+    keys = {"cache_bytes", "count", "allocations", "bump_before", "bump_after", "bump_delta",
+            "hits", "misses", "peak_cache_bytes", "peak_cache_entries", "checksum"}
+    fields = {}
+    for item in stdout.split():
+        key, _, value = item.partition("=")
+        if key not in keys or key in fields or not re.fullmatch(r"[0-9]+", value):
+            raise ValueError(f"invalid row-cache measurement field: {item}")
+        fields[key] = int(value)
+    if keys - fields.keys():
+        raise ValueError(f"missing row-cache measurements: {sorted(keys - fields.keys())}")
+    if fields["cache_bytes"] != cache_bytes or fields["count"] != count or fields["checksum"] != count * 17:
+        raise ValueError("unexpected workload result")
+    leak = re.fullmatch(r"leakcheck: allocs=(\d+) frees=(\d+) live_bytes=0\n?", stderr)
+    if not leak or leak[1] != leak[2]:
+        raise ValueError("probe did not release every allocation")
+    if not 0 < fields["allocations"] <= int(leak[1]) or fields["bump_after"] - fields["bump_before"] != fields["bump_delta"]:
+        raise ValueError("inconsistent allocator counters")
+    if cache_bytes:
+        if not (fields["hits"] and 0 < fields["misses"] < count * 3
+                and 0 < fields["peak_cache_bytes"] <= cache_bytes and 0 < fields["peak_cache_entries"] <= 4):
+            raise ValueError("inconsistent enabled-cache counters")
+    elif fields["hits"] or fields["misses"] != count * 3 or fields["peak_cache_bytes"] or fields["peak_cache_entries"]:
+        raise ValueError("inconsistent disabled-cache counters")
+    return {**fields, "process_allocations": int(leak[1])}
+
+
 def main():
     if len(sys.argv) != 4:
         raise SystemExit("usage: measure_row_cache.py BINARY COMPILER OUTPUT.json")
@@ -30,14 +57,11 @@ def main():
             for repeat in range(3):
                 result = subprocess.run([str(binary), str(cache_bytes), str(count)],
                                         capture_output=True, text=True, check=True)
-                fields = {key: int(value) for key, value in
-                          (item.split("=", 1) for item in result.stdout.split())}
-                if fields["cache_bytes"] != cache_bytes or fields["count"] != count or fields["checksum"] != count * 17:
-                    raise SystemExit("unexpected workload result")
-                leak = re.fullmatch(r"leakcheck: allocs=(\d+) frees=(\d+) live_bytes=0\n?", result.stderr)
-                if not leak or leak[1] != leak[2]:
-                    raise SystemExit("probe did not release every allocation")
-                samples.append({"repeat": repeat, **fields, "process_allocations": int(leak[1]), "exit_code": result.returncode})
+                try:
+                    counters = sample(result.stdout, result.stderr, cache_bytes, count)
+                except ValueError as exc:
+                    raise SystemExit(str(exc)) from exc
+                samples.append({"repeat": repeat, **counters, "exit_code": result.returncode})
     if hashes != {key: digest(path) for key, path in paths.items()}:
         raise SystemExit("measurement sources or tools changed")
     record = {

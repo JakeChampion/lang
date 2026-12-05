@@ -17,6 +17,7 @@ import time
 import urllib.request
 
 from bench_cpu import cpu_model
+from bench_hash import sha
 
 ROOT = Path(__file__).resolve().parents[1]
 CODEC = ["ALACDecoder.cpp", "ALACEncoder.cpp", "ALACBitUtilities.c", "EndianPortable.c",
@@ -24,16 +25,14 @@ CODEC = ["ALACDecoder.cpp", "ALACEncoder.cpp", "ALACBitUtilities.c", "EndianPort
 CASES = [
     ("music1_16", 1, 16),
     ("music2_16", 2, 16),
+    ("music2_20", 2, 20),
+    ("noise2_20", 2, 20),
     ("music2_24", 2, 24),
     ("noise2_24", 2, 24),
     ("music6_24", 6, 24),
     ("music8_24", 8, 24),
     ("music2_32", 2, 32),
 ]
-
-
-def sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def fetch(source_dir):
@@ -57,6 +56,7 @@ def fetch(source_dir):
 def write_pcm(stream, name, channels, bits, frames):
     rng = random.Random(14685)
     width = (bits + 7) // 8
+    padding = width * 8 - bits
     top = (1 << (bits - 1)) - 1
     out = bytearray()
     digest = hashlib.sha256()
@@ -77,10 +77,10 @@ def write_pcm(stream, name, channels, bits, frames):
                 value = int(signal * top) + rng.randrange(-8, 9)
                 value = max(-top - 1, min(top, value))
             samples.append(value)
-            out += (value & ((1 << (8 * width)) - 1)).to_bytes(width, "little")
+            out += (value << padding).to_bytes(width, "little", signed=True)
         if frame % 4096 == 0:
             observed["fern"] += samples[wave_order[0]] & 255
-            observed["apple"] += samples[0] & 255
+            observed["apple"] += (samples[0] << padding) & 255
         for channel in wave_order:
             checksum = ((checksum ^ samples[channel]) * 16777619) & 0xffffffff
         if (frame + 1) % 4096 == 0 or frame + 1 == frames:
@@ -133,7 +133,7 @@ def main():
         subprocess.run([str(compiler), "-stdlib", str(args.stdlib.resolve()), "-O", "-target", target,
                         "-o", str(fern), str(ROOT / "bench/audio/alac_decode.fern")], check=True)
         stdlib = args.stdlib.resolve()
-        sources = [ROOT / "scripts/bench-alac", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/audio-reference/alac_bench.cpp",
+        sources = [ROOT / "scripts/bench-alac", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/bench_hash.py", ROOT / "scripts/audio-reference/alac_bench.cpp",
                    ROOT / "bench/audio/alac_decode.fern", stdlib / "std/audio/alac.fern.md",
                    *sorted((stdlib / "std/audio/alac").glob("*.fern.md"))]
         result = {
@@ -188,6 +188,10 @@ def main():
                                          f"{row['observed']}; expected {expected_observed}")
                     if row["peak_rss_kb"] <= 0:
                         raise SystemExit(f"{name}: {side} trial {trial + 1} recorded nonpositive peak RSS")
+                    if side == "fern":
+                        for counter in ("allocs", "fresh_bytes"):
+                            if row.get(counter, -1) < 0:
+                                raise SystemExit(f"{name}: fern trial {trial + 1} has missing or negative {counter}")
                     rows[side].append(row)
             median = {side: statistics.median(row["wall_ns"] for row in side_rows) for side, side_rows in rows.items()}
             case = {
@@ -198,8 +202,8 @@ def main():
                 "input_pcm_sha256": pcm_hash,
                 "median_ns_per_sample": {side: value / samples for side, value in median.items()},
                 "fern_over_apple": median["fern"] / median["apple"],
-                "fern_allocs_per_packet": rows["fern"][0]["allocs"] / (args.rounds * math.ceil(args.frames / 4096)),
-                "fern_fresh_bytes": rows["fern"][0]["fresh_bytes"],
+                "fern_allocs_per_packet": statistics.median(row["allocs"] for row in rows["fern"]) / (args.rounds * math.ceil(args.frames / 4096)),
+                "fern_fresh_bytes": statistics.median(row["fresh_bytes"] for row in rows["fern"]),
                 "peak_rss_kb": {side: max(row["peak_rss_kb"] for row in side_rows) for side, side_rows in rows.items()},
                 "trials": rows,
             }

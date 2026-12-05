@@ -275,14 +275,13 @@ function is_image(file: [u8], at: i32): boolean {
   return tag_at(file, at, "ALPH") || tag_at(file, at, "VP8 ") || tag_at(file, at, "VP8L");
 }
 
-// The image chunks of the still WebP file `file`, with their headers and
+// Append the image chunks of the still WebP file `file`, with their headers and
 // their padding: `ALPH`, `VP8 ` and `VP8L`. It is None for a file that is
 // not WebP, or that has no image chunk.
-function image_chunks(file: [u8]): Option[u8[]] {
+function append_image_chunks(own out: u8[], file: [u8]): Option[u8[]] {
   if (!is_webp(file)) {
     return None;
   }
-  let out: u8[] = [];
   let found = false;
   let at = 12;
   while (at + 8 <= file.len()) {
@@ -333,15 +332,19 @@ pub function animate(width: i32, height: i32, stills: [u8[]], durations_ms: [i32
   body = chunk(body, "VP8X", header);
   body = chunk(body, "ANIM", [0u8, 0u8, 0u8, 0u8, 0u8, 0u8]);
   for i in 0..stills.len() {
-    let Some(images) = image_chunks(stills[i]) else {
+    for c in "ANMF".as_bytes() {
+      body = body.append(c);
+    }
+    let size_at = body.len();
+    body = le32(body, 0);
+    let d = durations_ms[i].max(0).min(16777215);
+    body = le24(le24(le24(le24(le24(body, 0), 0), width - 1), height - 1), d).append(2u8);
+    let Some(next) = append_image_chunks(body, stills[i]) else {
       return Err(NotWebp);
     };
-    let d = durations_ms[i].max(0).min(16777215);
-    let frame = le24(le24(le24(le24(le24([], 0), 0), width - 1), height - 1), d).append(2u8);
-    for b in images {
-      frame = frame.append(b);
-    }
-    body = chunk(body, "ANMF", frame);
+    // The 16-byte frame header and every padded image chunk have even length.
+    let size = next.len() - size_at - 4;
+    body = set_le32(next, size_at, size);
   }
   return Ok(finish_riff(body));
 }
@@ -3836,10 +3839,13 @@ function best_modes(px: [i32], width: i32, height: i32): i32[] {
     for bx in 0..across {
       let best = 0;
       let best_cost = -1i64;
+      // The first image row and column contribute the same cost to every mode.
+      let x0 = (bx << PREDICT_BITS).max(1);
+      let y0 = (by << PREDICT_BITS).max(1);
       for mode in 0..14 {
         let cost = 0i64;
-        for y in by << PREDICT_BITS..(by + 1 << PREDICT_BITS).min(height) {
-          for x in bx << PREDICT_BITS..(bx + 1 << PREDICT_BITS).min(width) {
+        for y in y0..(by + 1 << PREDICT_BITS).min(height) {
+          for x in x0..(bx + 1 << PREDICT_BITS).min(width) {
             cost += residual_cost(sub_pixels(px[y * width + x], prediction(px, x, y, width, mode))) as i64;
           }
         }
@@ -4025,21 +4031,21 @@ pub function encode_lossless(image: Image): Result[u8[], EncodeError] {
   let width = image.width;
   let height = image.height;
   let px = green_subtracted(image);
-  let plain = put_image(put(put_subtract_green(vp8l_head(image)), 0, 1), px, width, true);
+  let header = vp8l_head(image);
+  let plain = put_image(put(put_subtract_green(Writer { ...header }), 0, 1), px, width, true);
   let modes = best_modes(px, width, height);
   let residual = predicted_residuals(px, width, height, modes);
-  let predictor = put_predictor(put_subtract_green(vp8l_head(image)), modes, width);
-  predictor = put_image(put(predictor, 0, 1), residual, width, true);
+  let predictor_head = put_predictor(put_subtract_green(Writer { ...header }), modes, width);
+  let predictor = put_image(put(Writer { ...predictor_head }, 0, 1), residual, width, true);
   let best = if (bit_count(predictor) < bit_count(plain)) { predictor } else { plain };
   let elements = color_elements(residual, width, height);
-  let colored = put_predictor(put_subtract_green(vp8l_head(image)), modes, width);
-  colored = put_image(put(put(put(colored, 1, 1), 1, 2), COLOR_BITS - 2, 3), elements, blocks(width, COLOR_BITS), false);
+  let colored = put_image(put(put(put(predictor_head, 1, 1), 1, 2), COLOR_BITS - 2, 3), elements, blocks(width, COLOR_BITS), false);
   colored = put_image(put(colored, 0, 1), color_residuals(residual, width, height, elements), width, true);
   best = if (bit_count(colored) < bit_count(best)) { colored } else { best };
   let argb = argb_pixels(image);
   let colors = palette_colors(argb);
   if (colors.len() > 0) {
-    let indexed = put_palette(vp8l_head(image), colors);
+    let indexed = put_palette(Writer { ...header }, colors);
     let bits = index_bits(colors.len());
     indexed = put_image(put(indexed, 0, 1), packed_indices(argb, width, height, colors), blocks(width, bits), true);
     best = if (bit_count(indexed) < bit_count(best)) { indexed } else { best };

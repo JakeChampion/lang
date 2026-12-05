@@ -114,7 +114,7 @@ pub function compact(f: ssa.SFunc): Dense {
     }
     let term = ssa.STerm { ...b.term, value: renamed_field(ids, b.term.value) };
     if (term.kind_tag == ssa.TERM_BRIF) {
-      term = ssa.STerm { kind_tag: term.kind_tag, cond: renamed(ids, term.cond), target: term.target, t: term.t, f: term.f, value: term.value };
+      term = ssa.STerm { kind_tag: term.kind_tag, cond: renamed(ids, term.cond), target: term.target, t: term.t, f: term.f, value: term.value, targets: [] };
     }
     blocks = blocks.append(ssa.SBlock { id: b.id, insts: insts, term: term, preds: b.preds });
   }

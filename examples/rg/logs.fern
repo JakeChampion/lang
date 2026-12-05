@@ -45,13 +45,22 @@ function debug_escapes(): Option[regex.Regex] {
 
 // Quote a command-line byte string, including invalid bytes in Unix arguments.
 pub function quoted(s: string, escape_single: boolean = false): string {
-  let out = "\"";
+  let out = buf_new(s.len());
+  buf_push_byte(out, 34);
+  let start = 0;
   let nonprint: Option[regex.Regex] = None;
   let k = 0;
   while (k < s.len()) {
-    let Some(cp) = utf8.decode_at(s, k) else {
-      out += encoding.escaped(slice_unchecked(s, k, k + 1).to_owned());
+    let byte = s[k];
+    if (byte >= 32u8 && byte < 127u8 && byte != 34u8 && byte != 92u8 && (byte != 39u8 || !escape_single)) {
       k += 1;
+      continue;
+    }
+    let Some(cp) = utf8.decode_at(s, k) else {
+      buf_push_range(out, s, start, k);
+      buf_push(out, encoding.escaped(slice_unchecked(s, k, k + 1).to_owned()));
+      k += 1;
+      start = k;
       continue;
     };
     let c = cp.0;
@@ -64,19 +73,29 @@ pub function quoted(s: string, escape_single: boolean = false): string {
         escaped = re.is_match(slice_unchecked(s, k, k + cp.1));
       }
     }
-    out += match (c) {
+    if (!escaped && c != 34 && c != 39 && c != 92) {
+      k += cp.1;
+      continue;
+    }
+    buf_push_range(out, s, start, k);
+    buf_push(out, match (c) {
       34 => "\\\"",
-      39 => if (escape_single) { "\\'" } else { "'" },
+      39 => "\\'",
       92 => "\\\\",
       10 => "\\n",
       13 => "\\r",
       9 => "\\t",
       0 => "\\0",
-      _ => if (escaped) { "\\u{" + c.to_string_radix(16) + "}" } else { slice_unchecked(s, k, k + cp.1).to_owned() },
-    };
+      _ => "\\u{" + c.to_string_radix(16) + "}",
+    });
     k += cp.1;
+    start = k;
   }
-  return out + "\"";
+  buf_push_range(out, s, start, k);
+  buf_push_byte(out, 34);
+  let value = unsafe { string_from_bytes_unchecked(buf_take_bytes(out)) };
+  buf_free(out);
+  return value;
 }
 
 // The count of the characters of UTF-8 in `s`.
@@ -91,10 +110,10 @@ pub function chars(s: string): i32 {
 }
 
 // A list of strings, as Rust writes a Vec of strings with {:?}.
-pub function quoted_list(items: string[]): string {
+pub function quoted_list(items: string[], escape_single: boolean = false): string {
   let parts: string[] = [];
   for s in items {
-    parts = parts.append(quoted(s));
+    parts = parts.append(quoted(s, escape_single));
   }
   return "[" + parts.join(", ") + "]";
 }
@@ -128,23 +147,31 @@ function tokens(glob: string): (i32[], string[]) {
     let c = glob[i];
     if (c == b'\\' && i + 1 < n) {
       kinds = kinds.append(T_LIT);
-      chars = chars.append(slice_unchecked(glob, i + 1, i + 2).to_owned());
-      i += 2;
+      let end = (i + 1 + utf8_width(glob[i + 1])).min(n);
+      chars = chars.append(slice_unchecked(glob, i + 1, end).to_owned());
+      i = end;
     } else if (c == b'*' && i + 1 < n && glob[i + 1] == b'*') {
       let at_start = i == 0;
+      let after_slash = kinds.len() > 0 && kinds[kinds.len() - 1] == T_LIT && chars[chars.len() - 1] == "/";
+      if (at_start || after_slash) {
+        // Consecutive recursive components are a single globset token.
+        while (i + 4 < n && glob[i + 2] == b'/' && glob[i + 3] == b'*' && glob[i + 4] == b'*' && (i + 5 == n || glob[i + 5] == b'/')) {
+          i += 3;
+        }
+      }
       let after_sep = i + 2 >= n || glob[i + 2] == b'/';
       if (at_start && after_sep) {
-        kinds = kinds.append(if (i + 2 >= n) { T_STAR } else { T_RPREFIX });
+        kinds = kinds.append(T_RPREFIX);
         chars = chars.append("");
         i += if (i + 2 >= n) { 2 } else { 3 };
-      } else if (kinds.len() > 0 && kinds[kinds.len() - 1] == T_LIT && chars[chars.len() - 1] == "/" && after_sep) {
+      } else if (after_slash && after_sep) {
         kinds = kinds.with(kinds.len() - 1, if (i + 2 >= n) { T_RSUFFIX } else { T_RMIDDLE });
         chars = chars.with(chars.len() - 1, "");
         i += if (i + 2 >= n) { 2 } else { 3 };
       } else {
         kinds = kinds.append(T_STAR);
         chars = chars.append("");
-        i += 2;
+        i += 1;
       }
     } else if (c == b'*' || c == b'?') {
       kinds = kinds.append(if (c == b'*') { T_STAR } else { T_ANY });
@@ -289,9 +316,50 @@ function suffix_of(kinds: i32[], chars: string[], sep: boolean): (string, boolea
   return if (out == "" || out == "/") { ("", false) } else { (out, entire) };
 }
 
+// globset builds a byte regex, escaping each non-ASCII UTF-8 byte separately.
+function regex_literal(c: string): string {
+  if (c.len() == 1) {
+    return if (__memchr("\\.+*?()|[]{}^$#&-~", c[0] as i32, 0) >= 0) { "\\" + c } else { c };
+  }
+  let out = "";
+  for byte in c.as_bytes() {
+    out += "\\x" + (byte as i32).to_string_radix(16);
+  }
+  return out;
+}
+
+// The detailed globset diagnostic for literal, wildcard and recursive tokens.
+// The tokenizer does not retain the contents of classes or alternates.
+function regex_message(glob: string, sep: boolean, ci: boolean): Option[string] {
+  let (kinds, chars) = tokens(glob);
+  let re = if (ci) { "(?-u)(?i)^" } else { "(?-u)^" };
+  let names: string[] = [];
+  for i in 0..kinds.len() {
+    let (name, expr) = match (kinds[i]) {
+      T_LIT => {
+        let c = chars[i];
+        let q = quoted(c, true);
+        let ch = if (c == "\"") { c } else { slice_unchecked(q, 1, q.len() - 1).to_owned() };
+        ("Literal('" + ch + "')", regex_literal(c))
+      },
+      T_ANY => ("Any", if (sep) { "[^/]" } else { "." }),
+      T_STAR => ("ZeroOrMore", if (sep) { "[^/]*" } else { ".*" }),
+      T_RPREFIX => ("RecursivePrefix", if (kinds.len() == 1) { ".*" } else { "(?:/?|.*/)" }),
+      T_RMIDDLE => ("RecursiveZeroOrMore", "(?:/|/.*/)"),
+      T_RSUFFIX => ("RecursiveSuffix", "/.*"),
+      _ => { return None; },
+    };
+    names = names.append(name);
+    re += expr;
+  }
+  let opts = f"case_insensitive: {ci}, literal_separator: {sep}, backslash_escape: true, empty_alternates: false";
+  return Some("glob converted to regex: Glob { glob: " + quoted(glob) + ", re: " + quoted(re + "$") + ", opts: GlobOptions { " + opts + " }, tokens: Tokens([" + names.join(", ") + "]) }");
+}
+
 // The message of globset when it builds a set of the globs `globs`.
 // `ci` says for each glob whether it ignores the case.
-pub function glob_set_message(globs: string[], sep: boolean, ci: boolean[]): string {
+pub function glob_set_logs(globs: string[], sep: boolean, ci: boolean[]): (i32, string)[] {
+  let lines: (i32, string)[] = [];
   let lits: string[] = [];
   let bases: string[] = [];
   let exts: string[] = [];
@@ -318,9 +386,12 @@ pub function glob_set_message(globs: string[], sep: boolean, ci: boolean[]): str
       required = required.append(key);
     } else if (kind == "regex") {
       regexes += 1;
+      if let Some(detail) = regex_message(globs[i], sep, ci[i]) {
+        lines = lines.append((448, detail));
+      }
     }
   }
-  return f"built glob set; {lits.len()} literals, {bases.len()} basenames, {exts.len()} extensions, {prefixes} prefixes, {suffixes} suffixes, {required.len()} required extensions, {regexes} regexes";
+  return lines.append((453, f"built glob set; {lits.len()} literals, {bases.len()} basenames, {exts.len()} extensions, {prefixes} prefixes, {suffixes} suffixes, {required.len()} required extensions, {regexes} regexes"));
 }
 
 // The glob that the ignore crate builds for a line of a gitignore file or

@@ -1,7 +1,6 @@
 import "std/opus";
 import "std/hex";
 import "std/audio/wire";
-import "std/hash/crc32";
 
 function main(): i32 {
   for cc in [1, 2] {
@@ -30,7 +29,7 @@ function main(): i32 {
         for sample in pcm {
           bytes = wire.put_le(bytes, f32_bits(sample) as u64, 4);
         }
-        print(cc.to_string() + " " + n.to_string() + " " + hex.encode(out.packet) + " " + hex.encode(bytes));
+        print(cc.to_string() + " " + n.to_string() + " " + hex.encode(out.packet) + " " + dec.final_range().to_string() + " " + hex.encode(bytes));
       }
     }
   }

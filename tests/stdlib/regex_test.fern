@@ -142,6 +142,21 @@ function test_case_insensitive_flag(): test.TestOutcome {
   return test.assert_true({ let __checked_regex_18: regex.Regex = match (regex.compile("(?i)hel+o")) { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_18.is_match("say HELLO") });
 }
 
+function test_adjacent_case_orbits(): test.TestOutcome {
+  for pattern in ["(?i)ŋ", "(?i)Ŋ", "(?i)\\x{14b}"] {
+    let Ok(r) = regex.compile(pattern) else {
+      return test.fail(pattern);
+    };
+    if (!r.is_match("ŋ") || !r.is_match("Ŋ") || r.is_match("Ō")) {
+      return test.fail(pattern);
+    }
+  }
+  let Ok(r) = regex.compile("(?i)ǅ") else {
+    return test.fail("digraph");
+  };
+  return test.assert_true(r.is_match("Ǆ") && r.is_match("ǅ") && r.is_match("ǆ") && !r.is_match("Ǉ"));
+}
+
 function test_count(): test.TestOutcome {
   return test.assert_eq({ let __checked_regex_17: regex.Regex = match (regex.compile("\\d+")) { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_17.count("a1 b22 c333") }, 3);
 }
@@ -740,6 +755,7 @@ function main(): i32 {
   r = r.it("search span", test_search_span);
   r = r.it("find index", test_find_index);
   r = r.it("(?i) flag", test_case_insensitive_flag);
+  r = r.it("adjacent Unicode case orbits", test_adjacent_case_orbits);
   r = r.it("count", test_count);
   r = r.it("find_all", test_find_all);
   r = r.it("replace_all", test_replace_all);

@@ -153,8 +153,9 @@ function dc_rejection(): test.TestOutcome {
       for i in 0..960 {
         sum += last[i * cc + c];
       }
-      if ((sum / 960.0f32).abs() > 0.005f32) {
-        return test.fail("DC remains in channel " + c.to_string() + ": mean " + (sum / 960.0f32).to_string());
+      let mean = sum / 960.0f32;
+      if (!mean.is_finite() || mean.abs() > 0.005f32) {
+        return test.fail("DC remains in channel " + c.to_string() + ": mean " + mean.to_string());
       }
     }
   }
@@ -177,7 +178,7 @@ function bandwidths(): test.TestOutcome {
         return test.fail("sample rate");
       }
       for sample in samples {
-        if (sample.abs() > 1.0e-30f32) {
+        if (!sample.is_finite() || sample.abs() > 1.0e-30f32) {
           return test.fail("silence");
         }
       }
@@ -190,6 +191,11 @@ function bandwidths(): test.TestOutcome {
       };
       if (same.len() != samples.len()) {
         return test.fail("padded duration");
+      }
+      for i in 0..same.len() {
+        if (f32_bits(same[i]) != f32_bits(samples[i])) {
+          return test.fail("padded PCM");
+        }
       }
     }
   }
@@ -216,7 +222,7 @@ function multi_frame(): test.TestOutcome {
       return test.fail("multi-frame duration");
     }
     for sample in samples {
-      if (sample.abs() > 1.0e-30f32) {
+      if (!sample.is_finite() || sample.abs() > 1.0e-30f32) {
         return test.fail("multi-frame silence");
       }
     }

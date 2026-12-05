@@ -224,7 +224,7 @@ function hook_path(value: string): Result[string, string] {
     match (pwdb.user_by_name(objects.part(value, 1, slash))) { Some(user) => Some(user.dir), None => None }
   };
   let Some(dir) = home else {
-    return Err("failed to expand user dir in: '" + value + "'");
+    return Err("fatal: failed to expand user dir in: '" + value + "'");
   };
   return Ok(dir + objects.part(value, slash, value.len()));
 }
@@ -234,8 +234,18 @@ pub function (r: Repo) git_path(name: string): Result[string, string] {
   return Ok(if (out.starts_with("./")) { objects.part(out, 2, out.len()).trim_start_matches("/") } else { out });
 }
 
+// The Git directory as seen after repository setup. Ordinary discovery
+// enters the repository root. An explicit worktree keeps the discovered
+// directory's spelling unless entering that worktree made it absolute.
+pub function (r: Repo) setup_git_dir(): string {
+  if (env("GIT_DIR").is_none() && env("GIT_WORK_TREE").is_none() && r.dir == r.top + "/.git") {
+    return ".git";
+  }
+  return r.shown;
+}
+
 function (r: Repo) raw_git_path(name: string): Result[string, string] {
-  let dir = if (env("GIT_DIR").is_none() && r.dir == r.top + "/.git") { ".git" } else { r.shown };
+  let dir = r.setup_git_dir();
   let common = env("GIT_COMMON_DIR").unwrap_or(if (r.dir == r.common) { dir } else { canon.canonicalize(r.common, canon.missing(), false).unwrap_or(r.common) });
   let out = append_git_path(dir, name);
   if (name == "index") {
@@ -245,7 +255,7 @@ function (r: Repo) raw_git_path(name: string): Result[string, string] {
   } else if (name == "objects" || name.starts_with("objects/")) {
     out = env("GIT_OBJECT_DIRECTORY").unwrap_or(common + "/objects") + objects.part(name, 7, name.len());
   } else {
-    let configured = r.config.get("core.hookspath");
+    let configured = r.config.path_value("core.hookspath")?;
     let hooks = match (configured) { Some(value) => hook_path(value)?, None => "" };
     if (configured.is_some() && (name == "hooks" || name.starts_with("hooks/"))) {
       out = hooks + objects.part(name, 5, name.len());
@@ -312,6 +322,18 @@ function repo_at(dir: string, prefix: string, shown: string, top: string, primar
   let ignore_case = cfg.ignore_case()?;
   let shallow: Option[store.Shallow] = None;
   return Ok(Repo { shallow: cell_new(shallow), ignore_case: ignore_case, index: cell_new(unread), object_dir: common + "/objects", version: version, abbrev: cfg.abbrev(width), warn_ambiguous: cfg.checked_flag("core.warnambiguousrefs", true), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
+}
+
+function explicit_worktree_prefix(r: Repo, cwd: string): Repo {
+  if (env("GIT_WORK_TREE").is_none()) {
+    return r;
+  }
+  let top = r.worktree().unwrap_or("");
+  if (cwd == top || !inside_path(cwd, top)) {
+    return Repo { ...r, prefix: "" };
+  }
+  let at = if (top == "/") { 1 } else { top.len() + 1 };
+  return Repo { ...r, prefix: objects.part(cwd, at, cwd.len()) + "/", shown: r.dir };
 }
 
 // The primary repository honors the object directory override. Git resolves
@@ -532,11 +554,11 @@ pub function find(required: boolean): Result[Repo, string] {
     if (dir.len() > 0) {
       let prefix = if (top == cwd) { "" } else { objects.part(cwd, top.len() + 1, cwd.len()) + "/" };
       let shown = if (top == cwd && dir == top + "/.git") { ".git" } else { dir };
-      return Ok(with_object_dir(repo_at(dir, prefix, shown, top, true)?, top));
+      return Ok(explicit_worktree_prefix(with_object_dir(repo_at(dir, prefix, shown, top, true)?, top), cwd));
     }
     if (gitdir_signature(top, "")) {
       let shown = if (top == cwd) { "." } else { top };
-      return Ok(with_object_dir(repo_at(top, "", shown, "", true)?, ""));
+      return Ok(explicit_worktree_prefix(with_object_dir(repo_at(top, "", shown, "", true)?, ""), cwd));
     }
     if (top == "/" || ceilings.contains(parent(top))) {
       return Err(if (required) { NOT_A_REPOSITORY } else { "" });
