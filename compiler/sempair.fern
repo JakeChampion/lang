@@ -516,7 +516,11 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
           let at = paired_callee(funcs[j], ins, ix, ok);
           if (at >= 0 && !computed) {
             let defs = ssa.inst_defs(funcs[j].graph);
-            whole = whole_in(funcs[j], ix, ok, ok[j]);
+            let returned: boolean[] = [];
+            if (ok[j] && area_enum_at(funcs[j], split[j])) {
+              returned = returned_constructions(funcs[j], defs);
+            }
+            whole = through_joins(defs, seeded(funcs[j], defs, ix, ok, [], ok[j], returned));
             scalar_whole = semscalarreturn.donors(funcs[j], defs, retained_values(funcs[j], defs, ix, ok, ok[j], whole));
             inner = payloads_whole(funcs[j], defs, ix, Pairing { ...pg0, ok: ok, split: split }, ok[j], ok[j] && !split[j]);
             computed = true;
@@ -2145,9 +2149,9 @@ function param_candidates(funcs: ssasem.Func[], names: string[], ix: util.NameIn
     for p in 0..f.params.len() {
       let t = f.params[p];
       let parts = semscalarreturn.param_parts(f, t);
-      // A record with a counted part stays whole when the result has as many
-      // fields: the plan can reuse the box of the parameter for the result.
-      let eligible = ok && parts.len() > 0 && !(counts_a_part(parts) && field_count(f, f.result) == parts.len());
+      // A record with a counted part stays whole when the result is a box with
+      // as many fields: the plan can reuse the box of the parameter for it.
+      let eligible = ok && parts.len() > 0 && !(counts_a_part(parts) && field_count(f, f.result) == parts.len() && boxed_result(f));
       row = row.append(eligible);
       if (eligible && parts.len() > 4 && field_count(f, t) > 4) {
         positions = positions.append(p);
@@ -2214,6 +2218,11 @@ function block_cycles(g: ssa.SFunc): i32[] {
   return ownership.cycles(edges);
 }
 
+// A result in the lanes or in an area has no box that a parameter can give.
+function boxed_result(f: ssasem.Func): boolean {
+  return !semscalarreturn.eligible(f, f.result) && !area_result(f, f.result);
+}
+
 function counts_a_part(parts: typeinfo.Type[]): boolean {
   for t in parts {
     if (!ssasem.is_scalar(t)) {
@@ -2246,6 +2255,7 @@ function anchored_callees(funcs: ssasem.Func[]): string[] {
 // handing it on to a candidate parameter of the same type.
 function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: boolean[][], modes: i32[][]): boolean[][] {
   let split = split0;
+  let calls: CallSite[][] = [];
   let changed = true;
   while (changed) {
     changed = false;
@@ -2255,11 +2265,17 @@ function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: boo
         for ins in b.insts {
           // The base of a record update keeps its box: the update reuses it
           // in place once the inference counts the parameter, which it does
-          // for every update base.
+          // for every update base. A base whose update each caller takes
+          // apart has no box to reuse, so it stays split.
           let donor = ssasem.update_base(ins);
           if (donor >= 0 && donor < split[j].len() && split[j][donor]) {
-            split = split.with(j, split[j].with(donor, false));
-            changed = true;
+            if (calls.len() == 0) {
+              calls = call_sites(funcs, ix);
+            }
+            if (!update_apart(funcs, ix, calls, split, j, ins)) {
+              split = split.with(j, split[j].with(donor, false));
+              changed = true;
+            }
           }
           for pos in 0..ins.args.len() {
             let a = ins.args[pos];
@@ -2329,6 +2345,147 @@ function joined_apart(funcs: ssasem.Func[], ix: util.NameIndex, split: boolean[]
     work = next;
   }
   return !returned || returns_apart(f);
+}
+
+// True when update `ins` in `funcs[j]` can build a fresh record from the
+// parts of its base. Its result goes only into a return that the area takes
+// apart, and each caller of `funcs[j]` takes that record apart.
+function update_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: boolean[][], j: i32, ins: ssa.SInst): boolean {
+  let f = funcs[j];
+  return joined_apart(funcs, ix, split, f, ins.result) && callers_take_apart(funcs, ix, calls, split, j, f.values[ins.result], [j]);
+}
+
+// A named call: the function that makes it and the value of its result.
+struct CallSite { at: i32, result: i32 }
+
+// The calls with a result of each function, by callee.
+function call_sites(funcs: ssasem.Func[], ix: util.NameIndex): CallSite[][] {
+  let out: CallSite[][] = [];
+  for j in 0..funcs.len() {
+    out = out.append([]);
+  }
+  for g in 0..funcs.len() {
+    for b in funcs[g].graph.blocks {
+      for ins in b.insts {
+        let j = -1;
+        if (ins.kind_tag == ssasem.call() && ins.result >= 0) {
+          j = ix.find(ins.str);
+        }
+        if (j >= 0) {
+          out = out.with(j, out[j].append(CallSite { at: g, result: ins.result }));
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// True when each caller of `funcs[j]` takes apart each record of type `t`
+// that it reads from the result of the call. A caller that returns the result
+// hands the test to its own callers. `path` holds the functions under test.
+function callers_take_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: boolean[][], j: i32, t: typeinfo.Type, path: i32[]): boolean {
+  for c in calls[j] {
+    if (!result_apart(funcs, ix, calls, split, c.at, c.result, t, path)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// True when each record of type `t` that `funcs[g]` reads from call result
+// `r` is only read apart or handed to split parameters.
+function result_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: boolean[][], g: i32, r: i32, t: typeinfo.Type, path: i32[]): boolean {
+  let f = funcs[g];
+  if (semtypes.equal(f.values[r], t)) {
+    return record_apart(funcs, ix, split, f, r);
+  }
+  let seen = __alloc_bool(f.graph.nvals).with(r, true);
+  let work = [r];
+  while (work.len() > 0) {
+    let next: i32[] = [];
+    for w in work {
+      for b in f.graph.blocks {
+        if (b.term.kind_tag == ssa.TERM_BRIF && b.term.cond == w) {
+          return false;
+        }
+        if (b.term.kind_tag == ssa.TERM_RET && b.term.value == w && (util.has_i32(path, g) || !callers_take_apart(funcs, ix, calls, split, g, t, path.append(g)))) {
+          return false;
+        }
+        for ins in b.insts {
+          if (!util.has_i32(ins.args, w) || ins.kind_tag == ssasem.variant_is() || !may_hold(f, f.values[w], t, 3)) {
+            continue;
+          }
+          if (ins.args.len() != 1 || ins.kind_tag != ssa.COPY && !reads_apart(ins.kind_tag)) {
+            return false;
+          }
+          if (semtypes.equal(f.values[ins.result], t)) {
+            if (!record_apart(funcs, ix, split, f, ins.result)) {
+              return false;
+            }
+          } else if (!seen[ins.result]) {
+            seen = seen.with(ins.result, true);
+            next = next.append(ins.result);
+          }
+        }
+      }
+    }
+    work = next;
+  }
+  return true;
+}
+
+// True when a value of type `ty` can hold a record of type `t`, at most
+// `depth` levels down.
+function may_hold(f: ssasem.Func, ty: typeinfo.Type, t: typeinfo.Type, depth: i32): boolean {
+  if (semtypes.equal(ty, t)) {
+    return true;
+  }
+  if (depth == 0) {
+    return false;
+  }
+  if let typeinfo.TypeTuple(tup) = ty {
+    for e in tup.elements {
+      if (may_hold(f, e, t, depth - 1)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  let at = semrecords.find(f.records, ty);
+  if (at >= 0) {
+    for field in f.records.list[at].fields {
+      if (may_hold(f, field.ty, t, depth - 1)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  let e = semrecords.find_enum(f.enums, ty);
+  if (e >= 0) {
+    for v in f.enums[e].variants {
+      for field in v.fields {
+        if (may_hold(f, field.ty, t, depth - 1)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+// True when record `v` of `f` is only read apart or handed to split parameters.
+function record_apart(funcs: ssasem.Func[], ix: util.NameIndex, split: boolean[][], f: ssasem.Func, v: i32): boolean {
+  for b in f.graph.blocks {
+    if (b.term.kind_tag == ssa.TERM_BRIF && b.term.cond == v || b.term.kind_tag == ssa.TERM_RET && b.term.value == v) {
+      return false;
+    }
+    for ins in b.insts {
+      if (util.has_i32(ins.args, v) && !(reads_apart(ins.kind_tag) && ins.args.len() == 1) && !split_argument(funcs, ix, split, f, ins, v)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 // The phis and constructions that take `v`, or nothing when another
