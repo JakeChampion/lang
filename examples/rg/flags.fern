@@ -8,6 +8,7 @@ import "std/u8";
 import "std/number_parse";
 import "std/string";
 import "std/utf8";
+import "std/unicode";
 import "./colors";
 import "./encoding";
 import "./hyperlink";
@@ -1000,20 +1001,34 @@ pub function escape(text: string): string {
   return out;
 }
 
-// Whether a pattern has an ASCII capital letter, for -S. As in ripgrep, a
-// letter after a `\` does not count.
-function has_upper(p: string): boolean {
+// Escaped characters do not affect smart case in a regex. In fixed-string
+// mode every character is literal, including a letter after a backslash.
+function has_upper(p: string, fixed: boolean): boolean {
   let i = 0;
+  let escaped = false;
+  let other_upper: i32[] = [];
   while (i < p.len()) {
-    let c = p[i];
-    if (c == b'\\') {
-      i += 2;
+    let Some((cp, width)) = utf8.decode_at(p, i) else {
+      i += 1;
+      escaped = false;
       continue;
-    }
-    if (c >= b'A' && c <= b'Z') {
+    };
+    if (!escaped && (cp as char).is_upper()) {
       return true;
     }
-    i += 1;
+    // Unicode Uppercase also includes uppercase symbols outside category Lu.
+    if (!escaped && cp >= 128) {
+      if (other_upper.len() == 0) {
+        other_upper = unicode.property_ranges("Other_Uppercase").unwrap_or([]);
+      }
+      for k in 0..(other_upper.len() / 2) {
+        if (cp >= other_upper[2 * k] && cp <= other_upper[2 * k + 1]) {
+          return true;
+        }
+      }
+    }
+    escaped = !fixed && !escaped && cp == 92;
+    i += width;
   }
   return false;
 }
@@ -1023,7 +1038,7 @@ function ignores_case(o: Options): boolean {
     return o.case == 1;
   }
   for p in o.patterns {
-    if (has_upper(p)) {
+    if (has_upper(p, o.has(FIXED))) {
       return false;
     }
   }
@@ -1120,34 +1135,10 @@ function pcre_escape(p: string): string {
 // --multiline-dotall, and CRLF with --crlf. With --smart-case, the pattern
 // ignores the case when it has no capital letter outside an escape.
 pub function pcre_options(o: Options): pcre.Options {
-  let caseless = if (o.case != 2) { o.case == 1 } else { !pcre_upper(pcre_joined(o)) };
   return pcre.Options {
-    ...pcre.options(), caseless: caseless, multiline: true, dotall: o.has(MULTILINE) && o.has(DOTALL), extended: false,
+    ...pcre.options(), caseless: ignores_case(o), multiline: true, dotall: o.has(MULTILINE) && o.has(DOTALL), extended: false,
     utf: !o.has(NO_UNICODE), crlf: o.eol == "\r\n",
   };
-}
-
-// Whether a character after no backslash is a capital letter.
-function pcre_upper(p: string): boolean {
-  let i = 0;
-  while (i < p.len()) {
-    if (p[i] == 92u8) {
-      i += 2;
-      while (i < p.len() && (p[i] as i32 & 192) == 128) {
-        i += 1;
-      }
-      continue;
-    }
-    let start = i;
-    i += 1;
-    while (i < p.len() && (p[i] as i32 & 192) == 128) {
-      i += 1;
-    }
-    if (has_upper(slice_unchecked(p, start, i) + "")) {
-      return true;
-    }
-  }
-  return false;
 }
 
 // A pattern that matches nothing, for -f with no pattern.
