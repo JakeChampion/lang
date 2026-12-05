@@ -210,6 +210,10 @@ def main():
                         raise ValueError(f"{name} {mode} trial {trial + 1}: encode {sample['wall_ns']} ns, process {process_ns} ns")
                     if sample['native_peak_rss_kb'] <= 0:
                         raise ValueError(f'{name} {mode} trial {trial + 1}: missing native peak RSS')
+                    if mode != 'libflac':
+                        for metric in ('allocs', 'fresh_bytes'):
+                            if sample.get(metric, -1) < 0:
+                                raise ValueError(f'{name} {mode} trial {trial + 1}: missing or negative {metric}')
                     sample['process_cpu_us'] = round(1e6 * (after.ru_utime - before.ru_utime + after.ru_stime - before.ru_stime))
                     record = row['modes'].setdefault(mode, {'trials': []})
                     record['trials'].append(sample)
