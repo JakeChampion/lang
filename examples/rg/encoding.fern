@@ -51,6 +51,11 @@ pub function decode(bytes: string, name: string, d: whatwg.Decoder): (string, bo
   if (name == "UTF-8") {
     return (lossy_utf8(bytes), true);
   }
+  // In the stateless legacy encodings, an all-ASCII file already contains
+  // its decoded text. ISO-2022-JP uses ASCII escapes to switch alphabets.
+  if (name != "ISO-2022-JP" && name != "UTF-16LE" && name != "UTF-16BE" && __ascii_run(bytes, 0) == bytes.len()) {
+    return (bytes, true);
+  }
   return (d.decode_view(bytes.as_bytes()), true);
 }
 
