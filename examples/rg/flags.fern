@@ -772,12 +772,9 @@ function alias(name: string): string {
 function long_flag(o: Options, args: string[], at: i32): Result[Step, string] {
   let arg = args[at - 1];
   let eq = __memchr(arg, 61, 2);
-  let name = slice_unchecked(arg, 2, arg.len()).to_owned();
-  if (eq >= 0) {
-    name = slice_unchecked(arg, 2, eq).to_owned();
-  }
-  let flag = "--" + name;
-  name = alias(name);
+  let end = if (eq >= 0) { eq } else { arg.len() };
+  let flag = if (eq >= 0) { slice_unchecked(arg, 0, end).to_owned() } else { arg };
+  let name = alias(slice_unchecked(arg, 2, end).to_owned());
   if (!takes_value(name)) {
     return long_switch(o, arg, name, flag, eq, at);
   }
