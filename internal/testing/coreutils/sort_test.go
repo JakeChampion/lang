@@ -376,6 +376,8 @@ func sortCases(t *testing.T) []invocation {
 		{name: "output same twice", args: []string{"-o", "/dev/null", "-o", "/dev/null", ba}},
 		{name: "output twice differing", args: []string{"-o", "/dev/null", "-o", "/dev/zero", ba}},
 		{name: "output to a directory", args: []string{"-o", d, ba}},
+		{name: "invalid output before reading named pipe", args: []string{"-o", filepath.Join(missing, "x"), fifo}, timeout: 3 * time.Second},
+		{name: "invalid merge output before reading named pipe", args: []string{"-m", "-o", filepath.Join(missing, "x"), fifo}, timeout: 3 * time.Second},
 		{name: "output into a missing directory", args: []string{"-o", filepath.Join(missing, "x"), ba}},
 		{name: "output to dev full", args: []string{"-o", "/dev/full", ba}},
 
