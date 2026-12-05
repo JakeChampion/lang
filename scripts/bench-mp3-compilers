@@ -10,6 +10,7 @@ import statistics
 import struct
 import subprocess
 
+from bench_cpu import cpu_model
 from mp3_bench_metrics import pin_cpu, run_trial, sha, timed_metrics, tree_hash
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -117,7 +118,8 @@ def main():
             ratios[kind + '-' + mode] = [group['candidate', trial]['wall_ns'] / group['baseline', trial]['wall_ns']
                                          for trial in range(args.trials)]
     report = {'allowed_affinity': allowed, 'pinned_cpu': cpu,
-              'machine': platform.platform(), 'target': target, 'rounds': args.rounds, 'trials': args.trials,
+              'machine': platform.platform(), 'cpu': cpu_model(Path('/proc/cpuinfo').read_text(), cpu),
+              'target': target, 'rounds': args.rounds, 'trials': args.trials,
               'codec_revision': subprocess.check_output(['git', '-C', str(codec), 'rev-parse', 'HEAD'], text=True).strip(),
               'library_sha256': tree_hash(codec / 'internal/stdlib'),
               'compiler_sha256': {name: sha(path) for name, path in compilers.items()},
@@ -127,6 +129,7 @@ def main():
               'driver_sha256': sha(driver), 'c_driver_sha256': sha(reference), 'script_sha256': sha(Path(__file__)),
               'metrics_sha256': sha(Path(__file__).with_name('mp3_bench_metrics.py')),
               'reference_revision': vectors.tables.REV, 'reference_headers': vectors.tables.SHA,
+              'reference_header_sha256': {header: sha(work / header) for header in ('minimp3.h', 'minimp3_ex.h')},
               'inputs': {name: sha(path) for name, path in inputs.items()},
               'binaries': {name: sha(work / name) for name in commands}, 'build_commands': commands,
               'cc': subprocess.check_output(['cc', '--version'], text=True).splitlines()[0],

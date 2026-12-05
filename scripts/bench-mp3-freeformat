@@ -140,6 +140,7 @@ def main():
               'library_sha256': {name: tree_hash(path) for name, path in libraries.items()},
               'reference_revision': vectors.tables.REV,
               'reference_headers': vectors.tables.SHA,
+              'reference_header_sha256': {header: sha(work / header) for header in ('minimp3.h', 'minimp3_ex.h')},
               'cc': subprocess.check_output(['cc', '--version'], text=True).splitlines()[0],
               'ffmpeg': subprocess.check_output(['ffmpeg', '-version'], text=True).splitlines()[0],
               'inputs': {name: sha(path) for name, path in inputs.items()},
