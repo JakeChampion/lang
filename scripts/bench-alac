@@ -54,11 +54,12 @@ def fetch(source_dir):
     return manifest["commit"]
 
 
-def pcm(name, channels, bits, frames):
+def write_pcm(stream, name, channels, bits, frames):
     rng = random.Random(14685)
     width = (bits + 7) // 8
     top = (1 << (bits - 1)) - 1
     out = bytearray()
+    digest = hashlib.sha256()
     observed = {"fern": 0, "apple": 0}
     checksum = 2166136261
     # Apple accepts ALAC order. Both decoders report samples in WAVE order.
@@ -82,7 +83,11 @@ def pcm(name, channels, bits, frames):
             observed["apple"] += samples[0] & 255
         for channel in wave_order:
             checksum = ((checksum ^ samples[channel]) * 16777619) & 0xffffffff
-    return bytes(out), checksum, observed
+        if (frame + 1) % 4096 == 0 or frame + 1 == frames:
+            stream.write(out)
+            digest.update(out)
+            out.clear()
+    return digest.hexdigest(), checksum, observed
 
 
 def fields(output):
@@ -156,8 +161,8 @@ def main():
         for name, channels, bits in selected:
             raw = temp / (name + ".raw")
             packets = temp / (name + ".alb")
-            original, checksum, observed = pcm(name, channels, bits, args.frames)
-            raw.write_bytes(original)
+            with raw.open("wb") as stream:
+                pcm_hash, checksum, observed = write_pcm(stream, name, channels, bits, args.frames)
             samples = args.frames * channels * args.rounds
             subprocess.run([str(reference), "encode", str(channels), str(bits), "48000", str(raw), str(packets)], check=True)
             rows = {"fern": [], "apple": []}
@@ -190,7 +195,7 @@ def main():
                 "bits": bits,
                 "encoded_bytes": packets.stat().st_size,
                 "checksum": checksum,
-                "input_pcm_sha256": hashlib.sha256(original).hexdigest(),
+                "input_pcm_sha256": pcm_hash,
                 "median_ns_per_sample": {side: value / samples for side, value in median.items()},
                 "fern_over_apple": median["fern"] / median["apple"],
                 "fern_allocs_per_packet": rows["fern"][0]["allocs"] / (args.rounds * math.ceil(args.frames / 4096)),
