@@ -927,6 +927,26 @@ function cmp_ignoring(k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1:
   return ra - rb;
 }
 
+function version_key_bytes(k: Key, text: u8[], lo: i32, hi: i32): u8[] {
+  let h = buf_new(hi - lo);
+  for i in lo..hi {
+    let ch = text[i] as i32;
+    if (k.ignore == ignore_none() || !ignored(k.ignore, ch)) {
+      if (k.translate) {
+        ch = fold_up(ch);
+      }
+      buf_push_byte(h, ch);
+    }
+  }
+  let bytes = buf_take_bytes(h);
+  buf_free(h);
+  return bytes;
+}
+
+function plain_version(k: Key): boolean {
+  return k.version && !k.random && k.ignore == ignore_none() && !k.translate;
+}
+
 function key_diff(c: Conf, k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
   if (k.random) {
     return compare_random(c.seed, ta, a0, a1, tb, b0, b1);
@@ -941,6 +961,11 @@ function key_diff(c: Conf, k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32
     return numcompare(ta, a0, a1, tb, b0, b1);
   }
   if (k.version) {
+    if (!plain_version(k)) {
+      let a = version_key_bytes(k, ta, a0, a1);
+      let b = version_key_bytes(k, tb, b0, b1);
+      return vercmp.compare_arrays(a, 0, a.len(), b, 0, b.len());
+    }
     return vercmp.compare_arrays(ta, a0, a1, tb, b0, b1);
   }
   if (k.month) {
@@ -1127,7 +1152,7 @@ function compare_at(c: Conf, text: u8[], input: byte_input.Array, lines: i64[], 
         if (c.keys[i].reverse) {
           d = -d;
         }
-      } else if (c.keys[i].version && !c.keys[i].random) {
+      } else if (plain_version(c.keys[i])) {
         let a = spans[i * n + ia];
         let b = spans[i * n + ib];
         let alo = line_start(a);

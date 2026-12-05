@@ -58,6 +58,10 @@ func SortByteCases() []SortByteCase {
 		cases = append(cases, SortByteCase{Name: "decimal point " + strings.Join(mode, " "), Input: "1.2.3K\n..2K\n-.K\n1.K\n.5K\n-.0K\n-2.3.4M\n1.2\n", Args: mode})
 	}
 	cases = append(cases,
+		SortByteCase{Name: "version dictionary order", Input: "1 b\n-2 a\nab\na 0\n", Args: []string{"-dV"}},
+		SortByteCase{Name: "version nonprinting check", Input: "a\tb\nab\n", Args: []string{"-icV"}},
+		SortByteCase{Name: "version folded unique key", Input: "x:v2\ny:V2\nz:v10\n", Args: []string{"-u", "-t:", "-k2,2Vf"}},
+		SortByteCase{Name: "version dictionary merge", Files: map[string]string{"left": "-2\n", "right": "10\n"}, Args: []string{"-mdV", "left", "right"}},
 		SortByteCase{Name: "merge no newline", Files: map[string]string{"left": "a\xff\nc\x80", "right": "b\xed\xa0\x80\nd\xff"}, Args: []string{"-m", "left", "right"}},
 		SortByteCase{Name: "check debug conflict", Args: []string{"-c", "--debug"}},
 		SortByteCase{Name: "check extra operand", Args: []string{"-c", "a", "b"}},
