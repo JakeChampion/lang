@@ -760,6 +760,9 @@ func rgTree(t *testing.T, dir string) {
 	if err := os.Symlink(".target\xff", filepath.Join(dir, ".link-test", "byte-link")); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Symlink(".", filepath.Join(dir, ".link-test", "self")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink("../tree/sub", filepath.Join(dir, ".link-test", "sub")); err != nil {
 		t.Fatal(err)
 	}
@@ -781,6 +784,7 @@ func rgWalkCases() []rgCase {
 		in("linked", "--sort path --files"),
 		in("badlinked", "--sort path --files"),
 		in("badlinked", "--sort path --files --no-ignore-messages"),
+		in(".link-test", "--files -L --sort path --max-depth 2 ."),
 		in(".link-test", "--files --sort path sub"),
 		in(".link-test", "--files --sort path sub/../sub"),
 		in("tree", "-j1 foo"),
