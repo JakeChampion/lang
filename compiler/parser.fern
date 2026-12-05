@@ -13428,6 +13428,9 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
     },
     ast.ExprIndex(ix) => {
       let at = irt_guess(ix.array, params, funcs, structs, enums);
+      if (at == "string" || at == "str") {
+        return "u8";
+      }
       if (at.len() >= 3 && at.ends_with("[]")) {
         return slice_unchecked(at, 0, at.len() - 2).to_owned();
       }
@@ -13438,6 +13441,9 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
     },
     ast.ExprSlice(sl) => {
       let st2 = irt_guess(sl.array, params, funcs, structs, enums);
+      if (st2 == "string" || st2 == "str") {
+        return "Option[str]";
+      }
       if (st2.len() >= 3 && st2.ends_with("[]")) {
         return "[" + slice_unchecked(st2, 0, st2.len() - 2) + "]";
       }
