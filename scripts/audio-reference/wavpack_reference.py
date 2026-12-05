@@ -81,6 +81,13 @@ def source_bytes(samples, width, floating):
     return b"".join((value & mask).to_bytes(width, "little") for value in samples)
 
 
+def source_md5(samples, width, floating):
+    digest = hashlib.md5()
+    for start in range(0, len(samples), 4096):
+        digest.update(source_bytes(samples[start:start + 4096], width, floating))
+    return digest.digest()
+
+
 def encode(
     samples, channels, bits, rate, flags=0, block=128, floating=False, md5=False
 ):
@@ -126,8 +133,7 @@ def encode(
         if not lib.WavpackFlushSamples(ctx):
             raise ValueError(lib.WavpackGetErrorMessage(ctx))
         if md5:
-            raw = source_bytes(samples, config.bytes_per_sample, floating)
-            digest = C.create_string_buffer(hashlib.md5(raw).digest())
+            digest = C.create_string_buffer(source_md5(samples, config.bytes_per_sample, floating))
             if not lib.WavpackStoreMD5Sum(ctx, digest) or not lib.WavpackFlushSamples(ctx):
                 raise ValueError(lib.WavpackGetErrorMessage(ctx))
     finally:
@@ -146,9 +152,14 @@ def verify(path, samples, channels):
         if lib.WavpackGetNumChannels(ctx) != channels:
             raise ValueError("unexpected WavPack channel count")
         frames = len(samples) // channels
-        out = (C.c_int32 * len(samples))()
-        if lib.WavpackUnpackSamples(ctx, out, frames) != frames or list(out) != samples:
-            raise ValueError("decoded WavPack PCM differs from the reference")
+        batch = min(frames, 4096)
+        out = (C.c_int32 * (batch * channels))()
+        for frame in range(0, frames, 4096):
+            count = min(batch, frames - frame)
+            start = frame * channels
+            size = count * channels
+            if lib.WavpackUnpackSamples(ctx, out, count) != count or out[:size] != samples[start:start + size]:
+                raise ValueError("decoded WavPack PCM differs from the reference")
         extra = (C.c_int32 * channels)()
         if lib.WavpackUnpackSamples(ctx, extra, 1) or lib.WavpackGetNumErrors(ctx):
             raise ValueError("unexpected trailing WavPack samples or decode error")
@@ -169,8 +180,7 @@ def verify(path, samples, channels):
         digest = C.create_string_buffer(16)
         info["md5"] = None
         if lib.WavpackGetMD5Sum(ctx, digest):
-            raw = source_bytes(samples, (info["depth"] + 7) // 8, bool(info["mode"] & 8))
-            if digest.raw != hashlib.md5(raw).digest():
+            if digest.raw != source_md5(samples, (info["depth"] + 7) // 8, bool(info["mode"] & 8)):
                 raise ValueError("decoded WavPack PCM MD5 differs from the reference")
             info["md5"] = digest.raw.hex()
         return info
