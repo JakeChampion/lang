@@ -950,16 +950,18 @@ function format_number(n: Num, o: Opts, input_width: i32): Human {
   let tail = h.unit + o.suffix;
   let text = if (o.numeric.point == ".") { h.text } else { h.text.replace(".", o.numeric.point) };
   let (shown, groups) = if (o.grouping) { locale.grouped(text, o.numeric) } else { (text, 0) };
-  let leading = leading_zeros(h, o, groups);
+  // Darwin printf measures the converted field in bytes, including the radix and grouping separators.
+  let body_width = if (target_os() == "darwin") { shown.len() as i64 } else { h.text.len() as i64 + groups as i64 };
+  let leading = leading_zeros(h, o, body_width);
   if (o.zero_width > 0 && shown.len() as i64 + h.zeros + leading + tail.len() as i64 > 2147483647 as i64) {
     return Human { text: "", zeros: 0 as i64, unit: "", err: "failed to prepare value " + diagnostic_value(o.ldbl.to_fixed(val, 6), o.numeric.point) + " for printing", fatal: true, pad: 0 as i64, leading_zeros: 0i64 };
   }
   return Human { text: shown, zeros: h.zeros, unit: tail, err: "", fatal: false, pad: number_pad(h, o, input_width, groups, leading), leading_zeros: leading };
 }
 
-function leading_zeros(h: Human, o: Opts, groups: i32): i64 {
+function leading_zeros(h: Human, o: Opts, body_length: i64): i64 {
   if (o.zero_width > 0) {
-    let body_width = h.text.len() as i64 + h.zeros + groups as i64;
+    let body_width = body_length + h.zeros;
     if (body_width < o.zero_width as i64) {
       return o.zero_width as i64 - body_width;
     }
