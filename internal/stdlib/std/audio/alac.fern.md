@@ -145,26 +145,35 @@ function raw_element(input: [u8], info: config.Info, fields: ElementHeader, coun
   let width = info.format.bits_per_sample as i64;
   let end = bits.skip(input, at, fields.frames as i64 * (count as i64) * width)?;
   let unused = 64i64 - width;
-  if (count == 2 && width == 32i64) {
+  let pairs = fields.frames;
+  let stride = info.format.channels;
+  let other = second_channel;
+  if (count == 1) {
+    // A mono pair spans consecutive frames in the same output channel.
+    pairs = fields.frames / 2;
+    other = first_channel + stride;
+    stride *= 2;
+  }
+  if (width == 32i64) {
     // The full window includes the ninth byte when the pair is unaligned.
-    for i in 0..fields.frames {
+    for i in 0..pairs {
       let pair = bits.window(input, at);
-      let start = i * info.format.channels;
-      output = output.with(start + first_channel, (pair >> 32u64) as i32).with(start + second_channel, pair as i32);
+      let start = i * stride;
+      output = output.with(start + first_channel, (pair >> 32u64) as i32).with(start + other, pair as i32);
       at += 64i64;
     }
-    return Ok((end, output));
-  }
-  for i in 0..fields.frames {
-    let start = i * info.format.channels;
-    let word = bits.window_prefix(input, at);
-    output = output.with(start + first_channel, (word as i64 >> unused) as i32);
-    at += width;
-    if (count == 2) {
-      let second = word << width as u64;
-      output = output.with(start + second_channel, (second as i64 >> unused) as i32);
-      at += width;
+  } else {
+    for i in 0..pairs {
+      let start = i * stride;
+      let pair = bits.window_prefix(input, at);
+      let second = pair << width as u64;
+      output = output.with(start + first_channel, (pair as i64 >> unused) as i32).with(start + other, (second as i64 >> unused) as i32);
+      at += 2i64 * width;
     }
+  }
+  if (at < end) {
+    let last = bits.window_prefix(input, at);
+    output = output.with(pairs * stride + first_channel, (last as i64 >> unused) as i32);
   }
   return Ok((end, output));
 }
