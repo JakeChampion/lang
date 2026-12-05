@@ -44,16 +44,19 @@ pub function read(input: [u8], reader: Reader, count: i32): Result[(Reader, u32)
   if (left(input, reader) < count as i64) {
     return Err(pcm.Truncated);
   }
-  let value = 0u32;
-  let remaining = count;
-  while (remaining > 0) {
-    let take = if (8 - reader.bit < remaining) { 8 - reader.bit } else { remaining };
-    let mask = (1u32 << take as u32) - 1u32;
-    value = value << take as u32 | input[reader.at] as u32 >> (8 - reader.bit - take) as u32 & mask;
-    reader = advanced(reader, take);
-    remaining -= take;
+  if (count == 0) {
+    return Ok((reader, 0u32));
   }
-  return Ok((reader, value));
+  let end = advanced(reader, count);
+  // An unaligned 32-bit field can span five bytes.
+  let word = input[reader.at] as u64;
+  let limit = end.at + (if (end.bit == 0) { 0 } else { 1 });
+  for at in reader.at + 1..limit {
+    word = word << 8u32 | input[at] as u64;
+  }
+  let shift = 8 - end.bit & 7;
+  let mask = (1u64 << count as u32) - 1u64;
+  return Ok((end, (word >> shift as u32 & mask) as u32));
 }
 
 pub function skip(input: [u8], reader: Reader, count: i32): Result[Reader, pcm.AudioError] {
@@ -108,7 +111,7 @@ function tree(input: [u8], reader: Reader, node: i32): Result[(Reader, i32), pcm
     if (reader.at == input.len()) {
       return Err(pcm.Truncated);
     }
-    let bit = input[reader.at] as i32 >> (7 - reader.bit) & 1;
+    let bit = input[reader.at] as i32 >> 7 - reader.bit & 1;
     reader = advanced(reader, 1);
     let child = tables.HUFF_CHILDREN[2 * node + bit];
     if (child == 2147483647) {

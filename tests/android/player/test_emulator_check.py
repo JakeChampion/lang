@@ -35,22 +35,26 @@ class FixtureServerTests(unittest.TestCase):
                 thread = threading.Thread(target=server.serve_forever)
                 thread.start()
                 try:
-                    for value, status, selected, body in [
-                        ("bytes=-3", 206, "bytes 7-9/10", b"789"),
-                        ("bytes=-20", 206, "bytes 0-9/10", b"0123456789"),
-                        ("bytes=7-", 206, "bytes 7-9/10", b"789"),
-                        ("bytes=2-4", 206, "bytes 2-4/10", b"234"),
-                        ("bytes=10-", 416, "bytes */10", b""),
-                        ("bytes=-0", 416, "bytes */10", b""),
-                        ("bytes=-", 416, "bytes */10", b""),
+                    for method, value, status, selected, length, body in [
+                        ("GET", "bytes=-3", 206, "bytes 7-9/10", 3, b"789"),
+                        ("GET", "bytes=-20", 206, "bytes 0-9/10", 10, b"0123456789"),
+                        ("GET", "bytes=7-", 206, "bytes 7-9/10", 3, b"789"),
+                        ("GET", "bytes=2-4", 206, "bytes 2-4/10", 3, b"234"),
+                        ("GET", "bytes=10-", 416, "bytes */10", 0, b""),
+                        ("GET", "bytes=-0", 416, "bytes */10", 0, b""),
+                        ("GET", "bytes=-", 416, "bytes */10", 0, b""),
+                        ("HEAD", "bytes=2-4", 200, None, 10, b""),
+                        ("HEAD", "bytes=10-", 200, None, 10, b""),
                     ]:
-                        with self.subTest(value=value):
+                        with self.subTest(method=method, value=value):
                             conn = http.client.HTTPConnection(*server.server_address, timeout=3)
                             try:
-                                conn.request("GET", "/av.mp4", headers={"Range": value})
+                                conn.request(method, "/av.mp4", headers={"Range": value})
                                 response = conn.getresponse()
-                                self.assertEqual((response.status, response.getheader("Content-Range"),
-                                                  response.read()), (status, selected, body))
+                                self.assertEqual(response.status, status)
+                                self.assertEqual(response.getheader("Content-Range"), selected)
+                                self.assertEqual(response.getheader("Content-Length"), str(length))
+                                self.assertEqual(response.read(), body)
                             finally:
                                 conn.close()
                 finally:

@@ -9,6 +9,7 @@ import platform
 import re
 import struct
 import subprocess
+import time
 import zlib
 
 from bench_hash import sha, update_file
@@ -112,13 +113,22 @@ def main():
                               'first_packet_reference': reference}
         for trial in range(args.trials):
             for mode in (['view', 'source', 'source-with'] if trial % 2 == 0 else ['source-with', 'source', 'view']):
+                start = time.monotonic_ns()
                 run = subprocess.run([str(binary), mode, str(path)], capture_output=True, text=True, check=True, timeout=300)
+                process_ns = time.monotonic_ns() - start
                 row = {key: int(value) for key, value in (line.split('=', 1) for line in run.stdout.splitlines())}
                 observed = row['packets'], row['frames'], row['checksum']
                 expected = count, count * frames, reference['checksum']
                 if observed != expected:
                     raise ValueError(f'{mode} trial {trial}: got {observed}, expected {expected}')
-                row.update(mode=mode, trial=trial, input_packets=count)
+                if not 0 < row['index_ns'] <= process_ns:
+                    raise ValueError(f"{mode} trial {trial}: index {row['index_ns']} ns in a {process_ns} ns process")
+                for key in ('allocations', 'fresh_bytes'):
+                    if row[key] < 0:
+                        raise ValueError(f"{mode} trial {trial}: negative {key}: {row[key]}")
+                if row['peak_rss_kib'] <= 0:
+                    raise ValueError(f"{mode} trial {trial}: invalid peak RSS: {row['peak_rss_kib']} KiB")
+                row.update(mode=mode, trial=trial, input_packets=count, process_ns=process_ns)
                 rows.append(row)
                 print(json.dumps(row), flush=True)
     digest = hashlib.sha256()
