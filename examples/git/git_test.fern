@@ -886,6 +886,12 @@ function test_fsck(): test.TestOutcome {
 // The values of a configuration file, with sections, subsections, quotes
 // and comments.
 function test_config(): test.TestOutcome {
+  for name in ["preciousobjects", "worktreeconfig", "relativeworktrees", "submodulepathconfig"] {
+    let c = config.parse("[extensions]\n" + name + "=invalid\n" + name + "=true\n");
+    if (c.repository_version() != Err("fatal: bad boolean config value 'invalid' for 'extensions." + name + "'")) {
+      return test.fail("invalid repository extension " + name);
+    }
+  }
   let marked = config.parse("\u{FEFF}[core]\r\n hooksPath = local/\u{FEFF}hooks\r\n");
   if (marked.get("core.hookspath") != Some("local/\u{FEFF}hooks") || marked.entries[0].line != 2) {
     return test.fail("leading configuration BOM and literal BOM in a value");
