@@ -722,22 +722,11 @@ function find_unit_order(text: u8[], from: i32, end: i32): i32 {
     sign = -1;
     p += 1;
   }
-  let nonzero = false;
-  while (true) {
-    let c = byte_at(text, p, end);
-    if (is_digit_b(c)) {
-      if (c != 48) {
-        nonzero = true;
-      }
-    } else if (c != 46) {
-      break;
-    }
-    p += 1;
-  }
-  if (!nonzero) {
+  if (!nonzero_after(text, p, end)) {
     return 0;
   }
-  return sign * unit_order(byte_at(text, p, end));
+  let stop = decimal_end(text, p, end);
+  return sign * unit_order(byte_at(text, stop, end));
 }
 
 function human_numcompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend: i32): i32 {
@@ -1793,22 +1782,33 @@ function mark_key(own o: Out, offset: i32, width: i32): Out {
   return out_put(out, "_".repeat(width) + "\n");
 }
 
+// Scan digits on either side of a single optional decimal point.
+function decimal_end(text: u8[], start: i32, end: i32): i32 {
+  let p = start;
+  while (is_digit_b(byte_at(text, p, end))) {
+    p += 1;
+  }
+  if (byte_at(text, p, end) == 46) {
+    let dot = p;
+    p += 1;
+    while (is_digit_b(byte_at(text, p, end))) {
+      p += 1;
+    }
+    if (dot == start && p == dot + 1) {
+      return start;
+    }
+  }
+  return p;
+}
+
 function raw_number_end(text: u8[], beg: i32, lim: i32, human: boolean): i32 {
   let p = beg;
   if (p < lim && text[p] as i32 == 45) {
     p += 1;
   }
-  let saw = false;
-  while (p < lim) {
-    let c = text[p] as i32;
-    if (gnu.is_digit(c)) {
-      saw = true;
-    } else if (c != 46) {
-      break;
-    }
-    p += 1;
-  }
-  if (!saw) {
+  let digits = p;
+  p = decimal_end(text, digits, lim);
+  if (p == digits) {
     return beg;
   }
   if (human && p < lim && unit_order(text[p] as i32) != 0) {
