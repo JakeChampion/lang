@@ -1599,24 +1599,47 @@ function arm64_acqrel(buf: i32[], size: i32, load: boolean, rt: i32, rn: i32): i
   return arm64_le32(buf, base | (rn & 31) as i64 << 5 | (rt & 31) as i64);
 }
 
-function arm64_barrier_opt(name: string): i32 {
+function arm64_barrier_word(mnem: string, ops: string[]): i64 {
+  if (ops.len() == 0 && mnem == "isb") {
+    return 0xd5033fdf;
+  }
+  if (ops.len() != 1) {
+    return -1;
+  }
+  let name = arm64_gas_trim(ops[0]).to_ascii_lower();
+  let opt = arm64_barrier_opt(name, mnem == "isb");
+  if (opt < 0) {
+    return -1;
+  }
+  let base: i64 = match (mnem) {
+    "isb" => 0xd50330df,
+    "dsb" => 0xd503309f,
+    _ => 0xd50330bf,
+  };
+  return base | (opt as i64 << 8);
+}
+
+function arm64_barrier_opt(name: string, is_isb: boolean): i32 {
+  if (name == "sy") {
+    return 15;
+  }
+  if (is_isb) {
+    return arm64_gas_small_imm(name, 15);
+  }
   return match (name) {
-    "sy" => 15,
     "st" => 14,
     "ld" => 13,
     "ish" => 11,
     "ishst" => 10,
     "ishld" => 9,
-    _ => -1,
+    "nsh" => 7,
+    "nshst" => 6,
+    "nshld" => 5,
+    "osh" => 3,
+    "oshst" => 2,
+    "oshld" => 1,
+    _ => arm64_gas_small_imm(name, 15),
   };
-}
-
-function arm64_barrier(buf: i32[], is_dsb: boolean, opt: i32): i32[] {
-  let base: i64 = 0xd50330bf;
-  if (is_dsb) {
-    base = 0xd503309f;
-  }
-  return arm64_le32(buf, base | (opt & 15) as i64 << 8);
 }
 
 function arm64_lsl_imm(buf: i32[], rd: i32, rn: i32, sh: i32, w: boolean): i32[] {
@@ -6451,7 +6474,7 @@ function arm64_gas_bad_ext_mem(fam: i32, mnem: string, ops: string[], lm: Arm64M
     return arm64_gas_bad_swap(mnem, ops, lm);
   }
   if (fam == arm64_fam_barrier()) {
-    return arm64_gas_bad_barrier(mnem, ops);
+    return if (arm64_barrier_word(mnem, ops) < 0) { "opt" } else { "" };
   }
   if (fam == arm64_fam_unscaled2()) {
     return arm64_gas_bad_unscaled2(mnem, ops, lm);
@@ -6894,22 +6917,6 @@ function arm64_gas_emit_lse(own a: Arm64Asm, mnem: string, ops: string[], lm: Ar
   return a;
 }
 
-function arm64_gas_bad_barrier(mnem: string, ops: string[]): string {
-  if (mnem == "isb") {
-    if (ops.len() == 0) {
-      return "";
-    }
-    if (ops.len() == 1 && arm64_gas_trim(ops[0]) == "sy") {
-      return "";
-    }
-    return "opt";
-  }
-  if (ops.len() != 1 || arm64_barrier_opt(arm64_gas_trim(ops[0])) < 0) {
-    return "opt";
-  }
-  return "";
-}
-
 function arm64_gas_bad_unscaled2(mnem: string, ops: string[], lm: Arm64Mem): string {
   if (ops.len() != 2) {
     return "arity";
@@ -7247,15 +7254,6 @@ function arm64_gas_emit_excl(own a: Arm64Asm, mnem: string, ops: string[], lm: A
   return a;
 }
 
-function arm64_gas_emit_barrier(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
-  if (mnem == "isb") {
-    arm64_push_word(a.code, 0xd5033fdf);
-    return a;
-  }
-  util.push_bytes(a.code, arm64_barrier([], mnem == "dsb", arm64_barrier_opt(arm64_gas_trim(ops[0]))));
-  return a;
-}
-
 function arm64_gas_emit_unscaled2(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
   let rt = arm64_gas_reg(ops[0]);
   let m = arm64_gas_mem_at(ops, 1, lm);
@@ -7447,7 +7445,8 @@ function arm64_gas_emit(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64M
     return arm64_gas_emit_lse(a, mnem, ops, lm);
   }
   if (fam == arm64_fam_barrier()) {
-    return arm64_gas_emit_barrier(a, mnem, ops);
+    arm64_push_word(a.code, arm64_barrier_word(mnem, ops));
+    return a;
   }
   if (fam == arm64_fam_unscaled2()) {
     return arm64_gas_emit_unscaled2(a, mnem, ops, lm);
