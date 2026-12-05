@@ -9,6 +9,7 @@ import "../../coreutils/lib/gnu";
 import "std/errno";
 import "./attr";
 import "./objects";
+import "./patch";
 import "./store";
 import "./treediff";
 import "./userdiff";
@@ -733,9 +734,7 @@ function text_of(s: store.Store, hash: string): (store.Store, u8[]) {
 // search is Myers with no heuristic, whatever the options of the patch.
 function hunks_of(a: u8[], b: u8[]): (i32[], i32[]) {
   let algo = linediff.Options { algorithm: linediff.MYERS, minimal: false, indent_heuristic: false };
-  let t = linediff.common_tail(a, b);
-  let la = linediff.lines_of(array.slice(a, 0, a.len() - t));
-  let lb = linediff.lines_of(array.slice(b, 0, b.len() - t));
+  let (la, lb) = patch.diff_lines(a, b, true);
   let parent: i32[] = [];
   let target: i32[] = [];
   for ch in linediff.diff(la, lb, algo) {

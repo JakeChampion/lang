@@ -1,7 +1,6 @@
 // The combined diff of a merge (combine-diff.c of git): the paths that
 // differ from each parent, their raw lines, and the hunks of `-c` and
 // `--cc`.
-import "std/array";
 import "std/linediff";
 import "./color";
 import "./objects";
@@ -162,9 +161,7 @@ function line_text(l: linediff.Lines, i: i32): string {
 // The lines of the result after the diff from the parent `n` with the
 // content `a`: `combine_diff` of git, with no lines of context.
 function combine_one(st: Lines, a: u8[], result: u8[], n: i32, algo: linediff.Options): Lines {
-  let t = linediff.common_tail(a, result);
-  let la = linediff.lines_of(array.slice(a, 0, a.len() - t));
-  let lb = linediff.lines_of(array.slice(result, 0, result.len() - t));
+  let (la, lb) = patch.diff_lines(a, result, true);
   let bit = 1 << n;
   let flag = st.flag;
   let pending: Lost[][] = [];
