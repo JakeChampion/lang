@@ -1324,10 +1324,13 @@ function searching_text(s: App): string {
 }
 
 function draw(s: App): App {
+  if (s.window == 0 as usize) {
+    return s;
+  }
   let n: node.Node = s.node;
   let label: string = talk_label(s, now_ms());
   let key: string = status_text(s) + "|" + n.notice + "|" + label + "|" + n.link.sas + "|" + peer_key(s) + "|" + room_key(s) + "|" + mode_label(s) + s.menu.to_string() + "|" + server_label(s) + "|" + s.host_edit.unwrap_or("^");
-  if (s.window == 0 as usize || key == s.drawn) {
+  if (key == s.drawn) {
     return s;
   }
   let w: android.Window = android.Window { ptr: s.window };
