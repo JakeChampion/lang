@@ -93,7 +93,8 @@ function main(): i32 {
 // released. The record has seven fields, and the scan of the size classes
 // takes its freed box back. The fields `a`, `b`, `e` and `f` and the four
 // bytes of `c` hold the byte 65, which is 36 bytes. The control is the same
-// record without the attribute. The scan counts a byte only when the other
+// record without the attribute. An array holds each record, so both records
+// get the box that the scan reads. The scan counts a byte only when the other
 // byte of its pair is also 65, because a freed block can hold a stack address.
 const secretScalarsSrc = `@secret
 struct Key { a: u64, b: i64, c: i32, d: f64, e: u64, f: u64, g: boolean }
@@ -122,12 +123,14 @@ function sum_plain(k: Plain): u64 {
 
 @noinline
 function key(v: u64): u64 {
-  return sum_key(make_key(v));
+  let ks: Key[] = [make_key(v)];
+  return sum_key(ks[0]);
 }
 
 @noinline
 function plain(v: u64): u64 {
-  return sum_plain(make_plain(v));
+  let ks: Plain[] = [make_plain(v)];
+  return sum_plain(ks[0]);
 }
 
 function stale(): i32 {
