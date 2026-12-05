@@ -14420,7 +14420,7 @@ function emit_runtime_module(m: parser.Module, lowered: physicalbody.Lowered, s:
   let agg0 = s.const_aggs.len();
   let sa0 = s.sym_addrs.len();
   let cf0 = s.cfi_stubs.len();
-  let bodies = irtables.lowered_results(lowered.bodies);
+  let bodies = asmcore.runtime_results(lowered.bodies, s.struct_decls);
   let physical = physicalbody.collection(lowered);
   let previous_regs = s.reg_entries;
   let previous_leaves = s.leaves;

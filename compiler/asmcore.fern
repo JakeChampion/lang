@@ -436,6 +436,26 @@ pub function with_runtime_unit(s: EmitState, roots: string, m: parser.Module, lo
   return EmitState { ...s, runtime_units: RuntimeUnits { roots: u.roots.added(roots), mods: u.mods.append(m), lowered: u.lowered.append(lowered) } };
 }
 
+// A runtime module is lowered on its own. Its jump tables use the same
+// variant order, but their first tag comes from the program being linked.
+pub function runtime_results(bodies: irtables.Lowered[], structs: irtables.StructTab): irtables.LowerResult[] {
+  let rows: irtables.LowerResult[] = [];
+  for body in bodies {
+    let ops = body.ops;
+    for i in 0..ops.len() {
+      let op = ops[i];
+      if (op.kind_tag == ir.K_VARIANT_INDEX) {
+        let first = irtables.shape_index(structs, ir.variant_first(op));
+        if (first >= 0 && first != op.i32_imm) {
+          ops = ops.with(i, ir.Op { ...op, i32_imm: first });
+        }
+      }
+    }
+    rows = rows.append(irtables.lowered_result(irtables.Lowered { ...body, ops: ops }));
+  }
+  return rows;
+}
+
 pub function no_rt_lower(mod: parser.Module): physicalbody.Lowered {
   eprint("fern: internal error: a runtime helper was appended with no typed lowering to lower it");
   exit(3);
