@@ -19,11 +19,14 @@ def create(video, output):
         'ffprobe', '-v', 'error', '-show_streams', '-of', 'json', str(output),
     ], text=True, timeout=30))
     video, audio = metadata['streams']
-    assert video['codec_name'] == 'h264' and int(video['nb_frames']) == 12
-    assert audio['codec_name'] == 'aac' and audio['profile'] == 'LC'
-    assert int(audio['sample_rate']) == RATE and audio['channels'] == CHANNELS
-    assert audio['time_base'] == '1/48000' and int(audio['duration_ts']) == FRAMES
-    assert Path(output).stat().st_size <= 2097152
+    if video['codec_name'] != 'h264' or int(video['nb_frames']) != 12:
+        raise AssertionError(f"invalid AVC fixture: {video}")
+    if (audio['codec_name'] != 'aac' or audio['profile'] != 'LC'
+            or int(audio['sample_rate']) != RATE or audio['channels'] != CHANNELS
+            or audio['time_base'] != '1/48000' or int(audio['duration_ts']) != FRAMES):
+        raise AssertionError(f"invalid AAC fixture: {audio}")
+    if Path(output).stat().st_size > 2097152:
+        raise AssertionError("native fixture exceeds the 2 MiB limit")
     return metadata
 
 
