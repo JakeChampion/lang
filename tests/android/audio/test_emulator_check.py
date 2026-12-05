@@ -137,6 +137,33 @@ class DeviceState(unittest.TestCase):
 
 
 class PlaybackCleanup(unittest.TestCase):
+    def test_activity_start_failure_is_recorded_before_cleanup_and_retry(self):
+        failure = subprocess.TimeoutExpired("adb", 40, output=b"Starting: Intent", stderr=b"late\xff")
+        commands = []
+
+        def fake_adb(*args, **kwargs):
+            commands.append(args)
+            if args[:3] == ("shell", "am", "start") and failure:
+                raise failure
+            return "complete"
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", fake_adb), \
+                patch.object(audio, "LINES", (re.compile("complete"),)):
+            directory = Path(tmp)
+            apk = directory / "audio.apk"
+            apk.write_bytes(b"apk")
+            with self.assertRaises(subprocess.TimeoutExpired):
+                audio.main(apk, directory)
+            report = json.loads((directory / "run.json").read_text())
+            self.assertEqual(report["setup_error"], {"stage": "start", "timeout_seconds": 40,
+                                                    "stdout": "Starting: Intent", "stderr": "late\ufffd"})
+            self.assertFalse(any(args[:2] == ("logcat", "-d") for args in commands))
+            self.assertTrue((directory / "device-after.json").is_file())
+            self.assertEqual(commands[-1], ("shell", "am", "force-stop", audio.PACKAGE))
+            failure = None
+            audio.main(apk, directory)
+            self.assertNotIn("setup_error", json.loads((directory / "run.json").read_text()))
+
     def test_crash_ends_polling_and_preserves_evidence(self):
         crash = "F/libc (123): Fatal signal 6"
         commands = []

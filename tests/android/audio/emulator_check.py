@@ -109,6 +109,23 @@ def capture_device_state(directory, phase):
     (directory / f"device-{phase}.json").write_text(json.dumps(state, indent=2) + "\n")
 
 
+def setup_command(directory, record, stage, *args, timeout=40):
+    try:
+        adb(*args, timeout=timeout)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+        detail = {"stage": stage}
+        if isinstance(exc, subprocess.TimeoutExpired):
+            detail.update(timeout_seconds=exc.timeout, stdout=(exc.stdout or b"").decode(errors="replace"),
+                          stderr=(exc.stderr or b"").decode(errors="replace"))
+        elif isinstance(exc, subprocess.CalledProcessError):
+            detail.update(exit_code=exc.returncode, stdout=exc.stdout, stderr=exc.stderr)
+        else:
+            detail["error"] = str(exc)
+        record["setup_error"] = detail
+        (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
+        raise
+
+
 def main(apk, out):
     directory = Path(out)
     directory.mkdir(parents=True, exist_ok=True)
@@ -136,27 +153,14 @@ def main(apk, out):
         ("grant", ("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO"), 40),
         ("clear_logcat", ("logcat", "-c"), 40),
     ):
-        try:
-            adb(*args, timeout=timeout)
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
-            detail = {"stage": stage}
-            if isinstance(exc, subprocess.TimeoutExpired):
-                detail.update(timeout_seconds=exc.timeout, stdout=(exc.stdout or b"").decode(errors="replace"),
-                              stderr=(exc.stderr or b"").decode(errors="replace"))
-            elif isinstance(exc, subprocess.CalledProcessError):
-                detail.update(exit_code=exc.returncode, stdout=exc.stdout, stderr=exc.stderr)
-            else:
-                detail["error"] = str(exc)
-            record["setup_error"] = detail
-            (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
-            raise
+        setup_command(directory, record, stage, *args, timeout=timeout)
     capture_device_state(directory, "before")
     log = ""
     with ExitStack() as cleanup:
         cleanup.callback(adb, "shell", "am", "force-stop", PACKAGE)
         cleanup.callback(capture_device_state, directory, "after")
         try:
-            adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
+            setup_command(directory, record, "start", "shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
             deadline = time.monotonic() + 40
             while (remaining := deadline - time.monotonic()) > 0:
                 try:
