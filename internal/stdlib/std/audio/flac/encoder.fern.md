@@ -79,16 +79,16 @@ pub function stream_header(info: StreamInfo, limits: pcm.Limits): Result[u8[], p
   return Ok(output);
 }
 
-function number(value: u64): u8[] {
+function append_number(own output: u8[], value: u64): u8[] {
   if (value < 128u64) {
-    return [value as u8];
+    return output.append(value as u8);
   }
   let count = 2;
   while (count < 7 && value >= 1u64 << (5 * count + 1) as u64) {
     count += 1;
   }
   let first = (255u32 << (8 - count) as u32) as u8 | (value >> (6 * (count - 1)) as u64) as u8;
-  let output: u8[] = [first];
+  output = output.append(first);
   for i in 1..count {
     output = output.append(128u8 | (value >> (6 * (count - 1 - i)) as u64) as u8 & 63u8);
   }
@@ -115,9 +115,7 @@ function block_code(frames: i32): i32 {
 function frame_header(frames: i32, assignment: i32, number_value: u64, variable: boolean): u8[] {
   let code = block_code(frames);
   let output: u8[] = [255, if (variable) { 249u8 } else { 248u8 }, (code << 4) as u8, (assignment << 4) as u8];
-  for byte in number(number_value) {
-    output = output.append(byte);
-  }
+  output = append_number(output, number_value);
   if (code == 6 || code == 7) {
     output = wire.put_be(output, (frames - 1) as u64, if (code == 6) { 1 } else { 2 });
   }
