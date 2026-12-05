@@ -114,22 +114,38 @@ def read_pcm(name, tracks, output):
     return links
 
 
+def packet_sources(source):
+    rows = re.findall(r'Vector \{ name: "([^"]+)"[^\n]*?counts: "([^"]+)"[^\n]*?ogg: "([^"]+)"', source)
+    sources = {}
+    for name, counts, encoded in rows:
+        ogg = zlib.decompress(base64.b64decode(encoded))
+        if not ogg and name.startswith('floor0-'):
+            continue
+        if not ogg:
+            raise ValueError(f'empty encoded Vorbis fixture: {name}')
+        if name in sources:
+            raise ValueError(f'duplicate encoded Vorbis fixture: {name}')
+        sources[name] = (ogg, zlib.decompress(base64.b64decode(counts)))
+    names = [row[0] for row in PACKET['encoded_fixtures']()]
+    if set(names) != sources.keys():
+        raise ValueError(f'encoded Vorbis fixture inventory differs: {sorted(set(names) ^ sources.keys())}')
+    return [(name, sources[name][0]) for name in names], sources['mono'], sources['stereo'][0]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reference', type=Path, required=True)
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
     source = (ROOT / 'tests/stdlib/vorbis_vectors.fern').read_text()
-    rows = re.findall(r'Vector \{ name: "([^"]+)"[^\n]*?counts: "([^"]+)"[^\n]*?ogg: "([^"]+)"', source)
-    fixtures = [(name, zlib.decompress(base64.b64decode(encoded))) for name, _, encoded in rows if not name.startswith('floor0-')]
-    mono = fixtures[0][1]
+    fixtures, (mono, mono_counts), stereo = packet_sources(source)
     values = PACKET['packets'](mono)
-    counts = struct.unpack('<' + 'I' * (len(values) - 3), zlib.decompress(base64.b64decode(rows[0][1])))
+    counts = struct.unpack('<' + 'I' * (len(values) - 3), mono_counts)
     fixtures += [('repage', repage(values, counts)), ('separate-headers', repage(values, counts, separate=True)),
                  ('continued-comment', repage(values, counts, long_comment=True)),
                  ('initial-trim', repage(values, counts, trim=128)),
                  ('initial-offset', repage(values, counts, offset=12345)),
-                 ('chain-rate-channels', repage(values, counts) + fixtures[1][1])]
+                 ('chain-rate-channels', repage(values, counts) + stereo)]
     synthetic = PACKET['floor0_packets'](8, 1, 1, 0)
     small = complete(73, 0, 0, 2, synthetic[:1])
     small += complete(73, 1, 0, 0, synthetic[1:3])
