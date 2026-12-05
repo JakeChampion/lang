@@ -1823,21 +1823,41 @@ function show_local_env(): void {
   }
 }
 
+function sq_quote_table(): u8[] {
+  // Each eight-byte record stores a length followed by its replacement.
+  // Bytes above the last record pass through the expansion unchanged.
+  let table = __alloc_u8(40 * 8);
+  for c in 0..40 {
+    let offset = c * 8;
+    if (c == 39 || c == 33) {
+      table = table.with(offset, 4u8).with(offset + 1, 39u8).with(offset + 2, 92u8).with(offset + 3, c as u8).with(offset + 4, 39u8);
+    } else {
+      table = table.with(offset, 1u8).with(offset + 1, c as u8);
+    }
+  }
+  return table;
+}
+
 // Quote each argument for the shell. Git also escapes ! outside the quotes.
 function sq_quote(argv: string[]): void {
-  let out: u8[] = [];
+  let table: u8[] = [];
+  let out = buf_new(128);
   for i in 1..argv.len() {
-    out = out.append(b' ').append(39);
-    for c in argv[i].bytes() {
-      if (c == 39 || c == b'!') {
-        out = out.append(39).append(b'\\').append(c).append(39);
-      } else {
-        out = out.append(c);
+    let arg = argv[i];
+    buf_push(out, " '");
+    if (__memchr(arg, 39, 0) < 0 && __memchr(arg, 33, 0) < 0) {
+      buf_push(out, arg);
+    } else {
+      if (table.len() == 0) {
+        table = sq_quote_table();
       }
+      buf_push_expanded(out, arg, table);
     }
-    out = out.append(39);
+    buf_push_byte(out, 39);
   }
-  put(out.append(b'\n'));
+  buf_push_byte(out, 10);
+  put(buf_take_bytes(out));
+  buf_free(out);
 }
 
 function show_gitdir(argv: string[], index: i32, cwd: string): i32 {
