@@ -4,15 +4,13 @@ import argparse
 import hashlib
 import importlib.util
 import json
-import math
 from pathlib import Path
 import platform
 import statistics
-import struct
 import subprocess
 
 from bench_cpu import cpu_model
-from mp3_bench_metrics import pin_cpu, run_trial, timed_metrics
+from mp3_bench_metrics import max_pcm_error, pin_cpu, run_trial, timed_metrics
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -128,16 +126,10 @@ def main():
             if len(measured) != 1:
                 raise ValueError(f'{mode} simd={simd}: timed checksums or sample counts disagree')
     reference = (work / 'scalar-indexed-whole.f32').read_bytes()
-    expected = struct.unpack('<' + 'f' * (len(reference) // 4), reference)
     metrics_cache = {}
     for key, digest in pcm_hashes.items():
         raw = (work / (key + '.f32')).read_bytes()
-        if len(raw) != len(reference):
-            raise ValueError(f'{key}: PCM length differs from reference')
-        values = struct.unpack('<' + 'f' * (len(raw) // 4), raw)
-        if not all(map(math.isfinite, values)):
-            raise ValueError(f'{key}: nonfinite PCM sample')
-        error = max(abs(a - b) for a, b in zip(values, expected))
+        error = max_pcm_error(raw, reference, key)
         if error >= 0.00002:
             raise ValueError(f'{key}: maximum PCM error {error} exceeds tolerance')
         if not key.startswith('simd-') and raw != reference:

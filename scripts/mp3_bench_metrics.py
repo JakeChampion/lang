@@ -1,6 +1,8 @@
 """Shared measurement controls for the matched MPEG decode benchmarks."""
+import math
 import os
 import resource
+import struct
 import subprocess
 import time
 
@@ -28,6 +30,19 @@ def run_trial(command, name, kind, mode, trial):
     row.update(name=name, input=kind, mode=mode, trial=trial,
                process_cpu_seconds=after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime)
     return row
+
+
+def max_pcm_error(raw, reference, label):
+    if not raw or len(raw) != len(reference) or len(raw) % 4:
+        raise ValueError(f'{label}: invalid PCM lengths {len(raw)} and {len(reference)}')
+    maximum = 0.0
+    for (sample,), (expected,) in zip(struct.iter_unpack('<f', raw), struct.iter_unpack('<f', reference)):
+        delta = abs(sample - expected)
+        if not math.isfinite(delta):
+            raise ValueError(f'{label}: nonfinite PCM')
+        if delta > maximum:
+            maximum = delta
+    return maximum
 
 
 def timed_metrics(raw, frame_samples, mode, timing, rounds):
