@@ -20,11 +20,15 @@ pub function main(): i32 {
     eprint("usage: room_client HOST PORT ROOTS.pem LINE\n");
     return 2;
   }
+  let port = i32.parse_i32(argv[2]).unwrap_or(0);
+  if (port <= 0 || port > 65535) {
+    eprint("room_client: the port must be a number from 1 to 65535\n");
+    return 2;
+  }
   let Ok(roots) = verify.roots_from_file(argv[3]) else {
     eprint("room_client: cannot read " + argv[3] + "\n");
     return 1;
   };
-  let port = i32.parse_i32(argv[2]).unwrap_or(rooms.PORT);
   let q = internet.request(argv[1], port, argv[4], "", roots, now_ms());
   while (true) {
     match (internet.step(q, now_ms())) {
