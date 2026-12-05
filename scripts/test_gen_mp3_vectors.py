@@ -16,6 +16,16 @@ class FrameOffsetsTest(unittest.TestCase):
         self.assertEqual(frame_offsets(prefix + self.frame * 2),
                          [(len(prefix), 417, 44100, 2), (len(prefix) + 417, 417, 44100, 2)])
 
+    def test_emphasis_in_second_frame(self):
+        for emphasis in range(4):
+            second = self.frame[:3] + bytes([emphasis]) + self.frame[4:]
+            with self.subTest(emphasis=emphasis):
+                if emphasis == 2:
+                    with self.assertRaisesRegex(ValueError, "header at byte 417"):
+                        frame_offsets(self.frame + second)
+                else:
+                    self.assertEqual(frame_offsets(self.frame + second)[1], (417, 417, 44100, 2))
+
     def test_invalid_footer(self):
         header = b'ID3\x04\x00\x10' + bytes(4)
         footer = b'3DI' + header[3:]
