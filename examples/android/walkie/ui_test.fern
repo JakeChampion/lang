@@ -179,12 +179,17 @@ function test_dot_font(): test.TestOutcome {
 
 function test_direct_search_status(): test.TestOutcome {
   let got = [
-    ui.direct_search_status(true, false, 0),
-    ui.direct_search_status(false, false, 0),
-    ui.direct_search_status(false, false, 1),
-    ui.direct_search_status(false, true, 0),
+    ui.direct_search_status(ui.Disabled, false, 0),
+    ui.direct_search_status(ui.Searching, false, 0),
+    ui.direct_search_status(ui.Searching, false, 1),
+    ui.direct_search_status(ui.Searching, true, 0),
+    ui.direct_search_status(ui.PermissionNeeded, false, 0),
+    ui.direct_search_status(ui.Unavailable, false, 0),
+    ui.direct_search_status(ui.RequestFailed, false, 0),
+    ui.direct_search_status(ui.RequestFailed, false, 2),
+    ui.direct_search_status(ui.RequestFailed, true, 0),
   ];
-  return test.assert_eq(got.join("|"), "Wi-Fi Direct is off|no nearby phones yet|tap the other phone to invite it|looking for the other phone in the group");
+  return test.assert_eq(got.join("|"), "Wi-Fi Direct is off|no nearby phones yet|tap the other phone to invite it|looking for the other phone in the group|allow nearby discovery in app settings|could not start Wi-Fi Direct|could not search for nearby phones|tap the other phone to invite it|looking for the other phone in the group");
 }
 
 function test_invitation_notice(): test.TestOutcome {

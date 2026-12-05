@@ -69,7 +69,7 @@ struct App {
   asked: boolean,
   serving: boolean,
   p2p: Option[p2p.Manager],
-  direct_disabled: boolean,
+  discovery: ui.DirectDiscovery,
   peers: p2p.Peer[],
   peer_start: i32,
   group_broadcast: Option[net.IpAddr],
@@ -315,7 +315,7 @@ function app_main(ctx: usize): usize {
   let n: node.Node = fresh_node(notice, id_seed, pins, lan.ROLE_ANY);
   log.warn("walkie: identity " + hex.encode(node.identity_key(n).take(4)) + ", " + pins.len().to_string() + " known phones");
   log.warn("walkie: node " + n.link.me.to_string() + ", port " + port.to_string() + ", socket " + fd.to_string() + ", speaker rate " + spk.rate.to_string() + ", mode " + modes.name(mode) + ", server " + server);
-  let first = App { ctx: ctx, window: 0 as usize, sock: sock, node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, direct_disabled: false, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false };
+  let first = App { ctx: ctx, window: 0 as usize, sock: sock, node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, discovery: ui.Searching, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => 10);
   shut(last);
   return 0 as usize;
@@ -420,19 +420,19 @@ function direct_event(own s: App, e: android.Event): App {
     p2p.Enabled(on) => {
       log.info("walkie: Wi-Fi Direct " + on.to_string());
       if (on) {
-        return discover(App { ...s, direct_disabled: false });
+        return discover(App { ...s, discovery: ui.Searching });
       }
-      return ungrouped(App { ...s, direct_disabled: true, peers: [], peer_start: 0, drawn: "" });
+      return ungrouped(App { ...s, discovery: ui.Disabled, peers: [], peer_start: 0, drawn: "" });
     },
     p2p.Peers(list) => {
-      if (s.direct_disabled) {
+      if let ui.Disabled = s.discovery {
         return s;
       }
       let start = if (list.len() <= screen.PEER_ROWS || s.peer_start >= list.len()) { 0 } else { s.peer_start };
       return App { ...s, peers: list, peer_start: start, drawn: "" };
     },
     p2p.Group(g) => {
-      if (s.direct_disabled) {
+      if let ui.Disabled = s.discovery {
         return s;
       }
       return grouped(s, g);
@@ -444,6 +444,7 @@ function discover(own s: App): App {
   if let Some(p) = s.p2p {
     let started: boolean = p2p.discover(s.ctx, p);
     log.info("walkie: looking for Wi-Fi Direct peers " + started.to_string());
+    return App { ...s, discovery: if (started) { ui.Searching } else { ui.RequestFailed } };
   }
   return s;
 }
@@ -525,21 +526,24 @@ function request_missing(ctx: usize, mode: modes.Mode, need_mic: boolean): void 
 // mode uses it.
 function start_direct(own s: App): App {
   if (s.p2p.is_some()) {
+    if let ui.RequestFailed = s.discovery {
+      return discover(s);
+    }
     return s;
   }
   let Some(permission) = modes.discovery_permission(s.mode, android.sdk_version(s.ctx)) else {
     return s;
   };
   if (!android.has_permission(s.ctx, permission)) {
-    return s;
+    return App { ...s, discovery: ui.PermissionNeeded };
   }
   match (p2p.start(s.ctx, RECEIVER)) {
     Some(p) => {
-      return discover(App { ...s, p2p: Some(p), direct_disabled: false });
+      return discover(App { ...s, p2p: Some(p), discovery: ui.Searching });
     },
     None => {
-      log.info("walkie: this phone has no Wi-Fi Direct");
-      return s;
+      log.info("walkie: could not start Wi-Fi Direct");
+      return App { ...s, discovery: ui.Unavailable };
     }
   }
 }
@@ -1311,7 +1315,7 @@ function searching_text(s: App): string {
       return "make a room, or join the room of the other phone";
     },
     modes.WifiDirect => {
-      return ui.direct_search_status(s.direct_disabled, s.group_broadcast.is_some(), s.peers.len());
+      return ui.direct_search_status(s.discovery, s.group_broadcast.is_some(), s.peers.len());
     },
     _ => {
       return node.status(s.node);
