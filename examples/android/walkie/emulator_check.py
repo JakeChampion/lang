@@ -49,7 +49,8 @@ WAIT_SECONDS = 30
 
 
 def adb(*args, check=True, timeout=WAIT_SECONDS, include_stderr=False):
-    result = subprocess.run(["adb", *args], check=check, capture_output=True, text=True, timeout=timeout)
+    result = subprocess.run(["adb", *args], check=check, capture_output=True,
+                            encoding="utf-8", errors="replace", timeout=timeout)
     return result.stdout + (result.stderr if include_stderr else "")
 
 

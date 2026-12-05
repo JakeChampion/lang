@@ -1,6 +1,7 @@
 import contextlib
 import importlib.util
 import io
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -14,6 +15,20 @@ spec = importlib.util.spec_from_file_location(
 )
 walkie = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(walkie)
+
+
+class AdbTextTest(unittest.TestCase):
+    def test_malformed_device_text_preserves_logs_and_command_status(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, PATH=directory):
+            adb = Path(directory, "adb")
+            adb.write_text("#!/bin/sh\nprintf 'Walkie\\377ready'\nprintf 'error\\376detail' >&2\nexit \"$1\"\n")
+            adb.chmod(0o700)
+            self.assertEqual(walkie.adb("0"), "Walkie\ufffdready")
+            self.assertEqual(walkie.adb("7", check=False, include_stderr=True), "Walkie\ufffdreadyerror\ufffddetail")
+            with self.assertRaises(subprocess.CalledProcessError) as failure:
+                walkie.adb("7")
+            self.assertEqual(failure.exception.returncode, 7)
+            self.assertEqual(failure.exception.stderr, "error\ufffddetail")
 
 
 class PhaseLogTest(unittest.TestCase):
