@@ -28,7 +28,20 @@ function irt_collect_returns(stmts: ast.Stmt[], params: ast.ParamDecl[], mod: pa
         params = irt_mask_bindings(params, ast.append_var_names([], v));
       } else {
         let ty = if (v.type_name != "") { v.type_name } else { parser.irt_guess(v.init, params, mod.funcs, mod.structs, mod.enums) };
-        params = irt_bind_param(params, v.name, ty, v.fn_ret, v.fn_param_types);
+        let fn_ret = v.fn_ret;
+        let fn_params = v.fn_param_types;
+        if (ty == "fn" && v.type_name == "") {
+          if let ast.ExprIdent(id) = v.init {
+            for source in params {
+              if (source.name == id.name) {
+                fn_ret = source.fn_ret;
+                fn_params = source.fn_param_types;
+                break;
+              }
+            }
+          }
+        }
+        params = irt_bind_param(params, v.name, ty, fn_ret, fn_params);
       }
     } else {
       out = irt_collect_stmt(stmts[i], params, mod, out);
