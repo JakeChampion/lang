@@ -614,8 +614,6 @@ function fold_rows_mode[S, E](graph: Graph, first: i32, count: i32, limits: Limi
   for i in 0..count {
     let row = match (render_node(graph, output, first + i, limits, providers, Some(cache), cancelled)) { Ok(v) => v, Err(e) => { return Err(GraphFailure(e)); } };
     value = match (consume(value, row)) { Ok(next) => next, Err(e) => { return Err(ConsumerFailure(e)); } };
-    let state = cache.get();
-    cache.set(RowCache { ...state, stats: RowStats { ...state.stats, rows: state.stats.rows + 1 } });
   }
-  return Ok(RowFold[S] { value: value, stats: cache.get().stats });
+  return Ok(RowFold[S] { value: value, stats: RowStats { ...cache.get().stats, rows: count } });
 }
