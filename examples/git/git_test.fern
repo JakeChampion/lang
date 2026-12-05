@@ -900,6 +900,10 @@ function test_config(): test.TestOutcome {
   if (marked.get("core.hookspath") != Some("local/\u{FEFF}hooks") || marked.entries[0].line != 2) {
     return test.fail("leading configuration BOM and literal BOM in a value");
   }
+  let fragments = config.parse("[core]\n a = \"\"  word\n b = word \\\n#comment\n");
+  if (fragments.get("core.a") != Some("word") || fragments.get("core.b") != Some("word ")) {
+    return test.fail("whitespace around empty quotes and a line continuation");
+  }
   let c = config.parse("[core]\n\tBare = false ; a comment\n[Extensions]\n\tobjectFormat = sha256\n[branch \"Main\"]\n\tremote = \"or igin\" # x\n\tflag\n[a.b]\nk = one \\\n two\n");
   if (c.get("core.bare") != Some("false") || c.get("extensions.objectformat") != Some("sha256") || c.get("branch.Main.remote") != Some("or igin")) {
     return test.fail("the values of a configuration");
