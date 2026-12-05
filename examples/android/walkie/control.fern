@@ -67,7 +67,10 @@ pub function listen(port: i32): Option[Socket] {
   let Ok(s) = net.listen_with(port, net.listen_options()) else {
     return None;
   };
-  let nb: Result[void, net.NetError] = net.set_nonblocking(s, true);
+  let Ok(_) = net.set_nonblocking(s, true) else {
+    let closed = net.close(s);
+    return None;
+  };
   return Some(s);
 }
 
@@ -80,7 +83,10 @@ pub function accept(listener: Socket): Option[Stream] {
     let closed = net.close(s);
     return None;
   };
-  let nb: Result[void, net.NetError] = net.set_nonblocking(s, true);
+  let Ok(_) = net.set_nonblocking(s, true) else {
+    let closed = net.close(s);
+    return None;
+  };
   return Some(Stream { sock: s, peer: peer.ip, connected: true, pending: [], inbox: [], frames: [], lost: false });
 }
 
