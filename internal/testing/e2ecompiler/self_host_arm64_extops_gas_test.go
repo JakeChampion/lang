@@ -41,6 +41,8 @@ func TestSelfHostArm64CarryMulGas(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	bin := buildAsmBenchDriver(t, gcc)
 	checkPinnedSelfHost(t, bin, runner, []pinnedAsm{
+		{"msub xzr, fp, lr, xzr", 0x9b1effbf},
+		{"udiv wzr, wzr, w30", 0x1ade0bff},
 		{"adc x0, x1, x2", 0x9a020020},
 		{"adc x23, x9, x28", 0x9a1c0137},
 		{"adc w3, w4, w5", 0x1a050083},
@@ -70,6 +72,8 @@ func TestSelfHostArm64CarryMulGas(t *testing.T) {
 		{"umsubl x23, w9, w28, x11", 0x9bbcad37},
 	})
 	checkRefusedSelfHost(t, bin, runner, []string{
+		"mul w0, w1, x2", "sdiv x0, sp, x2", "udiv s0, s1, s2",
+		"msub x0, x1, x2, w3", "msub x0, x1, x2, x3, x4",
 		"adc x0, x1, #1",
 		"sbcs w0, w1, #2",
 		"adc x0, x1, x2, lsl #1",
@@ -623,6 +627,8 @@ func TestSelfHostArm64RevClsGas(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	bin := buildAsmBenchDriver(t, gcc)
 	checkPinnedSelfHost(t, bin, runner, []pinnedAsm{
+		{"rev16 wzr, w30", 0x5ac007df},
+		{"rbit fp, lr", 0xdac003dd},
 		{"rev x0, x1", 0xdac00c20},
 		{"rev x23, x9", 0xdac00d37},
 		{"rev w0, w1", 0x5ac00820},
@@ -634,6 +640,7 @@ func TestSelfHostArm64RevClsGas(t *testing.T) {
 		{"cls w28, w9", 0x5ac0153c},
 	})
 	checkRefusedSelfHost(t, bin, runner, []string{
+		"rev w0, x1", "rev16 s0, s1", "clz sp, x1", "rbit x0, #1",
 		"rev32 w0, w1",
 		"rev x0",
 		"cls x0, x1, x2",
