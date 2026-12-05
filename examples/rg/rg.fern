@@ -522,6 +522,9 @@ function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: 
   }
   let t0 = clock.monotonic_nanos();
   let (text, decoded) = encoding.decode(hay.text, ctx.encoding, ctx.decoder);
+  if (hay.late != "") {
+    text = complete_lines(text, hay.text.len(), p.term);
+  }
   file_logs(ctx, re, it.path, it.explicit, hay, decoded);
   let src = source(ctx, it, cap, decoded || hay.piped, if (decoded) { [] } else { hay.read_ends }, hay.late != "");
   let out = search.search_with_blocks(linked(ctx, it.path), re, text, name, src, h, written, !decoded && (!hay.piped || src.read_error), block);
@@ -586,7 +589,7 @@ function haystack(ctx: Ctx, path: string, name: string): Result[Haystack, string
   let none: string[] = [];
   let cmd = if (ctx.search_zip && path != "-") { decompress.command(path) } else { none };
   if (cmd.len() > 0) {
-    return decompressed(cmd, path, name, ctx.p.term);
+    return decompressed(cmd, path, name);
   }
   if (ctx.mmap && path != "-") {
     return match (unsafe { map_file_unchecked(path) }) {
@@ -606,12 +609,12 @@ function haystack(ctx: Ctx, path: string, name: string): Result[Haystack, string
 // The output of the program of -z for the file, as ripgrep runs it with the
 // path of the file as its last argument. When the program cannot start,
 // ripgrep reads the file as it is.
-function decompressed(cmd: string[], path: string, name: string, term: i32): Result[Haystack, string] {
+function decompressed(cmd: string[], path: string, name: string): Result[Haystack, string] {
   let args = cmd.drop(1).append(name);
   match (process.run(cmd[0], args, "")) {
     Ok(out) => {
       let late = if (out.status == 0) { "" } else { stderr_text(out.stderr) };
-      return Ok(Haystack { read_ends: [], text: raw(searched_output(out, term)), prefix: "", late: late, stderr_empty: out.stderr.len() == 0, piped: true, log: "" });
+      return Ok(Haystack { read_ends: [], text: raw(out.stdout), prefix: "", late: late, stderr_empty: out.stderr.len() == 0, piped: true, log: "" });
     },
     Err(e) => {
       let bytes = match (read_file_bytes(path)) {
@@ -654,26 +657,23 @@ function preprocess(ctx: Ctx, path: string, name: string): Result[Haystack, stri
   };
   let late = if (out.status == 0) { "" } else { stderr_text(out.stderr) };
   let prefix = if (out.status == 0) { "" } else { "preprocessor command failed: '" + debug_arg(ctx.pre) + " " + debug_arg(name) + "': " };
-  return Ok(Haystack { read_ends: [], text: raw(searched_output(out, ctx.p.term)), prefix: prefix, late: late, stderr_empty: out.stderr.len() == 0, piped: true, log: "" });
+  return Ok(Haystack { read_ends: [], text: raw(out.stdout), prefix: prefix, late: late, stderr_empty: out.stderr.len() == 0, piped: true, log: "" });
 }
 
-// The output of a program that ripgrep searches. When the program fails,
-// ripgrep gets the error at the read after the last full line, so it does
-// not search a last line with no terminator.
-function searched_output(out: process.Output, term: i32): u8[] {
-  if (out.status == 0) {
-    return out.stdout;
+// A read error discards the last incomplete line. The line buffer sees
+// decoded bytes, while the initial BOM probe reads the original bytes.
+function complete_lines(text: string, raw_len: i32, term: i32): string {
+  if (raw_len < 3) {
+    return "";
   }
-  // The decoder reads three bytes to check the BOM. A read error during
-  // that probe reaches the searcher before it receives any bytes.
-  if (out.stdout.len() < 3) {
-    return [];
-  }
-  let end = out.stdout.len();
-  while (end > 0 && out.stdout[end - 1] as i32 != term) {
+  let end = text.len();
+  while (end > 0 && text[end - 1] as i32 != term) {
     end -= 1;
   }
-  return out.stdout.take(end);
+  if (end == text.len()) {
+    return text;
+  }
+  return slice_unchecked(text, 0, end).to_owned();
 }
 
 // Rust prints the bytes of a subprocess argument with ASCII escapes.
