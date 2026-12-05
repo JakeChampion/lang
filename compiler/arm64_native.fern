@@ -6411,8 +6411,8 @@ function arm64_gas_bad_ext_alu(fam: i32, mnem: string, ops: string[]): string {
 }
 
 function arm64_gas_bad_ext_alu_rest(fam: i32, mnem: string, ops: string[]): string {
-  if (fam == arm64_fam_bitops()) {
-    return arm64_gas_bad_rev(mnem, ops);
+  if (fam == arm64_fam_bitops() || fam == arm64_fam_muldiv()) {
+    return arm64_gas_bad_scalar_regs(mnem, ops);
   }
   if (fam == arm64_fam_logical3()) {
     return arm64_gas_bad_logical3(ops);
@@ -6807,11 +6807,14 @@ function arm64_gas_bad_nzcv(tok: string): string {
   return "";
 }
 
-function arm64_gas_bad_rev(mnem: string, ops: string[]): string {
-  if (ops.len() != 2) {
+function arm64_gas_bad_scalar_regs(mnem: string, ops: string[]): string {
+  if (ops.len() != arm64_gas_min_ops(mnem)) {
     return "arity";
   }
-  if (mnem == "rev32" && (arm64_gas_is_w(ops[0]) || arm64_gas_is_w(ops[1]))) {
+  if (!arm64_matching_data_regs(ops, ops.len())) {
+    return "register";
+  }
+  if (mnem == "rev32" && arm64_gas_is_w(ops[0])) {
     return "w";
   }
   return "";
