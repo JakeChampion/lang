@@ -171,10 +171,58 @@ function utf8_codeset(codeset: string): boolean {
 }
 
 function matches_codeset(requested: string, actual: string): boolean {
-  if (actual == "ISO-8859-1") {
-    return ["ISO-8859-1", "ISO-IR-100", "ISO_8859-1:1987", "ISO_8859-1", "ISO8859-1", "ISO88591", "LATIN1", "L1", "IBM819", "CP819", "CSISOLATIN1", "8859_1", "OSF00010001"].contains(gconv_name(requested));
+  // Alias groups from glibc gconv-modules and gconv-modules-extra.conf.
+  match (actual) {
+    "ISO-8859-1" => {
+      return ["ISO-8859-1", "ISO-IR-100", "ISO_8859-1:1987", "ISO_8859-1", "ISO8859-1", "ISO88591", "LATIN1", "L1", "IBM819", "CP819", "CSISOLATIN1", "8859_1", "OSF00010001"].contains(gconv_name(requested));
+    },
+    "ISO-8859-2" => {
+      return ["ISO-8859-2", "ISO-IR-101", "ISO_8859-2:1987", "ISO_8859-2", "ISO8859-2", "ISO88592", "LATIN2", "L2", "CSISOLATIN2", "8859_2", "OSF00010002", "IBM912", "CP912"].contains(gconv_name(requested));
+    },
+    "ISO-8859-3" => {
+      return ["ISO-8859-3", "ISO-IR-109", "ISO_8859-3:1988", "ISO_8859-3", "ISO8859-3", "ISO88593", "LATIN3", "L3", "CSISOLATIN3", "8859_3", "OSF00010003"].contains(gconv_name(requested));
+    },
+    "ISO-8859-4" => {
+      return ["ISO-8859-4", "ISO-IR-110", "ISO_8859-4:1988", "ISO_8859-4", "ISO8859-4", "ISO88594", "LATIN4", "L4", "CSISOLATIN4", "8859_4", "OSF00010004"].contains(gconv_name(requested));
+    },
+    "ISO-8859-5" => {
+      return ["ISO-8859-5", "ISO-IR-144", "ISO_8859-5:1988", "ISO_8859-5", "ISO8859-5", "ISO88595", "CYRILLIC", "CSISOLATINCYRILLIC", "8859_5", "OSF00010005", "IBM915", "CP915"].contains(gconv_name(requested));
+    },
+    "ISO-8859-6" => {
+      return ["ISO-8859-6", "ISO-IR-127", "ISO_8859-6:1987", "ISO_8859-6", "ISO8859-6", "ISO88596", "ECMA-114", "ASMO-708", "ARABIC", "CSISOLATINARABIC", "8859_6", "OSF00010006", "IBM1089", "CP1089"].contains(gconv_name(requested));
+    },
+    "ISO-8859-7" => {
+      return ["ISO-8859-7", "ISO-IR-126", "ISO_8859-7:2003", "ISO_8859-7:1987", "ISO_8859-7", "ISO8859-7", "ISO88597", "ELOT_928", "ECMA-118", "GREEK", "GREEK8", "CSISOLATINGREEK", "8859_7", "OSF00010007", "IBM813", "CP813"].contains(gconv_name(requested));
+    },
+    "ISO-8859-8" => {
+      return ["ISO-8859-8", "ISO-IR-138", "ISO_8859-8:1988", "ISO_8859-8", "ISO8859-8", "ISO88598", "HEBREW", "CSISOLATINHEBREW", "8859_8", "OSF00010008", "IBM916", "CP916"].contains(gconv_name(requested));
+    },
+    "ISO-8859-9" => {
+      return ["ISO-8859-9", "ISO-IR-148", "ISO_8859-9:1989", "ISO_8859-9", "ISO8859-9", "ISO88599", "LATIN5", "L5", "CSISOLATIN5", "8859_9", "OSF00010009", "IBM920", "CP920", "TS-5881", "ECMA-128"].contains(gconv_name(requested));
+    },
+    "ISO-8859-9E" => {
+      return ["ISO-8859-9E", "ISO_8859-9E", "ISO8859-9E", "ISO88599E"].contains(gconv_name(requested));
+    },
+    "ISO-8859-10" => {
+      return ["ISO-8859-10", "ISO-IR-157", "ISO_8859-10:1992", "ISO_8859-10", "ISO8859-10", "ISO885910", "LATIN6", "L6", "CSISOLATIN6", "OSF0001000A"].contains(gconv_name(requested));
+    },
+    "ISO-8859-11" => {
+      return ["ISO-8859-11", "ISO8859-11", "ISO885911"].contains(gconv_name(requested));
+    },
+    "ISO-8859-13" => {
+      return ["ISO-8859-13", "ISO8859-13", "ISO885913", "ISO-IR-179", "LATIN7", "L7", "BALTIC"].contains(gconv_name(requested));
+    },
+    "ISO-8859-14" => {
+      return ["ISO-8859-14", "ISO8859-14", "ISO885914", "ISO-IR-199", "LATIN8", "L8", "ISO_8859-14:1998", "ISO_8859-14", "ISO-CELTIC"].contains(gconv_name(requested));
+    },
+    "ISO-8859-15" => {
+      return ["ISO-8859-15", "ISO8859-15", "ISO885915", "ISO-IR-203", "ISO_8859-15", "LATIN-9", "LATIN9", "ISO_8859-15:1998"].contains(gconv_name(requested));
+    },
+    "ISO-8859-16" => {
+      return ["ISO-8859-16", "ISO8859-16", "ISO885916", "ISO-IR-226", "LATIN10", "L10", "ISO_8859-16:2001", "ISO_8859-16"].contains(gconv_name(requested));
+    },
+    _ => { return normalize(requested) == normalize(actual); }
   }
-  return normalize(requested) == normalize(actual);
 }
 
 // The names that glibc tries from most to least exact. A name never has

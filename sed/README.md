@@ -198,7 +198,7 @@ not standard output, and with `e`, `=` or `F`.
 
 On Linux, the port reads the encoding of an unqualified locale name from
 LC_CTYPE in the locale directory or archive. It recognizes the glibc aliases for UTF-8 and
-ISO-8859-1. Other legacy codesets are compared by normalized name, so
+the ISO-8859 family. Other legacy codesets are compared by normalized name, so
 some gconv synonyms can give a different result. On Darwin the port takes the
 encoding from the locale name.
 
