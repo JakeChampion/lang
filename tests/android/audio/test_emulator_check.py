@@ -71,6 +71,22 @@ class RunIdentity(unittest.TestCase):
 
 
 class DeviceState(unittest.TestCase):
+    def test_failed_service_launch_preserves_peer_snapshot(self):
+        for failing in ("battery", "thermalservice"):
+            def interrupted(*args, timeout):
+                if args[-1] == failing:
+                    raise FileNotFoundError("adb unavailable")
+                return "available"
+
+            with self.subTest(service=failing), tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", interrupted):
+                audio.capture_device_state(Path(tmp), "before")
+                snapshot = json.loads((Path(tmp) / "device-before.json").read_text())
+                peer = "thermalservice" if failing == "battery" else "battery"
+                self.assertEqual(snapshot[peer]["stdout"], "available")
+                self.assertIsNone(snapshot[failing]["exit_code"])
+                self.assertEqual(snapshot[failing]["error"], "adb unavailable")
+                self.assertLessEqual(snapshot[failing]["host_start_ns"], snapshot[failing]["host_end_ns"])
+
     def test_timed_out_service_retains_partial_data_and_next_service(self):
         def fake_adb(*args, timeout):
             self.assertEqual(timeout, 10)
@@ -137,6 +153,34 @@ class DeviceState(unittest.TestCase):
 
 
 class PlaybackCleanup(unittest.TestCase):
+    def test_logcat_launch_error_preserves_last_log_and_retry_clears_error(self):
+        results = iter(["partial playback", OSError("could not launch adb"), "complete"])
+        calls = []
+
+        def interrupted(*args, **kwargs):
+            calls.append(args)
+            if args[:2] == ("logcat", "-d"):
+                value = next(results)
+                if isinstance(value, OSError):
+                    raise value
+                return value
+            return ""
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", interrupted), \
+                patch.object(audio, "LINES", (re.compile("complete"),)), patch.object(audio.time, "sleep"):
+            out = Path(tmp)
+            apk = out / "audio.apk"
+            apk.write_bytes(b"apk")
+            with self.assertRaisesRegex(OSError, "could not launch adb"):
+                audio.main(apk, out)
+            report = json.loads((out / "run.json").read_text())
+            self.assertEqual(report["logcat_error"], {"exit_code": None, "error": "could not launch adb"})
+            self.assertEqual((out / "logcat.txt").read_text(), "partial playback")
+            self.assertTrue((out / "device-after.json").exists())
+            self.assertEqual(calls[-1], ("shell", "am", "force-stop", audio.PACKAGE))
+            audio.main(apk, out)
+            self.assertNotIn("logcat_error", json.loads((out / "run.json").read_text()))
+
     def test_activity_start_failure_is_recorded_before_cleanup_and_retry(self):
         failure = subprocess.TimeoutExpired("adb", 40, output=b"Starting: Intent", stderr=b"late\xff")
         commands = []
