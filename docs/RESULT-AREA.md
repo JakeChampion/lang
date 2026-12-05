@@ -86,12 +86,23 @@ record, and the callee holds no other value of its type. A string or an array
 field goes to the area with its count. The lanes apply the same guards, but
 they take only a record of scalars, and four parts at most.
 
-An enum element of a tuple is one part, a reference to its box. Thus
-`(Work, Result[Frame, E])` keeps the box of the `Result` (#18532).
+The area takes apart an enum element of a tuple when each return builds
+the element (`semscalarreturn.enum_element`). The element then has its tag
+and the parts of the payload of each variant, as an enum result has. Thus
+`(Work, Result[Frame, E])` makes no box for the `Result` (#18532). A value
+of the enum must be a box, so an enum of unit variants and a niche `Option`
+stay one part. The tag goes to the word after the parts before the element
+(`sempair.element_shape`).
+
+Some callers keep the element whole, or a payload that they read from it
+(`sempair.elements_kept`). For the callee of such a caller, a payload that
+a return does not build goes whole. Such a caller builds the payload again
+from its parts, while the callee only hands on a box.
 
 A tuple goes to the area when the area takes apart a record that the lanes
-leave as a box (`semscalarreturn.area_split`). `(Pt, Pt, i32)` and
-`(Bits, u64, u64)` are such tuples. The guards read the body of the callee.
+leave as a box, or an enum element (`semscalarreturn.area_split`).
+`(Pt, Pt, i32)`, `(Bits, u64, u64)` and `(i32, Result[Frame, E])` are such
+tuples. The guards read the body of the callee.
 Thus one callee of a tuple type can have an area while another returns in
 the lanes.
 
@@ -110,7 +121,9 @@ the area with its count, as a counted lane does.
 
 An enum callee (`sempair.area_enum_callee`) writes the tag and the parts of
 the variant at a return of a construction. At any other return, it tests the
-variant, and each variant writes its own parts.
+variant, and each variant writes its own parts. For a tuple with
+an enum element, `sempair.area_tuple_callee` writes the other parts first.
+It then writes the element in the same way.
 
 ### The caller
 
@@ -128,7 +141,9 @@ part, together with its conversion. A counted read stays, because the caller
 releases the reference.
 
 The caller of an enum callee (`sempair.rebuild_area_enum`) reads the tag
-from word 0. It then reads the parts of each variant in its own branch.
+from word 0. It then reads the parts of each variant in its own branch. For a
+tuple with an enum element, `sempair.rebuild_area_tuple` reads the other
+parts and the tag before the branches. It builds the tuple at their join.
 The branches join one construction for each variant, as for a result in the
 pair words. A match on the call reads the payload from those constructions,
 so neither the enum nor the payload is built.
