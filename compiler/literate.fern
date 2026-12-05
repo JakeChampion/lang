@@ -1,5 +1,8 @@
 import "./util";
 import "std/string";
+import "std/utf8";
+import "std/option";
+import "std/unicode";
 import "std/array";
 
 function is_backtick(b: u8): boolean {
@@ -76,20 +79,35 @@ function split_ws(s: string): string[] {
 
 struct Directives { file: string, name: string, entry: boolean, test: boolean }
 
+function apply_directive(d: Directives, w: string): Directives {
+  if (w.starts_with("file=")) {
+    return Directives { ...d, file: trim_quotes(slice_unchecked(w, 5, w.len()).to_owned()) };
+  }
+  if (w.starts_with("name=")) {
+    return Directives { ...d, name: trim_quotes(slice_unchecked(w, 5, w.len()).to_owned()) };
+  }
+  return match (w) {
+    "entry" => Directives { ...d, entry: true },
+    "test" => Directives { ...d, test: true },
+    _ => d,
+  };
+}
+
 function directives(info: string): Directives {
   let d = Directives { file: "", name: "", entry: false, test: false };
-  for w in split_ws(info) {
-    if (w.starts_with("file=")) {
-      d = Directives { ...d, file: trim_quotes(slice_unchecked(w, 5, w.len()).to_owned()) };
-    } else if (w.starts_with("name=")) {
-      d = Directives { ...d, name: trim_quotes(slice_unchecked(w, 5, w.len()).to_owned()) };
-    } else if (w == "entry") {
-      d = Directives { ...d, entry: true };
-    } else if (w == "test") {
-      d = Directives { ...d, test: true };
+  let start = 0;
+  let i = 0;
+  while (i < info.len()) {
+    let cp = if (info[i] < 128u8) { (info[i] as i32, 1) } else { utf8.decode_at(info, i).unwrap_or((65533, 1)) };
+    if ((cp.0 as char).is_whitespace()) {
+      if (start < i) {
+        d = apply_directive(d, slice_unchecked(info, start, i));
+      }
+      start = i + cp.1;
     }
+    i += cp.1;
   }
-  return d;
+  return if (start < i) { apply_directive(d, slice_unchecked(info, start, i)) } else { d };
 }
 
 function trim_quotes(s: string): string {
