@@ -1394,6 +1394,30 @@
       "float64_sha256": "331eacc5a47021f9d9b695824a3c5301c0d9db7ac39c681282959e2da0fc19f8"
     },
     {
+      "name": "aifc-in24",
+      "container": "AIFF/AIFC",
+      "channels": 2,
+      "bits": 24,
+      "rate": 44100,
+      "frames": 3,
+      "floating": false,
+      "encoded_sha256": "8b28ff1c5fabd04f9a6dfa8594f8ea2eef020e18fd9a7ad8ee321e81b9108a05",
+      "integer_sha256": "49442d32448a0afdcc7ca3fbe95ed6ab60c187301b6c09bd1df48969b74fb599",
+      "float64_sha256": "82225858bedb9e44e26ff7509ff88aa7a24be872c8af4419fc0bca8f5f8bde8c"
+    },
+    {
+      "name": "aifc-in32",
+      "container": "AIFF/AIFC",
+      "channels": 2,
+      "bits": 32,
+      "rate": 44100,
+      "frames": 3,
+      "floating": false,
+      "encoded_sha256": "cf015703322dc5c28d7cf0644782cda454420d8b80a765c3618d024b7d56332d",
+      "integer_sha256": "2a333c4479096d243ac526ce4df002c2d71d99c6196301be2a06338be8e5e023",
+      "float64_sha256": "8e3e783cc30f654369dd30c20bb962333c075ad4f321d90e0c6012aa5d5586b4"
+    },
+    {
       "name": "aiff-1bit",
       "container": "AIFF/AIFC",
       "channels": 1,

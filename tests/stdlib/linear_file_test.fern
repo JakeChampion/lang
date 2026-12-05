@@ -274,13 +274,13 @@ function reference_files(): test.TestOutcome {
     }
     count += 1;
   }
-  return test.assert_eq(count, 132);
+  return test.assert_eq(count, 134);
 }
 
 function main(): i32 {
   let runner = test.new("linear PCM file ranges");
   runner = runner.it("inspect only the AU header and seek directly to bounded sample ranges", file_ranges);
-  runner = runner.it("seek and compare every sample in 130 FFmpeg fixtures", reference_files);
+  runner = runner.it("seek and compare all samples in each FFmpeg fixture", reference_files);
   runner = runner.it("empty and block-aligned sound extents in AIFF and AIFC", optional_sound);
   return runner.finish();
 }

@@ -181,6 +181,11 @@ function compression(): test.TestOutcome {
   if let Err(pcm.Header) = aiff.inspect(aifc_file("raw "), aiff.default_limits()) {} else {
     return test.fail("raw PCM requires an 8-bit depth");
   }
+  for tag in ["in24", "in32"] {
+    if let Err(pcm.Header) = aiff.inspect(aifc_file(tag), aiff.default_limits()) {} else {
+      return test.fail("fixed-width signed PCM requires its declared bit depth");
+    }
+  }
   for changed in [field(input, 20, 4, 0u64), field(input, 12, 4, 1247104587u64), field(input, 54, 1, 255u64), aifc_file("ima4")] {
     if let Err(_) = aiff.inspect(changed, aiff.default_limits()) {} else {
       return test.fail("AIFF-C version, name extent, or compression tag");

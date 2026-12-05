@@ -3,7 +3,7 @@
 This module indexes complete AIFF and AIFF-C byte views.
 Integer PCM supports declared depths from 1 through 32 bits in whole-byte storage.
 Unused low bits do not contribute to the signed sample value.
-AIFF-C accepts NONE, twos, sowt, unsigned 8-bit raw PCM, IEEE 32-bit and 64-bit float, A-law, and mu-law.
+AIFF-C accepts NONE, twos, sowt, fixed-width in24 and in32, unsigned 8-bit raw PCM, IEEE 32-bit and 64-bit float, A-law, and mu-law.
 Multichannel samples retain their stored order.
 
 Inspection checks FORM extents, padded chunks, format versions, integral sample rates, and sound offsets.
@@ -46,6 +46,7 @@ function sample_rate(input: [u8], at: i32): Result[i32, pcm.AudioError] {
 }
 
 // Each compression tag selects one complete scalar sample representation.
+// in24 and in32 carry fixed-width signed integers in big-endian order.
 // fern-lint: allow cyclomatic-complexity
 function encoding(input: [u8], at: i32): Result[(linear.Kind, i32, boolean), pcm.AudioError] {
   if (wire.tag(input, at, "NONE") || wire.tag(input, at, "twos")) {
@@ -56,6 +57,12 @@ function encoding(input: [u8], at: i32): Result[(linear.Kind, i32, boolean), pcm
   }
   if (wire.tag(input, at, "sowt")) {
     return Ok((linear.Signed, 0, true));
+  }
+  if (wire.tag(input, at, "in24")) {
+    return Ok((linear.Signed, 24, false));
+  }
+  if (wire.tag(input, at, "in32")) {
+    return Ok((linear.Signed, 32, false));
   }
   if (wire.tag(input, at, "fl32") || wire.tag(input, at, "FL32")) {
     return Ok((linear.Float, 32, false));
@@ -98,11 +105,12 @@ pub function common_prefix(input: [u8], size: i32, compressed: boolean): Result[
     kind = codec;
     little = le;
     if (fixed != 0) {
-      if (bits != fixed && !(fixed == 16 && (kind == linear.MuLaw || kind == linear.ALaw) && bits == 8)) {
+      let companded = kind == linear.MuLaw || kind == linear.ALaw;
+      if (bits != fixed && !(companded && bits == 8)) {
         return Err(pcm.Header);
       }
       depth = fixed;
-      storage = if (kind == linear.Float) { fixed } else { 8 };
+      storage = if (companded) { 8 } else { fixed };
     }
   }
   if (kind == linear.Signed && (bits < 1 || bits > 32)) {

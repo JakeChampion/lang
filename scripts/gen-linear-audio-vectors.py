@@ -145,6 +145,12 @@ def main():
                                     '-f', name, str(path)], input=raw, check=True)
                     freeze(f'{name}-{codec}-{channels}ch', path.read_bytes(), container, channels, bits, rate, count // channels, floating)
 
+        for bits in (24, 32):
+            values = [-(1 << (bits - 1)), -0x10203, -1, 0, 1, (1 << (bits - 1)) - 1]
+            tag = f'in{bits}'
+            payload = b''.join(x.to_bytes(bits // 8, 'big', signed=True) for x in values)
+            freeze('aifc-' + tag, aiff(payload, bits, 3, channels=2, tag=tag.encode()),
+                   0, 2, bits, 44100, 3, expected=values)
         for bits in [1, 4, 12, 20, 31]:
             values = [-(1 << (bits - 1)), -1, 0, 0, 0, 1 if bits > 1 else 0, (1 << (bits - 1)) - 1]
             storage = (bits + 7) // 8
