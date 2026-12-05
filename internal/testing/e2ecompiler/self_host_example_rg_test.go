@@ -733,7 +733,7 @@ func rgTree(t *testing.T, dir string) {
 
 		".ignore-fixtures/it's-rules": "Makefile\n",
 		".ignore-fixtures/mixed-case": "MAIN.RS\nMakefile\n",
-		".ignore-fixtures/wildcards":  "READ.*\n**/**/猫?\n{foo/**/**,bar?,,猫}\n",
+		".ignore-fixtures/wildcards":  "READ.*\n**/**/猫?\n{foo/**/**,bar?,,猫}\n{[!]]*,[a-c-e猫-]}\n",
 
 		"linked/.git":                "gitdir: ../linked-admin\r\nignored\xff",
 		"linked/keep":                "",
