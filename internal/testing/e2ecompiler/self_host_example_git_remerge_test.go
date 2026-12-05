@@ -1037,18 +1037,43 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 		gitCompare(t, oracle, port, filepath.Join(dir, "module"), "", append([]string{"rev-parse"}, args...)...)
 	}
 	g.git("-C", "module", "tag", "-d", "outer")
+	// Git 2.56.1 can overwrite bytes while folding multiline remerge
+	// headers. Use the same merge engine's unfurled message as the oracle
+	// and keep the rest of the patch from the no-candidate control.
+	args := []string{"log", "--remerge-diff", "--raw", "-p", "-1", diverged}
+	control, stderr, code := oracle.run(t, dir, "", args...)
+	if code != 0 || stderr != "" {
+		t.Fatalf("control patch: exit %d, %s", code, stderr)
+	}
+	checkResolution := func() {
+		t.Helper()
+		merged, status := g.try("merge-tree", "--write-tree", "module-1", otherSide)
+		_, msg, found := strings.Cut(merged, "\n\nFailed to merge submodule module, but ")
+		msg, _, end := strings.Cut(msg, "\n\nCONFLICT (submodule)")
+		if status != 1 || !found || !end {
+			t.Fatalf("missing candidate list in merge-tree output: %s", merged)
+		}
+		want := strings.Replace(control, "remerge Failed to merge submodule module\n",
+			"remerge Failed to merge submodule module, but "+strings.ReplaceAll(msg, "\n", "\n ")+"\n", 1)
+		got, stderr, code := port.run(t, dir, "", args...)
+		if got != want || stderr != "" || code != 0 {
+			t.Fatalf("resolution patch: exit %d, stderr %q\ngot:  %s\nwant: %s", code, stderr, got, want)
+		}
+	}
 	g.git("-C", "module", "update-ref", "--no-deref", "HEAD", solution)
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-1", diverged)
-	refuse("the merge of a submodule (module)", "log", "--remerge-diff", "--raw", "-p", "-1", diverged)
+	checkResolution()
 	for _, format := range []string{"--stat", "--name-status", "--name-only", "--numstat"} {
 		gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", format, "-1", diverged)
 	}
 	// A later merge that contains the solution is not a second possibility.
 	later := g.git("-C", "module", "commit-tree", subTree, "-p", solution, "-p", links[2], "-m", "later merge")
 	g.git("-C", "module", "update-ref", "refs/heads/later", later)
+	checkResolution()
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-1", diverged)
 	second := g.git("-C", "module", "commit-tree", subTree, "-p", other, "-p", links[1], "-m", "independent resolution")
 	g.git("-C", "module", "update-ref", "refs/heads/resolution", second)
+	checkResolution()
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-1", diverged)
 	g.git("-C", "module", "update-ref", "-d", "refs/heads/later")
 	g.git("-C", "module", "update-ref", "-d", "refs/heads/resolution")
@@ -1064,16 +1089,16 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 	// Each private namespace is visible only in the worktree that owns it.
 	for _, ref := range []string{"refs/bisect/test", "refs/worktree/test", "refs/rewritten/test"} {
 		g.git("-C", primary, "update-ref", ref, solution)
-		gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", diverged)
+		gitCompare(t, oracle, port, dir, "", args...)
 		g.git("-C", module, "update-ref", ref, other)
 		gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", diverged)
 		g.git("-C", module, "update-ref", ref, solution)
-		refuse("the merge of a submodule (module)", "log", "--remerge-diff", "--raw", "-p", "-1", diverged)
+		checkResolution()
 		g.git("-C", primary, "update-ref", "-d", ref)
 		g.git("-C", module, "update-ref", "-d", ref)
 	}
 	g.git("-C", module, "update-ref", "--no-deref", "HEAD", solution)
-	refuse("the merge of a submodule (module)", "log", "--remerge-diff", "--raw", "-p", "-1", diverged)
+	checkResolution()
 	g.git("-C", primary, "worktree", "remove", module)
 	if err := os.Rename(primary, module); err != nil {
 		t.Fatal(err)

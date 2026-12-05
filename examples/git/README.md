@@ -318,6 +318,10 @@ git 2.43 is also different in these things:
   group of changes that the compaction moved.
 - the rule `incomplete-line` of white space. git 2.43 does not have it.
 
+Git 2.56.1 can drop candidate lines or overwrite bytes in a submodule
+resolution subject when writing a remerge patch header. The port uses the
+complete candidate lines reported by Git’s merge engine.
+
 With git 2.43, these things of `--remerge-diff` are different:
 
 - the merge bases of a merge that comes after one of its ancestors in
@@ -384,8 +388,9 @@ With git 2.43, these settings, messages and merges are also different:
 
 - Two parts of the merge of `--remerge-diff`. They are the merge of a
   submodule that the two parents changed when its history cannot be fully
-  read or the patch needs a header listing possible merge resolutions.
-  Raw, name and stat formats can show the remerged tree without this header. When the submodule
+  read. When the history is available, patch headers list the first reachable
+  merges containing both sides, with their abbreviated IDs and subjects.
+  The remerged tree keeps the first parent’s gitlink. When the submodule
   checkout is a linked worktree with shared refs and a detached HEAD, the
   search uses that checkout’s HEAD and its private refs under `refs/bisect`,
   `refs/worktree`, and `refs/rewritten`. A primary or linked worktree
