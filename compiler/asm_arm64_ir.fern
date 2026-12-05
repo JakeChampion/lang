@@ -6790,14 +6790,16 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmc
   buf_free(h);
   s = asmcore.EmitState { ...s, capture: outer };
   let pops = ssa_leading_pops(arm, ins.args.len());
-  if (!ssa_pops_ordered(ins, reg_of, pops)) {
+  let order = ssa_pop_order(ins, reg_of, pops);
+  if (order.len() != pops.len()) {
     pops = [];
+    order = [];
   }
   let stacked = ins.args.len() - pops.len();
   for i in 0..stacked {
     s = ssa_push_operand(reg_of, ins.args[i], i * 16, s);
   }
-  for k in ssa_pop_order(ins, reg_of, pops) {
+  for k in order {
     s = ssa_load_pushed(reg_of, ins.args[ins.args.len() - 1 - k], pops[k], stacked * 16, s);
   }
   let body = slice_unchecked(arm, ssa_pops_len(pops), arm.len()).to_owned();
@@ -6874,10 +6876,6 @@ function ssa_line_reg(text: string, at: i32, prefix: string, suffix: string): st
     return "";
   }
   return "x" + slice_unchecked(text, at + prefix.len(), end);
-}
-
-function ssa_pops_ordered(ins: ssa.SInst, reg_of: i32[], pops: string[]): boolean {
-  return ssa_pop_order(ins, reg_of, pops).len() == pops.len();
 }
 
 function ssa_pop_order(ins: ssa.SInst, reg_of: i32[], pops: string[]): i32[] {
