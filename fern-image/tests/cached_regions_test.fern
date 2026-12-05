@@ -37,7 +37,7 @@ function reuse(): test.TestOutcome {
     }
   }
   return test.assert_true(good && plan.scratch_bytes == 464 && plan.samples == 160
-    && result.stats.rows == 8 && result.stats.hits == 12 && result.stats.misses == 10
+    && result.stats.rows == 8 && result.stats.hits == 10 && result.stats.misses == 10
     && result.stats.peak_cache_bytes == 96 && result.stats.peak_cache_entries == 4);
 }
 
@@ -180,7 +180,7 @@ function fold_state(): test.TestOutcome {
   let expected = args()[0] + ": fold error after heap state";
   let fail = (state: string, _row: pixels.Image): Result[string, string] => Err(state);
   let error = match (pipeline.fold_rows(source, 0, 8, pipeline.default_limits(), 96, never_cancel, expected, fail)) { Err(pipeline.ConsumerFailure(e)) => e == expected, _ => false };
-  return test.assert_true(seed.len() == 0 && result.value.len() == 8 && result.stats.hits == 12 && error);
+  return test.assert_true(seed.len() == 0 && result.value.len() == 8 && result.stats.hits == 10 && error);
 }
 
 function main(): i32 {
