@@ -1,5 +1,6 @@
 // The local header format of git cat-file. Literal bytes pass through unchanged.
 import "./objects";
+import "../../coreutils/lib/gnu";
 
 pub const DEFAULT: string = "%(objectname) %(objecttype) %(objectsize)";
 
@@ -66,17 +67,33 @@ pub function header(f: Format, hash: string, kind: string, size: i64, disk: i64,
   }
   let line = buf_new(64);
   for p in f.pieces {
-    buf_push(line, if (!p.atom) { p.text } else {
-      match (p.text) {
-        "objectname" => hash,
-        "objecttype" => kind,
-        "objectsize" => size.to_string(),
-        "objectsize:disk" => disk.to_string(),
-        "deltabase" => base,
-        "objectmode" => mode,
-        _ => rest,
+    if (!p.atom) {
+      buf_push(line, p.text);
+      continue;
+    }
+    match (p.text) {
+      "objectname" => {
+        buf_push(line, hash);
+      },
+      "objecttype" => {
+        buf_push(line, kind);
+      },
+      "objectsize" => {
+        gnu.push_signed_decimal(line, size);
+      },
+      "objectsize:disk" => {
+        gnu.push_signed_decimal(line, disk);
+      },
+      "deltabase" => {
+        buf_push(line, base);
+      },
+      "objectmode" => {
+        buf_push(line, mode);
+      },
+      _ => {
+        buf_push(line, rest);
       }
-    });
+    }
   }
   buf_push(line, term);
   let bytes = buf_take_bytes(line);
