@@ -24,7 +24,7 @@ pub function parse(input: [u8], at: i32): Result[Header, pcm.AudioError] {
   let a = input[at + 1] as i32;
   let b = input[at + 2] as i32;
   let c = input[at + 3] as i32;
-  if (input[at] != 255 || (a & 224) != 224 || (a >> 3 & 3) == 1 || (a >> 1 & 3) == 0 || b >> 4 == 15 || (b >> 2 & 3) == 3) {
+  if (input[at] != 255 || (a & 224) != 224 || (a >> 3 & 3) == 1 || (a >> 1 & 3) == 0 || b >> 4 == 15 || (b >> 2 & 3) == 3 || (c & 3) == 2) {
     return Err(pcm.Header);
   }
   if ((a & 6) != 2) {

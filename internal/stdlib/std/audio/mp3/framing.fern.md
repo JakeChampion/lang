@@ -39,7 +39,7 @@ pub function layered(layer: i32, version: i32, rate_index: i32, mono: boolean, p
 }
 
 function compatible(input: [u8], at: i32, state: Search): boolean {
-  return at >= 0 && at <= input.len() - 4 && input[at] == 255 && (input[at + 1] as i32 & 254) == state.signature && (input[at + 2] as i32 & 252) == state.rate && input[at + 3] as i32 >> 6 == 3 == state.mono;
+  return at >= 0 && at <= input.len() - 4 && input[at] == 255 && (input[at + 1] as i32 & 254) == state.signature && (input[at + 2] as i32 & 252) == state.rate && (input[at + 3] & 3u8) != 2u8 && input[at + 3] as i32 >> 6 == 3 == state.mono;
 }
 
 function progress(state: Search, next: i32): Search {
