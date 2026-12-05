@@ -445,6 +445,9 @@ function marked(p: Printer, re: matcher.Matcher, line: string, limit: i32): Mark
 // The text of a line and the spans of its matches, or with -r of their
 // replacements.
 function marked_spans(p: Printer, re: matcher.Matcher, line: string, limit: i32): Marked {
+  if (p.replace == None) {
+    return Marked { text: line, spans: match_spans(re, line, limit - 1) };
+  }
   let spans: i32[] = [];
   let h = buf_new(line.len());
   let at = 0;
@@ -1555,16 +1558,21 @@ function search_lines(p: Printer, re: matcher.Matcher, s: Scan, name: string, h:
 
 // The spans of the matches of the whole text, for -U.
 function text_matches(re: matcher.Matcher, s: Scan): i32[] {
+  // An empty match at physical EOF selects an unterminated final line.
+  let include_eof = s.end == s.text.len() && s.end > 0 && s.text[s.end - 1] as i32 != s.term;
+  return match_spans(re, s.text, if (include_eof) { s.end } else { s.end - 1 });
+}
+
+// The original byte offsets can be used directly when printing without a replacement.
+function match_spans(re: matcher.Matcher, text: string, last_start: i32): i32[] {
   let out: i32[] = [];
   let at = 0;
   let last = -1;
   while (true) {
-    let Some(m) = next_match(re, s.text, at, last) else {
+    let Some(m) = next_match(re, text, at, last) else {
       return out;
     };
-    // An empty match at physical EOF selects an unterminated final line.
-    // A trailing terminator or empty input has no such line.
-    if (m.start >= s.end && (s.end != s.text.len() || s.end == 0 || s.text[s.end - 1] as i32 == s.term)) {
+    if (m.start > last_start) {
       return out;
     }
     out = out.append(m.start).append(m.end);
