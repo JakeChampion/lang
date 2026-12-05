@@ -45,7 +45,7 @@ pub const REQUEST_MS: i64 = 15000i64;
 // resolves the host, connects over TCP, runs TLS, sends one line and reads
 // the reply. The relay is the same IPv4 address on the UDP port. `netd` is
 // the resolver socket of Android and `heard` its reply so far, `out` holds
-// the bytes for the server, and `got` holds the reply so far. Copies of a
+// the unsent bytes for the resolver or the server, and `got` holds the reply so far. Copies of a
 // request share its two sockets.
 pub struct Request {
   host: string,
@@ -100,17 +100,12 @@ pub function request(host: string, port: i32, line: string, code: string, roots:
   let Ok(sock) = net.connect_unix(dns.NETD_SOCKET) else {
     return r;
   };
-  let nb = net.set_nonblocking(sock, true);
-  match (net.write_rest(sock, command)) {
-    Ok(_) => {
-      r.netd.set(Some(sock));
-      return r;
-    },
-    Err(_) => {
-      let closed = net.close(sock);
-      return r;
-    }
+  if let Err(_) = net.set_nonblocking(sock, true) {
+    let closed = net.close(sock);
+    return r;
   }
+  r.netd.set(Some(sock));
+  return Request { ...r, out: command };
 }
 
 function close_slot(slot: Cell[Option[Socket]]): void {
@@ -155,6 +150,12 @@ function resolving(r: Request): Progress {
   let Some(sock) = r.netd.get() else {
     return unknown(r);
   };
+  if (r.out.len() > 0) {
+    let Ok(rest) = net.write_rest(sock, r.out) else {
+      return unknown(r);
+    };
+    return Pending(Request { ...r, out: rest });
+  }
   let got = net.read_up_to(sock, 4096);
   if let Err(net.WouldBlock) = got {
     return Pending(r);
