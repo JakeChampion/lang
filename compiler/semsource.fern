@@ -3055,24 +3055,6 @@ function builtin_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: St
   return refused(s, "unsupported call target: " + typeinfo.spelling(s.values[recv]) + "." + fa.field);
 }
 
-function tuple_index(field: string, n: i32): i32 {
-  if (field.len() == 0 || field.len() > 4) {
-    return -1;
-  }
-  let at = 0;
-  for i in 0..field.len() {
-    let d = field[i] as i32 - 48;
-    if (d < 0 || d > 9) {
-      return -1;
-    }
-    at = at * 10 + d;
-  }
-  if (at >= n) {
-    return -1;
-  }
-  return at;
-}
-
 function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, statement: boolean, expected: typeinfo.Type): Value {
   let want = typeinfo.unchecked();
   if (fa.field == "insert" || fa.field == "set") {
@@ -3103,8 +3085,8 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
     }
   }
   if let typeinfo.TypeTuple(tup) = s.values[recv] {
-    let tat = tuple_index(fa.field, tup.elements.len());
-    if (tat >= 0 && ssasem.is_func(tup.elements[tat])) {
+    let tat = checker.digit_string_to_i32(fa.field);
+    if (tat >= 0 && tat < tup.elements.len() && ssasem.is_func(tup.elements[tat])) {
       let tv = define(s, ssasem.tuple_get(), [recv], tat, "", tup.elements[tat]);
       if (!tv.s.ok) {
         return tv;

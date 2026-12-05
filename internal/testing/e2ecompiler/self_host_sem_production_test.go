@@ -2884,6 +2884,11 @@ function main(): i32 {
     return m.get_or(3, 0) * 10 + m.len();
 }
 `},
+	{name: "tuple-callback-with-leading-zeroes", atLeast: 3, want: "42|", src: `
+function inc(x: i32): i32 { return x + 1; }
+function apply(p: (i32, (i32) => i32)): i32 { return p.00001(41); }
+function main(): i32 { return apply((0, inc)); }
+`},
 	{name: "void-callback", atLeast: 5, want: "1|a\nb\nc!\nd\ne\nf\n", src: `
 function each(xs: string[], f: (string) => void): void {
     for x in xs { f(x); }

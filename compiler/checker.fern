@@ -434,7 +434,7 @@ function t_map(key: typeinfo.Type, value: typeinfo.Type): typeinfo.Type {
   return typeinfo.TypeMap(typeinfo.TypeMap { key: key, value: value });
 }
 
-function digit_string_to_i32(s: string): i32 {
+pub function digit_string_to_i32(s: string): i32 {
   let n = s.len();
   if (n == 0) {
     return -1;
