@@ -13834,16 +13834,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
       s = s.need("heap");
     }
     s = s.need(udp_name);
-  } else if (o.kind_tag == ir.K_WRITE_SOME) {
-    s = s.write("    popq %rsi\n    popq %rdi\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_writer_write_some\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("write_some");
-  } else if (o.kind_tag == ir.K_WRITER_SPLICE_FOREVER) {
-    s = s.write("    popq %rsi\n    popq %rdi\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_writer_splice_forever\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("splice_forever");
   } else if (o.kind_tag == ir.K_OPEN_FILE) {
     let open_mode = 438;
     if (o.i32_imm == 193) {

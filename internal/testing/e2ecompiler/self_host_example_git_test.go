@@ -485,6 +485,20 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					gitCompare(t, oracle, port, dir, blob+"\n"+blob+"\n", "cat-file", "--batch-check")
 				}
 			})
+			t.Run("batch reports a missing submodule commit", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				oid := strings.Repeat("1", run.digits)
+				tree, stderr, code := oracle.run(t, dir, "160000 commit "+oid+"\tchild\n", "mktree", "--missing")
+				if code != 0 {
+					t.Fatal(stderr)
+				}
+				path := strings.TrimSpace(tree) + ":child"
+				out, stderr, code := port.run(t, dir, path+"\n"+oid+"\n", "cat-file", "--batch")
+				if code != 0 || stderr != "" || out != oid+" submodule\n"+oid+" missing\n" {
+					t.Fatalf("got exit %d, stdout %q, stderr %q", code, out, stderr)
+				}
+			})
 			t.Run("batch discovers a new pack", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
@@ -588,6 +602,7 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"cat-file", "-s", zero}},
 				{"", []string{"cat-file", "-e", "HEAD"}},
 				{"", []string{"cat-file", "-e", zero}},
+				{":a.txt\n:0:a.txt\nHEAD:a.txt\n:1:a.txt\n" + blob + "\n", []string{"cat-file", "--batch-check=%(objectmode)|%(objectname)"}},
 				{"HEAD:\nHEAD:/\nHEAD:d/\nHEAD:d//\nHEAD:d//e\nHEAD:a.txt/\nHEAD:./d/../a.txt/.\n", []string{"cat-file", "--batch-check=%(objectmode)|%(objectname)"}},
 				{"", []string{"cat-file", "-t", "HEAD:/d"}},
 				{"", []string{"cat-file", "-t", "HEAD:d//e"}},

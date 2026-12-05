@@ -181,7 +181,7 @@ function kind_facts(): KindFacts {
   let three: string[] = ["setxattr", "lsetxattr", "setxattr_bytes", "lsetxattr_bytes", "dir_access", "chmod_at", "fd_drop_cache", "reader_seek", "reader_splice", "reader_copy_range", "arr_slice", "subprocess", "str_from_bytes_range", "set_window_size", "termios_set", "proc_exec_as"];
   let four: string[] = ["dir_chmod", "mknod", "chown_at"];
   let six: string[] = ["set_file_times", "writer_set_times"];
-  let two_io: string[] = ["getxattr", "lgetxattr", "getxattr_bytes", "lgetxattr_bytes", "dir_open", "chmod", "truncate", "fd_dup_onto", "writer_truncate", "writer_nonblocking", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access", "write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some_bytes", "writer_write", "clock_set", "signal_send", "signal_mask", "set_process_group", "set_extproc", "proc_exec", "poll"];
+  let two_io: string[] = ["getxattr", "lgetxattr", "getxattr_bytes", "lgetxattr_bytes", "dir_open", "chmod", "truncate", "fd_dup_onto", "writer_truncate", "writer_nonblocking", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access", "write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some", "write_some_bytes", "writer_write", "writer_splice_forever", "clock_set", "signal_send", "signal_mask", "set_process_group", "set_extproc", "proc_exec", "poll"];
   let host: string[] = [
     "proc_wait_any",
     "proc_wait_any_nohang",
