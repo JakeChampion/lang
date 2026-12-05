@@ -437,6 +437,9 @@ function is_mode(name: string): boolean {
 }
 
 function set_switch(o: Options, name: string, flag: string): Result[Options, string] {
+  if (name == "multiline" || name == "stop-on-nonmatch") {
+    return Ok(with_bit(with_bit(o, MULTILINE, name == "multiline"), STOP_ON_NONMATCH, name == "stop-on-nonmatch"));
+  }
   if (name == "word-regexp" || name == "line-regexp") {
     return Ok(with_bit(with_bit(o, WORD, name == "word-regexp"), LINE, name == "line-regexp"));
   }
