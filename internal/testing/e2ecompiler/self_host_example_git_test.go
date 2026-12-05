@@ -1195,7 +1195,7 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				gitCompare(t, oracle, port, top, "", "rev-parse", "--short", blob)
 				gitCompare(t, oracle, port, top, "", "cat-file", "-p", blob)
 			})
-			for _, value := range []string{"010", "0x10", "false", "auto", "3", "08"} {
+			for _, value := range []string{"010", "0x10", "false", "auto", "3", "08", "5\v", "5\x7f", "a\tb", "a\nb"} {
 				if _, stderr, code := oracle.run(t, top, "", "config", "core.abbrev", value); code != 0 {
 					t.Fatal(stderr)
 				}
