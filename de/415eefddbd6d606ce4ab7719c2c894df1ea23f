@@ -1,0 +1,11 @@
+# lane: net-tls-interop
+tls/client/openssl.bulk_mbytes_per_s	599.2
+tls/client/openssl.handshakes_per_s	122.7
+tls/client/go.bulk_mbytes_per_s	479.3
+tls/client/go.handshakes_per_s	122.0
+tls/client/rustls.handshakes_per_s	124.2
+tls/client/bssl.handshakes_per_s	125.0
+tls/server/go.bulk_mbytes_per_s	289.3
+tls/server/curl.bulk_mbytes_per_s	424.5
+tls/server/handshakes_per_s	870.0
+tls/server/resumed_handshakes_per_s	902.0
