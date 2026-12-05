@@ -15417,18 +15417,6 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
   }
   match (c.callee) {
     ast.ExprFieldAccess(mfa) => {
-      let cqen = qual_enum_name(mfa.obj, s);
-      if (cqen.len() > 0 && !assoc_call_req(mfa.obj, mfa.field, s, mfa.const_read).found) {
-        if (!qual_variant_exists(cqen, mfa.field, s)) {
-          out = out.append(no_variant_diag(s, cqen, mfa.field, mfa.line, mfa.col));
-        } else {
-          out = util.append_diags(out, variant_ctor_diags(cqen + "." + mfa.field, c, s));
-        }
-        for arg in c.args {
-          out = util.append_diags(out, call_diags(arg, s));
-        }
-        return out;
-      }
       let ah = assoc_call_req(mfa.obj, mfa.field, s, mfa.const_read);
       if (ah.found) {
         let acr = assoc_const_read_diags(ah, c, mfa);
@@ -15439,6 +15427,18 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
           out = util.append_diags(out, call_diags(arg, s));
         }
         return util.append_diags(out, assoc_arg_diags(ah, c, mfa, s));
+      }
+      let cqen = qual_enum_name(mfa.obj, s);
+      if (cqen.len() > 0) {
+        if (!qual_variant_exists(cqen, mfa.field, s)) {
+          out = out.append(no_variant_diag(s, cqen, mfa.field, mfa.line, mfa.col));
+        } else {
+          out = util.append_diags(out, variant_ctor_diags(cqen + "." + mfa.field, c, s));
+        }
+        for arg in c.args {
+          out = util.append_diags(out, call_diags(arg, s));
+        }
+        return out;
       }
       if (mfa.const_read) {
         return out.append(dg_at("E043", util.demangle(assoc_base_name(mfa.obj)) + " has no associated constant \"" + mfa.field + "\"", c.line, c.col));
