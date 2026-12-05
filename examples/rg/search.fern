@@ -233,7 +233,7 @@ function push_display_path(p: Printer, h: usize, name: string): void {
     push_colored_path(p, h, name);
     return;
   }
-  buf_push(h, hyperlink.open(p.hyperlink, p.link, 0, 0));
+  hyperlink.push_open(h, p.hyperlink, p.link, 0, 0);
   push_colored_path(p, h, name);
   buf_push(h, hyperlink.CLOSE);
 }
@@ -259,7 +259,7 @@ function field_separator(p: Printer, kind: string): string {
 function push_prefix(p: Printer, h: usize, name: string, ln: i32, col: i32, off: i32, sep: string): void {
   let linked = links(p) && p.show_name && (!p.heading || p.hyperlink.by_line());
   if (linked) {
-    buf_push(h, hyperlink.open(p.hyperlink, p.link, if (p.line_number) { ln } else { 0 }, col));
+    hyperlink.push_open(h, p.hyperlink, p.link, if (p.line_number) { ln } else { 0 }, col);
   }
   let next = push_fields(p, h, name, ln, if (p.column) { col } else { -1 }, off, field_separator(p, sep));
   if (linked) {
