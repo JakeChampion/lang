@@ -507,7 +507,7 @@ emitted, in the order it was admitted:
   `str_len` a load at 8, `variant_is` a load of the shape word compared with
   the variant's shape address, `variant_below` the same load with an
   unsigned compare, `variant_index` the high half of the same load less
-  the high half of the first shape address, a construction an allocation followed by
+  the place of the first shape (`ir.tag_place`), a construction an allocation followed by
   stores, a string op or a push the same runtime call the flat arm makes,
   `call_indirect` a call through a scratch register, a folded aggregate the
   address of its interned box.

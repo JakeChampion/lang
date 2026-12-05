@@ -5569,8 +5569,12 @@ function ssa_switch(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], 
       labs = labs.append(ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, to)));
     }
   }
-  s = ssa_mov_imm(s, "x17", util.i32_to_string(n));
-  s = s.write("    cmp " + r + ", w17\n");
+  if (n < 4096) {
+    s = s.write("    cmp " + r + ", #" + util.i32_to_string(n) + "\n");
+  } else {
+    s = ssa_mov_imm(s, "x17", util.i32_to_string(n));
+    s = s.write("    cmp " + r + ", w17\n");
+  }
   s = ssa_bcond(s, 2, labs[n]);
   let pad = "";
   let shift = "2";

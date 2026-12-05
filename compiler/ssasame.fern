@@ -295,8 +295,8 @@ function retargeted(t: ssa.STerm, from: i32, to: i32): ssa.STerm {
   if (t.kind_tag == ssa.TERM_BR && t.target == from) {
     return ssa.t_br(to);
   }
-  if (t.kind_tag == ssa.TERM_BRIF) {
-    return ssa.STerm { ...t, t: if (t.t == from) { to } else { t.t }, f: if (t.f == from) { to } else { t.f } };
+  if (ssa.tests(t)) {
+    return ssa.STerm { ...t, t: if (t.t == from) { to } else { t.t }, f: if (t.f == from) { to } else { t.f }, targets: t.targets.map((id: i32): i32 => if (id == from) { to } else { id }) };
   }
   return t;
 }

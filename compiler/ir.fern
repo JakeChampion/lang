@@ -2648,6 +2648,12 @@ pub function op_variant_index(shapes: string[], index: i32): Op {
   return Op { source: 0, decl: -1, kind_tag: K_VARIANT_INDEX, i32_imm: index, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: text };
 }
 
+// The high half of the header tag of a native box: the index of its shape in
+// the struct table, plus one.
+pub function tag_place(index: i32): i32 {
+  return index + 1;
+}
+
 pub function variant_shapes(o: Op): string[] {
   return o.str.split(" ");
 }

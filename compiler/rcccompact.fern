@@ -28,7 +28,7 @@ function term_value(term: ssa.STerm): i32 {
   if (term.kind_tag == ssa.TERM_RET) {
     return term.value;
   }
-  if (term.kind_tag == ssa.TERM_BRIF) {
+  if (ssa.tests(term)) {
     return term.cond;
   }
   return -1;
@@ -113,8 +113,8 @@ pub function compact(f: ssa.SFunc): Dense {
       insts = insts.append(ssa.SInst { ...ins, result: renamed(ids, ins.result), args: args });
     }
     let term = ssa.STerm { ...b.term, value: renamed_field(ids, b.term.value) };
-    if (term.kind_tag == ssa.TERM_BRIF) {
-      term = ssa.STerm { kind_tag: term.kind_tag, cond: renamed(ids, term.cond), target: term.target, t: term.t, f: term.f, value: term.value, targets: [] };
+    if (ssa.tests(term)) {
+      term = ssa.STerm { ...term, cond: renamed(ids, term.cond) };
     }
     blocks = blocks.append(ssa.SBlock { id: b.id, insts: insts, term: term, preds: b.preds });
   }

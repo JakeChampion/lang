@@ -5904,7 +5904,7 @@ pub function shape_tag(s: EmitState, name: string): i64 {
     eprint("fern: no header tag for the shape " + name);
     exit(1);
   }
-  return (at + 1) as i64 * 65536i64 + (if (words > 0) { words } else { 1 }) as i64;
+  return ir.tag_place(at) as i64 * 65536i64 + (if (words > 0) { words } else { 1 }) as i64;
 }
 
 // A runtime routine and a free program function with one name would be two
