@@ -205,6 +205,32 @@ class DiagnosticTest(unittest.TestCase):
             self.assertEqual(Path(directory, "failure.txt").read_text(), "the peer was lost\n")
             self.assertIn("timed out", Path(directory, "logcat.txt").read_text())
 
+    def test_host_launch_errors_preserve_the_first_failure_and_attempt_both_stops(self):
+        for stage in ("run", "logcat", "force-stop"):
+            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as directory:
+                run_error = FileNotFoundError("missing install executable") if stage == "run" else None
+                log_error = PermissionError("logcat launch denied") if stage != "force-stop" else None
+
+                def adb(*args, **kwargs):
+                    if args == ("shell", "am", "force-stop", walkie.FIRST):
+                        raise OSError("first force-stop failed")
+                    return ""
+
+                with mock.patch.object(walkie, "run", side_effect=run_error), mock.patch.object(
+                    walkie, "logcat", side_effect=log_error, return_value=""
+                ), mock.patch.object(walkie, "adb", side_effect=adb) as commands, contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaises(SystemExit) as result:
+                        walkie.main("first.apk", "second.apk", directory)
+                self.assertEqual(result.exception.code, 1)
+                self.assertEqual([call.args for call in commands.call_args_list[-2:]], [
+                    ("shell", "am", "force-stop", walkie.FIRST), ("shell", "am", "force-stop", walkie.SECOND)
+                ])
+                expected = str(run_error or log_error or "first force-stop failed")
+                self.assertEqual(Path(directory, "failure.txt").read_text(), expected + "\n")
+                if log_error:
+                    self.assertIn(str(log_error), Path(directory, "logcat.txt").read_text())
+                    self.assertIn("/proc/net/udp", Path(directory, "diagnostics.txt").read_text())
+
     def test_a_timeout_during_the_run_fails_after_cleanup(self):
         timeout = subprocess.TimeoutExpired(["adb", "install"], walkie.WAIT_SECONDS)
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(

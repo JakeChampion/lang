@@ -388,9 +388,16 @@ def run(apk, second_apk, out, cleanup):
     type_server(w, h, out)
 
 
+def save_error(out, name, error):
+    try:
+        Path(out, name).write_text(str(error) + "\n")
+    except OSError as write_error:
+        print(f"walkie check: {write_error}", file=sys.stderr, flush=True)
+
+
 def check_device(apk, second_apk, out, cleanup):
     failure = None
-    errors = (Failure, subprocess.CalledProcessError, subprocess.TimeoutExpired)
+    errors = (Failure, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError)
     try:
         run(apk, second_apk, out, cleanup)
     except errors as e:
@@ -399,13 +406,13 @@ def check_device(apk, second_apk, out, cleanup):
         log = save(out)
         print("\n".join(line for line in log.splitlines() if "walkie" in line or "DEBUG" in line), flush=True)
     except errors as e:
-        Path(out, "logcat.txt").write_text(str(e) + "\n")
         failure = failure or e
+        save_error(out, "logcat.txt", e)
     if failure is not None:
         try:
             diagnostics(out)
         except OSError as e:
-            Path(out, "diagnostics-error.txt").write_text(str(e) + "\n")
+            save_error(out, "diagnostics-error.txt", e)
     for package in (FIRST, SECOND):
         try:
             adb("shell", "am", "force-stop", package, check=False)
@@ -424,7 +431,7 @@ def main(apk, second_apk, out):
         print(f"walkie check: {e}", file=sys.stderr, flush=True)
         failure = failure or e
     if failure is not None:
-        Path(out, "failure.txt").write_text(str(failure) + "\n")
+        save_error(out, "failure.txt", failure)
         print(f"FAIL {failure}", flush=True)
         sys.exit(1)
     print("ok", flush=True)
