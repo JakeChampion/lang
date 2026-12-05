@@ -1,3 +1,4 @@
+import "std/array";
 import "std/json";
 import "./util";
 import "std/string";
@@ -327,14 +328,11 @@ pub function publish_diagnostics(uri: string, diagnostics: string): string {
 }
 
 pub function json_array(items: string[]): string {
-  let out = "[";
-  for i in 0..items.len() {
-    if (i > 0) {
-      out += ",";
-    }
-    out += items[i];
-  }
-  return out + "]";
+  return match (items.len()) {
+    0 => "[]",
+    1 => "[" + items[0] + "]",
+    _ => "[" + items.join(",") + "]",
+  };
 }
 
 pub function diagnostic(src: Text, line: i32, col: i32, code: string, message: string, warning: boolean, data: string): string {
