@@ -518,7 +518,8 @@ emitted, in the order it was admitted:
   compare, then `adr`, `add` and `br` into a table of branches. Hardened
   code puts `bti j` in front of each branch. An entry with phi moves goes to
   a stub that makes them. An index outside the entries takes the default
-  edge.
+  edge. The drop helpers of an enum and a `match` on an enum with more than
+  four tests make the op (`docs/RC-DESIGN.md`).
 - **f64** (#9567): a float is its 8-byte IEEE pattern in an integer
   register throughout, as on the stack machine, so the literal is its bits,
   the arithmetic and NaN-aware compares a `binary` carrying the op name, the

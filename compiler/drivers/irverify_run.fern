@@ -913,6 +913,20 @@ function rc_branch_paths(): i32 {
   if (!rc_flow_matches(nested, 1)) {
     return 227;
   }
+  let tabled = concat_ops([ir.op_block(0), ir.op_block(0)], selfhost_reuse(1, 1));
+  tabled = concat_ops(tabled, [ir.op_const_i32(0), ir.op_br_table([1, 1], 1), ir.op_end()]);
+  tabled = concat_ops(tabled, selfhost_reuse(1, 1));
+  tabled = concat_ops(tabled, [ir.op_end()]);
+  if (!rc_flow_matches(tabled, 0)) {
+    return 233;
+  }
+  tabled = concat_ops([ir.op_block(0), ir.op_block(0)], selfhost_reuse(1, 1));
+  tabled = concat_ops(tabled, [ir.op_const_i32(0), ir.op_br_table([1, 0], 1), ir.op_end()]);
+  tabled = concat_ops(tabled, selfhost_reuse(1, 1));
+  tabled = concat_ops(tabled, [ir.op_end()]);
+  if (!rc_flow_matches(tabled, 1)) {
+    return 234;
+  }
 
   let partial = concat_ops(selfhost_reuse(1, 1), [ir.op_const_i32(1), ir.op_if(0), ir.op_const_i32(0), ir.op_store_local(1), ir.op_end()]);
   partial = concat_ops(partial, selfhost_reuse(1, 1));

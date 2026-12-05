@@ -1401,22 +1401,32 @@ function table_members(f: ssasem.Func, t: typeinfo.Type, arms: semrecords.Varian
   if (tag_bounds(f, t, arms, structs).len() == 0) {
     return none;
   }
+  let all = member_order(f, t, structs);
+  for k in 0..all.len() {
+    for a in 0..arms.len() {
+      if (member_shape(f, t, arms[a].name) == all[k].shape) {
+        all = all.with(k, Bound { ...all[k], arm: a });
+      }
+    }
+  }
+  return all;
+}
+
+// The members of the enum `t` in the order of their tags, each with no arm.
+// It is empty when a member has no shape in `structs`, or when the tags of
+// the members are not consecutive.
+function member_order(f: ssasem.Func, t: typeinfo.Type, structs: irtables.StructTab): Bound[] {
+  let none: Bound[] = [];
   let all: Bound[] = [];
   for v in f.enums[semrecords.find_enum(f.enums, t)].variants {
     if (semrecords.inhabited(v)) {
       let shape = member_shape(f, t, v.name);
-      let arm: i32 = -1;
-      for k in 0..arms.len() {
-        if (arms[k].name == v.name) {
-          arm = k;
-        }
-      }
-      all = all.append(Bound { shape: shape, index: irtables.shape_index(structs, shape), arm: arm });
+      all = all.append(Bound { shape: shape, index: irtables.shape_index(structs, shape), arm: -1 });
     }
   }
   all = util.sorted_by(all, bound_after);
   for k in 0..all.len() {
-    if (all[k].index != all[0].index + k) {
+    if (all[k].index < 0 || all[k].index != all[0].index + k) {
       return none;
     }
   }
@@ -9074,7 +9084,7 @@ function block_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan
   return r;
 }
 
-struct Emit { r: irtables.LowerState, labels: i32[], depth: i32, why: string, steps: i32[][], links: i32[], no_reuse: boolean, maps: boolean[], carry: ssaunits.Carry, at: i32[], ranks: i32[], tokens: ssakeepregion.Bound }
+struct Emit { r: irtables.LowerState, labels: i32[], depth: i32, why: string, steps: i32[][], links: i32[], no_reuse: boolean, maps: boolean[], carry: ssaunits.Carry, at: i32[], ranks: i32[], tokens: ssakeepregion.Bound, chains: Chains }
 
 function label_if(): i32 {
   return -1;
@@ -9116,7 +9126,12 @@ function order_ranks(f: ssa.SFunc, order: i32[], ids: i32): i32[] {
 }
 
 function jump(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, order: i32[], position: i32, target: i32): Emit {
-  let from = f.graph.blocks[order[position]].id;
+  return jump_from(e, f, p, f.graph.blocks[order[position]].id, position, target, true);
+}
+
+// The edge from the block `from` to `target`, which the code at `position`
+// takes. With `falls`, the code goes on into `target` when it comes next.
+function jump_from(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, from: i32, position: i32, target: i32, falls: boolean): Emit {
   for left in ssaunits.carry_exits(e.carry, from, target) {
     e = Emit { ...e, r: free_token(e.r, left) };
   }
@@ -9130,7 +9145,7 @@ function jump(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, order: i32[], posit
   }
   e = Emit { ...e, r: edge(e.r, f, p, e.steps, e.links, from, target, e.at[target], held, known) };
   let dest = e.ranks[target];
-  if (dest == position + 1) {
+  if (falls && dest == position + 1) {
     return e;
   }
   let d = depth(e, dest);
@@ -9171,8 +9186,191 @@ function ends_in_exit(f: ssasem.Func, b: ssa.SBlock): boolean {
   return last.kind_tag == ssasem.call() && last.str == "exit" && util.index_of_str(f.shadows, "exit") < 0;
 }
 
+// A chain of tests of the variant of one box: the block `head` tests it, and
+// each next block on the false side only tests it again. The head branches on
+// a table of the members of the box in the order of their tags. Entry k takes
+// the edge from block `from[k]` to block `to[k]`: the edge of the first test
+// that holds for member k, or else the false edge of the last test. `after`
+// holds the blocks of the chain after the head. With `immediate`, the value
+// of the box is the index of its variant, and `shapes` is empty.
+struct Chain { head: i32, box: i32, immediate: boolean, shapes: string[], first: i32, from: i32[], to: i32[], after: i32[] }
+
+// The chains of a function. `of` holds the index of the chain of each head
+// block, or -1. `skip` marks each block after a head, which no code reaches.
+struct Chains { list: Chain[], of: i32[], skip: boolean[] }
+
+function no_chains(n: i32): Chains {
+  let of: i32[] = [];
+  for _ in 0..n {
+    of = of.append(-1);
+  }
+  return Chains { list: [], of: of, skip: __alloc_bool(n) };
+}
+
+// The test of the variant of a box that ends `b`: the box and the name of
+// the variant, or a box of -1.
+struct Test { box: i32, name: string }
+
+function block_test(b: ssa.SBlock): Test {
+  if (b.term.kind_tag != ssa.TERM_BRIF || b.term.t == b.term.f) {
+    return Test { box: -1, name: "" };
+  }
+  for ins in b.insts {
+    if (ins.result == b.term.cond && ins.kind_tag == ssasem.variant_is() && ins.args.len() == 1) {
+      return Test { box: ins.args[0], name: ins.str };
+    }
+  }
+  return Test { box: -1, name: "" };
+}
+
+function quiet_step(s: ssaunits.Step): boolean {
+  return s.supplies.len() == 0 && s.drops.len() == 0 && s.hand_roots.len() == 0 && s.hand_fields.len() == 0;
+}
+
+// Whether the plan does nothing in the block `id` and on the edge into it
+// from `pred`, so that a jump past the block keeps every count. The table
+// takes each edge out of the block, with its steps.
+function quiet_block(p: ssaunits.Plan, carry: ssaunits.Carry, pred: i32, id: i32): boolean {
+  for s in p.steps {
+    let inside = s.block == id && s.point != ssaunits.edge_point();
+    if ((inside || s.block == pred && s.target == id) && !quiet_step(s)) {
+      return false;
+    }
+  }
+  return ssaunits.carry_exits(carry, pred, id).len() == 0 && ssaunits.carry_nulls(carry, pred, id).len() == 0 && ssaunits.carry_held_edge(carry, pred, id) < 0;
+}
+
+// The chain from the head `b`, or a chain with no entries.
+function chain_from(f: ssasem.Func, p: ssaunits.Plan, carry: ssaunits.Carry, at: i32[], b: ssa.SBlock, structs: irtables.StructTab): Chain {
+  let none = Chain { head: b.id, box: -1, immediate: false, shapes: [], first: -1, from: [], to: [], after: [] };
+  let test = block_test(b);
+  if (test.box < 0) {
+    return none;
+  }
+  let t = f.values[test.box];
+  let immediate = ssasem.immediate_enum(f, t);
+  if (!immediate && !never_odd(t, f)) {
+    return none;
+  }
+  let froms: i32[] = [b.id];
+  let names: string[] = [test.name];
+  let tos: i32[] = [b.term.t];
+  let cur = b;
+  while (true) {
+    let next = f.graph.blocks[at[cur.term.f]];
+    let t = block_test(next);
+    if (t.box != test.box || next.insts.len() != 1 || next.preds.len() != 1 || !quiet_block(p, carry, cur.id, next.id)) {
+      break;
+    }
+    froms = froms.append(next.id);
+    names = names.append(t.name);
+    tos = tos.append(next.term.t);
+    cur = next;
+  }
+  if (names.len() <= 4) {
+    return none;
+  }
+  // The key of each entry and of each test: a variant name for an
+  // immediate enum, else a shape.
+  let keys: string[] = [];
+  let tested = names;
+  let first = 0;
+  if (immediate) {
+    for v in f.enums[semrecords.find_enum(f.enums, t)].variants {
+      keys = keys.append(v.name);
+    }
+  } else {
+    let members = member_order(f, t, structs);
+    if (members.len() == 0) {
+      return none;
+    }
+    first = members[0].index;
+    for m in members {
+      keys = keys.append(m.shape);
+    }
+    tested = [];
+    for name in names {
+      tested = tested.append(member_shape(f, t, name));
+    }
+  }
+  let c = Chain { ...none, box: test.box, immediate: immediate, first: first, after: froms.slice(1, froms.len()) };
+  if (!immediate) {
+    c = Chain { ...c, shapes: keys };
+  }
+  for key in keys {
+    let k = util.index_of_str(tested, key);
+    let from = if (k >= 0) { froms[k] } else { cur.id };
+    let to = if (k >= 0) { tos[k] } else { cur.term.f };
+    c = Chain { ...c, from: c.from.append(from), to: c.to.append(to) };
+  }
+  return Chain { ...c, from: c.from.append(cur.id), to: c.to.append(cur.term.f) };
+}
+
+// The chains of `f`. A function that suspends keeps its tests: the state
+// transform has no edges for a table.
+function chains_of(f: ssasem.Func, p: ssaunits.Plan, carry: ssaunits.Carry, at: i32[], order: i32[], structs: irtables.StructTab, suspends: boolean): Chains {
+  let out = no_chains(at.len());
+  if (suspends) {
+    return out;
+  }
+  for bi in order {
+    let b = f.graph.blocks[bi];
+    if (out.skip[b.id]) {
+      continue;
+    }
+    let c = chain_from(f, p, carry, at, b, structs);
+    if (c.box < 0) {
+      continue;
+    }
+    out = Chains { ...out, list: out.list.append(c), of: out.of.with(b.id, out.list.len()) };
+    for id in c.after {
+      out = Chains { ...out, skip: out.skip.with(id, true) };
+    }
+  }
+  return out;
+}
+
+// The table of the chain `c`: one stub for each distinct edge of its entries,
+// each stub a block that the table leaves to take its edge.
+function chain_table(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, position: i32, c: Chain): Emit {
+  let froms: i32[] = [];
+  let tos: i32[] = [];
+  let stub: i32[] = [];
+  for k in 0..c.from.len() {
+    let at = froms.len();
+    for s in 0..froms.len() {
+      if (at == froms.len() && froms[s] == c.from[k] && tos[s] == c.to[k]) {
+        at = s;
+      }
+    }
+    if (at == froms.len()) {
+      froms = froms.append(c.from[k]);
+      tos = tos.append(c.to[k]);
+    }
+    stub = stub.append(at);
+  }
+  for _ in 0..froms.len() {
+    e = push(e, ir.op_block(0), label_if());
+  }
+  e = Emit { ...e, r: emit(e.r, ir.op_load_local(c.box)) };
+  if (!c.immediate) {
+    e = Emit { ...e, r: emit(e.r, ir.op_variant_index(c.shapes, c.first)) };
+  }
+  e = Emit { ...e, r: emit(e.r, ir.op_br_table(stub.slice(0, stub.len() - 1), stub[stub.len() - 1])) };
+  for s in 0..froms.len() {
+    e = pop(e);
+    e = jump_from(e, f, p, froms[s], position, tos[s], s == froms.len() - 1);
+  }
+  return e;
+}
+
 function terminator(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, order: i32[], position: i32): Emit {
   let b = f.graph.blocks[order[position]];
+  let ci = e.chains.of[b.id];
+  if (ci >= 0) {
+    let c = e.chains.list[ci];
+    return chain_table(e, f, p, position, c);
+  }
   if (b.term.kind_tag == ssa.TERM_RET || b.term.kind_tag == ssa.TERM_UNREACHABLE) {
     let ret = at(p, e.steps, b.id, ssaunits.return_point(), -1);
     e = Emit { ...e, r: supplies(e.r, f, p, ret, false, [], [], token_slot(f)) };
@@ -9253,8 +9451,10 @@ function region(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, l: ssalayout.Layo
       e = region(e, f, p, l, position, l.loop_end[position], true, structs, grows);
       position = l.loop_end[position] + 1;
     } else {
-      e = Emit { ...e, r: block_body(e.r, f, p, e.steps, e.links, f.graph.blocks[l.order[position]], structs, grows, e.maps, e.carry, l.order[position], e.tokens) };
-      e = terminator(e, f, p, l.order, position);
+      if (!e.chains.skip[f.graph.blocks[l.order[position]].id]) {
+        e = Emit { ...e, r: block_body(e.r, f, p, e.steps, e.links, f.graph.blocks[l.order[position]], structs, grows, e.maps, e.carry, l.order[position], e.tokens) };
+        e = terminator(e, f, p, l.order, position);
+      }
       position += 1;
     }
   }
@@ -9305,7 +9505,8 @@ function build_lower(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: ir
   let ranks = order_ranks(f.graph, layout.order, at.len());
   let framed = frame(f);
   framed = irtables.LowerState { ...framed, scratch_start: tokens.region.scratch_start + p.reuse.verdicts.count };
-  let e = region(Emit { r: framed, labels: [], depth: 0, why: "", steps: steps, links: links, no_reuse: no_reuse, maps: maps, carry: p.reuse.carry, at: at, ranks: ranks, tokens: tokens }, f, p, layout, 0, layout.order.len() - 1, false, structs, grows);
+  let chains = chains_of(f, p, p.reuse.carry, at, layout.order, structs, susp.on && susp.rows.has(f.graph.name));
+  let e = region(Emit { r: framed, labels: [], depth: 0, why: "", steps: steps, links: links, no_reuse: no_reuse, maps: maps, carry: p.reuse.carry, at: at, ranks: ranks, tokens: tokens, chains: chains }, f, p, layout, 0, layout.order.len() - 1, false, structs, grows);
   if (e.why != "") {
     return empty(e.why);
   }

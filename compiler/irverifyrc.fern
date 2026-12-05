@@ -422,15 +422,6 @@ function arg_local(ops: ir.Op[], i: i32, k: i32): i32 {
   return ops[j].i32_imm;
 }
 
-function has_table(ops: ir.Op[]): boolean {
-  for o in ops {
-    if (o.kind_tag == ir.K_BR_TABLE) {
-      return true;
-    }
-  }
-  return false;
-}
-
 function is_flow_kind(t: i32): boolean {
   return t == ir.K_BLOCK || t == ir.K_LOOP || t == ir.K_IF || t == ir.K_ELSE || t == ir.K_END
     || t == ir.K_BR || t == ir.K_BRIF || t == ir.K_BR_TABLE || t == ir.K_RETURN;
@@ -650,9 +641,8 @@ function held_check(fn_name: string, ops: ir.Op[], call: i32, tok_at: i32, d: i3
     if ((out & H_CHANGED) != 0 && (s & H_CHANGED) == 0 && change < 0) {
       change = i;
     }
-    f = held_merge(f, flow.next[i], out);
-    if (flow.other[i] < ops.len()) {
-      f = held_merge(f, flow.other[i], out);
+    for t in successors(flow, i, ops.len()) {
+      f = held_merge(f, t, out);
     }
   }
   let s = f.into[tok_at - 4];
@@ -707,21 +697,38 @@ function claim_of(ops: ir.Op[], call: i32, donor: i32): Claim {
   return Claim { at: call, donor: donor, from: call };
 }
 
-struct Flow { next: i32[], other: i32[] }
+// `table` holds the targets of a br_table other than its last, which is in
+// `next`, and is empty for each other op.
+struct Flow { next: i32[], other: i32[], table: i32[][] }
+
+// The ops that can come after op i: none is `n` or more.
+function successors(flow: Flow, i: i32, n: i32): i32[] {
+  let out: i32[] = [];
+  for t in flow.table[i].append(flow.next[i]).append(flow.other[i]) {
+    if (t < n && util.index_of_i32(out, t) < 0) {
+      out = out.append(t);
+    }
+  }
+  return out;
+}
 
 function flow_graph(ops: ir.Op[]): Flow {
   let next: i32[] = [];
   let other: i32[] = [];
+  let table: i32[][] = [];
   let ends: i32[] = [];
   let owner: i32[] = [];
+  let owners: i32[][] = [];
   let stack: i32[] = [];
   let depth = 0;
   let i = 0;
   while (i < ops.len()) {
     next = next.append(i + 1);
     other = other.append(ops.len());
+    table = table.append([]);
     ends = ends.append(ops.len());
     owner = owner.append(-1);
+    owners = owners.append([]);
     if (ops[i].kind_tag == ir.K_BLOCK || ops[i].kind_tag == ir.K_LOOP || ops[i].kind_tag == ir.K_IF) {
       if (depth < stack.len()) {
         stack = stack.with(depth, i);
@@ -740,6 +747,13 @@ function flow_graph(ops: ir.Op[]): Flow {
       if (label >= 0 && label < depth) {
         owner = owner.with(i, stack[label]);
       }
+    } else if (ops[i].kind_tag == ir.K_BR_TABLE) {
+      let labels: i32[] = [];
+      for d in ir.table_depths(ops[i]) {
+        let label = depth - 1 - d;
+        labels = labels.append(if (label >= 0 && label < depth) { stack[label] } else { -1 });
+      }
+      owners = owners.with(i, labels);
     }
     i += 1;
   }
@@ -747,24 +761,35 @@ function flow_graph(ops: ir.Op[]): Flow {
     if (ops[i].kind_tag == ir.K_IF && other[i] == ops.len()) {
       other = other.with(i, ends[i] + 1);
     } else if (ops[i].kind_tag == ir.K_ELSE || ops[i].kind_tag == ir.K_BR || ops[i].kind_tag == ir.K_BRIF) {
-      let target = ops.len();
-      let at = owner[i];
-      if (at >= 0) {
-        target = ends[at] + 1;
-        if (ops[at].kind_tag == ir.K_LOOP) {
-          target = at + 1;
-        }
-      }
+      let target = branch_target(ops, ends, owner[i]);
       if (ops[i].kind_tag == ir.K_BRIF) {
         other = other.with(i, target);
       } else {
         next = next.with(i, target);
       }
+    } else if (ops[i].kind_tag == ir.K_BR_TABLE) {
+      let targets: i32[] = [];
+      for at in owners[i] {
+        targets = targets.append(branch_target(ops, ends, at));
+      }
+      next = next.with(i, targets[targets.len() - 1]);
+      table = table.with(i, targets.slice(0, targets.len() - 1));
     } else if (ops[i].kind_tag == ir.K_RETURN) {
       next = next.with(i, ops.len());
     }
   }
-  return Flow { next: next, other: other };
+  return Flow { next: next, other: other, table: table };
+}
+
+// The op that a branch to the scope that opens at `at` goes to.
+function branch_target(ops: ir.Op[], ends: i32[], at: i32): i32 {
+  if (at < 0) {
+    return ops.len();
+  }
+  if (ops[at].kind_tag == ir.K_LOOP) {
+    return at + 1;
+  }
+  return ends[at] + 1;
 }
 
 function reaches(ops: ir.Op[], flow: Flow, from: i32, to: i32, donor: i32): boolean {
@@ -784,10 +809,7 @@ function reaches(ops: ir.Op[], flow: Flow, from: i32, to: i32, donor: i32): bool
     if ((ops[i].kind_tag == ir.K_STORE_LOCAL || ops[i].kind_tag == ir.K_TEE_LOCAL) && ops[i].i32_imm == donor) {
       continue;
     }
-    work = work.append(flow.next[i]);
-    if (flow.other[i] < ops.len()) {
-      work = work.append(flow.other[i]);
-    }
+    work = util.append_all(work, successors(flow, i, ops.len()));
   }
   return false;
 }
@@ -833,11 +855,8 @@ function preds_of(ops: ir.Op[], flow: Flow): Preds {
   let n = ops.len();
   let count = __alloc_i32(n + 1);
   for i in 0..n {
-    if (flow.next[i] < n) {
-      count = count.with(flow.next[i], count[flow.next[i]] + 1);
-    }
-    if (flow.other[i] < n) {
-      count = count.with(flow.other[i], count[flow.other[i]] + 1);
+    for t in successors(flow, i, n) {
+      count = count.with(t, count[t] + 1);
     }
   }
   let start = __alloc_i32(n + 1);
@@ -847,11 +866,9 @@ function preds_of(ops: ir.Op[], flow: Flow): Preds {
   let fill = __alloc_i32(n);
   let list = __alloc_i32(start[n]);
   for i in 0..n {
-    for t in [flow.next[i], flow.other[i]] {
-      if (t < n) {
-        list = list.with(start[t] + fill[t], i);
-        fill = fill.with(t, fill[t] + 1);
-      }
+    for t in successors(flow, i, n) {
+      list = list.with(start[t] + fill[t], i);
+      fill = fill.with(t, fill[t] + 1);
     }
   }
   return Preds { start: start, list: list };
@@ -1228,20 +1245,13 @@ pub function verify_rc_fn(fn_name: string, ops: ir.Op[], n_params: i32, sigs: rc
   let r = rc_result_new();
   let claims: Claim[] = [];
   let k_calld = ir.K_CALL_DIRECT;
-  let flow = Flow { next: [], other: [] };
+  let flow = Flow { next: [], other: [], table: [] };
   let preds = Preds { start: [], list: [] };
   let saves: Save[] = [];
   let have_preds = false;
   for i in 0..ops.len() {
     if (is_reuse_alloc(ops[i], k_calld)) {
       r = RcResult { ...r, sites: r.sites + 1 };
-      if (has_table(ops)) {
-        r = RcResult { ...r, problems: r.problems.append(irverify.Problem {
-          fn_name: fn_name, op: i, kind: "br_table",
-          msg: "a reuse site in a function with a br_table: the flow graph has no edges for a table",
-        }) };
-        continue;
-      }
       if (null_token(ops, i)) {
         r = RcResult { ...r, checked: r.checked + 1 };
         continue;
