@@ -160,6 +160,7 @@ def main():
                 raise SystemExit(f"{name}: decoded {count} samples from {packet_count} AAC-LC packets, expected {expected_samples}")
             if largest > args.tolerance:
                 raise SystemExit(f"{name}: PCM differs by {largest}, above {args.tolerance}")
+            packets = packet_count * args.rounds
             rows = {"fern": [], "c": []}
             for trial in range(args.trials):
                 for side in (["fern", "c"] if trial % 2 == 0 else ["c", "fern"]):
@@ -169,7 +170,7 @@ def main():
                     process_ns = time.monotonic_ns() - start
                     row = fields(run.stdout)
                     try:
-                        audio.check_timing(row, process_ns)
+                        audio.check_timing(row, process_ns, packets)
                         audio.check_peak_rss(row)
                     except ValueError as error:
                         raise SystemExit(f"{name}: {side} trial {trial + 1}: {error}") from error
@@ -181,7 +182,6 @@ def main():
                     rows[side].append(row)
             median = {side: statistics.median(row["wall_ns"] for row in side_rows) for side, side_rows in rows.items()}
             samples = rows["fern"][0]["samples"]
-            packets = packet_count * args.rounds
             case = {
                 "channels": channels,
                 "wav_sha256": audio.sha(source),

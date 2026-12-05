@@ -90,12 +90,26 @@ def fields(output):
     return {key: int(value) for key, value in (line.split("=", 1) for line in output.splitlines() if "=" in line)}
 
 
-def check_timing(row, process_ns):
+def check_timing(row, process_ns, observations):
     if not 0 < row["wall_ns"] <= process_ns:
         raise ValueError(f"decode time {row['wall_ns']} ns outside process duration {process_ns} ns")
     latencies = [row[f"frame_{key}_ns"] for key in ("p50", "p90", "p99", "max")]
     if not 0 <= latencies[0] <= latencies[1] <= latencies[2] <= latencies[3] <= process_ns:
         raise ValueError(f"invalid frame latencies {latencies} for process duration {process_ns} ns")
+
+    # Each increase at rank r applies to all observations from r through the maximum.
+    minimum_ns = 0
+    previous_rank = 0
+    previous_ns = 0
+    for percentile, elapsed in zip((50, 90, 99, 100), latencies):
+        rank = (percentile * observations + 99) // 100
+        if rank == previous_rank and elapsed != previous_ns:
+            raise ValueError(f"inconsistent frame latencies at rank {rank} of {observations}")
+        minimum_ns += (elapsed - previous_ns) * (observations - rank + 1)
+        previous_rank = rank
+        previous_ns = elapsed
+    if row["wall_ns"] + minimum_ns > process_ns:
+        raise ValueError(f"decode and frame latency passes exceed process duration {process_ns} ns")
 
 
 def check_peak_rss(row):
@@ -180,6 +194,7 @@ def main():
             checksum = pcm_checksum(decoded, args.frames * channels)
             decoded.unlink()
             samples = args.frames * channels * args.rounds
+            qoa_frames = args.rounds * math.ceil(args.frames / 5120)
             rows = {"fern": [], "c": []}
             for trial in range(args.trials):
                 for side in (["fern", "c"] if trial % 2 == 0 else ["c", "fern"]):
@@ -189,7 +204,7 @@ def main():
                     process_ns = time.monotonic_ns() - start
                     row = fields(run.stdout)
                     try:
-                        check_timing(row, process_ns)
+                        check_timing(row, process_ns, qoa_frames)
                         check_peak_rss(row)
                     except ValueError as error:
                         raise SystemExit(f"{name} {side} trial {trial + 1}: {error}") from error
@@ -199,7 +214,6 @@ def main():
                     row["process_ns"] = process_ns
                     rows[side].append(row)
             median = {side: statistics.median(row["wall_ns"] for row in side_rows) for side, side_rows in rows.items()}
-            qoa_frames = args.rounds * math.ceil(args.frames / 5120)
             case = {
                 "channels": channels,
                 "wav_sha256": sha(source),
