@@ -18,6 +18,7 @@ import statistics
 import sys
 import subprocess
 import tempfile
+import time
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -199,10 +200,16 @@ def main():
                     if mode == 'baseline' and args.baseline_lpc_order:
                         order_arg = str(args.baseline_lpc_order)
                     before = resource.getrusage(resource.RUSAGE_CHILDREN)
+                    start = time.monotonic_ns()
                     run = subprocess.run([str(binaries[mode]), str(path), str(encoded_path), str(bits), str(channels), str(args.rounds), order_arg],
                                          env=env, check=True, capture_output=True, text=True, timeout=300)
+                    process_ns = time.monotonic_ns() - start
                     after = resource.getrusage(resource.RUSAGE_CHILDREN)
                     sample = fields(run.stdout)
+                    if not 0 < sample['wall_ns'] <= process_ns:
+                        raise ValueError(f"{name} {mode} trial {trial + 1}: encode {sample['wall_ns']} ns, process {process_ns} ns")
+                    if sample['native_peak_rss_kb'] <= 0:
+                        raise ValueError(f'{name} {mode} trial {trial + 1}: missing native peak RSS')
                     sample['process_cpu_us'] = round(1e6 * (after.ru_utime - before.ru_utime + after.ru_stime - before.ru_stime))
                     record = row['modes'].setdefault(mode, {'trials': []})
                     record['trials'].append(sample)
