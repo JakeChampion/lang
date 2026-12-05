@@ -1,0 +1,17 @@
+// Calls on the same line settle independent argument and receiver widths.
+function choose[T](a: T, b: T): T {
+    return b;
+}
+
+function main(): i32 {
+    let a: i64[] = [1].append(choose(2, 3)).with(0, choose(4, 5));
+    let b: u8[] = [6].with(0, choose(7, 8)).append(choose(9, 10));
+    let pair = Some((a[0], b[0]));
+    if let Some((wide, byte)) = pair {
+        print(wide + 5000000000);
+        print(byte);
+    }
+    print(a[1]);
+    print(b[1]);
+    return 0;
+}

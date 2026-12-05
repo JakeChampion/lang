@@ -149,3 +149,34 @@ A shared initial state cost more instructions on both benchmarks.
 
 All 6,360 conformance results, 542 JSON diagnostics and nine target outputs matched.
 The instrumented checker matched all 6,244 groups and their parents in 2,576 bodies.
+
+## Index expression rewrite facts on `f0828c4140b1`
+
+The checker now uses the width table together with a per-body index of expression facts.
+The index groups call arguments and receivers by source position.
+Float demands use a numeric position, expression kind and name or operator.
+This preserves distinct expressions that share coordinates. The first composite fact still wins.
+Conflicting scalar tags still suppress the rewrite.
+
+The pinned stage 0 built both stage-1 compilers. Each stage-1 compiler built stage 2 from its own sources.
+At each stage, 227 literal, payload and generic-call fixtures produced identical binaries or diagnostics on three targets.
+The new nested-call fixture also produced its expected output on x86-64 Linux, arm64 Linux and WASI.
+
+Stage-2 Callgrind counted the instructions to check one function with repeated nested generic calls.
+Each of its N statements creates an i64 array with two calls to `choose`, then adds its first element to a sum.
+IR verification and certification were on. The proof cache was off.
+
+| N | Main instructions | Candidate instructions |
+| ---: | ---: | ---: |
+| 16 | 156,218,748 | 156,215,458 |
+| 64 | 190,940,623 | 190,288,962 |
+| 256 | 369,537,411 | 357,440,037 |
+
+The full optimized compile of the small regression fixture rose from 225,462,356 to 225,476,041 instructions.
+The optimized string sort rose from 723,051,058 to 723,073,404. Both pairs emitted identical binaries.
+The scaling result measures bodies with many rewrites. It does not establish a whole-compiler speedup.
+
+The five strict certifier rows passed on each source tree. Only the refuted mutant total changed, from 5,249 to 5,262.
+The old float key accounts for two removed refutations. Its replacement accounts for one.
+The agreement and width functions add six. Release and drop functions for the two new record types add eight.
+Both builds measured 200 weakened and 301 missed mutants, 797 native unproved values and 117 WASI unproved values.

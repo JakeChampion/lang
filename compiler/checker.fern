@@ -38766,11 +38766,52 @@ function (ix: LitBindingIndex) find(site: LitBindingSite): i32 {
   return -1;
 }
 
-struct LitArgSite { line: i32, col: i32, arg: i32 }
+// The slot distinguishes call arguments and receiver facts. Float facts use
+// the expression kind and its name or operator to distinguish shared positions.
+struct LitExprSite { position: i64, slot: i32, detail: string }
 
-struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitArgSite[], ctags: string[], fkeys: string[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitArgSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitArgSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[] }
+struct LitExprIndex { sites: LitExprSite[], heads: i32[], next: i32[] }
 
-struct LitRewrite { keys: LitBindingIndex, tags: string[], cargs: LitArgSite[], ctags: string[], fkeys: string[], ftags: string[], pargs: LitArgSite[], ptypes: typeinfo.Type[] }
+function lit_expr_bucket(position: i64, count: i32): i32 {
+  let hash = (position >> 32) * 31i64 + (position as i32) as i64;
+  return (hash & 2147483647i64) as i32 % count;
+}
+
+function lit_expr_index(sites: LitExprSite[]): LitExprIndex {
+  let heads = util.minus_ones(sites.len());
+  let next = util.minus_ones(sites.len());
+  let i = sites.len();
+  while (i > 0) {
+    i -= 1;
+    let bucket = lit_expr_bucket(sites[i].position, heads.len());
+    next = next.with(i, heads[bucket]);
+    heads = heads.with(bucket, i);
+  }
+  return LitExprIndex { sites: sites, heads: heads, next: next };
+}
+
+function (ix: LitExprIndex) first(position: i64): i32 {
+  if (ix.heads.len() == 0) {
+    return -1;
+  }
+  return ix.heads[lit_expr_bucket(position, ix.heads.len())];
+}
+
+function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
+  let i = start;
+  while (i >= 0) {
+    let site = ix.sites[i];
+    if (site.position == wanted.position && site.slot == wanted.slot && site.detail == wanted.detail) {
+      return i;
+    }
+    i = ix.next[i];
+  }
+  return -1;
+}
+
+struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[] }
+
+struct LitRewrite { keys: LitBindingIndex, tags: string[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[] }
 
 const PENDING_LOCAL: i32 = 0;
 
@@ -39903,8 +39944,8 @@ function gcall_settle(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Typ
 // an array literal.
 const LIT_STEP_RECV: i32 = -1;
 
-function lit_arg_site(c: ast.ExprCall, arg: i32): LitArgSite {
-  return LitArgSite { line: c.line, col: c.col, arg: arg };
+function lit_arg_site(c: ast.ExprCall, arg: i32): LitExprSite {
+  return LitExprSite { position: source_position(c.line, c.col), slot: arg, detail: "" };
 }
 
 // variant_payload_types is the payload types of a variant constructor call,
@@ -40149,32 +40190,43 @@ function lit_float_needed(have: typeinfo.Type, want: typeinfo.Type): boolean {
   return false;
 }
 
-function lit_float_key(e: ast.Expr): string {
-  let shape = "";
+const LIT_FLOAT_IDENT: i32 = 1;
+
+const LIT_FLOAT_FIELD: i32 = 2;
+
+const LIT_FLOAT_INDEX: i32 = 3;
+
+const LIT_FLOAT_UNARY: i32 = 4;
+
+const LIT_FLOAT_BINARY: i32 = 5;
+
+const LIT_FLOAT_CALL: i32 = 6;
+
+function lit_float_site(e: ast.Expr): LitExprSite {
+  let pos = source_position(expr_line(e), expr_col(e));
   match (e) {
     ast.ExprIdent(id) => {
-      shape = "id:" + id.name;
+      return LitExprSite { position: pos, slot: LIT_FLOAT_IDENT, detail: id.name };
     },
     ast.ExprFieldAccess(fa) => {
-      shape = "field:" + fa.field;
+      return LitExprSite { position: pos, slot: LIT_FLOAT_FIELD, detail: fa.field };
     },
     ast.ExprIndex(_) => {
-      shape = "index";
+      return LitExprSite { position: pos, slot: LIT_FLOAT_INDEX, detail: "" };
     },
     ast.ExprUnary(u) => {
-      shape = "unary:" + u.op;
+      return LitExprSite { position: pos, slot: LIT_FLOAT_UNARY, detail: u.op };
     },
     ast.ExprBinary(b) => {
-      shape = "binary:" + b.op;
+      return LitExprSite { position: pos, slot: LIT_FLOAT_BINARY, detail: b.op };
     },
     ast.ExprCall(_) => {
-      shape = "call";
+      return LitExprSite { position: pos, slot: LIT_FLOAT_CALL, detail: "" };
     },
     _ => {
-      return "";
+      return LitExprSite { position: 0i64, slot: 0, detail: "" };
     }
   }
-  return "f" + util.i32_to_string(expr_line(e)) + ":" + util.i32_to_string(expr_col(e)) + ":" + shape;
 }
 
 function lit_float_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
@@ -40201,7 +40253,7 @@ function lit_float_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
   }
   let have = mx_arm_result_type(e, lit_typed_scope(s, st));
   if (lit_float_needed(have, want) && !int_literal_tree(e)) {
-    return LitInfer { ...st, fkeys: st.fkeys.append(lit_float_key(e)), ftags: st.ftags.append(typeinfo.spelling(want)) };
+    return LitInfer { ...st, fkeys: st.fkeys.append(lit_float_site(e)), ftags: st.ftags.append(typeinfo.spelling(want)) };
   }
   return st;
 }
@@ -41106,36 +41158,45 @@ function lit_rewrites(st: LitInfer): LitRewrite {
       call_tags = call_tags.append(typeinfo.spelling(st.width_types[id]));
     }
   }
-  let (ck, ct) = agreed_tags(call_keys, call_tags, lit_arg_index);
-  let (fk, ft) = agreed_tags(st.fkeys, st.ftags, util.index_of_str);
+  let (ck, ct) = agreed_tags(call_keys, call_tags);
+  let (fk, ft) = agreed_tags(st.fkeys, st.ftags);
   let ptypes: typeinfo.Type[] = [];
   for pt in st.ptypes {
     ptypes = ptypes.append(lit_typed_type(pt, st, false));
   }
-  return LitRewrite { keys: lit_binding_index(ok), tags: ot, cargs: ck, ctags: ct, fkeys: fk, ftags: ft, pargs: st.pargs, ptypes: ptypes };
+  return LitRewrite { keys: lit_binding_index(ok), tags: ot, cargs: ck, ctags: ct, fkeys: fk, ftags: ft, pargs: lit_expr_index(st.pargs), ptypes: ptypes };
 }
 
-function agreed_tags[K](keys: K[], tags: string[], lookup: (K[], K) => i32): (K[], string[]) {
-  let ok: K[] = [];
-  let ot: string[] = [];
+// The first occurrence owns the tag. Conflicting demands suppress the site.
+function agreed_tags(keys: LitExprSite[], tags: string[]): (LitExprIndex, string[]) {
+  let ix = lit_expr_index(keys);
+  let agreed = tags;
+  let duplicates = false;
   for i in 0..keys.len() {
-    let at = lookup(ok, keys[i]);
-    if (at < 0) {
-      ok = ok.append(keys[i]);
-      ot = ot.append(tags[i]);
-    } else if (ot[at] != tags[i]) {
-      ot = ot.with(at, "");
+    let key = keys[i];
+    let first = ix.find_from(key, ix.first(key.position));
+    if (first != i) {
+      duplicates = true;
+      if (agreed[first] != tags[i]) {
+        agreed = agreed.with(first, "");
+      }
+      agreed = agreed.with(i, "");
+    } else if (tags[i].len() == 0) {
+      duplicates = true;
     }
   }
-  let rk: K[] = [];
-  let rt: string[] = [];
-  for j in 0..ok.len() {
-    if (ot[j].len() > 0) {
-      rk = rk.append(ok[j]);
-      rt = rt.append(ot[j]);
+  if (!duplicates) {
+    return (ix, agreed);
+  }
+  let sites: LitExprSite[] = [];
+  let out: string[] = [];
+  for i in 0..keys.len() {
+    if (agreed[i].len() > 0) {
+      sites = sites.append(keys[i]);
+      out = out.append(agreed[i]);
     }
   }
-  return (rk, rt);
+  return (lit_expr_index(sites), out);
 }
 
 function lit_suffix_spelled(tag: string): boolean {
@@ -41186,19 +41247,20 @@ function lit_rewrite_stmt(st: ast.Stmt, rw: LitRewrite): (ast.Stmt, LitRewrite, 
 }
 
 function lit_rewrite_expr(e: ast.Expr, rw: LitRewrite): (ast.Expr, LitRewrite, boolean) {
-  if (rw.fkeys.len() > 0) {
-    let at = util.index_of_str(rw.fkeys, lit_float_key(e));
+  if (rw.fkeys.sites.len() > 0) {
+    let key = lit_float_site(e);
+    let at = rw.fkeys.find_from(key, rw.fkeys.first(key.position));
     if (at >= 0) {
       return (lit_float_read(e, parser.parse_type_ref(rw.ftags[at])), rw, true);
     }
   }
-  if (rw.cargs.len() == 0 && rw.pargs.len() == 0) {
+  if (rw.cargs.sites.len() == 0 && rw.pargs.sites.len() == 0) {
     return (e, rw, false);
   }
   if let ast.ExprCall(c) = e {
-    let scalar = if (c.args.len() > 0) { lit_first_call_arg(rw.cargs, c, 0) } else { rw.cargs.len() };
+    let scalar = if (c.args.len() > 0) { lit_first_call_arg(rw.cargs, c, 0) } else { -1 };
     let composite = lit_first_call_arg(rw.pargs, c, LIT_STEP_RECV);
-    if (scalar < rw.cargs.len() || composite < rw.pargs.len()) {
+    if (scalar >= 0 || composite >= 0) {
       return (lit_rewrite_call(c, rw, scalar, composite), rw, true);
     }
   }
@@ -41236,31 +41298,19 @@ function lit_float_scalar(e: ast.Expr, width: string): ast.Expr {
   return ast.cast(e, width, false, expr_line(e), expr_col(e), width);
 }
 
-function lit_arg_index(sites: LitArgSite[], wanted: LitArgSite): i32 {
-  return lit_arg_index_from(sites, wanted, 0);
-}
-
-function lit_arg_index_from(sites: LitArgSite[], wanted: LitArgSite, start: i32): i32 {
-  for i in start..sites.len() {
-    let site = sites[i];
-    if (site.line == wanted.line && site.col == wanted.col && site.arg == wanted.arg) {
+// All arguments of a call share a bucket. Keep the first applicable row for
+// subsequent lookups, including the receiver of a call with zero arguments.
+function lit_first_call_arg(ix: LitExprIndex, c: ast.ExprCall, first: i32): i32 {
+  let pos = source_position(c.line, c.col);
+  let i = ix.first(pos);
+  while (i >= 0) {
+    let site = ix.sites[i];
+    if (site.position == pos && site.slot >= first && site.slot < c.args.len()) {
       return i;
     }
+    i = ix.next[i];
   }
   return -1;
-}
-
-// The rewrite can skip every fact before the first applicable argument or
-// receiver. The length also marks a list with no facts for this call.
-function lit_first_call_arg(sites: LitArgSite[], c: ast.ExprCall, first: i32): i32 {
-  let end = c.args.len();
-  for i in 0..sites.len() {
-    let site = sites[i];
-    if (site.line == c.line && site.col == c.col && site.arg >= first && site.arg < end) {
-      return i;
-    }
-  }
-  return sites.len();
 }
 
 function lit_rewrite_call(c: ast.ExprCall, rw: LitRewrite, scalar: i32, composite: i32): ast.Expr {
@@ -41268,11 +41318,11 @@ function lit_rewrite_call(c: ast.ExprCall, rw: LitRewrite, scalar: i32, composit
   for k in 0..c.args.len() {
     let a = c.args[k];
     let site = lit_arg_site(c, k);
-    let at = lit_arg_index_from(rw.cargs, site, scalar);
+    let at = rw.cargs.find_from(site, scalar);
     if (at >= 0) {
       a = literals.settle_int_tree(a, rw.ctags[at]);
     }
-    let pt = lit_arg_index_from(rw.pargs, site, composite);
+    let pt = rw.pargs.find_from(site, composite);
     if (pt >= 0) {
       a = settle_wide_literals(a, rw.ptypes[pt]);
     }
@@ -41280,7 +41330,7 @@ function lit_rewrite_call(c: ast.ExprCall, rw: LitRewrite, scalar: i32, composit
     args = args.append(ae);
   }
   let (ce, ca, ch) = astwalk.map_expr_where(c.callee, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
-  let rt = lit_arg_index_from(rw.pargs, lit_arg_site(c, LIT_STEP_RECV), composite);
+  let rt = rw.pargs.find_from(lit_arg_site(c, LIT_STEP_RECV), composite);
   if (rt >= 0) {
     return settle_array_step(ast.ExprCall(ast.ExprCall { ...c, callee: ce, args: args }), rw.ptypes[rt]);
   }
@@ -41485,7 +41535,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
   let st = lit_resolve_pending(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [] }));
   let rw = lit_rewrites(st);
-  if (rw.keys.sites.len() == 0 && rw.fkeys.len() == 0 && rw.cargs.len() == 0 && rw.pargs.len() == 0) {
+  if (rw.keys.sites.len() == 0 && rw.fkeys.sites.len() == 0 && rw.cargs.sites.len() == 0 && rw.pargs.sites.len() == 0) {
     return (stmts, st.width_types);
   }
   let (out, ra) = astwalk.map_stmts_where(stmts, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
