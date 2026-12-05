@@ -927,7 +927,7 @@ function cmp_ignoring(k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1:
   return ra - rb;
 }
 
-function version_key_bytes(k: Key, text: u8[], lo: i32, hi: i32): u8[] {
+function modified_key_bytes(k: Key, text: u8[], lo: i32, hi: i32): u8[] {
   let h = buf_new(hi - lo);
   for i in lo..hi {
     let ch = text[i] as i32;
@@ -948,6 +948,15 @@ function plain_version(k: Key): boolean {
 }
 
 function key_diff(c: Conf, k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
+  if ((k.random || k.version || key_numeric(k) || k.month) && (k.ignore != ignore_none() || k.translate)) {
+    let a = modified_key_bytes(k, ta, a0, a1);
+    let b = modified_key_bytes(k, tb, b0, b1);
+    return compare_key_bytes(c, k, a, 0, a.len(), b, 0, b.len());
+  }
+  return compare_key_bytes(c, k, ta, a0, a1, tb, b0, b1);
+}
+
+function compare_key_bytes(c: Conf, k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
   if (k.random) {
     return compare_random(c.seed, ta, a0, a1, tb, b0, b1);
   }
@@ -961,11 +970,6 @@ function key_diff(c: Conf, k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32
     return numcompare(ta, a0, a1, tb, b0, b1);
   }
   if (k.version) {
-    if (!plain_version(k)) {
-      let a = version_key_bytes(k, ta, a0, a1);
-      let b = version_key_bytes(k, tb, b0, b1);
-      return vercmp.compare_arrays(a, 0, a.len(), b, 0, b.len());
-    }
     return vercmp.compare_arrays(ta, a0, a1, tb, b0, b1);
   }
   if (k.month) {
