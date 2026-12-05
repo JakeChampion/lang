@@ -71,7 +71,7 @@ The consumer does not place the tile in a shared mutable cell.
 The [row cache](row-cache.md) retains its payload, entry, eviction, cancellation, and ownership rules.
 
 A four-column, eight-row RGBA tile from a 4x2 to 8x8 bilinear graph needs 464 logical scratch bytes with a 96-byte cache.
-Its conservative work estimate is 160 samples. It reports 12 hits, ten rendered node rows, and four peak cache entries.
+Its conservative work estimate is 160 samples. It reports ten hits, ten rendered node rows, and four peak cache entries.
 The scratch estimate includes 112 row bytes, twice the 128-byte tile storage, and 96 cache payload bytes.
 These values exclude metadata, allocator overhead, source retention, and consumer-owned storage.
 

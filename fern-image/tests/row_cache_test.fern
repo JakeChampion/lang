@@ -30,8 +30,9 @@ function reuse(): test.TestOutcome {
   let Ok(cached) = pipeline.render_rows(graph, 0, 8, limits, 96, never_cancel, consume) else {
     return test.fail("cached");
   };
-  return test.assert_true(calls.get() == 16 && uncached.rows == 8 && uncached.hits == 0 && uncached.misses == 22
-    && cached.rows == 8 && cached.hits == 12 && cached.misses == 10
+  // Four interior rows need two parents and the four edge rows need one.
+  return test.assert_true(calls.get() == 16 && uncached.rows == 8 && uncached.hits == 0 && uncached.misses == 20
+    && cached.rows == 8 && cached.hits == 10 && cached.misses == 10
     && cached.peak_cache_bytes == 96 && cached.peak_cache_entries == 4);
 }
 
@@ -91,7 +92,7 @@ function eviction(): test.TestOutcome {
     good = good && a.rows == 8 && a.peak_cache_bytes <= bytes && a.peak_cache_entries <= 4
       && a.hits == b.hits && a.misses == b.misses && a.peak_cache_bytes == b.peak_cache_bytes;
     if (bytes == 1) {
-      good = good && a.hits == 0 && a.misses == 22 && a.peak_cache_entries == 0;
+      good = good && a.hits == 0 && a.misses == 20 && a.peak_cache_entries == 0;
     }
     if (bytes == 16) {
       good = good && a.misses > 10;
@@ -168,7 +169,8 @@ function cancellation(): test.TestOutcome {
   let partial_cancel = (): boolean => {
     if (finished.get() == 1) {
       polls.set(polls.get() + 1);
-      return polls.get() >= 5;
+      // One output request, one cached parent, then the two 64-pixel blocks.
+      return polls.get() >= 4;
     }
     return false;
   };
@@ -177,7 +179,7 @@ function cancellation(): test.TestOutcome {
     return Ok(());
   };
   let partial = match (pipeline.render_rows(wide, 0, 8, pipeline.default_limits(), 1056, partial_cancel, accept)) { Err(pipeline.GraphFailure(e)) => e == pipeline.Cancelled, _ => false };
-  return test.assert_true(stopped && completed.get() == 2 && after && partial && finished.get() == 1 && polls.get() == 5);
+  return test.assert_true(stopped && completed.get() == 2 && after && partial && finished.get() == 1 && polls.get() == 4);
 }
 
 function agrees(format: pixels.Format): boolean {
