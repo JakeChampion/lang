@@ -1031,6 +1031,22 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					}
 				}
 			})
+			t.Run("hash-object worktree encoding round trip", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("f working-tree-encoding=UTF-16 text eol=lf\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				for _, setting := range []string{"UTF-16LE", "ASCII, utf-16", "UTF16", ""} {
+					if _, stderr, code := oracle.run(t, dir, "", "config", "core.checkRoundtripEncoding", setting); code != 0 {
+						t.Fatal(stderr)
+					}
+					for _, data := range []string{"\xfe\xff\x00A", "\xff\xfeA\x00", "\xff\xfe", "\xff\xfe\r\x00\n\x00"} {
+						gitCompare(t, oracle, port, dir, data, "hash-object", "--stdin", "--path=f")
+						gitCompare(t, oracle, port, dir, data, "hash-object", "-w", "--stdin", "--path=f")
+					}
+				}
+			})
 			t.Run("hash-object worktree encoding aliases", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)

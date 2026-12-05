@@ -208,7 +208,7 @@ function emit_hash(output: HashOutput, name: string): i32 {
   return 0;
 }
 
-struct HashArgs { output: HashOutput, attrs: Cell[Option[(attr.Stack, Map[string, merge.Filter])]], eol: merge.CleanEol, path: Option[string], no_filters: boolean, write: boolean, stdin_count: i32, stdin_paths: boolean, literally: boolean, kind: string, files: string[] }
+struct HashArgs { output: HashOutput, attrs: Cell[Option[(attr.Stack, Map[string, merge.Filter])]], eol: merge.CleanEol, roundtrip: string[], path: Option[string], no_filters: boolean, write: boolean, stdin_count: i32, stdin_paths: boolean, literally: boolean, kind: string, files: string[] }
 
 // Resolve long option prefixes before parsing their values.
 function hash_input_option(arg: string): Result[string, i32] {
@@ -239,7 +239,7 @@ function hash_input_option(arg: string): Result[string, i32] {
 }
 
 function hash_args(argv: string[]): Result[HashArgs, i32] {
-  let a = HashArgs { output: hash_output(), attrs: cell_new(None), eol: merge.CleanEol { auto_enabled: false, checkout_crlf: false, check: merge.WarnChanges }, path: None, no_filters: false, write: false, stdin_count: 0, stdin_paths: false, literally: false, kind: "blob", files: [] };
+  let a = HashArgs { output: hash_output(), attrs: cell_new(None), eol: merge.CleanEol { auto_enabled: false, checkout_crlf: false, check: merge.WarnChanges }, roundtrip: [], path: None, no_filters: false, write: false, stdin_count: 0, stdin_paths: false, literally: false, kind: "blob", files: [] };
   let i = 0;
   let flags = true;
   while (i < argv.len()) {
@@ -367,6 +367,16 @@ function hash_one(a: HashArgs, repo: refs.Repo[], input: u8[], path: Option[stri
     if (input.len() > 0 && encoding != "" && encoding != attr.UNSPECIFIED && encoding != attr.UNSET && lower != "utf-8" && lower != "utf8") {
       match (workencoding.to_git(encoding, input, switch_text(path.unwrap_or("")))) {
         Ok(converted) => {
+          if (a.write && a.roundtrip.contains(lower)) {
+            let back = workencoding.to_worktree_encoding(encoding, converted);
+            let shown = switch_text(path.unwrap_or(""));
+            let Some(original) = back else {
+              return fatal("failed to encode '" + shown + "' from UTF-8 to " + encoding);
+            };
+            if (original != input) {
+              return fatal("encoding '" + shown + "' from " + encoding + " to UTF-8 and back is not the same");
+            }
+          }
           body = converted;
         },
         Err(problem) => {
@@ -568,6 +578,32 @@ function hash_object(argv: string[]): i32 {
   return status;
 }
 
+function roundtrip_encodings(c: config.Config): Result[string[], string] {
+  let configured: Option[string] = None;
+  for entry in c.entries {
+    if (entry.name == "core.checkroundtripencoding") {
+      if (entry.bare) {
+        return Err("error: " + config.missing_value(entry) + "\nfatal: " + c.bad(entry));
+      }
+      configured = Some(entry.value);
+    }
+  }
+  let Some(list) = configured else {
+    return Ok(["shift-jis"]);
+  };
+  let names: string[] = [];
+  let start = 0;
+  for i in 0..list.len() + 1 {
+    if (i == list.len() || list[i] == b',' || objects.is_space(list[i])) {
+      if (i > start) {
+        names = names.append(objects.part(list, start, i).to_ascii_lower());
+      }
+      start = i + 1;
+    }
+  }
+  return Ok(names);
+}
+
 function hash_inputs(a: HashArgs): i32 {
   let setup = setup_repo(a.write, false);
   if (setup.warning != "") {
@@ -579,8 +615,15 @@ function hash_inputs(a: HashArgs): i32 {
   }
   let repo = setup.repo;
   if (repo.len() > 0) {
+    let checks = match (roundtrip_encodings(repo[0].config)) {
+      Ok(names) => names,
+      Err(message) => {
+        eprint(message);
+        return 128;
+      },
+    };
     a = match (merge.clean_eol_config(repo[0].config)) {
-      Ok(settings) => HashArgs { ...a, eol: settings },
+      Ok(settings) => HashArgs { ...a, eol: settings, roundtrip: checks },
       Err(message) => { return fatal(message); },
     };
   }
