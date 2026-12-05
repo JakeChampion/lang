@@ -2072,7 +2072,7 @@ function shared_index_path(r: refs.Repo): Result[string, i32] {
 }
 
 function show_git_path(r: refs.Repo, name: string, format: string, prefix: Option[string]): i32 {
-  let path = match (r.git_path(name)) { Ok(value) => value, Err(message) => { return fatal(message); } };
+  let path = match (r.git_path(name)) { Ok(value) => value, Err(message) => { eprint(message); return 128; } };
   if (format == "") {
     if (path.starts_with("/") == r.prefix.starts_with("/")) {
       put(relative_to(path.bytes(), r.prefix).append(b'\n'));

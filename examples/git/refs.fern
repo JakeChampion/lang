@@ -224,7 +224,7 @@ function hook_path(value: string): Result[string, string] {
     match (pwdb.user_by_name(objects.part(value, 1, slash))) { Some(user) => Some(user.dir), None => None }
   };
   let Some(dir) = home else {
-    return Err("failed to expand user dir in: '" + value + "'");
+    return Err("fatal: failed to expand user dir in: '" + value + "'");
   };
   return Ok(dir + objects.part(value, slash, value.len()));
 }
@@ -255,7 +255,7 @@ function (r: Repo) raw_git_path(name: string): Result[string, string] {
   } else if (name == "objects" || name.starts_with("objects/")) {
     out = env("GIT_OBJECT_DIRECTORY").unwrap_or(common + "/objects") + objects.part(name, 7, name.len());
   } else {
-    let configured = r.config.get("core.hookspath");
+    let configured = r.config.path_value("core.hookspath")?;
     let hooks = match (configured) { Some(value) => hook_path(value)?, None => "" };
     if (configured.is_some() && (name == "hooks" || name.starts_with("hooks/"))) {
       out = hooks + objects.part(name, 5, name.len());
