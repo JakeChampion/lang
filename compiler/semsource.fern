@@ -282,7 +282,7 @@ function spelled_typevar(spelling: string): boolean {
     i = ident_end(spelling, i);
     if (i > start && util.str_range_eq(spelling, start, i, "dyn")) {
       i = dyn_set_end(spelling, i);
-    } else if (i > start && parser.looks_type_var(slice_unchecked(spelling, start, i).to_owned())) {
+    } else if (i > start && parser.looks_type_var(slice_unchecked(spelling, start, i))) {
       return true;
     }
     if (i == start) {

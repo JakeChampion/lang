@@ -9946,9 +9946,12 @@ pub function type_str_vars(ty: string, acc: string[]): string[] {
       while (i < n && tv_word_char(ty[i] as i32)) {
         i += 1;
       }
-      let tok = slice_unchecked(ty, start, i).to_owned();
-      if (looks_type_var(tok) && !util.has_str(out, tok)) {
-        out = out.append(tok);
+      let word = slice_unchecked(ty, start, i);
+      if (looks_type_var(word)) {
+        let name = word.to_owned();
+        if (!util.has_str(out, name)) {
+          out = out.append(name);
+        }
       }
     } else {
       i += 1;
@@ -11652,7 +11655,7 @@ pub function const_reads(fd: ast.FuncDecl, body: ast.Stmt[], tparams: string[], 
   return tv_obj_body(body, TvScope { vars: vars, cts: lits, values: values, lits: true });
 }
 
-pub function looks_type_var(s: string): boolean {
+pub function looks_type_var(s: str): boolean {
   if (s.len() < 3 || s[0] != b'0' || s[1] != b'_' || s[2] >= b'0' && s[2] <= b'9') {
     return false;
   }
