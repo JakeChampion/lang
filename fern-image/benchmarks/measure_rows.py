@@ -6,12 +6,40 @@ import os
 import platform
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def measure(binary):
+    expected = b"Five sparse row requests passed\n"
+    with tempfile.TemporaryFile() as stdout:
+        start = time.perf_counter()
+        pid = os.fork()
+        if pid == 0:
+            try:
+                os.dup2(stdout.fileno(), 1)
+                os.execv(str(binary), [str(binary)])
+            except OSError as error:
+                os.write(2, f"{binary}: {error}\n".encode())
+                os._exit(127)
+        _, status, usage = os.wait4(pid, 0)
+        wall_ms = (time.perf_counter() - start) * 1000
+        code = os.waitstatus_to_exitcode(status)
+        if code:
+            raise SystemExit(f"row benchmark failed: {code}")
+        stdout.seek(0)
+        if stdout.read(len(expected) + 1) != expected:
+            raise SystemExit("unexpected sparse row benchmark output")
+    sys.stdout.buffer.write(expected)
+    sys.stdout.buffer.flush()
+    return {"wall_ms": wall_ms, "peak_rss_kib": usage.ru_maxrss,
+            "user_seconds": usage.ru_utime, "system_seconds": usage.ru_stime,
+            "exit_code": code}
 
 
 def main():
@@ -22,20 +50,7 @@ def main():
     sources = ["benchmarks/row_pipeline.fern", "packages/pipeline/pipeline.fern",
                "packages/resize/resize.fern", "packages/pixels/pixels.fern"]
     fingerprints = {"fern-image/" + p: digest(root / p) for p in sources}
-    samples = []
-    for _ in range(3):
-        start = time.perf_counter()
-        pid = os.fork()
-        if pid == 0:
-            os.execv(str(binary), [str(binary)])
-        _, status, usage = os.wait4(pid, 0)
-        code = os.waitstatus_to_exitcode(status)
-        if code:
-            raise SystemExit(f"row benchmark failed: {code}")
-        samples.append({"wall_ms": (time.perf_counter() - start) * 1000,
-                        "peak_rss_kib": usage.ru_maxrss,
-                        "user_seconds": usage.ru_utime,
-                        "system_seconds": usage.ru_stime, "exit_code": code})
+    samples = [measure(binary) for _ in range(3)]
     if fingerprints != {"fern-image/" + p: digest(root / p) for p in sources}:
         raise SystemExit("benchmark sources changed during measurement")
     record = {
