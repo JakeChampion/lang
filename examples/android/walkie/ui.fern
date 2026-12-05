@@ -318,8 +318,18 @@ function server_card(f: draw.Frame, server: string, small: i32): void {
   look.card(f, row, look.surface());
   let left: i32 = row.x + row.h / 4;
   matrix.text(f, left, row.y + row.h / 5, "SERVER", row.h / 22 + 1, look.ink());
-  let ts: i32 = fit_scale(server, row.w * 9 / 10, small);
-  f.text(left, row.y + row.h * 62 / 100, server, ts, look.muted());
+  let width = (row.w - 2 * (left - row.x)).max(0);
+  let cells = width / draw.text_width(".", 1);
+  let shown = server;
+  if (server.len() > cells) {
+    // Keep both the first host label and the domain visible when space permits.
+    let dots = cells.min(3);
+    let head = (cells - dots + 1) / 2;
+    let tail = cells - dots - head;
+    shown = server.take(head) + ".".repeat(dots) + server.drop(server.len() - tail);
+  }
+  let ts: i32 = fit_scale(shown, width, small);
+  f.text(left, row.y + row.h * 62 / 100, shown, ts, look.muted());
 }
 
 // Host names are ASCII. Keep the caret and the most recently typed characters in view.
