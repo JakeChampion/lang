@@ -544,10 +544,9 @@ pub function any_str(xs: string[], pred: (string) => boolean): boolean {
 }
 
 pub function base_type_name(t: string): string {
-  for i in 0..t.len() {
-    if (t[i] == b'[') {
-      return slice_unchecked(t, 0, i).to_owned();
-    }
+  let i = __memchr(t, b'[' as i32, 0);
+  if (i >= 0) {
+    return slice_unchecked(t, 0, i).to_owned();
   }
   return t;
 }
