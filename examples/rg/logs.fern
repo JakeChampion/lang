@@ -45,13 +45,22 @@ function debug_escapes(): Option[regex.Regex] {
 
 // Quote a command-line byte string, including invalid bytes in Unix arguments.
 pub function quoted(s: string, escape_single: boolean = false): string {
-  let out = "\"";
+  let out = buf_new(s.len());
+  buf_push_byte(out, 34);
+  let start = 0;
   let nonprint: Option[regex.Regex] = None;
   let k = 0;
   while (k < s.len()) {
-    let Some(cp) = utf8.decode_at(s, k) else {
-      out += encoding.escaped(slice_unchecked(s, k, k + 1).to_owned());
+    let byte = s[k];
+    if (byte >= 32u8 && byte < 127u8 && byte != 34u8 && byte != 92u8 && (byte != 39u8 || !escape_single)) {
       k += 1;
+      continue;
+    }
+    let Some(cp) = utf8.decode_at(s, k) else {
+      buf_push_range(out, s, start, k);
+      buf_push(out, encoding.escaped(slice_unchecked(s, k, k + 1).to_owned()));
+      k += 1;
+      start = k;
       continue;
     };
     let c = cp.0;
@@ -64,19 +73,29 @@ pub function quoted(s: string, escape_single: boolean = false): string {
         escaped = re.is_match(slice_unchecked(s, k, k + cp.1));
       }
     }
-    out += match (c) {
+    if (!escaped && c != 34 && c != 39 && c != 92) {
+      k += cp.1;
+      continue;
+    }
+    buf_push_range(out, s, start, k);
+    buf_push(out, match (c) {
       34 => "\\\"",
-      39 => if (escape_single) { "\\'" } else { "'" },
+      39 => "\\'",
       92 => "\\\\",
       10 => "\\n",
       13 => "\\r",
       9 => "\\t",
       0 => "\\0",
-      _ => if (escaped) { "\\u{" + c.to_string_radix(16) + "}" } else { slice_unchecked(s, k, k + cp.1).to_owned() },
-    };
+      _ => "\\u{" + c.to_string_radix(16) + "}",
+    });
     k += cp.1;
+    start = k;
   }
-  return out + "\"";
+  buf_push_range(out, s, start, k);
+  buf_push_byte(out, 34);
+  let value = unsafe { string_from_bytes_unchecked(buf_take_bytes(out)) };
+  buf_free(out);
+  return value;
 }
 
 // The count of the characters of UTF-8 in `s`.
