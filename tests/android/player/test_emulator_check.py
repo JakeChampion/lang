@@ -2,6 +2,7 @@
 
 import http.client
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -12,6 +13,17 @@ from unittest.mock import Mock, patch
 spec = importlib.util.spec_from_file_location("player_check", Path(__file__).with_name("emulator_check.py"))
 check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
+
+
+class AdbTests(unittest.TestCase):
+    def test_invalid_utf8_in_android_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            adb = Path(directory, "adb")
+            adb.write_text("#!/bin/sh\nprintf 'log\\377\\r\\n'\n")
+            adb.chmod(0o755)
+            with patch.dict(os.environ, {"PATH": directory}):
+                self.assertEqual(check.adb("logcat"), "log\ufffd\n")
+                self.assertEqual(check.adb("exec-out", binary=True), b"log\xff\r\n")
 
 
 class FixtureServerTests(unittest.TestCase):
