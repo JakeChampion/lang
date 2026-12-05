@@ -6235,6 +6235,9 @@ pub function ssa_host_kind(op: string): boolean {
 }
 
 pub function ssa_host_need(op: string): string {
+  if (op == "writer_splice_forever") {
+    return "splice_forever";
+  }
   if (op == "read_chunk_bytes" || op == "read_chunk_bytes_u8" || op == "write_bytes" || op == "write_bytes_u8" || op == "write_some_bytes" || op == "write_some_bytes_u8") {
     return op;
   }
@@ -6243,7 +6246,7 @@ pub function ssa_host_need(op: string): string {
     "getxattr", "lgetxattr", "getxattr_bytes", "getxattr_bytes_u8", "lgetxattr_bytes", "lgetxattr_bytes_u8",
     "setxattr", "lsetxattr", "setxattr_bytes", "setxattr_bytes_u8", "lsetxattr_bytes", "lsetxattr_bytes_u8",
     "pipe", "read_file", "read_file_bytes", "read_file_bytes_u8", "write_file", "write_file_bytes", "write_file_bytes_u8", "write_file_exec", "remove_dir_all", "remove_file",
-    "create_dir_all", "read_link", "read_link_bytes", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "read_dir_ino_all_bytes", "env", "stat", "lstat", "subprocess", "writer_write", "clock_set",
+    "create_dir_all", "read_link", "read_link_bytes", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "read_dir_ino_all_bytes", "env", "stat", "lstat", "subprocess", "writer_write", "write_some", "clock_set",
     "remove_dir", "chdir", "chroot", "setuid", "setgid", "setgroups", "sysctl", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access",
     "chmod", "chmod_at", "truncate", "mknod", "chown_at", "set_file_times", "writer_set_times", "statfs", "map_file", "mounts", "hostname", "uname_field", "getcwd", "cpu_count", "getgroups", "environ",
     "signal_send", "set_process_group", "set_priority", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "poll", "proc_exec", "proc_exec_as",
