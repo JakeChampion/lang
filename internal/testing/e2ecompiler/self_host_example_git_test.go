@@ -226,6 +226,38 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			t.Run("textconv", func(t *testing.T) {
+				dir := t.TempDir()
+				_, _, hash := gitFixture(t, oracle, dir, run)
+				if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("*.txt diff=display\n*.raw -diff\n*.fail diff=failing\n"), 0644); err != nil {
+					t.Fatal(err)
+				}
+				for driver, command := range map[string]string{"display": "od -An -tx1", "failing": "false"} {
+					if _, err, code := oracle.run(t, dir, "", "config", "diff."+driver+".textconv", command); code != 0 {
+						t.Fatal(err)
+					}
+				}
+				for _, c := range []struct {
+					input string
+					args  []string
+				}{
+					{"", []string{"HEAD:sp ace.txt"}},
+					{"", []string{":0:a.txt"}},
+					{"", []string{"--path=other.txt", hash}},
+					{"", []string{"--path", "other.raw", hash}},
+					{"", []string{"--path=other.fail", hash}},
+					{"", []string{"HEAD:d"}},
+					{"", []string{hash}},
+					{hash + " other.txt\n" + hash + " other.raw\n", []string{"--batch"}},
+					{hash + " other.txt\x00", []string{"--batch=%(objectsize) %(rest)", "-Z"}},
+					{hash + "\n", []string{"--buffer", "--batch"}},
+					{hash + " other.txt\n", []string{"--batch-check"}},
+					{"contents " + hash + "\n", []string{"--batch-command"}},
+				} {
+					args := []string{"cat-file", "--textconv"}
+					gitCompare(t, oracle, port, dir, c.input, append(args, c.args...)...)
+				}
+			})
 			t.Run("batch follows tree symlinks", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)

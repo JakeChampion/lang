@@ -30,7 +30,7 @@ import "./store";
 // read, and `message` is the message of git that tells why a name with a
 // path names no object. Batch link errors carry their protocol status in
 // `link_status` and an outside target in `message`.
-pub struct Rev { link_status: string, ambiguous_oid: boolean, mode: string, store: store.Store, hash: string, message: string, errors: string[], died: string }
+pub struct Rev { path: Option[string], link_status: string, ambiguous_oid: boolean, mode: string, store: store.Store, hash: string, message: string, errors: string[], died: string }
 
 // What an ambiguous short hash prefers: any object, a commit or a tag of
 // one, or an object that gives a tree.
@@ -913,13 +913,13 @@ function entry_named(s: store.Store, hash: string, name: string): Rev {
       }
     }
   }
-  return Rev { link_status: "", ambiguous_oid: false, mode: mode, store: got.store, hash: at, message: "", errors: [], died: "" };
+  return Rev { path: None, link_status: "", ambiguous_oid: false, mode: mode, store: got.store, hash: at, message: "", errors: [], died: "" };
 }
 
 // The entry `path` below the tree that `hash` peels to. An empty path is
 // the tree.
 pub function at_path(s: store.Store, hash: string, path: string): Rev {
-  let r = peel_to(Rev { link_status: "", ambiguous_oid: false, mode: "", store: s, hash: hash, message: "", errors: [], died: "" }, "", hash, "tree");
+  let r = peel_to(Rev { path: None, link_status: "", ambiguous_oid: false, mode: "", store: s, hash: hash, message: "", errors: [], died: "" }, "", hash, "tree");
   if (path == "") {
     return r;
   }
@@ -1109,7 +1109,7 @@ function in_index(repo: refs.Repo, first: Rev, text: string, prefix: string): Re
   }
   let ix = index_of(repo);
   if let Some(e) = dircache.find(ix, path.bytes(), stage) {
-    return Rev { ...first, mode: e.mode.to_string_radix(8), hash: e.hash };
+    return Rev { ...first, path: Some(path), mode: e.mode.to_string_radix(8), hash: e.hash };
   }
   return Rev { ...fail(first), message: if (text.len() > 1 && text[1] != b'/') { missing_index_path(repo, ix, stage, path, prefix) } else { "" } };
 }
@@ -1142,7 +1142,7 @@ pub function parse_to_die(repo: refs.Repo, s: store.Store, text: string): Rev {
 }
 
 function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to_die: boolean, follow: boolean = false): Rev {
-  let st = Rev { link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" };
+  let st = Rev { path: None, link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" };
   let first = get_oid_1(repo, st, text, flags);
   if (first.hash.len() > 0 || first.died.len() > 0) {
     return first;
@@ -1185,7 +1185,7 @@ function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to
   if (entry.hash.len() == 0) {
     return Rev { ...tree, hash: "", store: entry.store, errors: errors, message: missing_path(repo, entry.store, tree.hash, path, rev, if (to_die) { "" } else { repo.prefix }) };
   }
-  return Rev { ...tree, mode: entry.mode, hash: entry.hash, store: entry.store, errors: errors };
+  return Rev { ...tree, path: Some(path), mode: entry.mode, hash: entry.hash, store: entry.store, errors: errors };
 }
 
 // The object that the revision `text` names.
@@ -1195,10 +1195,10 @@ pub function parse(repo: refs.Repo, s: store.Store, text: string, follow: boolea
 
 // Follow tags from a ref, preserving the name of an unreadable target.
 pub function peel_ref(s: store.Store, hash: string): (Rev, string, string) {
-  return deref_tag(Rev { link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
+  return deref_tag(Rev { path: None, link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
 }
 
 // The commit of `hash` after its tags, or "" with the error of git.
 pub function commit_of(s: store.Store, hash: string): Rev {
-  return commit_reference(Rev { link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
+  return commit_reference(Rev { path: None, link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
 }
