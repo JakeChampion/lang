@@ -624,7 +624,7 @@ function decompressed(cmd: string[], path: string, name: string): Result[Haystac
         },
       };
       let shown = debug_arg(cmd[0]) + " " + args.map((a: string): string => debug_arg(a)).join(" ");
-      let log = f"{display_text(name)}: error spawning command '{shown}': {ignore.os_error(e)} (falling back to uncompressed reader)";
+      let log = f"{encoding.lossy_utf8(name)}: error spawning command '{shown}': {ignore.os_error(e)} (falling back to uncompressed reader)";
       return Ok(Haystack { read_ends: [], text: raw(bytes), prefix: "", late: "", stderr_empty: true, piped: true, log: log });
     }
   }
@@ -739,14 +739,8 @@ function noted(ctx: Ctx, r: Part, it: walk.Item): Part {
   return note(ctx, r, it.message, it.error);
 }
 
-// Unix paths can contain arbitrary bytes. Rust displays errors as UTF-8
-// and replaces each malformed sequence with one replacement character.
-function display_text(text: string): string {
-  return if (encoding.invalid_at(text) < 0) { text } else { whatwg.decoder("UTF-8").decode(text.bytes()) };
-}
-
 function report_error(text: string): void {
-  eprint("rg: " + display_text(text));
+  eprint("rg: " + encoding.lossy_utf8(text));
 }
 
 function note(ctx: Ctx, r: Part, text: string, error: boolean): Part {
@@ -1914,7 +1908,7 @@ function config_args(messages: boolean, log: i32): string[] {
     at = newline + 1;
   }
   if (log >= logs.DEBUG) {
-    logs.debug(log, "rg::flags::config", "crates/core/flags/config.rs", 41, display_text(path) + ": arguments loaded from config file: " + logs.quoted_list(out, true));
+    logs.debug(log, "rg::flags::config", "crates/core/flags/config.rs", 41, encoding.lossy_utf8(path) + ": arguments loaded from config file: " + logs.quoted_list(out, true));
   }
   return out;
 }
