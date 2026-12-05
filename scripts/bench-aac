@@ -172,6 +172,8 @@ def main():
                     try:
                         audio.check_timing(row, process_ns, packets)
                         audio.check_peak_rss(row)
+                        if side == "fern":
+                            audio.check_allocation_counters(row)
                     except ValueError as error:
                         raise SystemExit(f"{name}: {side} trial {trial + 1}: {error}") from error
                     row["process_ns"] = process_ns
@@ -192,8 +194,8 @@ def main():
                 "max_abs_difference": largest,
                 "median_ns_per_sample": {side: value / samples for side, value in median.items()},
                 "fern_over_c": median["fern"] / median["c"],
-                "fern_allocs_per_frame": rows["fern"][0]["allocs"] / packets,
-                "fern_fresh_bytes_per_frame": rows["fern"][0]["fresh_bytes"] / packets,
+                "fern_allocs_per_frame": statistics.median(row["allocs"] for row in rows["fern"]) / packets,
+                "fern_fresh_bytes_per_frame": statistics.median(row["fresh_bytes"] for row in rows["fern"]) / packets,
                 "frame_latency_ns": {side: {**{key: statistics.median(row[f"frame_{key}_ns"] for row in side_rows)
                                                 for key in ("p50", "p90", "p99")},
                                              "max": max(row["frame_max_ns"] for row in side_rows)}
