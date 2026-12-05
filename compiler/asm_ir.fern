@@ -13838,9 +13838,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
   } else if (o.kind_tag == ir.K_TCP_ACCEPT) {
     s = s.write("    call __fn___fern_tcp_accept\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("tcp_accept");
-  } else if (o.kind_tag == ir.K_TCP_LOCAL_PORT) {
-    s = s.write("    call __fn___fern_tcp_local_port\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("tcp_local_port");
   } else if (o.kind_tag == ir.K_WRITE_SOME) {
     s = s.write("    popq %rsi\n    popq %rdi\n    pushq %rsi\n    pushq %rdi\n");
     s = s.write("    call __fn___fern_writer_write_some\n    addq $16, %rsp\n    pushq %rax\n");
