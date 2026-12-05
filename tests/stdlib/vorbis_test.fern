@@ -12,7 +12,7 @@ function reference(v: vorbis_vectors.Vector): Result[void, string] {
   let setup = ref.unpack(v.setup)?;
   let packets = ref.unpack(v.packets)?;
   let expected = ref.unpack(v.pcm)?;
-  if (expected.len() as i64 != 4i64 * v.frames as i64 * v.channels as i64) {
+  if (expected.len() as i64 != 4i64 * (v.frames as i64) * (v.channels as i64)) {
     return Err(v.name + " reference PCM length");
   }
   let counts = ref.unpack(v.counts)?;
