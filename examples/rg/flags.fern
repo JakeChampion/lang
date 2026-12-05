@@ -572,7 +572,7 @@ function replacement_template(text: string): string {
   if (!text.contains("${")) {
     return text;
   }
-  let out = buf_new(text.len());
+  let out: usize = 0;
   let start = 0;
   let dollar = __memchr(text, 36, 0);
   while (dollar >= 0 && dollar + 1 < text.len()) {
@@ -586,12 +586,18 @@ function replacement_template(text: string): string {
         at += 1;
       }
       if (at == name || at == text.len() || text[at] != b'}') {
+        if (start == 0) {
+          out = buf_new(text.len());
+        }
         buf_push_range(out, text, start, dollar + 1);
         buf_push_byte(out, 36);
         start = dollar + 1;
       }
     }
     dollar = __memchr(text, 36, at);
+  }
+  if (start == 0) {
+    return text;
   }
   buf_push_range(out, text, start, text.len());
   let result = unsafe { string_from_bytes_unchecked(buf_take_bytes(out)) };
