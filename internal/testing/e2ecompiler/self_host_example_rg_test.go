@@ -566,6 +566,8 @@ func rgLateCases() []rgCase {
 		config("foo a.txt", "badconfig"),
 		config("foo a.txt", "nosuch-\xff"),
 		config("foo a.txt", "nosuchconfig"),
+		config("--debug -j1 foo a.txt", "tree"),
+		config("--no-messages foo a.txt", "tree"),
 		config("--no-messages foo a.txt", "nosuchconfig"),
 		config("-V", "badconfig"),
 	)

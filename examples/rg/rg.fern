@@ -1849,6 +1849,19 @@ function trim_whitespace(line: string): string {
   return slice_unchecked(line, start, end).to_owned();
 }
 
+// ripgrep adds the path to open errors and reports subsequent read errors directly.
+function read_config(path: string): Result[string, string] {
+  let reader = match (open_reader(path)) {
+    Ok(r) => r,
+    Err(e) => { return Err(path + ": " + ignore.os_error(e)); },
+  };
+  defer reader.close();
+  return match (io.read_all_bytes(reader)) {
+    Ok(b) => Ok(raw(b)),
+    Err(e) => Err(ignore.os_error(e)),
+  };
+}
+
 // The arguments of the file that RIPGREP_CONFIG_PATH names: each line that
 // is not empty and does not start with `#`, without the white space around
 // it.
@@ -1860,11 +1873,11 @@ function config_args(messages: boolean, log: i32): string[] {
   if (path == "") {
     return none;
   }
-  let text = match (read_file_bytes(path)) {
-    Ok(b) => unsafe { string_from_bytes_unchecked(b) },
-    Err(e) => {
+  let text = match (read_config(path)) {
+    Ok(s) => s,
+    Err(reason) => {
       if (messages) {
-        report_error("failed to read the file specified in RIPGREP_CONFIG_PATH: " + path + ": " + ignore.os_error(e));
+        report_error("failed to read the file specified in RIPGREP_CONFIG_PATH: " + reason);
       }
       return none;
     },
