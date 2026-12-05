@@ -168,18 +168,16 @@ function any_addr(port: i32): net.SocketAddr {
   return net.socket_addr(net.V4([0u8, 0u8, 0u8, 0u8]), port);
 }
 
-// A socket on the first free port of lan.PORT and lan.SECOND_PORT, and the
-// port. The socket is None when both ports are busy.
+// A nonblocking broadcast socket on the first usable LAN port.
 function open_socket(): (Option[Socket], i32) {
   for port in [lan.PORT, lan.SECOND_PORT] {
-    match (net.udp_socket(any_addr(port))) {
-      Ok(s) => {
-        let nb: Result[void, net.NetError] = net.set_nonblocking(s, true);
-        let bc: Result[void, net.NetError] = net.set_broadcast(s, true);
-        return (Some(s), port);
-      },
-      Err(_) => {}
+    let Ok(s) = net.udp_socket(any_addr(port)) else {
+      continue;
+    };
+    if (net.set_nonblocking(s, true).is_ok() && net.set_broadcast(s, true).is_ok()) {
+      return (Some(s), port);
     }
+    let closed = net.close(s);
   }
   return (None, lan.PORT);
 }
@@ -309,7 +307,7 @@ function app_main(ctx: usize): usize {
   if let Some(open) = sock {
     fd = open.fd;
   } else {
-    notice = "no network: ports " + lan.PORT.to_string() + " and " + lan.SECOND_PORT.to_string() + " are busy";
+    notice = "no network: cannot open UDP on port " + lan.PORT.to_string() + " or " + lan.SECOND_PORT.to_string();
   }
   android.keep_screen_on(ctx, true);
   let mode: modes.Mode = load_mode(dir);
