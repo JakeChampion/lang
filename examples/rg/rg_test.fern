@@ -1002,7 +1002,7 @@ function test_gitignore(): test.TestOutcome {
     answers("./", "skip\u{00A0}\u{2003}\t\nx\u{2003}y\nkeep\u{200B}\n", ["skip", "x\u{2003}y", "xy", "keep", "keep\u{200B}"]),
     answers("sub", "x/y\n", ["sub/x/y", "x/y", "subx/y"]),
     answers("./", "a[\nok\n{b\n", ["ok", "a["]),
-    answers("./", "\u{FEFF}bom\r\ncr\r\n", ["bom", "cr"]),
+    answers("./", "\u{FEFF}bom\r\ncr\r\n", ["bom", "\u{FEFF}bom", "cr"]),
   ];
   return test.assert_eq_array(got, [
     "IKI- ",
@@ -1014,7 +1014,7 @@ function test_gitignore(): test.TestOutcome {
     "II--I ",
     "III ",
     "I- gi: line 1: error parsing glob 'a[': unclosed character class; missing ']';gi: line 3: error parsing glob '{b': unclosed alternate group; missing '}' (maybe escape '{' with '[{]'?)",
-    "II ",
+    "-II ",
   ]);
 }
 
