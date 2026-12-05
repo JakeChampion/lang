@@ -199,7 +199,7 @@ x86_64/perceus_rbtree_ck.ir	30061797
 aarch64/perceus_cfold.text	2593
 aarch64/perceus_cfold.ir	38876881
 aarch64/perceus_deriv.text	3368
-aarch64/perceus_deriv.ir	57476487
+aarch64/perceus_deriv.ir	58107687
 aarch64/perceus_nqueens.text	2046
 aarch64/perceus_nqueens.ir	65130359
 aarch64/perceus_rbtree.text	3095
