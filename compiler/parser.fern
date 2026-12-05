@@ -9519,20 +9519,7 @@ pub function render_type_ref(t: TypeRef): string {
 }
 
 pub function split_dunder(s: string): string[] {
-  let out: string[] = [];
-  let start = 0;
-  let i = 0;
-  while (i + 1 < s.len()) {
-    if (util.str_eq_at(s, i, "__")) {
-      out = out.append(slice_unchecked(s, start, i).to_owned());
-      i += 2;
-      start = i;
-      continue;
-    }
-    i += 1;
-  }
-  out = out.append(slice_unchecked(s, start, s.len()).to_owned());
-  return out;
+  return s.split(util.NAME_SEP);
 }
 
 pub function split_key(s: string, n: i32, structs: ast.StructDecl[], enums: EnumDecl[]): string[] {
