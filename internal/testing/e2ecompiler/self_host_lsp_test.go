@@ -342,6 +342,7 @@ func TestSelfHostLSPLifecycleX86_64(t *testing.T) {
 	})
 
 	for _, c := range []struct{ name, in string }{
+		{"truncated-header", "Content-Length: 2\r\n\r"},
 		{"truncated-body", "Content-Length: 100\r\n\r\n{\"jsonrpc\":\"2.0\"}"},
 		{"no-content-length", "Content-Type: application/json\r\n\r\n{}"},
 		{"content-length-past-i32", "Content-Length: 4294967298\r\n\r\n{}"},
