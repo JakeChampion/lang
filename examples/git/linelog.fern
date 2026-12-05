@@ -254,6 +254,25 @@ function nth_line(ends: i32[], line: i32): i32 {
 // A blob and the ends of its lines, for the parse of a range.
 struct Blob { data: u8[], ends: i32[], lines: i32 }
 
+// The zero-based line containing a match at or after the starting line.
+// At end of file return the line count.
+function matched_line(b: Blob, start: i32, offset: i32): i32 {
+  let lo = start;
+  let hi = b.lines;
+  if (lo < hi && offset <= b.ends[lo + 1]) {
+    return lo;
+  }
+  while (lo < hi) {
+    let mid = lo + (hi - lo) / 2;
+    if (b.ends[mid + 1] < offset) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+}
+
 // The end of the text of `/REGEX/` that starts at `at`, after its last
 // `/`, or -1 when no `/` ends it.
 function regex_end(s: string, at: i32): i32 {
@@ -381,22 +400,7 @@ function parse_loc(s: string, at_in: i32, b: Blob, begin_in: i64): Loc {
   if (ms < 0) {
     return Loc { term: e, line: 0, died: "-L parameter '" + pattern + "' starting at line " + (idx + 1).to_string() + ": No match" };
   }
-  // The line that holds the start of the match.
-  let k = idx;
-  let at_line = line;
-  while (true) {
-    let more = k < b.lines;
-    k += 1;
-    if (!more) {
-      break;
-    }
-    let next = nth_line(b.ends, k);
-    if (at_line <= ms && ms < next) {
-      break;
-    }
-    at_line = next;
-  }
-  return Loc { term: e, line: k as i64, died: "" };
+  return Loc { term: e, line: matched_line(b, idx, ms) as i64 + 1, died: "" };
 }
 
 // True when the line from `bol` to `eol` is the line of a function for
@@ -476,10 +480,7 @@ function parse_funcname(arg: string, b: Blob, anchor_in: i32, funcs: Option[user
   if (found < 0) {
     return (term, 0, 0, "-L parameter '" + pattern + "' starting at line " + (anchor + 1).to_string() + ": no match");
   }
-  let begin = 0;
-  while (found > nth_line(b.ends, begin)) {
-    begin += 1;
-  }
+  let begin = matched_line(b, anchor, found);
   if (begin >= b.lines) {
     return (term, 0, 0, "-L parameter '" + pattern + "' matches at EOF");
   }
