@@ -3008,11 +3008,8 @@ function exec_list(p: Prog, own r0: Run, cmd: Cmd): Run {
       buf_push_byte(h, 92);
       buf_push_byte(h, list_letter(b));
     } else {
-      let n = b as i32;
       buf_push_byte(h, 92);
-      buf_push_byte(h, 48 + (n >> 6));
-      buf_push_byte(h, 48 + (n >> 3 & 7));
-      buf_push_byte(h, 48 + (n & 7));
+      push_octal3(h, b as i32);
     }
     noted(r, cur, len, true);
     col += len;
@@ -3044,9 +3041,10 @@ function char_is_signed(): boolean {
   return target_arch() != "arm64" || target_os() == "darwin";
 }
 
-function octal3(b: i32): string {
-  let d = "01234567";
-  return slice_unchecked(d, b / 64, b / 64 + 1) + slice_unchecked(d, b / 8 % 8, b / 8 % 8 + 1) + slice_unchecked(d, b % 8, b % 8 + 1);
+function push_octal3(h: usize, n: i32): void {
+  buf_push_byte(h, 48 + (n >> 6));
+  buf_push_byte(h, 48 + (n >> 3 & 7));
+  buf_push_byte(h, 48 + (n & 7));
 }
 
 // ---------------------------------------------------------------------------
@@ -3397,10 +3395,10 @@ function debug_char(h: usize, b: i32): void {
   }
   buf_push_byte(h, 111);
   if (b >= 128 && char_is_signed()) {
-    buf_push(h, "37777777" + octal3(b + 256));
-  } else {
-    buf_push(h, octal3(b));
+    buf_push(h, "37777777");
+    b += 256;
   }
+  push_octal3(h, b);
 }
 
 function debug_bytes(h: usize, t: u8[]): void {

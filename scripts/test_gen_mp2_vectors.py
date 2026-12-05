@@ -12,7 +12,7 @@ class IndexedFrames(unittest.TestCase):
     def test_frame_boundaries_and_invalid_second_header(self):
         frame = bytes.fromhex('ff fd a0 00') + bytes(622)
         self.assertEqual([row[:2] for row in vectors.frame_offsets(frame * 2)], [(0, 626), (626, 626)])
-        for header in ('ff 1d a0 00', 'ff fd ac 00', 'ff fd f0 00', 'ff fd 00 00'):
+        for header in ('ff 1d a0 00', 'ff fd ac 00', 'ff fd f0 00', 'ff fd 00 00', 'ff fd a0 02'):
             with self.subTest(header=header), self.assertRaisesRegex(ValueError, 'byte 626'):
                 vectors.frame_offsets(frame + bytes.fromhex(header) + frame[4:])
 

@@ -106,10 +106,11 @@ function setup_repo(required: boolean, warn_ignored_gitdir: boolean): RepoSetup 
   let absent = RepoSetup { repo: [], warning: "", error: "" };
   let r = match (refs.find(required)) {
     Ok(found) => found,
-    Err(message) => { return RepoSetup { ...absent, error: message }; },
+    Err(message) => { return RepoSetup { ...absent, error: switch_text(message) }; },
   };
   let why = r.config.format_warning(r.version);
   if (why != "") {
+    why = switch_text(why);
     if (required) {
       return RepoSetup { ...absent, error: "fatal: " + why };
     }
@@ -120,7 +121,7 @@ function setup_repo(required: boolean, warn_ignored_gitdir: boolean): RepoSetup 
     return RepoSetup { ...absent, warning: warning };
   }
   if let Err(message) = r.abbrev {
-    return RepoSetup { ...absent, error: message };
+    return RepoSetup { ...absent, error: switch_text(message) };
   }
   return RepoSetup { ...absent, repo: [r] };
 }
