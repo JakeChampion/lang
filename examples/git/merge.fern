@@ -1150,6 +1150,7 @@ pub function clean_eol(c: CleanEol, a: Map[string, string], bytes: u8[], writing
 // keyword. Check-in then contracts every expansion on a single line.
 function ident_keywords(bytes: u8[], replacement: u8[], checkout: boolean): u8[] {
   let out: u8[] = [];
+  let copied = 0;
   let i = 0;
   while (i < bytes.len()) {
     if (i + 3 < bytes.len() && bytes[i] == b'$' && bytes[i + 1] == b'I' && bytes[i + 2] == b'd') {
@@ -1166,15 +1167,24 @@ function ident_keywords(bytes: u8[], replacement: u8[], checkout: boolean): u8[]
         }
       }
       if ((marker == b':' || checkout && marker == b'$') && end < bytes.len() && bytes[end] == b'$' && !(checkout && foreign)) {
+        for k in copied..i {
+          out = out.append(bytes[k]);
+        }
         for b in replacement {
           out = out.append(b);
         }
-        i = end + 1;
+        copied = end + 1;
+        i = copied;
         continue;
       }
     }
-    out = out.append(bytes[i]);
     i += 1;
+  }
+  if (copied == 0) {
+    return bytes;
+  }
+  for k in copied..bytes.len() {
+    out = out.append(bytes[k]);
   }
   return out;
 }
