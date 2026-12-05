@@ -173,6 +173,14 @@ class NodeTest(unittest.TestCase):
     def test_a_single_node_is_accepted(self):
         walkie.check_node(self.line(), "1918")
 
+    def test_only_the_fern_header_identifies_the_node(self):
+        real = self.line()
+        other_pid = real.replace("( 1918)", "( 19180)") + "I/fern(22): forwarded " + real
+        other_tag = real.replace("W/fern", "F/DEBUG")
+        self.assertEqual(walkie.lines_of(other_pid + other_tag + real, "1918"), [real.rstrip()])
+        with self.assertRaisesRegex(walkie.Failure, "expected one Walkie node"):
+            walkie.check_node(other_pid + other_tag, "1918")
+
     def test_a_second_node_in_the_same_process_is_rejected(self):
         with self.assertRaisesRegex(walkie.Failure, "expected one Walkie node"):
             walkie.check_node(self.line() + self.line("-1"), "1918")
