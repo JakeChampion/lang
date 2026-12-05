@@ -24,7 +24,7 @@ pub function is_single_byte(name: string): boolean {
   return ascii_encoding(name) || latin1_encoding(name) || table_page(name) != "";
 }
 
-// A supported single-byte encoding always preserves ASCII bytes.
+// IBM864 maps byte 0x25 to the Arabic percent sign. Its other ASCII bytes are unchanged.
 pub function single_byte_encoding(encoding: string, bytes: u8[], checkout: boolean): Option[u8[]] {
   let name = encoding.to_ascii_lower();
   let latin1 = latin1_encoding(name);
@@ -32,7 +32,8 @@ pub function single_byte_encoding(encoding: string, bytes: u8[], checkout: boole
   if (page == "" && !latin1 && !ascii_encoding(name)) {
     return None;
   }
-  if (!bytes.any((b: u8): boolean => b >= 128u8)) {
+  let arabic_percent = page == "ibm864";
+  if (!bytes.any((b: u8): boolean => b >= 128u8 || arabic_percent && b == 0x25u8)) {
     return Some(bytes);
   }
   let table: i32[] = [];
@@ -40,11 +41,11 @@ pub function single_byte_encoding(encoding: string, bytes: u8[], checkout: boole
     table = high_bytes(page);
   }
   if (checkout) {
-    return to_worktree(bytes, table, latin1);
+    return to_worktree(bytes, table, latin1, arabic_percent);
   }
   let chars: char[] = [];
   for b in bytes {
-    let cp = if (b < 128u8 || latin1) { b as i32 } else if (table.len() != 0) { table[b as i32 - 128] } else { -1 };
+    let cp = if (arabic_percent && b == 0x25u8) { 0x066a } else if (b < 128u8 || latin1) { b as i32 } else if (table.len() != 0) { table[b as i32 - 128] } else { -1 };
     if (cp < 0) {
       return None;
     }
@@ -53,7 +54,7 @@ pub function single_byte_encoding(encoding: string, bytes: u8[], checkout: boole
   return Some(utf8.encode_all(chars).bytes());
 }
 
-function to_worktree(bytes: u8[], table: i32[], latin1: boolean): Option[u8[]] {
+function to_worktree(bytes: u8[], table: i32[], latin1: boolean, arabic_percent: boolean): Option[u8[]] {
   let reverse: Map[i32, u8] = Map { };
   for i in 0..table.len() {
     if (table[i] >= 0) {
@@ -67,7 +68,12 @@ function to_worktree(bytes: u8[], table: i32[], latin1: boolean): Option[u8[]] {
       return None;
     };
     at += width;
-    if (cp < 128 || latin1 && cp < 256) {
+    if (arabic_percent && cp == 0x25) {
+      return None;
+    }
+    if (arabic_percent && cp == 0x066a) {
+      out = out.append(0x25u8);
+    } else if (cp < 128 || latin1 && cp < 256) {
       out = out.append(cp as u8);
     } else if (cp < 0xe0000 || cp > 0xe007f) {
       // Linux iconv silently discards Unicode tag characters.
@@ -141,6 +147,7 @@ function table_page(name: string): string {
     "866" | "cp866" | "csibm866" | "ibm866" => "ibm866",
     "869" | "cp-gr" | "cp869" | "csibm869" | "ibm869" | "osf10020365" => "ibm869",
     "866nav" | "cp866nav" | "ibm866nav" => "ibm866nav",
+    "864" | "cp864" | "csibm864" | "ibm864" => "ibm864",
     "cp1124" | "csibm1124" | "ibm-1124" | "ibm1124" => "ibm1124",
     "cp1125" | "ruscii" | "ibm848" => "cp1125",
     "cskoi8r" | "koi8-r" | "koi8r" => "koi8-r",
@@ -290,6 +297,26 @@ function baltic_dos_bytes(page: string): i32[] {
 
 // Scalar values for bytes 0x80..0xff, with -1 for undefined entries.
 function high_bytes(page: string): i32[] {
+  if (page == "ibm864") {
+    return [
+      0x00b0, 0x00b7, 0x2219, 0x221a, 0x2592, 0x2500, 0x2502, 0x253c,
+      0x2524, 0x252c, 0x251c, 0x2534, 0x2510, 0x250c, 0x2514, 0x2518,
+      0x03b2, 0x221e, 0x03c6, 0x00b1, 0x00bd, 0x00bc, 0x2248, 0x00ab,
+      0x00bb, 0xfef7, 0xfef8, -1, -1, 0xfefb, 0xfefc, -1,
+      0x00a0, 0x00ad, 0xfe82, 0x00a3, 0x00a4, 0xfe84, -1, -1,
+      0xfe8e, 0xfe8f, 0xfe95, 0xfe99, 0x060c, 0xfe9d, 0xfea1, 0xfea5,
+      0x0660, 0x0661, 0x0662, 0x0663, 0x0664, 0x0665, 0x0666, 0x0667,
+      0x0668, 0x0669, 0xfed1, 0x061b, 0xfeb1, 0xfeb5, 0xfeb9, 0x061f,
+      0x00a2, 0xfe80, 0xfe81, 0xfe83, 0xfe85, 0xfeca, 0xfe8b, 0xfe8d,
+      0xfe91, 0xfe93, 0xfe97, 0xfe9b, 0xfe9f, 0xfea3, 0xfea7, 0xfea9,
+      0xfeab, 0xfead, 0xfeaf, 0xfeb3, 0xfeb7, 0xfebb, 0xfebf, 0xfec1,
+      0xfec5, 0xfecb, 0xfecf, 0x00a6, 0x00ac, 0x00f7, 0x00d7, 0xfec9,
+      0x0640, 0xfed3, 0xfed7, 0xfedb, 0xfedf, 0xfee3, 0xfee7, 0xfeeb,
+      0xfeed, 0xfeef, 0xfef3, 0xfebd, 0xfecc, 0xfece, 0xfecd, 0xfee1,
+      0xfe7d, 0x0651, 0xfee5, 0xfee9, 0xfeec, 0xfef0, 0xfef2, 0xfed0,
+      0xfed5, 0xfef5, 0xfef6, 0xfedd, 0xfed9, 0xfef1, 0x25a0, -1,
+    ];
+  }
   if (page.starts_with("cp77")) {
     return baltic_dos_bytes(page);
   }
