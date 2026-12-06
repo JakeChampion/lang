@@ -268,6 +268,12 @@ The area is not a box, so nothing releases it.
      takes the result apart. A caller that keeps the result whole builds
      the box from the parts.
 
+   Done (`TestSelfHostResultAreaInstance`): a generic instance with an area
+   result gets the parameters and the modes of its lowered body as its
+   contract (`semlower.physical_contracts`).
+   Without them, the certifier and each caller read an owned argument as a
+   borrow.
+
    The TLS server makes 2.00 allocations a request, not 4.00. The two that
    stay are copies of bytes, not boxes of a result.
 
