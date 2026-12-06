@@ -3,6 +3,7 @@ package e2e
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/hmac"
@@ -49,6 +50,7 @@ func writeTestIdentityKey(t *testing.T, dir string, sec1 bool) (string, string, 
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(time.Hour),
 		IPAddresses:           []net.IP{net.IPv4(127, 0, 0, 1)},
+		DNSNames:              []string{"room.test"},
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
@@ -370,5 +372,81 @@ func TestWalkieRelayServer(t *testing.T) {
 	if err == nil {
 		old.Close()
 		t.Fatal("the old certificate still verifies after the renewal")
+	}
+}
+
+// QEMU gives this client its own hosts file. The first address refuses
+// connections and the second serves TLS for the requested DNS name.
+func TestArm64WalkieRoomAddressFailover(t *testing.T) {
+	qemu := e2eharness.Arm64Runner(t)
+	if qemu == "" {
+		t.Skip("this test uses QEMU to supply a private /etc/hosts")
+	}
+	dir := t.TempDir()
+	etc := filepath.Join(dir, "etc")
+	if err := os.Mkdir(etc, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hosts := "127.0.0.2 room.test absent.test\n127.0.0.2 room.test\n127.0.0.1 room.test\n127.0.0.3 absent.test\n"
+	if err := os.WriteFile(filepath.Join(etc, "hosts"), []byte(hosts), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client := filepath.Join(dir, "room_client")
+	build := exec.Command(e2eharness.SelfHostCLI(t), "-target", "arm64-linux", "-o", client,
+		e2eharness.RepoPath(walkieApp, "room_client.fern"), e2eharness.SelfHostStdlibRoot(t))
+	build.Env = e2eharness.ChildEnv()
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build room_client: %v\n%s", err, out)
+	}
+
+	certPath, keyPath, _ := writeTestIdentity(t, dir)
+	cert, err := tls.LoadX509KeyPair(certPath, keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := tls.Listen("tcp4", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	token := strings.Repeat("12", 16)
+	served := make(chan string, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			served <- err.Error()
+			return
+		}
+		defer conn.Close()
+		conn.SetDeadline(time.Now().Add(10 * time.Second))
+		line, err := bufio.NewReader(conn).ReadString('\n')
+		if err == nil {
+			_, err = conn.Write([]byte("ROOM ABCDEFGH " + token + "\n"))
+		}
+		if err != nil {
+			served <- err.Error()
+			return
+		}
+		served <- conn.(*tls.Conn).ConnectionState().ServerName + " " + line
+	}()
+	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+	run := func(host string) string {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, qemu, "-L", dir, client, host, port, certPath, "CREATE").CombinedOutput()
+		if err != nil {
+			t.Fatalf("room_client %s: %v\n%s", host, err, out)
+		}
+		return string(out)
+	}
+	if got := run("room.test"); got != "ROOM ABCDEFGH "+token+"\nrelay 127.0.0.1:"+port+"\n" {
+		t.Fatalf("unexpected room and relay: %q", got)
+	}
+	if got := <-served; got != "room.test CREATE\n" {
+		t.Fatalf("unexpected TLS name or request: %q", got)
+	}
+	if got := run("absent.test"); !strings.HasPrefix(got, "ERROR cannot reach the server:") {
+		t.Fatalf("all addresses refused: %q", got)
 	}
 }

@@ -370,6 +370,12 @@ In a second test, both nodes lose the network for 6 seconds. They make new keys
 in the room, and no user confirms a code. The voice starts again only after
 a new press.
 
+When a room server name resolves to several IPv4 addresses, the client
+tries them in resolver order within the 15-second request deadline. A TCP
+refusal moves immediately to the next address. The client verifies TLS
+against the configured hostname and sends voice datagrams to the address
+that accepted the room request.
+
 The nightly build writes `server_host.fern` from the `WALKIE_SERVER`
 repository variable. Set the variable to the DNS name of the server, and the
 next nightly APK shows the room buttons. A user can also type a server on the
