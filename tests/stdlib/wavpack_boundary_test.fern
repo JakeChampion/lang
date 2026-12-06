@@ -1,5 +1,7 @@
+import "std/i64";
 import "std/audio/wavpack";
 import "std/audio/wavpack/bits";
+import "std/audio/wavpack/block";
 import "std/audio/pcm";
 import "std/test";
 import "wavpack_smoke_vectors";
@@ -133,6 +135,46 @@ function bounded_stream(): test.TestOutcome {
   return exact_seek(input, expected, index, 0);
 }
 
+function matches_prefix(samples: [i32], expected: [u8], count: i32, capacity: i32): boolean {
+  for i in 0..count {
+    if (samples[i] != ref.word(expected, i * 4)) {
+      return false;
+    }
+  }
+  return capacity <= count || samples[count] == -987654;
+}
+
+function direct_group(): test.TestOutcome {
+  let Ok((input, expected)) = fixture("short-24-2-19") else {
+    return test.fail("fixture");
+  };
+  let limits = wavpack.default_limits();
+  let Ok(header) = block.read(input, 0, limits.max_metadata, limits.audio) else {
+    return test.fail("block header");
+  };
+  let Ok(builder) = wavpack.group_builder(None, 0i64, limits) else {
+    return test.fail("group builder");
+  };
+  let Ok(wavpack.GroupReady(group)) = builder.push(input, header) else {
+    return test.fail("group index");
+  };
+  let bytes = input[:group.encoded_bytes()];
+  let count = group.frames() * 2;
+  for capacity in [1, count + 1] {
+    let storage = pcm.zeros(capacity).with(capacity - 1, -987654);
+    let Ok((scratch, frame)) = group.decode_into(bytes, [12345], storage) else {
+      return test.fail("direct decode");
+    };
+    if (scratch.len() != 1 || scratch[0] != 12345) {
+      return test.fail("single block used packet scratch");
+    }
+    if (!matches_prefix(frame.samples, expected, count, capacity)) {
+      return test.fail("incorrect PCM or changed suffix");
+    }
+  }
+  return test.pass();
+}
+
 function reusable_suffix(): test.TestOutcome {
   let Ok((input, _)) = fixture("seek-24-2-35") else {
     return test.fail("fixture");
@@ -179,13 +221,93 @@ function bit_boundaries(): test.TestOutcome {
   return test.pass();
 }
 
+function correct_position(frame: wavpack.Frame, at: i64, count: i32, next: i64): boolean {
+  return frame.first_frame == at && frame.frames == count && next == at + count as i64;
+}
+
+function sample_reads(own input: u8[], expected: [u8]): Result[void, string] {
+  let limits = wavpack.default_limits();
+  let Ok(reader) = wavpack.sample_reader(input, limits) else {
+    return Err("sample reader");
+  };
+  let info = reader.information();
+  let channels = info.format.channels;
+  for position in [0i64, info.total_frames / 2i64, 0i64, info.total_frames] {
+    let Ok(sought) = reader.seek(position) else {
+      return Err("seek");
+    };
+    reader = sought;
+    let at = position;
+    for size in [0, 1, 7, 3, 21, 16, 35] {
+      let count = (info.total_frames - at).min(size as i64) as i32;
+      let buffer = pcm.zeros(size * channels + 1).with(count * channels, -987654);
+      let (next, frame) = match (reader.read_into(size, buffer)) { Ok(v) => v, Err(e) => { return Err(e.message()); } };
+      reader = next;
+      if (!correct_position(frame, at, count, reader.position())) {
+        return Err("position");
+      }
+      if (!matches_prefix(frame.samples, expected[at as i32 * channels * 4:], count * channels, frame.samples.len())) {
+        return Err("PCM or buffer suffix");
+      }
+      at = reader.position();
+    }
+  }
+  return Ok(());
+}
+
+function sample_reader_limits(): test.TestOutcome {
+  for (frames, capacity, error) in [(-1, 0, pcm.Sample), (1, 1, pcm.Buffer), (17, 34, pcm.Limit)] {
+    let Ok((input, _)) = fixture("seek-24-2-35") else {
+      return test.fail("fixture");
+    };
+    let limits = wavpack.Limits { ...wavpack.default_limits(), audio: pcm.Limits { max_input_bytes: input.len(), max_samples: 32 } };
+    let Ok(state) = wavpack.sample_reader(input, limits) else {
+      return test.fail("open");
+    };
+    if let Err(actual) = state.read_into(frames, pcm.zeros(capacity)) {
+      if (actual != error) {
+        return test.fail(actual.message());
+      }
+    } else {
+      return test.fail("accepted invalid read");
+    }
+  }
+  for pos in [-1i64, 36i64] {
+    let Ok((input, _)) = fixture("seek-24-2-35") else {
+      return test.fail("fixture");
+    };
+    let Ok(state) = wavpack.sample_reader(input, wavpack.default_limits()) else {
+      return test.fail("open");
+    };
+    if let Err(pcm.Sample) = state.seek(pos) {} else {
+      return test.fail("accepted invalid seek");
+    }
+  }
+  return test.pass();
+}
+
+function sample_reader_reference(): test.TestOutcome {
+  for vector in wavpack_smoke_vectors.all() {
+    let Ok((input, expected)) = fixture(vector.name) else {
+      return test.fail("fixture");
+    };
+    if let Err(e) = sample_reads(input, expected) {
+      return test.fail(vector.name + ": " + e);
+    }
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let runner = test.new("WavPack bounds, integrity, streaming, and exact seeks");
   runner = runner.it("every truncated prefix", prefixes);
   runner = runner.it("every corrupt byte and checksum", mutations);
   runner = runner.it("input, block, metadata, and sample budgets", budgets);
+  runner = runner.it("sample reader limits and caller capacity", sample_reader_limits);
+  runner = runner.it("fixed-size reads cross groups, preserve suffixes and seek against reference PCM", sample_reader_reference);
   runner = runner.it("exact seeks across group boundaries and EOF", seeking);
   runner = runner.it("bounded streaming exceeds the whole-file sample budget", bounded_stream);
+  runner = runner.it("single-block PCM uses only the output prefix", direct_group);
   runner = runner.it("reusable output suffix and unchanged input extent", reusable_suffix);
   runner = runner.it("bounded bit fields and exponential prefixes", bit_boundaries);
   return runner.finish();
