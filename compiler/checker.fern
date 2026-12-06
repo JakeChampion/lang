@@ -12891,6 +12891,9 @@ function record_pattern_diags(pvin: ast.PatVariant, structs: StructTable, line: 
   let Some(ss) = find_variant_sig(structs, pvin.type_name) else {
     return out;
   };
+  if (ss.enum_owner.len() == 0) {
+    return out;
+  }
   let decl = ss.variant_field_names;
   if (decl.len() == 0) {
     return out.append(dg_at("E015", "variant " + pv.type_name + " has positional payloads; match it as " + pv.type_name + "(...), not " + pv.type_name + " { ... }", line, col));
@@ -18675,7 +18678,9 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
             if (ordinary_match_origin(m.origin) && msig.name == msts.name && msig.enum_owner.len() == 0) {
               for sarm in m.arms {
                 if let ast.PatVariant(spv) = sarm.pattern {
-                  if (spv.type_name.len() > 0) {
+                  if (parser.is_record_pattern(spv) && spv.type_name != msts.name) {
+                    out = out.append(dg_at("E035", "struct pattern names " + util.demangle(spv.type_name) + ", but the scrutinee is " + util.demangle(msts.name), sarm.line, sarm.col));
+                  } else if (spv.type_name.len() > 0) {
                     out = out.append(dg_at("E035", "match on struct `" + msts.name + "` only accepts struct patterns `" + msts.name + " { … }` or `_`", sarm.line, sarm.col));
                   }
                 }
