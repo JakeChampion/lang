@@ -8,7 +8,8 @@ import (
 
 func TestSelfHostLoweredUnitSignatureGate(t *testing.T) {
 	dir := copySelfHostTree(t)
-	const source = `import "./ir";
+	const source = `import "std/option";
+import "./ir";
 import "./irverify";
 import "./irverifygate";
 import "./rccertify";
@@ -29,7 +30,7 @@ function main(): i32 {
   let physical = rccertify.abis_of(["external"], [[1, 1, 1, 1, 1, 1]], [false], [false], [-2], [[-2, -2]], [false]);
   let gate = irverifygate.gate_unreported(declared, ssa_lift.kind_table(), physical);
   if (calls(gate, "external", 6).len() != 0) { return 1; }
-  if (irverify.index_params(gate.sigs, "external") != 6) { return 2; }
+  if (irverify.index_params(gate.sigs, "external").unwrap_or(-1) != 6) { return 2; }
   if (calls(gate, "external", 3).len() != 1) { return 3; }
   if (calls(gate, "external", 8).len() != 1) { return 4; }
   if (calls(gate, "local", 3).len() != 0) { return 5; }
