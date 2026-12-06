@@ -54,6 +54,11 @@ On arm64 Linux and Android, the top byte of an address holds a memory tag.
 `__free` and each other arena comparison clear that byte first, so a tagged pointer to an arena block is not outside the heap.
 `TestSelfHostMteTaggedFree` pins it.
 
+Under `-harden`, where the process has a tag check mode, `__fern_alloc` gives each block a random tag from 1 to 15.
+A release sets the tag of the block to 0 before the block enters a free list.
+A load or a store through the pointer of a released block then faults, unless the next owner of the block draws the same tag.
+`TestSelfHostMteFaults` pins the faults ([MTE-DESIGN.md](MTE-DESIGN.md)).
+
 A raw block has no count. A second `__free` of it linked the block to itself, and the next two allocations of its class returned one address.
 A raw free now sets the bit of its block in the raw-free bitmap.
 A user `__alloc` clears the bit of the block that it hands out.

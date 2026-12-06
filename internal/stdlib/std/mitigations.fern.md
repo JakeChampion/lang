@@ -598,7 +598,7 @@ function __status_rows(build: Option[Build], support: Support[]): Status[] {
     } else if (row.name == "bti") {
       rows = rows.append(Status { name: "bti", compiled: harden, supported: have, requested: harden, enabled: process, verified: "emulated (TestSelfHostHardenArm64 under QEMU)" });
     } else if (row.name == "mte") {
-      rows = rows.append(Status { name: "mte", compiled: harden, supported: have, requested: harden, enabled: process, verified: "emulated, a tagged arena with one tag (TestSelfHostMteArena under QEMU)" });
+      rows = rows.append(Status { name: "mte", compiled: harden, supported: have, requested: harden, enabled: process, verified: "emulated, a tag for each block (TestSelfHostMteFaults under QEMU)" });
     }
   }
   return rows;

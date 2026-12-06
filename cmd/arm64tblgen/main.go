@@ -88,7 +88,7 @@ const leafSpellings = 4
 
 // A match over strings needs a wildcard arm, and the feature census caps those.
 // A group smaller than this is a chain of comparisons.
-const matchSpellings = 3
+const matchSpellings = 4
 
 func genFamilyGroup(b *strings.Builder, name string, depth int, group []spelling) {
 	if len(group) <= leafSpellings {

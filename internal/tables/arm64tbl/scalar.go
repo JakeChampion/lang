@@ -142,6 +142,8 @@ var Scalar = []Family{
 		Ops: []ScalarOp{{Mnemonic: "dmb"}, {Mnemonic: "dsb"}, {Mnemonic: "isb", Probe: "isb"}}},
 	{Name: "sysreg", Doc: "system-register reads and writes", Probe: "%s x9, cntvct_el0",
 		Ops: []ScalarOp{{Mnemonic: "mrs"}, {Mnemonic: "msr", Probe: "msr tpidr_el0, x9"}}},
+	{Name: "memtag", Doc: "the memory tag instructions, which run only where the process has a tag check mode", Probe: "%s x0, [x2], #16",
+		Ops: []ScalarOp{{Mnemonic: "irg", Probe: "irg x0, x1"}, {Mnemonic: "stg"}, {Mnemonic: "stzg"}}},
 
 	{Name: "fp3", Doc: "three-register scalar FP; the word is the double-precision form, single clears bit 22",
 		Probe: "%s d0, d1, d2", Base: "arm64_fp3_base",
