@@ -111,7 +111,7 @@ function main(): i32 {
     let p: usize = __alloc(64);
     __store_i64(p, 41i64);
     print("plain " + __load_i64(p).to_string());
-    let q: usize = p | (5usize << 56);
+    let q: usize = p ^ (1usize << 56);
     print("tagged " + __load_i64(q).to_string());
   }
   return 0;
@@ -185,6 +185,9 @@ func TestSelfHostMteRequestBeforeSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	asm := string(b)
+	if first, _, _ := strings.Cut(asm, "\n"); strings.TrimSpace(first) != arm64Arch+"+memtag" {
+		t.Errorf("the first line is %q, want the baseline with +memtag", first)
+	}
 	start := strings.Index(asm, "\n_start:\n")
 	if start < 0 {
 		t.Fatal("the asm has no _start")
@@ -217,9 +220,9 @@ const mteTaggedFreeSrc = `function main(): i32 {
 `
 
 // A raw free strips the tag from the top byte before it compares the
-// address with the arena. The free of a tagged pointer thus frees the block
-// of the untagged address, and a second free of that address aborts as a
-// double free. Without the strip the first free aborts as outside the heap.
+// address with the arena. The free of a pointer with a wrong tag thus frees
+// the block of the untagged address, and a second free of that address aborts
+// as a double free. Without the strip the first free aborts as outside the heap.
 func TestSelfHostMteTaggedFree(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	_, qemu := arm64Tooling(t)
@@ -245,7 +248,7 @@ const mteGranuleSrc = `function main(): i32 {
     __free(b, 24);
     let d: usize = __alloc(32);
     print("low bits " + ((a | b | c) & 15usize).to_string());
-    print(if (d == b) { "reused" } else { "fresh" });
+    print(if (d << 8 == b << 8) { "reused" } else { "fresh" });
     return 0;
   }
 }
@@ -307,5 +310,167 @@ func TestSelfHostMteTaggedSanitizerRead(t *testing.T) {
 	stdout, stderr, code = runRawFreeProbe(t, cli, qemu, "arm64-linux", mteTaggedShadowSrc)
 	if code != 0 || !strings.HasPrefix(stdout, "9\n") || strings.Contains(stderr, "fern-sanitizer") {
 		t.Fatalf("release: exit %d, stdout %q, stderr %q; want exit 0 with no report", code, stdout, stderr)
+	}
+}
+
+const mteBoxSrc = `import "std/mitigations";
+
+struct Node {
+  value: i64,
+  rest: i64[],
+}
+
+function build(n: i64): Node[] {
+  let out: Node[] = [];
+  for i in 0i64..n {
+    out = out.append(Node { value: i, rest: [i, i + 1i64, i + 2i64] });
+  }
+  return out;
+}
+
+function main(): i32 {
+  for row in mitigations.manifest() {
+    if (row.name == "mte") {
+      print(row.line());
+    }
+  }
+  let total = 0i64;
+  let text = "";
+  for round in 0i64..40i64 {
+    let nodes = build(100i64 + round);
+    for n in nodes {
+      total += n.value + n.rest[2];
+    }
+    text = text + round.to_string();
+  }
+  print("total " + total.to_string() + " " + text.len().to_string());
+  unsafe {
+    let seen = 0usize;
+    for i in 0..64 {
+      seen = seen | (1usize << (__alloc(48) >> 56));
+    }
+    print(if (seen == 1usize) { "untagged" } else if (seen & 1usize == 0usize) { "tagged" } else { "mixed" });
+  }
+  return 0;
+}
+`
+
+// Where the process has a tag check mode, each block of a hardened
+// arm64-linux program has a tag from 1 to 15 in the top byte of its address.
+// The boxes, arrays and strings of the program then work through tagged
+// addresses, and each block that the program releases gets tag 0 again before
+// its next owner. A plain build, and a process without the mode, have no tag.
+func TestSelfHostMteBlockTags(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	_, qemu := arm64Tooling(t)
+	for _, profile := range []string{"release", "-harden"} {
+		t.Run(profile, func(t *testing.T) {
+			var flags []string
+			if profile != "release" {
+				flags = []string{profile}
+			}
+			stdout, stderr, code := runRawFreeProbe(t, cli, qemu, "arm64-linux", mteBoxSrc, flags...)
+			lines := strings.Split(stdout, "\n")
+			if code != 0 || len(lines) != 4 || lines[1] != "total 581320 70" {
+				t.Fatalf("exit %d, stdout %q, stderr %q; want exit 0 and the total", code, stdout, stderr)
+			}
+			want := "untagged"
+			if strings.Contains(lines[0], " enabled=yes ") {
+				want = "tagged"
+			}
+			if lines[2] != want {
+				t.Fatalf("the blocks are %s, want %s on %q", lines[2], want, lines[0])
+			}
+		})
+	}
+}
+
+const mteFaultHead = `import "std/mitigations";
+
+function main(): i32 {
+  for row in mitigations.manifest() {
+    if (row.name == "mte") {
+      print(row.line());
+    }
+  }
+  unsafe {
+`
+
+// Each case prints "control" and a value from a load that the tags allow,
+// then makes the load that the tags must refuse.
+var mteFaultCases = []struct{ name, body, control string }{
+	// A pointer keeps the tag of its block after the release, and the
+	// released block has tag 0.
+	{"use_after_free", `    let p: usize = __alloc(64);
+    __store_i64(p, 41i64);
+    print("control " + __load_i64(p).to_string());
+    __free(p, 64);
+    print("stale " + __load_i64(p).to_string());
+`, "control 41"},
+	// A block of 24 bytes takes two granules. The last word of the second
+	// granule has the tag of the block. The granule after the block is not
+	// allocated and has tag 0.
+	{"read_past_block", `    let p: usize = __alloc(24);
+    __store_i64(p + 24usize, 7i64);
+    print("control " + __load_i64(p + 24usize).to_string());
+    print("stale " + __load_i64(p + 32usize).to_string());
+`, "control 7"},
+	// The next owner of a released block gets a new tag. The pointer of the
+	// first owner faults unless the two tags are equal, which is 1 case in 15.
+	// The block is the only one on the free list of its size.
+	{"retag_after_free", `    let p: usize = __alloc(1200);
+    __free(p, 1200);
+    let q: usize = __alloc(1200);
+    __store_i64(q, 9i64);
+    print("control " + __load_i64(q).to_string() + " " + (if (p << 8 == q << 8) { "reused" } else { "fresh" }) + " " + (if (p == q) { "collision" } else { "distinct" }));
+    print("stale " + __load_i64(p).to_string());
+`, "control 9 reused "},
+}
+
+// Under -harden on arm64-linux, where the process has a tag check mode, a
+// load through a pointer of a released block, a load past the last granule of
+// a block, and a load through the pointer of an earlier owner each fault:
+// the program writes "fern: memory tag mismatch" and ends by SIGSEGV. The
+// control load of each case passes. When the new owner draws the tag of the
+// earlier owner, the two pointers are equal and the load passes: the tag
+// collision that 4 bits allow. A process without the mode runs each load.
+func TestSelfHostMteFaults(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the tag check needs a Linux host")
+	}
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	_, qemu := arm64Tooling(t)
+	for _, tc := range mteFaultCases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			src := filepath.Join(dir, "main.fern")
+			if err := os.WriteFile(src, []byte(mteFaultHead+tc.body+"  }\n  return 0;\n}\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			bin := filepath.Join(dir, "main")
+			if msg, err := exec.Command(cli, "-harden", "-target", "arm64-linux", "-o", bin, src, stdlib).CombinedOutput(); err != nil {
+				t.Fatalf("compile: %v\n%s", err, msg)
+			}
+			out, err := runArm64Bin(qemu, bin).CombinedOutput()
+			text := string(out)
+			lines := strings.Split(text, "\n")
+			if len(lines) < 3 || !strings.HasPrefix(lines[0], "mte ") || !strings.HasPrefix(lines[1], tc.control) {
+				t.Fatalf("output %q (%v), want the mte row and %q", text, err, tc.control)
+			}
+			t.Logf("%s; %s", lines[0], lines[1])
+			if !strings.Contains(lines[0], " enabled=yes ") || strings.HasSuffix(lines[1], " collision") {
+				if err != nil || !strings.HasPrefix(lines[2], "stale ") {
+					t.Fatalf("no tag refuses the load, and it failed: %v\n%s", err, text)
+				}
+				return
+			}
+			if err == nil || strings.Contains(text, "\nstale ") {
+				t.Fatalf("the load did not fault: %v\n%s", err, text)
+			}
+			if got := signalOf(err); got != syscall.SIGSEGV || !strings.Contains(text, "\nfern: memory tag mismatch\nbacktrace:\n  0x") {
+				t.Fatalf("ended by %v (%v), want SIGSEGV after the tag report\n%s", got, err, text)
+			}
+		})
 	}
 }
