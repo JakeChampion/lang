@@ -13,10 +13,24 @@ import (
 
 // The time to compile a function must grow with the count of its locals, not
 // with the square of the count. Four times the locals may take eight times
-// the time.
+// the time. The test measures the compiler that stage0 builds and the compiler
+// that it builds in turn, because each runs code from a different compiler.
 func TestSelfHostLocalsCompileInLinearTime(t *testing.T) {
-	cli := e2eharness.SelfHostCLI(t)
 	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	for _, compiler := range []struct {
+		name  string
+		build func(testing.TB) string
+	}{
+		{"stage1", e2eharness.SelfHostCLI},
+		{"stage2", e2eharness.ShippedFern},
+	} {
+		t.Run(compiler.name, func(t *testing.T) {
+			localsCompileInLinearTime(t, compiler.build(t), stdlib)
+		})
+	}
+}
+
+func localsCompileInLinearTime(t *testing.T, cli, stdlib string) {
 	for _, tc := range []struct {
 		name string
 		stmt func(i int) string

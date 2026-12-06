@@ -403,6 +403,46 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 41},
+	{"cycle-slot-consumed-outside-the-cycle-takes-a-count", `struct St { items: i32[], n: i32 }
+struct V { s: St, id: i32 }
+enum E { Num(i32), Call(E), Add(E, E) }
+@noinline
+function emit(s: St, x: i32): St {
+    return St { ...s, items: s.items.append(x) };
+}
+@noinline
+function expr(e: E, s: St): V {
+    match (e) {
+        Num(k) => { return V { s: emit(s, k), id: k }; },
+        Call(x) => { return method(x, s); },
+        Add(a, b) => {
+            let l: V = expr(a, s);
+            let r: V = expr(b, l.s);
+            return V { s: emit(r.s, l.id + r.id), id: l.id + r.id };
+        },
+    }
+}
+@noinline
+function method(x: E, s: St): V {
+    let probe: i32 = s.n;
+    let v: V = expr(x, s);
+    return V { s: v.s, id: v.id + probe };
+}
+function main(): i32 {
+    let kept: St = St { items: [7], n: 2 };
+    let once: V = expr(Num(5), kept);
+    if (once.id != 5 || kept.items.len() != 1 || once.s.items.len() != 2) { return 1; }
+    let e: E = Num(0);
+    let i: i32 = 0;
+    while (i < 300) {
+        e = Call(Add(Num(i), e));
+        i = i + 1;
+    }
+    let v: V = expr(e, St { items: [], n: 1 });
+    if (v.s.items.len() != 601 || v.id != 45150) { return 2; }
+    if (__rc_underflow_count() != 0) { return 99; }
+    return 0;
+}`, 920},
 }
 
 func TestSelfHostOwnershipInference(t *testing.T) {
