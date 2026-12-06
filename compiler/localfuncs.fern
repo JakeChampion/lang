@@ -568,12 +568,19 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
   return (out, acc);
 }
 
-pub function hoist_local_funcs_module(mod: parser.Module): parser.Module {
+pub function hoist_local_funcs_module(mod: parser.Module, box_captures: (ast.FuncDecl) => ast.FuncDecl): parser.Module {
   let funcs: ast.FuncDecl[] = [];
   let hoisted: ast.FuncDecl[] = [];
   let fns = parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls);
   for i in 0..mod.funcs.len() {
     let fn = mod.funcs[i];
+    if (!hl_has_rec_local(fn.body)) {
+      funcs = funcs.append(fn);
+      continue;
+    }
+    // Hoisting turns captured names into parameters. Box their shared
+    // bindings while the nested function bodies still identify the writes.
+    fn = box_captures(fn);
     let encl = parser.param_names(fn.params);
     encl = hl_append_str(encl, hl_collect_var_names(fn.body));
     let env = parser.me_env_from_params(fn.params);

@@ -2,6 +2,41 @@ function apply(f: (i32) => boolean, n: i32): boolean {
   return f(n);
 }
 
+function pair(seed: i32): ((i32) => i32)[] {
+  let count = seed;
+  function left(n: i32): i32 {
+    count += 1;
+    if (n == 0) { return count; }
+    return right(n - 1);
+  }
+  function right(n: i32): i32 {
+    count += 2;
+    if (n == 0) { return count; }
+    return left(n - 1);
+  }
+  return [left, right];
+}
+
+function choose(seed: i32): i32 {
+  let count = seed;
+  let sum = 0;
+  if (seed > 0) {
+    let count = 100;
+    function left(n: i32): i32 {
+      count += 1;
+      if (n == 0) { return count; }
+      return right(n - 1);
+    }
+    function right(n: i32): i32 {
+      count += 2;
+      if (n == 0) { return count; }
+      return left(n - 1);
+    }
+    sum = left(2) + right(1);
+  }
+  return sum + count;
+}
+
 function main(): i32 {
   function is_even(n: i32): boolean {
     if (n == 0) { return true; }
@@ -64,5 +99,9 @@ function main(): i32 {
   }
   let hops = [hop, skip];
   print(f"{hops[0](1)} {hops[1](0)} {hops[1](2)}");
+  let first = pair(10);
+  let second = pair(100);
+  print(f"{first[0](2)} {second[1](1)} {first[1](1)}");
+  print(f"{choose(10)}");
   return 0;
 }
