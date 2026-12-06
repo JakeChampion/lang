@@ -1,3 +1,4 @@
+import "std/option";
 import "./ir";
 import "./util";
 
@@ -85,15 +86,15 @@ function chain_names(names: string[], params: i32[]): NameIndex {
   return NameIndex { head: head, next: next, names: names, params: params };
 }
 
-pub function index_row(ix: NameIndex, name: string): i32 {
+pub function index_row(ix: NameIndex, name: string): Option[i32] {
   let i = ix.head[util.hash_bucket(name, ix.head.len())];
   while (i >= 0) {
     if (ix.names[i] == name) {
-      return i;
+      return Some(i);
     }
     i = ix.next[i];
   }
-  return -1;
+  return None;
 }
 
 pub function name_index(names: string[]): NameIndex {
@@ -115,15 +116,17 @@ pub function sig_index(sigs: FnSig[]): NameIndex {
 }
 
 pub function index_has(ix: NameIndex, name: string): boolean {
-  return index_row(ix, name) >= 0;
+  return index_row(ix, name).is_some();
 }
 
-pub function index_params(ix: NameIndex, name: string): i32 {
-  let r = index_row(ix, name);
-  if (r < 0) {
-    return -1;
+// None for a name that is absent, and for a name that name_index holds without a count.
+pub function index_params(ix: NameIndex, name: string): Option[i32] {
+  if let Some(r) = index_row(ix, name) {
+    if (ix.params[r] >= 0) {
+      return Some(ix.params[r]);
+    }
   }
-  return ix.params[r];
+  return None;
 }
 
 function elem_width_kind(kt: i32): boolean {
@@ -381,13 +384,14 @@ pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i
       } else if (op.str.len() == 0) {
         out = out.append(Problem { fn_name: fn_name, op: i, kind: "call_direct", msg: "call with no callee name" });
       } else {
-        let np = index_params(sigs, op.str);
-        if (np >= 0 && op.i32_imm != np) {
-          out = out.append(Problem {
-            fn_name: fn_name, op: i, kind: "call_direct",
-            msg: "calls " + op.str + " with " + util.i32_to_string(op.i32_imm)
-              + " args, but it declares " + util.i32_to_string(np) + " parameters",
-          });
+        if let Some(np) = index_params(sigs, op.str) {
+          if (op.i32_imm != np) {
+            out = out.append(Problem {
+              fn_name: fn_name, op: i, kind: "call_direct",
+              msg: "calls " + op.str + " with " + util.i32_to_string(op.i32_imm)
+                + " args, but it declares " + util.i32_to_string(np) + " parameters",
+            });
+          }
         }
       }
     } else if (kt == k_calli || kt == k_callc) {

@@ -8,6 +8,7 @@
 import "../../coreutils/lib/canon";
 import "std/array";
 import "std/linediff";
+import "std/io";
 import "std/process";
 import "std/rand";
 import "std/string";
@@ -1276,7 +1277,7 @@ function filter_of(o: Options, attrs: attr.Attrs[], path: string): Option[(strin
 // How the conversion to the worktree of `path` writes the ends of lines
 // (`output_eol` of git): NO_CRLF, ALL_CRLF, or AUTO_CRLF, which changes
 // no file that is binary or that has a CR.
-function worktree_crlf(o: Options, attrs: attr.Attrs[], path: string): i32 {
+function worktree_crlf(autocrlf_crlf: boolean, eol_crlf: boolean, attrs: attr.Attrs[], path: string): i32 {
   if (attrs.len() > 0) {
     let a = attrs[0];
     let text = crlf_action(attr.value_of(a, path, "text"));
@@ -1288,7 +1289,7 @@ function worktree_crlf(o: Options, attrs: attr.Attrs[], path: string): i32 {
     }
     let eol = attr.value_of(a, path, "eol");
     if (text == "auto") {
-      return if (eol == "crlf" || eol != "lf" && o.eol_crlf) { AUTO_CRLF } else { NO_CRLF };
+      return if (eol == "crlf" || eol != "lf" && eol_crlf) { AUTO_CRLF } else { NO_CRLF };
     }
     if (eol == "crlf") {
       return ALL_CRLF;
@@ -1297,10 +1298,10 @@ function worktree_crlf(o: Options, attrs: attr.Attrs[], path: string): i32 {
       return NO_CRLF;
     }
     if (text == attr.SET) {
-      return if (o.eol_crlf) { ALL_CRLF } else { NO_CRLF };
+      return if (eol_crlf) { ALL_CRLF } else { NO_CRLF };
     }
   }
-  return if (o.autocrlf_crlf) { AUTO_CRLF } else { NO_CRLF };
+  return if (autocrlf_crlf) { AUTO_CRLF } else { NO_CRLF };
 }
 
 const NO_CRLF: i32 = 0;
@@ -1368,7 +1369,7 @@ function renormalized(st_in: State, path: string, input: u8[], how: Conversion, 
   let driver = filter_of(st.o, attrs, path);
   if let Some((_, f)) = driver {
     if (f.smudge.is_some() || f.process.is_some()) {
-      bytes = with_crlf(bytes, worktree_crlf(st.o, attrs, path));
+      bytes = with_crlf(bytes, worktree_crlf(st.o.autocrlf_crlf, st.o.eol_crlf, attrs, path));
     }
   }
   let (checkout, worktree) = convert_encoding(st, path, encoding, bytes, true);
@@ -1395,11 +1396,30 @@ function renormalized(st_in: State, path: string, input: u8[], how: Conversion, 
 // runs in the shell from the top of the worktree, and `%f` is the quoted
 // path.
 function run_filter(st: State, path: string, bytes: u8[], command: Option[string]): (State, u8[], boolean) {
+  let (data, ok, warnings, fatal) = filter_bytes(st.o.repo, path, bytes, command);
+  return (State { ...st, warnings: st.warnings.concat(warnings), fatal: if (fatal != "") { fatal } else { st.fatal } }, data, ok);
+}
+
+function filter_input(bytes: u8[]): string {
+  let input = match (io.temp_file("git-filter")) {
+    Ok(f) => f,
+    Err(_) => { return ""; },
+  };
+  let written = input.file.write_bytes(bytes);
+  let closed = input.file.close();
+  if (written.is_err() || closed.is_err()) {
+    let _ = remove_file(input.path);
+    return "";
+  }
+  return input.path;
+}
+
+function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], command: Option[string]): (u8[], boolean, string[], string) {
   let Some(cmd) = command else {
-    return (st, bytes, false);
+    return (bytes, false, [], "");
   };
   if (cmd.len() == 0) {
-    return (st, bytes, false);
+    return (bytes, false, [], "");
   }
   let line = "";
   let i = 0;
@@ -1416,15 +1436,15 @@ function run_filter(st: State, path: string, bytes: u8[], command: Option[string
     }
   }
   let back = canon.current_dir().unwrap_or("");
-  if let Some(r) = st.o.repo {
+  if let Some(r) = repo {
     if (r.top.len() > 0) {
       let _ = chdir(r.top);
     }
   }
-  let file = merge_file(bytes);
+  let file = filter_input(bytes);
   if (file == "") {
     let _ = chdir(back);
-    return (State { ...st, fatal: gap("a filter whose input the port cannot write") }, bytes, false);
+    return (bytes, false, [], gap("a filter whose input the port cannot write"));
   }
   let direct = true;
   for b in line.bytes() {
@@ -1432,24 +1452,86 @@ function run_filter(st: State, path: string, bytes: u8[], command: Option[string
       direct = false;
     }
   }
-  let ran = if (direct) { process.run(line, [], file) } else { process.run("/bin/sh", ["-c", line, line], file) };
+  let ran = if (direct) { process.run_with_signal(line, [], file) } else { process.run_with_signal("/bin/sh", ["-c", line, line], file) };
   let _ = remove_file(file);
   let _ = chdir(back);
   let failed = "error: external filter '" + cmd + "' failed\n";
-  let Ok(out) = ran else {
+  let Ok((out, signal)) = ran else {
     if let Err(NotFound(_)) = ran {
-      return (State { ...st, warnings: st.warnings.append("error: cannot run " + line + ": No such file or directory\n").append("error: cannot fork to run external filter '" + cmd + "'\n").append(failed) }, bytes, false);
+      return (bytes, false, ["error: cannot run " + line + ": No such file or directory\n", "error: cannot fork to run external filter '" + cmd + "'\n", failed], "");
     }
-    return (State { ...st, fatal: gap("a filter that the port cannot run") }, bytes, false);
+    return (bytes, false, [], gap("a filter that the port cannot run"));
   };
-  let now = if (out.stderr.len() > 0) { State { ...st, warnings: st.warnings.append(unsafe { string_from_bytes_unchecked(out.stderr) }) } } else { st };
+  let warnings: string[] = [];
+  if (out.stderr.len() > 0) {
+    warnings = warnings.append(unsafe { string_from_bytes_unchecked(out.stderr) });
+  }
   if (out.status == 0) {
-    return (now, out.stdout, true);
+    return (out.stdout, true, warnings, "");
   }
-  if (out.status > 128) {
-    return (State { ...now, fatal: gap("a filter that stops with the status " + out.status.to_string()) }, bytes, false);
+  if (signal != 0 && signal != 2 && signal != 3 && signal != 13) {
+    warnings = warnings.append("error: " + line + " died of signal " + signal.to_string() + "\n");
   }
-  return (State { ...now, warnings: now.warnings.append("error: external filter '" + cmd + "' failed " + out.status.to_string() + "\n").append(failed) }, bytes, false);
+  return (bytes, false, warnings.append("error: external filter '" + cmd + "' failed " + out.status.to_string() + "\n").append(failed), "");
+}
+
+// Convert a stored blob to the working-tree bytes supplied to a display driver.
+pub function checkout_blob(r: refs.Repo, attrs: attr.Attrs, path: string, oid: string, bytes: u8[]): Result[u8[], string] {
+  let eol = clean_eol_config(r.config)?;
+  let ident = attr.value_of(attrs, path, "ident") == attr.SET;
+  let expanded = worktree_ident(bytes, if (ident) { Ident } else { Unchanged }, oid);
+  let body = with_crlf(expanded, worktree_crlf(eol.auto_enabled && eol.checkout_crlf, eol.checkout_crlf, [attrs], path));
+  let enc = attr.value_of(attrs, path, "working-tree-encoding");
+  if (enc == attr.SET) {
+    return Err("true/false are no valid working-tree-encodings");
+  }
+  if (body.len() > 0 && enc != "" && enc != attr.UNSPECIFIED && enc != attr.UNSET && enc.to_ascii_lower() != "utf-8") {
+    match (workencoding.to_worktree_encoding(enc, body)) {
+      Some(converted) => {
+        body = converted;
+      },
+      None => {
+        eprint("error: failed to encode '" + path + "' from UTF-8 to " + enc);
+      }
+    }
+  }
+  let name = attr.value_of(attrs, path, "filter");
+  if (name == attr.SET || name == attr.UNSET || name == attr.UNSPECIFIED) {
+    return Ok(body);
+  }
+  let drivers = match (conversion_filters(r.config)) {
+    Ok(found) => found,
+    Err(problem) => {
+      let (line, message) = problem;
+      if (line != "") {
+        eprint(line);
+      }
+      return Err(message);
+    },
+  };
+  let Some(driver) = drivers.get(name) else {
+    return Ok(body);
+  };
+  return apply_blob_filter(r, path, body, name, driver, false);
+}
+
+// A missing or failed optional command leaves the original bytes in place.
+// Both directions forward the driver's stderr before reporting a required failure.
+pub function apply_blob_filter(r: refs.Repo, path: string, body: u8[], name: string, driver: Filter, clean: boolean): Result[u8[], string] {
+  if (driver.process.unwrap_or("") != "") {
+    return Err("long-running process filter '" + name + "' is unsupported");
+  }
+  let (result, ok, warnings, fatal) = filter_bytes(Some(r), path, body, if (clean) { driver.clean } else { driver.smudge });
+  for warning in warnings {
+    let _ = stderr().write_bytes(warning.bytes());
+  }
+  if (fatal != "") {
+    return Err(fatal);
+  }
+  if (!ok && driver.required) {
+    return Err(path + (if (clean) { ": clean filter '" + name + "' failed" } else { ": smudge filter " + name + " failed" }));
+  }
+  return Ok(result);
 }
 
 // The bytes in the form of git: the ends of lines and the `$Id$`
@@ -1628,11 +1710,11 @@ function submodule_at(parent: refs.Repo, path: string): ModuleLookup {
   return if (missing_or_empty_dir(dir)) { unavailable } else { UnknownModule };
 }
 
-enum SubmoduleHistory { FastForward(Version), Rewind, MissingCommit(string), BadRef(string), Diverged, Unresolved }
+enum SubmoduleHistory { FastForward(Version), Rewind, MissingCommit(string), BadRef(string), Diverged, Resolutions(string[]), Unresolved }
 
 // A reachable merge resolution changes the conflict header, but the
 // remerged tree always keeps the gitlink from the first parent.
-function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: string, patch_headers: boolean): SubmoduleHistory {
+function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: string, patch_headers: boolean, abbrev: i32): SubmoduleHistory {
   if (sub.config.get("extensions.refstorage").unwrap_or("files") != "files") {
     return Unresolved;
   }
@@ -1645,7 +1727,7 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
   for tip in tips {
     let (peeled, hash, kind) = rev.peel_ref(w.g.store, tip.hash);
     if (kind == "") {
-      if (objects.is_name(sub.width, hash) && store.info(peeled.store, hash).why == "missing" && !may_fetch_objects(sub, peeled.store)) {
+      if (objects.is_name(sub.width, hash) && store.info(peeled.store, hash).why == "missing" && !may_fetch_objects(sub)) {
         return BadRef(if (hash == tip.hash) { tip.name } else { hash });
       }
       return Unresolved;
@@ -1654,6 +1736,7 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
       w = revwalk.add(revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: peeled.store } }, hash, 0);
     }
   }
+  let candidates: string[] = [];
   w = revwalk.prepare(revwalk.add(w, a, revwalk.UNINTERESTING | revwalk.BOTTOM));
   while (w.failed == "") {
     let (next, h) = revwalk.next(w);
@@ -1665,47 +1748,49 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
       let (g, has_b) = walk.reaches(w.g, h, b);
       w = revwalk.Walk { ...w, g: g };
       if (has_b) {
-        return Unresolved;
+        candidates = candidates.append(h);
       }
     }
   }
   if (w.failed != "") {
     return Unresolved;
   }
-  for entry in w.g.nodes.entries() {
+  let g = w.g;
+  let lines: string[] = [];
+  let least = store.short_length(store.Store { ...g.store, abbrev: abbrev });
+  for h in candidates {
+    // Only the first merges of the two sides are possible resolutions.
+    // Keep revision-walk order among unrelated candidates.
+    let first = true;
+    for other in candidates {
+      if (h != other) {
+        let (next, contains) = walk.reaches(g, h, other);
+        g = next;
+        if (contains) {
+          first = false;
+          break;
+        }
+      }
+    }
+    if (first) {
+      let (next, c) = walk.commit(g, h);
+      g = next;
+      lines = lines.append("    " + refs.short_of(g.store, h, least) + " " + log.subject(c.message));
+    }
+  }
+  for entry in g.nodes.entries() {
     let (_, n) = entry;
     if (!n.ok) {
       return Unresolved;
     }
   }
-  return Diverged;
+  return if (lines.len() == 0) { Diverged } else { Resolutions(lines) };
 }
 
-// Empty lines and lines starting with # do not name an alternate object store.
-function may_have_alternates(objects_dir: string): boolean {
-  let path = objects_dir + "/info/alternates";
-  let Ok(st) = stat(path) else {
-    return false;
-  };
-  if (!st.is_file) {
-    return true;
-  }
-  let Ok(bytes) = read_file_bytes(path) else {
-    return true;
-  };
-  let start = true;
-  for b in bytes {
-    if (start && b != b'\n' && b != b'#') {
-      return true;
-    }
-    start = b == b'\n';
-  }
-  return false;
-}
-
-// An alternate store or partial clone may still supply a missing object.
-function may_fetch_objects(sub: refs.Repo, s: store.Store): boolean {
-  if (may_have_alternates(s.objects) || sub.config.all("extensions.partialclone").len() > 0) {
+// Local alternate databases have already been searched by the object store.
+// A partial clone can still retrieve a missing object from its promisor.
+function may_fetch_objects(sub: refs.Repo): boolean {
+  if (sub.config.all("extensions.partialclone").len() > 0) {
     return true;
   }
   for entry in sub.config.entries {
@@ -1717,7 +1802,7 @@ function may_fetch_objects(sub: refs.Repo, s: store.Store): boolean {
 }
 
 // Compare the commits of a checked-out submodule with their base.
-function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version, inner: boolean, patch_headers: boolean): SubmoduleHistory {
+function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version, inner: boolean, patch_headers: boolean, abbrev: i32): SubmoduleHistory {
   if (kind_of(base.mode) != KIND_COMMIT || a.hash.len() != 2 * sub.width) {
     return Unresolved;
   }
@@ -1746,7 +1831,7 @@ function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version
       if (info.kind == "blob" || info.kind == "tree") {
         return MissingCommit("error: object " + h + " is a " + info.kind + ", not a commit");
       }
-      if (info.why != "missing" || may_fetch_objects(sub, next.store)) {
+      if (info.why != "missing" || may_fetch_objects(sub)) {
         return Unresolved;
       }
       // Parsing a commit registers its parents as commits in Git. A
@@ -1786,7 +1871,7 @@ function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version
   if (includes_b) {
     return FastForward(a);
   }
-  return if (inner) { Diverged } else { submodule_resolutions(sub, gba, commits[1], commits[2], patch_headers) };
+  return if (inner) { Diverged } else { submodule_resolutions(sub, gba, commits[1], commits[2], patch_headers, abbrev) };
 }
 
 // The merge of the versions `o`, `a` and `b` of one path
@@ -1822,7 +1907,7 @@ function content_merge(st_in: State, path: string, o: Version, a: Version, b: Ve
           st = message(st, path, "Failed to merge submodule " + path + " (no merge base)");
           return (st, false, if (st.depth > 0) { o } else { a });
         }
-        match (submodule_history(sub, o, a, b, st.depth > 0, st.o.patch_headers)) {
+        match (submodule_history(sub, o, a, b, st.depth > 0, st.o.patch_headers, st.store.abbrev)) {
           FastForward(later) => {
             return (st, clean, later);
           },
@@ -1831,6 +1916,11 @@ function content_merge(st_in: State, path: string, o: Version, a: Version, b: Ve
               st = message(st, path, "Failed to merge submodule " + path);
             }
             return (st, false, if (st.depth > 0) { o } else { a });
+          },
+          Resolutions(lines) => {
+            let why = if (lines.len() == 1) { ", but a possible merge resolution exists: " } else { ", but multiple possible merges exist:\n" };
+            st = message(st, path, "Failed to merge submodule " + path + why + lines.join("\n"));
+            return (st, false, a);
           },
           Rewind => {
             st = message(st, path, "Failed to merge submodule " + path + " (commits don't follow merge-base)");

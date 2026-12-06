@@ -1,0 +1,155 @@
+// Git's textconv notes cache shares converted blob bytes between commands.
+import "std/io";
+import "std/string";
+import "std/clock";
+import "../../coreutils/lib/gnu";
+import "./log";
+import "./objects";
+import "./refs";
+import "./store";
+
+pub function ref_name(driver: string): string {
+  // Cache only simple ref components in the files backend.
+  if (driver.starts_with(".") || driver.ends_with(".") || driver.ends_with(".lock") || driver.contains("..")) {
+    return "";
+  }
+  if (driver == "" || driver.contains("@{")) {
+    return "";
+  }
+  if (driver.bytes().any((b: u8): boolean => b <= 32 || b == 127 || __memchr("~^:?*[\\/", b as i32, 0) >= 0)) {
+    return "";
+  }
+  return "refs/notes/textconv/" + driver;
+}
+
+function root(r: refs.Repo, s: store.Store, name: string, command: string): string {
+  let hash = refs.resolve_ref(r, name).hash;
+  if (hash == "") {
+    return "";
+  }
+  let Ok(o) = store.read(s, hash).object else {
+    return "";
+  };
+  if (o.kind != "commit") {
+    return "";
+  }
+  let c = log.commit_of(hash, o.body);
+  return if (c.message.trim() == command) { c.tree } else { "" };
+}
+
+function fanout(part: string, key: string, directory: boolean): boolean {
+  return directory && part.len() == 2 && key.len() > 2 && key.starts_with(part);
+}
+
+function read_blob(s: store.Store, hash: string): Option[u8[]] {
+  let Ok(blob) = store.read(s, hash).object else {
+    return None;
+  };
+  return if (blob.kind == "blob") { Some(blob.body) } else { None };
+}
+
+pub function get(r: refs.Repo, name: string, command: string, oid: string): Option[u8[]] {
+  let s = r.store();
+  let tree = root(r, s, name, command);
+  let key = oid;
+  while (tree != "") {
+    let Ok(o) = store.read(s, tree).object else {
+      return None;
+    };
+    if (o.kind != "tree") {
+      return None;
+    }
+    let t = objects.raw_tree(o.body, r.width);
+    tree = "";
+    for k in 0..t.count() {
+      let part = unsafe { string_from_bytes_unchecked(t.entry_name(k)) };
+      if (part == key && !t.is_tree(k)) {
+        return read_blob(s, t.hash_hex(k));
+      }
+      if (fanout(part, key, t.is_tree(k))) {
+        key = objects.part(key, 2, key.len());
+        tree = t.hash_hex(k);
+        break;
+      }
+    }
+  }
+  return None;
+}
+
+function tree_entries(s: store.Store, hash: string, width: i32): Result[objects.TreeEntry[], string] {
+  if (hash == "") {
+    return Ok([]);
+  }
+  let old = store.read(s, hash).object?;
+  if (old.kind != "tree") {
+    return Err("invalid notes tree");
+  }
+  return objects.tree_entries(old.body, width);
+}
+
+// Copy just the trees on the insertion path, preserving existing fan-out and other notes.
+function insert(r: refs.Repo, s: store.Store, tree: string, key: string, blob: string): Result[string, string] {
+  let entries = tree_entries(s, tree, r.width)?;
+  let body: u8[] = [];
+  let inserted = false;
+  for e in entries {
+    let part = unsafe { string_from_bytes_unchecked(e.name) };
+    let hash = e.hash;
+    if (fanout(part, key, e.mode == "40000")) {
+      hash = insert(r, s, e.hash, objects.part(key, 2, key.len()), blob)?;
+      inserted = true;
+    } else if (part == key) {
+      hash = blob;
+      inserted = true;
+    } else if (!inserted && key.cmp(part + (if (e.mode == "40000") { "/" } else { "" })) < 0) {
+      body = body.concat(("100644 " + key).bytes()).append(0).concat(objects.raw_name(blob).unwrap_or([]));
+      inserted = true;
+    }
+    body = body.concat((e.mode + " ").bytes()).concat(e.name).append(0).concat(objects.raw_name(hash).unwrap_or([]));
+  }
+  if (!inserted) {
+    body = body.concat(("100644 " + key).bytes()).append(0).concat(objects.raw_name(blob).unwrap_or([]));
+  }
+  return objects.write_loose(r.objects(), r.width, "tree", body);
+}
+
+pub function put(r: refs.Repo, name: string, command: string, oid: string, output: u8[]): void {
+  let path = gnu.join_path(r.common, name);
+  if (create_dir_all(gnu.dir_name(path)).is_err()) {
+    return;
+  }
+  let lock = path + ".lock";
+  let Ok(w) = open_exclusive(lock) else {
+    return;
+  };
+  let result = make_commit(r, name, command, oid, output);
+  let wrote = match (result) { Ok(commit) => w.write_bytes((commit + "\n").bytes()).is_ok(), Err(_) => false };
+  let closed = w.close();
+  if (wrote && closed.is_ok() && rename(lock, path).is_ok()) {
+    return;
+  }
+  remove_file(lock);
+}
+
+function identity(r: refs.Repo, role: string): Result[string, string] {
+  let name = env("GIT_" + role + "_NAME").unwrap_or(r.config.get("user.name").unwrap_or(""));
+  let email = env("GIT_" + role + "_EMAIL").unwrap_or(r.config.get("user.email").unwrap_or(env("EMAIL").unwrap_or("")));
+  if (name == "" || email == "" || (name + email).bytes().any((b: u8): boolean => b < 32 || b == b'<' || b == b'>')) {
+    return Err("invalid cache commit identity");
+  }
+  return Ok(name + " <" + email + "> " + clock.now().sec.to_string() + " +0000\n");
+}
+
+function make_commit(r: refs.Repo, name: string, command: string, oid: string, output: u8[]): Result[string, string] {
+  if (refs.resolve_ref(r, name).name != name) {
+    return Err("symbolic cache ref");
+  }
+  let author = identity(r, "AUTHOR")?;
+  let committer = identity(r, "COMMITTER")?;
+  let s = r.store();
+  let prior = root(r, s, name, command);
+  let blob = objects.write_loose(r.objects(), r.width, "blob", output)?;
+  let tree = insert(r, s, prior, oid, blob)?;
+  let body = "tree " + tree + "\nauthor " + author + "committer " + committer + "\n" + command;
+  return objects.write_loose(r.objects(), r.width, "commit", body.bytes());
+}

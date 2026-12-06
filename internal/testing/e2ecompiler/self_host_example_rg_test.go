@@ -116,6 +116,8 @@ func rgFixtures(t *testing.T, dir string) {
 		"rgconfig":    "\u2002# A comment\n\u3000\n  --colors=match:fg:green  \n\u00a0-n\u2003\n--color=always\n",
 		"badconfig":   "--bogus\n",
 		"cfg\xff":     "-e\nf'oo\n",
+
+		"late-utf8.txt": "\xef\xbb\xbf" + strings.Repeat("café ", 2048) + "\xf0\x9f\nnext\n",
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "z"), 0o755); err != nil {
 		t.Fatal(err)
@@ -126,12 +128,14 @@ func rgFixtures(t *testing.T, dir string) {
 		}
 	}
 	scripts := map[string]string{
-		"z/pre.sh":    "#!/missing-rg-test-interpreter\n",
-		"z/no-format": "unrecognised executable format\n",
-		"pre.sh":      "#!/bin/sh\necho \"pre: $1\"\ncat\n",
-		"fail.sh":     "#!/bin/sh\necho foo one\necho oops >&2\nexit 1\n",
-		"part.sh":     "#!/bin/sh\nprintf 'foo one\\nfoo two'\nexit 1\n",
-		"quiet.sh":    "#!/bin/sh\nexit 3\n",
+		"z/pre.sh":     "#!/missing-rg-test-interpreter\n",
+		"z/no-format":  "unrecognised executable format\n",
+		"pre.sh":       "#!/bin/sh\necho \"pre: $1\"\ncat\n",
+		"copyfail.sh":  "#!/bin/sh\ncat\nexit 1\n",
+		"shortfail.sh": "#!/bin/sh\necho x\nexit 1\n",
+		"fail.sh":      "#!/bin/sh\necho foo one\necho oops >&2\nexit 1\n",
+		"part.sh":      "#!/bin/sh\nprintf 'foo one\\nfoo two'\nexit 1\n",
+		"quiet.sh":     "#!/bin/sh\nexit 3\n",
 	}
 	for name, text := range scripts {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o755); err != nil {
@@ -154,6 +158,9 @@ func rgCases(dir string) []rgCase {
 	lines := []string{
 		// Selection, names and line numbers.
 		"foo a.txt",
+		`--no-mmap -P --json (?<=\n)f|fo a.txt`, `--no-mmap -P --count-matches (?<=\n)f|fo a.txt`,
+		`--no-mmap -P -o -b (?<=\n)(f)|fo a.txt`, `--no-mmap -P -r [$1] (?<=\n)(f)|fo a.txt`,
+		`--no-mmap -P -o (?<=\n)s|short long.txt`, `--no-mmap -P -B1 -o (?<=\n)s|short long.txt`,
 		"-j1 foo a.txt w.txt",
 		"-n foo a.txt",
 		"-N foo a.txt",
@@ -310,6 +317,8 @@ func rgCases(dir string) []rgCase {
 	// The standard input.
 	cases = append(cases,
 		rgCase{args: rgArgs("foo"), stdin: stdinOf("a.txt")},
+		rgCase{args: rgArgs(`-P -o -b (?<=\n)a|a. -`), stdin: "z\nab\naaa\n"},
+		rgCase{args: rgArgs(`-P -B1 --json (?<=\n)a|a. -`), stdin: "z\nab\naaa\n"},
 		rgCase{args: rgArgs("-n foo -"), stdin: stdinOf("a.txt")},
 		rgCase{args: rgArgs("-j1 foo - a.txt"), stdin: stdinOf("w.txt")},
 		rgCase{args: rgArgs("-j1 -c --include-zero foo - a.txt -"), stdin: stdinOf("w.txt")},
@@ -336,6 +345,8 @@ func rgFlagCases() []rgCase {
 		"--vimgrep -A1 foo a.txt", "--vimgrep -N --no-column foo a.txt", "--no-column --column foo a.txt",
 		"-r X foo a.txt", "-o -r X foo w.txt", "-r [$0|$1|${x}|$$|$2x] f(o)(?P<x>o) a.txt", "-r X -C1 foo a.txt",
 		"-r X -v foo a.txt", "-o -b --column -r XY foo long.md", "--replace= foo a.txt", "--color always -r X foo a.txt",
+		"-P -o -r Ω (fo)o|f(o+) w.txt", "-U -r X -C1 f(o)o a.txt", "-U -r <$1> -C1 f(o)o a.txt",
+		"-r $$1 (foo) a.txt", "-P -r $$$1 (foo) a.txt", "-r ${bad-name}:$$ foo a.txt",
 		"--trim foo long.md", "--trim -n -C1 foo long.md", "--trim --column -b foo long.md", "--trim -o \\s*foo long.md",
 		"-M 10 foo long.md", "-M 10 --max-columns-preview foo long.md", "-M 2 -o foo long.md", "-M 5 -C1 foo a.txt",
 		"-M 12 --max-columns-preview --color always foo long.md", "-M 9 -r X foo long.md", "-M 0 foo a.txt", "-M x foo a.txt",
@@ -369,6 +380,10 @@ func rgFlagCases() []rgCase {
 		"--mmap --stats -c foo late.dat", "--mmap --stats -c -glate.dat foo .",
 		"--mmap --json foo late.dat", "--mmap --json -glate.dat foo .", "--mmap --stats -glate.dat foo .",
 		"--mmap --json -B1 -glate.dat tail .", "--mmap --stats -B1 tail late.dat", "--mmap --json -m2 -A1 foo late.dat",
+		`--mmap -P -o (?<!\n)foo(?=.bar) a.txt`, `--mmap -P -o -b (?<=\n)f|fo a.txt`, `--mmap -P --vimgrep (?<=\n)f|fo a.txt`,
+		`--mmap -P -r [$1] (?<=\n)(f)|fo a.txt`, `--mmap -P -o -v -C1 (?<=\n)f|fo a.txt`,
+		`--mmap -P --count-matches (?<=\n)f|fo a.txt`, `--mmap -P --stats (?<=\n)f|fo a.txt`,
+		`--mmap -P --json (?<=\n)f|fo a.txt`, `--mmap -P --json \Afoo|bar a.txt`,
 		"--mmap --json -m1 -A1 foo a.txt", "--mmap --json -m1 -C1 o w.txt", "--mmap -P --stats -m1 -A1 foo a.txt",
 		"--mmap --stats -gbin.dat foo .", "--mmap --stats -m1 foo a.txt", "--mmap -c --stats --stop-on-nonmatch foo a.txt",
 		"--no-mmap -P -v --stop-on-nonmatch --json foo a.txt", "--mmap --passthru -v --stop-on-nonmatch --stats foo a.txt",
@@ -419,6 +434,19 @@ func rgFlagCases() []rgCase {
 	return append(cases,
 		rgCase{args: []string{"-Un", "-r", "", `a\nb`, "-"}, stdin: "a\nb"},
 		rgCase{args: []string{"-Un", "-r", "", `a\nb`, "-"}, stdin: "a\nb\n"},
+		// Each block starts after an unmatched prefix. Replacements can change
+		// the output length while the next match still uses input offsets.
+		rgCase{args: []string{"-Unb", "-r", "$$\nX", `a+\nb`, "-"}, stdin: "skip\nz aa\nb a\nb\ngap\nz a\nb\n"},
+		rgCase{args: rgArgs(`-Uonb -r ${second}/$1 (?P<first>a+)\n(?P<second>b+) -`), stdin: "skip\nz aa\nbb a\nb\ngap\nz a\nbb\n"},
+		rgCase{args: rgArgs(`-UP --vimgrep -r <$1> (?<=z)(a+)\nb -`), stdin: "zaa\nb\na\nb\nza\nb\n"},
+		// Inverted multiline context is matched against one complete record.
+		rgCase{args: rgArgs(`-Uvn -A1 -r $0$0 a+\n?b* -`), stdin: "aaa x\nbb b\nzzz\naa\nbb\n"},
+		rgCase{args: rgArgs(`-Uvonb --passthru a+\s?b* -`), stdin: "aa\nb\n gap\naa\nb"},
+		rgCase{args: rgArgs(`-Uvnb --passthru --crlf --trim -M3 --max-columns-preview -r $0$0 \n|^a -`), stdin: "q\r\naa\r\nb\r\nq\r\n"},
+		rgCase{args: rgArgs(`--json -Uv -B2 aa\n|b\n -`), stdin: "aa\nb\nx\n"},
+		rgCase{args: rgArgs(`--json -UPv -A2 --null-data a\x00|b\x00 -`), stdin: "x\x00a\x00b\x00z"},
+		rgCase{args: rgArgs(`-P --crlf -on a\s -`), stdin: "aa\nb\r\naa\r\naa\r"},
+		rgCase{args: rgArgs(`--json -Pv --crlf -C2 aa\s|b\s -`), stdin: "aa\nb\nx\n"},
 		rgCase{args: rgArgs("--json $ -"), stdin: "one\ntwo"},
 		rgCase{args: rgArgs("--json --null-data $ -"), stdin: "one\x00two"},
 		rgCase{args: rgArgs("--json foo -"), stdin: "x foo\n"},
@@ -523,6 +551,8 @@ func rgLateCases() []rgCase {
 		"-o \\p{wb=le}+ uni.txt", "-o \\P{Word_Break=ALetter}+ uni.txt", "-c \\p{wb=WSegSpace} uni.txt", "\\p{wb=ex} uni.txt",
 		"-o \\P{gcb=cn}+ uni.txt", "-c \\p{Grapheme_Cluster_Break:LF} uni.txt", "\\p{gcb!=ex} uni.txt", "\\p{gcb=Other} a.txt",
 		"\\p{wb=eb} a.txt", "\\p{gcb=le} a.txt", "\\p{ALetter} a.txt",
+		// UTF-8 replacement preserves the decoded offset after a long valid prefix.
+		"-E utf-8 -b -o � late-utf8.txt", "-E utf-8 -n -b next late-utf8.txt",
 		// The encodings of the Encoding Standard.
 		"-E sjis foo sjis.txt", "-E Shift_JIS -o \\p{Hiragana}+ sjis.txt", "-E windows-31j --passthru x sjis.txt",
 		"-E euc-jp --passthru x eucjp.txt", "-E euc-kr foo euckr.txt", "-E gbk --passthru x gbk.txt",
@@ -533,8 +563,17 @@ func rgLateCases() []rgCase {
 		"--pre-glob [ foo a.txt", "--pre ./pre.sh --pre-glob [ foo a.txt", "--pre-glob [ -m0 foo a.txt",
 		"--pre-glob [ --files", "--pre-glob [ --type-list", "--pre-glob [ -g { foo a.txt", "--pre-glob [ -t nosuchtype foo a.txt",
 		// The preprocessor of --pre, and -z.
+		// A search that stops before the next read can finish even when the child fails.
+		"--pre ./part.sh -l foo a.txt", "--pre ./part.sh -c -m1 foo a.txt", "--pre ./part.sh -A1 -m1 foo a.txt",
+		"--pre ./fail.sh -m1 foo a.txt", "--pre ./fail.sh --count-matches -m1 foo a.txt", "--pre ./fail.sh --files-without-match foo a.txt",
+		"--pre ./part.sh --stats -m1 foo a.txt", "--pre ./fail.sh --json foo a.txt", "--pre ./part.sh --json -m1 foo a.txt",
+		"--pre ./fail.sh -j1 --heading foo a.txt w.txt", "--pre ./fail.sh -j1 -C1 foo a.txt w.txt",
+		"--pre ./copyfail.sh --passthru foo u16le.txt", "--pre ./copyfail.sh foo u16be.txt",
+		"--pre ./copyfail.sh -E utf-16le foo u16nb.txt", "--pre ./copyfail.sh --null-data foo u16le.txt",
+		"--pre ./shortfail.sh x a.txt", "--pre ./shortfail.sh -q x a.txt",
 		"--pre ./pre.sh foo a.txt", "--pre ./pre.sh -j1 pre a.txt w.txt", "--pre ./fail.sh foo a.txt", "--pre ./fail.sh -c foo a.txt", "--pre ./part.sh foo a.txt",
 		"--pre ./fail.sh -l foo a.txt", "--pre ./fail.sh -l zzz a.txt", "--pre ./quiet.sh foo a.txt", "--pre nosuchprogram foo a.txt",
+		"--pre ./fail.sh -q foo a.txt", "--pre ./part.sh -q foo a.txt", "--pre ./part.sh -q absent a.txt", "--pre ./fail.sh -U foo\\s+one a.txt",
 		"--pre ./pre.sh --pre-glob *.md -j1 foo a.txt long.md", "--pre ./pre.sh --pre-glob !*.md -j1 pre a.txt long.md",
 		"--pre ./pre.sh foo nosuch.txt", "--pre ./pre.sh --no-pre pre a.txt", "--pre= pre a.txt", "--pre ./pre.sh -z pre a.txt",
 		"-z foo z/t.gz", "-z -c foo z/t.bz2", "-z -n foo z/t.xz", "-z foo z/t.lzma", "-z foo z/t.Z", "-z foo z/trunc.xz",
@@ -609,6 +648,10 @@ func rgPcreCases() []rgCase {
 	var cases []rgCase
 	for _, l := range lines {
 		cases = append(cases, rgCase{args: rgArgs(l)})
+	}
+	subject := "aα\nあ漢ア\nㄅ漢\n한漢\n١۲\n１２\nーア\nーa\n"
+	for _, pattern := range []string{"^(*sr:.+)$", "^(*atomic_script_run:.+)$", "^(*script_run:.+).$", "^(*asr:.+).$", "^(*sr:.+)(*MARK:x).$"} {
+		cases = append(cases, rgCase{args: []string{"-P", "-o", pattern, "-"}, stdin: subject})
 	}
 	return cases
 }

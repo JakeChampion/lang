@@ -353,12 +353,12 @@ func TestSelfHostFeatureCensus(t *testing.T) {
 	c := takeCensus(t, srcs)
 	logCensus(t, srcs, c)
 
-	pinned(t, c, "generic functions", 18,
+	pinned(t, c, "generic functions", 17,
 		"Each generic function on the self-host path exercises function monomorphisation. Check the listed declarations when the count changes.")
 	pinned(t, c, "generic structs", 0,
 		"A generic struct in a signature needs monomorphisation before per-module emission. The IR verifier rejects an unspecialised template.")
-	pinned(t, c, "try op", 45,
-		"The dexer propagates errors with `?` in dexer and dexfile. The LSP propagates absent indices in lspquery and lsprefs. The literate engine propagates tangle errors.")
+	pinned(t, c, "try op", 55,
+		"The dexer propagates errors with `?` in dexer and dexfile. The LSP propagates output failures in fern and absent indices in lspquery and lsprefs. The literate engine propagates tangle errors.")
 	pinned(t, c, "Map type spellings", 20,
 		"Each Map is the hash table of core/map. The compiler uses util.NameIndex for name lookups on hot paths. A new Map spelling needs a reason in the commit message, and moves this row and the row in docs/SELFHOST-LANGUAGE-FRICTION.md.")
 

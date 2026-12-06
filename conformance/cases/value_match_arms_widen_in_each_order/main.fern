@@ -1,0 +1,72 @@
+// The arms of a match that gives a value join by lossless widening. The
+// order of the arms does not change the type of the value.
+
+struct Pt { x: i32, y: i32 }
+enum Shape { Dot(Pt), Line(Pt, Pt), Nil }
+
+function small(): u8 { return 7u8; }
+function mid(): i32 { return 300; }
+function wide(): u32 { return 4000000000u32; }
+function big(): i64 { return 5000000000; }
+
+function narrow_first(a: i32, b: i32): i64 {
+  let v = match ((a, b)) { (0, 0) => small(), _ => big() };
+  return v;
+}
+
+function wide_first(a: i32, b: i32): i64 {
+  let v = match ((a, b)) { (0, 0) => big(), _ => small() };
+  return v;
+}
+
+function three_widths(a: i32, b: i32): i64 {
+  let v = match ((a, b)) { (0, 0) => small(), (1, 1) => mid(), _ => big() };
+  return v;
+}
+
+function mixed_sign(a: i32, b: i32): i64 {
+  let v = match ((a, b)) { (0, 0) => wide(), _ => mid() };
+  return v;
+}
+
+function beside_a_literal(a: i32, b: i32): i64 {
+  let v = match ((a, b)) { (0, 0) => small(), (1, 1) => 9, _ => big() };
+  return v;
+}
+
+function annotated(a: i32, b: i32): i64 {
+  let v: i64 = match ((a, b)) { (0, 0) => mid(), _ => big() };
+  return v;
+}
+
+function nested(s: Shape): i64 {
+  let v = match (s) {
+    Shape.Dot(Pt { x: 0, y }) => small(),
+    Shape.Dot(p) => mid(),
+    Shape.Line(_, _) => big(),
+    Shape.Nil => 1,
+  };
+  return v;
+}
+
+function main(): i32 {
+  print(narrow_first(0, 0));
+  print(narrow_first(2, 2));
+  print(wide_first(0, 0));
+  print(wide_first(2, 2));
+  print(three_widths(0, 0));
+  print(three_widths(1, 1));
+  print(three_widths(2, 2));
+  print(mixed_sign(0, 0));
+  print(mixed_sign(2, 2));
+  print(beside_a_literal(0, 0));
+  print(beside_a_literal(1, 1));
+  print(beside_a_literal(2, 2));
+  print(annotated(0, 0));
+  print(annotated(2, 2));
+  print(nested(Shape.Dot(Pt { x: 0, y: 1 })));
+  print(nested(Shape.Dot(Pt { x: 4, y: 1 })));
+  print(nested(Shape.Line(Pt { x: 0, y: 0 }, Pt { x: 1, y: 1 })));
+  print(nested(Shape.Nil));
+  return 0;
+}

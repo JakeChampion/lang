@@ -108,6 +108,7 @@ def decode_alternative(library, data, gapless, expected_rate, expected_channels)
         require(library.mpg123_open_feed(state) == 0, 'mpg123 could not open the feed')
         source = ctypes.create_string_buffer(data)
         output = ctypes.create_string_buffer(262144)
+        output_view = memoryview(output)
         size = ctypes.c_size_t()
         answer = bytearray()
         first = True
@@ -115,7 +116,7 @@ def decode_alternative(library, data, gapless, expected_rate, expected_channels)
             status = library.mpg123_decode(state, source if first else None, len(data) if first else 0,
                                            output, len(output), ctypes.byref(size))
             first = False
-            answer += output.raw[:size.value]
+            answer.extend(output_view[:size.value])
             if status == -11:
                 rate, channels, encoding = ctypes.c_long(), ctypes.c_int(), ctypes.c_int()
                 status = library.mpg123_getformat(state, ctypes.byref(rate), ctypes.byref(channels), ctypes.byref(encoding))

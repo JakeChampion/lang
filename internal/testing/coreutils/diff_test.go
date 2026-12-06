@@ -64,6 +64,7 @@ func diffCases(t *testing.T) []invocation {
 	}
 	w("a", "a\nb\nc\nd\ne\n")
 	w("b", "a\nB\nc\nd\ne\nf\n")
+	w("inserted", "a\nb\n\nmarker\nc\nd\ne\n")
 	w("a2", "a\nb\nc\nd\ne\n")
 	w("empty", "")
 	w("nonl1", "a\nb\nc")
@@ -180,6 +181,9 @@ func diffCases(t *testing.T) []invocation {
 		c("unified hunks that join", "-u", "s30", "s30near"),
 		c("unified hunks that stay apart", "-u", "s30", "s30far"),
 		c("unified at both ends", "-u", "s30", "s30ends"),
+		c("minimal middle insertion", "-du", "a", "inserted"),
+		c("context middle deletion", "-c", "inserted", "a"),
+		c("ignored middle insertion", "-B", "-I", "^marker$", "a", "inserted"),
 		c("unified from an empty file", "-u", "empty", "a"),
 		c("unified to an empty file", "-u", "a", "empty"),
 		c("unified huge context", "-U", "99999999999999999999", "s30", "s30far"),

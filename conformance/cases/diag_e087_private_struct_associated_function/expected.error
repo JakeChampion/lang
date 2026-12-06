@@ -1,0 +1,1 @@
+lib.Builder is not exported (declare it as `pub struct Builder …` to make it accessible from other modules)

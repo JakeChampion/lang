@@ -1,3 +1,4 @@
+import "std/option";
 import "../ir";
 import "../irverify";
 import "../irverifystack";
@@ -490,20 +491,20 @@ function provided_checks(): i32 {
     irverify.FnSig { name: "dup", n_params: 7 },
   ];
   let dix = irverify.sig_index(dsigs);
-  if (irverify.index_params(dix, "dup") != 2) {
+  if (irverify.index_params(dix, "dup").unwrap_or(-1) != 2) {
     return 97;
   }
-  if (irverify.index_params(dix, "other") != 1) {
+  if (irverify.index_params(dix, "other").unwrap_or(-1) != 1) {
     return 98;
   }
-  if (irverify.index_params(dix, "absent") != -1) {
+  if (irverify.index_params(dix, "absent").is_some()) {
     return 99;
   }
   let mix = irverify.name_index(["solo"]);
   if (!irverify.index_has(mix, "solo")) {
     return 107;
   }
-  if (irverify.index_params(mix, "solo") != -1) {
+  if (irverify.index_params(mix, "solo").is_some()) {
     return 108;
   }
 

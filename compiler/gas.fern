@@ -248,20 +248,20 @@ function cfi_atoi(s: string): i32 {
   return v;
 }
 
-function cfi_reg_num(p: CfiProfile, tok: string): i32 {
+function cfi_reg_num(p: CfiProfile, tok: string): Option[i32] {
   if (cfi_is_int(tok)) {
     let n = cfi_atoi(tok);
     if (n < 0) {
-      return -1;
+      return None;
     }
-    return n;
+    return Some(n);
   }
   for i in 0..p.reg_names.len() {
     if (p.reg_names[i] == tok) {
-      return p.reg_nums[i];
+      return Some(p.reg_nums[i]);
     }
   }
-  return -1;
+  return None;
 }
 
 pub function cfi_uleb(b: i32[], v: i32): i32[] {
@@ -449,10 +449,9 @@ function cfi_cfa_directive(own s: CfiState, d: string, ops: string[], rest: stri
   if (ops.len() < 1) {
     return cfi_bad(s, d + ": missing register operand");
   }
-  let r = cfi_reg_num(s.profile, ops[0]);
-  if (r < 0) {
+  let Some(r) = cfi_reg_num(s.profile, ops[0]) else {
     return cfi_bad(s, d + " " + rest);
-  }
+  };
   if (d == ".cfi_def_cfa_register") {
     return cfi_add_rule(s, off, cfi_uleb([cfi_op_def_cfa_register()], r));
   }
@@ -466,10 +465,9 @@ function cfi_reg_directive(own s: CfiState, d: string, ops: string[], rest: stri
   if (ops.len() < 1) {
     return cfi_bad(s, d + ": missing register operand");
   }
-  let r = cfi_reg_num(s.profile, ops[0]);
-  if (r < 0) {
+  let Some(r) = cfi_reg_num(s.profile, ops[0]) else {
     return cfi_bad(s, d + " " + rest);
-  }
+  };
   if (d == ".cfi_offset") {
     if (ops.len() < 2 || !cfi_is_int(ops[1])) {
       return cfi_bad(s, d + " " + rest);
@@ -480,10 +478,9 @@ function cfi_reg_directive(own s: CfiState, d: string, ops: string[], rest: stri
     if (ops.len() < 2) {
       return cfi_bad(s, d + ": missing operand");
     }
-    let rb = cfi_reg_num(s.profile, ops[1]);
-    if (rb < 0) {
+    let Some(rb) = cfi_reg_num(s.profile, ops[1]) else {
       return cfi_bad(s, d + " " + rest);
-    }
+    };
     return cfi_add_rule(s, off, cfi_uleb(cfi_uleb([cfi_op_register()], r), rb));
   }
   if (d == ".cfi_restore") {

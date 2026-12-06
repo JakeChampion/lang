@@ -218,6 +218,48 @@ function test_decode_animation(): test.TestOutcome {
   return test.assert_eq(got.join(" | "), "6x4 loops 3, 100ms 824791207, 50ms 877785062, 70ms 3762765311, 30ms 3671574189, 1000ms 632538914, 20ms 2754903820 | 4x4 loops 0, 40ms 676721024, 0ms 1746730032, 60ms 1606861834");
 }
 
+function same_animation(info: webp.AnimationInfo, all: webp.Animation): boolean {
+  return info.width == all.width && info.height == all.height && info.loop_count == all.loop_count && info.frame_count == all.frames.len();
+}
+
+function test_visit_animation(): test.TestOutcome {
+  for bytes in [animation_6x4(), animation_4x4(), lossy_animation(), palette_4()] {
+    let Ok(all) = webp.decode_animation(bytes) else {
+      return test.fail("fixture");
+    };
+    let frames: webp.Frame[] = [];
+    let kept = cell_new(frames);
+    let visit = (f: webp.Frame): void => { kept.set(kept.get().append(f)); };
+    let Ok(info) = webp.visit_animation(bytes, visit) else {
+      return test.fail("visit");
+    };
+    if (!same_animation(info, all)) {
+      return test.fail("animation metadata");
+    }
+    let seen = kept.get();
+    if (seen.len() != info.frame_count) {
+      return test.fail("frame count");
+    }
+    for i in 0..seen.len() {
+      if (seen[i].duration_ms != all.frames[i].duration_ms || crc32.of(seen[i].image.pixels) != crc32.of(all.frames[i].image.pixels)) {
+        return test.fail("retained frame changed");
+      }
+    }
+  }
+  return test.pass();
+}
+
+function test_visit_error(): test.TestOutcome {
+  // The second ANMF rectangle starts outside the four-pixel canvas.
+  let file = animation_4x4().with(98, 255u8);
+  let count = cell_new(0);
+  let seen = (f: webp.Frame): void => { count.set(count.get() + 1); };
+  if let Err(webp.BadHeader) = webp.visit_animation(file, seen) {
+    return test.assert_eq(count.get(), 1);
+  }
+  return test.fail("invalid second frame");
+}
+
 function test_decode_animation_blend(): test.TestOutcome {
   let a = match (webp.decode_animation(animation_6x4())) {
     Ok(a) => a,
@@ -574,8 +616,65 @@ function test_encode_lossless_errors(): test.TestOutcome {
   return test.assert_eq(got.join(" | "), "webp: the width and the height must be from 1 to 16384 | webp: the width and the height must be from 1 to 16384 | webp: the image must have four bytes for each pixel");
 }
 
+function test_encode_animation(): test.TestOutcome {
+  let first = made_image(8, 6, 4, 3);
+  let at = (3 * first.width + 5) * 4;
+  let second = webp.Image { ...first, pixels: first.pixels.with(at, 78u8).with(at + 3, 0u8) };
+  let a = webp.Frame { image: first, duration_ms: 0 };
+  let b = webp.Frame { image: second, duration_ms: 16777215 };
+  let input = webp.Animation { width: 8, height: 6, loop_count: 65535, frames: [a, b, b] };
+  let Ok(file) = webp.encode_animation(input) else {
+    return test.fail("encode");
+  };
+  let Ok(output) = webp.decode_animation(file) else {
+    return test.fail("decode");
+  };
+  if (output.loop_count != 65535 || output.frames.len() != 3) {
+    return test.fail("frame count or loops");
+  }
+  for i in 0..3 {
+    if (input.frames[i].image.pixels != output.frames[i].image.pixels || input.frames[i].duration_ms != output.frames[i].duration_ms) {
+      return test.fail("frame pixels or duration");
+    }
+  }
+  let first_chunk = 44;
+  let next = first_chunk + 8 + word_at(file, first_chunk + 4);
+  let last = next + 8 + word_at(file, next + 4);
+  if (le24_at(file, next + 8) != 2 || le24_at(file, next + 11) != 1 || le24_at(file, next + 14) != 1 || le24_at(file, next + 17) != 1) {
+    return test.fail("changed rectangle");
+  }
+  if (le24_at(file, last + 14) != 0 || le24_at(file, last + 17) != 0) {
+    return test.fail("repeat rectangle");
+  }
+  return test.pass();
+}
+
+function test_encode_animation_errors(): test.TestOutcome {
+  let frame = webp.Frame { image: made_image(2, 2, 4, 3), duration_ms: 10 };
+  let input = webp.Animation { width: 2, height: 2, loop_count: 0, frames: [frame] };
+  if let Err(webp.EmptyAnimation) = webp.encode_animation(webp.Animation { ...input, frames: [] }) {} else {
+    return test.fail("empty");
+  }
+  if let Err(webp.InvalidLoopCount) = webp.encode_animation(webp.Animation { ...input, loop_count: 65536 }) {} else {
+    return test.fail("loop count");
+  }
+  if let Err(webp.InvalidFrameDuration) = webp.encode_animation(webp.Animation { ...input, frames: [webp.Frame { ...frame, duration_ms: -1 }] }) {} else {
+    return test.fail("duration");
+  }
+  if let Err(webp.FrameSizeMismatch) = webp.encode_animation(webp.Animation { ...input, width: 3 }) {} else {
+    return test.fail("canvas");
+  }
+  let short = webp.Image { ...frame.image, pixels: [] };
+  if let Err(webp.FrameImageError(webp.PixelCount)) = webp.encode_animation(webp.Animation { ...input, frames: [webp.Frame { ...frame, image: short }] }) {} else {
+    return test.fail("pixel count");
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let r = test.new("std/webp");
+  r = r.it("encode RGBA animation deltas and repeated frames", test_encode_animation);
+  r = r.it("reject invalid animation canvases and metadata", test_encode_animation_errors);
   r = r.it("animation of lossy, alpha and lossless frames", test_animation);
   r = r.it("errors", test_errors);
   r = r.it("decode a lossless file of Pillow", test_decode_pillow);
@@ -583,6 +682,8 @@ function main(): i32 {
   r = r.it("decode entropy images, narrow images and VP8X files", test_decode_shapes);
   r = r.it("decode errors", test_decode_errors);
   r = r.it("decode animations", test_decode_animation);
+  r = r.it("visit still and animated canvases in order", test_visit_animation);
+  r = r.it("deliver earlier frames before a later error", test_visit_error);
   r = r.it("blend a frame as libwebp does", test_decode_animation_blend);
   r = r.it("decode the animations that animate writes", test_decode_animation_round_trip);
   r = r.it("animation decode errors", test_decode_animation_errors);

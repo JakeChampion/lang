@@ -3,7 +3,7 @@ function __fern_tcp_connect_with(addr: i32[], port: i32, nonblocking: boolean): 
   if (addr.len() == 16) {
     af = 30;
   } else if (addr.len() != 4) {
-    return 0 - 47;
+    return -47;
   }
   let fd: i32 = __syscall3(97, af as i64, 1, 0) as i32;
   if (fd < 0) {
@@ -41,7 +41,7 @@ function __fern_tcp_connect_with(addr: i32[], port: i32, nonblocking: boolean): 
       k = k + 1;
     }
     rc = __syscall3(98, fd as i64, sa as i64, salen as i64) as i32;
-    if (nonblocking && rc == 0 - 36) {
+    if (nonblocking && rc == -36) {
       rc = 0;
     }
   }

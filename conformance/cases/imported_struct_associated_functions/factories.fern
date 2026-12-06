@@ -1,0 +1,18 @@
+pub struct Box[T] { item: T }
+
+pub trait Value {
+  function make(): Self;
+}
+
+pub trait Factory {
+  function fresh[T: Value](): Box[T] {
+    return Box { item: T.make() };
+  }
+  function from_box[T: Value](sample: Box[T]): T {
+    return T.make();
+  }
+}
+
+pub struct Builder { id: i32 }
+
+impl Factory for Builder {}

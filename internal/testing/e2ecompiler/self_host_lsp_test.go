@@ -254,6 +254,23 @@ func TestSelfHostLSPLifecycleX86_64(t *testing.T) {
 		}
 	})
 
+	t.Run("output write error", func(t *testing.T) {
+		output, err := os.Open(os.DevNull)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer output.Close()
+		cmd := s.selfHost()
+		cmd.Stdin = bytes.NewReader(lspFrameBytes(t, lspInitialize()))
+		cmd.Stdout = output
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		err = cmd.Run()
+		if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 2 || !strings.Contains(stderr.String(), "could not write LSP output:") {
+			t.Fatalf("writing to read-only stdout: %v, stderr %q", err, stderr.String())
+		}
+	})
+
 	t.Run("initialize", func(t *testing.T) {
 		frames, code := runLSP(t, s.selfHost(), session())
 		var got struct {
@@ -343,7 +360,7 @@ func TestSelfHostLSPLifecycleX86_64(t *testing.T) {
 	t.Run("framing", func(t *testing.T) {
 		init := lspFrameBytes(t, lspInitialize())
 		body := init[bytes.Index(init, []byte("\r\n\r\n"))+4:]
-		in := []byte("content-length: " + strconv.Itoa(len(body)) + "\r\nContent-Type: application/vscode-jsonrpc; charset=utf-8\r\n\r\n")
+		in := []byte("content-length: 0000000000" + strconv.Itoa(len(body)) + "\r\nContent-Type: application/vscode-jsonrpc; charset=utf-8\r\n\r\n")
 		in = append(in, body...)
 		in = append(in, []byte("Content-Length: 8\r\n\r\nnot json")...)
 		for _, m := range lspShutdownExit() {

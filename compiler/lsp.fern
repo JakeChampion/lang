@@ -1,5 +1,6 @@
 import "std/array";
 import "std/json";
+import "std/i32";
 import "./util";
 import "std/string";
 
@@ -73,8 +74,8 @@ function content_length(headers: string): i32 {
     let colon = util.index_of_sub(line, ":");
     if (colon > 0 && slice_unchecked(line, 0, colon).to_owned().trim().eq_ignore_ascii_case("Content-Length")) {
       let v = slice_unchecked(line, colon + 1, line.len()).to_owned().trim();
-      if (util.is_all_digits(v) && v.len() <= 9) {
-        n = util.digits_to_i32(v);
+      if (util.is_all_digits(v)) {
+        n = i32.parse_i32(v).unwrap_or(-1);
       } else {
         n = -1;
       }
@@ -180,8 +181,8 @@ pub function changed_text(params: json.JsonValue): Option[string] {
   }
 }
 
-pub function send(body: string): void {
-  write("Content-Length: " + util.i32_to_string(body.len()) + "\r\n\r\n" + body);
+pub function send(body: string): Result[void, IoError] {
+  return stdout().write("Content-Length: " + util.i32_to_string(body.len()) + "\r\n\r\n" + body);
 }
 
 pub function response(id: string, result: string): string {

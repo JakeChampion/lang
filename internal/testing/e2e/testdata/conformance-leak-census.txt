@@ -758,6 +758,7 @@ negative_literal_patterns                            0
 nested_arm_patterns                                  0
 nested_array_literals_take_the_wider_element_type    0
 nested_call_temp                                     0
+nested_calls_keep_literal_widths_at_their_own_sites  0
 nested_function_calls_itself                         0
 nested_function_name_is_local_to_its_block           0
 nested_function_with_a_capture_is_a_value            0
@@ -1514,6 +1515,7 @@ value_block_shadows_module_fn                        0
 value_block_width_call_arm                           0
 value_cleanup_keeps_cow_aliases                      0
 value_if_arm_fn_call_arg                             0
+value_match_arms_widen_in_each_order                 0
 value_record_holds_each_scalar_type                  0
 var_inference                                        0
 variant_literal_settles_a_shared_name                0

@@ -1,0 +1,16 @@
+import "./factories" as lib;
+import "./facade";
+
+struct Product { value: i32 }
+
+impl lib.Value for Product {
+  function make(): Self {
+    return Product { value: 7 };
+  }
+}
+
+function main(): i32 {
+  let box: lib.Box[Product] = lib.Builder.fresh();
+  let p = facade.Builder.from_box(box);
+  return p.value + box.item.value;
+}

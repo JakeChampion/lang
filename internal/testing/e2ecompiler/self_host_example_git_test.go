@@ -226,6 +226,154 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			t.Run("textconv", func(t *testing.T) {
+				dir := t.TempDir()
+				_, _, hash := gitFixture(t, oracle, dir, run)
+				if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("*.txt diff=display\n*.raw -diff\n*.fail diff=failing\n*.work diff=display ident text eol=crlf working-tree-encoding=UTF-16LE filter=case\n*.unknown diff=unregistered\n"), 0644); err != nil {
+					t.Fatal(err)
+				}
+				for driver, command := range map[string]string{"display": "od -An -tx1", "failing": "false"} {
+					if _, err, code := oracle.run(t, dir, "", "config", "diff."+driver+".textconv", command); code != 0 {
+						t.Fatal(err)
+					}
+				}
+				for key, value := range map[string]string{"filter.case.smudge": "tr e E", "diff.default.textconv": "basename"} {
+					if _, err, code := oracle.run(t, dir, "", "config", key, value); code != 0 {
+						t.Fatal(err)
+					}
+				}
+				keyword, errText, code := oracle.run(t, dir, "$Id$\nhello\n", "hash-object", "-w", "--stdin")
+				if code != 0 {
+					t.Fatal(errText)
+				}
+				keyword = strings.TrimSpace(keyword)
+				for _, c := range []struct {
+					input string
+					args  []string
+				}{
+					{"", []string{"HEAD:sp ace.txt"}},
+					{"", []string{":0:a.txt"}},
+					{"", []string{"--path=other.txt", hash}},
+					{"", []string{"--path", "other.raw", hash}},
+					{"", []string{"--path=other.fail", hash}},
+					{"", []string{"--path=other.work", keyword}},
+					{"", []string{"--path=other.unknown", hash}},
+					{keyword + " other.work\n", []string{"--batch"}},
+					{keyword + " other.work\n", []string{"--batch", "unused"}},
+					{"", []string{"HEAD:d"}},
+					{"", []string{hash}},
+					{hash + " other.txt\n" + hash + " other.raw\n", []string{"--batch"}},
+					{hash + " other.txt\x00", []string{"--batch=%(objectsize) %(rest)", "-Z"}},
+					{hash + "\n", []string{"--buffer", "--batch"}},
+					{hash + " other.txt\n", []string{"--batch-check"}},
+					{"contents " + hash + "\n", []string{"--batch-command"}},
+				} {
+					for _, mode := range []string{"--textconv", "--filters"} {
+						gitCompare(t, oracle, port, dir, c.input, append([]string{"cat-file", mode}, c.args...)...)
+					}
+				}
+				t.Run("persistent display cache", func(t *testing.T) {
+					path := filepath.Join(dir, "calls")
+					command := "echo invoked >> calls && cat"
+					for k, v := range map[string]string{"user.name": "Cache Test", "user.email": "cache@example.invalid", "diff.cached.textconv": command, "diff.cached.cachetextconv": "true"} {
+						if _, why, code := oracle.run(t, dir, "", "config", k, v); code != 0 {
+							t.Fatal(why)
+						}
+					}
+					if err := os.WriteFile(filepath.Join(dir, ".git", "info", "attributes"), []byte("*.cache diff=cached\n"), 0644); err != nil {
+						t.Fatal(err)
+					}
+					reads := []struct {
+						tool gitTool
+						oid  string
+					}{{port, hash}, {oracle, hash}, {oracle, keyword}, {port, keyword}, {port, hash}}
+					for _, read := range reads {
+						want, _, _ := oracle.run(t, dir, "", "cat-file", "blob", read.oid)
+						out, why, code := read.tool.run(t, dir, "", "cat-file", "--textconv", "--path=a.cache", read.oid)
+						if code != 0 || out != want {
+							t.Fatalf("%s: %q, %s", read.tool.name, out, why)
+						}
+					}
+					if _, why, code := oracle.run(t, dir, "", "config", "diff.cached.textconv", "echo changed >> calls && wc -c <"); code != 0 {
+						t.Fatal(why)
+					}
+					for _, tool := range []gitTool{port, oracle} {
+						out, why, code := tool.run(t, dir, "", "cat-file", "--textconv", "--path=a.cache", keyword)
+						if code != 0 || strings.TrimSpace(out) != "11" {
+							t.Fatalf("%s: converted length %q, %s", tool.name, out, why)
+						}
+					}
+					got, err := os.ReadFile(path)
+					if err != nil || string(got) != "invoked\ninvoked\nchanged\n" {
+						t.Fatalf("driver invocations %q: %v", got, err)
+					}
+				})
+				t.Run("clean and smudge round trip", func(t *testing.T) {
+					for key, value := range map[string]string{"filter.case.clean": "tr E e", "filter.case.required": "true"} {
+						if _, err, code := oracle.run(t, dir, "", "config", key, value); code != 0 {
+							t.Fatal(err)
+						}
+					}
+					// After cleaning and UTF-16LE decoding, the stored form has LF and a contracted ident.
+					work := "$\x00I\x00d\x00:\x00 \x00x\x00 \x00$\x00\r\x00\n\x00E\x00\r\x00\n\x00"
+					want, why, code := oracle.run(t, dir, "$Id$\ne\n", "hash-object", "--stdin", "--no-filters")
+					if code != 0 {
+						t.Fatal(why)
+					}
+					for _, tool := range []gitTool{port, oracle} {
+						got, why, code := tool.run(t, dir, work, "hash-object", "-w", "--stdin", "--path=round.work")
+						if code != 0 || got != want || why != "" {
+							t.Fatalf("%s wrote %q, exit %d, stderr %q, want %q", tool.name, got, code, why, want)
+						}
+						raw, why, code := oracle.run(t, dir, "", "cat-file", "blob", strings.TrimSpace(got))
+						if code != 0 || raw != "$Id$\ne\n" {
+							t.Fatalf("stored bytes %q, exit %d, stderr %q", raw, code, why)
+						}
+					}
+					gitCompare(t, oracle, port, dir, "", "cat-file", "--filters", "--path=round.work", strings.TrimSpace(want))
+					for _, command := range []string{"exit 137", "kill -TERM $$", "printf partial; false"} {
+						if _, err, code := oracle.run(t, dir, "", "config", "filter.case.clean", command); code != 0 {
+							t.Fatal(err)
+						}
+						gitCompare(t, oracle, port, dir, work, "hash-object", "-w", "--stdin", "--path=round.work")
+					}
+				})
+			})
+			t.Run("Shift-JIS working tree", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				attrs := filepath.Join(dir, ".gitattributes")
+				if err := os.WriteFile(attrs, []byte("*.jp working-tree-encoding=SHIFT-JIS\n*.win working-tree-encoding=CP932\n"), 0644); err != nil {
+					t.Fatal(err)
+				}
+				const work = "\x93\xfa\x96\x7b\xb1\\~\x81\x60"
+				const stored = "日本ｱ¥‾〜"
+				id, why, code := oracle.run(t, dir, stored, "hash-object", "-w", "--stdin", "--no-filters")
+				if code != 0 {
+					t.Fatal(why)
+				}
+				got, why, code := port.run(t, dir, work, "hash-object", "-w", "--stdin", "--path=a.jp")
+				if got != id || code != 0 || why != "" {
+					t.Fatalf("Shift-JIS write got %q, status %d, stderr %q, want %q", got, code, why, id)
+				}
+				gitCompare(t, oracle, port, dir, "", "cat-file", "--filters", "--path=a.jp", strings.TrimSpace(id))
+				for _, invalid := range []string{"\x81", "\x81\x7f", "\x87\x40", "\xf0\x40"} {
+					gitCompare(t, oracle, port, dir, invalid, "hash-object", "-w", "--stdin", "--path=a.jp")
+				}
+				if _, why, code := oracle.run(t, dir, "", "config", "core.checkRoundtripEncoding", "CP932"); code != 0 {
+					t.Fatal(why)
+				}
+				// NEC and IBM extension bytes both name U+7E8A. Only the IBM
+				// spelling survives the write-side round-trip check.
+				for _, work := range []string{"\xed\x40", "\xfa\x5c", "\xf0\x40", "\x81\x60"} {
+					gitCompare(t, oracle, port, dir, work, "hash-object", "-w", "--stdin", "--path=a.win")
+				}
+				winID, why, code := oracle.run(t, dir, "纊～\\~", "hash-object", "-w", "--stdin", "--no-filters")
+				if code != 0 {
+					t.Fatal(why)
+				}
+				gitCompare(t, oracle, port, dir, "", "cat-file", "--filters", "--path=a.win", strings.TrimSpace(winID))
+			})
 			t.Run("batch follows tree symlinks", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)

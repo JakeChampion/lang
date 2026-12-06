@@ -1,0 +1,21 @@
+struct Box[T] { item: T }
+
+struct A { x: i32 }
+
+struct B { y: i32 }
+
+trait Verify {
+  function same[T](left: Box[(i32) => T], right: Box[(i32) => T]): i32 {
+    return 0;
+  }
+}
+
+struct Checker { x: i32 }
+
+impl Verify for Checker {}
+
+function main(): i32 {
+  let a: Box[(i32) => A] = Box { item: (x: i32): A => A { x: x } };
+  let b: Box[(i32) => B] = Box { item: (x: i32): B => B { y: x } };
+  return Checker.same(a, b);
+}

@@ -13,6 +13,9 @@ import "std/u64";
 
 const MAX_MATCH: i32 = 258;
 
+// Smallest power of two greater than the longest transition in an optimal parse.
+const COST_WINDOW: i32 = 512;
+
 const MIN_MATCH: i32 = 3;
 
 const NUM_LL: i32 = 288;
@@ -95,15 +98,18 @@ function dist_symbol_extra_bits(s: i32): i32 {
 
 // --- the LZ77 store ---
 
-// The symbols of a parse in order. ll_counts and d_counts hold a histogram
-// of the symbols so far after each NUM_LL and NUM_D symbols, as zopfli
-// keeps them.
+// Both histograms share token boundaries. A range query takes the cumulative
+// counts for its block and subtracts the tokens after the requested end.
+const HISTOGRAM_STRIDE: i32 = 512;
+
+// The symbols of a parse in order. A token holds a literal or length up to 258, a distance up to
+// 32768, a literal/length symbol up to 285 and a distance symbol up to 29.
 struct Store {
-  litlens: i32[],
-  dists: i32[],
+  litlens: u16[],
+  dists: u16[],
   pos: i32[],
-  ll_symbol: i32[],
-  d_symbol: i32[],
+  ll_symbol: u16[],
+  d_symbol: u8[],
   ll_counts: i32[],
   d_counts: i32[],
 }
@@ -113,9 +119,10 @@ function new_store(): Store {
 }
 
 function snapshot(own counts: i32[], size: i32, n: i32): i32[] {
-  if (size % n == 0) {
+  if (size % HISTOGRAM_STRIDE == 0) {
+    let previous = counts.len() - n;
     for i in 0..n {
-      counts = counts.append(if (size == 0) { 0 } else { counts[size - n + i] });
+      counts = counts.append(if (size == 0) { 0 } else { counts[previous + i] });
     }
   }
   return counts;
@@ -131,18 +138,18 @@ function store_symbols(own st: Store, length: i32, dist: i32, pos: i32, ls: i32,
   let size = st.litlens.len();
   let llc = snapshot(st.ll_counts, size, NUM_LL);
   let dc = snapshot(st.d_counts, size, NUM_D);
-  let llstart = NUM_LL * (size / NUM_LL);
-  let dstart = NUM_D * (size / NUM_D);
+  let llstart = NUM_LL * (size / HISTOGRAM_STRIDE);
+  let dstart = NUM_D * (size / HISTOGRAM_STRIDE);
   llc = llc.with(llstart + ls, llc[llstart + ls] + 1);
   if (dist != 0) {
     dc = dc.with(dstart + ds, dc[dstart + ds] + 1);
   }
-  return Store { litlens: st.litlens.append(length), dists: st.dists.append(dist), pos: st.pos.append(pos), ll_symbol: st.ll_symbol.append(ls), d_symbol: st.d_symbol.append(ds), ll_counts: llc, d_counts: dc };
+  return Store { litlens: st.litlens.append(length as u16), dists: st.dists.append(dist as u16), pos: st.pos.append(pos), ll_symbol: st.ll_symbol.append(ls as u16), d_symbol: st.d_symbol.append(ds as u8), ll_counts: llc, d_counts: dc };
 }
 
 function append_store(own target: Store, st: Store): Store {
   for i in 0..st.litlens.len() {
-    target = store_symbols(target, st.litlens[i], st.dists[i], st.pos[i], st.ll_symbol[i], st.d_symbol[i]);
+    target = store_symbols(target, st.litlens[i] as i32, st.dists[i] as i32, st.pos[i], st.ll_symbol[i] as i32, st.d_symbol[i] as i32);
   }
   return target;
 }
@@ -152,34 +159,30 @@ function byte_range(st: Store, lstart: i32, lend: i32): i32 {
     return 0;
   }
   let l = lend - 1;
-  return st.pos[l] + (if (st.dists[l] == 0) { 1 } else { st.litlens[l] }) - st.pos[lstart];
+  return st.pos[l] + (if (st.dists[l] == 0) { 1 } else { st.litlens[l] as i32 }) - st.pos[lstart];
 }
 
 function histogram_at(st: Store, lpos: i32): (i32[], i32[]) {
-  let llpos = NUM_LL * (lpos / NUM_LL);
-  let dpos = NUM_D * (lpos / NUM_D);
-  let size = st.litlens.len();
+  let block = lpos / HISTOGRAM_STRIDE;
+  let llpos = NUM_LL * block;
+  let dpos = NUM_D * block;
   let ll = __alloc_i32(NUM_LL);
   for i in 0..NUM_LL {
     ll = ll.with(i, st.ll_counts[llpos + i]);
   }
-  let i = lpos + 1;
-  while (i < llpos + NUM_LL && i < size) {
-    let s = st.ll_symbol[i];
-    ll = ll.with(s, ll[s] - 1);
-    i += 1;
-  }
   let d = __alloc_i32(NUM_D);
-  for k in 0..NUM_D {
-    d = d.with(k, st.d_counts[dpos + k]);
+  for i in 0..NUM_D {
+    d = d.with(i, st.d_counts[dpos + i]);
   }
-  i = lpos + 1;
-  while (i < dpos + NUM_D && i < size) {
+  let end = (block + 1) as i64 * (HISTOGRAM_STRIDE as i64);
+  let stop = if (end < st.litlens.len() as i64) { end as i32 } else { st.litlens.len() };
+  for i in lpos + 1..stop {
+    let ls = st.ll_symbol[i] as i32;
+    ll = ll.with(ls, ll[ls] - 1);
     if (st.dists[i] != 0) {
-      let s = st.d_symbol[i];
-      d = d.with(s, d[s] - 1);
+      let ds = st.d_symbol[i] as i32;
+      d = d.with(ds, d[ds] - 1);
     }
-    i += 1;
   }
   return (ll, d);
 }
@@ -189,10 +192,10 @@ function histogram(st: Store, lstart: i32, lend: i32): (i32[], i32[]) {
     let ll = __alloc_i32(NUM_LL);
     let d = __alloc_i32(NUM_D);
     for i in lstart..lend {
-      let s = st.ll_symbol[i];
+      let s = st.ll_symbol[i] as i32;
       ll = ll.with(s, ll[s] + 1);
       if (st.dists[i] != 0) {
-        let ds = st.d_symbol[i];
+        let ds = st.d_symbol[i] as i32;
         d = d.with(ds, d[ds] + 1);
       }
     }
@@ -213,36 +216,27 @@ function histogram(st: Store, lstart: i32, lend: i32): (i32[], i32[]) {
 
 // --- the hash ---
 
+// Heads store the last input position plus one. Zero means unseen. An
+// older head outside the window cannot start a chain at the current slot.
 struct Hash {
   head: i32[],
-  prev: i32[],
-  hashval: i32[],
+  prev: u16[],
   val: i32,
   head2: i32[],
-  prev2: i32[],
-  hashval2: i32[],
+  prev2: u16[],
+  hashval2: u16[],
   val2: i32,
-  same: i32[],
+  same: u16[],
 }
 
-function minus_one(n: i32): i32[] {
-  let out = __alloc_i32(n);
-  for i in 0..n {
-    out = out.with(i, -1);
-  }
-  return out;
+function new_hash(end: i32): Hash {
+  let slots = if (end < WINDOW_SIZE) { end } else { WINDOW_SIZE };
+  return Hash { head: __alloc_i32(HASH_MASK + 1), prev: __alloc_u16(slots), val: 0, head2: __alloc_i32(HASH_MASK + 1), prev2: __alloc_u16(slots), hashval2: __alloc_u16(slots), val2: 0, same: __alloc_u16(slots) };
 }
 
-function identity(n: i32): i32[] {
-  let out = __alloc_i32(n);
-  for i in 0..n {
-    out = out.with(i, i);
-  }
-  return out;
-}
-
-function new_hash(): Hash {
-  return Hash { head: minus_one(HASH_MASK + 1), prev: identity(WINDOW_SIZE), hashval: minus_one(WINDOW_SIZE), val: 0, head2: minus_one(HASH_MASK + 1), prev2: identity(WINDOW_SIZE), hashval2: minus_one(WINDOW_SIZE), val2: 0, same: __alloc_i32(WINDOW_SIZE) };
+function chain_link(head: i32, pos: i32): u16 {
+  let previous = head - 1;
+  return ((if (head != 0 && pos - previous < WINDOW_SIZE) { previous } else { pos }) & WINDOW_MASK) as u16;
 }
 
 function update_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
@@ -251,13 +245,11 @@ function update_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
   let val = (h.val << HASH_SHIFT ^ c) & HASH_MASK;
   let head = h.head;
   let prev = h.prev;
-  let hashval = h.hashval.with(hpos, val);
-  let hv = head[val];
-  prev = prev.with(hpos, if (hv != -1 && hashval[hv] == val) { hv } else { hpos });
-  head = head.with(val, hpos);
+  prev = prev.with(hpos, chain_link(head[val], pos));
+  head = head.with(val, pos + 1);
   let same = h.same;
   let amount = 0;
-  let before = same[pos - 1 & WINDOW_MASK];
+  let before = if (pos > 0) { same[pos - 1 & WINDOW_MASK] as i32 } else { 0 };
   if (before > 1) {
     amount = before - 1;
   }
@@ -265,15 +257,14 @@ function update_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
   while (pos + amount + 1 < end && first == data[pos + amount + 1] && amount < 65535) {
     amount += 1;
   }
-  same = same.with(hpos, amount);
+  same = same.with(hpos, amount as u16);
   let val2 = amount - MIN_MATCH & 255 ^ val;
   let head2 = h.head2;
   let prev2 = h.prev2;
-  let hashval2 = h.hashval2.with(hpos, val2);
-  let hv2 = head2[val2];
-  prev2 = prev2.with(hpos, if (hv2 != -1 && hashval2[hv2] == val2) { hv2 } else { hpos });
-  head2 = head2.with(val2, hpos);
-  return Hash { head: head, prev: prev, hashval: hashval, val: val, head2: head2, prev2: prev2, hashval2: hashval2, val2: val2, same: same };
+  let hashval2 = h.hashval2.with(hpos, val2 as u16);
+  prev2 = prev2.with(hpos, chain_link(head2[val2], pos));
+  head2 = head2.with(val2, pos + 1);
+  return Hash { head: head, prev: prev, val: val, head2: head2, prev2: prev2, hashval2: hashval2, val2: val2, same: same };
 }
 
 function warmup_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
@@ -287,7 +278,7 @@ function warmup_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
 // A new hash with the window before `instart` in it.
 function window_hash(data: u8[], instart: i32, inend: i32): Hash {
   let windowstart = if (instart > WINDOW_SIZE) { instart - WINDOW_SIZE } else { 0 };
-  let h = warmup_hash(new_hash(), data, windowstart, inend);
+  let h = warmup_hash(new_hash(inend), data, windowstart, inend);
   for i in windowstart..instart {
     h = update_hash(h, data, i, inend);
   }
@@ -301,19 +292,16 @@ function window_hash(data: u8[], instart: i32, inend: i32): Hash {
 struct Matcher {
   on: boolean,
   blockstart: i32,
-  length: i32[],
-  dist: i32[],
+  // Zero is unvisited. A visited slot holds its best match length plus one.
+  length_code: u16[],
+  dist: u16[],
   sub: u8[],
   sublen: i32[],
 }
 
 function new_matcher(on: boolean, blockstart: i32, blockend: i32): Matcher {
   let n = if (on) { blockend - blockstart } else { 0 };
-  let length = __alloc_i32(n);
-  for i in 0..n {
-    length = length.with(i, 1);
-  }
-  return Matcher { on: on, blockstart: blockstart, length: length, dist: __alloc_i32(n), sub: __alloc_u8(CACHE_LENGTH * 3 * n), sublen: __alloc_i32(259) };
+  return Matcher { on: on, blockstart: blockstart, length_code: __alloc_u16(n), dist: __alloc_u16(n), sub: __alloc_u8(CACHE_LENGTH * 3 * n), sublen: __alloc_i32(259) };
 }
 
 function max_cached_sublen(sub: u8[], lmcpos: i32): i32 {
@@ -389,10 +377,8 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
   let limit = limit0;
   let lmcpos = pos - m.blockstart;
   if (m.on) {
-    let cl = m.length[lmcpos];
-    let available = cl == 0 || m.dist[lmcpos] != 0;
-    let limit_ok = available && (limit == MAX_MATCH || cl <= limit || want && max_cached_sublen(m.sub, lmcpos) >= limit);
-    if (limit_ok && available) {
+    let cl = m.length_code[lmcpos] as i32 - 1;
+    if (cl >= 0 && (limit == MAX_MATCH || cl <= limit || want && max_cached_sublen(m.sub, lmcpos) >= limit)) {
       if (!want || cl <= max_cached_sublen(m.sub, lmcpos)) {
         let length = if (cl > limit) { limit } else { cl };
         if (want) {
@@ -400,7 +386,7 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
           let d = sublen[length];
           return Found { m: Matcher { ...m, sublen: sublen }, dist: d, length: length };
         }
-        let d = m.dist[lmcpos];
+        let d = m.dist[lmcpos] as i32;
         return Found { m: m, dist: d, length: length };
       }
       limit = cl;
@@ -421,8 +407,8 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
   let hprev = h.prev;
   let same = h.same;
   let sublen = m.sublen;
-  let pp = h.head[h.val];
-  let p = hprev[pp];
+  let pp = hpos;
+  let p = hprev[pp] as i32;
   let dist = if (p < pp) { pp - p } else { WINDOW_SIZE - p + pp };
   while (dist < WINDOW_SIZE) {
     let currentlength = 0;
@@ -430,9 +416,9 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
       let scan = pos;
       let mt = pos - dist;
       if (pos + bestlength >= size || data[scan + bestlength] == data[mt + bestlength]) {
-        let same0 = same[pos & WINDOW_MASK];
+        let same0 = same[hpos] as i32;
         if (same0 > 2 && data[scan] == data[mt]) {
-          let same1 = same[pos - dist & WINDOW_MASK];
+          let same1 = same[pos - dist & WINDOW_MASK] as i32;
           let s = if (same0 < same1) { same0 } else { same1 };
           if (s > limit) {
             s = limit;
@@ -455,7 +441,7 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
         }
       }
     }
-    if (!second && bestlength >= same[hpos] && h.val2 == h.hashval2[p]) {
+    if (!second && bestlength >= same[hpos] as i32 && h.val2 == h.hashval2[p] as i32) {
       second = true;
       hprev = h.prev2;
     }
@@ -471,9 +457,9 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
     }
   }
   m = Matcher { ...m, sublen: sublen };
-  if (m.on && limit == MAX_MATCH && want && !(m.length[lmcpos] == 0 || m.dist[lmcpos] != 0)) {
+  if (m.on && limit == MAX_MATCH && want && m.length_code[lmcpos] == 0) {
     let small = bestlength < MIN_MATCH;
-    m = Matcher { ...m, dist: m.dist.with(lmcpos, if (small) { 0 } else { bestdist }), length: m.length.with(lmcpos, if (small) { 0 } else { bestlength }) };
+    m = Matcher { ...m, dist: m.dist.with(lmcpos, if (small) { 0u16 } else { bestdist as u16 }), length_code: m.length_code.with(lmcpos, if (small) { 1u16 } else { (bestlength + 1) as u16 }) };
     m = Matcher { ...m, sub: sublen_to_cache(m.sub, m.sublen, lmcpos, bestlength) };
   }
   return Found { m: m, dist: bestdist, length: bestlength };
@@ -681,28 +667,33 @@ function f32_of(x: f64): f64 {
 // cheapest parse.
 // It keeps the branches of GetBestLengths() of zopfli in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat: boolean, s: Stats): (Matcher, i32[]) {
+function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat: boolean, s: Stats): (Matcher, u16[]) {
   let blocksize = inend - instart;
-  let lengths = __alloc_i32(blocksize + 1);
+  let lengths = __alloc_u16(blocksize + 1);
   if (instart == inend) {
     return (m, lengths);
   }
   let mincost = min_cost(stat, s);
   let h = window_hash(data, instart, inend);
-  let costs = __alloc_f64(blocksize + 1);
+  // A transition reaches at most MAX_MATCH (258) positions ahead.
+  // Recycle each slot after all outgoing transitions from it are processed.
+  let slots = if (blocksize < COST_WINDOW) { blocksize + 1 } else { COST_WINDOW };
+  let mask = COST_WINDOW - 1;
+  let costs = __alloc_f64(slots);
   let large = f32_of(LARGE_FLOAT);
-  for i in 1..blocksize + 1 {
+  for i in 1..slots {
     costs = costs.with(i, large);
   }
   let i = instart;
   while (i < inend) {
     let j = i - instart;
     h = update_hash(h, data, i, inend);
-    if (h.same[i & WINDOW_MASK] > MAX_MATCH * 2 && i > instart + MAX_MATCH + 1 && i + MAX_MATCH * 2 + 1 < inend && h.same[i - MAX_MATCH & WINDOW_MASK] > MAX_MATCH) {
+    if (h.same[i & WINDOW_MASK] as i32 > MAX_MATCH * 2 && i > instart + MAX_MATCH + 1 && i + MAX_MATCH * 2 + 1 < inend && h.same[i - MAX_MATCH & WINDOW_MASK] as i32 > MAX_MATCH) {
       let symbolcost = cost(stat, s, MAX_MATCH, 1);
       for _ in 0..MAX_MATCH {
-        costs = costs.with(j + MAX_MATCH, f32_of(costs[j] + symbolcost));
-        lengths = lengths.with(j + MAX_MATCH, MAX_MATCH);
+        costs = costs.with(j + MAX_MATCH & mask, f32_of(costs[j & mask] + symbolcost));
+        lengths = lengths.with(j + MAX_MATCH, MAX_MATCH as u16);
+        costs = costs.with(j & mask, large);
         i += 1;
         j += 1;
         h = update_hash(h, data, i, inend);
@@ -711,12 +702,13 @@ function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat
     let f = find_longest(m, h, data, i, inend, MAX_MATCH, true);
     m = f.m;
     let leng = f.length;
-    let cj = costs[j];
+    let cj = costs[j & mask];
+    costs = costs.with(j & mask, large);
     if (i + 1 <= inend) {
       let c = cost(stat, s, data[i] as i32, 0) + cj;
-      if (c < costs[j + 1]) {
-        costs = costs.with(j + 1, f32_of(c));
-        lengths = lengths.with(j + 1, 1);
+      if (c < costs[j + 1 & mask]) {
+        costs = costs.with(j + 1 & mask, f32_of(c));
+        lengths = lengths.with(j + 1, 1u16);
       }
     }
     let kend = if (leng < inend - i) { leng } else { inend - i };
@@ -724,11 +716,11 @@ function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat
     let sublen = m.sublen;
     let k = 3;
     while (k <= kend) {
-      if (costs[j + k] > bound) {
+      if (costs[j + k & mask] > bound) {
         let c = cost(stat, s, k, sublen[k]) + cj;
-        if (c < costs[j + k]) {
-          costs = costs.with(j + k, f32_of(c));
-          lengths = lengths.with(j + k, k);
+        if (c < costs[j + k & mask]) {
+          costs = costs.with(j + k & mask, f32_of(c));
+          lengths = lengths.with(j + k, k as u16);
         }
       }
       k += 1;
@@ -738,7 +730,7 @@ function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat
   return (m, lengths);
 }
 
-function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, own lengths: i32[]): (Matcher, Store) {
+function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, own lengths: u16[]): (Matcher, Store) {
   // Pack the chosen lengths into the tail in forward order. Each step
   // consumes at least one input byte, so it only overwrites visited entries.
   let first = lengths.len();
@@ -747,7 +739,7 @@ function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, own l
     let length = lengths[index];
     first -= 1;
     lengths = lengths.with(first, length);
-    index -= length;
+    index -= length as i32;
   }
   let st = new_store();
   if (instart == inend) {
@@ -756,7 +748,7 @@ function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, own l
   let h = window_hash(data, instart, inend);
   let pos = instart;
   for i in first..lengths.len() {
-    let length = lengths[i];
+    let length = lengths[i] as i32;
     h = update_hash(h, data, pos, inend);
     if (length >= MIN_MATCH) {
       let f = find_longest(m, h, data, pos, inend, length, false);
@@ -1192,10 +1184,10 @@ function fixed_tree(): (i32[], i32[]) {
 function symbol_size_small(ll: i32[], d: i32[], st: Store, lstart: i32, lend: i32): i64 {
   let result = 0i64;
   for i in lstart..lend {
-    let ls = st.ll_symbol[i];
+    let ls = st.ll_symbol[i] as i32;
     result += ll[ls] as i64;
     if (ls > 256) {
-      let ds = st.d_symbol[i];
+      let ds = st.d_symbol[i] as i32;
       result += (d[ds] + length_symbol_extra_bits(ls) + dist_symbol_extra_bits(ds)) as i64;
     }
   }
@@ -1485,7 +1477,7 @@ function block_split(data: u8[], instart: i32, inend: i32, maxblocks: i32): i32[
         break;
       }
     }
-    pos += if (st.dists[i] == 0) { 1 } else { st.litlens[i] };
+    pos += if (st.dists[i] == 0) { 1 } else { st.litlens[i] as i32 };
   }
   return points;
 }
@@ -1518,13 +1510,13 @@ function add_stored(own w: Bits, final: boolean, data: u8[], instart: i32, inend
 
 function add_lz77_data(own w: Bits, st: Store, lstart: i32, lend: i32, llsym: i32[], ll: i32[], dsym: i32[], d: i32[]): Bits {
   for i in lstart..lend {
-    let dist = st.dists[i];
-    let litlen = st.litlens[i];
+    let dist = st.dists[i] as i32;
+    let litlen = st.litlens[i] as i32;
     if (dist == 0) {
       w = add_bits(w, llsym[litlen], ll[litlen]);
     } else {
-      let ls = st.ll_symbol[i];
-      let ds = st.d_symbol[i];
+      let ls = st.ll_symbol[i] as i32;
+      let ds = st.d_symbol[i] as i32;
       w = add_bits(w, llsym[ls], ll[ls]);
       // The extra bits are the low bits of length - 3 and distance - 1.
       w = add_bits(w, litlen - 3, length_symbol_extra_bits(ls));

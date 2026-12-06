@@ -58,11 +58,23 @@ function test_utf(): test.TestOutcome {
   return test.assert_eq_array(got, ["c😀��", "c�", "c� ����😀"]);
 }
 
+function test_decode_view(): test.TestOutcome {
+  let bytes = "A😀Z".as_bytes();
+  let d = encoding.decoder("UTF-8");
+  return test.assert_eq_array(
+    [
+      d.decode_view(bytes[1:5]), d.decode_view(bytes[1:4]), d.decode_view(bytes[5:5]),
+    ],
+    ["😀", "�", ""],
+  );
+}
+
 function main(): i32 {
   let r = test.new("encoding");
   r = r.it("labels", test_labels);
   r = r.it("single-byte encodings", test_single_byte);
   r = r.it("multi-byte encodings", test_multi_byte);
   r = r.it("UTF-8 and UTF-16", test_utf);
+  r = r.it("decode a borrowed byte range", test_decode_view);
   return r.finish();
 }

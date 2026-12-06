@@ -1,0 +1,26 @@
+trait Value {
+  function make(): Self;
+}
+
+trait Factory {
+  function pair[T: Value, U: Value](first: T): (T, U) {
+    return (first, U.make());
+  }
+}
+
+struct P {}
+
+impl Value for P {
+  function make(): P {
+    return P {};
+  }
+}
+
+function missing[F: Factory](): i32 {
+  let pair = F.pair(P {});
+  return 0;
+}
+
+function main(): i32 {
+  return 0;
+}

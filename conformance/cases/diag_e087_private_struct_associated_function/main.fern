@@ -1,0 +1,5 @@
+import "./lib";
+
+function main(): i32 {
+  return lib.Builder.fresh();
+}

@@ -5,6 +5,7 @@ import "std/utf8";
 import "std/encoding" as charset;
 import "std/string";
 import "./objects";
+import "./shiftjis";
 
 // Names for US-ASCII used by Git's iconv conversion.
 function ascii_encoding(name: string): boolean {
@@ -693,7 +694,7 @@ function marked_utf16be(label: string): boolean {
 
 pub function can_renormalize(label: string): boolean {
   let name = converter_name(label);
-  return marked_utf16be(label) || wide_format(name) != "" || is_single_byte(name) || iconv_utf8_alias(label) || ucs2_format(name).is_some() || ucs4_byte_order(name).is_some();
+  return marked_utf16be(label) || wide_format(name) != "" || is_single_byte(name) || shiftjis.recognizes(name) || iconv_utf8_alias(label) || ucs2_format(name).is_some() || ucs4_byte_order(name).is_some();
 }
 
 function ucs2_encoding(format: Ucs2, bytes: u8[], checkout: boolean): Option[u8[]] {
@@ -745,6 +746,9 @@ function encode_wide(bytes: u8[], width: i32, little: boolean, mark: boolean, fu
 }
 
 function legacy_encoding(name: string, bytes: u8[], checkout: boolean): Option[u8[]] {
+  if (shiftjis.recognizes(name)) {
+    return if (checkout) { shiftjis.encode(bytes, shiftjis.windows(name)) } else { shiftjis.decode(bytes, shiftjis.windows(name)) };
+  }
   return match (ucs2_format(name)) {
     Some(format) => ucs2_encoding(format, bytes, checkout),
     None => single_byte_encoding(name, bytes, checkout),

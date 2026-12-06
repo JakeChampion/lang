@@ -231,5 +231,18 @@ The area is not a box, so nothing releases it.
    (`TestSelfHostServeAllocsCensusTLS` names the site). The box goes only
    when such a caller gives the parts on, with no box between.
 
+   Done (`TestSelfHostResultAreaGivenOn`):
+
+   - A caller that returns a call result as the payload of its own area
+     result does not keep the result whole (`sempair.taken_apart`). The
+     callee writes the parts, and the caller writes them to its own area.
+   - The base of an update stays split when each caller takes the new
+     record apart (`sempair.update_apart`).
+   - A parameter stays whole for the reuse of its box only when the result
+     is a box (`sempair.boxed_result`).
+
+   Open: the TLS server keeps `Out` whole in the loops of `__server_run` and
+   `__server_drain`. The phi of each loop needs the parts apart.
+
 Each step is one pull request with its own test, on x86-64, arm64 and
 wasm32, under `FERN_LEAKCHECK`.

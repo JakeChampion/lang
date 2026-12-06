@@ -216,10 +216,10 @@ function run(args: string[], text: string): string {
 }
 
 // A file on the command line that ripgrep maps into memory.
-const MAPPED: search.Source = search.Source { mapped: true, detect: search.DETECT_CONVERT, cap: search.BUFFER, read_ends: [] };
+const MAPPED: search.Source = search.Source { mapped: true, detect: search.DETECT_CONVERT, cap: search.BUFFER, read_ends: [], read_error: false };
 
 // A file that ripgrep searches as text, as with -a or --null-data.
-const TEXT_SOURCE: search.Source = search.Source { mapped: true, detect: search.DETECT_NONE, cap: search.BUFFER, read_ends: [] };
+const TEXT_SOURCE: search.Source = search.Source { mapped: true, detect: search.DETECT_NONE, cap: search.BUFFER, read_ends: [], read_error: false };
 
 // The output of rg with `args` on a file `a` that holds `text` and that
 // ripgrep reads from `src`, then the exit status.
@@ -677,6 +677,9 @@ function test_encoding(): test.TestOutcome {
     decoded([99u8, 0u8, 0u8, 216u8, 97u8], "UTF-16LE"),
     decoded([99u8, 233u8, 128u8], "windows-1252"),
     decoded([99u8, 233u8, 32u8, 226u8, 130u8], "UTF-8"),
+    decoded([27u8, 40u8, 74u8, 92u8], "ISO-2022-JP"),
+    decoded([27u8, 40u8, 74u8, 92u8], "Shift_JIS"),
+    decoded([0u8, 65u8], "UTF-16BE"), decoded([65u8, 0u8], "UTF-16LE"),
     decoded([130u8, 160u8, 65u8], "Shift_JIS"),
     decoded([164u8, 162u8], "EUC-JP"),
     decoded([176u8, 161u8], "EUC-KR"),
@@ -693,7 +696,7 @@ function test_encoding(): test.TestOutcome {
   ];
   return test.assert_eq_array(got, [
     "windows-1252", "UTF-8", "UTF-16LE", "UTF-16BE", "none", "", "Shift_JIS", "",
-    "cé|d", "c😀|d", "c��|d", "cé€|d", "c� �|d", "あA|d", "あ|d", "가|d", "\u{0080}�|d", "一|d", "あa|d", "П|d",
+    "cé|d", "c😀|d", "c��|d", "cé€|d", "c� �|d", "¥|d", "\x1b(J\\|d", "A|d", "A|d", "あA|d", "あ|d", "가|d", "\u{0080}�|d", "一|d", "あa|d", "П|d",
     "c|d", "\u{FEFF}c|r", "c\x00|r", "ÿ|d", "�|d", "a|d",
   ]);
 }
@@ -1216,8 +1219,8 @@ function late_nul(): string {
 
 function test_binary_buffers(): test.TestOutcome {
   let text = late_nul();
-  let read = search.Source { mapped: false, detect: search.DETECT_CONVERT, cap: search.BUFFER, read_ends: [] };
-  let walked = search.Source { mapped: false, detect: search.DETECT_QUIT, cap: search.BUFFER, read_ends: [] };
+  let read = search.Source { mapped: false, detect: search.DETECT_CONVERT, cap: search.BUFFER, read_ends: [], read_error: false };
+  let walked = search.Source { mapped: false, detect: search.DETECT_QUIT, cap: search.BUFFER, read_ends: [], read_error: false };
   let grown = search.Source { ...walked, cap: search.BUFFER * 3 };
   // The match at the first buffer boundary consumes its last context line.
   // A NUL in the next fill stops the sink before the second match.

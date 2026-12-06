@@ -379,6 +379,7 @@ var stdlibModuleReach = map[string]string{
 	"std/pagetable":                           "privileged",
 	"std/path":                                "",
 	"std/pcre":                                "",
+	"std/pcre/scriptdata":                     "",
 	"std/peg":                                 "",
 	"std/platform":                            "config,env,fs,host,ktls,log,mmio,mmsg,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
 	"std/pmap":                                "",

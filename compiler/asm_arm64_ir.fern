@@ -3305,7 +3305,7 @@ function ssa_rc_guard(s: asmcore.EmitState, v: i32, p: string, done: asmcore.Lab
     s = ssa_bcond(s, CC_LO, done);
   }
   if (strip) {
-    s = ssa_and_imm(s, "x7", p, 0 - 3i64, "0xfffffffffffffffd");
+    s = ssa_and_imm(s, "x7", p, -3i64, "0xfffffffffffffffd");
   }
   return s;
 }
@@ -5776,7 +5776,7 @@ function ssa_unique_flags(reg_of: i32[], v: i32, aligned: boolean, join: string,
   }
   let base = p;
   if (!aligned) {
-    s = ssa_and_imm(s, "x7", p, 0 - 3i64, "0xfffffffffffffffd");
+    s = ssa_and_imm(s, "x7", p, -3i64, "0xfffffffffffffffd");
     base = "x7";
   }
   s = ssa_unscaled(s, true, "w5", base, -8);
@@ -8336,7 +8336,7 @@ function emit_runtime(roots: string, s: asmcore.EmitState): asmcore.EmitState {
     return emit_runtime_module(s.runtime_units.mods[at], s.runtime_units.lowered[at], s);
   }
   let m = rtmodule.load(asmcore.runtime_files(s, s.runtime_target), roots);
-  let lowered = s.rt_lower(m);
+  let lowered = s.lower_runtime(m);
   return emit_runtime_module(m, lowered, asmcore.with_runtime_unit(s, roots, m, lowered));
 }
 

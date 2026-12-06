@@ -64,7 +64,8 @@ function in_lambda(n: i32): Result[i32, string] {
     let v = step(k)?;
     return Ok(v * 2);
   };
-  let r = inner(n);
+  let callbacks = [inner];
+  let r = callbacks[0](n);
   print("after lambda");
   return r;
 }
@@ -83,6 +84,9 @@ function show(r: Result[i32, string]): void {
 function main(): i32 {
   show(run(1));
   show(run(5));
+  let callbacks = [run];
+  show(callbacks[0](1));
+  show(callbacks[0](5));
   show(nested(1));
   show(nested(4));
   show(late(1));

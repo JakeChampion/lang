@@ -79,6 +79,77 @@ function id[T](x: T): T { return x; }
 trait Choose { function choose[T](first: T, next: T): T { return next; } }
 impl Choose for P {}
 function main(): i32 { return P.choose(7, id(42)); }`, 42},
+	{"generic-associated-method-and-receiver", `trait Construct { function create(n: i32): Self; }
+trait Factory { function make[T: Construct](sample: T, n: i32): T { return T.create(n); } }
+struct Product { value: i32 }
+impl Construct for Product { function create(n: i32): Self { return Product { value: n + 3 }; } }
+struct Builder[R] { item: R }
+impl[R] Factory for Builder[R] {}
+function call[B: Factory](seed: Product): Product { return B.make(seed, 4); }
+function main(): i32 {
+  let seed = Product { value: 0 };
+  let p = call[Builder[i32]](seed);
+  return p.value;
+}`, 7},
+	{"generic-associated-nested-array-depth", `struct Box[T] { item: T }
+trait Value { function score(): i32; }
+struct P { n: i32 }
+impl Value for P { function score(): i32 { return 3; } }
+trait Pick {
+  function first[T](x: Box[T[]]): T { return x.item[0]; }
+  function inner[T: Value](x: Box[T[][]]): i32 { return T.score(); }
+}
+struct Picker { n: i32 }
+impl Pick for Picker {}
+function main(): i32 {
+  let grid: Box[P[][]] = Box { item: [[P { n: 11 }]] };
+  let row = Picker.first(grid);
+  let n = Picker.inner(grid);
+  return row[0].n + n;
+}`, 14},
+	{"generic-associated-nested-argument", `struct Box[T] { item: T }
+trait Value { function n(): i32; }
+struct P { x: i32 }
+impl Value for P { function n(): i32 { return 3; } }
+trait Factory { function fetch[T: Value](b: Box[T]): i32 { return T.n(); } }
+struct Maker { n: i32 }
+impl Factory for Maker {}
+struct Holder { part: Box[P] }
+function main(): i32 {
+  let b: Box[P] = Box { item: P { x: 1 } };
+  let h = Holder { part: b };
+  let boxes: Box[P][] = [b];
+  let sum = 0;
+  for i in 0..4 { sum += Maker.fetch(b) + Maker.fetch(h.part) + Maker.fetch(boxes[0]); }
+  return sum;
+}`, 36},
+	{"generic-associated-nested-expected-result", `struct Box[T] { item: T }
+trait Value { function make(): Self; }
+struct P { x: i32 }
+impl Value for P { function make(): Self { return P { x: 3 }; } }
+trait Factory { function fetch[T: Value](): Box[T] { return Box { item: T.make() }; } }
+struct Maker { n: i32 }
+impl Factory for Maker {}
+function main(): i32 {
+  let sum = 0;
+  for i in 0..4 {
+    let b: Box[P] = Maker.fetch();
+    sum += b.item.x;
+  }
+  return sum;
+}`, 12},
+	{"generic-associated-renamed-impl-parameter", `trait Construct { function create(n: i32): Self; }
+trait Empty { function empty(): Self; }
+struct Product { value: i32 }
+impl Construct for Product { function create(n: i32): Self { return Product { value: n + 3 }; } }
+struct Package[A] { item: A }
+impl[P: Construct] Empty for Package[P] {
+  function empty(): Self { return Package { item: P.create(4) }; }
+}
+function main(): i32 {
+  let p: Package[Product] = Package.empty();
+  return p.item.value;
+}`, 7},
 	{"default-one", "function inc(n: i32, by: i32 = 1): i32 { return n + by; } function main(): i32 { return inc(41); }", 42},
 	{"default-multi", "function box(w: i32, h: i32 = 2, d: i32 = 3): i32 { return w * 100 + h * 10 + d; } function main(): i32 { return box(1) - 81; }", 42},
 	{"float", "function main(): i32 { let f: f64 = 3.5; let g: f64 = 2.5; if (f + g > 5.0) { return 7; } return 0; }", 7},

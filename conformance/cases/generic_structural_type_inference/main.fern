@@ -1,0 +1,73 @@
+struct Box[T] { item: T }
+
+trait Value {
+  function make(): Self;
+}
+
+struct P { n: i32 }
+
+impl Value for P {
+  function make(): Self {
+    return P { n: 7 };
+  }
+}
+
+trait Factory {
+  function direct[T: Value](v: (i32, T)): T {
+    return T.make();
+  }
+  function nested[T: Value](v: Box[(i32, T)]): T {
+    return T.make();
+  }
+  function from_callback[T: Value](v: Box[(i32) => T]): T {
+    let cb = v.item;
+    return cb(11);
+  }
+  function pair_with[T: Value, U: Value](first: T): (T, U) {
+    return (first, U.make());
+  }
+  function pair[T: Value](): (i32, T) {
+    return (2, T.make());
+  }
+}
+
+function callback[T: Value](v: Box[(i32) => T]): T {
+  return T.make();
+}
+
+struct Maker { n: i32 }
+
+impl Factory for Maker {}
+
+struct GenericMaker[A] { item: A }
+
+impl[A] Factory for GenericMaker[A] {}
+
+function mixed_pair[F: Factory](witness: F, value: P): i32 {
+  let mixed: (P, P) = F.pair_with(value);
+  let (_, extra) = mixed;
+  return extra.n;
+}
+
+function through_bound[F: Factory](witness: F, cb: Box[(i32) => P]): i32 {
+  let value = F.from_callback(cb);
+  let pair: (i32, P) = F.pair();
+  let (_, last) = pair;
+  return value.n + last.n + mixed_pair(witness, value);
+}
+
+function main(): i32 {
+  let p: (i32, P) = (1, P { n: 2 });
+  let b: Box[(i32, P)] = Box { item: p };
+  let a = Maker.direct(p);
+  let next = Maker.nested(b);
+  let pair: (i32, P) = Maker.pair();
+  let (_, last) = pair;
+  let offset = p.0;
+  let cb: Box[(i32) => P] = Box { item: (x: i32): P => P { n: x + offset } };
+  let other = callback(cb);
+  let associated = Maker.from_callback(cb);
+  let generic: GenericMaker[i32] = GenericMaker { item: 0 };
+  let other_owner: GenericMaker[string] = GenericMaker { item: "fern" };
+  return through_bound(other_owner, cb) + through_bound(generic, cb) + through_bound(Maker { n: 0 }, cb) + associated.n + other.n + a.n + next.n + last.n;
+}
