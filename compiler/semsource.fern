@@ -1402,17 +1402,22 @@ function record_sig(t: typeinfo.Type, s: State): Option[checker.StructSig] {
   return None;
 }
 
+// The value of the field `fd` of a built-in handle.
+function handle_descriptor(handle: Value): Value {
+  if (semtypes.is_socket(handle.s.values[handle.id])) {
+    return socket_number(handle);
+  }
+  return define(handle.s, ssasem.cast(), [handle.id], 0, "", typeinfo.t_i32());
+}
+
 function record_field(fa: ast.ExprFieldAccess, s: State): Value {
   let container = expr(fa.obj, s, typeinfo.unchecked());
   s = container.s;
   if (!s.ok) {
     return container;
   }
-  if (fa.field == "fd" && semtypes.is_socket(s.values[container.id])) {
-    return socket_number(container);
-  }
   if (fa.field == "fd" && semtypes.is_fd_handle(s.values[container.id])) {
-    return define(s, ssasem.cast(), [container.id], 0, "", typeinfo.t_i32());
+    return handle_descriptor(container);
   }
   let Some(sig) = record_sig(s.values[container.id], s) else {
     return refused(s, "unsupported projection");
@@ -4537,6 +4542,9 @@ function destructure_tuple(d: ast.Destr, whole: i32, s: State, after: checker.Sc
 }
 
 function destructure_record(d: ast.Destr, whole: i32, s: State, after: checker.Scope): State {
+  if (semtypes.is_fd_handle(s.values[whole])) {
+    return destructure_handle(d, whole, s, after);
+  }
   let Some(sig) = record_sig(s.values[whole], s) else {
     return fail(s, "unsupported destructuring declaration");
   };
@@ -4550,6 +4558,23 @@ function destructure_record(d: ast.Destr, whole: i32, s: State, after: checker.S
     }
     let part = field_read(s, whole, at, d.fields[i], sig.field_types[at]);
     s = bind_projection(part.s, d.binds[i].name, part.id, after);
+    if (!s.ok) {
+      return s;
+    }
+  }
+  return s;
+}
+
+function destructure_handle(d: ast.Destr, whole: i32, s: State, after: checker.Scope): State {
+  if (d.fields.len() != d.binds.len()) {
+    return fail(s, "unsupported destructuring declaration");
+  }
+  for i in 0..d.binds.len() {
+    if (d.fields[i] != "fd") {
+      return fail(s, "record projection contract");
+    }
+    let fd = handle_descriptor(Value { s: s, id: whole });
+    s = bind_projection(fd.s, d.binds[i].name, fd.id, after);
     if (!s.ok) {
       return s;
     }
