@@ -61,6 +61,8 @@ function main(): i32 {
   out = out + "add=" + util.i32_to_string(ir.kind_id("add")) + "\n";
   out = out + "call_direct=" + util.i32_to_string(ir.kind_id("call_direct")) + "\n";
   out = out + "return=" + util.i32_to_string(ir.kind_id("return")) + "\n";
+  out = out + "br_table=" + util.i32_to_string(ir.kind_id("br_table")) + "\n";
+  out = out + "variant_index=" + util.i32_to_string(ir.kind_id("variant_index")) + "\n";
 
   out = out + "is_const const_i32=" + b2s(ir.is_const_kind(ir.kind_id("const_i32")))
     + " const_str=" + b2s(ir.is_const_kind(ir.kind_id("const_str")))

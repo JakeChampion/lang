@@ -28,6 +28,9 @@ func TestSelfHostEnumTagsContiguous(t *testing.T) {
 		"order moved: [the tag order of E$B changed after the lowering]\n" +
 		"order joined: [the tag order of E$C changed after the lowering]\n" +
 		"order lost: [the tag order of E$Z changed after the lowering]\n" +
+		"places: 1 1 7\n" +
+		"rebased order: []\n" +
+		"unrebased order: [the tags of E$A and the shapes before it are not consecutive after the lowering]\n" +
 		"kept: X E$A E$B\n" +
 		"builtin gap: (none)\n"
 
