@@ -2095,10 +2095,10 @@ function settle_edge(own d: u8[], at: i32, length: i32, step: i32): u8[] {
 // in the middle part.
 struct Kept { classes: i32[], real: i32[] }
 
-function keep_lines(eq: i32[], d: u8[], minimal: boolean): Kept {
+function keep_lines(eq: i32[], d: u8[]): Kept {
   let n = 0;
   for i in 0..eq.len() {
-    if (minimal || d[i] == 0 as u8) {
+    if (d[i] == 0 as u8) {
       n += 1;
     }
   }
@@ -2106,7 +2106,7 @@ function keep_lines(eq: i32[], d: u8[], minimal: boolean): Kept {
   let real = __alloc_i32(n);
   let j = 0;
   for i in 0..eq.len() {
-    if (minimal || d[i] == 0 as u8) {
+    if (d[i] == 0 as u8) {
       cls = cls.with(j, eq[i]);
       real = real.with(j, i);
       j += 1;
@@ -2121,23 +2121,13 @@ function flag_base(f: i32, len0: i32): i32 {
   return if (f == 0) { 1 } else { len0 + 3 };
 }
 
-function mark_discards(own flags: u8[], d: u8[], base: i32, minimal: boolean): u8[] {
-  if (minimal) {
-    return flags;
-  }
+function mark_discards(own flags: u8[], d: u8[], base: i32): u8[] {
   for i in 0..d.len() {
     if (d[i] != 0 as u8) {
       flags = flags.with(base + i, 1 as u8);
     }
   }
   return flags;
-}
-
-// compareseq: mark the lines that the shortest edit script deletes and
-// inserts, with the search and the heuristics of GNU diff.
-function compareseq(own flags: u8[], x: Kept, y: Kept, len0: i32, minimal: boolean, heuristic: boolean): u8[] {
-  let search = linediff.gnu_search(x.classes.len(), y.classes.len(), minimal, heuristic);
-  return linediff.compareseq(flags, x.classes, x.real, y.classes, y.real, 1, flag_base(1, len0), minimal, search);
 }
 
 // shift_boundaries: move each run of changes back to merge it with an
@@ -2253,19 +2243,7 @@ function build_script(flags: u8[], len0: i32, len1: i32): Script {
   return Script { line0: l0, line1: l1, del: dl, ins: il };
 }
 
-// The edit script of two prepared files under the options, with the first
-// line of the middle part.
-function diff_texts(cfg: Cfg, a: Text, b: Text): (Script, i32) {
-  let ends = identical_ends(a, b, cfg.horizon);
-  let first = ends.0;
-  let len0 = ends.1;
-  let len1 = ends.2;
-  let ccfg = cfg;
-  if (cfg.white == WS_TAB && __memchr_bytes(a.buf, 9, 0) < 0 && __memchr_bytes(b.buf, 9, 0) < 0) {
-    // With no tab in either file, -E compares the lines as they are.
-    ccfg = Cfg { ...cfg, white: WS_NONE };
-  }
-  let cls = classes(ccfg, [a, b], first, [len0, len1]);
+function compare_with_discards(own flags: u8[], cls: Classes, len0: i32, heuristic: boolean): u8[] {
   let counts0 = __alloc_i32(cls.count);
   let counts1 = __alloc_i32(cls.count);
   for c in cls.eq0 {
@@ -2276,12 +2254,40 @@ function diff_texts(cfg: Cfg, a: Text, b: Text): (Script, i32) {
   }
   let d0 = settle_marks(discard_marks(cls.eq0, counts1));
   let d1 = settle_marks(discard_marks(cls.eq1, counts0));
+  flags = mark_discards(flags, d0, flag_base(0, len0));
+  flags = mark_discards(flags, d1, flag_base(1, len0));
+  let x = keep_lines(cls.eq0, d0);
+  let y = keep_lines(cls.eq1, d1);
+  let search = linediff.gnu_search(x.classes.len(), y.classes.len(), false, heuristic);
+  return linediff.compareseq(flags, x.classes, x.real, y.classes, y.real, 1, flag_base(1, len0), false, search);
+}
+
+// The edit script of two prepared files under the options, with the first
+// line of the middle part.
+function diff_texts(cfg: Cfg, a: Text, b: Text): (Script, i32) {
+  let ends = identical_ends(a, b, cfg.horizon);
+  let first = ends.0;
+  let len0 = ends.1;
+  let len1 = ends.2;
+  if (len0 == 0 && len1 == 0) {
+    return (Script { line0: [], line1: [], del: [], ins: [] }, first);
+  }
+  if (len0 == 0 || len1 == 0) {
+    return (Script { line0: [0], line1: [0], del: [len0], ins: [len1] }, first);
+  }
+  let ccfg = cfg;
+  if (cfg.white == WS_TAB && __memchr_bytes(a.buf, 9, 0) < 0 && __memchr_bytes(b.buf, 9, 0) < 0) {
+    // With no tab in either file, -E compares the lines as they are.
+    ccfg = Cfg { ...cfg, white: WS_NONE };
+  }
+  let cls = classes(ccfg, [a, b], first, [len0, len1]);
   let flags = __alloc_u8(len0 + len1 + 4);
-  flags = mark_discards(flags, d0, flag_base(0, len0), cfg.minimal);
-  flags = mark_discards(flags, d1, flag_base(1, len0), cfg.minimal);
-  let x = keep_lines(cls.eq0, d0, cfg.minimal);
-  let y = keep_lines(cls.eq1, d1, cfg.minimal);
-  flags = compareseq(flags, x, y, len0, cfg.minimal, cfg.speed);
+  if (cfg.minimal) {
+    let search = linediff.gnu_search(len0, len1, true, cfg.speed);
+    flags = linediff.compareseq(flags, cls.eq0, [], cls.eq1, [], 1, flag_base(1, len0), true, search);
+  } else {
+    flags = compare_with_discards(flags, cls, len0, cfg.speed);
+  }
   flags = shift_boundaries(flags, [cls.eq0, cls.eq1], len0);
   return (build_script(flags, len0, len1), first);
 }
