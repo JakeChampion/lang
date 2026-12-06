@@ -661,7 +661,7 @@ function owned_values(f: ssasem.Func, modes: i32[], defs: ssa.SInst[], a: ssasem
     for ins in b.insts {
       let owns = false;
       if (ins.kind_tag == ssa.PARAM) {
-        owns = modes[ins.imm] == counted_mode();
+        owns = modes[ins.imm] == counted_mode() && ssasem.counted(f, f.values[ins.result]);
       }
       if (ins.kind_tag != ssa.PHI && fresh_unit(ins.kind_tag)) {
         owns = ssasem.counted(f, f.values[ins.result]) && !(ins.kind_tag == ssasem.cell_get() && ssasem.cell_borrowed(cells, ins.result));
