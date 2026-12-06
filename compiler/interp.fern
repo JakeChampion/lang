@@ -7049,7 +7049,7 @@ function static_type_args(fd: ast.FuncDecl, args: ast.Expr[], vals: Value[], env
         break;
       }
       let vc = tyarg_match(fd.params[j].type_name, tp, vals[j]);
-      let sc = tyarg_match_names(fd.params[j].type_name, tp, bound_type_spelling(env.static_type_of(args[j]), env));
+      let sc = match_call_spelling(env.funcs, fd.params[j].type_name, tp, bound_type_spelling(env.static_type_of(args[j]), env));
       if (sc.len() > vc.len() && (vc.len() == 0 || util.base_type_name(sc) == util.base_type_name(vc))) {
         while (out.len() < fd.type_params.len().max(fd.all_type_params.len())) {
           out = out.append("");
@@ -8046,6 +8046,16 @@ function call_type_ref(funcs: Funcs, spelling: string): parser.TypeRef {
   return if (at >= 0) { funcs.types.refs[at] } else { run_time_ref(funcs, spelling) };
 }
 
+function match_call_spelling(funcs: Funcs, decl: string, tp: string, actual: string): string {
+  if (util.index_of_sub(decl, "[") < 0 || decl.ends_with("[]")) {
+    return tyarg_match_names(decl, tp, actual);
+  }
+  if (actual.len() == 0 || parser.plain_type_spelling(actual)) {
+    return "";
+  }
+  return tyarg_match_refs(call_type_ref(funcs, decl), tp, call_type_ref(funcs, actual));
+}
+
 function bind_tyargs(env: Env, fd: ast.FuncDecl, has_recv: boolean, recv: Value, args: Value[], type_args: string[], expect: string): Env {
   let e = env;
   let t = 0;
@@ -8075,11 +8085,7 @@ function bind_tyargs(env: Env, fd: ast.FuncDecl, has_recv: boolean, recv: Value,
       j += 1;
     }
     if (concrete.len() == 0 && expect.len() > 0) {
-      if (util.index_of_sub(fd.ret_type, "[") < 0 || fd.ret_type.ends_with("[]")) {
-        concrete = tyarg_match_names(fd.ret_type, tp, expect);
-      } else if (!parser.plain_type_spelling(expect)) {
-        concrete = tyarg_match_refs(call_type_ref(e.funcs, fd.ret_type), tp, call_type_ref(e.funcs, expect));
-      }
+      concrete = match_call_spelling(e.funcs, fd.ret_type, tp, expect);
     }
     if (parser.is_const_arg(concrete)) {
       e = e.bind_type(tp, v_int(util.digits_to_i32(concrete)));
