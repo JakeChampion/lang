@@ -1,0 +1,7 @@
+// The counter for a web page: web/app.html shows it on a canvas.
+import "std/android/ui/web";
+import "./counter";
+
+function main(): i32 {
+  return web.run(counter.Model { count: 0 }, counter.program());
+}
