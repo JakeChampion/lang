@@ -74,13 +74,30 @@ fern -apk press.apk -apk-run examples/android/press/app.fern
 
 The [nightly release](https://github.com/JakeChampion/lang/releases/tag/nightly) has a signed `fern-press.apk` from `main`. Each nightly uses the same key, so it installs over the one before it.
 
+## On a web page
+
+`web.fern` is the same program as a WASI command of `std/android/ui/web`.
+`web/build-apps.sh` compiles it, and `web/app.html?app=press` shows it on
+a canvas. The page is the phone:
+
+- The browser shows its chooser of files and decodes the image. The page
+  gives Press the pixels, at no more than 1280 pixels on each side. An
+  animation opens as its first frame.
+- Save and Share download the file.
+- Press shows the result of a JPEG or a WebP file. For a different
+  format, the comparison shows the image that you chose on the two sides.
+- The page writes lossless WebP only. `std/webp` has no encoder for a
+  WebP file with a quality.
+
 ## Tests
 
-`internal/testing/e2e/android_press_test.go` runs two checks:
+`internal/testing/e2e/android_press_test.go` runs three checks:
 
 - `TestAndroidPressProgram` runs `press_test.fern`. With `PRESS_UI_PNG`
   set to a directory, the test writes the screens there as PNG files.
 - `TestAndroidPressApk` builds the APK and checks its entries.
+- `TestAndroidPressWeb` builds `web.fern` for WebAssembly and runs it under
+  wasmtime: it opens an image, waits for the JPEG file, and saves it.
 
 The Android CI lane runs `emulator_check.py`. It taps the button that
 opens the picker, and requires the picker of Android. Then it presses the

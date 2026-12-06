@@ -30,7 +30,7 @@ func gnuArm64Oracle(t *testing.T) gnuAsOracle {
 	if runtime.GOARCH == "arm64" {
 		names = append(names, "as")
 	}
-	o := gnuOracle(t, names, prefix, []string{"-march=armv8.2-a+crypto"}, "\tret\n")
+	o := gnuOracle(t, names, prefix, []string{"-march=armv8.2-a+crypto+memtag"}, "\tret\n")
 	return o
 }
 

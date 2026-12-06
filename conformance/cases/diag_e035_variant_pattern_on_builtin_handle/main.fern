@@ -1,0 +1,12 @@
+// A built-in handle is a struct. A variant pattern on it is E035, as for a
+// declared struct.
+function probe(r: Reader): i32 {
+    match (r) {
+        Some(x) => { return 1; },
+        _ => { return 0; }
+    }
+}
+
+function main(): i32 {
+    return 0;
+}

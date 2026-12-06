@@ -46,15 +46,15 @@ func buildWebApp(t *testing.T, app string) (wasm, fonts string) {
 	return wasm, fonts
 }
 
-// runWebApp replays the lines of `stdin` on the module of buildWebApp. It
-// returns the pixels of the last frame, and what the program asked of the
-// device.
-func runWebApp(t *testing.T, wasm, stdin string) (frame, notes string) {
+// runWebApp gives the lines of `stdin`, then a `frame` line, to the module
+// of buildWebApp. It returns the pixels of each frame that the lines asked
+// for, and what the program asked of the device.
+func runWebApp(t *testing.T, wasm, stdin string) (frames, notes string) {
 	t.Helper()
 	// wasmtime runs _start. With --invoke main it writes the result of
 	// main to stdout after the frame.
 	cmd := exec.Command("wasmtime", "run", wasm)
-	cmd.Stdin = strings.NewReader(stdin)
+	cmd.Stdin = strings.NewReader(stdin + "frame\n")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -99,6 +99,18 @@ func TestAndroidCounterWeb(t *testing.T) {
 	_, stderr = run("window 720 1280 2\n" + fonts + tap)
 	if got, want := lastSpoken(stderr), "spoken Reset\tAdd one\tYou pressed the button\t1\ttime"; got != want {
 		t.Errorf("after one tap: %q, want %q", got, want)
+	}
+
+	// Each frame line gives the screen at that time.
+	both, _ := run("window 720 1280 2\n" + fonts + "frame\n" + tap)
+	if len(both) != 2*len(light) {
+		t.Fatalf("two frame lines gave %d bytes, want %d", len(both), 2*len(light))
+	}
+	if both[:len(light)] != light {
+		t.Error("the frame before the tap is not the first screen")
+	}
+	if both[len(light):] == light {
+		t.Error("the frame after the tap is the first screen")
 	}
 
 	// With no window line, the window has the same size.

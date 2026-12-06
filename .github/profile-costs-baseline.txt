@@ -36,10 +36,10 @@ profile/arm64-linux/closure_call.safe.bytes	6472
 profile/arm64-linux/closure_call.safe.emit	1373
 profile/arm64-linux/deflate_decode.diagnostic.bytes	160376
 profile/arm64-linux/deflate_decode.diagnostic.emit	22794
-profile/arm64-linux/deflate_decode.hardened.bytes	68984
-profile/arm64-linux/deflate_decode.hardened.emit	16397
-profile/arm64-linux/deflate_decode.minimal.bytes	51320
-profile/arm64-linux/deflate_decode.minimal.emit	11970
+profile/arm64-linux/deflate_decode.hardened.bytes	69784
+profile/arm64-linux/deflate_decode.hardened.emit	16592
+profile/arm64-linux/deflate_decode.minimal.bytes	51848
+profile/arm64-linux/deflate_decode.minimal.emit	12097
 profile/arm64-linux/deflate_decode.safe.bytes	65224
 profile/arm64-linux/deflate_decode.safe.emit	15470
 profile/arm64-linux/enum_match.diagnostic.bytes	19224
@@ -55,7 +55,7 @@ profile/arm64-linux/http_hello.diagnostic.emit	28696
 profile/arm64-linux/http_hello.hardened.bytes	96168
 profile/arm64-linux/http_hello.hardened.emit	21963
 profile/arm64-linux/http_hello.minimal.bytes	70584
-profile/arm64-linux/http_hello.minimal.emit	15528
+profile/arm64-linux/http_hello.minimal.emit	15703
 profile/arm64-linux/http_hello.safe.bytes	89240
 profile/arm64-linux/http_hello.safe.emit	20207
 profile/arm64-linux/int_loop.diagnostic.bytes	8856
