@@ -1051,7 +1051,7 @@ function clone_bg(fd: ast.FuncDecl, key: string, impls: parser.ImplInfo[], reqs:
   }
   let (btp, bct) = bound_substitutions(fd, tparams, cts, impls);
   let rewritten = ast.FuncDecl { ...fd, body: bound_rewritten(fd, cts, reqs, funcs) };
-  return parser.instantiate_func(rewritten, parser.instance_name(fd.name, key), btp, bct, impls);
+  return parser.instantiate_func(rewritten, parser.instance_name(parser.template_name(fd), key), btp, bct, impls);
 }
 
 function bound_rewritten(fd: ast.FuncDecl, cts: string[], reqs: parser.TraitReq[], funcs: parser.MFns): ast.Stmt[] {

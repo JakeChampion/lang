@@ -7,7 +7,11 @@ import "core/int";
 trait Ident { function one(): Self; }
 trait From { function of(n: i32): Self; }
 
+struct Box[T] { item: T }
+
 trait Factory {
+    function boxed[T: Ident](): Box[T] { return Box { item: T.one() }; }
+    function from_box[T: Ident](b: Box[T]): T { return T.one(); }
     function fresh[T: Ident](): T { return T.one(); }
     function like[T: From](sample: T, n: i32): T { return T.of(n); }
 }
@@ -33,5 +37,9 @@ function main(): i32 {
     let chosen: B = Builder.fresh();
     let from_arg = Builder.like(a, 5);
     if (chosen.v != b.v || from_arg.v != c.v) { return 1; }
+    let boxed: Box[B] = Builder.boxed();
+    let seed: Box[A] = Box { item: c };
+    let inferred = Builder.from_box(seed);
+    if (boxed.item.v != 20 || inferred.v != 10) { return 2; }
     return a.v + b.v + c.v;
 }
