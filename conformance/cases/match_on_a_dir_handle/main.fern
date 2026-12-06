@@ -1,0 +1,41 @@
+// A Dir is a built-in handle. A struct pattern binds its descriptor.
+
+function dir_is_open(d: Dir): boolean {
+  match (d) {
+    Dir { fd } => {
+      return fd >= 0;
+    }
+  }
+}
+
+function main(): i32 {
+  match (temp_dir("fern-match-dir")) {
+    Err(_) => {
+      return 1;
+    },
+    Ok(path) => {
+      match (open_dir(path)) {
+        Ok(d) => {
+          print(f"dir open: {dir_is_open(d)}");
+          match (d.close()) {
+            Ok(_) => {},
+            Err(_) => {
+              return 2;
+            }
+          }
+        },
+        Err(_) => {
+          return 3;
+        }
+      }
+      match (remove_dir(path)) {
+        Ok(_) => {
+          return 0;
+        },
+        Err(_) => {
+          return 4;
+        }
+      }
+    }
+  }
+}
