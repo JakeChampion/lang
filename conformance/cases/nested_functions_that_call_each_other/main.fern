@@ -53,5 +53,16 @@ function main(): i32 {
     return red(n - 1);
   }
   print(f"{red(4)} {green(4)} {blue(4)}");
+  function hop(n: i32): i32 {
+    if (n == 0) { return step; }
+    if (n == 1) { return hop(0); }
+    return skip(n - 1);
+  }
+  function skip(n: i32): i32 {
+    if (n == 0) { return step + 1; }
+    return hop(n - 1);
+  }
+  let hops = [hop, skip];
+  print(f"{hops[0](1)} {hops[1](0)} {hops[1](2)}");
   return 0;
 }

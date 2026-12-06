@@ -7833,12 +7833,10 @@ function call_closure(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Fu
   for j in 0..fv.params.len() {
     env = env.bind_decl(fv.params[j].name, args[j], fv.params[j].type_name);
   }
-  // A nested function sees its own name.
-  if (fv.self_name.len() > 0) {
-    env = env.bind(fv.self_name, cv);
-  }
   if (fv.peers > 0) {
-    env = bind_peers(env, fv);
+    env = bind_peers(env, fv, cv);
+  } else if (fv.self_name.len() > 0) {
+    env = env.bind(fv.self_name, cv);
   }
   let step = call_block(heap, fv.body, unsafe { share_unchecked(env) }, fv.captures);
   if (step.sig != 1) {
@@ -12125,7 +12123,7 @@ function with_peers(member: Value, names: string[], members: Value[], types: str
   return member;
 }
 
-function bind_peers(own env: Env, fv: VFunc): Env {
+function bind_peers(own env: Env, fv: VFunc, self: Value): Env {
   let names: string[] = [];
   let members: Value[] = [];
   let types: string[] = [];
@@ -12136,7 +12134,8 @@ function bind_peers(own env: Env, fv: VFunc): Env {
   }
   let out = env;
   for k in 0..names.len() {
-    out = out.bind_decl(names[k], with_peers(members[k], names, members, types), types[k]);
+    let peer = if (names[k] == fv.self_name) { self } else { with_peers(members[k], names, members, types) };
+    out = out.bind_decl(names[k], peer, types[k]);
   }
   return out;
 }
