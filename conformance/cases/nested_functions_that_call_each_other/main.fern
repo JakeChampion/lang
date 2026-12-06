@@ -72,6 +72,10 @@ function counter_callback(seed: i32): (i32) => i32 {
   };
 }
 
+function twice(f: (i32) => i32): i32 {
+  return f(1) + f(2);
+}
+
 function main(): i32 {
   function is_even(n: i32): boolean {
     if (n == 0) { return true; }
@@ -143,5 +147,18 @@ function main(): i32 {
   print(f"{nested[0](2)} {independent[1](1)} {nested[1](1)}");
   let callback = counter_callback(10);
   print(f"{callback(2)} {callback(1)}");
+  let base = 7;
+  let result = twice((k: i32): i32 => {
+    function first(n: i32): i32 {
+      if (n == 0) { return base; }
+      return second(n - 1);
+    }
+    function second(n: i32): i32 {
+      if (n == 0) { return base + 1; }
+      return first(n - 1);
+    }
+    return first(k);
+  });
+  print(f"{result}");
   return 0;
 }

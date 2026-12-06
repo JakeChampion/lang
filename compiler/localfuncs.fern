@@ -117,8 +117,14 @@ pub function has_recursive_local(stmts: ast.Stmt[]): boolean {
   function vs(st: ast.Stmt, own hit: boolean): boolean {
     return hit || hl_owned_lists_have_cycle(st);
   }
+  function ve(e: ast.Expr, own hit: boolean): boolean {
+    if let ast.ExprLambda(lam) = e {
+      return hit || hl_list_has_cycle(lam.body);
+    }
+    return hit;
+  }
   for st in stmts {
-    if (astwalk.fold_stmt_spine(st, false, vs)) {
+    if (astwalk.fold_stmt_nodes(st, false, vs, ve, astwalk.descend_all)) {
       return true;
     }
   }
@@ -127,12 +133,6 @@ pub function has_recursive_local(stmts: ast.Stmt[]): boolean {
 
 function hl_owned_lists_have_cycle(st: ast.Stmt): boolean {
   match (st) {
-    ast.StmtVar(v) => {
-      return hl_lambda_has_cycle(v.init);
-    },
-    ast.StmtReturn(r) => {
-      return hl_lambda_has_cycle(r.value);
-    },
     ast.StmtIf(f) => {
       return hl_list_has_cycle(f.then_body) || hl_list_has_cycle(f.else_body);
     },
@@ -154,13 +154,6 @@ function hl_owned_lists_have_cycle(st: ast.Stmt): boolean {
       return false;
     }
   }
-}
-
-function hl_lambda_has_cycle(e: ast.Expr): boolean {
-  if let ast.ExprLambda(lam) = e {
-    return has_recursive_local(lam.body);
-  }
-  return false;
 }
 
 function hl_list_has_cycle(stmts: ast.Stmt[]): boolean {
@@ -262,13 +255,20 @@ function hl_cap_type(sc: HlScope, name: string): string {
 
 function hl_rewrite_match(m: ast.StmtMatch, sc: HlScope, hoisted: ast.FuncDecl[]): (ast.Stmt[], ast.FuncDecl[]) {
   let arms: ast.MatchArm[] = [];
-  let acc = hoisted;
+  let (subject, acc) = hl_rewrite_expr(m.scrutinee, sc, hoisted);
   for a in 0..m.arms.len() {
+    let arm = m.arms[a];
+    let guard = arm.guard;
+    if (arm.has_guard) {
+      let (value, added) = hl_rewrite_expr(guard, sc, acc);
+      guard = value;
+      acc = added;
+    }
     let (ar_stmts, ar_hoisted) = hl_rewrite(m.arms[a].body, sc, acc);
     acc = ar_hoisted;
-    arms = arms.append(ast.MatchArm { pattern: m.arms[a].pattern, body: ar_stmts, line: m.arms[a].line, col: m.arms[a].col, guard: m.arms[a].guard, has_guard: m.arms[a].has_guard, alt_cont: false });
+    arms = arms.append(ast.MatchArm { ...arm, guard: guard, body: ar_stmts });
   }
-  return ([astbuild.s_match_at(m.scrutinee, arms, m.line, m.col)], acc);
+  return ([astbuild.s_match_at(subject, arms, m.line, m.col)], acc);
 }
 
 // The name of the module function for the nested function name of owner.
@@ -452,12 +452,25 @@ function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: ast.FuncDecl[
   return HlHoist { hoisted: acc, names: names, caps: caps };
 }
 
-function hl_rewrite_lambda(e: ast.Expr, sc: HlScope, hoisted: ast.FuncDecl[]): (ast.Expr, ast.FuncDecl[]) {
+function hl_rewrite_expr(e: ast.Expr, sc: HlScope, hoisted: ast.FuncDecl[]): (ast.Expr, ast.FuncDecl[]) {
   if let ast.ExprLambda(lam) = e {
     let (body, added) = hl_rewrite(lam.body, hl_lambda_scope(sc, lam), hoisted);
     if (added.len() > hoisted.len()) {
       return (ast.ExprLambda(ast.ExprLambda { ...lam, body: body }), added);
     }
+    return (e, hoisted);
+  }
+  let children = astwalk.expr_children(e);
+  let added = hoisted;
+  for i in 0..children.len() {
+    let (value, next) = hl_rewrite_expr(children[i], sc, added);
+    if (next.len() > added.len()) {
+      children = children.with(i, value);
+      added = next;
+    }
+  }
+  if (added.len() > hoisted.len()) {
+    return (astwalk.with_expr_children(e, children), added);
   }
   return (e, hoisted);
 }
@@ -535,7 +548,7 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
         }
         if (!did_lift) {
           let kept = work[i];
-          let (init, added) = hl_rewrite_lambda(v.init, sc, acc);
+          let (init, added) = hl_rewrite_expr(v.init, sc, acc);
           if (added.len() > acc.len()) {
             kept = ast.StmtVar(ast.StmtVar { ...v, init: init });
           }
@@ -545,25 +558,38 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
         }
       },
       ast.StmtReturn(r) => {
-        let (value, added) = hl_rewrite_lambda(r.value, sc, acc);
+        let (value, added) = hl_rewrite_expr(r.value, sc, acc);
         acc = added;
         out = out.append(ast.StmtReturn(ast.StmtReturn { ...r, value: value }));
       },
+      ast.StmtExpr(x) => {
+        let (value, added) = hl_rewrite_expr(x.value, sc, acc);
+        acc = added;
+        out = out.append(ast.StmtExpr(ast.StmtExpr { ...x, value: value }));
+      },
+      ast.StmtAssign(a) => {
+        let (value, added) = hl_rewrite_expr(a.value, sc, acc);
+        acc = added;
+        out = out.append(ast.StmtAssign(ast.StmtAssign { ...a, value: value }));
+      },
       ast.StmtIf(f) => {
-        let (tr_stmts, tr_hoisted) = hl_rewrite(f.then_body, sc, acc);
+        let (cond, added) = hl_rewrite_expr(f.cond, sc, acc);
+        let (tr_stmts, tr_hoisted) = hl_rewrite(f.then_body, sc, added);
         let (er_stmts, er_hoisted) = hl_rewrite(f.else_body, sc, tr_hoisted);
         acc = er_hoisted;
-        out = out.append(astbuild.s_if(f.cond, tr_stmts, er_stmts));
+        out = out.append(ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: tr_stmts, else_body: er_stmts }));
       },
       ast.StmtWhile(w) => {
-        let (wr_stmts, wr_hoisted) = hl_rewrite(w.body, sc, acc);
+        let (cond, added) = hl_rewrite_expr(w.cond, sc, acc);
+        let (wr_stmts, wr_hoisted) = hl_rewrite(w.body, sc, added);
         acc = wr_hoisted;
-        out = out.append(astbuild.s_while(w.cond, wr_stmts));
+        out = out.append(ast.StmtWhile(ast.StmtWhile { ...w, cond: cond, body: wr_stmts }));
       },
       ast.StmtFor(fr) => {
-        let (fr2_stmts, fr2_hoisted) = hl_rewrite(fr.body, sc, acc);
+        let (iter, added) = hl_rewrite_expr(fr.iter, sc, acc);
+        let (fr2_stmts, fr2_hoisted) = hl_rewrite(fr.body, sc, added);
         acc = fr2_hoisted;
-        out = out.append(ast.StmtFor(ast.StmtFor { ...fr, body: fr2_stmts, label: "", line: 0, col: 0 }));
+        out = out.append(ast.StmtFor(ast.StmtFor { ...fr, iter: iter, body: fr2_stmts }));
       },
       ast.StmtMatch(m) => {
         let (mr_stmts, mr_hoisted) = hl_rewrite_match(m, sc, acc);
