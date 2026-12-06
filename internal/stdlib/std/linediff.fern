@@ -332,6 +332,12 @@ function without_snakes(xv: i32[], yv: i32[], xoff_in: i32, xlim_in: i32, yoff_i
 // Marks the lines [from, to) of one sequence: the line `k` at
 // `flags[base + real[k]]`.
 function mark_all(own flags: u8[], real: i32[], base: i32, from: i32, to: i32): u8[] {
+  if (real.len() == 0) {
+    for k in from..to {
+      flags = flags.with(base + k, 1 as u8);
+    }
+    return flags;
+  }
   for k in from..to {
     flags = flags.with(base + real[k], 1 as u8);
   }
@@ -341,7 +347,8 @@ function mark_all(own flags: u8[], real: i32[], base: i32, from: i32, to: i32): 
 // Marks the lines that a shortest edit script of `xv` and `yv` deletes and
 // inserts: the line `k` of `xv` at `flags[base0 + xreal[k]]`, and the line
 // `k` of `yv` at `flags[base1 + yreal[k]]`. The two sequences hold the
-// class of each line. A stack holds the halves that wait, which gives the
+// class of each line. An empty position map uses sequence positions directly.
+// A stack holds the halves that wait, which gives the
 // marks of the recursion of GNU diff and xdiff.
 pub function compareseq(own flags: u8[], xv: i32[], xreal: i32[], yv: i32[], yreal: i32[], base0: i32, base1: i32, minimal: boolean, s: Search): u8[] {
   let n = xv.len();

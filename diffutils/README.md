@@ -240,3 +240,9 @@ loop over the diagonals:
   loop moves the start of each snake through a second register (#16418).
 
 These are causes in the compiler.
+
+With `--minimal`, the edit search uses every line in the differing region.
+It reads the original class arrays and marks positions directly. On x86-64
+Linux, two files containing the numbers 0 through 299999 on separate lines,
+with a changed line at each end, gave a peak RSS of 22,836 KiB for `diff -du`
+versus 24,888–24,892 KiB with the discard tables and position maps.

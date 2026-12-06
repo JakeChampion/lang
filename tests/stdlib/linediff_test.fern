@@ -152,6 +152,12 @@ function test_gnu_search(): test.TestOutcome {
   let x: i32[] = [0, 1, 2];
   let y: i32[] = [0, 2, 3];
   let flags = linediff.compareseq(__alloc_u8(10), x, [0, 1, 2], y, [0, 1, 2], 1, 6, false, linediff.gnu_search(3, 3, false, false));
+  let direct = linediff.compareseq(__alloc_u8(10), x, [], y, [], 1, 6, true, linediff.gnu_search(3, 3, true, false));
+  for i in 0..flags.len() {
+    if (direct[i] != flags[i]) {
+      return test.fail("identity positions with unequal bases");
+    }
+  }
   if (flags[2] != 1 as u8 || flags[1] != 0 as u8 || flags[3] != 0 as u8) {
     return test.fail("the second line of x is deleted");
   }
