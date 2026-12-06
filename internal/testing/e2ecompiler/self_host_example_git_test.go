@@ -306,8 +306,8 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 			t.Run("Shift-JIS working tree", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
-				writeFile := filepath.Join(dir, ".gitattributes")
-				if err := os.WriteFile(writeFile, []byte("*.jp working-tree-encoding=SHIFT-JIS\n"), 0644); err != nil {
+				attrs := filepath.Join(dir, ".gitattributes")
+				if err := os.WriteFile(attrs, []byte("*.jp working-tree-encoding=SHIFT-JIS\n*.win working-tree-encoding=CP932\n"), 0644); err != nil {
 					t.Fatal(err)
 				}
 				const work = "\x93\xfa\x96\x7b\xb1\\~\x81\x60"
@@ -324,6 +324,19 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				for _, invalid := range []string{"\x81", "\x81\x7f", "\x87\x40", "\xf0\x40"} {
 					gitCompare(t, oracle, port, dir, invalid, "hash-object", "-w", "--stdin", "--path=a.jp")
 				}
+				if _, why, code := oracle.run(t, dir, "", "config", "core.checkRoundtripEncoding", "CP932"); code != 0 {
+					t.Fatal(why)
+				}
+				// NEC and IBM extension bytes both name U+7E8A. Only the IBM
+				// spelling survives the write-side round-trip check.
+				for _, work := range []string{"\xed\x40", "\xfa\x5c", "\xf0\x40", "\x81\x60"} {
+					gitCompare(t, oracle, port, dir, work, "hash-object", "-w", "--stdin", "--path=a.win")
+				}
+				winID, why, code := oracle.run(t, dir, "纊～\\~", "hash-object", "-w", "--stdin", "--no-filters")
+				if code != 0 {
+					t.Fatal(why)
+				}
+				gitCompare(t, oracle, port, dir, "", "cat-file", "--filters", "--path=a.win", strings.TrimSpace(winID))
 			})
 			t.Run("batch follows tree symlinks", func(t *testing.T) {
 				dir := t.TempDir()

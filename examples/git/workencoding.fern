@@ -747,7 +747,7 @@ function encode_wide(bytes: u8[], width: i32, little: boolean, mark: boolean, fu
 
 function legacy_encoding(name: string, bytes: u8[], checkout: boolean): Option[u8[]] {
   if (shiftjis.recognizes(name)) {
-    return if (checkout) { shiftjis.encode(bytes) } else { shiftjis.decode(bytes) };
+    return if (checkout) { shiftjis.encode(bytes, shiftjis.windows(name)) } else { shiftjis.decode(bytes, shiftjis.windows(name)) };
   }
   return match (ucs2_format(name)) {
     Some(format) => ucs2_encoding(format, bytes, checkout),
