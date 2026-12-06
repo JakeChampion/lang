@@ -8336,7 +8336,7 @@ function emit_runtime(roots: string, s: asmcore.EmitState): asmcore.EmitState {
     return emit_runtime_module(s.runtime_units.mods[at], s.runtime_units.lowered[at], s);
   }
   let m = rtmodule.load(asmcore.runtime_files(s, s.runtime_target), roots);
-  let lowered = s.rt_lower(m);
+  let lowered = s.lower_runtime(m);
   return emit_runtime_module(m, lowered, asmcore.with_runtime_unit(s, roots, m, lowered));
 }
 
