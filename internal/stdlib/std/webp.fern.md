@@ -437,7 +437,9 @@ pub function encode_animation(animation: Animation): Result[u8[], AnimationEncod
     let size_at = body.len() + 4;
     body = frame_header_bytes(body, rect, frame.duration_ms);
     // encode_lossless writes one padded VP8L chunk after the 12-byte RIFF header.
-    for i in 12..still.len() { body = body.append(still[i]); }
+    for i in 12..still.len() {
+      body = body.append(still[i]);
+    }
     let size = body.len() - size_at - 4;
     body = set_le32(body, size_at, size);
     previous = frame.image.pixels;
