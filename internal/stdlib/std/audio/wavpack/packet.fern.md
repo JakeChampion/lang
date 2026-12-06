@@ -187,8 +187,8 @@ pub function decode(input: [u8], value: block.Block, limits: pcm.Limits, own out
   let count = pcm.sample_count(value.frames, channels, limits)?;
   let coded_channels = coded_channels(value)?;
   let coded_count = value.frames * coded_channels;
-  while (output.len() < count) {
-    output = output.append(0);
+  if (output.len() < count) {
+    output = __alloc_i32(count);
   }
   output = residuals(input, value, coded_channels, coded_count, output)?;
   output = reconstruct(output, coded_count, (value.flags & 16u32) != 0u32, value.crc)?;

@@ -10,7 +10,7 @@ The caller must use the same unchanged input view for later reads.
 Limits bound input bytes, blocks, metadata entries, and samples in each decoded group.
 Whole-file decode also bounds the complete output sample count.
 
-`FileReader.read` reuses caller output storage and keeps one packet scratch array.
+`FileReader.read` decodes complete single-block groups directly into caller output storage. Multiblock groups and partial seeks reuse one packet scratch array for interleaving or trimming.
 Only the prefix with `frame.frames * frame.info.format.channels` samples is valid.
 Float samples in this reader use raw IEEE 754 bits in the integer array.
 `decode_float` returns float values under Fern's floating-point contract.
@@ -23,6 +23,7 @@ The module performs no file or device I/O.
 <<*>>=
 // Bounded native lossless WavPack indexing, decode, and sample-accurate seeks.
 import "std/audio/pcm";
+import "std/i32";
 import "std/audio/wavpack/block";
 import "std/audio/wavpack/config";
 import "std/audio/wavpack/packet";
@@ -367,15 +368,41 @@ pub function (own value: FileReader) seek(frame: i64): Result[FileReader, pcm.Au
   return Ok(FileReader { ...value, group: low, skip: (frame - group.frame) as i32 });
 }
 
+function stored_padding(value: block.Block): i32 {
+  return if ((value.flags & 128u32) != 0u32) { 0 } else { (value.flags >> 13u32 & 31u32) as i32 };
+}
+
 function copy_packet(own output: i32[], scratch: [i32], value: block.Block, channels: i32, to: i32, channel: i32, skip: i32): i32[] {
   let width = packet.channels(value);
-  let padding = if ((value.flags & 128u32) != 0u32) { 0 } else { (value.flags >> 13u32 & 31u32) as i32 };
+  let padding = stored_padding(value);
   for frame in skip..value.frames {
     for c in 0..width {
       output = output.with(to + (frame - skip) * channels + channel + c, scratch[frame * width + c] >> padding);
     }
   }
   return output;
+}
+
+function remove_padding(own output: i32[], count: i32, padding: i32): i32[] {
+  if (padding != 0) {
+    for i in 0..count {
+      output = output.with(i, output[i] >> padding);
+    }
+  }
+  return output;
+}
+
+// The group overwrites its entire range. Preserve only preceding groups.
+function grow_group(previous: [i32], to: i32, count: i32): i32[] {
+  let output = __alloc_i32(to + count);
+  for i in 0..to.min(previous.len()) {
+    output = output.with(i, previous[i]);
+  }
+  return output;
+}
+
+function single_output(group: Group, skip: i32, to: i32): boolean {
+  return group.count == 1 && skip == 0 && to == 0;
 }
 
 function decode_group(input: [u8], index: Index, group: Group, skip: i32, to: i32, own scratch: i32[], own output: i32[]): Result[(i32[], i32[]), pcm.AudioError] {
@@ -387,8 +414,14 @@ function decode_group(input: [u8], index: Index, group: Group, skip: i32, to: i3
   if (to < 0 || to as i64 + count as i64 > 2147483647i64) {
     return Err(pcm.Limit);
   }
-  while (output.len() < to + count) {
-    output = output.append(0);
+  if (single_output(group, skip, to)) {
+    let value = index.blocks[group.first];
+    output = packet.decode(input, value, index.limits.audio, output)?;
+    output = remove_padding(output, count, stored_padding(value));
+    return Ok((scratch, output));
+  }
+  if (output.len() < to + count) {
+    output = grow_group(output, to, count);
   }
   let channel = 0;
   for i in group.first..group.first + group.count {
@@ -418,7 +451,7 @@ function decode_all(input: [u8], index: Index): Result[Decoded, pcm.AudioError] 
   if (index.info.total_frames > index.limits.audio.max_samples as i64 / (channels as i64)) {
     return Err(pcm.Limit);
   }
-  let output = pcm.zeros(index.info.total_frames as i32 * channels);
+  let output = __alloc_i32(index.info.total_frames as i32 * channels);
   let scratch: i32[] = [];
   for group in index.groups {
     let (reused, samples) = decode_group(input, index, group, 0, group.frame as i32 * channels, scratch, output)?;

@@ -1,5 +1,6 @@
 import "std/audio/wavpack";
 import "std/audio/wavpack/bits";
+import "std/audio/wavpack/block";
 import "std/audio/pcm";
 import "std/test";
 import "wavpack_smoke_vectors";
@@ -133,6 +134,46 @@ function bounded_stream(): test.TestOutcome {
   return exact_seek(input, expected, index, 0);
 }
 
+function matches_prefix(samples: [i32], expected: [u8], count: i32, capacity: i32): boolean {
+  for i in 0..count {
+    if (samples[i] != ref.word(expected, i * 4)) {
+      return false;
+    }
+  }
+  return capacity <= count || samples[count] == -987654;
+}
+
+function direct_group(): test.TestOutcome {
+  let Ok((input, expected)) = fixture("short-24-2-19") else {
+    return test.fail("fixture");
+  };
+  let limits = wavpack.default_limits();
+  let Ok(header) = block.read(input, 0, limits.max_metadata, limits.audio) else {
+    return test.fail("block header");
+  };
+  let Ok(builder) = wavpack.group_builder(None, 0i64, limits) else {
+    return test.fail("group builder");
+  };
+  let Ok(wavpack.GroupReady(group)) = builder.push(input, header) else {
+    return test.fail("group index");
+  };
+  let bytes = input[:group.encoded_bytes()];
+  let count = group.frames() * 2;
+  for capacity in [1, count + 1] {
+    let storage = pcm.zeros(capacity).with(capacity - 1, -987654);
+    let Ok((scratch, frame)) = group.decode_into(bytes, [12345], storage) else {
+      return test.fail("direct decode");
+    };
+    if (scratch.len() != 1 || scratch[0] != 12345) {
+      return test.fail("single block used packet scratch");
+    }
+    if (!matches_prefix(frame.samples, expected, count, capacity)) {
+      return test.fail("incorrect PCM or changed suffix");
+    }
+  }
+  return test.pass();
+}
+
 function reusable_suffix(): test.TestOutcome {
   let Ok((input, _)) = fixture("seek-24-2-35") else {
     return test.fail("fixture");
@@ -186,6 +227,7 @@ function main(): i32 {
   runner = runner.it("input, block, metadata, and sample budgets", budgets);
   runner = runner.it("exact seeks across group boundaries and EOF", seeking);
   runner = runner.it("bounded streaming exceeds the whole-file sample budget", bounded_stream);
+  runner = runner.it("single-block PCM uses only the output prefix", direct_group);
   runner = runner.it("reusable output suffix and unchanged input extent", reusable_suffix);
   runner = runner.it("bounded bit fields and exponential prefixes", bit_boundaries);
   return runner.finish();
