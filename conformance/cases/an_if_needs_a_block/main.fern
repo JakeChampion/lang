@@ -1,0 +1,6 @@
+// An `if` needs a block, also when its condition is in parentheses.
+function main(): i32 {
+    let n = 2;
+    if (n > 1) print("refused");
+    return 0;
+}
