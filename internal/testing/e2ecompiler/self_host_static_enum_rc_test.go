@@ -123,9 +123,10 @@ func TestSelfHostStaticEnumHoldsNoCount(t *testing.T) {
 	if !strings.Contains(shade, " = ld_at u8 v0\n") || strings.Contains(shade, "__fern_rc_inc") {
 		t.Errorf("shade must read the Color field as a byte, with no retain:\n%s", shade)
 	}
-	remark := certifierDumpOf(t, h, src, "remark")
-	if !strings.Contains(remark, "__sem_release_Mark") {
-		t.Errorf("remark must still release the Mark field it replaces:\n%s", remark)
+	// remark takes its Pen as fields: the Color and the width are words (1),
+	// the Mark it replaces is borrowed (2), and the new Mark is owned (3).
+	if abi := certifierABIOf(t, h, src, "remark"); abi != "1213" {
+		t.Errorf("remark: abi=%s, want 1213: a Color holds no count and a Mark does", abi)
 	}
 
 	if out, err := exec.Command(buildLangBinForInterp(t), "-interp", src).CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "ok" {
@@ -141,4 +142,21 @@ func TestSelfHostStaticEnumHoldsNoCount(t *testing.T) {
 			assertBalancedCensus(t, stderr)
 		})
 	}
+}
+
+// certifierABIOf gives the modes of each parameter of name, as the census
+// line of the certifier writes them.
+func certifierABIOf(t *testing.T, h ssaBackendHost, src, name string) string {
+	t.Helper()
+	cmd := exec.Command(h.cli, "-O", "-target", "x86-64-linux", "-emit", "asm", "-o", filepath.Join(t.TempDir(), "out.s"), src, h.stdlib)
+	cmd.Env = append(os.Environ(), "FERN_RC_CERTIFY=report", "FERN_RC_CERTIFY_MEMO=0")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("census of %s: %v\n%s", name, err, out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census ` + regexp.QuoteMeta(name) + ` .* abi=(\S*)$`).FindSubmatch(out)
+	if m == nil {
+		t.Fatalf("no census line of %s:\n%s", name, out)
+	}
+	return string(m[1])
 }
