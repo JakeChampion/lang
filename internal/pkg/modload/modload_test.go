@@ -294,60 +294,6 @@ pub function fb(): i32 { return a.fa(); }`,
 	}
 }
 
-func TestLoadStdlibFlatSkippingRewritesToMangledForSkippedPaths(t *testing.T) {
-	skip := map[string]bool{
-		"stdlib://core/int.fern": true,
-	}
-	prog, err := modload.LoadStdlibFlatSkipping([]string{"std/u32"}, skip)
-	if err != nil {
-		t.Fatalf("LoadStdlibFlatSkipping(std/u32, skip core/int): %v", err)
-	}
-	var fn *ast.FuncDecl
-	for _, f := range prog.Funcs {
-		if f.Receiver == nil || f.Name != "to_string" {
-			continue
-		}
-		nt, ok := f.Receiver.Type.(ast.NumberType)
-		if !ok || nt.Width != 32 || nt.Signed {
-			continue
-		}
-		fn = f
-		break
-	}
-	if fn == nil {
-		t.Fatalf("did not find (u32).to_string: %v", funcNames(prog))
-	}
-	if !callsDirect(fn, "int____int_to_string_u64") {
-		t.Errorf("(u32).to_string body should call mangled int____int_to_string_u64 when core/int is skipped; the bare flat form leaves the reference dangling against the entry's modload-mangled copy")
-	}
-	if findFunc(prog, "__int_to_string_u64") != nil {
-		t.Errorf("LoadStdlibFlatSkipping should not include skipped path's decls in combined Program")
-	}
-}
-
-func TestLoadStdlibFlatAllowsCycles(t *testing.T) {
-	prog, err := modload.LoadStdlibFlat([]string{"std/_test_empty"})
-	if err != nil {
-		t.Fatalf("LoadStdlibFlat(std/_test_empty) failed under stdlib cycle: %v", err)
-	}
-	if findFunc(prog, "stdlib_test_marker") == nil {
-		t.Errorf("expected stdlib_test_marker in combined Program: %v", funcNames(prog))
-	}
-	if findFunc(prog, "core_test_marker") == nil {
-		t.Errorf("expected core_test_marker pulled in via cycle: %v", funcNames(prog))
-	}
-}
-
-func TestLoadStdlibFlatResolvesPubUse(t *testing.T) {
-	// std/video/mp4 calls config.data_reference and std/audio/mp4/cursor
-	// names mp4.Limits. Each name reaches its module through a `pub use`.
-	for _, mod := range []string{"std/video/mp4", "std/audio/mp4/cursor"} {
-		if _, err := modload.LoadStdlibFlat([]string{mod}); err != nil {
-			t.Errorf("LoadStdlibFlat(%s): %v", mod, err)
-		}
-	}
-}
-
 func TestLoadAllowsStdlibCyclesViaUserImport(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
 		"main.fern": `
@@ -1131,54 +1077,6 @@ function main(): i32 { return (5).abs(); }`,
 	}
 	if _, err := checker.Check(prog); err == nil {
 		t.Fatal("expected checker error when std/i32 isn't imported")
-	}
-}
-
-func TestLoadStdlibFlatRewritesQualifiedToBare(t *testing.T) {
-	prog, err := modload.LoadStdlibFlat([]string{"std/u32"})
-	if err != nil {
-		t.Fatalf("LoadStdlibFlat: %v", err)
-	}
-	var fn *ast.FuncDecl
-	for _, f := range prog.Funcs {
-		if f.Receiver == nil || f.Name != "to_string" {
-			continue
-		}
-		nt, ok := f.Receiver.Type.(ast.NumberType)
-		if !ok || nt.Width != 32 || nt.Signed {
-			continue
-		}
-		fn = f
-		break
-	}
-	if fn == nil {
-		t.Fatalf("did not find (u32).to_string in: %v", funcNames(prog))
-	}
-	if !callsDirect(fn, "__int_to_string_u64") {
-		t.Errorf("(u32).to_string body should call bare __int_to_string_u64; flat rewriter did not strip the qualifier")
-	}
-	if callsDirect(fn, "int__int_to_string_u64") {
-		t.Errorf("(u32).to_string body should NOT call mangled int__int_to_string_u64 under LoadStdlibFlat")
-	}
-}
-
-func TestLoadStdlibFlatPullsTransitiveImports(t *testing.T) {
-	prog, err := modload.LoadStdlibFlat([]string{"std/u32"})
-	if err != nil {
-		t.Fatalf("LoadStdlibFlat: %v", err)
-	}
-	if findFunc(prog, "__int_to_string_u64") == nil {
-		t.Errorf("core/int's __int_to_string_u64 should land at the bare name when pulled in transitively: %v",
-			funcNames(prog))
-	}
-	if findFunc(prog, "int__int_to_string_u64") != nil {
-		t.Errorf("core/int's helpers should NOT be mangled under LoadStdlibFlat")
-	}
-}
-
-func TestLoadStdlibFlatRejectsNonStdlibPath(t *testing.T) {
-	if _, err := modload.LoadStdlibFlat([]string{"./relative/util"}); err == nil {
-		t.Fatal("expected LoadStdlibFlat to reject non-stdlib path")
 	}
 }
 

@@ -67,6 +67,11 @@ function app_main(ctx: usize): usize {
 }
 ```
 
+The counter of `examples/android/counter` runs here, in your browser. It
+is the same `view` and `update`, compiled to WebAssembly. Tap its buttons.
+
+<iframe src="/playground/app.html?app=counter" title="The counter app" loading="lazy" style="width: 100%; max-width: 400px; height: 760px; border: 0;"></iframe>
+
 The app has four parts:
 
 - **`Model`** is the state. Here it is one number.
@@ -156,6 +161,11 @@ the content out from under them.
 | [Screens](./screens/) | Elements, sizes, colors, buttons, lists that scroll, text fields, pictures, and your own drawing |
 | [State and messages](./messages/) | Messages with values, timers, animation, the back key, and the events of Android |
 | [Testing](./testing/) | Tests that tap buttons and type text on your computer, with no phone |
+
+The `todo` app also runs in your browser. Tap its field, type, and press
+Enter.
+
+<iframe src="/playground/app.html?app=todo" title="The todo app" loading="lazy" style="width: 100%; max-width: 400px; height: 760px; border: 0;"></iframe>
 
 Complete apps are in
 [`examples/android`](https://github.com/JakeChampion/lang/tree/main/examples/android):

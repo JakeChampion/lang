@@ -44,6 +44,9 @@ make selfhost-cli
 bin/fern-selfhost -target wasm32-wasi -emit core-module -embed internal/stdlib \
   -o "$stage/playground.wasm" "$PWD/compiler/playground_run.fern" "$PWD/internal/stdlib"
 
+echo "==> compiling the apps of the playground"
+web/build-apps.sh "$stage"
+
 echo "==> staging playground assets"
 web/stage.sh "$stage"
 

@@ -188,7 +188,7 @@ function test_player_selection(): test.TestOutcome {
   let sign_in = simulator(deck.start());
   preview(sign_in, "connect");
   let library = api.Library { players: model.players, cards: fixture_cards(), groups: Ok([]), note: "" };
-  let s = sim.scaled(sim.themed(simulator(deck.update(model, deck.LibraryLoaded(Ok(library)))), true), 1.0);
+  let s = sim.themed(simulator(deck.update(model, deck.LibraryLoaded(Ok(library)))), true);
   s = sim.tap(s, "Bedroom, Offline");
   s = sim.tap(s, "Library");
   if (sim.says(s, "Play Woodland Walk") || !sim.shows(s, "Bedroom is offline.")) {
@@ -1196,7 +1196,7 @@ function keypad_is_aligned(s: sim.Sim[deck.Model, deck.Msg]): boolean {
 }
 
 function test_parent_pin_keypad(): test.TestOutcome {
-  let s = sim.scaled(sim.themed(simulator(deck.update(deck.start(), deck.EnterKids)), true), 1.0);
+  let s = sim.themed(simulator(deck.update(deck.start(), deck.EnterKids)), true);
   if (!keypad_is_aligned(s)) {
     return test.fail("show every PIN key in four separate rows with Continue below them");
   }
