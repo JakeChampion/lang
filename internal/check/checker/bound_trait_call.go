@@ -54,6 +54,9 @@ func (c *checker) checkBoundTraitCall(call *ast.Call, method ast.TraitMethod, pa
 			}
 		}
 		if complete {
+			if method.Assoc {
+				call.TypeArgs = args
+			}
 			decl := &ast.FuncDecl{Name: method.Name, TypeParams: method.TypeParams, Bounds: method.Bounds, BoundArgs: method.BoundArgs}
 			c.checkTypeArgBounds(decl, args, sub, c.typeParamsInScope(), call.P)
 		}

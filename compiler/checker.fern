@@ -14890,13 +14890,20 @@ function assoc_const_read_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprField
   return [dg_at("E043", base + "." + mfa.field + " is an associated constant; read it as " + base + "." + mfa.field + " without an argument list", c.line, c.col)];
 }
 
-function assoc_bound_params(sig: FuncSig, c: ast.ExprCall, site: string, dest: typeinfo.Type, s: Scope): (typeinfo.Type[], util.Diag[]) {
+function assoc_bound_params(sig: FuncSig, c: ast.ExprCall, mfa: ast.ExprFieldAccess, dest: typeinfo.Type, s: Scope): (typeinfo.Type[], util.Diag[]) {
   if (sig.all_type_params.len() == 0 || c.args.len() != sig.param_types.len()) {
     return (sig.param_types, []);
   }
   let (names, types) = call_type_bindings(sig, c, s);
   let (bn, bt) = bindings_from_result(sig, dest, s, names, types);
-  let diags = call_bound_diags(sig.type_params, sig.type_bounds, sig.module, site, bn, bt, s, c.line, c.col);
+  let diags = call_bound_diags(sig.type_params, sig.type_bounds, sig.module, mfa.field, bn, bt, s, c.line, c.col);
+  if (util.has_str(s.tparams, assoc_base_name(mfa.obj))) {
+    for tp in sig.type_params {
+      if (!util.has_str(bn, tp)) {
+        diags = diags.append(dg_at("E040", "could not infer type parameter " + tp + " for " + mfa.field, c.line, c.col));
+      }
+    }
+  }
   return (bound_param_types(sig, c, s, sig.param_types, bn, bt), util.append_diags(diags, bound_arg_diags(sig, c, bn, bt, s)));
 }
 
@@ -14918,7 +14925,7 @@ function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess,
     }
     if let Some(fd) = h.generic_decl {
       let sig = declared_func_sig(fd, s.type_names(), pts, spellings);
-      let (params, diags) = assoc_bound_params(sig, c, mfa.field, dest, s);
+      let (params, diags) = assoc_bound_params(sig, c, mfa, dest, s);
       pts = params;
       out = diags;
     }
@@ -14926,7 +14933,7 @@ function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess,
     let Some(asig) = s.lookup_assoc_sig(self_name, mfa.field) else {
       return [];
     };
-    let (params, diags) = assoc_bound_params(asig, c, mfa.field, dest, s);
+    let (params, diags) = assoc_bound_params(asig, c, mfa, dest, s);
     pts = params;
     out = diags;
   }
