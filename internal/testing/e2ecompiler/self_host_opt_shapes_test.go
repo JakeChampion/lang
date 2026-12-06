@@ -165,10 +165,10 @@ function main(): i32 { return fill(3).len(); }
 struct Pt { x: i32, y: i32, tag: string }
 @noinline function bump(p: Pt): Pt { return Pt { ...p, x: p.x + 1 }; }
 function main(): i32 {
-    let p: Pt = Pt { x: 1, y: 2, tag: "a" };
+    let ps: Pt[] = [Pt { x: 1, y: 2, tag: "a" }];
     let i: i32 = 0;
-    while (i < 10) { p = bump(p); i = i + 1; }
-    return p.x;
+    while (i < 10) { ps = ps.with(0, bump(ps[0])); i = i + 1; }
+    return ps[0].x;
 }
 `,
 		want:   map[string][]string{"x86-64-linux": {`_uq\d+:`, `cmpl \$1, -8\(%\w+\)`}, "arm64-linux": {`_uq\d+:`}},
