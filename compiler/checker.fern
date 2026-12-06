@@ -9487,8 +9487,9 @@ struct SlcLists { arrays: string[], tainted: string[], held: string[] }
 
 // The block depth of the storage behind each name of the three lists, in list
 // order, and the depth of the declaration of each local. A function body has
-// depth 1. `depth` is the depth of the block that the walk is in.
-struct SlcDepths { depth: i32, arrays: i32[], tainted: i32[], held: i32[], vars: string[], by_var: util.LastIndex, var_depths: i32[] }
+// depth 1. `depth` is the depth of the block that the walk is in. `by_array`
+// is the index of the list of the local arrays.
+struct SlcDepths { depth: i32, arrays: i32[], by_array: util.LastIndex, tainted: i32[], held: i32[], vars: string[], by_var: util.LastIndex, var_depths: i32[] }
 
 // The names of `names` whose storage is deeper than depth `t`.
 function slc_deeper(names: string[], at: i32[], t: i32): string[] {
@@ -9531,10 +9532,10 @@ function slc_declared(own d: SlcDepths, v: ast.StmtVar, cur: Scope, params: stri
   if (after.tainted.len() != tainted_before || after.held.len() != held_before) {
     at = slc_storage_depth(v, cur, params, after, d, sums, vix);
   }
-  let out = SlcDepths { depth: depth, arrays: d.arrays, tainted: d.tainted, held: d.held, vars: d.vars.append(v.name), by_var: d.by_var, var_depths: d.var_depths.append(depth) };
+  let out = SlcDepths { depth: depth, arrays: d.arrays, by_array: d.by_array, tainted: d.tainted, held: d.held, vars: d.vars.append(v.name), by_var: d.by_var, var_depths: d.var_depths.append(depth) };
   out = SlcDepths { ...out, by_var: out.by_var.with_last_of(out.vars) };
   if (array_grew) {
-    out = SlcDepths { ...out, arrays: out.arrays.append(depth) };
+    out = SlcDepths { ...out, arrays: out.arrays.append(depth), by_array: out.by_array.with_last_of(after.arrays) };
   }
   for i in tainted_before..after.tainted.len() {
     out = SlcDepths { ...out, tainted: out.tainted.append(at) };
@@ -9584,10 +9585,10 @@ function slc_walk(stmts: ast.Stmt[], fname: string, s: Scope, params: string[], 
     match (st) {
       ast.StmtAssign(a) => {
         out = util.append_diags(out, slc_store_diags(a, cur, params, localarr, tainted, held, sums, vix, dep));
-        if (!name_in(a.target, localarr) && !name_in(a.target, params) && cur.is_bound(a.target)
+        if (dep.by_array.find(localarr, a.target) < 0 && !name_in(a.target, params) && cur.is_bound(a.target)
           && slc_owns_storage(cur.lookup(a.target), a.value, cur, params, localarr, tainted, held, sums, vix)) {
           localarr = localarr.append(a.target);
-          dep = SlcDepths { ...dep, arrays: dep.arrays.append(slc_var_depth(dep, a.target, params)) };
+          dep = SlcDepths { ...dep, arrays: dep.arrays.append(slc_var_depth(dep, a.target, params)), by_array: dep.by_array.with_last_of(localarr) };
         }
       },
       ast.StmtVar(v) => {
@@ -10031,7 +10032,7 @@ function slc_walk_function(fn: ast.FuncDecl, prepared: SlcFunction, fixed_string
   for name in fixed_strings {
     roots = roots.append(1);
   }
-  let depths = SlcDepths { depth: 1, arrays: [], tainted: roots, held: [], vars: [], by_var: util.no_last_index(), var_depths: [] };
+  let depths = SlcDepths { depth: 1, arrays: [], by_array: util.no_last_index(), tainted: roots, held: [], vars: [], by_var: util.no_last_index(), var_depths: [] };
   return slc_walk(fn.body, fn.name, prepared.scope, prepared.params, localarr, fixed_strings, held, sums, vix, parser.spelling_is_view(fn.ret_type), depths);
 }
 
@@ -14916,11 +14917,9 @@ function assoc_bound_params(sig: FuncSig, c: ast.ExprCall, mfa: ast.ExprFieldAcc
   let (names, types) = call_type_bindings(sig, c, s);
   let (bn, bt) = bindings_from_result(sig, dest, s, names, types);
   let diags = call_bound_diags(sig.type_params, sig.type_bounds, sig.module, mfa.field, bn, bt, s, c.line, c.col);
-  if (util.has_str(s.tparams, assoc_base_name(mfa.obj))) {
-    for tp in sig.type_params {
-      if (!util.has_str(bn, tp)) {
-        diags = diags.append(dg_at("E040", "could not infer type parameter " + tp + " for " + mfa.field, c.line, c.col));
-      }
+  for tp in sig.type_params {
+    if (!util.has_str(bn, tp)) {
+      diags = diags.append(dg_at("E040", "could not infer type parameter " + tp + " for " + mfa.field, c.line, c.col));
     }
   }
   return (bound_param_types(sig, c, s, sig.param_types, bn, bt), util.append_diags(diags, bound_arg_diags(sig, c, bn, bt, s)));
