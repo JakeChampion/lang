@@ -381,8 +381,10 @@ The wasm baseline leaves out the other post-MVP core proposals. Each one waits f
 
 The first line of each arm64 assembly file is `.arch armv8.2-a+crypto`.
 Thus GNU as and the LLVM assembler accept the output of `-emit asm` with no
-`-march` flag. The internal assembler accepts that line and refuses each other
-`.arch` line.
+`-march` flag.
+A `-harden` file for Linux or Android adds `+memtag` to that line, for the memory tag instructions.
+Those instructions run only where the process has a tag check mode (`docs/security/MTE-DESIGN.md`).
+The internal assembler accepts those two lines and refuses each other `.arch` line.
 
 **LZCNT / TZCNT have a failure mode POPCNT does not, and it is the reason to
 state the baseline rather than assume it.** Below the baseline, POPCNT is an

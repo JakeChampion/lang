@@ -180,7 +180,7 @@ which ones.
 | `REUSE-CONTRACT.md` | [policy] | The reuse and move shapes RC guarantees to fire, their taints and runtime guards, the fbip/E068 contract, and the tests that lock each. |
 | `FIP-APPLICATION-GUIDE.md` | [reference] | Building bounded applications with FIP and FBIP: what own/fip/fbip guarantee, capacity design, and measuring. |
 | `RC-DESIGN.md` | [reference] | How the self-host compiler decides and emits reference counting: semantic graph, ownership inference, unit plan, physical lowering, certifier, runtime box contract. |
-| `RESULT-AREA.md` | [plan] | A result that does not fit the words of the result goes to an area of the caller's frame: the parts, the rewrite of the callee and the caller, the IR ops, the certifier rules and the steps (#16964). |
+| `RESULT-AREA.md` | [reference] | A result that does not fit the words of the result goes to an area of the caller's frame: the parts, the rewrite of the callee and the caller, the IR ops, the certifier rules and the steps (#16964). |
 | `SHARED-CLEANUP-TAILS.md` | [record] | Release code is 57% of the calls of a `std/fetch` binary. A design to share it between the exits of a function, and the measurement that stopped it: 3.8% of the instructions. |
 | `SEMANTIC-GENERICS.md` | [reference] | The typed lowering builds a body per generic instantiation, so reference counting sees concrete types. |
 | `MODE-LATTICE.md` | [reference] | Current ownership, view, allocation, and consumption contracts, followed by the historical lattice study. |

@@ -31,7 +31,9 @@ const rawFreeSrc = `function main(): i32 {
 `
 
 // A second raw free of the block at the head of its list aborts. The control
-// frees two blocks of one class in turn, which the check must allow.
+// frees two blocks of one class in turn, which the check must allow. It
+// compares the addresses with no memory tag, because the second owner of a
+// block can have a different tag.
 func rawDoubleFreeSrc(size string) string {
 	return `function main(): i32 {
   unsafe {
@@ -41,7 +43,11 @@ func rawDoubleFreeSrc(size string) string {
     __free(b, ` + size + `);
     let c: usize = __alloc(` + size + `);
     let d: usize = __alloc(` + size + `);
-    print(((c == a || c == b) && (d == a || d == b) && c != d).to_string());
+    let ua: usize = a << 8 >> 8;
+    let ub: usize = b << 8 >> 8;
+    let uc: usize = c << 8 >> 8;
+    let ud: usize = d << 8 >> 8;
+    print(((uc == ua || uc == ub) && (ud == ua || ud == ub) && uc != ud).to_string());
     __free(c, ` + size + `);
     __free(d, ` + size + `);
     print("two frees of one class");

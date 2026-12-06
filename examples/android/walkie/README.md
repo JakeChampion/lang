@@ -192,7 +192,8 @@ the rate of the device and 16 kHz. The layout of the screen. `lan_test.fern`,
 `pcm_test.fern` and `screen_test.fern` test them.
 
 `pcm.fern` also has a gain for the microphone. It raises quiet speech up to
-8 times, and it falls at once for a loud word. It also keeps the samples
+8 times, and it falls at once for a loud word. It rises one step for each
+10 ms of samples, so an empty read of the microphone does not change it. It also keeps the samples
 that the speaker did not take yet, for the next write.
 
 ## `voice.fern`

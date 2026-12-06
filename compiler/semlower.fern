@@ -676,7 +676,7 @@ pub function substitution(mod: parser.Module, structs: irtables.StructTab, opts:
 
 // An instance of a generic function has no row in the table, which holds the
 // declarations. Its contract is its declaration's with the request's binding,
-// and the modes that the inference gave the instance.
+// and the parameters and modes of its lowered body, which can end in an area.
 function physical_contracts(built: semsource.Built): ssasem.Contract[] {
   let out = built.contracts.list;
   let instances = ssasem.contracts_of(built.instance_contracts);
@@ -687,8 +687,8 @@ function physical_contracts(built: semsource.Built): ssasem.Contract[] {
       let c = instances.names.find(built.names[i]);
       if (at < 0 && c >= 0 && i >= built.decls.len() && !p.template && !p.bodyless) {
         let made = instances.list[c];
-        if (p.modes.len() == made.params.len()) {
-          made = ssasem.Contract { ...made, modes: p.modes };
+        if (p.modes.len() == p.func.params.len()) {
+          made = ssasem.Contract { ...made, params: p.func.params, modes: p.modes };
         }
         out = out.append(made);
         at = out.len() - 1;

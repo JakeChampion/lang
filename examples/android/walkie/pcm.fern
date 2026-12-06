@@ -67,57 +67,69 @@ pub const TARGET_PEAK: i32 = 16000;
 
 pub const NOISE_PEAK: i32 = 600;
 
-// `env` follows the peaks of the input: it rises at once and falls by an
-// eighth of the difference on each block.
-pub struct Agc { gain: i32, env: i32 }
+// The samples of one step of the envelope and the gain: 10 ms at the rate
+// of the codec. The gain follows the samples and their count, so the result
+// does not change with the sizes of the blocks that the microphone gives.
+pub const AGC_STEP: i32 = 160;
+
+// `env` follows the peaks of the input: it rises at once, and at the end of
+// each step it falls by an eighth of its difference from the peak of the
+// step. `peak` is the peak of the `seen` samples of the step that is not full
+// yet.
+pub struct Agc { gain: i32, env: i32, peak: i32, seen: i32 }
 
 pub function agc(): Agc {
-  return Agc { gain: GAIN_ONE, env: 0 };
+  return Agc { gain: GAIN_ONE, env: 0, peak: 0, seen: 0 };
 }
 
-function peak_of(x: [i32]): i32 {
-  let peak = 0;
-  for v in x {
-    if (v > peak) {
-      peak = v;
-    } else if (-v > peak) {
-      peak = -v;
-    }
-  }
-  return peak;
-}
-
-// The gain that brings the envelope `env` to TARGET_PEAK, from `gain`.
-function next_gain(gain: i32, env: i32): i32 {
+// The gain that brings the envelope `env` to TARGET_PEAK, or `gain` when the
+// envelope is noise.
+function wanted(gain: i32, env: i32): i32 {
   if (env < NOISE_PEAK) {
     return gain;
   }
   let want = TARGET_PEAK * GAIN_ONE / env;
   if (want > MAX_GAIN) {
-    want = MAX_GAIN;
-  } else if (want < GAIN_ONE) {
-    want = GAIN_ONE;
+    return MAX_GAIN;
   }
-  if (want <= gain) {
-    return want;
+  if (want < GAIN_ONE) {
+    return GAIN_ONE;
   }
-  return gain + (want - gain) / 8 + 1;
+  return want;
 }
 
-// The samples `x` at the gain of `a`, and the gain for the next block.
+// The samples `x` at the gain of `a`, and the gain for the samples that
+// follow them.
 pub function amplify(a: Agc, x: [i32]): (Agc, i32[]) {
-  let peak = peak_of(x);
-  let env = a.env - (a.env - peak) / 8;
-  if (peak > a.env) {
-    env = peak;
-  }
-  let gain = next_gain(a.gain, env);
-  if (peak > 0 && peak * gain > 32767 * GAIN_ONE) {
-    gain = 32767 * GAIN_ONE / peak;
-  }
+  let Agc { gain, env, peak, seen } = a;
   let out: i32[] = [];
   for v in x {
+    let level = if (v < 0) { -v } else { v };
+    if (level > peak) {
+      // A new peak of the step: the envelope and the gain follow it at once.
+      peak = level;
+      if (level > env) {
+        env = level;
+      }
+      let want = wanted(gain, env);
+      if (want < gain) {
+        gain = want;
+      }
+      if (level * gain > 32767 * GAIN_ONE) {
+        gain = 32767 * GAIN_ONE / level;
+      }
+    }
     out = out.append(v * gain / GAIN_ONE);
+    seen += 1;
+    if (seen == AGC_STEP) {
+      env -= (env - peak) / 8;
+      let want = wanted(gain, env);
+      if (want > gain) {
+        gain += (want - gain) / 8 + 1;
+      }
+      peak = 0;
+      seen = 0;
+    }
   }
-  return (Agc { gain: gain, env: env }, out);
+  return (Agc { gain: gain, env: env, peak: peak, seen: seen }, out);
 }
