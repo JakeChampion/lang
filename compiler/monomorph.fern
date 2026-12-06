@@ -339,10 +339,9 @@ function me_method_arg_types(fa: ast.ExprFieldAccess, argc: i32, env: parser.MEn
       return [kv[0]];
     }
   }
-  let at = me_method_decl(funcs, rty, fa.field);
-  if (at < 0) {
+  let Some(at) = me_method_decl(funcs, rty, fa.field) else {
     return [];
-  }
+  };
   let fd = funcs.decls[at];
   let out: string[] = [];
   let i = 0;
@@ -372,24 +371,23 @@ function me_method_ret_type(rty: string, name: string, funcs: parser.MFns): stri
       return kv[1] + "[]";
     }
   }
-  let at = me_method_decl(funcs, rty, name);
-  if (at < 0) {
+  let Some(at) = me_method_decl(funcs, rty, name) else {
     return "";
-  }
+  };
   return me_receiver_subst(funcs.decls[at], rty, funcs.decls[at].ret_type, funcs);
 }
 
-function me_method_decl(funcs: parser.MFns, rty: string, name: string): i32 {
+function me_method_decl(funcs: parser.MFns, rty: string, name: string): Option[i32] {
   let rbase = parser.strip_struct_base(rty);
   let e = funcs.rix.chain(name);
   while (e >= 0) {
     let i = funcs.rat[e];
     if (funcs.rix.names[e] == name && parser.strip_struct_base(funcs.decls[i].receiver_type) == rbase) {
-      return i;
+      return Some(i);
     }
     e = funcs.rix.next[e];
   }
-  return -1;
+  return None;
 }
 
 function me_receiver_subst(fd: ast.FuncDecl, rty: string, ty: string, funcs: parser.MFns): string {
@@ -2492,8 +2490,10 @@ function ms_call(c: ast.ExprCall, arg_dests: string[], env: parser.MEnv, gstruct
     let pty = "";
     if (fname.len() > 0) {
       pty = func_param_type_at(funcs, fname, i);
-    } else if (mdecl >= 0 && i < funcs.decls[mdecl].params.len()) {
-      pty = funcs.decls[mdecl].params[i].type_name;
+    } else if let Some(md) = mdecl {
+      if (i < funcs.decls[md].params.len()) {
+        pty = funcs.decls[md].params[i].type_name;
+      }
     }
     if (pty.len() > 0 && !parser.mono_ty_mentions_var(pty)) {
       let pm = parser.mg_ty(pty, gstructs, cur);
@@ -2523,21 +2523,21 @@ function ms_call(c: ast.ExprCall, arg_dests: string[], env: parser.MEnv, gstruct
   return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: rc.rexpr, args: nargs, line: c.line, col: c.col, type_args: targs, ty: c.ty }), rins: cur };
 }
 
-function method_decl_at(callee: ast.Expr, env: parser.MEnv, funcs: parser.MFns): i32 {
+function method_decl_at(callee: ast.Expr, env: parser.MEnv, funcs: parser.MFns): Option[i32] {
   if let ast.ExprFieldAccess(fa) = callee {
     let rt = parser.mono_infer(fa.obj, env, funcs);
     if (rt.len() == 0) {
-      return -1;
+      return None;
     }
     let e = funcs.mix.chain(fa.field);
     while (e >= 0) {
       if (funcs.mix.names[e] == fa.field && funcs.decls[funcs.mat[e]].receiver_type == rt) {
-        return funcs.mat[e];
+        return Some(funcs.mat[e]);
       }
       e = funcs.mix.next[e];
     }
   }
-  return -1;
+  return None;
 }
 
 function retype_assoc_ctor(init: ast.Expr, dest: string, gstructs: ast.StructDecl[], funcs: parser.MFns): ast.Expr {
