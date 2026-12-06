@@ -13,7 +13,7 @@ I/O failures remain distinct from codec errors. File offsets and length use sign
 The nested encoded-input limit applies to the movie metadata and to each packet.
 The returned index retains scalar configurations and packet metadata, without encoded media or PCM.
 Use `inspect_alac` and `read_alac_packet_into` to read ALAC packets into reusable integer PCM storage from that same Reader.
-For edited presentation time, build an index with `alac_seek_index`, then call `read_alac_range_into` with a frame position, frame count and caller-owned buffer. Index construction inspects each packet under the byte-window limit. Each range read shares its operation budget across all selected packets.
+For edited presentation time, build an index with `alac_seek_index`, then call `read_alac_range_into` with a frame position, frame count and caller-owned buffer. Index construction reads up to seven bytes from ordinary ALAC packets. Packets starting with a fill or data element use the full bounded window so the decoder can locate the first audio header. Packet byte limits still apply to the declared packet size. Each range read shares its operation budget across all selected packets.
 Skipped physical payload bytes still require validation during packet reads.
 
 The index does not decode audio or apply presentation edits.
@@ -86,12 +86,28 @@ pub function inspect_alac(reader: Reader, limits: Limits): Result[alac.Index, so
   return inspect_alac_with(bytes, (offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), Limits { ...limits, max_operations: limits.max_operations - 1 });
 }
 
-function packet_window(reader: Reader, offset: i64, bytes: i32, remaining: i32, limits: Limits): Result[(packet_file.Window, i32), source.ReadError] {
+function packet_window(reader: Reader, offset: i64, bytes: i32, remaining: i32, limits: Limits, header_only: boolean): Result[(packet_file.Window, i32), source.ReadError] {
   if (bytes > limits.index.audio.max_input_bytes || limits.index.audio.max_samples < 0 || limits.max_file_bytes < bytes as i64 || offset > limits.max_file_bytes - bytes as i64) {
     return Err(source.ReadAudio(pcm.Limit));
   }
   let window = packet_file.create(offset, bytes, limits.input)?;
 
+  if (header_only && bytes > 7) {
+    // Three tag bits and the longest audio header fit in seven bytes.
+    let prefix = packet_file.create(offset, 7, limits.input)?;
+    let (header, left) = read_window(reader, prefix, remaining)?;
+    let tag = header.view()[0] >> 5u8;
+    if (tag != 4u8 && tag != 6u8) {
+      return Ok((header, left));
+    }
+    // Fill and data elements precede the audio header. Continue at byte seven.
+    window = packet_file.Window { ...window, positioned: true, buffer: source.Buffer { ...header.buffer, limits: window.buffer.limits } };
+    remaining = left;
+  }
+  return read_window(reader, window, remaining);
+}
+
+function read_window(reader: Reader, window: packet_file.Window, remaining: i32): Result[(packet_file.Window, i32), source.ReadError] {
   while (!window.ready) {
     if (remaining <= 0) {
       return Err(source.ReadAudio(pcm.Limit));
@@ -106,12 +122,12 @@ function packet_window(reader: Reader, offset: i64, bytes: i32, remaining: i32, 
 // borrowed and presentation edits do not change the packet numbering.
 pub function read_alac_packet_into(reader: Reader, own stream: alac.Stream, number: i32, own output: i32[], limits: Limits): Result[(alac.Stream, codec.Frame), source.ReadError] {
   let packet = match (stream.packet(number)) { Ok(p) => p, Err(e) => { return Err(source.ReadAudio(e)); } };
-  let (window, _) = packet_window(reader, packet.offset, packet.bytes, limits.max_operations, limits)?;
+  let (window, _) = packet_window(reader, packet.offset, packet.bytes, limits.max_operations, limits, false)?;
   return match (stream.decode_bytes_into(window.view(), output, limits.index.audio)) { Ok(decoded) => Ok(decoded), Err(e) => Err(source.ReadAudio(e)) };
 }
 
-function fetch(reader: Reader, limits: Limits): alac.Fetch {
-  return alac.Fetch { load: (offset: i64, bytes: i32, remaining: i32): Result[(packet_file.Window, i32), source.ReadError] => packet_window(reader, offset, bytes, remaining, limits) };
+function fetch(reader: Reader, limits: Limits, header_only: boolean): alac.Fetch {
+  return alac.Fetch { load: (offset: i64, bytes: i32, remaining: i32): Result[(packet_file.Window, i32), source.ReadError] => packet_window(reader, offset, bytes, remaining, limits, header_only) };
 }
 
 pub function alac_seek_index(reader: Reader, index: alac.Index, track: i32, limits: Limits): Result[alac.SeekIndex, source.ReadError] {
@@ -119,10 +135,10 @@ pub function alac_seek_index(reader: Reader, index: alac.Index, track: i32, limi
   if (bytes > limits.max_file_bytes) {
     return Err(source.ReadAudio(pcm.Limit));
   }
-  return alac.build_seek([], Some(fetch(reader, limits)), limits.max_operations - 1, bytes, index, track, limits.index);
+  return alac.build_seek([], Some(fetch(reader, limits, true)), limits.max_operations - 1, bytes, index, track, limits.index);
 }
 
 pub function read_alac_range_into(reader: Reader, own index: alac.SeekIndex, position: i32, frames: i32, own output: i32[], limits: Limits): Result[(alac.SeekIndex, i32[]), source.ReadError] {
-  return index.read_range([], Some(fetch(reader, limits)), limits.max_operations, position, frames, output, limits.index.audio);
+  return index.read_range([], Some(fetch(reader, limits, false)), limits.max_operations, position, frames, output, limits.index.audio);
 }
 ```

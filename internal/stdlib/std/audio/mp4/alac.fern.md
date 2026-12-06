@@ -322,6 +322,10 @@ function memory[T](value: Result[T, source.ReadError]): Result[T, pcm.AudioError
 
 function packet_length(input: [u8], fetch: Option[Fetch], remaining: i32, packet: tables.Packet, stream: Stream, limits: pcm.Limits): Result[(i32, i32), source.ReadError] {
   if let Some(file) = fetch {
+    let max_bytes = stream.configuration.info.max_frame_bytes;
+    if (max_bytes > 0i64 && packet.bytes as i64 > max_bytes) {
+      return Err(source.ReadAudio(pcm.Limit));
+    }
     let (window, left) = file.load(packet.offset, packet.bytes, remaining)?;
     return Ok((audio(stream.decoder.packet_frames(window.view(), limits))?, left));
   }
