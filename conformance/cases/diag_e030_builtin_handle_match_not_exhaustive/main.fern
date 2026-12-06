@@ -1,0 +1,11 @@
+// A literal field pattern does not cover each descriptor. A match on a
+// built-in handle with no other arm is E030.
+function is_stdout(w: Writer): boolean {
+    match (w) {
+        Writer { fd: 1 } => { return true; }
+    }
+}
+
+function main(): i32 {
+    return 0;
+}

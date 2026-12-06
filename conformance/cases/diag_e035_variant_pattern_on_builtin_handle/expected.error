@@ -1,0 +1,1 @@
+match on struct `Reader` only accepts struct patterns `Reader { … }` or `_`
