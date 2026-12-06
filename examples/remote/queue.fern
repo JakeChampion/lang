@@ -1,0 +1,73 @@
+// The two buffers between the stages of the remote desktop pipeline. Each
+// one has a fixed capacity, so a slow stage cannot make memory grow.
+import "std/option";
+
+// A first-in, first-out queue for values that must all arrive in order,
+// such as encoded frames and input events. When it is full, `push` refuses
+// the value and the caller decides: wait, or recover with a key frame.
+pub struct Queue[T] { slots: Option[T][], head: i32, count: i32 }
+
+pub function queue[T](capacity: i32): Option[Queue[T]] {
+  if (capacity < 1 || capacity > 4096) {
+    return None;
+  }
+  let slots: Option[T][] = [];
+  for _ in 0..capacity {
+    slots = slots.append(None);
+  }
+  return Some(Queue[T] { slots: slots, head: 0, count: 0 });
+}
+
+pub function (q: Queue[T]) len(): i32 {
+  return q.count;
+}
+
+pub function (q: Queue[T]) is_full(): boolean {
+  return q.count == q.slots.len();
+}
+
+// The second result is false when the queue is full. The queue then does
+// not hold `value`.
+pub function (own q: Queue[T]) push(value: T): (Queue[T], boolean) {
+  if (q.count == q.slots.len()) {
+    return (q, false);
+  }
+  let tail = (q.head + q.count) % q.slots.len();
+  let head = q.head;
+  let count = q.count;
+  return (Queue[T] { slots: q.slots.with(tail, Some(value)), head: head, count: count + 1 }, true);
+}
+
+// Removes the oldest value. The second result is None when the queue is
+// empty.
+pub function (own q: Queue[T]) pop(): (Queue[T], Option[T]) {
+  if (q.count == 0) {
+    return (q, None);
+  }
+  let value = q.slots[q.head];
+  let head = q.head;
+  let count = q.count;
+  let n = q.slots.len();
+  return (Queue[T] { slots: q.slots.with(head, None), head: (head + 1) % n, count: count - 1 }, value);
+}
+
+// A slot that keeps only the newest value, for raw frames from the capture.
+// A new frame replaces a frame that the encoder did not take. `replaced`
+// counts the frames lost in this way.
+pub struct Latest[T] { value: Option[T], replaced: i64 }
+
+pub function latest[T](): Latest[T] {
+  return Latest[T] { value: None, replaced: 0i64 };
+}
+
+pub function (own s: Latest[T]) put(value: T): Latest[T] {
+  let lost = if (s.value.is_some()) { 1i64 } else { 0i64 };
+  return Latest[T] { value: Some(value), replaced: s.replaced + lost };
+}
+
+// Removes the value. The second result is None when no new value came
+// after the last `take`.
+pub function (own s: Latest[T]) take(): (Latest[T], Option[T]) {
+  let replaced = s.replaced;
+  return (Latest[T] { value: None, replaced: replaced }, s.value);
+}
