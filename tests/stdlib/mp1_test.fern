@@ -1,3 +1,4 @@
+import "mp3_input_data" as tags;
 import "std/audio/mp1";
 import "std/audio/pcm";
 import "std/audio/mp3/spectral";
@@ -150,6 +151,12 @@ function sample_extent(): test.TestOutcome {
 function seek_case(encoded: string, reference: string, channels: i32): Result[void, string] {
   let input = ref.unpack(encoded)?;
   let expected = ref.unpack(reference)?;
+  seek_ranges(tags.concat(tags.concat(tags.id3(511, true), input), tags.concat(tags.ape(tags.pattern(97), false), tags.id3v1())), expected, channels)?;
+  seek_ranges(input, expected, channels)?;
+  return check_preroll(input, 17 * channels, pcm.default_limits());
+}
+
+function seek_ranges(input: [u8], expected: [u8], channels: i32): Result[void, string] {
   let limits = pcm.default_limits();
   let Ok(index) = mp1.seek_index(input, 1024, limits) else {
     return Err("index");
@@ -170,8 +177,7 @@ function seek_case(encoded: string, reference: string, channels: i32): Result[vo
     }
     output = samples;
   }
-  seek_bounds(index, input, output, limits)?;
-  return check_preroll(input, count, limits);
+  return seek_bounds(index, input, output, limits);
 }
 
 function seek_bounds(index: mp1.SeekIndex, input: [u8], own output: f32[], limits: pcm.Limits): Result[void, string] {
