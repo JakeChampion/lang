@@ -86,12 +86,15 @@ pub function inspect_alac(reader: Reader, limits: Limits): Result[alac.Index, so
   return inspect_alac_with(bytes, (offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), Limits { ...limits, max_operations: limits.max_operations - 1 });
 }
 
-function packet_window(reader: Reader, offset: i64, bytes: i32, remaining: i32, limits: Limits, header_only: boolean): Result[(packet_file.Window, i32), source.ReadError] {
+function checked_window(offset: i64, bytes: i32, limits: Limits): Result[packet_file.Window, source.ReadError] {
   if (bytes > limits.index.audio.max_input_bytes || limits.index.audio.max_samples < 0 || limits.max_file_bytes < bytes as i64 || offset > limits.max_file_bytes - bytes as i64) {
     return Err(source.ReadAudio(pcm.Limit));
   }
-  let window = packet_file.create(offset, bytes, limits.input)?;
+  return packet_file.create(offset, bytes, limits.input);
+}
 
+function packet_window(reader: Reader, offset: i64, bytes: i32, remaining: i32, limits: Limits, header_only: boolean): Result[(packet_file.Window, i32), source.ReadError] {
+  let window = checked_window(offset, bytes, limits)?;
   if (header_only && bytes > 7) {
     // Three tag bits and the longest audio header fit in seven bytes.
     let prefix = packet_file.create(offset, 7, limits.input)?;
