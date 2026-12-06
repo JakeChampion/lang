@@ -34,7 +34,7 @@ Any proxy init contract must respect that instance lifetime.
 | 3. Init and invoke | Native wrappers support init results, server options, state, and shutdown. The checkers diagnose mismatched state shapes. The issue records this foundation as complete. | Preserve the native lifecycle. The proxy target has a separate stateless contract and reports E075 for stateful handlers. |
 | 4. Stream-default response | Both host adapters give the handler a lazy `ByteStream` request body. Both write `BodyStream` and `BodyChunks` one chunk at a time and send the trailers. A pull producer replaces the push writer of the research proposal. | Complete. The naming of the body API is #12726. |
 | 6. Mock platform | `MockPlatform` implements `platform.Platform`, supplies canned results, and records operations in a shared call log. | Preserve parity as the platform trait changes. |
-| 7 and 8. Named and service bindings | The registry has binding metadata. Host configuration and mock values already exist. | Wait for a host that can give a binding to the guest (#16247). |
+| 7 and 8. Named and service bindings | `Platform.config` reads a named configuration value on each target. The proxy host supplies it through `wasi:config/store`, and the native targets read the environment. `MockPlatform.with_config` supplies it in tests. The `Bindings` field of the Go registry is empty for each target. | A key-value binding and a service binding (#16247). The configuration kind is complete. |
 | 5. Other handler kinds | Target descriptors name `handle` and `main` where supported. | Wait for a host that can call a scheduled or alarm handler (#16246). |
 | 10. Effect rows | Effect inference and `fern -effects` ship. E070 and E066 enforce package and target capabilities. The declared `uses [...]` prototype was deliberately removed. | Superseded. Preserve the decision in [Effect rows: prototype and findings](EFFECT-ROWS-BRIEF.md). Do not restore the removed syntax. |
 
@@ -78,12 +78,24 @@ The proxy world has no filesystem, so a `BodyFile` or `BodyFileRanges` response 
 The [proxy lifecycle tests](../internal/testing/e2ecompiler/self_host_wasi_http_lifecycle_test.go) check the hook boundary and the absence of an output artifact after refusal.
 The [proxy body test](../internal/testing/e2ecompiler/self_host_wasi_http_streaming_test.go) checks the duplex body, the trailers, the file refusal, and the body limit.
 
+## Configuration bindings
+
+`plat.config(name)` gives `Some` of the value when the deployment sets the name.
+It gives `None` when the deployment does not set the name.
+On `wasm32-wasi-http` the value comes from `wasi:config/store`, because the proxy world has no environment import.
+`wasmtime serve -S config -S config-var=NAME=VALUE` sets a value.
+The [proxy configuration test](../internal/testing/e2e/wasm_proxy_config_env_test.go) checks the set name and the unset name.
+
+wasmtime also has `wasi:keyvalue` behind `-S keyvalue`, and marks it experimental.
+Fern does not import it.
+No supported host connects one handler to a second handler.
+
 ## Remaining work
 
 Each remaining item waits for a consumer or a host, and has its own issue:
 
 - #16245: a loader for a user-defined platform.
 - #16246: scheduled and alarm handler kinds.
-- #16247: named bindings and service bindings.
+- #16247: key-value bindings and service bindings.
 
 Explicit effect-row syntax is superseded and is outside this work.
