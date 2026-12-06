@@ -1639,9 +1639,13 @@ pub function param_parts(f: ssasem.Func, ty: typeinfo.Type): typeinfo.Type[] {
 pub struct ParamLayout { types: typeinfo.Type[], start: i32[], nested: boolean[] }
 
 // The layout of a record whose fields are scalars and records of scalars,
-// with at least one record, in eight parts at most. Otherwise empty.
+// with at least one record, in eight parts at most. Empty when the record
+// travels as the parts record_parts gives.
 pub function param_layout(f: ssasem.Func, ty: typeinfo.Type): ParamLayout {
   let none = ParamLayout { types: [], start: [], nested: [] };
+  if (option_payload(f, ty).len() == 1 || record_parts(f, ty, true, 8).len() > 0) {
+    return none;
+  }
   let parts = parts_of(f, ty);
   if (parts.tuple || parts.types.len() == 0 || ssasem.has_finalizer(f, ty) || ssasem.holds_view(f, ty)) {
     return none;

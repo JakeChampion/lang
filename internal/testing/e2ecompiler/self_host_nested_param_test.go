@@ -11,7 +11,8 @@ import (
 // scalars, so a call makes no box for it. The record comes from a
 // construction at the call, from a call result, from a Result, and from the
 // parameter of a caller that gives it on. A callee that uses the nested record
-// whole keeps the parameter whole, and its value stays correct.
+// whole keeps the parameter whole, and its value stays correct. A record whose
+// nested record travels as one part keeps that layout in the callee too.
 func TestSelfHostNestedParamParts(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
@@ -64,6 +65,17 @@ struct H { format: F, frames: i32, size: i32 }
   return rate_of(h.format) + h.size;
 }
 
+struct L { neg: boolean, kind: i32, hi: u64, lo: u64, e: i32 }
+struct P { v: L, erange: boolean, end: i32 }
+
+@noinline function parse(i: i32): P {
+  return P { v: L { neg: i % 2 == 0, kind: i, hi: 7, lo: 9, e: 3 }, erange: false, end: i };
+}
+
+@noinline function same(a: P, b: P): boolean {
+  return a.v.neg == b.v.neg && a.v.kind == b.v.kind && a.v.hi == b.v.hi && a.v.lo == b.v.lo && a.v.e == b.v.e && a.erange == b.erange && a.end == b.end;
+}
+
 function step(i: i32, own out: i32[]): Result[i32[], string] {
   let h = parsed(i)?;
   return Ok(inner(h, out));
@@ -103,6 +115,9 @@ function main(): i32 {
   let t = 0;
   for i in 0..1000 {
     t += whole(header(i));
+    if (!same(parse(i), parse(i))) {
+      return 1;
+    }
   }
   if (t != 518500 || out[0] != 2062001 || out[1] != 2062000 || out[3] != 3) {
     return 1;
