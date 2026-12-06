@@ -758,6 +758,7 @@ negative_literal_patterns                            0
 nested_arm_patterns                                  0
 nested_array_literals_take_the_wider_element_type    0
 nested_call_temp                                     0
+nested_calls_keep_literal_widths_at_their_own_sites  0
 nested_function_calls_itself                         0
 nested_function_name_is_local_to_its_block           0
 nested_function_with_a_capture_is_a_value            0
