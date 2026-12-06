@@ -698,7 +698,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     // covers them; a first match at or past the end is no match. The load
     // can reach the granule of another block, so a build that tags each
     // block reads the bytes one at a time.
-    if (!granule_blocks(s)) {
+    if (!block_tags(s)) {
       s = s.write("    and x7, x5, #4095\n    cmp x7, #4080\n    b.hi " + l_bytes + "\n");
       s = s.write("    ld1 {v0.16b}, [x5]\n    cmeq v0.16b, v0.16b, v1.16b\n");
       s = s.write("    shrn v0.8b, v0.8h, #4\n    fmov x7, d0\n    cbz x7, " + l_none + "\n");
@@ -7312,7 +7312,7 @@ function emit_arm64_op_heap_release_to(o: ir.Op, s: asmcore.EmitState): asmcore.
   s = s.write("    adrp x1, __fern_heap_ptr\n    add x1, x1, :lo12:__fern_heap_ptr\n");
   if (s.harden) {
     s = s.write("    ldr x9, [x1]\n    mov x10, x0\n");
-    if (granule_blocks(s)) {
+    if (block_tags(s)) {
       // Where the process has a tag check mode, the memory above the mark
       // also gets tag 0.
       s = s.write(quar_addr("x11", "__fern_mte_on") + "    ldr x11, [x11]\n    cbz x11, " + hr_done + "_zero\n    and x10, x0, #-16\n    and x11, x0, #0xffffffffffffff\n");
@@ -9461,7 +9461,7 @@ function emit_guard_bump(s: asmcore.EmitState): asmcore.EmitState {
   s = s.svc(226);
   s = s.write("    ldp x8, x9, [sp], #16\n");
   s = s.write("    ldp x1, x2, [sp], #16\n");
-  if (granule_blocks(s)) {
+  if (block_tags(s)) {
     s = s.write("    sub x1, x3, x2\n");
   }
   s = s.write("    mov x0, x2\n");
@@ -10220,7 +10220,7 @@ function freelist_scrub(s: asmcore.EmitState, ptr: string, size: string, cur: st
   }
   let l = asmcore.fresh_label(s);
   s = l.state;
-  if (granule_blocks(s)) {
+  if (block_tags(s)) {
     s = s.write(strip_tag(s, ptr, ptr) + "    add " + end + ", " + ptr + ", " + size + "\n" + quar_addr(cur, "__fern_mte_on") + "    ldr " + cur + ", [" + cur + "]\n");
     s = s.write("    cbz " + cur + ", " + l.name + "_plain\n    mov " + cur + ", " + ptr + "\n" + l.name + "_tag:\n    cmp " + cur + ", " + end + "\n    b.hs " + l.name + "_done\n");
     s = s.write("    stzg " + ptr + ", [" + cur + "], #16\n    b " + l.name + "_tag\n" + l.name + "_plain:\n");
@@ -10933,8 +10933,15 @@ function granule_blocks(s: asmcore.EmitState): boolean {
   return s.harden && top_byte_ignored(s);
 }
 
+// A hardened Linux or Android build gives each block a memory tag where the
+// process has a tag check mode. The -sanitize quarantine reads and links
+// released blocks, so a build with it sets no tag.
+function block_tags(s: asmcore.EmitState): boolean {
+  return granule_blocks(s) && !s.sanitize && !s.rc_free_debug;
+}
+
 function arch_line(s: asmcore.EmitState): string {
-  return if (granule_blocks(s)) { util.ARM64_ARCH_MEMTAG } else { util.ARM64_ARCH };
+  return if (block_tags(s)) { util.ARM64_ARCH_MEMTAG } else { util.ARM64_ARCH };
 }
 
 // Rounds the count of words in `reg` up to a whole number of granules.
@@ -10971,7 +10978,7 @@ function arena_mte_prot(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    mov x0, #56\n    mov x1, #0\n    mov x2, #0\n    mov x3, #0\n    mov x4, #0\n    mov x8, #167\n");
   s = s.svc(167);
   s = s.write("    bic x0, x0, x0, asr #63\n    mov x2, #3\n    mov x3, #0x23\n    tst x0, #6\n    csel x2, x3, x2, ne\n");
-  if (granule_blocks(s)) {
+  if (block_tags(s)) {
     s = s.write("    cset x3, ne\n" + quar_addr("x0", "__fern_mte_on") + "    str x3, [x0]\n");
   }
   return s.write("    ldp x0, x1, [sp], #16\n");
@@ -11075,7 +11082,7 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
   s = s.write("    .align 3\n");
   s = s.write("    .globl __fern_heap_ptr\n");
   s = s.write("__fern_heap_ptr: .quad 0\n");
-  if (granule_blocks(s)) {
+  if (block_tags(s)) {
     s = s.write("__fern_mte_on: .quad 0\n");
   }
   if (s.has_need("alloc_count")) {
@@ -11154,7 +11161,7 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
     s = emit_san_redzone_alloc(s);
     s = s.write("__fern_alloc_inner:\n");
   }
-  if (granule_blocks(s)) {
+  if (block_tags(s)) {
     s = emit_alloc_tag(s);
   }
   s = s.write(rt_frame(s));
@@ -11225,12 +11232,12 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
   // A block that crosses a 64 KiB line moves the bump pointer forward by 0 to
   // 960 bytes, so blocks of one size do not stay a constant distance apart
   // and the boxes of a tree spine do not all use one cache set.
-  let skew = if (granule_blocks(s)) { "x16" } else { "x0" };
+  let skew = if (block_tags(s)) { "x16" } else { "x0" };
   s = s.write("    eor " + skew + ", x3, x2\n    lsr " + skew + ", " + skew + ", #16\n    cbz " + skew + ", .Lalloc_plain\n");
   s = s.write("    lsr " + skew + ", x3, #16\n    and " + skew + ", " + skew + ", #15\n    lsl " + skew + ", " + skew + ", #6\n    add x3, x3, " + skew + "\n");
   s = s.write(".Lalloc_plain:\n");
   s = s.write("    str x3, [x1]\n");
-  if (granule_blocks(s)) {
+  if (block_tags(s)) {
     s = s.write("    mov x1, x0\n");
   }
   s = s.write("    mov x0, x2\n");
@@ -12118,7 +12125,7 @@ function emit_larger_donor(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    stp x6, x7, [sp, #16]\n");
   s = s.write("    str x8, [sp, #32]\n");
   s = s.write("    mov x4, x0\n");
-  if (granule_blocks(s)) {
+  if (block_tags(s)) {
     s = s.write("    str x4, [sp, #40]\n");
   }
   s = s.write("    and x5, x3, #3\n");
@@ -12169,7 +12176,7 @@ function emit_larger_donor(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    b.ne .Ldonor_split\n");
   s = s.write("    mov x0, x4\n");
   s = s.write("    str xzr, [x0]\n");
-  if (granule_blocks(s)) {
+  if (block_tags(s)) {
     s = s.write("    ldr x1, [sp, #40]\n");
   }
   s = s.write("    ldr x8, [sp, #32]\n");
@@ -12215,7 +12222,7 @@ function alloc_take(s: asmcore.EmitState, cls: string, reclaim: boolean, miss: s
     s = s.write("    mov x2, x0\n");
     s = s.write("    ldr x0, [sp], #16\n");
     s = s.write("    cbz x2, " + miss + "\n" + call);
-    if (granule_blocks(s)) {
+    if (block_tags(s)) {
       s = s.write("    mov x1, x0\n" + granule_bytes(s, "x1"));
     }
     return s.write("    mov x0, x2\n");
@@ -12240,7 +12247,7 @@ function emit_rt_large_tier_and_rc(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    ret\n");
     s = s.write("__fern_large_push_now:\n");
   }
-  if (granule_blocks(s)) {
+  if (block_tags(s)) {
     // The tag covers the whole block of the class.
     s = arm64_large_class(s, "x2", "x4", "x3");
   }
@@ -15209,7 +15216,7 @@ function profile_alloc_fast(s: asmcore.EmitState): boolean {
 // sets no tag. Where the process has a tag check mode, it goes to `tagged`,
 // which gets the block from __fern_alloc. `tmp` is scratch.
 function tagged_alloc_branch(s: asmcore.EmitState, tmp: string, tagged: string): string {
-  if (!granule_blocks(s)) {
+  if (!block_tags(s)) {
     return "";
   }
   return quar_addr(tmp, "__fern_mte_on") + "    ldr " + tmp + ", [" + tmp + "]\n    cbnz " + tmp + ", " + tagged + "\n";

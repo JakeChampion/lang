@@ -347,7 +347,9 @@ function main(): i32 {
   unsafe {
     let seen = 0usize;
     for i in 0..64 {
-      seen = seen | (1usize << (__alloc(48) >> 56));
+      let p: usize = __alloc(48);
+      seen = seen | (1usize << (p >> 56));
+      __free(p, 48);
     }
     print(if (seen == 1usize) { "untagged" } else if (seen & 1usize == 0usize) { "tagged" } else { "mixed" });
   }
@@ -360,14 +362,16 @@ function main(): i32 {
 // The boxes, arrays and strings of the program then work through tagged
 // addresses, and each block that the program releases gets tag 0 again before
 // its next owner. A plain build, and a process without the mode, have no tag.
+// A build with -sanitize has no tag either: its quarantine reads and links
+// the released blocks.
 func TestSelfHostMteBlockTags(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	_, qemu := arm64Tooling(t)
-	for _, profile := range []string{"release", "-harden"} {
+	for _, profile := range []string{"release", "-harden", "-harden -sanitize"} {
 		t.Run(profile, func(t *testing.T) {
 			var flags []string
 			if profile != "release" {
-				flags = []string{profile}
+				flags = strings.Fields(profile)
 			}
 			stdout, stderr, code := runRawFreeProbe(t, cli, qemu, "arm64-linux", mteBoxSrc, flags...)
 			lines := strings.Split(stdout, "\n")
@@ -375,7 +379,7 @@ func TestSelfHostMteBlockTags(t *testing.T) {
 				t.Fatalf("exit %d, stdout %q, stderr %q; want exit 0 and the total", code, stdout, stderr)
 			}
 			want := "untagged"
-			if strings.Contains(lines[0], " enabled=yes ") {
+			if profile == "-harden" && strings.Contains(lines[0], " enabled=yes ") {
 				want = "tagged"
 			}
 			if lines[2] != want {

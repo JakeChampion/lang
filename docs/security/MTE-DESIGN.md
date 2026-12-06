@@ -82,6 +82,9 @@ An access through the view that leaves the view and stays in the box thus passes
 The bounds checks of safe code refuse that access before the hardware does.
 These tests ran on no physical processor.
 
+A build with `-sanitize` sets no tag, and each granule of its arena has tag 0.
+The quarantine of the sanitizer reads and links the released blocks, and its detectors find the same faults.
+
 `TestSelfHostMteRequest` checks the request in the image and the mode that the kernel reports, under QEMU.
 `TestSelfHostMteArena` checks the fault of a load through a wrong tag and its report, with the load through the correct pointer as its control.
 `TestSelfHostMteRequestBeforeSandbox` checks that the request comes before the seccomp filter.
