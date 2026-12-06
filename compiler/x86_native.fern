@@ -7267,7 +7267,7 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
 
 pub function cfi_profile_x86(): gas.CfiProfile {
   return gas.CfiProfile {
-    code_align: 1, data_align: 0 - 8, ra_column: 16,
+    code_align: 1, data_align: -8, ra_column: 16,
     ptr_enc: 27, ptr_size: 4, fde_align: 4,
     initial: [12, 7, 8, 144, 1],
     reg_names: [

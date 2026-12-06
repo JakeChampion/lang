@@ -6,7 +6,7 @@ function __fern_udp_sendto(fd: i32, addr: i32[], port: i32, data: string): i32 {
   if (addr.len() == 16) {
     af = 10;
   } else if (addr.len() != 4) {
-    return 0 - 97;
+    return -97;
   }
   let sa: usize = __raw_scratch(28);
   let salen: i32 = 16;

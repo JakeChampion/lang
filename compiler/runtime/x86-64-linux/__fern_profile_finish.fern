@@ -14,7 +14,7 @@ function __fern_profile_finish(base: usize): void {
     j = j + 1;
   }
   __raw_store8(base + 48, j, 0);
-  let fd: i64 = __syscall4(257, 0 - 100, (base + 48) as i64, 0, 0);
+  let fd: i64 = __syscall4(257, -100, (base + 48) as i64, 0, 0);
   let size: usize = 0;
   let im: usize = 0;
   if (fd >= 0 as i64) {

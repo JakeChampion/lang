@@ -19,7 +19,7 @@ function num_lit(text: string, suffix: string): ast.Expr {
 function fits(v: i64, suffix: string, peak: i64): boolean {
   return match (suffix) {
     "" => v >= 0 && (v <= 255i64 || peak > 255i64 && v <= 2147483647i64),
-    "i32" => v >= 0 - 2147483648i64 && v <= 2147483647i64,
+    "i32" => v >= -2147483648i64 && v <= 2147483647i64,
     "u32" => v >= 0 && v <= 4294967295i64,
     "u8" => v >= 0 && v <= 255i64,
     _ => false,

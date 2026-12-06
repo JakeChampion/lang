@@ -3305,7 +3305,7 @@ function ssa_rc_guard(s: asmcore.EmitState, v: i32, p: string, done: asmcore.Lab
     s = ssa_bcond(s, CC_LO, done);
   }
   if (strip) {
-    s = ssa_and_imm(s, "x7", p, 0 - 3i64, "0xfffffffffffffffd");
+    s = ssa_and_imm(s, "x7", p, -3i64, "0xfffffffffffffffd");
   }
   return s;
 }
@@ -5776,7 +5776,7 @@ function ssa_unique_flags(reg_of: i32[], v: i32, aligned: boolean, join: string,
   }
   let base = p;
   if (!aligned) {
-    s = ssa_and_imm(s, "x7", p, 0 - 3i64, "0xfffffffffffffffd");
+    s = ssa_and_imm(s, "x7", p, -3i64, "0xfffffffffffffffd");
     base = "x7";
   }
   s = ssa_unscaled(s, true, "w5", base, -8);
