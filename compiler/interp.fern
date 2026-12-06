@@ -7048,7 +7048,7 @@ function static_type_args(fd: ast.FuncDecl, args: ast.Expr[], vals: Value[], env
       if (j >= args.len() || j >= vals.len()) {
         break;
       }
-      let vc = tyarg_match(fd.params[j].type_name, tp, vals[j]);
+      let vc = tyarg_match(env.funcs, fd.params[j].type_name, tp, vals[j]);
       let sc = match_call_spelling(env.funcs, fd.params[j].type_name, tp, bound_type_spelling(env.static_type_of(args[j]), env));
       if (sc.len() > vc.len() && (vc.len() == 0 || util.base_type_name(sc) == util.base_type_name(vc))) {
         while (out.len() < fd.type_params.len().max(fd.all_type_params.len())) {
@@ -8018,7 +8018,7 @@ function tyarg_match_refs(dref: parser.TypeRef, tp: string, aref: parser.TypeRef
   return "";
 }
 
-function tyarg_match(decl: string, tp: string, v: Value): string {
+function tyarg_match(funcs: Funcs, decl: string, tp: string, v: Value): string {
   if (decl == tp) {
     return tyarg_of_value(v);
   }
@@ -8037,7 +8037,7 @@ function tyarg_match(decl: string, tp: string, v: Value): string {
     }
     return "";
   }
-  return tyarg_match_names(decl, tp, tyarg_of_value(v));
+  return match_call_spelling(funcs, decl, tp, tyarg_of_value(v));
 }
 
 // Reuse both declared and instantiated generic spellings across calls.
@@ -8075,12 +8075,12 @@ function bind_tyargs(env: Env, fd: ast.FuncDecl, has_recv: boolean, recv: Value,
       continue;
     }
     if (has_recv && concrete.len() == 0) {
-      concrete = tyarg_match(fd.receiver_type, tp, recv);
+      concrete = tyarg_match(e.funcs, fd.receiver_type, tp, recv);
     }
     let j = 0;
     while (j < fd.params.len() && j < args.len()) {
       if (concrete.len() == 0) {
-        concrete = tyarg_match(fd.params[j].type_name, tp, args[j]);
+        concrete = tyarg_match(e.funcs, fd.params[j].type_name, tp, args[j]);
       }
       j += 1;
     }
