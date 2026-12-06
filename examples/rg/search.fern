@@ -447,7 +447,7 @@ function match_record(re: matcher.Matcher, s: Scan, start: i32, end: i32, select
 
 function record_spans(re: matcher.Matcher, record: Record, limit: i32): i32[] {
   let spans = match_spans(re, record.subject, record.from + limit - 1, record.from);
-  return shifted(spans, 0 - record.from);
+  return shifted(spans, -record.from);
 }
 
 function record_hit(p: Printer, re: matcher.Matcher, record: Record, at: i32, last: i32): Option[Hit] {
@@ -821,7 +821,6 @@ function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, star
     at = m.end;
     last = m.end;
   }
-  return last >= 0;
 }
 
 function push_only_text(p: Printer, h: usize, text: string, selected: boolean, spans: i32[]): i32 {
