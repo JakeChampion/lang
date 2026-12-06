@@ -1,0 +1,19 @@
+struct Point { x: i32 }
+struct Size { x: i32 }
+
+function right(p: Point): i32 {
+    match (p) {
+        Point { x } => { return x; }
+    }
+}
+
+function wrong(p: Point): i32 {
+    match (p) {
+        Size { x } => { return 1; },
+        _ => { return 0; }
+    }
+}
+
+function main(): i32 {
+    return right(Point { x: 1 }) + wrong(Point { x: 2 });
+}

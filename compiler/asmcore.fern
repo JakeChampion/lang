@@ -6233,7 +6233,7 @@ pub function ssa_host_bare(op: string): boolean {
   if (op.starts_with("proc_wait")) {
     return ir.is_proc_wait_op(ir.kind_id(op));
   }
-  return op == "tcp_local_port" || op == "umask" || op == "sync" || op == "process_alive" || op == "signal_ignore" || op == "signal_default" || op == "signal_raise" || op == "signal_mask" || op == "signal_disposition" || op == "isatty" || op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "rlimit_nofile" || op == "priority" || op == "timer_fd" || op == "clock_resolution" || op == "sleep_ms" || op == "sleep_ns" || op == "geteuid" || op == "getegid" || op == "getuid" || op == "getgid";
+  return op == "tcp_local_port" || op == "tcp_socket_ctl" || op == "prctl_query" || op == "secret_map" || op == "secret_lock" || op == "secret_unmap" || op == "disable_core_dumps" || op == "umask" || op == "sync" || op == "process_alive" || op == "signal_ignore" || op == "signal_default" || op == "signal_raise" || op == "signal_mask" || op == "signal_disposition" || op == "isatty" || op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "rlimit_nofile" || op == "priority" || op == "timer_fd" || op == "clock_resolution" || op == "sleep_ms" || op == "sleep_ns" || op == "geteuid" || op == "getegid" || op == "getuid" || op == "getgid";
 }
 
 // A descriptor or handle op. Its helper reads the reader runtime.

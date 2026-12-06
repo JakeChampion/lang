@@ -6667,20 +6667,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = emit_arm64_op_heap_release_to(o, s);
   } else if (o.kind_tag == ir.K_HEAP_ADOPT) {
     s = emit_arm64_op_heap_adopt(o, s);
-  } else if (o.kind_tag == ir.K_DISABLE_CORE_DUMPS) {
-    s = s.write("    bl __fn___fern_disable_core_dumps\n    str x0, [sp, #-16]!\n");
-    s = s.need("disable_core_dumps");
-  } else if (o.kind_tag == ir.K_PRCTL_QUERY) {
-    s = s.write("    bl __fn___fern_prctl_query\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-    s = s.need("prctl_query");
-  } else if (o.kind_tag == ir.K_SECRET_MAP) {
-    s = s.write("    bl __fn___fern_secret_map\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-    s = s.need("secret_map");
-  } else if (o.kind_tag == ir.K_SECRET_LOCK || o.kind_tag == ir.K_SECRET_UNMAP) {
-    let helper = ir.kind_name(o.kind_tag);
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
-    s = s.write("    bl __fn___fern_" + helper + "\n    add sp, sp, #32\n    str x0, [sp, #-16]!\n");
-    s = s.need(helper);
   } else if (o.kind_tag == ir.K_CT_MARK) {
     s = s.need("ct_mark");
     s = s.write("    bl __fn___fern_" + asmcore.ct_mark_helper(o.i32_imm) + "\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
@@ -6698,10 +6684,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
   } else if (o.kind_tag == ir.K_SIGNAL_TAKEN) {
     s = s.write("    ldr x0, [sp], #16\n    bl __fern_signal_taken\n    str x0, [sp, #-16]!\n");
     s = s.need("signal_taken");
-  } else if (o.kind_tag == ir.K_TCP_SOCKET_CTL) {
-    s = s.need("tcp_socket_ctl");
-    s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x2, [sp, #-16]!\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
-    s = s.write("    bl __fn___fern_tcp_socket_ctl\n    add sp, sp, #48\n    str x0, [sp, #-16]!\n");
   } else if (ir.is_socket_call(o.kind_tag)) {
     let udp_name = ir.kind_name(o.kind_tag) + asmcore.packed_suffix(ir.is_packed(o));
     let udp_argc = ir.op_pops(o);
