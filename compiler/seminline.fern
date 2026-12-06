@@ -2686,7 +2686,8 @@ function split_settled(f0: ssasem.Func, modes: i32[]): Rewrite {
   return Rewrite { f: f, changed: rewritten };
 }
 
-// A loop can carry a record of scalar fields through phis. Where each whole
+// A loop can carry a record of scalars, strings and arrays through phis
+// (`sempair.carried_record`). Where each whole
 // use of the phis is outside every loop, the use gets a record built from the
 // fields. The loop then carries only the fields, and the split removes the
 // phis. A box is made at each such use instead of at each turn of the loop.
@@ -2698,7 +2699,7 @@ function carried_records(f: ssasem.Func): Webs {
   let phied = __alloc_bool(g.nvals);
   for b in g.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssa.PHI && ins.result >= 0 && ins.result < g.nvals && carried_record(f, f.values[ins.result])) {
+      if (ins.kind_tag == ssa.PHI && ins.result >= 0 && ins.result < g.nvals && sempair.carried_record(f, f.values[ins.result])) {
         phied = phied.with(ins.result, true);
         for a in ins.args {
           root = joined(root, ins.result, a);
@@ -2731,7 +2732,10 @@ function carried_records(f: ssasem.Func): Webs {
           if (cyclic < 0) {
             cyclic = if (on_cycle(g, at, bi)) { 1 } else { 0 };
           }
-          built = built.with(r, built[r] || cyclic == 1);
+          // An update of a record with a reference field reuses its box in
+          // the loop, so it is no reason to carry the fields.
+          let fresh = ssasem.update_base(ins) < 0 || scalar_record(f, f.values[ins.result]);
+          built = built.with(r, built[r] || cyclic == 1 && fresh);
         } else if (ins.kind_tag != ssasem.param() && ins.kind_tag != ssasem.zero()) {
           ok = ok.with(r, false);
         }
@@ -2765,10 +2769,6 @@ function carried_records(f: ssasem.Func): Webs {
     any = any || keep;
   }
   return Webs { any: any, root: root, ok: ok, built: built };
-}
-
-function carried_record(f: ssasem.Func, t: typeinfo.Type): boolean {
-  return scalar_record(f, t) && !ssasem.secret_record(t, f);
 }
 
 function any_marked(flags: boolean[]): boolean {
@@ -2806,7 +2806,7 @@ function whole_use(f: ssasem.Func, ins: ssa.SInst): boolean {
   if (ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.COPY) {
     return false;
   }
-  return !(ins.kind_tag == ssasem.record_get() && ins.result >= 0 && scalar_field(ins, f.values[ins.result]));
+  return !(ins.kind_tag == ssasem.record_get() && ins.result >= 0 && (scalar_field(ins, f.values[ins.result]) || sempair.carried_reference(f.values[ins.result])));
 }
 
 function term_values(t: ssa.STerm): i32[] {
