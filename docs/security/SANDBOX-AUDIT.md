@@ -20,17 +20,17 @@ The rules are the table `arg_rules` in `compiler/asmcore.fern`, one per architec
 |---|---|---|
 | `mmap`, `mprotect`, `pkey_mprotect` | protection word | no `PROT_EXEC` bit |
 | `socket` | domain | `AF_UNIX`, `AF_INET`, `AF_INET6` |
-| `setsockopt` | level | `SOL_SOCKET`, `SOL_TCP`, `SOL_IPV6`, `SOL_TLS` |
-| `setsockopt` | option | `SO_REUSEADDR`, `SO_BROADCAST`, `SO_KEEPALIVE`, `SO_REUSEPORT`, `SO_ATTACH_REUSEPORT_CBPF`, `TCP_NODELAY`, `TCP_ULP`, `IPV6_V6ONLY`, `TLS_TX`, `TLS_RX` |
+| `setsockopt` | level | `SOL_IP`, `SOL_SOCKET`, `SOL_TCP`, `SOL_UDP`, `SOL_IPV6`, `SOL_TLS` |
+| `setsockopt` | option | `SO_REUSEADDR`, `SO_BROADCAST`, `SO_KEEPALIVE`, `SO_REUSEPORT`, `SO_ATTACH_REUSEPORT_CBPF`, `TCP_NODELAY`, `TCP_ULP`, `IP_RECVTOS`, `IP_MULTICAST_IF`, `IP_MULTICAST_TTL`, `IP_MULTICAST_LOOP`, `IP_ADD_MEMBERSHIP`, `IP_DROP_MEMBERSHIP`, `IPV6_V6ONLY`, `IPV6_RECVTCLASS`, `IPV6_MULTICAST_IF`, `IPV6_MULTICAST_HOPS`, `IPV6_MULTICAST_LOOP`, `IPV6_ADD_MEMBERSHIP`, `IPV6_DROP_MEMBERSHIP`, `UDP_GRO`, `TLS_TX`, `TLS_RX` |
 | `ioctl` | request | `TCGETS`, `TCSETS`, `TCSETSW`, `TCSETSF`, `TIOCOUTQ`, `TIOCGWINSZ`, `TIOCSWINSZ`, `FICLONE` |
 | `prctl` | option | `PR_SET_PDEATHSIG`, `PR_SET_DUMPABLE`, `PR_GET_TAGGED_ADDR_CTRL`, `PR_PAC_GET_ENABLED_KEYS` |
 | `fcntl` | command | `F_DUPFD`, `F_GETFL`, `F_SETFL`, `F_SETPIPE_SZ`, `F_GETPIPE_SZ` |
 | `openat` | flags | the bits the runtime and the open options set, so `O_ASYNC`, `O_PATH`, `O_TMPFILE` and an undefined bit are killed |
 | `clone` | flags | `SIGCHLD` alone, the fork of the runtime |
 
-So a sandboxed process cannot open a netlink or packet socket, and cannot reach a device through an `ioctl` the terminal helpers do not use. It cannot install a second filter or change its memory map through `prctl`. It cannot take a file lock or set a descriptor's owner or signal through `fcntl`. It cannot mark a socket, bind it to a device or change its priority through `setsockopt`. It cannot open a path without permission through `O_PATH`, make an unnamed file through `O_TMPFILE`, or ask for a signal on a descriptor through `O_ASYNC`. It cannot make a namespace.
+So a sandboxed process cannot open a netlink or packet socket, and cannot reach a device through an `ioctl` the terminal helpers do not use. It cannot install a second filter or change its memory map through `prctl`. It cannot take a file lock or set a descriptor's owner or signal through `fcntl`. It cannot bind a socket to a device or change its priority through `setsockopt`, and without `CAP_NET_ADMIN` it cannot mark a socket. It cannot open a path without permission through `O_PATH`, make an unnamed file through `O_TMPFILE`, or ask for a signal on a descriptor through `O_ASYNC`. It cannot make a namespace.
 
-The `setsockopt` rules hold the level and the option number each on its own, not the pair: at `SOL_SOCKET` the admitted numbers also name `SO_DEBUG` (1), `SO_ATTACH_FILTER` (26) and `SO_PEERSEC` (31).
+The `setsockopt` rules hold the level and the option number each on its own, not the pair: at `SOL_SOCKET` the admitted numbers also name `SO_DEBUG` (1), `SO_ATTACH_FILTER` (26), `SO_PEERSEC` (31), `SO_SNDBUFFORCE` (32), `SO_RCVBUFFORCE` (33) and `SO_MARK` (36). The kernel gives the last three only to a process with `CAP_NET_ADMIN`.
 `prctl` is on the list only when the program calls `disable_core_dumps`, `prctl_query` or a worker that sets its parent-death signal. `seccomp` is never on it.
 
 A child process inherits the filter across `execve`, so a program the sandboxed program runs is held to the same list.

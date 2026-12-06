@@ -1,0 +1,40 @@
+function __fern_udp_multicast_u8(fd: i32, op: i32, iface: i32, group: i32[]): i32 {
+  let n = group.len();
+  if (n != 4 && n != 16) {
+    return -47;
+  }
+  if (op != 1 && op != 2) {
+    return -22;
+  }
+  let g = __raw_scratch(132);
+  let z = 0;
+  while (z < 132) {
+    __raw_store8(g, z, 0);
+    z += 1;
+  }
+  __raw_store8(g, 0, iface & 255);
+  __raw_store8(g, 1, iface >> 8 & 255);
+  __raw_store8(g, 2, iface >> 16 & 255);
+  __raw_store8(g, 3, iface >> 24 & 255);
+  let level = 0;
+  let at = 8;
+  __raw_store8(g, 4, 16);
+  __raw_store8(g, 5, 2);
+  if (n == 16) {
+    level = 41;
+    at = 12;
+    __raw_store8(g, 4, 28);
+    __raw_store8(g, 5, 30);
+  }
+  let gp = __raw_arr_ptr(group);
+  let k = 0;
+  while (k < n) {
+    __raw_store8(g, at + k, __raw_load8(gp, 8 + k));
+    k += 1;
+  }
+  let name = 80;
+  if (op == 2) {
+    name = 81;
+  }
+  return __syscall5(105, fd as i64, level as i64, name as i64, g as i64, 132) as i32;
+}
