@@ -68,10 +68,17 @@ func TestSelfHostInterpNestedFunctionsInValueBlock(t *testing.T) {
     function left(n: i32): i32 {
       return if (n == 0) { seed } else { right(n - 1) };
     }
+    function up(n: i32): i32 {
+      return if (n == 0) { seed * 2 } else { down(n - 1) };
+    }
+    let early = left(1) + up(1);
     function right(n: i32): i32 {
       return if (n == 0) { seed + 1 } else { left(n - 1) };
     }
-    left(3)
+    function down(n: i32): i32 {
+      return if (n == 0) { seed * 3 } else { up(n - 1) };
+    }
+    early + left(3) + up(2)
   } else { 0 };
   return value;
 }
@@ -79,7 +86,7 @@ function main(): i32 {
   print(f"{choose(2)} {choose(5)} {choose(0)}");
   return 0;
 }`
-	if got := runSelfHostInterp(t, "nested_value.fern", src); got != "3 6 0\n" {
+	if got := runSelfHostInterp(t, "nested_value.fern", src); got != "16 37 0\n" {
 		t.Fatalf("unexpected nested function results: %q", got)
 	}
 }

@@ -12159,6 +12159,7 @@ function eval_block_with_captures(body: ast.Stmt[], own env: Env, captures: stri
 // shares the same capture and local-function binding rules as a statement block.
 function eval_statements(body: ast.Stmt[], end: i32, own cur: Env, captures: string[][], expect: string): StepResult {
   let siblings: localfuncs.NestedFn[] = [];
+  let bound_peers: string[] = [];
   for i in 0..end {
     let st = body[i];
     if (cur.cells) {
@@ -12170,15 +12171,17 @@ function eval_statements(body: ast.Stmt[], end: i32, own cur: Env, captures: str
           siblings = localfuncs.nested_fns(body, true);
         }
         if (siblings.len() > 1) {
+          if (util.has_str(bound_peers, v.name)) {
+            continue;
+          }
           let cycle = localfuncs.nested_fn_cycle(siblings, v.name);
           if (cycle.len() > 1) {
-            if (cycle[0] == v.name) {
-              let group = bind_fn_group(body, cycle, cur);
-              if (group.sig != 0) {
-                return group;
-              }
-              cur = group.env;
+            let group = bind_fn_group(body, cycle, cur);
+            if (group.sig != 0) {
+              return group;
             }
+            cur = group.env;
+            bound_peers = util.append_all(bound_peers, cycle);
             continue;
           }
         }
