@@ -48,7 +48,7 @@ The x86-64 host lists neither `user_shstk` nor `ibt`, and its kernel prints no `
 QEMU serves the guest its own `/proc/cpuinfo`, `/proc/self/auxv`, and `/proc/self/smaps`, so the processor and kernel cells are known on a foreign host.
 QEMU answers `EINVAL` to `PR_PAC_GET_ENABLED_KEYS`, so the PAC process cell is unknown under emulation.
 
-It answers zero to `PR_GET_TAGGED_ADDR_CTRL` for a plain build, so the MTE process cell is `no`. A `-harden` build asks for synchronous tag checks at startup. QEMU then answers `0x7fff3`, so the cell is `yes` (`TestSelfHostMteRequest`). The arena of that process is a tagged mapping (`TestSelfHostMteArena`).
+It answers zero to `PR_GET_TAGGED_ADDR_CTRL` for a plain build, so the MTE process cell is `no`. A `-harden` build asks for synchronous tag checks at startup. QEMU then answers `0x7fff3`, so the cell is `yes` (`TestSelfHostMteRequest`). The arena of that process is a tagged mapping (`TestSelfHostMteArena`), and each block has its own tag (`TestSelfHostMteFaults`).
 It marks no mapping with the `bt` flag, so the BTI process cell is `no` for a plain build and for a `-harden` build alike.
 Physical arm64 hardware was unavailable.
 No row records a physical processor, a kernel that enables the feature, or a fault test.

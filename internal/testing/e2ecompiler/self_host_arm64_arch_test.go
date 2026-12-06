@@ -11,8 +11,9 @@ const arm64Arch = ".arch armv8.2-a+crypto"
 
 // Each arm64 assembly file names the baseline in its first line, so an
 // external assembler accepts the LSE, CRC and crypto instructions with no
-// flag. The internal assembler accepts that line and refuses each other
-// architecture.
+// flag. A hardened Linux file adds +memtag for the memory tag instructions
+// (TestSelfHostMteRequestBeforeSandbox). The internal assembler accepts those
+// two lines and refuses each other architecture.
 func TestSelfHostArm64AsmNamesTheBaseline(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
@@ -39,6 +40,7 @@ func TestSelfHostArm64AsmNamesTheBaseline(t *testing.T) {
 	driver := buildSelfHostBin(t, gcc, dir, "drivers/asm_refusals_run.fern", "asm_refusals_run")
 	for _, c := range []struct{ line, refusal string }{
 		{arm64Arch, ""},
+		{arm64Arch + "+memtag", ""},
 		{".arch armv8-a", ".arch armv8-a: the arm64 targets assemble " + arm64Arch + " alone\n"},
 		{".arch armv9-a", ".arch armv9-a: the arm64 targets assemble " + arm64Arch + " alone\n"},
 		{".arch_extension lse", ".arch_extension lse: the arm64 targets assemble " + arm64Arch + " alone\n"},
