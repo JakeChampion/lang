@@ -1,0 +1,280 @@
+# Remote desktop in Fern: inventory and plan
+
+Status: [tracker] the M0 inventory of #19780, of 2026-12-06, and the order of the work.
+
+#19780 asks for a remote desktop application in Fern only. The host is an
+Apple Silicon Mac. The client is an Android phone. The two connect on a local
+network with no internet.
+
+This document is milestone M0 of that issue. It records what Fern can do
+today for each part of the application. Each capability has its source path,
+and the important ones have a probe that you can run. It names each gap and the issue
+that tracks it. It then gives the order of the work.
+
+## Summary
+
+- **The Android client has no compiler blocker.** `fern -apk` writes a signed
+  APK with no SDK. The entry is `NativeActivity`. Touch, keys, the window
+  surface and MediaCodec decode to a surface all exist.
+- **The transport has no blocker.** TCP, Noise, TLS 1.3, the primitives, a
+  monotonic clock and QTRLE all exist and run on the two targets.
+- **The compiler blocks the macOS host.** An `arm64-darwin` program cannot
+  call a framework function (#19781). It cannot give C code a function to
+  call (#19782). It cannot run code on a thread that a framework made
+  (#19783). Screen capture, hardware encode, input injection and the user
+  interface all need the three.
+- **This inventory accepts no milestone.** Acceptance needs a Mac and a
+  phone. The container that made this inventory has neither.
+
+## The boundary of "Fern only"
+
+The application code, the protocol, the bindings and the packaging are Fern
+sources. These things are not Fern, and the application uses them as they
+are:
+
+- The macOS frameworks: ScreenCaptureKit, VideoToolbox, CoreGraphics, AppKit,
+  Security, and the Objective-C runtime that gives access to them.
+- The Android platform: `NativeActivity`, the NDK libraries
+  (`libandroid.so`, `libmediandk.so`) and the Java classes that JNI calls.
+- The hardware H.264 encoder and decoder behind VideoToolbox and MediaCodec.
+- The tools that install and approve an application: `adb`, an Apple signing
+  certificate, and Apple notarization if a release needs it.
+
+Fern has no H.264 encoder or decoder of its own (`docs/VIDEO-CODECS.md`), and
+#19780 does not ask for one.
+
+## Inventory
+
+Paths that start with `std/` are in `internal/stdlib/std/`.
+
+### macOS host (`arm64-darwin`)
+
+| Capability | State | Evidence |
+| --- | --- | --- |
+| Executable that the system loads | Present | `macho_executable_binds` in `compiler/arm64_native.fern`. The image is an `MH_EXECUTE` that dyld loads. It links `/usr/lib/libSystem.B.dylib` only and makes raw system calls. |
+| TCP, UDP, kqueue reactor, `std/async` | Present | `compiler/runtime/arm64-darwin/__fern_reactor_new.fern`, `docs/BACKEND-PARITY.md`. |
+| Secure random, monotonic clock, processes | Present | `std/rand`, `std/clock`, `std/process`. |
+| Call through a C function address | Present | `__c_call0` to `__c_call6` in `compiler/asm_arm64_ir.fern`. The program has no way to get an address. |
+| C struct layout | Present | `std/ffi` (`ffi.CLayout`). |
+| Import a symbol of a dylib or a framework | Absent, #19781 | `is_c_library` in `compiler/fern.fern` accepts only a `.so` name. `macho_bind_opcodes` writes dylib ordinal 1 only. |
+| `-shared` output | Absent | `compiler/fern.fern` refuses `-shared` for Darwin. The host does not need a dylib of its own. |
+| C code calls a Fern function with arguments | Absent, #19782 | `@callback` needs `-shared`, takes no parameters and returns `usize`. |
+| Objective-C blocks | Absent, #19782 | No block literal support. |
+| Apple arm64 calling convention | Absent, #19781 | `compiler/cabi.fern` has System V and AAPCS64. Apple packs stack arguments and puts all variadic arguments on the stack. |
+| Threads | Absent, #19783 | `std/worker` forks a process on Darwin. Reference counts are not atomic. |
+| Objective-C messages and delegate classes | Absent, #19784 | No `objc_msgSend` use in the repository. |
+| Application bundle, `Info.plist`, entitlements | Absent, #19785 | No bundle writer in `compiler/`. |
+| Signature with a stable identity | Absent, #19785 | `macho_code_signature` writes an ad hoc CodeDirectory. macOS loses the Screen Recording permission of an ad hoc binary at each build. |
+| Keychain | Absent, #19789 | The fallback is a file with mode 0600. |
+| ScreenCaptureKit, VideoToolbox, CoreGraphics events, AppKit | Absent | Each needs #19781 to #19784. They are application bindings, not compiler work. |
+
+### Android client (`arm64-android`)
+
+| Capability | State | Evidence |
+| --- | --- | --- |
+| Signed APK with no SDK, JDK or Gradle | Present | `compiler/apk.fern`, `compiler/androidxml.fern`. APK Signature Scheme v2. |
+| Entry with no Java source | Present | `NativeActivity` and `ANativeActivity_onCreate`: `std/android/launch`. |
+| Java classes from Fern (`@jni`, `-jni-dex`) | Present | `compiler/dex.fern`, `examples/android/README.md`. |
+| Window pixels, EGL and GLES, vsync | Present | `Window.lock` and `Window.post` in `std/android`, `std/android/gl`. Example: `examples/android/fluid`. |
+| Touch, with each pointer | Present | `Touch` and `touch_pointers` in `std/android`. |
+| Hardware keys and characters | Present | `Key` and `Char` events in `std/android`. |
+| On-screen keyboard | Partial | `std/android/keyboard` gives the text of a hidden field, not key presses. The client must compare the text with its last value to make key events. |
+| Lifecycle, orientation, insets, saved state | Present | `std/android`, `std/android/ui`. |
+| H.264 decode to a surface | Present | `std/android/video`: `open`, `input`, `submit`, `output`, `release`, `set_output_surface`, `flush`. `std/video/nal` converts Annex B and makes the codec configuration. |
+| Low-latency decode | Absent, #19788 | No `low-latency` format key. |
+| TCP and UDP on the device | Present | `std/net`. `examples/android/walkie` uses the two on a phone. |
+| `std/async` in an app | Not proven | The reactor is epoll. No example app uses `std/async`. M2 must prove it. |
+| Permissions in the manifest | Present | `-apk-permission` and `[android] permissions` in `fern.toml`. |
+| Key storage | Present | `std/android/keystore`. No run on a physical device is on record. |
+| Multicast lock | Absent, #19786 | |
+| Tests with no phone | Present | `std/android/ui/sim`, the mock NDK libraries of `tests/stdlib/android_*`, and the API 36 emulator in `.github/workflows/android.yml`. |
+| Tests on a phone | Absent | No physical device is in CI. `docs/VIDEO-CODECS.md` has no physical-device run. |
+
+### Transport, security and streaming (all targets)
+
+| Capability | State | Evidence |
+| --- | --- | --- |
+| TCP listen on one address, connect, deadlines, cancel | Present | `std/net`: `listen_at`, `connect_start`, `read_deadline`, `read_watched_until`, `write_rest`, `set_nodelay`. |
+| Tasks, deadlines, races | Present | `std/async`: `spawn`, `gather`, `race`, `with_deadline`, `cancel`. |
+| Noise | Present | `std/noise`: NN, NK, XX, IK and KK, with X25519, ChaCha20-Poly1305 or AES-GCM, SHA-256, and pre-shared keys. `tests/stdlib/noise_test.fern` runs 26 Cacophony vectors. |
+| TLS 1.3 client and server, mutual authentication | Present | `std/tls/client`, `std/tls/server`. Certificates only: no raw public keys and no external pre-shared key. |
+| X25519, Ed25519, ChaCha20-Poly1305, AES-GCM, HKDF, HMAC | Present | `std/crypto`. Wycheproof vectors in `tests/stdlib/wycheproof_*_test.fern`. A constant-time gate is in `docs/TEST-GATES.md`. |
+| QTRLE encode and decode | Present | `std/video/qtrle`: `encode`, `decode_into`. RGB24 and ARGB32. |
+| Frame types and limits | Present | `std/video/frame`: `Format`, `Frame`, `Limits`. |
+| Big-endian and little-endian fields with bounds checks | Partial | `std/binary` has `u32` and `u64`. It has no `u16`. Add it with the protocol module. |
+| Message framing | Absent in `std` | `examples/android/walkie/control.fern` has a 2-byte length prefix. `std/frames` is a page allocator. |
+| Bounded queue, slot that keeps the latest value | Absent in `std` | `examples/fip/bounded_ring.fern` has `Ring[T]`. Write the two in the application first, as #19780 asks. |
+| UDP broadcast discovery | Present | `examples/android/walkie/lan.fern`. |
+| Multicast, mDNS | Absent, #19786 | `std/dns` is a resolver only. |
+| QR code | Absent, #19787 | |
+| Package capability for screen capture or input | Absent | `internal/pkg/caps` has `env`, `fs`, `mmio`, `net`, `privileged`, `random`, `subprocess` and `time`. #19781 decides the class for a framework import. |
+
+## Decisions that the inventory makes possible
+
+**Secure channel: Noise XX, then a pinned key.** The first connection uses
+`Noise_XXpsk3_25519_ChaChaPoly_SHA256`. The pre-shared key is the one-time
+pairing secret that the host shows. Each side then pins the static public key
+of the other side. Later connections use `Noise_IK` from the phone, and the
+host refuses a static key that it has not pinned. To revoke a phone, the host
+deletes its key.
+
+This is an established protocol with a vector suite in the
+repository, and it needs no certificates. TLS 1.3 is not selected because
+`std/tls` has no raw public keys: each device needs an X.509 identity for it.
+
+`XXpsk3` has no vector in `tests/stdlib/noise_test.fern` today. The transport
+work adds the Cacophony vectors for it before it uses the pattern.
+
+**Framing.** A Noise message holds 65535 bytes at most. One encoded frame can
+be larger. The protocol splits each frame into records, and each record is one
+Noise message with a 2-byte length before it.
+
+**Two connections.** Video and control use separate TCP connections with the
+same pinned identities. A full video send buffer then cannot delay a key
+release. The host releases each pressed key and button when the control
+connection closes.
+
+**Foreign threads do not touch the Fern heap.** A framework callback copies
+plain words into a bounded ring and wakes the reactor. #19783 has the
+contract. The frame queue of the host keeps the latest raw frame only.
+
+**Location.** The application starts in `examples/remote/`, with one module
+for each boundary: `protocol`, `session`, `queue`, `input`, `capture`,
+`encode`, and the two user interfaces. A module moves to `std` after a second
+program uses it.
+
+## Probes
+
+Build the compiler with `make build`. Each probe was run on 2026-12-06 with
+the compiler of commit `d50ac1cc` on `x86-64-linux`.
+
+### Secure frame pipeline
+
+This program encodes a frame with QTRLE and makes a Noise XX session between
+two peers in one process. It sends the packet through the session and decodes
+it.
+
+```fern
+import "std/noise";
+import "std/rand";
+import "std/video/frame";
+import "std/video/qtrle";
+
+function peer(initiator: boolean): noise.Handshake {
+  let Ok(s) = noise.setup("Noise_XX_25519_ChaChaPoly_SHA256", initiator) else { eprint("setup"); exit(1); };
+  let Ok(k) = s.with_static_key(rand.bytes(32)) else { eprint("static"); exit(1); };
+  let Ok(h) = k.start() else { eprint("start"); exit(1); };
+  return h;
+}
+
+function main(): void {
+  let a = peer(true);
+  let b = peer(false);
+  let Ok((m1, a1)) = a.write_message([]) else { eprint("m1"); exit(1); };
+  let Ok((_, b1)) = b.read_message(m1) else { eprint("r1"); exit(1); };
+  let Ok((m2, b2)) = b1.write_message([]) else { eprint("m2"); exit(1); };
+  let Ok((_, a2)) = a1.read_message(m2) else { eprint("r2"); exit(1); };
+  let Ok((m3, a3)) = a2.write_message([]) else { eprint("m3"); exit(1); };
+  let Ok((_, b3)) = b2.read_message(m3) else { eprint("r3"); exit(1); };
+  let Ok(host) = a3.split() else { eprint("split a"); exit(1); };
+  let Ok(client) = b3.split() else { eprint("split b"); exit(1); };
+
+  let format = frame.Format { width: 64, height: 48 };
+  let pixels: u32[] = [];
+  for i in 0..(64 * 48) {
+    pixels = pixels.append(0xFF000000 as u32 + ((i / 64) as u32) * 0x010101 as u32);
+  }
+  let limits = frame.default_limits();
+  let Ok(packet) = qtrle.encode(pixels, [], format, 24, limits) else { eprint("encode"); exit(1); };
+  let Ok((sealed, _)) = host.write_message(packet) else { eprint("seal"); exit(1); };
+  let Ok((opened, _)) = client.read_message(sealed) else { eprint("open"); exit(1); };
+  let Ok(blank) = frame.create(format, limits) else { eprint("create"); exit(1); };
+  let Ok(shown) = qtrle.decode_into(opened, format, 24, blank.pixels, limits) else { eprint("decode"); exit(1); };
+  let same = true;
+  for i in 0..pixels.len() {
+    if ((shown.pixels[i] & 0xFFFFFF as u32) != (pixels[i] & 0xFFFFFF as u32)) {
+      same = false;
+    }
+  }
+  print("raw=" + (pixels.len() * 4).to_string() + " qtrle=" + packet.len().to_string() + " sealed=" + sealed.len().to_string() + " same=" + same.to_string());
+}
+```
+
+| Command | Result |
+| --- | --- |
+| `bin/fern -o pipe pipe.fern && ./pipe` | `raw=12288 qtrle=295 sealed=311 same=true` |
+| `bin/fern -target arm64-android -o pipe-android pipe.fern && qemu-aarch64 ./pipe-android` | The same line. |
+| `bin/fern -target arm64-darwin -o pipe-darwin pipe.fern` | Builds a Mach-O. Not run: no Mac. |
+
+### Darwin framework import
+
+```fern
+@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGMainDisplayID")
+function main_display(): u32;
+
+function main(): void {
+  print(main_display().to_string());
+}
+```
+
+`bin/fern -target arm64-darwin -o cg cg.fern` refuses the program:
+
+```text
+fern: @import main_display: -target arm64-darwin cannot import CGMainDisplayID from /System/Library/Frameworks/CoreGraphics.framework/CoreGraphics; a native target imports only from a shared object with a name such as libc.so.6
+```
+
+#19781 is done when this program builds and prints a display identifier on a
+Mac.
+
+### Darwin callback and shared object
+
+```fern
+@callback("on_frame")
+function on_frame_entry(): usize;
+
+function on_frame(): usize {
+  return 0 as usize;
+}
+
+function main(): void {
+  print(on_frame_entry().to_string());
+}
+```
+
+| Command | Result |
+| --- | --- |
+| `bin/fern -target arm64-darwin -o cb cb.fern` | `fern: @callback on_frame_entry: a callback needs -shared and a native target` |
+| `bin/fern -shared -target arm64-darwin -o cb.dylib cb.fern` | `fern: -shared is only supported with -target x86-64-linux, arm64-linux, x86-64-android or arm64-android (got "arm64-darwin")` |
+
+## Order of the work
+
+The two sides do not depend on each other until M5. The work that needs no
+Mac comes first, because CI can test it today.
+
+1. **Protocol and session modules** (M2, M3, no blocker), in
+   `examples/remote/`: the versioned binary protocol, the record framing,
+   the Noise pairing, the pinned reconnect, the bounded queue and the
+   latest-frame slot. Tests use `std/test` with real loopback sockets, slow
+   readers and malformed input. A synthetic capture source and a synthetic
+   display stand in for the platforms.
+2. **Android client, view only** (M1 client half, M2). An APK that connects,
+   pairs, decodes QTRLE frames and shows them on the window. It runs in the
+   emulator lane against a Linux host process with the synthetic source.
+3. **Android input** (M4 client half). Touch and key mapping to protocol
+   messages, tested with `std/android/ui/sim`.
+4. **Darwin foreign interface** (#19781, #19782, #19783). Compiler work, in
+   that order. The `macos-15` lane tests each step.
+5. **`std/objc`** (#19784), then one captured frame from ScreenCaptureKit
+   (M1 host half).
+6. **Application bundle and signature** (#19785), so that the permissions
+   stay after a build.
+7. **Input injection on the Mac** (M4 host half): CoreGraphics events behind
+   the Accessibility permission.
+8. **H.264** (M5): VideoToolbox encode on the host, MediaCodec decode on the
+   phone with #19788.
+9. **Discovery and pairing by QR code** (M6): #19786, #19787, #19789.
+10. **Measurement and extraction of modules** (M7).
+
+Steps 5 to 8 and each acceptance criterion of #19780 need an Apple Silicon
+Mac and an Android phone. The `macos-15` runner has no person to approve the
+Screen Recording prompt, so CI cannot show a captured frame.
