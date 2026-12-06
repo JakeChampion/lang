@@ -2269,6 +2269,12 @@ function diff_texts(cfg: Cfg, a: Text, b: Text): (Script, i32) {
   let first = ends.0;
   let len0 = ends.1;
   let len1 = ends.2;
+  if (len0 == 0 && len1 == 0) {
+    return (Script { line0: [], line1: [], del: [], ins: [] }, first);
+  }
+  if (len0 == 0 || len1 == 0) {
+    return (Script { line0: [0], line1: [0], del: [len0], ins: [len1] }, first);
+  }
   let ccfg = cfg;
   if (cfg.white == WS_TAB && __memchr_bytes(a.buf, 9, 0) < 0 && __memchr_bytes(b.buf, 9, 0) < 0) {
     // With no tab in either file, -E compares the lines as they are.

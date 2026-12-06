@@ -246,3 +246,10 @@ It reads the original class arrays and marks positions directly. On x86-64
 Linux, two files containing the numbers 0 through 299999 on separate lines,
 with a changed line at each end, gave a peak RSS of 22,836 KiB for `diff -du`
 versus 24,888–24,892 KiB with the discard tables and position maps.
+
+When trimming identical ends leaves an insertion or deletion, the differing
+lines form a single edit. The port can emit that edit without building a
+class table. For one million numbered lines inserted or deleted between two
+unchanged lines, peak RSS for `diff -n` fell from about 39,400 KiB to
+12,800 KiB on x86-64 Linux. Unified output retained its previous peak of
+about 39,400 KiB on these files.
