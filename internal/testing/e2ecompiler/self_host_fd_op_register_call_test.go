@@ -35,11 +35,12 @@ func fdOpRegisterCallSource(dir string) string {
 `, filepath.Join(dir, "file"))
 }
 
-// The descriptor ops and sync pass their operands in registers. A call of
-// the stack entry shows that the emitter captured a stack arm.
-func checkFdOpRegisterCalls(t *testing.T, asm []byte, call string) {
+var fdOpHelpers = []string{"fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_stat", "fd_flags", "fd_drop_cache", "fd_dup_onto", "sync"}
+
+// Each helper gets its operands in registers. A call of the stack entry
+// shows that the emitter captured a stack arm.
+func checkRegisterCalls(t *testing.T, asm []byte, call string, helpers []string) {
 	t.Helper()
-	helpers := []string{"fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_stat", "fd_flags", "fd_drop_cache", "fd_dup_onto", "sync"}
 	for _, helper := range helpers {
 		sym := call + " __fn___fern_" + helper
 		if !bytes.Contains(asm, []byte(sym+".r\n")) {
@@ -60,7 +61,7 @@ func TestSelfHostFdOpRegisterCalls(t *testing.T) {
 	if len(asm) == 0 {
 		t.Fatal("the compiler emitted 0 bytes")
 	}
-	checkFdOpRegisterCalls(t, asm, "call")
+	checkRegisterCalls(t, asm, "call", fdOpHelpers)
 	if len(runner) != 0 {
 		return
 	}
@@ -82,7 +83,7 @@ func TestSelfHostFdOpRegisterCallsArm64(t *testing.T) {
 	if len(asm) == 0 {
 		t.Fatal("the compiler emitted 0 bytes")
 	}
-	checkFdOpRegisterCalls(t, asm, "bl")
+	checkRegisterCalls(t, asm, "bl", fdOpHelpers)
 	progBin := buildBinArm64(t, arm64gcc, dir, "fd_op_prog", string(asm))
 	run := runArm64Bin(qemu, progBin)
 	_ = run.Run()

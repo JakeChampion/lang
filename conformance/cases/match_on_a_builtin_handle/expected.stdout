@@ -1,0 +1,6 @@
+let: 1 payload: 2 whole: 11
+stdin: 0
+stdout
+stderr
+listener open: true
+close: 0
