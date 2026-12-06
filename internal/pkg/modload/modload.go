@@ -84,66 +84,6 @@ func loadCoreLit(entryPath string, overrides map[string]string) (*ast.Program, m
 	return prog, srcs, lit, nil
 }
 
-func LoadStdlibFlat(paths []string) (*ast.Program, error) {
-	return LoadStdlibFlatSkipping(paths, nil)
-}
-
-func LoadStdlibFlatSkipping(paths []string, skipPaths map[string]bool) (*ast.Program, error) {
-	loaded := map[string]*module{}
-	stack := map[string]bool{}
-	srcs := map[string]string{}
-	for _, p := range paths {
-		if !stdlib.IsStdlibPath(p) {
-			return nil, fmt.Errorf("LoadStdlibFlat: %q is not a stdlib path (must start with `std/` or `core/`)", p)
-		}
-		canonical := resolveImportPath("", p)
-		if err := loadRecursive(canonical, loaded, stack, srcs, nil, map[string]*LiterateModule{}, map[string]*manifest.Manifest{}); err != nil {
-			return nil, err
-		}
-	}
-	resolveCyclicImports(loaded)
-	if err := resolveReexports(loaded); err != nil {
-		return nil, err
-	}
-	combined := &ast.Program{
-		LoadedStdlibPaths: map[string]bool{},
-	}
-	for path := range loaded {
-		combined.LoadedStdlibPaths[path] = true
-	}
-	var firstErr error
-	for _, p := range sortedPaths(loaded) {
-		errs := loaded[p].rewriteAllOpts("", true, skipPaths)
-		if len(errs) > 0 && firstErr == nil {
-			firstErr = errs[0]
-		}
-	}
-	if firstErr != nil {
-		return nil, firstErr
-	}
-	for _, p := range sortedPaths(loaded) {
-		mod := loaded[p]
-		if skipPaths[mod.path] {
-			continue
-		}
-		for _, fn := range mod.prog.Funcs {
-			fn.SourceModule = ""
-		}
-		for _, cd := range mod.prog.Consts {
-			cd.SourceModule = ""
-		}
-		combined.Funcs = append(combined.Funcs, mod.prog.Funcs...)
-		combined.Structs = append(combined.Structs, mod.prog.Structs...)
-		combined.Enums = append(combined.Enums, mod.prog.Enums...)
-		combined.Consts = append(combined.Consts, mod.prog.Consts...)
-		combined.Traits = append(combined.Traits, mod.prog.Traits...)
-		combined.Impls = append(combined.Impls, mod.prog.Impls...)
-		combined.Resources = append(combined.Resources, mod.prog.Resources...)
-		combined.Comments = append(combined.Comments, mod.prog.Comments...)
-	}
-	return combined, nil
-}
-
 type module struct {
 	path             string
 	name             string
@@ -1118,10 +1058,6 @@ func isRuntimeHelperName(name string) bool {
 }
 
 func (m *module) rewriteAll(selfPrefix string) []error {
-	return m.rewriteAllOpts(selfPrefix, false, nil)
-}
-
-func (m *module) rewriteAllOpts(selfPrefix string, flatNamespace bool, skipPaths map[string]bool) []error {
 	ownFuncs := map[string]bool{}
 	ownStructs := map[string]bool{}
 	ownEnums := map[string]bool{}
@@ -1149,7 +1085,7 @@ func (m *module) rewriteAllOpts(selfPrefix string, flatNamespace bool, skipPaths
 		ownTraits[td.Name] = true
 	}
 	shadows := map[string]bool{}
-	if selfPrefix == "" && !flatNamespace {
+	if selfPrefix == "" {
 		for name := range ownFuncs {
 			if caps.IsBuiltin(name) {
 				shadows[name] = true
@@ -1158,19 +1094,17 @@ func (m *module) rewriteAllOpts(selfPrefix string, flatNamespace bool, skipPaths
 	}
 
 	r := &rewriter{
-		modPath:       m.path,
-		packageRoot:   m.packageRoot,
-		selfPrefix:    selfPrefix,
-		ownFuncs:      ownFuncs,
-		shadows:       shadows,
-		ownStructs:    ownStructs,
-		ownEnums:      ownEnums,
-		ownVariants:   m.allVariants,
-		ownConsts:     ownConsts,
-		ownTraits:     ownTraits,
-		imports:       m.imports,
-		flatNamespace: flatNamespace,
-		skipPaths:     skipPaths,
+		modPath:     m.path,
+		packageRoot: m.packageRoot,
+		selfPrefix:  selfPrefix,
+		ownFuncs:    ownFuncs,
+		shadows:     shadows,
+		ownStructs:  ownStructs,
+		ownEnums:    ownEnums,
+		ownVariants: m.allVariants,
+		ownConsts:   ownConsts,
+		ownTraits:   ownTraits,
+		imports:     m.imports,
 	}
 	for _, fn := range m.prog.Funcs {
 		r.declPos = fn.P
@@ -1288,22 +1222,20 @@ func (r *rewriter) rewriteBounds(bounds map[string][]string, boundArgs map[strin
 }
 
 type rewriter struct {
-	modPath       string
-	selfPrefix    string
-	ownFuncs      map[string]bool
-	shadows       map[string]bool
-	ownStructs    map[string]bool
-	ownEnums      map[string]bool
-	ownVariants   map[string]string
-	ownConsts     map[string]bool
-	ownTraits     map[string]bool
-	imports       map[string]*module
-	errs          []error
-	localVars     map[string]bool
-	typeParams    map[string]bool
-	packageRoot   string
-	flatNamespace bool
-	skipPaths     map[string]bool
+	modPath     string
+	selfPrefix  string
+	ownFuncs    map[string]bool
+	shadows     map[string]bool
+	ownStructs  map[string]bool
+	ownEnums    map[string]bool
+	ownVariants map[string]string
+	ownConsts   map[string]bool
+	ownTraits   map[string]bool
+	imports     map[string]*module
+	errs        []error
+	localVars   map[string]bool
+	typeParams  map[string]bool
+	packageRoot string
 	// declPos is the position of the declaration or statement whose types
 	// the rewriter reads. A type has no position of its own.
 	declPos ast.Position
@@ -1525,12 +1457,6 @@ func (r *rewriter) importedModule(localName string) (*module, string, bool) {
 	mod, ok := r.imports[localName]
 	if !ok {
 		return nil, "", false
-	}
-	if r.flatNamespace {
-		if r.skipPaths[mod.path] {
-			return mod, mod.manglePrefix, true
-		}
-		return mod, "", true
 	}
 	return mod, mod.manglePrefix, true
 }

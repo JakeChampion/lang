@@ -22,13 +22,21 @@ fern -apk todo.apk -apk-run examples/android/todo/app.fern
 
 The [nightly release](https://github.com/JakeChampion/lang/releases/tag/nightly) has a signed `fern-todo.apk` from `main`.
 
+## On a web page
+
+`web.fern` is the same program as a WASI command of `std/android/ui/web`.
+`web/build-apps.sh` compiles it, and `web/app.html?app=todo` shows it on a
+canvas. The keyboard of the browser types into the field.
+
 ## Tests
 
-`internal/testing/e2e/android_todo_test.go` runs two checks:
+`internal/testing/e2e/android_todo_test.go` runs three checks:
 
 - `TestAndroidTodoProgram` runs `todo_test.fern`. With `TODO_UI_PNG` set
   to a directory, the test writes the screen there as a PNG file.
 - `TestAndroidTodoApk` builds the APK and checks its entries.
+- `TestAndroidTodoWeb` builds `web.fern` for WebAssembly and runs it under
+  wasmtime: a tap on the field, a text, and the action key.
 
 The Android CI lane runs `emulator_check.py`. It types two items with key
 events, presses the back key, and requires the two items in logcat.

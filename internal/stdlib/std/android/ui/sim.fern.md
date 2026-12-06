@@ -18,7 +18,7 @@ The simulator keeps the clock. A touch, a frame and a wait each take the time th
 
 ## Contracts
 
-The device of the simulator writes what the program asks of it into files in a temporary directory, so two simulators do not share a directory. The size of the window is in pixels, and `d` is the pixels of one dp.
+The device of the simulator writes what the program asks of it into `Notes`. `start` keeps the notes in files in a temporary directory, so two simulators do not share a directory. `start_with` takes other notes, for a host with no files. The size of the window is in pixels, and `d` is the pixels of one dp.
 
 ## Module assembly
 
@@ -57,15 +57,26 @@ import "std/worker";
 
 ```fern
 <<device>>=
-// The program, its shell, the directory of the device, the size of the
+// Where a device keeps what the program asks of it. `add` adds a line to
+// the text of a name, `put` replaces that text, and `get` reads it. `state`
+// is the path of the file for the state of the program.
+pub struct Notes { add: (string, string) => void, put: (string, string) => void, get: (string) => string, state: string }
+
+// Notes in the files of the directory `dir`.
+pub function files(dir: string): Notes {
+  return Notes {
+    add: (name: string, line: string): void => { let ok = write_file(dir + "/" + name, testkit.read_text(dir + "/" + name) + line + "\n"); },
+    put: (name: string, text: string): void => { let ok = write_file(dir + "/" + name, text); },
+    get: (name: string): string => testkit.read_text(dir + "/" + name),
+    state: dir + "/state.kv",
+  };
+}
+
+// The program, its shell, the notes of the device, the size of the
 // window, and the time in ms.
-pub struct Sim[S, M] { p: ui.Program[S, M], shell: ui.Shell[S, M], dir: string, w: i32, h: i32, d: f64, dark: boolean, font: f64, rtl: boolean, now: i64 }
+pub struct Sim[S, M] { p: ui.Program[S, M], shell: ui.Shell[S, M], notes: Notes, w: i32, h: i32, d: f64, dark: boolean, font: f64, rtl: boolean, now: i64 }
 
 const FRAME_MS: i64 = 16i64;
-
-function note(dir: string, file: string, line: string): void {
-  let ok = write_file(dir + "/" + file, testkit.read_text(dir + "/" + file) + line + "\n");
-}
 
 function said(items: android.AccessItem[]): string {
   let out: string[] = [];
@@ -76,25 +87,25 @@ function said(items: android.AccessItem[]): string {
 }
 
 // A device with a window of w by h pixels at the time `now` in ms.
-function device(dir: string, w: i32, h: i32, d: f64, dark: boolean, font: f64, rtl: boolean, now: i64): ui.Device {
+function device(notes: Notes, w: i32, h: i32, d: f64, dark: boolean, font: f64, rtl: boolean, now: i64): ui.Device {
   return ui.Device {
-    stays: (): boolean => testkit.read_text(dir + "/kept") == "true",
+    stays: (): boolean => notes.get("kept") == "true",
     size: (window: usize): (i32, i32) => (w, h),
     density: (): f64 => d,
     dark: (): boolean => dark,
     font_scale: (): f64 => font,
     now: (): i64 => now * 1000000i64,
     request_frame: (): void => {},
-    finish: (): void => note(dir, "calls", "finish"),
+    finish: (): void => notes.add("calls", "finish"),
     attach: (p: painter.Painter, window: usize): painter.Painter => p,
     detach: (p: painter.Painter): painter.Painter => p,
     close: (p: painter.Painter): painter.Painter => p,
     present: (own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32): painter.Painter => p,
-    publish: (items: android.AccessItem[]): void => { let ok = write_file(dir + "/spoken", said(items)); },
-    show_keyboard: (text: string, lines: boolean): void => note(dir, "calls", "keyboard " + text.replace("\n", "↵")),
-    set_keyboard: (text: string, caret: i32): void => note(dir, "calls", "keyboard " + text.replace("\n", "↵")),
-    hide_keyboard: (): void => note(dir, "calls", "no keyboard"),
-    state_file: (): string => dir + "/state.kv",
+    publish: (items: android.AccessItem[]): void => notes.put("spoken", said(items)),
+    show_keyboard: (text: string, lines: boolean): void => notes.add("calls", "keyboard " + text.replace("\n", "↵")),
+    set_keyboard: (text: string, caret: i32): void => notes.add("calls", "keyboard " + text.replace("\n", "↵")),
+    hide_keyboard: (): void => notes.add("calls", "no keyboard"),
+    state_file: (): string => notes.state,
     fallbacks: (weight: i32, cp: i32): fonts.Found[] => [],
     rtl: (): boolean => rtl,
   };
@@ -104,34 +115,35 @@ function device(dir: string, w: i32, h: i32, d: f64, dark: boolean, font: f64, r
 // w by h pixels with `d` pixels to the dp, in the light theme. It draws
 // the first frame.
 pub function start[S, M](own state: S, own p: ui.Program[S, M], fonts: text.Fonts, w: i32, h: i32, d: f64): Sim[S, M] {
-  let dir = temp_dir("fern-ui-sim").unwrap_or(".");
-  return started(state, p, fonts, dir, w, h, d);
+  return start_with(state, p, fonts, files(temp_dir("fern-ui-sim").unwrap_or(".")), w, h, d);
 }
 
-function started[S, M](own state: S, own p: ui.Program[S, M], fonts: text.Fonts, dir: string, w: i32, h: i32, d: f64): Sim[S, M] {
-  let dev = device(dir, w, h, d, false, 1.0, false, 0i64);
+// As `start`, with a device that keeps what the program asks of it in
+// `notes`.
+pub function start_with[S, M](own state: S, own p: ui.Program[S, M], fonts: text.Fonts, notes: Notes, w: i32, h: i32, d: f64): Sim[S, M] {
+  let dev = device(notes, w, h, d, false, 1.0, false, 0i64);
   let first = ui.restored(state, p, dev);
   let shell: ui.Shell[S, M] = ui.shell(first, fonts, dev);
-  let s = Sim { p: p, shell: shell, dir: dir, w: w, h: h, d: d, dark: false, font: 1.0, rtl: false, now: 0i64 };
+  let s = Sim { p: p, shell: shell, notes: notes, w: w, h: h, d: d, dark: false, font: 1.0, rtl: false, now: 0i64 };
   return event(event(s, android.Start), android.WindowCreated(android.Window { ptr: 1 as usize }));
 }
 
 // The simulator after Android ended the process of the app and started
 // it again from `state`. The program restores what the last Pause kept.
 pub function relaunch[S, M](own s: Sim[S, M], own state: S): Sim[S, M] {
-  return started(state, s.p, s.shell.host.fonts, s.dir, s.w, s.h, s.d);
+  return start_with(state, s.p, s.shell.host.fonts, s.notes, s.w, s.h, s.d);
 }
 
 // The simulator with the text of the system at the scale `font`: 1 is the
 // default font size.
 pub function scaled[S, M](own s: Sim[S, M], font: f64): Sim[S, M] {
-  return event(Sim { p: s.p, shell: s.shell, dir: s.dir, w: s.w, h: s.h, d: s.d, dark: s.dark, font: font, rtl: s.rtl, now: s.now }, android.WindowResized(android.Window { ptr: 1 as usize }));
+  return event(Sim { p: s.p, shell: s.shell, notes: s.notes, w: s.w, h: s.h, d: s.d, dark: s.dark, font: font, rtl: s.rtl, now: s.now }, android.WindowResized(android.Window { ptr: 1 as usize }));
 }
 
 // The simulator with the loop kept alive after a Destroy, as
 // `android.keep_alive` keeps it, or not.
 pub function kept[S, M](own s: Sim[S, M], on: boolean): Sim[S, M] {
-  let ok = write_file(s.dir + "/kept", on.to_string());
+  s.notes.put("kept", on.to_string());
   return s;
 }
 
@@ -148,25 +160,25 @@ pub function resized[S, M](own s: Sim[S, M], w: i32, h: i32): Sim[S, M] {
 
 // The simulator in the dark theme, or in the light theme.
 pub function themed[S, M](own s: Sim[S, M], dark: boolean): Sim[S, M] {
-  return frame(Sim { p: s.p, shell: s.shell, dir: s.dir, w: s.w, h: s.h, d: s.d, dark: dark, font: s.font, rtl: s.rtl, now: s.now });
+  return event(Sim { ...s, dark: dark }, android.WindowResized(android.Window { ptr: 1 as usize }));
 }
 ```
 
 ### `events`
 
-`scaled` sends a new size of the window, because the shell reads the font size when the window changes.
+`themed`, `scaled` and `directed` send a new size of the window, because the shell reads the theme, the font size and the direction when the window changes.
 
 ```fern
 <<events>>=
 // The shell with the device of the time of the simulator.
 function at_now[S, M](own s: Sim[S, M]): Sim[S, M] {
-  let dev = device(s.dir, s.w, s.h, s.d, s.dark, s.font, s.rtl, s.now);
-  return Sim { p: s.p, shell: ui.Shell { app: s.shell.app, host: ui.Host { ...s.shell.host, dev: dev }, said: s.shell.said, jobs: s.shell.jobs }, dir: s.dir, w: s.w, h: s.h, d: s.d, dark: s.dark, font: s.font, rtl: s.rtl, now: s.now };
+  let dev = device(s.notes, s.w, s.h, s.d, s.dark, s.font, s.rtl, s.now);
+  return Sim { p: s.p, shell: ui.Shell { app: s.shell.app, host: ui.Host { ...s.shell.host, dev: dev }, said: s.shell.said, jobs: s.shell.jobs }, notes: s.notes, w: s.w, h: s.h, d: s.d, dark: s.dark, font: s.font, rtl: s.rtl, now: s.now };
 }
 
 function stepped[S, M](own s: Sim[S, M], e: android.Event): Sim[S, M] {
   let t = at_now(s);
-  return Sim { p: t.p, shell: ui.step(t.shell, t.p, e), dir: t.dir, w: t.w, h: t.h, d: t.d, dark: t.dark, font: t.font, rtl: t.rtl, now: t.now };
+  return Sim { p: t.p, shell: ui.step(t.shell, t.p, e), notes: t.notes, w: t.w, h: t.h, d: t.d, dark: t.dark, font: t.font, rtl: t.rtl, now: t.now };
 }
 
 // Draws a frame at the time of the simulator.
@@ -177,7 +189,7 @@ pub function frame[S, M](own s: Sim[S, M]): Sim[S, M] {
 
 function told[S, M](own s: Sim[S, M], m: M): Sim[S, M] {
   let t = at_now(s);
-  return Sim { p: t.p, shell: ui.send(t.shell, t.p, m), dir: t.dir, w: t.w, h: t.h, d: t.d, dark: t.dark, font: t.font, rtl: t.rtl, now: t.now };
+  return Sim { p: t.p, shell: ui.send(t.shell, t.p, m), notes: t.notes, w: t.w, h: t.h, d: t.d, dark: t.dark, font: t.font, rtl: t.rtl, now: t.now };
 }
 
 // Gives `update` the message `m`, and draws a frame.
@@ -194,7 +206,7 @@ pub function jobs_done[S, M: worker.Send](own s: Sim[S, M]): Sim[S, M] {
 }
 
 function joined[S, M: worker.Send](own s: Sim[S, M]): Sim[S, M] {
-  return Sim { p: s.p, shell: ui.joined_jobs(s.shell, s.p), dir: s.dir, w: s.w, h: s.h, d: s.d, dark: s.dark, font: s.font, rtl: s.rtl, now: s.now };
+  return Sim { p: s.p, shell: ui.joined_jobs(s.shell, s.p), notes: s.notes, w: s.w, h: s.h, d: s.d, dark: s.dark, font: s.font, rtl: s.rtl, now: s.now };
 }
 
 // Gives the program the event `e`, and draws a frame.
@@ -203,7 +215,7 @@ pub function event[S, M](own s: Sim[S, M], e: android.Event): Sim[S, M] {
 }
 
 function later[S, M](own s: Sim[S, M], ms: i64): Sim[S, M] {
-  return Sim { p: s.p, shell: s.shell, dir: s.dir, w: s.w, h: s.h, d: s.d, dark: s.dark, font: s.font, rtl: s.rtl, now: s.now + ms };
+  return Sim { p: s.p, shell: s.shell, notes: s.notes, w: s.w, h: s.h, d: s.d, dark: s.dark, font: s.font, rtl: s.rtl, now: s.now + ms };
 }
 
 // Lets `ms` milliseconds go by. The program gets each tick that it waits
@@ -226,7 +238,7 @@ pub function after[S, M](own s: Sim[S, M], ms: i64): Sim[S, M] {
 
 // The shell of `s` with the device of its time, to read only.
 function at_now_view[S, M](s: Sim[S, M]): ui.Shell[S, M] {
-  return ui.Shell { app: s.shell.app, host: ui.Host { ...s.shell.host, dev: device(s.dir, s.w, s.h, s.d, s.dark, s.font, s.rtl, s.now) }, said: s.shell.said, jobs: s.shell.jobs };
+  return ui.Shell { app: s.shell.app, host: ui.Host { ...s.shell.host, dev: device(s.notes, s.w, s.h, s.d, s.dark, s.font, s.rtl, s.now) }, said: s.shell.said, jobs: s.shell.jobs };
 }
 
 // Draws frames until no list flings, for at most 10 seconds.
@@ -444,14 +456,14 @@ pub function says[S, M](s: Sim[S, M], label: string): boolean {
 
 // The program closed the app.
 pub function finished[S, M](s: Sim[S, M]): boolean {
-  return testkit.read_text(s.dir + "/calls").contains("finish");
+  return s.notes.get("calls").contains("finish");
 }
 
 // The text that the keyboard of the system shows, or None while the
 // keyboard does not show.
 pub function keyboard[S, M](s: Sim[S, M]): Option[string] {
   let last = "no keyboard";
-  for line in testkit.read_text(s.dir + "/calls").split("\n") {
+  for line in s.notes.get("calls").split("\n") {
     if (line == "no keyboard" || line.starts_with("keyboard ")) {
       last = line.to_owned();
     }
@@ -466,7 +478,7 @@ pub function keyboard[S, M](s: Sim[S, M]): Option[string] {
 // line.
 pub function spoken[S, M](s: Sim[S, M]): string[] {
   let out: string[] = [];
-  for line in testkit.read_text(s.dir + "/spoken").split("\n") {
+  for line in s.notes.get("spoken").split("\n") {
     out = out.append(line.to_owned());
   }
   return out;

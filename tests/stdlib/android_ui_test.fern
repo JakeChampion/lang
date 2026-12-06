@@ -849,7 +849,7 @@ function test_animating_gives_frames(): test.TestOutcome {
 function test_theme_follows_the_system(): test.TestOutcome {
   let s = sim.start(new_counter(), counter(), fonts(), 200, 400, 1.0);
   let light = s.shell.host.screen.theme.background;
-  s = sim.event(sim.themed(s, true), android.WindowResized(android.Window { ptr: 1 as usize }));
+  s = sim.themed(s, true);
   let fr = sim.picture(s);
   defer draw.release(fr);
   let got = (light == ui.theme(false).background).to_string() + " " + (s.shell.host.screen.theme.background == ui.theme(true).background).to_string() + " " + (fr.pixel(199, 399) == ui.theme(true).background).to_string();
