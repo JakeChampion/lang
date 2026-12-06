@@ -50,8 +50,6 @@ let app = null;
 let fontLines = [];
 // The events, for a command that the page runs again for each frame.
 let events = [];
-// The app got an event.
-let began = false;
 let lastEventAt = 0;
 let dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
 let running = false;
@@ -77,8 +75,7 @@ function wait(now) {
 // Adds an event at the time now, and draws.
 function add(line) {
   const now = performance.now();
-  const lines = began ? ["after " + wait(now), line] : [line];
-  began = true;
+  const lines = ["after " + wait(now), line];
   lastEventAt = now;
   if (session) session.write(lines);
   else events.push(...lines);
@@ -93,11 +90,12 @@ function header() {
 
 function restart() {
   events = [];
-  began = false;
+  lastEventAt = performance.now();
   clearTimeout(tickTimer);
   asked = noAsks();
   closed.hidden = true;
   if (session) session.end();
+  if (audio.ctx) sound("close");
   session = canSuspend ? started() : null;
   if (dark) add("dark 1");
   else draw();
@@ -183,7 +181,7 @@ async function draw() {
     session.drawing = true;
     session.again = false;
     const now = performance.now();
-    session.write(began ? ["after " + wait(now), "frame"] : ["frame"]);
+    session.write(["after " + wait(now), "frame"]);
     lastEventAt = now;
     return;
   }
@@ -196,7 +194,7 @@ async function draw() {
     do {
       again = false;
       const lines = [...header(), ...events];
-      if (began) lines.push("after " + wait(performance.now()));
+      lines.push("after " + wait(performance.now()));
       lines.push("frame");
       const run = await runCoreWasm(app, { stdin: lines.join("\n") });
       if (run.exit !== 0 || run.stdoutBytes.length !== width * height * 4) {
@@ -227,6 +225,7 @@ function told(stderr, before = { ...asked }) {
       asked.shown += 1;
     } else if (line.startsWith("spoken ")) asked.said = line.slice(7);
     else if (line.startsWith("waits ")) waits = Number(line.slice(6));
+    else if (line.startsWith("sound ")) sound(line.slice(6));
     else if (line === "calls pick image") {
       asked.picks += 1;
       if (asked.picks > before.picks) pick.click();
@@ -249,6 +248,56 @@ function told(stderr, before = { ...asked }) {
   if (spoken.textContent !== text) spoken.textContent = text;
   clearTimeout(tickTimer);
   if (waits >= 0) tickTimer = setTimeout(draw, Math.max(TICK_MS, waits));
+}
+
+// The sound of the app: the context of Web Audio, the rate and the
+// channels of the stream, the time of the end of the last samples, and
+// the sources that did not end.
+const audio = { ctx: null, rate: 44100, channels: 2, end: 0, sources: new Set() };
+
+// Does the note of the stream of the app: `open RATE CHANNELS`, `start`,
+// `pause`, `flush`, `close`, or `write BYTES`. BYTES is the base64 of the
+// samples, 16 bits each, low byte first. The page plays the sound only for
+// the command that waits: a command that runs again writes the same
+// samples again.
+function sound(note) {
+  const [what, ...args] = note.split(" ");
+  if (!session) {
+    if (what === "open") status.textContent = "This browser cannot play the sound of the app.";
+    return;
+  }
+  if (what === "open") {
+    audio.rate = Number(args[0]);
+    audio.channels = Number(args[1]);
+    audio.ctx ??= new AudioContext();
+    audio.ctx.suspend();
+  }
+  if (!audio.ctx) return;
+  if (what === "open" || what === "flush" || what === "close") {
+    for (const source of audio.sources) source.stop();
+    audio.sources.clear();
+    audio.end = 0;
+  } else if (what === "start") audio.ctx.resume();
+  else if (what === "pause") audio.ctx.suspend();
+  else if (what === "write") {
+    const bytes = Uint8Array.from(atob(args[0]), (c) => c.charCodeAt(0));
+    const samples = new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+    const frames = Math.floor(samples.length / audio.channels);
+    if (frames === 0) return;
+    const buffer = audio.ctx.createBuffer(audio.channels, frames, audio.rate);
+    for (let c = 0; c < audio.channels; c++) {
+      const out = buffer.getChannelData(c);
+      for (let i = 0; i < frames; i++) out[i] = samples[i * audio.channels + c] / 32768;
+    }
+    const source = audio.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(audio.ctx.destination);
+    audio.end = Math.max(audio.end, audio.ctx.currentTime);
+    source.start(audio.end);
+    audio.end += frames / audio.rate;
+    audio.sources.add(source);
+    source.onended = () => audio.sources.delete(source);
+  }
 }
 
 // Saves the file of the note `MIME BYTES NAME`, with BYTES in base64.

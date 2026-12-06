@@ -191,6 +191,26 @@ Run its tests on the host:
 fern -run examples/android/tune/tune_test.fern
 ```
 
+## On a web page
+
+`web.fern` is the same program as a WASI command of `std/android/ui/web`.
+`web/build-apps.sh` compiles it, and `web/app.html?app=tune` shows it on a
+canvas. The page is the phone:
+
+- The music directory of the page is empty, so the player makes its three
+  tunes. The page keeps them in memory.
+- The player writes its samples as `sound` lines, and the page plays them
+  with Web Audio. The page holds a quarter of a second of sound.
+- The page keeps nothing for the next start: no library, no settings and
+  no playlists. The player cannot write a file, so it cannot change tags.
+- The sound needs a browser that can make a WebAssembly module wait for a
+  promise. In a different browser the player shows, and the page tells you
+  that it cannot play the sound.
+
+`TestAndroidTuneWeb` in `internal/testing/e2e/android_tune_test.go` builds
+`web.fern` for WebAssembly and runs it under wasmtime: the player makes
+its tunes, and a tap on one opens the stream and writes samples.
+
 ## Limits
 
 The player decodes on the loop thread of the app, between two frames, into
