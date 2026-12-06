@@ -80,6 +80,7 @@ A cancellation result releases private storage and returns no partial image.
 
 `tests/jpeg_managed_test.fern` has ten TAP groups.
 `scripts/test.sh` and `scripts/test-wasm.sh` run it.
+`scripts/test-icc-arm64.sh` runs it on ARM64 with the ICC TAP programs.
 
 The reference for each managed result is a composition of qualified parts.
 The test decodes the same file without the APP2 segments with `rgb.decode`.
@@ -99,7 +100,7 @@ The groups cover these cases:
 - Each truncated prefix of the stream.
 - A cancellation at each poll of a complete decode.
 
-The ten groups pass on native x86-64 Linux and on Wasm with wasmtime.
+The ten groups pass on native x86-64 Linux, on Wasm with wasmtime 51.0.0, and on ARM64 with qemu-aarch64 8.2.2.
 Each run uses `-sanitize` and reports balanced allocations with zero live bytes.
 
 These checks are finite.
