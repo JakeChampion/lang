@@ -1,0 +1,128 @@
+// Strict Shift-JIS conversion for Git's working-tree-encoding attribute.
+import "core/map";
+import "std/encoding";
+import "std/utf8";
+
+pub function windows(name: string): boolean {
+  return name == "cp932" || name == "ms932" || name == "windows-31j" || name == "sjis-open" || name == "sjis-win";
+}
+
+pub function recognizes(name: string): boolean {
+  return name == "shift-jis" || name == "shift_jis" || name == "sjis" || name == "ms_kanji" || name == "csshiftjis" || windows(name);
+}
+
+// The shared JIS index uses Windows mappings for six symbols and includes
+// vendor rows. Git's Shift-JIS conversion uses standard JIS X 0208.
+function character(index: i32[], pointer: i32, cp932: boolean): i32 {
+  if (cp932) {
+    if (pointer >= 8836 && pointer < 10716) {
+      return 0xe000 + pointer - 8836;
+    }
+    return if (pointer < index.len()) { index[pointer] } else { -1 };
+  }
+  if (pointer >= 7808 || pointer >= 1128 && pointer < 1410) {
+    return -1;
+  }
+  return match (pointer) {
+    32 => 0x301c,
+    33 => 0x2016,
+    60 => 0x2212,
+    80 => 0xa2,
+    81 => 0xa3,
+    137 => 0xac,
+    _ => index[pointer],
+  };
+}
+
+function double_pointer(lead: i32, trail: i32): i32 {
+  if (!(lead >= 129 && lead <= 159 || lead >= 224 && lead <= 252) || trail < 64 || trail == 127 || trail > 252) {
+    return -1;
+  }
+  let row = lead - (if (lead < 160) { 129 } else { 193 });
+  return row * 188 + trail - (if (trail < 127) { 64 } else { 65 });
+}
+
+pub function decode(bytes: u8[], cp932: boolean): Option[u8[]] {
+  if (!bytes.any((b: u8): boolean => b >= 128u8 || !cp932 && (b == 92u8 || b == 126u8))) {
+    return Some(bytes);
+  }
+  let index = encoding.decoder("Shift_JIS").table;
+  let chars: char[] = [];
+  let at = 0;
+  while (at < bytes.len()) {
+    let lead = bytes[at] as i32;
+    at += 1;
+    let cp = lead;
+    if (lead < 128) {
+      if (!cp932) {
+        cp = match (lead) { 92 => 0xa5, 126 => 0x203e, _ => lead };
+      }
+    } else if (lead >= 161 && lead <= 223) {
+      cp = 0xff61 + lead - 161;
+    } else {
+      if (at == bytes.len()) {
+        return None;
+      }
+      let pointer = double_pointer(lead, bytes[at] as i32);
+      at += 1;
+      if (pointer < 0) {
+        return None;
+      }
+      cp = character(index, pointer, cp932);
+      if (cp < 0) {
+        return None;
+      }
+    }
+    chars = chars.append(cp as char);
+  }
+  return Some(utf8.encode_all(chars).bytes());
+}
+
+function reverse_index(cp932: boolean): Map[i32, i32] {
+  let index = encoding.decoder("Shift_JIS").table;
+  let reverse: Map[i32, i32] = Map { };
+  let limit = if (cp932) { index.len().max(10716) } else { 7808 };
+  for p in 0..limit {
+    // Windows-31J uses the IBM extension in preference to the duplicate NEC rows.
+    if (cp932 && p >= 8272 && p < 8836) {
+      continue;
+    }
+    let cp = character(index, p, cp932);
+    if (cp >= 0 && !reverse.contains(cp)) {
+      reverse = reverse.insert(cp, p);
+    }
+  }
+  if (cp932) {
+    return reverse.insert(0xa2, 80).insert(0xa3, 81).insert(0xac, 137).insert(0x2014, 28).insert(0x2016, 33).insert(0x2212, 60).insert(0x301c, 32);
+  }
+  return reverse.insert(0xffe0, 80).insert(0xffe1, 81).insert(0xffe2, 137);
+}
+
+pub function encode(bytes: u8[], cp932: boolean): Option[u8[]] {
+  let reverse: Map[i32, i32] = Map { };
+  let out: u8[] = [];
+  let at = 0;
+  while (at < bytes.len()) {
+    let Some((cp, width)) = utf8.decode_bytes_at(bytes, at) else {
+      return None;
+    };
+    at += width;
+    if (cp < 128 || cp == 0xa5 || cp == 0x203e) {
+      out = out.append(match (cp) { 0xa5 => 92, 0x203e => 126, _ => cp } as u8);
+    } else if (cp >= 0xff61 && cp <= 0xff9f) {
+      out = out.append((cp - 0xff61 + 161) as u8);
+    } else if (cp < 0xe0000 || cp > 0xe007f) {
+      if (reverse.len() == 0) {
+        reverse = reverse_index(cp932);
+      }
+      let Some(p) = reverse.get(cp) else {
+        return None;
+      };
+      let lead = p / 188;
+      let trail = p % 188;
+      out = out.append((lead + (if (lead < 31) { 129 } else { 193 })) as u8);
+      out = out.append((trail + (if (trail < 63) { 64 } else { 65 })) as u8);
+    }
+  }
+  return Some(out);
+}

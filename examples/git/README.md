@@ -13,6 +13,7 @@ git hash-object [-w] [-t KIND] [--literally] [--stdin] [--path=PATH | --no-filte
 git hash-object [-w] [-t KIND] --stdin-paths [--no-filters]
 git cat-file TYPE NAME
 git cat-file (-t | -s | -p | -e) NAME
+git cat-file (--textconv | --filters) [--path=PATH] OBJECT
 git cat-file (--batch | --batch-check) [--buffer | --no-buffer] [--batch-all-objects] [--follow-symlinks] [-z | -Z]
 git cat-file --batch-command [--buffer] [--batch-all-objects] [--follow-symlinks] [-z | -Z]
 git rev-parse --sq-quote [ARG...]
@@ -35,7 +36,7 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   `core.autocrlf` setting control line endings. Writes honor `core.safecrlf`.
   `working-tree-encoding` accepts ASCII, ISO-8859 parts 1–11 and 13–16, UTF-8, UTF-16, UTF-32 and fixed-endian UCS-4.
   The wide encodings support either byte order and check Git’s BOM rules.
-  CP770–CP775, IBM437, IBM850, IBM858, IBM860–IBM866, IBM866NAV, CP1125, KOI8-R, KOI8-RU, KOI8-U and Windows code pages 1250–1254, 1256 and 1257 also convert to UTF-8. For encodings listed in `core.checkRoundtripEncoding`, `-w` checks that encoding the converted bytes back reproduces the input before storing the blob. Other clean conversions are pending. With `-w` it writes the object to the
+  CP770–CP775, IBM437, IBM850, IBM858, IBM860–IBM866, IBM866NAV, CP1125, KOI8-R, KOI8-RU, KOI8-U and Windows code pages 1250–1254, 1256 and 1257 also convert to UTF-8. Shift-JIS supports Japanese kanji, half-width katakana, and the JIS Roman yen and overline characters in both directions. Shift-JIS rejects invalid pairs and Windows-only extensions. CP932 (Windows-31J) also supports vendor and private-use characters. Checkout emits the canonical Windows spelling for duplicate mappings, so the configured round-trip check can detect a lossy write. For encodings listed in `core.checkRoundtripEncoding`, `-w` checks that encoding the converted bytes back reproduces the input before storing the blob. A configured clean command runs before decoding, line-ending normalization, and ident contraction. A failed required command stops the write. A failed optional command falls back to the input bytes. Long-running process filters remain unsupported. With `-w` it writes the object to the
   store. A commit, a tree and a tag get the checks of `git fsck`, with the
   messages of git, before the port prints or writes them. `--literally`
   takes an object of any form and any kind.
@@ -48,6 +49,7 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
 
 - Batch modes accept `=FORMAT` with the local header atoms `objectname`, `objecttype`, `objectmode`, `objectsize`, `objectsize:disk`, `deltabase`, and `rest`.
 - Tree and index paths supply their file mode to `%(objectmode)`. For a gitlink whose commit is absent locally, batch requests print the recorded object ID followed by `submodule`, matching Git 2.56.1.
+- `cat-file --textconv` uses the path’s diff driver to display an object. A revision or index expression supplies the path, or `--path` supplies it for an object ID. With `--batch`, each request supplies its own path after the object name. Batch headers report the original object size. `--filters` returns the checkout representation directly. Before a display driver runs, the port expands ident keywords and applies checkout line endings, supported working-tree encodings, and configured smudge commands. With the files ref backend, setting `diff.<driver>.cachetextconv=true` caches display output by blob in `refs/notes/textconv/<driver>` for single-component driver names. Git and Fern can reuse each other’s cached bytes. Changing the driver command invalidates its previous entries. Long-running process filters remain unsupported.
 - `cat-file --follow-symlinks` resolves links within the stored tree for batch requests. Links outside the tree produce a length-prefixed target. A dangling link, a loop, or a non-directory in the path produces the corresponding batch status.
 - `cat-file --batch-command` reads local `info NAME` and `contents NAME` requests. With `--buffer`, `flush` executes the queued requests.
 - `rev-parse --resolve-git-dir PATH` prints a Git directory or the physical target of a gitfile. It also works outside a repository.
@@ -428,7 +430,7 @@ With git 2.43, these settings, messages and merges are also different:
   with a segmentation fault there. It also stops at a state of the renames that
   git takes for an internal error.
 
-- The `textconv` setting for a driver of the attribute `diff`.
+- Text conversion in log patches.
 
 - The pager. `--color=auto` and `color.ui=auto` give colors only to a
   terminal, as git does without a pager.
