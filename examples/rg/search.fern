@@ -706,7 +706,7 @@ function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: S
   // In multiline mode the inverted context printer matches against the
   // complete record, including its terminator, independently of other rows.
   let context_record = p.multiline && p.invert && !selected;
-  let input_end = if (context_record) { (end + 1).min(s.end) } else { w.end };
+  let input_end = if (context_record && end < s.end) { end + 1 } else { w.end };
   let line = slice_unchecked(s.text, w.start, input_end);
   let limit = if (context_record) { line.len() } else { s.text.len() - start };
   if (matching && p.only_matching) {
@@ -859,22 +859,12 @@ function json_matches(p: Printer, re: matcher.Matcher, s: Scan, start: i32, end:
   if (selected == p.invert) {
     return out;
   }
-  let line = slice_unchecked(s.text, start, body_end(match_crlf(p, re), s.text, start, end));
-  let at = 0;
-  let last = -1;
-  while (true) {
-    let Some(m) = next_match(re, line, at, last) else {
-      return out;
-    };
-    // The JSON printer reports matches starting inside the input record,
-    // including its terminator when present.
-    if (start + m.start == s.text.len()) {
-      return out;
-    }
-    out = out.append(start + m.start).append(start + m.end);
-    at = m.end;
-    last = m.end;
-  }
+  let record_end = if (end < s.end) { end + 1 } else { end };
+  let stop = if (p.multiline && p.invert) { record_end } else { body_end(match_crlf(p, re), s.text, start, end) };
+  let line = slice_unchecked(s.text, start, stop);
+  // Search within the record and give the JSON writer absolute byte spans.
+  // An empty match at the end of the record is excluded.
+  return shifted(match_spans(re, line, record_end - start - 1), start);
 }
 
 // The end of the line that starts at `start`, before `end`. `term` is the
