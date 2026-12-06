@@ -6,10 +6,10 @@ var patternHeadCases = []struct {
 	name string
 	src  string
 }{
-	{"if_let_braceless_then", `enum Box { Full(i32), Empty }
+	{"if_let_then", `enum Box { Full(i32), Empty }
 function main(): i32 {
   let b: Box = Full(8);
-  if let Full(v) = b return v;
+  if let Full(v) = b { return v; }
   return 99;
 }`},
 	{"let_else_qualified_variant", `enum Color { Red(i32), Blue }

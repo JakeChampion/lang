@@ -9569,9 +9569,18 @@ function infer_rows(all: Produced[], names: string[], pinned: string[]): ownersh
     i += 1;
   }
   let dependents = row_dependents(all, own_row, rows, ix);
+  // The first pass demotes from all consumed. The second pass starts from the
+  // rows it settles on and only adds counts, so each pass stops.
+  for pass in 0..2 {
+    rows = rows_pass(rows, ix, all, names, analyses, own_row, row_owner, dependents, modes_change, kernel, pass == 1);
+  }
+  return rows;
+}
+
+function rows_pass(own rows: ownership.Escapes[], ix: ownership.Index, all: Produced[], names: string[], analyses: ssasem.Analysis[], own_row: i32[], row_owner: i32[], dependents: i32[][], modes_change: boolean[], kernel: boolean[], settled: boolean): ownership.Escapes[] {
   let work: i32[] = [];
   let queued = __alloc_bool(own_row.len());
-  i = 0;
+  let i = 0;
   while (i < own_row.len()) {
     work = work.append(i);
     queued = queued.with(i, true);
@@ -9584,11 +9593,15 @@ function infer_rows(all: Produced[], names: string[], pinned: string[]): ownersh
     wi += 1;
     queued = queued.with(i, false);
     let at = own_row[i];
-    let lazy = without_kept_alive(rows, ix, all[i], names[i], analyses[i]);
-    rows = lazy.rows;
-    let again = lazy.again;
+    let cleared: i32[] = [];
+    if (!settled) {
+      let lazy = without_kept_alive(rows, ix, all[i], names[i], analyses[i]);
+      rows = lazy.rows;
+      cleared = lazy.again;
+    }
+    let again = cleared;
     if (all[i].ok && !all[i].template && at >= 0 && !closure_body_produced(all[i])) {
-      let transfers = ownership.transfers(all[i].func, names[i], analyses[i], rows, ix, modes_change[i]);
+      let transfers = ownership.transfers(all[i].func, names[i], analyses[i], rows, ix, modes_change[i], settled);
       let next = row_bits(all[i], transfers.escapes, kernel[i]);
       let lends = rows[at].lends || transfers.lends;
       if (!same_bits(rows[at].bits, next) || lends != rows[at].lends) {
@@ -9596,7 +9609,7 @@ function infer_rows(all: Produced[], names: string[], pinned: string[]): ownersh
         again = again.append(at);
       }
     }
-    for row in lazy.again {
+    for row in cleared {
       if (row_owner[row] >= 0) {
         let next = with_queued(Worklist { work: work, queued: queued }, [row_owner[row]]);
         work = next.work;

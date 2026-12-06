@@ -297,20 +297,24 @@ const quarantinePlacementSrc = `function main(): i32 {
 
 // Seventy large blocks come from the bump. The byte after the block named
 // on the command line is read: under -harden the 64th block ends at a
-// page the process cannot touch.
+// page the process cannot touch. Nothing else comes from the bump
+// between two blocks, so the byte has the memory tag of the next block when
+// the next block starts there, and no tag when it does not.
 const quarantineGuardSrc = `import "std/i32";
 import "std/result";
 function main(): i32 {
   let which: i32 = i32.parse_i32_radix(args()[1], 10).unwrap_or(0);
-  let blocks: usize[] = [];
   let i: i32 = 0;
   unsafe {
+    let table: usize = __alloc(560);
     while (i < 70) {
-      blocks = blocks.append(__alloc(1048576));
+      __store_i64(table + (i as usize) * (8 as usize), __alloc(1048576) as i64);
       i = i + 1;
     }
-    let end: usize = blocks[which] + 1048576;
-    let v: i32 = __load_u8(end);
+    let block: usize = __load_i64(table + (which as usize) * (8 as usize)) as usize;
+    let next: usize = __load_i64(table + ((which + 1) as usize) * (8 as usize)) as usize;
+    let end: usize = (block << 8 >> 8) + 1048576;
+    let v: i32 = __load_u8(if (next << 8 >> 8 == end) { next } else { end });
     print("read " + v.to_string());
   }
   return 0;

@@ -12,8 +12,8 @@
 
 profile/arm64-linux/array_append.diagnostic.bytes	20080
 profile/arm64-linux/array_append.diagnostic.emit	2822
-profile/arm64-linux/array_append.hardened.bytes	8888
-profile/arm64-linux/array_append.hardened.emit	1928
+profile/arm64-linux/array_append.hardened.bytes	9544
+profile/arm64-linux/array_append.hardened.emit	2089
 profile/arm64-linux/array_append.minimal.bytes	6760
 profile/arm64-linux/array_append.minimal.emit	1445
 profile/arm64-linux/array_append.safe.bytes	7080
@@ -28,8 +28,8 @@ profile/arm64-linux/call_overhead.safe.bytes	2680
 profile/arm64-linux/call_overhead.safe.emit	457
 profile/arm64-linux/closure_call.diagnostic.bytes	19840
 profile/arm64-linux/closure_call.diagnostic.emit	2658
-profile/arm64-linux/closure_call.hardened.bytes	8152
-profile/arm64-linux/closure_call.hardened.emit	1745
+profile/arm64-linux/closure_call.hardened.bytes	8728
+profile/arm64-linux/closure_call.hardened.emit	1889
 profile/arm64-linux/closure_call.minimal.bytes	6152
 profile/arm64-linux/closure_call.minimal.emit	1291
 profile/arm64-linux/closure_call.safe.bytes	6472
@@ -44,8 +44,8 @@ profile/arm64-linux/deflate_decode.safe.bytes	65224
 profile/arm64-linux/deflate_decode.safe.emit	15470
 profile/arm64-linux/enum_match.diagnostic.bytes	19224
 profile/arm64-linux/enum_match.diagnostic.emit	2641
-profile/arm64-linux/enum_match.hardened.bytes	7960
-profile/arm64-linux/enum_match.hardened.emit	1685
+profile/arm64-linux/enum_match.hardened.bytes	8504
+profile/arm64-linux/enum_match.hardened.emit	1820
 profile/arm64-linux/enum_match.minimal.bytes	6008
 profile/arm64-linux/enum_match.minimal.emit	1251
 profile/arm64-linux/enum_match.safe.bytes	6328
@@ -68,8 +68,8 @@ profile/arm64-linux/int_loop.safe.bytes	2392
 profile/arm64-linux/int_loop.safe.emit	385
 profile/arm64-linux/map_string.diagnostic.bytes	156912
 profile/arm64-linux/map_string.diagnostic.emit	15365
-profile/arm64-linux/map_string.hardened.bytes	50904
-profile/arm64-linux/map_string.hardened.emit	11631
+profile/arm64-linux/map_string.hardened.bytes	52024
+profile/arm64-linux/map_string.hardened.emit	11905
 profile/arm64-linux/map_string.minimal.bytes	41528
 profile/arm64-linux/map_string.minimal.emit	9285
 profile/arm64-linux/map_string.safe.bytes	42568

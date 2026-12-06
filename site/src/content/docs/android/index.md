@@ -167,6 +167,16 @@ Enter.
 
 <iframe src="/playground/app.html?app=todo" title="The todo app" loading="lazy" style="width: 100%; max-width: 400px; height: 760px; border: 0;"></iframe>
 
+`press` makes an image file smaller. Open an image, change the format and
+the quality, and save the result. The image does not leave your browser.
+
+<iframe src="/playground/app.html?app=press" title="The Press app" loading="lazy" style="width: 100%; max-width: 400px; height: 760px; border: 0;"></iframe>
+
+`tune` is a music player. It makes three short tunes for a device with no
+music. Tap one to play it.
+
+<iframe src="/playground/app.html?app=tune" title="The Tune app" loading="lazy" style="width: 100%; max-width: 400px; height: 760px; border: 0;"></iframe>
+
 Complete apps are in
 [`examples/android`](https://github.com/JakeChampion/lang/tree/main/examples/android):
 `counter` is this page, `todo` has a text field and a list, and `tune` is

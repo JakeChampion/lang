@@ -101,9 +101,9 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | X25519, Ed25519, ChaCha20-Poly1305, AES-GCM, HKDF, HMAC | Present | `std/crypto`. Wycheproof vectors in `tests/stdlib/wycheproof_*_test.fern`. A constant-time gate is in `docs/TEST-GATES.md`. |
 | QTRLE encode and decode | Present | `std/video/qtrle`: `encode`, `decode_into`. RGB24 and ARGB32. |
 | Frame types and limits | Present | `std/video/frame`: `Format`, `Frame`, `Limits`. |
-| Big-endian and little-endian fields with bounds checks | Partial | `std/binary` has `u32` and `u64`. It has no `u16`. Add it with the protocol module. |
-| Message framing | Absent in `std` | `examples/android/walkie/control.fern` has a 2-byte length prefix. `std/frames` is a page allocator. |
-| Bounded queue, slot that keeps the latest value | Absent in `std` | `examples/fip/bounded_ring.fern` has `Ring[T]`. Write the two in the application first, as #19780 asks. |
+| Big-endian and little-endian fields with bounds checks | Present | `std/binary`: `u16`, `u32` and `u64`. |
+| Message framing | Present in the application | `examples/remote/record.fern`. `std/frames` is a page allocator. |
+| Bounded queue, slot that keeps the latest value | Present in the application | `examples/remote/queue.fern`. |
 | UDP broadcast discovery | Present | `examples/android/walkie/lan.fern`. |
 | Multicast, mDNS | Absent, #19786 | `std/dns` is a resolver only. |
 | QR code | Absent, #19787 | |
@@ -138,7 +138,7 @@ connection closes.
 plain words into a bounded ring and wakes the reactor. #19783 has the
 contract. The frame queue of the host keeps the latest raw frame only.
 
-**Location.** The application starts as a `remote` directory in `examples/`, with one module
+**Location.** The application is in `examples/remote/`, with one module
 for each boundary: `protocol`, `session`, `queue`, `input`, `capture`,
 `encode`, and the two user interfaces. A module moves to `std` after a second
 program uses it.
@@ -251,10 +251,10 @@ function main(): void {
 The two sides do not depend on each other until M5. The work that needs no
 Mac comes first, because CI can test it today.
 
-1. **Protocol and session modules** (M2, M3, no blocker), in the
-   application directory: the versioned binary protocol, the record framing,
-   the Noise pairing, the pinned reconnect, the bounded queue and the
-   latest-frame slot. Tests use `std/test` with real loopback sockets, slow
+1. **Protocol and session modules** (M2, M3, no blocker), in
+   `examples/remote/`. The versioned binary protocol, the record framing,
+   the bounded queue and the latest-frame slot are done. The Noise pairing
+   and the pinned reconnect are next. Tests use `std/test` with real loopback sockets, slow
    readers and malformed input. A synthetic capture source and a synthetic
    display stand in for the platforms.
 2. **Android client, view only** (M1 client half, M2). An APK that connects,

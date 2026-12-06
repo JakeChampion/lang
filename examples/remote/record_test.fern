@@ -1,0 +1,99 @@
+import "std/test";
+import "./record";
+
+function bytes(n: i32): u8[] {
+  let out: u8[] = [];
+  for k in 0..n {
+    out = out.append((k * 7 & 255) as u8);
+  }
+  return out;
+}
+
+// The fragments of a message of `n` bytes, put together again.
+function through(n: i32): string {
+  let message = bytes(n);
+  let parts = record.fragments(message);
+  let a = record.assembler(1048576);
+  let done = 0;
+  let same = false;
+  for p in parts {
+    if (p.len() + record.TAG > record.MAX_RECORD) {
+      return "a fragment is too long for a record";
+    }
+    let Ok((next, whole)) = a.add(p) else {
+      return "refused";
+    };
+    a = next;
+    if let Some(w) = whole {
+      done += 1;
+      same = w == message;
+    }
+  }
+  return parts.len().to_string() + " " + done.to_string() + " " + same.to_string();
+}
+
+function test_fragments_come_together(): test.TestOutcome {
+  let got = through(0) + "|" + through(1) + "|" + through(record.MAX_CHUNK) + "|" + through(record.MAX_CHUNK + 1) + "|" + through(200000);
+  return test.assert_eq(got, "1 1 true|1 1 true|1 1 true|2 1 true|4 1 true");
+}
+
+function test_the_assembler_has_a_limit(): test.TestOutcome {
+  let a = record.assembler(10);
+  let Ok((a1, none)) = a.add([1u8, 1u8, 2u8, 3u8, 4u8, 5u8, 6u8]) else {
+    return test.fail("refused 6 bytes of 10");
+  };
+  let over = match (a1.add([0u8, 1u8, 2u8, 3u8, 4u8, 5u8])) {
+    Ok(_) => "accepted",
+    Err(e) => e.message(),
+  };
+  return test.assert_eq(none.is_none().to_string() + " " + over, "true remote: the fragments are longer than the message limit");
+}
+
+function test_a_bad_fragment_is_refused(): test.TestOutcome {
+  let empty = record.assembler(10).add([]).is_err();
+  let flag = record.assembler(10).add([2u8, 1u8]).is_err();
+  return test.assert_eq(empty && flag, true);
+}
+
+function test_records_come_in_full(): test.TestOutcome {
+  let stream = record.frame([1u8, 2u8, 3u8]).concat(record.frame([9u8]));
+  let d = record.deframer();
+  let seen: u8[][] = [];
+  let counts = "";
+  for b in stream {
+    let Ok((next, out)) = d.feed([b]) else {
+      return test.fail("refused");
+    };
+    d = next;
+    counts += out.len().to_string();
+    seen = seen.concat(out);
+  }
+  return test.assert_eq(counts + " " + (seen.len() == 2 && seen[0] == [1u8, 2u8, 3u8] && seen[1] == [9u8]).to_string(), "00001001 true");
+}
+
+function test_the_longest_record(): test.TestOutcome {
+  let sealed = bytes(record.MAX_RECORD);
+  let Ok((d, out)) = record.deframer().feed(record.frame(sealed).concat([0u8])) else {
+    return test.fail("refused");
+  };
+  return test.assert_eq(out.len() == 1 && out[0] == sealed && d.pending.len() == 1, true);
+}
+
+function test_an_empty_record_is_refused(): test.TestOutcome {
+  let got = match (record.deframer().feed([0u8, 1u8, 5u8, 0u8, 0u8])) {
+    Ok(_) => "accepted",
+    Err(e) => e.message(),
+  };
+  return test.assert_eq(got, "remote: a record has no bytes");
+}
+
+function main(): i32 {
+  let r = test.new("remote records");
+  r = r.it("the fragments of a message come together", test_fragments_come_together);
+  r = r.it("the assembler has a limit", test_the_assembler_has_a_limit);
+  r = r.it("a bad fragment is refused", test_a_bad_fragment_is_refused);
+  r = r.it("records come in full from single bytes", test_records_come_in_full);
+  r = r.it("the longest record", test_the_longest_record);
+  r = r.it("an empty record is refused", test_an_empty_record_is_refused);
+  return r.finish();
+}

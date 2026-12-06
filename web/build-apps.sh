@@ -19,7 +19,7 @@ dest="$1"
 selfhost="${FERN_SELFHOST:-$root/bin/fern-selfhost}"
 
 mkdir -p "$dest/apps"
-for app in counter todo; do
+for app in counter todo press tune; do
   "$selfhost" -target wasm32-wasi -emit core-module \
     -o "$dest/apps/$app.wasm" "$root/examples/android/$app/web.fern" "$root/internal/stdlib"
   echo "wrote $dest/apps/$app.wasm"

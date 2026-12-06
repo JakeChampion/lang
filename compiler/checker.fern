@@ -20670,10 +20670,11 @@ function ocl_value(value: ast.Expr, facts: OclFacts): OclCapture[] {
     },
     ast.ExprUnary(u) => {
       // A `?` gives the payload, which keeps each loan of its Result or Option.
+      // As with a pattern binder, the place of a loan in the payload is not known.
       if (u.op != "try_" || ocl_plain(u.ty, facts)) {
         return [];
       }
-      return ocl_flatten(ocl_value(u.operand, facts));
+      return ocl_widen(ocl_value(u.operand, facts));
     },
     ast.ExprCall(c) => {
       if (parser.is_value_block(c)) {

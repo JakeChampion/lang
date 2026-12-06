@@ -2714,22 +2714,17 @@ func (p *parser) parseIf() (ast.Stmt, error) {
 	if p.match(lexer.Keyword, "let") {
 		return p.parseIfLet(kw.Pos)
 	}
-	bare := !p.match(lexer.Punct, "(")
 	cond, err := p.parseHead()
 	if err != nil {
 		return nil, err
 	}
-	if bare && !p.match(lexer.Punct, "{") {
-		_, err := p.expect(lexer.Punct, "{")
-		return nil, err
-	}
-	then, err := p.parseStmt()
+	then, err := p.parseBranchBlock()
 	if err != nil {
 		return nil, err
 	}
 	var els ast.Stmt
 	if _, ok := p.accept(lexer.Keyword, "else"); ok {
-		els, err = p.parseStmt()
+		els, err = p.parseElseBranch()
 		if err != nil {
 			return nil, err
 		}
@@ -2737,10 +2732,26 @@ func (p *parser) parseIf() (ast.Stmt, error) {
 	return &ast.If{P: kw.Pos, Cond: cond, Then: then, Else: els}, nil
 }
 
+// parseBranchBlock reads the block of an `if` or an `else`.
+func (p *parser) parseBranchBlock() (ast.Stmt, error) {
+	if !p.match(lexer.Punct, "{") {
+		_, err := p.expect(lexer.Punct, "{")
+		return nil, err
+	}
+	return p.parseStmt()
+}
+
+// parseElseBranch reads what follows `else`: a block, or the `if` of a chain.
+func (p *parser) parseElseBranch() (ast.Stmt, error) {
+	if p.match(lexer.Keyword, "if") {
+		return p.parseStmt()
+	}
+	return p.parseBranchBlock()
+}
+
 // parseHead reads the condition of an `if` or a `while`, or the scrutinee of
 // a `match`. The head is an expression with no struct literal, and a block
-// follows it. The older form `(cond)` stays valid, and an `if` in that form
-// can take one statement in place of the block.
+// follows it. The older form `(cond)` stays valid.
 func (p *parser) parseHead() (ast.Expr, error) {
 	if p.match(lexer.Punct, "(") && p.headBodyOpen(p.i) < 0 {
 		p.advance()
@@ -3813,7 +3824,7 @@ func (p *parser) parseIfLet(ifPos ast.Position) (ast.Stmt, error) {
 	if err != nil {
 		return nil, err
 	}
-	then, err := p.parseStmt()
+	then, err := p.parseBranchBlock()
 	if err != nil {
 		return nil, err
 	}
@@ -3821,7 +3832,7 @@ func (p *parser) parseIfLet(ifPos ast.Position) (ast.Stmt, error) {
 	chained := false
 	if _, ok := p.accept(lexer.Keyword, "else"); ok {
 		chained = p.match(lexer.Keyword, "if")
-		els, err := p.parseStmt()
+		els, err := p.parseElseBranch()
 		if err != nil {
 			return nil, err
 		}

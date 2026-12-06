@@ -65,8 +65,12 @@ func TestSelfHostStdlibErrorTraits(t *testing.T) {
 		"oracle":    exec.Command(oracle, "-check", path),
 		"self-host": runX86_64Bin(cli.runner, cli.bin, "-check", path, cli.stdlib),
 	} {
-		if out, err := cmd.CombinedOutput(); err != nil {
+		out, err := cmd.CombinedOutput()
+		if err != nil {
 			t.Errorf("%s error contracts: %v\n%s", name, err, out)
+		}
+		if cmd.ProcessState != nil {
+			t.Logf("%s check: %v of processor time", name, cmd.ProcessState.UserTime()+cmd.ProcessState.SystemTime())
 		}
 	}
 }

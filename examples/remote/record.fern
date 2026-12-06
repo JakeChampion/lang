@@ -1,0 +1,106 @@
+// Records: how the remote desktop protocol puts messages on a TCP stream.
+//
+// A message can be longer than one message of the secure channel, which
+// holds 65535 bytes. The sender splits a message into fragments. Each
+// fragment is one byte of flag, then some bytes of the message. The secure
+// channel seals each fragment, and the sealed bytes go on the stream as a
+// record: a length of 2 bytes in network byte order, then the bytes.
+import "std/binary";
+
+// The most bytes in a record.
+pub const MAX_RECORD: i32 = 65535;
+
+// The tag that the secure channel adds to a fragment.
+pub const TAG: i32 = 16;
+
+// The most message bytes in one fragment.
+pub const MAX_CHUNK: i32 = 65518;
+
+const LAST: u8 = 0u8;
+
+const MORE: u8 = 1u8;
+
+pub enum RecordError {
+  // A record with no bytes is not a record of this protocol.
+  EmptyRecord,
+  // A fragment with no flag, or with a flag that is not known.
+  Fragment,
+  // The fragments of one message hold more bytes than the limit.
+  TooLong,
+}
+
+pub function (e: RecordError) message(): string {
+  return match (e) {
+    EmptyRecord => "remote: a record has no bytes",
+    Fragment => "remote: a fragment has no valid flag",
+    TooLong => "remote: the fragments are longer than the message limit",
+  };
+}
+
+// The fragments of `message`, in order. An empty message gives one fragment.
+pub function fragments(message: [u8]): u8[][] {
+  let out: u8[][] = [];
+  let at = 0;
+  while (message.len() - at > MAX_CHUNK) {
+    out = out.append(binary.append_bytes([MORE], message[at:at + MAX_CHUNK]));
+    at += MAX_CHUNK;
+  }
+  return out.append(binary.append_bytes([LAST], message[at:message.len()]));
+}
+
+// The bytes of the message that is not complete, and the most bytes that a
+// message can have.
+pub struct Assembler { parts: u8[], limit: i32 }
+
+pub function assembler(limit: i32): Assembler {
+  return Assembler { parts: [], limit: limit };
+}
+
+// Adds one fragment. The second result is the message when `fragment` is
+// its last fragment.
+pub function (own a: Assembler) add(fragment: [u8]): Result[(Assembler, Option[u8[]]), RecordError] {
+  if (fragment.len() < 1 || fragment[0] > MORE) {
+    return Err(Fragment);
+  }
+  if (fragment.len() - 1 > a.limit - a.parts.len()) {
+    return Err(TooLong);
+  }
+  let limit = a.limit;
+  let whole = binary.append_bytes(a.parts, fragment[1:fragment.len()]);
+  if (fragment[0] == MORE) {
+    return Ok((Assembler { parts: whole, limit: limit }, None));
+  }
+  return Ok((Assembler { parts: [], limit: limit }, Some(whole)));
+}
+
+// `sealed` with its length in front. `sealed` has from 1 to MAX_RECORD bytes.
+pub function frame(sealed: [u8]): u8[] {
+  return binary.append_bytes(binary.append_u16_be([], sealed.len() as u16), sealed);
+}
+
+// The bytes of a record that did not come in full.
+pub struct Deframer { pending: u8[] }
+
+pub function deframer(): Deframer {
+  return Deframer { pending: [] };
+}
+
+// Adds bytes from the stream. The second result holds the records that are
+// now complete, in order.
+pub function (own d: Deframer) feed(bytes: [u8]): Result[(Deframer, u8[][]), RecordError] {
+  let inbox = binary.append_bytes(d.pending, bytes);
+  let out: u8[][] = [];
+  let at = 0;
+  while (inbox.len() - at >= 2) {
+    let n = inbox[at] as i32 << 8 | inbox[at + 1] as i32;
+    if (n == 0) {
+      return Err(EmptyRecord);
+    }
+    if (inbox.len() - at - 2 < n) {
+      break;
+    }
+    out = out.append(binary.append_bytes([], inbox[at + 2:at + 2 + n]));
+    at += 2 + n;
+  }
+  return Ok((Deframer { pending: binary.append_bytes([], inbox[at:inbox.len()]) }, out));
+}

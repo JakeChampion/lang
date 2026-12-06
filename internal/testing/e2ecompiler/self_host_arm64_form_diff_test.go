@@ -237,7 +237,8 @@ func arm64FormCases() []string {
 		"sbfiz x0, xzr, #63, #1", "ror w0, wzr, w1", "extr lr, fp, xzr, #0",
 		"ror x0, x1, 010", "extr w0, w1, w2, #0b101", "bfi x0, x1, +0x10, 040",
 		"ubfx x0, x1, #-0, #64", "sbfiz w0, w1, #0X1F, #1",
-		"ccmn w0, 037, #0b1010, ne", "fccmp s0, s1, #010, gt", "ccmp lr, fp, 0xf, eq")
+		"ccmn w0, 037, #0b1010, ne", "fccmp s0, s1, #010, gt", "ccmp lr, fp, 0xf, eq",
+		"msr tco, #1", "msr tco, #0", "irg x9, x30", "stg x30, [x0], #16", "stzg x7, [x19], #16")
 	return out
 }
 

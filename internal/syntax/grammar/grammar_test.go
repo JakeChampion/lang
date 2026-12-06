@@ -47,8 +47,6 @@ func TestGrammarDerivesConstruct(t *testing.T) {
 		{"if let empty body without else", `function f(): i32 { if let Some(_) = value {} return 0; }`},
 		{"if let binary source empty body", `function f(): i32 { if let 1 = left + right {} else { return 1; } return 0; }`},
 		{"if let unary source empty body", `function f(): i32 { if let true = !flag {} return 0; }`},
-		{"if let bare branches", `function f(): i32 { if let Some(x) = value return x; else return 0; }`},
-		{"if bare branches", `function f(): i32 { if (flag) return 1; else return 0; }`},
 		{"if with a bare head", `function f(): i32 { if a < b && ready(a) { return 1; } else if a == b { return 2; } return 0; }`},
 		{"if with a bare head that starts with a parenthesis", `function f(): i32 { if (a + b) * 2 > c { return 1; } return 0; }`},
 		{"if value with a bare head", `function f(): i32 { return if a < b { 1 } else if a == b { 2 } else { 3 }; }`},
@@ -146,6 +144,9 @@ func TestGrammarRejects(t *testing.T) {
 		{"binary operator with no right operand", `function main(): i32 { return 1 + ; }`},
 		{"struct field with no type", `struct P { x }`},
 		{"bare if without a block", `function f(): i32 { if flag return 1; return 0; }`},
+		{"if without a block", `function f(): i32 { if (flag) return 1; return 0; }`},
+		{"if let without a block", `function f(): i32 { if let Some(x) = value return x; return 0; }`},
+		{"else without a block", `function f(): i32 { if flag { return 1; } else return 0; }`},
 		{"bare while without a block", `function f(): i32 { while flag return 1; return 0; }`},
 		{"bare if value without a block", `function f(): i32 { return if flag 1 else 0; }`},
 

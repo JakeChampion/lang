@@ -281,14 +281,26 @@ func TestBareHeadNeedsABlock(t *testing.T) {
 	}
 }
 
-func TestParenthesizedIfTakesOneStatement(t *testing.T) {
-	prog, err := Parse("function f(a: i32): i32 { if (a > 1) return 1; if (a > 0) -a; return 0; }")
-	if err != nil {
-		t.Fatal(err)
+func TestIfAndElseNeedABlock(t *testing.T) {
+	for _, body := range []string{
+		"if (a > 1) return 1;",
+		"if (a > 0) -a;",
+		"if a > 1 { return 1; } else return 2;",
+		"if (a > 1) { return 1; } else return 2;",
+		"if let 1 = a return 1;",
+		"if let 1 = a { return 1; } else return 2;",
+	} {
+		_, err := Parse("function f(a: i32): i32 { " + body + " return 0; }")
+		if err == nil || !strings.Contains(err.Error(), `expected "{"`) {
+			t.Errorf("%s: got %v, want a refusal that names the block", body, err)
+		}
 	}
-	for i := 0; i < 2; i++ {
-		if _, ok := prog.Funcs[0].Body.Stmts[i].(*ast.If); !ok {
-			t.Errorf("statement %d = %T, want *ast.If", i, prog.Funcs[0].Body.Stmts[i])
+	for _, body := range []string{
+		"if (a > 1) { return 1; } else if a > 0 { return 2; } else { return 3; }",
+		"if let 1 = a { return 1; } else if let 2 = a { return 2; } else { return 3; }",
+	} {
+		if _, err := Parse("function f(a: i32): i32 { " + body + " return 0; }"); err != nil {
+			t.Errorf("%s: %v", body, err)
 		}
 	}
 }

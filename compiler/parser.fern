@@ -868,7 +868,6 @@ function missing_fault(what: string): ast.Fault {
     "`in` in for" => "expected \"in\" after the `for` pattern",
     "for name" => "expected a name or a pattern after \"for\"",
     "binding name" => "expected a name to bind",
-    "statement in braceless body" => "expected a statement",
     "{ in block" => "expected \"{\" to open a block",
     "{ in lambda body" => "expected \"{\" to open the lambda body",
     "{ in branch body" => "expected \"{\" to open the branch body",
@@ -4445,8 +4444,7 @@ function parse_pipe(p: Par): (ast.Expr, Par) {
 
 // The condition of an `if` or a `while`, or the scrutinee of a `match`. The
 // head is an expression with no struct literal, and a block follows it. The
-// older form `(cond)` stays valid, and an `if` in that form can take one
-// statement in place of the block.
+// older form `(cond)` stays valid.
 function parse_head(p: Par): (ast.Expr, Par) {
   let unclosed = p.peek_punct() == "(" && p.tables.closers[p.pos] < 0;
   let (e, ep) = parse_expr(p.with_no_struct(true));
@@ -4681,17 +4679,22 @@ function parse_block_body_nested(p: Par, tail_value: boolean, discard_tail: bool
   return (body, p);
 }
 
-function parse_block_or_stmt(p: Par): (ast.Stmt[], Par) {
-  if (p.peek_punct() == "{") {
-    return parse_block(p);
+// The block of an `if` or an `else`.
+function parse_branch_block(p: Par): (ast.Stmt[], Par) {
+  if (p.peek_punct() != "{") {
+    return parse_block(p.expect("{"));
   }
-  let (r_stmt, r_p) = parse_stmt(p);
-  if (r_p.pos == p.pos) {
-    let none: ast.Stmt[] = [s_unknown(p, missing_fault("statement in braceless body"))];
-    return (none, p.advance());
+  return parse_block(p);
+}
+
+// What follows `else`: a block, or the `if` of a chain.
+function parse_else_branch(p: Par): (ast.Stmt[], Par) {
+  if (p.peek_keyword() != "if") {
+    return parse_branch_block(p);
   }
-  let one: ast.Stmt[] = [r_stmt];
-  return (one, r_p);
+  let (nested, np) = parse_stmt(p);
+  let one: ast.Stmt[] = [nested];
+  return (one, np);
 }
 
 function parse_pattern(p: Par): (ast.Pattern, Par) {
@@ -5973,14 +5976,14 @@ struct PatternIfBranches { par: Par, yes: ast.Stmt[], no: ast.Stmt[], rt: string
 
 function parse_pattern_if_branches(p: Par, value_form: boolean, value_local: string): PatternIfBranches {
   if (!value_form) {
-    let (yes, next) = parse_block_or_stmt(p);
+    let (yes, next) = parse_branch_block(p);
     p = next;
     let no: ast.Stmt[] = [];
     let chained = false;
     if (p.peek_keyword() == "else") {
       p = p.advance();
       chained = p.peek_keyword() == "if";
-      let (body, after) = parse_block_or_stmt(p);
+      let (body, after) = parse_else_branch(p);
       no = body;
       p = after;
     }
@@ -6184,23 +6187,16 @@ function parse_if_stmt(p: Par): (ast.Stmt, Par) {
     return (chain.stmt, chain.par);
   }
   let (c_expr, c_p) = parse_head(p);
-  p = block_after_head(p, c_p);
-  let (then_blk_body, then_blk_p) = parse_block_or_stmt(p);
+  let (then_blk_body, then_blk_p) = parse_branch_block(c_p);
   p = then_blk_p;
   let else_body: ast.Stmt[] = [];
   let else_chained = false;
   if (p.peek_keyword() == "else") {
     p = p.advance();
-    if (p.peek_keyword() == "if") {
-      let (nested_stmt, nested_p) = parse_stmt(p);
-      p = nested_p;
-      else_body = else_body.append(nested_stmt);
-      else_chained = true;
-    } else {
-      let (else_blk_body, else_blk_p) = parse_block_or_stmt(p);
-      p = else_blk_p;
-      else_body = else_blk_body;
-    }
+    else_chained = p.peek_keyword() == "if";
+    let (else_blk_body, else_blk_p) = parse_else_branch(p);
+    p = else_blk_p;
+    else_body = else_blk_body;
   }
   return (astbuild.s_if_chained(c_expr, then_blk_body, else_body, else_chained), p);
 }

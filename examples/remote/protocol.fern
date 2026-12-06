@@ -1,0 +1,346 @@
+// The messages of the remote desktop protocol, version 1, and their
+// encoding. A message is one byte of type, then its fields in network byte
+// order. The secure channel carries each encoded message. `decode` checks
+// each length and each value, because the bytes come from the network.
+import "std/binary";
+
+pub const VERSION: u16 = 1u16;
+
+pub const ROLE_HOST: u8 = 1u8;
+
+pub const ROLE_CLIENT: u8 = 2u8;
+
+// Capability bits of Hello.
+pub const CAP_QTRLE: u32 = 1u32;
+
+pub const CAP_H264: u32 = 2u32;
+
+pub const CAP_INPUT: u32 = 4u32;
+
+pub const CODEC_QTRLE: u8 = 1u8;
+
+pub const CODEC_H264: u8 = 2u8;
+
+// Flags of a frame: the decoder can start at this frame, and the data is
+// codec configuration and not a picture.
+pub const FRAME_KEY: u8 = 1u8;
+
+pub const FRAME_CONFIG: u8 = 2u8;
+
+pub const POINTER_MOVE: u8 = 1u8;
+
+pub const POINTER_DOWN: u8 = 2u8;
+
+pub const POINTER_UP: u8 = 3u8;
+
+pub const POINTER_SCROLL: u8 = 4u8;
+
+// Error codes of Error.
+pub const ERROR_VERSION: u16 = 1u16;
+
+pub const ERROR_PROTOCOL: u16 = 2u16;
+
+pub const ERROR_UNAUTHORIZED: u16 = 3u16;
+
+pub const ERROR_VIEW_ONLY: u16 = 4u16;
+
+pub const ERROR_CODEC: u16 = 5u16;
+
+// The largest encoded message. A frame of 4K video at a high bit rate is
+// below it.
+pub const MAX_MESSAGE: i32 = 8388608;
+
+pub const MAX_DIMENSION: i32 = 16384;
+
+pub const MAX_TEXT: i32 = 256;
+
+pub const MAX_BUTTON: i32 = 7;
+
+pub struct HelloInfo { version: u16, role: u8, capabilities: u32 }
+
+// The video stream that follows: the session, the codec and the size of the
+// picture in pixels. `depth` is 24 or 32 bits for each pixel.
+pub struct StreamInfo { session: u64, codec: u8, width: i32, height: i32, depth: i32 }
+
+pub struct FrameInfo { sequence: u32, timestamp_us: u64, flags: u8 }
+
+// `x` and `y` are a position on the selected display, from 0 at the left
+// and top edge to 65535 at the right and bottom edge. `dx` and `dy` are the
+// scroll distance, from -32768 to 32767.
+pub struct PointerInfo { kind: u8, button: i32, x: u16, y: u16, dx: i32, dy: i32 }
+
+// `usage` is a USB HID usage: the usage page in the high 16 bits and the
+// usage ID in the low 16 bits. `modifiers` has the bits of the HID keyboard
+// modifier byte.
+pub struct KeyInfo { down: boolean, usage: u32, modifiers: u8 }
+
+pub enum Message {
+  Hello(HelloInfo),
+  Stream(StreamInfo),
+  Frame(FrameInfo, u8[]),
+  KeyframeRequest,
+  Pointer(PointerInfo),
+  Key(KeyInfo),
+  // Unicode scalar values that the user typed.
+  Text(u32[]),
+  Ping(u64),
+  Pong(u64),
+  Error(u16),
+  Bye,
+}
+
+pub enum ProtocolError {
+  // The message has no bytes.
+  Empty,
+  // The message is longer than MAX_MESSAGE.
+  TooLong,
+  UnknownType(i32),
+  // The length is not a length of this type of message.
+  Length(i32),
+  // A field has a value that the protocol does not permit.
+  Value(string),
+}
+
+pub function (e: ProtocolError) message(): string {
+  return match (e) {
+    Empty => "remote: the message is empty",
+    TooLong => "remote: the message is longer than " + MAX_MESSAGE.to_string() + " bytes",
+    UnknownType(t) => "remote: unknown message type " + t.to_string(),
+    Length(t) => "remote: wrong length for message type " + t.to_string(),
+    Value(field) => "remote: the value of " + field + " is not permitted",
+  };
+}
+
+const T_HELLO: i32 = 1;
+
+const T_STREAM: i32 = 2;
+
+const T_FRAME: i32 = 3;
+
+const T_KEYFRAME_REQUEST: i32 = 4;
+
+const T_POINTER: i32 = 5;
+
+const T_KEY: i32 = 6;
+
+const T_TEXT: i32 = 7;
+
+const T_PING: i32 = 8;
+
+const T_PONG: i32 = 9;
+
+const T_ERROR: i32 = 10;
+
+const T_BYE: i32 = 11;
+
+const FRAME_HEADER: i32 = 14;
+
+function start(t: i32): u8[] {
+  return [t as u8];
+}
+
+function put16(own out: u8[], v: i32): u8[] {
+  return binary.append_u16_be(out, (v & 65535) as u16);
+}
+
+function encode_pointer(p: PointerInfo): u8[] {
+  let out = start(T_POINTER).append(p.kind).append(p.button as u8);
+  out = binary.append_u16_be(binary.append_u16_be(out, p.x), p.y);
+  return put16(put16(out, p.dx), p.dy);
+}
+
+function encode_text(scalars: [u32]): u8[] {
+  let out = start(T_TEXT);
+  for c in scalars {
+    out = binary.append_u32_be(out, c);
+  }
+  return out;
+}
+
+pub function encode(m: Message): u8[] {
+  match (m) {
+    Hello(h) => {
+      return binary.append_u32_be(binary.append_u16_be(start(T_HELLO), h.version).append(h.role), h.capabilities);
+    },
+    Stream(s) => {
+      let out = binary.append_u64_be(start(T_STREAM), s.session).append(s.codec);
+      return put16(put16(out, s.width), s.height).append(s.depth as u8);
+    },
+    Frame(f, data) => {
+      let out = binary.append_u32_be(start(T_FRAME), f.sequence);
+      return binary.append_bytes(binary.append_u64_be(out, f.timestamp_us).append(f.flags), data);
+    },
+    KeyframeRequest => {
+      return start(T_KEYFRAME_REQUEST);
+    },
+    Pointer(p) => {
+      return encode_pointer(p);
+    },
+    Key(k) => {
+      let down = if (k.down) { 1u8 } else { 0u8 };
+      return binary.append_u32_be(start(T_KEY).append(down), k.usage).append(k.modifiers);
+    },
+    Text(scalars) => {
+      return encode_text(scalars);
+    },
+    Ping(nonce) => {
+      return binary.append_u64_be(start(T_PING), nonce);
+    },
+    Pong(nonce) => {
+      return binary.append_u64_be(start(T_PONG), nonce);
+    },
+    Error(code) => {
+      return binary.append_u16_be(start(T_ERROR), code);
+    },
+    Bye => {
+      return start(T_BYE);
+    }
+  }
+}
+
+// The fixed length of a message of type `t`, or -1 when the length varies.
+function fixed_length(t: i32): i32 {
+  return match (t) {
+    T_HELLO => 8,
+    T_STREAM => 15,
+    T_KEYFRAME_REQUEST => 1,
+    T_POINTER => 11,
+    T_KEY => 7,
+    T_PING => 9,
+    T_PONG => 9,
+    T_ERROR => 3,
+    T_BYE => 1,
+    _ => -1,
+  };
+}
+
+function u16_at(b: [u8], at: i32): i32 {
+  return b[at] as i32 << 8 | b[at + 1] as i32;
+}
+
+function u32_at(b: [u8], at: i32): u32 {
+  return u16_at(b, at) as u32 << 16 | u16_at(b, at + 2) as u32;
+}
+
+function u64_at(b: [u8], at: i32): u64 {
+  return u32_at(b, at) as u64 << 32 | u32_at(b, at + 4) as u64;
+}
+
+function signed16(v: i32): i32 {
+  if (v >= 32768) {
+    return v - 65536;
+  }
+  return v;
+}
+
+function decode_stream(b: [u8]): Result[Message, ProtocolError] {
+  let s = StreamInfo { session: u64_at(b, 1), codec: b[9], width: u16_at(b, 10), height: u16_at(b, 12), depth: b[14] as i32 };
+  if (s.codec != CODEC_QTRLE && s.codec != CODEC_H264) {
+    return Err(Value("codec"));
+  }
+  if (s.width < 1 || s.width > MAX_DIMENSION || s.height < 1 || s.height > MAX_DIMENSION) {
+    return Err(Value("size"));
+  }
+  if (s.depth != 24 && s.depth != 32) {
+    return Err(Value("depth"));
+  }
+  return Ok(Stream(s));
+}
+
+function decode_frame(b: [u8]): Result[Message, ProtocolError] {
+  if (b.len() < FRAME_HEADER) {
+    return Err(Length(T_FRAME));
+  }
+  let f = FrameInfo { sequence: u32_at(b, 1), timestamp_us: u64_at(b, 5), flags: b[13] };
+  if ((f.flags & ~(FRAME_KEY | FRAME_CONFIG)) != 0u8) {
+    return Err(Value("frame flags"));
+  }
+  return Ok(Frame(f, binary.append_bytes([], b[FRAME_HEADER:b.len()])));
+}
+
+function decode_pointer(b: [u8]): Result[Message, ProtocolError] {
+  let p = PointerInfo { kind: b[1], button: b[2] as i32, x: u16_at(b, 3) as u16, y: u16_at(b, 5) as u16, dx: signed16(u16_at(b, 7)), dy: signed16(u16_at(b, 9)) };
+  if (p.kind < POINTER_MOVE || p.kind > POINTER_SCROLL) {
+    return Err(Value("pointer kind"));
+  }
+  if (p.button > MAX_BUTTON) {
+    return Err(Value("button"));
+  }
+  return Ok(Pointer(p));
+}
+
+function decode_text(b: [u8]): Result[Message, ProtocolError] {
+  let n = (b.len() - 1) / 4;
+  if ((b.len() - 1) % 4 != 0 || n < 1 || n > MAX_TEXT) {
+    return Err(Length(T_TEXT));
+  }
+  let scalars: u32[] = [];
+  for k in 0..n {
+    let c = u32_at(b, 1 + 4 * k);
+    if (c > 0x10FFFF as u32 || c >= 0xD800 as u32 && c <= 0xDFFF as u32) {
+      return Err(Value("text"));
+    }
+    scalars = scalars.append(c);
+  }
+  return Ok(Text(scalars));
+}
+
+function decode_fixed(t: i32, b: [u8]): Result[Message, ProtocolError] {
+  if (t == T_HELLO) {
+    let h = HelloInfo { version: u16_at(b, 1) as u16, role: b[3], capabilities: u32_at(b, 4) };
+    if (h.role != ROLE_HOST && h.role != ROLE_CLIENT) {
+      return Err(Value("role"));
+    }
+    return Ok(Hello(h));
+  }
+  if (t == T_STREAM) {
+    return decode_stream(b);
+  }
+  if (t == T_POINTER) {
+    return decode_pointer(b);
+  }
+  if (t == T_KEY) {
+    if (b[1] > 1u8) {
+      return Err(Value("key state"));
+    }
+    return Ok(Key(KeyInfo { down: b[1] == 1u8, usage: u32_at(b, 2), modifiers: b[6] }));
+  }
+  if (t == T_PING) {
+    return Ok(Ping(u64_at(b, 1)));
+  }
+  if (t == T_PONG) {
+    return Ok(Pong(u64_at(b, 1)));
+  }
+  if (t == T_ERROR) {
+    return Ok(Error(u16_at(b, 1) as u16));
+  }
+  if (t == T_KEYFRAME_REQUEST) {
+    return Ok(KeyframeRequest);
+  }
+  return Ok(Bye);
+}
+
+// The message in `b`. `b` must hold one whole message and no other bytes.
+pub function decode(b: [u8]): Result[Message, ProtocolError] {
+  if (b.len() == 0) {
+    return Err(Empty);
+  }
+  if (b.len() > MAX_MESSAGE) {
+    return Err(TooLong);
+  }
+  let t = b[0] as i32;
+  if (t == T_FRAME) {
+    return decode_frame(b);
+  }
+  if (t == T_TEXT) {
+    return decode_text(b);
+  }
+  let n = fixed_length(t);
+  if (n < 0) {
+    return Err(UnknownType(t));
+  }
+  if (b.len() != n) {
+    return Err(Length(t));
+  }
+  return decode_fixed(t, b);
+}

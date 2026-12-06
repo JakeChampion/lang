@@ -18,12 +18,42 @@ async function addOne(page) {
   await page.mouse.click(box.x + (box.width * 455) / 720, box.y + (box.height * 833) / 1280);
 }
 
+// The page has two ways to run the app. "waits" is the command that stays
+// up and waits for each event. "again" is the page of a browser that cannot
+// make the command wait: it runs the command again for each frame.
+for (const way of ["waits", "again"]) {
+test.describe("the command " + way, () => {
+test.beforeEach(async ({ page }) => {
+  if (way === "again") {
+    await page.addInitScript(() => {
+      delete (WebAssembly as { Suspending?: unknown }).Suspending;
+    });
+  }
+});
+
 test("a tap on the canvas is a tap in the app", async ({ page }) => {
   await gotoCounter(page);
   await addOne(page);
   await expect(page.locator(spoken)).toContainText("1. time");
   await addOne(page);
   await expect(page.locator(spoken)).toContainText("2. times");
+});
+
+test("the command starts one time, or one time for each frame", async ({ page }) => {
+  await page.addInitScript(() => {
+    const instantiate = WebAssembly.instantiate;
+    (window as { starts?: number }).starts = 0;
+    WebAssembly.instantiate = function (...args: unknown[]) {
+      (window as { starts?: number }).starts += 1;
+      return instantiate.apply(WebAssembly, args);
+    } as typeof WebAssembly.instantiate;
+  });
+  await gotoCounter(page);
+  await addOne(page);
+  await expect(page.locator(spoken)).toContainText("1. time");
+  const starts = await page.evaluate(() => (window as { starts?: number }).starts);
+  if (way === "waits") expect(starts).toBe(1);
+  else expect(starts).toBeGreaterThan(1);
 });
 
 test("the Theme button changes the colors of the frame", async ({ page }) => {
@@ -75,3 +105,49 @@ test("the keyboard of the page types into a text field of the app", async ({ pag
   await expect(page.locator(spoken)).toContainText("Read, off");
   await expect(page.locator(spoken)).toContainText("2 of 2 left");
 });
+
+// A tap at x and y of the window of 360 by 640 dp.
+async function tapAt(page, x: number, y: number) {
+  const box = await page.locator("#screen").boundingBox();
+  await page.mouse.click(box.x + (box.width * x) / 360, box.y + (box.height * y) / 640);
+}
+
+test("the page chooses an image for the app, and saves the file of the app", async ({ page }) => {
+  await page.goto("/app.html?app=press");
+  await expect(page.locator(spoken)).toContainText("Open an image", { timeout: 30_000 });
+  const chooser = page.waitForEvent("filechooser");
+  await tapAt(page, 95, 236);
+  await (await chooser).setFiles("../../../examples/android/tune/icon.png");
+  await expect(page.locator(spoken)).toContainText("icon.png");
+  // Press encodes after two ticks with no change, which the page gives it.
+  await expect(page.locator(spoken)).toContainText("JPEG: ", { timeout: 20_000 });
+  const download = page.waitForEvent("download");
+  await tapAt(page, 304, 607);
+  expect((await download).suggestedFilename()).toBe("icon.jpg");
+  await expect(page.locator(spoken)).toContainText("Saved icon.jpg");
+});
+
+test("the page plays the sound of the app, where the command waits", async ({ page }) => {
+  // Counts the sources of Web Audio that start.
+  await page.addInitScript(() => {
+    const w = window as { sounds?: number };
+    w.sounds = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args: number[]) {
+      w.sounds += 1;
+      return start.apply(this, args);
+    };
+  });
+  await page.goto("/app.html?app=tune");
+  // The player makes its three tunes for a device with no music.
+  await expect(page.locator(spoken)).toContainText("3 songs", { timeout: 30_000 });
+  await tapAt(page, 150, 194);
+  if (way === "again") {
+    await expect(page.locator("#status")).toContainText("cannot play the sound");
+    return;
+  }
+  await expect(page.locator(spoken)).toContainText("Now playing, Morning Fern");
+  await expect.poll(() => page.evaluate(() => (window as { sounds?: number }).sounds)).toBeGreaterThan(5);
+});
+});
+}

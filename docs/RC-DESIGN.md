@@ -213,7 +213,15 @@ a round finds no escaping use, so a recursive traversal that rebuilds keeps
 its parameter counted and a quiet cycle does not. Each reference parameter of
 a cycle is a quiet slot (`semsource.quiet_slots`), also when the result type
 can hold it. A call of the cycle is then no reason to count the slot. Only an
-escape outside the cycle counts it. A declared `own` stays counted whatever the analysis says, since
+escape outside the cycle counts it. When the rows of the module stop
+changing, a second pass starts from them (`ownership.cycle_quiet`). In that
+pass, a call of the cycle counts a quiet slot that an escape outside the
+cycle consumes. Without it, a function of the cycle borrows its value and
+gives it to a slot that consumes it. The callee then finds the box shared,
+and each update copies the box
+(`cycle-slot-consumed-outside-the-cycle-takes-a-count` in
+`TestSelfHostOwnershipInference`). The second pass only adds counts, so it
+stops. A declared `own` stays counted whatever the analysis says, since
 the checker's affine discipline (E050) and call sites rely on it. A row holds the
 mode each parameter ends with (`mode_bits`), not the raw escape, so a caller
 handing a field to a parameter its callee can never count keeps its own
