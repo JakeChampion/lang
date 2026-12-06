@@ -1011,3 +1011,15 @@ net/h2o-h3/c64m32.server_sys_us_per_req	2.48
 net/fern/held.bytes_per_connection	673
 net/fern/held.bytes_per_suspended_handler	4037
 net/fern/held.bytes_per_stream	3916
+
+# lane: net-tls-interop
+tls/client/openssl.bulk_mbytes_per_s	559.2
+tls/client/openssl.handshakes_per_s	93.0
+tls/client/go.bulk_mbytes_per_s	390.2
+tls/client/go.handshakes_per_s	92.2
+tls/client/rustls.handshakes_per_s	96.2
+tls/client/bssl.handshakes_per_s	95.7
+tls/server/go.bulk_mbytes_per_s	204.6
+tls/server/curl.bulk_mbytes_per_s	247.5
+tls/server/handshakes_per_s	575.7
+tls/server/resumed_handshakes_per_s	577.2
