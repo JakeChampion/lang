@@ -128,10 +128,10 @@ pub function has_recursive_local(stmts: ast.Stmt[]): boolean {
 function hl_owned_lists_have_cycle(st: ast.Stmt): boolean {
   match (st) {
     ast.StmtVar(v) => {
-      if let ast.ExprLambda(lam) = v.init {
-        return has_recursive_local(lam.body);
-      }
-      return false;
+      return hl_lambda_has_cycle(v.init);
+    },
+    ast.StmtReturn(r) => {
+      return hl_lambda_has_cycle(r.value);
     },
     ast.StmtIf(f) => {
       return hl_list_has_cycle(f.then_body) || hl_list_has_cycle(f.else_body);
@@ -154,6 +154,13 @@ function hl_owned_lists_have_cycle(st: ast.Stmt): boolean {
       return false;
     }
   }
+}
+
+function hl_lambda_has_cycle(e: ast.Expr): boolean {
+  if let ast.ExprLambda(lam) = e {
+    return has_recursive_local(lam.body);
+  }
+  return false;
 }
 
 function hl_list_has_cycle(stmts: ast.Stmt[]): boolean {
@@ -445,6 +452,16 @@ function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: ast.FuncDecl[
   return HlHoist { hoisted: acc, names: names, caps: caps };
 }
 
+function hl_rewrite_lambda(e: ast.Expr, sc: HlScope, hoisted: ast.FuncDecl[]): (ast.Expr, ast.FuncDecl[]) {
+  if let ast.ExprLambda(lam) = e {
+    let (body, added) = hl_rewrite(lam.body, hl_lambda_scope(sc, lam), hoisted);
+    if (added.len() > hoisted.len()) {
+      return (ast.ExprLambda(ast.ExprLambda { ...lam, body: body }), added);
+    }
+  }
+  return (e, hoisted);
+}
+
 function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]): (ast.Stmt[], ast.FuncDecl[]) {
   if (!has_recursive_local(stmts)) {
     return (stmts, hoisted);
@@ -518,16 +535,19 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
         }
         if (!did_lift) {
           let kept = work[i];
-          if let ast.ExprLambda(lam) = v.init {
-            let (lb_stmts, lb_hoisted) = hl_rewrite(lam.body, hl_lambda_scope(sc, lam), acc);
-            if (lb_hoisted.len() > acc.len()) {
-              kept = ast.StmtVar(ast.StmtVar { ...v, init: ast.ExprLambda(ast.ExprLambda { ...lam, body: lb_stmts }) });
-            }
-            acc = lb_hoisted;
+          let (init, added) = hl_rewrite_lambda(v.init, sc, acc);
+          if (added.len() > acc.len()) {
+            kept = ast.StmtVar(ast.StmtVar { ...v, init: init });
           }
+          acc = added;
           sc = HlScope { ...sc, env: sc.env.ebind(v.name, hl_var_type(v, sc)) };
           out = out.append(kept);
         }
+      },
+      ast.StmtReturn(r) => {
+        let (value, added) = hl_rewrite_lambda(r.value, sc, acc);
+        acc = added;
+        out = out.append(ast.StmtReturn(ast.StmtReturn { ...r, value: value }));
       },
       ast.StmtIf(f) => {
         let (tr_stmts, tr_hoisted) = hl_rewrite(f.then_body, sc, acc);
