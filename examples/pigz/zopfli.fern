@@ -98,9 +98,11 @@ function dist_symbol_extra_bits(s: i32): i32 {
 
 // --- the LZ77 store ---
 
-// The symbols of a parse in order. ll_counts and d_counts hold a histogram
-// of the symbols so far after each NUM_LL and NUM_D symbols, as zopfli
-// keeps them. A token holds a literal or length up to 258, a distance up to
+// Both histograms share token boundaries. A range query takes the cumulative
+// counts for its block and subtracts the tokens after the requested end.
+const HISTOGRAM_STRIDE: i32 = 512;
+
+// The symbols of a parse in order. A token holds a literal or length up to 258, a distance up to
 // 32768, a literal/length symbol up to 285 and a distance symbol up to 29.
 struct Store {
   litlens: u16[],
@@ -117,9 +119,10 @@ function new_store(): Store {
 }
 
 function snapshot(own counts: i32[], size: i32, n: i32): i32[] {
-  if (size % n == 0) {
+  if (size % HISTOGRAM_STRIDE == 0) {
+    let previous = counts.len() - n;
     for i in 0..n {
-      counts = counts.append(if (size == 0) { 0 } else { counts[size - n + i] });
+      counts = counts.append(if (size == 0) { 0 } else { counts[previous + i] });
     }
   }
   return counts;
@@ -135,8 +138,8 @@ function store_symbols(own st: Store, length: i32, dist: i32, pos: i32, ls: i32,
   let size = st.litlens.len();
   let llc = snapshot(st.ll_counts, size, NUM_LL);
   let dc = snapshot(st.d_counts, size, NUM_D);
-  let llstart = NUM_LL * (size / NUM_LL);
-  let dstart = NUM_D * (size / NUM_D);
+  let llstart = NUM_LL * (size / HISTOGRAM_STRIDE);
+  let dstart = NUM_D * (size / HISTOGRAM_STRIDE);
   llc = llc.with(llstart + ls, llc[llstart + ls] + 1);
   if (dist != 0) {
     dc = dc.with(dstart + ds, dc[dstart + ds] + 1);
@@ -160,30 +163,26 @@ function byte_range(st: Store, lstart: i32, lend: i32): i32 {
 }
 
 function histogram_at(st: Store, lpos: i32): (i32[], i32[]) {
-  let llpos = NUM_LL * (lpos / NUM_LL);
-  let dpos = NUM_D * (lpos / NUM_D);
-  let size = st.litlens.len();
+  let block = lpos / HISTOGRAM_STRIDE;
+  let llpos = NUM_LL * block;
+  let dpos = NUM_D * block;
   let ll = __alloc_i32(NUM_LL);
   for i in 0..NUM_LL {
     ll = ll.with(i, st.ll_counts[llpos + i]);
   }
-  let i = lpos + 1;
-  while (i < llpos + NUM_LL && i < size) {
-    let s = st.ll_symbol[i] as i32;
-    ll = ll.with(s, ll[s] - 1);
-    i += 1;
-  }
   let d = __alloc_i32(NUM_D);
-  for k in 0..NUM_D {
-    d = d.with(k, st.d_counts[dpos + k]);
+  for i in 0..NUM_D {
+    d = d.with(i, st.d_counts[dpos + i]);
   }
-  i = lpos + 1;
-  while (i < dpos + NUM_D && i < size) {
+  let end = (block + 1) as i64 * (HISTOGRAM_STRIDE as i64);
+  let stop = if (end < st.litlens.len() as i64) { end as i32 } else { st.litlens.len() };
+  for i in lpos + 1..stop {
+    let ls = st.ll_symbol[i] as i32;
+    ll = ll.with(ls, ll[ls] - 1);
     if (st.dists[i] != 0) {
-      let s = st.d_symbol[i] as i32;
-      d = d.with(s, d[s] - 1);
+      let ds = st.d_symbol[i] as i32;
+      d = d.with(ds, d[ds] - 1);
     }
-    i += 1;
   }
   return (ll, d);
 }

@@ -415,6 +415,27 @@ function test_optimal_distances(): test.TestOutcome {
   return test.assert_eq_array(got, ["278 4214779420", "16439 3873858606", "32826 3593778560"]);
 }
 
+// The raw payload of pigz 2.8 -11 -n -p1 for six regions with different
+// symbol frequencies, each spanning several histogram checkpoints.
+function test_split_histograms(): test.TestOutcome {
+  let seed = 123u32;
+  let data: u8[] = [];
+  for region in 0..6 {
+    for _ in 0..2048 {
+      seed = seed * 1664525u32 + 1013904223u32;
+      data = data.append((seed >> 24u32) as u8);
+    }
+    for i in 0..5120 {
+      data = data.append((65 + i % 10) as u8);
+    }
+    for _ in 0..1024 {
+      data = data.append(region as u8);
+    }
+  }
+  let z = settings(11, 0, 128, false, true);
+  return test.assert_eq(summary(layout.single(z, data)), "12559 939220461");
+}
+
 // The bytes of the zopfli of pigz 2.8 (ZopfliDeflatePart), and of pigz -11
 // -b 32 for the layouts.
 function test_zopfli(): test.TestOutcome {
@@ -722,6 +743,7 @@ function main(): i32 {
   r = r.it("a central-directory signature split across reads", test_split_zip_comment);
   r = r.it("deflate gives the bytes of zlib 1.3 at each level", test_zlib);
   r = r.it("the block layouts give the bytes of pigz", test_layout);
+  r = r.it("block splits preserve symbol counts across checkpoints", test_split_histograms);
   r = r.it("optimal parse token widths preserve long distances", test_optimal_distances);
   r = r.it("optimal parse windows give the bytes of pigz", test_optimal_window);
   r = r.it("zopfli and level 11 give the bytes of pigz", test_zopfli);

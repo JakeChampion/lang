@@ -321,10 +321,11 @@ Level 11 keeps at most 512 costs for the optimal LZ77 parse. A match can
 reach only 258 bytes ahead. The traceback keeps one 16-bit step per input
 byte, including 258-byte matches. Each stored token uses 16 bits for its
 literal or length, distance and literal/length code, and 8 bits for its
-distance code. Positions and histogram counts retain 32 bits.
+distance code. The splitter stores cumulative literal and distance counts every
+512 tokens. Positions and histogram counts retain 32 bits.
 
 On x86-64 Linux, compressing 1 MiB of seeded random bytes in one block with
-`-11 -p1 -b1024 -O -I2` reduced peak RSS from about 162 MiB to 108 MiB.
+`-11 -p1 -b1024 -O -I2` reduced peak RSS from about 162 MiB to 94 MiB.
 On repeated bytes and mixed runs the peak fell from 58 MiB to 44–46 MiB.
 
 ## What remains
