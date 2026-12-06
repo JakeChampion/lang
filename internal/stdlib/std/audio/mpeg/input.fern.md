@@ -60,7 +60,9 @@ function skip_id3(own buffer: source.Buffer, tag: metadata.Id3, read: (i32) => R
     return skip_payload(buffer.advance(10)?, tag.payload_bytes, read);
   }
   let header: u8[] = [];
-  for byte in buffer.view()[:10] { header = header.append(byte); }
+  for byte in buffer.view()[:10] {
+    header = header.append(byte);
+  }
   buffer = skip_payload(buffer.advance(10)?, tag.payload_bytes, read)?;
   buffer = fill(buffer, 10, read)?;
   if let Err(e) = metadata.check_footer(buffer.view(), header) {
@@ -104,7 +106,9 @@ function discover_probe(b: source.Buffer, search: framing.Search, maximum: i32):
       if (end < b.available()) {
         // A tag signature can occur in the last frame's payload.
         let fresh = framing.Search { ...search, next: search.first, eof: false };
-        if let Ok(base) = framing.discover(b.view(), fresh, maximum) { return Ok(framing.Found(base)); }
+        if let Ok(base) = framing.discover(b.view(), fresh, maximum) {
+          return Ok(framing.Found(base));
+        }
       }
       return Err(source.ReadAudio(e));
     },
@@ -177,12 +181,18 @@ function trailing_tags(own buffer: source.Buffer, budget: i32, read: (i32) => Re
 }
 
 function packet_or_end(own buffer: source.Buffer, codec: Codec, free: i32, limits: pcm.Limits, rate: i32, metadata_left: i32, read: (i32) => Result[u8[], IoError]): Result[(source.Buffer, i32, i32), source.ReadError] {
-  if (buffer.available() == 0) { return Ok((buffer, free, 0)); }
+  if (buffer.available() == 0) {
+    return Ok((buffer, free, 0));
+  }
   let one = match (codec) { One(_) => true, Two(_, _) => false };
   match (extent(buffer.view(), one, free, limits.max_input_bytes)) {
-    Ok(size) => { return packet(buffer, one, size, free, limits, read); },
+    Ok(size) => {
+      return packet(buffer, one, size, free, limits, read);
+    },
     Err(e) => {
-      if (rate == 0) { return Err(source.ReadAudio(e)); }
+      if (rate == 0) {
+        return Err(source.ReadAudio(e));
+      }
       let end = trailing_tags(buffer, metadata_left, read, e)?;
       return Ok((end, free, 0));
     }
