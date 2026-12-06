@@ -430,6 +430,10 @@ func rgFlagCases() []rgCase {
 		rgCase{args: []string{"-Unb", "-r", "$$\nX", `a+\nb`, "-"}, stdin: "skip\nz aa\nb a\nb\ngap\nz a\nb\n"},
 		rgCase{args: rgArgs(`-Uonb -r ${second}/$1 (?P<first>a+)\n(?P<second>b+) -`), stdin: "skip\nz aa\nbb a\nb\ngap\nz a\nbb\n"},
 		rgCase{args: rgArgs(`-UP --vimgrep -r <$1> (?<=z)(a+)\nb -`), stdin: "zaa\nb\na\nb\nza\nb\n"},
+		// Inverted multiline context is matched against one complete record.
+		rgCase{args: rgArgs(`-Uvn -A1 -r $0$0 a+\n?b* -`), stdin: "aaa x\nbb b\nzzz\naa\nbb\n"},
+		rgCase{args: rgArgs(`-Uvonb --passthru a+\s?b* -`), stdin: "aa\nb\n gap\naa\nb"},
+		rgCase{args: rgArgs(`-Uvnb --passthru --crlf --trim -M3 --max-columns-preview -r $0$0 \n|^a -`), stdin: "q\r\naa\r\nb\r\nq\r\n"},
 		rgCase{args: rgArgs("--json $ -"), stdin: "one\ntwo"},
 		rgCase{args: rgArgs("--json --null-data $ -"), stdin: "one\x00two"},
 		rgCase{args: rgArgs("--json foo -"), stdin: "x foo\n"},

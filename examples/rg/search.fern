@@ -610,14 +610,16 @@ function push_marked_line(p: Printer, h: usize, m: Marked, selected: boolean, fo
     return true;
   }
   let to = after_chars(m.text, from, p.max_columns);
-  push_marked(p, h, m, from, to);
+  let includes_term = term_bytes > 0 && to == m.text.len() && after_chars(m.text, from, p.max_columns - 1) == to;
+  let preview_stop = if (!includes_term && to > from && m.text[to - 1] as i32 == p.term) { cr_stop(p, m.text, from, to - 1) } else { to };
+  push_marked(p, h, m, from, preview_stop);
   if (!found) {
     buf_push(h, " [... omitted end of long line]");
   } else {
     // The uncolored printer compares whole-line match offsets to its trimmed slice.
     let offset = if (p.match_colored) { 0 } else { from };
     // A CRLF occupies one preview character and two bytes in the span range.
-    let preview_end = if (term_bytes > 0 && to == m.text.len() && after_chars(m.text, from, p.max_columns - 1) == to) { to + term_bytes } else { to };
+    let preview_end = if (includes_term) { to + term_bytes } else { to };
     let beyond = starts_before(m.spans, m.text.len() + term_bytes - offset) - starts_before(m.spans, preview_end - offset);
     push_remaining(h, beyond);
   }
@@ -701,16 +703,35 @@ function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: S
   let selected = sep == ":";
   let matching = selected != p.invert;
   let w = shown(p, s, start, end, matching);
-  let line = slice_unchecked(s.text, w.start, w.end);
+  // In multiline mode the inverted context printer matches against the
+  // complete record, including its terminator, independently of other rows.
+  let context_record = p.multiline && p.invert && !selected;
+  let input_end = if (context_record) { (end + 1).min(s.end) } else { w.end };
+  let line = slice_unchecked(s.text, w.start, input_end);
+  let limit = if (context_record) { line.len() } else { s.text.len() - start };
   if (matching && p.only_matching) {
-    push_only(p, re, h, name, start, line, ln, sep, s);
-    return;
+    let wrote = push_only(p, re, h, name, start, line, ln, sep, s, limit, context_record);
+    if (wrote || !context_record) {
+      return;
+    }
   }
-  let m = marked(p, re, line, s.text.len() - start);
+  let m = if (context_record && !granular(p)) { Marked { text: line.to_owned(), spans: [] } } else { marked(p, re, line, limit) };
   let has_match = matching && m.spans.len() > 0;
   let term_bytes = input_term_bytes(p, s, end, w.end, matching);
+  let eol = w.eol;
+  if (context_record) {
+    let n = m.text.len();
+    let stop = if (n > 0 && m.text[n - 1] as i32 == s.term) { cr_stop(p, m.text, 0, n - 1) } else { n };
+    term_bytes = n - stop;
+    if (term_bytes > 0) {
+      if (!has_match || !p.match_colored) {
+        eol = slice_unchecked(m.text, stop, n).to_owned();
+      }
+      m = Marked { ...m, text: slice_unchecked(m.text, 0, stop).to_owned() };
+    }
+  }
   if (has_match && p.vimgrep) {
-    push_vimgrep(p, h, name, start, m, ln, sep, w.eol, term_bytes);
+    push_vimgrep(p, h, name, start, m, ln, sep, eol, term_bytes);
     record_row(s, before, before, buf_len(h), buf_len(h));
     return;
   }
@@ -719,7 +740,7 @@ function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: S
   let body = buf_len(h);
   let exceeded = push_marked_line(p, h, m, selected, has_match, term_bytes);
   let term = buf_len(h);
-  buf_push(h, if (exceeded) { p.eol } else { w.eol });
+  buf_push(h, if (exceeded) { p.eol } else { eol });
   record_row(s, before, body, term, buf_len(h));
 }
 
@@ -739,7 +760,7 @@ function record_row(s: Scan, before: i32, body: i32, term: i32, end: i32): void 
 // Each match of a selected line on a line of its own, for -o. With -r, the
 // column and the byte offset count the replacements before the match, as
 // in ripgrep.
-function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, start: i32, line: string, ln: i32, sep: string, s: Scan): void {
+function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, start: i32, line: string, ln: i32, sep: string, s: Scan, limit: i32, context_record: boolean): boolean {
   let spans: i32[] = [];
   let at = 0;
   let last = -1;
@@ -747,11 +768,11 @@ function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, star
   while (true) {
     let hit = next_hit(p, re, line, at, last);
     let printable = match (hit) {
-      Some(m) => start + m.start < s.text.len(),
+      Some(m) => m.start < limit,
       None => false,
     };
     if (!printable) {
-      if (last < 0 && (p.select_with_cr || hit.is_some())) {
+      if (!context_record && last < 0 && (p.select_with_cr || hit.is_some())) {
         // The search selected the record, but its only match is outside the printed body.
         let before = buf_len(h);
         push_prefix(p, h, name, ln, -1, start, sep);
@@ -761,17 +782,17 @@ function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, star
         buf_push(h, p.eol);
         record_row(s, before, body, term, buf_len(h));
       }
-      return;
+      return last >= 0;
     }
     let Some(m) = hit else {
-      return;
+      return last >= 0;
     };
     let col = m.start + shift + 1;
     let before = buf_len(h);
     push_prefix(p, h, name, ln, col, start + m.start + shift, sep);
     // The uncolored printer counts line-wide spans against each match's displayed slice.
     if (p.max_columns > 0 && m.text.len() > p.max_columns && p.preview && !p.match_colored && spans.len() == 0) {
-      spans = marked_spans(p, re, line, s.text.len() - start).spans;
+      spans = marked_spans(p, re, line, limit).spans;
     }
     let body = buf_len(h);
     let term = push_only_text(p, h, m.text, sep == ":", spans);
@@ -780,6 +801,7 @@ function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, star
     at = m.end;
     last = m.end;
   }
+  return last >= 0;
 }
 
 function push_only_text(p: Printer, h: usize, text: string, selected: boolean, spans: i32[]): i32 {
