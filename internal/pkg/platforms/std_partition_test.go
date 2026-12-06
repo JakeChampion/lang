@@ -7,6 +7,7 @@ import (
 
 	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/stdlib"
+	"github.com/jakechampion/lang/internal/syntax/ast"
 )
 
 var stdlibModuleReach = map[string]string{
@@ -84,6 +85,7 @@ var stdlibModuleReach = map[string]string{
 	"std/android/ui/painter":                  "atomics,cabi,fs,now",
 	"std/android/ui/scene":                    "atomics,cabi,fs,now",
 	"std/android/ui/sim":                      "arena,atomics,cabi,fs,log,mmio,now,pollable,privileged,proc,reactor,signal,tcp,uring",
+	"std/android/ui/web":                      "arena,atomics,cabi,env,fs,log,mmio,now,pollable,privileged,proc,random,reactor,signal,stdin,stdout,tcp,uring",
 	"std/android/video":                       "cabi",
 	"std/android/video/capabilities":          "cabi",
 	"std/android/video/capabilities/bindings": "cabi",
@@ -496,6 +498,13 @@ var stdlibModuleReach = map[string]string{
 	"std/zstd":                                "",
 }
 
+// loadModule loads a program that only imports mod. Each module keeps its
+// mangled names, so a module function named as a builtin hides no builtin call.
+func loadModule(mod string) (*ast.Program, error) {
+	prog, _, err := modload.LoadSource("import \"" + mod + "\";\nfunction main(): i32 { return 0; }\n")
+	return prog, err
+}
+
 func TestStdPartitionIsDerivedNotAsserted(t *testing.T) {
 	modules, err := stdlib.Modules()
 	if err != nil {
@@ -505,7 +514,7 @@ func TestStdPartitionIsDerivedNotAsserted(t *testing.T) {
 	for _, mod := range modules {
 		found[mod] = true
 		t.Run(mod, func(t *testing.T) {
-			prog, err := modload.LoadStdlibFlat([]string{mod})
+			prog, err := loadModule(mod)
 			if err != nil {
 				t.Fatalf("cannot load %s, so it cannot be classified: %v", mod, err)
 			}
@@ -541,7 +550,7 @@ func TestStdCoreSafeModulesCheckAgainstFreestanding(t *testing.T) {
 			continue
 		}
 		t.Run(mod, func(t *testing.T) {
-			prog, err := modload.LoadStdlibFlat([]string{mod})
+			prog, err := loadModule(mod)
 			if err != nil {
 				t.Fatalf("load %s: %v", mod, err)
 			}
