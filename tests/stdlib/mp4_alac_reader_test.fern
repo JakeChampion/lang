@@ -146,7 +146,9 @@ function fragmented_packets(reader: Reader, bytes: [u8]): Result[void, string] {
     return Err("fragmented file packet count");
   }
   let bounds = file.default_limits();
-  let Ok(seek) = file.alac_seek_index(reader, index, 0, bounds) else {
+  // A size query and one seek/read pair per packet suffice with seven-byte reads.
+  let headers = file.Limits { ...bounds, max_operations: 7, input: source.Limits { ...bounds.input, chunk_size: 7 } };
+  let Ok(seek) = file.alac_seek_index(reader, index, 0, headers) else {
     return Err("fragment seek index");
   };
   // Two packets each need one seek and at least one read.
