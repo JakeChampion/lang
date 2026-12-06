@@ -1,0 +1,271 @@
+// The secure channel of the remote desktop protocol. The phone is the
+// initiator and the Mac is the responder.
+//
+// The first connection of a phone is a pairing. It uses Noise XXpsk3, and
+// the pre-shared key is the secret that the host shows one time. Each side
+// then keeps the static public key of the other side. A later connection
+// uses Noise IK: the phone must know the key of the host, and the host
+// refuses a phone whose key it does not keep.
+//
+// The client first sends one record with one byte, the kind of handshake.
+// The byte is part of the prologue, so a changed byte makes the handshake
+// fail.
+import "std/crypto/x25519";
+import "std/noise";
+import "./protocol";
+import "./record";
+
+pub const KEY_LEN: i32 = 32;
+
+pub const PAIR: u8 = 1u8;
+
+pub const KNOWN: u8 = 2u8;
+
+const PAIR_NAME: string = "Noise_XXpsk3_25519_AESGCM_SHA256";
+
+const KNOWN_NAME: string = "Noise_IK_25519_AESGCM_SHA256";
+
+pub enum SessionError {
+  // A key or a pairing secret does not have KEY_LEN bytes, or is not valid.
+  Key,
+  // The first record is not a kind of handshake.
+  Kind,
+  // This side must read when it writes, or write when it reads.
+  Turn,
+  // The handshake did not finish, or a message of it is not valid.
+  Handshake(string),
+  // The host does not keep the key of this client.
+  Unauthorized,
+  // A record is not valid: it was changed, it came twice, or it came in
+  // the wrong order.
+  Sealed(string),
+  Record(string),
+}
+
+pub function (e: SessionError) message(): string {
+  return match (e) {
+    Key => "remote: a key or a pairing secret is not valid",
+    Kind => "remote: the first record is not a kind of handshake",
+    Turn => "remote: the handshake message is out of turn",
+    Handshake(why) => "remote: handshake: " + why,
+    Unauthorized => "remote: the host does not know this client",
+    Sealed(why) => "remote: record: " + why,
+    Record(why) => why,
+  };
+}
+
+// The long-term X25519 key pair of a device.
+pub struct Identity { private_key: u8[], public_key: u8[] }
+
+pub function identity(private_key: [u8]): Result[Identity, SessionError] {
+  if (private_key.len() != KEY_LEN) {
+    return Err(Key);
+  }
+  let Ok(public_key) = x25519.public_key(private_key) else {
+    return Err(Key);
+  };
+  let own_key: u8[] = [];
+  return Ok(Identity { private_key: own_key.concat(private_key), public_key: public_key });
+}
+
+function prologue(kind: u8): u8[] {
+  let name = "fern-remote";
+  let out: u8[] = [];
+  for k in 0..name.len() {
+    out = out.append(name[k]);
+  }
+  return out.append((protocol.VERSION >> 8) as u8).append((protocol.VERSION & 255) as u8).append(kind);
+}
+
+// The record that the client sends before the handshake.
+pub function greeting(kind: u8): u8[] {
+  return record.frame([kind]);
+}
+
+// The kind of handshake in the first record from a client.
+pub function kind_of(first: [u8]): Result[u8, SessionError] {
+  if (first.len() != 1 || first[0] != PAIR && first[0] != KNOWN) {
+    return Err(Kind);
+  }
+  return Ok(first[0]);
+}
+
+// A handshake in progress. `pins` holds the client keys that the host
+// keeps, when the host must check the client against them.
+pub struct Opening { hs: noise.Handshake, writes: boolean, check: boolean, pins: u8[][] }
+
+function failed[T](e: noise.NoiseError): Result[T, SessionError] {
+  return Err(Handshake(e.message()));
+}
+
+function open_pair(id: Identity, secret: [u8], initiator: boolean): Result[Opening, SessionError] {
+  if (secret.len() != KEY_LEN) {
+    return Err(Key);
+  }
+  let Ok(named) = noise.setup(PAIR_NAME, initiator) else {
+    return Err(Handshake("no protocol"));
+  };
+  let Ok(keyed) = named.with_prologue(prologue(PAIR)).with_static_key(id.private_key) else {
+    return Err(Key);
+  };
+  let Ok(shared) = keyed.with_psk(secret) else {
+    return Err(Key);
+  };
+  return match (shared.start()) {
+    Ok(hs) => Ok(Opening { hs: hs, writes: initiator, check: false, pins: [] }),
+    Err(e) => failed(e),
+  };
+}
+
+// The client side of a pairing with the secret that the host shows.
+pub function client_pair(id: Identity, secret: [u8]): Result[Opening, SessionError] {
+  return open_pair(id, secret, true);
+}
+
+// The host side of a pairing. The host must use a secret one time only.
+pub function host_pair(id: Identity, secret: [u8]): Result[Opening, SessionError] {
+  return open_pair(id, secret, false);
+}
+
+// The client side of a connection to a host whose key the client keeps.
+pub function client_known(id: Identity, host_key: [u8]): Result[Opening, SessionError] {
+  let Ok(named) = noise.setup(KNOWN_NAME, true) else {
+    return Err(Handshake("no protocol"));
+  };
+  let Ok(keyed) = named.with_prologue(prologue(KNOWN)).with_static_key(id.private_key) else {
+    return Err(Key);
+  };
+  let Ok(aimed) = keyed.with_remote_static(host_key) else {
+    return Err(Key);
+  };
+  return match (aimed.start()) {
+    Ok(hs) => Ok(Opening { hs: hs, writes: true, check: false, pins: [] }),
+    Err(e) => failed(e),
+  };
+}
+
+// The host side of a connection from a client whose key is in `pins`.
+pub function host_known(id: Identity, pins: [u8[]]): Result[Opening, SessionError] {
+  let Ok(named) = noise.setup(KNOWN_NAME, false) else {
+    return Err(Handshake("no protocol"));
+  };
+  let Ok(keyed) = named.with_prologue(prologue(KNOWN)).with_static_key(id.private_key) else {
+    return Err(Key);
+  };
+  let kept: u8[][] = [];
+  return match (keyed.start()) {
+    Ok(hs) => Ok(Opening { hs: hs, writes: false, check: true, pins: kept.concat(pins) }),
+    Err(e) => failed(e),
+  };
+}
+
+pub function (o: Opening) finished(): boolean {
+  return o.hs.finished();
+}
+
+// This side writes the next message of the handshake.
+pub function (o: Opening) writes_next(): boolean {
+  return o.writes && !o.hs.finished();
+}
+
+function same_key(a: [u8], b: [u8]): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  for k in 0..a.len() {
+    if (a[k] != b[k]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function pinned(pins: [u8[]], key: [u8]): boolean {
+  for p in pins {
+    if (same_key(p, key)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The next message of the handshake, as the bytes of one record on the
+// stream.
+pub function (own o: Opening) write(): Result[(Opening, u8[]), SessionError] {
+  if (!o.writes || o.hs.finished()) {
+    return Err(Turn);
+  }
+  let check = o.check;
+  let pins = o.pins;
+  return match (o.hs.write_message([])) {
+    Ok((message, hs)) => Ok((Opening { hs: hs, writes: false, check: check, pins: pins }, record.frame(message))),
+    Err(e) => failed(e),
+  };
+}
+
+// Reads one record of the handshake. The host refuses a client that is not
+// in its pins as soon as it knows the key of the client.
+pub function (own o: Opening) read(message: [u8]): Result[Opening, SessionError] {
+  if (o.writes || o.hs.finished()) {
+    return Err(Turn);
+  }
+  let check = o.check;
+  let pins = o.pins;
+  let Ok((_, hs)) = o.hs.read_message(message) else {
+    return Err(Handshake("a message is not valid"));
+  };
+  if (check && hs.remote_static().len() > 0 && !pinned(pins, hs.remote_static())) {
+    return Err(Unauthorized);
+  }
+  return Ok(Opening { hs: hs, writes: true, check: check, pins: pins });
+}
+
+// The two directions of a session after the handshake. `peer` is the
+// static public key of the other side.
+pub struct Channel { transport: noise.Transport, assembler: record.Assembler, peer: u8[] }
+
+pub function (own o: Opening) finish(): Result[Channel, SessionError] {
+  if (!o.hs.finished()) {
+    return Err(Handshake("not finished"));
+  }
+  let peer = o.hs.remote_static();
+  return match (o.hs.split()) {
+    Ok(transport) => Ok(Channel { transport: transport, assembler: record.assembler(protocol.MAX_MESSAGE), peer: peer }),
+    Err(e) => failed(e),
+  };
+}
+
+// Seals one encoded message. The second result is the bytes for the
+// stream: one record for each fragment of the message.
+pub function (own c: Channel) seal(message: [u8]): Result[(Channel, u8[]), SessionError] {
+  let assembler = c.assembler;
+  let peer = c.peer;
+  let transport = c.transport;
+  let out: u8[] = [];
+  for fragment in record.fragments(message) {
+    match (transport.write_message(fragment)) {
+      Ok((sealed, next)) => {
+        transport = next;
+        out = out.concat(record.frame(sealed));
+      },
+      Err(e) => {
+        return Err(Sealed(e.message()));
+      }
+    }
+  }
+  return Ok((Channel { transport: transport, assembler: assembler, peer: peer }, out));
+}
+
+// Opens one record. The second result is an encoded message when the
+// record holds its last fragment.
+pub function (own c: Channel) open(sealed: [u8]): Result[(Channel, Option[u8[]]), SessionError] {
+  let assembler = c.assembler;
+  let peer = c.peer;
+  let Ok((fragment, transport)) = c.transport.read_message(sealed) else {
+    return Err(Sealed("the record is not valid"));
+  };
+  return match (assembler.add(fragment)) {
+    Ok((next, whole)) => Ok((Channel { transport: transport, assembler: next, peer: peer }, whole)),
+    Err(e) => Err(Record(e.message())),
+  };
+}
