@@ -436,6 +436,8 @@ func rgFlagCases() []rgCase {
 		rgCase{args: rgArgs(`-Uvnb --passthru --crlf --trim -M3 --max-columns-preview -r $0$0 \n|^a -`), stdin: "q\r\naa\r\nb\r\nq\r\n"},
 		rgCase{args: rgArgs(`--json -Uv -B2 aa\n|b\n -`), stdin: "aa\nb\nx\n"},
 		rgCase{args: rgArgs(`--json -UPv -A2 --null-data a\x00|b\x00 -`), stdin: "x\x00a\x00b\x00z"},
+		rgCase{args: rgArgs(`-P --crlf -on a\s -`), stdin: "aa\nb\r\naa\r\naa\r"},
+		rgCase{args: rgArgs(`--json -Pv --crlf -C2 aa\s|b\s -`), stdin: "aa\nb\nx\n"},
 		rgCase{args: rgArgs("--json $ -"), stdin: "one\ntwo"},
 		rgCase{args: rgArgs("--json --null-data $ -"), stdin: "one\x00two"},
 		rgCase{args: rgArgs("--json foo -"), stdin: "x foo\n"},

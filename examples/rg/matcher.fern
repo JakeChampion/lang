@@ -6,7 +6,7 @@ import "std/option";
 import "std/pcre";
 import "std/regex";
 
-pub struct Matcher { rx: regex.Regex, pc: Option[pcre.Pcre], names: string[], error: Cell[string], strip_cr: boolean, text_anchor: boolean, crlf_anchor_context: boolean, restart_multiline: boolean }
+pub struct Matcher { rx: regex.Regex, pc: Option[pcre.Pcre], names: string[], error: Cell[string], pcre_crlf: boolean, text_anchor: boolean, crlf_anchor_context: boolean, restart_multiline: boolean }
 
 // A line terminator is context for anchors and cannot be consumed by a class.
 pub function compile_regex(pattern: string, eol: string, multiline: boolean): Result[regex.Regex, regex.CompileError] {
@@ -22,24 +22,14 @@ pub function compile_regex(pattern: string, eol: string, multiline: boolean): Re
 pub function of_regex(rx: regex.Regex): Matcher {
   let text_anchor = rx.has_text_anchor();
   let crlf_anchor = !text_anchor && (rx.has_nullable_crlf_anchor() || rx.has_literal_crlf_anchor());
-  return Matcher { rx: rx, pc: None, names: [], error: cell_new(""), strip_cr: false, text_anchor: text_anchor, crlf_anchor_context: crlf_anchor, restart_multiline: rx.empty || rx.has_boundary_assertion() };
+  return Matcher { rx: rx, pc: None, names: [], error: cell_new(""), pcre_crlf: false, text_anchor: text_anchor, crlf_anchor_context: crlf_anchor, restart_multiline: rx.empty || rx.has_boundary_assertion() };
 }
 
 // A matcher of PCRE2. `none` is a regex that matches nothing, and no
-// method uses it. With `strip_cr`, a line that ends with a CR is searched
-// without it, as the line searcher of ripgrep gives a line of --crlf
-// without its CRLF.
-pub function of_pcre(pc: pcre.Pcre, none: regex.Regex, strip_cr: boolean): Matcher {
-  return Matcher { rx: none, pc: Some(pc), names: group_names(pc), error: cell_new(""), strip_cr: strip_cr, text_anchor: false, crlf_anchor_context: false, restart_multiline: true };
-}
-
-// Whether PCRE2 searches `text` without its last byte, a CR.
-function strips(m: Matcher, text: string): boolean {
-  return m.strip_cr && text.len() > 0 && text[text.len() - 1] == 13u8;
-}
-
-function without_cr(text: string): string {
-  return slice_unchecked(text, 0, text.len() - 1).to_owned();
+// method uses it. The line search uses pcre_crlf to distinguish a full
+// CRLF terminator from a lone LF.
+pub function of_pcre(pc: pcre.Pcre, none: regex.Regex, pcre_crlf: boolean): Matcher {
+  return Matcher { rx: none, pc: Some(pc), names: group_names(pc), error: cell_new(""), pcre_crlf: pcre_crlf, text_anchor: false, crlf_anchor_context: false, restart_multiline: true };
 }
 
 // The error of the last search, or "", and then no error.
@@ -61,7 +51,7 @@ pub function (m: Matcher) is_match(text: string): boolean {
   let Some(pc) = m.pc else {
     return m.rx.is_match(text);
   };
-  return match (if (strips(m, text)) { pc.is_match(without_cr(text)) } else { pc.is_match(text) }) {
+  return match (pc.is_match(text)) {
     Ok(yes) => yes,
     Err(e) => {
       fail(m, e);
@@ -74,7 +64,7 @@ pub function (m: Matcher) find_at(text: string, at: i32): Option[regex.Match] {
   let Some(pc) = m.pc else {
     return m.rx.find_at(text, at);
   };
-  return match (if (strips(m, text)) { pc.find_at(without_cr(text), at) } else { pc.find_at(text, at) }) {
+  return match (pc.find_at(text, at)) {
     Ok(Some(x)) => Some(regex.Match { start: x.start, end: x.end }),
     Ok(None()) => None,
     Err(e) => {
@@ -88,7 +78,7 @@ pub function (m: Matcher) captures_at(text: string, at: i32): Option[regex.Captu
   let Some(pc) = m.pc else {
     return m.rx.captures_at(text, at);
   };
-  let slots = match (if (strips(m, text)) { pc.captures_at(without_cr(text), at) } else { pc.captures_at(text, at) }) {
+  let slots = match (pc.captures_at(text, at)) {
     Ok(Some(s)) => s,
     Ok(None()) => {
       return None;
