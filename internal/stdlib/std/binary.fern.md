@@ -156,4 +156,28 @@ pub function read_u64_le(input: [u8], offset: i32): Result[u64, DecodeError] {
   let high: u32 = read_u32_le(input, offset + 4)?;
   return Ok(high as u64 << 32 | low as u64);
 }
+
+pub function append_u16_be(own output: u8[], value: u16): u8[] {
+  output = output.append((value >> 8) as u8);
+  return output.append((value & 255) as u8);
+}
+
+pub function read_u16_be(input: [u8], offset: i32): Result[u16, DecodeError] {
+  if (offset < 0 || input.len() < 2 || offset > input.len() - 2) {
+    return Err(OutOfBounds);
+  }
+  return Ok(input[offset] as u16 << 8 | input[offset + 1] as u16);
+}
+
+pub function append_u16_le(own output: u8[], value: u16): u8[] {
+  output = output.append((value & 255) as u8);
+  return output.append((value >> 8) as u8);
+}
+
+pub function read_u16_le(input: [u8], offset: i32): Result[u16, DecodeError] {
+  if (offset < 0 || input.len() < 2 || offset > input.len() - 2) {
+    return Err(OutOfBounds);
+  }
+  return Ok(input[offset + 1] as u16 << 8 | input[offset] as u16);
+}
 ```
