@@ -1,3 +1,4 @@
+import "std/option";
 import "../ir";
 import "../irtables";
 import "../irverify";
@@ -8,7 +9,7 @@ function main(): i32 {
   let made = irtables.LowerResult { ...irtables.empty_result("__sem_release_T"), n_params: 1 };
   let gone = irtables.LowerResult { ...irtables.empty_result("__sem_release_U"), n_params: 1, superseded: true };
   let sigs = irtables.fn_sig_index([], [], [made, gone]);
-  if (irverify.index_params(sigs, "__sem_release_T") != 1) {
+  if (irverify.index_params(sigs, "__sem_release_T").unwrap_or(-1) != 1) {
     return 1;
   }
   if (irverify.verify_fn("f", [ir.op_call_direct("__sem_release_T", 1)], 0, 1, sigs).len() != 0) {
