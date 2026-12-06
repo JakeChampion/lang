@@ -303,6 +303,28 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					}
 				})
 			})
+			t.Run("Shift-JIS working tree", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				writeFile := filepath.Join(dir, ".gitattributes")
+				if err := os.WriteFile(writeFile, []byte("*.jp working-tree-encoding=SHIFT-JIS\n"), 0644); err != nil {
+					t.Fatal(err)
+				}
+				const work = "\x93\xfa\x96\x7b\xb1\\~\x81\x60"
+				const stored = "日本ｱ¥‾〜"
+				id, why, code := oracle.run(t, dir, stored, "hash-object", "-w", "--stdin", "--no-filters")
+				if code != 0 {
+					t.Fatal(why)
+				}
+				got, why, code := port.run(t, dir, work, "hash-object", "-w", "--stdin", "--path=a.jp")
+				if got != id || code != 0 || why != "" {
+					t.Fatalf("Shift-JIS write got %q, status %d, stderr %q, want %q", got, code, why, id)
+				}
+				gitCompare(t, oracle, port, dir, "", "cat-file", "--filters", "--path=a.jp", strings.TrimSpace(id))
+				for _, invalid := range []string{"\x81", "\x81\x7f", "\x87\x40", "\xf0\x40"} {
+					gitCompare(t, oracle, port, dir, invalid, "hash-object", "-w", "--stdin", "--path=a.jp")
+				}
+			})
 			t.Run("batch follows tree symlinks", func(t *testing.T) {
 				dir := t.TempDir()
 				gitInit(t, oracle, dir, run)
