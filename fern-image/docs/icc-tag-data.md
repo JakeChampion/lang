@@ -83,7 +83,7 @@ Eight protocol fault controls check metadata changes, row identity, missing/extr
 
 Final records require committed source, repeatable input identity, and immutable selected source/tool hashes on three compiled targets.
 This finite evidence does not establish curve-domain validity, numerical accuracy, profile conformance, color accuracy, compatibility, or production acceptance.
-Numerical evaluation and a restricted RGB matrix/TRC model remain open under #13659.
+Later slices of #13659 add [numerical evaluation](icc-curv-evaluation.md) and the [restricted RGB matrix/TRC model](icc-matrix-model.md).
 
 ### Recorded finite observations
 

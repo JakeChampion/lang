@@ -81,7 +81,7 @@ Protocol fault controls check field changes, case identity, missing/extra rows, 
 Final records require a committed source and immutable selected source/tool hashes throughout each campaign.
 
 This finite evidence does not qualify tag semantics, color transforms, JPEG admission, general compatibility, security, performance, or production use.
-Curve/model work remains #13659, while APP2 assembly remains #13660.
+The [curve readers](icc-tag-data.md) and the [model reader](icc-matrix-model.md) are the curve/model work of #13659, and the [APP2 assembler](jpeg-icc-app2.md) is #13660.
 The broader [ICC decision](icc-feasibility.md) defines the separate future acceptance gates.
 
 ### Recorded finite observations

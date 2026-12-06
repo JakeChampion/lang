@@ -39468,6 +39468,14 @@ function lit_width_index(types: typeinfo.Type[], w: typeinfo.Type): i32 {
   return -1;
 }
 
+function lit_width_intern(types: typeinfo.Type[], w: typeinfo.Type): (typeinfo.Type[], i32) {
+  let id = lit_width_index(types, w);
+  if (id >= 0) {
+    return (types, id);
+  }
+  return (types.append(w), types.len());
+}
+
 function lit_fix(st: LitInfer, ids: i32[], w: typeinfo.Type): LitInfer {
   let integer = is_integer(w);
   if (!integer && !is_float(w)) {
@@ -39479,11 +39487,9 @@ function lit_fix(st: LitInfer, ids: i32[], w: typeinfo.Type): LitInfer {
     let r = lit_find(out, k);
     if (out.width[r] == LIT_OPEN_WIDTH && integer || !integer && is_poly_float(out.width_types[out.width[r]])) {
       if (id < 0) {
-        id = lit_width_index(out.width_types, w);
-        if (id < 0) {
-          id = out.width_types.len();
-          out = LitInfer { ...out, width_types: out.width_types.append(w) };
-        }
+        let (types, at) = lit_width_intern(out.width_types, w);
+        id = at;
+        out = LitInfer { ...out, width_types: types };
       }
       out = LitInfer { ...out, width: out.width.with(r, id) };
     }
@@ -39495,11 +39501,15 @@ function lit_fix(st: LitInfer, ids: i32[], w: typeinfo.Type): LitInfer {
 // that the program declares does not.
 function lit_fix_arm(st: LitInfer, k: i32, w: typeinfo.Type): LitInfer {
   let r = lit_find(st, k);
-  let joined = scalar_numeric_join(st.width[r], w);
+  if (st.width[r] == LIT_OPEN_WIDTH) {
+    return lit_fix(st, [k], w);
+  }
+  let joined = scalar_numeric_join(st.width_types[st.width[r]], w);
   if (is_unknown(joined)) {
     return lit_fix(st, [k], w);
   }
-  return LitInfer { ...st, width: st.width.with(r, joined) };
+  let (types, id) = lit_width_intern(st.width_types, joined);
+  return LitInfer { ...st, width: st.width.with(r, id), width_types: types };
 }
 
 function lit_link(st: LitInfer, ids: i32[]): LitInfer {

@@ -132,6 +132,6 @@ The functions and clipping rule derive from [ICC.1:2022](https://www.color.org/s
 The official web document was read directly.
 Executor PDF access previously returned HTTP 403, so this evidence contains no local PDF digest or access bypass.
 
-The [ICC decision](icc-feasibility.md) and parent #13659 retain profile-model admission, destination/adaptation policy, transforms, and encoded-image integration as separate work.
+Later slices of #13659 add [profile-model admission](icc-matrix-model.md), the [destination and adaptation policy](decisions/0003-icc-srgb-destination.md), the [transforms](icc-srgb-image.md), and [encoded-image integration](jpeg-managed.md).
 Photographs, color accuracy, compatibility, performance, security, physical/process bounds, and production acceptance remain unqualified.
 No external runtime CMM dependency forms part of this API.

@@ -502,6 +502,7 @@ generic_struct_literal_in_append                     0
 generic_struct_literal_with_a_function_field_is_an_argument 0
 generic_struct_method_at_tuple_type                  0
 generic_struct_method_map_arg                        0
+generic_structural_type_inference                    0
 generic_view_methods                                 0
 grow_past_capacity                                   0
 handle_close_unchecked_through_a_borrow              0
@@ -574,6 +575,7 @@ if_let_tuple_elems                                   0
 if_let_tuple_literal_elem_else                       0
 if_let_variant_pattern_rename_rest                   0
 imported_enum_qualifies_its_variants                 0
+imported_struct_associated_functions                 0
 inclusive_range                                      0
 inclusive_range_type_max                             0
 index_takes_any_integer_type                         0
