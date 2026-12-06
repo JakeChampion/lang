@@ -434,13 +434,25 @@ function finds(p: Printer): boolean {
   return aware(p) || granular(p);
 }
 
-// PCRE can inspect bytes before a mapped match. Printers and counters
+// PCRE can inspect bytes retained before a selected record. Printers and counters
 // still use offsets relative to the displayed record.
 struct Record { subject: str, from: i32 }
 
 function match_record(re: matcher.Matcher, s: Scan, start: i32, end: i32, selected: boolean): Record {
-  if (s.mapped && selected && re.pc.is_some()) {
-    return Record { subject: slice_unchecked(s.text, 0, end), from: start };
+  if (selected && re.pc.is_some()) {
+    // Find the last buffer roll before or at this record.
+    let lo = 0;
+    let hi = s.rolls.len();
+    while (lo < hi) {
+      let mid = lo + (hi - lo) / 2;
+      if (s.rolls[mid].next_record <= start) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    let floor = if (lo == 0) { 0 } else { s.rolls[lo - 1].retained_from };
+    return Record { subject: slice_unchecked(s.text, floor, end), from: start - floor };
   }
   return Record { subject: slice_unchecked(s.text, start, end), from: 0 };
 }
@@ -452,7 +464,9 @@ function record_spans(re: matcher.Matcher, record: Record, limit: i32): i32[] {
 
 function record_hit(p: Printer, re: matcher.Matcher, record: Record, at: i32, last: i32): Option[Hit] {
   let previous = if (last < 0) { -1 } else { record.from + last };
-  let Some(hit) = next_hit(p, re, record.subject, record.from + at, previous) else { return None; };
+  let Some(hit) = next_hit(p, re, record.subject, record.from + at, previous) else {
+    return None;
+  };
   return Some(Hit { ...hit, start: hit.start - record.from, end: hit.end - record.from });
 }
 
@@ -1000,7 +1014,7 @@ function advance(c: Cursor, end: i32): Cursor {
 // `offset` is the offset of the first NUL byte, and `quit` says which
 // message ripgrep writes. `term` is the byte that ends a line.
 struct Scan {
-  mapped: boolean,
+  rolls: BufferRoll[],
   block: Option[Cell[BlockWrites]],
   text: string,
   end: i32,
@@ -1015,7 +1029,7 @@ struct Scan {
 }
 
 function plain(text: string, term: i32): Scan {
-  return Scan { mapped: false, block: None, text: text, end: text.len(), known_from: -1, known_at_end: false, binary_consumed: -1, check_lines: false, offset: -1, quit: false, term: term };
+  return Scan { rolls: [], block: None, text: text, end: text.len(), known_from: -1, known_at_end: false, binary_consumed: -1, check_lines: false, offset: -1, quit: false, term: term };
 }
 
 // The start of the line `count` lines before the line that ends at `end`,
@@ -1073,14 +1087,18 @@ function roll_start(text: string, start: i32, last: i32, keep: i32, p: Printer, 
   return retained;
 }
 
+// The first record after a refill and the earliest byte kept for context.
+struct BufferRoll { next_record: i32, retained_from: i32 }
+
 // A buffer fill records its file offset, capacity and the end of the bytes read.
-struct Fill { consumed: i32, cap: i32, read_start: i32, read_end: i32 }
+struct Fill { rolls: BufferRoll[], consumed: i32, cap: i32, read_start: i32, read_end: i32 }
 
 // The read of ripgrep's line buffer that gives it the byte at `upto`, or
 // the end of the file. Each fill keeps the last line when it is not
 // complete, and `keep` lines more for the context. When a line does not
 // fit, the buffer grows to three times its size.
-function fill_to(text: string, upto: i32, keep: i32, src: Source, p: Printer, re: matcher.Matcher, raw_input: boolean, stopping_line: boolean): Fill {
+function fill_to(text: string, upto: i32, keep: i32, src: Source, p: Printer, re: matcher.Matcher, raw_input: boolean, stopping_line: boolean, track_rolls: boolean = false): Fill {
+  let rolls: BufferRoll[] = [];
   let cap = src.cap;
   let read = 0;
   let start = 0;
@@ -1108,21 +1126,24 @@ function fill_to(text: string, upto: i32, keep: i32, src: Source, p: Printer, re
         n = n.min(src.read_ends[read] - end);
       }
       if (stopping_line && n == 0) {
-        return Fill { consumed: start, cap: cap, read_start: end, read_end: end };
+        return Fill { rolls: rolls, consumed: start, cap: cap, read_start: end, read_end: end };
       }
       if (!stopping_line && (upto < end + n || n == 0)) {
-        return Fill { consumed: start, cap: cap, read_start: end, read_end: end + n };
+        return Fill { rolls: rolls, consumed: start, cap: cap, read_start: end, read_end: end + n };
       }
       let nl = __rmemchr(text, p.term, end + n - 1);
       if (nl >= end) {
         last = nl + 1;
         if (stopping_line && upto < last) {
-          return Fill { consumed: start, cap: cap, read_start: end, read_end: end + n };
+          return Fill { rolls: rolls, consumed: start, cap: cap, read_start: end, read_end: end + n };
         }
       }
       end += n;
     }
     start = roll_start(text, start, last, keep, p, re);
+    if (track_rolls) {
+      rolls = rolls.append(BufferRoll { next_record: last, retained_from: start });
+    }
   }
 }
 
@@ -1157,7 +1178,7 @@ function first_nul(text: string, mapped: boolean): i32 {
 function scan(text: string, src: Source, keep: i32, p: Printer, re: matcher.Matcher, raw_input: boolean): Scan {
   let whole = src.mapped || p.multiline;
   let nul = if (src.detect == DETECT_NONE) { -1 } else { first_nul(text, whole) };
-  let s = Scan { ...plain(text, p.term), mapped: src.mapped };
+  let s = plain(text, p.term);
   let quit = src.detect == DETECT_QUIT;
   if (whole) {
     if (nul >= 0 && nul < BUFFER) {
@@ -1285,7 +1306,7 @@ function count_stops(p: Printer, n: Counted, yes: boolean, stop_first: boolean):
   return p.stop_on_nonmatch && n.lines > 0;
 }
 
-// Mapped records retain their preceding bytes for PCRE assertions.
+// Count in the same subject that the printer uses for PCRE assertions.
 function record_match_count(re: matcher.Matcher, s: Scan, start: i32, stop: i32): i32 {
   let record = match_record(re, s, start, stop, true);
   return count_matches(re, record.subject, record.from + (s.text.len() - start), record.from);
@@ -1870,7 +1891,9 @@ function clipped(spans: i32[], k: i32, lo: i32, hi: i32): i32[] {
 }
 
 function shifted(spans: i32[], by: i32): i32[] {
-  if (by == 0) { return spans; }
+  if (by == 0) {
+    return spans;
+  }
   let out = spans;
   for k in 0..spans.len() {
     out = out.with(k, spans[k] + by);
@@ -2317,6 +2340,10 @@ pub function search_with_blocks(p0: Printer, re: matcher.Matcher, text: string, 
   // a line after the real search stops (for example with -m1).
   let probe = if (keep > 0 && !src.mapped && re.pc.is_some()) { matcher.Matcher { ...re, error: cell_new("") } } else { re };
   let s = Scan { ...scan(text, src, keep, p, probe, raw_input), block: block };
+  if (!src.mapped && !p.multiline && re.pc.is_some() && (finds(p) || p.json || p.mode == flags.CountMatches)) {
+    let fill = fill_to(s.text, s.text.len(), keep, src, p, probe, raw_input, false, true);
+    s = Scan { ...s, rolls: fill.rolls };
+  }
   let lines = p.mode == flags.Lines && !p.quiet;
   let path = if (lines && p.json) { jsonl.path_field(name) } else { name };
   let out = if (lines) { search_any(p, re, s, path, h, written, src, raw_input) } else { summary(p, re, s, name, h, written, src, raw_input) };

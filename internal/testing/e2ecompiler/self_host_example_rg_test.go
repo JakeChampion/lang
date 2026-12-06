@@ -158,6 +158,9 @@ func rgCases(dir string) []rgCase {
 	lines := []string{
 		// Selection, names and line numbers.
 		"foo a.txt",
+		`--no-mmap -P --json (?<=\n)f|fo a.txt`, `--no-mmap -P --count-matches (?<=\n)f|fo a.txt`,
+		`--no-mmap -P -o -b (?<=\n)(f)|fo a.txt`, `--no-mmap -P -r [$1] (?<=\n)(f)|fo a.txt`,
+		`--no-mmap -P -o (?<=\n)s|short long.txt`, `--no-mmap -P -B1 -o (?<=\n)s|short long.txt`,
 		"-j1 foo a.txt w.txt",
 		"-n foo a.txt",
 		"-N foo a.txt",
@@ -314,6 +317,8 @@ func rgCases(dir string) []rgCase {
 	// The standard input.
 	cases = append(cases,
 		rgCase{args: rgArgs("foo"), stdin: stdinOf("a.txt")},
+		rgCase{args: rgArgs(`-P -o -b (?<=\n)a|a. -`), stdin: "z\nab\naaa\n"},
+		rgCase{args: rgArgs(`-P -B1 --json (?<=\n)a|a. -`), stdin: "z\nab\naaa\n"},
 		rgCase{args: rgArgs("-n foo -"), stdin: stdinOf("a.txt")},
 		rgCase{args: rgArgs("-j1 foo - a.txt"), stdin: stdinOf("w.txt")},
 		rgCase{args: rgArgs("-j1 -c --include-zero foo - a.txt -"), stdin: stdinOf("w.txt")},
