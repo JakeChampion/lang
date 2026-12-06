@@ -14890,19 +14890,22 @@ function assoc_const_read_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprField
   return [dg_at("E043", base + "." + mfa.field + " is an associated constant; read it as " + base + "." + mfa.field + " without an argument list", c.line, c.col)];
 }
 
-function assoc_bound_params(sig: FuncSig, c: ast.ExprCall, s: Scope): typeinfo.Type[] {
+function assoc_bound_params(sig: FuncSig, c: ast.ExprCall, site: string, dest: typeinfo.Type, s: Scope): (typeinfo.Type[], util.Diag[]) {
   if (sig.all_type_params.len() == 0 || c.args.len() != sig.param_types.len()) {
-    return sig.param_types;
+    return (sig.param_types, []);
   }
   let (names, types) = call_type_bindings(sig, c, s);
-  return argument_dests_from_bindings(sig, c, t_unknown("associated call"), s, sig.param_types, names, types);
+  let (bn, bt) = bindings_from_result(sig, dest, s, names, types);
+  let diags = call_bound_diags(sig.type_params, sig.type_bounds, sig.module, site, bn, bt, s, c.line, c.col);
+  return (bound_param_types(sig, c, s, sig.param_types, bn, bt), util.append_diags(diags, bound_arg_diags(sig, c, bn, bt, s)));
 }
 
-function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess, s: Scope): util.Diag[] {
+function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess, dest: typeinfo.Type, s: Scope): util.Diag[] {
   let self_name = "";
   if let ast.ExprIdent(oid) = mfa.obj {
     self_name = oid.name;
   }
+  let out: util.Diag[] = [];
   let pts: typeinfo.Type[] = [];
   if (h.owner.len() > 0) {
     let spellings: string[] = [];
@@ -14915,18 +14918,21 @@ function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess,
     }
     if let Some(fd) = h.generic_decl {
       let sig = declared_func_sig(fd, s.type_names(), pts, spellings);
-      pts = assoc_bound_params(sig, c, s);
+      let (params, diags) = assoc_bound_params(sig, c, mfa.field, dest, s);
+      pts = params;
+      out = diags;
     }
   } else {
     let Some(asig) = s.lookup_assoc_sig(self_name, mfa.field) else {
       return [];
     };
-    pts = assoc_bound_params(asig, c, s);
+    let (params, diags) = assoc_bound_params(asig, c, mfa.field, dest, s);
+    pts = params;
+    out = diags;
   }
   if (c.args.len() != pts.len()) {
     return [dg_at("E004", util.arity_message("associated function \"" + mfa.field + "\"", pts.len(), c.args.len(), "argument"), c.line, c.col)];
   }
-  let out: util.Diag[] = [];
   for k in 0..c.args.len() {
     if (!is_unknown(pts[k]) && !settles_or_assignable(c.args[k], pts[k], s)) {
       out = out.append(dg_at("E038", "argument " + util.i32_to_string(k + 1) + " to \"" + mfa.field + "\": expected " + type_label(pts[k]) + ", got " + type_label(check_expr(c.args[k], s)), expr_line(c.args[k]), expr_col(c.args[k])));
@@ -15464,7 +15470,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
         for arg in c.args {
           out = util.append_diags(out, call_diags(arg, s));
         }
-        return util.append_diags(out, assoc_arg_diags(ah, c, mfa, s));
+        return util.append_diags(out, assoc_arg_diags(ah, c, mfa, dest, s));
       }
       let cqen = qual_enum_name(mfa.obj, s);
       if (cqen.len() > 0) {
@@ -17202,6 +17208,11 @@ function bound_argument_dests(c: ast.ExprCall, outer: typeinfo.Type, s: Scope, d
 }
 
 function argument_dests_from_bindings(sig: FuncSig, c: ast.ExprCall, outer: typeinfo.Type, s: Scope, dests: typeinfo.Type[], bn: string[], bt: typeinfo.Type[]): typeinfo.Type[] {
+  let (names, types) = bindings_from_result(sig, outer, s, bn, bt);
+  return bound_param_types(sig, c, s, dests, names, types);
+}
+
+function bindings_from_result(sig: FuncSig, outer: typeinfo.Type, s: Scope, bn: string[], bt: typeinfo.Type[]): (string[], typeinfo.Type[]) {
   if (!is_unknown(outer)) {
     let (dn, dt) = gc_bind_param(sig_ret_ref(sig), outer, sig.type_params, s.type_names(), [], []);
     for k in 0..dn.len() {
@@ -17214,6 +17225,10 @@ function argument_dests_from_bindings(sig: FuncSig, c: ast.ExprCall, outer: type
       }
     }
   }
+  return (bn, bt);
+}
+
+function bound_param_types(sig: FuncSig, c: ast.ExprCall, s: Scope, dests: typeinfo.Type[], bn: string[], bt: typeinfo.Type[]): typeinfo.Type[] {
   let bound: typeinfo.Type[] = [];
   for i in 0..c.args.len() {
     if (i >= sig.param_type_names.len()) {

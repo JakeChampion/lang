@@ -1,0 +1,32 @@
+trait Value {
+  function make(): Self;
+}
+
+trait Tagged[A] {}
+
+struct P {}
+
+impl Tagged[i32] for P {}
+
+trait Factory {
+  function keep[T: Tagged[string]](x: T): T {
+    return x;
+  }
+  function choose[T: Value](x: T): T {
+    return x;
+  }
+  function empty[T: Value](): T {
+    return T.make();
+  }
+}
+
+function invalid[F: Factory](): i32 {
+  let from_arg = F.choose(1);
+  let from_result: i32 = F.empty();
+  let wrong = F.keep(P {});
+  return from_arg + from_result;
+}
+
+function main(): i32 {
+  return 0;
+}

@@ -1,0 +1,3 @@
+type argument T = i32 does not implement trait Value required by choose
+type argument T = i32 does not implement trait Value required by empty
+type argument T = P implements Tagged[i32] but the bound requires Tagged[string] (in keep)
