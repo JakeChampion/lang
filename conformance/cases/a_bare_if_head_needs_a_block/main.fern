@@ -1,8 +1,0 @@
-// One statement can follow a parenthesized condition only. A head with no
-// parentheses needs a block.
-function main(): i32 {
-    let n = 2;
-    if (n > 1) print("accepted");
-    if n > 1 print("refused");
-    return 0;
-}

@@ -1,0 +1,8 @@
+// An `else` takes a block, or the `if` of a chain.
+function main(): i32 {
+    let n = 2;
+    if n > 1 {
+        print("then");
+    } else print("refused");
+    return 0;
+}

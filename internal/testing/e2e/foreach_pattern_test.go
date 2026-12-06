@@ -87,7 +87,7 @@ function main(): i32 {
     if (viaBlock != 10) { return 2; }
 
     let s2 = 0;
-    if (xs.len() == 2) for (a, b) in xs { s2 = s2 + a; }
+    if (xs.len() == 2) { for (a, b) in xs { s2 = s2 + a; } }
     if (s2 != 4) { return 3; }
 
     let opt: i32 = 1;
