@@ -7034,15 +7034,7 @@ function union_member_value(name: string, args: Value[], owners: VariantOwner[])
 // struct value does not carry its type arguments: `Ring[16, i32]`, not `Ring`.
 // An entry is empty where the value decides.
 function static_type_args(fd: ast.FuncDecl, args: ast.Expr[], vals: Value[], env: Env): string[] {
-  let n = fd.type_params.len();
-  if (fd.all_type_params.len() > n) {
-    n = fd.all_type_params.len();
-  }
   let out: string[] = [];
-  for k in 0..n {
-    out = out.append("");
-  }
-  let found = false;
   for t in 0..fd.type_params.len() {
     let tp = fd.type_params[t];
     let at = util.index_of_str(fd.all_type_params, tp);
@@ -7054,16 +7046,18 @@ function static_type_args(fd: ast.FuncDecl, args: ast.Expr[], vals: Value[], env
         break;
       }
       let vc = tyarg_match(fd.params[j].type_name, tp, vals[j]);
+      if (vc.len() == 0) {
+        continue;
+      }
       let sc = tyarg_match_names(fd.params[j].type_name, tp, bound_type_spelling(env.static_type_of(args[j]), env));
-      if (vc.len() > 0 && sc.len() > vc.len() && util.base_type_name(sc) == util.base_type_name(vc)) {
+      if (sc.len() > vc.len() && util.base_type_name(sc) == util.base_type_name(vc)) {
+        while (out.len() < fd.type_params.len().max(fd.all_type_params.len())) {
+          out = out.append("");
+        }
         out = out.with(at, sc);
-        found = true;
         break;
       }
     }
-  }
-  if (!found) {
-    return [];
   }
   return out;
 }
