@@ -2075,8 +2075,12 @@ pub function scalar_params(funcs: ssasem.Func[], names: string[], rewrite: boole
     while (p >= 0) {
       if (split[i][p]) {
         let parts = semscalarreturn.param_parts(f, f.params[p]);
+        let based = is_update_base(f, p);
         f = part_copies_forwarded(semscalarreturn.split_param(f, p, parts), p, parts.len());
         m = spliced_modes(m, p, parts);
+        if (based) {
+          m = counted_changes(f, m, p, parts.len());
+        }
         c = true;
       }
       p -= 1;
@@ -2209,7 +2213,7 @@ function param_candidates(funcs: ssasem.Func[], names: string[], ix: util.NameIn
       let parts = semscalarreturn.param_parts(f, t);
       // A record with a counted part stays whole when the result is a box with
       // as many fields: the plan can reuse the box of the parameter for it.
-      let eligible = ok && parts.len() > 0 && !(counts_a_part(parts) && field_count(f, f.result) == parts.len() && boxed_result(f));
+      let eligible = ok && parts.len() > 0 && !(reuses_box(f, p) && boxed_result(f));
       row = row.append(eligible);
       if (eligible && parts.len() > 4 && field_count(f, t) > 4) {
         positions = positions.append(p);
@@ -2281,6 +2285,13 @@ function boxed_result(f: ssasem.Func): boolean {
   return !semscalarreturn.eligible(f, f.result) && !area_result(f, f.result);
 }
 
+// True when the result of `f` is a record with as many fields as parameter
+// `p`, which has a counted part: the plan can reuse the box of `p` for it.
+function reuses_box(f: ssasem.Func, p: i32): boolean {
+  let parts = semscalarreturn.param_parts(f, f.params[p]);
+  return counts_a_part(parts) && field_count(f, f.result) == parts.len();
+}
+
 function counts_a_part(parts: typeinfo.Type[]): boolean {
   for t in parts {
     if (!ssasem.is_scalar(t)) {
@@ -2319,6 +2330,15 @@ function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: boo
     changed = false;
     for j in 0..funcs.len() {
       let f = funcs[j];
+      // A record with a counted part and as many fields as the result keeps
+      // its box for the result, unless a caller takes the result apart. The
+      // area of the result stays while one caller does (taken_apart).
+      for p in 0..split[j].len() {
+        if (split[j][p] && reuses_box(f, p) && !(returns_parts(f) && a_caller_takes_apart(funcs, ix, calls, split, j, f.result))) {
+          split = split.with(j, split[j].with(p, false));
+          changed = true;
+        }
+      }
       for b in f.graph.blocks {
         for ins in b.insts {
           // The base of a record update keeps its box: the update reuses it
@@ -2391,11 +2411,12 @@ function joined_apart(funcs: ssasem.Func[], ix: util.NameIndex, split: boolean[]
   let seen = __alloc_bool(f.graph.nvals).with(v, true);
   let work = [v];
   let rets = semscalarreturn.returned_values(f);
+  let defs = ssa.inst_defs(f.graph);
   let returned = false;
   while (work.len() > 0) {
     let next: i32[] = [];
     for w in work {
-      let Some(joined) = joins_of(funcs, ix, split, f, w) else {
+      let Some(joined) = joins_of(funcs, ix, split, f, defs, w) else {
         return false;
       };
       for r in joined {
@@ -2456,6 +2477,17 @@ function callers_take_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Cal
   return true;
 }
 
+// True when a caller of `funcs[j]` takes apart each record of type `t` that
+// it reads from the result of the call.
+function a_caller_takes_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: boolean[][], j: i32, t: typeinfo.Type): boolean {
+  for c in calls[j] {
+    if (result_apart(funcs, ix, calls, split, c.at, c.result, t, [j])) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // True when each record of type `t` that `funcs[g]` reads from call result
 // `r` is only read apart or handed to split parameters. The walk follows the
 // phis and constructions that take such a record or a value that holds one,
@@ -2479,7 +2511,14 @@ function result_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[
           return false;
         }
         for ins in b.insts {
-          if (!util.has_i32(ins.args, w) || ins.kind_tag == ssasem.variant_is() || record && split_argument(funcs, ix, split, f, ins, w)) {
+          // An update of a record of type `t` reuses its box in place, unless
+          // the record is fresh. An update of a record that holds one carries
+          // it to the result.
+          let based = ssasem.update_base(ins) == w;
+          if (based && record && !base_fresh(ssa.inst_defs(f.graph), w, [])) {
+            return false;
+          }
+          if (!based && (!util.has_i32(ins.args, w) || ins.kind_tag == ssasem.variant_is() || record && split_argument(funcs, ix, split, f, ins, w))) {
             continue;
           }
           if (!carries_apart(ins)) {
@@ -2548,14 +2587,17 @@ function may_hold(f: ssasem.Func, ty: typeinfo.Type, t: typeinfo.Type, depth: i3
 }
 
 // The phis and constructions that take `v`, or nothing when another
-// instruction or a branch uses it whole.
-function joins_of(funcs: ssasem.Func[], ix: util.NameIndex, split: boolean[][], f: ssasem.Func, v: i32): Option[i32[]] {
+// instruction, a branch, or an update that reuses its box uses it whole.
+function joins_of(funcs: ssasem.Func[], ix: util.NameIndex, split: boolean[][], f: ssasem.Func, defs: ssa.SInst[], v: i32): Option[i32[]] {
   let out: i32[] = [];
   for b in f.graph.blocks {
     if (b.term.kind_tag == ssa.TERM_BRIF && b.term.cond == v) {
       return None;
     }
     for ins in b.insts {
+      if (ssasem.update_base(ins) == v && !base_fresh(defs, v, [])) {
+        return None;
+      }
       if (!util.has_i32(ins.args, v) || reads_apart(ins.kind_tag) && ins.args.len() == 1 || split_argument(funcs, ix, split, f, ins, v)) {
         continue;
       }
@@ -2568,6 +2610,79 @@ function joins_of(funcs: ssasem.Func[], ix: util.NameIndex, split: boolean[][], 
     }
   }
   return Some(out);
+}
+
+// True when each value that reaches `v` through phis is fresh: a parameter,
+// which the split builds again at the entry, a construction with no base or a
+// fresh base, or a field of a fresh value or of a call result. A caller that
+// keeps a whole call result builds a box for it, so that result is not fresh.
+// An update of any other record reuses its box in place
+// (semscalarreturn.fresh_within). `seen` holds the values under test.
+function base_fresh(defs: ssa.SInst[], v: i32, seen: i32[]): boolean {
+  let sources = semscalarreturn.phi_sources(defs, v);
+  if (sources.len() == 0 || seen.len() > 8) {
+    return false;
+  }
+  for s in sources {
+    let d = ssa.copy_source(defs, s);
+    let k = d.kind_tag;
+    let base = ssasem.update_base(d);
+    let fresh = k == ssa.PARAM || k == ssasem.zero() || k == ssasem.variant_new() || util.has_i32(seen, d.result);
+    if (!fresh && k == ssasem.record_new()) {
+      fresh = base < 0 || base_fresh(defs, base, seen.append(d.result));
+    }
+    if (!fresh && (k == ssasem.record_get() || k == ssasem.tuple_get()) && d.args.len() == 1 && d.imm >= 0) {
+      fresh = field_fresh(defs, ssa.copy_source(defs, d.args[0]), d.imm, seen.append(d.result));
+    }
+    if (!fresh) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// True when field `j` of each record or tuple that `holder` reads is fresh.
+// A payload read follows the constructions of its variant, and other
+// variants do not reach the read. A field of a call result is a part of a box
+// that the callee gives, or a part of its area, so the split makes no box for
+// it.
+function field_fresh(defs: ssa.SInst[], holder: ssa.SInst, j: i32, seen: i32[]): boolean {
+  let payload = holder.kind_tag == ssasem.variant_get() && holder.args.len() == 1;
+  let from = holder.result;
+  if (payload) {
+    from = holder.args[0];
+  }
+  let sources = semscalarreturn.phi_sources(defs, from);
+  if (sources.len() == 0) {
+    return false;
+  }
+  for s in sources {
+    let d = ssa.copy_source(defs, s);
+    if (d.kind_tag == ssasem.call()) {
+      continue;
+    }
+    let built = d;
+    if (payload) {
+      if (d.kind_tag != ssasem.variant_new()) {
+        return false;
+      }
+      if (d.str != holder.str) {
+        continue;
+      }
+      if (d.args.len() != 1) {
+        return false;
+      }
+      built = ssa.copy_source(defs, d.args[0]);
+      if (built.kind_tag == ssasem.call()) {
+        continue;
+      }
+    }
+    let k = built.kind_tag;
+    if (k != ssasem.record_new() && k != ssasem.tuple_new() || j >= built.args.len() || !base_fresh(defs, built.args[j], seen)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // True when call `ins` hands `v` only to parameters of its callee that split.
@@ -2742,6 +2857,37 @@ function branched_block(f0: ssasem.Func, bi: i32, b: ssa.SBlock, head: ssa.SInst
   f = with_new_block(f, ssa.SBlock { id: some_id, insts: branch.some, term: ssa.t_br(join_id), preds: [b.id] });
   f = with_new_block(f, ssa.SBlock { id: none_id, insts: branch.none, term: ssa.t_br(join_id), preds: [b.id] });
   return with_new_block(f, ssa.SBlock { id: join_id, insts: tail, term: b.term, preds: [some_id, none_id] });
+}
+
+function is_update_base(f: ssasem.Func, v: i32): boolean {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (ssasem.update_base(ins) == v) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// The inference counts each update base, so a field of one is the child of
+// a counted box and can change in place. Of the `n` parts from `at`, a part
+// that changes in place stays counted.
+function counted_changes(f: ssasem.Func, modes: i32[], at: i32, n: i32): i32[] {
+  let out = modes;
+  let defs = ssa.inst_defs(f.graph);
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      let k = ins.kind_tag;
+      if ((k == ssasem.with() || k == ssasem.append() || k == ssasem.truncate()) && ins.args.len() > 0) {
+        let d = ssa.copy_source(defs, ins.args[0]);
+        if (d.kind_tag == ssa.PARAM && d.result >= at && d.result < at + n && d.result < out.len() && !ssasem.is_scalar(f.params[d.result])) {
+          out = out.with(d.result, ssasem.counted_mode());
+        }
+      }
+    }
+  }
+  return out;
 }
 
 function spliced_modes(modes: i32[], at: i32, parts: typeinfo.Type[]): i32[] {

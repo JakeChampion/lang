@@ -251,6 +251,20 @@ The area is not a box, so nothing releases it.
    - The test of the callers follows phis, constructions and returns
      (`sempair.result_apart`).
 
+   Where a record changes in place:
+
+   - An update of a call result reuses its box, so the caller keeps that
+     result whole, unless the record is fresh.
+   - An update of a phi stays apart only when each record that reaches the
+     phi is a parameter, a construction, or a field of a call result
+     (`sempair.base_fresh`). A caller that keeps a whole call result builds
+     a box for it.
+   - A record parameter with a counted part and as many fields as the
+     result keeps its box for the result (`sempair.reuses_box`). It stays
+     split only when the result carries parts and a caller takes them apart.
+   - A part of a split update base that changes in place with `with`,
+     `append` or `truncate` stays counted (`sempair.counted_changes`).
+
    In the layout of the area:
 
    - An update of a record that travels as parts builds a fresh record, so
