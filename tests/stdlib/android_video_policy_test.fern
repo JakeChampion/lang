@@ -8,7 +8,7 @@ function request(): capabilities.Request {
 }
 
 function info(name: string, kind: capabilities.Implementation): capabilities.CodecInfo {
-  return capabilities.CodecInfo { name: name, request: request(), implementation: kind, vendor: false, alias: false, supported: true, profiles: [], color_formats: [] };
+  return capabilities.CodecInfo { name: name, request: request(), implementation: kind, vendor: false, alias: false, supported: true, low_latency: false, profiles: [], color_formats: [] };
 }
 
 function names(infos: [capabilities.CodecInfo]): string[] {
@@ -34,6 +34,20 @@ function preference(): test.TestOutcome {
     return test.fail("strict software selection");
   }
   return test.assert_true(true);
+}
+
+function low_latency(): test.TestOutcome {
+  let fast = capabilities.CodecInfo { ...info("fast hardware", capabilities.Hardware), low_latency: true };
+  let fast_software = capabilities.CodecInfo { ...info("fast software", capabilities.Software), low_latency: true };
+  let infos = [info("software", capabilities.Software), info("hardware", capabilities.Hardware), fast_software, fast];
+  if (names(capabilities.prefer_low_latency(infos)) != ["fast software", "fast hardware", "software", "hardware"]) {
+    return test.fail("low-latency codecs first, each group in its order");
+  }
+  let ranked = capabilities.ordered(capabilities.prefer_low_latency(infos), request(), capabilities.PreferHardware);
+  if (names(ranked) != ["fast hardware", "hardware", "fast software", "software"]) {
+    return test.fail("the policy rank stays ahead of low latency");
+  }
+  return test.assert_eq(names(capabilities.prefer_low_latency([])).len(), 0);
 }
 
 function admission(): test.TestOutcome {
@@ -104,6 +118,7 @@ function presentation_clock(): test.TestOutcome {
 function main(): i32 {
   let runner = test.new("Android video policy");
   runner = runner.it("hardware preference and strict implementation policies", preference);
+  runner = runner.it("low-latency codecs first within each policy rank", low_latency);
   runner = runner.it("format, profile, direction, aliases, and duplicate admission", admission);
   runner = runner.it("codec request validation", requests);
   runner = runner.it("presentation deadlines, pause, resume, and overflow", presentation_clock);
