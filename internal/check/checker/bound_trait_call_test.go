@@ -71,3 +71,26 @@ function (self: M) id[T](x: T): T { return x; }
 		})
 	}
 }
+
+func TestBoundAssociatedFunctionTypeArguments(t *testing.T) {
+	const decls = `trait Value { function make(): Self; }
+trait Factory {
+  function choose[T: Value](a: T, b: T): T { return a; }
+  function empty[T: Value](): T { return T.make(); }
+}
+struct P {}
+impl Value for P { function make(): P { return P {}; } }
+`
+	for _, tc := range []struct{ name, body, codes string }{
+		{"conflicting arguments", "let x = F.choose(P {}, 1);", "E038"},
+		{"unsatisfied bound", "let x = F.choose(1, 1);", "E021"},
+		{"missing result context", "let x = F.empty();", "E040"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := decls + "function run[F: Factory](): i32 { " + tc.body + " return 0; }\nfunction main(): i32 { return 0; }"
+			if err := checkSource(t, src); errCodes(err) != tc.codes {
+				t.Fatalf("want %s, got %v", tc.codes, err)
+			}
+		})
+	}
+}

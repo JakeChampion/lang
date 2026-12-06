@@ -35,6 +35,13 @@ struct Maker { n: i32 }
 
 impl Factory for Maker {}
 
+function through_bound[F: Factory](witness: F, cb: Box[(i32) => P]): i32 {
+  let value = F.from_callback(cb);
+  let pair: (i32, P) = F.pair();
+  let (_, last) = pair;
+  return value.n + last.n;
+}
+
 function main(): i32 {
   let p: (i32, P) = (1, P { n: 2 });
   let b: Box[(i32, P)] = Box { item: p };
@@ -45,5 +52,5 @@ function main(): i32 {
   let cb: Box[(i32) => P] = Box { item: (x: i32): P => P { n: x } };
   let other = callback(cb);
   let associated = Maker.from_callback(cb);
-  return associated.n + other.n + a.n + next.n + last.n;
+  return through_bound(Maker { n: 0 }, cb) + associated.n + other.n + a.n + next.n + last.n;
 }
