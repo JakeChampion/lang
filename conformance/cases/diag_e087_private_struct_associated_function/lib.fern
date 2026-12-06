@@ -1,0 +1,7 @@
+pub trait Factory {
+  function fresh(): i32 { return 7; }
+}
+
+struct Builder { id: i32 }
+
+impl Factory for Builder {}
