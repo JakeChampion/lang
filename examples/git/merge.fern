@@ -1628,11 +1628,11 @@ function submodule_at(parent: refs.Repo, path: string): ModuleLookup {
   return if (missing_or_empty_dir(dir)) { unavailable } else { UnknownModule };
 }
 
-enum SubmoduleHistory { FastForward(Version), Rewind, MissingCommit(string), BadRef(string), Diverged, Unresolved }
+enum SubmoduleHistory { FastForward(Version), Rewind, MissingCommit(string), BadRef(string), Diverged, Resolutions(string[]), Unresolved }
 
 // A reachable merge resolution changes the conflict header, but the
 // remerged tree always keeps the gitlink from the first parent.
-function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: string, patch_headers: boolean): SubmoduleHistory {
+function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: string, patch_headers: boolean, abbrev: i32): SubmoduleHistory {
   if (sub.config.get("extensions.refstorage").unwrap_or("files") != "files") {
     return Unresolved;
   }
@@ -1645,7 +1645,7 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
   for tip in tips {
     let (peeled, hash, kind) = rev.peel_ref(w.g.store, tip.hash);
     if (kind == "") {
-      if (objects.is_name(sub.width, hash) && store.info(peeled.store, hash).why == "missing" && !may_fetch_objects(sub, peeled.store)) {
+      if (objects.is_name(sub.width, hash) && store.info(peeled.store, hash).why == "missing" && !may_fetch_objects(sub)) {
         return BadRef(if (hash == tip.hash) { tip.name } else { hash });
       }
       return Unresolved;
@@ -1654,6 +1654,7 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
       w = revwalk.add(revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: peeled.store } }, hash, 0);
     }
   }
+  let candidates: string[] = [];
   w = revwalk.prepare(revwalk.add(w, a, revwalk.UNINTERESTING | revwalk.BOTTOM));
   while (w.failed == "") {
     let (next, h) = revwalk.next(w);
@@ -1665,47 +1666,49 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
       let (g, has_b) = walk.reaches(w.g, h, b);
       w = revwalk.Walk { ...w, g: g };
       if (has_b) {
-        return Unresolved;
+        candidates = candidates.append(h);
       }
     }
   }
   if (w.failed != "") {
     return Unresolved;
   }
-  for entry in w.g.nodes.entries() {
+  let g = w.g;
+  let lines: string[] = [];
+  let least = store.short_length(store.Store { ...g.store, abbrev: abbrev });
+  for h in candidates {
+    // Only the first merges of the two sides are possible resolutions.
+    // Keep revision-walk order among unrelated candidates.
+    let first = true;
+    for other in candidates {
+      if (h != other) {
+        let (next, contains) = walk.reaches(g, h, other);
+        g = next;
+        if (contains) {
+          first = false;
+          break;
+        }
+      }
+    }
+    if (first) {
+      let (next, c) = walk.commit(g, h);
+      g = next;
+      lines = lines.append("    " + refs.short_of(g.store, h, least) + " " + log.subject(c.message));
+    }
+  }
+  for entry in g.nodes.entries() {
     let (_, n) = entry;
     if (!n.ok) {
       return Unresolved;
     }
   }
-  return Diverged;
+  return if (lines.len() == 0) { Diverged } else { Resolutions(lines) };
 }
 
-// Empty lines and lines starting with # do not name an alternate object store.
-function may_have_alternates(objects_dir: string): boolean {
-  let path = objects_dir + "/info/alternates";
-  let Ok(st) = stat(path) else {
-    return false;
-  };
-  if (!st.is_file) {
-    return true;
-  }
-  let Ok(bytes) = read_file_bytes(path) else {
-    return true;
-  };
-  let start = true;
-  for b in bytes {
-    if (start && b != b'\n' && b != b'#') {
-      return true;
-    }
-    start = b == b'\n';
-  }
-  return false;
-}
-
-// An alternate store or partial clone may still supply a missing object.
-function may_fetch_objects(sub: refs.Repo, s: store.Store): boolean {
-  if (may_have_alternates(s.objects) || sub.config.all("extensions.partialclone").len() > 0) {
+// Local alternate databases have already been searched by the object store.
+// A partial clone can still retrieve a missing object from its promisor.
+function may_fetch_objects(sub: refs.Repo): boolean {
+  if (sub.config.all("extensions.partialclone").len() > 0) {
     return true;
   }
   for entry in sub.config.entries {
@@ -1717,7 +1720,7 @@ function may_fetch_objects(sub: refs.Repo, s: store.Store): boolean {
 }
 
 // Compare the commits of a checked-out submodule with their base.
-function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version, inner: boolean, patch_headers: boolean): SubmoduleHistory {
+function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version, inner: boolean, patch_headers: boolean, abbrev: i32): SubmoduleHistory {
   if (kind_of(base.mode) != KIND_COMMIT || a.hash.len() != 2 * sub.width) {
     return Unresolved;
   }
@@ -1746,7 +1749,7 @@ function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version
       if (info.kind == "blob" || info.kind == "tree") {
         return MissingCommit("error: object " + h + " is a " + info.kind + ", not a commit");
       }
-      if (info.why != "missing" || may_fetch_objects(sub, next.store)) {
+      if (info.why != "missing" || may_fetch_objects(sub)) {
         return Unresolved;
       }
       // Parsing a commit registers its parents as commits in Git. A
@@ -1786,7 +1789,7 @@ function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version
   if (includes_b) {
     return FastForward(a);
   }
-  return if (inner) { Diverged } else { submodule_resolutions(sub, gba, commits[1], commits[2], patch_headers) };
+  return if (inner) { Diverged } else { submodule_resolutions(sub, gba, commits[1], commits[2], patch_headers, abbrev) };
 }
 
 // The merge of the versions `o`, `a` and `b` of one path
@@ -1822,7 +1825,7 @@ function content_merge(st_in: State, path: string, o: Version, a: Version, b: Ve
           st = message(st, path, "Failed to merge submodule " + path + " (no merge base)");
           return (st, false, if (st.depth > 0) { o } else { a });
         }
-        match (submodule_history(sub, o, a, b, st.depth > 0, st.o.patch_headers)) {
+        match (submodule_history(sub, o, a, b, st.depth > 0, st.o.patch_headers, st.store.abbrev)) {
           FastForward(later) => {
             return (st, clean, later);
           },
@@ -1831,6 +1834,11 @@ function content_merge(st_in: State, path: string, o: Version, a: Version, b: Ve
               st = message(st, path, "Failed to merge submodule " + path);
             }
             return (st, false, if (st.depth > 0) { o } else { a });
+          },
+          Resolutions(lines) => {
+            let why = if (lines.len() == 1) { ", but a possible merge resolution exists: " } else { ", but multiple possible merges exist:\n" };
+            st = message(st, path, "Failed to merge submodule " + path + why + lines.join("\n"));
+            return (st, false, a);
           },
           Rewind => {
             st = message(st, path, "Failed to merge submodule " + path + " (commits don't follow merge-base)");

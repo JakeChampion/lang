@@ -4724,37 +4724,45 @@ function run_lsp(s: Server): i32 {
           }
           return 1;
         }
-        s = lsp_handle(s, m);
+        match (lsp_handle(s, m)) {
+          Ok(next) => {
+            s = next;
+          },
+          Err(e) => {
+            eprint(mode_message("-lsp", "could not write LSP output: " + e.message()));
+            return 2;
+          }
+        }
       },
       None => {}
     }
   }
 }
 
-function lsp_handle(s: Server, m: lsp.Message): Server {
+function lsp_handle(s: Server, m: lsp.Message): Result[Server, IoError] {
   if (m.id.len() == 0) {
     return lsp_notification(s, m);
   }
   if (m.method == "initialize") {
-    lsp.send(lsp.response(m.id, lsp.initialize_result()));
+    lsp.send(lsp.response(m.id, lsp.initialize_result()))?;
   } else if (m.method == "shutdown") {
     s = Server { ...s, shutdown: true };
-    lsp.send(lsp.response(m.id, "null"));
+    lsp.send(lsp.response(m.id, "null"))?;
   } else if (m.method == "textDocument/formatting") {
-    lsp.send(lsp.response(m.id, lsp_formatting(s, lsp.document_uri(m.params))));
+    lsp.send(lsp.response(m.id, lsp_formatting(s, lsp.document_uri(m.params))))?;
   } else if (m.method == "textDocument/codeAction") {
-    lsp.send(lsp.response(m.id, lsp.code_actions(m.params)));
+    lsp.send(lsp.response(m.id, lsp.code_actions(m.params)))?;
   } else if (lsp_answers(m.method)) {
     let (next, result) = lsp_query(s, m);
     s = next;
-    lsp.send(lsp.response(m.id, result));
+    lsp.send(lsp.response(m.id, result))?;
   } else {
-    lsp.send(lsp.method_not_found(m.id, m.method));
+    lsp.send(lsp.method_not_found(m.id, m.method))?;
   }
-  return s;
+  return Ok(s);
 }
 
-function lsp_notification(s: Server, m: lsp.Message): Server {
+function lsp_notification(s: Server, m: lsp.Message): Result[Server, IoError] {
   let uri = lsp.document_uri(m.params);
   if (m.method == "textDocument/didOpen") {
     return lsp_update(s, uri, lsp.get_string(lsp.get_value(m.params, "textDocument"), "text"));
@@ -4766,18 +4774,18 @@ function lsp_notification(s: Server, m: lsp.Message): Server {
       },
       None => {}
     }
-    return s;
+    return Ok(s);
   }
   if (m.method == "textDocument/didClose") {
     return lsp_close(s, uri);
   }
-  return s;
+  return Ok(s);
 }
 
-function lsp_update(s: Server, uri: string, src: string): Server {
+function lsp_update(s: Server, uri: string, src: string): Result[Server, IoError] {
   let i = util.index_of_str(s.uris, uri);
   if (i >= 0 && s.srcs[i] == src) {
-    return s;
+    return Ok(s);
   }
   let opened = i < 0;
   if (opened) {
@@ -4795,25 +4803,25 @@ function lsp_update(s: Server, uri: string, src: string): Server {
     s = Server { ...s, docs: s.docs.with(i, lsp_doc(ld)) };
   }
   let files = lsp_checked_files(c, s.root);
-  s = lsp_publish(s, i, lsp_diagnostics(s, c, files, path, src));
+  s = lsp_publish(s, i, lsp_diagnostics(s, c, files, path, src))?;
   let j = 0;
   while (j < s.uris.len()) {
     let other = lsp_doc_path(s.uris[j]);
     if (j != i && other != "-" && util.has_str(files, other)) {
-      s = lsp_publish(s, j, lsp_diagnostics(s, c, files, other, s.srcs[j]));
+      s = lsp_publish(s, j, lsp_diagnostics(s, c, files, other, s.srcs[j]))?;
     }
     j += 1;
   }
-  return s;
+  return Ok(s);
 }
 
-function lsp_publish(s: Server, i: i32, diags: string[]): Server {
+function lsp_publish(s: Server, i: i32, diags: string[]): Result[Server, IoError] {
   let ds = lsp.json_array(diags);
   if (ds == s.published[i]) {
-    return s;
+    return Ok(s);
   }
-  lsp.send(lsp.publish_diagnostics(s.uris[i], ds));
-  return Server { ...s, published: s.published.with(i, ds) };
+  lsp.send(lsp.publish_diagnostics(s.uris[i], ds))?;
+  return Ok(Server { ...s, published: s.published.with(i, ds) });
 }
 
 function lsp_doc_path(uri: string): string {
@@ -4847,7 +4855,7 @@ function lsp_checked_files(c: Checked, root: string): string[] {
   return out;
 }
 
-function lsp_close(s: Server, uri: string): Server {
+function lsp_close(s: Server, uri: string): Result[Server, IoError] {
   let uris: string[] = [];
   let srcs: string[] = [];
   let published: string[] = [];
@@ -4860,8 +4868,8 @@ function lsp_close(s: Server, uri: string): Server {
       docs = docs.append(s.docs[i]);
     }
   }
-  lsp.send(lsp.publish_diagnostics(uri, "[]"));
-  return Server { ...s, uris: uris, srcs: srcs, published: published, docs: docs };
+  lsp.send(lsp.publish_diagnostics(uri, "[]"))?;
+  return Ok(Server { ...s, uris: uris, srcs: srcs, published: published, docs: docs });
 }
 
 function lsp_doc(ld: Loaded): Doc {

@@ -254,6 +254,23 @@ func TestSelfHostLSPLifecycleX86_64(t *testing.T) {
 		}
 	})
 
+	t.Run("output write error", func(t *testing.T) {
+		output, err := os.Open(os.DevNull)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer output.Close()
+		cmd := s.selfHost()
+		cmd.Stdin = bytes.NewReader(lspFrameBytes(t, lspInitialize()))
+		cmd.Stdout = output
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		err = cmd.Run()
+		if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 2 || !strings.Contains(stderr.String(), "could not write LSP output:") {
+			t.Fatalf("writing to read-only stdout: %v, stderr %q", err, stderr.String())
+		}
+	})
+
 	t.Run("initialize", func(t *testing.T) {
 		frames, code := runLSP(t, s.selfHost(), session())
 		var got struct {

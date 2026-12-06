@@ -49,7 +49,7 @@ const ogImage = `${siteUrl.replace(/\/$/, "")}/og.png`;
 // up, under "Other", so a new stdlib module is never invisible — it just
 // wants a home.
 const STDLIB_GROUPS = [
-  ["Text", ["ansi", "bidi", "email", "encoding", "encoding_indexes", "format", "glob", "i18n", "linediff", "pcre", "peg", "regex", "shape", "shape_indic", "shape_presentation", "shape_universal", "strdist", "string",
+  ["Text", ["ansi", "bidi", "email", "encoding", "encoding_indexes", "format", "glob", "i18n", "linediff", "pcre", "pcre_scriptdata", "peg", "regex", "shape", "shape_indic", "shape_presentation", "shape_universal", "strdist", "string",
     "table", "textwrap", "unicode", "utf8"]],
   ["Data & encoding", ["base32", "base64", "binary", "brotli", "brotli_dictionary", "brotli_encoder", "bzip2", "codec", "crypto", "crypto_aead", "crypto_aes", "crypto_aes_gcm", "crypto_argon2id", "crypto_chacha20poly1305", "crypto_legacy_des",
     "crypto_ecdsa", "crypto_ed25519", "crypto_field25519", "crypto_hpke", "crypto_mldsa", "crypto_mlkem768", "crypto_montgomery", "crypto_p256", "crypto_rsa", "crypto_scrypt", "crypto_secret", "crypto_sha2", "crypto_stream", "crypto_x25519", "csv", "deflate", "deflate_zlib", "fdt", "gif", "hash", "hash_bsd_sum", "hash_cksum", "hash_crc32", "hash_sysv_sum", "hex", "jpeg", "json", "jxl", "lz4", "lzw", "markdown", "markdown_blocks", "markdown_entities", "markdown_inlines", "markdown_nodes", "markdown_refs", "markdown_table_row", "markdown_tables", "markdown_tags", "markdown_utf8", "png", "protobuf", "pvh", "qoi", "semver", "truetype", "url", "uuid", "webp", "xz", "zip", "zstd"]],
