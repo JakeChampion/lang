@@ -268,10 +268,6 @@ order of the walk.
   and the JIT goes on to the next branch. The port does what the
   interpreter does.
 
-- **Script runs.** The script runs of PCRE2, such as (*sr:...), need the
-  Script_Extensions property. The port gives the error of an assertion
-  that is not known.
-
 - **Start options.** ripgrep puts each pattern in a group. Thus an option
   at the start of a pattern, such as (*UTF), gives the error of a verb
   that is not known, in each.
@@ -279,6 +275,8 @@ order of the walk.
 - **Size limits.** `--dfa-size-limit` does not change the output of
   ripgrep, and the port accepts it. `--regex-size-limit` is not a limit of
   `std/regex`, and a pattern that ripgrep finds too large can compile.
+
+With `-P`, script-run groups check Unicode 14 script extensions, the permitted Han combinations, and decimal digit sets as in PCRE2 10.42. Both ordinary (`(*sr:...)`) and atomic (`(*asr:...)`) groups are supported.
 
 ## Tests
 
