@@ -51,7 +51,9 @@ pub struct VArr { items: Value[], bytes: u8[], packed: boolean, elem: string, el
 // zero for a value that a builtin builds.
 pub struct VTuple { elements: Value[], key: i64 }
 
-pub struct VFunc { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_values: Value[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: boolean, tynames: boolean, moves: interpheap.MoveKeys }
+// A named function value keeps its declaration's per-statement capture plan
+// in `captures`. The captured bindings themselves are in `captured_values`.
+pub struct VFunc { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_values: Value[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: boolean, captures: string[][], tynames: boolean, moves: interpheap.MoveKeys }
 
 pub struct VMap { keys: Value[], values: Value[], key: i64 }
 
@@ -2475,7 +2477,7 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
         if (!captured.ok) {
           return (false, edges);
         }
-        let code = interpheap.ClosureCode { params: f.params, ret_type: f.ret_type, body: f.body, captured_names: f.captured_names, captured_types: f.captured_types, generic_name: f.generic_name, self_name: f.self_name, peers: f.peers, cells: f.cells, tynames: f.tynames, moves: f.moves };
+        let code = interpheap.ClosureCode { params: f.params, ret_type: f.ret_type, body: f.body, captured_names: f.captured_names, captured_types: f.captured_types, generic_name: f.generic_name, self_name: f.self_name, peers: f.peers, cells: f.cells, captures: f.captures, tynames: f.tynames, moves: f.moves };
         let root = interpheap.allocate_closure(heap, code, captured.text, captured.edges);
         cell_bits_text(h, 70, edges.len() as i64);
         return (true, edges.append(root));
@@ -2733,7 +2735,7 @@ function cell_leaf_value(s: string, at: Cell[i32], edges: interpheap.Root[], hea
     let payload = interpheap.get(root);
     if let Some(code) = payload.closure {
       let captured = cell_parts_value(payload.text, cell_new(0), interpheap.children(root), heap, []);
-      return VFunc(VFunc { params: code.params, ret_type: code.ret_type, body: code.body, captured_names: code.captured_names, captured_values: captured.values, captured_types: code.captured_types, generic_name: code.generic_name, self_name: code.self_name, peers: code.peers, cells: code.cells, tynames: code.tynames, moves: code.moves });
+      return VFunc(VFunc { params: code.params, ret_type: code.ret_type, body: code.body, captured_names: code.captured_names, captured_values: captured.values, captured_types: code.captured_types, generic_name: code.generic_name, self_name: code.self_name, peers: code.peers, cells: code.cells, captures: code.captures, tynames: code.tynames, moves: code.moves });
     }
     return v_err("function binding has no code");
   }
@@ -6524,6 +6526,7 @@ function resolve_ident_value(name: string, env: Env): Value {
           self_name: "",
           peers: 0,
           cells: env.funcs.captures[vfi].len() > 0,
+          captures: env.funcs.captures[vfi],
           tynames: false,
           moves: env.funcs.moves_of(vfi),
         });
@@ -6816,6 +6819,7 @@ function closure_of(lm: ast.ExprLambda, env: Env): Value {
     self_name: "",
     peers: 0,
     cells: lambda_needs_cells(lm, env),
+    captures: [],
     tynames: captured.tynames,
     moves: env.moves,
   });
@@ -7814,7 +7818,7 @@ function call_block(heap: interpheap.Heap, body: ast.Stmt[], own env: Env, captu
 }
 
 function call_closure(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
-  let fv = VFunc { params: [], ret_type: "", body: [], captured_names: [], captured_values: [], captured_types: [], generic_name: "", self_name: "", peers: 0, cells: true, tynames: false, moves: interpheap.no_moves() };
+  let fv = VFunc { params: [], ret_type: "", body: [], captured_names: [], captured_values: [], captured_types: [], generic_name: "", self_name: "", peers: 0, cells: true, captures: [], tynames: false, moves: interpheap.no_moves() };
   match (cv) {
     VFunc(v) => {
       fv = v;
@@ -7841,7 +7845,7 @@ function call_closure(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Fu
   if (fv.peers > 0) {
     env = bind_peers(env, fv);
   }
-  let step = call_block(heap, fv.body, unsafe { share_unchecked(env) }, []);
+  let step = call_block(heap, fv.body, unsafe { share_unchecked(env) }, fv.captures);
   if (step.sig != 1) {
     return v_void();
   }
