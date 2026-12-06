@@ -7503,32 +7503,33 @@ function var_declared_type(v: ast.StmtVar, s: Scope): typeinfo.Type {
   return s.resolve_type(v.type_name);
 }
 
+function declared_func_sig(fd: ast.FuncDecl, tn: TypeNames, pts: typeinfo.Type[], ptn: string[]): FuncSig {
+  let powns: boolean[] = [];
+  for param in fd.params {
+    powns = powns.append(param.own);
+  }
+  let tvs: string[] = [];
+  for spelling in ptn {
+    if (util.index_of_str(tvs, spelling) < 0 && gc_is_typevar_name(spelling, fd.type_params, tn)) {
+      tvs = tvs.append(spelling);
+    }
+  }
+  let rtn = parser.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types);
+  return FuncSig { receiver: fd.receiver_type, name: fd.name, param_types: pts, param_own: callable_own_flags(powns, pts.len()), ret_own: fd.ret_own, ret_type: func_ret_type(fd, fd.type_params, erased_tparams(fd.type_params), tn), all_type_params: fd.all_type_params, type_params: fd.type_params, type_bounds: fd.bound_traits, ret_type_name: rtn, param_type_names: ptn, param_names: param_decl_names(fd.params), is_const: fd.is_const, typevars: tvs, module: fd.module, refs: generic_sig_refs(fd.all_type_params, ptn, rtn), is_unsafe: fd.is_unsafe, is_pub: fd.is_pub || fd.is_package };
+}
+
 function collect_func_sigs(funcs: ast.FuncDecl[], tn: TypeNames): FuncSig[] {
   let out: FuncSig[] = [];
-  let i = 0;
-  while (i < funcs.len()) {
-    let fd = funcs[i];
-    if (fd.receiver_name.len() > 0) {
-      i += 1;
-      continue;
-    }
-    let pts: typeinfo.Type[] = [];
-    let powns: boolean[] = [];
-    let ptn: string[] = [];
-    for param in fd.params {
-      pts = pts.append(param_decl_type(param, fd.type_params, erased_tparams(fd.type_params), tn));
-      powns = powns.append(param.own);
-      ptn = ptn.append(parser.fn_tag_spelling(param.type_name, param.fn_ret, param.fn_param_types));
-    }
-    let tvs: string[] = [];
-    for spelling in ptn {
-      if (util.index_of_str(tvs, spelling) < 0 && gc_is_typevar_name(spelling, fd.type_params, tn)) {
-        tvs = tvs.append(spelling);
+  for fd in funcs {
+    if (fd.receiver_name.len() == 0) {
+      let pts: typeinfo.Type[] = [];
+      let ptn: string[] = [];
+      for param in fd.params {
+        pts = pts.append(param_decl_type(param, fd.type_params, erased_tparams(fd.type_params), tn));
+        ptn = ptn.append(parser.fn_tag_spelling(param.type_name, param.fn_ret, param.fn_param_types));
       }
+      out = out.append(declared_func_sig(fd, tn, pts, ptn));
     }
-    let rtn = parser.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types);
-    out = out.append(FuncSig { receiver: fd.receiver_type, name: fd.name, param_types: pts, param_own: callable_own_flags(powns, pts.len()), ret_own: fd.ret_own, ret_type: func_ret_type(fd, fd.type_params, erased_tparams(fd.type_params), tn), all_type_params: fd.all_type_params, type_params: fd.type_params, type_bounds: fd.bound_traits, ret_type_name: rtn, param_type_names: ptn, param_names: param_decl_names(fd.params), is_const: fd.is_const, typevars: tvs, module: fd.module, refs: generic_sig_refs(fd.all_type_params, ptn, rtn), is_unsafe: fd.is_unsafe, is_pub: fd.is_pub || fd.is_package });
-    i += 1;
   }
   return out;
 }
@@ -14913,8 +14914,8 @@ function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess,
       }
     }
     if let Some(fd) = h.generic_decl {
-      let sig = collect_func_sigs([fd], s.type_names())[0];
-      pts = assoc_bound_params(FuncSig { ...sig, param_types: pts, param_type_names: spellings, refs: [] }, c, s);
+      let sig = declared_func_sig(fd, s.type_names(), pts, spellings);
+      pts = assoc_bound_params(sig, c, s);
     }
   } else {
     let Some(asig) = s.lookup_assoc_sig(self_name, mfa.field) else {
