@@ -277,8 +277,10 @@ with it active. It reads the kernel's own records and infers nothing from the em
 
 On arm64-linux, `-harden` startup asks the kernel for synchronous MTE tag
 checks, and the arena is a tagged mapping where the kernel grants them.
-All of the arena has tag 0, so the mode refuses only an access through a
-pointer with a different tag (`docs/security/MTE-DESIGN.md`).
+Each block then has a random tag from 1 to 15, and a release sets the tag of
+the block back to 0. An access through the pointer of a released block faults,
+and so does an access of the granule after a block
+(`docs/security/MTE-DESIGN.md`).
 
 ## Not covered yet
 

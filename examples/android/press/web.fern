@@ -1,0 +1,75 @@
+// Press as a WASI command of std/android/ui/web, for web/app.html. The page
+// is the phone: it lets the person choose an image and decodes it, and it
+// saves the files that Press makes.
+import "std/android/draw";
+import "std/android/ui/web";
+import "std/base64";
+import "std/i32";
+import "std/jpeg";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/webp";
+import "./pixels";
+import "./press";
+
+// The message of the line `picked BYTES W H PIXELS NAME`: the image that
+// the person chose. BYTES is the size of its file, PIXELS is the base64 of
+// its W by H premultiplied RGBA pixels, and NAME is the name of its file.
+function told(line: string): Option[press.Msg] {
+  let args = line.splitn(" ", 6);
+  if (args.len() != 6 || args[0] != "picked") {
+    return None;
+  }
+  let w = i32.parse_i32(args[2]).unwrap_or(0);
+  let h = i32.parse_i32(args[3]).unwrap_or(0);
+  let px = base64.decode(args[4]).unwrap_or([]);
+  if (w <= 0 || h <= 0 || px.len() != w * h * 4) {
+    return Some(press.OpenFailed("The browser cannot read " + args[5] + " as an image."));
+  }
+  let img = draw.Image { width: w, height: h, pixels: px };
+  let (pw, ph) = pixels.fit(w, h, press.PREVIEW);
+  return Some(press.Opened(press.Picked { name: args[5], bytes: i32.parse_i32(args[1]).unwrap_or(0), image: img, preview: pixels.resized(img, pw, ph), frames: [], delays: [] }));
+}
+
+// The image of a JPEG or a WebP file at w by h. The preview of a file in
+// a different format is the image that the person chose.
+function decoded(bytes: u8[], w: i32, h: i32): Option[draw.Image] {
+  if let Ok(img) = jpeg.decode_image(bytes) {
+    return Some(pixels.resized(draw.Image { width: img.width, height: img.height, pixels: img.pixels }, w, h));
+  }
+  if let Ok(img) = webp.decode(bytes) {
+    return Some(pixels.resized(draw.Image { width: img.width, height: img.height, pixels: img.pixels }, w, h));
+  }
+  return None;
+}
+
+// A lossless WebP file. This device has no encoder for a WebP file with a
+// quality.
+function webp_file(img: draw.Image, lossless: boolean): Option[u8[]] {
+  if (!lossless) {
+    return None;
+  }
+  return webp.encode_lossless(webp.Image { width: img.width, height: img.height, pixels: pixels.unpremultiplied(img) }).ok();
+}
+
+// Asks the page to save the file: the line `calls file MIME BYTES NAME`,
+// with BYTES in base64.
+function file(name: string, mime: string, bytes: u8[]): boolean {
+  eprint("calls file " + mime + " " + base64.encode(bytes) + " " + name);
+  return true;
+}
+
+function main(): i32 {
+  let d = press.Device {
+    pick: (): boolean => {
+      eprint("calls pick image");
+      return true;
+    },
+    decode: decoded,
+    webp: (img: draw.Image, quality: i32, lossless: boolean): Option[u8[]] => webp_file(img, lossless),
+    save: (name: string, mime: string, dir: string, bytes: u8[]): boolean => file(name, mime, bytes),
+    share: (name: string, mime: string, dir: string, bytes: u8[]): boolean => file(name, mime, bytes),
+  };
+  return web.run_with(press.start(), press.program(d), told);
+}

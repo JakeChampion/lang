@@ -46,6 +46,14 @@ class ExitSignal {
 // The exit code is the guest's own: the emitted `_start` ends in
 // proc_exit(main()), so a program that returns 20 reports 20 without
 // having to call exit() itself.
+//
+// A guest can also stay up and wait for its input, where `canSuspend` is
+// true. `opts.read` is then an async function that gives the next bytes of
+// stdin, or null at the end. The guest waits in fd_read until the promise
+// settles. `opts.onStdout` and `opts.onStderr` get each write when it
+// occurs, as bytes, and the result then holds none of them.
+export const canSuspend = typeof WebAssembly.Suspending === "function" && typeof WebAssembly.promising === "function";
+
 export async function runCoreWasm(module, opts = {}) {
   const stdoutChunks = [];
   const stderrChunks = [];
@@ -53,8 +61,11 @@ export async function runCoreWasm(module, opts = {}) {
   let memory = null;
 
   const encoder = new TextEncoder();
-  const stdin = encoder.encode(opts.stdin ?? "");
+  let stdin = encoder.encode(opts.stdin ?? "");
   let stdinPos = 0;
+  const waits = typeof opts.read === "function";
+  if (waits && !canSuspend) throw new Error("this browser cannot make a guest wait for its input");
+  let stdinEnded = !waits;
   const argv = opts.args ?? [];
 
   const decoder = new TextDecoder();
@@ -71,11 +82,13 @@ export async function runCoreWasm(module, opts = {}) {
   function fdWrite(fd, iovsPtr, iovsCount, nwrittenPtr) {
     const dv = view();
     const sink = fd === 2 ? stderrChunks : stdoutChunks;
+    const live = fd === 2 ? opts.onStderr : opts.onStdout;
     let written = 0;
     for (let i = 0; i < iovsCount; i++) {
       const base = dv.getUint32(iovsPtr + i * 8, true);
       const len = dv.getUint32(iovsPtr + i * 8 + 4, true);
-      if (len > 0) sink.push(bytesAt(base, len).slice());
+      if (len > 0 && live) live(bytesAt(base, len).slice());
+      else if (len > 0) sink.push(bytesAt(base, len).slice());
       written += len;
     }
     dv.setUint32(nwrittenPtr, written, true);
@@ -107,9 +120,24 @@ export async function runCoreWasm(module, opts = {}) {
     return 0;
   }
 
+  // fd_read of a guest that waits: with no bytes left, it takes the next
+  // bytes of opts.read first. It gives a promise only then, so a read of
+  // bytes that are here does not suspend the guest.
+  function fdReadWaiting(fd, iovsPtr, iovsCount, nreadPtr) {
+    if (fd !== 0 || stdinEnded || stdinPos < stdin.length) return fdRead(fd, iovsPtr, iovsCount, nreadPtr);
+    return opts.read().then((next) => {
+      if (next === null) stdinEnded = true;
+      else {
+        stdin = next;
+        stdinPos = 0;
+      }
+      return fdReadWaiting(fd, iovsPtr, iovsCount, nreadPtr);
+    });
+  }
+
   const preview1 = {
     fd_write: fdWrite,
-    fd_read: fdRead,
+    fd_read: waits ? new WebAssembly.Suspending(fdReadWaiting) : fdRead,
     proc_exit(code) {
       throw new ExitSignal(code >>> 0);
     },
@@ -205,7 +233,8 @@ export async function runCoreWasm(module, opts = {}) {
   }
 
   try {
-    start();
+    if (waits) await WebAssembly.promising(start)();
+    else start();
   } catch (e) {
     if (e instanceof ExitSignal) {
       exitCode = e.code & 0xff;

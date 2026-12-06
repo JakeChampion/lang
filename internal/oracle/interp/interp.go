@@ -1991,6 +1991,18 @@ func tcpSendData(i *Interp, id Number, data []byte) (Value, error) {
 	return Number(n), nil
 }
 
+// structScrutinee gives the struct that a struct pattern reads. A Socket
+// runs as its descriptor number, which is its field `fd`.
+func structScrutinee(v Value) (*Struct, bool) {
+	switch x := v.(type) {
+	case *Struct:
+		return x, true
+	case Number:
+		return &Struct{TypeName: "Socket", Fields: map[string]Value{"fd": x}}, true
+	}
+	return nil, false
+}
+
 // A Socket runs as its descriptor number.
 func builtinSocketFromFd(i *Interp, args []Value) (Value, error) {
 	if len(args) != 1 {
@@ -6982,12 +6994,12 @@ func (i *Interp) execStmtInner(s ast.Stmt, e *env) (result, error) {
 			}
 			return result{}, fmt.Errorf("interp: match did not cover variant %s (this should have been a checker error)", ev.VariantName)
 		}
-		if st, ok := tag.(*Struct); ok && x.StructMatch != "" {
+		if st, ok := structScrutinee(tag); ok && x.StructMatch != "" {
 			for _, arm := range x.Arms {
 				armEnv := newEnv(e)
 				if !arm.IsWildcard {
 					if arm.AtBinding != "" {
-						armEnv.declare(arm.AtBinding, st)
+						armEnv.declare(arm.AtBinding, tag)
 					}
 					ok, err := i.structArmMatches(arm.Bindings, arm.FieldNames, arm.Payloads, st, e)
 					if err != nil {
@@ -7168,7 +7180,7 @@ func (i *Interp) tupleElemMatches(el ast.TuplePatElem, v Value, e *env) (bool, e
 		}
 		return i.tupleElemsMatch(el.Nested, sub, e)
 	case el.IsStruct:
-		st, isStruct := v.(*Struct)
+		st, isStruct := structScrutinee(v)
 		if !isStruct {
 			return false, nil
 		}
@@ -7295,7 +7307,7 @@ func bindTupleElem(armEnv *env, el ast.TuplePatElem, v Value) {
 		return
 	}
 	if el.IsStruct {
-		if st, isStruct := v.(*Struct); isStruct {
+		if st, isStruct := structScrutinee(v); isStruct {
 			_ = bindStructArm(armEnv, el.VariantBindings, el.VariantFieldNames, el.VariantPayloads, st)
 		}
 		return
@@ -7856,12 +7868,12 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 			}
 			return nil, fmt.Errorf("interp: match-expression non-exhaustive at runtime (variant %q unhandled)", ev.VariantName)
 		}
-		if st, ok := tag.(*Struct); ok && x.StructMatch != "" {
+		if st, ok := structScrutinee(tag); ok && x.StructMatch != "" {
 			for _, arm := range x.Arms {
 				armEnv := newEnv(env)
 				if !arm.IsWildcard {
 					if arm.AtBinding != "" {
-						armEnv.declare(arm.AtBinding, st)
+						armEnv.declare(arm.AtBinding, tag)
 					}
 					ok, err := i.structArmMatches(arm.Bindings, arm.FieldNames, arm.Payloads, st, env)
 					if err != nil {

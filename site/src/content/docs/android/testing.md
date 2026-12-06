@@ -125,8 +125,8 @@ writes a screenshot in the light theme and in the dark theme.
 
 `std/android/ui/web` runs the same program as a WebAssembly command, so a
 web page can show the app on a canvas with no Android. The command reads
-the fonts and the events of a person from stdin, one for each line, and
-writes the pixels of the last frame to stdout.
+the fonts and the events of a person from stdin, one for each line. For
+each `frame` line, it writes the pixels of the screen to stdout.
 
 ```fern target=wasm32-wasi
 import "std/android/ui";
@@ -157,10 +157,12 @@ function main(): i32 {
 fern -target wasm32-wasi -emit core-module -o counter.wasm web.fern
 ```
 
-The command keeps no state between two runs. The page keeps the list of
-the events, and runs the command again with the full list after each new
-event. `web/app.html` in the repository is such a page, and
-`examples/android/counter/web.fern` is the counter for it.
+The command stays up until stdin ends. Where the browser can make a
+WebAssembly module wait for a promise, the page starts the command one
+time and writes each event when it occurs. In other browsers, the page
+keeps the list of the events and runs the command again with the full
+list after each new event. `web/app.html` in the repository does both,
+and `examples/android/counter/web.fern` is the counter for it.
 
 ## On a phone
 

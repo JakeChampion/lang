@@ -7,8 +7,10 @@ import (
 
 // Under -harden the link inside a free block is encoded with the process
 // canary and the block's page, and a decoded link must be aligned and inside
-// the arena (SEC-023). A raw write through a dangling pointer that forges the
-// link of the head block aborts at the next allocation of its class.
+// the arena (SEC-023). A raw write that forges the link of the head block
+// aborts at the next allocation of its class. The write goes through the
+// address with no memory tag, which is the tag of a free block: where the
+// process has a tag check mode, a write through the dangling pointer faults.
 func freeLinkForgeSrc(size string) string {
 	return `function main(): i32 {
   unsafe {
@@ -17,7 +19,7 @@ func freeLinkForgeSrc(size string) string {
     __free(a, ` + size + `);
     __free(b, ` + size + `);
     print("freed two blocks");
-    __store_i64(b, 4096i64);
+    __store_i64(b << 8 >> 8, 4096i64);
     let c: usize = __alloc(` + size + `);
     print("took a block after the forge");
     return 0;
@@ -28,7 +30,8 @@ func freeLinkForgeSrc(size string) string {
 
 // The control releases twelve blocks of one class and takes twelve again:
 // every block comes back once, through the encoded links and the random pick
-// among the first eight.
+// among the first eight. It compares the addresses with no memory tag, because
+// the second owner of a block can have a different tag.
 func freeLinkRoundTripSrc(size string) string {
 	return `function main(): i32 {
   unsafe {
@@ -37,7 +40,7 @@ func freeLinkRoundTripSrc(size string) string {
     while (i < 12) {
       let p: usize = __alloc(` + size + `);
       __store_i64(p, i as i64);
-      got = got.append(p as i64);
+      got = got.append((p << 8 >> 8) as i64);
       i = i + 1;
     }
     i = 0;
@@ -48,7 +51,7 @@ func freeLinkRoundTripSrc(size string) string {
     let again: i64[] = [];
     i = 0;
     while (i < 12) {
-      again = again.append(__alloc(` + size + `) as i64);
+      again = again.append((__alloc(` + size + `) << 8 >> 8) as i64);
       i = i + 1;
     }
     let ok: boolean = true;

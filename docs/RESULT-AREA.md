@@ -1,6 +1,6 @@
 # Results in an area of the caller's frame
 
-Status: [plan] steps 1 to 4 are done. Step 5 is open. Tracking issue: #16964.
+Status: [reference] steps 1 to 5 are done. Tracking issue: #16964.
 
 ## The problem
 
@@ -230,6 +230,66 @@ The area is not a box, so nothing releases it.
    `Out` whole and gives it to the next call
    (`TestSelfHostServeAllocsCensusTLS` names the site). The box goes only
    when such a caller gives the parts on, with no box between.
+
+   Done (`TestSelfHostResultAreaGivenOn`):
+
+   - A caller that returns a call result as the payload of its own area
+     result does not keep the result whole (`sempair.taken_apart`). The
+     callee writes the parts, and the caller writes them to its own area.
+   - The base of an update stays split when each caller takes the new
+     record apart (`sempair.update_apart`).
+   - A parameter stays whole for the reuse of its box only when the result
+     is a box (`sempair.boxed_result`).
+
+   Done (`TestSelfHostResultAreaLoop`), in the split of a parameter:
+
+   - A record parameter with a counted part stays split at a phi or a
+     construction when the result carries the record as parts and each
+     caller takes it apart (`sempair.param_read_apart`). The second word of
+     a pair is a box, so a pair result keeps the parameter whole
+     (`sempair.returns_parts`).
+   - The test of the callers follows phis, constructions and returns
+     (`sempair.result_apart`).
+
+   Where a record changes in place:
+
+   - An update of a call result reuses its box, so the caller keeps that
+     result whole, unless the record is fresh.
+   - An update of a phi stays apart only when each record that reaches the
+     phi is a parameter, a construction, or a field of a call result
+     (`sempair.base_fresh`). A caller that keeps a whole call result builds
+     a box for it.
+   - A record parameter with a counted part and as many fields as the
+     result keeps its box for the result (`sempair.reuses_box`). It stays
+     split only when the result carries parts and a caller takes them apart.
+   - A part of a split update base that changes in place with `with`,
+     `append` or `truncate` stays counted (`sempair.counted_changes`).
+
+   In the layout of the area:
+
+   - An update of a record that travels as parts builds a fresh record, so
+     the area takes it apart (`semscalarreturn.fresh_within`). A field read
+     of a payload that a construction builds is fresh in the same way.
+   - A payload read from a phi of split call results and variant
+     constructions is taken apart (`sempair.split_payload`).
+
+   In the test of the callers (`sempair.taken_apart`):
+
+   - A construction that no use keeps whole keeps none of its arguments
+     whole (`sempair.constructions_apart`). A payload that a caller wraps
+     again in its own `Ok` is then not kept whole.
+   - A callee that builds each area result keeps its area while a caller
+     takes the result apart. A caller that keeps the result whole builds
+     the box from the parts.
+
+   Done (`TestSelfHostResultAreaInstance`): a generic instance with an area
+   result gets the parameters and the modes of its lowered body as its
+   contract (`semlower.physical_contracts`).
+   Without them, the certifier and each caller read an owned argument as a
+   borrow.
+
+   The TLS server makes 2.00 allocations a request, not 4.00. The two that
+   stay are copies of bytes, not boxes of a result.
 
 Each step is one pull request with its own test, on x86-64, arm64 and
 wasm32, under `FERN_LEAKCHECK`.
