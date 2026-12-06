@@ -110,7 +110,7 @@ pub function nested_fn_cycle(sibs: NestedFn[], name: string): string[] {
   return out;
 }
 
-function hl_has_rec_local(stmts: ast.Stmt[]): boolean {
+pub function has_recursive_local(stmts: ast.Stmt[]): boolean {
   if (hl_list_has_cycle(stmts)) {
     return true;
   }
@@ -129,7 +129,7 @@ function hl_owned_lists_have_cycle(st: ast.Stmt): boolean {
   match (st) {
     ast.StmtVar(v) => {
       if let ast.ExprLambda(lam) = v.init {
-        return hl_has_rec_local(lam.body);
+        return has_recursive_local(lam.body);
       }
       return false;
     },
@@ -446,7 +446,7 @@ function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: ast.FuncDecl[
 }
 
 function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]): (ast.Stmt[], ast.FuncDecl[]) {
-  if (!hl_has_rec_local(stmts)) {
+  if (!has_recursive_local(stmts)) {
     return (stmts, hoisted);
   }
   let out: ast.Stmt[] = [];
@@ -574,7 +574,7 @@ pub function hoist_local_funcs_module(mod: parser.Module, box_captures: (ast.Fun
   let fns = parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls);
   for i in 0..mod.funcs.len() {
     let fn = mod.funcs[i];
-    if (!hl_has_rec_local(fn.body)) {
+    if (!has_recursive_local(fn.body)) {
       funcs = funcs.append(fn);
       continue;
     }

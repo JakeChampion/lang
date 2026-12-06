@@ -9,6 +9,7 @@ import "./util";
 import "./astwalk";
 import "./decltypes";
 import "./lexical";
+import "./localfuncs";
 import "./checker";
 import "./typeinfo";
 import "./callsubst";
@@ -3769,7 +3770,17 @@ function box_wide_captures(fd: ast.FuncDecl, gfns: string[], structs: irtables.S
 }
 
 pub function box_recursive_captures(fd: ast.FuncDecl): ast.FuncDecl {
-  return box_mutated_scalar_captures(lexical.resolve_func(fd).func);
+  let outer = box_mutated_scalar_captures(lexical.resolve_func(fd).func);
+  function nested(e: ast.Expr): ast.Expr {
+    if let ast.ExprLambda(lam) = e {
+      if (!parser.is_value_block_origin(lam.origin) && localfuncs.has_recursive_local(lam.body)) {
+        let frame = ast.FuncDecl { ...fd, params: lam.params, body: lam.body, line: lam.line, col: lam.col };
+        return ast.ExprLambda(ast.ExprLambda { ...lam, body: box_mutated_scalar_captures(frame).body });
+      }
+    }
+    return e;
+  }
+  return ast.FuncDecl { ...outer, body: astwalk.map_stmts(outer.body, nested) };
 }
 
 function box_mutated_scalar_captures(fd: ast.FuncDecl): ast.FuncDecl {
