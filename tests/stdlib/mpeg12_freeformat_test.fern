@@ -294,14 +294,28 @@ function stream_case(encoded: string, reference: string, one: boolean, channels:
   let Ok(second) = again else {
     return Err("initialize tagged reader");
   };
-  return stream_samples(second, tagged(bytes), expected, channels, frames);
+  let file = tagged(bytes);
+  whole_file(file, expected, one, limits)?;
+  return stream_samples(second, file, expected, channels, frames);
+}
+
+function whole_file(file: [u8], expected: [u8], one: boolean, limits: pcm.Limits): Result[void, string] {
+  let samples = if (one) {
+    match (mp1.decode(file, limits)) { Ok(v) => v.samples, Err(e) => { return Err(e.message()); } }
+  } else {
+    match (mp2.decode(file, limits)) { Ok(v) => v.samples, Err(e) => { return Err(e.message()); } }
+  };
+  if (samples.len() != expected.len() / 4) {
+    return Err("tagged file length");
+  }
+  return mp2_check.samples(samples, samples.len(), expected, 0);
 }
 
 function tagged(bytes: [u8]): u8[] {
   let v2 = tags.id3(7, false).with(3, 2);
   let v3 = tags.id3(0, false).with(3, 3);
   let prefix = tags.concat(tags.concat(v2, v3), tags.id3(9001, true));
-  return tags.concat(prefix, bytes);
+  return tags.concat(tags.concat(prefix, bytes), tags.concat(tags.ape(tags.pattern(8500), true), tags.id3v1()));
 }
 
 function stream_samples(own input: streaming.Input, bytes: u8[], expected: [u8], channels: i32, frames: i32): Result[void, string] {
@@ -393,6 +407,65 @@ function tag_errors(): test.TestOutcome {
   return test.pass();
 }
 
+function embedded_tag(): test.TestOutcome {
+  // A silent 192 kbit/s Layer I frame has ancillary bits after its zero allocations.
+  let bytes = __alloc_u8(208).with(0, 255u8).with(1, 255u8).with(2, 96u8).with(3, 192u8);
+  bytes = bytes.with(80, 84u8).with(81, 65u8).with(82, 71u8);
+  let limits = pcm.default_limits();
+  let Ok(raw) = mp1.decode_raw(bytes, limits) else {
+    return test.fail("raw silence");
+  };
+  let Ok(file) = mp1.decode(bytes, limits) else {
+    return test.fail("embedded TAG");
+  };
+  if (file.samples != raw.samples || file.samples.len() != 384) {
+    return test.fail("embedded TAG samples");
+  }
+  let Ok(index) = mp1.seek_index(bytes, 1, limits) else {
+    return test.fail("embedded TAG seek index");
+  };
+  let Ok(last) = index.read_into(bytes, 383i64, 1, [1.0f32]) else {
+    return test.fail("embedded TAG seek");
+  };
+  return test.assert_eq(last[0], 0.0f32);
+}
+
+function trailer_result(file: u8[], limit: i32): Result[void, source.ReadError] {
+  let input = streaming.layer2(pcm.Limits { ...pcm.default_limits(), max_input_bytes: limit }, source.default_limits())?;
+  let read = chunks.bytes_reader(file, cell_new(0), cell_new(0), true);
+  let (after, _) = input.next_with(read, spectral.zeros(2304))?;
+  let (_, last) = after.next_with(read, [])?;
+  if let Some(_) = last {
+    return Err(source.ReadAudio(pcm.Header));
+  }
+  return Ok(());
+}
+
+function trailer_errors(): test.TestOutcome {
+  let Ok(frame) = ref.unpack(mp2_smoke_vectors.vector().encoded) else {
+    return test.fail("fixture");
+  };
+  let tag = tags.id3v1();
+  let short = tags.concat(frame, tag[:127]);
+  if let Ok(_) = trailer_result(short, 16384) {
+    return test.fail("short ID3v1");
+  }
+  if let Ok(_) = mp2.decode(short, pcm.default_limits()) {
+    return test.fail("short file tag");
+  }
+  if let Ok(_) = mp2.seek_index(short, 8, pcm.default_limits()) {
+    return test.fail("short seek tag");
+  }
+  let file = tags.concat(tags.concat(tags.id3(0, false), frame), tags.ape(tags.pattern(1900), false));
+  if let Err(source.ReadAudio(pcm.Limit)) = trailer_result(file, 1941) {} else {
+    return test.fail("combined tag budget");
+  }
+  if let Err(e) = trailer_result(file, 1942) {
+    return test.fail(e.message());
+  }
+  return test.pass();
+}
+
 function stream_errors(): test.TestOutcome {
   let Ok(bytes) = ref.unpack(mp2_smoke_vectors.vector().encoded) else {
     return test.fail("fixture");
@@ -422,6 +495,8 @@ function main(): i32 {
   runner = runner.it("Layer II seeks match independent PCM", seek_references);
   runner = runner.it("bounded short reads match independent PCM", stream_references);
   runner = runner.it("truncated, protected and over-budget source frames", stream_errors);
+  runner = runner.it("preserves TAG signatures inside the last audio frame", embedded_tag);
+  runner = runner.it("validates trailing tags and charges both ends to the metadata budget", trailer_errors);
   runner = runner.it("rejects truncated, malformed and oversized leading tags", tag_errors);
   return runner.finish();
 }

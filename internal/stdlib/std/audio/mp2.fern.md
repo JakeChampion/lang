@@ -16,7 +16,7 @@ Frame scratch is bounded and does not remain in decoder state.
 `decode_frame_with` consumes and returns this workspace on every call.
 The caller can release it independently of decoder history.
 Unique workspace arrays retain storage across successful frames. Payload errors can replace scratch storage.
-The complete-input decoder reuses one workspace across its frames.
+The complete-input decoder reuses one workspace across its frames. `decode_raw` takes consecutive audio frames.
 
 `decode_frame_into` consumes caller-owned PCM storage and preserves entries after the valid sample prefix on success.
 That prefix contains `frame.frames * frame.channels` samples.
@@ -29,7 +29,7 @@ The complete-input convenience method requires consecutive compatible frames and
 Allocation, quantization, and synthesis follow scalar minimp3 at `ea99364f61c14656440e8d77e9c233ccf3124633` under CC0.
 The module executes Fern code and needs no external codec library.
 
-Leading ID3v2 tags are supported when seeking. Supply the complete tagged byte view to both index construction and reads.
+`decode` and `seek_index` accept leading ID3v2 tags and trailing APE or ID3v1 tags. Supply the complete tagged byte view to both index construction and reads.
 
 `seek_index` builds a bounded header index. `read_into` reads a range in PCM frames from the same immutable bytes and preserves the output suffix. It decodes at most one prior frame to restore synthesis history.
 
@@ -206,6 +206,11 @@ pub function (own d: Decoder) decode_packet_with(packet: [u8], own output: f32[]
 pub function (own d: Decoder) decode_frame(input: [u8], at: i32, limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
   let h = match (located(input, at, d.free_bytes, limits)) { Ok(value) => value, Err(e) => { return (d, Err(e)); } };
   return decode_located_frame(d, input, at, h, spectral.zeros(1152 * h.channels));
+}
+
+// Decode an MPEG file with optional leading ID3v2 and trailing APE/ID3v1 tags.
+pub function decode(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioError] {
+  return seek.with_audio(input, limits, (audio: [u8], _: i32): Result[Decoded, pcm.AudioError] => decode_raw(audio, limits));
 }
 
 pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioError] {

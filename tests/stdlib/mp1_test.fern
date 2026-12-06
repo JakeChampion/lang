@@ -151,7 +151,7 @@ function sample_extent(): test.TestOutcome {
 function seek_case(encoded: string, reference: string, channels: i32): Result[void, string] {
   let input = ref.unpack(encoded)?;
   let expected = ref.unpack(reference)?;
-  seek_ranges(tags.concat(tags.id3(511, true), input), expected, channels)?;
+  seek_ranges(tags.concat(tags.concat(tags.id3(511, true), input), tags.concat(tags.ape(tags.pattern(97), false), tags.id3v1())), expected, channels)?;
   seek_ranges(input, expected, channels)?;
   return check_preroll(input, 17 * channels, pcm.default_limits());
 }
