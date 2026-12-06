@@ -649,6 +649,10 @@ func rgPcreCases() []rgCase {
 	for _, l := range lines {
 		cases = append(cases, rgCase{args: rgArgs(l)})
 	}
+	subject := "aα\nあ漢ア\nㄅ漢\n한漢\n١۲\n１２\nーア\nーa\n"
+	for _, pattern := range []string{"^(*sr:.+)$", "^(*atomic_script_run:.+)$", "^(*script_run:.+).$", "^(*asr:.+).$", "^(*sr:.+)(*MARK:x).$"} {
+		cases = append(cases, rgCase{args: []string{"-P", "-o", pattern, "-"}, stdin: subject})
+	}
 	return cases
 }
 

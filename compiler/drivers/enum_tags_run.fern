@@ -27,6 +27,14 @@ function gap(decls: ast.StructDecl[]): string {
   return g;
 }
 
+function places(ops: ir.Op[]): string {
+  let out = "";
+  for op in ops {
+    out = out + " " + util.i32_to_string(op.i32_imm);
+  }
+  return out;
+}
+
 function main(): i32 {
   let split = [decl("A", "E"), decl("X", ""), decl("B", "E"), decl("P", "F"), decl("A", "E"), decl("C", "E"), decl("Q", "F")];
   let out = "gap before: " + gap(split) + "\n";
@@ -43,6 +51,12 @@ function main(): i32 {
   out = out + "order moved: [" + irtables.variant_order_fault([ir.op_variant_below("E$B", 4), ir.op_variant_below("E$C", 2)], tab) + "]\n";
   out = out + "order joined: [" + irtables.variant_order_fault([ir.op_variant_below("E$B", 2), ir.op_variant_below("E$C", 2)], tab) + "]\n";
   out = out + "order lost: [" + irtables.variant_order_fault([ir.op_variant_below("E$Z", 2)], tab) + "]\n";
+  let moved = irtables.struct_tab([decl("X", ""), decl("A", "E"), decl("B", "E"), decl("C", "E")]);
+  let table = ir.op_variant_index(["E$A", "E$B", "E$C"], 0);
+  let rebased = irtables.with_variant_places([table, ir.op_variant_below("E$B", 1), ir.op_variant_index(["E$Z"], 7)], moved);
+  out = out + "places:" + places(rebased) + "\n";
+  out = out + "rebased order: [" + irtables.variant_order_fault(rebased.truncate(2), moved) + "]\n";
+  out = out + "unrebased order: [" + irtables.variant_order_fault([table], moved) + "]\n";
   let plain = [decl("X", ""), decl("A", "E"), decl("B", "E")];
   out = out + "kept: " + order(irtables.enum_grouped(plain)) + "\n";
   out = out + "builtin gap: " + gap(parser.inject_builtin_enums([])) + "\n";

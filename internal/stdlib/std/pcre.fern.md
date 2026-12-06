@@ -8,6 +8,8 @@ This module matches the regular expressions of PCRE2 10.42 with a backtracking e
 
 A look-ahead, a look-behind and an atomic group run as a search of their own. When that search succeeds, its choices are gone, as in PCRE2. A possessive repetition is an atomic group.
 
+A script-run group (`(*sr:...)` or `(*script_run:...)`) checks the matched text using the Unicode 14 script extensions and decimal digit sets of PCRE2 10.42. The group can backtrack. Its atomic spelling, `(*asr:...)` or `(*atomic_script_run:...)`, commits to the inner match before checking the text.
+
 A call of a group, such as `(?1)`, keeps its choices, as in PCRE2 10.30 and later: a later failure can go back into the call. The call has a frame that holds the captures at the call, and they come back at its end. A call of the whole pattern, `(?R)`, and a call that ends with `(*ACCEPT)`, drop their choices, as PCRE2 does. A call of a group in the same group at the same offset gives the error of PCRE2.
 
 The verbs (*COMMIT), (*PRUNE), (*SKIP), (*SKIP:NAME), (*THEN) and (*MARK:NAME) put an entry on the stack. When the search backtracks onto the entry, the verb acts, and the stack carries its effect back. Each entry then acts as the frame of PCRE2 at the same point acts. A branch can catch (*THEN), and a call can end the effect of a verb in it. A look-around has the rules of PCRE2 for each verb.
@@ -66,6 +68,7 @@ function main(): i32 {
 <<types>>=
 import "std/option";
 import "std/unicode";
+import "std/pcre/scriptdata";
 import "core/error";
 import "core/cmp";
 
@@ -209,7 +212,7 @@ enum PNode {
   NEmpty,
 }
 
-struct PGroupData { idx: i32, node: PNode }
+struct PGroupData { idx: i32, node: PNode, script_run: boolean }
 
 // The branches of an alternation, and the offset where each one ends: its
 // `|`, or the end of the group. The ends are empty when the parser did not
@@ -273,6 +276,10 @@ const LOOK_AHEAD_NA: i32 = 5;
 const LOOK_BEHIND_NA: i32 = 6;
 
 const ATOMIC: i32 = 0;
+
+const SCRIPT_RUN: i32 = 7;
+
+const ATOMIC_SCRIPT_RUN: i32 = 9;
 
 // A look-around that is the condition of a group: its kind plus COND.
 const COND: i32 = 8;
@@ -1210,14 +1217,17 @@ function __pc_accept(cx: PCtx): PNode {
   return NAccept(PAcceptData { closes: closes, in_look: cx.looks.get() > 0 });
 }
 
-// An assertion such as (*pla:...) at `at`, whose name ends at `i`. The
-// script runs, such as (*sr:...), need the Script_Extensions property, and
-// give the error of a name that is not known.
+// An alphabetic group such as (*pla:...) or (*script_run:...).
 function __pc_alpha(cx: PCtx, at: i32, name: string, i: i32, f: i32, depth: i32): PParse {
   let kind = __pc_alpha_kind(name);
   if (i >= cx.p.len() || cx.p[i] != 58u8 || kind < 0) {
     __pc_fail(cx, i, 195);
     return PParse { node: NEmpty, pos: cx.p.len(), f: f };
+  }
+  if (kind == SCRIPT_RUN || kind == ATOMIC_SCRIPT_RUN) {
+    let b = __pc_body(cx, i + 1, f, depth, -1);
+    let body = if (kind == ATOMIC_SCRIPT_RUN) { NAtomic(PAtomicData { node: b.node }) } else { b.node };
+    return PParse { ...b, node: NGroup(PGroupData { idx: -1, node: body, script_run: true }) };
   }
   if (kind == ATOMIC) {
     let b = __pc_body(cx, i + 1, f, depth, -1);
@@ -1238,6 +1248,8 @@ function __pc_alpha_kind(name: string): i32 {
     "napla" | "non_atomic_positive_lookahead" => LOOK_AHEAD_NA,
     "naplb" | "non_atomic_positive_lookbehind" => LOOK_BEHIND_NA,
     "atomic" => ATOMIC,
+    "sr" | "script_run" => SCRIPT_RUN,
+    "asr" | "atomic_script_run" => ATOMIC_SCRIPT_RUN,
     _ => -1,
   };
 }
@@ -1309,9 +1321,9 @@ function __pc_body(cx: PCtx, at: i32, f: i32, depth: i32, idx: i32): PParse {
     return r;
   }
   if (idx > 0) {
-    cx.bodies.set(cx.bodies.get().append(PGroupData { idx: idx, node: r.node }));
+    cx.bodies.set(cx.bodies.get().append(PGroupData { idx: idx, node: r.node, script_run: false }));
   }
-  return PParse { node: NGroup(PGroupData { idx: idx, node: r.node }), pos: r.pos + 1, f: f };
+  return PParse { node: NGroup(PGroupData { idx: idx, node: r.node, script_run: false }), pos: r.pos + 1, f: f };
 }
 
 // A group of (?|...), where each alternative numbers its groups from the
@@ -1341,7 +1353,7 @@ function __pc_reset(cx: PCtx, at: i32, f0: i32, depth: i32): PParse {
     __pc_fail(cx, pos, 114);
   }
   let node = if (branches.len() == 1) { branches[0] } else { NAlt(PAltData { items: branches, ends: ends }) };
-  return PParse { node: NGroup(PGroupData { idx: -1, node: node }), pos: pos + 1, f: f0 };
+  return PParse { node: NGroup(PGroupData { idx: -1, node: node, script_run: false }), pos: pos + 1, f: f0 };
 }
 
 // A look-around whose group starts at `at`, with its body at `body`.
@@ -2600,6 +2612,9 @@ const OP_RESTORE: i32 = 23;
 // one in a loop register.
 const OP_AT_REG: i32 = 24;
 
+// Check the subject between a saved start offset and the current offset.
+const OP_SCRIPT_RUN: i32 = 25;
+
 // The program under construction: the instructions, the searches of their
 // own, the next free loop register, the rows of `alts`, and the context.
 struct PGen { code: i32[], subs: i32[], regs: i32, alts: i32[], cx: PCtx }
@@ -2785,6 +2800,12 @@ function __pc_gen(own g: PGen, x: PNode): PGen {
       return __pc_gen_alt(g, a, -2);
     },
     NGroup(d) => {
+      if (d.script_run) {
+        let reg = g.regs;
+        g = __pc_emit(PGen { ...g, regs: reg + 1 }, OP_MARK, reg, 0);
+        g = __pc_gen(g, d.node);
+        return __pc_emit(g, OP_SCRIPT_RUN, reg, 0);
+      }
       if (d.idx < 0) {
         return __pc_gen(g, d.node);
       }
@@ -3781,6 +3802,9 @@ function __pc_plain_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32
       sp += 3;
       slots = slots.with(slot, pos);
       pc += 1;
+    } else if (op == OP_SCRIPT_RUN) {
+      ok = __pc_script_run(re, text, slots[regs + a], pos);
+      pc += 1;
     } else if (op == OP_CHECK) {
       pc = if (slots[regs + a] == pos) { code[3 * pc + 2] } else { pc + 1 };
     } else if (op == OP_ASSERT) {
@@ -4026,6 +4050,9 @@ function __pc_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32, fram
       st = __pc_push(st, sp, E_UNDO, slot, slots[slot]);
       sp += 3;
       slots = slots.with(slot, pos);
+      pc += 1;
+    } else if (op == OP_SCRIPT_RUN) {
+      ok = __pc_script_run(re, text, slots[regs + a], pos);
       pc += 1;
     } else if (op == OP_CHECK) {
       pc = if (slots[regs + a] == pos) { code[3 * pc + 2] } else { pc + 1 };
@@ -4425,6 +4452,138 @@ function __pc_back_chars(re: Pcre, text: string, pos: i32, n: i32): i32 {
     }
   }
   return at;
+}
+
+// Each record encodes a range start, primary script class, script-set index
+// and digit-set index in printable six-bit digits, least significant first.
+function __pc_script_number(table: string, at: i32, digits: i32): i32 {
+  let value = 0;
+  for i in 0..digits {
+    value |= table[at + i] as i32 - 32 << 6 * i;
+  }
+  return value;
+}
+
+function __pc_script_row(cp: i32): i32 {
+  let lo = 0;
+  let hi = scriptdata.ROWS.len() / 9;
+  while (lo + 1 < hi) {
+    let mid = lo + (hi - lo) / 2;
+    if (__pc_script_number(scriptdata.ROWS, 9 * mid, 4) <= cp) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo * 9;
+}
+
+function __pc_script_word(at: i32): u64 {
+  let word = 0u64;
+  for i in 0i32..10i32 {
+    word |= scriptdata.MASKS[at + i] as u64 - 32u64 << (6 * i) as u64;
+  }
+  return word;
+}
+
+// Han may combine with Japanese kana, Mandarin Bopomofo, or Korean Hangul.
+// The five special script IDs occupy bits 1 through 5 of the first word.
+const SR_HAN: i32 = 1;
+
+const SR_KANA: i32 = 2;
+
+const SR_BOPOMOFO: i32 = 4;
+
+const SR_HANGUL: i32 = 5;
+
+const SR_GENERAL: i32 = 6;
+
+function __pc_script_family(family: i32, primary: i32, mask: u64): i32 {
+  let han = (mask & 2u64) != 0u64;
+  let east = mask & 60u64;
+  if (family == SR_HAN && primary != SR_HAN) {
+    if (east == 0u64) {
+      return -1;
+    }
+    if (east == 16u64) {
+      return SR_BOPOMOFO;
+    }
+    if (east == 12u64) {
+      return SR_KANA;
+    }
+    return family;
+  }
+  if (han || family == SR_KANA && (east & 12u64) != 0u64
+    || family == SR_BOPOMOFO && (east & 16u64) != 0u64
+    || family == SR_HANGUL && (east & 32u64) != 0u64) {
+    return family;
+  }
+  return -1;
+}
+
+function __pc_script_run(re: Pcre, text: string, start: i32, end: i32): boolean {
+  if (start >= end) {
+    return true;
+  }
+  let (_, first_width) = __pc_char_at(re, text, start);
+  if (start + first_width >= end) {
+    return true;
+  }
+  let pos = start;
+  let family = SR_GENERAL;
+  let digit = 0;
+  let low = ~0u64;
+  let middle = ~0u64;
+  let high = ~0u64;
+  let range_start = 0;
+  let range_end = 0;
+  while (pos < end) {
+    let (cp, width) = __pc_char_at(re, text, pos);
+    if (cp < 0 || width == 0) {
+      return false;
+    }
+    pos += width;
+    // Repeated characters from one range impose the same constraint.
+    if (cp >= range_start && cp < range_end) {
+      continue;
+    }
+    let row = __pc_script_row(cp);
+    range_start = __pc_script_number(scriptdata.ROWS, row, 4);
+    range_end = if (row + 9 == scriptdata.ROWS.len()) { 0x110000 } else { __pc_script_number(scriptdata.ROWS, row + 9, 4) };
+    let primary = __pc_script_number(scriptdata.ROWS, row + 4, 1);
+    if (primary == 0) {
+      return false;
+    }
+    let decimal = __pc_script_number(scriptdata.ROWS, row + 7, 2);
+    if (decimal != 0) {
+      if (digit != 0 && decimal != digit) {
+        return false;
+      }
+      digit = decimal;
+    }
+    let at = __pc_script_number(scriptdata.ROWS, row + 5, 2) * 30;
+    let a = __pc_script_word(at);
+    let b = __pc_script_word(at + 10);
+    let c = __pc_script_word(at + 20);
+    if ((a | b | c) == 0u64) {
+      continue;
+    }
+    if (family == SR_GENERAL) {
+      low &= a;
+      middle &= b;
+      high &= c;
+      if ((low | middle | high) == 0u64) {
+        return false;
+      }
+      family = if (primary == 3) { SR_KANA } else { primary };
+    } else {
+      family = __pc_script_family(family, primary, a);
+      if (family < 0) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 // The character at `pos` and its count of bytes, or -1 at the end and at a

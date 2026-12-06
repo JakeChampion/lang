@@ -76,6 +76,22 @@ function test_repetitions(): test.TestOutcome {
   ]);
 }
 
+function test_script_runs(): test.TestOutcome {
+  let full = "^(*sr:.+)$";
+  let got = [
+    m("^(*sr:)$", ""), m(full, "éa!"), m(full, "aα"), m(full, "あ漢ア"), m(full, "ㄅ漢"), m(full, "한漢"),
+    m(full, "あ한"), m(full, "ーア"), m(full, "ーa"), m(full, "á"), m(full, "١۲"), m(full, "١٣"), m(full, "1９"),
+    m(full, "͸"), m(full, "x͸"), m(full, "🫨x"),
+    m("^(?:(*script_run:(.+))).$", "aα"), m("^(*asr:.+).$", "aα"),
+    m("^(*atomic_script_run:..)$", "aa"), m("^(*sr:.+)(*MARK:x).$", "aα"),
+    m("^(?=(*sr:.+)$)..$", "αα"), m("^(*sr:(*sr:..).)$", "漢アあ"),
+  ];
+  return test.assert_eq_array(got, [
+    "0-0", "0-4", "", "0-9", "0-6", "0-6", "", "0-6", "", "0-3", "", "0-4", "",
+    "0-2", "", "", "0-3:0-1", "", "0-2", "0-3", "0-4", "0-9",
+  ]);
+}
+
 function test_groups_and_references(): test.TestOutcome {
   let got = [
     m("(\\w)\\1", "abccd"), m("(?<x>a)\\k<x>", "aa"), m("(?P<n>o)(?P=n)", "foo"), m("(a)\\g{-1}", "aa"),
@@ -947,6 +963,7 @@ function main(): i32 {
   let r = test.new("std/pcre");
   r = r.it("literals and classes", test_literals_and_classes);
   r = r.it("repetitions", test_repetitions);
+  r = r.it("Unicode script runs", test_script_runs);
   r = r.it("groups and references", test_groups_and_references);
   r = r.it("assertions", test_assertions);
   r = r.it("options", test_options);

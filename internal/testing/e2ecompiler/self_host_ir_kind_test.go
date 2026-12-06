@@ -27,6 +27,8 @@ func TestSelfHostIRKindRegistry(t *testing.T) {
 		"add=21\n" +
 		"call_direct=149\n" +
 		"return=160\n" +
+		"br_table=594\n" +
+		"variant_index=595\n" +
 		"is_const const_i32=1 const_str=1 add=0\n" +
 		"is_term return=1 br=1 exit=1 brif=0\n" +
 		"is_fold add=1 div_s=1 ge_s=1 fadd=0\n" +
