@@ -3611,7 +3611,16 @@ pub function (s: Scope) has_struct(name: string): boolean {
 }
 
 function (s: Scope) lookup_struct(name: string): Option[StructSig] {
-  return find_struct_sig(s.structs, name);
+  let declared = find_struct_sig(s.structs, name);
+  if (declared.is_none() && semtypes.is_fd_handle_name(name)) {
+    return Some(fd_handle_sig(name));
+  }
+  return declared;
+}
+
+// A built-in handle has no declaration. Its one field is the descriptor.
+function fd_handle_sig(name: string): StructSig {
+  return StructSig { name: name, field_names: ["fd"], field_types: [typeinfo.t_i32()], type_params: [], const_params: [], field_type_names: ["i32"], variant_field_names: [], derives: [], enum_owner: "", opaque: false, module: "", must_consume: false, secret: false };
 }
 
 function (s: Scope) lookup_variant(name: string): Option[StructSig] {
@@ -7114,9 +7123,6 @@ function check_field_access_expr(fa: ast.ExprFieldAccess, s: Scope): typeinfo.Ty
 }
 
 function field_access_result_type(field: string, ot: typeinfo.Type, s: Scope): typeinfo.Type {
-  if (field == "fd" && semtypes.is_fd_handle(ot)) {
-    return typeinfo.t_i32();
-  }
   match (ot) {
     typeinfo.TypeStruct(sn) => {
       return struct_field_type(sn, field, s);
@@ -15843,8 +15849,6 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
                 out = util.append_diags(out, callable_arg_diags(c, check_expr(c.callee, s), s));
               }
             }
-          } else if (semtypes.is_fd_handle_name(sn.name)) {
-            out = out.append(handle_member_diag(sn.name, mfa));
           }
         }
       }
@@ -16836,10 +16840,6 @@ function call_diags_slice(s2: ast.ExprSlice, s: Scope, out: util.Diag[]): util.D
 
 // E043 for a member that a built-in handle does not have. A handle has no
 // struct declaration, and `fd` is its one field.
-function handle_member_diag(name: string, fa: ast.ExprFieldAccess): util.Diag {
-  return access_fix(dg_at("E043", "struct " + name + " has no field or method \"" + fa.field + "\"", fa.line, fa.col), fa, ["fd"]);
-}
-
 function call_diags_field_access(fa: ast.ExprFieldAccess, s: Scope, out: util.Diag[]): util.Diag[] {
   let qen = qual_enum_name(fa.obj, s);
   if (qen.len() > 0) {
@@ -16863,8 +16863,6 @@ function call_diags_field_access(fa: ast.ExprFieldAccess, s: Scope, out: util.Di
         if (!util.has_str(fsig.field_names, fa.field)) {
           out = out.append(s.member_fix(dg_at("E043", "struct " + util.demangle(sn.name) + " has no field or method \"" + fa.field + "\"", fa.line, fa.col), fa, fsig));
         }
-      } else if (semtypes.is_fd_handle_name(sn.name) && fa.field != "fd") {
-        out = out.append(handle_member_diag(sn.name, fa));
       }
     },
     typeinfo.TypeTuple(tt) => {
@@ -35737,8 +35735,9 @@ pub function signature_receiver(s: Scope, sig: FuncSig): typeinfo.Type {
   return type_from_name_erasing_tparams(sig.receiver, sig.all_type_params, s.type_names());
 }
 
+// The declaration of a struct. A built-in handle has none.
 pub function struct_sig(s: Scope, name: string): Option[StructSig] {
-  return s.lookup_struct(name);
+  return find_struct_sig(s.structs, name);
 }
 
 pub function struct_type_params(s: Scope, name: string): string[] {
