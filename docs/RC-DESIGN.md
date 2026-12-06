@@ -798,7 +798,8 @@ pointer that flows through the program points past the header.
   shapes, and a record can have 65,535 fields. On wasm32 a record keeps its
   shape in its first slot.
 - A value of an enum whose variants hold no field is the index of its
-  variant, and not an address (`ssasem.immediate_enum`).
+  variant (`ssasem.immediate_enum`). The reuse planner excludes these values
+  on both sides of a pair. Only a heap box can supply storage to a constructor.
 - A value of an **enum of structs** is the box of the struct that its variant
   holds (`semsource.carried`). Each variant of such an enum holds one struct
   with no type parameters, and no two variants hold the same struct. The

@@ -56,7 +56,16 @@ impl error.Error for Fault {
   return None;
 }
 
+@noinline function chooseColor(n: i32, color: Color, xs: i64[]): Color {
+  if (n <= 0) { return color; }
+  let scratch = [xs.len()];
+  if (scratch[0] == 1) { return Blue; }
+  return color;
+}
+
 function main(): i32 {
+  if (chooseColor(1, chooseColor(0, Green, [0i64]), [0i64]) != Blue) { return 13; }
+  if (chooseColor(1, Green, []) != Green) { return 14; }
   let cs: Color[] = [];
   for i in 0..7 { cs = cs.append(pick(i)); }
   let total = 0;
