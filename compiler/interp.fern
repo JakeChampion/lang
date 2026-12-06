@@ -568,7 +568,17 @@ function bind_destructure(env: Env, d: ast.Destr, val: Value): (Env, Value) {
       }
       return (out, v_void());
     }
-    return (env, v_err("destructuring `" + text + "`: initialiser is not a struct"));
+    for i in 0..binds.len() {
+      if (i >= d.fields.len()) {
+        break;
+      }
+      let fv = handle_field(val, d.fields[i]);
+      if (is_err(fv)) {
+        return (env, v_err("destructuring `" + text + "`: initialiser is not a struct"));
+      }
+      out = out.bind(binds[i].name, fv);
+    }
+    return (out, v_void());
   }
   if (binds.len() == 1 && binds[0].nested.len() == 0) {
     return (out.bind(binds[0].name, val), v_void());
@@ -7695,19 +7705,21 @@ function eval_expr_field_access(fa: ast.ExprFieldAccess, own env: Env): ExprResu
       }
       return with_env(tv.elements[idx], env);
     },
-    VHandle(hv) => {
-      if (fa.field == "fd") {
-        return with_env(handle_fd(hv), env);
-      }
-      return with_env(v_err(handle_kind(hv) + " has no field `" + fa.field + "`"), env);
-    },
     _ => {
-      return with_env(socket_field(ov, fa.field), env);
+      return with_env(handle_field(ov, fa.field), env);
     }
   }
 }
 
-function socket_field(ov: Value, field: string): Value {
+// A field of a value that is not a struct or a tuple. Only a built-in handle
+// has one, and a Socket runs as a word.
+function handle_field(ov: Value, field: string): Value {
+  if let VHandle(hv) = ov {
+    if (field == "fd") {
+      return handle_fd(hv);
+    }
+    return v_err(handle_kind(hv) + " has no field `" + field + "`");
+  }
   let word = false;
   if let VInt(_) = ov {
     word = true;
