@@ -901,6 +901,9 @@ function reached_native_refusal(m: parser.Module, target: string, shared: boolea
     if (is_c_library(f.import_iface) && !shared) {
       return "@import " + f.name + ": an executable for -target " + target + " has no dynamic loader; build a -shared object to import " + f.import_wit + " from " + f.import_iface;
     }
+    if (f.import_iface.len() > 0 && !is_callback(f) && !is_c_library(f.import_iface) && !target.starts_with("wasm")) {
+      return "@import " + f.name + ": -target " + target + " cannot import " + f.import_wit + " from " + f.import_iface + "; a native target imports only from a shared object with a name such as libc.so.6";
+    }
   }
   return "";
 }
