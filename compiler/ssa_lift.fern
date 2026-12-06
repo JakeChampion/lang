@@ -173,21 +173,21 @@ function kind_facts(): KindFacts {
   ];
   let two: string[] = ["str_concat", "str_eq", "str_cmp", "arr_push", "arr_push_owned", "arr_push_i64", "arr_push_f64", "arr_push_owned_i64", "arr_push_owned_f64"];
   let one: string[] = [
-    "tcp_listen", "tcp_accept", "tcp_local_port", "tcp_close", "umask", "statfs", "map_file", "fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_stat", "fd_flags", "reader_from_fd", "open_dir", "remove_dir", "chdir", "chroot", "setuid", "setgid", "setgroups", "sysctl", "proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status",
+    "tcp_listen", "tcp_accept", "tcp_local_port", "tcp_close", "prctl_query", "secret_map", "umask", "statfs", "map_file", "fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_stat", "fd_flags", "reader_from_fd", "open_dir", "remove_dir", "chdir", "chroot", "setuid", "setgid", "setgroups", "sysctl", "proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status",
     "str_from_bytes", "alloc", "alloc_u8", "alloc_uninit", "raw_alloc", "print_str", "eprint_str",
     "read_file", "read_file_bytes", "remove_dir_all", "remove_file", "create_dir_all",
     "read_dir", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "env", "stat", "lstat", "putchar", "temp_dir", "reader_close", "process_alive", "signal_ignore", "signal_default", "signal_raise", "signal_disposition", "set_priority", "timer_fd", "uname_field", "isatty", "window_size", "termios_get", "sleep_ms", "sleep_ns",
   ];
-  let three: string[] = ["setxattr", "lsetxattr", "setxattr_bytes", "lsetxattr_bytes", "dir_access", "chmod_at", "fd_drop_cache", "reader_seek", "reader_splice", "reader_copy_range", "arr_slice", "subprocess", "str_from_bytes_range", "set_window_size", "termios_set", "proc_exec_as"];
+  let three: string[] = ["tcp_socket_ctl", "setxattr", "lsetxattr", "setxattr_bytes", "lsetxattr_bytes", "dir_access", "chmod_at", "fd_drop_cache", "reader_seek", "reader_splice", "reader_copy_range", "arr_slice", "subprocess", "str_from_bytes_range", "set_window_size", "termios_set", "proc_exec_as"];
   let four: string[] = ["dir_chmod", "mknod", "chown_at"];
   let six: string[] = ["set_file_times", "writer_set_times"];
-  let two_io: string[] = ["getxattr", "lgetxattr", "getxattr_bytes", "lgetxattr_bytes", "dir_open", "chmod", "truncate", "fd_dup_onto", "writer_truncate", "writer_nonblocking", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access", "write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some", "write_some_bytes", "writer_write", "writer_splice_forever", "clock_set", "signal_send", "signal_mask", "set_process_group", "set_extproc", "proc_exec", "poll"];
+  let two_io: string[] = ["secret_lock", "secret_unmap", "getxattr", "lgetxattr", "getxattr_bytes", "lgetxattr_bytes", "dir_open", "chmod", "truncate", "fd_dup_onto", "writer_truncate", "writer_nonblocking", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access", "write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some", "write_some_bytes", "writer_write", "writer_splice_forever", "clock_set", "signal_send", "signal_mask", "set_process_group", "set_extproc", "proc_exec", "poll"];
   let host: string[] = [
     "proc_wait_any",
     "proc_wait_any_nohang",
     "syscall3", "syscall4", "syscall5", "syscall6", "exit", "raw_string", "area",
     "raw_scratch", "raw_environ", "raw_splice_pipe", "raw_cover", "line", "raw_task_state", "drop_state", "raw_vdso", "raw_addr", "monotonic_ns", "now_unix_ms", "now_ns", "random_i32", "priority", "rlimit_nofile", "pipe", "clock_resolution",
-    "hostname", "mounts", "sync", "getcwd", "cpu_count", "geteuid", "getegid", "getuid", "getgid", "getgroups", "environ",
+    "hostname", "mounts", "sync", "disable_core_dumps", "getcwd", "cpu_count", "geteuid", "getegid", "getuid", "getgid", "getgroups", "environ",
     "load", "load_i32", "load_i64", "load_ptr", "store_i32", "store_i64", "store_ptr", "raw_arr_box",
     "map_new", "args", "map_hash_seed", "arr_push_shared_bytes", "arr_push_shared_count",
     "clz", "ctz", "popcount", "bswap", "mmio_load", "mmio_store", "fence", "wfi", "hvc", "smc", "boot_info", "sysreg_read", "sysreg_write", "cache_clean", "cache_flush", "tlb_flush", "tlb_flush_all", "breakpoint", "irq_mask", "irq_unmask", "irq_wait", "irq_pending", "user_run", "cache_sync_code", "atomic_load_acquire", "atomic_store_release", "atomic_fetch_add", "atomic_cas", "secondary_entry", "port_in", "port_out",

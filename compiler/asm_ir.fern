@@ -13819,20 +13819,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    pushq (%rax)\n");
   } else if (o.kind_tag == ir.K_WORKER_UNMAP) {
     s = emit_worker_unmap(s);
-  } else if (o.kind_tag == ir.K_DISABLE_CORE_DUMPS) {
-    s = s.write("    call __fn___fern_disable_core_dumps\n    pushq %rax\n");
-    s = s.need("disable_core_dumps");
-  } else if (o.kind_tag == ir.K_PRCTL_QUERY) {
-    s = s.write("    call __fn___fern_prctl_query\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("prctl_query");
-  } else if (o.kind_tag == ir.K_SECRET_MAP) {
-    s = s.write("    call __fn___fern_secret_map\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("secret_map");
-  } else if (o.kind_tag == ir.K_SECRET_LOCK || o.kind_tag == ir.K_SECRET_UNMAP) {
-    let helper = ir.kind_name(o.kind_tag);
-    s = s.write("    popq %rsi\n    popq %rdi\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_" + helper + "\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need(helper);
   } else if (o.kind_tag == ir.K_CT_MARK) {
     s = s.write("    call __fn___fern_" + asmcore.ct_mark_helper(o.i32_imm) + "\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("ct_mark");
@@ -13849,10 +13835,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
   } else if (o.kind_tag == ir.K_SIGNAL_TAKEN) {
     s = s.write("    popq %rdi\n    call __fern_signal_taken\n    pushq %rax\n");
     s = s.need("signal_taken");
-  } else if (o.kind_tag == ir.K_TCP_SOCKET_CTL) {
-    s = s.write("    popq %rdx\n    popq %rsi\n    popq %rdi\n    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_tcp_socket_ctl\n    addq $24, %rsp\n    pushq %rax\n");
-    s = s.need("tcp_socket_ctl");
   } else if (ir.is_socket_call(o.kind_tag)) {
     let udp_name = ir.kind_name(o.kind_tag) + asmcore.packed_suffix(ir.is_packed(o));
     let udp_argc = ir.op_pops(o);
