@@ -11,6 +11,7 @@
 // The port reads loose objects and packfiles, and writes loose objects.
 import "std/array";
 import "./attr";
+import "./textcache";
 import "./workencoding";
 import "./alternates";
 import "./batchformat";
@@ -767,11 +768,25 @@ function cat_converted(conversion: CatConversion, r: refs.Repo, path: string, oi
   if (mode == "040000" || mode == "40000") {
     return Err("cannot read data blob for " + path);
   }
+  let cache = if (r.config.flag("diff." + name + ".cachetextconv", false) && r.config.get("extensions.refstorage").unwrap_or("files") == "files") { textcache.ref_name(name) } else { "" };
+  if (cache != "") {
+    if let Some(hit) = textcache.get(r, cache, command, oid) {
+      return Ok(Some(hit));
+    }
+  }
   let source = if (mode == "160000") { ("Subproject commit " + oid + "\n").bytes() } else { body };
   let converted = merge.checkout_blob(r, attrs, path, oid, source)?;
+  let output = cat_run_textconv(r.top, path, command, converted)?;
+  if (cache != "") {
+    textcache.put(r, cache, command, oid, output);
+  }
+  return Ok(Some(output));
+}
+
+function cat_run_textconv(top: string, path: string, command: string, converted: u8[]): Result[u8[], string] {
   let back = canon.current_dir().unwrap_or("");
-  if (r.top != "" && r.top != back) {
-    if let Err(e) = chdir(r.top) {
+  if (top != "" && top != back) {
+    if let Err(e) = chdir(top) {
       return Err(why(e));
     }
   }
@@ -805,7 +820,7 @@ function cat_converted(conversion: CatConversion, r: refs.Repo, path: string, oi
   if (out.status != 0) {
     return Err("unable to read files to diff");
   }
-  return Ok(Some(out.stdout));
+  return Ok(out.stdout);
 }
 
 function cat_one(r: refs.Repo, mode: string, name: string, typed: boolean, quote_high: boolean, mm: mailmap.Mailmap, path: Option[string]): i32 {

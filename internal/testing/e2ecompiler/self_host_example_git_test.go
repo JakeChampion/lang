@@ -272,6 +272,42 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 						gitCompare(t, oracle, port, dir, c.input, append([]string{"cat-file", mode}, c.args...)...)
 					}
 				}
+				t.Run("persistent display cache", func(t *testing.T) {
+					path := filepath.Join(dir, "calls")
+					command := "echo invoked >> calls && cat"
+					for k, v := range map[string]string{"user.name": "Cache Test", "user.email": "cache@example.invalid", "diff.cached.textconv": command, "diff.cached.cachetextconv": "true"} {
+						if _, why, code := oracle.run(t, dir, "", "config", k, v); code != 0 {
+							t.Fatal(why)
+						}
+					}
+					if err := os.WriteFile(filepath.Join(dir, ".git", "info", "attributes"), []byte("*.cache diff=cached\n"), 0644); err != nil {
+						t.Fatal(err)
+					}
+					reads := []struct {
+						tool gitTool
+						oid  string
+					}{{port, hash}, {oracle, hash}, {oracle, keyword}, {port, keyword}, {port, hash}}
+					for _, read := range reads {
+						want, _, _ := oracle.run(t, dir, "", "cat-file", "blob", read.oid)
+						out, why, code := read.tool.run(t, dir, "", "cat-file", "--textconv", "--path=a.cache", read.oid)
+						if code != 0 || out != want {
+							t.Fatalf("%s: %q, %s", read.tool.name, out, why)
+						}
+					}
+					if _, why, code := oracle.run(t, dir, "", "config", "diff.cached.textconv", "echo changed >> calls && wc -c <"); code != 0 {
+						t.Fatal(why)
+					}
+					for _, tool := range []gitTool{port, oracle} {
+						out, why, code := tool.run(t, dir, "", "cat-file", "--textconv", "--path=a.cache", keyword)
+						if code != 0 || strings.TrimSpace(out) != "11" {
+							t.Fatalf("%s: converted length %q, %s", tool.name, out, why)
+						}
+					}
+					got, err := os.ReadFile(path)
+					if err != nil || string(got) != "invoked\ninvoked\nchanged\n" {
+						t.Fatalf("driver invocations %q: %v", got, err)
+					}
+				})
 				t.Run("clean and smudge round trip", func(t *testing.T) {
 					for key, value := range map[string]string{"filter.case.clean": "tr E e", "filter.case.required": "true"} {
 						if _, err, code := oracle.run(t, dir, "", "config", key, value); code != 0 {
