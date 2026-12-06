@@ -17,6 +17,8 @@ Float samples in this reader use raw IEEE 754 bits in the integer array.
 That conversion can quiet signaling NaNs.
 
 `seek` selects an exact sample frame, and the next read verifies its complete compressed group.
+For a playback device with a fixed callback size, call `sample_reader(input, limits)` once and keep the returned reader. Its `read_into(frames, output)` fills up to `frames` interleaved frames, crossing compressed group boundaries as needed. It returns fewer frames at EOF and preserves the unused output suffix. The reader owns the encoded input and caches one decoded group for partial reads and seeks. Complete uncached groups decode into the output. `position()` reports the next sample frame, and `seek(frame)` accepts the end position.
+
 The module performs no file or device I/O.
 
 ```fern
@@ -24,6 +26,7 @@ The module performs no file or device I/O.
 // Bounded native lossless WavPack indexing, decode, and sample-accurate seeks.
 import "std/audio/pcm";
 import "std/i32";
+import "std/i64";
 import "std/audio/wavpack/block";
 import "std/audio/wavpack/config";
 import "std/audio/wavpack/packet";
@@ -431,6 +434,76 @@ function decode_group(input: [u8], index: Index, group: Group, skip: i32, to: i3
     channel += packet.channels(value);
   }
   return Ok((scratch, output));
+}
+
+// Hold the immutable encoded source so cached PCM always belongs to this index.
+pub opaque struct SampleReader { input: u8[], cursor: FileReader, cached_group: i32, pcm: i32[] }
+
+pub function sample_reader(own input: u8[], limits: Limits): Result[SampleReader, pcm.AudioError] {
+  let index = inspect(input, limits)?;
+  return Ok(SampleReader { input: input, cursor: reader(index), cached_group: -1, pcm: [] });
+}
+
+pub function (value: SampleReader) information(): Info {
+  return value.cursor.information();
+}
+
+pub function (value: SampleReader) position(): i64 {
+  let at = value.cursor.group;
+  let index = value.cursor.index;
+  return if (at == index.groups.len()) { index.info.total_frames } else { index.groups[at].frame + value.cursor.skip as i64 };
+}
+
+pub function (own value: SampleReader) seek(frame: i64): Result[SampleReader, pcm.AudioError] {
+  let cursor = value.cursor.seek(frame)?;
+  return Ok(SampleReader { ...value, cursor: cursor });
+}
+
+function read_group_part(own state: SampleReader, group: Group, take: i32, written: i32, own output: i32[]): Result[(SampleReader, i32[]), pcm.AudioError] {
+  let SampleReader { input, cursor, cached_group, pcm: cached } = state;
+  let FileReader { index, group: at, skip, scratch } = cursor;
+  let channels = index.info.format.channels;
+  if (at != cached_group && take == group.frames) {
+    let (work, samples) = decode_group(input, index, group, 0, written * channels, scratch, output)?;
+    scratch = work;
+    output = samples;
+  } else {
+    if (at != cached_group) {
+      let (work, samples) = decode_group(input, index, group, 0, 0, scratch, cached)?;
+      scratch = work;
+      cached = samples;
+      cached_group = at;
+    }
+    for i in 0..take * channels {
+      output = output.with(written * channels + i, cached[skip * channels + i]);
+    }
+  }
+  let done = skip + take == group.frames;
+  let next = FileReader { index: index, group: if (done) { at + 1 } else { at }, skip: if (done) { 0 } else { skip + take }, scratch: scratch };
+  return Ok((SampleReader { input: input, cursor: next, cached_group: cached_group, pcm: cached }, output));
+}
+
+pub function (own state: SampleReader) read_into(frames: i32, own output: i32[]): Result[(SampleReader, Frame), pcm.AudioError] {
+  if (frames < 0) {
+    return Err(pcm.Sample);
+  }
+  let first = state.position();
+  let info = state.information();
+  let count = (info.total_frames - first).min(frames as i64) as i32;
+  let samples = pcm.sample_count(count, info.format.channels, state.cursor.index.limits.audio)?;
+  if (samples > output.len()) {
+    return Err(pcm.Buffer);
+  }
+  let written = 0;
+  while (written < count) {
+    let group = state.cursor.index.groups[state.cursor.group];
+    let take = (group.frames - state.cursor.skip).min(count - written);
+    let (next, buffer) = read_group_part(state, group, take, written, output)?;
+    state = next;
+    output = buffer;
+    written += take;
+  }
+  return Ok((state, Frame { info: info, first_frame: first, frames: count, samples: output }));
 }
 
 pub function (own value: FileReader) read(input: [u8], own output: i32[]): Result[(FileReader, Frame), pcm.AudioError] {
