@@ -19,7 +19,7 @@ function test_values_leave_in_order(): test.TestOutcome {
     let (q1, ok) = q.push("v" + k.to_string());
     let (q2, got) = q1.pop();
     q = q2;
-    out = out + ok.to_string() + ":" + got.unwrap_or("none") + " ";
+    out += ok.to_string() + ":" + got.unwrap_or("none") + " ";
   }
   return test.assert_eq(out + q.len().to_string(), "true:v0 true:v1 true:v2 true:v3 true:v4 true:v5 true:v6 true:v7 0");
 }

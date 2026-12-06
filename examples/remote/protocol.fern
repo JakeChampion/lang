@@ -219,11 +219,11 @@ function u16_at(b: [u8], at: i32): i32 {
 }
 
 function u32_at(b: [u8], at: i32): u32 {
-  return (u16_at(b, at) as u32) << 16 | u16_at(b, at + 2) as u32;
+  return u16_at(b, at) as u32 << 16 | u16_at(b, at + 2) as u32;
 }
 
 function u64_at(b: [u8], at: i32): u64 {
-  return (u32_at(b, at) as u64) << 32 | u32_at(b, at + 4) as u64;
+  return u32_at(b, at) as u64 << 32 | u32_at(b, at + 4) as u64;
 }
 
 function signed16(v: i32): i32 {
@@ -277,7 +277,7 @@ function decode_text(b: [u8]): Result[Message, ProtocolError] {
   let scalars: u32[] = [];
   for k in 0..n {
     let c = u32_at(b, 1 + 4 * k);
-    if (c > 0x10FFFF as u32 || (c >= 0xD800 as u32 && c <= 0xDFFF as u32)) {
+    if (c > 0x10FFFF as u32 || c >= 0xD800 as u32 && c <= 0xDFFF as u32) {
       return Err(Value("text"));
     }
     scalars = scalars.append(c);

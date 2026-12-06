@@ -65,7 +65,7 @@ function test_records_come_in_full(): test.TestOutcome {
       return test.fail("refused");
     };
     d = next;
-    counts = counts + out.len().to_string();
+    counts += out.len().to_string();
     seen = seen.concat(out);
   }
   return test.assert_eq(counts + " " + (seen.len() == 2 && seen[0] == [1u8, 2u8, 3u8] && seen[1] == [9u8]).to_string(), "00001001 true");
