@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -19,6 +20,37 @@ const todoApp = "examples/android/todo"
 // list.
 func TestAndroidTodoProgram(t *testing.T) {
 	runAppSuite(t, todoApp, "todo_test.fern")
+}
+
+// web.fern is the list for a web page. A tap on the field shows the
+// keyboard, the keyboard gives the field its text, and the action key adds
+// the item and hides the keyboard.
+func TestAndroidTodoWeb(t *testing.T) {
+	wasm, fonts := buildWebApp(t, todoApp)
+	// The middle of the field on a window of 360 by 640 at 1 pixel to the dp.
+	const field = "touch 0 126 115\nafter 50\ntouch 1 126 115\n"
+	head := "window 360 640 1\n" + fonts
+
+	_, notes := runWebApp(t, wasm, head)
+	if got, want := lastSpoken(notes), "spoken What is next?\tAdd\tTo do\tNothing to do"; got != want {
+		t.Errorf("first screen: %q, want %q", got, want)
+	}
+
+	_, notes = runWebApp(t, wasm, head+field+"text Water\n")
+	if !strings.Contains(notes, "calls keyboard \n") {
+		t.Errorf("a tap on the field wrote no \"calls keyboard\" line:\n%s", notes)
+	}
+	if got, want := lastSpoken(notes), "spoken What is next?, Water\tAdd\tTo do\tNothing to do"; got != want {
+		t.Errorf("after the text: %q, want %q", got, want)
+	}
+
+	_, notes = runWebApp(t, wasm, head+field+"text Water the fern\nenter\n")
+	if !strings.Contains(notes, "calls no keyboard\n") {
+		t.Errorf("the action key wrote no \"calls no keyboard\" line:\n%s", notes)
+	}
+	if got, want := lastSpoken(notes), "spoken What is next?\tAdd\tWater the fern, off\tRemove\tTo do\t1 of 1 left\tWater the fern"; got != want {
+		t.Errorf("after the action key: %q, want %q", got, want)
+	}
 }
 
 // fern -apk builds the app from its fern.toml, with the classes.dex of

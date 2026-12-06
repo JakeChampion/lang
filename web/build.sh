@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the wasm bundle for the in-browser playground.
 #
-#   ./web/build.sh         # writes web/playground.wasm
+#   ./web/build.sh         # writes web/playground.wasm and web/apps/*.wasm
 #
 # web/playground.wasm is the self-host compiler, compiled BY the self-host
 # compiler to a WASI command module: source on stdin, the mode in argv
@@ -31,6 +31,8 @@ if [ ! -x "$selfhost" ]; then
 fi
 "$selfhost" -target wasm32-wasi -emit core-module -embed internal/stdlib \
   -o "$here/playground.wasm" "$PWD/compiler/playground_run.fern" "$PWD/internal/stdlib"
+
+FERN_SELFHOST="$selfhost" "$here/build-apps.sh" "$here"
 
 size=$(stat -c%s "$here/playground.wasm" 2>/dev/null || stat -f%z "$here/playground.wasm")
 echo "wrote $here/playground.wasm  ($size bytes)"

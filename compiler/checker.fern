@@ -5954,15 +5954,7 @@ function dest_bound_result(e: ast.Expr, s: Scope): boolean {
       let Some(sig) = s.lookup_sig(id.name) else {
         return false;
       };
-      if (sig.all_type_params.len() == 0 || c.args.len() != sig.param_types.len()) {
-        return false;
-      }
-      let ret = sig_ret_ref(sig);
-      if (ret.args.len() > 0 || ret.array_depth > 0 || !util.has_str(sig.all_type_params, ret.base)) {
-        return false;
-      }
-      let (bn, _) = call_type_bindings(sig, c, s);
-      return util.index_of_str(bn, ret.base) < 0 && is_type_variable(check_expr(e, s));
+      return sig_result_open(sig, c, e, s);
     }
     if let ast.ExprFieldAccess(fa) = c.callee {
       if let typeinfo.TypeStruct(sn) = check_expr(fa.obj, s) {
@@ -5970,9 +5962,30 @@ function dest_bound_result(e: ast.Expr, s: Scope): boolean {
           return method_result_open(c, msig) && is_type_variable(check_expr(e, s));
         }
       }
+      if let ast.ExprIdent(oid) = fa.obj {
+        if (assoc_call_req(fa.obj, fa.field, s, fa.const_read).found) {
+          if let Some(asig) = s.lookup_assoc_sig(oid.name, fa.field) {
+            return sig_result_open(asig, c, e, s);
+          }
+        }
+      }
     }
   }
   return false;
+}
+
+// A call whose result is a bare type parameter of the callee that no
+// argument binds, so only the destination binds it.
+function sig_result_open(sig: FuncSig, c: ast.ExprCall, e: ast.Expr, s: Scope): boolean {
+  if (sig.all_type_params.len() == 0 || c.args.len() != sig.param_types.len()) {
+    return false;
+  }
+  let ret = sig_ret_ref(sig);
+  if (ret.args.len() > 0 || ret.array_depth > 0 || !util.has_str(sig.all_type_params, ret.base)) {
+    return false;
+  }
+  let (bn, _) = call_type_bindings(sig, c, s);
+  return util.index_of_str(bn, ret.base) < 0 && is_type_variable(check_expr(e, s));
 }
 
 // A method call whose result is a bare type parameter of the method that
