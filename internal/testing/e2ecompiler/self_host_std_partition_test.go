@@ -38,7 +38,8 @@ func TestSelfHostStdPartitionAgreesWithNative(t *testing.T) {
 	hosted := 0
 	for _, mod := range mods {
 		t.Run(mod, func(t *testing.T) {
-			prog, err := modload.LoadStdlibFlat([]string{mod})
+			src := "import \"" + mod + "\";\nfunction main(): i32 { return 0; }\n"
+			prog, _, err := modload.LoadSource(src)
 			if err != nil {
 				t.Fatalf("native cannot load %s, so it cannot be classified: %v", mod, err)
 			}
@@ -50,7 +51,6 @@ func TestSelfHostStdPartitionAgreesWithNative(t *testing.T) {
 			want := strings.Join(caps, ",")
 
 			entry := filepath.Join(work, "entry_"+strings.ReplaceAll(mod, "/", "_")+".fern")
-			src := "import \"" + mod + "\";\nfunction main(): i32 { return 0; }\n"
 			if err := os.WriteFile(entry, []byte(src), 0o644); err != nil {
 				t.Fatalf("write entry: %v", err)
 			}
