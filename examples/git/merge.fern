@@ -1645,7 +1645,7 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
   for tip in tips {
     let (peeled, hash, kind) = rev.peel_ref(w.g.store, tip.hash);
     if (kind == "") {
-      if (objects.is_name(sub.width, hash) && store.info(peeled.store, hash).why == "missing" && !may_fetch_objects(sub, peeled.store)) {
+      if (objects.is_name(sub.width, hash) && store.info(peeled.store, hash).why == "missing" && !may_fetch_objects(sub)) {
         return BadRef(if (hash == tip.hash) { tip.name } else { hash });
       }
       return Unresolved;
@@ -1705,31 +1705,10 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
   return if (lines.len() == 0) { Diverged } else { Resolutions(lines) };
 }
 
-// Empty lines and lines starting with # do not name an alternate object store.
-function may_have_alternates(objects_dir: string): boolean {
-  let path = objects_dir + "/info/alternates";
-  let Ok(st) = stat(path) else {
-    return false;
-  };
-  if (!st.is_file) {
-    return true;
-  }
-  let Ok(bytes) = read_file_bytes(path) else {
-    return true;
-  };
-  let start = true;
-  for b in bytes {
-    if (start && b != b'\n' && b != b'#') {
-      return true;
-    }
-    start = b == b'\n';
-  }
-  return false;
-}
-
-// An alternate store or partial clone may still supply a missing object.
-function may_fetch_objects(sub: refs.Repo, s: store.Store): boolean {
-  if (may_have_alternates(s.objects) || sub.config.all("extensions.partialclone").len() > 0) {
+// Local alternate databases have already been searched by the object store.
+// A partial clone can still retrieve a missing object from its promisor.
+function may_fetch_objects(sub: refs.Repo): boolean {
+  if (sub.config.all("extensions.partialclone").len() > 0) {
     return true;
   }
   for entry in sub.config.entries {
@@ -1770,7 +1749,7 @@ function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version
       if (info.kind == "blob" || info.kind == "tree") {
         return MissingCommit("error: object " + h + " is a " + info.kind + ", not a commit");
       }
-      if (info.why != "missing" || may_fetch_objects(sub, next.store)) {
+      if (info.why != "missing" || may_fetch_objects(sub)) {
         return Unresolved;
       }
       // Parsing a commit registers its parents as commits in Git. A

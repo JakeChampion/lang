@@ -388,7 +388,9 @@ With git 2.43, these settings, messages and merges are also different:
 
 - Two parts of the merge of `--remerge-diff`. They are the merge of a
   submodule that the two parents changed when its history cannot be fully
-  read. When the history is available, patch headers list the first reachable
+  read. The search follows local alternate object databases, including nested
+  alternates and packed objects. When a gitlink is missing after that search,
+  the patch reports the missing commits. When the history is available, patch headers list the first reachable
   merges containing both sides, with their abbreviated IDs and subjects.
   The remerged tree keeps the first parent’s gitlink. When the submodule
   checkout is a linked worktree with shared refs and a detached HEAD, the

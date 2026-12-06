@@ -877,6 +877,27 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 		g.write("module/.git/objects/info/alternates", contents)
 		gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", rightMerge)
 	}
+	// Resolve the gitlink through a chain of alternate object databases.
+	// An exhausted chain still gives Git's missing-commit diagnostics.
+	donor := t.TempDir()
+	g.git("init", "--bare", "-q", "--object-format="+run.format, donor)
+	bridge := t.TempDir()
+	g.git("init", "--bare", "-q", "--object-format="+run.format, bridge)
+	if err := os.WriteFile(filepath.Join(bridge, "objects", "info", "alternates"), []byte(filepath.Join(donor, "objects")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	g.write("module/.git/objects/info/alternates", filepath.Join(bridge, "objects")+"\n")
+	checkAlternate := func() {
+		t.Helper()
+		for _, revision := range []string{rightMerge, missingBase} {
+			gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", revision)
+		}
+	}
+	checkAlternate()
+	g.git("-C", donor, "-c", "fetch.unpackLimit=1000", "fetch", "-q", dir, links[2]+":refs/heads/history")
+	checkAlternate()
+	g.git("-C", donor, "repack", "-ad")
+	checkAlternate()
 	if err := os.Remove(filepath.Join(dir, "module", ".git", "objects", "info", "alternates")); err != nil {
 		t.Fatal(err)
 	}
@@ -1021,6 +1042,12 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 	badRef := "module/.git/refs/tags/absent"
 	g.write(badRef, strings.Repeat("1", run.digits)+"\n")
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", diverged)
+	// A local alternate supplies objects, but cannot repair an absent ref tip.
+	g.write("module/.git/objects/info/alternates", filepath.Join(bridge, "objects")+"\n")
+	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", diverged)
+	if err := os.Remove(filepath.Join(dir, "module", ".git", "objects", "info", "alternates")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Remove(filepath.Join(dir, badRef)); err != nil {
 		t.Fatal(err)
 	}
