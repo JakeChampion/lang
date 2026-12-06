@@ -68,7 +68,8 @@ Eight fault-control groups cover numerical/exact-bit changes, errors/polls, miss
 
 Final records require committed source and immutable selected source/tool hashes across three targets.
 The initial native smoke record uses uncommitted source and does not qualify the final campaign.
-Parametric curves, profile models, rendering intents, full transforms, encoded integration, color accuracy, and production acceptance remain open under #13659.
+Later slices of #13659 add [parametric curves](icc-parametric-evaluation.md), the [profile model](icc-matrix-model.md), the [destination decision](decisions/0003-icc-srgb-destination.md), and the [managed decoder](jpeg-managed.md).
+Color accuracy on photographs and production acceptance remain open.
 
 ## Recorded finite observations
 
