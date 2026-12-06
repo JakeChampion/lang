@@ -1,10 +1,12 @@
 // Shows an app of std/android/ui on a canvas.
 //
 // apps/NAME.wasm is the app as a WASI command (std/android/ui/web): it
-// replays the events of stdin and writes the last frame to stdout. The
-// command keeps no state, so this page keeps the list of the events and
-// runs the command again with the full list after each new event.
-import { runCoreWasm } from "./wasi-shim.js";
+// reads the events of stdin and writes a frame to stdout for each `frame`
+// line. Where the browser can make the command wait for stdin, this page
+// starts the command one time and writes each event when it occurs.
+// In other browsers the page keeps the list of the events, and runs the
+// command again with the full list after each new event.
+import { canSuspend, runCoreWasm } from "./wasi-shim.js";
 
 // The size of the window in dp.
 const DP_W = 360;
@@ -41,14 +43,24 @@ canvas.height = height;
 let app = null;
 // The lines of stdin that give the app its fonts.
 let fontLines = [];
+// The events, for a command that the page runs again for each frame.
 let events = [];
+// The app got an event.
+let began = false;
 let lastEventAt = 0;
 let dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
 let running = false;
 let again = false;
 let settleTimers = [];
-// The number of the keyboard notes of the last run.
-let keyboardsShown = 0;
+// The command that waits for stdin, or null when the page runs the command
+// again for each frame.
+let session = null;
+// What the app asked of the device.
+let asked = noAsks();
+
+function noAsks() {
+  return { keyboard: null, shown: 0, finished: false, said: "" };
+}
 
 function wait(now) {
   return Math.min(MAX_WAIT_MS, Math.max(0, Math.round(now - lastEventAt)));
@@ -57,24 +69,115 @@ function wait(now) {
 // Adds an event at the time now, and draws.
 function add(line) {
   const now = performance.now();
-  if (events.length > 0) events.push("after " + wait(now));
-  events.push(line);
+  const lines = began ? ["after " + wait(now), line] : [line];
+  began = true;
   lastEventAt = now;
+  if (session) session.write(lines);
+  else events.push(...lines);
   draw();
   for (const t of settleTimers) clearTimeout(t);
   settleTimers = SETTLE_MS.map((ms) => setTimeout(draw, ms));
 }
 
+function header() {
+  return ["window " + width + " " + height + " " + density, ...fontLines];
+}
+
 function restart() {
   events = [];
-  keyboardsShown = 0;
+  began = false;
+  asked = noAsks();
   closed.hidden = true;
+  if (session) session.end();
+  session = canSuspend ? started() : null;
   if (dark) add("dark 1");
   else draw();
 }
 
+function failed(run) {
+  status.textContent = "the app failed: " + (run.stderr.trim().split("\n").pop() || "exit " + run.exit);
+}
+
+function show(pixels) {
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.length), width, height), 0, 0);
+}
+
+// Starts the command, which then waits for the lines of `write`.
+function started() {
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  const frame = new Uint8Array(width * height * 4);
+  let filled = 0;
+  let notes = "";
+  // The lines that the command did not read, and the read that waits.
+  let queue = [];
+  let wake = null;
+  const me = {
+    // A frame line is in the queue or in the command.
+    drawing: false,
+    again: false,
+    ended: false,
+    write(lines) {
+      queue.push(encoder.encode(lines.join("\n") + "\n"));
+      if (wake) wake();
+    },
+    end() {
+      me.ended = true;
+      if (wake) wake();
+    },
+  };
+  const read = async () => {
+    while (queue.length === 0 && !me.ended) await new Promise((r) => (wake = r));
+    wake = null;
+    return me.ended ? null : queue.shift();
+  };
+  const onStdout = (bytes) => {
+    for (let at = 0; at < bytes.length; ) {
+      const n = Math.min(bytes.length - at, frame.length - filled);
+      frame.set(bytes.subarray(at, at + n), filled);
+      filled += n;
+      at += n;
+      if (filled === frame.length) {
+        filled = 0;
+        if (session === me) show(frame);
+        me.drawing = false;
+        if (me.again) draw();
+      }
+    }
+  };
+  const onStderr = (bytes) => {
+    notes += decoder.decode(bytes, { stream: true });
+    const end = notes.lastIndexOf("\n");
+    if (end < 0 || session !== me) return;
+    told(notes.slice(0, end));
+    notes = notes.slice(end + 1);
+  };
+  me.write(header());
+  runCoreWasm(app, { read, onStdout, onStderr }).then(
+    (run) => {
+      if (session === me && run.exit !== 0) failed({ ...run, stderr: notes });
+    },
+    (e) => {
+      if (session === me) status.textContent = "the app failed: " + e.message;
+    },
+  );
+  return me;
+}
+
 async function draw() {
   if (!app) return;
+  if (session) {
+    if (session.drawing) {
+      session.again = true;
+      return;
+    }
+    session.drawing = true;
+    session.again = false;
+    const now = performance.now();
+    session.write(began ? ["after " + wait(now), "frame"] : ["frame"]);
+    lastEventAt = now;
+    return;
+  }
   if (running) {
     again = true;
     return;
@@ -83,50 +186,47 @@ async function draw() {
   try {
     do {
       again = false;
-      const lines = ["window " + width + " " + height + " " + density, ...fontLines, ...events];
-      if (events.length > 0) lines.push("after " + wait(performance.now()));
+      const lines = [...header(), ...events];
+      if (began) lines.push("after " + wait(performance.now()));
+      lines.push("frame");
       const run = await runCoreWasm(app, { stdin: lines.join("\n") });
       if (run.exit !== 0 || run.stdoutBytes.length !== width * height * 4) {
-        status.textContent = "the app failed: " + (run.stderr.trim().split("\n").pop() || "exit " + run.exit);
+        failed(run);
         return;
       }
-      const b = run.stdoutBytes;
-      ctx.putImageData(new ImageData(new Uint8ClampedArray(b.buffer, b.byteOffset, b.length), width, height), 0, 0);
-      told(run.stderr);
+      show(run.stdoutBytes);
+      const shown = asked.shown;
+      asked = noAsks();
+      told(run.stderr, shown);
     } while (again);
   } finally {
     running = false;
   }
 }
 
-// Does what the app asked of the device: the keyboard, the end of the app,
-// and the text for an accessibility service.
-function told(stderr) {
-  let keyboard = null;
-  let shown = 0;
-  let finished = false;
-  let said = "";
+// Does what the lines of stderr say that the app asked of the device: the
+// keyboard, the end of the app, and the text for an accessibility service.
+// `shown` is the number of the keyboard notes before these lines.
+function told(stderr, shown = asked.shown) {
   for (const line of stderr.split("\n")) {
-    if (line === "calls finish") finished = true;
-    else if (line === "calls no keyboard") keyboard = null;
+    if (line === "calls finish") asked.finished = true;
+    else if (line === "calls no keyboard") asked.keyboard = null;
     else if (line.startsWith("calls keyboard ")) {
-      keyboard = line.slice(15).replaceAll("↵", " ");
-      shown += 1;
-    }
-    else if (line.startsWith("spoken ")) said = line.slice(7);
+      asked.keyboard = line.slice(15).replaceAll("↵", " ");
+      asked.shown += 1;
+    } else if (line.startsWith("spoken ")) asked.said = line.slice(7);
   }
-  closed.hidden = !finished;
-  if (keyboard === null) {
+  closed.hidden = !asked.finished;
+  if (asked.keyboard === null) {
     if (document.activeElement === keys) keys.blur();
   } else {
     // The app gives the text of the field when it shows the keyboard, not
     // after each key. So the text of a note is for the input only when the
     // note is new.
-    if (shown !== keyboardsShown) keys.value = keyboard;
+    if (asked.shown !== shown) keys.value = asked.keyboard;
     if (document.activeElement !== keys) keys.focus({ preventScroll: true });
   }
-  keyboardsShown = shown;
-  const text = said.split("\t").join(". ");
+  const text = asked.said.split("\t").join(". ");
   if (spoken.textContent !== text) spoken.textContent = text;
 }
 

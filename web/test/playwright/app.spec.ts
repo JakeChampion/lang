@@ -18,12 +18,42 @@ async function addOne(page) {
   await page.mouse.click(box.x + (box.width * 455) / 720, box.y + (box.height * 833) / 1280);
 }
 
+// The page has two ways to run the app. "waits" is the command that stays
+// up and waits for each event. "again" is the page of a browser that cannot
+// make the command wait: it runs the command again for each frame.
+for (const way of ["waits", "again"]) {
+test.describe("the command " + way, () => {
+test.beforeEach(async ({ page }) => {
+  if (way === "again") {
+    await page.addInitScript(() => {
+      delete (WebAssembly as { Suspending?: unknown }).Suspending;
+    });
+  }
+});
+
 test("a tap on the canvas is a tap in the app", async ({ page }) => {
   await gotoCounter(page);
   await addOne(page);
   await expect(page.locator(spoken)).toContainText("1. time");
   await addOne(page);
   await expect(page.locator(spoken)).toContainText("2. times");
+});
+
+test("the command starts one time, or one time for each frame", async ({ page }) => {
+  await page.addInitScript(() => {
+    const instantiate = WebAssembly.instantiate;
+    (window as { starts?: number }).starts = 0;
+    WebAssembly.instantiate = function (...args: unknown[]) {
+      (window as { starts?: number }).starts += 1;
+      return instantiate.apply(WebAssembly, args);
+    } as typeof WebAssembly.instantiate;
+  });
+  await gotoCounter(page);
+  await addOne(page);
+  await expect(page.locator(spoken)).toContainText("1. time");
+  const starts = await page.evaluate(() => (window as { starts?: number }).starts);
+  if (way === "waits") expect(starts).toBe(1);
+  else expect(starts).toBeGreaterThan(1);
 });
 
 test("the Theme button changes the colors of the frame", async ({ page }) => {
@@ -75,3 +105,5 @@ test("the keyboard of the page types into a text field of the app", async ({ pag
   await expect(page.locator(spoken)).toContainText("Read, off");
   await expect(page.locator(spoken)).toContainText("2 of 2 left");
 });
+});
+}

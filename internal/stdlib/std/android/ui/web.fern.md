@@ -4,7 +4,9 @@ This module runs a program of `std/android/ui` as a WASI command, for a web page
 
 ## Model
 
-`run` reads what a person did from stdin. It gives each event to the program on the simulator of `std/android/ui/sim`. Then it writes the last frame to stdout. The command keeps no state. So the page keeps the list of the events. After each new event, the page runs the command again with the full list.
+`run` reads what a person did from stdin, one line at a time. It gives each event to the program on the simulator of `std/android/ui/sim`. For each `frame` line, it writes the screen to stdout. The command ends when stdin ends.
+
+A page can use the command in two ways. A page that can make the command wait for stdin starts the command one time, and writes each event when it occurs. A page that cannot do this keeps the list of the events. After each new event, it runs the command again with the full list and one `frame` line.
 
 ```fern
 import "std/android/ui/web";
@@ -33,10 +35,11 @@ Each line after them is one event:
 | `enter` | The action key of the keyboard goes down. |
 | `back` | The back key goes down and up. |
 | `after MS` | MS milliseconds go by. |
+| `frame` | Not an event: `run` writes the screen to stdout. |
 
 A frame draws after each event, as on the simulator.
 
-stdout gets the pixels of the last frame, row by row: red, green, blue and alpha for each pixel. Each alpha is 255.
+For each `frame` line, stdout gets the pixels of the screen, row by row: red, green, blue and alpha for each pixel. Each alpha is 255. The pixels of a window of W by H are W × H × 4 bytes.
 
 stderr gets one line for each thing that the program asks of the device:
 
@@ -56,6 +59,8 @@ A line that `run` does not know has no effect. With no `window` line, the window
 ```fern
 <<*>>=
 <<module introduction>>
+
+<<lines>>
 
 <<device>>
 
@@ -81,36 +86,76 @@ import "std/i64";
 import "std/io";
 import "std/option";
 import "std/result";
+import "std/utf8";
+```
+
+### `lines`
+
+```fern
+<<lines>>=
+// The lines of stdin. `held` has the bytes that came after the last line.
+struct Lines { r: Reader, held: u8[] }
+
+const CHUNK: i32 = 65536;
+
+// The next line with no line break, or None at the end of stdin.
+function next(own l: Lines): (Option[string], Lines) {
+  let from = 0;
+  while (true) {
+    for i in from..l.held.len() {
+      if (l.held[i] == 10u8) {
+        let line = utf8.from_bytes(joined(l.held, 0, i, [])).unwrap_or("");
+        return (Some(line), Lines { r: l.r, held: joined(l.held, i + 1, l.held.len(), []) });
+      }
+    }
+    from = l.held.len();
+    let chunk = l.r.read_chunk_bytes(CHUNK).unwrap_or([]);
+    if (chunk.len() == 0) {
+      if (from == 0) {
+        return (None, l);
+      }
+      return (Some(utf8.from_bytes(l.held).unwrap_or("")), Lines { r: l.r, held: [] });
+    }
+    l = Lines { r: l.r, held: joined(l.held, 0, from, chunk) };
+  }
+}
+
+// The bytes of `a` from `from` to `to`, then the bytes of `b`.
+function joined(a: u8[], from: i32, to: i32, b: u8[]): u8[] {
+  let out = buf_new(to - from + b.len());
+  buf_push_bytes_range(out, a, from, to);
+  buf_push_bytes_range(out, b, 0, b.len());
+  let bytes = buf_take_bytes(out);
+  buf_free(out);
+  return bytes;
+}
 ```
 
 ### `device`
 
 ```fern
 <<device>>=
-// The window and the font files of the first lines of stdin, and the
-// number of those lines.
-struct Device { w: i32, h: i32, d: f64, files: u8[][], lines: i32 }
+// The window and the font files that the first lines of stdin give.
+struct Device { w: i32, h: i32, d: f64, files: u8[][] }
 
 const WEIGHTS: i32[] = [400, 500, 700];
 
-function device(lines: string[]): Device {
-  let dev = Device { w: 720, h: 1280, d: 2.0, files: [[], [], []], lines: 0 };
-  for line in lines {
-    let args = line.split(" ");
-    if (args.len() == 4 && args[0] == "window") {
-      dev = Device { ...dev, w: int(args[1]), h: int(args[2]), d: f64.parse_f64(args[3]).unwrap_or(2.0) };
-    } else if (args.len() == 3 && args[0] == "font") {
-      for i in 0..WEIGHTS.len() {
-        if (WEIGHTS[i] == int(args[1])) {
-          dev = Device { ...dev, files: dev.files.with(i, base64.decode(args[2]).unwrap_or([])) };
-        }
-      }
-    } else {
-      break;
-    }
-    dev = Device { ...dev, lines: dev.lines + 1 };
+// The device after the line, or None when the line does not give a part of
+// the device.
+function with_line(dev: Device, line: string): Option[Device] {
+  let args = line.split(" ");
+  if (args.len() == 4 && args[0] == "window") {
+    return Some(Device { ...dev, w: int(args[1]), h: int(args[2]), d: f64.parse_f64(args[3]).unwrap_or(2.0) });
   }
-  return dev;
+  if (args.len() == 3 && args[0] == "font") {
+    for i in 0..WEIGHTS.len() {
+      if (WEIGHTS[i] == int(args[1])) {
+        return Some(Device { ...dev, files: dev.files.with(i, base64.decode(args[2]).unwrap_or([])) });
+      }
+    }
+    return Some(dev);
+  }
+  return None;
 }
 
 // The fonts of the files: the file `i` is for the weight `i` of WEIGHTS.
@@ -175,21 +220,42 @@ function applied[S, M](own s: sim.Sim[S, M], line: string): sim.Sim[S, M] {
 }
 
 // Runs the program `p` from the state `state` on the events of stdin, and
-// writes the pixels of the last frame to stdout. It gives the exit code
-// of the command: 1 when stdout cannot be written.
+// writes the pixels of the screen to stdout for each `frame` line. It gives
+// the exit code of the command: 1 when stdout cannot be written.
 pub function run[S, M](own state: S, own p: ui.Program[S, M]): i32 {
-  let lines = io.read_all_stdin().unwrap_or("").split("\n");
-  let dev = device(lines);
+  let dev = Device { w: 720, h: 1280, d: 2.0, files: [[], [], []] };
+  let (line, lines) = next(Lines { r: stdin(), held: [] });
+  while (true) {
+    let Some(text) = line else {
+      break;
+    };
+    let Some(more) = with_line(dev, text) else {
+      break;
+    };
+    dev = more;
+    let (after, rest) = next(lines);
+    line = after;
+    lines = rest;
+  }
   let s = sim.start_with(state, p, loaded(dev.files), notes(), dev.w, dev.h, dev.d);
-  for i in dev.lines..lines.len() {
-    s = applied(s, lines[i]);
+  while (true) {
+    let Some(text) = line else {
+      break;
+    };
+    if (text == "frame") {
+      let fr = sim.picture(s);
+      let ok = stdout().write_bytes(fr.bytes()[:]).is_ok();
+      draw.release(fr);
+      if (!ok) {
+        return 1;
+      }
+    } else {
+      s = applied(s, text);
+    }
+    let (after, rest) = next(lines);
+    line = after;
+    lines = rest;
   }
-  let fr = sim.picture(s);
-  let ok = stdout().write_bytes(fr.bytes()[:]).is_ok();
-  draw.release(fr);
-  if (ok) {
-    return 0;
-  }
-  return 1;
+  return 0;
 }
 ```
