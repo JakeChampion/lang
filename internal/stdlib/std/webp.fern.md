@@ -26,7 +26,11 @@ The last run of symbols of a lossless `ALPH` stream can read past the end of its
 
 `encode_lossless` writes an `Image` as a still file with one `VP8L` chunk. `decode` of that file gives the same pixels, also the red, green and blue of a pixel with an alpha of 0. A width or a height that is not from 1 to 16384 gives `ImageSize`. A count of bytes that is not four for each pixel gives `PixelCount`.
 
+`encode_animation` writes a lossless animation from full RGBA canvases. It preserves the loop count (0 to 65535), frame durations (0 to 16777215 milliseconds), and color bytes under transparent pixels. After the first frame it writes the rectangle containing changed pixels, rounding the origin down to even coordinates. An identical frame still gets its own duration. Each input frame must have the canvas dimensions.
+
 `decode_animation` reads an animated file. It gives the canvas after each frame, as the animation decoder of libwebp gives it.
+
+`visit_animation(file, visit)` calls `visit(frame)` once for each composited canvas, in display order, and returns the dimensions, loop count and frame count after reading the file. The input is the complete encoded byte view. The decoder keeps only the canvases needed for compositing. A callback can keep individual frames. A malformed later chunk returns an error after earlier callbacks have run. Still files produce one frame with duration zero.
 
 The canvas is transparent at the start. A frame with the blend flag is blended over the canvas, with its alpha. A frame without the flag replaces its rectangle of the canvas. A frame with the dispose flag makes its rectangle transparent before the next frame. The background color of the `ANIM` chunk has no effect, as in libwebp. A loop count of 0 means that the animation loops for ever.
 
@@ -46,7 +50,7 @@ The canvas is transparent at the start. A frame with the blend flag is blended o
 | Lossless still image (`VP8L`) | Decoded by `decode`. Written by `encode_lossless`, with the subtract-green, predictor, color and color-indexing transforms, copies and a color cache. |
 | Lossy still image (`VP8 `), key frames | Decoded by `decode`. Not written. |
 | Alpha of a lossy image (`ALPH`), raw or lossless, with each filter | Decoded by `decode`. |
-| Animation (`ANIM`, `ANMF` with `VP8L` frames or `VP8 ` frames with alpha) | Decoded by `decode_animation`. Written by `animate`. |
+| Animation (`ANIM`, `ANMF` with `VP8L` frames or `VP8 ` frames with alpha) | Decoded by `decode_animation` and `visit_animation`. Written by `animate`. |
 | Metadata (ICC profile, Exif, XMP) | Not given to the caller. |
 
 ## Executable example
@@ -201,6 +205,26 @@ impl error.Error for EncodeError {}
 
 impl cmp.Display for EncodeError {}
 
+pub enum AnimationEncodeError { EmptyAnimation, InvalidLoopCount, InvalidFrameDuration, FrameSizeMismatch, FrameImageError(EncodeError) }
+
+pub function (e: AnimationEncodeError) message(): string {
+  return match (e) {
+    EmptyAnimation => "webp: an animation needs a frame",
+    InvalidLoopCount => "webp: the loop count must be from 0 to 65535",
+    InvalidFrameDuration => "webp: a duration must be from 0 to 16777215 milliseconds",
+    FrameSizeMismatch => "webp: each frame must have the dimensions of the canvas",
+    FrameImageError(cause) => cause.message(),
+  };
+}
+
+pub function (e: AnimationEncodeError) to_string(): string {
+  return e.message();
+}
+
+impl error.Error for AnimationEncodeError {}
+
+impl cmp.Display for AnimationEncodeError {}
+
 // Red, green, blue and alpha bytes for each pixel, row by row.
 pub struct Image { width: i32, height: i32, pixels: u8[] }
 
@@ -209,6 +233,8 @@ pub struct Frame { image: Image, duration_ms: i32 }
 
 // The frames of an animation on a canvas of `width` by `height`. A
 // `loop_count` of 0 means that the animation loops for ever.
+pub struct AnimationInfo { width: i32, height: i32, loop_count: i32, frame_count: i32 }
+
 pub struct Animation { width: i32, height: i32, loop_count: i32, frames: Frame[] }
 ```
 
@@ -321,24 +347,117 @@ function checked(width: i32, height: i32, stills: [u8[]], durations_ms: [i32]): 
   return None;
 }
 
+struct FrameRect { x: i32, y: i32, width: i32, height: i32 }
+
+function animation_header(width: i32, height: i32, loops: i32): u8[] {
+  let header = le24(le24([18u8, 0u8, 0u8, 0u8], width - 1), height - 1);
+  let body = chunk(riff_header(), "VP8X", header);
+  return chunk(body, "ANIM", [0u8, 0u8, 0u8, 0u8, (loops & 255) as u8, (loops >> 8) as u8]);
+}
+
+function frame_header_bytes(own out: u8[], rect: FrameRect, duration: i32): u8[] {
+  for c in "ANMF".as_bytes() {
+    out = out.append(c);
+  }
+  out = le32(out, 0);
+  out = le24(le24(out, rect.x / 2), rect.y / 2);
+  return le24(le24(le24(out, rect.width - 1), rect.height - 1), duration).append(2u8);
+}
+
+function changed_rect(previous: [u8], image: Image): FrameRect {
+  let left = image.width;
+  let top = image.height;
+  let right = -1;
+  let bottom = -1;
+  for y in 0..image.height {
+    for x in 0..image.width {
+      let at = (y * image.width + x) * 4;
+      if (u32_at(previous, at) != u32_at(image.pixels, at)) {
+        left = left.min(x);
+        right = right.max(x);
+        top = top.min(y);
+        bottom = y;
+      }
+    }
+  }
+  if (right < 0) {
+    return FrameRect { x: 0, y: 0, width: 1, height: 1 };
+  }
+  // ANMF stores each coordinate in units of two pixels.
+  left = left & -2;
+  top = top & -2;
+  return FrameRect { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+function crop_frame(image: Image, rect: FrameRect): Image {
+  if (rect.width == image.width && rect.height == image.height) {
+    return image;
+  }
+  let pixels = __alloc_u8(rect.width * rect.height * 4);
+  for y in 0..rect.height {
+    let start = ((rect.y + y) * image.width + rect.x) * 4;
+    for k in 0..rect.width * 4 {
+      pixels = pixels.with(y * rect.width * 4 + k, image.pixels[start + k]);
+    }
+  }
+  return Image { width: rect.width, height: rect.height, pixels: pixels };
+}
+
+function check_canvas_frame(frame: Frame, width: i32, height: i32): Result[void, AnimationEncodeError] {
+  if (frame.image.width != width || frame.image.height != height) {
+    return Err(FrameSizeMismatch);
+  }
+  if let Some(e) = image_error(frame.image) {
+    return Err(FrameImageError(e));
+  }
+  if (frame.duration_ms < 0 || frame.duration_ms > 16777215) {
+    return Err(InvalidFrameDuration);
+  }
+  return Ok(());
+}
+
+// Encode composited RGBA frames, preserving each frame boundary and duration.
+pub function encode_animation(animation: Animation): Result[u8[], AnimationEncodeError] {
+  if (animation.frames.len() == 0) {
+    return Err(EmptyAnimation);
+  }
+  if (animation.loop_count < 0 || animation.loop_count > 65535) {
+    return Err(InvalidLoopCount);
+  }
+  let full = FrameRect { x: 0, y: 0, width: animation.width, height: animation.height };
+  let body = animation_header(full.width, full.height, animation.loop_count);
+  let previous: u8[] = [];
+  for frame in animation.frames {
+    check_canvas_frame(frame, full.width, full.height)?;
+    let rect = if (previous.len() == 0) { full } else { changed_rect(previous, frame.image) };
+    let still = match (encode_lossless(crop_frame(frame.image, rect))) {
+      Ok(bytes) => bytes,
+      Err(e) => { return Err(FrameImageError(e)); },
+    };
+    let size_at = body.len() + 4;
+    body = frame_header_bytes(body, rect, frame.duration_ms);
+    // encode_lossless writes one padded VP8L chunk after the 12-byte RIFF header.
+    for i in 12..still.len() {
+      body = body.append(still[i]);
+    }
+    let size = body.len() - size_at - 4;
+    body = set_le32(body, size_at, size);
+    previous = frame.image.pixels;
+  }
+  return Ok(finish_riff(body));
+}
+
 // The animated WebP file of the still WebP files `stills`, each `width` by
 // `height`, with the durations of the frames in milliseconds.
 pub function animate(width: i32, height: i32, stills: [u8[]], durations_ms: [i32]): Result[u8[], AnimateError] {
   if let Some(e) = checked(width, height, stills, durations_ms) {
     return Err(e);
   }
-  let header = le24(le24([18u8, 0u8, 0u8, 0u8], width - 1), height - 1);
-  let body = riff_header();
-  body = chunk(body, "VP8X", header);
-  body = chunk(body, "ANIM", [0u8, 0u8, 0u8, 0u8, 0u8, 0u8]);
+  let body = animation_header(width, height, 0);
+  let rect = FrameRect { x: 0, y: 0, width: width, height: height };
   for i in 0..stills.len() {
-    for c in "ANMF".as_bytes() {
-      body = body.append(c);
-    }
-    let size_at = body.len();
-    body = le32(body, 0);
-    let d = durations_ms[i].max(0).min(16777215);
-    body = le24(le24(le24(le24(le24(body, 0), 0), width - 1), height - 1), d).append(2u8);
+    let size_at = body.len() + 4;
+    body = frame_header_bytes(body, rect, durations_ms[i].max(0).min(16777215));
     let Some(next) = append_image_chunks(body, stills[i]) else {
       return Err(NotWebp);
     };
@@ -3016,11 +3135,6 @@ function disposed(own canvas: u8[], width: i32, f: Placed): u8[] {
   return canvas;
 }
 
-function still_animation(file: [u8]): Result[Animation, DecodeError] {
-  let image = decode(file)?;
-  return Ok(Animation { width: image.width, height: image.height, loop_count: 0, frames: [Frame { image: image, duration_ms: 0 }] });
-}
-
 // The canvas after the frames so far, the last frame, and whether that frame
 // was a key frame.
 struct Canvas { width: i32, height: i32, pixels: u8[], last: Option[Placed], last_key: boolean }
@@ -3082,15 +3196,23 @@ function animation_canvas(file: [u8]): Result[Canvas, DecodeError] {
   if (width as i64 * (height as i64) > 268435456i64) {
     return Err(BadHeader);
   }
-  return Ok(Canvas { width: width, height: height, pixels: __alloc_u8(width * height * 4), last: None, last_key: false });
+  return Ok(Canvas { width: width, height: height, pixels: [], last: None, last_key: false });
 }
 
 // The canvas and the frames so far, and the loop count of the `ANIM` chunk,
 // or -1 before it.
-struct Reading { canvas: Canvas, frames: Frame[], loop_count: i32 }
+struct Reading { canvas: Canvas, frames: Frame[], loop_count: i32, frame_count: i32 }
+
+function deliver(own frames: Frame[], visit: Option[(Frame) => void], frame: Frame): Frame[] {
+  if let Some(callback) = visit {
+    callback(frame);
+    return frames;
+  }
+  return frames.append(frame);
+}
 
 // The reading after the chunk at `at`, with `size` bytes of data.
-function with_chunk(own r: Reading, file: [u8], at: i32, size: i32): Result[Reading, DecodeError] {
+function with_chunk(own r: Reading, file: [u8], at: i32, size: i32, visit: Option[(Frame) => void]): Result[Reading, DecodeError] {
   if (tag_at(file, at, "ANIM")) {
     if (size < 6) {
       return Err(BadHeader);
@@ -3104,7 +3226,7 @@ function with_chunk(own r: Reading, file: [u8], at: i32, size: i32): Result[Read
     let f = placed_frame(file, at, size, r.canvas.width, r.canvas.height)?;
     let c = with_frame(r.canvas, f);
     let frame = Frame { image: Image { width: c.width, height: c.height, pixels: c.pixels }, duration_ms: f.duration_ms };
-    return Ok(Reading { ...r, canvas: c, frames: r.frames.append(frame) });
+    return Ok(Reading { ...r, canvas: c, frames: deliver(r.frames, visit, frame), frame_count: r.frame_count + 1 });
   }
   if (is_image(file, at)) {
     return Err(BadHeader);
@@ -3112,23 +3234,41 @@ function with_chunk(own r: Reading, file: [u8], at: i32, size: i32): Result[Read
   return Ok(r);
 }
 
+function read_still(file: [u8], visit: Option[(Frame) => void]): Result[(AnimationInfo, Frame[]), DecodeError] {
+  let image = decode(file)?;
+  let info = AnimationInfo { width: image.width, height: image.height, loop_count: 0, frame_count: 1 };
+  return Ok((info, deliver([], visit, Frame { image: image, duration_ms: 0 })));
+}
+
 // The frames of the WebP file `file`, animated or still.
-pub function decode_animation(file: [u8]): Result[Animation, DecodeError] {
+function read_animation(file: [u8], visit: Option[(Frame) => void]): Result[(AnimationInfo, Frame[]), DecodeError] {
   let riff = riff_size(file)?;
   if (!tag_at(file, 12, "VP8X") || file.len() < 30 || (file[20] as i32 & 2) == 0) {
-    return still_animation(file);
+    return read_still(file, visit);
   }
-  let r = Reading { canvas: animation_canvas(file)?, frames: [], loop_count: -1 };
+  let r = Reading { canvas: animation_canvas(file)?, frames: [], loop_count: -1, frame_count: 0 };
   let at = 30;
   while (at + 8 <= riff + 8) {
     let size = chunk_size(file, at, riff)?;
-    r = with_chunk(r, file, at, size)?;
+    r = with_chunk(r, file, at, size, visit)?;
     at += 8 + size + size % 2;
   }
-  if (r.frames.len() == 0) {
+  if (r.frame_count == 0) {
     return Err(BadHeader);
   }
-  return Ok(Animation { width: r.canvas.width, height: r.canvas.height, loop_count: r.loop_count, frames: r.frames });
+  let info = AnimationInfo { width: r.canvas.width, height: r.canvas.height, loop_count: r.loop_count, frame_count: r.frame_count };
+  return Ok((info, r.frames));
+}
+
+// Visit each decoded canvas without retaining earlier frames.
+pub function visit_animation(file: [u8], visit: (Frame) => void): Result[AnimationInfo, DecodeError] {
+  let (info, _) = read_animation(file, Some(visit))?;
+  return Ok(info);
+}
+
+pub function decode_animation(file: [u8]): Result[Animation, DecodeError] {
+  let (info, frames) = read_animation(file, None)?;
+  return Ok(Animation { width: info.width, height: info.height, loop_count: info.loop_count, frames: frames });
 }
 ```
 
