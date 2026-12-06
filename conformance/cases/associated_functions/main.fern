@@ -12,6 +12,8 @@ struct Point { x: i32, y: i32 }
 impl Ctor for Point { function make(a: i32, b: i32): Self { return Point { x: a, y: b }; } }
 impl Zero for Point { function zero(): Self { return Point { x: 0, y: 0 }; } }
 
+enum Command { make(i32), zero }
+
 enum Opt { Nothing, Just(i32) }
 impl Empty for Opt { function empty(): Self { return Nothing; } }
 
@@ -20,6 +22,11 @@ function main(): i32 {
     let z: Point = Point.zero();
     let base: i32 = p.x + p.y + z.x + z.y;
     base = base + Point.make(10, 0).x;
+    let cmd = Command.make(base);
+    match (cmd) {
+        Command.make(value) => { base = value; },
+        Command.zero => { return 99; }
+    }
     let o: Opt = Opt.empty();
     match (o) {
         Nothing => { return base; },

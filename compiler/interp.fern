@@ -1159,15 +1159,16 @@ function add_variant_decl(acc: ast.StructDecl[], name: string, arity: i32, enum_
   return acc.append(ast.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: enum_name, must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
 }
 
-function variant_arity(name: string, types: TypeDecls): i32 {
+function variant_decl(name: string, types: TypeDecls, owner: string = ""): Option[ast.StructDecl] {
   let i = types.first(name);
   while (i >= 0) {
-    if (types.decls[i].enum_owner.len() > 0) {
-      return types.decls[i].fields.len();
+    let decl = types.decls[i];
+    if (decl.enum_owner.len() > 0 && (owner.len() == 0 || owner == decl.enum_owner)) {
+      return Some(decl);
     }
     i = types.after(name, i);
   }
-  return -1;
+  return None;
 }
 
 function user_func_exists(name: string, funcs: Funcs): boolean {
@@ -1210,12 +1211,8 @@ function variant_owner(name: string, types: TypeDecls): string {
 }
 
 function qualified_owner(qual: string, name: string, types: TypeDecls): string {
-  let i = types.first(name);
-  while (i >= 0) {
-    if (types.decls[i].enum_owner == qual) {
-      return qual;
-    }
-    i = types.after(name, i);
+  if let Some(decl) = variant_decl(name, types, qual) {
+    return decl.enum_owner;
   }
   return variant_owner(name, types);
 }
@@ -6500,9 +6497,12 @@ function resolve_ident_value(name: string, env: Env): Value {
       }
       ci = env.funcs.after_named(name, ci);
     }
-    if (!user_func_exists(name, env.funcs) && variant_arity(name, env.type_decls) == 0) {
-      let none_args: Value[] = [];
-      return v_variant_of(variant_owner(name, env.type_decls), name, none_args);
+    if (!user_func_exists(name, env.funcs)) {
+      if let Some(decl) = variant_decl(name, env.type_decls) {
+        if (decl.fields.len() == 0) {
+          return v_variant_of(variant_owner(name, env.type_decls), name, []);
+        }
+      }
     }
     let vfi = env.funcs.first_named(name);
     while (vfi >= 0) {
@@ -6872,7 +6872,7 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
           name = id.name;
         }
       }
-      if (!is_closure && !user_func_exists(name, env.funcs) && variant_arity(name, env.type_decls) >= 0) {
+      if (!is_closure && !user_func_exists(name, env.funcs) && variant_decl(name, env.type_decls).is_some()) {
         is_variant = true;
         variant_name = name;
         variant_enum = variant_owner(name, env.type_decls);
@@ -6906,7 +6906,7 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
             let probe = probe_r.value;
             if (is_err(probe)) {
               variant_call = true;
-              if (variant_arity(fa.field, env.type_decls) < 0 && assoc_index(env.funcs, oid.name, fa.field) >= 0) {
+              if (variant_decl(fa.field, env.type_decls, oid.name).is_none() && assoc_index(env.funcs, oid.name, fa.field) >= 0) {
                 variant_call = false;
                 static_type = oid.name;
               }
