@@ -162,6 +162,11 @@ the content out from under them.
 | [State and messages](./messages/) | Messages with values, timers, animation, the back key, and the events of Android |
 | [Testing](./testing/) | Tests that tap buttons and type text on your computer, with no phone |
 
+The `todo` app also runs in your browser. Tap its field, type, and press
+Enter.
+
+<iframe src="/playground/app.html?app=todo" title="The todo app" loading="lazy" style="width: 100%; max-width: 400px; height: 760px; border: 0;"></iframe>
+
 Complete apps are in
 [`examples/android`](https://github.com/JakeChampion/lang/tree/main/examples/android):
 `counter` is this page, `todo` has a text field and a list, and `tune` is

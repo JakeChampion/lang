@@ -22,21 +22,20 @@ func TestAndroidCounterProgram(t *testing.T) {
 	runAppSuite(t, counterApp, "counter_test.fern")
 }
 
-// web.fern is the counter as a WASI command for a web page, which
-// std/android/ui/web runs: it replays the events of stdin, writes the
-// pixels of the last frame to stdout, and writes what the program asks of
-// the device to stderr.
-func TestAndroidCounterWeb(t *testing.T) {
+// buildWebApp compiles the web.fern of the example `app`: the app as a
+// WASI command for a web page, which std/android/ui/web runs. It returns
+// the module, and the lines of stdin that give the app its font files, as
+// web/app.html gives them.
+func buildWebApp(t *testing.T, app string) (wasm, fonts string) {
+	t.Helper()
 	skipIfPreview2Missing(t)
-	wasm := filepath.Join(t.TempDir(), "counter.wasm")
+	wasm = filepath.Join(t.TempDir(), "app.wasm")
 	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", "wasm32-wasi", "-emit", "core-module", "-o", wasm,
-		e2eharness.RepoPath(counterApp, "web.fern"), e2eharness.SelfHostStdlibRoot(t))
+		e2eharness.RepoPath(app, "web.fern"), e2eharness.SelfHostStdlibRoot(t))
 	cmd.Env = e2eharness.ChildEnv()
 	if o, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build web.fern: %v\n%s", err, o)
 	}
-	// The page gives the app a font file for each weight.
-	fonts := ""
 	for weight, file := range map[string]string{"400": "Roboto-Regular.ttf", "500": "Roboto-Medium.ttf", "700": "Roboto-Bold.ttf"} {
 		raw, err := os.ReadFile(e2eharness.RepoPath("examples/android/paper/testfonts", file))
 		if err != nil {
@@ -44,30 +43,49 @@ func TestAndroidCounterWeb(t *testing.T) {
 		}
 		fonts += "font " + weight + " " + base64.StdEncoding.EncodeToString(raw) + "\n"
 	}
+	return wasm, fonts
+}
+
+// runWebApp replays the lines of `stdin` on the module of buildWebApp. It
+// returns the pixels of the last frame, and what the program asked of the
+// device.
+func runWebApp(t *testing.T, wasm, stdin string) (frame, notes string) {
+	t.Helper()
+	// wasmtime runs _start. With --invoke main it writes the result of
+	// main to stdout after the frame.
+	cmd := exec.Command("wasmtime", "run", wasm)
+	cmd.Stdin = strings.NewReader(stdin)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("wasmtime: %v\n%s", err, stderr.String())
+	}
+	return stdout.String(), stderr.String()
+}
+
+// lastSpoken gives the last "spoken" line of the notes of runWebApp: what
+// an accessibility service reads on the last frame.
+func lastSpoken(notes string) string {
+	last := ""
+	for _, line := range strings.Split(notes, "\n") {
+		if strings.HasPrefix(line, "spoken ") {
+			last = line
+		}
+	}
+	return last
+}
+
+// web.fern is the counter for a web page: it replays the events of stdin,
+// writes the pixels of the last frame to stdout, and writes what the
+// program asks of the device to stderr.
+func TestAndroidCounterWeb(t *testing.T) {
+	wasm, fonts := buildWebApp(t, counterApp)
 	// The place of "Add one" on a window of 720 by 1280 at 2 pixels to the dp.
 	const tap = "touch 0 455 833\nafter 50\ntouch 1 455 833\n"
-	lastSpoken := func(stderr string) string {
-		last := ""
-		for _, line := range strings.Split(stderr, "\n") {
-			if strings.HasPrefix(line, "spoken ") {
-				last = line
-			}
-		}
-		return last
-	}
 	run := func(stdin string) (string, string) {
 		t.Helper()
-		// wasmtime runs _start. With --invoke main it writes the result of
-		// main to stdout after the frame.
-		cmd := exec.Command("wasmtime", "run", wasm)
-		cmd.Stdin = strings.NewReader(stdin)
-		var stdout, stderr bytes.Buffer
-		cmd.Stdout = &stdout
-		cmd.Stderr = &stderr
-		if err := cmd.Run(); err != nil {
-			t.Fatalf("wasmtime for %q: %v\n%s", stdin, err, stderr.String())
-		}
-		return stdout.String(), stderr.String()
+		return runWebApp(t, wasm, stdin)
 	}
 
 	light, stderr := run("window 720 1280 2\n" + fonts)

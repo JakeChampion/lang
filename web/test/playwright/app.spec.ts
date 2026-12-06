@@ -52,3 +52,26 @@ test("an unknown app gives a message", async ({ page }) => {
   await page.goto("/app.html?app=none");
   await expect(page.locator("#status")).toContainText("the app did not load");
 });
+
+// A tap on the text field of the todo app, at its place on the window.
+async function tapField(page) {
+  const box = await page.locator("#screen").boundingBox();
+  await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.18);
+  await expect(page.locator("#keys")).toBeFocused();
+}
+
+test("the keyboard of the page types into a text field of the app", async ({ page }) => {
+  await page.goto("/app.html?app=todo");
+  await expect(page.locator(spoken)).toContainText("Nothing to do", { timeout: 30_000 });
+  await tapField(page);
+  await page.keyboard.type("Water the fern");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(spoken)).toContainText("1 of 1 left");
+  // The action key hides the keyboard, as on a phone.
+  await expect(page.locator("#keys")).not.toBeFocused();
+  await tapField(page);
+  await page.keyboard.type("Read");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(spoken)).toContainText("Read, off");
+  await expect(page.locator(spoken)).toContainText("2 of 2 left");
+});

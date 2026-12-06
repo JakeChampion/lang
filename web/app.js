@@ -47,6 +47,8 @@ let dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
 let running = false;
 let again = false;
 let settleTimers = [];
+// The number of the keyboard notes of the last run.
+let keyboardsShown = 0;
 
 function wait(now) {
   return Math.min(MAX_WAIT_MS, Math.max(0, Math.round(now - lastEventAt)));
@@ -65,6 +67,7 @@ function add(line) {
 
 function restart() {
   events = [];
+  keyboardsShown = 0;
   closed.hidden = true;
   if (dark) add("dark 1");
   else draw();
@@ -100,21 +103,29 @@ async function draw() {
 // and the text for an accessibility service.
 function told(stderr) {
   let keyboard = null;
+  let shown = 0;
   let finished = false;
   let said = "";
   for (const line of stderr.split("\n")) {
     if (line === "calls finish") finished = true;
     else if (line === "calls no keyboard") keyboard = null;
-    else if (line.startsWith("calls keyboard ")) keyboard = line.slice(15).replaceAll("↵", " ");
+    else if (line.startsWith("calls keyboard ")) {
+      keyboard = line.slice(15).replaceAll("↵", " ");
+      shown += 1;
+    }
     else if (line.startsWith("spoken ")) said = line.slice(7);
   }
   closed.hidden = !finished;
   if (keyboard === null) {
     if (document.activeElement === keys) keys.blur();
   } else {
-    if (keys.value !== keyboard) keys.value = keyboard;
+    // The app gives the text of the field when it shows the keyboard, not
+    // after each key. So the text of a note is for the input only when the
+    // note is new.
+    if (shown !== keyboardsShown) keys.value = keyboard;
     if (document.activeElement !== keys) keys.focus({ preventScroll: true });
   }
+  keyboardsShown = shown;
   const text = said.split("\t").join(". ");
   if (spoken.textContent !== text) spoken.textContent = text;
 }
