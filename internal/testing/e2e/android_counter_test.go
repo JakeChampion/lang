@@ -3,9 +3,11 @@ package e2e
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/base64"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -18,6 +20,107 @@ const counterApp = "examples/android/counter"
 // and the back key.
 func TestAndroidCounterProgram(t *testing.T) {
 	runAppSuite(t, counterApp, "counter_test.fern")
+}
+
+// buildWebApp compiles the web.fern of the example `app`: the app as a
+// WASI command for a web page, which std/android/ui/web runs. It returns
+// the module, and the lines of stdin that give the app its font files, as
+// web/app.html gives them.
+func buildWebApp(t *testing.T, app string) (wasm, fonts string) {
+	t.Helper()
+	skipIfPreview2Missing(t)
+	wasm = filepath.Join(t.TempDir(), "app.wasm")
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", "wasm32-wasi", "-emit", "core-module", "-o", wasm,
+		e2eharness.RepoPath(app, "web.fern"), e2eharness.SelfHostStdlibRoot(t))
+	cmd.Env = e2eharness.ChildEnv()
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build web.fern: %v\n%s", err, o)
+	}
+	for weight, file := range map[string]string{"400": "Roboto-Regular.ttf", "500": "Roboto-Medium.ttf", "700": "Roboto-Bold.ttf"} {
+		raw, err := os.ReadFile(e2eharness.RepoPath("examples/android/paper/testfonts", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fonts += "font " + weight + " " + base64.StdEncoding.EncodeToString(raw) + "\n"
+	}
+	return wasm, fonts
+}
+
+// runWebApp replays the lines of `stdin` on the module of buildWebApp. It
+// returns the pixels of the last frame, and what the program asked of the
+// device.
+func runWebApp(t *testing.T, wasm, stdin string) (frame, notes string) {
+	t.Helper()
+	// wasmtime runs _start. With --invoke main it writes the result of
+	// main to stdout after the frame.
+	cmd := exec.Command("wasmtime", "run", wasm)
+	cmd.Stdin = strings.NewReader(stdin)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("wasmtime: %v\n%s", err, stderr.String())
+	}
+	return stdout.String(), stderr.String()
+}
+
+// lastSpoken gives the last "spoken" line of the notes of runWebApp: what
+// an accessibility service reads on the last frame.
+func lastSpoken(notes string) string {
+	last := ""
+	for _, line := range strings.Split(notes, "\n") {
+		if strings.HasPrefix(line, "spoken ") {
+			last = line
+		}
+	}
+	return last
+}
+
+// web.fern is the counter for a web page: it replays the events of stdin,
+// writes the pixels of the last frame to stdout, and writes what the
+// program asks of the device to stderr.
+func TestAndroidCounterWeb(t *testing.T) {
+	wasm, fonts := buildWebApp(t, counterApp)
+	// The place of "Add one" on a window of 720 by 1280 at 2 pixels to the dp.
+	const tap = "touch 0 455 833\nafter 50\ntouch 1 455 833\n"
+	run := func(stdin string) (string, string) {
+		t.Helper()
+		return runWebApp(t, wasm, stdin)
+	}
+
+	light, stderr := run("window 720 1280 2\n" + fonts)
+	if len(light) != 720*1280*4 {
+		t.Fatalf("the frame has %d bytes, want %d", len(light), 720*1280*4)
+	}
+	if got, want := lastSpoken(stderr), "spoken Reset\tAdd one\tYou pressed the button\t0\ttimes"; got != want {
+		t.Errorf("first screen: %q, want %q", got, want)
+	}
+
+	_, stderr = run("window 720 1280 2\n" + fonts + tap)
+	if got, want := lastSpoken(stderr), "spoken Reset\tAdd one\tYou pressed the button\t1\ttime"; got != want {
+		t.Errorf("after one tap: %q, want %q", got, want)
+	}
+
+	// With no window line, the window has the same size.
+	plain, _ := run(fonts)
+	if plain != light {
+		t.Error("the frame with no window line is not the frame of 720 by 1280")
+	}
+	small, _ := run("window 360 640 1\n" + fonts)
+	if len(small) != 360*640*4 {
+		t.Errorf("the frame of 360 by 640 has %d bytes, want %d", len(small), 360*640*4)
+	}
+
+	dark, stderr := run("window 720 1280 2\n" + fonts + "dark 1\nback\n")
+	if dark[:4] == light[:4] {
+		t.Errorf("the first pixel of the dark theme is the pixel of the light theme: % x", dark[:4])
+	}
+	if dark[3] != 0xff {
+		t.Errorf("the alpha of the first pixel is %#x, want 0xff", dark[3])
+	}
+	if !strings.Contains(stderr, "calls finish\n") {
+		t.Errorf("the back key wrote no \"calls finish\" line:\n%s", stderr)
+	}
 }
 
 // fern -apk builds the counter from its fern.toml: a library for each ABI,

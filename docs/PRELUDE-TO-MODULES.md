@@ -239,7 +239,7 @@ Tasks:
       programs declare their `std/` + `core/` imports
       explicitly. Foundation that landed first:
       `import "core/no_prelude";` was the opt-out sentinel (#498, later retired). `modload.LoadStdlibFlat` /
-      `LoadStdlibFlatSkipping` route the auto-prelude through
+      `LoadStdlibFlatSkipping` (both deleted since) routed the auto-prelude through
       modload's rewriter in flat-namespace mode — qualified
       imports inside stdlib bodies (`int.foo(...)`) rewrite
       to bare-named decls on the auto-prelude path AND to

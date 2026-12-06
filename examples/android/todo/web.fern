@@ -1,0 +1,8 @@
+// The list of things to do for a web page: web/app.html shows it on a
+// canvas.
+import "std/android/ui/web";
+import "./todo";
+
+function main(): i32 {
+  return web.run(todo.start(), todo.program());
+}
