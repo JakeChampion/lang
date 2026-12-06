@@ -91,6 +91,22 @@ function main(): i32 {
   let p = call[Builder[i32]](seed);
   return p.value;
 }`, 7},
+	{"generic-associated-nested-argument", `struct Box[T] { item: T }
+trait Value { function n(): i32; }
+struct P { x: i32 }
+impl Value for P { function n(): i32 { return 3; } }
+trait Factory { function fetch[T: Value](b: Box[T]): i32 { return T.n(); } }
+struct Maker { n: i32 }
+impl Factory for Maker {}
+struct Holder { part: Box[P] }
+function main(): i32 {
+  let b: Box[P] = Box { item: P { x: 1 } };
+  let h = Holder { part: b };
+  let boxes: Box[P][] = [b];
+  let sum = 0;
+  for i in 0..4 { sum += Maker.fetch(b) + Maker.fetch(h.part) + Maker.fetch(boxes[0]); }
+  return sum;
+}`, 36},
 	{"generic-associated-nested-expected-result", `struct Box[T] { item: T }
 trait Value { function make(): Self; }
 struct P { x: i32 }
