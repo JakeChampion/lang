@@ -91,6 +91,22 @@ function main(): i32 {
   let p = call[Builder[i32]](seed);
   return p.value;
 }`, 7},
+	{"generic-associated-nested-array-depth", `struct Box[T] { item: T }
+trait Value { function score(): i32; }
+struct P { n: i32 }
+impl Value for P { function score(): i32 { return 3; } }
+trait Pick {
+  function first[T](x: Box[T[]]): T { return x.item[0]; }
+  function inner[T: Value](x: Box[T[][]]): i32 { return T.score(); }
+}
+struct Picker { n: i32 }
+impl Pick for Picker {}
+function main(): i32 {
+  let grid: Box[P[][]] = Box { item: [[P { n: 11 }]] };
+  let row = Picker.first(grid);
+  let n = Picker.inner(grid);
+  return row[0].n + n;
+}`, 14},
 	{"generic-associated-nested-argument", `struct Box[T] { item: T }
 trait Value { function n(): i32; }
 struct P { x: i32 }

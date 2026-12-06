@@ -8008,6 +8008,8 @@ function tyarg_match_refs(dref: parser.TypeRef, tp: string, aref: parser.TypeRef
       } else if (child.base == tp) {
         r = parser.render_type_ref(concrete);
       }
+    } else if (child.base == tp && child.args.len() == 0 && concrete.array_depth >= child.array_depth) {
+      r = parser.render_type_ref(parser.TypeRef { ...concrete, array_depth: concrete.array_depth - child.array_depth });
     } else {
       r = tyarg_match_names(parser.render_type_ref(child), tp, parser.render_type_ref(concrete));
     }
