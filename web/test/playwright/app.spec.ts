@@ -126,5 +126,28 @@ test("the page chooses an image for the app, and saves the file of the app", asy
   expect((await download).suggestedFilename()).toBe("icon.jpg");
   await expect(page.locator(spoken)).toContainText("Saved icon.jpg");
 });
+
+test("the page plays the sound of the app, where the command waits", async ({ page }) => {
+  // Counts the sources of Web Audio that start.
+  await page.addInitScript(() => {
+    const w = window as { sounds?: number };
+    w.sounds = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args: number[]) {
+      w.sounds += 1;
+      return start.apply(this, args);
+    };
+  });
+  await page.goto("/app.html?app=tune");
+  // The player makes its three tunes for a device with no music.
+  await expect(page.locator(spoken)).toContainText("3 songs", { timeout: 30_000 });
+  await tapAt(page, 150, 194);
+  if (way === "again") {
+    await expect(page.locator("#status")).toContainText("cannot play the sound");
+    return;
+  }
+  await expect(page.locator(spoken)).toContainText("Now playing, Morning Fern");
+  await expect.poll(() => page.evaluate(() => (window as { sounds?: number }).sounds)).toBeGreaterThan(5);
+});
 });
 }
