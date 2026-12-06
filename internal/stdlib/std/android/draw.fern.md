@@ -406,6 +406,19 @@ pub function (f: Frame) pixel(x: i32, y: i32): i32 {
   }
 }
 
+// The pixels of the frame, row by row with no padding: red, green, blue
+// and alpha for each pixel, with the alpha multiplied in.
+pub function (f: Frame) bytes(): u8[] {
+  unsafe {
+    let row = f.width * 4;
+    let out = __alloc_u8(row * f.height);
+    for y in 0..f.height {
+      __memcpy(__bytes_data(out[y * row:(y + 1) * row]), f.bits + (y * f.stride * 4) as usize, row);
+    }
+    return out;
+  }
+}
+
 // The coverage from 0 to 15 of a pixel whose centre is `d` pixels from the
 // centre of a disc of radius `r`. The edge is one pixel wide.
 function cover(d: f64, r: f64): i32 {

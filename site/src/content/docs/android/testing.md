@@ -121,6 +121,30 @@ draw.release(fr);
 `examples/android/counter/counter_test.fern` loads Roboto from files and
 writes a screenshot in the light theme and in the dark theme.
 
+## On a web page
+
+`std/android/ui/web` runs the same program as a WebAssembly command, so a
+web page can show the app on a canvas with no Android. The command reads
+the fonts and the events of a person from stdin, one for each line, and
+writes the pixels of the last frame to stdout.
+
+```fern
+import "std/android/ui/web";
+
+function main(): i32 {
+  return web.run(Model { count: 0 }, program);
+}
+```
+
+```sh
+fern -target wasm32-wasi -emit core-module -o counter.wasm web.fern
+```
+
+The command keeps no state between two runs. The page keeps the list of
+the events, and runs the command again with the full list after each new
+event. `web/app.html` in the repository is such a page, and
+`examples/android/counter/web.fern` is the counter for it.
+
 ## On a phone
 
 `fern -apk app.apk -apk-run app.fern` runs the app on the phone or the

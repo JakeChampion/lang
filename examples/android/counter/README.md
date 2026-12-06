@@ -22,14 +22,23 @@ fern -apk counter.apk -apk-run examples/android/counter/app.fern
 
 The [nightly release](https://github.com/JakeChampion/lang/releases/tag/nightly) has a signed `fern-counter.apk` from `main`.
 
+## On a web page
+
+`web.fern` is the same program as a WASI command of `std/android/ui/web`.
+`web/build-apps.sh` compiles it, and `web/app.html?app=counter` shows it on
+a canvas, with the Roboto files of `examples/android/paper/testfonts`. The page has no Android: the CPU painter of `std/android/ui`
+draws each frame.
+
 ## Tests
 
-`internal/testing/e2e/android_counter_test.go` runs two checks:
+`internal/testing/e2e/android_counter_test.go` runs three checks:
 
 - `TestAndroidCounterProgram` runs `counter_test.fern`. With
   `COUNTER_UI_PNG` set to a directory, the test writes the screen there as
   a PNG file, in the light theme and in the dark theme.
 - `TestAndroidCounterApk` builds the APK and checks its entries.
+- `TestAndroidCounterWeb` builds `web.fern` for WebAssembly and runs it
+  under wasmtime: a tap, the dark theme and the back key.
 
 The Android CI lane runs `emulator_check.py`. It taps the button three
 times, presses the back key, and requires a count of 3 in logcat.

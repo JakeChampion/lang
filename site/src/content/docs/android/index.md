@@ -67,6 +67,11 @@ function app_main(ctx: usize): usize {
 }
 ```
 
+The counter of `examples/android/counter` runs here, in your browser. It
+is the same `view` and `update`, compiled to WebAssembly. Tap its buttons.
+
+<iframe src="/playground/app.html?app=counter" title="The counter app" loading="lazy" style="width: 100%; max-width: 400px; height: 760px; border: 0;"></iframe>
+
 The app has four parts:
 
 - **`Model`** is the state. Here it is one number.
