@@ -19,6 +19,9 @@ trait Factory {
   function nested[T: Value](v: Box[(i32, T)]): T {
     return T.make();
   }
+  function from_callback[T: Value](v: Box[(i32) => T]): T {
+    return T.make();
+  }
   function pair[T: Value](): (i32, T) {
     return (2, T.make());
   }
@@ -41,5 +44,6 @@ function main(): i32 {
   let (_, last) = pair;
   let cb: Box[(i32) => P] = Box { item: (x: i32): P => P { n: x } };
   let other = callback(cb);
-  return other.n + a.n + next.n + last.n;
+  let associated = Maker.from_callback(cb);
+  return associated.n + other.n + a.n + next.n + last.n;
 }

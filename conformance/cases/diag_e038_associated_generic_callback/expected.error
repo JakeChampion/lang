@@ -1,0 +1,1 @@
+expected Box[(i32) => A], got Box[(i32) => B]

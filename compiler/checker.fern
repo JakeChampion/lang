@@ -14433,10 +14433,10 @@ function qual_variant_union(fa: ast.ExprFieldAccess, s: Scope): string {
   return en;
 }
 
-struct AssocHit { ret_own: boolean, found: boolean, ret: string, owner: string, params: string[], is_const: boolean }
+struct AssocHit { generic_decl: Option[ast.FuncDecl], ret_own: boolean, found: boolean, ret: string, owner: string, params: string[], is_const: boolean }
 
 function assoc_miss(): AssocHit {
-  return AssocHit { ret_own: false, found: false, ret: "", owner: "", params: [], is_const: false };
+  return AssocHit { generic_decl: None, ret_own: false, found: false, ret: "", owner: "", params: [], is_const: false };
 }
 
 function trait_req_idx(tr: string, reqs: parser.TraitReq[]): i32 {
@@ -14493,7 +14493,7 @@ function trait_assoc_req(reqs: parser.TraitReq[], tr: string, field: string, see
       for p in rs.params {
         params = params.append(parser.subst_ty(parser.fn_tag_spelling(p.type_name, p.fn_ret, p.fn_param_types), req.type_params, args));
       }
-      return AssocHit { ret_own: rs.ret_own, found: true, ret: parser.subst_ty(rs.ret_type, req.type_params, args), owner: req.trait_name, params: params, is_const: rs.is_const };
+      return AssocHit { generic_decl: if (rs.all_type_params.len() > 0) { Some(rs) } else { None }, ret_own: rs.ret_own, found: true, ret: parser.subst_ty(rs.ret_type, req.type_params, args), owner: req.trait_name, params: params, is_const: rs.is_const };
     }
   }
   for supertrait in req.supertraits {
@@ -14802,7 +14802,7 @@ function type_assoc_req(s: Scope, tyname: string, field: string): AssocHit {
           Some(sig) => (sig.is_const, sig.ret_own),
           None => (false, false),
         };
-        return AssocHit { ret_own: ret_own, found: true, ret: "", owner: "", params: [], is_const: is_const };
+        return AssocHit { generic_decl: None, ret_own: ret_own, found: true, ret: "", owner: "", params: [], is_const: is_const };
       }
     }
   }
@@ -14889,6 +14889,14 @@ function assoc_const_read_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprField
   return [dg_at("E043", base + "." + mfa.field + " is an associated constant; read it as " + base + "." + mfa.field + " without an argument list", c.line, c.col)];
 }
 
+function assoc_bound_params(sig: FuncSig, c: ast.ExprCall, s: Scope): typeinfo.Type[] {
+  if (sig.all_type_params.len() == 0 || c.args.len() != sig.param_types.len()) {
+    return sig.param_types;
+  }
+  let (names, types) = call_type_bindings(sig, c, s);
+  return argument_dests_from_bindings(sig, c, t_unknown("associated call"), s, sig.param_types, names, types);
+}
+
 function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess, s: Scope): util.Diag[] {
   let self_name = "";
   if let ast.ExprIdent(oid) = mfa.obj {
@@ -14896,14 +14904,23 @@ function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess,
   }
   let pts: typeinfo.Type[] = [];
   if (h.owner.len() > 0) {
+    let spellings: string[] = [];
     for ps in h.params {
-      pts = pts.append(s.resolve_type(parser.subst_self(ps, self_name)));
+      let spelling = parser.subst_self(ps, self_name);
+      pts = pts.append(s.resolve_type(spelling));
+      if let Some(_) = h.generic_decl {
+        spellings = spellings.append(spelling);
+      }
+    }
+    if let Some(fd) = h.generic_decl {
+      let sig = collect_func_sigs([fd], s.type_names())[0];
+      pts = assoc_bound_params(FuncSig { ...sig, param_types: pts, param_type_names: spellings, refs: [] }, c, s);
     }
   } else {
     let Some(asig) = s.lookup_assoc_sig(self_name, mfa.field) else {
       return [];
     };
-    pts = asig.param_types;
+    pts = assoc_bound_params(asig, c, s);
   }
   if (c.args.len() != pts.len()) {
     return [dg_at("E004", util.arity_message("associated function \"" + mfa.field + "\"", pts.len(), c.args.len(), "argument"), c.line, c.col)];
