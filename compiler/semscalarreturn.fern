@@ -944,13 +944,14 @@ function selected_payloads(defs: ssa.SInst[], read: ssa.SInst): i32[] {
   return out;
 }
 
-// A tuple projection can forward a record of an already split enum area.
+// A projection can forward a record of an already split enum area.
 function fresh_record(defs: ssa.SInst[], element: ssa.SInst): boolean {
   return fresh_within(defs, element, []).0;
 }
 
-// The record in the payload can be a phi of such records. A projection in
-// `seen` is under test or passed, so a loop that carries it adds nothing.
+// The record in the payload can be a phi of such records. A projection is
+// of a tuple or a record in the payload. A projection in `seen` is under test
+// or passed, so a loop that carries it adds nothing.
 function fresh_within(defs: ssa.SInst[], element: ssa.SInst, seen: i32[]): (boolean, i32[]) {
   if (element.kind_tag == ssasem.zero() || element.kind_tag == ssasem.variant_new()) {
     return (true, seen);
@@ -958,7 +959,8 @@ function fresh_within(defs: ssa.SInst[], element: ssa.SInst, seen: i32[]): (bool
   if (element.kind_tag == ssasem.record_new()) {
     return (ssasem.update_base(element) < 0, seen);
   }
-  if (element.kind_tag != ssasem.tuple_get() || element.args.len() != 1 || element.imm < 0) {
+  let k = element.kind_tag;
+  if (k != ssasem.tuple_get() && k != ssasem.record_get() || element.args.len() != 1 || element.imm < 0) {
     return (false, seen);
   }
   if (util.has_i32(seen, element.result)) {
@@ -970,17 +972,18 @@ function fresh_within(defs: ssa.SInst[], element: ssa.SInst, seen: i32[]): (bool
     return (false, out);
   }
   for v in payloads {
-    let tuple = ssa.copy_source(defs, v);
-    if (tuple.kind_tag != ssasem.tuple_new() || element.imm >= tuple.args.len()) {
+    let whole = ssa.copy_source(defs, v);
+    let built = k == ssasem.tuple_get() && whole.kind_tag == ssasem.tuple_new() || k == ssasem.record_get() && whole.kind_tag == ssasem.record_new() && ssasem.update_base(whole) < 0;
+    if (!built || element.imm >= whole.args.len()) {
       return (false, out);
     }
-    let records = phi_sources(defs, tuple.args[element.imm]);
+    let records = phi_sources(defs, whole.args[element.imm]);
     if (records.len() == 0) {
       return (false, out);
     }
     for r in records {
       let record = ssa.copy_source(defs, r);
-      if (record.kind_tag != ssasem.zero() && record.kind_tag != ssasem.record_new() && record.kind_tag != ssasem.tuple_get()) {
+      if (record.kind_tag != ssasem.zero() && record.kind_tag != ssasem.record_new() && record.kind_tag != ssasem.tuple_get() && record.kind_tag != ssasem.record_get()) {
         return (false, out);
       }
       let step: (boolean, i32[]) = fresh_within(defs, record, out);

@@ -239,10 +239,21 @@ The area is not a box, so nothing releases it.
    - The base of an update stays split when each caller takes the new
      record apart (`sempair.update_apart`).
    - A parameter stays whole for the reuse of its box only when the result
-     is a box (`sempair.boxed_result`).
+     is a box: its type needs one, or a caller keeps it whole
+     (`sempair.boxed_result`).
 
-   Open: the TLS server keeps `Out` whole in the loops of `__server_run` and
-   `__server_drain`. The phi of each loop needs the parts apart.
+   Done (`TestSelfHostResultAreaLoop`):
+
+   - A loop carries a record of scalars, strings and arrays as one phi for
+     each field (`sempair.carried_record`). An update of such a record in
+     the loop reuses its box, so it is no reason to carry the fields.
+   - A record that a loop carries to a return is fresh when it comes from a
+     field of a payload that a rebuilt call builds
+     (`semscalarreturn.fresh_within`).
+
+   Open: the TLS server keeps `Out` whole in the loop of `__server_run`. The
+   loop carries a `ServerRun`. Its `Server` holds records, so the loop
+   cannot carry it as fields. The census stays at 4.00 a request.
 
 Each step is one pull request with its own test, on x86-64, arm64 and
 wasm32, under `FERN_LEAKCHECK`.
