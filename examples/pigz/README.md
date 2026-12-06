@@ -322,10 +322,13 @@ reach only 258 bytes ahead. The traceback keeps one 16-bit step per input
 byte, including 258-byte matches. Each stored token uses 16 bits for its
 literal or length, distance and literal/length code, and 8 bits for its
 distance code. The splitter stores cumulative literal and distance counts every
-512 tokens. Positions and histogram counts retain 32 bits.
+512 tokens. The match finder allocates its history columns for at most the
+input length or 32 KiB, whichever is smaller. Chain links, repetition lengths
+and cached match lengths and distances use 16 bits. The hash heads store
+absolute input positions, so an expired entry cannot refer to a reused slot.
 
 On x86-64 Linux, compressing 1 MiB of seeded random bytes in one block with
-`-11 -p1 -b1024 -O -I2` reduced peak RSS from about 162 MiB to 94 MiB.
+`-11 -p1 -b1024 -O -I2` reduced peak RSS from about 162 MiB to 88 MiB.
 On repeated bytes and mixed runs the peak fell from 58 MiB to 44–46 MiB.
 
 ## What remains

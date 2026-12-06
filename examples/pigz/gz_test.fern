@@ -436,6 +436,23 @@ function test_split_histograms(): test.TestOutcome {
   return test.assert_eq(summary(layout.single(z, data)), "12559 939220461");
 }
 
+// pigz 2.8 -11 with a run longer than 65535, a different literal at the
+// wrap, and another long run. Compare serial and 32 KiB block layouts.
+function test_match_chain_wrap(): test.TestOutcome {
+  let data = __alloc_u8(131073).with(65536, 113u8);
+  let serial = settings(11, 0, 128, false, true);
+  let carry = settings(11, 0, 32, false, true);
+  let independent = settings(11, 0, 32, false, false);
+  return test.assert_eq_array(
+    [
+      summary(layout.single(serial, data)),
+      summary(layout.parallel(carry, data, layout.jobs(carry, data), 2)),
+      summary(layout.parallel(independent, data, layout.jobs(independent, data), 2)),
+    ],
+    ["149 1095274447", "205 193342784", "225 485322401"],
+  );
+}
+
 // The bytes of the zopfli of pigz 2.8 (ZopfliDeflatePart), and of pigz -11
 // -b 32 for the layouts.
 function test_zopfli(): test.TestOutcome {
@@ -743,6 +760,7 @@ function main(): i32 {
   r = r.it("a central-directory signature split across reads", test_split_zip_comment);
   r = r.it("deflate gives the bytes of zlib 1.3 at each level", test_zlib);
   r = r.it("the block layouts give the bytes of pigz", test_layout);
+  r = r.it("long match chains wrap across dictionary blocks", test_match_chain_wrap);
   r = r.it("block splits preserve symbol counts across checkpoints", test_split_histograms);
   r = r.it("optimal parse token widths preserve long distances", test_optimal_distances);
   r = r.it("optimal parse windows give the bytes of pigz", test_optimal_window);

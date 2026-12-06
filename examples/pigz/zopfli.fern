@@ -216,36 +216,27 @@ function histogram(st: Store, lstart: i32, lend: i32): (i32[], i32[]) {
 
 // --- the hash ---
 
+// Heads store the last input position plus one. Zero means unseen. An
+// older head outside the window cannot start a chain at the current slot.
 struct Hash {
   head: i32[],
-  prev: i32[],
-  hashval: i32[],
+  prev: u16[],
   val: i32,
   head2: i32[],
-  prev2: i32[],
-  hashval2: i32[],
+  prev2: u16[],
+  hashval2: u16[],
   val2: i32,
-  same: i32[],
+  same: u16[],
 }
 
-function minus_one(n: i32): i32[] {
-  let out = __alloc_i32(n);
-  for i in 0..n {
-    out = out.with(i, -1);
-  }
-  return out;
+function new_hash(end: i32): Hash {
+  let slots = if (end < WINDOW_SIZE) { end } else { WINDOW_SIZE };
+  return Hash { head: __alloc_i32(HASH_MASK + 1), prev: __alloc_u16(slots), val: 0, head2: __alloc_i32(HASH_MASK + 1), prev2: __alloc_u16(slots), hashval2: __alloc_u16(slots), val2: 0, same: __alloc_u16(slots) };
 }
 
-function identity(n: i32): i32[] {
-  let out = __alloc_i32(n);
-  for i in 0..n {
-    out = out.with(i, i);
-  }
-  return out;
-}
-
-function new_hash(): Hash {
-  return Hash { head: minus_one(HASH_MASK + 1), prev: identity(WINDOW_SIZE), hashval: minus_one(WINDOW_SIZE), val: 0, head2: minus_one(HASH_MASK + 1), prev2: identity(WINDOW_SIZE), hashval2: minus_one(WINDOW_SIZE), val2: 0, same: __alloc_i32(WINDOW_SIZE) };
+function chain_link(head: i32, pos: i32): u16 {
+  let previous = head - 1;
+  return ((if (head != 0 && pos - previous < WINDOW_SIZE) { previous } else { pos }) & WINDOW_MASK) as u16;
 }
 
 function update_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
@@ -254,13 +245,11 @@ function update_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
   let val = (h.val << HASH_SHIFT ^ c) & HASH_MASK;
   let head = h.head;
   let prev = h.prev;
-  let hashval = h.hashval.with(hpos, val);
-  let hv = head[val];
-  prev = prev.with(hpos, if (hv != -1 && hashval[hv] == val) { hv } else { hpos });
-  head = head.with(val, hpos);
+  prev = prev.with(hpos, chain_link(head[val], pos));
+  head = head.with(val, pos + 1);
   let same = h.same;
   let amount = 0;
-  let before = same[pos - 1 & WINDOW_MASK];
+  let before = if (pos > 0) { same[pos - 1 & WINDOW_MASK] as i32 } else { 0 };
   if (before > 1) {
     amount = before - 1;
   }
@@ -268,15 +257,14 @@ function update_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
   while (pos + amount + 1 < end && first == data[pos + amount + 1] && amount < 65535) {
     amount += 1;
   }
-  same = same.with(hpos, amount);
+  same = same.with(hpos, amount as u16);
   let val2 = amount - MIN_MATCH & 255 ^ val;
   let head2 = h.head2;
   let prev2 = h.prev2;
-  let hashval2 = h.hashval2.with(hpos, val2);
-  let hv2 = head2[val2];
-  prev2 = prev2.with(hpos, if (hv2 != -1 && hashval2[hv2] == val2) { hv2 } else { hpos });
-  head2 = head2.with(val2, hpos);
-  return Hash { head: head, prev: prev, hashval: hashval, val: val, head2: head2, prev2: prev2, hashval2: hashval2, val2: val2, same: same };
+  let hashval2 = h.hashval2.with(hpos, val2 as u16);
+  prev2 = prev2.with(hpos, chain_link(head2[val2], pos));
+  head2 = head2.with(val2, pos + 1);
+  return Hash { head: head, prev: prev, val: val, head2: head2, prev2: prev2, hashval2: hashval2, val2: val2, same: same };
 }
 
 function warmup_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
@@ -290,7 +278,7 @@ function warmup_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
 // A new hash with the window before `instart` in it.
 function window_hash(data: u8[], instart: i32, inend: i32): Hash {
   let windowstart = if (instart > WINDOW_SIZE) { instart - WINDOW_SIZE } else { 0 };
-  let h = warmup_hash(new_hash(), data, windowstart, inend);
+  let h = warmup_hash(new_hash(inend), data, windowstart, inend);
   for i in windowstart..instart {
     h = update_hash(h, data, i, inend);
   }
@@ -304,19 +292,16 @@ function window_hash(data: u8[], instart: i32, inend: i32): Hash {
 struct Matcher {
   on: boolean,
   blockstart: i32,
-  length: i32[],
-  dist: i32[],
+  // Zero is unvisited. A visited slot holds its best match length plus one.
+  length_code: u16[],
+  dist: u16[],
   sub: u8[],
   sublen: i32[],
 }
 
 function new_matcher(on: boolean, blockstart: i32, blockend: i32): Matcher {
   let n = if (on) { blockend - blockstart } else { 0 };
-  let length = __alloc_i32(n);
-  for i in 0..n {
-    length = length.with(i, 1);
-  }
-  return Matcher { on: on, blockstart: blockstart, length: length, dist: __alloc_i32(n), sub: __alloc_u8(CACHE_LENGTH * 3 * n), sublen: __alloc_i32(259) };
+  return Matcher { on: on, blockstart: blockstart, length_code: __alloc_u16(n), dist: __alloc_u16(n), sub: __alloc_u8(CACHE_LENGTH * 3 * n), sublen: __alloc_i32(259) };
 }
 
 function max_cached_sublen(sub: u8[], lmcpos: i32): i32 {
@@ -392,10 +377,8 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
   let limit = limit0;
   let lmcpos = pos - m.blockstart;
   if (m.on) {
-    let cl = m.length[lmcpos];
-    let available = cl == 0 || m.dist[lmcpos] != 0;
-    let limit_ok = available && (limit == MAX_MATCH || cl <= limit || want && max_cached_sublen(m.sub, lmcpos) >= limit);
-    if (limit_ok && available) {
+    let cl = m.length_code[lmcpos] as i32 - 1;
+    if (cl >= 0 && (limit == MAX_MATCH || cl <= limit || want && max_cached_sublen(m.sub, lmcpos) >= limit)) {
       if (!want || cl <= max_cached_sublen(m.sub, lmcpos)) {
         let length = if (cl > limit) { limit } else { cl };
         if (want) {
@@ -403,7 +386,7 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
           let d = sublen[length];
           return Found { m: Matcher { ...m, sublen: sublen }, dist: d, length: length };
         }
-        let d = m.dist[lmcpos];
+        let d = m.dist[lmcpos] as i32;
         return Found { m: m, dist: d, length: length };
       }
       limit = cl;
@@ -424,8 +407,8 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
   let hprev = h.prev;
   let same = h.same;
   let sublen = m.sublen;
-  let pp = h.head[h.val];
-  let p = hprev[pp];
+  let pp = hpos;
+  let p = hprev[pp] as i32;
   let dist = if (p < pp) { pp - p } else { WINDOW_SIZE - p + pp };
   while (dist < WINDOW_SIZE) {
     let currentlength = 0;
@@ -433,9 +416,9 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
       let scan = pos;
       let mt = pos - dist;
       if (pos + bestlength >= size || data[scan + bestlength] == data[mt + bestlength]) {
-        let same0 = same[pos & WINDOW_MASK];
+        let same0 = same[hpos] as i32;
         if (same0 > 2 && data[scan] == data[mt]) {
-          let same1 = same[pos - dist & WINDOW_MASK];
+          let same1 = same[pos - dist & WINDOW_MASK] as i32;
           let s = if (same0 < same1) { same0 } else { same1 };
           if (s > limit) {
             s = limit;
@@ -458,7 +441,7 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
         }
       }
     }
-    if (!second && bestlength >= same[hpos] && h.val2 == h.hashval2[p]) {
+    if (!second && bestlength >= same[hpos] as i32 && h.val2 == h.hashval2[p] as i32) {
       second = true;
       hprev = h.prev2;
     }
@@ -474,9 +457,9 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
     }
   }
   m = Matcher { ...m, sublen: sublen };
-  if (m.on && limit == MAX_MATCH && want && !(m.length[lmcpos] == 0 || m.dist[lmcpos] != 0)) {
+  if (m.on && limit == MAX_MATCH && want && m.length_code[lmcpos] == 0) {
     let small = bestlength < MIN_MATCH;
-    m = Matcher { ...m, dist: m.dist.with(lmcpos, if (small) { 0 } else { bestdist }), length: m.length.with(lmcpos, if (small) { 0 } else { bestlength }) };
+    m = Matcher { ...m, dist: m.dist.with(lmcpos, if (small) { 0u16 } else { bestdist as u16 }), length_code: m.length_code.with(lmcpos, if (small) { 1u16 } else { (bestlength + 1) as u16 }) };
     m = Matcher { ...m, sub: sublen_to_cache(m.sub, m.sublen, lmcpos, bestlength) };
   }
   return Found { m: m, dist: bestdist, length: bestlength };
@@ -705,7 +688,7 @@ function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat
   while (i < inend) {
     let j = i - instart;
     h = update_hash(h, data, i, inend);
-    if (h.same[i & WINDOW_MASK] > MAX_MATCH * 2 && i > instart + MAX_MATCH + 1 && i + MAX_MATCH * 2 + 1 < inend && h.same[i - MAX_MATCH & WINDOW_MASK] > MAX_MATCH) {
+    if (h.same[i & WINDOW_MASK] as i32 > MAX_MATCH * 2 && i > instart + MAX_MATCH + 1 && i + MAX_MATCH * 2 + 1 < inend && h.same[i - MAX_MATCH & WINDOW_MASK] as i32 > MAX_MATCH) {
       let symbolcost = cost(stat, s, MAX_MATCH, 1);
       for _ in 0..MAX_MATCH {
         costs = costs.with(j + MAX_MATCH & mask, f32_of(costs[j & mask] + symbolcost));
