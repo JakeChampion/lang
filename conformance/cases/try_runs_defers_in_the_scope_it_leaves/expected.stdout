@@ -3,6 +3,11 @@ fn-errdefer
 err bad
 fn-defer
 ok 5
+fn-defer
+fn-errdefer
+err bad
+fn-defer
+ok 5
 iter 0
 iter 1
 iter 2

@@ -5,7 +5,7 @@ import "./ast";
 pub struct Ref { slot: i32, generation: i64 }
 
 // Closure code has no runtime values. Captures use heap edges.
-pub struct ClosureCode { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: boolean, captures: string[][], tynames: boolean, moves: MoveKeys }
+pub struct ClosureCode { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: boolean, captures: string[][], try_cleanup: ast.Stmt[], tynames: boolean, moves: MoveKeys }
 
 // The last-use keys of one function: the positions of the reads that move
 // their value, of the field reads that move, each with its field, and of the
