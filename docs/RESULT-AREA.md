@@ -1,6 +1,6 @@
 # Results in an area of the caller's frame
 
-Status: [plan] steps 1 to 4 are done. Step 5 is open. Tracking issue: #16964.
+Status: [reference] steps 1 to 5 are done. Tracking issue: #16964.
 
 ## The problem
 
@@ -241,8 +241,35 @@ The area is not a box, so nothing releases it.
    - A parameter stays whole for the reuse of its box only when the result
      is a box (`sempair.boxed_result`).
 
-   Open: the TLS server keeps `Out` whole in the loops of `__server_run` and
-   `__server_drain`. The phi of each loop needs the parts apart.
+   Done (`TestSelfHostResultAreaLoop`), in the split of a parameter:
+
+   - A record parameter with a counted part stays split at a phi or a
+     construction when the result carries the record as parts and each
+     caller takes it apart (`sempair.param_read_apart`). The second word of
+     a pair is a box, so a pair result keeps the parameter whole
+     (`sempair.returns_parts`).
+   - The test of the callers follows phis, constructions and returns
+     (`sempair.result_apart`).
+
+   In the layout of the area:
+
+   - An update of a record that travels as parts builds a fresh record, so
+     the area takes it apart (`semscalarreturn.fresh_within`). A field read
+     of a payload that a construction builds is fresh in the same way.
+   - A payload read from a phi of split call results and variant
+     constructions is taken apart (`sempair.split_payload`).
+
+   In the test of the callers (`sempair.taken_apart`):
+
+   - A construction that no use keeps whole keeps none of its arguments
+     whole (`sempair.constructions_apart`). A payload that a caller wraps
+     again in its own `Ok` is then not kept whole.
+   - A callee that builds each area result keeps its area while a caller
+     takes the result apart. A caller that keeps the result whole builds
+     the box from the parts.
+
+   The TLS server makes 2.00 allocations a request, not 4.00. The two that
+   stay are copies of bytes, not boxes of a result.
 
 Each step is one pull request with its own test, on x86-64, arm64 and
 wasm32, under `FERN_LEAKCHECK`.

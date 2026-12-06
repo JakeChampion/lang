@@ -89,7 +89,7 @@ func TestSelfHostServeAllocsPerRequestH2(t *testing.T) {
 	e2eharness.CheckServeAllocsH2(t, addr, ServeAllocsH2Ceiling, e2eharness.ServeAllocsRounds)
 }
 
-const ServeAllocsTLSCeiling = 5
+const ServeAllocsTLSCeiling = 3
 
 func TestSelfHostServeAllocsPerRequestTLS(t *testing.T) {
 	cli := buildSelfHostCLI(t)
