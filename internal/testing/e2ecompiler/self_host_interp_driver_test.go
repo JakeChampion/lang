@@ -91,6 +91,21 @@ function main(): i32 {
   let p = call[Builder[i32]](seed);
   return p.value;
 }`, 7},
+	{"generic-associated-nested-expected-result", `struct Box[T] { item: T }
+trait Value { function make(): Self; }
+struct P { x: i32 }
+impl Value for P { function make(): Self { return P { x: 3 }; } }
+trait Factory { function fetch[T: Value](): Box[T] { return Box { item: T.make() }; } }
+struct Maker { n: i32 }
+impl Factory for Maker {}
+function main(): i32 {
+  let sum = 0;
+  for i in 0..4 {
+    let b: Box[P] = Maker.fetch();
+    sum += b.item.x;
+  }
+  return sum;
+}`, 12},
 	{"generic-associated-renamed-impl-parameter", `trait Construct { function create(n: i32): Self; }
 trait Empty { function empty(): Self; }
 struct Product { value: i32 }

@@ -8040,6 +8040,12 @@ function tyarg_match(decl: string, tp: string, v: Value): string {
   return tyarg_match_names(decl, tp, tyarg_of_value(v));
 }
 
+// Reuse both declared and instantiated generic spellings across calls.
+function call_type_ref(funcs: Funcs, spelling: string): parser.TypeRef {
+  let at = funcs.types.index.find(spelling);
+  return if (at >= 0) { funcs.types.refs[at] } else { run_time_ref(funcs, spelling) };
+}
+
 function bind_tyargs(env: Env, fd: ast.FuncDecl, has_recv: boolean, recv: Value, args: Value[], type_args: string[], expect: string): Env {
   let e = env;
   let t = 0;
@@ -8069,7 +8075,11 @@ function bind_tyargs(env: Env, fd: ast.FuncDecl, has_recv: boolean, recv: Value,
       j += 1;
     }
     if (concrete.len() == 0 && expect.len() > 0) {
-      concrete = tyarg_match_names(fd.ret_type, tp, expect);
+      if (util.index_of_sub(fd.ret_type, "[") < 0 || fd.ret_type.ends_with("[]")) {
+        concrete = tyarg_match_names(fd.ret_type, tp, expect);
+      } else if (!parser.plain_type_spelling(expect)) {
+        concrete = tyarg_match_refs(call_type_ref(e.funcs, fd.ret_type), tp, call_type_ref(e.funcs, expect));
+      }
     }
     if (parser.is_const_arg(concrete)) {
       e = e.bind_type(tp, v_int(util.digits_to_i32(concrete)));
