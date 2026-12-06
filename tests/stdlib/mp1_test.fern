@@ -91,6 +91,53 @@ function boundaries(): test.TestOutcome {
   return test.pass();
 }
 
+function headers(): test.TestOutcome {
+  let v = mp1_vectors.vectors()[0];
+  let Ok(input) = ref.unpack(v.encoded) else {
+    return test.fail("fixture");
+  };
+  let Ok(expected) = ref.unpack(v.pcm) else {
+    return test.fail("reference");
+  };
+  let limits = pcm.default_limits();
+  for bytes in [input.with(0, 0u8), input.with(1, input[1] & 31u8), input.with(1, input[1] & 231u8 | 8u8), input.with(1, input[1] & 249u8), input.with(2, input[2] | 240u8), input.with(2, input[2] | 12u8), input.with(3, input[3] & 252u8 | 2u8)] {
+    if let Err(pcm.Header) = mp1.decode_raw(bytes, limits) {} else {
+      return test.fail("reserved header field");
+    }
+    if let Err(pcm.Header) = mp1.frame_bytes(bytes, 0, limits.max_input_bytes) {} else {
+      return test.fail("reserved header field in the frame length");
+    }
+  }
+  for bytes in [input.with(1, input[1] & 249u8 | 4u8), input.with(1, input[1] & 249u8 | 2u8), input.with(1, input[1] & 231u8)] {
+    if let Err(pcm.Unsupported) = mp1.decode_raw(bytes, limits) {} else {
+      return test.fail("other layer or version");
+    }
+  }
+  let unprotected = 0;
+  let at = 0;
+  while (at < input.len()) {
+    let Ok(bytes) = mp1.frame_bytes(input[at:], 0, limits.max_input_bytes) else {
+      return test.fail("frame length");
+    };
+    if ((input[at + 1] & 1u8) == 1u8) {
+      unprotected += 1;
+      for emphasis in [1u8, 3u8] {
+        let Ok(audio) = mp1.decode_raw(input.with(at + 3, input[at + 3] & 252u8 | emphasis), limits) else {
+          return test.fail("defined emphasis value");
+        };
+        if let Err(e) = mp2_check.samples(audio.samples, audio.samples.len(), expected, 0) {
+          return test.fail("emphasis changed the PCM: " + e);
+        }
+      }
+    }
+    at += bytes;
+  }
+  if (unprotected == 0) {
+    return test.fail("the fixture has no unprotected frame");
+  }
+  return test.pass();
+}
+
 function format_changes(): test.TestOutcome {
   let v = mp1_vectors.vectors()[0];
   let Ok(input) = ref.unpack(v.encoded) else {
@@ -343,6 +390,7 @@ function main(): i32 {
   let runner = test.new("MPEG Layer I");
   runner = runner.it("every sample matches independent scalar minimp3", references);
   runner = runner.it("frame grammar, CRC, truncation and output limits", boundaries);
+  runner = runner.it("reserved header fields and each defined emphasis value", headers);
   runner = runner.it("seeded bit mutations stay finite and in the limits", mutations);
   runner = runner.it("format changes preserve the previous stream history", format_changes);
   runner = runner.it("sample fields exactly fill or exceed the frame", sample_extent);
