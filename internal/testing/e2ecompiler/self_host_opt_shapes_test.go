@@ -168,7 +168,8 @@ function main(): i32 {
     let p: Pt = Pt { x: 1, y: 2, tag: "a" };
     let i: i32 = 0;
     while (i < 10) { p = bump(p); i = i + 1; }
-    return p.x;
+    let kept: Pt[] = [p];
+    return kept[0].x;
 }
 `,
 		want:   map[string][]string{"x86-64-linux": {`_uq\d+:`, `cmpl \$1, -8\(%\w+\)`}, "arm64-linux": {`_uq\d+:`}},

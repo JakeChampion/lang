@@ -56,7 +56,7 @@ function first(t: Tri): i32 {
   }
 }
 
-// A function that calls itself returns its record in a box.
+// A caller that stores the record keeps it in a box.
 @noinline
 function bump(own r: Rec, n: i32): Rec {
   if (n == 0) {
@@ -95,7 +95,8 @@ function put_sole(n: i32): i32 {
 
 function main(): i32 {
   let l: List = inc(push(push(Nil, 1), 2));
-  let r: Rec = bump(Rec { a: 1, b: "b", c: l, d: 4 }, 1);
+  let rs: Rec[] = [bump(Rec { a: 1, b: "b", c: l, d: 4 }, 1)];
+  let r: Rec = rs[0];
   let p: (i32, List) = pair(r.c);
   let a: i32[] = put([1, 2, 3], 1);
   let tri: i32 = first(arm(Node(Leaf(1, 1, 1), 4, Leaf(2, 2, 2)), true, 3)) + first(later(Leaf(9, 1, 1), true, 3));

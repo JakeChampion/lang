@@ -53,7 +53,7 @@ selfhost/arm64-linux/byte_copy_with.emit	1706
 selfhost/arm64-linux/call_overhead.emit	457
 selfhost/arm64-linux/closure_call.emit	1373
 selfhost/arm64-linux/deflate_decode.emit	15472
-selfhost/arm64-linux/deflate_encode.emit	7883
+selfhost/arm64-linux/deflate_encode.emit	7980
 selfhost/arm64-linux/enum_match.emit	1332
 selfhost/arm64-linux/http_hello.emit	20207
 selfhost/arm64-linux/int_loop.emit	385
@@ -87,7 +87,7 @@ selfhost/wasm32-wasi/byte_copy_with.emit	699
 selfhost/wasm32-wasi/call_overhead.emit	184
 selfhost/wasm32-wasi/closure_call.emit	551
 selfhost/wasm32-wasi/deflate_decode.emit	26689
-selfhost/wasm32-wasi/deflate_encode.emit	13749
+selfhost/wasm32-wasi/deflate_encode.emit	13908
 selfhost/wasm32-wasi/enum_match.emit	495
 selfhost/wasm32-wasi/http_hello.emit	24588
 selfhost/wasm32-wasi/int_loop.emit	76
@@ -121,7 +121,7 @@ selfhost/x86-64-linux/byte_copy_with.emit	1465
 selfhost/x86-64-linux/call_overhead.emit	370
 selfhost/x86-64-linux/closure_call.emit	1145
 selfhost/x86-64-linux/deflate_decode.emit	14850
-selfhost/x86-64-linux/deflate_encode.emit	7539
+selfhost/x86-64-linux/deflate_encode.emit	7627
 selfhost/x86-64-linux/enum_match.emit	1088
 selfhost/x86-64-linux/http_hello.emit	19293
 selfhost/x86-64-linux/int_loop.emit	298
@@ -199,9 +199,9 @@ selfhost/wasm32-wasi/jpeg_decode.emit	33012
 selfhost/x86-64-linux/draw_image.emit	1779
 selfhost/arm64-linux/draw_image.emit	1988
 selfhost/wasm32-wasi/draw_image.emit	1670
-selfhost/x86-64-linux/draw_scaled.emit	2375
-selfhost/arm64-linux/draw_scaled.emit	2489
-selfhost/wasm32-wasi/draw_scaled.emit	3384
+selfhost/x86-64-linux/draw_scaled.emit	2264
+selfhost/arm64-linux/draw_scaled.emit	2361
+selfhost/wasm32-wasi/draw_scaled.emit	3299
 selfhost/x86-64-linux/draw_shapes.emit	3373
 selfhost/arm64-linux/draw_shapes.emit	3225
 selfhost/wasm32-wasi/draw_shapes.emit	4093
