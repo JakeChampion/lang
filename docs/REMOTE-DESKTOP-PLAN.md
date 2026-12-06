@@ -138,7 +138,7 @@ connection closes.
 plain words into a bounded ring and wakes the reactor. #19783 has the
 contract. The frame queue of the host keeps the latest raw frame only.
 
-**Location.** The application starts in `examples/remote/`, with one module
+**Location.** The application starts as a `remote` directory in `examples/`, with one module
 for each boundary: `protocol`, `session`, `queue`, `input`, `capture`,
 `encode`, and the two user interfaces. A module moves to `std` after a second
 program uses it.
@@ -251,8 +251,8 @@ function main(): void {
 The two sides do not depend on each other until M5. The work that needs no
 Mac comes first, because CI can test it today.
 
-1. **Protocol and session modules** (M2, M3, no blocker), in
-   `examples/remote/`: the versioned binary protocol, the record framing,
+1. **Protocol and session modules** (M2, M3, no blocker), in the
+   application directory: the versioned binary protocol, the record framing,
    the Noise pairing, the pinned reconnect, the bounded queue and the
    latest-frame slot. Tests use `std/test` with real loopback sockets, slow
    readers and malformed input. A synthetic capture source and a synthetic
