@@ -20,7 +20,8 @@ trait Factory {
     return T.make();
   }
   function from_callback[T: Value](v: Box[(i32) => T]): T {
-    return T.make();
+    let cb = v.item;
+    return cb(11);
   }
   function pair_with[T: Value, U: Value](first: T): (T, U) {
     return (first, U.make());
@@ -62,9 +63,11 @@ function main(): i32 {
   let next = Maker.nested(b);
   let pair: (i32, P) = Maker.pair();
   let (_, last) = pair;
-  let cb: Box[(i32) => P] = Box { item: (x: i32): P => P { n: x } };
+  let offset = p.0;
+  let cb: Box[(i32) => P] = Box { item: (x: i32): P => P { n: x + offset } };
   let other = callback(cb);
   let associated = Maker.from_callback(cb);
   let generic: GenericMaker[i32] = GenericMaker { item: 0 };
-  return through_bound(generic, cb) + through_bound(Maker { n: 0 }, cb) + associated.n + other.n + a.n + next.n + last.n;
+  let other_owner: GenericMaker[string] = GenericMaker { item: "fern" };
+  return through_bound(other_owner, cb) + through_bound(generic, cb) + through_bound(Maker { n: 0 }, cb) + associated.n + other.n + a.n + next.n + last.n;
 }
