@@ -90,3 +90,29 @@ function main(): i32 {
 		t.Fatalf("unexpected nested function results: %q", got)
 	}
 }
+
+func TestSelfHostInterpEscapingRecursiveGroup(t *testing.T) {
+	const src = `function pair(seed: i32): ((i32) => i32)[] {
+  let count = seed;
+  function left(n: i32): i32 {
+    count += 1;
+    if (n == 0) { return count; }
+    return right(n - 1);
+  }
+  function right(n: i32): i32 {
+    count += 2;
+    if (n == 0) { return count; }
+    return left(n - 1);
+  }
+  return [left, right];
+}
+function main(): i32 {
+  let first = pair(10);
+  let second = pair(100);
+  print(f"{first[0](2)} {second[1](1)} {first[1](1)}");
+  return 0;
+}`
+	if got := runSelfHostInterp(t, "recursive_captures.fern", src); got != "14 103 17\n" {
+		t.Fatalf("unexpected recursive capture values: %q", got)
+	}
+}

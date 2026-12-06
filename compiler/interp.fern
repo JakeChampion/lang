@@ -6733,7 +6733,7 @@ function eval_expr(e: ast.Expr, own env: Env): ExprResult {
       return eval_expr_field_access(fa, env);
     },
     ast.ExprLambda(lm) => {
-      return with_env(closure_of(lm, env), env);
+      return with_env(closure_of(lm, flattened_env(env), ""), env);
     },
     ast.ExprMapLit(_) => {
       return with_env(v_err("Map literal: formatter-only node"), env);
@@ -6807,8 +6807,7 @@ function bytes_literal(bytes: u8[], heap: interpheap.Heap): Value {
 }
 
 @noinline
-function closure_of(lm: ast.ExprLambda, env: Env): Value {
-  let captured = flattened_env(env);
+function closure_of(lm: ast.ExprLambda, captured: Env, self_name: string): Value {
   return VFunc(VFunc {
     params: lm.params,
     ret_type: lm.ret_type,
@@ -6817,13 +6816,13 @@ function closure_of(lm: ast.ExprLambda, env: Env): Value {
     captured_values: captured.values,
     captured_types: captured.types,
     generic_name: "",
-    self_name: "",
+    self_name: self_name,
     peers: 0,
-    cells: lambda_needs_cells(lm, env),
+    cells: lambda_needs_cells(lm, captured),
     captures: [],
     try_cleanup: deferlower.try_cleanup(lm.body),
     tynames: captured.tynames,
-    moves: env.moves,
+    moves: captured.moves,
   });
 }
 
@@ -12088,54 +12087,47 @@ function flattened_env(e: Env): Env {
   return Env { ...e, outer: None, depth: 0, names: names, values: values, types: types };
 }
 
-function bind_fn_group(body: ast.Stmt[], cycle: string[], own env: Env): StepResult {
+function bind_fn_group(body: ast.Stmt[], cycle: string[], own env: Env): Env {
+  let captured = flattened_env(env);
   let members: Value[] = [];
   let types: string[] = [];
-  for name in cycle {
-    for st in body {
-      if let ast.StmtVar(v) = st {
-        if (v.name == name && ast.var_binds_itself(v)) {
-          let val_r = eval_var_init(v, env);
-          env = val_r.env;
-          let val = val_r.value;
-          if let VFunc(f) = val {
-            members = members.append(VFunc(VFunc { ...f, self_name: name }));
-            types = types.append(env.static_type_of(v.init));
-          } else {
-            return step_stop(env, val);
-          }
+  for st in body {
+    if let ast.StmtVar(v) = st {
+      if let ast.ExprLambda(lm) = v.init {
+        if (lm.origin == ast.ORIGIN_NESTED_FN && util.has_str(cycle, v.name)) {
+          members = members.append(closure_of(lm, captured, v.name));
+          types = types.append(captured.static_type_of(v.init));
         }
       }
     }
   }
+  // Cycle names and member declarations have the same source order. All
+  // members capture this scope before any binding from the group is added.
+  let names = util.append_all(captured.names, cycle);
+  let values = util.append_all(captured.values, members);
+  let declared = util.append_all(captured.types, types);
   let out = env;
   for k in 0..members.len() {
-    out = out.bind_decl(cycle[k], with_peers(members[k], cycle, members, types), types[k]);
+    out = out.bind_decl(cycle[k], with_group(members[k], names, values, declared, cycle.len()), types[k]);
   }
-  return step_none(out);
+  return out;
 }
 
-// The last `peers` captures of a function are the functions of its group, each without its own group.
-function with_peers(member: Value, names: string[], members: Value[], types: string[]): Value {
+// The shared capture arrays end with the bare members, so they do not
+// contain closures that refer back to those same arrays.
+function with_group(member: Value, names: string[], values: Value[], types: string[], peers: i32): Value {
   if let VFunc(f) = member {
-    return VFunc(VFunc { ...f, captured_names: util.append_all(f.captured_names, names), captured_values: util.append_all(f.captured_values, members), captured_types: util.append_all(f.captured_types, types), peers: names.len() });
+    return VFunc(VFunc { ...f, captured_names: names, captured_values: values, captured_types: types, peers: peers });
   }
   return member;
 }
 
 function bind_peers(own env: Env, fv: VFunc, self: Value): Env {
-  let names: string[] = [];
-  let members: Value[] = [];
-  let types: string[] = [];
-  for k in fv.captured_names.len() - fv.peers..fv.captured_names.len() {
-    names = names.append(fv.captured_names[k]);
-    members = members.append(fv.captured_values[k]);
-    types = types.append(fv.captured_types[k]);
-  }
   let out = env;
-  for k in 0..names.len() {
-    let peer = if (names[k] == fv.self_name) { self } else { with_peers(members[k], names, members, types) };
-    out = out.bind_decl(names[k], peer, types[k]);
+  for k in fv.captured_names.len() - fv.peers..fv.captured_names.len() {
+    let name = fv.captured_names[k];
+    let peer = if (name == fv.self_name) { self } else { with_group(fv.captured_values[k], fv.captured_names, fv.captured_values, fv.captured_types, fv.peers) };
+    out = out.bind_decl(name, peer, fv.captured_types[k]);
   }
   return out;
 }
@@ -12175,11 +12167,7 @@ function eval_statements(body: ast.Stmt[], end: i32, own cur: Env, captures: str
           }
           let cycle = localfuncs.nested_fn_cycle(siblings, v.name);
           if (cycle.len() > 1) {
-            let group = bind_fn_group(body, cycle, cur);
-            if (group.sig != 0) {
-              return group;
-            }
-            cur = group.env;
+            cur = bind_fn_group(body, cycle, cur);
             bound_peers = util.append_all(bound_peers, cycle);
             continue;
           }
