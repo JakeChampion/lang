@@ -46,7 +46,9 @@ name: Test e2e self-host
 # balance, never coverage — the partition is over the live test list). The
 # suite has a few multi-minute tests (whole-compiler self-builds / fixpoints)
 # among hundreds of sub-second ones; LPT pins each heavy test to its own
-# near-empty bucket, so max-shard wall-clock ≈ the single slowest test. New
+# near-empty bucket, so max-shard wall-clock ≈ the single slowest test. The
+# x86 lane has 12 shards: a worker holds about 21 minutes of weight and a
+# 3-minute compiler build, under the 28-minute timeout. New
 # tests are picked up automatically at weight 1; `verify` audits the weights
 # against the measured durations every run, and docs/CI-WEIGHT-REFRESH.md is
 # the refresh procedure.
@@ -1217,16 +1219,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: ubuntu-24.04, host: x86_64, nshard: 10, shard: 0 }
-          - { runner: ubuntu-24.04, host: x86_64, nshard: 10, shard: 1 }
-          - { runner: ubuntu-24.04, host: x86_64, nshard: 10, shard: 2 }
-          - { runner: ubuntu-24.04, host: x86_64, nshard: 10, shard: 3 }
-          - { runner: ubuntu-24.04, host: x86_64, nshard: 10, shard: 4 }
-          - { runner: ubuntu-24.04, host: x86_64, nshard: 10, shard: 5 }
-          - { runner: ubuntu-24.04, host: x86_64, nshard: 10, shard: 6 }
-          - { runner: ubuntu-24.04, host: x86_64, nshard: 10, shard: 7 }
-          - { runner: ubuntu-24.04, host: x86_64, nshard: 10, shard: 8 }
-          - { runner: ubuntu-24.04, host: x86_64, nshard: 10, shard: 9 }
+          - { runner: ubuntu-24.04, host: x86_64, nshard: 12, shard: 0 }
+          - { runner: ubuntu-24.04, host: x86_64, nshard: 12, shard: 1 }
+          - { runner: ubuntu-24.04, host: x86_64, nshard: 12, shard: 2 }
+          - { runner: ubuntu-24.04, host: x86_64, nshard: 12, shard: 3 }
+          - { runner: ubuntu-24.04, host: x86_64, nshard: 12, shard: 4 }
+          - { runner: ubuntu-24.04, host: x86_64, nshard: 12, shard: 5 }
+          - { runner: ubuntu-24.04, host: x86_64, nshard: 12, shard: 6 }
+          - { runner: ubuntu-24.04, host: x86_64, nshard: 12, shard: 7 }
+          - { runner: ubuntu-24.04, host: x86_64, nshard: 12, shard: 8 }
+          - { runner: ubuntu-24.04, host: x86_64, nshard: 12, shard: 9 }
+          - { runner: ubuntu-24.04, host: x86_64, nshard: 12, shard: 10 }
+          - { runner: ubuntu-24.04, host: x86_64, nshard: 12, shard: 11 }
           - { runner: ubuntu-24.04-arm, host: aarch64, nshard: 2, shard: 0 }
           - { runner: ubuntu-24.04-arm, host: aarch64, nshard: 2, shard: 1 }
     name: test-e2e-selfhost-${{ matrix.host }}-shard${{ matrix.shard }}
@@ -1372,7 +1376,7 @@ jobs:
           merge-multiple: true
       - name: verify every shard reported success
         id: verify
-        run: scripts/ci-verify-shard-outcomes shard-outcomes x86_64=10 aarch64=2
+        run: scripts/ci-verify-shard-outcomes shard-outcomes x86_64=12 aarch64=2
       - name: why did a shard leave no outcome
         if: failure() && steps.verify.outcome == 'failure'
         env:
