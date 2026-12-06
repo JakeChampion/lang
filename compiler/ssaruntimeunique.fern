@@ -42,7 +42,7 @@ function lines(text: string): string[] {
   let out: string[] = [];
   for raw in text.split("\n") {
     let line = raw.trim();
-    if (line == util.ARM64_ARCH) {
+    if (util.arm64_arch_line(line)) {
       continue;
     }
     if (assignment(line)) {

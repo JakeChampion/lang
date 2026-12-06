@@ -47,7 +47,7 @@ function text_unit(output: string, architecture: string): Unit {
   if (names.index(labels).duplicate >= 0 || lines.len() < head + 2 || lines[head] != ".text") {
     return Unit { lines: [], ok: false };
   }
-  if (head == 1 && lines[0] != util.ARM64_ARCH) {
+  if (head == 1 && !util.arm64_arch_line(lines[0])) {
     return Unit { lines: [], ok: false };
   }
   let body: string[] = [];

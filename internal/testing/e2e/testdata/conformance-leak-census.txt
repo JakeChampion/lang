@@ -722,7 +722,9 @@ match_expr_lambda_arm                                0
 match_expr_u32_payload_capturing_arm                 0
 match_multi_arm                                      0
 match_none                                           0
+match_on_a_builtin_handle                            0
 match_on_a_const_scrutinee                           0
+match_on_a_dir_handle                                0
 match_payload_binding_width                          0
 match_payload_self_update                            0
 match_returning_cast                                 0

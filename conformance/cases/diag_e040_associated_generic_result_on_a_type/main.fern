@@ -1,0 +1,26 @@
+trait Value {
+  function make(): Self;
+}
+
+trait Factory {
+  function fresh[T: Value](): T {
+    return T.make();
+  }
+}
+
+struct Builder {}
+
+impl Factory for Builder {}
+
+struct P {}
+
+impl Value for P {
+  function make(): P {
+    return P {};
+  }
+}
+
+function main(): i32 {
+  let made = Builder.fresh();
+  return 0;
+}

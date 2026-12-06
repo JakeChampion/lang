@@ -1,0 +1,70 @@
+// A built-in handle is a struct with one field, `fd`. A struct pattern binds
+// the descriptor, and a literal field pattern compares it.
+
+function reader_fd(r: Reader): i32 {
+  match (r) {
+    Reader { fd } => {
+      return fd;
+    }
+  }
+}
+
+function writer_name(w: Writer): string {
+  match (w) {
+    Writer { fd: 1 } => {
+      return "stdout";
+    },
+    Writer { fd: 2 } => {
+      return "stderr";
+    },
+    Writer { fd: n } => {
+      return f"writer {n}";
+    }
+  }
+}
+
+function socket_is_open(s: Socket): boolean {
+  return match (s) {
+    Socket { fd } when fd < 0 => false,
+    Socket { .. } => true,
+  };
+}
+
+function let_fd(w: Writer): i32 {
+  let Writer { fd } = w;
+  return fd;
+}
+
+function payload_fd(o: Option[Writer]): i32 {
+  match (o) {
+    Some(Writer { fd }) => {
+      return fd;
+    },
+    None => {
+      return -1;
+    }
+  }
+}
+
+function whole_fd(w: Writer): i32 {
+  match (w) {
+    all @ Writer { fd: 1 } => {
+      return all.fd + 10;
+    },
+    _ => {
+      return 0;
+    }
+  }
+}
+
+function main(): i32 {
+  print(f"let: {let_fd(stdout())} payload: {payload_fd(Some(stderr()))} whole: {whole_fd(stdout())}");
+  print(f"stdin: {reader_fd(stdin())}");
+  print(writer_name(stdout()));
+  print(writer_name(stderr()));
+  let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
+  let ls: Socket = tcp_listen_with(lo, 0, 16, false);
+  print(f"listener open: {socket_is_open(ls)}");
+  print(f"close: {tcp_close(ls)}");
+  return 0;
+}

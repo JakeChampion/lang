@@ -6698,7 +6698,7 @@ func TestSelfHostSemanticAllocationCounts(t *testing.T) {
 		{"a-view-of-a-dominating-source-is-not-copied", 28, semDominatingViewSource},
 		{"a-tuple-element-is-taken-past-a-later-sibling-read", 2, semTupleElementTakeSource},
 		{"a-destructured-element-is-taken-past-a-later-sibling-read", 2, semTupleDestructureTakeSource},
-		{"a-field-is-taken-past-a-sibling-read-in-a-later-block", 4, semSpreadTwoWithsSource},
+		{"a-field-is-taken-past-a-sibling-read-in-a-later-block", 3, semSpreadTwoWithsSource},
 		{"a-grow-through-two-records-of-a-borrowed-parameter", 208, semNestedFieldGrowSource},
 		{"a-record-field-handed-to-a-callee-that-grows-it", 208, semHandedFieldGrowSource},
 	} {

@@ -2,6 +2,7 @@ package e2ecompiler
 
 import (
 	"bytes"
+	"fmt"
 	"os/exec"
 	"strings"
 	"testing"
@@ -249,7 +250,21 @@ function main(): i32 { let a: i32[] = [1,2,3]; return a.head()[0]; }`, ""},
 	{"slice_of_owned_call_result_rejected_11", sliceOfOwnedCallResultRejectedDecls, `function f(o: Deep): [i32] { return o.rows[0][0:1]; }`, ""},
 	{"slice_of_owned_call_result_rejected_12", sliceOfOwnedCallResultRejectedDecls, `function f(p: i32[]): i32 { let s = idarr(p)[0:1]; return s[0]; }`, ""},
 	{"array_view_lend_1", "", `function bad(): [u8] { let owner: u8[] = [1]; let v: [u8] = owner; return v; }`, "E063"},
+	{"assigned_storage_among_many_arrays_1", "", `function f(a: i32[]): [i32] { ` + manyArrayLocals + ` let r: i32[] = a; r = [1, 2]; return r[0:1]; }`, "E063"},
+	{"assigned_storage_among_many_arrays_2", "", `function f(a: i32[]): [i32] { let r: i32[] = a; ` + manyArrayLocals + ` r = [1, 2]; return r[0:1]; }`, "E063"},
+	{"assigned_storage_among_many_arrays_3", "", `function f(a: i32[]): [i32] { let r: i32[] = a; r = [1, 2]; ` + manyArrayLocals + ` r = [3]; return r[0:1]; }`, "E063"},
+	{"assigned_storage_among_many_arrays_4", "", `function f(a: i32[]): [i32] { let r: i32[] = a; ` + manyArrayLocals + ` r = a; return r[0:1]; }`, ""},
 }
+
+// More array locals than the count from which the checker finds a local
+// array through an index.
+var manyArrayLocals = func() string {
+	var b strings.Builder
+	for i := range 40 {
+		fmt.Fprintf(&b, "let q%d: i32[] = [%d]; ", i, i)
+	}
+	return b.String()
+}()
 
 func TestSelfHostViewEscapeX86_64(t *testing.T) {
 	checkerBin, runner, _ := buildCheckerCodesBin(t)

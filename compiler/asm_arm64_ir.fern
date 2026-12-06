@@ -695,13 +695,17 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     s = s.write(l_tail + ":\n");
     s = s.write("    cmp x5, x6\n    b.ge " + l_none + "\n");
     // Fewer than 16 bytes remain. One 16-byte load that stays in its page
-    // covers them; a first match at or past the end is no match.
-    s = s.write("    and x7, x5, #4095\n    cmp x7, #4080\n    b.hi " + l_bytes + "\n");
-    s = s.write("    ld1 {v0.16b}, [x5]\n    cmeq v0.16b, v0.16b, v1.16b\n");
-    s = s.write("    shrn v0.8b, v0.8h, #4\n    fmov x7, d0\n    cbz x7, " + l_none + "\n");
-    s = s.write("    rbit x4, x7\n    clz x4, x4\n    lsr x4, x4, #2\n");
-    s = s.write("    sub x8, x6, x5\n    cmp x4, x8\n    b.hs " + l_none + "\n");
-    s = s.write("    add x5, x5, x4\n    b " + l_hit + "\n");
+    // covers them; a first match at or past the end is no match. The load
+    // can reach the granule of another block, so a build that tags each
+    // block reads the bytes one at a time.
+    if (!block_tags(s)) {
+      s = s.write("    and x7, x5, #4095\n    cmp x7, #4080\n    b.hi " + l_bytes + "\n");
+      s = s.write("    ld1 {v0.16b}, [x5]\n    cmeq v0.16b, v0.16b, v1.16b\n");
+      s = s.write("    shrn v0.8b, v0.8h, #4\n    fmov x7, d0\n    cbz x7, " + l_none + "\n");
+      s = s.write("    rbit x4, x7\n    clz x4, x4\n    lsr x4, x4, #2\n");
+      s = s.write("    sub x8, x6, x5\n    cmp x4, x8\n    b.hs " + l_none + "\n");
+      s = s.write("    add x5, x5, x4\n    b " + l_hit + "\n");
+    }
     s = s.write(l_bytes + ":\n");
     s = s.write("    cmp x5, x6\n    b.ge " + l_none + "\n");
     s = s.write("    ldrb w4, [x5]\n");
@@ -6667,20 +6671,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = emit_arm64_op_heap_release_to(o, s);
   } else if (o.kind_tag == ir.K_HEAP_ADOPT) {
     s = emit_arm64_op_heap_adopt(o, s);
-  } else if (o.kind_tag == ir.K_DISABLE_CORE_DUMPS) {
-    s = s.write("    bl __fn___fern_disable_core_dumps\n    str x0, [sp, #-16]!\n");
-    s = s.need("disable_core_dumps");
-  } else if (o.kind_tag == ir.K_PRCTL_QUERY) {
-    s = s.write("    bl __fn___fern_prctl_query\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-    s = s.need("prctl_query");
-  } else if (o.kind_tag == ir.K_SECRET_MAP) {
-    s = s.write("    bl __fn___fern_secret_map\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-    s = s.need("secret_map");
-  } else if (o.kind_tag == ir.K_SECRET_LOCK || o.kind_tag == ir.K_SECRET_UNMAP) {
-    let helper = ir.kind_name(o.kind_tag);
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
-    s = s.write("    bl __fn___fern_" + helper + "\n    add sp, sp, #32\n    str x0, [sp, #-16]!\n");
-    s = s.need(helper);
   } else if (o.kind_tag == ir.K_CT_MARK) {
     s = s.need("ct_mark");
     s = s.write("    bl __fn___fern_" + asmcore.ct_mark_helper(o.i32_imm) + "\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
@@ -6698,10 +6688,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
   } else if (o.kind_tag == ir.K_SIGNAL_TAKEN) {
     s = s.write("    ldr x0, [sp], #16\n    bl __fern_signal_taken\n    str x0, [sp, #-16]!\n");
     s = s.need("signal_taken");
-  } else if (o.kind_tag == ir.K_TCP_SOCKET_CTL) {
-    s = s.need("tcp_socket_ctl");
-    s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x2, [sp, #-16]!\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
-    s = s.write("    bl __fn___fern_tcp_socket_ctl\n    add sp, sp, #48\n    str x0, [sp, #-16]!\n");
   } else if (ir.is_socket_call(o.kind_tag)) {
     let udp_name = ir.kind_name(o.kind_tag) + asmcore.packed_suffix(ir.is_packed(o));
     let udp_argc = ir.op_pops(o);
@@ -7307,7 +7293,14 @@ function emit_arm64_op_heap_release_to(o: ir.Op, s: asmcore.EmitState): asmcore.
   s = s.write("    cbz x0, " + hr_done + "\n");
   s = s.write("    adrp x1, __fern_heap_ptr\n    add x1, x1, :lo12:__fern_heap_ptr\n");
   if (s.harden) {
-    s = s.write("    ldr x9, [x1]\n    mov x10, x0\n" + hr_done + "_zero:\n    cmp x10, x9\n    b.hs " + hr_done + "_kept\n");
+    s = s.write("    ldr x9, [x1]\n    mov x10, x0\n");
+    if (block_tags(s)) {
+      // Where the process has a tag check mode, the memory above the mark
+      // also gets tag 0.
+      s = s.write(quar_addr("x11", "__fern_mte_on") + "    ldr x11, [x11]\n    cbz x11, " + hr_done + "_zero\n    and x10, x0, #-16\n    and x11, x0, #0xffffffffffffff\n");
+      s = s.write(hr_done + "_tag:\n    cmp x10, x9\n    b.hs " + hr_done + "_kept\n    stzg x11, [x10], #16\n    b " + hr_done + "_tag\n");
+    }
+    s = s.write(hr_done + "_zero:\n    cmp x10, x9\n    b.hs " + hr_done + "_kept\n");
     s = s.write("    strb wzr, [x10], #1\n    b " + hr_done + "_zero\n" + hr_done + "_kept:\n");
   }
   s = s.write("    str x0, [x1]\n");
@@ -9046,8 +9039,10 @@ function emit_raw_alloc(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    ldr x1, [sp, #16]\n    add x1, x1, #7\n    lsr x1, x1, #3\n    add x9, x0, x1, lsl #3\n" + rc_poison_into("w10") + "    orr x10, x10, x10, lsl #32\n");
     s = s.write("    mov x11, x0\n.Lraw_san_fill:\n    cmp x11, x9\n    b.hs .Lraw_san_filled\n    str x10, [x11]\n    add x11, x11, #8\n    b .Lraw_san_fill\n.Lraw_san_filled:\n");
   }
-  s = s.write("    adrp x9, __fern_rawmap_lo\n    add x9, x9, :lo12:__fern_rawmap_lo\n    ldr x9, [x9]\n    subs x9, x0, x9\n    b.lo .Lraw_alloc_done\n");
-  s = s.write("    adrp x10, __fern_heap_end\n    add x10, x10, :lo12:__fern_heap_end\n    ldr x10, [x10]\n    cmp x0, x10\n    b.hs .Lraw_alloc_done\n    lsr x9, x9, #3\n");
+  let tag = strip_tag(s, "x11", "x0");
+  let key = if (tag == "") { "x0" } else { "x11" };
+  s = s.write(tag + "    adrp x9, __fern_rawmap_lo\n    add x9, x9, :lo12:__fern_rawmap_lo\n    ldr x9, [x9]\n    subs x9, " + key + ", x9\n    b.lo .Lraw_alloc_done\n");
+  s = s.write("    adrp x10, __fern_heap_end\n    add x10, x10, :lo12:__fern_heap_end\n    ldr x10, [x10]\n    cmp " + key + ", x10\n    b.hs .Lraw_alloc_done\n    lsr x9, x9, #3\n");
   s = s.write("    adrp x10, __fern_rawmap\n    add x10, x10, :lo12:__fern_rawmap\n    ldr x10, [x10]\n    add x10, x10, x9, lsr #3\n    and x9, x9, #7\n");
   s = s.write("    ldrb w11, [x10]\n    mov w1, #1\n    lsl w1, w1, w9\n    bic w11, w11, w1\n    strb w11, [x10]\n");
   return s.write(".Lraw_alloc_done:\n" + rt_unframe_of(s, 32) + "    ret\n");
@@ -9448,6 +9443,9 @@ function emit_guard_bump(s: asmcore.EmitState): asmcore.EmitState {
   s = s.svc(226);
   s = s.write("    ldp x8, x9, [sp], #16\n");
   s = s.write("    ldp x1, x2, [sp], #16\n");
+  if (block_tags(s)) {
+    s = s.write("    sub x1, x3, x2\n");
+  }
   s = s.write("    mov x0, x2\n");
   s = s.write(rt_unframe(s));
   s = s.write("    ret\n");
@@ -9489,7 +9487,7 @@ function apo_grow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    add x1, x8, #3\n");
   s = s.write("    lsl x1, x1, #3\n" + granule_bytes(s, "x1"));
   s = s.write("    cmp x1, #2048\n");
-  s = s.write("    b.hi .Lapo_alloc\n");
+  s = s.write("    b.hi .Lapo_alloc\n" + tagged_alloc_branch(s, "x3", ".Lapo_alloc"));
   s = s.write("    adrp x3, __fern_freelist\n");
   s = s.write("    add x3, x3, :lo12:__fern_freelist\n");
   s = s.write("    add x1, x3, x1\n");
@@ -9625,7 +9623,7 @@ function arr_push_empty(s: asmcore.EmitState, nonempty: string, frame: string, f
   if (s.rc_free_debug || !profile_alloc_fast(s)) {
     return s;
   }
-  s = s.write(nonempty);
+  s = s.write(nonempty + tagged_alloc_branch(s, "x2", fresh));
   s = s.write("    adrp x2, __fern_freelist\n");
   s = s.write("    add x2, x2, :lo12:__fern_freelist\n");
   if (s.harden) {
@@ -10195,13 +10193,21 @@ function freelist_push_slot(s: asmcore.EmitState, ptr: string, size: string, bas
 
 // Under -harden, zeroes the block at ptr from its second word to `size` bytes
 // before its push, so a released block keeps no bytes of its owner. `cur`
-// and `end` are scratch.
+// and `end` are scratch. Where the process has a tag check mode, the block
+// also gets tag 0 in each granule and in ptr, so a pointer that keeps the tag
+// of the owner faults.
 function freelist_scrub(s: asmcore.EmitState, ptr: string, size: string, cur: string, end: string): asmcore.EmitState {
   if (!s.harden) {
     return s;
   }
   let l = asmcore.fresh_label(s);
-  s = l.state.write("    add " + cur + ", " + ptr + ", #8\n    add " + end + ", " + ptr + ", " + size + "\n");
+  s = l.state;
+  if (block_tags(s)) {
+    s = s.write(strip_tag(s, ptr, ptr) + "    add " + end + ", " + ptr + ", " + size + "\n" + quar_addr(cur, "__fern_mte_on") + "    ldr " + cur + ", [" + cur + "]\n");
+    s = s.write("    cbz " + cur + ", " + l.name + "_plain\n    mov " + cur + ", " + ptr + "\n" + l.name + "_tag:\n    cmp " + cur + ", " + end + "\n    b.hs " + l.name + "_done\n");
+    s = s.write("    stzg " + ptr + ", [" + cur + "], #16\n    b " + l.name + "_tag\n" + l.name + "_plain:\n");
+  }
+  s = s.write("    add " + cur + ", " + ptr + ", #8\n    add " + end + ", " + ptr + ", " + size + "\n");
   s = s.write(l.name + ":\n    cmp " + cur + ", " + end + "\n    b.hs " + l.name + "_done\n");
   return s.write("    str xzr, [" + cur + "], #8\n    b " + l.name + "\n" + l.name + "_done:\n");
 }
@@ -10909,6 +10915,17 @@ function granule_blocks(s: asmcore.EmitState): boolean {
   return s.harden && top_byte_ignored(s);
 }
 
+// A hardened Linux or Android build gives each block a memory tag where the
+// process has a tag check mode. The -sanitize quarantine reads and links
+// released blocks, so a build with it sets no tag.
+function block_tags(s: asmcore.EmitState): boolean {
+  return granule_blocks(s) && !s.sanitize && !s.rc_free_debug;
+}
+
+function arch_line(s: asmcore.EmitState): string {
+  return if (block_tags(s)) { util.ARM64_ARCH_MEMTAG } else { util.ARM64_ARCH };
+}
+
 // Rounds the count of words in `reg` up to a whole number of granules.
 function granule_words(s: asmcore.EmitState, reg: string): string {
   return if (granule_blocks(s)) { "    add " + reg + ", " + reg + ", #1\n    and " + reg + ", " + reg + ", #-2\n" } else { "" };
@@ -10919,14 +10936,33 @@ function granule_bytes(s: asmcore.EmitState, reg: string): string {
   return if (granule_blocks(s)) { "    add " + reg + ", " + reg + ", #15\n    and " + reg + ", " + reg + ", #-16\n" } else { "" };
 }
 
+// Where the process has a tag check mode, each block gets a random tag from 1
+// to 15 in its granules and in the top byte of its address. A release sets
+// the tag of the granules back to 0 (freelist_scrub). __fern_alloc_untagged
+// returns the block in x0 and its size in bytes in x1. It runs with no tag
+// check, because a heap rewind can put a block that has a tag on a free list.
+function emit_alloc_tag(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write(rt_frame_of(s, 16) + "    mov x29, sp\n");
+  s = s.write(quar_addr("x2", "__fern_mte_on") + "    ldr x2, [x2]\n    cbz x2, .Lalloc_no_tag\n");
+  s = s.write("    msr tco, #1\n    bl __fern_alloc_untagged\n    msr tco, #0\n");
+  s = s.write("    irg x0, x0\n    add x3, x0, x1\n    mov x2, x0\n");
+  s = s.write(".Lalloc_tag:\n    cmp x2, x3\n    b.hs .Lalloc_tagged\n    stg x0, [x2], #16\n    b .Lalloc_tag\n");
+  s = s.write(".Lalloc_no_tag:\n    bl __fern_alloc_untagged\n");
+  return s.write(".Lalloc_tagged:\n" + rt_unframe_of(s, 16) + "    ret\n__fern_alloc_untagged:\n");
+}
+
 // x2 holds the protection of the arena. PROT_MTE joins it where
 // prctl(PR_GET_TAGGED_ADDR_CTRL) answers a tag check mode, because a kernel
-// without MTE refuses a mapping that has the bit. x0 and x1 stay as they are.
+// without MTE refuses a mapping that has the bit. __fern_mte_on keeps the
+// answer for the allocator. x0 and x1 stay as they are.
 function arena_mte_prot(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    stp x0, x1, [sp, #-16]!\n");
   s = s.write("    mov x0, #56\n    mov x1, #0\n    mov x2, #0\n    mov x3, #0\n    mov x4, #0\n    mov x8, #167\n");
   s = s.svc(167);
   s = s.write("    bic x0, x0, x0, asr #63\n    mov x2, #3\n    mov x3, #0x23\n    tst x0, #6\n    csel x2, x3, x2, ne\n");
+  if (block_tags(s)) {
+    s = s.write("    cset x3, ne\n" + quar_addr("x0", "__fern_mte_on") + "    str x3, [x0]\n");
+  }
   return s.write("    ldp x0, x1, [sp], #16\n");
 }
 
@@ -11028,6 +11064,9 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
   s = s.write("    .align 3\n");
   s = s.write("    .globl __fern_heap_ptr\n");
   s = s.write("__fern_heap_ptr: .quad 0\n");
+  if (block_tags(s)) {
+    s = s.write("__fern_mte_on: .quad 0\n");
+  }
   if (s.has_need("alloc_count")) {
     s = s.write("    .align 3\n");
     s = s.write("    .globl __fern_alloc_count\n");
@@ -11104,6 +11143,9 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
     s = emit_san_redzone_alloc(s);
     s = s.write("__fern_alloc_inner:\n");
   }
+  if (block_tags(s)) {
+    s = emit_alloc_tag(s);
+  }
   s = s.write(rt_frame(s));
   s = s.write("    mov x29, sp\n");
   s = s.write("    add x0, x0, #7\n");
@@ -11172,10 +11214,14 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
   // A block that crosses a 64 KiB line moves the bump pointer forward by 0 to
   // 960 bytes, so blocks of one size do not stay a constant distance apart
   // and the boxes of a tree spine do not all use one cache set.
-  s = s.write("    eor x0, x3, x2\n    lsr x0, x0, #16\n    cbz x0, .Lalloc_plain\n");
-  s = s.write("    lsr x0, x3, #16\n    and x0, x0, #15\n    lsl x0, x0, #6\n    add x3, x3, x0\n");
+  let skew = if (block_tags(s)) { "x16" } else { "x0" };
+  s = s.write("    eor " + skew + ", x3, x2\n    lsr " + skew + ", " + skew + ", #16\n    cbz " + skew + ", .Lalloc_plain\n");
+  s = s.write("    lsr " + skew + ", x3, #16\n    and " + skew + ", " + skew + ", #15\n    lsl " + skew + ", " + skew + ", #6\n    add x3, x3, " + skew + "\n");
   s = s.write(".Lalloc_plain:\n");
   s = s.write("    str x3, [x1]\n");
+  if (block_tags(s)) {
+    s = s.write("    mov x1, x0\n");
+  }
   s = s.write("    mov x0, x2\n");
   s = s.write(rt_unframe(s));
   s = s.write("    ret\n");
@@ -11201,7 +11247,7 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
     s = s.write("    add x1, x0, #3\n");
     s = s.write("    lsl x1, x1, #3\n" + granule_bytes(s, "x1"));
     s = s.write("    cmp x1, #2048\n");
-    s = s.write("    b.hi .Larrbox_alloc\n");
+    s = s.write("    b.hi .Larrbox_alloc\n" + tagged_alloc_branch(s, "x2", ".Larrbox_alloc"));
     s = s.write("    adrp x2, __fern_freelist\n");
     s = s.write("    add x2, x2, :lo12:__fern_freelist\n");
     s = s.write("    add x1, x2, x1\n");
@@ -12061,6 +12107,9 @@ function emit_larger_donor(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    stp x6, x7, [sp, #16]\n");
   s = s.write("    str x8, [sp, #32]\n");
   s = s.write("    mov x4, x0\n");
+  if (block_tags(s)) {
+    s = s.write("    str x4, [sp, #40]\n");
+  }
   s = s.write("    and x5, x3, #3\n");
   s = s.write("    add x5, x5, #4\n");
   s = s.write("    lsr x6, x3, #2\n");
@@ -12109,6 +12158,9 @@ function emit_larger_donor(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    b.ne .Ldonor_split\n");
   s = s.write("    mov x0, x4\n");
   s = s.write("    str xzr, [x0]\n");
+  if (block_tags(s)) {
+    s = s.write("    ldr x1, [sp, #40]\n");
+  }
   s = s.write("    ldr x8, [sp, #32]\n");
   s = s.write("    ldp x6, x7, [sp, #16]\n");
   s = s.write("    ldp x4, x5, [sp], #48\n");
@@ -12152,6 +12204,9 @@ function alloc_take(s: asmcore.EmitState, cls: string, reclaim: boolean, miss: s
     s = s.write("    mov x2, x0\n");
     s = s.write("    ldr x0, [sp], #16\n");
     s = s.write("    cbz x2, " + miss + "\n" + call);
+    if (block_tags(s)) {
+      s = s.write("    mov x1, x0\n" + granule_bytes(s, "x1"));
+    }
     return s.write("    mov x0, x2\n");
   }
   s = s.write("    ldr x2, [x1, " + cls + ", lsl #3]\n");
@@ -12173,6 +12228,10 @@ function emit_rt_large_tier_and_rc(s: asmcore.EmitState): asmcore.EmitState {
   if (s.rc_free_debug) {
     s = s.write("    ret\n");
     s = s.write("__fern_large_push_now:\n");
+  }
+  if (block_tags(s)) {
+    // The tag covers the whole block of the class.
+    s = arm64_large_class(s, "x2", "x4", "x3");
   }
   s = freelist_scrub(s, "x1", "x2", "x3", "x4");
   s = arm64_large_class(s, "x2", "x4", "x3");
@@ -15135,6 +15194,16 @@ function profile_alloc_fast(s: asmcore.EmitState): boolean {
   return !s.leak_check && !s.has_need("alloc_count") && !rtprofile.allocation(s.profile);
 }
 
+// A routine that takes a block from a free list or the bump with no call
+// sets no tag. Where the process has a tag check mode, it goes to `tagged`,
+// which gets the block from __fern_alloc. `tmp` is scratch.
+function tagged_alloc_branch(s: asmcore.EmitState, tmp: string, tagged: string): string {
+  if (!block_tags(s)) {
+    return "";
+  }
+  return quar_addr(tmp, "__fern_mte_on") + "    ldr " + tmp + ", [" + tmp + "]\n    cbnz " + tmp + ", " + tagged + "\n";
+}
+
 function emit_profile_alloc_hook(s: asmcore.EmitState): asmcore.EmitState {
   if (!rtprofile.allocation(s.profile)) {
     return s;
@@ -15259,7 +15328,7 @@ function emit_module_ir_flat(mod: parser.Module, stab: irtables.StructTab, darwi
   }
   let s = asmcore.new_state();
   s = asmcore.with_funcs(asmcore.with_providers(asmcore.with_switches(asmcore.EmitState { ...s, runtime_target: rt_key(darwin), struct_decls: stab, rt_lower: rt, recs: recs, memo: irverifygate.open_memo("arm64") }, sw), mod), mod.funcs);
-  s = s.write("    " + util.ARM64_ARCH + "\n");
+  s = s.write("    " + arch_line(s) + "\n");
   s = emit_body(mod, s, darwin, cache, physical);
   s = emit_ir_runtime_settled(s, darwin);
   if (s.sandbox) {
@@ -15312,7 +15381,7 @@ pub function emit_module_ir_unit_arm64_prepared(mod: parser.Module, is_entry: bo
     exit(1);
     return ssaprepare.Output { text: "", bodies: [] };
   }
-  s = s.write("    " + util.ARM64_ARCH + "\n");
+  s = s.write("    " + arch_line(s) + "\n");
   if (is_entry) {
     s = s.write("    .globl _start\n");
   }

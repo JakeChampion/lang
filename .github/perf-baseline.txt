@@ -60,7 +60,7 @@ x86_64/closure_call.ir	41178167
 x86_64/deflate_decode.ir	26280225
 x86_64/deflate_decode.text	14851
 x86_64/deflate_encode.ir	39049495
-x86_64/deflate_encode.text	7539
+x86_64/deflate_encode.text	7627
 x86_64/enum_match.text	1088
 x86_64/enum_match.ir	13275096
 x86_64/http_hello.text	19293
@@ -139,7 +139,7 @@ aarch64/closure_call.ir	38814191
 aarch64/deflate_decode.ir	25255825
 aarch64/deflate_decode.text	15470
 aarch64/deflate_encode.ir	38535352
-aarch64/deflate_encode.text	7882
+aarch64/deflate_encode.text	7980
 aarch64/enum_match.text	1332
 aarch64/enum_match.ir	11250110
 aarch64/http_hello.text	20207
@@ -359,13 +359,13 @@ aarch64/jpeg_decode.dr	35382314
 aarch64/draw_image.text	1988
 aarch64/draw_image.ir	13197442
 aarch64/draw_image.dr	2219913
-aarch64/draw_scaled.text	2489
+aarch64/draw_scaled.text	2361
 aarch64/draw_scaled.ir	247785890
 aarch64/draw_scaled.dr	31304675
 x86_64/draw_image.text	1779
 x86_64/draw_image.ir	16664771
 x86_64/draw_image.dr	2346647
-x86_64/draw_scaled.text	2375
+x86_64/draw_scaled.text	2264
 x86_64/draw_scaled.ir	283269809
 x86_64/draw_scaled.dr	66710656
 x86_64/draw_shapes.text	3373
