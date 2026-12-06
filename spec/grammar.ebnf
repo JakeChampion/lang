@@ -201,11 +201,9 @@ UnsafeBlock = 'unsafe' Block ;
 
 # The head of an `if`, a `while` or a `match` has no parentheses, and a block
 # follows it. A parenthesized head is a NoStructExpr also, so `if (c) { }`
-# stays valid. The last IfStmt alternative is the older form, in which one
-# statement can follow the parenthesized condition.
-IfStmt      = 'if' 'let' ArmPatterns '=' NoStructExpr Stmt [ 'else' Stmt ] [ ';' ]
-            | 'if' NoStructExpr Block [ 'else' Stmt ] [ ';' ]
-            | 'if' '(' Expr ')' Stmt [ 'else' Stmt ] [ ';' ]
+# stays valid. An `else` takes a block, or the `if` of a chain.
+IfStmt      = 'if' ( 'let' ArmPatterns '=' NoStructExpr | NoStructExpr )
+              Block [ 'else' ( IfStmt | Block ) ] [ ';' ]
             ;
 WhileStmt   = 'while' NoStructExpr Block ;
 LoopStmt    = 'loop' Block ;

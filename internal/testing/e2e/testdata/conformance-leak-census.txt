@@ -560,7 +560,6 @@ if_arm_tuple                                         0
 if_expr_array                                        0
 if_let                                               0
 if_let_at_binding_variant                            0
-if_let_braceless_then                                0
 if_let_else_taken                                    0
 if_let_irrefutable_struct_head                       0
 if_let_irrefutable_tuple_head                        0

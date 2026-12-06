@@ -20,7 +20,4 @@ func TestLoopBodiesRequireBlocks(t *testing.T) {
 			}
 		})
 	}
-	if _, err := Parse("function main(): i32 { if (true) return 1; else return 0; }"); err != nil {
-		t.Fatal(err)
-	}
 }

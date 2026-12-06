@@ -15,7 +15,7 @@ func TestStatementMatchValueBodies(t *testing.T) {
 	for _, arms := range []string{
 		`1 => sink(1), _ => sink(0)`,
 		`1 => { let n = 1; sink(n) }, _ => {}`,
-		`1 => { if (true) sink(1); }, _ => { return 0; }`,
+		`1 => { if (true) { sink(1); } }, _ => { return 0; }`,
 		`1 => { if (true) { sink(1); } }, _ => {}`,
 		`1 => { match (2) { 2 => { sink(2); }, _ => {} } }, _ => {}`,
 	} {
