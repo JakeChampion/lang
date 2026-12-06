@@ -79,6 +79,30 @@ function id[T](x: T): T { return x; }
 trait Choose { function choose[T](first: T, next: T): T { return next; } }
 impl Choose for P {}
 function main(): i32 { return P.choose(7, id(42)); }`, 42},
+	{"generic-associated-method-and-receiver", `trait Construct { function create(n: i32): Self; }
+trait Factory { function make[T: Construct](sample: T, n: i32): T { return T.create(n); } }
+struct Product { value: i32 }
+impl Construct for Product { function create(n: i32): Self { return Product { value: n + 3 }; } }
+struct Builder[R] { item: R }
+impl[R] Factory for Builder[R] {}
+function call[B: Factory](seed: Product): Product { return B.make(seed, 4); }
+function main(): i32 {
+  let seed = Product { value: 0 };
+  let p = call[Builder[i32]](seed);
+  return p.value;
+}`, 7},
+	{"generic-associated-renamed-impl-parameter", `trait Construct { function create(n: i32): Self; }
+trait Empty { function empty(): Self; }
+struct Product { value: i32 }
+impl Construct for Product { function create(n: i32): Self { return Product { value: n + 3 }; } }
+struct Package[A] { item: A }
+impl[P: Construct] Empty for Package[P] {
+  function empty(): Self { return Package { item: P.create(4) }; }
+}
+function main(): i32 {
+  let p: Package[Product] = Package.empty();
+  return p.item.value;
+}`, 7},
 	{"default-one", "function inc(n: i32, by: i32 = 1): i32 { return n + by; } function main(): i32 { return inc(41); }", 42},
 	{"default-multi", "function box(w: i32, h: i32 = 2, d: i32 = 3): i32 { return w * 100 + h * 10 + d; } function main(): i32 { return box(1) - 81; }", 42},
 	{"float", "function main(): i32 { let f: f64 = 3.5; let g: f64 = 2.5; if (f + g > 5.0) { return 7; } return 0; }", 7},

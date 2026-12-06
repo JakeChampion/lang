@@ -7891,7 +7891,7 @@ function decl_type_params(types: TypeDecls, owners: VariantOwner[], name: string
   return none;
 }
 
-function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args: Value[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
+function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
   let ai = assoc_index(funcs, type_name, name);
   if (ai < 0) {
     return v_err("undefined associated function `" + name + "` on `" + type_name + "`");
@@ -7902,9 +7902,16 @@ function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args
   }
   let captures = funcs.captures[ai];
   let env = Env { ...new_module_env(heap, funcs, owners, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[ai], cells: captures.len() > 0, moves: funcs.moves_of(ai) };
+  env = bind_tyargs(env, fd, false, v_absent(), args, type_args, expect);
   if (!parser.plain_type_spelling(type_name)) {
     let targs = funcs.types.written_args(type_name);
-    let tps = fd.type_params;
+    // finalize_impl_method appends the impl parameters after the method's own.
+    let tps: string[] = [];
+    for tp in fd.type_params {
+      if (!util.has_str(fd.all_type_params, tp)) {
+        tps = tps.append(tp);
+      }
+    }
     if (tps.len() == 0) {
       tps = decl_type_params(type_decls, owners, util.base_type_name(type_name));
     }
@@ -8442,7 +8449,7 @@ function call_method_targs(heap: interpheap.Heap, own recv: Value, recv_static: 
 function call_method_on(heap: interpheap.Heap, recv: Value, recv_static: string, name: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
   match (recv) {
     VType(tv) => {
-      return call_assoc(heap, tv.name, name, args, funcs, owners, type_decls);
+      return call_assoc(heap, tv.name, name, args, type_args, expect, funcs, owners, type_decls);
     },
     VCell(uc) => {
       return cell_method(uc, name, args);
