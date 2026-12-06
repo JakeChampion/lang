@@ -241,6 +241,12 @@ function at_now_view[S, M](s: Sim[S, M]): ui.Shell[S, M] {
   return ui.Shell { app: s.shell.app, host: ui.Host { ...s.shell.host, dev: device(s.notes, s.w, s.h, s.d, s.dark, s.font, s.rtl, s.now) }, said: s.shell.said, jobs: s.shell.jobs };
 }
 
+// The milliseconds to the next tick that the program or its jobs wait for,
+// or -1 for none.
+pub function wait[S, M](s: Sim[S, M]): i32 {
+  return ui.wait(at_now_view(s), s.p);
+}
+
 // Draws frames until no list flings, for at most 10 seconds.
 pub function settle[S, M](own s: Sim[S, M]): Sim[S, M] {
   let t = s;
