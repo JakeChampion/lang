@@ -61,10 +61,13 @@ function hl_link(found: NestedFn[]): NestedFn[] {
   return out;
 }
 
-pub function nested_fns(stmts: ast.Stmt[]): NestedFn[] {
+pub function nested_fns(stmts: ast.Stmt[], mutual_only: boolean = false): NestedFn[] {
   let found: NestedFn[] = [];
   for st in stmts {
     found = hl_add_nested_fn(st, found);
+  }
+  if (mutual_only && found.len() < 2) {
+    return found;
   }
   return hl_link(found);
 }

@@ -61,3 +61,25 @@ func TestSelfHostInterpreterFunctionBindings(t *testing.T) {
 		})
 	}
 }
+
+func TestSelfHostInterpNestedFunctionsInValueBlock(t *testing.T) {
+	const src = `function choose(seed: i32): i32 {
+  let value = if (seed > 0) {
+    function left(n: i32): i32 {
+      return if (n == 0) { seed } else { right(n - 1) };
+    }
+    function right(n: i32): i32 {
+      return if (n == 0) { seed + 1 } else { left(n - 1) };
+    }
+    left(3)
+  } else { 0 };
+  return value;
+}
+function main(): i32 {
+  print(f"{choose(2)} {choose(5)} {choose(0)}");
+  return 0;
+}`
+	if got := runSelfHostInterp(t, "nested_value.fern", src); got != "3 6 0\n" {
+		t.Fatalf("unexpected nested function results: %q", got)
+	}
+}
