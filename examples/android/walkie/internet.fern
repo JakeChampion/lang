@@ -56,7 +56,9 @@ pub struct Request {
   until: i64,
   netd: Cell[Option[Socket]],
   heard: u8[],
-  addr: Option[net.IpAddr],
+  addresses: net.IpAddr[],
+  index: i32,
+  connect_until: i64,
   sock: Cell[Option[Socket]],
   tls: Option[client.Session],
   out: u8[],
@@ -70,13 +72,14 @@ pub enum Progress {
   Done(rooms.Reply, Option[Room]),
 }
 
-function first_v4(addrs: [net.IpAddr]): Option[net.IpAddr] {
-  for a in addrs {
-    if (a.is_v4()) {
-      return Some(a);
+function ipv4_addresses(addrs: [net.IpAddr]): net.IpAddr[] {
+  let found: net.IpAddr[] = [];
+  for ip in addrs {
+    if (ip.is_v4() && !found.any((a: net.IpAddr): boolean => a.eq(ip))) {
+      found = found.append(ip);
     }
   }
-  return None;
+  return found;
 }
 
 // Asks the server `host` on `port` with `line`, at `now` in milliseconds.
@@ -84,13 +87,13 @@ function first_v4(addrs: [net.IpAddr]): Option[net.IpAddr] {
 // through netd with no wait. The other targets have no event loop to keep,
 // and they use the resolver that waits.
 pub function request(host: string, port: i32, line: string, code: string, roots: verify.Roots, now: i64): Request {
-  let r = Request { host: host, port: port, line: line, code: code, roots: roots, until: now + REQUEST_MS, netd: cell_new(None), heard: [], addr: None, sock: cell_new(None), tls: None, out: [], asked: false, got: [] };
+  let r = Request { host: host, port: port, line: line, code: code, roots: roots, until: now + REQUEST_MS, netd: cell_new(None), heard: [], addresses: [], index: 0, connect_until: 0i64, sock: cell_new(None), tls: None, out: [], asked: false, got: [] };
   if let Ok(ip) = net.ip_parse(host) {
-    return Request { ...r, addr: Some(ip) };
+    return Request { ...r, addresses: [ip] };
   }
   if (target_os() != "android") {
     if let Ok(addrs) = dns.resolve(host) {
-      return Request { ...r, addr: first_v4(addrs) };
+      return Request { ...r, addresses: ipv4_addresses(addrs) };
     }
     return r;
   }
@@ -134,14 +137,14 @@ pub function step(r: Request, now: i64): Progress {
   if (now >= r.until) {
     return failed(r, "the server did not reply");
   }
-  if (r.addr.is_none()) {
+  if (r.addresses.len() == 0) {
     return resolving(r);
   }
   if (r.sock.get().is_none()) {
-    return connecting(r);
+    return connecting(r, now);
   }
   if (r.tls.is_none()) {
-    return connected(r);
+    return connected(r, now);
   }
   return talking(r);
 }
@@ -173,8 +176,8 @@ function resolving(r: Request): Progress {
     },
     dns.NetdDone(Ok(addrs)) => {
       close_slot(r.netd);
-      let t = Request { ...r, heard: [], addr: first_v4(addrs) };
-      if (t.addr.is_none()) {
+      let t = Request { ...r, heard: [], addresses: ipv4_addresses(addrs) };
+      if (t.addresses.len() == 0) {
         return failed(t, "the server has no IPv4 address");
       }
       return Pending(t);
@@ -185,32 +188,44 @@ function resolving(r: Request): Progress {
   }
 }
 
-function connecting(r: Request): Progress {
-  let Some(ip) = r.addr else {
-    return unknown(r);
-  };
+// Only TCP connection attempts are retried. After TLS starts the request
+// belongs to that server, and its reply determines the UDP relay endpoint.
+function next_address(r: Request, why: string): Progress {
+  close_slot(r.sock);
+  if (r.index + 1 < r.addresses.len()) {
+    return Pending(Request { ...r, index: r.index + 1 });
+  }
+  return failed(r, why);
+}
+
+function connecting(r: Request, now: i64): Progress {
+  let ip = r.addresses[r.index];
   match (net.connect_start(net.socket_addr(ip, r.port))) {
     Ok(sock) => {
       r.sock.set(Some(sock));
-      return Pending(r);
+      // Leave time for the remaining addresses when this one drops packets.
+      let remaining = (r.addresses.len() - r.index) as i64;
+      return Pending(Request { ...r, connect_until: now + (r.until - now) / remaining });
     },
     Err(e) => {
-      return failed(r, "cannot reach the server: " + e.message());
+      return next_address(r, "cannot reach the server: " + e.message());
     }
   }
 }
 
-// The TCP connection is up, or still opening: TLS starts when it is up.
-function connected(r: Request): Progress {
+function connected(r: Request, now: i64): Progress {
   let Some(sock) = r.sock.get() else {
     return failed(r, "cannot reach the server");
   };
   let up = net.connect_result(sock);
   if let Err(e) = up {
     if (e.eq(net.InProgress)) {
+      if (now >= r.connect_until) {
+        return next_address(r, "the server did not reply");
+      }
       return Pending(r);
     }
-    return failed(r, "cannot reach the server: " + e.message());
+    return next_address(r, "cannot reach the server: " + e.message());
   }
   let config = client.config(r.host, r.roots);
   let Ok(st) = client.start(config, rand.bytes(client.entropy(config)), clock.now()) else {
@@ -286,9 +301,7 @@ function talking(r: Request): Progress {
 function finished(r: Request): Progress {
   cancel(r);
   let reply = rooms.parse_reply(utf8.from_bytes_lossy(r.got));
-  let Some(ip) = r.addr else {
-    return Done(reply, None);
-  };
+  let ip = r.addresses[r.index];
   return Done(reply, room_of(reply, r.code, net.socket_addr(ip, r.port)));
 }
 
