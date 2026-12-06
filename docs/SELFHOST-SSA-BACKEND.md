@@ -429,7 +429,17 @@ mask from the split form.
 A parameter that is a record of one to four fields, or of five to eight
 scalar fields, travels as its fields.
 Each field is a scalar or a reference that is not a view, and not a field
-that is laid out in the box of its record. An Option of a
+that is laid out in the box of its record.
+
+A record with a field that is a record of scalars travels as its scalars at
+each depth, in eight parts at most (`semscalarreturn.param_layout`). The body
+must read each nested record only apart. A read of a nested record builds it
+again from its parts. The passes that remove a record that is only read then
+remove that construction. At a call, a nested record built for the call hands
+on its arguments, and any other nested record is read field by field
+(`TestSelfHostNestedParamParts`).
+
+An Option of a
 record of scalars, or of a scalar, travels as a Some flag followed by the
 payload's parts (`sempair.scalar_params`, run before the
 return pairing so the two compose). The rewrite happens on the semantic

@@ -2213,7 +2213,7 @@ function param_candidates(funcs: ssasem.Func[], names: string[], ix: util.NameIn
       let parts = semscalarreturn.param_parts(f, t);
       // A record with a counted part stays whole when the result is a box with
       // as many fields: the plan can reuse the box of the parameter for it.
-      let eligible = ok && parts.len() > 0 && !(reuses_box(f, p) && boxed_result(f));
+      let eligible = ok && parts.len() > 0 && !(reuses_box(f, p) && boxed_result(f)) && nested_read_apart(f, p);
       row = row.append(eligible);
       if (eligible && parts.len() > 4 && field_count(f, t) > 4) {
         positions = positions.append(p);
@@ -2278,6 +2278,56 @@ function block_cycles(g: ssa.SFunc): i32[] {
     edges = edges.append(row);
   }
   return ownership.cycles(edges);
+}
+
+// True when parameter `p` has no nested layout, or when each use of it reads
+// a field or hands it to a call, and each nested record that a use reads is
+// only read apart. A nested record that the body uses whole keeps the
+// parameter whole.
+function nested_read_apart(f: ssasem.Func, p: i32): boolean {
+  let lay = semscalarreturn.param_layout(f, f.params[p]);
+  if (lay.start.len() == 0) {
+    return true;
+  }
+  for b in f.graph.blocks {
+    if (term_uses(b.term, p)) {
+      return false;
+    }
+    for ins in b.insts {
+      if (ssasem.update_base(ins) == p) {
+        return false;
+      }
+      if (!util.has_i32(ins.args, p) || ins.kind_tag == ssasem.call()) {
+        continue;
+      }
+      if (ins.kind_tag != ssasem.record_get() || ins.args.len() != 1 || ins.imm < 0 || ins.imm >= lay.nested.len()) {
+        return false;
+      }
+      if (lay.nested[ins.imm] && !fields_read(f, ins.result)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// True when each use of `v` reads one of its fields.
+function fields_read(f: ssasem.Func, v: i32): boolean {
+  for b in f.graph.blocks {
+    if (term_uses(b.term, v)) {
+      return false;
+    }
+    for ins in b.insts {
+      if (ssasem.update_base(ins) == v || util.has_i32(ins.args, v) && (ins.kind_tag != ssasem.record_get() || ins.args.len() != 1)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function term_uses(t: ssa.STerm, v: i32): boolean {
+  return t.kind_tag == ssa.TERM_RET && t.value == v || (t.kind_tag == ssa.TERM_BRIF || t.kind_tag == ssa.TERM_SWITCH) && t.cond == v;
 }
 
 // A result in the lanes or in an area has no box that a parameter can give.
