@@ -403,6 +403,19 @@ function crop_frame(image: Image, rect: FrameRect): Image {
   return Image { width: rect.width, height: rect.height, pixels: pixels };
 }
 
+function check_canvas_frame(frame: Frame, width: i32, height: i32): Result[void, AnimationEncodeError] {
+  if (frame.image.width != width || frame.image.height != height) {
+    return Err(FrameSizeMismatch);
+  }
+  if let Some(e) = image_error(frame.image) {
+    return Err(FrameImageError(e));
+  }
+  if (frame.duration_ms < 0 || frame.duration_ms > 16777215) {
+    return Err(InvalidFrameDuration);
+  }
+  return Ok(());
+}
+
 // Encode composited RGBA frames, preserving each frame boundary and duration.
 pub function encode_animation(animation: Animation): Result[u8[], AnimationEncodeError] {
   if (animation.frames.len() == 0) {
@@ -415,15 +428,7 @@ pub function encode_animation(animation: Animation): Result[u8[], AnimationEncod
   let body = animation_header(full.width, full.height, animation.loop_count);
   let previous: u8[] = [];
   for frame in animation.frames {
-    if (frame.image.width != full.width || frame.image.height != full.height) {
-      return Err(FrameSizeMismatch);
-    }
-    if let Some(e) = image_error(frame.image) {
-      return Err(FrameImageError(e));
-    }
-    if (frame.duration_ms < 0 || frame.duration_ms > 16777215) {
-      return Err(InvalidFrameDuration);
-    }
+    check_canvas_frame(frame, full.width, full.height)?;
     let rect = if (previous.len() == 0) { full } else { changed_rect(previous, frame.image) };
     let still = match (encode_lossless(crop_frame(frame.image, rect))) {
       Ok(bytes) => bytes,
