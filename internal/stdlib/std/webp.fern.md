@@ -28,6 +28,8 @@ The last run of symbols of a lossless `ALPH` stream can read past the end of its
 
 `decode_animation` reads an animated file. It gives the canvas after each frame, as the animation decoder of libwebp gives it.
 
+`visit_animation(file, visit)` calls `visit(frame)` once for each composited canvas, in display order, and returns the dimensions, loop count and frame count after reading the file. The input is the complete encoded byte view. The decoder keeps only the canvases needed for compositing. A callback can keep individual frames. A malformed later chunk returns an error after earlier callbacks have run. Still files produce one frame with duration zero.
+
 The canvas is transparent at the start. A frame with the blend flag is blended over the canvas, with its alpha. A frame without the flag replaces its rectangle of the canvas. A frame with the dispose flag makes its rectangle transparent before the next frame. The background color of the `ANIM` chunk has no effect, as in libwebp. A loop count of 0 means that the animation loops for ever.
 
 `decode_animation` also reads a still file, as one frame with a duration of 0. The image chunk of a frame cannot read past the end of its chunk. A frame can have one `ALPH` chunk before a `VP8 ` chunk. These files give `BadHeader`:
@@ -46,7 +48,7 @@ The canvas is transparent at the start. A frame with the blend flag is blended o
 | Lossless still image (`VP8L`) | Decoded by `decode`. Written by `encode_lossless`, with the subtract-green, predictor, color and color-indexing transforms, copies and a color cache. |
 | Lossy still image (`VP8 `), key frames | Decoded by `decode`. Not written. |
 | Alpha of a lossy image (`ALPH`), raw or lossless, with each filter | Decoded by `decode`. |
-| Animation (`ANIM`, `ANMF` with `VP8L` frames or `VP8 ` frames with alpha) | Decoded by `decode_animation`. Written by `animate`. |
+| Animation (`ANIM`, `ANMF` with `VP8L` frames or `VP8 ` frames with alpha) | Decoded by `decode_animation` and `visit_animation`. Written by `animate`. |
 | Metadata (ICC profile, Exif, XMP) | Not given to the caller. |
 
 ## Executable example
@@ -209,6 +211,8 @@ pub struct Frame { image: Image, duration_ms: i32 }
 
 // The frames of an animation on a canvas of `width` by `height`. A
 // `loop_count` of 0 means that the animation loops for ever.
+pub struct AnimationInfo { width: i32, height: i32, loop_count: i32, frame_count: i32 }
+
 pub struct Animation { width: i32, height: i32, loop_count: i32, frames: Frame[] }
 ```
 
@@ -3016,11 +3020,6 @@ function disposed(own canvas: u8[], width: i32, f: Placed): u8[] {
   return canvas;
 }
 
-function still_animation(file: [u8]): Result[Animation, DecodeError] {
-  let image = decode(file)?;
-  return Ok(Animation { width: image.width, height: image.height, loop_count: 0, frames: [Frame { image: image, duration_ms: 0 }] });
-}
-
 // The canvas after the frames so far, the last frame, and whether that frame
 // was a key frame.
 struct Canvas { width: i32, height: i32, pixels: u8[], last: Option[Placed], last_key: boolean }
@@ -3082,15 +3081,23 @@ function animation_canvas(file: [u8]): Result[Canvas, DecodeError] {
   if (width as i64 * (height as i64) > 268435456i64) {
     return Err(BadHeader);
   }
-  return Ok(Canvas { width: width, height: height, pixels: __alloc_u8(width * height * 4), last: None, last_key: false });
+  return Ok(Canvas { width: width, height: height, pixels: [], last: None, last_key: false });
 }
 
 // The canvas and the frames so far, and the loop count of the `ANIM` chunk,
 // or -1 before it.
-struct Reading { canvas: Canvas, frames: Frame[], loop_count: i32 }
+struct Reading { canvas: Canvas, frames: Frame[], loop_count: i32, frame_count: i32 }
+
+function deliver(own frames: Frame[], visit: Option[(Frame) => void], frame: Frame): Frame[] {
+  if let Some(callback) = visit {
+    callback(frame);
+    return frames;
+  }
+  return frames.append(frame);
+}
 
 // The reading after the chunk at `at`, with `size` bytes of data.
-function with_chunk(own r: Reading, file: [u8], at: i32, size: i32): Result[Reading, DecodeError] {
+function with_chunk(own r: Reading, file: [u8], at: i32, size: i32, visit: Option[(Frame) => void]): Result[Reading, DecodeError] {
   if (tag_at(file, at, "ANIM")) {
     if (size < 6) {
       return Err(BadHeader);
@@ -3104,7 +3111,7 @@ function with_chunk(own r: Reading, file: [u8], at: i32, size: i32): Result[Read
     let f = placed_frame(file, at, size, r.canvas.width, r.canvas.height)?;
     let c = with_frame(r.canvas, f);
     let frame = Frame { image: Image { width: c.width, height: c.height, pixels: c.pixels }, duration_ms: f.duration_ms };
-    return Ok(Reading { ...r, canvas: c, frames: r.frames.append(frame) });
+    return Ok(Reading { ...r, canvas: c, frames: deliver(r.frames, visit, frame), frame_count: r.frame_count + 1 });
   }
   if (is_image(file, at)) {
     return Err(BadHeader);
@@ -3112,23 +3119,41 @@ function with_chunk(own r: Reading, file: [u8], at: i32, size: i32): Result[Read
   return Ok(r);
 }
 
+function read_still(file: [u8], visit: Option[(Frame) => void]): Result[(AnimationInfo, Frame[]), DecodeError] {
+  let image = decode(file)?;
+  let info = AnimationInfo { width: image.width, height: image.height, loop_count: 0, frame_count: 1 };
+  return Ok((info, deliver([], visit, Frame { image: image, duration_ms: 0 })));
+}
+
 // The frames of the WebP file `file`, animated or still.
-pub function decode_animation(file: [u8]): Result[Animation, DecodeError] {
+function read_animation(file: [u8], visit: Option[(Frame) => void]): Result[(AnimationInfo, Frame[]), DecodeError] {
   let riff = riff_size(file)?;
   if (!tag_at(file, 12, "VP8X") || file.len() < 30 || (file[20] as i32 & 2) == 0) {
-    return still_animation(file);
+    return read_still(file, visit);
   }
-  let r = Reading { canvas: animation_canvas(file)?, frames: [], loop_count: -1 };
+  let r = Reading { canvas: animation_canvas(file)?, frames: [], loop_count: -1, frame_count: 0 };
   let at = 30;
   while (at + 8 <= riff + 8) {
     let size = chunk_size(file, at, riff)?;
-    r = with_chunk(r, file, at, size)?;
+    r = with_chunk(r, file, at, size, visit)?;
     at += 8 + size + size % 2;
   }
-  if (r.frames.len() == 0) {
+  if (r.frame_count == 0) {
     return Err(BadHeader);
   }
-  return Ok(Animation { width: r.canvas.width, height: r.canvas.height, loop_count: r.loop_count, frames: r.frames });
+  let info = AnimationInfo { width: r.canvas.width, height: r.canvas.height, loop_count: r.loop_count, frame_count: r.frame_count };
+  return Ok((info, r.frames));
+}
+
+// Visit each decoded canvas without retaining earlier frames.
+pub function visit_animation(file: [u8], visit: (Frame) => void): Result[AnimationInfo, DecodeError] {
+  let (info, _) = read_animation(file, Some(visit))?;
+  return Ok(info);
+}
+
+pub function decode_animation(file: [u8]): Result[Animation, DecodeError] {
+  let (info, frames) = read_animation(file, None)?;
+  return Ok(Animation { width: info.width, height: info.height, loop_count: info.loop_count, frames: frames });
 }
 ```
 
