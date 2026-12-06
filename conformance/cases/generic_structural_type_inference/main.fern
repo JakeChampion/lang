@@ -1,0 +1,45 @@
+struct Box[T] { item: T }
+
+trait Value {
+  function make(): Self;
+}
+
+struct P { n: i32 }
+
+impl Value for P {
+  function make(): Self {
+    return P { n: 13 };
+  }
+}
+
+trait Factory {
+  function direct[T: Value](v: (i32, T)): T {
+    return T.make();
+  }
+  function nested[T: Value](v: Box[(i32, T)]): T {
+    return T.make();
+  }
+  function pair[T: Value](): (i32, T) {
+    return (2, T.make());
+  }
+}
+
+function callback[T: Value](v: Box[(i32) => T]): T {
+  return T.make();
+}
+
+struct Maker { n: i32 }
+
+impl Factory for Maker {}
+
+function main(): i32 {
+  let p: (i32, P) = (1, P { n: 2 });
+  let b: Box[(i32, P)] = Box { item: p };
+  let a = Maker.direct(p);
+  let next = Maker.nested(b);
+  let pair: (i32, P) = Maker.pair();
+  let (_, last) = pair;
+  let cb: Box[(i32) => P] = Box { item: (x: i32): P => P { n: x } };
+  let other = callback(cb);
+  return other.n + a.n + next.n + last.n;
+}

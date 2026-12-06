@@ -7974,47 +7974,21 @@ function tyarg_of_value(v: Value): string {
   }
 }
 
-function tyarg_match_names(decl: string, tp: string, actual: string): string {
-  if (decl == tp) {
-    return actual;
-  }
-  if (decl.ends_with("[]") && actual.ends_with("[]")) {
-    return tyarg_match_names(slice_unchecked(decl, 0, decl.len() - 2).to_owned(), tp, slice_unchecked(actual, 0, actual.len() - 2).to_owned());
-  }
-  if (actual.len() == 0 || util.index_of_sub(decl, "[") < 0) {
-    return "";
-  }
-  return tyarg_match_refs(parser.parse_type_ref(decl), tp, parser.parse_type_ref(actual));
-}
-
 function tyarg_match_refs(dref: parser.TypeRef, tp: string, aref: parser.TypeRef): string {
-  if (dref.array_depth != aref.array_depth) {
-    return "";
+  if (dref.base == tp && dref.args.len() == 0 && aref.array_depth >= dref.array_depth) {
+    if (dref.array_depth == 0) {
+      return parser.render_type_ref(aref);
+    }
+    return parser.render_type_ref(parser.TypeRef { ...aref, array_depth: aref.array_depth - dref.array_depth });
   }
-  if (dref.array_depth > 0) {
-    let delem = parser.render_type_ref(parser.TypeRef { ...dref, array_depth: 0 });
-    return tyarg_match_names(delem, tp, parser.render_type_ref(parser.TypeRef { ...aref, array_depth: 0 }));
-  }
-  if (dref.base != aref.base || dref.args.len() != aref.args.len()) {
+  if (dref.array_depth != aref.array_depth || dref.base != aref.base || dref.args.len() != aref.args.len()
+    || dref.is_tuple != aref.is_tuple || dref.is_fn != aref.is_fn || dref.is_view != aref.is_view) {
     return "";
   }
   for i in 0..dref.args.len() {
-    let child = dref.args[i];
-    let concrete = aref.args[i];
-    let r = "";
-    if (child.base.len() > 0 && child.array_depth == 0) {
-      if (child.args.len() > 0) {
-        r = tyarg_match_refs(child, tp, concrete);
-      } else if (child.base == tp) {
-        r = parser.render_type_ref(concrete);
-      }
-    } else if (child.base == tp && child.args.len() == 0 && concrete.array_depth >= child.array_depth) {
-      r = parser.render_type_ref(parser.TypeRef { ...concrete, array_depth: concrete.array_depth - child.array_depth });
-    } else {
-      r = tyarg_match_names(parser.render_type_ref(child), tp, parser.render_type_ref(concrete));
-    }
-    if (r.len() > 0) {
-      return r;
+    let matched = tyarg_match_refs(dref.args[i], tp, aref.args[i]);
+    if (matched.len() > 0) {
+      return matched;
     }
   }
   return "";
@@ -8049,10 +8023,10 @@ function call_type_ref(funcs: Funcs, spelling: string): parser.TypeRef {
 }
 
 function match_call_spelling(funcs: Funcs, decl: string, tp: string, actual: string): string {
-  if (util.index_of_sub(decl, "[") < 0 || decl.ends_with("[]")) {
-    return tyarg_match_names(decl, tp, actual);
+  if (decl == tp) {
+    return actual;
   }
-  if (actual.len() == 0 || parser.plain_type_spelling(actual)) {
+  if (parser.plain_type_spelling(decl) || parser.plain_type_spelling(actual)) {
     return "";
   }
   return tyarg_match_refs(call_type_ref(funcs, decl), tp, call_type_ref(funcs, actual));
