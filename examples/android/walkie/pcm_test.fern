@@ -124,6 +124,55 @@ function test_gain_does_not_clip(): test.TestOutcome {
   return test.assert_eq((quiet.gain > pcm.GAIN_ONE * 7).to_string() + " " + peak(y).to_string() + " " + after.gain.to_string(), "true 20000 256");
 }
 
+// A read of the microphone with no samples changes nothing.
+function test_gain_ignores_empty_blocks(): test.TestOutcome {
+  let (quiet, q) = settle(pcm.agc(), 2000, 20);
+  let g = quiet;
+  for k in 0..50 {
+    let (g1, y) = pcm.amplify(g, []);
+    g = g1;
+  }
+  return test.assert_eq(g.gain.to_string() + " " + g.env.to_string(), quiet.gain.to_string() + " " + quiet.env.to_string());
+}
+
+// The samples through `a` in blocks of the sizes `sizes`, in turn.
+function in_blocks(a: pcm.Agc, x: [i32], sizes: [i32]): (pcm.Agc, i32[]) {
+  let g = a;
+  let out: i32[] = [];
+  let at = 0;
+  let k = 0;
+  while (at < x.len()) {
+    let end = at + sizes[k % sizes.len()];
+    if (end > x.len()) {
+      end = x.len();
+    }
+    let (g1, y) = pcm.amplify(g, x[at:end]);
+    g = g1;
+    for v in y {
+      out = out.append(v);
+    }
+    at = end;
+    k += 1;
+  }
+  return (g, out);
+}
+
+// The output does not change with the sizes of the blocks.
+function test_gain_does_not_depend_on_block_sizes(): test.TestOutcome {
+  let x: i32[] = [];
+  for b in 0..40 {
+    // The loud part starts in the middle of a step.
+    let block = tone(2000, b);
+    let loud = tone(9000, b);
+    for i in 0..block.len() {
+      x = x.append(if (b * 160 + i < 3250) { block[i] } else { loud[i] });
+    }
+  }
+  let (whole, w) = in_blocks(pcm.agc(), x, [pcm.AGC_STEP]);
+  let (split, s) = in_blocks(pcm.agc(), x, [1, 0, 37, 480, 0, 159, 2]);
+  return test.assert_eq((w == s).to_string() + " " + split.gain.to_string() + " " + split.env.to_string(), "true " + whole.gain.to_string() + " " + whole.env.to_string());
+}
+
 function main(): i32 {
   let r = test.new("walkie pcm");
   r = r.it("the same rate is the identity", test_same_rate_is_identity);
@@ -134,5 +183,7 @@ function main(): i32 {
   r = r.it("the gain raises quiet speech", test_gain_raises_quiet_speech);
   r = r.it("the gain stops at its limit and not on noise", test_gain_limits);
   r = r.it("the gain does not clip a loud word", test_gain_does_not_clip);
+  r = r.it("the gain ignores an empty block", test_gain_ignores_empty_blocks);
+  r = r.it("the gain does not depend on the block sizes", test_gain_does_not_depend_on_block_sizes);
   return r.finish();
 }
