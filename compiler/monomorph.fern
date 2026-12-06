@@ -449,6 +449,9 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
         ast.ExprFieldAccess(fac) => {
           match (fac.obj) {
             ast.ExprIdent(modid) => {
+              if let Some(call) = mono_associated_call(c, modid.name, fac.field, "", env, funcs, ins) {
+                return call;
+              }
               let qn = modid.name + "." + fac.field;
               let bi2 = parser.bg_find(funcs, qn);
               if (bi2 >= 0) {
@@ -742,6 +745,36 @@ function literal_binds(s: ast.ExprStructLit, tparams: string[], env: parser.MEnv
   return binds;
 }
 
+function mono_associated_call(c: ast.ExprCall, owner: string, field: string, expected: string, env: parser.MEnv, funcs: parser.MFns, ins: parser.Insts): Option[RExpr] {
+  if (parser.first_bracket(owner) <= 0) {
+    return None;
+  }
+  let name = associated_template_name(parser.strip_struct_base(owner), field);
+  let at = parser.bg_find(funcs, name);
+  if (at < 0) {
+    return None;
+  }
+  let fd = funcs.decls[at];
+  let written = util.append_all(parser.type_args_of(owner), c.type_args);
+  if (written.len() > fd.type_params.len()) {
+    return None;
+  }
+  let binds = parser.full_ret_binds(fd, c.args, env, funcs, fd.type_params);
+  for i in 0..written.len() {
+    binds = binds.ebind(fd.type_params[i], written[i]);
+  }
+  if (expected.len() > 0) {
+    binds = parser.bind_unify(fd.ret_type, expected, fd.type_params, binds, funcs);
+  }
+  let key = parser.binds_to_key(fd.type_params, binds);
+  if (key.len() == 0) {
+    return None;
+  }
+  let (values, cur) = mono_keyed_args(c, fd, key, env, funcs, ins);
+  let callee = ast.ExprIdent(ast.ExprIdent { name: parser.instance_name(name, key), line: c.line, col: c.col, ty: "", builtin: false });
+  return Some(RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: callee, args: values, type_args: [] }), rins: cur.iadd(name, key) });
+}
+
 function mono_call_expected(e: ast.Expr, expected: string, env: parser.MEnv, funcs: parser.MFns, ins: parser.Insts): RExpr {
   if (generic_fn_value_name(e, env, funcs).len() > 0) {
     return mono_fn_value(e, expected, env, funcs, ins);
@@ -768,6 +801,9 @@ function mono_call_expected(e: ast.Expr, expected: string, env: parser.MEnv, fun
           ast.ExprFieldAccess(fac) => {
             match (fac.obj) {
               ast.ExprIdent(modid) => {
+                if let Some(call) = mono_associated_call(c, modid.name, fac.field, expected, env, funcs, ins) {
+                  return call;
+                }
                 let qn = modid.name + "." + fac.field;
                 let bq = parser.bg_find(funcs, qn);
                 if (bq >= 0) {
@@ -1051,7 +1087,7 @@ function clone_bg(fd: ast.FuncDecl, key: string, impls: parser.ImplInfo[], reqs:
   }
   let (btp, bct) = bound_substitutions(fd, tparams, cts, impls);
   let rewritten = ast.FuncDecl { ...fd, body: bound_rewritten(fd, cts, reqs, funcs) };
-  return parser.instantiate_func(rewritten, parser.instance_name(fd.name, key), btp, bct, impls);
+  return parser.instantiate_func(rewritten, parser.instance_name(parser.template_name(fd), key), btp, bct, impls);
 }
 
 function bound_rewritten(fd: ast.FuncDecl, cts: string[], reqs: parser.TraitReq[], funcs: parser.MFns): ast.Stmt[] {
@@ -1360,10 +1396,42 @@ function is_plain_receiver(name: string, structs: ast.StructDecl[], enums: parse
   return false;
 }
 
+// A bound type qualifier supplies the impl arguments without a runtime receiver.
+function associated_template_name(base: string, field: string): string {
+  return "__assoc_" + base + "." + field;
+}
+
+function associated_receiver_vars(fd: ast.FuncDecl): string[] {
+  if (fd.receiver_name.len() > 0 || fd.type_params.len() == 0) {
+    return [];
+  }
+  let recv = struct_receiver_typevars(fd.receiver_type);
+  for tp in fd.type_params {
+    if (!util.has_str(recv, tp)) {
+      return recv;
+    }
+  }
+  return [];
+}
+
+function associated_template(fd: ast.FuncDecl, recv: string[]): ast.FuncDecl {
+  let vars = recv;
+  for tp in fd.type_params {
+    if (!util.has_str(vars, tp)) {
+      vars = vars.append(tp);
+    }
+  }
+  let bounds: string[] = [];
+  for tp in vars {
+    bounds = bounds.append(parser.declared_bound(fd, tp));
+  }
+  return ast.FuncDecl { ...fd, name: associated_template_name(parser.strip_struct_base(fd.receiver_type), fd.name), receiver_type: "", type_params: vars, all_type_params: vars, bound_traits: bounds, bound_modules: bound_modules_for(fd, vars) };
+}
+
 pub function register_struct_method_generics(mod: parser.Module): parser.Module {
   let any_sm = false;
   for ci in 0..mod.funcs.len() {
-    if (is_generic_method_own_tps(mod.funcs[ci], mod.structs, mod.enums)) {
+    if (is_generic_method_own_tps(mod.funcs[ci], mod.structs, mod.enums) || associated_receiver_vars(mod.funcs[ci]).len() > 0) {
       any_sm = true;
     }
   }
@@ -1405,6 +1473,10 @@ pub function register_struct_method_generics(mod: parser.Module): parser.Module 
       });
     } else {
       out = out.append(fd);
+      let recv = associated_receiver_vars(fd);
+      if (recv.len() > 0) {
+        out = out.append(associated_template(fd, recv));
+      }
     }
   }
   return parser.Module { ...mod, funcs: out };

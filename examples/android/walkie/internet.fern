@@ -2,6 +2,7 @@
 // shows its code, and the other phone joins with the code. Then the node runs
 // as on a LAN, but each of its datagrams goes to the relay with the MAC of
 // the token of the room, and the relay sends it to the other phone.
+import "std/array";
 import "std/clock";
 import "std/dns";
 import "std/net";
@@ -276,11 +277,12 @@ function talking(r: Request): Progress {
   let Ok(st) = session.read(b, clock.now()) else {
     return failed(u, "the server closed the connection");
   };
-  let v = Request { ...u, tls: Some(st.session), out: u.out.concat(st.output), got: u.got.concat(st.data) };
-  if (!v.got.contains(10u8) && !st.closed) {
-    return Pending(v);
+  let v = Request { ...u, tls: Some(st.session), out: u.out.concat(st.output) };
+  if let Some(end) = st.data.index_of(10u8) {
+    return finished(Request { ...v, got: u.got.concat(st.data.take(end)) });
   }
-  return finished(v);
+  v = Request { ...v, got: u.got.concat(st.data) };
+  return if (st.closed) { finished(v) } else { Pending(v) };
 }
 
 function finished(r: Request): Progress {

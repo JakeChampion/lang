@@ -483,6 +483,8 @@ function ref_diag(cx: VisCtx, r: astwalk.QualRef, out: util.Diag[]): util.Diag[]
   let kw = "function";
   if (util.has_str(cx.priv_consts, key)) {
     kw = "const";
+  } else if (declares_private_type(cx.loaded[mi].mod, r.name)) {
+    kw = type_kind_word(cx.loaded[mi].mod, r.name);
   }
   return out.append(util.Diag {
     length: 0,

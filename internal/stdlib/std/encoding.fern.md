@@ -10,7 +10,7 @@ The module decodes the single-byte encodings, gb18030 and GBK, Big5, EUC-JP, ISO
 
 ## Contracts
 
-`label` ignores the case of ASCII letters and the ASCII white space around the label. The decoders follow the algorithms of the standard, and they give the same text as the crate encoding_rs 0.8.33. A decode reads the whole input: a sequence that the end cuts gives U+FFFD. A byte order mark is text: the caller removes it.
+`label` ignores the case of ASCII letters and the ASCII white space around the label. The decoders follow the algorithms of the standard, and they give the same text as the crate encoding_rs 0.8.33. A decode reads the whole input: a sequence that the end cuts gives U+FFFD. A byte order mark is text: the caller removes it. Use `decode_view` to decode a borrowed byte range directly. The end of the range counts as the end of input.
 
 ## Executable example
 
@@ -191,6 +191,11 @@ function __enc_number(tokens: string, at: i32): (i32, i32) {
 // decode gives the text of `bytes` in the encoding of the decoder, as
 // UTF-8. Each sequence that is not valid is U+FFFD.
 pub function (d: Decoder) decode(bytes: u8[]): string {
+  return d.decode_view(bytes);
+}
+
+// Decode a borrowed span, including a slice of a larger input buffer.
+pub function (d: Decoder) decode_view(bytes: [u8]): string {
   let h = buf_new(bytes.len() + bytes.len() / 2);
   match (d.name) {
     "gb18030" | "GBK" => {
@@ -222,7 +227,7 @@ pub function (d: Decoder) decode(bytes: u8[]): string {
 
 // The decode of UTF-16, x-user-defined, UTF-8 and the single-byte
 // encodings.
-function __enc_decode_other(d: Decoder, h: usize, bytes: u8[]): void {
+function __enc_decode_other(d: Decoder, h: usize, bytes: [u8]): void {
   match (d.name) {
     "UTF-16LE" => {
       __enc_utf16(h, bytes, false);
@@ -262,14 +267,14 @@ function __enc_push(h: usize, cp0: i32): void {
   }
 }
 
-function __enc_single_byte(d: Decoder, h: usize, bytes: u8[]): void {
+function __enc_single_byte(d: Decoder, h: usize, bytes: [u8]): void {
   for b in bytes {
     let c = b as i32;
     __enc_push(h, if (c < 128) { c } else { d.table[c - 128] });
   }
 }
 
-function __enc_user_defined(h: usize, bytes: u8[]): void {
+function __enc_user_defined(h: usize, bytes: [u8]): void {
   for b in bytes {
     let c = b as i32;
     __enc_push(h, if (c < 128) { c } else { 63360 + c - 128 });
@@ -283,7 +288,7 @@ function __enc_at(table: i32[], pointer: i32): i32 {
 
 // The bytes as UTF-16, big-endian when `be`. A surrogate without its other
 // half and a last odd byte are U+FFFD.
-function __enc_utf16(h: usize, bytes: u8[], be: boolean): void {
+function __enc_utf16(h: usize, bytes: [u8], be: boolean): void {
   let i = 0;
   while (i + 1 < bytes.len()) {
     let u = __enc_unit(bytes, i, be);
@@ -303,7 +308,7 @@ function __enc_utf16(h: usize, bytes: u8[], be: boolean): void {
   }
 }
 
-function __enc_unit(bytes: u8[], i: i32, be: boolean): i32 {
+function __enc_unit(bytes: [u8], i: i32, be: boolean): i32 {
   if (be) {
     return bytes[i] as i32 << 8 | bytes[i + 1] as i32;
   }
@@ -312,7 +317,7 @@ function __enc_unit(bytes: u8[], i: i32, be: boolean): i32 {
 
 // The bytes as UTF-8, with each maximal sequence that is not valid as
 // U+FFFD.
-function __enc_utf8(h: usize, bytes: u8[]): void {
+function __enc_utf8(h: usize, bytes: [u8]): void {
   let i = 0;
   while (i < bytes.len()) {
     let (n, k) = __enc_utf8_run(bytes, i);
@@ -329,7 +334,7 @@ function __enc_utf8(h: usize, bytes: u8[]): void {
 
 // The count of bytes of the character that starts at `i`, or 0, and the
 // count of its bytes that are there and valid.
-function __enc_utf8_run(bytes: u8[], i: i32): (i32, i32) {
+function __enc_utf8_run(bytes: [u8], i: i32): (i32, i32) {
   let (lo, hi, n) = __enc_utf8_lead(bytes[i] as i32);
   let k = 1;
   while (k < n && i + k < bytes.len()) {
@@ -383,7 +388,7 @@ function __enc_gb_ranges(p: i32): i32 {
   return r[k + 1] + p - r[k];
 }
 
-function __enc_gb18030(d: Decoder, h: usize, b: u8[]): void {
+function __enc_gb18030(d: Decoder, h: usize, b: [u8]): void {
   let i = 0;
   while (i < b.len()) {
     let x = b[i] as i32;
@@ -398,7 +403,7 @@ function __enc_gb18030(d: Decoder, h: usize, b: u8[]): void {
 
 // The character of gb18030 that starts with the lead byte at `i`, and the
 // offset after it.
-function __enc_gb_char(d: Decoder, h: usize, b: u8[], i: i32): i32 {
+function __enc_gb_char(d: Decoder, h: usize, b: [u8], i: i32): i32 {
   let lead = b[i] as i32;
   if (i + 1 >= b.len()) {
     __enc_push(h, -1);
@@ -427,7 +432,7 @@ function __enc_trail(h: usize, cp: i32, x: i32, i: i32): i32 {
 }
 
 // A four-byte sequence of gb18030 at `i`, and the offset after it.
-function __enc_gb_four(h: usize, b: u8[], i: i32): i32 {
+function __enc_gb_four(h: usize, b: [u8], i: i32): i32 {
   if (i + 2 >= b.len() || b[i + 2] < 129u8 || b[i + 2] > 254u8) {
     __enc_push(h, -1);
     return i + (if (i + 2 >= b.len()) { 2 } else { 1 });
@@ -441,7 +446,7 @@ function __enc_gb_four(h: usize, b: u8[], i: i32): i32 {
   return i + 4;
 }
 
-function __enc_big5(d: Decoder, h: usize, b: u8[]): void {
+function __enc_big5(d: Decoder, h: usize, b: [u8]): void {
   let i = 0;
   while (i < b.len()) {
     let x = b[i] as i32;
@@ -471,7 +476,7 @@ function __enc_big5_char(d: Decoder, h: usize, lead: i32, x: i32, i: i32): i32 {
   return __enc_trail(h, __enc_at(d.table, p), x, i);
 }
 
-function __enc_euc_kr(d: Decoder, h: usize, b: u8[]): void {
+function __enc_euc_kr(d: Decoder, h: usize, b: [u8]): void {
   let i = 0;
   while (i < b.len()) {
     let x = b[i] as i32;
@@ -485,7 +490,7 @@ function __enc_euc_kr(d: Decoder, h: usize, b: u8[]): void {
   }
 }
 
-function __enc_shift_jis(d: Decoder, h: usize, b: u8[]): void {
+function __enc_shift_jis(d: Decoder, h: usize, b: [u8]): void {
   let i = 0;
   while (i < b.len()) {
     let x = b[i] as i32;
@@ -508,7 +513,7 @@ function __enc_sjis_char(d: Decoder, h: usize, lead: i32, x: i32, i: i32): i32 {
   return __enc_trail(h, if (__enc_in(p, 8836, 10715)) { 57344 - 8836 + p } else { __enc_at(d.table, p) }, x, i);
 }
 
-function __enc_euc_jp(d: Decoder, h: usize, b: u8[]): void {
+function __enc_euc_jp(d: Decoder, h: usize, b: [u8]): void {
   let i = 0;
   while (i < b.len()) {
     let x = b[i] as i32;
@@ -526,7 +531,7 @@ function __enc_euc_jp(d: Decoder, h: usize, b: u8[]): void {
 
 // The character of EUC-JP at `i`: a half-width katakana after 0x8E, a
 // character of JIS X 0212 after 0x8F, or one of JIS X 0208.
-function __enc_euc_jp_char(d: Decoder, h: usize, b: u8[], i: i32): i32 {
+function __enc_euc_jp_char(d: Decoder, h: usize, b: [u8], i: i32): i32 {
   let lead = b[i] as i32;
   let x = b[i + 1] as i32;
   if (lead == 142 && __enc_in(x, 161, 223)) {
@@ -541,7 +546,7 @@ function __enc_euc_jp_char(d: Decoder, h: usize, b: u8[], i: i32): i32 {
 }
 
 // A character of JIS X 0212 after the 0x8F at `i`, and the offset after it.
-function __enc_jis0212(d: Decoder, h: usize, b: u8[], i: i32): i32 {
+function __enc_jis0212(d: Decoder, h: usize, b: [u8], i: i32): i32 {
   if (i + 2 >= b.len()) {
     __enc_push(h, -1);
     return i + 2;
@@ -561,7 +566,7 @@ const __ENC_KATAKANA: i32 = 2;
 
 const __ENC_LEAD: i32 = 3;
 
-function __enc_iso_2022_jp(d: Decoder, h: usize, b: u8[]): void {
+function __enc_iso_2022_jp(d: Decoder, h: usize, b: [u8]): void {
   let state = __ENC_ASCII;
   let fresh = false;
   let i = 0;
@@ -590,7 +595,7 @@ function __enc_iso_2022_jp(d: Decoder, h: usize, b: u8[]): void {
 
 // The escape sequence at `i`: the offset after it, and its state, or -1 for
 // a sequence that is not valid and the offset to read next.
-function __enc_escape(b: u8[], i: i32): (i32, i32) {
+function __enc_escape(b: [u8], i: i32): (i32, i32) {
   if (i + 2 >= b.len()) {
     return (i + 1, -1);
   }
@@ -600,7 +605,7 @@ function __enc_escape(b: u8[], i: i32): (i32, i32) {
 }
 
 // One character at `i` in the state `state`, and the offset after it.
-function __enc_iso_char(d: Decoder, h: usize, b: u8[], i: i32, state: i32): i32 {
+function __enc_iso_char(d: Decoder, h: usize, b: [u8], i: i32, state: i32): i32 {
   let x = b[i] as i32;
   if (state == __ENC_LEAD) {
     return __enc_iso_jis(d, h, b, i);
@@ -627,7 +632,7 @@ function __enc_roman(x: i32, roman: boolean): i32 {
 
 // A character of JIS X 0208 in ISO-2022-JP at `i`, and the offset after
 // it. An escape or the end after the lead byte gives U+FFFD.
-function __enc_iso_jis(d: Decoder, h: usize, b: u8[], i: i32): i32 {
+function __enc_iso_jis(d: Decoder, h: usize, b: [u8], i: i32): i32 {
   let x = b[i] as i32;
   if (!__enc_in(x, 33, 126) || i + 1 >= b.len() || b[i + 1] == 27u8) {
     __enc_push(h, -1);

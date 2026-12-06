@@ -144,7 +144,6 @@ def run_playback(uri, error_uri, out):
                 (out / "media-player.txt").write_text(adb("shell", "dumpsys", "media.player"))
                 audio_dump = True
             time.sleep(0.1)
-        (out / "logcat.txt").write_text(log)
         print("\n".join(line for line in log.splitlines() if "playertest:" in line), flush=True)
         if "playertest: FAIL" in log or re.search(r"Fatal signal|FATAL EXCEPTION|UnsatisfiedLinkError|JNI DETECTED ERROR", log):
             raise AssertionError(log)
@@ -156,11 +155,16 @@ def run_playback(uri, error_uri, out):
         if screen is None:
             raise AssertionError("no screenshot during playback")
         verify_screen(screen)
+        (out / "logcat.txt").write_text(log)
         (out / "meminfo.txt").write_text(adb("shell", "dumpsys", "meminfo", PACKAGE))
         (out / "device.txt").write_text(adb("shell", "getprop", "ro.build.fingerprint"))
     finally:
         playback_failed = sys.exc_info()[0] is not None
-        (out / "logcat.txt").write_text(log)
+        if playback_failed:
+            try:
+                (out / "logcat.txt").write_text(log)
+            except OSError as error:
+                print("Player diagnostic failed: logcat.txt: " + str(error), flush=True)
         # Keep platform errors and URI grants before force-stop removes them.
         for name, command in (
             ("logcat-all.txt", ("logcat", "-d", "-v", "time")),

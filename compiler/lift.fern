@@ -9,6 +9,7 @@ import "./util";
 import "./astwalk";
 import "./decltypes";
 import "./lexical";
+import "./localfuncs";
 import "./checker";
 import "./typeinfo";
 import "./callsubst";
@@ -3768,10 +3769,24 @@ function box_wide_captures(fd: ast.FuncDecl, gfns: string[], structs: irtables.S
   return ast.FuncDecl { ...fd, body: b.stmts };
 }
 
-function box_mutated_scalar_captures(fd: ast.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): ast.FuncDecl {
+pub function box_recursive_captures(fd: ast.FuncDecl): ast.FuncDecl {
+  let outer = box_mutated_scalar_captures(lexical.resolve_func(fd).func);
+  function nested(e: ast.Expr): ast.Expr {
+    if let ast.ExprLambda(lam) = e {
+      if (!parser.is_value_block_origin(lam.origin) && localfuncs.has_recursive_local(lam.body)) {
+        let frame = ast.FuncDecl { ...fd, params: lam.params, body: lam.body, line: lam.line, col: lam.col };
+        return ast.ExprLambda(ast.ExprLambda { ...lam, body: box_mutated_scalar_captures(frame).body });
+      }
+    }
+    return e;
+  }
+  return ast.FuncDecl { ...outer, body: astwalk.map_stmts(outer.body, nested) };
+}
+
+function box_mutated_scalar_captures(fd: ast.FuncDecl): ast.FuncDecl {
   let otargets = irtables.capture_assign_targets(fd.body);
   let dvars = body_var_decl_names(fd.body);
-  let acc = box_scan_stmts(fd.body, fd, structs, mfuncs, otargets, dvars, captureflow.root(otargets, fd.body), BoxScan { names: [], types: [] });
+  let acc = box_scan_stmts(fd.body, fd, otargets, dvars, captureflow.root(otargets, fd.body), BoxScan { names: [], types: [] });
   let boxed = acc.names;
   let btypes = acc.types;
   if (boxed.len() == 0) {
@@ -3842,7 +3857,7 @@ function keep_decl_site(e: ast.Expr, own sites: CaptureSites): CaptureSites {
 
 struct BoxScan { names: string[], types: string[] }
 
-function box_scan_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs, otargets: string[], dvars: string[], future: captureflow.Scope, acc: BoxScan): BoxScan {
+function box_scan_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, otargets: string[], dvars: string[], future: captureflow.Scope, acc: BoxScan): BoxScan {
   let writes = captureflow.block(stmts, future);
   let closures = stays_closure(stmts);
   let boxed = acc.names;
@@ -3881,18 +3896,18 @@ function box_scan_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, structs: irtables.S
         nested = box_nested_lambdas(e2.value, nested);
       },
       ast.StmtIf(f) => {
-        let a1 = box_scan_stmts(f.then_body, fd, structs, mfuncs, otargets, dvars, captureflow.following(writes, i, false), BoxScan { names: boxed, types: btypes });
-        let a2 = box_scan_stmts(f.else_body, fd, structs, mfuncs, otargets, dvars, captureflow.following(writes, i, false), a1);
+        let a1 = box_scan_stmts(f.then_body, fd, otargets, dvars, captureflow.following(writes, i, false), BoxScan { names: boxed, types: btypes });
+        let a2 = box_scan_stmts(f.else_body, fd, otargets, dvars, captureflow.following(writes, i, false), a1);
         boxed = a2.names;
         btypes = a2.types;
       },
       ast.StmtWhile(w) => {
-        let aw = box_scan_stmts(w.body, fd, structs, mfuncs, otargets, dvars, captureflow.loop_following(writes, i, body_var_decl_names(w.body)), BoxScan { names: boxed, types: btypes });
+        let aw = box_scan_stmts(w.body, fd, otargets, dvars, captureflow.loop_following(writes, i, body_var_decl_names(w.body)), BoxScan { names: boxed, types: btypes });
         boxed = aw.names;
         btypes = aw.types;
       },
       ast.StmtFor(fo) => {
-        let af = box_scan_stmts(fo.body, fd, structs, mfuncs, otargets, dvars, captureflow.loop_following(writes, i, body_var_decl_names(fo.body)), BoxScan { names: boxed, types: btypes });
+        let af = box_scan_stmts(fo.body, fd, otargets, dvars, captureflow.loop_following(writes, i, body_var_decl_names(fo.body)), BoxScan { names: boxed, types: btypes });
         boxed = af.names;
         btypes = af.types;
       },
@@ -3902,7 +3917,7 @@ function box_scan_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, structs: irtables.S
           if (arm.has_guard) {
             nested = box_nested_lambdas(arm.guard, nested);
           }
-          let am = box_scan_stmts(arm.body, fd, structs, mfuncs, otargets, dvars, captureflow.following(writes, i, false), BoxScan { names: boxed, types: btypes });
+          let am = box_scan_stmts(arm.body, fd, otargets, dvars, captureflow.following(writes, i, false), BoxScan { names: boxed, types: btypes });
           boxed = am.names;
           btypes = am.types;
         }
@@ -3910,12 +3925,12 @@ function box_scan_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, structs: irtables.S
       _ => {}
     }
     for ni in 0..nested.len() {
-      let nacc = box_apply_lambda(nested[ni], true, fd, structs, mfuncs, otargets, dvars, captureflow.following(writes, i, true), BoxScan { names: boxed, types: btypes });
+      let nacc = box_apply_lambda(nested[ni], true, fd, otargets, dvars, captureflow.following(writes, i, true), BoxScan { names: boxed, types: btypes });
       boxed = nacc.names;
       btypes = nacc.types;
     }
     if (lam_ok) {
-      let applied = box_apply_lambda(lam, closures[i], fd, structs, mfuncs, otargets, dvars, captureflow.following(writes, i, true), BoxScan { names: boxed, types: btypes });
+      let applied = box_apply_lambda(lam, closures[i], fd, otargets, dvars, captureflow.following(writes, i, true), BoxScan { names: boxed, types: btypes });
       boxed = applied.names;
       btypes = applied.types;
     }
@@ -3923,7 +3938,7 @@ function box_scan_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, structs: irtables.S
   return BoxScan { names: boxed, types: btypes };
 }
 
-function box_apply_lambda(lam: ast.ExprLambda, esc: boolean, fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs, otargets: string[], dvars: string[], future: captureflow.Scope, acc: BoxScan): BoxScan {
+function box_apply_lambda(lam: ast.ExprLambda, esc: boolean, fd: ast.FuncDecl, otargets: string[], dvars: string[], future: captureflow.Scope, acc: BoxScan): BoxScan {
   let boxed = acc.names;
   let btypes = acc.types;
   let caps = lambda_captures(lam, fd);
@@ -4185,7 +4200,7 @@ pub function lift_lambdas_view_typed(raw_mod: parser.Module, view: ast.FuncDecl[
     fd = desugar_lifted_lambda_returns(fd);
     fd = unwrap_sole_iife_return(fd);
     fd = box_wide_captures(fd, gfns, mstab, mf);
-    fd = box_mutated_scalar_captures(fd, gfns, mstab, mf);
+    fd = box_mutated_scalar_captures(fd);
     let before = acc.funcs.len();
     let (ic_stmts, ic_funcs) = lift_inline_closures(fd, gfns, mstab, mf);
     if (ic_funcs.len() > 0) {

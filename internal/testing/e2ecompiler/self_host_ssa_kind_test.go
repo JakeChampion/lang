@@ -45,7 +45,7 @@ func TestSelfHostSSAKindRegistry(t *testing.T) {
 		"ret=1\n" +
 		"brif=3\n" +
 		"unreachable=4\n" +
-		"switch=5\n" +
+		"switch=5/switch\n" +
 		"semantic1=array_new\n" +
 		"semantic2=tuple_new\n" +
 		"semantic3=array_get\n" +

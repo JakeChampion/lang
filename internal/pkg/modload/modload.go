@@ -158,6 +158,7 @@ type module struct {
 	publicStructs    map[string]bool
 	publicConsts     map[string]bool
 	publicEnums      map[string]bool
+	allStructs       map[string]bool
 	allEnums         map[string]bool
 	publicVariants   map[string]string
 	allVariants      map[string]string
@@ -286,6 +287,7 @@ func loadRecursive(path string, loaded map[string]*module, stack map[string]bool
 		publicStructs:    map[string]bool{},
 		publicConsts:     map[string]bool{},
 		publicEnums:      map[string]bool{},
+		allStructs:       map[string]bool{},
 		allEnums:         map[string]bool{},
 		publicVariants:   map[string]string{},
 		packageVariants:  map[string]string{},
@@ -316,6 +318,7 @@ func loadRecursive(path string, loaded map[string]*module, stack map[string]bool
 		}
 	}
 	for _, sd := range prog.Structs {
+		mod.allStructs[sd.Name] = true
 		sd.SourceModule = path
 		if sd.Public {
 			mod.publicStructs[sd.Name] = true
@@ -1471,6 +1474,12 @@ func rewriteMethodPath(x *ast.Call, fa *ast.FieldAccess) {
 	x.PipeHole = 0
 }
 
+// A re-export keeps the declaring module's type name. A value with the
+// same spelling must still be available for ordinary field access.
+func (m *module) structQualifier(name string) bool {
+	return (m.allStructs[name] || m.reexportTypes[name] != "") && !m.allConsts[name] && !m.publicPlainFuncs[name] && m.reexports[name] == ""
+}
+
 func (m *module) hasPlainFunction(name string) bool {
 	for _, fn := range m.prog.Funcs {
 		if fn.Receiver == nil && fn.AssocType == "" && fn.DeclName == name {
@@ -1759,7 +1768,7 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 		}
 		if qual, ok := x.Target.(*ast.FieldAccess); ok {
 			if id, ok := qual.Target.(*ast.Ident); ok && !r.localVars[id.Name] && !r.typeParams[id.Name] {
-				if mod, _, ok := r.importedModule(id.Name); ok && mod.allEnums[qual.Field] {
+				if mod, _, ok := r.importedModule(id.Name); ok && (mod.allEnums[qual.Field] || mod.structQualifier(qual.Field)) {
 					x.Target = &ast.Ident{P: qual.P, Name: r.rewriteStructNameAt(id.Name+"."+qual.Field, qual.P)}
 					return
 				}

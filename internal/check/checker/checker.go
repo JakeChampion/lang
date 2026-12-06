@@ -13549,15 +13549,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 								c.errfCode(n.P, "E004", "%s", arityMsg(fmt.Sprintf("associated function %q", fa.Field), len(tm.Params), len(n.Args), "argument"))
 								return ast.SubstSelf(tm.Result, tp)
 							}
-							for i, arg := range n.Args {
-								at := c.checkExpr(arg, s)
-								want := ast.SubstSelf(tm.Params[i].Type, tp)
-								if at != nil && !c.argOK(&n.Args[i], want, at, tm.Params[i].Own) {
-									c.errfCode(arg.Pos(), "E038", "argument %d to %q: expected %s, got %s", i+1, fa.Field, want, at)
-								}
-							}
 							n.Method = &ast.MethodCallSite{Field: fa.Field, FieldPos: fa.FieldPos, Receiver: tp, OwnerTrait: boundTrait, Assoc: true}
-							return ast.SubstSelf(tm.Result, tp)
+							return c.checkBoundTraitCall(n, tm, tm.Params, tp, callExpected, s)
 						}
 						c.errTypeParamAssoc(tid, fa.Field)
 						for _, arg := range n.Args {

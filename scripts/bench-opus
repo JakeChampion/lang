@@ -74,15 +74,14 @@ def stage_packets(fern_dump, reference_dump, fern_stream, reference_stream, fram
 
 
 def verify_decode(encoder, fern_output, reference_output, frames, version):
-    fern_count = sum(1 for _ in fern_output)
-    reference_count = sum(1 for _ in reference_output)
-    if fern_count != frames or reference_count != frames:
-        raise SystemExit(f"{encoder} packets: expected {frames} frames, got Fern {fern_count}, libopus {reference_count}")
-    fern_output.seek(0)
-    reference_output.seek(0)
+    fern_count = reference_count = 0
     difference = 0.0
     range_sum = 0
-    for index, (ours, reference) in enumerate(zip(fern_output, reference_output), 1):
+    for index, (ours, reference) in enumerate(zip_longest(fern_output, reference_output), 1):
+        fern_count += ours is not None
+        reference_count += reference is not None
+        if ours is None or reference is None or index > frames:
+            continue
         fern_range, ours = ours.split()
         final_range, theirs = reference.split()
         if int(fern_range) != int(final_range):
@@ -95,6 +94,8 @@ def verify_decode(encoder, fern_output, reference_output, frames, version):
             if not math.isfinite(x) or not math.isfinite(y):
                 raise SystemExit(f"{encoder} packet {index}: non-finite PCM sample")
             difference = max(difference, abs(x - y))
+    if fern_count != frames or reference_count != frames:
+        raise SystemExit(f"{encoder} packets: expected {frames} frames, got Fern {fern_count}, libopus {reference_count}")
     if difference > 0.000001:
         raise SystemExit(f"{encoder} packets: maximum decode difference against {version} is {difference}, limit 0.000001")
     return difference, range_sum

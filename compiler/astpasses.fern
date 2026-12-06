@@ -5,6 +5,7 @@ import "./defaultargs";
 import "./parser";
 import "./monomorph";
 import "./localfuncs";
+import "./lift";
 import "./returninfer";
 import "./rangeloops";
 
@@ -43,6 +44,6 @@ pub function module_with_builtins(mod: parser.Module): parser.Module {
 
 pub function module_with_builtins_typed(mod: parser.Module): parser.Module {
   let declared = parser.Module { ...mod, structs: parser.inject_builtin_enums(mod.structs) };
-  let hoisted = localfuncs.hoist_local_funcs_module(desugar_prepass_module(declared));
+  let hoisted = localfuncs.hoist_local_funcs_module(desugar_prepass_module(declared), lift.box_recursive_captures);
   return monomorph.monomorphize_all(monomorph.register_struct_method_generics(monomorph.register_map_method_generics(monomorph.register_array_method_generics(resourcedrops.lower_defers_prepass_module(hoisted, returninfer.infer_func_returns(hoisted, false))))));
 }

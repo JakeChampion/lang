@@ -10,29 +10,26 @@ description: >
 runs:
   using: composite
   steps:
-    - uses: ./.github/actions/disable-runner-apt-feeds
-    - name: Install ripgrep
+    - name: Install ripgrep 14.1.0
       shell: bash
-      # timeout runs under sudo, so the signal stops apt, not the sudo wrapper.
       run: |
         set -euo pipefail
-        for try in 1 2 3; do
-          if sudo timeout 120 apt-get update -qq && sudo timeout 120 apt-get install -y -qq --no-install-recommends ripgrep; then
-            break
-          fi
-          echo "apt attempt $try failed" >&2
-          sleep $((try * 10))
-        done
-        check() {
-          local want="$1" got
-          got="$("${@:2}" | head -1)"
-          echo "$got"
-          case "$got" in
-            "$want"*) ;;
-            *) echo "the ports pin $want; apt gave $got" >&2; exit 1 ;;
-          esac
-        }
-        check 'ripgrep 14.1.0' rg --version
+        arch="$(dpkg --print-architecture)"
+        case "$arch" in
+          amd64) sum=c5ae63c7bee915b1cfc9f0bd07c55b4ce7f2bcd1133cba4da56719aac26101a4 ;;
+          arm64) sum=71fe8a5667bc87d2bca175a3426c6ec518e0679cc821d23ae7056de7096f04de ;;
+          *) echo "no ripgrep oracle for $arch" >&2; exit 1 ;;
+        esac
+        # The Noble snapshot pins the same PCRE-enabled build on every shard.
+        work="$(mktemp -d)"
+        trap 'rm -rf "$work"' EXIT
+        pkg="ripgrep_14.1.0-1_${arch}.deb"
+        curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
+          -o "$work/$pkg" "https://snapshot.ubuntu.com/ubuntu/20240501T000000Z/pool/universe/r/rust-ripgrep/$pkg"
+        echo "$sum  $work/$pkg" | sha256sum -c -
+        sudo dpkg -i "$work/$pkg"
+        /usr/bin/rg --version
+        /usr/bin/rg --pcre2-version
     # The step checks the commit of the tag, so a moved tag fails the build.
     - name: Cache cmark 0.31.2
       id: cmark-oracle

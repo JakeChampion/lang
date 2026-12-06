@@ -8823,8 +8823,8 @@ pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: En
   let rnames: string[] = [];
   let rat: i32[] = [];
   for i in 0..decls.len() {
-    if (is_free_bg_template(decls[i])) {
-      gname = gname.append(decls[i].name);
+    if (is_bg_template(decls[i]) && plain_type_spelling(decls[i].receiver_type)) {
+      gname = gname.append(template_name(decls[i]));
       gat = gat.append(i);
     }
     if (decls[i].receiver_name.len() == 0 && decls[i].receiver_type.len() == 0) {
@@ -11822,6 +11822,11 @@ pub function declared_bound(fd: ast.FuncDecl, name: string): string {
 
 pub function is_bg_template(fd: ast.FuncDecl): boolean {
   return fd.receiver_name.len() == 0 && fd.type_params.len() > 0;
+}
+
+// Associated templates share their source name across receiver types.
+pub function template_name(fd: ast.FuncDecl): string {
+  return if (fd.receiver_type.len() > 0) { fd.receiver_type + "." + fd.name } else { fd.name };
 }
 
 pub function is_free_bg_template(fd: ast.FuncDecl): boolean {

@@ -48,7 +48,15 @@ pub function decode(bytes: string, name: string, d: whatwg.Decoder): (string, bo
   if (name == "") {
     return (bytes, false);
   }
-  return (d.decode(bytes.bytes()), true);
+  if (name == "UTF-8") {
+    return (lossy_utf8(bytes), true);
+  }
+  // In the stateless legacy encodings, an all-ASCII file already contains
+  // its decoded text. ISO-2022-JP uses ASCII escapes to switch alphabets.
+  if (name != "ISO-2022-JP" && name != "UTF-16LE" && name != "UTF-16BE" && __ascii_run(bytes, 0) == bytes.len()) {
+    return (bytes, true);
+  }
+  return (d.decode_view(bytes.as_bytes()), true);
 }
 
 // The decoder consumes its own optional mark after the reader removes the first.
@@ -59,7 +67,10 @@ function decode_marked(bytes: string, at: i32, name: string, d: whatwg.Decoder):
   } else if (name == "UTF-16LE" && starts(bytes, at, [255u8, 254u8]) || name == "UTF-16BE" && starts(bytes, at, [254u8, 255u8])) {
     start += 2;
   }
-  return d.decode(bytes.bytes().drop(start));
+  if (name == "UTF-8") {
+    return lossy_utf8(slice_unchecked(bytes, start, bytes.len()).to_owned());
+  }
+  return d.decode_view(bytes.as_bytes()[start:bytes.len()]);
 }
 
 function starts(bytes: string, at: i32, mark: u8[]): boolean {
@@ -85,6 +96,20 @@ function finish(h: usize): string {
 pub function invalid_at(text: string): i32 {
   let offset = utf8.valid_prefix(text);
   return if (offset == text.len()) { -1 } else { offset };
+}
+
+// Preserve the valid prefix and apply WHATWG replacement to the first
+// malformed sequence and everything that follows it.
+pub function lossy_utf8(text: string): string {
+  let at = utf8.valid_prefix(text);
+  if (at == text.len()) {
+    return text;
+  }
+  let d = whatwg.decoder("UTF-8");
+  if (at == 0) {
+    return d.decode_view(text.as_bytes());
+  }
+  return slice_unchecked(text, 0, at).to_owned() + d.decode_view(text.as_bytes()[at:text.len()]);
 }
 
 // Display pattern bytes as ripgrep does in invalid UTF-8 diagnostics.

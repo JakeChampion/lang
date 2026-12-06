@@ -112,7 +112,8 @@ function main(): i32 {
   out = out + "ret=" + util.i32_to_string(ssa.term_id("ret")) + "\n";
   out = out + "brif=" + util.i32_to_string(ssa.term_id("brif")) + "\n";
   out = out + "unreachable=" + util.i32_to_string(ssa.term_id("unreachable")) + "\n";
-  out = out + "switch=" + util.i32_to_string(ssa.term_id("switch")) + "\n";
+
+  out += "switch=" + util.i32_to_string(ssa.term_id("switch")) + "/" + ssa.term_name(ssa.TERM_SWITCH) + "\n";
 
   let semantic_count = ssa.semantic_kind_count();
   for sid in 1..semantic_count + 1 {

@@ -44,7 +44,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 		ast.Walk(body, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.Call:
-				if name, margs, ok := enumAssocCallee(prog, info, x); ok {
+				if name, margs, ok := assocCallee(prog, info, x); ok {
 					x.Callee = &ast.Ident{P: x.P, Name: name}
 					x.TypeArgs = margs
 					x.Method = nil
@@ -610,7 +610,7 @@ func boundImplMethods(prog *ast.Program, info *checker.Info, gen *ast.FuncDecl, 
 					continue
 				}
 				for _, mn := range impl.MethodNames {
-					if k, margs, ok := implMethodInst(info, impl, args[i], mn); ok {
+					if k, margs, ok := implMethodInst(info, impl, args[i], mn, nil); ok {
 						out[k] = margs
 					}
 				}
@@ -669,9 +669,9 @@ func genericsReachedFrom(prog *ast.Program, info *checker.Info, kept map[string]
 	return out
 }
 
-func implMethodInst(info *checker.Info, impl *ast.ImplDecl, recv ast.Type, mn string) (instKey, []ast.Type, bool) {
+func implMethodInst(info *checker.Info, impl *ast.ImplDecl, recv ast.Type, mn string, methodArgs []ast.Type) (instKey, []ast.Type, bool) {
 	ns, ok := ast.ReceiverNamespace(recv)
-	if !ok || len(impl.TypeParams) == 0 {
+	if !ok || (len(impl.TypeParams) == 0 && len(methodArgs) == 0) {
 		return instKey{}, nil, false
 	}
 	pset := map[string]bool{}
@@ -696,32 +696,40 @@ func implMethodInst(info *checker.Info, impl *ast.ImplDecl, recv ast.Type, mn st
 	}
 	margs := make([]ast.Type, len(mgen.TypeParams))
 	for k, mtp := range mgen.TypeParams {
-		v, found := psub[mtp]
-		if !found {
+		if v, found := psub[mtp]; found {
+			margs[k] = v
+		} else if len(methodArgs) > 0 {
+			margs[k], methodArgs = methodArgs[0], methodArgs[1:]
+		} else {
 			return instKey{}, nil, false
 		}
-		margs[k] = v
 	}
-	if hasParamType(margs) {
+	if len(methodArgs) > 0 || hasParamType(margs) {
 		return instKey{}, nil, false
 	}
 	return instKey{name: genName, mang: ast.MangleInst(genName, margs)}, margs, true
 }
 
-func enumAssocCallee(prog *ast.Program, info *checker.Info, c *ast.Call) (string, []ast.Type, bool) {
+func assocCallee(prog *ast.Program, info *checker.Info, c *ast.Call) (string, []ast.Type, bool) {
 	if c.Method == nil || !c.Method.Assoc {
 		return "", nil, false
 	}
-	et, ok := c.Method.Receiver.(ast.EnumType)
-	if !ok || len(et.Args) == 0 || hasParamType(et.Args) {
+	recv := c.Method.Receiver
+	if containsParamType(recv) {
 		return "", nil, false
+	}
+	if len(c.TypeArgs) == 0 {
+		et, ok := recv.(ast.EnumType)
+		if !ok || len(et.Args) == 0 {
+			return "", nil, false
+		}
+		ed := info.Enums[et.Name]
+		if ed == nil || len(ed.TypeParams) == 0 || enumNeedsClone(ed, info) {
+			return "", nil, false
+		}
 	}
 	fa, ok := c.Callee.(*ast.FieldAccess)
 	if !ok {
-		return "", nil, false
-	}
-	ed, ok := info.Enums[et.Name]
-	if !ok || len(ed.TypeParams) == 0 || enumNeedsClone(ed, info) {
 		return "", nil, false
 	}
 	for _, impl := range prog.Impls {
@@ -731,7 +739,7 @@ func enumAssocCallee(prog *ast.Program, info *checker.Info, c *ast.Call) (string
 		if !slices.Contains(impl.MethodNames, fa.Field) {
 			continue
 		}
-		if k, margs, ok := implMethodInst(info, impl, et, fa.Field); ok {
+		if k, margs, ok := implMethodInst(info, impl, recv, fa.Field, c.TypeArgs); ok {
 			return k.name, margs, true
 		}
 	}
@@ -1102,17 +1110,15 @@ func substituteAssocReceiver(c *ast.Call, sub map[string]ast.Type) {
 	if !ok {
 		return
 	}
+	site := *c.Method
+	site.Receiver = ct
+	c.Method = &site
 	if st, ok := ct.(ast.StructType); ok && len(st.Args) > 0 {
 		fa.Target = &ast.Ident{P: tid.P, Name: ast.MangleInst(st.Name, st.Args)}
 		return
 	}
 	if name, ok := concreteTypeNameOf(ct); ok {
 		fa.Target = &ast.Ident{P: tid.P, Name: name}
-	}
-	if et, ok := ct.(ast.EnumType); ok && len(et.Args) > 0 {
-		site := *c.Method
-		site.Receiver = et
-		c.Method = &site
 	}
 }
 
