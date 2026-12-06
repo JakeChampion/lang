@@ -105,5 +105,26 @@ test("the keyboard of the page types into a text field of the app", async ({ pag
   await expect(page.locator(spoken)).toContainText("Read, off");
   await expect(page.locator(spoken)).toContainText("2 of 2 left");
 });
+
+// A tap at x and y of the window of 360 by 640 dp.
+async function tapAt(page, x: number, y: number) {
+  const box = await page.locator("#screen").boundingBox();
+  await page.mouse.click(box.x + (box.width * x) / 360, box.y + (box.height * y) / 640);
+}
+
+test("the page chooses an image for the app, and saves the file of the app", async ({ page }) => {
+  await page.goto("/app.html?app=press");
+  await expect(page.locator(spoken)).toContainText("Open an image", { timeout: 30_000 });
+  const chooser = page.waitForEvent("filechooser");
+  await tapAt(page, 95, 236);
+  await (await chooser).setFiles("../../../examples/android/tune/icon.png");
+  await expect(page.locator(spoken)).toContainText("icon.png");
+  // Press encodes after two ticks with no change, which the page gives it.
+  await expect(page.locator(spoken)).toContainText("JPEG: ", { timeout: 20_000 });
+  const download = page.waitForEvent("download");
+  await tapAt(page, 304, 607);
+  expect((await download).suggestedFilename()).toBe("icon.jpg");
+  await expect(page.locator(spoken)).toContainText("Saved icon.jpg");
+});
 });
 }

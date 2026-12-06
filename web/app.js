@@ -16,6 +16,10 @@ const DP_H = 640;
 const MAX_WAIT_MS = 5000;
 // When to draw again after an event, so that an animation comes to its end.
 const SETTLE_MS = [80, 200, 400, 700];
+// The shortest time before the frame of a tick that the app waits for.
+const TICK_MS = 16;
+// The longest side of an image that the page gives the app, in pixels.
+const MOST_SIDE = 1280;
 
 // The font file for each weight that std/android/ui draws.
 const FONTS = { 400: "Roboto-Regular.ttf", 500: "Roboto-Medium.ttf", 700: "Roboto-Bold.ttf" };
@@ -33,6 +37,7 @@ const keys = document.getElementById("keys");
 const closed = document.getElementById("closed");
 const status = document.getElementById("status");
 const spoken = document.getElementById("spoken");
+const pick = document.getElementById("pick");
 
 const density = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)));
 const width = DP_W * density;
@@ -52,14 +57,17 @@ let dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
 let running = false;
 let again = false;
 let settleTimers = [];
+let tickTimer = 0;
 // The command that waits for stdin, or null when the page runs the command
 // again for each frame.
 let session = null;
 // What the app asked of the device.
 let asked = noAsks();
 
+// `shown`, `picks` and `files` count the notes for the keyboard, for the
+// chooser of files and for the files to save.
 function noAsks() {
-  return { keyboard: null, shown: 0, finished: false, said: "" };
+  return { keyboard: null, shown: 0, picks: 0, files: 0, finished: false, said: "" };
 }
 
 function wait(now) {
@@ -86,6 +94,7 @@ function header() {
 function restart() {
   events = [];
   began = false;
+  clearTimeout(tickTimer);
   asked = noAsks();
   closed.hidden = true;
   if (session) session.end();
@@ -195,9 +204,9 @@ async function draw() {
         return;
       }
       show(run.stdoutBytes);
-      const shown = asked.shown;
+      const before = asked;
       asked = noAsks();
-      told(run.stderr, shown);
+      told(run.stderr, before);
     } while (again);
   } finally {
     running = false;
@@ -205,9 +214,11 @@ async function draw() {
 }
 
 // Does what the lines of stderr say that the app asked of the device: the
-// keyboard, the end of the app, and the text for an accessibility service.
-// `shown` is the number of the keyboard notes before these lines.
-function told(stderr, shown = asked.shown) {
+// keyboard, the end of the app, the text for an accessibility service, a
+// file to choose, a file to save, and a frame for the next tick. The app
+// asked for the notes that `before` counts already.
+function told(stderr, before = { ...asked }) {
+  let waits = -1;
   for (const line of stderr.split("\n")) {
     if (line === "calls finish") asked.finished = true;
     else if (line === "calls no keyboard") asked.keyboard = null;
@@ -215,6 +226,14 @@ function told(stderr, shown = asked.shown) {
       asked.keyboard = line.slice(15).replaceAll("↵", " ");
       asked.shown += 1;
     } else if (line.startsWith("spoken ")) asked.said = line.slice(7);
+    else if (line.startsWith("waits ")) waits = Number(line.slice(6));
+    else if (line === "calls pick image") {
+      asked.picks += 1;
+      if (asked.picks > before.picks) pick.click();
+    } else if (line.startsWith("calls file ")) {
+      asked.files += 1;
+      if (asked.files > before.files) save(line.slice(11));
+    }
   }
   closed.hidden = !asked.finished;
   if (asked.keyboard === null) {
@@ -223,12 +242,54 @@ function told(stderr, shown = asked.shown) {
     // The app gives the text of the field when it shows the keyboard, not
     // after each key. So the text of a note is for the input only when the
     // note is new.
-    if (asked.shown !== shown) keys.value = asked.keyboard;
+    if (asked.shown !== before.shown) keys.value = asked.keyboard;
     if (document.activeElement !== keys) keys.focus({ preventScroll: true });
   }
   const text = asked.said.split("\t").join(". ");
   if (spoken.textContent !== text) spoken.textContent = text;
+  clearTimeout(tickTimer);
+  if (waits >= 0) tickTimer = setTimeout(draw, Math.max(TICK_MS, waits));
 }
+
+// Saves the file of the note `MIME BYTES NAME`, with BYTES in base64.
+function save(note) {
+  const [mime, bytes, ...name] = note.split(" ");
+  const a = document.createElement("a");
+  a.href = "data:" + mime + ";base64," + bytes;
+  a.download = name.join(" ");
+  a.click();
+}
+
+// Gives the app the image that the person chose, as the line
+// `picked BYTES W H PIXELS NAME`. PIXELS is the base64 of the premultiplied
+// RGBA pixels, at no more than MOST_SIDE on each side.
+pick.addEventListener("change", async () => {
+  const file = pick.files[0];
+  pick.value = "";
+  if (!file) return;
+  const name = file.name.replaceAll("\n", " ");
+  let image;
+  try {
+    image = await createImageBitmap(file);
+  } catch {
+    add("picked " + file.size + " 0 0 - " + name);
+    return;
+  }
+  const scale = Math.min(1, MOST_SIDE / Math.max(image.width, image.height));
+  const w = Math.max(1, Math.round(image.width * scale));
+  const h = Math.max(1, Math.round(image.height * scale));
+  const paper = new OffscreenCanvas(w, h).getContext("2d");
+  paper.drawImage(image, 0, 0, w, h);
+  const px = paper.getImageData(0, 0, w, h).data;
+  for (let i = 0; i < px.length; i += 4) {
+    const alpha = px[i + 3];
+    if (alpha === 255) continue;
+    px[i] = Math.round((px[i] * alpha) / 255);
+    px[i + 1] = Math.round((px[i + 1] * alpha) / 255);
+    px[i + 2] = Math.round((px[i + 2] * alpha) / 255);
+  }
+  add("picked " + file.size + " " + w + " " + h + " " + base64(px) + " " + name);
+});
 
 function touch(action, e) {
   const r = canvas.getBoundingClientRect();

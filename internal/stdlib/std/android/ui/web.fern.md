@@ -37,6 +37,8 @@ Each line after them is one event:
 | `after MS` | MS milliseconds go by. |
 | `frame` | Not an event: `run` writes the screen to stdout. |
 
+`run_with` takes a function for the lines of one program. The function gives the message of a line, or None for a line that it does not know. `run_with` gives the function each line that is not in the table.
+
 A frame draws after each event, as on the simulator.
 
 For each `frame` line, stdout gets the pixels of the screen, row by row: red, green, blue and alpha for each pixel. Each alpha is 255. The pixels of a window of W by H are W × H × 4 bytes.
@@ -49,6 +51,9 @@ stderr gets one line for each thing that the program asks of the device:
 | `calls keyboard T` | The keyboard shows, with the text T. A line break in T shows as `↵`. |
 | `calls no keyboard` | The keyboard does not show. |
 | `spoken A⇥B⇥C` | What an accessibility service reads on the screen, with a tab between two items. This line comes after each frame. |
+| `waits MS` | The program waits MS milliseconds for its next tick. This line comes for each `frame` line while the program waits for a tick. |
+
+A program can write its own lines to stderr with `eprint`, for a page that knows them.
 
 ## Contracts
 
@@ -191,6 +196,9 @@ function notes(): sim.Notes {
   };
 }
 
+// The first words of the lines that `applied` knows.
+const EVENTS: string[] = ["touch", "dark", "key", "text", "enter", "back", "after"];
+
 // The simulator after the event of `line`.
 function applied[S, M](own s: sim.Sim[S, M], line: string): sim.Sim[S, M] {
   let (name, rest) = line.split_once(" ").unwrap_or((line, ""));
@@ -223,6 +231,12 @@ function applied[S, M](own s: sim.Sim[S, M], line: string): sim.Sim[S, M] {
 // writes the pixels of the screen to stdout for each `frame` line. It gives
 // the exit code of the command: 1 when stdout cannot be written.
 pub function run[S, M](own state: S, own p: ui.Program[S, M]): i32 {
+  return run_with(state, p, (line: string): Option[M] => None);
+}
+
+// As `run`. `told` gives the message of a line that is not an event of
+// `run`, or None.
+pub function run_with[S, M](own state: S, own p: ui.Program[S, M], told: (string) => Option[M]): i32 {
   let dev = Device { w: 720, h: 1280, d: 2.0, files: [[], [], []] };
   let (line, lines) = next(Lines { r: stdin(), held: [] });
   while (true) {
@@ -249,8 +263,14 @@ pub function run[S, M](own state: S, own p: ui.Program[S, M]): i32 {
       if (!ok) {
         return 1;
       }
-    } else {
+      let wait = sim.wait(s);
+      if (wait >= 0) {
+        eprint("waits " + wait.to_string());
+      }
+    } else if (EVENTS.contains(text.split_once(" ").unwrap_or((text, "")).0)) {
       s = applied(s, text);
+    } else if let Some(m) = told(text) {
+      s = sim.send(s, m);
     }
     let (after, rest) = next(lines);
     line = after;
