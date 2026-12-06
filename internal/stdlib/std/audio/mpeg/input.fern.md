@@ -2,6 +2,8 @@
 
 Create a Layer I or Layer II input and call `next` with a borrowed Reader or `next_with` with a bounded byte-source callback. Each successful read returns one frame of interleaved PCM in the caller's buffer. Pass that buffer back on the next call. The sample rate and channel count stay fixed throughout the raw stream. A partial final frame is an error. An empty stream or a complete final frame followed by EOF ends playback. The caller owns and closes the source.
 
+Before the first audio frame, the reader skips consecutive ID3v2 tags. Headers and optional v2.4 footers need ten bytes of window space. Payloads may exceed the window. The combined tag size, including headers and footers, is bounded by `limits.max_input_bytes`. A stream containing only complete tags ends at EOF.
+
 The encoded window is bounded by the source limits. Initial free-format discovery requires room for two frames and a following header. Source errors and codec errors retain their distinct types.
 
 ```fern
@@ -11,6 +13,8 @@ import "std/audio/mp1";
 import "std/audio/mp2";
 import "std/audio/mp2/header";
 import "std/audio/mp3/framing";
+import "std/audio/mp3/metadata";
+import "std/audio/wire";
 import "std/audio/pcm";
 import "std/audio/source";
 import "std/i32";
@@ -35,6 +39,47 @@ function fill(own b: source.Buffer, needed: i32, read: (i32) => Result[u8[], IoE
     b = next;
   }
   return Ok(b);
+}
+
+function skip_payload(own buffer: source.Buffer, remaining: i32, read: (i32) => Result[u8[], IoError]): Result[source.Buffer, source.ReadError] {
+  while (remaining > 0) {
+    buffer = fill(buffer, 1, read)?;
+    if (buffer.available() == 0) {
+      return Err(source.ReadAudio(pcm.Truncated));
+    }
+    let count = if (remaining < buffer.available()) { remaining } else { buffer.available() };
+    buffer = buffer.advance(count)?;
+    remaining -= count;
+  }
+  return Ok(buffer);
+}
+
+function leading_tags(own buffer: source.Buffer, budget: i32, read: (i32) => Result[u8[], IoError]): Result[source.Buffer, source.ReadError] {
+  while (wire.tag(buffer.view(), 0, "ID3")) {
+    buffer = fill(buffer, 10, read)?;
+    let tag = match (metadata.inspect_id3(buffer.view())) { Ok(v) => v, Err(e) => { return Err(source.ReadAudio(e)); } };
+    let total = 10 + tag.payload_bytes + (if (tag.footer) { 10 } else { 0 });
+    if (total > budget) {
+      return Err(source.ReadAudio(pcm.Limit));
+    }
+    budget -= total;
+    let header: u8[] = [];
+    if (tag.footer) {
+      for byte in buffer.view()[:10] {
+        header = header.append(byte);
+      }
+    }
+    buffer = skip_payload(buffer.advance(10)?, tag.payload_bytes, read)?;
+    if (tag.footer) {
+      buffer = fill(buffer, 10, read)?;
+      if let Err(e) = metadata.check_footer(buffer.view(), header) {
+        return Err(source.ReadAudio(e));
+      }
+      buffer = buffer.advance(10)?;
+    }
+    buffer = fill(buffer, 4, read)?;
+  }
+  return Ok(buffer);
 }
 
 function extent(input: [u8], one: boolean, free: i32, maximum: i32): Result[i32, pcm.AudioError] {
@@ -109,6 +154,9 @@ function consistent(rate: i32, channels: i32, frame: Frame): boolean {
 pub function (own state: Input) next_with(read: (i32) => Result[u8[], IoError], own output: f32[]): Result[(Input, Option[Frame]), source.ReadError] {
   let Input { buffer, codec, limits, free, rate, channels } = state;
   buffer = fill(buffer, 4, read)?;
+  if (rate == 0) {
+    buffer = leading_tags(buffer, limits.max_input_bytes, read)?;
+  }
   if (buffer.available() == 0) {
     return Ok((Input { buffer: buffer, codec: codec, limits: limits, free: free, rate: rate, channels: channels }, None));
   }

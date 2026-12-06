@@ -6,6 +6,8 @@ A fresh free-format frame needs the compatible header that follows it, or a seco
 
 For incremental playback, create a `decoder()` and pass a byte view starting at each frame to `decode_frame_into`. Each success consumes `bytes_read` input bytes and writes 384 samples per channel to the supplied output prefix. The caller may recycle the returned array. Errors preserve the last successful synthesis history. Start a new decoder for a different rate or channel count.
 
+Leading ID3v2 tags are supported when seeking. Supply the complete tagged byte view to both index construction and reads.
+
 `seek_index` indexes frame headers in an immutable byte view. Pass the same input to `read_into` to read a range in PCM frames. The index retains frame offsets and the free-format extent. Reads check the payloads and CRCs of the requested frames and their synthesis preroll. Samples beyond the requested output prefix are preserved.
 
 ```fern

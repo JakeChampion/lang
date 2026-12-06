@@ -3,6 +3,7 @@ import "std/audio/mpeg/input" as streaming;
 import "std/audio/source";
 import "mp3_input_check" as chunks;
 import "mp1_vectors";
+import "mp3_input_data" as tags;
 import "std/audio/mp2";
 import "std/audio/mp2/header";
 import "std/audio/mp3/spectral";
@@ -216,9 +217,14 @@ function layer2_packet_retry(): test.TestOutcome {
 }
 
 function seek_layer2(encoded: string, reference: string, channels: i32): Result[void, string] {
-  let input = ref.unpack(encoded)?;
+  let bytes = ref.unpack(encoded)?;
   let expected = ref.unpack(reference)?;
   let limits = pcm.default_limits();
+  seek_layer2_ranges(bytes, expected, channels, limits)?;
+  return seek_layer2_ranges(tagged(bytes), expected, channels, limits);
+}
+
+function seek_layer2_ranges(input: [u8], expected: [u8], channels: i32, limits: pcm.Limits): Result[void, string] {
   let Ok(index) = mp2.seek_index(input, 1024, limits) else {
     return Err("Layer II index");
   };
@@ -282,7 +288,20 @@ function stream_case(encoded: string, reference: string, one: boolean, channels:
   let Ok(input) = init else {
     return Err("initialize reader");
   };
-  return stream_samples(input, bytes, expected, channels, if (one) { 384 } else { 1152 });
+  let frames = if (one) { 384 } else { 1152 };
+  stream_samples(input, bytes, expected, channels, frames)?;
+  let again = if (one) { streaming.layer1(limits, window) } else { streaming.layer2(limits, window) };
+  let Ok(second) = again else {
+    return Err("initialize tagged reader");
+  };
+  return stream_samples(second, tagged(bytes), expected, channels, frames);
+}
+
+function tagged(bytes: [u8]): u8[] {
+  let v2 = tags.id3(7, false).with(3, 2);
+  let v3 = tags.id3(0, false).with(3, 3);
+  let prefix = tags.concat(tags.concat(v2, v3), tags.id3(9001, true));
+  return tags.concat(prefix, bytes);
 }
 
 function stream_samples(own input: streaming.Input, bytes: u8[], expected: [u8], channels: i32, frames: i32): Result[void, string] {
@@ -346,6 +365,34 @@ function rejected(bytes: u8[], window: source.Limits, count: i32): Result[void, 
   return Ok(());
 }
 
+function tag_errors(): test.TestOutcome {
+  let window = source.default_limits();
+  let complete = tags.id3(5, true);
+  for n in [3, 9, 14, 15, 24] {
+    let short = tags.concat(complete[:n], []);
+    if let Err(source.ReadAudio(pcm.Truncated)) = rejected(short, window, 0) {} else {
+      return test.fail("truncated tag");
+    }
+  }
+  for bad in [complete.with(6, 128u8), complete.with(5, 1u8), complete.with(24, 0u8)] {
+    if let Err(source.ReadAudio(pcm.Header)) = rejected(bad, window, 0) {} else {
+      return test.fail("invalid tag");
+    }
+    if let Err(pcm.Header) = mp2.seek_index(bad, 1, pcm.default_limits()) {} else {
+      return test.fail("invalid indexed tag");
+    }
+  }
+  let limits = pcm.Limits { ...pcm.default_limits(), max_input_bytes: 49 };
+  let Ok(input) = streaming.layer1(limits, window) else {
+    return test.fail("initialize limited reader");
+  };
+  let read = chunks.bytes_reader(tags.concat(complete, complete), cell_new(0), cell_new(0), true);
+  if let Err(source.ReadAudio(pcm.Limit)) = input.next_with(read, []) {} else {
+    return test.fail("cumulative tag limit");
+  }
+  return test.pass();
+}
+
 function stream_errors(): test.TestOutcome {
   let Ok(bytes) = ref.unpack(mp2_smoke_vectors.vector().encoded) else {
     return test.fail("fixture");
@@ -375,5 +422,6 @@ function main(): i32 {
   runner = runner.it("Layer II seeks match independent PCM", seek_references);
   runner = runner.it("bounded short reads match independent PCM", stream_references);
   runner = runner.it("truncated, protected and over-budget source frames", stream_errors);
+  runner = runner.it("rejects truncated, malformed and oversized leading tags", tag_errors);
   return runner.finish();
 }

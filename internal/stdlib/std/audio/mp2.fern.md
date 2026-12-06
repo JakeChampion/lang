@@ -29,6 +29,8 @@ The complete-input convenience method requires consecutive compatible frames and
 Allocation, quantization, and synthesis follow scalar minimp3 at `ea99364f61c14656440e8d77e9c233ccf3124633` under CC0.
 The module executes Fern code and needs no external codec library.
 
+Leading ID3v2 tags are supported when seeking. Supply the complete tagged byte view to both index construction and reads.
+
 `seek_index` builds a bounded header index. `read_into` reads a range in PCM frames from the same immutable bytes and preserves the output suffix. It decodes at most one prior frame to restore synthesis history.
 
 ```fern

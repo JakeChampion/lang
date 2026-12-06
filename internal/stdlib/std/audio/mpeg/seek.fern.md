@@ -6,6 +6,7 @@ The raw MPEG decoders share this frame-offset index. Their header readers supply
 <<*>>=
 // This module holds the frame-offset index that the MPEG Layer I and Layer II decoders seek with.
 import "std/audio/pcm";
+import "std/audio/mp3/metadata";
 import "std/i32";
 
 pub struct Frame { rate: i32, channels: i32, bytes: i32, free: i32 }
@@ -20,7 +21,6 @@ function valid_extent(h: Frame, remaining: i32): Result[void, pcm.AudioError] {
 }
 
 function initial_frame(input: [u8], size: i32, max_entries: i32, limits: pcm.Limits, inspect: ([u8], i32, pcm.Limits) => Result[Frame, pcm.AudioError]): Result[Frame, pcm.AudioError] {
-  pcm.check_input(input, limits)?;
   if (max_entries < 1) {
     return Err(pcm.Limit);
   }
@@ -34,9 +34,10 @@ function initial_frame(input: [u8], size: i32, max_entries: i32, limits: pcm.Lim
 }
 
 pub function build(input: [u8], size: i32, max_entries: i32, limits: pcm.Limits, inspect: ([u8], i32, pcm.Limits) => Result[Frame, pcm.AudioError]): Result[Index, pcm.AudioError] {
-  let first = initial_frame(input, size, max_entries, limits, inspect)?;
-  let offsets = [0];
-  let at = first.bytes;
+  let start = metadata.audio_start(input, limits)?;
+  let first = initial_frame(input[start:], size, max_entries, limits, inspect)?;
+  let offsets = [start];
+  let at = start + first.bytes;
   let free = first.free;
   while (at < input.len()) {
     if (offsets.len() >= max_entries) {
