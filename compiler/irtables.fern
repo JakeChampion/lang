@@ -329,6 +329,22 @@ pub function variant_order_fault(ops: ir.Op[], structs: StructTab): string {
   return "";
 }
 
+// Each `variant_index` op of `ops` gets the index of its first shape in
+// `structs`, for a body that another table lowered. A shape that `structs`
+// does not hold keeps its index, so that `variant_order_fault` names it.
+pub function with_variant_places(ops: ir.Op[], structs: StructTab): ir.Op[] {
+  let out = ops;
+  for k in 0..ops.len() {
+    if (ops[k].kind_tag == ir.K_VARIANT_INDEX) {
+      let at = shape_index(structs, ir.variant_first(ops[k]));
+      if (at >= 0) {
+        out = out.with(k, ir.Op { ...ops[k], i32_imm: at });
+      }
+    }
+  }
+  return out;
+}
+
 pub function struct_tab_empty(): StructTab {
   return StructTab { decls: [], head: [], next: [], ehead: [], enext: [] };
 }
