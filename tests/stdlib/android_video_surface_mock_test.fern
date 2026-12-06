@@ -257,7 +257,7 @@ function invalid_decoder(decoder: video.Decoder): i32 {
 
 function byte_buffers(): i32 {
   mode(0);
-  let config = video.Config { codec: video.H264, format: frame.Format { width: 16, height: 8 }, csd0: [], csd1: [] };
+  let config = video.Config { codec: video.H264, format: frame.Format { width: 16, height: 8 }, csd0: [], csd1: [], keys: [] };
   let Ok(decoder) = video.open_named(config, 0 as usize, "c2.android.avc.decoder", frame.Limits { max_pixels: 128, max_packet_bytes: 512 }) else {
     return 801;
   };

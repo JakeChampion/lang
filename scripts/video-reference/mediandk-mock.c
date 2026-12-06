@@ -19,7 +19,7 @@ static int output_width = 16, output_height = 8, output_right, output_bottom, cu
 static int output_fields;
 static int custom_deadline;
 static int64_t expected_deadline, last_deadline;
-static int surface_calls, surface_status, flush_calls;
+static int surface_calls, surface_status, flush_calls, format_keys;
 static void *current_window, *configured_window, *render_window, *expected_window;
 
 void mock_mode(int m) {
@@ -30,13 +30,15 @@ void mock_mode(int m) {
     allow_hardware = 0; last_seek_time = -1;
     output_width = 16; output_height = 8; custom_output = output_fields = 0;
     custom_deadline = 0; last_deadline = -1;
-    surface_calls = surface_status = flush_calls = 0;
+    surface_calls = surface_status = flush_calls = format_keys = 0;
     current_window = configured_window = render_window = expected_window = NULL;
 }
 void mock_surface_status(int value) { surface_status = value; }
 void mock_expected_window(void *value) { expected_window = value; }
 int mock_surface_calls(void) { return surface_calls; }
 int mock_flush_calls(void) { return flush_calls; }
+/* One bit for each decoder key of Config.keys, in the order of format_key_names. */
+int mock_format_keys(void) { return format_keys; }
 void *mock_current_window(void) { return current_window; }
 void *mock_configured_window(void) { return configured_window; }
 void *mock_render_window(void) { return render_window; }
@@ -75,7 +77,17 @@ void AMediaFormat_setInt32(void *f, const char *key, int32_t value) {
     else if (strcmp(key, "i-frame-interval") == 0) assert(value == 2);
     else if (strcmp(key, "color-format") == 0) assert(value == 19 || value == 2130708361);
     else if (strcmp(key, "bitrate-mode") == 0) assert(value == 1);
-    else { assert(strcmp(key, "request-sync") == 0); assert(value == 0); }
+    else if (strcmp(key, "request-sync") == 0) assert(value == 0);
+    else {
+        static const char *format_key_names[] = {"low-latency", "priority", "operating-rate", "vendor.qti-ext-dec-low-latency.enable", "vendor.qti-ext-dec-picture-order.enable"};
+        static const int32_t format_key_values[] = {1, 0, 60, 1, 1};
+        for (int i = 0; i < 5; i++) if (strcmp(key, format_key_names[i]) == 0) {
+            assert(value == format_key_values[i] && !(format_keys & (1 << i)));
+            format_keys |= 1 << i;
+            return;
+        }
+        assert(0);
+    }
 }
 void AMediaFormat_setBuffer(void *f, const char *key, const void *data, size_t size) {
     assert(f == &format_token && size == 5);

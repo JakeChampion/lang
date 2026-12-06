@@ -33,10 +33,10 @@ static Object *live_types[16];
 static void *table[235];
 static void **env_table = table;
 
-enum { CONSTRUCTOR=1, GET_INFOS, GET_TYPES, GET_NAME, GET_CAPABILITIES, IS_ENCODER, IS_SUPPORTED, IS_HARDWARE, IS_SOFTWARE, IS_VENDOR, IS_ALIAS, CREATE_VIDEO_FORMAT, CREATE_AUDIO_FORMAT, SET_INTEGER, TO_STRING };
-static const char *method_names[] = {"", "<init>", "getCodecInfos", "getSupportedTypes", "getName", "getCapabilitiesForType", "isEncoder", "isFormatSupported", "isHardwareAccelerated", "isSoftwareOnly", "isVendor", "isAlias", "createVideoFormat", "createAudioFormat", "setInteger", "toString"};
-static const char *signatures[] = {"", "(I)V", "()[Landroid/media/MediaCodecInfo;", "()[Ljava/lang/String;", "()Ljava/lang/String;", "(Ljava/lang/String;)Landroid/media/MediaCodecInfo$CodecCapabilities;", "()Z", "(Landroid/media/MediaFormat;)Z", "()Z", "()Z", "()Z", "()Z", "(Ljava/lang/String;II)Landroid/media/MediaFormat;", "(Ljava/lang/String;II)Landroid/media/MediaFormat;", "(Ljava/lang/String;I)V", "()Ljava/lang/String;"};
-static const int method_classes[] = {0, LIST_CLASS, LIST_CLASS, INFO_CLASS, INFO_CLASS, INFO_CLASS, INFO_CLASS, CAPS_CLASS, INFO_CLASS, INFO_CLASS, INFO_CLASS, INFO_CLASS, FORMAT_CLASS, FORMAT_CLASS, FORMAT_CLASS, THROWABLE_CLASS};
+enum { CONSTRUCTOR=1, GET_INFOS, GET_TYPES, GET_NAME, GET_CAPABILITIES, IS_ENCODER, IS_SUPPORTED, IS_FEATURE, IS_HARDWARE, IS_SOFTWARE, IS_VENDOR, IS_ALIAS, CREATE_VIDEO_FORMAT, CREATE_AUDIO_FORMAT, SET_INTEGER, TO_STRING };
+static const char *method_names[] = {"", "<init>", "getCodecInfos", "getSupportedTypes", "getName", "getCapabilitiesForType", "isEncoder", "isFormatSupported", "isFeatureSupported", "isHardwareAccelerated", "isSoftwareOnly", "isVendor", "isAlias", "createVideoFormat", "createAudioFormat", "setInteger", "toString"};
+static const char *signatures[] = {"", "(I)V", "()[Landroid/media/MediaCodecInfo;", "()[Ljava/lang/String;", "()Ljava/lang/String;", "(Ljava/lang/String;)Landroid/media/MediaCodecInfo$CodecCapabilities;", "()Z", "(Landroid/media/MediaFormat;)Z", "(Ljava/lang/String;)Z", "()Z", "()Z", "()Z", "()Z", "(Ljava/lang/String;II)Landroid/media/MediaFormat;", "(Ljava/lang/String;II)Landroid/media/MediaFormat;", "(Ljava/lang/String;I)V", "()Ljava/lang/String;"};
+static const int method_classes[] = {0, LIST_CLASS, LIST_CLASS, INFO_CLASS, INFO_CLASS, INFO_CLASS, INFO_CLASS, CAPS_CLASS, CAPS_CLASS, INFO_CLASS, INFO_CLASS, INFO_CLASS, INFO_CLASS, FORMAT_CLASS, FORMAT_CLASS, FORMAT_CLASS, THROWABLE_CLASS};
 
 void mock_jni_mode(int value) { assert(frame_count == 0 && globals == 0); mode = value; pending = value == 6; hardware_queries = string_count = 0; }
 int mock_jni_frames(void) { return frame_count; }
@@ -86,6 +86,7 @@ static uint8_t boolean_call(void *env, Object *obj, void *method, Value *args) {
         assert(obj->kind == CAPS && args[0].l == &format);
         if (mode == 2 && obj->id == 0) { pending = 1; return 0; }
         return !(mode == 1 && obj->id == 0);
+    case IS_FEATURE: assert(obj->kind == CAPS && !strcmp(((Object *)args[0].l)->text,"low-latency")); return obj->id == 1;
     case IS_HARDWARE: hardware_queries++; return obj->id == 0 || obj->id == 2;
     case IS_SOFTWARE: hardware_queries++; return obj->id == 1 || obj->id == 3 || obj->id == 4;
     case IS_VENDOR: hardware_queries++; return obj->id == 0 || obj->id == 2;

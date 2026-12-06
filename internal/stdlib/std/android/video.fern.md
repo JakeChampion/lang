@@ -11,6 +11,13 @@ The capabilities module reports actual hardware attributes on API 29 or later.
 Strict policies never select an unknown implementation.
 Named APIs also support byte-buffer decode when the window is zero.
 
+`Config.keys` adds integer keys to the decoder format before configuration.
+`low_latency`, `realtime_priority` and `operating_rate` make the keys that decrease decoder delay.
+`vendor_low_latency` gives the vendor keys of a codec, selected by its name.
+A codec ignores a key that it does not know. Android before API 30 ignores `low-latency`.
+`capabilities.CodecInfo.low_latency` reports if a codec declares the feature.
+A key cannot replace `mime`, `width`, `height`, `max-input-size`, `csd-0` or `csd-1`.
+
 Surface decode keeps pixels in the platform surface without a Fern pixel copy.
 `open_format_named` preserves the complete extractor format, including configuration and color metadata.
 Packet APIs require complete packets and codec configuration data.
@@ -87,7 +94,11 @@ pub function mime(codec: Codec): string {
   };
 }
 
-pub struct Config { codec: Codec, format: frame.Format, csd0: u8[], csd1: u8[] }
+// An integer key of the MediaFormat that configures a decoder.
+@derive(cmp.Eq, cmp.Debug)
+pub struct FormatKey { name: string, value: i32 }
+
+pub struct Config { codec: Codec, format: frame.Format, csd0: u8[], csd1: u8[], keys: FormatKey[] }
 
 pub struct Decoder { handle: usize, scratch: usize, max_packet_bytes: i32, max_pixels: i32 }
 
@@ -290,10 +301,71 @@ pub(package) function set_buffer(format: usize, name: string, bytes: [u8]): void
   free_string(key, name);
 }
 
+// `KEY_LOW_LATENCY` of API 30: the decoder holds no frame after it decodes it.
+pub function low_latency(): FormatKey {
+  return FormatKey { name: "low-latency", value: 1 };
+}
+
+// `KEY_PRIORITY` of API 23 with the value for real time.
+pub function realtime_priority(): FormatKey {
+  return FormatKey { name: "priority", value: 0 };
+}
+
+// `KEY_OPERATING_RATE` of API 23: the frame rate at which the codec must be able to operate.
+pub function operating_rate(frames_per_second: i32): FormatKey {
+  return FormatKey { name: "operating-rate", value: frames_per_second };
+}
+
+// The low-latency keys of the vendor of codec `name`, for Android before API 30
+// and for codecs that do not declare the feature. An unknown vendor has none.
+pub function vendor_low_latency(name: string): FormatKey[] {
+  let lower = name.to_ascii_lower();
+  if (lower.starts_with("omx.qcom.") || lower.starts_with("c2.qti.")) {
+    return [FormatKey { name: "vendor.qti-ext-dec-low-latency.enable", value: 1 }, FormatKey { name: "vendor.qti-ext-dec-picture-order.enable", value: 1 }];
+  }
+  if (lower.starts_with("omx.hisi.") || lower.starts_with("c2.hisi.")) {
+    return [FormatKey { name: "vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-req", value: 1 }, FormatKey { name: "vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-rdy", value: -1 }];
+  }
+  if (lower.starts_with("omx.exynos.") || lower.starts_with("c2.exynos.")) {
+    return [FormatKey { name: "vendor.rtc-ext-dec-low-latency.enable", value: 1 }];
+  }
+  if (lower.starts_with("omx.amlogic.") || lower.starts_with("c2.amlogic.")) {
+    return [FormatKey { name: "vendor.low-latency.enable", value: 1 }];
+  }
+  return [];
+}
+
+const RESERVED_KEYS: string[] = ["mime", "width", "height", "max-input-size", "csd-0", "csd-1"];
+
+function valid_key(name: string): boolean {
+  if (name.len() == 0 || name.len() > 128 || RESERVED_KEYS.contains(name)) {
+    return false;
+  }
+  for b in name.as_bytes() {
+    if (b == 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function check_keys(keys: [FormatKey]): Result[void, frame.VideoError] {
+  if (keys.len() > 32) {
+    return Err(frame.Limit);
+  }
+  for key in keys {
+    if (!valid_key(key.name)) {
+      return Err(frame.Header);
+    }
+  }
+  return Ok(());
+}
+
 function validate_decoder(config: Config, window: usize, name: string, require_window: boolean, limits: frame.Limits): Result[void, frame.VideoError] {
   let _ = frame.pixel_count(config.format, limits)?;
   frame.check_packet(config.csd0, limits)?;
   frame.check_packet(config.csd1, limits)?;
+  check_keys(config.keys)?;
   if (require_window && window == 0 as usize || limits.max_packet_bytes == 0 || name.len() > 512) {
     return Err(frame.Header);
   }
@@ -321,6 +393,9 @@ function open_impl(config: Config, window: usize, name: string, require_window: 
   set_i32(format, "max-input-size", limits.max_packet_bytes);
   set_buffer(format, "csd-0", config.csd0);
   set_buffer(format, "csd-1", config.csd1);
+  for key in config.keys {
+    set_i32(format, key.name, key.value);
+  }
   let handle = 0 as usize;
   if (name.len() == 0) {
     handle = c_create(kind);

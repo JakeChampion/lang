@@ -34,7 +34,7 @@ pub struct Request { mime: string, width: i32, height: i32, encoder: boolean, fr
 @derive(cmp.Eq, cmp.Debug)
 pub struct ProfileLevel { profile: i32, level: i32 }
 
-pub struct CodecInfo { name: string, request: Request, implementation: Implementation, vendor: boolean, alias: boolean, supported: boolean, profiles: ProfileLevel[], color_formats: i32[] }
+pub struct CodecInfo { name: string, request: Request, implementation: Implementation, vendor: boolean, alias: boolean, supported: boolean, low_latency: boolean, profiles: ProfileLevel[], color_formats: i32[] }
 
 pub struct Limits { max_codecs: i32, max_profiles: i32, max_color_formats: i32 }
 
@@ -92,6 +92,20 @@ pub function ordered(infos: [CodecInfo], request: Request, policy: Policy): Code
   for rank in 0..3 {
     for info in infos {
       if (admitted(info, request) && policy_rank(info.implementation, policy) == rank && !contains(out, info.name)) {
+        out = out.append(info);
+      }
+    }
+  }
+  return out;
+}
+
+// `infos` with each codec that declares the low-latency feature first.
+// The order in each of the two groups does not change, so `ordered` keeps its policy.
+pub function prefer_low_latency(infos: [CodecInfo]): CodecInfo[] {
+  let out: CodecInfo[] = [];
+  for wanted in [true, false] {
+    for info in infos {
+      if (info.low_latency == wanted) {
         out = out.append(info);
       }
     }
@@ -286,7 +300,9 @@ pub(package) function attributes(env: usize, c: bindings.Classes, info: bindings
 
 function report(env: usize, c: bindings.Classes, info: bindings.MediaCodecInfo, caps: bindings.MediaCodecInfo_CodecCapabilities, request: Request, supported: boolean, api_level: i32, limits: Limits): Result[CodecInfo, frame.VideoError] {
   let attr = attributes(env, c, info, api_level)?;
-  return Ok(CodecInfo { name: codec_name(env, c, info)?, request: request, implementation: attr.implementation, vendor: attr.vendor, alias: attr.alias, supported: supported, profiles: profiles(env, c, caps, limits)?, color_formats: colors(env, c, caps, limits)? });
+  // `FEATURE_LowLatency` of API 30. An earlier Android does not know the name and gives false.
+  let low_latency = platform(c.media_codec_info_codec_capabilities.is_feature_supported(env, caps, "low-latency"))?;
+  return Ok(CodecInfo { name: codec_name(env, c, info)?, request: request, implementation: attr.implementation, vendor: attr.vendor, alias: attr.alias, supported: supported, low_latency: low_latency, profiles: profiles(env, c, caps, limits)?, color_formats: colors(env, c, caps, limits)? });
 }
 
 function inspect_codec(env: usize, c: bindings.Classes, info: bindings.MediaCodecInfo, format: bindings.MediaFormat, request: Request, api_level: i32, limits: Limits): Result[Option[CodecInfo], frame.VideoError] {

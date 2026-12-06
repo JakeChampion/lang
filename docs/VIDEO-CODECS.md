@@ -372,7 +372,7 @@ function open_avc(window: usize, format: frame.Format, avcc: [u8]): Result[video
   let limits = frame.default_limits();
   let csd = nal.avc_config(avcc, limits)?;
   return video.open(video.Config {
-    codec: video.H264, format: format, csd0: csd.csd0, csd1: csd.csd1,
+    codec: video.H264, format: format, csd0: csd.csd0, csd1: csd.csd1, keys: [],
   }, window, limits);
 }
 ```
@@ -408,6 +408,39 @@ They record each configuration failure and close the failed codec before the nex
 The caller must restart at a sync sample with codec configuration.
 
 Android software codecs supply this fallback. Fern does not bundle a common-format software decoder.
+
+`video.Config.keys` adds integer keys to the decoder format.
+`video.low_latency` makes `low-latency` (`KEY_LOW_LATENCY`, API 30). The decoder then holds no frame after it decodes it.
+`video.realtime_priority` makes `priority` with the value 0. `video.operating_rate` makes `operating-rate`.
+`video.vendor_low_latency` gives the keys of Qualcomm, HiSilicon, Exynos and Amlogic codecs, selected by the codec name.
+Use the vendor keys with `open_named`, because they are for one codec.
+A codec ignores a key that it does not know.
+`open` returns `Header` for a key that would replace a key of the module, and `Limit` for more than 32 keys.
+
+`CodecInfo.low_latency` is true when the codec declares `FEATURE_LowLatency`.
+Android before API 30 does not have the feature, and the field is false there.
+`capabilities.prefer_low_latency` puts the codecs with the feature first.
+`ordered` then tries them first in each rank of its policy.
+
+```fern
+import "std/android/video";
+import "std/android/video/capabilities";
+import "std/video/frame";
+
+function open_live(env: usize, api: i32, window: usize, format: frame.Format): Result[video.SelectedDecoder, video.OpenFailure] {
+  let config = video.Config { codec: video.H264, format: format, csd0: [], csd1: [], keys: [video.low_latency(), video.realtime_priority()] };
+  let request = video.decoder_request(config, 0, 0, 0);
+  let infos = match (capabilities.discover(env, api, request, capabilities.default_limits())) {
+    Ok(value) => value, Err(e) => { return Err(video.OpenFailure { error: e, attempts: [] }); },
+  };
+  return video.open_selected(config, window, request, capabilities.prefer_low_latency(infos), capabilities.PreferHardware, frame.default_limits());
+}
+```
+
+`tests/android/video/latency.fern` gives raw Annex B access units to a byte-buffer decoder.
+It counts the access units before the first frame, without the keys and with them.
+The emulator check records the two counts in `metrics.json`. It does not compare them, because a software decoder can give one for the two.
+No run on a physical device is on record.
 
 Byte-buffer encoders accept tightly packed I420 or NV12 frames with even dimensions.
 Surface encoders accept GPU or camera input through their `ANativeWindow`.

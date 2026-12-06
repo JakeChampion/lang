@@ -44,7 +44,7 @@ function measure(d: video.Decoder, profile: i32, rounds: i32): void {
 pub function main(): i32 {
   for profile in [0, 1] {
     mode(10);
-    let config = video.Config { codec: video.H264, format: frame.Format { width: 16, height: 8 }, csd0: [0, 0, 0, 1, 103], csd1: [0, 0, 0, 1, 103] };
+    let config = video.Config { codec: video.H264, format: frame.Format { width: 16, height: 8 }, csd0: [0, 0, 0, 1, 103], csd1: [0, 0, 0, 1, 103], keys: [] };
     let Ok(d) = video.open_named(config, 123 as usize, "c2.vendor.avc.decoder", frame.Limits { max_pixels: 128, max_packet_bytes: 64 }) else {
       return 1;
     };

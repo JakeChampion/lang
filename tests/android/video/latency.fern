@@ -1,0 +1,168 @@
+// This check counts the access units that a byte-buffer decoder takes before
+// its first frame, with and without the low-latency key.
+import "std/android/video";
+import "std/android/video/capabilities";
+import "std/video/frame";
+import "std/log";
+import "std/clock";
+
+const FRAMES: i32 = 12;
+
+const SIDE: i32 = 128;
+
+const DEADLINE_NS: i64 = 10000000000i64;
+
+function close_encoder(encoder: video.Encoder): void {
+  let _ = encoder.close();
+}
+
+function close_decoder(decoder: video.Decoder): void {
+  let _ = decoder.close();
+}
+
+function close_format(format: video.CodecFormat): void {
+  let _ = format.close();
+}
+
+function release(encoder: video.Encoder, buffer: video.OutputBuffer): void {
+  let _ = encoder.release(buffer);
+}
+
+struct Stream { packets: video.Packet[], ended: boolean }
+
+function take_packet(encoder: video.Encoder, own stream: Stream, buffer: video.OutputBuffer): Result[Stream, frame.VideoError] {
+  defer release(encoder, buffer);
+  let ended = (buffer.flags & video.FLAG_END_OF_STREAM) != 0u32;
+  if (buffer.size == 0) {
+    return Ok(Stream { ...stream, ended: ended });
+  }
+  let storage: u8[] = [];
+  for _ in 0..buffer.size {
+    storage = storage.append(0u8);
+  }
+  let packet = encoder.copy_output(buffer, storage)?;
+  return Ok(Stream { packets: stream.packets.append(packet), ended: ended });
+}
+
+function drain(encoder: video.Encoder, own stream: Stream): Result[Stream, frame.VideoError] {
+  match (encoder.output(1000i64)?) {
+    video.EncodingFormat(format) => {
+      close_format(format);
+      return Ok(stream);
+    },
+    video.EncodedBuffer(buffer) => {
+      return take_packet(encoder, stream, buffer);
+    },
+    _ => {
+      return Ok(stream);
+    }
+  }
+}
+
+// The packets of an AVC encoder for `FRAMES` gray frames. MediaCodec gives
+// them in Annex B, with the parameter sets in a codec-config packet.
+function encode(env: usize, api: i32): Result[video.Packet[], frame.VideoError] {
+  let config = video.default_encoder_config(video.H264, frame.Format { width: SIDE, height: SIDE }, 200000, 30);
+  let infos = capabilities.discover(env, api, video.encoder_request(config), capabilities.default_limits())?;
+  let selected = match (video.select_encoder(config, infos, capabilities.PreferHardware, frame.default_limits())) {
+    Ok(value) => value, Err(e) => { return Err(e.error); },
+  };
+  let encoder = selected.encoder;
+  defer close_encoder(encoder);
+  let pixels: u8[] = [];
+  for i in 0..SIDE * SIDE * 3 / 2 {
+    pixels = pixels.append(if (i < SIDE * SIDE) { 126u8 } else { 128u8 });
+  }
+  let started = clock.monotonic_nanos();
+  let submitted = 0;
+  let stream = Stream { packets: [], ended: false };
+  while (!stream.ended) {
+    if (clock.monotonic_nanos() - started > DEADLINE_NS) {
+      return Err(frame.Platform);
+    }
+    if (submitted <= FRAMES) {
+      match (encoder.input(1000i64)?) {
+        Some(slot) => {
+          if (submitted < FRAMES) {
+            encoder.submit(slot, pixels, submitted as i64 * 1000000i64 / 30i64, 0u32)?;
+          } else {
+            encoder.submit(slot, [], FRAMES as i64 * 1000000i64 / 30i64, video.FLAG_END_OF_STREAM)?;
+          }
+          submitted += 1;
+        },
+        None => {}
+      }
+    }
+    stream = drain(encoder, stream)?;
+  }
+  return Ok(stream.packets);
+}
+
+// True when the decoder gives a frame in 50 ms.
+function frame_ready(decoder: video.Decoder): Result[boolean, frame.VideoError] {
+  let started = clock.monotonic_nanos();
+  while (clock.monotonic_nanos() - started < 50000000i64) {
+    match (decoder.output(5000i64)?) {
+      video.Buffer(buffer) => {
+        decoder.release(buffer, false)?;
+        if (buffer.size > 0) {
+          return Ok(true);
+        }
+      },
+      _ => {}
+    }
+  }
+  return Ok(false);
+}
+
+function submit(decoder: video.Decoder, packet: video.Packet): Result[void, frame.VideoError] {
+  let started = clock.monotonic_nanos();
+  while (clock.monotonic_nanos() - started < DEADLINE_NS) {
+    match (decoder.input(1000i64)?) {
+      Some(slot) => {
+        return decoder.submit(slot, packet.bytes.take(packet.size), packet.presentation_time_us, packet.flags & (video.FLAG_KEY_FRAME | video.FLAG_CODEC_CONFIG));
+      },
+      None => {}
+    }
+  }
+  return Err(frame.Platform);
+}
+
+struct Measurement { name: string, feature: boolean, inputs: i32, held_all: boolean }
+
+// The number of access units that the decoder takes before its first frame.
+// `held_all` is true when the decoder gives no frame for the whole stream.
+function measure(env: usize, api: i32, packets: [video.Packet], keys: video.FormatKey[]): Result[Measurement, frame.VideoError] {
+  let config = video.Config { codec: video.H264, format: frame.Format { width: SIDE, height: SIDE }, csd0: [], csd1: [], keys: keys };
+  let request = video.decoder_request(config, 0, 0, 0);
+  let infos = capabilities.prefer_low_latency(capabilities.discover(env, api, request, capabilities.default_limits())?);
+  let selected = match (video.open_selected(config, 0 as usize, request, infos, capabilities.PreferHardware, frame.default_limits())) {
+    Ok(value) => value, Err(e) => { return Err(e.error); },
+  };
+  let decoder = selected.decoder;
+  defer close_decoder(decoder);
+  let inputs = 0;
+  for packet in packets {
+    submit(decoder, packet)?;
+    if ((packet.flags & video.FLAG_CODEC_CONFIG) == 0u32) {
+      inputs += 1;
+      if (frame_ready(decoder)?) {
+        return Ok(Measurement { name: selected.info.name, feature: selected.info.low_latency, inputs: inputs, held_all: false });
+      }
+    }
+  }
+  return Ok(Measurement { name: selected.info.name, feature: selected.info.low_latency, inputs: inputs, held_all: true });
+}
+
+pub function check(env: usize, api: i32): Result[void, frame.VideoError] {
+  let packets = encode(env, api)?;
+  for low in [false, true] {
+    let keys: video.FormatKey[] = if (low) { [video.low_latency(), video.realtime_priority()] } else { [] };
+    let m = measure(env, api, packets, keys)?;
+    if (m.inputs == 0) {
+      return Err(frame.Platform);
+    }
+    log.warn("videotest: latency low_latency=" + low.to_string() + " inputs_before_output=" + m.inputs.to_string() + " held_all=" + m.held_all.to_string() + " feature=" + m.feature.to_string() + " decoder=" + m.name);
+  }
+  return Ok(());
+}

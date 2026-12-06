@@ -58,7 +58,7 @@ function output_format(width: i32, height: i32, right: i32, bottom: i32): void;
 function released(): i32;
 
 function config(): video.Config {
-  return video.Config { codec: video.H264, format: frame.Format { width: 16, height: 8 }, csd0: [0, 0, 0, 1, 103], csd1: [0, 0, 0, 1, 103] };
+  return video.Config { codec: video.H264, format: frame.Format { width: 16, height: 8 }, csd0: [0, 0, 0, 1, 103], csd1: [0, 0, 0, 1, 103], keys: [] };
 }
 
 function discovery(): i32 {
@@ -73,6 +73,13 @@ function discovery(): i32 {
   }
   if (infos[0].profiles != [capabilities.ProfileLevel { profile: 1, level: 256 }] || infos[0].color_formats != [19, video.COLOR_SURFACE]) {
     return 103;
+  }
+  if (infos[0].low_latency || !infos[1].low_latency) {
+    return 116;
+  }
+  let preferred = capabilities.ordered(capabilities.prefer_low_latency(infos), request, capabilities.PlatformOrder);
+  if (preferred.len() != 2 || preferred[0].name != "c2.android.avc.decoder" || preferred[1].name != "c2.vendor.avc.decoder") {
+    return 117;
   }
   if (capabilities.ordered(infos, request, capabilities.PreferHardware).len() != 2 || jni_frames() != 0 || jni_globals() != 0 || jni_pending() != 0) {
     return 104;
