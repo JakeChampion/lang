@@ -1,0 +1,18 @@
+// spec: RH-07
+struct Handle { fd: i32 }
+function (own h: Handle) close(): i32 { return h.fd; }
+struct Box { value: Handle }
+struct Pair { a: Box, b: Box }
+function eat(own b: Box): i32 { return b.value.close(); }
+function make(): Pair { return Pair { a: Box { value: Handle { fd: 1 } }, b: Box { value: Handle { fd: 2 } } }; }
+function view(p: Pair): Box { return p.a; }
+function peek_box(b: Box): i32 { return b.value.fd; }
+function bad(): i32 {
+  let p = make();
+  let r = view(p);
+  let later = () => peek_box(r);
+  let a = p.a;
+  let n = eat(a);
+  return n + later();
+}
+function main(): i32 { return 0; }
