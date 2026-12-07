@@ -81,7 +81,7 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | On-screen keyboard | Partial | `std/android/keyboard` gives the text of a hidden field, not key presses. The client must compare the text with its last value to make key events. |
 | Lifecycle, orientation, insets, saved state | Present | `std/android`, `std/android/ui`. |
 | H.264 decode to a surface | Present | `std/android/video`: `open`, `input`, `submit`, `output`, `release`, `set_output_surface`, `flush`. `std/video/nal` converts Annex B and makes the codec configuration. |
-| Low-latency decode | Absent, #19788 | No `low-latency` format key. |
+| Low-latency decode | Partial, #19788 | `std/android/video`: `Config` sets `low-latency`, `priority`, `operating-rate` and vendor keys. `open_preferred` prefers a codec with `FEATURE_LowLatency`. No measurement of the delay to the first output is on record. |
 | TCP and UDP on the device | Present | `std/net`. `examples/android/walkie` uses the two on a phone. |
 | `std/async` in an app | Not proven | The reactor is epoll. No example app uses `std/async`. M2 must prove it. |
 | Permissions in the manifest | Present | `-apk-permission` and `[android] permissions` in `fern.toml`. |
@@ -112,18 +112,17 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 ## Decisions that the inventory makes possible
 
 **Secure channel: Noise XX, then a pinned key.** The first connection uses
-`Noise_XXpsk3_25519_ChaChaPoly_SHA256`. The pre-shared key is the one-time
-pairing secret that the host shows. Each side then pins the static public key
-of the other side. Later connections use `Noise_IK` from the phone, and the
-host refuses a static key that it has not pinned. To revoke a phone, the host
-deletes its key.
+`Noise_XXpsk3_25519_AESGCM_SHA256`. The pre-shared key is the one-time
+pairing secret that the host shows. Each side then keeps the static public
+key of the other side. Later connections use `Noise_IK_25519_AESGCM_SHA256`
+from the phone, and the host refuses a static key that it does not keep. To
+revoke a phone, the host deletes its key.
 
-This is an established protocol with a vector suite in the
-repository, and it needs no certificates. TLS 1.3 is not selected because
-`std/tls` has no raw public keys: each device needs an X.509 identity for it.
-
-`XXpsk3` has no vector in `tests/stdlib/noise_test.fern` today. The transport
-work adds the Cacophony vectors for it before it uses the pattern.
+This is an established protocol, and it needs no certificates.
+`tests/stdlib/noise_test.fern` has a Cacophony vector for each of the two
+protocol names. TLS 1.3 is not selected because `std/tls` has no raw public
+keys: each device needs an X.509 identity for it. The two CPU baselines have
+AES instructions, so AES-GCM is the cipher.
 
 **Framing.** A Noise message holds 65535 bytes at most. One encoded frame can
 be larger. The protocol splits each frame into records, and each record is one
@@ -253,8 +252,9 @@ Mac comes first, because CI can test it today.
 
 1. **Protocol and session modules** (M2, M3, no blocker), in
    `examples/remote/`. The versioned binary protocol, the record framing,
-   the bounded queue and the latest-frame slot are done. The Noise pairing
-   and the pinned reconnect are next. Tests use `std/test` with real loopback sockets, slow
+   the bounded queue, the latest-frame slot, the Noise pairing, the pinned
+   reconnect and the TCP link are done. A host process with a synthetic
+   capture source is next. Tests use `std/test` with real loopback sockets, slow
    readers and malformed input. A synthetic capture source and a synthetic
    display stand in for the platforms.
 2. **Android client, view only** (M1 client half, M2). An APK that connects,
