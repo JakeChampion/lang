@@ -1,0 +1,56 @@
+// spec: RH-71
+// A cell holds the value that cell_new makes it from, so a use of the cell
+// after that value moved is refused.
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+struct Box { value: Handle }
+
+struct Pair { a: Box, b: Box }
+
+function eat(own b: Box): i32 {
+  return b.value.close();
+}
+
+function eat_two(own p: Pair): i32 {
+  return p.a.value.close() + p.b.value.close();
+}
+
+function peek(p: Pair): i32 {
+  return p.a.value.fd + p.b.value.fd;
+}
+
+function peek_box(b: Box): i32 {
+  return b.value.fd;
+}
+
+function view(p: Pair): Box {
+  return p.a;
+}
+
+function make(): Pair {
+  return Pair { a: Box { value: Handle { fd: 1 } }, b: Box { value: Handle { fd: 2 } } };
+}
+
+function cell_used_after_value_moved(): i32 {
+  let t = make();
+  let c = cell_new(t);
+  let n = eat_two(t);
+  return n + peek(c.get());
+}
+
+function write_late(path: string): Result[void, IoError] {
+  let w: Writer = open_writer(path)?;
+  let c = cell_new(w);
+  w.close()?;
+  c.get().write("late")?;
+  return Ok(());
+}
+
+function main(): i32 {
+  let _ = write_late("late.txt");
+  return cell_used_after_value_moved();
+}

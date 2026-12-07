@@ -1,0 +1,48 @@
+// spec: RH-72
+// A local that borrows another local moves the value out of it when it is
+// consumed, so another loan of the first local is stale after that.
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+struct Box { value: Handle }
+
+struct Pair { a: Box, b: Box }
+
+function eat(own b: Box): i32 {
+  return b.value.close();
+}
+
+function eat_two(own p: Pair): i32 {
+  return p.a.value.close() + p.b.value.close();
+}
+
+function peek(p: Pair): i32 {
+  return p.a.value.fd + p.b.value.fd;
+}
+
+function peek_box(b: Box): i32 {
+  return b.value.fd;
+}
+
+function view(p: Pair): Box {
+  return p.a;
+}
+
+function make(): Pair {
+  return Pair { a: Box { value: Handle { fd: 1 } }, b: Box { value: Handle { fd: 2 } } };
+}
+
+function bad(): i32 {
+  let t = make();
+  let r = view(t);
+  let u = t;
+  let n = eat_two(u);
+  return n + peek_box(r);
+}
+
+function main(): i32 {
+  return bad();
+}

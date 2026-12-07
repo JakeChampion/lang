@@ -1,0 +1,98 @@
+// spec: RH-73
+// A loan of one field stays usable after a sibling field moves. A loan used
+// before a field move does not reach past it. A name that a destructured let
+// binds in a loop body, and the variable of a for-each, are fresh each round.
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+struct Box { value: Handle }
+
+struct Pair { a: Box, b: Box }
+
+function eat(own b: Box): i32 {
+  return b.value.close();
+}
+
+function eat_two(own p: Pair): i32 {
+  return p.a.value.close() + p.b.value.close();
+}
+
+function peek(p: Pair): i32 {
+  return p.a.value.fd + p.b.value.fd;
+}
+
+function peek_box(b: Box): i32 {
+  return b.value.fd;
+}
+
+function view(p: Pair): Box {
+  return p.a;
+}
+
+function make(): Pair {
+  return Pair { a: Box { value: Handle { fd: 1 } }, b: Box { value: Handle { fd: 2 } } };
+}
+
+function sibling_loan(): i32 {
+  let t = make();
+  let r = t.a;
+  let n = eat(t.b);
+  return n + peek_box(r);
+}
+
+function loan_used_before_move(): i32 {
+  let t = make();
+  let r = view(t);
+  let x = peek_box(r);
+  let n = eat(t.a);
+  return n + x;
+}
+
+function two(i: i32): (Pair, i32) {
+  return (make(), i);
+}
+
+function one(i: i32): (Option[Pair], i32) {
+  return (Some(make()), i);
+}
+
+function destructured_in_loop(): i32 {
+  let i = 0;
+  let n = 0;
+  while (i < 3) {
+    let (t, k) = two(1);
+    let r = view(t);
+    n += peek_box(r);
+    n += eat_two(t);
+    let (slot, _) = one(0);
+    match (slot) {
+      Some(p) => {
+        n += eat_two(p);
+      },
+      None => {}
+    }
+    i += k;
+  }
+  return n;
+}
+
+function each_variable(own ps: Pair[]): i32 {
+  let n = 0;
+  for p in ps {
+    let r = view(p);
+    n += peek_box(r);
+    n += eat(p.a);
+  }
+  return n;
+}
+
+function main(): i32 {
+  print(sibling_loan().to_string());
+  print(loan_used_before_move().to_string());
+  print(destructured_in_loop().to_string());
+  print(each_variable([make(), make()]).to_string());
+  return 0;
+}
