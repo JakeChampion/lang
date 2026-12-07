@@ -77,6 +77,8 @@ function main(): i32 {
 
 ```fern
 <<dependencies>>=
+import "core/cmp";
+import "core/error";
 import "std/i32";
 ```
 
@@ -100,6 +102,28 @@ pub enum QrError {
   // The mask is not in -1 to 7.
   BadMask(i32),
 }
+
+pub function (e: QrError) to_string(): string {
+  return e.message();
+}
+
+pub function (e: QrError) message(): string {
+  match (e) {
+    TooLong(len) => {
+      return "qr: no permitted version holds " + len.to_string() + " bytes";
+    },
+    BadVersion(version) => {
+      return "qr: the version " + version.to_string() + " is not in 1 to 40, or the smallest version is more than the largest";
+    },
+    BadMask(mask) => {
+      return "qr: the mask " + mask.to_string() + " is not in -1 to 7";
+    }
+  }
+}
+
+impl error.Error for QrError {}
+
+impl cmp.Display for QrError {}
 ```
 
 ### Tables
