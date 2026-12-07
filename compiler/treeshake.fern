@@ -304,6 +304,10 @@ function ts_func_names(fd: ast.FuncDecl, acc: string[]): string[] {
   if (fd.name == "inner" && util.base_type_name(fd.receiver_type) == "ndarray__NdArray") {
     acc = acc.append("ndarray__inner_kernel");
   }
+  // A callback declaration gives C code the address of its target.
+  if (fd.import_iface == parser.CALLBACK_IFACE) {
+    acc = ts_ident_roots(fd.import_wit, acc);
+  }
   for i in 0..fd.body.len() {
     acc = astwalk.fold_stmt(fd.body[i], acc, name_of);
   }
