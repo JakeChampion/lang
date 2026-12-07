@@ -255,7 +255,7 @@ aarch64/http_hello.dr	4160093
 aarch64/int_loop.dr	3
 aarch64/map_int.dr	4406513
 aarch64/map_probe_chain.dr	37272767
-aarch64/map_string.dr	10140998	2
+aarch64/map_string.dr	9900551	2
 aarch64/ordmap_insert.dr	18880357
 aarch64/perceus_cfold.dr	10672483
 aarch64/perceus_deriv.dr	14071316
