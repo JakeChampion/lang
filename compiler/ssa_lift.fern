@@ -173,7 +173,7 @@ function kind_facts(): KindFacts {
   ];
   let two: string[] = ["str_concat", "str_eq", "str_cmp", "arr_push", "arr_push_owned", "arr_push_i64", "arr_push_f64", "arr_push_owned_i64", "arr_push_owned_f64"];
   let one: string[] = [
-    "tcp_listen", "tcp_accept", "tcp_local_port", "tcp_close", "prctl_query", "secret_map", "umask", "statfs", "map_file", "fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_stat", "fd_flags", "reader_from_fd", "open_dir", "remove_dir", "chdir", "chroot", "setuid", "setgid", "setgroups", "sysctl", "proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status",
+    "tcp_listen", "tcp_accept", "tcp_local_port", "tcp_close", "random_bytes", "prctl_query", "secret_map", "umask", "statfs", "map_file", "fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_stat", "fd_flags", "reader_from_fd", "open_dir", "remove_dir", "chdir", "chroot", "setuid", "setgid", "setgroups", "sysctl", "proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status",
     "str_from_bytes", "alloc", "alloc_u8", "alloc_uninit", "raw_alloc", "print_str", "eprint_str",
     "read_file", "read_file_bytes", "remove_dir_all", "remove_file", "create_dir_all",
     "read_dir", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "env", "stat", "lstat", "putchar", "temp_dir", "reader_close", "process_alive", "signal_ignore", "signal_default", "signal_raise", "signal_disposition", "set_priority", "timer_fd", "uname_field", "isatty", "window_size", "termios_get", "sleep_ms", "sleep_ns",
@@ -207,6 +207,12 @@ function kind_facts(): KindFacts {
   f = listed(f, six, 0, 6, false);
   f = listed(f, two_io, 0, 2, false);
   f = listed(f, host, 0, 0, true);
+  let pops = ir.pops_by_kind();
+  for t in 0..pops.len() {
+    if (ir.is_socket_call(t)) {
+      f = listed(f, [ir.kind_name(t)], 0, pops[t], pops[t] == 0);
+    }
+  }
   f = listed(f, f64_ops, 4, 0, false);
   return listed(f, ir.lane_kind_names(), 16, 0, false);
 }
