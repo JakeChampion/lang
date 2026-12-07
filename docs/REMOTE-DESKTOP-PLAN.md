@@ -66,7 +66,7 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Objective-C blocks | Absent, #19782 | No block literal support. |
 | Apple arm64 calling convention | Absent, #19781 | `compiler/cabi.fern` has System V and AAPCS64. Apple packs stack arguments and puts all variadic arguments on the stack. |
 | Threads | Absent, #19783 | `std/worker` forks a process on Darwin. Reference counts are not atomic. |
-| Objective-C messages and delegate classes | Absent, #19784 | No `objc_msgSend` use in the repository. |
+| Objective-C messages and delegate classes | Present, #19784 | `std/objc` sends messages and makes classes. `TestArm64DarwinObjC` runs it on Apple Silicon. Blocks are not present. |
 | Application bundle, `Info.plist`, entitlements | Absent, #19785 | No bundle writer in `compiler/`. |
 | Signature with a stable identity | Absent, #19785 | `macho_code_signature` writes an ad hoc CodeDirectory. macOS loses the Screen Recording permission of an ad hoc binary at each build. |
 | Keychain | Absent, #19789 | The fallback is a file with mode 0600. |
