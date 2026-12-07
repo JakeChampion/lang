@@ -1,5 +1,7 @@
 # macOS application bundles
 
+Status: [reference] shipped.
+
 `fern -app OUT.app FILE` builds FILE for `arm64-darwin` and writes a signed application bundle.
 The compiler writes the bundle and its signature itself, with no Xcode tool.
 `compiler/macapp.fern` writes the files beside the executable, and `compiler/macsign.fern` writes the signature.

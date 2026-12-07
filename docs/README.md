@@ -300,6 +300,7 @@ which ones.
 | `LITERATE.md` | [reference] | Literate programming: `.fern.md` documents, the chunk grammar, tangle and weave, and diagnostic line remapping. |
 | `LOCAL-DEV-LOOP.md` | [reference] | Machine facts for local work: suite timings and sharding, build memory budgets, `FERN_*` switches, exit codes, and which instrument to measure with. |
 | `LSP-INTEGRATION-PLAN.md` | [reference] | `fern -lsp`: what each request answers, how the VS Code extension and the playground run it, and its gates. |
+| `MACOS-APP.md` | [reference] | `fern -app`: the files of a macOS application bundle, and the signature that the compiler writes with no Xcode tool. |
 | `PROFILING.md` | [reference] | Profiling a native program with `FERN_PROFILE=cpu`: SIGPROF sampling and collapsed stacks for flame graphs. |
 | `SECURITY-TESTING.md` | [reference] | Cross-target security smoke tests, strict prerequisites, JSON evidence, and hardware limits. |
 | `SANITIZER.md` | [reference] | `-sanitize` / `FERN_SANITIZE=1`: rc over-release, use-after-free quarantine and leak census, with output and exit codes. |
