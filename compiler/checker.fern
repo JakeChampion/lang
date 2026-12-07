@@ -24869,7 +24869,7 @@ function lu_lent_stmt(st: ast.Stmt, own r: LuLent): LuLent {
   }
   if let ast.StmtVar(v) = st {
     if let ast.ExprCall(c) = v.init {
-      if (!ast.destructures(v) && lu_local_dead_at(r.fx, v.name, r.take, r.seen)) {
+      if (!ast.destructures(v) && lu_lent_call_args(r.fx, c, r.name, [], []).len() > 0 && lu_local_dead_at(r.fx, v.name, r.take, r.seen)) {
         return LuLent { ...r, dropped: r.dropped.append(source_position(c.line, c.col)) };
       }
     }
