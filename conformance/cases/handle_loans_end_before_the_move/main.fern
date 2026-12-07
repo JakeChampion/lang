@@ -81,6 +81,19 @@ function destructured_slot_matched_each_round(): i32 {
   return n;
 }
 
+function alias_made_each_round(): i32 {
+  let p = make(1, 2);
+  let r = view(p);
+  let i = 0;
+  let n = 0;
+  while (i < 3) {
+    let q = p;
+    n = n + peek(q);
+    i += 1;
+  }
+  return n * 10 + peek_box(r);
+}
+
 function main(): i32 {
   print(loan_ends_before_alias_move());
   print(loan_ends_before_chain_move());
@@ -89,5 +102,6 @@ function main(): i32 {
   print(borrow_before_field_move());
   print(element_matched_each_round());
   print(destructured_slot_matched_each_round());
+  print(alias_made_each_round());
   return 0;
 }

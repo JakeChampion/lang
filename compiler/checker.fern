@@ -27596,14 +27596,14 @@ function lu_root(e: ast.Expr, site: LuSite, outer: ast.Expr, has_outer: boolean,
   return lu_expr(e, e, false, site, fx, acc);
 }
 
-// `let a = b` at the last use of b gives the value of b to a. Its key carries
-// "=". The interpreter does not read it.
-function lu_alias_take(fx: LuFn, v: ast.StmtVar, own acc: string[]): string[] {
+// `let a = b` at the last use of b gives the value of b to a, unless a loop
+// reads b again. Its key carries "=". The interpreter does not read it.
+function lu_alias_take(fx: LuFn, v: ast.StmtVar, site: LuSite, own acc: string[]): string[] {
   if (fx.interp || ast.destructures(v)) {
     return acc;
   }
   if let ast.ExprIdent(src) = v.init {
-    if (!src.builtin && lu_is_local(fx, src.name) && lu_is_last(fx, src)) {
+    if (!src.builtin && lu_is_local(fx, src.name) && !lu_repeats(site.frames, src.name) && lu_is_last(fx, src)) {
       return acc.append(lu_key(src.line, src.col) + "=");
     }
   }
@@ -27618,7 +27618,7 @@ function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: bo
     match (stmts[i]) {
       ast.StmtVar(v) => {
         acc = lu_root(v.init, site, outer, has_outer, fx, acc);
-        acc = lu_alias_take(fx, v, acc);
+        acc = lu_alias_take(fx, v, site, acc);
         if (!sc.framed) {
           sc = LuScope { ...sc, bindings: lu_value_local_lives(stmts[i], site, sc) };
         }
