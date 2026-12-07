@@ -25734,6 +25734,9 @@ function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
   if (lu_call_repeats_binding(st, call, site, life)) {
     return true;
   }
+  if (lu_value_block_leaves(fx, site, aid)) {
+    return false;
+  }
   let scope = lu_binding_level(site.frames, aid.name);
   if (bound) {
     scope = life.scope;
@@ -26566,6 +26569,45 @@ function lu_returns_after_reads(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast
     return (!site.in_iife || r.line > 0) && astwalk.count_ident_expr(r.value, aid.name) == astwalk.count_ident_expr(call, aid.name) && lu_reads_before(fx, call, aid);
   }
   return false;
+}
+
+// Inside a value block, the block that holds the call leaves the function
+// after it: a later statement of that block returns or never returns, and no
+// statement before that mentions the name or jumps.
+function lu_value_block_leaves(fx: LuFn, site: LuSite, aid: ast.ExprIdent): boolean {
+  if (!site.in_iife || site.in_defer || lu_later_in(site.stmts[site.idx], aid) || lu_jumps_anywhere(site.stmts[site.idx])) {
+    return false;
+  }
+  for i in site.idx + 1..site.stmts.len() {
+    let st = site.stmts[i];
+    if (lu_mentions(st, aid.name) > 0 || lu_jumps_anywhere(st)) {
+      return false;
+    }
+    if let ast.StmtReturn(r) = st {
+      return r.line > 0;
+    }
+    if (lu_never_returns(fx.noret, st)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A break or a continue anywhere in the statement, inside an expression too.
+function lu_jumps_anywhere(st: ast.Stmt): boolean {
+  function jump(s: ast.Stmt, own found: boolean): boolean {
+    if let ast.StmtBreak(_) = s {
+      return true;
+    }
+    if let ast.StmtContinue(_) = s {
+      return true;
+    }
+    return found;
+  }
+  function keep(e: ast.Expr, own found: boolean): boolean {
+    return found;
+  }
+  return astwalk.fold_stmt_nodes(st, false, jump, keep, astwalk.descend_all);
 }
 
 // "~" when the call mentions the name more than once, other than in reads
