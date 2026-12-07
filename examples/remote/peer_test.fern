@@ -1,0 +1,278 @@
+// Two peers on real sockets on the loopback address: the pairing, a later
+// session with the kept keys, the refusals of the host, and pictures from
+// the host to the viewer.
+import "std/clock";
+import "std/net";
+import "std/option";
+import "std/test";
+import "std/video/frame";
+import "./host";
+import "./link";
+import "./peer";
+import "./session";
+import "./source";
+import "./viewer";
+
+function fill(v: i32): u8[] {
+  let out: u8[] = [];
+  for k in 0..session.KEY_LEN {
+    out = out.append((v + k & 255) as u8);
+  }
+  return out;
+}
+
+function id(v: i32): session.Identity {
+  let Ok(made) = session.identity(fill(v)) else {
+    eprint("no identity");
+    exit(1);
+  };
+  return made;
+}
+
+struct Wire { client: link.Link, host: link.Link, listener: Socket }
+
+function connect(): Wire {
+  let Some(listener) = link.listen(net.ipv4_loopback(), 0) else {
+    eprint("no listener");
+    exit(1);
+  };
+  let Ok(port) = net.local_port(listener) else {
+    eprint("no port");
+    exit(1);
+  };
+  let Some(client) = link.dial(net.ipv4_loopback(), port) else {
+    eprint("no connection");
+    exit(1);
+  };
+  for _ in 0..2000 {
+    let (c, _) = client.step();
+    client = c;
+    if let Some(accepted) = link.accept(listener) {
+      return Wire { client: client, host: accepted, listener: listener };
+    }
+    clock.sleep_millis(2i64);
+  }
+  eprint("no peer came");
+  exit(1);
+}
+
+struct Ends { client: peer.Peer, host: peer.Peer, to_client: u8[][], to_host: u8[][] }
+
+// Steps the two peers until the two sessions are open and the messages
+// came, or until one peer ended, or for 4 seconds at most.
+function pump(own c: peer.Peer, own h: peer.Peer, want_client: i32, want_host: i32): Ends {
+  let to_client: u8[][] = [];
+  let to_host: u8[][] = [];
+  for _ in 0..2000 {
+    let (c1, got_c) = c.step();
+    let (h1, got_h) = h.step();
+    c = c1;
+    h = h1;
+    to_client = to_client.concat(got_c);
+    to_host = to_host.concat(got_h);
+    let complete = c.open() && h.open() && to_client.len() >= want_client && to_host.len() >= want_host;
+    if (complete || c.ended() || h.ended()) {
+      break;
+    }
+    clock.sleep_millis(2i64);
+  }
+  return Ends { client: c, host: h, to_client: to_client, to_host: to_host };
+}
+
+function cause(p: peer.Peer): string {
+  return match (p.error) {
+    Some(e) => e.message(),
+    None => "none",
+  };
+}
+
+function pair_client(own l: link.Link, key: i32, secret: i32): peer.Peer {
+  let Ok(opening) = session.client_pair(id(key), fill(secret)) else {
+    eprint("no pairing");
+    exit(1);
+  };
+  return peer.client(l, session.PAIR, opening);
+}
+
+function known_client(own l: link.Link, key: i32, host_key: [u8]): peer.Peer {
+  let Ok(opening) = session.client_known(id(key), host_key) else {
+    eprint("no opening");
+    exit(1);
+  };
+  return peer.client(l, session.KNOWN, opening);
+}
+
+function same(a: [u8], b: [u8]): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  for k in 0..a.len() {
+    if (a[k] != b[k]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function finish(own e: Ends, own listener: Socket): void {
+  e.client.close();
+  e.host.close();
+  let closed = net.close(listener);
+}
+
+// A pairing gives each side the key of the other side.
+function test_a_pairing(): test.TestOutcome {
+  let w = connect();
+  let e = pump(pair_client(w.client, 1, 100), peer.host(w.host, id(2), fill(100), []), 0, 0);
+  let got = e.client.open().to_string() + " " + e.host.open().to_string() + " " + (e.host.kind == session.PAIR).to_string() + " " + same(e.client.remote_key(), id(2).public_key).to_string() + " " + same(e.host.remote_key(), id(1).public_key).to_string();
+  finish(e, w.listener);
+  return test.assert_eq(got, "true true true true true");
+}
+
+// A client whose key the host keeps connects with no secret, to a host
+// that accepts no pairing.
+function test_a_known_client(): test.TestOutcome {
+  let w = connect();
+  let e = pump(known_client(w.client, 1, id(2).public_key), peer.host(w.host, id(2), [], [id(1).public_key]), 0, 0);
+  let got = e.client.open().to_string() + " " + e.host.open().to_string() + " " + (e.host.kind == session.KNOWN).to_string() + " " + same(e.host.remote_key(), id(1).public_key).to_string();
+  finish(e, w.listener);
+  return test.assert_eq(got, "true true true true");
+}
+
+// The session of a host that refused a client: the host ended with a
+// cause, and the client ends when the host closes the link.
+function refused(own e: Ends, own listener: Socket): string {
+  let got = e.host.ended().to_string() + " " + e.host.open().to_string() + " " + cause(e.host);
+  e.host.close();
+  let c = e.client;
+  for _ in 0..2000 {
+    let (next, _) = c.step();
+    c = next;
+    if (c.ended()) {
+      break;
+    }
+    clock.sleep_millis(2i64);
+  }
+  got += " " + c.ended().to_string();
+  c.close();
+  let closed = net.close(listener);
+  return got;
+}
+
+function test_a_wrong_secret(): test.TestOutcome {
+  let w = connect();
+  let e = pump(pair_client(w.client, 1, 101), peer.host(w.host, id(2), fill(100), []), 0, 0);
+  return test.assert_eq(refused(e, w.listener), "true false remote: handshake: a message is not valid true");
+}
+
+function test_a_client_that_the_host_does_not_keep(): test.TestOutcome {
+  let w = connect();
+  let e = pump(known_client(w.client, 3, id(2).public_key), peer.host(w.host, id(2), [], [id(1).public_key]), 0, 0);
+  return test.assert_eq(refused(e, w.listener), "true false remote: the host does not know this client true");
+}
+
+function test_a_host_that_accepts_no_pairing(): test.TestOutcome {
+  let w = connect();
+  let e = pump(pair_client(w.client, 1, 100), peer.host(w.host, id(2), [], [id(1).public_key]), 0, 0);
+  return test.assert_eq(refused(e, w.listener), "true false remote: the host does not know this client true");
+}
+
+// A client with the wrong key for the host cannot finish the handshake.
+function test_a_wrong_host_key(): test.TestOutcome {
+  let w = connect();
+  let e = pump(known_client(w.client, 1, id(9).public_key), peer.host(w.host, id(2), [], [id(1).public_key]), 0, 0);
+  return test.assert_eq(refused(e, w.listener), "true false remote: handshake: a message is not valid true");
+}
+
+// Bytes that are not a greeting end the session.
+function test_a_first_record_that_is_not_a_greeting(): test.TestOutcome {
+  let w = connect();
+  let (raw, _) = w.client.send([0u8, 1u8, 9u8]);
+  let h = peer.host(w.host, id(2), fill(100), []);
+  for _ in 0..2000 {
+    let (r, _) = raw.step();
+    raw = r;
+    let (next, _) = h.step();
+    h = next;
+    if (h.ended()) {
+      break;
+    }
+    clock.sleep_millis(2i64);
+  }
+  let got = h.ended().to_string() + " " + cause(h);
+  raw.close();
+  h.close();
+  let closed = net.close(w.listener);
+  return test.assert_eq(got, "true remote: the first record is not a kind of handshake");
+}
+
+// A peer takes no message before its session is open.
+function test_no_message_before_the_session_is_open(): test.TestOutcome {
+  let w = connect();
+  let (h, sent) = peer.host(w.host, id(2), fill(100), []).send(viewer.hello());
+  let got = sent.to_string() + " " + h.waiting().to_string();
+  h.close();
+  w.client.close();
+  let closed = net.close(w.listener);
+  return test.assert_eq(got, "false 0");
+}
+
+// The host and the viewer on a session: the greeting, then 5 pictures of
+// 320 by 200 pixels.
+function test_pictures_on_a_session(): test.TestOutcome {
+  let format = frame.Format { width: 320, height: 200 };
+  let w = connect();
+  let e = pump(pair_client(w.client, 1, 100), peer.host(w.host, id(2), fill(100), []), 0, 0);
+  let (c0, _) = e.client.send(viewer.hello());
+  let e1 = pump(c0, e.host, 0, 1);
+  let empty: u8[] = [];
+  let hello = if (e1.to_host.len() == 1) { e1.to_host[0] } else { empty };
+  let (h, reply) = host.host(format, 24, 5 as u64, true).receive(hello);
+  let hp = e1.host;
+  for m in reply.messages {
+    let (next, _) = hp.send(m);
+    hp = next;
+  }
+  let v = viewer.viewer();
+  let cp = e1.client;
+  let arrived = 0;
+  let problem = "";
+  for n in 0..5 {
+    let Ok((h1, message)) = h.picture(source.picture(format, n), (n * 16667) as u64) else {
+      problem = "the host refused a picture";
+      break;
+    };
+    h = h1;
+    let (sent, ok) = hp.send(message);
+    let step = pump(cp, sent, if (n == 0) { 3 } else { 1 }, 0);
+    cp = step.client;
+    hp = step.host;
+    for m in step.to_client {
+      let (next, _) = v.receive(m);
+      v = next;
+      arrived += 1;
+    }
+    if (!ok || v.pixels != source.picture(format, n)) {
+      problem = "picture " + n.to_string();
+      break;
+    }
+  }
+  cp.close();
+  hp.close();
+  let closed = net.close(w.listener);
+  return test.assert_eq(problem + arrived.to_string() + " " + v.shown.to_string() + " " + v.can_send_input.to_string(), "7 5 false");
+}
+
+function main(): i32 {
+  let r = test.new("remote peer");
+  r = r.it("a pairing gives each side the key of the other side", test_a_pairing);
+  r = r.it("a client that the host keeps connects with no secret", test_a_known_client);
+  r = r.it("a wrong secret ends the session", test_a_wrong_secret);
+  r = r.it("the host refuses a client that it does not keep", test_a_client_that_the_host_does_not_keep);
+  r = r.it("the host refuses a pairing when it shows no secret", test_a_host_that_accepts_no_pairing);
+  r = r.it("a wrong host key ends the session", test_a_wrong_host_key);
+  r = r.it("a first record that is not a greeting ends the session", test_a_first_record_that_is_not_a_greeting);
+  r = r.it("a peer takes no message before its session is open", test_no_message_before_the_session_is_open);
+  r = r.it("pictures arrive on a session", test_pictures_on_a_session);
+  return r.finish();
+}

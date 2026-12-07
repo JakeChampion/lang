@@ -17,12 +17,16 @@ func TestSelfHostExampleRemoteUnit(t *testing.T) {
 	}
 }
 
-// TestSelfHostExampleRemoteLink runs a pairing and a session on real TCP
-// sockets on the loopback address.
+// TestSelfHostExampleRemoteLink runs sessions on real TCP sockets on the
+// loopback address: the records of the link, and the two peers.
 func TestSelfHostExampleRemoteLink(t *testing.T) {
-	path, err := filepath.Abs("../../../examples/remote/link_test.fern")
-	if err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"link", "peer"} {
+		t.Run(name, func(t *testing.T) {
+			path, err := filepath.Abs("../../../examples/remote/" + name + "_test.fern")
+			if err != nil {
+				t.Fatal(err)
+			}
+			testCensusTargets(t, path, true)
+		})
 	}
-	testCensusTargets(t, path, true)
 }
