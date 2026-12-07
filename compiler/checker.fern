@@ -23069,7 +23069,7 @@ struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns:
 // last use is then a key, and so is a field that a literal based on its owner
 // writes again. A name that the body does not declare, such as a binding of a
 // REPL session, is a key where an assignment replaces it (`x = f(x)`).
-struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, decls: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, flow: LuFlow }
+struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, decls: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, flow: LuFlow, body: ast.Stmt[] }
 
 // A match or an if outside every loop, with the occurrences in each arm. One
 // run takes one arm, so an occurrence in one arm is not after one in another.
@@ -24397,27 +24397,28 @@ function lu_moved_match_value(fx: LuFn, m: ast.StmtMatch, seen: string[]): boole
 }
 
 // The names a let declares inside a loop body.
-function lu_looped_decls(stmts: ast.Stmt[], in_loop: boolean, own acc: string[]): string[] {
+// The names that a loop declares, one time for each loop around the declaration.
+function lu_looped_decls(stmts: ast.Stmt[], depth: i32, own acc: string[]): string[] {
   for st in stmts {
     match (st) {
       ast.StmtVar(v) => {
-        if (in_loop) {
+        for _ in 0..depth {
           acc = lu_var_names(st, acc);
         }
       },
       ast.StmtIf(f) => {
-        acc = lu_looped_decls(f.then_body, in_loop, acc);
-        acc = lu_looped_decls(f.else_body, in_loop, acc);
+        acc = lu_looped_decls(f.then_body, depth, acc);
+        acc = lu_looped_decls(f.else_body, depth, acc);
       },
       ast.StmtWhile(w) => {
-        acc = lu_looped_decls(w.body, true, acc);
+        acc = lu_looped_decls(w.body, depth + 1, acc);
       },
       ast.StmtFor(fo) => {
-        acc = lu_looped_decls(fo.body, true, acc);
+        acc = lu_looped_decls(fo.body, depth + 1, acc);
       },
       ast.StmtMatch(m) => {
         for arm in m.arms {
-          acc = lu_looped_decls(arm.body, in_loop, acc);
+          acc = lu_looped_decls(arm.body, depth, acc);
         }
       },
       _ => {}
@@ -24709,20 +24710,35 @@ function lu_unpack_init(fx: LuFn, name: string): boolean {
   return lu_unpack_expr(fx, init);
 }
 
-// An unpack reads the one field of a fresh local or an own parameter that
-// nothing else reads, from a holder that each mention selects a field of, or
-// is the base of a literal that replaces that field.
+// An unpack is a read of a field of a fresh local or an own parameter that
+// takes the field, and that no loop runs again on the same holder. The
+// holder has one declaration.
 function lu_unpack_expr(fx: LuFn, init: ast.Expr): boolean {
   return lu_unpack_expr_in(fx, init, []);
 }
 
 function lu_unpack_expr_in(fx: LuFn, init: ast.Expr, seen: string[]): boolean {
   if let ast.ExprFieldAccess(fa) = init {
-    let h = ow_ident_name(fa.obj);
-    if (h.len() == 0 || !lu_unpack_holder(fx, h, seen)) {
-      return false;
+    if let ast.ExprIdent(q) = fa.obj {
+      return lu_unpack_holder(fx, q.name, seen) && !lu_read_repeats(fx, q, util.count_str(fx.looped, q.name)) && lu_takes_field(fx, q, fa.field);
     }
-    return lu_sole_field_read(fx, fa);
+  }
+  return false;
+}
+
+// More loops are around the read at q than the `depth` loops around the
+// binding of q: one of them runs the read again on the same value.
+function lu_read_repeats(fx: LuFn, q: ast.ExprIdent, depth: i32): boolean {
+  let left = depth;
+  let n = lu_flow_node(fx.flow, lu_place(q.line, q.col));
+  while (n >= 0) {
+    if (fx.flow.looping[n]) {
+      if (left == 0) {
+        return true;
+      }
+      left -= 1;
+    }
+    n = fx.flow.owner[fx.flow.block[n]];
   }
   return false;
 }
@@ -24803,33 +24819,133 @@ function lu_path_read_at(n: ast.Expr, own r: LuPathReads): LuPathReads {
   return LuPathReads { ...r, places: r.places.append(source_position(id.line, id.col)), line: if (later) { id.line } else { r.line }, col: if (later) { id.col } else { r.col } };
 }
 
-// One read of `h.field`, and each mention of h selects a field or is the
-// base of a literal that replaces that field.
-// The read q.field of fa takes the field: no run goes from it to another
-// mention of q, other than a selection of another field or a literal that
-// replaces q.field.
-function lu_sole_field_read(fx: LuFn, fa: ast.ExprFieldAccess): boolean {
-  let ast.ExprIdent(q) = fa.obj else {
-    return false;
-  };
-  let parts: i64[] = [source_position(q.line, q.col)];
+// The read `q.field` takes the field when no other mention of q reads the
+// field with it. A mention that selects another field, or that is the base
+// of a literal that replaces the field, does not read it. A mention that no
+// run has together with the read does not count. A mention before the read
+// must end before it: a part that an operator borrows, a part that a call
+// borrows and cannot keep, or a copy of a scalar. A written lambda and a
+// deferred action can run later.
+function lu_takes_field(fx: LuFn, q: ast.ExprIdent, field: string): boolean {
+  let apart: i64[] = [];
   for sel in fx.facts.sels {
-    if (sel.obj == q.name && sel.field != fa.field) {
-      parts = parts.append(source_position(sel.line, sel.col));
+    if (sel.obj == q.name && sel.field != field) {
+      apart = apart.append(source_position(sel.line, sel.col));
     }
   }
   for up in fx.facts.updates {
-    if (up.obj == q.name && up.field == fa.field) {
-      parts = parts.append(source_position(up.line, up.col));
+    if (up.obj == q.name && up.field == field) {
+      apart = apart.append(source_position(up.line, up.col));
     }
   }
-  let n = lu_flow_node(fx.flow, lu_place(q.line, q.col));
+  let at = lu_place(q.line, q.col);
+  let n = -2;
+  let lent: ast.ExprIdent[] = [];
+  let lent_known = false;
   for o in fx.facts.occ {
-    if (o.name == q.name && !lu_has_selection(parts, o.line, o.col) && lu_flow_reaches(fx.flow, n, lu_place(o.line, o.col))) {
+    if (o.name != q.name || o.line == q.line && o.col == q.col || lu_has_selection(apart, o.line, o.col)) {
+      continue;
+    }
+    if (o.line > q.line || o.line == q.line && o.col > q.col) {
+      if (n == -2) {
+        n = lu_flow_node(fx.flow, at);
+      }
+      if (lu_flow_reaches(fx.flow, n, lu_place(o.line, o.col))) {
+        return false;
+      }
+      continue;
+    }
+    if (!lu_flow_reaches(fx.flow, lu_flow_node(fx.flow, lu_place(o.line, o.col)), at)) {
+      continue;
+    }
+    if (util.has_str(fx.facts.escaping, q.name)) {
+      return false;
+    }
+    if (lu_has_selection(fx.facts.scalar_sels, o.line, o.col)) {
+      continue;
+    }
+    if (!lent_known) {
+      lent = lu_lent_in_body(fx, q.name);
+      lent_known = true;
+    }
+    if (!lu_mention_in(lent, o)) {
       return false;
     }
   }
   return true;
+}
+
+// dropped holds the places of the calls whose result a statement drops.
+struct LuLent { fx: LuFn, name: string, at: ast.ExprIdent[], dropped: i64[] }
+
+// The mentions of `name` that the body lends, outside each written lambda.
+function lu_lent_in_body(fx: LuFn, name: string): ast.ExprIdent[] {
+  let r = LuLent { fx: fx, name: name, at: [], dropped: [] };
+  for st in fx.body {
+    r = astwalk.fold_stmt_nodes(st, r, lu_lent_stmt, lu_lent_at, lu_runs_in_place);
+  }
+  return r.at;
+}
+
+function lu_lent_stmt(st: ast.Stmt, own r: LuLent): LuLent {
+  if let ast.StmtExpr(x) = st {
+    if let ast.ExprCall(c) = x.value {
+      return LuLent { ...r, dropped: r.dropped.append(source_position(c.line, c.col)) };
+    }
+  }
+  return r;
+}
+
+function lu_lent_at(n: ast.Expr, own r: LuLent): LuLent {
+  if let ast.ExprCall(c) = n {
+    if (lu_call_can_keep(r.fx, c, lu_has_selection(r.dropped, c.line, c.col))) {
+      return r;
+    }
+  }
+  return LuLent { ...r, at: lu_lent_mentions(r.fx, n, r.name, [], r.at) };
+}
+
+// A call can keep a part that it borrows after it returns: in its result, or
+// in another part that can hold a handle, such as a cell.
+function lu_call_can_keep(fx: LuFn, c: ast.ExprCall, dropped: boolean): boolean {
+  if (!dropped && lu_type_can_hold(fx, c.ty)) {
+    return true;
+  }
+  let one = false;
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    one = lu_part_can_hold(fx, fa.obj);
+  }
+  for part in c.args {
+    if (lu_part_can_hold(fx, part)) {
+      if (one) {
+        return true;
+      }
+      one = true;
+    }
+  }
+  return false;
+}
+
+function lu_part_can_hold(fx: LuFn, e: ast.Expr): boolean {
+  if let ast.ExprString(_) = e {
+    return false;
+  }
+  return !ow_scalar_literal(e) && lu_type_can_hold(fx, ast.expr_ty(e));
+}
+
+// A type that can hold a handle. An unknown type can, and so can a generic
+// built-in type whose arguments the annotation does not give.
+function lu_type_can_hold(fx: LuFn, ty: string): boolean {
+  return ty.len() == 0 || ty == "Cell" || ty == "Option" || ty == "Result" || !ow_holds_no_handle(ty, fx.lenders.decls);
+}
+
+function lu_mention_in(mentions: ast.ExprIdent[], o: LuOcc): boolean {
+  for id in mentions {
+    if (id.line == o.line && id.col == o.col) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function lu_rename_source(fx: LuFn, name: string): string {
@@ -24996,88 +25112,91 @@ function lu_source_read_at(n: ast.Expr, own r: LuSourceReads): LuSourceReads {
       return LuSourceReads { ...r, reads: r.reads + 1 };
     }
   }
-  return LuSourceReads { ...r, reads: r.reads + lu_lent_reads(r.fx, n, r.name, r.fields) };
+  return LuSourceReads { ...r, reads: r.reads + lu_lent_mentions(r.fx, n, r.name, r.fields, []).len() };
 }
 
 function lu_runs_in_place(e: ast.Expr): boolean {
   return astwalk.not_lambda(e) || desugared_lambda(e);
 }
 
-// The parts of `name` that `e` lends: the arguments of a call that do not go
-// to own parameters, the operands of an operator, and the array of an index
-// read that is a copy.
-function lu_lent_reads(fx: LuFn, e: ast.Expr, name: string, fields: string[]): i32 {
+// The mentions of `name` in the parts that `e` lends: the arguments of a call
+// that do not go to own parameters, the operands of an operator, and the
+// array of an index read that is a copy.
+function lu_lent_mentions(fx: LuFn, e: ast.Expr, name: string, fields: string[], own acc: ast.ExprIdent[]): ast.ExprIdent[] {
   match (e) {
     ast.ExprCall(c) => {
-      return lu_lent_call_reads(fx, c, name, fields);
+      return lu_lent_call_mentions(fx, c, name, fields, acc);
     },
     ast.ExprBinary(b) => {
-      return lu_lent_read(b.left, name, fields) + lu_lent_read(b.right, name, fields);
+      return lu_lent_mention(b.right, name, fields, lu_lent_mention(b.left, name, fields, acc));
     },
     ast.ExprUnary(u) => {
       if (util.has_str(["-", "!", "~"], u.op)) {
-        return lu_lent_read(u.operand, name, fields);
+        return lu_lent_mention(u.operand, name, fields, acc);
       }
     },
     ast.ExprIndex(x) => {
       if (lu_copy_type(x.ty)) {
-        return lu_lent_read(x.array, name, fields);
+        return lu_lent_mention(x.array, name, fields, acc);
       }
     },
     _ => {}
   }
-  return 0;
+  return acc;
 }
 
 // A method that a declaration with an own parameter names can take each
 // part. A callee value can take each argument. A call whose result can
 // borrow from an argument lends none of them.
-function lu_lent_call_reads(fx: LuFn, c: ast.ExprCall, name: string, fields: string[]): i32 {
+function lu_lent_call_mentions(fx: LuFn, c: ast.ExprCall, name: string, fields: string[], own acc: ast.ExprIdent[]): ast.ExprIdent[] {
   if (lu_call_site_borrows(fx, c)) {
-    return 0;
+    return acc;
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
     if (fx.ofuncs.methods.has(fa.field)) {
-      return 0;
+      return acc;
     }
-    return lu_lent_read(fa.obj, name, fields) + lu_lent_args(c.args, [], name, fields);
+    return lu_lent_args(c.args, [], name, fields, lu_lent_mention(fa.obj, name, fields, acc));
   }
   let cname = ow_ident_name(c.callee);
   if (cname.len() == 0 || util.has_str(fx.params, cname) || lu_decl_count(fx, cname) > 0) {
-    return 0;
+    return acc;
   }
-  return lu_lent_args(c.args, ow_func_flags(fx.ofuncs, cname), name, fields);
+  return lu_lent_args(c.args, ow_func_flags(fx.ofuncs, cname), name, fields, acc);
 }
 
-function lu_lent_args(args: ast.Expr[], flags: boolean[], name: string, fields: string[]): i32 {
-  let reads = 0;
+function lu_lent_args(args: ast.Expr[], flags: boolean[], name: string, fields: string[], own acc: ast.ExprIdent[]): ast.ExprIdent[] {
   for i in 0..args.len() {
     if (i >= flags.len() || !flags[i]) {
-      reads += lu_lent_read(args[i], name, fields);
+      acc = lu_lent_mention(args[i], name, fields, acc);
     }
   }
-  return reads;
+  return acc;
 }
 
-// One when `e` is `name`, or a path into a field of `name` that is not in
-// `fields` and is not a copy. The tally counts the other paths. An index read
-// that is a copy counts for itself.
-function lu_lent_read(e: ast.Expr, name: string, fields: string[]): i32 {
+// The mention of `name` when `e` is `name`, or a path into a field of `name`
+// that is not in `fields` and is not a copy. The tally counts the other
+// paths. An index read that is a copy counts for itself.
+function lu_lent_mention(e: ast.Expr, name: string, fields: string[], own acc: ast.ExprIdent[]): ast.ExprIdent[] {
   if let ast.ExprIndex(x) = e {
     if (!lu_copy_type(x.ty)) {
-      return lu_lent_read(x.array, name, fields);
+      return lu_lent_mention(x.array, name, fields, acc);
     }
   }
   if let ast.ExprFieldAccess(fa) = e {
     let root = ow_enclosing_field(fa);
-    if (ow_ident_name(root.obj) == name && !util.has_str(fields, root.field) && !lu_copy_type(root.ty)) {
-      return 1;
+    if let ast.ExprIdent(id) = root.obj {
+      if (id.name == name && !util.has_str(fields, root.field) && !lu_copy_type(root.ty)) {
+        return acc.append(id);
+      }
     }
   }
-  if (ow_ident_name(e) == name) {
-    return 1;
+  if let ast.ExprIdent(id) = e {
+    if (id.name == name) {
+      return acc.append(id);
+    }
   }
-  return 0;
+  return acc;
 }
 
 // The mention of `first.name` in `v` that comes last, or `first`.
@@ -26911,7 +27030,7 @@ function lu_scrutinee_owned(fx: LuFn, e: ast.Expr): boolean {
 }
 
 // A field that a destructure takes from a fresh for-each binding at its
-// last use, or the one read of a field of that binding, declared once in
+// last use, or a read that takes a field of that binding, declared once in
 // the loop body: it is fresh on each round.
 function lu_unpacked_elem(fx: LuFn, site: LuSite, name: string): boolean {
   if (lu_decl_count(fx, name) != 1 || !lu_only_fresh_assigns(fx, name, [])) {
@@ -26929,8 +27048,9 @@ function lu_unpacked_elem(fx: LuFn, site: LuSite, name: string): boolean {
     return false;
   };
   if let ast.ExprFieldAccess(fa) = init {
-    let h = ow_ident_name(fa.obj);
-    return h.len() > 0 && lu_elem_fresh(fx, site, h) && !util.has_str(fx.facts.captured, h) && lu_sole_field_read(fx, fa);
+    if let ast.ExprIdent(q) = fa.obj {
+      return lu_elem_fresh(fx, site, q.name) && !util.has_str(fx.facts.captured, q.name) && !lu_read_repeats(fx, q, lu_binding_life(site, q.name).loop_depth) && lu_takes_field(fx, q, fa.field);
+    }
   }
   return false;
 }
@@ -27889,7 +28009,7 @@ function lu_function(fn: ast.FuncDecl, facts: LuFacts, spans: LuSpan[], ofuncs: 
   for v in facts.vars {
     decls = decls.append(v.name);
   }
-  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, decls: util.name_index(decls), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, false, []), fresh: [], fresh_known: false, flow: lu_flow(fn.body, spans) };
+  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, decls: util.name_index(decls), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, flow: lu_flow(fn.body, spans), body: fn.body };
 }
 
 // `fn` is resolved with lu_resolved, so each lambda in its body is resolved too.
