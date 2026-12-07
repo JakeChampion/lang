@@ -65,11 +65,11 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | C code passes a struct by value to a Fern function | Absent, #19782 | A callback target takes a struct by its address and reads it with `c_load`. |
 | Objective-C blocks | Absent, #19782 | No block literal support. |
 | Apple arm64 calling convention | Absent, #19781 | `compiler/cabi.fern` has System V and AAPCS64. Apple packs stack arguments and puts all variadic arguments on the stack. |
-| Threads | Absent, #19783 | `std/worker` forks a process on Darwin. Reference counts are not atomic. |
-| Objective-C messages and delegate classes | Absent, #19784 | No `objc_msgSend` use in the repository. |
+| Threads | Present for callbacks, #19783 | A `@norc` callback runs on a thread that a framework made. It calls C imports of at most six integers, and `std/handover` moves words to the thread of the program. `TestArm64DarwinForeignThread` runs it on Apple Silicon. Reference counts are not atomic, and `std/worker` forks a process on Darwin. |
+| Objective-C messages and delegate classes | Present, #19784 | `std/objc` sends messages and makes classes. `TestArm64DarwinObjC` runs it on Apple Silicon. Blocks are not present. |
 | Application bundle, `Info.plist`, entitlements | Absent, #19785 | No bundle writer in `compiler/`. |
 | Signature with a stable identity | Absent, #19785 | `macho_code_signature` writes an ad hoc CodeDirectory. macOS loses the Screen Recording permission of an ad hoc binary at each build. |
-| Keychain | Absent, #19789 | The fallback is a file with mode 0600. |
+| Keychain | Present, #19789 | `std/keychain` keeps a generic password item. It tries the data protection keychain first, which needs the entitlement of #19785. `TestArm64DarwinKeychain` runs it on Apple Silicon. The host program does not use it yet. |
 | ScreenCaptureKit, VideoToolbox, CoreGraphics events, AppKit | Absent | Each needs #19781 to #19784. They are application bindings, not compiler work. |
 
 ### Android client (`arm64-android`)
@@ -110,7 +110,7 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Bounded queue, slot that keeps the latest value | Present in the application | `examples/remote/queue.fern`. |
 | UDP broadcast discovery | Present | `examples/android/walkie/lan.fern`. |
 | Multicast, mDNS | Absent, #19786 | `std/dns` is a resolver only. |
-| QR code | Absent, #19787 | |
+| QR code | Present | `std/qr`: `encode`, `encode_with`, `Code.text`. Byte mode, versions 1 to 40, the four levels. Encode only. |
 | Package capability for screen capture or input | Absent | `internal/pkg/caps` has `env`, `fs`, `mmio`, `net`, `privileged`, `random`, `subprocess` and `time`. A C import of a package is `privileged`. |
 
 ## Decisions that the inventory makes possible
@@ -138,8 +138,8 @@ release. The host releases each pressed key and button when the control
 connection closes.
 
 **Foreign threads do not touch the Fern heap.** A framework callback copies
-plain words into a bounded ring and wakes the reactor. #19783 has the
-contract. The frame queue of the host keeps the latest raw frame only.
+plain words into a bounded ring and wakes the reactor. The callback is a
+`@norc` function, and `std/handover` has the ring. The frame queue of the host keeps the latest raw frame only.
 
 **Location.** The application is in `examples/remote/`, with one module
 for each boundary: `protocol`, `session`, `queue`, `input`, `capture`,
@@ -245,8 +245,8 @@ function descending(a: usize, b: usize): i32 {
 `descending_entry()` to `c_qsort`. `TestArm64DarwinCallbacks` in
 `internal/testing/e2e` runs such a program on the macOS lane. The entry
 takes no lock, so C code must call it on the thread of the program, during
-a call that the program made. A call from a thread that a framework made is
-#19783.
+a call that the program made. A callback for a thread that a framework made
+is a `@norc` function, which `std/handover` serves.
 
 | Command | Result |
 | --- | --- |

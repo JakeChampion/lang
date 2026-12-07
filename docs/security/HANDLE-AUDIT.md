@@ -253,6 +253,13 @@ A written lambda and a deferred action can run later, so a mention in one of the
 A loop deeper than the binding of the owner runs the `let` again on the same value.
 The `let` takes nothing there.
 
+A local that a loan reads keeps the loan until the value of the local ends.
+A call that takes a field of the local ends that value.
+A `let` that reads the local at its last use gives the value to the new local.
+The value then ends when the new local, or a field of it, moves.
+A cell from `cell_new` holds a loan of its argument, as a variant holds a loan of its payload.
+A use of a loan after the end of its value is `E050`.
+
 | Pattern | Code | Case |
 |---|---|---|
 | A deferred consuming close, then a read of the handle | accepted | `handle_defer_closes_at_exit` |
@@ -288,6 +295,12 @@ The `let` takes nothing there.
 | A field taken by a `let` while an earlier `let` borrows the same field | `E051` | `diag_e051_field_taken_while_field_borrowed` |
 | A field taken by a `let` after a call that can keep the owner in a cell | `E051` | `diag_e051_field_taken_after_cell_store` |
 | A field taken by a `let` in a loop deeper than the binding of its owner | `E051` | `diag_e051_field_taken_in_loop`, `diag_e051_foreach_field_local_inner_loop` |
+| Loans that end before an alias of the owner, or a field of the owner, moves | accepted | `handle_loans_end_before_the_move` |
+| A field moved by a call while a result of a call borrows the owner | `E050` | `diag_e050_field_arg_after_live_loan` |
+| A field moved by a call while an alias holds the owner | `E050` | `diag_e050_field_arg_after_alias` |
+| A cell read after the move of the value that `cell_new` stored | `E050` | `diag_e050_cell_holds_consumed_value` |
+| A loan of the owner read after an alias of the owner, or a field of the alias, moves | `E050` | `diag_e050_loan_after_alias_consumed`, `diag_e050_loan_after_alias_chain_consumed`, `diag_e050_loan_after_alias_field_consumed` |
+| A callback that captures the owner, called after an alias of the owner moves | `E050` | `diag_e050_callback_after_alias_consumed` |
 | A field of an `own` parameter closed by a call in a match tag whose arms all leave the statement | accepted | `owned_field_moves_in_match_tag` |
 | An own parameter closed each round of a loop | `E050` | `diag_e050_owned_handle_consumed_inside_loop` |
 
