@@ -1,0 +1,69 @@
+// DER encodings for the signatures that the compiler writes: the APK and
+// bundle signatures of Android, and the code signatures of macOS.
+import "./util";
+
+// The element with the tag `tag` and the content `content`.
+pub function der(tag: i32, content: [u8]): u8[] {
+  let out = util.put_u8([], tag);
+  let n = content.len();
+  if (n < 128) {
+    out = util.put_u8(out, n);
+  } else if (n < 256) {
+    out = util.put_u8(util.put_u8(out, 129), n);
+  } else if (n < 65536) {
+    out = util.put_u8(util.put_u8(util.put_u8(out, 130), n >> 8), n);
+  } else {
+    out = util.put_u8(util.put_u8(util.put_u8(util.put_u8(out, 131), n >> 16), n >> 8), n);
+  }
+  return util.append_bytes(out, content);
+}
+
+// The elements `parts`, one after the other, as the content of `tag`.
+pub function joined(tag: i32, parts: u8[][]): u8[] {
+  let out: u8[] = [];
+  for p in parts {
+    out = util.append_bytes(out, p);
+  }
+  return der(tag, out);
+}
+
+pub function seq(parts: u8[][]): u8[] {
+  return joined(48, parts);
+}
+
+// An object identifier from the bytes of its content.
+pub function oid(bytes: u8[]): u8[] {
+  return der(6, bytes);
+}
+
+// An object identifier from its dotted form, such as "1.2.840.113549.1.7.2".
+pub function object_id(dotted: string): u8[] {
+  let arcs: i64[] = [];
+  for part in dotted.split(".") {
+    let v = 0i64;
+    for i in 0..part.len() {
+      v = v * 10i64 + (part[i] - b'0') as i64;
+    }
+    arcs = arcs.append(v);
+  }
+  let out = util.put_u8([], (arcs[0] * 40i64 + arcs[1]) as i32);
+  for k in 2..arcs.len() {
+    let v = arcs[k];
+    let groups: i32[] = [(v & 127i64) as i32];
+    v >>= 7;
+    while (v > 0i64) {
+      groups = groups.append((v & 127i64) as i32 | 128);
+      v >>= 7;
+    }
+    let j = groups.len() - 1;
+    while (j >= 0) {
+      out = util.put_u8(out, groups[j]);
+      j -= 1;
+    }
+  }
+  return der(6, out);
+}
+
+pub function bit_string(b: [u8]): u8[] {
+  return der(3, util.append_bytes([0 as u8], b));
+}
