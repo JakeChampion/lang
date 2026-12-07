@@ -69,6 +69,7 @@ same_but_date() {
 toolchain() {
   echo "== toolchain"
   mise upgrade --bump
+  keep_higher_pins
   # The adapter is an http: tool mise cannot look up; it ships from the
   # wasmtime release and must stay at its version, as must the wasm e2e
   # suite's own pin, which TestWasmtimePinMatchesCI holds to mise.toml.
@@ -81,8 +82,22 @@ toolchain() {
   pin_mise_release "$(curl -fsSL --max-time 60 https://mise.jdx.dev/VERSION)"
   mise install
   eval "$(scripts/toolchain-env)"
+  python3 -B scripts/gen-component-types
   toolchain_tables
   git status --short
+}
+
+keep_higher_pins() {
+  # mise takes the release that upstream marks as its latest. That release can
+  # be a patch of an older line, which is lower than the committed pin.
+  local name old new
+  while IFS=$'\t' read -r name old; do
+    new="$(sed -nE "s/^$name = \"([^\"]+)\"$/\1/p" mise.toml)"
+    if [ -n "$new" ] && [ "$new" != "$old" ] && [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -n 1)" = "$old" ]; then
+      echo "$name stays at $old: the upstream latest release $new is lower"
+      sed -i -E "s/^$name = \"[^\"]+\"$/$name = \"$old\"/" mise.toml
+    fi
+  done < <(git show HEAD:mise.toml | sed -nE 's/^([a-z0-9-]+) = "([^"]+)"$/\1\t\2/p')
 }
 
 pin_mise_release() {
