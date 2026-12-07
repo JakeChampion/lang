@@ -111,6 +111,7 @@ A `Socket` held as a `Socket` is refused the same way.
 | A handle moved into the literal argument of a call, and a later call that borrows the local that the first call initialized | accepted | `owner_moved_into_an_argument_lends_through_its_holder` |
 | A local that borrows a handle directly, used after the handle moved into another local | `E050` | `diag_e050_direct_borrow_after_owner_moved_into_holder` |
 | A map that `insert` returns, or an array that `append` returns, used after the close of the handle it holds | `E050` | `diag_e050_handle_kept_by_builtin_map_insert`, `diag_e050_handle_kept_by_builtin_array_append` |
+| A loan of a sibling field after a field move, a loan used before a field move, and a destructured local or a for-each variable consumed in a loop body | accepted | `handle_field_moved_beside_other_loans` |
 | A built-in method result that cannot hold a handle, used after the close, and a close after the last use of the map that holds the handle | accepted | `builtin_method_lends_only_to_a_holder_of_its_kind` |
 | An array that an assignment replaces after the close of its handle, used after the assignment | accepted | `handle_holder_reassigned_after_close` |
 | A holder that an assignment replaces on one branch only, used after the branches join | `E050` | `diag_e050_handle_holder_reassigned_on_one_branch` |
