@@ -1626,7 +1626,81 @@ pub function param_parts(f: ssasem.Func, ty: typeinfo.Type): typeinfo.Type[] {
   if (option_payload(f, ty).len() == 1) {
     return laid_parts(f, ty);
   }
-  return record_parts(f, ty, true, 8);
+  let parts = record_parts(f, ty, true, 8);
+  if (parts.len() > 0) {
+    return parts;
+  }
+  return param_layout(f, ty).types;
+}
+
+// The parts of a record parameter with a field that is a record of scalars:
+// the scalars at each depth, in order. `start` holds the first part of each
+// field, and `nested` marks a field that travels as its fields.
+pub struct ParamLayout { types: typeinfo.Type[], start: i32[], nested: boolean[] }
+
+// The layout of a record whose fields are scalars and records of scalars,
+// with at least one record, in eight parts at most. Empty when the record
+// travels as the parts record_parts gives.
+pub function param_layout(f: ssasem.Func, ty: typeinfo.Type): ParamLayout {
+  let none = ParamLayout { types: [], start: [], nested: [] };
+  if (option_payload(f, ty).len() == 1 || record_parts(f, ty, true, 8).len() > 0) {
+    return none;
+  }
+  let parts = parts_of(f, ty);
+  if (parts.tuple || parts.types.len() == 0 || ssasem.has_finalizer(f, ty) || ssasem.holds_view(f, ty)) {
+    return none;
+  }
+  let types: typeinfo.Type[] = [];
+  let start: i32[] = [];
+  let nested: boolean[] = [];
+  for t in parts.types {
+    start = start.append(types.len());
+    if (ssasem.is_scalar(t)) {
+      types = types.append(t);
+      nested = nested.append(false);
+      continue;
+    }
+    let inner = scalar_record(f, t);
+    if (inner.len() == 0) {
+      return none;
+    }
+    types = util.append_all(types, inner);
+    nested = nested.append(true);
+  }
+  if (types.len() == parts.types.len() || types.len() > 8) {
+    return none;
+  }
+  return ParamLayout { types: types, start: start, nested: nested };
+}
+
+// The fields of record `t` when each one is a scalar, or nothing.
+function scalar_record(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
+  if (semrecords.find(f.records, t) < 0 || ssasem.has_finalizer(f, t) || ssasem.holds_view(f, t)) {
+    return [];
+  }
+  let parts = parts_of(f, t);
+  for x in parts.types {
+    if (!ssasem.is_scalar(x)) {
+      return [];
+    }
+  }
+  return parts.types;
+}
+
+// A field read of parameter `p` laid out as `lay`: a copy of a scalar part,
+// or the nested record built again from its parts. A later pass removes a
+// record that is only read.
+function nested_read(ins: ssa.SInst, result: i32, p: i32, lay: ParamLayout): ssa.SInst {
+  let j = ins.imm;
+  let first = p + lay.start[j];
+  if (!lay.nested[j]) {
+    return ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.COPY, result: result, args: [first], imm: 0, str: "", counted: false };
+  }
+  let end = p + lay.types.len();
+  if (j + 1 < lay.start.len()) {
+    end = p + lay.start[j + 1];
+  }
+  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_new(), result: result, args: consecutive(first, end - first), imm: 0, str: "", counted: false };
 }
 
 // The parts a field can be laid out as in the box of its record: as
@@ -1722,11 +1796,16 @@ pub function split_param(f: ssasem.Func, p: i32, types: typeinfo.Type[]): ssasem
   // record rebuilt from its scalar parameters.
   let rebuilt = f.graph.nvals + extra;
   let joined = joins_value(f.graph, p);
+  let lay = param_layout(f, f.params[p]);
   let blocks: ssa.SBlock[] = [];
   for b in f.graph.blocks {
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
       if (ins.args.len() == 1 && ins.args[0] == p && ins.kind_tag != ssa.COPY && !takes_whole(ins) && ins.kind_tag != ssasem.call()) {
+        if (lay.start.len() > 0) {
+          insts = insts.append(nested_read(ins, moved(map, ins.result), p, lay));
+          continue;
+        }
         insts = insts.append(read_of_parts(ins, moved(map, ins.result), consecutive(p, types.len()), payload));
         continue;
       }
@@ -1979,6 +2058,10 @@ function emitted(w: Words, t: typeinfo.Type, ins: ssa.SInst): Words {
 // A record's fields: the arguments of a record built for the site, or reads
 // of any other record.
 function record_words(w0: Words, a: i32, ty: typeinfo.Type, defs: ssa.SInst[]): Words {
+  let lay = param_layout(w0.b.f, ty);
+  if (lay.start.len() > 0) {
+    return nested_words(w0, a, ty, lay, defs);
+  }
   let parts = parts_of(w0.b.f, ty);
   let d = ssa.copy_source(defs, a);
   if (d.kind_tag == ssasem.record_new() && d.args.len() == parts.types.len() && ssasem.update_base(d) < 0) {
@@ -1987,6 +2070,42 @@ function record_words(w0: Words, a: i32, ty: typeinfo.Type, defs: ssa.SInst[]): 
   let w = w0;
   for i in 0..parts.types.len() {
     w = emitted(w, parts.types[i], ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: 0, args: [a], imm: i, str: parts.names[i], counted: false });
+  }
+  return w;
+}
+
+// The parts of a record laid out as `lay`. A record built for the site, and
+// a nested record built for it, hand on their arguments. Any other record is
+// read field by field.
+function nested_words(w0: Words, a: i32, ty: typeinfo.Type, lay: ParamLayout, defs: ssa.SInst[]): Words {
+  let parts = parts_of(w0.b.f, ty);
+  let d = ssa.copy_source(defs, a);
+  let built = d.kind_tag == ssasem.record_new() && d.args.len() == parts.types.len() && ssasem.update_base(d) < 0;
+  let w = w0;
+  for j in 0..parts.types.len() {
+    let field = -1;
+    if (built) {
+      field = d.args[j];
+    } else {
+      let read = emitted(Words { ...w, args: [] }, parts.types[j], ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: 0, args: [a], imm: j, str: parts.names[j], counted: false });
+      w = Words { b: read.b, args: w.args };
+      field = read.b.result;
+    }
+    if (!lay.nested[j]) {
+      w = Words { ...w, args: w.args.append(field) };
+      continue;
+    }
+    let inner = parts_of(w.b.f, parts.types[j]);
+    if (built) {
+      let e = ssa.copy_source(defs, field);
+      if (e.kind_tag == ssasem.record_new() && e.args.len() == inner.types.len() && ssasem.update_base(e) < 0) {
+        w = Words { ...w, args: util.append_all(w.args, e.args) };
+        continue;
+      }
+    }
+    for k in 0..inner.types.len() {
+      w = emitted(w, inner.types[k], ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: 0, args: [field], imm: k, str: inner.names[k], counted: false });
+    }
   }
   return w;
 }

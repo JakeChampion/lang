@@ -318,6 +318,7 @@ func TestDWARFMixedStructVars(t *testing.T) {
 }
 
 func TestDWARFNestedStructVars(t *testing.T) {
+	// Each case calls area through a function value, so r uses the boxed ABI.
 	const point = "struct Point { x: i32, y: i32 }\n" +
 		"struct Rect { origin: Point, w: i32, h: i32 }\n" +
 		"@noinline function area(r: Rect): i32 { return r.w * r.h; }\n"
@@ -328,14 +329,16 @@ func TestDWARFNestedStructVars(t *testing.T) {
 		// Every read of origin takes it apart, so Rect holds its fields in place.
 		{"in-place", "function main(): i32 {\n" +
 			"    let r: Rect = Rect { origin: Point { x: 3, y: 4 }, w: 5, h: 6 };\n" +
-			"    return area(r) + r.origin.x;\n" +
+			"    let a: (Rect) => i32 = area;\n" +
+			"    return a(r) + r.origin.x;\n" +
 			"}\n", true},
 		// A function value takes origin whole, so it stays a box.
 		{"boxed", "function px(p: Point): i32 { return p.x; }\n" +
 			"function main(): i32 {\n" +
 			"    let r: Rect = Rect { origin: Point { x: 3, y: 4 }, w: 5, h: 6 };\n" +
 			"    let g: (Point) => i32 = px;\n" +
-			"    return area(r) + g(r.origin);\n" +
+			"    let a: (Rect) => i32 = area;\n" +
+			"    return a(r) + g(r.origin);\n" +
 			"}\n", false},
 	}
 	bin := buildFernCLI(t)
