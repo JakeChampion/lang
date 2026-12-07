@@ -83,3 +83,52 @@ func TestSelfHostRcCertifyCensusKnowsInstanceABIs(t *testing.T) {
 		t.Fatalf("main: want no unproved value once its callee's ABI is known:\n%s", out)
 	}
 }
+
+// f takes its Option counted, and the arm where the test finds None releases
+// it. The release of a null does nothing, so each path of f is balanced.
+func TestSelfHostRcCertifyReleaseOfAProvedNull(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `struct Scope { names: string[] }
+struct Held { s: Option[Scope], k: i32 }
+
+@noinline
+function take(s: Option[Scope], k: i32): Held {
+  return Held { s: s, k: k + 1 };
+}
+
+@noinline
+function f(s: Option[Scope], xs: i32[]): boolean {
+  let n = take(s, 1);
+  if let None = s {
+    if (n.k > 3) { return true; }
+  }
+  for x in xs {
+    if (take(s, x).k > 5) { return true; }
+  }
+  return false;
+}
+
+function main(): i32 {
+  let s: Option[Scope] = Some(Scope { names: ["a" + "b"] });
+  let r = f(s, [1, 2, 9]);
+  let t = f(None, [1]);
+  if (r && !t) { return 0; }
+  return 1;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census f tracked=\d+ unproved=0 `).MatchString(out) {
+		t.Fatalf("f: want no unproved value:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants f refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of f: want none missed:\n%s", out)
+	}
+}
