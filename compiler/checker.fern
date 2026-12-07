@@ -24700,15 +24700,18 @@ function lu_unpack_expr_in(fx: LuFn, init: ast.Expr, seen: string[]): boolean {
 // More loops are around the read at q than the `depth` loops around the
 // binding of q: one of them runs the read again on the same value.
 function lu_read_repeats(fx: LuFn, q: ast.ExprIdent, depth: i32): boolean {
-  let loops = 0;
+  let left = depth;
   let n = lu_flow_node(fx.flow, lu_place(q.line, q.col));
   while (n >= 0) {
     if (fx.flow.looping[n]) {
-      loops += 1;
+      if (left == 0) {
+        return true;
+      }
+      left -= 1;
     }
     n = fx.flow.owner[fx.flow.block[n]];
   }
-  return loops > depth;
+  return false;
 }
 
 function lu_selection_count(fx: LuFn, h: string): i32 {
@@ -24883,13 +24886,16 @@ function lu_call_can_keep(fx: LuFn, c: ast.ExprCall, dropped: boolean): boolean 
   if let ast.ExprFieldAccess(fa) = c.callee {
     parts = parts.append(fa.obj);
   }
-  let holders = 0;
+  let one = false;
   for part in parts {
     if (lu_part_can_hold(fx, part)) {
-      holders += 1;
+      if (one) {
+        return true;
+      }
+      one = true;
     }
   }
-  return holders > 1;
+  return false;
 }
 
 function lu_part_can_hold(fx: LuFn, e: ast.Expr): boolean {
