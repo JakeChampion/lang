@@ -24816,11 +24816,7 @@ function lu_path_read_at(n: ast.Expr, own r: LuPathReads): LuPathReads {
 
 // The read `q.field` takes the field when no other mention of q reads the
 // field with it. A mention that selects another field, or that is the base
-// of a literal that replaces the field, does not read it. A mention that no
-// run has together with the read does not count. A mention before the read
-// must end before it: a part that an operator borrows, a part that a call
-// borrows and cannot keep, or a copy of a scalar. A written lambda and a
-// deferred action can run later.
+// of a literal that replaces the field, does not read it.
 function lu_takes_field(fx: LuFn, q: ast.ExprIdent, field: string): boolean {
   let apart: i64[] = [];
   for sel in fx.facts.sels {
@@ -24833,12 +24829,21 @@ function lu_takes_field(fx: LuFn, q: ast.ExprIdent, field: string): boolean {
       apart = apart.append(source_position(up.line, up.col));
     }
   }
+  return lu_quiet_at(fx, q.name, q, apart, true);
+}
+
+// No loan of `name` is live at `q`. A mention that no run has together with
+// q does not count. A mention before q must end before it: a part that an
+// operator borrows, a part that a call borrows and cannot keep, or a copy of
+// a scalar. A written lambda and a deferred action can run later. With
+// `deep`, a call can keep nothing in a result that a dead local holds.
+function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], deep: boolean): boolean {
   let at = lu_place(q.line, q.col);
   let n = -2;
   let lent: ast.ExprIdent[] = [];
   let lent_known = false;
   for o in fx.facts.occ {
-    if (o.name != q.name || o.line == q.line && o.col == q.col || lu_has_selection(apart, o.line, o.col)) {
+    if (o.name != name || o.line == q.line && o.col == q.col || lu_has_selection(apart, o.line, o.col)) {
       continue;
     }
     if (o.line > q.line || o.line == q.line && o.col > q.col) {
@@ -24853,14 +24858,14 @@ function lu_takes_field(fx: LuFn, q: ast.ExprIdent, field: string): boolean {
     if (!lu_flow_reaches(fx.flow, lu_flow_node(fx.flow, lu_place(o.line, o.col)), at)) {
       continue;
     }
-    if (util.has_str(fx.facts.escaping, q.name)) {
+    if (util.has_str(fx.facts.escaping, name)) {
       return false;
     }
     if (lu_has_selection(fx.facts.scalar_sels, o.line, o.col)) {
       continue;
     }
     if (!lent_known) {
-      lent = lu_lent_in_body(fx, q.name);
+      lent = lu_lent_in_body(fx, name, q, deep);
       lent_known = true;
     }
     if (!lu_mention_in(lent, o)) {
@@ -24870,12 +24875,13 @@ function lu_takes_field(fx: LuFn, q: ast.ExprIdent, field: string): boolean {
   return true;
 }
 
-// dropped holds the places of the calls whose result a statement drops.
-struct LuLent { fx: LuFn, name: string, at: ast.ExprIdent[], dropped: i64[] }
+// dropped holds the places of the calls whose result a statement drops, or
+// whose result a local holds that no run uses at `q`.
+struct LuLent { fx: LuFn, name: string, at: ast.ExprIdent[], dropped: i64[], q: ast.ExprIdent, deep: boolean }
 
 // The mentions of `name` that the body lends, outside each written lambda.
-function lu_lent_in_body(fx: LuFn, name: string): ast.ExprIdent[] {
-  let r = LuLent { fx: fx, name: name, at: [], dropped: [] };
+function lu_lent_in_body(fx: LuFn, name: string, q: ast.ExprIdent, deep: boolean): ast.ExprIdent[] {
+  let r = LuLent { fx: fx, name: name, at: [], dropped: [], q: q, deep: deep };
   for st in fx.body {
     r = astwalk.fold_stmt_nodes(st, r, lu_lent_stmt, lu_lent_at, lu_runs_in_place);
   }
@@ -24888,13 +24894,32 @@ function lu_lent_stmt(st: ast.Stmt, own r: LuLent): LuLent {
       return LuLent { ...r, dropped: r.dropped.append(source_position(c.line, c.col)) };
     }
   }
+  if let ast.StmtVar(v) = st {
+    if let ast.ExprCall(c) = v.init {
+      if (r.deep && lu_result_dead(r.fx, v, r.q)) {
+        return LuLent { ...r, dropped: r.dropped.append(source_position(c.line, c.col)) };
+      }
+    }
+  }
   return r;
+}
+
+// The local that `v` declares holds no loan at `q`.
+function lu_result_dead(fx: LuFn, v: ast.StmtVar, q: ast.ExprIdent): boolean {
+  if (ast.destructures(v) || v.name == q.name || lu_decl_count(fx, v.name) != 1 || util.has_str(fx.params, v.name)) {
+    return false;
+  }
+  return lu_quiet_at(fx, v.name, q, [], false);
 }
 
 function lu_lent_at(n: ast.Expr, own r: LuLent): LuLent {
   if let ast.ExprCall(c) = n {
-    if (lu_call_can_keep(r.fx, c, lu_has_selection(r.dropped, c.line, c.col))) {
+    let dropped = lu_has_selection(r.dropped, c.line, c.col);
+    if (lu_call_can_keep(r.fx, c, dropped)) {
       return r;
+    }
+    if (dropped) {
+      return LuLent { ...r, at: lu_lent_call_parts(r.fx, c, r.name, [], r.at) };
     }
   }
   return LuLent { ...r, at: lu_lent_mentions(r.fx, n, r.name, [], r.at) };
@@ -25140,13 +25165,17 @@ function lu_lent_mentions(fx: LuFn, e: ast.Expr, name: string, fields: string[],
   return acc;
 }
 
-// A method that a declaration with an own parameter names can take each
-// part. A callee value can take each argument. A call whose result can
-// borrow from an argument lends none of them.
+// A call whose result can borrow from an argument lends none of them.
 function lu_lent_call_mentions(fx: LuFn, c: ast.ExprCall, name: string, fields: string[], own acc: ast.ExprIdent[]): ast.ExprIdent[] {
   if (lu_call_site_borrows(fx, c)) {
     return acc;
   }
+  return lu_lent_call_parts(fx, c, name, fields, acc);
+}
+
+// A method that a declaration with an own parameter names can take each
+// part. A callee value can take each argument.
+function lu_lent_call_parts(fx: LuFn, c: ast.ExprCall, name: string, fields: string[], own acc: ast.ExprIdent[]): ast.ExprIdent[] {
   if let ast.ExprFieldAccess(fa) = c.callee {
     if (fx.ofuncs.methods.has(fa.field)) {
       return acc;
