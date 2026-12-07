@@ -20,9 +20,11 @@
 # A BASELINE THAT CHANGED AFTER MEASURED_SHA IS LEFT. Someone set its rows
 # from a newer measurement, and the rows here are older.
 #
-# NO RE-BANK OF A RE-BANK. When MEASURED_SHA is itself a commit of this
-# script, a row that is off its pin again does not repeat to the digit. The
-# script stops, so that it cannot push in a loop.
+# NO RE-BANK OF A RE-BANK. When MEASURED_SHA is a commit of this script that
+# sits directly on the commit it measured, a row that is off its pin again does
+# not repeat to the digit. The script stops, so that it cannot push in a loop.
+# A re-bank that sits on merges with no measurement of their own is measured
+# like a merge: main cancels the Perf run of a merge when the next one lands.
 #
 # A REFUSED PUSH IS A WARNING. Branch protection can refuse the token. The
 # lane is then as red as it was, and a person re-banks with scripts/rebank.
@@ -41,7 +43,8 @@ warn() {
   if [ -n "${GITHUB_ACTIONS:-}" ]; then printf '::warning title=rebank-main::%s\n' "$1"; else printf 'rebank-main: %s\n' "$1" >&2; fi
 }
 
-if git log -1 --format=%s "$measured" | grep -qF "$subject"; then
+if git log -1 --format=%s "$measured" | grep -qF "$subject" &&
+  [ "$(git log -1 --format=%B "$measured" | sed -n 's/.* off their pins at \([0-9a-f]\{40\}\)\.$/\1/p')" = "$(git rev-parse "$measured^")" ]; then
   warn "$measured is a re-bank, and rows are off their pins again. A person must examine them."
   exit 0
 fi
