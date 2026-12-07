@@ -2099,8 +2099,9 @@ function nested_words(w0: Words, a: i32, ty: typeinfo.Type, lay: ParamLayout, de
     if (built) {
       field = d.args[j];
     } else {
+      let args = w.args;
       let read = emitted(Words { ...w, args: [] }, parts.types[j], ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: 0, args: [a], imm: j, str: parts.names[j], counted: false });
-      w = Words { b: read.b, args: w.args };
+      w = Words { b: read.b, args: args };
       field = read.b.result;
     }
     if (!lay.nested[j]) {
@@ -2146,9 +2147,10 @@ function option_words(w0: Words, a: i32, payload: typeinfo.Type, defs: ssa.SInst
     inner = d.args[0];
   } else {
     w = emitted(w, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.variant_is(), result: 0, args: [a], imm: 0, str: "Some", counted: false });
-    let read = emitted(w, payload, ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.variant_get(), result: 0, args: [a], imm: 0, str: "Some", counted: false });
+    let args = w.args;
+    let read = emitted(Words { ...w, args: [] }, payload, ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.variant_get(), result: 0, args: [a], imm: 0, str: "Some", counted: false });
     inner = read.b.result;
-    w = Words { b: read.b, args: w.args };
+    w = Words { b: read.b, args: args };
   }
   if (ssasem.is_scalar(payload)) {
     return Words { ...w, args: w.args.append(inner) };
