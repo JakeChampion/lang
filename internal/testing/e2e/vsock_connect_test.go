@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jakechampion/lang/internal/check/checker"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
 	"github.com/jakechampion/lang/internal/syntax/parser"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -23,13 +22,10 @@ const (
 	vsockTestPort = 45391
 )
 
-// The first line is the raw builtin: the descriptor or -errno. The second
-// is std/net: "connected" or the errno of the NetError.
+// The program prints "connected" or the errno of the NetError.
 var vsockConnectSource = fmt.Sprintf(`import "std/net";
 
 function main(): i32 {
-    let s = vsock_connect(%d, %d);
-    print(s.fd.to_string());
     match (net.connect_vsock(%d, %d)) {
         Ok(_) => {
             print("connected");
@@ -40,7 +36,7 @@ function main(): i32 {
     }
     return 0;
 }
-`, vsockTestCID, vsockTestPort, vsockTestCID, vsockTestPort)
+`, vsockTestCID, vsockTestPort)
 
 func vsockConnectWant(t *testing.T) string {
 	t.Helper()
@@ -51,7 +47,7 @@ func vsockConnectWant(t *testing.T) string {
 	if errno == 0 {
 		return "connected"
 	}
-	return fmt.Sprintf("-%d\n%d\n", errno, errno)
+	return fmt.Sprintf("%d\n", errno)
 }
 
 func checkVsockConnect(t *testing.T, cmd *exec.Cmd) {
@@ -62,8 +58,7 @@ func checkVsockConnect(t *testing.T, cmd *exec.Cmd) {
 		t.Fatalf("exit = %d, output %q", code, out)
 	}
 	if want == "connected" {
-		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-		if len(lines) != 2 || strings.HasPrefix(lines[0], "-") || lines[1] != "connected" {
+		if strings.TrimSpace(string(out)) != "connected" {
 			t.Fatalf("the reference connected, the program printed %q", out)
 		}
 		return
@@ -85,19 +80,9 @@ func TestArm64VsockConnect(t *testing.T) {
 	checkVsockConnect(t, runArm64Bin(qemu, bin))
 }
 
-// Darwin has no VSOCK: the builtin is refused, and std/net gives
-// EAFNOSUPPORT without it.
-func TestArm64DarwinVsockConnect(t *testing.T) {
-	dir := t.TempDir()
-	raw := filepath.Join(dir, "raw.fern")
-	if err := os.WriteFile(raw, []byte("function main(): i32 { return vsock_connect(2, 1).fd; }\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	out, err := e2eharness.SelfHostCompileCmd(t, e2eharness.TargetArm64Darwin, raw, filepath.Join(dir, "raw")).CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "required by `vsock_connect`") {
-		t.Errorf("arm64-darwin built vsock_connect, or the refusal does not name it: %v\n%s", err, out)
-	}
-	src := `import "std/net";
+// vsockRefusedSource exits with the errno of net.connect_vsock, or 1 when it
+// connects.
+const vsockRefusedSource = `import "std/net";
 
 function main(): i32 {
     match (net.connect_vsock(2, 1)) {
@@ -111,7 +96,10 @@ function main(): i32 {
     return 2;
 }
 `
-	bin := e2eharness.CompileSelfHostSource(t, e2eharness.TargetArm64Darwin, src, nil)
+
+// Darwin has no VSOCK: std/net gives EAFNOSUPPORT without the builtin.
+func TestArm64DarwinVsockConnect(t *testing.T) {
+	bin := e2eharness.CompileSelfHostSource(t, e2eharness.TargetArm64Darwin, vsockRefusedSource, nil)
 	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
 		return
 	}
@@ -120,12 +108,16 @@ function main(): i32 {
 	}
 }
 
-// The interpreters open no VSOCK socket: -ENOSYS.
+// The interpreters open no VSOCK socket.
 func TestInterpVsockConnect(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "prog.fern")
-	src := `function main(): i32 {
-    if (vsock_connect(2, 1).fd >= 0) { return 2; }
-    return 0;
+	src := `import "std/net";
+
+function main(): i32 {
+    match (net.connect_vsock(2, 1)) {
+        Ok(_) => { return 2; },
+        Err(_) => { return 0; }
+    }
 }
 `
 	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
@@ -134,19 +126,12 @@ func TestInterpVsockConnect(t *testing.T) {
 	checkStatuses(t, exec.Command(buildLangBinForInterp(t), "-interp", p))
 }
 
+// The vsock gate refuses the builtin on every target without VSOCK, and
+// std/net does not reach it there: it gives EAFNOSUPPORT.
 func TestWASMVsockConnectRefused(t *testing.T) {
-	const src = `function main(): i32 { return vsock_connect(2, 1).fd; }`
-	prog, err := parser.Parse(src)
+	prog, err := parser.Parse(`function main(): i32 { return vsock_connect(2, 1).fd; }`)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
-	}
-	if _, err := checker.Check(prog); err != nil {
-		t.Fatalf("check: %v", err)
-	}
-	dir := t.TempDir()
-	path := filepath.Join(dir, "prog.fern")
-	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
-		t.Fatal(err)
 	}
 	for _, target := range []string{e2eharness.TargetWasm32Wasi, "wasm32-wasi-http", "arm64-darwin"} {
 		vs := platforms.Enforce(prog, target)
@@ -157,11 +142,7 @@ func TestWASMVsockConnectRefused(t *testing.T) {
 	if vs := platforms.Enforce(prog, "arm64-linux"); len(vs) != 0 {
 		t.Errorf("platforms.Enforce on arm64-linux: %v, want none", vs)
 	}
-	out, err := e2eharness.SelfHostCompileCmd(t, e2eharness.TargetWasm32Wasi, path, filepath.Join(dir, "prog.wasm")).CombinedOutput()
-	if err == nil {
-		t.Errorf("the compiler built vsock_connect for wasm32-wasi, which has no VSOCK")
-	}
-	if !strings.Contains(string(out), "required by `vsock_connect`; targets providing it") {
-		t.Errorf("the wasm32-wasi refusal does not name the builtin:\n%s", out)
+	if got := runWasm(t, vsockRefusedSource); got != 97 {
+		t.Errorf("std/net on wasm32-wasi: %d, want EAFNOSUPPORT (97)", got)
 	}
 }

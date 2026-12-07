@@ -10978,6 +10978,15 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "signal_taken") {
     return "signal.taken from \"std/signal\"";
   }
+  if (name == "unix_listen") {
+    return "net.listen_unix from \"std/net\"";
+  }
+  if (name == "unix_connect") {
+    return "net.connect_unix from \"std/net\"";
+  }
+  if (name == "vsock_connect") {
+    return "net.connect_vsock from \"std/net\"";
+  }
   return "";
 }
 
