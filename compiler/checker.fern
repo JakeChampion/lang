@@ -24906,12 +24906,11 @@ function lu_call_can_keep(fx: LuFn, c: ast.ExprCall, dropped: boolean): boolean 
   if (!dropped && lu_type_can_hold(fx, c.ty)) {
     return true;
   }
-  let parts = c.args;
-  if let ast.ExprFieldAccess(fa) = c.callee {
-    parts = parts.append(fa.obj);
-  }
   let one = false;
-  for part in parts {
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    one = lu_part_can_hold(fx, fa.obj);
+  }
+  for part in c.args {
     if (lu_part_can_hold(fx, part)) {
       if (one) {
         return true;
