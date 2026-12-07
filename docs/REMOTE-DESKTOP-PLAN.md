@@ -69,7 +69,7 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Objective-C messages and delegate classes | Present, #19784 | `std/objc` sends messages and makes classes. `TestArm64DarwinObjC` runs it on Apple Silicon. Blocks are not present. |
 | Application bundle, `Info.plist`, entitlements | Absent, #19785 | No bundle writer in `compiler/`. |
 | Signature with a stable identity | Absent, #19785 | `macho_code_signature` writes an ad hoc CodeDirectory. macOS loses the Screen Recording permission of an ad hoc binary at each build. |
-| Keychain | Absent, #19789 | The fallback is a file with mode 0600. |
+| Keychain | Present, #19789 | `std/keychain` keeps a generic password item. It tries the data protection keychain first, which needs the entitlement of #19785. `TestArm64DarwinKeychain` runs it on Apple Silicon. The host program does not use it yet. |
 | ScreenCaptureKit, VideoToolbox, CoreGraphics events, AppKit | Absent | Each needs #19781 to #19784. They are application bindings, not compiler work. |
 
 ### Android client (`arm64-android`)

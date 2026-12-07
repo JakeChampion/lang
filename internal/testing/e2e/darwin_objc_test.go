@@ -90,12 +90,19 @@ func TestArm64DarwinObjC(t *testing.T) {
 // A target with no Objective-C runtime refuses a program that reaches
 // std/objc.
 func TestObjCNeedsDarwin(t *testing.T) {
+	wantLinuxRefusal(t, darwinObjCSrc)
+}
+
+// wantLinuxRefusal fails the test unless x86-64-linux refuses src because of
+// an import from a Darwin library.
+func wantLinuxRefusal(t *testing.T, src string) {
+	t.Helper()
 	dir := t.TempDir()
-	src := dir + "/m.fern"
-	if err := os.WriteFile(src, []byte(darwinObjCSrc), 0o644); err != nil {
+	path := dir + "/m.fern"
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", "x86-64-linux", "-o", dir+"/out", src, e2eharness.SelfHostStdlibRoot(t))
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", "x86-64-linux", "-o", dir+"/out", path, e2eharness.SelfHostStdlibRoot(t))
 	cmd.Env = e2eharness.ChildEnv()
 	out, err := cmd.CombinedOutput()
 	if want := "-target x86-64-linux cannot import"; err == nil || !strings.Contains(string(out), want) {
