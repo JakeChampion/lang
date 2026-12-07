@@ -205,21 +205,34 @@ pub function (x: MediaCodecInfo_CodecCapabilities) object(): jni.Object {
 }
 
 // The class android.media.MediaCodecInfo.CodecCapabilities and the IDs of its members.
-pub struct MediaCodecInfo_CodecCapabilitiesClass { class: usize, id_is_format_supported: usize, id_color_formats: usize, id_profile_levels: usize }
+pub struct MediaCodecInfo_CodecCapabilitiesClass { class: usize, id_is_feature_supported: usize, id_is_format_supported: usize, id_color_formats: usize, id_profile_levels: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_codec_info_codec_capabilities_class(e: usize): Result[MediaCodecInfo_CodecCapabilitiesClass, jni.JavaError] {
   let class = jni.global_class(e, "android/media/MediaCodecInfo$CodecCapabilities")?;
+  let id_is_feature_supported = jni.checked_id(e, class, jni.get_method_id(e, class, "isFeatureSupported", "(Ljava/lang/String;)Z"))?;
   let id_is_format_supported = jni.checked_id(e, class, jni.get_method_id(e, class, "isFormatSupported", "(Landroid/media/MediaFormat;)Z"))?;
   let id_color_formats = jni.checked_id(e, class, jni.get_field_id(e, class, "colorFormats", "[I"))?;
   let id_profile_levels = jni.checked_id(e, class, jni.get_field_id(e, class, "profileLevels", "[Landroid/media/MediaCodecInfo$CodecProfileLevel;"))?;
-  return Ok(MediaCodecInfo_CodecCapabilitiesClass { class: class, id_is_format_supported: id_is_format_supported, id_color_formats: id_color_formats, id_profile_levels: id_profile_levels });
+  return Ok(MediaCodecInfo_CodecCapabilitiesClass { class: class, id_is_feature_supported: id_is_feature_supported, id_is_format_supported: id_is_format_supported, id_color_formats: id_color_formats, id_profile_levels: id_profile_levels });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaCodecInfo_CodecCapabilitiesClass) release(e: usize): void {
   jni.delete_global_ref(e, c.class);
+}
+
+// android.media.MediaCodecInfo.CodecCapabilities.isFeatureSupported(Ljava/lang/String;)Z
+pub function (c: MediaCodecInfo_CodecCapabilitiesClass) is_feature_supported(e: usize, self: MediaCodecInfo_CodecCapabilities, a0: string): Result[boolean, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_is_feature_supported, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok((got & 255 as usize) != 0 as usize);
 }
 
 // android.media.MediaCodecInfo.CodecCapabilities.isFormatSupported(Landroid/media/MediaFormat;)Z

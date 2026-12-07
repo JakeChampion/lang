@@ -199,6 +199,12 @@ function free(): i32 {
   return -4;
 }
 
+// A value that a test proved null on this path. Every retain and release
+// skips it, and a join takes the state of the other paths.
+function null_word(): i32 {
+  return -5;
+}
+
 // `c` units on some paths, and a literal on the others.
 function free_or(c: i32): i32 {
   return 64 + c;
@@ -338,6 +344,12 @@ function meet(a: i32, b: i32): i32 {
     return a;
   }
   if (a == absent()) {
+    return b;
+  }
+  if (b == null_word()) {
+    return a;
+  }
+  if (a == null_word()) {
     return b;
   }
   if (is_twin(a) || is_twin(b)) {
@@ -2693,7 +2705,7 @@ function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string)
   }
   p = settled(p, k);
   let s = p.state[k];
-  if (s == maybe() || s == free()) {
+  if (s == maybe() || s == free() || s == null_word()) {
     return p;
   }
   if (s == absent()) {
@@ -2797,7 +2809,7 @@ function retain_count(own p: Progress, w: Walk, v: i32, result: i32): Progress {
   }
   p = settled(p, k);
   let s = p.state[k];
-  if (s == maybe() || s == free()) {
+  if (s == maybe() || s == free() || s == null_word()) {
     return p;
   }
   if (s == owed()) {
@@ -3102,6 +3114,8 @@ function apply_store(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, taken
         let s = flat(p.state[k]);
         if (s == owed()) {
           p = Progress { ...p, state: p.state.with(k, 0) };
+        } else if (s == null_word()) {
+          continue;
         } else if (s == absent() || is_free(s) || s + 1 > cap()) {
           p = Progress { ...p, state: p.state.with(k, maybe()) };
         } else {
@@ -3416,7 +3430,7 @@ function side_twin(p: Progress, bases: i32[], sides: i32[], j: i32, c: i32): i32
   let apart = no_side();
   for i in 0..bases.len() {
     let s = flat(p.out[bases[i] + j]);
-    if (s == absent()) {
+    if (s == absent() || s == null_word()) {
       continue;
     }
     if (s < 0 || s > cap()) {
@@ -3527,7 +3541,7 @@ function tag_on_edge(w: Walk, bi: i32, sid: i32): Tag {
 function settle_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
   let null_v = null_on_edge(w, bi, sid);
   if (null_v >= 0 && w.idx[w.root[null_v]] >= 0) {
-    p = Progress { ...p, state: p.state.with(w.idx[w.root[null_v]], absent()) };
+    p = Progress { ...p, state: p.state.with(w.idx[w.root[null_v]], null_word()) };
   }
   p = same_box_on_edge(p, w, bi, sid);
   p = unique_on_edge(p, w, bi, sid);
@@ -3845,7 +3859,7 @@ function count_input(own p: Progress, w: Walk, a: i32): Fed {
     p = Progress { ...p, state: p.state.with(k, twin(o, kept_side(same, in_same), kept_side(apart, in_apart))) };
     return Fed { p: p, input: twin(o, in_same, in_apart) };
   }
-  if (st == maybe() || st == absent() || st == owed()) {
+  if (st == maybe() || st == absent() || st == owed() || st == null_word()) {
     return Fed { p: p, input: maybe() };
   }
   if (st == free()) {
@@ -5455,6 +5469,12 @@ function add_counts(a: i32, b: i32): i32 {
     return b;
   }
   if (b == absent()) {
+    return a;
+  }
+  if (a == null_word()) {
+    return b;
+  }
+  if (b == null_word()) {
     return a;
   }
   if (a == maybe() || b == maybe() || a == owed() || b == owed()) {

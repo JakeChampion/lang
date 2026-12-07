@@ -11,6 +11,14 @@ The capabilities module reports actual hardware attributes on API 29 or later.
 Strict policies never select an unknown implementation.
 Named APIs also support byte-buffer decode when the window is zero.
 
+`default_config` gives a decoder configuration with no tuning keys.
+`low_latency` sets the `low-latency` key of Android 30 or later. Then the codec gives each frame without a wait for later frames.
+`realtime` sets `priority` to 0. `operating_rate` sets the frames per second that the codec must sustain. A zero rate sets no key.
+`keys` adds integer format keys, for example the low-latency keys of a vendor.
+A key in `keys` cannot repeat or replace a key that this module sets. Such a key or more than 32 keys return `Header`.
+A codec ignores a key that it does not know, so a key gives no guarantee.
+With `low_latency`, `open_preferred` tries the codecs that declare `FEATURE_LowLatency` first in each policy rank.
+
 Surface decode keeps pixels in the platform surface without a Fern pixel copy.
 `open_format_named` preserves the complete extractor format, including configuration and color metadata.
 Packet APIs require complete packets and codec configuration data.
@@ -87,7 +95,11 @@ pub function mime(codec: Codec): string {
   };
 }
 
-pub struct Config { codec: Codec, format: frame.Format, csd0: u8[], csd1: u8[] }
+pub struct FormatKey { name: string, value: i32 }
+
+pub struct Config { codec: Codec, format: frame.Format, csd0: u8[], csd1: u8[], low_latency: boolean, realtime: boolean, operating_rate: i32, keys: FormatKey[] }
+
+pub const MAX_FORMAT_KEYS: i32 = 32;
 
 pub struct Decoder { handle: usize, scratch: usize, max_packet_bytes: i32, max_pixels: i32 }
 
@@ -290,10 +302,51 @@ pub(package) function set_buffer(format: usize, name: string, bytes: [u8]): void
   free_string(key, name);
 }
 
+pub function default_config(codec: Codec, format: frame.Format, csd0: u8[], csd1: u8[]): Config {
+  return Config { codec: codec, format: format, csd0: csd0, csd1: csd1, low_latency: false, realtime: false, operating_rate: 0, keys: [] };
+}
+
+// A key that `open` sets itself.
+function decoder_key(name: string): boolean {
+  return ["mime", "width", "height", "max-input-size", "csd-0", "csd-1", "low-latency", "priority", "operating-rate"].contains(name);
+}
+
+function valid_format_key(name: string): boolean {
+  if (name.len() == 0 || name.len() > 128 || decoder_key(name)) {
+    return false;
+  }
+  for b in name.as_bytes() {
+    if (b == 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function valid_format_keys(keys: [FormatKey]): boolean {
+  if (keys.len() > MAX_FORMAT_KEYS) {
+    return false;
+  }
+  for i in 0..keys.len() {
+    if (!valid_format_key(keys[i].name)) {
+      return false;
+    }
+    for j in 0..i {
+      if (keys[j].name == keys[i].name) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 function validate_decoder(config: Config, window: usize, name: string, require_window: boolean, limits: frame.Limits): Result[void, frame.VideoError] {
   let _ = frame.pixel_count(config.format, limits)?;
   frame.check_packet(config.csd0, limits)?;
   frame.check_packet(config.csd1, limits)?;
+  if (config.operating_rate < 0 || !valid_format_keys(config.keys)) {
+    return Err(frame.Header);
+  }
   if (require_window && window == 0 as usize || limits.max_packet_bytes == 0 || name.len() > 512) {
     return Err(frame.Header);
   }
@@ -321,6 +374,7 @@ function open_impl(config: Config, window: usize, name: string, require_window: 
   set_i32(format, "max-input-size", limits.max_packet_bytes);
   set_buffer(format, "csd-0", config.csd0);
   set_buffer(format, "csd-1", config.csd1);
+  decoder_tuning(format, config);
   let handle = 0 as usize;
   if (name.len() == 0) {
     handle = c_create(kind);
@@ -346,6 +400,21 @@ function open_impl(config: Config, window: usize, name: string, require_window: 
   }
   unsafe {
     return Ok(Decoder { handle: handle, scratch: __alloc(32), max_packet_bytes: limits.max_packet_bytes, max_pixels: limits.max_pixels });
+  }
+}
+
+function decoder_tuning(format: usize, config: Config): void {
+  if (config.low_latency) {
+    set_i32(format, "low-latency", 1);
+  }
+  if (config.realtime) {
+    set_i32(format, "priority", 0);
+  }
+  if (config.operating_rate > 0) {
+    set_i32(format, "operating-rate", config.operating_rate);
+  }
+  for key in config.keys {
+    set_i32(format, key.name, key.value);
   }
 }
 
@@ -614,9 +683,10 @@ pub function open_selected(config: Config, window: usize, request: capabilities.
 
 pub function open_preferred(env: usize, api_level: i32, config: Config, window: usize, limits: frame.Limits): Result[SelectedDecoder, OpenFailure] {
   let request = decoder_request(config, 0, 0, 0);
-  let infos = match (capabilities.discover(env, api_level, request, capabilities.default_limits())) {
+  let found = match (capabilities.discover(env, api_level, request, capabilities.default_limits())) {
     Ok(value) => value, Err(e) => { return Err(OpenFailure { error: e, attempts: [] }); },
   };
+  let infos = if (config.low_latency) { capabilities.prefer_low_latency(found) } else { found };
   return open_selected(config, window, request, infos, capabilities.PreferHardware, limits);
 }
 

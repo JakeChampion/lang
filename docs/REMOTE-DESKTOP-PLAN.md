@@ -81,7 +81,7 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | On-screen keyboard | Partial | `std/android/keyboard` gives the text of a hidden field, not key presses. The client must compare the text with its last value to make key events. |
 | Lifecycle, orientation, insets, saved state | Present | `std/android`, `std/android/ui`. |
 | H.264 decode to a surface | Present | `std/android/video`: `open`, `input`, `submit`, `output`, `release`, `set_output_surface`, `flush`. `std/video/nal` converts Annex B and makes the codec configuration. |
-| Low-latency decode | Absent, #19788 | No `low-latency` format key. |
+| Low-latency decode | Partial, #19788 | `std/android/video`: `Config` sets `low-latency`, `priority`, `operating-rate` and vendor keys. `open_preferred` prefers a codec with `FEATURE_LowLatency`. No measurement of the delay to the first output is on record. |
 | TCP and UDP on the device | Present | `std/net`. `examples/android/walkie` uses the two on a phone. |
 | `std/async` in an app | Not proven | The reactor is epoll. No example app uses `std/async`. M2 must prove it. |
 | Permissions in the manifest | Present | `-apk-permission` and `[android] permissions` in `fern.toml`. |
