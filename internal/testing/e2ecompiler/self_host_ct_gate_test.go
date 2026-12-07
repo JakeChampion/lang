@@ -719,6 +719,16 @@ function main(): i32 {
     Ok(_) => { return 41; },
     Err(_) => {},
   }
+  let Ok(k) = rsa.private_key(n, e, secret(D), secret(P), secret(Q), secret(QINV)) else {
+    return 42;
+  };
+  let Ok(sig) = k.sign_pkcs1v15(sha2.Hash.Sha256, "abc".as_bytes()) else {
+    return 43;
+  };
+  __ct_public(sig);
+  if (!k.public_key().verify_pkcs1v15(sha2.Hash.Sha256, "abc".as_bytes(), sig)) {
+    return 44;
+  }
   return 0;
 }
 `, false},

@@ -9521,6 +9521,10 @@ var StdlibOnlyBuiltins = map[string]string{
 	"signal_raise":              "signal.raise from \"std/signal\"",
 	"signal_send":               "signal.send from \"std/signal\"",
 	"signal_taken":              "signal.taken from \"std/signal\"",
+
+	"unix_listen":   "net.listen_unix from \"std/net\"",
+	"unix_connect":  "net.connect_unix from \"std/net\"",
+	"vsock_connect": "net.connect_vsock from \"std/net\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

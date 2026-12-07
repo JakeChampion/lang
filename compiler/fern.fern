@@ -1170,11 +1170,16 @@ pub function native_imports(m: parser.Module, target: string, shared: boolean): 
     return m;
   }
   let funcs: ast.FuncDecl[] = [];
+  let marks = m.marks;
   for k in 0..m.funcs.len() {
     let f = m.funcs[k];
     if (!parser.is_c_library(f.import_iface)) {
       funcs = funcs.append(f);
     } else {
+      if (norc.direct_c_import(f)) {
+        let attr = if (shared) { norc.LOCKED_C_IMPORT } else { norc.DIRECT_C_IMPORT };
+        marks = marks.append(parser.FuncMark { attr: attr, arg: "", func_name: f.name, line: f.line, col: f.col });
+      }
       let gen = parser.parse_module(lexer.tokenize(c_import_body(f, k, m.structs, target)));
       let body = gen.funcs[0];
       let stub = gen.funcs[1];
@@ -1182,7 +1187,7 @@ pub function native_imports(m: parser.Module, target: string, shared: boolean): 
       funcs = funcs.append(ast.FuncDecl { ...stub, module: f.module, stdlib: f.stdlib, line: f.line, col: f.col });
     }
   }
-  return parser.Module { ...m, funcs: funcs };
+  return parser.Module { ...m, funcs: funcs, marks: marks };
 }
 
 // A JNI method from @jni(class, declaration). The declaration is Java:
