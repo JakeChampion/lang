@@ -63,3 +63,26 @@ func TestSignalBuiltinsAreStdlibOnly(t *testing.T) {
 		})
 	}
 }
+
+// A program reaches the Unix-domain and VSOCK sockets through std/net.
+func TestLocalSocketBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, tc := range []struct{ builtin, args, wrapper string }{
+		{"unix_listen", "\"/tmp/s\", 4", "net.listen_unix(\"/tmp/s\", 4)"},
+		{"unix_connect", "\"/tmp/s\"", "net.connect_unix(\"/tmp/s\")"},
+		{"vsock_connect", "2, 1", "net.connect_vsock(2, 1)"},
+	} {
+		t.Run(tc.builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { return "+tc.builtin+"("+tc.args+").fd; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), "from \"std/net\"") {
+				t.Fatalf("want E097 naming std/net, got %v", err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/net\";\nfunction main(): i32 { match (" + tc.wrapper + ") { Ok(s) => { return s.fd; }, Err(e) => { return e.errno(); } } }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", tc.wrapper, err)
+			}
+		})
+	}
+}

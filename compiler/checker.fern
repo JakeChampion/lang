@@ -10978,6 +10978,15 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "signal_taken") {
     return "signal.taken from \"std/signal\"";
   }
+  if (name == "unix_listen") {
+    return "net.listen_unix from \"std/net\"";
+  }
+  if (name == "unix_connect") {
+    return "net.connect_unix from \"std/net\"";
+  }
+  if (name == "vsock_connect") {
+    return "net.connect_vsock from \"std/net\"";
+  }
   return "";
 }
 
@@ -20781,7 +20790,7 @@ function ocl_function_loans(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
 }
 
 function ocl_call_environment(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
-  if (ocl_variant(call.callee, facts)) {
+  if (ocl_variant(call.callee, facts) || ocl_cell_new(call, facts)) {
     let out: OclCapture[] = [];
     for arg in call.args {
       out = ocl_merge(out, ocl_flatten(ocl_value(arg, facts)));
@@ -20815,6 +20824,14 @@ function ocl_call_environment(call: ast.ExprCall, facts: OclFacts): OclCapture[]
     }
   }
   return out;
+}
+
+// The built-in `cell_new` holds its argument, as a variant holds its payload.
+function ocl_cell_new(call: ast.ExprCall, facts: OclFacts): boolean {
+  let ast.ExprIdent(id) = call.callee else {
+    return false;
+  };
+  return id.name == "cell_new" && call.args.len() == 1 && !facts.names.has(id.name) && !facts.factories.names.has(id.name);
 }
 
 // Option's and Result's variants are not among the module's declarations.
@@ -21634,9 +21651,15 @@ function ow_capture_diags(value: ast.Expr, moved: MovedEntry[], ctx: OwnCtx, hol
     if (!ow_moved_has(moved, key) && holder.len() > 0) {
       key = ow_stale_loan(holder, capture.name);
     }
-    if (!capture.lent && ow_moved_has(moved, key) && !ow_cached_value_data(capture.type_name, ctx.decls, ctx.value_proofs)) {
+    if (capture.lent || ow_cached_value_data(capture.type_name, ctx.decls, ctx.value_proofs)) {
+      continue;
+    }
+    let Some(at) = ow_moved_entry(moved, key) else {
+      continue;
+    };
+    if let Some(end) = ow_lender_end(moved, holder, MovedEntry { ...at, mname: capture.name }, "", ctx, 0) {
       let who = if (holder.len() > 0) { "\"" + name + "\"" } else { "the callback" };
-      out = out.append(ow_moved_diag(ow_loan_message(who, capture.name), expr_line(value), expr_col(value), moved, key, "moved here"));
+      out = out.append(ow_moved_diag(ow_loan_message(who, capture.name), expr_line(value), expr_col(value), [MovedEntry { ...end, mname: capture.name }], capture.name, "moved here"));
     }
   }
   return out;
@@ -21968,7 +21991,12 @@ function ow_lender_end(moved: MovedEntry[], holder: string, at: MovedEntry, part
   }
   for row in takers {
     if (row.mline == at.mline && row.mcol == at.mcol && ow_taker_covers(row.mname, at.mname, part, ctx)) {
-      if let Some(next) = ow_moved_entry(moved, ow_taker_key(row.mname, ctx)) {
+      let key = ow_taker_key(row.mname, ctx);
+      let whole = ow_moved_entry(moved, key);
+      if (whole.is_none()) {
+        whole = ow_first_field_move(moved, key);
+      }
+      if let Some(next) = whole {
         if let Some(end) = ow_lender_end(moved, holder, next, "", ctx, depth + 1) {
           return Some(end);
         }
@@ -22008,7 +22036,12 @@ function ow_lent_path_end(moved: MovedEntry[], loan: OclCapture): Option[MovedEn
   if (!loan.wide && head.len() > 0) {
     return None;
   }
-  let prefix = loan.name + ".";
+  return ow_first_field_move(moved, loan.name);
+}
+
+// The first consume of a field of name.
+function ow_first_field_move(moved: MovedEntry[], name: string): Option[MovedEntry] {
+  let prefix = name + ".";
   let first: Option[MovedEntry] = None;
   for elem in moved {
     if (elem.mname.starts_with(prefix)) {
@@ -22141,7 +22174,7 @@ function ow_take(name: string, init: ast.Expr, before: MovedEntry[], after: Move
   let lends = ctx.lends.get();
   ctx.lends.set(OwnLends { ...lends, init_consumes: lends.init_consumes.concat(fresh) });
   for id in ow_moved_operands(init, ctx, []) {
-    if (ow_pos_has(after, id.name, id.line, id.col)) {
+    if (ow_pos_has(after, id.name, id.line, id.col) || ow_pos_has(after, ow_taker_key(id.name, ctx), id.line, id.col)) {
       ow_add_taker(ctx, name, id.line, id.col);
     }
   }
@@ -27626,6 +27659,20 @@ function lu_root(e: ast.Expr, site: LuSite, outer: ast.Expr, has_outer: boolean,
   return lu_expr(e, e, false, site, fx, acc);
 }
 
+// `let a = b` at the last use of b gives the value of b to a, unless a loop
+// reads b again. Its key carries "=". The interpreter does not read it.
+function lu_alias_take(fx: LuFn, v: ast.StmtVar, site: LuSite, own acc: string[]): string[] {
+  if (fx.interp || ast.destructures(v)) {
+    return acc;
+  }
+  if let ast.ExprIdent(src) = v.init {
+    if (!src.builtin && lu_is_local(fx, src.name) && !lu_repeats(site.frames, src.name) && lu_is_last(fx, src)) {
+      return acc.append(lu_key(src.line, src.col) + "=");
+    }
+  }
+  return acc;
+}
+
 // An IIFE body and a deferred action count as their enclosing statement, so
 // they and the blocks inside them add no frame of their own.
 function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: boolean, fx: LuFn, own acc: string[]): string[] {
@@ -27634,6 +27681,7 @@ function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: bo
     match (stmts[i]) {
       ast.StmtVar(v) => {
         acc = lu_root(v.init, site, outer, has_outer, fx, acc);
+        acc = lu_alias_take(fx, v, site, acc);
         if (!sc.framed) {
           sc = LuScope { ...sc, bindings: lu_value_local_lives(stmts[i], site, sc) };
         }
@@ -28685,9 +28733,20 @@ function ow_array_update_element(c: ast.ExprCall, ctx: OwnCtx): i32 {
   return -1;
 }
 
+// A local that lends its value, or that took the value of another local. A
+// move of it, or of one of its fields, ends those loans.
+function ow_local_lender(id: ast.ExprIdent, ctx: OwnCtx): boolean {
+  return !id.builtin && !ow_is_owned(ctx, id.name) && ctx.bound.has(id.name) && !util.has_str(ctx.borrowed, id.name) && (ow_is_taker(ctx, id.name) || ow_local_capture_owner(id.name, ctx));
+}
+
+// A lender that a `let` reads at its last use gives its value to the new local.
+function ow_local_moves(id: ast.ExprIdent, ctx: OwnCtx): boolean {
+  return ow_local_lender(id, ctx) && lu_keys(ctx).has(lu_key(id.line, id.col) + "=");
+}
+
 function ow_consume_arg(a: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
   if let ast.ExprIdent(id) = a {
-    if (!id.builtin && !ow_is_owned(ctx, id.name) && ctx.bound.has(id.name) && !util.has_str(ctx.borrowed, id.name) && (ow_is_taker(ctx, id.name) || ow_local_capture_owner(id.name, ctx))) {
+    if (ow_local_lender(id, ctx)) {
       let read = ru_borrow(a, moved, ctx);
       return OwnWalk { ...read, moved: ow_moved_add(read.moved, ow_taker_key(id.name, ctx), id.line, id.col) };
     }
@@ -28696,6 +28755,10 @@ function ow_consume_arg(a: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk 
     if let ast.ExprIdent(oid) = fa.obj {
       if (!oid.builtin && ow_is_owned(ctx, oid.name) && ow_is_owned_expr(a, ctx)) {
         return ru_consume_field(fa, oid, moved, ctx);
+      }
+      if (ow_local_lender(oid, ctx) && ow_is_owned_expr(a, ctx)) {
+        let read = ru_expr(a, moved, ctx);
+        return OwnWalk { ...read, moved: ow_moved_add(read.moved, ow_taker_key(oid.name, ctx) + "." + fa.field, fa.line, fa.col) };
       }
     }
   }
@@ -28788,6 +28851,8 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
         if (d.len() == 0) {
           m = ow_moved_add(moved, id.name, id.line, id.col);
         }
+      } else if (ow_local_moves(id, ctx)) {
+        m = ow_moved_add(moved, ow_taker_key(id.name, ctx), id.line, id.col);
       }
       return OwnWalk { moved: m, diags: d };
     },

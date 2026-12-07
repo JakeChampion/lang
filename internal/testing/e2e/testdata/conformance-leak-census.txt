@@ -522,6 +522,7 @@ handle_lent_only_to_a_result_of_its_kind             0
 handle_let_literal_in_returning_arm                  0
 handle_literal_in_arm_of_nested_returns              0
 handle_literal_reads_scalar_field_of_base            0
+handle_loans_end_before_the_move                     0
 handle_nested_fields_close_from_owned_root           0
 handle_payload_closes_from_local_match               0
 handle_payload_closes_in_loop_from_unpack            0
