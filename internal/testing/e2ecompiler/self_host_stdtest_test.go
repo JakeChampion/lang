@@ -183,6 +183,8 @@ func checkStdTestCensus(t *testing.T, stderr string) {
 var interpSlowStdTests = map[string]bool{
 	// Codes longer than 16 bits need an image of thousands of blocks. The encoder smoke of jpeg stays here.
 	"jpeg_huffman": true,
+	// The suite encodes 160 symbols, one for each version at each level, and takes more than 9 minutes.
+	"qr": true,
 	// Layer II has 66 streams and a full mutation campaign. Protected-frame smoke stays here.
 	"mp2": true, "mp2_shard1": true, "mp2_shard2": true, "mp2_shard3": true, "mp2_boundary": true,
 	// The full FLAC encoder bank includes 65,535-frame blocks. Small smoke stays here.
