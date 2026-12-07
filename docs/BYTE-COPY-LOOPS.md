@@ -135,8 +135,8 @@ kernel checks the range of the source and the range of the receiver once. When
 the receiver is not unique, the kernel copies it first. Thus a source that
 shares the storage of the receiver keeps its values.
 
-The byte helper `__fern_bytes_write_range` and the three kernels call one
-routine, `__fern_arr_write`, with the size of the element.
+The three kernels call one routine, `__fern_arr_write`, with the size of the
+element. The byte helper `__fern_bytes_write_range` stays a separate routine.
 
 A fill of zero over a new array does nothing, and the pass removes the loop.
 `__alloc_u8`, `__alloc_i32` and `__alloc_i64` make each element zero. The
