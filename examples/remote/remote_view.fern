@@ -1,0 +1,109 @@
+// A client with no screen. It connects to a host, checks each picture that
+// it shows against the capture source, sends one key press, and stops
+// after a number of pictures.
+//
+//   remote_view ADDRESS PORT KEY pair SECRET PICTURES
+//   remote_view ADDRESS PORT KEY known HOST_KEY PICTURES
+//
+// KEY is the private key of the client. SECRET is the pairing secret that
+// the host shows. HOST_KEY is the public key of a host from an earlier
+// pairing. Each is 64 hexadecimal digits.
+import "std/clock";
+import "std/hex";
+import "std/i32";
+import "std/net";
+import "./endpoint";
+import "./link";
+import "./peer";
+import "./protocol";
+import "./session";
+import "./source";
+
+// The client stops with an error when no picture comes in this time.
+const QUIET_NANOS: i64 = 10000000000i64;
+
+// The USB usage of the key A, on the keyboard page.
+const KEY_A: i32 = 0x00070004;
+
+function usage(): i32 {
+  eprint("usage: remote_view ADDRESS PORT KEY pair|known SECRET|HOST_KEY PICTURES");
+  return 2;
+}
+
+function opening(mode: string, id: session.Identity, other: [u8]): Result[(u8, session.Opening), session.SessionError] {
+  if (mode == "pair") {
+    return Ok((session.PAIR, session.client_pair(id, other)?));
+  }
+  return Ok((session.KNOWN, session.client_known(id, other)?));
+}
+
+function watch(own e: endpoint.ClientEnd, want: i64): i32 {
+  let seen = 0i64;
+  let named = false;
+  let last = clock.monotonic_nanos();
+  while (seen < want) {
+    e = e.step();
+    if (!named && e.peer.open()) {
+      print("host " + hex.encode(e.peer.remote_key()));
+      named = true;
+    }
+    if (e.viewer.shown > seen) {
+      let n = (e.viewer.pixels[0] & 0xFFFFFF as u32) as i32;
+      if (e.viewer.pixels != source.picture(e.viewer.format, n)) {
+        eprint("remote_view: picture " + n.to_string() + " is not the picture of the source");
+        e.close();
+        return 1;
+      }
+      if (seen == 0i64) {
+        let (next, _) = e.send(protocol.encode(protocol.Key(protocol.KeyInfo { down: true, usage: KEY_A as u32, modifiers: 0u8 })));
+        e = next;
+      }
+      seen = e.viewer.shown;
+      last = clock.monotonic_nanos();
+    }
+    if (e.over() || clock.monotonic_nanos() - last > QUIET_NANOS) {
+      eprint("remote_view: the session ended after " + seen.to_string() + " pictures, error " + e.viewer.error.to_string());
+      e.close();
+      return 1;
+    }
+    clock.sleep_millis(2i64);
+  }
+  print("shown " + seen.to_string() + " dropped " + e.viewer.dropped.to_string());
+  e.close();
+  return 0;
+}
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() != 7 || argv[4] != "pair" && argv[4] != "known") {
+    return usage();
+  }
+  let Ok(address) = net.ip_parse(argv[1]) else {
+    return usage();
+  };
+  let Ok(port) = i32.parse_i32(argv[2]) else {
+    return usage();
+  };
+  let Ok(key) = hex.decode(argv[3]) else {
+    return usage();
+  };
+  let Ok(other) = hex.decode(argv[5]) else {
+    return usage();
+  };
+  let Ok(want) = i32.parse_i32(argv[6]) else {
+    return usage();
+  };
+  let Ok(id) = session.identity(key) else {
+    eprint("remote_view: the key is not valid");
+    return 2;
+  };
+  let Ok((kind, first)) = opening(argv[4], id, other) else {
+    eprint("remote_view: the secret or the host key is not valid");
+    return 2;
+  };
+  let Some(l) = link.dial(address, port) else {
+    eprint("remote_view: cannot connect");
+    return 1;
+  };
+  return watch(endpoint.client_end(peer.client(l, kind, first)), want as i64);
+}

@@ -1,0 +1,116 @@
+// The two ends of a remote desktop session. Each end is one value that its
+// owner steps in a loop, with no wait in any call.
+import "std/video/frame";
+import "./host";
+import "./peer";
+import "./viewer";
+
+// A host end makes no picture while more bytes than this wait for the
+// socket. The viewer then gets the next picture, not a queue of old ones.
+pub const BUSY: i32 = 262144;
+
+// `skipped` counts the pictures that the end did not send.
+pub struct HostEnd { peer: peer.Peer, host: host.Host, released: boolean, skipped: i64 }
+
+pub function host_end(own p: peer.Peer, format: frame.Format, depth: i32, session: u64, view_only: boolean): HostEnd {
+  return HostEnd { peer: p, host: host.host(format, depth, session, view_only), released: false, skipped: 0i64 };
+}
+
+// Steps the session. The second result holds the input events for the
+// system. When the session ends, it holds one release for each key and
+// each button that is down.
+pub function (own e: HostEnd) step(): (HostEnd, host.Input[]) {
+  let (p, messages) = e.peer.step();
+  let h = e.host;
+  let inputs: host.Input[] = [];
+  for m in messages {
+    let (next, reply) = h.receive(m);
+    h = next;
+    inputs = inputs.concat(reply.inputs);
+    for out in reply.messages {
+      let (sent, _) = p.send(out);
+      p = sent;
+    }
+  }
+  let released = e.released;
+  if (!released && (p.ended() || h.closed)) {
+    let (next, ups) = h.end();
+    h = next;
+    inputs = inputs.concat(ups);
+    released = true;
+  }
+  return (HostEnd { peer: p, host: h, released: released, skipped: e.skipped }, inputs);
+}
+
+// Sends one picture. The second result is false when the end did not send
+// it: the client did not send its greeting, the session ended, the socket
+// is busy, or the picture does not have the format of the stream.
+pub function (own e: HostEnd) show(pixels: [u32], timestamp_us: u64): (HostEnd, boolean) {
+  if (!e.host.streams() || !e.peer.open() || e.peer.waiting() > BUSY) {
+    return (HostEnd { ...e, skipped: e.skipped + 1i64 }, false);
+  }
+  let Ok((h, message)) = e.host.picture(pixels, timestamp_us) else {
+    return (HostEnd { ...e, skipped: e.skipped + 1i64 }, false);
+  };
+  let released = e.released;
+  let skipped = e.skipped;
+  let (p, sent) = e.peer.send(message);
+  return (HostEnd { peer: p, host: h, released: released, skipped: skipped }, sent);
+}
+
+// The session ended, and no bytes of a last message wait for the socket.
+pub function (e: HostEnd) over(): boolean {
+  return e.peer.ended() || e.host.closed && e.peer.waiting() == 0;
+}
+
+pub function (own e: HostEnd) close(): void {
+  e.peer.close();
+}
+
+pub struct ClientEnd { peer: peer.Peer, viewer: viewer.Viewer, hello_sent: boolean }
+
+pub function client_end(own p: peer.Peer): ClientEnd {
+  return ClientEnd { peer: p, viewer: viewer.viewer(), hello_sent: false };
+}
+
+// Steps the session: the greeting when the session opens, then the frames
+// of the host. `viewer.pixels` holds the picture on the screen.
+pub function (own e: ClientEnd) step(): ClientEnd {
+  let (p, messages) = e.peer.step();
+  let v = e.viewer;
+  let hello_sent = e.hello_sent;
+  if (!hello_sent && p.open()) {
+    let (sent, ok) = p.send(viewer.hello());
+    p = sent;
+    hello_sent = ok;
+  }
+  for m in messages {
+    let (next, replies) = v.receive(m);
+    v = next;
+    for out in replies {
+      let (sent, _) = p.send(out);
+      p = sent;
+    }
+  }
+  return ClientEnd { peer: p, viewer: v, hello_sent: hello_sent };
+}
+
+// Sends one encoded input message. The second result is false when the
+// host did not permit input, or when the session is not open.
+pub function (own e: ClientEnd) send(message: [u8]): (ClientEnd, boolean) {
+  if (!e.viewer.greeted || !e.viewer.can_send_input || e.viewer.closed) {
+    return (e, false);
+  }
+  let v = e.viewer;
+  let hello_sent = e.hello_sent;
+  let (p, sent) = e.peer.send(message);
+  return (ClientEnd { peer: p, viewer: v, hello_sent: hello_sent }, sent);
+}
+
+pub function (e: ClientEnd) over(): boolean {
+  return e.peer.ended() || e.viewer.closed;
+}
+
+pub function (own e: ClientEnd) close(): void {
+  e.peer.close();
+}

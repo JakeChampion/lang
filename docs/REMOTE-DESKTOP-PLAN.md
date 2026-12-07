@@ -254,8 +254,9 @@ Mac comes first, because CI can test it today.
    `examples/remote/`. The versioned binary protocol, the record framing,
    the bounded queue, the latest-frame slot, the Noise pairing, the pinned
    reconnect, the TCP link, the peer that joins them, and the host and
-   viewer logic with a synthetic capture source are done. A host process
-   and a client process for Linux are next. Tests use `std/test` with real loopback sockets, slow
+   viewer logic with a synthetic capture source are done. A host program
+   and a client program for Linux run a pairing and a session as two
+   processes. Tests use `std/test` with real loopback sockets, slow
    readers and malformed input. A synthetic capture source and a synthetic
    display stand in for the platforms.
 2. **Android client, view only** (M1 client half, M2). An APK that connects,

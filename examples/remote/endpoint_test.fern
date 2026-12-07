@@ -1,0 +1,170 @@
+// The host end and the client end on real sockets on the loopback address.
+import "std/clock";
+import "std/net";
+import "std/test";
+import "std/video/frame";
+import "./endpoint";
+import "./host";
+import "./loopback";
+import "./peer";
+import "./protocol";
+import "./session";
+import "./source";
+
+function format(): frame.Format {
+  return frame.Format { width: 160, height: 100 };
+}
+
+struct Ends { client: endpoint.ClientEnd, host: endpoint.HostEnd, listener: Socket }
+
+// A pairing on a new connection, with no step yet.
+function ends(view_only: boolean): Ends {
+  let w = loopback.connect();
+  let Ok(opening) = session.client_pair(loopback.id(1), loopback.fill(100)) else {
+    eprint("no pairing");
+    exit(1);
+  };
+  let c = endpoint.client_end(peer.client(w.client, session.PAIR, opening));
+  let h = endpoint.host_end(peer.host(w.host, loopback.id(2), loopback.fill(100), []), format(), 24, 9 as u64, view_only);
+  return Ends { client: c, host: h, listener: w.listener };
+}
+
+struct Round { client: endpoint.ClientEnd, host: endpoint.HostEnd, inputs: host.Input[] }
+
+// Steps the two ends until the viewer showed `pictures` pictures and the
+// host got `inputs` input events, or until one end is over, or for 4
+// seconds at most.
+function pump(own c: endpoint.ClientEnd, own h: endpoint.HostEnd, pictures: i64, inputs: i32): Round {
+  let got: host.Input[] = [];
+  for _ in 0..2000 {
+    c = c.step();
+    let (h1, more) = h.step();
+    h = h1;
+    got = got.concat(more);
+    if (c.viewer.greeted && c.viewer.shown >= pictures && got.len() >= inputs || c.over() || h.over()) {
+      break;
+    }
+    clock.sleep_millis(2i64);
+  }
+  return Round { client: c, host: h, inputs: got };
+}
+
+function names(list: [host.Input]): string {
+  let out = "";
+  for i in list {
+    out += match (i) {
+      host.Key(k) => "key" + (k.usage & 0xFFFF as u32).to_string() + (if (k.down) { "down" } else { "up" }),
+      host.Pointer(p) => "button" + p.button.to_string() + (if (p.kind == protocol.POINTER_UP) { "up" } else { "down" }),
+      host.Text(t) => "text" + t.len().to_string(),
+    }
+      + " ";
+  }
+  return out;
+}
+
+function key_down(usage: i32): u8[] {
+  return protocol.encode(protocol.Key(protocol.KeyInfo { down: true, usage: usage as u32, modifiers: 0u8 }));
+}
+
+function button_down(which: i32): u8[] {
+  return protocol.encode(protocol.Pointer(protocol.PointerInfo { kind: protocol.POINTER_DOWN, button: which, x: 10u16, y: 20u16, dx: 0, dy: 0 }));
+}
+
+// The host end sends no picture before the greeting of the client. After
+// the greeting, each picture comes to the screen of the client.
+function test_pictures(): test.TestOutcome {
+  let e = ends(false);
+  let (h0, early) = e.host.show(source.picture(format(), 0), 0 as u64);
+  let r = pump(e.client, h0, 0i64, 0);
+  let c = r.client;
+  let h = r.host;
+  let right = 0;
+  for n in 1..6 {
+    let (h1, sent) = h.show(source.picture(format(), n), (n * 33333) as u64);
+    let step = pump(c, h1, n as i64, 0);
+    c = step.client;
+    h = step.host;
+    if (sent && c.viewer.pixels == source.picture(format(), n)) {
+      right += 1;
+    }
+  }
+  let got = early.to_string() + " " + h.skipped.to_string() + " " + right.to_string() + " " + c.viewer.shown.to_string() + " " + c.viewer.can_send_input.to_string();
+  c.close();
+  h.close();
+  let closed = net.close(e.listener);
+  return test.assert_eq(got, "false 1 5 5 true");
+}
+
+// The client holds a key and a button down and then its connection ends.
+// The host end gives the two presses, and then one release for each.
+function test_a_lost_client_releases_its_input(): test.TestOutcome {
+  let e = ends(false);
+  let r = pump(e.client, e.host, 0i64, 0);
+  let (c1, sent_key) = r.client.send(key_down(4));
+  let (c2, sent_button) = c1.send(button_down(1));
+  let pressed = pump(c2, r.host, 0i64, 2);
+  pressed.client.close();
+  let h = pressed.host;
+  let after: host.Input[] = [];
+  for _ in 0..2000 {
+    let (next, more) = h.step();
+    h = next;
+    after = after.concat(more);
+    if (h.over()) {
+      break;
+    }
+    clock.sleep_millis(2i64);
+  }
+  let (h1, late) = h.step();
+  let got = sent_key.to_string() + " " + sent_button.to_string() + " " + names(pressed.inputs) + "| " + names(after) + "| " + late.len().to_string() + " " + h1.over().to_string();
+  h1.close();
+  let closed = net.close(e.listener);
+  return test.assert_eq(got, "true true key4down button1down | key4up button1up | 0 true");
+}
+
+// A client end sends no input to a host that permits none.
+function test_a_view_only_session(): test.TestOutcome {
+  let e = ends(true);
+  let r = pump(e.client, e.host, 0i64, 0);
+  let (c, sent) = r.client.send(key_down(4));
+  let got = c.viewer.greeted.to_string() + " " + c.viewer.can_send_input.to_string() + " " + sent.to_string();
+  c.close();
+  r.host.close();
+  let closed = net.close(e.listener);
+  return test.assert_eq(got, "true false false");
+}
+
+// A client end sends no input before the greeting of the host.
+function test_no_input_before_the_greeting(): test.TestOutcome {
+  let e = ends(false);
+  let (c, sent) = e.client.send(key_down(4));
+  c.close();
+  e.host.close();
+  let closed = net.close(e.listener);
+  return test.assert_eq(sent, false);
+}
+
+// The host end refuses a picture that does not have the format of the
+// stream, and the session continues.
+function test_a_picture_of_the_wrong_size(): test.TestOutcome {
+  let e = ends(false);
+  let r = pump(e.client, e.host, 0i64, 0);
+  let (h1, wrong) = r.host.show(source.picture(frame.Format { width: 8, height: 8 }, 0), 0 as u64);
+  let (h2, sent) = h1.show(source.picture(format(), 3), 1 as u64);
+  let step = pump(r.client, h2, 1i64, 0);
+  let got = wrong.to_string() + " " + sent.to_string() + " " + step.host.skipped.to_string() + " " + (step.client.viewer.pixels == source.picture(format(), 3)).to_string();
+  step.client.close();
+  step.host.close();
+  let closed = net.close(e.listener);
+  return test.assert_eq(got, "false true 1 true");
+}
+
+function main(): i32 {
+  let r = test.new("remote endpoint");
+  r = r.it("pictures come to the client after the greeting", test_pictures);
+  r = r.it("a lost client releases its input", test_a_lost_client_releases_its_input);
+  r = r.it("a view-only session takes no input", test_a_view_only_session);
+  r = r.it("no input before the greeting", test_no_input_before_the_greeting);
+  r = r.it("a picture of the wrong size is refused", test_a_picture_of_the_wrong_size);
+  return r.finish();
+}

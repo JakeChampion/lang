@@ -147,7 +147,7 @@ pub function (h: Host) streams(): boolean {
 
 // The encoded Frame message for one picture. The first frame, and the frame
 // after a request from the client, is a key frame.
-pub function (own h: Host) picture(pixels: [u32], timestamp_us: u64): Result[(Host, u8[]), frame.VideoError] {
+pub function (h: Host) picture(pixels: [u32], timestamp_us: u64): Result[(Host, u8[]), frame.VideoError] {
   if (!h.streams()) {
     return Err(frame.State);
   }
