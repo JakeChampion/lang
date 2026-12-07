@@ -512,6 +512,7 @@ handle_defer_closes_at_exit                          0
 handle_elements_close_in_for_each                    0
 handle_field_closes_beside_other_field_reads         0
 handle_field_closes_from_local                       0
+handle_field_taken_after_dead_result                 0
 handle_fields_taken_after_whole_read                 0
 handle_foreach_destructured_field_own                0
 handle_foreach_field_local_own                       0

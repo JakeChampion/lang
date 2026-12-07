@@ -1,0 +1,48 @@
+// spec: RH-07
+struct Handle { fd: i32 }
+function (own h: Handle) close(): i32 { return h.fd; }
+struct Box { value: Handle }
+struct Pair { a: Box, b: Box }
+
+function eat(own b: Box): i32 { return b.value.close(); }
+function peek_box(b: Box): i32 { return b.value.fd; }
+function view(p: Pair): Box { return p.a; }
+function make(x: i32, y: i32): Pair {
+  return Pair { a: Box { value: Handle { fd: x } }, b: Box { value: Handle { fd: y } } };
+}
+
+function result_dead_before_take(): i32 {
+  let p = make(1, 2);
+  let r = view(p);
+  let n = peek_box(r);
+  let a = p.a;
+  let b = p.b;
+  return eat(a) + eat(b) * 10 + n * 100;
+}
+
+function result_dropped(): i32 {
+  let p = make(3, 4);
+  view(p);
+  let b = p.b;
+  let a = p.a;
+  return eat(a) + eat(b) * 10;
+}
+
+function result_used_on_a_returning_branch(early: boolean): i32 {
+  let p = make(5, 6);
+  let r = view(p);
+  if (early) {
+    return peek_box(r) + 1000;
+  }
+  let a = p.a;
+  let b = p.b;
+  return eat(a) + eat(b) * 10;
+}
+
+function main(): i32 {
+  print(result_dead_before_take());
+  print(result_dropped());
+  print(result_used_on_a_returning_branch(true));
+  print(result_used_on_a_returning_branch(false));
+  return 0;
+}
