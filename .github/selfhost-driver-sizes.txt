@@ -69,16 +69,16 @@ fern.fern/stage2 21978288
 # current compiler's codegen. It replaces the 500 KB target of #12508.
 net/tls_hello 935872
 
-fern.fern 23850496
-drivers/runtime_run.fern 23847552
-drivers/asm_load_run.fern 18351072
-drivers/asm_modload_run.fern 17470592
-drivers/asm_ir_run.fern 16889632
-drivers/asm_run.fern 15463744
-drivers/wasm_ir_run.fern 14507344
-drivers/wasm_run.fern 14519568
-drivers/wasm_runio_run.fern 14482752
-drivers/asm_pathprobe_run.fern 8914400
-drivers/checker_modload_run.fern 6573936
-drivers/checker_codes_run.fern 6239792
-drivers/interp_run.fern 5551088
+fern.fern 22430160
+drivers/runtime_run.fern 22426176
+drivers/asm_load_run.fern 17194448
+drivers/asm_modload_run.fern 15455264
+drivers/asm_ir_run.fern 14934064
+drivers/asm_run.fern 13594416
+drivers/wasm_ir_run.fern 12664880
+drivers/wasm_run.fern 12676624
+drivers/wasm_runio_run.fern 12642368
+drivers/asm_pathprobe_run.fern 7470592
+drivers/checker_modload_run.fern 5348656
+drivers/checker_codes_run.fern 5031360
+drivers/interp_run.fern 4202544
