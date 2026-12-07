@@ -20364,13 +20364,13 @@ function ocl_merge(into: OclCapture[], from: OclCapture[]): OclCapture[] {
 function ocl_key(c: OclCapture): string {
   let key = c.name + "\n" + c.result + "\n" + c.source + "\n";
   if (c.direct) {
-    key = key + "d";
+    key += "d";
   }
   if (c.wide) {
-    key = key + "w";
+    key += "w";
   }
   if (c.lent) {
-    key = key + "l";
+    key += "l";
   }
   return key;
 }
