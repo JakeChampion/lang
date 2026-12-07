@@ -19,6 +19,7 @@ import "./workencoding";
 import "./commitgraph";
 import "./config";
 import "./dircache";
+import "./filterproc";
 import "./log";
 import "./objects";
 import "./refs";
@@ -920,11 +921,7 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
       status = out.status;
     },
     Err(e) => {
-      let text = match (e) {
-        PermissionDenied(_) => "fatal: cannot exec '" + line + "': Permission denied\n",
-        _ => "error: cannot run " + line + ": No such file or directory\n",
-      };
-      now = State { ...now, warnings: now.warnings.append(text) };
+      now = State { ...now, warnings: now.warnings.append(filterproc.cannot_start(line, e)) };
     }
   }
   let result = read_file_bytes(files[1]);
@@ -1062,12 +1059,6 @@ function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion
   let ident = false;
   for a in attrs {
     ident = attr.value_of(a, path, "ident") == attr.SET;
-    if let Some(found) = filter_of(st.o, [a], path) {
-      let (_, f) = found;
-      if (f.process.unwrap_or("").len() > 0) {
-        return Unsupported;
-      }
-    }
     let enc = attr.value_of(a, path, "working-tree-encoding");
     if (enc != attr.UNSPECIFIED && enc != attr.UNSET && enc != "") {
       let name = enc.to_ascii_lower();
@@ -1378,16 +1369,31 @@ function renormalized(st_in: State, path: string, input: u8[], how: Conversion, 
     return (checkin, git_form(blob, how));
   };
   let (name, f) = found;
-  let (st1, smudged, ok1) = run_filter(checkout, path, worktree, if (f.process.is_some()) { None } else { f.smudge });
+  let (st1, smudged, ok1) = run_driver(checkout, path, worktree, f, filterproc.SMUDGE);
   if (st1.fatal.len() > 0 || !ok1 && f.required) {
     return (State { ...st1, fatal: if (st1.fatal.len() > 0) { st1.fatal } else { path + ": smudge filter " + name + " failed" } }, []);
   }
-  let (st2, cleaned, ok2) = run_filter(st1, path, smudged, if (f.process.is_some()) { None } else { f.clean });
+  let (st2, cleaned, ok2) = run_driver(st1, path, smudged, f, filterproc.CLEAN);
   if (st2.fatal.len() > 0 || !ok2 && f.required) {
     return (State { ...st2, fatal: if (st2.fatal.len() > 0) { st2.fatal } else { path + ": clean filter '" + name + "' failed" } }, []);
   }
   let (checkin, blob) = convert_encoding(st2, path, encoding, cleaned, false);
   return (checkin, git_form(blob, how));
+}
+
+// The bytes from the filter driver `f` for the request `wanted` (`apply_filter`
+// of git). A driver with a `process` command uses only that command, and an
+// empty one does nothing.
+function run_driver(st: State, path: string, bytes: u8[], f: Filter, wanted: i32): (State, u8[], boolean) {
+  let command = f.process.unwrap_or("");
+  if (command == "") {
+    return run_filter(st, path, bytes, if (f.process.is_some()) { None } else if (wanted == filterproc.CLEAN) { f.clean } else { f.smudge });
+  }
+  let Some(r) = st.o.repo else {
+    return (State { ...st, fatal: gap("a filter process with no repository") }, bytes, false);
+  };
+  let a = filterproc.apply(r.filters, command, r.top, path, bytes, wanted, "");
+  return (State { ...st, warnings: st.warnings.concat(a.errors), fatal: if (a.fatal != "") { a.fatal } else { st.fatal } }, a.bytes, a.ok);
 }
 
 // The bytes from the command `command` of a filter driver with the input
@@ -1456,11 +1462,11 @@ function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], comman
   let _ = remove_file(file);
   let _ = chdir(back);
   let failed = "error: external filter '" + cmd + "' failed\n";
-  let Ok((out, signal)) = ran else {
-    if let Err(NotFound(_)) = ran {
-      return (bytes, false, ["error: cannot run " + line + ": No such file or directory\n", "error: cannot fork to run external filter '" + cmd + "'\n", failed], "");
-    }
-    return (bytes, false, [], gap("a filter that the port cannot run"));
+  let (out, signal) = match (ran) {
+    Ok(done) => done,
+    Err(e) => {
+      return (bytes, false, [filterproc.cannot_start(line, e), "error: cannot fork to run external filter '" + cmd + "'\n", failed], "");
+    },
   };
   let warnings: string[] = [];
   if (out.stderr.len() > 0) {
@@ -1512,16 +1518,20 @@ pub function checkout_blob(r: refs.Repo, attrs: attr.Attrs, path: string, oid: s
   let Some(driver) = drivers.get(name) else {
     return Ok(body);
   };
-  return apply_blob_filter(r, path, body, name, driver, false);
+  return apply_blob_filter(r, path, body, name, driver, false, oid);
 }
 
 // A missing or failed optional command leaves the original bytes in place.
 // Both directions forward the driver's stderr before reporting a required failure.
-pub function apply_blob_filter(r: refs.Repo, path: string, body: u8[], name: string, driver: Filter, clean: boolean): Result[u8[], string] {
-  if (driver.process.unwrap_or("") != "") {
-    return Err("long-running process filter '" + name + "' is unsupported");
-  }
-  let (result, ok, warnings, fatal) = filter_bytes(Some(r), path, body, if (clean) { driver.clean } else { driver.smudge });
+// `blob` is the name of the blob for a process of a checkout, or "".
+pub function apply_blob_filter(r: refs.Repo, path: string, body: u8[], name: string, driver: Filter, clean: boolean, blob: string): Result[u8[], string] {
+  let command = driver.process.unwrap_or("");
+  let (result, ok, warnings, fatal) = if (command != "") {
+    let a = filterproc.apply(r.filters, command, r.top, path, body, if (clean) { filterproc.CLEAN } else { filterproc.SMUDGE }, blob);
+    (a.bytes, a.ok, a.errors, a.fatal)
+  } else {
+    filter_bytes(Some(r), path, body, if (driver.process.is_some()) { None } else if (clean) { driver.clean } else { driver.smudge })
+  };
   for warning in warnings {
     let _ = stderr().write_bytes(warning.bytes());
   }

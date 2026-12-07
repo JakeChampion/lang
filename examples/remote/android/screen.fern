@@ -1,0 +1,46 @@
+// The picture of the host on a window of a different size. This module has
+// no Android code, so its tests run on the host.
+import "std/i32";
+
+pub struct Place { x: i32, y: i32, width: i32, height: i32 }
+
+// The largest box with the shape of a picture of `w0` by `h0` pixels that a
+// window of `w` by `h` pixels holds, in the middle of the window.
+pub function fit(w0: i32, h0: i32, w: i32, h: i32): Place {
+  if (w0 <= 0 || h0 <= 0 || w <= 0 || h <= 0) {
+    return Place { x: 0, y: 0, width: 0, height: 0 };
+  }
+  let width = w;
+  let height = (h0 as i64 * (w as i64) / (w0 as i64)) as i32;
+  if (height > h) {
+    height = h;
+    width = (w0 as i64 * (h as i64) / (h0 as i64)) as i32;
+  }
+  width = width.max(1);
+  height = height.max(1);
+  return Place { x: (w - width) / 2, y: (h - height) / 2, width: width, height: height };
+}
+
+// The picture of `w0` by `h0` pixels at `width` by `height` pixels, as red,
+// green, blue and alpha bytes. Each pixel takes the nearest pixel of the
+// picture. The result is empty when `pixels` is not a full picture.
+pub function scaled(pixels: [u32], w0: i32, h0: i32, width: i32, height: i32): u8[] {
+  if (w0 <= 0 || h0 <= 0 || width <= 0 || height <= 0 || pixels.len() != w0 * h0) {
+    return [];
+  }
+  let columns: i32[] = [];
+  for x in 0..width {
+    columns = columns.append(((x as i64 * 2i64 + 1i64) * (w0 as i64) / (width as i64 * 2i64)) as i32);
+  }
+  let out = __alloc_u8(width * height * 4);
+  for y in 0..height {
+    let row = ((y as i64 * 2i64 + 1i64) * (h0 as i64) / (height as i64 * 2i64)) as i32 * w0;
+    let at = y * width * 4;
+    for x in 0..width {
+      let p = pixels[row + columns[x]];
+      out = out.with(at, (p >> 16u32 & 255u32) as u8).with(at + 1, (p >> 8u32 & 255u32) as u8).with(at + 2, (p & 255u32) as u8).with(at + 3, 255u8);
+      at += 4;
+    }
+  }
+  return out;
+}

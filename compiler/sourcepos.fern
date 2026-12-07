@@ -1,5 +1,6 @@
 pub struct SourcePos { line: i32, col: string }
 
+// entry is the position of the declaration. A line of 0 means the function has no positions.
 pub struct SourceInfo { values: SourcePos[], terms: SourcePos[], entry: SourcePos }
 
 pub function no_source(): SourceInfo {

@@ -13163,6 +13163,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let reg_of = alloc.reg_of;
   let lp = ".Lssa_" + asmcore.sanitize_label(label_name) + "_";
   s = ssa_cfi(s.write("__fn_" + asmcore.sanitize_label(label_name) + ":\n"), 1, "", 0);
+  s = asmcore.ssa_entry_loc(r.source_positions, s);
   s = ssa_entry_shim(f, asmcore.sanitize_label(label_name), s);
   s = ssa_release_entry(entry, lp, s);
   let fn_label = "__fn_" + asmcore.sanitize_label(label_name);
@@ -13337,7 +13338,7 @@ function ssa_dbg_locs(reg_of: i32[], s: asmcore.EmitState, want: boolean): strin
   }
   for h in reg_of {
     if (h >= 0) {
-      out = out.append(asmcore.dbg_hex([80 + ssa_dwarf(ssa_reg(h))]));
+      out = out.append(asmcore.dbg_register(ssa_dwarf(ssa_reg(h))));
     } else if (h < -1) {
       out = out.append(asmcore.dbg_hex(asmcore.dbg_sleb([118], ssa_slot_disp(ssa.spill_slot(h), s))));
     } else {
@@ -13789,11 +13790,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.need("heap");
   } else if (ir.is_str_op_kind(o.kind_tag)) {
     s = emit_str_op(o, s);
-  } else if (o.kind_tag == ir.K_RANDOM_BYTES) {
-    let rb = "random_bytes" + asmcore.packed_suffix(ir.is_packed(o));
-    s = s.write("    call __fn___fern_" + rb + "\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need(rb);
   } else if (o.kind_tag == ir.K_PROC_FORK) {
     s = s.write("    call __fn___fern_proc_fork\n");
     s = fork_mark(s.need("proc_fork").need("heap"));
@@ -13835,25 +13831,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
   } else if (o.kind_tag == ir.K_SIGNAL_TAKEN) {
     s = s.write("    popq %rdi\n    call __fern_signal_taken\n    pushq %rax\n");
     s = s.need("signal_taken");
-  } else if (ir.is_socket_call(o.kind_tag)) {
-    let udp_name = ir.kind_name(o.kind_tag) + asmcore.packed_suffix(ir.is_packed(o));
-    let udp_argc = ir.op_pops(o);
-    let udp_regs: string[] = ["%rdi", "%rsi", "%rdx", "%rcx"];
-    let k = udp_argc - 1;
-    while (k >= 0) {
-      s = s.write("    popq " + udp_regs[k] + "\n");
-      k -= 1;
-    }
-    k = udp_argc - 1;
-    while (k >= 0) {
-      s = s.write("    pushq " + udp_regs[k] + "\n");
-      k -= 1;
-    }
-    s = s.write("    call __fn___fern_" + udp_name + "\n    addq $" + util.i32_to_string(8 * udp_argc) + ", %rsp\n    pushq %rax\n");
-    if (o.kind_tag == ir.K_UDP_RECVFROM || o.kind_tag == ir.K_REACTOR_WAIT || o.kind_tag == ir.K_TCP_RECV_INTO || o.kind_tag == ir.K_TCP_SEND_BYTES || o.kind_tag == ir.K_UDP_SENDTO_BYTES || o.kind_tag == ir.K_UDP_SENDMMSG || o.kind_tag == ir.K_UDP_RECVMMSG || o.kind_tag >= ir.K_RING_WAIT && o.kind_tag <= ir.K_RING_RECV) {
-      s = s.need("heap");
-    }
-    s = s.need(udp_name);
   } else if (o.kind_tag == ir.K_OPEN_FILE) {
     let open_mode = 438;
     if (o.i32_imm == 193) {

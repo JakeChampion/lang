@@ -1,0 +1,85 @@
+// A local takes a field of a fresh local with `let b = t.b`. A mention of
+// the whole of t that no run reaches after that read does not keep the
+// field borrowed: a borrow before it, a move in a branch that returns, and
+// a read of the same field in such a branch.
+struct Box { items: i32[] }
+
+struct Two { a: Box, b: Box, n: i32 }
+
+function eat(own b: Box): i32 {
+  return b.items.len() as i32;
+}
+
+function (own self: Box) send(m: i32): (Box, boolean) {
+  return (Box { items: self.items.append(m) }, true);
+}
+
+function whole(own t: Two): i32 {
+  return eat(t.a) + eat(t.b);
+}
+
+function peek(t: Two): i32 {
+  return t.a.items.len() as i32;
+}
+
+function pump(own a: Box, own b: Box): Two {
+  return Two { a: a, b: b, n: 0 };
+}
+
+function make(): Two {
+  return Two { a: Box { items: [1] }, b: Box { items: [2, 3] }, n: 1 };
+}
+
+function after_borrow(): i32 {
+  let t = make();
+  let k = peek(t);
+  let b = t.b;
+  let a = t.a;
+  let n = eat(b);
+  return n * 10 + eat(a) + k;
+}
+
+function after_branch(leave: boolean): i32 {
+  let t = make();
+  if (leave) {
+    return whole(t) + 100;
+  }
+  let b = t.b;
+  let a = t.a;
+  let n = eat(b);
+  return n * 10 + eat(a);
+}
+
+function after_field_branch(leave: boolean): i32 {
+  let t = make();
+  if (leave) {
+    return eat(t.a) + 200;
+  }
+  let b = t.b;
+  let a = t.a;
+  let n = eat(a);
+  return n * 10 + eat(b);
+}
+
+function before_loop(leave: boolean): i32 {
+  let t = make();
+  if (leave) {
+    return whole(t) + 300;
+  }
+  let hp = t.b;
+  let cp = t.a;
+  for n in 0..3 {
+    let (sent, _) = hp.send(n);
+    let step = pump(cp, sent);
+    cp = step.a;
+    hp = step.b;
+  }
+  let k = eat(hp);
+  return k * 10 + eat(cp);
+}
+
+function main(): i32 {
+  let sum = after_borrow() + after_branch(true) + after_branch(false) + after_field_branch(true) + after_field_branch(false) + before_loop(true) + before_loop(false);
+  print(sum.to_string());
+  return sum - 700;
+}

@@ -200,7 +200,7 @@ function main(): i32 {
     while (t6.len() < 32) { t6 = t6.append(7 as u8); }
     let ns: string[] = [];
     let nd: i32[][] = [];
-    let b6: i32[] = macho_executable_binds(t6, 16, none, none, "fern", 0, 0, none, none, ns, ns, none, nd);
+    let b6: i32[] = macho_executable_binds(t6, 16, none, none, "fern", 0, 0, none, none, ns, macho_no_imports(), ns, none, nd);
     // sizeofcmds = 680 (0x2a8), __TEXT nsects @168 = 2.
     if (b6[20] != 168 || b6[21] != 2) { return 65; }
     if (b6[168] != 2) { return 66; }

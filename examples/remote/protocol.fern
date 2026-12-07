@@ -66,7 +66,8 @@ pub struct FrameInfo { sequence: u32, timestamp_us: u64, flags: u8 }
 
 // `x` and `y` are a position on the selected display, from 0 at the left
 // and top edge to 65535 at the right and bottom edge. `dx` and `dy` are the
-// scroll distance, from -32768 to 32767.
+// scroll distance, from -32768 to 32767. `button` is 0 for the primary
+// button, 1 for the secondary button and 2 for the middle button.
 pub struct PointerInfo { kind: u8, button: i32, x: u16, y: u16, dx: i32, dy: i32 }
 
 // `usage` is a USB HID usage: the usage page in the high 16 bits and the

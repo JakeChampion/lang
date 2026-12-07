@@ -1,0 +1,58 @@
+import "std/test";
+import "./screen";
+
+function place(p: screen.Place): string {
+  return p.x.to_string() + "," + p.y.to_string() + " " + p.width.to_string() + "x" + p.height.to_string();
+}
+
+function test_fit(): test.TestOutcome {
+  let got = place(screen.fit(320, 200, 1080, 2400)) + " | " + place(screen.fit(320, 200, 2400, 1080)) + " | " + place(screen.fit(320, 200, 320, 200)) + " | " + place(screen.fit(1000, 10, 50, 50)) + " | " + place(screen.fit(0, 200, 100, 100));
+  return test.assert_eq(got, "0,862 1080x675 | 336,0 1728x1080 | 0,0 320x200 | 0,24 50x1 | 0,0 0x0");
+}
+
+function bytes(list: [u8]): string {
+  let out = "";
+  for b in list {
+    out += b.to_string() + " ";
+  }
+  return out;
+}
+
+// Each pixel of a picture of 2 by 1 becomes 2 by 2 pixels. The bytes are
+// red, green, blue and alpha.
+function test_a_picture_made_larger(): test.TestOutcome {
+  let red = 0xFFFF0000 as u32;
+  let blue = 0xFF0000FF as u32;
+  let one = "255 0 0 255 255 0 0 255 0 0 255 255 0 0 255 255 ";
+  return test.assert_eq(bytes(screen.scaled([red, blue], 2, 1, 4, 2)), one + one);
+}
+
+// A picture of 4 by 2 at 2 by 1 takes one pixel of each 2 by 2 block.
+function test_a_picture_made_smaller(): test.TestOutcome {
+  let pixels: u32[] = [];
+  for k in 0..8 {
+    pixels = pixels.append(0xFF000000 as u32 | k as u32);
+  }
+  return test.assert_eq(bytes(screen.scaled(pixels, 4, 2, 2, 1)), "0 0 5 255 0 0 7 255 ");
+}
+
+// The alpha of a pixel on the window is full, also for a pixel with no
+// alpha in the picture.
+function test_alpha_is_full(): test.TestOutcome {
+  return test.assert_eq(bytes(screen.scaled([0x00102030 as u32], 1, 1, 1, 1)), "16 32 48 255 ");
+}
+
+function test_a_picture_that_is_not_full(): test.TestOutcome {
+  let got = screen.scaled([1u32, 2u32, 3u32], 2, 2, 4, 4).len() + screen.scaled([1u32], 1, 1, 0, 4).len();
+  return test.assert_eq(got, 0);
+}
+
+function main(): i32 {
+  let r = test.new("remote android screen");
+  r = r.it("the picture keeps its shape in the window", test_fit);
+  r = r.it("a picture made larger", test_a_picture_made_larger);
+  r = r.it("a picture made smaller", test_a_picture_made_smaller);
+  r = r.it("alpha is full", test_alpha_is_full);
+  r = r.it("a picture that is not full gives no bytes", test_a_picture_that_is_not_full);
+  return r.finish();
+}

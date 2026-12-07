@@ -1,7 +1,7 @@
 # stage0 pin for `make bootstrap` — docs/BOOTSTRAP.md. Refresh: dispatch
 # .github/workflows/bootstrap.yml with publish=true and commit the lock it releases.
-source c840eb5065ab7378aac626eb37c47276ce821d98
-url https://github.com/JakeChampion/lang/releases/download/stage0-20261201-c840eb5
-x86-64-linux 71d0c0ed09c774640be640a67c26e654a45d4e4b93d6c8aaac07a0896198c979
-arm64-linux 74acfaa91ed02babe18015b8cdd35c17c4c9ca9c5b901a5a30a91efae8d039e4
-arm64-darwin 2d64f5b9a85f6a8417fa022655bbe76ff60d8824f189688d2aa39337eff7dea7
+source 5e0e014de887d20ed99f63ff81503c26210474f3
+url https://github.com/JakeChampion/lang/releases/download/stage0-20261207-5e0e014
+x86-64-linux 206cc0a408b40cea3733075b66400df3ef1f6e8dee1d134f39b08dcbe669b97e
+arm64-linux 8b11b97888136d2bea94a148cbc3ebd9db4da1bebfaa2edafdef682c3fe795a7
+arm64-darwin a66b6db29c892011a1f6304309d9f3eacc9def2813f8de2ef466c3b2293f0657

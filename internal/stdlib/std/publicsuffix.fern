@@ -2,7 +2,7 @@
 //
 // Generator: cmd/pslgen.
 // Source: cmd/pslgen/public_suffix_list.dat, ICANN section.
-// SHA-256: ea32cc08a4ce51c987b1f52d548ebb2c331c168c001b2a406b89104eebb66c19.
+// SHA-256: 3fcbea07894186f923366cce7a7097ada780e2151db7e1a061104c9abe602cc9.
 //
 // Use `go run ./cmd/pslgen` to regenerate this file.
 // Refresh the source list to include public suffix changes.

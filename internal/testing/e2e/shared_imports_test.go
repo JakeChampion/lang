@@ -267,8 +267,9 @@ func TestSharedCImportRefusals(t *testing.T) {
 	}{
 		{"executable", `@import("libc.so.6", "getpid") function c(): i32;`, "x86-64-linux", false, "has no dynamic loader; build a -shared object"},
 		{"wasm", `@import("libc.so.6", "getpid") function c(): i32;`, "wasm32-wasi", false, "cannot load the C library libc.so.6"},
-		{"framework", `@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGMainDisplayID") function c(): i32;`, "arm64-darwin", false, "cannot import CGMainDisplayID from /System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"},
-		{"dylib", `@import("libSystem.B.dylib", "getpid") function c(): i32;`, "arm64-darwin", false, "a native target imports only from a shared object"},
+		{"relative dylib", `@import("libSystem.B.dylib", "getpid") function c(): i32;`, "arm64-darwin", false, "an arm64-darwin import names a dylib or a framework by its absolute install name"},
+		{"shared object on darwin", `@import("libc.so.6", "getpid") function c(): i32;`, "arm64-darwin", false, "cannot import getpid from libc.so.6; an arm64-darwin import names a dylib"},
+		{"framework on linux", `@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGMainDisplayID") function c(): i32;`, "arm64-linux", false, "a native target imports only from a shared object"},
 		{"wit on native", `@import("wasi:random/random@0.2.0", "get-random-u64") function c(): i32;`, "x86-64-linux", false, "cannot import get-random-u64 from wasi:random/random@0.2.0"},
 		{"fifteen params", `@import("libc.so.6", "f") function c(a: i32, b: i32, d: i32, e: i32, g: i32, h: i32, k: i32, l: i32, m: i32, n: i32, o: i32, q: i32, r: i32, t: i32, u: i32): i32;`, "x86-64-linux", true, "at most 14 integer parameters and 8 float parameters"},
 		{"nine floats", `@import("libm.so.6", "f") function c(a: f64, b: f64, d: f64, e: f64, g: f64, h: f64, k: f64, l: f64, n: f64): f64;`, "x86-64-linux", true, "at most 14 integer parameters and 8 float parameters"},

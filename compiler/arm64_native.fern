@@ -9836,6 +9836,16 @@ function macho_libsystem_path(): string {
   return "/usr/lib/libSystem.B.dylib";
 }
 
+// The dylibs that an executable loads, libSystem first, so dylib k has
+// ordinal k + 1. Import slot k is at offset `slots[k]` in __data, and binds
+// from dylib `ords[k]`, weak where `weak[k]` is true. A bind at any other
+// offset is from libSystem.
+pub struct MachoImports { dylibs: string[], slots: i32[], ords: i32[], weak: boolean[] }
+
+pub function macho_no_imports(): MachoImports {
+  return MachoImports { dylibs: [macho_libsystem_path()], slots: [], ords: [], weak: [] };
+}
+
 function macho_lcstr_fixed_len(cmd: i32): i32 {
   if (cmd == 12) {
     return 24;
@@ -9847,7 +9857,7 @@ function macho_lcstr_cmd_len(cmd: i32, path: string): i32 {
   return macho_align_up(macho_lcstr_fixed_len(cmd) + path.len() + 1, 8);
 }
 
-function macho_load_cmds_len(has_data: boolean, has_eh: boolean, has_const: boolean, dwarf: boolean): i32 {
+function macho_load_cmds_len(has_data: boolean, has_eh: boolean, has_const: boolean, dwarf: boolean, dylibs: string[]): i32 {
   let n: i32 = 72 + (72 + 80) + 72;
   if (has_const) {
     n += 80;
@@ -9863,33 +9873,35 @@ function macho_load_cmds_len(has_data: boolean, has_eh: boolean, has_const: bool
   }
   n = n + 48 + 24 + 80 + 24;
   n += macho_lcstr_cmd_len(14, macho_dylinker_path());
-  n += macho_lcstr_cmd_len(12, macho_libsystem_path());
+  for lib in dylibs {
+    n += macho_lcstr_cmd_len(12, lib);
+  }
   n = n + 24 + 16;
   n += 48;
   return n;
 }
 
-function macho_text_off(has_data: boolean, has_eh: boolean, dwarf: boolean): i32 {
-  return 32 + macho_load_cmds_len(has_data, has_eh, true, true);
+function macho_text_off(has_data: boolean, has_eh: boolean, dwarf: boolean, dylibs: string[]): i32 {
+  return 32 + macho_load_cmds_len(has_data, has_eh, true, true, dylibs);
 }
 
 function macho_dwarf_sects(): string[] {
   return ["__debug_abbrev", "__debug_info", "__debug_line", "__debug_loc"];
 }
 
-function macho_eh_off(text_len: i32, has_data: boolean, has_eh: boolean, dwarf: boolean): i32 {
+function macho_eh_off(text_len: i32, has_data: boolean, has_eh: boolean, dwarf: boolean, dylibs: string[]): i32 {
   if (!has_eh) {
     return 0;
   }
-  return macho_align_up(macho_text_off(has_data, has_eh, dwarf) + text_len, 8);
+  return macho_align_up(macho_text_off(has_data, has_eh, dwarf, dylibs) + text_len, 8);
 }
 
-function macho_text_end(text_len: i32, eh_len: i32, has_data: boolean, dwarf: boolean): i32 {
+function macho_text_end(text_len: i32, eh_len: i32, has_data: boolean, dwarf: boolean, dylibs: string[]): i32 {
   let has_eh = eh_len > 0;
   if (has_eh) {
-    return macho_eh_off(text_len, has_data, has_eh, dwarf) + eh_len;
+    return macho_eh_off(text_len, has_data, has_eh, dwarf, dylibs) + eh_len;
   }
-  return macho_text_off(has_data, has_eh, dwarf) + text_len;
+  return macho_text_off(has_data, has_eh, dwarf, dylibs) + text_len;
 }
 
 function macho_needs_data(data_len: i32, bss: i32): boolean {
@@ -9897,33 +9909,33 @@ function macho_needs_data(data_len: i32, bss: i32): boolean {
 }
 
 pub function macho_text_vaddr(text_len: i32, eh_len: i32, data_len: i32, bss: i32): i64 {
-  return macho_text_vaddr_dw(text_len, eh_len, data_len, bss, false);
+  return macho_text_vaddr_dw(text_len, eh_len, data_len, bss, false, macho_no_imports().dylibs);
 }
 
-pub function macho_text_vaddr_dw(text_len: i32, eh_len: i32, data_len: i32, bss: i32, dwarf: boolean): i64 {
-  return macho_base_vaddr() + macho_text_off(macho_needs_data(data_len, bss), eh_len > 0, dwarf) as i64;
+pub function macho_text_vaddr_dw(text_len: i32, eh_len: i32, data_len: i32, bss: i32, dwarf: boolean, dylibs: string[]): i64 {
+  return macho_base_vaddr() + macho_text_off(macho_needs_data(data_len, bss), eh_len > 0, dwarf, dylibs) as i64;
 }
 
 pub function macho_eh_vaddr(text_len: i32, eh_len: i32, data_len: i32, bss: i32): i64 {
-  return macho_eh_vaddr_dw(text_len, eh_len, data_len, bss, false);
+  return macho_eh_vaddr_dw(text_len, eh_len, data_len, bss, false, macho_no_imports().dylibs);
 }
 
-pub function macho_eh_vaddr_dw(text_len: i32, eh_len: i32, data_len: i32, bss: i32, dwarf: boolean): i64 {
+pub function macho_eh_vaddr_dw(text_len: i32, eh_len: i32, data_len: i32, bss: i32, dwarf: boolean, dylibs: string[]): i64 {
   if (eh_len <= 0) {
     return 0 as i64;
   }
-  return macho_base_vaddr() + macho_eh_off(text_len, macho_needs_data(data_len, bss), true, dwarf) as i64;
+  return macho_base_vaddr() + macho_eh_off(text_len, macho_needs_data(data_len, bss), true, dwarf, dylibs) as i64;
 }
 
 pub function macho_data_vaddr(text_len: i32, eh_len: i32, data_len: i32, bss: i32): i64 {
-  return macho_data_vaddr_dw(text_len, eh_len, data_len, bss, false);
+  return macho_data_vaddr_dw(text_len, eh_len, data_len, bss, false, macho_no_imports().dylibs);
 }
 
-pub function macho_data_vaddr_dw(text_len: i32, eh_len: i32, data_len: i32, bss: i32, dwarf: boolean): i64 {
+pub function macho_data_vaddr_dw(text_len: i32, eh_len: i32, data_len: i32, bss: i32, dwarf: boolean, dylibs: string[]): i64 {
   if (!macho_needs_data(data_len, bss)) {
     return 0;
   }
-  let text_vmsize = macho_align_up(macho_text_end(text_len, eh_len, true, dwarf), macho_page_size());
+  let text_vmsize = macho_align_up(macho_text_end(text_len, eh_len, true, dwarf, dylibs), macho_page_size());
   return macho_base_vaddr() + text_vmsize as i64;
 }
 
@@ -9988,13 +10000,33 @@ function macho_dyld_info(buf: i32[], rebase_off: i32, rebase_size: i32, bind_off
   return macho_zeros(buf, 24);
 }
 
-function macho_bind_opcodes(seg_idx: i32, offs: i32[], syms: string[]): i32[] {
+function macho_bind_opcodes(seg_idx: i32, offs: i32[], syms: string[], imp: MachoImports): i32[] {
   if (offs.len() == 0) {
     return [];
   }
-  let buf: i32[] = [0x10 | 1, 0x50 | 1];
+  let buf: i32[] = [];
+  let cur = 0;
   for i in 0..offs.len() {
-    buf = buf.append(0x40);
+    let ord = 1;
+    let flags = 0;
+    for k in 0..imp.slots.len() {
+      if (imp.slots[k] == offs[i]) {
+        ord = imp.ords[k];
+        if (imp.weak[k]) {
+          flags = 1;
+        }
+      }
+    }
+    if (ord != cur && ord < 16) {
+      buf = buf.append(0x10 | ord);
+    } else if (ord != cur) {
+      buf = macho_uleb(buf.append(0x20), ord);
+    }
+    if (cur == 0) {
+      buf = buf.append(0x50 | 1);
+    }
+    cur = ord;
+    buf = buf.append(0x40 | flags);
     let k = 0;
     while (k < syms[i].len()) {
       buf = buf.append(syms[i][k] as i32);
@@ -10242,10 +10274,10 @@ function macho_text_seg(buf: i32[], text_vmsize: i32, text_off: i32, code_len: i
 }
 
 pub function macho_executable(text: u8[], eh: i32[], data: i32[], ident: string, entry_off: i32, bss: i32, rebase_offs: i32[]): i32[] {
-  return macho_executable_binds(text, text.len(), eh, data, ident, entry_off, bss, rebase_offs, [], [], [], [], []);
+  return macho_executable_binds(text, text.len(), eh, data, ident, entry_off, bss, rebase_offs, [], [], macho_no_imports(), [], [], []);
 }
 
-pub function macho_executable_binds(text: u8[], code_len: i32, eh: i32[], data: i32[], ident: string, entry_off: i32, bss: i32, rebase_offs: i32[], bind_offs: i32[], bind_syms: string[], sym_names: string[], sym_offs: i32[], dwarf: i32[][]): i32[] {
+pub function macho_executable_binds(text: u8[], code_len: i32, eh: i32[], data: i32[], ident: string, entry_off: i32, bss: i32, rebase_offs: i32[], bind_offs: i32[], bind_syms: string[], imp: MachoImports, sym_names: string[], sym_offs: i32[], dwarf: i32[][]): i32[] {
   let text_len = text.len();
   let has_const = code_len < text_len;
   let eh_len = eh.len();
@@ -10253,10 +10285,10 @@ pub function macho_executable_binds(text: u8[], code_len: i32, eh: i32[], data: 
   let data_len = data.len();
   let has_data = macho_needs_data(data_len, bss);
   let has_dwarf = dwarf.len() > 0;
-  let text_off = macho_text_off(has_data, has_eh, has_dwarf);
-  let eh_off = macho_eh_off(text_len, has_data, has_eh, has_dwarf);
+  let text_off = macho_text_off(has_data, has_eh, has_dwarf, imp.dylibs);
+  let eh_off = macho_eh_off(text_len, has_data, has_eh, has_dwarf, imp.dylibs);
   let page = macho_page_size();
-  let text_vmsize = macho_align_up(macho_text_end(text_len, eh_len, has_data, has_dwarf), page);
+  let text_vmsize = macho_align_up(macho_text_end(text_len, eh_len, has_data, has_dwarf, imp.dylibs), page);
   let data_file_len = 0;
   let data_vm_len = 0;
   if (has_data) {
@@ -10267,7 +10299,7 @@ pub function macho_executable_binds(text: u8[], code_len: i32, eh: i32[], data: 
   let bind: i32[] = [];
   if (has_data) {
     rebase = macho_rebase_opcodes(2, rebase_offs);
-    bind = macho_bind_opcodes(2, bind_offs, bind_syms);
+    bind = macho_bind_opcodes(2, bind_offs, bind_syms, imp);
   }
   let dwarf_off = text_vmsize + data_file_len;
   let dwarf_len = 0;
@@ -10295,14 +10327,14 @@ pub function macho_executable_binds(text: u8[], code_len: i32, eh: i32[], data: 
   let linkedit_file_len = code_limit - linkedit_off + sig_len;
   let linkedit_vmsize = macho_align_up(linkedit_file_len, page);
 
-  let ncmds = 11;
+  let ncmds = 10 + imp.dylibs.len();
   if (has_data) {
     ncmds += 1;
   }
   if (has_dwarf) {
     ncmds += 1;
   }
-  let sizeofcmds = macho_load_cmds_len(has_data, has_eh, has_const, has_dwarf) - 48;
+  let sizeofcmds = macho_load_cmds_len(has_data, has_eh, has_const, has_dwarf, imp.dylibs) - 48;
 
   let buf: i32[] = [];
 
@@ -10347,7 +10379,9 @@ pub function macho_executable_binds(text: u8[], code_len: i32, eh: i32[], data: 
   buf = macho_dysymtab(buf, sym_idx.len());
   buf = macho_build_version(buf);
   buf = macho_lcstr(buf, 14, macho_dylinker_path());
-  buf = macho_lcstr(buf, 12, macho_libsystem_path());
+  for lib in imp.dylibs {
+    buf = macho_lcstr(buf, 12, lib);
+  }
   buf = macho_main(buf, text_off + entry_off);
 
   buf = util.le32(buf, 29);

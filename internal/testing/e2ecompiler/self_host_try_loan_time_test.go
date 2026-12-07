@@ -66,3 +66,22 @@ function main(): i32 {
 		t.Errorf("the check takes %v: the loans of the `?` payload grow with each pass of the loop", took)
 	}
 }
+
+// The HTTP/3 client of TestSelfHostServeAllocsPerRequestH3Mux reads fields of
+// records that tuple binders and `?` payloads give. A loan has no known place
+// in such a value, so each field read extends its source path. A path that
+// the lender's type does not have must widen the loan and not grow, or the
+// check of this program takes minutes.
+func TestSelfHostH3ClientLoansStayBounded(t *testing.T) {
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	path := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(path, []byte(e2eharness.ServeAllocsH3MuxClientSource), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	took := cpuTime(t, cli, "-check", path, stdlib)
+	t.Logf("check of the HTTP/3 client: %v", took)
+	if took > 60*time.Second {
+		t.Errorf("the check takes %v: the source paths of the loans grow past the lender's type", took)
+	}
+}

@@ -926,6 +926,20 @@ var CoverEnabled = envflag.On("FERN_COVER")
 // C entry of f.
 const CallbackIface = "fern:callback"
 
+// IsCLibrary reports a C library that @import names: a shared object of an
+// ELF target, such as libc.so.6, or a dylib or a framework of arm64-darwin
+// by its absolute install name. compiler/parser.fern's is_c_library is the
+// same rule.
+func IsCLibrary(iface string) bool {
+	if strings.Contains(iface, ":") {
+		return false
+	}
+	if strings.HasSuffix(iface, ".so") || strings.Contains(iface, ".so.") {
+		return true
+	}
+	return strings.HasPrefix(iface, "/") && (strings.HasSuffix(iface, ".dylib") || strings.Contains(iface, ".framework/"))
+}
+
 const CoverLinePrefix = "fern-cover: "
 
 const CoverBranchPrefix = "fern-branch: "

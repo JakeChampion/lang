@@ -305,6 +305,22 @@ pub const BARE_RETURN: string = "bare-return";
 // the declaration a body that returns the address of the C entry of f.
 pub const CALLBACK_IFACE: string = "fern:callback";
 
+// A C library that @import names: a shared object of an ELF target, or a
+// dylib or a framework of arm64-darwin.
+pub function is_c_library(iface: string): boolean {
+  return is_elf_library(iface) || is_darwin_library(iface);
+}
+
+// A shared object of an ELF target, such as libc.so.6.
+pub function is_elf_library(iface: string): boolean {
+  return !iface.contains(":") && (iface.ends_with(".so") || iface.contains(".so."));
+}
+
+// A dylib or a framework of arm64-darwin, by its absolute install name.
+pub function is_darwin_library(iface: string): boolean {
+  return iface.starts_with("/") && (iface.ends_with(".dylib") || iface.contains(".framework/"));
+}
+
 pub const REPORTED: string = "reported";
 
 pub function bare_return(e: ast.Expr): boolean {
