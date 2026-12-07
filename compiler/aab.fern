@@ -7,6 +7,7 @@ import "std/crypto/ecdsa";
 import "std/protobuf";
 import "./androidxml";
 import "./apk";
+import "./derout";
 import "./util";
 
 // The version of bundletool whose format the bundle follows.
@@ -162,21 +163,21 @@ function signature_file(entries: apk.Entry[], manifest: [u8], sections: u8[][]):
 // The object identifiers of SHA-256, of PKCS #7 data, and of PKCS #7
 // signedData.
 function sha256_algorithm(): u8[] {
-  return apk.seq([apk.oid([96 as u8, 134 as u8, 72 as u8, 1 as u8, 101 as u8, 3 as u8, 4 as u8, 2 as u8, 1 as u8])]);
+  return derout.seq([derout.oid([96 as u8, 134 as u8, 72 as u8, 1 as u8, 101 as u8, 3 as u8, 4 as u8, 2 as u8, 1 as u8])]);
 }
 
 function pkcs7(last: u8): u8[] {
-  return apk.oid([42 as u8, 134 as u8, 72 as u8, 134 as u8, 247 as u8, 13 as u8, 1 as u8, 7 as u8, last]);
+  return derout.oid([42 as u8, 134 as u8, 72 as u8, 134 as u8, 247 as u8, 13 as u8, 1 as u8, 7 as u8, last]);
 }
 
 // The PKCS #7 SignedData of `sf`, with no content and with the certificate
 // of `key`.
 pub function signature_block(key: ecdsa.PrivateKey, sf: [u8]): u8[] {
-  let version: u8[] = apk.der(2, [1 as u8]);
-  let issuer = apk.seq([apk.name(apk.SUBJECT), apk.der(2, apk.serial(key))]);
-  let signer = apk.seq([version, issuer, sha256_algorithm(), apk.ecdsa_sha256(), apk.der(4, apk.sign(key, sf))]);
-  let signed = apk.seq([version, apk.der(49, sha256_algorithm()), apk.seq([pkcs7(1 as u8)]), apk.der(160, apk.certificate(key)), apk.der(49, signer)]);
-  return apk.seq([pkcs7(2 as u8), apk.der(160, signed)]);
+  let version: u8[] = derout.der(2, [1 as u8]);
+  let issuer = derout.seq([apk.name(apk.SUBJECT), derout.der(2, apk.serial(key))]);
+  let signer = derout.seq([version, issuer, sha256_algorithm(), apk.ecdsa_sha256(), derout.der(4, apk.sign(key, sf))]);
+  let signed = derout.seq([version, derout.der(49, sha256_algorithm()), derout.seq([pkcs7(1 as u8)]), derout.der(160, apk.certificate(key)), derout.der(49, signer)]);
+  return derout.seq([pkcs7(2 as u8), derout.der(160, signed)]);
 }
 
 // The bundle of `app` and `libs`, signed with the P-256 scalar `d`, or no

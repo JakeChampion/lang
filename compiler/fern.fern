@@ -46,6 +46,8 @@ import "./imagemanifest";
 import "./indexsign";
 import "./aab";
 import "./apk";
+import "./macapp";
+import "./macsign";
 import "./dex";
 import "./dexer";
 import "./ircore";
@@ -2488,6 +2490,18 @@ function flag_groups(): FlagGroup[] {
       sub_flag("-apk-widget", "ITEMS", ["-apk"], "with -apk: the comma-separated items of the row of the app widget of the home screen, each text:NAME:LABEL or button:NAME:LABEL; the app has one @jni class that extends android.appwidget.AppWidgetProvider"),
       sub_flag("-apk-run", "", ["-apk"], "with -apk: install the APK with adb on the device that adb sees, start it, and show the log lines of its process until it stops; the APK holds the library of the ABI of that device only"),
       sub_flag("-apk-asset", "FILES", ["-apk"], "with -apk: the comma-separated files to put under assets/ in the APK, each with its own file name, for AAssetManager"),
+      mode_flag("-app", "OUT", "build FILE for arm64-darwin, and write the signed macOS application bundle OUT, which ends in .app; the [macos] table of the fern.toml of FILE gives the -app- settings that no flag gives"),
+      sub_flag("-app-id", "ID", ["-app"], "with -app: the bundle identifier, which is also the identifier of the signature (default dev.fern.LIB, where FILE is LIB.fern)"),
+      sub_flag("-app-name", "TEXT", ["-app"], "with -app: the name of the app (default LIB)"),
+      sub_flag("-app-version", "TEXT", ["-app"], "with -app: the version that the app shows to people (CFBundleShortVersionString, default 1.0)"),
+      sub_flag("-app-build", "TEXT", ["-app"], "with -app: the build number (CFBundleVersion, default 1)"),
+      sub_flag("-app-agent", "", ["-app"], "with -app: keep the app out of the Dock and the app switcher (LSUIElement)"),
+      sub_flag("-app-local-network", "TEXT", ["-app"], "with -app: the text that macOS shows when the app first connects to a device on the local network (NSLocalNetworkUsageDescription)"),
+      sub_flag("-app-resource", "FILES", ["-app"], "with -app: the comma-separated files to put in Contents/Resources, each with its own file name"),
+      sub_flag("-app-entitlement", "NAMES", ["-app"], "with -app: the comma-separated entitlements that the signature gives the app, such as com.apple.security.network.client"),
+      sub_flag("-app-cert", "FILE", ["-app"], "with -app: the PEM certificate chain of the signing identity, from the leaf up; the designated requirement then names the certificate, so a permission that macOS records for the app stays across builds (default: an ad hoc signature, which macOS knows only by the hash of the build)"),
+      sub_flag("-app-key", "FILE", ["-app"], "with -app: the PEM private key of -app-cert, RSA or P-256"),
+      sub_flag("-app-hardened", "", ["-app"], "with -app: sign with the hardened runtime, which notarization requires"),
       cli_flag("-harden", "", "Linux and Android executables and shared objects: stack canaries, a check on every indirect call, a random pick among a free list's first eight blocks behind encoded links, and a guard page after every 64th large block; on arm64 also BTI landing pads and signed return addresses, and on an arm64 executable a memory tag for each block where the kernel offers MTE, on an x86-64 executable the shadow stack where the kernel offers it; on wasm32-wasi and wasm32-wasi-http a zero fill of each released block"),
       cli_flag("-pie", "", "x86-64-linux and arm64-linux executables: a position-independent image, loaded at a random base"),
       cli_flag("-ram", "BASE,SIZE", "arm64-kernel and x86-64-kernel: the RAM that the loader puts the image in; the image starts at BASE, and the stack top is BASE + SIZE; each number is decimal or 0x hex, with an optional K, M or G suffix"),
@@ -3008,7 +3022,7 @@ function read_manifest(dir_slash: string): fern_toml.Manifest {
   let no_excl: string[] = [];
   return fern_toml.Manifest {
     name: "", lib: "lib.fern", index: "", index_key: "", deps: no_deps, members: no_members,
-    excl_pkg: no_excl, excl_ver: no_excl, lint_keys: no_excl, lint_vals: no_excl, android_keys: no_excl, android_vals: no_excl, err: "", err_line: 0,
+    excl_pkg: no_excl, excl_ver: no_excl, lint_keys: no_excl, lint_vals: no_excl, android_keys: no_excl, android_vals: no_excl, macos_keys: no_excl, macos_vals: no_excl, err: "", err_line: 0,
   };
 }
 
@@ -4249,20 +4263,15 @@ function interp_status(v: interp.Value): (i32, string) {
   if (is_status) {
     return (status, "");
   }
-  match (v) {
-    interp.VErr(ev) => {
-      if (ev.abort) {
-        return (134, ev.msg);
-      }
-      if (ev.msg.len() == 0) {
-        return (254, "");
-      }
+  if let interp.VErr(ev) = v {
+    if (ev.abort) {
+      return (134, ev.msg);
+    }
+    if (ev.msg.len() > 0) {
       return (254, "fern: interp: " + ev.msg);
-    },
-    _ => {
-      return (254, "");
     }
   }
+  return (254, "");
 }
 
 function run_repl(root: string, target: string, st: DiagStyle): i32 {
@@ -6303,11 +6312,6 @@ function is_android_flag(name: string): boolean {
   return util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-dex", "-apk-key", "-apk-permission", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-widget", "-apk-run"], name);
 }
 
-// The -apk flags that take no value.
-function apk_switch(name: string): boolean {
-  return util.has_str(["-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-home", "-apk-tv", "-apk-pip", "-apk-run"], name);
-}
-
 function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
   return match (f.name) {
     "-jni-java" => ApkOpts { ...o, jni_java: f.value },
@@ -6377,8 +6381,10 @@ function run_dex(out: string, inputs: string[]): i32 {
   }
 }
 
-// The arguments of one -apk build: the command line without the -apk flags.
-function apk_build_args(av: string[]): (string[], string) {
+// The arguments of one build of the packaging mode `mode`: the command line
+// without the flags of the mode. `refusal` and a flag that the mode sets itself
+// make the error.
+function mode_build_args(av: string[], mode: string, refusal: string): (string[], string) {
   let out: string[] = [];
   let value_next = false;
   for a in av[1:av.len()] {
@@ -6386,9 +6392,9 @@ function apk_build_args(av: string[]): (string[], string) {
     if (value_next) {
       value_next = false;
     } else if (util.has_str(["-target", "-o", "-shared", "-export", "-run", "-emit", "-jni-java", "-jni-dex"], name)) {
-      return (out, "fern: -apk builds the library for both Android ABIs itself, so it takes no " + a);
-    } else if (name.starts_with("-apk")) {
-      value_next = !apk_switch(name) && !a.contains("=");
+      return (out, refusal + a);
+    } else if (name == mode || name.starts_with(mode + "-")) {
+      value_next = find_flag(name).value.len() > 0 && !a.contains("=");
     } else {
       out = out.append(a);
     }
@@ -6413,7 +6419,7 @@ function apk_flag_name(a: string): string {
 }
 
 // The library name of the app: the base name of FILE, as a C identifier.
-function apk_lib_name(entry_path: string): string {
+function entry_lib_name(entry_path: string): string {
   let base = util.path_base(entry_path);
   let out = "";
   for i in 0..base.len() {
@@ -6703,7 +6709,7 @@ function apk_dex(list: string): (u8[][], string) {
 // The files of the -apk-asset list, each under its own file name. The second
 // value is the error when a file cannot be read, or when two files have one
 // name.
-function apk_assets(list: string): (apk.Asset[], string) {
+function named_files(list: string, flag: string): (apk.Asset[], string) {
   let out: apk.Asset[] = [];
   if (list.len() == 0) {
     return (out, "");
@@ -6716,7 +6722,7 @@ function apk_assets(list: string): (apk.Asset[], string) {
       name = slice_unchecked(path, slash + 1, path.len()).to_owned();
     }
     if (name.len() == 0 || util.has_str(names, name)) {
-      return (out, "fern: -apk-asset takes files with different names, and " + path + " is not one");
+      return (out, "fern: " + flag + " takes files with different names, and " + path + " is not one");
     }
     match (read_file_bytes(path)) {
       Ok(data) => {
@@ -6724,7 +6730,7 @@ function apk_assets(list: string): (apk.Asset[], string) {
         names = names.append(name);
       },
       Err(e) => {
-        return (out, "fern: cannot read the -apk-asset file " + path + ": " + e.message());
+        return (out, "fern: cannot read the " + flag + " file " + path + ": " + e.message());
       }
     }
   }
@@ -6774,15 +6780,15 @@ function apk_with_manifest(o: ApkOpts, entry_path: string): (ApkOpts, string) {
     return (o, fern_toml.diagnostic(g.dir + "fern.toml", g.man));
   }
   let m = g.man;
-  let assets = or_text(o.assets, android_paths(g.dir, fern_toml.android(m, "assets")));
+  let assets = or_text(o.assets, toml_paths(g.dir, fern_toml.android(m, "assets")));
   return (ApkOpts {
     ...o,
     package: or_text(o.package, fern_toml.android(m, "package")),
     label: or_text(o.label, fern_toml.android(m, "label")),
-    icon: or_text(o.icon, android_path(g.dir, fern_toml.android(m, "icon"))),
-    banner: or_text(o.banner, android_path(g.dir, fern_toml.android(m, "banner"))),
-    dex: or_text(o.dex, android_paths(g.dir, fern_toml.android(m, "dex"))),
-    key: or_text(o.key, android_path(g.dir, fern_toml.android(m, "key"))),
+    icon: or_text(o.icon, toml_path(g.dir, fern_toml.android(m, "icon"))),
+    banner: or_text(o.banner, toml_path(g.dir, fern_toml.android(m, "banner"))),
+    dex: or_text(o.dex, toml_paths(g.dir, fern_toml.android(m, "dex"))),
+    key: or_text(o.key, toml_path(g.dir, fern_toml.android(m, "key"))),
     permissions: or_text(o.permissions, fern_toml.android(m, "permissions")),
     min_sdk: or_text(o.min_sdk, fern_toml.android(m, "min_sdk")),
     version_code: or_text(o.version_code, fern_toml.android(m, "version_code")),
@@ -6808,11 +6814,11 @@ function or_text(flag: string, file: string): string {
 
 // Each path of the comma-separated `list` from a manifest in the directory
 // `dir`.
-function android_paths(dir: string, list: string): string {
+function toml_paths(dir: string, list: string): string {
   let paths: string[] = [];
   for a in util.split_char(list, b',') {
     if (a.len() > 0) {
-      paths = paths.append(android_path(dir, a));
+      paths = paths.append(toml_path(dir, a));
     }
   }
   return paths.join(",");
@@ -6820,7 +6826,7 @@ function android_paths(dir: string, list: string): string {
 
 // `path` from a manifest in the directory `dir`, which is "" or ends in a
 // slash.
-function android_path(dir: string, path: string): string {
+function toml_path(dir: string, path: string): string {
   if (path.len() == 0 || path[0] == b'/') {
     return path;
   }
@@ -6830,7 +6836,7 @@ function android_path(dir: string, path: string): string {
 // fern -apk: builds the library of the app for each Android ABI, then
 // writes the signed APK.
 function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult): i32 {
-  let (rest, bad) = apk_build_args(av);
+  let (rest, bad) = mode_build_args(av, "-apk", "fern: -apk builds the library for both Android ABIs itself, so it takes no ");
   if (bad.len() > 0) {
     eprint(bad);
     return 2;
@@ -6858,7 +6864,7 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
     eprint(banner_bad);
     return 2;
   }
-  let (assets, assets_bad) = apk_assets(o.assets);
+  let (assets, assets_bad) = named_files(o.assets, "-apk-asset");
   if (assets_bad.len() > 0) {
     eprint(assets_bad);
     return 2;
@@ -6873,7 +6879,7 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
     eprint("fern: -apk-run installs an APK, so OUT cannot end in .aab");
     return 2;
   }
-  let lib = apk_lib_name(entry_path);
+  let lib = entry_lib_name(entry_path);
   let abis = apk_abis();
   let adb = "";
   if (o.run) {
@@ -6916,6 +6922,182 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
     return apk_launch(adb, o.out, app);
   }
   return 0;
+}
+
+// The macOS flags: the output, Info.plist, resources and signature of -app.
+struct AppOpts { out: string, id: string, name: string, version: string, build: string, agent: boolean, local_network: string, resources: string, entitlements: string, cert: string, key: string, hardened: boolean }
+
+function macos_flag(o: AppOpts, f: CliArg): AppOpts {
+  return match (f.name) {
+    "-app" => AppOpts { ...o, out: f.value },
+    "-app-id" => AppOpts { ...o, id: f.value },
+    "-app-name" => AppOpts { ...o, name: f.value },
+    "-app-version" => AppOpts { ...o, version: f.value },
+    "-app-build" => AppOpts { ...o, build: f.value },
+    "-app-agent" => AppOpts { ...o, agent: f.on },
+    "-app-local-network" => AppOpts { ...o, local_network: f.value },
+    "-app-resource" => AppOpts { ...o, resources: f.value },
+    "-app-entitlement" => AppOpts { ...o, entitlements: f.value },
+    "-app-cert" => AppOpts { ...o, cert: f.value },
+    "-app-key" => AppOpts { ...o, key: f.value },
+    "-app-hardened" => AppOpts { ...o, hardened: f.on },
+    _ => o,
+  };
+}
+
+// The -app flags, with the [macos] table of the fern.toml that governs
+// `entry_path` for each setting that no flag gives.
+function app_with_manifest(o: AppOpts, entry_path: string): (AppOpts, string) {
+  let dir = util.dir_of(entry_path);
+  if (dir.len() > 0) {
+    dir += "/";
+  }
+  let g = governing_manifest(dir);
+  if (!g.found) {
+    return (o, "");
+  }
+  if (g.man.err.len() > 0) {
+    return (o, fern_toml.diagnostic(g.dir + "fern.toml", g.man));
+  }
+  let m = g.man;
+  return (AppOpts {
+    ...o,
+    id: or_text(o.id, fern_toml.macos(m, "id")),
+    name: or_text(o.name, fern_toml.macos(m, "name")),
+    version: or_text(o.version, fern_toml.macos(m, "version")),
+    build: or_text(o.build, fern_toml.macos(m, "build")),
+    agent: o.agent || fern_toml.macos(m, "agent") == "true",
+    local_network: or_text(o.local_network, fern_toml.macos(m, "local_network")),
+    resources: or_text(o.resources, toml_paths(g.dir, fern_toml.macos(m, "resources"))),
+    entitlements: or_text(o.entitlements, fern_toml.macos(m, "entitlements")),
+    cert: or_text(o.cert, toml_path(g.dir, fern_toml.macos(m, "cert"))),
+    key: or_text(o.key, toml_path(g.dir, fern_toml.macos(m, "key"))),
+    hardened: o.hardened || fern_toml.macos(m, "hardened") == "true",
+  }, "");
+}
+
+// The signing identity of -app-cert and -app-key, or None for an ad hoc
+// signature when neither is given.
+function app_identity(o: AppOpts): (Option[macsign.Identity], string) {
+  if (o.cert.len() == 0 && o.key.len() == 0) {
+    return (None, "");
+  }
+  if (o.cert.len() == 0 || o.key.len() == 0) {
+    return (None, "fern: -app-cert and -app-key go together: give both or neither");
+  }
+  let Ok(chain) = read_file(o.cert) else {
+    return (None, "fern: cannot read the -app-cert file " + o.cert);
+  };
+  let Ok(key) = read_file(o.key) else {
+    return (None, "fern: cannot read the -app-key file " + o.key);
+  };
+  match (macsign.identity_of(chain, key)) {
+    Ok(id) => {
+      return (Some(id), "");
+    },
+    Err(e) => {
+      return (None, "fern: -app-cert and -app-key: " + e);
+    }
+  }
+}
+
+// The names of a comma-separated list, with no empty name.
+function list_names(list: string): string[] {
+  let out: string[] = [];
+  for item in util.split_char(list, b',') {
+    let name = item.trim();
+    if (name.len() > 0) {
+      out = out.append(name);
+    }
+  }
+  return out;
+}
+
+// fern -app: builds the executable for arm64-darwin into a new bundle, writes
+// the files beside it, and signs it with a seal of those files.
+function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult): i32 {
+  let (rest, bad) = mode_build_args(av, "-app", "fern: -app builds the executable for arm64-darwin itself, so it takes no ");
+  if (bad.len() > 0) {
+    eprint(bad);
+    return 2;
+  }
+  let (o, manifest_bad) = app_with_manifest(flags, entry_path);
+  if (manifest_bad.len() > 0) {
+    eprint(manifest_bad);
+    return 2;
+  }
+  if (!o.out.ends_with(".app")) {
+    eprint("fern: -app writes a bundle whose name ends in .app (got \"" + o.out + "\")");
+    return 2;
+  }
+  let (files, files_bad) = named_files(o.resources, "-app-resource");
+  if (files_bad.len() > 0) {
+    eprint(files_bad);
+    return 2;
+  }
+  let (id, id_bad) = app_identity(o);
+  if (id_bad.len() > 0) {
+    eprint(id_bad);
+    return 2;
+  }
+  let lib = entry_lib_name(entry_path);
+  let app = macapp.App { exec: lib, id: or_text(o.id, "dev.fern." + lib), name: or_text(o.name, lib), version: or_text(o.version, "1.0"), build: or_text(o.build, "1"), agent: o.agent, local_network: o.local_network };
+  let contents = o.out + "/Contents/";
+  if (util.is_dir(o.out)) {
+    if let Err(e) = remove_dir_all(o.out) {
+      eprint("fern: cannot remove the old bundle " + o.out + ": " + e.message());
+      return 1;
+    }
+  }
+  for sub in ["MacOS", "Resources", "_CodeSignature"] {
+    if let Err(e) = create_dir_all(contents + sub) {
+      eprint("fern: cannot create " + contents + sub + ": " + e.message());
+      return 1;
+    }
+  }
+  let exe = contents + "MacOS/" + lib;
+  let status = run_with_gate(util.append_all([av[0], "-target", "arm64-darwin", "-o", exe], rest), embedded_root, fetcher, gate);
+  if (status != 0) {
+    return status;
+  }
+  let resources: macapp.Resource[] = [];
+  for f in files {
+    resources = resources.append(macapp.Resource { name: f.name, data: f.data });
+  }
+  let info = macapp.info_plist(app);
+  let seal = macapp.code_resources(resources);
+  let paths = [contents + "Info.plist", contents + "_CodeSignature/CodeResources"];
+  let none: u8[] = [];
+  let datas = [util.append_bytes(none, info.as_bytes()), util.append_bytes(none, seal.as_bytes())];
+  for r in resources {
+    paths = paths.append(contents + "Resources/" + r.name);
+    datas = datas.append(r.data);
+  }
+  for i in 0..paths.len() {
+    if let Err(e) = write_file_bytes(paths[i], datas[i]) {
+      eprint("fern: cannot write " + paths[i] + ": " + e.message());
+      return 1;
+    }
+  }
+  let Ok(image) = read_file_bytes(exe) else {
+    eprint("fern: cannot read " + exe);
+    return 1;
+  };
+  let what = macapp.seal(app, info, seal, list_names(o.entitlements), o.hardened);
+  match (macsign.sign_image(image, what, id)) {
+    Ok(signed) => {
+      let _ = remove_file(exe);
+      if let Err(e) = write_image_exec(exe, signed) {
+        eprint("fern: cannot write " + exe + ": " + e.message());
+        return 1;
+      }
+      return 0;
+    },
+    Err(e) => {
+      eprint("fern: -app: cannot sign " + exe + ": " + e);
+      return 1;
+    }
+  }
 }
 
 // The ABI of the device that adb sees, with its -target.
@@ -7060,6 +7242,7 @@ struct CliFlags {
   shared: boolean,
   export_list: string,
   apk_opts: ApkOpts,
+  app_opts: AppOpts,
   harden: boolean,
   heap_limit_text: string,
   cpu_limit_text: string,
@@ -7310,6 +7493,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     shared: false,
     export_list: "",
     apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", package: "", label: "", icon: "", banner: "", dex: "", key: "", permissions: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, home: false, tv: false, pip: false, assets: "", widget: "", run: false },
+    app_opts: AppOpts { out: "", id: "", name: "", version: "", build: "", agent: false, local_network: "", resources: "", entitlements: "", cert: "", key: "", hardened: false },
     harden: false,
     heap_limit_text: "",
     cpu_limit_text: "",
@@ -7382,6 +7566,8 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
       o = cli_flags_4(o, f);
     } else if (is_android_flag(f.name)) {
       o = CliFlags { ...o, apk_opts: android_flag(o.apk_opts, f) };
+    } else if (f.name == "-app" || f.name.starts_with("-app-")) {
+      o = CliFlags { ...o, app_opts: macos_flag(o.app_opts, f) };
     } else if (util.has_str(CLI_FLAGS_5, f.name)) {
       o = cli_flags_5(o, f);
     } else if (util.has_str(CLI_FLAGS_6, f.name)) {
@@ -7453,6 +7639,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   let shared = o.shared;
   let export_list = o.export_list;
   let apk_opts = o.apk_opts;
+  let app_opts = o.app_opts;
   let harden = o.harden;
   let heap_limit_text = o.heap_limit_text;
   let cpu_limit_text = o.cpu_limit_text;
@@ -7573,6 +7760,9 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   }
   if (apk_opts.out.len() > 0) {
     return run_apk(av, apk_opts, entry_path, embedded_root, fetcher, gate);
+  }
+  if (app_opts.out.len() > 0) {
+    return run_app(av, app_opts, entry_path, embedded_root, fetcher, gate);
   }
 
   if (mode_check && util.is_dir(entry_path)) {

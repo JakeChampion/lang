@@ -1,0 +1,64 @@
+// The files of a macOS application bundle beside its executable:
+// Contents/Info.plist and Contents/_CodeSignature/CodeResources, the seal of
+// the files in Contents/Resources.
+import "std/base64";
+import "std/crypto";
+import "./macsign";
+
+// What Info.plist says about the app. `agent` keeps the app out of the Dock
+// (LSUIElement). `local_network` is the text that macOS shows when the app
+// first connects to a device on the local network, or "" for none.
+pub struct App { exec: string, id: string, name: string, version: string, build: string, agent: boolean, local_network: string }
+
+// A file of Contents/Resources: its name there and its bytes.
+pub struct Resource { name: string, data: u8[] }
+
+function entry(key: string, value: string): string {
+  return "\t<key>" + key + "</key>\n\t<string>" + macsign.escaped(value) + "</string>\n";
+}
+
+// The text of Contents/Info.plist, with its keys in byte order.
+pub function info_plist(app: App): string {
+  let body = entry("CFBundleExecutable", app.exec) + entry("CFBundleIdentifier", app.id) + entry("CFBundleInfoDictionaryVersion", "6.0") + entry("CFBundleName", app.name) + entry("CFBundlePackageType", "APPL") + entry("CFBundleShortVersionString", app.version) + entry("CFBundleVersion", app.build);
+  if (app.agent) {
+    body += "\t<key>LSUIElement</key>\n\t<true/>\n";
+  }
+  if (app.local_network.len() > 0) {
+    body += entry("NSLocalNetworkUsageDescription", app.local_network);
+  }
+  return macsign.plist(body);
+}
+
+// The rules of codesign for a bundle with no nested code. `rules` is for
+// macOS 10.8 and earlier, `rules2` for later versions.
+const RULES: string = "\t<key>rules</key>\n\t<dict>\n\t\t<key>^Resources/</key>\n\t\t<true/>\n\t\t<key>^Resources/.*\\.lproj/</key>\n\t\t<dict>\n\t\t\t<key>optional</key>\n\t\t\t<true/>\n\t\t\t<key>weight</key>\n\t\t\t<real>1000</real>\n\t\t</dict>\n\t\t<key>^Resources/.*\\.lproj/locversion.plist$</key>\n\t\t<dict>\n\t\t\t<key>omit</key>\n\t\t\t<true/>\n\t\t\t<key>weight</key>\n\t\t\t<real>1100</real>\n\t\t</dict>\n\t\t<key>^Resources/Base\\.lproj/</key>\n\t\t<dict>\n\t\t\t<key>weight</key>\n\t\t\t<real>1010</real>\n\t\t</dict>\n\t\t<key>^version.plist$</key>\n\t\t<true/>\n\t</dict>\n";
+
+const RULES2: string = "\t<key>rules2</key>\n\t<dict>\n\t\t<key>.*\\.dSYM($|/)</key>\n\t\t<dict>\n\t\t\t<key>weight</key>\n\t\t\t<real>11</real>\n\t\t</dict>\n\t\t<key>^(.*/)?\\.DS_Store$</key>\n\t\t<dict>\n\t\t\t<key>omit</key>\n\t\t\t<true/>\n\t\t\t<key>weight</key>\n\t\t\t<real>2000</real>\n\t\t</dict>\n\t\t<key>^(Frameworks|SharedFrameworks|PlugIns|Plug-ins|XPCServices|Helpers|MacOS|Library/(Automator|Spotlight|LoginItems))/</key>\n\t\t<dict>\n\t\t\t<key>nested</key>\n\t\t\t<true/>\n\t\t\t<key>weight</key>\n\t\t\t<real>10</real>\n\t\t</dict>\n\t\t<key>^.*</key>\n\t\t<true/>\n\t\t<key>^Info\\.plist$</key>\n\t\t<dict>\n\t\t\t<key>omit</key>\n\t\t\t<true/>\n\t\t\t<key>weight</key>\n\t\t\t<real>20</real>\n\t\t</dict>\n\t\t<key>^PkgInfo$</key>\n\t\t<dict>\n\t\t\t<key>omit</key>\n\t\t\t<true/>\n\t\t\t<key>weight</key>\n\t\t\t<real>20</real>\n\t\t</dict>\n\t\t<key>^Resources/</key>\n\t\t<dict>\n\t\t\t<key>weight</key>\n\t\t\t<real>20</real>\n\t\t</dict>\n\t\t<key>^Resources/.*\\.lproj/</key>\n\t\t<dict>\n\t\t\t<key>optional</key>\n\t\t\t<true/>\n\t\t\t<key>weight</key>\n\t\t\t<real>1000</real>\n\t\t</dict>\n\t\t<key>^Resources/.*\\.lproj/locversion.plist$</key>\n\t\t<dict>\n\t\t\t<key>omit</key>\n\t\t\t<true/>\n\t\t\t<key>weight</key>\n\t\t\t<real>1100</real>\n\t\t</dict>\n\t\t<key>^Resources/Base\\.lproj/</key>\n\t\t<dict>\n\t\t\t<key>weight</key>\n\t\t\t<real>1010</real>\n\t\t</dict>\n\t\t<key>^[^/]+$</key>\n\t\t<dict>\n\t\t\t<key>nested</key>\n\t\t\t<true/>\n\t\t\t<key>weight</key>\n\t\t\t<real>10</real>\n\t\t</dict>\n\t\t<key>^embedded\\.provisionprofile$</key>\n\t\t<dict>\n\t\t\t<key>weight</key>\n\t\t\t<real>20</real>\n\t\t</dict>\n\t\t<key>^version\\.plist$</key>\n\t\t<dict>\n\t\t\t<key>weight</key>\n\t\t\t<real>20</real>\n\t\t</dict>\n\t</dict>\n";
+
+// The text of _CodeSignature/CodeResources: the SHA-1 (`files`) and the
+// SHA-256 (`files2`) of each resource, in the order of the names.
+pub function code_resources(resources: Resource[]): string {
+  let names: string[] = [];
+  for r in resources {
+    names = names.append(r.name);
+  }
+  let files = "";
+  let files2 = "";
+  for n in macsign.sorted_names(names) {
+    for r in resources {
+      if (r.name == n) {
+        let key = "\t\t<key>Resources/" + macsign.escaped(n) + "</key>\n";
+        files += key + "\t\t<data>\n\t\t" + base64.encode(crypto.sha1(r.data)) + "\n\t\t</data>\n";
+        files2 += key + "\t\t<dict>\n\t\t\t<key>hash2</key>\n\t\t\t<data>\n\t\t\t" + base64.encode(crypto.sha256(r.data)) + "\n\t\t\t</data>\n\t\t</dict>\n";
+        break;
+      }
+    }
+  }
+  return macsign.plist("\t<key>files</key>\n\t<dict>\n" + files + "\t</dict>\n\t<key>files2</key>\n\t<dict>\n" + files2 + "\t</dict>\n" + RULES + RULES2);
+}
+
+// What the signature of the executable of `app` seals: the identifier, the
+// text of Info.plist and of CodeResources, and the entitlements.
+pub function seal(app: App, info: string, resources: string, entitlements: string[], hardened: boolean): macsign.Seal {
+  return macsign.Seal { ident: app.id, info_plist: crypto.sha256(info.as_bytes()), resources: crypto.sha256(resources.as_bytes()), entitlements: entitlements, hardened: hardened };
+}

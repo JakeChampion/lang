@@ -699,7 +699,9 @@ block that only such edges reach does not run in that round
 (`twin_dead_on_edge`, `reached`). A test of any value with a plain count against a parameter
 also gives a twin with one side: the box of the parameter on the equal edge,
 and another box on the other edge. A retain or a release of a twin with one
-side changes the count of that side. A parameter is its own box, so as a phi
+side changes the count of that side. A retain of a twin with two sides adds
+one unit to each side. A release takes one unit from each side when each side
+holds a unit (`on_both_sides`). A parameter is its own box, so as a phi
 input it is a twin of itself with one side. An op that always makes a new box
 (`rcsigs.new_box_op`, for example the copy `arr_slice`) gives a box that is
 not the box of a parameter. Beside a twin of a parameter, such a phi input

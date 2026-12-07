@@ -2721,6 +2721,9 @@ function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string)
   if (k < 0) {
     return p;
   }
+  if (both_sides_hold(p.state[k], 1)) {
+    return Progress { ...p, state: p.state.with(k, on_both_sides(p.state[k], -1)) };
+  }
   p = settled(p, k);
   let s = p.state[k];
   if (s == maybe() || s == free() || s == null_word()) {
@@ -2825,6 +2828,10 @@ function retain_count(own p: Progress, w: Walk, v: i32, result: i32): Progress {
   if (result >= 0 && w.uses[result] == 0 && w.uses[v] == 1 && w.origin[r] == org_borrowed() && owned_base(w, r)) {
     return p;
   }
+  let t = p.state[k];
+  if (both_sides_hold(t, 0) && twin_same(t) < cap() && twin_apart(t) < cap()) {
+    return Progress { ...p, state: p.state.with(k, on_both_sides(t, 1)) };
+  }
   p = settled(p, k);
   let s = p.state[k];
   if (s == maybe() || s == free() || s == null_word()) {
@@ -2840,6 +2847,16 @@ function retain_count(own p: Progress, w: Walk, v: i32, result: i32): Progress {
     return Progress { ...p, state: p.state.with(k, maybe()) };
   }
   return Progress { ...p, state: p.state.with(k, s + 1) };
+}
+
+// A twin with two sides, each of which holds at least `n` units.
+function both_sides_hold(s: i32, n: i32): boolean {
+  return is_twin(s) && twin_same(s) != no_side() && twin_apart(s) != no_side() && twin_same(s) >= n && twin_apart(s) >= n;
+}
+
+// A retain or a spend of a twin with two sides changes the count of each side.
+function on_both_sides(s: i32, d: i32): i32 {
+  return twin(twin_key(s), twin_same(s) + d, twin_apart(s) + d);
 }
 
 function owned_base(w: Walk, v: i32): boolean {
