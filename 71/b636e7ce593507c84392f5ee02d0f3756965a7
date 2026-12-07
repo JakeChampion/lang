@@ -325,3 +325,14 @@ x86_64/utf8_validate.dr	31775988
 x86_64/video_qtrle.text	5046
 x86_64/video_qtrle.ir	1327217818
 x86_64/video_qtrle.dr	241207258
+
+# lane: bootstrap-x86-64-linux
+bootstrap/x86-64-linux/stage1.wall_s	66
+bootstrap/x86-64-linux/stage1.peak_rss_mb	2592
+bootstrap/x86-64-linux/stage1.size_bytes	22481856
+bootstrap/x86-64-linux/stage2.wall_s	67
+bootstrap/x86-64-linux/stage2.peak_rss_mb	2604
+bootstrap/x86-64-linux/stage2.size_bytes	22481184
+bootstrap/x86-64-linux/stage3.wall_s	67
+bootstrap/x86-64-linux/stage3.peak_rss_mb	2596
+bootstrap/x86-64-linux/stage3.size_bytes	22481184
