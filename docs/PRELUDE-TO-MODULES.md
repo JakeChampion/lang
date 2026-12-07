@@ -374,7 +374,8 @@ the free functions in `compiler/builtinsigs.fern` (`read_file`, `write_file`,
 A builtin that `stdlib_only_wrapper` (`compiler/checker.fern`) names is the
 exception: the entropy builtins and the clock builtins (`now_ns`,
 `now_unix_ms`, `monotonic_ns`, `clock_resolution`, `clock_set`, `sleep_ms`,
-`sleep_ns`), and the `signal_*` builtins. A program that calls one gets E097, which names
+`sleep_ns`), the `signal_*` builtins, and the local-socket builtins (`unix_listen`,
+`unix_connect`, `vsock_connect`). A program that calls one gets E097, which names
 the stdlib function to call. #14400 moves the other effectful builtins behind
 modules the same way.
 Then `import` is the only way to reach the host.
