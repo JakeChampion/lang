@@ -1,0 +1,366 @@
+import "std/test";
+import "std/qr";
+import "std/crypto";
+import "std/hex";
+
+// The vectors come from the QR code encoder of Apple Core Image
+// (CIQRCodeGenerator). For each level (L, M, Q, H) and each version, the data
+// has the length of the version's capacity, and its bytes come from `sample`.
+// CI_MASK is the mask that Core Image selected. CI_SHA256 is the SHA-256 of
+// the Core Image symbol: one byte, '1' (dark) or '0' (light), for each
+// module, row by row. Core Image reads penalty rule 3 in a different way, so
+// ISO_MASK is the mask that this module selects, which an independent
+// implementation of the four rules also selects.
+
+const CI_MASK: i32[] = [
+  3, 7, 7, 1, 0, 1, 7, 5, 1, 1, 2, 0, 4, 6, 7, 3, 7, 6, 3, 1,
+  2, 6, 2, 6, 5, 4, 5, 6, 3, 1, 4, 4, 1, 5, 6, 2, 4, 1, 3, 7,
+  3, 6, 3, 2, 6, 4, 0, 5, 1, 2, 3, 2, 7, 3, 0, 0, 6, 6, 0, 2,
+  3, 4, 0, 7, 6, 0, 0, 4, 2, 4, 2, 4, 2, 4, 7, 4, 0, 5, 5, 6,
+  0, 1, 0, 1, 7, 0, 6, 0, 6, 5, 4, 1, 0, 5, 4, 6, 3, 5, 0, 4,
+  3, 2, 4, 5, 1, 5, 2, 2, 1, 3, 0, 0, 2, 4, 4, 0, 6, 5, 2, 2,
+  1, 3, 7, 0, 4, 7, 0, 2, 7, 1, 6, 0, 1, 1, 3, 5, 2, 3, 7, 7,
+  3, 7, 3, 7, 2, 1, 4, 3, 0, 4, 1, 3, 1, 6, 4, 1, 1, 0, 0, 7,
+];
+
+const ISO_MASK: i32[] = [
+  0, 7, 4, 1, 6, 1, 7, 5, 1, 1, 7, 0, 0, 6, 7, 0, 7, 2, 5, 1,
+  2, 6, 2, 6, 5, 4, 5, 6, 3, 4, 1, 4, 1, 2, 6, 2, 7, 1, 3, 7,
+  3, 6, 3, 2, 1, 5, 0, 5, 6, 2, 7, 2, 1, 3, 3, 0, 0, 6, 6, 2,
+  2, 4, 3, 5, 6, 0, 0, 4, 4, 4, 2, 4, 2, 4, 4, 4, 0, 5, 1, 6,
+  0, 7, 0, 7, 7, 3, 5, 0, 5, 5, 4, 1, 0, 4, 6, 6, 3, 5, 0, 4,
+  3, 1, 4, 7, 1, 5, 2, 2, 6, 3, 2, 3, 2, 4, 4, 0, 2, 5, 2, 2,
+  7, 4, 4, 6, 4, 7, 0, 2, 7, 1, 6, 0, 3, 1, 3, 1, 5, 4, 7, 7,
+  3, 3, 3, 7, 2, 1, 4, 4, 7, 1, 1, 3, 1, 4, 4, 1, 1, 0, 0, 7,
+];
+
+const CI_SHA256: string[] = [
+  "ca6482a3c3e389a02c49d9bee0d67ddb7936117e5ce1f14803616955b0d4b115",
+  "f4d80f3a9941b8e3f72c1e156c66d2418907782d356b16bd2d38ef64739e3cfc",
+  "2fedcc38d32022d9a035d8884178099fb4888003ace30bd8548a613148014ece",
+  "c8503851eb8dea2b72d19e44617e71d4877322fc5bf1689cd9506e569a0de7fe",
+  "266f273d1186e18dd325cb19f4674ef119902fd2e409a2f1e8e4f0be36e2be2d",
+  "9cc02b0c5b65e78e4f59756a9a46f9d735fb581d099a68b0d944789979aa1099",
+  "d6d363e00f82dc1b0d3bcedbf0f9c101ad5f8e4bb8dfd2921596863dff71ade4",
+  "4c36be17653aebbd0fcefbfcc607ea9be3d6c3b9264174b1e82333a824b98377",
+  "8617895591edfb3c8fe684acdaa2bec2fb071a4c13311b5eb60336e2f77c5eb4",
+  "d8f330ad7694733374dd6caefc9ffc70a002283177b6800fe4fc466dba70250f",
+  "59a6505c76b8d62aaab7783af286268c831c0812f256c398e5fa2ac016862330",
+  "f39055eaf0de14f6058f16ae5acbfb70eac5e67b7fb304230ab677d27e1011f7",
+  "e83a4becc337447a2bc535102b617835e2f94191b74d7ad158ad0b4e40674273",
+  "898c825c1a882d695678a8d0331164e74d7bc009f48c58901e018a1e49a0cf27",
+  "1b59904c14c9d3a9bc2a9df1bc7283891dcf8d6993d9ee1f22283d52b0c33162",
+  "2a4f25a1a92b062ac76a822a3b7123e598dd5246198fad67cc318793b5bb4f6c",
+  "be1f9bef40af93e4bb73f8593d1319f8bcafe175ebe6177a1b6552abab295daa",
+  "333f6acd7f75e24570a49c92a2c30a7f4d524616c9ae2f7044a26884a0ad9c9f",
+  "75aab5f91b85b3d42372921827b10f63cfcc2986a6a00305e249ea683e25a57e",
+  "071d5177b0182d394ab915fe8d882a9468db515ea0ba7ffa3d1c61ada514e20d",
+  "170a005e082f50668e9ae93fd6aa61e3036aea9cfd540c5bd2cb3ea67a9042c9",
+  "3afdf300670d7b94c7ee4725d6b91ac40f1115b86898a36e649fe60bb83ad280",
+  "090756b705500f66ab7c44dc95cee1c91a04944c2f954813b7ecd3ddd2cdd9ce",
+  "0a71dce2e1aa9ea52f9e5ef5709d70b31bc805d670f095f16de43b1cb1e6e7d8",
+  "43ae958b8f4f8959660b7109e671e923d2a986c7716b71d0ffa7a364652ed7f8",
+  "a4f25f807b89e50cea2d87b0fcc51881a23e376a3f5da6f05b4520d41f158ca4",
+  "8be2e4de8ba4a7430cb7149dc75bd5ae7aae83c3db575ca69998ff97fa14868e",
+  "3de83d18e05038b9b5f2f7a24d229f8ef7f518a1b20267681e6583d5fe0f33bd",
+  "b7ab65ca01965e4df9caec71b47e05ff6309512b4d6c4c156696171f1f03779b",
+  "2e649082740e732aa391007d3ad61be265943c19dbd150d873cec8befef25748",
+  "8a9f201f4475867b7563a496efaa55317b02765e08829feb3c85022e11101635",
+  "ea618842d847b56b74d73ecd3746c3fc2de342fcd19b5e2753fe64e568833c39",
+  "c20a896a8c1805814819f0c7c664da9e3493f1c0e411718c0556fe40992822f5",
+  "0b9d996858343638f5175b2416f39e6a24882aa86d07a54cc1b19dae45797b90",
+  "3f4d207ccd81d99306933e51647233d27693a8868b3c7c1c13b7817d5bd1aeae",
+  "74892e539943d127a0cbaeb91c2fa591b7222a98c66827d8f2e311d48ea6dd54",
+  "146d05a11aafd27407c2a2a704c977507c099731768e48004baefa247caffd0f",
+  "e0273904bc5ca23da35dd101da692bbd1a3b9f440f1cb9faceaa55f2b991d077",
+  "d5ffc661bacb2d11d343f049fe9cfe727f6533879f96fe3c616108b74dc648ac",
+  "7e7a19edc2429e4437a0b06df8b6d0ae870bd225474c98ea1668fc821cc62d3e",
+  "4acf5b92354533ea76d2aeecbf704092a315936874521a8a135edee126155699",
+  "47f10c9b7571543036aa9a02601dcd78ce20e8e569db7f10f01292c824ee642f",
+  "33b548adcb8f8f885a2019564e604e5d823509aff6f29135bd17d118d219b362",
+  "0ab6031566838acc41c773b4a43dee04be0d0396d2b09f3df6612f004c8b3763",
+  "bf95042157ae917370e2b81b11d0e5bbb3705002c8533c8e4f2addd443f6de4f",
+  "66b47c49d4658e09c106bb87a1f7a4263938978bac5a0454aaae2b311192cad9",
+  "6aaf888e343f55d68fc2bbc73e58461f2abca600418f7d395f5364e02c70d93c",
+  "f957ee4eaf454fd4b6d19141cca47b3e7b9f7f317b83bd651416d9734078ada2",
+  "bbef87cfe5a6c739d98277c2592b71573d4300ec8053fd437396134d48f65169",
+  "d1342bd694a8ff41f49ea694334471391f41e50d7a2736329da5a71c7bacd509",
+  "4b484f22f28548b5ea8922c7a1849033a10115774d5ee75f8ba315c2e431b94e",
+  "412b98f78cadf62af6411ae2f5c56103da04c5d55be7e51d89026a211c3e4ffc",
+  "e0808d6d507013d6445914c81a664a9611f9c421efe40a9d2f0ff06a815f3cfe",
+  "5e02cecf5199c8abb20a7a0f2e02cd344754a3c0176fbefd2c741542031cc6c2",
+  "633b3b26b04c13e68d1aae11a1528b63bdcd30b707fbdcb7180dc5d0690258a7",
+  "1f93b3d341df8b256a4784cedb22b262257d513cf83f05bcbb045749bab9a1cf",
+  "6859fa61b3e0445b015a8161c46154196fdb83297a00e8816c1f61dd7a1a555e",
+  "6da1d9fb02cdd0a287a0556fc574d86f602304cf4855a5dc749085a29c7ae663",
+  "dea569585d440e36013464e875f0516396ffb8f493b07275045e2051cb1539e9",
+  "2cfbd6030705966e889f9dfd7f3b9346ddc0871137e45b9ecf6e99dffb825912",
+  "18dfbeed0da4c32a0f4bc26731b12b376aa44e4ed02cf2fd00ea0085a9a37e6b",
+  "ea6ee40c19e5057e5902e7fee8e1b39165ab491714692b529c4dd368103fce0b",
+  "8fb54c21863293bc98beec3c0c8563e1a42cd85ae3d6815e1cd7cb532ea51c47",
+  "e46b60e922b1b8bea4da5426774d5c6e743d7f454fa48cebbe7947b223e30971",
+  "b11da4625b31874ce6982853045ef5bfad19fe2074c594db44e9aeae7ad92abf",
+  "f89c2bae794f874bff3a18427ad4d02c07fedec2dacf8e162d484f3c613428a7",
+  "9d603ee190931f566d2396d5da57fa41326aec09415c51d51c22174d541f76f1",
+  "e772828df223f3c1814bcffdf2d77581343a966e94db8da6a38ab46e67b6cfea",
+  "c0c11fc69ed38e5f49c8a2d303d2f9c19ce7251f17bf6a38365d10d3f4ee6094",
+  "621bc922ae49c2b7868c97cfdf53e11b0cf3058f8fec0daa08f1f1814e2a594a",
+  "66314ac1974154bc93b5ae2e2385797e5f459b76fb2833034cfd281550f4fae9",
+  "32c013e9d6af410186beb3632f078bb36f010eb081d9c1504fa43bf5c10f301b",
+  "5d860a5179160ee87bd4bd07e1ccc0c4adf5363724ba67a18ad6da32f5029766",
+  "abea4559d563c03909ce4bc30e7bcac8bf252cfc9f71260abb3f2c8b6fc756c0",
+  "68f626920e46af3610d0c0eb3e5b1cd84a452dcfa70720b45f89524a65542189",
+  "6b042e3722d591cf5bc33630cebe51ddfedd9b9629de63c51f599586c1d31772",
+  "bd4282b17e6f570b3ba34c1836f4294a9cb23bfffb34e54afa0efc64d0d4d760",
+  "94ee573053b059d4ed5483f23764a140108ed06142a416afd854bae544add6e1",
+  "82a46f105836ff9f140b8b3c1b83ef2ae2373cfce3d89836f2d684715eac27b0",
+  "3b696883bd1beab8d34dbc98b096c9ae42613da993f8061411e1cbe974416582",
+  "f5b5a97369c91b61bd42145842546ed7869315ae4e989ae6bb6cd73b6f09eccc",
+  "48adf0826d589e1b4c163f554dbf196c08c04db412a51a073f2ce762b06e3014",
+  "6a86b12ad879fa762be669f9195037433d8cdd2aa0503fd17541234316d9b995",
+  "83ff46afd3ad18f757c3ee178130312a4575f47e2721b0384534bcc5ade7af90",
+  "94f3fa8c04dd8ad66a9e9ed3c45caa978aa635ad609feb2bbad74b590b59898d",
+  "0358ad6ec9154d73fbd5708bf285a9eecb363befdead6d04d312b1b0d297afe2",
+  "ce6a1e600c9c87513609d38dc60cf70755e5770e1d4b9860748cf5904f336614",
+  "306ba32dcacbb5360889bbe2fdf0ab01dd624199e1572ece97f40ec9ceff937d",
+  "29b329d568c15980aa8bfa3975a71d19d8465613a55d77ef3aeb96295d8820d3",
+  "e78bf4aab3fd521790095ce162d3746687f196d5c242695bfb191e0afb560df7",
+  "37cf21b72e705b5480289927602e3aeb81dc73ca342943429c27e2095cc55d50",
+  "e0bf496611c2ce5bbf5e8240bfc4682922ddad27dad5d68f661d48a6d00edcf0",
+  "410f93a572174e6b1da035f0db675f023f2b657052f7d8f89f64fb0654440e36",
+  "ad2d35e7fbed09810e023606b05c51ac10754871e05f0eafe2cc3f46d41b02ac",
+  "168297503dce1fbbe0c920445d7d8e4ded33e0ff28f5a906d70e48135dc2687a",
+  "01861e004f54652ad9c8bb570b9e4b6e3b10f1d2c9a5ee08a6e7392693e08313",
+  "6ec3532bd85a7c2f12edf719336741718928adb603d028bcfa5d17ee713eb2a5",
+  "b43be398ee17c6e4bc182c5f2ed2ffc34b4511b7413378d13e32138b728dd6b3",
+  "20a210d6908c8a6a1e63657e3f83d5b56527d5cc012c484cb8444f48a5970a7e",
+  "8a3eb74593fd7e43dabdb5ff3ac2094d5c89005e6a7810ecd0dee79995d0db25",
+  "549c79716903587bd6e92439f53f617023b3041d4377eeb4d8e1f0762e14adca",
+  "7fc3abce21d4eb03fe4e31ca6adf749fcfbbfa7313ced8b7d494fe86295171ab",
+  "0db53d2c199005afde564b8ba6524514a9ea90d73709329efc98b681820b8db7",
+  "1b58bb959b65122dff8d8f6c5a245530b24018db10247fb7cf284df4277951ca",
+  "aa85e9675ccb87c8354d4e4dcbe135281635649b108cf1cd614853f827fd4fa5",
+  "da86edc1cddd952549318f7ac341768e6dd0569df7a0f28517045e99baa0e1c1",
+  "d1c48b837dca297bc6cbbbbcec3326bd2d89e3ba96076227142fc4acc070521f",
+  "371099b80ec65a3522ed93fa6f47b04b4ec8c8a53ef5b5f472821d53e27a18b6",
+  "731ff6b5e59a2f725b5f08daa6aa251167146cc632d391e42654b531b50c6c7c",
+  "4e87f5395a8aa9d0d91a9ea4ea59f010db7ec3224a8b44f511942e15be9f9e97",
+  "9bc5a0f456e45f48e5a50ee6b321f98ae7b53610d9c6e0e04627425684382e02",
+  "f0c00d9dd0485cdc76e515e30f52804364f2adc3e9299f7451a3d41781203d3c",
+  "ce7a7cd4da914f0c881dd7e6545e5d8adb757f1fe3f22f932fcb39c1b23f2692",
+  "2da7e08c83eff4af32987138953b5d0659d904b6d2786fc430d849b8c7ac002b",
+  "11d6ca311b506bca5d2ffc2f5423549d18571c96b2bf27fb074bfb1ef29e2e45",
+  "0eb040cec3ec421b1cabfe70ac1c8ba522d7c02f507c57661626dc1f99656758",
+  "f14ad07cf4d40b036cc21c9f7edbc3bcd2dd248e7951334890c970b722188cf4",
+  "411eda6b87878fc3d35c94a4d1593fe02ac6968da3a5284021fe0d3663ee295a",
+  "8cb409e9600a689426a195465dbf1a0cb8481c03d8e615709bf1ed97639a3aed",
+  "47fb355e15bb9c56df3c84b20448f07a751fa71e6a3da887b50c64de9f522615",
+  "631968f04905f61786bd413ea28892f361cf387aa4f3f14a4b49127375786a29",
+  "623f73a8dab7dc451f37e810e7fa757fdc7c6179f33f6bf3617c37ef96633dda",
+  "7165d5c77101dc1f8f764de0c5c5cdd9b9eecbd59b8dad86247014c26585d323",
+  "562d2f61f1a4c3962a916e74cdfe3ca933e5d6d2ae768caa6a11b0a5df1715d2",
+  "5fb4e9db9116791aa0507c41bcb6e9e3b30d914dd8471cee47574f872e612244",
+  "d353ae7c8164d9bc4aa6b5c5d57efeb5415a9793cfa72409bbb4244664ef44a3",
+  "c1fb8aeb142494319745172404af5e90452fa7a061a83a990972ee27309bf712",
+  "471f647181d598d0f8ac324308c76ef69887073f77d0ed14b4482d8cda9e5b6e",
+  "14b2dbdbbd7496abbbc44c2cd14b04d7dce4b752b8133179421e3c2ec43def2e",
+  "959784f0684aa5b635466e2f7f55fdfc017f4c23df7b73326a92746cdd0c11ef",
+  "8be1d2c50b2f43c7abedc40a7b803da4b827018301a9636213c22981089fc42b",
+  "c1c00c0564096a538ed647ca316a44a10e83c3dbbecabb339ec2ebb2f44969cd",
+  "9992e853cdc21aead0afbc384859533f071447d16aff8c4398f31581cf4d1182",
+  "9dddeeb34fa2ca1b7ffd3dcd43cf34b2f4cd00cefdeb2d31750fa066d7ce821b",
+  "b9071bffbbb96c82162eb2b1e387ca470491ed850ba6715c24bcec1c897bfd06",
+  "5d8e877af1802fe90aa14da6619d4209eba12654714c7c0d18cefd9a30321e27",
+  "8861d53a4abd892ddf11165ec619b6596c3b8cb81b2dd6916639faee56e0f955",
+  "586beca11ca54d198b9f746faab815277da436b06eaa79235c2905adee8cdd88",
+  "b8d76c8767651917ed9b62a4115ef6078e4e7fa9662c83a760eea9c43da8201f",
+  "2a21e71bd1d61593aa10b8e8c2cb4407f95cdc84c174bcee7bdaf00590601fd8",
+  "c81b99cc3f59481afa3a2973114356246e193e8ade5a03a94e88e06f62dc7f68",
+  "31f4112b03bacbfa6f245ade2028b55a66fa4d809a783d832c52b64ef96a0a5b",
+  "5af6bb3a3c6645d27dce9d5de66c05a2cb716ca1e1002e4543e5573b653edd33",
+  "6fbd44e255560f2b1f8b9bb5048c1dab5fee36542649ad8f88746bfd664992ca",
+  "288843bf369703f9804dfa264e2e5562f14308df5438ed42924d04c6e3dba9c7",
+  "724223a43bfd0574c2226a6167bd7c61ff492574fbed323db468b096da0021f1",
+  "70de1b9aeea0da3063021500b0c11590def2b7cc6aa3d42e4e5141c03d2cf565",
+  "d663343314c3891d353a595362c11ad5e821e760b1bbf33c60fcd9dcf1dbc3b2",
+  "b7cfc59cd70221734493586b1f03d340ae224523612f683db23c15a36528f73d",
+  "32310679eb852524b7dd535c9ec88175c1d5f887c1ed3c3c55717b26d46489d8",
+  "a08ca091df08f7780be48d3bb435340613e63a4cf9171114f5e4d76ecedadfcd",
+  "136dcd9ad20747b923105d896748075b70a57f493b74f1ae69f4d78c56dea290",
+  "e705e7d7d49e5d82d0a0a2355ffc3c6eb01ea9e446f5132bd0ec521face65643",
+  "0c35207863d3d4afc949bcc761b5c02ad88c2a89140d3f3b4b5fca45ca96aa86",
+  "f765f541436e91ccff3db475c7a004fdb8022fc1ab18a6a0c2c2cf90b89a4217",
+  "c3843ae2df87fef6beb35290af8d2f3c8eded3dd614f6aaef0070f31f0a5a219",
+  "ead3860d9524976fcb920f34c79177dc3258364b36449946cb70c2dcb716517e",
+  "337145c124ac1be711789f36a205092feff3ede16eae0e81de8a6ccff3c8b393",
+  "18203d6a40bbea5c9fa8b9180b0b636a95e943075e197a9460e0e16248517452",
+  "c3a3a585847bd8287553aba475b679f2fc9d21553ef110b9ca1e2197e634e107",
+];
+
+function level(e: i32): qr.Ecc {
+  return match (e) { 0 => qr.Ecc.Low, 1 => qr.Ecc.Medium, 2 => qr.Ecc.Quartile, _ => qr.Ecc.High };
+}
+
+function sample(v: i32, e: i32, n: i32): u8[] {
+  let out: u8[] = [];
+  for i in 0..n {
+    out = out.append((i * 37 + v * 11 + e * 101 + (i >> 3) & 255) as u8);
+  }
+  return out;
+}
+
+function digest(c: qr.Code): string {
+  let b: u8[] = [];
+  for i in 0..c.size * c.size {
+    b = b.append(if (c.modules[i]) { 49 as u8 } else { 48 as u8 });
+  }
+  return hex.encode(crypto.sha256(b));
+}
+
+function name(e: i32, v: i32): string {
+  return "level " + e.to_string() + " version " + v.to_string();
+}
+
+function test_core_image_symbols(): test.TestOutcome {
+  for e in 0..4 {
+    for v in 1..41 {
+      let k = e * 40 + v - 1;
+      let Ok(c) = qr.encode_with(sample(v, e, qr.capacity(v, level(e))), level(e), 1, 40, CI_MASK[k]) else {
+        return test.fail("no symbol for " + name(e, v));
+      };
+      if (c.version != v || c.size != v * 4 + 17 || c.mask != CI_MASK[k]) {
+        return test.fail("version, size or mask of " + name(e, v));
+      }
+      if (digest(c) != CI_SHA256[k]) {
+        return test.fail("modules of " + name(e, v));
+      }
+    }
+  }
+  return test.pass();
+}
+
+function test_mask_selection(): test.TestOutcome {
+  for e in 0..4 {
+    for v in 1..41 {
+      let k = e * 40 + v - 1;
+      let Ok(c) = qr.encode(sample(v, e, qr.capacity(v, level(e))), level(e)) else {
+        return test.fail("no symbol for " + name(e, v));
+      };
+      if (c.version != v || c.mask != ISO_MASK[k]) {
+        return test.fail("mask " + c.mask.to_string() + " for " + name(e, v));
+      }
+      if (c.mask == CI_MASK[k] && digest(c) != CI_SHA256[k]) {
+        return test.fail("modules of " + name(e, v));
+      }
+    }
+  }
+  return test.pass();
+}
+
+function test_capacity(): test.TestOutcome {
+  let want = [17, 14, 11, 7, 2953, 2331, 1663, 1273];
+  for i in 0..8 {
+    let v = if (i < 4) { 1 } else { 40 };
+    if (qr.capacity(v, level(i % 4)) != want[i]) {
+      return test.fail("capacity of " + name(i % 4, v));
+    }
+  }
+  return test.pass();
+}
+
+function test_smallest_version(): test.TestOutcome {
+  let Ok(empty) = qr.encode([], qr.Ecc.High) else {
+    return test.fail("empty data");
+  };
+  if (empty.version != 1) {
+    return test.fail("empty data needs version 1");
+  }
+  // 15 bytes do not fit in version 1 at level M, which holds 14.
+  let Ok(c) = qr.encode(sample(2, 1, 15), qr.Ecc.Medium) else {
+    return test.fail("15 bytes");
+  };
+  if (c.version != 2) {
+    return test.fail("15 bytes at level M need version 2");
+  }
+  let Ok(d) = qr.encode_with(sample(2, 1, 3), qr.Ecc.Medium, 5, 40, -1) else {
+    return test.fail("minimum version");
+  };
+  return test.assert_true(d.version == 5);
+}
+
+function too_long(r: Result[qr.Code, qr.QrError]): i32 {
+  if let Err(qr.QrError.TooLong(n)) = r {
+    return n;
+  }
+  return -1;
+}
+
+function bad_version(r: Result[qr.Code, qr.QrError]): i32 {
+  if let Err(qr.QrError.BadVersion(n)) = r {
+    return n;
+  }
+  return -1;
+}
+
+function bad_mask(r: Result[qr.Code, qr.QrError]): i32 {
+  if let Err(qr.QrError.BadMask(n)) = r {
+    return n;
+  }
+  return 99;
+}
+
+function test_errors(): test.TestOutcome {
+  if (too_long(qr.encode(sample(40, 0, 2954), qr.Ecc.Low)) != 2954) {
+    return test.fail("2954 bytes at level L");
+  }
+  if (too_long(qr.encode_with(sample(1, 0, 18), qr.Ecc.Low, 1, 1, -1)) != 18) {
+    return test.fail("18 bytes in version 1 at level L");
+  }
+  if (bad_version(qr.encode_with([], qr.Ecc.Low, 0, 40, -1)) != 0) {
+    return test.fail("minimum version 0");
+  }
+  if (bad_version(qr.encode_with([], qr.Ecc.Low, 1, 41, -1)) != 41) {
+    return test.fail("maximum version 41");
+  }
+  if (bad_version(qr.encode_with([], qr.Ecc.Low, 3, 2, -1)) != 2) {
+    return test.fail("maximum version less than the minimum");
+  }
+  if (bad_mask(qr.encode_with([], qr.Ecc.Low, 1, 40, 8)) != 8) {
+    return test.fail("mask 8");
+  }
+  return test.assert_true(bad_mask(qr.encode_with([], qr.Ecc.Low, 1, 40, -2)) == -2);
+}
+
+function test_text(): test.TestOutcome {
+  let Ok(c) = qr.encode("hello".as_bytes(), qr.Ecc.Medium) else {
+    return test.fail("hello");
+  };
+  let lines = c.text(0, false).split("\n");
+  // 21 rows take 11 lines, and the text ends with a line break.
+  if (lines.len() != 12 || !lines[0].starts_with("█▀▀▀▀▀█ ")) {
+    return test.fail("rows 0 and 1 of the finder pattern");
+  }
+  if (!lines[10].starts_with("▀▀▀▀▀▀▀ ")) {
+    return test.fail("row 20, with no row below it");
+  }
+  let framed = c.text(4, false).split("\n");
+  if (framed.len() != 16 || framed[0].trim().len() != 0) {
+    return test.fail("quiet zone of four modules");
+  }
+  if (c.dark(-1, 0) || c.dark(0, 21) || !c.dark(0, 0)) {
+    return test.fail("modules outside the symbol are light");
+  }
+  let inverted = c.text(0, true).split("\n");
+  return test.assert_true(inverted[0].starts_with(" ▄▄▄▄▄ █"));
+}
+
+function main(): i32 {
+  let r = test.new("std/qr");
+  r = r.it("symbols equal the Core Image symbols", test_core_image_symbols);
+  r = r.it("mask selection", test_mask_selection);
+  r = r.it("capacity", test_capacity);
+  r = r.it("smallest version", test_smallest_version);
+  r = r.it("errors", test_errors);
+  r = r.it("text", test_text);
+  return r.finish();
+}
