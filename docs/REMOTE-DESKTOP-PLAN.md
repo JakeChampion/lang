@@ -253,8 +253,8 @@ Mac comes first, because CI can test it today.
 1. **Protocol and session modules** (M2, M3, no blocker), in
    `examples/remote/`. The versioned binary protocol, the record framing,
    the bounded queue, the latest-frame slot, the Noise pairing, the pinned
-   reconnect and the TCP link are done. A host process with a synthetic
-   capture source is next. Tests use `std/test` with real loopback sockets, slow
+   reconnect, the TCP link, and the host and viewer logic with a synthetic
+   capture source are done. Tests use `std/test` with real loopback sockets, slow
    readers and malformed input. A synthetic capture source and a synthetic
    display stand in for the platforms.
 2. **Android client, view only** (M1 client half, M2). An APK that connects,

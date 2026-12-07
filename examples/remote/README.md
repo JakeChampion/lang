@@ -4,8 +4,8 @@ The modules of the remote desktop application of #19780: a macOS host and an
 Android client on a local network. `docs/REMOTE-DESKTOP-PLAN.md` has the
 inventory, the design decisions and the order of the work.
 
-The modules here do not depend on a platform. The host and the client do not
-exist yet.
+The modules here do not depend on a platform. The host application for
+macOS and the client application for Android do not exist yet.
 
 | Module | What it does |
 | --- | --- |
@@ -14,6 +14,9 @@ exist yet.
 | `queue.fern` | A bounded queue for values that must all arrive, and a slot that keeps only the newest value. |
 | `session.fern` | The secure channel: a pairing with a one-time secret (Noise XXpsk3), a later connection with kept keys (Noise IK), and sealed messages. |
 | `link.fern` | One TCP connection with no wait in any call, and a limit on the bytes that wait for the socket. |
+| `host.fern` | The host side of a session: the greeting, frames with a key frame on request, input events for the system, and a release for each key and button that is down when the session ends. |
+| `viewer.fern` | The client side of a session: the picture on the screen, and a key frame request when a frame is lost. |
+| `source.fern` | A capture source with no display behind it. |
 
 ## Wire format
 
@@ -57,6 +60,7 @@ bin/fern -o /tmp/record_test examples/remote/record_test.fern && /tmp/record_tes
 bin/fern -o /tmp/queue_test examples/remote/queue_test.fern && /tmp/queue_test
 bin/fern -o /tmp/session_test examples/remote/session_test.fern && /tmp/session_test
 bin/fern -o /tmp/link_test examples/remote/link_test.fern && /tmp/link_test
+bin/fern -o /tmp/pipeline_test examples/remote/pipeline_test.fern && /tmp/pipeline_test
 ```
 
 `TestSelfHostExampleRemoteUnit` and `TestSelfHostExampleRemoteLink` in
