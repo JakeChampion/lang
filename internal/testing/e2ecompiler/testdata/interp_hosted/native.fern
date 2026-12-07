@@ -2,6 +2,7 @@ import "std/i32";
 import "std/i64";
 import "std/u32";
 import "std/signal";
+import "std/net";
 
 function kind(e: IoError): string {
   match (e) {
@@ -12,6 +13,14 @@ function kind(e: IoError): string {
     Interrupted => { return "Interrupted"; },
     Unsupported => { return "Unsupported"; },
     Other(_, m, n) => { return f"Other({m}, {n})"; }
+  }
+}
+
+// The errno of a failed socket call, or 0 when it gave a socket.
+function net_errno(r: Result[Socket, net.NetError]): i32 {
+  match (r) {
+    Ok(_) => { return 0; },
+    Err(e) => { return e.errno(); }
   }
 }
 
@@ -171,12 +180,15 @@ function main(): i32 {
   if (t >= 0) {
     print(f"poll timer: {poll([t], 1000)}");
   }
-  print(f"unix_connect missing<0: {unix_connect(d + "/nosock").fd < 0}");
-  print(f"vsock_connect: {vsock_connect(2, 1).fd}");
-  let ls: Socket = unix_listen(d + "/sock", 4);
-  print(f"unix_listen ok: {ls.fd >= 0}");
-  let cs: Socket = unix_connect(d + "/sock");
-  print(f"unix_connect ok: {cs.fd >= 0}");
+  print(f"connect_unix missing: {net_errno(net.connect_unix(d + "/nosock"))}");
+  print(f"connect_vsock: {net_errno(net.connect_vsock(2, 1))}");
+  match (net.listen_unix(d + "/sock", 4)) {
+    Ok(ls) => {
+      print("listen_unix: ok");
+      print(f"connect_unix: {net_errno(net.connect_unix(d + "/sock"))}");
+    },
+    Err(e) => { print(f"listen_unix: {e.errno()}"); }
+  }
   match (window_size(0)) {
     Ok(_) => { print("window_size: ok"); },
     Err(e) => { print("window_size: " + kind(e)); }
