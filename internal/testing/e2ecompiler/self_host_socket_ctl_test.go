@@ -131,7 +131,6 @@ func checkSelfHostUnixSocket(t *testing.T, targets []string) {
 		name string
 		src  string
 	}{
-		{"raw", e2eharness.UnixSocketProbe()},
 		{"std_net", e2eharness.NetUnixProbe()},
 	}
 	stdlib, err := filepath.Abs("../../stdlib")

@@ -8,7 +8,7 @@ An identity combines a certificate chain with a private key. Parsers accept supp
 
 ## Contracts
 
-The key parser validates structure and algorithm support. Certificate trust and peer authorization require the separate verification policy.
+The key parser validates structure and algorithm support. An identity cannot hold an RSA key, because the TLS handshake does not make RSA signatures. `rsa_private_key_from_pem` reads an RSA key for a caller that signs with it. Certificate trust and peer authorization require the separate verification policy.
 
 `pair` shares the key with the returned identity.
 The caller retains its key holder.
@@ -54,6 +54,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<16 pub function (key: PrivateKey) scheme(): i32>>
 
 <<17 function __same(a: [u8], b: [u8]): boolean>>
+
+<<18 RSA private keys>>
 ```
 
 ### `module introduction`
@@ -69,6 +71,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<dependencies 2>>=
 import "std/array";
 import "std/crypto/ecdsa";
+import "std/crypto/rsa";
 import "std/crypto/sha2";
 import "std/crypto/ed25519";
 import "std/tls/der";
@@ -95,6 +98,7 @@ pub enum KeyError {
   Certificate(x509.X509Error),
   Scalar(ecdsa.EcdsaError),
   Seed(ed25519.Ed25519Error),
+  Rsa(rsa.RsaError),
   NoKey,
   NoCertificate,
   UnsupportedKey(string),
@@ -144,8 +148,11 @@ pub function (e: KeyError) message(): string {
     Seed(s) => {
       return "tls identity: " + s.message();
     },
+    Rsa(r) => {
+      return "tls identity: " + r.message();
+    },
     NoKey => {
-      return "tls identity: no PRIVATE KEY or EC PRIVATE KEY block";
+      return "tls identity: no private key block";
     },
     NoCertificate => {
       return "tls identity: no certificate";
@@ -264,7 +271,7 @@ pub function pkcs8(b: [u8]): Result[PrivateKey, KeyError] {
     let inner = __d(der.only(key, der.OCTET_STRING))?;
     return __ed25519_seed(der.bytes(key, inner));
   }
-  if (oid == "1.2.840.113549.1.1.1") {
+  if (oid == RSA_OID) {
     return Err(UnsupportedKey("RSA"));
   }
   return Err(UnsupportedKey("algorithm " + oid));
@@ -533,5 +540,76 @@ function __same(a: [u8], b: [u8]): boolean {
     i += 1;
   }
   return true;
+}
+```
+
+### `18 RSA private keys`
+
+An RSA key file is PKCS #1 (`RSA PRIVATE KEY`, RFC 8017 appendix A.1.2) or PKCS #8 (`PRIVATE KEY`) with the `rsaEncryption` algorithm. A key with more than two primes is not supported. The key file also holds the CRT exponents, but `rsa.private_key` calculates them from d again and checks them.
+
+```fern
+<<18 RSA private keys>>=
+const RSA_OID: string = "1.2.840.113549.1.1.1";
+
+// The RSA private key of the first key block of a PEM file.
+pub function rsa_private_key_from_pem(text: string): Result[rsa.PrivateKey, KeyError] {
+  let blocks: pem.Block[] = [];
+  match (pem.decode(text)) {
+    Ok(b) => {
+      blocks = b;
+    },
+    Err(e) => {
+      return Err(Pem(e));
+    }
+  }
+  for b in blocks {
+    if (b.label == "RSA PRIVATE KEY") {
+      return rsa_pkcs1(b.bytes);
+    }
+    if (b.label == "PRIVATE KEY") {
+      return rsa_pkcs8(b.bytes);
+    }
+  }
+  return Err(NoKey);
+}
+
+// The RSA private key of a PKCS #1 RSAPrivateKey.
+pub function rsa_pkcs1(b: [u8]): Result[rsa.PrivateKey, KeyError] {
+  let seq = __d(der.only(b, der.SEQUENCE))?;
+  let parts = __d(der.children(b, seq))?;
+  if (parts.len() < 9) {
+    return Err(BadKey("RSAPrivateKey"));
+  }
+  if (__d(der.small(b, parts[0]))? != 0) {
+    return Err(UnsupportedKey("RSA with more than two primes"));
+  }
+  let n = __d(der.unsigned(b, parts[1]))?;
+  let e = __d(der.unsigned(b, parts[2]))?;
+  let d = __d(der.unsigned(b, parts[3]))?;
+  let p = __d(der.unsigned(b, parts[4]))?;
+  let q = __d(der.unsigned(b, parts[5]))?;
+  let qinv = __d(der.unsigned(b, parts[8]))?;
+  match (rsa.private_key(n, e, d, p, q, qinv)) {
+    Ok(k) => {
+      return Ok(k);
+    },
+    Err(err) => {
+      return Err(Rsa(err));
+    }
+  }
+}
+
+// The RSA private key of a PKCS #8 PrivateKeyInfo.
+pub function rsa_pkcs8(b: [u8]): Result[rsa.PrivateKey, KeyError] {
+  let parts = __pkcs8_parts(b)?;
+  let alg = __d(der.children(b, parts[1]))?;
+  if (alg.len() == 0) {
+    return Err(BadKey("privateKeyAlgorithm"));
+  }
+  let oid = __d(der.oid(b, alg[0]))?;
+  if (oid != RSA_OID) {
+    return Err(UnsupportedKey("algorithm " + oid + " as an RSA key"));
+  }
+  return rsa_pkcs1(der.bytes(b, parts[2]));
 }
 ```

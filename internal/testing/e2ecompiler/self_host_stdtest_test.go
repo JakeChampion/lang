@@ -183,6 +183,8 @@ func checkStdTestCensus(t *testing.T, stderr string) {
 var interpSlowStdTests = map[string]bool{
 	// Codes longer than 16 bits need an image of thousands of blocks. The encoder smoke of jpeg stays here.
 	"jpeg_huffman": true,
+	// The suite encodes 160 symbols, one for each version at each level, and takes more than 9 minutes.
+	"qr": true,
 	// Layer II has 66 streams and a full mutation campaign. Protected-frame smoke stays here.
 	"mp2": true, "mp2_shard1": true, "mp2_shard2": true, "mp2_shard3": true, "mp2_boundary": true,
 	// The full FLAC encoder bank includes 65,535-frame blocks. Small smoke stays here.
@@ -701,6 +703,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"jpeg", langSrcAbs(t, "tests/stdlib/jpeg_test.fern"), ""},
 		{"jpeg_huffman", langSrcAbs(t, "tests/stdlib/jpeg_huffman_test.fern"), ""},
 		{"qoi", langSrcAbs(t, "tests/stdlib/qoi_test.fern"), ""},
+		{"qr", langSrcAbs(t, "tests/stdlib/qr_test.fern"), ""},
 		{"gif", langSrcAbs(t, "tests/stdlib/gif_test.fern"), ""},
 		{"webp", langSrcAbs(t, "tests/stdlib/webp_test.fern"), ""},
 		{"png_animation", langSrcAbs(t, "tests/stdlib/png_animation_test.fern"), ""},
@@ -879,6 +882,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"wycheproof_x25519", langSrcAbs(t, "tests/stdlib/wycheproof_x25519_test.fern"), ""},
 		{"wycheproof_ed25519", langSrcAbs(t, "tests/stdlib/wycheproof_ed25519_test.fern"), ""},
 		{"rsa", langSrcAbs(t, "tests/stdlib/rsa_test.fern"), ""},
+		{"rsa_sign", langSrcAbs(t, "tests/stdlib/rsa_sign_test.fern"), ""},
 		{"crypto_stream", langSrcAbs(t, "tests/stdlib/crypto_stream_test.fern"), ""},
 		{"argon2id", langSrcAbs(t, "tests/stdlib/argon2id_test.fern"), ""},
 		{"scrypt", langSrcAbs(t, "tests/stdlib/scrypt_test.fern"), ""},

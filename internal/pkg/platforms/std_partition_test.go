@@ -393,6 +393,7 @@ var stdlibModuleReach = map[string]string{
 	"std/pvec":                                "",
 	"std/pvh":                                 "",
 	"std/qoi":                                 "",
+	"std/qr":                                  "",
 	"std/quic/conn":                           "env,fs,host,ktls,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
 	"std/quic/frames":                         "",
 	"std/quic/packet":                         "random",

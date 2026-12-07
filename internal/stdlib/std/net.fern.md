@@ -10,6 +10,8 @@ IP address values distinguish IPv4 from IPv6. A socket address combines an IP ad
 
 Text parsers return optional or error results for invalid addresses. Network failures retain a concrete error kind instead of only an operating-system message.
 
+A program opens a Unix-domain or VSOCK socket only through `listen_unix`, `connect_unix` and `connect_vsock`. The `unix_listen`, `unix_connect` and `vsock_connect` builtins are reserved for the standard library (E097).
+
 `is_global_ipv4` accepts a strict IPv4 literal only when its address is global. It returns false for invalid text and IPv6, and checks the text without constructing an address value.
 
 ## Executable example
