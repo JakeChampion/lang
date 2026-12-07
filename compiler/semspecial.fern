@@ -212,9 +212,11 @@ function bound(g: ssasem.Func, j: i32, target: string): ssasem.Func {
     }
   }
   let dbg_vals = ssasem.mapped_list(map, g.dbg_vals);
+  let pieces = ssasem.mapped_list(map, ssasem.piece_values(g.dbg_pieces));
   let pruned = ssasem.pruned_phis(ssa.SFunc { ...g.graph, blocks: blocks, nparams: last });
   if (pruned.repl.len() > 0) {
     dbg_vals = ssasem.mapped_list(pruned.repl, dbg_vals);
+    pieces = ssasem.mapped_list(pruned.repl, pieces);
   }
   return ssasem.Func {
     ...g,
@@ -222,6 +224,7 @@ function bound(g: ssasem.Func, j: i32, target: string): ssasem.Func {
     values: values,
     params: without_types(g.params, [j]),
     dbg_vals: dbg_vals,
+    dbg_pieces: ssasem.repieced(g.dbg_pieces, pieces),
     source_positions: sourcepos.renamed(g.source_positions, map),
   };
 }

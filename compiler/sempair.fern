@@ -2160,11 +2160,15 @@ function aliased(f: ssasem.Func, alias: i32[]): ssasem.Func {
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: forwarded_term(b.term, alias) });
   }
-  let dbg_vals: i32[] = [];
-  for v in f.dbg_vals {
-    dbg_vals = dbg_vals.append(forwarded_value(alias, v));
+  return ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks }, dbg_vals: forwarded_values(alias, f.dbg_vals), dbg_pieces: ssasem.repieced(f.dbg_pieces, forwarded_values(alias, ssasem.piece_values(f.dbg_pieces))) };
+}
+
+function forwarded_values(alias: i32[], vs: i32[]): i32[] {
+  let out: i32[] = [];
+  for v in vs {
+    out = out.append(forwarded_value(alias, v));
   }
-  return ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks }, dbg_vals: dbg_vals };
+  return out;
 }
 
 function forwarded_value(alias: i32[], v: i32): i32 {

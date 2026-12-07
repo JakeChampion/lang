@@ -1281,17 +1281,14 @@ pub function with_area_param(f: ssasem.Func): ssasem.Func {
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: moved_term(b.term, map) });
   }
-  let dbg_vals: i32[] = [];
-  for v in f.dbg_vals {
-    dbg_vals = dbg_vals.append(moved(map, v));
-  }
   let graph = ssa.SFunc { ...f.graph, blocks: blocks, nparams: area + 1, nvals: f.graph.nvals + 1 };
   return ssasem.Func {
     ...f,
     graph: graph,
     values: inserted_type(f.values, area, area_type()),
     params: f.params.append(area_type()),
-    dbg_vals: dbg_vals,
+    dbg_vals: moved_all(map, f.dbg_vals),
+    dbg_pieces: ssasem.repieced(f.dbg_pieces, moved_all(map, ssasem.piece_values(f.dbg_pieces))),
     source_positions: sourcepos.renamed(f.source_positions, map),
   };
 }
@@ -1759,12 +1756,18 @@ pub function split_param(f: ssasem.Func, p: i32, types: typeinfo.Type[]): ssasem
   if (joined) {
     values = values.append(f.params[p]);
   }
+  // A binding of `p` goes on as the pieces that hold its parts.
   let dbg_vals: i32[] = [];
   let dbg_names: string[] = [];
+  let gone = __alloc_bool(f.graph.nvals).with(p, true);
+  let dbg_pieces = ssasem.pieces_kept(f.dbg_pieces, gone);
+  dbg_pieces = ssasem.repieced(dbg_pieces, moved_all(map, ssasem.piece_values(dbg_pieces)));
   for i in 0..f.dbg_vals.len() {
     if (f.dbg_vals[i] != p) {
       dbg_vals = dbg_vals.append(moved(map, f.dbg_vals[i]));
       dbg_names = dbg_names.append(f.dbg_names[i]);
+    } else {
+      dbg_pieces = dbg_pieces.append(ssasem.DebugPieces { name: f.dbg_names[i], ty: f.params[p], values: consecutive(p, types.len()) });
     }
   }
   let nvals = if (joined) { f.graph.nvals + extra + 1 } else { f.graph.nvals + extra };
@@ -1776,6 +1779,7 @@ pub function split_param(f: ssasem.Func, p: i32, types: typeinfo.Type[]): ssasem
     params: spliced_types(f.params, p, types),
     dbg_vals: dbg_vals,
     dbg_names: dbg_names,
+    dbg_pieces: dbg_pieces,
     source_positions: sourcepos.renamed(f.source_positions, map),
   };
 }
@@ -1861,6 +1865,14 @@ function spliced_types(ts: typeinfo.Type[], at: i32, parts: typeinfo.Type[]): ty
     } else {
       out = out.append(ts[i]);
     }
+  }
+  return out;
+}
+
+function moved_all(map: i32[], vs: i32[]): i32[] {
+  let out: i32[] = [];
+  for v in vs {
+    out = out.append(moved(map, v));
   }
   return out;
 }
