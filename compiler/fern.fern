@@ -891,15 +891,15 @@ pub function native_import_refusal(m: parser.Module, target: string): string {
 
 // The first @callback or C @import that the program still reaches after
 // tree shaking, and that the build cannot give it: a callback needs a
-// native -shared object, and a C import needs a dynamic loader. An
+// native target, and a C import needs a dynamic loader. An
 // arm64-darwin executable has one, dyld. A declaration that nothing reaches
 // is not refused, so a host program can use the types of a module for
 // Android.
 function reached_native_refusal(m: parser.Module, target: string, shared: boolean): string {
   let darwin = target == "arm64-darwin";
   for f in m.funcs {
-    if (is_callback(f) && !(shared && is_native_target(target))) {
-      return "@callback " + f.name + ": a callback needs -shared and a native target";
+    if (is_callback(f) && !is_native_target(target)) {
+      return "@callback " + f.name + ": a callback needs a native target";
     }
     if (parser.is_c_library(f.import_iface) && !is_native_target(target)) {
       return "@import " + f.name + ": -target " + target + " cannot load the C library " + f.import_iface;
@@ -949,7 +949,25 @@ function callback_refusal(m: parser.Module): string {
       if (m.funcs[k].all_type_params.len() > 0) {
         return what + "a generic function has no single body to give to C";
       }
+      let shape = callback_shape_refusal(m.funcs[k]);
+      if (shape.len() > 0) {
+        return what + f.import_wit + ": " + shape;
+      }
     }
+  }
+  return "";
+}
+
+// Why C code cannot call `t`, or "". C passes a struct to a callback by its
+// address, which the function reads with `c_load`.
+function callback_shape_refusal(t: ast.FuncDecl): string {
+  for p in t.params {
+    if (!cabi.is_int(p.type_name) && !cabi.is_float(p.type_name)) {
+      return "parameter " + p.name + " is " + p.type_name + "; C code calls a function with integer, usize, f32 and f64 parameters";
+    }
+  }
+  if (t.ret_type != "" && t.ret_type != "void" && !cabi.is_int(t.ret_type) && !cabi.is_float(t.ret_type)) {
+    return "the result is " + t.ret_type + "; C code takes an integer, a usize, an f32, an f64 or nothing from a function";
   }
   return "";
 }
@@ -961,6 +979,50 @@ function entry_names(merged: parser.Module, roots: string[]): string[] {
   for t in callback_targets(merged) {
     if (!util.has_str(out, t)) {
       out = out.append(t);
+    }
+  }
+  return out;
+}
+
+// The module with a C export for the target of each callback declaration
+// that the program reaches. The later passes then keep the target, which
+// only its C entry calls.
+function callback_exports(merged: parser.Module): parser.Module {
+  for name in callback_targets(merged) {
+    if let Some(k) = export_func_index(merged, name) {
+      merged = parser.Module { ...merged, exports: merged.exports.append(parser.ExportBinding { func_name: merged.funcs[k].name, iface: "", wit: "", c_abi: true, method: false, jni: false }) };
+    }
+  }
+  return merged;
+}
+
+// The C entries of the callback targets of an executable. No entry takes the
+// busy lock: C code calls the entry on the thread that runs the program,
+// during a call that the program made.
+function executable_entries(merged: parser.Module, arm64: boolean, harden: boolean, apple: boolean): string {
+  let out = "";
+  for n in callback_targets(merged) {
+    let Some(k) = export_func_index(merged, n) else {
+      continue;
+    };
+    let f = merged.funcs[k];
+    let unshared = norc.marked(merged, f);
+    if (arm64) {
+      out += export_entry_arm64(f, n, harden, false, unshared, apple);
+    } else {
+      out += export_entry(f, n, harden, false, unshared);
+    }
+  }
+  return out;
+}
+
+// The body of each callback declaration of an ELF executable, which has no
+// import stubs.
+function callback_entries(merged: parser.Module, arm64: boolean): string {
+  let out = "";
+  for f in merged.funcs {
+    if (is_callback(f)) {
+      out += callback_entry(f, arm64);
     }
   }
   return out;
@@ -1700,7 +1762,7 @@ function export_entries(merged: parser.Module, names: string[], arm64: boolean, 
     let f = merged.funcs[k];
     let unshared = norc.marked(merged, f);
     if (arm64) {
-      out += export_entry_arm64(f, n, harden, true, unshared);
+      out += export_entry_arm64(f, n, harden, true, unshared, false);
     } else {
       out += export_entry(f, n, harden, true, unshared);
     }
@@ -1719,7 +1781,7 @@ pub function freestanding_exports(merged: parser.Module, names: string[], arm64:
     };
     let f = merged.funcs[k];
     if (arm64) {
-      out += "    .globl " + n + "\n    .type " + n + ", %function\n" + n + ":\n" + export_entry_arm64(f, n, false, false, false);
+      out += "    .globl " + n + "\n    .type " + n + ", %function\n" + n + ":\n" + export_entry_arm64(f, n, false, false, false, false);
     } else {
       out += "    .globl " + n + "\n    .type " + n + ", @function\n" + n + ":\n" + export_entry(f, n, false, false, false);
     }
@@ -1767,9 +1829,10 @@ function export_entry(f: ast.FuncDecl, name: string, harden: boolean, locked: bo
 
 // The part of an x86-64 entry for a function that uses the heap: the turn
 // on the busy lock, the stack top of the thread, and the start of the
-// hardened runtime.
+// hardened runtime. Only a locked entry starts it: an entry with no lock is
+// in an executable, whose start code did.
 function entry_open_x86(name: string, harden: boolean, locked: boolean): string {
-  return text_when(locked, asm_ir.busy_take_x86()) + "    movq __fern_stack_top(%rip), %rax\n    movq %rax, -8(%rbp)\n    movq %rbp, __fern_stack_top(%rip)\n" + text_when(harden, "    cmpq $0, __fern_rng_state(%rip)\n    jne .Lfern_export_ready_" + name + "\n    call __fern_harden_start\n.Lfern_export_ready_" + name + ":\n");
+  return text_when(locked, asm_ir.busy_take_x86()) + "    movq __fern_stack_top(%rip), %rax\n    movq %rax, -8(%rbp)\n    movq %rbp, __fern_stack_top(%rip)\n" + text_when(harden && locked, "    cmpq $0, __fern_rng_state(%rip)\n    jne .Lfern_export_ready_" + name + "\n    call __fern_harden_start\n.Lfern_export_ready_" + name + ":\n");
 }
 
 function export_arg(src: string, t: string): string {
@@ -1792,7 +1855,9 @@ function export_arg(src: string, t: string): string {
   return load;
 }
 
-function export_entry_arm64(f: ast.FuncDecl, name: string, harden: boolean, locked: boolean, unshared: boolean): string {
+// `apple` gives each stack argument its own size and alignment, as the
+// arm64 convention of Apple does. The other targets give it 8 bytes.
+function export_entry_arm64(f: ast.FuncDecl, name: string, harden: boolean, locked: boolean, unshared: boolean, apple: boolean): string {
   let srcs: string[] = [];
   let ni = 0;
   let nf = 0;
@@ -1806,8 +1871,10 @@ function export_entry_arm64(f: ast.FuncDecl, name: string, harden: boolean, lock
       srcs = srcs.append(util.i32_to_string(ni));
       ni += 1;
     } else {
+      let size = if (apple) { cabi.scalar_size(p.type_name) } else { 8 };
+      stack = (stack + size - 1) / size * size;
       srcs = srcs.append("[x29, #" + util.i32_to_string(stack) + "]");
-      stack += 8;
+      stack += size;
     }
   }
   let n = f.params.len();
@@ -1816,7 +1883,7 @@ function export_entry_arm64(f: ast.FuncDecl, name: string, harden: boolean, lock
     out = out + "    sub sp, sp, #" + util.i32_to_string(16 * n) + "\n";
   }
   for i in 0..n {
-    out = out + export_arg_arm64(srcs[i], f.params[i].type_name) + "    str x16, [sp, #" + util.i32_to_string(16 * i) + "]\n";
+    out = out + export_arg_arm64(srcs[i], f.params[i].type_name, apple) + "    str x16, [sp, #" + util.i32_to_string(16 * i) + "]\n";
   }
   out = out + "    bl __fn_" + f.name + "\n";
   if (f.ret_type == "f64") {
@@ -1835,7 +1902,7 @@ function entry_open_arm64(name: string, harden: boolean, locked: boolean, unshar
   if (unshared) {
     return "    sub sp, sp, #16\n";
   }
-  return text_when(locked, asm_arm64_ir.busy_take_arm64()) + "    adrp x16, __fern_stack_top\n    add x16, x16, :lo12:__fern_stack_top\n    ldr x17, [x16]\n    str x17, [sp, #-16]!\n    str x29, [x16]\n" + text_when(harden, "    adrp x16, __fern_rng_state\n    ldr x16, [x16, :lo12:__fern_rng_state]\n    cbnz x16, .Lfern_export_ready_" + name + "\n    bl __fern_harden_start\n.Lfern_export_ready_" + name + ":\n");
+  return text_when(locked, asm_arm64_ir.busy_take_arm64()) + "    adrp x16, __fern_stack_top\n    add x16, x16, :lo12:__fern_stack_top\n    ldr x17, [x16]\n    str x17, [sp, #-16]!\n    str x29, [x16]\n" + text_when(harden && locked, "    adrp x16, __fern_rng_state\n    ldr x16, [x16, :lo12:__fern_rng_state]\n    cbnz x16, .Lfern_export_ready_" + name + "\n    bl __fern_harden_start\n.Lfern_export_ready_" + name + ":\n");
 }
 
 // `text` when `on`, else nothing.
@@ -1846,12 +1913,19 @@ function text_when(on: boolean, text: string): string {
   return "";
 }
 
-function export_arg_arm64(src: string, t: string): string {
+function export_arg_arm64(src: string, t: string, apple: boolean): string {
   if (src.starts_with("[")) {
     if (t == "f32") {
       return "    ldr s16, " + src + "\n    fcvt d16, s16\n    fmov x16, d16\n";
     }
-    return "    ldr x16, " + src + "\n" + export_widen_arm64("x16", "w16", t);
+    let size = if (apple) { cabi.scalar_size(t) } else { 8 };
+    let load = "    ldr x16, ";
+    if (size == 4) {
+      load = "    ldr w16, ";
+    } else if (size == 1) {
+      load = "    ldrb w16, ";
+    }
+    return load + src + "\n" + export_widen_arm64("x16", "w16", t);
   }
   if (t == "f64") {
     return "    fmov x16, d" + src + "\n";
@@ -7690,6 +7764,9 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     eprint("fern: " + reached_bad);
     return 2;
   }
+  if (!shared) {
+    merged = callback_exports(merged);
+  }
 
   let typed = astpasses.module_with_builtins_typed(merged);
   let full = viewerase.erase_view_module(typed);
@@ -7716,6 +7793,8 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     }
     if (shared) {
       out_asm = export_entries(merged, entry_names(merged, shared_roots), true, harden) + import_entries(merged, target) + out_asm;
+    } else {
+      out_asm = executable_entries(merged, true, harden, false) + callback_entries(merged, true) + out_asm;
     }
     out_asm += branch_protection_text(emit_text && harden);
     if (!emit_text && shared) {
@@ -7777,6 +7856,8 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     }
     if (shared) {
       out_asm = export_entries(merged, entry_names(merged, shared_roots), true, harden) + import_entries(merged, target) + out_asm;
+    } else {
+      out_asm = executable_entries(merged, true, harden, false) + callback_entries(merged, true) + out_asm;
     }
     out_asm += branch_protection_text(emit_text && harden);
     if (!emit_text && shared) {
@@ -7794,7 +7875,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     out_asm = asm_arm64_ir.emit_module_or_error_sub(full, true, sub, 0 as usize);
     util.arr_push_cliff_report("darwin:emitted", 0);
     if (out_asm.len() > 0) {
-      out_asm = import_entries(merged, target) + out_asm;
+      out_asm = executable_entries(merged, true, false, true) + import_entries(merged, target) + out_asm;
     }
     out_asm = asm_arm64_ir.darwinize(out_asm);
     util.arr_push_cliff_report("darwin:darwinized", 0);
@@ -7888,6 +7969,8 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     }
     if (shared && out_asm.len() > 0) {
       out_asm = export_entries(merged, entry_names(merged, shared_roots), false, harden) + import_entries(merged, target) + out_asm;
+    } else if (out_asm.len() > 0) {
+      out_asm = executable_entries(merged, false, harden, false) + callback_entries(merged, false) + out_asm;
     }
     if (!emit_text && shared) {
       image = x86_elf_shared(out_asm, words_of(recs), shared_roots, util.path_base(out_path), target, merged, harden);
