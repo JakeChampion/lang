@@ -279,6 +279,7 @@ var stdlibModuleReach = map[string]string{
 	"std/fuzz":                                "env,fs,log,now,random",
 	"std/gif":                                 "",
 	"std/glob":                                "",
+	"std/handover":                            "atomics",
 	"std/hash":                                "",
 	"std/hash/bsd_sum":                        "",
 	"std/hash/cksum":                          "",
