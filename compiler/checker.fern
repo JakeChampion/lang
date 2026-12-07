@@ -24836,7 +24836,7 @@ function lu_takes_field(fx: LuFn, q: ast.ExprIdent, field: string): boolean {
       continue;
     }
     if (!lent_known) {
-      lent = lu_lent_in_body(fx, q.name);
+      lent = lu_lent_in_body(fx, q.name, at, []);
       lent_known = true;
     }
     if (!lu_mention_in(lent, o)) {
@@ -24846,12 +24846,15 @@ function lu_takes_field(fx: LuFn, q: ast.ExprIdent, field: string): boolean {
   return true;
 }
 
-// dropped holds the places of the calls whose result a statement drops.
-struct LuLent { fx: LuFn, name: string, at: ast.ExprIdent[], dropped: i64[] }
+// dropped holds the places of the calls whose result is dead at the place
+// `take`: a statement drops it, or it sets a local that is dead there. seen
+// holds the names whose loans are on the path.
+struct LuLent { fx: LuFn, name: string, at: ast.ExprIdent[], dropped: i64[], take: i64, seen: string[] }
 
-// The mentions of `name` that the body lends, outside each written lambda.
-function lu_lent_in_body(fx: LuFn, name: string): ast.ExprIdent[] {
-  let r = LuLent { fx: fx, name: name, at: [], dropped: [] };
+// The mentions of `name` that the body lends to a part that is dead at the
+// place `take`, outside each written lambda.
+function lu_lent_in_body(fx: LuFn, name: string, take: i64, seen: string[]): ast.ExprIdent[] {
+  let r = LuLent { fx: fx, name: name, at: [], dropped: [], take: take, seen: seen.append(name) };
   for st in fx.body {
     r = astwalk.fold_stmt_nodes(st, r, lu_lent_stmt, lu_lent_at, lu_runs_in_place);
   }
@@ -24864,16 +24867,71 @@ function lu_lent_stmt(st: ast.Stmt, own r: LuLent): LuLent {
       return LuLent { ...r, dropped: r.dropped.append(source_position(c.line, c.col)) };
     }
   }
+  if let ast.StmtVar(v) = st {
+    if let ast.ExprCall(c) = v.init {
+      if (!ast.destructures(v) && lu_local_dead_at(r.fx, v.name, r.take, r.seen)) {
+        return LuLent { ...r, dropped: r.dropped.append(source_position(c.line, c.col)) };
+      }
+    }
+  }
   return r;
 }
 
+// A call whose result is dead lends each part that no other part can keep.
 function lu_lent_at(n: ast.Expr, own r: LuLent): LuLent {
   if let ast.ExprCall(c) = n {
-    if (lu_call_can_keep(r.fx, c, lu_has_selection(r.dropped, c.line, c.col))) {
+    let dead = lu_has_selection(r.dropped, c.line, c.col);
+    if (lu_call_can_keep(r.fx, c, dead)) {
       return r;
+    }
+    if (dead) {
+      return LuLent { ...r, at: lu_lent_call_args(r.fx, c, r.name, [], r.at) };
     }
   }
   return LuLent { ...r, at: lu_lent_mentions(r.fx, n, r.name, [], r.at) };
+}
+
+// A local with one declaration and no assignment is dead at the place
+// `take` when no mention of it comes after `take` on a path from it, and
+// each mention before `take` lends it to a part that is dead there.
+function lu_local_dead_at(fx: LuFn, name: string, take: i64, seen: string[]): boolean {
+  if (util.has_str(seen, name) || lu_decl_count(fx, name) != 1 || util.has_str(fx.facts.escaping, name) || util.has_str(fx.facts.captured, name)) {
+    return false;
+  }
+  for a in fx.facts.assigns {
+    if (a.name == name) {
+      return false;
+    }
+  }
+  let n = -2;
+  let lent: ast.ExprIdent[] = [];
+  let lent_known = false;
+  for o in fx.facts.occ {
+    if (o.name != name) {
+      continue;
+    }
+    let place = lu_place(o.line, o.col);
+    if (place > take) {
+      if (n == -2) {
+        n = lu_flow_node(fx.flow, take);
+      }
+      if (lu_flow_reaches(fx.flow, n, place)) {
+        return false;
+      }
+      continue;
+    }
+    if (!lu_flow_reaches(fx.flow, lu_flow_node(fx.flow, place), take) || lu_has_selection(fx.facts.scalar_sels, o.line, o.col)) {
+      continue;
+    }
+    if (!lent_known) {
+      lent = lu_lent_in_body(fx, name, take, seen);
+      lent_known = true;
+    }
+    if (!lu_mention_in(lent, o)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // A call can keep a part that it borrows after it returns: in its result, or
@@ -25123,6 +25181,10 @@ function lu_lent_call_mentions(fx: LuFn, c: ast.ExprCall, name: string, fields: 
   if (lu_call_site_borrows(fx, c)) {
     return acc;
   }
+  return lu_lent_call_args(fx, c, name, fields, acc);
+}
+
+function lu_lent_call_args(fx: LuFn, c: ast.ExprCall, name: string, fields: string[], own acc: ast.ExprIdent[]): ast.ExprIdent[] {
   if let ast.ExprFieldAccess(fa) = c.callee {
     if (fx.ofuncs.methods.has(fa.field)) {
       return acc;
