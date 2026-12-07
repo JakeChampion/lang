@@ -288,7 +288,7 @@ The `let` takes nothing there.
 | A field of an `own` parameter closed by a call in a match tag whose arms all leave the statement | accepted | `owned_field_moves_in_match_tag` |
 | An own parameter closed each round of a loop | `E050` | `diag_e050_owned_handle_consumed_inside_loop` |
 
-Both checkers report the same code at the same position for each row.
+The compiler reports each code. The Go checker does not report `E050` or `E051`.
 
 ## How the code that closes handles changed
 
