@@ -243,6 +243,21 @@ function fresh_ops(): string[] {
   ];
 }
 
+// The ops whose result is a new box each time. Their result is never the
+// box of an operand.
+const NEW_BOX_OPS: string[] = ["alloc_u8", "raw_arr_box", "arr_slice"];
+
+pub function new_box_op(kind: string): boolean {
+  if (util.has_str(NEW_BOX_OPS, kind)) {
+    return true;
+  }
+  let n = kind.len();
+  if (n > 4 && (kind.ends_with("_u16") || kind.ends_with("_u32"))) {
+    return util.has_str(NEW_BOX_OPS, slice_unchecked(kind, 0, n - 4).to_owned());
+  }
+  return false;
+}
+
 function move_ops(): string[] {
   return ["scale_f64_in_place", "str_from_bytes"];
 }

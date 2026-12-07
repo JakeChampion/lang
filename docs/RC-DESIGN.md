@@ -692,7 +692,10 @@ and another box on the other edge. A retain or a release of a twin with one
 side changes the count of that side. A retain of a twin with two sides adds
 one unit to each side. A release takes one unit from each side when each side
 holds a unit (`on_both_sides`). A parameter is its own box, so as a phi
-input it is a twin of itself with one side. A twin with one side meets a twin
+input it is a twin of itself with one side. An op that always makes a new box
+(`rcsigs.new_box_op`, for example the copy `arr_slice`) gives a box that is
+not the box of a parameter. Beside a twin of a parameter, such a phi input
+holds its count on the other side only (`new_box`). A twin with one side meets a twin
 of another key as its count. Another use that a twin cannot describe
 reads the twin as one count. A reuse token is a phi whose inputs are one box,
 null, or a token of that box. It gives that box a twin of the token. On the
