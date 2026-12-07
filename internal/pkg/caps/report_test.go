@@ -293,3 +293,49 @@ pub function shout(s: string): i32 {
 		t.Errorf("(root) reaches dep, want privileged, got %+v", got)
 	}
 }
+
+// A C import of a package is privileged: the C function can do anything.
+// The chain ends at the C symbol. A C import of the standard library does
+// not count for the caller.
+func TestAnalyzeCImportIsPrivileged(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"main.fern": `import "./elf";
+import "./mac";
+function main(): i32 {
+  return elf.pid() + mac.display();
+}`,
+		"elf.fern": `@import("libc.so.6", "getpid")
+function c_getpid(): i32;
+pub function pid(): i32 {
+  return c_getpid();
+}`,
+		"mac.fern": `@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGMainDisplayID")
+function main_display(): u32;
+pub function display(): i32 {
+  return main_display() as i32;
+}`,
+	})
+	prog := loadChecked(t, filepath.Join(root, "main.fern"))
+	pkgOf := func(module string) string {
+		switch {
+		case strings.HasPrefix(module, "stdlib://"):
+			return ""
+		case strings.HasSuffix(module, "elf.fern"):
+			return "elf"
+		case strings.HasSuffix(module, "mac.fern"):
+			return "mac"
+		default:
+			return "(root)"
+		}
+	}
+	uses := map[string][]caps.Use{}
+	for _, r := range caps.Analyze(prog, pkgOf) {
+		uses[r.Package] = r.Uses
+	}
+	if got := uses["elf"]; len(got) != 1 || got[0].Capability != "privileged" || strings.Join(got[0].Chain, "|") != "elf__c_getpid|getpid" {
+		t.Errorf("elf: want privileged through elf__c_getpid|getpid, got %+v", got)
+	}
+	if got := uses["mac"]; len(got) != 1 || got[0].Capability != "privileged" || got[0].Chain[len(got[0].Chain)-1] != "CGMainDisplayID" {
+		t.Errorf("mac: want privileged ending at CGMainDisplayID, got %+v", got)
+	}
+}

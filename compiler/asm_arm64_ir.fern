@@ -15653,7 +15653,11 @@ pub function darwinize(asm: string): string {
         out_line = line + "@PAGE";
       } else if (darwin_index_of_unquoted(line, ":lo12:") >= 0) {
         let idx = darwin_index_of_unquoted(line, ":lo12:");
-        out_line = slice_unchecked(line, 0, idx) + slice_unchecked(line, idx + 6, line.len()) + "@PAGEOFF";
+        let end = line.len();
+        if (line.ends_with("]")) {
+          end -= 1;
+        }
+        out_line = slice_unchecked(line, 0, idx) + slice_unchecked(line, idx + 6, end) + "@PAGEOFF" + slice_unchecked(line, end, line.len());
       } else if (body == "ldr x8, [sp], #16" && darwin_feeds_svc(asm, i + 1)) {
         out_line = "    ldr x16, [sp], #16";
         pend_sys = 0;

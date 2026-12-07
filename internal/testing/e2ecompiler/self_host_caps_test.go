@@ -136,6 +136,9 @@ func TestSelfHostPackageCapabilityDifferentialX86_64(t *testing.T) {
 	// The standard library uses raw builtins for its strings. That does not count for the caller.
 	const callsStdString = "import \"std/string\";\npub function save(s: string): i32 {\n  return s.trim().repeat(2).len();\n}\n"
 	const deniedRaw = "error helper privileged __alloc save → __alloc lib.fern:1:5"
+	// A C import of a package is privileged, and the chain ends at its C symbol.
+	const cImport = "@import(\"libc.so.6\", \"getpid\")\nfunction c_getpid(): i32;\npub function save(s: string): i32 {\n  return c_getpid() + s.len();\n}\n"
+	const deniedImport = "error helper privileged getpid c_getpid → getpid lib.fern:2:1"
 
 	for _, c := range []struct {
 		name      string
@@ -154,6 +157,7 @@ func TestSelfHostPackageCapabilityDifferentialX86_64(t *testing.T) {
 		{"method-of-another-type", "helper = { path = \"../helper\", capabilities = [] }", callsOwnMethod, true, appMethod, ""},
 		{"raw-memory", "helper = { path = \"../helper\", capabilities = [] }", rawMemory, false, "", deniedRaw},
 		{"raw-memory-granted", "helper = { path = \"../helper\", capabilities = [\"privileged\"] }", rawMemory, true, "", ""},
+		{"c-import", "helper = { path = \"../helper\", capabilities = [] }", cImport, false, "", deniedImport},
 		{"standard-library-strings", "helper = { path = \"../helper\", capabilities = [] }", callsStdString, true, "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
