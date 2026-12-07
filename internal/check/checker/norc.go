@@ -138,6 +138,9 @@ func (c *checker) checkNoRCFunctions(prog *ast.Program) {
 			callable[fn.Name] = true
 			any = true
 		}
+		if directCImport(fn) {
+			callable[fn.Name] = true
+		}
 	}
 	if !any {
 		return
@@ -147,6 +150,21 @@ func (c *checker) checkNoRCFunctions(prog *ast.Program) {
 			c.checkNoRC(fn, callable)
 		}
 	}
+}
+
+// directCImport reports an import from a C library that passes at most six
+// integers and returns a scalar or nothing. compiler/norc.fern's
+// direct_c_import() holds the same rule.
+func directCImport(fn *ast.FuncDecl) bool {
+	if !ast.IsCLibrary(fn.ImportIface) || len(fn.Params) > 6 {
+		return false
+	}
+	for _, p := range fn.Params {
+		if !noRCScalar(p.Type) || p.Type.String() == "f32" || p.Type.String() == "f64" {
+			return false
+		}
+	}
+	return fn.ReturnType == nil || fn.ReturnType.String() == "void" || noRCScalar(fn.ReturnType)
 }
 
 func (c *checker) checkNoRC(fn *ast.FuncDecl, callable map[string]bool) {
@@ -210,7 +228,7 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable map[string]bool) {
 		case *ast.Call:
 			if id, ok := x.Callee.(*ast.Ident); ok && x.Method == nil && !id.Local {
 				if !callable[id.Name] {
-					bad(x.P, "may call only `@norc` functions and the raw memory intrinsics, not %q", id.Name)
+					bad(x.P, "may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not %q", id.Name)
 				}
 				for i, arg := range x.Args {
 					// The register of a system-register intrinsic is a literal that the instruction encodes.
