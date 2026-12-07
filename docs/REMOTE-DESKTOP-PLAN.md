@@ -18,12 +18,13 @@ that tracks it. It then gives the order of the work.
   surface and MediaCodec decode to a surface all exist.
 - **The transport has no blocker.** TCP, Noise, TLS 1.3, the primitives, a
   monotonic clock and QTRLE all exist and run on the two targets.
-- **The compiler blocks the macOS host.** An `arm64-darwin` program can call
-  a framework function, and it can give C code a function to call on the
-  thread of the program. It cannot import a data symbol (#19781). It cannot
-  make an Objective-C block (#19782). It cannot run code on a thread that a
-  framework made (#19783). Screen capture, hardware encode and the user
-  interface need the three.
+- **The foreign interface of the macOS host exists.** An `arm64-darwin`
+  program can call a framework function and send an Objective-C message. It
+  can make a class and a block. It can run a `@norc` callback on a thread
+  that a framework made. `dlsym` gives the address of a data symbol at run time. A struct by
+  value to a callback (#19782) and the application bundle (#19785) are not
+  present. Screen capture, hardware encode and the user interface are
+  application bindings on this interface.
 - **This inventory accepts no milestone.** Acceptance needs a Mac and a
   phone. The container that made this inventory has neither.
 
@@ -63,10 +64,10 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | `-shared` output | Absent | `compiler/fern.fern` refuses `-shared` for Darwin. The host does not need a dylib of its own. |
 | C code calls a Fern function with arguments | Present | `@callback` gives the address of a C entry of a function, in an executable also. The function takes integer, `usize`, `f32` and `f64` parameters. C code calls the entry on the thread of the program. `TestArm64DarwinCallbacks` gives an entry to `qsort` on the macOS lane. |
 | C code passes a struct by value to a Fern function | Absent, #19782 | A callback target takes a struct by its address and reads it with `c_load`. |
-| Objective-C blocks | Absent, #19782 | No block literal support. |
+| Objective-C blocks | Present, #19782 | `objc.block` of `std/objc` makes a global block around a callback entry, with one context word. `TestArm64DarwinBlocks` runs `qsort_b` and an `NSArray` enumeration on Apple Silicon. |
 | Apple arm64 calling convention | Absent, #19781 | `compiler/cabi.fern` has System V and AAPCS64. Apple packs stack arguments and puts all variadic arguments on the stack. |
 | Threads | Present for callbacks, #19783 | A `@norc` callback runs on a thread that a framework made. It calls C imports of at most six integers, and `std/handover` moves words to the thread of the program. `TestArm64DarwinForeignThread` runs it on Apple Silicon. Reference counts are not atomic, and `std/worker` forks a process on Darwin. |
-| Objective-C messages and delegate classes | Present, #19784 | `std/objc` sends messages and makes classes. `TestArm64DarwinObjC` runs it on Apple Silicon. Blocks are not present. |
+| Objective-C messages and delegate classes | Present, #19784 | `std/objc` sends messages and makes classes. `objc.block` makes a global block around a callback entry. `TestArm64DarwinObjC` and `TestArm64DarwinBlocks` run them on Apple Silicon. |
 | Application bundle, `Info.plist`, entitlements | Present | `fern -app` writes the bundle, its resources and their seal ([MACOS-APP.md](MACOS-APP.md)). `TestArm64DarwinAppBundle` runs on the macOS lane. |
 | Signature with a stable identity | Present | `-app-cert` and `-app-key` sign with RSA or P-256. The designated requirement names the certificate, so it stays the same across builds. |
 | Keychain | Present, #19789 | `std/keychain` keeps a generic password item. It tries the data protection keychain first, which needs the entitlement of #19785. `TestArm64DarwinKeychain` runs it on Apple Silicon. The host program does not use it yet. |
@@ -109,7 +110,8 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Message framing | Present in the application | `examples/remote/record.fern`. `std/frames` is a page allocator. |
 | Bounded queue, slot that keeps the latest value | Present in the application | `examples/remote/queue.fern`. |
 | UDP broadcast discovery | Present | `examples/android/walkie/lan.fern`. |
-| Multicast, mDNS | Absent, #19786 | `std/dns` is a resolver only. |
+| Multicast | Present | `std/net`: `join_group`, `leave_group`, `set_multicast_ttl`, `set_multicast_loop`, `set_multicast_interface`, and `udp_socket_with` for `SO_REUSEPORT`. `tests/stdlib/net_multicast_test.fern`. |
+| mDNS | Absent, #19786 | `std/dns` is a resolver only. |
 | QR code | Present | `std/qr`: `encode`, `encode_with`, `Code.text`. Byte mode, versions 1 to 40, the four levels. Encode only. |
 | Package capability for screen capture or input | Absent | `internal/pkg/caps` has `env`, `fs`, `mmio`, `net`, `privileged`, `random`, `subprocess` and `time`. A C import of a package is `privileged`. |
 

@@ -1,0 +1,22 @@
+// An element of a tuple literal that is a borrowed parameter stays borrowed
+// when a destructure binds it.
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+struct Pair { a: Handle, b: Handle }
+
+function eat_two(own p: Pair): i32 {
+  return p.a.close() + p.b.close();
+}
+
+function bad(p: Pair): i32 {
+  let (q, _) = (p, 0);
+  return eat_two(q);
+}
+
+function main(): i32 {
+  return 0;
+}

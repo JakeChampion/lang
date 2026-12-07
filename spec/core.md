@@ -621,6 +621,7 @@ is the number of slots it leaves.
 | `proc_wait_any_nohang` | 593 | 0 | 1 |
 | `br_table` | 594 | 1 | 0 |
 | `variant_index` | 595 | 1 | 1 |
+| `udp_multicast` | 596 | 4 | 1 |
 <!-- END ir_effects_run -->
 
 `vpermute` preserves all lane bits in two 128-bit inputs.

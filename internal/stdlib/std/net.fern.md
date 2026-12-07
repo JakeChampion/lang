@@ -1617,19 +1617,57 @@ pub function set_udp_gro(sock: Socket, on: boolean): Result[void, NetError] {
 }
 
 // Asks for the TOS byte of each datagram an Inbox receives, whose low two
-// bits are the ECN mark (Linux's IP_RECVTOS and IPV6_RECVTCLASS). The
-// socket's own family decides which of the two options takes.
+// bits are the ECN mark (Linux's IP_RECVTOS and IPV6_RECVTCLASS).
 pub function set_recv_tos(sock: Socket, on: boolean): Result[void, NetError] {
-  let arg = 0;
-  if (on) {
-    arg = 1;
-  }
-  let v4 = tcp_socket_ctl(sock, 11, arg);
-  let v6 = tcp_socket_ctl(sock, 12, arg);
-  if (v4 < 0 && v6 < 0) {
-    return Err(error_from_host(v4));
+  return __either_family(sock, 11, 12, __flag(on));
+}
+
+// Makes the UDP socket a member of the multicast group `group`, IPv4 or IPv6,
+// on the interface with the index `iface`. When `iface` is 0, the kernel
+// selects the interface. Datagrams sent to the group then reach the socket.
+pub function join_group(sock: Socket, group: IpAddr, iface: i32): Result[void, NetError] {
+  return __socket_result(udp_multicast(sock, 1, iface, group.bytes()));
+}
+
+// Removes the membership that join_group made with the same arguments.
+pub function leave_group(sock: Socket, group: IpAddr, iface: i32): Result[void, NetError] {
+  return __socket_result(udp_multicast(sock, 2, iface, group.bytes()));
+}
+
+// Sets the number of hops a multicast datagram the socket sends can make:
+// the IPv4 TTL or the IPv6 hop limit. The default is 1, the local link.
+pub function set_multicast_ttl(sock: Socket, hops: i32): Result[void, NetError] {
+  return __either_family(sock, 13, 14, hops);
+}
+
+// Controls whether the multicast datagrams the socket sends also reach the
+// members of the group on this host. The default is on.
+pub function set_multicast_loop(sock: Socket, on: boolean): Result[void, NetError] {
+  return __either_family(sock, 15, 16, __flag(on));
+}
+
+// Sends the multicast datagrams of the socket on the interface with the index
+// `iface`. When `iface` is 0, the kernel selects the interface again.
+pub function set_multicast_interface(sock: Socket, iface: i32): Result[void, NetError] {
+  return __either_family(sock, 17, 18, iface);
+}
+
+// Sets the IPv4 option `v4` and the IPv6 option `v6`. The socket's own family
+// decides which of the two takes, so one success is enough.
+function __either_family(sock: Socket, v4: i32, v6: i32, arg: i32): Result[void, NetError] {
+  let a = tcp_socket_ctl(sock, v4, arg);
+  let b = tcp_socket_ctl(sock, v6, arg);
+  if (a < 0 && b < 0) {
+    return Err(error_from_host(a));
   }
   return Ok(());
+}
+
+function __flag(on: boolean): i32 {
+  if (on) {
+    return 1;
+  }
+  return 0;
 }
 
 pub function send_queue(sock: Socket): Result[i32, NetError] {
@@ -1666,11 +1704,7 @@ pub function shutdown(sock: Socket, how: Shutdown): Result[void, NetError] {
 ```fern
 <<37 function __socket_ctl(sock: Socket, op: i32, on: boolean): Result[void, NetError]>>=
 function __socket_ctl(sock: Socket, op: i32, on: boolean): Result[void, NetError] {
-  let arg = 0;
-  if (on) {
-    arg = 1;
-  }
-  return __socket_result(tcp_socket_ctl(sock, op, arg));
+  return __socket_result(tcp_socket_ctl(sock, op, __flag(on)));
 }
 
 function __socket_result(r: i32): Result[void, NetError] {
@@ -1694,6 +1728,14 @@ function __socket_count(r: i32): Result[i32, NetError] {
 <<38 pub function udp_socket(addr: SocketAddr): Result[Socket, NetError]>>=
 pub function udp_socket(addr: SocketAddr): Result[Socket, NetError] {
   return __socket_open(udp_bind(addr.ip.bytes(), addr.port));
+}
+
+// Opens a UDP socket like udp_socket, but with SO_REUSEPORT when `reuse_port`
+// is true, so other sockets with the option can bind the same port. A
+// multicast datagram reaches each of them. The IPv6 wildcard address also
+// takes IPv4 datagrams.
+pub function udp_socket_with(addr: SocketAddr, reuse_port: boolean): Result[Socket, NetError] {
+  return __socket_open(udp_bind_with(addr.ip.bytes(), addr.port, reuse_port));
 }
 
 pub function set_peer(sock: Socket, peer: SocketAddr): Result[void, NetError] {

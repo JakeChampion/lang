@@ -391,6 +391,51 @@ func TestSelfHostSandboxUDPOptions(t *testing.T) {
 	}
 }
 
+// The multicast options pass the filter, and a datagram sent by the loopback
+// interface through IP_MULTICAST_IF reaches a member of the group on it.
+// The IPv6 options run when the host has IPv6.
+func TestSelfHostSandboxMulticastOptions(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("seccomp execution requires Linux")
+	}
+	target := e2eharness.TargetX86_64Linux
+	if runtime.GOARCH == "arm64" {
+		target = e2eharness.TargetArm64Linux
+	} else if runtime.GOARCH != "amd64" {
+		t.Skip("native Linux sandbox execution requires amd64 or arm64")
+	}
+	const source = `function main(): i32 {
+  let group: u8[] = [224u8, 0u8, 0u8, 251u8];
+  let rx = udp_bind([0u8, 0u8, 0u8, 0u8], 0);
+  let tx = udp_bind([0u8, 0u8, 0u8, 0u8], 0);
+  if (rx.fd < 0 || tx.fd < 0) { return 1; }
+  if (udp_multicast(rx, 1, 1, group) != 0) { return 2; }
+  if (tcp_socket_ctl(tx, 17, 1) != 0 || tcp_socket_ctl(tx, 13, 1) != 0 || tcp_socket_ctl(tx, 15, 1) != 0) { return 3; }
+  if (udp_sendto_bytes(tx, group, tcp_local_port(rx), [104u8, 105u8]) != 2) { return 4; }
+  let buf: u8[] = [0u8, 0u8, 0u8, 0u8];
+  let from: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
+  if (udp_recvfrom(rx, buf, from) != 2) { return 5; }
+  if (udp_multicast(rx, 2, 1, group) != 0 || tcp_socket_ctl(tx, 17, 0) != 0) { return 6; }
+  tcp_close(tx);
+  tcp_close(rx);
+  let v6 = udp_bind([0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8], 0);
+  if (v6.fd < 0) { return 0; }
+  let mdns: u8[] = [255u8, 2u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 251u8];
+  let joined = udp_multicast(v6, 1, 1, mdns);
+  let set = tcp_socket_ctl(v6, 18, 1) | tcp_socket_ctl(v6, 14, 1) | tcp_socket_ctl(v6, 16, 1);
+  let left = udp_multicast(v6, 2, 1, mdns);
+  tcp_close(v6);
+  return if (joined == 0 && set == 0 && left == 0) { 0 } else { 7 };
+}`
+	bin := filepath.Join(t.TempDir(), "multicast-options")
+	if out, ok := sandboxCompile(t, target, source, true, "-o", bin); !ok {
+		t.Fatalf("compile sandbox multicast controls: %s", out)
+	}
+	if out, err := exec.Command(bin).CombinedOutput(); err != nil {
+		t.Fatalf("sandbox multicast options: %v\n%s", err, out)
+	}
+}
+
 // sandboxGoodArgs is the argument vector that satisfies every rule of `nr`,
 // so a bad value in one argument is the only reason a run is killed.
 func sandboxGoodArgs(rules []sandboxRule, nr uint32) [6]uint64 {

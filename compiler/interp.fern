@@ -4474,7 +4474,7 @@ function call_host_net(name: string, args: Value[]): Value {
   if (util.has_str(["udp_sendto", "udp_sendto_bytes", "udp_sendmmsg"], name)) {
     return call_host_udp_send(name, args);
   }
-  if (util.has_str(["udp_bind", "udp_bind_with", "udp_connect", "udp_recvfrom", "udp_recvmmsg"], name)) {
+  if (util.has_str(["udp_bind", "udp_bind_with", "udp_connect", "udp_multicast", "udp_recvfrom", "udp_recvmmsg"], name)) {
     return call_host_udp(name, args);
   }
   if (util.has_str(["tcp_listen_with", "tcp_connect_with", "tcp_listen"], name)) {
@@ -4601,6 +4601,9 @@ function call_host_udp(name: string, args: Value[]): Value {
     arr_fill(arg_at(args, 3), i32s_as_i64s(r.3));
     return v_int(r.0);
   }
+  if (name == "udp_multicast") {
+    return v_int(udp_multicast(host_socket(args, 0), arg_i32(args, 1), arg_i32(args, 2), arg_bytes(args, 3)));
+  }
   return v_int(udp_connect(host_socket(args, 0), arg_bytes(args, 1), arg_i32(args, 2)));
 }
 
@@ -4664,7 +4667,7 @@ function call_host_tcp_fd(name: string, args: Value[]): Value {
 }
 
 function call_host_native(heap: interpheap.Heap, name: string, cap: string, args: Value[]): Value {
-  if (cap == "tcp") {
+  if (cap == "tcp" || cap == "multicast") {
     return call_host_net(name, args);
   }
   if (cap == "reactor") {
