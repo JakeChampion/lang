@@ -1,0 +1,17 @@
+// spec: RH-07
+struct Handle { fd: i32 }
+function (own h: Handle) close(): i32 { return h.fd; }
+struct Box { value: Handle }
+struct Pair { a: Box, b: Box }
+function eat(own b: Box): i32 { return b.value.close(); }
+function peek(p: Pair): i32 { return p.a.value.fd + p.b.value.fd; }
+function make(): Pair { return Pair { a: Box { value: Handle { fd: 1 } }, b: Box { value: Handle { fd: 2 } } }; }
+function stash(c: Cell[Pair], p: Pair): i32 { c.set(p); return 0; }
+function bad(): i32 {
+  let p = make();
+  let c = cell_new(make());
+  let n = stash(c, p);
+  let b = p.b;
+  return eat(b) + peek(c.get()) + n;
+}
+function main(): i32 { return 0; }
