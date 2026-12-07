@@ -1,0 +1,521 @@
+// The long-running filter processes of git (`apply_multi_file_filter` of
+// convert.c, and sub-process.c). The `process` command of a filter driver
+// starts at its first use, speaks pkt-line on its standard input and its
+// standard output, and stops when the git command ends.
+import "../../coreutils/lib/canon";
+import "std/array";
+import "std/errno";
+import "std/process";
+import "std/result";
+import "std/signal";
+import "./objects";
+
+pub const CLEAN: i32 = 1;
+
+pub const SMUDGE: i32 = 2;
+
+const DELAY: i32 = 4;
+
+// LARGE_PACKET_DATA_MAX of git: the most data that one packet holds.
+const DATA_MAX: i32 = 65516;
+
+struct Live { cmd: string, child: process.Child, caps: i32 }
+
+// The filter processes that run for one git command. A stopped process
+// keeps its pipes until the command ends, as in git.
+pub struct Processes { live: Cell[Live[]], stopped: Cell[process.Child[]] }
+
+pub function new(): Processes {
+  return Processes { live: cell_new([]), stopped: cell_new([]) };
+}
+
+// The result of one request. With `ok` false, git keeps the input bytes.
+// `errors` holds the lines that git writes with `error()`, and `fatal` the
+// message of a `die`, or "".
+pub struct Applied { ok: boolean, bytes: u8[], errors: string[], fatal: string }
+
+// A packet as `packet_read_line_gently` and `read_packetized_to_strbuf` of
+// git see it. A packet with no data is a flush, and `Bad` holds the message
+// of a `die`.
+enum Packet { Data(u8[]), Flush, End, Bad(string) }
+
+// The bytes of `input` after the `process` command `cmd` for the request
+// `wanted` (CLEAN or SMUDGE). A new process starts in the directory `top`.
+// `blob` is the name for the `blob=` line of a checkout, or "".
+pub function apply(p: Processes, cmd: string, top: string, path: string, input: u8[], wanted: i32, blob: string): Applied {
+  let errors: string[] = [];
+  if (!running(p, cmd)) {
+    let (started, start_errors, fatal) = start(p, cmd, top);
+    errors = start_errors;
+    if (fatal != "" || !started) {
+      return Applied { ok: false, bytes: input, errors: errors, fatal: fatal };
+    }
+  }
+  if (caps_of(p, cmd) & wanted == 0) {
+    return Applied { ok: false, bytes: input, errors: errors, fatal: "" };
+  }
+  let before = signal.disposition(signal.SIGPIPE);
+  signal.ignore(signal.SIGPIPE);
+  let (status, ok, output, request_errors, fatal) = request(p, cmd, path, input, wanted, blob);
+  if (before != signal.IGN) {
+    signal.default(signal.SIGPIPE);
+  }
+  errors = errors.concat(request_errors);
+  if (fatal != "") {
+    return Applied { ok: false, bytes: input, errors: errors, fatal: fatal };
+  }
+  if (ok) {
+    return Applied { ok: true, bytes: output, errors: errors, fatal: "" };
+  }
+  if (status == "abort") {
+    let kept: Live[] = [];
+    for l in p.live.replace([]) {
+      kept = kept.append(if (l.cmd == cmd) { Live { ...l, caps: l.caps & ~wanted } } else { l });
+    }
+    p.live.set(kept);
+  } else if (status != "error") {
+    errors = errors.append("error: external filter '" + cmd + "' failed\n").concat(stop(p, cmd));
+  }
+  return Applied { ok: false, bytes: input, errors: errors, fatal: "" };
+}
+
+// Closes each process and waits for it, as git does when it exits, and
+// gives the lines that git writes.
+pub function stop_all(p: Processes): string[] {
+  let errors: string[] = [];
+  for l in p.live.replace([]) {
+    let cmd = l.cmd;
+    let (_, sig) = process.finish(l.child);
+    errors = errors.concat(died(cmd, sig));
+  }
+  for c in p.stopped.replace([]) {
+    process.close(c);
+  }
+  return errors;
+}
+
+function running(p: Processes, cmd: string): boolean {
+  for l in p.live.get() {
+    if (l.cmd == cmd) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function caps_of(p: Processes, cmd: string): i32 {
+  for l in p.live.get() {
+    if (l.cmd == cmd) {
+      return l.caps;
+    }
+  }
+  return 0;
+}
+
+// The line of `wait_or_whine` of git for a child that a signal stopped.
+function died(cmd: string, sig: i32): string[] {
+  if (sig == 0 || sig == signal.SIGINT || sig == signal.SIGQUIT || sig == signal.SIGPIPE) {
+    return [];
+  }
+  return ["error: " + cmd + " died of signal " + sig.to_string() + "\n"];
+}
+
+// `subprocess_stop` of git: SIGTERM, then the wait with the pipes open.
+function stop(p: Processes, cmd: string): string[] {
+  let errors: string[] = [];
+  let kept: Live[] = [];
+  for l in p.live.replace([]) {
+    if (l.cmd == cmd) {
+      let _ = signal.send(l.child.pid, signal.SIGTERM);
+      let (_, sig) = process.wait(l.child);
+      errors = errors.concat(died(cmd, sig));
+      p.stopped.set(p.stopped.replace([]).append(l.child));
+    } else {
+      kept = kept.append(l);
+    }
+  }
+  p.live.set(kept);
+  return errors;
+}
+
+// The line of git for a command that does not start (`start_command`). The
+// parent reports a name that is not in PATH, and the child reports a failed
+// exec.
+pub function cannot_start(cmd: string, e: IoError): string {
+  if let NotFound(_) = e {
+    if (__memchr(cmd, 47, 0) < 0) {
+      return "error: cannot run " + cmd + ": No such file or directory\n";
+    }
+  }
+  return "fatal: cannot exec '" + cmd + "': " + errno.text(errno.of(e)) + "\n";
+}
+
+// `subprocess_start` of git. A command with no character special to the
+// shell runs without it (`prepare_shell_cmd`). The first value is true when
+// the process runs and its handshake is complete.
+function start(p: Processes, cmd: string, top: string): (boolean, string[], string) {
+  let direct = true;
+  for b in cmd.bytes() {
+    if (__memchr("|&;<>()$`\\\"' \t\n*?[#~=%", b as i32, 0) >= 0) {
+      direct = false;
+    }
+  }
+  let back = canon.current_dir().unwrap_or("");
+  if (top != "") {
+    let _ = chdir(top);
+  }
+  let spawned = if (direct) { process.spawn(cmd, []) } else { process.spawn("/bin/sh", ["-c", cmd, cmd]) };
+  let _ = chdir(back);
+  let child = match (spawned) {
+    Ok(c) => c,
+    Err(e) => {
+      return (false, [cannot_start(cmd, e), "error: cannot fork to run subprocess '" + cmd + "'\n"], "");
+    },
+  };
+  p.live.set(p.live.replace([]).append(Live { cmd: cmd, child: child, caps: 0 }));
+  let before = signal.disposition(signal.SIGPIPE);
+  signal.ignore(signal.SIGPIPE);
+  let (caps, problem, fatal) = handshake(p, cmd);
+  if (before != signal.IGN) {
+    signal.default(signal.SIGPIPE);
+  }
+  if (fatal != "") {
+    return (false, problem, fatal);
+  }
+  if (problem.len() > 0) {
+    return (false, problem.append("error: initialization for subprocess '" + cmd + "' failed\n").concat(stop(p, cmd)), "");
+  }
+  let set: Live[] = [];
+  for l in p.live.replace([]) {
+    set = set.append(if (l.cmd == cmd) { Live { ...l, caps: caps } } else { l });
+  }
+  p.live.set(set);
+  return (true, [], "");
+}
+
+// `subprocess_handshake` of git for "git-filter", version 2, and the
+// capabilities clean, smudge and delay. It gives the capabilities of the
+// process, the error lines of a failed handshake, and the message of a
+// `die`.
+function handshake(p: Processes, cmd: string): (i32, string[], string) {
+  for l in p.live.get() {
+    if (l.cmd != cmd) {
+      continue;
+    }
+    let w = l.child.stdin;
+    let r = l.child.stdout;
+    if (!write_packet(w, "git-filter-client\n".bytes())) {
+      return (0, [FORMAT_FAILED, "error: Could not write client identification\n"], "");
+    }
+    if (!write_packet(w, "version=2\n".bytes())) {
+      return (0, [FORMAT_FAILED, "error: Could not write requested version\n"], "");
+    }
+    if (!write_flush(w)) {
+      return (0, [FLUSH_FAILED, "error: Could not write flush packet\n"], "");
+    }
+    let greeting = match (read_line(r)) {
+      Data(line) => text(line),
+      Flush => "<flush packet>",
+      End => {
+        return (0, ["error: could not read greeting from subprocess '" + cmd + "'\n"], "");
+      },
+      Bad(message) => {
+        return (0, [], message);
+      },
+    };
+    if (greeting != "git-filter-server") {
+      return (0, ["error: Unexpected line '" + greeting + "', expected git-filter-server\n"], "");
+    }
+    let version_line = match (read_line(r)) {
+      Data(line) => text(line),
+      Flush => "<flush packet>",
+      End => {
+        return (0, ["error: could not read version from subprocess '" + cmd + "'\n"], "");
+      },
+      Bad(message) => {
+        return (0, [], message);
+      },
+    };
+    let version = if (version_line.starts_with("version=")) { strtol_i(objects.part(version_line, 8, version_line.len())) } else { None };
+    let Some(chosen) = version else {
+      return (0, ["error: Unexpected line '" + version_line + "', expected version\n"], "");
+    };
+    match (read_line(r)) {
+      Data(line) => {
+        return (0, ["error: Unexpected line '" + text(line) + "', expected flush\n"], "");
+      },
+      End => {
+        return (0, ["error: could not read version flush from subprocess '" + cmd + "'\n"], "");
+      },
+      Bad(message) => {
+        return (0, [], message);
+      },
+      Flush => {},
+    }
+    if (chosen != 2) {
+      return (0, ["error: Version " + chosen.to_string() + " not supported\n"], "");
+    }
+    for name in ["clean", "smudge", "delay"] {
+      if (!write_packet(w, ("capability=" + name + "\n").bytes())) {
+        return (0, [FORMAT_FAILED, "error: Could not write requested capability\n"], "");
+      }
+    }
+    if (!write_flush(w)) {
+      return (0, [FLUSH_FAILED, "error: Could not write flush packet\n"], "");
+    }
+    let caps = 0;
+    while (true) {
+      let line = match (read_line(r)) {
+        Data(b) => text(b),
+        Flush => {
+          break;
+        },
+        End => {
+          return (0, ["error: could not read capabilities from subprocess '" + cmd + "'\n"], "");
+        },
+        Bad(message) => {
+          return (0, [], message);
+        },
+      };
+      if (!line.starts_with("capability=")) {
+        continue;
+      }
+      let name = objects.part(line, 11, line.len());
+      caps = caps | match (name) {
+        "clean" => CLEAN,
+        "smudge" => SMUDGE,
+        "delay" => DELAY,
+        _ => {
+          return (0, [], "subprocess '" + cmd + "' requested unsupported capability '" + name + "'");
+        },
+      };
+    }
+    return (caps, [], "");
+  }
+  return (0, [], "");
+}
+
+const FORMAT_FAILED: string = "error: packet write with format failed\n";
+
+const FLUSH_FAILED: string = "error: flush packet write failed\n";
+
+// One request of `apply_multi_file_filter` of git. It gives the last
+// status, true when the filter gives its bytes with "success", the bytes,
+// the error lines, and the message of a `die`.
+function request(p: Processes, cmd: string, path: string, input: u8[], wanted: i32, blob: string): (string, boolean, u8[], string[], string) {
+  for l in p.live.get() {
+    if (l.cmd != cmd) {
+      continue;
+    }
+    let w = l.child.stdin;
+    let r = l.child.stdout;
+    if (!write_packet(w, ("command=" + (if (wanted == CLEAN) { "clean" } else { "smudge" }) + "\n").bytes())) {
+      return ("", false, [], [FORMAT_FAILED], "");
+    }
+    if (path.len() > DATA_MAX - 10) {
+      return ("", false, [], ["error: path name too long for external filter\n"], "");
+    }
+    if (!write_packet(w, ("pathname=" + path + "\n").bytes())) {
+      return ("", false, [], [FORMAT_FAILED], "");
+    }
+    if (blob != "" && !write_packet(w, ("blob=" + blob + "\n").bytes())) {
+      return ("", false, [], [FORMAT_FAILED], "");
+    }
+    if (!write_flush(w)) {
+      return ("", false, [], [FLUSH_FAILED], "");
+    }
+    let at = 0;
+    while (at < input.len()) {
+      let end = if (input.len() - at > DATA_MAX) { at + DATA_MAX } else { input.len() };
+      if let Err(e) = w.write_bytes(header(end - at + 4).concat(array.slice(input, at, end))) {
+        return ("", false, [], ["error: packet write failed: " + errno.text(errno.of(e)) + "\n"], "");
+      }
+      at = end;
+    }
+    if (!write_flush(w)) {
+      return ("", false, [], [FLUSH_FAILED], "");
+    }
+    let (status, failed, fatal) = read_status(r, "");
+    if (fatal != "") {
+      return (status, false, [], [], fatal);
+    }
+    if (failed || status != "success") {
+      return (status, false, [], [], "");
+    }
+    let parts: u8[][] = [];
+    while (true) {
+      match (read_packet(r, DATA_MAX + 1)) {
+        Data(b) => {
+          parts = parts.append(b);
+        },
+        Flush => {
+          break;
+        },
+        End => {
+          return (status, false, [], [], "");
+        },
+        Bad(message) => {
+          return (status, false, [], [], message);
+        },
+      }
+    }
+    let (last, failed_again, fatal_again) = read_status(r, status);
+    if (fatal_again != "" || failed_again || last != "success") {
+      return (last, false, [], [], fatal_again);
+    }
+    return (last, true, array.flatten(parts), [], "");
+  }
+  return ("", false, [], [], "");
+}
+
+// `subprocess_read_status` of git: the last "status=" line up to a flush
+// wins over `status`. The second value is true at the end of the pipe.
+function read_status(r: Reader, status: string): (string, boolean, string) {
+  let now = status;
+  while (true) {
+    match (read_line(r)) {
+      Data(b) => {
+        let line = text(b);
+        if (line.starts_with("status=")) {
+          now = objects.part(line, 7, line.len());
+        }
+      },
+      Flush => {
+        return (now, false, "");
+      },
+      End => {
+        return (now, true, "");
+      },
+      Bad(message) => {
+        return (now, false, message);
+      },
+    }
+  }
+  return (now, false, "");
+}
+
+// A packet line of `packet_read_line_gently` of git: no newline at its
+// end, and the text up to its first NUL, as C reads it.
+function read_line(r: Reader): Packet {
+  let packet = read_packet(r, 65520);
+  let Data(b) = packet else {
+    return packet;
+  };
+  let n = if (b[b.len() - 1] == 10u8) { b.len() - 1 } else { b.len() };
+  if (n == 0) {
+    return Flush;
+  }
+  let nul = __memchr_bytes(b, 0, 0);
+  return Data(array.slice(b, 0, if (nul >= 0 && nul < n) { nul } else { n }));
+}
+
+// One packet (`packet_read_with_status` of git). Its data is shorter than
+// `size` bytes.
+function read_packet(r: Reader, size: i32): Packet {
+  let head = read_full(r, 4);
+  if (head.len() < 4) {
+    return End;
+  }
+  let len = 0;
+  for b in head {
+    let v = hex_value(b);
+    if (v < 0) {
+      let nul = __memchr_bytes(head, 0, 0);
+      return Bad("protocol error: bad line length character: " + text(array.slice(head, 0, if (nul >= 0) { nul } else { 4 })));
+    }
+    len = len * 16 + v;
+  }
+  if (len < 3) {
+    return Flush;
+  }
+  if (len == 3 || len - 4 >= size) {
+    return Bad("protocol error: bad line length " + (if (len == 3) { 3 } else { len - 4 }).to_string());
+  }
+  if (len == 4) {
+    return Flush;
+  }
+  let body = read_full(r, len - 4);
+  if (body.len() < len - 4) {
+    return End;
+  }
+  return Data(body);
+}
+
+// Up to `n` bytes of `r`, fewer only at the end of the pipe.
+function read_full(r: Reader, n: i32): u8[] {
+  let parts: u8[][] = [];
+  let got = 0;
+  while (got < n) {
+    let Ok(chunk) = r.read_chunk_bytes(n - got) else {
+      break;
+    };
+    if (chunk.len() == 0) {
+      break;
+    }
+    got += chunk.len();
+    parts = parts.append(chunk);
+  }
+  return if (parts.len() == 1) { parts[0] } else { array.flatten(parts) };
+}
+
+function write_packet(w: Writer, data: u8[]): boolean {
+  return w.write_bytes(header(data.len() + 4).concat(data)).is_ok();
+}
+
+function write_flush(w: Writer): boolean {
+  return w.write_bytes("0000".bytes()).is_ok();
+}
+
+// The four hexadecimal digits of the length of a packet.
+function header(n: i32): u8[] {
+  let digits = "0123456789abcdef";
+  return [digits[n >> 12 & 15], digits[n >> 8 & 15], digits[n >> 4 & 15], digits[n & 15]];
+}
+
+function hex_value(b: u8): i32 {
+  if (b >= b'0' && b <= b'9') {
+    return (b - b'0') as i32;
+  }
+  if (b >= b'a' && b <= b'f') {
+    return (b - b'a') as i32 + 10;
+  }
+  if (b >= b'A' && b <= b'F') {
+    return (b - b'A') as i32 + 10;
+  }
+  return -1;
+}
+
+// `strtol_i` of git: an int in base 10 that fills the whole text, after
+// white space and a sign.
+function strtol_i(s: string): Option[i32] {
+  let i = 0;
+  while (i < s.len() && (s[i] == b' ' || s[i] >= 9u8 && s[i] <= 13u8)) {
+    i += 1;
+  }
+  let negative = false;
+  if (i < s.len() && (s[i] == b'+' || s[i] == b'-')) {
+    negative = s[i] == b'-';
+    i += 1;
+  }
+  let start = i;
+  let v: i64 = 0;
+  while (i < s.len() && s[i] >= b'0' && s[i] <= b'9') {
+    v = v * 10 + (s[i] - b'0') as i64;
+    if (v > 2147483648) {
+      return None;
+    }
+    i += 1;
+  }
+  if (i == start || i != s.len()) {
+    return None;
+  }
+  let signed = if (negative) { -v } else { v };
+  if (signed > 2147483647 || signed < -2147483648) {
+    return None;
+  }
+  return Some(signed as i32);
+}
+
+function text(b: u8[]): string {
+  return unsafe { string_from_bytes_unchecked(b) };
+}

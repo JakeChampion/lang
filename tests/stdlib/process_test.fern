@@ -83,6 +83,83 @@ function test_reader_lifetime(): test.TestOutcome {
   return test.assert_eq_array([out.status, next.fd], [0, available]);
 }
 
+// The bytes that a child writes, up to `n` of them or the end of its pipe.
+function read_reply(c: process.Child, n: i32): string {
+  let got: u8[] = [];
+  while (got.len() < n) {
+    let Ok(chunk) = c.stdout.read_chunk_bytes(n - got.len()) else {
+      break;
+    };
+    if (chunk.len() == 0) {
+      break;
+    }
+    got = got.concat(chunk);
+  }
+  return text(got);
+}
+
+// The parent reads the answer to each line before it writes the next, and
+// the child sees the end of its input when the parent finishes it.
+function test_spawn_exchange(): test.TestOutcome {
+  let Ok(c) = process.spawn("sh", ["-c", "read a; echo got $a; read b; echo got $b; cat >/dev/null; exit 4"]) else {
+    return test.fail("spawn");
+  };
+  let _ = c.stdin.write("one\n");
+  let first = read_reply(c, 8);
+  let _ = c.stdin.write("two\n");
+  let second = read_reply(c, 8);
+  let (status, signal) = process.finish(c);
+  return test.assert_eq_array([first, second, status.to_string(), signal.to_string()], ["got one\n", "got two\n", "4", "0"]);
+}
+
+// A program that does not start is an error, and leaves no descriptor open.
+function test_spawn_errors_and_descriptors(): test.TestOutcome {
+  let Ok(probe) = open_reader("/dev/null") else {
+    return test.fail("first probe");
+  };
+  let available = probe.fd;
+  probe.close();
+  let missing = match (process.spawn("no-such-program-of-the-test", [])) {
+    Ok(_) => "started",
+    Err(NotFound(_)) => "not found",
+    Err(_) => "other",
+  };
+  let Ok(c) = process.spawn("/bin/cat", []) else {
+    return test.fail("spawn cat");
+  };
+  let _ = c.stdin.write("x");
+  let echoed = read_reply(c, 1);
+  let (status, _) = process.finish(c);
+  let Ok(next) = open_reader("/dev/null") else {
+    return test.fail("last probe");
+  };
+  defer next.close();
+  return test.assert_eq_array([missing, echoed, status.to_string(), next.fd.to_string()], ["not found", "x", "0", available.to_string()]);
+}
+
+// A child that a cell holds stays open across the calls that share the
+// cell, and the cell gives it back to `finish`.
+function test_spawn_in_cell(): test.TestOutcome {
+  let Ok(c) = process.spawn("/bin/cat", []) else {
+    return test.fail("spawn cat");
+  };
+  let held: Cell[process.Child[]] = cell_new([]);
+  held.set(held.get().append(c));
+  let replies: string[] = [];
+  for word in ["a", "b"] {
+    for found in held.get() {
+      let _ = found.stdin.write(word);
+      replies = replies.append(read_reply(found, 1));
+    }
+  }
+  let statuses: string[] = [];
+  for last in held.replace([]) {
+    let (status, _) = process.finish(last);
+    statuses = statuses.append(status.to_string());
+  }
+  return test.assert_eq_array(replies.concat(statuses), ["a", "b", "0"]);
+}
+
 function main(): i32 {
   let r = test.new("process");
   r = r.it("reader and pipe lifetimes", test_reader_lifetime);
@@ -90,5 +167,8 @@ function main(): i32 {
   r = r.it("output and status", test_output_and_status);
   r = r.it("input and large output", test_input_and_large_output);
   r = r.it("argument 0 and the environment", test_argument_zero_and_environment);
+  r = r.it("spawn exchange", test_spawn_exchange);
+  r = r.it("spawn errors and descriptors", test_spawn_errors_and_descriptors);
+  r = r.it("spawn in a cell", test_spawn_in_cell);
   return r.finish();
 }

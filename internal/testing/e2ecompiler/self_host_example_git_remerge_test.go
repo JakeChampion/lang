@@ -659,7 +659,8 @@ func gitRemergeRandom(t *testing.T, oracle gitTool, dir string, seed int64, n in
 // TestSelfHostExampleGitRemerge runs each form of `log --remerge-diff`
 // with git and with the port: on each kind of merge, with each style of
 // conflict and the other settings of a merge, and on random histories.
-// It also runs the merges that the port refuses.
+// It also runs the merges of submodules and the conversions of
+// `merge.renormalize`.
 func TestSelfHostExampleGitRemerge(t *testing.T) {
 	oracle := gitOracle(t)
 	cli := buildSelfHostCLI(t)
@@ -832,13 +833,6 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 	g.git("update-ref", "refs/heads/module-merge", g.git("commit-tree", "-p", "module-1", "-p", "module-2", "-m", "merge of submodules", tree))
 	g.scenario("driver", "base", func() { g.write("file.txt", "one\nONE\nthree\n") }, func() { g.write("file.txt", "one\nTWO\nthree\n") }, nil)
 	g.git("checkout", "-q", "base")
-	refuse := func(want string, args ...string) {
-		t.Helper()
-		stdout, stderr, code := port.run(t, dir, "", args...)
-		if code != 128 || stderr != "fatal: the port does not have "+want+" in a merge (--remerge-diff)\n" || strings.Contains(stdout, "diff --git") {
-			t.Errorf("git %q: got exit %d, stdout %q, stderr %q, want the refusal of %s", args, code, stdout, stderr, want)
-		}
-	}
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--format=%s", "-n", "1", "module-merge")
 	rightTree := g.git("rev-parse", "module-2^{tree}")
 	rightMerge := g.git("commit-tree", "-p", "module-1", "-p", "module-2", "-m", "take second parent", rightTree)
@@ -1187,7 +1181,7 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 	g.git("config", "filter.custom.clean", "cat")
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
 	g.git("config", "filter.custom.process", "cat")
-	refuse("merge.renormalize", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
+	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
 }
 
 // TestSelfHostExampleGitRemergeFilter compares `--remerge-diff` with
@@ -1284,6 +1278,8 @@ func TestSelfHostExampleGitRemergeFilter(t *testing.T) {
 			g.git("config", "filter.bad.clean", "echo oops %f >&2; exit 3")
 			compare("*.txt filter=bad\n")
 			g.git("config", "filter.gone.clean", "no-such-filter-command")
+			compare("*.txt filter=gone\n")
+			g.git("config", "filter.gone.clean", ".git/no-such-filter-command")
 			compare("*.txt filter=gone\n")
 			// A required driver stops at a command that fails, and at a
 			// command that it does not have.
@@ -1653,7 +1649,7 @@ func TestSelfHostExampleGitRemergeDriver(t *testing.T) {
 			g.git("checkout", "-q", "left2")
 			g.write(".git/info/attributes", "* merge=custom\nsub/keep -merge\n")
 			drivers := []string{"cat %B > %A", "echo out; echo err >&2; cat %O %A %B > %A.t && mv %A.t %A; exit 1",
-				"echo L=%L P=%P %%Q %% > %A", "exit 128", "pwd > %A", "true", "nosuchprog", "./sub/keep", `echo "$0" >&2`}
+				"echo L=%L P=%P %%Q %% > %A", "exit 128", "pwd > %A", "true", "nosuchprog", "./sub/keep", "./sub/nosuchprog", `echo "$0" >&2`}
 			for _, driver := range drivers {
 				g.git("config", "merge.custom.driver", driver)
 				for _, at := range []string{dir, filepath.Join(dir, "sub")} {
