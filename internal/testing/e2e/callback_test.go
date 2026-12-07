@@ -111,10 +111,12 @@ func TestCallbackQsort(t *testing.T) {
 func TestCallbackRefusals(t *testing.T) {
 	const tail = "\nfunction cmp(a: usize, b: usize): i32 { return 0; }\npub function f(): usize { return entry(); }\nfunction main(): i32 { return f() as i32; }\n"
 	cases := []struct{ name, target, src, want string }{
-		{"executable", "x86-64-linux", "@callback(\"cmp\")\nfunction entry(): usize;" + tail,
-			"@callback entry: a callback needs -shared and a native target"},
 		{"wasm", "wasm32-wasi", "@callback(\"cmp\")\nfunction entry(): usize;" + tail,
-			"@callback entry: a callback needs -shared and a native target"},
+			"@callback entry: a callback needs a native target"},
+		{"parameter", "x86-64-linux", "@callback(\"named\")\nfunction entry(): usize;\nfunction named(s: string): i32 { return s.len(); }" + tail,
+			"@callback entry: named: parameter s is string; C code calls a function with integer, usize, f32 and f64 parameters"},
+		{"target result", "x86-64-linux", "@callback(\"named\")\nfunction entry(): usize;\nfunction named(): string { return \"\"; }" + tail,
+			"@callback entry: named: the result is string; C code takes an integer, a usize, an f32, an f64 or nothing from a function"},
 		{"signature", "x86-64-linux", "@callback(\"cmp\")\nfunction entry(n: i32): usize;" + tail,
 			"@callback entry: the declaration takes no parameters and returns usize"},
 		{"result", "x86-64-linux", "@callback(\"cmp\")\nfunction entry(): i32;" + tail,
@@ -130,7 +132,7 @@ func TestCallbackRefusals(t *testing.T) {
 				t.Fatal(err)
 			}
 			args := []string{"-target", c.target}
-			if c.name != "executable" && c.name != "wasm" {
+			if c.name != "wasm" {
 				args = append(args, "-shared", "-export", "f")
 			}
 			args = append(args, "-o", filepath.Join(dir, "out"), path, e2eharness.SelfHostStdlibRoot(t))
@@ -175,5 +177,180 @@ func TestUnreachedNativeDeclarations(t *testing.T) {
 				t.Fatalf("run: %v, output %q", err, out)
 			}
 		})
+	}
+}
+
+// callbackExecutableSrc gives C entries of an executable to __c_callv. The
+// entries take a narrow integer with other bits in its register, ten
+// integers, of which the last ones are on the stack, and floats.
+const callbackExecutableSrc = `@callback("add3")
+function add3_entry(): usize;
+
+function add3(a: i32, b: usize, c: i64): i64 {
+  return (a as i64) + (b as i64) + c;
+}
+
+@callback("narrow")
+function narrow_entry(): usize;
+
+function narrow(a: i32, d: u8, e: u32): i64 {
+  return (a as i64) + (d as i64) + (e as i64);
+}
+
+@callback("ten")
+function ten_entry(): usize;
+
+function ten(a0: i64, a1: i64, a2: i64, a3: i64, a4: i64, a5: i64, a6: i64, a7: i64, a8: i64, a9: i64): i64 {
+  return a0 + 2 * a1 + 3 * a2 + 4 * a3 + 5 * a4 + 6 * a5 + 7 * a6 + 8 * a7 + 9 * a8 + 10 * a9;
+}
+
+@callback("mix")
+function mix_entry(): usize;
+
+function mix(x: f64, k: i32, y: f64): f64 {
+  return x * (k as f64) + y;
+}
+
+@callback("note")
+function note_entry(): usize;
+
+function note(n: i32): void {
+  print("note " + n.to_string());
+}
+
+function callv(entry: usize, ints: [i64], floats: [f64], kind: i32): i64 {
+  unsafe {
+    let pi: usize = __alloc(128);
+    let pf: usize = __alloc(80);
+    for i in 0..ints.len() {
+      __store_i64(pi + (8 * i) as usize, ints[i]);
+    }
+    for i in 0..floats.len() {
+      __store_i64(pf + (8 * i) as usize, f64_bits(floats[i]));
+    }
+    let r = __c_callv(entry, pi, pf, kind);
+    __free(pi, 128);
+    __free(pf, 80);
+    return r as i64;
+  }
+}
+`
+
+const callbackExecutableMain = `
+function main(): i32 {
+  let none: f64[] = [];
+  print(callv(add3_entry(), [-5, 40, 7], none, 0).to_string());
+  print(callv(narrow_entry(), [0x1fffffffe, 0x104, 0x100000005], none, 0).to_string());
+  print(callv(ten_entry(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], none, 0).to_string());
+  print(f64_from_bits(callv(mix_entry(), [4], [1.5, 0.25], 2)).to_string());
+  let r = callv(note_entry(), [12], none, 0);
+  return 0;
+}
+`
+
+const callbackExecutableWant = "42\n7\n385\n6.25\nnote 12\n"
+
+func buildCallbackExecutable(t *testing.T, target, src string, flags ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "m.fern")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "out")
+	args := append([]string{"-target", target}, flags...)
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), append(args, "-o", bin, path, e2eharness.SelfHostStdlibRoot(t))...)
+	cmd.Env = e2eharness.ChildEnv()
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %v\n%s", args, err, out)
+	}
+	return bin
+}
+
+// An executable gives a C entry of a Fern function to C code, which calls
+// it on the thread of the program.
+func TestCallbackExecutable(t *testing.T) {
+	src := callbackExecutableSrc + callbackExecutableMain
+	for _, flags := range [][]string{nil, {"-harden"}} {
+		name := strings.Join(append([]string{"plain"}, flags...), "")
+		t.Run("x86-64-linux/"+name, func(t *testing.T) {
+			bin := buildCallbackExecutable(t, "x86-64-linux", src, flags...)
+			run := exec.Command(bin)
+			if runner := e2eharness.X86_64Runner(t); len(runner) > 0 {
+				run = exec.Command(runner[0], append(runner[1:], bin)...)
+			}
+			out, err := run.CombinedOutput()
+			if err != nil || string(out) != callbackExecutableWant {
+				t.Fatalf("run: %v, output %q, want %q", err, out, callbackExecutableWant)
+			}
+		})
+		t.Run("arm64-linux/"+name, func(t *testing.T) {
+			_, qemu := e2eharness.Arm64Tooling(t)
+			bin := buildCallbackExecutable(t, "arm64-linux", src, flags...)
+			out, err := e2eharness.RunArm64Bin(qemu, bin).CombinedOutput()
+			if err != nil || string(out) != callbackExecutableWant {
+				t.Fatalf("run: %v, output %q, want %q", err, out, callbackExecutableWant)
+			}
+		})
+	}
+}
+
+// callbackDarwinMain adds the cases that need Darwin. qsort of libSystem
+// calls the Fern comparator. The entry `packed` takes two i32 arguments on
+// the stack, which the Apple ABI puts in one 8-byte word.
+const callbackDarwinMain = `
+@import("/usr/lib/libSystem.B.dylib", "qsort")
+function c_qsort(base: usize, n: usize, size: usize, cmp: usize): void;
+
+@callback("descending")
+function descending_entry(): usize;
+
+function descending(a: usize, b: usize): i32 {
+  unsafe {
+    return __load_i32(b) - __load_i32(a);
+  }
+}
+
+@callback("packed")
+function packed_entry(): usize;
+
+function packed(a0: i64, a1: i64, a2: i64, a3: i64, a4: i64, a5: i64, a6: i64, a7: i64, s0: i32, s1: i32, s2: i64): i64 {
+  return a7 + (s0 as i64) * 10 + (s1 as i64) * 100 + s2 * 1000;
+}
+
+function main(): i32 {
+  let none: f64[] = [];
+  print(callv(add3_entry(), [-5, 40, 7], none, 0).to_string());
+  print(callv(narrow_entry(), [0x1fffffffe, 0x104, 0x100000005], none, 0).to_string());
+  print(callv(ten_entry(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], none, 0).to_string());
+  print(f64_from_bits(callv(mix_entry(), [4], [1.5, 0.25], 2)).to_string());
+  let r = callv(note_entry(), [12], none, 0);
+  print(callv(packed_entry(), [0, 0, 0, 0, 0, 0, 0, 1, 0x300000002, 4], none, 0).to_string());
+  unsafe {
+    let buf: usize = __alloc(16);
+    __store_i32(buf, 3);
+    __store_i32(buf + 4, 9);
+    __store_i32(buf + 8, 1);
+    __store_i32(buf + 12, 5);
+    c_qsort(buf, 4 as usize, 4 as usize, descending_entry());
+    print((__load_i32(buf) * 1000 + __load_i32(buf + 4) * 100 + __load_i32(buf + 8) * 10 + __load_i32(buf + 12)).to_string());
+    __free(buf, 16);
+  }
+  return 0;
+}
+`
+
+// An arm64-darwin executable gives a C entry to qsort of libSystem. On Apple
+// Silicon it runs.
+func TestArm64DarwinCallbacks(t *testing.T) {
+	bin := buildCallbackExecutable(t, "arm64-darwin", callbackExecutableSrc+callbackDarwinMain)
+	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
+		t.Logf("build check only: %s/%s cannot run an arm64 Mach-O", runtime.GOOS, runtime.GOARCH)
+		return
+	}
+	out, err := exec.Command(bin).CombinedOutput()
+	want := callbackExecutableWant + "4321\n9531\n"
+	if err != nil || string(out) != want {
+		t.Fatalf("run: %v, output %q, want %q", err, out, want)
 	}
 }
