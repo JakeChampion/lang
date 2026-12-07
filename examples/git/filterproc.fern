@@ -51,7 +51,7 @@ pub function apply(p: Processes, cmd: string, top: string, path: string, input: 
       return Applied { ok: false, bytes: input, errors: errors, fatal: fatal };
     }
   }
-  if (caps_of(p, cmd) & wanted == 0) {
+  if ((caps_of(p, cmd) & wanted) == 0) {
     return Applied { ok: false, bytes: input, errors: errors, fatal: "" };
   }
   let before = signal.disposition(signal.SIGPIPE);
@@ -296,7 +296,7 @@ function capabilities(r: Reader, cmd: string): (i32, string[], string) {
       if (flag == 0) {
         return (0, [], "subprocess '" + cmd + "' requested unsupported capability '" + name + "'");
       }
-      caps = caps | flag;
+      caps |= flag;
     }
   }
 }
@@ -375,7 +375,7 @@ function read_response(r: Reader): (string, boolean, u8[], string) {
       },
       Bad(message) => {
         return (status, false, [], message);
-      },
+      }
     }
   }
   let (last, ended_again, fatal_again) = read_status(r, status);
@@ -402,7 +402,7 @@ function read_status(r: Reader, status: string): (string, boolean, string) {
       },
       Bad(message) => {
         return (now, false, message);
-      },
+      }
     }
   }
 }
