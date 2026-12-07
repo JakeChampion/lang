@@ -1,0 +1,98 @@
+// spec: RH-07
+struct Handle { fd: i32 }
+function (own h: Handle) close(): i32 { return h.fd; }
+struct Box { value: Handle }
+struct Pair { a: Box, b: Box }
+
+function eat(own b: Box): i32 { return b.value.close(); }
+function eat_pair(own p: Pair): i32 { return p.a.value.close() + p.b.value.close(); }
+function peek(p: Pair): i32 { return p.a.value.fd + p.b.value.fd; }
+function peek_box(b: Box): i32 { return b.value.fd; }
+function (p: Pair) total(): i32 { return p.a.value.fd * p.b.value.fd; }
+function note(p: Pair): void { print(p.a.value.fd); }
+function make(x: i32, y: i32): Pair {
+  return Pair { a: Box { value: Handle { fd: x } }, b: Box { value: Handle { fd: y } } };
+}
+
+function after_borrow(): i32 {
+  let p = make(1, 2);
+  let n = peek(p);
+  let b = p.b;
+  let a = p.a;
+  return eat(a) + eat(b) * 10 + n * 100;
+}
+
+function after_branch_that_takes_the_whole(early: boolean): i32 {
+  let p = make(3, 4);
+  if (early) {
+    return eat_pair(p) + 1000;
+  }
+  let b = p.b;
+  let a = p.a;
+  return eat(a) + eat(b) * 10;
+}
+
+function after_branch_that_takes_one_field(early: boolean): i32 {
+  let p = make(5, 6);
+  if (early) {
+    return eat(p.a) + 1000;
+  }
+  let b = p.b;
+  let a = p.a;
+  return eat(a) + eat(b) * 10;
+}
+
+function one_field_at_a_time(): i32 {
+  let p = make(7, 8);
+  let n = peek(p);
+  let b = p.b;
+  let first = eat(b);
+  let a = p.a;
+  return eat(a) + first * 10 + n * 100;
+}
+
+function from_own_parameter(own p: Pair): i32 {
+  note(p);
+  let n = p.total() + peek_box(p.b) + p.b.value.fd;
+  let b = p.b;
+  let a = p.a;
+  return eat(a) + eat(b) * 10 + n * 100;
+}
+
+function in_each_arm(first: boolean): i32 {
+  let p = make(2, 9);
+  let n = peek(p);
+  if (first) {
+    let b = p.b;
+    return eat(b) + n * 100;
+  }
+  let b = p.b;
+  let a = p.a;
+  return eat(a) + eat(b) * 10 + n * 100;
+}
+
+function holder_declared_in_loop(): i32 {
+  let sum = 0;
+  for i in 0..3 {
+    let p = make(i, i + 1);
+    let n = peek(p);
+    let b = p.b;
+    let a = p.a;
+    sum += eat(a) + eat(b) + n;
+  }
+  return sum;
+}
+
+function main(): i32 {
+  print(after_borrow());
+  print(after_branch_that_takes_the_whole(true));
+  print(after_branch_that_takes_the_whole(false));
+  print(after_branch_that_takes_one_field(true));
+  print(after_branch_that_takes_one_field(false));
+  print(one_field_at_a_time());
+  print(from_own_parameter(make(3, 5)));
+  print(in_each_arm(true));
+  print(in_each_arm(false));
+  print(holder_declared_in_loop());
+  return 0;
+}

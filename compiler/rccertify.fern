@@ -3477,9 +3477,14 @@ function enter_phis(own p: Progress, w: Walk, bi: i32): Progress {
       p = found(p, w, "redefined while held", ins.result, b.id, "the previous value's unit was never spent");
     }
     let at = p.phi_at[ins.result];
+    let o = param_twin_key(p, w, at, b.preds.len());
     let s = absent();
     for i in 0..b.preds.len() {
-      s = meet(s, p.phin[at + i]);
+      let v = p.phin[at + i];
+      if (o >= 0 && v >= 0 && v <= cap() && new_box(w, ins.args[i])) {
+        v = twin(o, no_side(), v);
+      }
+      s = meet(s, v);
     }
     if (s == maybe()) {
       p = met_maybe(p, k, bi);
@@ -3490,6 +3495,27 @@ function enter_phis(own p: Progress, w: Walk, bi: i32): Progress {
     p = Progress { ...p, state: p.state.with(k, s) };
   }
   return p;
+}
+
+// The parameter that keys a twin among the `n` inputs of a phi at `at`, or -1.
+function param_twin_key(p: Progress, w: Walk, at: i32, n: i32): i32 {
+  for i in 0..n {
+    let v = p.phin[at + i];
+    if (is_twin(v) && twin_key(v) < w.f.nparams) {
+      return twin_key(v);
+    }
+  }
+  return -1;
+}
+
+// A new box is not the box of a parameter. Beside a twin of a parameter, its
+// count is on the side where the phi is not that box.
+function new_box(w: Walk, a: i32): boolean {
+  if (a < 0 || w.derived[a]) {
+    return false;
+  }
+  let d = def_at(w, w.root[a]);
+  return d.kind_tag == ssa.ARR_BOX || is_named_op(d.kind_tag) && rcsigs.new_box_op(d.str);
 }
 
 function null_on_edge(w: Walk, bi: i32, sid: i32): i32 {

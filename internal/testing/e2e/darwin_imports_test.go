@@ -91,7 +91,7 @@ function main(): i32 {
 // An arm64-darwin executable loads each dylib that its C imports name, in
 // the order of first use after libSystem, and binds each import from its
 // own dylib. On Apple Silicon it runs.
-func TestDarwinCImports(t *testing.T) {
+func TestArm64DarwinCImports(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "imports.fern")
 	if err := os.WriteFile(src, []byte(darwinImportSrc), 0o644); err != nil {
