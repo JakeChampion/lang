@@ -603,7 +603,7 @@ pub struct UnitLeaves { leaves: ssa.Leaves, pre: Prelift[] }
 pub struct Prelift { lifted: Option[ssa_lift.Lifted], formed: Option[ssa.Formed] }
 
 pub function (s: EmitState) prelift(pre: Prelift[], i: i32, r: irtables.LowerResult): Prelift {
-  if (i >= pre.len() || r.source_positions.entry.line > 0 || r.dbg_slots.len() > 0 && s.var_rows) {
+  if (i >= pre.len() || r.source_positions.entry.line > 0 || has_dbg_vars(r.dbg_slots, r.dbg_pieces) && s.var_rows) {
     return no_prelift();
   }
   return pre[i];
@@ -617,7 +617,7 @@ pub function (s: EmitState) lift(pre: Prelift, label_name: string, r: irtables.L
   if let Some(l) = pre.lifted {
     return Ok(l);
   }
-  return ssa_lift.lift_with_lanes(s.kinds, label_name, r.n_params, r.n_locals, r.ops, r.source_positions.entry.line > 0 || r.dbg_slots.len() > 0 && s.var_rows, r.v128_slots);
+  return ssa_lift.lift_with_lanes(s.kinds, label_name, r.n_params, r.n_locals, r.ops, r.source_positions.entry.line > 0 || has_dbg_vars(r.dbg_slots, r.dbg_pieces) && s.var_rows, r.v128_slots);
 }
 
 pub function (s: EmitState) finish(pre: Prelift, r: irtables.Lowered, selected: physicalbody.Selected, lifted: ssa_lift.Lifted): ssaprepare.Body {
@@ -5979,6 +5979,10 @@ pub function emit_runtime_globls(s: EmitState): EmitState {
 
 pub struct DbgVars { at: boolean[], rows: string[] }
 
+function has_dbg_vars(slots: i32[], pieces: irtables.DebugPieces[]): boolean {
+  return slots.len() > 0 || pieces.len() > 0;
+}
+
 pub function dbg_vars(fn_label: string, a: ssa.Alloc, r: irtables.Lowered, repl: i32[], seen_vals: i32[], seen_slots: i32[], locs: string[], npos: i32): DbgVars {
   if (seen_vals.len() == 0) {
     return DbgVars { at: [], rows: [] };
@@ -6009,7 +6013,78 @@ pub function dbg_vars(fn_label: string, a: ssa.Alloc, r: irtables.Lowered, repl:
       j = seen.next[j];
     }
   }
-  return DbgVars { at: at, rows: rows };
+  let d = DbgVars { at: at, rows: rows };
+  for pieces in r.dbg_pieces {
+    d = dbg_pieces(d, fn_label, a, r, pieces, repl, seen, seen_vals, locs, npos);
+  }
+  return d;
+}
+
+// The rows of a binding held in parts. A part can move to a different home.
+// Each range between two such moves gets one DW_OP_piece composition. A part
+// with no home in the range is an empty piece.
+function dbg_pieces(d: DbgVars, fn_label: string, a: ssa.Alloc, r: irtables.Lowered, pieces: irtables.DebugPieces, repl: i32[], seen: DbgSeen, seen_vals: i32[], locs: string[], npos: i32): DbgVars {
+  // homes[k] holds the values that hold part k at some point.
+  let homes: i32[][] = [];
+  let points: i32[] = [];
+  for slot in pieces.slots {
+    let vs: i32[] = [];
+    let j = if (slot >= 0 && slot < seen.head.len()) { seen.head[slot] } else { -1 };
+    while (j >= 0) {
+      let v = dbg_home(a, repl, locs, npos, seen_vals[j]);
+      if (v >= 0) {
+        vs = vs.append(v);
+        points = dbg_point(dbg_point(points, a.def_pos[v] + 1), a.hi[v] + 1);
+      }
+      j = seen.next[j];
+    }
+    homes = homes.append(vs);
+  }
+  let param = if (pieces.slots.len() > 0 && pieces.slots[0] < r.n_params) { "1" } else { "0" };
+  for k in 1..points.len() {
+    let lo = points[k - 1];
+    let hi = points[k];
+    let expr = "";
+    let available = false;
+    for vs in homes {
+      let part = "";
+      for v in vs {
+        if (a.def_pos[v] + 1 <= lo && a.hi[v] + 1 >= hi) {
+          part = locs[v];
+        }
+      }
+      available = available || part != "";
+      // DW_OP_piece 8
+      expr = expr + part + "9308";
+    }
+    if (available) {
+      d = DbgVars {
+        at: d.at.with(lo, true).with(hi, true),
+        rows: d.rows.append(fn_label + "|" + pieces.name + "|" + pieces.ty + "|" + param + "|" + dbg_label_name(fn_label, lo) + "|" + dbg_label_name(fn_label, hi) + "|" + expr),
+      };
+    }
+  }
+  return d;
+}
+
+// `points`, sorted, with `pos` added once.
+function dbg_point(points: i32[], pos: i32): i32[] {
+  let out: i32[] = [];
+  let added = false;
+  for p in points {
+    if (p == pos) {
+      return points;
+    }
+    if (!added && pos < p) {
+      out = out.append(pos);
+      added = true;
+    }
+    out = out.append(p);
+  }
+  if (!added) {
+    out = out.append(pos);
+  }
+  return out;
 }
 
 // head[slot] is the first index of seen_slots that holds the slot, and
@@ -6092,6 +6167,20 @@ pub function emit_debug_rows(s: EmitState): EmitState {
 
 function emit_debug_row(own s: EmitState, row: string): EmitState {
   return s.write("    .fern_var " + row + "\n");
+}
+
+// DW_OP_reg0 + reg for the first 32 DWARF registers, else DW_OP_regx reg.
+pub function dbg_register(reg: i32): string {
+  if (reg < 32) {
+    return dbg_hex([80 + reg]);
+  }
+  let bytes = [144];
+  let value = reg;
+  while (value >= 128) {
+    bytes = bytes.append(value & 127 | 128);
+    value >>= 7;
+  }
+  return dbg_hex(bytes.append(value));
 }
 
 pub function dbg_hex(bytes: i32[]): string {
@@ -6333,6 +6422,16 @@ pub function ssa_line_loc(ins: ssa.SInst, s: EmitState): EmitState {
     s = EmitState { ...s, dw_first: false };
   }
   return s.write(row + "\n");
+}
+
+// The row at the symbol start names the declaration, so a stop on the function's name
+// finds a row for every entry. The first row of the body still ends the prologue.
+pub function ssa_entry_loc(source: sourcepos.SourceInfo, s: EmitState): EmitState {
+  if (source.entry.line <= 0) {
+    return s;
+  }
+  s = EmitState { ...s, dw_pos: source.entry.line as i64 << 32 | util.digits_to_i32(source.entry.col) as i64 };
+  return s.write(loc_row(s, source.entry.line, source.entry.col) + "\n");
 }
 
 pub function ssa_move_blocked(srcs: i32[], dsts: i32[], done: boolean[], i: i32, parking: boolean, parked: i32): boolean {

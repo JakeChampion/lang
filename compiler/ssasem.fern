@@ -27,6 +27,45 @@ pub function finalizer_index(rows: Finalizer[], receiver: string): Option[i32] {
   return None;
 }
 
+// A source binding that a pass split into parts: values[k] holds part k of
+// a value of type `ty`.
+pub struct DebugPieces { name: string, ty: typeinfo.Type, values: i32[] }
+
+// The values of each row of `rows`, in order. A pass renames this list the
+// way it renames `dbg_vals`, and `repieced` puts it back.
+pub function piece_values(rows: DebugPieces[]): i32[] {
+  let out: i32[] = [];
+  for row in rows {
+    out = util.append_all(out, row.values);
+  }
+  return out;
+}
+
+pub function repieced(rows: DebugPieces[], values: i32[]): DebugPieces[] {
+  let out: DebugPieces[] = [];
+  let at = 0;
+  for row in rows {
+    out = out.append(DebugPieces { ...row, values: values.slice(at, at + row.values.len()) });
+    at += row.values.len();
+  }
+  return out;
+}
+
+// The rows of `rows` that hold no value that `gone` marks.
+pub function pieces_kept(rows: DebugPieces[], gone: boolean[]): DebugPieces[] {
+  let out: DebugPieces[] = [];
+  for row in rows {
+    let kept = true;
+    for v in row.values {
+      kept = kept && !(v >= 0 && v < gone.len() && gone[v]);
+    }
+    if (kept) {
+      out = out.append(row);
+    }
+  }
+  return out;
+}
+
 pub function finalizer_named(rows: Finalizer[], receiver: string): string {
   if let Some(i) = finalizer_index(rows, receiver) {
     return rows[i].symbol;
@@ -50,6 +89,7 @@ pub struct Func {
   map_module: boolean,
   dbg_vals: i32[],
   dbg_names: string[],
+  dbg_pieces: DebugPieces[],
   source_positions: sourcepos.SourceInfo,
   schema_checked: boolean,
   // A record of the target keeps its shape in a slot of its box. The native
@@ -6308,7 +6348,7 @@ function phi_over(result: i32, first: i32, rows: i32[][], at: i32): ssa.SInst {
 
 // The renames of `swap` in f: `swap[v]` is the value that replaces v, or -1.
 pub function renamed_values(own f: Func, swap: i32[]): Func {
-  return Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: swapped_blocks(f.graph.blocks, swap) }, dbg_vals: swapped_all(swap, f.dbg_vals), source_positions: renamed_source(f.source_positions, swap) };
+  return Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: swapped_blocks(f.graph.blocks, swap) }, dbg_vals: swapped_all(swap, f.dbg_vals), dbg_pieces: repieced(f.dbg_pieces, swapped_all(swap, piece_values(f.dbg_pieces))), source_positions: renamed_source(f.source_positions, swap) };
 }
 
 pub function swapped(swap: i32[], v: i32): i32 {

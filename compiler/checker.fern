@@ -20340,23 +20340,39 @@ function ocl_unique(names: util.NameIndex, name: string): boolean {
   return true;
 }
 
+// Each loan of `from` that `into` does not hold, appended in order.
 function ocl_merge(into: OclCapture[], from: OclCapture[]): OclCapture[] {
+  if (from.len() == 0) {
+    return into;
+  }
+  let keys: string[] = [];
+  for old in into {
+    keys = keys.append(ocl_key(old));
+  }
+  let held = util.name_index(keys);
   for capture in from {
-    let found = false;
-    for old in into {
-      if (ocl_same(old, capture)) {
-        found = true;
-      }
-    }
-    if (!found) {
+    let key = ocl_key(capture);
+    if (!held.has(key)) {
       into = into.append(capture);
+      held = util.grown(held, key);
     }
   }
   return into;
 }
 
-function ocl_same(a: OclCapture, b: OclCapture): boolean {
-  return a.name == b.name && a.result == b.result && a.source == b.source && a.direct == b.direct && a.wide == b.wide && a.lent == b.lent;
+// The fields that tell two loans apart, as one string.
+function ocl_key(c: OclCapture): string {
+  let key = c.name + "\n" + c.result + "\n" + c.source + "\n";
+  if (c.direct) {
+    key += "d";
+  }
+  if (c.wide) {
+    key += "w";
+  }
+  if (c.lent) {
+    key += "l";
+  }
+  return key;
 }
 
 function ocl_capture(name: string, ty: string, direct: boolean): OclCapture {
@@ -20434,12 +20450,13 @@ function ocl_operand_loans(own out: OclCapture[], operand: ast.Expr, result_ty: 
 }
 
 function ocl_lent_loans(own out: OclCapture[], value: ast.Expr, facts: OclFacts): OclCapture[] {
+  let lent: OclCapture[] = [];
   for loan in ocl_widen(ocl_value(value, facts)) {
     if (loan.lent) {
-      out = ocl_merge(out, [loan]);
+      lent = lent.append(loan);
     }
   }
-  return out;
+  return ocl_merge(out, lent);
 }
 
 function ocl_prefix(part: string, loans: OclCapture[]): OclCapture[] {
@@ -20450,22 +20467,28 @@ function ocl_prefix(part: string, loans: OclCapture[]): OclCapture[] {
   return out;
 }
 
-function ocl_project(loans: OclCapture[], part: string): OclCapture[] {
+// A part of a value whose loan has no known place extends the loan's source.
+// A step that the lender's type does not have, or a repeated nominal type,
+// widens the loan at the path before it.
+function ocl_project(loans: OclCapture[], part: string, structs: ast.StructDecl[]): OclCapture[] {
   let out: OclCapture[] = [];
   for loan in loans {
-    if (loan.result.len() == 0) {
-      out = ocl_merge(out, [OclCapture { ...loan, source: if (loan.wide) { loan.source } else { callbackpaths.path(loan.source, part) } }]);
+    if (loan.result.len() == 0 && loan.wide) {
+      out = out.append(loan);
+    } else if (loan.result.len() == 0) {
+      let (source, folded) = callbackpaths.bound_callback_path(structs, loan.type_name, callbackpaths.path(loan.source, part));
+      out = out.append(OclCapture { ...loan, source: source, wide: folded });
     } else if (callbackpaths.selectors_match(callbackpaths.path_head(loan.result), part)) {
-      out = ocl_merge(out, [OclCapture { ...loan, result: callbackpaths.path_tail(loan.result) }]);
+      out = out.append(OclCapture { ...loan, result: callbackpaths.path_tail(loan.result) });
     }
   }
-  return out;
+  return ocl_merge([], out);
 }
 
-function ocl_select(loans: OclCapture[], path: string): OclCapture[] {
+function ocl_select(loans: OclCapture[], path: string, structs: ast.StructDecl[]): OclCapture[] {
   if (path.len() > 0) {
     for part in util.split_char(path, b'/') {
-      loans = ocl_project(loans, part);
+      loans = ocl_project(loans, part, structs);
     }
   }
   return loans;
@@ -20474,17 +20497,17 @@ function ocl_select(loans: OclCapture[], path: string): OclCapture[] {
 function ocl_flatten(loans: OclCapture[]): OclCapture[] {
   let out: OclCapture[] = [];
   for loan in loans {
-    out = ocl_merge(out, [OclCapture { ...loan, result: "" }]);
+    out = out.append(OclCapture { ...loan, result: "" });
   }
-  return out;
+  return ocl_merge([], out);
 }
 
 function ocl_widen(loans: OclCapture[]): OclCapture[] {
   let out: OclCapture[] = [];
   for loan in loans {
-    out = ocl_merge(out, [OclCapture { ...loan, result: "", wide: true }]);
+    out = out.append(OclCapture { ...loan, result: "", wide: true });
   }
-  return out;
+  return ocl_merge([], out);
 }
 
 // Reassigning a recursive aggregate can extend a projection on each pass.
@@ -20499,9 +20522,9 @@ function ocl_assignment_loans(loans: OclCapture[], holder: string, result_type: 
     }
     let (source, folded) = callbackpaths.bound_callback_path(decls.structs, loan.type_name, loan.source);
     let (result, recursive) = callbackpaths.bound_callback_path(decls.structs, result_type, loan.result);
-    out = ocl_merge(out, [OclCapture { ...loan, source: source, result: result, wide: loan.wide || folded || recursive }]);
+    out = out.append(OclCapture { ...loan, source: source, result: result, wide: loan.wide || folded || recursive });
   }
-  return out;
+  return ocl_merge([], out);
 }
 
 function ocl_place(value: ast.Expr, scope: OclPlaces, active: string[]): (string, boolean) {
@@ -20641,7 +20664,7 @@ function ocl_lambda(lm: ast.ExprLambda, facts: OclFacts): OclCapture[] {
         out = ocl_merge(out, [ocl_capture(capture.name, typeinfo.spelling(capture.ty), true)]);
       }
       for path in ocl_capture_paths(lm, capture.name, places) {
-        out = ocl_merge(out, ocl_flatten(ocl_select(ocl_lookup(facts, capture.name), path)));
+        out = ocl_merge(out, ocl_flatten(ocl_select(ocl_lookup(facts, capture.name), path, facts.factories.decls.structs)));
       }
     }
   }
@@ -20660,13 +20683,13 @@ function ocl_value(value: ast.Expr, facts: OclFacts): OclCapture[] {
       if (ocl_plain(fa.ty, facts)) {
         return [];
       }
-      return ocl_project(ocl_value(fa.obj, facts), callbackpaths.field(fa.field));
+      return ocl_project(ocl_value(fa.obj, facts), callbackpaths.field(fa.field), facts.factories.decls.structs);
     },
     ast.ExprIndex(x) => {
       if (ocl_plain(x.ty, facts)) {
         return [];
       }
-      return ocl_project(ocl_value(x.array, facts), "a:*");
+      return ocl_project(ocl_value(x.array, facts), "a:*", facts.factories.decls.structs);
     },
     ast.ExprUnary(u) => {
       // A `?` gives the payload, which keeps each loan of its Result or Option.
@@ -20693,7 +20716,7 @@ function ocl_part_value(value: ast.Expr, facts: OclFacts): OclCapture[] {
     return ocl_lookup(facts, id.name);
   }
   if let ast.ExprFieldAccess(fa) = value {
-    return ocl_project(ocl_part_value(fa.obj, facts), callbackpaths.field(fa.field));
+    return ocl_project(ocl_part_value(fa.obj, facts), callbackpaths.field(fa.field), facts.factories.decls.structs);
   }
   return ocl_value(value, facts);
 }
@@ -20786,7 +20809,7 @@ function ocl_call_environment(call: ast.ExprCall, facts: OclFacts): OclCapture[]
       let inherited = ocl_argument_loans(c.args[i], fn.params[i], facts.factories.rows[at], facts);
       for source in facts.factories.rows[at] {
         if (source.name == fn.params[i].name) {
-          out = ocl_merge(out, ocl_argument(c.args[i], fn.params[i], source, inherited));
+          out = ocl_merge(out, ocl_argument(c.args[i], fn.params[i], source, inherited, facts.factories.decls.structs));
         }
       }
     }
@@ -20837,10 +20860,10 @@ function ocl_argument_loans(arg: ast.Expr, param: ast.ParamDecl, sources: OclCap
   return [];
 }
 
-function ocl_argument(arg: ast.Expr, param: ast.ParamDecl, source: OclCapture, inherited: OclCapture[]): OclCapture[] {
+function ocl_argument(arg: ast.Expr, param: ast.ParamDecl, source: OclCapture, inherited: OclCapture[], structs: ast.StructDecl[]): OclCapture[] {
   let out: OclCapture[] = [];
   if (!source.direct) {
-    out = ocl_select(inherited, source.source);
+    out = ocl_select(inherited, source.source, structs);
     if (source.wide) {
       out = ocl_flatten(out);
     }
@@ -20930,7 +20953,7 @@ function ocl_struct(sl: ast.ExprStructLit, facts: OclFacts): OclCapture[] {
             known = true;
           }
           let part = "f:" + field.name;
-          out = ocl_merge(out, ocl_prefix(part, ocl_project(inherited, part)));
+          out = ocl_merge(out, ocl_prefix(part, ocl_project(inherited, part, facts.factories.decls.structs)));
         }
       }
     }
@@ -21012,9 +21035,9 @@ function ocl_dynamic_call(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
   // its arguments hold, so the result borrows from each of them.
   let lent: OclCapture[] = [];
   for loan in out {
-    lent = ocl_merge(lent, [OclCapture { ...loan, lent: true }]);
+    lent = lent.append(OclCapture { ...loan, lent: true });
   }
-  return lent;
+  return ocl_merge([], lent);
 }
 
 function ocl_factories(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, proofs: Cell[OwnDataProofs]): OclFactories {
@@ -24670,7 +24693,7 @@ function lu_unpack_expr_in(fx: LuFn, init: ast.Expr, seen: string[]): boolean {
     if (h.len() == 0 || !lu_unpack_holder(fx, h, seen)) {
       return false;
     }
-    return lu_sole_field_read(fx, h, fa.field);
+    return lu_sole_field_read(fx, fa);
   }
   return false;
 }
@@ -24753,20 +24776,31 @@ function lu_path_read_at(n: ast.Expr, own r: LuPathReads): LuPathReads {
 
 // One read of `h.field`, and each mention of h selects a field or is the
 // base of a literal that replaces that field.
-function lu_sole_field_read(fx: LuFn, h: string, field: string): boolean {
-  let reads = 0;
-  let selections = lu_selection_count(fx, h);
+// The read q.field of fa takes the field: no run goes from it to another
+// mention of q, other than a selection of another field or a literal that
+// replaces q.field.
+function lu_sole_field_read(fx: LuFn, fa: ast.ExprFieldAccess): boolean {
+  let ast.ExprIdent(q) = fa.obj else {
+    return false;
+  };
+  let parts: i64[] = [source_position(q.line, q.col)];
   for sel in fx.facts.sels {
-    if (sel.obj == h && sel.field == field) {
-      reads += 1;
+    if (sel.obj == q.name && sel.field != fa.field) {
+      parts = parts.append(source_position(sel.line, sel.col));
     }
   }
   for up in fx.facts.updates {
-    if (up.obj == h && up.field == field) {
-      selections += 1;
+    if (up.obj == q.name && up.field == fa.field) {
+      parts = parts.append(source_position(up.line, up.col));
     }
   }
-  return reads == 1 && selections == lu_occ_count(fx, h);
+  let n = lu_flow_node(fx.flow, lu_place(q.line, q.col));
+  for o in fx.facts.occ {
+    if (o.name == q.name && !lu_has_selection(parts, o.line, o.col) && lu_flow_reaches(fx.flow, n, lu_place(o.line, o.col))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function lu_rename_source(fx: LuFn, name: string): string {
@@ -25218,10 +25252,14 @@ function lu_span(st: ast.Stmt): LuSpan {
   return lu_occ_span(f.occ, 0);
 }
 
+// A name that the parser makes has no place, so it does not widen the span.
 function lu_occ_span(occ: LuOcc[], start: i32): LuSpan {
   let lo = -1i64;
   let hi = -1i64;
   for i in start..occ.len() {
+    if (occ[i].line <= 0) {
+      continue;
+    }
     let at = lu_place(occ[i].line, occ[i].col);
     if (lo < 0i64 || at < lo) {
       lo = at;
@@ -26863,7 +26901,7 @@ function lu_unpacked_elem(fx: LuFn, site: LuSite, name: string): boolean {
   };
   if let ast.ExprFieldAccess(fa) = init {
     let h = ow_ident_name(fa.obj);
-    return h.len() > 0 && lu_elem_fresh(fx, site, h) && !util.has_str(fx.facts.captured, h) && lu_sole_field_read(fx, h, fa.field);
+    return h.len() > 0 && lu_elem_fresh(fx, site, h) && !util.has_str(fx.facts.captured, h) && lu_sole_field_read(fx, fa);
   }
   return false;
 }

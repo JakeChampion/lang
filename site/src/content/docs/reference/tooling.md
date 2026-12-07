@@ -380,8 +380,20 @@ returns an integer, a `usize`, an `f32`, an `f64` or nothing. A parameter or
 the result can also be a struct by value, as shown below. With `weak`,
 as in `@import("libandroid.so", "ATrace_setCounter", weak)`, the object
 loads also where the library has no such symbol. Do not call the function
-there. An executable cannot import, because a static image has no dynamic
-loader.
+there. An executable of an ELF target cannot import, because its static
+image has no dynamic loader.
+
+An `arm64-darwin` executable can import, because dyld loads it. Name a dylib
+or a framework by its absolute install name:
+
+```fern
+@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGMainDisplayID")
+function main_display(): u32;
+```
+
+The executable loads each library that its imports name. A package that
+declares a C import needs the `privileged` capability, because the C function
+can do anything.
 
 To call a variadic C function, declare one import for each set of argument
 types that you pass. Each declaration names the same symbol:
@@ -397,7 +409,9 @@ function format_float(buf: usize, size: usize, format: usize, value: f64): i32;
 The System V ABI of x86-64 and the Linux ABI of arm64 put a variadic
 argument where they put a fixed argument of its type. So each declaration
 is a correct call. Pass an `f64` for a C `float`, and an `i64` or `i32` for
-the smaller integers, as C promotes them.
+the smaller integers, as C promotes them. On `arm64-darwin`, the Apple ABI
+puts each variadic argument on the stack. There, these declarations do not
+call a variadic function correctly.
 
 A C function often takes the address of a struct. `@derive(ffi.CLayout)` from
 [`std/ffi`](../../stdlib/ffi/) gives a struct the offsets and the size of the
@@ -435,8 +449,10 @@ bytes or less travels in registers, and a larger struct travels in memory.
 On arm64, a struct of one to four floats of one type takes one vector
 register for each float. Each other struct of 16 bytes or less takes integer
 registers. The callee gets the address of a copy of a larger struct. The
-arguments that get no register can fill 64 bytes of stack. The compiler
-refuses an import that needs more.
+Apple ABI of `arm64-darwin` packs the stack arguments. There, an integer or
+a float argument on the stack takes its own size and alignment. The arguments that get no
+register can fill 64 bytes of stack. The compiler refuses an import that
+needs more.
 
 `@jni("dev.fern.demo.Native", "static long add(long, int)")` on a function
 binds it to a Java native method. The compiler checks each Fern type against

@@ -6189,6 +6189,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let reg_of = alloc.reg_of;
   let lp = ".Lssa_" + asmcore.sanitize_label(label_name) + "_";
   s = ssa_cfi(s.write("__fn_" + asmcore.sanitize_label(label_name) + ":\n"), 1, "", 0);
+  s = asmcore.ssa_entry_loc(r.source_positions, s);
   s = ssa_entry_shim(f, asmcore.sanitize_label(label_name), s);
   s = ssa_release_entry(entry, lp, s);
   let saved = ssa_saved_regs(reg_of);
@@ -6548,7 +6549,7 @@ function ssa_dbg_locs(reg_of: i32[], save: i32, want: boolean): string[] {
   }
   for h in reg_of {
     if (h >= 0) {
-      out = out.append(asmcore.dbg_hex([80 + ssa_dwarf(ssa_reg(h))]));
+      out = out.append(asmcore.dbg_register(ssa_dwarf(ssa_reg(h))));
     } else if (h < -1) {
       out = out.append(asmcore.dbg_hex(asmcore.dbg_sleb([141], ssa_slot_off(ssa.spill_slot(h)) - save)));
     } else {
@@ -15653,7 +15654,11 @@ pub function darwinize(asm: string): string {
         out_line = line + "@PAGE";
       } else if (darwin_index_of_unquoted(line, ":lo12:") >= 0) {
         let idx = darwin_index_of_unquoted(line, ":lo12:");
-        out_line = slice_unchecked(line, 0, idx) + slice_unchecked(line, idx + 6, line.len()) + "@PAGEOFF";
+        let end = line.len();
+        if (line.ends_with("]")) {
+          end -= 1;
+        }
+        out_line = slice_unchecked(line, 0, idx) + slice_unchecked(line, idx + 6, end) + "@PAGEOFF" + slice_unchecked(line, end, line.len());
       } else if (body == "ldr x8, [sp], #16" && darwin_feeds_svc(asm, i + 1)) {
         out_line = "    ldr x16, [sp], #16";
         pend_sys = 0;

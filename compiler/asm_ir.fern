@@ -13163,6 +13163,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let reg_of = alloc.reg_of;
   let lp = ".Lssa_" + asmcore.sanitize_label(label_name) + "_";
   s = ssa_cfi(s.write("__fn_" + asmcore.sanitize_label(label_name) + ":\n"), 1, "", 0);
+  s = asmcore.ssa_entry_loc(r.source_positions, s);
   s = ssa_entry_shim(f, asmcore.sanitize_label(label_name), s);
   s = ssa_release_entry(entry, lp, s);
   let fn_label = "__fn_" + asmcore.sanitize_label(label_name);
@@ -13337,7 +13338,7 @@ function ssa_dbg_locs(reg_of: i32[], s: asmcore.EmitState, want: boolean): strin
   }
   for h in reg_of {
     if (h >= 0) {
-      out = out.append(asmcore.dbg_hex([80 + ssa_dwarf(ssa_reg(h))]));
+      out = out.append(asmcore.dbg_register(ssa_dwarf(ssa_reg(h))));
     } else if (h < -1) {
       out = out.append(asmcore.dbg_hex(asmcore.dbg_sleb([118], ssa_slot_disp(ssa.spill_slot(h), s))));
     } else {

@@ -600,7 +600,7 @@ function unrolled_loop(f: ssasem.Func, d: ssa.DefSites, c: Counted): ssasem.Func
       blocks = blocks.append(renamed_block(g.blocks[bi], finals, test_id, h.id));
     }
   }
-  // A debug name on a value of the body has no one value in the copies, so it goes.
+  // A debug binding on a value of the body has no one value in the copies, so it goes.
   let inner = body_values(g, c);
   let dbg: i32[] = [];
   let dbg_names: string[] = [];
@@ -611,8 +611,13 @@ function unrolled_loop(f: ssasem.Func, d: ssa.DefSites, c: Counted): ssasem.Func
       dbg_names = dbg_names.append(cp.values.dbg_names[di]);
     }
   }
+  let pieces = ssasem.pieces_kept(cp.values.dbg_pieces, inner);
+  let piece_vals: i32[] = [];
+  for v in ssasem.piece_values(pieces) {
+    piece_vals = piece_vals.append(renamed(finals, v));
+  }
   let out = ssa.SFunc { ...g, blocks: blocks, nvals: cp.nvals };
-  return ssasem.Func { ...cp.values, dbg_vals: dbg, dbg_names: dbg_names, graph: ssa.SFunc { ...out, blocks: ssa.refreshed_preds(out) } };
+  return ssasem.Func { ...cp.values, dbg_vals: dbg, dbg_names: dbg_names, dbg_pieces: ssasem.repieced(pieces, piece_vals), graph: ssa.SFunc { ...out, blocks: ssa.refreshed_preds(out) } };
 }
 
 // The value each header phi holds after the last pass, by phi id.

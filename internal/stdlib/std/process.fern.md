@@ -4,11 +4,13 @@ This module runs a program as a child process, and collects all of its standard 
 
 ## Model
 
-`run` finds the program in the directories of `PATH` when its name has no `/`. The child reads its standard input from a file, or from nothing. `run_with_reader` uses an already-open reader as the child’s standard input. The caller retains the reader and closes it. The parent reads the two pipes of the child with `poll`, so that a child that writes much to its standard error does not block. A program that does not start gives an `IoError`, and the parent knows it from a pipe that the `exec` closes.
+`run` and `spawn` find the program in the directories of `PATH` when its name has no `/`. The child reads its standard input from a file, or from nothing. `run_with_reader` uses an already-open reader as the child’s standard input. The caller retains the reader and closes it. The parent reads the two pipes of the child with `poll`, so that a child that writes much to its standard error does not block. A program that does not start gives an `IoError`, and the parent knows it from a pipe that the `exec` closes.
 
 ## Contracts
 
 `run` gives the bytes of the standard output and of the standard error, and the exit status: the exit code, or 128 and the number of the signal that stopped the child. It reads the pipes to their end, so the output has no limit of size. `run_with_signal` also returns the terminating signal number, or zero for an ordinary exit. This distinguishes an explicit exit code such as 137 from termination by signal 9. The function needs fork and exec, so it works only on a target with processes.
+
+`spawn` starts a child that runs while the caller writes to its standard input and reads its standard output. The child shares the standard error of the caller. `finish` closes the two pipes and waits for the child, and gives the exit status and the terminating signal as `run_with_signal` does. `wait` waits with the pipes open, and `close` then closes them. A write to a child that has closed its standard input raises SIGPIPE unless the caller ignores that signal.
 
 ## Executable example
 
@@ -35,6 +37,8 @@ import "std/errno";
 <<the search of the program>>
 
 <<the run>>
+
+<<the child that runs beside the caller>>
 ```
 
 ### The search of the program
@@ -140,7 +144,7 @@ function __proc_run(paths: string[], program: string, args: string[], source: Re
   defer status.r.close();
   let pid = proc_fork();
   if (pid == 0) {
-    __proc_child(paths, [program].concat(args), source, out, err, status);
+    __proc_child(paths, [program].concat(args), source, out.w, Some(err.w), status.w);
   }
   let _ = out.w.close();
   let _ = err.w.close();
@@ -158,14 +162,16 @@ function __proc_run(paths: string[], program: string, args: string[], source: Re
   return Ok((Output { stdout: stdout, stderr: stderr, status: code }, signal));
 }
 
-// The child: it moves its streams, and runs the program. It does not
-// return.
-function __proc_child(paths: string[], argv: string[], source: Reader, out: Pipe, err: Pipe, status: Pipe): void {
+// The child: it moves its streams, and runs the program. With no `err`,
+// the child keeps the standard error of the parent. It does not return.
+function __proc_child(paths: string[], argv: string[], source: Reader, out: Writer, err: Option[Writer], status: Writer): void {
   let _ = source.dup_onto(0);
-  let _ = out.w.dup_onto(1);
-  let _ = err.w.dup_onto(2);
+  let _ = out.dup_onto(1);
+  if let Some(e) = err {
+    let _ = e.dup_onto(2);
+  }
   let rc = __proc_exec(paths, argv);
-  let _ = status.w.write_bytes([(rc & 255) as u8, (rc >> 8 & 255) as u8, (rc >> 16 & 255) as u8, (rc >> 24 & 255) as u8]);
+  let _ = status.write_bytes([(rc & 255) as u8, (rc >> 8 & 255) as u8, (rc >> 16 & 255) as u8, (rc >> 24 & 255) as u8]);
   exit(127);
 }
 
@@ -267,5 +273,66 @@ function __proc_wait(pid: i32): (i32, i32) {
   }
   let signal = w & 127;
   return if (signal == 0) { (w >> 8 & 255, 0) } else { (128 + signal, signal) };
+}
+```
+
+### The child that runs beside the caller
+
+The pipes close on `exec`, so the child holds only its own ends, and the end of the standard input of the child comes when the caller closes `stdin`.
+
+```fern
+<<the child that runs beside the caller>>=
+// A child that `spawn` started: the caller writes to `stdin` and reads
+// `stdout` while it runs.
+pub struct Child { pid: i32, stdin: Writer, stdout: Reader }
+
+// spawn starts `program` with the arguments `args` and pipes to its
+// standard input and its standard output. The argument 0 of the child is
+// `program`.
+pub function spawn(program: string, args: string[]): Result[Child, IoError] {
+  let paths = __proc_paths(program)?;
+  let (input, output, status) = __proc_pipes()?;
+  let pid = proc_fork();
+  if (pid == 0) {
+    __proc_child(paths, [program].concat(args), input.r, output.w, None, status.w);
+  }
+  let _ = input.r.close();
+  let _ = output.w.close();
+  let _ = status.w.close();
+  if (pid < 0) {
+    let _ = input.w.close();
+    let _ = output.r.close();
+    let _ = status.r.close();
+    return Err(Other("fork", program, -pid));
+  }
+  let failed = __proc_read_all(status.r);
+  let _ = status.r.close();
+  if (failed.len() >= 4) {
+    let _ = input.w.close();
+    let _ = output.r.close();
+    __proc_wait(pid);
+    return Err(__proc_error(failed[0] as i32 | failed[1] as i32 << 8 | failed[2] as i32 << 16 | failed[3] as i32 << 24, program));
+  }
+  return Ok(Child { pid: pid, stdin: input.w, stdout: output.r });
+}
+
+// finish closes the pipes of `c`, waits for it, and gives its exit status
+// and the signal that stopped it, or zero.
+pub function finish(own c: Child): (i32, i32) {
+  let pid = c.pid;
+  close(c);
+  return __proc_wait(pid);
+}
+
+// wait waits for `c` with its pipes open, and gives the same values as
+// `finish`.
+pub function wait(c: Child): (i32, i32) {
+  return __proc_wait(c.pid);
+}
+
+// close closes the pipes of a child that `wait` gave the status of.
+pub function close(own c: Child): void {
+  let _ = c.stdin.close();
+  let _ = c.stdout.close();
 }
 ```
