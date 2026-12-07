@@ -132,3 +132,42 @@ function main(): i32 {
 		t.Fatalf("mutants of f: want none missed:\n%s", out)
 	}
 }
+
+// A self-call that borrows a reassigned parameter retains and releases the
+// loop's value around the call. That value is a twin with two sides.
+func TestSelfHostRcCertifyRetainOfATwinWithTwoSides(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `@noinline
+function f(xs: string[], names: string[], depth: i32): i32 {
+  let total = 0;
+  for n in names {
+    if (n.len() > 2) {
+      xs = xs.append(n);
+    } else if (depth < 3) {
+      total += f(xs, names, depth + 1);
+    }
+  }
+  return total + xs.len();
+}
+
+function main(): i32 {
+  let a: string[] = ["x"];
+  return f(a, ["ab", "abc", "d"], 0) + a.len();
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census f tracked=\d+ unproved=0 `).MatchString(out) {
+		t.Fatalf("f: want no unproved value:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants f refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of f: want none missed:\n%s", out)
+	}
+}
