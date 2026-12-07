@@ -109,7 +109,8 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Message framing | Present in the application | `examples/remote/record.fern`. `std/frames` is a page allocator. |
 | Bounded queue, slot that keeps the latest value | Present in the application | `examples/remote/queue.fern`. |
 | UDP broadcast discovery | Present | `examples/android/walkie/lan.fern`. |
-| Multicast, mDNS | Absent, #19786 | `std/dns` is a resolver only. |
+| Multicast | Present | `std/net`: `join_group`, `leave_group`, `set_multicast_ttl`, `set_multicast_loop`, `set_multicast_interface`, and `udp_socket_with` for `SO_REUSEPORT`. `tests/stdlib/net_multicast_test.fern`. |
+| mDNS | Absent, #19786 | `std/dns` is a resolver only. |
 | QR code | Present | `std/qr`: `encode`, `encode_with`, `Code.text`. Byte mode, versions 1 to 40, the four levels. Encode only. |
 | Package capability for screen capture or input | Absent | `internal/pkg/caps` has `env`, `fs`, `mmio`, `net`, `privileged`, `random`, `subprocess` and `time`. A C import of a package is `privileged`. |
 

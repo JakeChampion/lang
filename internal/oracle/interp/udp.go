@@ -324,11 +324,32 @@ func (i *Interp) udpSocketCtl(id, op, arg int64) (Value, bool) {
 		err = syscall.SetsockoptInt(fd, ipprotoIP, ipRecvTOS, int(arg))
 	case 12:
 		err = syscall.SetsockoptInt(fd, ipprotoIPv6, ipv6RecvTclass, int(arg))
+	case 13, 14, 15, 16, 17, 18:
+		err = setMulticastOpt(fd, op, arg)
 	}
 	if err != nil {
 		return negErrno(err), true
 	}
 	return Number(0), true
+}
+
+func builtinUdpMulticast(i *Interp, args []Value) (Value, error) {
+	n, err := numberArgs("udp_multicast", args[:min(len(args), 3)], 3)
+	if err != nil || len(args) != 4 {
+		return nil, fmt.Errorf("udp_multicast: expected a socket, two numbers and a byte array")
+	}
+	group, err := ipArg("udp_multicast", args[3])
+	if err != nil {
+		return nil, err
+	}
+	fd, ok := i.udpSocks[n[0]]
+	if !ok {
+		return Number(-int64(syscall.EBADF)), nil
+	}
+	if err := setGroup(fd, n[1], uint32(n[2]), group); err != nil {
+		return negErrno(err), nil
+	}
+	return Number(0), nil
 }
 
 const sunPathMax = 107
