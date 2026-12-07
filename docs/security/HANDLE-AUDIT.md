@@ -253,12 +253,6 @@ A written lambda and a deferred action can run later, so a mention in one of the
 A loop deeper than the binding of the owner runs the `let` again on the same value.
 The `let` takes nothing there.
 
-A result that is dead at the `let` keeps nothing.
-A statement can drop the result.
-A local can hold the result when the local has one declaration and no assignment.
-No mention of the local can come after the `let` on a path from it.
-Each mention of the local before the `let` must also end before the `let`.
-
 | Pattern | Code | Case |
 |---|---|---|
 | A deferred consuming close, then a read of the handle | accepted | `handle_defer_closes_at_exit` |
@@ -288,12 +282,11 @@ Each mention of the local before the `let` must also end before the `let`.
 | Each field taken by a `let` after a call borrowed the whole owner, after a branch that returns, and in each arm | accepted | `handle_fields_taken_after_whole_read` |
 | A field taken by a `let`, then a read of the whole owner | `E051` | `diag_e051_field_taken_then_whole_read` |
 | A field taken by a `let` while a result of a call borrows the owner | `E051` | `diag_e051_field_taken_after_live_loan` |
+| A field taken by a `let` after a call that borrows the owner, when no run uses the result after the `let` | accepted | `handle_field_taken_after_dead_result` |
+| A field taken by a `let` while a copy of a result of a call borrows the owner, or while a lambda holds that result | `E051` | `diag_e051_field_taken_after_copied_result`, `diag_e051_field_taken_after_result_in_lambda` |
 | A field taken by a `let` while an alias holds the owner | `E051` | `diag_e051_field_taken_after_alias` |
 | A field taken by a `let` while an earlier `let` borrows the same field | `E051` | `diag_e051_field_taken_while_field_borrowed` |
 | A field taken by a `let` after a call that can keep the owner in a cell | `E051` | `diag_e051_field_taken_after_cell_store` |
-| Each field taken by a `let` after a dropped result, a dead result, a dead chain of results, and a result read only in a branch | accepted | `handle_field_taken_after_dead_result` |
-| A field taken by a `let` while a second call keeps the result of a borrow | `E051` | `diag_e051_field_taken_after_live_result_chain` |
-| A field taken by a `let` while a lambda captures the result of a borrow | `E051` | `diag_e051_field_taken_after_captured_result` |
 | A field taken by a `let` in a loop deeper than the binding of its owner | `E051` | `diag_e051_field_taken_in_loop`, `diag_e051_foreach_field_local_inner_loop` |
 | A field of an `own` parameter closed by a call in a match tag whose arms all leave the statement | accepted | `owned_field_moves_in_match_tag` |
 | An own parameter closed each round of a loop | `E050` | `diag_e050_owned_handle_consumed_inside_loop` |
