@@ -23247,6 +23247,11 @@ function lu_sel_at(f: LuFacts, line: i32, col: i32): string {
 }
 
 function lu_destr_vars(v: ast.StmtVar, own vars: LuVar[]): LuVar[] {
+  if let ast.ExprTuple(tuple) = v.init {
+    if (v.destr.at.len() == 0 && !ast.record_destr(v.destr) && v.destr.binds.len() == tuple.elements.len()) {
+      return lu_tuple_destr_vars(v.destr, tuple, vars);
+    }
+  }
   let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
   let init: ast.Expr = none;
   if (v.destr.at.len() == 0) {
@@ -23282,6 +23287,26 @@ function lu_destr_unpacked(v: ast.StmtVar, own acc: LuVar[]): LuVar[] {
     }
   }
   return acc;
+}
+
+// A tuple pattern over a tuple literal binds each name to its own element.
+function lu_tuple_destr_vars(group: ast.Destr, tuple: ast.ExprTuple, own vars: LuVar[]): LuVar[] {
+  for i in 0..group.binds.len() {
+    let b = group.binds[i];
+    if (b.nested.len() == 0) {
+      vars = vars.append(LuVar { name: b.name, init: tuple.elements[i] });
+      continue;
+    }
+    let inner = b.nested[0];
+    if let ast.ExprTuple(sub) = tuple.elements[i] {
+      if (inner.at.len() == 0 && !ast.record_destr(inner) && inner.binds.len() == sub.elements.len()) {
+        vars = lu_tuple_destr_vars(inner, sub, vars);
+        continue;
+      }
+    }
+    vars = lu_nested_vars(inner, vars);
+  }
+  return vars;
 }
 
 function lu_nested_vars(group: ast.Destr, own vars: LuVar[]): LuVar[] {
@@ -24838,15 +24863,16 @@ function lu_takes_field(fx: LuFn, q: ast.ExprIdent, field: string): boolean {
       apart = apart.append(source_position(up.line, up.col));
     }
   }
-  return lu_quiet_at(fx, q.name, q, apart, true);
+  return lu_quiet_at(fx, q.name, q, apart, []);
 }
 
 // No loan of `name` is live at `q`. A mention that no run has together with
 // q does not count. A mention before q must end before it: a part that an
 // operator borrows, a part that a call borrows and cannot keep, or a copy of
-// a scalar. A written lambda and a deferred action can run later. With
-// `deep`, a call can keep nothing in a result that a dead local holds.
-function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], deep: boolean): boolean {
+// a scalar. A written lambda and a deferred action can run later. A call
+// can keep nothing in a result that a dead local holds. seen holds the names
+// whose loans are on the path.
+function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], seen: string[]): boolean {
   let at = lu_place(q.line, q.col);
   let n = -2;
   let lent: ast.ExprIdent[] = [];
@@ -24874,7 +24900,7 @@ function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], dee
       continue;
     }
     if (!lent_known) {
-      lent = lu_lent_in_body(fx, name, q, deep);
+      lent = lu_lent_in_body(fx, name, q, seen.append(name));
       lent_known = true;
     }
     if (!lu_mention_in(lent, o)) {
@@ -24886,11 +24912,11 @@ function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], dee
 
 // dropped holds the places of the calls whose result a statement drops, or
 // whose result a local holds that no run uses at `q`.
-struct LuLent { fx: LuFn, name: string, at: ast.ExprIdent[], dropped: i64[], q: ast.ExprIdent, deep: boolean }
+struct LuLent { fx: LuFn, name: string, at: ast.ExprIdent[], dropped: i64[], q: ast.ExprIdent, seen: string[] }
 
 // The mentions of `name` that the body lends, outside each written lambda.
-function lu_lent_in_body(fx: LuFn, name: string, q: ast.ExprIdent, deep: boolean): ast.ExprIdent[] {
-  let r = LuLent { fx: fx, name: name, at: [], dropped: [], q: q, deep: deep };
+function lu_lent_in_body(fx: LuFn, name: string, q: ast.ExprIdent, seen: string[]): ast.ExprIdent[] {
+  let r = LuLent { fx: fx, name: name, at: [], dropped: [], q: q, seen: seen };
   for st in fx.body {
     r = astwalk.fold_stmt_nodes(st, r, lu_lent_stmt, lu_lent_at, lu_runs_in_place);
   }
@@ -24905,7 +24931,7 @@ function lu_lent_stmt(st: ast.Stmt, own r: LuLent): LuLent {
   }
   if let ast.StmtVar(v) = st {
     if let ast.ExprCall(c) = v.init {
-      if (r.deep && lu_result_dead(r.fx, v, r.q)) {
+      if (lu_lent_call_parts(r.fx, c, r.name, [], []).len() > 0 && lu_result_dead(r.fx, v, r.q, r.seen)) {
         return LuLent { ...r, dropped: r.dropped.append(source_position(c.line, c.col)) };
       }
     }
@@ -24913,12 +24939,13 @@ function lu_lent_stmt(st: ast.Stmt, own r: LuLent): LuLent {
   return r;
 }
 
-// The local that `v` declares holds no loan at `q`.
-function lu_result_dead(fx: LuFn, v: ast.StmtVar, q: ast.ExprIdent): boolean {
-  if (ast.destructures(v) || v.name == q.name || lu_decl_count(fx, v.name) != 1 || util.has_str(fx.params, v.name)) {
+// The local that `v` declares holds no loan at `q`, so a chain of dead
+// results is dead.
+function lu_result_dead(fx: LuFn, v: ast.StmtVar, q: ast.ExprIdent, seen: string[]): boolean {
+  if (ast.destructures(v) || v.name == q.name || util.has_str(seen, v.name) || lu_decl_count(fx, v.name) != 1 || util.has_str(fx.params, v.name)) {
     return false;
   }
-  return lu_quiet_at(fx, v.name, q, [], false);
+  return lu_quiet_at(fx, v.name, q, [], seen);
 }
 
 function lu_lent_at(n: ast.Expr, own r: LuLent): LuLent {
@@ -29006,12 +29033,14 @@ function ow_branch_stmts(body: ast.Stmt[]): ast.Stmt[] {
 // A later iteration starts from the end of the body, when the end is
 // reachable, and from each continue. Each break joins the moved set after
 // the loop. A jump to an outer loop goes on to that loop.
-function ow_loop(label: string, body: ast.Stmt[], entry: MovedEntry[], ctx: OwnCtx): OwnWalk {
+// fresh holds the names that each round binds again, such as the variable of
+// a for-each.
+function ow_loop(label: string, body: ast.Stmt[], entry: MovedEntry[], fresh: string[], ctx: OwnCtx): OwnWalk {
   let moved = ow_loop_entry(entry, body, ctx);
   let depth = ctx.loops.len();
   let lctx = OwnCtx { ...ctx, in_loop: true, loops: ctx.loops.append(label), jumps: ow_fresh_jumps() };
   let r = ow_stmts(body, moved, lctx);
-  let back = r.moved;
+  let back = ow_moves_without(r.moved, fresh);
   let any = !ow_block_diverges(body, ctx.noret);
   let after = moved;
   let exits: MovedEntry[][] = [];
@@ -29020,7 +29049,8 @@ function ow_loop(label: string, body: ast.Stmt[], entry: MovedEntry[], ctx: OwnC
     entries = entries.append(back);
   }
   let outer = ctx.jumps.get();
-  for j in lctx.jumps.get() {
+  for jump in lctx.jumps.get() {
+    let j = OwnJump { ...jump, moved: ow_moves_without(jump.moved, fresh) };
     if (j.target < depth) {
       outer = outer.append(j);
     } else if (j.breaks) {
@@ -29421,7 +29451,7 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
     },
     ast.StmtWhile(w) => {
       let rc = ru_expr(w.cond, ow_loop_entry(moved, w.body, ctx), ctx);
-      let ld = ow_loop(w.label, w.body, rc.moved, ctx);
+      let ld = ow_loop(w.label, w.body, rc.moved, [], ctx);
       return OwnWalk { moved: ld.moved, diags: util.append_diags(rc.diags, ld.diags) };
     },
     ast.StmtFor(fr) => {
@@ -29441,7 +29471,7 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
       if (!takes && fr.destr.binds.len() == 0 && !ow_holds_no_handle(typeinfo.spelling(inner.lookup(fr.var_name)), ctx.decls)) {
         fctx = OwnCtx { ...fctx, borrowed: fctx.borrowed.append(fr.var_name) };
       }
-      let ld = ow_loop(fr.label, fr.body, ri.moved, OwnCtx { ...fctx, scope: inner });
+      let ld = ow_loop(fr.label, fr.body, ri.moved, for_top_names(fr), OwnCtx { ...fctx, scope: inner });
       return OwnWalk { moved: ld.moved, diags: util.append_diags(ri.diags, ld.diags) };
     },
     ast.StmtMatch(m) => {
@@ -29567,13 +29597,16 @@ function ow_stmts(stmts: ast.Stmt[], moved: MovedEntry[], ctx: OwnCtx): OwnWalk 
     let r = ow_stmt(stmt, m, c);
     m = r.moved;
     d = util.append_diags(d, r.diags);
-    if let ast.StmtVar(v) = stmt {
-      if (util.has_str(c.owned, v.name) || util.has_str(c.borrowed, v.name) || ow_local_capture_owner(v.name, c)) {
-        locals = locals.append(OwnLocalScope { parent: c, moved: m, name: v.name });
-        m = ow_moves_without(m, [v.name]);
-        c = ow_shadow_names_ctx(c, [v.name]);
+    if let ast.StmtVar(_) = stmt {
+      let names = lu_var_names(stmt, []);
+      for name in names {
+        if (util.has_str(c.owned, name) || util.has_str(c.borrowed, name) || ow_local_capture_owner(name, c)) {
+          locals = locals.append(OwnLocalScope { parent: c, moved: m, name: name });
+          m = ow_moves_without(m, [name]);
+          c = ow_shadow_names_ctx(c, [name]);
+        }
       }
-      for name in lu_var_names(stmt, []) {
+      for name in names {
         c = ow_bind_ctx(c, name);
       }
     }

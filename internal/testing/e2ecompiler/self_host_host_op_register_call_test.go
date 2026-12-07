@@ -19,7 +19,7 @@ const hostOpRegisterCallSource = `function main(): i32 {
     let ln: Socket = tcp_listen_with(any, 0, 4, true);
     if (ln.fd < 0) { return 7; }
     if (tcp_socket_ctl(ln, 2, 1) != 0) { return 8; }
-    if (tcp_socket_ctl(ln, 13, 0) >= 0) { return 9; }
+    if (tcp_socket_ctl(ln, 19, 0) >= 0) { return 9; }
     return 0;
 }
 `
