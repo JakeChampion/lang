@@ -86,6 +86,24 @@ By default, APKs exclude app data from Android cloud backup and device-to-device
 
 `widget` gives the app a widget of the home screen. Each string is an item of its row: `text:NAME:LABEL` is a text, and `button:NAME:LABEL` is a button. The app has one @jni class that extends `android.appwidget.AppWidgetProvider`, and `std/android/widget` gives the items their texts and the actions of their taps.
 
+## macOS apps: `[macos]`
+
+A `[macos]` table holds the settings of `fern -app` for an app. Each key is the name of an `-app-` flag with no prefix and with `_` for `-`:
+
+```toml
+[macos]
+id = "dev.fern.remote"
+name = "Remote"
+agent = true
+local_network = "Remote finds the phone on the local network."
+resources = ["assets/icon.png"]
+entitlements = ["com.apple.security.network.server"]
+cert = "signing/cert.pem"
+key = "signing/key.pem"
+```
+
+`fern -app OUT.app FILE` reads the table of the `fern.toml` that governs FILE. A flag on the command line takes priority over the table. The paths of `resources`, `cert` and `key` are relative to the directory of `fern.toml`. The keys are `id`, `name`, `version`, `build`, `local_network`, `cert` and `key` (strings), `agent` and `hardened` (true or false), and `resources` and `entitlements` (arrays of strings). Any other key is a manifest error. [MACOS-APP.md](MACOS-APP.md) describes the bundle and its signature.
+
 ## Hash-addressed dependencies + `fern -fetch` (slice 2)
 
 A `url` dependency is identified by its **hash**, not its URL — the

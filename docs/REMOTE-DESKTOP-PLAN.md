@@ -65,8 +65,8 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Apple arm64 calling convention | Absent, #19781 | `compiler/cabi.fern` has System V and AAPCS64. Apple packs stack arguments and puts all variadic arguments on the stack. |
 | Threads | Absent, #19783 | `std/worker` forks a process on Darwin. Reference counts are not atomic. |
 | Objective-C messages and delegate classes | Absent, #19784 | No `objc_msgSend` use in the repository. |
-| Application bundle, `Info.plist`, entitlements | Absent, #19785 | No bundle writer in `compiler/`. |
-| Signature with a stable identity | Absent, #19785 | `macho_code_signature` writes an ad hoc CodeDirectory. macOS loses the Screen Recording permission of an ad hoc binary at each build. |
+| Application bundle, `Info.plist`, entitlements | Present | `fern -app` writes the bundle, its resources and their seal ([MACOS-APP.md](MACOS-APP.md)). `TestArm64DarwinAppBundle` runs on the macOS lane. |
+| Signature with a stable identity | Present | `-app-cert` and `-app-key` sign with RSA or P-256. The designated requirement names the certificate, so it stays the same across builds. |
 | Keychain | Absent, #19789 | The fallback is a file with mode 0600. |
 | ScreenCaptureKit, VideoToolbox, CoreGraphics events, AppKit | Absent | Each needs #19781 to #19784. They are application bindings, not compiler work. |
 
@@ -272,7 +272,8 @@ Mac comes first, because CI can test it today.
 5. **`std/objc`** (#19784), then one captured frame from ScreenCaptureKit
    (M1 host half).
 6. **Application bundle and signature** (#19785), so that the permissions
-   stay after a build.
+   stay after a build. `fern -app` is done. A test of a kept permission
+   needs a Mac and a person to approve the prompt.
 7. **Input injection on the Mac** (M4 host half): CoreGraphics events behind
    the Accessibility permission.
 8. **H.264** (M5): VideoToolbox encode on the host, MediaCodec decode on the

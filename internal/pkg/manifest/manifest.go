@@ -40,6 +40,8 @@ type Manifest struct {
 	// Android holds the [android] settings of fern -apk by key. An array
 	// is its items joined by commas, and a switch is "true" or "false".
 	Android map[string]string
+	// Macos holds the [macos] settings of fern -app in the same form.
+	Macos map[string]string
 }
 
 func (m *Manifest) VersionDeps() map[string]string {
@@ -193,13 +195,13 @@ func Parse(src string) (*Manifest, error) {
 				pkgLine = ln + 1
 			}
 			switch section {
-			case "package", "dependencies", "exclude", "lint", "lint.options", "android":
+			case "package", "dependencies", "exclude", "lint", "lint.options", "android", "macos":
 			case "workspace":
 				if m.Members == nil {
 					m.Members = []string{}
 				}
 			default:
-				return nil, lineError(ln+1, "unknown section [%s] (supported: [package], [dependencies], [workspace], [exclude], [lint], [lint.options], [android])", section)
+				return nil, lineError(ln+1, "unknown section [%s] (supported: [package], [dependencies], [workspace], [exclude], [lint], [lint.options], [android], [macos])", section)
 			}
 			if seenSections[section] {
 				return nil, lineError(ln+1, "duplicate section [%s]", section)
@@ -270,7 +272,7 @@ func Parse(src string) (*Manifest, error) {
 				return nil, lineError(ln+1, "[lint.options] key %q must be spelled <rule>.<option>", key)
 			}
 		case "android":
-			v, err := androidValue(key, val)
+			v, err := androidKeys.value(key, val)
 			if err != nil {
 				return nil, lineError(ln+1, "[android] %s: %w", key, err)
 			}
@@ -278,6 +280,15 @@ func Parse(src string) (*Manifest, error) {
 				m.Android = map[string]string{}
 			}
 			m.Android[key] = v
+		case "macos":
+			v, err := macosKeys.value(key, val)
+			if err != nil {
+				return nil, lineError(ln+1, "[macos] %s: %w", key, err)
+			}
+			if m.Macos == nil {
+				m.Macos = map[string]string{}
+			}
+			m.Macos[key] = v
 		case "exclude":
 			if !validDepName(key) {
 				return nil, lineError(ln+1, "invalid [exclude] package name %q (letters, digits, `_`, `-`; must not start with a digit)", key)
@@ -551,39 +562,51 @@ func validDepName(s string) bool {
 	return true
 }
 
-// The keys of [android], each the name of an -apk flag with no prefix, as
-// ANDROID_TEXT, ANDROID_SWITCHES and ANDROID_LISTS of compiler/fern_toml.fern
-// list them. TestAndroidKeysMatchCompiler holds the two in step.
+// appKeys lists the keys of a table of app settings by the form of their
+// values: strings, true or false, arrays of strings, and whole numbers.
+type appKeys struct{ text, switches, lists, numbers []string }
+
+// The keys of [android] and of [macos], each the name of an -apk or -app
+// flag with no prefix, as the ANDROID_ and MACOS_ lists of
+// compiler/fern_toml.fern give them. TestAppKeysMatchCompiler holds the two in
+// step.
 var (
-	androidText     = []string{"package", "label", "icon", "banner", "key", "version_name"}
-	androidSwitches = []string{"home", "tv", "pip", "compress", "cleartext", "backup", "debuggable"}
-	androidLists    = []string{"permissions", "assets", "dex", "widget"}
-	androidNumbers  = []string{"min_sdk", "version_code"}
+	androidKeys = appKeys{
+		text:     []string{"package", "label", "icon", "banner", "key", "version_name"},
+		switches: []string{"home", "tv", "pip", "compress", "cleartext", "backup", "debuggable"},
+		lists:    []string{"permissions", "assets", "dex", "widget"},
+		numbers:  []string{"min_sdk", "version_code"},
+	}
+	macosKeys = appKeys{
+		text:     []string{"id", "name", "version", "build", "local_network", "cert", "key"},
+		switches: []string{"agent", "hardened"},
+		lists:    []string{"resources", "entitlements"},
+	}
 )
 
-// androidValue checks the value of the [android] key `key`, which names an
-// -apk flag with no prefix, and gives it as compiler/fern_toml.fern stores it.
-func androidValue(key, val string) (string, error) {
+// value checks the value of the key `key` and gives it as
+// compiler/fern_toml.fern stores it.
+func (k appKeys) value(key, val string) (string, error) {
 	switch {
-	case slices.Contains(androidText, key):
+	case slices.Contains(k.text, key):
 		return parseString(val)
-	case slices.Contains(androidSwitches, key):
+	case slices.Contains(k.switches, key):
 		if val == "true" || val == "false" {
 			return val, nil
 		}
 		return "", fmt.Errorf("expected true or false, got %q", val)
-	case slices.Contains(androidLists, key):
+	case slices.Contains(k.lists, key):
 		items, err := parseStringArray(val)
 		if err != nil {
 			return "", err
 		}
 		return strings.Join(items, ","), nil
-	case slices.Contains(androidNumbers, key):
+	case slices.Contains(k.numbers, key):
 		if _, err := parseScalar(val); err != nil || strings.HasPrefix(val, "\"") {
 			return "", fmt.Errorf("expected a whole number, got %q", val)
 		}
 		return val, nil
 	}
-	keys := slices.Concat(androidText, androidNumbers, androidSwitches, androidLists)
+	keys := slices.Concat(k.text, k.numbers, k.switches, k.lists)
 	return "", fmt.Errorf("unknown key (supported: %s)", strings.Join(keys, ", "))
 }
