@@ -17,6 +17,7 @@ import "std/crypto/sha2";
 import "std/hash/crc32";
 import "std/rand";
 import "./androidxml";
+import "./derout";
 import "./util";
 
 // `activity` is the Java class of the activity, and `dex` holds the classes
@@ -658,54 +659,25 @@ pub function eocd(count: i32, size: i32, offset: i32): u8[] {
 
 // The DER encoding of the certificate, the key, and the signatures.
 
-pub function der(tag: i32, content: [u8]): u8[] {
-  let out = util.put_u8([], tag);
-  let n = content.len();
-  if (n < 128) {
-    out = util.put_u8(out, n);
-  } else if (n < 256) {
-    out = util.put_u8(util.put_u8(out, 129), n);
-  } else {
-    out = util.put_u8(util.put_u8(util.put_u8(out, 130), n >> 8), n);
-  }
-  return util.append_bytes(out, content);
-}
-
-pub function seq(parts: u8[][]): u8[] {
-  let out: u8[] = [];
-  for p in parts {
-    out = util.append_bytes(out, p);
-  }
-  return der(48, out);
-}
-
-pub function oid(bytes: u8[]): u8[] {
-  return der(6, bytes);
-}
-
 function oid_ec_public_key(): u8[] {
-  return oid([42 as u8, 134 as u8, 72 as u8, 206 as u8, 61 as u8, 2 as u8, 1 as u8]);
+  return derout.oid([42 as u8, 134 as u8, 72 as u8, 206 as u8, 61 as u8, 2 as u8, 1 as u8]);
 }
 
 function oid_p256(): u8[] {
-  return oid([42 as u8, 134 as u8, 72 as u8, 206 as u8, 61 as u8, 3 as u8, 1 as u8, 7 as u8]);
+  return derout.oid([42 as u8, 134 as u8, 72 as u8, 206 as u8, 61 as u8, 3 as u8, 1 as u8, 7 as u8]);
 }
 
 pub function ecdsa_sha256(): u8[] {
-  return seq([oid([42 as u8, 134 as u8, 72 as u8, 206 as u8, 61 as u8, 4 as u8, 3 as u8, 2 as u8])]);
-}
-
-function bit_string(b: [u8]): u8[] {
-  return der(3, util.append_bytes([0 as u8], b));
+  return derout.seq([derout.oid([42 as u8, 134 as u8, 72 as u8, 206 as u8, 61 as u8, 4 as u8, 3 as u8, 2 as u8])]);
 }
 
 // The SubjectPublicKeyInfo of the P-256 point `point`.
 pub function public_key_info(point: [u8]): u8[] {
-  return seq([seq([oid_ec_public_key(), oid_p256()]), bit_string(point)]);
+  return derout.seq([derout.seq([oid_ec_public_key(), oid_p256()]), derout.bit_string(point)]);
 }
 
 pub function name(cn: string): u8[] {
-  return seq([der(49, seq([oid([85 as u8, 4 as u8, 3 as u8]), der(12, text(cn))]))]);
+  return derout.seq([derout.der(49, derout.seq([derout.oid([85 as u8, 4 as u8, 3 as u8]), derout.der(12, text(cn))]))]);
 }
 
 // The common name of the issuer and of the subject of the certificate.
@@ -725,9 +697,9 @@ pub function serial(key: ecdsa.PrivateKey): u8[] {
 // so the same key gives the same certificate.
 pub function certificate(key: ecdsa.PrivateKey): u8[] {
   let point = key.public_point();
-  let validity = seq([der(23, text("260101000000Z")), der(24, text("20991231235959Z"))]);
-  let tbs = seq([der(2, serial(key)), ecdsa_sha256(), name(SUBJECT), validity, name(SUBJECT), public_key_info(point)]);
-  return seq([tbs, ecdsa_sha256(), bit_string(sign(key, tbs))]);
+  let validity = derout.seq([derout.der(23, text("260101000000Z")), derout.der(24, text("20991231235959Z"))]);
+  let tbs = derout.seq([derout.der(2, serial(key)), ecdsa_sha256(), name(SUBJECT), validity, name(SUBJECT), public_key_info(point)]);
+  return derout.seq([tbs, ecdsa_sha256(), derout.bit_string(sign(key, tbs))]);
 }
 
 pub function sign(key: ecdsa.PrivateKey, msg: [u8]): u8[] {
@@ -752,8 +724,8 @@ pub function key_pem(d: [u8]): string {
       return "";
     }
   }
-  let ec = seq([der(2, [1 as u8]), der(4, d), der(161, bit_string(point))]);
-  let pk = seq([der(2, [0 as u8]), seq([oid_ec_public_key(), oid_p256()]), der(4, ec)]);
+  let ec = derout.seq([derout.der(2, [1 as u8]), derout.der(4, d), derout.der(161, derout.bit_string(point))]);
+  let pk = derout.seq([derout.der(2, [0 as u8]), derout.seq([oid_ec_public_key(), oid_p256()]), derout.der(4, ec)]);
   let b64 = base64.encode(pk);
   let out = "-----BEGIN PRIVATE KEY-----\n";
   let i = 0;

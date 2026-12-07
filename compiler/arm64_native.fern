@@ -1,7 +1,7 @@
 import "./sysreg";
 import "./util";
 import "./gas";
-import "std/crypto";
+import "./macsign";
 import "std/string";
 import "std/option";
 import "std/u64";
@@ -10184,65 +10184,6 @@ function macho_main(buf: i32[], entryoff: i32): i32[] {
   return macho_le64(buf, 0);
 }
 
-function macho_sig_len(code_limit: i32, ident_len: i32): i32 {
-  let id_len = ident_len + 1;
-  let hash_off = 88 + id_len;
-  let n_slots: i32 = (code_limit + 4095) / 4096;
-  let cd_len = hash_off + n_slots * 32;
-  return 20 + cd_len;
-}
-
-function macho_code_signature(content: i32[], code_limit: i32, exec_seg_limit: i32, ident: string): i32[] {
-  let id_len = ident.len() + 1;
-  let hash_off = 88 + id_len;
-  let n_slots: i32 = (code_limit + 4095) / 4096;
-  let cd_len = hash_off + n_slots * 32;
-  let total = 20 + cd_len;
-
-  let sb: i32[] = [];
-  sb = macho_be32w(sb, 0xfade0cc0);
-  sb = macho_be32(sb, total);
-  sb = macho_be32(sb, 1);
-  sb = macho_be32(sb, 0);
-  sb = macho_be32(sb, 20);
-
-  sb = macho_be32w(sb, 0xfade0c02);
-  sb = macho_be32(sb, cd_len);
-  sb = macho_be32(sb, 0x20400);
-  sb = macho_be32(sb, 2);
-  sb = macho_be32(sb, hash_off);
-  sb = macho_be32(sb, 88);
-  sb = macho_be32(sb, 0);
-  sb = macho_be32(sb, n_slots);
-  sb = macho_be32(sb, code_limit);
-  sb = sb.append(32);
-  sb = sb.append(2);
-  sb = sb.append(0);
-  sb = sb.append(12);
-  sb = macho_zeros(sb, 24);
-  sb = macho_be64(sb, 0);
-  sb = macho_be64(sb, exec_seg_limit as i64);
-  sb = macho_be64(sb, 1);
-
-  for i in 0..ident.len() {
-    sb = sb.append(ident[i] as i32);
-  }
-  sb = sb.append(0);
-
-  let bytes = util.to_u8(content);
-  for slot in 0..n_slots {
-    let pstart = slot * 4096;
-    let pend = pstart + 4096;
-    if (pend > code_limit) {
-      pend = code_limit;
-    }
-    for b in crypto.sha256(bytes[pstart:pend]) {
-      sb = sb.append(b as i32);
-    }
-  }
-  return sb;
-}
-
 pub function macho_entry_off(a: Arm64Asm): i32 {
   let off = arm64_asm_label_off(a, "_main");
   if (off < 0) {
@@ -10323,7 +10264,7 @@ pub function macho_executable_binds(text: u8[], code_len: i32, eh: i32[], data: 
   let dwarf_vaddr = data_vaddr + data_vm_len as i64;
   let linkedit_vaddr = dwarf_vaddr + dwarf_file_len as i64;
 
-  let sig_len = macho_sig_len(code_limit, ident.len());
+  let sig_len = macsign.adhoc_len(code_limit, ident);
   let linkedit_file_len = code_limit - linkedit_off + sig_len;
   let linkedit_vmsize = macho_align_up(linkedit_file_len, page);
 
@@ -10415,8 +10356,9 @@ pub function macho_executable_binds(text: u8[], code_len: i32, eh: i32[], data: 
     buf = macho_strtab(buf, sym_names, sym_idx);
   }
   buf = macho_pad_to(buf, code_limit);
-  let sig = macho_code_signature(buf, code_limit, text_vmsize, ident);
-  buf = util.append_all(buf, sig);
+  for b in macsign.adhoc(util.to_u8(buf), code_limit, text_vmsize as i64, ident) {
+    buf = buf.append(b as i32);
+  }
   return buf;
 }
 
