@@ -7624,6 +7624,9 @@ function complete(fd: ast.FuncDecl, s: State, name: string, memo: SchemaMemo, fi
   let blocks = reachable(s.blocks);
   let map = trivial_phis(blocks, s.values.len());
   let f = renumber(blocks, map, s.values, s.dbg_vals, s.dbg_names);
+  if (f.source_positions.entry.line > 0 && fd.line > 0) {
+    f = ssasem.Func { ...f, source_positions: sourcepos.SourceInfo { ...f.source_positions, entry: sourcepos.SourcePos { line: fd.line, col: util.i32_to_string(fd.col) } } };
+  }
   let params: typeinfo.Type[] = [];
   let modes = s.modes;
   let at = 0;

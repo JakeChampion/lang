@@ -6335,6 +6335,16 @@ pub function ssa_line_loc(ins: ssa.SInst, s: EmitState): EmitState {
   return s.write(row + "\n");
 }
 
+// The row at the symbol start names the declaration, so a stop on the function's name
+// finds a row for every entry. The first row of the body still ends the prologue.
+pub function ssa_entry_loc(source: sourcepos.SourceInfo, s: EmitState): EmitState {
+  if (source.entry.line <= 0) {
+    return s;
+  }
+  s = EmitState { ...s, dw_pos: source.entry.line as i64 << 32 | util.digits_to_i32(source.entry.col) as i64 };
+  return s.write(loc_row(s, source.entry.line, source.entry.col) + "\n");
+}
+
 pub function ssa_move_blocked(srcs: i32[], dsts: i32[], done: boolean[], i: i32, parking: boolean, parked: i32): boolean {
   for k in 0..srcs.len() {
     if (k != i && !done[k] && srcs[k] == dsts[i] && !(parking && srcs[k] == parked)) {
