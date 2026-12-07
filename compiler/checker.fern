@@ -23247,6 +23247,11 @@ function lu_sel_at(f: LuFacts, line: i32, col: i32): string {
 }
 
 function lu_destr_vars(v: ast.StmtVar, own vars: LuVar[]): LuVar[] {
+  if let ast.ExprTuple(tuple) = v.init {
+    if (v.destr.at.len() == 0 && !ast.record_destr(v.destr) && v.destr.binds.len() == tuple.elements.len()) {
+      return lu_tuple_destr_vars(v.destr, tuple, vars);
+    }
+  }
   let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
   let init: ast.Expr = none;
   if (v.destr.at.len() == 0) {
@@ -23282,6 +23287,26 @@ function lu_destr_unpacked(v: ast.StmtVar, own acc: LuVar[]): LuVar[] {
     }
   }
   return acc;
+}
+
+// A tuple pattern over a tuple literal binds each name to its own element.
+function lu_tuple_destr_vars(group: ast.Destr, tuple: ast.ExprTuple, own vars: LuVar[]): LuVar[] {
+  for i in 0..group.binds.len() {
+    let b = group.binds[i];
+    if (b.nested.len() == 0) {
+      vars = vars.append(LuVar { name: b.name, init: tuple.elements[i] });
+      continue;
+    }
+    let inner = b.nested[0];
+    if let ast.ExprTuple(sub) = tuple.elements[i] {
+      if (inner.at.len() == 0 && !ast.record_destr(inner) && inner.binds.len() == sub.elements.len()) {
+        vars = lu_tuple_destr_vars(inner, sub, vars);
+        continue;
+      }
+    }
+    vars = lu_nested_vars(inner, vars);
+  }
+  return vars;
 }
 
 function lu_nested_vars(group: ast.Destr, own vars: LuVar[]): LuVar[] {
