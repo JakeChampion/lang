@@ -64,8 +64,6 @@ function main(): i32 {
     if (P { x: 1, y: 2 }).x == 1 {
         print("a struct literal in parentheses");
     }
-    if (p.x < p.y) print("one statement after a parenthesized condition");
-    if (p.x < p.y) -p.x;
     let name = match area(Shape.Circle(2)) {
         12 => "twelve",
         _ => "other",

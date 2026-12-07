@@ -12,6 +12,10 @@ A player can compare a stream with this list before it plays the stream as it is
 Each result describes support for one exact request through `isFormatSupported`.
 The caller must provide the stream profile and level when those are known.
 A support report does not replace a successful configuration or a device test.
+
+`low_latency` reports `FEATURE_LowLatency`, which Android 30 or later declares.
+Such a codec can give each frame without a wait for later frames.
+`prefer_low_latency` moves these codecs to the front and keeps the order otherwise.
 Discovery clears exceptions that it handles and bounds local JNI references.
 
 ```fern
@@ -99,18 +103,18 @@ pub function ordered(infos: [CodecInfo], request: Request, policy: Policy): Code
   return out;
 }
 
-// `infos` with each codec that declares the low-latency feature first.
-// The order in each of the two groups does not change, so `ordered` keeps its policy.
+// The codecs of `infos` that declare low latency come first. Each group keeps its order.
 pub function prefer_low_latency(infos: [CodecInfo]): CodecInfo[] {
-  let out: CodecInfo[] = [];
-  for wanted in [true, false] {
-    for info in infos {
-      if (info.low_latency == wanted) {
-        out = out.append(info);
-      }
+  let first: CodecInfo[] = [];
+  let rest: CodecInfo[] = [];
+  for info in infos {
+    if (info.low_latency) {
+      first = first.append(info);
+    } else {
+      rest = rest.append(info);
     }
   }
-  return out;
+  return first.concat(rest);
 }
 
 pub(package) function pop(env: usize): void {
@@ -300,7 +304,6 @@ pub(package) function attributes(env: usize, c: bindings.Classes, info: bindings
 
 function report(env: usize, c: bindings.Classes, info: bindings.MediaCodecInfo, caps: bindings.MediaCodecInfo_CodecCapabilities, request: Request, supported: boolean, api_level: i32, limits: Limits): Result[CodecInfo, frame.VideoError] {
   let attr = attributes(env, c, info, api_level)?;
-  // `FEATURE_LowLatency` of API 30. An earlier Android does not know the name and gives false.
   let low_latency = platform(c.media_codec_info_codec_capabilities.is_feature_supported(env, caps, "low-latency"))?;
   return Ok(CodecInfo { name: codec_name(env, c, info)?, request: request, implementation: attr.implementation, vendor: attr.vendor, alias: attr.alias, supported: supported, low_latency: low_latency, profiles: profiles(env, c, caps, limits)?, color_formats: colors(env, c, caps, limits)? });
 }

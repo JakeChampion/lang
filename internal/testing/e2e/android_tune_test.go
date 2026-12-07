@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -33,6 +34,34 @@ func TestAndroidTuneLibrary(t *testing.T) {
 // files, and shows the artists and the albums.
 func TestAndroidTuneProgram(t *testing.T) {
 	runAppSuite(t, tuneApp, "tune_test.fern")
+}
+
+// web.fern is the player for a web page. Its device has no music, so the
+// player makes its three tunes. A tap on a tune opens the stream of the
+// page, starts it, and writes samples to it.
+func TestAndroidTuneWeb(t *testing.T) {
+	wasm, fonts := buildWebApp(t, tuneApp)
+	wait := strings.Repeat("after 300\n", 6)
+	head := "window 360 640 1\n" + fonts + wait
+
+	_, notes := runWebApp(t, wasm, head)
+	if got := lastSpoken(notes); !strings.Contains(got, "Morning Fern, Fern · First Light") || !strings.Contains(got, "3 songs") {
+		t.Fatalf("after the start: %q, want the three tunes of the player", got)
+	}
+
+	// The row of "Morning Fern" on a window of 360 by 640 at 1 pixel to the dp.
+	_, notes = runWebApp(t, wasm, head+"touch 0 150 194\nafter 50\ntouch 1 150 194\n"+wait)
+	if got := lastSpoken(notes); !strings.Contains(got, "Now playing, Morning Fern") {
+		t.Errorf("after the tap: %q, want \"Now playing, Morning Fern\"", got)
+	}
+	at := 0
+	for _, line := range []string{"sound open 44100 2\n", "sound start\n", "sound write "} {
+		next := strings.Index(notes[at:], line)
+		if next < 0 {
+			t.Fatalf("the notes have no %q line after the line before it:\n%.2000s", line, notes)
+		}
+		at += next
+	}
 }
 
 // fern -apk builds the player from its fern.toml for both ABIs.

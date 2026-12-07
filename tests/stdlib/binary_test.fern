@@ -37,10 +37,36 @@ function test_le_reads_stay_in_bounds(): test.TestOutcome {
   return test.assert_eq(second == 2 as u32 && refused, true);
 }
 
+function test_u16_byte_orders(): test.TestOutcome {
+  let be = binary.append_u16_be([], 0x0102 as u16);
+  let le = binary.append_u16_le([], 0x0102 as u16);
+  let Ok(a) = binary.read_u16_be(be, 0) else {
+    return test.fail("read_u16_be refused two bytes");
+  };
+  let Ok(b) = binary.read_u16_le(le, 0) else {
+    return test.fail("read_u16_le refused two bytes");
+  };
+  let high = binary.append_u16_be([], 0xFFFE as u16);
+  let order = be[0] == 1 as u8 && be[1] == 2 as u8 && le[0] == 2 as u8 && le[1] == 1 as u8 && high[0] == 255 as u8;
+  return test.assert_eq(order && a == 0x0102 as u16 && b == a, true);
+}
+
+function test_u16_reads_stay_in_bounds(): test.TestOutcome {
+  let b = binary.append_u16_be(binary.append_u16_be([], 1 as u16), 2 as u16);
+  let Ok(second) = binary.read_u16_be(b, 2) else {
+    return test.fail("read_u16_be refused the last field");
+  };
+  let refused = binary.read_u16_be(b, 3).is_err() && binary.read_u16_be(b, -1).is_err()
+    && binary.read_u16_le(b, 3).is_err() && binary.read_u16_le([], 0).is_err();
+  return test.assert_eq(second == 2 as u16 && refused, true);
+}
+
 function main(): i32 {
   let r = test.new("std/binary");
   r = r.it("u32 fields round-trip in both byte orders", test_u32_byte_orders);
   r = r.it("u64 fields round-trip in both byte orders", test_u64_byte_orders);
   r = r.it("little-endian reads stay inside the bytes", test_le_reads_stay_in_bounds);
+  r = r.it("u16 fields round-trip in both byte orders", test_u16_byte_orders);
+  r = r.it("u16 reads stay inside the bytes", test_u16_reads_stay_in_bounds);
   return r.finish();
 }

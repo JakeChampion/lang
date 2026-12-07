@@ -36,6 +36,20 @@ function preference(): test.TestOutcome {
   return test.assert_true(true);
 }
 
+function low_latency(): test.TestOutcome {
+  let fast = capabilities.CodecInfo { ...info("fast hardware", capabilities.Hardware), low_latency: true };
+  let fast_software = capabilities.CodecInfo { ...info("fast software", capabilities.Software), low_latency: true };
+  let infos = [info("software", capabilities.Software), info("hardware", capabilities.Hardware), fast_software, fast];
+  if (names(capabilities.prefer_low_latency(infos)) != ["fast software", "fast hardware", "software", "hardware"]) {
+    return test.fail("low-latency codecs first, each group in its order");
+  }
+  let ranked = capabilities.ordered(capabilities.prefer_low_latency(infos), request(), capabilities.PreferHardware);
+  if (names(ranked) != ["fast hardware", "hardware", "fast software", "software"]) {
+    return test.fail("the policy rank stays ahead of low latency");
+  }
+  return test.assert_eq(names(capabilities.prefer_low_latency([])).len(), 0);
+}
+
 function admission(): test.TestOutcome {
   let good = info("hardware", capabilities.Hardware);
   let profiles = capabilities.CodecInfo { ...good, request: capabilities.Request { ...request(), profile: 4096 } };
@@ -43,20 +57,6 @@ function admission(): test.TestOutcome {
   let encoder = capabilities.CodecInfo { ...good, request: capabilities.Request { ...request(), encoder: true } };
   let infos = [capabilities.CodecInfo { ...good, supported: false }, profiles, shape, encoder, capabilities.CodecInfo { ...good, alias: true }, good, good, info("", capabilities.Hardware)];
   return test.assert_true(names(capabilities.ordered(infos, request(), capabilities.PreferHardware)) == ["hardware"]);
-}
-
-function low_latency_preference(): test.TestOutcome {
-  let fast = capabilities.CodecInfo { ...info("software fast", capabilities.Software), low_latency: true };
-  let fast_hardware = capabilities.CodecInfo { ...info("hardware fast", capabilities.Hardware), low_latency: true };
-  let infos = [info("hardware", capabilities.Hardware), fast, info("software", capabilities.Software), fast_hardware];
-  let preferred = capabilities.prefer_low_latency(infos);
-  if (names(preferred) != ["software fast", "hardware fast", "hardware", "software"]) {
-    return test.fail("codecs with the feature come first, in their order");
-  }
-  if (names(capabilities.ordered(preferred, request(), capabilities.PreferHardware)) != ["hardware fast", "hardware", "software fast", "software"]) {
-    return test.fail("the policy rank stays above the feature");
-  }
-  return test.assert_true(names(capabilities.prefer_low_latency([])) == []);
 }
 
 function requests(): test.TestOutcome {
@@ -118,8 +118,8 @@ function presentation_clock(): test.TestOutcome {
 function main(): i32 {
   let runner = test.new("Android video policy");
   runner = runner.it("hardware preference and strict implementation policies", preference);
+  runner = runner.it("low-latency codecs first within each policy rank", low_latency);
   runner = runner.it("format, profile, direction, aliases, and duplicate admission", admission);
-  runner = runner.it("low-latency codecs first in each policy rank", low_latency_preference);
   runner = runner.it("codec request validation", requests);
   runner = runner.it("presentation deadlines, pause, resume, and overflow", presentation_clock);
   return runner.finish();

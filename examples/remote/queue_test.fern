@@ -1,0 +1,62 @@
+import "std/test";
+import "./queue";
+
+function test_capacity_is_checked(): test.TestOutcome {
+  let none: Option[queue.Queue[i32]] = queue.queue(0);
+  let many: Option[queue.Queue[i32]] = queue.queue(4097);
+  let one: Option[queue.Queue[i32]] = queue.queue(1);
+  return test.assert_eq(none.is_none() && many.is_none() && one.is_some(), true);
+}
+
+function test_values_leave_in_order(): test.TestOutcome {
+  let made: Option[queue.Queue[string]] = queue.queue(3);
+  let Some(q) = made else {
+    return test.fail("no queue");
+  };
+  let out = "";
+  // More values than the capacity go through, so the head goes round.
+  for k in 0..8 {
+    let (q1, ok) = q.push("v" + k.to_string());
+    let (q2, got) = q1.pop();
+    q = q2;
+    out += ok.to_string() + ":" + got.unwrap_or("none") + " ";
+  }
+  return test.assert_eq(out + q.len().to_string(), "true:v0 true:v1 true:v2 true:v3 true:v4 true:v5 true:v6 true:v7 0");
+}
+
+function test_a_full_queue_refuses(): test.TestOutcome {
+  let made: Option[queue.Queue[i32]] = queue.queue(2);
+  let Some(q) = made else {
+    return test.fail("no queue");
+  };
+  let (q1, a) = q.push(1);
+  let (q2, b) = q1.push(2);
+  let full = q2.is_full();
+  let (q3, c) = q2.push(3);
+  let (q4, first) = q3.pop();
+  let (q5, d) = q4.push(4);
+  let (q6, second) = q5.pop();
+  let (q7, third) = q6.pop();
+  let (q8, none) = q7.pop();
+  let got = a.to_string() + b.to_string() + full.to_string() + c.to_string() + d.to_string() + " " + first.unwrap_or(0).to_string() + second.unwrap_or(0).to_string() + third.unwrap_or(0).to_string() + " " + none.is_none().to_string() + " " + q8.len().to_string();
+  return test.assert_eq(got, "truetruetruefalsetrue 124 true 0");
+}
+
+function test_latest_keeps_the_newest(): test.TestOutcome {
+  let s: queue.Latest[string] = queue.latest();
+  let (s1, empty) = s.take();
+  let (s2, got) = s1.put("a").put("b").put("c").take();
+  let (s3, again) = s2.take();
+  let (s4, next) = s3.put("d").take();
+  let got_all = empty.is_none().to_string() + " " + got.unwrap_or("none") + " " + again.is_none().to_string() + " " + next.unwrap_or("none") + " " + s4.replaced.to_string();
+  return test.assert_eq(got_all, "true c true d 2");
+}
+
+function main(): i32 {
+  let r = test.new("remote queues");
+  r = r.it("the capacity is checked", test_capacity_is_checked);
+  r = r.it("values leave in the order of arrival", test_values_leave_in_order);
+  r = r.it("a full queue refuses a value", test_a_full_queue_refuses);
+  r = r.it("the slot keeps the newest value", test_latest_keeps_the_newest);
+  return r.finish();
+}

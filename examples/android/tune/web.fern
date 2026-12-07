@@ -1,0 +1,167 @@
+// Tune as a WASI command of std/android/ui/web, for web/app.html. The page
+// is the phone: it plays the samples that the player writes. The music
+// directory of the device is empty, so the player makes its three tunes.
+// The device keeps them in memory, and it keeps nothing for the next start.
+import "std/android/draw";
+import "std/android/ui/web";
+import "std/array";
+import "std/base64";
+import "std/clock";
+import "std/jpeg";
+import "std/result";
+import "./library";
+import "./player";
+import "./tune";
+
+// The files of the device: the file `i` has the path `paths[i]`.
+struct Files { paths: Cell[string[]], bytes: Cell[u8[][]] }
+
+function file(f: Files, path: string): u8[] {
+  let paths = f.paths.get();
+  for i in 0..paths.len() {
+    if (paths[i] == path) {
+      return f.bytes.get()[i];
+    }
+  }
+  return [];
+}
+
+// Makes the three tunes of the player, and gives their paths.
+function demo(f: Files): string[] {
+  for which in 0..3 {
+    if let Ok(made) = library.demo_file(which) {
+      f.paths.set(f.paths.get().append("music/" + library.demo_name(which)));
+      f.bytes.set(f.bytes.get().append(made));
+    }
+  }
+  return f.paths.get();
+}
+
+// The stream of the page. `written` and `played` count frames. `played`
+// is the count at the time `since`, in ns, and it grows from then while
+// `playing` is true.
+struct Stream { rate: Cell[i32], written: Cell[i64], played: Cell[i64], since: Cell[i64], playing: Cell[boolean], heard: Cell[i32[]] }
+
+// The frames that the page holds for at most: a part of a second.
+const HELD_PARTS: i32 = 4;
+
+// The frames that the page played at this time.
+function played(st: Stream): i64 {
+  if (!st.playing.get()) {
+    return st.played.get();
+  }
+  let more = (clock.monotonic_nanos() - st.since.get()) * (st.rate.get() as i64) / 1000000000i64;
+  return (st.played.get() + more).min(st.written.get());
+}
+
+// Starts or stops the count of the frames that the page plays.
+function turned(st: Stream, on: boolean): void {
+  st.played.set(played(st));
+  st.since.set(clock.monotonic_nanos());
+  st.playing.set(on);
+}
+
+// Gives the page the samples that it has room for, as the line
+// `sound write BYTES`. BYTES is the base64 of the samples, 16 bits each,
+// low byte first. It tells how many samples the page took.
+function wrote(st: Stream, s: tune.Sound, samples: [i32]): i32 {
+  let room = (s.rate / HELD_PARTS) as i64 - (st.written.get() - played(st));
+  let n = samples.len().min(room.max(0i64) as i32 * s.channels);
+  if (n == 0) {
+    return 0;
+  }
+  let out = __alloc_u8(n * 2);
+  for i in 0..n {
+    let v = samples[i].max(-32768).min(32767);
+    out = out.with(i * 2, (v & 255) as u8).with(i * 2 + 1, (v >> 8 & 255) as u8);
+  }
+  eprint("sound write " + base64.encode(out));
+  if (st.written.get() == played(st)) {
+    turned(st, st.playing.get());
+  }
+  st.written.set(st.written.get() + (n / s.channels) as i64);
+  let all = st.heard.get().concat(samples[0:n]);
+  st.heard.set(array.slice(all, (all.len() - 4096).max(0), all.len()));
+  return n;
+}
+
+// The picture of a JPEG file. The device has no decoder for a PNG file.
+function decoded(bytes: u8[]): Option[draw.Image] {
+  let Ok(img) = jpeg.decode_image(bytes) else {
+    return None;
+  };
+  return Some(draw.Image { width: img.width, height: img.height, pixels: img.pixels });
+}
+
+function device(): player.Device {
+  let no_paths: string[] = [];
+  let no_bytes: u8[][] = [];
+  let no_samples: i32[] = [];
+  let f = Files { paths: cell_new(no_paths), bytes: cell_new(no_bytes) };
+  let st = Stream { rate: cell_new(44100), written: cell_new(0i64), played: cell_new(0i64), since: cell_new(0i64), playing: cell_new(false), heard: cell_new(no_samples) };
+  return player.Device {
+    grant: (): void => {},
+    roots: ["music"],
+    names: (at: string): string[] => [],
+    is_dir: (path: string): boolean => false,
+    demo: (): string[] => demo(f),
+    now: (): i64 => clock.monotonic_nanos(),
+    dirs: (at: string): string[] => [],
+    keep: (folder: string): void => {},
+    decode: (bytes: u8[], w: i32, h: i32): Option[draw.Image] => decoded(bytes),
+    save: (text: string): void => {},
+    keep_lists: (text: string): void => {},
+    keep_prefs: (text: string): void => {},
+    keep_place: (text: string): void => {},
+    write_bytes: (path: string, bytes: u8[]): boolean => false,
+    ask_write: (path: string): boolean => false,
+    to_back: (): void => {},
+    asked: (): tune.Msg[] => [],
+    write_text: (path: string, text: string): boolean => false,
+    kept: (name: string): u8[] => [],
+    put: (name: string, bytes: u8[]): void => {},
+    show: (now: tune.Now): void => {},
+    quit: (title: string): void => {},
+    wake: (): tune.Awake => tune.Awake { wake: 1 as usize, wifi: 1 as usize },
+    sleep: (a: tune.Awake): void => {},
+    size: (path: string): i64 => file(f, path).len() as i64,
+    part: (path: string, at: i64, n: i32): u8[] => library.parts_of(file(f, path))(at, n),
+    read: (path: string): u8[] => file(f, path),
+    open: (rate: i32, channels: i32): tune.Sound => {
+      st.rate.set(rate);
+      st.written.set(0i64);
+      st.played.set(0i64);
+      st.playing.set(false);
+      eprint("sound open " + rate.to_string() + " " + channels.to_string());
+      return tune.Sound { ptr: 1 as usize, rate: rate, channels: channels, ring: 0 as usize };
+    },
+    start: (s: tune.Sound): void => {
+      turned(st, true);
+      eprint("sound start");
+    },
+    pause: (s: tune.Sound): void => {
+      turned(st, false);
+      eprint("sound pause");
+    },
+    flush: (s: tune.Sound): void => {
+      st.written.set(0i64);
+      st.played.set(0i64);
+      st.since.set(clock.monotonic_nanos());
+      eprint("sound flush");
+    },
+    close: (s: tune.Sound): void => {
+      st.playing.set(false);
+      eprint("sound close");
+    },
+    write: (s: tune.Sound, samples: [i32]): i32 => wrote(st, s, samples),
+    queued: (s: tune.Sound): i32 => (st.written.get() - played(st)) as i32,
+    recent: (s: tune.Sound, n: i32): i32[] => {
+      let all = st.heard.get();
+      return array.slice(all, (all.len() - n).max(0), all.len());
+    },
+  };
+}
+
+function main(): i32 {
+  return web.run(player.wrap(tune.start([])), player.program(device()));
+}

@@ -181,6 +181,12 @@ function quiet_slot(rows: Escapes[], row: i32, slot: i32): boolean {
   return slot >= 0 && slot < rows[row].quiet.len() && rows[row].quiet[slot] && !eager_slot(rows, row, slot);
 }
 
+// A call of the cycle gives a quiet slot no count. Once the rows settle, a
+// slot that an escape outside the cycle consumes takes a count from each call.
+function cycle_quiet(rows: Escapes[], fr: Frame, row: i32, slot: i32): boolean {
+  return same_cycle(rows, fr.me, row) && quiet_slot(rows, row, slot) && !(fr.settled && consumed_at(rows, row, slot));
+}
+
 pub function eager_slot(rows: Escapes[], row: i32, slot: i32): boolean {
   return row >= 0 && slot >= 0 && slot < rows[row].eager.len() && rows[row].eager[slot];
 }
@@ -371,9 +377,8 @@ function call_carried(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, in
     return out;
   }
   let row = find(rows, ix, ins.str);
-  let cycle = same_cycle(rows, fr.me, row);
   for i in 0..ins.args.len() {
-    let unchanged = ins.str == fr.name && unchanged_slot(fr, ins.args[i], i) || cycle && quiet_slot(rows, row, i);
+    let unchanged = ins.str == fr.name && unchanged_slot(fr, ins.args[i], i) || cycle_quiet(rows, fr, row, i);
     if (!unchanged && ssasem.counted(f, f.values[ins.args[i]]) && consumed_at(rows, row, i)) {
       // A result lane takes the count on this field. Its containing array
       // or record can stay borrowed, just as when returning the field.
@@ -393,7 +398,7 @@ function unchanged_slot(fr: Frame, value: i32, slot: i32): boolean {
 
 // name is the name that a call of the function has. The graph of a method
 // has the bare name of the method.
-struct Frame { name: string, me: i32, forwards: i32[], parts: i32[], eager: boolean[] }
+struct Frame { name: string, me: i32, forwards: i32[], parts: i32[], eager: boolean[], settled: boolean }
 
 function forwarded(f: ssasem.Func, name: string): i32[] {
   let out = util.minus_ones(f.graph.nvals);
@@ -431,7 +436,7 @@ function indirect_carried(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis
 
 function slot_carried(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, ins: ssa.SInst, rows: Escapes[], ix: Index, fr: Frame): boolean[] {
   let row = find(rows, ix, ins.str);
-  if (same_cycle(rows, fr.me, row) && quiet_slot(rows, row, ins.imm) || !consumed_at(rows, row, ins.imm)) {
+  if (cycle_quiet(rows, fr, row, ins.imm) || !consumed_at(rows, row, ins.imm)) {
     return out;
   }
   for i in 1..ins.args.len() {
@@ -550,10 +555,10 @@ function lends_from(f: ssasem.Func, lent: boolean[]): boolean {
   return false;
 }
 
-function carried_values(f: ssasem.Func, name: string, a: ssasem.Analysis, rows: Escapes[], ix: Index): boolean[] {
+function carried_values(f: ssasem.Func, name: string, a: ssasem.Analysis, rows: Escapes[], ix: Index, settled: boolean): boolean[] {
   let out = __alloc_bool(f.graph.nvals);
   let me = find(rows, ix, name);
-  let fr = Frame { name: name, me: me, forwards: [], parts: part_roots(f), eager: eager_params(rows, me, f.params.len()) };
+  let fr = Frame { name: name, me: me, forwards: [], parts: part_roots(f), eager: eager_params(rows, me, f.params.len()), settled: settled };
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
     for pos in 0..b.insts.len() {
@@ -697,12 +702,13 @@ function escaping_from(f: ssasem.Func, carried: boolean[], lent: boolean[]): boo
 
 pub struct Transfers { escapes: boolean[], lends: boolean }
 
-// Both summaries use the same lending facts from the current rows.
-pub function transfers(f: ssasem.Func, name: string, a: ssasem.Analysis, rows: Escapes[], ix: Index, escapes: boolean): Transfers {
+// Both summaries use the same lending facts from the current rows. settled
+// marks the pass after the rows of the module stop changing.
+pub function transfers(f: ssasem.Func, name: string, a: ssasem.Analysis, rows: Escapes[], ix: Index, escapes: boolean, settled: boolean): Transfers {
   if (!a.ok) {
     return Transfers { escapes: all_true(f.params.len()), lends: true };
   }
   let lent = lent_out(f, a, rows, ix);
-  let bits: boolean[] = if (escapes) { escaping_from(f, carried_values(f, name, a, rows, ix), lent) } else { [] };
+  let bits: boolean[] = if (escapes) { escaping_from(f, carried_values(f, name, a, rows, ix, settled), lent) } else { [] };
   return Transfers { escapes: bits, lends: lends_from(f, lent) };
 }

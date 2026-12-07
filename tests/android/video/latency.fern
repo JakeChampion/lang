@@ -1,5 +1,5 @@
 // This check counts the access units that a byte-buffer decoder takes before
-// its first frame, with and without the low-latency key.
+// its first frame, with and without the low-latency fields of `Config`.
 import "std/android/video";
 import "std/android/video/capabilities";
 import "std/video/frame";
@@ -132,11 +132,10 @@ struct Measurement { name: string, feature: boolean, inputs: i32, held_all: bool
 
 // The number of access units that the decoder takes before its first frame.
 // `held_all` is true when the decoder gives no frame for the whole stream.
-function measure(env: usize, api: i32, packets: [video.Packet], keys: video.FormatKey[]): Result[Measurement, frame.VideoError] {
-  let config = video.Config { codec: video.H264, format: frame.Format { width: SIDE, height: SIDE }, csd0: [], csd1: [], keys: keys };
-  let request = video.decoder_request(config, 0, 0, 0);
-  let infos = capabilities.prefer_low_latency(capabilities.discover(env, api, request, capabilities.default_limits())?);
-  let selected = match (video.open_selected(config, 0 as usize, request, infos, capabilities.PreferHardware, frame.default_limits())) {
+function measure(env: usize, api: i32, packets: [video.Packet], low: boolean): Result[Measurement, frame.VideoError] {
+  let base = video.default_config(video.H264, frame.Format { width: SIDE, height: SIDE }, [], []);
+  let config = video.Config { ...base, low_latency: low, realtime: low };
+  let selected = match (video.open_preferred(env, api, config, 0 as usize, frame.default_limits())) {
     Ok(value) => value, Err(e) => { return Err(e.error); },
   };
   let decoder = selected.decoder;
@@ -157,8 +156,7 @@ function measure(env: usize, api: i32, packets: [video.Packet], keys: video.Form
 pub function check(env: usize, api: i32): Result[void, frame.VideoError] {
   let packets = encode(env, api)?;
   for low in [false, true] {
-    let keys: video.FormatKey[] = if (low) { [video.low_latency(), video.realtime_priority()] } else { [] };
-    let m = measure(env, api, packets, keys)?;
+    let m = measure(env, api, packets, low)?;
     if (m.inputs == 0) {
       return Err(frame.Platform);
     }

@@ -19,102 +19,6 @@ function output_format(width: i32, height: i32, right: i32, bottom: i32): void;
 @import("libmediandk.so", "mock_output_fields")
 function output_fields(value: i32): void;
 
-@import("libmediandk.so", "mock_format_keys")
-function format_keys(): i32;
-
-function rejected_keys(config: video.Config, limits: frame.Limits): i32 {
-  let many: video.FormatKey[] = [];
-  for _ in 0..33 {
-    many = many.append(video.low_latency());
-  }
-  match (video.open(video.Config { ...config, keys: many }, 123 as usize, limits)) {
-    Err(frame.Limit) => {},
-    _ => {
-      return 301;
-    }
-  }
-  let long = "";
-  for _ in 0..129 {
-    long = long + "k";
-  }
-  for name in ["", "mime", "width", "height", "max-input-size", "csd-0", "csd-1", "low\x00latency", long] {
-    match (video.open(video.Config { ...config, keys: [video.low_latency(), video.FormatKey { name: name, value: 1 }] }, 123 as usize, limits)) {
-      Err(frame.Header) => {},
-      _ => {
-        return 302;
-      }
-    }
-    if (live() != 0 || format_keys() != 0) {
-      return 303;
-    }
-  }
-  return 0;
-}
-
-function vendor_keys(): i32 {
-  let qti = [video.FormatKey { name: "vendor.qti-ext-dec-low-latency.enable", value: 1 }, video.FormatKey { name: "vendor.qti-ext-dec-picture-order.enable", value: 1 }];
-  if (video.vendor_low_latency("OMX.qcom.video.decoder.avc") != qti || video.vendor_low_latency("c2.qti.avc.decoder") != qti) {
-    return 311;
-  }
-  if (video.vendor_low_latency("c2.exynos.h264.decoder") != [video.FormatKey { name: "vendor.rtc-ext-dec-low-latency.enable", value: 1 }]) {
-    return 312;
-  }
-  if (video.vendor_low_latency("OMX.hisi.video.decoder.avc").len() != 2 || video.vendor_low_latency("OMX.amlogic.avc.decoder.awesome") != [video.FormatKey { name: "vendor.low-latency.enable", value: 1 }]) {
-    return 313;
-  }
-  if (video.vendor_low_latency("c2.android.avc.decoder").len() != 0 || video.vendor_low_latency("").len() != 0 || video.vendor_low_latency("c2.qtiother").len() != 0) {
-    return 314;
-  }
-  return 0;
-}
-
-function decoder_keys(config: video.Config, limits: frame.Limits): i32 {
-  mode(0);
-  let rejected = rejected_keys(config, limits);
-  if (rejected != 0) {
-    return rejected;
-  }
-  let vendor = vendor_keys();
-  if (vendor != 0) {
-    return vendor;
-  }
-  let Ok(plain) = video.open(config, 123 as usize, limits) else {
-    return 321;
-  };
-  if (format_keys() != 0) {
-    return 322;
-  }
-  let Ok(_) = plain.close() else {
-    return 323;
-  };
-  let keys = [video.low_latency(), video.realtime_priority(), video.operating_rate(60)];
-  mode(0);
-  let Ok(d) = video.open(video.Config { ...config, keys: keys }, 123 as usize, limits) else {
-    return 324;
-  };
-  if (format_keys() != 7) {
-    return 325;
-  }
-  let Ok(_) = d.close() else {
-    return 326;
-  };
-  mode(0);
-  let name = "c2.qti.avc.decoder";
-  let Ok(named) = video.open_named(video.Config { ...config, keys: [video.low_latency()].concat(video.vendor_low_latency(name)) }, 0 as usize, name, limits) else {
-    return 327;
-  };
-  if (format_keys() != 25) {
-    return 328;
-  }
-  let Ok(_) = named.close() else {
-    return 329;
-  };
-  if (live() != 0) {
-    return 330;
-  }
-  return 0;
-}
-
 struct FormatCase { width: i32, height: i32, right: i32, bottom: i32, error: frame.VideoError }
 
 function rejected_formats(d: video.Decoder): i32 {
@@ -235,7 +139,7 @@ function format_fields(config: video.Config, limits: frame.Limits): i32 {
 }
 
 function main(): i32 {
-  let config = video.Config { codec: video.H264, format: frame.Format { width: 16, height: 8 }, csd0: [0, 0, 0, 1, 103], csd1: [0, 0, 0, 1, 103], keys: [] };
+  let config = video.default_config(video.H264, frame.Format { width: 16, height: 8 }, [0, 0, 0, 1, 103], [0, 0, 0, 1, 103]);
   let limits = frame.Limits { max_pixels: 128, max_packet_bytes: 64 };
   for failure in 1..5 {
     mode(failure);
@@ -371,10 +275,6 @@ function main(): i32 {
   let checked = output_limits(config, limits);
   if (checked != 0) {
     return checked;
-  }
-  let keyed = decoder_keys(config, limits);
-  if (keyed != 0) {
-    return keyed;
   }
   return format_fields(config, limits);
 }

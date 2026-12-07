@@ -1,8 +1,3 @@
-
-
-
-
-
 enum Box { Full(i32), Empty }
 function main(): i32 {
   let b: Box = Full(8);
