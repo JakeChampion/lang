@@ -1,6 +1,6 @@
 # RSA signatures and encryption
 
-This module verifies RSA signatures and encrypts with RSA-OAEP under RFC 8017.
+This module makes and verifies RSA signatures and encrypts with RSA-OAEP under RFC 8017.
 
 ## Model
 
@@ -8,7 +8,9 @@ A public key stores the modulus, exponent, and encoded size. Construction valida
 
 ## Contracts
 
-PKCS#1 v1.5 and PSS are separate verification methods on the public key. Both use an explicit SHA-2 selector and return false for an invalid signature. OAEP encryption takes its seed from the caller. Private key construction and OAEP decryption do not branch or index on a secret value. All failures of a decryption give one error.
+PKCS#1 v1.5 and PSS are separate verification methods on the public key. Both use an explicit SHA-2 selector and return false for an invalid signature. The private key makes PKCS#1 v1.5 signatures. OAEP encryption takes its seed from the caller.
+
+Private key construction, OAEP decryption and signatures do not branch or index on a secret value. All failures of a decryption give one error. Each private operation checks its result with the public key, so a fault gives an error and no value.
 
 ## Module assembly
 
@@ -47,13 +49,15 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<15 constant-time exponentiation>>
 
 <<16 OAEP>>
+
+<<17 PKCS1 signatures>>
 ```
 
 ### `module introduction`
 
 ```fern
 <<module introduction>>=
-// This module verifies RSA signatures and encrypts with RSA-OAEP under RFC 8017.
+// This module makes and verifies RSA signatures and encrypts with RSA-OAEP under RFC 8017.
 ```
 
 ### `dependencies 2`
@@ -82,6 +86,7 @@ pub enum RsaError {
   InvalidExponents,
   MessageTooLong,
   Decryption,
+  SignatureFault,
 }
 ```
 
@@ -135,6 +140,9 @@ pub function (e: RsaError) message(): string {
     },
     Decryption => {
       return "rsa: decryption error";
+    },
+    SignatureFault => {
+      return "rsa: the signature failed its check with the public key";
     }
   }
 }
@@ -727,9 +735,9 @@ function __pow_secret(m: montgomery.Modulus, base: [i64], d: [u8]): i64[] {
 // c^d mod n by the CRT, as Go's crypto/rsa computes it:
 //   m1 = c^dp mod p, m2 = c^dq mod q, h = qinv (m1 - m2) mod p, m = m2 + h q.
 // Each value of the steps is secret. As Go does, the result is checked: m^e
-// must be c again, so a fault in the computation gives an error and no
-// value. Only the verdict of the check is public.
-function __decrypt(key: PrivateKey, c: [u8]): Result[u8[], RsaError] {
+// must be c again, so a fault in the computation gives the error `fault`
+// and no value. Only the verdict of the check is public.
+function __private(key: PrivateKey, c: [u8], fault: RsaError): Result[u8[], RsaError] {
   let mp = montgomery.modulus_of(key.p, key.p_bits);
   let mq = montgomery.modulus_of(key.q, key.q_bits);
   let m1 = __pow_secret(mp, montgomery.from_bytes(mp, c), key.dp);
@@ -748,7 +756,7 @@ function __decrypt(key: PrivateKey, c: [u8]): Result[u8[], RsaError] {
   let verdict = __alloc_u8(1).with(0, diff_c);
   __ct_public(verdict);
   if (verdict[0] != 0) {
-    return Err(Decryption);
+    return Err(fault);
   }
   return Ok(montgomery.plain_bytes(key.m, m));
 }
@@ -861,7 +869,7 @@ pub function (key: PrivateKey) decrypt_oaep(hash: sha2.Hash, c: [u8], label: [u8
   if (c.len() != k || k < 2 * h_len + 2 || __from_be(c).cmp(key.public.n) >= 0) {
     return Err(Decryption);
   }
-  let em = __decrypt(key, c)?;
+  let em = __private(key, c, Decryption)?;
   let seed = __xor_into(__range(em, 1, h_len), __mgf1(hash, __range(em, 1 + h_len, k - h_len - 1), h_len));
   let db = __xor_into(__range(em, 1 + h_len, k - h_len - 1), __mgf1(hash, seed, k - h_len - 1));
   let full = __alloc_u8(k).with(0, em[0]);
@@ -875,5 +883,21 @@ pub function (key: PrivateKey) decrypt_oaep(hash: sha2.Hash, c: [u8], label: [u8
     return Err(Decryption);
   }
   return Ok(__range(full, index + 1, k - index - 1));
+}
+```
+
+### `17 PKCS1 signatures`
+
+RSASSA-PKCS1-v1_5 (RFC 8017 section 8.2.1). The encoded message is public, because it is a function of the message and the digest. The private operation is the one of decryption, with its check.
+
+```fern
+<<17 PKCS1 signatures>>=
+// RSASSA-PKCS1-V1_5-SIGN of msg with the digest `hash`. The signature has
+// the length of the modulus.
+pub function (key: PrivateKey) sign_pkcs1v15(hash: sha2.Hash, msg: [u8]): Result[u8[], RsaError] {
+  let Some(em) = __pkcs1_em(hash, msg, key.public.bytes) else {
+    return Err(MessageTooLong);
+  };
+  return __private(key, em, SignatureFault);
 }
 ```

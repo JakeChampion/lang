@@ -3,6 +3,7 @@ import "./ssa";
 import "./ssadeps";
 import "./ssalive";
 import "./rcsigs";
+import "./ssabytes";
 import "./rcccompact";
 import "./util";
 import "std/string";
@@ -94,6 +95,21 @@ pub function (a: Abis) lookup(name: string): Abi {
     return abi([counted_mode()], false);
   }
   return view_abi(name);
+}
+
+// The ABI of the function `name` that the walk certifies. A byte-view helper
+// that only reads its views has no ABI of its own, and takes each of its
+// `nparams` parameters as a borrow.
+pub function own_abi(abis: Abis, name: string, nparams: i32): Abi {
+  let a = abis.lookup(name);
+  if (a.known || !util.has_str(ssabytes.reading_helpers(), name)) {
+    return a;
+  }
+  let modes: i32[] = [];
+  for i in 0..nparams {
+    modes = modes.append(borrow_mode());
+  }
+  return abi(modes, false);
 }
 
 function env_closure(name: string): boolean {

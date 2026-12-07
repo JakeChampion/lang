@@ -149,6 +149,12 @@ An unclosed quote reports the input length as its offset.
 CSV errors implement `error.Error` and `cmp.Display`.
 The parser permits different row widths and returns no partial result on error.
 
+`std/qr.encode(data, ecc)` encodes bytes as a QR code symbol in byte mode, in the smallest of the versions 1 to 40.
+`encode_with` sets the range of versions and can set the mask.
+The result is a `qr.Code`: the version, the mask, and the modules row by row.
+`Code.text(border, invert)` draws the symbol with Unicode half blocks, two rows for each line of text.
+The module does not decode a symbol.
+
 `convert.TryFrom[T, E]` and `convert.TryInto[T, E]` preserve the concrete error type `E` in their results.
 Use an error type that implements `error.Error` and `cmp.Display`.
 The conversion traits do not convert errors to strings.
