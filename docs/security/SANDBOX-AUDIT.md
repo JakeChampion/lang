@@ -24,7 +24,7 @@ The rules are the table `arg_rules` in `compiler/asmcore.fern`, one per architec
 | `setsockopt` | option | `SO_REUSEADDR`, `SO_BROADCAST`, `SO_KEEPALIVE`, `SO_REUSEPORT`, `SO_ATTACH_REUSEPORT_CBPF`, `TCP_NODELAY`, `TCP_ULP`, `IP_RECVTOS`, `IP_MULTICAST_IF`, `IP_MULTICAST_TTL`, `IP_MULTICAST_LOOP`, `IP_ADD_MEMBERSHIP`, `IP_DROP_MEMBERSHIP`, `IPV6_V6ONLY`, `IPV6_RECVTCLASS`, `IPV6_MULTICAST_IF`, `IPV6_MULTICAST_HOPS`, `IPV6_MULTICAST_LOOP`, `IPV6_ADD_MEMBERSHIP`, `IPV6_DROP_MEMBERSHIP`, `UDP_GRO`, `TLS_TX`, `TLS_RX` |
 | `ioctl` | request | `TCGETS`, `TCSETS`, `TCSETSW`, `TCSETSF`, `TIOCOUTQ`, `TIOCGWINSZ`, `TIOCSWINSZ`, `FICLONE` |
 | `prctl` | option | `PR_SET_PDEATHSIG`, `PR_SET_DUMPABLE`, `PR_GET_TAGGED_ADDR_CTRL`, `PR_PAC_GET_ENABLED_KEYS` |
-| `fcntl` | command | `F_DUPFD`, `F_GETFL`, `F_SETFL`, `F_SETPIPE_SZ`, `F_GETPIPE_SZ` |
+| `fcntl` | command | `F_DUPFD`, `F_SETFD`, `F_GETFL`, `F_SETFL`, `F_SETPIPE_SZ`, `F_GETPIPE_SZ` |
 | `openat` | flags | the bits the runtime and the open options set, so `O_ASYNC`, `O_PATH`, `O_TMPFILE` and an undefined bit are killed |
 | `clone` | flags | `SIGCHLD` alone, the fork of the runtime |
 
