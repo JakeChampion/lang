@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"debug/macho"
 	"encoding/binary"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -351,6 +354,21 @@ func TestArm64DarwinDwarfSymtab(t *testing.T) {
 	}
 }
 
+// llvmDwarfdump is the path of llvm-dwarfdump, or "" when PATH has none. A
+// Linux distribution can install it only with a version suffix.
+func llvmDwarfdump() string {
+	names := []string{"llvm-dwarfdump"}
+	for v := 22; v >= 14; v-- {
+		names = append(names, fmt.Sprintf("llvm-dwarfdump-%d", v))
+	}
+	for _, name := range names {
+		if path, err := exec.LookPath(name); err == nil {
+			return path
+		}
+	}
+	return ""
+}
+
 func TestArm64DarwinEhFrame(t *testing.T) {
 	bin := buildFernCLI(t)
 	dir := t.TempDir()
@@ -445,23 +463,30 @@ func TestArm64DarwinEhFrame(t *testing.T) {
 		}
 	}
 
-	dump, err := exec.LookPath("llvm-dwarfdump")
-	if err != nil {
-		t.Skip("llvm-dwarfdump not on PATH; FDE ranges checked structurally only")
+	dump := llvmDwarfdump()
+	if dump == "" {
+		t.Skip("no llvm-dwarfdump on PATH; FDE ranges checked structurally only")
 	}
 	o, err := exec.Command(dump, "--eh-frame", out).Output()
 	if err != nil {
 		t.Fatalf("llvm-dwarfdump rejects the image's __eh_frame: %v", err)
 	}
-	for _, w := range []string{
-		"Return address column: 30",
-		"DW_CFA_def_cfa_offset: +16",
-		"DW_CFA_offset: W29 -16",
-		"DW_CFA_offset: W30 -8",
-		"DW_CFA_def_cfa_register: W29",
-	} {
+	for _, w := range []string{"Return address column: 30", "DW_CFA_def_cfa_register: W29"} {
 		if !strings.Contains(string(o), w) {
 			t.Errorf("decoded __eh_frame is missing %q", w)
+		}
+	}
+	// A frame of N bytes keeps x29 at the bottom and x30 above it.
+	frames := regexp.MustCompile(`DW_CFA_def_cfa_offset: \+(\d+)`).FindAllStringSubmatch(string(o), -1)
+	if len(frames) == 0 {
+		t.Error("decoded __eh_frame has no DW_CFA_def_cfa_offset")
+	}
+	for _, m := range frames {
+		n, _ := strconv.Atoi(m[1])
+		for _, w := range []string{fmt.Sprintf("DW_CFA_offset: W29 -%d", n), fmt.Sprintf("DW_CFA_offset: W30 -%d", n-8)} {
+			if !strings.Contains(string(o), w) {
+				t.Errorf("decoded __eh_frame has a frame of %d bytes and is missing %q", n, w)
+			}
 		}
 	}
 	if n := strings.Count(string(o), " FDE "); n != len(fdes) {

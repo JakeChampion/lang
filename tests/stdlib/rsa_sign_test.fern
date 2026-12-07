@@ -1,0 +1,94 @@
+import "std/test";
+import "std/crypto/rsa";
+import "std/crypto/sha2";
+import "std/hex";
+import "std/tls/identity";
+
+// A 2048-bit test key from OpenSSL, in PKCS #8 and PKCS #1 form. The
+// signatures of "abc" are the output of `openssl dgst -sign` with this key.
+const KEY_PKCS8: string = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDWCDMOh9xVJSx4\neYZ7zP9WUnbF3zoMHt1JQv0OGXbuO7o1BlseMxeeuL/aXTP38D8NosHmRTnC9Z6j\nRJpNXANTovImAIcLjQ9OYzX6aGDqjvhd5KQq7km/ynFFFmxBlEQw0nGGf9kOSEfB\nOAs726MNIAaduV9b1ESdljz1j73kkgmI+XuOr28ZdNQONJ0/X+BJqVCuuuivVR6y\n/ZUKBzAvW+3P81w1r9Qu4Pt/eud1M0CnJLmYPQOWhw/r5palRMUBehGLoqv67N1t\nzu60g/cjSkF4vcSCvtuH38pQQ/O8GLmU+hr+j58Lh1xzXLQQwAoy08SWCZJskblp\n2xvp6zOvAgMBAAECggEAZlMdNcE2UW6oSCCxbtae7EIYjpkeQ1UuLixclzUNavAb\nIeacAWAj1ro03szYX5z4SCib0t8dsluDMENIEdv/qyin5As0hQ03WB6OW90zGHCp\nxRnecrfhglPiu0jxEJk10LGLnOXae72KsJF+rWtgFJJPF3Dcaiadd0mwcyX5fyCC\nohoIhs9ZIvKNwr+mUZJimMFbIkGu2C+19IMlC0UHvjs95QwA0PeR3jXT5ZMk42pa\nXLx+1klyNmaGd28EBGUPeN3tYlD9KwfeW2PggTosy3dUI/SyAUiEmlUeNGMg2vrK\nnXvST0A5eaeoSPz+tKD31mNSpDv7dtPckLcB5vqeQQKBgQDsVoag9T/Z296fPP4c\ny2pcyQaHxtWesi2ruKkzRhDlMG8B97UUhwp+UJx1z6wU0xiDu1KogLpGYLg5/l/P\ncvhyPlq+RM9LBVwSliB84E7hqTtlfGJICG3W8oVpgr9iGyKLfATFHdGD1WX1lBGG\nPmr73fGEe5nRHsN9hI/P3LO8RwKBgQDn1pspjYIEJTVUkuBXuI2l7IU1UOWjuBNd\nX4E97Q80c3qISs/MfrKliHJTVAtDynkkd0j33wAzv/uBVIde8efC2LbBpIGcq2av\nsIrjIRY3IEdnHrMXYB4NBlqq+qx/FKjfoAv8ZsjR9IcokxnU0ImSkbZZiJ6ft1/v\ntWsK9w3JWQKBgQC8kv2xCH7+EhW78SrBRv2DM1NmmxxwF7OhRSKcqtdoSBEK/N8b\nlfSlfSSaTC3+H8F7usflc3EuHpZgj7tbB119qos1LipIreodWnRpr4DBRgsCmxDA\ncRlTXQdefNjAKu6RZU9ZCMXX7zn/jTm+Z6dteFXxY74Dwgwx5sfpDyzKmQKBgGtK\nFKppM2cptQF7q1jNLrg/ufHPi0Z19Hg8r3nyEBxM6MLUJFBVveT/PTE07rWjqOZo\nUZtsVxKb4Q+cB723o3K3ifQZZmYTqETcJZoxAK/oP0MIoQbLU3zhmOoRceypqfE7\nhvB6vKr1R+tOECE9lL0As+vBXu85FKvBQFVlubqZAoGAFsh3hXrdazsw1v0Tqbo4\nLmjVUaj0XPOt/z4lOmRYXqV/chbolTd8Pr+KaYXIb9R7fBcp5DZasp3JfRHOfEWc\nA4FkScWds4c0mDNhz/J+8aUauyB9lALvnZwF54TNdJ8c0xgk+tL0CYWwDO4FY8/J\ns5dCW7/1IQ7iDJo7W/OMMrM=\n-----END PRIVATE KEY-----\n";
+
+const KEY_PKCS1: string = "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA1ggzDofcVSUseHmGe8z/VlJ2xd86DB7dSUL9Dhl27ju6NQZb\nHjMXnri/2l0z9/A/DaLB5kU5wvWeo0SaTVwDU6LyJgCHC40PTmM1+mhg6o74XeSk\nKu5Jv8pxRRZsQZREMNJxhn/ZDkhHwTgLO9ujDSAGnblfW9REnZY89Y+95JIJiPl7\njq9vGXTUDjSdP1/gSalQrrror1Uesv2VCgcwL1vtz/NcNa/ULuD7f3rndTNApyS5\nmD0DlocP6+aWpUTFAXoRi6Kr+uzdbc7utIP3I0pBeL3Egr7bh9/KUEPzvBi5lPoa\n/o+fC4dcc1y0EMAKMtPElgmSbJG5adsb6eszrwIDAQABAoIBAGZTHTXBNlFuqEgg\nsW7WnuxCGI6ZHkNVLi4sXJc1DWrwGyHmnAFgI9a6NN7M2F+c+Egom9LfHbJbgzBD\nSBHb/6sop+QLNIUNN1gejlvdMxhwqcUZ3nK34YJT4rtI8RCZNdCxi5zl2nu9irCR\nfq1rYBSSTxdw3GomnXdJsHMl+X8ggqIaCIbPWSLyjcK/plGSYpjBWyJBrtgvtfSD\nJQtFB747PeUMAND3kd410+WTJONqWly8ftZJcjZmhndvBARlD3jd7WJQ/SsH3ltj\n4IE6LMt3VCP0sgFIhJpVHjRjINr6yp170k9AOXmnqEj8/rSg99ZjUqQ7+3bT3JC3\nAeb6nkECgYEA7FaGoPU/2dvenzz+HMtqXMkGh8bVnrItq7ipM0YQ5TBvAfe1FIcK\nflCcdc+sFNMYg7tSqIC6RmC4Of5fz3L4cj5avkTPSwVcEpYgfOBO4ak7ZXxiSAht\n1vKFaYK/Yhsii3wExR3Rg9Vl9ZQRhj5q+93xhHuZ0R7DfYSPz9yzvEcCgYEA59ab\nKY2CBCU1VJLgV7iNpeyFNVDlo7gTXV+BPe0PNHN6iErPzH6ypYhyU1QLQ8p5JHdI\n998AM7/7gVSHXvHnwti2waSBnKtmr7CK4yEWNyBHZx6zF2AeDQZaqvqsfxSo36AL\n/GbI0fSHKJMZ1NCJkpG2WYien7df77VrCvcNyVkCgYEAvJL9sQh+/hIVu/EqwUb9\ngzNTZpsccBezoUUinKrXaEgRCvzfG5X0pX0kmkwt/h/Be7rH5XNxLh6WYI+7Wwdd\nfaqLNS4qSK3qHVp0aa+AwUYLApsQwHEZU10HXnzYwCrukWVPWQjF1+85/405vmen\nbXhV8WO+A8IMMebH6Q8sypkCgYBrShSqaTNnKbUBe6tYzS64P7nxz4tGdfR4PK95\n8hAcTOjC1CRQVb3k/z0xNO61o6jmaFGbbFcSm+EPnAe9t6Nyt4n0GWZmE6hE3CWa\nMQCv6D9DCKEGy1N84ZjqEXHsqanxO4bweryq9UfrThAhPZS9ALPrwV7vORSrwUBV\nZbm6mQKBgBbId4V63Ws7MNb9E6m6OC5o1VGo9Fzzrf8+JTpkWF6lf3IW6JU3fD6/\nimmFyG/Ue3wXKeQ2WrKdyX0RznxFnAOBZEnFnbOHNJgzYc/yfvGlGrsgfZQC752c\nBeeEzXSfHNMYJPrS9AmFsAzuBWPPybOXQlu/9SEO4gyaO1vzjDKz\n-----END RSA PRIVATE KEY-----\n";
+
+const EC_KEY: string = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg2GDt0R2Q0eSC/fxU\nJsk8HLLeloG6DMihj9MD753/XAahRANCAAStSJSmc5Z3RpCEjYe+vs6cRQx/0oeH\nPX8XZ6K+Z2oDJcmHVdm+3UdOzNR42Krwea+paV1eDWV9SV2qQGghdE/P\n-----END PRIVATE KEY-----\n";
+
+const SIG_SHA256: string = "d29979053abb9fa07eca9aa1250781d6d248870dd9cafab2082d24cb405ad332472d7ce4cf728401d6011f338d39bedacfb5827d04011618212bfa2c2f99f5f9e1003c7e9464ca684e6cc7e2e538d20d1f8aa01350142cb607e8e2baff22282b83587764eaf4c285faf9bb23c503bd5cc26461050806a8427d2b6a1c1e4e157241dddee09e8ff7c314f844123b992512804e0883dd7a079a2e37dbedac0ddfa33ef02f6ce0f1daec44e35c0afa5bfc2f6cb2fdffc515972e1f9f8052cc905439f25f90bddeef9c986c7b08ae80d4a3cd5837241c1d26809fd40d53a1d6584479c44b38833559f6884bc24c21620ea11c9e123fdf6585e70dfc2fb4dfc54318cb";
+
+const SIG_SHA384: string = "9785d80111922868d2509db6312c9316539cc93cb420899e07003c5d82a19ce37384c0305a737a5d61b8f08dabc46835f2ae250eff556f2fd4db029167943b6f89c656ac4b782d240db436b2204e9af785be71b3155c872945bbf43c2422bb464cce454010cf40ce017fe70b872671cdf669a52f719e617cb64275b4c8fe628c0f4eb04ee97848ca01ca6f9545e3a1bd5264e71284b612a87d477110fa2678b5df4b61d7dc0cc013f3cb48d5edc9677ebed5141b199499f01874b652cecd11eb1f935e64abc71d744215b56ffa09f94354cfb54d91543d01f040aa489ee6f639366937add0702f83ca48687545e5a51183474de5c9d1f91920474bd8c68fb04f";
+
+const SIG_SHA512: string = "ae96c32b59a264dad15519ead2a03c2b1d96b72fa5f3e7f13465d2c1e41e1a67ca447be4a4ebebf7b60d665a7f4ed497b3b9297e6680756584a63b114623c8fbd21ebd9b835f5ee28efc38c144fff3fcc8af205472735b961c8d3eea26d5061ff6c4f28a6dcb7a505bbb847adbfff7ec2082d108d5824eddf558f74be9426807fbbb08c5ad90fd45cb1ea12e11f375ecb192bb253dd6c9aa19a4b8b1cc53085b0aff4adee6e75cb8a48ddde8063b819c7f4ea252f98cc5611a19466c52c03136dcce97f19a9c609fbb94cedb730d018d63513bffaa799afe27445f6c1e08cd0a74656ac9c07a21e963aa22a194bb81770de0181de4cabaf4cc9d3935154ff47e";
+
+function key(text: string): Result[rsa.PrivateKey, identity.KeyError] {
+  return identity.rsa_private_key_from_pem(text);
+}
+
+function signed(k: rsa.PrivateKey, h: sha2.Hash): string {
+  let Ok(sig) = k.sign_pkcs1v15(h, "abc".as_bytes()) else {
+    return "error";
+  };
+  return hex.encode(sig);
+}
+
+function test_openssl_signatures(): test.TestOutcome {
+  for text in [KEY_PKCS8, KEY_PKCS1] {
+    let Ok(k) = key(text) else {
+      return test.fail("the key does not parse");
+    };
+    if (signed(k, sha2.Sha256) != SIG_SHA256) {
+      return test.fail("SHA-256 signature");
+    }
+    if (signed(k, sha2.Sha384) != SIG_SHA384) {
+      return test.fail("SHA-384 signature");
+    }
+    if (signed(k, sha2.Sha512) != SIG_SHA512) {
+      return test.fail("SHA-512 signature");
+    }
+  }
+  return test.pass();
+}
+
+function test_verify_own_signature(): test.TestOutcome {
+  let Ok(k) = key(KEY_PKCS8) else {
+    return test.fail("the key does not parse");
+  };
+  let msg = "a message of some length".as_bytes();
+  let Ok(sig) = k.sign_pkcs1v15(sha2.Sha256, msg) else {
+    return test.fail("no signature");
+  };
+  if (sig.len() != 256) {
+    return test.fail("the signature does not have the length of the modulus");
+  }
+  if (!k.public_key().verify_pkcs1v15(sha2.Sha256, msg, sig)) {
+    return test.fail("the public key does not verify the signature");
+  }
+  return test.assert_false(k.public_key().verify_pkcs1v15(sha2.Sha256, "another message".as_bytes(), sig));
+}
+
+function test_key_errors(): test.TestOutcome {
+  if let Err(identity.KeyError.UnsupportedKey(what)) = identity.private_key_from_pem(KEY_PKCS8) {
+    if (what != "RSA") {
+      return test.fail("a TLS identity refuses RSA: " + what);
+    }
+  } else {
+    return test.fail("a TLS identity takes an RSA key");
+  }
+  if let Err(identity.KeyError.UnsupportedKey(what)) = key(EC_KEY) {
+    if (what != "algorithm 1.2.840.10045.2.1 as an RSA key") {
+      return test.fail("an EC key as an RSA key: " + what);
+    }
+  } else {
+    return test.fail("an EC key is not an RSA key");
+  }
+  if let Err(identity.KeyError.NoKey) = key("-----BEGIN CERTIFICATE-----\nMAA=\n-----END CERTIFICATE-----\n") {
+    return test.pass();
+  }
+  return test.fail("a file with no key block");
+}
+
+function main(): i32 {
+  let r = test.new("std/crypto/rsa signatures");
+  r = r.it("signatures equal the OpenSSL signatures", test_openssl_signatures);
+  r = r.it("the public key verifies a signature", test_verify_own_signature);
+  r = r.it("key errors", test_key_errors);
+  return r.finish();
+}

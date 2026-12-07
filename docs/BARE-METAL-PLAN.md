@@ -328,7 +328,8 @@ Then the early setup is Fern code with effect intrinsics, not assembler.
 as E102. The rule is simple, so a reader can apply it too:
 
 - Each parameter, the result and each annotated local is a scalar.
-- A call names another `@norc` function or a raw memory intrinsic: the
+- A call names another `@norc` function, a C import of at most six integers, or a
+  raw memory intrinsic: the
   `__load_*` and `__store_*` floor, the `__mmio_*` accesses, `__fence`, the
   privileged ops and the bit counts.
 - A string, an array, a struct, a closure, a method, a field access, an index,

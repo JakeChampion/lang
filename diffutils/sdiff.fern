@@ -307,10 +307,11 @@ function die(m: Merge, msg: string): void {
   flush_out(m);
   let _ = m.merged.get().fflush();
   remove_tmp(m);
-  die_child(m.child, msg);
+  quit(m.child, msg);
 }
 
-function die_child(child: i32, msg: string): void {
+// Stop the child and exit. The output file is closed or not in use.
+function quit(child: i32, msg: string): void {
   if (target_os() != "wasi") {
     cancel_child(child);
   }
@@ -877,9 +878,8 @@ function merge(cfg: Cfg, ops: string[]): i32 {
   }
   remove_tmp(m);
   buf_free(m.out);
-  let child = m.child;
   if let Err(e) = w.close() {
-    die_child(child, "fclose: " + gnu.io_error_text(e));
+    quit(r.pid, "fclose: " + gnu.io_error_text(e));
   }
   lfile.close();
   rfile.close();
