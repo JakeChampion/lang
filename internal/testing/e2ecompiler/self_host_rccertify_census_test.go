@@ -174,6 +174,45 @@ function main(): i32 {
 	}
 }
 
+// A byte-view helper that only reads its views has no ABI of its own. Its
+// parameters are borrows, so its body has no unproved value.
+func TestSelfHostRcCertifyReadingHelpersBorrow(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `@noinline
+function probe(b: u8[], c: u8[], set: u8[]): i32 {
+  let v: [u8] = b[1:b.len()];
+  let w: [u8] = c[0:c.len()];
+  let n = __crc32_cksum_array(0, v) + __crc32_ieee_array(1, v) + __mismatch_bytes(v, 0, w, 0, 2);
+  n += __sum_bytes_array(v) + __bsd_sum_bytes(v, 3) + __memchr_bytes(v, 7, 0) + __rmemchr_bytes(v, 7, 0);
+  n += __scan_set_bytes(v, 0, set) + __scan_masks_bytes(v, 0, set);
+  let out = buf_new(16);
+  buf_push_bytes_expanded(out, v, set);
+  return n;
+}
+
+function main(): i32 {
+  let b: u8[] = [1, 2, 3, 7, 9];
+  let c: u8[] = [2, 3, 4];
+  let set: u8[] = [0, 0, 0, 0];
+  return probe(b, c, set);
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=report", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("report compile: exit %d\n%s", code, out)
+	}
+	for _, h := range []string{"crc32", "crc32_ieee", "mismatch", "sum", "bsd", "memchr", "rmemchr", "scan_set", "scan_masks", "expanded"} {
+		re := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census __sem_byte_view_` + h + ` tracked=\d+ unproved=0 findings=0 .* abi=2+$`)
+		if !re.MatchString(out) {
+			t.Errorf("__sem_byte_view_%s: want borrowed parameters and no unproved value:\n%s", h, out)
+		}
+	}
+}
+
 // TestSelfHostRcCertifyEmptyPairWordInAPhi pins that a phi of the int word of
 // a Result is not a box. classfile.need gives back its offset in the word
 // that holds the boxed error on Err. The loop in the inlined classfile.member

@@ -282,6 +282,8 @@ The `let` takes nothing there.
 | Each field taken by a `let` after a call borrowed the whole owner, after a branch that returns, and in each arm | accepted | `handle_fields_taken_after_whole_read` |
 | A field taken by a `let`, then a read of the whole owner | `E051` | `diag_e051_field_taken_then_whole_read` |
 | A field taken by a `let` while a result of a call borrows the owner | `E051` | `diag_e051_field_taken_after_live_loan` |
+| A field taken by a `let` after a call that borrows the owner, when no run uses the result after the `let` | accepted | `handle_field_taken_after_dead_result` |
+| A field taken by a `let` while a copy of a result of a call borrows the owner, or while a lambda holds that result | `E051` | `diag_e051_field_taken_after_copied_result`, `diag_e051_field_taken_after_result_in_lambda` |
 | A field taken by a `let` while an alias holds the owner | `E051` | `diag_e051_field_taken_after_alias` |
 | A field taken by a `let` while an earlier `let` borrows the same field | `E051` | `diag_e051_field_taken_while_field_borrowed` |
 | A field taken by a `let` after a call that can keep the owner in a cell | `E051` | `diag_e051_field_taken_after_cell_store` |

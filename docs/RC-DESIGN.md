@@ -1076,6 +1076,9 @@ miscompile; `internal/testing/e2ecompiler` is primary on a lowering change.
   lowered when a program first needs it, after the program's gate exists, so
   the routines that a program calls there, and the helpers that `ssarc` and
   `ssabytes` generate, have rows in `rcsigs` instead.
+- The certifier reads each parameter of a byte-view helper that only reads
+  its views (`ssabytes.reading_helpers`) as a borrow in the helper's own body
+  (`rccertify.own_abi`).
 - The certifier checks the body of a suspending function, not the frame that
   `suspend.transform_state` adds to it. The transform's tests are the only
   check that a resumed frame restores each word that it saved.
