@@ -625,8 +625,8 @@ func TestDWARFMultiFile(t *testing.T) {
 					if le.Column == 0 {
 						t.Errorf("%s row %d at %#x has no column", fn, i, le.Address)
 					}
-					if le.PrologueEnd != (i == 0) {
-						t.Errorf("%s row %d at %#x prologue_end=%v — exactly the first row past the prologue should carry it", fn, i, le.Address, le.PrologueEnd)
+					if le.PrologueEnd != (i == 1) {
+						t.Errorf("%s row %d at %#x prologue_end=%v — exactly the first row after the declaration row should carry it", fn, i, le.Address, le.PrologueEnd)
 					}
 					if !le.IsStmt {
 						t.Errorf("%s row %d at %#x is not is_stmt", fn, i, le.Address)
