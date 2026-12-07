@@ -8,7 +8,7 @@ Public constants use the runtime error-number convention. Host conversion tables
 
 ## Contracts
 
-The numeric tables and the text tables must remain aligned with the shared strerror table. Host error numbers must pass through conversion before comparison with a public constant.
+The numeric tables and the text tables must remain aligned with the shared strerror table. Host error numbers must pass through conversion before comparison with a public constant. `to_host` gives the host number of a runtime error number, so `from_host(-to_host(e))` is `e` for each number that the host tables carry.
 
 ## Executable example
 
@@ -17,6 +17,19 @@ import "std/errno";
 
 function main(): i32 {
   if (errno.ENOENT != 2 || errno.EINTR != 4) { return 1; }
+  return 0;
+}
+```
+
+```fern test name=std-errno-to-host
+import "std/errno";
+
+function main(): i32 {
+  let carried: i32[] = [errno.EPERM, errno.ENOENT, errno.EAGAIN, errno.ENAMETOOLONG, errno.EINPROGRESS, errno.EADDRINUSE, errno.EAFNOSUPPORT, errno.ECONNREFUSED, errno.ENOTSUP];
+  for e in carried {
+    if (errno.from_host(0 - errno.to_host(e)) != e) { return e; }
+  }
+  if (errno.to_host(0) != 0) { return 1; }
   return 0;
 }
 ```
@@ -242,6 +255,19 @@ pub function from_host(n: i32): i32 {
   return e;
 }
 
+// The host error number of the runtime error number e. A number that the host
+// tables do not carry is returned unchanged.
+pub function to_host(e: i32): i32 {
+  let os = target_os();
+  if (os == "darwin") {
+    return __to_table(__darwin_errnos(), e);
+  }
+  if (os == "wasi" || os == "wasi-http") {
+    return __to_table(__wasi_errnos(), e);
+  }
+  return e;
+}
+
 pub function text(n: i32): string {
   let os = target_os();
   if (os == "darwin") {
@@ -274,6 +300,18 @@ function __from_table(host: i32[], e: i32): i32 {
     return 0;
   }
   return __carried_errnos()[i];
+}
+
+function __to_table(host: i32[], e: i32): i32 {
+  let carried = __carried_errnos();
+  let i = 0;
+  while (i < carried.len()) {
+    if (carried[i] == e && host[i] != 0) {
+      return host[i];
+    }
+    i += 1;
+  }
+  return e;
 }
 
 function __row(numbers: i32[], n: i32): i32 {
