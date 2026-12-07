@@ -132,3 +132,44 @@ function main(): i32 {
 		t.Fatalf("mutants of f: want none missed:\n%s", out)
 	}
 }
+
+// reads starts as the borrowed parameter uses. An update copies it with
+// arr_slice unless the caller lent its last reference, and the exit releases
+// reads only where it is not uses. The copy is a new box, so the phis of reads
+// are twins of uses.
+func TestSelfHostRcCertifyNewBoxBesideAParameter(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `@noinline
+function f(n: i32, uses: i32[], args: i32[][]): i32 {
+  let reads = uses;
+  for row in args {
+    for a in row {
+      if (a >= 0 && a < n) {
+        reads = reads.with(a, reads[a] - 1);
+      }
+    }
+  }
+  return reads[0];
+}
+
+function main(): i32 {
+  let uses: i32[] = [2, 1, 3];
+  return f(3, uses, [[0, 2], [1]]) + uses[0];
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census f tracked=\d+ unproved=0 `).MatchString(out) {
+		t.Fatalf("f: want no unproved value:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants f refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of f: want none missed:\n%s", out)
+	}
+}
