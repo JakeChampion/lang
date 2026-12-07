@@ -402,7 +402,11 @@ function open_live_avc(window: usize, format: frame.Format, csd: nal.Config): Re
 `low_latency` sets the `low-latency` key of Android 30. `realtime` sets `priority` to 0.
 `keys` adds vendor integer keys, for example `vendor.qti-ext-dec-low-latency.enable`.
 `CodecInfo.low_latency` reports `FEATURE_LowLatency`. With `low_latency`, `open_preferred` tries those codecs first in each policy rank.
-No emulator or device measurement of the delay to the first output is on record.
+`tests/android/video/latency.fern` gives raw Annex B access units to a byte-buffer decoder.
+It counts the access units before the first frame, without the low-latency fields and with them.
+The emulator check records the two counts in `metrics.json`. It does not compare them, because a decoder can give one count for the two.
+On the API 36 emulator, `c2.goldfish.h264.decoder` gave its first frame after one access unit in the two cases. It does not declare the feature.
+No measurement on a physical device is on record.
 
 ## Android discovery, export, and playback
 
