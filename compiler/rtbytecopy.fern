@@ -4,10 +4,17 @@ pub function is_helper(name: string): boolean {
   return name == "__fern_bytes_append_range" || name == "__fern_bytes_write_range" || name == "__fern_bytes_append_back" || util.has_str(kernel_names(), name);
 }
 
-// The fill and move kernels for elements of 1, 2, 4 and 8 bytes, and the
-// slide of u16 elements. A shift is the log2 of the bytes of an element.
+// The fill and move kernels for elements of 1, 2, 4 and 8 bytes, the write
+// kernels for elements of 2, 4 and 8 bytes, and the slide of u16 elements. A
+// shift is the log2 of the bytes of an element.
 pub function kernel_names(): string[] {
-  return ["__fern_arr_fill_u8", "__fern_arr_fill_u16", "__fern_arr_fill_u32", "__fern_arr_fill_u64", "__fern_arr_move_u8", "__fern_arr_move_u16", "__fern_arr_move_u32", "__fern_arr_move_u64", slide_name()];
+  return ["__fern_arr_fill_u8", "__fern_arr_fill_u16", "__fern_arr_fill_u32", "__fern_arr_fill_u64", "__fern_arr_move_u8", "__fern_arr_move_u16", "__fern_arr_move_u32", "__fern_arr_move_u64", "__fern_arr_write_u16", "__fern_arr_write_u32", "__fern_arr_write_u64", slide_name()];
+}
+
+// A write kernel takes a source and two offsets. Each other kernel takes one
+// argument less.
+pub function is_write(name: string): boolean {
+  return name.starts_with("__fern_arr_write_");
 }
 
 pub function slide_name(): string {
@@ -20,6 +27,14 @@ pub function fill_name(shift: i32): string {
 
 pub function move_name(shift: i32): string {
   return "__fern_arr_move" + width_suffix(shift);
+}
+
+// The write of a byte array has the name that its append and back helpers share.
+pub function write_name(shift: i32): string {
+  if (shift == 0) {
+    return "__fern_bytes_write_range";
+  }
+  return "__fern_arr_write" + width_suffix(shift);
 }
 
 function width_suffix(shift: i32): string {
@@ -42,22 +57,29 @@ function kernel_shift(name: string): i32 {
 }
 
 // `kernels` are the names from kernel_names() that the module calls.
-// `src_view` sets $p and $sn to the bytes and the length of the byte view in
-// $src.
+// `src_view` sets $p and $sn to the first element and the length of the
+// array or view in $src.
 pub function wasm_source(append: boolean, write: boolean, back: boolean, kernels: string[], src_view: string): string {
   let out = "  (func $__fern_bytes_copy_bounds (param $a i32) (param $from i32) (param $n i32)\n"
     + "    (if (i32.or (i32.gt_u (local.get $from) (i32.load (local.get $a))) (i32.gt_s (local.get $n) (i32.sub (i32.load (local.get $a)) (local.get $from)))) (then (call $__fern_abort_arr) (unreachable))))\n";
-  if (kernels.len() > 0) {
+  if (kernels.len() > 0 || write) {
     out += wasm_sole();
   }
   let fill = false;
   let move = false;
+  let wide = write;
+  if (write) {
+    out += wasm_write_as("__fern_bytes_write_range", 1);
+  }
   for name in kernels {
     if (name.starts_with("__fern_arr_fill")) {
       out += wasm_fill(name);
       fill = true;
     } else if (name == slide_name()) {
       out += wasm_slide();
+    } else if (is_write(name)) {
+      out += wasm_write_as(name, 1 << kernel_shift(name));
+      wide = true;
     } else {
       out += "  (func $" + name + " (param $n i32) (param $from i32) (param $at i32) (param $a i32) (result i32)\n"
         + "    (call $__fern_arr_move (local.get $a) (local.get $at) (local.get $from) (local.get $n) (i32.const " + util.i32_to_string(1 << kernel_shift(name)) + ")))\n";
@@ -70,7 +92,7 @@ pub function wasm_source(append: boolean, write: boolean, back: boolean, kernels
   if (append) {
     out += wasm_append();
   }
-  if (write) {
+  if (wide) {
     out += wasm_write(src_view);
   }
   if (back) {
@@ -219,20 +241,19 @@ function wasm_appended(): string {
     + "    (local.get $r))\n";
 }
 
+function wasm_write_as(name: string, size: i32): string {
+  return "  (func $" + name + " (param $n i32) (param $from i32) (param $src i32) (param $at i32) (param $a i32) (result i32)\n"
+    + "    (call $__fern_arr_write (local.get $a) (local.get $at) (local.get $src) (local.get $from) (local.get $n) (i32.const " + util.i32_to_string(size) + ")))\n";
+}
+
 function wasm_write(src_view: string): string {
-  return "  (func $__fern_bytes_write_range (param $n i32) (param $from i32) (param $src i32) (param $at i32) (param $a i32) (result i32)\n"
-    + "    (local $len i32) (local $cap i32) (local $r i32) (local $p i32) (local $sn i32)\n"
+  return "  (func $__fern_arr_write (param $a i32) (param $at i32) (param $src i32) (param $from i32) (param $n i32) (param $size i32) (result i32)\n"
+    + "    (local $r i32) (local $p i32) (local $sn i32)\n"
     + "    (if (i32.le_s (local.get $n) (i32.const 0)) (then (return (local.get $a))))\n"
     + src_view
     + "    (if (i32.or (i32.gt_u (local.get $from) (local.get $sn)) (i32.gt_s (local.get $n) (i32.sub (local.get $sn) (local.get $from)))) (then (call $__fern_abort_arr) (unreachable)))\n"
     + "    (call $__fern_bytes_copy_bounds (local.get $a) (local.get $at) (local.get $n))\n"
-    + "    (local.set $len (i32.load (local.get $a))) (local.set $r (local.get $a))\n"
-    + "    (if (i32.ne (i32.load (i32.sub (local.get $a) (i32.const 8))) (i32.const 1)) (then\n"
-    + "      (local.set $cap (i32.load offset=4 (local.get $a)))\n"
-    + "      (local.set $r (call $__fern_arr_elems (local.get $cap) (i32.const 1)))\n"
-    + "      (i32.store (local.get $r) (local.get $len)) (i32.store offset=4 (local.get $r) (local.get $cap))\n"
-    + "      (memory.copy (i32.add (local.get $r) (i32.const 8)) (i32.add (local.get $a) (i32.const 8)) (local.get $len))))\n"
-    + "    (memory.copy (i32.add (i32.add (local.get $r) (i32.const 8)) (local.get $at)) (i32.add (local.get $p) (local.get $from)) (local.get $n))\n"
-    + "    (if (i32.ne (local.get $r) (local.get $a)) (then (drop (call $__fern_arr_dec (local.get $a)))))\n"
+    + "    (local.set $r (call $__fern_arr_sole (local.get $a) (local.get $size)))\n"
+    + "    (memory.copy (i32.add (i32.add (local.get $r) (i32.const 8)) (i32.mul (local.get $at) (local.get $size))) (i32.add (local.get $p) (i32.mul (local.get $from) (local.get $size))) (i32.mul (local.get $n) (local.get $size)))\n"
     + "    (local.get $r))\n";
 }

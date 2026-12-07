@@ -1,0 +1,26 @@
+// for i in 0..n { a = a.with(at + i, src[from + i]) } for elements of 2^shift
+// bytes. `src` is an array or a view of an array.
+function __fern_arr_write(own a: i32[], at: i32, src: usize, from: i32, n: i32, shift: i32): i32[] {
+  if (n <= 0) {
+    return a;
+  }
+  let sn = 0;
+  let sp: usize = 0;
+  if ((src as i32 & 2) != 0) {
+    let base = src - 2;
+    sn = __load_i32(base + 8);
+    sp = __raw_load_ptr(base, 0);
+  } else {
+    sn = __load_i32(src);
+    sp = src + 8;
+  }
+  if (from as u32 > sn as u32 || n > sn - from) {
+    __fern_oob_abort();
+  }
+  if (at as u32 > a.len() as u32 || n > a.len() - at) {
+    __fern_oob_abort();
+  }
+  let out = __fern_arr_sole(a, shift);
+  __fern_arr_copy_bytes(__raw_arr_ptr(out) + 8 + (at as usize << shift as usize), sp + (from as usize << shift as usize), n as usize << shift as usize);
+  return out;
+}
