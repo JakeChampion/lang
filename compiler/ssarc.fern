@@ -4569,7 +4569,7 @@ function frame(f: ssasem.Func): irtables.LowerState {
     }
   }
   for pieces in f.dbg_pieces {
-    let t = dbg_in_place(f, pieces.ty, [], pieces.values.len());
+    let t = dbg_param_parts(f, pieces.ty, pieces.values.len());
     if (t != "") {
       r = irtables.LowerState { ...r, dbg_pieces: r.dbg_pieces.append(irtables.DebugPieces { name: pieces.name, ty: t, slots: pieces.values }) };
     }
@@ -4656,6 +4656,26 @@ function dbg_record_members(f: ssasem.Func, rec: semrecords.Record, open: string
     out = dbg_member(out, fl.name, ft, slot);
   }
   return out;
+}
+
+// The type of a parameter passed as its parts. A field that param_layout
+// passes as its scalars is held in place over them.
+function dbg_param_parts(f: ssasem.Func, t: typeinfo.Type, slots: i32): string {
+  let lay = semscalarreturn.param_layout(f, t);
+  if (lay.types.len() == 0) {
+    return dbg_in_place(f, t, [], slots);
+  }
+  let fields = f.records.list[semrecords.find(f.records, t)].fields;
+  let members = "";
+  for j in 0..fields.len() {
+    let ft = dbg_type(f, fields[j].ty, []);
+    if (lay.nested[j]) {
+      let end = if (j + 1 < lay.start.len()) { lay.start[j + 1] } else { lay.types.len() };
+      ft = dbg_in_place(f, fields[j].ty, [], end - lay.start[j]);
+    }
+    members = dbg_member(members, fields[j].name, ft, lay.start[j]);
+  }
+  return "&" + dbg_type_name(typeinfo.spelling(t)) + "@" + util.i32_to_string(slots * 8) + "{" + members + "}";
 }
 
 // A record or Option held in place over `slots` slots: an Option's flag comes first, then its payload.
