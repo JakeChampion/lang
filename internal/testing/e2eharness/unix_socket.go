@@ -1,64 +1,5 @@
 package e2eharness
 
-func UnixSocketProbe() string {
-	return `import "std/clock";
-import "std/time";
-import "std/string";
-import "std/net";
-
-// recv reads once from sock within five seconds: the bytes, none at the end
-// of the stream, when nothing came, or when the read failed.
-function recv(sock: Socket, max: i32): u8[] {
-    match (net.read_watched(sock, max, time.duration_millis(5000), 1)) {
-        Ok(net.Chunk(b)) => { return b; },
-        _ => {}
-    }
-    let none: u8[] = [];
-    return none;
-}
-
-function fail(n: i32): i32 {
-    print(n.to_string());
-    return n;
-}
-
-function enametoolong(): i32 {
-    if (target_os() == "darwin") { return 63; }
-    return 36;
-}
-
-function main(): i32 {
-    let path: string = "/tmp/fern-unix-" + ((clock.unix_millis() % (1000000 as i64)) as i32).to_string();
-    let ln: Socket = unix_listen(path, 4);
-    if (ln.fd < 0) { return fail(1); }
-    let c: Socket = unix_connect(path);
-    if (c.fd < 0) { return fail(2); }
-    let a: Socket = tcp_accept(ln);
-    if (a.fd < 0) { return fail(3); }
-    if (tcp_send_bytes(c, [104u8, 105u8]) != 2) { return fail(4); }
-    let got: u8[] = recv(a, 16);
-    if (got.len() != 2 || got[0] != 104u8 || got[1] != 105u8) { return fail(5); }
-    if (tcp_send_bytes(a, [121u8, 111u8]) != 2) { return fail(6); }
-    let back: u8[] = recv(c, 16);
-    if (back.len() != 2 || back[0] != 121u8) { return fail(7); }
-    if (unix_listen(path, 4).fd >= 0) { return fail(8); }
-    tcp_close(a);
-    tcp_close(c);
-    tcp_close(ln);
-    match (remove_file(path)) {
-        Ok(_) => {},
-        Err(e) => { return fail(9); },
-    }
-    if (unix_connect(path).fd != 0 - 2) { return fail(10); }
-    let long: string = "/tmp/" + "a".repeat(120);
-    if (unix_listen(long, 4).fd != 0 - enametoolong()) { return fail(11); }
-    if (unix_connect(long).fd != 0 - enametoolong()) { return fail(12); }
-    print("ok");
-    return 42;
-}
-`
-}
-
 func NetUnixProbe() string {
 	return `import "std/clock";
 import "std/time";
@@ -96,21 +37,25 @@ function main(): i32 {
     let Ok(a) = net.accept(ln) else { return fail(3); };
     if (tcp_send_bytes(c, [104u8, 105u8]) != 2) { return fail(4); }
     let got: u8[] = recv(a, 16);
-    if (got.len() != 2 || got[0] != 104u8) { return fail(5); }
+    if (got.len() != 2 || got[0] != 104u8 || got[1] != 105u8) { return fail(5); }
+    if (tcp_send_bytes(a, [121u8, 111u8]) != 2) { return fail(6); }
+    let back: u8[] = recv(c, 16);
+    if (back.len() != 2 || back[0] != 121u8) { return fail(7); }
     match (net.listen_unix(path, 4)) {
-        Ok(fd) => { return fail(6); },
-        Err(e) => { if (!e.eq(net.AddrInUse)) { return fail(7); } },
+        Ok(fd) => { return fail(8); },
+        Err(e) => { if (!e.eq(net.AddrInUse)) { return fail(9); } },
     }
     tcp_close(a);
     tcp_close(c);
     tcp_close(ln);
     match (remove_file(path)) {
         Ok(_) => {},
-        Err(e) => { return fail(8); },
+        Err(e) => { return fail(10); },
     }
-    if (errno_of(net.connect_unix(path)) != errno.ENOENT) { return fail(9); }
+    if (errno_of(net.connect_unix(path)) != errno.ENOENT) { return fail(11); }
     let long: string = "/tmp/" + "a".repeat(120);
-    if (errno_of(net.listen_unix(long, 4)) != errno.ENAMETOOLONG) { return fail(10); }
+    if (errno_of(net.listen_unix(long, 4)) != errno.ENAMETOOLONG) { return fail(12); }
+    if (errno_of(net.connect_unix(long)) != errno.ENAMETOOLONG) { return fail(13); }
     print("ok");
     return 42;
 }

@@ -23,6 +23,8 @@ import "std/rand";
 import "std/string";
 import "std/clock";
 import "std/signal";
+import "std/net";
+import "std/errno";
 
 pub struct VInt { v: i32, is_char: boolean, is_byte: boolean }
 
@@ -3310,7 +3312,7 @@ function host_enosys(): Value {
 }
 
 function enosys_error(path: string): Value {
-  return io_err_value(Other(path, "Function not implemented", enosys_errno()));
+  return io_err_value(IoError.Other(path, "Function not implemented", enosys_errno()));
 }
 
 // A worker that exits has no result, which stops the program as the join of
@@ -4442,6 +4444,23 @@ function socket_number(s: Socket): Value {
   return socket_word(s.fd);
 }
 
+// The builtin's result for a std/net open: the socket, or the negated host
+// errno. A failure with no carried errno is EIO, so it stays negative.
+function opened_socket(r: Result[Socket, net.NetError]): Value {
+  match (r) {
+    Ok(s) => {
+      return socket_number(s);
+    },
+    Err(e) => {
+      let n = e.errno();
+      if (n == 0) {
+        n = errno.EIO;
+      }
+      return socket_word(-errno.to_host(n));
+    }
+  }
+}
+
 function call_host_net(name: string, args: Value[]): Value {
   if (name == "__socket_from_fd") {
     return socket_word(arg_i32(args, 0));
@@ -4750,8 +4769,8 @@ function call_host_system(heap: interpheap.Heap, name: string, args: Value[]): V
     "prctl_query" => v_int64(prctl_query(arg_i32(args, 0))),
     "getcwd" => string_result_value(getcwd()),
     "chdir" => void_result_value(chdir(arg_str(args, 0))),
-    "unix_listen" => socket_number(unix_listen(arg_str(args, 0), arg_i32(args, 1))),
-    "unix_connect" => socket_number(unix_connect(arg_str(args, 0))),
+    "unix_listen" => opened_socket(net.listen_unix(arg_str(args, 0), arg_i32(args, 1))),
+    "unix_connect" => opened_socket(net.connect_unix(arg_str(args, 0))),
     "timer_fd" => v_int(timer_fd(arg_i32(args, 0))),
     "sysctl" => call_host_sysctl(heap, arg_i32s(args, 0)),
     _ => v_err("undefined function: " + name),
@@ -5089,14 +5108,14 @@ function io_error_named(e: IoError, entry: string): IoError {
     InvalidUtf8(_) => {
       return InvalidUtf8(entry);
     },
-    Interrupted => {
-      return Interrupted;
+    IoError.Interrupted => {
+      return IoError.Interrupted;
     },
     Unsupported => {
       return Unsupported;
     },
-    Other(_, m, n) => {
-      return Other(entry, m, n);
+    IoError.Other(_, m, n) => {
+      return IoError.Other(entry, m, n);
     }
   }
 }

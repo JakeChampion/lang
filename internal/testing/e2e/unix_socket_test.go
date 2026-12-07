@@ -15,7 +15,6 @@ var unixProbes = []struct {
 	name string
 	src  func() string
 }{
-	{"raw", e2eharness.UnixSocketProbe},
 	{"std_net", e2eharness.NetUnixProbe},
 }
 
@@ -77,8 +76,13 @@ func TestWASMUnixSocketRefused(t *testing.T) {
 	fern := buildFernCLI(t)
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "u.fern")
-	src := `function main(): i32 {
-    return unix_listen("/tmp/x", 4).fd;
+	src := `import "std/net";
+
+function main(): i32 {
+    match (net.listen_unix("/tmp/x", 4)) {
+        Ok(s) => { return s.fd; },
+        Err(e) => { return e.errno(); }
+    }
 }
 `
 	if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
@@ -90,7 +94,7 @@ func TestWASMUnixSocketRefused(t *testing.T) {
 	if err := emit.Run(); err == nil {
 		t.Fatalf("expected a refusal for unix_listen on wasm32-wasi, got success")
 	}
-	for _, want := range []string{"E066", "unix_listen", srcPath} {
+	for _, want := range []string{"E066", "required by `unix_listen` (reached via \"listen_unix\" from module \"net\")"} {
 		if !bytes.Contains(eb.Bytes(), []byte(want)) {
 			t.Errorf("refusal missing %q:\n%s", want, eb.String())
 		}
