@@ -673,7 +673,10 @@ token hold a plain count. A null constant and a borrow are not free. Any other d
 than a finding. A call that returns its operand or a fresh box
 (`__fern_arr_concat`, `rcsigs.effect_kept_or_same`) leaves the operand its
 unit and gives the result a fresh one. On the edge where a test finds the two
-are one box, the result takes the operand's units and the fresh unit goes.
+are one box, the fresh unit goes. The result holds the unit that the call
+took from the operand, and the operand keeps the rest. The other edge
+releases that unit from the operand, so the two edges agree. Where the operand
+is a literal, the result is that literal too.
 Where the operand is not the box of a key, the result is not that box either.
 The lowering leaves such a call unmarked where the operand may be a box that
 the frame does not hold (`concat_borrowed`). The result of an unmarked call

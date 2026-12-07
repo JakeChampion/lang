@@ -3651,8 +3651,8 @@ function releases_root(w: Walk, id: i32, r: i32): boolean {
 }
 
 // On the edge where a call's result is its operand (effect_kept_or_same),
-// the two are one box. The result takes the operand's units, and the fresh
-// unit of the result was never there.
+// the two are one box. The result holds the unit that the call took from the
+// operand, and its fresh unit was never there.
 function same_box_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
   let t = w.f.blocks[bi].term;
   if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
@@ -3780,6 +3780,14 @@ function took_operand(own p: Progress, w: Walk, result: i32, operand: i32): Prog
       return p;
     }
     held = on_side_of(p.state[kr], flat(held));
+  } else if (held == free()) {
+    // Both names are the literal.
+    return Progress { ...p, state: p.state.with(kr, free()) };
+  } else if (units(held) >= 1) {
+    // The unit that the call took from the operand. The other edge releases
+    // it from the operand, so both edges agree on the operand's count.
+    let freed = is_free(held);
+    return Progress { ...p, state: p.state.with(kr, holding(1, freed)).with(ko, holding(units(held) - 1, freed)) };
   }
   return Progress { ...p, state: p.state.with(kr, held).with(ko, 0) };
 }
