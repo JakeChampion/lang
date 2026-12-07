@@ -147,7 +147,7 @@ pub function certify_or_refuse(fn_name: string, lifted: ssa.SFunc, ops: ir.Op[],
       return 0;
     }
   }
-  let r = rccertify.certify(f, ops, g.abis.lookup(fn_name), g.abis, g.rc, g.rcops);
+  let r = rccertify.certify(f, ops, rccertify.own_abi(g.abis, fn_name, f.nparams), g.abis, g.rc, g.rcops);
   if (mode == 1 || mode == 3) {
     report_one(fn_name, f, r, g);
     if (mode == 3 && r.findings.len() == 0 && r.failed == "") {
@@ -186,7 +186,7 @@ function report_one(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate)
   for x in r.findings {
     eprint("FERN_RC_CERTIFY: finding " + rccertify.render(fn_name, x));
   }
-  census_line(fn_name, r, g);
+  census_line(fn_name, f, r, g);
   dump_if_asked(fn_name, f);
 }
 
@@ -364,7 +364,7 @@ function mutants(fn_name: string, f: ssa.SFunc, ops: ir.Op[], g: Gate, r: rccert
   for kind in 0..3 {
     let m = mutant(f, g, kind);
     if (m.blocks.len() > 0) {
-      let mr = rccertify.certify(m, ops, g.abis.lookup(fn_name), g.abis, g.rc, g.rcops);
+      let mr = rccertify.certify(m, ops, rccertify.own_abi(g.abis, fn_name, f.nparams), g.abis, g.rc, g.rcops);
       if (mr.findings.len() > 0) {
         outcomes = outcomes.append("refuted");
       } else if (mr.failed != "" || mr.unproved > r.unproved) {
@@ -428,7 +428,7 @@ function counting(ins: ssa.SInst, g: Gate, effect: i32): boolean {
   return s.known && s.arg == 0 && s.effect == effect;
 }
 
-function census_line(fn_name: string, r: rccertify.Report, g: Gate): void {
+function census_line(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate): void {
   if (g.census == 0 as usize) {
     return;
   }
@@ -444,7 +444,7 @@ function census_line(fn_name: string, r: rccertify.Report, g: Gate): void {
   for name in r.opaque {
     line = line + " opaque=" + name;
   }
-  let own = g.abis.lookup(fn_name);
+  let own = rccertify.own_abi(g.abis, fn_name, f.nparams);
   if (!own.known) {
     line += " abi=unknown";
   } else {
