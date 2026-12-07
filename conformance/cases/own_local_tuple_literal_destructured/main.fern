@@ -1,0 +1,39 @@
+// A name that a tuple pattern binds from a fresh element of a tuple literal
+// is owned, so it can move into an own parameter at its last use (#19840).
+struct Handle { fd: i32[] }
+struct Pair { a: Handle, b: Handle }
+
+@noinline function (own h: Handle) close(): i32 { return h.fd.len(); }
+@noinline function make(k: i32): Pair { return Pair { a: Handle { fd: [k] }, b: Handle { fd: [k, k] } }; }
+@noinline function eat_two(own p: Pair): i32 { return p.a.close() + p.b.close(); }
+
+@noinline function flat(): i32 {
+  let (q, n) = (make(1), 4);
+  return eat_two(q) + n;
+}
+
+@noinline function nested(): i32 {
+  let ((q, _), r) = ((make(2), true), make(3));
+  return eat_two(q) + eat_two(r);
+}
+
+@noinline function matched(): i32 {
+  let (s, _) = (Some(make(4)), 0);
+  match (s) {
+    Some(p) => {
+      return eat_two(p);
+    },
+    None => {
+      return 0;
+    }
+  }
+  return 0;
+}
+
+function main(): i32 {
+  let r: i32 = flat() + nested() + matched();
+  if (__rc_underflow_count() != 0) {
+    return 99;
+  }
+  return r;
+}

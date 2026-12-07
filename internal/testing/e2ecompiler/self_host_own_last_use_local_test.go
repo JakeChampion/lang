@@ -42,6 +42,26 @@ func TestSelfHostOwnSiblingScopeNames(t *testing.T) {
 	}
 }
 
+// The names that a tuple pattern binds from the fresh elements of a tuple
+// literal move into own parameters (#19840), and the moves leave the heap
+// balanced.
+func TestSelfHostOwnTupleLiteralDestructured(t *testing.T) {
+	prog, err := os.ReadFile(filepath.Join(langSrcAbs(t, "conformance"), "cases", "own_local_tuple_literal_destructured", "main.fern"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cli := buildSelfHostCLI(t)
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		t.Run(target, func(t *testing.T) {
+			stderr, code := cli.exitOf(t, string(prog), target, "FERN_LEAKCHECK=1")
+			if code != 16 {
+				t.Fatalf("exit %d, want 16 (99 is an rc underflow)\n%s", code, stderr)
+			}
+			assertBalancedCensus(t, stderr)
+		})
+	}
+}
+
 // The fields that a destructure takes from an own parameter move into own
 // method receivers (#14101), and the moves leave the heap balanced.
 func TestSelfHostOwnDestructuredReceiver(t *testing.T) {

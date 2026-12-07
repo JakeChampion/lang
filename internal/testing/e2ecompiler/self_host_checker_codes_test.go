@@ -298,6 +298,15 @@ var tupleProjectionCases = []struct {
 	{"tuple-projection-lent-call-result", tupleProjection(`function f(t: (boolean, R)): i32 { return eat(same(t).1); }`), []string{"E051"}},
 	{"tuple-projection-lent-call-result-local", tupleProjection(`function f(t: (boolean, R)): i32 { let r = same(t).1; return eat(r); }`), []string{"E051"}},
 	{"tuple-projection-nested-lent-call-result", tupleProjection(`function f(t: (i32, (boolean, R))): i32 { return eat(same(t).1.1); }`), []string{"E051"}},
+	{"tuple-literal-destructure-fresh-element", tupleProjection(`function mk(): R { return R { a: [], n: 1, t: None }; }
+function f(): i32 { let (q, _) = (mk(), 0); return eat(q); }`), nil},
+	{"tuple-literal-destructure-nested-fresh-element", tupleProjection(`function mk(): R { return R { a: [], n: 1, t: None }; }
+function f(): i32 { let ((q, _), k) = ((mk(), true), 2); return eat(q) + k; }`), nil},
+	{"tuple-literal-destructure-match-payload", tupleProjection(`function mk(): R { return R { a: [], n: 1, t: None }; }
+function f(): i32 { let (s, _) = (Some(mk()), 0); match (s) { Some(p) => { return eat(p); }, None => { return 0; } } return 0; }`), nil},
+	{"tuple-literal-destructure-borrowed-element", tupleProjection(`function f(r: R): i32 { let (q, _) = (r, 0); return eat(q); }`), []string{"E051"}},
+	{"tuple-literal-destructure-borrowed-beside-fresh", tupleProjection(`function mk(): R { return R { a: [], n: 1, t: None }; }
+function f(r: R): i32 { let (_, q) = (mk(), r); return eat(q); }`), []string{"E051"}},
 }
 
 const exitPrelude = "struct W { d: i32[], n: i32 }\nfunction eat(own w: W): i32 { return w.n + w.d.len(); }\n"

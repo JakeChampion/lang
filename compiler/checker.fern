@@ -23214,6 +23214,9 @@ function lu_sel_at(f: LuFacts, line: i32, col: i32): string {
 }
 
 function lu_destr_vars(v: ast.StmtVar, own vars: LuVar[]): LuVar[] {
+  if let Some(parts) = lu_tuple_parts(v.destr, v.init) {
+    return lu_tuple_part_vars(v.destr, parts, vars);
+  }
   let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
   let init: ast.Expr = none;
   if (v.destr.at.len() == 0) {
@@ -23230,6 +23233,32 @@ function lu_destr_vars(v: ast.StmtVar, own vars: LuVar[]): LuVar[] {
       vars = lu_nested_vars(b.nested[0], vars);
     } else {
       vars = vars.append(LuVar { name: b.name, init: init });
+    }
+  }
+  return vars;
+}
+
+// The elements of a tuple literal that a tuple pattern binds one to one.
+function lu_tuple_parts(group: ast.Destr, init: ast.Expr): Option[ast.Expr[]] {
+  let ast.ExprTuple(tuple) = init else {
+    return None;
+  };
+  if (ast.record_destr(group) || group.rest_written || group.at.len() != 0 || tuple.elements.len() != group.binds.len()) {
+    return None;
+  }
+  return Some(tuple.elements);
+}
+
+// Each name of a tuple pattern over a tuple literal, with its element as its init.
+function lu_tuple_part_vars(group: ast.Destr, parts: ast.Expr[], own vars: LuVar[]): LuVar[] {
+  for i in 0..parts.len() {
+    let b = group.binds[i];
+    if (b.nested.len() == 0) {
+      vars = vars.append(LuVar { name: b.name, init: parts[i] });
+    } else if let Some(inner) = lu_tuple_parts(b.nested[0], parts[i]) {
+      vars = lu_tuple_part_vars(b.nested[0], inner, vars);
+    } else {
+      vars = lu_nested_vars(b.nested[0], vars);
     }
   }
   return vars;
