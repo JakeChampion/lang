@@ -29004,12 +29004,14 @@ function ow_branch_stmts(body: ast.Stmt[]): ast.Stmt[] {
 // A later iteration starts from the end of the body, when the end is
 // reachable, and from each continue. Each break joins the moved set after
 // the loop. A jump to an outer loop goes on to that loop.
-function ow_loop(label: string, body: ast.Stmt[], entry: MovedEntry[], ctx: OwnCtx): OwnWalk {
+// fresh holds the names that each round binds again, such as the variable of
+// a for-each.
+function ow_loop(label: string, body: ast.Stmt[], entry: MovedEntry[], fresh: string[], ctx: OwnCtx): OwnWalk {
   let moved = ow_loop_entry(entry, body, ctx);
   let depth = ctx.loops.len();
   let lctx = OwnCtx { ...ctx, in_loop: true, loops: ctx.loops.append(label), jumps: ow_fresh_jumps() };
   let r = ow_stmts(body, moved, lctx);
-  let back = r.moved;
+  let back = ow_moves_without(r.moved, fresh);
   let any = !ow_block_diverges(body, ctx.noret);
   let after = moved;
   let exits: MovedEntry[][] = [];
@@ -29018,7 +29020,8 @@ function ow_loop(label: string, body: ast.Stmt[], entry: MovedEntry[], ctx: OwnC
     entries = entries.append(back);
   }
   let outer = ctx.jumps.get();
-  for j in lctx.jumps.get() {
+  for jump in lctx.jumps.get() {
+    let j = OwnJump { ...jump, moved: ow_moves_without(jump.moved, fresh) };
     if (j.target < depth) {
       outer = outer.append(j);
     } else if (j.breaks) {
@@ -29419,7 +29422,7 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
     },
     ast.StmtWhile(w) => {
       let rc = ru_expr(w.cond, ow_loop_entry(moved, w.body, ctx), ctx);
-      let ld = ow_loop(w.label, w.body, rc.moved, ctx);
+      let ld = ow_loop(w.label, w.body, rc.moved, [], ctx);
       return OwnWalk { moved: ld.moved, diags: util.append_diags(rc.diags, ld.diags) };
     },
     ast.StmtFor(fr) => {
@@ -29439,7 +29442,7 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
       if (!takes && fr.destr.binds.len() == 0 && !ow_holds_no_handle(typeinfo.spelling(inner.lookup(fr.var_name)), ctx.decls)) {
         fctx = OwnCtx { ...fctx, borrowed: fctx.borrowed.append(fr.var_name) };
       }
-      let ld = ow_loop(fr.label, fr.body, ri.moved, OwnCtx { ...fctx, scope: inner });
+      let ld = ow_loop(fr.label, fr.body, ri.moved, for_top_names(fr), OwnCtx { ...fctx, scope: inner });
       return OwnWalk { moved: ld.moved, diags: util.append_diags(ri.diags, ld.diags) };
     },
     ast.StmtMatch(m) => {
@@ -29565,13 +29568,16 @@ function ow_stmts(stmts: ast.Stmt[], moved: MovedEntry[], ctx: OwnCtx): OwnWalk 
     let r = ow_stmt(stmt, m, c);
     m = r.moved;
     d = util.append_diags(d, r.diags);
-    if let ast.StmtVar(v) = stmt {
-      if (util.has_str(c.owned, v.name) || util.has_str(c.borrowed, v.name) || ow_local_capture_owner(v.name, c)) {
-        locals = locals.append(OwnLocalScope { parent: c, moved: m, name: v.name });
-        m = ow_moves_without(m, [v.name]);
-        c = ow_shadow_names_ctx(c, [v.name]);
+    if let ast.StmtVar(_) = stmt {
+      let names = lu_var_names(stmt, []);
+      for name in names {
+        if (util.has_str(c.owned, name) || util.has_str(c.borrowed, name) || ow_local_capture_owner(name, c)) {
+          locals = locals.append(OwnLocalScope { parent: c, moved: m, name: name });
+          m = ow_moves_without(m, [name]);
+          c = ow_shadow_names_ctx(c, [name]);
+        }
       }
-      for name in lu_var_names(stmt, []) {
+      for name in names {
         c = ow_bind_ctx(c, name);
       }
     }

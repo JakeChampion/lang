@@ -1,4 +1,4 @@
-// spec: RH-73
+// spec: RH-70
 // A loan of one field stays usable after a sibling field moves. A loan used
 // before a field move does not reach past it. A name that a destructured let
 // binds in a loop body, and the variable of a for-each, are fresh each round.
