@@ -240,6 +240,19 @@ A consuming call can select a descendant of a field of an `own` parameter.
 The enclosing field must be at its last use.
 The proof uses an unchanged parameter, no whole-owner read, and one read of that field.
 
+A `let` that reads a field of a fresh local or of an `own` parameter takes the field.
+No other read of that field can be in the same run.
+Nothing after the `let` reads the whole owner.
+A mention of the owner before the `let` must end before the `let`.
+A mention on a path that returns before the `let` is not in the same run.
+
+A call that borrows the owner ends its borrow when it returns, unless it can keep the owner.
+A call can keep the owner in a result that can hold a handle.
+It can also keep the owner in another argument that can hold a handle, such as a cell.
+A written lambda and a deferred action can run later, so a mention in one of them does not end.
+A loop deeper than the binding of the owner runs the `let` again on the same value.
+The `let` takes nothing there.
+
 | Pattern | Code | Case |
 |---|---|---|
 | A deferred consuming close, then a read of the handle | accepted | `handle_defer_closes_at_exit` |
@@ -266,6 +279,12 @@ The proof uses an unchanged parameter, no whole-owner read, and one read of that
 | A payload taken in a loop from a field of an unpacked local | accepted | `handle_payload_closes_in_loop_from_unpack` |
 | A field closed by a call that reads other fields of its owner | accepted | `handle_field_closes_beside_other_field_reads` |
 | A field moved by a call that reads the same field in another argument | `E051` | `diag_e051_handle_field_moved_beside_same_field` |
+| Each field taken by a `let` after a call borrowed the whole owner, after a branch that returns, and in each arm | accepted | `handle_fields_taken_after_whole_read` |
+| A field taken by a `let`, then a read of the whole owner | `E051` | `diag_e051_field_taken_then_whole_read` |
+| A field taken by a `let` while a result of a call borrows the owner | `E051` | `diag_e051_field_taken_after_live_loan` |
+| A field taken by a `let` while an alias holds the owner | `E051` | `diag_e051_field_taken_after_alias` |
+| A field taken by a `let` after a call that can keep the owner in a cell | `E051` | `diag_e051_field_taken_after_cell_store` |
+| A field taken by a `let` in a loop deeper than the binding of its owner | `E051` | `diag_e051_field_taken_in_loop`, `diag_e051_foreach_field_local_inner_loop` |
 | A field of an `own` parameter closed by a call in a match tag whose arms all leave the statement | accepted | `owned_field_moves_in_match_tag` |
 | An own parameter closed each round of a loop | `E050` | `diag_e050_owned_handle_consumed_inside_loop` |
 
