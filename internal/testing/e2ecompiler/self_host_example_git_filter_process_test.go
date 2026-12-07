@@ -37,10 +37,14 @@ flush();
 if ($f{badlen}) { print STDOUT "zz\x00z"; idle(); }
 my @caps; while (my $l = pkt()) { push @caps, $l; }
 print $log "caps " . join('', @caps) =~ s/\n/ /gr . "\n";
+# One write, so that git, which stops at capability=foo, cannot close the
+# pipe between two writes and stop the filter with SIGPIPE.
+$| = 0;
 out("capability=foo\n") if $f{unknowncap};
 out("no capability\n");
 for my $c (split /\+/, ($f{caps} // 'clean+smudge')) { out("capability=$c\n"); }
 flush();
+$| = 1;
 while (1) {
   my %h;
   while (1) { my $l = pkt(); if (!defined $l) { print $log "eof\n"; exit 0; } last if $l eq ''; chomp $l; my ($k, $v) = split /=/, $l, 2; $h{$k} = $v; }
