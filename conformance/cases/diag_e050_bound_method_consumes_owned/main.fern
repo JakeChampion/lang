@@ -1,0 +1,44 @@
+// A method that a trait bound gives a type parameter takes its receiver as the
+// trait declares it. A method with `own self` consumes the receiver, so a later
+// use of the parameter is a use after move. No call instantiates `eaten_twice`.
+// The rule comes from the bound, not from an instance.
+// The controls consume the receiver one time, or only read it.
+
+trait Eat {
+  function (own self: Self) eat(): i32;
+  function (self: Self) peek(): i32;
+}
+
+struct Bag { xs: i32[] }
+
+impl Eat for Bag {
+  function (own self: Self) eat(): i32 {
+    return self.xs.len();
+  }
+  function (self: Self) peek(): i32 {
+    return self.xs.len();
+  }
+}
+
+function eaten_twice[T: Eat](own x: T): i32 {
+  return x.eat() + x.eat();
+}
+
+function read_then_eaten[T: Eat](own x: T): i32 {
+  return x.peek() + x.peek() + x.eat();
+}
+
+function eaten_on_each_path[T: Eat](own x: T, first: boolean): i32 {
+  if (first) {
+    return x.eat();
+  }
+  return x.eat() + 1;
+}
+
+function read_twice[T: Eat](x: T): i32 {
+  return x.peek() + x.peek();
+}
+
+function main(): i32 {
+  return read_then_eaten(Bag { xs: [1] }) + eaten_on_each_path(Bag { xs: [2] }, true) + read_twice(Bag { xs: [3] });
+}
