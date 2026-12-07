@@ -12,13 +12,22 @@ exist yet.
 | `protocol.fern` | The messages of protocol version 1 and their encoding. `decode` checks each length and each value. |
 | `record.fern` | Fragments of a message for the secure channel, and records with a length on the TCP stream. |
 | `queue.fern` | A bounded queue for values that must all arrive, and a slot that keeps only the newest value. |
+| `session.fern` | The secure channel: a pairing with a one-time secret (Noise XXpsk3), a later connection with kept keys (Noise IK), and sealed messages. |
+| `link.fern` | One TCP connection with no wait in any call, and a limit on the bytes that wait for the socket. |
 
 ## Wire format
 
 All integers are in network byte order.
 
 A record on the stream is a length of 2 bytes, then that number of bytes
-(1 to 65535). After the handshake, each record is one sealed fragment.
+(1 to 65535).
+
+The client sends the first record. It has one byte: 1 for a pairing, 2 for a
+connection with kept keys. The records after it are the messages of the
+Noise handshake: three for a pairing, two for a connection with kept keys.
+The prologue of the handshake is the text `fern-remote`, the protocol version
+in 2 bytes, and the byte of the first record. After the handshake, each
+record is one sealed fragment.
 
 A fragment is one byte of flag, then at most 65518 bytes of a message. Flag 1
 tells that more fragments of the same message follow. Flag 0 ends the
@@ -46,7 +55,11 @@ A message is one byte of type, then its fields:
 bin/fern -o /tmp/protocol_test examples/remote/protocol_test.fern && /tmp/protocol_test
 bin/fern -o /tmp/record_test examples/remote/record_test.fern && /tmp/record_test
 bin/fern -o /tmp/queue_test examples/remote/queue_test.fern && /tmp/queue_test
+bin/fern -o /tmp/session_test examples/remote/session_test.fern && /tmp/session_test
+bin/fern -o /tmp/link_test examples/remote/link_test.fern && /tmp/link_test
 ```
 
-`TestSelfHostExampleRemoteUnit` in `internal/testing/e2ecompiler` runs the
-three on each target, with the sanitizer and the leak check.
+`TestSelfHostExampleRemoteUnit` and `TestSelfHostExampleRemoteLink` in
+`internal/testing/e2ecompiler` run them on each target, with the sanitizer
+and the leak check. The link test uses real TCP sockets on the loopback
+address.
