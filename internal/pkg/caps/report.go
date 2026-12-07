@@ -30,8 +30,12 @@ func Analyze(prog *ast.Program, pkgOf func(module string) string) []Row {
 
 	pkgRoots := map[string][]string{}
 	floor := map[string]bool{}
+	imports := map[string]string{}
 	var pkgOrder []string
 	for _, fn := range prog.Funcs {
+		if ast.IsCLibrary(fn.ImportIface) {
+			imports[fn.Name] = fn.ImportWITName
+		}
 		p := pkgOf(fn.BodyModule())
 		if p == "" {
 			floor[fn.Name] = true
@@ -45,7 +49,7 @@ func Analyze(prog *ast.Program, pkgOf func(module string) string) []Row {
 
 	rows := make([]Row, 0, len(pkgOrder))
 	for _, p := range pkgOrder {
-		rows = append(rows, Row{Package: p, Uses: walk(pkgRoots[p], g, floor)})
+		rows = append(rows, Row{Package: p, Uses: walk(pkgRoots[p], g, floor, imports)})
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Package < rows[j].Package })
 	return rows
@@ -53,7 +57,9 @@ func Analyze(prog *ast.Program, pkgOf func(module string) string) []Row {
 
 // walk follows the calls from roots. floor names the functions of no
 // package, which is the standard library: a raw builtin there does not count.
-func walk(roots []string, g *effects.Graph, floor map[string]bool) []Use {
+// imports maps each C import to its symbol. A C import of a package is
+// privileged, as the raw builtins are.
+func walk(roots []string, g *effects.Graph, floor map[string]bool, imports map[string]string) []Use {
 	parent := map[string]string{}
 	visited := map[string]bool{}
 	var queue []string
@@ -65,6 +71,16 @@ func walk(roots []string, g *effects.Graph, floor map[string]bool) []Use {
 		queue = append(queue, r)
 	}
 	found := map[string]Use{}
+	note := func(fn, c, last string) {
+		if _, done := found[c]; done {
+			return
+		}
+		var chain []string
+		for at := fn; at != ""; at = parent[at] {
+			chain = append([]string{at}, chain...)
+		}
+		found[c] = Use{Capability: c, Chain: append(chain, last)}
+	}
 	for len(queue) > 0 {
 		fn := queue[0]
 		queue = queue[1:]
@@ -73,17 +89,12 @@ func walk(roots []string, g *effects.Graph, floor map[string]bool) []Use {
 			if !tagged && !floor[fn] && DirectPrivileged[b] {
 				c, tagged = "privileged", true
 			}
-			if !tagged {
-				continue
+			if tagged {
+				note(fn, c, b)
 			}
-			if _, done := found[c]; done {
-				continue
-			}
-			var chain []string
-			for at := fn; at != ""; at = parent[at] {
-				chain = append([]string{at}, chain...)
-			}
-			found[c] = Use{Capability: c, Chain: append(chain, b)}
+		}
+		if sym, ok := imports[fn]; ok && !floor[fn] {
+			note(fn, "privileged", sym)
 		}
 		for _, callee := range g.Edges[fn] {
 			if visited[callee] {
