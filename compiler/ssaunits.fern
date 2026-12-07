@@ -6159,6 +6159,9 @@ function pair_call_root(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, po
 }
 
 function call_root(f: ssasem.Func, step: Step, state: i32[], roots: boolean[], ins: ssa.SInst): i32 {
+  if (ssasem.sized_alloc(ins.str) || ssasem.fresh_result_builtin(ins.str)) {
+    return -1;
+  }
   let modes = ssasem.callee_modes(f, ins);
   let root: i32 = -1;
   for i in 0..ins.args.len() {

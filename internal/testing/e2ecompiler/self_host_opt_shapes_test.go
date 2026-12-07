@@ -18,6 +18,20 @@ type optShapeCase struct {
 }
 
 var optShapeCases = []optShapeCase{
+	{name: "update_of_a_fresh_builtin_result_is_in_place", fn: "nonce", exit: 5, src: `
+@noinline function nonce(iv: [u8], x: u8): u8[] {
+    let out = __bytes_owned(iv);
+    out = out.with(4, out[4] ^ x);
+    return out;
+}
+function main(): i32 {
+    let iv = __alloc_u8(12);
+    let n = nonce(iv, 5 as u8);
+    if (iv[4] != 0 as u8) { return 1; }
+    return n[4] as i32;
+}
+`,
+		forbid: map[string][]string{"x86-64-linux": {`arr_slice`, `box_dec`}, "arm64-linux": {`arr_slice`, `box_dec`}}},
 	{name: "mask_select", fn: "pick", exit: 12, src: `
 @noinline function pick(x: u64, y: u64, c: u64): u64 {
     let keep = 0u64 - (c & 1u64);
