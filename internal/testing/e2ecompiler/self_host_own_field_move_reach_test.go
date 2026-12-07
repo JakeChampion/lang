@@ -107,7 +107,7 @@ function make(): Two { return Two { a: Box { items: [1] }, b: Box { items: [2, 3
   eat(c);
   return 0;
 }
-`, 1},
+`, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "main.fern")

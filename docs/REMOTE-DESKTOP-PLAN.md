@@ -18,11 +18,12 @@ that tracks it. It then gives the order of the work.
   surface and MediaCodec decode to a surface all exist.
 - **The transport has no blocker.** TCP, Noise, TLS 1.3, the primitives, a
   monotonic clock and QTRLE all exist and run on the two targets.
-- **The compiler blocks the macOS host.** An `arm64-darwin` program cannot
-  call a framework function (#19781). It cannot give C code a function to
-  call (#19782). It cannot run code on a thread that a framework made
-  (#19783). Screen capture, hardware encode, input injection and the user
-  interface all need the three.
+- **The compiler blocks the macOS host.** An `arm64-darwin` program can call
+  a framework function, and it can give C code a function to call on the
+  thread of the program. It cannot import a data symbol (#19781). It cannot
+  make an Objective-C block (#19782). It cannot run code on a thread that a
+  framework made (#19783). Screen capture, hardware encode and the user
+  interface need the three.
 - **This inventory accepts no milestone.** Acceptance needs a Mac and a
   phone. The container that made this inventory has neither.
 
@@ -56,11 +57,12 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Secure random, monotonic clock, processes | Present | `std/rand`, `std/clock`, `std/process`. |
 | Call through a C function address | Present | `__c_call0` to `__c_call6` in `compiler/asm_arm64_ir.fern`. A C import gets the address from dyld. |
 | C struct layout | Present | `std/ffi` (`ffi.CLayout`). |
-| Import a function of a dylib or a framework | Present | `@import` with an absolute install name. `darwin_imports` in `compiler/fern.fern` gives each library a load command and each bind its dylib ordinal. `TestDarwinCImports` runs on the macOS lane. |
+| Import a function of a dylib or a framework | Present | `@import` with an absolute install name. `darwin_imports` in `compiler/fern.fern` gives each library a load command and each bind its dylib ordinal. `TestArm64DarwinCImports` runs on the macOS lane. |
 | Import a data symbol, such as `kCFAllocatorDefault` | Absent, #19781 | An `@import` declares a function, and its body calls the address. |
 | Call a variadic C function | Absent, #19781 | The Apple ABI puts each variadic argument on the stack. An `@import` has no variadic form. |
 | `-shared` output | Absent | `compiler/fern.fern` refuses `-shared` for Darwin. The host does not need a dylib of its own. |
-| C code calls a Fern function with arguments | Absent, #19782 | `@callback` needs `-shared`, takes no parameters and returns `usize`. |
+| C code calls a Fern function with arguments | Present | `@callback` gives the address of a C entry of a function, in an executable also. The function takes integer, `usize`, `f32` and `f64` parameters. C code calls the entry on the thread of the program. `TestArm64DarwinCallbacks` gives an entry to `qsort` on the macOS lane. |
+| C code passes a struct by value to a Fern function | Absent, #19782 | A callback target takes a struct by its address and reads it with `c_load`. |
 | Objective-C blocks | Absent, #19782 | No block literal support. |
 | Apple arm64 calling convention | Absent, #19781 | `compiler/cabi.fern` has System V and AAPCS64. Apple packs stack arguments and puts all variadic arguments on the stack. |
 | Threads | Absent, #19783 | `std/worker` forks a process on Darwin. Reference counts are not atomic. |
@@ -220,27 +222,34 @@ function main(): void {
 
 `bin/fern -target arm64-darwin -o cg cg.fern` builds the program. The image
 loads CoreGraphics, and `./cg` prints a display identifier on a Mac.
-`TestDarwinCImports` in `internal/testing/e2e` checks the load commands and
+`TestArm64DarwinCImports` in `internal/testing/e2e` checks the load commands and
 the binds, and runs the program on the macOS lane.
 
 ### Darwin callback and shared object
 
 ```fern
-@callback("on_frame")
-function on_frame_entry(): usize;
+@import("/usr/lib/libSystem.B.dylib", "qsort")
+function c_qsort(base: usize, n: usize, size: usize, cmp: usize): void;
 
-function on_frame(): usize {
-  return 0 as usize;
-}
+@callback("descending")
+function descending_entry(): usize;
 
-function main(): void {
-  print(on_frame_entry().to_string());
+function descending(a: usize, b: usize): i32 {
+  unsafe {
+    return __load_i32(b) - __load_i32(a);
+  }
 }
 ```
 
+`bin/fern -target arm64-darwin -o cb cb.fern` builds a program that gives
+`descending_entry()` to `c_qsort`. `TestArm64DarwinCallbacks` in
+`internal/testing/e2e` runs such a program on the macOS lane. The entry
+takes no lock, so C code must call it on the thread of the program, during
+a call that the program made. A call from a thread that a framework made is
+#19783.
+
 | Command | Result |
 | --- | --- |
-| `bin/fern -target arm64-darwin -o cb cb.fern` | `fern: @callback on_frame_entry: a callback needs -shared and a native target` |
 | `bin/fern -shared -target arm64-darwin -o cb.dylib cb.fern` | `fern: -shared is only supported with -target x86-64-linux, arm64-linux, x86-64-android or arm64-android (got "arm64-darwin")` |
 
 ## Order of the work
