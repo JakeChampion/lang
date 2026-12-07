@@ -99,6 +99,22 @@ class RebankMainTest(unittest.TestCase):
         self.assertEqual(git(self.remote, "rev-parse", "main"), rebank)
         self.assertIn("is a re-bank", r.stderr)
 
+    def test_a_rebank_on_unmeasured_merges_is_measured(self):
+        self.write(".github/alloc-baseline.txt", "x86_64/checker.allocs\t510\n")
+        self.commit("a merge with no measurement")
+        self.corrected("x86_64", "perf-baseline.txt", "x86_64/a.ir 1020\n")
+        self.assertEqual(self.run_script().returncode, 0)
+        rebank = git(self.remote, "rev-parse", "main")
+        git(self.work, "fetch", "-q", "origin", "main")
+        shutil.rmtree(self.rows)
+        self.corrected("x86_64", "alloc-baseline.txt", "x86_64/checker.allocs 505\n")
+        r = self.run_script(rebank)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("is a re-bank", r.stderr)
+        self.assertEqual(self.remote_file(".github/alloc-baseline.txt"), "x86_64/checker.allocs\t505\n")
+        self.assertIn("perf baselines: the rows of main at " + rebank[:8],
+                      git(self.remote, "log", "-1", "--format=%s", "main"))
+
     def test_a_refused_push_is_a_warning(self):
         hook = os.path.join(self.remote, "hooks", "pre-receive")
         with open(hook, "w") as f:
