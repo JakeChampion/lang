@@ -1298,6 +1298,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		Params: []ast.Type{sock, ast.NumberType{}, ast.NumberType{}, ast.ArrayType{Elem: ast.NumberType{Width: 8, Signed: false}}},
 		Result: ast.NumberType{},
 	}
+	c.info.FuncSigs["udp_multicast"] = c.info.FuncSigs["tcp_ktls"]
 	c.info.FuncSigs["tcp_recv_into"] = &ast.FuncType{
 		Params: []ast.Type{sock, ast.ArrayType{Elem: ast.NumberType{Width: 8, Signed: false}}},
 		Result: ast.NumberType{},
@@ -9521,6 +9522,10 @@ var StdlibOnlyBuiltins = map[string]string{
 	"signal_raise":              "signal.raise from \"std/signal\"",
 	"signal_send":               "signal.send from \"std/signal\"",
 	"signal_taken":              "signal.taken from \"std/signal\"",
+
+	"unix_listen":   "net.listen_unix from \"std/net\"",
+	"unix_connect":  "net.connect_unix from \"std/net\"",
+	"vsock_connect": "net.connect_vsock from \"std/net\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

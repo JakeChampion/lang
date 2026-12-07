@@ -8414,6 +8414,7 @@ function os_floor_contracts(done: typeinfo.Type, strs: typeinfo.Type): ssasem.Co
     ssasem.Contract { name: "tcp_addr_into", params: [typeinfo.t_i32(), typeinfo.t_bool(), bytes], modes: [v, v, b], result: typeinfo.t_i32() },
     ssasem.Contract { name: "wasm_name_lookup", params: [bytes, bytes], modes: [b, b], result: typeinfo.t_i32() },
     ssasem.Contract { name: "tcp_ktls", params: [typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32(), bytes], modes: [v, v, v, b], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "udp_multicast", params: [typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32(), bytes], modes: [v, v, v, b], result: typeinfo.t_i32() },
     ssasem.Contract { name: "signal_ignore", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "signal_default", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "signal_catch", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },

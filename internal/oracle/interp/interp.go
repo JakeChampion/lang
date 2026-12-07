@@ -1789,6 +1789,7 @@ func New() *Interp {
 	i.Builtins["ring_send_zc"] = &Builtin{Fn: builtinRingUnsupported}
 	i.Builtins["tcp_recv_into"] = &Builtin{Fn: builtinTcpRecvInto}
 	i.Builtins["tcp_ktls"] = &Builtin{Fn: builtinKtlsUnsupported}
+	i.Builtins["udp_multicast"] = &Builtin{Fn: builtinUdpMulticast}
 	i.Builtins["udp_bind"] = &Builtin{Fn: builtinUdpBind}
 	i.Builtins["udp_bind_with"] = &Builtin{Fn: builtinUdpBindWith}
 	i.Builtins["udp_connect"] = &Builtin{Fn: builtinUdpConnect}
@@ -2201,7 +2202,7 @@ func builtinTcpSocketCtl(i *Interp, args []Value) (Value, error) {
 	if !ok {
 		return nil, fmt.Errorf("tcp_socket_ctl: expected number arg, got %T", args[2])
 	}
-	if op < 1 || op > 12 {
+	if op < 1 || op > 18 {
 		return Number(-22), nil
 	}
 	if op == 8 {

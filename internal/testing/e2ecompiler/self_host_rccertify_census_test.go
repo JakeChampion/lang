@@ -261,3 +261,56 @@ function main(): i32 {
 		t.Fatalf("mutants of f: want none missed:\n%s", out)
 	}
 }
+
+// TestSelfHostRcCertifyEmptyPairWordInAPhi pins that a phi of the int word of
+// a Result is not a box. classfile.need gives back its offset in the word
+// that holds the boxed error on Err. The loop in the inlined classfile.member
+// keeps that word in phis only on the Ok side, so the phis hold no unit.
+func TestSelfHostRcCertifyEmptyPairWordInAPhi(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `import "std/classfile";
+
+@noinline
+function f(files: u8[][]): Result[i32, string] {
+  let classes: classfile.Class[] = [];
+  for b in files {
+    match (classfile.parse(b)) {
+      Ok(c) => {
+        classes = classes.append(c);
+      },
+      Err(e) => {
+        return Err("dexer: " + e.message());
+      }
+    }
+  }
+  return Ok(classes.len());
+}
+
+function main(): i32 {
+  let b: u8[] = [1, 2, 3, 4];
+  match (f([b])) {
+    Ok(n) => { return n; },
+    Err(e) => { return e.len(); }
+  }
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	c := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census f tracked=\d+ unproved=(\d+) findings=0 `).FindStringSubmatch(out)
+	if c == nil {
+		t.Fatalf("f: want a census line with no finding:\n%s", out)
+	}
+	if n, _ := strconv.Atoi(c[1]); n > 1 {
+		t.Fatalf("f: %d values unproved, want at most 1:\n%s", n, out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants f refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of f: want none missed:\n%s", out)
+	}
+}
