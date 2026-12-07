@@ -496,6 +496,9 @@ for every plan ownership inference tries):
   value takes a count only if it is still the parameter's box (`take_owed`).
   A call can give an array back as its result or in its pair (`__word_as`).
   That array is linked when the call took the linked array at its last use.
+  A sized allocation and a builtin with a fresh result
+  (`ssasem.fresh_result_builtin`) give a new box. That box has no link
+  (`call_root`).
 - **Reuse tokens** (`reuse_pairs`, `carried_pairs`, `block_keeps`,
   `Plan.reuse`): a value dying in a block, of the slot count a later
   construction in the block claims, has its drop turned into a **token**.
