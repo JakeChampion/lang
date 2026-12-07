@@ -22635,7 +22635,7 @@ function ow_is_owned_scrutinee(e: ast.Expr, ctx: OwnCtx): boolean {
 // A method result that is fresh by signature, or a fresh kernel descriptor.
 function ow_fresh_method_result(c: ast.ExprCall, ctx: OwnCtx): boolean {
   if let ast.ExprFieldAccess(mfa) = c.callee {
-    for ns in ow_type_namespaces(check_expr(mfa.obj, ctx.scope)) {
+    for ns in ow_type_namespaces(check_expr(mfa.obj, ctx.scope), ctx.scope) {
       let name = ns + "." + mfa.field;
       if (util.has_str(ow_fresh_builtin_methods(), name) || ctx.fresh_scrut.has(name)) {
         return true;
@@ -23028,7 +23028,7 @@ function ow_is_owned_expr(e: ast.Expr, ctx: OwnCtx): boolean {
           if (ow_qualified_ctor(c.callee, ctx)) {
             return ow_variant_args_owned(c, ctx);
           }
-          for ns in ow_type_namespaces(check_expr(mfa.obj, ctx.scope)) {
+          for ns in ow_type_namespaces(check_expr(mfa.obj, ctx.scope), ctx.scope) {
             if (ctx.fresh_methods.has(ns + "." + mfa.field)) {
               return true;
             }
@@ -28199,15 +28199,17 @@ function ow_own_call(c: ast.ExprCall, ctx: OwnCtx): OwnCall {
       for a in c.args {
         args = args.append(a);
       }
-      return OwnCall { args: args, flags: ow_func_flags(ctx.ofuncs, key), recv: ow_recv_kind(key) };
+      return OwnCall { args: args, flags: ow_func_flags(ctx.ofuncs, key), recv: ow_recv_kind(key, fa.obj, ctx) };
     }
   }
   return OwnCall { args: c.args, flags: ow_call_arg_flags(c.callee, ctx), recv: RECV_NONE };
 }
 
-function ow_recv_kind(key: string): i32 {
+function ow_recv_kind(key: string, obj: ast.Expr, ctx: OwnCtx): i32 {
   if (key.len() >= 4 && key.starts_with("dyn ")) {
-    return RECV_DYN;
+    if let typeinfo.TypeDyn(_) = check_expr(obj, ctx.scope) {
+      return RECV_DYN;
+    }
   }
   return RECV_METHOD;
 }
@@ -30044,7 +30046,7 @@ function ow_receiver_ns(rt: string): string {
 
 function ow_method_key(c: ast.ExprCall, ctx: OwnCtx): string {
   if let ast.ExprFieldAccess(fa) = c.callee {
-    for ns in ow_type_namespaces(check_expr(fa.obj, ctx.scope)) {
+    for ns in ow_type_namespaces(check_expr(fa.obj, ctx.scope), ctx.scope) {
       let key = ns + "." + fa.field;
       if (ow_is_own_func(ctx.ofuncs, key)) {
         return key;
@@ -30054,8 +30056,16 @@ function ow_method_key(c: ast.ExprCall, ctx: OwnCtx): string {
   return "";
 }
 
-function ow_type_namespaces(t: typeinfo.Type): string[] {
+function ow_type_namespaces(t: typeinfo.Type, s: Scope): string[] {
   match (t) {
+    typeinfo.TypeErased(v) => {
+      // A type parameter has the methods of the traits that bound it.
+      let out: string[] = [];
+      for tr in tp_bound_traits(s, v.name) {
+        out = out.append("dyn " + tr);
+      }
+      return out;
+    },
     typeinfo.TypeStruct(st) => {
       return [st.name];
     },
