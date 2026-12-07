@@ -285,6 +285,7 @@ pub const BUILTIN_SIGS: BuiltinSig[] = [
   BuiltinSig { name: "udp_bind", params: ["u8[]", "i32"], result: "Socket" },
   BuiltinSig { name: "udp_bind_with", params: ["u8[]", "i32", "boolean"], result: "Socket" },
   BuiltinSig { name: "udp_connect", params: ["Socket", "u8[]", "i32"], result: "i32" },
+  BuiltinSig { name: "udp_multicast", params: ["Socket", "i32", "i32", "u8[]"], result: "i32" },
   BuiltinSig { name: "udp_recvfrom", params: ["Socket", "u8[]", "u8[]"], result: "i32" },
   BuiltinSig { name: "udp_recvmmsg", params: ["Socket", "u8[]", "u8[]", "i32[]"], result: "i32" },
   BuiltinSig { name: "udp_sendmmsg", params: ["Socket", "u8[]", "u8[]", "i32[]"], result: "i32" },

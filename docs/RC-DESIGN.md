@@ -658,7 +658,11 @@ no unit, and a retain or a
 release of it does nothing, because every retain and release skips an
 immortal box. On the edge where a test finds a value null, the value holds no
 unit. A retain or a release of it on that path does nothing (`null_word`). A join takes the count of the other paths
-(`TestSelfHostRcCertifyReleaseOfAProvedNull`). At a join the counts are met per value. A count met with free
+(`TestSelfHostRcCertifyReleaseOfAProvedNull`). A word of a call result
+holds a unit only in the variants that the contract of the callee names. On
+the edge where a test of the tag rules out those variants, the word holds no
+unit. A phi input that comes only past such an edge is not a box, so it does
+not make the phi hold a unit (`empty_arg`). At a join the counts are met per value. A count met with free
 is that count on some paths and free on the others: a spend of the free part
 does nothing, and a unit still held on the counted part is a leak. A
 uniqueness test skips an immortal box, so a literal is never unique. On the
@@ -985,6 +989,7 @@ where a second context exists holds it in its own way:
 | wasm `async function` exports and imports | canonical-ABI copies | the export signature admits scalars only |
 | `-shared` exports | C arguments | `__fern_busy`, a futex lock: each export entry takes it and waits while another thread holds it; a `__c_call` gives it back for the call, so a C callback entering an export on the same thread still runs, and another thread can run while this one is in C; a give that wakes a waiter keeps the turn for it, so a thread that asks again at once waits for up to 1 ms and does not take the turn back |
 | `-shared` exports of a `@norc` function, such as the AAudio data callback of `std/android/audio` | scalars and raw memory | the `@norc` rule (E102): the function has only scalars, and calls only `@norc` functions and the raw memory intrinsics, so it touches no box and no allocator. Its entry takes no turn on `__fern_busy` and does not write `__fern_stack_top`, so it runs while another thread runs Fern code. It shares memory with that thread through the atomics; `TestSharedLibBusyLock`'s `norc` mode calls one while another thread holds the turn |
+| `@callback` targets of an executable that are `@norc`, such as a callback on a dispatch queue of macOS | scalars and raw memory | the `@norc` rule (E102), as in the row above. The function can also call a C import of at most six integers, whose call moves registers only. Its entry writes no state of the runtime. `std/handover` moves words to the thread of the program through the atomics; `TestArm64DarwinForeignThread` runs one on Apple Silicon |
 
 `TestX86_64SignalPreemption` and its arm64 sibling hold the signal row under
 real preemption. They interrupt heavy count traffic with signals sent from

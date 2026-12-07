@@ -8275,6 +8275,9 @@ function os_floor_process_site(own r: irtables.LowerState, ins: ssa.SInst): Lowe
   if (ins.str == "tcp_ktls") {
     return Lowered { found: true, r: emit(r, ir.packed(ir.op_tcp_ktls())) };
   }
+  if (ins.str == "udp_multicast") {
+    return Lowered { found: true, r: emit(r, ir.packed(ir.op_udp_multicast())) };
+  }
   if (ins.str == "setuid") {
     return Lowered { found: true, r: emit(r, ir.op_setuid()) };
   }

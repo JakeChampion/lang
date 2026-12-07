@@ -1,0 +1,208 @@
+import "std/clock";
+import "std/errno";
+import "std/net";
+import "std/test";
+
+// The sockets join the mDNS groups on the loopback interface, which has the
+// index 1 on Linux (lo) and on Darwin (lo0). A sender that leaves by that
+// interface, with loopback on, reaches each member on this host. Linux sends
+// a multicast datagram by the interface of the sender's bound address.
+// qemu-user has no IP_MULTICAST_IF, so the Linux sender binds 127.0.0.1.
+
+const LOOPBACK: i32 = 1;
+
+function v4_group(): net.IpAddr {
+  return net.V4([224u8, 0u8, 0u8, 251u8]);
+}
+
+function v6_group(): net.IpAddr {
+  return net.ipv6_parse("ff02::fb").unwrap_or(net.V4([0u8, 0u8, 0u8, 0u8]));
+}
+
+function wildcard(v6: boolean): net.IpAddr {
+  if (v6) {
+    return net.ipv6_parse("::").unwrap_or(net.V4([0u8, 0u8, 0u8, 0u8]));
+  }
+  return net.V4([0u8, 0u8, 0u8, 0u8]);
+}
+
+function port_of(sock: Socket): i32 {
+  match (net.local_addr(sock)) {
+    Ok(a) => {
+      return a.port;
+    },
+    Err(_) => {
+      return 0;
+    }
+  }
+  return 0;
+}
+
+// The IPv4 sender: it leaves by the loopback interface, loops its datagrams
+// back, and lets them make one hop.
+function sender(): Result[Socket, string] {
+  if (target_os() != "darwin") {
+    let Ok(tx) = net.udp_socket(net.socket_addr(net.V4([127u8, 0u8, 0u8, 1u8]), 0)) else {
+      return Err("no sending socket");
+    };
+    return options(tx);
+  }
+  let Ok(tx) = net.udp_socket(net.socket_addr(wildcard(false), 0)) else {
+    return Err("no sending socket");
+  };
+  if (net.set_multicast_interface(tx, LOOPBACK).is_err()) {
+    let c = net.close(tx);
+    return Err("set_multicast_interface refused");
+  }
+  return options(tx);
+}
+
+function options(own tx: Socket): Result[Socket, string] {
+  if (net.set_multicast_loop(tx, true).is_err()) {
+    let c = net.close(tx);
+    return Err("set_multicast_loop refused");
+  }
+  if (net.set_multicast_ttl(tx, 1).is_err()) {
+    let c = net.close(tx);
+    return Err("set_multicast_ttl refused");
+  }
+  return Ok(tx);
+}
+
+// Waits up to two seconds for one datagram and gives its length, or -1.
+function received(rx: Socket): i32 {
+  let buf: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
+  let tries = 0;
+  while (tries < 200) {
+    match (net.recv(rx, buf)) {
+      Ok(n) => {
+        return n;
+      },
+      Err(e) => {
+        if (!e.eq(net.WouldBlock)) {
+          return -1;
+        }
+      }
+    }
+    clock.sleep_millis(10i64);
+    tries += 1;
+  }
+  return -1;
+}
+
+// No datagram is waiting after a short pause.
+function silent(rx: Socket): boolean {
+  clock.sleep_millis(100i64);
+  let buf: u8[] = [0u8, 0u8, 0u8, 0u8];
+  match (net.recv(rx, buf)) {
+    Ok(_) => {
+      return false;
+    },
+    Err(e) => {
+      return e.eq(net.WouldBlock);
+    }
+  }
+  return false;
+}
+
+function member(v6: boolean, group: net.IpAddr, port: i32): Result[Socket, string] {
+  let Ok(rx) = net.udp_socket_with(net.socket_addr(wildcard(v6), port), true) else {
+    return Err("no receiving socket");
+  };
+  if (net.set_nonblocking(rx, true).is_err()) {
+    let c = net.close(rx);
+    return Err("set_nonblocking refused");
+  }
+  if (net.join_group(rx, group, LOOPBACK).is_err()) {
+    let c = net.close(rx);
+    return Err("join_group refused");
+  }
+  return Ok(rx);
+}
+
+// Two members share one port through SO_REUSEPORT, and each receives the
+// datagram. After both leave the group, neither receives one. While one
+// socket on the host is a member, Linux also gives the group's datagrams to
+// the other sockets bound to the port (IP_MULTICAST_ALL), so both leave.
+function test_ipv4_group(): test.TestOutcome {
+  let group = v4_group();
+  let Ok(a) = member(false, group, 0) else {
+    return test.fail("the first member did not join");
+  };
+  let port = port_of(a);
+  let Ok(b) = member(false, group, port) else {
+    let ca = net.close(a);
+    return test.fail("the second member did not join");
+  };
+  let Ok(tx) = sender() else {
+    let ca = net.close(a);
+    let cb = net.close(b);
+    return test.fail("the sender refused a multicast option");
+  };
+  let to = net.socket_addr(group, port);
+  let first = net.send_to(tx, [104u8, 105u8], to).is_ok();
+  let got_a = received(a);
+  let got_b = received(b);
+  let left = net.leave_group(a, group, LOOPBACK).is_ok() && net.leave_group(b, group, LOOPBACK).is_ok();
+  let second = net.send_to(tx, [104u8, 105u8, 33u8], to).is_ok();
+  let quiet_a = silent(a);
+  let quiet_b = silent(b);
+  let ca = net.close(a);
+  let cb = net.close(b);
+  let ct = net.close(tx);
+  if (!first || !second) {
+    return test.fail("send_to the group failed");
+  }
+  if (got_a != 2 || got_b != 2) {
+    return test.fail("the members received " + got_a.to_string() + " and " + got_b.to_string() + " bytes, want 2 and 2");
+  }
+  if (!left) {
+    return test.fail("leave_group refused");
+  }
+  if (!quiet_a || !quiet_b) {
+    return test.fail("a datagram reached a socket after it left the group");
+  }
+  return test.pass();
+}
+
+// A socket joins an IPv6 group once and leaves it once, and takes the hop
+// limit and loopback options. A host with no IPv6 refuses the socket with
+// EAFNOSUPPORT, and there is nothing to check.
+function test_ipv6_group(): test.TestOutcome {
+  let s = match (net.udp_socket(net.socket_addr(wildcard(true), 0))) {
+    Ok(sock) => sock,
+    Err(e) => {
+      if (e.errno() == errno.EAFNOSUPPORT) {
+        return test.pass();
+      }
+      return test.fail("no IPv6 socket: " + e.to_string());
+    },
+  };
+  let group = v6_group();
+  let joined = net.join_group(s, group, LOOPBACK).is_ok();
+  let twice = net.join_group(s, group, LOOPBACK).is_err();
+  let hops = net.set_multicast_ttl(s, 2).is_ok();
+  let looped = net.set_multicast_loop(s, false).is_ok();
+  let left = net.leave_group(s, group, LOOPBACK).is_ok();
+  let again = net.leave_group(s, group, LOOPBACK).is_err();
+  let c = net.close(s);
+  let got = f"join {joined}, again {twice}, hops {hops}, loop {looped}, leave {left}, again {again}";
+  return test.assert_eq(got, "join true, again true, hops true, loop true, leave true, again true");
+}
+
+function test_bad_group(): test.TestOutcome {
+  let Ok(s) = net.udp_socket(net.socket_addr(wildcard(false), 0)) else {
+    return test.fail("no UDP socket");
+  };
+  let unicast = net.join_group(s, net.V4([127u8, 0u8, 0u8, 1u8]), LOOPBACK).is_err();
+  let c = net.close(s);
+  return test.assert_true(unicast);
+}
+
+function main(): i32 {
+  let r = test.new("std/net multicast");
+  r = r.it("two members of an IPv4 group receive a datagram", test_ipv4_group);
+  r = r.it("two members of an IPv6 group receive a datagram", test_ipv6_group);
+  r = r.it("join_group refuses a unicast address", test_bad_group);
+  return r.finish();
+}

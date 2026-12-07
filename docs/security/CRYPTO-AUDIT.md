@@ -21,7 +21,7 @@ No module defines a cipher, a hash or a signature scheme of its own.
 | `std/crypto/x25519` | RFC 7748 | `x25519` | the low-order points answer an error |
 | `std/crypto/ed25519` | RFC 8032 | `ed25519` | a flipped signature bit, a flipped message, a non-canonical `S`, wrong lengths and undecodable keys are refused |
 | `std/crypto/ecdsa`, `std/crypto/p256` | ECDSA over P-256 and P-384 with SHA-2, ECDH | `ecdsa`, `p256` | a flipped bit, another message, another key, another digest and malformed keys are refused |
-| `std/crypto/rsa` | RSASSA-PKCS1-v1_5 and RSASSA-PSS verification, RSAES-OAEP encryption and decryption | `rsa` | malformed keys, invalid signatures and OAEP decoding failures |
+| `std/crypto/rsa` | RSASSA-PKCS1-v1_5 signatures, RSASSA-PKCS1-v1_5 and RSASSA-PSS verification, RSAES-OAEP encryption and decryption | `rsa`, `rsa_sign` (OpenSSL signatures) | malformed keys, invalid signatures and OAEP decoding failures |
 | `std/crypto/mlkem768` | ML-KEM-768 (FIPS 203) | `mlkem768` | implicit rejection of a changed ciphertext, modulus and hash checks on the keys |
 | `std/crypto/mldsa` | ML-DSA-65 (FIPS 204) | `mldsa`, `wycheproof_mldsa65`, `acvp_mldsa65` | a changed message, context, signature or key is refused, and a private key with s1 or s2 out of range is refused |
 | `std/crypto/hpke` | HPKE base mode with X-Wing, MLKEM768-P256 or DHKEM(P-256), HKDF-SHA256 and ChaCha20-Poly1305 | `hpke` | invalid public keys, lengths and ciphertexts |
@@ -85,7 +85,7 @@ The AEAD open folds the tag difference into one byte, marks that byte public wit
 Memcheck then reports every branch and every address that depends on a secret byte.
 `TestSelfHostCtGateX86_64` and `TestSelfHostCtGateArm64` run a program per primitive under memcheck. They require a clean run for AES-GCM, ChaCha20-Poly1305, X25519, ML-KEM-768, ML-DSA-65, the TLS key share, Ed25519, ECDSA and P-256 ECDH.
 
-They also require a clean run for HPKE on the X-Wing path, HOTP-SHA256, XChaCha20-Poly1305, and RSA private-key construction with RSA-OAEP decryption.
+They also require a clean run for HPKE on the X-Wing path, HOTP-SHA256, XChaCha20-Poly1305, and RSA private-key construction with RSA-OAEP decryption and a PKCS#1 v1.5 signature.
 The gate also checks equal-length matching and mismatching inputs to `consteq`, multi-block PBKDF2-HMAC-SHA256 and HKDF-SHA256/SHA384 outputs, and scrypt with a secret password. In ROMix the implementation marks the password-dependent lookup index public before reading its table.
 
 The gate checks SHA-256 of a secret message, in one call and in parts.
@@ -96,7 +96,7 @@ Memcheck must report the control programs that branch or index on a secret, whic
 ## Remaining limits
 
 - The constant-time gate observes one execution under memcheck. It does not prove the absence of a data-dependent timing in the processor's own instructions, such as a variable-latency multiply.
-- RSA supports signature verification and OAEP encryption and decryption. RSA signing is unavailable.
+- RSA supports PKCS#1 v1.5 and PSS verification, PKCS#1 v1.5 signatures, and OAEP encryption and decryption. RSA does not make PSS signatures. A TLS identity cannot hold an RSA key, because the handshake makes no RSA signatures.
 - `crypto.erase` wipes an owned array the caller passes. The key records of `std/crypto` are `@secret`, and their drop zeroes the arrays that they hold alone ([SECRET-TYPES.md](../SECRET-TYPES.md)). A copy the compiler made is not wiped.
 - The primitives zero the key material they copy. HMAC zeroes its two pad blocks and a hashed long key. HKDF and PBKDF2 zero each output block and each message that carries one. ChaCha20-Poly1305 zeroes the one-time Poly1305 key. X25519 zeroes the clamped scalar of `public_key`. Ed25519 zeroes the nonce hash and the nonce scalar of a signature, and the limb array of each reduction. The ECDSA signer zeroes each nonce, and the key, the value and every message of its HMAC-DRBG. `TestSelfHostPrimitivesEraseKeyMaterial` scans the arena after each primitive for the copy it used to leave.
 - The limb arithmetic of P-256, the generic Weierstrass curves and ML-KEM allocates an array for each intermediate product. A product of a secret is not zeroed. In the release build they stay in their released blocks until the allocator reuses them. Under `-harden` the allocator zeroes each block at its release ([ERASURE-AND-QUOTAS.md](ERASURE-AND-QUOTAS.md)).
