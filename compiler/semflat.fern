@@ -815,5 +815,9 @@ pub function rewrite(p: Plan, f: ssasem.Func): Rewritten {
       dbg_names = dbg_names.append(f.dbg_names[i]);
     }
   }
-  return Rewritten { f: ssasem.Func { ...f, values: values, params: params, result: retype(p, f.result), calls: calls, dbg_vals: dbg_vals, dbg_names: dbg_names, graph: ssa.SFunc { ...f.graph, nvals: values.len(), blocks: blocks }, source_positions: sourcepos.pad_values(f.source_positions, values.len()) }, changed: true };
+  let flat = __alloc_bool(parts.fields.len());
+  for v in 0..parts.fields.len() {
+    flat = flat.with(v, parts.fields[v].len() > 0);
+  }
+  return Rewritten { f: ssasem.Func { ...f, values: values, params: params, result: retype(p, f.result), calls: calls, dbg_vals: dbg_vals, dbg_names: dbg_names, dbg_pieces: ssasem.pieces_kept(f.dbg_pieces, flat), graph: ssa.SFunc { ...f.graph, nvals: values.len(), blocks: blocks }, source_positions: sourcepos.pad_values(f.source_positions, values.len()) }, changed: true };
 }

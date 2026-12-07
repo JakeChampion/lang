@@ -11,6 +11,7 @@
 // The port reads loose objects and packfiles, and writes loose objects.
 import "std/array";
 import "./attr";
+import "./filterproc";
 import "./textcache";
 import "./workencoding";
 import "./alternates";
@@ -128,6 +129,17 @@ function setup_repo(required: boolean, warn_ignored_gitdir: boolean): RepoSetup 
 }
 
 // The repository, or the exit status after its message.
+// Closes the filter processes of `repo` and waits for them, as git does
+// when it exits, and gives `status`.
+function stop_filters(repo: refs.Repo[], status: i32): i32 {
+  for r in repo {
+    for line in filterproc.stop_all(r.filters) {
+      let _ = stderr().write_bytes(line.bytes());
+    }
+  }
+  return status;
+}
+
 function repo_or_fail(): (refs.Repo[], i32) {
   let setup = setup_repo(true, false);
   if (setup.error != "") {
@@ -360,7 +372,7 @@ function hash_one(a: HashArgs, repo: refs.Repo[], input: u8[], path: Option[stri
     }
     if let Some(name) = attrs.get("filter") {
       if let Some(driver) = filters.get(name) {
-        body = match (merge.apply_blob_filter(r, path.unwrap_or(""), body, name, driver, true)) {
+        body = match (merge.apply_blob_filter(r, path.unwrap_or(""), body, name, driver, true, "")) {
           Ok(filtered) => filtered,
           Err(message) => { return fatal(message); },
         };
@@ -630,6 +642,10 @@ function hash_inputs(a: HashArgs): i32 {
       Err(message) => { return fatal(message); },
     };
   }
+  return stop_filters(repo, hash_requests(a, repo));
+}
+
+function hash_requests(a: HashArgs, repo: refs.Repo[]): i32 {
   if (a.stdin_paths) {
     if (a.stdin_count > 0 || a.files.len() > 0 || a.path.is_some()) {
       eprint(if (a.stdin_count > 0) { "error: Can't use --stdin-paths with --stdin" } else if (a.files.len() > 0) { "error: Can't specify files with --stdin-paths" } else { "error: Can't use --stdin-paths with --path" });
@@ -1579,10 +1595,10 @@ function cat_file(argv: string[]): i32 {
       return cat_all_objects(repo[0], mode == "--batch", !buffer_set || buffered, unordered, output_term, format, mm, filter);
     }
     let maps = BatchMailmap { cached: if (use_mailmap) { Some(mm) } else { None }, active: mm };
-    return cat_batch(repo[0], mode, buffered, input_term, output_term, format, maps, filter, follow, conversion);
+    return stop_filters(repo, cat_batch(repo[0], mode, buffered, input_term, output_term, format, maps, filter, follow, conversion));
   }
   let typed = operation == "";
-  return cat_one(repo[0], if (typed) { args[0] } else { operation }, args[args.len() - 1], typed, quote_high, mm, forced_path);
+  return stop_filters(repo, cat_one(repo[0], if (typed) { args[0] } else { operation }, args[args.len() - 1], typed, quote_high, mm, forced_path));
 }
 
 // ---- rev-parse ----
@@ -5511,7 +5527,10 @@ function log_command(argv: string[]): i32 {
   if (status != 0) {
     return status;
   }
-  let r = repo[0];
+  return stop_filters(repo, log_in(argv, repo[0]));
+}
+
+function log_in(argv: string[], r: refs.Repo): i32 {
   let Ok(quote_high) = quote_high_setting(r, true) else {
     return 128;
   };

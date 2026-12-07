@@ -33,6 +33,7 @@ func TestSelfHostNestedOwnedFields(t *testing.T) {
 				"diag_e051_field_taken_after_live_loan",
 				"diag_e051_field_taken_after_cell_store",
 				"diag_e051_field_taken_after_alias",
+				"diag_e051_field_taken_while_field_borrowed",
 				"diag_e051_field_taken_then_whole_read",
 				"diag_e051_foreach_field_local_inner_loop",
 			} {

@@ -283,6 +283,7 @@ The `let` takes nothing there.
 | A field taken by a `let`, then a read of the whole owner | `E051` | `diag_e051_field_taken_then_whole_read` |
 | A field taken by a `let` while a result of a call borrows the owner | `E051` | `diag_e051_field_taken_after_live_loan` |
 | A field taken by a `let` while an alias holds the owner | `E051` | `diag_e051_field_taken_after_alias` |
+| A field taken by a `let` while an earlier `let` borrows the same field | `E051` | `diag_e051_field_taken_while_field_borrowed` |
 | A field taken by a `let` after a call that can keep the owner in a cell | `E051` | `diag_e051_field_taken_after_cell_store` |
 | A field taken by a `let` in a loop deeper than the binding of its owner | `E051` | `diag_e051_field_taken_in_loop`, `diag_e051_foreach_field_local_inner_loop` |
 | A field of an `own` parameter closed by a call in a match tag whose arms all leave the statement | accepted | `owned_field_moves_in_match_tag` |
