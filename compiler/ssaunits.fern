@@ -5424,7 +5424,7 @@ function keep_slots(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, ins: s
   if (start < 0 && scalars) {
     start = taken;
   }
-  if (start < 0 || counts_donor(p, idx, b, donor, start, taken - 1)) {
+  if (start < 0 || counts_donor(p, idx, b, donor, start, taken)) {
     return none;
   }
   return Keeps { donors: [donor], slots: [slots], values: [values], late: [late], moved: [moved], freed: [freed], start: [start], taken: [taken], built: [], lives: [false] };
@@ -5487,21 +5487,36 @@ function slot_reads(b: ssa.SBlock, v: i32, slot: i32, to: i32): i32 {
   return n;
 }
 
-// A step from `from` to `to` retains, moves or releases `donor`, so the count
-// that a gate at `from` reads is not the count at the reuse.
-function counts_donor(p: Plan, idx: i32[][], b: ssa.SBlock, donor: i32, from: i32, to: i32): boolean {
-  for pos in from..=to {
+// A step from `from` retains, moves or releases `donor` before the step at
+// `taken` releases it, so the count that a gate at `from` reads is not the
+// count at the reuse.
+function counts_donor(p: Plan, idx: i32[][], b: ssa.SBlock, donor: i32, from: i32, taken: i32): boolean {
+  for pos in from..=taken {
     let step = step_of(p, idx, b.id, pos, -1);
-    if (util.index_of_i32(step.drops, donor) >= 0) {
+    if (pos < taken && util.index_of_i32(step.drops, donor) >= 0) {
       return true;
     }
     for supply in step.supplies {
-      if (supply.value == donor) {
+      if (same_box(p.defs, supply.value, donor)) {
         return true;
       }
     }
   }
   return false;
+}
+
+// v is the box of `donor`, read through casts that keep the box.
+function same_box(defs: ssa.SInst[], v: i32, donor: i32): boolean {
+  let at = v;
+  while (at != donor && at >= 0 && at < defs.len() && box_cast(defs[at].kind_tag) && defs[at].args.len() == 1) {
+    at = defs[at].args[0];
+  }
+  return at == donor;
+}
+
+function box_cast(kind: i32): boolean {
+  return kind == ssa.COPY || kind == ssasem.variant_up() || kind == ssasem.variant_as() || kind == ssasem.str_as()
+    || kind == ssasem.array_lend() || kind == ssasem.dyn_up() || kind == ssasem.dyn_as();
 }
 
 function only_read(b: ssa.SBlock, v: i32, from: i32, to: i32): boolean {
@@ -6144,6 +6159,9 @@ function pair_call_root(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, po
 }
 
 function call_root(f: ssasem.Func, step: Step, state: i32[], roots: boolean[], ins: ssa.SInst): i32 {
+  if (ssasem.sized_alloc(ins.str) || ssasem.fresh_result_builtin(ins.str)) {
+    return -1;
+  }
   let modes = ssasem.callee_modes(f, ins);
   let root: i32 = -1;
   for i in 0..ins.args.len() {

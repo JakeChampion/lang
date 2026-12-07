@@ -1,0 +1,50 @@
+// Helpers for the tests that use real sockets on the loopback address.
+import "std/clock";
+import "std/net";
+import "./link";
+import "./session";
+
+// 32 bytes that start at `v`, for a key or a pairing secret.
+pub function fill(v: i32): u8[] {
+  let out: u8[] = [];
+  for k in 0..session.KEY_LEN {
+    out = out.append((v + k & 255) as u8);
+  }
+  return out;
+}
+
+pub function id(v: i32): session.Identity {
+  let Ok(made) = session.identity(fill(v)) else {
+    eprint("no identity");
+    exit(1);
+  };
+  return made;
+}
+
+pub struct Wire { client: link.Link, host: link.Link, listener: Socket }
+
+// A connection from a client link to a host link.
+pub function connect(): Wire {
+  let Some(listener) = link.listen(net.ipv4_loopback(), 0) else {
+    eprint("no listener");
+    exit(1);
+  };
+  let Ok(port) = net.local_port(listener) else {
+    eprint("no port");
+    exit(1);
+  };
+  let Some(client) = link.dial(net.ipv4_loopback(), port) else {
+    eprint("no connection");
+    exit(1);
+  };
+  for _ in 0..2000 {
+    let (c, _) = client.step();
+    client = c;
+    if let Some(accepted) = link.accept(listener) {
+      return Wire { client: client, host: accepted, listener: listener };
+    }
+    clock.sleep_millis(2i64);
+  }
+  eprint("no peer came");
+  exit(1);
+}

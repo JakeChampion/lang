@@ -57,8 +57,11 @@ function output_format(width: i32, height: i32, right: i32, bottom: i32): void;
 @import("libmediandk.so", "mock_released")
 function released(): i32;
 
+@import("libmediandk.so", "mock_tuning_keys")
+function tuning_keys(): i32;
+
 function config(): video.Config {
-  return video.Config { codec: video.H264, format: frame.Format { width: 16, height: 8 }, csd0: [0, 0, 0, 1, 103], csd1: [0, 0, 0, 1, 103] };
+  return video.default_config(video.H264, frame.Format { width: 16, height: 8 }, [0, 0, 0, 1, 103], [0, 0, 0, 1, 103]);
 }
 
 function discovery(): i32 {
@@ -70,6 +73,9 @@ function discovery(): i32 {
   };
   if (infos.len() != 3 || infos[0].implementation != capabilities.Hardware || infos[1].implementation != capabilities.Software || !infos[0].vendor || !infos[2].alias) {
     return 102;
+  }
+  if (infos[0].low_latency || !infos[1].low_latency) {
+    return 116;
   }
   if (infos[0].profiles != [capabilities.ProfileLevel { profile: 1, level: 256 }] || infos[0].color_formats != [19, video.COLOR_SURFACE]) {
     return 103;
@@ -228,6 +234,56 @@ function fallback(): i32 {
   }
   if (live() != 0) {
     return 216;
+  }
+  return 0;
+}
+
+function low_latency(): i32 {
+  let limits = frame.Limits { max_pixels: 128, max_packet_bytes: 64 };
+  mode(0);
+  jni_mode(0);
+  let Ok(plain) = video.open_preferred(jni_env(), 28, config(), 123 as usize, limits) else {
+    return 1001;
+  };
+  if (plain.info.name != "c2.android.avc.decoder" || plain.attempts.len() != 1 || tuning_keys() != 0) {
+    return 1002;
+  }
+  let Ok(_) = plain.decoder.close() else {
+    return 1003;
+  };
+  let vendor = video.FormatKey { name: "vendor.qti-ext-dec-low-latency.enable", value: 1 };
+  let fast = video.Config { ...config(), low_latency: true, realtime: true, operating_rate: 120, keys: [vendor] };
+  jni_mode(0);
+  let Ok(selected) = video.open_preferred(jni_env(), 28, fast, 123 as usize, limits) else {
+    return 1004;
+  };
+  if (selected.info.name != "c2.android.avc.decoder" || selected.attempts.len() != 0 || tuning_keys() != 4) {
+    return 1005;
+  }
+  let Ok(_) = selected.decoder.close() else {
+    return 1006;
+  };
+  let bad = [video.Config { ...fast, operating_rate: -1 }, video.Config { ...fast, keys: [video.FormatKey { name: "low-latency", value: 1 }] }, video.Config { ...fast, keys: [vendor, vendor] }, video.Config { ...fast, keys: [video.FormatKey { name: "", value: 1 }] }, video.Config { ...fast, keys: [video.FormatKey { name: "a\x00b", value: 1 }] }];
+  for config in bad {
+    match (video.open(config, 123 as usize, limits)) {
+      Err(frame.Header) => {},
+      _ => {
+        return 1007;
+      }
+    }
+  }
+  let many: video.FormatKey[] = [];
+  for i in 0..video.MAX_FORMAT_KEYS + 1 {
+    many = many.append(video.FormatKey { name: "vendor.key." + i.to_string(), value: 1 });
+  }
+  match (video.open(video.Config { ...fast, keys: many }, 123 as usize, limits)) {
+    Err(frame.Header) => {},
+    _ => {
+      return 1008;
+    }
+  }
+  if (live() != 0 || tuning_keys() != 4) {
+    return 1009;
   }
   return 0;
 }
@@ -884,6 +940,10 @@ function main(): i32 {
     return result;
   }
   result = fallback();
+  if (result != 0) {
+    return result;
+  }
+  result = low_latency();
   if (result != 0) {
     return result;
   }

@@ -42,6 +42,26 @@ class ActivityCleanupTests(unittest.TestCase):
                     self.assertIn("playback sentinel", Path(directory, "logcat.txt").read_text())
 
 
+class LatencyTests(unittest.TestCase):
+    @staticmethod
+    def row(low, inputs):
+        return (f"W/fern: videotest: latency low_latency={low} inputs_before_output={inputs} "
+                "held_all=false feature=true decoder=c2.android.avc.decoder\n")
+
+    def test_one_row_for_each_configuration(self):
+        rows = check.latency_metrics(self.row("false", 3) + self.row("true", 1))
+        self.assertEqual([row["inputs_before_output"] for row in rows], [3, 1])
+        self.assertEqual([row["low_latency"] for row in rows], [False, True])
+        self.assertTrue(all(not row["held_all"] and row["feature"] and row["decoder"] == "c2.android.avc.decoder" for row in rows))
+
+    def test_missing_duplicate_or_empty_rows_fail(self):
+        for log in ("", self.row("false", 3), self.row("true", 1) + self.row("false", 3),
+                    self.row("false", 3) + self.row("true", 1) + self.row("true", 1),
+                    self.row("false", 0) + self.row("true", 1)):
+            with self.subTest(log=log), self.assertRaises(AssertionError):
+                check.latency_metrics(log)
+
+
 class ContentPermissionTests(unittest.TestCase):
     def test_content_fixture_uses_the_platform_media_permission(self):
         for sdk in (29, 32, 33, 35):

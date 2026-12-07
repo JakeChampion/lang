@@ -83,6 +83,16 @@ def native_cursor_metrics(log):
     return peaks
 
 
+def latency_metrics(log):
+    """The access units before the first frame, without and with the low-latency key."""
+    rows = re.findall(r"videotest: latency low_latency=(false|true) inputs_before_output=([0-9]+) "
+                      r"held_all=(false|true) feature=(false|true) decoder=(\S+)$", log, re.MULTILINE)
+    require([row[0] for row in rows] == ["false", "true"], f"latency rows: {rows}")
+    require(all(int(row[1]) >= 1 for row in rows), f"latency rows: {rows}")
+    return [{"low_latency": row[0] == "true", "inputs_before_output": int(row[1]),
+             "held_all": row[2] == "true", "feature": row[3] == "true", "decoder": row[4]} for row in rows]
+
+
 def native_av_metrics(log):
     require("videotest: native AAC frames=19200 rate=48000 channels=2" in log, "missing native AAC format")
     submissions = re.findall(r"videotest: native AV submitted_frames=(\d+) origin_us=(\d+)", log)
@@ -168,6 +178,8 @@ def main(apk, out_dir, content_uri=None, av_path=None, av_uri=None):
         metrics = {"build": adb("shell", "getprop", "ro.build.fingerprint").strip(),
                    "abi": adb("shell", "getprop", "ro.product.cpu.abi").strip(),
                    "clips": {}}
+        if content_uri is None and av_path is None:
+            metrics['latency'] = latency_metrics(log)
         if av_path is not None:
             metrics['native_av'] = native_av_metrics(log)
         if content_uri is not None:

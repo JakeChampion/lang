@@ -223,7 +223,7 @@ func keys(m map[string][2]uint64) []string {
 }
 
 func TestDWARFMixedStructVars(t *testing.T) {
-	// Take describe as a function value so its parameter uses the boxed ABI.
+	// The function value of describe is describe$wrap, which takes the boxed ABI.
 	src := "struct Person { name: string, age: i32, score: i32 }\n" +
 		"@noinline function describe(p: Person): i32 { return p.age + p.score; }\n" +
 		"function main(): i32 {\n" +
@@ -239,85 +239,93 @@ func TestDWARFMixedStructVars(t *testing.T) {
 	}
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
-			out := filepath.Join(dir, "g-"+target+".bin")
-			if o, err := exec.Command(bin, "-g", "-target", target, "-o", out, spath).CombinedOutput(); err != nil {
-				t.Fatalf("-g build: %v\n%s", err, o)
-			}
-			ef, err := goelf.Open(out)
-			if err != nil {
-				t.Fatalf("open ELF: %v", err)
-			}
-			defer ef.Close()
-			d, err := ef.DWARF()
-			if err != nil {
-				t.Fatalf("DWARF(): %v", err)
-			}
-			r := d.Reader()
-			var st *dwarf.StructType
-			for {
-				e, err := r.Next()
-				if err != nil {
-					t.Fatalf("reader: %v", err)
-				}
-				if e == nil {
-					break
-				}
-				if e.Tag != dwarf.TagSubprogram {
-					continue
-				}
-				if name, _ := e.Val(dwarf.AttrName).(string); name != "describe" {
-					continue
-				}
-				for {
-					c, err := r.Next()
-					if err != nil {
-						t.Fatalf("reader: %v", err)
-					}
-					if c == nil || c.Tag == 0 {
-						break
-					}
-					if name, _ := c.Val(dwarf.AttrName).(string); name != "p" {
-						continue
-					}
-					if toff, ok := c.Val(dwarf.AttrType).(dwarf.Offset); ok {
-						if typ, _ := d.Type(toff); typ != nil {
-							if ptr, ok := typ.(*dwarf.PtrType); ok {
-								st, _ = ptr.Type.(*dwarf.StructType)
-							}
-						}
-					}
-				}
-				break
-			}
-			if st == nil {
-				t.Fatal("no pointer-to-struct type for param p")
-			}
-			byName := map[string]int64{}
-			for _, f := range st.Field {
-				byName[f.Name] = f.ByteOffset
-				if f.Type.String() != "i32" {
-					t.Errorf("field %s type = %q, want i32", f.Name, f.Type.String())
-				}
-			}
-			if _, present := byName["name"]; present {
-				t.Errorf("string field `name` should be omitted, got member at %d", byName["name"])
-			}
-			if len(st.Field) != 2 {
-				t.Errorf("described %d fields, want 2 (age, score): %v", len(st.Field), st.Field)
-			}
-			for _, f := range []string{"age", "score"} {
-				if _, ok := byName[f]; !ok {
-					t.Errorf("missing scalar member %q (have %v)", f, byName)
-				}
-			}
-			if byName["age"] == 0 {
-				t.Errorf("age at offset 0 — expected the string field to precede it")
+			// The boxed ABI of the function value passes a pointer. The direct
+			// call passes the fields, so the value record is in pieces.
+			d := dwarfBuild(t, bin, spath, target)
+			checkMixedPerson(t, dwarfParamStruct(t, d, "describe$wrap", "p"))
+			if st, ok := dwarfParamType(t, d, "describe", "p").(*dwarf.StructType); !ok {
+				t.Error("describe.p is not a struct value")
+			} else {
+				checkMixedPerson(t, st)
 			}
 		})
 	}
 }
 
+// checkMixedPerson checks that Person has only its scalar members, after the
+// string field.
+func checkMixedPerson(t *testing.T, st *dwarf.StructType) {
+	t.Helper()
+	byName := map[string]int64{}
+	for _, f := range st.Field {
+		byName[f.Name] = f.ByteOffset
+		if f.Type.String() != "i32" {
+			t.Errorf("field %s type = %q, want i32", f.Name, f.Type.String())
+		}
+	}
+	if _, present := byName["name"]; present {
+		t.Errorf("string field `name` should be omitted, got member at %d", byName["name"])
+	}
+	if len(st.Field) != 2 {
+		t.Errorf("described %d fields, want 2 (age, score): %v", len(st.Field), st.Field)
+	}
+	for _, f := range []string{"age", "score"} {
+		if _, ok := byName[f]; !ok {
+			t.Errorf("missing scalar member %q (have %v)", f, byName)
+		}
+	}
+	if byName["age"] == 0 {
+		t.Errorf("age at offset 0; the string field should precede it")
+	}
+}
+
+// dwarfParamType is the type of the parameter `name` among the children of
+// the subprogram `fn`.
+func dwarfParamType(t *testing.T, d *dwarf.Data, fn, name string) dwarf.Type {
+	t.Helper()
+	r := d.Reader()
+	for {
+		e, err := r.Next()
+		if err != nil {
+			t.Fatalf("reader: %v", err)
+		}
+		if e == nil {
+			t.Fatalf("no subprogram %s", fn)
+		}
+		if e.Tag != dwarf.TagSubprogram || e.Val(dwarf.AttrName) != fn {
+			if e.Children && e.Tag == dwarf.TagSubprogram {
+				r.SkipChildren()
+			}
+			continue
+		}
+		for e.Children {
+			c, err := r.Next()
+			if err != nil {
+				t.Fatalf("reader: %v", err)
+			}
+			if c == nil || c.Tag == 0 {
+				break
+			}
+			if c.Tag != dwarf.TagFormalParameter || c.Val(dwarf.AttrName) != name {
+				continue
+			}
+			off, ok := c.Val(dwarf.AttrType).(dwarf.Offset)
+			if !ok {
+				t.Fatalf("%s.%s has no type", fn, name)
+			}
+			typ, err := d.Type(off)
+			if err != nil {
+				t.Fatalf("%s.%s type: %v", fn, name, err)
+			}
+			return typ
+		}
+		t.Fatalf("%s has no parameter %s", fn, name)
+	}
+}
+
 func TestDWARFNestedStructVars(t *testing.T) {
+	// Each case calls area through a function value, so area$wrap takes r in
+	// the boxed ABI.
 	const point = "struct Point { x: i32, y: i32 }\n" +
 		"struct Rect { origin: Point, w: i32, h: i32 }\n" +
 		"@noinline function area(r: Rect): i32 { return r.w * r.h; }\n"
@@ -328,14 +336,16 @@ func TestDWARFNestedStructVars(t *testing.T) {
 		// Every read of origin takes it apart, so Rect holds its fields in place.
 		{"in-place", "function main(): i32 {\n" +
 			"    let r: Rect = Rect { origin: Point { x: 3, y: 4 }, w: 5, h: 6 };\n" +
-			"    return area(r) + r.origin.x;\n" +
+			"    let a: (Rect) => i32 = area;\n" +
+			"    return a(r) + r.origin.x;\n" +
 			"}\n", true},
 		// A function value takes origin whole, so it stays a box.
 		{"boxed", "function px(p: Point): i32 { return p.x; }\n" +
 			"function main(): i32 {\n" +
 			"    let r: Rect = Rect { origin: Point { x: 3, y: 4 }, w: 5, h: 6 };\n" +
 			"    let g: (Point) => i32 = px;\n" +
-			"    return area(r) + g(r.origin);\n" +
+			"    let a: (Rect) => i32 = area;\n" +
+			"    return a(r) + g(r.origin);\n" +
 			"}\n", false},
 	}
 	bin := buildFernCLI(t)
@@ -348,7 +358,16 @@ func TestDWARFNestedStructVars(t *testing.T) {
 			}
 			for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 				t.Run(target, func(t *testing.T) {
-					st := dwarfParamStruct(t, bin, spath, target, "area", "r")
+					// area takes the scalars of r, so a nested record is held in place over its parts.
+					d := dwarfBuild(t, bin, spath, target)
+					parts, ok := dwarfParamType(t, d, "area", "r").(*dwarf.StructType)
+					if !ok {
+						t.Fatal("area.r is not a struct value")
+					}
+					if got, want := dwarfShape(parts), "Rect{origin@0:Point{x@0:i32 y@8:i32} w@16:i32 h@24:i32}"; got != want {
+						t.Errorf("area.r = %s, want %s", got, want)
+					}
+					st := dwarfParamStruct(t, d, "area$wrap", "r")
 					if st.StructName != "Rect" {
 						t.Errorf("struct name = %q, want Rect", st.StructName)
 					}
@@ -439,7 +458,7 @@ func TestDWARFInPlaceOptionVars(t *testing.T) {
 	}
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
-			st := dwarfParamStruct(t, bin, spath, target, "total", "w")
+			st := dwarfParamStruct(t, dwarfBuild(t, bin, spath, target), "total", "w")
 			var got []string
 			for _, f := range st.Field {
 				got = append(got, fmt.Sprintf("%s@%d:%s", f.Name, f.ByteOffset, dwarfShape(f.Type)))
@@ -469,9 +488,8 @@ func dwarfShape(t dwarf.Type) string {
 	return st.StructName + "{" + strings.Join(parts, " ") + "}"
 }
 
-// dwarfParamStruct builds src with -g for target and returns the record its
-// function fn's parameter param points to.
-func dwarfParamStruct(t *testing.T, bin, spath, target, fn, param string) *dwarf.StructType {
+// dwarfBuild builds src with -g for target and returns its DWARF.
+func dwarfBuild(t *testing.T, bin, spath, target string) *dwarf.Data {
 	t.Helper()
 	out := filepath.Join(filepath.Dir(spath), "g-"+target+".bin")
 	if o, err := exec.Command(bin, "-g", "-target", target, "-o", out, spath).CombinedOutput(); err != nil {
@@ -486,46 +504,21 @@ func dwarfParamStruct(t *testing.T, bin, spath, target, fn, param string) *dwarf
 	if err != nil {
 		t.Fatalf("DWARF(): %v", err)
 	}
-	r := d.Reader()
-	for {
-		e, err := r.Next()
-		if err != nil {
-			t.Fatalf("reader: %v", err)
-		}
-		if e == nil {
-			break
-		}
-		if e.Tag != dwarf.TagSubprogram {
-			continue
-		}
-		if name, _ := e.Val(dwarf.AttrName).(string); name != fn {
-			continue
-		}
-		for {
-			c, err := r.Next()
-			if err != nil {
-				t.Fatalf("reader: %v", err)
-			}
-			if c == nil || c.Tag == 0 {
-				break
-			}
-			if name, _ := c.Val(dwarf.AttrName).(string); name != param {
-				continue
-			}
-			if toff, ok := c.Val(dwarf.AttrType).(dwarf.Offset); ok {
-				if typ, _ := d.Type(toff); typ != nil {
-					if ptr, ok := typ.(*dwarf.PtrType); ok {
-						if st, ok := ptr.Type.(*dwarf.StructType); ok {
-							return st
-						}
-					}
-				}
-			}
-		}
-		break
+	return d
+}
+
+// dwarfParamStruct is the record that the parameter param of fn points to.
+func dwarfParamStruct(t *testing.T, d *dwarf.Data, fn, param string) *dwarf.StructType {
+	t.Helper()
+	ptr, ok := dwarfParamType(t, d, fn, param).(*dwarf.PtrType)
+	if !ok {
+		t.Fatalf("%s.%s is not a pointer", fn, param)
 	}
-	t.Fatalf("no pointer-to-struct type for param %s of %s", param, fn)
-	return nil
+	st, ok := ptr.Type.(*dwarf.StructType)
+	if !ok {
+		t.Fatalf("%s.%s does not point to a struct", fn, param)
+	}
+	return st
 }
 
 func TestDWARFMultiFile(t *testing.T) {
@@ -622,8 +615,8 @@ func TestDWARFMultiFile(t *testing.T) {
 					if le.Column == 0 {
 						t.Errorf("%s row %d at %#x has no column", fn, i, le.Address)
 					}
-					if le.PrologueEnd != (i == 0) {
-						t.Errorf("%s row %d at %#x prologue_end=%v — exactly the first row past the prologue should carry it", fn, i, le.Address, le.PrologueEnd)
+					if le.PrologueEnd != (i == 1) {
+						t.Errorf("%s row %d at %#x prologue_end=%v — exactly the first row after the declaration row should carry it", fn, i, le.Address, le.PrologueEnd)
 					}
 					if !le.IsStmt {
 						t.Errorf("%s row %d at %#x is not is_stmt", fn, i, le.Address)

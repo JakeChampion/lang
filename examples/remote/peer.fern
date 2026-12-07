@@ -1,0 +1,188 @@
+// One end of a session on a link. The peer does the handshake, then seals
+// the messages that it sends and opens the records that come in. No call
+// waits: the owner calls `step` in its loop.
+import "std/option";
+import "./link";
+import "./record";
+import "./session";
+
+enum Stage {
+  // A host that waits for the greeting. An empty secret refuses a pairing.
+  Waiting(session.Identity, u8[], u8[][]),
+  Opening(session.Opening),
+  Open(session.Channel),
+  Ended,
+}
+
+// `kind` is `session.PAIR` or `session.KNOWN` when the peer knows the kind
+// of the handshake, and 0 before. `error` holds the cause when the session
+// ended for a cause other than the loss of the link.
+pub struct Peer { link: link.Link, stage: Stage, kind: u8, error: Option[session.SessionError] }
+
+struct Turn { stage: Stage, kind: u8, out: u8[], message: Option[u8[]], error: Option[session.SessionError] }
+
+function stop(kind: u8, e: session.SessionError): Turn {
+  return Turn { stage: Ended, kind: kind, out: [], message: None, error: Some(e) };
+}
+
+// Writes the next message of the handshake when this side has the turn,
+// and makes the channel when the handshake is complete.
+function proceed(own o: session.Opening, kind: u8): Turn {
+  let out: u8[] = [];
+  if (o.writes_next()) {
+    match (o.write()) {
+      Ok((next, bytes)) => {
+        o = next;
+        out = bytes;
+      },
+      Err(e) => {
+        return stop(kind, e);
+      }
+    }
+  }
+  if (!o.finished()) {
+    return Turn { stage: Opening(o), kind: kind, out: out, message: None, error: None };
+  }
+  return match (o.finish()) {
+    Ok(channel) => Turn { stage: Open(channel), kind: kind, out: out, message: None, error: None },
+    Err(e) => stop(kind, e),
+  };
+}
+
+function greet(id: session.Identity, secret: [u8], pins: [u8[]], first: [u8]): Turn {
+  let Ok(kind) = session.kind_of(first) else {
+    return stop(0u8, session.Kind);
+  };
+  if (kind == session.PAIR && secret.len() == 0) {
+    return stop(kind, session.Unauthorized);
+  }
+  let opening = if (kind == session.PAIR) { session.host_pair(id, secret) } else { session.host_known(id, pins) };
+  return match (opening) {
+    Ok(o) => Turn { stage: Opening(o), kind: kind, out: [], message: None, error: None },
+    Err(e) => stop(kind, e),
+  };
+}
+
+function advance(own stage: Stage, kind: u8, incoming: [u8]): Turn {
+  return match (stage) {
+    Waiting(id, secret, pins) => greet(id, secret, pins, incoming),
+    Opening(o) => match (o.read(incoming)) {
+      Ok(next) => proceed(next, kind),
+      Err(e) => stop(kind, e),
+    },
+    Open(channel) => match (channel.open(incoming)) {
+      Ok((next, whole)) => Turn { stage: Open(next), kind: kind, out: [], message: whole, error: None },
+      Err(e) => stop(kind, e),
+    },
+    Ended => Turn { stage: Ended, kind: kind, out: [], message: None, error: None },
+  };
+}
+
+// The client end. `opening` comes from `session.client_pair` when `kind` is
+// `session.PAIR`, and from `session.client_known` when it is
+// `session.KNOWN`. The greeting and the first message go on the link.
+pub function client(own l: link.Link, kind: u8, own opening: session.Opening): Peer {
+  let turn = proceed(opening, kind);
+  let (sent, ok) = l.send(session.greeting(kind).concat(turn.out));
+  if (!ok) {
+    return Peer { link: sent, stage: Ended, kind: kind, error: turn.error };
+  }
+  return Peer { link: sent, stage: turn.stage, kind: kind, error: turn.error };
+}
+
+// The host end. `secret` is the pairing secret that the host shows, or
+// empty when the host does not accept a pairing. `pins` holds the keys of
+// the clients that can connect with no secret.
+pub function host(own l: link.Link, id: session.Identity, secret: [u8], pins: [u8[]]): Peer {
+  let own_secret: u8[] = [];
+  let own_pins: u8[][] = [];
+  return Peer { link: l, stage: Waiting(id, own_secret.concat(secret), own_pins.concat(pins)), kind: 0u8, error: None };
+}
+
+// The handshake is complete and the session did not end.
+pub function (p: Peer) open(): boolean {
+  return match (p.stage) {
+    Open(_) => true,
+    _ => false,
+  };
+}
+
+pub function (p: Peer) ended(): boolean {
+  return match (p.stage) {
+    Ended => true,
+    _ => false,
+  };
+}
+
+// The static public key of the other side, or empty before the session is
+// open. After a pairing, each side keeps this key for later sessions.
+pub function (p: Peer) remote_key(): u8[] {
+  return match (p.stage) {
+    Open(channel) => channel.peer,
+    _ => [],
+  };
+}
+
+// The bytes that wait for the socket. A host makes no new picture while
+// this is large.
+pub function (p: Peer) waiting(): i32 {
+  return p.link.waiting();
+}
+
+// Steps the link and the session. The second result holds the encoded
+// messages that came in full, in order.
+pub function (own p: Peer) step(): (Peer, u8[][]) {
+  let (l, records) = p.link.step();
+  let stage = p.stage;
+  let kind = p.kind;
+  let error = p.error;
+  let messages: u8[][] = [];
+  for r in records {
+    let turn = advance(stage, kind, r);
+    stage = turn.stage;
+    kind = turn.kind;
+    if (turn.out.len() > 0) {
+      let (sent, _) = l.send(turn.out);
+      l = sent;
+    }
+    if let Some(m) = turn.message {
+      messages = messages.append(m);
+    }
+    if (turn.error.is_some()) {
+      error = turn.error;
+      break;
+    }
+  }
+  if (l.lost) {
+    stage = Ended;
+  }
+  return (Peer { link: l, stage: stage, kind: kind, error: error }, messages);
+}
+
+// The bytes on the stream for a message of `len` bytes.
+function sealed_len(len: i32): i32 {
+  return len + (len / record.MAX_CHUNK + 1) * (record.TAG + 2);
+}
+
+// Seals one encoded message and adds it to the link. The second result is
+// false when the session is not open or when too many bytes wait: the peer
+// then did not take the message.
+pub function (own p: Peer) send(message: [u8]): (Peer, boolean) {
+  if (!p.open() || sealed_len(message.len()) > link.MAX_PENDING - p.link.waiting()) {
+    return (p, false);
+  }
+  let kind = p.kind;
+  let error = p.error;
+  let Open(channel) = p.stage else {
+    return (Peer { link: p.link, stage: Ended, kind: kind, error: error }, false);
+  };
+  let Ok((next, bytes)) = channel.seal(message) else {
+    return (Peer { link: p.link, stage: Ended, kind: kind, error: Some(session.Sealed("the message is not sealed")) }, false);
+  };
+  let (sent, ok) = p.link.send(bytes);
+  return (Peer { link: sent, stage: Open(next), kind: kind, error: error }, ok);
+}
+
+pub function (own p: Peer) close(): void {
+  p.link.close();
+}

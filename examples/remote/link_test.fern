@@ -1,0 +1,184 @@
+// A whole session on real sockets on the loopback address: a pairing, then
+// protocol messages in the two directions, with a frame that is longer than
+// the socket buffers.
+import "std/clock";
+import "std/net";
+import "std/option";
+import "std/test";
+import "./link";
+import "./loopback";
+import "./protocol";
+import "./session";
+
+// Steps the two links until `want` records came to each side, or for 4
+// seconds at most.
+function pump(own a: link.Link, own b: link.Link, want_a: i32, want_b: i32): (link.Link, link.Link, u8[][], u8[][]) {
+  let got_a: u8[][] = [];
+  let got_b: u8[][] = [];
+  for _ in 0..2000 {
+    let (a1, ra) = a.step();
+    let (b1, rb) = b.step();
+    a = a1;
+    b = b1;
+    got_a = got_a.concat(ra);
+    got_b = got_b.concat(rb);
+    if (got_a.len() >= want_a && got_b.len() >= want_b || a.lost || b.lost) {
+      break;
+    }
+    clock.sleep_millis(2i64);
+  }
+  return (a, b, got_a, got_b);
+}
+
+function test_a_session_on_loopback(): test.TestOutcome {
+  let p = loopback.connect();
+  let c = p.client;
+  let h = p.host;
+  let Ok(client_id) = session.identity(loopback.fill(1)) else {
+    return test.fail("identity");
+  };
+  let Ok(host_id) = session.identity(loopback.fill(2)) else {
+    return test.fail("identity");
+  };
+  let Ok(co) = session.client_pair(client_id, loopback.fill(100)) else {
+    return test.fail("client setup");
+  };
+  let Ok(ho) = session.host_pair(host_id, loopback.fill(100)) else {
+    return test.fail("host setup");
+  };
+
+  // The greeting and the first message of the handshake leave together.
+  let Ok((co1, m1)) = co.write() else {
+    return test.fail("m1");
+  };
+  let (c1, sent1) = c.send(session.greeting(session.PAIR).concat(m1));
+  let (c2, h1, _, to_host) = pump(c1, h, 0, 2);
+  if (!sent1 || to_host.len() != 2 || !session.kind_of(to_host[0]).is_ok()) {
+    return test.fail("the greeting did not arrive");
+  }
+  let Ok(ho1) = ho.read(to_host[1]) else {
+    return test.fail("host read m1");
+  };
+  let Ok((ho2, m2)) = ho1.write() else {
+    return test.fail("m2");
+  };
+  let (h2, _) = h1.send(m2);
+  let (c3, h3, to_client, _) = pump(c2, h2, 1, 0);
+  if (to_client.len() != 1) {
+    return test.fail("m2 did not arrive");
+  }
+  let Ok(co2) = co1.read(to_client[0]) else {
+    return test.fail("client read m2");
+  };
+  let Ok((co3, m3)) = co2.write() else {
+    return test.fail("m3");
+  };
+  let (c4, _) = c3.send(m3);
+  let (c5, h4, _, last) = pump(c4, h3, 0, 1);
+  if (last.len() != 1) {
+    return test.fail("m3 did not arrive");
+  }
+  let Ok(ho3) = ho2.read(last[0]) else {
+    return test.fail("host read m3");
+  };
+  let Ok(client_channel) = co3.finish() else {
+    return test.fail("client finish");
+  };
+  let Ok(host_channel) = ho3.finish() else {
+    return test.fail("host finish");
+  };
+
+  // The client sends Hello and a key event. The host sends a frame of
+  // 600000 bytes, which goes in 10 records.
+  let hello = protocol.encode(protocol.Hello(protocol.HelloInfo { version: protocol.VERSION, role: protocol.ROLE_CLIENT, capabilities: protocol.CAP_QTRLE }));
+  let key = protocol.encode(protocol.Key(protocol.KeyInfo { down: true, usage: 0x00070004 as u32, modifiers: 0u8 }));
+  let data: u8[] = [];
+  for k in 0..600000 {
+    data = data.append((k * 31 & 255) as u8);
+  }
+  let frame = protocol.encode(protocol.Frame(protocol.FrameInfo { sequence: 1u32, timestamp_us: 5 as u64, flags: protocol.FRAME_KEY }, data));
+  let Ok((cc1, hello_bytes)) = client_channel.seal(hello) else {
+    return test.fail("seal hello");
+  };
+  let Ok((cc2, key_bytes)) = cc1.seal(key) else {
+    return test.fail("seal key");
+  };
+  let Ok((hc1, frame_bytes)) = host_channel.seal(frame) else {
+    return test.fail("seal frame");
+  };
+  let (c6, _) = c5.send(hello_bytes.concat(key_bytes));
+  let (h5, sent_frame) = h4.send(frame_bytes);
+  let (c7, h6, down, up) = pump(c6, h5, 10, 2);
+  c7.close();
+  h6.close();
+  let closed = net.close(p.listener);
+  if (!sent_frame || down.len() != 10 || up.len() != 2) {
+    return test.fail("records: " + down.len().to_string() + " down, " + up.len().to_string() + " up");
+  }
+
+  let got_frame: u8[] = [];
+  for r in down {
+    let Ok((next, whole)) = cc2.open(r) else {
+      return test.fail("the client refused a record");
+    };
+    cc2 = next;
+    if let Some(m) = whole {
+      got_frame = m;
+    }
+  }
+  let Ok((hc2, got_hello)) = hc1.open(up[0]) else {
+    return test.fail("the host refused Hello");
+  };
+  let Ok((_, got_key)) = hc2.open(up[1]) else {
+    return test.fail("the host refused Key");
+  };
+  let Ok(protocol.Frame(info, pixels)) = protocol.decode(got_frame) else {
+    return test.fail("not a Frame");
+  };
+  let Ok(protocol.Key(k)) = protocol.decode(got_key.unwrap_or([])) else {
+    return test.fail("not a Key");
+  };
+  return test.assert_eq(pixels == data && info.sequence == 1u32 && got_hello.unwrap_or([]) == hello && k.down, true);
+}
+
+// A link refuses bytes when too many wait for the socket.
+function test_a_link_has_a_limit(): test.TestOutcome {
+  let p = loopback.connect();
+  let chunk: u8[] = [];
+  for _ in 0..1048576 {
+    chunk = chunk.append(0u8);
+  }
+  let c = p.client;
+  let accepted = 0;
+  for _ in 0..20 {
+    let (next, ok) = c.send(chunk);
+    c = next;
+    if (ok) {
+      accepted += 1;
+    }
+  }
+  c.close();
+  p.host.close();
+  let closed = net.close(p.listener);
+  return test.assert_eq(accepted, 16);
+}
+
+// The peer sends a record with no bytes: the link is lost.
+function test_a_bad_record_ends_the_link(): test.TestOutcome {
+  let p = loopback.connect();
+  let (c, _) = p.client.send([0u8, 0u8]);
+  let (c1, h, _, _) = pump(c, p.host, 0, 1);
+  let lost = h.lost;
+  c1.close();
+  h.close();
+  let closed = net.close(p.listener);
+  return test.assert_eq(lost, true);
+}
+
+function main(): i32 {
+  let r = test.new("remote link");
+  r = r.it("a session on the loopback address", test_a_session_on_loopback);
+  r = r.it("a link refuses bytes above its limit", test_a_link_has_a_limit);
+  r = r.it("a record that is not valid ends the link", test_a_bad_record_ends_the_link);
+  return r.finish();
+}

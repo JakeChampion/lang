@@ -837,8 +837,12 @@ function shared_export_refusal(merged: parser.Module, names: string[]): string {
 // A C import is a function with @import(library, symbol) and no body, where
 // the library is a shared-object name such as "liblog.so" or "libc.so.6". A
 // WIT interface such as "wasi:http/types@0.2.0" names a wasm import instead.
-function is_c_library(iface: string): boolean {
-  return !iface.contains(":") && (iface.ends_with(".so") || iface.contains(".so."));
+// The libraries that a C import of `target` can name.
+function c_library_names(target: string): string {
+  if (target == "arm64-darwin") {
+    return "an arm64-darwin import names a dylib or a framework by its absolute install name, such as /usr/lib/libSystem.B.dylib";
+  }
+  return "a native target imports only from a shared object with a name such as libc.so.6";
 }
 
 // On a native target a C import becomes a Fern function that calls through a slot, which
@@ -866,7 +870,7 @@ function c_import_refusal(f: ast.FuncDecl, structs: ast.StructDecl[], target: st
   if (ints > 14 || floats > 8) {
     return what + "a C import takes at most 14 integer parameters and 8 float parameters (it has " + util.i32_to_string(ints) + " and " + util.i32_to_string(floats) + ")";
   }
-  let bad = cabi.refusal(f, structs, is_native_target(target), target.starts_with("arm64"));
+  let bad = cabi.refusal(f, structs, is_native_target(target), target);
   if (bad.len() > 0) {
     return what + bad;
   }
@@ -875,7 +879,7 @@ function c_import_refusal(f: ast.FuncDecl, structs: ast.StructDecl[], target: st
 
 pub function native_import_refusal(m: parser.Module, target: string): string {
   for f in m.funcs {
-    if (is_c_library(f.import_iface)) {
+    if (parser.is_c_library(f.import_iface)) {
       let bad = c_import_refusal(f, m.structs, target);
       if (bad.len() > 0) {
         return bad;
@@ -887,22 +891,25 @@ pub function native_import_refusal(m: parser.Module, target: string): string {
 
 // The first @callback or C @import that the program still reaches after
 // tree shaking, and that the build cannot give it: a callback needs a
-// native -shared object, and a C import needs a dynamic loader. A
-// declaration that nothing reaches is not refused, so a host program can
-// use the types of a module for Android.
+// native -shared object, and a C import needs a dynamic loader. An
+// arm64-darwin executable has one, dyld. A declaration that nothing reaches
+// is not refused, so a host program can use the types of a module for
+// Android.
 function reached_native_refusal(m: parser.Module, target: string, shared: boolean): string {
+  let darwin = target == "arm64-darwin";
   for f in m.funcs {
     if (is_callback(f) && !(shared && is_native_target(target))) {
       return "@callback " + f.name + ": a callback needs -shared and a native target";
     }
-    if (is_c_library(f.import_iface) && !is_native_target(target)) {
+    if (parser.is_c_library(f.import_iface) && !is_native_target(target)) {
       return "@import " + f.name + ": -target " + target + " cannot load the C library " + f.import_iface;
     }
-    if (is_c_library(f.import_iface) && !shared) {
-      return "@import " + f.name + ": an executable for -target " + target + " has no dynamic loader; build a -shared object to import " + f.import_wit + " from " + f.import_iface;
+    let other = !is_callback(f) && !target.starts_with("wasm") && f.import_iface.len() > 0;
+    if (other && (!parser.is_c_library(f.import_iface) || darwin != parser.is_darwin_library(f.import_iface))) {
+      return "@import " + f.name + ": -target " + target + " cannot import " + f.import_wit + " from " + f.import_iface + "; " + c_library_names(target);
     }
-    if (f.import_iface.len() > 0 && !is_callback(f) && !is_c_library(f.import_iface) && !target.starts_with("wasm")) {
-      return "@import " + f.name + ": -target " + target + " cannot import " + f.import_wit + " from " + f.import_iface + "; a native target imports only from a shared object with a name such as libc.so.6";
+    if (parser.is_c_library(f.import_iface) && !shared && !darwin) {
+      return "@import " + f.name + ": an executable for -target " + target + " has no dynamic loader; build a -shared object to import " + f.import_wit + " from " + f.import_iface;
     }
   }
   return "";
@@ -971,17 +978,23 @@ function callback_entry(f: ast.FuncDecl, arm64: boolean): string {
 
 // Each import stub's slot, and the stub's body, which returns the slot's
 // contents: the address that the dynamic loader writes there. Then the body
-// of each callback declaration.
-function import_entries(merged: parser.Module, arm64: boolean): string {
+// of each callback declaration. On arm64-darwin the slot names its symbol,
+// so the link makes a bind for it.
+function import_entries(merged: parser.Module, target: string): string {
+  let arm64 = target.starts_with("arm64");
   let out = "";
   for f in merged.funcs {
     if (is_callback(f)) {
       out += callback_entry(f, arm64);
     }
-    if (is_c_library(f.import_iface)) {
+    if (parser.is_c_library(f.import_iface)) {
       let got = got_label(f.name);
+      let slot = "0";
+      if (target == "arm64-darwin") {
+        slot = "_" + f.import_wit;
+      }
       if (arm64) {
-        out = out + "    .section .data\n    .align 3\n" + got + ":\n    .quad 0\n    .text\n";
+        out = out + "    .section .data\n    .align 3\n" + got + ":\n    .quad " + slot + "\n    .text\n";
         out = out + "__fn_" + f.name + ":\n    adrp x0, " + got + "\n    ldr x0, [x0, :lo12:" + got + "]\n    ret\n";
       } else {
         out = out + "    .section .data\n    .align 8\n" + got + ":\n    .quad 0\n    .text\n";
@@ -997,8 +1010,29 @@ function import_entries(merged: parser.Module, arm64: boolean): string {
 function so_imports(merged: parser.Module): elf.SoImports {
   let imp = elf.no_so_imports();
   for f in merged.funcs {
-    if (is_c_library(f.import_iface)) {
+    if (parser.is_c_library(f.import_iface)) {
       imp = elf.SoImports { libs: imp.libs.append(f.import_iface), syms: imp.syms.append(f.import_wit), slots: imp.slots.append(0), data: imp.data.append(false), weak: imp.weak.append(f.import_weak) };
+    }
+  }
+  return imp;
+}
+
+// The dylibs of an arm64-darwin executable, and the dylib of each import
+// stub in the order of import_stub_names. The link finds the slots.
+function darwin_imports(merged: parser.Module): arm64_native.MachoImports {
+  let imp = arm64_native.macho_no_imports();
+  for f in merged.funcs {
+    if (parser.is_c_library(f.import_iface)) {
+      let ord = imp.dylibs.len();
+      for k in 0..imp.dylibs.len() {
+        if (imp.dylibs[k] == f.import_iface) {
+          ord = k;
+        }
+      }
+      if (ord == imp.dylibs.len()) {
+        imp = arm64_native.MachoImports { ...imp, dylibs: imp.dylibs.append(f.import_iface) };
+      }
+      imp = arm64_native.MachoImports { ...imp, slots: imp.slots.append(0), ords: imp.ords.append(ord + 1), weak: imp.weak.append(f.import_weak) };
     }
   }
   return imp;
@@ -1015,7 +1049,7 @@ function shared_environ_import(imp: elf.SoImports, slot: i32, target: string): e
 function import_stub_names(merged: parser.Module): string[] {
   let out: string[] = [];
   for f in merged.funcs {
-    if (is_c_library(f.import_iface)) {
+    if (parser.is_c_library(f.import_iface)) {
       out = out.append(f.name);
     }
   }
@@ -1032,9 +1066,9 @@ function stub_decl(f: ast.FuncDecl, k: i32): string {
 }
 
 // The source of the body that calls C import `f` through stub `k`.
-function c_import_body(f: ast.FuncDecl, k: i32, structs: ast.StructDecl[], arm64: boolean): string {
+function c_import_body(f: ast.FuncDecl, k: i32, structs: ast.StructDecl[], target: string): string {
   if (c_import_floats(f) > 0 || f.params.len() > 6 || cabi.has_struct(f)) {
-    return cabi.body(f, structs, arm64, "body_" + util.i32_to_string(k), import_stub(k) + "()") + stub_decl(f, k);
+    return cabi.body(f, structs, target, "body_" + util.i32_to_string(k), import_stub(k) + "()") + stub_decl(f, k);
   }
   let args = import_stub(k) + "()";
   let params = "";
@@ -1062,7 +1096,7 @@ function c_import_body(f: ast.FuncDecl, k: i32, structs: ast.StructDecl[], arm64
 
 function has_c_imports(m: parser.Module): boolean {
   for f in m.funcs {
-    if (is_c_library(f.import_iface)) {
+    if (parser.is_c_library(f.import_iface)) {
       return true;
     }
   }
@@ -1070,16 +1104,16 @@ function has_c_imports(m: parser.Module): boolean {
 }
 
 pub function native_imports(m: parser.Module, target: string, shared: boolean): parser.Module {
-  if (!is_native_target(target) || !shared || !has_c_imports(m)) {
+  if (!is_native_target(target) || !(shared || target == "arm64-darwin") || !has_c_imports(m)) {
     return m;
   }
   let funcs: ast.FuncDecl[] = [];
   for k in 0..m.funcs.len() {
     let f = m.funcs[k];
-    if (!is_c_library(f.import_iface)) {
+    if (!parser.is_c_library(f.import_iface)) {
       funcs = funcs.append(f);
     } else {
-      let gen = parser.parse_module(lexer.tokenize(c_import_body(f, k, m.structs, target.starts_with("arm64"))));
+      let gen = parser.parse_module(lexer.tokenize(c_import_body(f, k, m.structs, target)));
       let body = gen.funcs[0];
       let stub = gen.funcs[1];
       funcs = funcs.append(ast.FuncDecl { ...f, body: body.body, import_iface: "", import_wit: "", import_weak: false });
@@ -7593,6 +7627,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return 1;
   }
 
+  let pkg_findings = package_findings(merged, pkgs);
   let (bound, jni, bind_bad) = native_bindings(merged, target, shared, apk_opts.jni_java);
   if (bind_bad.len() > 0) {
     eprint("fern: " + bind_bad);
@@ -7628,7 +7663,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return 1;
   }
 
-  if (eprint_findings(st, package_findings(merged, pkgs), entry_path, b.files, b.maps)) {
+  if (eprint_findings(st, pkg_findings, entry_path, b.files, b.maps)) {
     return 1;
   }
 
@@ -7680,7 +7715,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
       out_asm = dw_file_table(entry_path, b.files, remaps) + out_asm;
     }
     if (shared) {
-      out_asm = export_entries(merged, entry_names(merged, shared_roots), true, harden) + import_entries(merged, true) + out_asm;
+      out_asm = export_entries(merged, entry_names(merged, shared_roots), true, harden) + import_entries(merged, target) + out_asm;
     }
     out_asm += branch_protection_text(emit_text && harden);
     if (!emit_text && shared) {
@@ -7741,7 +7776,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
       out_asm = dw_file_table(entry_path, b.files, remaps) + out_asm;
     }
     if (shared) {
-      out_asm = export_entries(merged, entry_names(merged, shared_roots), true, harden) + import_entries(merged, true) + out_asm;
+      out_asm = export_entries(merged, entry_names(merged, shared_roots), true, harden) + import_entries(merged, target) + out_asm;
     }
     out_asm += branch_protection_text(emit_text && harden);
     if (!emit_text && shared) {
@@ -7758,6 +7793,9 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   } else if (target == "arm64-darwin") {
     out_asm = asm_arm64_ir.emit_module_or_error_sub(full, true, sub, 0 as usize);
     util.arr_push_cliff_report("darwin:emitted", 0);
+    if (out_asm.len() > 0) {
+      out_asm = import_entries(merged, target) + out_asm;
+    }
     out_asm = asm_arm64_ir.darwinize(out_asm);
     util.arr_push_cliff_report("darwin:darwinized", 0);
     if (out_asm.len() == 0) {
@@ -7775,9 +7813,10 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
       }
       let pa = prog.asm;
       let deh_len = arm64_native.arm64_eh_frame_darwin_len(prog);
-      let tv = arm64_native.macho_text_vaddr_dw(pa.text.len(), deh_len, prog.data.len(), prog.bss_size, emit_syms);
-      let ev = arm64_native.macho_eh_vaddr_dw(pa.text.len(), deh_len, prog.data.len(), prog.bss_size, emit_syms);
-      let dv = arm64_native.macho_data_vaddr_dw(pa.text.len(), deh_len, prog.data.len(), prog.bss_size, emit_syms);
+      let dimp = darwin_imports(merged);
+      let tv = arm64_native.macho_text_vaddr_dw(pa.text.len(), deh_len, prog.data.len(), prog.bss_size, emit_syms, dimp.dylibs);
+      let ev = arm64_native.macho_eh_vaddr_dw(pa.text.len(), deh_len, prog.data.len(), prog.bss_size, emit_syms, dimp.dylibs);
+      let dv = arm64_native.macho_data_vaddr_dw(pa.text.len(), deh_len, prog.data.len(), prog.bss_size, emit_syms, dimp.dylibs);
       let deh = arm64_native.arm64_eh_frame_darwin(prog, tv, ev);
       util.arr_push_cliff_report("darwin:unwind", 0);
       prog = arm64_native.arm64_gas_link_macho(prog, tv, dv);
@@ -7789,6 +7828,11 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
       let pa2 = prog.asm;
       let deoff = arm64_native.macho_entry_off(pa2);
       let dreb = arm64_native.arm64_gas_rebase_offs(prog);
+      let dslots: i32[] = [];
+      for stub in import_stub_names(merged) {
+        dslots = dslots.append((arm64_native.arm64_symbol_addr(prog, got_label(stub), tv, dv) - dv) as i32);
+      }
+      dimp = arm64_native.MachoImports { ...dimp, slots: dslots };
       let dsym_names: string[] = [];
       let dsym_offs: i32[] = [];
       let dwarf: i32[][] = [];
@@ -7797,7 +7841,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
         dsym_offs = pa2.lab_offs;
         dwarf = darwin_dwarf(prog, tv, dv, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()));
       }
-      image = util.to_u8(arm64_native.macho_executable_binds(pa2.text, arm64_native.arm64_code_len(prog), deh, prog.data, "fern", deoff, prog.bss_size, dreb, prog.bind_offs, prog.bind_syms, dsym_names, dsym_offs, dwarf));
+      image = util.to_u8(arm64_native.macho_executable_binds(pa2.text, arm64_native.arm64_code_len(prog), deh, prog.data, "fern", deoff, prog.bss_size, dreb, prog.bind_offs, prog.bind_syms, dimp, dsym_names, dsym_offs, dwarf));
       util.arr_push_cliff_report("darwin:image", 0);
     }
   } else if (target == "wasm32-wasi" && emit_text) {
@@ -7843,7 +7887,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
       out_asm = dw_file_table(entry_path, b.files, remaps) + out_asm;
     }
     if (shared && out_asm.len() > 0) {
-      out_asm = export_entries(merged, entry_names(merged, shared_roots), false, harden) + import_entries(merged, false) + out_asm;
+      out_asm = export_entries(merged, entry_names(merged, shared_roots), false, harden) + import_entries(merged, target) + out_asm;
     }
     if (!emit_text && shared) {
       image = x86_elf_shared(out_asm, words_of(recs), shared_roots, util.path_base(out_path), target, merged, harden);

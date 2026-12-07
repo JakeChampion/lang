@@ -432,6 +432,11 @@ function walk(mod: parser.Module, pkgs: Pkg[], roots: i32[], want: util.NameInde
         found_builtin = found_builtin.append(calls[ci].name);
       }
     }
+    if (parser.is_c_library(fd.import_iface) && pkg_of(pkgs, fd.module).len() > 0 && !util.has_str(found_cap, "privileged")) {
+      found_cap = found_cap.append("privileged");
+      found_at = found_at.append(qi);
+      found_builtin = found_builtin.append(fd.import_wit);
+    }
 
     for fi in treeshake.referenced(refs, treeshake.body_refs(fd)) {
       if (!has_i32(order, fi)) {

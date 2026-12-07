@@ -51,12 +51,14 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 
 | Capability | State | Evidence |
 | --- | --- | --- |
-| Executable that the system loads | Present | `macho_executable_binds` in `compiler/arm64_native.fern`. The image is an `MH_EXECUTE` that dyld loads. It links `/usr/lib/libSystem.B.dylib` only and makes raw system calls. |
+| Executable that the system loads | Present | `macho_executable_binds` in `compiler/arm64_native.fern`. The image is an `MH_EXECUTE` that dyld loads. It links `/usr/lib/libSystem.B.dylib` and each dylib or framework that a C import names, and makes raw system calls. |
 | TCP, UDP, kqueue reactor, `std/async` | Present | `compiler/runtime/arm64-darwin/__fern_reactor_new.fern`, `docs/BACKEND-PARITY.md`. |
 | Secure random, monotonic clock, processes | Present | `std/rand`, `std/clock`, `std/process`. |
-| Call through a C function address | Present | `__c_call0` to `__c_call6` in `compiler/asm_arm64_ir.fern`. The program has no way to get an address. |
+| Call through a C function address | Present | `__c_call0` to `__c_call6` in `compiler/asm_arm64_ir.fern`. A C import gets the address from dyld. |
 | C struct layout | Present | `std/ffi` (`ffi.CLayout`). |
-| Import a symbol of a dylib or a framework | Absent, #19781 | `is_c_library` in `compiler/fern.fern` accepts only a `.so` name. `macho_bind_opcodes` writes dylib ordinal 1 only. |
+| Import a function of a dylib or a framework | Present | `@import` with an absolute install name. `darwin_imports` in `compiler/fern.fern` gives each library a load command and each bind its dylib ordinal. `TestDarwinCImports` runs on the macOS lane. |
+| Import a data symbol, such as `kCFAllocatorDefault` | Absent, #19781 | An `@import` declares a function, and its body calls the address. |
+| Call a variadic C function | Absent, #19781 | The Apple ABI puts each variadic argument on the stack. An `@import` has no variadic form. |
 | `-shared` output | Absent | `compiler/fern.fern` refuses `-shared` for Darwin. The host does not need a dylib of its own. |
 | C code calls a Fern function with arguments | Absent, #19782 | `@callback` needs `-shared`, takes no parameters and returns `usize`. |
 | Objective-C blocks | Absent, #19782 | No block literal support. |
@@ -81,7 +83,7 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | On-screen keyboard | Partial | `std/android/keyboard` gives the text of a hidden field, not key presses. The client must compare the text with its last value to make key events. |
 | Lifecycle, orientation, insets, saved state | Present | `std/android`, `std/android/ui`. |
 | H.264 decode to a surface | Present | `std/android/video`: `open`, `input`, `submit`, `output`, `release`, `set_output_surface`, `flush`. `std/video/nal` converts Annex B and makes the codec configuration. |
-| Low-latency decode | Absent, #19788 | No `low-latency` format key. |
+| Low-latency decode | Partial, #19788 | `std/android/video`: `Config` sets `low-latency`, `priority`, `operating-rate` and vendor keys. `open_preferred` prefers a codec with `FEATURE_LowLatency`. `tests/android/video/latency.fern` counts the access units before the first output on the emulator. No run on a physical device is on record. |
 | TCP and UDP on the device | Present | `std/net`. `examples/android/walkie` uses the two on a phone. |
 | `std/async` in an app | Not proven | The reactor is epoll. No example app uses `std/async`. M2 must prove it. |
 | Permissions in the manifest | Present | `-apk-permission` and `[android] permissions` in `fern.toml`. |
@@ -108,23 +110,22 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Multicast | Present | `std/net`: `join_group`, `leave_group`, `set_multicast_ttl`, `set_multicast_loop`, `set_multicast_interface`, and `udp_socket_with` for `SO_REUSEPORT`. `tests/stdlib/net_multicast_test.fern`. |
 | mDNS | Absent, #19786 | `std/dns` is a resolver only. |
 | QR code | Absent, #19787 | |
-| Package capability for screen capture or input | Absent | `internal/pkg/caps` has `env`, `fs`, `mmio`, `net`, `privileged`, `random`, `subprocess` and `time`. #19781 decides the class for a framework import. |
+| Package capability for screen capture or input | Absent | `internal/pkg/caps` has `env`, `fs`, `mmio`, `net`, `privileged`, `random`, `subprocess` and `time`. A C import of a package is `privileged`. |
 
 ## Decisions that the inventory makes possible
 
 **Secure channel: Noise XX, then a pinned key.** The first connection uses
-`Noise_XXpsk3_25519_ChaChaPoly_SHA256`. The pre-shared key is the one-time
-pairing secret that the host shows. Each side then pins the static public key
-of the other side. Later connections use `Noise_IK` from the phone, and the
-host refuses a static key that it has not pinned. To revoke a phone, the host
-deletes its key.
+`Noise_XXpsk3_25519_AESGCM_SHA256`. The pre-shared key is the one-time
+pairing secret that the host shows. Each side then keeps the static public
+key of the other side. Later connections use `Noise_IK_25519_AESGCM_SHA256`
+from the phone, and the host refuses a static key that it does not keep. To
+revoke a phone, the host deletes its key.
 
-This is an established protocol with a vector suite in the
-repository, and it needs no certificates. TLS 1.3 is not selected because
-`std/tls` has no raw public keys: each device needs an X.509 identity for it.
-
-`XXpsk3` has no vector in `tests/stdlib/noise_test.fern` today. The transport
-work adds the Cacophony vectors for it before it uses the pattern.
+This is an established protocol, and it needs no certificates.
+`tests/stdlib/noise_test.fern` has a Cacophony vector for each of the two
+protocol names. TLS 1.3 is not selected because `std/tls` has no raw public
+keys: each device needs an X.509 identity for it. The two CPU baselines have
+AES instructions, so AES-GCM is the cipher.
 
 **Framing.** A Noise message holds 65535 bytes at most. One encoded frame can
 be larger. The protocol splits each frame into records, and each record is one
@@ -218,14 +219,10 @@ function main(): void {
 }
 ```
 
-`bin/fern -target arm64-darwin -o cg cg.fern` refuses the program:
-
-```text
-fern: @import main_display: -target arm64-darwin cannot import CGMainDisplayID from /System/Library/Frameworks/CoreGraphics.framework/CoreGraphics; a native target imports only from a shared object with a name such as libc.so.6
-```
-
-#19781 is done when this program builds and prints a display identifier on a
-Mac.
+`bin/fern -target arm64-darwin -o cg cg.fern` builds the program. The image
+loads CoreGraphics, and `./cg` prints a display identifier on a Mac.
+`TestDarwinCImports` in `internal/testing/e2e` checks the load commands and
+the binds, and runs the program on the macOS lane.
 
 ### Darwin callback and shared object
 
@@ -254,15 +251,23 @@ Mac comes first, because CI can test it today.
 
 1. **Protocol and session modules** (M2, M3, no blocker), in
    `examples/remote/`. The versioned binary protocol, the record framing,
-   the bounded queue and the latest-frame slot are done. The Noise pairing
-   and the pinned reconnect are next. Tests use `std/test` with real loopback sockets, slow
+   the bounded queue, the latest-frame slot, the Noise pairing, the pinned
+   reconnect, the TCP link, the peer that joins them, and the host and
+   viewer logic with a synthetic capture source are done. A host program
+   and a client program for Linux run a pairing and a session as two
+   processes. Tests use `std/test` with real loopback sockets, slow
    readers and malformed input. A synthetic capture source and a synthetic
    display stand in for the platforms.
-2. **Android client, view only** (M1 client half, M2). An APK that connects,
-   pairs, decodes QTRLE frames and shows them on the window. It runs in the
-   emulator lane against a Linux host process with the synthetic source.
-3. **Android input** (M4 client half). Touch and key mapping to protocol
-   messages, tested with `std/android/ui/sim`.
+2. **Android client, view only** (M1 client half, M2). `examples/remote/android`
+   is an APK that connects, pairs, decodes QTRLE frames and shows them on
+   the window. The emulator lane runs it against a Linux host process with
+   the synthetic source. The app makes a new key at each start. Kept keys,
+   for a connection with no secret, are not done.
+3. **Android input** (M4 client half). `examples/remote/android/input.fern`
+   maps a touch to the pointer and the primary button, and a key to its
+   USB HID usage. Host tests and the emulator lane check it. A secondary
+   button, scroll, the keyboard of the phone and the tests with
+   `std/android/ui/sim` are not done.
 4. **Darwin foreign interface** (#19781, #19782, #19783). Compiler work, in
    that order. The `macos-15` lane tests each step.
 5. **`std/objc`** (#19784), then one captured frame from ScreenCaptureKit

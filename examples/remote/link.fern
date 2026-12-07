@@ -1,0 +1,123 @@
+// One TCP connection of the remote desktop protocol, with no wait in any
+// call. The owner calls `step` in its loop: the step sends the bytes that
+// the socket takes and gives the records that came in full.
+import "std/net";
+import "./record";
+
+// The most bytes that wait for the socket. `send` refuses more, so a peer
+// that does not read cannot make memory grow.
+pub const MAX_PENDING: i32 = 16777216;
+
+const READ_CHUNK: i32 = 65536;
+
+// While `connected` is false, the connection is not up yet. `lost` tells
+// that the connection ended or that the peer sent a record that is not
+// valid.
+pub struct Link { sock: Socket, connected: boolean, pending: u8[], deframer: record.Deframer, lost: boolean }
+
+// A socket that listens on one address. Give the loopback address or the
+// address of the local network interface, not the address of all
+// interfaces.
+pub function listen(address: net.IpAddr, port: i32): Option[Socket] {
+  let Ok(s) = net.listen_at(net.socket_addr(address, port), net.listen_options()) else {
+    return None;
+  };
+  let Ok(_) = net.set_nonblocking(s, true) else {
+    let closed = net.close(s);
+    return None;
+  };
+  return Some(s);
+}
+
+function ready(own s: Socket, connected: boolean): Option[Link] {
+  let Ok(_) = net.set_nonblocking(s, true) else {
+    let closed = net.close(s);
+    return None;
+  };
+  let nodelay = net.set_nodelay(s, true);
+  return Some(Link { sock: s, connected: connected, pending: [], deframer: record.deframer(), lost: false });
+}
+
+// A connection that a peer made to `listener`, or None when no peer waits.
+pub function accept(listener: Socket): Option[Link] {
+  let Ok(s) = net.accept(listener) else {
+    return None;
+  };
+  return ready(s, true);
+}
+
+// A connection to `address`. It is up after a later step.
+pub function dial(address: net.IpAddr, port: i32): Option[Link] {
+  let Ok(s) = net.connect_start(net.socket_addr(address, port)) else {
+    return None;
+  };
+  return ready(s, false);
+}
+
+// The bytes that wait for the socket.
+pub function (l: Link) waiting(): i32 {
+  return l.pending.len();
+}
+
+// Adds bytes to send. The second result is false when too many bytes wait:
+// the link then does not hold `bytes`.
+pub function (own l: Link) send(bytes: [u8]): (Link, boolean) {
+  if (bytes.len() > MAX_PENDING - l.pending.len()) {
+    return (l, false);
+  }
+  return (Link { ...l, pending: l.pending.concat(bytes) }, true);
+}
+
+function receive(own l: Link): (Link, u8[][]) {
+  let out: u8[][] = [];
+  let d = l.deframer;
+  let lost = false;
+  for _ in 0..16 {
+    match (net.read_up_to(l.sock, READ_CHUNK)) {
+      Ok(got) => {
+        if (got.len() == 0) {
+          lost = true;
+          break;
+        }
+        match (d.feed(got)) {
+          Ok((next, records)) => {
+            d = next;
+            out = out.concat(records);
+          },
+          Err(_) => {
+            return (Link { ...l, deframer: record.deframer(), lost: true }, out);
+          }
+        }
+      },
+      Err(e) => {
+        lost = !e.eq(net.WouldBlock);
+        break;
+      }
+    }
+  }
+  return (Link { ...l, deframer: d, lost: lost }, out);
+}
+
+// Finishes the connection, sends what the socket takes, and reads. The
+// second result holds the records that came in full, in order.
+pub function (own l: Link) step(): (Link, u8[][]) {
+  if (l.lost) {
+    return (l, []);
+  }
+  if (!l.connected) {
+    match (net.connect_result(l.sock)) {
+      Ok(_) => {},
+      Err(e) => {
+        return (Link { ...l, lost: !e.eq(net.InProgress) }, []);
+      }
+    }
+  }
+  let Ok(rest) = net.write_rest(l.sock, l.pending) else {
+    return (Link { ...l, lost: true }, []);
+  };
+  return receive(Link { ...l, connected: true, pending: rest });
+}
+
+pub function (own l: Link) close(): void {
+  let closed = net.close(l.sock);
+}

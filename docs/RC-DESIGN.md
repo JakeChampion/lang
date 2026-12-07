@@ -496,6 +496,9 @@ for every plan ownership inference tries):
   value takes a count only if it is still the parameter's box (`take_owed`).
   A call can give an array back as its result or in its pair (`__word_as`).
   That array is linked when the call took the linked array at its last use.
+  A sized allocation and a builtin with a fresh result
+  (`ssasem.fresh_result_builtin`) give a new box. That box has no link
+  (`call_root`).
 - **Reuse tokens** (`reuse_pairs`, `carried_pairs`, `block_keeps`,
   `Plan.reuse`): a value dying in a block, of the slot count a later
   construction in the block claims, has its drop turned into a **token**.
@@ -653,7 +656,9 @@ release, a move into a callee or container and a return each spend one. A
 string or aggregate literal is free, and so is a phi of literals: it holds
 no unit, and a retain or a
 release of it does nothing, because every retain and release skips an
-immortal box. At a join the counts are met per value. A count met with free
+immortal box. On the edge where a test finds a value null, the value holds no
+unit. A retain or a release of it on that path does nothing (`null_word`). A join takes the count of the other paths
+(`TestSelfHostRcCertifyReleaseOfAProvedNull`). At a join the counts are met per value. A count met with free
 is that count on some paths and free on the others: a spend of the free part
 does nothing, and a unit still held on the counted part is a leak. A
 uniqueness test skips an immortal box, so a literal is never unique. On the

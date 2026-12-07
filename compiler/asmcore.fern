@@ -603,7 +603,7 @@ pub struct UnitLeaves { leaves: ssa.Leaves, pre: Prelift[] }
 pub struct Prelift { lifted: Option[ssa_lift.Lifted], formed: Option[ssa.Formed] }
 
 pub function (s: EmitState) prelift(pre: Prelift[], i: i32, r: irtables.LowerResult): Prelift {
-  if (i >= pre.len() || r.source_positions.entry.line > 0 || r.dbg_slots.len() > 0 && s.var_rows) {
+  if (i >= pre.len() || r.source_positions.entry.line > 0 || has_dbg_vars(r.dbg_slots, r.dbg_pieces) && s.var_rows) {
     return no_prelift();
   }
   return pre[i];
@@ -617,7 +617,7 @@ pub function (s: EmitState) lift(pre: Prelift, label_name: string, r: irtables.L
   if let Some(l) = pre.lifted {
     return Ok(l);
   }
-  return ssa_lift.lift_with_lanes(s.kinds, label_name, r.n_params, r.n_locals, r.ops, r.source_positions.entry.line > 0 || r.dbg_slots.len() > 0 && s.var_rows, r.v128_slots);
+  return ssa_lift.lift_with_lanes(s.kinds, label_name, r.n_params, r.n_locals, r.ops, r.source_positions.entry.line > 0 || has_dbg_vars(r.dbg_slots, r.dbg_pieces) && s.var_rows, r.v128_slots);
 }
 
 pub function (s: EmitState) finish(pre: Prelift, r: irtables.Lowered, selected: physicalbody.Selected, lifted: ssa_lift.Lifted): ssaprepare.Body {
@@ -5980,6 +5980,10 @@ pub function emit_runtime_globls(s: EmitState): EmitState {
 
 pub struct DbgVars { at: boolean[], rows: string[] }
 
+function has_dbg_vars(slots: i32[], pieces: irtables.DebugPieces[]): boolean {
+  return slots.len() > 0 || pieces.len() > 0;
+}
+
 pub function dbg_vars(fn_label: string, a: ssa.Alloc, r: irtables.Lowered, repl: i32[], seen_vals: i32[], seen_slots: i32[], locs: string[], npos: i32): DbgVars {
   if (seen_vals.len() == 0) {
     return DbgVars { at: [], rows: [] };
@@ -6010,7 +6014,78 @@ pub function dbg_vars(fn_label: string, a: ssa.Alloc, r: irtables.Lowered, repl:
       j = seen.next[j];
     }
   }
-  return DbgVars { at: at, rows: rows };
+  let d = DbgVars { at: at, rows: rows };
+  for pieces in r.dbg_pieces {
+    d = dbg_pieces(d, fn_label, a, r, pieces, repl, seen, seen_vals, locs, npos);
+  }
+  return d;
+}
+
+// The rows of a binding held in parts. A part can move to a different home.
+// Each range between two such moves gets one DW_OP_piece composition. A part
+// with no home in the range is an empty piece.
+function dbg_pieces(d: DbgVars, fn_label: string, a: ssa.Alloc, r: irtables.Lowered, pieces: irtables.DebugPieces, repl: i32[], seen: DbgSeen, seen_vals: i32[], locs: string[], npos: i32): DbgVars {
+  // homes[k] holds the values that hold part k at some point.
+  let homes: i32[][] = [];
+  let points: i32[] = [];
+  for slot in pieces.slots {
+    let vs: i32[] = [];
+    let j = if (slot >= 0 && slot < seen.head.len()) { seen.head[slot] } else { -1 };
+    while (j >= 0) {
+      let v = dbg_home(a, repl, locs, npos, seen_vals[j]);
+      if (v >= 0) {
+        vs = vs.append(v);
+        points = dbg_point(dbg_point(points, a.def_pos[v] + 1), a.hi[v] + 1);
+      }
+      j = seen.next[j];
+    }
+    homes = homes.append(vs);
+  }
+  let param = if (pieces.slots.len() > 0 && pieces.slots[0] < r.n_params) { "1" } else { "0" };
+  for k in 1..points.len() {
+    let lo = points[k - 1];
+    let hi = points[k];
+    let expr = "";
+    let available = false;
+    for vs in homes {
+      let part = "";
+      for v in vs {
+        if (a.def_pos[v] + 1 <= lo && a.hi[v] + 1 >= hi) {
+          part = locs[v];
+        }
+      }
+      available = available || part != "";
+      // DW_OP_piece 8
+      expr = expr + part + "9308";
+    }
+    if (available) {
+      d = DbgVars {
+        at: d.at.with(lo, true).with(hi, true),
+        rows: d.rows.append(fn_label + "|" + pieces.name + "|" + pieces.ty + "|" + param + "|" + dbg_label_name(fn_label, lo) + "|" + dbg_label_name(fn_label, hi) + "|" + expr),
+      };
+    }
+  }
+  return d;
+}
+
+// `points`, sorted, with `pos` added once.
+function dbg_point(points: i32[], pos: i32): i32[] {
+  let out: i32[] = [];
+  let added = false;
+  for p in points {
+    if (p == pos) {
+      return points;
+    }
+    if (!added && pos < p) {
+      out = out.append(pos);
+      added = true;
+    }
+    out = out.append(p);
+  }
+  if (!added) {
+    out = out.append(pos);
+  }
+  return out;
 }
 
 // head[slot] is the first index of seen_slots that holds the slot, and
@@ -6093,6 +6168,20 @@ pub function emit_debug_rows(s: EmitState): EmitState {
 
 function emit_debug_row(own s: EmitState, row: string): EmitState {
   return s.write("    .fern_var " + row + "\n");
+}
+
+// DW_OP_reg0 + reg for the first 32 DWARF registers, else DW_OP_regx reg.
+pub function dbg_register(reg: i32): string {
+  if (reg < 32) {
+    return dbg_hex([80 + reg]);
+  }
+  let bytes = [144];
+  let value = reg;
+  while (value >= 128) {
+    bytes = bytes.append(value & 127 | 128);
+    value >>= 7;
+  }
+  return dbg_hex(bytes.append(value));
 }
 
 pub function dbg_hex(bytes: i32[]): string {
@@ -6234,6 +6323,10 @@ pub function ssa_host_bare(op: string): boolean {
   if (op.starts_with("proc_wait")) {
     return ir.is_proc_wait_op(ir.kind_id(op));
   }
+  let sock = ssa_socket_kind(op);
+  if (sock >= 0) {
+    return !socket_needs_heap(sock);
+  }
   return op == "tcp_local_port" || op == "tcp_socket_ctl" || op == "prctl_query" || op == "secret_map" || op == "secret_lock" || op == "secret_unmap" || op == "disable_core_dumps" || op == "umask" || op == "sync" || op == "process_alive" || op == "signal_ignore" || op == "signal_default" || op == "signal_raise" || op == "signal_mask" || op == "signal_disposition" || op == "isatty" || op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "rlimit_nofile" || op == "priority" || op == "timer_fd" || op == "clock_resolution" || op == "sleep_ms" || op == "sleep_ns" || op == "geteuid" || op == "getegid" || op == "getuid" || op == "getgid";
 }
 
@@ -6261,17 +6354,33 @@ pub function ssa_host_need(op: string): string {
     "create_dir_all", "read_link", "read_link_bytes", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "read_dir_ino_all_bytes", "env", "stat", "lstat", "subprocess", "writer_write", "write_some", "clock_set",
     "remove_dir", "chdir", "chroot", "setuid", "setgid", "setgroups", "sysctl", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access",
     "chmod", "chmod_at", "truncate", "mknod", "chown_at", "set_file_times", "writer_set_times", "statfs", "map_file", "mounts", "hostname", "uname_field", "getcwd", "cpu_count", "getgroups", "environ",
-    "signal_send", "set_process_group", "set_priority", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "poll", "proc_exec", "proc_exec_as",
+    "random_bytes", "random_bytes_u8", "signal_send", "set_process_group", "set_priority", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "poll", "proc_exec", "proc_exec_as",
   ];
   for x in fs {
     if (x == op) {
       return op;
     }
   }
+  let sock = ssa_socket_kind(op);
+  if (sock >= 0 && socket_needs_heap(sock)) {
+    return op;
+  }
   if (op == "read_chunk" || op == "reader_close") {
     return "reader";
   }
   return "";
+}
+
+// The kind of the socket call that a lifted call names, or -1. A packed form ends in `_u8`.
+function ssa_socket_kind(op: string): i32 {
+  let n = op.len();
+  let base = if (n > 3 && op.ends_with("_u8")) { slice_unchecked(op, 0, n - 3).to_owned() } else { op };
+  let t = ir.kind_id(base);
+  return if (ir.is_socket_call(t)) { t } else { -1 };
+}
+
+function socket_needs_heap(t: i32): boolean {
+  return t == ir.K_UDP_RECVFROM || t == ir.K_REACTOR_WAIT || t == ir.K_TCP_RECV_INTO || t == ir.K_TCP_SEND_BYTES || t == ir.K_UDP_SENDTO_BYTES || t == ir.K_UDP_SENDMMSG || t == ir.K_UDP_RECVMMSG || t >= ir.K_RING_WAIT && t <= ir.K_RING_RECV;
 }
 
 pub function ssa_inline_back(s: EmitState): boolean {
@@ -6334,6 +6443,16 @@ pub function ssa_line_loc(ins: ssa.SInst, s: EmitState): EmitState {
     s = EmitState { ...s, dw_first: false };
   }
   return s.write(row + "\n");
+}
+
+// The row at the symbol start names the declaration, so a stop on the function's name
+// finds a row for every entry. The first row of the body still ends the prologue.
+pub function ssa_entry_loc(source: sourcepos.SourceInfo, s: EmitState): EmitState {
+  if (source.entry.line <= 0) {
+    return s;
+  }
+  s = EmitState { ...s, dw_pos: source.entry.line as i64 << 32 | util.digits_to_i32(source.entry.col) as i64 };
+  return s.write(loc_row(s, source.entry.line, source.entry.col) + "\n");
 }
 
 pub function ssa_move_blocked(srcs: i32[], dsts: i32[], done: boolean[], i: i32, parking: boolean, parked: i32): boolean {
