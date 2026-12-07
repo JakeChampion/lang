@@ -253,6 +253,10 @@ A written lambda and a deferred action can run later, so a mention in one of the
 A loop deeper than the binding of the owner runs the `let` again on the same value.
 The `let` takes nothing there.
 
+A result that no run uses after the `let` keeps nothing.
+A local that holds a result is dead by the same rule as the owner.
+Thus a chain of dead results is also dead.
+
 A local that a loan reads keeps the loan until the value of the local ends.
 A call that takes a field of the local ends that value.
 A `let` that reads the local at its last use gives the value to the new local.
@@ -289,7 +293,8 @@ A use of a loan after the end of its value is `E050`.
 | Each field taken by a `let` after a call borrowed the whole owner, after a branch that returns, and in each arm | accepted | `handle_fields_taken_after_whole_read` |
 | A field taken by a `let`, then a read of the whole owner | `E051` | `diag_e051_field_taken_then_whole_read` |
 | A field taken by a `let` while a result of a call borrows the owner | `E051` | `diag_e051_field_taken_after_live_loan` |
-| A field taken by a `let` after a call that borrows the owner, when no run uses the result after the `let` | accepted | `handle_field_taken_after_dead_result` |
+| A field taken by a `let` after a call that borrows the owner, when no run uses the result after the `let`, also through a chain of calls | accepted | `handle_field_taken_after_dead_result` |
+| A field taken by a `let` while a second call keeps the result of a call that borrows the owner | `E051` | `diag_e051_field_taken_after_live_result_chain` |
 | A field taken by a `let` while a copy of a result of a call borrows the owner, or while a lambda holds that result | `E051` | `diag_e051_field_taken_after_copied_result`, `diag_e051_field_taken_after_result_in_lambda` |
 | A field taken by a `let` while an alias holds the owner | `E051` | `diag_e051_field_taken_after_alias` |
 | A field taken by a `let` while an earlier `let` borrows the same field | `E051` | `diag_e051_field_taken_while_field_borrowed` |

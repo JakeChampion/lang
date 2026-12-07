@@ -24838,15 +24838,16 @@ function lu_takes_field(fx: LuFn, q: ast.ExprIdent, field: string): boolean {
       apart = apart.append(source_position(up.line, up.col));
     }
   }
-  return lu_quiet_at(fx, q.name, q, apart, true);
+  return lu_quiet_at(fx, q.name, q, apart, []);
 }
 
 // No loan of `name` is live at `q`. A mention that no run has together with
 // q does not count. A mention before q must end before it: a part that an
 // operator borrows, a part that a call borrows and cannot keep, or a copy of
-// a scalar. A written lambda and a deferred action can run later. With
-// `deep`, a call can keep nothing in a result that a dead local holds.
-function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], deep: boolean): boolean {
+// a scalar. A written lambda and a deferred action can run later. A call
+// can keep nothing in a result that a dead local holds. seen holds the names
+// whose loans are on the path.
+function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], seen: string[]): boolean {
   let at = lu_place(q.line, q.col);
   let n = -2;
   let lent: ast.ExprIdent[] = [];
@@ -24874,7 +24875,7 @@ function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], dee
       continue;
     }
     if (!lent_known) {
-      lent = lu_lent_in_body(fx, name, q, deep);
+      lent = lu_lent_in_body(fx, name, q, seen.append(name));
       lent_known = true;
     }
     if (!lu_mention_in(lent, o)) {
@@ -24886,11 +24887,11 @@ function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], dee
 
 // dropped holds the places of the calls whose result a statement drops, or
 // whose result a local holds that no run uses at `q`.
-struct LuLent { fx: LuFn, name: string, at: ast.ExprIdent[], dropped: i64[], q: ast.ExprIdent, deep: boolean }
+struct LuLent { fx: LuFn, name: string, at: ast.ExprIdent[], dropped: i64[], q: ast.ExprIdent, seen: string[] }
 
 // The mentions of `name` that the body lends, outside each written lambda.
-function lu_lent_in_body(fx: LuFn, name: string, q: ast.ExprIdent, deep: boolean): ast.ExprIdent[] {
-  let r = LuLent { fx: fx, name: name, at: [], dropped: [], q: q, deep: deep };
+function lu_lent_in_body(fx: LuFn, name: string, q: ast.ExprIdent, seen: string[]): ast.ExprIdent[] {
+  let r = LuLent { fx: fx, name: name, at: [], dropped: [], q: q, seen: seen };
   for st in fx.body {
     r = astwalk.fold_stmt_nodes(st, r, lu_lent_stmt, lu_lent_at, lu_runs_in_place);
   }
@@ -24905,7 +24906,7 @@ function lu_lent_stmt(st: ast.Stmt, own r: LuLent): LuLent {
   }
   if let ast.StmtVar(v) = st {
     if let ast.ExprCall(c) = v.init {
-      if (r.deep && lu_result_dead(r.fx, v, r.q)) {
+      if (lu_lent_call_parts(r.fx, c, r.name, [], []).len() > 0 && lu_result_dead(r.fx, v, r.q, r.seen)) {
         return LuLent { ...r, dropped: r.dropped.append(source_position(c.line, c.col)) };
       }
     }
@@ -24913,12 +24914,13 @@ function lu_lent_stmt(st: ast.Stmt, own r: LuLent): LuLent {
   return r;
 }
 
-// The local that `v` declares holds no loan at `q`.
-function lu_result_dead(fx: LuFn, v: ast.StmtVar, q: ast.ExprIdent): boolean {
-  if (ast.destructures(v) || v.name == q.name || lu_decl_count(fx, v.name) != 1 || util.has_str(fx.params, v.name)) {
+// The local that `v` declares holds no loan at `q`, so a chain of dead
+// results is dead.
+function lu_result_dead(fx: LuFn, v: ast.StmtVar, q: ast.ExprIdent, seen: string[]): boolean {
+  if (ast.destructures(v) || v.name == q.name || util.has_str(seen, v.name) || lu_decl_count(fx, v.name) != 1 || util.has_str(fx.params, v.name)) {
     return false;
   }
-  return lu_quiet_at(fx, v.name, q, [], false);
+  return lu_quiet_at(fx, v.name, q, [], seen);
 }
 
 function lu_lent_at(n: ast.Expr, own r: LuLent): LuLent {
