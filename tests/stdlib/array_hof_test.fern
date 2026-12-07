@@ -108,12 +108,12 @@ function flatten_add(a: i32, x: i32): i32 {
 }
 
 function test_flatten(): test.TestOutcome {
-  return test.assert_eq_array(array.flatten([[1, 2], [], [3, 4]]), [1, 2, 3, 4]);
+  return test.assert_eq_array([[1, 2], [], [3, 4]].flatten(), [1, 2, 3, 4]);
 }
 
 function test_flatten_empty(): test.TestOutcome {
   let empty: i32[][] = [];
-  return test.assert_eq(array.flatten(empty).len(), 0);
+  return test.assert_eq(empty.flatten().len(), 0);
 }
 
 function test_partition(): test.TestOutcome {
