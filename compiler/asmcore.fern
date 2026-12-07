@@ -6233,6 +6233,10 @@ pub function ssa_host_bare(op: string): boolean {
   if (op.starts_with("proc_wait")) {
     return ir.is_proc_wait_op(ir.kind_id(op));
   }
+  let sock = ssa_socket_kind(op);
+  if (sock >= 0) {
+    return !socket_needs_heap(sock);
+  }
   return op == "tcp_local_port" || op == "tcp_socket_ctl" || op == "prctl_query" || op == "secret_map" || op == "secret_lock" || op == "secret_unmap" || op == "disable_core_dumps" || op == "umask" || op == "sync" || op == "process_alive" || op == "signal_ignore" || op == "signal_default" || op == "signal_raise" || op == "signal_mask" || op == "signal_disposition" || op == "isatty" || op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "rlimit_nofile" || op == "priority" || op == "timer_fd" || op == "clock_resolution" || op == "sleep_ms" || op == "sleep_ns" || op == "geteuid" || op == "getegid" || op == "getuid" || op == "getgid";
 }
 
@@ -6260,17 +6264,33 @@ pub function ssa_host_need(op: string): string {
     "create_dir_all", "read_link", "read_link_bytes", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "read_dir_ino_all_bytes", "env", "stat", "lstat", "subprocess", "writer_write", "write_some", "clock_set",
     "remove_dir", "chdir", "chroot", "setuid", "setgid", "setgroups", "sysctl", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access",
     "chmod", "chmod_at", "truncate", "mknod", "chown_at", "set_file_times", "writer_set_times", "statfs", "map_file", "mounts", "hostname", "uname_field", "getcwd", "cpu_count", "getgroups", "environ",
-    "signal_send", "set_process_group", "set_priority", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "poll", "proc_exec", "proc_exec_as",
+    "random_bytes", "random_bytes_u8", "signal_send", "set_process_group", "set_priority", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "poll", "proc_exec", "proc_exec_as",
   ];
   for x in fs {
     if (x == op) {
       return op;
     }
   }
+  let sock = ssa_socket_kind(op);
+  if (sock >= 0 && socket_needs_heap(sock)) {
+    return op;
+  }
   if (op == "read_chunk" || op == "reader_close") {
     return "reader";
   }
   return "";
+}
+
+// The kind of the socket call that a lifted call names, or -1. A packed form ends in `_u8`.
+function ssa_socket_kind(op: string): i32 {
+  let n = op.len();
+  let base = if (n > 3 && op.ends_with("_u8")) { slice_unchecked(op, 0, n - 3).to_owned() } else { op };
+  let t = ir.kind_id(base);
+  return if (ir.is_socket_call(t)) { t } else { -1 };
+}
+
+function socket_needs_heap(t: i32): boolean {
+  return t == ir.K_UDP_RECVFROM || t == ir.K_REACTOR_WAIT || t == ir.K_TCP_RECV_INTO || t == ir.K_TCP_SEND_BYTES || t == ir.K_UDP_SENDTO_BYTES || t == ir.K_UDP_SENDMMSG || t == ir.K_UDP_RECVMMSG || t >= ir.K_RING_WAIT && t <= ir.K_RING_RECV;
 }
 
 pub function ssa_inline_back(s: EmitState): boolean {
