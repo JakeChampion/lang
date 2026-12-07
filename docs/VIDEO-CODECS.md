@@ -371,9 +371,7 @@ import "std/android/video";
 function open_avc(window: usize, format: frame.Format, avcc: [u8]): Result[video.Decoder, frame.VideoError] {
   let limits = frame.default_limits();
   let csd = nal.avc_config(avcc, limits)?;
-  return video.open(video.Config {
-    codec: video.H264, format: format, csd0: csd.csd0, csd1: csd.csd1,
-  }, window, limits);
+  return video.open(video.default_config(video.H264, format, csd.csd0, csd.csd1), window, limits);
 }
 ```
 
@@ -391,6 +389,24 @@ Timed output release uses an absolute Android monotonic timestamp in nanoseconds
 A packet presentation timestamp is not an absolute release timestamp.
 The player must map presentation time to its playback clock.
 It must drain output through the EOS flag after input EOS.
+
+A stream that shows each frame when it arrives, such as a remote desktop, sets the low-latency fields of `Config`:
+
+```fern
+function open_live_avc(window: usize, format: frame.Format, csd: nal.Config): Result[video.Decoder, frame.VideoError] {
+  let base = video.default_config(video.H264, format, csd.csd0, csd.csd1);
+  return video.open(video.Config { ...base, low_latency: true, realtime: true }, window, frame.default_limits());
+}
+```
+
+`low_latency` sets the `low-latency` key of Android 30. `realtime` sets `priority` to 0.
+`keys` adds vendor integer keys, for example `vendor.qti-ext-dec-low-latency.enable`.
+`CodecInfo.low_latency` reports `FEATURE_LowLatency`. With `low_latency`, `open_preferred` tries those codecs first in each policy rank.
+`tests/android/video/latency.fern` gives raw Annex B access units to a byte-buffer decoder.
+It counts the access units before the first frame, without the low-latency fields and with them.
+The emulator check records the two counts in `metrics.json`. It does not compare them, because a decoder can give one count for the two.
+On the API 36 emulator, `c2.goldfish.h264.decoder` gave its first frame after one access unit in the two cases. It does not declare the feature.
+No measurement on a physical device is on record.
 
 ## Android discovery, export, and playback
 
