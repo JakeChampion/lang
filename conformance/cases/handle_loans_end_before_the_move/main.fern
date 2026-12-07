@@ -1,0 +1,93 @@
+// spec: RH-07
+import "std/array";
+struct Handle { fd: i32 }
+function (own h: Handle) close(): i32 { return h.fd; }
+struct Box { value: Handle }
+struct Pair { a: Box, b: Box }
+function eat(own b: Box): i32 { return b.value.close(); }
+function eat_pair(own p: Pair): i32 { return p.a.value.close() + p.b.value.close(); }
+function peek(p: Pair): i32 { return p.a.value.fd + p.b.value.fd; }
+function peek_box(b: Box): i32 { return b.value.fd; }
+function view(p: Pair): Box { return p.a; }
+function make(x: i32, y: i32): Pair { return Pair { a: Box { value: Handle { fd: x } }, b: Box { value: Handle { fd: y } } }; }
+enum Slot { Full(Pair), Empty }
+
+function loan_ends_before_alias_move(): i32 {
+  let p = make(1, 2);
+  let r = view(p);
+  let q = p;
+  let x = peek_box(r);
+  return x * 10 + eat_pair(q);
+}
+
+function loan_ends_before_chain_move(): i32 {
+  let p = make(3, 4);
+  let r = view(p);
+  let q = p;
+  let s = q;
+  let x = peek_box(r);
+  return x * 10 + eat_pair(s);
+}
+
+function alias_not_moved(): i32 {
+  let p = make(5, 6);
+  let r = view(p);
+  let q = p;
+  return peek_box(r) * 10 + peek(q);
+}
+
+function cell_read_before_field_move(): i32 {
+  let p = make(7, 8);
+  let c = cell_new(make(1, 1));
+  let x = peek(c.get());
+  return x * 100 + eat(p.a) * 10 + eat(p.b);
+}
+
+function borrow_before_field_move(): i32 {
+  let p = make(2, 3);
+  let x = peek(p);
+  return x * 10 + eat(p.a);
+}
+
+function element_matched_each_round(): i32 {
+  let slots = [Full(make(1, 2)), Empty, Full(make(3, 4))];
+  let n = 0;
+  for s in slots {
+    match (s) {
+      Full(p) => {
+        n = n * 100 + eat_pair(p);
+      },
+      Empty => {}
+    }
+  }
+  return n;
+}
+
+function destructured_slot_matched_each_round(): i32 {
+  let open: Option[Pair][] = [Some(make(2, 2)), None, Some(make(4, 1))];
+  let i = 0;
+  let n = 0;
+  while (i < open.len()) {
+    let (slot, rest) = open.swap_at(i, None);
+    open = rest;
+    match (slot) {
+      Some(p) => {
+        n = n * 100 + eat_pair(p);
+      },
+      None => {}
+    }
+    i += 1;
+  }
+  return n;
+}
+
+function main(): i32 {
+  print(loan_ends_before_alias_move());
+  print(loan_ends_before_chain_move());
+  print(alias_not_moved());
+  print(cell_read_before_field_move());
+  print(borrow_before_field_move());
+  print(element_matched_each_round());
+  print(destructured_slot_matched_each_round());
+  return 0;
+}

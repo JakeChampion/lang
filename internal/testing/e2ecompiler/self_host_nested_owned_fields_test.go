@@ -36,6 +36,8 @@ func TestSelfHostNestedOwnedFields(t *testing.T) {
 				"diag_e051_field_taken_while_field_borrowed",
 				"diag_e051_field_taken_then_whole_read",
 				"diag_e051_foreach_field_local_inner_loop",
+
+				"handle_loans_end_before_the_move",
 			} {
 				t.Run(name, func(t *testing.T) {
 					source, err := os.ReadFile(e2eharness.RepoPath("conformance", "cases", name, "main.fern"))
