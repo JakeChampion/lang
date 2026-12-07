@@ -197,8 +197,8 @@ function store(block: string, off: i32, value: string): string {
 }
 
 // The size in bytes of scalar type `t`.
-function scalar_size(t: string): i32 {
-  if (t == "i8" || t == "u8") {
+pub function scalar_size(t: string): i32 {
+  if (t == "i8" || t == "u8" || t == "boolean") {
     return 1;
   }
   if (t == "i16" || t == "u16") {
