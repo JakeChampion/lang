@@ -111,8 +111,17 @@ func TestSelfHostExampleGitFilterProcess(t *testing.T) {
 					t.Errorf("git %q:\ngit: %q\nlog: %q\nport: %q\nlog: %q", args, outs[0], logs[0], outs[1], logs[1])
 				}
 			}
+			// The shell runs perl as its child, so SIGTERM stops only the
+			// shell. A command with faults runs perl in place of the shell,
+			// so that a filter that git stops writes no more to the log.
 			process := func(faults, attrs string) {
-				g.git("config", "filter.p.process", "perl .git/filter.pl .git/filter.log "+faults)
+				command := "perl .git/filter.pl .git/filter.log"
+				if faults != "" {
+					g.write(".git/filter", "#!/bin/sh\nexec perl .git/filter.pl .git/filter.log '"+faults+"'\n")
+					g.mode(".git/filter", 0o755)
+					command = ".git/filter"
+				}
+				g.git("config", "filter.p.process", command)
 				g.write(".git/info/attributes", attrs)
 			}
 			process("", "*.txt filter=p\n")

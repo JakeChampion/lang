@@ -160,6 +160,19 @@ function test_spawn_in_cell(): test.TestOutcome {
   return test.assert_eq_array(replies.concat(statuses), ["a", "b", "0"]);
 }
 
+// A pipe can take a standard descriptor that the caller closed. The child
+// still gets that pipe as its stream.
+function test_spawn_after_closed_stdin(): test.TestOutcome {
+  let _ = stdin().close();
+  let Ok(c) = process.spawn("/bin/cat", []) else {
+    return test.fail("spawn cat");
+  };
+  let _ = c.stdin.write("kept");
+  let echoed = read_reply(c, 4);
+  let (status, _) = process.finish(c);
+  return test.assert_eq_array([echoed, status.to_string()], ["kept", "0"]);
+}
+
 function main(): i32 {
   let r = test.new("process");
   r = r.it("reader and pipe lifetimes", test_reader_lifetime);
@@ -170,5 +183,6 @@ function main(): i32 {
   r = r.it("spawn exchange", test_spawn_exchange);
   r = r.it("spawn errors and descriptors", test_spawn_errors_and_descriptors);
   r = r.it("spawn in a cell", test_spawn_in_cell);
+  r = r.it("spawn after the standard input closes", test_spawn_after_closed_stdin);
   return r.finish();
 }

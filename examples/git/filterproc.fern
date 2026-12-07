@@ -199,100 +199,106 @@ function start(p: Processes, cmd: string, top: string): (boolean, string[], stri
 // `die`.
 function handshake(p: Processes, cmd: string): (i32, string[], string) {
   for l in p.live.get() {
-    if (l.cmd != cmd) {
-      continue;
+    if (l.cmd == cmd) {
+      return handshake_with(l.child.stdin, l.child.stdout, cmd);
     }
-    let w = l.child.stdin;
-    let r = l.child.stdout;
-    if (!write_packet(w, "git-filter-client\n".bytes())) {
-      return (0, [FORMAT_FAILED, "error: Could not write client identification\n"], "");
-    }
-    if (!write_packet(w, "version=2\n".bytes())) {
-      return (0, [FORMAT_FAILED, "error: Could not write requested version\n"], "");
-    }
-    if (!write_flush(w)) {
-      return (0, [FLUSH_FAILED, "error: Could not write flush packet\n"], "");
-    }
-    let greeting = match (read_line(r)) {
-      Data(line) => text(line),
-      Flush => "<flush packet>",
-      End => {
-        return (0, ["error: could not read greeting from subprocess '" + cmd + "'\n"], "");
-      },
-      Bad(message) => {
-        return (0, [], message);
-      },
-    };
-    if (greeting != "git-filter-server") {
-      return (0, ["error: Unexpected line '" + greeting + "', expected git-filter-server\n"], "");
-    }
-    let version_line = match (read_line(r)) {
-      Data(line) => text(line),
-      Flush => "<flush packet>",
-      End => {
-        return (0, ["error: could not read version from subprocess '" + cmd + "'\n"], "");
-      },
-      Bad(message) => {
-        return (0, [], message);
-      },
-    };
-    let version = if (version_line.starts_with("version=")) { strtol_i(objects.part(version_line, 8, version_line.len())) } else { None };
-    let Some(chosen) = version else {
-      return (0, ["error: Unexpected line '" + version_line + "', expected version\n"], "");
-    };
-    match (read_line(r)) {
-      Data(line) => {
-        return (0, ["error: Unexpected line '" + text(line) + "', expected flush\n"], "");
-      },
-      End => {
-        return (0, ["error: could not read version flush from subprocess '" + cmd + "'\n"], "");
-      },
-      Bad(message) => {
-        return (0, [], message);
-      },
-      Flush => {},
-    }
-    if (chosen != 2) {
-      return (0, ["error: Version " + chosen.to_string() + " not supported\n"], "");
-    }
-    for name in ["clean", "smudge", "delay"] {
-      if (!write_packet(w, ("capability=" + name + "\n").bytes())) {
-        return (0, [FORMAT_FAILED, "error: Could not write requested capability\n"], "");
-      }
-    }
-    if (!write_flush(w)) {
-      return (0, [FLUSH_FAILED, "error: Could not write flush packet\n"], "");
-    }
-    let caps = 0;
-    while (true) {
-      let line = match (read_line(r)) {
-        Data(b) => text(b),
-        Flush => {
-          break;
-        },
-        End => {
-          return (0, ["error: could not read capabilities from subprocess '" + cmd + "'\n"], "");
-        },
-        Bad(message) => {
-          return (0, [], message);
-        },
-      };
-      if (!line.starts_with("capability=")) {
-        continue;
-      }
-      let name = objects.part(line, 11, line.len());
-      caps = caps | match (name) {
-        "clean" => CLEAN,
-        "smudge" => SMUDGE,
-        "delay" => DELAY,
-        _ => {
-          return (0, [], "subprocess '" + cmd + "' requested unsupported capability '" + name + "'");
-        },
-      };
-    }
-    return (caps, [], "");
   }
   return (0, [], "");
+}
+
+function handshake_with(w: Writer, r: Reader, cmd: string): (i32, string[], string) {
+  let hello = send(w, [("git-filter-client\n", "Could not write client identification"), ("version=2\n", "Could not write requested version")]);
+  if (hello.len() > 0) {
+    return (0, hello, "");
+  }
+  let version = match (version_of(r, cmd)) {
+    Ok(v) => v,
+    Err(failure) => {
+      let (errors, fatal) = failure;
+      return (0, errors, fatal);
+    },
+  };
+  if (version != 2) {
+    return (0, ["error: Version " + version.to_string() + " not supported\n"], "");
+  }
+  let wanted = ["clean", "smudge", "delay"].map((name: string): (string, string) => ("capability=" + name + "\n", "Could not write requested capability"));
+  let asked = send(w, wanted);
+  if (asked.len() > 0) {
+    return (0, asked, "");
+  }
+  return capabilities(r, cmd);
+}
+
+// Writes a packet for each line and then a flush. It gives the error lines
+// of git for the first write that fails: the line of the packet, and the
+// text that goes with that line.
+function send(w: Writer, lines: (string, string)[]): string[] {
+  for line in lines {
+    let (packet, failure) = line;
+    if (!write_packet(w, packet.bytes())) {
+      return [FORMAT_FAILED, "error: " + failure + "\n"];
+    }
+  }
+  if (!write_flush(w)) {
+    return [FLUSH_FAILED, "error: Could not write flush packet\n"];
+  }
+  return [];
+}
+
+// The version that the process chooses (`handshake_version` of git).
+function version_of(r: Reader, cmd: string): Result[i32, (string[], string)] {
+  let (greeting, _) = handshake_line(r, cmd, "greeting")?;
+  if (greeting != "git-filter-server") {
+    return Err((["error: Unexpected line '" + greeting + "', expected git-filter-server\n"], ""));
+  }
+  let (line, _) = handshake_line(r, cmd, "version")?;
+  let parsed = if (line.starts_with("version=")) { strtol_i(objects.part(line, 8, line.len())) } else { None };
+  let Some(version) = parsed else {
+    return Err((["error: Unexpected line '" + line + "', expected version\n"], ""));
+  };
+  let (after, flush) = handshake_line(r, cmd, "version flush")?;
+  if (!flush) {
+    return Err((["error: Unexpected line '" + after + "', expected flush\n"], ""));
+  }
+  return Ok(version);
+}
+
+// One line of the handshake, or "<flush packet>" and true for a flush.
+function handshake_line(r: Reader, cmd: string, what: string): Result[(string, boolean), (string[], string)] {
+  return match (read_line(r)) {
+    Data(b) => Ok((text(b), false)),
+    Flush => Ok(("<flush packet>", true)),
+    End => Err((["error: could not read " + what + " from subprocess '" + cmd + "'\n"], "")),
+    Bad(message) => Err(([], message)),
+  };
+}
+
+// The capabilities of the process (`handshake_capabilities` of git). A
+// line that is not a capability does not count.
+function capabilities(r: Reader, cmd: string): (i32, string[], string) {
+  let caps = 0;
+  while (true) {
+    let line = match (read_line(r)) {
+      Data(b) => text(b),
+      Flush => {
+        return (caps, [], "");
+      },
+      End => {
+        return (0, ["error: could not read capabilities from subprocess '" + cmd + "'\n"], "");
+      },
+      Bad(message) => {
+        return (0, [], message);
+      },
+    };
+    if (line.starts_with("capability=")) {
+      let name = objects.part(line, 11, line.len());
+      let flag = match (name) { "clean" => CLEAN, "smudge" => SMUDGE, "delay" => DELAY, _ => 0 };
+      if (flag == 0) {
+        return (0, [], "subprocess '" + cmd + "' requested unsupported capability '" + name + "'");
+      }
+      caps = caps | flag;
+    }
+  }
 }
 
 const FORMAT_FAILED: string = "error: packet write with format failed\n";
@@ -304,68 +310,76 @@ const FLUSH_FAILED: string = "error: flush packet write failed\n";
 // the error lines, and the message of a `die`.
 function request(p: Processes, cmd: string, path: string, input: u8[], wanted: i32, blob: string): (string, boolean, u8[], string[], string) {
   for l in p.live.get() {
-    if (l.cmd != cmd) {
-      continue;
-    }
-    let w = l.child.stdin;
-    let r = l.child.stdout;
-    if (!write_packet(w, ("command=" + (if (wanted == CLEAN) { "clean" } else { "smudge" }) + "\n").bytes())) {
-      return ("", false, [], [FORMAT_FAILED], "");
-    }
-    if (path.len() > DATA_MAX - 10) {
-      return ("", false, [], ["error: path name too long for external filter\n"], "");
-    }
-    if (!write_packet(w, ("pathname=" + path + "\n").bytes())) {
-      return ("", false, [], [FORMAT_FAILED], "");
-    }
-    if (blob != "" && !write_packet(w, ("blob=" + blob + "\n").bytes())) {
-      return ("", false, [], [FORMAT_FAILED], "");
-    }
-    if (!write_flush(w)) {
-      return ("", false, [], [FLUSH_FAILED], "");
-    }
-    let at = 0;
-    while (at < input.len()) {
-      let end = if (input.len() - at > DATA_MAX) { at + DATA_MAX } else { input.len() };
-      if let Err(e) = w.write_bytes(header(end - at + 4).concat(array.slice(input, at, end))) {
-        return ("", false, [], ["error: packet write failed: " + errno.text(errno.of(e)) + "\n"], "");
+    if (l.cmd == cmd) {
+      let errors = send_request(l.child.stdin, path, input, wanted, blob);
+      if (errors.len() > 0) {
+        return ("", false, [], errors, "");
       }
-      at = end;
+      let (status, ok, bytes, fatal) = read_response(l.child.stdout);
+      return (status, ok, bytes, [], fatal);
     }
-    if (!write_flush(w)) {
-      return ("", false, [], [FLUSH_FAILED], "");
-    }
-    let (status, failed, fatal) = read_status(r, "");
-    if (fatal != "") {
-      return (status, false, [], [], fatal);
-    }
-    if (failed || status != "success") {
-      return (status, false, [], [], "");
-    }
-    let parts: u8[][] = [];
-    while (true) {
-      match (read_packet(r, DATA_MAX + 1)) {
-        Data(b) => {
-          parts = parts.append(b);
-        },
-        Flush => {
-          break;
-        },
-        End => {
-          return (status, false, [], [], "");
-        },
-        Bad(message) => {
-          return (status, false, [], [], message);
-        },
-      }
-    }
-    let (last, failed_again, fatal_again) = read_status(r, status);
-    if (fatal_again != "" || failed_again || last != "success") {
-      return (last, false, [], [], fatal_again);
-    }
-    return (last, true, array.flatten(parts), [], "");
   }
   return ("", false, [], [], "");
+}
+
+// Writes the request and the data, and gives the error lines of git for a
+// write that fails.
+function send_request(w: Writer, path: string, input: u8[], wanted: i32, blob: string): string[] {
+  if (!write_packet(w, ("command=" + (if (wanted == CLEAN) { "clean" } else { "smudge" }) + "\n").bytes())) {
+    return [FORMAT_FAILED];
+  }
+  if (path.len() > DATA_MAX - 10) {
+    return ["error: path name too long for external filter\n"];
+  }
+  let lines = ["pathname=" + path + "\n"].concat(if (blob != "") { ["blob=" + blob + "\n"] } else { [] });
+  for line in lines {
+    if (!write_packet(w, line.bytes())) {
+      return [FORMAT_FAILED];
+    }
+  }
+  if (!write_flush(w)) {
+    return [FLUSH_FAILED];
+  }
+  let at = 0;
+  while (at < input.len()) {
+    let end = if (input.len() - at > DATA_MAX) { at + DATA_MAX } else { input.len() };
+    if let Err(e) = w.write_bytes(header(end - at + 4).concat(array.slice(input, at, end))) {
+      return ["error: packet write failed: " + errno.text(errno.of(e)) + "\n"];
+    }
+    at = end;
+  }
+  if (!write_flush(w)) {
+    return [FLUSH_FAILED];
+  }
+  return [];
+}
+
+// The answer of the filter: the last status, true for the bytes of a
+// "success", the bytes, and the message of a `die`.
+function read_response(r: Reader): (string, boolean, u8[], string) {
+  let (status, ended, fatal) = read_status(r, "");
+  if (fatal != "" || ended || status != "success") {
+    return (status, false, [], fatal);
+  }
+  let parts: u8[][] = [];
+  while (true) {
+    match (read_packet(r, DATA_MAX + 1)) {
+      Data(b) => {
+        parts = parts.append(b);
+      },
+      Flush => {
+        break;
+      },
+      End => {
+        return (status, false, [], "");
+      },
+      Bad(message) => {
+        return (status, false, [], message);
+      },
+    }
+  }
+  let (last, ended_again, fatal_again) = read_status(r, status);
+  return (last, fatal_again == "" && !ended_again && last == "success", array.flatten(parts), fatal_again);
 }
 
 // `subprocess_read_status` of git: the last "status=" line up to a flush
@@ -391,7 +405,6 @@ function read_status(r: Reader, status: string): (string, boolean, string) {
       },
     }
   }
-  return (now, false, "");
 }
 
 // A packet line of `packet_read_line_gently` of git: no newline at its
