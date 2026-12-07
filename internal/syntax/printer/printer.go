@@ -435,8 +435,8 @@ func printExpr(b *strings.Builder, e ast.Expr) {
 			if arm.IsWildcard {
 				b.WriteByte('_')
 			} else {
-				if arm.VariantModule != "" {
-					b.WriteString(arm.VariantModule)
+				if q := variantQualifier(arm.VariantModule); q != "" {
+					b.WriteString(q)
 					b.WriteByte('.')
 				}
 				b.WriteString(arm.VariantName)
