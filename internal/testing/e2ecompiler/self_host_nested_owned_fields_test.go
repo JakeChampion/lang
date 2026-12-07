@@ -38,6 +38,7 @@ func TestSelfHostNestedOwnedFields(t *testing.T) {
 				"handle_field_taken_after_dead_result",
 				"diag_e051_field_taken_after_copied_result",
 				"diag_e051_field_taken_after_result_in_lambda",
+				"diag_e051_field_taken_after_live_result_chain",
 				"diag_e051_foreach_field_local_inner_loop",
 			} {
 				t.Run(name, func(t *testing.T) {
