@@ -1068,7 +1068,7 @@ pub function (xs: T[]) flat_map[U](f: (T) => U[]): U[] {
   return out;
 }
 
-pub function flatten[T](xss: T[][]): T[] {
+pub function (xss: T[][]) flatten(): T[] {
   let out: T[] = [];
   for xs in xss {
     for x in xs {

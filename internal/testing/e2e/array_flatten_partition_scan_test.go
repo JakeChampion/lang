@@ -18,6 +18,8 @@ function main(): i32 {
     if (pm.0.len() != 2 || pm.1.len() != 2) { return 5; }
     let sm: i32[] = [1, 2, 3].scan(0, add);
     if (sm[2] != 6) { return 6; }
+    let fm: i32[] = [[5], [6, 7]].flatten();
+    if (fm.len() != 3 || fm[0] != 5 || fm[2] != 7) { return 7; }
     return 42;
 }
 `
