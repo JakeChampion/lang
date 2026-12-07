@@ -307,8 +307,12 @@ function die(m: Merge, msg: string): void {
   flush_out(m);
   let _ = m.merged.get().fflush();
   remove_tmp(m);
+  die_child(m.child, msg);
+}
+
+function die_child(child: i32, msg: string): void {
   if (target_os() != "wasi") {
-    cancel_child(m.child);
+    cancel_child(child);
   }
   gnu.error(msg);
   exit(EXIT_TROUBLE);
@@ -871,11 +875,12 @@ function merge(cfg: Cfg, ops: string[]): i32 {
   if let Some(e) = s.err {
     die(m, "fclose: " + gnu.io_error_text(e));
   }
-  if let Err(e) = w.close() {
-    die(m, "fclose: " + gnu.io_error_text(e));
-  }
   remove_tmp(m);
   buf_free(m.out);
+  let child = m.child;
+  if let Err(e) = w.close() {
+    die_child(child, "fclose: " + gnu.io_error_text(e));
+  }
   lfile.close();
   rfile.close();
   let status = finish_commands(r);
