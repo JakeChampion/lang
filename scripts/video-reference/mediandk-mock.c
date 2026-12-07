@@ -10,7 +10,7 @@ static int mode, live_formats, live_codecs, output_step, queued, released;
 static unsigned char input_data[512];
 static unsigned char output_data[8] = {99, 99, 1, 2, 3, 99, 99, 99};
 static int active_encoder, named_hardware, surfaces, parameter_calls, fail_queue;
-static int allow_hardware;
+static int allow_hardware, tuning_keys;
 static int64_t last_seek_time;
 static int live_muxers, muxer_started, muxer_writes, muxer_token;
 static int live_extractors, extractor_token, sample_position, sample_reads;
@@ -27,7 +27,7 @@ void mock_mode(int m) {
     mode = m;
     assert(live_muxers == 0 && surfaces == 0 && live_extractors == 0);
     output_step = queued = released = active_encoder = named_hardware = parameter_calls = fail_queue = muxer_writes = 0;
-    allow_hardware = 0; last_seek_time = -1;
+    allow_hardware = tuning_keys = 0; last_seek_time = -1;
     output_width = 16; output_height = 8; custom_output = output_fields = 0;
     custom_deadline = 0; last_deadline = -1;
     surface_calls = surface_status = flush_calls = 0;
@@ -51,6 +51,7 @@ int mock_live(void) { return live_formats + live_codecs + live_muxers + surfaces
 int mock_queued(void) { return queued; }
 int mock_released(void) { return released; }
 int mock_parameters(void) { return parameter_calls; }
+int mock_tuning_keys(void) { return tuning_keys; }
 int mock_muxer_writes(void) { return muxer_writes; }
 void mock_fail_next_queue(void) { fail_queue = 1; }
 int mock_sample_reads(void) { return sample_reads; }
@@ -75,6 +76,10 @@ void AMediaFormat_setInt32(void *f, const char *key, int32_t value) {
     else if (strcmp(key, "i-frame-interval") == 0) assert(value == 2);
     else if (strcmp(key, "color-format") == 0) assert(value == 19 || value == 2130708361);
     else if (strcmp(key, "bitrate-mode") == 0) assert(value == 1);
+    else if (strcmp(key, "low-latency") == 0) { assert(value == 1); tuning_keys++; }
+    else if (strcmp(key, "priority") == 0) { assert(value == 0); tuning_keys++; }
+    else if (strcmp(key, "operating-rate") == 0) { assert(value == 120); tuning_keys++; }
+    else if (strcmp(key, "vendor.qti-ext-dec-low-latency.enable") == 0) { assert(value == 1); tuning_keys++; }
     else { assert(strcmp(key, "request-sync") == 0); assert(value == 0); }
 }
 void AMediaFormat_setBuffer(void *f, const char *key, const void *data, size_t size) {

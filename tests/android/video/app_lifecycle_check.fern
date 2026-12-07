@@ -13,7 +13,7 @@ function count(what: i32): i32;
 
 function inert_player(): player.Player {
   let request = capabilities.Request { mime: "video/avc", width: 128, height: 128, encoder: false, frame_rate: 30, bitrate: 0, profile: 0, level: 0, color_format: 0 };
-  let info = capabilities.CodecInfo { name: "inert lifecycle control", request: request, implementation: capabilities.Unknown, vendor: false, alias: false, supported: true, profiles: [], color_formats: [] };
+  let info = capabilities.CodecInfo { name: "inert lifecycle control", request: request, implementation: capabilities.Unknown, vendor: false, alias: false, supported: true, low_latency: false, profiles: [], color_formats: [] };
   let clock = playback_clock.Clock { media_us: 0i64, monotonic_ns: 1000000000i64, paused_ns: 1300000000i64, paused: true };
   return player.Player { reader: extractor.Extractor { handle: 0 as usize, tracks: 0, max_packet_bytes: 4096 }, decoder: video.Decoder { handle: 0 as usize, scratch: 0 as usize, max_packet_bytes: 4096, max_pixels: 16384 }, decoder_live: true, format: video.CodecFormat { handle: 0 as usize }, info: info, request: request, policy: capabilities.PreferHardware, limits: frame.default_limits(), window: 0 as usize, clock: Some(clock), pending: None, paused: true, input_eos: false, output_eos: false, failed: false, config_next: 0, target_us: 0i64, last_input_us: 0i64, last_frame_us: 0i64, recovery_us: 0i64, fallback_used: false, scheduled_frames: 3i64, dropped_frames: 0i64 };
 }
