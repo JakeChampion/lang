@@ -1,7 +1,8 @@
 // The C calling convention of an @import that takes or returns a value the
 // integer shims cannot carry: a float, more integers than the registers
-// hold, or a struct with @derive(ffi.CLayout) by value. The System V ABI of
-// x86-64 and AAPCS64 of arm64 Linux are the two conventions.
+// hold, or a struct with @derive(ffi.CLayout) by value. The conventions are
+// the System V ABI of x86-64, AAPCS64 of arm64 Linux, and the Apple arm64
+// ABI, which is AAPCS64 with packed stack arguments.
 
 import "./util";
 import "./parser";
@@ -175,10 +176,10 @@ function int_pieces(p: Passing): i32 {
 }
 
 // The call under construction. `ni` and `nf` count the integer and the
-// vector argument registers in use, and `ns` the stack words. `pre` makes
+// vector argument registers in use, and `nb` the stack bytes. `pre` makes
 // the copies of the struct arguments, `stores` fills the blocks of
 // __c_callv, and `post` frees the copies.
-struct Call { arm64: boolean, ni: i32, nf: i32, ns: i32, pre: string, stores: string, post: string }
+struct Call { arm64: boolean, apple: boolean, ni: i32, nf: i32, nb: i32, pre: string, stores: string, post: string }
 
 function int_regs(c: Call): i32 {
   if (c.arm64) {
@@ -195,20 +196,54 @@ function store(block: string, off: i32, value: string): string {
   return "    __store_i64(" + block + " + " + num(off) + " as usize, " + value + ");\n";
 }
 
-function to_stack(c: Call, value: string): Call {
-  return Call { ...c, ns: c.ns + 1, stores: c.stores + store("__ints", 8 * (int_regs(c) + c.ns), value) };
+// The size in bytes of scalar type `t`.
+function scalar_size(t: string): i32 {
+  if (t == "i8" || t == "u8") {
+    return 1;
+  }
+  if (t == "i16" || t == "u16") {
+    return 2;
+  }
+  if (t == "i32" || t == "u32" || t == "f32") {
+    return 4;
+  }
+  return 8;
 }
 
-function to_int(c: Call, value: string): Call {
+// The statements that store the low `size` bytes of `value` at `at`.
+function store_sized(at: string, size: i32, value: string): string {
+  if (size == 4) {
+    return "    __store_i32(" + at + ", (" + value + ") as i32);\n";
+  }
+  if (size == 2) {
+    return "    __store_u8(" + at + ", (" + value + ") as u8);\n    __store_u8(" + at + " + 1 as usize, ((" + value + ") >> 8) as u8);\n";
+  }
+  return "    __store_u8(" + at + ", (" + value + ") as u8);\n";
+}
+
+// An argument of `size` bytes on the stack. The Apple ABI packs a scalar
+// below 8 bytes at its own size and alignment. Each other argument takes
+// 8-byte words.
+function to_stack(c: Call, value: string, size: i32): Call {
+  let base = 8 * int_regs(c);
+  if (c.apple && size < 8) {
+    let at = (c.nb + size - 1) / size * size;
+    return Call { ...c, nb: at + size, stores: c.stores + store_sized("__ints + " + num(base + at) + " as usize", size, value) };
+  }
+  let at = (c.nb + 7) / 8 * 8;
+  return Call { ...c, nb: at + 8, stores: c.stores + store("__ints", base + at, value) };
+}
+
+function to_int(c: Call, value: string, size: i32): Call {
   if (c.ni >= int_regs(c)) {
-    return to_stack(c, value);
+    return to_stack(c, value, size);
   }
   return Call { ...c, ni: c.ni + 1, stores: c.stores + store("__ints", 8 * c.ni, value) };
 }
 
-function to_float(c: Call, value: string): Call {
+function to_float(c: Call, value: string, size: i32): Call {
   if (c.nf >= 8) {
-    return to_stack(c, value);
+    return to_stack(c, value, size);
   }
   return Call { ...c, nf: c.nf + 1, stores: c.stores + store("__floats", 8 * c.nf, value) };
 }
@@ -225,9 +260,9 @@ function piece_bits(p: Passing, i: i32, copy: string): string {
 function pieces_to_regs(c: Call, p: Passing, copy: string): Call {
   for i in 0..p.kinds.len() {
     if (p.kinds[i] == PIECE_INT) {
-      c = to_int(c, piece_bits(p, i, copy));
+      c = to_int(c, piece_bits(p, i, copy), 8);
     } else {
-      c = to_float(c, piece_bits(p, i, copy));
+      c = to_float(c, piece_bits(p, i, copy), 8);
     }
   }
   return c;
@@ -242,7 +277,7 @@ function agg_to_stack(c: Call, a: Agg, p: Passing, copy: string): Call {
     c = Call { ...c, ni: 8 };
   }
   for w in 0..words(a) {
-    c = to_stack(c, "__load_i64(" + copy + " + " + num(8 * w) + " as usize)");
+    c = to_stack(c, "__load_i64(" + copy + " + " + num(8 * w) + " as usize)", 8);
   }
   return c;
 }
@@ -254,7 +289,7 @@ function agg_arg(c: Call, a: Agg, name: string, index: i32): Call {
   c = Call { ...c, pre: c.pre + "    let " + copy + ": usize = __alloc(" + bytes + ");\n    " + name + ".c_store(" + copy + ");\n", post: c.post + "    __free(" + copy + ", " + bytes + ");\n" };
   let p = passing(a, c.arm64);
   if (p.memory && c.arm64) {
-    return to_int(c, copy + " as i64");
+    return to_int(c, copy + " as i64", 8);
   }
   let ints = int_pieces(p);
   if (!p.memory && c.ni + ints <= int_regs(c) && c.nf + p.kinds.len() - ints <= 8) {
@@ -267,9 +302,9 @@ function args(c: Call, f: ast.FuncDecl, structs: ast.StructDecl[]): Call {
   for i in 0..f.params.len() {
     let p = f.params[i];
     if (is_float(p.type_name)) {
-      c = to_float(c, p.type_name + "_bits(" + p.name + ") as i64");
+      c = to_float(c, p.type_name + "_bits(" + p.name + ") as i64", scalar_size(p.type_name));
     } else if (is_int(p.type_name)) {
-      c = to_int(c, p.name + " as i64");
+      c = to_int(c, p.name + " as i64", scalar_size(p.type_name));
     } else {
       c = agg_arg(c, agg_of(structs, p.type_name), p.name, i);
     }
@@ -331,13 +366,14 @@ function result_block(c: Call, a: Agg, p: Passing): Call {
   if (c.arm64) {
     return Call { ...c, stores: c.stores + store("__floats", 64, "__ret as i64") };
   }
-  return to_int(c, "__ret as i64");
+  return to_int(c, "__ret as i64", 8);
 }
 
 struct Built { call: Call, result: Result }
 
-function build(f: ast.FuncDecl, structs: ast.StructDecl[], arm64: boolean): Built {
-  let c = Call { arm64: arm64, ni: 0, nf: 0, ns: 0, pre: "", stores: "", post: "" };
+function build(f: ast.FuncDecl, structs: ast.StructDecl[], target: string): Built {
+  let arm64 = target.starts_with("arm64");
+  let c = Call { arm64: arm64, apple: target == "arm64-darwin", ni: 0, nf: 0, nb: 0, pre: "", stores: "", post: "" };
   if (f.ret_type == "" || f.ret_type == "void" || is_scalar(f.ret_type)) {
     return Built { call: args(c, f, structs), result: scalar_result(f.ret_type) };
   }
@@ -360,8 +396,8 @@ pub function has_struct(f: ast.FuncDecl): boolean {
 // address `callee` with the parameters of `f`. The integer arguments go in
 // the block `__ints`: the argument registers, and then the stack words. The
 // bits of the float arguments go in the block `__floats`.
-pub function body(f: ast.FuncDecl, structs: ast.StructDecl[], arm64: boolean, name: string, callee: string): string {
-  let b = build(f, structs, arm64);
+pub function body(f: ast.FuncDecl, structs: ast.StructDecl[], target: string, name: string, callee: string): string {
+  let b = build(f, structs, target);
   let params = "";
   for p in f.params {
     if (params.len() > 0) {
@@ -381,7 +417,7 @@ pub function body(f: ast.FuncDecl, structs: ast.StructDecl[], arm64: boolean, na
 
 // Why `f` cannot be a C import, or "". `sized` is false where the target has
 // no C convention, and then the stack limit is not checked.
-pub function refusal(f: ast.FuncDecl, structs: ast.StructDecl[], sized: boolean, arm64: boolean): string {
+pub function refusal(f: ast.FuncDecl, structs: ast.StructDecl[], sized: boolean, target: string): string {
   for p in f.params {
     if (!is_scalar(p.type_name) && !agg_of(structs, p.type_name).ok) {
       return "parameter " + p.name + " is " + p.type_name + "; a C import takes integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout";
@@ -390,7 +426,7 @@ pub function refusal(f: ast.FuncDecl, structs: ast.StructDecl[], sized: boolean,
   if (f.ret_type != "" && f.ret_type != "void" && !is_scalar(f.ret_type) && !agg_of(structs, f.ret_type).ok) {
     return "the result is " + f.ret_type + "; a C import returns an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing";
   }
-  if (sized && has_struct(f) && build(f, structs, arm64).call.ns > STACK_WORDS) {
+  if (sized && has_struct(f) && build(f, structs, target).call.nb > 8 * STACK_WORDS) {
     return "the arguments need more than " + num(8 * STACK_WORDS) + " bytes of stack";
   }
   return "";

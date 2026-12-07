@@ -1,5 +1,11 @@
 function __fern_fd_dup_onto(fd: i32, newfd: i32): Result[void, IoError] {
-  let rc = __syscall3(90, fd as i64, newfd as i64, 0) as i32;
+  // One descriptor stays where it is, open across exec, as dup2 leaves a copy.
+  let rc = 0;
+  if (fd == newfd) {
+    rc = __syscall3(92, fd as i64, 2, 0) as i32;
+  } else {
+    rc = __syscall3(90, fd as i64, newfd as i64, 0) as i32;
+  }
   if (rc < 0) {
     return Err(__fern_io_error(-rc, ""));
   }

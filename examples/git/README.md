@@ -36,7 +36,7 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   `core.autocrlf` setting control line endings. Writes honor `core.safecrlf`.
   `working-tree-encoding` accepts ASCII, ISO-8859 parts 1–11 and 13–16, UTF-8, UTF-16, UTF-32 and fixed-endian UCS-4.
   The wide encodings support either byte order and check Git’s BOM rules.
-  CP770–CP775, IBM437, IBM850, IBM858, IBM860–IBM866, IBM866NAV, CP1125, KOI8-R, KOI8-RU, KOI8-U and Windows code pages 1250–1254, 1256 and 1257 also convert to UTF-8. Shift-JIS supports Japanese kanji, half-width katakana, and the JIS Roman yen and overline characters in both directions. Shift-JIS rejects invalid pairs and Windows-only extensions. CP932 (Windows-31J) also supports vendor and private-use characters. Checkout emits the canonical Windows spelling for duplicate mappings, so the configured round-trip check can detect a lossy write. For encodings listed in `core.checkRoundtripEncoding`, `-w` checks that encoding the converted bytes back reproduces the input before storing the blob. A configured clean command runs before decoding, line-ending normalization, and ident contraction. A failed required command stops the write. A failed optional command falls back to the input bytes. Long-running process filters remain unsupported. With `-w` it writes the object to the
+  CP770–CP775, IBM437, IBM850, IBM858, IBM860–IBM866, IBM866NAV, CP1125, KOI8-R, KOI8-RU, KOI8-U and Windows code pages 1250–1254, 1256 and 1257 also convert to UTF-8. Shift-JIS supports Japanese kanji, half-width katakana, and the JIS Roman yen and overline characters in both directions. Shift-JIS rejects invalid pairs and Windows-only extensions. CP932 (Windows-31J) also supports vendor and private-use characters. Checkout emits the canonical Windows spelling for duplicate mappings, so the configured round-trip check can detect a lossy write. For encodings listed in `core.checkRoundtripEncoding`, `-w` checks that encoding the converted bytes back reproduces the input before storing the blob. A configured clean command runs before decoding, line-ending normalization, and ident contraction. A failed required command stops the write. A failed optional command falls back to the input bytes. A driver with a `process` command uses one long-running filter process for all the files of the command, as git does. With `-w` it writes the object to the
   store. A commit, a tree and a tag get the checks of `git fsck`, with the
   messages of git, before the port prints or writes them. `--literally`
   takes an object of any form and any kind.
@@ -49,7 +49,7 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
 
 - Batch modes accept `=FORMAT` with the local header atoms `objectname`, `objecttype`, `objectmode`, `objectsize`, `objectsize:disk`, `deltabase`, and `rest`.
 - Tree and index paths supply their file mode to `%(objectmode)`. For a gitlink whose commit is absent locally, batch requests print the recorded object ID followed by `submodule`, matching Git 2.56.1.
-- `cat-file --textconv` uses the path’s diff driver to display an object. A revision or index expression supplies the path, or `--path` supplies it for an object ID. With `--batch`, each request supplies its own path after the object name. Batch headers report the original object size. `--filters` returns the checkout representation directly. Before a display driver runs, the port expands ident keywords and applies checkout line endings, supported working-tree encodings, and configured smudge commands. With the files ref backend, setting `diff.<driver>.cachetextconv=true` caches display output by blob in `refs/notes/textconv/<driver>` for single-component driver names. Git and Fern can reuse each other’s cached bytes. Changing the driver command invalidates its previous entries. Long-running process filters remain unsupported.
+- `cat-file --textconv` uses the path’s diff driver to display an object. A revision or index expression supplies the path, or `--path` supplies it for an object ID. With `--batch`, each request supplies its own path after the object name. Batch headers report the original object size. `--filters` returns the checkout representation directly. Before a display driver runs, the port expands ident keywords and applies checkout line endings, supported working-tree encodings, and configured smudge commands. With the files ref backend, setting `diff.<driver>.cachetextconv=true` caches display output by blob in `refs/notes/textconv/<driver>` for single-component driver names. Git and Fern can reuse each other’s cached bytes. Changing the driver command invalidates its previous entries. A long-running filter process gets the name of the blob with each smudge request, as in git.
 - `cat-file --follow-symlinks` resolves links within the stored tree for batch requests. Links outside the tree produce a length-prefixed target. A dangling link, a loop, or a non-directory in the path produces the corresponding batch status.
 - `cat-file --batch-command` reads local `info NAME` and `contents NAME` requests. With `--buffer`, `flush` executes the queued requests.
 - `rev-parse --resolve-git-dir PATH` prints a Git directory or the physical target of a gitfile. It also works outside a repository.
@@ -372,6 +372,8 @@ With git 2.43, these settings, messages and merges are also different:
   `--shortstat` and `--summary`, `--raw`, `--check` and `--word-diff`.
 - `combine.fern`: the combined diff of a merge (`-c` and `--cc`).
 - `merge.fern`: the merge of two commits for `--remerge-diff`.
+- `filterproc.fern`: the long-running filter processes of the `process`
+  command of a filter driver, and their pkt-line protocol.
 - `moved.fern`: the colors of the moved lines (`--color-moved`).
 - `ws.fern`: the rules of `core.whitespace` and their errors.
 - `attr.fern`: the attributes of `.gitattributes`.
@@ -403,9 +405,11 @@ With git 2.43, these settings, messages and merges are also different:
   paths. A worktree-specific gitdir setting overrides the shared one.
   The second part is
   `merge.renormalize` for a three-way blob merge or a modify/delete
-  comparison when the path has a filter driver with a `process` command,
-  or a working-tree encoding outside the supported set described below. The smudge and clean commands of
-  a filter driver run on each version, as in git. Before a smudge
+  comparison when the path has a working-tree encoding outside the
+  supported set described below. The smudge and clean commands of
+  a filter driver run on each version, as in git. A driver with a
+  `process` command sends these requests to one long-running filter
+  process (`filterproc.fern`). Before a smudge
   command, the port writes CRLF ends of lines when git does.
   When the merge has a root `.gitattributes`, the port reads it before the
   file of the worktree, as git does. A `text`, `crlf` or `eol`
@@ -625,6 +629,12 @@ The corpus was a single-branch clone of facebook/zstd at
   settings of a merge. It runs them with the attributes of a merge and
   with filter drivers. It also runs random histories of merges, and the merges that the port
   refuses.
+
+- `TestSelfHostExampleGitFilterProcess` runs a long-running filter
+  process with `--remerge-diff`, `hash-object` and `cat-file`: its
+  handshake, its capabilities, a file that it refuses or that stops it,
+  and the errors of the protocol. The log of the requests to the filter
+  must be the same for git and for the port.
 
 - `TestSelfHostExampleGitSignatures` runs the signatures of ssh-keygen,
   gpgsm and gpg: the keys of the allowed signers, an unknown key, a

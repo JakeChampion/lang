@@ -2339,7 +2339,7 @@ pub function word_stores(f: ssasem.Func, contracts: ssasem.Contract[], swaps: st
     }
   }
   let g = ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() };
-  return ssasem.Func { ...f, values: values, calls: calls, graph: g, dbg_vals: ssasem.swapped_all(swap, f.dbg_vals), source_positions: ssasem.renamed_source(f.source_positions, swap) };
+  return ssasem.Func { ...f, values: values, calls: calls, graph: g, dbg_vals: ssasem.swapped_all(swap, f.dbg_vals), dbg_pieces: ssasem.repieced(f.dbg_pieces, ssasem.swapped_all(swap, ssasem.piece_values(f.dbg_pieces))), source_positions: ssasem.renamed_source(f.source_positions, swap) };
 }
 
 // The word that a run of byte writes stores: `src` low byte first, or

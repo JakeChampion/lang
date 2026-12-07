@@ -86,6 +86,7 @@
     "android": {
       "inputs": [
         "examples/android/**",
+        "examples/remote/**",
         "tests/android/**",
         "tools/media3/**"
       ]

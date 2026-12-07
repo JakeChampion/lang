@@ -24693,7 +24693,7 @@ function lu_unpack_expr_in(fx: LuFn, init: ast.Expr, seen: string[]): boolean {
     if (h.len() == 0 || !lu_unpack_holder(fx, h, seen)) {
       return false;
     }
-    return lu_sole_field_read(fx, h, fa.field);
+    return lu_sole_field_read(fx, fa);
   }
   return false;
 }
@@ -24776,20 +24776,31 @@ function lu_path_read_at(n: ast.Expr, own r: LuPathReads): LuPathReads {
 
 // One read of `h.field`, and each mention of h selects a field or is the
 // base of a literal that replaces that field.
-function lu_sole_field_read(fx: LuFn, h: string, field: string): boolean {
-  let reads = 0;
-  let selections = lu_selection_count(fx, h);
+// The read q.field of fa takes the field: no run goes from it to another
+// mention of q, other than a selection of another field or a literal that
+// replaces q.field.
+function lu_sole_field_read(fx: LuFn, fa: ast.ExprFieldAccess): boolean {
+  let ast.ExprIdent(q) = fa.obj else {
+    return false;
+  };
+  let parts: i64[] = [source_position(q.line, q.col)];
   for sel in fx.facts.sels {
-    if (sel.obj == h && sel.field == field) {
-      reads += 1;
+    if (sel.obj == q.name && sel.field != fa.field) {
+      parts = parts.append(source_position(sel.line, sel.col));
     }
   }
   for up in fx.facts.updates {
-    if (up.obj == h && up.field == field) {
-      selections += 1;
+    if (up.obj == q.name && up.field == fa.field) {
+      parts = parts.append(source_position(up.line, up.col));
     }
   }
-  return reads == 1 && selections == lu_occ_count(fx, h);
+  let n = lu_flow_node(fx.flow, lu_place(q.line, q.col));
+  for o in fx.facts.occ {
+    if (o.name == q.name && !lu_has_selection(parts, o.line, o.col) && lu_flow_reaches(fx.flow, n, lu_place(o.line, o.col))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function lu_rename_source(fx: LuFn, name: string): string {
@@ -25241,10 +25252,14 @@ function lu_span(st: ast.Stmt): LuSpan {
   return lu_occ_span(f.occ, 0);
 }
 
+// A name that the parser makes has no place, so it does not widen the span.
 function lu_occ_span(occ: LuOcc[], start: i32): LuSpan {
   let lo = -1i64;
   let hi = -1i64;
   for i in start..occ.len() {
+    if (occ[i].line <= 0) {
+      continue;
+    }
     let at = lu_place(occ[i].line, occ[i].col);
     if (lo < 0i64 || at < lo) {
       lo = at;
@@ -26886,7 +26901,7 @@ function lu_unpacked_elem(fx: LuFn, site: LuSite, name: string): boolean {
   };
   if let ast.ExprFieldAccess(fa) = init {
     let h = ow_ident_name(fa.obj);
-    return h.len() > 0 && lu_elem_fresh(fx, site, h) && !util.has_str(fx.facts.captured, h) && lu_sole_field_read(fx, h, fa.field);
+    return h.len() > 0 && lu_elem_fresh(fx, site, h) && !util.has_str(fx.facts.captured, h) && lu_sole_field_read(fx, fa);
   }
   return false;
 }

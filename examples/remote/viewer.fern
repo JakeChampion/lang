@@ -1,0 +1,109 @@
+// The client side of a session after the secure channel is up. The module
+// has no sockets and no window: the owner gives it the messages that came,
+// and gets the messages to seal and the picture to show.
+import "std/video/frame";
+import "std/video/qtrle";
+import "./protocol";
+
+// The most pixels in a stream that the viewer accepts.
+pub const MAX_PIXELS: i32 = 8388608;
+
+// `pixels` is the picture on the screen. `waits_for_key` tells that a frame
+// was lost: the viewer shows no frame until a key frame comes. `error` is
+// the code of an Error message from the host, or 0.
+pub struct Viewer {
+  greeted: boolean,
+  closed: boolean,
+  can_send_input: boolean,
+  format: frame.Format,
+  depth: i32,
+  pixels: u32[],
+  next: u32,
+  waits_for_key: boolean,
+  shown: i64,
+  dropped: i64,
+  error: u16,
+}
+
+pub function viewer(): Viewer {
+  return Viewer { greeted: false, closed: false, can_send_input: false, format: frame.Format { width: 0, height: 0 }, depth: 0, pixels: [], next: 0u32, waits_for_key: true, shown: 0i64, dropped: 0i64, error: 0u16 };
+}
+
+// The first message of the client.
+pub function hello(): u8[] {
+  return protocol.encode(protocol.Hello(protocol.HelloInfo { version: protocol.VERSION, role: protocol.ROLE_CLIENT, capabilities: protocol.CAP_QTRLE | protocol.CAP_INPUT }));
+}
+
+function limits(): frame.Limits {
+  return frame.Limits { max_pixels: MAX_PIXELS, max_packet_bytes: protocol.MAX_MESSAGE };
+}
+
+function refuse(own v: Viewer, code: u16): (Viewer, u8[][]) {
+  return (Viewer { ...v, closed: true }, [protocol.encode(protocol.Error(code))]);
+}
+
+function start(own v: Viewer, s: protocol.StreamInfo): (Viewer, u8[][]) {
+  let format = frame.Format { width: s.width, height: s.height };
+  if (s.codec != protocol.CODEC_QTRLE) {
+    return refuse(v, protocol.ERROR_CODEC);
+  }
+  let Ok(blank) = frame.create(format, limits()) else {
+    return refuse(v, protocol.ERROR_PROTOCOL);
+  };
+  return (Viewer { ...v, format: format, depth: s.depth, pixels: blank.pixels, next: 0u32, waits_for_key: true }, []);
+}
+
+function lose(own v: Viewer): (Viewer, u8[][]) {
+  let ask: u8[][] = if (v.waits_for_key) { [] } else { [protocol.encode(protocol.KeyframeRequest)] };
+  return (Viewer { ...v, waits_for_key: true, dropped: v.dropped + 1i64 }, ask);
+}
+
+function show(own v: Viewer, info: protocol.FrameInfo, data: [u8]): (Viewer, u8[][]) {
+  if (v.pixels.len() == 0) {
+    return refuse(v, protocol.ERROR_PROTOCOL);
+  }
+  let is_key = (info.flags & protocol.FRAME_KEY) != 0u8;
+  if (!is_key && (v.waits_for_key || info.sequence != v.next)) {
+    return lose(v);
+  }
+  let format = v.format;
+  let depth = v.depth;
+  let Ok(picture) = qtrle.decode_into(data, format, depth, v.pixels, limits()) else {
+    return refuse(Viewer { ...v, pixels: [] }, protocol.ERROR_PROTOCOL);
+  };
+  return (Viewer { ...v, pixels: picture.pixels, next: info.sequence + 1u32, waits_for_key: false, shown: v.shown + 1i64 }, []);
+}
+
+function dispatch(own v: Viewer, m: protocol.Message): (Viewer, u8[][]) {
+  return match (m) {
+    protocol.Stream(s) => start(v, s),
+    protocol.Frame(info, data) => show(v, info, data),
+    protocol.Ping(nonce) => (v, [protocol.encode(protocol.Pong(nonce))]),
+    protocol.Pong(_) => (v, []),
+    protocol.Error(code) => (Viewer { ...v, error: code, closed: code != protocol.ERROR_VIEW_ONLY }, []),
+    protocol.Bye => (Viewer { ...v, closed: true }, []),
+    // Only a client sends input, a key frame request or Hello a second time.
+    _ => refuse(v, protocol.ERROR_PROTOCOL),
+  };
+}
+
+// One encoded message from the host. The second result holds the encoded
+// messages to send. After a refusal the viewer is closed.
+pub function (own v: Viewer) receive(message: [u8]): (Viewer, u8[][]) {
+  if (v.closed) {
+    return (v, []);
+  }
+  let Ok(m) = protocol.decode(message) else {
+    return refuse(v, protocol.ERROR_PROTOCOL);
+  };
+  if let protocol.Hello(hello) = m {
+    if (v.greeted || hello.role != protocol.ROLE_HOST || hello.version != protocol.VERSION) {
+      return refuse(v, protocol.ERROR_PROTOCOL);
+    }
+    return (Viewer { ...v, greeted: true, can_send_input: (hello.capabilities & protocol.CAP_INPUT) != 0u32 }, []);
+  }
+  if (!v.greeted) {
+    return refuse(v, protocol.ERROR_PROTOCOL);
+  }
+  return dispatch(v, m);
+}

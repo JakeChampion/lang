@@ -1,0 +1,18 @@
+// A capture source with no display behind it, for tests and for a host on a
+// machine that cannot capture. Picture `n` is a grey background with a
+// bright bar that moves one column for each picture, and one pixel that
+// holds `n`. Each pixel is opaque, as a depth of 24 bits needs.
+import "std/video/frame";
+
+pub function picture(format: frame.Format, n: i32): u32[] {
+  let bar = n % format.width;
+  let out: u32[] = [];
+  for y in 0..format.height {
+    for x in 0..format.width {
+      let grey = (y * 255 / format.height) as u32;
+      let colour = if (x == bar) { 0xFFFFFF as u32 } else { grey << 16u32 | grey << 8u32 | grey };
+      out = out.append(0xFF000000 as u32 | colour);
+    }
+  }
+  return out.with(0, 0xFF000000 as u32 | (n & 0xFFFFFF) as u32);
+}
