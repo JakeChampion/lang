@@ -5,8 +5,9 @@ Android client on a local network. `docs/REMOTE-DESKTOP-PLAN.md` has the
 inventory, the design decisions and the order of the work.
 
 The modules here do not depend on a platform. The host application for
-macOS and the client application for Android do not exist yet. Two programs
-for Linux use the modules from end to end.
+macOS does not exist yet. [`android/`](android/README.md) is the client
+application for Android. Two programs for Linux use the modules
+from end to end.
 
 | Module | What it does |
 | --- | --- |

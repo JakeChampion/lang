@@ -1,0 +1,145 @@
+// The touches and the keys of the phone as input messages for the host.
+// This module has no Android code, so its tests run on the host.
+import "../protocol";
+import "./screen";
+
+// The actions of an Android motion event and of an Android key event.
+const DOWN: i32 = 0;
+
+const UP: i32 = 1;
+
+const MOVE: i32 = 2;
+
+const CANCEL: i32 = 3;
+
+// The usage page of a keyboard.
+const KEYBOARD: i32 = 0x00070000;
+
+// `pressed` tells that a finger holds the primary button down. `modifiers`
+// has the bits of the HID modifier byte for the modifier keys that are
+// down. `typed` tells that the last key press went to the host as a key,
+// so the character of the same press must not go as text.
+pub struct Pad { pressed: boolean, modifiers: u8, typed: boolean }
+
+pub function pad(): Pad {
+  return Pad { pressed: false, modifiers: 0u8, typed: false };
+}
+
+function scale(at: f32, start: i32, size: i32): u16 {
+  if (size <= 1) {
+    return 0u16;
+  }
+  let part = ((at - start as f32) * 65535.0f32 / ((size - 1) as f32)) as i32;
+  if (part < 0) {
+    return 0u16;
+  }
+  if (part > 65535) {
+    return 65535u16;
+  }
+  return part as u16;
+}
+
+function inside(place: screen.Place, x: f32, y: f32): boolean {
+  return x >= place.x as f32 && x < (place.x + place.width) as f32 && y >= place.y as f32 && y < (place.y + place.height) as f32;
+}
+
+function pointer(kind: u8, place: screen.Place, x: f32, y: f32): u8[] {
+  return protocol.encode(protocol.Pointer(protocol.PointerInfo { kind: kind, button: 0, x: scale(x, place.x, place.width), y: scale(y, place.y, place.height), dx: 0, dy: 0 }));
+}
+
+// The messages for one touch on the window. `place` is the box of the
+// picture in the window. A finger that goes down on the picture moves the
+// pointer of the host there and presses the primary button. A finger that
+// moves off the picture keeps the pointer at the edge.
+pub function (p: Pad) touch(place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
+  if (action == DOWN && !p.pressed && inside(place, x, y)) {
+    return (Pad { ...p, pressed: true }, [pointer(protocol.POINTER_MOVE, place, x, y), pointer(protocol.POINTER_DOWN, place, x, y)]);
+  }
+  if (action == MOVE && p.pressed) {
+    return (p, [pointer(protocol.POINTER_MOVE, place, x, y)]);
+  }
+  if ((action == UP || action == CANCEL) && p.pressed) {
+    return (Pad { ...p, pressed: false }, [pointer(protocol.POINTER_MOVE, place, x, y), pointer(protocol.POINTER_UP, place, x, y)]);
+  }
+  return (p, []);
+}
+
+struct Row { first: i32, last: i32, usage: i32 }
+
+// Each row gives a range of Android key codes and the HID usage ID of its
+// first code. The codes of a range have usage IDs in the same order.
+function rows(): Row[] {
+  return [
+    Row { first: 29, last: 54, usage: 0x04 },
+    Row { first: 8, last: 16, usage: 0x1E },
+    Row { first: 7, last: 7, usage: 0x27 },
+    Row { first: 66, last: 66, usage: 0x28 },
+    Row { first: 111, last: 111, usage: 0x29 },
+    Row { first: 67, last: 67, usage: 0x2A },
+    Row { first: 61, last: 61, usage: 0x2B },
+    Row { first: 62, last: 62, usage: 0x2C },
+    Row { first: 69, last: 73, usage: 0x2D },
+    Row { first: 74, last: 75, usage: 0x33 },
+    Row { first: 68, last: 68, usage: 0x35 },
+    Row { first: 55, last: 56, usage: 0x36 },
+    Row { first: 76, last: 76, usage: 0x38 },
+    Row { first: 115, last: 115, usage: 0x39 },
+    Row { first: 131, last: 142, usage: 0x3A },
+    Row { first: 124, last: 124, usage: 0x49 },
+    Row { first: 122, last: 122, usage: 0x4A },
+    Row { first: 92, last: 92, usage: 0x4B },
+    Row { first: 112, last: 112, usage: 0x4C },
+    Row { first: 123, last: 123, usage: 0x4D },
+    Row { first: 93, last: 93, usage: 0x4E },
+    Row { first: 22, last: 22, usage: 0x4F },
+    Row { first: 21, last: 21, usage: 0x50 },
+    Row { first: 20, last: 20, usage: 0x51 },
+    Row { first: 19, last: 19, usage: 0x52 },
+    Row { first: 113, last: 113, usage: 0xE0 },
+    Row { first: 59, last: 59, usage: 0xE1 },
+    Row { first: 57, last: 57, usage: 0xE2 },
+    Row { first: 117, last: 117, usage: 0xE3 },
+    Row { first: 114, last: 114, usage: 0xE4 },
+    Row { first: 60, last: 60, usage: 0xE5 },
+    Row { first: 58, last: 58, usage: 0xE6 },
+    Row { first: 118, last: 118, usage: 0xE7 },
+  ];
+}
+
+// The HID usage ID, on the keyboard page, of an Android key code, or 0 for
+// a key that has none.
+pub function usage(code: i32): i32 {
+  for row in rows() {
+    if (code >= row.first && code <= row.last) {
+      return row.usage + code - row.first;
+    }
+  }
+  return 0;
+}
+
+// The messages for one key event: `action` is 0 for a press and 1 for a
+// release. A key with no HID usage gives no message here. Its character
+// goes to the host as text.
+pub function (p: Pad) key(code: i32, action: i32): (Pad, u8[][]) {
+  let id = usage(code);
+  if (id == 0 || action != DOWN && action != UP) {
+    return (Pad { ...p, typed: false }, []);
+  }
+  let modifiers = p.modifiers;
+  if (id >= 0xE0) {
+    let bit = (1 << id - 0xE0) as u8;
+    modifiers = if (action == DOWN) { modifiers | bit } else { modifiers & ~bit };
+  }
+  let message = protocol.encode(protocol.Key(protocol.KeyInfo { down: action == DOWN, usage: (KEYBOARD | id) as u32, modifiers: modifiers }));
+  return (Pad { ...p, modifiers: modifiers, typed: action == DOWN }, [message]);
+}
+
+// The message for the character of a key press, as text. There is none for
+// the character of a key that went to the host as a key, for a control
+// character, or for a value that is not a Unicode scalar value.
+pub function (p: Pad) char(c: i32): (Pad, u8[][]) {
+  if (p.typed || c < 32 || c == 127 || c > 0x10FFFF || c >= 0xD800 && c <= 0xDFFF) {
+    return (Pad { ...p, typed: false }, []);
+  }
+  return (p, [protocol.encode(protocol.Text([c as u32]))]);
+}

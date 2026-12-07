@@ -259,11 +259,16 @@ Mac comes first, because CI can test it today.
    processes. Tests use `std/test` with real loopback sockets, slow
    readers and malformed input. A synthetic capture source and a synthetic
    display stand in for the platforms.
-2. **Android client, view only** (M1 client half, M2). An APK that connects,
-   pairs, decodes QTRLE frames and shows them on the window. It runs in the
-   emulator lane against a Linux host process with the synthetic source.
-3. **Android input** (M4 client half). Touch and key mapping to protocol
-   messages, tested with `std/android/ui/sim`.
+2. **Android client, view only** (M1 client half, M2). `examples/remote/android`
+   is an APK that connects, pairs, decodes QTRLE frames and shows them on
+   the window. The emulator lane runs it against a Linux host process with
+   the synthetic source. The app makes a new key at each start. Kept keys,
+   for a connection with no secret, are not done.
+3. **Android input** (M4 client half). `examples/remote/android/input.fern`
+   maps a touch to the pointer and the primary button, and a key to its
+   USB HID usage. Host tests and the emulator lane check it. A secondary
+   button, scroll, the keyboard of the phone and the tests with
+   `std/android/ui/sim` are not done.
 4. **Darwin foreign interface** (#19781, #19782, #19783). Compiler work, in
    that order. The `macos-15` lane tests each step.
 5. **`std/objc`** (#19784), then one captured frame from ScreenCaptureKit

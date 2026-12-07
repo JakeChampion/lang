@@ -10,7 +10,7 @@ import (
 )
 
 func TestSelfHostExampleRemoteUnit(t *testing.T) {
-	for _, name := range []string{"protocol", "record", "queue", "session", "pipeline"} {
+	for _, name := range []string{"protocol", "record", "queue", "session", "pipeline", "android/screen", "android/input"} {
 		t.Run(name, func(t *testing.T) {
 			path, err := filepath.Abs("../../../examples/remote/" + name + "_test.fern")
 			if err != nil {
@@ -25,7 +25,7 @@ func TestSelfHostExampleRemoteUnit(t *testing.T) {
 // loopback address: the records of the link, the two peers, and the two
 // ends.
 func TestSelfHostExampleRemoteLink(t *testing.T) {
-	for _, name := range []string{"link", "peer", "endpoint"} {
+	for _, name := range []string{"link", "peer", "endpoint", "android/settings"} {
 		t.Run(name, func(t *testing.T) {
 			path, err := filepath.Abs("../../../examples/remote/" + name + "_test.fern")
 			if err != nil {
