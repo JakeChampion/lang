@@ -6,16 +6,9 @@ import "std/net";
 import "std/option";
 import "std/test";
 import "./link";
+import "./loopback";
 import "./protocol";
 import "./session";
-
-function fill(v: i32): u8[] {
-  let out: u8[] = [];
-  for k in 0..session.KEY_LEN {
-    out = out.append((v + k & 255) as u8);
-  }
-  return out;
-}
 
 // Steps the two links until `want` records came to each side, or for 4
 // seconds at most.
@@ -37,41 +30,20 @@ function pump(own a: link.Link, own b: link.Link, want_a: i32, want_b: i32): (li
   return (a, b, got_a, got_b);
 }
 
-struct Pair { client: link.Link, host: link.Link, listener: Socket }
-
-function connect(): Option[Pair] {
-  let listener = link.listen(net.ipv4_loopback(), 0)?;
-  let Ok(port) = net.local_port(listener) else {
-    return None;
-  };
-  let client = link.dial(net.ipv4_loopback(), port)?;
-  for _ in 0..2000 {
-    let (c, _) = client.step();
-    client = c;
-    if let Some(host) = link.accept(listener) {
-      return Some(Pair { client: client, host: host, listener: listener });
-    }
-    clock.sleep_millis(2i64);
-  }
-  return None;
-}
-
 function test_a_session_on_loopback(): test.TestOutcome {
-  let Some(p) = connect() else {
-    return test.fail("no connection");
-  };
+  let p = loopback.connect();
   let c = p.client;
   let h = p.host;
-  let Ok(client_id) = session.identity(fill(1)) else {
+  let Ok(client_id) = session.identity(loopback.fill(1)) else {
     return test.fail("identity");
   };
-  let Ok(host_id) = session.identity(fill(2)) else {
+  let Ok(host_id) = session.identity(loopback.fill(2)) else {
     return test.fail("identity");
   };
-  let Ok(co) = session.client_pair(client_id, fill(100)) else {
+  let Ok(co) = session.client_pair(client_id, loopback.fill(100)) else {
     return test.fail("client setup");
   };
-  let Ok(ho) = session.host_pair(host_id, fill(100)) else {
+  let Ok(ho) = session.host_pair(host_id, loopback.fill(100)) else {
     return test.fail("host setup");
   };
 
@@ -171,9 +143,7 @@ function test_a_session_on_loopback(): test.TestOutcome {
 
 // A link refuses bytes when too many wait for the socket.
 function test_a_link_has_a_limit(): test.TestOutcome {
-  let Some(p) = connect() else {
-    return test.fail("no connection");
-  };
+  let p = loopback.connect();
   let chunk: u8[] = [];
   for _ in 0..1048576 {
     chunk = chunk.append(0u8);
@@ -195,9 +165,7 @@ function test_a_link_has_a_limit(): test.TestOutcome {
 
 // The peer sends a record with no bytes: the link is lost.
 function test_a_bad_record_ends_the_link(): test.TestOutcome {
-  let Some(p) = connect() else {
-    return test.fail("no connection");
-  };
+  let p = loopback.connect();
   let (c, _) = p.client.send([0u8, 0u8]);
   let (c1, h, _, _) = pump(c, p.host, 0, 1);
   let lost = h.lost;

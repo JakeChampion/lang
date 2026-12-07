@@ -54,6 +54,11 @@ pub function dial(address: net.IpAddr, port: i32): Option[Link] {
   return ready(s, false);
 }
 
+// The bytes that wait for the socket.
+pub function (l: Link) waiting(): i32 {
+  return l.pending.len();
+}
+
 // Adds bytes to send. The second result is false when too many bytes wait:
 // the link then does not hold `bytes`.
 pub function (own l: Link) send(bytes: [u8]): (Link, boolean) {

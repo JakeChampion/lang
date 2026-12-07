@@ -1,0 +1,234 @@
+// The Android client of the remote desktop, with no Java code.
+// NativeActivity loads this library. The Intent that starts the activity
+// gives the host in three string extras: `host` is an IP address, `port`
+// is a port, and `secret` is the pairing secret as 64 hexadecimal digits.
+// The app pairs with the host and shows its pictures. A touch on the
+// picture moves the pointer of the host and presses its primary button,
+// and the keys of a keyboard go to the host. The back key closes the app.
+// Each change of the session writes a line to logcat.
+import "std/android";
+import "std/android/draw";
+import "std/android/launch";
+import "std/hex";
+import "std/log";
+import "std/rand";
+import "../endpoint";
+import "../session";
+import "./input";
+import "./screen";
+import "./settings";
+
+// The milliseconds between two steps of the session.
+const STEP_MS: i32 = 4;
+
+// The app logs one picture of this number.
+const LOG_EACH: i64 = 30i64;
+
+struct App { ctx: usize, window: usize, end: endpoint.ClientEnd, pad: input.Pad, drawn: i64, open: boolean, streams: boolean, over: boolean }
+
+// The state of an app that has no session: it shows `why`.
+struct Idle { ctx: usize, window: usize, why: string }
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+function start(ctx: usize): Result[endpoint.ClientEnd, string] {
+  let wanted = settings.parse(android.intent_extra(ctx, "host"), android.intent_extra(ctx, "port"), android.intent_extra(ctx, "secret"))?;
+  return settings.pair(wanted, rand.bytes(session.KEY_LEN));
+}
+
+function app_main(ctx: usize): usize {
+  match (start(ctx)) {
+    Ok(end) => {
+      log.info("remote: connecting");
+      android.keep_screen_on(ctx, true);
+      let first = App { ctx: ctx, window: 0 as usize, end: end, pad: input.pad(), drawn: 0i64, open: false, streams: false, over: false };
+      let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => timeout(s));
+      log.info("remote: destroyed after " + last.end.viewer.shown.to_string() + " pictures");
+      last.end.close();
+    },
+    Err(why) => {
+      log.info("remote: " + why);
+      let last: Idle = android.run(ctx, Idle { ctx: ctx, window: 0 as usize, why: why }, (own s: Idle, e: android.Event): Idle => idle_step(s, e), (s: Idle): i32 => -1);
+    }
+  }
+  return 0 as usize;
+}
+
+function timeout(s: App): i32 {
+  if (s.over) {
+    return -1;
+  }
+  return STEP_MS;
+}
+
+function back(ctx: usize, code: i32, action: i32): void {
+  if (code == 4 && action == 1) {
+    android.finish(ctx);
+  }
+}
+
+function message(window: usize, text: string): void {
+  if (window == 0 as usize) {
+    return;
+  }
+  let w = android.Window { ptr: window };
+  let f = w.lock();
+  if (f.width == 0) {
+    return;
+  }
+  f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
+  f.text(24, f.height / 2, text, 2, android.rgb(200, 200, 200));
+  android.post(f);
+}
+
+function idle_step(s: Idle, e: android.Event): Idle {
+  match (e) {
+    android.WindowCreated(w) => {
+      message(w.ptr, s.why);
+      return Idle { ...s, window: w.ptr };
+    },
+    android.WindowResized(w) => {
+      message(w.ptr, s.why);
+      return Idle { ...s, window: w.ptr };
+    },
+    android.WindowRedraw(w) => {
+      message(w.ptr, s.why);
+      return Idle { ...s, window: w.ptr };
+    },
+    android.WindowDestroyed(_) => {
+      return Idle { ...s, window: 0 as usize };
+    },
+    android.Key(code, action) => {
+      back(s.ctx, code, action);
+      return s;
+    },
+    _ => {
+      return s;
+    }
+  }
+}
+
+function step(own s: App, e: android.Event): App {
+  match (e) {
+    android.WindowCreated(w) => {
+      log.info("remote: window " + w.width().to_string() + "x" + w.height().to_string());
+      return draw(App { ...s, window: w.ptr });
+    },
+    android.WindowResized(w) => {
+      return draw(App { ...s, window: w.ptr });
+    },
+    android.WindowRedraw(w) => {
+      return draw(App { ...s, window: w.ptr });
+    },
+    android.WindowDestroyed(_) => {
+      return App { ...s, window: 0 as usize };
+    },
+    android.Touch(action, x, y) => {
+      let (pad, messages) = s.pad.touch(place(s), action, x, y);
+      return send(App { ...s, pad: pad }, messages);
+    },
+    android.Key(code, action) => {
+      back(s.ctx, code, action);
+      let (pad, messages) = s.pad.key(code, action);
+      return send(App { ...s, pad: pad }, messages);
+    },
+    android.Char(c) => {
+      let (pad, messages) = s.pad.char(c);
+      return send(App { ...s, pad: pad }, messages);
+    },
+    android.Tick => {
+      return poll(s);
+    },
+    _ => {
+      return s;
+    }
+  }
+}
+
+// The box of the picture in the window.
+function place(s: App): screen.Place {
+  if (s.window == 0 as usize) {
+    return screen.fit(0, 0, 0, 0);
+  }
+  let w = android.Window { ptr: s.window };
+  return screen.fit(s.end.viewer.format.width, s.end.viewer.format.height, w.width(), w.height());
+}
+
+function deliver(own end: endpoint.ClientEnd, messages: [u8[]]): endpoint.ClientEnd {
+  for m in messages {
+    let (next, _) = end.send(m);
+    end = next;
+  }
+  return end;
+}
+
+// Gives input messages to the session. The session sends none to a host
+// that permits no input.
+function send(own s: App, messages: [u8[]]): App {
+  if (messages.len() == 0 || s.over) {
+    return s;
+  }
+  return App { ctx: s.ctx, window: s.window, end: deliver(s.end, messages), pad: s.pad, drawn: s.drawn, open: s.open, streams: s.streams, over: false };
+}
+
+// Steps the session, writes its changes to logcat, and draws a new
+// picture.
+function poll(own s: App): App {
+  if (s.over) {
+    return s;
+  }
+  let ctx = s.ctx;
+  let window = s.window;
+  let pad = s.pad;
+  let drawn = s.drawn;
+  let open = s.open;
+  let streams = s.streams;
+  let end = s.end.step();
+  if (!open && end.peer.open()) {
+    log.info("remote: session with host " + hex.encode(end.peer.remote_key()));
+    open = true;
+  }
+  if (!streams && end.viewer.greeted) {
+    log.info("remote: stream " + end.viewer.format.width.to_string() + "x" + end.viewer.format.height.to_string());
+    streams = true;
+  }
+  let over = end.over();
+  if (over) {
+    log.info("remote: ended with error " + end.viewer.error.to_string());
+    android.keep_screen_on(ctx, false);
+  }
+  let next = App { ctx: ctx, window: window, end: end, pad: pad, drawn: drawn, open: open, streams: streams, over: over };
+  if (next.end.viewer.shown == drawn && !over) {
+    return next;
+  }
+  return draw(next);
+}
+
+function draw(own s: App): App {
+  if (s.window == 0 as usize) {
+    return s;
+  }
+  let v = s.end.viewer;
+  if (s.over || v.pixels.len() == 0) {
+    message(s.window, if (s.over) { "The session ended" } else { "Connecting" });
+    return s;
+  }
+  let w = android.Window { ptr: s.window };
+  let f = w.lock();
+  if (f.width == 0) {
+    return s;
+  }
+  let place = screen.fit(v.format.width, v.format.height, f.width, f.height);
+  f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
+  f.image(place.x, place.y, place.width, place.height, draw.Image { width: place.width, height: place.height, pixels: screen.scaled(v.pixels, v.format.width, v.format.height, place.width, place.height) });
+  android.post(f);
+  if (v.shown == 1i64 || v.shown / LOG_EACH != s.drawn / LOG_EACH) {
+    log.info("remote: picture " + (v.pixels[0] & 0xFFFFFF as u32).to_string() + " shown " + v.shown.to_string() + " at " + place.width.to_string() + "x" + place.height.to_string());
+  }
+  return App { ...s, drawn: v.shown };
+}

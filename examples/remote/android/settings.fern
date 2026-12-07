@@ -1,0 +1,47 @@
+// The settings of one connection from the client to a host. This module
+// has no Android code, so its tests run on the host.
+import "std/hex";
+import "std/i32";
+import "std/net";
+import "../endpoint";
+import "../link";
+import "../peer";
+import "../session";
+
+pub struct Settings { address: net.IpAddr, port: i32, secret: u8[] }
+
+// The settings from their texts: an IP address, a port from 1 to 65535,
+// and the pairing secret as 64 hexadecimal digits. The error tells which
+// text is not valid.
+pub function parse(address: string, port: string, secret: string): Result[Settings, string] {
+  let Ok(ip) = net.ip_parse(address) else {
+    return Err("the address of the host is not valid");
+  };
+  let Ok(number) = i32.parse_i32(port) else {
+    return Err("the port of the host is not valid");
+  };
+  if (number < 1 || number > 65535) {
+    return Err("the port of the host is not valid");
+  }
+  let Ok(bytes) = hex.decode(secret) else {
+    return Err("the pairing secret is not valid");
+  };
+  if (bytes.len() != session.KEY_LEN) {
+    return Err("the pairing secret is not valid");
+  }
+  return Ok(Settings { address: ip, port: number, secret: bytes });
+}
+
+// Starts a pairing with the host. `key` is the private key of this client.
+pub function pair(s: Settings, key: [u8]): Result[endpoint.ClientEnd, string] {
+  let Ok(id) = session.identity(key) else {
+    return Err("the key of this client is not valid");
+  };
+  let Ok(opening) = session.client_pair(id, s.secret) else {
+    return Err("the pairing secret is not valid");
+  };
+  let Some(l) = link.dial(s.address, s.port) else {
+    return Err("no connection to the host");
+  };
+  return Ok(endpoint.client_end(peer.client(l, session.PAIR, opening)));
+}

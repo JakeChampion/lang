@@ -1,0 +1,10 @@
+# The settings of `fern -apk` for the remote desktop client.
+[package]
+name = "remote"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.remote"
+label = "Fern Remote"
+min_sdk = 26
+permissions = ["INTERNET"]

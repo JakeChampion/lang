@@ -4,8 +4,10 @@ The modules of the remote desktop application of #19780: a macOS host and an
 Android client on a local network. `docs/REMOTE-DESKTOP-PLAN.md` has the
 inventory, the design decisions and the order of the work.
 
-The modules here do not depend on a platform. The host and the client do not
-exist yet.
+The modules here do not depend on a platform. The host application for
+macOS does not exist yet. [`android/`](android/README.md) is the client
+application for Android. Two programs for Linux use the modules
+from end to end.
 
 | Module | What it does |
 | --- | --- |
@@ -14,6 +16,32 @@ exist yet.
 | `queue.fern` | A bounded queue for values that must all arrive, and a slot that keeps only the newest value. |
 | `session.fern` | The secure channel: a pairing with a one-time secret (Noise XXpsk3), a later connection with kept keys (Noise IK), and sealed messages. |
 | `link.fern` | One TCP connection with no wait in any call, and a limit on the bytes that wait for the socket. |
+| `peer.fern` | One end of a session on a link: the handshake, then sealed messages in the two directions. The host end refuses a client that it does not keep, and a pairing when it shows no secret. |
+| `endpoint.fern` | The host end and the client end: a peer with the host logic or the viewer logic, as one value that its owner steps in a loop. The host end sends no picture while the socket is busy. |
+| `host.fern` | The host side of a session: the greeting, frames with a key frame on request, input events for the system, and a release for each key and button that is down when the session ends. |
+| `viewer.fern` | The client side of a session: the picture on the screen, and a key frame request when a frame is lost. |
+| `source.fern` | A capture source with no display behind it. |
+
+## Programs
+
+`remote_host.fern` is a host with the capture source that has no display.
+`remote_view.fern` is a client with no screen. It checks each picture
+against the capture source and holds one key down.
+
+```sh
+bin/fern -o /tmp/remote_host examples/remote/remote_host.fern
+bin/fern -o /tmp/remote_view examples/remote/remote_view.fern
+KEY=$(printf '02%.0s' $(seq 32))
+CLIENT=$(printf '01%.0s' $(seq 32))
+SECRET=$(printf 'ab%.0s' $(seq 32))
+/tmp/remote_host 127.0.0.1 47611 $KEY $SECRET &
+/tmp/remote_view 127.0.0.1 47611 $CLIENT pair $SECRET 30
+```
+
+The host prints its port and its public key. The host accepts one pairing
+with the secret. After the pairing, the client connects with `known` and
+the public key of the host in place of `pair` and the secret. These keys
+are examples: a key or a secret must come from a random source.
 
 ## Wire format
 
@@ -57,9 +85,13 @@ bin/fern -o /tmp/record_test examples/remote/record_test.fern && /tmp/record_tes
 bin/fern -o /tmp/queue_test examples/remote/queue_test.fern && /tmp/queue_test
 bin/fern -o /tmp/session_test examples/remote/session_test.fern && /tmp/session_test
 bin/fern -o /tmp/link_test examples/remote/link_test.fern && /tmp/link_test
+bin/fern -o /tmp/pipeline_test examples/remote/pipeline_test.fern && /tmp/pipeline_test
+bin/fern -o /tmp/peer_test examples/remote/peer_test.fern && /tmp/peer_test
+bin/fern -o /tmp/endpoint_test examples/remote/endpoint_test.fern && /tmp/endpoint_test
 ```
 
 `TestSelfHostExampleRemoteUnit` and `TestSelfHostExampleRemoteLink` in
 `internal/testing/e2ecompiler` run them on each target, with the sanitizer
-and the leak check. The link test uses real TCP sockets on the loopback
-address.
+and the leak check. The link, peer and endpoint tests use real TCP sockets
+on the loopback address. `TestSelfHostExampleRemoteProcesses` runs the two
+programs as two processes.

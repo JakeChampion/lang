@@ -1,0 +1,48 @@
+import "std/test";
+import "../loopback";
+import "./settings";
+
+const SECRET: string = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+
+function why(address: string, port: string, secret: string): string {
+  return match (settings.parse(address, port, secret)) {
+    Ok(s) => "ok " + s.port.to_string() + " " + s.secret.len().to_string(),
+    Err(e) => e,
+  };
+}
+
+function test_settings(): test.TestOutcome {
+  return test.assert_eq(why("10.0.2.2", "47611", SECRET), "ok 47611 32");
+}
+
+function test_settings_that_are_not_valid(): test.TestOutcome {
+  let got = why("host.example", "47611", SECRET) + " | " + why("10.0.2.2", "0", SECRET) + " | " + why("10.0.2.2", "65536", SECRET) + " | " + why("10.0.2.2", "x", SECRET) + " | " + why("10.0.2.2", "47611", "0011") + " | " + why("10.0.2.2", "47611", "zz");
+  let port = "the port of the host is not valid";
+  let secret = "the pairing secret is not valid";
+  return test.assert_eq(got, "the address of the host is not valid | " + port + " | " + port + " | " + port + " | " + secret + " | " + secret);
+}
+
+// A pairing starts with no wait. The session is not open before a step.
+function test_a_pairing_starts(): test.TestOutcome {
+  let Ok(s) = settings.parse("127.0.0.1", "9", SECRET) else {
+    return test.fail("settings");
+  };
+  let bad = match (settings.pair(s, [1u8, 2u8])) {
+    Ok(_) => "ok",
+    Err(e) => e,
+  };
+  let Ok(end) = settings.pair(s, loopback.fill(1)) else {
+    return test.fail("no pairing");
+  };
+  let open = end.peer.open();
+  end.close();
+  return test.assert_eq(bad + " " + open.to_string(), "the key of this client is not valid false");
+}
+
+function main(): i32 {
+  let r = test.new("remote android settings");
+  r = r.it("settings from their texts", test_settings);
+  r = r.it("settings that are not valid", test_settings_that_are_not_valid);
+  r = r.it("a pairing starts with no wait", test_a_pairing_starts);
+  return r.finish();
+}

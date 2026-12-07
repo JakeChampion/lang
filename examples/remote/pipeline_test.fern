@@ -1,0 +1,294 @@
+// The host and the viewer, connected in memory, with the capture source
+// that has no display.
+import "std/option";
+import "std/test";
+import "std/video/frame";
+import "./host";
+import "./protocol";
+import "./queue";
+import "./source";
+import "./viewer";
+
+const WIDTH: i32 = 48;
+
+const HEIGHT: i32 = 32;
+
+function format(): frame.Format {
+  return frame.Format { width: WIDTH, height: HEIGHT };
+}
+
+function new_host(view_only: boolean): host.Host {
+  return host.host(format(), 24, 77 as u64, view_only);
+}
+
+// A short text for an encoded message, for the comparisons of the tests.
+function name(message: [u8]): string {
+  return match (protocol.decode(message)) {
+    Ok(protocol.Hello(_)) => "Hello",
+    Ok(protocol.Stream(_)) => "Stream",
+    Ok(protocol.Frame(f, _)) => "Frame" + f.sequence.to_string() + (if ((f.flags & protocol.FRAME_KEY) != 0u8) { "k" } else { "" }),
+    Ok(protocol.KeyframeRequest) => "KeyframeRequest",
+    Ok(protocol.Pong(n)) => "Pong" + n.to_string(),
+    Ok(protocol.Error(code)) => "Error" + code.to_string(),
+    Ok(_) => "other",
+    Err(_) => "not a message",
+  };
+}
+
+function names(messages: [u8[]]): string {
+  let out = "";
+  for m in messages {
+    out += name(m) + " ";
+  }
+  return out;
+}
+
+// A host and a viewer after the two Hello messages and the stream.
+function greeted(view_only: boolean): (host.Host, viewer.Viewer) {
+  let (h, reply) = new_host(view_only).receive(viewer.hello());
+  let v = viewer.viewer();
+  for m in reply.messages {
+    let (next, _) = v.receive(m);
+    v = next;
+  }
+  return (h, v);
+}
+
+function frame_of(own h: host.Host, n: i32): (host.Host, u8[]) {
+  let Ok((next, message)) = h.picture(source.picture(format(), n), (n * 16667) as u64) else {
+    eprint("the host refused a picture");
+    exit(1);
+  };
+  return (next, message);
+}
+
+// The viewer shows picture `n` of the source.
+function shows(v: viewer.Viewer, n: i32): boolean {
+  return v.pixels == source.picture(format(), n);
+}
+
+function test_the_greeting(): test.TestOutcome {
+  let (h, reply) = new_host(false).receive(viewer.hello());
+  let (_, v) = greeted(false);
+  let (_, quiet) = greeted(true);
+  let got = names(reply.messages) + h.streams().to_string() + " " + v.format.width.to_string() + "x" + v.format.height.to_string() + " " + v.can_send_input.to_string() + " " + quiet.can_send_input.to_string();
+  return test.assert_eq(got, "Hello Stream true 48x32 true false");
+}
+
+function test_pictures_arrive(): test.TestOutcome {
+  let (h, v) = greeted(false);
+  let sent = "";
+  for n in 0..6 {
+    let (h1, message) = frame_of(h, n);
+    h = h1;
+    sent += name(message) + " ";
+    let (v1, replies) = v.receive(message);
+    v = v1;
+    if (replies.len() != 0 || !shows(v, n)) {
+      return test.fail("picture " + n.to_string());
+    }
+  }
+  return test.assert_eq(sent + v.shown.to_string(), "Frame0k Frame1 Frame2 Frame3 Frame4 Frame5 6");
+}
+
+// Frame 2 does not arrive. The viewer shows no frame that needs it, asks
+// one time for a key frame, and shows pictures again from that key frame.
+function test_a_lost_frame_is_recovered(): test.TestOutcome {
+  let (h, v) = greeted(false);
+  let log = "";
+  for n in 0..7 {
+    let (h1, message) = frame_of(h, n);
+    h = h1;
+    log += name(message) + ":";
+    if (n == 2) {
+      log += "lost ";
+      continue;
+    }
+    let (v1, replies) = v.receive(message);
+    v = v1;
+    log += names(replies);
+    // The request arrives at the host after one more frame left the host.
+    if (n == 4) {
+      let (h2, _) = h.receive(protocol.encode(protocol.KeyframeRequest));
+      h = h2;
+    }
+    log += shows(v, n).to_string() + " ";
+  }
+  let want = "Frame0k:true Frame1:true Frame2:lost Frame3:KeyframeRequest false Frame4:false Frame5k:true Frame6:true ";
+  return test.assert_eq(log + v.dropped.to_string(), want + "2");
+}
+
+function inputs(list: [host.Input]): string {
+  let out = "";
+  for i in list {
+    out += match (i) {
+      host.Key(k) => "key" + k.usage.to_string() + (if (k.down) { "down" } else { "up" }),
+      host.Pointer(p) => "button" + p.button.to_string() + (if (p.kind == protocol.POINTER_UP) { "up" } else { "other" }),
+      host.Text(t) => "text" + t.len().to_string(),
+    }
+      + " ";
+  }
+  return out;
+}
+
+function key(usage: i32, down: boolean): u8[] {
+  return protocol.encode(protocol.Key(protocol.KeyInfo { down: down, usage: usage as u32, modifiers: 0u8 }));
+}
+
+function button(kind: u8, which: i32): u8[] {
+  return protocol.encode(protocol.Pointer(protocol.PointerInfo { kind: kind, button: which, x: 100u16, y: 200u16, dx: 0, dy: 0 }));
+}
+
+function test_input_reaches_the_owner(): test.TestOutcome {
+  let (h, _) = greeted(false);
+  let log = "";
+  for m in [key(4, true), button(protocol.POINTER_DOWN, 1), protocol.encode(protocol.Text([0x61 as u32, 0x62 as u32])), key(4, false)] {
+    let (next, reply) = h.receive(m);
+    h = next;
+    log += inputs(reply.inputs) + names(reply.messages);
+  }
+  return test.assert_eq(log, "key4down button1other text2 key4up ");
+}
+
+// When a session ends, each key and each button that is down gets a
+// release.
+function test_the_end_releases_what_is_down(): test.TestOutcome {
+  let (h, _) = greeted(false);
+  for m in [key(4, true), key(5, true), key(4, true), button(protocol.POINTER_DOWN, 0), button(protocol.POINTER_DOWN, 2), key(5, false), button(protocol.POINTER_UP, 0)] {
+    let (next, _) = h.receive(m);
+    h = next;
+  }
+  let (ended, releases) = h.end();
+  let streams = ended.streams();
+  let (_, again) = ended.end();
+  return test.assert_eq(inputs(releases) + "|" + inputs(again) + "|" + streams.to_string(), "key4up button2up ||false");
+}
+
+function test_a_host_that_shows_only_refuses_input(): test.TestOutcome {
+  let (h, v) = greeted(true);
+  let (h1, reply) = h.receive(key(4, true));
+  let (v1, _) = v.receive(reply.messages[0]);
+  let streams = h1.streams();
+  let (_, releases) = h1.end();
+  let got = names(reply.messages) + inputs(reply.inputs) + "|" + streams.to_string() + " " + v1.error.to_string() + " " + v1.closed.to_string() + " " + releases.len().to_string();
+  return test.assert_eq(got, "Error4 |true 4 false 0");
+}
+
+function host_refusal(own h: host.Host, message: [u8]): string {
+  let (next, reply) = h.receive(message);
+  return names(reply.messages) + next.streams().to_string();
+}
+
+function test_the_host_refuses_what_is_not_valid(): test.TestOutcome {
+  let old = protocol.encode(protocol.Hello(protocol.HelloInfo { version: 2u16, role: protocol.ROLE_CLIENT, capabilities: protocol.CAP_QTRLE }));
+  let no_codec = protocol.encode(protocol.Hello(protocol.HelloInfo { version: protocol.VERSION, role: protocol.ROLE_CLIENT, capabilities: protocol.CAP_H264 }));
+  let as_host = protocol.encode(protocol.Hello(protocol.HelloInfo { version: protocol.VERSION, role: protocol.ROLE_HOST, capabilities: protocol.CAP_QTRLE }));
+  let a_frame = protocol.encode(protocol.Frame(protocol.FrameInfo { sequence: 0u32, timestamp_us: 0 as u64, flags: 0u8 }, []));
+  let (h1, _) = greeted(false);
+  let (h2, _) = greeted(false);
+  let (h3, _) = greeted(false);
+  let (many, _) = greeted(false);
+  for usage in 0..host.MAX_PRESSED {
+    let (next, _) = many.receive(key(usage + 4, true));
+    many = next;
+  }
+  let got: string[] = [
+    host_refusal(new_host(false), key(4, true)),
+    host_refusal(new_host(false), old),
+    host_refusal(new_host(false), no_codec),
+    host_refusal(new_host(false), as_host),
+    host_refusal(new_host(false), [200u8]),
+    host_refusal(h1, viewer.hello()),
+    host_refusal(h2, a_frame),
+    host_refusal(h3, [5u8, 9u8]),
+    host_refusal(many, key(99, true)),
+  ];
+  let want: string[] = ["Error2 false", "Error1 false", "Error5 false", "Error2 false", "Error2 false", "Error2 false", "Error2 false", "Error2 false", "Error2 false"];
+  for k in 0..want.len() {
+    if (got[k] != want[k]) {
+      return test.fail("case " + k.to_string() + ": " + got[k]);
+    }
+  }
+  return test.pass();
+}
+
+function viewer_refusal(own v: viewer.Viewer, message: [u8]): string {
+  let (next, replies) = v.receive(message);
+  return names(replies) + next.closed.to_string();
+}
+
+function test_the_viewer_refuses_what_is_not_valid(): test.TestOutcome {
+  let host_hello = protocol.encode(protocol.Hello(protocol.HelloInfo { version: protocol.VERSION, role: protocol.ROLE_HOST, capabilities: protocol.CAP_QTRLE }));
+  let (hello_only, _) = viewer.viewer().receive(host_hello);
+  let (hello_only2, _) = viewer.viewer().receive(host_hello);
+  let h264 = protocol.encode(protocol.Stream(protocol.StreamInfo { session: 1 as u64, codec: protocol.CODEC_H264, width: 8, height: 8, depth: 24 }));
+  let bad_frame = protocol.encode(protocol.Frame(protocol.FrameInfo { sequence: 0u32, timestamp_us: 0 as u64, flags: protocol.FRAME_KEY }, [1u8, 2u8, 3u8]));
+  let (_, v1) = greeted(false);
+  let (_, v2) = greeted(false);
+  let (_, v3) = greeted(false);
+  let got: string[] = [
+    viewer_refusal(viewer.viewer(), bad_frame),
+    viewer_refusal(viewer.viewer(), viewer.hello()),
+    viewer_refusal(hello_only, bad_frame),
+    viewer_refusal(hello_only2, h264),
+    viewer_refusal(v1, bad_frame),
+    viewer_refusal(v2, key(4, true)),
+    viewer_refusal(v3, host_hello),
+  ];
+  let want: string[] = ["Error2 true", "Error2 true", "Error2 true", "Error5 true", "Error2 true", "Error2 true", "Error2 true"];
+  for k in 0..want.len() {
+    if (got[k] != want[k]) {
+      return test.fail("case " + k.to_string() + ": " + got[k]);
+    }
+  }
+  return test.pass();
+}
+
+function test_keepalives_get_an_answer(): test.TestOutcome {
+  let (h, v) = greeted(false);
+  let ping = protocol.encode(protocol.Ping(41 as u64));
+  let (h1, reply) = h.receive(ping);
+  let (v1, replies) = v.receive(ping);
+  let (_, none) = v1.receive(reply.messages[0]);
+  return test.assert_eq(names(reply.messages) + names(replies) + none.len().to_string() + " " + h1.streams().to_string(), "Pong41 Pong41 0 true");
+}
+
+// The capture is faster than the encoder: three pictures come before the
+// encoder takes one. The slot gives the newest, and the viewer shows it.
+function test_the_encoder_takes_the_newest_picture(): test.TestOutcome {
+  let (h, v) = greeted(false);
+  let slot: queue.Latest[u32[]] = queue.latest();
+  for n in 0..3 {
+    slot = slot.put(source.picture(format(), n));
+  }
+  let (slot1, newest) = slot.take();
+  let Some(pixels) = newest else {
+    return test.fail("no picture");
+  };
+  let Ok((_, message)) = h.picture(pixels, 0 as u64) else {
+    return test.fail("the host refused the picture");
+  };
+  let (v1, _) = v.receive(message);
+  return test.assert_eq(shows(v1, 2).to_string() + " " + slot1.replaced.to_string() + " " + name(message), "true 2 Frame0k");
+}
+
+function test_no_picture_before_the_greeting(): test.TestOutcome {
+  let refused = new_host(false).picture(source.picture(format(), 0), 0 as u64).is_err();
+  return test.assert_eq(refused, true);
+}
+
+function main(): i32 {
+  let r = test.new("remote pipeline");
+  r = r.it("the greeting gives the viewer the stream", test_the_greeting);
+  r = r.it("pictures arrive", test_pictures_arrive);
+  r = r.it("a lost frame is recovered with a key frame", test_a_lost_frame_is_recovered);
+  r = r.it("input reaches the owner of the host", test_input_reaches_the_owner);
+  r = r.it("the end of a session releases what is down", test_the_end_releases_what_is_down);
+  r = r.it("a host that shows only refuses input", test_a_host_that_shows_only_refuses_input);
+  r = r.it("the host refuses what is not valid", test_the_host_refuses_what_is_not_valid);
+  r = r.it("the viewer refuses what is not valid", test_the_viewer_refuses_what_is_not_valid);
+  r = r.it("keepalives get an answer", test_keepalives_get_an_answer);
+  r = r.it("the encoder takes the newest picture", test_the_encoder_takes_the_newest_picture);
+  r = r.it("the host sends no picture before the greeting", test_no_picture_before_the_greeting);
+  return r.finish();
+}
