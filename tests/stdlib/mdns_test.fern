@@ -1,0 +1,291 @@
+import "std/dns";
+import "std/mdns";
+import "std/net";
+import "std/test";
+
+const KIND: string = "_remote._tcp";
+
+function text(s: string): u8[] {
+  let out: u8[] = [];
+  return out.concat(s.as_bytes());
+}
+
+function office(): mdns.Service {
+  let v6 = net.ipv6_parse("fe80::1").unwrap_or(net.ipv6_unspecified());
+  return mdns.Service {
+    instance: "Front Office.2", kind: KIND, host: "office.local", port: 7000,
+    txt: [text("v=1"), text("Path=/a=b"), text("flag")], addrs: [net.ipv4(192, 168, 1, 20), v6],
+  };
+}
+
+function question(name: string, qtype: i32): dns.Message {
+  let q = mdns.browse_query(KIND);
+  return dns.Message { ...q, questions: [dns.Question { name: name, qtype: qtype, qclass: dns.CLASS_IN }] };
+}
+
+function data_text(d: dns.RData): string {
+  match (d) {
+    A(ip) => {
+      return "A";
+    },
+    AAAA(ip) => {
+      return "AAAA";
+    },
+    PTR(n) => {
+      return "PTR";
+    },
+    SRV(s) => {
+      return "SRV";
+    },
+    TXT(t) => {
+      return "TXT";
+    },
+    _ => {
+      return "other";
+    }
+  }
+}
+
+// The types of the records, with `!` after a record that has the cache-flush
+// bit, and its TTL.
+function section(rs: dns.Record[]): string {
+  let out: string[] = [];
+  for r in rs {
+    let flush = "";
+    if ((r.rclass & dns.MDNS_CLASS_BIT) != 0) {
+      flush = "!";
+    }
+    out = out.append(data_text(r.data) + flush + " " + r.ttl.to_string());
+  }
+  return out.join(", ");
+}
+
+function shape(m: Option[dns.Message]): string {
+  match (m) {
+    Some(r) => {
+      return section(r.answers) + " | " + section(r.additional);
+    },
+    None => {
+      return "none";
+    }
+  }
+}
+
+// What a browser reads from the wire form of the message.
+function heard(m: dns.Message): mdns.Sighting[] {
+  let none: mdns.Sighting[] = [];
+  let Ok(wire) = dns.encode(m) else {
+    return none;
+  };
+  let Ok(back) = dns.decode_mdns(wire) else {
+    return none;
+  };
+  return mdns.sightings(back, KIND);
+}
+
+function test_names(): test.TestOutcome {
+  let got = office().name() + ", " + mdns.type_name(KIND) + ", " + mdns.group_v4().ip.to_string() + ", " + mdns.group_v6().ip.to_string();
+  return test.assert_eq(got, "Front\\032Office\\.2._remote._tcp.local, _remote._tcp.local, 224.0.0.251, ff02::fb");
+}
+
+function test_browse_query(): test.TestOutcome {
+  let q = mdns.browse_query(KIND);
+  let Ok(wire) = dns.encode(q) else {
+    return test.fail("the query does not encode");
+  };
+  // The identifier and the flags are 0, and the message has one question.
+  if (!wire.take(6).eq([0u8, 0u8, 0u8, 0u8, 0u8, 1u8])) {
+    return test.fail("the header of the query");
+  }
+  return test.assert_eq(f"{q.questions[0].name} {q.questions[0].qtype}", "_remote._tcp.local 12");
+}
+
+function test_announcement(): test.TestOutcome {
+  let m = mdns.announcement(office());
+  if (m.id != 0 || !m.response || !m.authoritative || m.questions.len() != 0) {
+    return test.fail("the header of the announcement");
+  }
+  return test.assert_eq(shape(Some(m)), "PTR 4500, SRV! 120, TXT! 4500, A! 120, AAAA! 120 | ");
+}
+
+function test_goodbye(): test.TestOutcome {
+  let seen = heard(mdns.goodbye(office()));
+  if (seen.len() != 1 || seen[0].ttl != 0) {
+    return test.fail("a goodbye is one sighting with the TTL 0");
+  }
+  return test.assert_eq(shape(Some(mdns.goodbye(office()))), "PTR 0, SRV! 0, TXT! 0, A! 0, AAAA! 0 | ");
+}
+
+function test_responses(): test.TestOutcome {
+  let s = office();
+  let got: string[] = [];
+  got = got.append(shape(mdns.response_to(s, mdns.browse_query(KIND))));
+  got = got.append(shape(mdns.response_to(s, question("_REMOTE._tcp.LOCAL.", dns.TYPE_ANY))));
+  got = got.append(shape(mdns.response_to(s, question("_services._dns-sd._udp.local", dns.TYPE_PTR))));
+  got = got.append(shape(mdns.response_to(s, question(s.name(), dns.TYPE_SRV))));
+  got = got.append(shape(mdns.response_to(s, question(s.name(), dns.TYPE_TXT))));
+  got = got.append(shape(mdns.response_to(s, question(s.name(), dns.TYPE_ANY))));
+  got = got.append(shape(mdns.response_to(s, question("office.local", dns.TYPE_AAAA))));
+  got = got.append(shape(mdns.response_to(s, question("office.local", dns.TYPE_ANY))));
+  let want: string[] = [
+    "PTR 4500 | SRV! 120, TXT! 4500, A! 120, AAAA! 120",
+    "PTR 4500 | SRV! 120, TXT! 4500, A! 120, AAAA! 120",
+    "PTR 4500 | ",
+    "SRV! 120 | A! 120, AAAA! 120",
+    "TXT! 4500 | ",
+    "SRV! 120, TXT! 4500 | A! 120, AAAA! 120",
+    "AAAA! 120 | ",
+    "A! 120, AAAA! 120 | ",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+function test_no_response(): test.TestOutcome {
+  let s = office();
+  let got: string[] = [];
+  got = got.append(shape(mdns.response_to(s, mdns.browse_query("_other._tcp"))));
+  got = got.append(shape(mdns.response_to(s, question("Other._remote._tcp.local", dns.TYPE_SRV))));
+  got = got.append(shape(mdns.response_to(s, question("office.local", dns.TYPE_PTR))));
+  got = got.append(shape(mdns.response_to(s, mdns.announcement(s))));
+  let chaos = mdns.browse_query(KIND);
+  chaos = dns.Message { ...chaos, questions: [dns.Question { ...chaos.questions[0], qclass: 3 }] };
+  got = got.append(shape(mdns.response_to(s, chaos)));
+  let update = mdns.browse_query(KIND);
+  got = got.append(shape(mdns.response_to(s, dns.Message { ...update, opcode: 5 })));
+  return test.assert_eq(got.join(", "), "none, none, none, none, none, none");
+}
+
+// The question can have the unicast-response bit, and the class can be ANY.
+function test_question_class(): test.TestOutcome {
+  let s = office();
+  let q = mdns.browse_query(KIND);
+  let unicast = dns.Message { ...q, questions: [dns.Question { ...q.questions[0], qclass: dns.CLASS_IN | dns.MDNS_CLASS_BIT }] };
+  let any = dns.Message { ...q, questions: [dns.Question { ...q.questions[0], qclass: 255 }] };
+  if (mdns.response_to(s, unicast).is_none() || mdns.response_to(s, any).is_none()) {
+    return test.fail("a question with the unicast-response bit or the class ANY gets no response");
+  }
+  return test.pass();
+}
+
+function known(s: mdns.Service, target: string, ttl: i32): dns.Message {
+  let q = mdns.browse_query(KIND);
+  let ptr = dns.Record { name: mdns.type_name(KIND), rtype: dns.TYPE_PTR, rclass: dns.CLASS_IN, ttl: ttl, data: PTR(target) };
+  return dns.Message { ...q, answers: [ptr] };
+}
+
+function test_known_answer(): test.TestOutcome {
+  let s = office();
+  let got: string[] = [];
+  got = got.append(shape(mdns.response_to(s, known(s, s.name(), 2250))));
+  got = got.append(shape(mdns.response_to(s, known(s, s.name(), 2249))));
+  got = got.append(shape(mdns.response_to(s, known(s, "Other._remote._tcp.local", 4500))));
+  let full = "PTR 4500 | SRV! 120, TXT! 4500, A! 120, AAAA! 120";
+  return test.assert_eq(got.join("\n"), "none\n" + full + "\n" + full);
+}
+
+function test_legacy_response(): test.TestOutcome {
+  let s = office();
+  let q = mdns.browse_query(KIND);
+  q = dns.Message { ...q, id: 4660, questions: [dns.Question { ...q.questions[0], qclass: dns.CLASS_IN | dns.MDNS_CLASS_BIT }] };
+  let Some(r) = mdns.response_to(s, q) else {
+    return test.fail("no response");
+  };
+  let legacy = mdns.legacy_response(q, r);
+  if (legacy.id != 4660 || legacy.questions.len() != 1 || legacy.questions[0].qclass != dns.CLASS_IN) {
+    return test.fail("the legacy response does not repeat the identifier and the question");
+  }
+  return test.assert_eq(shape(Some(legacy)), "PTR 10 | SRV 10, TXT 10, A 10, AAAA 10");
+}
+
+function test_sighting(): test.TestOutcome {
+  let s = office();
+  let seen = heard(mdns.announcement(s));
+  if (seen.len() != 1) {
+    return test.fail("want one sighting, have " + seen.len().to_string());
+  }
+  let f = seen[0].service;
+  let addrs: string[] = [];
+  for ip in f.addrs {
+    addrs = addrs.append(ip.to_string());
+  }
+  let got = f"{f.instance}|{f.kind}|{f.host}|{f.port}|{f.txt.len()}|{addrs.join(" ")}|{seen[0].ttl}";
+  return test.assert_eq(got, "Front Office.2|_remote._tcp|office.local|7000|3|192.168.1.20 fe80::1|4500");
+}
+
+// A response to a query for another type, a query, and a PTR record with no
+// SRV record in its message.
+function test_sighting_limits(): test.TestOutcome {
+  let s = office();
+  let other = mdns.Service { ...s, kind: "_other._tcp" };
+  if (heard(mdns.announcement(other)).len() != 0 || heard(mdns.browse_query(KIND)).len() != 0) {
+    return test.fail("a sighting from a message that names no instance of the type");
+  }
+  let Some(only_ptr) = mdns.response_to(s, known(s, "Other._remote._tcp.local", 4500)) else {
+    return test.fail("no response");
+  };
+  let bare = heard(dns.Message { ...only_ptr, additional: [] });
+  if (bare.len() != 1) {
+    return test.fail("want one sighting");
+  }
+  let f = bare[0].service;
+  return test.assert_eq(f"{f.instance}|{f.host}|{f.port}|{f.addrs.len()}", "Front Office.2||0|0");
+}
+
+function value(txt: u8[][], key: string): string {
+  match (mdns.txt_value(txt, key)) {
+    Some(v) => {
+      return "[" + v.len().to_string() + "]";
+    },
+    None => {
+      return "none";
+    }
+  }
+}
+
+function test_txt_value(): test.TestOutcome {
+  let txt = office().txt;
+  let got = value(txt, "v") + " " + value(txt, "PATH") + " " + value(txt, "flag") + " " + value(txt, "fla") + " " + value(txt, "") + " " + value(txt, "missing");
+  if (got != "[1] [4] [0] none none none") {
+    return test.fail(got);
+  }
+  let Some(path) = mdns.txt_value(txt, "path") else {
+    return test.fail("no path");
+  };
+  return test.assert_true(path.eq(text("/a=b")));
+}
+
+// A service with no TXT string and no address still has a TXT record, with
+// one empty string.
+function test_empty_txt(): test.TestOutcome {
+  let s = mdns.Service { ...office(), txt: [], addrs: [] };
+  let m = mdns.announcement(s);
+  if (shape(Some(m)) != "PTR 4500, SRV! 120, TXT! 4500 | ") {
+    return test.fail(shape(Some(m)));
+  }
+  match (m.answers[2].data) {
+    TXT(strings) => {
+      return test.assert_true(strings.len() == 1 && strings[0].len() == 0);
+    },
+    _ => {
+      return test.fail("not a TXT record");
+    }
+  }
+}
+
+function main(): i32 {
+  let r = test.new("std/mdns");
+  r = r.it("the names of a service and the groups", test_names);
+  r = r.it("the browse query on the wire", test_browse_query);
+  r = r.it("an announcement holds each record of the service", test_announcement);
+  r = r.it("a goodbye holds each record with the TTL 0", test_goodbye);
+  r = r.it("the response to each question that the service answers", test_responses);
+  r = r.it("no response to a question for another name, type, class or opcode", test_no_response);
+  r = r.it("the unicast-response bit and the class ANY", test_question_class);
+  r = r.it("a known PTR answer with half of its TTL is not sent again", test_known_answer);
+  r = r.it("the legacy form of a response", test_legacy_response);
+  r = r.it("a browser reads the service from an announcement", test_sighting);
+  r = r.it("what is not a sighting, and a sighting with no SRV record", test_sighting_limits);
+  r = r.it("txt_value finds a key without regard to case", test_txt_value);
+  r = r.it("a service with no TXT string", test_empty_txt);
+  return r.finish();
+}

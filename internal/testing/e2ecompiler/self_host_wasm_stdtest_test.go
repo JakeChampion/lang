@@ -21,6 +21,7 @@ var wasmUnsupportedStdTests = map[string]string{
 	"worker":                   "proc: wasm has no worker processes (E066)",
 	"net_broadcast":            "wasi:sockets has no broadcast option",
 	"net_multicast":            "multicast: wasi:sockets has no multicast group (E066)",
+	"mdns_net":                 "multicast: wasi:sockets has no multicast group (E066)",
 	"pagetable":                "AArch64 page tables need a 64-bit usize, and wasm32 has a 32-bit usize",
 }
 

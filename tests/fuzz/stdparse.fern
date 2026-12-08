@@ -719,6 +719,16 @@ function rdata_text(d: dns.RData): string {
     dns.PTR(name) => {
       return "PTR " + name;
     },
+    dns.SRV(srv) => {
+      return f"SRV {srv.priority} {srv.weight} {srv.port} {srv.target}";
+    },
+    dns.TXT(strings) => {
+      let out = "TXT";
+      for b in strings {
+        out = out + " " + digest(b);
+      }
+      return out;
+    },
     dns.Raw(b) => {
       return "raw " + digest(b);
     }

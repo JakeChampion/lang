@@ -9236,8 +9236,8 @@ function ssa_fconv_asm(ins: ssa.SInst, lb: string, d: string): string {
     }
     return ir_f2i_sat_rax(w, lb, d);
   }
-  if (k == ir.K_I32_TO_F64 && ssa.op_width(ins) != 0) {
-    return ir_i2f_rax(ssa.op_width(ins), unsigned, lb, d);
+  if (ssa.int_to_float(k) && ssa.op_width(ins) != 0) {
+    return ir_i2f_rax(ssa.op_width(ins), unsigned, k == ir.K_INT_TO_F32, lb, d);
   }
   if (k == ir.K_F32_BITS) {
     return "    movq " + d + ", %xmm0\n    cvtsd2ss %xmm0, %xmm0\n    movd %xmm0, " + ssa_r32(d) + "\n    movsxd " + ssa_r32(d) + ", " + d + "\n";
@@ -14287,20 +14287,30 @@ function emit_ir_op_dyn_box(o: ir.Op, own s: asmcore.EmitState): asmcore.EmitSta
   return s;
 }
 
-function ir_i2f_rax(width: i32, unsigned: boolean, lb: string, d: string): string {
+// `single` rounds the integer one time to f32 and widens that f32 to the f64
+// that holds it.
+function ir_i2f_rax(width: i32, unsigned: boolean, single: boolean, lb: string, d: string): string {
+  let cvt = "    cvtsi2sd ";
+  let double = "    addsd %xmm0, %xmm0\n";
+  let done = "    movq %xmm0, " + d + "\n";
+  if (single) {
+    cvt = "    cvtsi2ss ";
+    double = "    addss %xmm0, %xmm0\n";
+    done = "    cvtss2sd %xmm0, %xmm0\n" + done;
+  }
   if (width == 64 && unsigned) {
     let u = "    testq " + d + ", " + d + "\n    js " + lb + "_big\n";
-    u = u + "    cvtsi2sd " + d + ", %xmm0\n    jmp " + lb + "_done\n";
+    u = u + cvt + d + ", %xmm0\n    jmp " + lb + "_done\n";
     u = u + lb + "_big:\n";
     u = u + "    movq " + d + ", %rcx\n    shrq $1, %rcx\n    andl $1, " + ssa_r32(d) + "\n    orq " + d + ", %rcx\n";
-    u += "    cvtsi2sd %rcx, %xmm0\n    addsd %xmm0, %xmm0\n";
-    u = u + lb + "_done:\n    movq %xmm0, " + d + "\n";
+    u += cvt + "%rcx, %xmm0\n" + double;
+    u = u + lb + "_done:\n" + done;
     return u;
   }
   if (unsigned) {
-    return "    movl " + ssa_r32(d) + ", " + ssa_r32(d) + "\n    cvtsi2sd " + d + ", %xmm0\n    movq %xmm0, " + d + "\n";
+    return "    movl " + ssa_r32(d) + ", " + ssa_r32(d) + "\n" + cvt + d + ", %xmm0\n" + done;
   }
-  return "    cvtsi2sd " + d + ", %xmm0\n    movq %xmm0, " + d + "\n";
+  return cvt + d + ", %xmm0\n" + done;
 }
 
 function emit_array_helpers(s: asmcore.EmitState): asmcore.EmitState {

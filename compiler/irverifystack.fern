@@ -90,7 +90,7 @@ function operand_classes(t: i32): i32[] {
   if (int_binary_kind(t)) {
     return [C_INT, C_INT];
   }
-  if (t == ir.K_NOT || t == ir.K_I32_TO_F64 || t == ir.K_F64_FROM_BITS || t == ir.K_VISPLAT
+  if (t == ir.K_NOT || t == ir.K_I32_TO_F64 || t == ir.K_INT_TO_F32 || t == ir.K_F64_FROM_BITS || t == ir.K_VISPLAT
     || t == ir.K_VLOAD || t == ir.K_VLOAD_F32) {
     return [C_INT];
   }
@@ -142,7 +142,7 @@ function result_class(t: i32): i32 {
     return C_INT;
   }
   if (t == ir.K_CONST_F64 || t >= ir.K_FADD && t <= ir.K_FDIV || float_unary_kind(t) || t == ir.K_FFMA
-    || t == ir.K_I32_TO_F64 || t == ir.K_F64_FROM_BITS || t == ir.K_VEXTRACT) {
+    || t == ir.K_I32_TO_F64 || t == ir.K_INT_TO_F32 || t == ir.K_F64_FROM_BITS || t == ir.K_VEXTRACT) {
     return C_FLOAT;
   }
   if (ir.is_lane_kind(t) && t != ir.K_VSTORE && t != ir.K_VSET) {
