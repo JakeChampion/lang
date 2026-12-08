@@ -1,4 +1,4 @@
-// spec: RH-71
+// spec: RH-72
 // The result of a closure that returns a handle of a declared type, or a
 // record that holds one, is usable before the consume of the capture. A
 // result of plain data borrows nothing, so it is usable after the consume.

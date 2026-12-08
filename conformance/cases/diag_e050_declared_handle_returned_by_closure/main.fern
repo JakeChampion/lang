@@ -1,4 +1,4 @@
-// spec: RH-70
+// spec: RH-71
 // A type with a method that consumes its receiver is a handle. A closure that
 // returns such a handle, or a record that holds one, lends each capture to
 // the result, as it does for a Writer. A use of the result after the consume

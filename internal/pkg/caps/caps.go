@@ -33,6 +33,7 @@ var BuiltinCaps = map[string]string{
 	"vsock_connect":         "net",
 	"tcp_recv_into":         "net",
 	"tcp_ktls":              "net",
+	"udp_multicast":         "net",
 
 	"read_file":              "fs",
 	"read_file_bytes":        "fs",

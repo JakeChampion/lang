@@ -1,0 +1,56 @@
+// A destructure `let (q, _) = (make(), 0);` binds each name to its own
+// element of the tuple literal. So a name that a fresh element gives is owned,
+// and it can go to an `own` parameter at its last use, as a match payload too.
+
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+struct Pair { a: Handle, b: Handle }
+
+function make(n: i32): Pair {
+  return Pair { a: Handle { fd: n }, b: Handle { fd: n + 1 } };
+}
+
+function one(n: i32): Option[Pair] {
+  return Some(make(n));
+}
+
+function eat_two(own p: Pair): i32 {
+  return p.a.close() + p.b.close();
+}
+
+function first(): i32 {
+  let (q, _) = (make(1), 0);
+  return eat_two(q);
+}
+
+function both(): i32 {
+  let (q, r) = (make(10), make(20));
+  return eat_two(q) * 100 + eat_two(r);
+}
+
+function nested(): i32 {
+  let (k, (_, q)) = (5, (0, make(30)));
+  return k + eat_two(q);
+}
+
+function payload(): i32 {
+  let (s, _) = (one(40), 0);
+  match (s) {
+    Some(p) => {
+      return eat_two(p);
+    },
+    None => {
+      return 0;
+    }
+  }
+  return 0;
+}
+
+function main(): i32 {
+  print(f"{first()} {both()} {nested()} {payload()}");
+  return 0;
+}

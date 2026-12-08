@@ -1238,9 +1238,10 @@ function call_origin(w: Walk, ins: ssa.SInst): i32 {
   return org_none();
 }
 
-function phi_holds(w: Walk, out: i32[], holds: boolean[], ins: ssa.SInst): boolean {
-  for a in ins.args {
-    if (a < 0 || w.derived[a]) {
+function phi_holds(w: Walk, out: i32[], holds: boolean[], b: ssa.SBlock, ins: ssa.SInst, pair_tag: i32[], pair_mask: i32[]): boolean {
+  for i in 0..ins.args.len() {
+    let a = ins.args[i];
+    if (a < 0 || w.derived[a] || empty_arg(w, pair_tag, pair_mask, b, ins, i)) {
       continue;
     }
     let r = w.root[a];
@@ -1251,7 +1252,7 @@ function phi_holds(w: Walk, out: i32[], holds: boolean[], ins: ssa.SInst): boole
   return false;
 }
 
-function scalar_phis(w: Walk, own out: i32[]): i32[] {
+function scalar_phis(w: Walk, own out: i32[], pair_tag: i32[], pair_mask: i32[]): i32[] {
   let f = w.f;
   let holds = __alloc_bool(f.nvals);
   let changed = true;
@@ -1259,7 +1260,7 @@ function scalar_phis(w: Walk, own out: i32[]): i32[] {
     changed = false;
     for b in f.blocks {
       for ins in b.insts {
-        if (ins.kind_tag == ssa.PHI && ins.result >= 0 && !holds[ins.result] && phi_holds(w, out, holds, ins)) {
+        if (ins.kind_tag == ssa.PHI && ins.result >= 0 && !holds[ins.result] && phi_holds(w, out, holds, b, ins, pair_tag, pair_mask)) {
           holds = holds.with(ins.result, true);
           changed = true;
         }
@@ -1520,7 +1521,7 @@ function origins(w: Walk, stores: Stores, regions: i32[][], openers: i32[][], ch
     }
     bi += 1;
   }
-  return Origins { origin: scalar_phis(w, out), why: why, opened: opened, pair_tag: pair_tag, pair_mask: pair_mask, pair_words: pair_words };
+  return Origins { origin: scalar_phis(w, out, pair_tag, pair_mask), why: why, opened: opened, pair_tag: pair_tag, pair_mask: pair_mask, pair_words: pair_words };
 }
 
 struct Stores { base: i32[], key: i32[], block: i32[], at: i32[], zero: boolean[], by_base: i32[][] }
@@ -2368,7 +2369,7 @@ function grow_phis(w: Walk, own on: boolean[], spent: boolean[]): boolean[] {
     grown = false;
     for b in w.f.blocks {
       for ins in b.insts {
-        if (ins.kind_tag == ssa.PHI && ins.result >= 0 && !on[ins.result] && spent[ins.result] && any_on(w, on, ins.args)) {
+        if (ins.kind_tag == ssa.PHI && ins.result >= 0 && !on[ins.result] && spent[ins.result] && any_on(w, on, b, ins)) {
           on = on.with(ins.result, true);
           grown = true;
         }
@@ -2378,9 +2379,10 @@ function grow_phis(w: Walk, own on: boolean[], spent: boolean[]): boolean[] {
   return on;
 }
 
-function any_on(w: Walk, on: boolean[], args: i32[]): boolean {
-  for a in args {
-    if (a >= 0 && !w.derived[a] && on[w.root[a]]) {
+function any_on(w: Walk, on: boolean[], b: ssa.SBlock, ins: ssa.SInst): boolean {
+  for i in 0..ins.args.len() {
+    let a = ins.args[i];
+    if (a >= 0 && !w.derived[a] && on[w.root[a]] && !empty_arg(w, w.pair_tag, w.pair_mask, b, ins, i)) {
       return true;
     }
   }
@@ -2719,6 +2721,9 @@ function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string)
   if (k < 0) {
     return p;
   }
+  if (both_sides_hold(p.state[k], 1)) {
+    return Progress { ...p, state: p.state.with(k, on_both_sides(p.state[k], -1)) };
+  }
   p = settled(p, k);
   let s = p.state[k];
   if (s == maybe() || s == free() || s == null_word()) {
@@ -2823,6 +2828,10 @@ function retain_count(own p: Progress, w: Walk, v: i32, result: i32): Progress {
   if (result >= 0 && w.uses[result] == 0 && w.uses[v] == 1 && w.origin[r] == org_borrowed() && owned_base(w, r)) {
     return p;
   }
+  let t = p.state[k];
+  if (both_sides_hold(t, 0) && twin_same(t) < cap() && twin_apart(t) < cap()) {
+    return Progress { ...p, state: p.state.with(k, on_both_sides(t, 1)) };
+  }
   p = settled(p, k);
   let s = p.state[k];
   if (s == maybe() || s == free() || s == null_word()) {
@@ -2838,6 +2847,16 @@ function retain_count(own p: Progress, w: Walk, v: i32, result: i32): Progress {
     return Progress { ...p, state: p.state.with(k, maybe()) };
   }
   return Progress { ...p, state: p.state.with(k, s + 1) };
+}
+
+// A twin with two sides, each of which holds at least `n` units.
+function both_sides_hold(s: i32, n: i32): boolean {
+  return is_twin(s) && twin_same(s) != no_side() && twin_apart(s) != no_side() && twin_same(s) >= n && twin_apart(s) >= n;
+}
+
+// A retain or a spend of a twin with two sides changes the count of each side.
+function on_both_sides(s: i32, d: i32): i32 {
+  return twin(twin_key(s), twin_same(s) + d, twin_apart(s) + d);
 }
 
 function owned_base(w: Walk, v: i32): boolean {
@@ -3611,10 +3630,33 @@ function unique_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
   }
   let r = w.root[c.args[0]];
   let k = w.idx[r];
-  if (k < 0 || p.state[k] < free_or(0) || !releases_root(w, t.f, r)) {
+  if (k < 0 || p.state[k] < free_or(0) || !releases_root(w, t.f, r) && !zeroes_token(w, t.f, r)) {
     return p;
   }
   return Progress { ...p, state: p.state.with(k, p.state[k] - free_or(0)) };
+}
+
+// The block `id` only hands zero to a token of the box `r`.
+function zeroes_token(w: Walk, id: i32, r: i32): boolean {
+  let bi = w.at[id];
+  if (bi < 0 || w.f.blocks[bi].term.kind_tag != ssa.TERM_BR) {
+    return false;
+  }
+  let si = w.at[w.f.blocks[bi].term.target];
+  if (si < 0) {
+    return false;
+  }
+  let s = w.f.blocks[si];
+  let pi = util.index_of_i32(s.preds, id);
+  if (pi < 0) {
+    return false;
+  }
+  for ins in s.insts {
+    if (ins.kind_tag == ssa.PHI && pi < ins.args.len() && token_box(w, ins) == r && zero_at(w, ins.args[pi])) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // The block `id` releases the box `r` with `__fern_rc_dec`.
@@ -3770,28 +3812,77 @@ function settle_pair_words(own p: Progress, w: Walk, bi: i32, sid: i32): Progres
   if (tg.word < 0 || tg.c < 0 || tg.c >= 31) {
     return p;
   }
-  let bit = 1 << tg.c;
   let away = -1;
   for v in w.pair_words {
-    if (w.root[w.pair_tag[v]] != w.root[tg.word]) {
+    let k = w.idx[w.root[v]];
+    if (k < 0 || w.root[w.pair_tag[v]] != w.root[tg.word]) {
       continue;
     }
-    let mask = w.pair_mask[v];
-    let empty = false;
-    if (tg.equal) {
-      empty = (mask & bit) == 0;
-    } else {
-      if (away < 0) {
-        away = bit | excluded_tags(w, bi, tg.word);
-      }
-      empty = (mask & away) == mask;
+    if (away < 0) {
+      away = tag_away(w, tg, bi);
     }
-    let k = w.idx[w.root[v]];
-    if (empty && k >= 0) {
+    if (empty_after(tg, away, w.pair_mask[v])) {
       p = Progress { ...p, state: p.state.with(k, absent()) };
     }
   }
   return p;
+}
+
+// The tags that the test `tg` on an edge out of block `bi` rules out, or the
+// one tag that it leaves when it tests for equality.
+function tag_away(w: Walk, tg: Tag, bi: i32): i32 {
+  if (tg.equal) {
+    return 1 << tg.c;
+  }
+  return 1 << tg.c | excluded_tags(w, bi, tg.word);
+}
+
+// Whether a pair word whose variants `mask` hold a unit holds none after the
+// test `tg`.
+function empty_after(tg: Tag, away: i32, mask: i32): boolean {
+  if (tg.equal) {
+    return (mask & away) == 0;
+  }
+  return (mask & away) == mask;
+}
+
+// Whether input `i` of the phi `ins` in block `b` is a pair word that holds
+// no unit on its edge, so that it brings the phi no box.
+function empty_arg(w: Walk, pair_tag: i32[], pair_mask: i32[], b: ssa.SBlock, ins: ssa.SInst, i: i32): boolean {
+  let a = ins.args[i];
+  if (a < 0 || i >= b.preds.len() || pair_tag.len() == 0) {
+    return false;
+  }
+  let v = w.root[a];
+  let pb = w.at[b.preds[i]];
+  if (pair_tag[v] < 0 || pb < 0) {
+    return false;
+  }
+  if (empty_on(w, pair_tag[v], pair_mask[v], pb, b.id)) {
+    return true;
+  }
+  // The test on the one edge into a block holds in each block that it
+  // dominates. The call dominates that block, so no path between them runs
+  // the call again.
+  let d = w.defs.block[v];
+  if (d < 0) {
+    return false;
+  }
+  for x in 0..w.f.blocks.len() {
+    let bx = w.f.blocks[x];
+    if (x != d && bx.preds.len() == 1 && ssadeps.dom_holds(w.dom, pb, x) && ssadeps.dom_holds(w.dom, x, d) && w.at[bx.preds[0]] >= 0 && empty_on(w, pair_tag[v], pair_mask[v], w.at[bx.preds[0]], bx.id)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function empty_on(w: Walk, tag: i32, mask: i32, bi: i32, sid: i32): boolean {
+  let tg = tag_on_edge(w, bi, sid);
+  if (tg.word < 0 || tg.c < 0 || tg.c >= 31 || w.root[tg.word] != w.root[tag]) {
+    return false;
+  }
+  return empty_after(tg, tag_away(w, tg, bi), mask);
 }
 
 function excluded_tags(w: Walk, bi: i32, word: i32): i32 {
@@ -4019,15 +4110,16 @@ function token_fed(own p: Progress, w: Walk, ins: ssa.SInst, a: i32): Fed {
     p = Progress { ...p, state: p.state.with(kb, flat(p.state[kb])) };
   }
   if (zero_at(w, a)) {
-    // A box that is a literal or holds no unit hands the token nothing.
-    if (p.state[kb] == free_or(0)) {
-      p = Progress { ...p, state: p.state.with(kb, 0) };
+    // A box that is a literal or that another holder shares hands the token
+    // nothing. A retain or a release of a literal does nothing, so the box
+    // keeps the count of the other paths.
+    if (p.state[kb] >= free_or(0) && p.state[kb] <= free_or(cap())) {
+      p = Progress { ...p, state: p.state.with(kb, p.state[kb] - free_or(0)) };
     }
     let held = p.state[kb];
-    if (held < 0 || held > cap()) {
-      return count_input(p, w, a);
+    if (held >= 0 && held <= cap()) {
+      p = Progress { ...p, state: p.state.with(kb, twin(t, no_side(), held)) };
     }
-    p = Progress { ...p, state: p.state.with(kb, twin(t, no_side(), held)) };
     return Fed { p: p, input: twin(t, no_side(), 0) };
   }
   if (p.state[kb] < 0 || p.state[kb] > cap()) {
@@ -4234,7 +4326,8 @@ function hand_edges(own p: Progress, w: Walk, lv: Live, bi: i32): RoundResult {
       if (e > 0) {
         p = restore_row(p, lv, bi, saved);
       }
-      if (twin_dead_on_edge(p, w, bi, ssa.successor_id(t, e))) {
+      let sid = ssa.successor_id(t, e);
+      if (twin_dead_on_edge(p, w, bi, sid) || literal_unique_edge(p, w, bi, sid) || null_dead_on_edge(p, w, bi, sid)) {
         let r = kill_edge(p, w, lv, bi, e);
         p = r.p;
         changed = changed || r.changed;
@@ -4273,6 +4366,36 @@ function reached(p: Progress, w: Walk, bi: i32): boolean {
     }
   }
   return false;
+}
+
+// A value that a test proved null is zero on every path, so no path takes
+// the edge of a later test where it is not zero.
+function null_dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): boolean {
+  let t = w.f.blocks[bi].term;
+  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
+    return false;
+  }
+  let ts = tested(w, t.cond);
+  if (ts.word < 0 || w.derived[ts.word]) {
+    return false;
+  }
+  let k = w.idx[w.root[ts.word]];
+  return k >= 0 && p.state[k] == null_word() && sid == t.t == ts.on_true;
+}
+
+// The edge where `__fern_rc_is_unique` is true, for a value that is a literal
+// on every path. A literal is never unique, so no path takes the edge.
+function literal_unique_edge(p: Progress, w: Walk, bi: i32, sid: i32): boolean {
+  let t = w.f.blocks[bi].term;
+  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f || sid != t.t) {
+    return false;
+  }
+  let c = def_in(w, t.cond);
+  if (!is_call(c, "__fern_rc_is_unique") || c.args.len() != 1 || c.args[0] < 0 || w.derived[c.args[0]]) {
+    return false;
+  }
+  let k = w.idx[w.root[c.args[0]]];
+  return k >= 0 && p.state[k] == free();
 }
 
 // A test of a twin against its key that selects a side the twin does not

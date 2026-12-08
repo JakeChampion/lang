@@ -542,3 +542,4 @@ variant_below=592
 proc_wait_any_nohang=593
 br_table=594
 variant_index=595
+udp_multicast=596

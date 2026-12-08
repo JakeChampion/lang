@@ -6,12 +6,12 @@ import "std/string";
 
 // A `@norc` function allocates nothing and does no RC operation, so it can run
 // before the heap exists, in the top half of an interrupt handler, or on DMA
-// memory. Every value in it is a scalar, and it calls only `@norc` functions
-// and the raw memory intrinsics. The checker reports each breach as E102.
+// memory. Every value in it is a scalar, and it calls only `@norc` functions,
+// direct C imports and the raw memory intrinsics. The checker reports each breach as E102.
 // `@interrupt` implies `@norc`, and E103 reports a handler of the wrong shape.
 // `@early` implies `@norc` too, and E104 reports a hook of the wrong shape.
 
-struct Ctx { attr: string, fname: string, module: string, callable: string[] }
+struct Ctx { attr: string, fname: string, module: string, callable: string[], locked: string[] }
 
 // The marks that the `@norc` rule checks: each `@norc`, `@interrupt`, `@early`
 // and `@secondary`.
@@ -239,14 +239,50 @@ pub function diags(mod: parser.Module): util.Diag[] {
   for m in rule {
     callable = callable.append(m.func_name);
   }
+  for fd in mod.funcs {
+    if (direct_c_import(fd)) {
+      callable = callable.append(fd.name);
+    }
+  }
+  let locked: string[] = [];
+  for m in mod.marks {
+    if (m.attr == DIRECT_C_IMPORT) {
+      callable = callable.append(m.func_name);
+    } else if (m.attr == LOCKED_C_IMPORT) {
+      locked = locked.append(m.func_name);
+    }
+  }
   for m in rule {
     for fd in mod.funcs {
       if (marks_function(fd, m)) {
-        out = check_function(fd, Ctx { attr: m.attr, fname: util.mangled_name(fd.name), module: util.mangled_module(fd.name), callable: callable }, m, out);
+        out = check_function(fd, Ctx { attr: m.attr, fname: util.mangled_name(fd.name), module: util.mangled_module(fd.name), callable: callable, locked: locked }, m, out);
       }
     }
   }
   return out;
+}
+
+// The mark of a function that was a direct C import before the build gave
+// it a body.
+pub const DIRECT_C_IMPORT: string = "direct_c_import";
+
+// The same mark in a shared object, where each call to C gives the busy lock
+// back. A `@norc` function does not hold that lock.
+pub const LOCKED_C_IMPORT: string = "locked_c_import";
+
+// `fd` is an import from a C library that passes at most six integers and
+// returns a scalar or nothing. Its call moves registers only: it makes no
+// argument block, so it touches no heap.
+pub function direct_c_import(fd: ast.FuncDecl): boolean {
+  if (!parser.is_c_library(fd.import_iface) || fd.params.len() > 6) {
+    return false;
+  }
+  for p in fd.params {
+    if (!scalar(p.type_name) || p.type_name == "f32" || p.type_name == "f64") {
+      return false;
+    }
+  }
+  return fd.ret_type == "void" || fd.ret_type == "" || scalar(fd.ret_type);
 }
 
 function bad(cx: Ctx, what: string, line: i32, col: i32, own out: util.Diag[]): util.Diag[] {
@@ -372,8 +408,11 @@ function check_expr(e: ast.Expr, cx: Ctx, own out: util.Diag[]): util.Diag[] {
 function check_call(c: ast.ExprCall, cx: Ctx, own out: util.Diag[]): util.Diag[] {
   match (c.callee) {
     ast.ExprIdent(id) => {
+      if (util.has_str(cx.locked, id.name)) {
+        return bad(cx, "may not call the C import \"" + util.mangled_name(id.name) + "\" in a shared object, where a call to C gives back a lock that this function does not hold", c.line, c.col, out);
+      }
       if (!util.has_str(cx.callable, id.name)) {
-        return bad(cx, "may call only `@norc` functions and the raw memory intrinsics, not \"" + util.mangled_name(id.name) + "\"", c.line, c.col, out);
+        return bad(cx, "may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"" + util.mangled_name(id.name) + "\"", c.line, c.col, out);
       }
     },
     _ => {
