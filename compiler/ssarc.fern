@@ -5486,7 +5486,7 @@ function routed_insert(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
   r = reserve(r, old_val + 1);
   r = box_key(r, f, ins);
   r = emit(r, ir.op_load_local(ins.args[0]));
-  r = emit(r, ir.op_call_direct("__map_cow_inplace", 1));
+  r = emit(r, ir.counted(ir.op_call_direct("__map_cow_inplace", 1)));
   r = emit(r, ir.op_store_local(res));
   r = release_if_copied(r, ins.args[0], res);
   if (counted_key || cell_key || boxed_val) {
@@ -5532,7 +5532,7 @@ function routed_delete(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
   let counted_val = ssasem.is_text(ssasem.map_value(t)) || routed_box(ssasem.map_value(t));
   r = reserve(r, old_val + 1);
   r = emit(r, ir.op_load_local(ins.args[0]));
-  r = emit(r, ir.op_call_direct("__map_cow_inplace", 1));
+  r = emit(r, ir.counted(ir.op_call_direct("__map_cow_inplace", 1)));
   r = emit(r, ir.op_store_local(box));
   r = release_if_copied(r, ins.args[0], box);
   if (counted_key) {
