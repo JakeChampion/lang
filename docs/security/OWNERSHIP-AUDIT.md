@@ -178,7 +178,9 @@ The normative case is `diag_e050_bound_method_consumes_owned`.
 | A borrowed handle in an array or a tuple literal that is the argument of an `own` parameter | Was accepted. Now `E051` |
 | A borrowed handle in an array literal, then the local passed to an `own` parameter | Was accepted. Now `E051` |
 | An element of a local array in an array literal that is the argument of an `own` parameter | Was accepted. Now `E051` |
-| A local from a built-in `append`, `with` or `truncate`, or from a map `insert`, that holds a borrowed handle, passed to an `own` parameter | Accepted. Not sound: see below |
+| A local from a built-in `append`, `with` or `truncate`, or from a map `insert` or `remove`, that holds a borrowed handle, passed to an `own` parameter | Was accepted. Now `E051` |
+| A built-in update of an `own` binding with a borrowed value, or with an element of the binding itself | Was accepted. Now `E051` |
+| A borrowed handle as the value of a map `insert` that is the argument of an `own` parameter | Was accepted. Now `E051` |
 
 The ownership walk treated each array, tuple and map literal as an owned value.
 A struct literal and a variant are owned only when each part that can hold a handle is owned.
@@ -200,13 +202,36 @@ A literal of plain data stays an owned value, because each holder has its own re
 The normative case is `diag_e051_literal_holds_a_borrowed_handle`.
 The case `own_literal_takes_local_at_last_use` runs the valid forms.
 
-The result of a built-in update is a different gap, and it stays open.
-A local that gets `ws.append(w)` with a borrowed `w` passes to an `own` parameter.
-The same call as a direct argument is refused with `E051`.
+The result of a built-in update holds what its receiver holds, and each new value.
+The updates are `append`, `with` and `truncate` on an array, and `insert` and `remove` on a map.
+The last-use analysis treated each such result as a fresh value.
+Thus a local that got `ws.append(w)` with a borrowed `w` passed to an `own` parameter.
 
-A rule for the local must first decide if a self-update can store a value that borrows from the array.
-`coreutils/pr.fern` uses that form: `srcs = srcs.with(k, got.src)`, where `got` comes from `srcs[k]`.
-[#19891](https://github.com/JakeChampion/lang/issues/19891) has the probes and the decision.
+A local is now owned only when the receiver and each new value are owned (`lu_update_parts`).
+The rule for a part of a literal decides each one.
+An assignment `ws = ws.append(v)` replaces its receiver, so the rule examines only `v`.
+A new value that reads the name again, as in `ws = ws.append(ws[0])`, is not owned.
+A self-update `T { ...c, f: c.f.append(v) }` replaces the field that it reads, so the same rule applies to it.
+
+The ownership walk has the same rule for an assignment to an `own` binding (`ow_target_update_borrows`).
+It also applies the rule for an array update to a map `insert` and `remove` (`ow_update_owned`).
+
+The rule is strict: [#19891](https://github.com/JakeChampion/lang/issues/19891) has the decision.
+A value that borrows from an element cannot go back in the array, not at the same index either.
+A program must take the element out with `swap_at`, change it, and put it back.
+`coreutils/du.fern`, `coreutils/pr.fern` and `coreutils/tail.fern` had the refused form and now use `swap_at`.
+
+One gap stays open.
+An element of a type parameter is exempt from the rule for an `own` binding.
+A generic permutation, such as the sorts of `core/cmp`, stores a copy of an element with `a.with(i, a[j])`.
+Fern has no builtin that exchanges two elements, so such a function has no other form.
+Thus a generic function can put one handle in an array two times when its type argument holds a handle.
+
+The same change admits an assignment of a variant whose arguments are owned, such as `held = Some(d)`.
+Before, only a declaration admitted it.
+
+The normative case is `diag_e051_array_update_holds_a_borrowed_handle`.
+The case `own_update_takes_owned_parts` runs the valid forms.
 
 ## Limits
 

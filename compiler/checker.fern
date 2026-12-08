@@ -22786,31 +22786,80 @@ function ow_unsafe_value(c: ast.ExprCall): Option[ast.Expr] {
   return Some(r.value);
 }
 
-// `with`, `append` or `truncate` on an array owns its elements when they hold
-// no handle, or when the receiver and the new element are owned.
-function ow_array_update_owned(c: ast.ExprCall, mfa: ast.ExprFieldAccess, ctx: OwnCtx): boolean {
-  if (mfa.field != "with" && mfa.field != "append" && mfa.field != "truncate") {
-    return false;
+// The new values of a built-in update: `with`, `append` or `truncate` on an
+// array, or `insert` or `remove` on a map. None for each other call.
+function ow_update_values(c: ast.ExprCall, mfa: ast.ExprFieldAccess, ctx: OwnCtx): Option[ast.Expr[]] {
+  let recv = check_expr(mfa.obj, ctx.scope);
+  if let typeinfo.TypeArray(array) = recv {
+    if (array.view) {
+      return None;
+    }
+    if (mfa.field == "with" && c.args.len() > 1) {
+      return Some([c.args[1]]);
+    }
+    if (mfa.field == "append" && c.args.len() > 0) {
+      return Some([c.args[0]]);
+    }
+    if (mfa.field == "truncate") {
+      return Some([]);
+    }
   }
-  let typeinfo.TypeArray(array) = check_expr(mfa.obj, ctx.scope) else {
+  if let typeinfo.TypeMap(_) = recv {
+    if (mfa.field == "insert" && c.args.len() == 2) {
+      return Some(c.args);
+    }
+    if (mfa.field == "remove") {
+      return Some([]);
+    }
+  }
+  return None;
+}
+
+// A built-in update owns what it holds when that can hold no handle, or when
+// the receiver and each new value are owned.
+function ow_update_owned(c: ast.ExprCall, mfa: ast.ExprFieldAccess, ctx: OwnCtx): boolean {
+  let Some(values) = ow_update_values(c, mfa, ctx) else {
     return false;
   };
-  if (array.view) {
-    return false;
-  }
-  if (ow_holds_no_handle(typeinfo.spelling(array.elem), ctx.decls)) {
+  if (ow_expr_holds_no_handle(mfa.obj, ctx)) {
     return true;
   }
-  if (!ow_is_owned_expr(mfa.obj, ctx)) {
+  return ow_is_owned_expr(mfa.obj, ctx) && ow_parts_owned(values, ctx);
+}
+
+// An assignment `t = t.append(v)` of a built-in update of its target, with a
+// new value that is not owned. An element of a type parameter is exempt: a
+// generic permutation stores a copy of an element.
+function ow_target_update_borrows(a: ast.StmtAssign, ctx: OwnCtx): boolean {
+  let ast.ExprCall(c) = a.value else {
+    return false;
+  };
+  let ast.ExprFieldAccess(mfa) = c.callee else {
+    return false;
+  };
+  if (ow_ident_name(mfa.obj) != a.target || ow_elem_is_type_param(check_expr(mfa.obj, ctx.scope))) {
     return false;
   }
-  if (mfa.field == "with") {
-    return c.args.len() > 1 && ow_is_owned_expr(c.args[1], ctx);
+  let Some(values) = ow_update_values(c, mfa, ctx) else {
+    return false;
+  };
+  return !ow_parts_owned(values, ctx);
+}
+
+// The element type of an array, or the value type of a map, is a type
+// parameter.
+function ow_elem_is_type_param(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeArray(array) = t {
+    if let typeinfo.TypeErased(_) = array.elem {
+      return true;
+    }
   }
-  if (mfa.field == "append") {
-    return c.args.len() > 0 && ow_is_owned_expr(c.args[0], ctx);
+  if let typeinfo.TypeMap(m) = t {
+    if let typeinfo.TypeErased(_) = m.value {
+      return true;
+    }
   }
-  return true;
+  return false;
 }
 
 // A read `b.f` in the value that a literal `S { ...b, f: v }` gives f, when v
@@ -23086,7 +23135,7 @@ function ow_is_owned_expr(e: ast.Expr, ctx: OwnCtx): boolean {
           if (c.args.len() == 0 && assoc_call_req(mfa.obj, mfa.field, ctx.scope, mfa.const_read).found) {
             return true;
           }
-          if (ow_array_update_owned(c, mfa, ctx)) {
+          if (ow_update_owned(c, mfa, ctx)) {
             return true;
           }
           if (ow_qualified_ctor(c.callee, ctx)) {
@@ -23627,6 +23676,133 @@ function lu_literal_parts(fx: LuFn, e: ast.Expr): Option[ast.Expr[]] {
   return None;
 }
 
+// A built-in update of an array or a map whose result can hold a handle:
+// `append`, `with` or `truncate`, or `insert` or `remove`. The result holds
+// what the receiver holds, and each new value.
+struct LuUpdate { recv: ast.Expr, values: ast.Expr[] }
+
+function lu_builtin_update(fx: LuFn, e: ast.Expr): Option[LuUpdate] {
+  let ast.ExprCall(c) = e else {
+    return None;
+  };
+  let ast.ExprFieldAccess(mfa) = c.callee else {
+    return None;
+  };
+  let ty = ast.expr_ty(mfa.obj);
+  if (ty.len() == 0 || lu_methods_of(fx.lenders, mfa).len() > 0 || ow_holds_no_handle(ty, fx.lenders.decls)) {
+    return None;
+  }
+  let elem = lu_element_type(ty);
+  let values: ast.Expr[] = [];
+  if (elem.len() > 0) {
+    if (mfa.field == "append" && c.args.len() == 1) {
+      values = [c.args[0]];
+    } else if (mfa.field == "with" && c.args.len() == 2) {
+      values = [c.args[1]];
+    } else if (mfa.field != "truncate") {
+      return None;
+    }
+  } else if (ty.starts_with("Map[")) {
+    if (mfa.field == "insert" && c.args.len() == 2) {
+      values = c.args;
+    } else if (mfa.field != "remove") {
+      return None;
+    }
+  } else {
+    return None;
+  }
+  return Some(LuUpdate { recv: mfa.obj, values: lu_handle_parts(fx, values, elem) });
+}
+
+// The values that the result of a built-in update holds: each new value, and
+// the receiver. An update of `replaced`, the name that an assignment
+// replaces, holds the new values only, when no new value reads that name.
+function lu_update_parts(fx: LuFn, e: ast.Expr, replaced: string): Option[ast.Expr[]] {
+  let Some(u) = lu_builtin_update(fx, e) else {
+    return None;
+  };
+  let parts = u.values;
+  if let ast.ExprIdent(rid) = u.recv {
+    if (rid.name == replaced && !lu_read_again(parts, rid)) {
+      return Some(parts);
+    }
+  }
+  if let Some(inner) = lu_update_parts(fx, u.recv, replaced) {
+    for p in inner {
+      parts = parts.append(p);
+    }
+    return Some(parts);
+  }
+  return Some(parts.append(u.recv));
+}
+
+// The new values of a field value `name.f.append(v)` in a self-update
+// `T { ...name, f: name.f.append(v) }`, when no new value reads `name`. The
+// literal replaces the field that the update reads, so the result holds the
+// new values only.
+function lu_field_update_parts(fx: LuFn, sl: ast.ExprStructLit, v: ast.Expr, name: string): Option[ast.Expr[]] {
+  let Some(u) = lu_builtin_update(fx, v) else {
+    return None;
+  };
+  let ast.ExprFieldAccess(fa) = u.recv else {
+    return None;
+  };
+  let ast.ExprIdent(root) = fa.obj else {
+    return None;
+  };
+  if (root.name != name || lu_read_again(u.values, root)) {
+    return None;
+  }
+  for i in 0..sl.field_names.len() {
+    let fv = sl.field_values[i];
+    if (sl.field_names[i] == fa.field && ast.expr_line(fv) == ast.expr_line(v) && ast.expr_col(fv) == ast.expr_col(v)) {
+      return Some(u.values);
+    }
+  }
+  return None;
+}
+
+// Each field value of a self-update that can hold a handle is an update of
+// its own field with owned new values, or `owned` admits it.
+function lu_update_values_owned(fx: LuFn, name: string, sl: ast.ExprStructLit, seen: string[], assigned: boolean): boolean {
+  for v in lu_handle_values(fx, sl) {
+    if let Some(parts) = lu_field_update_parts(fx, sl, v, name) {
+      if (!lu_parts_owned(fx, name, parts, seen)) {
+        return false;
+      }
+    } else if (assigned && !lu_assigned_owned(fx, name, v, seen) || !assigned && !lu_value_owned(fx, name, v, seen)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// A value reads the name of `first` after `first`.
+function lu_read_again(values: ast.Expr[], first: ast.ExprIdent): boolean {
+  for v in values {
+    let later = lu_later_mention(v, ast.ExprIdent { ...first });
+    if (later.line != first.line || later.col != first.col) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The arguments of a variant construction that can hold a handle. None for
+// each other value.
+function lu_variant_parts(fx: LuFn, e: ast.Expr): Option[ast.Expr[]] {
+  let ast.ExprCall(c) = e else {
+    return None;
+  };
+  let ast.ExprIdent(id) = c.callee else {
+    return None;
+  };
+  if (!lu_variant_constructor(fx, id.name) || util.has_str(fx.params, id.name) || lu_decl_count(fx, id.name) > 0) {
+    return None;
+  }
+  return Some(lu_handle_parts(fx, c.args, ""));
+}
+
 // Each part is a value that its literal takes, for a value that `target`
 // gets: a fresh value, an unpack, an owned name at its last use that no loop
 // reads again, or a literal of such parts.
@@ -23653,6 +23829,9 @@ function lu_part_owned(fx: LuFn, target: string, v: ast.Expr, seen: string[]): b
     return !sl.has_base && lu_parts_owned(fx, target, lu_handle_values(fx, sl), seen);
   }
   if let Some(parts) = lu_literal_parts(fx, v) {
+    return lu_parts_owned(fx, target, parts, seen);
+  }
+  if let Some(parts) = lu_update_parts(fx, v, "") {
     return lu_parts_owned(fx, target, parts, seen);
   }
   return false;
@@ -23781,6 +23960,14 @@ function lu_fresh_value(fx: LuFn, e: ast.Expr): boolean {
     if let Some(tail) = ow_unsafe_value(c) {
       return lu_fresh_value(fx, tail);
     }
+  }
+  if let Some(parts) = lu_update_parts(fx, e, "") {
+    for v in parts {
+      if (!lu_fresh_value(fx, v)) {
+        return false;
+      }
+    }
+    return true;
   }
   if let ast.ExprStructLit(sl) = e {
     return lu_fresh_lit(fx, sl);
@@ -24309,6 +24496,14 @@ function lu_assigned_owned(fx: LuFn, name: string, e: ast.Expr, seen: string[]):
   if let Some(parts) = lu_literal_parts(fx, e) {
     return lu_parts_owned(fx, name, parts, seen);
   }
+  if let Some(parts) = lu_update_parts(fx, e, name) {
+    return lu_parts_owned(fx, name, parts, seen);
+  }
+  if let Some(parts) = lu_variant_parts(fx, e) {
+    if (lu_parts_owned(fx, name, parts, seen)) {
+      return true;
+    }
+  }
   if let ast.ExprCall(c) = e {
     return lu_plain_or_declared(fx, c) && !lu_call_borrows_beside(fx, c, name);
   }
@@ -24331,12 +24526,7 @@ function lu_assigned_update(fx: LuFn, name: string, sl: ast.ExprStructLit, seen:
   if (!sl.has_base || ow_ident_name(sl.base) != name) {
     return false;
   }
-  for v in lu_handle_values(fx, sl) {
-    if (!lu_assigned_owned(fx, name, v, seen)) {
-      return false;
-    }
-  }
-  return true;
+  return lu_update_values_owned(fx, name, sl, seen, true);
 }
 
 // The transfer ends the payload's only use, before any intervening lender access.
@@ -25277,6 +25467,9 @@ function lu_alias_admitted(fx: LuFn, name: string, seen: string[]): boolean {
   if let Some(parts) = lu_literal_parts(fx, init) {
     return lu_parts_owned(fx, name, parts, seen);
   }
+  if let Some(parts) = lu_update_parts(fx, init, "") {
+    return lu_parts_owned(fx, name, parts, seen);
+  }
   if (util.has_str(fx.looped, name)) {
     return false;
   }
@@ -25487,6 +25680,9 @@ function lu_value_owned(fx: LuFn, target: string, e: ast.Expr, seen: string[]): 
   if let Some(parts) = lu_literal_parts(fx, e) {
     return lu_parts_owned(fx, target, parts, seen);
   }
+  if let Some(parts) = lu_update_parts(fx, e, target) {
+    return lu_parts_owned(fx, target, parts, seen);
+  }
   return false;
 }
 
@@ -25496,12 +25692,7 @@ function lu_owned_update(fx: LuFn, target: string, sl: ast.ExprStructLit, seen: 
   if (!sl.has_base || ow_ident_name(sl.base) != target) {
     return false;
   }
-  for v in lu_handle_values(fx, sl) {
-    if (!lu_value_owned(fx, target, v, seen)) {
-      return false;
-    }
-  }
-  return true;
+  return lu_update_values_owned(fx, target, sl, seen, false);
 }
 
 function lu_base_admitted(fx: LuFn, name: string): boolean {
@@ -29736,10 +29927,13 @@ function ow_borrowed_replacement(a: ast.StmtAssign, ctx: OwnCtx): boolean {
   if (!ow_is_owned(ctx, a.target) || util.has_str(ctx.borrowed, a.target)) {
     return false;
   }
-  if (ow_self_update(a.target, a.value, ctx.borrowed) || ow_bound_from_self_update(a.target, a.value, ctx)) {
+  if (ow_holds_no_handle(typeinfo.spelling(ctx.scope.lookup(a.target)), ctx.decls)) {
     return false;
   }
-  if (ow_holds_no_handle(typeinfo.spelling(ctx.scope.lookup(a.target)), ctx.decls)) {
+  if (ow_target_update_borrows(a, ctx)) {
+    return true;
+  }
+  if (ow_self_update(a.target, a.value, ctx.borrowed) || ow_bound_from_self_update(a.target, a.value, ctx)) {
     return false;
   }
   return !ow_is_owned_expr(a.value, ctx) && ow_result_loan(a.value, ctx);
