@@ -303,7 +303,7 @@ function scale_map_call(e: ast.Expr, trusted: util.NameIndex): ast.Expr {
         let factor: ast.Expr = match (scale_lambda_factor(lm)) { Some(k) => k, None => { return e; } };
         return ast.ExprCall(ast.ExprCall {
           ...c, type_args: [],
-          callee: ast.ExprIdent(ast.ExprIdent { name: "__scale_f64", line: id.line, col: id.col, ty: "", builtin: false }),
+          callee: ast.ExprIdent(ast.ExprIdent { name: "__scale_f64", line: id.line, col: id.col, ty: "", builtin: false, slot: 0 }),
           args: [c.args[0], factor],
         });
       }
