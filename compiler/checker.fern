@@ -24878,6 +24878,7 @@ function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], see
   let lent: ast.ExprIdent[] = [];
   let lent_known = false;
   let late = LuLate { name: name, lambdas: [], in_lambda: [], in_defer: [] };
+  let late_known = false;
   for o in fx.facts.occ {
     if (o.name != name || o.line == q.line && o.col == q.col || lu_has_selection(apart, o.line, o.col)) {
       continue;
@@ -24900,9 +24901,14 @@ function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], see
     if (!lent_known) {
       lent = lu_lent_in_body(fx, name, q, seen.append(name));
       lent_known = true;
+    }
+    // A mention in a lambda is not lent, and a function with no defer has
+    // no deferred mention. Thus a lent mention there needs no walk.
+    if (!late_known && (fx.facts.defer_bare.len() > 0 || fx.facts.defer_fields.len() > 0 || !lu_mention_in(lent, o))) {
       for st in fx.body {
         late = astwalk.fold_stmt_nodes(st, late, lu_late_stmt, lu_late_expr, lu_runs_in_place);
       }
+      late_known = true;
     }
     let place = source_position(o.line, o.col);
     let k = lu_place_index(late.in_lambda, place);
@@ -25102,18 +25108,18 @@ function lu_call_can_keep(fx: LuFn, c: ast.ExprCall, dropped: boolean): boolean 
   if (!dropped && lu_type_can_hold(fx, c.ty)) {
     return true;
   }
-  let parts = c.args;
-  if let ast.ExprFieldAccess(fa) = c.callee {
-    parts = parts.append(fa.obj);
-  }
   let slot = false;
   let one = false;
   let two = false;
-  for part in parts {
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    slot = lu_part_has_slot(fx, fa.obj);
+    one = slot || lu_part_can_hold(fx, fa.obj);
+  }
+  for part in c.args {
     let has = lu_part_has_slot(fx, part);
     slot = slot || has;
     if (has || lu_part_can_hold(fx, part)) {
-      two = one;
+      two = two || one;
       one = true;
     }
   }
@@ -25144,12 +25150,13 @@ function lu_type_can_hold(fx: LuFn, ty: string): boolean {
 // can hold a handle. A function value and a trait object can hold such a
 // cell, and so can a type that the annotation does not give.
 function ow_has_slot(tn: string, dx: OwnDecls): boolean {
-  return ow_slot_in(tn, dx, []);
+  return ow_slot_in(tn, dx, dx.slotted, []);
 }
 
-// seen holds the declarations on the path, so a recursive type is decided by
-// its other parts.
-function ow_slot_in(tn: string, dx: OwnDecls, seen: string[]): boolean {
+// slotted holds the declarations that have a slot. A cell whose payload
+// names a type parameter in open is a slot, because the argument can hold a
+// handle.
+function ow_slot_in(tn: string, dx: OwnDecls, slotted: util.NameIndex, open: string[]): boolean {
   let part = tn.trim();
   if (part.len() == 0 || part == "fn" || parser.top_arrow_at(part) >= 0 || part.starts_with("dyn ")) {
     return true;
@@ -25158,54 +25165,61 @@ function ow_slot_in(tn: string, dx: OwnDecls, seen: string[]): boolean {
     return false;
   }
   if (part.ends_with("[]")) {
-    return ow_slot_in(slice_unchecked(part, 0, part.len() - 2).to_owned(), dx, seen);
+    return ow_slot_in(slice_unchecked(part, 0, part.len() - 2).to_owned(), dx, slotted, open);
   }
   if (part.len() > 2 && (part.starts_with("[") || part.starts_with("(")) && (part.ends_with("]") || part.ends_with(")"))) {
-    return ow_any_slot_in(parser.split_top_commas(slice_unchecked(part, 1, part.len() - 1).to_owned()), dx, seen);
+    return ow_any_slot_in(parser.split_top_commas(slice_unchecked(part, 1, part.len() - 1).to_owned()), dx, slotted, open);
   }
   let name = util.base_type_name(part);
-  let args: string[] = [];
-  let open = util.index_of_sub(part, "[");
-  if (open > 0 && part.ends_with("]")) {
-    args = parser.split_top_commas(slice_unchecked(part, open + 1, part.len() - 1).to_owned());
+  let bracket = util.index_of_sub(part, "[");
+  if (bracket <= 0 || !part.ends_with("]")) {
+    return name == "Cell" || name == "Option" || name == "Result" || slotted.has(name);
   }
+  let inside = slice_unchecked(part, bracket + 1, part.len() - 1).to_owned();
   if (name == "Cell") {
-    return args.len() != 1 || !ow_holds_no_handle(args[0], dx);
-  }
-  if ((name == "Option" || name == "Result") && args.len() == 0 || ow_any_slot_in(args, dx, seen)) {
-    return true;
-  }
-  if (util.has_str(seen, name)) {
-    return false;
-  }
-  let inner = seen.append(name);
-  let si = dx.struct_keys.chain(name);
-  while (si >= 0) {
-    let key = dx.struct_keys.names[si];
-    let sd = dx.structs[dx.struct_rows[si]];
-    si = dx.struct_keys.next[si];
-    if (key != name) {
-      continue;
-    }
-    if (sd.type_params.len() != args.len()) {
-      return true;
-    }
-    for field in sd.fields {
-      if (ow_slot_in(parser.subst_ty(field.type_name, sd.type_params, args), dx, inner)) {
+    for tp in open {
+      if (util.index_of_sub(inside, tp) >= 0) {
         return true;
       }
+    }
+    return !ow_holds_no_handle(inside, dx);
+  }
+  return slotted.has(name) || ow_any_slot_in(parser.split_top_commas(inside), dx, slotted, open);
+}
+
+function ow_any_slot_in(parts: string[], dx: OwnDecls, slotted: util.NameIndex, open: string[]): boolean {
+  for part in parts {
+    if (ow_slot_in(part, dx, slotted, open)) {
+      return true;
     }
   }
   return false;
 }
 
-function ow_any_slot_in(parts: string[], dx: OwnDecls, seen: string[]): boolean {
-  for part in parts {
-    if (ow_slot_in(part, dx, seen)) {
-      return true;
+// Adds each declaration with a field that has a slot, until no more change.
+// A variant gives its slot to its enum.
+function ow_slotted_decls(dx: OwnDecls): OwnDecls {
+  let slotted = util.name_index([]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for sd in dx.structs {
+      if (slotted.has(sd.name) && (sd.enum_owner.len() == 0 || slotted.has(sd.enum_owner))) {
+        continue;
+      }
+      for field in sd.fields {
+        if (ow_slot_in(field.type_name, dx, slotted, sd.type_params)) {
+          slotted = slotted.added(sd.name);
+          if (sd.enum_owner.len() > 0) {
+            slotted = slotted.added(sd.enum_owner);
+          }
+          grew = true;
+          break;
+        }
+      }
     }
   }
-  return false;
+  return OwnDecls { ...dx, slotted: slotted };
 }
 
 function lu_mention_in(mentions: ast.ExprIdent[], o: LuOcc): boolean {
@@ -30471,7 +30485,7 @@ function ow_borrowed_params(fn: ast.FuncDecl, mod: parser.Module, ofuncs: OwnFun
 // no_handle and handle hold the current declaration classification.
 // struct_keys has the name and the enum owner of each struct, and
 // struct_rows the struct of each key.
-struct OwnDecls { structs: ast.StructDecl[], struct_keys: util.NameIndex, struct_rows: i32[], snames: util.NameIndex, consuming: util.NameIndex, no_handle: util.NameIndex, handle: util.NameIndex, obligations: util.NameIndex, copy_results: util.NameIndex }
+struct OwnDecls { structs: ast.StructDecl[], struct_keys: util.NameIndex, struct_rows: i32[], snames: util.NameIndex, consuming: util.NameIndex, no_handle: util.NameIndex, handle: util.NameIndex, obligations: util.NameIndex, copy_results: util.NameIndex, slotted: util.NameIndex }
 
 // Variant payloads use the type parameters of their enum declaration.
 function ow_data_structs(mod: parser.Module): ast.StructDecl[] {
@@ -30535,8 +30549,8 @@ function ow_decls(mod: parser.Module, snames: util.NameIndex): OwnDecls {
       rows = rows.append(i);
     }
   }
-  let dx = OwnDecls { structs: structs, struct_keys: util.name_index(keys), struct_rows: rows, snames: snames, consuming: util.name_index(names), no_handle: util.name_index(decl_names), handle: util.name_index(no), obligations: util.name_index(obligations), copy_results: util.name_index([]) };
-  return ow_classify_decls(dx, decl_names);
+  let dx = OwnDecls { structs: structs, struct_keys: util.name_index(keys), struct_rows: rows, snames: snames, consuming: util.name_index(names), no_handle: util.name_index(decl_names), handle: util.name_index(no), obligations: util.name_index(obligations), copy_results: util.name_index([]), slotted: util.name_index([]) };
+  return ow_slotted_decls(ow_classify_decls(dx, decl_names));
 }
 
 function ow_value_decl(name: string, structs: ast.StructDecl[], snames: util.NameIndex): boolean {
