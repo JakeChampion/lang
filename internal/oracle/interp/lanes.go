@@ -362,6 +362,8 @@ func (i *Interp) registerLaneBuiltins() {
 			}
 			return out, nil
 		}}
+		// An array holds the elements of a view also.
+		i.Builtins[p+"load_view"] = i.Builtins[p+"load"]
 		i.Builtins[p+"load_ptr"] = &Builtin{Fn: func(ip *Interp, args []Value) (Value, error) {
 			if len(args) != 1 {
 				return nil, fmt.Errorf("vector load requires an address")

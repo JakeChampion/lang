@@ -16684,7 +16684,7 @@ func isFloat(t ast.Type) bool {
 	return ok
 }
 
-var laneBuiltinVerbs = []string{"swap_halves", "reverse", "zip_lo", "zip_hi", "splat", "of", "lane_bits", "lane", "bitmask", "mul_add", "sqrt", "abs", "floor", "round", "min", "max", "lt", "ne", "select", "load", "with", "load_bytes", "with_bytes", "store", "load_ptr"}
+var laneBuiltinVerbs = []string{"swap_halves", "reverse", "zip_lo", "zip_hi", "splat", "of", "lane_bits", "lane", "bitmask", "mul_add", "sqrt", "abs", "floor", "round", "min", "max", "lt", "ne", "select", "load", "load_view", "with", "load_bytes", "with_bytes", "store", "load_ptr"}
 
 func (c *checker) registerLaneBuiltins() {
 	i32 := ast.NumberType{}
@@ -16706,6 +16706,7 @@ func (c *checker) registerLaneBuiltins() {
 			"mul_add":    {Params: []ast.Type{lt, lt, lt}, Result: lt},
 			"select":     {Params: []ast.Type{lt, lt, lt}, Result: lt},
 			"load":       {Params: []ast.Type{arr, i32}, Result: lt},
+			"load_view":  {Params: []ast.Type{ast.SliceType{Elem: e}, i32}, Result: lt},
 			"with":       {Params: []ast.Type{arr, i32, lt}, Result: arr},
 			"load_bytes": {Params: []ast.Type{bytes, i32}, Result: lt},
 			"with_bytes": {Params: []ast.Type{bytes, i32, lt}, Result: bytes},

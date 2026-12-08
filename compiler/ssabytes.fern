@@ -118,10 +118,12 @@ function decoded_read(op: ir.Op, base: i32, index: i32): ir.Op[] {
     ops = joined(ops, [ir.op_load_local(index), ir.op_load_local(base + 1), ir.op_bin("ge_u", 0, false)]);
     ops = abort_if(ops);
   }
-  // A lane read takes 16 bytes from the index. The index is below the
-  // length here, so the sum does not wrap.
+  // A lane read takes 16 bytes from the index of a view of bytes, and
+  // otherwise one element for each lane. The index is below the length here,
+  // so the sum does not wrap.
   if (op.str == element_name() && op.i32_imm == 0 && op.kind_tag == ir.kind_id("vget")) {
-    ops = joined(ops, [ir.op_load_local(index), ir.op_const_i32(16), ir.op_bin("add", 0, false), ir.op_load_local(base + 1), ir.op_bin("gt_u", 0, false)]);
+    let span = if (op.unsigned) { 16 } else { 128 / op.width };
+    ops = joined(ops, [ir.op_load_local(index), ir.op_const_i32(span), ir.op_bin("add", 0, false), ir.op_load_local(base + 1), ir.op_bin("gt_u", 0, false)]);
     ops = abort_if(ops);
   }
   if (op.str == element_name()) {

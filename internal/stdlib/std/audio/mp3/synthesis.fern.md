@@ -341,23 +341,23 @@ function dct32x4_into(own samples: f32[], base: i32, groups: i32, own t: f32[]):
   return (samples, t);
 }
 
-function pair4(z: f32[], at: i32): f32x4 {
-  let a = (__f32x4_load(z, at + 14 * 64) - __f32x4_load(z, at)) * __f32x4_splat(29.0f32);
-  a += (__f32x4_load(z, at + 64) + __f32x4_load(z, at + 13 * 64)) * __f32x4_splat(213.0f32);
-  a += (__f32x4_load(z, at + 12 * 64) - __f32x4_load(z, at + 2 * 64)) * __f32x4_splat(459.0f32);
-  a += (__f32x4_load(z, at + 3 * 64) + __f32x4_load(z, at + 11 * 64)) * __f32x4_splat(2037.0f32);
-  a += (__f32x4_load(z, at + 10 * 64) - __f32x4_load(z, at + 4 * 64)) * __f32x4_splat(5153.0f32);
-  a += (__f32x4_load(z, at + 5 * 64) + __f32x4_load(z, at + 9 * 64)) * __f32x4_splat(6574.0f32);
-  a += (__f32x4_load(z, at + 8 * 64) - __f32x4_load(z, at + 6 * 64)) * __f32x4_splat(37489.0f32);
-  a += __f32x4_load(z, at + 7 * 64) * __f32x4_splat(75038.0f32);
-  let b = __f32x4_load(z, at + 14 * 64) * __f32x4_splat(104.0f32);
-  b += __f32x4_load(z, at + 12 * 64) * __f32x4_splat(1567.0f32);
-  b += __f32x4_load(z, at + 10 * 64) * __f32x4_splat(9727.0f32);
-  b += __f32x4_load(z, at + 8 * 64) * __f32x4_splat(64019.0f32);
-  b += __f32x4_load(z, at + 6 * 64) * __f32x4_splat(-9975.0f32);
-  b += __f32x4_load(z, at + 4 * 64) * __f32x4_splat(-45.0f32);
-  b += __f32x4_load(z, at + 2 * 64) * __f32x4_splat(146.0f32);
-  b += __f32x4_load(z, at) * __f32x4_splat(-5.0f32);
+function pair4(z: [f32], at: i32): f32x4 {
+  let a = (__f32x4_load_view(z, at + 14 * 64) - __f32x4_load_view(z, at)) * __f32x4_splat(29.0f32);
+  a += (__f32x4_load_view(z, at + 64) + __f32x4_load_view(z, at + 13 * 64)) * __f32x4_splat(213.0f32);
+  a += (__f32x4_load_view(z, at + 12 * 64) - __f32x4_load_view(z, at + 2 * 64)) * __f32x4_splat(459.0f32);
+  a += (__f32x4_load_view(z, at + 3 * 64) + __f32x4_load_view(z, at + 11 * 64)) * __f32x4_splat(2037.0f32);
+  a += (__f32x4_load_view(z, at + 10 * 64) - __f32x4_load_view(z, at + 4 * 64)) * __f32x4_splat(5153.0f32);
+  a += (__f32x4_load_view(z, at + 5 * 64) + __f32x4_load_view(z, at + 9 * 64)) * __f32x4_splat(6574.0f32);
+  a += (__f32x4_load_view(z, at + 8 * 64) - __f32x4_load_view(z, at + 6 * 64)) * __f32x4_splat(37489.0f32);
+  a += __f32x4_load_view(z, at + 7 * 64) * __f32x4_splat(75038.0f32);
+  let b = __f32x4_load_view(z, at + 14 * 64) * __f32x4_splat(104.0f32);
+  b += __f32x4_load_view(z, at + 12 * 64) * __f32x4_splat(1567.0f32);
+  b += __f32x4_load_view(z, at + 10 * 64) * __f32x4_splat(9727.0f32);
+  b += __f32x4_load_view(z, at + 8 * 64) * __f32x4_splat(64019.0f32);
+  b += __f32x4_load_view(z, at + 6 * 64) * __f32x4_splat(-9975.0f32);
+  b += __f32x4_load_view(z, at + 4 * 64) * __f32x4_splat(-45.0f32);
+  b += __f32x4_load_view(z, at + 2 * 64) * __f32x4_splat(146.0f32);
+  b += __f32x4_load_view(z, at) * __f32x4_splat(-5.0f32);
   return __f32x4_of(__f32x4_lane(a, 0), __f32x4_lane(a, 1), __f32x4_lane(b, 2), __f32x4_lane(b, 3)) / __f32x4_splat(32768.0f32);
 }
 
@@ -427,16 +427,16 @@ function synth(samples: [f32], base: i32, channels: i32, own lines: f32[], offse
 // An MPEG-2 frame uses the space of one granule.
 pub const FRAME_LINES: i32 = 960 + 36 * 64;
 
-function seed(own lines: f32[], history: f32[]): f32[] {
+function seed(own lines: f32[], history: [f32]): f32[] {
   for i in 0..240 {
-    lines = __f32x4_with(lines, i * 4, __f32x4_load(history, i * 4));
+    lines = __f32x4_with(lines, i * 4, __f32x4_load_view(history, i * 4));
   }
   return lines;
 }
 
 // The caller keeps `lines` between frames. Only the history is copied, because `synth`
 // writes each new line before it reads it. An array of another length is replaced.
-pub function frame_lines_into(own lines: f32[], history: f32[]): f32[] {
+pub function frame_lines_into(own lines: f32[], history: [f32]): f32[] {
   if (lines.len() != FRAME_LINES) {
     lines = spectral.zeros(FRAME_LINES);
   }
@@ -444,15 +444,15 @@ pub function frame_lines_into(own lines: f32[], history: f32[]): f32[] {
 }
 
 // A mono stream keeps the odd history entries.
-function history_at(own history: f32[], lines: f32[], channels: i32, at: i32): f32[] {
+function history_at(own history: f32[], lines: [f32], channels: i32, at: i32): f32[] {
   if (channels == 2) {
     for i in 0..240 {
-      history = __f32x4_with(history, i * 4, __f32x4_load(lines, at + i * 4));
+      history = __f32x4_with(history, i * 4, __f32x4_load_view(lines, at + i * 4));
     }
     return history;
   }
   for i in 0..240 {
-    let next = __f32x4_load(lines, at + i * 4);
+    let next = __f32x4_load_view(lines, at + i * 4);
     let old = __f32x4_load(history, i * 4);
     history = __f32x4_with(history, i * 4, __f32x4_of(__f32x4_lane(next, 0), __f32x4_lane(old, 1), __f32x4_lane(next, 2), __f32x4_lane(old, 3)));
   }
@@ -460,7 +460,7 @@ function history_at(own history: f32[], lines: f32[], channels: i32, at: i32): f
 }
 
 // The new history is the 15 columns after the last of `granules` granules.
-pub function frame_history(own history: f32[], lines: f32[], channels: i32, granules: i32): f32[] {
+pub function frame_history(own history: f32[], lines: [f32], channels: i32, granules: i32): f32[] {
   return history_at(history, lines, channels, granules * 18 * 64);
 }
 
