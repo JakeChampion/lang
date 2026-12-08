@@ -304,3 +304,35 @@ function main(): i32 {
 		t.Fatalf("mutants of f: want none missed:\n%s", out)
 	}
 }
+
+// TestSelfHostRcCertifyCountedLoopBeforeExit pins that a counted loop before
+// a call of exit ends (#19869). Inlined into main, inline_tiny_leaves indexes
+// an empty literal, so the path goes to exit(134). On the way a loop releases
+// the elements of mod.funcs, and the releases of two values come after the
+// exit. The loop counts up to the length of an array that it only reads, so
+// every path ends at the exit and those values do not leak.
+func TestSelfHostRcCertifyCountedLoopBeforeExit(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(copySelfHostTree(t), "certify_probe.fern")
+	prog := `import "./ircore";
+import "./parser";
+import "./lexer";
+import "./irtables";
+
+function main(): i32 {
+  let m = parser.parse_module(lexer.tokenize("function main(): i32 { return 0; }"));
+  let c: irtables.LowerResult[] = [];
+  return ircore.inline_tiny_leaves(m, c).len();
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=report", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("report compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census main tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("main: want every value proved and no finding:\n%s", strings.Join(regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: (census|finding) main\b.*$`).FindAllString(out, -1), "\n"))
+	}
+}

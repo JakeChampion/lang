@@ -649,7 +649,8 @@ or with type arguments) rather than falling through.
 nothing of the plan. A branch on a comparison of two constants, or of a
 value with itself, goes only to the side it takes (`irverifygate.decided`). A call of `exit` ends its path, and
 a block whose every path ends at one releases nothing: no value dies on an
-edge into it. Thus the certifier walks no edge that no run takes. It accounts per path the units the frame holds: an
+edge into it. A loop on such a path ends when it counts up by one to a bound
+that it does not change and holds no inner loop (`counted_doomed`). Thus the certifier walks no edge that no run takes. It accounts per path the units the frame holds: an
 allocation or owned call result is a fresh unit, a counted parameter a unit
 handed in, a load, a borrowed parameter or an address into a box nothing; a retain adds one; a
 release, a move into a callee or container and a return each spend one. A
