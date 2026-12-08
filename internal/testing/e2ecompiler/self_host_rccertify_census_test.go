@@ -354,6 +354,61 @@ function main(): i32 {
 	}
 }
 
+// TestSelfHostRcCertifyConcatOfALiveArray pins the count of an array that
+// stays live after `__fern_arr_concat` grows a copy of it. On the edge where
+// the result is the array, the result holds only the unit that the call took.
+// On the other edge the caller releases that unit. Thus both edges give the
+// array one unit. The array starts as a literal, and on that path the result
+// is the literal too.
+func TestSelfHostRcCertifyConcatOfALiveArray(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `function append_all(into: i32[], more: i32[]): i32[] {
+  for i in 0..more.len() {
+    into = into.append(more[i]);
+  }
+  return into;
+}
+
+@noinline
+function f(xs: i32[]): i32 {
+  let words: i32[] = [-1, -1];
+  let scalar: i32[] = [-1, -1, -1];
+  let n = 0;
+  for x in xs {
+    if (x == 1) {
+      words = words.with(0, x);
+      continue;
+    }
+    for lane in append_all(words, scalar) {
+      if (lane >= n) {
+        n = lane + 1;
+      }
+    }
+  }
+  return n;
+}
+
+function main(): i32 {
+  return f([1, 2, 3]);
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census f tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("f: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants f refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of f: want none missed:\n%s", out)
+	}
+}
+
 // TestSelfHostRcCertifyCountedLoopBeforeExit pins that a counted loop before
 // a call of exit ends (#19869). Inlined into main, inline_tiny_leaves indexes
 // an empty literal, so the path goes to exit(134). On the way a loop releases
