@@ -54,7 +54,7 @@ The cases themselves are run by `TestFernFixtures` like any other, so
 "pinned" means the behaviour is checked on every backend the case opts
 into, not merely that a file exists.
 
-**203 of 206** claims are pinned by a conformance case. The remaining
+**206 of 209** claims are pinned by a conformance case. The remaining
 **three are freedoms** — see below. There are no gaps left.
 
 ## Freedoms are not gaps
@@ -278,6 +278,9 @@ of them.
 | `RH-70` | `docs/security/HANDLE-AUDIT.md` | A loan of a sibling field, and a loan used before a field move, stay usable, and each name of a destructured let in a loop body and each for-each variable is fresh each round | `handle_field_moved_beside_other_loans` |
 | `RH-71` | `docs/security/HANDLE-AUDIT.md` | A declared type with a method that consumes its receiver is a handle to a closure result, so a use of the result after the close of a capture is refused (`E050`) | `diag_e050_declared_handle_returned_by_closure` |
 | `RH-72` | `docs/security/HANDLE-AUDIT.md` | A record that holds a handle borrows from each capture of the closure that returns it, so a use of the record after an `own` parameter takes the capture is refused (`E050`) | `diag_e050_record_returned_by_closure` |
+| `RH-73` | `docs/security/HANDLE-AUDIT.md` | The result of a closure that returns a captured handle of a declared type is usable before the close. A field of plain data that it holds is usable after the close | `declared_handle_from_closure_used_before_the_close` |
+| `RH-74` | `docs/security/HANDLE-AUDIT.md` | A method call takes its loans from the declared method, so an argument that moves into an `own` parameter lends nothing to the result | `a_method_result_takes_no_loan_of_its_owned_argument` |
+| `RH-75` | `docs/security/HANDLE-AUDIT.md` | A callback whose type gives an `own` result returns a fresh value, so the result borrows from no argument | `an_owned_callback_result_takes_no_loan` |
 
 | `OR-01` | `docs/OWNED-RESULTS.md` | A checked owned result remains available through generic callbacks, function-valued fields, and nested fields of named locals. `checked_owned_nested_results` covers scalar copies before a field transfer | `checked_owned_results` |
 | `OR-02` | `docs/OWNED-RESULTS.md` | An owned generic result cannot transfer a borrowed parameter without a copy contract (`E051`) | `diag_e051_checked_result_borrows` |
