@@ -105,6 +105,23 @@ function on_each_turn(path: string): Result[i32, IoError] {
   return Ok(close_all(ws));
 }
 
+// A `continue` can go to the next turn before the assignment that replaces
+// the local.
+function replaced_on_some_turns(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let ws: Writer[] = [];
+  let i = 0;
+  while (i < 3) {
+    ws = ws.append(w);
+    i += 1;
+    if (i == 2) {
+      continue;
+    }
+    w = open_writer(path)?;
+  }
+  return Ok(close_all(ws));
+}
+
 // An `own` parameter: a borrowed element, and an element of the array itself.
 function own_binding(own ws: Writer[], w: Writer): i32 {
   ws = ws.append(w);

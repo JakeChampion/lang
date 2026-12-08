@@ -23820,7 +23820,7 @@ function lu_part_owned(fx: LuFn, target: string, v: ast.Expr, seen: string[]): b
     return true;
   }
   if let ast.ExprIdent(src) = v {
-    if (!lu_is_last(fx, src) || lu_read_repeats(fx, src, lu_binding_depth(fx, src.name))) {
+    if (!lu_replaced_after(fx.body, src) && (!lu_is_last(fx, src) || lu_read_repeats(fx, src, lu_binding_depth(fx, src.name)))) {
       return false;
     }
     return lu_owned_name(fx, src.name, seen.append(target)) || lu_moved_payload(fx, src.name, seen) || lu_moved_element(fx, src.name);
@@ -23833,6 +23833,56 @@ function lu_part_owned(fx: LuFn, target: string, v: ast.Expr, seen: string[]): b
   }
   if let Some(parts) = lu_update_parts(fx, v, "") {
     return lu_parts_owned(fx, target, parts, seen);
+  }
+  return false;
+}
+
+// The read at `src` is the last read of its value: a later statement of its
+// block assigns the name again, and no statement from the read to that
+// assignment names it again or leaves the block.
+function lu_replaced_after(body: ast.Stmt[], src: ast.ExprIdent): boolean {
+  let at = lu_place(src.line, src.col);
+  for k in 0..body.len() {
+    let span = lu_span(body[k]);
+    if (span.first <= at && at <= span.last) {
+      let inner = lu_bodies(body[k]);
+      for b in inner {
+        if (lu_replaced_after(b, src)) {
+          return true;
+        }
+      }
+      return inner.len() == 0 && lu_mentions(body[k], src.name) == 1 && lu_assigned_next(body, k + 1, src.name);
+    }
+  }
+  return false;
+}
+
+function lu_assigned_next(body: ast.Stmt[], from: i32, name: string): boolean {
+  for j in from..body.len() {
+    let st = body[j];
+    if let ast.StmtAssign(a) = st {
+      if (a.target == name) {
+        return lu_mentions(st, name) == 1;
+      }
+    }
+    if (!lu_plain_stmt(st) || lu_mentions(st, name) > 0 || util.has_str(lu_var_names(st, []), name)) {
+      return false;
+    }
+  }
+  return false;
+}
+
+// A let, an assignment or an expression statement: the run goes on to the
+// next statement of the block.
+function lu_plain_stmt(st: ast.Stmt): boolean {
+  if let ast.StmtVar(_) = st {
+    return true;
+  }
+  if let ast.StmtAssign(_) = st {
+    return true;
+  }
+  if let ast.StmtExpr(_) = st {
+    return true;
   }
   return false;
 }
