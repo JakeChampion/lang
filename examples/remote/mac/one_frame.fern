@@ -1,0 +1,36 @@
+// Captures one picture of the first display of the Mac and prints its size
+// and the sum of its pixels. The first run makes the system ask for the
+// Screen Recording permission.
+//
+//   bin/fern -target arm64-darwin -o one_frame examples/remote/mac/one_frame.fern
+import "./capture";
+
+const WAIT_MILLIS: i32 = 10000;
+
+function main(): i32 {
+  let c = match (capture.open(WAIT_MILLIS)) {
+    Ok(c) => c,
+    Err(e) => {
+      print("capture: " + e.message());
+      return 1;
+    },
+  };
+  let asked = c.size();
+  let got = capture.next(c, WAIT_MILLIS);
+  capture.close(c);
+  match (got) {
+    Ok(picture) => {
+      let sum = 0u64;
+      for pixel in picture.pixels {
+        sum += (pixel & 0xFFFFFF as u32) as u64;
+      }
+      print("asked for " + asked.width.to_string() + " x " + asked.height.to_string());
+      print("picture " + picture.format.width.to_string() + " x " + picture.format.height.to_string() + ", " + picture.pixels.len().to_string() + " pixels, sum " + sum.to_string());
+      return 0;
+    },
+    Err(e) => {
+      print("capture: " + e.message());
+      return 1;
+    }
+  }
+}
