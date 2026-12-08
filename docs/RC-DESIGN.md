@@ -659,18 +659,24 @@ no unit, and a retain or a
 release of it does nothing, because every retain and release skips an
 immortal box. On the edge where a test finds a value null, the value holds no
 unit. A retain or a release of it on that path does nothing (`null_word`). A join takes the count of the other paths
-(`TestSelfHostRcCertifyReleaseOfAProvedNull`). A word of a call result
+(`TestSelfHostRcCertifyReleaseOfAProvedNull`). Thus a value is null after a
+join only where each path found it null. No path takes the edge of a later
+test where that value is not zero (`null_dead_on_edge`).
+A word of a call result
 holds a unit only in the variants that the contract of the callee names. On
 the edge where a test of the tag rules out those variants, the word holds no
 unit. A phi input that comes only past such an edge is not a box, so it does
 not make the phi hold a unit (`empty_arg`). At a join the counts are met per value. A count met with free
 is that count on some paths and free on the others: a spend of the free part
 does nothing, and a unit still held on the counted part is a leak. A
-uniqueness test skips an immortal box, so a literal is never unique. On the
-edge where `__fern_rc_is_unique` is true, a count met with free is that count
-(`unique_on_edge`). This applies only where the other edge releases the box,
-and a token of the box reads such a released box as 0. Thus both arms of the
-token hold a plain count. A null constant and a borrow are not free. Any other disagreement is unproved rather
+uniqueness test skips an immortal box, so a literal is never unique. No path
+takes the edge where `__fern_rc_is_unique` is true for a value that is free
+on each path (`literal_unique_edge`). On that edge, a count met with free is
+that count (`unique_on_edge`). This applies only where the other edge releases
+the box, or hands zero to a token of the box (`zeroes_token`). On the zero
+input of a token, the box is a literal or another holder shares it. The
+token takes no unit, and the box keeps the count of its other paths. Thus
+both arms of the token hold a plain count. A null constant and a borrow are not free. Any other disagreement is unproved rather
 than a finding. A call that returns its operand or a fresh box
 (`__fern_arr_concat`, `rcsigs.effect_kept_or_same`) leaves the operand its
 unit and gives the result a fresh one. On the edge where a test finds the two

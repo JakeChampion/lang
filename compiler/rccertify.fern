@@ -3783,10 +3783,33 @@ function unique_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
   }
   let r = w.root[c.args[0]];
   let k = w.idx[r];
-  if (k < 0 || p.state[k] < free_or(0) || !releases_root(w, t.f, r)) {
+  if (k < 0 || p.state[k] < free_or(0) || !releases_root(w, t.f, r) && !zeroes_token(w, t.f, r)) {
     return p;
   }
   return Progress { ...p, state: p.state.with(k, p.state[k] - free_or(0)) };
+}
+
+// The block `id` only hands zero to a token of the box `r`.
+function zeroes_token(w: Walk, id: i32, r: i32): boolean {
+  let bi = w.at[id];
+  if (bi < 0 || w.f.blocks[bi].term.kind_tag != ssa.TERM_BR) {
+    return false;
+  }
+  let si = w.at[w.f.blocks[bi].term.target];
+  if (si < 0) {
+    return false;
+  }
+  let s = w.f.blocks[si];
+  let pi = util.index_of_i32(s.preds, id);
+  if (pi < 0) {
+    return false;
+  }
+  for ins in s.insts {
+    if (ins.kind_tag == ssa.PHI && pi < ins.args.len() && token_box(w, ins) == r && zero_at(w, ins.args[pi])) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // The block `id` releases the box `r` with `__fern_rc_dec`.
@@ -4240,15 +4263,16 @@ function token_fed(own p: Progress, w: Walk, ins: ssa.SInst, a: i32): Fed {
     p = Progress { ...p, state: p.state.with(kb, flat(p.state[kb])) };
   }
   if (zero_at(w, a)) {
-    // A box that is a literal or holds no unit hands the token nothing.
-    if (p.state[kb] == free_or(0)) {
-      p = Progress { ...p, state: p.state.with(kb, 0) };
+    // A box that is a literal or that another holder shares hands the token
+    // nothing. A retain or a release of a literal does nothing, so the box
+    // keeps the count of the other paths.
+    if (p.state[kb] >= free_or(0) && p.state[kb] <= free_or(cap())) {
+      p = Progress { ...p, state: p.state.with(kb, p.state[kb] - free_or(0)) };
     }
     let held = p.state[kb];
-    if (held < 0 || held > cap()) {
-      return count_input(p, w, a);
+    if (held >= 0 && held <= cap()) {
+      p = Progress { ...p, state: p.state.with(kb, twin(t, no_side(), held)) };
     }
-    p = Progress { ...p, state: p.state.with(kb, twin(t, no_side(), held)) };
     return Fed { p: p, input: twin(t, no_side(), 0) };
   }
   if (p.state[kb] < 0 || p.state[kb] > cap()) {
@@ -4455,7 +4479,8 @@ function hand_edges(own p: Progress, w: Walk, lv: Live, bi: i32): RoundResult {
       if (e > 0) {
         p = restore_row(p, lv, bi, saved);
       }
-      if (twin_dead_on_edge(p, w, bi, ssa.successor_id(t, e))) {
+      let sid = ssa.successor_id(t, e);
+      if (twin_dead_on_edge(p, w, bi, sid) || literal_unique_edge(p, w, bi, sid) || null_dead_on_edge(p, w, bi, sid)) {
         let r = kill_edge(p, w, lv, bi, e);
         p = r.p;
         changed = changed || r.changed;
@@ -4494,6 +4519,36 @@ function reached(p: Progress, w: Walk, bi: i32): boolean {
     }
   }
   return false;
+}
+
+// A value that a test proved null is zero on every path, so no path takes
+// the edge of a later test where it is not zero.
+function null_dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): boolean {
+  let t = w.f.blocks[bi].term;
+  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
+    return false;
+  }
+  let ts = tested(w, t.cond);
+  if (ts.word < 0 || w.derived[ts.word]) {
+    return false;
+  }
+  let k = w.idx[w.root[ts.word]];
+  return k >= 0 && p.state[k] == null_word() && sid == t.t == ts.on_true;
+}
+
+// The edge where `__fern_rc_is_unique` is true, for a value that is a literal
+// on every path. A literal is never unique, so no path takes the edge.
+function literal_unique_edge(p: Progress, w: Walk, bi: i32, sid: i32): boolean {
+  let t = w.f.blocks[bi].term;
+  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f || sid != t.t) {
+    return false;
+  }
+  let c = def_in(w, t.cond);
+  if (!is_call(c, "__fern_rc_is_unique") || c.args.len() != 1 || c.args[0] < 0 || w.derived[c.args[0]]) {
+    return false;
+  }
+  let k = w.idx[w.root[c.args[0]]];
+  return k >= 0 && p.state[k] == free();
 }
 
 // A test of a twin against its key that selects a side the twin does not
