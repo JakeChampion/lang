@@ -1,0 +1,46 @@
+// A float lane load from a view reads the elements of the view. The view is
+// an array, a part of an array, and a part of a part.
+
+import "std/f64";
+
+@noinline
+function sum4(xs: [f32], at: i32): f64 {
+    let v: f32x4 = __f32x4_load_view(xs, at);
+    return (__f32x4_lane(v, 0) + __f32x4_lane(v, 1) + __f32x4_lane(v, 2) + __f32x4_lane(v, 3)) as f64;
+}
+
+@noinline
+function sum2(xs: [f64], at: i32): f64 {
+    let v: f64x2 = __f64x2_load_view(xs, at);
+    return __f64x2_lane(v, 0) + __f64x2_lane(v, 1);
+}
+
+@noinline
+function total(xs: [f32]): f64 {
+    let acc: f32x4 = __f32x4_splat(0.0);
+    let i: i32 = 0;
+    while (i + 4 <= xs.len()) {
+        acc = acc + __f32x4_load_view(xs, i);
+        i = i + 4;
+    }
+    return (__f32x4_lane(acc, 0) + __f32x4_lane(acc, 1) + __f32x4_lane(acc, 2) + __f32x4_lane(acc, 3)) as f64;
+}
+
+function main(): i32 {
+    let fs: f32[] = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5];
+    print(sum4(fs, 0).to_string());
+    print(sum4(fs, 5).to_string());
+    let part: [f32] = fs[1:7];
+    print(sum4(part, 0).to_string());
+    print(sum4(part, 2).to_string());
+    let inner: [f32] = part[1:5];
+    print(sum4(inner, 0).to_string());
+    print(total(fs).to_string());
+    print(total(part).to_string());
+    let ds: f64[] = [1.0, 2.0, 4.0, 8.0, 16.0];
+    print(sum2(ds, 3).to_string());
+    let tail: [f64] = ds[1:4];
+    print(sum2(tail, 0).to_string());
+    print(sum2(tail, 1).to_string());
+    return 0;
+}

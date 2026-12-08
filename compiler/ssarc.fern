@@ -4434,17 +4434,6 @@ function types_error(f: ssasem.Func, view: ssaunits.SchemaView): string {
   return "";
 }
 
-function lane_view_read(f: ssasem.Func, ins: ssa.SInst): boolean {
-  if (ins.kind_tag != ssasem.array_get() || ins.result < 0 || !typeinfo.is_array_view(f.values[ins.args[0]])) {
-    return false;
-  }
-  if let typeinfo.TypeLanes(_) = f.values[ins.result] {
-    // A read of 16 bytes from a view of bytes has a lowering.
-    return ins.str != "lane_bytes" || !ssasem.is_byte_view(f.values[ins.args[0]]);
-  }
-  return false;
-}
-
 function validate(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: irtables.StructTab, view: ssaunits.SchemaView): string {
   let why = "";
   if (util.verify_on()) {
@@ -4464,9 +4453,6 @@ function validate(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: irtab
       }
       if (dyn_call(ins) && !consecutive(ins.args)) {
         return "dyn call operands are not consecutive slots";
-      }
-      if (lane_view_read(f, ins)) {
-        return "lane read of an array view";
       }
       if (builds(ins.kind_tag)) {
         why = construction_error(f, ins, structs);
@@ -5245,7 +5231,11 @@ function container_access(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.S
       return emit(r, op);
     }
     if (ins.imm == ssasem.lane_span_proven()) {
-      return got_elem(r, ir.in_bounds(arr_get_op(f.values[ins.result], false, f)), f.values[ins.result]);
+      let op = ir.in_bounds(arr_get_op(f.values[ins.result], false, f));
+      if (typeinfo.is_array_view(f.values[ins.args[0]])) {
+        op = ssabytes.element(ins.args[0], op);
+      }
+      return got_elem(r, op, f.values[ins.result]);
     }
     if (typeinfo.is_array_view(f.values[ins.args[0]]) && ins.imm == ssasem.check_only()) {
       return emit(r, ssabytes.check(ins.args[0]));

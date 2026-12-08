@@ -4141,8 +4141,8 @@ function lane_memory(name: string, c: ast.ExprCall, s: State): Value {
     return xs;
   }
   let verb = typeinfo.lane_builtin_verb(name);
-  // An array of bytes is a view of bytes also.
-  let viewed = verb == "load_view" && ssasem.is_byte_array(xs.s.values[xs.id]);
+  // An array is a view of its elements also.
+  let viewed = verb == "load_view" && semtypes.equal(typeinfo.array_elem(xs.s.values[xs.id]), typeinfo.array_elem(arr));
   if (!semtypes.equal(xs.s.values[xs.id], arr) && !viewed) {
     return refused(xs.s, "lane array type");
   }
