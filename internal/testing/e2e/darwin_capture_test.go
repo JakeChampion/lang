@@ -103,3 +103,21 @@ func TestArm64DarwinRemoteHost(t *testing.T) {
 		t.Fatalf("the host: %v\n%s\n%s", err, strings.Join(rest, "\n"), hostErr.String())
 	}
 }
+
+// examples/remote/mac/move_pointer.fern moves the pointer with CoreGraphics
+// events and reads the position back from the system. A Mac with no
+// Accessibility permission for the test refuses, and the program says so.
+func TestArm64DarwinPointerInjection(t *testing.T) {
+	bin := buildRemoteForDarwin(t, "mac", "move_pointer.fern")
+	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
+		t.Logf("build check only: %s/%s cannot run an arm64 Mach-O", runtime.GOOS, runtime.GOARCH)
+		return
+	}
+	out, err := exec.Command(bin).CombinedOutput()
+	text := string(out)
+	t.Logf("move_pointer: %v\n%s", err, text)
+	if err == nil && strings.HasPrefix(text, "pointer at ") || text == "input: no permission\n" {
+		return
+	}
+	t.Fatalf("run: %v, output %q, want the two positions or the refusal", err, text)
+}
