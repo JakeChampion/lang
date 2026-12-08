@@ -283,8 +283,9 @@ Mac comes first, because CI can test it today.
    that order. The `macos-15` lane tests each step.
 5. **`std/objc`** (#19784), then one captured frame from ScreenCaptureKit
    (M1 host half). `examples/remote/mac/capture.fern` has the stream and
-   `one_frame.fern` prints one picture. The host program for macOS that
-   sends the pictures to a client is not done.
+   `one_frame.fern` prints one picture. `examples/remote/mac/remote_host.fern`
+   sends the pictures to a client, and `TestArm64DarwinRemoteHost` runs it
+   with a client process on the macOS lane.
 6. **Application bundle and signature** (#19785), so that the permissions
    stay after a build. `fern -app` is done. A test of a kept permission
    needs a Mac and a person to approve the prompt.
