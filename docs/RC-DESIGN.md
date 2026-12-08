@@ -677,7 +677,8 @@ literal or another holder shares it. The token takes no unit, and the box
 keeps the count of its other paths. Thus both arms of the token hold a plain
 count. A null constant and a borrow are not free. Any other disagreement is unproved rather
 than a finding. A call that returns its operand or a fresh box
-(`__fern_arr_concat`, `rcsigs.effect_kept_or_same`) leaves the operand its
+(`__fern_arr_concat`, `__map_cow_inplace`,
+`rcsigs.effect_kept_or_same`) leaves the operand its
 unit and gives the result a fresh one. On the edge where a test finds the two
 are one box, the fresh unit goes. The result holds the unit that the call
 took from the operand, and the operand keeps the rest. The other edge
