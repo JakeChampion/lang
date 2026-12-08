@@ -341,6 +341,7 @@ var stdlibModuleReach = map[string]string{
 	"std/markdown/tags":                       "",
 	"std/markdown/utf8":                       "",
 	"std/math":                                "",
+	"std/mdns":                                "fs,host,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,vsock",
 	"std/metrics":                             "config,env,fs,host,ktls,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
 	"std/mitigations":                         "fs,sysinfo",
 	"std/mock_platform":                       "config,env,fs,host,ktls,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
