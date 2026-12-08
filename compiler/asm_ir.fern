@@ -10747,6 +10747,9 @@ function ssa_str_marks(op: string, s: asmcore.EmitState): asmcore.EmitState {
   if (asmcore.ssa_host_bare(op)) {
     return s.need(op);
   }
+  if (asmcore.ssa_open_call(op)) {
+    return asmcore.ssa_open_marks(op, s);
+  }
   if (op == "str_concat") {
     return s.need("str_concat");
   }
@@ -13815,9 +13818,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    pushq (%rax)\n");
   } else if (o.kind_tag == ir.K_WORKER_UNMAP) {
     s = emit_worker_unmap(s);
-  } else if (o.kind_tag == ir.K_CT_MARK) {
-    s = s.write("    call __fn___fern_" + asmcore.ct_mark_helper(o.i32_imm) + "\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("ct_mark");
   } else if (o.kind_tag == ir.K_VG_REQUEST) {
     s = s.write("    popq %rax\n    xorl %edx, %edx\n    rolq $3, %rdi\n    rolq $13, %rdi\n    rolq $61, %rdi\n    rolq $51, %rdi\n    xchgq %rbx, %rbx\n    pushq %rdx\n");
   } else if (o.kind_tag == ir.K_SIGNAL_CATCH || o.kind_tag == ir.K_SIGNAL_CATCH_INTERRUPTING) {
@@ -13831,25 +13831,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
   } else if (o.kind_tag == ir.K_SIGNAL_TAKEN) {
     s = s.write("    popq %rdi\n    call __fern_signal_taken\n    pushq %rax\n");
     s = s.need("signal_taken");
-  } else if (o.kind_tag == ir.K_OPEN_FILE) {
-    let open_mode = 438;
-    if (o.i32_imm == 193) {
-      open_mode = 384;
-    }
-    s = s.write("    popq %rdi\n    movq $" + util.i32_to_string(o.i32_imm) + ", %rsi\n    movq $" + util.i32_to_string(open_mode) + ", %rdx\n");
-    s = s.write("    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n    call __fn___fern_open_res\n    addq $24, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("open_file");
-  } else if (o.kind_tag == ir.K_OPEN_READER_WITH || o.kind_tag == ir.K_OPEN_WRITER_WITH) {
-    let open_write = 0;
-    if (o.kind_tag == ir.K_OPEN_WRITER_WITH) {
-      open_write = 1;
-    }
-    s = s.write("    popq %rsi\n    popq %rdi\n    movq $" + util.i32_to_string(open_write) + ", %rdx\n");
-    s = s.write("    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n    call __fn___fern_open_with\n    addq $24, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("open_file");
-    s = s.need("open_with");
   } else if (o.kind_tag == ir.K_HEAP_BUMP_BYTES) {
     s = emit_ir_op_heap_bump_bytes(o, s);
   } else if (o.kind_tag == ir.K_HEAP_ALLOC_COUNT) {

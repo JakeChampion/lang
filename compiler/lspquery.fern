@@ -134,7 +134,7 @@ function constant_source_node(p: Program, v: checker.QueryView, site: Site, targ
   for fd in source.pmod.funcs {
     if let Some(_) = probe_all(fd.body, raw_site).node {
       if let Some(index) = source_function(v, fd) {
-        let expr: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: target, line: site.line, col: site.col, ty: "", builtin: false });
+        let expr: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: target, line: site.line, col: site.col, ty: "", builtin: false, slot: 0 });
         return Some(Found { kind: if (site.qual.len() > 0) { K_QUALIFIED } else { K_IDENT }, expr: expr, fd: index });
       }
     }

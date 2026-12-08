@@ -950,19 +950,32 @@ pub function (x: WifiManager) object(): jni.Object {
 pub const WIFI_MANAGER_WIFI_MODE_FULL_HIGH_PERF: i32 = 3;
 
 // The class android.net.wifi.WifiManager and the IDs of its members.
-pub struct WifiManagerClass { class: usize, id_create_wifi_lock: usize }
+pub struct WifiManagerClass { class: usize, id_create_multicast_lock: usize, id_create_wifi_lock: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function wifi_manager_class(e: usize): Result[WifiManagerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/net/wifi/WifiManager")?;
+  let id_create_multicast_lock = jni.checked_id(e, class, jni.get_method_id(e, class, "createMulticastLock", "(Ljava/lang/String;)Landroid/net/wifi/WifiManager$MulticastLock;"))?;
   let id_create_wifi_lock = jni.checked_id(e, class, jni.get_method_id(e, class, "createWifiLock", "(ILjava/lang/String;)Landroid/net/wifi/WifiManager$WifiLock;"))?;
-  return Ok(WifiManagerClass { class: class, id_create_wifi_lock: id_create_wifi_lock });
+  return Ok(WifiManagerClass { class: class, id_create_multicast_lock: id_create_multicast_lock, id_create_wifi_lock: id_create_wifi_lock });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: WifiManagerClass) release(e: usize): void {
   jni.delete_global_ref(e, c.class);
+}
+
+// android.net.wifi.WifiManager.createMulticastLock(Ljava/lang/String;)Landroid/net/wifi/WifiManager$MulticastLock;
+pub function (c: WifiManagerClass) create_multicast_lock(e: usize, self: WifiManager, a0: string): Result[WifiManager_MulticastLock, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_create_multicast_lock, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(WifiManager_MulticastLock { ref: got });
 }
 
 // android.net.wifi.WifiManager.createWifiLock(ILjava/lang/String;)Landroid/net/wifi/WifiManager$WifiLock;
@@ -1024,6 +1037,52 @@ pub function (c: WifiManager_WifiLockClass) release_(e: usize, self: WifiManager
   return Ok(());
 }
 
+// A android.net.wifi.WifiManager.MulticastLock.
+pub struct WifiManager_MulticastLock { ref: usize }
+
+pub function (x: WifiManager_MulticastLock) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: WifiManager_MulticastLock) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.net.wifi.WifiManager.MulticastLock and the IDs of its members.
+pub struct WifiManager_MulticastLockClass { class: usize, id_acquire: usize, id_release_: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function wifi_manager_multicast_lock_class(e: usize): Result[WifiManager_MulticastLockClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/net/wifi/WifiManager$MulticastLock")?;
+  let id_acquire = jni.checked_id(e, class, jni.get_method_id(e, class, "acquire", "()V"))?;
+  let id_release_ = jni.checked_id(e, class, jni.get_method_id(e, class, "release", "()V"))?;
+  return Ok(WifiManager_MulticastLockClass { class: class, id_acquire: id_acquire, id_release_: id_release_ });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: WifiManager_MulticastLockClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.net.wifi.WifiManager.MulticastLock.acquire()V
+pub function (c: WifiManager_MulticastLockClass) acquire(e: usize, self: WifiManager_MulticastLock): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_acquire, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.net.wifi.WifiManager.MulticastLock.release()V
+pub function (c: WifiManager_MulticastLockClass) release_(e: usize, self: WifiManager_MulticastLock): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_release_, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
 // A android.R.drawable.
 pub struct R_drawable { ref: usize }
 
@@ -1057,7 +1116,7 @@ pub function (c: R_drawableClass) release(e: usize): void {
 }
 
 // The struct of IDs of each class of this module.
-pub struct Classes { context: ContextClass, class_loader: ClassLoaderClass, class: ClassClass, service: ServiceClass, service_info: ServiceInfoClass, intent: IntentClass, package_manager: PackageManagerClass, pending_intent: PendingIntentClass, notification_manager: NotificationManagerClass, notification_channel: NotificationChannelClass, notification: NotificationClass, notification_builder: Notification_BuilderClass, notification_action_builder: Notification_Action_BuilderClass, notification_media_style: Notification_MediaStyleClass, power_manager: PowerManagerClass, power_manager_wake_lock: PowerManager_WakeLockClass, wifi_manager: WifiManagerClass, wifi_manager_wifi_lock: WifiManager_WifiLockClass, r_drawable: R_drawableClass }
+pub struct Classes { context: ContextClass, class_loader: ClassLoaderClass, class: ClassClass, service: ServiceClass, service_info: ServiceInfoClass, intent: IntentClass, package_manager: PackageManagerClass, pending_intent: PendingIntentClass, notification_manager: NotificationManagerClass, notification_channel: NotificationChannelClass, notification: NotificationClass, notification_builder: Notification_BuilderClass, notification_action_builder: Notification_Action_BuilderClass, notification_media_style: Notification_MediaStyleClass, power_manager: PowerManagerClass, power_manager_wake_lock: PowerManager_WakeLockClass, wifi_manager: WifiManagerClass, wifi_manager_wifi_lock: WifiManager_WifiLockClass, wifi_manager_multicast_lock: WifiManager_MulticastLockClass, r_drawable: R_drawableClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
 function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
@@ -1111,8 +1170,10 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
   made = made.append(wifi_manager.class);
   let wifi_manager_wifi_lock = deleted_on_error(e, wifi_manager_wifi_lock_class(e), made)?;
   made = made.append(wifi_manager_wifi_lock.class);
+  let wifi_manager_multicast_lock = deleted_on_error(e, wifi_manager_multicast_lock_class(e), made)?;
+  made = made.append(wifi_manager_multicast_lock.class);
   let r_drawable = deleted_on_error(e, r_drawable_class(e), made)?;
-  return Ok(Classes { context: context, class_loader: class_loader, class: class, service: service, service_info: service_info, intent: intent, package_manager: package_manager, pending_intent: pending_intent, notification_manager: notification_manager, notification_channel: notification_channel, notification: notification, notification_builder: notification_builder, notification_action_builder: notification_action_builder, notification_media_style: notification_media_style, power_manager: power_manager, power_manager_wake_lock: power_manager_wake_lock, wifi_manager: wifi_manager, wifi_manager_wifi_lock: wifi_manager_wifi_lock, r_drawable: r_drawable });
+  return Ok(Classes { context: context, class_loader: class_loader, class: class, service: service, service_info: service_info, intent: intent, package_manager: package_manager, pending_intent: pending_intent, notification_manager: notification_manager, notification_channel: notification_channel, notification: notification, notification_builder: notification_builder, notification_action_builder: notification_action_builder, notification_media_style: notification_media_style, power_manager: power_manager, power_manager_wake_lock: power_manager_wake_lock, wifi_manager: wifi_manager, wifi_manager_wifi_lock: wifi_manager_wifi_lock, wifi_manager_multicast_lock: wifi_manager_multicast_lock, r_drawable: r_drawable });
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
@@ -1135,5 +1196,6 @@ pub function (c: Classes) release(e: usize): void {
   c.power_manager_wake_lock.release(e);
   c.wifi_manager.release(e);
   c.wifi_manager_wifi_lock.release(e);
+  c.wifi_manager_multicast_lock.release(e);
   c.r_drawable.release(e);
 }

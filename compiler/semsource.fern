@@ -5166,7 +5166,7 @@ function bind_scalar_pattern(a: ast.MatchArm, scrut: i32, s: State): State {
   let whole = s.values[scrut];
   s = State { ...s, scope: checker.arm_scope(a, s.scope, whole) };
   for name in cells {
-    let init: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: name, line: a.line, col: a.col, ty: "", builtin: false });
+    let init: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: name, line: a.line, col: a.col, ty: "", builtin: false, slot: 0 });
     s = stmt(capturebox.cell_decl(name, typeinfo.spelling(whole), init, a.line, a.col), s);
   }
   return s;

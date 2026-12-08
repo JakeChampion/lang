@@ -381,23 +381,29 @@ function synth(samples: [f32], base: i32, channels: i32, own lines: f32[], offse
     lines = lines.with(z + 4 * i + 2, samples[base + 1 + 18 * (31 - i)]).with(z + 4 * i + 3, samples[right + 1 + 18 * (31 - i)]);
     lines = lines.with(z + 4 * (i + 16), samples[base + 1 + 18 * (1 + i)]).with(z + 4 * (i + 16) + 1, samples[right + 1 + 18 * (1 + i)]);
     lines = lines.with(z + 4 * (i - 16) + 2, samples[base + 18 * (1 + i)]).with(z + 4 * (i - 16) + 3, samples[right + 18 * (1 + i)]);
-    for k in 0..8 {
-      let w0 = tables.G_WIN[wa];
-      let w1 = tables.G_WIN[wa + 1];
-      wa += 2;
-      let vz = __f32x4_load(lines, z + 4 * i - k * 64);
-      let vy = __f32x4_load(lines, z + 4 * i - (15 - k) * 64);
-      let w0v = __f32x4_splat(w0);
-      let w1v = __f32x4_splat(w1);
-      let bv = vz * w1v + vy * w0v;
-      let av = if ((k & 1) != 0) { vy * w1v - vz * w0v } else { vz * w0v - vy * w1v };
-      if (k == 0) {
+    for pair in 0..4 {
+      let near = z + 4 * i - pair * 128;
+      let far = z + 4 * i - (15 - pair * 2) * 64;
+      let vz = __f32x4_load(lines, near);
+      let vy = __f32x4_load(lines, far);
+      let w0 = __f32x4_splat(tables.G_WIN[wa]);
+      let w1 = __f32x4_splat(tables.G_WIN[wa + 1]);
+      let av = vz * w0 - vy * w1;
+      let bv = vz * w1 + vy * w0;
+      if (pair == 0) {
         a = av;
         b = bv;
       } else {
         a += av;
         b += bv;
       }
+      vz = __f32x4_load(lines, near - 64);
+      vy = __f32x4_load(lines, far + 64);
+      w0 = __f32x4_splat(tables.G_WIN[wa + 2]);
+      w1 = __f32x4_splat(tables.G_WIN[wa + 3]);
+      wa += 4;
+      a += vy * w1 - vz * w0;
+      b += vz * w1 + vy * w0;
     }
     // Scaling by 2^-15 gives the same bits as a division by 32768.
     a *= __f32x4_splat(0.000030517578125f32);
@@ -421,26 +427,41 @@ function synth(samples: [f32], base: i32, channels: i32, own lines: f32[], offse
 // An MPEG-2 frame uses the space of one granule.
 pub const FRAME_LINES: i32 = 960 + 36 * 64;
 
-// The caller keeps `lines` between frames. Only the history is copied, because `synth`
-// writes each new line before it reads it. An array of another length is replaced.
-pub function frame_lines_into(own lines: f32[], history: [f32]): f32[] {
-  if (lines.len() != FRAME_LINES) {
-    lines = spectral.zeros(FRAME_LINES);
-  }
-  for i in 0..960 {
-    lines = lines.with(i, history[i]);
+function seed(own lines: f32[], history: f32[]): f32[] {
+  for i in 0..240 {
+    lines = __f32x4_with(lines, i * 4, __f32x4_load(history, i * 4));
   }
   return lines;
 }
 
-// The new history is the 15 columns after the last of `granules` granules.
-pub function frame_history(own history: f32[], lines: [f32], channels: i32, granules: i32): f32[] {
-  for i in 0..960 {
-    if (channels == 2 || (i & 1) == 0) {
-      history = history.with(i, lines[granules * 18 * 64 + i]);
+// The caller keeps `lines` between frames. Only the history is copied, because `synth`
+// writes each new line before it reads it. An array of another length is replaced.
+pub function frame_lines_into(own lines: f32[], history: f32[]): f32[] {
+  if (lines.len() != FRAME_LINES) {
+    lines = spectral.zeros(FRAME_LINES);
+  }
+  return seed(lines, history);
+}
+
+// A mono stream keeps the odd history entries.
+function history_at(own history: f32[], lines: f32[], channels: i32, at: i32): f32[] {
+  if (channels == 2) {
+    for i in 0..240 {
+      history = __f32x4_with(history, i * 4, __f32x4_load(lines, at + i * 4));
     }
+    return history;
+  }
+  for i in 0..240 {
+    let next = __f32x4_load(lines, at + i * 4);
+    let old = __f32x4_load(history, i * 4);
+    history = __f32x4_with(history, i * 4, __f32x4_of(__f32x4_lane(next, 0), __f32x4_lane(old, 1), __f32x4_lane(next, 2), __f32x4_lane(old, 3)));
   }
   return history;
+}
+
+// The new history is the 15 columns after the last of `granules` granules.
+pub function frame_history(own history: f32[], lines: f32[], channels: i32, granules: i32): f32[] {
+  return history_at(history, lines, channels, granules * 18 * 64);
 }
 
 // The caller seeds the first 960 lines with history once for each Layer III frame.
@@ -462,33 +483,27 @@ pub function granule_at(own lines: f32[], offset: i32, own samples: f32[], chann
   return (lines, output, transform, samples);
 }
 
-function synthesize(own qmf: f32[], samples: [f32], channels: i32, columns: i32, own output: f32[], out_at: i32, own lines: f32[]): (f32[], f32[], f32[]) {
-  for i in 0..15 * 64 {
-    lines = lines.with(i, qmf[i]);
-  }
-  for block in 0..columns / 2 {
-    let i = block * 2;
-    let (next, pcm) = synth(samples, i, channels, lines, i * 64, output, out_at + 32 * channels * i);
-    lines = next;
-    output = pcm;
-  }
-  for i in 0..15 * 64 {
-    if (channels == 2 || (i & 1) == 0) {
-      qmf = qmf.with(i, lines[columns * 64 + i]);
-    }
-  }
-  return (qmf, output, lines);
-}
-
-// Reuse Layer II scratch within one frame.
-// Supply 1,728 line values and 128 transform values. Initialize line storage to zero before its first use.
-pub function granule12_into(own qmf: f32[], own samples: f32[], channels: i32, own output: f32[], out_at: i32, own lines: f32[], own transform: f32[]): (f32[], f32[], f32[], f32[], f32[]) {
+// Synthesize one Layer I or II granule of 12 columns at `offset` in the frame lines.
+// A Layer II frame has three granules, which fill the lines of two Layer III granules.
+pub function granule12_at(own lines: f32[], offset: i32, own samples: f32[], channels: i32, own output: f32[], out_at: i32, own transform: f32[]): (f32[], f32[], f32[], f32[]) {
   for ch in 0..channels {
     let (values, scratch) = dct32x4_into(samples, ch * 576, 3, transform);
     samples = values;
     transform = scratch;
   }
-  let (history, pcm, scratch) = synthesize(qmf, samples, channels, 12, output, out_at, lines);
-  return (history, pcm, samples, scratch, transform);
+  for block in 0..6 {
+    let i = block * 2;
+    let (next, pcm) = synth(samples, i, channels, lines, offset + i * 64, output, out_at + 32 * channels * i);
+    lines = next;
+    output = pcm;
+  }
+  return (lines, output, transform, samples);
+}
+
+// Synthesize a Layer I frame, which is one granule.
+// Supply 1,728 line values and 128 transform values. Initialize line storage to zero before its first use.
+pub function granule12_into(own qmf: f32[], own samples: f32[], channels: i32, own output: f32[], out_at: i32, own lines: f32[], own transform: f32[]): (f32[], f32[], f32[], f32[], f32[]) {
+  let (next, pcm, scratch, values) = granule12_at(seed(lines, qmf), 0, samples, channels, output, out_at, transform);
+  return (history_at(qmf, next, channels, 12 * 64), pcm, values, next, scratch);
 }
 ```

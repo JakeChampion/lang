@@ -1,6 +1,6 @@
 # Android foreground services
 
-This module runs a foreground service for a NativeActivity app of `std/android`, and keeps the CPU and the Wi-Fi radio awake for it.
+This module runs a foreground service for a NativeActivity app of `std/android`, and keeps the CPU and the Wi-Fi radio awake for it. It also holds the lock that lets the Wi-Fi radio receive multicast datagrams.
 
 ## Model
 
@@ -289,18 +289,38 @@ function wake_lock(e: usize, c: bindings.Classes, activity: bindings.Context, ta
   return Ok(jni.new_global_ref(e, lock.ref));
 }
 
-// A global reference to a Wi-Fi lock that is held, or 0.
-function wifi_lock(e: usize, c: bindings.Classes, activity: bindings.Context, tag: string): Result[usize, jni.JavaError] {
+// The Wi-Fi manager of the application context. It can be null.
+function wifi_manager(e: usize, c: bindings.Classes, activity: bindings.Context): Result[bindings.WifiManager, jni.JavaError] {
   let app = c.context.get_application_context(e, activity)?;
   let manager = c.context.get_system_service(e, app, bindings.CONTEXT_WIFI_SERVICE)?;
+  return Ok(bindings.WifiManager { ref: manager.ref });
+}
+
+// A global reference to a Wi-Fi lock that is held, or 0.
+function wifi_lock(e: usize, c: bindings.Classes, activity: bindings.Context, tag: string): Result[usize, jni.JavaError] {
+  let manager = wifi_manager(e, c, activity)?;
   if (manager.is_null()) {
     return Ok(0 as usize);
   }
-  let lock = c.wifi_manager.create_wifi_lock(e, bindings.WifiManager { ref: manager.ref }, bindings.WIFI_MANAGER_WIFI_MODE_FULL_HIGH_PERF, tag)?;
+  let lock = c.wifi_manager.create_wifi_lock(e, manager, bindings.WIFI_MANAGER_WIFI_MODE_FULL_HIGH_PERF, tag)?;
   if (lock.is_null()) {
     return Ok(0 as usize);
   }
   c.wifi_manager_wifi_lock.acquire(e, lock)?;
+  return Ok(jni.new_global_ref(e, lock.ref));
+}
+
+// A global reference to a multicast lock that is held, or 0.
+function multicast_lock(e: usize, c: bindings.Classes, activity: bindings.Context, tag: string): Result[usize, jni.JavaError] {
+  let manager = wifi_manager(e, c, activity)?;
+  if (manager.is_null()) {
+    return Ok(0 as usize);
+  }
+  let lock = c.wifi_manager.create_multicast_lock(e, manager, tag)?;
+  if (lock.is_null()) {
+    return Ok(0 as usize);
+  }
+  c.wifi_manager_multicast_lock.acquire(e, lock)?;
   return Ok(jni.new_global_ref(e, lock.ref));
 }
 
@@ -334,6 +354,36 @@ pub function release_awake(ctx: usize, a: Awake): void {
       locks.release(e);
     }
     jni.delete_global_ref(e, a.wifi);
+  }
+}
+
+// The global reference of a multicast lock, or 0.
+pub struct Multicast { lock: usize }
+
+// Lets the Wi-Fi radio receive multicast datagrams, for a socket that is a
+// member of a group (`net.join_group`). Without the lock, Android drops
+// each multicast datagram that is not for the system. It needs the
+// CHANGE_WIFI_MULTICAST_STATE permission. The lock uses power, so call
+// release_multicast when the discovery stops. Call it on the loop thread.
+pub function receive_multicast(ctx: usize, tag: string): Multicast {
+  let e: usize = android.env(ctx);
+  let Some(c) = begin(e) else {
+    return Multicast { lock: 0 as usize };
+  };
+  defer end(e, c);
+  let activity = bindings.Context { ref: android.activity_object(ctx) };
+  let lock = match (multicast_lock(e, c, activity, tag)) { Ok(lock) => lock, Err(_) => 0 as usize };
+  return Multicast { lock: lock };
+}
+
+pub function release_multicast(ctx: usize, m: Multicast): void {
+  let e: usize = android.env(ctx);
+  if (m.lock != 0 as usize) {
+    if let Ok(locks) = bindings.wifi_manager_multicast_lock_class(e) {
+      let _ = locks.release_(e, bindings.WifiManager_MulticastLock { ref: m.lock });
+      locks.release(e);
+    }
+    jni.delete_global_ref(e, m.lock);
   }
 }
 

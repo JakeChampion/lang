@@ -1625,6 +1625,8 @@ pub function set_recv_tos(sock: Socket, on: boolean): Result[void, NetError] {
 // Makes the UDP socket a member of the multicast group `group`, IPv4 or IPv6,
 // on the interface with the index `iface`. When `iface` is 0, the kernel
 // selects the interface. Datagrams sent to the group then reach the socket.
+// On Android, Wi-Fi drops them unless the app holds the lock of
+// `receive_multicast` of `std/android/service`.
 pub function join_group(sock: Socket, group: IpAddr, iface: i32): Result[void, NetError] {
   return __socket_result(udp_multicast(sock, 1, iface, group.bytes()));
 }

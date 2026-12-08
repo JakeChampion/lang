@@ -1,0 +1,41 @@
+// The host for macOS. It sends the pictures of the first display to one
+// client at a time and gives the input events of the client to the system.
+// The first run makes the system ask for the Screen Recording permission
+// and for the Accessibility permission. With no Accessibility permission,
+// the host prints the input events.
+//
+//   remote_host ADDRESS PORT KEY SECRET [SESSIONS]
+//
+// The arguments are those of `../remote_host.fern`.
+import "std/option";
+import "../host";
+import "../serve";
+import "./capture";
+import "./input";
+
+const OPEN_MILLIS: i32 = 10000;
+
+function main(): i32 {
+  let c = match (capture.open(OPEN_MILLIS)) {
+    Ok(c) => c,
+    Err(e) => {
+      eprint("remote_host: " + e.message());
+      return 1;
+    },
+  };
+  let control = input.request();
+  if (!control) {
+    eprint("remote_host: no Accessibility permission, the host prints the input events");
+  }
+  let format = c.size();
+  let down = 0;
+  let code = serve.run(args(), "remote_host", c.size(), (tick: i32): Option[u32[]] => capture.newest(c), (event: host.Input): void => {
+    if (control) {
+      down = input.give(format, down, event);
+    } else {
+      print(serve.describe(event));
+    }
+  });
+  capture.close(c);
+  return code;
+}

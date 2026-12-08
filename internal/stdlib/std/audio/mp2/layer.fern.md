@@ -158,15 +158,19 @@ function samples(input: [u8], b: bits.Bits, ba: i32, own output: f32[], at: i32)
       output = output.with(at + i, (value - half) as f32);
     }
   } else {
-    let modulus = (2 << ba - 17) + 1;
+    let half = 1 << ba - 17;
+    let modulus = half * 2 + 1;
     let (next, code) = bits.read(input, b, modulus + 2 - (modulus >> 3));
     b = next;
     if (code >= modulus * modulus * modulus) {
       return Err(pcm.Header);
     }
+    // A multiplication by 65536 / modulus, rounded up, gives the exact quotient of a valid code.
+    let reciprocal = if (ba == 17) { 21846 } else if (ba == 18) { 13108 } else { 7282 };
     for i in 0..3 {
-      output = output.with(at + i, (code % modulus - modulus / 2) as f32);
-      code /= modulus;
+      let quotient = code * reciprocal >> 16;
+      output = output.with(at + i, (code - quotient * modulus - half) as f32);
+      code = quotient;
     }
   }
   if (b.bad) {
@@ -184,8 +188,8 @@ function clear_inactive(scale: Scale, own output: f32[]): f32[] {
   for band in 0..32 {
     for channel in 0..2 {
       if (band >= scale.bands || scale.allocation[band * 2 + channel] == 0u8) {
-        for i in 0..12 {
-          output = output.with(channel * 576 + band * 18 + i, 0.0f32);
+        for i in 0..3 {
+          output = __f32x4_with(output, channel * 576 + band * 18 + i * 4, __f32x4_splat(0.0f32));
         }
       }
     }
@@ -209,14 +213,18 @@ pub function granule_into(input: [u8], b: bits.Bits, scale: Scale, part: i32, ow
     }
   }
   for band in scale.stereo..scale.bands {
-    for i in 0..12 {
-      output = output.with(576 + band * 18 + i, output[band * 18 + i]);
+    for i in 0..3 {
+      let at = band * 18 + i * 4;
+      output = __f32x4_with(output, 576 + at, __f32x4_load(output, at));
     }
   }
   for band in 0..scale.bands {
-    for i in 0..12 {
-      output = output.with(band * 18 + i, output[band * 18 + i] * scale.factors[band * 6 + part]);
-      output = output.with(576 + band * 18 + i, output[576 + band * 18 + i] * scale.factors[band * 6 + 3 + part]);
+    let left = __f32x4_splat(scale.factors[band * 6 + part]);
+    let right = __f32x4_splat(scale.factors[band * 6 + 3 + part]);
+    for i in 0..3 {
+      let at = band * 18 + i * 4;
+      output = __f32x4_with(output, at, __f32x4_load(output, at) * left);
+      output = __f32x4_with(output, 576 + at, __f32x4_load(output, 576 + at) * right);
     }
   }
   return Ok((b, output));

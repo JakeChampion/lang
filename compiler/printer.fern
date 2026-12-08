@@ -2447,7 +2447,7 @@ function print_chain_assign(stmts: ast.Stmt[], depth: i32): Option[string] {
 struct AssignParts { place: ast.Expr, value: ast.Expr, op: string }
 
 function ident_assign(a: ast.StmtAssign): AssignParts {
-  return AssignParts { place: ast.ExprIdent(ast.ExprIdent { name: a.target, line: 0, col: 0, ty: "", builtin: false }), value: a.value, op: a.op };
+  return AssignParts { place: ast.ExprIdent(ast.ExprIdent { name: a.target, line: 0, col: 0, ty: "", builtin: false, slot: 0 }), value: a.value, op: a.op };
 }
 
 function print_assign(set: AssignParts, depth: i32, f: Fmt): (string, Fmt) {
