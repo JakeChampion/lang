@@ -1,0 +1,84 @@
+// The keys that the host for macOS keeps in the Keychain: its own private
+// key, and the public keys of the clients that completed a pairing. Each
+// is one generic password item of the service that the caller names.
+import "std/crypto/secret";
+import "std/keychain";
+import "std/rand";
+import "../session";
+
+const HOST_KEY: string = "host-key";
+
+const CLIENT_KEYS: string = "client-keys";
+
+function put(service: string, account: string, bytes: [u8]): Result[void, keychain.KeychainError] {
+  let pages = match (secret.new(bytes.len())) {
+    Ok(p) => p,
+    Err(e) => {
+      return Err(keychain.Pages(e));
+    },
+  };
+  let written = pages.write(0, bytes);
+  let stored = keychain.store(service, account, pages);
+  pages.wipe();
+  return stored;
+}
+
+// The bytes of an item, or empty when the Keychain has no such item.
+function get(service: string, account: string): Result[u8[], keychain.KeychainError] {
+  let pages = match (keychain.load(service, account)) {
+    Ok(p) => p,
+    Err(e) => {
+      return match (e) {
+        keychain.NotFound => Ok([]),
+        _ => Err(e),
+      };
+    },
+  };
+  let bytes = pages.read(0, pages.len());
+  pages.wipe();
+  return match (bytes) {
+    Ok(b) => Ok(b),
+    Err(e) => Err(keychain.Pages(e)),
+  };
+}
+
+// The private key of the host. The first call for a service makes a key
+// from the random source of the system and keeps it.
+pub function host_key(service: string): Result[u8[], keychain.KeychainError] {
+  let kept = get(service, HOST_KEY)?;
+  if (kept.len() == session.KEY_LEN) {
+    return Ok(kept);
+  }
+  let made = rand.bytes(session.KEY_LEN);
+  put(service, HOST_KEY, made)?;
+  return Ok(made);
+}
+
+// The public keys of the clients that the host keeps.
+pub function clients(service: string): Result[u8[][], keychain.KeychainError] {
+  let all = get(service, CLIENT_KEYS)?;
+  let out: u8[][] = [];
+  let at = 0;
+  while (at + session.KEY_LEN <= all.len()) {
+    let key: u8[] = [];
+    for n in 0..session.KEY_LEN {
+      key = key.append(all[at + n]);
+    }
+    out = out.append(key);
+    at += session.KEY_LEN;
+  }
+  return Ok(out);
+}
+
+// Keeps the public key `client` with the keys that are there.
+pub function add_client(service: string, client: [u8]): Result[void, keychain.KeychainError] {
+  let all = get(service, CLIENT_KEYS)?;
+  return put(service, CLIENT_KEYS, all.concat(client));
+}
+
+// Removes the keys of the service. The host then has a new key, and each
+// client must pair again.
+pub function forget(service: string): void {
+  let host = keychain.remove(service, HOST_KEY);
+  let clients = keychain.remove(service, CLIENT_KEYS);
+}

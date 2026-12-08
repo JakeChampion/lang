@@ -1,0 +1,59 @@
+// spec: RH-74
+// A method call takes its loans from the declared method. An argument that
+// moves into an `own` parameter lends nothing to the result. Thus the handle
+// of a declared type in the result is usable after the argument moved.
+struct Session { fd: i32 }
+
+function (own s: Session) close(): i32 {
+  return s.fd;
+}
+
+struct Step { session: Session, output: u8[] }
+
+function (s: Session) write_framed(own buf: u8[]): Result[Step, i32] {
+  return Ok(Step { session: Session { fd: s.fd + buf.len() }, output: buf });
+}
+
+enum Tls { Plain, Secured(Session) }
+
+struct Conns { tls: Tls[], out: usize }
+
+function send_raw(own c: Conns, payload: u8[]): own (Conns, i32) {
+  return (c, payload.len());
+}
+
+function send_out(own c: Conns, at: i32): own (Conns, i32) {
+  match (c.tls[at]) {
+    Secured(sess) => {
+      buf_push(c.out, "abc");
+      let framed = buf_take_bytes(c.out);
+      c = Conns { ...c, tls: c.tls.with(at, Plain) };
+      match (sess.write_framed(framed)) {
+        Ok(step) => {
+          c = Conns { ...c, tls: c.tls.with(at, Secured(step.session)) };
+          return send_raw(c, step.output);
+        },
+        Err(_) => {
+          return (c, 0);
+        }
+      }
+    },
+    _ => {}
+  }
+  return (c, 0);
+}
+
+function main(): i32 {
+  let c = Conns { tls: [Secured(Session { fd: 1 })], out: buf_new(8) };
+  let (c2, n) = send_out(c, 0);
+  match (c2.tls[0]) {
+    Secured(sess) => {
+      print("sent " + n.to_string() + ", fd " + sess.fd.to_string());
+    },
+    Plain => {
+      print("plain");
+    }
+  }
+  buf_free(c2.out);
+  return 0;
+}

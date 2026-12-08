@@ -49,6 +49,7 @@ a_mask_select_takes_the_value_its_bit_names          0
 a_match_arm_that_binds_nothing_reads_its_tag         0
 a_match_arm_that_is_a_void_if_falls_through          0
 a_match_value_of_owned_arms_is_owned                 0
+a_method_result_takes_no_loan_of_its_owned_argument  0
 a_module_calls_methods_its_imports_reach             0
 a_module_does_not_see_a_sibling_imports_variants     0
 a_module_names_variants_its_imports_reach            0
@@ -111,6 +112,7 @@ an_index_read_gives_a_literal_array_its_element_type 0
 an_integer_literal_array_takes_the_element_type_of_append 0
 an_io_error_pattern_beside_std_net                   0
 an_own_parameter_takes_back_a_moved_field            0
+an_owned_callback_result_takes_no_loan                0
 an_unannotated_unit_variant_takes_the_type_of_its_use 0
 an_unannotated_variant_takes_an_array_of_its_enum    0
 append_on_a_literal_array_local_takes_the_width_of_its_destination 0
@@ -319,6 +321,7 @@ cow_alias_safety                                     0
 cross_module_bounded_method                          0
 csv_fields                                           0
 date_iso                                             0
+declared_handle_from_closure_used_before_the_close   0
 declared_method_owned_results                        0
 default_args                                         0
 default_args_const                                   0

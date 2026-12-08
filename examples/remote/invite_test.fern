@@ -1,0 +1,59 @@
+import "std/hex";
+import "std/option";
+import "std/test";
+import "./invite";
+
+function sample(): invite.Invite {
+  let key: u8[] = [];
+  let secret: u8[] = [];
+  for n in 0..32 {
+    key = key.append(n as u8);
+    secret = secret.append((255 - n) as u8);
+  }
+  return invite.Invite { address: "192.168.1.20", port: 47611, key: key, secret: secret };
+}
+
+function test_text(): test.TestOutcome {
+  let want = "fern-remote:1?host=192.168.1.20&port=47611&key=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f&secret=fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0";
+  return test.assert_eq(sample().text(), want);
+}
+
+function test_parse_gives_the_values_back(): test.TestOutcome {
+  let Some(got) = invite.parse(sample().text()) else {
+    return test.fail("no invite");
+  };
+  return test.assert_eq(got.address + " " + got.port.to_string() + " " + hex.encode(got.key) + " " + hex.encode(got.secret), "192.168.1.20 47611 " + hex.encode(sample().key) + " " + hex.encode(sample().secret));
+}
+
+function refused(text: string): string {
+  return if (invite.parse(text).is_none()) { "refused" } else { "accepted " + text };
+}
+
+function test_parse_refuses_bad_text(): test.TestOutcome {
+  let good = sample().text();
+  let short_key = "fern-remote:1?host=h&port=1&key=00&secret=" + hex.encode(sample().secret);
+  let bad = [
+    "",
+    "fern-remote:2" + good.strip_prefix("fern-remote:1").unwrap_or(""),
+    good.replace("port=47611", "port=0"),
+    good.replace("port=47611", "port=65536"),
+    good.replace("port=47611", "port=x"),
+    good.replace("host=192.168.1.20&", ""),
+    good.replace("&secret=", "&other="),
+    good.replace("key=00", "key=zz"),
+    short_key,
+  ];
+  let out = "";
+  for text in bad {
+    out += refused(text) + " ";
+  }
+  return test.assert_eq(out, "refused refused refused refused refused refused refused refused refused ");
+}
+
+function main(): i32 {
+  let r = test.new("examples/remote/invite");
+  r = r.it("the text of an invite", test_text);
+  r = r.it("parse gives the values back", test_parse_gives_the_values_back);
+  r = r.it("parse refuses bad text", test_parse_refuses_bad_text);
+  return r.finish();
+}
