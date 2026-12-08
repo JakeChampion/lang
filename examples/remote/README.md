@@ -4,9 +4,12 @@ The modules of the remote desktop application of #19780: a macOS host and an
 Android client on a local network. `docs/REMOTE-DESKTOP-PLAN.md` has the
 inventory, the design decisions and the order of the work.
 
-The modules here do not depend on a platform. The host application for
-macOS does not exist yet. [`android/`](android/README.md) is the client
-application for Android. Two programs for Linux use the modules
+The modules here do not depend on a platform. [`mac/`](mac/) has the
+capture of the display for the macOS host: `capture.fern` is a stream of
+pictures from ScreenCaptureKit, and `one_frame.fern` prints one picture.
+The host application for macOS does not exist yet.
+[`android/`](android/README.md) is the client application for Android.
+Two programs for Linux use the modules
 from end to end.
 
 | Module | What it does |
