@@ -1,0 +1,37 @@
+// spec: RH-07
+struct Handle { fd: i32 }
+function (own h: Handle) close(): i32 { return h.fd; }
+struct Box { value: Handle }
+struct Pair { a: Box, b: Box }
+function eat(own b: Box): i32 { return b.value.close(); }
+function peek(p: Pair): i32 { return p.a.value.fd + p.b.value.fd; }
+function make(x: i32, y: i32): Pair {
+  return Pair { a: Box { value: Handle { fd: x } }, b: Box { value: Handle { fd: y } } };
+}
+struct Log { out: Handle, lines: Cell[i32] }
+function note(l: Log, p: Pair): i32 { l.lines.set(l.lines.get() + 1); return peek(p); }
+function (l: Log) total(p: Pair): i32 { return peek(p) + l.out.fd; }
+
+function after_a_call_with_a_handle_argument(l: Log): i32 {
+  let p = make(1, 2);
+  let n = note(l, p);
+  let a = p.a;
+  let b = p.b;
+  return eat(a) + eat(b) * 10 + n * 100;
+}
+
+function after_a_method_of_a_handle_holder(l: Log): i32 {
+  let p = make(3, 4);
+  let n = l.total(p);
+  let b = p.b;
+  let a = p.a;
+  return eat(a) + eat(b) * 10 + n * 100;
+}
+
+function main(): i32 {
+  let l = Log { out: Handle { fd: 9 }, lines: cell_new(0) };
+  print(after_a_call_with_a_handle_argument(l));
+  print(after_a_method_of_a_handle_holder(l));
+  print(l.lines.get());
+  return 0;
+}
