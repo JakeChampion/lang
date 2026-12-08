@@ -103,6 +103,17 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
   return Inlined { ...out, modes: modes1, spliced: spliced_away(sp, ctors, calls, call_counts(out.funcs, ix)) };
 }
 
+// The stages of inline_leaves that change only the body of a function. Each
+// signature and each record layout stays as the rest of the program has it,
+// so the result can be spliced into a function that these stages did not see.
+function body_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[]): ssasem.Func[] {
+  let ix = util.name_index(names);
+  let calls = call_counts_by_root(funcs0, ix, own_roots(funcs0.len()));
+  let sp = splice_plan(funcs0, ix, calls, inlinable, inlinable, none_of(funcs0.len()), false);
+  let done = splice_rounds(funcs0, rewrite, modes, sp);
+  return scrutinee_reads_all(split_all(unrolled_all(done.out, rewrite, sp), rewrite, modes)).funcs;
+}
+
 // A callee whose result goes to an area has one more parameter, the area,
 // which it takes as a value.
 function area_modes(funcs: ssasem.Func[], modes0: i32[][]): i32[][] {
@@ -1600,12 +1611,12 @@ pub function inline_closures(funcs: ssasem.Func[], names: string[], modes: i32[]
     return funcs;
   }
   let ix = util.name_index(names);
-  let candidates = inline_leaves(funcs, names, modes, inlinable, inlinable, inlinable, inlinable, none_of(funcs.len()), false, false, own_roots(funcs.len())).funcs;
+  let candidates = body_leaves(funcs, names, modes, inlinable, inlinable);
   let callbacks: boolean[] = [];
   for ci in 0..candidates.len() {
     callbacks = callbacks.append(inlinable[ci] && unused_environment(candidates[ci]) >= 0);
   }
-  candidates = inline_leaves(candidates, names, modes, inlinable, callbacks, inlinable, inlinable, none_of(funcs.len()), false, false, own_roots(funcs.len())).funcs;
+  candidates = body_leaves(candidates, names, modes, inlinable, callbacks);
   return splice_closures(funcs, candidates, ix, inlinable, rewrite);
 }
 

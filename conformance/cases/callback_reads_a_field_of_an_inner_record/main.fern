@@ -1,0 +1,60 @@
+struct Inner { fd: i32 }
+
+struct Pair { a: Inner }
+
+struct Wide { a: Inner, n: i32, b: Inner }
+
+struct Maybe { a: Option[i32], n: i32 }
+
+struct Point { x: i32, y: i32 }
+
+function apply(f: (Pair) => i32, p: Pair): i32 {
+  return f(p);
+}
+
+function apply_wide(f: (Wide) => i32, w: Wide): i32 {
+  return f(w);
+}
+
+function apply_maybe(f: (Maybe) => i32, m: Maybe): i32 {
+  return f(m);
+}
+
+function apply_inner(f: (Pair) => Inner, p: Pair): Inner {
+  return f(p);
+}
+
+function apply_point(f: (Point) => Point, p: Point): Point {
+  return f(p);
+}
+
+function peek(q: Pair): i32 {
+  return q.a.fd;
+}
+
+function inner_of(q: Pair): Inner {
+  return q.a;
+}
+
+function main(): i32 {
+  let p = Pair { a: Inner { fd: 5 } };
+  print(apply((q: Pair): i32 => q.a.fd, p));
+  print(apply(peek, p));
+  let w = Wide { a: Inner { fd: 7 }, n: 11, b: Inner { fd: 13 } };
+  print(apply_wide((v: Wide): i32 => v.a.fd * 100 + v.n * 10 + v.b.fd, w));
+  let some = Maybe { a: Some(17), n: 1 };
+  let none = Maybe { a: None, n: 2 };
+  let read = (m: Maybe): i32 => {
+    match (m.a) {
+      Some(v) => { return v + m.n; },
+      None => { return m.n; }
+    }
+  };
+  print(apply_maybe(read, some));
+  print(apply_maybe(read, none));
+  print(apply_inner(inner_of, p).fd);
+  print(apply_inner((q: Pair): Inner => Inner { fd: q.a.fd + 1 }, p).fd);
+  let moved = apply_point((t: Point): Point => Point { x: t.y, y: t.x + 1 }, Point { x: 2, y: 3 });
+  print(moved.x * 10 + moved.y);
+  return 0;
+}
