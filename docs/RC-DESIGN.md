@@ -865,6 +865,10 @@ pointer that flows through the program points past the header.
   are those of `T`, and they skip null. A map read of such a value gives the
   value or null (`__map_get_ref_impl`). Each other `Option` and each `Result`
   is a box of two words: the tag and the payload.
+- An **insert into a map of boxes** gets the old box from the put, with the
+  unit of the map, when the map holds the key. For a new key the put gives
+  null. The lowering marks the call (`result_marked`) and releases a result
+  that is not null. For other values the put gives a word.
 - The certifier reads a **store of null** into a slot as a take of the load
   of that slot. When each path from the load to the store spends the load
   more times than it retains it, the null is a `None` that overwrites the
