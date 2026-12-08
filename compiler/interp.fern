@@ -8432,6 +8432,32 @@ function array_with(heap: interpheap.Heap, own av: VArr, args: Value[]): Value {
   return arr_reserved(heap, reserve, items.with(wi, args[1]), elem);
 }
 
+function array_swap(heap: interpheap.Heap, own av: VArr, args: Value[]): Value {
+  if (args.len() != 2 || !is_i32_arg(args[0]) || !is_i32_arg(args[1])) {
+    return v_err("array.swap: need 2 integer indexes");
+  }
+  let n = arr_len(av);
+  for a in args {
+    let k = vint_bits(a);
+    if (k < 0 || k >= n) {
+      return index_abort(aborts.arr_oob(), util.i32_to_string(k), n);
+    }
+  }
+  let i = vint_bits(args[0]);
+  let j = vint_bits(args[1]);
+  let elem = av.elem;
+  let reserve = interpheap.words(av.store);
+  if (av.packed && reserve.len() == 0) {
+    let first = av.bytes[i];
+    let second = av.bytes[j];
+    return v_bytes_of(heap, av.bytes.with(i, second).with(j, first), elem);
+  }
+  let items = arr_take_els(av);
+  let first = items[i];
+  let second = items[j];
+  return arr_reserved(heap, reserve, items.with(i, second).with(j, first), elem);
+}
+
 function array_truncate(heap: interpheap.Heap, own av: VArr, args: Value[]): Value {
   if (args.len() != 1 || !is_i32_arg(args[0])) {
     return v_err("array.truncate: need an integer length");
@@ -8483,7 +8509,7 @@ function array_takes(v: Value, name: string): boolean {
   let VArr(av) = v else {
     return false;
   };
-  return name == "len" || !av.view && (name == "with" || name == "truncate" || name == "append");
+  return name == "len" || !av.view && (name == "with" || name == "truncate" || name == "swap" || name == "append");
 }
 
 function array_call(heap: interpheap.Heap, own recv: Value, name: string, args: Value[]): Value {
@@ -8493,7 +8519,7 @@ function array_call(heap: interpheap.Heap, own recv: Value, name: string, args: 
   return match (array_method(heap, av, name, args)) { Some(r) => r, None => v_err("array." + name + ": no method") };
 }
 
-// .len, .with, .truncate, .append and a reserved .concat on an array; None for
+// .len, .with, .truncate, .swap, .append and a reserved .concat on an array; None for
 // any other method.
 function array_method(heap: interpheap.Heap, own av: VArr, name: string, args: Value[]): Option[Value] {
   if (name == "len") {
@@ -8510,6 +8536,9 @@ function array_method(heap: interpheap.Heap, own av: VArr, name: string, args: V
   }
   if (name == "truncate") {
     return Some(array_truncate(heap, av, args));
+  }
+  if (name == "swap") {
+    return Some(array_swap(heap, av, args));
   }
   if (name == "append") {
     if (args.len() != 1) {

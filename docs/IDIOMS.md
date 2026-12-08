@@ -310,6 +310,19 @@ from the old one.
 sh = Show { ...sh, lines: true };
 ```
 
+### Use `swap` to exchange two elements
+
+`a.swap(i, j)` gives the array with the elements at `i` and `j` exchanged. It
+is a builtin, as `with` and `append` are, and it checks each index as `a[i]`
+does. Use it in place of a temporary and two `with` calls.
+
+```fern
+a = a.swap(i, j);
+```
+
+A `swap` stores no new value. Thus an `own` array of handles permits it,
+where the ownership check refuses `a = a.with(i, a[j])`.
+
 ### Use the standard library
 
 Use `std/array` (`map`, `filter`, `fold`, `any`, `find`, …) and `std/string`

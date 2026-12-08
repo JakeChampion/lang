@@ -16,6 +16,7 @@ The rule under test is in [ARRAY-BOUNDS.md](../ARRAY-BOUNDS.md).
 | A string byte index equal to the length | `string index out of range` | — |
 | `slice_unchecked` with the low bound above the high bound | `string index out of range` | — |
 | `xs.with(len, v)` | `array index out of range` | `oob_index_write` |
+| `xs.swap(i, len)` | `array index out of range` | `oob_swap_index` |
 | A byte array slice with the high bound past the length | `slice range out of bounds` | `oob_slice_range` |
 | An array slice with a negative low bound | `slice range out of bounds` | `oob_slice_negative_start` |
 | Index zero in an empty array | `array index out of range` | `oob_empty_array_read` |

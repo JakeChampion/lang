@@ -3575,7 +3575,7 @@ function (s: Scope) array_receiver_mismatch(obj: ast.Expr, recv: typeinfo.Type, 
 function (s: Scope) array_method_ret_type(c: ast.ExprCall, recv_ty: typeinfo.Type, field: string): typeinfo.Type {
   match (recv_ty) {
     typeinfo.TypeArray(array) => {
-      if (!array.view && (field == "append" || field == "with" || field == "truncate")) {
+      if (!array.view && (field == "append" || field == "with" || field == "truncate" || field == "swap")) {
         return recv_ty;
       }
       if (field == "len") {
@@ -4212,7 +4212,7 @@ function (s: Scope) methods_in_namespace(ns: string): string[] {
 
 function preregistered_methods(ns: string): string[] {
   return match (ns) {
-    "Array" => ["append", "len", "truncate", "with"],
+    "Array" => ["append", "len", "swap", "truncate", "with"],
     "slice" => ["len"],
     "string" => ["as_bytes", "len"],
     "Map" => ["cleared", "contains", "get", "get_or", "insert", "keys", "len", "remove", "values"],
@@ -15472,7 +15472,7 @@ function array_builtin_arity(method: string, view: boolean): i32 {
   if (view) {
     return -1;
   }
-  if (method == "with") {
+  if (method == "with" || method == "swap") {
     return 2;
   }
   if (method == "append" || method == "truncate") {
@@ -15780,6 +15780,14 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
         let tnt = check_expr(c.args[0], s);
         if (!is_unknown(tnt) && !settles_to_dest(c.args[0], typeinfo.t_i32(), s) && !coercible(tnt, typeinfo.t_i32(), s)) {
           out = out.append(dg_at("E038", "argument 1 to \"truncate\": expected i32, got " + type_label(tnt), expr_line(c.args[0]), expr_col(c.args[0])));
+        }
+      }
+      if (!ar.view && mfa.field == "swap" && c.args.len() == 2) {
+        for si in 0..2 {
+          let sit = check_expr(c.args[si], s);
+          if (!is_unknown(sit) && !settles_to_dest(c.args[si], typeinfo.t_i32(), s) && !coercible(sit, typeinfo.t_i32(), s)) {
+            out = out.append(dg_at("E038", "argument " + util.i32_to_string(si + 1) + " to \"swap\": expected i32, got " + type_label(sit), expr_line(c.args[si]), expr_col(c.args[si])));
+          }
         }
       }
       if (s.method_missing(recv, mfa.field)) {
@@ -17322,7 +17330,7 @@ function param_decl_names(params: ast.ParamDecl[]): string[] {
 }
 
 function is_collection_mutator(field: string): boolean {
-  return field == "insert" || field == "remove" || field == "cleared" || field == "with" || field == "append" || field == "truncate";
+  return field == "insert" || field == "remove" || field == "cleared" || field == "with" || field == "append" || field == "truncate" || field == "swap";
 }
 
 function e055_diag(e: ast.Expr, s: Scope): util.Diag[] {
@@ -17645,7 +17653,7 @@ function (s: Scope) method_missing(recv: typeinfo.Type, field: string): boolean 
       return !s.has_visible_method(field, lanes) && is_unknown(builtin_method_sig(lanes, field));
     },
     typeinfo.TypeArray(array) => {
-      let builtin = field == "len" || !array.view && (field == "append" || field == "with" || field == "truncate");
+      let builtin = field == "len" || !array.view && (field == "append" || field == "with" || field == "truncate" || field == "swap");
       return !builtin && !s.has_array_recv_method(field, array.view);
     },
     typeinfo.TypeMap(_) => {
@@ -17728,6 +17736,7 @@ function (s: Scope) field_call_param_types(c: ast.ExprCall, field: string, rt: t
       "append" => [at.elem],
       "with" => [typeinfo.t_i32(), at.elem],
       "truncate" => [typeinfo.t_i32()],
+      "swap" => [typeinfo.t_i32(), typeinfo.t_i32()],
       _ => s.array_method_param_types(c, rt, field, at.view),
     };
   }
@@ -22786,8 +22795,8 @@ function ow_unsafe_value(c: ast.ExprCall): Option[ast.Expr] {
   return Some(r.value);
 }
 
-// The new values of a built-in update: `with`, `append` or `truncate` on an
-// array, or `insert` or `remove` on a map. None for each other call.
+// The new values of a built-in update: `with`, `append`, `truncate` or `swap`
+// on an array, or `insert` or `remove` on a map. None for each other call.
 function ow_update_values(c: ast.ExprCall, mfa: ast.ExprFieldAccess, ctx: OwnCtx): Option[ast.Expr[]] {
   let recv = check_expr(mfa.obj, ctx.scope);
   if let typeinfo.TypeArray(array) = recv {
@@ -22800,7 +22809,7 @@ function ow_update_values(c: ast.ExprCall, mfa: ast.ExprFieldAccess, ctx: OwnCtx
     if (mfa.field == "append" && c.args.len() > 0) {
       return Some([c.args[0]]);
     }
-    if (mfa.field == "truncate") {
+    if (mfa.field == "truncate" || mfa.field == "swap") {
       return Some([]);
     }
   }
@@ -23699,7 +23708,7 @@ function lu_builtin_update(fx: LuFn, e: ast.Expr): Option[LuUpdate] {
       values = [c.args[0]];
     } else if (mfa.field == "with" && c.args.len() == 2) {
       values = [c.args[1]];
-    } else if (mfa.field != "truncate") {
+    } else if (mfa.field != "truncate" && mfa.field != "swap") {
       return None;
     }
   } else if (ty.starts_with("Map[")) {
@@ -32443,7 +32452,7 @@ function own_setup(mod: parser.Module, env: ModuleEnv, typed: ast.FuncDecl[]): O
 pub function interp_last_uses(mod: parser.Module): InterpLastUses {
   let s = own_setup(mod, module_env(mod), mod.funcs);
   let methods = s.ofuncs.methods;
-  for name in ["append", "with", "truncate"] {
+  for name in ["append", "with", "truncate", "swap"] {
     methods = methods.added(name);
   }
   return InterpLastUses { setup: OwnSetup { ...s, ofuncs: OwnFuncs { ...s.ofuncs, methods: methods } }, funcs: mod.funcs.append(top_func(mod)) };
@@ -33881,7 +33890,7 @@ function fip_recv_root(e: ast.Expr): string {
     },
     ast.ExprCall(c) => {
       if let ast.ExprFieldAccess(link) = c.callee {
-        if (link.field == "with") {
+        if (link.field == "with" || link.field == "swap") {
           return fip_recv_root(link.obj);
         }
       }
@@ -33900,7 +33909,7 @@ function fip_with_in_place(c: ast.ExprCall, fa: ast.ExprFieldAccess, root_own: b
 function fip_link_reads_root(c: ast.ExprCall, fa: ast.ExprFieldAccess, root: string): boolean {
   if let ast.ExprCall(inner) = fa.obj {
     if let ast.ExprFieldAccess(link) = inner.callee {
-      if (link.field != "with") {
+      if (link.field != "with" && link.field != "swap") {
         return false;
       }
       for a in c.args {
@@ -33940,7 +33949,7 @@ function e053_at_node(n: ast.Expr, fx: E053Ctx, cur: Scope, own out: util.Diag[]
               root_own = true;
             }
           }
-          if (fa.field == "with" && fip_with_in_place(c, fa, root_own, recv_root)) {
+          if ((fa.field == "with" || fa.field == "swap") && fip_with_in_place(c, fa, root_own, recv_root)) {
             return out;
           }
           if (fa.field == "map" && root_own) {
@@ -39633,8 +39642,8 @@ function generic_arg_dests(sig: FuncSig, want: typeinfo.Type, s: Scope): typeinf
 }
 
 // method_arg_dests is the types a method call's arguments are expected to
-// have: a declared method's parameters, or the element an array's builtin
-// `append` and `with` take.
+// have: a declared method's parameters, or what an array's builtin `append`,
+// `with` and `swap` take.
 function method_arg_dests(method: string, recv: typeinfo.Type, s: Scope): typeinfo.Type[] {
   if let typeinfo.TypeArray(ar) = recv {
     if (!ar.view && method == "append") {
@@ -39642,6 +39651,9 @@ function method_arg_dests(method: string, recv: typeinfo.Type, s: Scope): typein
     }
     if (!ar.view && method == "with") {
       return [typeinfo.t_i32(), ar.elem];
+    }
+    if (!ar.view && method == "swap") {
+      return [typeinfo.t_i32(), typeinfo.t_i32()];
     }
     return [];
   }

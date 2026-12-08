@@ -365,6 +365,7 @@ TestSelfHostArrayReportCLIRefusals 4
 TestSelfHostArrayReportCLITargetAndEnv 3
 TestSelfHostArrayReportMatchesEmission 4
 TestSelfHostArrayReserveAdmission 8
+TestSelfHostArraySwapBuiltin 40
 TestSelfHostArraySwapOwnedInputsRun 5
 TestSelfHostArraySwapOwnsReplacement 7
 TestSelfHostArrayTruncate 51
