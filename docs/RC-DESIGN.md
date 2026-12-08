@@ -653,7 +653,9 @@ edge into it. A loop on such a path ends when it counts up by one to a bound
 that it does not change and holds no inner loop (`counted_doomed`). Thus the certifier walks no edge that no run takes. It accounts per path the units the frame holds: an
 allocation or owned call result is a fresh unit, a counted parameter a unit
 handed in, a load, a borrowed parameter or an address into a box nothing; a retain adds one; a
-release, a move into a callee or container and a return each spend one. A
+release, a move into a callee or container and a return each spend one.
+Raw bytes from `raw_alloc` are a fresh unit, and only `raw_string` takes it.
+A store of their address is a word, as for an address into a box. A
 string or aggregate literal is free, and so is a phi of literals: it holds
 no unit, and a retain or a
 release of it does nothing, because every retain and release skips an
