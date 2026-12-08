@@ -56,7 +56,7 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Executable that the system loads | Present | `macho_executable_binds` in `compiler/arm64_native.fern`. The image is an `MH_EXECUTE` that dyld loads. It links `/usr/lib/libSystem.B.dylib` and each dylib or framework that a C import names, and makes raw system calls. |
 | TCP, UDP, kqueue reactor, `std/async` | Present | `compiler/runtime/arm64-darwin/__fern_reactor_new.fern`, `docs/BACKEND-PARITY.md`. |
 | Secure random, monotonic clock, processes | Present | `std/rand`, `std/clock`, `std/process`. |
-| Call through a C function address | Present | `__c_call0` to `__c_call6` in `compiler/asm_arm64_ir.fern`. A C import gets the address from dyld. |
+| Call through a C function address | Present | `__c_call0` to `__c_call6` in `compiler/asm_arm64_ir.fern`, and `__c_callv` for a float, a struct by value, or an argument on the stack. A C import gets the address from dyld. |
 | C struct layout | Present | `std/ffi` (`ffi.CLayout`). |
 | Import a function of a dylib or a framework | Present | `@import` with an absolute install name. `darwin_imports` in `compiler/fern.fern` gives each library a load command and each bind its dylib ordinal. `TestArm64DarwinCImports` runs on the macOS lane. |
 | Import a data symbol, such as `kCFAllocatorDefault` | Absent, #19781 | An `@import` declares a function, and its body calls the address. |
@@ -65,13 +65,14 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | C code calls a Fern function with arguments | Present | `@callback` gives the address of a C entry of a function, in an executable also. The function takes integer, `usize`, `f32` and `f64` parameters. C code calls the entry on the thread of the program. `TestArm64DarwinCallbacks` gives an entry to `qsort` on the macOS lane. |
 | C code passes a struct by value to a Fern function | Absent, #19782 | A callback target takes a struct by its address and reads it with `c_load`. |
 | Objective-C blocks | Present, #19782 | `objc.block` of `std/objc` makes a global block around a callback entry, with one context word. `TestArm64DarwinBlocks` runs `qsort_b` and an `NSArray` enumeration on Apple Silicon. |
-| Apple arm64 calling convention | Absent, #19781 | `compiler/cabi.fern` has System V and AAPCS64. Apple packs stack arguments and puts all variadic arguments on the stack. |
+| Apple arm64 calling convention | Present, but not for a variadic call | `to_stack` in `compiler/cabi.fern` packs a stack argument below 8 bytes at its own size and alignment. `TestArm64DarwinCImports` calls `CGImageCreate`, which has three arguments on the stack. |
 | Threads | Present for callbacks, #19783 | A `@norc` callback runs on a thread that a framework made. It calls C imports of at most six integers, and `std/handover` moves words to the thread of the program. `TestArm64DarwinForeignThread` runs it on Apple Silicon. Reference counts are not atomic, and `std/worker` forks a process on Darwin. |
 | Objective-C messages and delegate classes | Present, #19784 | `std/objc` sends messages and makes classes. `objc.block` makes a global block around a callback entry. `TestArm64DarwinObjC` and `TestArm64DarwinBlocks` run them on Apple Silicon. |
 | Application bundle, `Info.plist`, entitlements | Present | `fern -app` writes the bundle, its resources and their seal ([MACOS-APP.md](MACOS-APP.md)). `TestArm64DarwinAppBundle` runs on the macOS lane. |
 | Signature with a stable identity | Present | `-app-cert` and `-app-key` sign with RSA or P-256. The designated requirement names the certificate, so it stays the same across builds. |
 | Keychain | Present, #19789 | `std/keychain` keeps a generic password item. It tries the data protection keychain first, which needs the entitlement of #19785. `TestArm64DarwinKeychain` runs it on Apple Silicon. The host program does not use it yet. |
-| ScreenCaptureKit, VideoToolbox, CoreGraphics events, AppKit | Absent | Each needs #19781 to #19784. They are application bindings, not compiler work. |
+| ScreenCaptureKit | Present | `examples/remote/mac/capture.fern` starts a stream of the first display and gives each picture as a `frame.Frame`. `TestArm64DarwinScreenCapture` runs `one_frame.fern` on the macOS lane, where it accepts a picture or the refusal of the system. |
+| VideoToolbox, CoreGraphics events, AppKit | Absent | They are application bindings on `std/objc`, not compiler work. |
 
 ### Android client (`arm64-android`)
 
@@ -281,7 +282,9 @@ Mac comes first, because CI can test it today.
 4. **Darwin foreign interface** (#19781, #19782, #19783). Compiler work, in
    that order. The `macos-15` lane tests each step.
 5. **`std/objc`** (#19784), then one captured frame from ScreenCaptureKit
-   (M1 host half).
+   (M1 host half). `examples/remote/mac/capture.fern` has the stream and
+   `one_frame.fern` prints one picture. The host program for macOS that
+   sends the pictures to a client is not done.
 6. **Application bundle and signature** (#19785), so that the permissions
    stay after a build. `fern -app` is done. A test of a kept permission
    needs a Mac and a person to approve the prompt.
