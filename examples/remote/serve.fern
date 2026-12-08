@@ -1,0 +1,139 @@
+// The host program: it accepts one client at a time, sends the pictures of
+// a capture source, and prints the input events that a system host gives
+// to the operating system. It keeps the keys of its clients in memory.
+import "std/clock";
+import "std/hex";
+import "std/i32";
+import "std/net";
+import "std/option";
+import "std/video/frame";
+import "./endpoint";
+import "./host";
+import "./link";
+import "./peer";
+import "./protocol";
+import "./session";
+
+const PICTURE_NANOS: i64 = 33333333i64;
+
+// A client that does not finish the handshake in this time loses its turn.
+const OPEN_NANOS: i64 = 5000000000i64;
+
+// The text of `input` for a host that gives no events to a system.
+pub function describe(input: host.Input): string {
+  return match (input) {
+    host.Key(k) => "key " + k.usage.to_string() + (if (k.down) { " down" } else { " up" }),
+    host.Pointer(p) => "pointer " + p.kind.to_string() + " button " + p.button.to_string() + " at " + p.x.to_string() + " " + p.y.to_string(),
+    host.Text(t) => "text " + t.len().to_string(),
+  };
+}
+
+// Runs one session to its end. The result is the key of the client when
+// the session was a pairing, and empty when it was not.
+function serve(own p: peer.Peer, number: i32, format: frame.Format, picture: (i32) => Option[u32[]], give: (host.Input) => void, own latest: u32[]): (u8[], u32[]) {
+  let e = endpoint.host_end(p, format, 24, number as u64, false);
+  let start = clock.monotonic_nanos();
+  let pin: u8[] = [];
+  let shown = 0;
+  let last = -1i64;
+  while (true) {
+    let (next, inputs) = e.step();
+    e = next;
+    for input in inputs {
+      give(input);
+    }
+    if (pin.len() == 0 && e.peer.open() && e.peer.kind == session.PAIR) {
+      pin = e.peer.remote_key();
+    }
+    let passed = clock.monotonic_nanos() - start;
+    if (e.over() || !e.peer.open() && passed > OPEN_NANOS) {
+      break;
+    }
+    let tick = passed / PICTURE_NANOS;
+    if (tick > last) {
+      last = tick;
+      latest = picture(tick as i32).unwrap_or(latest);
+      let (after, sent) = e.show(latest, (passed / 1000i64) as u64);
+      e = after;
+      if (sent) {
+        shown += 1;
+      }
+    }
+    clock.sleep_millis(2i64);
+  }
+  print("ended " + shown.to_string() + " pictures");
+  e.close();
+  return (pin, latest);
+}
+
+function usage(name: string): i32 {
+  eprint("usage: " + name + " ADDRESS PORT KEY SECRET [SESSIONS]");
+  return 2;
+}
+
+// Runs the host program `name` with the arguments `argv`. `picture` gives
+// the picture for a tick of the picture clock, or None when the display did
+// not change: then the host shows the last picture again. Each picture has
+// the size `format`. `give` gets each input event of a client.
+pub function run(argv: [string], name: string, format: frame.Format, picture: (i32) => Option[u32[]], give: (host.Input) => void): i32 {
+  if (argv.len() < 5) {
+    return usage(name);
+  }
+  let Ok(address) = net.ip_parse(argv[1]) else {
+    return usage(name);
+  };
+  let Ok(port) = i32.parse_i32(argv[2]) else {
+    return usage(name);
+  };
+  let Ok(key) = hex.decode(argv[3]) else {
+    return usage(name);
+  };
+  let Ok(secret) = hex.decode(argv[4]) else {
+    return usage(name);
+  };
+  let sessions = 0;
+  if (argv.len() > 5) {
+    let Ok(n) = i32.parse_i32(argv[5]) else {
+      return usage(name);
+    };
+    sessions = n;
+  }
+  let Ok(id) = session.identity(key) else {
+    eprint(name + ": the key is not valid");
+    return 2;
+  };
+  if (secret.len() != session.KEY_LEN) {
+    eprint(name + ": the secret is not valid");
+    return 2;
+  }
+  let Some(listener) = link.listen(address, port) else {
+    eprint(name + ": cannot listen");
+    return 1;
+  };
+  let Ok(bound) = net.local_port(listener) else {
+    eprint(name + ": no port");
+    return 1;
+  };
+  print("listening " + bound.to_string());
+  print("key " + hex.encode(id.public_key));
+  let pins: u8[][] = [];
+  let latest: u32[] = [];
+  let done = 0;
+  while (sessions == 0 || done < sessions) {
+    let Some(l) = link.accept(listener) else {
+      latest = picture(0).unwrap_or(latest);
+      clock.sleep_millis(5i64);
+      continue;
+    };
+    done += 1;
+    let (pin, kept) = serve(peer.host(l, id, secret, pins), done, format, picture, give, latest);
+    latest = kept;
+    if (pin.len() > 0) {
+      pins = pins.append(pin);
+      secret = [];
+      print("paired " + hex.encode(pin));
+    }
+  }
+  let closed = net.close(listener);
+  return 0;
+}

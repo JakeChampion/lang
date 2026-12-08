@@ -26,8 +26,19 @@ pub function begin(ctx: usize): i32 {
     return 2;
   }
   service.release_awake(ctx, awake);
+  let multicast = service.receive_multicast(ctx, "mdns");
+  if (multicast.lock == 0 as usize) {
+    return 3;
+  }
+  service.release_multicast(ctx, multicast);
   service.stop(ctx, CLASS);
   return 0;
+}
+
+pub function no_wifi(ctx: usize): i32 {
+  let multicast = service.receive_multicast(ctx, "mdns");
+  service.release_multicast(ctx, multicast);
+  return if (multicast.lock == 0 as usize) { 0 } else { 1 };
 }
 
 pub function halt(ctx: usize): void {
@@ -50,14 +61,14 @@ static const char *classes[] = {"", "android/content/Context", "java/lang/ClassL
   "android/app/NotificationManager", "android/app/NotificationChannel", "android/app/Notification",
   "android/app/Notification$Builder", "android/app/Notification$Action$Builder", "android/app/Notification$MediaStyle",
   "android/os/PowerManager", "android/os/PowerManager$WakeLock", "android/net/wifi/WifiManager",
-  "android/net/wifi/WifiManager$WifiLock", "android/R$drawable", 0};
+  "android/net/wifi/WifiManager$WifiLock", "android/net/wifi/WifiManager$MulticastLock", "android/R$drawable", 0};
 enum { C_INTENT=6, C_CHANNEL=10, C_BUILDER=12, C_ACTION_BUILDER=13, C_STYLE=14, C_OF_SERVICE=900, C_OF_OTHER };
 enum { TOKEN=77, ACTIVITY=100, LOADER, LOADED, INTENT, COMPONENT, MANAGER, CHANNEL, BUILDER, PENDING, PENDING_OPEN,
-  ACTION_BUILDER, ACTION, STYLE, NOTIFICATION, POWER, WAKE, APP, WIFI, WIFI_LOCK, PACKAGES, LAUNCH, POSITIONS,
+  ACTION_BUILDER, ACTION, STYLE, NOTIFICATION, POWER, WAKE, APP, WIFI, WIFI_LOCK, MULTICAST_LOCK, PACKAGES, LAUNCH, POSITIONS,
   SERVICE=200, START_INTENT, FINISH_INTENT, EXCEPTION, PACKAGE_NAME=1900, FINISH_TEXT };
 static struct { char name[48], sig[160]; } members[128];
 static char texts[64][64], last_action[64];
-static int member_count, text_count, frames, globals, pending, old, refuse_send;
+static int member_count, text_count, frames, globals, pending, old, refuse_send, wifi_absent;
 static int foregrounds, extras, sends, stop_services, channels, notifies, unlocked, plain, acquires, lock_releases, stops, fg2, fg3, styles;
 
 static uintptr_t find(uintptr_t e, const char *name) {
@@ -104,7 +115,7 @@ static uintptr_t construct(uintptr_t e, uintptr_t cls, uintptr_t id, const uintp
 static uintptr_t services(uintptr_t obj, const char *name) {
   if (!strcmp(name, "notification")) { assert(context(obj)); return MANAGER; }
   if (!strcmp(name, "power")) { assert(obj == ACTIVITY); return POWER; }
-  assert(!strcmp(name, "wifi") && obj == APP); return WIFI;
+  assert(!strcmp(name, "wifi") && obj == APP); return wifi_absent ? 0 : WIFI;
 }
 static uintptr_t add_action(uintptr_t id, const uintptr_t *args) {
   if (!strcmp(members[id - 1].sig, "(Landroid/app/Notification$Action;)Landroid/app/Notification$Builder;")) { assert(args[0] == ACTION); unlocked++; return BUILDER; }
@@ -140,14 +151,15 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uintptr_
   if (is(id, "setShowActionsInCompactView")) { assert(obj == STYLE && args[0] == POSITIONS); return STYLE; }
   if (is(id, "newWakeLock")) { assert(obj == POWER && (int)args[0] == 1 && !strcmp(text(args[1]), "keep")); return WAKE; }
   if (is(id, "createWifiLock")) { assert(obj == WIFI && (int)args[0] == 3 && !strcmp(text(args[1]), "keep")); return WIFI_LOCK; }
+  if (is(id, "createMulticastLock")) { assert(obj == WIFI && !strcmp(text(args[0]), "mdns")); return MULTICAST_LOCK; }
   if (is(id, "toString")) { assert(obj == EXCEPTION); return 0; }
   fprintf(stderr, "no object call: %s\n", members[id - 1].name); abort();
 }
 static uintptr_t void_call(uintptr_t e, uintptr_t obj, uintptr_t id, const uintptr_t *args) {
   if (is(id, "createNotificationChannel")) { assert(obj == MANAGER && args[0] == CHANNEL); channels++; return 0; }
   if (is(id, "notify")) { assert(obj == MANAGER && (int)args[0] == 1 && args[1] == NOTIFICATION); notifies++; return 0; }
-  if (is(id, "acquire")) { assert(obj == WAKE || obj == WIFI_LOCK); acquires++; return 0; }
-  if (is(id, "release")) { assert(obj == WAKE || obj == WIFI_LOCK); lock_releases++; return 0; }
+  if (is(id, "acquire")) { assert(obj == WAKE || obj == WIFI_LOCK || obj == MULTICAST_LOCK); acquires++; return 0; }
+  if (is(id, "release")) { assert(obj == WAKE || obj == WIFI_LOCK || obj == MULTICAST_LOCK); lock_releases++; return 0; }
   if (is(id, "stopSelf")) { assert(obj == SERVICE); stops++; return 0; }
   assert(is(id, "startForeground") && obj == SERVICE && (int)args[0] == 1 && args[1] == NOTIFICATION);
   if (!strcmp(members[id - 1].sig, "(ILandroid/app/Notification;I)V")) { assert((int)args[2] == -1 && !old); fg3++; } else { assert(old); fg2++; }
@@ -178,7 +190,8 @@ int main(int argc, char **argv) {
   int (*begin)(uintptr_t)=dlsym(lib, "begin");
   void (*halt)(uintptr_t)=dlsym(lib, "halt");
   int (*on_command)(uintptr_t, uintptr_t, uintptr_t)=dlsym(lib, "on_command");
-  assert(begin && halt && on_command);
+  int (*no_wifi)(uintptr_t)=dlsym(lib, "no_wifi");
+  assert(begin && halt && on_command && no_wifi);
   uintptr_t table[240] = {[6]=(uintptr_t)find, [15]=(uintptr_t)exception, [17]=(uintptr_t)clear,
     [19]=(uintptr_t)push, [20]=(uintptr_t)pop, [21]=(uintptr_t)global, [22]=(uintptr_t)release,
     [23]=(uintptr_t)local, [30]=(uintptr_t)construct, [31]=(uintptr_t)get_class, [33]=(uintptr_t)member,
@@ -189,7 +202,12 @@ int main(int argc, char **argv) {
   // The activity starts the service, shows its notification, holds the locks and stops the service.
   assert(begin((uintptr_t)ctx) == 0); clean();
   assert(foregrounds == 1 && extras == 1 && channels == 1 && notifies == 1 && unlocked == 1 && plain == 2 && styles == 1);
-  assert(acquires == 2 && lock_releases == 2 && sends == 1 && stop_services == 0);
+  assert(acquires == 3 && lock_releases == 3 && sends == 1 && stop_services == 0);
+  // A device with no Wi-Fi manager gives no multicast lock.
+  wifi_absent=1;
+  assert(no_wifi((uintptr_t)ctx) == 0); clean();
+  assert(acquires == 3 && lock_releases == 3);
+  wifi_absent=0;
   // Android refuses the finish command, so stop calls stopService.
   refuse_send=1;
   halt((uintptr_t)ctx); clean();
@@ -205,5 +223,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "begin,halt,on_command", check)
+	androidJNIMockCheck(t, src, "begin,halt,on_command,no_wifi", check)
 }

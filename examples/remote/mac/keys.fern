@@ -1,0 +1,135 @@
+// What the host for macOS needs to turn an input event of the protocol
+// into an event of CoreGraphics: the virtual key code of a HID usage, the
+// modifier flags, the kind of a pointer event and the position in points.
+// The module calls no system function.
+import "std/video/frame";
+import "../protocol";
+
+// The usage page of a keyboard.
+const KEYBOARD: i32 = 0x00070000;
+
+const FIRST_USAGE: i32 = 0x04;
+
+const FIRST_MODIFIER: i32 = 0xE0;
+
+// The virtual key code for each usage ID from 0x04 to 0x67, and -1 for a
+// usage with no key on a Mac.
+function codes(): i32[] {
+  return [
+    0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16, 6,
+    18, 19, 20, 21, 23, 22, 26, 28, 25, 29,
+    36, 53, 51, 48, 49, 27, 24, 33, 30, 42, 42, 41, 39, 50, 43, 47, 44, 57,
+    122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111,
+    105, 107, 113, 114, 115, 116, 117, 119, 121, 124, 123, 125, 126,
+    71, 75, 67, 78, 69, 76, 83, 84, 85, 86, 87, 88, 89, 91, 92, 82, 65,
+    10, 110, -1, 81,
+  ];
+}
+
+// The virtual key codes of the left and the right Control, Shift, Option
+// and Command keys, in the order of the HID modifier usages.
+function modifier_codes(): i32[] {
+  return [59, 56, 58, 55, 62, 60, 61, 54];
+}
+
+// The virtual key code of macOS for the HID usage `usage`, or None when a
+// Mac has no such key.
+pub function key_code(usage: u32): Option[i32] {
+  if ((usage >> 16u32) as i32 != KEYBOARD >> 16) {
+    return None;
+  }
+  let id = (usage & 0xFFFF as u32) as i32;
+  let table = codes();
+  if (id >= FIRST_USAGE && id - FIRST_USAGE < table.len()) {
+    let code = table[id - FIRST_USAGE];
+    return if (code < 0) { None } else { Some(code) };
+  }
+  if (id >= FIRST_MODIFIER && id - FIRST_MODIFIER < 8) {
+    return Some(modifier_codes()[id - FIRST_MODIFIER]);
+  }
+  return None;
+}
+
+// The event flags of CoreGraphics for the HID modifier byte `modifiers`.
+// The byte has Control, Shift, Option and Command for the left side in
+// its low four bits and for the right side in its high four bits.
+pub function flags(modifiers: u8): u64 {
+  let both = (modifiers as i32 | modifiers as i32 >> 4) & 15;
+  let out = 0u64;
+  if ((both & 1) != 0) {
+    out |= 0x40000u64;
+  }
+  if ((both & 2) != 0) {
+    out |= 0x20000u64;
+  }
+  if ((both & 4) != 0) {
+    out |= 0x80000u64;
+  }
+  if ((both & 8) != 0) {
+    out |= 0x100000u64;
+  }
+  return out;
+}
+
+// The position in points on a display of the size `format` for the
+// position `at` of the protocol, which goes from 0 to 65535.
+pub function point(format: frame.Format, at: u16, across: boolean): f64 {
+  let size = if (across) { format.width } else { format.height };
+  return at as f64 * ((size - 1) as f64) / 65535.0;
+}
+
+// The event type of CoreGraphics for the pointer event `p`. `down` has one
+// bit for each button that is down before the event. A move with a button
+// down is a drag of the lowest such button.
+pub function pointer_type(p: protocol.PointerInfo, down: i32): i32 {
+  if (p.kind == protocol.POINTER_DOWN) {
+    return if (p.button == 0) { 1 } else if (p.button == 1) { 3 } else { 25 };
+  }
+  if (p.kind == protocol.POINTER_UP) {
+    return if (p.button == 0) { 2 } else if (p.button == 1) { 4 } else { 26 };
+  }
+  if ((down & 1) != 0) {
+    return 6;
+  }
+  if ((down & 2) != 0) {
+    return 7;
+  }
+  return if (down != 0) { 27 } else { 5 };
+}
+
+// The button of the event that pointer_type gives for a move: the lowest
+// button that is down, or 0.
+pub function held(down: i32): i32 {
+  for b in 0..protocol.MAX_BUTTON + 1 {
+    if ((down & 1 << b) != 0) {
+      return b;
+    }
+  }
+  return 0;
+}
+
+// The bits of the buttons that are down after the pointer event `p`.
+pub function after(p: protocol.PointerInfo, down: i32): i32 {
+  if (p.kind == protocol.POINTER_DOWN) {
+    return down | 1 << p.button;
+  }
+  if (p.kind == protocol.POINTER_UP) {
+    return down & ~(1 << p.button);
+  }
+  return down;
+}
+
+// The UTF-16 code units of the code points `text`. A value that is not a
+// scalar value of Unicode is not in the result.
+pub function utf16(text: [u32]): u16[] {
+  let out: u16[] = [];
+  for c in text {
+    if (c < 0xD800 as u32 || c >= 0xE000 as u32 && c < 0x10000 as u32) {
+      out = out.append(c as u16);
+    } else if (c >= 0x10000 as u32 && c < 0x110000 as u32) {
+      let v = c - 0x10000 as u32;
+      out = out.append((0xD800 as u32 + (v >> 10u32)) as u16).append((0xDC00 as u32 + (v & 0x3FF as u32)) as u16);
+    }
+  }
+  return out;
+}

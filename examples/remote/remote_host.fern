@@ -8,136 +8,16 @@
 // as 64 hexadecimal digits. The host accepts one pairing with the secret.
 // It keeps the keys of its clients in memory. With SESSIONS, it stops
 // after that number of sessions.
-import "std/clock";
-import "std/hex";
-import "std/i32";
-import "std/net";
 import "std/video/frame";
-import "./endpoint";
 import "./host";
-import "./link";
-import "./peer";
-import "./protocol";
-import "./session";
+import "./serve";
 import "./source";
 
 const WIDTH: i32 = 320;
 
 const HEIGHT: i32 = 200;
 
-const PICTURE_NANOS: i64 = 33333333i64;
-
-// A client that does not finish the handshake in this time loses its turn.
-const OPEN_NANOS: i64 = 5000000000i64;
-
-function describe(input: host.Input): string {
-  return match (input) {
-    host.Key(k) => "key " + k.usage.to_string() + (if (k.down) { " down" } else { " up" }),
-    host.Pointer(p) => "pointer " + p.kind.to_string() + " button " + p.button.to_string() + " at " + p.x.to_string() + " " + p.y.to_string(),
-    host.Text(t) => "text " + t.len().to_string(),
-  };
-}
-
-// Runs one session to its end. The result is the key of the client when
-// the session was a pairing, and empty when it was not.
-function serve(own p: peer.Peer, number: i32): u8[] {
-  let format = frame.Format { width: WIDTH, height: HEIGHT };
-  let e = endpoint.host_end(p, format, 24, number as u64, false);
-  let start = clock.monotonic_nanos();
-  let pin: u8[] = [];
-  let shown = 0;
-  let last = -1i64;
-  while (true) {
-    let (next, inputs) = e.step();
-    e = next;
-    for input in inputs {
-      print(describe(input));
-    }
-    if (pin.len() == 0 && e.peer.open() && e.peer.kind == session.PAIR) {
-      pin = e.peer.remote_key();
-    }
-    let passed = clock.monotonic_nanos() - start;
-    if (e.over() || !e.peer.open() && passed > OPEN_NANOS) {
-      break;
-    }
-    let tick = passed / PICTURE_NANOS;
-    if (tick > last) {
-      last = tick;
-      let (after, sent) = e.show(source.picture(format, tick as i32), (passed / 1000i64) as u64);
-      e = after;
-      if (sent) {
-        shown += 1;
-      }
-    }
-    clock.sleep_millis(2i64);
-  }
-  print("ended " + shown.to_string() + " pictures");
-  e.close();
-  return pin;
-}
-
-function usage(): i32 {
-  eprint("usage: remote_host ADDRESS PORT KEY SECRET [SESSIONS]");
-  return 2;
-}
-
 function main(): i32 {
-  let argv = args();
-  if (argv.len() < 5) {
-    return usage();
-  }
-  let Ok(address) = net.ip_parse(argv[1]) else {
-    return usage();
-  };
-  let Ok(port) = i32.parse_i32(argv[2]) else {
-    return usage();
-  };
-  let Ok(key) = hex.decode(argv[3]) else {
-    return usage();
-  };
-  let Ok(secret) = hex.decode(argv[4]) else {
-    return usage();
-  };
-  let sessions = 0;
-  if (argv.len() > 5) {
-    let Ok(n) = i32.parse_i32(argv[5]) else {
-      return usage();
-    };
-    sessions = n;
-  }
-  let Ok(id) = session.identity(key) else {
-    eprint("remote_host: the key is not valid");
-    return 2;
-  };
-  if (secret.len() != session.KEY_LEN) {
-    eprint("remote_host: the secret is not valid");
-    return 2;
-  }
-  let Some(listener) = link.listen(address, port) else {
-    eprint("remote_host: cannot listen");
-    return 1;
-  };
-  let Ok(bound) = net.local_port(listener) else {
-    eprint("remote_host: no port");
-    return 1;
-  };
-  print("listening " + bound.to_string());
-  print("key " + hex.encode(id.public_key));
-  let pins: u8[][] = [];
-  let done = 0;
-  while (sessions == 0 || done < sessions) {
-    let Some(l) = link.accept(listener) else {
-      clock.sleep_millis(5i64);
-      continue;
-    };
-    done += 1;
-    let pin = serve(peer.host(l, id, secret, pins), done);
-    if (pin.len() > 0) {
-      pins = pins.append(pin);
-      secret = [];
-      print("paired " + hex.encode(pin));
-    }
-  }
-  let closed = net.close(listener);
-  return 0;
+  let format = frame.Format { width: WIDTH, height: HEIGHT };
+  return serve.run(args(), "remote_host", format, (tick: i32): Option[u32[]] => Some(source.picture(format, tick)), (input: host.Input): void => { print(serve.describe(input)); });
 }
