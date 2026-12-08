@@ -14,6 +14,7 @@ function peek(h: Handle): i32 {
 }
 
 struct Box { value: Handle }
+
 struct Pair { a: Box, b: Box }
 
 function eat_pair(own p: Pair): i32 {
