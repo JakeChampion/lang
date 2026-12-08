@@ -654,7 +654,7 @@ that it does not change and holds no inner loop (`counted_doomed`). Thus the cer
 allocation or owned call result is a fresh unit, a counted parameter a unit
 handed in, a load, a borrowed parameter or an address into a box nothing; a retain adds one; a
 release, a move into a callee or container and a return each spend one.
-Raw bytes from `raw_alloc` are a fresh unit, and only `raw_string` takes it.
+Raw bytes from `raw_alloc` are a fresh unit. Only `raw_string` takes it, and only `free` releases it.
 A store of their address is a word, as for an address into a box. A
 string or aggregate literal is free, and so is a phi of literals: it holds
 no unit, and a retain or a

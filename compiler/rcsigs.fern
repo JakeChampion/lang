@@ -296,6 +296,7 @@ pub function op_table(): OpTable {
   rows = add(rows, ["alloc"], inert(result_unknown()));
   rows = add(rows, ["raw_alloc"], inert(result_fresh()));
   rows = add(rows, ["raw_string"], sig(0, effect_move(), result_fresh()));
+  rows = add(rows, ["free"], sig(0, effect_release(), result_none()));
   return OpTable { names: util.name_index(rows.names), sigs: rows.sigs };
 }
 

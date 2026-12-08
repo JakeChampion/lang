@@ -3276,7 +3276,7 @@ function apply_store(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, taken
   if (val >= 0 && val < w.derived.len() && w.derived[val]) {
     return p;
   }
-  // So is the address of raw bytes: only `raw_string` takes their unit.
+  // So is the address of raw bytes: only `raw_string` and `free` take their unit.
   if (val >= 0 && val < w.root.len() && def_in(w, w.root[val]).kind_tag == ssa.RT_CALL && def_in(w, w.root[val]).str == "raw_alloc") {
     return p;
   }
