@@ -9,6 +9,7 @@
 // It keeps the keys of its clients in memory. With SESSIONS, it stops
 // after that number of sessions.
 import "std/video/frame";
+import "./host";
 import "./serve";
 import "./source";
 
@@ -18,5 +19,5 @@ const HEIGHT: i32 = 200;
 
 function main(): i32 {
   let format = frame.Format { width: WIDTH, height: HEIGHT };
-  return serve.run(args(), "remote_host", format, (tick: i32): Option[u32[]] => Some(source.picture(format, tick)));
+  return serve.run(args(), "remote_host", format, (tick: i32): Option[u32[]] => Some(source.picture(format, tick)), (input: host.Input): void => { print(serve.describe(input)); });
 }
