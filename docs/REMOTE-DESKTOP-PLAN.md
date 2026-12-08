@@ -72,7 +72,8 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Signature with a stable identity | Present | `-app-cert` and `-app-key` sign with RSA or P-256. The designated requirement names the certificate, so it stays the same across builds. |
 | Keychain | Present, #19789 | `std/keychain` keeps a generic password item. It tries the data protection keychain first, which needs the entitlement of #19785. `TestArm64DarwinKeychain` runs it on Apple Silicon. The host program does not use it yet. |
 | ScreenCaptureKit | Present | `examples/remote/mac/capture.fern` starts a stream of the first display and gives each picture as a `frame.Frame`. `TestArm64DarwinScreenCapture` runs `one_frame.fern` on the macOS lane, where it accepts a picture or the refusal of the system. |
-| VideoToolbox, CoreGraphics events, AppKit | Absent | They are application bindings on `std/objc`, not compiler work. |
+| CoreGraphics events | Present | `examples/remote/mac/input.fern` posts pointer, scroll, key and text events. `keys.fern` has the virtual key code of each HID usage. |
+| VideoToolbox, AppKit | Absent | They are application bindings on `std/objc`, not compiler work. |
 
 ### Android client (`arm64-android`)
 
@@ -290,7 +291,10 @@ Mac comes first, because CI can test it today.
    stay after a build. `fern -app` is done. A test of a kept permission
    needs a Mac and a person to approve the prompt.
 7. **Input injection on the Mac** (M4 host half): CoreGraphics events behind
-   the Accessibility permission.
+   the Accessibility permission. `examples/remote/mac/input.fern` posts the
+   pointer, key and text events, and the host for macOS uses it.
+   `TestArm64DarwinPointerInjection` moves the pointer on the macOS lane. A
+   test of each key on a real keyboard layout needs a Mac and a person.
 8. **H.264** (M5): VideoToolbox encode on the host, MediaCodec decode on the
    phone with #19788.
 9. **Discovery and pairing by QR code** (M6): #19786, #19787, #19789.

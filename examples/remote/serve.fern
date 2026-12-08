@@ -19,7 +19,8 @@ const PICTURE_NANOS: i64 = 33333333i64;
 // A client that does not finish the handshake in this time loses its turn.
 const OPEN_NANOS: i64 = 5000000000i64;
 
-function describe(input: host.Input): string {
+// The text of `input` for a host that gives no events to a system.
+pub function describe(input: host.Input): string {
   return match (input) {
     host.Key(k) => "key " + k.usage.to_string() + (if (k.down) { " down" } else { " up" }),
     host.Pointer(p) => "pointer " + p.kind.to_string() + " button " + p.button.to_string() + " at " + p.x.to_string() + " " + p.y.to_string(),
@@ -29,7 +30,7 @@ function describe(input: host.Input): string {
 
 // Runs one session to its end. The result is the key of the client when
 // the session was a pairing, and empty when it was not.
-function serve(own p: peer.Peer, number: i32, format: frame.Format, picture: (i32) => Option[u32[]], own latest: u32[]): (u8[], u32[]) {
+function serve(own p: peer.Peer, number: i32, format: frame.Format, picture: (i32) => Option[u32[]], give: (host.Input) => void, own latest: u32[]): (u8[], u32[]) {
   let e = endpoint.host_end(p, format, 24, number as u64, false);
   let start = clock.monotonic_nanos();
   let pin: u8[] = [];
@@ -39,7 +40,7 @@ function serve(own p: peer.Peer, number: i32, format: frame.Format, picture: (i3
     let (next, inputs) = e.step();
     e = next;
     for input in inputs {
-      print(describe(input));
+      give(input);
     }
     if (pin.len() == 0 && e.peer.open() && e.peer.kind == session.PAIR) {
       pin = e.peer.remote_key();
@@ -73,8 +74,8 @@ function usage(name: string): i32 {
 // Runs the host program `name` with the arguments `argv`. `picture` gives
 // the picture for a tick of the picture clock, or None when the display did
 // not change: then the host shows the last picture again. Each picture has
-// the size `format`.
-pub function run(argv: [string], name: string, format: frame.Format, picture: (i32) => Option[u32[]]): i32 {
+// the size `format`. `give` gets each input event of a client.
+pub function run(argv: [string], name: string, format: frame.Format, picture: (i32) => Option[u32[]], give: (host.Input) => void): i32 {
   if (argv.len() < 5) {
     return usage(name);
   }
@@ -125,7 +126,7 @@ pub function run(argv: [string], name: string, format: frame.Format, picture: (i
       continue;
     };
     done += 1;
-    let (pin, kept) = serve(peer.host(l, id, secret, pins), done, format, picture, latest);
+    let (pin, kept) = serve(peer.host(l, id, secret, pins), done, format, picture, give, latest);
     latest = kept;
     if (pin.len() > 0) {
       pins = pins.append(pin);

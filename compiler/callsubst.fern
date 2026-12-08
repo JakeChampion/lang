@@ -122,7 +122,7 @@ function expr_at(e: ast.Expr, ctx: Context): (ast.Expr, Context, boolean) {
           for arg in ctx.args {
             args = args.append(arg);
           }
-          let target: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: ctx.lname, line: i.line, col: i.col, ty: i.ty, builtin: false });
+          let target: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: ctx.lname, line: i.line, col: i.col, ty: i.ty, builtin: false, slot: 0 });
           return (ast.ExprCall(ast.ExprCall { ...c, callee: target, args: args }), ctx, true);
         }
       }

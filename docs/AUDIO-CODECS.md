@@ -560,6 +560,15 @@ Frame scratch reuse reduces decode time by 8.5 to 10.7 percent and allocation co
 The [scratch measurements](benchmarks/mp2-scratch-2026-11-09/README.md) retain the paired trials and unchanged decoder-state probes.
 That checksum-inclusive campaign measured 3.08 to 3.52 times the decode time of SIMD minimp3. The [same-library workspace comparison](benchmarks/mp2-workspace-2026-11-21/README.md) measures frame allocations, idle decoder memory, and decode time separately from complete PCM export.
 
+A Layer II frame seeds the synthesis history one time, not three times.
+The decoder scales each band in four-lane groups and divides grouped samples by a reciprocal multiplication.
+The measurements below are callgrind instruction counts on x86-64, with identical PCM bytes.
+A 48 kHz stereo stream at 192 kbit/s uses 21% fewer instructions.
+A 32 kHz mono stream at 96 kbit/s uses 25% fewer instructions.
+
+The paired window loop also decreases the MP3 instruction count by 2.7% on a 48 kHz stereo stream.
+These counts do not include a new comparison with minimp3.
+
 ## MP3
 
 `std/audio/mp3` provides native Layer III decode with normalized float output.
