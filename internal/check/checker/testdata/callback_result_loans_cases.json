@@ -1668,5 +1668,15 @@
     "name": "scalar closure result has no loan of the captured handle",
     "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): i32 => h.fd; let t = f(); h.close(); return t; }\nfunction main(): i32 { return run(2); }\n",
     "want": ""
+  },
+  {
+    "name": "method result that takes its own argument is not a closure result",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct S { n: i32 }\nfunction (s: S) wrap(own b: H): H { return b; }\nfunction run(k: i32): i32 { let s = S { n: k }; let b = H { fd: 1 }; let r = s.wrap(b); let t = read(r); r.close(); return t; }\nfunction main(): i32 { return run(2); }\n",
+    "want": ""
+  },
+  {
+    "name": "callback field result of a declared handle type used after the capture closes",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct R { cb: () => H }\nfunction run(k: i32): i32 { let h = H { fd: k }; let r = R { cb: (): H => h }; let g = r.cb(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
+    "want": "E050"
   }
 ]

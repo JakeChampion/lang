@@ -21026,10 +21026,21 @@ function ocl_callback_result(c: ast.ExprCall, ref: parser.TypeRef, facts: OclFac
   return c.ty == "fn" || parser.ref_is_fn_value(parser.parse_type_ref(c.ty)) || util.has_str(facts.tparams, c.ty) || parser.ref_is_fn_value(parser.parse_type_ref(result)) || util.has_str(facts.tparams, result);
 }
 
+function ocl_function_value(callee: ast.Expr, ref: parser.TypeRef): boolean {
+  if (ref.is_fn || ref.base == "fn") {
+    return true;
+  }
+  let ty = ast.expr_ty(callee);
+  return ty == "fn" || ty.len() > 0 && parser.ref_is_fn_value(parser.parse_type_ref(ty));
+}
+
 function ocl_dynamic_call(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
   let ref = parser.ref_ungroup(parser.parse_type_ref(ocl_callable_spelling(c.callee, facts)));
   let callback = ocl_callback_result(c, ref, facts);
-  if (!callback && (facts.summary || !ocl_holds_handle_or_callback(c.ty, facts.factories.decls))) {
+  // A method call has its loans from ocl_method_loans, so only a function
+  // value lends to a result of a declared type.
+  let lends = ocl_handle_or_callback(parser.parse_type_ref(c.ty)) || ocl_function_value(c.callee, ref) && ocl_holds_handle_or_callback(c.ty, facts.factories.decls);
+  if (!callback && (facts.summary || !lends)) {
     return [];
   }
   let out = ocl_flatten(ocl_environment(ocl_value(c.callee, facts)));
