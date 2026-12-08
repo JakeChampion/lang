@@ -1599,8 +1599,8 @@ func (f *formatter) formatArmPattern(arm *ast.MatchArm) {
 	case arm.TupleElems != nil:
 		f.formatTuplePatElems(arm.TupleElems)
 	default:
-		if arm.VariantModule != "" {
-			f.b.WriteString(arm.VariantModule)
+		if q := variantQualifier(arm.VariantModule); q != "" {
+			f.b.WriteString(q)
 			f.b.WriteByte('.')
 		}
 		f.b.WriteString(arm.VariantName)
@@ -1679,8 +1679,8 @@ func (f *formatter) formatTuplePatElem(el ast.TuplePatElem) {
 			f.formatExpr(el.RangeHi, precLowest)
 		}
 	case el.VariantName != "":
-		if el.VariantModule != "" {
-			f.b.WriteString(el.VariantModule)
+		if q := variantQualifier(el.VariantModule); q != "" {
+			f.b.WriteString(q)
 			f.b.WriteByte('.')
 		}
 		f.b.WriteString(el.VariantName)
@@ -2648,4 +2648,14 @@ func (f *formatter) writeCallArg(x *ast.Call, i int, a ast.Expr) {
 		f.b.WriteString(" = ")
 	}
 	f.formatExpr(a, precLowest)
+}
+
+// variantQualifier is the qualifier of a variant pattern as source. The loader
+// puts the path of an imported module there. A merged program has no module
+// with that name, so the variant prints bare.
+func variantQualifier(module string) string {
+	if strings.ContainsAny(module, "/\\:") {
+		return ""
+	}
+	return module
 }

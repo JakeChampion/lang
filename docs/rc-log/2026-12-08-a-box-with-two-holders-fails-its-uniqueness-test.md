@@ -83,15 +83,15 @@ the change:
 
 | row | before | after |
 | --- | ---: | ---: |
-| `x86_64/fern_main.unproved` | 562 | 562 |
-| `wasm32/checker.unproved` | 82 | 82 |
-| `x86_64/checker.refuted` | 5393 | 5395 |
+| `x86_64/fern_main.unproved` | 474 | 456 |
+| `wasm32/checker.unproved` | 81 | 77 |
+| `x86_64/checker.refuted` | 5395 | 5397 |
 | `x86_64/checker.weakened` | 243 | 241 |
-| `x86_64/checker.missed` | 245 | 245 |
+| `x86_64/checker.missed` | 243 | 243 |
 
-Two mutants of `checker.fern` that the certifier left weaker are now
-refuted. No function has a finding. The two rows are re-banked in
-`.github/certify-baseline.txt`.
+The base is main at `7cfa310b`. Two mutants of `checker.fern` that the
+certifier left weaker are now refuted. No function has a finding. The four
+rows are re-banked in `.github/certify-baseline.txt`.
 
 | | before | after |
 | --- | --- | --- |

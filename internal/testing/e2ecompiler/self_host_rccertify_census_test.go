@@ -213,6 +213,55 @@ function main(): i32 {
 	}
 }
 
+// A struct that starts as a literal and is built again in a loop: the reuse
+// token of a literal is zero, so its tests take one edge only.
+func TestSelfHostRcCertifyTokenOfALiteral(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `struct Pair { same: i32[], kids: i32[][] }
+
+@noinline
+function grow(own t: Pair, v: i32): Pair {
+  if (v % 3 == 0) {
+    return t;
+  }
+  return Pair { same: t.same.with(v, v), kids: t.kids.with(v, t.kids[v].append(v)) };
+}
+
+@noinline
+function f(n: i32): i32[] {
+  let t = Pair { same: [], kids: [] };
+  let v = 0;
+  while (v < n) {
+    t = Pair { same: t.same.append(-1), kids: t.kids.append([]) };
+    v += 1;
+  }
+  for i in 0..n {
+    t = grow(t, i);
+  }
+  return t.same;
+}
+
+function main(): i32 {
+  return f(5)[4];
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census f tracked=\d+ unproved=0 `).MatchString(out) {
+		t.Fatalf("f: want no unproved value:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants f refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of f: want none missed:\n%s", out)
+	}
+}
+
 // TestSelfHostRcCertifyEmptyPairWordInAPhi pins that a phi of the int word of
 // a Result is not a box. classfile.need gives back its offset in the word
 // that holds the boxed error on Err. The loop in the inlined classfile.member

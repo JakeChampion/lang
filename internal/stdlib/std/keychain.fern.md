@@ -8,9 +8,9 @@ An item has a service name and an account name. The two names together identify 
 
 `store` writes a secret. When the item exists, `store` replaces its value. `load` reads the secret into new pages of `std/crypto/secret`. `remove` deletes the item.
 
-Each function tries the data protection keychain first. That keychain needs an application with a keychain entitlement. When the system reports that the entitlement is missing, the function uses the file-based keychain of the user.
+Each function tries the data protection keychain first. That keychain needs an application with a keychain entitlement. When that keychain does not serve the call, the function uses the file-based keychain of the user. A program with no entitlement gets an error from a write and finds no item on a read. Thus each failure goes to the file-based keychain.
 
-`store` gives the bytes to the system in place, with no copy in the heap of the program. `load` copies the bytes from the system into locked pages. The system keeps its own copy of the result until `load` releases it, and that copy is not locked.
+`store` reads the bytes from the locked pages, and `load` copies the result into locked pages. Thus the heap of the program holds no copy. CoreFoundation holds a copy of the secret for each call, and that copy is not locked.
 
 ## Contracts
 
@@ -66,8 +66,8 @@ function cf_set(dict: usize, key: usize, value: usize): void;
 @import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "CFStringCreateWithBytes")
 function cf_string(alloc: usize, data: usize, len: i64, encoding: u32, external: u8): usize;
 
-@import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "CFDataCreateWithBytesNoCopy")
-function cf_data(alloc: usize, data: usize, len: i64, release: usize): usize;
+@import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "CFDataCreate")
+function cf_data(alloc: usize, data: usize, len: i64): usize;
 
 @import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "CFDataGetLength")
 function cf_data_len(data: usize): i64;
@@ -135,8 +135,6 @@ const ITEM_NOT_FOUND: i32 = -25300;
 
 const DUPLICATE_ITEM: i32 = -25299;
 
-const MISSING_ENTITLEMENT: i32 = -34018;
-
 function failure(status: i32): KeychainError {
   if (status == ITEM_NOT_FOUND) {
     return NotFound;
@@ -201,9 +199,10 @@ function query(service: string, account: string, protected: boolean): usize {
   return dict;
 }
 
-// Sets the value of `dict` to the bytes of `value` in place.
+// Sets the value of `dict` to a copy of the bytes of `value`. The system
+// can keep the copy after the pages of `value` are gone.
 function set_value(dict: usize, value: secret.Pages): void {
-  let data = cf_data(0 as usize, value.address(), value.len() as i64, constant("kCFAllocatorNull"));
+  let data = cf_data(0 as usize, value.address(), value.len() as i64);
   cf_set(dict, constant("kSecValueData"), data);
   cf_release(data);
 }
@@ -234,7 +233,7 @@ function store_in(service: string, account: string, value: secret.Pages, protect
 // new value.
 pub function store(service: string, account: string, value: secret.Pages): Result[void, KeychainError] {
   let status = store_in(service, account, value, true);
-  if (status == MISSING_ENTITLEMENT) {
+  if (status != 0) {
     status = store_in(service, account, value, false);
   }
   if (status != 0) {
@@ -281,7 +280,7 @@ function pages_of(data: usize): Result[secret.Pages, KeychainError] {
 // The secret of the item, in new secret pages.
 pub function load(service: string, account: string): Result[secret.Pages, KeychainError] {
   let found = load_from(service, account, true);
-  if (found.status == MISSING_ENTITLEMENT) {
+  if (found.status != 0) {
     found = load_from(service, account, false);
   }
   if (found.status != 0) {
@@ -302,7 +301,7 @@ function remove_from(service: string, account: string, protected: boolean): i32 
 // Deletes the item.
 pub function remove(service: string, account: string): Result[void, KeychainError] {
   let status = remove_from(service, account, true);
-  if (status == MISSING_ENTITLEMENT) {
+  if (status != 0) {
     status = remove_from(service, account, false);
   }
   if (status != 0) {
