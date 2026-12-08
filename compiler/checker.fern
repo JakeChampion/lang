@@ -7047,7 +7047,7 @@ function variant_lit_call(sl: ast.ExprStructLit, sig: StructSig): Option[ast.Exp
     }
     args = args.append(sl.field_values[at]);
   }
-  let callee: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: sl.type_name, line: sl.line, col: sl.col, ty: "", builtin: false });
+  let callee: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: sl.type_name, line: sl.line, col: sl.col, ty: "", builtin: false, slot: 0 });
   return Some(ast.ExprCall { callee: callee, args: args, line: sl.line, col: sl.col, type_args: [], ty: "" });
 }
 
@@ -17914,7 +17914,7 @@ function iterator_lowering(fr: ast.StmtFor, it: typeinfo.Type, s: Scope): Option
 }
 
 function probe_method(t: typeinfo.Type, name: string, s: Scope): typeinfo.Type {
-  let recv: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "__for_iter", line: 0, col: 0, ty: "", builtin: false });
+  let recv: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "__for_iter", line: 0, col: 0, ty: "", builtin: false, slot: 0 });
   let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: recv, field: name, line: 0, col: 0, ty: "", const_read: false, display: false }), args: [], line: 0, col: 0, type_args: [], ty: "" });
   return check_expr(call, s.bind("__for_iter", t));
 }
@@ -20443,6 +20443,9 @@ function ocl_method_loans(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
   if (declared || call.ty.len() == 0 || util.has_str(ow_fresh_builtin_method_names(), fa.field)) {
     return out;
   }
+  if (ocl_own_result(parser.ref_ungroup(parser.parse_type_ref(ast.expr_ty(call.callee))))) {
+    return out;
+  }
   out = ocl_operand_loans(out, fa.obj, call.ty, facts);
   for arg in call.args {
     out = ocl_operand_loans(out, arg, call.ty, facts);
@@ -21026,10 +21029,38 @@ function ocl_callback_result(c: ast.ExprCall, ref: parser.TypeRef, facts: OclFac
   return c.ty == "fn" || parser.ref_is_fn_value(parser.parse_type_ref(c.ty)) || util.has_str(facts.tparams, c.ty) || parser.ref_is_fn_value(parser.parse_type_ref(result)) || util.has_str(facts.tparams, result);
 }
 
+// The type of a callee that is a function value. A callee with no known
+// signature, such as a callback field, has the type of its expression.
+function ocl_callee_ref(callee: ast.Expr, ref: parser.TypeRef): parser.TypeRef {
+  if (ref.is_fn || ref.base == "fn") {
+    return ref;
+  }
+  return parser.ref_ungroup(parser.parse_type_ref(ast.expr_ty(callee)));
+}
+
+// A type with no known spelling can hold a handle of each kind.
+function ocl_kinds_can_meet(ty: string, result_ty: string, facts: OclFacts): boolean {
+  return ty.len() == 0 || ow_kinds_meet(ty, result_ty, facts.factories.decls, facts.tparams, None);
+}
+
+function ocl_function_value(sig: parser.TypeRef): boolean {
+  return sig.is_fn || sig.base == "fn";
+}
+
+// A result that the signature declares `own` is a new value. It borrows
+// from no capture and from no argument.
+function ocl_own_result(sig: parser.TypeRef): boolean {
+  return sig.is_fn && sig.args.len() > 0 && parser.ref_is_own(parser.ref_fn_result(sig));
+}
+
 function ocl_dynamic_call(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
   let ref = parser.ref_ungroup(parser.parse_type_ref(ocl_callable_spelling(c.callee, facts)));
   let callback = ocl_callback_result(c, ref, facts);
-  if (!callback && (facts.summary || !ocl_handle_or_callback(parser.parse_type_ref(c.ty)))) {
+  // A method call has its loans from ocl_method_loans, so only a function
+  // value lends to a result of a declared type.
+  let sig = ocl_callee_ref(c.callee, ref);
+  let lends = ocl_handle_or_callback(parser.parse_type_ref(c.ty)) || ocl_function_value(sig) && ocl_holds_handle_or_callback(c.ty, facts.factories.decls);
+  if (!callback && (facts.summary || !lends)) {
     return [];
   }
   let out = ocl_flatten(ocl_environment(ocl_value(c.callee, facts)));
@@ -21039,7 +21070,7 @@ function ocl_dynamic_call(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
     if (!owned) {
       if let ast.ExprIdent(arg) = c.args[i] {
         let at = facts.names.find(arg.name);
-        if (at >= 0 && ocl_unique(facts.names, arg.name) && !ow_cached_value_data(facts.types[at], facts.factories.decls, facts.proofs)) {
+        if (at >= 0 && ocl_unique(facts.names, arg.name) && !ow_cached_value_data(facts.types[at], facts.factories.decls, facts.proofs) && (callback || ocl_kinds_can_meet(ast.expr_ty(c.args[i]), c.ty, facts))) {
           out = ocl_merge(out, [ocl_capture(arg.name, facts.types[at], true)]);
         }
       }
@@ -21048,11 +21079,17 @@ function ocl_dynamic_call(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
   if (callback) {
     return out;
   }
+  if (ocl_own_result(sig)) {
+    return [];
+  }
   // A handle that the callback returns can be one that its environment or
-  // its arguments hold, so the result borrows from each of them.
+  // its arguments hold, so the result borrows from each of them that can
+  // hold a handle of a kind that the result can hold.
   let lent: OclCapture[] = [];
   for loan in out {
-    lent = lent.append(OclCapture { ...loan, lent: true });
+    if (ocl_kinds_can_meet(loan.type_name, c.ty, facts)) {
+      lent = lent.append(OclCapture { ...loan, lent: true });
+    }
   }
   return ocl_merge([], lent);
 }
@@ -21282,6 +21319,11 @@ function ocl_tracks_assignment(def: OclDef, decls: OwnDecls): boolean {
       }
     }
   }
+  return ocl_holds_handle_or_callback(spelling, decls);
+}
+
+// A declared type with a handle in a part counts, as a built-in handle does.
+function ocl_holds_handle_or_callback(spelling: string, decls: OwnDecls): boolean {
   return spelling.len() > 0 && (ocl_handle_or_callback(parser.parse_type_ref(spelling)) || ow_handle_kinds(spelling, decls, []).len() > 0);
 }
 
@@ -32007,7 +32049,7 @@ function ow_result_call(e: ast.Expr, methods: util.NameIndex, dx: OwnDecls): ast
       for a in c.args {
         args = args.append(a);
       }
-      return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprIdent(ast.ExprIdent { name: key, line: fa.line, col: fa.col, ty: "", builtin: false }), args: args });
+      return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprIdent(ast.ExprIdent { name: key, line: fa.line, col: fa.col, ty: "", builtin: false, slot: 0 }), args: args });
     }
   }
   return e;

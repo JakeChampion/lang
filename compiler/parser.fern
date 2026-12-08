@@ -343,8 +343,8 @@ pub function is_unit_expr(e: ast.Expr): boolean {
 
 // The body assert and todo desugar to: the builtin eprint of text, then the builtin exit with status.
 function abort_body(text: ast.Expr, status: string): ast.Stmt[] {
-  let eprint: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "eprint", line: 0, col: 0, ty: "", builtin: true });
-  let exit: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "exit", line: 0, col: 0, ty: "", builtin: true });
+  let eprint: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "eprint", line: 0, col: 0, ty: "", builtin: true, slot: 0 });
+  let exit: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "exit", line: 0, col: 0, ty: "", builtin: true, slot: 0 });
   return [astbuild.s_expr(astbuild.e_call(eprint, [text])), astbuild.s_expr(astbuild.e_call(exit, [astbuild.e_number(status, "", false)]))];
 }
 
@@ -2252,7 +2252,7 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
             p = p.advance();
             let (rv_expr, rv_p) = parse_delimited(p);
             p = rv_p;
-            args = args.append(ast.binary("__named_arg", ast.ExprIdent(ast.ExprIdent { name: an, line: aline, col: acol, ty: "", builtin: false }), rv_expr, aline, acol, ""));
+            args = args.append(ast.binary("__named_arg", ast.ExprIdent(ast.ExprIdent { name: an, line: aline, col: acol, ty: "", builtin: false, slot: 0 }), rv_expr, aline, acol, ""));
           } else {
             let (ra_expr, ra_p) = parse_delimited(p);
             p = ra_p;

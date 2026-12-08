@@ -1,0 +1,96 @@
+import "std/option";
+import "std/test";
+import "std/video/frame";
+import "../protocol";
+import "./keys";
+
+// The numbers of `values` with one space after each.
+function list(values: [i32]): string {
+  let out = "";
+  for v in values {
+    out += v.to_string() + " ";
+  }
+  return out;
+}
+
+function code(id: i32): i32 {
+  return keys.key_code((0x00070000 | id) as u32).unwrap_or(-1);
+}
+
+function test_letters_digits_and_edges(): test.TestOutcome {
+  let got = [code(0x04), code(0x1D), code(0x1E), code(0x27), code(0x28), code(0x2C), code(0x52), code(0x67)];
+  return test.assert_eq(list(got), "0 6 18 29 36 49 126 81 ");
+}
+
+function test_modifiers(): test.TestOutcome {
+  let got = [code(0xE0), code(0xE1), code(0xE2), code(0xE3), code(0xE4), code(0xE7)];
+  return test.assert_eq(list(got), "59 56 58 55 62 54 ");
+}
+
+function test_a_usage_with_no_key(): test.TestOutcome {
+  let other_page = keys.key_code(0x000C0004 as u32).unwrap_or(-1);
+  return test.assert_eq(list([code(0x00), code(0x03), code(0x66), code(0x68), code(0xE8), other_page]), "-1 -1 -1 -1 -1 -1 ");
+}
+
+function test_flags(): test.TestOutcome {
+  let got: i32[] = [];
+  for modifiers in [0u8, 1u8, 0x20u8, 0x44u8, 0x88u8, 0xFFu8] {
+    got = got.append(keys.flags(modifiers) as i32);
+  }
+  return test.assert_eq(list(got), "0 262144 131072 524288 1048576 1966080 ");
+}
+
+function test_point(): test.TestOutcome {
+  let format = frame.Format { width: 1024, height: 768 };
+  let got = [keys.point(format, 0u16, true) as i32, keys.point(format, 32768u16, true) as i32, keys.point(format, 65535u16, true) as i32, keys.point(format, 65535u16, false) as i32];
+  return test.assert_eq(list(got), "0 511 1023 767 ");
+}
+
+function pointer(kind: u8, button: i32): protocol.PointerInfo {
+  return protocol.PointerInfo { kind: kind, button: button, x: 0u16, y: 0u16, dx: 0, dy: 0 };
+}
+
+function test_pointer_types(): test.TestOutcome {
+  let got = [
+    keys.pointer_type(pointer(protocol.POINTER_DOWN, 0), 0),
+    keys.pointer_type(pointer(protocol.POINTER_UP, 0), 1),
+    keys.pointer_type(pointer(protocol.POINTER_DOWN, 1), 0),
+    keys.pointer_type(pointer(protocol.POINTER_UP, 1), 2),
+    keys.pointer_type(pointer(protocol.POINTER_DOWN, 2), 0),
+    keys.pointer_type(pointer(protocol.POINTER_UP, 5), 32),
+    keys.pointer_type(pointer(protocol.POINTER_MOVE, 0), 0),
+    keys.pointer_type(pointer(protocol.POINTER_MOVE, 0), 1),
+    keys.pointer_type(pointer(protocol.POINTER_MOVE, 0), 2),
+    keys.pointer_type(pointer(protocol.POINTER_MOVE, 0), 4),
+  ];
+  return test.assert_eq(list(got), "1 2 3 4 25 26 5 6 7 27 ");
+}
+
+function test_buttons_that_are_down(): test.TestOutcome {
+  let one = keys.after(pointer(protocol.POINTER_DOWN, 0), 0);
+  let two = keys.after(pointer(protocol.POINTER_DOWN, 2), one);
+  let moved = keys.after(pointer(protocol.POINTER_MOVE, 0), two);
+  let up = keys.after(pointer(protocol.POINTER_UP, 0), moved);
+  return test.assert_eq(list([one, two, moved, up, keys.held(two), keys.held(up), keys.held(0)]), "1 5 5 4 0 2 0 ");
+}
+
+function test_utf16(): test.TestOutcome {
+  let got: i32[] = [];
+  for unit in keys.utf16([0x41 as u32, 0xE9 as u32, 0xD800 as u32, 0x1F600 as u32, 0x110000 as u32, 0xFFFD as u32]) {
+    got = got.append(unit as i32);
+  }
+  return test.assert_eq(list(got), "65 233 55357 56832 65533 ");
+}
+
+function main(): i32 {
+  let r = test.new("examples/remote/mac/keys");
+  r = r.it("letters, digits and the edges of the table", test_letters_digits_and_edges);
+  r = r.it("the modifier keys", test_modifiers);
+  r = r.it("a usage with no key", test_a_usage_with_no_key);
+  r = r.it("the modifier flags", test_flags);
+  r = r.it("a position in points", test_point);
+  r = r.it("the pointer event types", test_pointer_types);
+  r = r.it("the buttons that are down", test_buttons_that_are_down);
+  r = r.it("UTF-16 code units", test_utf16);
+  return r.finish();
+}

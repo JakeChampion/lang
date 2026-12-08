@@ -4,10 +4,16 @@ The modules of the remote desktop application of #19780: a macOS host and an
 Android client on a local network. `docs/REMOTE-DESKTOP-PLAN.md` has the
 inventory, the design decisions and the order of the work.
 
-The modules here do not depend on a platform. [`mac/`](mac/) has the
-capture of the display for the macOS host: `capture.fern` is a stream of
-pictures from ScreenCaptureKit, and `one_frame.fern` prints one picture.
-The host application for macOS does not exist yet.
+The modules here do not depend on a platform. [`mac/`](mac/) is the host
+for macOS:
+
+- `capture.fern` is a stream of pictures from ScreenCaptureKit, and
+  `one_frame.fern` prints one picture.
+- `keys.fern` and `input.fern` give the input events of a client to the
+  system as CoreGraphics events, and `move_pointer.fern` checks them.
+- `remote_host.fern` sends the pictures of the display to a client and
+  gives the input events of the client to the system.
+
 [`android/`](android/README.md) is the client application for Android.
 Two programs for Linux use the modules
 from end to end.
@@ -24,12 +30,14 @@ from end to end.
 | `host.fern` | The host side of a session: the greeting, frames with a key frame on request, input events for the system, and a release for each key and button that is down when the session ends. |
 | `viewer.fern` | The client side of a session: the picture on the screen, and a key frame request when a frame is lost. |
 | `source.fern` | A capture source with no display behind it. |
+| `serve.fern` | The host program: the arguments, one client at a time, and the pictures of a capture source that its caller gives. Its caller gets the input events. |
 
 ## Programs
 
 `remote_host.fern` is a host with the capture source that has no display.
 `remote_view.fern` is a client with no screen. It checks each picture
-against the capture source and holds one key down.
+against the capture source and holds one key down. With a last argument
+`screen`, it does not check the pictures: use it with the host for macOS.
 
 ```sh
 bin/fern -o /tmp/remote_host examples/remote/remote_host.fern

@@ -1660,13 +1660,6 @@ pub function direntoff(t: string, name: string): string {
   return "16";
 }
 
-pub function ct_mark_helper(declassify: i32): string {
-  if (declassify == 1) {
-    return "ct_public";
-  }
-  return "ct_secret";
-}
-
 pub function strerror_texts(): string[] {
   return ["Operation not permitted", "No such file or directory", "No such process", "Interrupted system call", "Input/output error", "No such device or address", "Argument list too long", "Exec format error", "Bad file descriptor", "No child processes", "Resource temporarily unavailable", "Cannot allocate memory", "Permission denied", "Bad address", "Device or resource busy", "File exists", "Invalid cross-device link", "No such device", "Not a directory", "Is a directory", "Invalid argument", "Too many open files in system", "Too many open files", "Inappropriate ioctl for device", "Text file busy", "File too large", "No space left on device", "Illegal seek", "Read-only file system", "Too many links", "Broken pipe", "Numerical result out of range", "Resource deadlock avoided", "File name too long", "No locks available", "Function not implemented", "Directory not empty", "Too many levels of symbolic links", "No data available", "Attribute not found", "Value too large for defined data type", "Invalid or incomplete multibyte or wide character", "Socket operation on non-socket", "Message too long", "Protocol wrong type for socket", "Protocol not available", "Protocol not supported", "Operation not supported", "Address family not supported by protocol", "Address already in use", "Cannot assign requested address", "Network is down", "Network is unreachable", "Network dropped connection on reset", "Software caused connection abort", "Connection reset by peer", "No buffer space available", "Transport endpoint is already connected", "Transport endpoint is not connected", "Connection timed out", "Connection refused", "No route to host", "Operation already in progress", "Operation now in progress", "Stale file handle", "Disk quota exceeded", "Operation canceled", "Owner died", "State not recoverable", "Operation not supported"];
 }
@@ -6369,6 +6362,22 @@ pub function ssa_host_need(op: string): string {
     return "reader";
   }
   return "";
+}
+
+// A call of an open helper or of a constant-time mark. Its need has a name
+// that is not the name of the helper.
+pub function ssa_open_call(op: string): boolean {
+  return op == "open_res" || op == "open_with" || op == "ct_secret" || op == "ct_public";
+}
+
+pub function ssa_open_marks(op: string, s: EmitState): EmitState {
+  if (op == "ct_secret" || op == "ct_public") {
+    return s.need("ct_mark");
+  }
+  if (op == "open_with") {
+    return s.need("heap").need("open_file").need("open_with");
+  }
+  return s.need("heap").need("open_file");
 }
 
 // The kind of the socket call that a lifted call names, or -1. A packed form ends in `_u8`.

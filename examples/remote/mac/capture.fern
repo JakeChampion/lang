@@ -377,3 +377,18 @@ pub function next(c: Capture, millis: i32): Result[frame.Frame, CaptureError] {
     cf_release(sample);
   }
 }
+
+// The newest picture that waits, or None when no picture waits. It does
+// not wait for the system. A picture that does not have the size of the
+// stream is not a result.
+pub function newest(c: Capture): Option[u32[]] {
+  let found: Option[u32[]] = None;
+  while (true) {
+    let Ok(picture) = next(c, 0) else {
+      return found;
+    };
+    if (picture.format.width == c.format.width && picture.format.height == c.format.height) {
+      found = Some(picture.pixels);
+    }
+  }
+}

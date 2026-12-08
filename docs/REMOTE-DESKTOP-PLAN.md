@@ -72,7 +72,8 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Signature with a stable identity | Present | `-app-cert` and `-app-key` sign with RSA or P-256. The designated requirement names the certificate, so it stays the same across builds. |
 | Keychain | Present, #19789 | `std/keychain` keeps a generic password item. It tries the data protection keychain first, which needs the entitlement of #19785. `TestArm64DarwinKeychain` runs it on Apple Silicon. The host program does not use it yet. |
 | ScreenCaptureKit | Present | `examples/remote/mac/capture.fern` starts a stream of the first display and gives each picture as a `frame.Frame`. `TestArm64DarwinScreenCapture` runs `one_frame.fern` on the macOS lane, where it accepts a picture or the refusal of the system. |
-| VideoToolbox, CoreGraphics events, AppKit | Absent | They are application bindings on `std/objc`, not compiler work. |
+| CoreGraphics events | Present | `examples/remote/mac/input.fern` posts pointer, scroll, key and text events. `keys.fern` has the virtual key code of each HID usage. |
+| VideoToolbox, AppKit | Absent | They are application bindings on `std/objc`, not compiler work. |
 
 ### Android client (`arm64-android`)
 
@@ -92,7 +93,7 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | `std/async` in an app | Not proven | The reactor is epoll. No example app uses `std/async`. M2 must prove it. |
 | Permissions in the manifest | Present | `-apk-permission` and `[android] permissions` in `fern.toml`. |
 | Key storage | Present | `std/android/keystore`. No run on a physical device is on record. |
-| Multicast lock | Absent, #19786 | |
+| Multicast lock | Present | `std/android/service`: `receive_multicast` and `release_multicast` hold a `WifiManager.MulticastLock`. The app needs the `CHANGE_WIFI_MULTICAST_STATE` permission. No run on a physical device is on record. |
 | Tests with no phone | Present | `std/android/ui/sim`, the mock NDK libraries of `tests/stdlib/android_*`, and the API 36 emulator in `.github/workflows/android.yml`. |
 | Tests on a phone | Absent | No physical device is in CI. `docs/VIDEO-CODECS.md` has no physical-device run. |
 
@@ -283,13 +284,17 @@ Mac comes first, because CI can test it today.
    that order. The `macos-15` lane tests each step.
 5. **`std/objc`** (#19784), then one captured frame from ScreenCaptureKit
    (M1 host half). `examples/remote/mac/capture.fern` has the stream and
-   `one_frame.fern` prints one picture. The host program for macOS that
-   sends the pictures to a client is not done.
+   `one_frame.fern` prints one picture. `examples/remote/mac/remote_host.fern`
+   sends the pictures to a client, and `TestArm64DarwinRemoteHost` runs it
+   with a client process on the macOS lane.
 6. **Application bundle and signature** (#19785), so that the permissions
    stay after a build. `fern -app` is done. A test of a kept permission
    needs a Mac and a person to approve the prompt.
 7. **Input injection on the Mac** (M4 host half): CoreGraphics events behind
-   the Accessibility permission.
+   the Accessibility permission. `examples/remote/mac/input.fern` posts the
+   pointer, key and text events, and the host for macOS uses it.
+   `TestArm64DarwinPointerInjection` moves the pointer on the macOS lane. A
+   test of each key on a real keyboard layout needs a Mac and a person.
 8. **H.264** (M5): VideoToolbox encode on the host, MediaCodec decode on the
    phone with #19788.
 9. **Discovery and pairing by QR code** (M6): #19786, #19787, #19789.

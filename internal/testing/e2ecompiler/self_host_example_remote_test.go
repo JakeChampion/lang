@@ -10,7 +10,7 @@ import (
 )
 
 func TestSelfHostExampleRemoteUnit(t *testing.T) {
-	for _, name := range []string{"protocol", "record", "queue", "session", "pipeline", "android/screen", "android/input"} {
+	for _, name := range []string{"protocol", "record", "queue", "session", "pipeline", "android/screen", "android/input", "mac/keys"} {
 		t.Run(name, func(t *testing.T) {
 			path, err := filepath.Abs("../../../examples/remote/" + name + "_test.fern")
 			if err != nil {
