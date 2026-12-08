@@ -199,6 +199,25 @@ function wide_as_f64(x: VInt64): f64 {
   return unpack_i64(x) as f64;
 }
 
+// One rounding: an integer too wide for an f64 keeps a sticky bit, so the f64
+// that the f32 rounding reads is never a false midpoint.
+function wide_as_f32(x: VInt64): Value {
+  let n = unpack_i64(x);
+  let exact: i64 = 9007199254740992;
+  if (n > -exact && n < exact && !(x.unsigned && n < 0)) {
+    return v_float32(n as f64);
+  }
+  let kept = n >> 11;
+  if (x.unsigned) {
+    kept = (n as u64 >> 11) as i64;
+  }
+  let dropped = n & 2047;
+  if (dropped != 0) {
+    kept |= 1;
+  }
+  return v_float32(kept as f64 * 2048.0);
+}
+
 function uint_zext(n: i32): i64 {
   let lo_mask: i64 = 4294967295;
   return n as i64 & lo_mask;
@@ -319,7 +338,7 @@ function coerce_scalar(val: Value, k: i32, type_name: string): Value {
         return v_float32(i.v as f64);
       },
       VInt64(i) => {
-        return v_float32(wide_as_f64(i));
+        return wide_as_f32(i);
       },
       _ => {
         return val;
@@ -6282,7 +6301,7 @@ function eval_unary_as_f32(ov: Value): Value {
       return v_float32(i.v as f64);
     },
     VInt64(i) => {
-      return v_float32(wide_as_f64(i));
+      return wide_as_f32(i);
     },
     VUint(u) => {
       return v_float32(uint_zext(u.v) as f64);

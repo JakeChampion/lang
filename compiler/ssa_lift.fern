@@ -194,7 +194,7 @@ function kind_facts(): KindFacts {
   ];
   let f64_ops: string[] = [
     "const_f64", "ffma", "ffma32", "fsqrt", "ffloor", "fceil", "ftrunc", "fabs", "fround", "fneg",
-    "i32_to_f64", "f64_to_i32", "f64_to_i64", "f32_bits", "f32_from_bits", "f32_round", "f64_bits", "f64_from_bits",
+    "i32_to_f64", "int_to_f32", "f64_to_i32", "f64_to_i64", "f32_bits", "f32_from_bits", "f32_round", "f64_bits", "f64_from_bits",
   ];
   let f = KindFacts { ix: util.name_index([]), bits: [], argc: [], host: [] };
   f = listed(f, spine, 1, 0, false);
@@ -309,7 +309,7 @@ function lift_float_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], insts: 
     insts = insts.append(ssa.SInst { op: 0, ir_kind: op.kind_tag, kind_tag: ssa.TERNARY, result: v, args: args, imm: 64, str: k, counted: false });
   } else {
     let what = k;
-    if (k == "i32_to_f64") {
+    if (ssa.int_to_float(op.kind_tag)) {
       let w = register_width(op.width);
       if (w == 0) {
         w = 32;
