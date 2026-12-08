@@ -29971,6 +29971,11 @@ function ow_cleanup_parts(value: ast.Expr, ctx: OwnCtx): ast.Expr[] {
           return c.args;
         }
       }
+      if let ast.ExprFieldAccess(mfa) = c.callee {
+        if let Some(values) = ow_update_values(c, mfa, ctx) {
+          return values.append(mfa.obj);
+        }
+      }
     },
     _ => {}
   }
