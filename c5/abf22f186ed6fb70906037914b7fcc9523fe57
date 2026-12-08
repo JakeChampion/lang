@@ -724,3 +724,15 @@ x86_64/checker.missed	245
 h3spec/passed	86
 h3spec/failed	0
 h3spec/pending	0
+
+# lane: net-tls-interop
+tls/client/openssl.bulk_mbytes_per_s	578.5
+tls/client/openssl.handshakes_per_s	117.6
+tls/client/go.bulk_mbytes_per_s	479.3
+tls/client/go.handshakes_per_s	117.0
+tls/client/rustls.handshakes_per_s	120.5
+tls/client/bssl.handshakes_per_s	119.8
+tls/server/go.bulk_mbytes_per_s	275.0
+tls/server/curl.bulk_mbytes_per_s	320.2
+tls/server/handshakes_per_s	786.3
+tls/server/resumed_handshakes_per_s	890.5
