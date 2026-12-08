@@ -719,3 +719,8 @@ wasm32/checker.unproved	82
 x86_64/checker.refuted	5393
 x86_64/checker.weakened	243
 x86_64/checker.missed	245
+
+# lane: net-h3spec
+h3spec/passed	86
+h3spec/failed	0
+h3spec/pending	0
