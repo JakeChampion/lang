@@ -71,10 +71,10 @@ function main(): i32 {
       ai = tcp_accept(ln);
       tries = tries + 1;
     }
-    cs = cs.append(ci);
-    accs = accs.append(ai);
     d.watch(ai.fd, 1);
     tcp_send_bytes(ci, [120u8]);
+    cs = cs.append(ci);
+    accs = accs.append(ai);
     i = i + 1;
   }
   let seen: i32[] = [];
