@@ -40,6 +40,14 @@ func TestSelfHostNestedOwnedFields(t *testing.T) {
 				"diag_e051_field_taken_after_result_in_lambda",
 				"diag_e051_field_taken_after_live_result_chain",
 				"diag_e051_foreach_field_local_inner_loop",
+				"handle_field_taken_after_slotless_call",
+				"diag_e051_field_taken_after_function_value_call",
+				"diag_e051_field_taken_after_method_cell_store",
+				"handle_field_taken_after_last_run",
+				"diag_e051_field_taken_before_lambda_runs",
+				"diag_e051_field_taken_after_lambda_result",
+				"diag_e051_field_taken_before_deferred_read",
+				"diag_e051_field_taken_in_round_of_deferred_read",
 
 				"handle_loans_end_before_the_move",
 			} {

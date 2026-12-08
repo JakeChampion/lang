@@ -24869,14 +24869,15 @@ function lu_takes_field(fx: LuFn, q: ast.ExprIdent, field: string): boolean {
 // No loan of `name` is live at `q`. A mention that no run has together with
 // q does not count. A mention before q must end before it: a part that an
 // operator borrows, a part that a call borrows and cannot keep, or a copy of
-// a scalar. A written lambda and a deferred action can run later. A call
-// can keep nothing in a result that a dead local holds. seen holds the names
-// whose loans are on the path.
+// a scalar. A mention in a written lambda or in a deferred action ends when
+// that code ran for the last time. A call can keep nothing in a result that
+// a dead local holds. seen holds the names whose loans are on the path.
 function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], seen: string[]): boolean {
   let at = lu_place(q.line, q.col);
   let n = -2;
   let lent: ast.ExprIdent[] = [];
   let lent_known = false;
+  let late = LuLate { name: name, lambdas: [], in_lambda: [], in_defer: [] };
   for o in fx.facts.occ {
     if (o.name != name || o.line == q.line && o.col == q.col || lu_has_selection(apart, o.line, o.col)) {
       continue;
@@ -24893,21 +24894,155 @@ function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], see
     if (!lu_flow_reaches(fx.flow, lu_flow_node(fx.flow, lu_place(o.line, o.col)), at)) {
       continue;
     }
-    if (util.has_str(fx.facts.escaping, name)) {
-      return false;
-    }
     if (lu_has_selection(fx.facts.scalar_sels, o.line, o.col)) {
       continue;
     }
     if (!lent_known) {
       lent = lu_lent_in_body(fx, name, q, seen.append(name));
       lent_known = true;
+      for st in fx.body {
+        late = astwalk.fold_stmt_nodes(st, late, lu_late_stmt, lu_late_expr, lu_runs_in_place);
+      }
+    }
+    let place = source_position(o.line, o.col);
+    let k = lu_place_index(late.in_lambda, place);
+    if (k >= 0) {
+      if (!lu_lambda_done(fx, late.lambdas[k], q)) {
+        return false;
+      }
+      continue;
+    }
+    if (lu_place_index(late.in_defer, place) >= 0 && !lu_defer_ran(fx.flow, lu_place(o.line, o.col), at)) {
+      return false;
     }
     if (!lu_mention_in(lent, o)) {
       return false;
     }
   }
   return true;
+}
+
+// The mentions of `name` that run later than their place: in_lambda holds
+// the place of each mention in a written lambda, with its lambda at the same
+// index of lambdas. in_defer holds the place of each mention in a deferred
+// action.
+struct LuLate { name: string, lambdas: ast.ExprLambda[], in_lambda: i64[], in_defer: i64[] }
+
+function lu_place_index(places: i64[], place: i64): i32 {
+  for i in 0..places.len() {
+    if (places[i] == place) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// lu_late_places and lu_late_target append to in_defer. lu_late_expr moves
+// the places that a lambda holds to in_lambda.
+function lu_late_places(e: ast.Expr, own r: LuLate): LuLate {
+  if let ast.ExprIdent(id) = e {
+    if (id.name == r.name) {
+      return LuLate { ...r, in_defer: r.in_defer.append(source_position(id.line, id.col)) };
+    }
+  }
+  return r;
+}
+
+function lu_late_target(st: ast.Stmt, own r: LuLate): LuLate {
+  if let ast.StmtAssign(a) = st {
+    if (a.target == r.name) {
+      return LuLate { ...r, in_defer: r.in_defer.append(source_position(a.target_line, a.target_col)) };
+    }
+  }
+  return r;
+}
+
+function lu_late_stmt(st: ast.Stmt, own r: LuLate): LuLate {
+  if let ast.StmtDefer(d) = st {
+    return astwalk.fold_stmt_nodes(d.action, r, lu_late_target, lu_late_places, lu_runs_in_place);
+  }
+  return r;
+}
+
+function lu_late_expr(e: ast.Expr, own r: LuLate): LuLate {
+  let ast.ExprLambda(lm) = e else {
+    return r;
+  };
+  if (desugared_lambda(e)) {
+    return r;
+  }
+  let inside = LuLate { name: r.name, lambdas: [], in_lambda: [], in_defer: [] };
+  for st in lm.body {
+    inside = astwalk.fold_stmt_nodes(st, inside, lu_late_target, lu_late_places, astwalk.descend_all);
+  }
+  let lambdas = r.lambdas;
+  for _ in inside.in_defer {
+    lambdas = lambdas.append(lm);
+  }
+  return LuLate { ...r, lambdas: lambdas, in_lambda: util.append_all(r.in_lambda, inside.in_defer) };
+}
+
+// The deferred action at the place `o` ran before the place `at`: a loop
+// body holds it, and each round of the loop ends before `at`.
+function lu_defer_ran(fl: LuFlow, o: i64, at: i64): boolean {
+  let n = lu_flow_node(fl, o);
+  while (n >= 0) {
+    n = fl.owner[fl.block[n]];
+    if (n >= 0 && fl.looping[n]) {
+      return !lu_holds(fl, n, at);
+    }
+  }
+  return false;
+}
+
+// The lambda ran for the last time before `q`. One local holds it, and each
+// mention of that local is the callee of a call. No run goes from q to such
+// a call, and the result of each call can hold no handle.
+function lu_lambda_done(fx: LuFn, lm: ast.ExprLambda, q: ast.ExprIdent): boolean {
+  let holder = "";
+  for v in fx.facts.vars {
+    if let ast.ExprLambda(init) = v.init {
+      if (init.line == lm.line && init.col == lm.col) {
+        holder = v.name;
+      }
+    }
+  }
+  if (holder.len() == 0 || lm.once || lu_decl_count(fx, holder) != 1 || util.has_str(fx.facts.escaping, holder)) {
+    return false;
+  }
+  let calls: ast.ExprCall[] = [];
+  for st in fx.body {
+    calls = astwalk.fold_stmt_pruned(st, calls, lu_calls_at, lu_runs_in_place);
+  }
+  let at = lu_place(q.line, q.col);
+  let n = lu_flow_node(fx.flow, at);
+  for o in fx.facts.occ {
+    if (o.name != holder) {
+      continue;
+    }
+    let direct = false;
+    for c in calls {
+      if let ast.ExprIdent(id) = c.callee {
+        if (id.line == o.line && id.col == o.col && !lu_type_can_hold(fx, c.ty)) {
+          direct = true;
+        }
+      }
+    }
+    if (!direct) {
+      return false;
+    }
+    if ((o.line > q.line || o.line == q.line && o.col > q.col) && lu_flow_reaches(fx.flow, n, lu_place(o.line, o.col))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function lu_calls_at(e: ast.Expr, own calls: ast.ExprCall[]): ast.ExprCall[] {
+  if let ast.ExprCall(c) = e {
+    return calls.append(c);
+  }
+  return calls;
 }
 
 // dropped holds the places of the calls whose result a statement drops, or
@@ -24962,24 +25097,27 @@ function lu_lent_at(n: ast.Expr, own r: LuLent): LuLent {
 }
 
 // A call can keep a part that it borrows after it returns: in its result, or
-// in another part that can hold a handle, such as a cell.
+// in a slot of another part.
 function lu_call_can_keep(fx: LuFn, c: ast.ExprCall, dropped: boolean): boolean {
   if (!dropped && lu_type_can_hold(fx, c.ty)) {
     return true;
   }
-  let one = false;
+  let parts = c.args;
   if let ast.ExprFieldAccess(fa) = c.callee {
-    one = lu_part_can_hold(fx, fa.obj);
+    parts = parts.append(fa.obj);
   }
-  for part in c.args {
-    if (lu_part_can_hold(fx, part)) {
-      if (one) {
-        return true;
-      }
+  let slot = false;
+  let one = false;
+  let two = false;
+  for part in parts {
+    let has = lu_part_has_slot(fx, part);
+    slot = slot || has;
+    if (has || lu_part_can_hold(fx, part)) {
+      two = one;
       one = true;
     }
   }
-  return false;
+  return slot && two;
 }
 
 function lu_part_can_hold(fx: LuFn, e: ast.Expr): boolean {
@@ -24989,10 +25127,85 @@ function lu_part_can_hold(fx: LuFn, e: ast.Expr): boolean {
   return !ow_scalar_literal(e) && lu_type_can_hold(fx, ast.expr_ty(e));
 }
 
+function lu_part_has_slot(fx: LuFn, e: ast.Expr): boolean {
+  if let ast.ExprString(_) = e {
+    return false;
+  }
+  return !ow_scalar_literal(e) && ow_has_slot(ast.expr_ty(e), fx.lenders.decls);
+}
+
 // A type that can hold a handle. An unknown type can, and so can a generic
 // built-in type whose arguments the annotation does not give.
 function lu_type_can_hold(fx: LuFn, ty: string): boolean {
   return ty.len() == 0 || ty == "Cell" || ty == "Option" || ty == "Result" || !ow_holds_no_handle(ty, fx.lenders.decls);
+}
+
+// A type with a slot that a call can store a handle in: a cell whose payload
+// can hold a handle. A function value and a trait object can hold such a
+// cell, and so can a type that the annotation does not give.
+function ow_has_slot(tn: string, dx: OwnDecls): boolean {
+  return ow_slot_in(tn, dx, []);
+}
+
+// seen holds the declarations on the path, so a recursive type is decided by
+// its other parts.
+function ow_slot_in(tn: string, dx: OwnDecls, seen: string[]): boolean {
+  let part = tn.trim();
+  if (part.len() == 0 || part == "fn" || parser.top_arrow_at(part) >= 0 || part.starts_with("dyn ")) {
+    return true;
+  }
+  if (typeinfo.is_scalar_type_name(part) || part == "string" || part == "str" || part == "void" || typeinfo.lanes_width(part) > 0) {
+    return false;
+  }
+  if (part.ends_with("[]")) {
+    return ow_slot_in(slice_unchecked(part, 0, part.len() - 2).to_owned(), dx, seen);
+  }
+  if (part.len() > 2 && (part.starts_with("[") || part.starts_with("(")) && (part.ends_with("]") || part.ends_with(")"))) {
+    return ow_any_slot_in(parser.split_top_commas(slice_unchecked(part, 1, part.len() - 1).to_owned()), dx, seen);
+  }
+  let name = util.base_type_name(part);
+  let args: string[] = [];
+  let open = util.index_of_sub(part, "[");
+  if (open > 0 && part.ends_with("]")) {
+    args = parser.split_top_commas(slice_unchecked(part, open + 1, part.len() - 1).to_owned());
+  }
+  if (name == "Cell") {
+    return args.len() != 1 || !ow_holds_no_handle(args[0], dx);
+  }
+  if ((name == "Option" || name == "Result") && args.len() == 0 || ow_any_slot_in(args, dx, seen)) {
+    return true;
+  }
+  if (util.has_str(seen, name)) {
+    return false;
+  }
+  let inner = seen.append(name);
+  let si = dx.struct_keys.chain(name);
+  while (si >= 0) {
+    let key = dx.struct_keys.names[si];
+    let sd = dx.structs[dx.struct_rows[si]];
+    si = dx.struct_keys.next[si];
+    if (key != name) {
+      continue;
+    }
+    if (sd.type_params.len() != args.len()) {
+      return true;
+    }
+    for field in sd.fields {
+      if (ow_slot_in(parser.subst_ty(field.type_name, sd.type_params, args), dx, inner)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function ow_any_slot_in(parts: string[], dx: OwnDecls, seen: string[]): boolean {
+  for part in parts {
+    if (ow_slot_in(part, dx, seen)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function lu_mention_in(mentions: ast.ExprIdent[], o: LuOcc): boolean {
