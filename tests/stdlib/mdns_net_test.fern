@@ -1,0 +1,250 @@
+import "std/errno";
+import "std/mdns";
+import "std/net";
+import "std/test";
+import "std/time";
+
+// The sockets use the loopback interface, which has the index 1 on Linux (lo)
+// and on Darwin (lo0), and a port that the kernel selects, so that the
+// responder of the system does not hear the test.
+
+const LOOPBACK: i32 = 1;
+
+const KIND: string = "_ferntest._udp";
+
+function office(): mdns.Service {
+  return mdns.Service {
+    instance: "Front Office", kind: KIND, host: "office.local", port: 7000,
+    txt: [], addrs: [net.ipv4(127, 0, 0, 1)],
+  };
+}
+
+function wait(): time.Duration {
+  return time.duration_seconds(2i64);
+}
+
+function pause(): time.Duration {
+  return time.duration_millis(300i64);
+}
+
+// The group at the port that `sock` has.
+function group_of(sock: Socket): Result[net.SocketAddr, string] {
+  match (net.local_addr(sock)) {
+    Ok(a) => {
+      return Ok(net.socket_addr(mdns.group_v4().ip, a.port));
+    },
+    Err(e) => {
+      return Err("no local address: " + e.to_string());
+    }
+  }
+}
+
+// A member of the group that only receives from it. qemu-user has no
+// IP_MULTICAST_IF, so mdns.open with an interface index does not work there,
+// and this responder does not need the option: it answers by unicast.
+function listener(): Result[Socket, string] {
+  let Ok(rx) = net.udp_socket_with(net.socket_addr(net.ipv4_unspecified(), 0), true) else {
+    return Err("no receiving socket");
+  };
+  if (net.set_nonblocking(rx, true).is_err() || net.join_group(rx, mdns.group_v4().ip, LOOPBACK).is_err()) {
+    let c = net.close(rx);
+    return Err("the receiving socket did not join the group");
+  }
+  return Ok(rx);
+}
+
+// A querier on a port of its own, which sends through the loopback
+// interface. Linux sends a multicast datagram by the interface of the bound
+// address of the sender.
+function querier(): Result[Socket, string] {
+  let local = net.ipv4_unspecified();
+  if (target_os() != "darwin") {
+    local = net.ipv4(127, 0, 0, 1);
+  }
+  let Ok(tx) = net.udp_socket(net.socket_addr(local, 0)) else {
+    return Err("no sending socket");
+  };
+  let ready = net.set_nonblocking(tx, true).is_ok() && net.set_multicast_loop(tx, true).is_ok();
+  if (ready && target_os() == "darwin") {
+    ready = net.set_multicast_interface(tx, LOOPBACK).is_ok();
+  }
+  if (!ready) {
+    let c = net.close(tx);
+    return Err("the sending socket refused an option");
+  }
+  return Ok(tx);
+}
+
+function shown(seen: mdns.Sighting[]): string {
+  let out: string[] = [];
+  for s in seen {
+    let f = s.service;
+    out = out.append(f"{f.instance} at {f.host}:{f.port}, {f.addrs.len()} address, TTL {s.ttl}");
+  }
+  return out.join("; ");
+}
+
+function exchange(rx: Socket, tx: Socket): Result[string, string] {
+  let group = group_of(rx)?;
+  if let Err(e) = mdns.send(tx, mdns.browse_query("_other._udp"), group) {
+    return Err("the first query was not sent: " + e.to_string());
+  }
+  if let Err(e) = mdns.send(tx, mdns.browse_query(KIND), group) {
+    return Err("the second query was not sent: " + e.to_string());
+  }
+  match (mdns.answer_next(rx, office(), group, wait())) {
+    Ok(answered) => {
+      if (!answered) {
+        return Err("the responder received no query for the service");
+      }
+    },
+    Err(e) => {
+      return Err("the responder failed: " + e.to_string());
+    }
+  }
+  match (mdns.collect(tx, KIND, pause())) {
+    Ok(seen) => {
+      return Ok(shown(seen));
+    },
+    Err(e) => {
+      return Err("the querier failed: " + e.to_string());
+    }
+  }
+}
+
+// A query from a port that is not the port of the group gets a unicast
+// response in the legacy form. The responder ignores the query for another
+// service type.
+function test_one_shot_query(): test.TestOutcome {
+  let Ok(rx) = listener() else {
+    return test.fail("no responder socket");
+  };
+  let Ok(tx) = querier() else {
+    let c = net.close(rx);
+    return test.fail("no querier socket");
+  };
+  let got = exchange(rx, tx);
+  let cr = net.close(rx);
+  let ct = net.close(tx);
+  match (got) {
+    Ok(seen) => {
+      return test.assert_eq(seen, "Front Office at office.local:7000, 1 address, TTL 10");
+    },
+    Err(why) => {
+      return test.fail(why);
+    }
+  }
+}
+
+function step(r: Result[void, mdns.MdnsError], what: string): Result[void, string] {
+  match (r) {
+    Ok(_) => {
+      return Ok(());
+    },
+    Err(e) => {
+      return Err(what + ": " + e.to_string());
+    }
+  }
+}
+
+function collected(sock: Socket): Result[string, string] {
+  match (mdns.collect(sock, KIND, pause())) {
+    Ok(seen) => {
+      return Ok(shown(seen));
+    },
+    Err(e) => {
+      return Err("collect failed: " + e.to_string());
+    }
+  }
+}
+
+// The browser is a member of the group and asks from the port of the group,
+// so the response goes to the group. It then hears the announcement and the
+// goodbye of the responder.
+function conversation(responder: Socket, browser: Socket, group: net.SocketAddr): Result[string, string] {
+  step(mdns.send(browser, mdns.browse_query(KIND), group), "the query was not sent")?;
+  match (mdns.answer_next(responder, office(), group, wait())) {
+    Ok(answered) => {
+      if (!answered) {
+        return Err("the responder received no query");
+      }
+    },
+    Err(e) => {
+      return Err("the responder failed: " + e.to_string());
+    }
+  }
+  let answer = collected(browser)?;
+  step(mdns.announce(responder, office(), group), "the announcement was not sent")?;
+  let announced = collected(browser)?;
+  step(mdns.withdraw(responder, office(), group), "the goodbye was not sent")?;
+  let gone = collected(browser)?;
+  return Ok(answer + "\n" + announced + "\n" + gone);
+}
+
+function test_group_conversation(): test.TestOutcome {
+  let responder = match (mdns.open(net.socket_addr(mdns.group_v4().ip, 0), LOOPBACK)) {
+    Ok(sock) => sock,
+    Err(e) => {
+      // qemu-user has no IP_MULTICAST_IF, and refuses the option with this
+      // error. The native x86-64 run and the macOS run do the conversation.
+      if (target_arch() == "arm64" && target_os() == "linux" && e.errno() == errno.ENOPROTOOPT) {
+        return test.pass();
+      }
+      return test.fail("the responder did not open: " + e.to_string());
+    },
+  };
+  let Ok(group) = group_of(responder) else {
+    let c = net.close(responder);
+    return test.fail("the responder has no port");
+  };
+  let Ok(browser) = mdns.open(group, LOOPBACK) else {
+    let c = net.close(responder);
+    return test.fail("the browser did not open");
+  };
+  let got = conversation(responder, browser, group);
+  let cr = net.close(responder);
+  let cb = net.close(browser);
+  match (got) {
+    Ok(lines) => {
+      let line = "Front Office at office.local:7000, 1 address, TTL ";
+      return test.assert_eq(lines, line + "4500\n" + line + "4500\n" + line + "0");
+    },
+    Err(why) => {
+      return test.fail(why);
+    }
+  }
+}
+
+// No query comes, so the responder and the browser stop at the timeout.
+function test_timeouts(): test.TestOutcome {
+  let Ok(rx) = listener() else {
+    return test.fail("no socket");
+  };
+  let Ok(group) = group_of(rx) else {
+    let c = net.close(rx);
+    return test.fail("no port");
+  };
+  let short = time.duration_millis(50i64);
+  let served = mdns.serve(rx, office(), group, short);
+  let heard = mdns.receive(rx, short);
+  let seen = mdns.collect(rx, KIND, short);
+  let c = net.close(rx);
+  let Ok(count) = served else {
+    return test.fail("serve failed");
+  };
+  let Ok(message) = heard else {
+    return test.fail("receive failed");
+  };
+  let Ok(found) = seen else {
+    return test.fail("collect failed");
+  };
+  return test.assert_true(count == 0 && message.is_none() && found.len() == 0);
+}
+
+function main(): i32 {
+  let r = test.new("std/mdns sockets");
+  r = r.it("a one-shot query gets a unicast response", test_one_shot_query);
+  r = r.it("a query, an announcement and a goodbye in the group", test_group_conversation);
+  r = r.it("the waits end at the timeout", test_timeouts);
+  return r.finish();
+}

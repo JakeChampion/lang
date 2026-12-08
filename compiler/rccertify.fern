@@ -2580,7 +2580,8 @@ function live_edges(w: Walk, own lv: Live): Live {
 
 // The blocks whose every path ends at an unreachable terminator, such as a
 // call of exit. Nothing has to be released on the way, so no value dies
-// on an edge into one. A loop that never ends is not in the set.
+// on an edge into one. A loop that never ends is not in the set, but a
+// counted loop always ends (`counted_doomed`).
 function doomed_blocks(w: Walk): boolean[] {
   let n = w.f.blocks.len();
   let doomed = __alloc_bool(n);
@@ -2589,7 +2590,7 @@ function doomed_blocks(w: Walk): boolean[] {
     changed = false;
     let bi = n - 1;
     while (bi >= 0) {
-      if (!doomed[bi] && ends_doomed(w, doomed, w.f.blocks[bi].term)) {
+      if (!doomed[bi] && (ends_doomed(w, doomed, w.f.blocks[bi].term) || counted_doomed(w, doomed, bi))) {
         doomed = doomed.with(bi, true);
         changed = true;
       }
@@ -2614,6 +2615,158 @@ function ends_doomed(w: Walk, doomed: boolean[], t: ssa.STerm): boolean {
     }
   }
   return any;
+}
+
+// The header of a loop that counts up by one to a bound that it does not
+// change, where each edge that leaves the loop goes into a doomed block. The
+// loop ends, so its header is doomed too. A loop with an inner loop is not.
+function counted_doomed(w: Walk, doomed: boolean[], hi: i32): boolean {
+  let t = w.f.blocks[hi].term;
+  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f || w.at[t.t] < 0 || w.at[t.f] < 0) {
+    return false;
+  }
+  let body = loop_blocks(w, hi);
+  let ti = w.at[t.t];
+  let fi = w.at[t.f];
+  if (!body[hi] || body[ti] == body[fi]) {
+    return false;
+  }
+  for bi in 0..body.len() {
+    if (body[bi]) {
+      let bt = w.f.blocks[bi].term;
+      for e in 0..ssa.edge_count(bt) {
+        let si = -1;
+        if (ssa.successor_id(bt, e) >= 0) {
+          si = w.at[ssa.successor_id(bt, e)];
+        }
+        if (si < 0 || !body[si] && !doomed[si] || body[si] && si != hi && ssadeps.dom_holds(w.dom, bi, si)) {
+          return false;
+        }
+      }
+    }
+  }
+  return counts_to_bound(w, hi, body, t.cond, body[ti]);
+}
+
+// The header and the blocks that reach a back edge into it without it.
+function loop_blocks(w: Walk, hi: i32): boolean[] {
+  let body = __alloc_bool(w.f.blocks.len());
+  let work: i32[] = [];
+  for p in w.f.blocks[hi].preds {
+    let pi = w.at[p];
+    if (pi >= 0 && ssadeps.dom_holds(w.dom, pi, hi)) {
+      work = work.append(pi);
+    }
+  }
+  if (work.len() == 0) {
+    return body;
+  }
+  body = body.with(hi, true);
+  while (work.len() > 0) {
+    let bi = work[work.len() - 1];
+    work = work.slice(0, work.len() - 1);
+    if (!body[bi]) {
+      body = body.with(bi, true);
+      for p in w.f.blocks[bi].preds {
+        if (w.at[p] >= 0) {
+          work = work.append(w.at[p]);
+        }
+      }
+    }
+  }
+  return body;
+}
+
+// The test `cond` stays in the loop while a counter is below a bound. The
+// counter is a phi of the header that goes up by one on each back edge, and
+// the loop does not change the bound.
+function counts_to_bound(w: Walk, hi: i32, body: boolean[], cond: i32, stays: boolean): boolean {
+  let c = def_in(w, cond);
+  if (c.kind_tag != ssa.BINARY || c.args.len() != 2) {
+    return false;
+  }
+  let k = c.ir_kind;
+  if (!stays) {
+    k = negated_compare(k);
+  }
+  if (k == ir.K_LT_S || k == ir.K_LT_U) {
+    return steps_by_one(w, hi, body, c.args[0]) && fixed_in(w, body, c.args[1]);
+  }
+  if (k == ir.K_GT_S || k == ir.K_GT_U) {
+    return steps_by_one(w, hi, body, c.args[1]) && fixed_in(w, body, c.args[0]);
+  }
+  return false;
+}
+
+function negated_compare(k: i32): i32 {
+  if (k == ir.K_GE_S) {
+    return ir.K_LT_S;
+  }
+  if (k == ir.K_GE_U) {
+    return ir.K_LT_U;
+  }
+  if (k == ir.K_LE_S) {
+    return ir.K_GT_S;
+  }
+  if (k == ir.K_LE_U) {
+    return ir.K_GT_U;
+  }
+  return -1;
+}
+
+function steps_by_one(w: Walk, hi: i32, body: boolean[], v: i32): boolean {
+  let d = def_in(w, v);
+  if (d.kind_tag != ssa.PHI || w.defs.block[v] != hi) {
+    return false;
+  }
+  let preds = w.f.blocks[hi].preds;
+  for k in 0..preds.len() {
+    if (w.at[preds[k]] < 0 || k >= d.args.len()) {
+      return false;
+    }
+    if (body[w.at[preds[k]]]) {
+      let s = def_in(w, d.args[k]);
+      if (s.kind_tag != ssa.BINARY || s.ir_kind != ir.K_ADD || s.args.len() != 2 || !(s.args[0] == v && is_one(w, s.args[1]) || s.args[1] == v && is_one(w, s.args[0]))) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function is_one(w: Walk, v: i32): boolean {
+  let d = def_in(w, v);
+  return d.kind_tag == ssa.CONST_INT && d.imm == 1 || d.kind_tag == ssa.CONST_I64 && d.str == "1";
+}
+
+// A value defined outside the loop, or the length of an array that the loop
+// only reads.
+function fixed_in(w: Walk, body: boolean[], v: i32): boolean {
+  if (v < 0 || w.defs.block[v] < 0) {
+    return false;
+  }
+  if (!body[w.defs.block[v]]) {
+    return true;
+  }
+  let d = def_in(w, v);
+  if (d.kind_tag != ssa.LD_AT || d.imm != 0 || d.args.len() != 1 || d.args[0] < 0 || w.defs.block[d.args[0]] < 0 || body[w.defs.block[d.args[0]]]) {
+    return false;
+  }
+  let r = w.root[d.args[0]];
+  for bi in 0..body.len() {
+    if (body[bi]) {
+      for ins in w.f.blocks[bi].insts {
+        if (ins.kind_tag != ssa.LD_AT && ins.kind_tag != ssa.ARR_AT) {
+          for a in ins.args {
+            if (a >= 0 && w.root[a] == r) {
+              return false;
+            }
+          }
+        }
+      }
+    }
+  }
+  return true;
 }
 
 function debt_deps(w: Walk, takes: Takes, own deps: i32[][]): i32[][] {

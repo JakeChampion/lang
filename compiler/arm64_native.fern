@@ -3278,16 +3278,16 @@ function arm64_fcvtz_int(buf: i32[], rd_gpr: i32, rn_fp: i32, w: boolean, unsign
   return arm64_le32(buf, base | (rn_fp & 31) as i64 << 5 | (rd_gpr & 31) as i64);
 }
 
-function arm64_cvtf(buf: i32[], rd_fp: i32, rn_gpr: i32, w: boolean, unsigned: boolean): i32[] {
-  let base: i64 = 0x9e620000;
-  if (unsigned) {
-    base = 0x9e630000;
-  }
+function arm64_cvtf(buf: i32[], rd_fp: i32, rn_gpr: i32, w: boolean, unsigned: boolean, single: boolean): i32[] {
+  let base: i64 = 0x9e220000;
   if (w) {
-    base = 0x1e620000;
-    if (unsigned) {
-      base = 0x1e630000;
-    }
+    base = 0x1e220000;
+  }
+  if (unsigned) {
+    base |= 0x10000;
+  }
+  if (!single) {
+    base |= 0x400000;
   }
   return arm64_le32(buf, base | (rn_gpr & 31) as i64 << 5 | (rd_fp & 31) as i64);
 }
@@ -7677,7 +7677,7 @@ function arm64_gas_emit(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64M
     return a;
   }
   if (fam == arm64_fam_cvtf()) {
-    util.push_bytes(a.code, arm64_cvtf([], arm64_gas_reg(ops[0]), arm64_gas_reg(ops[1]), arm64_gas_is_w(ops[1]), mnem == "ucvtf"));
+    util.push_bytes(a.code, arm64_cvtf([], arm64_gas_reg(ops[0]), arm64_gas_reg(ops[1]), arm64_gas_is_w(ops[1]), mnem == "ucvtf", arm64_gas_is_s(ops[0])));
     return a;
   }
   if (fam == arm64_fam_fmov()) {

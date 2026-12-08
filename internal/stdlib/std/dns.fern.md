@@ -75,7 +75,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<21 struct RecordsAt>>
 
-<<22 function decode_records(msg: u8[], pos: i32, count: i32): Result[RecordsAt, DnsError]>>
+<<22 function decode_records(msg: u8[], pos: i32, count: i32, class_mask: i32): Result[RecordsAt, DnsError]>>
 
 <<23 pub function decode(msg: u8[]): Result[Message, DnsError]>>
 
@@ -307,11 +307,28 @@ pub const TYPE_CNAME: i32 = 5;
 
 pub const TYPE_PTR: i32 = 12;
 
+pub const TYPE_TXT: i32 = 16;
+
 pub const TYPE_AAAA: i32 = 28;
+
+pub const TYPE_SRV: i32 = 33;
 
 pub const TYPE_OPT: i32 = 41;
 
+// A question with this type asks for each record of the name.
+pub const TYPE_ANY: i32 = 255;
+
 pub const CLASS_IN: i32 = 1;
+
+// In a multicast DNS message, the top bit of a class field is not part of the
+// class. It is the cache-flush bit of a record and the unicast-response bit of
+// a question (RFC 6762, sections 5.4 and 10.2).
+pub const MDNS_CLASS_BIT: i32 = 32768;
+
+// The class of a class field of a multicast DNS message.
+pub function mdns_class(field: i32): i32 {
+  return field & 32767;
+}
 
 pub const RCODE_OK: i32 = 0;
 
@@ -335,8 +352,13 @@ pub enum RData {
   AAAA(net.IpAddr),
   CNAME(string),
   PTR(string),
+  SRV(Srv),
+  TXT(u8[][]),
   Raw(u8[]),
 }
+
+// The data of an SRV record (RFC 2782): where a service listens.
+pub struct Srv { priority: i32, weight: i32, port: i32, target: string }
 
 pub struct Question { name: string, qtype: i32, qclass: i32 }
 
@@ -533,10 +555,31 @@ function encode_rdata(d: RData): Result[u8[], DnsError] {
     PTR(n) => {
       return encode_name(n);
     },
+    SRV(srv) => {
+      let head: u8[] = [];
+      head = put16(put16(put16(head, srv.priority), srv.weight), srv.port);
+      return Ok(head.concat(encode_name(srv.target)?));
+    },
+    TXT(strings) => {
+      return encode_txt(strings);
+    },
     Raw(bytes) => {
       return Ok(bytes);
     }
   }
+}
+
+function encode_txt(strings: u8[][]): Result[u8[], DnsError] {
+  let out: u8[] = [];
+  let i = 0;
+  while (i < strings.len()) {
+    if (strings[i].len() > 255) {
+      return Err(Malformed);
+    }
+    out = out.append(strings[i].len() as u8).concat(strings[i]);
+    i += 1;
+  }
+  return Ok(out);
 }
 
 function encode_record(b: u8[], r: Record): Result[u8[], DnsError] {
@@ -716,6 +759,35 @@ function join_label(out: string, msg: u8[], at: i32, len: i32): string {
   }
   return text;
 }
+
+// The labels of a name as the bytes that go on the wire, with each escape of
+// the text form removed.
+pub function name_labels(name: string): Result[u8[][], DnsError] {
+  let out: u8[][] = [];
+  if (name == ".") {
+    return Ok(out);
+  }
+  let at = 0;
+  while (at < name.len()) {
+    let label = encode_label(name, at)?;
+    out = out.append(label.bytes);
+    at = label.next;
+  }
+  return Ok(out);
+}
+
+// The text form of the name with these labels. A dot, a backslash, and a byte
+// that is not printable ASCII in a label become escapes, as decode_name
+// writes them.
+pub function name_from_labels(labels: u8[][]): string {
+  let out = "";
+  let i = 0;
+  while (i < labels.len()) {
+    out = join_label(out, labels[i], 0, labels[i].len());
+    i += 1;
+  }
+  return out;
+}
 ```
 
 ### `17 struct QuestionAt`
@@ -763,7 +835,33 @@ function decode_rdata(msg: u8[], rtype: i32, rclass: i32, at: i32, rdlen: i32): 
   if (rtype == TYPE_CNAME || rtype == TYPE_PTR) {
     return decode_name_rdata(msg, rtype, at, rdlen);
   }
+  if (rtype == TYPE_SRV && rdlen >= 7) {
+    let target = decode_name(msg, at + 6)?;
+    if (target.next > at + rdlen) {
+      return Err(Malformed);
+    }
+    return Ok(SRV(Srv { priority: be16(msg, at), weight: be16(msg, at + 2), port: be16(msg, at + 4), target: target.name }));
+  }
+  if (rtype == TYPE_TXT) {
+    return Ok(decode_txt(raw));
+  }
   return decode_address_rdata(rtype, raw);
+}
+
+// A TXT record is a sequence of strings, each after its length. Data that is
+// not such a sequence stays raw.
+function decode_txt(raw: u8[]): RData {
+  let strings: u8[][] = [];
+  let at = 0;
+  while (at < raw.len()) {
+    let end = at + 1 + raw[at] as i32;
+    if (end > raw.len()) {
+      return Raw(raw);
+    }
+    strings = strings.append(raw.slice(at + 1, end));
+    at = end;
+  }
+  return TXT(strings);
 }
 
 function decode_address_rdata(rtype: i32, raw: u8[]): Result[RData, DnsError] {
@@ -794,7 +892,7 @@ function decode_name_rdata(msg: u8[], rtype: i32, at: i32, rdlen: i32): Result[R
   return Ok(PTR(n.name));
 }
 
-function decode_record(msg: u8[], pos: i32): Result[RecordAt, DnsError] {
+function decode_record(msg: u8[], pos: i32, class_mask: i32): Result[RecordAt, DnsError] {
   let n = decode_name(msg, pos)?;
   let p = n.next;
   if (p + 10 > msg.len()) {
@@ -808,7 +906,7 @@ function decode_record(msg: u8[], pos: i32): Result[RecordAt, DnsError] {
   if (p + rdlen > msg.len()) {
     return Err(Malformed);
   }
-  let data = decode_rdata(msg, rtype, rclass, p, rdlen)?;
+  let data = decode_rdata(msg, rtype, rclass & class_mask, p, rdlen)?;
   let r = Record { name: n.name, rtype: rtype, rclass: rclass, ttl: ttl, data: data };
   return Ok(RecordAt { r: r, next: p + rdlen });
 }
@@ -821,16 +919,16 @@ function decode_record(msg: u8[], pos: i32): Result[RecordAt, DnsError] {
 struct RecordsAt { rs: Record[], next: i32 }
 ```
 
-### `22 function decode_records(msg: u8[], pos: i32, count: i32): Result[RecordsAt, DnsError]`
+### `22 function decode_records(msg: u8[], pos: i32, count: i32, class_mask: i32): Result[RecordsAt, DnsError]`
 
 ```fern
-<<22 function decode_records(msg: u8[], pos: i32, count: i32): Result[RecordsAt, DnsError]>>=
-function decode_records(msg: u8[], pos: i32, count: i32): Result[RecordsAt, DnsError] {
+<<22 function decode_records(msg: u8[], pos: i32, count: i32, class_mask: i32): Result[RecordsAt, DnsError]>>=
+function decode_records(msg: u8[], pos: i32, count: i32, class_mask: i32): Result[RecordsAt, DnsError] {
   let out: Record[] = [];
   let p = pos;
   let i = 0;
   while (i < count) {
-    let r = decode_record(msg, p)?;
+    let r = decode_record(msg, p, class_mask)?;
     out = out.append(r.r);
     p = r.next;
     i += 1;
@@ -844,6 +942,16 @@ function decode_records(msg: u8[], pos: i32, count: i32): Result[RecordsAt, DnsE
 ```fern
 <<23 pub function decode(msg: u8[]): Result[Message, DnsError]>>=
 pub function decode(msg: u8[]): Result[Message, DnsError] {
+  return decode_with(msg, 65535);
+}
+
+// Decodes a multicast DNS message. The data of a record has the form of its
+// class without MDNS_CLASS_BIT. `rclass` and `qclass` keep the bit.
+pub function decode_mdns(msg: u8[]): Result[Message, DnsError] {
+  return decode_with(msg, 32767);
+}
+
+function decode_with(msg: u8[], class_mask: i32): Result[Message, DnsError] {
   if (msg.len() < 12) {
     return Err(Malformed);
   }
@@ -861,9 +969,9 @@ pub function decode(msg: u8[]): Result[Message, DnsError] {
     p = q.next;
     i += 1;
   }
-  let answers = decode_records(msg, p, an)?;
-  let authority = decode_records(msg, answers.next, ns)?;
-  let additional = decode_records(msg, authority.next, ar)?;
+  let answers = decode_records(msg, p, an, class_mask)?;
+  let authority = decode_records(msg, answers.next, ns, class_mask)?;
+  let additional = decode_records(msg, authority.next, ar, class_mask)?;
   return Ok(Message {
     id: be16(msg, 0),
     response: (flags & 32768) != 0,

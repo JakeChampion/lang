@@ -527,6 +527,20 @@ func dynPayload(v Value) Value {
 	return v
 }
 
+// intToFloat rounds an integer one time to the float of the given width.
+func intToFloat(n int64, unsigned bool, width int) float64 {
+	if width == 32 {
+		if unsigned {
+			return float64(float32(uint64(n)))
+		}
+		return float64(float32(n))
+	}
+	if unsigned {
+		return float64(uint64(n))
+	}
+	return float64(n)
+}
+
 func downcastTargetName(t ast.Type) string {
 	switch x := t.(type) {
 	case ast.StructType:
@@ -7487,14 +7501,7 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 			if w == 0 {
 				w = 64
 			}
-			v := float64(x.Value)
-			if x.ExceedsI64 {
-				v = float64(uint64(x.Value))
-			}
-			if w == 32 {
-				v = float64(float32(v))
-			}
-			return Float{V: v, Width: w}, nil
+			return Float{V: intToFloat(x.Value, x.ExceedsI64, w), Width: w}, nil
 		}
 		return Number(x.Value), nil
 	case *ast.FloatLit:
@@ -7542,14 +7549,11 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 				if w == 0 {
 					w = 32
 				}
-				fv := float64(int64(src))
-				if srcInt, ok := x.InnerType.(ast.NumberType); ok && !srcInt.IsSigned() {
-					fv = float64(uint64(int64(src)))
+				unsigned := false
+				if srcInt, ok := x.InnerType.(ast.NumberType); ok {
+					unsigned = !srcInt.IsSigned()
 				}
-				if w == 32 {
-					fv = float64(float32(fv))
-				}
-				return Float{V: fv, Width: w}, nil
+				return Float{V: intToFloat(int64(src), unsigned, w), Width: w}, nil
 			}
 			if src, ok := v.(Float); ok {
 				w := tgt.Width
