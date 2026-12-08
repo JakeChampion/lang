@@ -1,0 +1,52 @@
+// An array or a tuple literal that is the argument of an `own` parameter
+// takes a local at its last use, as a struct literal does. The local can be
+// in a nested literal, and a loop can build a new local on each turn.
+
+struct Row { cells: i32[] }
+
+function total(own rows: i32[][]): i32 {
+  let n = 0;
+  for row in rows {
+    for cell in row {
+      n += cell;
+    }
+  }
+  return n;
+}
+
+function first_plus(own pair: (i32[], i32)): i32 {
+  return pair.0[0] + pair.1;
+}
+
+function widths(own rows: Row[]): i32 {
+  let n = 0;
+  for row in rows {
+    n += row.cells.len();
+  }
+  return n;
+}
+
+function make(n: i32): i32[] {
+  let out: i32[] = [];
+  for i in 0..n {
+    out = out.append(i + 1);
+  }
+  return out;
+}
+
+function main(): i32 {
+  let a = make(3);
+  let b = make(4);
+  print(total([a, b]));
+  let c = make(2);
+  print(first_plus((c, 40)));
+  let d = make(5);
+  print(widths([Row { cells: d }, Row { cells: make(1) }]));
+  let sum = 0;
+  for i in 0..3 {
+    let e = make(i + 1);
+    sum += total([[1], e]);
+  }
+  print(sum);
+  return 0;
+}

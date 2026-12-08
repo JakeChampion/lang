@@ -164,6 +164,50 @@ A generic function with no caller in the program, such as a library function, wa
 The walk now reads the receiver mode from the traits that bound the type parameter.
 The normative case is `diag_e050_bound_method_consumes_owned`.
 
+## Probes of 2026-12-08
+
+| Pattern | Result |
+|---|---|
+| An owned parameter passed two times to a function value, a function field, an array of functions, or a function result with an `own` parameter | `E050` |
+| An owned parameter consumed by two deferred calls, or by a nested function that is called two times | `E050` or `E051` |
+| An owned parameter consumed in an inner loop that a `break` ends, inside an outer loop | `E050` |
+| An owned parameter given a new value on one path of a loop body only, then consumed | `E050` |
+| A match binder, an `if let` binder or a tuple binder consumed, then the scrutinee consumed | `E050` |
+| A loop variable of an owned array of handles passed to an `own` parameter | `E051` |
+| A borrowed handle in a struct literal, a variant or an `Option`, then the holder passed to an `own` parameter | `E051` |
+| A borrowed handle in an array or a tuple literal that is the argument of an `own` parameter | Was accepted. Now `E051` |
+| A borrowed handle in an array literal, then the local passed to an `own` parameter | Was accepted. Now `E051` |
+| An element of a local array in an array literal that is the argument of an `own` parameter | Was accepted. Now `E051` |
+| A local from a built-in `append`, `with` or `truncate`, or from a map `insert`, that holds a borrowed handle, passed to an `own` parameter | Accepted. Not sound: see below |
+
+The ownership walk treated each array, tuple and map literal as an owned value.
+A struct literal and a variant are owned only when each part that can hold a handle is owned.
+Thus `close_all([w])` with a borrowed `w` closed a `Writer` that the caller kept.
+The walk now applies the rule for a struct literal to each literal.
+
+The last-use analysis had the same defect for a local.
+An array literal was always a fresh value.
+A local is now fresh only when each part of its literal that can hold a handle is fresh.
+A local is admitted as owned when each such part is owned.
+An owned part is a fresh value, an unpack, or an owned name at its last use that no loop reads again.
+The variable of a `for` loop is such a name when the loop takes its array.
+
+An element of an array or a tuple literal in the argument of an `own` parameter is now a move site.
+Thus `close_all([w])` takes a local `w` at its last use, as `keep(Box { w: w })` does.
+
+The rules apply only to a type that can hold a handle.
+A literal of plain data stays an owned value, because each holder has its own reference.
+The normative case is `diag_e051_literal_holds_a_borrowed_handle`.
+The case `own_literal_takes_local_at_last_use` runs the valid forms.
+
+The result of a built-in update is a different gap, and it stays open.
+A local that gets `ws.append(w)` with a borrowed `w` passes to an `own` parameter.
+The same call as a direct argument is refused with `E051`.
+
+A rule for the local must first decide if a self-update can store a value that borrows from the array.
+`coreutils/pr.fern` uses that form: `srcs = srcs.with(k, got.src)`, where `got` comes from `srcs[k]`.
+[#19891](https://github.com/JakeChampion/lang/issues/19891) has the probes and the decision.
+
 ## Limits
 
 These probes are scoped evidence for the current Perceus and borrow implementation.

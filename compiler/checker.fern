@@ -22692,26 +22692,6 @@ function ow_qualified_ctor(callee: ast.Expr, ctx: OwnCtx): boolean {
   return false;
 }
 
-function ow_is_fresh_literal(e: ast.Expr): boolean {
-  match (e) {
-    ast.ExprLambda(_) => {
-      return true;
-    },
-    ast.ExprArray(_) => {
-      return true;
-    },
-    ast.ExprTuple(_) => {
-      return true;
-    },
-    ast.ExprMapLit(_) => {
-      return true;
-    },
-    _ => {
-      return false;
-    }
-  }
-}
-
 // A struct literal owns what it holds: each field value is owned or
 // holds no handle, and each field that the literal keeps from a base that is
 // not owned holds no handle.
@@ -22955,10 +22935,10 @@ function ow_value_cell_new(c: ast.ExprCall, ctx: OwnCtx): boolean {
   return false;
 }
 
-// A variant construction owns what it holds: each argument is owned or holds
-// no handle.
-function ow_variant_args_owned(c: ast.ExprCall, ctx: OwnCtx): boolean {
-  for a in c.args {
+// A variant construction or an array, tuple or map literal owns what it
+// holds: each part is owned or holds no handle.
+function ow_parts_owned(parts: ast.Expr[], ctx: OwnCtx): boolean {
+  for a in parts {
     if (!ow_is_owned_expr(a, ctx) && !ow_expr_holds_no_handle(a, ctx)) {
       return false;
     }
@@ -22979,12 +22959,21 @@ function ow_is_owned_expr(e: ast.Expr, ctx: OwnCtx): boolean {
       return true;
     }
   }
-  if (ow_is_fresh_literal(e)) {
-    return true;
-  }
   match (e) {
     ast.ExprString(_) => {
       return true;
+    },
+    ast.ExprLambda(_) => {
+      return true;
+    },
+    ast.ExprArray(a) => {
+      return ow_parts_owned(a.elements, ctx);
+    },
+    ast.ExprTuple(t) => {
+      return ow_parts_owned(t.elements, ctx);
+    },
+    ast.ExprMapLit(m) => {
+      return ow_parts_owned(m.keys, ctx) && ow_parts_owned(m.vals, ctx);
     },
     ast.ExprStructLit(sl) => {
       return ow_struct_lit_owned(sl, ty, ctx);
@@ -23046,7 +23035,7 @@ function ow_is_owned_expr(e: ast.Expr, ctx: OwnCtx): boolean {
       match (c.callee) {
         ast.ExprIdent(cid) => {
           if (ctx.ofuncs.ctors.has(cid.name) && !ow_ctor_name_taken(ctx, cid.name) || ow_builtin_variant(ctx, cid.name)) {
-            return ow_variant_args_owned(c, ctx);
+            return ow_parts_owned(c.args, ctx);
           }
           return cid.name == "share_unchecked" || !ow_name_bound(ctx, cid.name) && (ctx.fresh.has(cid.name) || ow_call_args_fresh(c, ctx)) || ow_callback_args_owned(c, ctx.last_use.get());
         },
@@ -23059,7 +23048,7 @@ function ow_is_owned_expr(e: ast.Expr, ctx: OwnCtx): boolean {
             return true;
           }
           if (ow_qualified_ctor(c.callee, ctx)) {
-            return ow_variant_args_owned(c, ctx);
+            return ow_parts_owned(c.args, ctx);
           }
           for ns in ow_type_namespaces(check_expr(mfa.obj, ctx.scope), ctx.scope) {
             if (ctx.fresh_methods.has(ns + "." + mfa.field)) {
@@ -23093,7 +23082,7 @@ struct LuSel { obj: string, field: string, line: i32, col: i32 }
 // a borrowed parameter as a view, so such a read is not always a copy.
 // scalar_sels holds the reads of a field of a scalar type, which are copies.
 // path_copies holds the scalar reads `q.f.g` by the place of q.
-struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns: LuVar[], escaping: string[], sels: LuSel[], value_sels: i64[], scalar_sels: i64[], path_copies: i64[], captured: string[], defer_bare: string[], defer_fields: string[], updates: LuSel[], unpacked: LuVar[], matched: LuVar[], rebinds: LuRebind[], sets: LuVar[], method_recv: i64 }
+struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns: LuVar[], iterated: LuVar[], escaping: string[], sels: LuSel[], value_sels: i64[], scalar_sels: i64[], path_copies: i64[], captured: string[], defer_bare: string[], defer_fields: string[], updates: LuSel[], unpacked: LuVar[], matched: LuVar[], rebinds: LuRebind[], sets: LuVar[], method_recv: i64 }
 
 // fresh names the fresh locals once lu_fresh_names has decided them; until
 // then fresh_known is false and lu_fresh_init_in decides from the facts.
@@ -23176,6 +23165,12 @@ function lu_fact_stmt(st: ast.Stmt, own f: LuFacts): LuFacts {
     ast.StmtExpr(x) => {
       if let Some(set) = ow_cell_set(x.value) {
         return LuFacts { ...f, sets: f.sets.append(LuVar { name: set.cell, init: set.payload }) };
+      }
+      return f;
+    },
+    ast.StmtFor(fo) => {
+      if (fo.destr.binds.len() == 0 && !for_iter_is_range(fo.iter)) {
+        return LuFacts { ...f, iterated: f.iterated.append(LuVar { name: fo.var_name, init: fo.iter }) };
       }
       return f;
     },
@@ -23578,6 +23573,147 @@ function lu_handle_values(fx: LuFn, sl: ast.ExprStructLit): ast.Expr[] {
   return out;
 }
 
+// The parts of an array or a tuple literal that can hold a handle. None for
+// each other value.
+function lu_literal_parts(fx: LuFn, e: ast.Expr): Option[ast.Expr[]] {
+  if let ast.ExprArray(a) = e {
+    return Some(lu_handle_parts(fx, a.elements, lu_element_type(ast.expr_ty(e))));
+  }
+  if let ast.ExprTuple(t) = e {
+    return Some(lu_handle_parts(fx, t.elements, ""));
+  }
+  return None;
+}
+
+// Each part is a value that its literal takes, for a value that `target`
+// gets: a fresh value, an unpack, an owned name at its last use that no loop
+// reads again, or a literal of such parts.
+function lu_parts_owned(fx: LuFn, target: string, parts: ast.Expr[], seen: string[]): boolean {
+  for v in parts {
+    if (!lu_part_owned(fx, target, v, seen)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function lu_part_owned(fx: LuFn, target: string, v: ast.Expr, seen: string[]): boolean {
+  if (lu_fresh_value(fx, v) || lu_unpack_expr(fx, v)) {
+    return true;
+  }
+  if let ast.ExprIdent(src) = v {
+    if (!lu_is_last(fx, src) || lu_read_repeats(fx, src, lu_binding_depth(fx, src.name))) {
+      return false;
+    }
+    return lu_owned_name(fx, src.name, seen.append(target)) || lu_moved_payload(fx, src.name, seen) || lu_moved_element(fx, src.name);
+  }
+  if let ast.ExprStructLit(sl) = v {
+    return !sl.has_base && lu_parts_owned(fx, target, lu_handle_values(fx, sl), seen);
+  }
+  if let Some(parts) = lu_literal_parts(fx, v) {
+    return lu_parts_owned(fx, target, parts, seen);
+  }
+  return false;
+}
+
+// The number of loops around the binding of `name`: the match or the
+// for-each that binds it, or its declaration.
+function lu_binding_depth(fx: LuFn, name: string): i32 {
+  for group in [fx.facts.iterated, fx.facts.matched] {
+    for b in group {
+      if (b.name == name) {
+        return lu_loops_around(fx, ast.expr_line(b.init), ast.expr_col(b.init));
+      }
+    }
+  }
+  return util.count_str(fx.looped, name);
+}
+
+function lu_loops_around(fx: LuFn, line: i32, col: i32): i32 {
+  return lu_loops_from(fx.flow, lu_flow_node(fx.flow, lu_place(line, col)));
+}
+
+// The number of loops that are node n or that hold it.
+function lu_loops_from(flow: LuFlow, n: i32): i32 {
+  if (n < 0) {
+    return 0;
+  }
+  let outer = lu_loops_from(flow, flow.owner[flow.block[n]]);
+  if (flow.looping[n]) {
+    return outer + 1;
+  }
+  return outer;
+}
+
+// The variable of a for-each over a fresh value, or over an owned name at
+// its last use. The loop takes the array, so each element is owned.
+function lu_moved_element(fx: LuFn, name: string): boolean {
+  if (util.has_str(fx.params, name) || lu_decl_count(fx, name) != 0) {
+    return false;
+  }
+  let found = false;
+  for b in fx.facts.iterated {
+    if (b.name == name) {
+      if let ast.ExprIdent(src) = b.init {
+        if (!lu_is_last(fx, src) || !lu_unpack_source_owned(fx, src.name)) {
+          return false;
+        }
+      } else if (!lu_iter_owned(fx, b.init)) {
+        return false;
+      }
+      found = true;
+    }
+  }
+  return found;
+}
+
+// The element type of the owned array type `T[]`, or "".
+function lu_element_type(ty: string): string {
+  let n = ty.len();
+  if (n > 2 && ty[n - 2] == b'[' && ty[n - 1] == b']') {
+    return slice_unchecked(ty, 0, n - 2).to_owned();
+  }
+  return "";
+}
+
+// The values that can hold a handle. The type of a value decides, or
+// `declared` when the value has no type. A literal with neither is a value
+// that its own parts decide.
+function lu_handle_parts(fx: LuFn, values: ast.Expr[], declared: string): ast.Expr[] {
+  let out: ast.Expr[] = [];
+  for v in values {
+    let ty = ast.expr_ty(v);
+    if (ty.len() == 0) {
+      ty = declared;
+    }
+    if (ty.len() == 0) {
+      if (lu_is_literal(v)) {
+        out = out.append(v);
+      }
+    } else if (!ow_scalar_literal(v) && !ow_holds_no_handle(ty, fx.lenders.decls)) {
+      out = out.append(v);
+    }
+  }
+  return out;
+}
+
+function lu_is_literal(e: ast.Expr): boolean {
+  match (e) {
+    ast.ExprArray(_) => {
+      return true;
+    },
+    ast.ExprTuple(_) => {
+      return true;
+    },
+    ast.ExprStructLit(_) => {
+      return true;
+    },
+    _ => {
+      return false;
+    }
+  }
+}
+
 // An element read `v.1` of a fresh value no name holds, as a destructure binds it.
 function lu_fresh_projection(fx: LuFn, e: ast.Expr): boolean {
   let ast.ExprFieldAccess(fa) = e else {
@@ -23610,6 +23746,14 @@ function lu_fresh_value(fx: LuFn, e: ast.Expr): boolean {
   if let ast.ExprTuple(_) = e {
     let empty: ast.Stmt[] = [];
     return lu_scoped_fresh(fx, empty, e);
+  }
+  if let ast.ExprArray(a) = e {
+    for v in lu_handle_parts(fx, a.elements, lu_element_type(ast.expr_ty(e))) {
+      if (!lu_fresh_value(fx, v)) {
+        return false;
+      }
+    }
+    return true;
   }
   if (lu_fresh_projection(fx, e)) {
     return true;
@@ -24119,6 +24263,9 @@ function lu_assigned_owned(fx: LuFn, name: string, e: ast.Expr, seen: string[]):
   }
   if let ast.ExprStructLit(sl) = e {
     return lu_assigned_update(fx, name, sl, seen);
+  }
+  if let Some(parts) = lu_literal_parts(fx, e) {
+    return lu_parts_owned(fx, name, parts, seen);
   }
   if let ast.ExprCall(c) = e {
     return lu_plain_or_declared(fx, c) && !lu_call_borrows_beside(fx, c, name);
@@ -25073,12 +25220,24 @@ function lu_fresh_bound(fx: LuFn, name: string): boolean {
 }
 
 function lu_alias_admitted(fx: LuFn, name: string, seen: string[]): boolean {
-  if (lu_decl_count(fx, name) != 1 || util.has_str(fx.looped, name)) {
+  if (lu_decl_count(fx, name) != 1) {
     return false;
   }
   let Some(init) = lu_init_of(fx, name) else {
     return false;
   };
+  // A literal with no base is a new value on each turn of a loop.
+  if let ast.ExprStructLit(sl) = init {
+    if (!sl.has_base) {
+      return lu_parts_owned(fx, name, lu_handle_values(fx, sl), seen);
+    }
+  }
+  if let Some(parts) = lu_literal_parts(fx, init) {
+    return lu_parts_owned(fx, name, parts, seen);
+  }
+  if (util.has_str(fx.looped, name)) {
+    return false;
+  }
   if let ast.ExprIdent(src) = init {
     return lu_is_last(fx, src) && lu_owned_name(fx, src.name, seen);
   }
@@ -25088,18 +25247,15 @@ function lu_alias_admitted(fx: LuFn, name: string, seen: string[]): boolean {
   return false;
 }
 
-// A struct literal takes its base and the names that it sets. Each must be
-// an owned name at its last use, or the base is a field path that
-// lu_path_spread_taken admits. Each other field value that can hold a handle
-// must be fresh or an unpack.
+// A struct literal with a base takes its base and the names that it sets.
+// Each must be an owned name at its last use, or the base is a field path
+// that lu_path_spread_taken admits. Each other field value that can hold a
+// handle must be fresh or an unpack.
 function lu_admitted_lit(fx: LuFn, init: ast.Expr, sl: ast.ExprStructLit, seen: string[]): boolean {
   for v in lu_handle_values(fx, sl) {
     if (!lu_fresh_value(fx, v) && !lu_unpack_expr(fx, v) && !lu_owned_last(fx, v, seen)) {
       return false;
     }
-  }
-  if (!sl.has_base) {
-    return true;
   }
   if let ast.ExprFieldAccess(path) = sl.base {
     return lu_path_spread_taken(fx, sl, path, seen);
@@ -25285,6 +25441,9 @@ function lu_value_owned(fx: LuFn, target: string, e: ast.Expr, seen: string[]): 
       return lu_admitted_lit(fx, e, sl, seen);
     }
     return lu_owned_update(fx, target, sl, seen);
+  }
+  if let Some(parts) = lu_literal_parts(fx, e) {
+    return lu_parts_owned(fx, target, parts, seen);
   }
   return false;
 }
@@ -25622,7 +25781,7 @@ function lu_is_loop_stmt(st: ast.Stmt): boolean {
 }
 
 function lu_empty_facts(): LuFacts {
-  return LuFacts { checked_locals: [], occ: [], vars: [], assigns: [], escaping: [], sels: [], value_sels: [], scalar_sels: [], path_copies: [], captured: [], defer_bare: [], defer_fields: [], updates: [], unpacked: [], matched: [], rebinds: [], sets: [], method_recv: 0 };
+  return LuFacts { checked_locals: [], occ: [], vars: [], assigns: [], iterated: [], escaping: [], sels: [], value_sels: [], scalar_sels: [], path_copies: [], captured: [], defer_bare: [], defer_fields: [], updates: [], unpacked: [], matched: [], rebinds: [], sets: [], method_recv: 0 };
 }
 
 // A search for an occurrence of a name, the same occurrences that LuFacts.occ
@@ -27501,8 +27660,8 @@ function lu_own_arg(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: boolea
   return acc;
 }
 
-// The arguments of a call, with each struct literal argument replaced by its
-// base and its field values, at any depth. The literal takes each part, so a
+// The arguments of a call, with each struct, array or tuple literal argument
+// replaced by its parts, at any depth. The literal takes each part, so a
 // part is an argument position for the last uses.
 function lu_call_parts(args: ast.Expr[]): ast.Expr[] {
   let out: ast.Expr[] = [];
@@ -27512,9 +27671,21 @@ function lu_call_parts(args: ast.Expr[]): ast.Expr[] {
   return out;
 }
 
-// The parts of a literal in the order they run: its field values, and then
-// its base, which the literal takes after them.
+// The parts of a literal in the order they run: its elements, or its field
+// values and then its base, which the literal takes after them.
 function lu_arg_parts(a: ast.Expr, own out: ast.Expr[]): ast.Expr[] {
+  if let ast.ExprArray(al) = a {
+    for el in al.elements {
+      out = lu_arg_parts(el, out);
+    }
+    return out;
+  }
+  if let ast.ExprTuple(tl) = a {
+    for el in tl.elements {
+      out = lu_arg_parts(el, out);
+    }
+    return out;
+  }
   if let ast.ExprStructLit(sl) = a {
     for fv in sl.field_values {
       out = lu_arg_parts(fv, out);
