@@ -1,0 +1,50 @@
+// spec: RH-07
+struct Handle { fd: i32 }
+function (own h: Handle) close(): i32 { return h.fd; }
+struct Box { value: Handle }
+struct Pair { a: Box, b: Box }
+function eat(own b: Box): i32 { return b.value.close(); }
+function peek(p: Pair): i32 { return p.a.value.fd + p.b.value.fd; }
+function make(x: i32, y: i32): Pair {
+  return Pair { a: Box { value: Handle { fd: x } }, b: Box { value: Handle { fd: y } } };
+}
+
+function after_the_last_call_of_a_lambda(): i32 {
+  let p = make(1, 2);
+  let f = (): i32 => peek(p);
+  let n = f() + f();
+  let a = p.a;
+  let b = p.b;
+  return eat(a) + eat(b) * 10 + n * 100;
+}
+
+function after_a_for_loop_that_defers(): i32 {
+  let p = make(3, 4);
+  let n = 0;
+  for i in 0..2 {
+    defer peek(p);
+    n += i;
+  }
+  let a = p.a;
+  let b = p.b;
+  return eat(a) + eat(b) * 10 + n * 100;
+}
+
+function after_a_while_loop_that_defers(): i32 {
+  let p = make(5, 6);
+  let i = 0;
+  while (i < 3) {
+    defer peek(p);
+    i += 1;
+  }
+  let b = p.b;
+  let a = p.a;
+  return eat(a) + eat(b) * 10 + i * 100;
+}
+
+function main(): i32 {
+  print(after_the_last_call_of_a_lambda());
+  print(after_a_for_loop_that_defers());
+  print(after_a_while_loop_that_defers());
+  return 0;
+}
