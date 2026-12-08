@@ -71,7 +71,8 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Application bundle, `Info.plist`, entitlements | Present | `fern -app` writes the bundle, its resources and their seal ([MACOS-APP.md](MACOS-APP.md)). `TestArm64DarwinAppBundle` runs on the macOS lane. |
 | Signature with a stable identity | Present | `-app-cert` and `-app-key` sign with RSA or P-256. The designated requirement names the certificate, so it stays the same across builds. |
 | Keychain | Present, #19789 | `std/keychain` keeps a generic password item. It tries the data protection keychain first, which needs the entitlement of #19785. `TestArm64DarwinKeychain` runs it on Apple Silicon. The host program does not use it yet. |
-| ScreenCaptureKit, VideoToolbox, CoreGraphics events, AppKit | Absent | Each needs #19781 to #19784. They are application bindings, not compiler work. |
+| ScreenCaptureKit | Present | `examples/remote/mac/capture.fern` starts a stream of the first display and gives each picture as a `frame.Frame`. `TestArm64DarwinScreenCapture` runs `one_frame.fern` on the macOS lane, where it accepts a picture or the refusal of the system. |
+| VideoToolbox, CoreGraphics events, AppKit | Absent | They are application bindings on `std/objc`, not compiler work. |
 
 ### Android client (`arm64-android`)
 
@@ -281,7 +282,9 @@ Mac comes first, because CI can test it today.
 4. **Darwin foreign interface** (#19781, #19782, #19783). Compiler work, in
    that order. The `macos-15` lane tests each step.
 5. **`std/objc`** (#19784), then one captured frame from ScreenCaptureKit
-   (M1 host half).
+   (M1 host half). `examples/remote/mac/capture.fern` has the stream and
+   `one_frame.fern` prints one picture. The host program for macOS that
+   sends the pictures to a client is not done.
 6. **Application bundle and signature** (#19785), so that the permissions
    stay after a build. `fern -app` is done. A test of a kept permission
    needs a Mac and a person to approve the prompt.
