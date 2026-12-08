@@ -1,0 +1,25 @@
+// spec: RH-71
+// A type with a method that consumes its receiver is a handle. The result of
+// a closure that can return such a handle borrows from each capture, as it
+// does for a built-in handle.
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+function peek(h: Handle): i32 {
+  return h.fd;
+}
+
+function keep(): i32 {
+  let h = Handle { fd: 1 };
+  let f = () => h;
+  let g: Handle = f();
+  let n = h.close();
+  return n + peek(g);
+}
+
+function main(): i32 {
+  return keep();
+}
