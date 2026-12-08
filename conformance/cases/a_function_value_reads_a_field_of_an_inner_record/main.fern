@@ -1,0 +1,33 @@
+// A function value reads a field of a record that is a field of its
+// argument. The caller makes the outer record from a literal.
+struct Inner { fd: i32 }
+struct Wide { x: i32, y: i32 }
+struct One { a: Inner }
+struct Pair { a: Inner, b: Wide }
+
+function first(o: One): i32 {
+  return o.a.fd;
+}
+
+function sum(p: Pair): i32 {
+  return p.a.fd + p.b.x * p.b.y;
+}
+
+function apply_one(f: (One) => i32, o: One): i32 {
+  return f(o);
+}
+
+function apply(f: (Pair) => i32, p: Pair): i32 {
+  return f(p);
+}
+
+function main(): i32 {
+  let o = One { a: Inner { fd: 5 } };
+  print(apply_one(first, o));
+  print(apply_one((q: One): i32 => q.a.fd + 1, o));
+  let p = Pair { a: Inner { fd: 7 }, b: Wide { x: 3, y: 4 } };
+  print(apply(sum, p));
+  let base = 100;
+  print(apply((q: Pair): i32 => q.b.y - q.a.fd + base, p));
+  return 0;
+}
