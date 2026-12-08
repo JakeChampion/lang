@@ -1,0 +1,55 @@
+// spec: RH-71
+// The result of a closure that returns a handle of a declared type, or a
+// record that holds one, is usable before the consume of the capture. A
+// result of plain data borrows nothing, so it is usable after the consume.
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+function peek(h: Handle): i32 {
+  return h.fd;
+}
+
+struct Box { value: Handle }
+struct Pair { a: Box, b: Box }
+
+function eat_pair(own p: Pair): i32 {
+  return p.a.value.close() + p.b.value.close();
+}
+
+function peek_box(b: Box): i32 {
+  return b.value.fd;
+}
+
+function handle_result(): i32 {
+  let h = Handle { fd: 3 };
+  let f = () => h;
+  let g: Handle = f();
+  let seen = peek(g);
+  return seen + h.close();
+}
+
+function record_result(fd: i32): i32 {
+  let p = Pair { a: Box { value: Handle { fd: fd } }, b: Box { value: Handle { fd: 2 } } };
+  let f = (): Box => p.a;
+  let r = f();
+  let seen = peek_box(r);
+  return seen + eat_pair(p);
+}
+
+function data_result(): i32 {
+  let h = Handle { fd: 5 };
+  let f = (): i32 => h.fd;
+  let n = f();
+  let closed = h.close();
+  return n + closed;
+}
+
+function main(): i32 {
+  print(handle_result().to_string());
+  print(record_result(4).to_string());
+  print(data_result().to_string());
+  return 0;
+}

@@ -122,6 +122,8 @@ A `Socket` held as a `Socket` is refused the same way.
 | A name of a destructured let that holds a handle, used after the close | `E050` | `diag_e050_handle_kept_through_destructured_let` |
 | The payload that `?` gives from a Result that borrows a handle, used after the close | `E050` | `diag_e050_handle_kept_through_try` |
 | The handle that a closure returns from its captures, used after the close | `E050` | `diag_e050_handle_returned_by_closure` |
+| A handle of a declared type, or a record that holds one, that a closure returns from its captures, used after the consume | `E050` | `diag_e050_declared_handle_returned_by_closure` |
+| The same result used before the consume, and a result of plain data used after it | accepted | `declared_handle_from_closure_used_before_the_close` |
 | A destructured name, the payload of `?` and the result of a closure, used before the close, and a destructured name of plain data or of another handle used after the close | accepted | `handle_holders_used_before_the_close` |
 | A record built from some names of a destructured owned record, used after another name is consumed | accepted | `destructured_parts_move_with_their_owner` |
 | The name that `if let` or `let ... else` binds from a call that borrows a handle, used after the close | `E050` | `diag_e050_handle_kept_through_if_let`, `diag_e050_handle_kept_through_let_else` |
