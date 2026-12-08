@@ -70,7 +70,7 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Objective-C messages and delegate classes | Present, #19784 | `std/objc` sends messages and makes classes. `objc.block` makes a global block around a callback entry. `TestArm64DarwinObjC` and `TestArm64DarwinBlocks` run them on Apple Silicon. |
 | Application bundle, `Info.plist`, entitlements | Present | `fern -app` writes the bundle, its resources and their seal ([MACOS-APP.md](MACOS-APP.md)). `TestArm64DarwinAppBundle` runs on the macOS lane. |
 | Signature with a stable identity | Present | `-app-cert` and `-app-key` sign with RSA or P-256. The designated requirement names the certificate, so it stays the same across builds. |
-| Keychain | Present, #19789 | `std/keychain` keeps a generic password item. It tries the data protection keychain first, which needs the entitlement of #19785. `TestArm64DarwinKeychain` runs it on Apple Silicon. The host program does not use it yet. |
+| Keychain | Present, #19789 | `std/keychain` keeps a generic password item. It tries the data protection keychain first, which needs the entitlement of #19785. `TestArm64DarwinKeychain` runs it on Apple Silicon. `examples/remote/mac/store.fern` keeps the keys of the host program in it. |
 | ScreenCaptureKit | Present | `examples/remote/mac/capture.fern` starts a stream of the first display and gives each picture as a `frame.Frame`. `TestArm64DarwinScreenCapture` runs `one_frame.fern` on the macOS lane, where it accepts a picture or the refusal of the system. |
 | CoreGraphics events | Present | `examples/remote/mac/input.fern` posts pointer, scroll, key and text events. `keys.fern` has the virtual key code of each HID usage. |
 | VideoToolbox, AppKit | Absent | They are application bindings on `std/objc`, not compiler work. |
@@ -297,9 +297,14 @@ Mac comes first, because CI can test it today.
    test of each key on a real keyboard layout needs a Mac and a person.
 8. **H.264** (M5): VideoToolbox encode on the host, MediaCodec decode on the
    phone with #19788.
-9. **Discovery and pairing by QR code** (M6): #19786, #19787, #19789.
+9. **Discovery and pairing by QR code** (M6): #19786, #19787, #19789. The
+   host for macOS keeps its key and the keys of its clients in the
+   Keychain, and prints an invite as text and as a QR code
+   (`examples/remote/invite.fern`). The client does not read an invite, and
+   mDNS discovery is not done.
 10. **Measurement and extraction of modules** (M7).
 
-Steps 5 to 8 and each acceptance criterion of #19780 need an Apple Silicon
-Mac and an Android phone. The `macos-15` runner has no person to approve the
-Screen Recording prompt, so CI cannot show a captured frame.
+Each acceptance criterion of #19780 needs an Apple Silicon Mac and an
+Android phone. The `macos-15` runner has the Screen Recording permission,
+so the lane shows a captured frame and a session of the host with a client
+process. It has no phone and no person.
