@@ -638,6 +638,33 @@ function pick(name: string): Case {
         let b6: ssa.SBlock = block(6, [4, 5], [inst(8, 9, [5, 8], 0, ""), const_int(10, 2), call(11, "__fern_alloc_reuse", [9, 10])], ret(11));
         return Case { f: func(1, 12, [b0, b1, b2, b3, b4, b5, b6]), modes: [rccertify.value_mode()], returns_unit: true };
     }
+    if (name == "loop-updates-a-literal-record-in-two-arms" || name == "loop-updates-a-literal-record-in-two-arms-unreleased") {
+        // The loop carries v2, a literal record on entry. One arm updates v2
+        // under its token v9 and releases v2 where the token is null. The
+        // other arm releases v2 and updates a fresh record under the token
+        // v19. Each arm has its own token, so no walk under one token proves
+        // v2. Without the release in the first arm, v2 keeps its unit there.
+        let release: ssa.SInst[] = [call(14, "__fern_rc_dec", [2])];
+        if (name == "loop-updates-a-literal-record-in-two-arms-unreleased") { release = []; }
+        let b0: ssa.SBlock = block(0, [], [param(0), inst(57, 1, [], 0, "&arr|")], br(1));
+        let b1: ssa.SBlock = block(1, [0, 10], [inst(8, 2, [1, 20], 0, ""), const_int(3, 0), inst(9, 4, [0, 3], 0, "eq")], brif(4, 11, 2));
+        let b11: ssa.SBlock = block(11, [1], [], ret(2));
+        let b2: ssa.SBlock = block(2, [1], [const_int(5, 1), inst(9, 6, [0, 5], 0, "eq")], brif(6, 3, 6));
+        let b3: ssa.SBlock = block(3, [2], [call(7, "__fern_rc_is_unique", [2])], brif(7, 4, 5));
+        let b4: ssa.SBlock = block(4, [3], [], br(12));
+        let b5: ssa.SBlock = block(5, [3], [const_int(8, 0)], br(12));
+        let b12: ssa.SBlock = block(12, [4, 5], [inst(8, 9, [2, 8], 0, ""), const_int(10, 2), call(11, "__fern_alloc_reuse", [9, 10]), const_int(12, 0), inst(9, 13, [9, 12], 0, "ne")], brif(13, 14, 13));
+        let b13: ssa.SBlock = block(13, [12], release, br(14));
+        let b14: ssa.SBlock = block(14, [12, 13], [], br(10));
+        let b6: ssa.SBlock = block(6, [2], [call(15, "__fern_rc_dec", [2]), fresh_box(16), call(17, "__fern_rc_is_unique", [16])], brif(17, 7, 8));
+        let b7: ssa.SBlock = block(7, [6], [], br(15));
+        let b8: ssa.SBlock = block(8, [6], [const_int(18, 0)], br(15));
+        let b15: ssa.SBlock = block(15, [7, 8], [inst(8, 19, [16, 18], 0, ""), const_int(21, 2), call(22, "__fern_alloc_reuse", [19, 21]), const_int(23, 0), inst(9, 24, [19, 23], 0, "ne")], brif(24, 17, 16));
+        let b16: ssa.SBlock = block(16, [15], [call(25, "__fern_rc_dec", [16])], br(17));
+        let b17: ssa.SBlock = block(17, [15, 16], [], br(10));
+        let b10: ssa.SBlock = block(10, [14, 17], [inst(8, 20, [11, 22], 0, "")], br(1));
+        return Case { f: func(1, 26, [b0, b1, b11, b2, b3, b4, b5, b12, b13, b14, b6, b7, b8, b15, b16, b17, b10]), modes: [rccertify.value_mode()], returns_unit: true };
+    }
     if (name == "loop-takes-a-field-under-each-arms-token" || name == "loop-takes-a-field-under-each-arms-token-unretained") {
         // The loop carries v2. Each arm gives v2 to take, then reads the
         // field of a fresh record under the record's reuse token: retained
@@ -1104,6 +1131,8 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 		{"loop-reuses-its-carried-box", nil, 0},
 		{"unique-test-of-a-literal-phi-feeds-a-reuse", nil, 0},
 		{"unique-test-of-a-literal-phi-feeds-a-reuse-unreleased", []string{"leaked where it dies of v5"}, 0},
+		{"loop-updates-a-literal-record-in-two-arms", nil, 0},
+		{"loop-updates-a-literal-record-in-two-arms-unreleased", []string{"leaked where it dies of v2"}, 0},
 		{"loop-takes-a-field-under-each-arms-token", nil, 0},
 		{"loop-takes-a-field-under-each-arms-token-unretained", nil, 1},
 		{"concat-onto-its-parameter", nil, 0},

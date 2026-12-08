@@ -671,11 +671,10 @@ does nothing, and a unit still held on the counted part is a leak. A
 uniqueness test skips an immortal box, so a literal is never unique. No path
 takes the edge where `__fern_rc_is_unique` is true for a value that is free
 on each path (`literal_unique_edge`). On that edge, a count met with free is
-that count (`unique_on_edge`). This applies only where the other edge releases
-the box, or hands zero to a token of the box (`zeroes_token`). On the zero
-input of a token, the box is a literal or another holder shares it. The
-token takes no unit, and the box keeps the count of its other paths. Thus
-both arms of the token hold a plain count. A null constant and a borrow are not free. Any other disagreement is unproved rather
+that count (`unique_on_edge`). On the zero input of a token, the box is a
+literal or another holder shares it. The token takes no unit, and the box
+keeps the count of its other paths. Thus both arms of the token hold a plain
+count. A null constant and a borrow are not free. Any other disagreement is unproved rather
 than a finding. A call that returns its operand or a fresh box
 (`__fern_arr_concat`, `rcsigs.effect_kept_or_same`) leaves the operand its
 unit and gives the result a fresh one. On the edge where a test finds the two
