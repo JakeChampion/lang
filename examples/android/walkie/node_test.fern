@@ -256,8 +256,16 @@ function key_of(k: i32): u8[] {
 
 // Nodes 5 and 9 with identities 1 and 2, which know the phones in `pins_a`
 // and `pins_b`.
+function first_phone(pins: u8[][]): node.Node {
+  return node.with_identity(node.new(5i64, seed(1), 0i64), id_seed(1), pins);
+}
+
+function second_phone(pins: u8[][]): node.Node {
+  return node.with_identity(node.new(9i64, seed(2), 0i64), id_seed(2), pins);
+}
+
 function phones(pins_a: u8[][], pins_b: u8[][]): node.Node[] {
-  return [node.with_identity(node.new(5i64, seed(1), 0i64), id_seed(1), pins_a), node.with_identity(node.new(9i64, seed(2), 0i64), id_seed(2), pins_b)];
+  return [first_phone(pins_a), second_phone(pins_b)];
 }
 
 // The talk script with no user who confirms the string.
@@ -377,8 +385,7 @@ function test_stranger_gets_no_proof(): test.TestOutcome {
 
 // A phone that forgets its known phones shows the string again.
 function test_forgotten_phone_shows_the_string(): test.TestOutcome {
-  let p = phones([key_of(2)], [key_of(1)]);
-  let s = run_nodes([node.forget(p[0]), p[1]], Network { loss: 0i64, delay: 5i64, jitter: 0i64 }, [], 5000i64);
+  let s = run_nodes([node.forget(first_phone([key_of(2)])), second_phone([key_of(1)])], Network { loss: 0i64, delay: 5i64, jitter: 0i64 }, [], 5000i64);
   return test.assert_eq(shows_code(s.nodes[0]).to_string() + " " + shows_code(s.nodes[1]).to_string(), "true true");
 }
 

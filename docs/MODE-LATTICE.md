@@ -156,8 +156,9 @@ in an `own` position must be provably owned: a fresh construction,
 another `own` parameter, a result of a callee whose pointer parameters
 are all `own`, a struct literal whose field values are owned or hold
 no handle and whose base is owned or keeps only fields that hold no
-handle (`ow_struct_lit_owned`), a variant construction whose arguments
-are owned or hold no handle (`ow_variant_args_owned`), a read `b.f` in
+handle (`ow_struct_lit_owned`), a variant construction or an array,
+tuple or map literal whose parts are owned or hold no handle
+(`ow_parts_owned`), a read `b.f` in
 the value that a literal `S { ...b, f: v }` gives `f` when `b` is owned
 and `v` names the root of `b` only there (`ow_replaced_reads`), `with`
 or `append` on an owned array with an owned element, or the
