@@ -31,7 +31,6 @@ a_float_literal_array_takes_the_width_of_its_first_use 0
 a_function_body_ends_in_its_value                    0
 a_function_named_like_a_safe_intrinsic_shadows_it    0
 a_function_named_like_an_intrinsic_is_a_plain_call   0
-a_function_value_reads_a_field_of_an_inner_record    0
 a_function_type_argument_binds_through_its_array     0
 a_generic_call_takes_its_type_arguments_from_its_first_use 0
 a_generic_call_with_a_concrete_result_takes_its_declared_type 0
@@ -229,6 +228,7 @@ call_type_args_user_type                             0
 callback_aggregate_environment_loans                 0
 callback_capture_lifetimes                           0
 callback_fresh_local_last_use                        0
+callback_reads_a_field_of_an_inner_record            0
 callback_shadowed_bindings                           0
 calls_of_functions_named_like_builtins               0
 captured_map_keeps_raw_byte_keys                     0

@@ -85,12 +85,6 @@ struct Rewrite { f: ssasem.Func, changed: boolean }
 
 // roots[i] is the function that funcs0[i] is a copy of, or i.
 pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[], unnamed: boolean[], uncalled: boolean[], always: boolean[], size: boolean, whole: boolean, roots: i32[]): Inlined {
-  return inlined_leaves(funcs0, names, modes, inlinable, rewrite, unnamed, uncalled, always, size, whole, roots, true);
-}
-
-// lay is false when the caller does not keep the records that fields_all
-// lays out. The bodies then keep the layout that their callers use.
-function inlined_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[], unnamed: boolean[], uncalled: boolean[], always: boolean[], size: boolean, whole: boolean, roots: i32[], lay: boolean): Inlined {
   let ix = util.name_index(names);
   let calls = call_counts_by_root(funcs0, ix, roots);
   let sp = splice_plan(funcs0, ix, calls, inlinable, unnamed, always, size);
@@ -99,7 +93,7 @@ function inlined_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], 
   sp = grown_leaves(rounds, done.sp, all_of(rounds.funcs.len()));
   let ctors = constructor_leaves(rounds.funcs, sp);
   let scalars = scalar_all(rounds, names, rewrite, uncalled, modes);
-  let laid = if (lay) { fields_all(scalars.out, names, rewrite) } else { scalars.out };
+  let laid = fields_all(scalars.out, names, rewrite);
   // Layout analysis needs the result of a trusted ndarray call as a record.
   // Preserve the same calls here that the splice plan keeps above.
   let paired = paired_all(laid, names, rewrite, unnamed, whole, scalars.modes);
@@ -107,6 +101,17 @@ function inlined_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], 
   let out = scrutinee_reads_all(split_all(paired, rewrite, modes1));
   dump_wanted(out.funcs);
   return Inlined { ...out, modes: modes1, spliced: spliced_away(sp, ctors, calls, call_counts(out.funcs, ix)) };
+}
+
+// The stages of inline_leaves that change only the body of a function. Each
+// signature and each record layout stays as the rest of the program has it,
+// so the result can be spliced into a function that these stages did not see.
+function body_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[]): ssasem.Func[] {
+  let ix = util.name_index(names);
+  let calls = call_counts_by_root(funcs0, ix, own_roots(funcs0.len()));
+  let sp = splice_plan(funcs0, ix, calls, inlinable, inlinable, none_of(funcs0.len()), false);
+  let done = splice_rounds(funcs0, rewrite, modes, sp);
+  return scrutinee_reads_all(split_all(unrolled_all(done.out, rewrite, sp), rewrite, modes)).funcs;
 }
 
 // A callee whose result goes to an area has one more parameter, the area,
@@ -1606,12 +1611,12 @@ pub function inline_closures(funcs: ssasem.Func[], names: string[], modes: i32[]
     return funcs;
   }
   let ix = util.name_index(names);
-  let candidates = inlined_leaves(funcs, names, modes, inlinable, inlinable, inlinable, inlinable, none_of(funcs.len()), false, false, own_roots(funcs.len()), false).funcs;
+  let candidates = body_leaves(funcs, names, modes, inlinable, inlinable);
   let callbacks: boolean[] = [];
   for ci in 0..candidates.len() {
     callbacks = callbacks.append(inlinable[ci] && unused_environment(candidates[ci]) >= 0);
   }
-  candidates = inlined_leaves(candidates, names, modes, inlinable, callbacks, inlinable, inlinable, none_of(funcs.len()), false, false, own_roots(funcs.len()), false).funcs;
+  candidates = body_leaves(candidates, names, modes, inlinable, callbacks);
   return splice_closures(funcs, candidates, ix, inlinable, rewrite);
 }
 
