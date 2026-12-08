@@ -1678,5 +1678,20 @@
     "name": "callback field result of a declared handle type used after the capture closes",
     "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct R { cb: () => H }\nfunction run(k: i32): i32 { let h = H { fd: k }; let r = R { cb: (): H => h }; let g = r.cb(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
     "want": "E050"
+  },
+  {
+    "name": "callback field with an own result gives a new value",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct P { start: (H) => own H[] }\nfunction run(k: i32): i32 { let p = P { start: (m: H): own H[] => [H { fd: m.fd }] }; let m = H { fd: k }; let jobs = p.start(m); m.close(); return read(jobs[0]); }\nfunction main(): i32 { return run(2); }\n",
+    "want": ""
+  },
+  {
+    "name": "local closure with an own result gives a new value",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: k }; let f = (): own H => H { fd: h.fd }; let g = f(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
+    "want": ""
+  },
+  {
+    "name": "closure result of one handle kind has no loan of an argument of another kind",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct B { n: i32 }\nfunction (own b: B) drop(): void {}\nfunction size(b: B): i32 { return b.n; }\nfunction run(k: i32): i32 { let h = H { fd: k }; let f = (x: H): B => B { n: x.fd }; let b = f(h); h.close(); return size(b); }\nfunction main(): i32 { return run(2); }\n",
+    "want": ""
   }
 ]
