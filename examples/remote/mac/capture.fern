@@ -1,0 +1,394 @@
+// One display of the Mac as a stream of pictures, from ScreenCaptureKit.
+// The system gives each picture to a dispatch queue. The functions that run
+// there are `@norc`: they keep the object and send its address through a
+// ring of `std/handover` to the thread of the program.
+import "std/handover";
+import "std/objc";
+import "std/option";
+import "std/video/frame";
+
+@import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "CFRetain")
+function cf_retain(value: usize): usize;
+
+@import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "CFRelease")
+function cf_release(value: usize): void;
+
+@import("/System/Library/Frameworks/CoreMedia.framework/CoreMedia", "CMSampleBufferGetImageBuffer")
+function cm_image(sample: usize): usize;
+
+@import("/System/Library/Frameworks/CoreVideo.framework/CoreVideo", "CVPixelBufferLockBaseAddress")
+function cv_lock(image: usize, flags: u64): i32;
+
+@import("/System/Library/Frameworks/CoreVideo.framework/CoreVideo", "CVPixelBufferUnlockBaseAddress")
+function cv_unlock(image: usize, flags: u64): i32;
+
+@import("/System/Library/Frameworks/CoreVideo.framework/CoreVideo", "CVPixelBufferGetBaseAddress")
+function cv_base(image: usize): usize;
+
+@import("/System/Library/Frameworks/CoreVideo.framework/CoreVideo", "CVPixelBufferGetBytesPerRow")
+function cv_row_bytes(image: usize): usize;
+
+@import("/System/Library/Frameworks/CoreVideo.framework/CoreVideo", "CVPixelBufferGetWidth")
+function cv_width(image: usize): usize;
+
+@import("/System/Library/Frameworks/CoreVideo.framework/CoreVideo", "CVPixelBufferGetHeight")
+function cv_height(image: usize): usize;
+
+@import("/usr/lib/libobjc.A.dylib", "objc_retain")
+function c_objc_retain(obj: usize): usize;
+
+@import("/usr/lib/libobjc.A.dylib", "class_createInstance")
+function c_create_instance(cls: usize, extra: usize): usize;
+
+@import("/usr/lib/libobjc.A.dylib", "object_getIndexedIvars")
+function c_indexed_ivars(obj: usize): usize;
+
+@import("/usr/lib/libSystem.B.dylib", "dispatch_queue_create")
+function c_queue_create(label: usize, attributes: usize): usize;
+
+@import("/usr/lib/libSystem.B.dylib", "dispatch_release")
+function c_dispatch_release(object: usize): void;
+
+@import("/usr/lib/libSystem.B.dylib", "poll")
+function c_poll(fds: usize, count: u32, millis: i32): i32;
+
+@import("/usr/lib/libSystem.B.dylib", "read")
+function c_read(fd: i32, data: usize, len: usize): i64;
+
+@callback("content_ready")
+function content_ready_entry(): usize;
+
+@callback("started")
+function started_entry(): usize;
+
+@callback("sample_ready")
+function sample_ready_entry(): usize;
+
+pub enum CaptureError {
+  // The system has no ScreenCaptureKit.
+  Framework,
+  // The system gave no list of displays. The text is its reason: most
+  // often, the user did not give the Screen Recording permission.
+  Refused(string),
+  // The system has no display.
+  NoDisplay,
+  // The stream did not start. The text is the reason of the system.
+  Stream(string),
+  // No answer and no picture came in the time of the call.
+  Timeout,
+}
+
+pub function (e: CaptureError) message(): string {
+  return match (e) {
+    Framework => "no ScreenCaptureKit",
+    Refused(why) => "no list of displays: " + why,
+    NoDisplay => "no display",
+    Stream(why) => "no stream: " + why,
+    Timeout => "no answer in time",
+  };
+}
+
+// The pixel format with the bytes blue, green, red and alpha.
+const BGRA: usize = 1111970369;
+
+// The output type of ScreenCaptureKit for pictures of the screen.
+const SCREEN: i64 = 0i64;
+
+// The low bit marks a word that is the address of an `NSError`.
+const ERROR_BIT: i64 = 1i64;
+
+// The word for a completion with no error and no object.
+const DONE: i64 = 2i64;
+
+const POLLIN: i32 = 1;
+
+const OUTPUT_CLASS = "FernRemoteCaptureOutput";
+
+pub struct Capture {
+  format: frame.Format,
+  // The ring for the answers of the system to `open`.
+  answers: usize,
+  // The ring for the sample buffers.
+  samples: usize,
+  wake: Pipe,
+  stream: usize,
+  output: usize,
+  queue: usize,
+  content_block: usize,
+  started_block: usize,
+}
+
+// The word for the result of a completion handler. The handler keeps the
+// object that it sends: the thread of the program releases it.
+@norc
+function answer(object: usize, error: usize): i64 {
+  if (error != 0 as usize) {
+    return c_objc_retain(error) as i64 | ERROR_BIT;
+  }
+  if (object != 0 as usize) {
+    return c_objc_retain(object) as i64;
+  }
+  return DONE;
+}
+
+// The completion handler of the request for the displays.
+@norc
+function content_ready(block: usize, content: usize, error: usize): void {
+  let sent = handover.send(objc.block_context(block), answer(content, error));
+}
+
+// The completion handler of the start of the stream.
+@norc
+function started(block: usize, error: usize): void {
+  let sent = handover.send(objc.block_context(block), answer(0 as usize, error));
+}
+
+// The method `stream:didOutputSampleBuffer:ofType:` of the output object.
+// The ring is the word in the indexed instance variables of the object.
+// When the ring is full, the picture is lost.
+@norc
+function sample_ready(output: usize, sel: usize, stream: usize, sample: usize, kind: i64): void {
+  if (kind != SCREEN) {
+    return;
+  }
+  unsafe {
+    let ring = __load_ptr(c_indexed_ivars(output));
+    let kept = cf_retain(sample);
+    if (!handover.send(ring, kept as i64)) {
+      cf_release(kept);
+    }
+  }
+}
+
+// Waits until the wake descriptor has a byte and reads it. The result is
+// false when `millis` passed first.
+function wait(c: Capture, millis: i32): boolean {
+  unsafe {
+    let fds = __alloc(8);
+    __store_i32(fds, c.wake.r.fd);
+    __store_i32(fds + 4 as usize, POLLIN);
+    let ready = c_poll(fds, 1u32, millis);
+    if (ready > 0) {
+      let n = c_read(c.wake.r.fd, fds, 1 as usize);
+    }
+    __free(fds, 8);
+    return ready > 0;
+  }
+}
+
+// The next word of `ring`, or None when no word comes in `millis`.
+function take(c: Capture, ring: usize, millis: i32): Option[i64] {
+  while (true) {
+    let word = handover.pop(ring);
+    if (word.is_some()) {
+      return word;
+    }
+    if (handover.park(ring) && !wait(c, millis)) {
+      return None;
+    }
+  }
+}
+
+// The class of the output object. Its method runs on the dispatch queue.
+function output_class(): usize {
+  let found = objc.class_named(OUTPUT_CLASS);
+  if (found != 0 as usize) {
+    return found;
+  }
+  let cls = objc.subclass(OUTPUT_CLASS, objc.class_named("NSObject"));
+  let added = objc.add_method(cls, objc.selector("stream:didOutputSampleBuffer:ofType:"), sample_ready_entry(), "v@:@@q");
+  let conforms = objc.add_protocol(cls, "SCStreamOutput");
+  objc.register(cls);
+  return cls;
+}
+
+// The text of the `NSError` in the answer `word`, and its release.
+function reason(word: i64): string {
+  let error = (word - ERROR_BIT) as usize;
+  let why = objc.error_text(error);
+  objc.release(error);
+  return why;
+}
+
+// Stops the stream of `c` and gives its objects and its memory back.
+pub function close(c: Capture): void {
+  if (c.stream != 0 as usize) {
+    let stopped = objc.send1(c.stream, objc.selector("stopCaptureWithCompletionHandler:"), 0 as usize);
+    objc.release(c.stream);
+  }
+  if (c.output != 0 as usize) {
+    objc.release(c.output);
+  }
+  if (c.queue != 0 as usize) {
+    c_dispatch_release(c.queue);
+  }
+  while (true) {
+    match (handover.pop(c.samples)) {
+      Some(sample) => {
+        cf_release(sample as usize);
+      },
+      None => {
+        break;
+      }
+    }
+  }
+  handover.free(c.samples);
+  handover.free(c.answers);
+  objc.free_block(c.content_block);
+  objc.free_block(c.started_block);
+}
+
+// Makes the stream for `display` and starts it.
+function start(c: Capture, display: usize, millis: i32): Result[Capture, CaptureError] {
+  let format = frame.Format {
+    width: objc.send0(display, objc.selector("width")) as i32,
+    height: objc.send0(display, objc.selector("height")) as i32,
+  };
+  let none = objc.send0(objc.class_named("NSArray"), objc.selector("array"));
+  let filter = objc.send2(objc.send0(objc.class_named("SCContentFilter"), objc.selector("alloc")), objc.selector("initWithDisplay:excludingWindows:"), display, none);
+  let config = objc.make(objc.class_named("SCStreamConfiguration"));
+  let w = objc.send1(config, objc.selector("setWidth:"), format.width as usize);
+  let h = objc.send1(config, objc.selector("setHeight:"), format.height as usize);
+  let p = objc.send1(config, objc.selector("setPixelFormat:"), BGRA);
+  let stream = objc.send3(objc.send0(objc.class_named("SCStream"), objc.selector("alloc")), objc.selector("initWithFilter:configuration:delegate:"), filter, config, 0 as usize);
+  objc.release(filter);
+  objc.release(config);
+  let output = c_create_instance(output_class(), 8 as usize);
+  let queue = c_queue_create(0 as usize, 0 as usize);
+  let added = 0 as usize;
+  let why = "";
+  unsafe {
+    __store_ptr(c_indexed_ivars(output), c.samples);
+    let error = __alloc(8);
+    __store_ptr(error, 0 as usize);
+    added = objc.send4(stream, objc.selector("addStreamOutput:type:sampleHandlerQueue:error:"), output, SCREEN as usize, queue, error) & 255 as usize;
+    why = objc.error_text(__load_ptr(error));
+    __free(error, 8);
+  }
+  let made = Capture {
+    format: format,
+    answers: c.answers,
+    samples: c.samples,
+    wake: c.wake,
+    stream: stream,
+    output: output,
+    queue: queue,
+    content_block: c.content_block,
+    started_block: c.started_block,
+  };
+  if (added == 0 as usize) {
+    close(made);
+    return Err(Stream(why));
+  }
+  let asked = objc.send1(stream, objc.selector("startCaptureWithCompletionHandler:"), made.started_block);
+  let Some(word) = take(made, made.answers, millis) else {
+    close(made);
+    return Err(Timeout);
+  };
+  if ((word & ERROR_BIT) != 0i64) {
+    close(made);
+    return Err(Stream(reason(word)));
+  }
+  return Ok(made);
+}
+
+// Starts a stream of the first display. Each wait for the system is at
+// most `millis` long. The first call makes the system ask the user for the
+// Screen Recording permission.
+pub function open(millis: i32): Result[Capture, CaptureError] {
+  if (!objc.load("/System/Library/Frameworks/Foundation.framework/Foundation") || !objc.load("/System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit")) {
+    return Err(Framework);
+  }
+  let Ok(wake) = pipe() else {
+    return Err(Framework);
+  };
+  let answers = handover.new(4, wake.w.fd);
+  let samples = handover.new(4, wake.w.fd);
+  let c = Capture {
+    format: frame.Format { width: 0, height: 0 },
+    answers: answers,
+    samples: samples,
+    wake: wake,
+    stream: 0 as usize,
+    output: 0 as usize,
+    queue: 0 as usize,
+    content_block: objc.block(content_ready_entry(), answers),
+    started_block: objc.block(started_entry(), answers),
+  };
+  let asked = objc.send1(objc.class_named("SCShareableContent"), objc.selector("getShareableContentWithCompletionHandler:"), c.content_block);
+  let Some(word) = take(c, c.answers, millis) else {
+    close(c);
+    return Err(Timeout);
+  };
+  if ((word & ERROR_BIT) != 0i64) {
+    close(c);
+    return Err(Refused(reason(word)));
+  }
+  let content = word as usize;
+  let displays = objc.send0(content, objc.selector("displays"));
+  if (word == DONE || objc.send0(displays, objc.selector("count")) == 0 as usize) {
+    close(c);
+    return Err(NoDisplay);
+  }
+  let result = start(c, objc.send1(displays, objc.selector("objectAtIndex:"), 0 as usize), millis);
+  objc.release(content);
+  return result;
+}
+
+// The size of the pictures that the stream was asked for.
+pub function (c: Capture) size(): frame.Format {
+  return c.format;
+}
+
+// The pixels of the pixel buffer `image`, each as alpha, red, green and
+// blue from the high byte, with an opaque alpha.
+function pixels(image: usize): frame.Frame {
+  let locked = cv_lock(image, 1u64);
+  let format = frame.Format { width: cv_width(image) as i32, height: cv_height(image) as i32 };
+  let row_bytes = cv_row_bytes(image);
+  let base = cv_base(image);
+  let out: u32[] = [];
+  unsafe {
+    for y in 0..format.height {
+      let row = base + y as usize * row_bytes;
+      for x in 0..format.width {
+        out = out.append(0xFF000000 as u32 | __load_i32(row + (4 * x) as usize) as u32);
+      }
+    }
+  }
+  let unlocked = cv_unlock(image, 1u64);
+  return frame.Frame { format: format, pixels: out };
+}
+
+// The next picture of the display. The system sends a picture when the
+// display changes, so a display that does not change gives Timeout.
+pub function next(c: Capture, millis: i32): Result[frame.Frame, CaptureError] {
+  while (true) {
+    let Some(word) = take(c, c.samples, millis) else {
+      return Err(Timeout);
+    };
+    let sample = word as usize;
+    let image = cm_image(sample);
+    if (image != 0 as usize) {
+      let picture = pixels(image);
+      cf_release(sample);
+      return Ok(picture);
+    }
+    cf_release(sample);
+  }
+}
+
+// The newest picture that waits, or None when no picture waits. It does
+// not wait for the system. A picture that does not have the size of the
+// stream is not a result.
+pub function newest(c: Capture): Option[u32[]] {
+  let found: Option[u32[]] = None;
+  while (true) {
+    let Ok(picture) = next(c, 0) else {
+      return found;
+    };
+    if (picture.format.width == c.format.width && picture.format.height == c.format.height) {
+      found = Some(picture.pixels);
+    }
+  }
+}

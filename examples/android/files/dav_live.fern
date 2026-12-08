@@ -107,7 +107,8 @@ function test_pinned(): test.TestOutcome {
   let pinned = dav.Server { ...s, pin: seen };
   let wrote = dav.write(pinned, "pinned.txt", 0i64, "pinned".bytes()).is_ok();
   let names = dav.list(pinned, "").unwrap_or([]).map((e: smb.Entry): string => e.name);
-  let wrong = dav.list(dav.Server { ...s, pin: "00" + parts[3].drop(2) }, "").err().unwrap_or("");
+  let first = if (parts[3].starts_with("00")) { "ff" } else { "00" };
+  let wrong = dav.list(dav.Server { ...s, pin: first + parts[3].drop(2) }, "").err().unwrap_or("");
   return all([
     test.assert_eq(refused, dav.UNTRUSTED),
     test.assert_eq(seen, parts[3]),

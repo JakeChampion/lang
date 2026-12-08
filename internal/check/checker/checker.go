@@ -1298,6 +1298,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		Params: []ast.Type{sock, ast.NumberType{}, ast.NumberType{}, ast.ArrayType{Elem: ast.NumberType{Width: 8, Signed: false}}},
 		Result: ast.NumberType{},
 	}
+	c.info.FuncSigs["udp_multicast"] = c.info.FuncSigs["tcp_ktls"]
 	c.info.FuncSigs["tcp_recv_into"] = &ast.FuncType{
 		Params: []ast.Type{sock, ast.ArrayType{Elem: ast.NumberType{Width: 8, Signed: false}}},
 		Result: ast.NumberType{},

@@ -658,18 +658,30 @@ no unit, and a retain or a
 release of it does nothing, because every retain and release skips an
 immortal box. On the edge where a test finds a value null, the value holds no
 unit. A retain or a release of it on that path does nothing (`null_word`). A join takes the count of the other paths
-(`TestSelfHostRcCertifyReleaseOfAProvedNull`). At a join the counts are met per value. A count met with free
+(`TestSelfHostRcCertifyReleaseOfAProvedNull`). Thus a value is null after a
+join only where each path found it null. No path takes the edge of a later
+test where that value is not zero (`null_dead_on_edge`).
+A word of a call result
+holds a unit only in the variants that the contract of the callee names. On
+the edge where a test of the tag rules out those variants, the word holds no
+unit. A phi input that comes only past such an edge is not a box, so it does
+not make the phi hold a unit (`empty_arg`). At a join the counts are met per value. A count met with free
 is that count on some paths and free on the others: a spend of the free part
 does nothing, and a unit still held on the counted part is a leak. A
-uniqueness test skips an immortal box, so a literal is never unique. On the
-edge where `__fern_rc_is_unique` is true, a count met with free is that count
-(`unique_on_edge`). This applies only where the other edge releases the box,
-and a token of the box reads such a released box as 0. Thus both arms of the
-token hold a plain count. A null constant and a borrow are not free. Any other disagreement is unproved rather
+uniqueness test skips an immortal box, so a literal is never unique. No path
+takes the edge where `__fern_rc_is_unique` is true for a value that is free
+on each path (`literal_unique_edge`). On that edge, a count met with free is
+that count (`unique_on_edge`). On the zero input of a token, the box is a
+literal or another holder shares it. The token takes no unit, and the box
+keeps the count of its other paths. Thus both arms of the token hold a plain
+count. A null constant and a borrow are not free. Any other disagreement is unproved rather
 than a finding. A call that returns its operand or a fresh box
 (`__fern_arr_concat`, `rcsigs.effect_kept_or_same`) leaves the operand its
 unit and gives the result a fresh one. On the edge where a test finds the two
-are one box, the result takes the operand's units and the fresh unit goes.
+are one box, the fresh unit goes. The result holds the unit that the call
+took from the operand, and the operand keeps the rest. The other edge
+releases that unit from the operand, so the two edges agree. Where the operand
+is a literal, the result is that literal too.
 Where the operand is not the box of a key, the result is not that box either.
 The lowering leaves such a call unmarked where the operand may be a box that
 the frame does not hold (`concat_borrowed`). The result of an unmarked call
@@ -686,10 +698,17 @@ against the parameter decides the side on each edge, and a join meets the
 two sides apart. An edge where the test selects a side that the twin does
 not have carries no path. The walk does not hand on such an edge, and a
 block that only such edges reach does not run in that round
-(`twin_dead_on_edge`, `reached`). A test of any value with a plain count against a parameter
+(`twin_dead_on_edge`, `reached`). Two more edges carry no path. One is
+the edge where `__fern_rc_is_unique` is true for a box of which the frame
+holds two units or more (`shared_dead_on_edge`). The other is the edge
+where a test finds that a token is its box, when the token is zero on each
+edge that carries a path into its block (`token_dead_on_edge`).
+A test of any value with a plain count against a parameter
 also gives a twin with one side: the box of the parameter on the equal edge,
 and another box on the other edge. A retain or a release of a twin with one
-side changes the count of that side. A parameter is its own box, so as a phi
+side changes the count of that side. A retain of a twin with two sides adds
+one unit to each side. A release takes one unit from each side when each side
+holds a unit (`on_both_sides`). A parameter is its own box, so as a phi
 input it is a twin of itself with one side. An op that always makes a new box
 (`rcsigs.new_box_op`, for example the copy `arr_slice`) gives a box that is
 not the box of a parameter. Beside a twin of a parameter, such a phi input
@@ -985,6 +1004,7 @@ where a second context exists holds it in its own way:
 | wasm `async function` exports and imports | canonical-ABI copies | the export signature admits scalars only |
 | `-shared` exports | C arguments | `__fern_busy`, a futex lock: each export entry takes it and waits while another thread holds it; a `__c_call` gives it back for the call, so a C callback entering an export on the same thread still runs, and another thread can run while this one is in C; a give that wakes a waiter keeps the turn for it, so a thread that asks again at once waits for up to 1 ms and does not take the turn back |
 | `-shared` exports of a `@norc` function, such as the AAudio data callback of `std/android/audio` | scalars and raw memory | the `@norc` rule (E102): the function has only scalars, and calls only `@norc` functions and the raw memory intrinsics, so it touches no box and no allocator. Its entry takes no turn on `__fern_busy` and does not write `__fern_stack_top`, so it runs while another thread runs Fern code. It shares memory with that thread through the atomics; `TestSharedLibBusyLock`'s `norc` mode calls one while another thread holds the turn |
+| `@callback` targets of an executable that are `@norc`, such as a callback on a dispatch queue of macOS | scalars and raw memory | the `@norc` rule (E102), as in the row above. The function can also call a C import of at most six integers, whose call moves registers only. Its entry writes no state of the runtime. `std/handover` moves words to the thread of the program through the atomics; `TestArm64DarwinForeignThread` runs one on Apple Silicon |
 
 `TestX86_64SignalPreemption` and its arm64 sibling hold the signal row under
 real preemption. They interrupt heavy count traffic with signals sent from

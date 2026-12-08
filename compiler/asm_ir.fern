@@ -10747,6 +10747,9 @@ function ssa_str_marks(op: string, s: asmcore.EmitState): asmcore.EmitState {
   if (asmcore.ssa_host_bare(op)) {
     return s.need(op);
   }
+  if (asmcore.ssa_open_call(op)) {
+    return asmcore.ssa_open_marks(op, s);
+  }
   if (op == "str_concat") {
     return s.need("str_concat");
   }
@@ -13815,9 +13818,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    pushq (%rax)\n");
   } else if (o.kind_tag == ir.K_WORKER_UNMAP) {
     s = emit_worker_unmap(s);
-  } else if (o.kind_tag == ir.K_CT_MARK) {
-    s = s.write("    call __fn___fern_" + asmcore.ct_mark_helper(o.i32_imm) + "\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("ct_mark");
   } else if (o.kind_tag == ir.K_VG_REQUEST) {
     s = s.write("    popq %rax\n    xorl %edx, %edx\n    rolq $3, %rdi\n    rolq $13, %rdi\n    rolq $61, %rdi\n    rolq $51, %rdi\n    xchgq %rbx, %rbx\n    pushq %rdx\n");
   } else if (o.kind_tag == ir.K_SIGNAL_CATCH || o.kind_tag == ir.K_SIGNAL_CATCH_INTERRUPTING) {
@@ -13831,25 +13831,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
   } else if (o.kind_tag == ir.K_SIGNAL_TAKEN) {
     s = s.write("    popq %rdi\n    call __fern_signal_taken\n    pushq %rax\n");
     s = s.need("signal_taken");
-  } else if (o.kind_tag == ir.K_OPEN_FILE) {
-    let open_mode = 438;
-    if (o.i32_imm == 193) {
-      open_mode = 384;
-    }
-    s = s.write("    popq %rdi\n    movq $" + util.i32_to_string(o.i32_imm) + ", %rsi\n    movq $" + util.i32_to_string(open_mode) + ", %rdx\n");
-    s = s.write("    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n    call __fn___fern_open_res\n    addq $24, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("open_file");
-  } else if (o.kind_tag == ir.K_OPEN_READER_WITH || o.kind_tag == ir.K_OPEN_WRITER_WITH) {
-    let open_write = 0;
-    if (o.kind_tag == ir.K_OPEN_WRITER_WITH) {
-      open_write = 1;
-    }
-    s = s.write("    popq %rsi\n    popq %rdi\n    movq $" + util.i32_to_string(open_write) + ", %rdx\n");
-    s = s.write("    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n    call __fn___fern_open_with\n    addq $24, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("open_file");
-    s = s.need("open_with");
   } else if (o.kind_tag == ir.K_HEAP_BUMP_BYTES) {
     s = emit_ir_op_heap_bump_bytes(o, s);
   } else if (o.kind_tag == ir.K_HEAP_ALLOC_COUNT) {
@@ -15544,7 +15525,7 @@ function emit_entry_runtime_part_5(s: asmcore.EmitState): asmcore.EmitState {
     "proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any", "proc_wait_any_nohang", "disable_core_dumps", "worker_region", "worker_exit", "worker_unmap",
     "timer_fd", "tcp_listen", "tcp_local_port", "putchar",
     "udp_sendto_bytes", "udp_sendto_bytes_u8", "udp_sendmmsg", "udp_sendmmsg_u8", "udp_recvmmsg", "udp_recvmmsg_u8",
-    "eprint", "tcp_listen_with", "tcp_socket_ctl", "udp_bind", "udp_bind_with", "udp_connect", "udp_sendto", "udp_recvfrom", "tcp_connect_with", "unix_listen", "unix_connect", "vsock_connect", "reactor_new", "reactor_ctl", "reactor_wait", "ring_new", "ring_ctl", "ring_wait", "ring_recv_u8", "ring_send_zc_u8", "tcp_recv_into", "tcp_ktls_u8", "tcp_sendfile",
+    "eprint", "tcp_listen_with", "tcp_socket_ctl", "udp_bind", "udp_bind_with", "udp_connect", "udp_sendto", "udp_recvfrom", "tcp_connect_with", "unix_listen", "unix_connect", "vsock_connect", "reactor_new", "reactor_ctl", "reactor_wait", "ring_new", "ring_ctl", "ring_wait", "ring_recv_u8", "ring_send_zc_u8", "tcp_recv_into", "tcp_ktls_u8", "udp_multicast_u8", "tcp_sendfile",
     "tcp_listen_with_u8", "udp_bind_u8", "udp_bind_with_u8", "udp_connect_u8", "udp_sendto_u8", "udp_recvfrom_u8", "tcp_connect_with_u8", "tcp_addr_into_u8",
     "isatty", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "pipe",
     "rlimit_nofile", "signal_ignore", "signal_default", "signal_catch", "signal_mask",
@@ -16107,6 +16088,10 @@ function emit_entry_runtime_part_13(s: asmcore.EmitState): asmcore.EmitState {
   if (s.has_need("tcp_ktls_u8")) {
     s = s.write("    .text\n");
     s = emit_runtime("__fern_tcp_ktls_u8", s);
+  }
+  if (s.has_need("udp_multicast_u8")) {
+    s = s.write("    .text\n");
+    s = emit_runtime("__fern_udp_multicast_u8", s);
   }
   return s;
 }

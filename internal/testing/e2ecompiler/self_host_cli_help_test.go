@@ -76,13 +76,13 @@ func parserFlags(t *testing.T) []string {
 		t.Fatal(err)
 	}
 	seen := map[string]bool{}
-	fns := []string{"function parse_cli_flags(", "function tool_flag(", "function parse_tool_flag(", "function android_flag("}
-	// parse_cli_flags gives a flag that only sets values to a group function.
-	groups := regexp.MustCompile(`(?m)^function cli_flags_\d+\(`).FindAllString(string(src), -1)
-	if len(groups) == 0 {
-		t.Fatal("compiler/fern.fern has no cli_flags group function")
+	// parse_cli_flags gives each flag to a function that takes it as f.
+	dispatch := regexp.MustCompile(`(?m)^function \w+\([^)]*\bf: CliArg\b`).FindAllString(string(src), -1)
+	if len(dispatch) == 0 {
+		t.Fatal("compiler/fern.fern has no function that takes a flag as f: CliArg")
 	}
-	for _, fn := range append(fns, groups...) {
+	for _, d := range append([]string{"function parse_cli_flags("}, dispatch...) {
+		fn := d[:strings.Index(d, "(")+1]
 		start := strings.Index(string(src), "\n"+fn)
 		if start < 0 {
 			t.Fatalf("compiler/fern.fern has no %s...", fn)

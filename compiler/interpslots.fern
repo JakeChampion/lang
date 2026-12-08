@@ -1,0 +1,364 @@
+import "./ast";
+import "./astwalk";
+import "./interpheap";
+import "./parser";
+import "./util";
+
+// The `slot` of an identifier that this pass visited has SEEN. LAST is on at
+// a last use that moves the value. CHECK asks the interpreter to compare the
+// place with the scan. The bits above hold the place plus one, or 0 for no
+// place: the scopes out from the scope of the read, and the index there.
+pub const SEEN: i32 = 1;
+
+pub const LAST: i32 = 2;
+
+pub const CHECK: i32 = 4;
+
+const PLACE_SHIFT: i32 = 3;
+
+const INDEX_BITS: i32 = 14;
+
+const INDEX_LIMIT: i32 = 16384;
+
+const HOP_LIMIT: i32 = 16384;
+
+// The bits of the place `index` of the scope `hop` out from the read.
+pub function place_bits(hop: i32, index: i32): i32 {
+  if (index < 0 || index >= INDEX_LIMIT || hop < 0 || hop >= HOP_LIMIT) {
+    return 0;
+  }
+  return (hop << INDEX_BITS | index) + 1 << PLACE_SHIFT;
+}
+
+pub function has_place(slot: i32): boolean {
+  return slot >> PLACE_SHIFT != 0;
+}
+
+pub function hop_of(slot: i32): i32 {
+  return (slot >> PLACE_SHIFT) - 1 >> INDEX_BITS;
+}
+
+// The index in a scope. In the first scope of a call it counts from the first
+// parameter.
+pub function index_of(slot: i32): i32 {
+  return (slot >> PLACE_SHIFT) - 1 & INDEX_LIMIT - 1;
+}
+
+// A scope of the interpreter. `at[i]` is the index of `names[i]`, or -1 when
+// the index is not known. `count` is the number of slots when `exact`.
+struct Frame { names: string[], at: i32[], count: i32, exact: boolean }
+
+struct Sim { frames: Frame[], moves: interpheap.MoveKeys, flags: i32 }
+
+function open_frame(): Frame {
+  return Frame { names: [], at: [], count: 0, exact: true };
+}
+
+function push(s: Sim): Sim {
+  return Sim { ...s, frames: s.frames.append(open_frame()) };
+}
+
+function push_if(s: Sim, scoped: boolean): Sim {
+  if (!scoped) {
+    return s;
+  }
+  return push(s);
+}
+
+// The frames of `outer` again. A block that ends drops the scopes that it
+// opened and the names that it bound.
+function leave(outer: Sim): Sim {
+  return outer;
+}
+
+function bind(s: Sim, name: string): Sim {
+  let top = s.frames.len() - 1;
+  let f = s.frames[top];
+  let at = if (f.exact) { f.count } else { -1 };
+  let next = Frame { names: f.names.append(name), at: f.at.append(at), count: f.count + 1, exact: f.exact };
+  return Sim { ...s, frames: s.frames.with(top, next) };
+}
+
+// The scope of the read gets slots that this pass cannot count.
+function inexact(s: Sim): Sim {
+  let top = s.frames.len() - 1;
+  return Sim { ...s, frames: s.frames.with(top, Frame { ...s.frames[top], exact: false }) };
+}
+
+function bind_unknown(s: Sim, name: string): Sim {
+  return bind(inexact(s), name);
+}
+
+// The bits of the place of `name`, or 0.
+function place(s: Sim, name: string): i32 {
+  let top = s.frames.len() - 1;
+  let d = top;
+  while (d >= 0) {
+    let f = s.frames[d];
+    let i = f.names.len() - 1;
+    while (i >= 0) {
+      if (f.names[i] == name) {
+        return place_bits(top - d, f.at[i]);
+      }
+      i -= 1;
+    }
+    d -= 1;
+  }
+  return 0;
+}
+
+// The block opens a scope when one of its statements binds a name.
+pub function body_binds(body: ast.Stmt[]): boolean {
+  for st in body {
+    if (stmt_binds(st)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function stmt_binds(st: ast.Stmt): boolean {
+  return match (st) { ast.StmtVar(_) => true, ast.StmtDefer(d) => stmt_binds(d.action), _ => false };
+}
+
+pub function is_value_block_lambda(lm: ast.ExprLambda): boolean {
+  return lm.params.len() == 0 && parser.is_value_block_origin(lm.origin);
+}
+
+// The names of a destructuring pattern, in the order in which the interpreter
+// binds them.
+function bind_destr(s: Sim, d: ast.Destr): Sim {
+  let out = s;
+  if (d.at.len() > 0) {
+    out = bind(out, d.at);
+  }
+  let binds = d.binds;
+  if (ast.record_destr(d)) {
+    for i in 0..binds.len().min(d.fields.len()) {
+      out = bind(out, binds[i].name);
+    }
+    return out;
+  }
+  if (binds.len() == 1 && binds[0].nested.len() == 0) {
+    return bind(out, binds[0].name);
+  }
+  for b in binds {
+    out = if (b.nested.len() > 0) { bind_destr(out, b.nested[0]) } else { bind(out, b.name) };
+  }
+  return out;
+}
+
+function expr(e: ast.Expr, s: Sim): (ast.Expr, Sim) {
+  let (out, tail, handled) = astwalk.map_expr_where(e, s, stmt_at, expr_at, astwalk.descend_all);
+  return (out, tail);
+}
+
+function block(stmts: ast.Stmt[], s: Sim): (ast.Stmt[], Sim) {
+  return astwalk.map_stmts_where(stmts, s, stmt_at, expr_at, astwalk.descend_all);
+}
+
+// A value block gives the value of its last statement. An `if` there runs
+// its branch in the scope of the block.
+function value_block(stmts: ast.Stmt[], s: Sim): ast.Stmt[] {
+  if (stmts.len() == 0) {
+    return stmts;
+  }
+  let end = stmts.len() - 1;
+  let out: ast.Stmt[] = [];
+  let cur = s;
+  for i in 0..end {
+    let (st, tail, handled) = astwalk.map_stmt_where(stmts[i], cur, stmt_at, expr_at, astwalk.descend_all);
+    out = out.append(st);
+    cur = tail;
+  }
+  return out.append(value_terminal(stmts[end], cur));
+}
+
+function value_terminal(st: ast.Stmt, s: Sim): ast.Stmt {
+  if let ast.StmtIf(f) = st {
+    let (cond, cs) = expr(f.cond, s);
+    return ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: value_block(f.then_body, cs), else_body: value_block(f.else_body, cs) });
+  }
+  if let ast.StmtMatch(m) = st {
+    return match_at(m, s, true);
+  }
+  let (out, tail, handled) = astwalk.map_stmt_where(st, s, stmt_at, expr_at, astwalk.descend_all);
+  return out;
+}
+
+// The names that an arm binds when its pattern matches a variant, in the
+// order in which the interpreter binds them.
+function arm_binders(p: ast.Pattern): string[] {
+  match (p) {
+    ast.PatLiteral(literal) => {
+      return append_named([], literal.at_binding);
+    },
+    ast.PatVariant(pv) => {
+      return variant_binders(pv);
+    },
+    ast.PatWildcard => {
+      return [];
+    }
+  }
+}
+
+function variant_binders(pv: ast.PatVariant): string[] {
+  let out: string[] = [];
+  if (pv.scalar_binding) {
+    out = out.append(pv.type_name);
+  }
+  out = append_named(out, pv.at_binding);
+  if (!pv.scalar_binding) {
+    out = append_named(out, pv.binding);
+  }
+  for extra in pv.extra_bindings {
+    out = append_named(out, extra);
+  }
+  return out;
+}
+
+// A payload that the pattern names `_` gets no slot.
+function append_named(own names: string[], name: string): string[] {
+  if (name.len() == 0 || name == "_") {
+    return names;
+  }
+  return names.append(name);
+}
+
+function match_at(m: ast.StmtMatch, s: Sim, value_form: boolean): ast.Stmt {
+  let (scrutinee, cur) = expr(m.scrutinee, s);
+  let arms: ast.MatchArm[] = [];
+  for arm in m.arms {
+    let binders = arm_binders(arm.pattern);
+    let inner = push_if(cur, binders.len() > 0 || body_binds(arm.body));
+    for n in binders {
+      inner = bind(inner, n);
+    }
+    for n in astwalk.pattern_binders(arm.pattern, []) {
+      if (!util.has_str(binders, n)) {
+        inner = bind_unknown(inner, n);
+      }
+    }
+    let guard = arm.guard;
+    if (arm.has_guard) {
+      let (g, gs) = expr(guard, inner);
+      guard = g;
+      inner = gs;
+    }
+    let body = arm.body;
+    if (value_form) {
+      body = value_block(body, inner);
+    } else {
+      let (bs, tail) = block(body, inner);
+      body = bs;
+    }
+    arms = arms.append(ast.MatchArm { ...arm, guard: guard, body: body });
+  }
+  return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: scrutinee, arms: arms });
+}
+
+function var_at(v: ast.StmtVar, s: Sim): (ast.Stmt, Sim) {
+  let (init, tail) = expr(v.init, s);
+  let out = tail;
+  if (ast.var_binds_itself(v)) {
+    // A nested function can bind the other functions of its group with it.
+    out = bind_unknown(out, v.name);
+  } else if (ast.destructures(v)) {
+    out = bind_destr(out, v.destr);
+  } else {
+    out = bind(out, v.name);
+  }
+  return (ast.StmtVar(ast.StmtVar { ...v, init: init }), out);
+}
+
+function scoped_block(stmts: ast.Stmt[], s: Sim): ast.Stmt[] {
+  let (out, tail) = block(stmts, push_if(s, body_binds(stmts)));
+  return out;
+}
+
+function for_at(f: ast.StmtFor, s: Sim): (ast.Stmt, Sim) {
+  let (iter, cs) = expr(f.iter, s);
+  let inner = push(cs);
+  inner = if (f.destr.binds.len() > 0) { bind_destr(inner, f.destr) } else { bind(inner, f.var_name) };
+  let (body, tail) = block(f.body, inner);
+  return (ast.StmtFor(ast.StmtFor { ...f, iter: iter, body: body }), leave(cs));
+}
+
+function stmt_at(st: ast.Stmt, s: Sim): (ast.Stmt, Sim, boolean) {
+  if let ast.StmtVar(v) = st {
+    let (local, tail) = var_at(v, s);
+    return (local, tail, true);
+  }
+  if let ast.StmtIf(f) = st {
+    let (cond, cs) = expr(f.cond, s);
+    return (ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: scoped_block(f.then_body, cs), else_body: scoped_block(f.else_body, cs) }), leave(cs), true);
+  }
+  if let ast.StmtWhile(w) = st {
+    let (cond, cs) = expr(w.cond, s);
+    return (ast.StmtWhile(ast.StmtWhile { ...w, cond: cond, body: scoped_block(w.body, cs) }), leave(cs), true);
+  }
+  if let ast.StmtFor(f) = st {
+    let (each, tail) = for_at(f, s);
+    return (each, tail, true);
+  }
+  if let ast.StmtMatch(m) = st {
+    return (match_at(m, s, false), leave(s), true);
+  }
+  return (st, s, false);
+}
+
+// A closure runs in a scope of its own. That scope holds the captured names,
+// then the parameters. A nested function then binds itself and the functions
+// of its group.
+function closure_at(lm: ast.ExprLambda, s: Sim): ast.ExprLambda {
+  let inner = Sim { ...s, frames: [open_frame()] };
+  for p in lm.params {
+    inner = bind(inner, p.name);
+  }
+  if (lm.origin == ast.ORIGIN_NESTED_FN) {
+    inner = inexact(inner);
+  }
+  let (body, tail) = block(lm.body, inner);
+  return ast.ExprLambda { ...lm, body: body };
+}
+
+function ident_at(i: ast.ExprIdent, s: Sim): ast.ExprIdent {
+  let slot = SEEN | s.flags | place(s, i.name);
+  if (s.moves.at.len() > 0 && s.moves.has(i.line, i.col)) {
+    slot |= LAST;
+  }
+  return ast.ExprIdent { ...i, slot: slot };
+}
+
+function expr_at(e: ast.Expr, s: Sim): (ast.Expr, Sim, boolean) {
+  if let ast.ExprIdent(i) = e {
+    if (i.builtin) {
+      return (e, s, false);
+    }
+    return (ast.ExprIdent(ident_at(i, s)), s, true);
+  }
+  if let ast.ExprLambda(lm) = e {
+    return (ast.ExprLambda(closure_at(lm, s)), s, true);
+  }
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprLambda(lm) = c.callee {
+      if (c.args.len() == 0 && is_value_block_lambda(lm)) {
+        let callee: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...lm, body: value_block(lm.body, s) });
+        return (ast.ExprCall(ast.ExprCall { ...c, callee: callee }), s, true);
+      }
+    }
+  }
+  return (e, s, false);
+}
+
+// The body of a function with a slot in each identifier. `params` has the
+// names that a call binds, in the order of the call. With `check`, the
+// interpreter compares each place with its scan.
+pub function resolve(params: string[], body: ast.Stmt[], moves: interpheap.MoveKeys, check: boolean): ast.Stmt[] {
+  let s = Sim { frames: [open_frame()], moves: moves, flags: if (check) { CHECK } else { 0 } };
+  for name in params {
+    s = bind(s, name);
+  }
+  let (out, tail) = block(body, s);
+  return out;
+}

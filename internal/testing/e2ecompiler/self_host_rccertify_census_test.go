@@ -212,3 +212,199 @@ function main(): i32 {
 		}
 	}
 }
+
+// A struct that starts as a literal and is built again in a loop: the reuse
+// token of a literal is zero, so its tests take one edge only.
+func TestSelfHostRcCertifyTokenOfALiteral(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `struct Pair { same: i32[], kids: i32[][] }
+
+@noinline
+function grow(own t: Pair, v: i32): Pair {
+  if (v % 3 == 0) {
+    return t;
+  }
+  return Pair { same: t.same.with(v, v), kids: t.kids.with(v, t.kids[v].append(v)) };
+}
+
+@noinline
+function f(n: i32): i32[] {
+  let t = Pair { same: [], kids: [] };
+  let v = 0;
+  while (v < n) {
+    t = Pair { same: t.same.append(-1), kids: t.kids.append([]) };
+    v += 1;
+  }
+  for i in 0..n {
+    t = grow(t, i);
+  }
+  return t.same;
+}
+
+function main(): i32 {
+  return f(5)[4];
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census f tracked=\d+ unproved=0 `).MatchString(out) {
+		t.Fatalf("f: want no unproved value:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants f refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of f: want none missed:\n%s", out)
+	}
+}
+
+// TestSelfHostRcCertifyEmptyPairWordInAPhi pins that a phi of the int word of
+// a Result is not a box. classfile.need gives back its offset in the word
+// that holds the boxed error on Err. The loop in the inlined classfile.member
+// keeps that word in phis only on the Ok side, so the phis hold no unit.
+func TestSelfHostRcCertifyEmptyPairWordInAPhi(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `import "std/classfile";
+
+@noinline
+function f(files: u8[][]): Result[i32, string] {
+  let classes: classfile.Class[] = [];
+  for b in files {
+    match (classfile.parse(b)) {
+      Ok(c) => {
+        classes = classes.append(c);
+      },
+      Err(e) => {
+        return Err("dexer: " + e.message());
+      }
+    }
+  }
+  return Ok(classes.len());
+}
+
+function main(): i32 {
+  let b: u8[] = [1, 2, 3, 4];
+  match (f([b])) {
+    Ok(n) => { return n; },
+    Err(e) => { return e.len(); }
+  }
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	c := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census f tracked=\d+ unproved=(\d+) findings=0 `).FindStringSubmatch(out)
+	if c == nil {
+		t.Fatalf("f: want a census line with no finding:\n%s", out)
+	}
+	if n, _ := strconv.Atoi(c[1]); n > 1 {
+		t.Fatalf("f: %d values unproved, want at most 1:\n%s", n, out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants f refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of f: want none missed:\n%s", out)
+	}
+}
+
+// A self-call that borrows a reassigned parameter retains and releases the
+// loop's value around the call. That value is a twin with two sides.
+func TestSelfHostRcCertifyRetainOfATwinWithTwoSides(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `@noinline
+function f(xs: string[], names: string[], depth: i32): i32 {
+  let total = 0;
+  for n in names {
+    if (n.len() > 2) {
+      xs = xs.append(n);
+    } else if (depth < 3) {
+      total += f(xs, names, depth + 1);
+    }
+  }
+  return total + xs.len();
+}
+
+function main(): i32 {
+  let a: string[] = ["x"];
+  return f(a, ["ab", "abc", "d"], 0) + a.len();
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census f tracked=\d+ unproved=0 `).MatchString(out) {
+		t.Fatalf("f: want no unproved value:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants f refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of f: want none missed:\n%s", out)
+	}
+}
+
+// TestSelfHostRcCertifyConcatOfALiveArray pins the count of an array that
+// stays live after `__fern_arr_concat` grows a copy of it. On the edge where
+// the result is the array, the result holds only the unit that the call took.
+// On the other edge the caller releases that unit. Thus both edges give the
+// array one unit. The array starts as a literal, and on that path the result
+// is the literal too.
+func TestSelfHostRcCertifyConcatOfALiveArray(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `function append_all(into: i32[], more: i32[]): i32[] {
+  for i in 0..more.len() {
+    into = into.append(more[i]);
+  }
+  return into;
+}
+
+@noinline
+function f(xs: i32[]): i32 {
+  let words: i32[] = [-1, -1];
+  let scalar: i32[] = [-1, -1, -1];
+  let n = 0;
+  for x in xs {
+    if (x == 1) {
+      words = words.with(0, x);
+      continue;
+    }
+    for lane in append_all(words, scalar) {
+      if (lane >= n) {
+        n = lane + 1;
+      }
+    }
+  }
+  return n;
+}
+
+function main(): i32 {
+  return f([1, 2, 3]);
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census f tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("f: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants f refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of f: want none missed:\n%s", out)
+	}
+}

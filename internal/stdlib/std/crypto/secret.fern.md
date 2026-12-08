@@ -27,6 +27,10 @@ once and keeps the pages.
 `read` copies bytes into an ordinary heap array, which is not locked. Erase
 that copy with `crypto.erase` when it is no longer necessary.
 
+`address()` gives the address of the first byte to C code that reads or writes
+the pages in place. `std/keychain` uses it to move a secret to and from the system with no copy in
+the heap of the program.
+
 The two interpreters serve the pages from their own heap. They cannot lock the
 pages, so `locked()` is `false` and `lock_errno()` is 38, `ENOSYS`.
 
@@ -195,6 +199,12 @@ pub function (p: Pages) read(off: i32, n: i32): Result[u8[], SecretError] {
     }
   }
   return Ok(out);
+}
+
+// The address of the first byte, for C code that reads or writes the pages
+// in place. The address is correct only while a copy of `p` is live.
+pub function (p: Pages) address(): usize {
+  return p.block.addr as usize;
 }
 
 // Writes zeroes over each byte of the pages.

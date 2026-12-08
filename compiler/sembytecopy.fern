@@ -16,8 +16,9 @@ struct Index { defs: ssa.SInst[], homes: i32[], blocks: i32[] }
 // in a step block between the body and the header; step is -1 when the body
 // branches to the header itself. A concat loop appends a range of another
 // array or view, and becomes a range concat instead of a byte helper call. A
-// fill writes `value`, and a move reads the array itself. A slide takes
-// `value` from each element. `shift` is the log2 of the bytes of an element,
+// fill writes `value`, and a move reads the array itself. A write copies a
+// range of another array or view into an array whose elements are wider than
+// a byte. A slide takes `value` from each element. `shift` is the log2 of the bytes of an element,
 // or -1. `lifted` holds the constants of the body that the call needs.
 // `extra` holds the other blocks of a body that branches.
 struct Loop { ok: boolean, head: i32, body: i32, step: i32, extra: i32[], exit: i32, outer: i32, array: ssa.SInst, counter: ssa.SInst, update: ssa.SInst, count: i32, chain: i32[], src: i32, from: i32, at: i32, back: boolean, rebased: boolean, concat: boolean, kind: i32, value: i32, shift: i32, lifted: i32[] }
@@ -29,6 +30,8 @@ const FILL: i32 = 1;
 const MOVE: i32 = 2;
 
 const SLIDE: i32 = 3;
+
+const WRITE: i32 = 4;
 
 function no_loop(): Loop {
   return Loop { ok: false, head: 0, body: 0, step: -1, extra: [], exit: 0, outer: 0, array: ssa.no_inst(), counter: ssa.no_inst(), update: ssa.no_inst(), count: 0, chain: [], src: 0, from: 0, at: 0, back: false, rebased: false, concat: false, kind: COPY, value: -1, shift: -1, lifted: [] };
@@ -349,7 +352,8 @@ function body_loop(f: ssasem.Func, ix: Index, l: Loop): Loop {
     return no;
   }
   let src = read.args[0];
-  let concat = !byte_copy(f, l, src, write);
+  let wide = write && l.shift > 0;
+  let concat = !wide && !byte_copy(f, l, src, write);
   // A range concat reads its source in place, so it requires a separate source.
   if (concat && (write || src == l.array.args[l.outer])) {
     return no;
@@ -367,7 +371,7 @@ function body_loop(f: ssasem.Func, ix: Index, l: Loop): Loop {
   if (!pure_body(f, ix, l, util.append_all(copy_values(update, read, inc, write), lifted))) {
     return no;
   }
-  let out = Loop { ...l, update: update, src: src, from: from, at: at, concat: concat, lifted: lifted };
+  let out = Loop { ...l, update: update, src: src, from: from, at: at, concat: concat, kind: if (wide) { WRITE } else { COPY }, lifted: lifted };
   if (!closed_body(f, ix, out)) {
     return no;
   }
@@ -871,9 +875,9 @@ function replace(f: ssasem.Func, ix: Index, l: Loop, contracts: ssasem.Contract[
     args = [receiver, at, from, sp.count];
   } else if (l.update.kind_tag == ssasem.with()) {
     let src = l.src;
-    if (!ssasem.is_byte_view(values[src])) {
+    if (!typeinfo.is_array_view(values[src])) {
       src = values.len();
-      values = values.append(contracts[1].params[2]);
+      values = values.append(view_of(f.values[l.array.result]));
       distance = distance.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.array_lend(), result: src, args: [l.src], imm: 0, str: "", counted: false });
     }
     args = [receiver, at, src, from, sp.count];
@@ -967,13 +971,25 @@ function lifted_defs(ix: Index, l: Loop): ssa.SInst[] {
   return out;
 }
 
-// fill(a, at, n, v), slide(a, at, n, k) and move(a, at, from, n) consume
-// the array, which they write in place when it is unique.
+// A view of the elements of the array `t`.
+function view_of(t: typeinfo.Type): typeinfo.Type {
+  if let typeinfo.TypeArray(a) = t {
+    return typeinfo.TypeArray(typeinfo.TypeArray { elem: a.elem, view: true });
+  }
+  return t;
+}
+
+// fill(a, at, n, v), slide(a, at, n, k), move(a, at, from, n) and
+// write(a, at, src, from, n) consume the array, which they write in place
+// when it is unique. A write borrows its source.
 function kernel_contract(f: ssasem.Func, l: Loop): ssasem.Contract {
   let t = f.values[l.array.result];
   let i = typeinfo.t_i32();
   let v = ssasem.value_mode();
   let modes = [ssasem.counted_mode(), v, v, v];
+  if (l.kind == WRITE) {
+    return ssasem.Contract { name: rtbytecopy.write_name(l.shift), params: [t, i, view_of(t), i, i], modes: [ssasem.counted_mode(), v, ssasem.borrow_mode(), v, v], result: t };
+  }
   if (l.kind == FILL) {
     return ssasem.Contract { name: rtbytecopy.fill_name(l.shift), params: [t, i, i, f.values[l.value]], modes: modes, result: t };
   }

@@ -47,6 +47,31 @@ function main(): i32 { return sum(5) - 10; }
 	}
 }
 
+func TestNoRCCallsDirectCImports(t *testing.T) {
+	const head = `@import("libc.so.6", "write")
+function c_write(fd: i32, data: usize, len: usize): i64;
+@import("libc.so.6", "sqrt")
+function c_sqrt(x: f64): f64;
+@import("libc.so.6", "seven")
+function c_seven(a: usize, b: usize, c: usize, d: usize, e: usize, f: usize, g: usize): void;
+@norc
+function work(at: usize): void {
+  `
+	const tail = `
+}
+function main(): i32 { return 0; }
+`
+	if errs := checkErrors(t, head+"let n = c_write(1, at, 1 as usize);"+tail); len(errs) != 0 {
+		t.Fatalf("a direct C import refused: %v", errs)
+	}
+	for _, call := range []string{"let r = c_sqrt(1.0);", "c_seven(at, at, at, at, at, at, at);"} {
+		errs := checkErrors(t, head+call+tail)
+		if len(errs) != 1 || errs[0].ErrCode != "E102" || !strings.Contains(errs[0].Msg, "C imports of at most six integers") {
+			t.Errorf("%s: want one E102 about C imports, got %v", call, errs)
+		}
+	}
+}
+
 func TestNoRCRefusesEachBreach(t *testing.T) {
 	src := `function helper(x: i32): i32 {
   return x + 1;
@@ -68,7 +93,7 @@ function main(): i32 { return f("a", 1); }
 		{"6:3", `declares "xs" of type i32[], which is not a scalar`},
 		{"6:19", "may not use an array literal"},
 		{"7:11", "may not use a string"},
-		{"8:17", "may call only `@norc` functions and the raw memory intrinsics, not \"helper\""},
+		{"8:17", "may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"helper\""},
 		{"9:3", "may not use a `for` loop, which iterates a value; use `while`"},
 		{"12:20", "may not call a method or a function value"},
 	}

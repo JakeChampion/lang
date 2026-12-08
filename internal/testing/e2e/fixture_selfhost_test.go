@@ -328,6 +328,7 @@ func TestFernFixturesSelfHostInterp(t *testing.T) {
 		knownFile: "selfhost-interp-known-divergences.txt",
 		check: func(t *testing.T, fernBin, stdlibRoot string, f *fixtureSpec, failf failFunc) {
 			cmd := exec.Command(fernBin, "-interp", f.mainPath)
+			cmd.Env = append(os.Environ(), "FERN_DEBUG_INTERP_SLOTS=1")
 			checkSelfHostNativeRun(t, f, runSelfHostBin(cmd, f.stdin), failf)
 		},
 	})

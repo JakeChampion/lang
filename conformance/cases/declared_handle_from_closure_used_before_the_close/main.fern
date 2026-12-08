@@ -1,0 +1,28 @@
+// spec: RH-73
+// The result of a closure that returns a captured handle of a declared type
+// is usable before the close of the capture. A read of a field of plain data
+// is a copy, so it is usable after the close.
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+function peek(h: Handle): i32 {
+  return h.fd;
+}
+
+function used_before(): i32 {
+  let h = Handle { fd: 4 };
+  let f = () => h;
+  let g: Handle = f();
+  let k = peek(g);
+  let fd = g.fd;
+  let n = h.close();
+  return n + k + fd;
+}
+
+function main(): i32 {
+  print("total " + used_before().to_string());
+  return 0;
+}

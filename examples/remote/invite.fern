@@ -1,0 +1,55 @@
+// The text that a host shows for a pairing, as a QR code or as a line to
+// copy: where the host listens, its public key and the pairing secret.
+//
+//   fern-remote:1?host=192.168.1.20&port=47611&key=HEX&secret=HEX
+//
+// The number after the colon is the protocol version. The key and the
+// secret are 64 hexadecimal digits each.
+import "std/hex";
+import "std/i32";
+import "std/option";
+import "std/string";
+import "./protocol";
+import "./session";
+
+pub struct Invite { address: string, port: i32, key: u8[], secret: u8[] }
+
+const PREFIX: string = "fern-remote:";
+
+pub function (v: Invite) text(): string {
+  return PREFIX + protocol.VERSION.to_string() + "?host=" + v.address + "&port=" + v.port.to_string() + "&key=" + hex.encode(v.key) + "&secret=" + hex.encode(v.secret);
+}
+
+// The value of the field `name` in `fields`, or "" when it is not there.
+function field(fields: [string], name: string): string {
+  for f in fields {
+    let Some(value) = f.strip_prefix(name + "=") else {
+      continue;
+    };
+    return value;
+  }
+  return "";
+}
+
+// The invite in `text`, or None when the text is not an invite of this
+// protocol version or a value is not valid.
+pub function parse(text: string): Option[Invite] {
+  let Some(rest) = text.strip_prefix(PREFIX + protocol.VERSION.to_string() + "?") else {
+    return None;
+  };
+  let fields = rest.split("&");
+  let address = field(fields, "host");
+  let Ok(port) = i32.parse_i32(field(fields, "port")) else {
+    return None;
+  };
+  let Ok(key) = hex.decode(field(fields, "key")) else {
+    return None;
+  };
+  let Ok(secret) = hex.decode(field(fields, "secret")) else {
+    return None;
+  };
+  if (address == "" || port < 1 || port > 65535 || key.len() != session.KEY_LEN || secret.len() != session.KEY_LEN) {
+    return None;
+  }
+  return Some(Invite { address: address, port: port, key: key, secret: secret });
+}

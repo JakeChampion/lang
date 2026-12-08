@@ -18,12 +18,13 @@ that tracks it. It then gives the order of the work.
   surface and MediaCodec decode to a surface all exist.
 - **The transport has no blocker.** TCP, Noise, TLS 1.3, the primitives, a
   monotonic clock and QTRLE all exist and run on the two targets.
-- **The compiler blocks the macOS host.** An `arm64-darwin` program can call
-  a framework function, and it can give C code a function to call on the
-  thread of the program. It cannot import a data symbol (#19781). It cannot
-  make an Objective-C block (#19782). It cannot run code on a thread that a
-  framework made (#19783). Screen capture, hardware encode and the user
-  interface need the three.
+- **The foreign interface of the macOS host exists.** An `arm64-darwin`
+  program can call a framework function and send an Objective-C message. It
+  can make a class and a block. It can run a `@norc` callback on a thread
+  that a framework made. `dlsym` gives the address of a data symbol at run time. A struct by
+  value to a callback (#19782) and the application bundle (#19785) are not
+  present. Screen capture, hardware encode and the user interface are
+  application bindings on this interface.
 - **This inventory accepts no milestone.** Acceptance needs a Mac and a
   phone. The container that made this inventory has neither.
 
@@ -55,7 +56,7 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Executable that the system loads | Present | `macho_executable_binds` in `compiler/arm64_native.fern`. The image is an `MH_EXECUTE` that dyld loads. It links `/usr/lib/libSystem.B.dylib` and each dylib or framework that a C import names, and makes raw system calls. |
 | TCP, UDP, kqueue reactor, `std/async` | Present | `compiler/runtime/arm64-darwin/__fern_reactor_new.fern`, `docs/BACKEND-PARITY.md`. |
 | Secure random, monotonic clock, processes | Present | `std/rand`, `std/clock`, `std/process`. |
-| Call through a C function address | Present | `__c_call0` to `__c_call6` in `compiler/asm_arm64_ir.fern`. A C import gets the address from dyld. |
+| Call through a C function address | Present | `__c_call0` to `__c_call6` in `compiler/asm_arm64_ir.fern`, and `__c_callv` for a float, a struct by value, or an argument on the stack. A C import gets the address from dyld. |
 | C struct layout | Present | `std/ffi` (`ffi.CLayout`). |
 | Import a function of a dylib or a framework | Present | `@import` with an absolute install name. `darwin_imports` in `compiler/fern.fern` gives each library a load command and each bind its dylib ordinal. `TestArm64DarwinCImports` runs on the macOS lane. |
 | Import a data symbol, such as `kCFAllocatorDefault` | Absent, #19781 | An `@import` declares a function, and its body calls the address. |
@@ -63,14 +64,16 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | `-shared` output | Absent | `compiler/fern.fern` refuses `-shared` for Darwin. The host does not need a dylib of its own. |
 | C code calls a Fern function with arguments | Present | `@callback` gives the address of a C entry of a function, in an executable also. The function takes integer, `usize`, `f32` and `f64` parameters. C code calls the entry on the thread of the program. `TestArm64DarwinCallbacks` gives an entry to `qsort` on the macOS lane. |
 | C code passes a struct by value to a Fern function | Absent, #19782 | A callback target takes a struct by its address and reads it with `c_load`. |
-| Objective-C blocks | Absent, #19782 | No block literal support. |
-| Apple arm64 calling convention | Absent, #19781 | `compiler/cabi.fern` has System V and AAPCS64. Apple packs stack arguments and puts all variadic arguments on the stack. |
-| Threads | Absent, #19783 | `std/worker` forks a process on Darwin. Reference counts are not atomic. |
-| Objective-C messages and delegate classes | Absent, #19784 | No `objc_msgSend` use in the repository. |
-| Application bundle, `Info.plist`, entitlements | Absent, #19785 | No bundle writer in `compiler/`. |
-| Signature with a stable identity | Absent, #19785 | `macho_code_signature` writes an ad hoc CodeDirectory. macOS loses the Screen Recording permission of an ad hoc binary at each build. |
-| Keychain | Absent, #19789 | The fallback is a file with mode 0600. |
-| ScreenCaptureKit, VideoToolbox, CoreGraphics events, AppKit | Absent | Each needs #19781 to #19784. They are application bindings, not compiler work. |
+| Objective-C blocks | Present, #19782 | `objc.block` of `std/objc` makes a global block around a callback entry, with one context word. `TestArm64DarwinBlocks` runs `qsort_b` and an `NSArray` enumeration on Apple Silicon. |
+| Apple arm64 calling convention | Present, but not for a variadic call | `to_stack` in `compiler/cabi.fern` packs a stack argument below 8 bytes at its own size and alignment. `TestArm64DarwinCImports` calls `CGImageCreate`, which has three arguments on the stack. |
+| Threads | Present for callbacks, #19783 | A `@norc` callback runs on a thread that a framework made. It calls C imports of at most six integers, and `std/handover` moves words to the thread of the program. `TestArm64DarwinForeignThread` runs it on Apple Silicon. Reference counts are not atomic, and `std/worker` forks a process on Darwin. |
+| Objective-C messages and delegate classes | Present, #19784 | `std/objc` sends messages and makes classes. `objc.block` makes a global block around a callback entry. `TestArm64DarwinObjC` and `TestArm64DarwinBlocks` run them on Apple Silicon. |
+| Application bundle, `Info.plist`, entitlements | Present | `fern -app` writes the bundle, its resources and their seal ([MACOS-APP.md](MACOS-APP.md)). `TestArm64DarwinAppBundle` runs on the macOS lane. |
+| Signature with a stable identity | Present | `-app-cert` and `-app-key` sign with RSA or P-256. The designated requirement names the certificate, so it stays the same across builds. |
+| Keychain | Present, #19789 | `std/keychain` keeps a generic password item. It tries the data protection keychain first, which needs the entitlement of #19785. `TestArm64DarwinKeychain` runs it on Apple Silicon. `examples/remote/mac/store.fern` keeps the keys of the host program in it. |
+| ScreenCaptureKit | Present | `examples/remote/mac/capture.fern` starts a stream of the first display and gives each picture as a `frame.Frame`. `TestArm64DarwinScreenCapture` runs `one_frame.fern` on the macOS lane, where it accepts a picture or the refusal of the system. |
+| CoreGraphics events | Present | `examples/remote/mac/input.fern` posts pointer, scroll, key and text events. `keys.fern` has the virtual key code of each HID usage. |
+| VideoToolbox, AppKit | Absent | They are application bindings on `std/objc`, not compiler work. |
 
 ### Android client (`arm64-android`)
 
@@ -90,7 +93,7 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | `std/async` in an app | Not proven | The reactor is epoll. No example app uses `std/async`. M2 must prove it. |
 | Permissions in the manifest | Present | `-apk-permission` and `[android] permissions` in `fern.toml`. |
 | Key storage | Present | `std/android/keystore`. No run on a physical device is on record. |
-| Multicast lock | Absent, #19786 | |
+| Multicast lock | Present | `std/android/service`: `receive_multicast` and `release_multicast` hold a `WifiManager.MulticastLock`. The app needs the `CHANGE_WIFI_MULTICAST_STATE` permission. No run on a physical device is on record. |
 | Tests with no phone | Present | `std/android/ui/sim`, the mock NDK libraries of `tests/stdlib/android_*`, and the API 36 emulator in `.github/workflows/android.yml`. |
 | Tests on a phone | Absent | No physical device is in CI. `docs/VIDEO-CODECS.md` has no physical-device run. |
 
@@ -109,8 +112,9 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Message framing | Present in the application | `examples/remote/record.fern`. `std/frames` is a page allocator. |
 | Bounded queue, slot that keeps the latest value | Present in the application | `examples/remote/queue.fern`. |
 | UDP broadcast discovery | Present | `examples/android/walkie/lan.fern`. |
-| Multicast, mDNS | Absent, #19786 | `std/dns` is a resolver only. |
-| QR code | Absent, #19787 | |
+| Multicast | Present | `std/net`: `join_group`, `leave_group`, `set_multicast_ttl`, `set_multicast_loop`, `set_multicast_interface`, and `udp_socket_with` for `SO_REUSEPORT`. `tests/stdlib/net_multicast_test.fern`. |
+| mDNS | Absent, #19786 | `std/dns` is a resolver only. |
+| QR code | Present | `std/qr`: `encode`, `encode_with`, `Code.text`. Byte mode, versions 1 to 40, the four levels. Encode only. |
 | Package capability for screen capture or input | Absent | `internal/pkg/caps` has `env`, `fs`, `mmio`, `net`, `privileged`, `random`, `subprocess` and `time`. A C import of a package is `privileged`. |
 
 ## Decisions that the inventory makes possible
@@ -138,8 +142,8 @@ release. The host releases each pressed key and button when the control
 connection closes.
 
 **Foreign threads do not touch the Fern heap.** A framework callback copies
-plain words into a bounded ring and wakes the reactor. #19783 has the
-contract. The frame queue of the host keeps the latest raw frame only.
+plain words into a bounded ring and wakes the reactor. The callback is a
+`@norc` function, and `std/handover` has the ring. The frame queue of the host keeps the latest raw frame only.
 
 **Location.** The application is in `examples/remote/`, with one module
 for each boundary: `protocol`, `session`, `queue`, `input`, `capture`,
@@ -245,8 +249,8 @@ function descending(a: usize, b: usize): i32 {
 `descending_entry()` to `c_qsort`. `TestArm64DarwinCallbacks` in
 `internal/testing/e2e` runs such a program on the macOS lane. The entry
 takes no lock, so C code must call it on the thread of the program, during
-a call that the program made. A call from a thread that a framework made is
-#19783.
+a call that the program made. A callback for a thread that a framework made
+is a `@norc` function, which `std/handover` serves.
 
 | Command | Result |
 | --- | --- |
@@ -279,16 +283,28 @@ Mac comes first, because CI can test it today.
 4. **Darwin foreign interface** (#19781, #19782, #19783). Compiler work, in
    that order. The `macos-15` lane tests each step.
 5. **`std/objc`** (#19784), then one captured frame from ScreenCaptureKit
-   (M1 host half).
+   (M1 host half). `examples/remote/mac/capture.fern` has the stream and
+   `one_frame.fern` prints one picture. `examples/remote/mac/remote_host.fern`
+   sends the pictures to a client, and `TestArm64DarwinRemoteHost` runs it
+   with a client process on the macOS lane.
 6. **Application bundle and signature** (#19785), so that the permissions
-   stay after a build.
+   stay after a build. `fern -app` is done. A test of a kept permission
+   needs a Mac and a person to approve the prompt.
 7. **Input injection on the Mac** (M4 host half): CoreGraphics events behind
-   the Accessibility permission.
+   the Accessibility permission. `examples/remote/mac/input.fern` posts the
+   pointer, key and text events, and the host for macOS uses it.
+   `TestArm64DarwinPointerInjection` moves the pointer on the macOS lane. A
+   test of each key on a real keyboard layout needs a Mac and a person.
 8. **H.264** (M5): VideoToolbox encode on the host, MediaCodec decode on the
    phone with #19788.
-9. **Discovery and pairing by QR code** (M6): #19786, #19787, #19789.
+9. **Discovery and pairing by QR code** (M6): #19786, #19787, #19789. The
+   host for macOS keeps its key and the keys of its clients in the
+   Keychain, and prints an invite as text and as a QR code
+   (`examples/remote/invite.fern`). The client does not read an invite, and
+   mDNS discovery is not done.
 10. **Measurement and extraction of modules** (M7).
 
-Steps 5 to 8 and each acceptance criterion of #19780 need an Apple Silicon
-Mac and an Android phone. The `macos-15` runner has no person to approve the
-Screen Recording prompt, so CI cannot show a captured frame.
+Each acceptance criterion of #19780 needs an Apple Silicon Mac and an
+Android phone. The `macos-15` runner has the Screen Recording permission,
+so the lane shows a captured frame and a session of the host with a client
+process. It has no phone and no person.

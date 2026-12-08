@@ -4,9 +4,21 @@ The modules of the remote desktop application of #19780: a macOS host and an
 Android client on a local network. `docs/REMOTE-DESKTOP-PLAN.md` has the
 inventory, the design decisions and the order of the work.
 
-The modules here do not depend on a platform. The host application for
-macOS does not exist yet. [`android/`](android/README.md) is the client
-application for Android. Two programs for Linux use the modules
+The modules here do not depend on a platform. [`mac/`](mac/) is the host
+for macOS:
+
+- `capture.fern` is a stream of pictures from ScreenCaptureKit, and
+  `one_frame.fern` prints one picture.
+- `keys.fern` and `input.fern` give the input events of a client to the
+  system as CoreGraphics events, and `move_pointer.fern` checks them.
+- `store.fern` keeps the private key of the host and the public keys of
+  its clients in the Keychain.
+- `remote_host.fern` sends the pictures of the display to a client and
+  gives the input events of the client to the system. It prints an invite
+  for a pairing as text and as a QR code.
+
+[`android/`](android/README.md) is the client application for Android.
+Two programs for Linux use the modules
 from end to end.
 
 | Module | What it does |
@@ -20,13 +32,16 @@ from end to end.
 | `endpoint.fern` | The host end and the client end: a peer with the host logic or the viewer logic, as one value that its owner steps in a loop. The host end sends no picture while the socket is busy. |
 | `host.fern` | The host side of a session: the greeting, frames with a key frame on request, input events for the system, and a release for each key and button that is down when the session ends. |
 | `viewer.fern` | The client side of a session: the picture on the screen, and a key frame request when a frame is lost. |
+| `invite.fern` | The text that a host shows for a pairing: its address, its port, its public key and the pairing secret. |
 | `source.fern` | A capture source with no display behind it. |
+| `serve.fern` | The host program: the arguments, one client at a time, and the pictures of a capture source that its caller gives. Its caller gets the input events. |
 
 ## Programs
 
 `remote_host.fern` is a host with the capture source that has no display.
 `remote_view.fern` is a client with no screen. It checks each picture
-against the capture source and holds one key down.
+against the capture source and holds one key down. With a last argument
+`screen`, it does not check the pictures: use it with the host for macOS.
 
 ```sh
 bin/fern -o /tmp/remote_host examples/remote/remote_host.fern
@@ -42,6 +57,19 @@ The host prints its port and its public key. The host accepts one pairing
 with the secret. After the pairing, the client connects with `known` and
 the public key of the host in place of `pair` and the secret. These keys
 are examples: a key or a secret must come from a random source.
+
+## Invite
+
+A host shows an invite for a pairing as one line of text, and as a QR code
+of that text:
+
+```
+fern-remote:1?host=192.168.1.20&port=47611&key=HEX&secret=HEX
+```
+
+The number after the colon is the protocol version. `key` is the public key
+of the host and `secret` is the pairing secret, each as 64 hexadecimal
+digits. The client for Android does not read an invite yet.
 
 ## Wire format
 

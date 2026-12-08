@@ -5166,7 +5166,7 @@ function bind_scalar_pattern(a: ast.MatchArm, scrut: i32, s: State): State {
   let whole = s.values[scrut];
   s = State { ...s, scope: checker.arm_scope(a, s.scope, whole) };
   for name in cells {
-    let init: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: name, line: a.line, col: a.col, ty: "", builtin: false });
+    let init: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: name, line: a.line, col: a.col, ty: "", builtin: false, slot: 0 });
     s = stmt(capturebox.cell_decl(name, typeinfo.spelling(whole), init, a.line, a.col), s);
   }
   return s;
@@ -8414,6 +8414,7 @@ function os_floor_contracts(done: typeinfo.Type, strs: typeinfo.Type): ssasem.Co
     ssasem.Contract { name: "tcp_addr_into", params: [typeinfo.t_i32(), typeinfo.t_bool(), bytes], modes: [v, v, b], result: typeinfo.t_i32() },
     ssasem.Contract { name: "wasm_name_lookup", params: [bytes, bytes], modes: [b, b], result: typeinfo.t_i32() },
     ssasem.Contract { name: "tcp_ktls", params: [typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32(), bytes], modes: [v, v, v, b], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "udp_multicast", params: [typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32(), bytes], modes: [v, v, v, b], result: typeinfo.t_i32() },
     ssasem.Contract { name: "signal_ignore", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "signal_default", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "signal_catch", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },

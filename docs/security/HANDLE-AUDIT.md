@@ -111,6 +111,7 @@ A `Socket` held as a `Socket` is refused the same way.
 | A handle moved into the literal argument of a call, and a later call that borrows the local that the first call initialized | accepted | `owner_moved_into_an_argument_lends_through_its_holder` |
 | A local that borrows a handle directly, used after the handle moved into another local | `E050` | `diag_e050_direct_borrow_after_owner_moved_into_holder` |
 | A map that `insert` returns, or an array that `append` returns, used after the close of the handle it holds | `E050` | `diag_e050_handle_kept_by_builtin_map_insert`, `diag_e050_handle_kept_by_builtin_array_append` |
+| A loan of a sibling field after a field move, a loan used before a field move, and a destructured local or a for-each variable consumed in a loop body | accepted | `handle_field_moved_beside_other_loans` |
 | A built-in method result that cannot hold a handle, used after the close, and a close after the last use of the map that holds the handle | accepted | `builtin_method_lends_only_to_a_holder_of_its_kind` |
 | An array that an assignment replaces after the close of its handle, used after the assignment | accepted | `handle_holder_reassigned_after_close` |
 | A holder that an assignment replaces on one branch only, used after the branches join | `E050` | `diag_e050_handle_holder_reassigned_on_one_branch` |
@@ -122,6 +123,10 @@ A `Socket` held as a `Socket` is refused the same way.
 | A name of a destructured let that holds a handle, used after the close | `E050` | `diag_e050_handle_kept_through_destructured_let` |
 | The payload that `?` gives from a Result that borrows a handle, used after the close | `E050` | `diag_e050_handle_kept_through_try` |
 | The handle that a closure returns from its captures, used after the close | `E050` | `diag_e050_handle_returned_by_closure` |
+| A value of a declared type that holds a handle, returned by a closure from its captures and used after the close | `E050` | `diag_e050_declared_handle_returned_by_closure`, `diag_e050_record_returned_by_closure` |
+| The handle of a declared type that a closure returns, used before the close, and a field of plain data read from it after the close | accepted | `declared_handle_from_closure_used_before_the_close` |
+| The handle of a declared type in the result of a method, used after an argument moved into an `own` parameter of the method | accepted | `a_method_result_takes_no_loan_of_its_owned_argument` |
+| The `own` result of a callback, used after the consume of an argument that can hold a handle of its kind | accepted | `an_owned_callback_result_takes_no_loan` |
 | A destructured name, the payload of `?` and the result of a closure, used before the close, and a destructured name of plain data or of another handle used after the close | accepted | `handle_holders_used_before_the_close` |
 | A record built from some names of a destructured owned record, used after another name is consumed | accepted | `destructured_parts_move_with_their_owner` |
 | The name that `if let` or `let ... else` binds from a call that borrows a handle, used after the close | `E050` | `diag_e050_handle_kept_through_if_let`, `diag_e050_handle_kept_through_let_else` |
@@ -253,6 +258,17 @@ A written lambda and a deferred action can run later, so a mention in one of the
 A loop deeper than the binding of the owner runs the `let` again on the same value.
 The `let` takes nothing there.
 
+A result that no run uses after the `let` keeps nothing.
+A local that holds a result is dead by the same rule as the owner.
+Thus a chain of dead results is also dead.
+
+A local that a loan reads keeps the loan until the value of the local ends.
+A call that takes a field of the local ends that value.
+A `let` that reads the local at its last use gives the value to the new local.
+The value then ends when the new local, or a field of it, moves.
+A cell from `cell_new` holds a loan of its argument, as a variant holds a loan of its payload.
+A use of a loan after the end of its value is `E050`.
+
 | Pattern | Code | Case |
 |---|---|---|
 | A deferred consuming close, then a read of the handle | accepted | `handle_defer_closes_at_exit` |
@@ -282,12 +298,19 @@ The `let` takes nothing there.
 | Each field taken by a `let` after a call borrowed the whole owner, after a branch that returns, and in each arm | accepted | `handle_fields_taken_after_whole_read` |
 | A field taken by a `let`, then a read of the whole owner | `E051` | `diag_e051_field_taken_then_whole_read` |
 | A field taken by a `let` while a result of a call borrows the owner | `E051` | `diag_e051_field_taken_after_live_loan` |
-| A field taken by a `let` after a call that borrows the owner, when no run uses the result after the `let` | accepted | `handle_field_taken_after_dead_result` |
+| A field taken by a `let` after a call that borrows the owner, when no run uses the result after the `let`, also through a chain of calls | accepted | `handle_field_taken_after_dead_result` |
+| A field taken by a `let` while a second call keeps the result of a call that borrows the owner | `E051` | `diag_e051_field_taken_after_live_result_chain` |
 | A field taken by a `let` while a copy of a result of a call borrows the owner, or while a lambda holds that result | `E051` | `diag_e051_field_taken_after_copied_result`, `diag_e051_field_taken_after_result_in_lambda` |
 | A field taken by a `let` while an alias holds the owner | `E051` | `diag_e051_field_taken_after_alias` |
 | A field taken by a `let` while an earlier `let` borrows the same field | `E051` | `diag_e051_field_taken_while_field_borrowed` |
 | A field taken by a `let` after a call that can keep the owner in a cell | `E051` | `diag_e051_field_taken_after_cell_store` |
 | A field taken by a `let` in a loop deeper than the binding of its owner | `E051` | `diag_e051_field_taken_in_loop`, `diag_e051_foreach_field_local_inner_loop` |
+| Loans that end before an alias of the owner, or a field of the owner, moves | accepted | `handle_loans_end_before_the_move` |
+| A field moved by a call while a result of a call borrows the owner | `E050` | `diag_e050_field_arg_after_live_loan` |
+| A field moved by a call while an alias holds the owner | `E050` | `diag_e050_field_arg_after_alias` |
+| A cell read after the move of the value that `cell_new` stored | `E050` | `diag_e050_cell_holds_consumed_value` |
+| A loan of the owner read after an alias of the owner, or a field of the alias, moves | `E050` | `diag_e050_loan_after_alias_consumed`, `diag_e050_loan_after_alias_chain_consumed`, `diag_e050_loan_after_alias_field_consumed` |
+| A callback that captures the owner, called after an alias of the owner moves | `E050` | `diag_e050_callback_after_alias_consumed` |
 | A field of an `own` parameter closed by a call in a match tag whose arms all leave the statement | accepted | `owned_field_moves_in_match_tag` |
 | An own parameter closed each round of a loop | `E050` | `diag_e050_owned_handle_consumed_inside_loop` |
 

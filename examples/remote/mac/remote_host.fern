@@ -1,0 +1,112 @@
+// The host for macOS. It sends the pictures of the first display to one
+// client at a time and gives the input events of the client to the system.
+// The first run makes the system ask for the Screen Recording permission
+// and for the Accessibility permission. With no Accessibility permission,
+// the host prints the input events.
+//
+//   remote_host ADDRESS PORT STORE [SESSIONS]
+//   remote_host forget STORE
+//
+// STORE is the name of the Keychain service that keeps the private key of
+// the host and the public keys of its clients, for example `fern-remote`.
+// The first run makes the key. Each run makes a new pairing secret and
+// prints it as text and as a QR code. The host accepts one pairing with the
+// secret. With SESSIONS, it stops after that number of sessions. `forget`
+// removes the keys of STORE.
+import "std/i32";
+import "std/net";
+import "std/option";
+import "std/qr";
+import "std/rand";
+import "../host";
+import "../invite";
+import "../serve";
+import "../session";
+import "./capture";
+import "./input";
+import "./store";
+
+const OPEN_MILLIS: i32 = 10000;
+
+function usage(): i32 {
+  eprint("usage: remote_host ADDRESS PORT STORE [SESSIONS]");
+  eprint("       remote_host forget STORE");
+  return 2;
+}
+
+// Prints the invite as a line of text and as a QR code.
+function show(v: invite.Invite): void {
+  print("invite " + v.text());
+  match (qr.encode(v.text().as_bytes(), qr.Medium)) {
+    Ok(code) => {
+      print(code.text(2, true));
+    },
+    Err(e) => {
+      eprint("remote_host: no QR code: " + e.message());
+    }
+  }
+}
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() == 3 && argv[1] == "forget") {
+    store.forget(argv[2]);
+    return 0;
+  }
+  if (argv.len() < 4) {
+    return usage();
+  }
+  let Ok(address) = net.ip_parse(argv[1]) else {
+    return usage();
+  };
+  let Ok(port) = i32.parse_i32(argv[2]) else {
+    return usage();
+  };
+  let service = argv[3];
+  let sessions = 0;
+  if (argv.len() > 4) {
+    let Ok(n) = i32.parse_i32(argv[4]) else {
+      return usage();
+    };
+    sessions = n;
+  }
+  let Ok(key) = store.host_key(service) else {
+    eprint("remote_host: the Keychain did not give the key of the host");
+    return 1;
+  };
+  let Ok(pins) = store.clients(service) else {
+    eprint("remote_host: the Keychain did not give the keys of the clients");
+    return 1;
+  };
+  let secret = rand.bytes(session.KEY_LEN);
+  let c = match (capture.open(OPEN_MILLIS)) {
+    Ok(c) => c,
+    Err(e) => {
+      eprint("remote_host: " + e.message());
+      return 1;
+    },
+  };
+  let control = input.request();
+  if (!control) {
+    eprint("remote_host: no Accessibility permission, the host prints the input events");
+  }
+  let format = c.size();
+  let down = 0;
+  let settings = serve.Settings { address: address, port: port, key: key, secret: secret, pins: pins, sessions: sessions };
+  let code = serve.run(settings, "remote_host", format, (tick: i32): Option[u32[]] => capture.newest(c), (event: host.Input): void => {
+    if (control) {
+      down = input.give(format, down, event);
+    } else {
+      print(serve.describe(event));
+    }
+  }, (bound: i32, public_key: u8[]): void => { show(invite.Invite { address: argv[1], port: bound, key: public_key, secret: secret }); }, (client: u8[]): void => {
+    match (store.add_client(service, client)) {
+      Ok(_) => {},
+      Err(e) => {
+        eprint("remote_host: the Keychain did not keep the client: " + e.message());
+      }
+    }
+  });
+  capture.close(c);
+  return code;
+}

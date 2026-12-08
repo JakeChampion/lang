@@ -137,6 +137,33 @@ Thus `close_all(ws.append(w))` closed a `Writer`, and a later `w.close()` closed
 The walk now moves the element of a built-in `append` or `with`, as for an array literal.
 The normative case is `diag_e050_array_update_moves_owned`.
 
+## Probes of 2026-12-07
+
+| Pattern | Result |
+|---|---|
+| An owned parameter moved by a named argument, an f-string, an index, a guard of a match arm, an `assert`, a cast or a negation, then used | `E050` |
+| An owned parameter consumed on one path of an `if`, a `match`, a loop with `break`, or a loop with `continue`, then used | `E050` |
+| An owned parameter given a new value on each path that consumes it, then consumed | Accepted, sound |
+| A handle moved into a field, a tuple or a closure, then closed through each name | `E050` or `E051` |
+| A record, tuple, `Option` or `Result` that owns a handle, with the payload closed and the whole consumed | `E050` or `E051` |
+| An array or a map of handles and a copy from `append`, `with`, `truncate`, `insert` or `remove`, with each closed | `E050` |
+| A `[T]` view of an array in a local, a record, a tuple, a variant, an `Option`, an array or a map, read after a call consumes the array | Accepted, sound under `-sanitize -g` with a heap array: the view keeps the storage alive |
+| A `[T]` view of a local array, read after the array gets a new value | Accepted, sound under `-sanitize -g` |
+| A `[T]` view stored in an outer block, returned from a closure, or captured by a closure | `E063` or `E082` |
+| A method with `own self` called two times on one owned parameter of a concrete type or of a `dyn` type | `E050` |
+| A method with `own self` from a trait bound, called two times on an owned parameter of that type parameter | Was accepted until a call gave the function a type. Now `E050` |
+| A method with `own self` from a trait bound, called on a borrowed parameter of that type parameter | Was accepted until a call gave the function a type. Now `E051` |
+
+A named argument moves its value in parameter order, as [EVALUATION-ORDER.md](../EVALUATION-ORDER.md) states.
+Thus `g(a = xs, n = xs.len())` is valid when `n` is declared before `a`.
+
+The ownership walk found the receiver mode of a method by the name of the receiver type.
+A receiver of a type parameter has no such name, so the walk treated the call as a borrow.
+The walk refused the function only after a call gave the type parameter a concrete type.
+A generic function with no caller in the program, such as a library function, was thus accepted.
+The walk now reads the receiver mode from the traits that bound the type parameter.
+The normative case is `diag_e050_bound_method_consumes_owned`.
+
 ## Limits
 
 These probes are scoped evidence for the current Perceus and borrow implementation.

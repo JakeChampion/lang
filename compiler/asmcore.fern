@@ -280,7 +280,7 @@ pub struct ArgRule { nr: i32, arg: i32, values: i32[], mask: i32 }
 pub function arg_rules(target: string): ArgRule[] {
   let ioctls: i32[] = [21505, 21506, 21507, 21508, 21521, 21523, 21524, 1074041865];
   let fcntls: i32[] = [0, 2, 3, 4, 1031, 1032];
-  let sockopts: i32[] = [1, 2, 6, 9, 13, 15, 26, 31, 51, 66, 104];
+  let sockopts: i32[] = [1, 2, 6, 9, 13, 15, 17, 18, 19, 20, 21, 26, 31, 32, 33, 34, 35, 36, 51, 66, 104];
   if (target == "arm64-linux" || target == "arm64-android") {
     return [
       ArgRule { nr: 25, arg: 1, values: fcntls, mask: 0 },
@@ -1658,13 +1658,6 @@ pub function direntoff(t: string, name: string): string {
     return "18";
   }
   return "16";
-}
-
-pub function ct_mark_helper(declassify: i32): string {
-  if (declassify == 1) {
-    return "ct_public";
-  }
-  return "ct_secret";
 }
 
 pub function strerror_texts(): string[] {
@@ -3261,6 +3254,7 @@ function builtin_i32_names(): string[] {
     "ring_send_zc",
     "tcp_recv_into",
     "tcp_ktls",
+    "udp_multicast",
     "tcp_send_bytes",
     "tcp_send_buf",
     "udp_sendto_bytes",
@@ -6368,6 +6362,22 @@ pub function ssa_host_need(op: string): string {
     return "reader";
   }
   return "";
+}
+
+// A call of an open helper or of a constant-time mark. Its need has a name
+// that is not the name of the helper.
+pub function ssa_open_call(op: string): boolean {
+  return op == "open_res" || op == "open_with" || op == "ct_secret" || op == "ct_public";
+}
+
+pub function ssa_open_marks(op: string, s: EmitState): EmitState {
+  if (op == "ct_secret" || op == "ct_public") {
+    return s.need("ct_mark");
+  }
+  if (op == "open_with") {
+    return s.need("heap").need("open_file").need("open_with");
+  }
+  return s.need("heap").need("open_file");
 }
 
 // The kind of the socket call that a lifted call names, or -1. A packed form ends in `_u8`.

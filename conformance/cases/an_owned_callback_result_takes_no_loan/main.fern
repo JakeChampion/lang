@@ -1,0 +1,34 @@
+// spec: RH-75
+// A callback whose type gives an `own` result returns a fresh value, so the
+// result borrows from no argument. Thus the result is usable after the
+// argument is consumed.
+struct Job { id: i32 }
+
+function (own j: Job) join(): i32 {
+  return j.id;
+}
+
+struct Model { count: i32, held: Job[] }
+
+struct Program { start: (Model) => own Job[] }
+
+function update(own m: Model): Model {
+  return Model { ...m, count: m.count + 1 };
+}
+
+function run(p: Program): i32 {
+  let m = Model { count: 1, held: [Job { id: 2 }] };
+  let jobs = p.start(m);
+  m = update(m);
+  let total = m.count + m.held.len();
+  for job in jobs {
+    total = total + job.join();
+  }
+  return total;
+}
+
+function main(): i32 {
+  let p = Program { start: (m: Model): own Job[] => [Job { id: m.count * 10 }, Job { id: 5 }] };
+  print("total " + run(p).to_string());
+  return 0;
+}

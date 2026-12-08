@@ -149,7 +149,7 @@ function test_key_refusals(): test.TestOutcome {
   if (key_outcome(identity.private_key_from_pem(RSA_PKCS8)) != "tls identity: cannot sign with RSA") {
     return test.fail("RSA: " + key_outcome(identity.private_key_from_pem(RSA_PKCS8)));
   }
-  if (key_outcome(identity.private_key_from_pem(ROOT_PEM)) != "tls identity: no PRIVATE KEY or EC PRIVATE KEY block") {
+  if (key_outcome(identity.private_key_from_pem(ROOT_PEM)) != "tls identity: no private key block") {
     return test.fail("a certificate: " + key_outcome(identity.private_key_from_pem(ROOT_PEM)));
   }
   if (key_outcome(identity.private_key_from_pem("-----BEGIN PRIVATE KEY-----\nAAAA\n")) != "pem: the PRIVATE KEY block has no END line") {
@@ -187,7 +187,7 @@ function test_identity(): test.TestOutcome {
   if (identity_outcome(identity.from_pem("", ED_PKCS8)) != "tls identity: no certificate") {
     return test.fail("no certificate: " + identity_outcome(identity.from_pem("", ED_PKCS8)));
   }
-  return test.assert_eq(identity_outcome(identity.from_pem(ED_LEAF_PEM, "")), "tls identity: no PRIVATE KEY or EC PRIVATE KEY block");
+  return test.assert_eq(identity_outcome(identity.from_pem(ED_LEAF_PEM, "")), "tls identity: no private key block");
 }
 
 function fixture_config(id: identity.Identity, key: [u8]): server.Config {

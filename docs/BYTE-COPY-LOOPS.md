@@ -1,7 +1,7 @@
 # Bulk byte-copy loops
 
 Status: [reference] the `compiler/sembytecopy.fern` pass as shipped, with its
-fill and move loops.
+fill, move and write loops.
 
 The typed semantic pass in `compiler/sembytecopy.fern` recognizes byte walks
 before ownership planning:
@@ -117,6 +117,26 @@ not unique, the kernel copies it first.
 
 A fill of zero, or a fill of bytes, uses `memset`. On native targets, a fill
 of 2-byte elements writes 8 bytes at a time.
+
+## Write loops on wide elements
+
+The second shape of the first section also applies to an owned array of
+2-byte, 4-byte or 8-byte elements:
+
+```fern
+let i = 0;
+while (i < n) { a = a.with(at + i, src[from + i]); i = i + 1; }
+```
+
+The source is an array or a view with the same element type. The offsets and
+the counter follow the rules of the byte shape. The loop becomes a call to
+`__fern_arr_write_u16`, `_u32` or `_u64`, by the size of the element. The
+kernel checks the range of the source and the range of the receiver once. When
+the receiver is not unique, the kernel copies it first. Thus a source that
+shares the storage of the receiver keeps its values.
+
+The three kernels call one routine, `__fern_arr_write`, with the size of the
+element. The byte helper `__fern_bytes_write_range` stays a separate routine.
 
 A fill of zero over a new array does nothing, and the pass removes the loop.
 `__alloc_u8`, `__alloc_i32` and `__alloc_i64` make each element zero. The
