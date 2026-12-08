@@ -4927,7 +4927,10 @@ function into_float(own r: irtables.LowerState, from: typeinfo.Type, to: typeinf
     if (ssasem.is_wide(from)) {
       bits = 64;
     }
-    r = emit(r, ir.op_int_to_f64(bits, ssasem.is_unsigned_int(from)));
+    if (ssasem.is_f32(to)) {
+      return emit(r, ir.op_int_to_f32(bits, ssasem.is_unsigned_int(from)));
+    }
+    return emit(r, ir.op_int_to_f64(bits, ssasem.is_unsigned_int(from)));
   }
   if (ssasem.is_f32(to)) {
     return round_f32(r);

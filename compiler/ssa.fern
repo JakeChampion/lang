@@ -1869,7 +1869,7 @@ function float_def(ins: SInst): boolean {
     return float_arith(ins.ir_kind);
   }
   if (k == UNARY) {
-    return float_math(ins.ir_kind) || ins.ir_kind == ir.K_I32_TO_F64 || ins.ir_kind == ir.K_F64_FROM_BITS || ins.ir_kind == ir.K_VEXTRACT;
+    return float_math(ins.ir_kind) || int_to_float(ins.ir_kind) || ins.ir_kind == ir.K_F64_FROM_BITS || ins.ir_kind == ir.K_VEXTRACT;
   }
   return k == TERNARY && (ins.ir_kind == ir.K_FFMA || ins.ir_kind == ir.K_FFMA32);
 }
@@ -11970,6 +11970,10 @@ function const_value(defs: SInst[], v: i32): i64 {
     return util.lit_to_i64(d.str);
   }
   return 0i64 - 1i64;
+}
+
+pub function int_to_float(kind: i32): boolean {
+  return kind == ir.K_I32_TO_F64 || kind == ir.K_INT_TO_F32;
 }
 
 // The width that a lifted op such as `clz:64` or `i32_to_f64:32` gives after

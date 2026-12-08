@@ -5015,6 +5015,8 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
     parts = parts.append("    i64.const " + util.i64_to_string(ir.const_f64_bits(o)) + "\n    f64.reinterpret_i64\n");
   } else if (o.kind_tag == ir.K_I32_TO_F64) {
     parts = emit_wasm_i32_to_f64(o, parts);
+  } else if (o.kind_tag == ir.K_INT_TO_F32) {
+    parts = emit_wasm_int_to_f32(o, parts);
   } else if (o.kind_tag == ir.K_F64_TO_I32) {
     if (o.unsigned) {
       parts = parts.append("    i32.trunc_sat_f64_u\n");
@@ -14190,6 +14192,12 @@ function emit_wasm_i32_to_f64(o: ir.Op, parts: string[]): string[] {
   }
 
   return parts;
+}
+
+function emit_wasm_int_to_f32(o: ir.Op, parts: string[]): string[] {
+  let from = if (o.width == 64) { "i64" } else { "i32" };
+  let sign = if (o.unsigned) { "u" } else { "s" };
+  return parts.append("    f32.convert_" + from + "_" + sign + "\n    f64.promote_f32\n");
 }
 
 function emit_wasm_fround(f64tmp: i32, parts: string[]): string[] {

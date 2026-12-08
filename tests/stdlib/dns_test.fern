@@ -258,12 +258,12 @@ function test_round_trip(): test.TestOutcome {
   let q = dns.Question { name: "host.example", qtype: dns.TYPE_AAAA, qclass: dns.CLASS_IN };
   let cname = dns.Record { name: "host.example", rtype: dns.TYPE_CNAME, rclass: dns.CLASS_IN, ttl: 300, data: CNAME("real.example") };
   let aaaa = dns.Record { name: "real.example", rtype: dns.TYPE_AAAA, rclass: dns.CLASS_IN, ttl: 300, data: AAAA(v6) };
-  let txt = dns.Record { name: "real.example", rtype: 16, rclass: dns.CLASS_IN, ttl: 1, data: Raw(bytes([2, 104, 105])) };
+  let unknown = dns.Record { name: "real.example", rtype: 99, rclass: dns.CLASS_IN, ttl: 1, data: Raw(bytes([2, 104, 105])) };
   let ns = dns.Record { name: "example", rtype: dns.TYPE_PTR, rclass: dns.CLASS_IN, ttl: 7, data: PTR("ns.example") };
   let m: dns.Message = dns.Message {
     id: 65535, response: true, opcode: 0, authoritative: true, truncated: true,
     recursion_desired: false, recursion_available: true, rcode: dns.RCODE_NAME_ERROR,
-    questions: [q], answers: [cname, aaaa], authority: [ns], additional: [txt],
+    questions: [q], answers: [cname, aaaa], authority: [ns], additional: [unknown],
   };
   match (decoded(encoded(m))) {
     Some(back) => {
@@ -298,12 +298,12 @@ function test_round_trip(): test.TestOutcome {
       }
       match (back.additional[0].data) {
         Raw(b) => {
-          if (!b.eq(bytes([2, 104, 105])) || back.additional[0].rtype != 16) {
+          if (!b.eq(bytes([2, 104, 105])) || back.additional[0].rtype != 99) {
             return test.fail("an unknown type keeps its bytes");
           }
         },
         _ => {
-          return test.fail("a TXT record is raw");
+          return test.fail("a record of an unknown type is raw");
         }
       }
       return test.assert_eq(encoded(back).len(), encoded(m).len());
@@ -1123,6 +1123,118 @@ function test_netd_reply(): test.TestOutcome {
   return test.assert_eq(got, "127.0.0.1 ::1, true, " + dns.NoSuchName.message() + ", " + dns.NoData.message() + ", " + dns.Malformed.message());
 }
 
+function response_with(answers: dns.Record[]): dns.Message {
+  return dns.Message {
+    id: 0, response: true, opcode: 0, authoritative: true, truncated: false,
+    recursion_desired: false, recursion_available: false, rcode: 0,
+    questions: [], answers: answers, authority: [], additional: [],
+  };
+}
+
+function srv_text(d: dns.RData): string {
+  match (d) {
+    SRV(s) => {
+      return f"SRV {s.priority} {s.weight} {s.port} {s.target}";
+    },
+    _ => {
+      return "not SRV";
+    }
+  }
+}
+
+function txt_text(d: dns.RData): string {
+  match (d) {
+    TXT(strings) => {
+      let out = "TXT";
+      for b in strings {
+        out = out + " " + b.len().to_string();
+      }
+      return out;
+    },
+    Raw(b) => {
+      return "raw " + b.len().to_string();
+    },
+    _ => {
+      return "not TXT";
+    }
+  }
+}
+
+function test_srv_txt_round_trip(): test.TestOutcome {
+  let srv = dns.Record { name: "a._x._tcp.local", rtype: dns.TYPE_SRV, rclass: dns.CLASS_IN, ttl: 120, data: SRV(dns.Srv { priority: 1, weight: 2, port: 65535, target: "host.local" }) };
+  let txt = dns.Record { name: "a._x._tcp.local", rtype: dns.TYPE_TXT, rclass: dns.CLASS_IN, ttl: 120, data: TXT([bytes([97, 61, 49]), bytes([]), bytes([98])]) };
+  let Some(back) = decoded(encoded(response_with([srv, txt]))) else {
+    return test.fail("the message decodes");
+  };
+  let got = srv_text(back.answers[0].data) + ", " + txt_text(back.answers[1].data);
+  return test.assert_eq(got, "SRV 1 2 65535 host.local, TXT 3 0 1");
+}
+
+// The SRV target is a pointer to the owner name at offset 12. The first TXT
+// record has a string that is longer than its data. The second has no data.
+function test_srv_txt_decode(): test.TestOutcome {
+  let m = bytes([0, 0, 132, 0, 0, 0, 0, 3, 0, 0, 0, 0]);
+  m = m.concat(bytes([1, 104, 5, 108, 111, 99, 97, 108, 0, 0, 33, 0, 1, 0, 0, 0, 120, 0, 8, 0, 0, 0, 0, 31, 144, 192, 12]));
+  m = m.concat(bytes([192, 12, 0, 16, 0, 1, 0, 0, 0, 120, 0, 2, 5, 97]));
+  m = m.concat(bytes([192, 12, 0, 16, 0, 1, 0, 0, 0, 120, 0, 0]));
+  let Some(back) = decoded(m) else {
+    return test.fail("the message decodes");
+  };
+  let got = srv_text(back.answers[0].data) + ", " + txt_text(back.answers[1].data) + ", " + txt_text(back.answers[2].data);
+  if (got != "SRV 0 0 8080 h.local, raw 2, TXT") {
+    return test.fail(got);
+  }
+  let long_string: u8[] = [];
+  let i = 0;
+  while (i < 256) {
+    long_string = long_string.append(97u8);
+    i += 1;
+  }
+  let too_long = dns.Record { name: "h.local", rtype: dns.TYPE_TXT, rclass: dns.CLASS_IN, ttl: 1, data: TXT([long_string]) };
+  if (dns.encode(response_with([too_long])).is_ok()) {
+    return test.fail("a TXT string of 256 bytes encodes");
+  }
+  // The target name ends one byte after the data of the record.
+  let over = bytes([0, 0, 132, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 104, 0, 0, 33, 0, 1, 0, 0, 0, 120, 0, 8, 0, 0, 0, 0, 31, 144, 1, 104, 0]);
+  return test.assert_true(dns.decode(over).is_err());
+}
+
+// In multicast DNS the top bit of the class is the cache-flush bit. decode
+// reads class 0x8001 as an unknown class, and decode_mdns reads it as IN.
+function test_decode_mdns(): test.TestOutcome {
+  let ptr = dns.Record { name: "_x._tcp.local", rtype: dns.TYPE_PTR, rclass: dns.CLASS_IN | dns.MDNS_CLASS_BIT, ttl: 120, data: PTR("a._x._tcp.local") };
+  let wire = encoded(response_with([ptr]));
+  let Ok(plain) = dns.decode(wire) else {
+    return test.fail("decode refuses the message");
+  };
+  let Ok(multicast) = dns.decode_mdns(wire) else {
+    return test.fail("decode_mdns refuses the message");
+  };
+  let plain_is_raw = match (plain.answers[0].data) {
+    Raw(_) => true,
+    _ => false,
+  };
+  let target = match (multicast.answers[0].data) {
+    PTR(n) => n,
+    _ => "not PTR",
+  };
+  let got = f"raw {plain_is_raw}, target {target}, class {multicast.answers[0].rclass}";
+  return test.assert_eq(got, "raw true, target a._x._tcp.local, class 32769");
+}
+
+function test_name_labels(): test.TestOutcome {
+  let Ok(labels) = dns.name_labels("My\\032Mac\\.1._x._tcp.local.") else {
+    return test.fail("name_labels refuses the name");
+  };
+  if (labels.len() != 4 || !labels[0].eq(bytes([77, 121, 32, 77, 97, 99, 46, 49]))) {
+    return test.fail("the first label is not the bytes of 'My Mac.1'");
+  }
+  if (dns.name_labels(".").unwrap_or([bytes([1])]).len() != 0 || dns.name_labels("a..b").is_ok()) {
+    return test.fail("the root has no label, and an empty label is refused");
+  }
+  return test.assert_eq(dns.name_from_labels(labels), "My\\032Mac\\.1._x._tcp.local");
+}
+
 function main(): i32 {
   // A wasm program cannot reach /etc/hosts, and the live tests need it.
   let no_hosts = read_file("/etc/hosts").is_err();
@@ -1134,6 +1246,10 @@ function main(): i32 {
   r = r.it("what decode refuses", test_decode_rejects);
   r = r.it("binary labels survive text conversion", test_binary_labels);
   r = r.it("encode then decode is the message", test_round_trip);
+  r = r.it("SRV and TXT records survive encode and decode", test_srv_txt_round_trip);
+  r = r.it("SRV with a compressed target, and TXT that is not a string sequence", test_srv_txt_decode);
+  r = r.it("decode_mdns reads the data of a record with the cache-flush bit", test_decode_mdns);
+  r = r.it("the labels of a name, and the name of the labels", test_name_labels);
   r = r.it("answer: the records behind a CNAME", test_records_after_cname);
   r = r.it("answer: the rcodes, and NOERROR without the record", test_answer_statuses);
   r = r.it("answer: the same question", test_answers_question);
