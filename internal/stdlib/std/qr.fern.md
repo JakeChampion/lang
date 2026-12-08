@@ -77,6 +77,8 @@ function main(): i32 {
 
 ```fern
 <<dependencies>>=
+import "core/cmp";
+import "core/error";
 import "std/i32";
 ```
 
@@ -99,6 +101,22 @@ pub enum QrError {
   BadVersion(i32),
   // The mask is not in -1 to 7.
   BadMask(i32),
+}
+
+impl error.Error for QrError {}
+
+impl cmp.Display for QrError {}
+
+pub function (e: QrError) message(): string {
+  return match (e) {
+    TooLong(n) => "qr: no permitted version holds " + n.to_string() + " bytes",
+    BadVersion(v) => "qr: version " + v.to_string() + " is not permitted",
+    BadMask(m) => "qr: mask " + m.to_string() + " is not in -1 to 7",
+  };
+}
+
+pub function (e: QrError) to_string(): string {
+  return e.message();
 }
 ```
 

@@ -1,5 +1,4 @@
 // spec: RH-07
-import "std/array";
 struct Handle { fd: i32 }
 function (own h: Handle) close(): i32 { return h.fd; }
 struct Box { value: Handle }
@@ -11,6 +10,7 @@ function peek_box(b: Box): i32 { return b.value.fd; }
 function view(p: Pair): Box { return p.a; }
 function make(x: i32, y: i32): Pair { return Pair { a: Box { value: Handle { fd: x } }, b: Box { value: Handle { fd: y } } }; }
 enum Slot { Full(Pair), Empty }
+function (own xs: Option[Pair][]) swap_at(i: i32, own v: Option[Pair]): (Option[Pair], Option[Pair][]) { return (xs[i], xs.with(i, v)); }
 
 function loan_ends_before_alias_move(): i32 {
   let p = make(1, 2);
