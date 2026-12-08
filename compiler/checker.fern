@@ -7047,7 +7047,7 @@ function variant_lit_call(sl: ast.ExprStructLit, sig: StructSig): Option[ast.Exp
     }
     args = args.append(sl.field_values[at]);
   }
-  let callee: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: sl.type_name, line: sl.line, col: sl.col, ty: "", builtin: false });
+  let callee: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: sl.type_name, line: sl.line, col: sl.col, ty: "", builtin: false, slot: 0 });
   return Some(ast.ExprCall { callee: callee, args: args, line: sl.line, col: sl.col, type_args: [], ty: "" });
 }
 
@@ -17914,7 +17914,7 @@ function iterator_lowering(fr: ast.StmtFor, it: typeinfo.Type, s: Scope): Option
 }
 
 function probe_method(t: typeinfo.Type, name: string, s: Scope): typeinfo.Type {
-  let recv: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "__for_iter", line: 0, col: 0, ty: "", builtin: false });
+  let recv: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "__for_iter", line: 0, col: 0, ty: "", builtin: false, slot: 0 });
   let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: recv, field: name, line: 0, col: 0, ty: "", const_read: false, display: false }), args: [], line: 0, col: 0, type_args: [], ty: "" });
   return check_expr(call, s.bind("__for_iter", t));
 }
@@ -31780,7 +31780,7 @@ function ow_result_call(e: ast.Expr, methods: util.NameIndex, dx: OwnDecls): ast
       for a in c.args {
         args = args.append(a);
       }
-      return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprIdent(ast.ExprIdent { name: key, line: fa.line, col: fa.col, ty: "", builtin: false }), args: args });
+      return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprIdent(ast.ExprIdent { name: key, line: fa.line, col: fa.col, ty: "", builtin: false, slot: 0 }), args: args });
     }
   }
   return e;

@@ -21,11 +21,11 @@ pub function e_unit_at(line: i32, col: i32): ast.Expr {
 }
 
 pub function e_ident(name: string): ast.Expr {
-  return ast.ExprIdent(ast.ExprIdent { name: name, line: 0, col: 0, ty: "", builtin: false });
+  return ast.ExprIdent(ast.ExprIdent { name: name, line: 0, col: 0, ty: "", builtin: false, slot: 0 });
 }
 
 pub function e_ident_at(name: string, line: i32, col: i32): ast.Expr {
-  return ast.ExprIdent(ast.ExprIdent { name: name, line: line, col: col, ty: "", builtin: false });
+  return ast.ExprIdent(ast.ExprIdent { name: name, line: line, col: col, ty: "", builtin: false, slot: 0 });
 }
 
 pub function e_string(value: string): ast.Expr {
