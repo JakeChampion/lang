@@ -1623,5 +1623,75 @@
     "name": "callback still live at owner reassignment",
     "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction renew(own h: H): H { return h; }\nfunction run(): i32 { let h = H { fd: 1 }; let g = (): i32 => read(h); h = renew(h); let t = g(); h.close(); return t; }\nfunction main(): i32 { return run(); }\n",
     "want": "E050"
+  },
+  {
+    "name": "closure result of a declared handle type used after the capture closes",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = () => h; let g: H = f(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
+    "want": "E050"
+  },
+  {
+    "name": "typed closure result bound without a type used after the capture closes",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): H => h; let g = f(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
+    "want": "E050"
+  },
+  {
+    "name": "closure result that wraps the captured handle in an option",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): Option[H] => Some(h); let g = f(); h.close(); match (g) { Some(x) => { return read(x); }, None => { return 0; } } }\nfunction main(): i32 { return run(2); }\n",
+    "want": "E050"
+  },
+  {
+    "name": "closure result that holds the captured handle in an array",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): H[] => [h]; let g = f(); h.close(); return read(g[0]); }\nfunction main(): i32 { return run(2); }\n",
+    "want": "E050"
+  },
+  {
+    "name": "closure result borrows from a handle argument",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (x: H): H => x; let g = f(h); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
+    "want": "E050"
+  },
+  {
+    "name": "closure result of a declared handle type is dead before the close",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): H => h; let g = f(); let t = read(g); h.close(); return t; }\nfunction main(): i32 { return run(2); }\n",
+    "want": ""
+  },
+  {
+    "name": "closure result read in the call that makes it",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): H => h; let t = read(f()); h.close(); return t; }\nfunction main(): i32 { return run(2); }\n",
+    "want": ""
+  },
+  {
+    "name": "closure with no handle capture returns a fresh handle",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): H => H { fd: k }; let g = f(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
+    "want": ""
+  },
+  {
+    "name": "scalar closure result has no loan of the captured handle",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: 1 }; let f = (): i32 => h.fd; let t = f(); h.close(); return t; }\nfunction main(): i32 { return run(2); }\n",
+    "want": ""
+  },
+  {
+    "name": "method result that takes its own argument is not a closure result",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct S { n: i32 }\nfunction (s: S) wrap(own b: H): H { return b; }\nfunction run(k: i32): i32 { let s = S { n: k }; let b = H { fd: 1 }; let r = s.wrap(b); let t = read(r); r.close(); return t; }\nfunction main(): i32 { return run(2); }\n",
+    "want": ""
+  },
+  {
+    "name": "callback field result of a declared handle type used after the capture closes",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct R { cb: () => H }\nfunction run(k: i32): i32 { let h = H { fd: k }; let r = R { cb: (): H => h }; let g = r.cb(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
+    "want": "E050"
+  },
+  {
+    "name": "callback field with an own result gives a new value",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct P { start: (H) => own H[] }\nfunction run(k: i32): i32 { let p = P { start: (m: H): own H[] => [H { fd: m.fd }] }; let m = H { fd: k }; let jobs = p.start(m); m.close(); return read(jobs[0]); }\nfunction main(): i32 { return run(2); }\n",
+    "want": ""
+  },
+  {
+    "name": "local closure with an own result gives a new value",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nfunction run(k: i32): i32 { let h = H { fd: k }; let f = (): own H => H { fd: h.fd }; let g = f(); h.close(); return read(g); }\nfunction main(): i32 { return run(2); }\n",
+    "want": ""
+  },
+  {
+    "name": "closure result of one handle kind has no loan of an argument of another kind",
+    "source": "struct H { fd: i32 }\nfunction (own h: H) close(): void {}\nfunction read(h: H): i32 { return h.fd; }\nstruct B { n: i32 }\nfunction (own b: B) drop(): void {}\nfunction size(b: B): i32 { return b.n; }\nfunction run(k: i32): i32 { let h = H { fd: k }; let f = (x: H): B => B { n: x.fd }; let b = f(h); h.close(); return size(b); }\nfunction main(): i32 { return run(2); }\n",
+    "want": ""
   }
 ]

@@ -94,7 +94,7 @@ function number_site(e: ast.Expr, t: util.NameIndex): ast.Expr {
     return e;
   }
   let n: ast.Expr = astbuild.e_number(util.i32_to_string(t.find(key)), "", false);
-  return ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_hit", line: 0, col: 0, ty: "", builtin: false }), args: [n], line: 0, col: 0, type_args: [], ty: "" });
+  return ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_hit", line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: [n], line: 0, col: 0, type_args: [], ty: "" });
 }
 
 function file_of(c: Ctx, line: i32): string {
@@ -115,7 +115,7 @@ function branch_key(c: Ctx, line: i32, col: i32, edge: string): string {
 
 function hit(key: string): ast.Expr {
   let k: ast.Expr = ast.ExprString(ast.ExprString { value: key, line: 0, col: 0 });
-  return ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_hit", line: 0, col: 0, ty: "", builtin: false }), args: [k], line: 0, col: 0, type_args: [], ty: "" });
+  return ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_hit", line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: [k], line: 0, col: 0, type_args: [], ty: "" });
 }
 
 function hit_stmt(key: string): ast.Stmt {
@@ -128,7 +128,7 @@ function and(a: ast.Expr, b: ast.Expr): ast.Expr {
 
 function report_stmt(): ast.Stmt {
   let none: ast.Expr[] = [];
-  return ast.StmtExpr(ast.StmtExpr { value: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_report", line: 0, col: 0, ty: "", builtin: false }), args: none, line: 0, col: 0, type_args: [], ty: "" }), line: 0, op: "" });
+  return ast.StmtExpr(ast.StmtExpr { value: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_report", line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: none, line: 0, col: 0, type_args: [], ty: "" }), line: 0, op: "" });
 }
 
 function cover_stmts(stmts: ast.Stmt[], c: Ctx, exprs: boolean): ast.Stmt[] {

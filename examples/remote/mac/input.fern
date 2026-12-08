@@ -1,0 +1,149 @@
+// Gives the input events of a client to macOS as CoreGraphics events. The
+// system accepts them only from a program that the user allowed in the
+// Accessibility list of Privacy and Security.
+import "std/option";
+import "std/video/frame";
+import "../host";
+import "../protocol";
+import "./keys";
+
+@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGPreflightPostEventAccess")
+function cg_allowed(): u8;
+
+@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGRequestPostEventAccess")
+function cg_request(): u8;
+
+@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGEventCreate")
+function cg_event(source: usize): usize;
+
+@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGEventCreateMouseEvent")
+function cg_mouse_event(source: usize, kind: u32, x: f64, y: f64, button: u32): usize;
+
+@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGEventCreateScrollWheelEvent2")
+function cg_scroll_event(source: usize, units: u32, wheels: u32, down: i32, across: i32, third: i32): usize;
+
+@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGEventCreateKeyboardEvent")
+function cg_key_event(source: usize, code: u16, down: u8): usize;
+
+@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGEventSetFlags")
+function cg_set_flags(event: usize, flags: u64): void;
+
+@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGEventKeyboardSetUnicodeString")
+function cg_set_text(event: usize, units: u64, text: usize): void;
+
+// The result is the horizontal position: the first number of the point.
+@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGEventGetLocation")
+function cg_location_x(event: usize): f64;
+
+@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGEventPost")
+function cg_post(tap: u32, event: usize): void;
+
+@import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "CFRelease")
+function cf_release(value: usize): void;
+
+// The tap where the events of the keyboard and the mouse enter the system.
+const HID_TAP: u32 = 0u32;
+
+// The scroll unit of one pixel.
+const PIXELS: u32 = 0u32;
+
+// The most UTF-16 code units that one keyboard event carries.
+const TEXT_UNITS: i32 = 20;
+
+// True when the system accepts events from this program.
+pub function allowed(): boolean {
+  return cg_allowed() != 0u8;
+}
+
+// Asks the system for the permission. The first call shows the request to
+// the user. The result is true when the program has the permission.
+pub function request(): boolean {
+  return cg_request() != 0u8;
+}
+
+// The horizontal position of the pointer in points.
+pub function pointer_x(): f64 {
+  let event = cg_event(0 as usize);
+  let x = cg_location_x(event);
+  cf_release(event);
+  return x;
+}
+
+function post(event: usize): void {
+  if (event != 0 as usize) {
+    cg_post(HID_TAP, event);
+    cf_release(event);
+  }
+}
+
+function pointer(format: frame.Format, down: i32, p: protocol.PointerInfo): void {
+  if (p.kind == protocol.POINTER_SCROLL) {
+    post(cg_scroll_event(0 as usize, PIXELS, 2u32, p.dy, p.dx, 0));
+    return;
+  }
+  let button = if (p.kind == protocol.POINTER_MOVE) { keys.held(down) } else { p.button };
+  post(cg_mouse_event(0 as usize, keys.pointer_type(p, down) as u32, keys.point(format, p.x, true), keys.point(format, p.y, false), button as u32));
+}
+
+function key(k: protocol.KeyInfo): void {
+  let Some(code) = keys.key_code(k.usage) else {
+    return;
+  };
+  let event = cg_key_event(0 as usize, code as u16, if (k.down) { 1u8 } else { 0u8 });
+  if (event != 0 as usize) {
+    cg_set_flags(event, keys.flags(k.modifiers));
+  }
+  post(event);
+}
+
+// One key press and one key release that carry `count` code units at `at`.
+function type_units(at: usize, count: i32): void {
+  for down in [1u8, 0u8] {
+    let event = cg_key_event(0 as usize, 0u16, down);
+    if (event != 0 as usize) {
+      cg_set_text(event, count as u64, at);
+    }
+    post(event);
+  }
+}
+
+function text(points: [u32]): void {
+  let units = keys.utf16(points);
+  if (units.len() == 0) {
+    return;
+  }
+  unsafe {
+    let bytes = 2 * units.len();
+    let at = __alloc(bytes);
+    for n in 0..units.len() {
+      __store_u8(at + (2 * n) as usize, (units[n] & 0xFFu16) as u8);
+      __store_u8(at + (2 * n + 1) as usize, (units[n] >> 8u16) as u8);
+    }
+    let sent = 0;
+    while (sent < units.len()) {
+      let count = if (units.len() - sent < TEXT_UNITS) { units.len() - sent } else { TEXT_UNITS };
+      type_units(at + (2 * sent) as usize, count);
+      sent += count;
+    }
+    __free(at, bytes);
+  }
+}
+
+// Gives the event `input` to the system. `format` is the size of the
+// display in points. `down` has one bit for each pointer button that is
+// down before the event, and the result has the bits after it.
+pub function give(format: frame.Format, down: i32, input: host.Input): i32 {
+  match (input) {
+    host.Pointer(p) => {
+      pointer(format, down, p);
+      return keys.after(p, down);
+    },
+    host.Key(k) => {
+      key(k);
+    },
+    host.Text(t) => {
+      text(t);
+    }
+  }
+  return down;
+}

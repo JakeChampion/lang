@@ -19,5 +19,8 @@ func TestMain(m *testing.M) {
 		key, value, _ := strings.Cut(e2eharness.SelfHostVerify, "=")
 		os.Setenv(key, value)
 	}
+	if _, set := os.LookupEnv("FERN_DEBUG_INTERP_SLOTS"); !set {
+		os.Setenv("FERN_DEBUG_INTERP_SLOTS", "1")
+	}
 	os.Exit(m.Run())
 }
