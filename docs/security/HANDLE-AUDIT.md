@@ -253,8 +253,21 @@ A mention on a path that returns before the `let` is not in the same run.
 
 A call that borrows the owner ends its borrow when it returns, unless it can keep the owner.
 A call can keep the owner in a result that can hold a handle.
-It can also keep the owner in another argument that can hold a handle, such as a cell.
-A written lambda and a deferred action can run later, so a mention in one of them does not end.
+It can also keep the owner in a slot of another argument or of the receiver.
+A slot is a cell whose payload can hold a handle.
+A function value and a trait object can hold such a cell, so each is a slot.
+The signature of the callee decides this, and its body does not.
+An argument that is a handle with no cell, such as a `Writer`, keeps nothing.
+
+A written lambda and a deferred action can run later than the place where they are written.
+A mention in a lambda ends when the lambda ran for the last time.
+The proof needs one local that holds the lambda.
+Each mention of that local must be the callee of a call.
+No run can go from the `let` to such a call.
+The result of each call must be a type that cannot hold a handle.
+A deferred action in a loop body runs at the end of each round.
+A mention in it ends when the `let` is after the loop.
+A deferred action outside each loop runs at the exit of the function, so its mention does not end.
 A loop deeper than the binding of the owner runs the `let` again on the same value.
 The `let` takes nothing there.
 
@@ -303,7 +316,13 @@ A use of a loan after the end of its value is `E050`.
 | A field taken by a `let` while a copy of a result of a call borrows the owner, or while a lambda holds that result | `E051` | `diag_e051_field_taken_after_copied_result`, `diag_e051_field_taken_after_result_in_lambda` |
 | A field taken by a `let` while an alias holds the owner | `E051` | `diag_e051_field_taken_after_alias` |
 | A field taken by a `let` while an earlier `let` borrows the same field | `E051` | `diag_e051_field_taken_while_field_borrowed` |
-| A field taken by a `let` after a call that can keep the owner in a cell | `E051` | `diag_e051_field_taken_after_cell_store` |
+| A field taken by a `let` after a call that can keep the owner in a cell | `E051` | `diag_e051_field_taken_after_cell_store`, `diag_e051_field_taken_after_method_cell_store` |
+| A field taken by a `let` after a call that has the owner and a function value as arguments | `E051` | `diag_e051_field_taken_after_function_value_call` |
+| A field taken by a `let` after a call that has the owner and a handle with no cell as arguments, or as receiver | accepted | `handle_field_taken_after_slotless_call` |
+| A field taken by a `let` after the last call of a lambda that reads the owner, or after a loop whose body defers a read of the owner | accepted | `handle_field_taken_after_last_run` |
+| A field taken by a `let` before a later call of a lambda that reads the owner | `E051` | `diag_e051_field_taken_before_lambda_runs` |
+| A field taken by a `let` while the result of a lambda that reads the owner is live | `E051` | `diag_e051_field_taken_after_lambda_result` |
+| A field taken by a `let` after a `defer` that reads the owner, outside each loop or in the same round | `E051` | `diag_e051_field_taken_before_deferred_read`, `diag_e051_field_taken_in_round_of_deferred_read` |
 | A field taken by a `let` in a loop deeper than the binding of its owner | `E051` | `diag_e051_field_taken_in_loop`, `diag_e051_foreach_field_local_inner_loop` |
 | Loans that end before an alias of the owner, or a field of the owner, moves | accepted | `handle_loans_end_before_the_move` |
 | A field moved by a call while a result of a call borrows the owner | `E050` | `diag_e050_field_arg_after_live_loan` |
