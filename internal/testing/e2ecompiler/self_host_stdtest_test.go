@@ -691,6 +691,8 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"opus_pitch_doubling", langSrcAbs(t, "tests/stdlib/opus_pitch_doubling_test.fern"), ""},
 		{"net_broadcast", langSrcAbs(t, "tests/stdlib/net_broadcast_test.fern"), ""},
 		{"net_multicast", langSrcAbs(t, "tests/stdlib/net_multicast_test.fern"), ""},
+		{"mdns", langSrcAbs(t, "tests/stdlib/mdns_test.fern"), ""},
+		{"mdns_net", langSrcAbs(t, "tests/stdlib/mdns_net_test.fern"), ""},
 		{"android_draw", langSrcAbs(t, "tests/stdlib/android_draw_test.fern"), ""},
 		{"android_motion", langSrcAbs(t, "tests/stdlib/android_motion_test.fern"), ""},
 		{"android_trace", langSrcAbs(t, "tests/stdlib/android_trace_test.fern"), ""},

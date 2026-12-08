@@ -155,6 +155,13 @@ The result is a `qr.Code`: the version, the mask, and the modules row by row.
 `Code.text(border, invert)` draws the symbol with Unicode half blocks, two rows for each line of text.
 The module does not decode a symbol.
 
+`std/mdns` finds and announces services on the local link with multicast DNS and DNS-based service discovery.
+`mdns.browse(kind, timeout)` asks the IPv4 group one time and gives a `Sighting` for each instance that answers.
+A responder opens a group socket with `mdns.open`, sends `mdns.announce`, and answers queries with `mdns.serve` or `mdns.answer_next`.
+The message functions `browse_query`, `announcement`, `goodbye`, `response_to`, `legacy_response` and `sightings` open no socket, so they also work on WASI.
+The responder does not probe for a name that is in use.
+`std/dns` has the SRV and TXT record types, and `dns.decode_mdns` reads a message whose class fields hold the cache-flush bit.
+
 `convert.TryFrom[T, E]` and `convert.TryInto[T, E]` preserve the concrete error type `E` in their results.
 Use an error type that implements `error.Error` and `cmp.Display`.
 The conversion traits do not convert errors to strings.
