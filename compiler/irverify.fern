@@ -145,7 +145,7 @@ pub function elem_width_ok(kt: i32, w: i32): boolean {
 
 // The widths of a conversion that the backends read. An int_extend and an
 // int_wrap of the pointer width are no-ops on a 64-bit target. An i32_to_f64
-// reads 64 as an i64 source and 0 or 32 as an i32 source. An f64_to_i64 reads
+// or an int_to_f32 reads 64 as an i64 source and 0 or 32 as an i32 source. An f64_to_i64 reads
 // the pointer width as the pointer type. Each other conversion has no width.
 function conv_width_refusal(kt: i32, w: i32): string {
   let p = ir.width_ptr();
@@ -155,7 +155,7 @@ function conv_width_refusal(kt: i32, w: i32): string {
   if (kt == ir.K_INT_WRAP || kt == ir.K_F64_TO_I64) {
     return if (w == 0 || w == p) { "" } else { "0 or the pointer width" };
   }
-  if (kt == ir.K_I32_TO_F64) {
+  if (kt == ir.K_I32_TO_F64 || kt == ir.K_INT_TO_F32) {
     return if (w == 0 || w == 32 || w == 64 || w == p) { "" } else { "0, 32, 64 or the pointer width" };
   }
   if (kt == ir.K_F64_TO_I32 || kt == ir.K_INT_CAST || kt == ir.K_U32_WRAP) {

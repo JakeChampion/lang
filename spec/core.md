@@ -622,6 +622,7 @@ is the number of slots it leaves.
 | `br_table` | 594 | 1 | 0 |
 | `variant_index` | 595 | 1 | 1 |
 | `udp_multicast` | 596 | 4 | 1 |
+| `int_to_f32` | 597 | 1 | 1 |
 <!-- END ir_effects_run -->
 
 `vpermute` preserves all lane bits in two 128-bit inputs.

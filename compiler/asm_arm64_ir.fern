@@ -3183,7 +3183,7 @@ function ssa_funary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
     s = s.write("    fcvt s0, " + ssa_fsrc(reg_of, v, "d0") + "\n    fcvt " + d + ", s0\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
-  if (k == ir.K_I32_TO_F64) {
+  if (ssa.int_to_float(k)) {
     s = ssa_read(reg_of, v, "x4", s);
     let src = ssa_src(reg_of, v, "x4");
     let op = "scvtf";
@@ -3194,7 +3194,11 @@ function ssa_funary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
       }
     }
     let d = ssa_fdst(reg_of, ins.result);
-    s = s.write("    " + op + " " + d + ", " + src + "\n");
+    if (k == ir.K_INT_TO_F32) {
+      s = s.write("    " + op + " s0, " + src + "\n    fcvt " + d + ", s0\n");
+    } else {
+      s = s.write("    " + op + " " + d + ", " + src + "\n");
+    }
     return ssa_fput(reg_of, ins.result, d, s);
   }
   s = ssa_fread(reg_of, v, "d0", s);
@@ -3214,7 +3218,7 @@ function ssa_funary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
 
 function ssa_funary_direct(ins: ssa.SInst): boolean {
   let k = ins.ir_kind;
-  return ssa_fmath_op(k) != "" || k == ir.K_F32_ROUND || k == ir.K_I32_TO_F64 && ssa.op_width(ins) != 0 || k == ir.K_F64_TO_I32 || k == ir.K_F64_TO_I64;
+  return ssa_fmath_op(k) != "" || k == ir.K_F32_ROUND || ssa.int_to_float(k) && ssa.op_width(ins) != 0 || k == ir.K_F64_TO_I32 || k == ir.K_F64_TO_I64;
 }
 
 function ssa_load_abi_args(reg_of: i32[], args: i32[], count: i32, s: asmcore.EmitState): asmcore.EmitState {
