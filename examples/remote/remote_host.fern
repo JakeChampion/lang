@@ -8,6 +8,9 @@
 // as 64 hexadecimal digits. The host accepts one pairing with the secret.
 // It keeps the keys of its clients in memory. With SESSIONS, it stops
 // after that number of sessions.
+import "std/hex";
+import "std/i32";
+import "std/net";
 import "std/video/frame";
 import "./host";
 import "./serve";
@@ -17,7 +20,36 @@ const WIDTH: i32 = 320;
 
 const HEIGHT: i32 = 200;
 
+function usage(): i32 {
+  eprint("usage: remote_host ADDRESS PORT KEY SECRET [SESSIONS]");
+  return 2;
+}
+
 function main(): i32 {
+  let argv = args();
+  if (argv.len() < 5) {
+    return usage();
+  }
+  let Ok(address) = net.ip_parse(argv[1]) else {
+    return usage();
+  };
+  let Ok(port) = i32.parse_i32(argv[2]) else {
+    return usage();
+  };
+  let Ok(key) = hex.decode(argv[3]) else {
+    return usage();
+  };
+  let Ok(secret) = hex.decode(argv[4]) else {
+    return usage();
+  };
+  let sessions = 0;
+  if (argv.len() > 5) {
+    let Ok(n) = i32.parse_i32(argv[5]) else {
+      return usage();
+    };
+    sessions = n;
+  }
   let format = frame.Format { width: WIDTH, height: HEIGHT };
-  return serve.run(args(), "remote_host", format, (tick: i32): Option[u32[]] => Some(source.picture(format, tick)), (input: host.Input): void => { print(serve.describe(input)); });
+  let s = serve.Settings { address: address, port: port, key: key, secret: secret, pins: [], sessions: sessions };
+  return serve.run(s, "remote_host", format, (tick: i32): Option[u32[]] => Some(source.picture(format, tick)), (input: host.Input): void => { print(serve.describe(input)); }, (port: i32, public_key: u8[]): void => {}, (client: u8[]): void => {});
 }

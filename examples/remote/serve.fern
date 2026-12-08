@@ -3,7 +3,6 @@
 // to the operating system. It keeps the keys of its clients in memory.
 import "std/clock";
 import "std/hex";
-import "std/i32";
 import "std/net";
 import "std/option";
 import "std/video/frame";
@@ -66,47 +65,31 @@ function serve(own p: peer.Peer, number: i32, format: frame.Format, picture: (i3
   return (pin, latest);
 }
 
-function usage(name: string): i32 {
-  eprint("usage: " + name + " ADDRESS PORT KEY SECRET [SESSIONS]");
-  return 2;
-}
+// What the host program needs to start. `key` is the private key of the
+// host. `secret` is the pairing secret, or empty for a host that accepts
+// no pairing. `pins` has the public keys of the clients that the host
+// keeps. With `sessions` above 0, the host stops after that number of
+// sessions.
+pub struct Settings { address: net.IpAddr, port: i32, key: u8[], secret: u8[], pins: u8[][], sessions: i32 }
 
-// Runs the host program `name` with the arguments `argv`. `picture` gives
-// the picture for a tick of the picture clock, or None when the display did
-// not change: then the host shows the last picture again. Each picture has
-// the size `format`. `give` gets each input event of a client.
-pub function run(argv: [string], name: string, format: frame.Format, picture: (i32) => Option[u32[]], give: (host.Input) => void): i32 {
-  if (argv.len() < 5) {
-    return usage(name);
-  }
-  let Ok(address) = net.ip_parse(argv[1]) else {
-    return usage(name);
-  };
-  let Ok(port) = i32.parse_i32(argv[2]) else {
-    return usage(name);
-  };
-  let Ok(key) = hex.decode(argv[3]) else {
-    return usage(name);
-  };
-  let Ok(secret) = hex.decode(argv[4]) else {
-    return usage(name);
-  };
-  let sessions = 0;
-  if (argv.len() > 5) {
-    let Ok(n) = i32.parse_i32(argv[5]) else {
-      return usage(name);
-    };
-    sessions = n;
-  }
-  let Ok(id) = session.identity(key) else {
+// Runs the host program `name`. `picture` gives the picture for a tick of
+// the picture clock, or None when the display did not change: then the host
+// shows the last picture again. Each picture has the size `format`. `give`
+// gets each input event of a client. `ready` gets the port and the public
+// key of the host when the host listens. `paired` gets the public key of
+// each client that completes a pairing.
+pub function run(s: Settings, name: string, format: frame.Format, picture: (i32) => Option[u32[]], give: (host.Input) => void, ready: (i32, u8[]) => void, paired: (u8[]) => void): i32 {
+  let Ok(id) = session.identity(s.key) else {
     eprint(name + ": the key is not valid");
     return 2;
   };
-  if (secret.len() != session.KEY_LEN) {
+  if (s.secret.len() != 0 && s.secret.len() != session.KEY_LEN) {
     eprint(name + ": the secret is not valid");
     return 2;
   }
-  let Some(listener) = link.listen(address, port) else {
+  let secret = s.secret;
+  let sessions = s.sessions;
+  let Some(listener) = link.listen(s.address, s.port) else {
     eprint(name + ": cannot listen");
     return 1;
   };
@@ -116,7 +99,8 @@ pub function run(argv: [string], name: string, format: frame.Format, picture: (i
   };
   print("listening " + bound.to_string());
   print("key " + hex.encode(id.public_key));
-  let pins: u8[][] = [];
+  ready(bound, id.public_key);
+  let pins = s.pins;
   let latest: u32[] = [];
   let done = 0;
   while (sessions == 0 || done < sessions) {
@@ -132,6 +116,7 @@ pub function run(argv: [string], name: string, format: frame.Format, picture: (i
       pins = pins.append(pin);
       secret = [];
       print("paired " + hex.encode(pin));
+      paired(pin);
     }
   }
   let closed = net.close(listener);
