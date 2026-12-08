@@ -69,7 +69,7 @@ function inspect(source: string, mode: string): string {
     if (mode == "subst" || mode == "missing") {
         let bindings: ast.TypedBinding[] = [];
         if (mode == "subst") { bindings = bindings.append(ast.TypedBinding { name: "n", ty: typeinfo.TypeFloat(typeinfo.TypeFloat { width: 32, polymorphic: false }) }); }
-        let args: ast.Expr[] = [ast.ExprIdent(ast.ExprIdent { name: "n", line: 0, col: 0, ty: "f32", builtin: false })];
+        let args: ast.Expr[] = [ast.ExprIdent(ast.ExprIdent { name: "n", line: 0, col: 0, ty: "f32", builtin: false, slot: 0 })];
         result = [];
         for st in body { result = result.append(callsubst.subst_fcall_one(st, "g", "hoisted", args, bindings)); }
     }
