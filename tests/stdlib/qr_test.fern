@@ -331,6 +331,16 @@ function test_errors(): test.TestOutcome {
   return test.assert_true(bad_mask(qr.encode_with([], qr.Ecc.Low, 1, 40, -2)) == -2);
 }
 
+function test_error_text(): test.TestOutcome {
+  if (qr.QrError.TooLong(2954).to_string() != "qr: no permitted version holds 2954 bytes") {
+    return test.fail("TooLong");
+  }
+  if (qr.QrError.BadVersion(41).to_string() != "qr: version 41 is not permitted") {
+    return test.fail("BadVersion");
+  }
+  return test.assert_eq(qr.QrError.BadMask(-2).to_string(), "qr: mask -2 is not in -1 to 7");
+}
+
 function test_text(): test.TestOutcome {
   let Ok(c) = qr.encode("hello".as_bytes(), qr.Ecc.Medium) else {
     return test.fail("hello");
@@ -361,6 +371,7 @@ function main(): i32 {
   r = r.it("capacity", test_capacity);
   r = r.it("smallest version", test_smallest_version);
   r = r.it("errors", test_errors);
+  r = r.it("error text", test_error_text);
   r = r.it("text", test_text);
   return r.finish();
 }
