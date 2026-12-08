@@ -1,0 +1,167 @@
+// An array or a tuple literal owns what it holds only when each part that can
+// hold a handle is owned, as a struct literal does. Here the Writer is a
+// borrowed parameter, so the caller keeps it, and `close_all` or `close_first`
+// would close it a second time. The refusal is the same for the literal as an
+// argument and for a local that the literal initializes. The controls give
+// the literal an `own` parameter, a local at its last use, or a new Writer.
+// A literal in a loop is a new value on each turn, so it can take a local
+// or a match binder of that turn, or an element of an array that the loop
+// takes.
+
+function closed(own w: Writer): i32 {
+  match (w.close()) {
+    Ok(_) => {
+      return 1;
+    },
+    Err(_) => {
+      return 0;
+    }
+  }
+}
+
+function close_all(own ws: Writer[]): i32 {
+  let n = 0;
+  for w in ws {
+    match (w.close()) {
+      Ok(_) => {
+        n += 1;
+      },
+      Err(_) => {}
+    }
+  }
+  return n;
+}
+
+function close_first(own pair: (Writer, i32)): i32 {
+  return closed(pair.0) + pair.1;
+}
+
+function size(own rows: Writer[][]): i32 {
+  return rows.len();
+}
+
+function array_argument(w: Writer): i32 {
+  return close_all([w]);
+}
+
+function tuple_argument(w: Writer): i32 {
+  return close_first((w, 1));
+}
+
+function array_local(w: Writer): i32 {
+  let ws = [w];
+  return close_all(ws);
+}
+
+function nested_array_local(w: Writer): i32 {
+  let rows = [[w]];
+  return size(rows);
+}
+
+function array_in_loop(source: Writer[]): i32 {
+  let last: Writer[] = [];
+  for w in source {
+    last = [w];
+  }
+  return close_all(last);
+}
+
+function borrowed_elements(source: Writer[]): i32 {
+  let n = 0;
+  for w in source {
+    let one = [w];
+    n += close_all(one);
+  }
+  return n;
+}
+
+function local_with_later_use(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let ws = [w];
+  let n = close_all(ws);
+  w.close()?;
+  return Ok(n);
+}
+
+function own_parameter(own w: Writer): i32 {
+  return close_all([w]);
+}
+
+function own_parameter_in_local(own w: Writer): i32 {
+  let ws = [w];
+  return close_all(ws);
+}
+
+function own_parameter_in_tuple(own w: Writer): i32 {
+  return close_first((w, 1));
+}
+
+function local_at_last_use(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  return Ok(close_all([w]));
+}
+
+function local_in_local(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let ws = [w];
+  return Ok(close_all(ws));
+}
+
+function new_writers(path: string): Result[i32, IoError] {
+  return Ok(close_all([open_writer(path)?, open_writer(path)?]));
+}
+
+struct Box { w: Writer }
+
+function close_box(own b: Box): i32 {
+  return closed(b.w);
+}
+
+function locals_in_loop(path: string, turns: i32): Result[i32, IoError] {
+  let n = 0;
+  for i in 0..turns {
+    let w = open_writer(path)?;
+    let ws = [w];
+    n += close_all(ws);
+    let v = open_writer(path)?;
+    let b = Box { w: v };
+    n += close_box(b);
+  }
+  return Ok(n);
+}
+
+function binder_in_loop(path: string, turns: i32): i32 {
+  let n = 0;
+  for i in 0..turns {
+    match (open_writer(path)) {
+      Ok(w) => {
+        let ws = [w];
+        n += close_all(ws);
+      },
+      Err(_) => {}
+    }
+  }
+  return n;
+}
+
+function moved_elements(own source: Writer[]): i32 {
+  let n = 0;
+  for w in source {
+    let one = [w];
+    n += close_all(one);
+  }
+  return n;
+}
+
+function length(ws: Writer[]): i32 {
+  return ws.len();
+}
+
+function borrowed_and_read(w: Writer): i32 {
+  let ws = [w];
+  return length(ws) + length([w]);
+}
+
+function main(): i32 {
+  return 0;
+}
