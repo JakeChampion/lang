@@ -21029,7 +21029,7 @@ function ocl_callback_result(c: ast.ExprCall, ref: parser.TypeRef, facts: OclFac
 function ocl_dynamic_call(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
   let ref = parser.ref_ungroup(parser.parse_type_ref(ocl_callable_spelling(c.callee, facts)));
   let callback = ocl_callback_result(c, ref, facts);
-  if (!callback && (facts.summary || !ocl_handle_or_callback(parser.parse_type_ref(c.ty)))) {
+  if (!callback && (facts.summary || !ocl_holds_handle_or_callback(c.ty, facts.factories.decls))) {
     return [];
   }
   let out = ocl_flatten(ocl_environment(ocl_value(c.callee, facts)));
@@ -21282,6 +21282,11 @@ function ocl_tracks_assignment(def: OclDef, decls: OwnDecls): boolean {
       }
     }
   }
+  return ocl_holds_handle_or_callback(spelling, decls);
+}
+
+// A declared type with a handle in a part counts, as a built-in handle does.
+function ocl_holds_handle_or_callback(spelling: string, decls: OwnDecls): boolean {
   return spelling.len() > 0 && (ocl_handle_or_callback(parser.parse_type_ref(spelling)) || ow_handle_kinds(spelling, decls, []).len() > 0);
 }
 

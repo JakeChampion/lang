@@ -1,0 +1,32 @@
+// spec: RH-72
+// A record that holds a handle borrows from each capture of the closure that
+// returns it. An `own` parameter that takes the captured record ends the
+// loan.
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+struct Box { value: Handle }
+struct Pair { a: Box, b: Box }
+
+function eat_pair(own p: Pair): i32 {
+  return p.a.value.close() + p.b.value.close();
+}
+
+function peek_box(b: Box): i32 {
+  return b.value.fd;
+}
+
+function keep(first: i32): i32 {
+  let p = Pair { a: Box { value: Handle { fd: first } }, b: Box { value: Handle { fd: 2 } } };
+  let f = (): Box => p.a;
+  let r = f();
+  let n = eat_pair(p);
+  return n + peek_box(r);
+}
+
+function main(): i32 {
+  return keep(1);
+}
