@@ -21026,10 +21026,19 @@ function ocl_callback_result(c: ast.ExprCall, ref: parser.TypeRef, facts: OclFac
   return c.ty == "fn" || parser.ref_is_fn_value(parser.parse_type_ref(c.ty)) || util.has_str(facts.tparams, c.ty) || parser.ref_is_fn_value(parser.parse_type_ref(result)) || util.has_str(facts.tparams, result);
 }
 
+// The result of the call can hold a handle of the callee. A method lends
+// through its own rows, so a declared type counts only for a function value.
+function ocl_lent_result(c: ast.ExprCall, ref: parser.TypeRef, facts: OclFacts): boolean {
+  if (ocl_handle_or_callback(parser.parse_type_ref(c.ty))) {
+    return true;
+  }
+  return ref.is_fn && ow_handle_kinds(c.ty, facts.factories.decls, []).len() > 0;
+}
+
 function ocl_dynamic_call(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
   let ref = parser.ref_ungroup(parser.parse_type_ref(ocl_callable_spelling(c.callee, facts)));
   let callback = ocl_callback_result(c, ref, facts);
-  if (!callback && (facts.summary || !ocl_handle_or_callback(parser.parse_type_ref(c.ty)))) {
+  if (!callback && (facts.summary || !ocl_lent_result(c, ref, facts))) {
     return [];
   }
   let out = ocl_flatten(ocl_environment(ocl_value(c.callee, facts)));

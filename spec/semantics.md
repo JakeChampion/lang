@@ -276,6 +276,8 @@ of them.
 | `RH-68` | `docs/security/HANDLE-AUDIT.md` | A method lends its receiver to its result, so a handle that a method reads out of a record, used after the close, is refused (`E050`) | `diag_e050_handle_returned_by_method` |
 | `RH-69` | `docs/security/HANDLE-AUDIT.md` | The binder of `if let` and of `let ... else`, a local that an `if`, a `match` or a block gives a handle, and the result of a generic call or of a method are usable before the close | `handle_yielders_used_before_the_close` |
 | `RH-70` | `docs/security/HANDLE-AUDIT.md` | A loan of a sibling field, and a loan used before a field move, stay usable, and each name of a destructured let in a loop body and each for-each variable is fresh each round | `handle_field_moved_beside_other_loans` |
+| `RH-71` | `docs/security/HANDLE-AUDIT.md` | The result of a closure that can hold a handle of a declared type borrows from each capture of the closure, so a use of it after the consume of a capture is refused (`E050`) | `diag_e050_declared_handle_returned_by_closure` |
+| `RH-72` | `docs/security/HANDLE-AUDIT.md` | The result of a closure that captures a handle of a declared type is usable before the consume, and a result of plain data is usable after it | `declared_handle_closure_results_used_before_the_close` |
 
 | `OR-01` | `docs/OWNED-RESULTS.md` | A checked owned result remains available through generic callbacks, function-valued fields, and nested fields of named locals. `checked_owned_nested_results` covers scalar copies before a field transfer | `checked_owned_results` |
 | `OR-02` | `docs/OWNED-RESULTS.md` | An owned generic result cannot transfer a borrowed parameter without a copy contract (`E051`) | `diag_e051_checked_result_borrows` |
