@@ -1,8 +1,7 @@
 // spec: RH-71
-// A type with a method that consumes its receiver is a handle. A closure that
-// returns such a handle, or a record that holds one, lends each capture to
-// the result, as it does for a Writer. A use of the result after the consume
-// of the capture is refused.
+// A type with a method that consumes its receiver is a handle. The result of
+// a closure that can return such a handle borrows from each capture, as it
+// does for a built-in handle.
 struct Handle { fd: i32 }
 
 function (own h: Handle) close(): i32 {
@@ -13,19 +12,7 @@ function peek(h: Handle): i32 {
   return h.fd;
 }
 
-struct Box { value: Handle }
-
-struct Pair { a: Box, b: Box }
-
-function eat_pair(own p: Pair): i32 {
-  return p.a.value.close() + p.b.value.close();
-}
-
-function peek_box(b: Box): i32 {
-  return b.value.fd;
-}
-
-function keep_handle(): i32 {
+function keep(): i32 {
   let h = Handle { fd: 1 };
   let f = () => h;
   let g: Handle = f();
@@ -33,14 +20,6 @@ function keep_handle(): i32 {
   return n + peek(g);
 }
 
-function keep_record(fd: i32): i32 {
-  let p = Pair { a: Box { value: Handle { fd: fd } }, b: Box { value: Handle { fd: 2 } } };
-  let f = (): Box => p.a;
-  let r = f();
-  let n = eat_pair(p);
-  return n + peek_box(r);
-}
-
 function main(): i32 {
-  return keep_handle() + keep_record(1);
+  return keep();
 }

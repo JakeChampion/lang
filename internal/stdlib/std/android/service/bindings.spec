@@ -14,6 +14,7 @@ android.app.Notification$Action$Builder <init>(ILjava/lang/CharSequence;Landroid
 android.app.Notification$MediaStyle <init>()V setMediaSession setShowActionsInCompactView
 android.os.PowerManager newWakeLock PARTIAL_WAKE_LOCK
 android.os.PowerManager$WakeLock acquire()V release()V
-android.net.wifi.WifiManager createWifiLock(ILjava/lang/String;)Landroid/net/wifi/WifiManager$WifiLock; WIFI_MODE_FULL_HIGH_PERF
+android.net.wifi.WifiManager createWifiLock(ILjava/lang/String;)Landroid/net/wifi/WifiManager$WifiLock; createMulticastLock WIFI_MODE_FULL_HIGH_PERF
 android.net.wifi.WifiManager$WifiLock acquire release
+android.net.wifi.WifiManager$MulticastLock acquire release
 android.R$drawable ic_btn_speak_now ic_menu_close_clear_cancel ic_media_play

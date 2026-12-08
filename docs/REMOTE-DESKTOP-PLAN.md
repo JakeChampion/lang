@@ -92,7 +92,7 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | `std/async` in an app | Not proven | The reactor is epoll. No example app uses `std/async`. M2 must prove it. |
 | Permissions in the manifest | Present | `-apk-permission` and `[android] permissions` in `fern.toml`. |
 | Key storage | Present | `std/android/keystore`. No run on a physical device is on record. |
-| Multicast lock | Absent, #19786 | |
+| Multicast lock | Present | `std/android/service`: `receive_multicast` and `release_multicast` hold a `WifiManager.MulticastLock`. The app needs the `CHANGE_WIFI_MULTICAST_STATE` permission. No run on a physical device is on record. |
 | Tests with no phone | Present | `std/android/ui/sim`, the mock NDK libraries of `tests/stdlib/android_*`, and the API 36 emulator in `.github/workflows/android.yml`. |
 | Tests on a phone | Absent | No physical device is in CI. `docs/VIDEO-CODECS.md` has no physical-device run. |
 
@@ -283,8 +283,9 @@ Mac comes first, because CI can test it today.
    that order. The `macos-15` lane tests each step.
 5. **`std/objc`** (#19784), then one captured frame from ScreenCaptureKit
    (M1 host half). `examples/remote/mac/capture.fern` has the stream and
-   `one_frame.fern` prints one picture. The host program for macOS that
-   sends the pictures to a client is not done.
+   `one_frame.fern` prints one picture. `examples/remote/mac/remote_host.fern`
+   sends the pictures to a client, and `TestArm64DarwinRemoteHost` runs it
+   with a client process on the macOS lane.
 6. **Application bundle and signature** (#19785), so that the permissions
    stay after a build. `fern -app` is done. A test of a kept permission
    needs a Mac and a person to approve the prompt.

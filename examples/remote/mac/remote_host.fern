@@ -1,0 +1,26 @@
+// The host for macOS. It sends the pictures of the first display to one
+// client at a time and prints the input events of the client. It does not
+// give the input events to the system yet. The first run makes the system
+// ask for the Screen Recording permission.
+//
+//   remote_host ADDRESS PORT KEY SECRET [SESSIONS]
+//
+// The arguments are those of `../remote_host.fern`.
+import "std/option";
+import "../serve";
+import "./capture";
+
+const OPEN_MILLIS: i32 = 10000;
+
+function main(): i32 {
+  let c = match (capture.open(OPEN_MILLIS)) {
+    Ok(c) => c,
+    Err(e) => {
+      eprint("remote_host: " + e.message());
+      return 1;
+    },
+  };
+  let code = serve.run(args(), "remote_host", c.size(), (tick: i32): Option[u32[]] => capture.newest(c));
+  capture.close(c);
+  return code;
+}

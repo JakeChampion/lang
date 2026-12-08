@@ -2,12 +2,13 @@
 // it shows against the capture source, sends one key press, and stops
 // after a number of pictures.
 //
-//   remote_view ADDRESS PORT KEY pair SECRET PICTURES
-//   remote_view ADDRESS PORT KEY known HOST_KEY PICTURES
+//   remote_view ADDRESS PORT KEY pair SECRET PICTURES [screen]
+//   remote_view ADDRESS PORT KEY known HOST_KEY PICTURES [screen]
 //
 // KEY is the private key of the client. SECRET is the pairing secret that
 // the host shows. HOST_KEY is the public key of a host from an earlier
-// pairing. Each is 64 hexadecimal digits.
+// pairing. Each is 64 hexadecimal digits. With `screen`, the host has a real
+// display: the client does not check the pictures, and it prints their size.
 import "std/clock";
 import "std/hex";
 import "std/i32";
@@ -26,7 +27,7 @@ const QUIET_NANOS: i64 = 10000000000i64;
 const KEY_A: i32 = 0x00070004;
 
 function usage(): i32 {
-  eprint("usage: remote_view ADDRESS PORT KEY pair|known SECRET|HOST_KEY PICTURES");
+  eprint("usage: remote_view ADDRESS PORT KEY pair|known SECRET|HOST_KEY PICTURES [screen]");
   return 2;
 }
 
@@ -37,7 +38,7 @@ function opening(mode: string, id: session.Identity, other: [u8]): Result[(u8, s
   return Ok((session.KNOWN, session.client_known(id, other)?));
 }
 
-function watch(own e: endpoint.ClientEnd, want: i64): i32 {
+function watch(own e: endpoint.ClientEnd, want: i64, screen: boolean): i32 {
   let seen = 0i64;
   let named = false;
   let last = clock.monotonic_nanos();
@@ -49,7 +50,10 @@ function watch(own e: endpoint.ClientEnd, want: i64): i32 {
     }
     if (e.viewer.shown > seen) {
       let n = (e.viewer.pixels[0] & 0xFFFFFF as u32) as i32;
-      if (e.viewer.pixels != source.picture(e.viewer.format, n)) {
+      if (screen && seen == 0i64) {
+        print("picture " + e.viewer.format.width.to_string() + " x " + e.viewer.format.height.to_string());
+      }
+      if (!screen && e.viewer.pixels != source.picture(e.viewer.format, n)) {
         eprint("remote_view: picture " + n.to_string() + " is not the picture of the source");
         e.close();
         return 1;
@@ -75,7 +79,8 @@ function watch(own e: endpoint.ClientEnd, want: i64): i32 {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 7 || argv[4] != "pair" && argv[4] != "known") {
+  let screen = argv.len() == 8 && argv[7] == "screen";
+  if (argv.len() != 7 && !screen || argv[4] != "pair" && argv[4] != "known") {
     return usage();
   }
   let Ok(address) = net.ip_parse(argv[1]) else {
@@ -105,5 +110,5 @@ function main(): i32 {
     eprint("remote_view: cannot connect");
     return 1;
   };
-  return watch(endpoint.client_end(peer.client(l, kind, first)), want as i64);
+  return watch(endpoint.client_end(peer.client(l, kind, first)), want as i64, screen);
 }
