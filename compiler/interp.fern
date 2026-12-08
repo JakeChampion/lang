@@ -4016,7 +4016,7 @@ function call_lane_builtin(heap: interpheap.Heap, name: string, width: i32, args
   if (verb == "of") {
     return lanes_of(width, args);
   }
-  if (verb == "load" && args.len() == 2) {
+  if ((verb == "load" || verb == "load_view") && args.len() == 2) {
     return lanes_load(width, args);
   }
   if (verb == "with" && args.len() == 3) {

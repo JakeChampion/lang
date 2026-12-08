@@ -632,6 +632,7 @@ lambda_tuple_return                                  0
 lanes_array_memory                                   0
 lanes_calls                                          0
 lanes_f32x4_ops                                      0
+lanes_float_view_load                                0
 lanes_f64x2_fma                                      0
 lanes_f64x2_ops                                      0
 lanes_generic_instances                              0
@@ -803,6 +804,7 @@ numeric_lossless_widening                            0
 numeric_module_limits                                0
 oob_empty_array_read                                 0
 oob_empty_view_read                                  0
+oob_float_lane_view_load_past_view                   0
 oob_index_below_guard                                0
 oob_index_negative                                   0
 oob_index_read                                       0

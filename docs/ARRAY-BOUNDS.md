@@ -68,6 +68,12 @@ index plus 16 is not more than the length. A load that is not in range aborts
 with the cause line of an index (`AB-15`), and so does a store (`AB-16`). The
 natives, wasm and the two interpreters agree.
 
+A float lane load reads an array or a view of floats (`__f32x4_load`,
+`__f32x4_load_view` and the `f64x2` forms). It is an access of one element for
+each lane. The index plus the lane count is not more than the length. For a view,
+the length is the length of the view, not the length of its storage
+(`oob_float_lane_view_load_past_view`).
+
 ## Proofs from accesses and loop versions (#15975)
 
 A write `a.with(i, v)` has no check when an access of the same index ran

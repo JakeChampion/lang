@@ -281,7 +281,9 @@ file, so the slice starts from facts rather than from §4's table:
   does not have. The first slice keeps lanes out of fields and elements and
   reaches memory through `__f64x2_load(xs, i)` and `__f64x2_with(xs, i, v)`,
   which answers the array with the lanes written at `i`. That is how a SIMD
-  kernel reads and writes an `f64[]` anyway.
+  kernel reads and writes an `f64[]` anyway. `__f64x2_load_view(xs, i)` and
+  `__f32x4_load_view(xs, i)` read a view, `[f64]` or `[f32]`: an array or a
+  part of an array, with no copy.
 - **wasm** is the stack machine over `i64` locals with `v128` used only inside
   the byte kernels; a lane value needs a `v128` local class of its own, so it
   is not the cheap backend §4 took it for.
