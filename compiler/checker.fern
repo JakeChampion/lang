@@ -25865,9 +25865,19 @@ function ow_fresh_arg(a: ast.Expr, ctx: OwnCtx): boolean {
   if (ow_expr_is_scalar(a, ctx)) {
     return true;
   }
-  // A function value lends what it captures.
+  // A function value lends what it captures. A declared function captures
+  // nothing, and so does a lambda that reads no name of the function.
+  if let ast.ExprLambda(lm) = a {
+    for name in astwalk.collect_lambda_idents(lm, []) {
+      if (ow_name_bound(ctx, name)) {
+        return false;
+      }
+    }
+    return true;
+  }
   if let typeinfo.TypeFunc(_) = check_expr(a, ctx.scope) {
-    return false;
+    let name = ow_ident_name(a);
+    return name.len() > 0 && !ow_name_bound(ctx, name) && ctx.scope.has_sig(name);
   }
   if (ow_expr_holds_no_handle(a, ctx)) {
     return true;
