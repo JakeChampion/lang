@@ -195,7 +195,7 @@ function borrowed_source(source: H[]): i32 { return keep(firsts(source)); }
 		{"value cell resource payload", `function f(box: Box): own Cell[Box] { return cell_new(box); }`, "E051"},
 		{"value cell generic payload", `function f[T](x: T): own Cell[T] { return cell_new(x); }`, "E051"},
 		{"value cell mutable payload", `function f(x: Cell[i32]): own Cell[Cell[i32]] { return cell_new(x); }`, "E051"},
-		{"value cell callback payload", `function f(x: () => i32): own Cell[() => i32] { return cell_new(x); }`, "E051"},
+		{"value cell callback payload", `function f(x: () => i32): own Cell[() => i32] { return cell_new(x); }`, "E057"},
 		{"value cell local shadow", `function take_cell(own c: Cell[i32]): i32 { return c.get(); } function f(borrowed: Cell[i32]): i32 { let cell_new = (n: i32): Cell[i32] => borrowed; return take_cell(cell_new(7)); }`, "E051"},
 		{"value cell parameter shadow", `function take_cell(own c: Cell[i32]): i32 { return c.get(); } function f(cell_new: (i32) => Cell[i32]): i32 { return take_cell(cell_new(7)); }`, "E051"},
 		{"own cell owned set", `function eat(own c: Cell[Box]): void {} function f(own s: Cell[Box], own b: Box): void { s.set(b); eat(s); }`, ""},

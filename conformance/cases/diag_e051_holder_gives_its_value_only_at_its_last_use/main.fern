@@ -1,0 +1,130 @@
+// A destructure or a read of a part takes the value of a local only when the
+// local owns the value and no later code reads it. A cell goes to an `own`
+// parameter only when it owns what it holds and no later code reads it.
+
+function shut(own w: Writer): i32 {
+  match (w.close()) {
+    Ok(_) => {
+      return 1;
+    },
+    Err(_) => {
+      return 0;
+    }
+  }
+}
+
+function take(own c: Cell[Writer]): Writer {
+  return c.get();
+}
+
+function shut_cell(own c: Cell[Writer]): i32 {
+  return shut(take(c));
+}
+
+function tuple_read_after(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let pair = (w, 1);
+  let (k, n) = pair;
+  let r = shut(k);
+  pair.0.write("late")?;
+  return Ok(n + r);
+}
+
+function tuple_destructured_two_times(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let pair = (w, 1);
+  let (k, n) = pair;
+  let (again, m) = pair;
+  return Ok(shut(k) + n + shut(again) + m);
+}
+
+function part_closed_two_times(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let pair = (w, 1);
+  return Ok(shut(pair.0) + shut(pair.0));
+}
+
+function tuple_is_a_borrow(pair: (Writer, i32)): i32 {
+  let (k, n) = pair;
+  return n + shut(k);
+}
+
+function alias_of_a_borrow(pair: (Writer, i32)): i32 {
+  let other = pair;
+  let (k, n) = other;
+  return n + shut(k);
+}
+
+// The tuple is not the last read of the local, so it borrows from the local.
+function tuple_borrows_the_local(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let pair = (w, 1);
+  let (k, n) = pair;
+  let r = shut(k);
+  w.write("late")?;
+  return Ok(n + r);
+}
+
+function destructure_in_a_loop(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let pair = (w, 1);
+  let r = 0;
+  for _ in 0..2 {
+    let (k, n) = pair;
+    r += shut(k) + n;
+  }
+  return Ok(r);
+}
+
+function destructure_in_a_branch(path: string, early: boolean): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let pair = (w, 1);
+  let r = 0;
+  if (early) {
+    let (k, n) = pair;
+    r = shut(k) + n;
+  }
+  pair.0.write("late")?;
+  return Ok(r);
+}
+
+function cell_read_after(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let cell = cell_new(w);
+  let r = shut_cell(cell);
+  cell.get().write("late")?;
+  return Ok(r);
+}
+
+function cell_closed_two_times(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let cell = cell_new(w);
+  return Ok(shut_cell(cell) + shut_cell(cell));
+}
+
+function cell_is_a_borrow(cell: Cell[Writer]): i32 {
+  return shut_cell(cell);
+}
+
+function cell_of_a_borrow(w: Writer): i32 {
+  return shut_cell(cell_new(w));
+}
+
+// The cell is not the last read of the local, so it borrows from the local.
+function cell_borrows_the_local(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let r = shut_cell(cell_new(w));
+  w.write("late")?;
+  return Ok(r);
+}
+
+function snapshot_is_a_borrow(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let cell = cell_new(w);
+  let snap = cell.get();
+  return Ok(shut(snap));
+}
+
+function main(): i32 {
+  return 0;
+}

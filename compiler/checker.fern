@@ -22775,7 +22775,7 @@ function ow_is_owned_scrutinee(e: ast.Expr, ctx: OwnCtx): boolean {
       }
       return !ow_name_bound(ctx, cid.name) && (ctx.fresh_scrut.has(cid.name) || ctx.fresh.has(cid.name) && !ow_expr_holds_no_handle(e, ctx));
     }
-    return ow_qualified_ctor(c.callee, ctx) || ow_fresh_method_result(c, ctx);
+    return ow_qualified_ctor(c.callee, ctx) || ow_fresh_method_result(c, ctx) || lu_keys(ctx).has(lu_key(c.line, c.col) + "!");
   }
   return ow_is_owned_expr(e, ctx);
 }
@@ -22794,7 +22794,7 @@ function ow_fresh_method_result(c: ast.ExprCall, ctx: OwnCtx): boolean {
 }
 
 function ow_fresh_builtin_methods(): string[] {
-  return ["Cell.replace", "Dir.open_dir", "Dir.open_reader", "Dir.open_writer", "Dir.open_reader_with", "Dir.open_writer_with"];
+  return ["Dir.open_dir", "Dir.open_reader", "Dir.open_writer", "Dir.open_reader_with", "Dir.open_writer_with"];
 }
 
 function ow_qualified_ctor(callee: ast.Expr, ctx: OwnCtx): boolean {
@@ -23088,19 +23088,19 @@ function ow_call_checked_result(c: ast.ExprCall, s: Scope): boolean {
 }
 
 function ow_value_cell_new(c: ast.ExprCall, ctx: OwnCtx): boolean {
-  if (c.args.len() != 1) {
-    return false;
-  }
+  return ow_cell_new(c, ctx) && ow_copyable_result(check_expr(c.args[0], ctx.scope), ctx);
+}
+
+// A call of the built-in `cell_new`.
+function ow_cell_new(c: ast.ExprCall, ctx: OwnCtx): boolean {
   if let ast.ExprIdent(id) = c.callee {
-    if (id.name == "cell_new" && ctx.scope.ident_binding(id) < 0 && !ctx.scope.has_sig(id.name)) {
-      return ow_copyable_result(check_expr(c.args[0], ctx.scope), ctx);
-    }
+    return id.name == "cell_new" && c.args.len() == 1 && ctx.scope.ident_binding(id) < 0 && !ctx.scope.has_sig(id.name);
   }
   return false;
 }
 
-// A variant construction or an array, tuple or map literal owns what it
-// holds: each part is owned or holds no handle.
+// A variant construction, a `cell_new` or an array, tuple or map literal
+// owns what it holds: each part is owned or holds no handle.
 function ow_parts_owned(parts: ast.Expr[], ctx: OwnCtx): boolean {
   for a in parts {
     if (!ow_is_owned_expr(a, ctx) && !ow_expr_holds_no_handle(a, ctx)) {
@@ -23198,7 +23198,7 @@ function ow_is_owned_expr(e: ast.Expr, ctx: OwnCtx): boolean {
       }
       match (c.callee) {
         ast.ExprIdent(cid) => {
-          if (ctx.ofuncs.ctors.has(cid.name) && !ow_ctor_name_taken(ctx, cid.name) || ow_builtin_variant(ctx, cid.name)) {
+          if (ctx.ofuncs.ctors.has(cid.name) && !ow_ctor_name_taken(ctx, cid.name) || ow_builtin_variant(ctx, cid.name) || ow_cell_new(c, ctx)) {
             return ow_parts_owned(c.args, ctx);
           }
           return cid.name == "share_unchecked" || !ow_name_bound(ctx, cid.name) && (ctx.fresh.has(cid.name) || ow_call_args_fresh(c, ctx)) || ow_callback_args_owned(c, ctx.last_use.get());
@@ -23255,7 +23255,7 @@ struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns:
 // last use is then a key, and so is a field that a literal based on its owner
 // writes again. A name that the body does not declare, such as a binding of a
 // REPL session, is a key where an assignment replaces it (`x = f(x)`).
-struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, flow: LuFlow, body: ast.Stmt[] }
+struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, deciding: Cell[string[]], flow: LuFlow, body: ast.Stmt[] }
 
 // A match or an if outside every loop, with the occurrences in each arm. One
 // run takes one arm, so an occurrence in one arm is not after one in another.
@@ -23326,12 +23326,6 @@ function lu_fact_stmt(st: ast.Stmt, own f: LuFacts): LuFacts {
         matched = lu_pattern_values(arm.pattern, m.scrutinee, matched);
       }
       return LuFacts { ...f, matched: matched, rebinds: lu_rebind_match(m, f.rebinds) };
-    },
-    ast.StmtExpr(x) => {
-      if let Some(set) = ow_cell_set(x.value) {
-        return LuFacts { ...f, sets: f.sets.append(LuVar { name: set.cell, init: set.payload }) };
-      }
-      return f;
     },
     ast.StmtFor(fo) => {
       if (fo.destr.binds.len() == 0 && !for_iter_is_range(fo.iter)) {
@@ -23501,6 +23495,9 @@ function lu_fact_expr(e: ast.Expr, own f: LuFacts): LuFacts {
       return LuFacts { ...f, escaping: esc, captured: cap };
     },
     ast.ExprCall(c) => {
+      if let Some(set) = ow_cell_set(e) {
+        f = LuFacts { ...f, sets: f.sets.append(LuVar { name: set.cell, init: set.payload }) };
+      }
       // The walk visits the callee next. A method call reads its receiver
       // whole, and its callee has no type. A field that holds a function has one.
       if let ast.ExprFieldAccess(fa) = c.callee {
@@ -23811,6 +23808,9 @@ function lu_update_parts(fx: LuFn, e: ast.Expr, replaced: string): Option[ast.Ex
       return Some(parts);
     }
   }
+  if (replaced.len() > 0 && lu_cell_content(u.recv) == replaced) {
+    return Some(parts);
+  }
   if let Some(inner) = lu_update_parts(fx, u.recv, replaced) {
     for p in inner {
       parts = parts.append(p);
@@ -23818,6 +23818,20 @@ function lu_update_parts(fx: LuFn, e: ast.Expr, replaced: string): Option[ast.Ex
     return Some(parts);
   }
   return Some(parts.append(u.recv));
+}
+
+// The name of the cell whose content `e` reads: `cell.get()` or
+// `cell.replace(v)`. A store of an update of that content into the same cell
+// holds the new values only.
+function lu_cell_content(e: ast.Expr): string {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      if ((fa.field == "get" || fa.field == "replace") && ow_is_cell(fa.obj)) {
+        return ow_ident_name(fa.obj);
+      }
+    }
+  }
+  return "";
 }
 
 // The new values of a field value `name.f.append(v)` in a self-update
@@ -23899,12 +23913,18 @@ function lu_parts_owned(fx: LuFn, target: string, parts: ast.Expr[], seen: strin
   return true;
 }
 
+// The read at `src` is the last read of the value of the name: no run reads
+// the name again, or an assignment replaces the value first.
+function lu_gives_value(fx: LuFn, src: ast.ExprIdent): boolean {
+  return lu_replaced_after(fx.body, src) || lu_is_last(fx, src) && !lu_read_repeats(fx, src, lu_binding_depth(fx, src.name));
+}
+
 function lu_part_owned(fx: LuFn, target: string, v: ast.Expr, seen: string[]): boolean {
   if (lu_fresh_value(fx, v) || lu_unpack_expr(fx, v)) {
     return true;
   }
   if let ast.ExprIdent(src) = v {
-    if (!lu_replaced_after(fx.body, src) && (!lu_is_last(fx, src) || lu_read_repeats(fx, src, lu_binding_depth(fx, src.name)))) {
+    if (!lu_gives_value(fx, src)) {
       return false;
     }
     return lu_owned_name(fx, src.name, seen.append(target)) || lu_moved_payload(fx, src.name, seen) || lu_moved_element(fx, src.name);
@@ -24566,8 +24586,8 @@ function lu_fresh_payload_value(fx: LuFn, e: ast.Expr): boolean {
   return found;
 }
 
-// An own parameter, a payload that a match took, or a fresh local declared
-// once outside a loop.
+// An own parameter, a payload that a match took, or a local declared once
+// outside a loop that is fresh or that owns what its initializer gave it.
 function lu_unpack_source_owned(fx: LuFn, name: string): boolean {
   return lu_unpack_source_in(fx, name, []);
 }
@@ -24579,7 +24599,24 @@ function lu_unpack_source_in(fx: LuFn, name: string, seen: string[]): boolean {
   if (lu_fresh_bound(fx, name) || lu_moved_payload(fx, name, seen)) {
     return true;
   }
-  return lu_decl_count(fx, name) == 1 && !util.has_str(fx.looped, name) && lu_fresh_init(fx, name);
+  return lu_decl_count(fx, name) == 1 && !util.has_str(fx.looped, name) && (lu_fresh_init(fx, name) || lu_owned_holder(fx, name, seen));
+}
+
+// A local that owns what its initializer gave it. The fresh locals are
+// decided first, without this rule. fx.deciding holds the locals that this
+// rule decides now: a local that is its own source is not owned.
+function lu_owned_holder(fx: LuFn, name: string, seen: string[]): boolean {
+  if (!fx.fresh_known) {
+    return false;
+  }
+  let open = fx.deciding.get();
+  if (util.has_str(open, name)) {
+    return false;
+  }
+  fx.deciding.set(open.append(name));
+  let owned = lu_owned_alias_in(fx, name, seen);
+  fx.deciding.set(open);
+  return owned;
 }
 
 // A payload of a match on an owned name at its last use. The match takes the
@@ -24661,7 +24698,7 @@ function lu_assigned_owned(fx: LuFn, name: string, e: ast.Expr, seen: string[]):
   }
   let inner: string[] = seen.append(name);
   if let ast.ExprIdent(src) = e {
-    return lu_assigned_name_owned(fx, src, inner) || lu_payload_of(fx, src, name);
+    return lu_gives_value(fx, src) && lu_assigned_name_owned(fx, src, inner) || lu_payload_of(fx, src, name);
   }
   return lu_unpack_expr_in(fx, e, inner);
 }
@@ -24842,8 +24879,10 @@ function lu_payload_elem_local(fx: LuFn, id: ast.ExprIdent): boolean {
   return false;
 }
 
-// A local declared once, outside a loop, from an own parameter at its last
-// use, and given only owned values after that.
+// A local declared once, outside a loop, that owns what its initializer gave
+// it, and given only owned values after that. The initializer is an owned
+// name at its last use, a destructure of one, or a literal, a variant or a
+// cell of owned values. A name in `seen` is on the path.
 function lu_owned_alias(fx: LuFn, name: string): boolean {
   return lu_owned_alias_in(fx, name, []);
 }
@@ -24855,12 +24894,13 @@ function lu_owned_alias_in(fx: LuFn, name: string, seen: string[]): boolean {
   if (lu_decl_count(fx, name) != 1 || util.has_str(fx.looped, name) || !lu_only_fresh_assigns(fx, name, [])) {
     return false;
   }
-  // The fields that a destructure takes from an own parameter or a fresh
-  // local at its last use are owned, as the source is.
+  let inner = seen.append(name);
+  // The fields that a destructure takes from an owned source at its last use
+  // are owned, as the source is.
   for u in fx.facts.unpacked {
     if (u.name == name) {
       if let ast.ExprIdent(src) = u.init {
-        return lu_unpack_source_owned(fx, src.name) && lu_is_last(fx, src);
+        return lu_unpack_source_in(fx, src.name, inner) && lu_is_last(fx, src);
       }
     }
   }
@@ -24868,26 +24908,50 @@ function lu_owned_alias_in(fx: LuFn, name: string, seen: string[]): boolean {
     return false;
   };
   if let Some(m) = lu_match_value(init) {
-    return lu_moved_match_value(fx, m, seen.append(name));
+    return lu_moved_match_value(fx, m, inner);
   }
   if let ast.ExprIdent(src) = init {
-    return lu_own_param(fx, src.name) && lu_is_last(fx, src);
+    return lu_unpack_source_in(fx, src.name, inner) && lu_is_last(fx, src);
   }
   if let ast.ExprStructLit(sl) = init {
-    return lu_owned_lit(fx, init, sl);
+    return lu_owned_lit(fx, init, sl, inner);
   }
-  return lu_owned_variant(fx, init);
+  if let Some(parts) = lu_literal_parts(fx, init) {
+    return lu_owned_values(fx, parts, inner);
+  }
+  return lu_owned_construction(fx, init, inner) || lu_taken_content(fx, init);
+}
+
+// The content that `replace` takes out of a cell that owns it.
+function lu_taken_content(fx: LuFn, init: ast.Expr): boolean {
+  if let ast.ExprUnary(u) = init {
+    return u.op == "try_" && lu_taken_content(fx, u.operand);
+  }
+  let ast.ExprCall(c) = init else {
+    return false;
+  };
+  let ast.ExprFieldAccess(field) = c.callee else {
+    return false;
+  };
+  return ast.receiver_tag(field.obj) == "Cell" && field.field == "replace" && lu_methods_of(fx.lenders, field).len() == 0 && lu_cell_owns(fx, c, field.obj);
+}
+
+function lu_owned_values(fx: LuFn, values: ast.Expr[], seen: string[]): boolean {
+  for v in values {
+    if (!lu_owned_value(fx, v, seen)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // A struct literal takes its base and the names that it sets. It owns them
-// when each is an own parameter, a payload that a match took or a fresh
-// local, at its last use. Each other field value that can hold a handle must
-// be fresh or an unpack.
-function lu_owned_lit(fx: LuFn, init: ast.Expr, sl: ast.ExprStructLit): boolean {
-  for v in lu_handle_values(fx, sl) {
-    if (!lu_owned_value(fx, v)) {
-      return false;
-    }
+// when each is an owned source (lu_unpack_source_owned) at its last use. Each
+// other field value that can hold a handle must be fresh, an unpack, or a
+// variant or a cell of owned values.
+function lu_owned_lit(fx: LuFn, init: ast.Expr, sl: ast.ExprStructLit, seen: string[]): boolean {
+  if (!lu_owned_values(fx, lu_handle_values(fx, sl), seen)) {
+    return false;
   }
   if (!sl.has_base) {
     return true;
@@ -24895,40 +24959,49 @@ function lu_owned_lit(fx: LuFn, init: ast.Expr, sl: ast.ExprStructLit): boolean 
   let Some(src) = lu_spread_source(fx, init) else {
     return false;
   };
-  return lu_unpack_source_owned(fx, src.name) && lu_is_last(fx, src);
+  return lu_unpack_source_in(fx, src.name, seen) && lu_is_last(fx, src);
 }
 
-function lu_owned_value(fx: LuFn, v: ast.Expr): boolean {
-  return lu_fresh_value(fx, v) || lu_unpack_expr(fx, v) || lu_owned_source(fx, v) || lu_owned_variant(fx, v);
+function lu_owned_value(fx: LuFn, v: ast.Expr, seen: string[]): boolean {
+  if (lu_fresh_value(fx, v) || lu_unpack_expr_in(fx, v, seen) || lu_owned_source(fx, v, seen) || lu_owned_construction(fx, v, seen)) {
+    return true;
+  }
+  if let ast.ExprStructLit(sl) = v {
+    return lu_owned_lit(fx, v, sl, seen);
+  }
+  if let Some(parts) = lu_literal_parts(fx, v) {
+    return lu_owned_values(fx, parts, seen);
+  }
+  return false;
 }
 
-// A variant construction owns what it holds: each argument is owned or holds
-// no handle.
-function lu_owned_variant(fx: LuFn, e: ast.Expr): boolean {
+// A variant construction or a `cell_new` owns what it holds: each argument
+// is owned or holds no handle.
+function lu_owned_construction(fx: LuFn, e: ast.Expr, seen: string[]): boolean {
   let ast.ExprCall(c) = e else {
     return false;
   };
   let ast.ExprIdent(id) = c.callee else {
     return false;
   };
-  if (!lu_variant_constructor(fx, id.name) || util.has_str(fx.params, id.name) || lu_decl_count(fx, id.name) > 0) {
+  if (!lu_variant_constructor(fx, id.name) && id.name != "cell_new" || !lu_plain_name_free(fx, id.name)) {
     return false;
   }
   for a in c.args {
     let ty = ast.expr_ty(a);
     let no_handle = ow_scalar_literal(a) || ty.len() > 0 && ow_holds_no_handle(ty, fx.lenders.decls);
-    if (!no_handle && !lu_owned_value(fx, a)) {
+    if (!no_handle && !lu_owned_value(fx, a, seen)) {
       return false;
     }
   }
   return true;
 }
 
-function lu_owned_source(fx: LuFn, e: ast.Expr): boolean {
+function lu_owned_source(fx: LuFn, e: ast.Expr, seen: string[]): boolean {
   let ast.ExprIdent(src) = e else {
     return false;
   };
-  return lu_unpack_source_owned(fx, src.name) && (lu_is_last(fx, src) || lu_replaced_after(fx.body, src));
+  return lu_unpack_source_in(fx, src.name, seen) && (lu_is_last(fx, src) || lu_replaced_after(fx.body, src));
 }
 
 // A named source at its last use transfers its payload to every yielding arm.
@@ -24998,9 +25071,93 @@ function lu_init_borrows(fx: LuFn, e: ast.Expr): boolean {
       if (lu_methods_of(fx.lenders, field).len() > 0) {
         return lu_call_site_borrows(fx, c);
       }
+      return lu_builtin_borrows(fx, c, field);
     }
   }
   return false;
+}
+
+// A built-in method of a value gives what its receiver or an argument holds,
+// when its result can hold a handle. `replace` takes the content out of its
+// cell, so its result borrows only when the cell does not own that content.
+function lu_builtin_borrows(fx: LuFn, c: ast.ExprCall, field: ast.ExprFieldAccess): boolean {
+  if (ast.expr_ty(field.obj).len() == 0 || c.ty.len() == 0 || ow_holds_no_handle(c.ty, fx.lenders.decls)) {
+    return false;
+  }
+  if (util.has_str(ow_fresh_builtin_method_names(), field.field) || lu_checked_result_call(fx, c)) {
+    return false;
+  }
+  if (ast.receiver_tag(field.obj) == "Cell" && field.field == "replace") {
+    return !lu_cell_owns(fx, c, field.obj);
+  }
+  if (lu_arg_may_borrow(fx, field.obj)) {
+    return true;
+  }
+  for a in c.args {
+    if (lu_arg_may_borrow(fx, a)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The call `take` is a `replace` of `cell`. A local cell owns its content
+// when the local is an owned name and no run reads a name that shares the
+// content after the call. Each other cell is one that a caller or an owner
+// gave, and it owns its content.
+function lu_cell_owns(fx: LuFn, take: ast.ExprCall, cell: ast.Expr): boolean {
+  let ast.ExprIdent(id) = cell else {
+    return true;
+  };
+  if (!lu_is_local(fx, id.name)) {
+    return true;
+  }
+  let open = fx.deciding.get();
+  if (!fx.fresh_known || util.has_str(open, id.name)) {
+    return false;
+  }
+  for rows in [fx.facts.vars, fx.facts.assigns, fx.facts.matched, fx.facts.iterated, fx.facts.unpacked] {
+    if (lu_content_shared(fx, take, id.name, rows)) {
+      return false;
+    }
+  }
+  fx.deciding.set(open.append(id.name));
+  let owned = lu_owned_name(fx, id.name, []);
+  fx.deciding.set(open);
+  return owned;
+}
+
+// A name whose value was made from `cell` and can hold a handle shares the
+// content of the cell. The result of an earlier `replace` does not: that
+// content left the cell.
+function lu_content_shared(fx: LuFn, take: ast.ExprCall, cell: string, rows: LuVar[]): boolean {
+  for row in rows {
+    let ty = ast.expr_ty(row.init);
+    if (astwalk.count_ident_expr(row.init, cell) == 0 || lu_replace_of(row.init) == cell || ty.len() > 0 && ow_holds_no_handle(ty, fx.lenders.decls)) {
+      continue;
+    }
+    if (lu_read_after(fx, row.name, take.line, take.col)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The name of the cell that `e` calls `replace` on.
+function lu_replace_of(e: ast.Expr): string {
+  if let ast.ExprUnary(u) = e {
+    if (u.op == "try_") {
+      return lu_replace_of(u.operand);
+    }
+  }
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      if (fa.field == "replace" && ow_is_cell(fa.obj)) {
+        return ow_ident_name(fa.obj);
+      }
+    }
+  }
+  return "";
 }
 
 // The declared methods named `name`, in the order of the module.
@@ -25168,6 +25325,15 @@ function lu_lends(row: OwnLend, i: i32): boolean {
   return i < row.lend.len() && row.lend[i];
 }
 
+function lu_any_may_borrow(fx: LuFn, parts: ast.Expr[]): boolean {
+  for p in parts {
+    if (lu_arg_may_borrow(fx, p)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function lu_arg_may_borrow(fx: LuFn, e: ast.Expr): boolean {
   match (e) {
     ast.ExprLambda(lm) => {
@@ -25191,17 +25357,18 @@ function lu_arg_may_borrow(fx: LuFn, e: ast.Expr): boolean {
     ast.ExprZero(_) => {
       return false;
     },
-    ast.ExprStructLit(_) => {
-      return false;
+    ast.ExprStructLit(sl) => {
+      // A literal borrows what a part of it that can hold a handle borrows.
+      return sl.has_base && lu_arg_may_borrow(fx, sl.base) || lu_any_may_borrow(fx, lu_handle_values(fx, sl));
     },
-    ast.ExprArray(_) => {
-      return false;
+    ast.ExprArray(a) => {
+      return lu_any_may_borrow(fx, lu_handle_parts(fx, a.elements, lu_element_type(ast.expr_ty(e))));
     },
-    ast.ExprTuple(_) => {
-      return false;
+    ast.ExprTuple(t) => {
+      return lu_any_may_borrow(fx, lu_handle_parts(fx, t.elements, ""));
     },
-    ast.ExprMapLit(_) => {
-      return false;
+    ast.ExprMapLit(m) => {
+      return lu_any_may_borrow(fx, lu_handle_parts(fx, m.keys, "")) || lu_any_may_borrow(fx, lu_handle_parts(fx, m.vals, ""));
     },
     ast.ExprBinary(_) => {
       return false;
@@ -25264,9 +25431,10 @@ function lu_unpack_init(fx: LuFn, name: string): boolean {
   return lu_unpack_expr(fx, init);
 }
 
-// An unpack is a read of a field of a fresh local or an own parameter that
-// takes the field, and that no loop runs again on the same holder. The
-// holder has one declaration.
+// An unpack is a read of a field of a fresh local, of a local that owns what
+// its initializer gave it, or of an own parameter. The read takes the field,
+// and no loop runs it again on the same holder. The holder has one
+// declaration.
 function lu_unpack_expr(fx: LuFn, init: ast.Expr): boolean {
   return lu_unpack_expr_in(fx, init, []);
 }
@@ -25308,7 +25476,7 @@ function lu_selection_count(fx: LuFn, h: string): i32 {
 }
 
 function lu_unpack_holder(fx: LuFn, h: string, seen: string[]): boolean {
-  return lu_fresh_init_in(fx, h, seen) && lu_decl_count(fx, h) == 1 || lu_own_param(fx, h);
+  return lu_fresh_init_in(fx, h, seen) && lu_decl_count(fx, h) == 1 || lu_own_param(fx, h) || lu_owned_holder(fx, h, seen);
 }
 
 // A literal `T { ...q.f, g: v }` takes `q.f` as an unpack does. Each mention
@@ -26042,7 +26210,7 @@ function lu_value_owned(fx: LuFn, target: string, e: ast.Expr, seen: string[]): 
     return true;
   }
   if let ast.ExprIdent(src) = e {
-    return lu_owned_name(fx, src.name, seen);
+    return lu_gives_value(fx, src) && lu_owned_name(fx, src.name, seen);
   }
   if let ast.ExprStructLit(sl) = e {
     if (sl.has_base && ow_ident_name(sl.base) != target) {
@@ -26089,18 +26257,23 @@ function lu_base_admitted(fx: LuFn, name: string): boolean {
 // No run reads the name of `id` after `id`: each later read is in a branch
 // that the run of `id` does not take, or after a return.
 function lu_is_last(fx: LuFn, id: ast.ExprIdent): boolean {
+  return !lu_read_after(fx, id.name, id.line, id.col);
+}
+
+// A run reads `name` after the place (line, col).
+function lu_read_after(fx: LuFn, name: string, line: i32, col: i32): boolean {
   let n = -2;
   for o in fx.facts.occ {
-    if (o.name == id.name && (o.line > id.line || o.line == id.line && o.col > id.col)) {
+    if (o.name == name && (o.line > line || o.line == line && o.col > col)) {
       if (n == -2) {
-        n = lu_flow_node(fx.flow, lu_place(id.line, id.col));
+        n = lu_flow_node(fx.flow, lu_place(line, col));
       }
       if (lu_flow_reaches(fx.flow, n, lu_place(o.line, o.col))) {
-        return false;
+        return true;
       }
     }
   }
-  return true;
+  return false;
 }
 
 // The statements of a function as a tree, for the question whether a run
@@ -27946,6 +28119,14 @@ function lu_move_site(fx: LuFn, e: ast.Expr, site: LuSite, own acc: string[]): s
       }
       return acc;
     },
+    ast.ExprCall(c) => {
+      // A `replace` that takes the content of a cell that owns it. Its key
+      // carries "!".
+      if (lu_taken_content(fx, e)) {
+        return acc.append(lu_key(c.line, c.col) + "!");
+      }
+      return acc;
+    },
     _ => {
       return acc;
     }
@@ -28499,9 +28680,10 @@ function lu_root(e: ast.Expr, site: LuSite, outer: ast.Expr, has_outer: boolean,
 }
 
 // `let a = b` at the last use of b gives the value of b to a, unless a loop
-// reads b again. Its key carries "=". The interpreter does not read it.
+// reads b again. A destructure of b gives it to the names that it binds. Its
+// key carries "=". The interpreter does not read it.
 function lu_alias_take(fx: LuFn, v: ast.StmtVar, site: LuSite, own acc: string[]): string[] {
-  if (fx.interp || ast.destructures(v)) {
+  if (fx.interp) {
     return acc;
   }
   if let ast.ExprIdent(src) = v.init {
@@ -28921,7 +29103,8 @@ function lu_function(fn: ast.FuncDecl, facts: LuFacts, spans: LuSpan[], ofuncs: 
   for v in facts.vars {
     decls = decls.append(v.name);
   }
-  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, flow: lu_flow(fn.body, spans), body: fn.body };
+  let none: string[] = [];
+  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, deciding: cell_new(none), flow: lu_flow(fn.body, spans), body: fn.body };
 }
 
 // `fn` is resolved with lu_resolved, so each lambda in its body is resolved too.
@@ -29585,10 +29768,8 @@ function ow_stored_args(c: ast.ExprCall, ctx: OwnCtx): ast.Expr[] {
   if (at >= 0) {
     return [c.args[at]];
   }
-  if let ast.ExprIdent(id) = c.callee {
-    if (id.name == "cell_new" && c.args.len() == 1 && ctx.scope.ident_binding(id) < 0 && !ctx.scope.has_sig(id.name)) {
-      return c.args;
-    }
+  if (ow_cell_new(c, ctx)) {
+    return c.args;
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
     if (fa.field == "insert" && c.args.len() == 2 && ow_method_key(c, ctx).len() == 0) {
@@ -31755,6 +31936,10 @@ function ow_kinds_in(tn: string, dx: OwnDecls, open: string[], own acc: OwKinds)
   if (n > 2 && tn[0] == b'(' && tn[n - 1] == b')') {
     return ow_all_kinds_in(parser.split_top_commas(slice_unchecked(tn, 1, n - 1).to_owned()), dx, open, acc);
   }
+  // The tag of a cell value does not give the type of its element.
+  if (tn == "Cell") {
+    return ow_add_kind(acc, "*");
+  }
   if (ow_holds_no_handle(tn, dx)) {
     return acc;
   }
@@ -32377,12 +32562,13 @@ function ow_borrowed_locals(spine: ast.Stmt[], ofuncs: OwnFuncs, borrowed: strin
 
 struct OwCellSet { cell: string, payload: ast.Expr }
 
-// The cell name and the payload of a statement `cell.set(payload)`.
+// The cell name and the payload of a call `cell.set(payload)` or
+// `cell.replace(payload)`.
 function ow_cell_set(e: ast.Expr): Option[OwCellSet] {
   if let ast.ExprCall(c) = e {
     if let ast.ExprFieldAccess(fa) = c.callee {
       if let ast.ExprIdent(recv) = fa.obj {
-        if (fa.field == "set" && c.args.len() == 1 && ow_is_cell(fa.obj)) {
+        if ((fa.field == "set" || fa.field == "replace") && c.args.len() == 1 && ow_is_cell(fa.obj)) {
           return Some(OwCellSet { cell: recv.name, payload: c.args[0] });
         }
       }

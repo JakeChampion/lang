@@ -853,6 +853,7 @@ own_arg_from_call_with_handle_free_borrowed_param    0
 own_arg_in_for_header                                0
 own_arg_redeclared_fresh_local_and_owned_alias       0
 own_array_of_handles_swaps                           0
+own_cell_gives_its_content_to_replace                0
 own_consume_borrowed_tail                            0
 own_consuming_match                                  0
 own_field_move_after_whole_mention                   0
@@ -896,6 +897,7 @@ own_transfer                                         0
 own_tree_match                                       0
 own_update_moves_a_replaced_local                    0
 own_update_takes_owned_parts                         0
+own_value_moves_out_of_its_holder                    0
 owned_array_exchange_inputs                          0
 owned_callback_result_composition                    0
 owned_field_match_data                               0

@@ -1,0 +1,9 @@
+main.fern:29:16: error[E051]: argument to owned parameter must be an owned value
+main.fern:37:16: error[E051]: argument to owned parameter must be an owned value
+main.fern:47:16: error[E051]: argument to owned parameter must be an owned value
+main.fern:57:16: error[E051]: argument to owned parameter must be an owned value
+main.fern:66:16: error[E051]: argument to owned parameter must be an owned value
+main.fern:76:14: error[E051]: argument to owned parameter must be an owned value
+main.fern:87:15: error[E051]: argument to owned parameter must be an owned value
+main.fern:97:21: error[E051]: argument to owned parameter must be an owned value
+main.fern:106:21: error[E051]: argument to owned parameter must be an owned value
