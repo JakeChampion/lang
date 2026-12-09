@@ -552,6 +552,7 @@ function main(): i32 {
 `},
 		leakCell{name: "map_struct_strfield__insert__match", src: mapStructColumnInsertMatchSrc},
 		leakCell{name: "map_struct_strfield__overwrite__match", src: mapStructColumnOverwriteMatchSrc},
+		leakCell{name: "map_keys__overwrite__get_or", src: mapKeyOverwriteSrc},
 		leakCell{name: "map_struct_strfield__literal__len", src: mapStructColumnLiteralLenSrc},
 		leakCell{name: "map_struct_arrfield__insert__len", src: mapStructColumnArrFieldInsertSrc},
 		leakCell{name: "arrtup_str__literal__len", src: arrTupStrLiteralLenSrc},

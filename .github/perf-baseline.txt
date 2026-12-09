@@ -146,11 +146,11 @@ aarch64/http_hello.text	20207
 aarch64/http_hello.ir	23000520
 aarch64/int_loop.text	385
 aarch64/int_loop.ir	12000103
-aarch64/map_int.text	8440
+aarch64/map_int.text	8557
 aarch64/map_int.ir	20129044
-aarch64/map_probe_chain.text	8451
+aarch64/map_probe_chain.text	8568
 aarch64/map_probe_chain.ir	188953260
-aarch64/map_string.text	9484
+aarch64/map_string.text	9584
 aarch64/map_string.ir	43386206	2
 aarch64/ordmap_insert.text	6894
 aarch64/ordmap_insert.ir	81246537

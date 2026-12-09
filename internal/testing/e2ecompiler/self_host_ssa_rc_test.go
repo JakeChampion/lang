@@ -1116,7 +1116,7 @@ function main(): i32 {
     let sawOldRead: boolean = false;
     let sawOldRelease: boolean = false;
     for o in arrInsertLowered.ops {
-        if (o.kind_tag == 149 && o.str == "__map_put_impl") { sawArrPut = true; }
+        if (o.kind_tag == 149 && o.str == "__map_insert_impl") { sawArrPut = true; }
         if (o.kind_tag == 149 && o.str == "__map_lookup_val") { sawOldRead = true; }
         if (o.kind_tag == 149 && o.str == releaseName) { sawOldRelease = true; }
     }

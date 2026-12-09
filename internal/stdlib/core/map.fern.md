@@ -647,6 +647,30 @@ pub(package) function __map_put_impl(m: usize, k: usize, v: usize): usize {
   }
 }
 
+// The insert of a string key or a cell key. Over a key that the map holds, it keeps the stored key and releases `k`.
+pub(package) function __map_insert_impl(m: usize, k: usize, v: usize): usize {
+  unsafe {
+    let buf = __load_ptr(m);
+    let keyKind = __load_i32(buf + 8);
+    let before = __load_i32(buf + 4);
+    let old: usize = 0;
+    if (keyKind == 2) {
+      old = __map_put_keyed(m, k, v, __map_hash_wide, __map_eq_wide);
+    } else {
+      old = __map_put_keyed(m, k, v, __map_hash_str, __map_eq_str);
+    }
+    buf = __load_ptr(m);
+    if (__load_i32(buf + 4) == before) {
+      if (keyKind == 1) {
+        __fern_str_dec(k as string);
+      } else {
+        __free(k, __map_key_cell_bytes(buf));
+      }
+    }
+    return old;
+  }
+}
+
 pub(package) function __map_i32_column(m: usize, kvOffset: i32): i32[] {
   unsafe {
     let buf = __load_ptr(m);
