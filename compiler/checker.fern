@@ -23219,7 +23219,7 @@ function ow_is_owned_expr(e: ast.Expr, ctx: OwnCtx): boolean {
               return true;
             }
           }
-          return ctx.ofuncs.all_methods.has(mfa.field) && ow_fresh_arg(mfa.obj, ctx) && ow_call_args_fresh(c, ctx);
+          return ow_method_args_fresh(c, mfa, ctx);
         },
         _ => {
           return false;
@@ -25293,21 +25293,43 @@ function lu_payload_arg_lends(fx: LuFn, a: ast.Expr): boolean {
 // Other borrowed parameters keep their conservative result contract.
 // A result borrows only from its arguments, so fresh arguments give an owned result.
 function ow_call_args_fresh(c: ast.ExprCall, ctx: OwnCtx): boolean {
-  for a in c.args {
-    if (!ow_fresh_arg(a, ctx)) {
+  let lenders = ctx.last_use.get().lenders;
+  let row = lenders.names.find(ow_ident_name(c.callee));
+  for i in 0..c.args.len() {
+    if ((row < 0 || lu_lends(lenders.rows[row], i)) && !ow_fresh_arg(c.args[i], ctx)) {
       return false;
     }
   }
   return true;
 }
 
+// The receiver and the arguments of a call of a declared method. Each one
+// that a method of this name on this receiver lends is fresh.
+function ow_method_args_fresh(c: ast.ExprCall, fa: ast.ExprFieldAccess, ctx: OwnCtx): boolean {
+  let lenders = ctx.last_use.get().lenders;
+  let spaces = ow_type_namespaces(check_expr(fa.obj, ctx.scope), ctx.scope);
+  let found = false;
+  for method in lu_named_methods(lenders, fa.field) {
+    if (!util.has_str(spaces, method.receiver)) {
+      continue;
+    }
+    found = true;
+    if (lu_lends(method, 0) && !ow_fresh_arg(fa.obj, ctx)) {
+      return false;
+    }
+    for i in 0..c.args.len() {
+      if (lu_lends(method, i + 1) && !ow_fresh_arg(c.args[i], ctx)) {
+        return false;
+      }
+    }
+  }
+  return found;
+}
+
 // A fresh argument is a construction that no name holds.
 function ow_fresh_arg(a: ast.Expr, ctx: OwnCtx): boolean {
-  if (ow_expr_is_scalar(a, ctx)) {
+  if (ow_expr_is_scalar(a, ctx) || ow_expr_holds_no_handle(a, ctx)) {
     return true;
-  }
-  if let ast.ExprCall(c) = a {
-    return ow_call_checked_result(c, ctx.scope);
   }
   if (ow_ident_name(a).len() > 0 || ow_reads_a_part(a)) {
     return ow_given_arg(a, ctx);
