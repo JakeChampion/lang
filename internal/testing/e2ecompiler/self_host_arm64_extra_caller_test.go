@@ -7,6 +7,8 @@ import (
 	"testing"
 )
 
+// The raw bytes of armRuntimeArgumentCycle pass to `wrap` through a word
+// parameter, and the certifier does not follow them there.
 func TestSelfHostArm64ExtraCallerRegisters(t *testing.T) {
 	cli := buildRuntimeCLI(t)
 	for name, source := range map[string]string{
@@ -16,7 +18,7 @@ func TestSelfHostArm64ExtraCallerRegisters(t *testing.T) {
 		"paired-result-pressure":  armPairedResultPressure,
 	} {
 		t.Run(name, func(t *testing.T) {
-			if stderr, code := cli.exitOf(t, source, "arm64-linux"); code != 0 {
+			if stderr, code := cli.exitOf(t, source, "arm64-linux", uncertified); code != 0 {
 				t.Fatalf("exit %d, want 0\n%s", code, stderr)
 			}
 		})
@@ -25,7 +27,7 @@ func TestSelfHostArm64ExtraCallerRegisters(t *testing.T) {
 	if err := os.WriteFile(src, []byte(armRuntimeArgumentCycle), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	asm, err := os.ReadFile(cli.emit(t, src, "arm64-linux"))
+	asm, err := os.ReadFile(cli.emit(t, src, "arm64-linux", uncertified))
 	if err != nil {
 		t.Fatal(err)
 	}

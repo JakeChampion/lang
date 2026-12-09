@@ -17,6 +17,15 @@ function box(s: string): usize {
     return p;
 }
 
+function eq_boxed(x: string, y: string): boolean {
+    let p: usize = box(x);
+    let q: usize = box(y);
+    let r: boolean = __fern_str_eq(p, q);
+    __free(p, 16);
+    __free(q, 16);
+    return r;
+}
+
 function main(): i32 {
     let a: string = "hello";
     let b: string = "hel" + "lo";
@@ -24,10 +33,10 @@ function main(): i32 {
     // Two DISTINCT data blocks: literals are interned, so "hello" twice would
     // share its bytes and a data-pointer shortcut would pass without comparing.
     if (__raw_data(a) == __raw_data(b)) { return 90; }
-    if (!__fern_str_eq(box(a), box(b))) { return 91; }
-    if (__fern_str_eq(box(a), box(c))) { return 92; }
-    if (__fern_str_eq(box(""), box(""))) { } else { return 93; }
-    if (__fern_str_eq(box("ab"), box("abc"))) { return 94; }
+    if (!eq_boxed(a, b)) { return 91; }
+    if (eq_boxed(a, c)) { return 92; }
+    if (eq_boxed("", "")) { } else { return 93; }
+    if (eq_boxed("ab", "abc")) { return 94; }
     return 42;
 }
 `
