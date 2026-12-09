@@ -32215,7 +32215,7 @@ function ow_handle_borrows(mod: parser.Module, borrows: util.NameIndex, dx: OwnD
 // The parameters of each declared function that can lend a handle to its
 // result: a borrowed pointer type that can hold a handle. A function the
 // module does not declare has no row, and every argument of it can lend.
-struct OwnLend { name: string, receiver: string, lend: boolean[], callbacks: boolean[] }
+struct OwnLend { name: string, receiver: string, lend: boolean[], callbacks: boolean[], parts: string[] }
 
 struct OwnLenders { rows: OwnLend[], names: util.NameIndex, parts: OwnLend[], part_names: util.NameIndex, methods: OwnLend[], method_names: util.NameIndex, fresh_methods: util.NameIndex, constructors: util.NameIndex, variants: OwnVariants, decls: OwnDecls }
 
@@ -32239,7 +32239,7 @@ function ow_variants(mod: parser.Module, dx: OwnDecls): OwnVariants {
       lend = lend.append(ow_payload_can_lend(if (field.type_name == "fn") { field.fn_ret } else { field.type_name }, field.type_name == "fn", dx));
       callbacks = callbacks.append(false);
     }
-    rows = rows.append(OwnLend { name: declaration.name, receiver: declaration.enum_owner, lend: lend, callbacks: callbacks });
+    rows = rows.append(OwnLend { name: declaration.name, receiver: declaration.enum_owner, lend: lend, callbacks: callbacks, parts: [] });
     keys = keys.append(declaration.enum_owner + "." + declaration.name);
     keys = keys.append(declaration.name);
     plain = plain.append(declaration.name);
@@ -32280,7 +32280,7 @@ function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls, kinds: C
         lend = lend.append((!param.own || param.type_name == "fn") && ow_param_can_lend(fn, param, ofuncs, dx, Some(kinds)));
         callbacks = callbacks.append(param.type_name == "fn");
       }
-      methods = methods.append(OwnLend { name: fn.name, receiver: ow_receiver_ns(fn.receiver_type), lend: lend, callbacks: callbacks });
+      methods = methods.append(OwnLend { name: fn.name, receiver: ow_receiver_ns(fn.receiver_type), lend: lend, callbacks: callbacks, parts: ow_type_parts(fn.ret_type, dx) });
       method_names = method_names.append(fn.name);
       continue;
     }
@@ -32291,7 +32291,7 @@ function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls, kinds: C
       lend = lend.append((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx, Some(kinds)));
       callbacks = callbacks.append(fn.params[i].type_name == "fn");
     }
-    rows = rows.append(OwnLend { name: fn.name, receiver: "", lend: lend, callbacks: callbacks });
+    rows = rows.append(OwnLend { name: fn.name, receiver: "", lend: lend, callbacks: callbacks, parts: ow_type_parts(fn.ret_type, dx) });
     names = names.append(fn.name);
   }
   let constructors: string[] = [];
@@ -32838,9 +32838,12 @@ function ow_expr_borrows(e: ast.Expr, ofuncs: OwnFuncs, borrowed: string[], loca
       return false;
     },
     ast.ExprIdent(id) => {
-      return util.has_str(borrowed, id.name) || util.has_str(locals, id.name);
+      return util.has_str(borrowed, id.name) || ow_local_borrows(locals, id.name);
     },
     ast.ExprFieldAccess(fa) => {
+      if let ast.ExprIdent(q) = fa.obj {
+        return util.has_str(borrowed, q.name) || util.has_str(locals, q.name) || util.has_str(locals, q.name + "#" + fa.field);
+      }
       return ow_expr_borrows(fa.obj, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
     },
     ast.ExprIndex(ix) => {
@@ -32937,7 +32940,7 @@ function ow_lambda_retains_capture(lm: ast.ExprLambda, captured: string[], local
           }
           for part in parts {
             for name in astwalk.collect_idents_expr(part, []) {
-              if (util.has_str(captured, name) || util.has_str(locals, name)) {
+              if (util.has_str(captured, name) || ow_local_borrows(locals, name)) {
                 return true;
               }
             }
@@ -32957,7 +32960,7 @@ function ow_lambda_retains_capture(lm: ast.ExprLambda, captured: string[], local
     }
     if (aggregate) {
       for name in astwalk.collect_idents_expr(e, []) {
-        if (util.has_str(captured, name) || util.has_str(locals, name)) {
+        if (util.has_str(captured, name) || ow_local_borrows(locals, name)) {
           return true;
         }
       }
@@ -33045,6 +33048,21 @@ function ow_borrowed_locals(spine: ast.Stmt[], ofuncs: OwnFuncs, borrowed: strin
       if (name.len() == 0 || util.has_str(locals, name)) {
         continue;
       }
+      if (handles_only) {
+        if let Some(call) = ow_local_call(spine, name) {
+          let rows = ow_call_part_rows(call, lenders);
+          if (rows.len() > 0) {
+            for row in rows {
+              let entry = name + "#" + row.part;
+              if (!util.has_str(locals, entry) && ow_call_borrows(call, ofuncs, borrowed, locals, values, borrows, builtins, row.within, true)) {
+                locals = locals.append(entry);
+                changed = true;
+              }
+            }
+            continue;
+          }
+        }
+      }
       if (ow_expr_borrows(init, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only)) {
         locals = locals.append(name);
         changed = true;
@@ -33052,6 +33070,55 @@ function ow_borrowed_locals(spine: ast.Stmt[], ofuncs: OwnFuncs, borrowed: strin
     }
   }
   return locals;
+}
+
+// The local `name` is in `locals`, as a whole or by one part `name#part`.
+function ow_local_borrows(locals: string[], name: string): boolean {
+  let lead = name + "#";
+  for l in locals {
+    if (l == name || l.starts_with(lead)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+struct OwnPartRow { part: string, within: BorrowContext }
+
+// For each part of the result of the call `call` of a declared function:
+// the context in which the row of the callee is the row of that part. The
+// list is empty when a part has no row.
+function ow_call_part_rows(call: ast.ExprCall, lenders: BorrowContext): OwnPartRow[] {
+  let none: OwnPartRow[] = [];
+  let callee = ow_ident_name(call.callee);
+  let row = lenders.lenders.names.find(callee);
+  if (row < 0 || ow_args_call(call, callee)) {
+    return none;
+  }
+  let out: OwnPartRow[] = [];
+  for part in lenders.lenders.rows[row].parts {
+    let at = lenders.lenders.part_names.find(callee + "#" + part);
+    if (at < 0) {
+      return none;
+    }
+    out = out.append(OwnPartRow { part: part, within: ow_within_part(lenders, row, at) });
+  }
+  return out;
+}
+
+// An argument of `call` names `callee`. A part row in place of the row of
+// the callee would then change the inner call too.
+function ow_args_call(call: ast.ExprCall, callee: string): boolean {
+  for a in call.args {
+    if (astwalk.count_ident_expr(a, callee) > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function ow_within_part(lenders: BorrowContext, row: i32, at: i32): BorrowContext {
+  return BorrowContext { ...lenders, lenders: OwnLenders { ...lenders.lenders, rows: lenders.lenders.rows.with(row, lenders.lenders.parts[at]) } };
 }
 
 struct OwCellSet { cell: string, payload: ast.Expr }
@@ -33187,9 +33254,9 @@ function ow_result_borrows(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.
 }
 
 // The lend rows of `lenders`, where a parameter lends only when the body of
-// its function can put it in the result. The rows start with no lender and
-// grow until no body adds one, because a call in a body reads the row of its
-// callee.
+// its function can put it in the result, with a row for each part of a
+// result. The rows start with no lender and grow until no body adds one,
+// because a call in a body reads the rows of its callee.
 function ow_body_lenders(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.NameIndex, borrows: util.NameIndex, lenders: OwnLenders): OwnLenders {
   let kind = lenders.rows;
   let rows = kind;
@@ -33200,32 +33267,20 @@ function ow_body_lenders(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.Na
     }
     rows = rows.with(k, OwnLend { ...kind[k], lend: none });
   }
+  let parts: OwnLend[] = [];
+  let part_names: string[] = [];
+  for k in 0..rows.len() {
+    if (borrows.has(rows[k].name)) {
+      for part in rows[k].parts {
+        parts = parts.append(OwnLend { ...rows[k], name: rows[k].name + "#" + part });
+        part_names = part_names.append(rows[k].name + "#" + part);
+      }
+    }
+  }
+  let index = util.name_index(part_names);
   let changed = true;
   while (changed) {
     changed = false;
-    let now = borrow_context(OwnLenders { ...lenders, rows: rows });
-    let k = 0;
-    for fn in mod.funcs {
-      if (fn.receiver_name.len() > 0) {
-        continue;
-      }
-      if (borrows.has(fn.name)) {
-        for i in 0..fn.params.len() {
-          if (lu_lends(kind[k], i) && !lu_lends(rows[k], i) && ow_result_borrows_from(fn, [fn.params[i].name], ofuncs, borrows, builtins, now)) {
-            rows = rows.with(k, OwnLend { ...rows[k], lend: rows[k].lend.with(i, true) });
-            changed = true;
-          }
-        }
-      }
-      k += 1;
-    }
-  }
-  let parts: OwnLend[] = [];
-  let part_names: string[] = [];
-  let grew = true;
-  while (grew) {
-    grew = false;
-    let index = util.name_index(part_names);
     let now = borrow_context(OwnLenders { ...lenders, rows: rows, parts: parts, part_names: index });
     let k = 0;
     for fn in mod.funcs {
@@ -33233,29 +33288,30 @@ function ow_body_lenders(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.Na
         continue;
       }
       if (borrows.has(fn.name)) {
-        for part in ow_result_parts(fn, lenders.decls) {
-          let at = index.find(fn.name + "#" + part);
-          let lend: boolean[] = [];
-          for i in 0..fn.params.len() {
-            let lent = at >= 0 && lu_lends(parts[at], i);
-            lend = lend.append(lent || lu_lends(rows[k], i) && ow_part_borrows_from(fn, [fn.params[i].name], part, ofuncs, borrows, builtins, now));
-            if (lend[i] && !lent) {
-              grew = true;
-            }
+        for i in 0..fn.params.len() {
+          if (!lu_lends(kind[k], i)) {
+            continue;
           }
-          if (at >= 0) {
-            parts = parts.with(at, OwnLend { ...parts[at], lend: lend });
-          } else {
-            parts = parts.append(OwnLend { ...rows[k], name: fn.name + "#" + part, lend: lend });
-            part_names = part_names.append(fn.name + "#" + part);
-            grew = true;
+          if (!lu_lends(rows[k], i) && ow_result_borrows_from(fn, [fn.params[i].name], ofuncs, borrows, builtins, now)) {
+            rows = rows.with(k, OwnLend { ...rows[k], lend: rows[k].lend.with(i, true) });
+            changed = true;
+          }
+          if (!lu_lends(rows[k], i)) {
+            continue;
+          }
+          for part in rows[k].parts {
+            let at = index.find(fn.name + "#" + part);
+            if (!lu_lends(parts[at], i) && ow_part_borrows_from(fn, [fn.params[i].name], part, ofuncs, borrows, builtins, now)) {
+              parts = parts.with(at, OwnLend { ...parts[at], lend: parts[at].lend.with(i, true) });
+              changed = true;
+            }
           }
         }
       }
       k += 1;
     }
   }
-  return OwnLenders { ...lenders, rows: rows, parts: parts, part_names: util.name_index(part_names) };
+  return OwnLenders { ...lenders, rows: rows, parts: parts, part_names: index };
 }
 
 // The type that a `Result` or an `Option` of type `tn` carries, or `tn`.
@@ -33273,12 +33329,12 @@ function ow_carried_type(tn: string): string {
   return t;
 }
 
-// The names of the parts of the result of `fn`: the place of each element
+// The names of the parts of a value of type `tn`: the place of each element
 // of a tuple, or the name of each field of a declared struct. A `Result` or
 // an `Option` has the parts of the value that it carries.
-function ow_result_parts(fn: ast.FuncDecl, dx: OwnDecls): string[] {
+function ow_type_parts(tn: string, dx: OwnDecls): string[] {
   let out: string[] = [];
-  let ty = ow_carried_type(fn.ret_type);
+  let ty = ow_carried_type(tn);
   if (util.is_tuple_type_name(ty)) {
     let i = 0;
     while (parser.me_tuple_elem_type(ty, util.i32_to_string(i)).len() > 0) {
@@ -33422,12 +33478,8 @@ function ow_part_borrows_from(fn: ast.FuncDecl, borrowed: string[], part: string
         let callee = ow_ident_name(call.callee);
         let row = lenders.lenders.names.find(callee);
         let at = lenders.lenders.part_names.find(callee + "#" + asked);
-        let nested = 0;
-        for a in call.args {
-          nested += astwalk.count_ident_expr(a, callee);
-        }
-        if (row >= 0 && at >= 0 && nested == 0) {
-          within = BorrowContext { ...lenders, lenders: OwnLenders { ...lenders.lenders, rows: lenders.lenders.rows.with(row, lenders.lenders.parts[at]) } };
+        if (row >= 0 && at >= 0 && !ow_args_call(call, callee)) {
+          within = ow_within_part(lenders, row, at);
           source = ast.ExprCall(call);
         }
       }
