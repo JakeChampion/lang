@@ -23219,7 +23219,7 @@ function ow_is_owned_expr(e: ast.Expr, ctx: OwnCtx): boolean {
               return true;
             }
           }
-          return false;
+          return ctx.ofuncs.all_methods.has(mfa.field) && ow_fresh_arg(mfa.obj, ctx) && ow_call_args_fresh(c, ctx);
         },
         _ => {
           return false;
@@ -23255,7 +23255,7 @@ struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns:
 // last use is then a key, and so is a field that a literal based on its owner
 // writes again. A name that the body does not declare, such as a binding of a
 // REPL session, is a key where an assignment replaces it (`x = f(x)`).
-struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, deciding: Cell[string[]], flow: LuFlow, body: ast.Stmt[] }
+struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, deciding: Cell[string[]], assumed: Cell[string[]], flow: LuFlow, body: ast.Stmt[] }
 
 // A match or an if outside every loop, with the occurrences in each arm. One
 // run takes one arm, so an occurrence in one arm is not after one in another.
@@ -24624,7 +24624,9 @@ function lu_owned_holder(fx: LuFn, name: string, seen: string[]): boolean {
   }
   let open = fx.deciding.get();
   if (util.has_str(open, name)) {
-    return false;
+    // In the decision of a threaded name, a local on the path is owned when
+    // its other values are.
+    return fx.assumed.get().len() > 0;
   }
   fx.deciding.set(open.append(name));
   let owned = lu_owned_alias_in(fx, name, seen);
@@ -24860,7 +24862,7 @@ function lu_if_body_owned(fx: LuFn, name: string, body: ast.Stmt[], seen: string
 }
 
 function lu_assigned_name_owned(fx: LuFn, src: ast.ExprIdent, seen: string[]): boolean {
-  return lu_fresh_bound(fx, src.name) || lu_fresh_init_in(fx, src.name, seen) || lu_payload_elem_local(fx, src);
+  return lu_fresh_bound(fx, src.name) || lu_fresh_init_in(fx, src.name, seen) || lu_payload_elem_local(fx, src) || lu_owned_holder(fx, src.name, seen);
 }
 
 // A local that the tuple pattern of a match arm binds, as `d1` in
@@ -24904,7 +24906,14 @@ function lu_owned_alias_in(fx: LuFn, name: string, seen: string[]): boolean {
   if (util.has_str(seen, name)) {
     return false;
   }
-  if (lu_decl_count(fx, name) != 1 || util.has_str(fx.looped, name) || !lu_only_fresh_assigns(fx, name, [])) {
+  if (lu_decl_count(fx, name) != 1 || !lu_assigns_owned(fx, name)) {
+    return false;
+  }
+  // A call makes a new value on each turn of a loop.
+  if (util.has_str(fx.looped, name)) {
+    if let Some(made) = lu_init_of(fx, name) {
+      return lu_owned_result(fx, made);
+    }
     return false;
   }
   let inner = seen.append(name);
@@ -24932,7 +24941,21 @@ function lu_owned_alias_in(fx: LuFn, name: string, seen: string[]): boolean {
   if let Some(parts) = lu_literal_parts(fx, init) {
     return lu_owned_values(fx, parts, inner);
   }
-  return lu_owned_construction(fx, init, inner) || lu_taken_content(fx, init);
+  return lu_owned_construction(fx, init, inner) || lu_taken_content(fx, init) || lu_owned_result(fx, init);
+}
+
+// Each value assigned to the name is owned when the name is. fx.assumed
+// holds the names that this rule takes as owned now, so `x = f(x)` and
+// `let r = f(x); x = r.0` keep x the one holder.
+function lu_assigns_owned(fx: LuFn, name: string): boolean {
+  if (fx.assigned.chain(name) < 0) {
+    return true;
+  }
+  let open = fx.assumed.get();
+  fx.assumed.set(open.append(name));
+  let owned = lu_only_fresh_assigns(fx, name, []);
+  fx.assumed.set(open);
+  return owned;
 }
 
 // The content that `replace` takes out of a cell that owns it.
@@ -25287,12 +25310,32 @@ function ow_fresh_arg(a: ast.Expr, ctx: OwnCtx): boolean {
     return ow_call_checked_result(c, ctx.scope);
   }
   if (ow_ident_name(a).len() > 0 || ow_reads_a_part(a)) {
-    return false;
+    return ow_given_arg(a, ctx);
   }
   if let ast.ExprLambda(_) = a {
     return false;
   }
   return ow_is_owned_expr(a, ctx);
+}
+
+// An owned name, or a field of one, at its last use. The call is the one
+// holder of what its result takes from it.
+function ow_given_arg(a: ast.Expr, ctx: OwnCtx): boolean {
+  let keys = lu_keys(ctx);
+  if let ast.ExprIdent(id) = a {
+    if (util.has_str(ctx.borrowed, id.name)) {
+      return false;
+    }
+    let key = lu_key(id.line, id.col);
+    return keys.has(key) || keys.has(key + "^") && ow_is_owned(ctx, id.name);
+  }
+  if let ast.ExprFieldAccess(fa) = a {
+    let enclosing = ow_enclosing_field(fa);
+    if let ast.ExprIdent(oid) = enclosing.obj {
+      return !util.has_str(ctx.borrowed, oid.name) && keys.has(lu_field_key(enclosing, oid));
+    }
+  }
+  return false;
 }
 
 function ow_reads_a_part(e: ast.Expr): boolean {
@@ -25660,9 +25703,69 @@ function lu_arg_may_borrow(fx: LuFn, e: ast.Expr): boolean {
       if let Some(_) = lu_variant_row(fx, e) {
         return false;
       }
-      return true;
+      return !lu_given_name(fx, e);
     }
   }
+}
+
+// An owned name, or a field of one, at the last read of the value of the
+// name. The call that gets it is the one holder of what its result takes
+// from it. The fresh locals are decided first, without this rule.
+function lu_given_name(fx: LuFn, e: ast.Expr): boolean {
+  if (!fx.fresh_known) {
+    return false;
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    if let ast.ExprIdent(q) = fa.obj {
+      return lu_given_source(fx, q.name) && !lu_field_read_after(fx, q, fa.field) && !lu_read_repeats(fx, q, lu_binding_depth(fx, q.name));
+    }
+    return lu_given_name(fx, fa.obj);
+  }
+  let ast.ExprIdent(src) = e else {
+    return false;
+  };
+  return lu_given_source(fx, src.name) && lu_gives_value(fx, src);
+}
+
+// A local that a loop declares has a new value on each turn, and the caller
+// asks whether a loop reads that value again.
+function lu_given_source(fx: LuFn, name: string): boolean {
+  if (util.has_str(fx.assumed.get(), name) || lu_unpack_source_in(fx, name, [])) {
+    return true;
+  }
+  return lu_decl_count(fx, name) == 1 && util.has_str(fx.looped, name) && (lu_fresh_init(fx, name) || lu_owned_holder(fx, name, []));
+}
+
+// A run reads `q.field`, or `q` whole, after the read at q. A read of another
+// field of q does not count.
+function lu_field_read_after(fx: LuFn, q: ast.ExprIdent, field: string): boolean {
+  let n = -2;
+  for o in fx.facts.occ {
+    if (o.name == q.name && (o.line > q.line || o.line == q.line && o.col > q.col)) {
+      let selected = lu_sel_at(fx.facts, o.line, o.col);
+      if (selected.len() > 0 && selected != field) {
+        continue;
+      }
+      if (n == -2) {
+        n = lu_flow_node(fx.flow, lu_place(q.line, q.col));
+      }
+      if (lu_flow_reaches(fx.flow, n, lu_place(o.line, o.col))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// The result of a declared call that borrows from no argument.
+function lu_owned_result(fx: LuFn, init: ast.Expr): boolean {
+  if let ast.ExprUnary(u) = init {
+    return u.op == "try_" && lu_owned_result(fx, u.operand);
+  }
+  let ast.ExprCall(c) = init else {
+    return false;
+  };
+  return fx.fresh_known && lu_plain_or_declared(fx, c) && lu_fresh_value(fx, init);
 }
 
 // An own parameter holds its fields as a fresh local does, so a field unpacked from it is owned the same way.
@@ -28658,24 +28761,24 @@ function lu_try_at(x: ast.Expr, own found: boolean): boolean {
 
 function lu_call(c: ast.ExprCall, e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite, fx: LuFn, own acc: string[]): string[] {
   if let ast.ExprFieldAccess(fa) = c.callee {
-    if (fx.ofuncs.methods.has(fa.field)) {
+    if (fx.ofuncs.methods.has(fa.field) || !fx.interp && fx.ofuncs.all_methods.has(fa.field)) {
       for p in lu_arg_parts(fa.obj, []) {
         let before = acc.len();
-        acc = lu_method_arg(p, e, outer, has_outer, site, fx, acc);
+        acc = lu_lent_arg(p, e, outer, has_outer, site, fx, acc);
         if (acc.len() == before && fx.interp && fa.field == "with") {
           acc = lu_reread_receiver(p, e, outer, has_outer, site, fx, acc);
         }
       }
     }
     for p in lu_call_parts(c.args) {
-      acc = lu_method_arg(p, e, outer, has_outer, site, fx, acc);
+      acc = lu_lent_arg(p, e, outer, has_outer, site, fx, acc);
     }
     return acc;
   }
   let cname = ow_ident_name(c.callee);
   if (cname.len() == 0 || util.has_str(fx.params, cname) || !ow_is_own_func(fx.ofuncs, cname)) {
     for p in lu_call_parts(c.args) {
-      acc = lu_method_arg(p, e, outer, has_outer, site, fx, acc);
+      acc = lu_lent_arg(p, e, outer, has_outer, site, fx, acc);
     }
     // A call of a `once` function value consumes the callee.
     if (cname.len() > 0) {
@@ -28684,16 +28787,30 @@ function lu_call(c: ast.ExprCall, e: ast.Expr, outer: ast.Expr, has_outer: boole
     return acc;
   }
   let flags = ow_func_flags(fx.ofuncs, cname);
-  let i = 0;
-  while (i < c.args.len() && i < flags.len()) {
-    if (flags[i]) {
-      for p in lu_arg_parts(c.args[i], []) {
+  for i in 0..c.args.len() {
+    for p in lu_arg_parts(c.args[i], []) {
+      if (i < flags.len() && flags[i]) {
         acc = lu_own_arg(p, e, outer, has_outer, site, fx, acc);
+      } else {
+        acc = lu_lent_arg(p, e, outer, has_outer, site, fx, acc);
       }
     }
-    i += 1;
   }
   return acc;
+}
+
+// An argument that the callee borrows. The result of the call can hold it,
+// so an own parameter at its last use has a key here, as a local has.
+function lu_lent_arg(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite, fx: LuFn, own acc: string[]): string[] {
+  if let ast.ExprIdent(id) = a {
+    if (lu_own_param(fx, id.name)) {
+      if (lu_dies(fx, e, id, outer, has_outer, LuSite { ...site, stored: true })) {
+        return acc.append(lu_key(id.line, id.col));
+      }
+      return acc;
+    }
+  }
+  return lu_method_arg(a, e, outer, has_outer, site, fx, acc);
 }
 
 function lu_own_arg(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite, fx: LuFn, own acc: string[]): string[] {
@@ -29374,7 +29491,7 @@ function lu_function(fn: ast.FuncDecl, facts: LuFacts, spans: LuSpan[], ofuncs: 
     decls = decls.append(v.name);
   }
   let none: string[] = [];
-  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, deciding: cell_new(none), flow: lu_flow(fn.body, spans), body: fn.body };
+  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, deciding: cell_new(none), assumed: cell_new(none), flow: lu_flow(fn.body, spans), body: fn.body };
 }
 
 // `fn` is resolved with lu_resolved, so each lambda in its body is resolved too.
@@ -32614,17 +32731,18 @@ function ow_expr_borrows(e: ast.Expr, ofuncs: OwnFuncs, borrowed: string[], loca
     ast.ExprLambda(lm) => {
       return ow_lambda_result_borrows(lm, ofuncs, borrowed, locals, values, borrows, builtins, lenders);
     },
-    ast.ExprStructLit(_) => {
-      return false;
+    ast.ExprStructLit(sl) => {
+      let parts = if (sl.has_base) { sl.field_values.append(sl.base) } else { sl.field_values };
+      return ow_parts_borrow(parts, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
     },
-    ast.ExprArray(_) => {
-      return false;
+    ast.ExprArray(a) => {
+      return ow_parts_borrow(a.elements, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
     },
-    ast.ExprTuple(_) => {
-      return false;
+    ast.ExprTuple(t) => {
+      return ow_parts_borrow(t.elements, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
     },
-    ast.ExprMapLit(_) => {
-      return false;
+    ast.ExprMapLit(m) => {
+      return ow_parts_borrow(util.append_all(m.keys, m.vals), ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
     },
     ast.ExprBinary(_) => {
       return false;
@@ -32653,6 +32771,21 @@ function ow_expr_borrows(e: ast.Expr, ofuncs: OwnFuncs, borrowed: string[], loca
       return ow_call_borrows(c, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
     }
   }
+}
+
+// A literal holds its parts, so it borrows what a part that can hold a
+// handle borrows.
+function ow_parts_borrow(parts: ast.Expr[], ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: boolean): boolean {
+  for part in parts {
+    let ty = ast.expr_ty(part);
+    if (ty.len() > 0 && ow_holds_no_handle(ty, lenders.lenders.decls)) {
+      continue;
+    }
+    if (ow_expr_borrows(part, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function ow_call_borrows(c: ast.ExprCall, ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: boolean): boolean {
@@ -32857,8 +32990,12 @@ function ow_is_cell(e: ast.Expr): boolean {
 }
 
 function ow_func_result_borrows(fn: ast.FuncDecl, mod: parser.Module, ofuncs: OwnFuncs, borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext): boolean {
+  return ow_result_borrows_from(fn, ow_borrowed_params(fn, mod, ofuncs), ofuncs, borrows, builtins, lenders);
+}
+
+// The result of `fn` can hold what one of the parameters in `borrowed` holds.
+function ow_result_borrows_from(fn: ast.FuncDecl, borrowed: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext): boolean {
   let handles_only = fn.ret_type.len() > 0 && !ow_holds_no_handle(fn.ret_type, lenders.lenders.decls);
-  let borrowed = ow_borrowed_params(fn, mod, ofuncs);
   if (borrowed.len() == 0) {
     return false;
   }
@@ -32960,6 +33097,72 @@ function ow_result_borrows(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.
     calls = unmarked_calls;
   }
   return borrows;
+}
+
+// The lend rows of `lenders`, where a parameter lends only when the body of
+// its function can put it in the result. The rows start with no lender and
+// grow until no body adds one, because a call in a body reads the row of its
+// callee.
+function ow_body_lenders(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.NameIndex, borrows: util.NameIndex, lenders: OwnLenders): OwnLenders {
+  let kind = lenders.rows;
+  let rows = kind;
+  for k in 0..rows.len() {
+    let none: boolean[] = [];
+    for _ in kind[k].lend {
+      none = none.append(false);
+    }
+    rows = rows.with(k, OwnLend { ...kind[k], lend: none });
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    let now = borrow_context(OwnLenders { ...lenders, rows: rows });
+    let k = 0;
+    for fn in mod.funcs {
+      if (fn.receiver_name.len() > 0) {
+        continue;
+      }
+      if (borrows.has(fn.name)) {
+        for i in 0..fn.params.len() {
+          if (lu_lends(kind[k], i) && !lu_lends(rows[k], i) && ow_result_borrows_from(fn, [fn.params[i].name], ofuncs, borrows, builtins, now)) {
+            rows = rows.with(k, OwnLend { ...rows[k], lend: rows[k].lend.with(i, true) });
+            changed = true;
+          }
+        }
+      }
+      k += 1;
+    }
+  }
+  return OwnLenders { ...lenders, rows: rows };
+}
+
+// The rows of `lenders` without each parameter that the row of the same
+// function in `body` does not lend. `body` names a method with its receiver
+// namespace, and its receiver is the first parameter.
+function ow_lenders_within(own lenders: OwnLenders, body: OwnLenders): OwnLenders {
+  let rows = lenders.rows;
+  for k in 0..rows.len() {
+    rows = rows.with(k, ow_lend_within(rows[k], body, rows[k].name));
+  }
+  let methods = lenders.methods;
+  for k in 0..methods.len() {
+    methods = methods.with(k, ow_lend_within(methods[k], body, methods[k].receiver + "." + methods[k].name));
+  }
+  return OwnLenders { ...lenders, rows: rows, methods: methods };
+}
+
+function ow_lend_within(row: OwnLend, body: OwnLenders, name: string): OwnLend {
+  let at = body.names.find(name);
+  if (at < 0) {
+    return row;
+  }
+  let lend = row.lend;
+  for i in 0..lend.len() {
+    if (lend[i] && !lu_lends(body.rows[at], i)) {
+      lend = lend.with(i, false);
+    }
+  }
+  return OwnLend { ...row, lend: lend };
 }
 
 function ow_calls_to(fn: ast.FuncDecl, names: util.NameIndex): string[] {
@@ -33145,8 +33348,9 @@ function own_setup(mod: parser.Module, env: ModuleEnv, typed: ast.FuncDecl[]): O
   let kinds = ow_no_kind_proofs();
   let result_lenders = ow_lenders(result_mod, result_funcs, decls, kinds);
   let borrows = ow_result_borrows(result_mod, result_funcs, builtins, result_lenders);
+  let body_lenders = ow_body_lenders(result_mod, result_funcs, builtins, borrows, result_lenders);
   let fresh_methods = ow_fresh_methods(mod, ofuncs, builtins, borrows);
-  return OwnSetup { ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders(mod, ofuncs, decls, kinds), fresh_methods: fresh_methods } };
+  return OwnSetup { ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods } };
 }
 
 // The facts for the last-use keys of the interpreter in mod. mod is
