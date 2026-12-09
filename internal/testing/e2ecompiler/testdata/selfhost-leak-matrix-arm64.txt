@@ -156,6 +156,7 @@ enum_rc_payload__fnscope__alias_match         clean  clean   the alias-bind forg
 opt_arr__fnscope__alias_match                 clean  clean  alias bind read as a borrow, not an escape (#7726)
 map_struct_strfield__insert__match            clean  clean  #7910 (b): same walk and MAPOWN: grow release as the x86 row; the arm64 __map_vals_struct_drop_<T> body is a transcription of the x86 one
 map_struct_strfield__overwrite__match         clean  clean  an insert over a held key releases the old box that the put returns
+map_keys__overwrite__get_or                   clean  clean  an insert over a held key releases the new key
 map_struct_strfield__literal__len             clean  clean  the column alone, no grow
 map_struct_arrfield__insert__len              clean  clean  the array-field arm of the same walk
 arrtup_str__literal__len                      clean  clean  #7910 (c): same admission as the x86 row

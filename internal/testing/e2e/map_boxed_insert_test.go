@@ -34,7 +34,7 @@ const mapBoxedInsertWant = "7 343\n"
 
 var (
 	lookupCall = regexp.MustCompile(`(?m)^\s+(call|bl)\s+\S*__map_lookup_val`)
-	putCall    = regexp.MustCompile(`(?m)^\s+(call|bl)\s+\S*__map_put_`)
+	insertCall = regexp.MustCompile(`(?m)^\s+(call|bl)\s+\S*__map_insert_impl`)
 )
 
 func TestMapBoxedInsertLooksUpOnce(t *testing.T) {
@@ -55,8 +55,8 @@ func TestMapBoxedInsertLooksUpOnce(t *testing.T) {
 		if lookupCall.Match(text) {
 			t.Errorf("%s: an insert still reads the superseded value with a separate lookup", target)
 		}
-		if !putCall.Match(text) {
-			t.Errorf("%s: the insert does not go through __map_put_*", target)
+		if !insertCall.Match(text) {
+			t.Errorf("%s: the insert does not go through __map_insert_impl", target)
 		}
 	}
 }

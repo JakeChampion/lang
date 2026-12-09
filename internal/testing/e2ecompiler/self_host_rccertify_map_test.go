@@ -89,3 +89,38 @@ function main(): i32 {
 		t.Fatalf("mutants of f: want none missed:\n%s", out)
 	}
 }
+
+// A put over a held key releases the new string key, so the insert spends the key on each path.
+func TestSelfHostRcCertifyMapPutStringKey(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `import "core/map";
+
+@noinline
+function f(m: Map[string, i32], k: string, v: i32): Map[string, i32] {
+  m = m.insert(k, v);
+  return m;
+}
+
+function main(): i32 {
+  let a: Map[string, i32] = map_new(4);
+  a = f(a, "key-" + "p", 1);
+  a = f(a, "key-" + "p", 2);
+  return a.len();
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census f tracked=\d+ unproved=0 findings=0 rounds=\d+ `).MatchString(out) {
+		t.Fatalf("f: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants f refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of f: want none missed:\n%s", out)
+	}
+}
