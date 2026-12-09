@@ -60,6 +60,12 @@ function new_cell_of_a_cast(): Pool {
   return Pool { live: cell_new([] as Writer[]) };
 }
 
+struct Tally { last: Cell[i32], sum: Cell[i32] }
+
+function new_cell_of_an_operator(n: i32): Tally {
+  return Tally { last: cell_new(-1), sum: cell_new(n + 2) };
+}
+
 function new_cell_as_a_result(own w: Writer): Cell[Option[Writer]] {
   return cell_new(Some(w));
 }
@@ -120,6 +126,8 @@ function main(): i32 {
       report("as a field", as_a_field(dir));
       report("new cell as a field", new_cell_as_a_field(dir));
       print("new cell of a cast " + stop_all(new_cell_of_a_cast()).to_string());
+      let tally = new_cell_of_an_operator(3);
+      print("new cell of an operator " + (tally.last.get() + tally.sum.get()).to_string());
       match (open_writer(dir + "/i.txt")) {
         Ok(w) => {
           print("new cell as a result " + close_slot(new_cell_as_a_result(w)).to_string());
