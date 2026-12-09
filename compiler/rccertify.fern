@@ -4273,7 +4273,7 @@ function count_input(own p: Progress, w: Walk, a: i32): Fed {
   }
   let k = w.idx[w.root[a]];
   if (k < 0) {
-    if (literal(w, w.root[a])) {
+    if (literal(w, w.root[a]) || zero_at(w, a)) {
       return Fed { p: p, input: free() };
     }
     return Fed { p: p, input: 0 };

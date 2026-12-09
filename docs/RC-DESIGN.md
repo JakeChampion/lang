@@ -660,7 +660,9 @@ A store of their address is a word, as for an address into a box. A
 string or aggregate literal is free, and so is a phi of literals: it holds
 no unit, and a retain or a
 release of it does nothing, because every retain and release skips an
-immortal box. On the edge where a test finds a value null, the value holds no
+immortal box. A retain or a release of null also does nothing, so a phi
+input that is zero is free too. Thus a phi of a unit and zero, as the
+payload of an `Option` local, holds one unit on the other paths. On the edge where a test finds a value null, the value holds no
 unit. A retain or a release of it on that path does nothing (`null_word`). A join takes the count of the other paths
 (`TestSelfHostRcCertifyReleaseOfAProvedNull`). Thus a value is null after a
 join only where each path found it null. No path takes the edge of a later
