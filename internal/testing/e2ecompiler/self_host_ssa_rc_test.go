@@ -1135,7 +1135,7 @@ function main(): i32 {
     let sawIntSet: boolean = false;
     let sawIntCopyRelease: boolean = false;
     for o in intInsertLowered.ops {
-        if (o.kind_tag == 149 && o.str == "__map_insert_impl") { sawIntSet = true; }
+        if (o.kind_tag == 149 && o.str == "__map_put_impl") { sawIntSet = true; }
         if (o.str == "__fern_rc_dec") { sawIntCopyRelease = true; }
         if (o.str == "__fern_rc_inc") { return 176; }
     }

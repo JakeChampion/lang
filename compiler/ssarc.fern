@@ -5489,7 +5489,7 @@ function routed_insert(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
   r = emit(r, ir.op_load_local(res));
   r = key_operand(r, f, ins);
   r = routed_slot(r, ins.args[2], ssasem.map_value(t), f);
-  r = map_entry(r, f, ins, "__map_insert_impl", "__map_put_keyed", 3);
+  r = map_entry(r, f, ins, insert_entry(ssasem.map_key(t)), "__map_put_keyed", 3);
   if (boxed_val) {
     r = counted_result(r);
   }
@@ -5511,6 +5511,14 @@ function routed_insert(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
     r = emit(r, ir.op_end());
   }
   return emit(r, ir.op_load_local(res));
+}
+
+// A scalar key needs no release, so its insert skips the check for a held key.
+function insert_entry(k: typeinfo.Type): string {
+  if (ssasem.is_text(k) || cell_column(k)) {
+    return "__map_insert_impl";
+  }
+  return "__map_put_impl";
 }
 
 function routed_delete(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {

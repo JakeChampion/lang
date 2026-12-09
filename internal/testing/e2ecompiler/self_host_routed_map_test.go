@@ -706,7 +706,7 @@ func TestSelfHostRoutedScalarMaps(t *testing.T) {
 
 	for _, c := range cases {
 		asm := routedMapAsm(t, selfHostBin, stdlibRoot, c.src)
-		if !strings.Contains(asm, "call __fn___map_insert_impl") && !strings.Contains(asm, "call __fn___map_put_keyed") {
+		if !strings.Contains(asm, "call __fn___map_insert_impl") && !strings.Contains(asm, "call __fn___map_put_") {
 			t.Fatalf("the %s program's maps are not routed onto core/map", c.name)
 		}
 	}
