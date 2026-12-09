@@ -1,0 +1,129 @@
+// A local cell that borrows its content cannot leave the function. A cell
+// borrows when `cell_new`, `set` or `replace` gave it a value that later code
+// can read through another name. The cell cannot be an argument, a capture
+// or a stored value. A `cell_new` that no local and no result gets needs an
+// owned value. A result has the loans of the parameters, so a cell that a
+// call made from a borrowed argument borrows too.
+
+struct Pool { live: Cell[Writer[]] }
+
+struct Slot { held: Cell[Writer] }
+
+function shut(own w: Writer): i32 {
+  match (w.close()) {
+    Ok(_) => {
+      return 1;
+    },
+    Err(_) => {
+      return 0;
+    }
+  }
+}
+
+function close_slot(slot: Cell[Writer]): i32 {
+  let old = slot.replace(stdout());
+  return shut(old);
+}
+
+function stop_all(p: Pool): i32 {
+  let n = 0;
+  for w in p.live.replace([]) {
+    n += shut(w);
+  }
+  return n;
+}
+
+function twice(n: i32, f: (i32) => i32): i32 {
+  return f(n) + f(n);
+}
+
+function as_an_argument(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let c = cell_new(w);
+  let n = close_slot(c);
+  w.write("late")?;
+  return Ok(n);
+}
+
+function as_a_capture(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let c = cell_new(w);
+  let stop = (): i32 => close_slot(c);
+  let n = stop();
+  w.write("late")?;
+  return Ok(n);
+}
+
+function as_a_field(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let c = cell_new(w);
+  let s = Slot { held: c };
+  let n = close_slot(s.held);
+  w.write("late")?;
+  return Ok(n);
+}
+
+function as_an_element(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let c = cell_new(w);
+  let cells = [c];
+  let n = close_slot(cells[0]);
+  w.write("late")?;
+  return Ok(n);
+}
+
+function lift(w: Writer): Cell[Writer] {
+  let c = cell_new(w);
+  return c;
+}
+
+function from_a_call_that_borrows(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let c = lift(w);
+  let n = close_slot(c);
+  w.write("late")?;
+  return Ok(n);
+}
+
+function through_an_alias(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let c = cell_new(w);
+  let d = c;
+  let n = close_slot(d);
+  w.write("late")?;
+  return Ok(n);
+}
+
+function after_a_set_of_a_live_local(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let c = cell_new(stdout());
+  c.set(w);
+  let n = close_slot(c);
+  w.write("late")?;
+  return Ok(n);
+}
+
+function in_the_continuation_of_a_use(w: Writer): i32 {
+  let c = cell_new(w);
+  use k <- twice(1);
+  return k + c.get().fd;
+}
+
+function new_cell_as_an_argument(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let n = close_slot(cell_new(w));
+  w.write("late")?;
+  return Ok(n);
+}
+
+function new_cell_as_a_field(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let p = Pool { live: cell_new([w]) };
+  let n = stop_all(p);
+  w.write("late")?;
+  return Ok(n);
+}
+
+function main(): i32 {
+  return 0;
+}
