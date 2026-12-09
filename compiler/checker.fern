@@ -25489,14 +25489,16 @@ function lu_content_given(fx: LuFn, cell: string, v: ast.Expr): boolean {
   return true;
 }
 
-// The parts of a cast, a variant, a built-in update or a literal. An update
-// of the content of `cell` has its new values only. The result of each other
-// call holds at most what its receiver and its arguments hold.
+// The parts of an operator expression, a variant, a built-in update or a
+// literal. An update of the content of `cell` has its new values only. The
+// result of each other call holds at most what its receiver and its arguments
+// hold.
 function lu_content_parts(fx: LuFn, cell: string, v: ast.Expr): Option[ast.Expr[]] {
   if let ast.ExprUnary(u) = v {
-    if (u.op == ast.CAST) {
-      return Some([u.operand]);
-    }
+    return Some([u.operand]);
+  }
+  if let ast.ExprBinary(b) = v {
+    return Some([b.left, b.right]);
   }
   if let Some(parts) = lu_variant_parts(fx, v) {
     return Some(parts);
