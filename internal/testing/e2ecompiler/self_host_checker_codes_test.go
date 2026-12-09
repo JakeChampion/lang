@@ -3178,6 +3178,13 @@ function main(): i32 { return 0; }
 		{"e108-local-before-the-first-function-ok", "function main(): i32 {\n  let k = 5;\n  function a(n: i32): i32 { if (n == 0) { return 0; } return b(n - 1); }\n  function b(n: i32): i32 { if (n == 0) { return k; } return a(n - 1); }\n  return a(3);\n}\n", nil},
 		{"e108-local-that-no-function-reads-ok", "function main(): i32 {\n  function a(n: i32): i32 { if (n == 0) { return 0; } return b(n - 1); }\n  let k = 5;\n  function b(n: i32): i32 { if (n == 0) { return n; } return a(n - 1); }\n  return a(3) + k;\n}\n", nil},
 		{"e108-name-that-the-function-declares-ok", "function main(): i32 {\n  function a(n: i32): i32 { if (n == 0) { return 0; } return b(n - 1); }\n  let k = 5;\n  function b(n: i32): i32 { let k = 2; if (n == 0) { return k; } return a(n - 1); }\n  return a(3) + k;\n}\n", nil},
+		{"e109-cell-of-a-parameter-as-an-argument", "function peek(c: Cell[Writer]): i32 { return c.get().fd; }\nfunction f(w: Writer): i32 { let c = cell_new(w); return peek(c); }\nfunction main(): i32 { return 0; }\n", []string{"E109"}},
+		{"e109-cell-of-a-parameter-in-a-lambda", "function f(w: Writer): i32 { let c = cell_new(w); let g = (): i32 => c.get().fd; return g(); }\nfunction main(): i32 { return 0; }\n", []string{"E109"}},
+		{"e109-new-cell-of-a-parameter-as-an-argument", "function peek(c: Cell[Writer]): i32 { return c.get().fd; }\nfunction f(w: Writer): i32 { return peek(cell_new(w)); }\nfunction main(): i32 { return 0; }\n", []string{"E109"}},
+		{"e109-new-cell-of-a-parameter-as-a-result-ok", "function f(w: Writer): Cell[Writer] { return cell_new(w); }\nfunction main(): i32 { return 0; }\n", nil},
+		{"e109-new-cell-of-an-own-parameter-ok", "function f(own w: Writer): Cell[Writer] { return cell_new(w); }\nfunction main(): i32 { return 0; }\n", nil},
+		{"e109-cell-that-stays-in-the-function-ok", "function f(w: Writer): i32 { let c = cell_new(w); return c.get().fd; }\nfunction main(): i32 { return 0; }\n", nil},
+		{"e109-cell-of-data-ok", "function peek(c: Cell[i32]): i32 { return c.get(); }\nfunction f(n: i32): i32 { let c = cell_new(n); return peek(c); }\nfunction main(): i32 { return 0; }\n", nil},
 	}
 	// The symbol of each generic builtin method (#15210).
 	for _, name := range []string{"Array_len", "Array_push", "Array_set", "Array_swap", "Array_truncate", "Cell_get", "Cell_replace", "Cell_set", "Map_clear", "Map_contains", "Map_get", "Map_get_or", "Map_keys", "Map_len", "Map_remove", "Map_set", "Map_values", "slice_len"} {
