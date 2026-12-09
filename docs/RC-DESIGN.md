@@ -669,7 +669,10 @@ A word of a call result
 holds a unit only in the variants that the contract of the callee names. On
 the edge where a test of the tag rules out those variants, the word holds no
 unit. A phi input that comes only past such an edge is not a box, so it does
-not make the phi hold a unit (`empty_arg`). At a join the counts are met per value. A count met with free
+not make the phi hold a unit (`empty_arg`). A return of the word in a variant
+whose word holds no unit spends nothing (`returned_tag`). On a path where the
+test ruled out those variants, a store, a push or a boxing of the word hands
+on no unit (`spend_moved`). A release of it there stays unproved. At a join the counts are met per value. A count met with free
 is that count on some paths and free on the others: a spend of the free part
 does nothing, and a unit still held on the counted part is a leak. A
 uniqueness test skips an immortal box, so a literal is never unique. No path
