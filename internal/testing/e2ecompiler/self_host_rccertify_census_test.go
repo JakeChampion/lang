@@ -300,6 +300,73 @@ function main(): i32 {
 	}
 }
 
+// A counter of bytes starts as a call result, and a loop increments it with
+// with. An update copies it with arr_slice_u8 unless the counter is unique.
+// The copy is a new box, as for arr_slice, so the counter is proved.
+func TestSelfHostRcCertifyByteCopyIsANewBox(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `@noinline
+function copy_of(src: u8[]): u8[] {
+  let out = __alloc_u8(16);
+  let k = 0;
+  while (k < 16 && k < src.len()) {
+    out = out.with(k, src[k]);
+    k += 1;
+  }
+  return out;
+}
+
+function inc32(c: u8[]): u8[] {
+  let out = c;
+  let i = 15;
+  let carry = true;
+  while (i >= 12 && carry) {
+    let b = (out[i] as i32 + 1) & 255;
+    out = out.with(i, b as u8);
+    carry = b == 0;
+    i -= 1;
+  }
+  return out;
+}
+
+@noinline
+function count_up(counter: u8[], n: i32): i32 {
+  let cb = copy_of(counter);
+  let total = 0;
+  let at = 0;
+  while (at < n) {
+    total += cb[15] as i32;
+    cb = inc32(cb);
+    at += 1;
+  }
+  return total;
+}
+
+function main(): i32 {
+  let c: u8[] = [];
+  for k in 0..16 {
+    c = c.append(250 as u8);
+  }
+  return count_up(c, 3);
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census count_up tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("count_up: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants count_up refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of count_up: want none missed:\n%s", out)
+	}
+}
+
 // reads starts as the borrowed parameter uses. An update copies it with
 // arr_slice unless the caller lent its last reference, and the exit releases
 // reads only where it is not uses. The copy is a new box, so the phis of reads

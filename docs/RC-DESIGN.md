@@ -734,7 +734,8 @@ one unit to each side. A release takes one unit from each side when each side
 holds a unit (`on_both_sides`). A parameter is its own box, so as a phi
 input it is a twin of itself with one side. An op that always makes a new box
 (`rcsigs.new_box_op`, for example the copy `arr_slice`) gives a box that is
-not the box of a parameter. A load from the box of a parameter, or from a value
+not the box of a parameter. Such an op with an element width in its name, as
+`arr_slice_u8`, makes a new box too. A load from the box of a parameter, or from a value
 below that box, gives a box below the parameter. The heap has no cycle, so
 that box is not the box of the parameter (`below_params`). A load of a field that the function
 writes with another value is not below the box: the write can make a link up
