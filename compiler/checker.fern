@@ -33220,44 +33220,59 @@ function ow_body_lenders(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.Na
       k += 1;
     }
   }
-  let now = borrow_context(OwnLenders { ...lenders, rows: rows });
   let parts: OwnLend[] = [];
   let part_names: string[] = [];
-  let k = 0;
-  for fn in mod.funcs {
-    if (fn.receiver_name.len() > 0) {
-      continue;
-    }
-    if (borrows.has(fn.name)) {
-      for part in ow_result_parts(fn) {
-        let lend = rows[k].lend;
-        for i in 0..fn.params.len() {
-          if (lu_lends(rows[k], i) && !ow_part_borrows_from(fn, [fn.params[i].name], part, ofuncs, borrows, builtins, now)) {
-            lend = lend.with(i, false);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    let index = util.name_index(part_names);
+    let now = borrow_context(OwnLenders { ...lenders, rows: rows, parts: parts, part_names: index });
+    let k = 0;
+    for fn in mod.funcs {
+      if (fn.receiver_name.len() > 0) {
+        continue;
+      }
+      if (borrows.has(fn.name)) {
+        for part in ow_result_parts(fn) {
+          let at = index.find(fn.name + "#" + part);
+          let lend: boolean[] = [];
+          for i in 0..fn.params.len() {
+            let lent = at >= 0 && lu_lends(parts[at], i);
+            lend = lend.append(lent || lu_lends(rows[k], i) && ow_part_borrows_from(fn, [fn.params[i].name], part, ofuncs, borrows, builtins, now));
+            if (lend[i] && !lent) {
+              grew = true;
+            }
+          }
+          if (at >= 0) {
+            parts = parts.with(at, OwnLend { ...parts[at], lend: lend });
+          } else {
+            parts = parts.append(OwnLend { ...rows[k], name: fn.name + "#" + part, lend: lend });
+            part_names = part_names.append(fn.name + "#" + part);
+            grew = true;
           }
         }
-        parts = parts.append(OwnLend { ...rows[k], name: fn.name + "#" + part, lend: lend });
-        part_names = part_names.append(fn.name + "#" + part);
       }
+      k += 1;
     }
-    k += 1;
   }
   return OwnLenders { ...lenders, rows: rows, parts: parts, part_names: util.name_index(part_names) };
 }
 
-// The names of the parts of the result of `fn` that a literal in a `return`
-// gives: the place of a tuple element, or the name of a struct field.
+// The names of the parts of the result of `fn`: the place of each element
+// of a tuple result, and the name of each field that a struct literal in a
+// `return` gives.
 function ow_result_parts(fn: ast.FuncDecl): string[] {
   let out: string[] = [];
+  if (util.is_tuple_type_name(fn.ret_type)) {
+    let i = 0;
+    while (parser.me_tuple_elem_type(fn.ret_type, util.i32_to_string(i)).len() > 0) {
+      out = out.append(util.i32_to_string(i));
+      i += 1;
+    }
+    return out;
+  }
   for st in ow_spine_stmts(fn.body) {
     if let ast.StmtReturn(r) = st {
-      if let ast.ExprTuple(t) = r.value {
-        for i in 0..t.elements.len() {
-          if (!util.has_str(out, util.i32_to_string(i))) {
-            out = out.append(util.i32_to_string(i));
-          }
-        }
-      }
       if let ast.ExprStructLit(sl) = r.value {
         for name in sl.field_names {
           if (!util.has_str(out, name)) {
@@ -33270,27 +33285,77 @@ function ow_result_parts(fn: ast.FuncDecl): string[] {
   return out;
 }
 
-// The value that the literal `e` gives to `part`. A value that is not a
-// literal gives itself: each part can hold what the value holds.
-function ow_part_value(e: ast.Expr, part: string): ast.Expr {
+// The value that the literal `e` gives to `part`, and true. A value that is
+// not a literal gives itself, and false: each part can hold what it holds.
+function ow_part_value(e: ast.Expr, part: string): (ast.Expr, boolean) {
   if let ast.ExprTuple(t) = e {
     for i in 0..t.elements.len() {
       if (util.i32_to_string(i) == part) {
-        return t.elements[i];
+        return (t.elements[i], true);
       }
     }
   }
   if let ast.ExprStructLit(sl) = e {
     for i in 0..sl.field_names.len() {
       if (sl.field_names[i] == part) {
-        return sl.field_values[i];
+        return (sl.field_values[i], true);
       }
     }
     if (sl.has_base) {
-      return sl.base;
+      return (sl.base, false);
     }
   }
-  return e;
+  return (e, false);
+}
+
+// The one value of the local `name` in `spine`, when a call made it.
+function ow_local_call(spine: ast.Stmt[], name: string): Option[ast.ExprCall] {
+  let made: Option[ast.ExprCall] = None;
+  let count = 0;
+  for st in spine {
+    if let ast.StmtVar(v) = st {
+      if (v.name == name) {
+        count += 1;
+        made = lu_made_by(v.init);
+      }
+    }
+    if let ast.StmtAssign(a) = st {
+      if (a.target == name) {
+        count += 1;
+      }
+    }
+  }
+  if (count != 1) {
+    return None;
+  }
+  return made;
+}
+
+// The call that gives `value` its part, with the name of that part of the
+// result of the call: the value is the call, a local that the call made, or
+// a part of such a local. `selected` is true when a literal gave the value.
+function ow_part_call(value: ast.Expr, part: string, selected: boolean, spine: ast.Stmt[]): Option[(ast.ExprCall, string)] {
+  if let ast.ExprFieldAccess(fa) = value {
+    if let ast.ExprIdent(q) = fa.obj {
+      if let Some(c) = ow_local_call(spine, q.name) {
+        return Some((c, fa.field));
+      }
+    }
+    return None;
+  }
+  if (selected) {
+    return None;
+  }
+  if let ast.ExprIdent(id) = value {
+    if let Some(c) = ow_local_call(spine, id.name) {
+      return Some((c, part));
+    }
+    return None;
+  }
+  if let Some(c) = lu_made_by(value) {
+    return Some((c, part));
+  }
+  return None;
 }
 
 // The part `part` of the result of `fn` can hold what one of the parameters
@@ -33301,12 +33366,27 @@ function ow_part_borrows_from(fn: ast.FuncDecl, borrowed: string[], part: string
   let locals = ow_borrowed_locals(spine, ofuncs, borrowed, values, borrows, builtins, lenders, true);
   for st in spine {
     if let ast.StmtReturn(r) = st {
-      let value = ow_part_value(r.value, part);
+      let (value, selected) = ow_part_value(r.value, part);
       let ty = ast.expr_ty(value);
       if (ty.len() > 0 && ow_holds_no_handle(ty, lenders.lenders.decls)) {
         continue;
       }
-      if (ow_expr_borrows(value, ofuncs, borrowed, locals, values, borrows, builtins, lenders, true)) {
+      let within = lenders;
+      let source = value;
+      if let Some((call, asked)) = ow_part_call(value, part, selected, spine) {
+        let callee = ow_ident_name(call.callee);
+        let row = lenders.lenders.names.find(callee);
+        let at = lenders.lenders.part_names.find(callee + "#" + asked);
+        let nested = 0;
+        for a in call.args {
+          nested += astwalk.count_ident_expr(a, callee);
+        }
+        if (row >= 0 && at >= 0 && nested == 0) {
+          within = BorrowContext { ...lenders, lenders: OwnLenders { ...lenders.lenders, rows: lenders.lenders.rows.with(row, lenders.lenders.parts[at]) } };
+          source = ast.ExprCall(call);
+        }
+      }
+      if (ow_expr_borrows(source, ofuncs, borrowed, locals, values, borrows, builtins, within, true)) {
         return true;
       }
     }
