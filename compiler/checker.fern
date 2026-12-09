@@ -23111,6 +23111,17 @@ function ow_parts_owned(parts: ast.Expr[], ctx: OwnCtx): boolean {
 }
 
 function ow_is_owned_expr(e: ast.Expr, ctx: OwnCtx): boolean {
+  if (ow_owned_shape(e, ctx)) {
+    return true;
+  }
+  if (ow_ident_name(e).len() > 0 || ow_reads_a_part(e)) {
+    return false;
+  }
+  let line = ast.expr_line(e);
+  return line > 0 && lu_keys(ctx).has(lu_key(line, ast.expr_col(e)) + "&");
+}
+
+function ow_owned_shape(e: ast.Expr, ctx: OwnCtx): boolean {
   if (ow_scalar_literal(e)) {
     return true;
   }
@@ -23733,16 +23744,20 @@ function lu_fresh_lit(fx: LuFn, sl: ast.ExprStructLit): boolean {
 function lu_handle_values(fx: LuFn, sl: ast.ExprStructLit): ast.Expr[] {
   let out: ast.Expr[] = [];
   for i in 0..sl.field_values.len() {
-    let v = sl.field_values[i];
-    let ty = ast.expr_ty(v);
-    if (ty.len() == 0) {
-      ty = ow_decl_field_type(fx.lenders.decls, sl.type_name, sl.field_names[i]);
-    }
-    if (!ow_scalar_literal(v) && !ow_holds_no_handle(ty, fx.lenders.decls)) {
-      out = out.append(v);
+    if (lu_field_holds_handle(fx, sl, i)) {
+      out = out.append(sl.field_values[i]);
     }
   }
   return out;
+}
+
+function lu_field_holds_handle(fx: LuFn, sl: ast.ExprStructLit, i: i32): boolean {
+  let v = sl.field_values[i];
+  let ty = ast.expr_ty(v);
+  if (ty.len() == 0) {
+    ty = ow_decl_field_type(fx.lenders.decls, sl.type_name, sl.field_names[i]);
+  }
+  return !ow_scalar_literal(v) && !ow_holds_no_handle(ty, fx.lenders.decls);
 }
 
 // The parts of an array or a tuple literal that can hold a handle. None for
@@ -24838,87 +24853,225 @@ function lu_plain_or_declared(fx: LuFn, c: ast.ExprCall): boolean {
   return false;
 }
 
-// Each handle that `e` can hold is one that `owner` holds. `e` is `owner`, a
-// read of a part of such a value, a local that one such value made, or a
-// literal, a built-in update or a call of such values and of values that
-// borrow nothing. A holder that takes `e` together with `owner` is the one
-// holder of them.
-function lu_held_by(fx: LuFn, e: ast.Expr, owner: string, seen: string[]): boolean {
+// The path that `e` reads: a name, a field of a path, or an element of a path
+// at a plain index. A local that one path with no index made reads that
+// path. Empty for each other value.
+function lu_read_path(fx: LuFn, e: ast.Expr, seen: string[]): string {
   match (e) {
     ast.ExprIdent(id) => {
-      if (id.name == owner) {
-        return true;
-      }
-      if (util.has_str(seen, id.name) || util.has_str(fx.params, id.name) || fx.assigned.has(id.name)) {
-        return false;
-      }
-      let inner = seen.append(id.name);
-      for group in [fx.facts.unpacked, fx.facts.matched] {
-        for v in group {
-          if (v.name == id.name) {
-            return lu_held_by(fx, v.init, owner, inner);
+      if (!util.has_str(seen, id.name) && lu_is_local(fx, id.name) && !fx.assigned.has(id.name)) {
+        if let Some(init) = lu_init_of(fx, id.name) {
+          let p = lu_read_path(fx, init, seen.append(id.name));
+          if (p.len() > 0 && !util.contains(p, "[")) {
+            return p;
           }
         }
       }
-      if let Some(init) = lu_init_of(fx, id.name) {
-        return lu_held_by(fx, init, owner, inner);
-      }
-      return false;
+      return id.name;
     },
     ast.ExprFieldAccess(fa) => {
-      return lu_held_by(fx, fa.obj, owner, seen);
+      let p = lu_read_path(fx, fa.obj, seen);
+      if (p.len() == 0) {
+        return "";
+      }
+      return p + "." + fa.field;
     },
     ast.ExprIndex(x) => {
-      return lu_held_by(fx, x.array, owner, seen);
+      let p = lu_read_path(fx, x.array, seen);
+      let at = ow_ident_name(x.index);
+      if let ast.ExprNumber(n) = x.index {
+        at = n.text;
+      }
+      if (p.len() == 0 || at.len() == 0) {
+        return "";
+      }
+      return p + "[" + at + "]";
     },
+    _ => {
+      return "";
+    }
+  }
+}
+
+function lu_path_within(p: string, path: string): boolean {
+  return p == path || p.starts_with(path + ".") || p.starts_with(path + "[");
+}
+
+function lu_read_root(e: ast.Expr): string {
+  if let ast.ExprIndex(x) = e {
+    return lu_read_root(x.array);
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    return lu_read_root(fa.obj);
+  }
+  return ow_ident_name(e);
+}
+
+// Each handle that `e` can hold is one that `path` holds, a part of an owner. `e` is a
+// read in that path, a read of a local that one such value made, or a
+// literal, a built-in update or a call of such values and of values that
+// borrow nothing. A holder that takes `e` together with the owner is the
+// one holder of them. A literal and a built-in update hold each handle one
+// time: a new value reads only the part that it replaces.
+function lu_held_by(fx: LuFn, e: ast.Expr, path: string, seen: string[]): boolean {
+  let p = lu_read_path(fx, e, []);
+  if (p.len() > 0) {
+    if (lu_path_within(p, path)) {
+      return true;
+    }
+    let root = lu_read_root(e);
+    if (util.has_str(seen, root) || util.has_str(fx.params, root) || fx.assigned.has(root)) {
+      return false;
+    }
+    let inner = seen.append(root);
+    for group in [fx.facts.unpacked, fx.facts.matched] {
+      for v in group {
+        if (v.name == root) {
+          return lu_held_by(fx, v.init, path, inner);
+        }
+      }
+    }
+    let Some(init) = lu_init_of(fx, root) else {
+      return false;
+    };
+    let before = fx.part.get();
+    if let ast.ExprFieldAccess(fa) = e {
+      let first = ow_enclosing_field(fa);
+      if (ow_ident_name(first.obj) == root) {
+        before = lu_ask_part(fx, root, first.field);
+      }
+    }
+    let held = lu_held_by(fx, init, path, inner);
+    fx.part.set(before);
+    return held;
+  }
+  match (e) {
     ast.ExprUnary(u) => {
-      return u.op == "try_" && lu_held_by(fx, u.operand, owner, seen);
+      return u.op == "try_" && lu_held_by(fx, u.operand, path, seen);
     },
     ast.ExprStructLit(sl) => {
-      if (sl.has_base && !lu_held_by(fx, sl.base, owner, seen)) {
+      if (!sl.has_base) {
+        return lu_parts_held_by(fx, lu_handle_values(fx, sl), path, seen);
+      }
+      if (!lu_held_by(fx, sl.base, path, seen)) {
         return false;
       }
-      return lu_each_held_by(fx, lu_handle_values(fx, sl), owner, seen, !sl.has_base);
+      let base = lu_read_path(fx, sl.base, []);
+      for i in 0..sl.field_values.len() {
+        if (lu_field_holds_handle(fx, sl, i) && !lu_new_value_held(fx, sl.field_values[i], base + "." + sl.field_names[i], base.len() > 0, seen)) {
+          return false;
+        }
+      }
+      return true;
     },
     ast.ExprCall(c) => {
       if let Some(u) = lu_builtin_update(fx, e) {
-        return lu_held_by(fx, u.recv, owner, seen) && lu_each_held_by(fx, u.values, owner, seen, false);
+        if (!lu_held_by(fx, u.recv, path, seen)) {
+          return false;
+        }
+        let slot = lu_replaced_slot(fx, c, u.recv);
+        for v in u.values {
+          if (!lu_new_value_held(fx, v, slot, slot.len() > 0, seen)) {
+            return false;
+          }
+        }
+        return true;
+      }
+      if let Some(_) = lu_variant_row(fx, c.callee) {
+        return lu_parts_held_by(fx, c.args, path, seen);
       }
       if let ast.ExprFieldAccess(field) = c.callee {
-        return lu_held_by(fx, field.obj, owner, seen) && lu_each_held_by(fx, c.args, owner, seen, false);
+        return lu_held_by(fx, field.obj, path, seen) && lu_each_held_by(fx, c.args, path, seen, false);
       }
       if let ast.ExprIdent(callee) = c.callee {
-        return !util.has_str(fx.params, callee.name) && lu_decl_count(fx, callee.name) == 0 && lu_each_held_by(fx, c.args, owner, seen, true);
+        return !util.has_str(fx.params, callee.name) && lu_decl_count(fx, callee.name) == 0 && lu_each_held_by(fx, lu_lent_values(fx, c, callee.name), path, seen, true);
       }
       return false;
     },
     _ => {
       if let Some(parts) = lu_literal_parts(fx, e) {
-        return lu_each_held_by(fx, parts, owner, seen, true);
+        return lu_parts_held_by(fx, parts, path, seen);
       }
       return false;
     }
   }
 }
 
-// Each value is held by `owner` or borrows nothing. With `one`, one value
-// or more is held by `owner`.
-function lu_each_held_by(fx: LuFn, values: ast.Expr[], owner: string, seen: string[], one: boolean): boolean {
+// The arguments that the row of the callee lends to the part of the result
+// that the open question asks for.
+function lu_lent_values(fx: LuFn, c: ast.ExprCall, callee: string): ast.Expr[] {
+  let row = fx.lenders.names.find(callee);
+  if (row < 0) {
+    return c.args;
+  }
+  let lend = lu_part_row(fx.lenders, fx.lenders.rows[row], callee, lu_asked_part(fx, c));
+  let out: ast.Expr[] = [];
+  for i in 0..c.args.len() {
+    if (lu_lends(lend, i)) {
+      out = out.append(c.args[i]);
+    }
+  }
+  return out;
+}
+
+// The element that `recv.with(i, v)` replaces, as a path. Empty for each
+// other update: its new values go beside what the receiver holds.
+function lu_replaced_slot(fx: LuFn, c: ast.ExprCall, recv: ast.Expr): string {
+  let ast.ExprFieldAccess(mfa) = c.callee else {
+    return "";
+  };
+  if (mfa.field != "with" || c.args.len() != 2) {
+    return "";
+  }
+  return lu_read_path(fx, ast.ExprIndex(ast.ExprIndex { array: recv, index: c.args[0], unchecked: false, ty: "", line: c.line, col: c.col }), []);
+}
+
+function lu_borrows_nothing(fx: LuFn, v: ast.Expr): boolean {
+  let ty = ast.expr_ty(v);
+  return ow_scalar_literal(v) || ty.len() > 0 && ow_holds_no_handle(ty, fx.lenders.decls) || !lu_arg_may_borrow(fx, v);
+}
+
+// A new value of a literal with a base, or of a built-in update. It borrows
+// nothing, or the part that it replaces holds it.
+function lu_new_value_held(fx: LuFn, v: ast.Expr, replaced: string, has_slot: boolean, seen: string[]): boolean {
+  return lu_borrows_nothing(fx, v) || has_slot && lu_held_by(fx, v, replaced, seen);
+}
+
+// Each value is held by `path` or borrows nothing. With `one`, one
+// value or more is held.
+function lu_each_held_by(fx: LuFn, values: ast.Expr[], path: string, seen: string[], one: boolean): boolean {
   let held = !one;
   for v in values {
-    if (lu_held_by(fx, v, owner, seen)) {
+    if (lu_held_by(fx, v, path, seen)) {
       held = true;
-      continue;
-    }
-    let ty = ast.expr_ty(v);
-    if (ow_scalar_literal(v) || ty.len() > 0 && ow_holds_no_handle(ty, fx.lenders.decls)) {
-      continue;
-    }
-    if (lu_arg_may_borrow(fx, v)) {
+    } else if (!lu_borrows_nothing(fx, v)) {
       return false;
     }
   }
   return held;
+}
+
+// lu_each_held_by for the parts of a literal with no base. The parts that
+// the path holds are reads of paths that do not meet, so the literal holds
+// each handle one time.
+function lu_parts_held_by(fx: LuFn, parts: ast.Expr[], path: string, seen: string[]): boolean {
+  let paths: string[] = [];
+  for v in parts {
+    if (!lu_held_by(fx, v, path, seen)) {
+      if (!lu_borrows_nothing(fx, v)) {
+        return false;
+      }
+      continue;
+    }
+    let p = lu_read_path(fx, v, []);
+    for q in paths {
+      if (p.len() == 0 || q.len() == 0 || lu_path_within(p, q) || lu_path_within(q, p)) {
+        return false;
+      }
+    }
+    paths = paths.append(p);
+  }
+  return paths.len() > 0;
 }
 
 // lu_arg_may_borrow, where a call argument can borrow from the plain name
@@ -25406,7 +25559,7 @@ function lu_made_by(init: ast.Expr): Option[ast.ExprCall] {
 function lu_ask_part(fx: LuFn, q: string, field: string): string {
   let before = fx.part.get();
   let asked = "";
-  if (lu_decl_count(fx, q) == 1 && fx.assigned.chain(q) < 0) {
+  if (lu_decl_count(fx, q) == 1 && !fx.assigned.has(q)) {
     if let Some(init) = lu_init_of(fx, q) {
       if let Some(c) = lu_made_by(init) {
         asked = lu_key(c.line, c.col) + "#" + field;
@@ -28357,11 +28510,124 @@ function lu_copy_tag(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent): string {
 
 // A local that is not admitted can be a read out of a borrowed structure.
 // Its key carries "^", and only a type that cannot hold a handle moves.
-function lu_loose_tag(fx: LuFn, site: LuSite, name: string): string {
-  if (lu_admitted(fx, name) || lu_elem_fresh(fx, site, name) || lu_unpacked_elem(fx, site, name)) {
+function lu_loose_tag(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIdent): string {
+  if (lu_admitted(fx, aid.name) || lu_elem_fresh(fx, site, aid.name) || lu_unpacked_elem(fx, site, aid.name) || lu_held_local(fx, site, call, aid)) {
     return "";
   }
   return "^";
+}
+
+// A local that an owned name holds, at its last use in a call. No run reads
+// the value of the owned name after the call, so the call is the one holder
+// of what the local holds.
+function lu_held_local(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIdent): boolean {
+  return lu_is_local(fx, aid.name) && lu_held_value(fx, site, call, ast.ExprIdent(aid), aid);
+}
+
+// An argument to an own parameter that is a literal, an update or a call,
+// and that an owned name holds as lu_held_local says. Its key carries "&".
+function lu_held_arg(a: ast.Expr, e: ast.Expr, site: LuSite, fx: LuFn, own acc: string[]): string[] {
+  if (fx.interp || ow_ident_name(a).len() > 0 || ow_reads_a_part(a)) {
+    return acc;
+  }
+  let last = astwalk.fold_expr(a, ast.ExprIdent { name: "", line: 0, col: 0, ty: "", builtin: false, slot: 0 }, lu_later_name);
+  if (last.line > 0 && lu_held_value(fx, site, e, a, ast.ExprIdent { ...last, name: "" })) {
+    return acc.append(lu_key(ast.expr_line(a), ast.expr_col(a)) + "&");
+  }
+  return acc;
+}
+
+function lu_later_name(x: ast.Expr, own last: ast.ExprIdent): ast.ExprIdent {
+  if let ast.ExprIdent(id) = x {
+    if (id.line > last.line || id.line == last.line && id.col > last.col) {
+      return id;
+    }
+  }
+  return last;
+}
+
+// An owned name holds the value `a` of `call`, the statement reads that name
+// only in `call`, and no run reads its value after. `at` has the place of
+// the last name in `a`, and the name of `a` when `a` is a local.
+function lu_held_value(fx: LuFn, site: LuSite, call: ast.Expr, a: ast.Expr, at: ast.ExprIdent): boolean {
+  if (!fx.fresh_known || site.frames.len() == 0) {
+    return false;
+  }
+  let reached = lu_reached_names(fx, a, []);
+  for owner in reached {
+    if (owner == at.name || !lu_own_param(fx, owner) && !(lu_is_local(fx, owner) && lu_admitted(fx, owner))) {
+      continue;
+    }
+    if (lu_held_by(fx, a, owner, []) && lu_owner_ends(fx, site, call, at, owner) && !lu_view_read_after(fx, reached, at, owner)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A run reads, after `at`, another local that `owner` holds and that can
+// hold a handle.
+function lu_view_read_after(fx: LuFn, names: string[], at: ast.ExprIdent, owner: string): boolean {
+  for name in names {
+    if (name == at.name || name == owner || !lu_is_local(fx, name) || !lu_read_after(fx, name, at.line, at.col)) {
+      continue;
+    }
+    if let Some(init) = lu_init_of(fx, name) {
+      let ty = ast.expr_ty(init);
+      if (ty.len() > 0 && ow_holds_no_handle(ty, fx.lenders.decls)) {
+        continue;
+      }
+    }
+    if (lu_held_by(fx, ast.ExprIdent(ast.ExprIdent { ...at, name: name }), owner, [])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The names that `e` reads, and the names that the one value of each local
+// among them reads.
+function lu_reached_names(fx: LuFn, e: ast.Expr, own acc: string[]): string[] {
+  for name in astwalk.fold_expr(e, [], lu_name_expr) {
+    if (util.has_str(acc, name)) {
+      continue;
+    }
+    acc = acc.append(name);
+    for group in [fx.facts.unpacked, fx.facts.matched] {
+      for v in group {
+        if (v.name == name) {
+          acc = lu_reached_names(fx, v.init, acc);
+        }
+      }
+    }
+    if let Some(init) = lu_init_of(fx, name) {
+      acc = lu_reached_names(fx, init, acc);
+    }
+  }
+  return acc;
+}
+
+// The statement of the site reads `owner` only in `call`, and no run reads
+// the value of `owner` after it. An assignment to `owner` ends that value.
+function lu_owner_ends(fx: LuFn, site: LuSite, call: ast.Expr, at: ast.ExprIdent, owner: string): boolean {
+  let inner = site.frames[site.frames.len() - 1];
+  let st = inner.stmts[inner.idx];
+  let in_call = astwalk.count_ident_expr(call, owner);
+  let assigns = false;
+  if let ast.StmtAssign(a) = st {
+    assigns = a.target == owner;
+  }
+  let outside = lu_mentions(st, owner) - in_call;
+  if (assigns) {
+    outside -= 1;
+  }
+  if (outside != 0) {
+    return false;
+  }
+  if (in_call > 0) {
+    return !lu_live_after(fx, site, call, lu_last_mention(call, ast.ExprIdent { ...at, name: owner, line: 0, col: 0 }));
+  }
+  return assigns || !lu_repeats(site.frames, owner) && !lu_read_after(fx, owner, at.line, at.col);
 }
 
 // `q.f` passed to an own parameter moves the field out of q when q is a
@@ -28373,7 +28639,7 @@ function lu_field_dies(fx: LuFn, call: ast.Expr, fa: ast.ExprFieldAccess, q: ast
     return false;
   }
   let before = lu_ask_part(fx, q.name, fa.field);
-  let fresh_local = lu_is_local(fx, q.name) && lu_decl_count(fx, q.name) == 1 && (lu_fresh_init(fx, q.name) || lu_unpack_init(fx, q.name) || lu_owned_alias(fx, q.name));
+  let fresh_local = lu_is_local(fx, q.name) && lu_decl_count(fx, q.name) == 1 && (lu_fresh_init(fx, q.name) || lu_unpack_init(fx, q.name) || lu_owned_alias(fx, q.name) || lu_held_local(fx, site, call, q));
   fx.part.set(before);
   let bound = !util.has_str(fx.params, q.name) && lu_decl_count(fx, q.name) == 0 && util.has_str(site.binders, q.name);
   if (!fresh_local && !lu_own_param(fx, q.name) && !bound && !lu_elem_fresh(fx, site, q.name) && !lu_unpacked_elem(fx, site, q.name)) {
@@ -28656,7 +28922,7 @@ function lu_iter_owned(fx: LuFn, iter: ast.Expr): boolean {
 function lu_move_site(fx: LuFn, e: ast.Expr, site: LuSite, own acc: string[]): string[] {
   match (e) {
     ast.ExprIdent(aid) => {
-      if (lu_dies(fx, e, aid, e, false, site) && lu_loose_tag(fx, site, aid.name).len() == 0) {
+      if (lu_dies(fx, e, aid, e, false, site) && lu_loose_tag(fx, site, e, aid).len() == 0) {
         return acc.append(lu_key(aid.line, aid.col));
       }
       if (lu_own_param(fx, aid.name) && !util.has_str(fx.facts.escaping, aid.name) && !lu_live_after(fx, site, e, aid)) {
@@ -28975,6 +29241,9 @@ function lu_call(c: ast.ExprCall, e: ast.Expr, outer: ast.Expr, has_outer: boole
         acc = lu_lent_arg(p, e, outer, has_outer, site, fx, acc);
       }
     }
+    if (i < flags.len() && flags[i]) {
+      acc = lu_held_arg(c.args[i], e, site, fx, acc);
+    }
   }
   return acc;
 }
@@ -29001,7 +29270,7 @@ function lu_own_arg(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: boolea
   match (a) {
     ast.ExprIdent(aid) => {
       if (lu_dies(fx, e, aid, outer, has_outer, site)) {
-        acc = acc.append(lu_key(aid.line, aid.col) + lu_loose_tag(fx, site, aid.name) + lu_copy_tag(fx, e, aid));
+        acc = acc.append(lu_key(aid.line, aid.col) + lu_loose_tag(fx, site, e, aid) + lu_copy_tag(fx, e, aid));
       }
     },
     ast.ExprFieldAccess(fa) => {
@@ -29062,7 +29331,7 @@ function lu_arg_parts(a: ast.Expr, own out: ast.Expr[]): ast.Expr[] {
 function lu_reread_receiver(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite, fx: LuFn, own acc: string[]): string[] {
   if let ast.ExprIdent(id) = a {
     if (lu_dies_at(fx, e, id, outer, has_outer, site, true)) {
-      return acc.append(lu_key(id.line, id.col) + lu_loose_tag(fx, site, id.name) + "~");
+      return acc.append(lu_key(id.line, id.col) + lu_loose_tag(fx, site, e, id) + "~");
     }
   }
   return acc;
@@ -29071,7 +29340,7 @@ function lu_reread_receiver(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer
 function lu_method_arg(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite, fx: LuFn, own acc: string[]): string[] {
   if let ast.ExprIdent(id) = a {
     if (lu_dies(fx, e, id, outer, has_outer, site)) {
-      return acc.append(lu_key(id.line, id.col) + lu_loose_tag(fx, site, id.name));
+      return acc.append(lu_key(id.line, id.col) + lu_loose_tag(fx, site, e, id));
     }
   }
   if let ast.ExprFieldAccess(fa) = a {
