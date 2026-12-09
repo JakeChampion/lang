@@ -16,16 +16,29 @@ runs:
         set -euo pipefail
         arch="$(dpkg --print-architecture)"
         case "$arch" in
-          amd64) sum=c5ae63c7bee915b1cfc9f0bd07c55b4ce7f2bcd1133cba4da56719aac26101a4 ;;
-          arm64) sum=71fe8a5667bc87d2bca175a3426c6ec518e0679cc821d23ae7056de7096f04de ;;
+          amd64) sum=c5ae63c7bee915b1cfc9f0bd07c55b4ce7f2bcd1133cba4da56719aac26101a4
+                 pool=http://archive.ubuntu.com/ubuntu ;;
+          arm64) sum=71fe8a5667bc87d2bca175a3426c6ec518e0679cc821d23ae7056de7096f04de
+                 pool=http://ports.ubuntu.com/ubuntu-ports ;;
           *) echo "no ripgrep oracle for $arch" >&2; exit 1 ;;
         esac
-        # The Noble snapshot pins the same PCRE-enabled build on every shard.
+        # Noble keeps this PCRE-enabled build in its pool, and the snapshot
+        # keeps it too. The SHA-256 check pins the file from either host.
         work="$(mktemp -d)"
         trap 'rm -rf "$work"' EXIT
         pkg="ripgrep_14.1.0-1_${arch}.deb"
-        curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
-          -o "$work/$pkg" "https://snapshot.ubuntu.com/ubuntu/20240501T000000Z/pool/universe/r/rust-ripgrep/$pkg"
+        path="pool/universe/r/rust-ripgrep/$pkg"
+        got=0
+        for url in "$pool/$path" "https://snapshot.ubuntu.com/ubuntu/20240501T000000Z/$path"; do
+          if curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 -o "$work/$pkg" "$url"; then
+            got=1
+            break
+          fi
+        done
+        if [ "$got" != 1 ]; then
+          echo "::error::no host served $pkg" >&2
+          exit 1
+        fi
         echo "$sum  $work/$pkg" | sha256sum -c -
         sudo dpkg -i "$work/$pkg"
         /usr/bin/rg --version
