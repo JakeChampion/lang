@@ -25843,6 +25843,11 @@ function ow_fresh_arg(a: ast.Expr, ctx: OwnCtx): boolean {
   if (ow_expr_is_scalar(a, ctx) || ow_expr_holds_no_handle(a, ctx)) {
     return true;
   }
+  if let ast.ExprFieldAccess(fa) = a {
+    if (ow_owned_projection(fa, ctx)) {
+      return true;
+    }
+  }
   if (ow_ident_name(a).len() > 0 || ow_reads_a_part(a)) {
     return ow_given_arg(a, ctx);
   }
