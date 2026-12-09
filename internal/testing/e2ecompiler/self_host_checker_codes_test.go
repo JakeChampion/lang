@@ -913,6 +913,13 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"e053-with-chain-on-own", "fip function f(own b: i32[]): i32[] { return b.with(0, 1).with(1, 2); }\nfunction main(): i32 { return f([1, 2])[0]; }\n", nil},
 		{"e053-with-chain-reads-receiver", "fip function f(own b: i32[]): i32[] { return b.with(0, 1).with(1, b[0]); }\nfunction main(): i32 { return f([1, 2])[0]; }\n", []string{"E053"}},
 		{"e053-with-chain-on-borrowed", "fip function f(b: i32[]): i32[] { return b.with(0, 1).with(1, 2); }\nfunction main(): i32 { return f([1, 2])[0]; }\n", []string{"E053"}},
+		{"e053-swap-on-borrowed", "fip function f(b: i32[]): i32[] { return b.swap(0, 1); }\nfunction main(): i32 { return f([1, 2])[0]; }\n", []string{"E053"}},
+		{"e053-swap-chain-reads-receiver", "fip function f(own b: i32[]): i32[] { return b.swap(0, 1).swap(1, b.len() - 1); }\nfunction main(): i32 { return f([1, 2])[0]; }\n", []string{"E053"}},
+		{"e053-swap-on-own-ok", "fip function f(own b: i32[]): i32[] { return b.swap(0, b.len() - 1).swap(1, 0); }\nfunction main(): i32 { return f([1, 2])[0]; }\n", nil},
+		{"e038-swap-wide-index", "function f(b: i32[], k: i64): i32[] { return b.swap(k, 0).swap(0, k); }\nfunction main(): i32 { return f([1, 2], 1)[0]; }\n", []string{"E038", "E038"}},
+		{"e043-swap-on-a-view", "function f(b: [i32]): i32 { return b.swap(0, 1)[0]; }\nfunction main(): i32 { return 0; }\n", []string{"E043"}},
+		{"e051-own-array-with-copies-an-element", "function f(own ws: Writer[]): Writer[] { ws = ws.with(0, ws[1]); return ws; }\nfunction main(): i32 { return 0; }\n", []string{"E051"}},
+		{"e051-own-array-swap-ok", "function f(own ws: Writer[]): Writer[] { ws = ws.swap(0, 1); return ws; }\nfunction main(): i32 { return 0; }\n", nil},
 		{"e053-fip-calls-nonalloc-builtins", "fip function f(s: string, x: u32, y: u64): i32 { return __memchr(s, 44, 0) + __count_byte(s, 44) + __crc32_cksum(0, s) + __popcount32(x) + __clz64(y) + __ptr_width() + (__heap_alloc_count() as i32); }\nfunction main(): i32 { return f(\"a,b\", 3 as u32, 3 as u64); }\n", nil},
 		{"e053-fbip-calls-nonalloc-builtin", "fbip function f(x: u32): i32 { return __ctz32(x); }\nfunction main(): i32 { return f(8 as u32); }\n", nil},
 		{"e053-fip-calls-allocating-builtin", "fip function f(xs: f64[]): f64[] { return __scale_f64(xs, 2.0); }\nfunction main(): i32 { return f([1.0]).len(); }\n", []string{"E053"}},
@@ -3173,7 +3180,7 @@ function main(): i32 { return 0; }
 		{"e108-name-that-the-function-declares-ok", "function main(): i32 {\n  function a(n: i32): i32 { if (n == 0) { return 0; } return b(n - 1); }\n  let k = 5;\n  function b(n: i32): i32 { let k = 2; if (n == 0) { return k; } return a(n - 1); }\n  return a(3) + k;\n}\n", nil},
 	}
 	// The symbol of each generic builtin method (#15210).
-	for _, name := range []string{"Array_len", "Array_push", "Array_set", "Array_truncate", "Cell_get", "Cell_replace", "Cell_set", "Map_clear", "Map_contains", "Map_get", "Map_get_or", "Map_keys", "Map_len", "Map_remove", "Map_set", "Map_values", "slice_len"} {
+	for _, name := range []string{"Array_len", "Array_push", "Array_set", "Array_swap", "Array_truncate", "Cell_get", "Cell_replace", "Cell_set", "Map_clear", "Map_contains", "Map_get", "Map_get_or", "Map_keys", "Map_len", "Map_remove", "Map_set", "Map_values", "slice_len"} {
 		fn := "__method_" + name
 		cases = append(cases, struct {
 			name string

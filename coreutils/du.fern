@@ -480,7 +480,9 @@ function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReade
       if (owed) {
         owed = false;
         if (sp > 0) {
-          let par = stack[sp - 1];
+          let seen = stack[sp - 1];
+          let (par, rest) = stack.swap_at(sp - 1, Frame { ...seen, dir: None });
+          stack = rest;
           let nfull = par.full + o_size;
           let nft = par.ftime;
           let nfn = par.fnsec;
@@ -498,7 +500,8 @@ function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReade
               nsn = o_nsec;
             }
           }
-          stack = stack.with(sp - 1, Frame { ...par, full: nfull, shown: nshown, ftime: nft, fnsec: nfn, stime: nst, snsec: nsn });
+          par = Frame { ...par, full: nfull, shown: nshown, ftime: nft, fnsec: nfn, stime: nst, snsec: nsn };
+          stack = stack.with(sp - 1, par);
         } else {
           total += o_size;
           if (!thave || newer(o_time, o_nsec, ttime, tnsec)) {
@@ -569,11 +572,7 @@ function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReade
             }
           }
           let pushed = Frame { path: p_path, display: p_display, dir: held, names: kids, idx: 0, depth: p_depth, dev: p_st.dev, ino: p_st.ino, full: own, shown: own, ftime: stamp.0, fnsec: stamp.1, stime: stamp.0, snsec: stamp.1 };
-          if (sp < stack.len()) {
-            stack = stack.with(sp, pushed);
-          } else {
-            stack = stack.append(pushed);
-          }
+          stack = stack.truncate(sp).append(pushed);
           sp += 1;
           continue;
         }
@@ -610,7 +609,10 @@ function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReade
         continue;
       }
       let nm = top.names[top.idx];
-      stack = stack.with(sp - 1, Frame { ...top, idx: top.idx + 1 });
+      let (next, others) = stack.swap_at(sp - 1, Frame { ...top, dir: None });
+      stack = others;
+      next = Frame { ...next, idx: top.idx + 1 };
+      stack = stack.with(sp - 1, next);
       let cpath = join_path(top.path, nm);
       let cname = cpath;
       if (top.display != top.path) {

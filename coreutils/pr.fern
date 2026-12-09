@@ -364,7 +364,16 @@ function finish_record(carry: usize, chunk: u8[], from: i32, to: i32): Text {
 
 struct Record { src: Src, line: boolean, ff: boolean, text: Text }
 
-function src_line(s0: Src): Record {
+// When `full` is set, a form feed with no text before it gives the next record.
+function src_line_after_ff(own s: Src, full: boolean): Record {
+  let got = src_line(s);
+  if (full && got.ff && !got.line && !got.src.fatal) {
+    return src_line(got.src);
+  }
+  return got;
+}
+
+function src_line(own s0: Src): Record {
   let s = s0;
   let carry = 0 as usize;
   while (true) {
@@ -1128,7 +1137,7 @@ function run_serial(c: Cfg, name: string, o0: io_buffered.BufWriter, ok0: boolea
       first = false;
       if (record.line) {
         lines = lines.append(record.text);
-        last_terminated = !record.ff && !record.src.eof;
+        last_terminated = !record.ff && !s.eof;
       }
       broke = record.ff;
       eof = !record.line && !record.ff;
@@ -1261,14 +1270,16 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
         let present = false;
         if (!held[col] && !eofs[col]) {
           let k = slot[col];
-          let got = src_line(srcs[k]);
-          if (full[col] && got.ff && !got.line && !got.src.fatal) {
-            got = src_line(got.src);
-          }
+          let seen = srcs[k];
+          let (taken, rest) = srcs.swap_at(k, Src { ...seen, r: stdin(), open: false });
+          srcs = rest;
+          let got = src_line_after_ff(taken, full[col]);
           full = full.with(col, false);
           srcs = srcs.with(k, got.src);
-          if (got.src.fatal) {
-            read_error = got.src.err;
+          let src_eof = srcs[k].eof;
+          let src_drained = srcs[k].pos >= srcs[k].buf.len();
+          if (srcs[k].fatal) {
+            read_error = srcs[k].err;
             partial = cells.len() - filled * width;
             partial_tab = !c.numbering || first_column || !second_column;
             fatal = true;
@@ -1277,8 +1288,8 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
             skipped_numbers += skipped_number(printing, col, got.line, got.ff);
             if (got.line) {
               cell = got.text;
-              row_terminated = row_terminated || !got.ff && !got.src.eof;
-              extra_number = extra_number || c.numbering && active > 1 && col == 0 && !got.ff && got.src.eof;
+              row_terminated = row_terminated || !got.ff && !src_eof;
+              extra_number = extra_number || c.numbering && active > 1 && col == 0 && !got.ff && src_eof;
               first_column = first_column || col == 0;
               second_column = second_column || col == 1;
               any = true;
@@ -1288,7 +1299,7 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
               held = held.with(col, true);
               page_ff = true;
               active -= 1;
-            } else if (!got.line || got.src.eof && got.src.pos >= got.src.buf.len()) {
+            } else if (!got.line || src_eof && src_drained) {
               eofs = eofs.with(col, true);
               active -= 1;
             }

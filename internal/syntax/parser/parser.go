@@ -5525,7 +5525,7 @@ func rewriteBuilderStmts(stmts []ast.Stmt, b string) []ast.Stmt {
 
 func isBuilderMutation(c *ast.Call, b string) bool {
 	fa, ok := c.Callee.(*ast.FieldAccess)
-	if !ok || (fa.Field != "append" && fa.Field != "with" && fa.Field != "insert") {
+	if !ok || (fa.Field != "append" && fa.Field != "with" && fa.Field != "swap" && fa.Field != "insert") {
 		return false
 	}
 	id, ok := fa.Target.(*ast.Ident)
