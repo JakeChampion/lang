@@ -26233,7 +26233,18 @@ function lu_given_name(fx: LuFn, e: ast.Expr): boolean {
   let ast.ExprIdent(src) = e else {
     return false;
   };
-  return lu_given_source(fx, src.name) && lu_gives_value(fx, src);
+  return lu_given_source(fx, src.name) && lu_gives_handles(fx, src);
+}
+
+// As lu_gives_value, for a value that a call holds. The call takes only the
+// fields that can hold a handle, so a later read of another field is no read
+// of what it took.
+function lu_gives_handles(fx: LuFn, src: ast.ExprIdent): boolean {
+  let fields = ow_handle_fields(src.ty, fx.lenders.decls);
+  if (fields.len() == 0) {
+    return lu_gives_value(fx, src);
+  }
+  return lu_replaced_after(fx, src) || !lu_paths_read_after(fx, src, fields) && !lu_read_repeats(fx, src, lu_binding_depth(fx, src.name));
 }
 
 // A local that a loop declares has a new value on each turn, and the caller
@@ -26249,10 +26260,15 @@ function lu_given_source(fx: LuFn, name: string): boolean {
 // field of q does not count, and the base of a literal that replaces the
 // field does not count.
 function lu_field_read_after(fx: LuFn, q: ast.ExprIdent, field: string): boolean {
+  return lu_paths_read_after(fx, q, [field]);
+}
+
+// As lu_field_read_after, for a read of one of the fields.
+function lu_paths_read_after(fx: LuFn, q: ast.ExprIdent, fields: string[]): boolean {
   let n = -2;
   for o in fx.facts.occ {
     if (o.name == q.name && (o.line > q.line || o.line == q.line && o.col > q.col)) {
-      if (!lu_reads_path(fx.facts, o.line, o.col, field)) {
+      if (!lu_reads_a_path(fx.facts, o.line, o.col, fields)) {
         continue;
       }
       if (n == -2) {
@@ -27795,10 +27811,16 @@ function lu_call_repeats_binding(st: ast.Stmt, call: ast.Expr, site: LuSite, lif
 
 // Whether the name can be read again on some path after the statement that
 // holds the call. A path that reaches the end of a loop body, or continues,
-// comes back to every use in that loop.
+// comes back to every use in that loop. A value that holds an own parameter
+// takes only the fields that can hold a handle, so a read of another field
+// is no read of what it took.
 function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIdent): boolean {
   if (site.frames.len() == 0) {
     return true;
+  }
+  let fields: string[] = [];
+  if (site.stored && lu_own_param(fx, aid.name)) {
+    fields = ow_handle_fields(aid.ty, fx.lenders.decls);
   }
   let inner = site.frames[site.frames.len() - 1];
   let st = inner.stmts[inner.idx];
@@ -27819,7 +27841,7 @@ function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
   }
   if let ast.StmtMatch(m) = st {
     let r = LU_CONTINUES;
-    let reach = LuReach { noret: fx.noret, frames: site.frames, level: site.frames.len() - 1, scope: scope, field: "" };
+    let reach = LuReach { noret: fx.noret, frames: site.frames, level: site.frames.len() - 1, scope: scope, fields: fields };
     if (lu_same_ident(m.scrutinee, aid)) {
       r = lu_match_tag_live(reach, m, aid.name, fx.interp);
     } else if (lu_mentions_at(m.scrutinee, aid)) {
@@ -27828,7 +27850,7 @@ function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
       r = LU_NOT_TAG;
     }
     if (r != LU_NOT_TAG) {
-      return r == LU_LIVE || r == LU_CONTINUES && lu_live_from(fx.noret, site.frames, site.frames.len() - 1, aid.name, scope);
+      return r == LU_LIVE || r == LU_CONTINUES && lu_path_live_from(fx.noret, site.frames, site.frames.len() - 1, aid.name, scope, fields);
     }
   }
   if (lu_later_in(st, aid) && !lu_later_in_values(st, aid)) {
@@ -27843,10 +27865,10 @@ function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
     }
   }
   // A break or a continue in a branch of the statement runs after the read.
-  if (lu_jumps_live(fx.noret, site.frames, site.frames.len() - 1, lu_jumps(st), aid.name, scope, "")) {
+  if (lu_jumps_live(fx.noret, site.frames, site.frames.len() - 1, lu_jumps(st), aid.name, scope, fields)) {
     return true;
   }
-  return lu_live_from(fx.noret, site.frames, site.frames.len() - 1, aid.name, scope);
+  return lu_path_live_from(fx.noret, site.frames, site.frames.len() - 1, aid.name, scope, fields);
 }
 
 const LU_CONTINUES: i32 = 0;
@@ -27926,29 +27948,39 @@ function lu_match_tag_live(reach: LuReach, m: ast.StmtMatch, name: string, whole
 }
 
 // Where a statement list sits: a break or a continue in it leaves to a loop
-// of frames, seen from level, for a binding at scope. A field names the one
-// path of the binding that was taken. An empty field takes the whole value.
-struct LuReach { noret: util.NameIndex, frames: LuFrame[], level: i32, scope: i32, field: string }
+// of frames, seen from level, for a binding at scope. `fields` names the paths
+// of the binding that were taken. An empty list takes the whole value.
+struct LuReach { noret: util.NameIndex, frames: LuFrame[], level: i32, scope: i32, fields: string[] }
 
 // Whether the statement can read the taken value.
 function lu_reach_reads_stmt(reach: LuReach, st: ast.Stmt, name: string): boolean {
-  if (reach.field.len() == 0) {
+  if (reach.fields.len() == 0) {
     return lu_mentions(st, name) > 0;
   }
-  return lu_path_read_in(astwalk.fold_stmt_nodes(st, lu_empty_facts(), lu_fact_stmt, lu_fact_expr, astwalk.descend_all), name, reach.field);
+  return lu_path_read_in(astwalk.fold_stmt_nodes(st, lu_empty_facts(), lu_fact_stmt, lu_fact_expr, astwalk.descend_all), name, reach.fields);
 }
 
 // Whether the expression can read the taken value.
 function lu_reach_reads_expr(reach: LuReach, e: ast.Expr, name: string): boolean {
-  if (reach.field.len() == 0) {
+  if (reach.fields.len() == 0) {
     return astwalk.count_ident_expr(e, name) > 0;
   }
-  return lu_path_read_in(astwalk.fold_expr_nodes(e, lu_empty_facts(), lu_fact_stmt, lu_fact_expr, astwalk.descend_all), name, reach.field);
+  return lu_path_read_in(astwalk.fold_expr_nodes(e, lu_empty_facts(), lu_fact_stmt, lu_fact_expr, astwalk.descend_all), name, reach.fields);
 }
 
-function lu_path_read_in(f: LuFacts, name: string, field: string): boolean {
+function lu_path_read_in(f: LuFacts, name: string, fields: string[]): boolean {
   for o in f.occ {
-    if (o.name == name && lu_reads_path(f, o.line, o.col, field)) {
+    if (o.name == name && lu_reads_a_path(f, o.line, o.col, fields)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The mention reads one of the fields.
+function lu_reads_a_path(f: LuFacts, line: i32, col: i32, fields: string[]): boolean {
+  for field in fields {
+    if (lu_reads_path(f, line, col, field)) {
       return true;
     }
   }
@@ -27984,7 +28016,7 @@ function lu_stmts_settle(reach: LuReach, stmts: ast.Stmt[], name: string): i32 {
     if (lu_reach_reads_stmt(reach, st, name)) {
       return LU_LIVE;
     }
-    if (lu_jumps_live(reach.noret, reach.frames, reach.level, lu_jumps(st), name, reach.scope, reach.field)) {
+    if (lu_jumps_live(reach.noret, reach.frames, reach.level, lu_jumps(st), name, reach.scope, reach.fields)) {
       return LU_LIVE;
     }
     let one: ast.Stmt[] = [st];
@@ -28366,17 +28398,14 @@ function lu_whole_assign(reach: LuReach, st: ast.Stmt, name: string): i32 {
   return LU_SETTLED;
 }
 
-function lu_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32, name: string, scope: i32): boolean {
-  return lu_path_live_from(noret, frames, level, name, scope, "");
-}
-
-// As lu_live_from, for the one path of the binding that field names.
-function lu_path_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32, name: string, scope: i32, field: string): boolean {
+// Whether a run from the statement at `level` reads the name again. `fields`
+// names the paths of the binding that were taken, as in LuReach.
+function lu_path_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32, name: string, scope: i32, fields: string[]): boolean {
   if (level < 0) {
     return false;
   }
   let f = frames[level];
-  let reach = LuReach { noret: noret, frames: frames, level: level, scope: scope, field: field };
+  let reach = LuReach { noret: noret, frames: frames, level: level, scope: scope, fields: fields };
   for j in f.idx + 1..f.stmts.len() {
     // A new value on every path replaces the local before any read of the
     // old one.
@@ -28398,21 +28427,21 @@ function lu_path_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32,
   if (level == 0) {
     return false;
   }
-  return lu_path_live_from(noret, frames, level - 1, name, scope, field);
+  return lu_path_live_from(noret, frames, level - 1, name, scope, fields);
 }
 
 // Whether a continue or a break of the statement reaches a read of the name.
 // A jump to a loop at or outside the block of the binding leaves the binding.
-function lu_jumps_live(noret: util.NameIndex, frames: LuFrame[], level: i32, jumps: LuJumps, name: string, scope: i32, field: string): boolean {
+function lu_jumps_live(noret: util.NameIndex, frames: LuFrame[], level: i32, jumps: LuJumps, name: string, scope: i32, fields: string[]): boolean {
   for label in jumps.continues {
     let l = lu_loop_level(frames, level, label);
-    if (l < 0 || l > scope && (scope >= 0 || lu_loop_head_live(frames, l, name) || lu_path_live_from(noret, frames, l - 1, name, scope, field))) {
+    if (l < 0 || l > scope && (scope >= 0 || lu_loop_head_live(frames, l, name) || lu_path_live_from(noret, frames, l - 1, name, scope, fields))) {
       return true;
     }
   }
   for label in jumps.breaks {
     let l = lu_loop_level(frames, level, label);
-    if (l < 0 || l > scope && lu_path_live_from(noret, frames, l - 1, name, scope, field)) {
+    if (l < 0 || l > scope && lu_path_live_from(noret, frames, l - 1, name, scope, fields)) {
       return true;
     }
   }
@@ -28612,22 +28641,46 @@ function lu_copy_reads(fx: LuFn, e: ast.Expr, name: string, line: i32, col: i32)
   return astwalk.fold_expr_pruned(e, LuCopyReads { keys: fx.facts.scalar_sels, name: name, line: line, col: col, n: 0 }, lu_count_copy_read, lu_not_closure).n;
 }
 
-// The mentions of `name` in the call `e` that are copies, or that are in an
-// argument whose type holds no handle.
-function lu_plain_reads(fx: LuFn, e: ast.Expr, name: string): i32 {
+struct LuFreeReads { keys: i64[], name: string, fields: string[], n: i32 }
+
+// The mentions of the name of `id` in `e` that read nothing that can hold a
+// handle: a copy, a field of `id` that holds no handle, or a mention in an
+// argument of the call `e` whose type holds no handle.
+function lu_plain_reads(fx: LuFn, e: ast.Expr, id: ast.ExprIdent): i32 {
+  let r = LuFreeReads { keys: fx.facts.scalar_sels, name: id.name, fields: ow_handle_fields(id.ty, fx.lenders.decls), n: 0 };
   let ast.ExprCall(c) = e else {
-    return lu_copy_reads(fx, e, name, I32_MAX, 0);
+    return astwalk.fold_expr_pruned(e, r, lu_count_free_read, lu_not_closure).n;
   };
-  let n = lu_copy_reads(fx, c.callee, name, I32_MAX, 0);
+  r = astwalk.fold_expr_pruned(c.callee, r, lu_count_free_read, lu_not_closure);
   for a in c.args {
     let ty = ast.expr_ty(a);
+    if let ast.ExprStructLit(sl) = a {
+      ty = sl.type_name;
+    }
     if (ty.len() > 0 && ow_holds_no_handle(ty, fx.lenders.decls)) {
-      n += astwalk.count_ident_expr(a, name);
+      r = LuFreeReads { ...r, n: r.n + astwalk.count_ident_expr(a, id.name) };
     } else {
-      n += lu_copy_reads(fx, a, name, I32_MAX, 0);
+      r = astwalk.fold_expr_pruned(a, r, lu_count_free_read, lu_not_closure);
     }
   }
-  return n;
+  return r.n;
+}
+
+function lu_count_free_read(e: ast.Expr, own r: LuFreeReads): LuFreeReads {
+  if let ast.ExprIdent(id) = e {
+    if (id.name == r.name && lu_has_selection(r.keys, id.line, id.col)) {
+      return LuFreeReads { ...r, n: r.n + 1 };
+    }
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    if let ast.ExprIdent(id) = fa.obj {
+      // A method callee has no type, and it reads its receiver whole.
+      if (id.name == r.name && fa.ty.len() > 0 && r.fields.len() > 0 && !util.has_str(r.fields, fa.field) && !lu_has_selection(r.keys, id.line, id.col)) {
+        return LuFreeReads { ...r, n: r.n + 1 };
+      }
+    }
+  }
+  return r;
 }
 
 function lu_count_copy_read(e: ast.Expr, own r: LuCopyReads): LuCopyReads {
@@ -28991,7 +29044,7 @@ function lu_field_path_dead(fx: LuFn, site: LuSite, q: ast.ExprIdent, field: str
   // A path that a match tag takes is dead when every arm leaves the statement.
   if let ast.StmtMatch(m) = inner.stmts[inner.idx] {
     if (lu_mentions_at(m.scrutinee, q) && m.arms.len() > 0) {
-      let reach = LuReach { noret: fx.noret, frames: site.frames, level: site.frames.len() - 1, scope: scope, field: field };
+      let reach = LuReach { noret: fx.noret, frames: site.frames, level: site.frames.len() - 1, scope: scope, fields: [field] };
       let settled = true;
       for arm in m.arms {
         if (lu_stmts_settle(reach, arm.body, q.name) != LU_SETTLED) {
@@ -29003,10 +29056,10 @@ function lu_field_path_dead(fx: LuFn, site: LuSite, q: ast.ExprIdent, field: str
       }
     }
   }
-  if (lu_jumps_live(fx.noret, site.frames, site.frames.len() - 1, lu_jumps(inner.stmts[inner.idx]), q.name, scope, field)) {
+  if (lu_jumps_live(fx.noret, site.frames, site.frames.len() - 1, lu_jumps(inner.stmts[inner.idx]), q.name, scope, [field])) {
     return false;
   }
-  return !lu_path_live_from(fx.noret, site.frames, site.frames.len() - 1, q.name, scope, field);
+  return !lu_path_live_from(fx.noret, site.frames, site.frames.len() - 1, q.name, scope, [field]);
 }
 
 struct LuFieldReads { name: string, field: string, n: i32 }
@@ -29529,7 +29582,7 @@ function lu_lent_arg(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: boole
       // The callee borrows the name, so the other arguments can read
       // scalars of it, and values that hold no handle.
       let n = astwalk.count_ident_expr(e, id.name);
-      let reread = n > 1 && lu_plain_reads(fx, e, id.name) == n - 1;
+      let reread = n > 1 && lu_plain_reads(fx, e, id) == n - 1;
       if (lu_dies_at(fx, e, id, outer, has_outer, LuSite { ...site, stored: true }, reread)) {
         return acc.append(lu_key(id.line, id.col));
       }
@@ -29675,10 +29728,9 @@ function lu_stored(e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSit
       continue;
     };
     if (lu_own_param(fx, id.name)) {
-      // The callee borrows the name, so the other arguments can read
-      // scalars of it.
+      // The other parts can read what holds no handle.
       let n = astwalk.count_ident_expr(e, id.name);
-      let reread = n > 1 && lu_copy_reads(fx, e, id.name, I32_MAX, 0) == n - 1;
+      let reread = n > 1 && lu_plain_reads(fx, e, id) == n - 1;
       if (lu_dies_at(fx, e, id, outer, has_outer, LuSite { ...site, stored: true }, reread)) {
         acc = acc.append(lu_key(id.line, id.col));
       }
@@ -31585,7 +31637,11 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
       let rw = ru_expr(r.value, moved, actx);
       let result_copy = ctx.ret_own && ow_value_data(typeinfo.spelling(check_expr(r.value, ctx.scope)), ctx.decls, []);
       if (ctx.ret_own && !result_copy && !parser.bare_return(r.value) && (!ow_is_owned_expr(r.value, actx) || ow_result_loan(r.value, actx) || ow_result_pending_cleanup(r.value, actx))) {
-        rw = OwnWalk { ...rw, diags: rw.diags.append(dg_at("E051", "an `own` result must return an owned value", r.line, r.col)) };
+        // The return of an expression body has no place of its own.
+        let at_value = r.line == 0;
+        let line = if (at_value) { ast.expr_line(r.value) } else { r.line };
+        let col = if (at_value) { ast.expr_col(r.value) } else { r.col };
+        rw = OwnWalk { ...rw, diags: rw.diags.append(dg_at("E051", "an `own` result must return an owned value", line, col)) };
       }
       return ow_record_return(rw, r.line, ctx);
     },
@@ -32742,6 +32798,26 @@ function ow_named_holds_no_handle(name: string, dx: OwnDecls, seen: string[]): b
     return false;
   }
   return ow_decl_holds_no_handle(name, dx, seen.append(name));
+}
+
+// The fields of the struct `tn` that can hold a handle. Empty when `tn` is
+// not a declared struct without type parameters.
+function ow_handle_fields(tn: string, dx: OwnDecls): string[] {
+  let out: string[] = [];
+  let i = dx.snames.chain(tn);
+  while (i >= 0) {
+    let sd = dx.structs[i];
+    if (sd.name == tn && sd.enum_owner == "" && sd.type_params.len() == 0) {
+      for f in sd.fields {
+        if (!ow_holds_no_handle(f.type_name.trim(), dx)) {
+          out = out.append(f.name);
+        }
+      }
+      return out;
+    }
+    i = dx.snames.next[i];
+  }
+  return out;
 }
 
 // The declared type of a field of the struct `name`, or "".
