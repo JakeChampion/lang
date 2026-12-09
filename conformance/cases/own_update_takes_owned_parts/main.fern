@@ -1,0 +1,133 @@
+// The result of a built-in update is owned when its receiver and each new
+// value are owned: a new Writer, a local at its last use, an `own` parameter,
+// or an element of an array that a loop takes. A local that gets the result
+// can then go to an `own` parameter. An element of a type parameter is
+// exempt, so a generic permutation can store a copy of an element.
+
+import "core/map";
+
+function close_all(own ws: Writer[]): i32 {
+  let n = 0;
+  for w in ws {
+    match (w.close()) {
+      Ok(_) => {
+        n += 1;
+      },
+      Err(_) => {}
+    }
+  }
+  return n;
+}
+
+function size(own m: Map[i32, Writer]): i32 {
+  return m.len();
+}
+
+function fresh_element(dir: string): Result[i32, IoError] {
+  let ws: Writer[] = [];
+  ws = ws.append(open_writer(dir + "/a.txt")?);
+  return Ok(close_all(ws));
+}
+
+function local_at_last_use(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/b.txt")?;
+  let none: Writer[] = [];
+  let ws = none.append(w);
+  return Ok(close_all(ws));
+}
+
+function local_of_each_turn(dir: string): Result[i32, IoError] {
+  let ws: Writer[] = [];
+  let i = 0;
+  while (i < 2) {
+    let w = open_writer(dir + "/c" + i.to_string() + ".txt")?;
+    ws = ws.append(w);
+    i += 1;
+  }
+  return Ok(close_all(ws));
+}
+
+function chained(dir: string, own ws: Writer[]): Result[i32, IoError] {
+  let w = open_writer(dir + "/d.txt")?;
+  let out = ws.append(w).append(open_writer(dir + "/e.txt")?);
+  return Ok(close_all(out));
+}
+
+function own_parts(own ws: Writer[], own w: Writer): i32 {
+  ws = ws.with(0, w);
+  ws = ws.truncate(1);
+  return close_all(ws);
+}
+
+function taken_array(own source: Writer[]): i32 {
+  let ws: Writer[] = [];
+  for w in source {
+    ws = ws.append(w);
+  }
+  return close_all(ws);
+}
+
+function in_map(dir: string): Result[i32, IoError] {
+  let m: Map[i32, Writer] = map_new(2);
+  m = m.insert(1, open_writer(dir + "/f.txt")?);
+  m = m.remove(2);
+  return Ok(size(m));
+}
+
+function reversed[T](own a: T[]): T[] {
+  let i = 0;
+  let j = a.len() - 1;
+  while (i < j) {
+    let t = a[i];
+    a = a.with(i, a[j]);
+    a = a.with(j, t);
+    i += 1;
+    j -= 1;
+  }
+  return a;
+}
+
+function report(label: string, r: Result[i32, IoError]): void {
+  match (r) {
+    Ok(n) => {
+      print(label + " " + n.to_string());
+    },
+    Err(_) => {
+      print(label + " failed");
+    }
+  }
+}
+
+function pair(dir: string): Result[i32, IoError] {
+  let ws: Writer[] = [open_writer(dir + "/g.txt")?];
+  return Ok(own_parts(ws, open_writer(dir + "/h.txt")?));
+}
+
+function taken(dir: string): Result[i32, IoError] {
+  return Ok(taken_array([open_writer(dir + "/i.txt")?, open_writer(dir + "/j.txt")?]));
+}
+
+function main(): i32 {
+  match (temp_dir("fern-own-update")) {
+    Err(_) => {
+      print("temp_dir failed");
+      return 1;
+    },
+    Ok(dir) => {
+      report("fresh", fresh_element(dir));
+      report("last use", local_at_last_use(dir));
+      report("each turn", local_of_each_turn(dir));
+      let none: Writer[] = [];
+      report("chained", chained(dir, none));
+      report("own parts", pair(dir));
+      report("taken", taken(dir));
+      report("map", in_map(dir));
+      print("reversed " + reversed([1, 2, 3])[0].to_string());
+      for name in ["a.txt", "b.txt", "c0.txt", "c1.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i.txt", "j.txt"] {
+        let _ = remove_file(dir + "/" + name);
+      }
+      let _ = remove_dir(dir);
+      return 0;
+    }
+  }
+}

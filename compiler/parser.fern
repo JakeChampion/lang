@@ -561,7 +561,7 @@ function array_builder_elem(t: string): string {
 function is_builder_mutation(c: ast.ExprCall, b: string): boolean {
   match (c.callee) {
     ast.ExprFieldAccess(fa) => {
-      if (fa.field != "append" && fa.field != "with" && fa.field != "insert") {
+      if (fa.field != "append" && fa.field != "with" && fa.field != "swap" && fa.field != "insert") {
         return false;
       }
       match (fa.obj) {
@@ -10656,7 +10656,7 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
           if ((cfa.field == "to_string" || cfa.field == "to_debug") && c.args.len() == 0) {
             return "string";
           }
-          if (cfa.field == "append" && c.args.len() == 1 || cfa.field == "with" && c.args.len() == 2) {
+          if (cfa.field == "append" && c.args.len() == 1 || (cfa.field == "with" || cfa.field == "swap") && c.args.len() == 2) {
             let brt = mono_infer(cfa.obj, env, funcs);
             if (array_method_element(brt).len() > 0) {
               return brt;

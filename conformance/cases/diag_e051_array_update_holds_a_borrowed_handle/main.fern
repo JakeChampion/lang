@@ -1,0 +1,138 @@
+// The result of a built-in update holds what its receiver holds, and each new
+// value. The updates are `append`, `with` and `truncate` on an array, and
+// `insert` and `remove` on a map. A local that gets such a result is owned
+// only when the receiver and each new value are owned. Here a part is a
+// borrowed Writer, so the caller keeps it, and `close_all` would close it a
+// second time. An `own` binding refuses the same update at the assignment.
+
+import "core/map";
+
+function close_all(own ws: Writer[]): i32 {
+  let n = 0;
+  for w in ws {
+    match (w.close()) {
+      Ok(_) => {
+        n += 1;
+      },
+      Err(_) => {}
+    }
+  }
+  return n;
+}
+
+function size(own m: Map[i32, Writer]): i32 {
+  return m.len();
+}
+
+// A borrowed element, in a local that the update initializes.
+function by_local(w: Writer): i32 {
+  let none: Writer[] = [];
+  let ws = none.append(w);
+  return close_all(ws);
+}
+
+// A borrowed element, in a local that the update assigns.
+function by_assignment(w: Writer): i32 {
+  let ws: Writer[] = [];
+  ws = ws.append(w);
+  return close_all(ws);
+}
+
+// A loop variable of a borrowed array.
+function from_borrowed_array(source: Writer[]): i32 {
+  let ws: Writer[] = [];
+  for w in source {
+    ws = ws.append(w);
+  }
+  return close_all(ws);
+}
+
+// The same element two times.
+function two_times(w: Writer): i32 {
+  let ws: Writer[] = [];
+  ws = ws.append(w).append(w);
+  return close_all(ws);
+}
+
+function by_with(path: string, w: Writer): Result[i32, IoError] {
+  let ws: Writer[] = [open_writer(path)?];
+  ws = ws.with(0, w);
+  return Ok(close_all(ws));
+}
+
+// A borrowed receiver and an owned element.
+function borrowed_receiver(path: string, source: Writer[]): Result[i32, IoError] {
+  let owned = open_writer(path)?;
+  let ws = source.append(owned);
+  return Ok(close_all(ws));
+}
+
+function truncated(source: Writer[]): i32 {
+  let ws = source.truncate(1);
+  return close_all(ws);
+}
+
+function inserted(w: Writer): i32 {
+  let none: Map[i32, Writer] = map_new(2);
+  let m = none.insert(1, w);
+  return size(m);
+}
+
+function removed(source: Map[i32, Writer]): i32 {
+  let m = source.remove(1);
+  return size(m);
+}
+
+// The update is not the last use of the element.
+function used_later(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let ws: Writer[] = [];
+  ws = ws.append(w);
+  let n = close_all(ws);
+  w.close()?;
+  return Ok(n);
+}
+
+// A loop appends one local on each turn.
+function on_each_turn(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let ws: Writer[] = [];
+  let i = 0;
+  while (i < 2) {
+    ws = ws.append(w);
+    i += 1;
+  }
+  return Ok(close_all(ws));
+}
+
+// A `continue` can go to the next turn before the assignment that replaces
+// the local.
+function replaced_on_some_turns(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let ws: Writer[] = [];
+  let i = 0;
+  while (i < 3) {
+    ws = ws.append(w);
+    i += 1;
+    if (i == 2) {
+      continue;
+    }
+    w = open_writer(path)?;
+  }
+  return Ok(close_all(ws));
+}
+
+// An `own` parameter: a borrowed element, and an element of the array itself.
+function own_binding(own ws: Writer[], w: Writer): i32 {
+  ws = ws.append(w);
+  return close_all(ws);
+}
+
+function own_element(own ws: Writer[]): i32 {
+  ws = ws.append(ws[0]);
+  return close_all(ws);
+}
+
+function main(): i32 {
+  return 0;
+}

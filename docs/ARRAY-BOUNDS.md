@@ -2,8 +2,9 @@
 
 Status: [policy] an out-of-range index aborts the program on every backend.
 
-Indexing an array or slice out of range — `xs[i]` or `xs.with(i, v)`
-where `i < 0` or `i >= len` — **aborts the program** on every backend.
+Indexing an array or slice out of range — `xs[i]`, `xs.with(i, v)` or
+`xs.swap(i, j)` where an index is below zero or not below `len` — **aborts
+the program** on every backend.
 It never reads or writes past the end and never returns a garbage
 value.
 
@@ -12,6 +13,7 @@ let xs: i32[] = [10, 20, 30];
 xs[5]                // aborts: fern: array index out of range
 xs[0 - 1]            // aborts: negative index
 xs = xs.with(7, 9)   // aborts: out-of-range write
+xs = xs.swap(0, 3)   // aborts: out-of-range exchange
 ```
 
 The write is spelled `.with(i, v)` rather than `xs[i] = v`: a subscript

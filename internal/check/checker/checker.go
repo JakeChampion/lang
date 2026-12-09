@@ -2194,6 +2194,15 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		},
 		Result: ast.ArrayType{Elem: arrayElemParam},
 	}
+	c.info.Methods["Array.swap"] = "__method_Array_swap"
+	c.info.FuncSigs["__method_Array_swap"] = &ast.FuncType{
+		Params: []ast.Type{
+			ast.ArrayType{Elem: arrayElemParam},
+			ast.NumberType{},
+			ast.NumberType{},
+		},
+		Result: ast.ArrayType{Elem: arrayElemParam},
+	}
 	delete(c.info.Methods, "Map.set")
 	delete(c.info.Methods, "Map.clear")
 	delete(c.info.Methods, "Array.set")
@@ -8707,6 +8716,7 @@ var pureCollectionMutators = map[string]string{
 	"__method_Array_set":      "with",
 	"__method_Array_push":     "append",
 	"__method_Array_truncate": "truncate",
+	"__method_Array_swap":     "swap",
 }
 
 var retiredCollectionSpellings = map[string]string{
