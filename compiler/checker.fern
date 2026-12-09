@@ -23244,7 +23244,8 @@ struct LuSel { obj: string, field: string, line: i32, col: i32 }
 // entry per field the literal replaces. value_sels holds the reads of a
 // nested field of a primitive type or of an array of one: an array can reach
 // a borrowed parameter as a view, so such a read is not always a copy.
-// scalar_sels holds the reads of a field of a scalar type, which are copies.
+// scalar_sels holds the reads of a field of a scalar type and of the
+// builtin `len`, which are copies.
 // path_copies holds the scalar reads `q.f.g` by the place of q.
 struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns: LuVar[], iterated: LuVar[], escaping: string[], sels: LuSel[], value_sels: i64[], scalar_sels: i64[], path_copies: i64[], captured: string[], defer_bare: string[], defer_fields: string[], updates: LuSel[], unpacked: LuVar[], matched: LuVar[], rebinds: LuRebind[], sets: LuVar[], method_recv: i64 }
 
@@ -23503,6 +23504,9 @@ function lu_fact_expr(e: ast.Expr, own f: LuFacts): LuFacts {
       if let ast.ExprFieldAccess(fa) = c.callee {
         if let ast.ExprIdent(oid) = fa.obj {
           if (fa.ty.len() == 0) {
+            if (lu_builtin_len(c, fa)) {
+              f = LuFacts { ...f, scalar_sels: f.scalar_sels.append(source_position(oid.line, oid.col)) };
+            }
             return LuFacts { ...f, method_recv: source_position(oid.line, oid.col) };
           }
         }
@@ -23554,6 +23558,12 @@ function lu_has_selection(positions: i64[], line: i32, col: i32): boolean {
     }
   }
   return false;
+}
+
+// A call of `len` with no argument that gives a scalar. It is a copy read
+// of its receiver.
+function lu_builtin_len(c: ast.ExprCall, fa: ast.ExprFieldAccess): boolean {
+  return fa.field == "len" && c.args.len() == 0 && lu_scalar_type(c.ty);
 }
 
 function lu_value_selection(fa: ast.ExprFieldAccess, own f: LuFacts): LuFacts {
@@ -28891,7 +28901,11 @@ function lu_call(c: ast.ExprCall, e: ast.Expr, outer: ast.Expr, has_outer: boole
 function lu_lent_arg(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite, fx: LuFn, own acc: string[]): string[] {
   if let ast.ExprIdent(id) = a {
     if (lu_own_param(fx, id.name)) {
-      if (lu_dies(fx, e, id, outer, has_outer, LuSite { ...site, stored: true })) {
+      // The callee borrows the name, so the other arguments can read
+      // scalars of it.
+      let n = astwalk.count_ident_expr(e, id.name);
+      let reread = n > 1 && lu_copy_reads(fx, e, id.name, I32_MAX, 0) == n - 1;
+      if (lu_dies_at(fx, e, id, outer, has_outer, LuSite { ...site, stored: true }, reread)) {
         return acc.append(lu_key(id.line, id.col));
       }
       return acc;
@@ -29036,7 +29050,11 @@ function lu_stored(e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSit
       continue;
     };
     if (lu_own_param(fx, id.name)) {
-      if (lu_dies(fx, e, id, outer, has_outer, LuSite { ...site, stored: true })) {
+      // The callee borrows the name, so the other arguments can read
+      // scalars of it.
+      let n = astwalk.count_ident_expr(e, id.name);
+      let reread = n > 1 && lu_copy_reads(fx, e, id.name, I32_MAX, 0) == n - 1;
+      if (lu_dies_at(fx, e, id, outer, has_outer, LuSite { ...site, stored: true }, reread)) {
         acc = acc.append(lu_key(id.line, id.col));
       }
     } else if (bare) {
