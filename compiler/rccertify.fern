@@ -55,8 +55,12 @@ function env_abi(name: string): Abi {
   if (name.starts_with("__sem_key")) {
     return abi([borrow_mode(), borrow_mode(), borrow_mode()], false);
   }
-  if (name == "__sem_scalar_release$env" || name == "__sem_cell_release$env") {
+  if (name == "__sem_scalar_release$env") {
     return abi([borrow_mode(), borrow_mode()], false);
+  }
+  // A map cell is a word (`__map_cell`), and this helper frees it.
+  if (name == "__sem_cell_release$env") {
+    return abi([borrow_mode(), value_mode()], false);
   }
   return abi([borrow_mode(), counted_mode()], false);
 }
