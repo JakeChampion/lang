@@ -25357,8 +25357,8 @@ function lu_arg_may_borrow(fx: LuFn, e: ast.Expr): boolean {
     ast.ExprZero(_) => {
       return false;
     },
-    // A literal borrows what a part of it that can hold a handle borrows.
     ast.ExprStructLit(sl) => {
+      // A literal borrows what a part of it that can hold a handle borrows.
       return sl.has_base && lu_arg_may_borrow(fx, sl.base) || lu_any_may_borrow(fx, lu_handle_values(fx, sl));
     },
     ast.ExprArray(a) => {
@@ -28119,9 +28119,9 @@ function lu_move_site(fx: LuFn, e: ast.Expr, site: LuSite, own acc: string[]): s
       }
       return acc;
     },
-    // A `replace` that takes the content of a cell that owns it. Its key
-    // carries "!".
     ast.ExprCall(c) => {
+      // A `replace` that takes the content of a cell that owns it. Its key
+      // carries "!".
       if (lu_taken_content(fx, e)) {
         return acc.append(lu_key(c.line, c.col) + "!");
       }
