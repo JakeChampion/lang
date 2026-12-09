@@ -1,0 +1,162 @@
+// A built-in update takes a local at the last read of its value, as an `own`
+// parameter does. An assignment can then give the name a new value. The
+// result of the update does not borrow from the name, so a close of the new
+// value does not end the value that the array or the map holds.
+
+import "core/map";
+
+function close_all(own ws: Writer[]): i32 {
+  let n = 0;
+  for w in ws {
+    match (w.close()) {
+      Ok(_) => {
+        n += 1;
+      },
+      Err(_) => {}
+    }
+  }
+  return n;
+}
+
+function size(own m: Map[i32, Writer]): i32 {
+  return m.len();
+}
+
+function opened(path: string): Writer {
+  match (open_writer(path)) {
+    Ok(w) => {
+      return w;
+    },
+    Err(_) => {
+      return stdout();
+    }
+  }
+}
+
+function shut(own w: Writer): i32 {
+  match (w.close()) {
+    Ok(_) => {
+      return 1;
+    },
+    Err(_) => {
+      return 0;
+    }
+  }
+}
+
+// The update assigns its receiver.
+function assigned(dir: string): Result[i32, IoError] {
+  let ws: Writer[] = [];
+  let w = open_writer(dir + "/a.txt")?;
+  ws = ws.append(w);
+  w = open_writer(dir + "/b.txt")?;
+  w.close()?;
+  let held = ws.len();
+  return Ok(held + close_all(ws));
+}
+
+// The same form with no `?` in the assignment that replaces the local.
+function assigned_plain(dir: string): i32 {
+  let ws: Writer[] = [];
+  let w: Writer = opened(dir + "/c.txt");
+  ws = ws.append(w);
+  w = opened(dir + "/d.txt");
+  let n = shut(w);
+  let held = ws.len();
+  return n + held + close_all(ws);
+}
+
+// The update initializes a new local.
+function declared(dir: string): Result[i32, IoError] {
+  let none: Writer[] = [];
+  let w = open_writer(dir + "/e.txt")?;
+  let more = none.append(w);
+  w = open_writer(dir + "/f.txt")?;
+  w.close()?;
+  let held = more.len();
+  return Ok(held + close_all(more));
+}
+
+function declared_plain(dir: string): i32 {
+  let none: Writer[] = [];
+  let w: Writer = opened(dir + "/g.txt");
+  let more = none.append(w);
+  w = opened(dir + "/h.txt");
+  let n = shut(w);
+  let held = more.len();
+  return n + held + close_all(more);
+}
+
+// Each turn of the loop appends one value and replaces the local. The close
+// after the loop ends the last value, which no array holds.
+function looped(dir: string): Result[i32, IoError] {
+  let ws: Writer[] = [];
+  let w = open_writer(dir + "/i0.txt")?;
+  let i = 1;
+  while (i < 3) {
+    ws = ws.append(w);
+    w = open_writer(dir + "/i" + i.to_string() + ".txt")?;
+    i += 1;
+  }
+  w.close()?;
+  let held = ws.len();
+  return Ok(held + close_all(ws));
+}
+
+function looped_plain(dir: string): i32 {
+  let ws: Writer[] = [];
+  let w: Writer = opened(dir + "/j0.txt");
+  let i = 1;
+  while (i < 3) {
+    ws = ws.append(w);
+    w = opened(dir + "/j" + i.to_string() + ".txt");
+    i += 1;
+  }
+  let n = shut(w);
+  let held = ws.len();
+  return n + held + close_all(ws);
+}
+
+function in_map(dir: string): Result[i32, IoError] {
+  let m: Map[i32, Writer] = map_new(2);
+  let w = open_writer(dir + "/k.txt")?;
+  m = m.insert(1, w);
+  w = open_writer(dir + "/l.txt")?;
+  w.close()?;
+  let held = m.len();
+  return Ok(held + size(m));
+}
+
+function report(label: string, r: Result[i32, IoError]): void {
+  match (r) {
+    Ok(n) => {
+      print(label + " " + n.to_string());
+    },
+    Err(_) => {
+      print(label + " failed");
+    }
+  }
+}
+
+function main(): i32 {
+  match (temp_dir("fern-own-update-moves")) {
+    Err(_) => {
+      print("temp_dir failed");
+      return 1;
+    },
+    Ok(dir) => {
+      report("assigned", assigned(dir));
+      print("assigned plain " + assigned_plain(dir).to_string());
+      report("declared", declared(dir));
+      print("declared plain " + declared_plain(dir).to_string());
+      report("looped", looped(dir));
+      print("looped plain " + looped_plain(dir).to_string());
+      report("map", in_map(dir));
+      for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i0.txt", "i1.txt", "i2.txt", "j0.txt", "j1.txt", "j2.txt", "k.txt", "l.txt"] {
+        let _ = remove_file(dir + "/" + name);
+      }
+      let _ = remove_dir(dir);
+      return 0;
+    }
+  }
+}

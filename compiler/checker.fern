@@ -20262,8 +20262,8 @@ struct OclFactoryState { cache: Cell[OclFactoryCache], mod: parser.Module, env: 
 // late holds, for each row, the lenders that only an assignment outside a
 // closure gives. Such a loan counts at a use only where that assignment
 // reaches the use (ow_lent_key). lent_at holds the late lenders of each such
-// assignment, under ocl_assign_key.
-struct OclFacts { updates: util.NameIndex, names: util.NameIndex, rows: OclCapture[][], late: string[][], lent_keys: util.NameIndex, lent_at: string[][], factories: OclFactories, proofs: Cell[OwnDataProofs], inlines: OclCapture[], types: string[], tparams: string[], summary: boolean, methods: Option[OwnLenders] }
+// assignment, under ocl_assign_key. moves holds the last-use keys.
+struct OclFacts { moves: util.NameIndex, updates: util.NameIndex, names: util.NameIndex, rows: OclCapture[][], late: string[][], lent_keys: util.NameIndex, lent_at: string[][], factories: OclFactories, proofs: Cell[OwnDataProofs], inlines: OclCapture[], types: string[], tparams: string[], summary: boolean, methods: Option[OwnLenders] }
 
 struct OclInlineFacts { facts: OclFacts, captures: OclCapture[] }
 
@@ -20455,24 +20455,60 @@ function ocl_method_loans(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
   if (ocl_own_result(parser.ref_ungroup(parser.parse_type_ref(ast.expr_ty(call.callee))))) {
     return out;
   }
-  out = ocl_operand_loans(out, fa.obj, call.ty, facts);
-  for arg in call.args {
-    out = ocl_operand_loans(out, arg, call.ty, facts);
+  out = ocl_operand_loans(out, fa.obj, call.ty, false, facts);
+  for i in 0..call.args.len() {
+    out = ocl_operand_loans(out, call.args[i], call.ty, ocl_update_takes(call, i, facts), facts);
   }
   return out;
 }
 
-function ocl_operand_loans(own out: OclCapture[], operand: ast.Expr, result_ty: string, facts: OclFacts): OclCapture[] {
-  let ty = ast.expr_ty(operand);
-  if (ty.len() > 0 && ow_kinds_meet(ty, result_ty, facts.factories.decls, facts.tparams, None)) {
-    return ocl_lent_loans(out, operand, facts);
+// Argument i of the call is a new value of a built-in update, and a local at
+// its last use: the update takes it. Without the declared methods, no
+// argument is known to be such a value.
+function ocl_update_takes(call: ast.ExprCall, i: i32, facts: OclFacts): boolean {
+  let Some(lenders) = facts.methods else {
+    return false;
+  };
+  let ast.ExprFieldAccess(fa) = call.callee else {
+    return false;
+  };
+  let ast.ExprIdent(id) = call.args[i] else {
+    return false;
+  };
+  if (!facts.moves.has(lu_key(id.line, id.col)) || lu_methods_of(lenders, fa).len() > 0) {
+    return false;
   }
-  return out;
+  let Some(values) = lu_update_values(ast.expr_ty(fa.obj), fa.field, call.args) else {
+    return false;
+  };
+  for v in values {
+    if (ast.expr_line(v) == id.line && ast.expr_col(v) == id.col) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// taken marks an argument that ocl_update_takes admits. The result gets the
+// loans of that local, and no loan of its name.
+function ocl_operand_loans(own out: OclCapture[], operand: ast.Expr, result_ty: string, taken: boolean, facts: OclFacts): OclCapture[] {
+  let ty = ast.expr_ty(operand);
+  if (ty.len() == 0 || !ow_kinds_meet(ty, result_ty, facts.factories.decls, facts.tparams, None)) {
+    return out;
+  }
+  if (taken) {
+    return ocl_lent(out, ocl_lookup(facts, ow_ident_name(operand)));
+  }
+  return ocl_lent_loans(out, operand, facts);
 }
 
 function ocl_lent_loans(own out: OclCapture[], value: ast.Expr, facts: OclFacts): OclCapture[] {
+  return ocl_lent(out, ocl_value(value, facts));
+}
+
+function ocl_lent(own out: OclCapture[], loans: OclCapture[]): OclCapture[] {
   let lent: OclCapture[] = [];
-  for loan in ocl_widen(ocl_value(value, facts)) {
+  for loan in ocl_widen(loans) {
     if (loan.lent) {
       lent = lent.append(loan);
     }
@@ -21075,7 +21111,7 @@ function ocl_dynamic_call(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
   let out = ocl_flatten(ocl_environment(ocl_value(c.callee, facts)));
   for i in 0..c.args.len() {
     out = ocl_merge(out, ocl_flatten(ocl_environment(ocl_value(c.args[i], facts))));
-    let owned = ref.is_fn && i + 1 < ref.args.len() && parser.ref_is_own(ref.args[i]);
+    let owned = ref.is_fn && i + 1 < ref.args.len() && parser.ref_is_own(ref.args[i]) || ocl_update_takes(c, i, facts);
     if (!owned) {
       if let ast.ExprIdent(arg) = c.args[i] {
         let at = facts.names.find(arg.name);
@@ -21121,6 +21157,7 @@ function ocl_factories(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, proofs:
   for i in 0..funcs.len() {
     stale = stale.with(i, true);
   }
+  let no_moves: string[] = [];
   let changed = true;
   while (changed) {
     changed = false;
@@ -21129,7 +21166,7 @@ function ocl_factories(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, proofs:
         continue;
       }
       stale = stale.with(i, false);
-      let facts = ocl_facts(funcs[i], factories, proofs, true, None);
+      let facts = ocl_facts(funcs[i], factories, proofs, true, None, util.name_index(no_moves));
       let sources = ocl_factory_sources(funcs[i], facts, factories.rows[i]);
       if (sources.len() > factories.rows[i].len()) {
         factories = OclFactories { ...factories, rows: factories.rows.with(i, sources) };
@@ -21366,7 +21403,7 @@ function ocl_replaced_callback(v: ast.StmtVar, body: ast.Stmt[], start: i32): bo
   return false;
 }
 
-function ocl_facts(fn: ast.FuncDecl, factories: OclFactories, proofs: Cell[OwnDataProofs], summarize: boolean, methods: Option[OwnLenders]): OclFacts {
+function ocl_facts(fn: ast.FuncDecl, factories: OclFactories, proofs: Cell[OwnDataProofs], summarize: boolean, methods: Option[OwnLenders], moves: util.NameIndex): OclFacts {
   let defs: OclDef[] = [];
   for param in fn.params {
     defs = defs.append(ocl_param(param));
@@ -21410,7 +21447,7 @@ function ocl_facts(fn: ast.FuncDecl, factories: OclFactories, proofs: Cell[OwnDa
     types = types.append(def.spelling);
   }
   let none_keys: string[] = [];
-  let facts = OclFacts { updates: updates, names: util.name_index(names), rows: rows, late: [], lent_keys: util.name_index(none_keys), lent_at: [], factories: factories, proofs: proofs, inlines: [], types: types, tparams: tparams, summary: summarize, methods: methods };
+  let facts = OclFacts { moves: moves, updates: updates, names: util.name_index(names), rows: rows, late: [], lent_keys: util.name_index(none_keys), lent_at: [], factories: factories, proofs: proofs, inlines: [], types: types, tparams: tparams, summary: summarize, methods: methods };
   // A local of plain value data is a copy, which has no lender.
   let copies: boolean[] = [];
   let targets: i32[] = [];
@@ -21611,6 +21648,7 @@ function lu_pending(fn: ast.FuncDecl, typed_fn: ast.FuncDecl, ofuncs: OwnFuncs, 
 }
 
 function ow_callback_facts(ctx: OwnCtx): OclFacts {
+  let moves = lu_keys(ctx);
   let lu = ctx.last_use.get();
   let state = ctx.factories.cache.get();
   if (!state.known) {
@@ -21618,11 +21656,11 @@ function ow_callback_facts(ctx: OwnCtx): OclFacts {
     ctx.factories.cache.set(state);
   }
   if (!lu.captures_known) {
-    let facts = ocl_facts(annotate_func(lu.fn, ctx.factories.env), state.factories, ctx.value_proofs, false, Some(lu.lenders));
+    let facts = ocl_facts(annotate_func(lu.fn, ctx.factories.env), state.factories, ctx.value_proofs, false, Some(lu.lenders), moves);
     lu = LastUses { ...lu, captures_known: true, capture_updates: facts.updates, capture_owners: ow_capture_owners(facts, ctx), capture_names: facts.names, capture_rows: facts.rows, capture_late: facts.late, capture_lent_keys: facts.lent_keys, capture_lent_at: facts.lent_at, capture_inlines: facts.inlines, capture_types: facts.types, capture_tparams: facts.tparams };
     ctx.last_use.set(lu);
   }
-  return OclFacts { updates: lu.capture_updates, names: lu.capture_names, rows: lu.capture_rows, late: lu.capture_late, lent_keys: lu.capture_lent_keys, lent_at: lu.capture_lent_at, factories: state.factories, proofs: ctx.value_proofs, inlines: lu.capture_inlines, types: lu.capture_types, tparams: lu.capture_tparams, summary: false, methods: None };
+  return OclFacts { moves: moves, updates: lu.capture_updates, names: lu.capture_names, rows: lu.capture_rows, late: lu.capture_late, lent_keys: lu.capture_lent_keys, lent_at: lu.capture_lent_at, factories: state.factories, proofs: ctx.value_proofs, inlines: lu.capture_inlines, types: lu.capture_types, tparams: lu.capture_tparams, summary: false, methods: None };
 }
 
 // Capture facts belong to the function. Index their owners once so checking
@@ -23191,7 +23229,7 @@ struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns:
 // last use is then a key, and so is a field that a literal based on its owner
 // writes again. A name that the body does not declare, such as a binding of a
 // REPL session, is a key where an assignment replaces it (`x = f(x)`).
-struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, decls: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, flow: LuFlow, body: ast.Stmt[] }
+struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, flow: LuFlow, body: ast.Stmt[] }
 
 // A match or an if outside every loop, with the occurrences in each arm. One
 // run takes one arm, so an occurrence in one arm is not after one in another.
@@ -23701,26 +23739,36 @@ function lu_builtin_update(fx: LuFn, e: ast.Expr): Option[LuUpdate] {
   if (ty.len() == 0 || lu_methods_of(fx.lenders, mfa).len() > 0 || ow_holds_no_handle(ty, fx.lenders.decls)) {
     return None;
   }
-  let elem = lu_element_type(ty);
-  let values: ast.Expr[] = [];
-  if (elem.len() > 0) {
-    if (mfa.field == "append" && c.args.len() == 1) {
-      values = [c.args[0]];
-    } else if (mfa.field == "with" && c.args.len() == 2) {
-      values = [c.args[1]];
-    } else if (mfa.field != "truncate" && mfa.field != "swap") {
-      return None;
+  let Some(values) = lu_update_values(ty, mfa.field, c.args) else {
+    return None;
+  };
+  return Some(LuUpdate { recv: mfa.obj, values: lu_handle_parts(fx, values, lu_element_type(ty)) });
+}
+
+// The new values of the built-in update `method` of a receiver of type `ty`.
+// None for each other method.
+function lu_update_values(ty: string, method: string, args: ast.Expr[]): Option[ast.Expr[]] {
+  if (lu_element_type(ty).len() > 0) {
+    if (method == "append" && args.len() == 1) {
+      return Some([args[0]]);
     }
-  } else if (ty.starts_with("Map[")) {
-    if (mfa.field == "insert" && c.args.len() == 2) {
-      values = c.args;
-    } else if (mfa.field != "remove") {
-      return None;
+    if (method == "with" && args.len() == 2) {
+      return Some([args[1]]);
     }
-  } else {
+    if (method == "truncate" || method == "swap") {
+      return Some([]);
+    }
     return None;
   }
-  return Some(LuUpdate { recv: mfa.obj, values: lu_handle_parts(fx, values, elem) });
+  if (ty.starts_with("Map[")) {
+    if (method == "insert" && args.len() == 2) {
+      return Some(args);
+    }
+    if (method == "remove") {
+      return Some([]);
+    }
+  }
+  return None;
 }
 
 // The values that the result of a built-in update holds: each new value, and
@@ -24530,12 +24578,24 @@ function lu_moved_payload(fx: LuFn, name: string, seen: string[]): boolean {
 
 // Each value assigned to the name after its declaration is owned.
 function lu_only_fresh_assigns(fx: LuFn, name: string, seen: string[]): boolean {
-  for a in fx.facts.assigns {
-    if (a.name == name && !lu_assigned_owned(fx, name, a.init, seen)) {
+  let i = fx.assigned.chain(name);
+  while (i >= 0) {
+    if (fx.assigned.names[i] == name && !lu_assigned_owned(fx, name, fx.facts.assigns[i].init, seen)) {
       return false;
     }
+    i = fx.assigned.next[i];
   }
   return true;
+}
+
+// The target of each assignment, at the position of the assignment in
+// facts.assigns.
+function lu_assigned_names(facts: LuFacts): string[] {
+  let names: string[] = [];
+  for a in facts.assigns {
+    names = names.append(a.name);
+  }
+  return names;
 }
 
 // A value an assignment to the name stores that no other name holds: a fresh
@@ -28774,7 +28834,7 @@ function lu_function(fn: ast.FuncDecl, facts: LuFacts, spans: LuSpan[], ofuncs: 
   for v in facts.vars {
     decls = decls.append(v.name);
   }
-  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, decls: util.name_index(decls), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, flow: lu_flow(fn.body, spans), body: fn.body };
+  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, flow: lu_flow(fn.body, spans), body: fn.body };
 }
 
 // `fn` is resolved with lu_resolved, so each lambda in its body is resolved too.

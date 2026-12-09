@@ -1,0 +1,73 @@
+// The result of a built-in update borrows from a local that the update
+// stores when the update is not the last read of the value of the local. A
+// close of the local then ends a value that the array holds, and a later use
+// of the array is refused. An assignment that replaces the local later does
+// not make an earlier close safe.
+
+// The close comes after the update, with no new value between them.
+function closed_after(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let ws: Writer[] = [];
+  ws = ws.append(w);
+  w.close()?;
+  return Ok(ws.len());
+}
+
+// The first update takes its value. The second update does not.
+function second_value_closed(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let ws: Writer[] = [];
+  ws = ws.append(w);
+  w = open_writer(path)?;
+  ws = ws.append(w);
+  w.close()?;
+  return Ok(ws.len());
+}
+
+// The same, with a first update that initializes the array.
+function second_value_closed_after_let(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let none: Writer[] = [];
+  let ws = none.append(w);
+  w = open_writer(path)?;
+  ws = ws.append(w);
+  w.close()?;
+  return Ok(ws.len());
+}
+
+// Each turn closes the value that it appended, and then replaces the local.
+function closed_on_each_turn(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let ws: Writer[] = [];
+  let i = 0;
+  while (i < 2) {
+    ws = ws.append(w);
+    w.close()?;
+    w = open_writer(path)?;
+    i += 1;
+  }
+  w.close()?;
+  return Ok(ws.len());
+}
+
+// A `continue` can go to the next turn before the assignment that replaces
+// the local, so one value can be in the array two times.
+function replaced_on_some_turns(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let ws: Writer[] = [];
+  let i = 0;
+  while (i < 3) {
+    ws = ws.append(w);
+    i += 1;
+    if (i == 2) {
+      continue;
+    }
+    w = open_writer(path)?;
+  }
+  w.close()?;
+  return Ok(ws.len());
+}
+
+function main(): i32 {
+  return 0;
+}
