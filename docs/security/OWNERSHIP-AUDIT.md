@@ -235,6 +235,16 @@ Before, only a declaration admitted it.
 The normative case is `diag_e051_array_update_holds_a_borrowed_handle`.
 The case `own_update_takes_owned_parts` runs the valid forms.
 
+The loan facts gave the result of an update a loan of the name of each local that it stores ([#19906](https://github.com/JakeChampion/lang/issues/19906)).
+Thus `ws = ws.append(w); w = open_writer(p)?; w.close()?;` made each later read of `ws` an `E050`, although the close ends the second value.
+An update now takes a local at the last read of its value (`ocl_update_takes`).
+Its result has the loans of the local and no loan of its name.
+
+The case `own_update_moves_a_replaced_local` runs the valid forms.
+The case `diag_e050_update_holds_a_local_that_is_closed_later` has the forms that stay refused.
+A literal, a variant and a cell that store such a local still have the loan of the name.
+An update that stores an `own` parameter also has it.
+
 ## Limits
 
 These probes are scoped evidence for the current Perceus and borrow implementation.

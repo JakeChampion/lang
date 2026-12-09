@@ -892,6 +892,7 @@ own_takes_base_of_alias_in_match_tag                 0
 own_takes_replaced_field_of_owned_base               0
 own_transfer                                         0
 own_tree_match                                       0
+own_update_moves_a_replaced_local                    0
 own_update_takes_owned_parts                         0
 owned_array_exchange_inputs                          0
 owned_callback_result_composition                    0
