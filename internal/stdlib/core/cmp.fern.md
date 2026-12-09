@@ -1168,9 +1168,7 @@ function __cmp_sort_adaptive[T: Ord](arr: T[], desc: boolean): T[] {
         let lo = i;
         let hi = e - 1;
         while (lo < hi) {
-          let t = a[lo];
-          a = a.with(lo, a[hi]);
-          a = a.with(hi, t);
+          a = a.swap(lo, hi);
           lo += 1;
           hi -= 1;
         }
@@ -1317,9 +1315,7 @@ pub function sort_by[T](arr: T[], order: (T, T) => i32): T[] {
         let lo = i;
         let hi = e - 1;
         while (lo < hi) {
-          let t = a[lo];
-          a = a.with(lo, a[hi]);
-          a = a.with(hi, t);
+          a = a.swap(lo, hi);
           lo += 1;
           hi -= 1;
         }
@@ -1533,9 +1529,7 @@ function __cmp_reverse_in_place[T](own a: T[]): T[] {
   let i = 0;
   let j = a.len() - 1;
   while (i < j) {
-    let t = a[i];
-    a = a.with(i, a[j]);
-    a = a.with(j, t);
+    a = a.swap(i, j);
     i += 1;
     j -= 1;
   }
@@ -1551,9 +1545,7 @@ function __cmp_heap_sort[T](own a: T[], order: (T, T) => i32): T[] {
   }
   let end = n - 1;
   while (end > 0) {
-    let t = a[0];
-    a = a.with(0, a[end]);
-    a = a.with(end, t);
+    a = a.swap(0, end);
     a = __cmp_sift_down(a, 0, end, order);
     end -= 1;
   }
@@ -1570,9 +1562,7 @@ function __cmp_sift_down[T](own a: T[], root: i32, n: i32, order: (T, T) => i32)
     if (order(a[r], a[child]) >= 0) {
       return a;
     }
-    let t = a[r];
-    a = a.with(r, a[child]);
-    a = a.with(child, t);
+    a = a.swap(r, child);
     r = child;
   }
   return a;
