@@ -341,6 +341,60 @@ function main(): i32 {
 	}
 }
 
+// The drop of a tree walks its last child in a loop. The cursor is a phi of
+// the parameter and children, and a test against the parameter decides
+// whether to release it. A child is below the parameter, so it is not the
+// box of the parameter, and the cursor is proved.
+func TestSelfHostRcCertifyChildBelowAParameter(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `enum Tree { Leaf(string), Node(string, Tree[]) }
+
+@noinline
+function grow(depth: i32): Tree {
+  if (depth == 0) {
+    return Leaf("x" + "y");
+  }
+  return Node("n" + "m", [grow(depth - 1), grow(depth - 1)]);
+}
+
+@noinline
+function size(t: Tree): i32 {
+  match (t) {
+    Leaf(_) => { return 1; },
+    Node(_, kids) => {
+      let n = 1;
+      for k in kids {
+        n += size(k);
+      }
+      return n;
+    }
+  }
+}
+
+function main(): i32 {
+  let t = grow(6);
+  return size(t) % 100;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	for _, fn := range []string{`__sem_drop_Tree`, `__sem_drop_Tree\$late`} {
+		if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census ` + fn + ` tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+			t.Fatalf("%s: want every value proved and no finding:\n%s", fn, out)
+		}
+		m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants ` + fn + ` refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+		if m == nil || m[1] != "0" {
+			t.Fatalf("mutants of %s: want none missed:\n%s", fn, out)
+		}
+	}
+}
+
 // A byte-view helper that only reads its views has no ABI of its own. Its
 // parameters are borrows, so its body has no unproved value.
 func TestSelfHostRcCertifyReadingHelpersBorrow(t *testing.T) {
