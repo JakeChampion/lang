@@ -235,10 +235,7 @@ pub(package) function map_new_impl(cap_hint: i32, keyTag: i32, valKind: i32): us
     let keyCell = keyTag >> 8;
     // A word of 8 bytes holds a wide key or value itself, with no cell.
     if (__ptr_width() == 8) {
-      if (keyKind == 2) {
-        keyKind = 0;
-        keyCell = 0;
-      }
+      keyCell = 0;
       if ((valKind & 255) == 0) {
         valKind = 0;
       }
@@ -389,8 +386,7 @@ pub(package) function __map_len_impl(m: usize): i32 {
 ```fern
 <<7 function __map_hash_scalar(k: usize): i32>>=
 function __map_hash_scalar(k: usize): i32 {
-  let w = k as u64;
-  return __map_wang_mix((w ^ w >> 32 as u64) as i32);
+  return __map_wang_mix(k as i32);
 }
 
 function __map_eq_scalar(a: usize, b: usize): boolean {
@@ -399,7 +395,7 @@ function __map_eq_scalar(a: usize, b: usize): boolean {
 
 function __map_hash_wide(k: usize): i32 {
   unsafe {
-    let w = __load_i64(k);
+    let w = __map_cell_load(k);
     let lo = w as i32;
     let hi = (w >> 32 as i64) as i32;
     return __map_wang_mix(lo ^ hi);
@@ -408,7 +404,7 @@ function __map_hash_wide(k: usize): i32 {
 
 function __map_eq_wide(a: usize, b: usize): boolean {
   unsafe {
-    return __load_i64(a) == __load_i64(b);
+    return __map_cell_load(a) == __map_cell_load(b);
   }
 }
 
@@ -664,9 +660,6 @@ pub(package) function __map_insert_impl(m: usize, k: usize, v: usize): usize {
   unsafe {
     let buf = __load_ptr(m);
     let keyKind = __load_i32(buf + 8);
-    if (keyKind == 0) {
-      return __map_put_impl(m, k, v);
-    }
     let before = __load_i32(buf + 4);
     let old: usize = 0;
     if (keyKind == 2) {
@@ -679,7 +672,7 @@ pub(package) function __map_insert_impl(m: usize, k: usize, v: usize): usize {
       if (keyKind == 1) {
         __fern_str_dec(k as string);
       } else {
-        __free(k, __map_key_cell_bytes(buf));
+        __map_free_key_cell(buf, k);
       }
     }
     return old;
@@ -706,30 +699,33 @@ pub(package) function __map_i32_column(m: usize, kvOffset: i32): i32[] {
 pub(package) function __map_cell(v: i64): usize {
   if (__ptr_width() == 8) {
     return v as usize;
-  }
-  unsafe {
-    let c = __alloc(8);
-    __store_i64(c, v);
-    return c;
+  } else {
+    unsafe {
+      let c = __alloc(8);
+      __store_i64(c, v);
+      return c;
+    }
   }
 }
 
 pub(package) function __map_cell_load(c: usize): i64 {
   if (__ptr_width() == 8) {
     return c as i64;
-  }
-  unsafe {
-    return __load_i64(c);
+  } else {
+    unsafe {
+      return __load_i64(c);
+    }
   }
 }
 
 pub(package) function __map_cell_free(c: usize): usize {
   if (__ptr_width() == 8) {
     return c;
-  }
-  unsafe {
-    __free(c, 8);
-    return c;
+  } else {
+    unsafe {
+      __free(c, 8);
+      return c;
+    }
   }
 }
 
