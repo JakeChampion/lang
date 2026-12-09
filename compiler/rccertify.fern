@@ -4294,6 +4294,10 @@ function count_input(own p: Progress, w: Walk, a: i32): Fed {
     let in_same = handed(same);
     let in_apart = handed(apart);
     p = Progress { ...p, state: p.state.with(k, twin(o, kept_side(same, in_same), kept_side(apart, in_apart))) };
+    // Where a token is not its box it is null, and null is free.
+    if (own_token_twin(w, w.root[a], st) && in_apart == 0) {
+      return Fed { p: p, input: holding(in_same, true) };
+    }
     return Fed { p: p, input: twin(o, in_same, in_apart) };
   }
   if (st == maybe() || st == absent() || st == owed() || st == null_word()) {

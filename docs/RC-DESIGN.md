@@ -740,7 +740,8 @@ turn, so no box keeps the unit on the edge where the phi is null. On the
 edge of a token input, the twins keyed on that input take the key of the phi. Where the token is the
 box, the token takes the unit of the box. Where the token is null, the box
 keeps its unit. A test of the token against null decides the side on each
-edge. A block that defines the token again reads each twin of the token as
+edge. Where a token is null it is free. Thus as a phi input it gives
+`free_or` of the units on the side where it is its box. A block that defines the token again reads each twin of the token as
 one count. Where the token is not null, the token and its box are one box.
 There, a phi input of one name can take the unit of the other name. A move
 of a unit that is held (`__fern_alloc_reuse`) acts on each side of a twin

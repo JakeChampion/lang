@@ -573,6 +573,61 @@ function main(): i32 {
 	}
 }
 
+// The payload word of an Option result, joined with zero, is a reuse token
+// of that word. Where the token is not the word it is null, so as an input
+// of a later phi it is free on that side, and the payload is proved.
+func TestSelfHostRcCertifyNullSideOfATokenIsFree(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `enum Sig { Union(string, string[]), Plain(i32) }
+
+@noinline
+function find1(name: string): Option[Sig] {
+  if (name.len() > 3) { return Some(Union("m" + name, [])); }
+  return None;
+}
+
+@noinline
+function find2(name: string): Option[Sig] {
+  if (name.len() > 1) { return Some(Union("k" + name, ["t"])); }
+  return None;
+}
+
+@noinline
+function owner(name: string): string {
+  return name + "o";
+}
+
+@noinline
+function shown(name: string): string {
+  let found = find1(name);
+  if (owner(name).len() > 2) {
+    found = find2(owner(name));
+  }
+  let module: string = match (found) { Some(Union(m, _)) => m, _ => "" };
+  return module + name;
+}
+
+function main(): i32 {
+  return shown("abcd").len() + shown("a").len();
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census shown tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("shown: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants shown refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of shown: want none missed:\n%s", out)
+	}
+}
+
 // A byte-view helper that only reads its views has no ABI of its own. Its
 // parameters are borrows, so its body has no unproved value.
 func TestSelfHostRcCertifyReadingHelpersBorrow(t *testing.T) {
