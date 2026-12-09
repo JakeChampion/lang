@@ -23245,7 +23245,9 @@ function ow_owned_shape(e: ast.Expr, ctx: OwnCtx): boolean {
 
 struct LuOcc { name: string, line: i32, col: i32 }
 
-struct LuVar { name: string, init: ast.Expr }
+// `part` names the part of `init` that a pattern gives to `name`: the place of
+// an element of a tuple or the name of a field. Empty for the whole value.
+struct LuVar { name: string, init: ast.Expr, part: string }
 
 struct LuRebind { source: ast.ExprCall, value: ast.ExprIdent, target: string }
 
@@ -23317,7 +23319,7 @@ function lu_all_names(st: ast.Stmt, own acc: string[]): string[] {
 function lu_fact_stmt(st: ast.Stmt, own f: LuFacts): LuFacts {
   match (st) {
     ast.StmtAssign(a) => {
-      return LuFacts { ...f, occ: f.occ.append(LuOcc { name: a.target, line: a.target_line, col: a.target_col }), assigns: f.assigns.append(LuVar { name: a.target, init: a.value }) };
+      return LuFacts { ...f, occ: f.occ.append(LuOcc { name: a.target, line: a.target_line, col: a.target_col }), assigns: f.assigns.append(LuVar { name: a.target, init: a.value, part: "" }) };
     },
     ast.StmtVar(v) => {
       if (v.type_name == "fn" && v.fn_ret.starts_with("own ")) {
@@ -23326,7 +23328,7 @@ function lu_fact_stmt(st: ast.Stmt, own f: LuFacts): LuFacts {
       if (ast.destructures(v)) {
         return LuFacts { ...f, vars: lu_destr_vars(v, f.vars), unpacked: lu_destr_unpacked(v, f.unpacked) };
       }
-      return LuFacts { ...f, vars: f.vars.append(LuVar { name: v.name, init: v.init }) };
+      return LuFacts { ...f, vars: f.vars.append(LuVar { name: v.name, init: v.init, part: "" }) };
     },
     ast.StmtDefer(d) => {
       let names = lu_all_names(d.action, []);
@@ -23341,7 +23343,7 @@ function lu_fact_stmt(st: ast.Stmt, own f: LuFacts): LuFacts {
     },
     ast.StmtFor(fo) => {
       if (fo.destr.binds.len() == 0 && !for_iter_is_range(fo.iter)) {
-        return LuFacts { ...f, iterated: f.iterated.append(LuVar { name: fo.var_name, init: fo.iter }) };
+        return LuFacts { ...f, iterated: f.iterated.append(LuVar { name: fo.var_name, init: fo.iter, part: "" }) };
       }
       return f;
     },
@@ -23359,10 +23361,63 @@ function lu_pattern_values(pat: ast.Pattern, value: ast.Expr, own matched: LuVar
       }
     }
   }
+  return lu_pattern_parts(pat, value, "", true, matched);
+}
+
+// Each name that `pat` binds, with its part of `value`. `Ok` and `Some` carry
+// the value, and a tuple pattern gives each element its place. `open` is
+// false below a tuple pattern or another variant: the part is decided.
+function lu_pattern_parts(pat: ast.Pattern, value: ast.Expr, part: string, open: boolean, own matched: LuVar[]): LuVar[] {
+  let start = matched.len();
+  if let ast.PatVariant(pv) = pat {
+    let carries = (pv.type_name == "Ok" || pv.type_name == "Some") && !pv.scalar_binding;
+    if (open && (carries || pv.type_name.len() == 0)) {
+      for i in 0..pv.tup_kinds.len() {
+        let place = util.i32_to_string(i);
+        if (pv.tup_kinds[i] == 0 && i < pv.tup_binds.len()) {
+          if (pv.tup_binds[i].len() > 0) {
+            matched = matched.append(LuVar { name: pv.tup_binds[i], init: value, part: place });
+          }
+        } else if (i < pv.tup_pats.len()) {
+          matched = lu_pattern_parts(pv.tup_pats[i], value, place, false, matched);
+        }
+      }
+      if (carries) {
+        for sub in pv.nested {
+          matched = lu_pattern_parts(sub, value, "", true, matched);
+        }
+      }
+    }
+  }
   for name in astwalk.pattern_binders(pat, []) {
-    matched = matched.append(LuVar { name: name, init: value });
+    let placed = false;
+    for k in start..matched.len() {
+      placed = placed || matched[k].name == name;
+    }
+    if (!placed) {
+      matched = matched.append(LuVar { name: name, init: value, part: part });
+    }
   }
   return matched;
+}
+
+// A name that a pattern binds asks for its part of the result of the call
+// that made the value, as a field read does in lu_ask_part. A name that
+// has the whole value keeps the open question.
+function lu_ask_bound(fx: LuFn, v: LuVar): string {
+  let before = fx.part.get();
+  if (v.part.len() == 0) {
+    return before;
+  }
+  if let ast.ExprIdent(q) = v.init {
+    return lu_ask_part(fx, q.name, v.part);
+  }
+  let asked = "";
+  if let Some(c) = lu_made_by(v.init) {
+    asked = lu_key(c.line, c.col) + "#" + v.part;
+  }
+  fx.part.set(asked);
+  return before;
 }
 
 function lu_tuple_pattern_values(pv: ast.PatVariant, tuple: ast.ExprTuple, own matched: LuVar[]): LuVar[] {
@@ -23371,13 +23426,13 @@ function lu_tuple_pattern_values(pv: ast.PatVariant, tuple: ast.ExprTuple, own m
       break;
     }
     if (pv.tup_kinds[i] == 0 && i < pv.tup_binds.len()) {
-      matched = matched.append(LuVar { name: pv.tup_binds[i], init: tuple.elements[i] });
+      matched = matched.append(LuVar { name: pv.tup_binds[i], init: tuple.elements[i], part: "" });
     } else if (i < pv.tup_pats.len()) {
       matched = lu_pattern_values(pv.tup_pats[i], tuple.elements[i], matched);
     }
   }
   if (pv.at_binding.len() > 0) {
-    matched = matched.append(LuVar { name: pv.at_binding, init: ast.ExprTuple(tuple) });
+    matched = matched.append(LuVar { name: pv.at_binding, init: ast.ExprTuple(tuple), part: "" });
   }
   return matched;
 }
@@ -23429,14 +23484,24 @@ function lu_destr_vars(v: ast.StmtVar, own vars: LuVar[]): LuVar[] {
       init = v.init;
     }
   }
-  for b in v.destr.binds {
+  for i in 0..v.destr.binds.len() {
+    let b = v.destr.binds[i];
     if (b.nested.len() > 0) {
       vars = lu_nested_vars(b.nested[0], vars);
     } else {
-      vars = vars.append(LuVar { name: b.name, init: init });
+      vars = vars.append(LuVar { name: b.name, init: init, part: lu_destr_part(v.destr, i) });
     }
   }
   return vars;
+}
+
+// The part that bind `i` of a pattern takes: the name of its field in a
+// record pattern, or its place in a tuple pattern.
+function lu_destr_part(d: ast.Destr, i: i32): string {
+  if (i < d.fields.len()) {
+    return d.fields[i];
+  }
+  return util.i32_to_string(i);
 }
 
 // The names a destructure of a plain name binds, each with that name as its
@@ -23446,9 +23511,10 @@ function lu_destr_unpacked(v: ast.StmtVar, own acc: LuVar[]): LuVar[] {
     if (v.destr.at.len() > 0) {
       return acc;
     }
-    for b in v.destr.binds {
+    for i in 0..v.destr.binds.len() {
+      let b = v.destr.binds[i];
       if (b.nested.len() == 0) {
-        acc = acc.append(LuVar { name: b.name, init: v.init });
+        acc = acc.append(LuVar { name: b.name, init: v.init, part: lu_destr_part(v.destr, i) });
       }
     }
   }
@@ -23460,7 +23526,7 @@ function lu_tuple_destr_vars(group: ast.Destr, tuple: ast.ExprTuple, own vars: L
   for i in 0..group.binds.len() {
     let b = group.binds[i];
     if (b.nested.len() == 0) {
-      vars = vars.append(LuVar { name: b.name, init: tuple.elements[i] });
+      vars = vars.append(LuVar { name: b.name, init: tuple.elements[i], part: "" });
       continue;
     }
     let inner = b.nested[0];
@@ -23481,7 +23547,7 @@ function lu_nested_vars(group: ast.Destr, own vars: LuVar[]): LuVar[] {
     if (b.nested.len() > 0) {
       vars = lu_nested_vars(b.nested[0], vars);
     } else {
-      vars = vars.append(LuVar { name: b.name, init: none });
+      vars = vars.append(LuVar { name: b.name, init: none, part: "" });
     }
   }
   return vars;
@@ -23508,7 +23574,7 @@ function lu_fact_expr(e: ast.Expr, own f: LuFacts): LuFacts {
     },
     ast.ExprCall(c) => {
       if let Some(set) = ow_cell_set(e) {
-        f = LuFacts { ...f, sets: f.sets.append(LuVar { name: set.cell, init: set.payload }) };
+        f = LuFacts { ...f, sets: f.sets.append(LuVar { name: set.cell, init: set.payload, part: "" }) };
       }
       // The walk visits the callee next. A method call reads its receiver
       // whole, and its callee has no type. A field that holds a function has one.
@@ -23714,7 +23780,10 @@ function lu_fresh_init_in(fx: LuFn, name: string, seen: string[]): boolean {
   let i = fx.decls.chain(name);
   while (i >= 0) {
     if (fx.decls.names[i] == name) {
-      if (!lu_fresh_value(fx, fx.facts.vars[i].init)) {
+      let before = lu_ask_bound(fx, fx.facts.vars[i]);
+      let fresh = lu_fresh_value(fx, fx.facts.vars[i].init);
+      fx.part.set(before);
+      if (!fresh) {
         return false;
       }
       found = true;
@@ -24615,7 +24684,10 @@ function lu_fresh_payload_value(fx: LuFn, e: ast.Expr): boolean {
   let found = false;
   for m in fx.facts.matched {
     if (m.name == id.name) {
-      if (!lu_fresh_value(fx, m.init)) {
+      let before = lu_ask_bound(fx, m);
+      let fresh = lu_fresh_value(fx, m.init);
+      fx.part.set(before);
+      if (!fresh) {
         return false;
       }
       found = true;
@@ -24927,17 +24999,21 @@ function lu_held_by(fx: LuFn, e: ast.Expr, path: string, seen: string[]): boolea
     for group in [fx.facts.unpacked, fx.facts.matched] {
       for v in group {
         if (v.name == root) {
-          return lu_held_by(fx, v.init, path, inner);
+          let before = lu_ask_bound(fx, v);
+          let held = lu_held_by(fx, v.init, path, inner);
+          fx.part.set(before);
+          return held;
         }
       }
     }
     let Some(init) = lu_init_of(fx, root) else {
       return false;
     };
-    let before = fx.part.get();
+    let before = lu_ask_bound(fx, fx.facts.vars[fx.decls.find(root)]);
     if let ast.ExprFieldAccess(fa) = e {
       let first = ow_enclosing_field(fa);
       if (ow_ident_name(first.obj) == root) {
+        fx.part.set(before);
         before = lu_ask_part(fx, root, first.field);
       }
     }
@@ -25158,7 +25234,7 @@ function lu_owned_alias_in(fx: LuFn, name: string, seen: string[]): boolean {
   // A call makes a new value on each turn of a loop.
   if (util.has_str(fx.looped, name)) {
     if let Some(made) = lu_init_of(fx, name) {
-      return lu_owned_result(fx, made);
+      return lu_owned_part_result(fx, name, made);
     }
     return false;
   }
@@ -25187,7 +25263,20 @@ function lu_owned_alias_in(fx: LuFn, name: string, seen: string[]): boolean {
   if let Some(parts) = lu_literal_parts(fx, init) {
     return lu_owned_values(fx, parts, inner);
   }
-  return lu_owned_construction(fx, init, inner) || lu_taken_content(fx, init) || lu_owned_result(fx, init);
+  return lu_owned_construction(fx, init, inner) || lu_taken_content(fx, init) || lu_owned_part_result(fx, name, init);
+}
+
+// lu_owned_result for the one value `init` of the local `name`, where a
+// pattern can give the name one part of that value.
+function lu_owned_part_result(fx: LuFn, name: string, init: ast.Expr): boolean {
+  let before = fx.part.get();
+  let i = fx.decls.find(name);
+  if (i >= 0) {
+    before = lu_ask_bound(fx, fx.facts.vars[i]);
+  }
+  let owned = lu_owned_result(fx, init);
+  fx.part.set(before);
+  return owned;
 }
 
 // Each value assigned to the name is owned when the name is. fx.assumed
@@ -26687,7 +26776,10 @@ function lu_fresh_bound(fx: LuFn, name: string): boolean {
   let found = false;
   for b in fx.facts.matched {
     if (b.name == name) {
-      if (!lu_iter_owned(fx, b.init)) {
+      let before = lu_ask_bound(fx, b);
+      let owned = lu_iter_owned(fx, b.init);
+      fx.part.set(before);
+      if (!owned) {
         return false;
       }
       found = true;
@@ -28903,15 +28995,35 @@ function lu_binding_life(site: LuSite, name: string): LuLife {
   return LuLife { name: "", scope: -1, loop_depth: -1, fresh: false };
 }
 
-function lu_bind_lifetimes(sc: LuScope, frames: LuFrame[], names: string[], loop_depth: i32, fresh_value: boolean, body: ast.Stmt[], fx: LuFn): LuLife[] {
+// For each name of `names`, the match on `m` gives it an owned payload: the
+// match takes its scrutinee (`taken`), or the part of the scrutinee that the
+// arm gives to the name is owned.
+function lu_payloads_owned(fx: LuFn, m: ast.StmtMatch, arm: ast.MatchArm, names: string[], taken: boolean): boolean[] {
+  let bound = lu_pattern_values(arm.pattern, m.scrutinee, []);
+  let out: boolean[] = [];
+  for name in names {
+    let owned = taken;
+    for b in bound {
+      if (!owned && b.name == name) {
+        let before = lu_ask_bound(fx, LuVar { ...b, init: m.scrutinee });
+        owned = lu_scrutinee_owned(fx, m.scrutinee);
+        fx.part.set(before);
+      }
+    }
+    out = out.append(owned);
+  }
+  return out;
+}
+
+function lu_bind_lifetimes(sc: LuScope, frames: LuFrame[], names: string[], loop_depth: i32, fresh_values: boolean[], body: ast.Stmt[], fx: LuFn): LuLife[] {
   let level = frames.len() - 1;
   // A generated value block shares the frame of its enclosing statement.
   if (sc.framed) {
     level = frames.len();
   }
   let lives = sc.bindings;
-  for name in names {
-    lives = lives.append(LuLife { name: name, scope: level, loop_depth: loop_depth, fresh: fresh_value && lu_payload_assigns_fresh(fx, body, name, 0) });
+  for i in 0..names.len() {
+    lives = lives.append(LuLife { name: names[i], scope: level, loop_depth: loop_depth, fresh: fresh_values[i] && lu_payload_assigns_fresh(fx, body, names[i], 0) });
   }
   return lives;
 }
@@ -29602,7 +29714,7 @@ function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: bo
         let taken = lu_move_site(fx, fo.iter, site, []);
         acc = util.append_all(acc, taken);
         let bound = sc.binders.append(fo.var_name);
-        let fresh = lu_bind_lifetimes(sc, site.frames, [fo.var_name], sc.loop_depth + 1, taken.len() > 0 || lu_iter_owned(fx, fo.iter), fo.body, fx);
+        let fresh = lu_bind_lifetimes(sc, site.frames, [fo.var_name], sc.loop_depth + 1, [taken.len() > 0 || lu_iter_owned(fx, fo.iter)], fo.body, fx);
         acc = lu_stmts(fo.body, LuScope { ...sc, frames: site.frames, head: lu_loop_frame(fo.body, stmts[i], fo.label), binders: bound, bindings: fresh, loop_depth: sc.loop_depth + 1, in_loop: true }, outer, has_outer, fx, acc);
       },
       ast.StmtMatch(m) => {
@@ -29617,7 +29729,7 @@ function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: bo
           let bound = util.append_all(sc.binders, names);
           // A match that takes its scrutinee, a fresh value or an own
           // parameter, binds each payload as a fresh local.
-          let fresh = lu_bind_lifetimes(sc, site.frames, names, sc.loop_depth, taken.len() > 0 && !lu_scrutinee_is_param(fx, m.scrutinee) || lu_scrutinee_owned(fx, m.scrutinee), arm.body, fx);
+          let fresh = lu_bind_lifetimes(sc, site.frames, names, sc.loop_depth, lu_payloads_owned(fx, m, arm, names, taken.len() > 0 && !lu_scrutinee_is_param(fx, m.scrutinee)), arm.body, fx);
           let head = LuFrame { ...lu_plain_frame(arm.body), head: ast.StmtMatch(ast.StmtMatch { ...m, arms: [arm] }) };
           acc = lu_stmts(arm.body, LuScope { ...sc, frames: site.frames, head: head, binders: bound, bindings: fresh }, outer, has_outer, fx, acc);
         }
