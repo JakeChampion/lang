@@ -551,6 +551,7 @@ function main(): i32 {
 }
 `},
 		leakCell{name: "map_struct_strfield__insert__match", src: mapStructColumnInsertMatchSrc},
+		leakCell{name: "map_struct_strfield__overwrite__match", src: mapStructColumnOverwriteMatchSrc},
 		leakCell{name: "map_struct_strfield__literal__len", src: mapStructColumnLiteralLenSrc},
 		leakCell{name: "map_struct_arrfield__insert__len", src: mapStructColumnArrFieldInsertSrc},
 		leakCell{name: "arrtup_str__literal__len", src: arrTupStrLiteralLenSrc},
@@ -558,6 +559,7 @@ function main(): i32 {
 		leakCell{name: "arrtup_arr__callarg__erased_generic", src: arrTupArrErasedGenericSrc},
 		leakCell{name: "arrtup_mixed__callarg__erased_generic", src: arrTupMixedErasedGenericSrc},
 		leakCell{name: "map_strarr__insert__get_or", src: mapStrArrColumnInsertGetOrSrc},
+		leakCell{name: "map_strarr__overwrite__get_or", src: mapStrArrColumnOverwriteGetOrSrc},
 		leakCell{name: "map_strarr__literal__len", src: mapStrArrColumnLiteralLenSrc},
 		leakCell{name: "res_strarr__callscrut__match", src: callScrutResultStrArrSrc},
 		leakCell{name: "optopt_strarr__callscrut__match", src: callScrutOptOptStrArrSrc},
