@@ -32581,7 +32581,7 @@ function ow_borrowed_params(fn: ast.FuncDecl, mod: parser.Module, ofuncs: OwnFun
 // no_handle and handle hold the current declaration classification.
 // struct_keys has the name and the enum owner of each struct, and
 // struct_rows the struct of each key.
-struct OwnDecls { structs: ast.StructDecl[], struct_keys: util.NameIndex, struct_rows: i32[], snames: util.NameIndex, no_handle: util.NameIndex, handle: util.NameIndex, obligations: util.NameIndex, copy_results: util.NameIndex, slotted: util.NameIndex }
+struct OwnDecls { structs: ast.StructDecl[], struct_keys: util.NameIndex, struct_rows: i32[], snames: util.NameIndex, consuming: util.NameIndex, no_handle: util.NameIndex, handle: util.NameIndex, obligations: util.NameIndex, copy_results: util.NameIndex, slotted: util.NameIndex }
 
 // Variant payloads use the type parameters of their enum declaration.
 function ow_data_structs(mod: parser.Module): ast.StructDecl[] {
@@ -32602,6 +32602,7 @@ function ow_data_structs(mod: parser.Module): ast.StructDecl[] {
 }
 
 function ow_decls(mod: parser.Module, snames: util.NameIndex): OwnDecls {
+  let names: string[] = [];
   let obligations: string[] = [];
   for sd in mod.structs {
     if (sd.must_consume) {
@@ -32611,6 +32612,16 @@ function ow_decls(mod: parser.Module, snames: util.NameIndex): OwnDecls {
   for ed in mod.enums {
     if (ed.must_consume) {
       obligations = obligations.append(ed.name);
+    }
+  }
+  for fn in mod.funcs {
+    if (fn.receiver_own && !ow_value_decl(util.base_type_name(fn.receiver_type), mod.structs, snames)) {
+      let open = util.index_of_sub(fn.receiver_type, "[");
+      if (open > 0) {
+        names = names.append(slice_unchecked(fn.receiver_type, 0, open).to_owned());
+      } else {
+        names = names.append(fn.receiver_type);
+      }
     }
   }
   let decl_names: string[] = [];
@@ -32634,7 +32645,7 @@ function ow_decls(mod: parser.Module, snames: util.NameIndex): OwnDecls {
       rows = rows.append(i);
     }
   }
-  let dx = OwnDecls { structs: structs, struct_keys: util.name_index(keys), struct_rows: rows, snames: snames, no_handle: util.name_index(decl_names), handle: util.name_index(no), obligations: util.name_index(obligations), copy_results: util.name_index([]), slotted: util.name_index([]) };
+  let dx = OwnDecls { structs: structs, struct_keys: util.name_index(keys), struct_rows: rows, snames: snames, consuming: util.name_index(names), no_handle: util.name_index(decl_names), handle: util.name_index(no), obligations: util.name_index(obligations), copy_results: util.name_index([]), slotted: util.name_index([]) };
   return ow_slotted_decls(ow_classify_decls(dx, decl_names));
 }
 
@@ -32791,7 +32802,7 @@ function ow_classify_decls(dx: OwnDecls, yes: string[]): OwnDecls {
   while (true) {
     let next: string[] = [];
     for name in yes {
-      if (!semtypes.is_fd_handle_name(name) && ow_decl_holds_no_handle(name, dx, [name])) {
+      if (!dx.consuming.has(name) && !semtypes.is_fd_handle_name(name) && ow_decl_holds_no_handle(name, dx, [name])) {
         next = next.append(name);
       } else {
         no = no.append(name);
@@ -32808,9 +32819,9 @@ function ow_classify_decls(dx: OwnDecls, yes: string[]): OwnDecls {
 
 // A type that cannot hold a handle: a number, a boolean, a char, a string,
 // a function, or an array, option, result, tuple, struct or enum whose parts
-// are all such types. Reader, Writer and Dir are handles. A method that
-// consumes its receiver does not make a type a handle. A function cannot
-// consume what it captures, so it cannot close a handle.
+// are all such types. Reader, Writer and Dir are handles, and so is a type
+// with a method that consumes its receiver. A function cannot consume what
+// it captures, so it cannot close a handle.
 function ow_holds_no_handle(tn: string, dx: OwnDecls): boolean {
   return ow_no_handle_in(tn, dx, [], [], []);
 }
@@ -32857,7 +32868,7 @@ function ow_named_holds_no_handle(name: string, dx: OwnDecls, seen: string[]): b
   if (name == "Option" || name == "Result" || name == "Cell" || util.has_str(seen, name)) {
     return true;
   }
-  if (semtypes.is_fd_handle_name(name)) {
+  if (dx.consuming.has(name) || semtypes.is_fd_handle_name(name)) {
     return false;
   }
   if (dx.no_handle.has(name)) {
@@ -32939,7 +32950,7 @@ function ow_decl_holds_no_handle(name: string, dx: OwnDecls, seen: string[]): bo
 // handle: no field has the type parameter of such an argument outside a
 // function type. `held` has the parameters that can hold a handle.
 function ow_no_field_holds(name: string, args: string[], dx: OwnDecls, free: string[], held: string[], seen: string[]): boolean {
-  if (semtypes.is_fd_handle_name(name)) {
+  if (dx.consuming.has(name) || semtypes.is_fd_handle_name(name)) {
     return false;
   }
   if (util.has_str(seen, name)) {
@@ -33264,6 +33275,9 @@ function ow_kinds_in(tn: string, dx: OwnDecls, open: string[], own acc: OwKinds)
   }
   if (semtypes.is_fd_handle_name(name)) {
     return ow_add_kind(acc, name);
+  }
+  if (dx.consuming.has(name)) {
+    acc = ow_add_kind(acc, name);
   }
   return ow_decl_kinds_in(name, dx, open, OwKinds { ...acc, visited: acc.visited.append(name) });
 }
