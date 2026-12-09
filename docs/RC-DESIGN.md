@@ -733,7 +733,10 @@ Beside a twin of a parameter, such a phi input
 holds its count on the other side only (`not_param_box`). A twin with one side meets a twin
 of another key as its count. Another use that a twin cannot describe
 reads the twin as one count. A reuse token is a phi whose inputs are one box,
-null, or a token of that box. It gives that box a twin of the token. On the
+null, or a token of that box. It gives that box a twin of the token. A phi
+that is an input of itself through phis is not a token when its box does not
+dominate it (`feeds_itself`). There a loop defines the box again on each
+turn, so no box keeps the unit on the edge where the phi is null. On the
 edge of a token input, the twins keyed on that input take the key of the phi. Where the token is the
 box, the token takes the unit of the box. Where the token is null, the box
 keeps its unit. A test of the token against null decides the side on each

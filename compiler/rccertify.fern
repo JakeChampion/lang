@@ -4384,7 +4384,34 @@ function token_box_at(w: Walk, ins: ssa.SInst, depth: i32, deeper: i32[]): i32 {
   if (!zero || box < 0 || box == w.root[ins.result] || w.idx[box] < 0) {
     return -1;
   }
+  // A loop that defines the box again on each turn and carries the token
+  // has no box on the edge where the token is zero.
+  if (box >= w.f.nparams && box < w.defs.block.len() && w.defs.block[box] >= 0 && !def_dominates(w.defs, w.dom, box, ins.result) && feeds_itself(w, ins)) {
+    return -1;
+  }
   return box;
+}
+
+// Whether the phi `ins` is an input of itself through phis, to a depth of 8.
+function feeds_itself(w: Walk, ins: ssa.SInst): boolean {
+  let at: i32[] = ins.args;
+  for depth in 0..8 {
+    let next: i32[] = [];
+    for a in at {
+      if (a == ins.result) {
+        return true;
+      }
+      let d = def_in(w, a);
+      if (d.kind_tag == ssa.PHI && a >= 0) {
+        next = next.concat(d.args);
+      }
+    }
+    if (next.len() == 0 || next.len() > 256) {
+      return false;
+    }
+    at = next;
+  }
+  return false;
 }
 
 // The box of `r` where `r` is a token that is not `outer`, or -1.
