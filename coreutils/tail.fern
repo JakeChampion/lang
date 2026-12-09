@@ -513,11 +513,11 @@ function read_size(): i32 {
 
 struct Copy { o: gnu.Stream, pos: i64, ok: boolean }
 
-function dump_rest(c: Copy, r: Reader, pretty: string, one: boolean, fatal: boolean): Copy {
+function dump_rest(own c: Copy, r: Reader, pretty: string, one: boolean, fatal: boolean): Copy {
   return dump_bytes(c, r, pretty, one, fatal, count_max());
 }
 
-function dump_bytes(c: Copy, r: Reader, pretty: string, one: boolean, fatal: boolean, limit: u64): Copy {
+function dump_bytes(own c: Copy, r: Reader, pretty: string, one: boolean, fatal: boolean, limit: u64): Copy {
   let out = c;
   let remaining = limit;
   while (remaining > 0u64) {
@@ -582,7 +582,7 @@ function size_of(r: Reader, s: Settings): i64 {
   return 0 as i64 - 1 as i64;
 }
 
-function copy_from_start(c: Copy, r: Reader, pretty: string, s: Settings): Copy {
+function copy_from_start(own c: Copy, r: Reader, pretty: string, s: Settings): Copy {
   let out = c;
   let skip = s.count;
   if (skip > 0 as u64 && skip < count_max()) {
@@ -674,7 +674,7 @@ function byte_suffix_start(r: Reader, s: Settings): i64 {
   return start;
 }
 
-function copy_last_bytes(c: Copy, r: Reader, pretty: string, s: Settings): Copy {
+function copy_last_bytes(own c: Copy, r: Reader, pretty: string, s: Settings): Copy {
   let out = c;
   let start = byte_suffix_start(r, s);
   if (start >= 0i64) {
@@ -706,7 +706,7 @@ function copy_last_bytes(c: Copy, r: Reader, pretty: string, s: Settings): Copy 
   }
 }
 
-function copy_last_lines(c: Copy, r: Reader, pretty: string, s: Settings): Copy {
+function copy_last_lines(own c: Copy, r: Reader, pretty: string, s: Settings): Copy {
   let end = size_of(r, s);
   if (end >= 0 as i64) {
     let start = tell(r);
@@ -717,7 +717,7 @@ function copy_last_lines(c: Copy, r: Reader, pretty: string, s: Settings): Copy 
   return pipe_lines(c, r, pretty, s);
 }
 
-function file_lines(c: Copy, r: Reader, pretty: string, s: Settings, start: i64, end: i64): Copy {
+function file_lines(own c: Copy, r: Reader, pretty: string, s: Settings, start: i64, end: i64): Copy {
   let out = Copy { ...c, pos: end };
   let left = s.count;
   if (left == 0 as u64) {
@@ -773,7 +773,7 @@ function file_lines(c: Copy, r: Reader, pretty: string, s: Settings, start: i64,
   }
 }
 
-function pipe_lines(c: Copy, r: Reader, pretty: string, s: Settings): Copy {
+function pipe_lines(own c: Copy, r: Reader, pretty: string, s: Settings): Copy {
   let out = c;
   let hold = lines.hold_empty();
   let pending = 0 as u64;
@@ -818,7 +818,7 @@ function pipe_lines(c: Copy, r: Reader, pretty: string, s: Settings): Copy {
   }
 }
 
-function copy_tail(c: Copy, r: Reader, pretty: string, s: Settings): Copy {
+function copy_tail(own c: Copy, r: Reader, pretty: string, s: Settings): Copy {
   if (s.from_start) {
     return copy_from_start(c, r, pretty, s);
   }
