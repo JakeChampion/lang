@@ -25094,6 +25094,11 @@ function lu_held_by(fx: LuFn, e: ast.Expr, path: string, seen: string[]): boolea
       if (!lu_held_by(fx, sl.base, path, seen)) {
         return false;
       }
+      if let ast.ExprIdent(src) = sl.base {
+        if (lu_spread_reads(fx, sl, src).1.len() > 0) {
+          return false;
+        }
+      }
       let base = lu_read_path(fx, sl.base, []);
       for i in 0..sl.field_values.len() {
         if (lu_field_holds_handle(fx, sl, i) && !lu_new_value_held(fx, sl.field_values[i], base + "." + sl.field_names[i], base.len() > 0, seen)) {
@@ -25119,7 +25124,7 @@ function lu_held_by(fx: LuFn, e: ast.Expr, path: string, seen: string[]): boolea
         return lu_parts_held_by(fx, c.args, path, seen);
       }
       if let ast.ExprFieldAccess(field) = c.callee {
-        return !lu_result_shares(fx.lenders, c) && lu_held_by(fx, field.obj, path, seen) && lu_each_held_by(fx, c.args, path, seen, false);
+        return !ow_is_cell(field.obj) && !lu_result_shares(fx.lenders, c) && lu_held_by(fx, field.obj, path, seen) && lu_each_held_by(fx, c.args, path, seen, false);
       }
       if let ast.ExprIdent(callee) = c.callee {
         return !lu_result_shares(fx.lenders, c) && !util.has_str(fx.params, callee.name) && lu_decl_count(fx, callee.name) == 0 && lu_each_held_by(fx, lu_lent_values(fx, c, callee.name), path, seen, true);
@@ -28918,6 +28923,7 @@ function lu_held_value(fx: LuFn, site: LuSite, call: ast.Expr, a: ast.Expr, at: 
 // local holds. The mentions in `call` do not count, and the target of the
 // assignment `st` that holds the call does not count. A local with a literal
 // as its value takes `owner` where the literal is written, or not at all.
+// A loan of `owner` that is live at `at` counts as a mention.
 function lu_owner_read_since(fx: LuFn, names: string[], st: ast.Stmt, call: ast.Expr, at: ast.ExprIdent, owner: string): boolean {
   function in_call(x: ast.Expr, own acc: i64[]): i64[] {
     if let ast.ExprIdent(id) = x {
@@ -28927,8 +28933,28 @@ function lu_owner_read_since(fx: LuFn, names: string[], st: ast.Stmt, call: ast.
     }
     return acc;
   }
+  function mention(x: ast.Expr, own acc: i64[]): i64[] {
+    if let ast.ExprIdent(id) = x {
+      if (id.name == owner) {
+        return acc.append(source_position(id.line, id.col));
+      }
+    }
+    return acc;
+  }
+  function renewal(s: ast.Stmt, own acc: i64[]): i64[] {
+    if let ast.StmtAssign(a) = s {
+      if (a.target == owner) {
+        return astwalk.fold_expr(a.value, acc.append(source_position(a.target_line, a.target_col)), mention);
+      }
+    }
+    return acc;
+  }
+  function keep(x: ast.Expr, own acc: i64[]): i64[] {
+    return acc;
+  }
   let to = lu_place(at.line, at.col);
   let from = to;
+  let apart: i64[] = [];
   for name in names {
     if (name == owner || !lu_held_by(fx, ast.ExprIdent(ast.ExprIdent { ...at, name: name }), owner, [])) {
       continue;
@@ -28943,9 +28969,14 @@ function lu_owner_read_since(fx: LuFn, names: string[], st: ast.Stmt, call: ast.
           if let ast.ExprStructLit(_) = v.init {
             return true;
           }
+          apart = astwalk.fold_expr(v.init, apart, mention);
         }
       }
     }
+  }
+  // A new value of `owner` that holds a part of the old value is no loan.
+  for s in fx.body {
+    apart = astwalk.fold_stmt_nodes(s, apart, renewal, keep, astwalk.descend_all);
   }
   let own_reads = astwalk.fold_expr(call, [], in_call);
   if let ast.StmtAssign(a) = st {
@@ -28953,11 +28984,17 @@ function lu_owner_read_since(fx: LuFn, names: string[], st: ast.Stmt, call: ast.
   }
   for o in fx.facts.occ {
     let p = lu_place(o.line, o.col);
-    if (o.name == owner && p > from && p < to && own_reads.index_of(p).is_none()) {
+    if (o.name != owner) {
+      continue;
+    }
+    if (p > from && p < to && own_reads.index_of(p).is_none()) {
       return true;
     }
+    if (p > to || own_reads.index_of(p).is_some()) {
+      apart = apart.append(source_position(o.line, o.col));
+    }
   }
-  return false;
+  return !lu_quiet_at(fx, owner, ast.ExprIdent { ...at, name: owner }, apart, []);
 }
 
 // A run reads, after `at`, another local that can hold a part of `owner`.
