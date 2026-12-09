@@ -25565,11 +25565,19 @@ function lu_builtin_borrows(fx: LuFn, c: ast.ExprCall, field: ast.ExprFieldAcces
   return false;
 }
 
-// The call `take` is a `replace` of `cell`. A local cell owns its content
-// when the local is an owned name and no run reads a name that shares the
-// content after the call. Each other cell is one that a caller or an owner
-// gave, and it owns its content.
+// The call `take` is a `replace` of `cell`. A cell owns its content when no
+// run reads a name that shares the content after the call. A local cell must
+// also be an owned name. Each other cell is one that a caller or an owner
+// gave.
 function lu_cell_owns(fx: LuFn, take: ast.ExprCall, cell: ast.Expr): boolean {
+  let path = ow_access_path(cell);
+  if (path.len() > 0) {
+    for rows in [fx.facts.vars, fx.facts.assigns, fx.facts.matched, fx.facts.iterated, fx.facts.unpacked] {
+      if (lu_content_shared(fx, take, path, rows)) {
+        return false;
+      }
+    }
+  }
   let ast.ExprIdent(id) = cell else {
     return true;
   };
@@ -25580,24 +25588,33 @@ function lu_cell_owns(fx: LuFn, take: ast.ExprCall, cell: ast.Expr): boolean {
   if (!fx.fresh_known || util.has_str(open, id.name)) {
     return false;
   }
-  for rows in [fx.facts.vars, fx.facts.assigns, fx.facts.matched, fx.facts.iterated, fx.facts.unpacked] {
-    if (lu_content_shared(fx, take, id.name, rows)) {
-      return false;
-    }
-  }
   fx.deciding.set(open.append(id.name));
   let owned = lu_owned_name(fx, id.name, []);
   fx.deciding.set(open);
   return owned;
 }
 
-// A name whose value was made from `cell` and can hold a handle shares the
-// content of the cell. The result of an earlier `replace` does not: that
-// content left the cell.
+// A name whose value can hold a handle, and was made from a read of `cell`
+// or of a holder of `cell`, shares the content of the cell. The result of a
+// `replace` does not: that content left the cell.
 function lu_content_shared(fx: LuFn, take: ast.ExprCall, cell: string, rows: LuVar[]): boolean {
+  function reads(x: ast.Expr, own found: boolean): boolean {
+    let path = ow_access_path(x);
+    if (found || path.len() == 0) {
+      return found;
+    }
+    if (path.starts_with(cell + ".")) {
+      let method = slice_unchecked(path, cell.len() + 1, path.len()).to_owned();
+      return method != "replace" && method != "set";
+    }
+    return path == cell || cell.starts_with(path + ".");
+  }
+  function below_path(x: ast.Expr): boolean {
+    return ow_access_path(x).len() == 0;
+  }
   for row in rows {
     let ty = ast.expr_ty(row.init);
-    if (astwalk.count_ident_expr(row.init, cell) == 0 || lu_replace_of(row.init) == cell || ty.len() > 0 && ow_holds_no_handle(ty, fx.lenders.decls)) {
+    if (ty.len() > 0 && ow_holds_no_handle(ty, fx.lenders.decls) || !astwalk.fold_expr_pruned(row.init, false, reads, below_path)) {
       continue;
     }
     if (lu_read_after(fx, row.name, take.line, take.col)) {
@@ -25607,21 +25624,21 @@ function lu_content_shared(fx: LuFn, take: ast.ExprCall, cell: string, rows: LuV
   return false;
 }
 
-// The name of the cell that `e` calls `replace` on.
-function lu_replace_of(e: ast.Expr): string {
-  if let ast.ExprUnary(u) = e {
-    if (u.op == "try_") {
-      return lu_replace_of(u.operand);
+// The path that `e` reads from a name through fields: `m.cell`. Empty for
+// each other value.
+function ow_access_path(e: ast.Expr): string {
+  match (e) {
+    ast.ExprIdent(id) => {
+      return id.name;
+    },
+    ast.ExprFieldAccess(fa) => {
+      let obj = ow_access_path(fa.obj);
+      return if (obj.len() == 0) { "" } else { obj + "." + fa.field };
+    },
+    _ => {
+      return "";
     }
   }
-  if let ast.ExprCall(c) = e {
-    if let ast.ExprFieldAccess(fa) = c.callee {
-      if (fa.field == "replace" && ow_is_cell(fa.obj)) {
-        return ow_ident_name(fa.obj);
-      }
-    }
-  }
-  return "";
 }
 
 // The declared methods named `name`, in the order of the module.
@@ -26245,6 +26262,9 @@ function lu_arg_may_borrow(fx: LuFn, e: ast.Expr): boolean {
       }
       if let Some(_) = lu_variant_row(fx, c.callee) {
         return lu_call_site_borrows(fx, c);
+      }
+      if let ast.ExprFieldAccess(_) = c.callee {
+        return lu_init_borrows(fx, e);
       }
       return true;
     },
