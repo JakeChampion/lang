@@ -33623,6 +33623,9 @@ function ow_expr_borrows(e: ast.Expr, ofuncs: OwnFuncs, borrowed: string[], loca
         }
         children = [c.callee];
         for i in 0..c.args.len() {
+          if (!ow_result_can_hold(c, c.args[i], scope, lenders.lenders.decls)) {
+            continue;
+          }
           if (i >= flags.len() || !flags[i]) {
             children = children.append(c.args[i]);
           } else if let typeinfo.TypeFunc(_) = check_expr(c.args[i], scope) {
@@ -33757,6 +33760,132 @@ function ow_call_borrows(c: ast.ExprCall, ofuncs: OwnFuncs, borrowed: string[], 
     }
   }
   return false;
+}
+
+// The result of the call can hold a part of the argument: a part of the type
+// of the argument is a part of the type of the result. An unknown type can
+// hold a part.
+function ow_result_can_hold(c: ast.ExprCall, arg: ast.Expr, scope: Scope, dx: OwnDecls): boolean {
+  let ret = typeinfo.spelling(check_expr(ast.ExprCall(c), scope));
+  let given = typeinfo.spelling(check_expr(arg, scope));
+  if (ret.len() == 0 || given.len() == 0) {
+    return true;
+  }
+  let held = ow_shared_parts(ret, dx, scope.impls, scope.tparams, false, OwKinds { kinds: [], visited: [] }).kinds;
+  if (util.has_str(held, "*")) {
+    return true;
+  }
+  for part in ow_shared_parts(given, dx, scope.impls, scope.tparams, true, OwKinds { kinds: [], visited: [] }).kinds {
+    if (part == "*" || util.has_str(held, part)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A trait object holds a value of a type that implements each of its traits,
+// so it has the parts of each such type. A trait that a declaration derives,
+// or that has no implementation, can hold a part of any type.
+function ow_dyn_parts(tn: string, dx: OwnDecls, impls: parser.ImplInfo[], open: string[], gives: boolean, own acc: OwKinds): OwKinds {
+  if (util.has_str(acc.visited, tn)) {
+    return acc;
+  }
+  acc = OwKinds { ...acc, visited: acc.visited.append(tn) };
+  for tr in parser.dyn_trait_set(tn) {
+    let want = parser.derive_simple_name(util.base_type_name(tr));
+    for sd in dx.structs {
+      for derived in sd.derives {
+        if (parser.derive_simple_name(derived) == want) {
+          return ow_add_kind(acc, "*");
+        }
+      }
+    }
+    let found = false;
+    for imp in impls {
+      if (parser.derive_simple_name(util.base_type_name(imp.trait_name)) == want) {
+        found = true;
+        acc = ow_shared_parts(imp.impl_type, dx, impls, util.append_all(open, imp.all_type_params), gives, acc);
+      }
+    }
+    if (!found) {
+      return ow_add_kind(acc, "*");
+    }
+  }
+  return acc;
+}
+
+// The parts of a value of type tn that are not scalars: the name of each
+// declared type, the spelling of each array, "bytes" for a string or a view
+// of one, and "fn" for a function. "*" is for a part of any type: a type
+// parameter in open and a name with no declaration. A function that a value
+// gives can give a result that is not `own` to a call. A function that a
+// value holds can hold a part of any type.
+function ow_shared_parts(tn: string, dx: OwnDecls, impls: parser.ImplInfo[], open: string[], gives: boolean, own acc: OwKinds): OwKinds {
+  let n = tn.len();
+  let arrow = parser.top_arrow_at(tn);
+  if (arrow >= 0 && gives) {
+    let ret = slice_unchecked(tn, arrow + 2, n).to_owned().trim();
+    if (parser.spelling_is_own(ret)) {
+      return ow_add_kind(acc, "fn");
+    }
+    return ow_shared_parts(ret, dx, impls, open, gives, ow_add_kind(acc, "fn"));
+  }
+  if (tn == "fn" || arrow >= 0 || tn == "Cell" || util.has_str(open, tn)) {
+    return ow_add_kind(acc, "*");
+  }
+  if (tn == "string" || tn == "str" || tn == "u8[]") {
+    return ow_add_kind(acc, "bytes");
+  }
+  if (typeinfo.is_scalar_type_name(tn) || tn == "void" || typeinfo.lanes_width(tn) > 0) {
+    return acc;
+  }
+  let elem = ow_elem_type_name(tn);
+  if (elem.len() > 0) {
+    return ow_shared_parts(elem, dx, impls, open, gives, ow_add_kind(acc, tn));
+  }
+  if (n > 2 && tn[0] == b'(' && tn[n - 1] == b')') {
+    return ow_all_shared_parts(parser.split_top_commas(slice_unchecked(tn, 1, n - 1).to_owned()), dx, impls, open, gives, acc);
+  }
+  if (tn.starts_with("dyn ")) {
+    return ow_dyn_parts(tn, dx, impls, open, gives, acc);
+  }
+  let name = tn;
+  let at = util.index_of_sub(tn, "[");
+  if (at > 0 && tn[n - 1] == b']') {
+    name = slice_unchecked(tn, 0, at).to_owned();
+    acc = ow_all_shared_parts(parser.split_top_commas(slice_unchecked(tn, at + 1, n - 1).to_owned()), dx, impls, open, gives, acc);
+  }
+  if (util.has_str(acc.visited, name)) {
+    return acc;
+  }
+  acc = ow_add_kind(acc, name);
+  acc = OwKinds { ...acc, visited: acc.visited.append(name) };
+  if (name == "Option" || name == "Result" || name == "Cell" || name == "Map" || semtypes.is_fd_handle_name(name)) {
+    return acc;
+  }
+  let found = false;
+  let si = dx.struct_keys.chain(name);
+  while (si >= 0) {
+    let sd = dx.structs[dx.struct_rows[si]];
+    si = dx.struct_keys.next[si];
+    if (sd.name == name && sd.enum_owner == "" || sd.enum_owner == name) {
+      found = true;
+      for f in sd.fields {
+        let ft = parser.fn_tag_spelling(f.type_name.trim(), f.fn_ret, f.fn_param_types);
+        if (!util.has_str(sd.type_params, ft)) {
+          acc = ow_shared_parts(ft, dx, impls, util.append_all(open, sd.type_params), gives, acc);
+        }
+      }
+    }
+  }
+  return if (found) { acc } else { ow_add_kind(acc, "*") };
+}
+
+function ow_all_shared_parts(ts: string[], dx: OwnDecls, impls: parser.ImplInfo[], open: string[], gives: boolean, own acc: OwKinds): OwKinds {
+  for t in ts {
+    acc = ow_shared_parts(t.trim(), dx, impls, open, gives, acc);
+  }
+  return acc;
 }
 
 // A fresh aggregate can still retain a captured value or its local alias.
