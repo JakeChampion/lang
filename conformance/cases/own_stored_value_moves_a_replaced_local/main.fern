@@ -42,6 +42,14 @@ function shut_option(own o: Option[Writer]): i32 {
   }
 }
 
+function take(own c: Cell[Writer]): Writer {
+  return c.get();
+}
+
+function shut_cell(own c: Cell[Writer]): i32 {
+  return shut(take(c));
+}
+
 function close_all(own ws: Writer[]): i32 {
   let n = 0;
   for w in ws {
@@ -72,15 +80,14 @@ function in_struct(dir: string): Result[i32, IoError] {
   return Ok(1 + shut(cup.w));
 }
 
-// No form closes a Writer that a tuple local or a cell holds, so the Writer
-// of this function and of in_cell stays open.
 function in_tuple(dir: string): Result[i32, IoError] {
   let w = open_writer(dir + "/e.txt")?;
   let pair = (w, 1);
   w = open_writer(dir + "/f.txt")?;
   w.close()?;
   pair.0.write("tuple\n")?;
-  return Ok(pair.1);
+  let (k, n) = pair;
+  return Ok(n + shut(k));
 }
 
 // A later match reads the payload.
@@ -132,7 +139,7 @@ function in_cell(dir: string): Result[i32, IoError] {
   w = open_writer(dir + "/n.txt")?;
   w.close()?;
   cell.get().write("cell\n")?;
-  return Ok(1);
+  return Ok(shut_cell(cell));
 }
 
 // The update stores an `own` parameter, and assigns its receiver.

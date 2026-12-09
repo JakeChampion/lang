@@ -1,0 +1,13 @@
+tuple destructured 2
+tuple of a parameter 2
+tuple part read 1
+tuple part as argument 1
+tuple of two 2
+tuple renamed 2
+struct destructured 2
+alias read before the value ends 2
+cell as argument 1
+cell local 1
+cell of a new value 1
+cell of a parameter 1
+snapshot read before the cell ends 1
