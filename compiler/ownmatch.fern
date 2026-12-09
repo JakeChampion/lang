@@ -101,7 +101,7 @@ pub function source(body: ast.Stmt[]): ast.Stmt[] {
 }
 
 // Some statement in body still holds the match it was written as.
-function sugared(body: ast.Stmt[]): boolean {
+pub function sugared(body: ast.Stmt[]): boolean {
   for st in body {
     if (astwalk.fold_stmt_nodes(st, false, sugared_stmt, no_sugar, astwalk.descend_all)) {
       return true;
