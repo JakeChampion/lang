@@ -25560,8 +25560,8 @@ function lu_cell_local(fx: LuFn): boolean {
 // The keys of the cells that leave the function with a borrowed content.
 // Each key carries "#". The key of a read, or of a lambda that reads, has the
 // name of a cell that borrows its content after the "#". The key of a value
-// has no name: a `cell_new` that no local and no result gets stores that
-// value, and the value is not given for good.
+// has no name and is at the `cell_new` call: no local and no result gets the
+// cell, and its value is not given for good.
 function lu_cell_escapes(fx: LuFn, body: ast.Stmt[], own acc: string[]): string[] {
   let makes = lu_occ_count(fx, "cell_new") > 0 && lu_plain_name_free(fx, "cell_new");
   if (!makes && !lu_cell_local(fx)) {
@@ -25591,7 +25591,7 @@ function lu_cell_escapes(fx: LuFn, body: ast.Stmt[], own acc: string[]): string[
   for c in scan.made {
     let v = c.args[0];
     if (makes && lu_place_index(scan.kept, lu_place(c.line, c.col)) < 0 && !lu_content_given(fx, "", v)) {
-      acc = acc.append(lu_key(ast.expr_line(v), ast.expr_col(v)) + "#");
+      acc = acc.append(lu_key(c.line, c.col) + "#");
     }
   }
   return acc;
