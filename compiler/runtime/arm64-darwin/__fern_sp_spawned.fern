@@ -62,8 +62,12 @@ function __fern_sp_run(cmd: string, args: string[]): void {
     k += 1;
   }
   __raw_store_ptr(argv, n + 1, 0);
-  if (has_nul) {
-    __fern_sp_exec_failed(cmdz, clen, -22);
+  let rc = -22;
+  if (!has_nul) {
+    rc = __fern_sp_exec_path(cmdz, clen, argv, __raw_environ());
   }
-  __fern_sp_exec_failed(cmdz, clen, __fern_sp_exec_path(cmdz, clen, argv, __raw_environ()));
+  let ab_own = __raw_string(ab, total);
+  let argv_own = __raw_string(argv, (n + 2) * 8);
+  __fern_sp_exec_failed(cmdz, clen, rc);
+  let cmdz_own = __raw_string(cmdz, clen + 1);
 }

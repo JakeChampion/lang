@@ -50,6 +50,7 @@ function __fern_watch_parent(parent: i32, worker: i32): void {
       }
       i += 1;
     }
+    let ev_own = __raw_string(ev, 208);
   }
   __syscall3(1, 0, 0, 0);
 }
