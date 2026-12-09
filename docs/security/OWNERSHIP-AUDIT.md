@@ -313,7 +313,23 @@ The normative case for these forms is `diag_e051_built_in_result_borrows_from_it
 
 A cell that is a parameter or a field is taken to own its content.
 Thus a function with a borrowed cell parameter can take the content with `replace`.
-The checker does not refuse a call that gives such a function a local cell that borrows its content.
+A local cell that borrowed its content could go to such a function.
+Thus `let c = cell_new(w); close_slot(c); w.write("late")?;` wrote to a closed Writer.
+
+A local cell that borrows its content now cannot leave the function (`lu_cell_escapes`).
+A cell borrows when `cell_new`, `set` or `replace` gave it a value that is not given for good (`lu_content_given`).
+A value is given for good when it is owned or comes from the content of the same cell.
+Each read of such a cell is an `E109`, but not the receiver of `get`, `set` or `replace`.
+A lambda that reads the cell is an `E109`, and the continuation of a `use` is a lambda.
+A `cell_new` that no local and no result gets needs a value that is given for good.
+A result has the loans of the parameters, so a cell from a call that borrows is a cell that borrows.
+
+The case `own_cell_leaves_the_function_with_owned_content` runs the valid forms.
+The normative case for the forms that stay refused is `diag_e109`.
+
+One form stays open ([#19923](https://github.com/JakeChampion/lang/issues/19923)).
+A function can store a borrowed parameter in a cell that it got: `function store(c: Cell[Writer], w: Writer): void { c.set(w); }`.
+The checker does not refuse that store.
 
 ## Limits
 

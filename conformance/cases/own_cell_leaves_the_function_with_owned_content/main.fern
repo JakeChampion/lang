@@ -1,0 +1,149 @@
+// A local cell that owns its content can leave the function: as an argument,
+// a capture or a stored value. A cell owns its content when each
+// store gave it an owned value, or a value that comes from its own content.
+// A cell that borrows its content can stay in the function.
+
+struct Pool { live: Cell[Writer[]] }
+
+function shut(own w: Writer): i32 {
+  match (w.close()) {
+    Ok(_) => {
+      return 1;
+    },
+    Err(_) => {
+      return 0;
+    }
+  }
+}
+
+function close_slot(slot: Cell[Option[Writer]]): i32 {
+  if let Some(w) = slot.replace(None) {
+    return shut(w);
+  }
+  return 0;
+}
+
+function stop_all(p: Pool): i32 {
+  let n = 0;
+  for w in p.live.replace([]) {
+    n += shut(w);
+  }
+  return n;
+}
+
+function as_an_argument(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/a.txt")?;
+  let c = cell_new(Some(w));
+  return Ok(close_slot(c));
+}
+
+function as_a_capture(dir: string): Result[i32, IoError] {
+  let c = cell_new(Some(open_writer(dir + "/b.txt")?));
+  let stop = (): i32 => close_slot(c);
+  return Ok(stop());
+}
+
+function as_a_field(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/c.txt")?;
+  let live = cell_new([w]);
+  let p = Pool { live: live };
+  return Ok(stop_all(p));
+}
+
+function new_cell_as_a_field(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/d.txt")?;
+  let p = Pool { live: cell_new([w]) };
+  return Ok(stop_all(p));
+}
+
+function new_cell_of_a_cast(): Pool {
+  return Pool { live: cell_new([] as Writer[]) };
+}
+
+struct Tally { last: Cell[i32], sum: Cell[i32] }
+
+function new_cell_of_an_operator(n: i32): Tally {
+  return Tally { last: cell_new(-1), sum: cell_new(n + 2) };
+}
+
+function new_cell_as_a_result(own w: Writer): Cell[Option[Writer]] {
+  return cell_new(Some(w));
+}
+
+function after_an_update_of_its_content(dir: string): Result[i32, IoError] {
+  let live: Cell[Writer[]] = cell_new([]);
+  live.set(live.get().append(open_writer(dir + "/e.txt")?));
+  let w = open_writer(dir + "/f.txt")?;
+  live.set(live.get().append(w));
+  for x in live.get() {
+    x.write("held\n")?;
+  }
+  return Ok(stop_all(Pool { live: live }));
+}
+
+function after_a_set_of_a_variant(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/g.txt")?;
+  let slots: Cell[Option[Writer][]] = cell_new([None]);
+  slots.set(slots.get().with(0, Some(w)));
+  let n = 0;
+  for slot in slots.replace([]) {
+    if let Some(x) = slot {
+      n += shut(x);
+    }
+  }
+  return Ok(n);
+}
+
+function borrowed_content_stays_in_the_function(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/h.txt")?;
+  let c = cell_new(w);
+  c.get().write("kept\n")?;
+  c.set(w);
+  let fd = c.get().fd;
+  return Ok(shut(w) + (if (fd >= 0) { 1 } else { 0 }));
+}
+
+function report(label: string, r: Result[i32, IoError]): void {
+  match (r) {
+    Ok(n) => {
+      print(label + " " + n.to_string());
+    },
+    Err(_) => {
+      print(label + " failed");
+    }
+  }
+}
+
+function main(): i32 {
+  match (temp_dir("fern-own-cell-leaves")) {
+    Err(_) => {
+      print("temp_dir failed");
+      return 1;
+    },
+    Ok(dir) => {
+      report("as an argument", as_an_argument(dir));
+      report("as a capture", as_a_capture(dir));
+      report("as a field", as_a_field(dir));
+      report("new cell as a field", new_cell_as_a_field(dir));
+      print("new cell of a cast " + stop_all(new_cell_of_a_cast()).to_string());
+      let tally = new_cell_of_an_operator(3);
+      print("new cell of an operator " + (tally.last.get() + tally.sum.get()).to_string());
+      match (open_writer(dir + "/i.txt")) {
+        Ok(w) => {
+          print("new cell as a result " + close_slot(new_cell_as_a_result(w)).to_string());
+        },
+        Err(_) => {
+          print("new cell as a result failed");
+        }
+      }
+      report("after an update of its content", after_an_update_of_its_content(dir));
+      report("after a set of a variant", after_a_set_of_a_variant(dir));
+      report("borrowed content stays in the function", borrowed_content_stays_in_the_function(dir));
+      for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i.txt"] {
+        let _ = remove_file(dir + "/" + name);
+      }
+      let _ = remove_dir(dir);
+      return 0;
+    }
+  }
+}

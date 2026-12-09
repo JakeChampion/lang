@@ -22009,7 +22009,7 @@ function ow_declared_before(decls: ast.StmtVar[], name: string, line: i32, col: 
 function lu_keys(ctx: OwnCtx): util.NameIndex {
   let lu = ctx.last_use.get();
   if (!lu.known) {
-    lu = LastUses { ...lu, known: true, keys: util.name_index(lu_last_use_args(lu_resolved(lu.typed_fn), lu.ofuncs, lu.borrows, lu.lenders, lu.builtins, lu.noret, false)) };
+    lu = LastUses { ...lu, known: true, keys: util.name_index(lu_last_use_args(lu_resolved(lu.typed_fn), lu.ofuncs, lu.borrows, lu.lenders, lu.builtins, lu.noret, false, false)) };
     ctx.last_use.set(lu);
   }
   return lu.keys;
@@ -23903,7 +23903,7 @@ function lu_variant_parts(fx: LuFn, e: ast.Expr): Option[ast.Expr[]] {
 
 // Each part is a value that its literal takes, for a value that `target`
 // gets: a fresh value, an unpack, an owned name at its last use that no loop
-// reads again, or a literal of such parts.
+// reads again, or a literal, an update or a variant of such parts.
 function lu_parts_owned(fx: LuFn, target: string, parts: ast.Expr[], seen: string[]): boolean {
   for v in parts {
     if (!lu_part_owned(fx, target, v, seen)) {
@@ -23916,7 +23916,7 @@ function lu_parts_owned(fx: LuFn, target: string, parts: ast.Expr[], seen: strin
 // The read at `src` is the last read of the value of the name: no run reads
 // the name again, or an assignment replaces the value first.
 function lu_gives_value(fx: LuFn, src: ast.ExprIdent): boolean {
-  return lu_replaced_after(fx.body, src) || lu_is_last(fx, src) && !lu_read_repeats(fx, src, lu_binding_depth(fx, src.name));
+  return lu_replaced_after(fx, src) || lu_is_last(fx, src) && !lu_read_repeats(fx, src, lu_binding_depth(fx, src.name));
 }
 
 function lu_part_owned(fx: LuFn, target: string, v: ast.Expr, seen: string[]): boolean {
@@ -23938,27 +23938,40 @@ function lu_part_owned(fx: LuFn, target: string, v: ast.Expr, seen: string[]): b
   if let Some(parts) = lu_update_parts(fx, v, "") {
     return lu_parts_owned(fx, target, parts, seen);
   }
+  if let Some(parts) = lu_variant_parts(fx, v) {
+    return lu_parts_owned(fx, target, parts, seen);
+  }
   return false;
 }
 
 // The read at `src` is the last read of its value: a later statement of its
 // block assigns the name again, and no statement from the read to that
 // assignment names it again or leaves the block.
-function lu_replaced_after(body: ast.Stmt[], src: ast.ExprIdent): boolean {
-  let at = lu_place(src.line, src.col);
-  for k in 0..body.len() {
-    let span = lu_span(body[k]);
-    if (span.first <= at && at <= span.last) {
-      let inner = lu_bodies(body[k]);
-      for b in inner {
-        if (lu_replaced_after(b, src)) {
-          return true;
-        }
-      }
-      return inner.len() == 0 && lu_mentions(body[k], src.name) == 1 && lu_assigned_next(body, k + 1, src.name);
+function lu_replaced_after(fx: LuFn, src: ast.ExprIdent): boolean {
+  let fl = fx.flow;
+  let n = lu_flow_node(fl, lu_place(src.line, src.col));
+  if (n < 0 || fl.kids[n].len() > 0) {
+    return false;
+  }
+  let body = lu_flow_stmts(fx, fl.block[n]);
+  let k = fl.slot[n];
+  return lu_mentions(body[k], src.name) == 1 && lu_assigned_next(body, k + 1, src.name);
+}
+
+// The statements of block `b` of the flow.
+function lu_flow_stmts(fx: LuFn, b: i32): ast.Stmt[] {
+  let o = fx.flow.owner[b];
+  if (o < 0) {
+    return fx.body;
+  }
+  let kids = fx.flow.kids[o];
+  let bodies = lu_bodies(lu_flow_stmts(fx, fx.flow.block[o])[fx.flow.slot[o]]);
+  for i in 0..kids.len() {
+    if (kids[i] == b) {
+      return bodies[i];
     }
   }
-  return false;
+  return [];
 }
 
 function lu_assigned_next(body: ast.Stmt[], from: i32, name: string): boolean {
@@ -25001,7 +25014,7 @@ function lu_owned_source(fx: LuFn, e: ast.Expr, seen: string[]): boolean {
   let ast.ExprIdent(src) = e else {
     return false;
   };
-  return lu_unpack_source_in(fx, src.name, seen) && (lu_is_last(fx, src) || lu_replaced_after(fx.body, src));
+  return lu_unpack_source_in(fx, src.name, seen) && (lu_is_last(fx, src) || lu_replaced_after(fx, src));
 }
 
 // A named source at its last use transfers its payload to every yielding arm.
@@ -25323,6 +25336,265 @@ function ow_callback_args_owned(c: ast.ExprCall, lu: LastUses): boolean {
 
 function lu_lends(row: OwnLend, i: i32): boolean {
   return i < row.lend.len() && row.lend[i];
+}
+
+// What a function does with its cells. idents has each read of a name, and
+// recv has the place of each read that is the receiver of `get`, `set` or
+// `replace`, the source of an alias, or a result. made has each `cell_new`
+// call, and kept has the place of each `cell_new` that a local or a result
+// gets. captured has each
+// name that a lambda reads, at the place of the lambda. The scan reads a
+// value block as code of the function, and it does not read the body of a
+// lambda.
+struct LuCellScan { idents: LuOcc[], recv: i64[], made: ast.ExprCall[], kept: i64[], captured: LuOcc[] }
+
+// A lambda that the parser made for a value block: its body runs one time,
+// in the frame of the function. The continuation of a `use` is a callback.
+function lu_value_block(lm: ast.ExprLambda): boolean {
+  return lm.origin.len() > 0 && lm.origin != parser.ORIGIN_USE;
+}
+
+function lu_cell_scan_descend(e: ast.Expr): boolean {
+  if let ast.ExprLambda(lm) = e {
+    return lu_value_block(lm);
+  }
+  return true;
+}
+
+function lu_cell_scan_value(value: ast.Expr, own a: LuCellScan): LuCellScan {
+  if let ast.ExprIdent(src) = value {
+    return LuCellScan { ...a, recv: a.recv.append(lu_place(src.line, src.col)) };
+  }
+  if let ast.ExprCall(c) = value {
+    if (ow_ident_name(c.callee) == "cell_new") {
+      return LuCellScan { ...a, kept: a.kept.append(lu_place(c.line, c.col)) };
+    }
+  }
+  return a;
+}
+
+function lu_cell_scan_stmt(st: ast.Stmt, own a: LuCellScan): LuCellScan {
+  if let ast.StmtVar(v) = st {
+    if (!ast.destructures(v)) {
+      return lu_cell_scan_value(v.init, a);
+    }
+  }
+  if let ast.StmtAssign(asg) = st {
+    return lu_cell_scan_value(asg.value, a);
+  }
+  // The result contract of the function has the loans of a result.
+  if let ast.StmtReturn(r) = st {
+    return lu_cell_scan_value(r.value, a);
+  }
+  return a;
+}
+
+function lu_cell_scan_expr(e: ast.Expr, own a: LuCellScan): LuCellScan {
+  if let ast.ExprIdent(id) = e {
+    return LuCellScan { ...a, idents: a.idents.append(LuOcc { name: id.name, line: id.line, col: id.col }) };
+  }
+  if let ast.ExprLambda(lm) = e {
+    if (lu_value_block(lm)) {
+      return a;
+    }
+    let captured = a.captured;
+    for name in astwalk.collect_lambda_idents(lm, []) {
+      captured = captured.append(LuOcc { name: name, line: lm.line, col: lm.col });
+    }
+    return LuCellScan { ...a, captured: captured };
+  }
+  let ast.ExprCall(c) = e else {
+    return a;
+  };
+  if (ow_ident_name(c.callee) == "cell_new" && c.args.len() == 1) {
+    return LuCellScan { ...a, made: a.made.append(c) };
+  }
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return a;
+  };
+  if (!ow_is_cell(fa.obj) || fa.field != "get" && fa.field != "set" && fa.field != "replace") {
+    return a;
+  }
+  if let ast.ExprIdent(recv) = fa.obj {
+    return LuCellScan { ...a, recv: a.recv.append(lu_place(recv.line, recv.col)) };
+  }
+  return a;
+}
+
+// A value that a store gives to `cell` for good: it holds no handle, it is an
+// owned value or the content of the cell, or each of its parts is such a
+// value.
+function lu_content_given(fx: LuFn, cell: string, v: ast.Expr): boolean {
+  let ty = ast.expr_ty(v);
+  if (ow_scalar_literal(v) || ty.len() > 0 && ow_holds_no_handle(ty, fx.lenders.decls)) {
+    return true;
+  }
+  if (cell.len() > 0 && lu_cell_content(v) == cell) {
+    return true;
+  }
+  if (lu_value_owned(fx, cell, v, []) || lu_owned_value(fx, v, [])) {
+    return true;
+  }
+  let Some(parts) = lu_content_parts(fx, cell, v) else {
+    return false;
+  };
+  for part in parts {
+    if (!lu_content_given(fx, cell, part)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The parts of an operator expression, a variant, a built-in update or a
+// literal. An update of the content of `cell` has its new values only. The
+// result of each other call holds at most what its receiver and its arguments
+// hold.
+function lu_content_parts(fx: LuFn, cell: string, v: ast.Expr): Option[ast.Expr[]] {
+  if let ast.ExprUnary(u) = v {
+    return Some([u.operand]);
+  }
+  if let ast.ExprBinary(b) = v {
+    return Some([b.left, b.right]);
+  }
+  if let Some(parts) = lu_variant_parts(fx, v) {
+    return Some(parts);
+  }
+  if let Some(parts) = lu_update_parts(fx, v, cell) {
+    return Some(parts);
+  }
+  if let ast.ExprStructLit(sl) = v {
+    if (!sl.has_base) {
+      return Some(lu_handle_values(fx, sl));
+    }
+  }
+  if let ast.ExprCall(c) = v {
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      if (ast.expr_ty(fa.obj).len() > 0 && !lu_field_value_call(c)) {
+        return Some(c.args.append(fa.obj));
+      }
+    }
+    return None;
+  }
+  return lu_literal_parts(fx, v);
+}
+
+// A local that each of its values makes with `cell_new`. The function keeps
+// such a cell, so the cell can borrow its content.
+function lu_kept_cell(fx: LuFn, name: string): boolean {
+  if (!lu_is_local(fx, name) || !lu_plain_name_free(fx, "cell_new")) {
+    return false;
+  }
+  for rows in [fx.facts.vars, fx.facts.assigns] {
+    for row in rows {
+      if (row.name == name && lu_stored_by_cell_new(row.init).len() == 0) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// The argument of a `cell_new` call, or of a `try` of one. Empty for each
+// other value.
+function lu_stored_by_cell_new(e: ast.Expr): ast.Expr[] {
+  if let ast.ExprUnary(u) = e {
+    if (u.op == "try_") {
+      return lu_stored_by_cell_new(u.operand);
+    }
+  }
+  if let ast.ExprCall(c) = e {
+    if (ow_ident_name(c.callee) == "cell_new" && c.args.len() == 1) {
+      return c.args;
+    }
+  }
+  return [];
+}
+
+// A kept cell borrows its content when a store gives it a value that is not
+// given for good. An alias of such a cell borrows as the cell does, and so
+// does a cell that is the result of a call that borrows.
+function lu_cell_borrows(fx: LuFn, name: string, seen: string[]): boolean {
+  if (!lu_is_local(fx, name) || util.has_str(seen, name)) {
+    return false;
+  }
+  if (!lu_kept_cell(fx, name)) {
+    if let Some(init) = lu_init_of(fx, name) {
+      if let ast.ExprIdent(src) = init {
+        return lu_decl_count(fx, name) == 1 && lu_cell_borrows(fx, src.name, seen.append(name));
+      }
+      if let ast.ExprCall(_) = init {
+        return ow_is_cell(init) && lu_init_borrows(fx, init);
+      }
+    }
+    return false;
+  }
+  for rows in [fx.facts.vars, fx.facts.assigns] {
+    for row in rows {
+      if (row.name == name) {
+        for v in lu_stored_by_cell_new(row.init) {
+          if (!lu_content_given(fx, name, v)) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  for set in fx.facts.sets {
+    if (set.name == name && !lu_content_given(fx, name, set.init)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function lu_cell_local(fx: LuFn): boolean {
+  for v in fx.facts.vars {
+    if (ow_is_cell(v.init)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The keys of the cells that leave the function with a borrowed content.
+// Each key carries "#". The key of a read, or of a lambda that reads, has the
+// name of a cell that borrows its content after the "#". The key of a value
+// has no name and is at the `cell_new` call: no local and no result gets the
+// cell, and its value is not given for good.
+function lu_cell_escapes(fx: LuFn, body: ast.Stmt[], own acc: string[]): string[] {
+  let makes = lu_occ_count(fx, "cell_new") > 0 && lu_plain_name_free(fx, "cell_new");
+  if (!makes && !lu_cell_local(fx)) {
+    return acc;
+  }
+  let scan = LuCellScan { idents: [], recv: [], made: [], kept: [], captured: [] };
+  for st in body {
+    scan = astwalk.fold_stmt_nodes(st, scan, lu_cell_scan_stmt, lu_cell_scan_expr, lu_cell_scan_descend);
+  }
+  let borrowers: string[] = [];
+  for i in 0..fx.decls.names.len() {
+    let name = fx.decls.names[i];
+    if (fx.decls.find(name) == i && lu_cell_borrows(fx, name, [])) {
+      borrowers = borrowers.append(name);
+    }
+  }
+  for o in scan.idents {
+    if (util.has_str(borrowers, o.name) && lu_place_index(scan.recv, lu_place(o.line, o.col)) < 0) {
+      acc = acc.append(lu_key(o.line, o.col) + "#" + o.name);
+    }
+  }
+  for o in scan.captured {
+    if (util.has_str(borrowers, o.name)) {
+      acc = acc.append(lu_key(o.line, o.col) + "#" + o.name);
+    }
+  }
+  for c in scan.made {
+    let v = c.args[0];
+    if (makes && lu_place_index(scan.kept, lu_place(c.line, c.col)) < 0 && !lu_content_given(fx, "", v)) {
+      acc = acc.append(lu_key(c.line, c.col) + "#");
+    }
+  }
+  return acc;
 }
 
 function lu_any_may_borrow(fx: LuFn, parts: ast.Expr[]): boolean {
@@ -29108,7 +29380,8 @@ function lu_function(fn: ast.FuncDecl, facts: LuFacts, spans: LuSpan[], ofuncs: 
 }
 
 // `fn` is resolved with lu_resolved, so each lambda in its body is resolved too.
-function lu_last_use_args(fn: ast.FuncDecl, ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, interp: boolean): string[] {
+// `block` says that `fn` is a value block of the function around it.
+function lu_last_use_args(fn: ast.FuncDecl, ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, interp: boolean, block: boolean): string[] {
   let (facts, spans) = lu_body_facts(fn.body);
   let nested: ast.ExprLambda[] = [];
   for st in fn.body {
@@ -29121,6 +29394,9 @@ function lu_last_use_args(fn: ast.FuncDecl, ofuncs: OwnFuncs, borrows: util.Name
   let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
   let top = LuScope { frames: [], head: lu_plain_frame(fn.body), framed: true, binders: [], bindings: [], loop_depth: 0, in_loop: false, in_iife: false, in_defer: false };
   let out = lu_stmts(fn.body, top, none, false, fx, []);
+  if (!interp && !block) {
+    out = lu_cell_escapes(fx, fn.body, out);
+  }
   for lm in nested {
     let inner = ast.FuncDecl { ...fn, params: lm.params, ret_own: lm.ret_own, body: lm.body };
     if (interp) {
@@ -29128,7 +29404,7 @@ function lu_last_use_args(fn: ast.FuncDecl, ofuncs: OwnFuncs, borrows: util.Name
       // the receiver of the function is not a parameter of the lambda.
       inner = ast.FuncDecl { ...inner, receiver_name: "", receiver_own: false };
     }
-    out = util.append_all(out, lu_last_use_args(inner, ofuncs, borrows, lenders, builtins, noret, interp));
+    out = util.append_all(out, lu_last_use_args(inner, ofuncs, borrows, lenders, builtins, noret, interp, lu_value_block(lm)));
   }
   return out;
 }
@@ -32900,7 +33176,7 @@ pub function (lu: InterpLastUses) keys_of(i: i32): util.NameIndex {
   let s = lu.setup;
   let fn = lu.funcs[i];
   let keys: string[] = [];
-  for key in lu_last_use_args(lu_resolved(ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) }), s.ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret, true) {
+  for key in lu_last_use_args(lu_resolved(ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) }), s.ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret, true, false) {
     if (key.ends_with("^")) {
       keys = keys.append(slice_unchecked(key, 0, key.len() - 1).to_owned());
     } else if (key.ends_with("^~")) {
@@ -32965,9 +33241,43 @@ pub function own_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameIndex
     ctx = ow_cell_loan_params(ctx, lu_fn.body, resolved.bindings);
     let nomoved: MovedEntry[] = [];
     let r = ow_stmts(fn.body, nomoved, ctx);
-    out = util.append_diags(out, ow_source_diags(util.append_diags(send_param_assign_diags(fn, ctx.sends), r.diags), resolved.bindings));
+    let diags = util.append_diags(util.append_diags(send_param_assign_diags(fn, ctx.sends), r.diags), ow_cell_escape_diags(lu_keys(ctx), r.diags));
+    out = util.append_diags(out, ow_source_diags(diags, resolved.bindings));
   }
   return out;
+}
+
+// One E109 for each last-use key that carries "#" (lu_cell_escapes), at a
+// place where the walk gave no diagnostic.
+function ow_cell_escape_diags(keys: util.NameIndex, walked: util.Diag[]): util.Diag[] {
+  let out: util.Diag[] = [];
+  for key in keys.names {
+    let Some(at) = key.index_of("#") else {
+      continue;
+    };
+    let place = slice_unchecked(key, 0, at).split(":");
+    let name = slice_unchecked(key, at + 1, key.len()).to_owned();
+    let line = util.digits_to_i32(place[0]);
+    let col = util.digits_to_i32(place[1]);
+    if (ow_diag_at(walked, line, col)) {
+      continue;
+    }
+    let message = "a cell that the function does not keep in a local owns its content: give `cell_new` an owned value (a fresh construction, an `own` parameter, or a local at its last use), not a borrowed one";
+    if (name.len() > 0) {
+      message = "cell " + util.quoted(name) + " borrows its content, so it cannot leave the function as an argument, a capture or a stored value";
+    }
+    out = out.append(dg_at("E109", message, line, col));
+  }
+  return out;
+}
+
+function ow_diag_at(diags: util.Diag[], line: i32, col: i32): boolean {
+  for d in diags {
+    if (d.line == line && d.col == col) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function ow_source_diags(diags: util.Diag[], bindings: lexical.Binding[]): util.Diag[] {
