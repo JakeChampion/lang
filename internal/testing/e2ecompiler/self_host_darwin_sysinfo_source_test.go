@@ -61,12 +61,8 @@ function fake_sysctl(nr: i64, mib: i64, count: i64, out: i64, size: i64, value: 
     return %di64;
   }
 }
-function main(): i32 {
+function probe(storage: usize): i32 {
   unsafe {
-    let storage: usize = __raw_alloc(408);
-    __store_i64(__raw_scratch(32), storage as i64);
-    __store_i64(__raw_scratch(32) + 8, 0i64);
-    __store_i64(storage + 400, 1234567i64);
     let before = __heap_alloc_count();
     let got: string = %s;
     if (__heap_alloc_count() != before + 1) { return 1; }
@@ -78,8 +74,18 @@ function main(): i32 {
     }
     if (__load_i64(storage + 400) != 1234567i64) { return 5; }
     if (__load_i64(__raw_scratch(32) + 8) != %di64) { return 6; }
-    let storage_owner: string = __raw_string(storage, 408);
     return 0;
+  }
+}
+function main(): i32 {
+  unsafe {
+    let storage: usize = __raw_alloc(408);
+    __store_i64(__raw_scratch(32), storage as i64);
+    __store_i64(__raw_scratch(32) + 8, 0i64);
+    __store_i64(storage + 400, 1234567i64);
+    let rc = probe(storage);
+    __free(storage, 408);
+    return rc;
   }
 }
 `, tc.domain, tc.field, tc.length, tc.length, tc.length, tc.length, tc.rc, tc.call, tc.length, tc.calls)

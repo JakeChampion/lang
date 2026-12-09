@@ -241,7 +241,7 @@ pub function (t: Table) lookup(name: string): Sig {
 function fresh_ops(): string[] {
   return [
     "alloc_u8", "raw_arr_box", "tuple_make_k", "dyn_box", "str_concat", "str_from_bytes_range",
-    "buf_take", "buf_take_bytes", "arr_slice", "raw_string", "raw_mapped_string",
+    "buf_take", "buf_take_bytes", "arr_slice", "raw_mapped_string",
   ];
 }
 
@@ -293,7 +293,10 @@ pub function op_table(): OpTable {
   rows = add(rows, ["arr_get_i64", "arr_get_i64_nc", "tuple_get_w", "struct_get_i64", "opt_payload_w"], inert(result_borrow()));
   rows = add(rows, ["opt_make_w", "arr_make_i64", "const_option", "const_struct", "const_closure"], inert(result_none()));
   rows = add(rows, ["args", "environ"], inert(result_unknown()));
-  rows = add(rows, ["alloc", "raw_alloc"], inert(result_unknown()));
+  rows = add(rows, ["alloc"], inert(result_unknown()));
+  rows = add(rows, ["raw_alloc"], inert(result_fresh()));
+  rows = add(rows, ["raw_string"], sig(0, effect_move(), result_fresh()));
+  rows = add(rows, ["free"], sig(0, effect_release(), result_none()));
   return OpTable { names: util.name_index(rows.names), sigs: rows.sigs };
 }
 

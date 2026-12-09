@@ -74,5 +74,7 @@ function __fern_sp_exec_in(dir: usize, dlen: i32, cmdz: usize, clen: i32, argv: 
     k += 1;
   }
   __raw_store8(pre, dlen, 47);
-  return __fern_sp_exec_at(pre, dlen + 1, cmdz, clen, argv, envp);
+  let rc = __fern_sp_exec_at(pre, dlen + 1, cmdz, clen, argv, envp);
+  let pre_own = __raw_string(pre, dlen + 1);
+  return rc;
 }

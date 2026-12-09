@@ -16,6 +16,7 @@ function main(): i32 {
     __raw_store8(p2, 8, 200);
     let w: usize = __raw_load_ptr(p2, 0);
     let b: i32 = __raw_load8(p2, 8);
+    __free(p2, 16);
     return s.len() + (s[0] as i32) + ((w as i32) - 1234) + (b - 200);
 }`
 
