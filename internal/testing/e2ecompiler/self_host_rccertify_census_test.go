@@ -133,6 +133,93 @@ function main(): i32 {
 	}
 }
 
+// An Option that a function returns or replaces joins its payload with zero.
+// The phi is a token of the payload's box, and where the token is zero, a
+// release of it does nothing. Thus a release or a return on paths that the
+// tag decides leaves no value unproved, for a flat payload (look) and a boxed
+// one (look_big).
+func TestSelfHostRcCertifyReleaseOfAnOwnToken(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `import "std/option";
+
+struct Sig { name: string, fields: string[] }
+struct Big { name: string, a: string[], b: string[], c: string[], d: string[], e: i32, f: string }
+
+@noinline
+function find(xs: Sig[], name: string): Option[Sig] {
+  for x in xs {
+    if (x.name == name) { return Some(x); }
+  }
+  return None;
+}
+
+@noinline
+function find_big(xs: Big[], name: string): Option[Big] {
+  for x in xs {
+    if (x.name == name) { return Some(x); }
+  }
+  return None;
+}
+
+@noinline
+function special(name: string): boolean {
+  return name.len() == 3;
+}
+
+@noinline
+function look(xs: Sig[], name: string): Option[Sig] {
+  let d = find(xs, name);
+  if (d.is_none() && special(name)) {
+    return Some(Sig { name: name, fields: ["fd"] });
+  }
+  return d;
+}
+
+@noinline
+function look_big(xs: Big[], name: string): Option[Big] {
+  let d = find_big(xs, name);
+  if (d.is_none() && special(name)) {
+    return Some(Big { name: name, a: ["fd"], b: [], c: [], d: [], e: 1, f: "" });
+  }
+  return d;
+}
+
+function main(): i32 {
+  let xs = [Sig { name: "ab" + "c", fields: ["x" + "y"] }];
+  let ys = [Big { name: "ab" + "c", a: [], b: [], c: [], d: [], e: 2, f: "q" + "r" }];
+  let n = 0;
+  for k in ["abc", "abcd", "xyz"] {
+    match (look(xs, k)) {
+      Some(s) => { n += s.fields.len(); },
+      None => { n += 10; }
+    }
+    match (look_big(ys, k)) {
+      Some(s) => { n += s.e; },
+      None => { n += 100; }
+    }
+  }
+  return n;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	for _, fn := range []string{"look", "look_big"} {
+		if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census ` + fn + ` tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+			t.Fatalf("%s: want every value proved and no finding:\n%s", fn, out)
+		}
+		m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants ` + fn + ` refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+		if m == nil || m[1] != "0" {
+			t.Fatalf("mutants of %s: want none missed:\n%s", fn, out)
+		}
+	}
+}
+
 // reads starts as the borrowed parameter uses. An update copies it with
 // arr_slice unless the caller lent its last reference, and the exit releases
 // reads only where it is not uses. The copy is a new box, so the phis of reads

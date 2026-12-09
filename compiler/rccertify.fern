@@ -2878,6 +2878,9 @@ function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string)
   if (k < 0) {
     return p;
   }
+  if (own_token_twin(w, r, p.state[k]) && twin_same(p.state[k]) >= 1) {
+    return Progress { ...p, state: p.state.with(k, on_same_side(p.state[k], -1)) };
+  }
   if (both_sides_hold(p.state[k], 1)) {
     return Progress { ...p, state: p.state.with(k, on_both_sides(p.state[k], -1)) };
   }
@@ -2986,6 +2989,9 @@ function retain_count(own p: Progress, w: Walk, v: i32, result: i32): Progress {
     return p;
   }
   let t = p.state[k];
+  if (own_token_twin(w, r, t) && twin_same(t) < cap()) {
+    return Progress { ...p, state: p.state.with(k, on_same_side(t, 1)) };
+  }
   if (both_sides_hold(t, 0) && twin_same(t) < cap() && twin_apart(t) < cap()) {
     return Progress { ...p, state: p.state.with(k, on_both_sides(t, 1)) };
   }
@@ -3014,6 +3020,16 @@ function both_sides_hold(s: i32, n: i32): boolean {
 // A retain or a spend of a twin with two sides changes the count of each side.
 function on_both_sides(s: i32, d: i32): i32 {
   return twin(twin_key(s), twin_same(s) + d, twin_apart(s) + d);
+}
+
+// The twin of a token keyed on that token. Where the token is not the box it
+// is zero, and a retain or a release of zero does nothing.
+function own_token_twin(w: Walk, r: i32, s: i32): boolean {
+  return is_twin(s) && twin_key(s) == r && r < w.tokens.len() && w.tokens[r] >= 0 && twin_same(s) != no_side() && twin_apart(s) != no_side();
+}
+
+function on_same_side(s: i32, d: i32): i32 {
+  return twin(twin_key(s), twin_same(s) + d, twin_apart(s));
 }
 
 function owned_base(w: Walk, v: i32): boolean {
