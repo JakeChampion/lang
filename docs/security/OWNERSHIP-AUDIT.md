@@ -285,6 +285,36 @@ The program `let snap = cell.get(); shut_cell(cell); snap.write("late")?;` then 
 A cell value with no element type can now hold each kind of handle (`ow_kinds_in`).
 The normative case for the two is `diag_e050_alias_is_used_after_its_holder_gave_its_value`.
 
+The result of `cell.replace(v)` was an owned value for each cell ([#19923](https://github.com/JakeChampion/lang/issues/19923)).
+The last-use analysis took the result of each built-in method as a new value.
+The walk took a `replace` in a match or a for-each as an owned value.
+Thus `let c = cell_new(w); let old = c.replace(v); shut(old); w.write("late")?;` wrote to a closed Writer.
+
+A built-in method result that can hold a handle now borrows from the receiver and the arguments (`lu_builtin_borrows`).
+This rule applies to `get`, `get_or` and `values` of a map.
+
+`replace` takes the content out of its cell, so its result is owned when the cell owns the content (`lu_cell_owns`).
+A local cell owns its content when the local is an owned name.
+Each `set` and each `replace` must give the cell an owned value.
+No run can read a name that shares the content after the call.
+
+The key of a `replace` that a match or a for-each takes carries `!`, and the walk reads that key.
+The case `own_cell_gives_its_content_to_replace` runs the valid forms.
+The normative case for the forms that stay refused is `diag_e051_cell_gives_its_content_only_when_it_owns_it`.
+
+Three more tests accepted a value that a live local still named.
+A literal argument lent nothing, so `same([w])` and `cell_new([w])` were new values.
+A literal argument now lends what its parts lend (`lu_arg_may_borrow`).
+
+An assignment `x = a` gave `x` the value of `a` when later code read `a`.
+A `set` of a cell did the same.
+The two now take a name only at the last read of its value (`lu_gives_value`).
+The normative case for these forms is `diag_e051_built_in_result_borrows_from_its_receiver`.
+
+A cell that is a parameter or a field is taken to own its content.
+Thus a function with a borrowed cell parameter can take the content with `replace`.
+The checker does not refuse a call that gives such a function a local cell that borrows its content.
+
 ## Limits
 
 These probes are scoped evidence for the current Perceus and borrow implementation.

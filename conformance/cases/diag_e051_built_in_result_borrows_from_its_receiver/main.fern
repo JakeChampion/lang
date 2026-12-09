@@ -1,0 +1,102 @@
+// The result of a built-in method borrows from its receiver and its
+// arguments when it can hold a handle. A literal argument lends what its
+// parts lend. An assignment takes the value of a name only at the last read
+// of the name.
+
+import "core/map";
+
+function shut(own w: Writer): i32 {
+  match (w.close()) {
+    Ok(_) => {
+      return 1;
+    },
+    Err(_) => {
+      return 0;
+    }
+  }
+}
+
+function shut_option(own o: Option[Writer]): i32 {
+  match (o) {
+    Some(w) => {
+      return shut(w);
+    },
+    None => {
+      return 0;
+    }
+  }
+}
+
+function shut_all(own ws: Writer[]): i32 {
+  let n = 0;
+  for w in ws {
+    n += shut(w);
+  }
+  return n;
+}
+
+function take_all(own c: Cell[Writer[]]): Writer[] {
+  return c.get();
+}
+
+function same(ws: Writer[]): Writer[] {
+  return ws;
+}
+
+function map_get_of_a_parameter(m: Map[i32, Writer]): i32 {
+  let o = m.get(1);
+  return shut_option(o);
+}
+
+function map_get_or_of_a_parameter(m: Map[i32, Writer]): i32 {
+  let x = m.get_or(1, stdout());
+  return shut(x);
+}
+
+function map_values_of_a_parameter(m: Map[i32, Writer]): i32 {
+  let vs = m.values();
+  let n = 0;
+  for x in vs {
+    n += shut(x);
+  }
+  return n;
+}
+
+function map_get_of_a_local(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/a.txt")?;
+  let m: Map[i32, Writer] = map_new(2);
+  m = m.insert(1, w);
+  let o = m.get(1);
+  let n = shut_option(o);
+  w.write("late")?;
+  return Ok(n);
+}
+
+function array_argument_of_a_live_local(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/a.txt")?;
+  let a = same([w]);
+  let n = shut_all(a);
+  w.write("late")?;
+  return Ok(n);
+}
+
+function cell_of_an_array_of_a_live_local(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/a.txt")?;
+  let c = cell_new([w]);
+  let n = shut_all(take_all(c));
+  w.write("late")?;
+  return Ok(n);
+}
+
+function assigned_before_the_last_read(dir: string): Result[i32, IoError] {
+  let a = open_writer(dir + "/a.txt")?;
+  let x = stdout();
+  x = a;
+  let n = shut(x);
+  a.write("late")?;
+  return Ok(n);
+}
+
+function main(): i32 {
+  return 0;
+}
