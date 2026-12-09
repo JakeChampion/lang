@@ -29802,12 +29802,8 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
         m = rb.moved;
         d = util.append_diags(d, rb.diags);
       }
-      for field_value in s.field_values {
-        let r = ow_store_local(field_value, ru_expr(field_value, m, ctx), ctx);
-        m = r.moved;
-        d = util.append_diags(d, r.diags);
-      }
-      return OwnWalk { moved: m, diags: d };
+      let rp = ru_parts(s.field_values, m, ctx);
+      return OwnWalk { moved: rp.moved, diags: util.append_diags(d, rp.diags) };
     },
     ast.ExprLambda(lm) => {
       let lctx = ow_nested_ctx(ctx, lm, !lm.once);
@@ -29821,14 +29817,19 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
 }
 
 // The parts of a literal or of a variant construction move into the value.
+// Each part is read before the value takes one, so the consumes are in flight
+// until the last part.
 function ru_parts(parts: ast.Expr[], moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
   let m = moved;
   let d: util.Diag[] = [];
+  let flight = ctx.lends.get().in_flight.len();
   for part in parts {
     let r = ow_store_local(part, ru_expr(part, m, ctx), ctx);
     m = r.moved;
     d = util.append_diags(d, r.diags);
+    ow_mark_in_flight(moved, m, ctx);
   }
+  ow_end_in_flight(flight, ctx);
   return OwnWalk { moved: m, diags: d };
 }
 

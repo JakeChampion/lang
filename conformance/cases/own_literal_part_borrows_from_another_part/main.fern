@@ -1,0 +1,41 @@
+// Each part of a literal is read before the value takes one. A part that
+// borrows from another part of the same literal is accepted.
+
+struct Board { hits: Cell[i32], log: Cell[Option[Writer]] }
+struct Report { board: Board, n: i32 }
+struct Out { board: Board, report: Report }
+
+function report(board: Board): Report {
+  return Report { board: board, n: 1 };
+}
+
+function in_struct(): Out {
+  let board = Board { hits: cell_new(0), log: cell_new(None as Option[Writer]) };
+  let r = report(board);
+  return Out { board: board, report: r };
+}
+
+function in_tuple(): (Board, Report) {
+  let board = Board { hits: cell_new(0), log: cell_new(None as Option[Writer]) };
+  let r = report(board);
+  return (board, r);
+}
+
+function in_array(): Report[] {
+  let board = Board { hits: cell_new(0), log: cell_new(None as Option[Writer]) };
+  let r = report(board);
+  return [Report { board: board, n: 2 }, r];
+}
+
+function main(): i32 {
+  let out = in_struct();
+  out.board.hits.set(2);
+  print("struct " + out.report.board.hits.get().to_string());
+  let (board, r) = in_tuple();
+  board.hits.set(3);
+  print("tuple " + r.board.hits.get().to_string());
+  let rs = in_array();
+  rs[0].board.hits.set(4);
+  print("array " + rs[1].board.hits.get().to_string());
+  return 0;
+}
