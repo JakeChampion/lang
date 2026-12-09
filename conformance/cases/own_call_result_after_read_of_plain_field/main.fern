@@ -1,0 +1,63 @@
+// A call that borrows an own parameter can hold only the fields of the
+// parameter that can hold a handle. A later read of a field that holds no
+// handle does not keep the parameter, so the result of the call is owned.
+
+struct Tools { page: string, k: i32 }
+struct Model { log: Cell[Option[Writer]], n: i32, from: string, tools: Tools }
+enum Msg { Send(string), Open, Close, Count(i32) }
+
+function send(m: Model, id: string): Model {
+  return Model { ...m, from: id };
+}
+
+function with_tools(m: Model, t: Tools): Model {
+  return Model { ...m, tools: t };
+}
+
+function after_call(own m: Model): own Model {
+  let next = send(m, "a");
+  if (m.n > 0) {
+    return Model { ...next, n: m.n + 1 };
+  }
+  return next;
+}
+
+function after_literal(own m: Model): own Model {
+  let view = Model { ...m, n: 2 };
+  if (m.from.len() > 0) {
+    return Model { ...view, from: m.from + "!" };
+  }
+  return view;
+}
+
+function in_literal_argument(own m: Model): own Model {
+  return with_tools(m, Tools { ...m.tools, k: 1 });
+}
+
+// A match with alternatives keeps its types for the same rule.
+function update(own m: Model, msg: Msg): own Model {
+  match (msg) {
+    Open | Close => {
+      return with_tools(m, Tools { ...m.tools, k: 0 });
+    },
+    Send(id) => {
+      return send(m, if (m.from == id) { "" } else { m.from });
+    },
+    Count(n) => {
+      return Model { ...m, n: n };
+    }
+  }
+}
+
+function main(): i32 {
+  let m = Model { log: cell_new(None as Option[Writer]), n: 1, from: "x", tools: Tools { page: "p", k: 5 } };
+  let a = after_call(m);
+  print("call " + a.from + " " + a.n.to_string());
+  let b = after_literal(a);
+  print("literal " + b.from + " " + b.n.to_string());
+  let c = in_literal_argument(b);
+  print("argument " + c.tools.k.to_string());
+  let d = update(update(c, Msg.Open), Msg.Send("y"));
+  print("match " + d.tools.k.to_string() + " " + d.from);
+  return 0;
+}

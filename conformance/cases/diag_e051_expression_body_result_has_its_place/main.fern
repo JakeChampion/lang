@@ -1,0 +1,15 @@
+// The body of a lambda can be one expression. An `own` result that the
+// expression does not own has the place of the expression.
+
+struct Model { log: Cell[Option[Writer]], n: i32 }
+
+function run(f: (Model) => own Model, m: Model): own Model {
+  return f(m);
+}
+
+function main(): i32 {
+  let m = Model { log: cell_new(None as Option[Writer]), n: 1 };
+  let out = run((x: Model): own Model => x, m);
+  print(out.n.to_string());
+  return 0;
+}
