@@ -1,0 +1,60 @@
+// A literal that takes its base does not change the base. A read of a field
+// of the base that holds no handle, after the literal, gives the old value.
+struct S { r: Reader, open: boolean, n: i32, name: string, xs: i32[] }
+
+function bump(own c: S): S {
+  return S { ...c, n: c.n + 1, name: c.name + "!", xs: c.xs.append(9) };
+}
+
+function lit_scalar(own c: S): own S {
+  let d = S { ...c, n: c.n + 1 };
+  let m = c.n;
+  print("lit_scalar old " + m.to_string() + " new " + d.n.to_string());
+  return d;
+}
+
+function lit_string(own c: S): own S {
+  let d = S { ...c, name: c.name + "!" };
+  let m = c.name;
+  print("lit_string old " + m + " new " + d.name);
+  return d;
+}
+
+function lit_array(own c: S): own S {
+  let d = S { ...c, xs: c.xs.append(7) };
+  let m = c.xs.len();
+  print("lit_array old " + m.to_string() + " new " + d.xs.len().to_string());
+  return d;
+}
+
+function local_lit(): S {
+  let c = S { r: stdin(), open: false, n: 40, name: "loc", xs: [1, 2] };
+  let d = S { ...c, n: c.n + 1, name: c.name + "?" };
+  let m = c.n;
+  let nm = c.name;
+  print("local old " + m.to_string() + " " + nm + " new " + d.n.to_string() + " " + d.name);
+  return d;
+}
+
+function looped(own s0: S): S {
+  let s = S { ...s0, n: 1 };
+  while (s.n < 4) {
+    let c = bump(s);
+    s = S { ...c, name: c.name + "#" };
+    let m = c.n;
+    let nm = c.name;
+    print("loop c " + m.to_string() + " " + nm + " s " + s.n.to_string() + " " + s.name);
+  }
+  return s;
+}
+
+function main(): i32 {
+  let a = lit_scalar(S { r: stdin(), open: false, n: 1, name: "a", xs: [1] });
+  let b = lit_string(a);
+  let c = lit_array(b);
+  let d = c;
+  let e = local_lit();
+  let f = looped(d);
+  print("end " + f.n.to_string() + " " + f.name + " " + e.name);
+  return 0;
+}
