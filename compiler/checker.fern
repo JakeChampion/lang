@@ -23257,8 +23257,8 @@ struct LuSel { obj: string, field: string, line: i32, col: i32 }
 // entry per field the literal replaces. value_sels holds the reads of a
 // nested field of a primitive type or of an array of one: an array can reach
 // a borrowed parameter as a view, so such a read is not always a copy.
-// scalar_sels holds the reads of a field of a scalar type and of the
-// builtin `len`, which are copies.
+// scalar_sels holds the reads of a field or an element of a scalar type and
+// of the builtin `len`, which are copies.
 // path_copies holds the scalar reads `q.f.g` by the place of q.
 struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns: LuVar[], iterated: LuVar[], escaping: string[], sels: LuSel[], value_sels: i64[], scalar_sels: i64[], path_copies: i64[], captured: string[], holders: LuOcc[], defer_bare: string[], defer_fields: string[], updates: LuSel[], unpacked: LuVar[], matched: LuVar[], rebinds: LuRebind[], sets: LuVar[], method_recv: i64 }
 
@@ -23623,12 +23623,15 @@ function lu_fact_expr(e: ast.Expr, own f: LuFacts): LuFacts {
           if (f.method_recv == source_position(oid.line, oid.col)) {
             return f;
           }
-          return lu_scalar_selection(fa, LuFacts { ...f, sels: f.sels.append(LuSel { obj: oid.name, field: fa.field, line: oid.line, col: oid.col }) });
+          return lu_scalar_selection(fa.ty, fa.obj, LuFacts { ...f, sels: f.sels.append(LuSel { obj: oid.name, field: fa.field, line: oid.line, col: oid.col }) });
         },
         _ => {
-          return lu_path_copy(fa, lu_scalar_selection(fa, lu_value_selection(fa, f)));
+          return lu_path_copy(fa, lu_scalar_selection(fa.ty, fa.obj, lu_value_selection(fa, f)));
         }
       }
+    },
+    ast.ExprIndex(x) => {
+      return lu_scalar_selection(x.ty, x.array, f);
     },
     ast.ExprStructLit(sl) => {
       if (!sl.has_base) {
@@ -23681,17 +23684,34 @@ function lu_value_selection(fa: ast.ExprFieldAccess, own f: LuFacts): LuFacts {
   return f;
 }
 
-// A read of a field of a scalar type, such as i32 or boolean: a copy that
-// keeps nothing of its holder, not even a view.
-function lu_scalar_selection(fa: ast.ExprFieldAccess, own f: LuFacts): LuFacts {
-  if (!lu_scalar_type(fa.ty)) {
+// A read of a field or of an element of a scalar type, such as i32 or
+// boolean: a copy that keeps nothing of its holder, not even a view.
+function lu_scalar_selection(ty: string, holder: ast.Expr, own f: LuFacts): LuFacts {
+  if (!lu_scalar_type(ty)) {
     return f;
   }
-  let enclosing = ow_enclosing_field(fa);
-  if let ast.ExprIdent(id) = enclosing.obj {
+  if let Some(id) = lu_place_root(holder) {
     return LuFacts { ...f, scalar_sels: f.scalar_sels.append(source_position(id.line, id.col)) };
   }
   return f;
+}
+
+// The name q of a place `q.f[i].g`.
+function lu_place_root(e: ast.Expr): Option[ast.ExprIdent] {
+  match (e) {
+    ast.ExprIdent(id) => {
+      return Some(id);
+    },
+    ast.ExprFieldAccess(fa) => {
+      return lu_place_root(fa.obj);
+    },
+    ast.ExprIndex(x) => {
+      return lu_place_root(x.array);
+    },
+    _ => {
+      return None;
+    }
+  }
 }
 
 function lu_path_copy(fa: ast.ExprFieldAccess, own f: LuFacts): LuFacts {
