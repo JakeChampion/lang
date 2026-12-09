@@ -576,6 +576,58 @@ function main(): i32 {
 	}
 }
 
+// An Option local that a loop sets carries its payload in a phi of zero and
+// of a phi of a new payload and itself. The loop defines the payload again on
+// each turn, so the phi is not a reuse token of it, and the payload is proved.
+func TestSelfHostRcCertifyLoopCarriedPayloadIsNotAToken(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `enum E { A(string), B(i32) }
+
+struct Var { init: E, line: i32 }
+
+struct Fx { names: string[], next: i32[], vars: Var[] }
+
+@noinline
+function init_of(fx: Fx, name: string): Option[E] {
+  let init: Option[E] = None;
+  let i = fx.names.len() - 1;
+  while (i >= 0) {
+    if (fx.names[i] == name) {
+      if let Some(_) = init {
+        return None;
+      }
+      init = Some(fx.vars[i].init);
+    }
+    i = fx.next[i];
+  }
+  return init;
+}
+
+function main(): i32 {
+  let fx = Fx { names: ["a", "b" + "c", "a"], next: [-1, 0, 1], vars: [Var { init: A("x" + "y"), line: 1 }, Var { init: B(3), line: 2 }, Var { init: A("z"), line: 3 }] };
+  let n = 0;
+  match (init_of(fx, "bc")) { Some(_) => { n += 1; }, None => { n += 10; } }
+  match (init_of(fx, "a")) { Some(_) => { n += 100; }, None => { n += 1000; } }
+  return n % 256;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census init_of tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("init_of: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants init_of refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of init_of: want none missed:\n%s", out)
+	}
+}
+
 // A loop of tail recursion modulo cons joins zero and the first cell in the
 // head of its result. The head is zero exactly where the hole is zero, and the
 // certifier does not link the two. Where the head dies on the path of an

@@ -673,7 +673,9 @@ without a unit, makes a `null_or` value unproved, not a finding
 (`TestSelfHostRcCertifyZeroJoinedWithAHoleIsNoLeak`). On the edge where a test finds a value null, the value holds no
 unit. A retain or a release of it on that path does nothing (`null_word`). A join takes the count of the other paths
 (`TestSelfHostRcCertifyReleaseOfAProvedNull`). Thus a value is null after a
-join only where each path found it null. No path takes the edge of a later
+join only where each path found it null. A phi whose inputs are all zero is
+also `null_word`. As a phi input, a `null_word` value is zero, so beside a
+unit it gives `null_or`. No path takes the edge of a later
 test where that value is not zero (`null_dead_on_edge`).
 A word of a call result
 holds a unit only in the variants that the contract of the callee names. On
@@ -741,7 +743,10 @@ Beside a twin of a parameter, such a phi input
 holds its count on the other side only (`not_param_box`). A twin with one side meets a twin
 of another key as its count. Another use that a twin cannot describe
 reads the twin as one count. A reuse token is a phi whose inputs are one box,
-null, or a token of that box. It gives that box a twin of the token. On the
+null, or a token of that box. It gives that box a twin of the token. A phi
+that is an input of itself through phis is not a token when its box does not
+dominate it (`feeds_itself`). There a loop defines the box again on each
+turn, so no box keeps the unit on the edge where the phi is null. On the
 edge of a token input, the twins keyed on that input take the key of the phi. Where the token is the
 box, the token takes the unit of the box. Where the token is null, the box
 keeps its unit. A test of the token against null decides the side on each
