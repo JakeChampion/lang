@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -77,7 +78,7 @@ func TestArm64DarwinRemoteHost(t *testing.T) {
 	// session runs the host for one session and the client against it. It
 	// gives the public key of the host. `other` makes the last two words
 	// of the client: the mode, and the secret or the host key.
-	session := func(pictures string, other func(key, secret string) (string, string)) (string, bool) {
+	session := func(pictures int, other func(key, secret string) (string, string)) (string, bool) {
 		host := exec.Command(hostBin, "127.0.0.1", "0", store, "1")
 		out, err := host.StdoutPipe()
 		if err != nil {
@@ -114,9 +115,15 @@ func TestArm64DarwinRemoteHost(t *testing.T) {
 			t.Fatalf("the invite %q does not have the port %s and the key %s", invite, port, key)
 		}
 		mode, word := other(key, m[3])
-		viewOut, err := exec.Command(viewBin, "127.0.0.1", port, clientKey, mode, word, pictures, "screen").CombinedOutput()
+		viewOut, err := exec.Command(viewBin, "127.0.0.1", port, clientKey, mode, word, strconv.Itoa(pictures), "screen").CombinedOutput()
 		t.Logf("remote_view %s: %v\n%s", mode, err, viewOut)
-		if err != nil || !regexp.MustCompile(`(?m)^picture [1-9]\d* x [1-9]\d*$`).Match(viewOut) || !strings.Contains(string(viewOut), "shown "+pictures) {
+		// Two pictures can arrive in one step, so the client can show more
+		// than it asked for.
+		shown := 0
+		if m := regexp.MustCompile(`(?m)^shown (\d+) `).FindSubmatch(viewOut); m != nil {
+			shown, _ = strconv.Atoi(string(m[1]))
+		}
+		if err != nil || !regexp.MustCompile(`(?m)^picture [1-9]\d* x [1-9]\d*$`).Match(viewOut) || shown < pictures {
 			t.Fatalf("the client: %v\n%s%s", err, viewOut, hostErr.String())
 		}
 		var rest []string
@@ -129,11 +136,11 @@ func TestArm64DarwinRemoteHost(t *testing.T) {
 		return key, true
 	}
 
-	first, ok := session("3", func(_, secret string) (string, string) { return "pair", secret })
+	first, ok := session(3, func(_, secret string) (string, string) { return "pair", secret })
 	if !ok {
 		return
 	}
-	second, _ := session("2", func(key, _ string) (string, string) { return "known", key })
+	second, _ := session(2, func(key, _ string) (string, string) { return "known", key })
 	if second != first {
 		t.Fatalf("the second run has the key %s, want the kept key %s", second, first)
 	}
