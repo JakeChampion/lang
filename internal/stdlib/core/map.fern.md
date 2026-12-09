@@ -634,7 +634,6 @@ pub(package) function __map_set_impl(m: usize, k: usize, v: usize): usize {
   }
 }
 
-// Only the code that the stage0 pin emits calls this put. Delete it when the pin emits `__map_insert_impl`.
 pub(package) function __map_put_impl(m: usize, k: usize, v: usize): usize {
   unsafe {
     let keyKind = __load_i32(__load_ptr(m) + 8);
@@ -648,14 +647,11 @@ pub(package) function __map_put_impl(m: usize, k: usize, v: usize): usize {
   }
 }
 
-// Over a key that the map holds, the insert keeps the stored key and releases `k`.
+// The insert of a string key or a cell key. Over a key that the map holds, it keeps the stored key and releases `k`.
 pub(package) function __map_insert_impl(m: usize, k: usize, v: usize): usize {
   unsafe {
     let buf = __load_ptr(m);
     let keyKind = __load_i32(buf + 8);
-    if (keyKind == 0) {
-      return __map_put_keyed(m, k, v, __map_hash_scalar, __map_eq_scalar);
-    }
     let before = __load_i32(buf + 4);
     let old: usize = 0;
     if (keyKind == 2) {
