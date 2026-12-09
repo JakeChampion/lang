@@ -1,6 +1,7 @@
 package interp
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 )
@@ -510,5 +511,67 @@ func TestArrayPushKeepsHoldsMap(t *testing.T) {
 	}
 	if unknown := push(arrayOf(Number(1)), Number(2)); unknown.b.maps != 0 || holdsMap(unknown) {
 		t.Errorf("an append to an unscanned array of numbers gives maps %d", unknown.b.maps)
+	}
+}
+
+func TestArraySwap(t *testing.T) {
+	cases := []struct {
+		name, src string
+		want      Number
+	}{
+		{"numbers", `function main(): i32 {
+			let a: i32[] = [1, 2, 3];
+			a = a.swap(0, 2);
+			return a[0] * 100 + a[1] * 10 + a[2];
+		}`, 321},
+		{"same index", `function main(): i32 {
+			let a: i32[] = [1, 2, 3];
+			a = a.swap(1, 1);
+			return a[0] * 100 + a[1] * 10 + a[2];
+		}`, 123},
+		{"a shared receiver keeps its elements", `function main(): i32 {
+			let a: string[] = ["x", "yy", "zzz"];
+			let b: string[] = a.swap(0, 2);
+			return a[0].len() * 1000 + a[2].len() * 100 + b[0].len() * 10 + b[2].len();
+		}`, 1331},
+		{"bytes", `function main(): i32 {
+			let a: u8[] = __alloc_u8(3).with(0, 7u8);
+			a = a.swap(0, 2);
+			return a[0] * 10 + a[2];
+		}`, 7},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := evalProgramValue(t, tc.src); got != tc.want {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestArraySwapInALoopIsInPlace(t *testing.T) {
+	_, ip := evalProgram(t, `function main(): i32 {
+		let a: i32[] = [];
+		let i: i32 = 0;
+		while (i < 1000) { a = a.append(i); i = i + 1; }
+		let j: i32 = 0;
+		while (j < a.len() - 1 - j) { a = a.swap(j, a.len() - 1 - j); j = j + 1; }
+		return a[0];
+	}`)
+	if ip.arraySetCopies != 0 {
+		t.Errorf("copied %d elements, want 0", ip.arraySetCopies)
+	}
+}
+
+func TestArraySwapPastTheEndAborts(t *testing.T) {
+	_, ip := evalProgram(t, `function past(): i32 {
+		let a: i32[] = [1, 2];
+		return a.swap(0, 2)[0];
+	}
+	function main(): i32 { return 0; }`)
+	_, err := ip.CallByName("past", nil)
+	var ab *Abort
+	if !errors.As(err, &ab) || ab.Cause != CauseArrOOB {
+		t.Errorf("got %v, want the array bounds abort", err)
 	}
 }

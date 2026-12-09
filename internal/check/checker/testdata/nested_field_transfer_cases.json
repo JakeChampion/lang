@@ -156,12 +156,12 @@
   },
   {
     "name": "variant name shadowed by callback retains refusal",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap((O,i32))} function f(own o:O,Wrap:((O,i32))=>i32):i32{let s=o.s;return Wrap((O{...o,s:S{...s,xs:filter(s.xs)}},1));}",
+    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap((O,i32))} function f(own o:O,Wrap:((O,i32))=>Wrapped):own Wrapped{let s=o.s;return Wrap((O{...o,s:S{...s,xs:filter(s.xs)}},1));}",
     "want": "E051"
   },
   {
     "name": "variant owner shadowed by receiver retains refusal",
-    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap((O,i32))} struct Factory{} function(factory:Factory)Wrap(p:(O,i32)):i32{return 0;}function f(own o:O,Wrapped:Factory):i32{let s=o.s;return Wrapped.Wrap((O{...o,s:S{...s,xs:filter(s.xs)}},1));}",
+    "source": "struct H{fd:i32}function(own h:H)close():void{} struct S{xs:H[],n:i32} function filter(own xs:H[]):own H[]{let out:H[]=[];for h in xs{out=out.append(h);}return out;} struct O{s:S} enum Wrapped{Wrap((O,i32))} struct Factory{held:Wrapped} function(factory:Factory)Wrap(p:(O,i32)):Wrapped{return factory.held;}function f(own o:O,Wrapped:Factory):own Wrapped{let s=o.s;return Wrapped.Wrap((O{...o,s:S{...s,xs:filter(s.xs)}},1));}",
     "want": "E051"
   },
   {

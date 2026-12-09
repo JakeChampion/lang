@@ -917,7 +917,7 @@ function note(own o: gnu.Stream, msg: string): gnu.Stream {
   return gnu.Stream { ...o, w: gnu.error_out(o.w, msg) };
 }
 
-function recheck(f: File, s: Settings): File {
+function recheck(own f: File, s: Settings): File {
   let spec = f;
   let prev_errnum = spec.errnum;
   let opened = true;
@@ -1047,11 +1047,13 @@ function tail_forever(own fs: File[], own o: gnu.Stream, s: Settings, show: bool
     let any_input = false;
     let i = 0;
     while (i < fs.len()) {
-      let f = fs[i];
-      if (f.ignore) {
+      if (fs[i].ignore) {
         i += 1;
         continue;
       }
+      let seen = fs[i];
+      let (f, others) = fs.swap_at(i, File { ...seen, r: stdin(), has_fd: false });
+      fs = others;
       if (!f.has_fd) {
         fs = fs.with(i, recheck(f, s));
         i += 1;
@@ -1080,10 +1082,8 @@ function tail_forever(own fs: File[], own o: gnu.Stream, s: Settings, show: bool
           Err(e) => {
             read_it = false;
             out = note(out, gnu.quotef(f.pretty) + ": " + gnu.io_error_text(e));
-            let (taken, rest) = fs.swap_at(i, File { ...f, r: stdin(), has_fd: false });
-            fs = rest;
-            let closed = close_file(taken);
-            f = File { ...closed, errnum: errno.of(e), err_text: gnu.io_error_text(e) };
+            f = close_file(f);
+            f = File { ...f, errnum: errno.of(e), err_text: gnu.io_error_text(e) };
           }
         }
       }

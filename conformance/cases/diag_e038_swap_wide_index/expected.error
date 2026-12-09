@@ -1,0 +1,2 @@
+argument 1 to "swap": expected i32, got i64
+argument 2 to "swap": expected i32, got i64

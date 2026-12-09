@@ -265,7 +265,7 @@ computes the keys of a declaration at its first call and keeps them in
 The keys of the interpreter differ from the keys of the compiler in these
 ways:
 
-- The receiver of `append`, `with` and `truncate` is a key, so that the
+- The receiver of `append`, `with`, `truncate` and `swap` is a key, so that the
   write takes the array.
 - An `own` parameter at its last use is a key. The compiler moves it in
   the ownership walk, which the interpreter does not run.

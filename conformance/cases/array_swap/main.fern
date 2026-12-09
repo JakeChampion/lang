@@ -1,0 +1,73 @@
+// `a.swap(i, j)` gives the array with the elements at i and j exchanged.
+
+import "std/array";
+
+struct Named { name: string, rank: i32 }
+
+function rev[T](own a: T[]): T[] {
+  let i = 0;
+  let j = a.len() - 1;
+  while (i < j) {
+    a = a.swap(i, j);
+    i += 1;
+    j -= 1;
+  }
+  return a;
+}
+
+fip function ends_exchanged(own xs: string[]): string[] {
+  return xs.swap(0, xs.len() - 1);
+}
+
+function shared(xs: string[]): string[] {
+  return xs.swap(0, 2);
+}
+
+function main(): i32 {
+  let ns: i32[] = [1, 2, 3, 4];
+  ns = ns.swap(0, 3);
+  print(ns[0].to_string() + ns[1].to_string() + ns[2].to_string() + ns[3].to_string());
+  ns = ns.swap(2, 2);
+  print(ns[2].to_string());
+
+  let words: string[] = ["a" + ns.len().to_string(), "b", "c"];
+  let kept = shared(words);
+  print(words.join(" "));
+  print(kept.join(" "));
+  words = words.swap(1, 2).swap(0, 1);
+  print(words.join(" "));
+
+  let people: Named[] = [Named { name: "ada" + ns[0].to_string(), rank: 1 }, Named { name: "bob", rank: 2 }];
+  people = people.swap(1, 0);
+  print(people[0].name + " " + people[1].name + " " + people[1].rank.to_string());
+
+  let n = 5;
+  let line: string[] = [];
+  for k in 0..n {
+    line = line.append("s" + k.to_string());
+  }
+  let i = 0;
+  let j = line.len() - 1;
+  while (i < j) {
+    line = line.swap(i, j);
+    i += 1;
+    j -= 1;
+  }
+  print(line.join(" "));
+  print(rev(["x", "y", "z"]).join(""));
+  print(rev([1, 2, 3])[0].to_string());
+
+  print(ends_exchanged(["p" + n.to_string(), "q", "r"]).join(""));
+
+  let bytes: u8[] = [1, 2, 3];
+  bytes = bytes.swap(0, 2);
+  print(bytes[0].to_string() + bytes[2].to_string());
+
+  let built: i32[] = Array.build((b: ArrayBuilder[i32]): void => {
+    b.append(7);
+    b.append(8);
+    b.swap(0, 1);
+  });
+  print(built[0].to_string());
+  return 0;
+}
