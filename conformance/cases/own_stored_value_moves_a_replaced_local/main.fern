@@ -1,0 +1,231 @@
+// A position that stores a value in an owner takes a local or an `own`
+// parameter at the last read of its value. The positions are a part of a
+// literal, an argument of a variant or of `cell_new`, and a new value of a
+// built-in update. An assignment can then give the name a new value. The
+// owner does not borrow from the name, so a close of the new value does not
+// end the value that the owner holds.
+
+import "core/map";
+
+struct Cup { w: Writer }
+
+function opened(path: string): Writer {
+  match (open_writer(path)) {
+    Ok(w) => {
+      return w;
+    },
+    Err(_) => {
+      return stdout();
+    }
+  }
+}
+
+function shut(own w: Writer): i32 {
+  match (w.close()) {
+    Ok(_) => {
+      return 1;
+    },
+    Err(_) => {
+      return 0;
+    }
+  }
+}
+
+function shut_option(own o: Option[Writer]): i32 {
+  match (o) {
+    Some(w) => {
+      return shut(w);
+    },
+    None => {
+      return 0;
+    }
+  }
+}
+
+function close_all(own ws: Writer[]): i32 {
+  let n = 0;
+  for w in ws {
+    n += shut(w);
+  }
+  return n;
+}
+
+function size(own m: Map[i32, Writer]): i32 {
+  return m.len();
+}
+
+function in_array(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/a.txt")?;
+  let more = [w];
+  w = open_writer(dir + "/b.txt")?;
+  w.close()?;
+  let held = more.len();
+  return Ok(held + close_all(more));
+}
+
+function in_struct(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/c.txt")?;
+  let cup = Cup { w: w };
+  w = open_writer(dir + "/d.txt")?;
+  w.close()?;
+  cup.w.write("struct\n")?;
+  return Ok(1 + shut(cup.w));
+}
+
+// No form closes a Writer that a tuple local or a cell holds, so the Writer
+// of this function and of in_cell stays open.
+function in_tuple(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/e.txt")?;
+  let pair = (w, 1);
+  w = open_writer(dir + "/f.txt")?;
+  w.close()?;
+  pair.0.write("tuple\n")?;
+  return Ok(pair.1);
+}
+
+// A later match reads the payload.
+function in_variant(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/g.txt")?;
+  let kept = Some(w);
+  w = open_writer(dir + "/h.txt")?;
+  w.close()?;
+  match (kept) {
+    Some(k) => {
+      k.write("variant\n")?;
+      k.close()?;
+      return Ok(1);
+    },
+    None => {
+      return Ok(0);
+    }
+  }
+}
+
+// The variant goes to an `own` parameter.
+function variant_to_own(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/i.txt")?;
+  let kept = Some(w);
+  w = open_writer(dir + "/j.txt")?;
+  w.close()?;
+  return Ok(shut_option(kept));
+}
+
+// A match takes the payload of the variant.
+function variant_payload_taken(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/k.txt")?;
+  let kept = Some(w);
+  w = open_writer(dir + "/l.txt")?;
+  w.close()?;
+  match (kept) {
+    Some(k) => {
+      return Ok(shut(k));
+    },
+    None => {
+      return Ok(0);
+    }
+  }
+}
+
+function in_cell(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/m.txt")?;
+  let cell = cell_new(w);
+  w = open_writer(dir + "/n.txt")?;
+  w.close()?;
+  cell.get().write("cell\n")?;
+  return Ok(1);
+}
+
+// The update stores an `own` parameter, and assigns its receiver.
+function parameter_appended(own p: Writer, dir: string): Result[i32, IoError] {
+  let ws: Writer[] = [];
+  ws = ws.append(p);
+  p = open_writer(dir + "/p.txt")?;
+  p.close()?;
+  let held = ws.len();
+  return Ok(held + close_all(ws));
+}
+
+// The update initializes a new local.
+function parameter_appended_in_let(own p: Writer, dir: string): Result[i32, IoError] {
+  let none: Writer[] = [];
+  let ws = none.append(p);
+  p = open_writer(dir + "/r.txt")?;
+  p.close()?;
+  let held = ws.len();
+  return Ok(held + close_all(ws));
+}
+
+function parameter_in_map(own p: Writer, dir: string): Result[i32, IoError] {
+  let m: Map[i32, Writer] = map_new(2);
+  m = m.insert(1, p);
+  p = open_writer(dir + "/t.txt")?;
+  p.close()?;
+  let held = m.len();
+  return Ok(held + size(m));
+}
+
+function parameter_in_array(own p: Writer, dir: string): Result[i32, IoError] {
+  let ws = [p];
+  p = open_writer(dir + "/v.txt")?;
+  p.close()?;
+  let held = ws.len();
+  return Ok(held + close_all(ws));
+}
+
+function parameter_in_variant(own p: Writer, dir: string): Result[i32, IoError] {
+  let kept = Some(p);
+  p = open_writer(dir + "/x.txt")?;
+  p.close()?;
+  return Ok(shut_option(kept));
+}
+
+// The array `seen` is not the last read of `w`, so it borrows from `w`. The
+// update then takes `w`. A use of `seen` is valid while `ws` holds the value.
+function alias_read_before_the_owner_ends(dir: string): Result[i32, IoError] {
+  let ws: Writer[] = [];
+  let w = open_writer(dir + "/y.txt")?;
+  let seen = [w];
+  ws = ws.append(w);
+  seen[0].write("alias\n")?;
+  return Ok(close_all(ws));
+}
+
+function report(label: string, r: Result[i32, IoError]): void {
+  match (r) {
+    Ok(n) => {
+      print(label + " " + n.to_string());
+    },
+    Err(_) => {
+      print(label + " failed");
+    }
+  }
+}
+
+function main(): i32 {
+  match (temp_dir("fern-own-stored-value-moves")) {
+    Err(_) => {
+      print("temp_dir failed");
+      return 1;
+    },
+    Ok(dir) => {
+      report("array", in_array(dir));
+      report("struct", in_struct(dir));
+      report("tuple", in_tuple(dir));
+      report("variant", in_variant(dir));
+      report("variant to own", variant_to_own(dir));
+      report("variant payload taken", variant_payload_taken(dir));
+      report("cell", in_cell(dir));
+      report("parameter appended", parameter_appended(opened(dir + "/o.txt"), dir));
+      report("parameter appended in let", parameter_appended_in_let(opened(dir + "/q.txt"), dir));
+      report("parameter in map", parameter_in_map(opened(dir + "/s.txt"), dir));
+      report("parameter in array", parameter_in_array(opened(dir + "/u.txt"), dir));
+      report("parameter in variant", parameter_in_variant(opened(dir + "/w.txt"), dir));
+      report("alias read before the owner ends", alias_read_before_the_owner_ends(dir));
+      for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i.txt", "j.txt", "k.txt", "l.txt", "m.txt", "n.txt", "o.txt", "p.txt", "q.txt", "r.txt", "s.txt", "t.txt", "u.txt", "v.txt", "w.txt", "x.txt", "y.txt"] {
+        let _ = remove_file(dir + "/" + name);
+      }
+      let _ = remove_dir(dir);
+      return 0;
+    }
+  }
+}
