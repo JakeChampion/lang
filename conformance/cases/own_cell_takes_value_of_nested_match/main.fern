@@ -1,0 +1,50 @@
+// A match with a nested pattern is a value with a type. A cell that takes a
+// boolean from such a match borrows nothing, so a lambda can capture the cell
+// and a call can take it.
+
+enum Fault { Access, Closed }
+
+function read(n: i32): Result[i32, Fault] {
+  if (n > 0) {
+    return Ok(n);
+  }
+  return Err(Fault.Access);
+}
+
+function show(c: Cell[boolean]): boolean {
+  return c.get();
+}
+
+function in_lambda(): boolean {
+  let denied = cell_new(false);
+  let cancel = (): boolean => {
+    denied.set(match (read(0)) { Err(Fault.Access) => true, _ => false });
+    return false;
+  };
+  cancel();
+  return denied.get();
+}
+
+function as_argument(n: i32): boolean {
+  let denied = cell_new(false);
+  denied.set(match (read(n)) { Err(Fault.Access) => true, _ => false });
+  return show(denied);
+}
+
+function from_local(): boolean {
+  let denied = cell_new(false);
+  let cancel = (): boolean => {
+    let found = match (read(0)) { Err(Fault.Closed) => true, _ => false };
+    denied.set(found);
+    return false;
+  };
+  cancel();
+  return denied.get();
+}
+
+function main(): i32 {
+  print("lambda " + in_lambda().to_string());
+  print("argument " + as_argument(0).to_string() + " " + as_argument(1).to_string());
+  print("local " + from_local().to_string());
+  return 0;
+}
