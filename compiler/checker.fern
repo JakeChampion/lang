@@ -23255,7 +23255,7 @@ struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns:
 // last use is then a key, and so is a field that a literal based on its owner
 // writes again. A name that the body does not declare, such as a binding of a
 // REPL session, is a key where an assignment replaces it (`x = f(x)`).
-struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, decls: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, flow: LuFlow, body: ast.Stmt[] }
+struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, flow: LuFlow, body: ast.Stmt[] }
 
 // A match or an if outside every loop, with the occurrences in each arm. One
 // run takes one arm, so an occurrence in one arm is not after one in another.
@@ -24605,12 +24605,24 @@ function lu_moved_payload(fx: LuFn, name: string, seen: string[]): boolean {
 
 // Each value assigned to the name after its declaration is owned.
 function lu_only_fresh_assigns(fx: LuFn, name: string, seen: string[]): boolean {
-  for a in fx.facts.assigns {
-    if (a.name == name && !lu_assigned_owned(fx, name, a.init, seen)) {
+  let i = fx.assigned.chain(name);
+  while (i >= 0) {
+    if (fx.assigned.names[i] == name && !lu_assigned_owned(fx, name, fx.facts.assigns[i].init, seen)) {
       return false;
     }
+    i = fx.assigned.next[i];
   }
   return true;
+}
+
+// The target of each assignment, at the position of the assignment in
+// facts.assigns.
+function lu_assigned_names(facts: LuFacts): string[] {
+  let names: string[] = [];
+  for a in facts.assigns {
+    names = names.append(a.name);
+  }
+  return names;
 }
 
 // A value an assignment to the name stores that no other name holds: a fresh
@@ -28909,7 +28921,7 @@ function lu_function(fn: ast.FuncDecl, facts: LuFacts, spans: LuSpan[], ofuncs: 
   for v in facts.vars {
     decls = decls.append(v.name);
   }
-  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, decls: util.name_index(decls), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, flow: lu_flow(fn.body, spans), body: fn.body };
+  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, flow: lu_flow(fn.body, spans), body: fn.body };
 }
 
 // `fn` is resolved with lu_resolved, so each lambda in its body is resolved too.
