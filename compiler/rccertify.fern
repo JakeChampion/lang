@@ -4273,7 +4273,7 @@ function count_input(own p: Progress, w: Walk, a: i32): Fed {
   }
   let k = w.idx[w.root[a]];
   if (k < 0) {
-    if (literal(w, w.root[a]) || zero_at(w, a)) {
+    if (literal(w, w.root[a])) {
       return Fed { p: p, input: free() };
     }
     return Fed { p: p, input: 0 };
@@ -4294,10 +4294,6 @@ function count_input(own p: Progress, w: Walk, a: i32): Fed {
     let in_same = handed(same);
     let in_apart = handed(apart);
     p = Progress { ...p, state: p.state.with(k, twin(o, kept_side(same, in_same), kept_side(apart, in_apart))) };
-    // Where a token is not its box it is null, and null is free.
-    if (own_token_twin(w, w.root[a], st) && in_apart == 0) {
-      return Fed { p: p, input: holding(in_same, true) };
-    }
     return Fed { p: p, input: twin(o, in_same, in_apart) };
   }
   if (st == maybe() || st == absent() || st == owed() || st == null_word()) {
@@ -4388,34 +4384,7 @@ function token_box_at(w: Walk, ins: ssa.SInst, depth: i32, deeper: i32[]): i32 {
   if (!zero || box < 0 || box == w.root[ins.result] || w.idx[box] < 0) {
     return -1;
   }
-  // A loop that defines the box again on each turn and carries the token
-  // has no box on the edge where the token is zero.
-  if (box >= w.f.nparams && box < w.defs.block.len() && w.defs.block[box] >= 0 && !def_dominates(w.defs, w.dom, box, ins.result) && feeds_itself(w, ins)) {
-    return -1;
-  }
   return box;
-}
-
-// Whether the phi `ins` is an input of itself through phis, to a depth of 8.
-function feeds_itself(w: Walk, ins: ssa.SInst): boolean {
-  let at: i32[] = ins.args;
-  for depth in 0..8 {
-    let next: i32[] = [];
-    for a in at {
-      if (a == ins.result) {
-        return true;
-      }
-      let d = def_in(w, a);
-      if (d.kind_tag == ssa.PHI && a >= 0) {
-        next = next.concat(d.args);
-      }
-    }
-    if (next.len() == 0 || next.len() > 256) {
-      return false;
-    }
-    at = next;
-  }
-  return false;
 }
 
 // The box of `r` where `r` is a token that is not `outer`, or -1.

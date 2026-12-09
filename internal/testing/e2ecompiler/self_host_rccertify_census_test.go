@@ -463,47 +463,32 @@ function main(): i32 {
 	}
 }
 
-// An inlined match that returns Some from several arms gives a payload phi
-// of the unit of each arm and zero. A retain or a release of null does
-// nothing, so a zero input is free, and the payload is proved.
-func TestSelfHostRcCertifyZeroPhiInputIsFree(t *testing.T) {
+// A loop of tail recursion modulo cons joins zero and the first cell in the
+// head of its result. The head is zero exactly where the hole is zero, and the
+// certifier does not link the two. Thus a zero phi input is not free: as free,
+// the head would hold a unit where it dies on the path of an empty list.
+func TestSelfHostRcCertifyZeroJoinedWithAHoleIsNoLeak(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
-	prog := `import "std/option";
+	prog := `enum List { Cons(i32, List), Nil }
 
-struct Ref { owner: string, name: string }
-
-enum Entry { FieldRef(Ref), MethodRef(Ref), Other(i32) }
-
-struct Class { entries: Entry[] }
-
-function (c: Class) ref_at(i: i32): Option[Ref] {
-  if (i <= 0 || i >= c.entries.len()) {
-    return None;
-  }
-  match (c.entries[i]) {
-    FieldRef(r) => { return Some(r); },
-    MethodRef(r) => { return Some(r); },
-    _ => { return None; }
+function map_inc(own xs: List): List {
+  match (xs) {
+    Cons(h, t) => { return Cons(h + 1, map_inc(t)); },
+    Nil => { return Nil; }
   }
 }
 
-@noinline
-function ref_at(c: Class, i: i32): Result[Ref, string] {
-  return c.ref_at(i).ok_or("the constant " + i.to_string() + " is not a reference");
+function build(n: i32): List {
+  if (n == 0) { return Nil; }
+  return Cons(n, build(n - 1));
 }
 
-function main(): i32 {
-  let c = Class { entries: [Other(0), FieldRef(Ref { owner: "a" + "b", name: "c" }), MethodRef(Ref { owner: "d", name: "e" + "f" }), Other(3)] };
-  let n = 0;
-  for i in [0, 1, 2, 3, 9] {
-    match (ref_at(c, i)) {
-      Ok(r) => { n += r.owner.len() + r.name.len(); },
-      Err(e) => { n += 1; }
-    }
-  }
-  return n;
+function sum(l: List): i32 {
+  match (l) { Cons(h, t) => { return h + sum(t); }, Nil => { return 0; } }
 }
+
+function main(): i32 { return sum(map_inc(build(5))); }
 `
 	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
 		t.Fatal(err)
@@ -512,119 +497,10 @@ function main(): i32 {
 	if code != 0 {
 		t.Fatalf("mutate compile: exit %d\n%s", code, out)
 	}
-	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census ref_at tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
-		t.Fatalf("ref_at: want every value proved and no finding:\n%s", out)
-	}
-	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants ref_at refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
-	if m == nil || m[1] != "0" {
-		t.Fatalf("mutants of ref_at: want none missed:\n%s", out)
-	}
-}
-
-// An Option local that a loop sets carries its payload in a phi of zero and
-// of a phi of a new payload and itself. The loop defines the payload again on
-// each turn, so the phi is not a reuse token of it, and the payload is proved.
-func TestSelfHostRcCertifyLoopCarriedPayloadIsNotAToken(t *testing.T) {
-	cli := buildSelfHostCLI(t)
-	src := filepath.Join(t.TempDir(), "main.fern")
-	prog := `enum E { A(string), B(i32) }
-
-struct Var { init: E, line: i32 }
-
-struct Fx { names: string[], next: i32[], vars: Var[] }
-
-@noinline
-function init_of(fx: Fx, name: string): Option[E] {
-  let init: Option[E] = None;
-  let i = fx.names.len() - 1;
-  while (i >= 0) {
-    if (fx.names[i] == name) {
-      if let Some(_) = init {
-        return None;
-      }
-      init = Some(fx.vars[i].init);
-    }
-    i = fx.next[i];
-  }
-  return init;
-}
-
-function main(): i32 {
-  let fx = Fx { names: ["a", "b" + "c", "a"], next: [-1, 0, 1], vars: [Var { init: A("x" + "y"), line: 1 }, Var { init: B(3), line: 2 }, Var { init: A("z"), line: 3 }] };
-  let n = 0;
-  match (init_of(fx, "bc")) { Some(_) => { n += 1; }, None => { n += 10; } }
-  match (init_of(fx, "a")) { Some(_) => { n += 100; }, None => { n += 1000; } }
-  return n % 256;
-}
-`
-	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
-	if code != 0 {
-		t.Fatalf("mutate compile: exit %d\n%s", code, out)
-	}
-	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census init_of tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
-		t.Fatalf("init_of: want every value proved and no finding:\n%s", out)
-	}
-	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants init_of refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
-	if m == nil || m[1] != "0" {
-		t.Fatalf("mutants of init_of: want none missed:\n%s", out)
-	}
-}
-
-// The payload word of an Option result, joined with zero, is a reuse token
-// of that word. Where the token is not the word it is null, so as an input
-// of a later phi it is free on that side, and the payload is proved.
-func TestSelfHostRcCertifyNullSideOfATokenIsFree(t *testing.T) {
-	cli := buildSelfHostCLI(t)
-	src := filepath.Join(t.TempDir(), "main.fern")
-	prog := `enum Sig { Union(string, string[]), Plain(i32) }
-
-@noinline
-function find1(name: string): Option[Sig] {
-  if (name.len() > 3) { return Some(Union("m" + name, [])); }
-  return None;
-}
-
-@noinline
-function find2(name: string): Option[Sig] {
-  if (name.len() > 1) { return Some(Union("k" + name, ["t"])); }
-  return None;
-}
-
-@noinline
-function owner(name: string): string {
-  return name + "o";
-}
-
-@noinline
-function shown(name: string): string {
-  let found = find1(name);
-  if (owner(name).len() > 2) {
-    found = find2(owner(name));
-  }
-  let module: string = match (found) { Some(Union(m, _)) => m, _ => "" };
-  return module + name;
-}
-
-function main(): i32 {
-  return shown("abcd").len() + shown("a").len();
-}
-`
-	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
-	if code != 0 {
-		t.Fatalf("mutate compile: exit %d\n%s", code, out)
-	}
-	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census shown tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
-		t.Fatalf("shown: want every value proved and no finding:\n%s", out)
-	}
-	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants shown refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
-	if m == nil || m[1] != "0" {
-		t.Fatalf("mutants of shown: want none missed:\n%s", out)
+	for _, fn := range []string{"map_inc", "build"} {
+		if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census ` + fn + ` tracked=\d+ unproved=\d+ findings=0 `).MatchString(out) {
+			t.Fatalf("%s: want no finding:\n%s", fn, out)
+		}
 	}
 }
 

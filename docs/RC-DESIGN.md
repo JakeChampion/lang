@@ -660,9 +660,11 @@ A store of their address is a word, as for an address into a box. A
 string or aggregate literal is free, and so is a phi of literals: it holds
 no unit, and a retain or a
 release of it does nothing, because every retain and release skips an
-immortal box. A retain or a release of null also does nothing, so a phi
-input that is zero is free too. Thus a phi of a unit and zero, as the
-payload of an `Option` local, holds one unit on the other paths. On the edge where a test finds a value null, the value holds no
+immortal box. A phi input that is zero is not free. Another value can be null on
+the same paths, as the hole and the head of a loop of tail recursion modulo
+cons are. The certifier does not link the two. If zero were free, the head
+holds a unit where it dies on a null path, and that is a false finding
+(`TestSelfHostRcCertifyZeroJoinedWithAHoleIsNoLeak`). On the edge where a test finds a value null, the value holds no
 unit. A retain or a release of it on that path does nothing (`null_word`). A join takes the count of the other paths
 (`TestSelfHostRcCertifyReleaseOfAProvedNull`). Thus a value is null after a
 join only where each path found it null. No path takes the edge of a later
@@ -733,15 +735,11 @@ Beside a twin of a parameter, such a phi input
 holds its count on the other side only (`not_param_box`). A twin with one side meets a twin
 of another key as its count. Another use that a twin cannot describe
 reads the twin as one count. A reuse token is a phi whose inputs are one box,
-null, or a token of that box. It gives that box a twin of the token. A phi
-that is an input of itself through phis is not a token when its box does not
-dominate it (`feeds_itself`). There a loop defines the box again on each
-turn, so no box keeps the unit on the edge where the phi is null. On the
+null, or a token of that box. It gives that box a twin of the token. On the
 edge of a token input, the twins keyed on that input take the key of the phi. Where the token is the
 box, the token takes the unit of the box. Where the token is null, the box
 keeps its unit. A test of the token against null decides the side on each
-edge. Where a token is null it is free. Thus as a phi input it gives
-`free_or` of the units on the side where it is its box. A block that defines the token again reads each twin of the token as
+edge. A block that defines the token again reads each twin of the token as
 one count. Where the token is not null, the token and its box are one box.
 There, a phi input of one name can take the unit of the other name. A move
 of a unit that is held (`__fern_alloc_reuse`) acts on each side of a twin
