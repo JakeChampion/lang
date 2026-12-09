@@ -669,7 +669,10 @@ A word of a call result
 holds a unit only in the variants that the contract of the callee names. On
 the edge where a test of the tag rules out those variants, the word holds no
 unit. A phi input that comes only past such an edge is not a box, so it does
-not make the phi hold a unit (`empty_arg`). At a join the counts are met per value. A count met with free
+not make the phi hold a unit (`empty_arg`). A return of the word in a variant
+whose word holds no unit spends nothing (`returned_tag`). On a path where the
+test ruled out those variants, a store, a push or a boxing of the word hands
+on no unit (`spend_moved`). A release of it there stays unproved. At a join the counts are met per value. A count met with free
 is that count on some paths and free on the others: a spend of the free part
 does nothing, and a unit still held on the counted part is a leak. A
 uniqueness test skips an immortal box, so a literal is never unique. No path
@@ -678,7 +681,9 @@ on each path (`literal_unique_edge`). On that edge, a count met with free is
 that count (`unique_on_edge`). On the zero input of a token, the box is a
 literal or another holder shares it. The token takes no unit, and the box
 keeps the count of its other paths. Thus both arms of the token hold a plain
-count. A null constant and a borrow are not free. Any other disagreement is unproved rather
+count. Where the token is zero, a retain or a release of the token does
+nothing. Thus it changes only the count of the arm where the token is the box
+(`own_token_twin`). A null constant and a borrow are not free. Any other disagreement is unproved rather
 than a finding. A call that returns its operand or a fresh box
 (`__fern_arr_concat`, `__map_cow_inplace`,
 `rcsigs.effect_kept_or_same`) leaves the operand its

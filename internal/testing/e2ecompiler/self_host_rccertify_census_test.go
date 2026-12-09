@@ -133,6 +133,173 @@ function main(): i32 {
 	}
 }
 
+// An Option that a function returns or replaces joins its payload with zero.
+// The phi is a token of the payload's box, and where the token is zero, a
+// release of it does nothing. Thus a release or a return on paths that the
+// tag decides leaves no value unproved, for a flat payload (look) and a boxed
+// one (look_big).
+func TestSelfHostRcCertifyReleaseOfAnOwnToken(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `import "std/option";
+
+struct Sig { name: string, fields: string[] }
+struct Big { name: string, a: string[], b: string[], c: string[], d: string[], e: i32, f: string }
+
+@noinline
+function find(xs: Sig[], name: string): Option[Sig] {
+  for x in xs {
+    if (x.name == name) { return Some(x); }
+  }
+  return None;
+}
+
+@noinline
+function find_big(xs: Big[], name: string): Option[Big] {
+  for x in xs {
+    if (x.name == name) { return Some(x); }
+  }
+  return None;
+}
+
+@noinline
+function special(name: string): boolean {
+  return name.len() == 3;
+}
+
+@noinline
+function look(xs: Sig[], name: string): Option[Sig] {
+  let d = find(xs, name);
+  if (d.is_none() && special(name)) {
+    return Some(Sig { name: name, fields: ["fd"] });
+  }
+  return d;
+}
+
+@noinline
+function look_big(xs: Big[], name: string): Option[Big] {
+  let d = find_big(xs, name);
+  if (d.is_none() && special(name)) {
+    return Some(Big { name: name, a: ["fd"], b: [], c: [], d: [], e: 1, f: "" });
+  }
+  return d;
+}
+
+function main(): i32 {
+  let xs = [Sig { name: "ab" + "c", fields: ["x" + "y"] }];
+  let ys = [Big { name: "ab" + "c", a: [], b: [], c: [], d: [], e: 2, f: "q" + "r" }];
+  let n = 0;
+  for k in ["abc", "abcd", "xyz"] {
+    match (look(xs, k)) {
+      Some(s) => { n += s.fields.len(); },
+      None => { n += 10; }
+    }
+    match (look_big(ys, k)) {
+      Some(s) => { n += s.e; },
+      None => { n += 100; }
+    }
+  }
+  return n;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	for _, fn := range []string{"look", "look_big"} {
+		if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census ` + fn + ` tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+			t.Fatalf("%s: want every value proved and no finding:\n%s", fn, out)
+		}
+		m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants ` + fn + ` refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+		if m == nil || m[1] != "0" {
+			t.Fatalf("mutants of %s: want none missed:\n%s", fn, out)
+		}
+	}
+}
+
+// In the Ok variant of a Result[i32, E], the pair word is the i32 and holds
+// no unit. A return of it as Ok (read), a store of it (fill) and a push of it
+// (collect) hand on no unit, so no value is unproved.
+func TestSelfHostRcCertifyWordOfAVariantWithNoUnit(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `struct Failure { msg: string, code: i32 }
+
+@noinline
+function count(n: i32): Result[i32, Failure] {
+  if (n < 0) {
+    return Err(Failure { msg: "bad " + "count", code: n });
+  }
+  return Ok(n * 2);
+}
+
+@noinline
+function read(n: i32): Result[i32, Failure] {
+  return count(n + 1);
+}
+
+@noinline
+function fill(n: i32, max: i32): Result[u8[], Failure] {
+  unsafe {
+    let buf = __alloc_u8(max);
+    let k = read(n)?;
+    __arr_set_len(buf, k);
+    return Ok(buf);
+  }
+}
+
+@noinline
+function collect(n: i32, xs: i32[]): Result[i32[], Failure] {
+  let k = read(n)?;
+  return Ok(xs.append(k));
+}
+
+function main(): i32 {
+  let t = 0;
+  for k in [-5, 3] {
+    match (read(k)) {
+      Ok(v) => { t += v; },
+      Err(e) => { t += e.msg.len(); }
+    }
+  }
+  match (fill(1, 8)) {
+    Ok(xs) => { t += xs.len(); },
+    Err(e) => { t += e.code; }
+  }
+  match (fill(-9, 8)) {
+    Ok(xs) => { t += xs.len(); },
+    Err(e) => { t += e.code; }
+  }
+  for k in [2, -7] {
+    match (collect(k, [1, 2])) {
+      Ok(xs) => { t += xs[2]; },
+      Err(e) => { t += e.code; }
+    }
+  }
+  return t;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	for _, fn := range []string{"read", "fill", "collect"} {
+		if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census ` + fn + ` tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+			t.Fatalf("%s: want every value proved and no finding:\n%s", fn, out)
+		}
+		m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants ` + fn + ` refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+		if m != nil && m[1] != "0" {
+			t.Fatalf("mutants of %s: want none missed:\n%s", fn, out)
+		}
+	}
+}
+
 // reads starts as the borrowed parameter uses. An update copies it with
 // arr_slice unless the caller lent its last reference, and the exit releases
 // reads only where it is not uses. The copy is a new box, so the phis of reads
