@@ -761,7 +761,7 @@ function shown(dev: Device, own m: tune.Model): tune.Model {
 
 // The player after the message `msg`: `tune.update` gives the next state,
 // and then the device does what that state wants.
-function stepped(dev: Device, own p: Player, msg: tune.Msg): Player {
+function stepped(dev: Device, own p: Player, msg: tune.Msg): own Player {
   let Player { model, deck, incoming } = p;
   let Player { model: after, deck: held, incoming: next } = run(dev, Player { model: tune.update(model, msg), deck: deck, incoming: incoming });
   return Player { model: shown(dev, after), deck: held, incoming: next };
