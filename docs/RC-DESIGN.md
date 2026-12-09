@@ -715,7 +715,8 @@ where a test finds that a token is its box, when the token is zero on each
 edge that carries a path into its block (`token_dead_on_edge`).
 A test of any value with a plain count against a parameter
 also gives a twin with one side: the box of the parameter on the equal edge,
-and another box on the other edge. A retain or a release of a twin with one
+and another box on the other edge. Where a name is the box of a key on this
+path, a test against that name is a test against the key (`box_named`). A retain or a release of a twin with one
 side changes the count of that side. A retain of a twin with two sides adds
 one unit to each side. A release takes one unit from each side when each side
 holds a unit (`on_both_sides`). A parameter is its own box, so as a phi

@@ -4010,7 +4010,7 @@ function twin_on_edge(own p: Progress, w: Walk, x: i32, y: i32, equal: boolean):
     return p;
   }
   let kx = w.idx[w.root[x]];
-  let o = w.root[y];
+  let o = box_named(p, w, w.root[y]);
   if (kx < 0 || w.root[x] == o) {
     return p;
   }
@@ -4037,6 +4037,20 @@ function twin_on_edge(own p: Progress, w: Walk, x: i32, y: i32, equal: boolean):
     return Progress { ...p, state: p.state.with(kx, twin(o, same + held, no_side())).with(ky, 0) };
   }
   return Progress { ...p, state: p.state.with(kx, twin(o, same, no_side())) };
+}
+
+// The key whose box `v` is on this path, where a twin of `v` with one side
+// says so, or else `v`. A test against `v` is then a test against that key.
+function box_named(p: Progress, w: Walk, v: i32): i32 {
+  let k = w.idx[v];
+  if (k < 0) {
+    return v;
+  }
+  let s = p.state[k];
+  if (is_twin(s) && twin_key(s) != v && twin_apart(s) == no_side() && twin_same(s) != no_side() && box_key(p, w, twin_key(s))) {
+    return twin_key(s);
+  }
+  return v;
 }
 
 // `c` units on the one side of the twin `s`.

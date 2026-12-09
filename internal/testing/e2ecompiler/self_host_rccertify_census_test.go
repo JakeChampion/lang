@@ -395,6 +395,74 @@ function main(): i32 {
 	}
 }
 
+// A push onto a borrowed array gives that array or a new box. On the arm
+// where the array is the parameter, the lowering tests the result against
+// the array, not the parameter. That name is the box of the parameter on
+// this path, so the test decides the side of the result.
+func TestSelfHostRcCertifyTestAgainstANamedBox(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `import "std/array";
+import "std/string";
+
+function put_integer(out: u8[], pattern: i32, prefix: i32, value: i32): u8[] {
+  let limit: i32 = (1 << prefix) - 1;
+  if (value < limit) {
+    return out.append((pattern | value) as u8);
+  }
+  let o = out.append((pattern | limit) as u8);
+  let rest = value - limit;
+  while (rest >= 128) {
+    o = o.append((rest & 127 | 128) as u8);
+    rest = rest >> 7;
+  }
+  return o.append(rest as u8);
+}
+
+@noinline
+function finish(o: u8[], bytes: u8[]): u8[] {
+  let r = o;
+  for x in bytes {
+    r = r.append(x);
+  }
+  return r;
+}
+
+@noinline
+function put_string(out: u8[], packed: boolean, s: string): u8[] {
+  let bytes = s.bytes();
+  if (packed) {
+    return finish(put_integer(out, 128, 7, bytes.len()), bytes);
+  }
+  let o = put_integer(out, 0, 7, bytes.len());
+  return o.concat(bytes);
+}
+
+function main(): i32 {
+  let base: u8[] = [1, 2];
+  let long = "x".repeat(300);
+  let a = put_string(base, true, "abc");
+  let b = put_string(base, false, long);
+  let c = put_string(base, true, long);
+  return a.len() + b.len() + c.len() - base.len();
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census put_string tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("put_string: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants put_string refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of put_string: want none missed:\n%s", out)
+	}
+}
+
 // A byte-view helper that only reads its views has no ABI of its own. Its
 // parameters are borrows, so its body has no unproved value.
 func TestSelfHostRcCertifyReadingHelpersBorrow(t *testing.T) {
