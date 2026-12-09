@@ -28906,7 +28906,7 @@ function lu_held_value(fx: LuFn, site: LuSite, call: ast.Expr, a: ast.Expr, at: 
     if (!lu_owner_ends(fx, site, st, names, call, at, owner) || lu_owner_read_since(fx, reached, st, call, at, owner)) {
       continue;
     }
-    if (lu_held_by(fx, a, owner, []) && (lu_own_param(fx, owner) || lu_admitted(fx, owner)) && !lu_view_read_after(fx, reached, at, owner)) {
+    if (lu_held_by(fx, a, owner, []) && (lu_own_param(fx, owner) || lu_admitted(fx, owner)) && !lu_view_read_after(fx, at, owner)) {
       return true;
     }
   }
@@ -28916,7 +28916,8 @@ function lu_held_value(fx: LuFn, site: LuSite, call: ast.Expr, a: ast.Expr, at: 
 // The function mentions `owner` between the value of a local in `names` that
 // `owner` holds and the place `at` in `call`. That mention can take what the
 // local holds. The mentions in `call` do not count, and the target of the
-// assignment `st` that holds the call does not count.
+// assignment `st` that holds the call does not count. A local with a literal
+// as its value takes `owner` where the literal is written, or not at all.
 function lu_owner_read_since(fx: LuFn, names: string[], st: ast.Stmt, call: ast.Expr, at: ast.ExprIdent, owner: string): boolean {
   function in_call(x: ast.Expr, own acc: i64[]): i64[] {
     if let ast.ExprIdent(id) = x {
@@ -28939,6 +28940,9 @@ function lu_owner_read_since(fx: LuFn, names: string[], st: ast.Stmt, call: ast.
           if (last.line > 0 && lu_place(last.line, last.col) < from) {
             from = lu_place(last.line, last.col);
           }
+          if let ast.ExprStructLit(_) = v.init {
+            return true;
+          }
         }
       }
     }
@@ -28956,21 +28960,45 @@ function lu_owner_read_since(fx: LuFn, names: string[], st: ast.Stmt, call: ast.
   return false;
 }
 
-// A run reads, after `at`, another local that `owner` holds and that can
-// hold a handle.
-function lu_view_read_after(fx: LuFn, names: string[], at: ast.ExprIdent, owner: string): boolean {
-  for name in names {
-    if (name == at.name || name == owner || !lu_is_local(fx, name) || !lu_read_after(fx, name, at.line, at.col)) {
-      continue;
-    }
-    if let Some(init) = lu_init_of(fx, name) {
-      let ty = ast.expr_ty(init);
-      if (ty.len() > 0 && ow_holds_no_handle(ty, fx.lenders.decls)) {
+// A run reads, after `at`, another local that can hold a part of `owner`.
+// The local got its value before `at`.
+function lu_view_read_after(fx: LuFn, at: ast.ExprIdent, owner: string): boolean {
+  let to = lu_place(at.line, at.col);
+  for group in [fx.facts.vars, fx.facts.assigns, fx.facts.unpacked, fx.facts.matched, fx.facts.iterated] {
+    for v in group {
+      if (v.name == at.name || v.name == owner || lu_place(ast.expr_line(v.init), ast.expr_col(v.init)) >= to) {
         continue;
       }
+      if (lu_views(fx, v.init, owner, [v.name]) && lu_read_after(fx, v.name, at.line, at.col)) {
+        return true;
+      }
     }
-    if (lu_held_by(fx, ast.ExprIdent(ast.ExprIdent { ...at, name: name }), owner, [])) {
+  }
+  return false;
+}
+
+// The value `e` can hold a handle, and it reads `owner` or a local whose
+// value does.
+function lu_views(fx: LuFn, e: ast.Expr, owner: string, seen: string[]): boolean {
+  let ty = ast.expr_ty(e);
+  if (ty.len() > 0 && ow_holds_no_handle(ty, fx.lenders.decls)) {
+    return false;
+  }
+  let inner = seen;
+  for name in astwalk.fold_expr(e, [], lu_name_expr) {
+    if (name == owner) {
       return true;
+    }
+    if (util.has_str(inner, name)) {
+      continue;
+    }
+    inner = inner.append(name);
+    for group in [fx.facts.vars, fx.facts.assigns, fx.facts.unpacked, fx.facts.matched, fx.facts.iterated] {
+      for v in group {
+        if (v.name == name && lu_views(fx, v.init, owner, inner)) {
+          return true;
+        }
+      }
     }
   }
   return false;
