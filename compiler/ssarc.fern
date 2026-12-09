@@ -5473,8 +5473,7 @@ function routed_insert(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
   let res = scratch_start;
   let before = res + 1;
   let old_val = res + 2;
-  let counted_key = counted_key_column(ssasem.map_key(t));
-  let cell_key = cell_column(ssasem.map_key(t));
+  let keyed_key = ssasem.keyed_map_key(ssasem.map_key(t));
   let boxed_val = routed_box(ssasem.map_value(t));
   r = reserve(r, old_val + 1);
   r = box_key(r, f, ins);
@@ -5482,7 +5481,7 @@ function routed_insert(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
   r = emit(r, ir.counted(ir.op_call_direct("__map_cow_inplace", 1)));
   r = emit(r, ir.op_store_local(res));
   r = release_if_copied(r, ins.args[0], res);
-  if (counted_key || cell_key) {
+  if (keyed_key) {
     r = emit(r, ir.op_load_local(res));
     r = emit(r, ir.op_call_direct("__map_len_impl", 1));
     r = emit(r, ir.op_store_local(before));
@@ -5490,25 +5489,19 @@ function routed_insert(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
   r = emit(r, ir.op_load_local(res));
   r = key_operand(r, f, ins);
   r = routed_slot(r, ins.args[2], ssasem.map_value(t), f);
-  r = map_entry(r, f, ins, "__map_put_impl", "__map_put_keyed", 3);
+  r = map_entry(r, f, ins, insert_entry(ssasem.map_key(t)), "__map_put_keyed", 3);
   if (boxed_val) {
     r = counted_result(r);
   }
   r = emit(r, ir.op_store_local(old_val));
-  if (counted_key || cell_key) {
+  // The keyed put cannot release a struct key, so a put over a held key releases it here.
+  if (keyed_key) {
     r = emit(r, ir.op_load_local(res));
     r = emit(r, ir.op_call_direct("__map_len_impl", 1));
     r = emit(r, ir.op_load_local(before));
     r = emit(r, ir.op_bin("eq", 0, false));
     r = emit(r, ir.op_if(0));
-    if (counted_key && ssasem.keyed_map_key(ssasem.map_key(t))) {
-      r = helper(r, ins.args[1], value_release(ssasem.map_key(t)));
-    } else if (counted_key) {
-      r = release(r, ins.args[1], ssasem.map_key(t), f);
-    }
-    if (cell_key) {
-      r = helper(r, key_cell(scratch_start), "__map_cell_free");
-    }
+    r = helper(r, ins.args[1], value_release(ssasem.map_key(t)));
     r = emit(r, ir.op_end());
   }
   // A put of a new key returns null. Over a key that the map holds, it returns the old box.
@@ -5518,6 +5511,14 @@ function routed_insert(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
     r = emit(r, ir.op_end());
   }
   return emit(r, ir.op_load_local(res));
+}
+
+// A scalar key needs no release, so its insert skips the check for a held key.
+function insert_entry(k: typeinfo.Type): string {
+  if (ssasem.is_text(k) || cell_column(k)) {
+    return "__map_insert_impl";
+  }
+  return "__map_put_impl";
 }
 
 function routed_delete(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {

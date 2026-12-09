@@ -872,6 +872,12 @@ pointer that flows through the program points past the header.
   unit of the map, when the map holds the key. For a new key the put gives
   null. The lowering marks the call (`result_marked`) and releases a result
   that is not null. For other values the put gives a word.
+- An **insert of a string key or a cell key** gives the key to
+  `__map_insert_impl`. When the map holds the key, the insert keeps the
+  stored key and releases the new one. A scalar key goes to
+  `__map_put_impl`, which skips this check. The keyed put cannot release a
+  struct key. Thus the lowering releases a struct key when the length of the
+  map does not change.
 - The certifier reads a **store of null** into a slot as a take of the load
   of that slot. When each path from the load to the store spends the load
   more times than it retains it, the null is a `None` that overwrites the

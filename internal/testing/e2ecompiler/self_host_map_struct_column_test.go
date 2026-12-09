@@ -32,6 +32,27 @@ function round(i: i32): i32 {
 function main(): i32 { let acc: i32 = 0; let i: i32 = 0; while (i < 100) { acc = acc + round(i); i = i + 1; } if (__rc_underflow_count() != 0) { return 99; } return acc % 83; }
 `
 
+// An insert over a held key releases the new key: a string key and a cell key in the put, a struct key in the lowering.
+const mapKeyOverwriteSrc = `import "core/map";
+import "core/cmp";
+@derive(cmp.Eq, cmp.Hash)
+struct K { name: string, n: i32 }
+function w(i: i32): string { let t: string = "x"; if (i % 2 == 0) { t = "yy"; } return "k-a-wide-payload-past-any-inline-threshold-" + t; }
+function round(i: i32): i32 {
+    let s: Map[string, i32] = Map {};
+    s = s.insert(w(i), 1);
+    s = s.insert(w(i), 2);
+    let c: Map[i64, i32] = Map {};
+    c = c.insert(i as i64 * 4000000000, 3);
+    c = c.insert(i as i64 * 4000000000, 4);
+    let k: Map[K, i32] = Map {};
+    k = k.insert(K { name: w(i), n: i }, 5);
+    k = k.insert(K { name: w(i), n: i }, 6);
+    return s.get_or(w(i), 0) + c.get_or(i as i64 * 4000000000, 0) + k.get_or(K { name: w(i), n: i }, 0) + s.len() + c.len() + k.len();
+}
+function main(): i32 { let acc: i32 = 0; let i: i32 = 0; while (i < 100) { acc = acc + round(i); i = i + 1; } if (__rc_underflow_count() != 0) { return 99; } return acc % 83; }
+`
+
 const mapStructColumnLiteralLenSrc = `import "core/map";
 struct S { name: string, k: i32 }
 function w(i: i32): string { let t: string = "x"; if (i % 2 == 0) { t = "yy"; } return "v-a-wide-payload-past-any-inline-threshold-" + t; }
@@ -67,6 +88,7 @@ func TestSelfHostMapStructColumnWasmIR(t *testing.T) {
 		{"strfield_overwrite_match", mapStructColumnOverwriteMatchSrc},
 		{"strfield_literal_len", mapStructColumnLiteralLenSrc},
 		{"arrfield_insert_len", mapStructColumnArrFieldInsertSrc},
+		{"key_overwrite_get_or", mapKeyOverwriteSrc},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			want := interpExit(t, interpBin, tc.src)
