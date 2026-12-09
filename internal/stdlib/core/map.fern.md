@@ -513,18 +513,6 @@ function __map_str_val_cell_bytes(buf: usize): i32 {
   }
 }
 
-function __map_dec_key(buf: usize, k: usize): void {
-  unsafe {
-    if (__map_key_cell_bytes(buf) != 0) {
-      __map_free_key_cell(buf, k);
-      return;
-    }
-    if (__load_i32(buf + 8) == 1) {
-      __fern_str_dec(k as string);
-    }
-  }
-}
-
 function __map_dec_value(buf: usize, v: usize): void {
   unsafe {
     let vk = __map_val_kind(buf);
@@ -646,6 +634,7 @@ pub(package) function __map_set_impl(m: usize, k: usize, v: usize): usize {
   }
 }
 
+// Only the code that the stage0 pin emits calls this put. Delete it when the pin emits `__map_insert_impl`.
 pub(package) function __map_put_impl(m: usize, k: usize, v: usize): usize {
   unsafe {
     let keyKind = __load_i32(__load_ptr(m) + 8);
@@ -662,11 +651,25 @@ pub(package) function __map_put_impl(m: usize, k: usize, v: usize): usize {
 // Over a key that the map holds, the insert keeps the stored key and releases `k`.
 pub(package) function __map_insert_impl(m: usize, k: usize, v: usize): usize {
   unsafe {
-    let before = __load_i32(__load_ptr(m) + 4);
-    let old = __map_put_impl(m, k, v);
     let buf = __load_ptr(m);
+    let keyKind = __load_i32(buf + 8);
+    if (keyKind == 0) {
+      return __map_put_keyed(m, k, v, __map_hash_scalar, __map_eq_scalar);
+    }
+    let before = __load_i32(buf + 4);
+    let old: usize = 0;
+    if (keyKind == 2) {
+      old = __map_put_keyed(m, k, v, __map_hash_wide, __map_eq_wide);
+    } else {
+      old = __map_put_keyed(m, k, v, __map_hash_str, __map_eq_str);
+    }
+    buf = __load_ptr(m);
     if (__load_i32(buf + 4) == before) {
-      __map_dec_key(buf, k);
+      if (keyKind == 1) {
+        __fern_str_dec(k as string);
+      } else {
+        __free(k, __map_key_cell_bytes(buf));
+      }
     }
     return old;
   }

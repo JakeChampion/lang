@@ -57,9 +57,9 @@ selfhost/arm64-linux/deflate_encode.emit	7980
 selfhost/arm64-linux/enum_match.emit	1332
 selfhost/arm64-linux/http_hello.emit	20207
 selfhost/arm64-linux/int_loop.emit	385
-selfhost/arm64-linux/map_int.emit	8440
-selfhost/arm64-linux/map_probe_chain.emit	8451
-selfhost/arm64-linux/map_string.emit	9484
+selfhost/arm64-linux/map_int.emit	8553
+selfhost/arm64-linux/map_probe_chain.emit	8564
+selfhost/arm64-linux/map_string.emit	9580
 selfhost/arm64-linux/ordmap_insert.emit	6894
 selfhost/arm64-linux/pmap_insert.emit	4392
 selfhost/arm64-linux/pvec_with.emit	3685
