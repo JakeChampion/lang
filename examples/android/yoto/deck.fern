@@ -2497,7 +2497,7 @@ function audio_editor_update(own m: Model, msg: Msg): Model {
   return m;
 }
 
-pub function update(own m: Model, msg: Msg): Model {
+pub function update(own m: Model, msg: Msg): own Model {
   match (msg) {
     EditAudio(_) | CloseAudioEditor | WaveReady(_, _) | AudioTrim(_, _) | AudioMarker(_) | AddAudioMarker | DropAudioMarker(_) | ToggleMatchAudio | RenderAudio | AudioRendered(_, _) => {
       return audio_editor_update(m, msg);
@@ -5806,7 +5806,7 @@ function back_message(m: Model): Option[Msg] {
 }
 
 pub function program(open_browser: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], persist: (Option[api.Session]) => boolean, output: phone.Output, disk: offline.Output, store: (listening.Saved) => boolean): ui.Program[Model, Msg] {
-  return ui.program(view, update).with_visible(visible_posters).with_system(system).with_effects((m: Model): Model => effects(m, open_browser, decode, persist, output, disk, store)).with_jobs(start_job).with_tick(wait, Msg.Tick).with_back(back_message).with_close((own m: Model): own Model => {
+  return ui.program(view, update).with_visible(visible_posters).with_system(system).with_effects((own m: Model): own Model => effects(m, open_browser, decode, persist, output, disk, store)).with_jobs(start_job).with_tick(wait, Msg.Tick).with_back(back_message).with_close((own m: Model): own Model => {
     close_pipe(m.cover_stop);
     if (!m.tools_page.busy) {
       panel_tools.clear_audio(m.tools_page.draft);

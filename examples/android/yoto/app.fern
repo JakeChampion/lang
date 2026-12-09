@@ -597,7 +597,7 @@ function app_main(ctx: usize): usize {
     }
     let command = car_event(ctx, event, visible.get(), media);
     return if (command.is_some()) { command } else { initial.system(event) };
-  }).with_effects((m: deck.Model): deck.Model => {
+  }).with_effects((own m: deck.Model): own deck.Model => {
     wifi_only.set(m.playback_tools.saved.wifi_only);
     let next = pin_shortcut(ctx, native_action(ctx, initial.effects(m), recorder, picker));
     let now = clock.monotonic_nanos();

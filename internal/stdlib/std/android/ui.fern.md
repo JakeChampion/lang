@@ -2610,7 +2610,7 @@ pub function shown(inp: Input, lay: Layout, pressed: i32): scene.Node[] {
 // and of the dark theme.
 pub struct Program[S, M] {
   view: (S, Screen) => El[M],
-  update: (own S, M) => S,
+  update: (own S, M) => own S,
   wait: (S) => i32,
   tick: Option[M],
   animating: (S) => boolean,
@@ -2618,7 +2618,7 @@ pub struct Program[S, M] {
   back: (S) => Option[M],
   system: (android.Event) => Option[M],
   visible: Option[(S, Screen, Layout, Input) => Option[M]],
-  effects: (S) => S,
+  effects: (own S) => own S,
   close: (own S) => own S,
   save: (S, kv.Store) => kv.Store,
   restore: (own S, kv.Store) => own S,
@@ -2630,15 +2630,15 @@ pub struct Program[S, M] {
 
 // A program with no messages of its own, which the back key closes, in the
 // colors of `theme`.
-pub function program[S, M](view: (S, Screen) => El[M], update: (own S, M) => S): Program[S, M] {
-  return Program { view: view, update: update, wait: (s: S): i32 => -1, tick: None, animating: (s: S): boolean => false, frame: None, back: (s: S): Option[M] => None, system: (e: android.Event): Option[M] => None, visible: None, effects: (s: S): S => s, close: (own s: S): own S => s, save: (s: S, k: kv.Store): kv.Store => k, restore: (own s: S, k: kv.Store): own S => s, start: (s: S, m: M): own worker.Worker[M][] => [], poll: (own ws: worker.Worker[M][]): (worker.Worker[M][], M[]) => (ws, []), theme: (s: S, dark: boolean): Theme => theme(dark), meter: false };
+pub function program[S, M](view: (S, Screen) => El[M], update: (own S, M) => own S): Program[S, M] {
+  return Program { view: view, update: update, wait: (s: S): i32 => -1, tick: None, animating: (s: S): boolean => false, frame: None, back: (s: S): Option[M] => None, system: (e: android.Event): Option[M] => None, visible: None, effects: (own s: S): own S => s, close: (own s: S): own S => s, save: (s: S, k: kv.Store): kv.Store => k, restore: (own s: S, k: kv.Store): own S => s, start: (s: S, m: M): own worker.Worker[M][] => [], poll: (own ws: worker.Worker[M][]): (worker.Worker[M][], M[]) => (ws, []), theme: (s: S, dark: boolean): Theme => theme(dark), meter: false };
 }
 
 // After each message, the shell gives the state to `effects`, which does
 // what the state asks of the device and gives the state back. `update`
 // stays a function with no effect: it puts what it wants done in the
 // state, and a test reads that from the state.
-pub function (p: Program[S, M]) with_effects(effects: (S) => S): Program[S, M] {
+pub function (p: Program[S, M]) with_effects(effects: (own S) => own S): Program[S, M] {
   return Program { ...p, effects: effects };
 }
 

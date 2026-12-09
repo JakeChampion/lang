@@ -148,7 +148,7 @@ function changed(own m: Model, s: Settings): Model {
   return Model { ...m, settings: s, generation: m.generation + 1, quiet: 0 };
 }
 
-pub function update(own m0: Model, msg: Msg): Model {
+pub function update(own m0: Model, msg: Msg): own Model {
   let m = Model { ...m0, job: None, want: Nothing };
   let s = m.settings;
   match (msg) {
@@ -622,5 +622,5 @@ pub function back(m: Model): Option[Msg] {
 }
 
 pub function program(d: Device): ui.Program[Model, Msg] {
-  return ui.program(view, update).with_tick(wait, Msg.Tick).with_jobs(start_job).with_effects((m: Model): Model => effects(m, d)).with_back(back);
+  return ui.program(view, update).with_tick(wait, Msg.Tick).with_jobs(start_job).with_effects((own m: Model): own Model => effects(m, d)).with_back(back);
 }
