@@ -3429,8 +3429,9 @@ pub function update(own m: Model, msg: Msg): own Model {
     },
     OpenNowPlaying => {
       let volume = m.now_playing.playback.map((state: player_status.Playback): i32 => state.volume).unwrap_or(-1);
+      let reads_status = !m.on_phone && can_control(m);
       let view = Model { ...m, now_open: true, expanded_art: None, volume: if (!m.on_phone && volume >= 0) { volume } else { m.volume } };
-      if (!m.on_phone && can_control(m)) {
+      if (reads_status) {
         return Model { ...view, device_note: "Reading player status…", job: Some(ReadDeviceStatus(m.generation, m.token, m.selected)) };
       }
       return view;
