@@ -25124,7 +25124,7 @@ function lu_held_by(fx: LuFn, e: ast.Expr, path: string, seen: string[]): boolea
         return lu_parts_held_by(fx, c.args, path, seen);
       }
       if let ast.ExprFieldAccess(field) = c.callee {
-        return !ow_is_cell(field.obj) && !lu_result_shares(fx.lenders, c) && lu_held_by(fx, field.obj, path, seen) && lu_each_held_by(fx, c.args, path, seen, false);
+        return !(ow_is_cell(field.obj) && field.field == "get") && !lu_result_shares(fx.lenders, c) && lu_held_by(fx, field.obj, path, seen) && lu_each_held_by(fx, c.args, path, seen, false);
       }
       if let ast.ExprIdent(callee) = c.callee {
         return !lu_result_shares(fx.lenders, c) && !util.has_str(fx.params, callee.name) && lu_decl_count(fx, callee.name) == 0 && lu_each_held_by(fx, lu_lent_values(fx, c, callee.name), path, seen, true);
