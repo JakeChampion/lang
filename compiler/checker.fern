@@ -26233,18 +26233,7 @@ function lu_given_name(fx: LuFn, e: ast.Expr): boolean {
   let ast.ExprIdent(src) = e else {
     return false;
   };
-  return lu_given_source(fx, src.name) && lu_gives_handles(fx, src);
-}
-
-// As lu_gives_value, for a value that a call holds. The call takes only the
-// fields that can hold a handle, so a later read of another field is no read
-// of what it took.
-function lu_gives_handles(fx: LuFn, src: ast.ExprIdent): boolean {
-  let fields = ow_handle_fields(src.ty, fx.lenders.decls);
-  if (fields.len() == 0) {
-    return lu_gives_value(fx, src);
-  }
-  return lu_replaced_after(fx, src) || !lu_paths_read_after(fx, src, fields) && !lu_read_repeats(fx, src, lu_binding_depth(fx, src.name));
+  return lu_given_source(fx, src.name) && lu_gives_value(fx, src);
 }
 
 // A local that a loop declares has a new value on each turn, and the caller
@@ -27159,9 +27148,25 @@ function lu_base_admitted(fx: LuFn, name: string): boolean {
 }
 
 // No run reads the name of `id` after `id`: each later read is in a branch
-// that the run of `id` does not take, or after a return.
+// that the run of `id` does not take, or after a return. A holder takes only
+// the fields that can hold a handle, so a read of another field does not
+// count.
 function lu_is_last(fx: LuFn, id: ast.ExprIdent): boolean {
+  let fields = lu_taken_fields(fx, id);
+  if (fields.len() > 0) {
+    return !lu_paths_read_after(fx, id, fields);
+  }
   return !lu_read_after(fx, id.name, id.line, id.col);
+}
+
+// The fields of the struct at `id` that can hold a handle. Empty for a value
+// of another type, which a holder takes whole. Empty for the interpreter,
+// which moves the whole value at a last use.
+function lu_taken_fields(fx: LuFn, id: ast.ExprIdent): string[] {
+  if (fx.interp) {
+    return [];
+  }
+  return ow_handle_fields(id.ty, fx.lenders.decls);
 }
 
 // A run reads `name` after the place (line, col).
@@ -27820,7 +27825,7 @@ function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
   }
   let fields: string[] = [];
   if (site.stored && lu_own_param(fx, aid.name)) {
-    fields = ow_handle_fields(aid.ty, fx.lenders.decls);
+    fields = lu_taken_fields(fx, aid);
   }
   let inner = site.frames[site.frames.len() - 1];
   let st = inner.stmts[inner.idx];
@@ -28647,7 +28652,7 @@ struct LuFreeReads { keys: i64[], name: string, fields: string[], n: i32 }
 // handle: a copy, a field of `id` that holds no handle, or a mention in an
 // argument of the call `e` whose type holds no handle.
 function lu_plain_reads(fx: LuFn, e: ast.Expr, id: ast.ExprIdent): i32 {
-  let r = LuFreeReads { keys: fx.facts.scalar_sels, name: id.name, fields: ow_handle_fields(id.ty, fx.lenders.decls), n: 0 };
+  let r = LuFreeReads { keys: fx.facts.scalar_sels, name: id.name, fields: lu_taken_fields(fx, id), n: 0 };
   let ast.ExprCall(c) = e else {
     return astwalk.fold_expr_pruned(e, r, lu_count_free_read, lu_not_closure).n;
   };
