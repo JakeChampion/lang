@@ -496,6 +496,8 @@ struct Walk {
   // The state a load starts with where a tested token decides its origin.
   token_loads: i32[],
   tokens: i32[],
+  // The parameter whose box holds each value below it, or -1.
+  below: i32[],
 }
 
 function returns_pair(f: ssa.SFunc, irops: ir.Op[]): boolean {
@@ -3714,7 +3716,7 @@ function enter_phis(own p: Progress, w: Walk, bi: i32): Progress {
     let s = absent();
     for i in 0..b.preds.len() {
       let v = p.phin[at + i];
-      if (o >= 0 && v >= 0 && v <= cap() && new_box(w, ins.args[i])) {
+      if (o >= 0 && v >= 0 && v <= cap() && not_param_box(w, ins.args[i], o)) {
         v = twin(o, no_side(), v);
       }
       s = meet(s, v);
@@ -3741,14 +3743,117 @@ function param_twin_key(p: Progress, w: Walk, at: i32, n: i32): i32 {
   return -1;
 }
 
-// A new box is not the box of a parameter. Beside a twin of a parameter, its
-// count is on the side where the phi is not that box.
-function new_box(w: Walk, a: i32): boolean {
+// A new box, or a box below the box of parameter `o`, is not the box of `o`.
+// Beside a twin of `o`, its count is on the side where the phi is not that box.
+function not_param_box(w: Walk, a: i32, o: i32): boolean {
   if (a < 0 || w.derived[a]) {
     return false;
   }
+  if (w.root[a] < w.below.len() && w.below[w.root[a]] == o) {
+    return true;
+  }
   let d = def_at(w, w.root[a]);
   return d.kind_tag == ssa.ARR_BOX || is_named_op(d.kind_tag) && rcsigs.new_box_op(d.str);
+}
+
+// For each value, the parameter whose box holds it below that box, or -1. The
+// heap has no cycle, so such a value is not the box of that parameter. A load
+// of a field that the function writes with any other value is not below: the
+// write can make a link back up to the parameter.
+function below_params(w: Walk): i32[] {
+  let out = util.minus_ones(w.f.nvals);
+  if (writes_boxes(w.f)) {
+    return out;
+  }
+  for p in 0..w.f.nparams {
+    if (!phi_input_of(w.f, p)) {
+      continue;
+    }
+    let inside = inside_param(w, p);
+    for v in 0..w.f.nvals {
+      if (out[v] < 0 && inside[v] && is_load(w.insts[v])) {
+        out = out.with(v, p);
+      }
+    }
+  }
+  return out;
+}
+
+function phi_input_of(f: ssa.SFunc, v: i32): boolean {
+  for b in f.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.PHI && util.has_i32(ins.args, v)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// A write to a box other than a store of a word to a field.
+function writes_boxes(f: ssa.SFunc): boolean {
+  for b in f.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.ARR_ST || ins.kind_tag == ssa.ST_BYTE || ins.kind_tag == ssa.FLAT_OP && ins.str != "ret_word" && ins.str != "call_word") {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// The values that are the box of parameter `p` or below it: `p`, a load from
+// such a value, and a phi of such values and zero. It starts with each load
+// and each phi, and drops those that do not hold, until none drops.
+function inside_param(w: Walk, p: i32): boolean[] {
+  let inside = __alloc_bool(w.f.nvals).with(p, true);
+  for v in 0..w.f.nvals {
+    if (w.insts[v].result == v && (w.insts[v].kind_tag == ssa.PHI || is_load(w.insts[v]))) {
+      inside = inside.with(v, true);
+    }
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    let dirty = dirty_fields(w, inside);
+    for v in 0..w.f.nvals {
+      if (v != p && inside[v] && !stays_inside(w, inside, dirty, w.insts[v])) {
+        inside = inside.with(v, false);
+        changed = true;
+      }
+    }
+  }
+  return inside;
+}
+
+function stays_inside(w: Walk, inside: boolean[], dirty: i32[], ins: ssa.SInst): boolean {
+  if (ins.kind_tag == ssa.PHI) {
+    for a in ins.args {
+      if (!zero_at(w, a) && !holds_inside(w, inside, a)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return ins.args.len() > 0 && holds_inside(w, inside, ins.args[0]) && (ins.kind_tag != ssa.LD_AT || !util.has_i32(dirty, ins.imm));
+}
+
+function holds_inside(w: Walk, inside: boolean[], a: i32): boolean {
+  return a >= 0 && !w.derived[a] && inside[w.root[a]];
+}
+
+// The offsets of the fields that a store writes with a value that is not
+// below the parameter.
+function dirty_fields(w: Walk, inside: boolean[]): i32[] {
+  let out: i32[] = [];
+  for b in w.f.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.ST_AT && ins.args.len() == 2 && !zero_at(w, ins.args[1]) && !(holds_inside(w, inside, ins.args[1]) && is_load(w.insts[w.root[ins.args[1]]]))) {
+        out = out.append(ins.imm);
+      }
+    }
+  }
+  return out;
 }
 
 function null_on_edge(w: Walk, bi: i32, sid: i32): i32 {
@@ -3905,7 +4010,7 @@ function twin_on_edge(own p: Progress, w: Walk, x: i32, y: i32, equal: boolean):
     return p;
   }
   let kx = w.idx[w.root[x]];
-  let o = w.root[y];
+  let o = box_named(p, w, w.root[y]);
   if (kx < 0 || w.root[x] == o) {
     return p;
   }
@@ -3932,6 +4037,20 @@ function twin_on_edge(own p: Progress, w: Walk, x: i32, y: i32, equal: boolean):
     return Progress { ...p, state: p.state.with(kx, twin(o, same + held, no_side())).with(ky, 0) };
   }
   return Progress { ...p, state: p.state.with(kx, twin(o, same, no_side())) };
+}
+
+// The key whose box `v` is on this path, where a twin of `v` with one side
+// says so, or else `v`. A test against `v` is then a test against that key.
+function box_named(p: Progress, w: Walk, v: i32): i32 {
+  let k = w.idx[v];
+  if (k < 0) {
+    return v;
+  }
+  let s = p.state[k];
+  if (is_twin(s) && twin_key(s) != v && twin_apart(s) == no_side() && twin_same(s) != no_side() && box_key(p, w, twin_key(s))) {
+    return twin_key(s);
+  }
+  return v;
 }
 
 // `c` units on the one side of the twin `s`.
@@ -4841,7 +4960,7 @@ function walk_of(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: 
     uses = ssa.use_counts(f);
     paired = returns_pair(f, irops);
   }
-  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, ops: ops, paired: paired, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: ssa.inst_defs(f), token_loads: [], tokens: [] };
+  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, ops: ops, paired: paired, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: ssa.inst_defs(f), token_loads: [], tokens: [], below: [] };
   w = Walk { ...w, splits: splits_of(w) };
   w = Walk { ...w, carried: carried_of(w) };
   let rg = inherited_regions(unique_regions(w, dom, reach), f, reach, base);
@@ -4853,7 +4972,7 @@ function walk_of(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: 
   let takes = inherited_takes(takes_of(w, dom), w, base);
   let taken = null_takes(w, takes);
   w = Walk { ...w, takes: takes, debt: debts(w, taken, hold.from), kept: put_backs(w, st, dom), idx: indexes(w, touches(w, taken)) };
-  w = Walk { ...w, tokens: token_boxes(w) };
+  w = Walk { ...w, tokens: token_boxes(w), below: below_params(w) };
   let tracked = 0;
   for k in w.idx {
     if (k >= 0) {

@@ -660,7 +660,11 @@ A store of their address is a word, as for an address into a box. A
 string or aggregate literal is free, and so is a phi of literals: it holds
 no unit, and a retain or a
 release of it does nothing, because every retain and release skips an
-immortal box. On the edge where a test finds a value null, the value holds no
+immortal box. A phi input that is zero is not free. Another value can be null on
+the same paths, as the hole and the head of a loop of tail recursion modulo
+cons are. The certifier does not link the two. If zero were free, the head
+holds a unit where it dies on a null path, and that is a false finding
+(`TestSelfHostRcCertifyZeroJoinedWithAHoleIsNoLeak`). On the edge where a test finds a value null, the value holds no
 unit. A retain or a release of it on that path does nothing (`null_word`). A join takes the count of the other paths
 (`TestSelfHostRcCertifyReleaseOfAProvedNull`). Thus a value is null after a
 join only where each path found it null. No path takes the edge of a later
@@ -715,14 +719,20 @@ where a test finds that a token is its box, when the token is zero on each
 edge that carries a path into its block (`token_dead_on_edge`).
 A test of any value with a plain count against a parameter
 also gives a twin with one side: the box of the parameter on the equal edge,
-and another box on the other edge. A retain or a release of a twin with one
+and another box on the other edge. Where a name is the box of a key on this
+path, a test against that name is a test against the key (`box_named`). A retain or a release of a twin with one
 side changes the count of that side. A retain of a twin with two sides adds
 one unit to each side. A release takes one unit from each side when each side
 holds a unit (`on_both_sides`). A parameter is its own box, so as a phi
 input it is a twin of itself with one side. An op that always makes a new box
 (`rcsigs.new_box_op`, for example the copy `arr_slice`) gives a box that is
-not the box of a parameter. Beside a twin of a parameter, such a phi input
-holds its count on the other side only (`new_box`). A twin with one side meets a twin
+not the box of a parameter. A load from the box of a parameter, or from a value
+below that box, gives a box below the parameter. The heap has no cycle, so
+that box is not the box of the parameter (`below_params`). A load of a field that the function
+writes with another value is not below the box: the write can make a link up
+to the parameter. A drop that walks its last child in a loop needs this rule.
+Beside a twin of a parameter, such a phi input
+holds its count on the other side only (`not_param_box`). A twin with one side meets a twin
 of another key as its count. Another use that a twin cannot describe
 reads the twin as one count. A reuse token is a phi whose inputs are one box,
 null, or a token of that box. It gives that box a twin of the token. On the

@@ -341,6 +341,169 @@ function main(): i32 {
 	}
 }
 
+// The drop of a tree walks its last child in a loop. The cursor is a phi of
+// the parameter and children, and a test against the parameter decides
+// whether to release it. A child is below the parameter, so it is not the
+// box of the parameter, and the cursor is proved.
+func TestSelfHostRcCertifyChildBelowAParameter(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `enum Tree { Leaf(string), Node(string, Tree[]) }
+
+@noinline
+function grow(depth: i32): Tree {
+  if (depth == 0) {
+    return Leaf("x" + "y");
+  }
+  return Node("n" + "m", [grow(depth - 1), grow(depth - 1)]);
+}
+
+@noinline
+function size(t: Tree): i32 {
+  match (t) {
+    Leaf(_) => { return 1; },
+    Node(_, kids) => {
+      let n = 1;
+      for k in kids {
+        n += size(k);
+      }
+      return n;
+    }
+  }
+}
+
+function main(): i32 {
+  let t = grow(6);
+  return size(t) % 100;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	for _, fn := range []string{`__sem_drop_Tree`, `__sem_drop_Tree\$late`} {
+		if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census ` + fn + ` tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+			t.Fatalf("%s: want every value proved and no finding:\n%s", fn, out)
+		}
+		m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants ` + fn + ` refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+		if m == nil || m[1] != "0" {
+			t.Fatalf("mutants of %s: want none missed:\n%s", fn, out)
+		}
+	}
+}
+
+// A push onto a borrowed array gives that array or a new box. On the arm
+// where the array is the parameter, the lowering tests the result against
+// the array, not the parameter. That name is the box of the parameter on
+// this path, so the test decides the side of the result.
+func TestSelfHostRcCertifyTestAgainstANamedBox(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `import "std/array";
+import "std/string";
+
+function put_integer(out: u8[], pattern: i32, prefix: i32, value: i32): u8[] {
+  let limit: i32 = (1 << prefix) - 1;
+  if (value < limit) {
+    return out.append((pattern | value) as u8);
+  }
+  let o = out.append((pattern | limit) as u8);
+  let rest = value - limit;
+  while (rest >= 128) {
+    o = o.append((rest & 127 | 128) as u8);
+    rest = rest >> 7;
+  }
+  return o.append(rest as u8);
+}
+
+@noinline
+function finish(o: u8[], bytes: u8[]): u8[] {
+  let r = o;
+  for x in bytes {
+    r = r.append(x);
+  }
+  return r;
+}
+
+@noinline
+function put_string(out: u8[], packed: boolean, s: string): u8[] {
+  let bytes = s.bytes();
+  if (packed) {
+    return finish(put_integer(out, 128, 7, bytes.len()), bytes);
+  }
+  let o = put_integer(out, 0, 7, bytes.len());
+  return o.concat(bytes);
+}
+
+function main(): i32 {
+  let base: u8[] = [1, 2];
+  let long = "x".repeat(300);
+  let a = put_string(base, true, "abc");
+  let b = put_string(base, false, long);
+  let c = put_string(base, true, long);
+  return a.len() + b.len() + c.len() - base.len();
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census put_string tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("put_string: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants put_string refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of put_string: want none missed:\n%s", out)
+	}
+}
+
+// A loop of tail recursion modulo cons joins zero and the first cell in the
+// head of its result. The head is zero exactly where the hole is zero, and the
+// certifier does not link the two. Thus a zero phi input is not free: as free,
+// the head would hold a unit where it dies on the path of an empty list.
+func TestSelfHostRcCertifyZeroJoinedWithAHoleIsNoLeak(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `enum List { Cons(i32, List), Nil }
+
+function map_inc(own xs: List): List {
+  match (xs) {
+    Cons(h, t) => { return Cons(h + 1, map_inc(t)); },
+    Nil => { return Nil; }
+  }
+}
+
+function build(n: i32): List {
+  if (n == 0) { return Nil; }
+  return Cons(n, build(n - 1));
+}
+
+function sum(l: List): i32 {
+  match (l) { Cons(h, t) => { return h + sum(t); }, Nil => { return 0; } }
+}
+
+function main(): i32 { return sum(map_inc(build(5))); }
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	for _, fn := range []string{"map_inc", "build"} {
+		if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census ` + fn + ` tracked=\d+ unproved=\d+ findings=0 `).MatchString(out) {
+			t.Fatalf("%s: want no finding:\n%s", fn, out)
+		}
+	}
+}
+
 // A byte-view helper that only reads its views has no ABI of its own. Its
 // parameters are borrows, so its body has no unproved value.
 func TestSelfHostRcCertifyReadingHelpersBorrow(t *testing.T) {
