@@ -232,6 +232,17 @@ pub(package) function __map_hash(k: i32, keyKind: i32): i32 {
 pub(package) function map_new_impl(cap_hint: i32, keyTag: i32, valKind: i32): usize {
   unsafe {
     let keyKind = keyTag & 255;
+    let keyCell = keyTag >> 8;
+    // A word of 8 bytes holds a wide key or value itself, with no cell.
+    if (__ptr_width() == 8) {
+      if (keyKind == 2) {
+        keyKind = 0;
+        keyCell = 0;
+      }
+      if ((valKind & 255) == 0) {
+        valKind = 0;
+      }
+    }
     let cap = __map_pow2_ceil(cap_hint);
     let hdr = __map_hdr_bytes(keyKind);
     let buf = __alloc(__map_buf_bytes(cap, hdr));
@@ -244,7 +255,7 @@ pub(package) function map_new_impl(cap_hint: i32, keyTag: i32, valKind: i32): us
       seed = __map_hash_seed();
     }
     __store_i32(buf + 16, seed);
-    __store_i32(buf + 20, keyTag >> 8);
+    __store_i32(buf + 20, keyCell);
     __memset(buf + hdr as usize, 255, cap * 4);
     __memset(__map_ctrl_base(buf, cap), 128, cap + 8);
     let base = __alloc(16);
@@ -378,7 +389,8 @@ pub(package) function __map_len_impl(m: usize): i32 {
 ```fern
 <<7 function __map_hash_scalar(k: usize): i32>>=
 function __map_hash_scalar(k: usize): i32 {
-  return __map_wang_mix(k as i32);
+  let w = k as u64;
+  return __map_wang_mix((w ^ w >> 32 as u64) as i32);
 }
 
 function __map_eq_scalar(a: usize, b: usize): boolean {
@@ -647,11 +659,14 @@ pub(package) function __map_put_impl(m: usize, k: usize, v: usize): usize {
   }
 }
 
-// The insert of a string key or a cell key. Over a key that the map holds, it keeps the stored key and releases `k`.
+// The insert of a string key or a wide key. Over a key that the map holds, it keeps the stored key and releases `k`.
 pub(package) function __map_insert_impl(m: usize, k: usize, v: usize): usize {
   unsafe {
     let buf = __load_ptr(m);
     let keyKind = __load_i32(buf + 8);
+    if (keyKind == 0) {
+      return __map_put_impl(m, k, v);
+    }
     let before = __load_i32(buf + 4);
     let old: usize = 0;
     if (keyKind == 2) {
@@ -689,6 +704,9 @@ pub(package) function __map_i32_column(m: usize, kvOffset: i32): i32[] {
 }
 
 pub(package) function __map_cell(v: i64): usize {
+  if (__ptr_width() == 8) {
+    return v as usize;
+  }
   unsafe {
     let c = __alloc(8);
     __store_i64(c, v);
@@ -697,12 +715,18 @@ pub(package) function __map_cell(v: i64): usize {
 }
 
 pub(package) function __map_cell_load(c: usize): i64 {
+  if (__ptr_width() == 8) {
+    return c as i64;
+  }
   unsafe {
     return __load_i64(c);
   }
 }
 
 pub(package) function __map_cell_free(c: usize): usize {
+  if (__ptr_width() == 8) {
+    return c;
+  }
   unsafe {
     __free(c, 8);
     return c;
@@ -715,7 +739,7 @@ pub(package) function __map_get_cell_impl(m: usize, k: usize): Option[i64] {
     if (idx == -1) {
       return None;
     }
-    return Some(__load_i64(__map_val_at(m, idx)));
+    return Some(__map_cell_load(__map_val_at(m, idx)));
   }
 }
 
@@ -725,7 +749,7 @@ pub(package) function __map_get_cell_f64_impl(m: usize, k: usize): Option[f64] {
     if (idx == -1) {
       return None;
     }
-    return Some(f64_from_bits(__load_i64(__map_val_at(m, idx))));
+    return Some(f64_from_bits(__map_cell_load(__map_val_at(m, idx))));
   }
 }
 
@@ -735,7 +759,7 @@ pub(package) function __map_get_cell_keyed_impl(m: usize, k: usize, hash_fn: (us
     if (idx == -1) {
       return None;
     }
-    return Some(__load_i64(__map_val_at(m, idx)));
+    return Some(__map_cell_load(__map_val_at(m, idx)));
   }
 }
 
@@ -745,7 +769,7 @@ pub(package) function __map_get_cell_f64_keyed_impl(m: usize, k: usize, hash_fn:
     if (idx == -1) {
       return None;
     }
-    return Some(f64_from_bits(__load_i64(__map_val_at(m, idx))));
+    return Some(f64_from_bits(__map_cell_load(__map_val_at(m, idx))));
   }
 }
 
@@ -759,7 +783,7 @@ pub(package) function __map_cell_column(m: usize, kvOffset: i32): i64[] {
     let out: i64[] = [];
     let i = 0;
     while (i < len_) {
-      out = out.append(__load_i64(__load_ptr(entriesBase + (i * entryStride) as usize + kvOffset as usize)));
+      out = out.append(__map_cell_load(__load_ptr(entriesBase + (i * entryStride) as usize + kvOffset as usize)));
       i += 1;
     }
     return out;
@@ -781,7 +805,7 @@ pub(package) function __map_cell_f64_column(m: usize, kvOffset: i32): f64[] {
     let out: f64[] = [];
     let i = 0;
     while (i < len_) {
-      out = out.append(f64_from_bits(__load_i64(__load_ptr(entriesBase + (i * entryStride) as usize + kvOffset as usize))));
+      out = out.append(f64_from_bits(__map_cell_load(__load_ptr(entriesBase + (i * entryStride) as usize + kvOffset as usize))));
       i += 1;
     }
     return out;
@@ -798,7 +822,7 @@ pub(package) function __map_cell_f32_column(m: usize, kvOffset: i32): f32[] {
     let out: f32[] = [];
     let i = 0;
     while (i < len_) {
-      out = out.append(f64_from_bits(__load_i64(__load_ptr(entriesBase + (i * entryStride) as usize + kvOffset as usize))) as f32);
+      out = out.append(f64_from_bits(__map_cell_load(__load_ptr(entriesBase + (i * entryStride) as usize + kvOffset as usize))) as f32);
       i += 1;
     }
     return out;
