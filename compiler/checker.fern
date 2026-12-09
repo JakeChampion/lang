@@ -26006,7 +26006,7 @@ function lu_cell_scan_expr(e: ast.Expr, own a: LuCellScan): LuCellScan {
 // A value that a store gives to `cell` for good: it holds no handle, it is an
 // owned value or the content of the cell, or each of its parts is such a
 // value.
-function lu_content_given(fx: LuFn, cell: string, v: ast.Expr): boolean {
+function lu_content_given(fx: LuFn, cell: string, v: ast.Expr, seen: string[]): boolean {
   let ty = ast.expr_ty(v);
   if (ow_scalar_literal(v) || ty.len() > 0 && ow_holds_no_handle(ty, fx.lenders.decls)) {
     return true;
@@ -26014,14 +26014,14 @@ function lu_content_given(fx: LuFn, cell: string, v: ast.Expr): boolean {
   if (cell.len() > 0 && lu_cell_content(v) == cell) {
     return true;
   }
-  if (lu_value_owned(fx, cell, v, []) || lu_owned_value(fx, v, [])) {
+  if (lu_value_owned(fx, cell, v, seen) || lu_owned_value(fx, v, seen)) {
     return true;
   }
   let Some(parts) = lu_content_parts(fx, cell, v) else {
     return false;
   };
   for part in parts {
-    if (!lu_content_given(fx, cell, part)) {
+    if (!lu_content_given(fx, cell, part, seen)) {
       return false;
     }
   }
@@ -26115,7 +26115,7 @@ function lu_cell_borrows(fx: LuFn, name: string, seen: string[]): boolean {
     for row in rows {
       if (row.name == name) {
         for v in lu_stored_by_cell_new(row.init) {
-          if (!lu_content_given(fx, name, v)) {
+          if (!lu_content_given(fx, name, v, [])) {
             return true;
           }
         }
@@ -26123,7 +26123,7 @@ function lu_cell_borrows(fx: LuFn, name: string, seen: string[]): boolean {
     }
   }
   for set in fx.facts.sets {
-    if (set.name == name && !lu_content_given(fx, name, set.init)) {
+    if (set.name == name && !lu_content_given(fx, name, set.init, [])) {
       return true;
     }
   }
@@ -26172,7 +26172,7 @@ function lu_cell_escapes(fx: LuFn, body: ast.Stmt[], own acc: string[]): string[
   }
   for c in scan.made {
     let v = c.args[0];
-    if (makes && lu_place_index(scan.kept, lu_place(c.line, c.col)) < 0 && !lu_content_given(fx, "", v)) {
+    if (makes && lu_place_index(scan.kept, lu_place(c.line, c.col)) < 0 && !lu_content_given(fx, "", v, [])) {
       acc = acc.append(lu_key(c.line, c.col) + "#");
     }
   }
@@ -26875,9 +26875,10 @@ function lu_move_admitted(fx: LuFn, name: string, seen: string[]): boolean {
     return true;
   }
   let inner = seen.append(name);
-  // A payload set into a cell is in the cell, so it must be owned as well.
+  // A payload set into a cell is in the cell, so the cell must get it for
+  // good.
   for set in fx.facts.sets {
-    if (set.name == name && !lu_value_owned(fx, name, set.init, inner)) {
+    if (set.name == name && !lu_content_given(fx, name, set.init, inner)) {
       return false;
     }
   }

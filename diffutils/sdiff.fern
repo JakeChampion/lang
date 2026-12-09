@@ -494,11 +494,12 @@ function edit_with_editor(m: Merge, c: Change, how: i32): void {
   } else {
     take_lines(m, c.right, c.rlen, SkipLines);
   }
-  let s = stream.get().fflush();
+  // The close takes the stream out of the cell.
+  let s = stream.replace(gnu.stdio_for(stderr())).fflush();
   if let Some(e) = s.err {
     die(m, "fclose: " + gnu.io_error_text(e));
   }
-  if let Err(e) = w.close() {
+  if let Err(e) = s.w.close() {
     die(m, "fclose: " + gnu.io_error_text(e));
   }
   run_editor(m, name);
@@ -871,14 +872,14 @@ function merge(cfg: Cfg, ops: string[]): i32 {
   let m = Merge { child: r.pid, out: buf_new(65536), merged: cell_new(gnu.stdio_for(w)), input: cell_new(none), at: cell_new(0), eof: cell_new(false), quiet: cell_new(cfg.suppress), tmp: cell_new("") };
   let ok = interact(m, r.lines, left, lname, right, rname);
   flush_out(m);
-  let s = m.merged.get().fflush();
-  m.merged.set(s);
+  // The close takes the stream out of the cell.
+  let s = m.merged.replace(gnu.stdio_for(stderr())).fflush();
   if let Some(e) = s.err {
     die(m, "fclose: " + gnu.io_error_text(e));
   }
   remove_tmp(m);
   buf_free(m.out);
-  if let Err(e) = w.close() {
+  if let Err(e) = s.w.close() {
     quit(r.pid, "fclose: " + gnu.io_error_text(e));
   }
   lfile.close();
