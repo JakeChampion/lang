@@ -258,6 +258,63 @@ A use of the first literal after the end of that owner is an `E050`.
 When no name holds the second owner, the value ends with the statement.
 The normative case is `diag_e050_alias_is_used_after_the_owner_of_its_local_ended`.
 
+An owner that such a position made could not give its value to an `own` parameter ([#19921](https://github.com/JakeChampion/lang/issues/19921)).
+Three tests decided which local owns its parts, and each had a different set of initializers.
+Thus `let pair = (w, 1); let (k, n) = pair; shut(k);` and `shut_cell(cell_new(w));` were an `E051`.
+
+One test now decides it (`lu_owned_alias`).
+A local declared one time outside a loop owns what its initializer gave it.
+The initializer is an owned name at its last use, or a destructure of one.
+It can also be a literal, a variant or a `cell_new` of owned values.
+
+A destructure at the last use of such a local takes each part (`lu_unpack_source_owned`).
+A read of one part takes that part (`lu_unpack_holder`).
+A `cell_new` of owned values is an owned argument, as a variant is (`ow_is_owned_expr`).
+The case `own_value_moves_out_of_its_holder` runs the valid forms.
+The normative case for the forms that stay refused is `diag_e051_holder_gives_its_value_only_at_its_last_use`.
+
+The walk did not record a destructure as a move of its source.
+Thus `let seen = pair; let (k, n) = pair; shut(k); seen.0.write("late")?;` wrote to a closed Writer.
+The last-use keys now have the source of a destructure at its last use (`lu_alias_take`).
+The walk gives the loans of the source to the names that the destructure binds.
+
+The result of `cell.get()` had no loan of the cell.
+The type tag of a cell value does not give the type of its element.
+Thus the kind test found no handle in the cell.
+The program `let snap = cell.get(); shut_cell(cell); snap.write("late")?;` then wrote to a closed Writer.
+A cell value with no element type can now hold each kind of handle (`ow_kinds_in`).
+The normative case for the two is `diag_e050_alias_is_used_after_its_holder_gave_its_value`.
+
+The result of `cell.replace(v)` was an owned value for each cell ([#19923](https://github.com/JakeChampion/lang/issues/19923)).
+The last-use analysis took the result of each built-in method as a new value.
+The walk took a `replace` in a match or a for-each as an owned value.
+Thus `let c = cell_new(w); let old = c.replace(v); shut(old); w.write("late")?;` wrote to a closed Writer.
+
+A built-in method result that can hold a handle now borrows from the receiver and the arguments (`lu_builtin_borrows`).
+This rule applies to `get`, `get_or` and `values` of a map.
+
+`replace` takes the content out of its cell, so its result is owned when the cell owns the content (`lu_cell_owns`).
+A local cell owns its content when the local is an owned name.
+Each `set` and each `replace` must give the cell an owned value.
+No run can read a name that shares the content after the call.
+
+The key of a `replace` that a match or a for-each takes carries `!`, and the walk reads that key.
+The case `own_cell_gives_its_content_to_replace` runs the valid forms.
+The normative case for the forms that stay refused is `diag_e051_cell_gives_its_content_only_when_it_owns_it`.
+
+Three more tests accepted a value that a live local still named.
+A literal argument lent nothing, so `same([w])` and `cell_new([w])` were new values.
+A literal argument now lends what its parts lend (`lu_arg_may_borrow`).
+
+An assignment `x = a` gave `x` the value of `a` when later code read `a`.
+A `set` of a cell did the same.
+The two now take a name only at the last read of its value (`lu_gives_value`).
+The normative case for these forms is `diag_e051_built_in_result_borrows_from_its_receiver`.
+
+A cell that is a parameter or a field is taken to own its content.
+Thus a function with a borrowed cell parameter can take the content with `replace`.
+The checker does not refuse a call that gives such a function a local cell that borrows its content.
+
 ## Limits
 
 These probes are scoped evidence for the current Perceus and borrow implementation.

@@ -1,0 +1,113 @@
+// `replace` gives an owned value only when the cell owns its content. A cell
+// of a local that later code reads borrows from that local. A store of such
+// a local by `set` or by `replace` gives the cell a borrowed content. A name
+// that shares the content must not be read after the call.
+
+function shut(own w: Writer): i32 {
+  match (w.close()) {
+    Ok(_) => {
+      return 1;
+    },
+    Err(_) => {
+      return 0;
+    }
+  }
+}
+
+function take(own c: Cell[Writer]): Writer {
+  return c.get();
+}
+
+function shut_cell(own c: Cell[Writer]): i32 {
+  return shut(take(c));
+}
+
+function content_of_a_live_local(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/a.txt")?;
+  let c = cell_new(w);
+  let old = c.replace(open_writer(dir + "/b.txt")?);
+  let n = shut(old);
+  w.write("late")?;
+  return Ok(n);
+}
+
+function result_read_after_it_ended(dir: string): Result[i32, IoError] {
+  let c = cell_new(open_writer(dir + "/a.txt")?);
+  let old = c.replace(open_writer(dir + "/b.txt")?);
+  let n = shut(old);
+  old.write("late")?;
+  return Ok(n);
+}
+
+function set_of_a_live_local(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/a.txt")?;
+  let c = cell_new(open_writer(dir + "/b.txt")?);
+  c.set(w);
+  let old = c.replace(open_writer(dir + "/c.txt")?);
+  let n = shut(old);
+  w.write("late")?;
+  return Ok(n);
+}
+
+function replace_of_a_live_local(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/a.txt")?;
+  let c = cell_new(open_writer(dir + "/b.txt")?);
+  let first = c.replace(w);
+  let second = c.replace(open_writer(dir + "/c.txt")?);
+  let n = shut(second);
+  w.write("late")?;
+  return Ok(n + first.fd);
+}
+
+function snapshot_read_after_the_call(dir: string): Result[i32, IoError] {
+  let c = cell_new(open_writer(dir + "/a.txt")?);
+  let snap = c.get();
+  let old = c.replace(open_writer(dir + "/b.txt")?);
+  let n = shut(old);
+  snap.write("late")?;
+  return Ok(n);
+}
+
+function option_content_of_a_live_local(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/a.txt")?;
+  let c = cell_new(Some(w));
+  let n = 0;
+  if let Some(x) = c.replace(None) {
+    n = shut(x);
+  }
+  w.write("late")?;
+  return Ok(n);
+}
+
+function array_content_of_a_live_local(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/a.txt")?;
+  let c = cell_new([w]);
+  let n = 0;
+  for x in c.replace([]) {
+    n += shut(x);
+  }
+  w.write("late")?;
+  return Ok(n);
+}
+
+function cell_with_a_set_of_a_live_local(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/a.txt")?;
+  let c = cell_new(open_writer(dir + "/b.txt")?);
+  c.set(w);
+  let n = shut_cell(c);
+  w.write("late")?;
+  return Ok(n);
+}
+
+function cell_with_a_replace_of_a_live_local(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/a.txt")?;
+  let c = cell_new(open_writer(dir + "/b.txt")?);
+  let first = c.replace(w);
+  let n = shut_cell(c);
+  w.write("late")?;
+  return Ok(n + first.fd);
+}
+
+function main(): i32 {
+  return 0;
+}

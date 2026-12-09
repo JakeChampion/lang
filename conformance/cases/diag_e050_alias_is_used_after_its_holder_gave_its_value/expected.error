@@ -1,0 +1,8 @@
+main.fern:32:3: error[E050]: "seen" borrows from "pair", and is used after "pair" was consumed
+main.fern:41:3: error[E050]: "seen" borrows from "pair", and is used after "pair" was consumed
+main.fern:50:3: error[E050]: "seen" borrows from "cup", and is used after "cup" was consumed
+main.fern:61:3: error[E050]: "seen" borrows from "w", and is used after "w" was consumed
+main.fern:71:21: error[E050]: "fd" borrows from "pair", and is used after "pair" was consumed
+main.fern:79:3: error[E050]: "snap" borrows from "cell", and is used after "cell" was consumed
+main.fern:88:3: error[E050]: "other" borrows from "cell", and is used after "cell" was consumed
+main.fern:98:3: error[E050]: "snap" borrows from "w", and is used after "w" was consumed

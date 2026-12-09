@@ -1,0 +1,168 @@
+// A local that owns what its initializer gave it gives a part to an `own`
+// parameter, as a fresh local does. The initializer is a literal, a variant
+// or a `cell_new` of owned values, or an owned name at its last use. A
+// destructure at the last use of the local takes each part. A read of one
+// part takes that part. A cell goes to an `own` parameter as a whole.
+
+struct Cup { w: Writer, n: i32 }
+
+function shut(own w: Writer): i32 {
+  match (w.close()) {
+    Ok(_) => {
+      return 1;
+    },
+    Err(_) => {
+      return 0;
+    }
+  }
+}
+
+function take(own c: Cell[Writer]): Writer {
+  return c.get();
+}
+
+function shut_cell(own c: Cell[Writer]): i32 {
+  return shut(take(c));
+}
+
+function tuple_destructured(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/a.txt")?;
+  let pair = (w, 1);
+  pair.0.write("tuple\n")?;
+  let (k, n) = pair;
+  return Ok(n + shut(k));
+}
+
+function tuple_of_a_parameter(own w: Writer): i32 {
+  let pair = (w, 1);
+  let (k, n) = pair;
+  return n + shut(k);
+}
+
+function tuple_part_read(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/c.txt")?;
+  let pair = (w, 1);
+  let k = pair.0;
+  return Ok(shut(k));
+}
+
+function tuple_part_as_argument(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/d.txt")?;
+  let pair = (w, 1);
+  return Ok(shut(pair.0));
+}
+
+function tuple_of_two(dir: string): Result[i32, IoError] {
+  let first = open_writer(dir + "/e.txt")?;
+  let second = open_writer(dir + "/f.txt")?;
+  let pair = (first, second);
+  let (a, b) = pair;
+  return Ok(shut(a) + shut(b));
+}
+
+function tuple_renamed(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/g.txt")?;
+  let pair = (w, 1);
+  let other = pair;
+  let (k, n) = other;
+  return Ok(n + shut(k));
+}
+
+function struct_destructured(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/h.txt")?;
+  let cup = Cup { w: w, n: 1 };
+  let Cup { w: k, n } = cup;
+  return Ok(n + shut(k));
+}
+
+// An older alias of the tuple is valid while the new names hold the value.
+function alias_read_before_the_value_ends(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/i.txt")?;
+  let pair = (w, 1);
+  let seen = [pair];
+  let (k, n) = pair;
+  seen[0].0.write("alias\n")?;
+  return Ok(n + shut(k));
+}
+
+function cell_as_argument(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/j.txt")?;
+  return Ok(shut_cell(cell_new(w)));
+}
+
+function cell_local(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/k.txt")?;
+  let cell = cell_new(w);
+  cell.get().write("cell\n")?;
+  return Ok(shut_cell(cell));
+}
+
+function cell_of_a_new_value(dir: string): Result[i32, IoError] {
+  let cell = cell_new(open_writer(dir + "/l.txt")?);
+  return Ok(shut_cell(cell));
+}
+
+function cell_of_a_parameter(own w: Writer): i32 {
+  let cell = cell_new(w);
+  return shut_cell(cell);
+}
+
+// A snapshot is valid while the cell holds the value.
+function snapshot_read_before_the_cell_ends(dir: string): Result[i32, IoError] {
+  let w = open_writer(dir + "/n.txt")?;
+  let cell = cell_new(w);
+  let snap = cell.get();
+  snap.write("snapshot\n")?;
+  return Ok(shut_cell(cell));
+}
+
+function opened(path: string): Writer {
+  match (open_writer(path)) {
+    Ok(w) => {
+      return w;
+    },
+    Err(_) => {
+      return stdout();
+    }
+  }
+}
+
+function report(label: string, r: Result[i32, IoError]): void {
+  match (r) {
+    Ok(n) => {
+      print(label + " " + n.to_string());
+    },
+    Err(_) => {
+      print(label + " failed");
+    }
+  }
+}
+
+function main(): i32 {
+  match (temp_dir("fern-own-value-moves-out")) {
+    Err(_) => {
+      print("temp_dir failed");
+      return 1;
+    },
+    Ok(dir) => {
+      report("tuple destructured", tuple_destructured(dir));
+      print("tuple of a parameter " + tuple_of_a_parameter(opened(dir + "/b.txt")).to_string());
+      report("tuple part read", tuple_part_read(dir));
+      report("tuple part as argument", tuple_part_as_argument(dir));
+      report("tuple of two", tuple_of_two(dir));
+      report("tuple renamed", tuple_renamed(dir));
+      report("struct destructured", struct_destructured(dir));
+      report("alias read before the value ends", alias_read_before_the_value_ends(dir));
+      report("cell as argument", cell_as_argument(dir));
+      report("cell local", cell_local(dir));
+      report("cell of a new value", cell_of_a_new_value(dir));
+      print("cell of a parameter " + cell_of_a_parameter(opened(dir + "/m.txt")).to_string());
+      report("snapshot read before the cell ends", snapshot_read_before_the_cell_ends(dir));
+      for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i.txt", "j.txt", "k.txt", "l.txt", "m.txt", "n.txt"] {
+        let _ = remove_file(dir + "/" + name);
+      }
+      let _ = remove_dir(dir);
+      return 0;
+    }
+  }
+}

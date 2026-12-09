@@ -1,0 +1,104 @@
+// A destructure at the last use of a local gives its value to the names that
+// it binds. An older alias of the local then borrows from those names: a use
+// of the alias after one of them ended is refused. A cell that goes to an
+// `own` parameter ends each snapshot of it the same way.
+
+struct Cup { w: Writer, n: i32 }
+
+function shut(own w: Writer): i32 {
+  match (w.close()) {
+    Ok(_) => {
+      return 1;
+    },
+    Err(_) => {
+      return 0;
+    }
+  }
+}
+
+function take(own c: Cell[Writer]): Writer {
+  return c.get();
+}
+
+function shut_cell(own c: Cell[Writer]): i32 {
+  return shut(take(c));
+}
+
+function alias_of_a_tuple(path: string): Result[i32, IoError] {
+  let pair = (open_writer(path)?, 1);
+  let seen = pair;
+  let (k, n) = pair;
+  let r = shut(k);
+  seen.0.write("late")?;
+  return Ok(n + r);
+}
+
+function array_of_a_tuple(path: string): Result[i32, IoError] {
+  let pair = (open_writer(path)?, 1);
+  let seen = [pair];
+  let (k, n) = pair;
+  let r = shut(k);
+  seen[0].0.write("late")?;
+  return Ok(n + r);
+}
+
+function alias_of_a_struct(path: string): Result[i32, IoError] {
+  let cup = Cup { w: open_writer(path)?, n: 1 };
+  let seen = cup;
+  let Cup { w: k, n } = cup;
+  let r = shut(k);
+  seen.w.write("late")?;
+  return Ok(n + r);
+}
+
+// The tuple took the local, and the destructure took the tuple.
+function alias_of_the_stored_local(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let seen = [w];
+  let pair = (w, 1);
+  let (k, n) = pair;
+  let r = shut(k);
+  seen[0].write("late")?;
+  return Ok(n + r);
+}
+
+function callback_reads_the_tuple(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let pair = (w, 1);
+  let fd = (): i32 => pair.0.fd;
+  let (k, n) = pair;
+  let r = shut(k);
+  return Ok(n + r + fd());
+}
+
+function snapshot_of_a_cell(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let cell = cell_new(w);
+  let snap = cell.get();
+  let r = shut_cell(cell);
+  snap.write("late")?;
+  return Ok(r);
+}
+
+function alias_of_a_cell(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let cell = cell_new(w);
+  let other = cell;
+  let r = shut_cell(cell);
+  other.get().write("late")?;
+  return Ok(r);
+}
+
+// The cell borrows from the local, and the snapshot borrows from the cell.
+function snapshot_of_a_borrowed_value(path: string): Result[i32, IoError] {
+  let w = open_writer(path)?;
+  let cell = cell_new(w);
+  let snap = cell.get();
+  w.close()?;
+  snap.write("late")?;
+  return Ok(1);
+}
+
+function main(): i32 {
+  return 0;
+}
