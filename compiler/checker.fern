@@ -24071,7 +24071,10 @@ function lu_part_owned(fx: LuFn, target: string, v: ast.Expr, seen: string[]): b
 function lu_replaced_after(fx: LuFn, src: ast.ExprIdent): boolean {
   let fl = fx.flow;
   let n = lu_flow_node(fl, lu_place(src.line, src.col));
-  if (n < 0 || fl.kids[n].len() > 0) {
+  while (n >= 0 && fl.yields[fl.block[n]]) {
+    n = fl.owner[fl.block[n]];
+  }
+  if (n < 0 || lu_bodies(lu_flow_stmts(fx, fl.block[n])[fl.slot[n]]).len() > 0) {
     return false;
   }
   let body = lu_flow_stmts(fx, fl.block[n]);
@@ -24086,7 +24089,8 @@ function lu_flow_stmts(fx: LuFn, b: i32): ast.Stmt[] {
     return fx.body;
   }
   let kids = fx.flow.kids[o];
-  let bodies = lu_bodies(lu_flow_stmts(fx, fx.flow.block[o])[fx.flow.slot[o]]);
+  let st = lu_flow_stmts(fx, fx.flow.block[o])[fx.flow.slot[o]];
+  let bodies = util.append_all(lu_bodies(st), lu_value_bodies(st));
   for i in 0..kids.len() {
     if (kids[i] == b) {
       return bodies[i];
@@ -25309,6 +25313,15 @@ function lu_owned_alias_in(fx: LuFn, name: string, seen: string[]): boolean {
   let Some(init) = lu_init_of(fx, name) else {
     return false;
   };
+  return lu_owned_init(fx, name, init, inner);
+}
+
+// The one value `init` of the local `name` is owned. An if expression gives
+// the value of one of its branches.
+function lu_owned_init(fx: LuFn, name: string, init: ast.Expr, inner: string[]): boolean {
+  if let Some(branch) = lu_value_if(init) {
+    return lu_if_body_gives_owned(fx, name, branch.then_body, inner) && lu_if_body_gives_owned(fx, name, branch.else_body, inner);
+  }
   if let Some(m) = lu_match_value(init) {
     return lu_moved_match_value(fx, m, inner);
   }
@@ -25322,6 +25335,23 @@ function lu_owned_alias_in(fx: LuFn, name: string, seen: string[]): boolean {
     return lu_owned_values(fx, parts, inner);
   }
   return lu_owned_construction(fx, init, inner) || lu_taken_content(fx, init) || lu_owned_part_result(fx, name, init);
+}
+
+function lu_if_body_gives_owned(fx: LuFn, name: string, body: ast.Stmt[], inner: string[]): boolean {
+  if (body.len() == 0) {
+    return false;
+  }
+  match (body[body.len() - 1]) {
+    ast.StmtReturn(r) => {
+      return lu_owned_init(fx, name, r.value, inner);
+    },
+    ast.StmtIf(branch) => {
+      return lu_if_body_gives_owned(fx, name, branch.then_body, inner) && lu_if_body_gives_owned(fx, name, branch.else_body, inner);
+    },
+    _ => {
+      return false;
+    }
+  }
 }
 
 // lu_owned_result for the one value `init` of the local `name`, where a
@@ -27193,7 +27223,7 @@ function lu_read_after(fx: LuFn, name: string, line: i32, col: i32): boolean {
 // `looping[n]` is true for a loop, `kids[n]` holds its blocks, and `block[n]` and
 // `slot[n]` say where it is. Block b holds the nodes `blocks[b]` in order, and
 // `owner[b]` is the node that holds it, or -1 for the body.
-struct LuFlow { first: i64[], last: i64[], ends: boolean[], looping: boolean[], kids: i32[][], block: i32[], slot: i32[], blocks: i32[][], owner: i32[] }
+struct LuFlow { first: i64[], last: i64[], ends: boolean[], looping: boolean[], kids: i32[][], block: i32[], slot: i32[], blocks: i32[][], owner: i32[], inline: boolean[], yields: boolean[] }
 
 function lu_place(line: i32, col: i32): i64 {
   return line as i64 * 65536i64 + col as i64;
@@ -27215,24 +27245,29 @@ function lu_body_facts(body: ast.Stmt[]): (LuFacts, LuSpan[]) {
 }
 
 function lu_flow(body: ast.Stmt[], spans: LuSpan[], noret: util.NameIndex): LuFlow {
-  let f = LuFlow { first: [], last: [], ends: [], looping: [], kids: [], block: [], slot: [], blocks: [], owner: [] };
-  return lu_flow_block(body, -1, f, spans, noret);
+  let f = LuFlow { first: [], last: [], ends: [], looping: [], kids: [], block: [], slot: [], blocks: [], owner: [], inline: [], yields: [] };
+  return lu_flow_block(body, -1, false, f, spans, noret);
 }
 
-function lu_flow_block(stmts: ast.Stmt[], owner: i32, own f: LuFlow, spans: LuSpan[], noret: util.NameIndex): LuFlow {
+function lu_flow_block(stmts: ast.Stmt[], owner: i32, inline: boolean, own f: LuFlow, spans: LuSpan[], noret: util.NameIndex): LuFlow {
   let b = f.blocks.len();
-  f = LuFlow { ...f, blocks: f.blocks.append([]), owner: f.owner.append(owner) };
+  let yields = inline || owner >= 0 && f.yields[f.block[owner]];
+  f = LuFlow { ...f, blocks: f.blocks.append([]), owner: f.owner.append(owner), inline: f.inline.append(inline), yields: f.yields.append(yields) };
   let nodes: i32[] = [];
   for k in 0..stmts.len() {
     let st = stmts[k];
     let n = f.first.len();
     let span = if (owner < 0) { spans[k] } else { lu_span(st) };
-    f = LuFlow { ...f, first: f.first.append(span.first), last: f.last.append(span.last), ends: f.ends.append(lu_ends(noret, st)), looping: f.looping.append(lu_is_loop_stmt(st)), kids: f.kids.append([]), block: f.block.append(b), slot: f.slot.append(k) };
+    f = LuFlow { ...f, first: f.first.append(span.first), last: f.last.append(span.last), ends: f.ends.append(lu_ends(noret, st, yields)), looping: f.looping.append(lu_is_loop_stmt(st)), kids: f.kids.append([]), block: f.block.append(b), slot: f.slot.append(k) };
     nodes = nodes.append(n);
     let kids: i32[] = [];
     for body in lu_bodies(st) {
       kids = kids.append(f.blocks.len());
-      f = lu_flow_block(body, n, f, [], noret);
+      f = lu_flow_block(body, n, false, f, [], noret);
+    }
+    for body in lu_value_bodies(st) {
+      kids = kids.append(f.blocks.len());
+      f = lu_flow_block(body, n, true, f, [], noret);
     }
     f = LuFlow { ...f, kids: f.kids.with(n, kids) };
   }
@@ -27265,23 +27300,48 @@ function lu_bodies(st: ast.Stmt): ast.Stmt[][] {
   }
 }
 
+// The bodies of the value blocks in the expressions of `st`, in the order
+// of the text. The statement runs each one in its place. A block in a nested
+// statement belongs to that statement.
+function lu_value_bodies(st: ast.Stmt): ast.Stmt[][] {
+  function collect(e: ast.Expr, own acc: ast.Stmt[][]): ast.Stmt[][] {
+    if let ast.ExprCall(c) = e {
+      if let ast.ExprLambda(lm) = c.callee {
+        if (parser.is_value_block(c)) {
+          return acc.append(lm.body);
+        }
+      }
+    }
+    return acc;
+  }
+  return astwalk.fold_stmt_own_pruned(st, [], collect, lu_no_block);
+}
+
+function lu_no_block(e: ast.Expr): boolean {
+  if let ast.ExprCall(c) = e {
+    return !parser.is_value_block(c);
+  }
+  return astwalk.not_lambda(e);
+}
+
 // No run goes on after `st`: it returns, or it calls a function that never
 // returns. A break or a continue goes on elsewhere, so it does not end the
-// run here.
-function lu_ends(noret: util.NameIndex, st: ast.Stmt): boolean {
+// run here. With `yields`, `st` is in a value block, where a return gives the
+// value of the block and the run goes on.
+function lu_ends(noret: util.NameIndex, st: ast.Stmt, yields: boolean): boolean {
   match (st) {
     ast.StmtReturn(_) => {
-      return true;
+      return !yields;
     },
     ast.StmtIf(f) => {
-      return lu_block_ends(noret, f.then_body) && lu_block_ends(noret, f.else_body);
+      return lu_block_ends(noret, f.then_body, yields) && lu_block_ends(noret, f.else_body, yields);
     },
     ast.StmtMatch(m) => {
       if (m.arms.len() == 0) {
         return false;
       }
       for arm in m.arms {
-        if (!lu_block_ends(noret, arm.body)) {
+        if (!lu_block_ends(noret, arm.body, yields)) {
           return false;
         }
       }
@@ -27296,9 +27356,9 @@ function lu_ends(noret: util.NameIndex, st: ast.Stmt): boolean {
   }
 }
 
-function lu_block_ends(noret: util.NameIndex, stmts: ast.Stmt[]): boolean {
+function lu_block_ends(noret: util.NameIndex, stmts: ast.Stmt[], yields: boolean): boolean {
   for st in stmts {
-    if (lu_ends(noret, st)) {
+    if (lu_ends(noret, st, yields)) {
       return true;
     }
   }
@@ -27389,6 +27449,15 @@ function lu_flow_reaches(fl: LuFlow, n: i32, at: i64): boolean {
     }
     if (fl.looping[up]) {
       return true;
+    }
+    // The rest of the statement runs after a value block in it.
+    if (fl.inline[b]) {
+      if (lu_holds(fl, up, at) && nodes.len() > 0 && at > fl.last[nodes[nodes.len() - 1]]) {
+        return true;
+      }
+      if (fl.ends[up]) {
+        return false;
+      }
     }
     cur = up;
   }
