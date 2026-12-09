@@ -6583,7 +6583,7 @@ function take_field(fa: ast.ExprFieldAccess, own env: Env): ExprResult {
   };
   let q = qid.name;
   let (depth, i, _) = env.slot_of(q, 0);
-  let whole = env.slot_at(depth, i);
+  let whole = unsafe { share_unchecked(env.slot_at(depth, i)) };
   env = env.write_slot(depth, i, moved_value(q));
   let VStruct(sv) = whole else {
     return with_env(v_err("take_field: not a struct"), env);

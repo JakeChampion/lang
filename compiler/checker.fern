@@ -26185,13 +26185,13 @@ function lu_given_source(fx: LuFn, name: string): boolean {
 }
 
 // A run reads `q.field`, or `q` whole, after the read at q. A read of another
-// field of q does not count.
+// field of q does not count, and the base of a literal that replaces the
+// field does not count.
 function lu_field_read_after(fx: LuFn, q: ast.ExprIdent, field: string): boolean {
   let n = -2;
   for o in fx.facts.occ {
     if (o.name == q.name && (o.line > q.line || o.line == q.line && o.col > q.col)) {
-      let selected = lu_sel_at(fx.facts, o.line, o.col);
-      if (selected.len() > 0 && selected != field) {
+      if (!lu_reads_path(fx.facts, o.line, o.col, field)) {
         continue;
       }
       if (n == -2) {
@@ -28691,10 +28691,53 @@ function lu_held_value(fx: LuFn, site: LuSite, call: ast.Expr, a: ast.Expr, at: 
     if (names.len() == 0) {
       names = lu_all_names(st, []);
     }
-    if (!lu_owner_ends(fx, site, st, names, call, at, owner)) {
+    if (!lu_owner_ends(fx, site, st, names, call, at, owner) || lu_owner_read_since(fx, reached, st, call, at, owner)) {
       continue;
     }
     if (lu_held_by(fx, a, owner, []) && (lu_own_param(fx, owner) || lu_admitted(fx, owner)) && !lu_view_read_after(fx, reached, at, owner)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The function mentions `owner` between the value of a local in `names` that
+// `owner` holds and the place `at` in `call`. That mention can take what the
+// local holds. The mentions in `call` do not count, and the target of the
+// assignment `st` that holds the call does not count.
+function lu_owner_read_since(fx: LuFn, names: string[], st: ast.Stmt, call: ast.Expr, at: ast.ExprIdent, owner: string): boolean {
+  function in_call(x: ast.Expr, own acc: i64[]): i64[] {
+    if let ast.ExprIdent(id) = x {
+      if (id.name == owner) {
+        return acc.append(lu_place(id.line, id.col));
+      }
+    }
+    return acc;
+  }
+  let to = lu_place(at.line, at.col);
+  let from = to;
+  for name in names {
+    if (name == owner || !lu_held_by(fx, ast.ExprIdent(ast.ExprIdent { ...at, name: name }), owner, [])) {
+      continue;
+    }
+    for group in [fx.facts.vars, fx.facts.unpacked, fx.facts.matched] {
+      for v in group {
+        if (v.name == name) {
+          let last = astwalk.fold_expr(v.init, ast.ExprIdent { ...at, name: "", line: 0, col: 0 }, lu_later_name);
+          if (last.line > 0 && lu_place(last.line, last.col) < from) {
+            from = lu_place(last.line, last.col);
+          }
+        }
+      }
+    }
+  }
+  let own_reads = astwalk.fold_expr(call, [], in_call);
+  if let ast.StmtAssign(a) = st {
+    own_reads = own_reads.append(lu_place(a.target_line, a.target_col));
+  }
+  for o in fx.facts.occ {
+    let p = lu_place(o.line, o.col);
+    if (o.name == owner && p > from && p < to && own_reads.index_of(p).is_none()) {
       return true;
     }
   }
