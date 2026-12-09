@@ -3,7 +3,7 @@ import "std/errno";
 import "std/net";
 import "std/test";
 
-// The sockets join the mDNS groups on the loopback interface, which has the
+// The sockets join groups on the loopback interface, which has the
 // index 1 on Linux (lo) and on Darwin (lo0). A sender that leaves by that
 // interface, with loopback on, reaches each member on this host. Linux sends
 // a multicast datagram by the interface of the sender's bound address.
@@ -11,8 +11,11 @@ import "std/test";
 
 const LOOPBACK: i32 = 1;
 
-function v4_group(): net.IpAddr {
-  return net.V4([224u8, 0u8, 0u8, 251u8]);
+// The IPv4 group of the test that has `port`. A member in a different process
+// keeps the datagrams of its group coming to each socket bound to the port
+// (IP_MULTICAST_ALL), so the group is not one that a different test joins.
+function v4_group(port: i32): net.IpAddr {
+  return net.V4([239u8, 255u8, (port >> 8) as u8, (port & 255) as u8]);
 }
 
 function v6_group(): net.IpAddr {
@@ -105,15 +108,15 @@ function silent(rx: Socket): boolean {
   return false;
 }
 
-function member(v6: boolean, group: net.IpAddr, port: i32): Result[Socket, string] {
-  let Ok(rx) = net.udp_socket_with(net.socket_addr(wildcard(v6), port), true) else {
+function member(port: i32): Result[Socket, string] {
+  let Ok(rx) = net.udp_socket_with(net.socket_addr(wildcard(false), port), true) else {
     return Err("no receiving socket");
   };
   if (net.set_nonblocking(rx, true).is_err()) {
     let c = net.close(rx);
     return Err("set_nonblocking refused");
   }
-  if (net.join_group(rx, group, LOOPBACK).is_err()) {
+  if (net.join_group(rx, v4_group(port_of(rx)), LOOPBACK).is_err()) {
     let c = net.close(rx);
     return Err("join_group refused");
   }
@@ -125,12 +128,12 @@ function member(v6: boolean, group: net.IpAddr, port: i32): Result[Socket, strin
 // socket on the host is a member, Linux also gives the group's datagrams to
 // the other sockets bound to the port (IP_MULTICAST_ALL), so both leave.
 function test_ipv4_group(): test.TestOutcome {
-  let group = v4_group();
-  let Ok(a) = member(false, group, 0) else {
+  let Ok(a) = member(0) else {
     return test.fail("the first member did not join");
   };
   let port = port_of(a);
-  let Ok(b) = member(false, group, port) else {
+  let group = v4_group(port);
+  let Ok(b) = member(port) else {
     let ca = net.close(a);
     return test.fail("the second member did not join");
   };

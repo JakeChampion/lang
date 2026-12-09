@@ -18,6 +18,20 @@ function round(i: i32): i32 {
 function main(): i32 { let acc: i32 = 0; let i: i32 = 0; while (i < 100) { acc = acc + round(i); i = i + 1; } if (__rc_underflow_count() != 0) { return 99; } return acc % 83; }
 `
 
+const mapStructColumnOverwriteMatchSrc = `import "core/map";
+struct S { name: string, k: i32 }
+function w(i: i32): string { let t: string = "x"; if (i % 2 == 0) { t = "yy"; } return "v-a-wide-payload-past-any-inline-threshold-" + t; }
+function round(i: i32): i32 {
+    let t: i32 = 0;
+    let m: Map[i32, S] = Map {};
+    m = m.insert(i, S { name: w(i), k: i });
+    m = m.insert(i, S { name: w(i + 1), k: i + 2 });
+    match (m.get(i)) { Some(s) => { t = t + s.k + s.name.len(); }, None => { t = t - 1000; } }
+    return t % 101 + m.len();
+}
+function main(): i32 { let acc: i32 = 0; let i: i32 = 0; while (i < 100) { acc = acc + round(i); i = i + 1; } if (__rc_underflow_count() != 0) { return 99; } return acc % 83; }
+`
+
 const mapStructColumnLiteralLenSrc = `import "core/map";
 struct S { name: string, k: i32 }
 function w(i: i32): string { let t: string = "x"; if (i % 2 == 0) { t = "yy"; } return "v-a-wide-payload-past-any-inline-threshold-" + t; }
@@ -50,6 +64,7 @@ func TestSelfHostMapStructColumnWasmIR(t *testing.T) {
 
 	for _, tc := range []struct{ name, src string }{
 		{"strfield_insert_match", mapStructColumnInsertMatchSrc},
+		{"strfield_overwrite_match", mapStructColumnOverwriteMatchSrc},
 		{"strfield_literal_len", mapStructColumnLiteralLenSrc},
 		{"arrfield_insert_len", mapStructColumnArrFieldInsertSrc},
 	} {
