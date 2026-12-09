@@ -34764,9 +34764,12 @@ pub function own_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameIndex
     }
     fn = ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) };
     let lu_fn = fn;
-    // The written form of a match has no types, so it gets them here.
-    if (i < typed.len() && !ownmatch.sugared(typed[i].body)) {
+    if (i < typed.len()) {
       lu_fn = ast.FuncDecl { ...fn, body: typed[i].body };
+      // The written form of a match has no types, so it gets them here.
+      if (ownmatch.sugared(typed[i].body)) {
+        lu_fn = annotate_func(ast.FuncDecl { ...fn, body: ownmatch.source(typed[i].body) }, env);
+      }
     } else {
       lu_fn = annotate_func(fn, env);
     }
