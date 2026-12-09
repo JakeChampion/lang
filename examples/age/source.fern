@@ -153,6 +153,17 @@ pub function plain(raw: Raw): Src {
   return Src { raw: Raw { ...raw, buf: [], pos: 0 }, armored: false, started: true, buf: rest, pos: 0, fail: None };
 }
 
+// Closes the reader of the input.
+pub function close(own s: Src): void {
+  let raw = s.raw;
+  match (raw.r) {
+    Some(r) => {
+      r.close();
+    },
+    None => {}
+  }
+}
+
 // The input, armored when its first bytes after white space are the armor
 // header.
 pub function start(own raw: Raw): Src {
