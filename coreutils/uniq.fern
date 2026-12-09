@@ -374,7 +374,7 @@ function write_block(): i32 {
   return 65536;
 }
 
-function run(own r: Reader, cfg: Cfg, w: Writer, name: string): i32 {
+function run(own r: Reader, cfg: Cfg, own w: Writer, name: string): i32 {
   let out = io_buffered.buf_writer_new(w, write_block());
   let h = out.handle();
   let block = write_block();

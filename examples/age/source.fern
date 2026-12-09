@@ -148,7 +148,7 @@ function raw_take(own s: Raw, n: i32): (Raw, u8[], Option[Fail]) {
 pub struct Src { raw: Raw, armored: boolean, started: boolean, buf: u8[], pos: i32, fail: Option[Fail] }
 
 // A plain input takes the bytes that a peek left in raw.
-pub function plain(own raw: Raw): Src {
+pub function plain(raw: Raw): Src {
   let rest = array.slice(raw.buf, raw.pos, raw.buf.len());
   return Src { raw: Raw { ...raw, buf: [], pos: 0 }, armored: false, started: true, buf: rest, pos: 0, fail: None };
 }

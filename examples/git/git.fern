@@ -726,7 +726,7 @@ function cat_write(body: u8[], blob: string, formatted: boolean): i32 {
 
 // Write the requested object body, following the leading reference in a tag
 // or commit. A tree in this form keeps its binary entries.
-function cat_typed(own s: store.Store, hash: string, kind: string, name: string, mm: mailmap.Mailmap): i32 {
+function cat_typed(s: store.Store, hash: string, kind: string, name: string, mm: mailmap.Mailmap): i32 {
   if (!objects.is_kind(kind)) {
     return fatal("invalid object type \"" + kind + "\"");
   }
