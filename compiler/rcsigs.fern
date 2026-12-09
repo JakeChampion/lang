@@ -258,6 +258,9 @@ pub function new_box_op(kind: string): boolean {
   if (n > 4 && (kind.ends_with("_u16") || kind.ends_with("_u32"))) {
     return util.has_str(NEW_BOX_OPS, slice_unchecked(kind, 0, n - 4).to_owned());
   }
+  if (n > 3 && kind.ends_with("_u8")) {
+    return util.has_str(NEW_BOX_OPS, slice_unchecked(kind, 0, n - 3).to_owned());
+  }
   return false;
 }
 
