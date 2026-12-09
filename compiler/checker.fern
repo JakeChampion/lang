@@ -25194,7 +25194,7 @@ function lu_owned_alias_in(fx: LuFn, name: string, seen: string[]): boolean {
 // holds the names that this rule takes as owned now, so `x = f(x)` and
 // `let r = f(x); x = r.0` keep x the one holder.
 function lu_assigns_owned(fx: LuFn, name: string): boolean {
-  if (fx.assigned.chain(name) < 0) {
+  if (!fx.assigned.has(name)) {
     return true;
   }
   let open = fx.assumed.get();
@@ -28554,11 +28554,20 @@ function lu_held_value(fx: LuFn, site: LuSite, call: ast.Expr, a: ast.Expr, at: 
     return false;
   }
   let reached = lu_reached_names(fx, a, []);
+  let inner = site.frames[site.frames.len() - 1];
+  let st = inner.stmts[inner.idx];
+  let names: string[] = [];
   for owner in reached {
-    if (owner == at.name || !lu_own_param(fx, owner) && !(lu_is_local(fx, owner) && lu_admitted(fx, owner))) {
+    if (owner == at.name || !lu_own_param(fx, owner) && !lu_is_local(fx, owner)) {
       continue;
     }
-    if (lu_held_by(fx, a, owner, []) && lu_owner_ends(fx, site, call, at, owner) && !lu_view_read_after(fx, reached, at, owner)) {
+    if (names.len() == 0) {
+      names = lu_all_names(st, []);
+    }
+    if (!lu_owner_ends(fx, site, st, names, call, at, owner)) {
+      continue;
+    }
+    if (lu_held_by(fx, a, owner, []) && (lu_own_param(fx, owner) || lu_admitted(fx, owner)) && !lu_view_read_after(fx, reached, at, owner)) {
       return true;
     }
   }
@@ -28586,7 +28595,7 @@ function lu_view_read_after(fx: LuFn, names: string[], at: ast.ExprIdent, owner:
 }
 
 // The names that `e` reads, and the names that the one value of each local
-// among them reads.
+// among them reads, when that value can hold a handle.
 function lu_reached_names(fx: LuFn, e: ast.Expr, own acc: string[]): string[] {
   for name in astwalk.fold_expr(e, [], lu_name_expr) {
     if (util.has_str(acc, name)) {
@@ -28601,23 +28610,30 @@ function lu_reached_names(fx: LuFn, e: ast.Expr, own acc: string[]): string[] {
       }
     }
     if let Some(init) = lu_init_of(fx, name) {
-      acc = lu_reached_names(fx, init, acc);
+      let ty = ast.expr_ty(init);
+      if (ty.len() == 0 || !ow_holds_no_handle(ty, fx.lenders.decls)) {
+        acc = lu_reached_names(fx, init, acc);
+      }
     }
   }
   return acc;
 }
 
-// The statement of the site reads `owner` only in `call`, and no run reads
-// the value of `owner` after it. An assignment to `owner` ends that value.
-function lu_owner_ends(fx: LuFn, site: LuSite, call: ast.Expr, at: ast.ExprIdent, owner: string): boolean {
-  let inner = site.frames[site.frames.len() - 1];
-  let st = inner.stmts[inner.idx];
+// The statement `st` of the site reads `owner` only in `call`, and no run
+// reads the value of `owner` after it. An assignment to `owner` ends that
+// value. `names` has each name that `st` mentions.
+function lu_owner_ends(fx: LuFn, site: LuSite, st: ast.Stmt, names: string[], call: ast.Expr, at: ast.ExprIdent, owner: string): boolean {
   let in_call = astwalk.count_ident_expr(call, owner);
   let assigns = false;
   if let ast.StmtAssign(a) = st {
     assigns = a.target == owner;
   }
-  let outside = lu_mentions(st, owner) - in_call;
+  let outside = 0 - in_call;
+  for name in names {
+    if (name == owner) {
+      outside += 1;
+    }
+  }
   if (assigns) {
     outside -= 1;
   }
