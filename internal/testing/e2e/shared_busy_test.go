@@ -279,6 +279,7 @@ function stray(): i32 {
     __syscall6(NANOSLEEP, ts as i64, 0, 0, 0, 0, 0);
     i = i + 1;
   }
+  __free(ts, 16);
   return grow(3);
 }
 
