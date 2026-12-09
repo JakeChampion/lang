@@ -25845,7 +25845,14 @@ function ow_method_args_fresh(c: ast.ExprCall, fa: ast.ExprFieldAccess, ctx: Own
 
 // A fresh argument is a construction that no name holds.
 function ow_fresh_arg(a: ast.Expr, ctx: OwnCtx): boolean {
-  if (ow_expr_is_scalar(a, ctx) || ow_expr_holds_no_handle(a, ctx)) {
+  if (ow_expr_is_scalar(a, ctx)) {
+    return true;
+  }
+  // A function value lends what it captures.
+  if let typeinfo.TypeFunc(_) = check_expr(a, ctx.scope) {
+    return false;
+  }
+  if (ow_expr_holds_no_handle(a, ctx)) {
     return true;
   }
   if let ast.ExprFieldAccess(fa) = a {
@@ -25855,9 +25862,6 @@ function ow_fresh_arg(a: ast.Expr, ctx: OwnCtx): boolean {
   }
   if (ow_ident_name(a).len() > 0 || ow_reads_a_part(a)) {
     return ow_given_arg(a, ctx);
-  }
-  if let ast.ExprLambda(_) = a {
-    return false;
   }
   return ow_is_owned_expr(a, ctx);
 }
