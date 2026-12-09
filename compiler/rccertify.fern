@@ -3144,6 +3144,10 @@ function apply_ret_word(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): P
     return spend(p, w, ins.args[0], block, "returned in a counted lane");
   }
   let mask = word_mask(w.self_abi, word_slot(w, ins), false);
+  let tag = returned_tag(w, block);
+  if (mask > 0 && tag >= 0 && !w.self_abi.pair_first && (mask & 1 << tag) == 0) {
+    return p;
+  }
   if (second_holds(mask)) {
     return spend(p, w, ins.args[0], block, "returned as a pair word");
   }
@@ -3153,13 +3157,30 @@ function apply_ret_word(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): P
   return p;
 }
 
+// The tag that the block with id `block` returns as a constant, or -1. In a
+// variant whose word holds no unit, the caller does not release that word.
+function returned_tag(w: Walk, block: i32): i32 {
+  if (block < 0 || block >= w.at.len() || w.at[block] < 0) {
+    return -1;
+  }
+  let t = w.f.blocks[w.at[block]].term;
+  if (t.kind_tag != ssa.TERM_RET || t.value < 0) {
+    return -1;
+  }
+  let d = def_at(w, t.value);
+  if (d.kind_tag != ssa.CONST_INT || d.imm < 0 || d.imm >= 31) {
+    return -1;
+  }
+  return d.imm;
+}
+
 function apply_op_row(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, s: rcsigs.Sig): Progress {
   if (rcsigs.boxes_operands(ins.str)) {
     for a in ins.args {
-      p = spend(p, w, a, block, "boxed by " + ins.str);
+      p = spend_moved(p, w, a, block, "boxed by " + ins.str);
     }
   } else if (rcsigs.pushes_element(ins.str) && ins.args.len() > 0) {
-    p = spend(p, w, ins.args[ins.args.len() - 1], block, "pushed by " + ins.str);
+    p = spend_moved(p, w, ins.args[ins.args.len() - 1], block, "pushed by " + ins.str);
   }
   if (s.arg < 0 || s.arg >= ins.args.len()) {
     return p;
@@ -3337,7 +3358,7 @@ function apply_store(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, taken
     }
     return p;
   }
-  return spend(p, w, val, block, "stored into a box");
+  return spend_moved(p, w, val, block, "stored into a box");
 }
 
 function put_back(w: Walk, st: ssa.SInst, val: i32): boolean {
@@ -3973,6 +3994,23 @@ function settle_pair_words(own p: Progress, w: Walk, bi: i32, sid: i32): Progres
     }
   }
   return p;
+}
+
+// A move of `v` into a box. A pair word that a test of its tag left with no
+// unit on this path is not a box in that variant, so it hands on no unit.
+function spend_moved(own p: Progress, w: Walk, v: i32, block: i32, what: string): Progress {
+  if (emptied_pair_word(p, w, v)) {
+    return p;
+  }
+  return spend(p, w, v, block, what);
+}
+
+function emptied_pair_word(p: Progress, w: Walk, v: i32): boolean {
+  if (v < 0 || v >= w.root.len() || w.derived[v]) {
+    return false;
+  }
+  let r = w.root[v];
+  return r < w.pair_tag.len() && w.pair_tag[r] >= 0 && w.idx[r] >= 0 && p.state[w.idx[r]] == absent();
 }
 
 // The tags that the test `tg` on an edge out of block `bi` rules out, or the
