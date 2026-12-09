@@ -678,7 +678,9 @@ on each path (`literal_unique_edge`). On that edge, a count met with free is
 that count (`unique_on_edge`). On the zero input of a token, the box is a
 literal or another holder shares it. The token takes no unit, and the box
 keeps the count of its other paths. Thus both arms of the token hold a plain
-count. A null constant and a borrow are not free. Any other disagreement is unproved rather
+count. Where the token is zero, a retain or a release of the token does
+nothing. Thus it changes only the count of the arm where the token is the box
+(`own_token_twin`). A null constant and a borrow are not free. Any other disagreement is unproved rather
 than a finding. A call that returns its operand or a fresh box
 (`__fern_arr_concat`, `__map_cow_inplace`,
 `rcsigs.effect_kept_or_same`) leaves the operand its
