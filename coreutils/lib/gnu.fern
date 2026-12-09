@@ -1239,7 +1239,7 @@ pub function stdio_new(): Stdio {
   return stdio_for(stdout());
 }
 
-pub function stdio_for(w: Writer): Stdio {
+pub function stdio_for(own w: Writer): Stdio {
   let cap = bufsiz();
   match (w.stat()) {
     Ok(st) => {
