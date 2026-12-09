@@ -1,0 +1,21 @@
+// A shallow copy of a value that holds a handle borrows the handle, so it
+// cannot go to an `own` parameter while the source is live.
+
+struct Log { out: Writer, name: string, round: i32 }
+
+function clone(l: Log): Log {
+  return Log { ...l };
+}
+
+function with_round(own l: Log, round: i32): own Log {
+  return Log { ...l, round: round };
+}
+
+function pass(l: Log, round: i32): own Log {
+  let start = with_round(clone(l), round);
+  return start;
+}
+
+function main(): i32 {
+  return 0;
+}

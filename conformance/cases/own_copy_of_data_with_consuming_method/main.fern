@@ -1,0 +1,31 @@
+// A method that consumes its receiver does not make a type a handle. A type
+// is a handle only when it holds an OS resource or a cell. A shallow copy of
+// plain data is a new owner, so it can go to an `own` parameter.
+
+struct Work { bits: i32[], name: string, round: i32 }
+
+function (own w: Work) finish(): i32 {
+  return w.bits.len() + w.round;
+}
+
+function clone(w: Work): Work {
+  return Work { ...w };
+}
+
+function with_round(own w: Work, round: i32): own Work {
+  return Work { ...w, round: round };
+}
+
+function pass(w: Work, round: i32): own Work {
+  let start = with_round(clone(w), round);
+  return start;
+}
+
+function main(): i32 {
+  let w = Work { bits: [1, 2, 3], name: "band", round: 0 };
+  let next = pass(w, 2);
+  print(w.name + " " + w.round.to_string());
+  let name = next.name;
+  print(name + " " + next.finish().to_string());
+  return 0;
+}
