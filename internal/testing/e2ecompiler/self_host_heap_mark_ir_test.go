@@ -66,6 +66,10 @@ var heapMarkCases = []struct {
 }`, 0},
 }
 
+// The probes leave raw bytes for `__heap_release_to`, which the certifier
+// does not model.
+var heapMarkEnv = []string{uncertified}
+
 func TestSelfHostHeapMarkIRX86_64(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	dir := writeSelfHostAsmProject(t)
@@ -80,7 +84,7 @@ func TestSelfHostHeapMarkIRX86_64(t *testing.T) {
 
 	for _, tc := range heapMarkCases {
 		t.Run(tc.name, func(t *testing.T) {
-			asm := runCapture(t, gcc, runner, driverBin, []byte(tc.src+"\n"))
+			asm := runCaptureEnv(t, runner, driverBin, []byte(tc.src+"\n"), heapMarkEnv)
 			if len(asm) == 0 {
 				t.Fatal("self-host compiler emitted 0 bytes")
 			}
@@ -105,7 +109,7 @@ func TestSelfHostHeapMarkIRArm64(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			src := tc.src + "\n"
 			for _, target := range []string{"arm64-linux"} {
-				if stderr, code := cli.exitOf(t, src, target); code != tc.want {
+				if stderr, code := cli.exitOf(t, src, target, heapMarkEnv...); code != tc.want {
 					t.Errorf("%s on %s exited %d, want %d (97 = the probe never grew the arena; 98 = the release did not rewind; 94-96 = a live allocation was corrupted)\n%s", tc.name, target, code, tc.want, stderr)
 				}
 			}
