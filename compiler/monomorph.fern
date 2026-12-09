@@ -200,7 +200,7 @@ function method_param_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: p
   return none;
 }
 
-// The parameters of the builtin append and with of an array. The stored
+// The parameters of the builtin append, with and swap of an array. The stored
 // argument has the element type of the receiver.
 function array_step_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: parser.MEnv, funcs: parser.MFns): string[] {
   let rt = parser.mono_infer(fa.obj, env, funcs);
@@ -212,6 +212,9 @@ function array_step_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: par
   }
   if (fa.field == "with" && c.args.len() == 2) {
     return ["i32", parser.elem_spelling(rt)];
+  }
+  if (fa.field == "swap" && c.args.len() == 2) {
+    return ["i32", "i32"];
   }
   return [];
 }

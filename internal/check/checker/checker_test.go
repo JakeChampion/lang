@@ -6368,6 +6368,33 @@ func TestArrayElementImmutabilityE056(t *testing.T) {
 	}
 }
 
+func TestArraySwap(t *testing.T) {
+	good := map[string]string{
+		"reassigned":   `function f(): i32 { let a: i32[] = [1, 2]; a = a.swap(0, 1); return a[0]; }`,
+		"narrow index": `function f(u: u8): string[] { return ["a", "b"].swap(u, 0); }`,
+		"generic":      `function f[T](own a: T[]): T[] { return a.swap(0, a.len() - 1); }`,
+	}
+	for name, body := range good {
+		if err := checkSource(t, body+"\nfunction main(): i32 { return 0; }"); err != nil {
+			t.Errorf("%s: want a clean check, got %v", name, err)
+		}
+	}
+	bad := map[string]struct{ body, want string }{
+		"wide first index":  {`function f(k: i64): i32[] { return [1, 2].swap(k, 0); }`, `argument 1 to "swap": expected i32, got i64`},
+		"wide second index": {`function f(k: i64): i32[] { return [1, 2].swap(0, k); }`, `argument 2 to "swap": expected i32, got i64`},
+		"element argument":  {`function f(): string[] { return ["a"].swap(0, "a"); }`, `argument 2 to "swap": expected i32, got string`},
+		"one argument":      {`function f(): i32[] { return [1, 2].swap(0); }`, `method "swap" takes 2 arguments but was given 1`},
+		"discarded result":  {`function f(): i32 { let a: i32[] = [1, 2]; a.swap(0, 1); return a[0]; }`, "result of `.swap(...)` is unused"},
+		"view receiver":     {`function f(a: [i32]): i32 { return a.swap(0, 1)[0]; }`, `no method "swap" on [i32]`},
+	}
+	for name, tc := range bad {
+		err := checkSource(t, tc.body+"\nfunction main(): i32 { return 0; }")
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want %q, got %v", name, tc.want, err)
+		}
+	}
+}
+
 const cellElemRefusal = "a cell's element must be built from scalars, strings, arrays, tuples, maps, structs and enums"
 
 func TestCellElemTypeE057(t *testing.T) {

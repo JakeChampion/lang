@@ -1,0 +1,12 @@
+// A view lends its elements and cannot be updated, so it has no `swap`, as it
+// has no `with`.
+function ends(xs: [i32]): i32 {
+  let ys = xs.swap(0, 1);
+  return ys[0];
+}
+
+function main(): i32 {
+  let xs: i32[] = [1, 2, 3];
+  print(ends(xs[0:2]).to_string());
+  return 0;
+}

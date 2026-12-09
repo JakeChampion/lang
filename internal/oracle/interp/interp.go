@@ -834,6 +834,7 @@ func New() *Interp {
 	i.Builtins["__method_Array_push"] = &Builtin{Fn: builtinArrayPush}
 	i.Builtins["__method_Array_set"] = &Builtin{Fn: builtinArraySet}
 	i.Builtins["__method_Array_truncate"] = &Builtin{Fn: builtinArrayTruncate}
+	i.Builtins["__method_Array_swap"] = &Builtin{Fn: builtinArraySwap}
 	i.Builtins["map_new"] = &Builtin{Fn: builtinMapNew}
 	i.Builtins["cell_new"] = &Builtin{Fn: builtinCellNew}
 	i.Builtins["__method_Cell_get"] = &Builtin{Fn: builtinCellGet}
@@ -2703,6 +2704,36 @@ func builtinArraySet(ip *Interp, args []Value) (Value, error) {
 		return nil, indexAbort(CauseArrOOB, strconv.Itoa(int(idx)), arr.Len())
 	}
 	return ip.writeElems(arr, int(idx), args[2])
+}
+
+func builtinArraySwap(ip *Interp, args []Value) (Value, error) {
+	if len(args) != 3 {
+		return nil, fmt.Errorf("__method_Array_swap: expected 3 args (arr, i, j), got %d", len(args))
+	}
+	arr, ok := args[0].(Array)
+	if !ok {
+		return nil, fmt.Errorf("__method_Array_swap: receiver must be array, got %T", args[0])
+	}
+	var at [2]int
+	for k, a := range args[1:] {
+		idx, ok := a.(Number)
+		if !ok {
+			return nil, fmt.Errorf("__method_Array_swap: index must be number, got %T", a)
+		}
+		if idx < 0 || int(idx) >= arr.Len() {
+			return nil, indexAbort(CauseArrOOB, strconv.Itoa(int(idx)), arr.Len())
+		}
+		at[k] = int(idx)
+	}
+	if at[0] == at[1] {
+		return arr, nil
+	}
+	first, second := arr.Elems()[at[0]], arr.Elems()[at[1]]
+	out, err := ip.writeElems(arr, at[0], second)
+	if err != nil {
+		return nil, err
+	}
+	return ip.writeElems(out, at[1], first)
 }
 
 // writeElems gives arr with vs from index at on. It writes in place when arr
@@ -8782,7 +8813,7 @@ func isUpdateCall(c *ast.Call) bool {
 		return false
 	}
 	switch id.Name {
-	case "__method_Array_set", "__method_Map_set", "__method_Map_remove", "__method_Map_clear":
+	case "__method_Array_set", "__method_Array_swap", "__method_Map_set", "__method_Map_remove", "__method_Map_clear":
 		return true
 	}
 	return false

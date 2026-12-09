@@ -203,7 +203,7 @@ The normative case is `diag_e051_literal_holds_a_borrowed_handle`.
 The case `own_literal_takes_local_at_last_use` runs the valid forms.
 
 The result of a built-in update holds what its receiver holds, and each new value.
-The updates are `append`, `with` and `truncate` on an array, and `insert` and `remove` on a map.
+The updates are `append`, `with`, `truncate` and `swap` on an array, and `insert` and `remove` on a map.
 The last-use analysis treated each such result as a fresh value.
 Thus a local that got `ws.append(w)` with a borrowed `w` passed to an `own` parameter.
 
@@ -224,8 +224,10 @@ A program must take the element out with `swap_at`, change it, and put it back.
 One gap stays open.
 An element of a type parameter is exempt from the rule for an `own` binding.
 A generic permutation, such as the sorts of `core/cmp`, stores a copy of an element with `a.with(i, a[j])`.
-Fern has no builtin that exchanges two elements, so such a function has no other form.
 Thus a generic function can put one handle in an array two times when its type argument holds a handle.
+The builtin `a.swap(i, j)` exchanges two elements and stores no new value.
+The rule permits it on each `own` array.
+The exemption stays until the sorts of `core/cmp` use `swap` ([#19905](https://github.com/JakeChampion/lang/issues/19905)).
 
 The same change admits an assignment of a variant whose arguments are owned, such as `held = Some(d)`.
 Before, only a declaration admitted it.
