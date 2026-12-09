@@ -33233,7 +33233,7 @@ function ow_body_lenders(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.Na
         continue;
       }
       if (borrows.has(fn.name)) {
-        for part in ow_result_parts(fn) {
+        for part in ow_result_parts(fn, lenders.decls) {
           let at = index.find(fn.name + "#" + part);
           let lend: boolean[] = [];
           for i in 0..fn.params.len() {
@@ -33258,36 +33258,77 @@ function ow_body_lenders(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.Na
   return OwnLenders { ...lenders, rows: rows, parts: parts, part_names: util.name_index(part_names) };
 }
 
+// The type that a `Result` or an `Option` of type `tn` carries, or `tn`.
+function ow_carried_type(tn: string): string {
+  let t = tn.trim();
+  let n = t.len();
+  for wrap in ["Result[", "Option["] {
+    if (t.starts_with(wrap) && t[n - 1] == b']') {
+      let args = parser.split_top_commas(slice_unchecked(t, wrap.len(), n - 1).to_owned());
+      if (args.len() > 0) {
+        return ow_carried_type(args[0]);
+      }
+    }
+  }
+  return t;
+}
+
 // The names of the parts of the result of `fn`: the place of each element
-// of a tuple result, and the name of each field that a struct literal in a
-// `return` gives.
-function ow_result_parts(fn: ast.FuncDecl): string[] {
+// of a tuple, or the name of each field of a declared struct. A `Result` or
+// an `Option` has the parts of the value that it carries.
+function ow_result_parts(fn: ast.FuncDecl, dx: OwnDecls): string[] {
   let out: string[] = [];
-  if (util.is_tuple_type_name(fn.ret_type)) {
+  let ty = ow_carried_type(fn.ret_type);
+  if (util.is_tuple_type_name(ty)) {
     let i = 0;
-    while (parser.me_tuple_elem_type(fn.ret_type, util.i32_to_string(i)).len() > 0) {
+    while (parser.me_tuple_elem_type(ty, util.i32_to_string(i)).len() > 0) {
       out = out.append(util.i32_to_string(i));
       i += 1;
     }
     return out;
   }
-  for st in ow_spine_stmts(fn.body) {
-    if let ast.StmtReturn(r) = st {
-      if let ast.ExprStructLit(sl) = r.value {
-        for name in sl.field_names {
-          if (!util.has_str(out, name)) {
-            out = out.append(name);
-          }
-        }
+  let name = ow_generic_name(ty);
+  let i = dx.snames.chain(name);
+  while (i >= 0) {
+    let sd = dx.structs[i];
+    if (sd.name == name && sd.enum_owner == "") {
+      for f in sd.fields {
+        out = out.append(f.name);
       }
+      return out;
     }
+    i = dx.snames.next[i];
   }
   return out;
 }
 
+function ow_generic_name(tn: string): string {
+  let open = util.index_of_sub(tn, "[");
+  if (open > 0) {
+    return slice_unchecked(tn, 0, open).to_owned();
+  }
+  return tn;
+}
+
+// The declared type of the part `part` of the result of `fn`.
+function ow_result_part_type(fn: ast.FuncDecl, part: string, dx: OwnDecls): string {
+  let ty = ow_carried_type(fn.ret_type);
+  if (util.is_tuple_type_name(ty)) {
+    return parser.me_tuple_elem_type(ty, part);
+  }
+  return ow_decl_field_type(dx, ow_generic_name(ty), part);
+}
+
 // The value that the literal `e` gives to `part`, and true. A value that is
 // not a literal gives itself, and false: each part can hold what it holds.
+// `Ok(v)` and `Some(v)` give what `v` gives.
 function ow_part_value(e: ast.Expr, part: string): (ast.Expr, boolean) {
+  if let ast.ExprCall(c) = e {
+    let wrap = ow_ident_name(c.callee);
+    if ((wrap == "Ok" || wrap == "Some") && c.args.len() == 1) {
+      return ow_part_value(c.args[0], part);
+    }
+  }
   if let ast.ExprTuple(t) = e {
     for i in 0..t.elements.len() {
       if (util.i32_to_string(i) == part) {
@@ -33361,6 +33402,10 @@ function ow_part_call(value: ast.Expr, part: string, selected: boolean, spine: a
 // The part `part` of the result of `fn` can hold what one of the parameters
 // in `borrowed` holds.
 function ow_part_borrows_from(fn: ast.FuncDecl, borrowed: string[], part: string, ofuncs: OwnFuncs, borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext): boolean {
+  let declared = ow_result_part_type(fn, part, lenders.lenders.decls);
+  if (declared.len() > 0 && ow_holds_no_handle(declared, lenders.lenders.decls)) {
+    return false;
+  }
   let values = ow_value_elem_params(fn, borrowed, ofuncs);
   let spine = ow_spine_stmts(fn.body);
   let locals = ow_borrowed_locals(spine, ofuncs, borrowed, values, borrows, builtins, lenders, true);
