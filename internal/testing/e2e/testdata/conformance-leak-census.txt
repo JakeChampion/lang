@@ -864,6 +864,7 @@ own_fresh_result_from_a_borrowing_callee             0
 own_func_name_shadowed_by_param                      0
 own_inplace_sort                                     0
 own_let_bound_literal_at_last_use                    0
+own_literal_part_borrows_from_another_part           0
 own_literal_takes_local_at_last_use                  0
 own_local_destructured_at_last_use                   0
 own_local_moved_into_exit                            0
@@ -886,6 +887,7 @@ own_param_superseded_field_nested                    0
 own_parameter_compared_then_moved                    0
 own_parameter_takes_a_string_literal                 0
 own_self_reassign_move                               0
+own_stored_value_moves_a_replaced_local              0
 own_struct_update_reuse                              0
 own_takes_base_of_alias_beside_replaced_field_read   0
 own_takes_base_of_alias_in_match_tag                 0

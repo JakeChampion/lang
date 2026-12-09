@@ -1,0 +1,13 @@
+array 2
+struct 2
+tuple 1
+variant 1
+variant to own 1
+variant payload taken 1
+cell 1
+parameter appended 2
+parameter appended in let 2
+parameter in map 2
+parameter in array 2
+parameter in variant 1
+alias read before the owner ends 1

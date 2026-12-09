@@ -20462,8 +20462,26 @@ function ocl_method_loans(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
   return out;
 }
 
-// Argument i of the call is a new value of a built-in update, and a local at
-// its last use: the update takes it. Without the declared methods, no
+// A local or an own parameter at a position that stores it in an owner, at
+// the last read of its value, moves into the owner.
+function ocl_moves(value: ast.Expr, facts: OclFacts): boolean {
+  if let ast.ExprIdent(id) = value {
+    return facts.moves.has(lu_key(id.line, id.col));
+  }
+  return false;
+}
+
+// The loans of a value at a position that stores it in an owner. The owner
+// gets the loans of a name that moves, and no loan of the name.
+function ocl_stored(value: ast.Expr, facts: OclFacts): OclCapture[] {
+  if (ocl_moves(value, facts)) {
+    return ocl_lookup(facts, ow_ident_name(value));
+  }
+  return ocl_value(value, facts);
+}
+
+// Argument i of the call is a new value of a built-in update, and it moves
+// (ocl_moves): the update takes it. Without the declared methods, no
 // argument is known to be such a value.
 function ocl_update_takes(call: ast.ExprCall, i: i32, facts: OclFacts): boolean {
   let Some(lenders) = facts.methods else {
@@ -20472,17 +20490,14 @@ function ocl_update_takes(call: ast.ExprCall, i: i32, facts: OclFacts): boolean 
   let ast.ExprFieldAccess(fa) = call.callee else {
     return false;
   };
-  let ast.ExprIdent(id) = call.args[i] else {
-    return false;
-  };
-  if (!facts.moves.has(lu_key(id.line, id.col)) || lu_methods_of(lenders, fa).len() > 0) {
+  if (!ocl_moves(call.args[i], facts) || lu_methods_of(lenders, fa).len() > 0) {
     return false;
   }
   let Some(values) = lu_update_values(ast.expr_ty(fa.obj), fa.field, call.args) else {
     return false;
   };
   for v in values {
-    if (ast.expr_line(v) == id.line && ast.expr_col(v) == id.col) {
+    if (ast.expr_line(v) == ast.expr_line(call.args[i]) && ast.expr_col(v) == ast.expr_col(call.args[i])) {
       return true;
     }
   }
@@ -20791,14 +20806,14 @@ function ocl_aggregate(value: ast.Expr, facts: OclFacts): OclCapture[] {
     ast.ExprTuple(t) => {
       let out: OclCapture[] = [];
       for part in ocl_tuple_parts(t, facts) {
-        out = ocl_merge(out, ocl_prefix(part.selector, ocl_value(part.value, facts)));
+        out = ocl_merge(out, ocl_prefix(part.selector, ocl_stored(part.value, facts)));
       }
       return out;
     },
     ast.ExprArray(a) => {
       let out: OclCapture[] = [];
       for el in a.elements {
-        out = ocl_merge(out, ocl_prefix("a:*", ocl_value(el, facts)));
+        out = ocl_merge(out, ocl_prefix("a:*", ocl_stored(el, facts)));
       }
       return out;
     },
@@ -20841,7 +20856,7 @@ function ocl_call_environment(call: ast.ExprCall, facts: OclFacts): OclCapture[]
   if (ocl_variant(call.callee, facts) || ocl_cell_new(call, facts)) {
     let out: OclCapture[] = [];
     for arg in call.args {
-      out = ocl_merge(out, ocl_flatten(ocl_value(arg, facts)));
+      out = ocl_merge(out, ocl_flatten(ocl_stored(arg, facts)));
     }
     return out;
   }
@@ -21003,7 +21018,7 @@ function ocl_tuple_parts(t: ast.ExprTuple, facts: OclFacts): OclPart[] {
 function ocl_struct(sl: ast.ExprStructLit, facts: OclFacts): OclCapture[] {
   let out: OclCapture[] = [];
   for part in ocl_struct_parts(sl, facts) {
-    out = ocl_merge(out, ocl_prefix(part.selector, ocl_value(part.value, facts)));
+    out = ocl_merge(out, ocl_prefix(part.selector, ocl_stored(part.value, facts)));
   }
   if (sl.has_base) {
     let name = parser.ref_ungroup(parser.parse_type_ref(sl.type_name)).base;
@@ -21014,7 +21029,7 @@ function ocl_struct(sl: ast.ExprStructLit, facts: OclFacts): OclCapture[] {
       for field in facts.factories.decls.structs[at].fields {
         if (!util.has_str(sl.field_names, field.name)) {
           if (!known) {
-            inherited = ocl_value(sl.base, facts);
+            inherited = ocl_stored(sl.base, facts);
             known = true;
           }
           let part = "f:" + field.name;
@@ -22215,6 +22230,10 @@ function ow_moved_parts(value: ast.Expr, ctx: OwnCtx): ast.Expr[] {
     if (ow_nested_variant(c.callee, ctx)) {
       return c.args;
     }
+    let stored = ow_stored_args(c, ctx);
+    if (stored.len() > 0) {
+      return stored;
+    }
     if let ast.ExprLambda(lm) = c.callee {
       if (parser.is_value_block(c)) {
         for st in lm.body {
@@ -22262,7 +22281,14 @@ function ow_take(name: string, init: ast.Expr, before: MovedEntry[], after: Move
   }
   let lends = ctx.lends.get();
   ctx.lends.set(OwnLends { ...lends, init_consumes: lends.init_consumes.concat(fresh) });
-  for id in ow_moved_operands(init, ctx, []) {
+  ow_take_operands(name, init, after, ctx);
+}
+
+// Each lender that value moves into the local name. An assignment records
+// these too. It does not record its consumes as an initializer does: its
+// target can keep a part of its old value.
+function ow_take_operands(name: string, value: ast.Expr, after: MovedEntry[], ctx: OwnCtx): void {
+  for id in ow_moved_operands(value, ctx, []) {
     if (ow_pos_has(after, id.name, id.line, id.col) || ow_pos_has(after, ow_taker_key(id.name, ctx), id.line, id.col)) {
       ow_add_taker(ctx, name, id.line, id.col);
     }
@@ -23243,7 +23269,8 @@ struct LuFrame { stmts: ast.Stmt[], idx: i32, head: ast.Stmt, is_loop: boolean, 
 // surround its declaration, but not of loops nested inside it.
 struct LuLife { name: string, scope: i32, loop_depth: i32, fresh: boolean }
 
-struct LuSite { stmts: ast.Stmt[], idx: i32, frames: LuFrame[], binders: string[], bindings: LuLife[], loop_depth: i32, in_loop: boolean, in_iife: boolean, in_defer: boolean }
+// stored marks a position that stores its value in an owner.
+struct LuSite { stmts: ast.Stmt[], idx: i32, frames: LuFrame[], binders: string[], bindings: LuLife[], loop_depth: i32, in_loop: boolean, in_iife: boolean, in_defer: boolean, stored: boolean }
 
 // The scope a block is walked in: the frames above it, the frame it adds
 // when framed, the names match arms and for-each loops bound on the way
@@ -24901,7 +24928,7 @@ function lu_owned_source(fx: LuFn, e: ast.Expr): boolean {
   let ast.ExprIdent(src) = e else {
     return false;
   };
-  return lu_unpack_source_owned(fx, src.name) && lu_is_last(fx, src);
+  return lu_unpack_source_owned(fx, src.name) && (lu_is_last(fx, src) || lu_replaced_after(fx.body, src));
 }
 
 // A named source at its last use transfers its payload to every yielding arm.
@@ -27371,7 +27398,7 @@ function lu_dies_at(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Exp
   if (fx.interp && lu_decl_count(fx, name) == 0 && !util.has_str(fx.params, name) && lu_rebind_site(site, name)) {
     return true;
   }
-  if (!lu_is_local(fx, name) && !elem && !lu_owned_field_payload(fx, name) && !(fx.interp && lu_own_param(fx, name))) {
+  if (!lu_is_local(fx, name) && !elem && !lu_owned_field_payload(fx, name) && !((fx.interp || site.stored) && lu_own_param(fx, name))) {
     return false;
   }
   let once = astwalk.count_ident_expr(call, name) == 1;
@@ -28307,6 +28334,63 @@ function lu_method_arg(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: boo
   return acc;
 }
 
+// The arguments that the call stores in its result: each argument of a
+// variant construction or of `cell_new`, and each new value of a built-in
+// update.
+function lu_stored_args(fx: LuFn, c: ast.ExprCall): ast.Expr[] {
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if (lu_methods_of(fx.lenders, fa).len() == 0) {
+      if let Some(values) = lu_update_values(ast.expr_ty(fa.obj), fa.field, c.args) {
+        return values;
+      }
+    }
+    if (lu_variant_row(fx, c.callee).is_some()) {
+      return c.args;
+    }
+    return [];
+  }
+  let name = ow_ident_name(c.callee);
+  if (name.len() == 0 || !lu_plain_name_free(fx, name)) {
+    return [];
+  }
+  if (lu_variant_constructor(fx, name) || name == "cell_new" && !fx.ofuncs.funcs.has(name)) {
+    return c.args;
+  }
+  return [];
+}
+
+// The values that `e` stores in the owner that it makes: the parts of a
+// literal, or the stored arguments of a call.
+function lu_stored_parts(fx: LuFn, e: ast.Expr): ast.Expr[] {
+  if (lu_is_literal(e)) {
+    return lu_children(e);
+  }
+  if let ast.ExprCall(c) = e {
+    return lu_stored_args(fx, c);
+  }
+  return [];
+}
+
+// A stored value at the last read of its value moves into the owner. lu_call
+// gives the key of a local that is an argument. This gives the key of a local
+// in a literal that no call holds, and the key of an own parameter.
+function lu_stored(e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite, fx: LuFn, own acc: string[]): string[] {
+  let bare = !has_outer && lu_is_literal(e);
+  for part in lu_stored_parts(fx, e) {
+    let ast.ExprIdent(id) = part else {
+      continue;
+    };
+    if (lu_own_param(fx, id.name)) {
+      if (lu_dies(fx, e, id, outer, has_outer, LuSite { ...site, stored: true })) {
+        acc = acc.append(lu_key(id.line, id.col));
+      }
+    } else if (bare) {
+      acc = lu_method_arg(part, e, outer, has_outer, site, fx, acc);
+    }
+  }
+  return acc;
+}
+
 function lu_map_lit_children(ml: ast.ExprMapLit, own out: ast.Expr[]): ast.Expr[] {
   for k in 0..ml.keys.len() {
     out = out.append(ml.keys[k]);
@@ -28398,6 +28482,9 @@ function lu_expr(e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite,
       ho = true;
     }
   }
+  if (!fx.interp) {
+    acc = lu_stored(e, outer, has_outer, site, fx, acc);
+  }
   for child in lu_children(e) {
     acc = lu_expr(child, o, ho, site, fx, acc);
   }
@@ -28429,7 +28516,7 @@ function lu_alias_take(fx: LuFn, v: ast.StmtVar, site: LuSite, own acc: string[]
 // they and the blocks inside them add no frame of their own.
 function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: boolean, fx: LuFn, own acc: string[]): string[] {
   for i in 0..stmts.len() {
-    let site = LuSite { stmts: stmts, idx: i, frames: lu_site_frames(sc, stmts, i), binders: sc.binders, bindings: sc.bindings, loop_depth: sc.loop_depth, in_loop: sc.in_loop, in_iife: sc.in_iife, in_defer: sc.in_defer };
+    let site = LuSite { stmts: stmts, idx: i, frames: lu_site_frames(sc, stmts, i), binders: sc.binders, bindings: sc.bindings, loop_depth: sc.loop_depth, in_loop: sc.in_loop, in_iife: sc.in_iife, in_defer: sc.in_defer, stored: false };
     match (stmts[i]) {
       ast.StmtVar(v) => {
         acc = lu_root(v.init, site, outer, has_outer, fx, acc);
@@ -29442,12 +29529,15 @@ function ow_walk_call(c: ast.ExprCall, moved: MovedEntry[], ctx: OwnCtx): OwnWal
     d = util.append_diags(d, rc.diags);
   }
   let stored = ow_array_update_element(c, ctx);
+  let held = if (stored < 0) { ow_stored_args(c, ctx) } else { [] };
   for i in 0..oc.args.len() {
     let ra = ru_borrow(oc.args[i], m, ctx);
     if (i < oc.flags.len() && oc.flags[i]) {
       ra = ow_consume_arg(oc.args[i], m, ctx);
     } else if (i == stored) {
-      ra = ru_expr(oc.args[i], m, ctx);
+      ra = ow_store_local(oc.args[i], ru_expr(oc.args[i], m, ctx), ctx);
+    } else if (held.len() > 0) {
+      ra = ow_store_local(oc.args[i], ra, ctx);
     }
     m = ra.moved;
     d = util.append_diags(d, ra.diags);
@@ -29485,6 +29575,41 @@ function ow_array_update_element(c: ast.ExprCall, ctx: OwnCtx): i32 {
     return 1;
   }
   return -1;
+}
+
+// The arguments that a built-in call stores in its result: the new element
+// of an array `append` or `with`, the key and the value of a map `insert`,
+// and the argument of `cell_new`.
+function ow_stored_args(c: ast.ExprCall, ctx: OwnCtx): ast.Expr[] {
+  let at = ow_array_update_element(c, ctx);
+  if (at >= 0) {
+    return [c.args[at]];
+  }
+  if let ast.ExprIdent(id) = c.callee {
+    if (id.name == "cell_new" && c.args.len() == 1 && ctx.scope.ident_binding(id) < 0 && !ctx.scope.has_sig(id.name)) {
+      return c.args;
+    }
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if (fa.field == "insert" && c.args.len() == 2 && ow_method_key(c, ctx).len() == 0) {
+      if let typeinfo.TypeMap(_) = check_expr(fa.obj, ctx.scope) {
+        return c.args;
+      }
+    }
+  }
+  return [];
+}
+
+// `a` is at a position that stores it in an owner, and `read` is its walk. A
+// local lender that can hold a handle, at the last read of its value, moves
+// into the owner.
+function ow_store_local(a: ast.Expr, read: OwnWalk, ctx: OwnCtx): OwnWalk {
+  if let ast.ExprIdent(id) = a {
+    if (ow_local_lender(id, ctx) && lu_keys(ctx).has(lu_key(id.line, id.col)) && !ow_expr_holds_no_handle(a, ctx)) {
+      return OwnWalk { ...read, moved: ow_moved_add(read.moved, ow_taker_key(id.name, ctx), id.line, id.col) };
+    }
+  }
+  return read;
 }
 
 // A local that lends its value, or that took the value of another local. A
@@ -29677,12 +29802,8 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
         m = rb.moved;
         d = util.append_diags(d, rb.diags);
       }
-      for field_value in s.field_values {
-        let r = ru_expr(field_value, m, ctx);
-        m = r.moved;
-        d = util.append_diags(d, r.diags);
-      }
-      return OwnWalk { moved: m, diags: d };
+      let rp = ru_parts(s.field_values, m, ctx);
+      return OwnWalk { moved: rp.moved, diags: util.append_diags(d, rp.diags) };
     },
     ast.ExprLambda(lm) => {
       let lctx = ow_nested_ctx(ctx, lm, !lm.once);
@@ -29696,14 +29817,19 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
 }
 
 // The parts of a literal or of a variant construction move into the value.
+// Each part is read before the value takes one, so the consumes are in flight
+// until the last part.
 function ru_parts(parts: ast.Expr[], moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
   let m = moved;
   let d: util.Diag[] = [];
+  let flight = ctx.lends.get().in_flight.len();
   for part in parts {
-    let r = ru_expr(part, m, ctx);
+    let r = ow_store_local(part, ru_expr(part, m, ctx), ctx);
     m = r.moved;
     d = util.append_diags(d, r.diags);
+    ow_mark_in_flight(moved, m, ctx);
   }
+  ow_end_in_flight(flight, ctx);
   return OwnWalk { moved: m, diags: d };
 }
 
@@ -30173,6 +30299,7 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
         actx = OwnCtx { ...actx, admit_fields: ow_field_move_fields(a.target, a.value, ctx) };
       }
       let rv = ru_expr(a.value, ow_retake(a.target, moved, ctx), actx);
+      ow_take_operands(a.target, a.value, rv.moved, ctx);
       if (ow_borrowed_replacement(a, actx)) {
         rv = OwnWalk { ...rv, diags: rv.diags.append(dg_at("E051", "assignment to owned binding \"" + lexical.source_name(a.target) + "\" must take an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one", ast.expr_line(a.value), ast.expr_col(a.value))) };
       }

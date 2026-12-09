@@ -242,8 +242,21 @@ Its result has the loans of the local and no loan of its name.
 
 The case `own_update_moves_a_replaced_local` runs the valid forms.
 The case `diag_e050_update_holds_a_local_that_is_closed_later` has the forms that stay refused.
-A literal, a variant and a cell that store such a local still have the loan of the name.
-An update that stores an `own` parameter also has it.
+
+The same rule applies to each position that stores a value in an owner ([#19914](https://github.com/JakeChampion/lang/issues/19914)).
+The positions are a part of a literal, an argument of a variant or of `cell_new`, and a new value of a built-in update.
+A local or an `own` parameter at such a position, at the last read of its value, moves into the owner.
+The last-use keys have this read (`lu_stored`), and the loan facts give the owner no loan of the name (`ocl_stored`).
+The case `own_stored_value_moves_a_replaced_local` runs the valid forms.
+
+A literal that is not the last read of a local borrows from the local.
+A later position can move the local into a second owner, and the walk did not record that move ([#19913](https://github.com/JakeChampion/lang/issues/19913)).
+Thus `let seen = [w]; ws = ws.append(w); close_all(ws); seen[0].write("late")?;` wrote to a closed Writer.
+
+The walk now records the move and the owner that took the value (`ow_local_moves`, `ow_take_operands`).
+A use of the first literal after the end of that owner is an `E050`.
+When no name holds the second owner, the value ends with the statement.
+The normative case is `diag_e050_alias_is_used_after_the_owner_of_its_local_ended`.
 
 ## Limits
 
