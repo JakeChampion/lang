@@ -24838,11 +24838,94 @@ function lu_plain_or_declared(fx: LuFn, c: ast.ExprCall): boolean {
   return false;
 }
 
+// Each handle that `e` can hold is one that `owner` holds. `e` is `owner`, a
+// read of a part of such a value, a local that one such value made, or a
+// literal, a built-in update or a call of such values and of values that
+// borrow nothing. A holder that takes `e` together with `owner` is the one
+// holder of them.
+function lu_held_by(fx: LuFn, e: ast.Expr, owner: string, seen: string[]): boolean {
+  match (e) {
+    ast.ExprIdent(id) => {
+      if (id.name == owner) {
+        return true;
+      }
+      if (util.has_str(seen, id.name) || util.has_str(fx.params, id.name) || fx.assigned.has(id.name)) {
+        return false;
+      }
+      let inner = seen.append(id.name);
+      for group in [fx.facts.unpacked, fx.facts.matched] {
+        for v in group {
+          if (v.name == id.name) {
+            return lu_held_by(fx, v.init, owner, inner);
+          }
+        }
+      }
+      if let Some(init) = lu_init_of(fx, id.name) {
+        return lu_held_by(fx, init, owner, inner);
+      }
+      return false;
+    },
+    ast.ExprFieldAccess(fa) => {
+      return lu_held_by(fx, fa.obj, owner, seen);
+    },
+    ast.ExprIndex(x) => {
+      return lu_held_by(fx, x.array, owner, seen);
+    },
+    ast.ExprUnary(u) => {
+      return u.op == "try_" && lu_held_by(fx, u.operand, owner, seen);
+    },
+    ast.ExprStructLit(sl) => {
+      if (sl.has_base && !lu_held_by(fx, sl.base, owner, seen)) {
+        return false;
+      }
+      return lu_each_held_by(fx, lu_handle_values(fx, sl), owner, seen, !sl.has_base);
+    },
+    ast.ExprCall(c) => {
+      if let Some(u) = lu_builtin_update(fx, e) {
+        return lu_held_by(fx, u.recv, owner, seen) && lu_each_held_by(fx, u.values, owner, seen, false);
+      }
+      if let ast.ExprFieldAccess(field) = c.callee {
+        return lu_held_by(fx, field.obj, owner, seen) && lu_each_held_by(fx, c.args, owner, seen, false);
+      }
+      if let ast.ExprIdent(callee) = c.callee {
+        return !util.has_str(fx.params, callee.name) && lu_decl_count(fx, callee.name) == 0 && lu_each_held_by(fx, c.args, owner, seen, true);
+      }
+      return false;
+    },
+    _ => {
+      if let Some(parts) = lu_literal_parts(fx, e) {
+        return lu_each_held_by(fx, parts, owner, seen, true);
+      }
+      return false;
+    }
+  }
+}
+
+// Each value is held by `owner` or borrows nothing. With `one`, one value
+// or more is held by `owner`.
+function lu_each_held_by(fx: LuFn, values: ast.Expr[], owner: string, seen: string[], one: boolean): boolean {
+  let held = !one;
+  for v in values {
+    if (lu_held_by(fx, v, owner, seen)) {
+      held = true;
+      continue;
+    }
+    let ty = ast.expr_ty(v);
+    if (ow_scalar_literal(v) || ty.len() > 0 && ow_holds_no_handle(ty, fx.lenders.decls)) {
+      continue;
+    }
+    if (lu_arg_may_borrow(fx, v)) {
+      return false;
+    }
+  }
+  return held;
+}
+
 // lu_arg_may_borrow, where a call argument can borrow from the plain name
 // except: `x = x.f().g(x)` leaves x the one holder.
 function lu_arg_borrows_beside(fx: LuFn, a: ast.Expr, except: string): boolean {
   if (except.len() > 0) {
-    if (ow_ident_name(a) == except) {
+    if (lu_held_by(fx, a, except, [])) {
       return false;
     }
     if let ast.ExprCall(c) = a {
