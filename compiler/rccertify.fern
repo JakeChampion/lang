@@ -230,12 +230,50 @@ function free_or(c: i32): i32 {
   return 64 + c;
 }
 
+// `c` units on some paths, and null on the others. Another value can be null
+// on the same paths, and the certifier does not link the two. Thus a death
+// or a release that is wrong only on a null path makes the value unproved,
+// not a finding.
+function null_or(c: i32): i32 {
+  return 80 + c;
+}
+
+function is_null_or(s: i32): boolean {
+  return s >= null_or(0) && s <= null_or(cap());
+}
+
+// The state of `c` units with the kind of `like`: `null_or` if `like` is
+// `null_or`, else `free_or`.
+function freed_like(c: i32, like: i32): i32 {
+  if (is_null_or(like) && c >= 0 && c <= cap()) {
+    return null_or(c);
+  }
+  return holding(c, true);
+}
+
+// The state with no unit of a `free_or` or `null_or` state.
+function freed_base(s: i32): i32 {
+  if (is_null_or(s)) {
+    return null_or(0);
+  }
+  return free_or(0);
+}
+
+// A phi input that is zero. As a plain count it is 0. Beside `c` units it
+// gives `null_or(c)`.
+function zero_in(): i32 {
+  return -6;
+}
+
 function is_free(s: i32): boolean {
   return s == free() || s >= free_or(0);
 }
 
 // The units a state holds on the paths that are not a literal, or -1.
 function units(s: i32): i32 {
+  if (is_null_or(s)) {
+    return s - null_or(0);
+  }
   if (s >= free_or(0)) {
     return s - free_or(0);
   }
@@ -372,6 +410,9 @@ function meet(a: i32, b: i32): i32 {
   if (a == null_word()) {
     return b;
   }
+  if (a == zero_in() || b == zero_in()) {
+    return meet_zero(a, b);
+  }
   if (is_twin(a) || is_twin(b)) {
     return meet_twin(a, b);
   }
@@ -384,9 +425,26 @@ function meet(a: i32, b: i32): i32 {
     if (ca < 0) {
       ca = cb;
     }
-    return holding(ca, true);
+    if (is_null_or(a)) {
+      return freed_like(ca, a);
+    }
+    return freed_like(ca, b);
   }
   return maybe();
+}
+
+function meet_zero(a: i32, b: i32): i32 {
+  let o = a;
+  if (a == zero_in()) {
+    o = b;
+  }
+  if (o == zero_in()) {
+    return o;
+  }
+  if (units(o) > 0) {
+    return null_or(units(o));
+  }
+  return meet(0, o);
 }
 
 function def_of(f: ssa.SFunc, d: ssa.DefSites, v: i32): ssa.SInst {
@@ -2895,10 +2953,10 @@ function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string)
     return Progress { ...p, state: p.state.with(k, maybe()) };
   }
   if (s >= free_or(0)) {
-    if (s > free_or(0)) {
+    if (s > freed_base(s)) {
       return Progress { ...p, state: p.state.with(k, s - 1) };
     }
-    if (in_debt(w, r)) {
+    if (in_debt(w, r) || is_null_or(s)) {
       return Progress { ...p, state: p.state.with(k, maybe()) };
     }
     return found(p, w, "spent without a unit", r, block, what);
@@ -3006,7 +3064,7 @@ function retain_count(own p: Progress, w: Walk, v: i32, result: i32): Progress {
     return Progress { ...p, state: p.state.with(k, 0) };
   }
   if (s >= free_or(0)) {
-    return Progress { ...p, state: p.state.with(k, holding(units(s) + 1, true)) };
+    return Progress { ...p, state: p.state.with(k, freed_like(units(s) + 1, s)) };
   }
   if (s == absent() || s + 1 > cap()) {
     return Progress { ...p, state: p.state.with(k, maybe()) };
@@ -3074,9 +3132,7 @@ function define(own p: Progress, w: Walk, v: i32, block: i32): Progress {
   if (k < 0) {
     return p;
   }
-  if (units(flat(p.state[k])) > 0) {
-    p = found(p, w, "redefined while held", v, block, "the previous value's unit was never spent");
-  }
+  p = held_at_redefinition(p, w, k, v, block);
   p = forget_key(p, v);
   if (v < w.token_loads.len() && w.token_loads[v] != absent()) {
     return Progress { ...p, state: p.state.with(k, w.token_loads[v]) };
@@ -3698,6 +3754,17 @@ function edge_base(w: Walk, lv: Live, pb: i32, id: i32): i32 {
   return lv.out_at[w.edge_at[pb] + e];
 }
 
+function held_at_redefinition(own p: Progress, w: Walk, k: i32, v: i32, block: i32): Progress {
+  let held = flat(p.state[k]);
+  if (units(held) > 0 && is_null_or(held)) {
+    return Progress { ...p, unproved: p.unproved.with(k, true), ulog: p.ulog.append(k) };
+  }
+  if (units(held) > 0) {
+    return found(p, w, "redefined while held", v, block, "the previous value's unit was never spent");
+  }
+  return p;
+}
+
 function enter_phis(own p: Progress, w: Walk, bi: i32): Progress {
   let b = w.f.blocks[bi];
   for ins in b.insts {
@@ -3708,9 +3775,7 @@ function enter_phis(own p: Progress, w: Walk, bi: i32): Progress {
     if (k < 0) {
       continue;
     }
-    if (units(flat(p.state[k])) > 0) {
-      p = found(p, w, "redefined while held", ins.result, b.id, "the previous value's unit was never spent");
-    }
+    p = held_at_redefinition(p, w, k, ins.result, b.id);
     let at = p.phi_at[ins.result];
     let o = param_twin_key(p, w, at, b.preds.len());
     let s = absent();
@@ -3726,6 +3791,9 @@ function enter_phis(own p: Progress, w: Walk, bi: i32): Progress {
     }
     if (s == absent()) {
       s = maybe();
+    }
+    if (s == zero_in()) {
+      s = 0;
     }
     p = Progress { ...p, state: p.state.with(k, s) };
   }
@@ -3935,7 +4003,7 @@ function unique_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
   if (k < 0 || p.state[k] < free_or(0)) {
     return p;
   }
-  return Progress { ...p, state: p.state.with(k, p.state[k] - free_or(0)) };
+  return Progress { ...p, state: p.state.with(k, p.state[k] - freed_base(p.state[k])) };
 }
 
 // On the edge where a call's result is its operand (effect_kept_or_same),
@@ -4088,8 +4156,10 @@ function took_operand(own p: Progress, w: Walk, result: i32, operand: i32): Prog
   } else if (units(held) >= 1) {
     // The unit that the call took from the operand. The other edge releases
     // it from the operand, so both edges agree on the operand's count.
-    let freed = is_free(held);
-    return Progress { ...p, state: p.state.with(kr, holding(1, freed)).with(ko, holding(units(held) - 1, freed)) };
+    if (is_free(held)) {
+      return Progress { ...p, state: p.state.with(kr, freed_like(1, held)).with(ko, freed_like(units(held) - 1, held)) };
+    }
+    return Progress { ...p, state: p.state.with(kr, 1).with(ko, units(held) - 1) };
   }
   return Progress { ...p, state: p.state.with(kr, held).with(ko, 0) };
 }
@@ -4276,6 +4346,9 @@ function count_input(own p: Progress, w: Walk, a: i32): Fed {
     if (literal(w, w.root[a])) {
       return Fed { p: p, input: free() };
     }
+    if (zero_at(w, a)) {
+      return Fed { p: p, input: zero_in() };
+    }
     return Fed { p: p, input: 0 };
   }
   let st = p.state[k];
@@ -4294,6 +4367,10 @@ function count_input(own p: Progress, w: Walk, a: i32): Fed {
     let in_same = handed(same);
     let in_apart = handed(apart);
     p = Progress { ...p, state: p.state.with(k, twin(o, kept_side(same, in_same), kept_side(apart, in_apart))) };
+    // Where a token is not its box it is null.
+    if (own_token_twin(w, w.root[a], st) && in_apart == 0) {
+      return Fed { p: p, input: freed_like(in_same, null_or(0)) };
+    }
     return Fed { p: p, input: twin(o, in_same, in_apart) };
   }
   if (st == maybe() || st == absent() || st == owed() || st == null_word()) {
@@ -4303,11 +4380,11 @@ function count_input(own p: Progress, w: Walk, a: i32): Fed {
     return Fed { p: p, input: free() };
   }
   if (st >= free_or(0)) {
-    if (st > free_or(0)) {
+    if (st > freed_base(st)) {
       p = Progress { ...p, state: p.state.with(k, st - 1) };
-      return Fed { p: p, input: free_or(1) };
+      return Fed { p: p, input: freed_base(st) + 1 };
     }
-    return Fed { p: p, input: free_or(0) };
+    return Fed { p: p, input: freed_base(st) };
   }
   if (st > 0) {
     p = Progress { ...p, state: p.state.with(k, st - 1) };
@@ -4417,8 +4494,8 @@ function token_fed(own p: Progress, w: Walk, ins: ssa.SInst, a: i32): Fed {
     // A box that is a literal or that another holder shares hands the token
     // nothing. A retain or a release of a literal does nothing, so the box
     // keeps the count of the other paths.
-    if (p.state[kb] >= free_or(0) && p.state[kb] <= free_or(cap())) {
-      p = Progress { ...p, state: p.state.with(kb, p.state[kb] - free_or(0)) };
+    if (p.state[kb] >= free_or(0) && units(p.state[kb]) >= 0) {
+      p = Progress { ...p, state: p.state.with(kb, p.state[kb] - freed_base(p.state[kb])) };
     }
     let held = p.state[kb];
     if (held >= 0 && held <= cap()) {
@@ -4610,7 +4687,9 @@ function retire(own p: Progress, w: Walk, lv: Live, at: i32, n: i32, block: i32,
   for j in 0..n {
     let k = lv.slots[at + j];
     let held = flat(p.state[k]);
-    if (units(held) > 0) {
+    if (units(held) > 0 && is_null_or(held)) {
+      p = Progress { ...p, unproved: p.unproved.with(k, true), ulog: p.ulog.append(k) };
+    } else if (units(held) > 0) {
       p = found(p, w, kind, root_at(w, k), block, util.i32_to_string(units(held)) + " unit(s) still held");
     } else if (held == owed()) {
       p = found(p, w, "spent without a unit", root_at(w, k), block, "its slot was not emptied on this path");
@@ -5998,13 +6077,17 @@ function add_counts(a: i32, b: i32): i32 {
   if (is_free(a) || is_free(b)) {
     let ca = units(a);
     let cb = units(b);
+    let like = b;
+    if (is_null_or(a)) {
+      like = a;
+    }
     if (ca < 0) {
-      return holding(cb, true);
+      return freed_like(cb, like);
     }
     if (cb < 0) {
-      return holding(ca, true);
+      return freed_like(ca, like);
     }
-    return holding(ca + cb, true);
+    return freed_like(ca + cb, like);
   }
   if (a + b > cap()) {
     return maybe();

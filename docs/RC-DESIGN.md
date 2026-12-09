@@ -660,10 +660,16 @@ A store of their address is a word, as for an address into a box. A
 string or aggregate literal is free, and so is a phi of literals: it holds
 no unit, and a retain or a
 release of it does nothing, because every retain and release skips an
-immortal box. A phi input that is zero is not free. Another value can be null on
-the same paths, as the hole and the head of a loop of tail recursion modulo
-cons are. The certifier does not link the two. If zero were free, the head
-holds a unit where it dies on a null path, and that is a false finding
+immortal box. A retain or a release of null also does nothing. A phi of a
+unit and zero, as the payload of an `Option` local, is `null_or(1)`: it holds
+one unit where it is not null (`TestSelfHostRcCertifyZeroPhiInputIsNullOr`).
+A release of it is proved. A reuse token is null where it is not its box.
+Thus as a phi input it is `null_or` of the units where it is its box
+(`TestSelfHostRcCertifyNullSideOfAToken`). A `null_or` value differs from a
+`free_or` value in one way. Another value can be null on the same paths, as
+the hole and the head of a loop of tail recursion modulo cons are. The
+certifier does not link the two. Thus a death that holds a unit, or a release
+without a unit, makes a `null_or` value unproved, not a finding
 (`TestSelfHostRcCertifyZeroJoinedWithAHoleIsNoLeak`). On the edge where a test finds a value null, the value holds no
 unit. A retain or a release of it on that path does nothing (`null_word`). A join takes the count of the other paths
 (`TestSelfHostRcCertifyReleaseOfAProvedNull`). Thus a value is null after a
