@@ -2749,8 +2749,9 @@ pub function update(own m: Model, msg: Msg): own Model {
     },
     PhoneEvent(tagged, arg) => {
       let audio = phone.event(m.phone, android.Posted(tagged, arg));
+      let handed = m.transfer_from.len() > 0 && m.transfer_revision == m.phone.revision && audio.card == m.phone.card;
       let next = finished_phone(m, audio);
-      if (m.transfer_from.len() > 0 && m.transfer_revision == m.phone.revision && audio.card == m.phone.card) {
+      if (handed) {
         return Model { ...next, transfer_revision: audio.revision };
       }
       return next;

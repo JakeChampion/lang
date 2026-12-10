@@ -27019,7 +27019,7 @@ function lu_admitted_lit(fx: LuFn, init: ast.Expr, sl: ast.ExprStructLit, seen: 
   let Some(src) = lu_spread_source(fx, init) else {
     return false;
   };
-  return lu_is_last(fx, src) && lu_owned_name(fx, src.name, seen);
+  return lu_base_is_last(fx, src) && lu_owned_name(fx, src.name, seen);
 }
 
 function lu_owned_last(fx: LuFn, e: ast.Expr, seen: string[]): boolean {
@@ -27235,15 +27235,19 @@ function lu_base_admitted(fx: LuFn, name: string): boolean {
 }
 
 // No run reads the name of `id` after `id`: each later read is in a branch
-// that the run of `id` does not take, or after a return. A holder takes only
-// the fields that can hold a handle, so a read of another field does not
-// count.
+// that the run of `id` does not take, or after a return.
 function lu_is_last(fx: LuFn, id: ast.ExprIdent): boolean {
+  return !lu_read_after(fx, id.name, id.line, id.col);
+}
+
+// `id` is the base of a struct literal. The literal copies the fields that
+// hold no handle, so only a later read of another field counts.
+function lu_base_is_last(fx: LuFn, id: ast.ExprIdent): boolean {
   let fields = lu_taken_fields(fx, id);
   if (fields.len() > 0) {
     return !lu_paths_read_after(fx, id, fields);
   }
-  return !lu_read_after(fx, id.name, id.line, id.col);
+  return lu_is_last(fx, id);
 }
 
 // The fields of the struct at `id` that can hold a handle. Empty for a value
@@ -27942,15 +27946,23 @@ function lu_call_repeats_binding(st: ast.Stmt, call: ast.Expr, site: LuSite, lif
 
 // Whether the name can be read again on some path after the statement that
 // holds the call. A path that reaches the end of a loop body, or continues,
-// comes back to every use in that loop. A value that holds an own parameter
-// takes only the fields that can hold a handle, so a read of another field
-// is no read of what it took.
+// comes back to every use in that loop. A struct literal with an own
+// parameter as its base takes only the fields that can hold a handle, so a
+// read of another field is no read of what it took.
+// `e` is a struct literal with the name as its base.
+function lu_is_base_of(e: ast.Expr, name: string): boolean {
+  if let ast.ExprStructLit(sl) = e {
+    return sl.has_base && ow_ident_name(sl.base) == name;
+  }
+  return false;
+}
+
 function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIdent): boolean {
   if (site.frames.len() == 0) {
     return true;
   }
   let fields: string[] = [];
-  if (site.stored && lu_own_param(fx, aid.name)) {
+  if (site.stored && lu_own_param(fx, aid.name) && lu_is_base_of(call, aid.name)) {
     fields = lu_taken_fields(fx, aid);
   }
   let inner = site.frames[site.frames.len() - 1];

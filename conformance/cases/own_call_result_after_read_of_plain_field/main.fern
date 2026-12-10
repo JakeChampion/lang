@@ -1,6 +1,7 @@
-// A call that borrows an own parameter can hold only the fields of the
-// parameter that can hold a handle. A later read of a field that holds no
-// handle does not keep the parameter, so the result of the call is owned.
+// A call that borrows an own parameter at the last read of the parameter
+// gives an owned result. A struct literal with the parameter as its base
+// copies the fields that hold no handle, so a later read of such a field does
+// not keep the parameter.
 
 struct Tools { page: string, k: i32 }
 struct Model { log: Cell[Option[Writer]], n: i32, from: string, tools: Tools }
@@ -15,9 +16,10 @@ function with_tools(m: Model, t: Tools): Model {
 }
 
 function after_call(own m: Model): own Model {
+  let n = m.n;
   let next = send(m, "a");
-  if (m.n > 0) {
-    return Model { ...next, n: m.n + 1 };
+  if (n > 0) {
+    return Model { ...next, n: n + 1 };
   }
   return next;
 }
