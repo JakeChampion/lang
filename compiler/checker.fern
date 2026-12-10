@@ -30552,14 +30552,10 @@ function ow_self_move_admits(target: string, value: ast.Expr, ctx: OwnCtx): bool
 }
 
 function ow_ident_name(e: ast.Expr): string {
-  match (e) {
-    ast.ExprIdent(id) => {
-      return id.name;
-    },
-    _ => {
-      return "";
-    }
+  if let ast.ExprIdent(id) = e {
+    return id.name;
   }
+  return "";
 }
 
 function ow_is_field_read(e: ast.Expr, target: string, field: string): boolean {
@@ -33451,17 +33447,10 @@ function ow_value_elem_params(fn: ast.FuncDecl, borrowed: string[], ofuncs: OwnF
 }
 
 function ow_value_element_iter(e: ast.Expr, values: string[]): boolean {
-  match (e) {
-    ast.ExprIdent(id) => {
-      return util.has_str(values, id.name);
-    },
-    ast.ExprSlice(sl) => {
-      return ow_value_element_iter(sl.array, values);
-    },
-    _ => {
-      return false;
-    }
+  if let ast.ExprSlice(sl) = e {
+    return ow_value_element_iter(sl.array, values);
   }
+  return util.has_str(values, ow_ident_name(e));
 }
 
 // A variant constructor carries its payload, so its result borrows what the
@@ -34379,18 +34368,7 @@ function ow_body_lenders(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.Na
     }
   }
   let index = util.name_index(part_names);
-  let asked = kind;
-  for fn in mod.funcs {
-    if (fn.receiver_name.len() > 0 || !borrows.has(fn.name)) {
-      continue;
-    }
-    let k = lenders.names.find(fn.name);
-    for i in 0..fn.params.len() {
-      if (!lu_lends(kind[k], i) && ow_state_can_lend(fn, fn.params[i], lenders.decls)) {
-        asked = asked.with(k, OwnLend { ...asked[k], lend: asked[k].lend.with(i, true) });
-      }
-    }
-  }
+  let asked = ow_asked_rows(mod, borrows, lenders);
   let changed = true;
   while (changed) {
     changed = false;
@@ -34810,6 +34788,24 @@ function ow_lenders_within(own lenders: OwnLenders, body: OwnLenders): OwnLender
     methods = methods.with(k, ow_row_within(methods[k], body, methods[k].receiver + "." + methods[k].name));
   }
   return OwnLenders { ...lenders, rows: rows, methods: methods, parts: body.parts, part_names: body.part_names };
+}
+
+// The rows of the parameters whose bodies the lend rows read: a parameter
+// that can lend a handle, or that can share a cell or a function value.
+function ow_asked_rows(mod: parser.Module, borrows: util.NameIndex, lenders: OwnLenders): OwnLend[] {
+  let asked = lenders.rows;
+  for fn in mod.funcs {
+    if (fn.receiver_name.len() > 0 || !borrows.has(fn.name)) {
+      continue;
+    }
+    let k = lenders.names.find(fn.name);
+    for i in 0..fn.params.len() {
+      if (!lu_lends(asked[k], i) && ow_state_can_lend(fn, fn.params[i], lenders.decls)) {
+        asked = asked.with(k, OwnLend { ...asked[k], lend: asked[k].lend.with(i, true) });
+      }
+    }
+  }
+  return asked;
 }
 
 // The result can share a cell or a function value with a parameter that the
