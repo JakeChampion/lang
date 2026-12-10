@@ -194,7 +194,7 @@ function copy(own w: Work, dst: Ref, src: Ref, n: i32): Work {
 // A copy of `w` that the caller can give to a function that takes it. The
 // arrays are shared until one of the two is written.
 function clone(w: Work): Work {
-  return Work { c: w.c, b: w.b, ctx: w.ctx, band_e: w.band_e };
+  return Work { c: w.c.copy(), b: w.b, ctx: w.ctx, band_e: w.band_e };
 }
 ```
 

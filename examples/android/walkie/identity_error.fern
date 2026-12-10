@@ -9,5 +9,5 @@ function view(reason: string, screen: ui.Screen): ui.El[boolean] {
 }
 
 pub function program(): ui.Program[string, boolean] {
-  return ui.program[string, boolean](view, (own reason: string, message: boolean): string => reason);
+  return ui.program[string, boolean](view, (own reason: string, message: boolean): own string => reason);
 }

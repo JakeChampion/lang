@@ -79,7 +79,7 @@ function removed(m: Model, i: i32): Model {
   return Model { ...m, items: rest };
 }
 
-pub function update(own m: Model, msg: Msg): Model {
+pub function update(own m: Model, msg: Msg): own Model {
   match (msg) {
     Draft(text) => {
       return Model { ...m, draft: text };

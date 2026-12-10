@@ -25,7 +25,7 @@ function times(n: i32): string {
   return "times";
 }
 
-pub function update(own m: Model, msg: Msg): Model {
+pub function update(own m: Model, msg: Msg): own Model {
   match (msg) {
     Add => {
       return Model { count: m.count + 1 };

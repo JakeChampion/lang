@@ -1579,11 +1579,11 @@ function out_file(own ps: Parser, f: string): (i32, Parser) {
   }
   let w = ps.writers[0];
   if (f == "/dev/stderr") {
-    w = Out { w: stderr(), h: buf_new(256), kind: OUT_STDERR, name: f, err: cell_new(None), ls: None };
+    w = Out { sink: Direct(stderr()), h: buf_new(256), kind: OUT_STDERR, name: f, err: cell_new(None) };
   } else if (f != "/dev/stdout") {
     match (open_writer(f)) {
       Ok(fw) => {
-        w = Out { w: fw, h: buf_new(FILE_BLOCK), kind: OUT_FILE, name: f, err: cell_new(None), ls: None };
+        w = Out { sink: Direct(fw), h: buf_new(FILE_BLOCK), kind: OUT_FILE, name: f, err: cell_new(None) };
       },
       Err(e) => {
         fail(q(f) + ": " + why(e));
@@ -3773,7 +3773,11 @@ function mode_string(m: u32): string {
 // An output of the run. Standard output keeps a large buffer, a file keeps
 // the buffer of stdio, and standard error has none. `err` keeps the first
 // error of a write.
-struct Out { w: Writer, h: usize, kind: i32, name: string, err: Cell[Option[IoError]], ls: Option[Cell[gnu.Stdio]] }
+// An output writes its buffer to its writer, or -ls writes through a stream
+// that holds the writer.
+enum Sink { Direct(Writer), Listed(Cell[gnu.Stdio]) }
+
+struct Out { sink: Sink, h: usize, kind: i32, name: string, err: Cell[Option[IoError]] }
 
 const OUT_STDOUT: i32 = 0;
 
@@ -3797,9 +3801,39 @@ function write_out(o: Out, n: i32): void {
   if let Some(_) = o.err.get() {
     return;
   }
-  let res = if (n < bytes.len()) { o.w.write_bytes(__bytes_range(bytes, 0, n)) } else { o.w.write_bytes(bytes) };
+  let Direct(w) = o.sink else {
+    return;
+  };
+  let res = if (n < bytes.len()) { w.write_bytes(__bytes_range(bytes, 0, n)) } else { w.write_bytes(bytes) };
   if let Err(e) = res {
     o.err.set(Some(e));
+  }
+}
+
+// Gives each output that `lists` marks a stream for -ls. The stream takes the
+// writer of the output.
+function with_streams(own outs: Out[], lists: boolean[]): Out[] {
+  let made: Out[] = [];
+  let k = 0;
+  for o in outs {
+    if (lists[k]) {
+      made = made.append(listed(o));
+    } else {
+      made = made.append(o);
+    }
+    k += 1;
+  }
+  return made;
+}
+
+function listed(own o: Out): Out {
+  match (o.sink) {
+    Direct(w) => {
+      return Out { sink: Listed(cell_new(gnu.stdio_for(w))), h: o.h, kind: o.kind, name: o.name, err: o.err };
+    },
+    Listed(stream) => {
+      return Out { sink: Listed(stream), h: o.h, kind: o.kind, name: o.name, err: o.err };
+    }
   }
 }
 
@@ -3808,7 +3842,7 @@ function flush_stdout(outs: Out[]): void {
 }
 
 function flush_stream(o: Out): void {
-  if let Some(stream) = o.ls {
+  if let Listed(stream) = o.sink {
     let s = stream.get().fflush();
     if let Some(e) = s.err {
       o.err.set(Some(e));
@@ -3871,7 +3905,7 @@ function list_result(outs: Out[], o: Out, stream: Cell[gnu.Stdio], s: gnu.Stdio,
 
 function emit_line(r: Run, dest: i32, s: string, end: i32): void {
   let o = r.outs[dest];
-  if let Some(stream) = o.ls {
+  if let Listed(stream) = o.sink {
     list_field(r.outs, o, stream, s, 0);
     list_field(r.outs, o, stream, if (end == 0) { "\x00" } else { "\n" }, 0);
     return;
@@ -4029,7 +4063,7 @@ function run_format(p: Prog, own r0: Run, f: Fmt, dest: i32): Run {
   let h = o.h;
   for piece in f.pieces {
     if (piece.dir == 0) {
-      if let Some(stream) = o.ls {
+      if let Listed(stream) = o.sink {
         list_result(r.outs, o, stream, stream.get().fwrite_bytes(piece.text), FORMAT_STAGE);
       } else {
         buf_push_bytes_range(h, piece.text, 0, piece.text.len());
@@ -4037,14 +4071,14 @@ function run_format(p: Prog, own r0: Run, f: Fmt, dest: i32): Run {
       continue;
     }
     if (piece.dir == STOP_DIR) {
-      if let Some(stream) = o.ls {
+      if let Listed(stream) = o.sink {
         list_result(r.outs, o, stream, stream.get().fflush(), FORMAT_STAGE);
       }
       break;
     }
     let (s, r2) = directive(p, r, piece);
     r = r2;
-    if let Some(stream) = o.ls {
+    if let Listed(stream) = o.sink {
       list_field(r.outs, o, stream, s, FORMAT_STAGE);
     } else {
       buf_push(h, s);
@@ -4497,7 +4531,7 @@ function eval_action(p: Prog, n: Node, own r: Run): Run {
   }
   if (k == A_LS) {
     let dest = out_dest(p, n.b);
-    if let Some(stream) = r.outs[dest].ls {
+    if let Listed(stream) = r.outs[dest].sink {
       return set_ok(ls_line(p, r, dest, stream), true);
     }
     fail("missing listing stream");
@@ -5354,7 +5388,7 @@ function main(): i32 {
     paths = paths.append(argv[i]);
     i += 1;
   }
-  let stdout_out = Out { w: stdout(), h: buf_new(STDOUT_CHUNK), kind: OUT_STDOUT, name: "standard output", err: cell_new(None), ls: None };
+  let stdout_out = Out { sink: Direct(stdout()), h: buf_new(STDOUT_CHUNK), kind: OUT_STDOUT, name: "standard output", err: cell_new(None) };
   let ps = Parser { start_paths: paths, argv: argv, i: i, o: o2, nodes: [], toks: [], globs: [], rxs: [], fmts: [], outs: [OutSpec { name: "" }], execs: [], has_action: false, first_test: "", last_arg: "", last_pred: "", names: false, writers: [stdout_out] };
   while (ps.i < ps.argv.len()) {
     ps = parse_one(ps);
@@ -5365,23 +5399,25 @@ function main(): i32 {
   let fmts = ps.fmts;
   let outs = ps.outs;
   let execs = ps.execs;
-  let writers = ps.writers;
+  let lists: boolean[] = [];
+  for o in ps.writers {
+    lists = lists.append(false);
+  }
   for node in ps.nodes {
     if (node.kind == A_LS) {
-      let index = if (writers[node.b].kind == OUT_STDOUT) { 0 } else { node.b };
-      let o = writers[index];
-      if (o.ls.is_none()) {
-        writers = writers.with(index, Out { ...o, ls: Some(cell_new(gnu.stdio_for(o.w))) });
+      lists = lists.with(if (ps.writers[node.b].kind == OUT_STDOUT) { 0 } else { node.b }, true);
+    }
+  }
+  let writers = with_streams(ps.writers, lists);
+  if let Listed(stream) = writers[0].sink {
+    for j in 1..writers.len() {
+      if (writers[j].kind == OUT_STDOUT) {
+        writers = writers.with(j, Out { ...writers[j], sink: Listed(stream) });
       }
     }
   }
-  for j in 1..writers.len() {
-    if (writers[j].kind == OUT_STDOUT) {
-      writers = writers.with(j, Out { ...writers[j], ls: writers[0].ls });
-    }
-  }
   let needs_names = ps.names;
-  let (root0, nodes0) = build_tree(ps);
+  let (root0, nodes0) = build_tree(Parser { ...ps, writers: [] });
   let (preds, root) = optimise(nodes0, root0, opts, execs);
   let nodes: Node[] = [];
   for pd in preds {

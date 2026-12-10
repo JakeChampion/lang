@@ -385,7 +385,8 @@ function test_stranger_gets_no_proof(): test.TestOutcome {
 
 // A phone that forgets its known phones shows the string again.
 function test_forgotten_phone_shows_the_string(): test.TestOutcome {
-  let s = run_nodes([node.forget(first_phone([key_of(2)])), second_phone([key_of(1)])], Network { loss: 0i64, delay: 5i64, jitter: 0i64 }, [], 5000i64);
+  let first = first_phone([key_of(2)]);
+  let s = run_nodes([node.forget(first), second_phone([key_of(1)])], Network { loss: 0i64, delay: 5i64, jitter: 0i64 }, [], 5000i64);
   return test.assert_eq(shows_code(s.nodes[0]).to_string() + " " + shows_code(s.nodes[1]).to_string(), "true true");
 }
 

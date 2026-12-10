@@ -2497,7 +2497,7 @@ function audio_editor_update(own m: Model, msg: Msg): Model {
   return m;
 }
 
-pub function update(own m: Model, msg: Msg): Model {
+pub function update(own m: Model, msg: Msg): own Model {
   match (msg) {
     EditAudio(_) | CloseAudioEditor | WaveReady(_, _) | AudioTrim(_, _) | AudioMarker(_) | AddAudioMarker | DropAudioMarker(_) | ToggleMatchAudio | RenderAudio | AudioRendered(_, _) => {
       return audio_editor_update(m, msg);
@@ -2647,7 +2647,8 @@ pub function update(own m: Model, msg: Msg): Model {
           }
           let saved = m.playback_tools.saved;
           let keep = saved.collections.filter((item: listening.Collection): boolean => item.name != edit.id);
-          return use_personal(set_saved(m, listening.Saved { ...saved, collections: keep }), "");
+          let next = set_saved(m, listening.Saved { ...saved, collections: keep });
+          return use_personal(next, "");
         }
         if (!edit.busy && edit.id.len() > 0 && m.token.len() > 0) {
           if (edit.confirm) {
@@ -2749,8 +2750,9 @@ pub function update(own m: Model, msg: Msg): Model {
     },
     PhoneEvent(tagged, arg) => {
       let audio = phone.event(m.phone, android.Posted(tagged, arg));
+      let handed = m.transfer_from.len() > 0 && m.transfer_revision == m.phone.revision && audio.card == m.phone.card;
       let next = finished_phone(m, audio);
-      if (m.transfer_from.len() > 0 && m.transfer_revision == m.phone.revision && audio.card == m.phone.card) {
+      if (handed) {
         return Model { ...next, transfer_revision: audio.revision };
       }
       return next;
@@ -3005,7 +3007,8 @@ pub function update(own m: Model, msg: Msg): Model {
     },
     SelectPlayer(id) => {
       let state = if (m.on_phone) { phone.stop(m.phone) } else { m.phone };
-      return read_playback(request_playback(Model { ...m, target_open: false, selected: id, on_phone: false, phone: state, device_status: None, device_note: "" }));
+      let next = request_playback(Model { ...m, target_open: false, selected: id, on_phone: false, phone: state, device_status: None, device_note: "" });
+      return read_playback(next);
     },
     SelectPhone => {
       return request_playback(Model { ...m, target_open: false, selected: "", on_phone: true });
@@ -3201,7 +3204,8 @@ pub function update(own m: Model, msg: Msg): Model {
       if (m.playback_tools.saved.kids && !listening.favourite(m.playback_tools.saved, id)) {
         return m;
       }
-      return stream_card(phone_target(m), id, "", "");
+      let target = phone_target(m);
+      return stream_card(target, id, "", "");
     },
     BookmarkHere => {
       return Model { ...m, playback_tools: PlaybackTools { ...m.playback_tools, naming_bookmark: true, bookmark_name: "" } };
@@ -3378,7 +3382,8 @@ pub function update(own m: Model, msg: Msg): Model {
       return Model { ...m, phone: phone, playback_tools: PlaybackTools { ...m.playback_tools, sleep_at: 0i64 } };
     },
     ResumeBookmark(mark) => {
-      return stream_at(phone_target(m), mark.item.id, mark.chapter, mark.key, mark.position);
+      let target = phone_target(m);
+      return stream_at(target, mark.item.id, mark.chapter, mark.key, mark.position);
     },
     RemoveBookmark(id, name) => {
       let tools = m.playback_tools;
@@ -3429,11 +3434,12 @@ pub function update(own m: Model, msg: Msg): Model {
     },
     OpenNowPlaying => {
       let volume = m.now_playing.playback.map((state: player_status.Playback): i32 => state.volume).unwrap_or(-1);
-      let view = Model { ...m, now_open: true, expanded_art: None, volume: if (!m.on_phone && volume >= 0) { volume } else { m.volume } };
-      if (!m.on_phone && can_control(m)) {
-        return Model { ...view, device_note: "Reading player status…", job: Some(ReadDeviceStatus(m.generation, m.token, m.selected)) };
+      let reads_status = !m.on_phone && can_control(m);
+      let shown = if (!m.on_phone && volume >= 0) { volume } else { m.volume };
+      if (reads_status) {
+        return Model { ...m, now_open: true, expanded_art: None, volume: shown, device_note: "Reading player status…", job: Some(ReadDeviceStatus(m.generation, m.token, m.selected)) };
       }
-      return view;
+      return Model { ...m, now_open: true, expanded_art: None, volume: shown };
     },
     CloseNowPlaying => {
       return Model { ...m, now_open: false, expanded_art: None };
@@ -5806,7 +5812,7 @@ function back_message(m: Model): Option[Msg] {
 }
 
 pub function program(open_browser: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], persist: (Option[api.Session]) => boolean, output: phone.Output, disk: offline.Output, store: (listening.Saved) => boolean): ui.Program[Model, Msg] {
-  return ui.program(view, update).with_visible(visible_posters).with_system(system).with_effects((m: Model): Model => effects(m, open_browser, decode, persist, output, disk, store)).with_jobs(start_job).with_tick(wait, Msg.Tick).with_back(back_message).with_close((own m: Model): own Model => {
+  return ui.program(view, update).with_visible(visible_posters).with_system(system).with_effects((own m: Model): own Model => effects(m, open_browser, decode, persist, output, disk, store)).with_jobs(start_job).with_tick(wait, Msg.Tick).with_back(back_message).with_close((own m: Model): own Model => {
     close_pipe(m.cover_stop);
     if (!m.tools_page.busy) {
       panel_tools.clear_audio(m.tools_page.draft);

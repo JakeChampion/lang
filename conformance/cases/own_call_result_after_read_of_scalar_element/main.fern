@@ -1,0 +1,41 @@
+// A read of an element of a scalar type is a copy. The owner has no loan
+// after it, so the owner can take back the call result that holds it.
+struct Sock { fd: i32 }
+
+function (own self: Sock) close(): i32 {
+  return self.fd;
+}
+
+struct Conns { socks: Sock[], deadlines: i64[], lent: i32 }
+
+trait Driver { function (self: Self) recv(n: i32): i32; }
+
+struct Fake { n: i32 }
+
+impl Driver for Fake {
+  function (self: Self) recv(n: i32): i32 {
+    return self.n + n;
+  }
+}
+
+function plain[D: Driver](drv: D, c: Conns, at: i32): (Conns, boolean) {
+  return (Conns { ...c, lent: drv.recv(at) }, false);
+}
+
+function proxy[D: Driver](drv: D, own c: Conns, at: i32): (Conns, boolean) {
+  let deadline: i64 = c.deadlines[at];
+  let read: (Conns, boolean) = plain(drv, c, at);
+  let lent: i32 = read.0.lent;
+  if (lent == at) {
+    lent = 0 - 1;
+  }
+  c = Conns { ...read.0, lent: lent, deadlines: read.0.deadlines.with(at, deadline + 1) };
+  return (c, read.1);
+}
+
+function main(): void {
+  let r = proxy(Fake { n: 0 }, Conns { socks: [Sock { fd: 3 }], deadlines: [7, 9], lent: 0 }, 1);
+  print(r.0.lent);
+  print(r.0.deadlines[1]);
+  print(r.0.socks.len());
+}

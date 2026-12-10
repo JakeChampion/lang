@@ -147,10 +147,10 @@ function __hex(v: u64): string {
 
 // One side of a conversation with a plugin: where stanzas go, and the
 // stanzas that come back.
-pub struct Conn { w: Writer, r: Reader, src: source.Src, fd: i32, pid: i32, name: string, debug: boolean }
+pub struct Conn { w: Writer, src: source.Src, fd: i32, pid: i32, name: string, debug: boolean }
 
 pub function conn_of(r: Reader, w: Writer, name: string): Conn {
-  return Conn { w: w, r: r, src: source.plain(source.open_raw(r, "|0")), fd: r.fd, pid: 0, name: name, debug: false };
+  return Conn { w: w, src: source.plain(source.open_raw(r, "|0")), fd: r.fd, pid: 0, name: name, debug: false };
 }
 
 // The writes of Go's Stanza.Marshal: the prefix, the type, each argument,
@@ -343,7 +343,7 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
 // wait for it.
 pub function close(own c: Conn): void {
   c.w.close();
-  c.r.close();
+  source.close(c.src);
   signal.send(c.pid, SIGINT);
   proc_waitpid(c.pid);
   signal.default(SIGPIPE);

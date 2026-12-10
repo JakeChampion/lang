@@ -937,7 +937,7 @@ function send_copied(c: SendCopies, key: i64): Option[Value] {
   return Some(c.values[i]);
 }
 
-function send_keep(own c: SendCopies, key: i64, v: Value): Sent {
+function send_keep(c: SendCopies, key: i64, v: Value): Sent {
   if (key == 0i64) {
     return Sent { value: v, copies: c };
   }
@@ -952,7 +952,7 @@ function send_copy_value(heap: interpheap.Heap, v: Value): Value {
   return send_copy_part(heap, v, SendCopies { at: map_new(0), values: [] }).value;
 }
 
-function send_copy_array(heap: interpheap.Heap, a: VArr, own c: SendCopies): Sent {
+function send_copy_array(heap: interpheap.Heap, a: VArr, c: SendCopies): Sent {
   if (a.view) {
     let els = send_copy_parts(heap, arr_els(a), c);
     return Sent { value: v_arr_of(heap, els.values, a.elem), copies: els.copies };
@@ -970,7 +970,7 @@ function send_copy_array(heap: interpheap.Heap, a: VArr, own c: SendCopies): Sen
   return send_keep(els.copies, key, v_arr_of(heap, els.values, a.elem));
 }
 
-function send_copy_part(heap: interpheap.Heap, v: Value, own c: SendCopies): Sent {
+function send_copy_part(heap: interpheap.Heap, v: Value, c: SendCopies): Sent {
   match (v) {
     VArr(a) => {
       return send_copy_array(heap, a, c);
@@ -1003,7 +1003,7 @@ function send_copy_part(heap: interpheap.Heap, v: Value, own c: SendCopies): Sen
   }
 }
 
-function send_copy_parts(heap: interpheap.Heap, values: Value[], own c: SendCopies): SentParts {
+function send_copy_parts(heap: interpheap.Heap, values: Value[], c: SendCopies): SentParts {
   let out: Value[] = [];
   let copies = c;
   for value in values {
@@ -2673,7 +2673,7 @@ struct Got { value: Value, seen: Value[] }
 
 struct GotParts { values: Value[], seen: Value[] }
 
-function cell_parts_value(s: string, at: Cell[i32], edges: interpheap.Root[], heap: interpheap.Heap, own seen: Value[]): GotParts {
+function cell_parts_value(s: string, at: Cell[i32], edges: interpheap.Root[], heap: interpheap.Heap, seen: Value[]): GotParts {
   let n = cell_hex_value(s, at) as i32;
   let out: Value[] = [];
   let known = seen;
@@ -2685,7 +2685,7 @@ function cell_parts_value(s: string, at: Cell[i32], edges: interpheap.Root[], he
   return GotParts { values: out, seen: known };
 }
 
-function cell_any_value(s: string, at: Cell[i32], edges: interpheap.Root[], heap: interpheap.Heap, own seen: Value[]): Got {
+function cell_any_value(s: string, at: Cell[i32], edges: interpheap.Root[], heap: interpheap.Heap, seen: Value[]): Got {
   let tag = s[at.get()] as i32;
   at.set(at.get() + 1);
   if (tag == 82) {
@@ -2716,7 +2716,7 @@ function cell_key(heap: interpheap.Heap, keyed: boolean): i64 {
   return 0i64;
 }
 
-function cell_compound_value(s: string, at: Cell[i32], edges: interpheap.Root[], heap: interpheap.Heap, own seen: Value[], keyed: boolean): Got {
+function cell_compound_value(s: string, at: Cell[i32], edges: interpheap.Root[], heap: interpheap.Heap, seen: Value[], keyed: boolean): Got {
   let tag = s[at.get()] as i32;
   at.set(at.get() + 1);
   if (tag == 97) {
@@ -6583,7 +6583,7 @@ function take_field(fa: ast.ExprFieldAccess, own env: Env): ExprResult {
   };
   let q = qid.name;
   let (depth, i, _) = env.slot_of(q, 0);
-  let whole = env.slot_at(depth, i);
+  let whole = unsafe { share_unchecked(env.slot_at(depth, i)) };
   env = env.write_slot(depth, i, moved_value(q));
   let VStruct(sv) = whole else {
     return with_env(v_err("take_field: not a struct"), env);
@@ -6595,7 +6595,7 @@ function take_field(fa: ast.ExprFieldAccess, own env: Env): ExprResult {
 }
 
 // What a slot holds after its value moved out. No later read reaches it.
-function moved_value(name: string): Value {
+function moved_value(name: string): own Value {
   return v_err("read of `" + name + "` after its last use");
 }
 
@@ -11897,7 +11897,7 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: boolea
       }
       let pass = true;
       if (arm.has_guard) {
-        let gv_r = eval_expr(arm.guard, bodyEnv);
+        let gv_r = eval_expr(arm.guard, unsafe { share_unchecked(bodyEnv) });
         bodyEnv = gv_r.env;
         let gv = gv_r.value;
         if (is_err(gv)) {

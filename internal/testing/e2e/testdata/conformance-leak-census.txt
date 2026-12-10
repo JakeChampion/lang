@@ -854,10 +854,15 @@ own_arg_from_call_with_handle_free_borrowed_param    0
 own_arg_in_for_header                                0
 own_arg_redeclared_fresh_local_and_owned_alias       0
 own_array_of_handles_swaps                           0
+own_call_result_after_read_of_plain_field            0
+own_call_result_after_read_of_scalar_element         0
+own_call_result_reads_a_borrowed_argument            0
 own_cell_gives_its_content_to_replace                0
 own_cell_leaves_the_function_with_owned_content      0
+own_cell_takes_value_of_nested_match                 0
 own_consume_borrowed_tail                            0
 own_consuming_match                                  0
+own_destructured_call_result_reads_a_borrowed_argument 0
 own_field_move_after_whole_mention                   0
 own_field_move_in_one_branch                         0
 own_field_moves_beside_a_sibling_branch_read         0
@@ -889,6 +894,7 @@ own_param_superseded_field_let                       0
 own_param_superseded_field_nested                    0
 own_parameter_compared_then_moved                    0
 own_parameter_takes_a_string_literal                 0
+own_receiver_update_reads_scalar_of_receiver         0
 own_self_reassign_move                               0
 own_stored_value_moves_a_replaced_local              0
 own_struct_update_reuse                              0

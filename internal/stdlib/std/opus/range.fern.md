@@ -518,6 +518,19 @@ pub function (c: Coder) encoding(): boolean {
   }
 }
 
+// A second coder in the same state. The two share the buffer until one of
+// them writes to it.
+pub function (c: Coder) copy(): Coder {
+  match (c) {
+    Encoding(e) => {
+      return Encoding(Encoder { ...e });
+    },
+    Decoding(d) => {
+      return Decoding(Decoder { ...d });
+    }
+  }
+}
+
 pub function (c: Coder) tell(): i32 {
   match (c) {
     Encoding(e) => {

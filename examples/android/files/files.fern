@@ -1157,7 +1157,7 @@ function browse_update(own m: Model, msg: Msg): Model {
   }
 }
 
-pub function update(own m: Model, msg: Msg): Model {
+pub function update(own m: Model, msg: Msg): own Model {
   let idle = Model { ...m, job: None };
   match (msg) {
     Paste | Planned(_, _) | Advanced(_, _) | StopTask => {
@@ -1843,5 +1843,5 @@ function system(event: android.Event): Option[Msg] {
 }
 
 pub function program(platform: Platform): ui.Program[Model, Msg] {
-  return ui.program(view, update).with_jobs(start_job).with_effects((m: Model): Model => effects(m, platform)).with_back(back).with_system(system).with_theme(theme);
+  return ui.program(view, update).with_jobs(start_job).with_effects((own m: Model): own Model => effects(m, platform)).with_back(back).with_system(system).with_theme(theme);
 }

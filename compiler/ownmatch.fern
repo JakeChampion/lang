@@ -4,6 +4,7 @@ import "./ast";
 import "./astwalk";
 import "./parser";
 import "./astbuild";
+import "./util";
 
 function tuple_pattern(a: ast.TupArm): ast.Pattern {
   if (a.is_wild) {
@@ -54,8 +55,8 @@ function visit(st: ast.Stmt, count: i32): (ast.Stmt, i32, boolean) {
 
 // A value match with a nested pattern is a block of three statements: a
 // local for the value, the match, and a return of the local. Its lowered
-// arms assign to the local. The arms as written end in their value, so the
-// block of the source form is the match alone.
+// arms assign to the local. Where the arms as written end in their value,
+// the block of the source form is the match alone.
 function value_block(e: ast.Expr): Option[ast.Expr] {
   let ast.ExprCall(c) = e else {
     return None;
@@ -69,20 +70,26 @@ function value_block(e: ast.Expr): Option[ast.Expr] {
   let ast.StmtVar(v) = lm.body[0] else {
     return None;
   };
-  let ast.StmtMatch(m) = lm.body[1] else {
-    return None;
-  };
+  let (written, _, sugared_match) = visit(lm.body[1], 0);
   let ast.StmtReturn(r) = lm.body[2] else {
     return None;
   };
   let ast.ExprIdent(id) = r.value else {
     return None;
   };
-  if (id.name != v.name || !parser.is_value_local_name(v.name) || m.sugar.len() == 0) {
+  if (id.name != v.name || !parser.is_value_local_name(v.name) || !sugared_match) {
     return None;
   }
-  let body: ast.Stmt[] = [match_source(m.scrutinee, m.sugar, m.line, m.col, m.origin)];
+  let none: string[] = [];
+  if (util.has_str(astwalk.fold_stmt_nodes(written, none, astwalk.assign_target_of, same_names, astwalk.descend_all), v.name)) {
+    return None;
+  }
+  let body: ast.Stmt[] = [written];
   return Some(ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: body }) }));
+}
+
+function same_names(e: ast.Expr, own names: string[]): string[] {
+  return names;
 }
 
 function keep(e: ast.Expr, count: i32): (ast.Expr, i32, boolean) {
@@ -101,7 +108,7 @@ pub function source(body: ast.Stmt[]): ast.Stmt[] {
 }
 
 // Some statement in body still holds the match it was written as.
-function sugared(body: ast.Stmt[]): boolean {
+pub function sugared(body: ast.Stmt[]): boolean {
   for st in body {
     if (astwalk.fold_stmt_nodes(st, false, sugared_stmt, no_sugar, astwalk.descend_all)) {
       return true;
