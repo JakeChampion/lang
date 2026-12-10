@@ -53,7 +53,7 @@ pub function open_raw(r: Reader, name: string): Raw {
   return Raw { r: Some(r), name: name, buf: [], pos: 0, fail: None, read: 0i64, tee: false };
 }
 
-pub function raw_bytes(b: u8[]): Raw {
+pub function raw_bytes(b: u8[]): own Raw {
   return Raw { r: None, name: "", buf: b, pos: 0, fail: None, read: b.len() as i64, tee: false };
 }
 

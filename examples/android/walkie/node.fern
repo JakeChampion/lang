@@ -236,7 +236,7 @@ function log(own n: Node, line: string): Node {
   return Node { ...n, logs: n.logs.append(line) };
 }
 
-function to_peer(own n: Node, data: u8[][]): Node {
+function to_peer(own n: Node, data: u8[][]): own Node {
   let out = n.out;
   for d in data {
     out = out.append(Datagram { broadcast: false, data: d });

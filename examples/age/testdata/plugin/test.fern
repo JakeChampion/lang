@@ -123,7 +123,9 @@ function main(): i32 {
   };
   let (machine, _) = pluginserver.machine_of(flags);
   if let Some(answer) = broken_answer(machine) {
-    read_all(plugin.conn_of(stdin(), stdout(), "test"));
+    let r = stdin();
+    let w = stdout();
+    read_all(plugin.conn_of(r, w, "test"));
     stdout().write(answer);
     if (mode() == "crash") {
       return 1;

@@ -6595,7 +6595,7 @@ function take_field(fa: ast.ExprFieldAccess, own env: Env): ExprResult {
 }
 
 // What a slot holds after its value moved out. No later read reaches it.
-function moved_value(name: string): Value {
+function moved_value(name: string): own Value {
   return v_err("read of `" + name + "` after its last use");
 }
 

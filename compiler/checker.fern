@@ -25899,15 +25899,7 @@ function ow_fresh_arg(a: ast.Expr, ctx: OwnCtx): boolean {
     return name.len() > 0 && !ow_name_bound(ctx, name) && ctx.scope.has_sig(name);
   }
   if let ast.ExprCall(c) = a {
-    if (ow_call_checked_result(c, ctx.scope)) {
-      return true;
-    }
-    // A constant that a qualifier names is not a new value.
-    if let ast.ExprFieldAccess(fa) = c.callee {
-      if (c.args.len() == 0 && assoc_call_req(fa.obj, fa.field, ctx.scope, fa.const_read).found) {
-        return false;
-      }
-    }
+    return ow_call_checked_result(c, ctx.scope);
   }
   if (ow_ident_name(a).len() > 0 || ow_reads_a_part(a)) {
     return false;

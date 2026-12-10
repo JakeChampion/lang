@@ -2647,7 +2647,8 @@ pub function update(own m: Model, msg: Msg): own Model {
           }
           let saved = m.playback_tools.saved;
           let keep = saved.collections.filter((item: listening.Collection): boolean => item.name != edit.id);
-          return use_personal(set_saved(m, listening.Saved { ...saved, collections: keep }), "");
+          let next = set_saved(m, listening.Saved { ...saved, collections: keep });
+          return use_personal(next, "");
         }
         if (!edit.busy && edit.id.len() > 0 && m.token.len() > 0) {
           if (edit.confirm) {
@@ -3006,7 +3007,8 @@ pub function update(own m: Model, msg: Msg): own Model {
     },
     SelectPlayer(id) => {
       let state = if (m.on_phone) { phone.stop(m.phone) } else { m.phone };
-      return read_playback(request_playback(Model { ...m, target_open: false, selected: id, on_phone: false, phone: state, device_status: None, device_note: "" }));
+      let next = request_playback(Model { ...m, target_open: false, selected: id, on_phone: false, phone: state, device_status: None, device_note: "" });
+      return read_playback(next);
     },
     SelectPhone => {
       return request_playback(Model { ...m, target_open: false, selected: "", on_phone: true });
@@ -3202,7 +3204,8 @@ pub function update(own m: Model, msg: Msg): own Model {
       if (m.playback_tools.saved.kids && !listening.favourite(m.playback_tools.saved, id)) {
         return m;
       }
-      return stream_card(phone_target(m), id, "", "");
+      let target = phone_target(m);
+      return stream_card(target, id, "", "");
     },
     BookmarkHere => {
       return Model { ...m, playback_tools: PlaybackTools { ...m.playback_tools, naming_bookmark: true, bookmark_name: "" } };
@@ -3379,7 +3382,8 @@ pub function update(own m: Model, msg: Msg): own Model {
       return Model { ...m, phone: phone, playback_tools: PlaybackTools { ...m.playback_tools, sleep_at: 0i64 } };
     },
     ResumeBookmark(mark) => {
-      return stream_at(phone_target(m), mark.item.id, mark.chapter, mark.key, mark.position);
+      let target = phone_target(m);
+      return stream_at(target, mark.item.id, mark.chapter, mark.key, mark.position);
     },
     RemoveBookmark(id, name) => {
       let tools = m.playback_tools;

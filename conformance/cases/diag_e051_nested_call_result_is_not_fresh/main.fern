@@ -1,0 +1,25 @@
+// A call that is an argument is fresh only when its type says `own`. The
+// result of `id` can be its argument, so the checker does not take it as a
+// fresh value.
+
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): void {}
+
+enum Tail { Held(Handle), Empty }
+
+function consume(own x: Tail): i32 {
+  return 0;
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function make(): Tail {
+  return Empty;
+}
+
+function main(): void {
+  print(consume(id(make())));
+}
