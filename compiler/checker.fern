@@ -25843,7 +25843,7 @@ function ow_call_args_fresh(c: ast.ExprCall, ctx: OwnCtx): boolean {
   }
   let row = lenders.names.find(ow_ident_name(c.callee));
   for i in 0..c.args.len() {
-    if ((row < 0 || lu_lends(lenders.rows[row], i)) && !ow_fresh_arg(c.args[i], ctx)) {
+    if (!ow_arg_keeps_result_owned(c, c.args[i], row < 0 || lu_lends(lenders.rows[row], i), ctx)) {
       return false;
     }
   }
@@ -25864,11 +25864,11 @@ function ow_method_args_fresh(c: ast.ExprCall, fa: ast.ExprFieldAccess, ctx: Own
       continue;
     }
     found = true;
-    if (lu_lends(method, 0) && !ow_fresh_arg(fa.obj, ctx)) {
+    if (!ow_arg_keeps_result_owned(c, fa.obj, lu_lends(method, 0), ctx)) {
       return false;
     }
     for i in 0..c.args.len() {
-      if (lu_lends(method, i + 1) && !ow_fresh_arg(c.args[i], ctx)) {
+      if (!ow_arg_keeps_result_owned(c, c.args[i], lu_lends(method, i + 1), ctx)) {
         return false;
       }
     }
@@ -25877,6 +25877,24 @@ function ow_method_args_fresh(c: ast.ExprCall, fa: ast.ExprFieldAccess, ctx: Own
 }
 
 // A fresh argument is a construction that no name holds.
+// The argument `a` of the call `c` lends nothing to the result, or the
+// result owns what it takes from `a`. `lends` is the lend row of `a`. A lend
+// row is about handles, so the types show whether the result can share a
+// cell or a function value with `a`.
+function ow_arg_keeps_result_owned(c: ast.ExprCall, a: ast.Expr, lends: boolean, ctx: OwnCtx): boolean {
+  if (ow_result_can_hold(c, a, ctx.scope, ctx.decls, true)) {
+    return ow_fresh_arg(a, ctx);
+  }
+  if (!lends) {
+    return true;
+  }
+  // A function value lends what its result holds.
+  if let typeinfo.TypeFunc(_) = check_expr(a, ctx.scope) {
+    return ow_fresh_arg(a, ctx);
+  }
+  return ow_expr_holds_no_handle(a, ctx) || ow_fresh_arg(a, ctx);
+}
+
 function ow_fresh_arg(a: ast.Expr, ctx: OwnCtx): boolean {
   if (ow_expr_is_scalar(a, ctx)) {
     return true;
@@ -25894,9 +25912,6 @@ function ow_fresh_arg(a: ast.Expr, ctx: OwnCtx): boolean {
   if let typeinfo.TypeFunc(_) = check_expr(a, ctx.scope) {
     let name = ow_ident_name(a);
     return name.len() > 0 && !ow_name_bound(ctx, name) && ctx.scope.has_sig(name);
-  }
-  if (ow_expr_holds_no_handle(a, ctx)) {
-    return true;
   }
   if let ast.ExprFieldAccess(fa) = a {
     if (ow_owned_projection(fa, ctx)) {
@@ -33744,7 +33759,7 @@ function ow_expr_borrows(e: ast.Expr, ofuncs: OwnFuncs, borrowed: string[], loca
         }
         children = [c.callee];
         for i in 0..c.args.len() {
-          if (!ow_result_can_hold(c, c.args[i], scope, lenders.lenders.decls)) {
+          if (!ow_result_can_hold(c, c.args[i], scope, lenders.lenders.decls, false)) {
             continue;
           }
           if (i >= flags.len() || !flags[i]) {
@@ -33885,19 +33900,24 @@ function ow_call_borrows(c: ast.ExprCall, ofuncs: OwnFuncs, borrowed: string[], 
 
 // The result of the call can hold a part of the argument: a part of the type
 // of the argument is a part of the type of the result. An unknown type can
-// hold a part.
-function ow_result_can_hold(c: ast.ExprCall, arg: ast.Expr, scope: Scope, dx: OwnDecls): boolean {
+// hold a part. With `state_only`, only a cell, a function value and a part of
+// an unknown type count.
+function ow_result_can_hold(c: ast.ExprCall, arg: ast.Expr, scope: Scope, dx: OwnDecls, state_only: boolean): boolean {
   let ret = typeinfo.spelling(check_expr(ast.ExprCall(c), scope));
   let given = typeinfo.spelling(check_expr(arg, scope));
   if (ret.len() == 0 || given.len() == 0) {
     return true;
   }
   let held = ow_shared_parts(ret, dx, scope.impls, scope.tparams, false, OwKinds { kinds: [], visited: [] }).kinds;
-  if (util.has_str(held, "*")) {
+  let holds_any = util.has_str(held, "*");
+  if (holds_any && !state_only) {
     return true;
   }
   for part in ow_shared_parts(given, dx, scope.impls, scope.tparams, true, OwKinds { kinds: [], visited: [] }).kinds {
-    if (part == "*" || util.has_str(held, part)) {
+    if (state_only && part != "*" && part != "Cell" && part != "fn") {
+      continue;
+    }
+    if (holds_any || part == "*" || util.has_str(held, part)) {
       return true;
     }
   }
@@ -34914,14 +34934,16 @@ function ow_result_module(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, type
       }
     }
     let fn = ast.FuncDecl { ...raw, all_type_params: all };
-    if (ow_decl_type_is_pointer(fn, fn.ret_type, ofuncs) && ow_result_has_methods(fn.body)) {
+    if (ow_decl_type_is_pointer(fn, fn.ret_type, ofuncs)) {
       if (i < typed.len()) {
         fn = ast.FuncDecl { ...fn, body: typed[i].body };
       } else {
         fn = annotate_func(fn, env);
       }
-      let (body, _) = astwalk.map_stmts_where(fn.body, mapping, ow_result_map_stmt, ow_result_map_expr, ow_result_is_method);
-      fn = ast.FuncDecl { ...fn, body: body };
+      if (ow_result_has_methods(fn.body)) {
+        let (body, _) = astwalk.map_stmts_where(fn.body, mapping, ow_result_map_stmt, ow_result_map_expr, ow_result_is_method);
+        fn = ast.FuncDecl { ...fn, body: body };
+      }
     }
     if (fn.receiver_name.len() > 0) {
       let receiver = ast.ParamDecl { recv: false, name: fn.receiver_name, type_name: fn.receiver_type, own: fn.receiver_own, send: false, has_default: false, default_value: ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }), fn_ret: "", fn_param_types: [], line: fn.line, col: fn.col };
