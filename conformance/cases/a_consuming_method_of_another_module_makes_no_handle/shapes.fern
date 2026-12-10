@@ -1,0 +1,5 @@
+pub struct Box { fd: i32 }
+
+pub function peek(b: Box): i32 {
+  return b.fd;
+}
