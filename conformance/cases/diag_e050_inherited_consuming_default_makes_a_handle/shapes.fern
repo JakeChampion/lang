@@ -1,0 +1,7 @@
+import "./tr";
+
+pub struct Box { fd: i32 }
+
+// The impl is in the module that declares `Box`, so the inherited consuming
+// default makes `Box` a handle.
+impl tr.Close for Box {}

@@ -1,0 +1,25 @@
+// spec: RH-71
+// A consuming trait default that an impl inherits counts as a method of the
+// module of the impl. The verdict is the same as for a method that the impl
+// writes out.
+import "./shapes";
+
+function finish(own b: shapes.Box): i32 {
+  return b.fd;
+}
+
+function peek(b: shapes.Box): i32 {
+  return b.fd;
+}
+
+function keep(): i32 {
+  let h = shapes.Box { fd: 1 };
+  let f = () => h;
+  let g: shapes.Box = f();
+  let n = finish(h);
+  return n + peek(g);
+}
+
+function main(): i32 {
+  return keep();
+}

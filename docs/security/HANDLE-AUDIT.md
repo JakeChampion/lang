@@ -126,6 +126,7 @@ A `Socket` held as a `Socket` is refused the same way.
 | A value of a declared type that holds a handle, returned by a closure from its captures and used after the close | `E050` | `diag_e050_declared_handle_returned_by_closure`, `diag_e050_record_returned_by_closure` |
 | The handle of a declared type that a closure returns, used before the close, and a field of plain data read from it after the close | accepted | `declared_handle_from_closure_used_before_the_close` |
 | A value of a declared type that a closure returns, used after the close, when only a module that does not declare the type has a consuming method for it | accepted | `a_consuming_method_of_another_module_makes_no_handle` |
+| A value of a declared type that a closure returns, used after the close, when an impl in the module of the type inherits a consuming trait default | `E050` | `diag_e050_inherited_consuming_default_makes_a_handle` |
 | The handle of a declared type in the result of a method, used after an argument moved into an `own` parameter of the method | accepted | `a_method_result_takes_no_loan_of_its_owned_argument` |
 | The `own` result of a callback, used after the consume of an argument that can hold a handle of its kind | accepted | `an_owned_callback_result_takes_no_loan` |
 | A destructured name, the payload of `?` and the result of a closure, used before the close, and a destructured name of plain data or of another handle used after the close | accepted | `handle_holders_used_before_the_close` |

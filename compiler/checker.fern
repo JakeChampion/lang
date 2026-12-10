@@ -31646,9 +31646,16 @@ function ow_decls(mod: parser.Module, snames: util.NameIndex): OwnDecls {
     decl_modules = decl_modules.append(ed.module);
   }
   let decl_index = util.name_index(decl_names);
+  let impl_keys: string[] = [];
+  let impl_modules: string[] = [];
+  for im in mod.impls {
+    impl_keys = impl_keys.append(parser.impl_trait_key(im) + " " + util.base_type_name(im.impl_type));
+    impl_modules = impl_modules.append(im.module);
+  }
+  let impl_index = util.name_index(impl_keys);
   for fn in mod.funcs {
     let name = util.base_type_name(fn.receiver_type);
-    if (fn.receiver_own && ow_declared_in(name, fn.module, decl_index, decl_modules) && !ow_value_decl(name, mod.structs, snames)) {
+    if (fn.receiver_own && ow_declared_in(name, ow_method_module(fn, name, impl_index, impl_modules), decl_index, decl_modules) && !ow_value_decl(name, mod.structs, snames)) {
       names = names.append(name);
     }
   }
@@ -31666,6 +31673,23 @@ function ow_decls(mod: parser.Module, snames: util.NameIndex): OwnDecls {
   }
   let dx = OwnDecls { structs: structs, struct_keys: util.name_index(keys), struct_rows: rows, snames: snames, consuming: util.name_index(names), no_handle: util.name_index(decl_names), handle: util.name_index(no), obligations: util.name_index(obligations), copy_results: util.name_index([]), slotted: util.name_index([]) };
   return ow_slotted_decls(ow_classify_decls(dx, decl_names));
+}
+
+// A trait default that an impl inherits keeps the module of the trait, so
+// the module of the impl comes from the impl.
+function ow_method_module(fn: ast.FuncDecl, receiver: string, impl_index: util.NameIndex, impl_modules: string[]): string {
+  if (fn.impl_trait.len() == 0) {
+    return fn.module;
+  }
+  let key = fn.impl_trait;
+  if (fn.module.len() > 0) {
+    key = fn.module + "." + fn.impl_trait;
+  }
+  let i = impl_index.find(key + " " + receiver);
+  if (i < 0) {
+    return fn.module;
+  }
+  return impl_modules[i];
 }
 
 // A built-in type has no declaring module.
