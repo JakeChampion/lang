@@ -16,7 +16,7 @@ function f(own s0: S): S {
     let k = s.n;
     let c = close_it(s);
     s = S { ...c, n: k + 1 };
-    let m = c.r;
+    let m = c.n;
   }
   return s;
 }

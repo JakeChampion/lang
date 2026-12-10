@@ -26335,15 +26335,10 @@ function lu_given_source(fx: LuFn, name: string): boolean {
 // field of q does not count, and the base of a literal that replaces the
 // field does not count.
 function lu_field_read_after(fx: LuFn, q: ast.ExprIdent, field: string): boolean {
-  return lu_paths_read_after(fx, q, [field]);
-}
-
-// As lu_field_read_after, for a read of one of the fields.
-function lu_paths_read_after(fx: LuFn, q: ast.ExprIdent, fields: string[]): boolean {
   let n = -2;
   for o in fx.facts.occ {
     if (o.name == q.name && (o.line > q.line || o.line == q.line && o.col > q.col)) {
-      if (!lu_reads_a_path(fx.facts, o.line, o.col, fields)) {
+      if (!lu_reads_path(fx.facts, o.line, o.col, field)) {
         continue;
       }
       if (n == -2) {
@@ -27019,7 +27014,7 @@ function lu_admitted_lit(fx: LuFn, init: ast.Expr, sl: ast.ExprStructLit, seen: 
   let Some(src) = lu_spread_source(fx, init) else {
     return false;
   };
-  return lu_base_is_last(fx, src) && lu_owned_name(fx, src.name, seen);
+  return lu_is_last(fx, src) && lu_owned_name(fx, src.name, seen);
 }
 
 function lu_owned_last(fx: LuFn, e: ast.Expr, seen: string[]): boolean {
@@ -27238,16 +27233,6 @@ function lu_base_admitted(fx: LuFn, name: string): boolean {
 // that the run of `id` does not take, or after a return.
 function lu_is_last(fx: LuFn, id: ast.ExprIdent): boolean {
   return !lu_read_after(fx, id.name, id.line, id.col);
-}
-
-// `id` is the base of a struct literal. The literal copies the fields that
-// hold no handle, so only a later read of another field counts.
-function lu_base_is_last(fx: LuFn, id: ast.ExprIdent): boolean {
-  let fields = lu_taken_fields(fx, id);
-  if (fields.len() > 0) {
-    return !lu_paths_read_after(fx, id, fields);
-  }
-  return lu_is_last(fx, id);
 }
 
 // The fields of the struct at `id` that can hold a handle. Empty for a value
@@ -27946,24 +27931,10 @@ function lu_call_repeats_binding(st: ast.Stmt, call: ast.Expr, site: LuSite, lif
 
 // Whether the name can be read again on some path after the statement that
 // holds the call. A path that reaches the end of a loop body, or continues,
-// comes back to every use in that loop. A struct literal with an own
-// parameter as its base takes only the fields that can hold a handle, so a
-// read of another field is no read of what it took.
-// `e` is a struct literal with the name as its base.
-function lu_is_base_of(e: ast.Expr, name: string): boolean {
-  if let ast.ExprStructLit(sl) = e {
-    return sl.has_base && ow_ident_name(sl.base) == name;
-  }
-  return false;
-}
-
+// comes back to every use in that loop.
 function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIdent): boolean {
   if (site.frames.len() == 0) {
     return true;
-  }
-  let fields: string[] = [];
-  if (site.stored && lu_own_param(fx, aid.name) && lu_is_base_of(call, aid.name)) {
-    fields = lu_taken_fields(fx, aid);
   }
   let inner = site.frames[site.frames.len() - 1];
   let st = inner.stmts[inner.idx];
@@ -27984,7 +27955,7 @@ function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
   }
   if let ast.StmtMatch(m) = st {
     let r = LU_CONTINUES;
-    let reach = LuReach { noret: fx.noret, frames: site.frames, level: site.frames.len() - 1, scope: scope, fields: fields };
+    let reach = LuReach { noret: fx.noret, frames: site.frames, level: site.frames.len() - 1, scope: scope, field: "" };
     if (lu_same_ident(m.scrutinee, aid)) {
       r = lu_match_tag_live(reach, m, aid.name, fx.interp);
     } else if (lu_mentions_at(m.scrutinee, aid)) {
@@ -27993,7 +27964,7 @@ function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
       r = LU_NOT_TAG;
     }
     if (r != LU_NOT_TAG) {
-      return r == LU_LIVE || r == LU_CONTINUES && lu_path_live_from(fx.noret, site.frames, site.frames.len() - 1, aid.name, scope, fields);
+      return r == LU_LIVE || r == LU_CONTINUES && lu_live_from(fx.noret, site.frames, site.frames.len() - 1, aid.name, scope);
     }
   }
   if (lu_later_in(st, aid) && !lu_later_in_values(st, aid)) {
@@ -28008,10 +27979,10 @@ function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
     }
   }
   // A break or a continue in a branch of the statement runs after the read.
-  if (lu_jumps_live(fx.noret, site.frames, site.frames.len() - 1, lu_jumps(st), aid.name, scope, fields)) {
+  if (lu_jumps_live(fx.noret, site.frames, site.frames.len() - 1, lu_jumps(st), aid.name, scope, "")) {
     return true;
   }
-  return lu_path_live_from(fx.noret, site.frames, site.frames.len() - 1, aid.name, scope, fields);
+  return lu_live_from(fx.noret, site.frames, site.frames.len() - 1, aid.name, scope);
 }
 
 const LU_CONTINUES: i32 = 0;
@@ -28091,39 +28062,29 @@ function lu_match_tag_live(reach: LuReach, m: ast.StmtMatch, name: string, whole
 }
 
 // Where a statement list sits: a break or a continue in it leaves to a loop
-// of frames, seen from level, for a binding at scope. `fields` names the paths
-// of the binding that were taken. An empty list takes the whole value.
-struct LuReach { noret: util.NameIndex, frames: LuFrame[], level: i32, scope: i32, fields: string[] }
+// of frames, seen from level, for a binding at scope. A field names the one
+// path of the binding that was taken. An empty field takes the whole value.
+struct LuReach { noret: util.NameIndex, frames: LuFrame[], level: i32, scope: i32, field: string }
 
 // Whether the statement can read the taken value.
 function lu_reach_reads_stmt(reach: LuReach, st: ast.Stmt, name: string): boolean {
-  if (reach.fields.len() == 0) {
+  if (reach.field.len() == 0) {
     return lu_mentions(st, name) > 0;
   }
-  return lu_path_read_in(astwalk.fold_stmt_nodes(st, lu_empty_facts(), lu_fact_stmt, lu_fact_expr, astwalk.descend_all), name, reach.fields);
+  return lu_path_read_in(astwalk.fold_stmt_nodes(st, lu_empty_facts(), lu_fact_stmt, lu_fact_expr, astwalk.descend_all), name, reach.field);
 }
 
 // Whether the expression can read the taken value.
 function lu_reach_reads_expr(reach: LuReach, e: ast.Expr, name: string): boolean {
-  if (reach.fields.len() == 0) {
+  if (reach.field.len() == 0) {
     return astwalk.count_ident_expr(e, name) > 0;
   }
-  return lu_path_read_in(astwalk.fold_expr_nodes(e, lu_empty_facts(), lu_fact_stmt, lu_fact_expr, astwalk.descend_all), name, reach.fields);
+  return lu_path_read_in(astwalk.fold_expr_nodes(e, lu_empty_facts(), lu_fact_stmt, lu_fact_expr, astwalk.descend_all), name, reach.field);
 }
 
-function lu_path_read_in(f: LuFacts, name: string, fields: string[]): boolean {
+function lu_path_read_in(f: LuFacts, name: string, field: string): boolean {
   for o in f.occ {
-    if (o.name == name && lu_reads_a_path(f, o.line, o.col, fields)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-// The mention reads one of the fields.
-function lu_reads_a_path(f: LuFacts, line: i32, col: i32, fields: string[]): boolean {
-  for field in fields {
-    if (lu_reads_path(f, line, col, field)) {
+    if (o.name == name && lu_reads_path(f, o.line, o.col, field)) {
       return true;
     }
   }
@@ -28159,7 +28120,7 @@ function lu_stmts_settle(reach: LuReach, stmts: ast.Stmt[], name: string): i32 {
     if (lu_reach_reads_stmt(reach, st, name)) {
       return LU_LIVE;
     }
-    if (lu_jumps_live(reach.noret, reach.frames, reach.level, lu_jumps(st), name, reach.scope, reach.fields)) {
+    if (lu_jumps_live(reach.noret, reach.frames, reach.level, lu_jumps(st), name, reach.scope, reach.field)) {
       return LU_LIVE;
     }
     let one: ast.Stmt[] = [st];
@@ -28541,14 +28502,17 @@ function lu_whole_assign(reach: LuReach, st: ast.Stmt, name: string): i32 {
   return LU_SETTLED;
 }
 
-// Whether a run from the statement at `level` reads the name again. `fields`
-// names the paths of the binding that were taken, as in LuReach.
-function lu_path_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32, name: string, scope: i32, fields: string[]): boolean {
+function lu_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32, name: string, scope: i32): boolean {
+  return lu_path_live_from(noret, frames, level, name, scope, "");
+}
+
+// As lu_live_from, for the one path of the binding that field names.
+function lu_path_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32, name: string, scope: i32, field: string): boolean {
   if (level < 0) {
     return false;
   }
   let f = frames[level];
-  let reach = LuReach { noret: noret, frames: frames, level: level, scope: scope, fields: fields };
+  let reach = LuReach { noret: noret, frames: frames, level: level, scope: scope, field: field };
   for j in f.idx + 1..f.stmts.len() {
     // A new value on every path replaces the local before any read of the
     // old one.
@@ -28570,21 +28534,21 @@ function lu_path_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32,
   if (level == 0) {
     return false;
   }
-  return lu_path_live_from(noret, frames, level - 1, name, scope, fields);
+  return lu_path_live_from(noret, frames, level - 1, name, scope, field);
 }
 
 // Whether a continue or a break of the statement reaches a read of the name.
 // A jump to a loop at or outside the block of the binding leaves the binding.
-function lu_jumps_live(noret: util.NameIndex, frames: LuFrame[], level: i32, jumps: LuJumps, name: string, scope: i32, fields: string[]): boolean {
+function lu_jumps_live(noret: util.NameIndex, frames: LuFrame[], level: i32, jumps: LuJumps, name: string, scope: i32, field: string): boolean {
   for label in jumps.continues {
     let l = lu_loop_level(frames, level, label);
-    if (l < 0 || l > scope && (scope >= 0 || lu_loop_head_live(frames, l, name) || lu_path_live_from(noret, frames, l - 1, name, scope, fields))) {
+    if (l < 0 || l > scope && (scope >= 0 || lu_loop_head_live(frames, l, name) || lu_path_live_from(noret, frames, l - 1, name, scope, field))) {
       return true;
     }
   }
   for label in jumps.breaks {
     let l = lu_loop_level(frames, level, label);
-    if (l < 0 || l > scope && lu_path_live_from(noret, frames, l - 1, name, scope, fields)) {
+    if (l < 0 || l > scope && lu_path_live_from(noret, frames, l - 1, name, scope, field)) {
       return true;
     }
   }
@@ -29243,7 +29207,7 @@ function lu_field_path_dead(fx: LuFn, site: LuSite, q: ast.ExprIdent, field: str
   // A path that a match tag takes is dead when every arm leaves the statement.
   if let ast.StmtMatch(m) = inner.stmts[inner.idx] {
     if (lu_mentions_at(m.scrutinee, q) && m.arms.len() > 0) {
-      let reach = LuReach { noret: fx.noret, frames: site.frames, level: site.frames.len() - 1, scope: scope, fields: [field] };
+      let reach = LuReach { noret: fx.noret, frames: site.frames, level: site.frames.len() - 1, scope: scope, field: field };
       let settled = true;
       for arm in m.arms {
         if (lu_stmts_settle(reach, arm.body, q.name) != LU_SETTLED) {
@@ -29255,10 +29219,10 @@ function lu_field_path_dead(fx: LuFn, site: LuSite, q: ast.ExprIdent, field: str
       }
     }
   }
-  if (lu_jumps_live(fx.noret, site.frames, site.frames.len() - 1, lu_jumps(inner.stmts[inner.idx]), q.name, scope, [field])) {
+  if (lu_jumps_live(fx.noret, site.frames, site.frames.len() - 1, lu_jumps(inner.stmts[inner.idx]), q.name, scope, field)) {
     return false;
   }
-  return !lu_path_live_from(fx.noret, site.frames, site.frames.len() - 1, q.name, scope, [field]);
+  return !lu_path_live_from(fx.noret, site.frames, site.frames.len() - 1, q.name, scope, field);
 }
 
 struct LuFieldReads { name: string, field: string, n: i32 }

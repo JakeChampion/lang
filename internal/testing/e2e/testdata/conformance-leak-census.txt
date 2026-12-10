@@ -871,7 +871,6 @@ own_fresh_result_from_a_borrowing_callee             0
 own_func_name_shadowed_by_param                      0
 own_inplace_sort                                     0
 own_let_bound_literal_at_last_use                    0
-own_literal_base_plain_field_read_after              0
 own_literal_part_borrows_from_another_part           0
 own_literal_takes_local_at_last_use                  0
 own_local_destructured_at_last_use                   0

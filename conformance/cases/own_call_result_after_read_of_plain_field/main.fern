@@ -1,7 +1,5 @@
 // A call that borrows an own parameter at the last read of the parameter
-// gives an owned result. A struct literal with the parameter as its base
-// copies the fields that hold no handle, so a later read of such a field does
-// not keep the parameter.
+// gives an owned result.
 
 struct Tools { page: string, k: i32 }
 struct Model { log: Cell[Option[Writer]], n: i32, from: string, tools: Tools }
@@ -22,14 +20,6 @@ function after_call(own m: Model): own Model {
     return Model { ...next, n: n + 1 };
   }
   return next;
-}
-
-function after_literal(own m: Model): own Model {
-  let view = Model { ...m, n: 2 };
-  if (m.from.len() > 0) {
-    return Model { ...view, from: m.from + "!" };
-  }
-  return view;
 }
 
 function in_literal_argument(own m: Model): own Model {
@@ -55,9 +45,7 @@ function main(): i32 {
   let m = Model { log: cell_new(None as Option[Writer]), n: 1, from: "x", tools: Tools { page: "p", k: 5 } };
   let a = after_call(m);
   print("call " + a.from + " " + a.n.to_string());
-  let b = after_literal(a);
-  print("literal " + b.from + " " + b.n.to_string());
-  let c = in_literal_argument(b);
+  let c = in_literal_argument(a);
   print("argument " + c.tools.k.to_string());
   let d = update(update(c, Msg.Open), Msg.Send("y"));
   print("match " + d.tools.k.to_string() + " " + d.from);

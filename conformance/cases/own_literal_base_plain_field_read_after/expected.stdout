@@ -1,8 +1,0 @@
-lit_scalar old 1 new 2
-lit_string old a new a!
-lit_array old 1 new 2
-local old 40 loc new 41 loc?
-loop c 2 a!! s 2 a!!#
-loop c 3 a!!#! s 3 a!!#!#
-loop c 4 a!!#!#! s 4 a!!#!#!#
-end 4 a!!#!#!# loc?
