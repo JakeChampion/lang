@@ -438,10 +438,12 @@ function meet_zero(a: i32, b: i32): i32 {
   if (a == zero_in()) {
     o = b;
   }
-  if (o == zero_in()) {
-    return o;
+  // A literal holds no unit, as null does. A phi of the two alone is free
+  // (`enter_phis`).
+  if (o == zero_in() || o == free()) {
+    return zero_in();
   }
-  if (units(o) > 0) {
+  if (units(o) > 0 || units(o) == 0 && is_free(o)) {
     return null_or(units(o));
   }
   return meet(0, o);
@@ -3779,11 +3781,13 @@ function enter_phis(own p: Progress, w: Walk, bi: i32): Progress {
     let at = p.phi_at[ins.result];
     let o = param_twin_key(p, w, at, b.preds.len());
     let s = absent();
+    let lit = false;
     for i in 0..b.preds.len() {
       let v = p.phin[at + i];
       if (o >= 0 && v >= 0 && v <= cap() && not_param_box(w, ins.args[i], o)) {
         v = twin(o, no_side(), v);
       }
+      lit = lit || v == free();
       s = meet(s, v);
     }
     if (s == maybe()) {
@@ -3792,7 +3796,9 @@ function enter_phis(own p: Progress, w: Walk, bi: i32): Progress {
     if (s == absent()) {
       s = maybe();
     }
-    if (s == zero_in()) {
+    if (s == zero_in() && lit) {
+      s = free();
+    } else if (s == zero_in()) {
       s = null_word();
     }
     p = Progress { ...p, state: p.state.with(k, s) };

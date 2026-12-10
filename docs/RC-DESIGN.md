@@ -676,7 +676,11 @@ unit. A retain or a release of it on that path does nothing (`null_word`). A joi
 join only where each path found it null. A phi whose inputs are all zero is
 also `null_word`. As a phi input, a `null_word` value is zero, so beside a
 unit it gives `null_or`. No path takes the edge of a later
-test where that value is not zero (`null_dead_on_edge`).
+test where that value is not zero (`null_dead_on_edge`). Beside zero, a literal
+also holds no unit. Thus a phi of a literal, zero and a unit is `null_or(1)`
+in each order of its inputs (`literal-zero-and-box-phi-released` in
+`TestSelfHostRcCertifyCases`). A phi of only literals and zero is free, not
+`null_word`, because a literal is not null.
 A word of a call result
 holds a unit only in the variants that the contract of the callee names. On
 the edge where a test of the tag rules out those variants, the word holds no
