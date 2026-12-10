@@ -660,17 +660,36 @@ A store of their address is a word, as for an address into a box. A
 string or aggregate literal is free, and so is a phi of literals: it holds
 no unit, and a retain or a
 release of it does nothing, because every retain and release skips an
-immortal box. On the edge where a test finds a value null, the value holds no
+immortal box. A retain or a release of null also does nothing. A phi of a
+unit and zero, as the payload of an `Option` local, is `null_or(1)`: it holds
+one unit where it is not null (`TestSelfHostRcCertifyZeroPhiInputIsNullOr`).
+A release of it is proved. A reuse token is null where it is not its box.
+Thus as a phi input it is `null_or` of the units where it is its box
+(`TestSelfHostRcCertifyNullSideOfAToken`). A `null_or` value differs from a
+`free_or` value in one way. Another value can be null on the same paths, as
+the hole and the head of a loop of tail recursion modulo cons are. The
+certifier does not link the two. Thus a death that holds a unit, or a release
+without a unit, makes a `null_or` value unproved, not a finding
+(`TestSelfHostRcCertifyZeroJoinedWithAHoleIsNoLeak`). On the edge where a test finds a value null, the value holds no
 unit. A retain or a release of it on that path does nothing (`null_word`). A join takes the count of the other paths
 (`TestSelfHostRcCertifyReleaseOfAProvedNull`). Thus a value is null after a
-join only where each path found it null. No path takes the edge of a later
-test where that value is not zero (`null_dead_on_edge`).
+join only where each path found it null. A phi whose inputs are all zero is
+also `null_word`. As a phi input, a `null_word` value is zero, so beside a
+unit it gives `null_or`. No path takes the edge of a later
+test where that value is not zero (`null_dead_on_edge`). Beside zero, a literal
+also holds no unit. Thus a phi of a literal, zero and a unit is `null_or(1)`
+in each order of its inputs (`literal-zero-and-box-phi-released` in
+`TestSelfHostRcCertifyCases`). A phi of only literals and zero is free, not
+`null_word`, because a literal is not null.
 A word of a call result
 holds a unit only in the variants that the contract of the callee names. On
 the edge where a test of the tag rules out those variants, the word holds no
 unit. A phi input that comes only past such an edge is not a box, so it does
 not make the phi hold a unit (`empty_arg`). A return of the word in a variant
-whose word holds no unit spends nothing (`returned_tag`). On a path where the
+whose word holds no unit spends nothing (`returned_tag`). A function that
+returns a word in the second pair slot returns three words. Its own returns
+then read the masks of the split words, as a call that hands back a third
+word does (`TestSelfHostRcCertifyThreeWordReturnReadsItsSplitMask`). On a path where the
 test ruled out those variants, a store, a push or a boxing of the word hands
 on no unit (`spend_moved`). A release of it there stays unproved. At a join the counts are met per value. A count met with free
 is that count on some paths and free on the others: a spend of the free part
@@ -680,8 +699,10 @@ takes the edge where `__fern_rc_is_unique` is true for a value that is free
 on each path (`literal_unique_edge`). On that edge, a count met with free is
 that count (`unique_on_edge`). On the zero input of a token, the box is a
 literal or another holder shares it. The token takes no unit, and the box
-keeps the count of its other paths. Thus both arms of the token hold a plain
-count. Where the token is zero, a retain or a release of the token does
+keeps the count of its other paths. The same is true on an input where the
+token is the box: a literal box hands the token no unit
+(`token-of-a-literal-or-fresh-box-released` in `TestSelfHostRcCertifyCases`).
+Thus both arms of the token hold a plain count. Where the token is zero, a retain or a release of the token does
 nothing. Thus it changes only the count of the arm where the token is the box
 (`own_token_twin`). A null constant and a borrow are not free. Any other disagreement is unproved rather
 than a finding. A call that returns its operand or a fresh box
@@ -715,17 +736,27 @@ where a test finds that a token is its box, when the token is zero on each
 edge that carries a path into its block (`token_dead_on_edge`).
 A test of any value with a plain count against a parameter
 also gives a twin with one side: the box of the parameter on the equal edge,
-and another box on the other edge. A retain or a release of a twin with one
+and another box on the other edge. Where a name is the box of a key on this
+path, a test against that name is a test against the key (`box_named`). A retain or a release of a twin with one
 side changes the count of that side. A retain of a twin with two sides adds
 one unit to each side. A release takes one unit from each side when each side
 holds a unit (`on_both_sides`). A parameter is its own box, so as a phi
 input it is a twin of itself with one side. An op that always makes a new box
 (`rcsigs.new_box_op`, for example the copy `arr_slice`) gives a box that is
-not the box of a parameter. Beside a twin of a parameter, such a phi input
-holds its count on the other side only (`new_box`). A twin with one side meets a twin
+not the box of a parameter. Such an op with an element width in its name, as
+`arr_slice_u8`, makes a new box too. A load from the box of a parameter, or from a value
+below that box, gives a box below the parameter. The heap has no cycle, so
+that box is not the box of the parameter (`below_params`). A load of a field that the function
+writes with another value is not below the box: the write can make a link up
+to the parameter. A drop that walks its last child in a loop needs this rule.
+Beside a twin of a parameter, such a phi input
+holds its count on the other side only (`not_param_box`). A twin with one side meets a twin
 of another key as its count. Another use that a twin cannot describe
 reads the twin as one count. A reuse token is a phi whose inputs are one box,
-null, or a token of that box. It gives that box a twin of the token. On the
+null, or a token of that box. It gives that box a twin of the token. A phi
+that is an input of itself through phis is not a token when its box does not
+dominate it (`feeds_itself`). There a loop defines the box again on each
+turn, so no box keeps the unit on the edge where the phi is null. On the
 edge of a token input, the twins keyed on that input take the key of the phi. Where the token is the
 box, the token takes the unit of the box. Where the token is null, the box
 keeps its unit. A test of the token against null decides the side on each

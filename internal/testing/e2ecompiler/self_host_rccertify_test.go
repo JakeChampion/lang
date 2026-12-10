@@ -332,6 +332,34 @@ function pick(name: string): Case {
         let b5: ssa.SBlock = block(5, [1, 6], tail, ret(r));
         return Case { f: func(2, 8, [b0, b1, b2, b3, b4, b6, b5]), modes: [borrow, rccertify.value_mode()], returns_unit: name == "literal-phi-of-literals-returned" };
     }
+    if (name == "literal-zero-and-box-phi-released" || name == "literal-zero-and-box-phi-leaked") {
+        // v6 is a literal, null or a fresh box, in that input order.
+        let b0: ssa.SBlock = block(0, [], [param(0), param(1)], brif(1, 1, 5));
+        let b5: ssa.SBlock = block(5, [0], [], brif(1, 2, 3));
+        let b1: ssa.SBlock = block(1, [0], [fresh_box(2)], br(4));
+        let b2: ssa.SBlock = block(2, [5], [inst(47, 3, [], 0, "x")], br(4));
+        let b3: ssa.SBlock = block(3, [5], [const_int(5, 0)], br(4));
+        let tail: ssa.SInst[] = [inst(8, 6, [3, 5, 2], 0, "")];
+        if (name == "literal-zero-and-box-phi-released") { tail = tail.append(call(7, "__fern_str_free", [6])); }
+        tail = tail.append(const_int(8, 0));
+        let b4: ssa.SBlock = block(4, [2, 3, 1], tail, ret(8));
+        return Case { f: func(2, 9, [b0, b5, b1, b2, b3, b4]), modes: [borrow, rccertify.value_mode()], returns_unit: false };
+    }
+    if (name == "token-of-a-literal-or-fresh-box-released" || name == "token-of-a-literal-or-fresh-box-leaked") {
+        // v4 is a literal or a fresh box. v6 is a token of v4: null on the
+        // path where v4 is not defined.
+        let b0: ssa.SBlock = block(0, [], [param(0), param(1)], brif(1, 1, 7));
+        let b7: ssa.SBlock = block(7, [0], [const_int(5, 0)], br(6));
+        let b1: ssa.SBlock = block(1, [0], [], brif(1, 2, 8));
+        let b2: ssa.SBlock = block(2, [1], [fresh_box(2)], br(3));
+        let b8: ssa.SBlock = block(8, [1], [inst(47, 3, [], 0, "x")], br(3));
+        let b3: ssa.SBlock = block(3, [2, 8], [inst(8, 4, [2, 3], 0, "")], br(6));
+        let tail: ssa.SInst[] = [inst(8, 6, [5, 4], 0, "")];
+        if (name == "token-of-a-literal-or-fresh-box-released") { tail = tail.append(call(7, "__fern_str_free", [6])); }
+        tail = tail.append(const_int(8, 0));
+        let b6: ssa.SBlock = block(6, [7, 3], tail, ret(8));
+        return Case { f: func(2, 9, [b0, b7, b1, b2, b8, b3, b6]), modes: [borrow, rccertify.value_mode()], returns_unit: false };
+    }
     if (name == "pair-word-released-on-each-payload-tag") {
         // A paired callee whose payload is a reference under tags 0 and 1:
         // the word is released on each, and the arm the two compares leave
@@ -1105,6 +1133,10 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 		{"literal-phi-released-twice", []string{"spent without a unit of v4"}, 0},
 		{"literal-phi-of-literals-returned", nil, 0},
 		{"literal-phi-of-literals-leaked", []string{"leaked where it dies of v2"}, 0},
+		{"literal-zero-and-box-phi-released", nil, 0},
+		{"literal-zero-and-box-phi-leaked", []string{"leaked where it dies of v2"}, 0},
+		{"token-of-a-literal-or-fresh-box-released", nil, 0},
+		{"token-of-a-literal-or-fresh-box-leaked", []string{"leaked"}, 0},
 		{"borrow-phi-released", nil, 1},
 		{"resumed-frame-refused", []string{"cannot be certified: resumes from a task frame, which the certifier does not model"}, 0},
 		{"pair-word-released-on-each-payload-tag", nil, 0},

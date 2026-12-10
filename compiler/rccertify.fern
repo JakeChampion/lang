@@ -230,12 +230,50 @@ function free_or(c: i32): i32 {
   return 64 + c;
 }
 
+// `c` units on some paths, and null on the others. Another value can be null
+// on the same paths, and the certifier does not link the two. Thus a death
+// or a release that is wrong only on a null path makes the value unproved,
+// not a finding.
+function null_or(c: i32): i32 {
+  return 80 + c;
+}
+
+function is_null_or(s: i32): boolean {
+  return s >= null_or(0) && s <= null_or(cap());
+}
+
+// The state of `c` units with the kind of `like`: `null_or` if `like` is
+// `null_or`, else `free_or`.
+function freed_like(c: i32, like: i32): i32 {
+  if (is_null_or(like) && c >= 0 && c <= cap()) {
+    return null_or(c);
+  }
+  return holding(c, true);
+}
+
+// The state with no unit of a `free_or` or `null_or` state.
+function freed_base(s: i32): i32 {
+  if (is_null_or(s)) {
+    return null_or(0);
+  }
+  return free_or(0);
+}
+
+// A phi input that is zero. As a plain count it is 0. Beside `c` units it
+// gives `null_or(c)`.
+function zero_in(): i32 {
+  return -6;
+}
+
 function is_free(s: i32): boolean {
   return s == free() || s >= free_or(0);
 }
 
 // The units a state holds on the paths that are not a literal, or -1.
 function units(s: i32): i32 {
+  if (is_null_or(s)) {
+    return s - null_or(0);
+  }
   if (s >= free_or(0)) {
     return s - free_or(0);
   }
@@ -372,6 +410,9 @@ function meet(a: i32, b: i32): i32 {
   if (a == null_word()) {
     return b;
   }
+  if (a == zero_in() || b == zero_in()) {
+    return meet_zero(a, b);
+  }
   if (is_twin(a) || is_twin(b)) {
     return meet_twin(a, b);
   }
@@ -384,9 +425,28 @@ function meet(a: i32, b: i32): i32 {
     if (ca < 0) {
       ca = cb;
     }
-    return holding(ca, true);
+    if (is_null_or(a)) {
+      return freed_like(ca, a);
+    }
+    return freed_like(ca, b);
   }
   return maybe();
+}
+
+function meet_zero(a: i32, b: i32): i32 {
+  let o = a;
+  if (a == zero_in()) {
+    o = b;
+  }
+  // A literal holds no unit, as null does. A phi of the two alone is free
+  // (`enter_phis`).
+  if (o == zero_in() || o == free()) {
+    return zero_in();
+  }
+  if (units(o) > 0 || units(o) == 0 && is_free(o)) {
+    return null_or(units(o));
+  }
+  return meet(0, o);
 }
 
 function def_of(f: ssa.SFunc, d: ssa.DefSites, v: i32): ssa.SInst {
@@ -464,6 +524,8 @@ struct Walk {
   sigs: rcsigs.Table,
   ops: rcsigs.OpTable,
   paired: boolean,
+  // Whether the function returns a two-word payload in three words.
+  three: boolean,
   why: i32[],
   opened: i32[],
   irops: ir.Op[],
@@ -496,12 +558,25 @@ struct Walk {
   // The state a load starts with where a tested token decides its origin.
   token_loads: i32[],
   tokens: i32[],
+  // The parameter whose box holds each value below it, or -1.
+  below: i32[],
 }
 
 function returns_pair(f: ssa.SFunc, irops: ir.Op[]): boolean {
   for b in f.blocks {
     for ins in b.insts {
       if (ins.kind_tag == ssa.FLAT_OP && ins.str == "ret_word" && !scalar_lane(irops, ins)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function returns_three_words(f: ssa.SFunc, irops: ir.Op[]): boolean {
+  for b in f.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.FLAT_OP && ins.str == "ret_word" && ins.imm >= 0 && ins.imm < irops.len() && irops[ins.imm].width != 64 && irops[ins.imm].i32_imm == 1) {
         return true;
       }
     }
@@ -1413,8 +1488,8 @@ function three_words(w: Walk, insts: ssa.SInst[], c: i32): boolean {
   return false;
 }
 
-// The variants whose word at slot holds a unit. A callee's own first word
-// can read pair_second either way: it names every variant split_second does.
+// The variants whose word at slot holds a unit, where `split` says whether
+// the result is in three words.
 function word_mask(a: Abi, slot: i32, split: boolean): i32 {
   if (slot < 0) {
     return 0;
@@ -2068,7 +2143,7 @@ function touch_named(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
     return touch_all(t, w, [ins.args[1]]);
   }
   if (ins.str == "ret_word") {
-    if (word_mask(w.self_abi, word_slot(w, ins), false) != 0 || counted_lane(w, ins)) {
+    if (word_mask(w.self_abi, word_slot(w, ins), w.three) != 0 || counted_lane(w, ins)) {
       t = touch_all(t, w, ins.args);
     }
     return t;
@@ -2893,10 +2968,10 @@ function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string)
     return Progress { ...p, state: p.state.with(k, maybe()) };
   }
   if (s >= free_or(0)) {
-    if (s > free_or(0)) {
+    if (s > freed_base(s)) {
       return Progress { ...p, state: p.state.with(k, s - 1) };
     }
-    if (in_debt(w, r)) {
+    if (in_debt(w, r) || is_null_or(s)) {
       return Progress { ...p, state: p.state.with(k, maybe()) };
     }
     return found(p, w, "spent without a unit", r, block, what);
@@ -3004,7 +3079,7 @@ function retain_count(own p: Progress, w: Walk, v: i32, result: i32): Progress {
     return Progress { ...p, state: p.state.with(k, 0) };
   }
   if (s >= free_or(0)) {
-    return Progress { ...p, state: p.state.with(k, holding(units(s) + 1, true)) };
+    return Progress { ...p, state: p.state.with(k, freed_like(units(s) + 1, s)) };
   }
   if (s == absent() || s + 1 > cap()) {
     return Progress { ...p, state: p.state.with(k, maybe()) };
@@ -3072,9 +3147,7 @@ function define(own p: Progress, w: Walk, v: i32, block: i32): Progress {
   if (k < 0) {
     return p;
   }
-  if (units(flat(p.state[k])) > 0) {
-    p = found(p, w, "redefined while held", v, block, "the previous value's unit was never spent");
-  }
+  p = held_at_redefinition(p, w, k, v, block);
   p = forget_key(p, v);
   if (v < w.token_loads.len() && w.token_loads[v] != absent()) {
     return Progress { ...p, state: p.state.with(k, w.token_loads[v]) };
@@ -3143,7 +3216,7 @@ function apply_ret_word(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): P
   if (counted_lane(w, ins)) {
     return spend(p, w, ins.args[0], block, "returned in a counted lane");
   }
-  let mask = word_mask(w.self_abi, word_slot(w, ins), false);
+  let mask = word_mask(w.self_abi, word_slot(w, ins), w.three);
   let tag = returned_tag(w, block);
   if (mask > 0 && tag >= 0 && !w.self_abi.pair_first && (mask & 1 << tag) == 0) {
     return p;
@@ -3696,6 +3769,17 @@ function edge_base(w: Walk, lv: Live, pb: i32, id: i32): i32 {
   return lv.out_at[w.edge_at[pb] + e];
 }
 
+function held_at_redefinition(own p: Progress, w: Walk, k: i32, v: i32, block: i32): Progress {
+  let held = flat(p.state[k]);
+  if (units(held) > 0 && is_null_or(held)) {
+    return Progress { ...p, unproved: p.unproved.with(k, true), ulog: p.ulog.append(k) };
+  }
+  if (units(held) > 0) {
+    return found(p, w, "redefined while held", v, block, "the previous value's unit was never spent");
+  }
+  return p;
+}
+
 function enter_phis(own p: Progress, w: Walk, bi: i32): Progress {
   let b = w.f.blocks[bi];
   for ins in b.insts {
@@ -3706,17 +3790,17 @@ function enter_phis(own p: Progress, w: Walk, bi: i32): Progress {
     if (k < 0) {
       continue;
     }
-    if (units(flat(p.state[k])) > 0) {
-      p = found(p, w, "redefined while held", ins.result, b.id, "the previous value's unit was never spent");
-    }
+    p = held_at_redefinition(p, w, k, ins.result, b.id);
     let at = p.phi_at[ins.result];
     let o = param_twin_key(p, w, at, b.preds.len());
     let s = absent();
+    let lit = false;
     for i in 0..b.preds.len() {
       let v = p.phin[at + i];
-      if (o >= 0 && v >= 0 && v <= cap() && new_box(w, ins.args[i])) {
+      if (o >= 0 && v >= 0 && v <= cap() && not_param_box(w, ins.args[i], o)) {
         v = twin(o, no_side(), v);
       }
+      lit = lit || v == free();
       s = meet(s, v);
     }
     if (s == maybe()) {
@@ -3724,6 +3808,11 @@ function enter_phis(own p: Progress, w: Walk, bi: i32): Progress {
     }
     if (s == absent()) {
       s = maybe();
+    }
+    if (s == zero_in() && lit) {
+      s = free();
+    } else if (s == zero_in()) {
+      s = null_word();
     }
     p = Progress { ...p, state: p.state.with(k, s) };
   }
@@ -3741,14 +3830,117 @@ function param_twin_key(p: Progress, w: Walk, at: i32, n: i32): i32 {
   return -1;
 }
 
-// A new box is not the box of a parameter. Beside a twin of a parameter, its
-// count is on the side where the phi is not that box.
-function new_box(w: Walk, a: i32): boolean {
+// A new box, or a box below the box of parameter `o`, is not the box of `o`.
+// Beside a twin of `o`, its count is on the side where the phi is not that box.
+function not_param_box(w: Walk, a: i32, o: i32): boolean {
   if (a < 0 || w.derived[a]) {
     return false;
   }
+  if (w.root[a] < w.below.len() && w.below[w.root[a]] == o) {
+    return true;
+  }
   let d = def_at(w, w.root[a]);
   return d.kind_tag == ssa.ARR_BOX || is_named_op(d.kind_tag) && rcsigs.new_box_op(d.str);
+}
+
+// For each value, the parameter whose box holds it below that box, or -1. The
+// heap has no cycle, so such a value is not the box of that parameter. A load
+// of a field that the function writes with any other value is not below: the
+// write can make a link back up to the parameter.
+function below_params(w: Walk): i32[] {
+  let out = util.minus_ones(w.f.nvals);
+  if (writes_boxes(w.f)) {
+    return out;
+  }
+  for p in 0..w.f.nparams {
+    if (!phi_input_of(w.f, p)) {
+      continue;
+    }
+    let inside = inside_param(w, p);
+    for v in 0..w.f.nvals {
+      if (out[v] < 0 && inside[v] && is_load(w.insts[v])) {
+        out = out.with(v, p);
+      }
+    }
+  }
+  return out;
+}
+
+function phi_input_of(f: ssa.SFunc, v: i32): boolean {
+  for b in f.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.PHI && util.has_i32(ins.args, v)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// A write to a box other than a store of a word to a field.
+function writes_boxes(f: ssa.SFunc): boolean {
+  for b in f.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.ARR_ST || ins.kind_tag == ssa.ST_BYTE || ins.kind_tag == ssa.FLAT_OP && ins.str != "ret_word" && ins.str != "call_word") {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// The values that are the box of parameter `p` or below it: `p`, a load from
+// such a value, and a phi of such values and zero. It starts with each load
+// and each phi, and drops those that do not hold, until none drops.
+function inside_param(w: Walk, p: i32): boolean[] {
+  let inside = __alloc_bool(w.f.nvals).with(p, true);
+  for v in 0..w.f.nvals {
+    if (w.insts[v].result == v && (w.insts[v].kind_tag == ssa.PHI || is_load(w.insts[v]))) {
+      inside = inside.with(v, true);
+    }
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    let dirty = dirty_fields(w, inside);
+    for v in 0..w.f.nvals {
+      if (v != p && inside[v] && !stays_inside(w, inside, dirty, w.insts[v])) {
+        inside = inside.with(v, false);
+        changed = true;
+      }
+    }
+  }
+  return inside;
+}
+
+function stays_inside(w: Walk, inside: boolean[], dirty: i32[], ins: ssa.SInst): boolean {
+  if (ins.kind_tag == ssa.PHI) {
+    for a in ins.args {
+      if (!zero_at(w, a) && !holds_inside(w, inside, a)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return ins.args.len() > 0 && holds_inside(w, inside, ins.args[0]) && (ins.kind_tag != ssa.LD_AT || !util.has_i32(dirty, ins.imm));
+}
+
+function holds_inside(w: Walk, inside: boolean[], a: i32): boolean {
+  return a >= 0 && !w.derived[a] && inside[w.root[a]];
+}
+
+// The offsets of the fields that a store writes with a value that is not
+// below the parameter.
+function dirty_fields(w: Walk, inside: boolean[]): i32[] {
+  let out: i32[] = [];
+  for b in w.f.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.ST_AT && ins.args.len() == 2 && !zero_at(w, ins.args[1]) && !(holds_inside(w, inside, ins.args[1]) && is_load(w.insts[w.root[ins.args[1]]]))) {
+        out = out.append(ins.imm);
+      }
+    }
+  }
+  return out;
 }
 
 function null_on_edge(w: Walk, bi: i32, sid: i32): i32 {
@@ -3830,7 +4022,7 @@ function unique_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
   if (k < 0 || p.state[k] < free_or(0)) {
     return p;
   }
-  return Progress { ...p, state: p.state.with(k, p.state[k] - free_or(0)) };
+  return Progress { ...p, state: p.state.with(k, p.state[k] - freed_base(p.state[k])) };
 }
 
 // On the edge where a call's result is its operand (effect_kept_or_same),
@@ -3905,7 +4097,7 @@ function twin_on_edge(own p: Progress, w: Walk, x: i32, y: i32, equal: boolean):
     return p;
   }
   let kx = w.idx[w.root[x]];
-  let o = w.root[y];
+  let o = box_named(p, w, w.root[y]);
   if (kx < 0 || w.root[x] == o) {
     return p;
   }
@@ -3932,6 +4124,20 @@ function twin_on_edge(own p: Progress, w: Walk, x: i32, y: i32, equal: boolean):
     return Progress { ...p, state: p.state.with(kx, twin(o, same + held, no_side())).with(ky, 0) };
   }
   return Progress { ...p, state: p.state.with(kx, twin(o, same, no_side())) };
+}
+
+// The key whose box `v` is on this path, where a twin of `v` with one side
+// says so, or else `v`. A test against `v` is then a test against that key.
+function box_named(p: Progress, w: Walk, v: i32): i32 {
+  let k = w.idx[v];
+  if (k < 0) {
+    return v;
+  }
+  let s = p.state[k];
+  if (is_twin(s) && twin_key(s) != v && twin_apart(s) == no_side() && twin_same(s) != no_side() && box_key(p, w, twin_key(s))) {
+    return twin_key(s);
+  }
+  return v;
 }
 
 // `c` units on the one side of the twin `s`.
@@ -3969,8 +4175,10 @@ function took_operand(own p: Progress, w: Walk, result: i32, operand: i32): Prog
   } else if (units(held) >= 1) {
     // The unit that the call took from the operand. The other edge releases
     // it from the operand, so both edges agree on the operand's count.
-    let freed = is_free(held);
-    return Progress { ...p, state: p.state.with(kr, holding(1, freed)).with(ko, holding(units(held) - 1, freed)) };
+    if (is_free(held)) {
+      return Progress { ...p, state: p.state.with(kr, freed_like(1, held)).with(ko, freed_like(units(held) - 1, held)) };
+    }
+    return Progress { ...p, state: p.state.with(kr, 1).with(ko, units(held) - 1) };
   }
   return Progress { ...p, state: p.state.with(kr, held).with(ko, 0) };
 }
@@ -4157,6 +4365,9 @@ function count_input(own p: Progress, w: Walk, a: i32): Fed {
     if (literal(w, w.root[a])) {
       return Fed { p: p, input: free() };
     }
+    if (zero_at(w, a)) {
+      return Fed { p: p, input: zero_in() };
+    }
     return Fed { p: p, input: 0 };
   }
   let st = p.state[k];
@@ -4175,20 +4386,27 @@ function count_input(own p: Progress, w: Walk, a: i32): Fed {
     let in_same = handed(same);
     let in_apart = handed(apart);
     p = Progress { ...p, state: p.state.with(k, twin(o, kept_side(same, in_same), kept_side(apart, in_apart))) };
+    // Where a token is not its box it is null.
+    if (own_token_twin(w, w.root[a], st) && in_apart == 0) {
+      return Fed { p: p, input: freed_like(in_same, null_or(0)) };
+    }
     return Fed { p: p, input: twin(o, in_same, in_apart) };
   }
-  if (st == maybe() || st == absent() || st == owed() || st == null_word()) {
+  if (st == null_word()) {
+    return Fed { p: p, input: zero_in() };
+  }
+  if (st == maybe() || st == absent() || st == owed()) {
     return Fed { p: p, input: maybe() };
   }
   if (st == free()) {
     return Fed { p: p, input: free() };
   }
   if (st >= free_or(0)) {
-    if (st > free_or(0)) {
+    if (st > freed_base(st)) {
       p = Progress { ...p, state: p.state.with(k, st - 1) };
-      return Fed { p: p, input: free_or(1) };
+      return Fed { p: p, input: freed_base(st) + 1 };
     }
-    return Fed { p: p, input: free_or(0) };
+    return Fed { p: p, input: freed_base(st) };
   }
   if (st > 0) {
     p = Progress { ...p, state: p.state.with(k, st - 1) };
@@ -4265,7 +4483,34 @@ function token_box_at(w: Walk, ins: ssa.SInst, depth: i32, deeper: i32[]): i32 {
   if (!zero || box < 0 || box == w.root[ins.result] || w.idx[box] < 0) {
     return -1;
   }
+  // A loop that defines the box again on each turn and carries the token
+  // has no box on the edge where the token is zero.
+  if (box >= w.f.nparams && box < w.defs.block.len() && w.defs.block[box] >= 0 && !def_dominates(w.defs, w.dom, box, ins.result) && feeds_itself(w, ins)) {
+    return -1;
+  }
   return box;
+}
+
+// Whether the phi `ins` is an input of itself through phis, to a depth of 8.
+function feeds_itself(w: Walk, ins: ssa.SInst): boolean {
+  let at: i32[] = ins.args;
+  for depth in 0..8 {
+    let next: i32[] = [];
+    for a in at {
+      if (a == ins.result) {
+        return true;
+      }
+      let d = def_in(w, a);
+      if (d.kind_tag == ssa.PHI && a >= 0) {
+        next = next.concat(d.args);
+      }
+    }
+    if (next.len() == 0 || next.len() > 256) {
+      return false;
+    }
+    at = next;
+  }
+  return false;
 }
 
 // The box of `r` where `r` is a token that is not `outer`, or -1.
@@ -4298,14 +4543,18 @@ function token_fed(own p: Progress, w: Walk, ins: ssa.SInst, a: i32): Fed {
     // A box that is a literal or that another holder shares hands the token
     // nothing. A retain or a release of a literal does nothing, so the box
     // keeps the count of the other paths.
-    if (p.state[kb] >= free_or(0) && p.state[kb] <= free_or(cap())) {
-      p = Progress { ...p, state: p.state.with(kb, p.state[kb] - free_or(0)) };
+    if (p.state[kb] >= free_or(0) && units(p.state[kb]) >= 0) {
+      p = Progress { ...p, state: p.state.with(kb, p.state[kb] - freed_base(p.state[kb])) };
     }
     let held = p.state[kb];
     if (held >= 0 && held <= cap()) {
       p = Progress { ...p, state: p.state.with(kb, twin(t, no_side(), held)) };
     }
     return Fed { p: p, input: twin(t, no_side(), 0) };
+  }
+  // Where the token is a literal box it holds no unit, as on the zero edge.
+  if (p.state[kb] > free_or(0) && !is_null_or(p.state[kb])) {
+    p = Progress { ...p, state: p.state.with(kb, units(p.state[kb])) };
   }
   if (p.state[kb] < 0 || p.state[kb] > cap()) {
     return count_input(p, w, a);
@@ -4491,7 +4740,9 @@ function retire(own p: Progress, w: Walk, lv: Live, at: i32, n: i32, block: i32,
   for j in 0..n {
     let k = lv.slots[at + j];
     let held = flat(p.state[k]);
-    if (units(held) > 0) {
+    if (units(held) > 0 && is_null_or(held)) {
+      p = Progress { ...p, unproved: p.unproved.with(k, true), ulog: p.ulog.append(k) };
+    } else if (units(held) > 0) {
       p = found(p, w, kind, root_at(w, k), block, util.i32_to_string(units(held)) + " unit(s) still held");
     } else if (held == owed()) {
       p = found(p, w, "spent without a unit", root_at(w, k), block, "its slot was not emptied on this path");
@@ -4837,11 +5088,13 @@ function walk_of(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: 
   let rt = shared_slot_roots(f, defs, dom, self_abi, roots_over(f, defs, sigs, starting_roots(f, local, base)));
   let uses = base.uses;
   let paired = base.paired;
+  let three = base.three;
   if (!base.on) {
     uses = ssa.use_counts(f);
     paired = returns_pair(f, irops);
+    three = returns_three_words(f, irops);
   }
-  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, ops: ops, paired: paired, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: ssa.inst_defs(f), token_loads: [], tokens: [] };
+  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: ssa.inst_defs(f), token_loads: [], tokens: [], below: [] };
   w = Walk { ...w, splits: splits_of(w) };
   w = Walk { ...w, carried: carried_of(w) };
   let rg = inherited_regions(unique_regions(w, dom, reach), f, reach, base);
@@ -4853,7 +5106,7 @@ function walk_of(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: 
   let takes = inherited_takes(takes_of(w, dom), w, base);
   let taken = null_takes(w, takes);
   w = Walk { ...w, takes: takes, debt: debts(w, taken, hold.from), kept: put_backs(w, st, dom), idx: indexes(w, touches(w, taken)) };
-  w = Walk { ...w, tokens: token_boxes(w) };
+  w = Walk { ...w, tokens: token_boxes(w), below: below_params(w) };
   let tracked = 0;
   for k in w.idx {
     if (k >= 0) {
@@ -4863,14 +5116,14 @@ function walk_of(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: 
   return Walk { ...w, tracked: tracked };
 }
 
-struct Base { on: boolean, at: i32[], root: i32[], derived: boolean[], origin: i32[], why: i32[], opened: i32[], pair_tag: i32[], pair_mask: i32[], pair_words: i32[], children: boolean[], regions: i32[][], openers: i32[][], uses: i32[], paired: boolean, takes: Takes, defs: ssa.DefSites, f: ssa.SFunc, phis: i32[] }
+struct Base { on: boolean, at: i32[], root: i32[], derived: boolean[], origin: i32[], why: i32[], opened: i32[], pair_tag: i32[], pair_mask: i32[], pair_words: i32[], children: boolean[], regions: i32[][], openers: i32[][], uses: i32[], paired: boolean, three: boolean, takes: Takes, defs: ssa.DefSites, f: ssa.SFunc, phis: i32[] }
 
 function no_base(): Base {
-  return Base { on: false, at: [], root: [], derived: [], origin: [], why: [], opened: [], pair_tag: [], pair_mask: [], pair_words: [], children: [], regions: [], openers: [], uses: [], paired: false, takes: no_takes(), defs: ssa.DefSites { block: [], at: [] }, f: ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false }, phis: [] };
+  return Base { on: false, at: [], root: [], derived: [], origin: [], why: [], opened: [], pair_tag: [], pair_mask: [], pair_words: [], children: [], regions: [], openers: [], uses: [], paired: false, three: false, takes: no_takes(), defs: ssa.DefSites { block: [], at: [] }, f: ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false }, phis: [] };
 }
 
 function base_of(w: Walk): Base {
-  return Base { on: true, at: w.at, root: w.root, derived: w.derived, origin: w.origin, why: w.why, opened: w.opened, pair_tag: w.pair_tag, pair_mask: w.pair_mask, pair_words: w.pair_words, children: w.children, regions: w.regions, openers: w.openers, uses: w.uses, paired: w.paired, takes: w.takes, defs: w.defs, f: w.f, phis: w.phis };
+  return Base { on: true, at: w.at, root: w.root, derived: w.derived, origin: w.origin, why: w.why, opened: w.opened, pair_tag: w.pair_tag, pair_mask: w.pair_mask, pair_words: w.pair_words, children: w.children, regions: w.regions, openers: w.openers, uses: w.uses, paired: w.paired, three: w.three, takes: w.takes, defs: w.defs, f: w.f, phis: w.phis };
 }
 
 struct Outer { on: boolean, f: ssa.SFunc, defs: ssa.DefSites, root: i32[], derived: boolean[], phis: i32[] }
@@ -5879,13 +6132,17 @@ function add_counts(a: i32, b: i32): i32 {
   if (is_free(a) || is_free(b)) {
     let ca = units(a);
     let cb = units(b);
+    let like = b;
+    if (is_null_or(a)) {
+      like = a;
+    }
     if (ca < 0) {
-      return holding(cb, true);
+      return freed_like(cb, like);
     }
     if (cb < 0) {
-      return holding(ca, true);
+      return freed_like(ca, like);
     }
-    return holding(ca + cb, true);
+    return freed_like(ca + cb, like);
   }
   if (a + b > cap()) {
     return maybe();

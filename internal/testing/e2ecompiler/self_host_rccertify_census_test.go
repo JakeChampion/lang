@@ -300,6 +300,73 @@ function main(): i32 {
 	}
 }
 
+// A counter of bytes starts as a call result, and a loop increments it with
+// with. An update copies it with arr_slice_u8 unless the counter is unique.
+// The copy is a new box, as for arr_slice, so the counter is proved.
+func TestSelfHostRcCertifyByteCopyIsANewBox(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `@noinline
+function copy_of(src: u8[]): u8[] {
+  let out = __alloc_u8(16);
+  let k = 0;
+  while (k < 16 && k < src.len()) {
+    out = out.with(k, src[k]);
+    k += 1;
+  }
+  return out;
+}
+
+function inc32(c: u8[]): u8[] {
+  let out = c;
+  let i = 15;
+  let carry = true;
+  while (i >= 12 && carry) {
+    let b = (out[i] as i32 + 1) & 255;
+    out = out.with(i, b as u8);
+    carry = b == 0;
+    i -= 1;
+  }
+  return out;
+}
+
+@noinline
+function count_up(counter: u8[], n: i32): i32 {
+  let cb = copy_of(counter);
+  let total = 0;
+  let at = 0;
+  while (at < n) {
+    total += cb[15] as i32;
+    cb = inc32(cb);
+    at += 1;
+  }
+  return total;
+}
+
+function main(): i32 {
+  let c: u8[] = [];
+  for k in 0..16 {
+    c = c.append(250 as u8);
+  }
+  return count_up(c, 3);
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census count_up tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("count_up: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants count_up refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of count_up: want none missed:\n%s", out)
+	}
+}
+
 // reads starts as the borrowed parameter uses. An update copies it with
 // arr_slice unless the caller lent its last reference, and the exit releases
 // reads only where it is not uses. The copy is a new box, so the phis of reads
@@ -338,6 +405,334 @@ function main(): i32 {
 	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants f refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
 	if m == nil || m[1] != "0" {
 		t.Fatalf("mutants of f: want none missed:\n%s", out)
+	}
+}
+
+// The drop of a tree walks its last child in a loop. The cursor is a phi of
+// the parameter and children, and a test against the parameter decides
+// whether to release it. A child is below the parameter, so it is not the
+// box of the parameter, and the cursor is proved.
+func TestSelfHostRcCertifyChildBelowAParameter(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `enum Tree { Leaf(string), Node(string, Tree[]) }
+
+@noinline
+function grow(depth: i32): Tree {
+  if (depth == 0) {
+    return Leaf("x" + "y");
+  }
+  return Node("n" + "m", [grow(depth - 1), grow(depth - 1)]);
+}
+
+@noinline
+function size(t: Tree): i32 {
+  match (t) {
+    Leaf(_) => { return 1; },
+    Node(_, kids) => {
+      let n = 1;
+      for k in kids {
+        n += size(k);
+      }
+      return n;
+    }
+  }
+}
+
+function main(): i32 {
+  let t = grow(6);
+  return size(t) % 100;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	for _, fn := range []string{`__sem_drop_Tree`, `__sem_drop_Tree\$late`} {
+		if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census ` + fn + ` tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+			t.Fatalf("%s: want every value proved and no finding:\n%s", fn, out)
+		}
+		m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants ` + fn + ` refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+		if m == nil || m[1] != "0" {
+			t.Fatalf("mutants of %s: want none missed:\n%s", fn, out)
+		}
+	}
+}
+
+// A push onto a borrowed array gives that array or a new box. On the arm
+// where the array is the parameter, the lowering tests the result against
+// the array, not the parameter. That name is the box of the parameter on
+// this path, so the test decides the side of the result.
+func TestSelfHostRcCertifyTestAgainstANamedBox(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `import "std/array";
+import "std/string";
+
+function put_integer(out: u8[], pattern: i32, prefix: i32, value: i32): u8[] {
+  let limit: i32 = (1 << prefix) - 1;
+  if (value < limit) {
+    return out.append((pattern | value) as u8);
+  }
+  let o = out.append((pattern | limit) as u8);
+  let rest = value - limit;
+  while (rest >= 128) {
+    o = o.append((rest & 127 | 128) as u8);
+    rest = rest >> 7;
+  }
+  return o.append(rest as u8);
+}
+
+@noinline
+function finish(o: u8[], bytes: u8[]): u8[] {
+  let r = o;
+  for x in bytes {
+    r = r.append(x);
+  }
+  return r;
+}
+
+@noinline
+function put_string(out: u8[], packed: boolean, s: string): u8[] {
+  let bytes = s.bytes();
+  if (packed) {
+    return finish(put_integer(out, 128, 7, bytes.len()), bytes);
+  }
+  let o = put_integer(out, 0, 7, bytes.len());
+  return o.concat(bytes);
+}
+
+function main(): i32 {
+  let base: u8[] = [1, 2];
+  let long = "x".repeat(300);
+  let a = put_string(base, true, "abc");
+  let b = put_string(base, false, long);
+  let c = put_string(base, true, long);
+  return a.len() + b.len() + c.len() - base.len();
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census put_string tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("put_string: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants put_string refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of put_string: want none missed:\n%s", out)
+	}
+}
+
+// An inlined match that returns Some from several arms gives a payload phi
+// of the unit of each arm and zero. The phi holds one unit where it is not
+// null (`null_or`), and the release of it is proved.
+func TestSelfHostRcCertifyZeroPhiInputIsNullOr(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `import "std/option";
+
+struct Ref { owner: string, name: string }
+
+enum Entry { FieldRef(Ref), MethodRef(Ref), Other(i32) }
+
+struct Class { entries: Entry[] }
+
+function (c: Class) ref_at(i: i32): Option[Ref] {
+  if (i <= 0 || i >= c.entries.len()) {
+    return None;
+  }
+  match (c.entries[i]) {
+    FieldRef(r) => { return Some(r); },
+    MethodRef(r) => { return Some(r); },
+    _ => { return None; }
+  }
+}
+
+@noinline
+function ref_at(c: Class, i: i32): Result[Ref, string] {
+  return c.ref_at(i).ok_or("the constant " + i.to_string() + " is not a reference");
+}
+
+function main(): i32 {
+  let c = Class { entries: [Other(0), FieldRef(Ref { owner: "a" + "b", name: "c" }), MethodRef(Ref { owner: "d", name: "e" + "f" }), Other(3)] };
+  let n = 0;
+  for i in [0, 1, 2, 3, 9] {
+    match (ref_at(c, i)) {
+      Ok(r) => { n += r.owner.len() + r.name.len(); },
+      Err(e) => { n += 1; }
+    }
+  }
+  return n;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census ref_at tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("ref_at: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants ref_at refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of ref_at: want none missed:\n%s", out)
+	}
+}
+
+// The payload word of an Option result, joined with zero, is a reuse token
+// of that word. Where the token is not the word it is null, so as an input
+// of a later phi it is `null_or` its units, and the payload is proved.
+func TestSelfHostRcCertifyNullSideOfAToken(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `enum Sig { Union(string, string[]), Plain(i32) }
+
+@noinline
+function find1(name: string): Option[Sig] {
+  if (name.len() > 3) { return Some(Union("m" + name, [])); }
+  return None;
+}
+
+@noinline
+function find2(name: string): Option[Sig] {
+  if (name.len() > 1) { return Some(Union("k" + name, ["t"])); }
+  return None;
+}
+
+@noinline
+function owner(name: string): string {
+  return name + "o";
+}
+
+@noinline
+function shown(name: string): string {
+  let found = find1(name);
+  if (owner(name).len() > 2) {
+    found = find2(owner(name));
+  }
+  let module: string = match (found) { Some(Union(m, _)) => m, _ => "" };
+  return module + name;
+}
+
+function main(): i32 {
+  return shown("abcd").len() + shown("a").len();
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census shown tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("shown: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants shown refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of shown: want none missed:\n%s", out)
+	}
+}
+
+// An Option local that a loop sets carries its payload in a phi of zero and
+// of a phi of a new payload and itself. The loop defines the payload again on
+// each turn, so the phi is not a reuse token of it, and the payload is proved.
+func TestSelfHostRcCertifyLoopCarriedPayloadIsNotAToken(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `enum E { A(string), B(i32) }
+
+struct Var { init: E, line: i32 }
+
+struct Fx { names: string[], next: i32[], vars: Var[] }
+
+@noinline
+function init_of(fx: Fx, name: string): Option[E] {
+  let init: Option[E] = None;
+  let i = fx.names.len() - 1;
+  while (i >= 0) {
+    if (fx.names[i] == name) {
+      if let Some(_) = init {
+        return None;
+      }
+      init = Some(fx.vars[i].init);
+    }
+    i = fx.next[i];
+  }
+  return init;
+}
+
+function main(): i32 {
+  let fx = Fx { names: ["a", "b" + "c", "a"], next: [-1, 0, 1], vars: [Var { init: A("x" + "y"), line: 1 }, Var { init: B(3), line: 2 }, Var { init: A("z"), line: 3 }] };
+  let n = 0;
+  match (init_of(fx, "bc")) { Some(_) => { n += 1; }, None => { n += 10; } }
+  match (init_of(fx, "a")) { Some(_) => { n += 100; }, None => { n += 1000; } }
+  return n % 256;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census init_of tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("init_of: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants init_of refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of init_of: want none missed:\n%s", out)
+	}
+}
+
+// A loop of tail recursion modulo cons joins zero and the first cell in the
+// head of its result. The head is zero exactly where the hole is zero, and the
+// certifier does not link the two. Where the head dies on the path of an
+// empty list it is `null_or(1)`, so it is unproved, not a finding.
+func TestSelfHostRcCertifyZeroJoinedWithAHoleIsNoLeak(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `enum List { Cons(i32, List), Nil }
+
+function map_inc(own xs: List): List {
+  match (xs) {
+    Cons(h, t) => { return Cons(h + 1, map_inc(t)); },
+    Nil => { return Nil; }
+  }
+}
+
+function build(n: i32): List {
+  if (n == 0) { return Nil; }
+  return Cons(n, build(n - 1));
+}
+
+function sum(l: List): i32 {
+  match (l) { Cons(h, t) => { return h + sum(t); }, Nil => { return 0; } }
+}
+
+function main(): i32 { return sum(map_inc(build(5))); }
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	for _, fn := range []string{"map_inc", "build"} {
+		if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census ` + fn + ` tracked=\d+ unproved=\d+ findings=0 `).MatchString(out) {
+			t.Fatalf("%s: want no finding:\n%s", fn, out)
+		}
 	}
 }
 
@@ -605,5 +1000,61 @@ function main(): i32 {
 	}
 	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census main tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
 		t.Fatalf("main: want every value proved and no finding:\n%s", strings.Join(regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: (census|finding) main\b.*$`).FindAllString(out, -1), "\n"))
+	}
+}
+
+// whole returns a span in two words, or an error box in the first word. Its
+// Ok return hands back the first word of the callee, which holds no unit in
+// Ok. The certifier reads the masks of the three-word result, so the word is
+// proved.
+func TestSelfHostRcCertifyThreeWordReturnReadsItsSplitMask(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `enum ParseError { Short(string), Bad(string) }
+
+struct Span { from: i32, to: i32 }
+
+@noinline
+function span_of(b: [u8], at: i32, what: string): Result[Span, ParseError] {
+  if (at >= b.len()) {
+    return Err(Short(what));
+  }
+  let to = at + 1 + b[at] as i32;
+  if (to > b.len()) {
+    return Err(Bad(what));
+  }
+  return Ok(Span { from: at + 1, to: to });
+}
+
+@noinline
+function whole(b: [u8], what: string): Result[Span, ParseError] {
+  let s = span_of(b, 0, what)?;
+  if (s.to != b.len()) {
+    return Err(Bad(what));
+  }
+  return Ok(s);
+}
+
+function main(): i32 {
+  let b: u8[] = [2 as u8, 7 as u8, 9 as u8];
+  return match (whole(b, "span")) {
+    Ok(s) => s.to,
+    Err(_) => 1,
+  };
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census whole tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("whole: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants whole refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of whole: want none missed:\n%s", out)
 	}
 }

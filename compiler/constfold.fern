@@ -307,6 +307,8 @@ const TARGET_OS_BUILTIN: string = "target_os";
 
 const TARGET_ARCH_BUILTIN: string = "target_arch";
 
+const PTR_WIDTH_BUILTIN: string = "__ptr_width";
+
 struct TargetAcc { env: string, arch: string }
 
 pub function fold_target_name(mod: parser.Module, env: string, arch: string): parser.Module {
@@ -314,7 +316,7 @@ pub function fold_target_name(mod: parser.Module, env: string, arch: string): pa
     return mod;
   }
   let acc = TargetAcc { env: env, arch: arch };
-  let named = util.name_index([TARGET_OS_BUILTIN, TARGET_ARCH_BUILTIN]);
+  let named = util.name_index([TARGET_OS_BUILTIN, TARGET_ARCH_BUILTIN, PTR_WIDTH_BUILTIN]);
   let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
     if (!astwalk.names_any(fd.body, named)) {
@@ -330,6 +332,14 @@ pub function fold_target_name(mod: parser.Module, env: string, arch: string): pa
   }
   let (tops, a3) = astwalk.map_stmts_where(mod.top_stmts, acc, to_keep_stmt, to_expr, to_applies);
   return parser.Module { ...mod, funcs: funcs, top_stmts: tops };
+}
+
+// The bytes of a word on the ISA `arch`.
+function ptr_width_of(arch: string): i64 {
+  if (arch == "wasm32") {
+    return 4;
+  }
+  return 8;
 }
 
 function to_keep_stmt(s: ast.Stmt, a: TargetAcc): (ast.Stmt, TargetAcc, boolean) {
@@ -357,6 +367,9 @@ function to_expr(e: ast.Expr, a: TargetAcc): (ast.Expr, TargetAcc, boolean) {
           }
           if (id.name == TARGET_ARCH_BUILTIN) {
             return (ast.ExprString(ast.ExprString { value: a.arch, line: c.line, col: c.col }), a, true);
+          }
+          if (id.name == PTR_WIDTH_BUILTIN) {
+            return (lit_int(ptr_width_of(a.arch), ""), a, true);
           }
         },
         _ => {}
