@@ -28612,7 +28612,8 @@ function lu_dies(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Expr, 
 
 // With `reread`, the call can mention the name again: the use is still its
 // last one, but the call itself reads it more than one time. The interpreter
-// moves a name at its last use, so its keys do not have this case.
+// moves a name at its key, so only the "~" key of lu_reread_receiver permits
+// a second read there.
 function lu_dies_at(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Expr, has_outer: boolean, site: LuSite, reread: boolean): boolean {
   let name = aid.name;
   let elem = lu_elem_fresh(fx, site, name) || lu_each_binding(fx, site, name);
@@ -28632,7 +28633,7 @@ function lu_dies_at(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Exp
   if (lu_rebind_site(site, name) || lu_returns_after_reads(fx, site, call, aid)) {
     return true;
   }
-  if (!once && !(reread && !fx.interp) && !lu_reads_before(fx, call, aid)) {
+  if (!once && !reread && !lu_reads_before(fx, call, aid)) {
     return false;
   }
   // An enclosing call can mention the name elsewhere only in reads of a
@@ -29784,7 +29785,7 @@ function lu_lent_arg(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: boole
       // The callee borrows the name, so the other arguments can read
       // scalars of it, and values that hold no handle.
       let n = astwalk.count_ident_expr(e, id.name);
-      let reread = n > 1 && lu_plain_reads(fx, e, id) == n - 1;
+      let reread = !fx.interp && n > 1 && lu_plain_reads(fx, e, id) == n - 1;
       if (lu_dies_at(fx, e, id, outer, has_outer, LuSite { ...site, stored: true }, reread)) {
         return acc.append(lu_key(id.line, id.col));
       }
@@ -29932,7 +29933,7 @@ function lu_stored(e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSit
     if (lu_own_param(fx, id.name)) {
       // The other parts can read what holds no handle.
       let n = astwalk.count_ident_expr(e, id.name);
-      let reread = n > 1 && lu_plain_reads(fx, e, id) == n - 1;
+      let reread = !fx.interp && n > 1 && lu_plain_reads(fx, e, id) == n - 1;
       if (lu_dies_at(fx, e, id, outer, has_outer, LuSite { ...site, stored: true }, reread)) {
         acc = acc.append(lu_key(id.line, id.col));
       }
