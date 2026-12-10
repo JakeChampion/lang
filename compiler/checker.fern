@@ -25007,40 +25007,30 @@ function lu_plain_or_declared(fx: LuFn, c: ast.ExprCall): boolean {
 // at a plain index. A local that one path with no index made reads that
 // path. Empty for each other value.
 function lu_read_path(fx: LuFn, e: ast.Expr, seen: string[]): string {
-  match (e) {
-    ast.ExprIdent(id) => {
-      if (!util.has_str(seen, id.name) && lu_is_local(fx, id.name) && !fx.assigned.has(id.name)) {
-        if let Some(init) = lu_init_of(fx, id.name) {
-          let p = lu_read_path(fx, init, seen.append(id.name));
-          if (p.len() > 0 && !util.contains(p, "[")) {
-            return p;
-          }
+  if let ast.ExprIdent(id) = e {
+    if (!util.has_str(seen, id.name) && lu_is_local(fx, id.name) && !fx.assigned.has(id.name)) {
+      if let Some(init) = lu_init_of(fx, id.name) {
+        let p = lu_read_path(fx, init, seen.append(id.name));
+        if (p.len() > 0 && !util.contains(p, "[")) {
+          return p;
         }
       }
-      return id.name;
-    },
-    ast.ExprFieldAccess(fa) => {
-      let p = lu_read_path(fx, fa.obj, seen);
-      if (p.len() == 0) {
-        return "";
-      }
-      return p + "." + fa.field;
-    },
-    ast.ExprIndex(x) => {
-      let p = lu_read_path(fx, x.array, seen);
-      let at = ow_ident_name(x.index);
-      if let ast.ExprNumber(n) = x.index {
-        at = n.text;
-      }
-      if (p.len() == 0 || at.len() == 0) {
-        return "";
-      }
-      return p + "[" + at + "]";
-    },
-    _ => {
-      return "";
     }
+    return id.name;
   }
+  if let ast.ExprFieldAccess(fa) = e {
+    let p = lu_read_path(fx, fa.obj, seen);
+    return if (p.len() == 0) { "" } else { p + "." + fa.field };
+  }
+  if let ast.ExprIndex(x) = e {
+    let p = lu_read_path(fx, x.array, seen);
+    let at = ow_ident_name(x.index);
+    if let ast.ExprNumber(n) = x.index {
+      at = n.text;
+    }
+    return if (p.len() == 0 || at.len() == 0) { "" } else { p + "[" + at + "]" };
+  }
+  return "";
 }
 
 function lu_path_within(p: string, path: string): boolean {
@@ -25362,17 +25352,14 @@ function lu_if_body_gives_owned(fx: LuFn, name: string, body: ast.Stmt[], inner:
   if (body.len() == 0) {
     return false;
   }
-  match (body[body.len() - 1]) {
-    ast.StmtReturn(r) => {
-      return lu_owned_init(fx, name, r.value, inner);
-    },
-    ast.StmtIf(branch) => {
-      return lu_if_body_gives_owned(fx, name, branch.then_body, inner) && lu_if_body_gives_owned(fx, name, branch.else_body, inner);
-    },
-    _ => {
-      return false;
-    }
+  let last = body[body.len() - 1];
+  if let ast.StmtReturn(r) = last {
+    return lu_owned_init(fx, name, r.value, inner);
   }
+  if let ast.StmtIf(branch) = last {
+    return lu_if_body_gives_owned(fx, name, branch.then_body, inner) && lu_if_body_gives_owned(fx, name, branch.else_body, inner);
+  }
+  return false;
 }
 
 // lu_owned_result for the one value `init` of the local `name`, where a
@@ -25643,18 +25630,11 @@ function lu_content_shared(fx: LuFn, take: ast.ExprCall, cell: string, rows: LuV
 // The path that `e` reads from a name through fields: `m.cell`. Empty for
 // each other value.
 function ow_access_path(e: ast.Expr): string {
-  match (e) {
-    ast.ExprIdent(id) => {
-      return id.name;
-    },
-    ast.ExprFieldAccess(fa) => {
-      let obj = ow_access_path(fa.obj);
-      return if (obj.len() == 0) { "" } else { obj + "." + fa.field };
-    },
-    _ => {
-      return "";
-    }
+  if let ast.ExprFieldAccess(fa) = e {
+    let obj = ow_access_path(fa.obj);
+    return if (obj.len() == 0) { "" } else { obj + "." + fa.field };
   }
+  return ow_ident_name(e);
 }
 
 // The declared methods named `name`, in the order of the module.
@@ -25843,7 +25823,7 @@ function ow_call_args_fresh(c: ast.ExprCall, ctx: OwnCtx): boolean {
   }
   let row = lenders.names.find(ow_ident_name(c.callee));
   for i in 0..c.args.len() {
-    if (!ow_arg_keeps_result_owned(c, c.args[i], row < 0 || lu_lends(lenders.rows[row], i), ctx)) {
+    if (!ow_arg_keeps_result_owned(c, c.args[i], row < 0 || lu_row_holds(lenders.rows[row], i), row < 0 || lu_lends(lenders.rows[row], i), ctx)) {
       return false;
     }
   }
@@ -25864,11 +25844,11 @@ function ow_method_args_fresh(c: ast.ExprCall, fa: ast.ExprFieldAccess, ctx: Own
       continue;
     }
     found = true;
-    if (!ow_arg_keeps_result_owned(c, fa.obj, lu_lends(method, 0), ctx)) {
+    if (!ow_arg_keeps_result_owned(c, fa.obj, lu_row_holds(method, 0), lu_lends(method, 0), ctx)) {
       return false;
     }
     for i in 0..c.args.len() {
-      if (!ow_arg_keeps_result_owned(c, c.args[i], lu_lends(method, i + 1), ctx)) {
+      if (!ow_arg_keeps_result_owned(c, c.args[i], lu_row_holds(method, i + 1), lu_lends(method, i + 1), ctx)) {
         return false;
       }
     }
@@ -25877,22 +25857,23 @@ function ow_method_args_fresh(c: ast.ExprCall, fa: ast.ExprFieldAccess, ctx: Own
 }
 
 // A fresh argument is a construction that no name holds.
-// The argument `a` of the call `c` lends nothing to the result, or the
-// result owns what it takes from `a`. `lends` is the lend row of `a`. A lend
-// row is about handles, so the types show whether the result can share a
-// cell or a function value with `a`.
-function ow_arg_keeps_result_owned(c: ast.ExprCall, a: ast.Expr, lends: boolean, ctx: OwnCtx): boolean {
-  if (ow_result_can_hold(c, a, ctx.scope, ctx.decls, true)) {
-    return ow_fresh_arg(a, ctx);
+// The argument `a` of the call `c` gives nothing to the result, or the
+// result owns what it takes from `a`. `holds` and `lends` are the row of `a`.
+// A lend row is about handles, so the types show whether the result can share
+// a cell or a function value with `a`.
+function ow_arg_keeps_result_owned(c: ast.ExprCall, a: ast.Expr, holds: boolean, lends: boolean, ctx: OwnCtx): boolean {
+  if (!holds) {
+    return true;
   }
-  if (!lends) {
+  let shares = ow_result_can_hold(c, a, ctx.scope, ctx.decls, true);
+  if (!lends && !shares) {
     return true;
   }
   // A function value lends what its result holds.
   if let typeinfo.TypeFunc(_) = check_expr(a, ctx.scope) {
     return ow_fresh_arg(a, ctx);
   }
-  return ow_expr_holds_no_handle(a, ctx) || ow_fresh_arg(a, ctx);
+  return !shares && ow_expr_holds_no_handle(a, ctx) || ow_fresh_arg(a, ctx);
 }
 
 function ow_fresh_arg(a: ast.Expr, ctx: OwnCtx): boolean {
@@ -29140,12 +29121,7 @@ function lu_owner_ends(fx: LuFn, site: LuSite, st: ast.Stmt, names: string[], ca
   if let ast.StmtAssign(a) = st {
     assigns = a.target == owner;
   }
-  let outside = 0 - in_call;
-  for name in names {
-    if (name == owner) {
-      outside += 1;
-    }
-  }
+  let outside = util.count_str(names, owner) - in_call;
   if (assigns) {
     outside -= 1;
   }
@@ -33188,7 +33164,10 @@ function ow_handle_borrows(mod: parser.Module, borrows: util.NameIndex, dx: OwnD
 // result: a borrowed pointer type that can hold a handle. A function the
 // module does not declare has no row, and every argument of it can lend.
 // `shared` has each parameter that two parts of the result can hold.
-struct OwnLend { name: string, receiver: string, lend: boolean[], callbacks: boolean[], parts: string[], shared: boolean[] }
+// `lend` is about handles. `holds` is what the body of the callee gives to its
+// result from each parameter, a cell and a function value included. A row with
+// no `holds` has no body to read.
+struct OwnLend { name: string, receiver: string, lend: boolean[], holds: boolean[], callbacks: boolean[], parts: string[], shared: boolean[] }
 
 struct OwnLenders { rows: OwnLend[], names: util.NameIndex, parts: OwnLend[], part_names: util.NameIndex, methods: OwnLend[], method_names: util.NameIndex, fresh_methods: util.NameIndex, constructors: util.NameIndex, variants: OwnVariants, decls: OwnDecls }
 
@@ -33212,7 +33191,7 @@ function ow_variants(mod: parser.Module, dx: OwnDecls): OwnVariants {
       lend = lend.append(ow_payload_can_lend(if (field.type_name == "fn") { field.fn_ret } else { field.type_name }, field.type_name == "fn", dx));
       callbacks = callbacks.append(false);
     }
-    rows = rows.append(OwnLend { name: declaration.name, receiver: declaration.enum_owner, lend: lend, callbacks: callbacks, parts: [], shared: [] });
+    rows = rows.append(OwnLend { name: declaration.name, receiver: declaration.enum_owner, lend: lend, holds: [], callbacks: callbacks, parts: [], shared: [] });
     keys = keys.append(declaration.enum_owner + "." + declaration.name);
     keys = keys.append(declaration.name);
     plain = plain.append(declaration.name);
@@ -33253,7 +33232,7 @@ function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls, kinds: C
         lend = lend.append((!param.own || param.type_name == "fn") && ow_param_can_lend(fn, param, ofuncs, dx, Some(kinds)));
         callbacks = callbacks.append(param.type_name == "fn");
       }
-      methods = methods.append(OwnLend { name: fn.name, receiver: ow_receiver_ns(fn.receiver_type), lend: lend, callbacks: callbacks, parts: ow_type_parts(fn.ret_type, dx), shared: [] });
+      methods = methods.append(OwnLend { name: fn.name, receiver: ow_receiver_ns(fn.receiver_type), lend: lend, holds: [], callbacks: callbacks, parts: ow_type_parts(fn.ret_type, dx), shared: [] });
       method_names = method_names.append(fn.name);
       continue;
     }
@@ -33264,7 +33243,7 @@ function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls, kinds: C
       lend = lend.append((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx, Some(kinds)));
       callbacks = callbacks.append(fn.params[i].type_name == "fn");
     }
-    rows = rows.append(OwnLend { name: fn.name, receiver: "", lend: lend, callbacks: callbacks, parts: ow_type_parts(fn.ret_type, dx), shared: [] });
+    rows = rows.append(OwnLend { name: fn.name, receiver: "", lend: lend, holds: [], callbacks: callbacks, parts: ow_type_parts(fn.ret_type, dx), shared: [] });
     names = names.append(fn.name);
   }
   let constructors: string[] = [];
@@ -33909,11 +33888,15 @@ function ow_result_can_hold(c: ast.ExprCall, arg: ast.Expr, scope: Scope, dx: Ow
     return true;
   }
   let held = ow_shared_parts(ret, dx, scope.impls, scope.tparams, false, OwKinds { kinds: [], visited: [] }).kinds;
+  return ow_parts_can_hold(held, ow_shared_parts(given, dx, scope.impls, scope.tparams, true, OwKinds { kinds: [], visited: [] }).kinds, state_only);
+}
+
+function ow_parts_can_hold(held: string[], given: string[], state_only: boolean): boolean {
   let holds_any = util.has_str(held, "*");
   if (holds_any && !state_only) {
     return true;
   }
-  for part in ow_shared_parts(given, dx, scope.impls, scope.tparams, true, OwKinds { kinds: [], visited: [] }).kinds {
+  for part in given {
     if (state_only && part != "*" && part != "Cell" && part != "fn") {
       continue;
     }
@@ -34396,38 +34379,50 @@ function ow_body_lenders(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.Na
     }
   }
   let index = util.name_index(part_names);
+  let asked = kind;
+  for fn in mod.funcs {
+    if (fn.receiver_name.len() > 0 || !borrows.has(fn.name)) {
+      continue;
+    }
+    let k = lenders.names.find(fn.name);
+    for i in 0..fn.params.len() {
+      if (!lu_lends(kind[k], i) && ow_state_can_lend(fn, fn.params[i], lenders.decls)) {
+        asked = asked.with(k, OwnLend { ...asked[k], lend: asked[k].lend.with(i, true) });
+      }
+    }
+  }
   let changed = true;
   while (changed) {
     changed = false;
     let now = borrow_context(OwnLenders { ...lenders, rows: rows, parts: parts, part_names: index });
-    let k = 0;
     for fn in mod.funcs {
-      if (fn.receiver_name.len() > 0) {
+      if (fn.receiver_name.len() > 0 || !borrows.has(fn.name)) {
         continue;
       }
-      if (borrows.has(fn.name)) {
-        for i in 0..fn.params.len() {
-          if (!lu_lends(kind[k], i)) {
-            continue;
-          }
-          if (!lu_lends(rows[k], i) && ow_result_borrows_from(fn, [fn.params[i].name], ofuncs, borrows, builtins, now)) {
-            rows = rows.with(k, OwnLend { ...rows[k], lend: rows[k].lend.with(i, true) });
+      let k = lenders.names.find(fn.name);
+      for i in 0..fn.params.len() {
+        if (!lu_lends(asked[k], i)) {
+          continue;
+        }
+        if (!lu_lends(rows[k], i) && ow_result_borrows_from(fn, [fn.params[i].name], ofuncs, borrows, builtins, now)) {
+          rows = rows.with(k, OwnLend { ...rows[k], lend: rows[k].lend.with(i, true) });
+          changed = true;
+        }
+        if (!lu_lends(rows[k], i) || !lu_lends(kind[k], i)) {
+          continue;
+        }
+        for part in rows[k].parts {
+          let at = index.find(fn.name + "#" + part);
+          if (!lu_lends(parts[at], i) && ow_part_borrows_from(fn, [fn.params[i].name], part, ofuncs, borrows, builtins, now)) {
+            parts = parts.with(at, OwnLend { ...parts[at], lend: parts[at].lend.with(i, true) });
             changed = true;
-          }
-          if (!lu_lends(rows[k], i)) {
-            continue;
-          }
-          for part in rows[k].parts {
-            let at = index.find(fn.name + "#" + part);
-            if (!lu_lends(parts[at], i) && ow_part_borrows_from(fn, [fn.params[i].name], part, ofuncs, borrows, builtins, now)) {
-              parts = parts.with(at, OwnLend { ...parts[at], lend: parts[at].lend.with(i, true) });
-              changed = true;
-            }
           }
         }
       }
-      k += 1;
     }
+  }
+  for k in 0..rows.len() {
+    rows = rows.with(k, ow_lend_within(kind[k], rows[k].lend, rows[k].lend, []));
   }
   return OwnLenders { ...lenders, rows: ow_shared_rows(mod, borrows, lenders.decls, rows, parts, index), parts: parts, part_names: index };
 }
@@ -34443,30 +34438,30 @@ function ow_shared_rows(mod: parser.Module, borrows: util.NameIndex, dx: OwnDecl
   let changed = true;
   while (changed) {
     changed = false;
-    let k = 0;
     for fn in mod.funcs {
-      if (fn.receiver_name.len() > 0) {
+      if (fn.receiver_name.len() > 0 || !borrows.has(fn.name)) {
         continue;
       }
-      if (borrows.has(fn.name)) {
-        let spine = ow_spine_stmts(fn.body);
-        for i in 0..fn.params.len() {
-          if (lu_lends(rows[k], i) && !lu_shares(rows[k], i) && ow_parts_share(fn, i, spine, dx, rows, by_name, parts, index)) {
-            let shared = rows[k].shared;
-            while (shared.len() <= i) {
-              shared = shared.append(false);
-            }
-            rows = rows.with(k, OwnLend { ...rows[k], shared: shared.with(i, true) });
-            changed = true;
+      let k = by_name.find(fn.name);
+      let spine = ow_spine_stmts(fn.body);
+      for i in 0..fn.params.len() {
+        if (lu_lends(rows[k], i) && !lu_shares(rows[k], i) && ow_parts_share(fn, i, spine, dx, rows, by_name, parts, index)) {
+          let shared = rows[k].shared;
+          while (shared.len() <= i) {
+            shared = shared.append(false);
           }
+          rows = rows.with(k, OwnLend { ...rows[k], shared: shared.with(i, true) });
+          changed = true;
         }
       }
-      k += 1;
     }
   }
   return rows;
 }
 
+function lu_row_holds(row: OwnLend, i: i32): boolean {
+  return i >= row.holds.len() || row.holds[i];
+}
 function lu_shares(row: OwnLend, i: i32): boolean {
   return i < row.shared.len() && row.shared[i];
 }
@@ -34528,22 +34523,20 @@ function ow_shared_call(value: ast.Expr, param: string, spine: ast.Stmt[], dx: O
 // The one value of the local `name` in `spine`.
 function ow_local_value(spine: ast.Stmt[], name: string): Option[ast.Expr] {
   let made: Option[ast.Expr] = None;
-  let count = 0;
   for st in spine {
     if let ast.StmtVar(v) = st {
       if (v.name == name) {
-        count += 1;
+        if (made.is_some()) {
+          return None;
+        }
         made = Some(v.init);
       }
     }
     if let ast.StmtAssign(a) = st {
       if (a.target == name) {
-        count += 1;
+        return None;
       }
     }
-  }
-  if (count != 1) {
-    return None;
   }
   return made;
 }
@@ -34666,10 +34659,8 @@ function ow_type_parts(tn: string, dx: OwnDecls): string[] {
   let out: string[] = [];
   let ty = ow_carried_type(tn);
   if (util.is_tuple_type_name(ty)) {
-    let i = 0;
-    while (parser.me_tuple_elem_type(ty, util.i32_to_string(i)).len() > 0) {
+    for i in 0..parser.split_top_commas(slice_unchecked(ty, 1, ty.len() - 1).to_owned()).len() {
       out = out.append(util.i32_to_string(i));
-      i += 1;
     }
     return out;
   }
@@ -34737,25 +34728,10 @@ function ow_part_value(e: ast.Expr, part: string): (ast.Expr, boolean) {
 
 // The one value of the local `name` in `spine`, when a call made it.
 function ow_local_call(spine: ast.Stmt[], name: string): Option[ast.ExprCall] {
-  let made: Option[ast.ExprCall] = None;
-  let count = 0;
-  for st in spine {
-    if let ast.StmtVar(v) = st {
-      if (v.name == name) {
-        count += 1;
-        made = lu_made_by(v.init);
-      }
-    }
-    if let ast.StmtAssign(a) = st {
-      if (a.target == name) {
-        count += 1;
-      }
-    }
-  }
-  if (count != 1) {
+  let Some(init) = ow_local_value(spine, name) else {
     return None;
-  }
-  return made;
+  };
+  return lu_made_by(init);
 }
 
 // The call that gives `value` its part, with the name of that part of the
@@ -34827,27 +34803,47 @@ function ow_part_borrows_from(fn: ast.FuncDecl, borrowed: string[], part: string
 function ow_lenders_within(own lenders: OwnLenders, body: OwnLenders): OwnLenders {
   let rows = lenders.rows;
   for k in 0..rows.len() {
-    rows = rows.with(k, ow_lend_within(rows[k], body, rows[k].name));
+    rows = rows.with(k, ow_row_within(rows[k], body, rows[k].name));
   }
   let methods = lenders.methods;
   for k in 0..methods.len() {
-    methods = methods.with(k, ow_lend_within(methods[k], body, methods[k].receiver + "." + methods[k].name));
+    methods = methods.with(k, ow_row_within(methods[k], body, methods[k].receiver + "." + methods[k].name));
   }
   return OwnLenders { ...lenders, rows: rows, methods: methods, parts: body.parts, part_names: body.part_names };
 }
 
-function ow_lend_within(row: OwnLend, body: OwnLenders, name: string): OwnLend {
+// The result can share a cell or a function value with a parameter that the
+// callee does not take.
+function ow_state_can_lend(fn: ast.FuncDecl, param: ast.ParamDecl, dx: OwnDecls): boolean {
+  if (param.own && param.type_name != "fn") {
+    return false;
+  }
+  let given = parser.fn_tag_spelling(param.type_name.trim(), param.fn_ret, param.fn_param_types);
+  if (typeinfo.is_scalar_type_name(given)) {
+    return false;
+  }
+  let held = ow_shared_parts(ow_result_spelling(fn), dx, [], fn.all_type_params, false, OwKinds { kinds: [], visited: [] }).kinds;
+  return ow_parts_can_hold(held, ow_shared_parts(given, dx, [], fn.all_type_params, true, OwKinds { kinds: [], visited: [] }).kinds, true);
+}
+
+function ow_row_within(row: OwnLend, body: OwnLenders, name: string): OwnLend {
   let at = body.names.find(name);
   if (at < 0) {
     return row;
   }
-  let lend = row.lend;
+  return ow_lend_within(row, body.rows[at].lend, body.rows[at].holds, body.rows[at].shared);
+}
+
+// A parameter lends a handle when its type can and the body gives it to the
+// result.
+function ow_lend_within(kind: OwnLend, given: boolean[], holds: boolean[], shared: boolean[]): OwnLend {
+  let lend = kind.lend;
   for i in 0..lend.len() {
-    if (lend[i] && !lu_lends(body.rows[at], i)) {
+    if (lend[i] && !(i < given.len() && given[i])) {
       lend = lend.with(i, false);
     }
   }
-  return OwnLend { ...row, lend: lend, shared: body.rows[at].shared };
+  return OwnLend { ...kind, lend: lend, holds: holds, shared: shared };
 }
 
 function ow_calls_to(fn: ast.FuncDecl, names: util.NameIndex): string[] {
