@@ -28616,7 +28616,8 @@ function lu_dies(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Expr, 
 }
 
 // With `reread`, the call can mention the name again: the use is still its
-// last one, but the call itself reads it more than one time.
+// last one, but the call itself reads it more than one time. The interpreter
+// moves a name at its last use, so its keys do not have this case.
 function lu_dies_at(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Expr, has_outer: boolean, site: LuSite, reread: boolean): boolean {
   let name = aid.name;
   let elem = lu_elem_fresh(fx, site, name) || lu_each_binding(fx, site, name);
@@ -28636,7 +28637,7 @@ function lu_dies_at(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Exp
   if (lu_rebind_site(site, name) || lu_returns_after_reads(fx, site, call, aid)) {
     return true;
   }
-  if (!once && !reread && !lu_reads_before(fx, call, aid)) {
+  if (!once && !(reread && !fx.interp) && !lu_reads_before(fx, call, aid)) {
     return false;
   }
   // An enclosing call can mention the name elsewhere only in reads of a

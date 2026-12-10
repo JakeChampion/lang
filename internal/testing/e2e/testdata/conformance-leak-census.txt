@@ -894,6 +894,7 @@ own_param_superseded_field_let                       0
 own_param_superseded_field_nested                    0
 own_parameter_compared_then_moved                    0
 own_parameter_takes_a_string_literal                 0
+own_receiver_update_reads_scalar_of_receiver         0
 own_self_reassign_move                               0
 own_stored_value_moves_a_replaced_local              0
 own_struct_update_reuse                              0

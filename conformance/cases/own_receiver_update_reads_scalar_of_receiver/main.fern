@@ -1,0 +1,21 @@
+// An argument of an update call reads a scalar of the receiver. The read
+// runs after the receiver, so the receiver is not moved before it.
+
+function scale(own xs: i32[], k: i32): i32[] {
+  for i in 0..xs.len() {
+    xs = xs.with(i, xs[i] * k);
+  }
+  return xs;
+}
+
+function grow(own xs: i32[]): i32[] {
+  for i in 0..3 {
+    xs = xs.append(xs.len() as i32 + i);
+  }
+  return xs;
+}
+
+function main(): void {
+  print(scale([1, 2, 3], 2)[2]);
+  print(grow([1, 2, 3])[5]);
+}
