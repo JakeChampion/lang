@@ -2155,7 +2155,8 @@ function __serve_h2[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, own f
   c = __h2_opened(drv, c, at, opts, true);
   let step = __h2_fed(c, at);
   c = __h2_taken(c, at);
-  let answered = __h2_more(drv, __h2_answered(drv, lent, __H2Answered { conn: step.conn, conns: c, fls: fls, out: step.output }, step.events, at, handler, opts, stop), at);
+  let answered = __h2_answered(drv, lent, __H2Answered { conn: step.conn, conns: c, fls: fls, out: step.output }, step.events, at, handler, opts, stop);
+  answered = __h2_more(drv, answered, at);
   let conn = answered.conn;
   let out = answered.out;
   let flights = answered.fls;

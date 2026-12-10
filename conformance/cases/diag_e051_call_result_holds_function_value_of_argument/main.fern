@@ -1,0 +1,27 @@
+// The callee puts a function value that captures its borrowed argument in
+// the result, so the result of the call is not owned.
+
+struct Output { fd: i32, names: string[] }
+
+function (own self: Output) close(): i32 {
+  return self.fd;
+}
+
+struct Model { n: i32, cover: () => i32 }
+
+function step(m: Model, out: Output): Model {
+  return Model { ...m, cover: (): i32 => out.fd + out.names.len() };
+}
+
+function run(f: (own Model) => own Model, own m: Model): Model {
+  return f(m);
+}
+
+function program(out: Output): Model {
+  return run((own m: Model): own Model => step(m, out), Model { n: 1, cover: (): i32 => 4 });
+}
+
+function main(): void {
+  let m = program(Output { fd: 2, names: ["a"] });
+  print(m.n + m.cover());
+}

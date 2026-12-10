@@ -39,7 +39,7 @@ function view(m: Model, s: ui.Screen): ui.El[Msg] {
 `update` is a `match` on the message:
 
 ```fern
-function update(own m: Model, msg: Msg): Model {
+function update(own m: Model, msg: Msg): own Model {
   match (msg) {
     Add => {
       return Model { ...m, count: m.count + 1 };
@@ -94,14 +94,15 @@ An element or a program with no message for something gives nothing to
 that plays a sound, reads a file or sends a request puts what it wants in
 the state. `with_effects` takes a function that does it. The module calls
 that function after each message, with the state, and the function
-returns the state:
+returns the state. The parameter and the result are `own`: the function
+takes the state and gives the next one back:
 
 ```fern
 enum Want { Load(string), Stop }
 
 struct Model { wants: Want[], ... }
 
-function effects(m: Model): Model {
+function effects(own m: Model): own Model {
   for want in m.wants {
     // Do it on the phone.
   }

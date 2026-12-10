@@ -85,7 +85,7 @@ function view(m: Model, s: ui.Screen): ui.El[Msg] {
   return ui.column([ui.text(m.count.to_string()).sized(72.0), ui.button("Add one", Add)]).spaced(24.0).centered();
 }
 
-function update(own m: Model, msg: Msg): Model {
+function update(own m: Model, msg: Msg): own Model {
   match (msg) {
     Add => {
       return Model { count: m.count + 1 };
