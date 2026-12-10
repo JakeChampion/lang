@@ -1002,3 +1002,59 @@ function main(): i32 {
 		t.Fatalf("main: want every value proved and no finding:\n%s", strings.Join(regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: (census|finding) main\b.*$`).FindAllString(out, -1), "\n"))
 	}
 }
+
+// whole returns a span in two words, or an error box in the first word. Its
+// Ok return hands back the first word of the callee, which holds no unit in
+// Ok. The certifier reads the masks of the three-word result, so the word is
+// proved.
+func TestSelfHostRcCertifyThreeWordReturnReadsItsSplitMask(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `enum ParseError { Short(string), Bad(string) }
+
+struct Span { from: i32, to: i32 }
+
+@noinline
+function span_of(b: [u8], at: i32, what: string): Result[Span, ParseError] {
+  if (at >= b.len()) {
+    return Err(Short(what));
+  }
+  let to = at + 1 + b[at] as i32;
+  if (to > b.len()) {
+    return Err(Bad(what));
+  }
+  return Ok(Span { from: at + 1, to: to });
+}
+
+@noinline
+function whole(b: [u8], what: string): Result[Span, ParseError] {
+  let s = span_of(b, 0, what)?;
+  if (s.to != b.len()) {
+    return Err(Bad(what));
+  }
+  return Ok(s);
+}
+
+function main(): i32 {
+  let b: u8[] = [2 as u8, 7 as u8, 9 as u8];
+  return match (whole(b, "span")) {
+    Ok(s) => s.to,
+    Err(_) => 1,
+  };
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census whole tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("whole: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants whole refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of whole: want none missed:\n%s", out)
+	}
+}

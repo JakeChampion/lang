@@ -524,6 +524,8 @@ struct Walk {
   sigs: rcsigs.Table,
   ops: rcsigs.OpTable,
   paired: boolean,
+  // Whether the function returns a two-word payload in three words.
+  three: boolean,
   why: i32[],
   opened: i32[],
   irops: ir.Op[],
@@ -564,6 +566,17 @@ function returns_pair(f: ssa.SFunc, irops: ir.Op[]): boolean {
   for b in f.blocks {
     for ins in b.insts {
       if (ins.kind_tag == ssa.FLAT_OP && ins.str == "ret_word" && !scalar_lane(irops, ins)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function returns_three_words(f: ssa.SFunc, irops: ir.Op[]): boolean {
+  for b in f.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.FLAT_OP && ins.str == "ret_word" && ins.imm >= 0 && ins.imm < irops.len() && irops[ins.imm].width != 64 && irops[ins.imm].i32_imm == 1) {
         return true;
       }
     }
@@ -1475,8 +1488,8 @@ function three_words(w: Walk, insts: ssa.SInst[], c: i32): boolean {
   return false;
 }
 
-// The variants whose word at slot holds a unit. A callee's own first word
-// can read pair_second either way: it names every variant split_second does.
+// The variants whose word at slot holds a unit, where `split` says whether
+// the result is in three words.
 function word_mask(a: Abi, slot: i32, split: boolean): i32 {
   if (slot < 0) {
     return 0;
@@ -2130,7 +2143,7 @@ function touch_named(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
     return touch_all(t, w, [ins.args[1]]);
   }
   if (ins.str == "ret_word") {
-    if (word_mask(w.self_abi, word_slot(w, ins), false) != 0 || counted_lane(w, ins)) {
+    if (word_mask(w.self_abi, word_slot(w, ins), w.three) != 0 || counted_lane(w, ins)) {
       t = touch_all(t, w, ins.args);
     }
     return t;
@@ -3203,7 +3216,7 @@ function apply_ret_word(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): P
   if (counted_lane(w, ins)) {
     return spend(p, w, ins.args[0], block, "returned in a counted lane");
   }
-  let mask = word_mask(w.self_abi, word_slot(w, ins), false);
+  let mask = word_mask(w.self_abi, word_slot(w, ins), w.three);
   let tag = returned_tag(w, block);
   if (mask > 0 && tag >= 0 && !w.self_abi.pair_first && (mask & 1 << tag) == 0) {
     return p;
@@ -4539,6 +4552,10 @@ function token_fed(own p: Progress, w: Walk, ins: ssa.SInst, a: i32): Fed {
     }
     return Fed { p: p, input: twin(t, no_side(), 0) };
   }
+  // Where the token is a literal box it holds no unit, as on the zero edge.
+  if (p.state[kb] > free_or(0) && !is_null_or(p.state[kb])) {
+    p = Progress { ...p, state: p.state.with(kb, units(p.state[kb])) };
+  }
   if (p.state[kb] < 0 || p.state[kb] > cap()) {
     return count_input(p, w, a);
   }
@@ -5071,11 +5088,13 @@ function walk_of(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: 
   let rt = shared_slot_roots(f, defs, dom, self_abi, roots_over(f, defs, sigs, starting_roots(f, local, base)));
   let uses = base.uses;
   let paired = base.paired;
+  let three = base.three;
   if (!base.on) {
     uses = ssa.use_counts(f);
     paired = returns_pair(f, irops);
+    three = returns_three_words(f, irops);
   }
-  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, ops: ops, paired: paired, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: ssa.inst_defs(f), token_loads: [], tokens: [], below: [] };
+  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: ssa.inst_defs(f), token_loads: [], tokens: [], below: [] };
   w = Walk { ...w, splits: splits_of(w) };
   w = Walk { ...w, carried: carried_of(w) };
   let rg = inherited_regions(unique_regions(w, dom, reach), f, reach, base);
@@ -5097,14 +5116,14 @@ function walk_of(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: 
   return Walk { ...w, tracked: tracked };
 }
 
-struct Base { on: boolean, at: i32[], root: i32[], derived: boolean[], origin: i32[], why: i32[], opened: i32[], pair_tag: i32[], pair_mask: i32[], pair_words: i32[], children: boolean[], regions: i32[][], openers: i32[][], uses: i32[], paired: boolean, takes: Takes, defs: ssa.DefSites, f: ssa.SFunc, phis: i32[] }
+struct Base { on: boolean, at: i32[], root: i32[], derived: boolean[], origin: i32[], why: i32[], opened: i32[], pair_tag: i32[], pair_mask: i32[], pair_words: i32[], children: boolean[], regions: i32[][], openers: i32[][], uses: i32[], paired: boolean, three: boolean, takes: Takes, defs: ssa.DefSites, f: ssa.SFunc, phis: i32[] }
 
 function no_base(): Base {
-  return Base { on: false, at: [], root: [], derived: [], origin: [], why: [], opened: [], pair_tag: [], pair_mask: [], pair_words: [], children: [], regions: [], openers: [], uses: [], paired: false, takes: no_takes(), defs: ssa.DefSites { block: [], at: [] }, f: ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false }, phis: [] };
+  return Base { on: false, at: [], root: [], derived: [], origin: [], why: [], opened: [], pair_tag: [], pair_mask: [], pair_words: [], children: [], regions: [], openers: [], uses: [], paired: false, three: false, takes: no_takes(), defs: ssa.DefSites { block: [], at: [] }, f: ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false }, phis: [] };
 }
 
 function base_of(w: Walk): Base {
-  return Base { on: true, at: w.at, root: w.root, derived: w.derived, origin: w.origin, why: w.why, opened: w.opened, pair_tag: w.pair_tag, pair_mask: w.pair_mask, pair_words: w.pair_words, children: w.children, regions: w.regions, openers: w.openers, uses: w.uses, paired: w.paired, takes: w.takes, defs: w.defs, f: w.f, phis: w.phis };
+  return Base { on: true, at: w.at, root: w.root, derived: w.derived, origin: w.origin, why: w.why, opened: w.opened, pair_tag: w.pair_tag, pair_mask: w.pair_mask, pair_words: w.pair_words, children: w.children, regions: w.regions, openers: w.openers, uses: w.uses, paired: w.paired, three: w.three, takes: w.takes, defs: w.defs, f: w.f, phis: w.phis };
 }
 
 struct Outer { on: boolean, f: ssa.SFunc, defs: ssa.DefSites, root: i32[], derived: boolean[], phis: i32[] }
