@@ -23698,20 +23698,16 @@ function lu_scalar_selection(ty: string, holder: ast.Expr, own f: LuFacts): LuFa
 
 // The name q of a place `q.f[i].g`.
 function lu_place_root(e: ast.Expr): Option[ast.ExprIdent] {
-  match (e) {
-    ast.ExprIdent(id) => {
-      return Some(id);
-    },
-    ast.ExprFieldAccess(fa) => {
-      return lu_place_root(fa.obj);
-    },
-    ast.ExprIndex(x) => {
-      return lu_place_root(x.array);
-    },
-    _ => {
-      return None;
-    }
+  if let ast.ExprFieldAccess(fa) = e {
+    return lu_place_root(fa.obj);
   }
+  if let ast.ExprIndex(x) = e {
+    return lu_place_root(x.array);
+  }
+  if let ast.ExprIdent(id) = e {
+    return Some(id);
+  }
+  return None;
 }
 
 function lu_path_copy(fa: ast.ExprFieldAccess, own f: LuFacts): LuFacts {
@@ -25754,7 +25750,7 @@ function lu_call_borrows_beside(fx: LuFn, c: ast.ExprCall, except: string): bool
 function lu_result_shares(lenders: OwnLenders, c: ast.ExprCall): boolean {
   if let ast.ExprFieldAccess(field) = c.callee {
     for method in lu_methods_of(lenders, field) {
-      for i in 0..(c.args.len() + 1) {
+      for i in 0..c.args.len() + 1 {
         if (lu_shares(method, i)) {
           return true;
         }
@@ -34474,7 +34470,7 @@ function ow_parts_share(fn: ast.FuncDecl, i: i32, spine: ast.Stmt[], dx: OwnDecl
         held = held.append(ow_part_paths(r.value, part, param, spine, dx, 0));
       }
       for a in 0..held.len() {
-        for b in (a + 1)..held.len() {
+        for b in a + 1..held.len() {
           if (ow_paths_meet(held[a], held[b])) {
             return true;
           }
@@ -34560,7 +34556,7 @@ function ow_part_paths(value: ast.Expr, part: string, param: string, spine: ast.
 // one value holds.
 function ow_held_paths(e: ast.Expr, param: string, spine: ast.Stmt[], dx: OwnDecls, depth: i32, own acc: string[]): string[] {
   let ty = ast.expr_ty(e);
-  if (depth > 8 || (ty.len() > 0 && ow_holds_no_handle(ty, dx))) {
+  if (depth > 8 || ty.len() > 0 && ow_holds_no_handle(ty, dx)) {
     return acc;
   }
   match (e) {
