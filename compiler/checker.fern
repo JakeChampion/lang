@@ -34440,6 +34440,7 @@ function ow_shared_rows(mod: parser.Module, borrows: util.NameIndex, dx: OwnDecl
 function lu_row_holds(row: OwnLend, i: i32): boolean {
   return i >= row.holds.len() || row.holds[i];
 }
+
 function lu_shares(row: OwnLend, i: i32): boolean {
   return i < row.shared.len() && row.shared[i];
 }
