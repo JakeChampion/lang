@@ -1333,6 +1333,7 @@ secret_record_keeps_a_shared_array                   0
 secret_record_keeps_a_shared_enum                    0
 secret_record_keeps_a_shared_nested_record           0
 secret_value_record                                  0
+self_move_of_an_owned_handle                         0
 semver_uuid_errors                                   0
 send_copy_deep                                       0
 sentinel_roundtrip                                   0

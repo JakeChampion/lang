@@ -1,0 +1,67 @@
+// spec: RH-77
+// An assignment `x = f(x)` that passes x to an `own` parameter moves the
+// value of x. A borrowed parameter, a for-each binding of a borrowed array,
+// and a local that takes a borrowed name, a field of one or an element of one
+// do not own the handle that their type holds, so each move is refused.
+
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+struct Wrap { h: Handle, n: i32 }
+
+struct Outer { w: Wrap }
+
+function renew(own w: Wrap): Wrap {
+  let n = w.h.close();
+  return Wrap { h: Handle { fd: n }, n: 2 };
+}
+
+function param(w: Wrap): i32 {
+  w = renew(w);
+  return w.n;
+}
+
+function loopvar(ws: Wrap[]): i32 {
+  let n = 0;
+  for w in ws {
+    w = renew(w);
+    n += w.n;
+  }
+  return n;
+}
+
+function alias(w: Wrap): i32 {
+  let r = w;
+  r = renew(r);
+  return r.n;
+}
+
+function element(ws: Wrap[]): i32 {
+  let r = ws[0];
+  r = renew(r);
+  return r.n;
+}
+
+function field(o: Outer): i32 {
+  let r = o.w;
+  r = renew(r);
+  return r.n;
+}
+
+function binding(ws: Wrap[]): i32 {
+  let r = Wrap { h: Handle { fd: 1 }, n: 1 };
+  for w in ws {
+    r = w;
+  }
+  r = renew(r);
+  return r.n;
+}
+
+function main(): i32 {
+  let ws = [Wrap { h: Handle { fd: 1 }, n: 1 }];
+  let o = Outer { w: Wrap { h: Handle { fd: 2 }, n: 2 } };
+  return param(ws[0]) + loopvar(ws) + alias(ws[0]) + element(ws) + field(o) + binding(ws);
+}

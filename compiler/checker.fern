@@ -30543,7 +30543,9 @@ function ow_count_ident(e: ast.Expr, name: string): i32 {
   return astwalk.fold_expr(e, 0, tally);
 }
 
-// `x = f(x)?` moves x as `x = f(x)` does: on the error path the function returns and x is not read again.
+// `x = f(x)` moves x into an own parameter of f unless ow_self_move_owned
+// refuses x. `x = f(x)?` moves x as `x = f(x)` does: on the error path the
+// function returns and x is not read again.
 function ow_self_move_admits(target: string, value: ast.Expr, ctx: OwnCtx): boolean {
   if let ast.ExprUnary(u) = value {
     if (u.op == "try_") {
@@ -30559,11 +30561,53 @@ function ow_self_move_admits(target: string, value: ast.Expr, ctx: OwnCtx): bool
     while (i < oc.args.len() && i < oc.flags.len()) {
       if let ast.ExprIdent(aid) = oc.args[i] {
         if (aid.name == target) {
-          return oc.flags[i];
+          return oc.flags[i] && ow_self_move_owned(aid, ctx);
         }
       }
       i += 1;
     }
+  }
+  return false;
+}
+
+// A borrowed parameter, a for-each binding of a borrowed array and a local
+// that takes a borrowed place do not own a handle that their type can hold.
+// A local that takes a call result is not examined here.
+function ow_self_move_owned(id: ast.ExprIdent, ctx: OwnCtx): boolean {
+  if (ow_holds_no_handle(typeinfo.spelling(ctx.scope.lookup(id.name)), ctx.decls)) {
+    return true;
+  }
+  if (util.has_str(ctx.borrowed, id.name)) {
+    return false;
+  }
+  let (facts, _) = lu_body_facts(ctx.result_body);
+  return !ow_lent_alias(facts, id.name, ctx.borrowed, []);
+}
+
+// A local or a for-each binding that takes a borrowed place: a
+// borrowed name, or a field or an element of one.
+function ow_lent_alias(facts: LuFacts, name: string, borrowed: string[], seen: string[]): boolean {
+  if (util.has_str(seen, name)) {
+    return false;
+  }
+  let inner = seen.append(name);
+  for v in util.append_all(util.append_all(facts.vars, facts.assigns), facts.iterated) {
+    if (v.name == name && ow_lent_place(facts, v.init, borrowed, inner)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function ow_lent_place(facts: LuFacts, e: ast.Expr, borrowed: string[], seen: string[]): boolean {
+  if let ast.ExprIdent(id) = e {
+    return util.has_str(borrowed, id.name) || ow_lent_alias(facts, id.name, borrowed, seen);
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    return ow_lent_place(facts, fa.obj, borrowed, seen);
+  }
+  if let ast.ExprIndex(ix) = e {
+    return ow_lent_place(facts, ix.array, borrowed, seen);
   }
   return false;
 }
