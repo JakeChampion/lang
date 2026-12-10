@@ -2155,8 +2155,7 @@ function __serve_h2[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, own f
   c = __h2_opened(drv, c, at, opts, true);
   let step = __h2_fed(c, at);
   c = __h2_taken(c, at);
-  let answered = __h2_answered(drv, lent, __H2Answered { conn: step.conn, conns: c, fls: fls, out: step.output }, step.events, at, handler, opts, stop);
-  answered = __h2_more(drv, answered, at);
+  let answered = __h2_more(drv, __h2_answered(drv, lent, __H2Answered { conn: step.conn, conns: c, fls: fls, out: step.output }, step.events, at, handler, opts, stop), at);
   let conn = answered.conn;
   let out = answered.out;
   let flights = answered.fls;
@@ -2578,7 +2577,7 @@ function __h2_stream_reset(own c: __Conns, fd: i32, sid: i32): own __Conns {
   return c;
 }
 
-function __h2_streamed[D: async.Driver](drv: D, lent: __Lent, own a: __H2Answered, at: i32, sid: i32, req: HttpRequest, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, stop: __Stop): __H2Answered {
+function __h2_streamed[D: async.Driver](drv: D, lent: __Lent, own a: __H2Answered, at: i32, sid: i32, req: HttpRequest, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, stop: __Stop): own __H2Answered {
   let empty: u8[] = [];
   let no_fault: Option[StreamFault] = None;
   let body = __H2Body { data: cell_new(empty), ended: cell_new(0), consumed: cell_new(0), fault: cell_new(no_fault), done: cell_new(false) };
@@ -2597,7 +2596,7 @@ function __joined(a: u8[], b: u8[]): u8[] {
   return a.concat(b);
 }
 
-function __h2_respond[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid: i32, resp: HttpResponse): __H2Answered {
+function __h2_respond[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid: i32, resp: HttpResponse): own __H2Answered {
   resp = __with_alt_svc(a.conns, resp);
   let conn = a.conn;
   conn = conn.with_date(a.conns.date);
@@ -2618,7 +2617,7 @@ function __h2_respond[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid
   }
 }
 
-function __h2_produce[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid: i32): __H2Answered {
+function __h2_produce[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid: i32): own __H2Answered {
   while (true) {
     let fd = a.conns.fds[at];
     let pi = __producer_at(a.conns, fd, sid);
@@ -2642,10 +2641,9 @@ function __h2_produce[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid
       },
       Suspended(w) => {
         let running = __H2Producer { ...p, running: true };
-        let conns = __Conns { ...a.conns, producers: a.conns.producers.with(pi, running) };
         let none: i32[] = [];
-        let fl = __Flight { job: Producer(t), wait: w, fd: fd, set: none, due: -1i64, method: "", version: "", kept: false, behind: Idle, body: None, idle: -1i64, ends: -1i64, stream: sid, since: -1i64, grpc: false, quic: 0 };
-        return __H2Answered { ...a, conns: conns, fls: __flights_add(a.fls, __flight_watch(drv, fl)) };
+        let fl = __flight_watch(drv, __Flight { job: Producer(t), wait: w, fd: fd, set: none, due: -1i64, method: "", version: "", kept: false, behind: Idle, body: None, idle: -1i64, ends: -1i64, stream: sid, since: -1i64, grpc: false, quic: 0 });
+        return __H2Answered { conn: a.conn, conns: __Conns { ...a.conns, producers: a.conns.producers.with(pi, running) }, fls: __flights_add(a.fls, fl), out: a.out };
       }
     }
   }
@@ -2721,7 +2719,7 @@ function __h2_consumed(own a: __H2Answered, at: i32): own __H2Answered {
   return a;
 }
 
-function __h2_more[D: async.Driver](drv: D, own a: __H2Answered, at: i32): __H2Answered {
+function __h2_more[D: async.Driver](drv: D, own a: __H2Answered, at: i32): own __H2Answered {
   if (a.conns.producers.len() == 0) {
     return a;
   }
@@ -2738,7 +2736,7 @@ function __h2_more[D: async.Driver](drv: D, own a: __H2Answered, at: i32): __H2A
   return a;
 }
 
-function __h2_answered[D: async.Driver](drv: D, lent: __Lent, own a: __H2Answered, events: h2.Event[], at: i32, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, stop: __Stop): __H2Answered {
+function __h2_answered[D: async.Driver](drv: D, lent: __Lent, own a: __H2Answered, events: h2.Event[], at: i32, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, stop: __Stop): own __H2Answered {
   let fd = a.conns.fds[at];
   for e in events {
     match (e) {
@@ -2763,7 +2761,7 @@ function __h2_answered[D: async.Driver](drv: D, lent: __Lent, own a: __H2Answere
   return a;
 }
 
-function __h2_request[D: async.Driver](drv: D, lent: __Lent, own a: __H2Answered, at: i32, stream: i32, req: HttpRequest, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, stop: __Stop): __H2Answered {
+function __h2_request[D: async.Driver](drv: D, lent: __Lent, own a: __H2Answered, at: i32, stream: i32, req: HttpRequest, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, stop: __Stop): own __H2Answered {
   let conns = a.conns;
   conns = __serve_started(conns, at);
   match (__serve_start(handler, lent.host, req, "HTTP/2", true, Idle, opts, stop)) {
@@ -2772,8 +2770,8 @@ function __h2_request[D: async.Driver](drv: D, lent: __Lent, own a: __H2Answered
       return __h2_respond(drv, __H2Answered { ...a, conns: conns }, at, stream, resp);
     },
     HandlerParked(fl) => {
-      let parked = __Flight { ...fl, fd: conns.fds[at], stream: stream, since: conns.rate_since[at] };
-      return __H2Answered { ...a, conns: conns, fls: __flights_add(a.fls, __flight_watch(drv, parked)) };
+      let parked = __flight_watch(drv, __Flight { ...fl, fd: conns.fds[at], stream: stream, since: conns.rate_since[at] });
+      return __H2Answered { conn: a.conn, conns: conns, fls: __flights_add(a.fls, parked), out: a.out };
     }
   }
 }
