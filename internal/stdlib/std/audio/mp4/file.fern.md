@@ -104,13 +104,19 @@ function packet_window(reader: Reader, offset: i64, bytes: i32, remaining: i32, 
       return Ok((header, left));
     }
     // Fill and data elements precede the audio header. Continue at byte seven.
-    window = packet_file.Window { ...window, positioned: true, buffer: source.Buffer { ...header.buffer, limits: window.buffer.limits } };
+    window = continue_window(window, header);
     remaining = left;
   }
   return read_window(reader, window, remaining);
 }
 
-function read_window(reader: Reader, window: packet_file.Window, remaining: i32): Result[(packet_file.Window, i32), source.ReadError] {
+// The window continues after the bytes that prefix read. It keeps its own
+// buffer limits.
+function continue_window(own window: packet_file.Window, own prefix: packet_file.Window): packet_file.Window {
+  return packet_file.Window { ...window, positioned: true, buffer: source.Buffer { ...prefix.buffer, limits: window.buffer.limits } };
+}
+
+function read_window(reader: Reader, own window: packet_file.Window, remaining: i32): Result[(packet_file.Window, i32), source.ReadError] {
   while (!window.ready) {
     if (remaining <= 0) {
       return Err(source.ReadAudio(pcm.Limit));
