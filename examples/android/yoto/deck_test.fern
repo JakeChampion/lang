@@ -1360,7 +1360,9 @@ function playing_on_bedroom(state: string): sim.Sim[deck.Model, deck.Msg] {
 function test_each_option_shows_its_label(): test.TestOutcome {
   let item = listening.Item { id: "book", title: "Woodland Walk" };
   let plans = listening.keep_lineup(listening.empty(), "", "Car ride", [item]);
-  let s = sim.send(simulator(deck.with_listening(library_sim().shell.app, plans)), deck.SelectTab(3));
+  let made = library_sim();
+  let listed = deck.with_listening(made.shell.app, plans);
+  let s = sim.send(simulator(listed), deck.SelectTab(3));
   let line = label_height(s, "Play");
   if (line <= 0 || label_height(s, "Download missing") != line || label_height(s, "Trip dashboard") != line) {
     return test.fail("show each action of a trip on one line");

@@ -25130,10 +25130,10 @@ function lu_held_by(fx: LuFn, e: ast.Expr, path: string, seen: string[]): boolea
         return lu_parts_held_by(fx, c.args, path, seen);
       }
       if let ast.ExprFieldAccess(field) = c.callee {
-        return !(ow_is_cell(field.obj) && field.field == "get") && !lu_result_shares(fx.lenders, c) && lu_held_by(fx, field.obj, path, seen) && lu_each_held_by(fx, c.args, path, seen, false);
+        return lu_methods_of(fx.lenders, field).len() > 0 && !lu_result_shares(fx.lenders, c) && lu_held_by(fx, field.obj, path, seen) && lu_each_held_by(fx, c.args, path, seen, false);
       }
       if let ast.ExprIdent(callee) = c.callee {
-        return !lu_result_shares(fx.lenders, c) && !util.has_str(fx.params, callee.name) && lu_decl_count(fx, callee.name) == 0 && lu_each_held_by(fx, lu_lent_values(fx, c, callee.name), path, seen, true);
+        return fx.lenders.names.find(callee.name) >= 0 && !lu_result_shares(fx.lenders, c) && !util.has_str(fx.params, callee.name) && lu_decl_count(fx, callee.name) == 0 && lu_each_held_by(fx, lu_lent_values(fx, c, callee.name), path, seen, true);
       }
       return false;
     },
@@ -25823,7 +25823,7 @@ function ow_call_args_fresh(c: ast.ExprCall, ctx: OwnCtx): boolean {
   }
   let row = lenders.names.find(ow_ident_name(c.callee));
   for i in 0..c.args.len() {
-    if (!ow_arg_keeps_result_owned(c, c.args[i], row < 0 || lu_row_holds(lenders.rows[row], i), row < 0 || lu_lends(lenders.rows[row], i), ctx)) {
+    if (!ow_arg_keeps_result_owned(c, c.args[i], row < 0 || lu_row_holds(lenders.rows[row], i), row < 0 || lu_lends(lenders.rows[row], i), row >= 0, ctx)) {
       return false;
     }
   }
@@ -25844,11 +25844,11 @@ function ow_method_args_fresh(c: ast.ExprCall, fa: ast.ExprFieldAccess, ctx: Own
       continue;
     }
     found = true;
-    if (!ow_arg_keeps_result_owned(c, fa.obj, lu_row_holds(method, 0), lu_lends(method, 0), ctx)) {
+    if (!ow_arg_keeps_result_owned(c, fa.obj, lu_row_holds(method, 0), lu_lends(method, 0), true, ctx)) {
       return false;
     }
     for i in 0..c.args.len() {
-      if (!ow_arg_keeps_result_owned(c, c.args[i], lu_row_holds(method, i + 1), lu_lends(method, i + 1), ctx)) {
+      if (!ow_arg_keeps_result_owned(c, c.args[i], lu_row_holds(method, i + 1), lu_lends(method, i + 1), true, ctx)) {
         return false;
       }
     }
@@ -25856,26 +25856,30 @@ function ow_method_args_fresh(c: ast.ExprCall, fa: ast.ExprFieldAccess, ctx: Own
   return found;
 }
 
-// A fresh argument is a construction that no name holds.
 // The argument `a` of the call `c` gives nothing to the result, or the
 // result owns what it takes from `a`. `holds` and `lends` are the row of `a`.
-// A lend row is about handles, so the types show whether the result can share
-// a cell or a function value with `a`.
-function ow_arg_keeps_result_owned(c: ast.ExprCall, a: ast.Expr, holds: boolean, lends: boolean, ctx: OwnCtx): boolean {
-  if (!holds) {
+// The types show whether the result can share a cell or a function value
+// with `a`. A callee that is `declared` has a row, so the call is the one
+// holder of an owned name that it gets at the last use of the name. A
+// builtin can give a view of its argument.
+function ow_arg_keeps_result_owned(c: ast.ExprCall, a: ast.Expr, holds: boolean, lends: boolean, declared: boolean, ctx: OwnCtx): boolean {
+  if (!holds && !lends) {
     return true;
   }
   let shares = ow_result_can_hold(c, a, ctx.scope, ctx.decls, true);
-  if (!lends && !shares) {
+  // The result holds no handle of `a`. It can hold data of `a`, which is a
+  // copy unless the type of `a` has an obligation and no handle.
+  if (!lends && !shares && (!ow_expr_holds_no_handle(a, ctx) || ow_copyable_result(check_expr(a, ctx.scope), ctx))) {
     return true;
   }
   // A function value lends what its result holds.
   if let typeinfo.TypeFunc(_) = check_expr(a, ctx.scope) {
     return ow_fresh_arg(a, ctx);
   }
-  return !shares && ow_expr_holds_no_handle(a, ctx) || ow_fresh_arg(a, ctx);
+  return ow_fresh_arg(a, ctx) || declared && ow_given_arg(a, ctx);
 }
 
+// A fresh argument is a construction that no name holds.
 function ow_fresh_arg(a: ast.Expr, ctx: OwnCtx): boolean {
   if (ow_expr_is_scalar(a, ctx)) {
     return true;
@@ -25894,13 +25898,19 @@ function ow_fresh_arg(a: ast.Expr, ctx: OwnCtx): boolean {
     let name = ow_ident_name(a);
     return name.len() > 0 && !ow_name_bound(ctx, name) && ctx.scope.has_sig(name);
   }
-  if let ast.ExprFieldAccess(fa) = a {
-    if (ow_owned_projection(fa, ctx)) {
+  if let ast.ExprCall(c) = a {
+    if (ow_call_checked_result(c, ctx.scope)) {
       return true;
+    }
+    // A constant that a qualifier names is not a new value.
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      if (c.args.len() == 0 && assoc_call_req(fa.obj, fa.field, ctx.scope, fa.const_read).found) {
+        return false;
+      }
     }
   }
   if (ow_ident_name(a).len() > 0 || ow_reads_a_part(a)) {
-    return ow_given_arg(a, ctx);
+    return false;
   }
   return ow_is_owned_expr(a, ctx);
 }
@@ -25919,7 +25929,7 @@ function ow_given_arg(a: ast.Expr, ctx: OwnCtx): boolean {
   if let ast.ExprFieldAccess(fa) = a {
     let enclosing = ow_enclosing_field(fa);
     if let ast.ExprIdent(oid) = enclosing.obj {
-      return !util.has_str(ctx.borrowed, oid.name) && keys.has(lu_field_key(enclosing, oid));
+      return ow_name_bound(ctx, oid.name) && !util.has_str(ctx.borrowed, oid.name) && keys.has(lu_field_key(enclosing, oid));
     }
   }
   return false;
@@ -26319,7 +26329,24 @@ function lu_given_name(fx: LuFn, e: ast.Expr): boolean {
   let ast.ExprIdent(src) = e else {
     return false;
   };
-  return lu_given_source(fx, src.name) && lu_gives_value(fx, src);
+  return lu_given_source(fx, src.name) && lu_gives_value(fx, src) && lu_alone_in_statement(fx, src);
+}
+
+// The statement that holds `id` has no other mention of its name. Another
+// mention can take the value, and a literal takes its base after its fields.
+function lu_alone_in_statement(fx: LuFn, id: ast.ExprIdent): boolean {
+  let n = lu_flow_node(fx.flow, lu_place(id.line, id.col));
+  if (n < 0) {
+    return false;
+  }
+  let mentions = 0;
+  for o in fx.facts.occ {
+    let p = lu_place(o.line, o.col);
+    if (o.name == id.name && p >= fx.flow.first[n] && p <= fx.flow.last[n]) {
+      mentions += 1;
+    }
+  }
+  return mentions == 1;
 }
 
 // A local that a loop declares has a new value on each turn, and the caller
@@ -28921,6 +28948,22 @@ function lu_held_value(fx: LuFn, site: LuSite, call: ast.Expr, a: ast.Expr, at: 
     return false;
   }
   let reached = lu_reached_names(fx, a, []);
+  // A literal that reads its base whole in a field value can take the base
+  // two times. The rule for a spread decides that literal.
+  if let ast.ExprStructLit(sl) = a {
+    let base = ow_ident_name(sl.base);
+    function whole(x: ast.Expr, own n: i32): i32 {
+      if let ast.ExprIdent(id) = x {
+        if (id.name == base && lu_sel_at(fx.facts, id.line, id.col).len() == 0) {
+          return n + 1;
+        }
+      }
+      return n;
+    }
+    if (sl.has_base && base.len() > 0 && astwalk.fold_expr(a, 0, whole) > 1) {
+      return false;
+    }
+  }
   let inner = site.frames[site.frames.len() - 1];
   let st = inner.stmts[inner.idx];
   let names: string[] = [];
@@ -28930,6 +28973,10 @@ function lu_held_value(fx: LuFn, site: LuSite, call: ast.Expr, a: ast.Expr, at: 
     }
     if (names.len() == 0) {
       names = lu_all_names(st, []);
+    }
+    // Another mention of the owner in the call can give the owner to the callee.
+    if (astwalk.count_ident_expr(call, owner) != astwalk.count_ident_expr(a, owner)) {
+      continue;
     }
     if (!lu_owner_ends(fx, site, st, names, call, at, owner) || lu_owner_read_since(fx, reached, st, call, at, owner)) {
       continue;
