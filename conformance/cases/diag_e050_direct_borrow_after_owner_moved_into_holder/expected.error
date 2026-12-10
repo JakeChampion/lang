@@ -1,2 +1,2 @@
-E050
-"early" borrows from "first", and is used after "first" was consumed
+main.fern:31:3: error[E050]: "early" borrows from "first", and is used after "first" was consumed
+main.fern:31:8: error[E051]: argument to owned parameter must be an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one
