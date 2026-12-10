@@ -1,0 +1,16 @@
+import "./shapes";
+
+pub trait Take {
+  function (own self: Self) take(): i32;
+}
+
+// This module does not declare `Box`, so the method does not make it a handle.
+impl Take for shapes.Box {
+  function (own self: Self) take(): i32 {
+    return self.fd;
+  }
+}
+
+pub function drain(own b: shapes.Box): i32 {
+  return b.take();
+}
