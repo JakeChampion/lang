@@ -1,0 +1,10 @@
+pub struct Box { fd: i32 }
+
+// This module declares `Box`, so the method makes it a handle.
+pub function (own b: Box) close(): i32 {
+  return b.fd;
+}
+
+pub function peek(b: Box): i32 {
+  return b.fd;
+}

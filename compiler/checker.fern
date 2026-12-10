@@ -31596,7 +31596,7 @@ function ow_borrowed_params(fn: ast.FuncDecl, mod: parser.Module, ofuncs: OwnFun
 }
 
 // The struct declarations a type name resolves against, and the types with
-// a method that consumes its receiver.
+// a method that consumes its receiver in the module that declares the type.
 // no_handle and handle hold the current declaration classification.
 // struct_keys has the name and the enum owner of each struct, and
 // struct_rows the struct of each key.
@@ -31633,24 +31633,31 @@ function ow_decls(mod: parser.Module, snames: util.NameIndex): OwnDecls {
       obligations = obligations.append(ed.name);
     }
   }
-  for fn in mod.funcs {
-    if (fn.receiver_own && !ow_value_decl(util.base_type_name(fn.receiver_type), mod.structs, snames)) {
-      let open = util.index_of_sub(fn.receiver_type, "[");
-      if (open > 0) {
-        names = names.append(slice_unchecked(fn.receiver_type, 0, open).to_owned());
-      } else {
-        names = names.append(fn.receiver_type);
-      }
-    }
-  }
   let decl_names: string[] = [];
+  let decl_modules: string[] = [];
   for sd in mod.structs {
     if (sd.enum_owner.len() == 0) {
       decl_names = decl_names.append(sd.name);
+      decl_modules = decl_modules.append(sd.module);
     }
   }
   for ed in mod.enums {
     decl_names = decl_names.append(ed.name);
+    decl_modules = decl_modules.append(ed.module);
+  }
+  let decl_index = util.name_index(decl_names);
+  let impl_keys: string[] = [];
+  let impl_modules: string[] = [];
+  for im in mod.impls {
+    impl_keys = impl_keys.append(parser.impl_trait_key(im) + " " + util.base_type_name(im.impl_type));
+    impl_modules = impl_modules.append(im.module);
+  }
+  let impl_index = util.name_index(impl_keys);
+  for fn in mod.funcs {
+    let name = util.base_type_name(fn.receiver_type);
+    if (fn.receiver_own && ow_declared_in(name, ow_method_module(fn, name, impl_index, impl_modules), decl_index, decl_modules) && !ow_value_decl(name, mod.structs, snames)) {
+      names = names.append(name);
+    }
   }
   let no: string[] = [];
   let structs = ow_data_structs(mod);
@@ -31666,6 +31673,32 @@ function ow_decls(mod: parser.Module, snames: util.NameIndex): OwnDecls {
   }
   let dx = OwnDecls { structs: structs, struct_keys: util.name_index(keys), struct_rows: rows, snames: snames, consuming: util.name_index(names), no_handle: util.name_index(decl_names), handle: util.name_index(no), obligations: util.name_index(obligations), copy_results: util.name_index([]), slotted: util.name_index([]) };
   return ow_slotted_decls(ow_classify_decls(dx, decl_names));
+}
+
+// A trait default that an impl inherits keeps the module of the trait, so
+// the module of the impl comes from the impl.
+function ow_method_module(fn: ast.FuncDecl, receiver: string, impl_index: util.NameIndex, impl_modules: string[]): string {
+  if (fn.impl_trait.len() == 0) {
+    return fn.module;
+  }
+  let key = fn.impl_trait;
+  if (fn.module.len() > 0) {
+    key = fn.module + "." + fn.impl_trait;
+  }
+  let i = impl_index.find(key + " " + receiver);
+  if (i < 0) {
+    return fn.module;
+  }
+  return impl_modules[i];
+}
+
+// A built-in type has no declaring module.
+function ow_declared_in(name: string, module: string, decl_index: util.NameIndex, decl_modules: string[]): boolean {
+  if (parser.is_reserved_struct_name(name) || parser.is_reserved_enum_name(name)) {
+    return false;
+  }
+  let i = decl_index.find(name);
+  return i >= 0 && decl_modules[i] == module;
 }
 
 function ow_value_decl(name: string, structs: ast.StructDecl[], snames: util.NameIndex): boolean {

@@ -1,0 +1,20 @@
+// spec: RH-76
+// A consuming method in a module that does not declare the type does not
+// make the type a handle. So the import of `sink` does not change the
+// verdict: the result of the closure is a plain value, and it is usable
+// after its capture moves.
+import "./shapes";
+import "./sink";
+
+function keep(): i32 {
+  let h = shapes.Box { fd: 1 };
+  let f = () => h;
+  let g: shapes.Box = f();
+  let n = sink.drain(h);
+  return n + shapes.peek(g);
+}
+
+function main(): i32 {
+  print("total " + keep().to_string());
+  return 0;
+}

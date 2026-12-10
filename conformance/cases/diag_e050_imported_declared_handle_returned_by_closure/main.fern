@@ -1,0 +1,17 @@
+// spec: RH-71
+// A consuming method in the module that declares the type makes the type a
+// handle in each module that imports it. The result of a closure that can
+// return the handle borrows from the capture.
+import "./shapes";
+
+function keep(): i32 {
+  let h = shapes.Box { fd: 1 };
+  let f = () => h;
+  let g: shapes.Box = f();
+  let n = h.close();
+  return n + shapes.peek(g);
+}
+
+function main(): i32 {
+  return keep();
+}
