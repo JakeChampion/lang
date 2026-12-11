@@ -862,6 +862,7 @@ own_call_result_holds_a_cell_of_data_of_an_argument 0
 own_call_result_reads_a_borrowed_argument            0
 own_cell_gives_its_content_to_replace                0
 own_cell_leaves_the_function_with_owned_content      0
+own_cell_store_read_before_the_stored_value_closes   0
 own_cell_takes_value_of_nested_match                 0
 own_consume_borrowed_tail                            0
 own_consuming_match                                  0

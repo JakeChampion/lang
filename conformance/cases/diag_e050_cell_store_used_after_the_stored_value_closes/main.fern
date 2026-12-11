@@ -1,0 +1,11 @@
+// spec: RH-84
+struct Handle { fd: i32 }
+function (own h: Handle) close(): i32 { return h.fd; }
+function peek(h: Handle): i32 { return h.fd; }
+function bad(slot: Cell[Handle]): i32 {
+  let h = Handle { fd: 3 };
+  slot.set(h);
+  let n = h.close();
+  return n + peek(slot.get());
+}
+function main(): i32 { return 0; }
