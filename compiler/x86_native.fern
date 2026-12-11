@@ -3059,8 +3059,8 @@ pub function x86_rec_leave(): i32[] {
   return [201];
 }
 
-pub function x86_rec_lea_rm(dst: i32, base: i32, disp: i32): i32[] {
-  return x86_lea_load([], 64, dst, base, false, 0, 1, disp);
+pub function x86_rec_lea(size: i32, dst: i32, base: i32, has_index: boolean, index: i32, disp: i32): i32[] {
+  return x86_lea_load([], size, dst, base, has_index, index, 1, disp);
 }
 
 pub function x86_rec_call(): i32[] {

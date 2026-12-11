@@ -131,7 +131,13 @@ function main(): i32 {
     rec_vs_text("x86_push_slot", x86_native.x86_rec_push_m(5, 0 - 24), "pushq -24(%rbp)");
     rec_vs_text("x86_ret", x86_native.x86_rec_ret(), "ret");
     rec_vs_text("x86_leave", x86_native.x86_rec_leave(), "leave");
-    rec_vs_text("x86_lea_rsp", x86_native.x86_rec_lea_rm(4, 5, 0 - 16), "leaq -16(%rbp), %rsp");
+    rec_vs_text("x86_lea_rsp", x86_native.x86_rec_lea(64, 4, 5, false, 0, 0 - 16), "leaq -16(%rbp), %rsp");
+    rec_vs_text("x86_lea_r8", x86_native.x86_rec_lea(64, 8, 3, false, 0, 16), "leaq 16(%rbx), %r8");
+    rec_vs_text("x86_lea_r12", x86_native.x86_rec_lea(64, 0, 12, false, 0, 0), "leaq 0(%r12), %rax");
+    rec_vs_text("x86_lea_r13", x86_native.x86_rec_lea(64, 9, 13, false, 0, 0 - 1), "leaq -1(%r13), %r9");
+    rec_vs_text("x86_leal", x86_native.x86_rec_lea(32, 9, 0, false, 0, 5), "leal 5(%rax), %r9d");
+    rec_vs_text("x86_lea_index", x86_native.x86_rec_lea(64, 2, 6, true, 12, 0), "leaq (%rsi,%r12), %rdx");
+    rec_vs_text("x86_leal_index", x86_native.x86_rec_lea(32, 1, 13, true, 5, 0), "leal (%r13,%rbp), %ecx");
     rec_vs_text("x86_mov_rmi_store", x86_native.x86_rec_mov_rmi(64, false, 6, 7, 2, 8, 8), "movq %rsi, 8(%rdi,%rdx,8)");
     rec_vs_text("x86_mov_rmi_byte", x86_native.x86_rec_mov_rmi(8, false, 6, 7, 2, 1, 8), "movb %sil, 8(%rdi,%rdx)");
     rec_vs_text("x86_mov_rmi_load", x86_native.x86_rec_mov_rmi(64, true, 12, 13, 1, 8, 8), "movq 8(%r13,%rcx,8), %r12");
@@ -262,6 +268,12 @@ func TestSelfHostRecordRefusals(t *testing.T) {
 		"\nx86_ret -1 0\n",
 		"\nx86_leave -1 0\n",
 		"\nx86_lea_rsp -1 0\n",
+		"\nx86_lea_r8 -1 0\n",
+		"\nx86_lea_r12 -1 0\n",
+		"\nx86_lea_r13 -1 0\n",
+		"\nx86_leal -1 0\n",
+		"\nx86_lea_index -1 0\n",
+		"\nx86_leal_index -1 0\n",
 		"\nx86_mov_rmi_store -1 0\n",
 		"\nx86_mov_rmi_byte -1 0\n",
 		"\nx86_mov_rmi_load -1 0\n",
