@@ -10,7 +10,11 @@ import "./util";
 
 pub struct Merged { f: ssasem.Func, merged: i32 }
 
-struct Same { of: i32[], merged: i32 }
+// index maps the result of each arithmetic operation on scalars to the first
+// one with the same operator and operands. It is empty when no read can use it. Two reads compare their arguments
+// through it, so `a[i - 1]` in two blocks is one read. The operations stay:
+// ssa.merge_duplicates decides those.
+struct Same { of: i32[], merged: i32, index: i32[] }
 
 // A scalar read also merges into the same read in a dominating block. A
 // counted read does not: semsink decides those, since the merge keeps the
@@ -20,7 +24,7 @@ struct Across { reads: ssa.SInst[], at: i32[], slots: Slots, dom: ssadeps.Dom }
 pub function merge(f0: ssasem.Func): Merged {
   let lent = lent_reads(f0);
   let f = lent.f;
-  let same = Same { of: lent.of, merged: lent.merged };
+  let same = Same { of: lent.of, merged: lent.merged, index: index_keys(f, lent.of.len()) };
   let across = scalar_reads(f.graph, f.values);
   let before: i32 = -1;
   while (same.merged != before) {
@@ -173,24 +177,99 @@ function scalar_reads(g: ssa.SFunc, values: typeinfo.Type[]): Across {
   return Across { reads: reads, at: at, slots: read_slots(reads), dom: ssadeps.dominates(g) };
 }
 
+function index_keys(f: ssasem.Func, n: i32): i32[] {
+  let sums = false;
+  let indexed = false;
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      sums = sums || arithmetic(ins, f.values);
+      indexed = indexed || ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index();
+    }
+  }
+  if (!sums || !indexed) {
+    return [];
+  }
+  let key = identity(n);
+  let firsts: ssa.SInst[] = [];
+  let head = util.minus_ones(buckets(n));
+  let next: i32[] = [];
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (ins.result >= 0 && ins.result < n && (ins.kind_tag == ssa.CONST_INT || arithmetic(ins, f.values))) {
+        let u = ssa.SInst { ...ins, args: ins.args.map((a: i32): i32 => if (a >= 0 && a < n) { key[a] } else { a }) };
+        let slot = read_hash(u) & head.len() - 1;
+        let first = u.result;
+        let i = head[slot];
+        while (i >= 0 && first == u.result) {
+          let c = firsts[i];
+          if (c.kind_tag == u.kind_tag && c.op == u.op && c.imm == u.imm && util.same_i32s(c.args, u.args) && semtypes.equal(f.values[c.result], f.values[u.result])) {
+            first = c.result;
+          }
+          i = next[i];
+        }
+        if (first == u.result) {
+          next = next.append(head[slot]);
+          head = head.with(slot, firsts.len());
+          firsts = firsts.append(u);
+        } else {
+          key = key.with(u.result, first);
+        }
+      }
+    }
+  }
+  // A constant keeps its own id as the argument of a read.
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.CONST_INT && ins.result >= 0 && ins.result < n) {
+        key = key.with(ins.result, ins.result);
+      }
+    }
+  }
+  return key;
+}
+
+function arithmetic(ins: ssa.SInst, values: typeinfo.Type[]): boolean {
+  if (ins.kind_tag != ssa.BINARY || ins.result < 0 || ins.result >= values.len() || !ssasem.is_scalar(values[ins.result]) || ssasem.is_bool(values[ins.result])) {
+    return false;
+  }
+  for a in ins.args {
+    if (a < 0 || a >= values.len() || !ssasem.is_scalar(values[a])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The arguments of a read as two merges compare them.
+function keyed(args: i32[], same: Same): i32[] {
+  let out = renamed(args, same.of);
+  for i in 0..out.len() {
+    let v = out[i];
+    if (v >= 0 && v < same.index.len() && same.index[v] != v) {
+      out = out.with(i, same.index[v]);
+    }
+  }
+  return out;
+}
+
 function merge_dominated(a: Across, values: typeinfo.Type[], own same: Same): Same {
   for k in 0..a.reads.len() {
     let r = a.reads[k];
     if (same.of[r.result] == r.result) {
-      if let Some(first) = dominating(a, k, same.of, values) {
-        same = Same { of: same.of.with(r.result, first), merged: same.merged + 1 };
+      if let Some(first) = dominating(a, k, same, values) {
+        same = Same { ...same, of: same.of.with(r.result, first), merged: same.merged + 1 };
       }
     }
   }
   return same;
 }
 
-function dominating(a: Across, k: i32, same: i32[], values: typeinfo.Type[]): Option[i32] {
+function dominating(a: Across, k: i32, same: Same, values: typeinfo.Type[]): Option[i32] {
   let r = a.reads[k];
   let i = a.slots.head[slot_hash(r) & a.slots.head.len() - 1];
   while (i >= 0) {
-    if (a.at[i] != a.at[k] && ssadeps.dom_holds(a.dom, a.at[k], a.at[i]) && same_slot(a.reads[i], r, same, values)) {
-      return Some(stand_in(same, a.reads[i].result));
+    if (a.at[i] != a.at[k] && ssadeps.dom_holds(a.dom, a.at[k], a.at[i]) && same_read(a.reads[i], r, same, values)) {
+      return Some(stand_in(same.of, a.reads[i].result));
     }
     i = a.slots.next[i];
   }
@@ -242,10 +321,10 @@ function merge_block(b: ssa.SBlock, values: typeinfo.Type[], own same: Same): Sa
       if (head.len() == 0) {
         head = util.minus_ones(buckets(b.insts.len()));
       }
-      let u = ssa.SInst { ...ins, args: renamed(ins.args, same.of) };
+      let u = ssa.SInst { ...ins, args: keyed(ins.args, same) };
       let slot = read_hash(u) & head.len() - 1;
       if let Some(first) = earlier(seen, next, head[slot], u, values) {
-        same = Same { of: same.of.with(ins.result, first), merged: same.merged + 1 };
+        same = Same { ...same, of: same.of.with(ins.result, first), merged: same.merged + 1 };
       } else {
         next = next.append(head[slot]);
         head = head.with(slot, seen.len());
@@ -285,6 +364,11 @@ function renamed_inst(ins: ssa.SInst, same: i32[]): ssa.SInst {
 pub function same_slot(a: ssa.SInst, b: ssa.SInst, same: i32[], values: typeinfo.Type[]): boolean {
   return read(a.kind_tag) && a.kind_tag == b.kind_tag && a.imm == b.imm && a.str == b.str
     && util.same_i32s(renamed(a.args, same), renamed(b.args, same)) && semtypes.equal(values[a.result], values[b.result]);
+}
+
+function same_read(a: ssa.SInst, b: ssa.SInst, same: Same, values: typeinfo.Type[]): boolean {
+  return read(a.kind_tag) && a.kind_tag == b.kind_tag && a.imm == b.imm && a.str == b.str
+    && util.same_i32s(keyed(a.args, same), keyed(b.args, same)) && semtypes.equal(values[a.result], values[b.result]);
 }
 
 function read(kind: i32): boolean {
