@@ -250,3 +250,61 @@ func TestSelfHostToOwnedSharesAnOwnedString(t *testing.T) {
 		})
 	}
 }
+
+// Each runtime helper here borrows an operand that its declaration does not
+// mark own: the byte slice its source, the trim its receiver.
+const runtimeHelpersBorrowSrc = `import "std/string";
+import "std/array";
+
+@noinline
+function fill(n: i32): u8[] {
+  let out: u8[] = [];
+  for i in 0..n {
+    out = out.append((i % 251) as u8);
+  }
+  return out;
+}
+
+@noinline
+function sum_slices(src: u8[]): i64 {
+  let total = 0i64;
+  for k in 0..50 {
+    let part = src.slice(k, k + 8);
+    total += part[0] as i64 + part[7] as i64;
+  }
+  return total;
+}
+
+@noinline
+function field(bs: u8[], i: i32, end: i32): i32 {
+  let p = unsafe { string_from_bytes_unchecked(bs.slice(i, end)) }.trim();
+  if let Some(eq) = p.index_of("=") {
+    return eq;
+  }
+  return p.len();
+}
+
+function main(): i32 {
+  let src = fill(64);
+  if (sum_slices(src) != 2800i64 || src[63] != 63 as u8) { return 1; }
+  let bs = "name=value; other=thing".bytes();
+  let total = 0;
+  for k in 0..100 {
+    total += field(bs, 0, 10) + field(bs, 12, 23);
+  }
+  if (total != 900) { return 2; }
+  return 0;
+}`
+
+func TestSelfHostRuntimeHelpersBorrowUnmarkedOperands(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		t.Run(target, func(t *testing.T) {
+			stderr, code := cli.exitOf(t, runtimeHelpersBorrowSrc, target, "FERN_SANITIZE=1", "FERN_LEAKCHECK=1")
+			if code != 0 {
+				t.Fatalf("exit %d, want 0\n%s", code, stderr)
+			}
+			assertBalancedCensus(t, stderr)
+		})
+	}
+}

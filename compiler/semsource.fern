@@ -10803,13 +10803,8 @@ function dispatched_arms(all: Produced[]): string[] {
 }
 
 pub function with_inferred_modes(b: Built): Built {
-  return with_inferred_modes_keeping(b, []);
-}
-
-// The functions named in `kept` keep their declared modes, as a dispatched arm does.
-pub function with_inferred_modes_keeping(b: Built, kept: string[]): Built {
   let all = util.append_all(b.decls, b.instances);
-  let pinned = util.append_all(b.dyn_arms, kept);
+  let pinned = b.dyn_arms;
   for finalizer in b.finalizers {
     if (finalizer.symbol == "") {
       continue;

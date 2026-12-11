@@ -268,6 +268,15 @@ pub function string_append(f: Func, ins: ssa.SInst): boolean {
   return ins.kind_tag == ssa.BINARY && ins.op == ast.OP_ADD && is_string(f.values[ins.args[0]]);
 }
 
+// `s + ""`: a string append whose right operand is the empty literal. It does not grow s.
+pub function appends_nothing(defs: ssa.SInst[], ins: ssa.SInst): boolean {
+  if (ins.kind_tag != ssa.BINARY || ins.args.len() < 2) {
+    return false;
+  }
+  let tail = defs[ins.args[1]];
+  return tail.kind_tag == ssa.CONST_STR && tail.str == "";
+}
+
 // w, or a value anchored to it, is read after position pos of block bi.
 pub function used_after(a: Analysis, bi: i32, pos: i32, w: i32): boolean {
   if (ssalive.live_out_has(a.flow, bi, w) || read_after(a.uses, bi, pos, w)) {

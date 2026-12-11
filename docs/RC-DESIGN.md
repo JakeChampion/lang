@@ -297,7 +297,9 @@ A string box changes in place only where it grows. A concatenation consumes
 its left operand at the last use of that operand, and the lowering then grows
 the buffer in place (`ssarc.grow_or_concat`). Thus the inference counts a
 string only where its unit reaches a growth: a concatenation at its last use,
-a counted slot of a callee, or a phi that one of these consumes.
+a counted slot of a callee, or a phi that one of these consumes. `s + ""`
+does not grow `s` (`ssasem.appends_nothing`). It shares an `s` that owns its
+bytes and copies a view (`ssarc.shared_or_copied`).
 
 A return, a container or a store that keeps a string does not consume it. It
 also does not mark a string that the kept value depends on
@@ -308,10 +310,6 @@ A call to the name of a builtin runs the kernel of the builtin, unless the
 module shadows the name (`ssarc.string_method_site`). The kernel borrows its
 operands, whatever the body with that name does. Thus such a name keeps its
 declared modes (`semsource.kernel_named`).
-
-Emitted code calls a runtime helper with the contract of the operation that
-lowers to it, not with the modes its body would infer. Thus each function of a
-runtime module keeps its declared modes (`semlower.runtime_module_lowering`).
 
 `semsource.with_inferred_modes` rewrites the modes of every produced body and
 every callee contract it carries from the same rows, so definition and call

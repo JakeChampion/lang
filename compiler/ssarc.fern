@@ -2547,11 +2547,6 @@ function shared_or_copied(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.S
   return emit(r, ir.op_load_local(res));
 }
 
-function appends_nothing(p: ssaunits.Plan, ins: ssa.SInst): boolean {
-  let tail = p.defs[ins.args[1]];
-  return ins.kind_tag == ssa.BINARY && tail.kind_tag == ssa.CONST_STR && tail.str == "";
-}
-
 // Zeroes the bytes of the string in `slot` when no other value holds it and
 // its bytes follow its two-word box in the same block. A literal is never
 // unique, and the bytes of a view or a mapped file are in another block, so
@@ -6079,7 +6074,7 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
     r = env_take(r, f, p.defs, ins);
     return emit(r, ir.op_store_local(ins.result));
   }
-  if (ssasem.string_append(f, ins) && !p.literal[ins.args[0]] && p.grows[ins.result] < 0 && appends_nothing(p, ins) && !first_of_chain(f, p, ins)) {
+  if (ssasem.string_append(f, ins) && !p.literal[ins.args[0]] && p.grows[ins.result] < 0 && ssasem.appends_nothing(p.defs, ins) && !first_of_chain(f, p, ins)) {
     r = shared_or_copied(r, f, ins, defer0);
     return emit(r, ir.op_store_local(ins.result));
   }
