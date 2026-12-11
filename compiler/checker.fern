@@ -33981,19 +33981,17 @@ function ow_parts_borrow(parts: ast.Expr[], ofuncs: OwnFuncs, borrowed: string[]
 }
 
 // The type of a part, for the question of handles. The tag of a cell value
-// has no element type, so a field read gives the declared type of the field.
+// has no element type, so a field read gives the declared type of the field,
+// and another cell value gives no type.
 function ow_part_spelling(part: ast.Expr, dx: OwnDecls): string {
   let ty = ast.expr_ty(part);
   if (ty != "Cell") {
     return ty;
   }
   if let ast.ExprFieldAccess(fa) = part {
-    let declared = ow_decl_field_type(dx, ow_generic_name(ast.expr_ty(fa.obj)), fa.field);
-    if (declared.len() > 0) {
-      return declared;
-    }
+    return ow_decl_field_type(dx, ow_generic_name(ast.expr_ty(fa.obj)), fa.field);
   }
-  return ty;
+  return "";
 }
 
 function ow_call_borrows(c: ast.ExprCall, ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: boolean): boolean {
