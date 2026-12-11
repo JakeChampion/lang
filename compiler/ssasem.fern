@@ -5448,43 +5448,56 @@ function reaches(f: Func, parts: typeinfo.Type[], target: typeinfo.Type, seen: t
 
 // A value of type `outer` can hold a count of a box of type `target`. A closure can hold any box.
 pub function may_hold(f: Func, outer: typeinfo.Type, target: typeinfo.Type): boolean {
-  return holds_type(f, outer, target, false, []);
+  return holds_type(f, outer, target, false, []).found;
 }
 
 // A value of type outer can reach a cell or a closure, through which code that only borrows the value can
 // change what it holds.
 pub function may_reach_cell(f: Func, outer: typeinfo.Type): boolean {
-  return holds_type(f, outer, outer, true, []);
+  return holds_type(f, outer, outer, true, []).found;
 }
 
+// `seen` holds each type that the walk has entered. A type that the walk entered once does not hold the target.
+struct Holds { found: boolean, seen: typeinfo.Type[] }
+
 // t, or a part of t, is `target` (a cell where `cell` is set) or a closure.
-function holds_type(f: Func, t: typeinfo.Type, target: typeinfo.Type, cell: boolean, seen: typeinfo.Type[]): boolean {
+function holds_type(f: Func, t: typeinfo.Type, target: typeinfo.Type, cell: boolean, own seen: typeinfo.Type[]): Holds {
   if (!counted(f, t) || has_type(seen, t)) {
-    return false;
+    return Holds { found: false, seen: seen };
   }
-  if (cell && typeinfo.is_cell(t) || !cell && semtypes.equal(t, target)) {
-    return true;
-  }
+  let found = cell && typeinfo.is_cell(t) || !cell && semtypes.equal(t, target);
   if let typeinfo.TypeFunc(_) = t {
-    return true;
+    found = true;
   }
+  if (found) {
+    return Holds { found: true, seen: seen };
+  }
+  seen = seen.append(t);
+  for p in held_parts(f, t) {
+    let h = holds_type(f, p, target, cell, seen);
+    if (h.found) {
+      return h;
+    }
+    seen = h.seen;
+  }
+  return Holds { found: false, seen: seen };
+}
+
+// The types that a value of type t holds directly.
+function held_parts(f: Func, t: typeinfo.Type): typeinfo.Type[] {
   if let typeinfo.TypeArray(a) = t {
-    return holds_type(f, a.elem, target, cell, seen.append(t));
+    return [a.elem];
   }
   if (is_map(t)) {
-    let inner = seen.append(t);
-    return holds_type(f, map_key(t), target, cell, inner) || holds_type(f, map_value(t), target, cell, inner);
+    return [map_key(t), map_value(t)];
   }
   let parts: typeinfo.Type[] = [];
   let r = semrecords.find(f.records, t);
   if (r >= 0) {
-    let inner = seen.append(t);
     for fl in f.records.list[r].fields {
-      if (holds_type(f, fl.ty, target, cell, inner)) {
-        return true;
-      }
+      parts = parts.append(fl.ty);
     }
-    return false;
+    return parts;
   }
   if let typeinfo.TypeTuple(tup) = t {
     parts = tup.elements;
@@ -5496,16 +5509,7 @@ function holds_type(f: Func, t: typeinfo.Type, target: typeinfo.Type, cell: bool
   if let typeinfo.TypeStruct(st) = t {
     parts = parts.concat(st.args);
   }
-  if (parts.len() == 0) {
-    return false;
-  }
-  let inner = seen.append(t);
-  for p in parts {
-    if (holds_type(f, p, target, cell, inner)) {
-      return true;
-    }
-  }
-  return false;
+  return parts;
 }
 
 function copy_parts(f: Func, t: typeinfo.Type): typeinfo.Type[] {
