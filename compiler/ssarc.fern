@@ -6785,14 +6785,9 @@ function swap_update(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Pla
   let y = x + 1;
   let base = x + 2;
   let elem = typeinfo.array_elem(f.values[ins.args[0]]);
-  let checked = ins.imm != 1;
   let same = ssaunits.same_index(p.defs, ssa.copy_root(p.defs, ins.args[1]), ssa.copy_root(p.defs, ins.args[2]));
-  let early = !same && !ssasem.counted(f, elem);
   r = reserve(r, base + 1);
-  if (early) {
-    r = element_word(r, f, elem, ins.args[0], ins.args[1], checked, x);
-    r = element_word(r, f, elem, ins.args[0], ins.args[2], checked, y);
-  } else if (checked) {
+  if (ins.imm != 1) {
     r = index_checked(r, f, elem, ins.args[0], ins.args[1]);
     if (!same) {
       r = index_checked(r, f, elem, ins.args[0], ins.args[2]);
@@ -6802,11 +6797,9 @@ function swap_update(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Pla
   if (same) {
     return emit(r, ir.op_load_local(base));
   }
-  if (!early) {
-    r = element_word(r, f, elem, base, ins.args[1], false, x);
-    r = element_word(r, f, elem, base, ins.args[2], false, y);
-  }
-  let set = ir.in_bounds(moved_set_op(elem));
+  r = element_word(r, f, elem, base, ins.args[1], x);
+  r = element_word(r, f, elem, base, ins.args[2], y);
+  let set = ir.in_bounds(arr_set_op(elem));
   r = emit(r, ir.op_load_local(base));
   r = emit(r, ir.op_load_local(ins.args[1]));
   r = emit(r, ir.op_load_local(y));
@@ -6825,20 +6818,12 @@ function index_checked(own r: irtables.LowerState, f: ssasem.Func, elem: typeinf
   return emit(r, ir.op_drop());
 }
 
-// The word of element `at` of the box in `box`, read into `into` as it is. A word with no count can be read
-// before the box is made sole, because a copy of the box holds the same word.
-function element_word(own r: irtables.LowerState, f: ssasem.Func, elem: typeinfo.Type, box: i32, at: i32, checked: boolean, into: i32): irtables.LowerState {
+// The word of element `at` of the box in `box`, read into `into` with no count change.
+function element_word(own r: irtables.LowerState, f: ssasem.Func, elem: typeinfo.Type, box: i32, at: i32, into: i32): irtables.LowerState {
   r = emit(r, ir.op_load_local(box));
   r = emit(r, ir.op_load_local(at));
-  r = emit(r, arr_get_op(elem, !checked, f));
+  r = emit(r, arr_get_op(elem, true, f));
   return emit(r, ir.op_store_local(into));
-}
-
-function moved_set_op(elem: typeinfo.Type): ir.Op {
-  if let typeinfo.TypeLanes(l) = elem {
-    return ir.op_lane("vset", l.width);
-  }
-  return arr_set_op(elem);
 }
 
 function with_update(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, defer0: boolean, link: Link): irtables.LowerState {

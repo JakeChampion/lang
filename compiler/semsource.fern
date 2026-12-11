@@ -2667,9 +2667,10 @@ function builtin_with(c: ast.ExprCall, recv: i32, s: State): Value {
   return define(v.s, ssasem.with(), [recv, at.id, v.id], 0, "", t);
 }
 
-// `xs.swap(i, j)` exchanges the two elements in place. An element that is not
-// one word reads both elements and then writes each to the slot of the other:
-// such an element carries no count.
+// `xs.swap(i, j)` exchanges the two elements in place. A counted word moves
+// with no count change. Any other element reads both elements and then writes
+// each to the slot of the other, so that later passes can share the reads and
+// the bounds checks.
 function builtin_swap(c: ast.ExprCall, recv: i32, s: State): Value {
   let t = s.values[recv];
   let elem = typeinfo.array_elem(t);
