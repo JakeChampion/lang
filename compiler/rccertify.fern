@@ -560,6 +560,8 @@ struct Walk {
   tokens: i32[],
   // The parameter whose box holds each value below it, or -1.
   below: i32[],
+  // The key of each value as an index (`index_key`).
+  slots: i32[],
 }
 
 function returns_pair(f: ssa.SFunc, irops: ir.Op[]): boolean {
@@ -1643,17 +1645,93 @@ function load_key(w: Walk, ld: ssa.SInst): i32 {
   return -1;
 }
 
-// Equal constants share a key: a non-negative one below -1, and a negative
-// one above every value.
 function index_key(w: Walk, v: i32): i32 {
-  let d = def_in(w, w.root[v]);
-  if (d.kind_tag == ssa.CONST_INT && d.imm >= 0) {
-    return -2 - d.imm;
+  if (v < 0 || v >= w.slots.len()) {
+    return v;
   }
-  if (d.kind_tag == ssa.CONST_INT && d.imm >= w.f.nvals - 2147483647) {
-    return w.f.nvals - 1 - d.imm;
+  return w.slots[v];
+}
+
+// The key of each value as an index. Copies and the steps of a constant
+// offset lead to a base. Values with the same base and offset share a key,
+// and `j - 1` and `j` have two keys. Equal constants share a key: a
+// non-negative one below -1, and a negative one above every value.
+function slot_keys(insts: ssa.SInst[], nvals: i32): i32[] {
+  let keys = __alloc_i32(nvals);
+  // Each base heads a list of the offsets met on it and the first value with each.
+  let heads = util.minus_ones(nvals);
+  let offsets: i32[] = [];
+  let firsts: i32[] = [];
+  let next: i32[] = [];
+  for v in 0..nvals {
+    let base = v;
+    let off = 0;
+    let step = offset_step(insts, base);
+    while (step.base >= 0 && step.base != base) {
+      base = step.base;
+      off += step.offset;
+      step = offset_step(insts, base);
+    }
+    let d = no_inst_at(insts, base);
+    let key = base;
+    if (d.kind_tag == ssa.CONST_INT) {
+      let c = d.imm + off;
+      key = v;
+      if (c >= 0) {
+        key = -2 - c;
+      } else if (c >= nvals - 2147483647) {
+        key = nvals - 1 - c;
+      }
+    } else if (off != 0) {
+      let e = heads[base];
+      while (e >= 0 && offsets[e] != off) {
+        e = next[e];
+      }
+      if (e < 0) {
+        next = next.append(heads[base]);
+        heads = heads.with(base, offsets.len());
+        offsets = offsets.append(off);
+        firsts = firsts.append(v);
+        key = v;
+      } else {
+        key = firsts[e];
+      }
+    }
+    keys = keys.with(v, key);
   }
-  return w.root[v];
+  return keys;
+}
+
+struct OffsetStep { base: i32, offset: i32 }
+
+// The value that v copies, or adds a constant to, and that constant.
+function offset_step(insts: ssa.SInst[], v: i32): OffsetStep {
+  let d = no_inst_at(insts, v);
+  if (d.kind_tag == ssa.COPY && d.args.len() == 1) {
+    return OffsetStep { base: d.args[0], offset: 0 };
+  }
+  if (d.kind_tag != ssa.BINARY || d.args.len() != 2 || d.ir_kind != ir.K_ADD && d.ir_kind != ir.K_SUB) {
+    return OffsetStep { base: -1, offset: 0 };
+  }
+  let right = no_inst_at(insts, d.args[1]);
+  if (right.kind_tag == ssa.CONST_INT) {
+    if (d.ir_kind == ir.K_SUB) {
+      return OffsetStep { base: d.args[0], offset: -right.imm };
+    }
+    return OffsetStep { base: d.args[0], offset: right.imm };
+  }
+  let left = no_inst_at(insts, d.args[0]);
+  if (d.ir_kind == ir.K_ADD && left.kind_tag == ssa.CONST_INT) {
+    return OffsetStep { base: d.args[1], offset: left.imm };
+  }
+  return OffsetStep { base: -1, offset: 0 };
+}
+
+function no_inst_at(insts: ssa.SInst[], v: i32): ssa.SInst {
+  if (v < 0 || v >= insts.len()) {
+    return ssa.no_inst();
+  }
+  return insts[v];
 }
 
 function same_slot(w: Walk, st: Stores, k: i32, ld: ssa.SInst): boolean {
@@ -5099,7 +5177,8 @@ function walk_of(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: 
     paired = returns_pair(f, irops);
     three = returns_three_words(f, irops);
   }
-  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: ssa.inst_defs(f), token_loads: [], tokens: [], below: [] };
+  let insts = ssa.inst_defs(f);
+  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: insts, token_loads: [], tokens: [], below: [], slots: slot_keys(insts, f.nvals) };
   w = Walk { ...w, splits: splits_of(w) };
   w = Walk { ...w, carried: carried_of(w) };
   let rg = inherited_regions(unique_regions(w, dom, reach), f, reach, base);
