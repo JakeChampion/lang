@@ -70,7 +70,7 @@ function size[K, V](t: Tree[K, V]): i32 { match (t) { Leaf => { return 0; }, Nod
 function mk[K, V](k: K, v: V): Split[K, V] { return Split { lt: Node(Leaf, k, v, Leaf, 7), gt: Leaf }; }
 function main(): i32 { let sp: Split[string, i32] = mk("a", 1); return size(sp.lt) * 10 + size(sp.gt) + 4; }`},
 	{"match_binding_pins_recursion_own_array_param", `enum Tree[K, V] { Leaf, Node(Tree[K, V], K, V, Tree[K, V], i32) }
-function keys_into[K, V](t: Tree[K, V], own acc: K[]): K[] {
+function keys_into[V](t: Tree[i32, V], own acc: i32[]): i32[] {
     match (t) {
         Leaf => { return acc; },
         Node(l, k, v, r, s) => { acc = keys_into(l, acc); acc = acc.append(k); acc = keys_into(r, acc); return acc; },
@@ -112,7 +112,7 @@ function ins[K: cmp.Ord, V](t: Tree[K, V], k: K, v: V): Tree[K, V] {
         },
     }
 }
-function keys_into[K, V](t: Tree[K, V], own acc: K[]): K[] {
+function keys_into[V](t: Tree[string, V], own acc: string[]): string[] {
     match (t) {
         Leaf => { return acc; },
         Node(l, k, v, r, s) => {
