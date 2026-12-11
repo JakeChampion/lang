@@ -327,9 +327,15 @@ A result has the loans of the parameters, so a cell from a call that borrows is 
 The case `own_cell_leaves_the_function_with_owned_content` runs the valid forms.
 The normative case for the forms that stay refused is `diag_e109`.
 
-One form stays open ([#19923](https://github.com/JakeChampion/lang/issues/19923)).
 A function can store a borrowed parameter in a cell that it got: `function store(c: Cell[Writer], w: Writer): void { c.set(w); }`.
-The checker does not refuse that store.
+The checker accepts that store, and the cell then borrows from the stored value ([#19923](https://github.com/JakeChampion/lang/issues/19923)).
+A `set` or `replace` gives the cell the loans of the stored value.
+An assignment gives its loans to a local in the same way.
+
+The checker records for each function which arguments its body stores in which cell arguments (`ocl_store_summaries`).
+A call to such a function gives the cell argument the loans of the stored argument.
+A use of the cell after the close of the stored value is an `E050`.
+The cases are `diag_e050_cell_store_used_after_the_stored_value_closes`, `diag_e050_cell_store_through_a_call_used_after_the_value_closes` and `own_cell_store_read_before_the_stored_value_closes`.
 
 ## Limits
 

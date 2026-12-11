@@ -350,6 +350,8 @@ A use of a loan after the end of its value is `E050`.
 | A field moved by a call while a result of a call borrows the owner | `E050` | `diag_e050_field_arg_after_live_loan` |
 | A field moved by a call while an alias holds the owner | `E050` | `diag_e050_field_arg_after_alias` |
 | A cell read after the move of the value that `cell_new` stored | `E050` | `diag_e050_cell_holds_consumed_value` |
+| A cell read after the close of a value that `set`, `replace` or a call that stores its argument put in the cell | `E050` | `diag_e050_cell_store_used_after_the_stored_value_closes`, `diag_e050_cell_store_through_a_call_used_after_the_value_closes` |
+| A cell read before the close of the value that a call stored in it | accepted | `own_cell_store_read_before_the_stored_value_closes` |
 | A loan of the owner read after an alias of the owner, or a field of the alias, moves | `E050` | `diag_e050_loan_after_alias_consumed`, `diag_e050_loan_after_alias_chain_consumed`, `diag_e050_loan_after_alias_field_consumed` |
 | A callback that captures the owner, called after an alias of the owner moves | `E050` | `diag_e050_callback_after_alias_consumed` |
 | A field of an `own` parameter closed by a call in a match tag whose arms all leave the statement | accepted | `owned_field_moves_in_match_tag` |
