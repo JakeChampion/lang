@@ -1,6 +1,9 @@
 package e2ecompiler
 
-import "testing"
+import (
+	"os/exec"
+	"testing"
+)
 
 var swapCases = []struct{ name, body string }{
 	{"unique-strings", `  let xs: string[] = names(6);
@@ -31,6 +34,11 @@ var swapCases = []struct{ name, body string }{
   let bs: u8[] = [5, 6, 7];
   bs = bs.swap(2, 0);
   let r: i32 = xs[0] * 10 + xs[3] + (bs[0] as i32);`},
+	{"wide-and-float", `  let ls: i64[] = [10, 20, 30];
+  ls = ls.swap(2, 0);
+  let fs: f64[] = [1.5, 2.5];
+  fs = fs.swap(0, 1);
+  let r: i32 = (ls[0] as i32) + (fs[0] as i32);`},
 	{"nested-arrays", `  let rows: string[][] = [names(2), names(3), names(4)];
   rows = rows.swap(0, 2);
   let r: i32 = rows[0].len() * 10 + rows[2].len();`},
@@ -104,5 +112,47 @@ func TestSelfHostArraySwapBuiltin(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+const arraySwapSrc = `@noinline function rev(own xs: string[]): string[] {
+  let i = 0;
+  let j = xs.len() - 1;
+  while (i < j) {
+    xs = xs.swap(i, j);
+    i += 1;
+    j -= 1;
+  }
+  return xs;
+}
+
+function main(): i32 {
+  let xs = ["a" + "", "bb" + "x", "ccc" + "y"];
+  xs = rev(xs);
+  return xs[0].len() * 10 + xs[2].len();
+}`
+
+// A swap moves the two element words inside the box. Two writes would each
+// release the element they replace, so the loop would free strings.
+func TestSelfHostArraySwapMovesWords(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	l := newStdlibLoader(t)
+	asm := []byte(l.emit(t, arraySwapSrc))
+	if len(asm) == 0 {
+		t.Fatal("self-host compiler emitted 0 bytes")
+	}
+	if n := countCallsInFn(t, asm, "rev", "__fn___fern_str_free"); n != 0 {
+		t.Errorf("rev frees a string %d times, want 0: the swap released an element it moves", n)
+	}
+	progBin := buildBin(t, gcc, t.TempDir(), "swap", string(asm))
+	var cmd *exec.Cmd
+	if len(runner) == 0 {
+		cmd = exec.Command(progBin)
+	} else {
+		cmd = exec.Command(runner[0], append(runner[1:], progBin)...)
+	}
+	_ = cmd.Run()
+	if code := cmd.ProcessState.ExitCode(); code != 41 {
+		t.Errorf("exited %d, want 41", code)
 	}
 }

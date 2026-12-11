@@ -321,7 +321,8 @@ a = a.swap(i, j);
 ```
 
 A `swap` stores no new value. Thus an `own` array of handles permits it,
-where the ownership check refuses `a = a.with(i, a[j])`.
+where the ownership check refuses `a = a.with(i, a[j])`. The compiler moves
+the two elements inside the array, so a swap changes no reference count.
 
 ### Use the standard library
 

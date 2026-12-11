@@ -4510,7 +4510,7 @@ function container_op(k: i32): boolean {
     || k == ssasem.record_new() || k == ssasem.dyn_box() || k == ssasem.array_get() || k == ssasem.tuple_get()
     || k == ssasem.record_get() || k == ssasem.storage_bytes() || k == ssasem.length() || k == ssasem.append() || k == ssasem.with()
     || k == ssasem.slice() || k == ssasem.str_index() || k == ssasem.str_bytes() || k == ssasem.str_byte_view()
-    || k == ssasem.arr_join() || k == ssasem.arr_slice() || k == ssasem.arr_concat() || k == ssasem.truncate()
+    || k == ssasem.arr_join() || k == ssasem.arr_slice() || k == ssasem.arr_concat() || k == ssasem.truncate() || k == ssasem.arr_swap()
     || variant_op(k) || ssasem.is_cell_op(k) || ssasem.is_hole_op(k);
 }
 
@@ -5996,6 +5996,10 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
     r = truncate_update(r, f, p, ins, defer0, link);
     return emit(r, ir.op_store_local(ins.result));
   }
+  if (ins.kind_tag == ssasem.arr_swap()) {
+    r = swap_update(r, f, p, ins, defer0, link);
+    return emit(r, ir.op_store_local(ins.result));
+  }
   if (ssasem.is_cell_op(ins.kind_tag)) {
     return cell_site(r, f, p, ins);
   }
@@ -6640,7 +6644,7 @@ function append_linked(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
 }
 
 function link_at(f: ssasem.Func, links: i32[], ins: ssa.SInst): Link {
-  if (ins.kind_tag != ssasem.append() && ins.kind_tag != ssasem.with() && ins.kind_tag != ssasem.arr_concat() && ins.kind_tag != ssasem.truncate()) {
+  if (ins.kind_tag != ssasem.append() && ins.kind_tag != ssasem.with() && ins.kind_tag != ssasem.arr_concat() && ins.kind_tag != ssasem.truncate() && ins.kind_tag != ssasem.arr_swap()) {
     return Link { root: -1, out: false };
   }
   let root: i32 = -1;
@@ -6770,6 +6774,56 @@ function drop_replaced(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
   r = got_elem(r, arr_get_op(elem, false, f), elem);
   r = emit(r, ir.op_store_local(old));
   return drop_value(r, old, elem, old + 1, f);
+}
+
+// Checks both indices on the receiver first, so a bad index stops the
+// program before the box is copied or written. The reads of the elements
+// take no count and the writes drop none. A swap of a slot with itself only
+// checks the index.
+function swap_update(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, defer0: boolean, link: Link): irtables.LowerState {
+  let x = r.scratch_start;
+  let y = x + 1;
+  let base = x + 2;
+  let elem = typeinfo.array_elem(f.values[ins.args[0]]);
+  let same = ssaunits.same_index(p.defs, ssa.copy_root(p.defs, ins.args[1]), ssa.copy_root(p.defs, ins.args[2]));
+  r = reserve(r, base + 1);
+  if (ins.imm != 1) {
+    r = index_checked(r, f, elem, ins.args[0], ins.args[1]);
+    if (!same) {
+      r = index_checked(r, f, elem, ins.args[0], ins.args[2]);
+    }
+  }
+  r = irtables.LowerState { ...update_base(irtables.LowerState { ...r, scratch_start: base }, f, p, ins, defer0, link, -1), scratch_start: x };
+  if (same) {
+    return emit(r, ir.op_load_local(base));
+  }
+  r = element_word(r, f, elem, base, ins.args[1], x);
+  r = element_word(r, f, elem, base, ins.args[2], y);
+  let set = ir.in_bounds(arr_set_op(elem));
+  r = emit(r, ir.op_load_local(base));
+  r = emit(r, ir.op_load_local(ins.args[1]));
+  r = emit(r, ir.op_load_local(y));
+  r = emit(r, set);
+  r = emit(r, ir.op_load_local(base));
+  r = emit(r, ir.op_load_local(ins.args[2]));
+  r = emit(r, ir.op_load_local(x));
+  r = emit(r, set);
+  return emit(r, ir.op_load_local(base));
+}
+
+function index_checked(own r: irtables.LowerState, f: ssasem.Func, elem: typeinfo.Type, box: i32, at: i32): irtables.LowerState {
+  r = emit(r, ir.op_load_local(box));
+  r = emit(r, ir.op_load_local(at));
+  r = emit(r, arr_get_op(elem, false, f));
+  return emit(r, ir.op_drop());
+}
+
+// The word of element `at` of the box in `box`, read into `into` with no count change.
+function element_word(own r: irtables.LowerState, f: ssasem.Func, elem: typeinfo.Type, box: i32, at: i32, into: i32): irtables.LowerState {
+  r = emit(r, ir.op_load_local(box));
+  r = emit(r, ir.op_load_local(at));
+  r = emit(r, arr_get_op(elem, true, f));
+  return emit(r, ir.op_store_local(into));
 }
 
 function with_update(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, defer0: boolean, link: Link): irtables.LowerState {
