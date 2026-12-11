@@ -5386,7 +5386,7 @@ function keep_slots(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, ins: s
     }
   }
   let scalars = false;
-  let fence = release_fence(f, p, idx, b, taken, f.values[donor]);
+  let fence = release_fence(f, p, idx, b, taken, donor);
   for pos in 0..=taken {
     let get = b.insts[pos];
     let read = pos > fence && rebuilt_read(f, ins, get, donor);
@@ -5772,7 +5772,7 @@ function tested_end(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, d: i32
       }
     }
     let drops = step_of(p, idx, b.id, pos, -1).drops;
-    if (pairs.tokens[pos] == d || carry_held(carry, b.id, pos) == d || util.index_of_i32(drops, d) >= 0 || may_release(f, ins, drops, f.values[d])) {
+    if (pairs.tokens[pos] == d || carry_held(carry, b.id, pos) == d || util.index_of_i32(drops, d) >= 0 || may_release(f, p, ins, drops, d)) {
       break;
     }
   }
@@ -5782,27 +5782,44 @@ function tested_end(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, d: i32
 // The last position before `to` whose instruction can drop a count of a box of type `t` that the plan
 // does not name (-1: none). Such a drop can make a shared donor unique, so a uniqueness read before it
 // can be stale.
-function release_fence(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, to: i32, t: typeinfo.Type): i32 {
+function release_fence(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, to: i32, d: i32): i32 {
   let pos = to - 1;
-  while (pos >= 0 && !may_release(f, b.insts[pos], step_of(p, idx, b.id, pos, -1).drops, t)) {
+  while (pos >= 0 && !may_release(f, p, b.insts[pos], step_of(p, idx, b.id, pos, -1).drops, d)) {
     pos -= 1;
   }
   return pos;
 }
 
-function may_release(f: ssasem.Func, ins: ssa.SInst, drops: i32[], t: typeinfo.Type): boolean {
+function may_release(f: ssasem.Func, p: Plan, ins: ssa.SInst, drops: i32[], d: i32): boolean {
   let k = ins.kind_tag;
+  let reached = drops;
   if (k == ssasem.call() || k == ssasem.call_value()) {
-    return true;
+    reached = reached.concat(ins.args);
+  } else if (k == ssasem.cell_set() || k == ssasem.with() || k == ssasem.map_insert() || k == ssasem.map_delete() || k == ssasem.truncate()
+    || k == ssasem.append() || k == ssasem.arr_concat()) {
+    reached = reached.append(ins.args[0]);
   }
-  if ((k == ssasem.cell_set() || k == ssasem.with() || k == ssasem.map_insert() || k == ssasem.map_delete() || k == ssasem.truncate()
-    || k == ssasem.append() || k == ssasem.arr_concat()) && ssasem.may_hold(f, f.values[ins.args[0]], t)) {
-    return true;
-  }
-  for v in drops {
-    if (ssasem.may_hold(f, f.values[v], t)) {
+  for v in reached {
+    if (ssasem.may_hold(f, f.values[v], f.values[d]) && !part_of(p.defs, v, d)) {
       return true;
     }
+  }
+  return false;
+}
+
+// A part of d holds d only through a cycle of cells, which this ignores: a
+// missed fence costs a copy, not a fault.
+function part_of(defs: ssa.SInst[], v: i32, d: i32): boolean {
+  let r = ssa.copy_root(defs, v);
+  for steps in 0..defs.len() {
+    if (r == d) {
+      return true;
+    }
+    let get = ssa.copy_source(defs, r);
+    if (get.args.len() != 1 || get.kind_tag != ssasem.record_get() && get.kind_tag != ssasem.variant_get()) {
+      return false;
+    }
+    r = ssa.copy_root(defs, get.args[0]);
   }
   return false;
 }
@@ -5815,7 +5832,7 @@ function first_classified_take(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBl
   }
   let first: i32 = -1;
   let before: i32 = -1;
-  let fence = release_fence(f, p, idx, b, dies, f.values[d]);
+  let fence = release_fence(f, p, idx, b, dies, d);
   for u in ssasem.first_use_in(uses, d, bi)..uses.start[d + 1] {
     if (uses.block[u] != bi || uses.at[u] > dies) {
       break;
