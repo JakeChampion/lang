@@ -132,6 +132,8 @@ A `Socket` held as a `Socket` is refused the same way.
 | The handle of a declared type in the result of a method, used after an argument moved into an `own` parameter of the method | accepted | `a_method_result_takes_no_loan_of_its_owned_argument` |
 | A value that holds a closure over a handle, made by a built-in `append`, moved through an `own` parameter, returned by a function, or in the part of a tuple result that holds it, used after the close | `E050` | `diag_e050_callback_loan_kept_through_an_own_parameter` |
 | A borrowed callback, a lambda, a declared function or an `own` callback in a value passed to an `own` parameter, a use of the value before the close, and a use after the close of a part of a result that does not hold the closure | accepted | `callback_in_an_owned_value` |
+| A local that holds a call result with a cell of a borrowed argument, where the cell can hold a handle, passed to an `own` parameter | `E051` | `diag_e051_call_result_holds_a_borrowed_cell_of_a_handle` |
+| A call result with a function value or a cell of plain data of a borrowed argument, passed to an `own` parameter | accepted | `a_call_result_with_a_function_value_or_a_data_cell_is_owned` |
 | The `own` result of a callback, used after the consume of an argument that can hold a handle of its kind | accepted | `an_owned_callback_result_takes_no_loan` |
 | A destructured name, the payload of `?` and the result of a closure, used before the close, and a destructured name of plain data or of another handle used after the close | accepted | `handle_holders_used_before_the_close` |
 | A record built from some names of a destructured owned record, used after another name is consumed | accepted | `destructured_parts_move_with_their_owner` |
