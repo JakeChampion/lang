@@ -1058,3 +1058,75 @@ function main(): i32 {
 		t.Fatalf("mutants of whole: want none missed:\n%s", out)
 	}
 }
+
+// inherited takes pair_words from its owned record on two paths, each under
+// its own uniqueness token, and joins them before the result area. Each token
+// proves its own input of the join. The walks of the other token see that
+// input as proved because both of its walks agree on one unit (#19963).
+func TestSelfHostRcCertifyJoinOfTwoTokens(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `struct Origins { origin: i32[], why: i32[], opened: i32[], tag: i32[], mask: i32[], pair_words: i32[] }
+struct Base { on: boolean, origin: i32[], why: i32[], opened: i32[], tag: i32[], mask: i32[], pair_words: i32[] }
+
+function outside(n: i32, v: i32): boolean {
+  return v % n == 1;
+}
+
+function inherited(own o: Origins, base: Base, local: i32[], n: i32): Origins {
+  if (!base.on) {
+    return o;
+  }
+  let out = Origins { origin: base.origin, why: base.why, opened: base.opened, tag: base.tag, mask: base.mask, pair_words: o.pair_words };
+  for v in local {
+    if (out.origin[v] != o.origin[v]) {
+      out = Origins { ...out, origin: out.origin.with(v, o.origin[v]) };
+    }
+    if (out.why[v] != o.why[v]) {
+      out = Origins { ...out, why: out.why.with(v, o.why[v]) };
+    }
+  }
+  return words(out, base, n);
+}
+
+function words(own o: Origins, base: Base, n: i32): Origins {
+  if (base.pair_words.len() == 0) {
+    return o;
+  }
+  let v = 0;
+  while (v < o.origin.len() && v < base.origin.len()) {
+    if (outside(n, v) && v < base.tag.len() && base.tag[v] >= 0) {
+      o = Origins { ...o, pair_words: o.pair_words.append(v) };
+    }
+    v += 1;
+  }
+  return o;
+}
+
+function mk(): Origins {
+  return Origins { origin: [1, 2, 3], why: [0, 0, 0], opened: [0], tag: [1], mask: [2], pair_words: [] };
+}
+
+function main(): i32 {
+  let b = Base { on: args().len() > 0, origin: [3, 2, 1], why: [1, 1, 1], opened: [5], tag: [0, 1, 2], mask: [4], pair_words: [1] };
+  let r = inherited(mk(), b, [0, 2], 2);
+  let r2 = inherited(mk(), b, [1], 3);
+  print(r.pair_words.len().to_string() + " " + r2.origin[1].to_string());
+  return 0;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census inherited tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("inherited: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants inherited refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of inherited: want none missed:\n%s", out)
+	}
+}

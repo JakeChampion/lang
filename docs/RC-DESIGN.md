@@ -795,7 +795,11 @@ origin under each value (`token_loads`), and the walk without an assumption
 runs again. Thus a field taken under one token decides its count at the
 tests of that token. A walk under one token cannot prove a loop phi that
 several arms feed, each arm with its own token. The twins of each arm's
-loads can. A finding is a definite violation: a unit
+loads can. Where both walks of one token give a phi input the same plain
+count, the input holds that count under each value of the token. A walk of
+another token then seeds its stub edge with that count (`agreed_inputs`).
+Thus a join whose inputs two tokens decide is proved, and the walks run a
+second time when a seed changes (`TestSelfHostRcCertifyJoinOfTwoTokens`). A finding is a definite violation: a unit
 spent that the frame does not hold, or a unit it holds when it returns.
 
 Every compile certifies every function it emits, through a memo keyed by a
