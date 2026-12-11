@@ -193,6 +193,10 @@ It is E050 as a call argument after the captured owner moves.
 The captured owner can be an `own` parameter or a fresh local, and the local can get its callback from a function.
 The cases `diag_e050_record_callback_uses_consumed_capture`, `diag_e050_spawned_task_uses_consumed_capture`, `diag_e050_factory_holder_uses_consumed_local` and `diag_e050_task_from_function_uses_consumed_local` cover this rule.
 
+The loans stay with the callback when its holder goes through an `own` parameter or a function result.
+A factory summary takes the result of a method of a built-in type, such as `append` of an array, as a holder of the callbacks of its receiver and its arguments.
+The cases `diag_e050_callback_loan_kept_through_an_own_parameter` and `callback_in_an_owned_value` cover this rule.
+
 The callback loan is one case of a general rule.
 A local that is not plain value data keeps a loan of each lender that its value reads.
 The value can be a field path, an element, the result of a declared method, a wrapper literal or a match binder.

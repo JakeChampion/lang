@@ -20253,7 +20253,7 @@ struct OclDef { name: string, value: ast.Expr, spelling: string, binder: boolean
 // lent marks the loan of a local that reads its lender, not a capture.
 struct OclCapture { name: string, type_name: string, result: string, source: string, direct: boolean, wide: boolean, lent: boolean }
 
-struct OclFactories { names: util.NameIndex, funcs: ast.FuncDecl[], rows: OclCapture[][], decls: OwnDecls }
+struct OclFactories { names: util.NameIndex, funcs: ast.FuncDecl[], rows: OclCapture[][], decls: OwnDecls, containers: OclContainers }
 
 struct OclFactoryCache { known: boolean, factories: OclFactories }
 
@@ -20427,11 +20427,11 @@ function ocl_lender(id: ast.ExprIdent, facts: OclFacts): OclCapture[] {
 // result. A method with no declaration, such as `Map.insert`, lends each
 // operand whose handle kinds meet those of its typed result.
 function ocl_method_loans(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
-  let Some(lenders) = facts.methods else {
-    return [];
-  };
   let ast.ExprFieldAccess(fa) = call.callee else {
     return [];
+  };
+  let Some(lenders) = facts.methods else {
+    return ocl_builtin_environment([], call, fa, facts);
   };
   let out: OclCapture[] = [];
   let declared = false;
@@ -20458,6 +20458,25 @@ function ocl_method_loans(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
   out = ocl_operand_loans(out, fa.obj, call.ty, false, facts);
   for i in 0..call.args.len() {
     out = ocl_operand_loans(out, call.args[i], call.ty, ocl_update_takes(call, i, facts), facts);
+  }
+  return ocl_builtin_environment(out, call, fa, facts);
+}
+
+// The result of a method of a built-in type, such as `append` of an array,
+// holds the callbacks of its receiver and its arguments when its type can.
+// A factory summary has no method rows, so this is its only loan of the call.
+function ocl_builtin_environment(own out: OclCapture[], call: ast.ExprCall, fa: ast.ExprFieldAccess, facts: OclFacts): OclCapture[] {
+  let tag = ast.receiver_tag(fa.obj);
+  let dx = facts.factories.decls;
+  if (tag.len() == 0 || tag.starts_with("dyn ") || util.has_str(facts.tparams, tag) || dx.snames.has(ow_generic_name(tag)) || util.has_str(ow_fresh_builtin_method_names(), fa.field)) {
+    return out;
+  }
+  if (call.ty.len() == 0 || !ocl_container(call.ty, facts.factories.containers) || ocl_own_result(parser.ref_ungroup(parser.parse_type_ref(ast.expr_ty(call.callee))))) {
+    return out;
+  }
+  out = ocl_merge(out, ocl_flatten(ocl_environment(ocl_value(fa.obj, facts))));
+  for a in call.args {
+    out = ocl_merge(out, ocl_flatten(ocl_environment(ocl_value(a, facts))));
   }
   return out;
 }
@@ -21166,7 +21185,7 @@ function ocl_factories(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, proofs:
       rows = rows.append([]);
     }
   }
-  let factories = OclFactories { names: util.name_index(names), funcs: funcs, rows: rows, decls: dx };
+  let factories = OclFactories { names: util.name_index(names), funcs: funcs, rows: rows, decls: dx, containers: containers };
   let users = ocl_factory_users(funcs, factories.names);
   let stale = __alloc_bool(funcs.len());
   for i in 0..funcs.len() {
@@ -23172,7 +23191,8 @@ function ow_owned_shape(e: ast.Expr, ctx: OwnCtx): boolean {
       if (ow_variant_known(ctx, id.name, "") || ow_builtin_variant(ctx, id.name)) {
         return true;
       }
-      if (!ctx.bound.has(id.name) && !ctx.scope.is_bound(id.name) && ctx.scope.sig_is_const(id.name)) {
+      // A constant is a copy, and a declared function captures nothing.
+      if (!ctx.bound.has(id.name) && !ctx.scope.is_bound(id.name) && ctx.scope.has_sig(id.name)) {
         return true;
       }
       return ow_is_owned(ctx, id.name);
@@ -35293,7 +35313,7 @@ pub function own_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameIndex
   let out: util.Diag[] = ow_value_diags(s.decls);
   let value_proofs = cell_new(OwnDataProofs { types: util.name_index([]), copyable: [] });
   let empty_names: string[] = [];
-  let factories = OclFactoryState { mod: s.result_mod, env: env, cache: cell_new(OclFactoryCache { known: false, factories: OclFactories { names: util.name_index(empty_names), funcs: [], rows: [], decls: s.decls } }) };
+  let factories = OclFactoryState { mod: s.result_mod, env: env, cache: cell_new(OclFactoryCache { known: false, factories: OclFactories { names: util.name_index(empty_names), funcs: [], rows: [], decls: s.decls, containers: OclContainers { names: util.name_index(empty_names), holds: [] } } }) };
   for i in 0..mod.funcs.len() {
     let fn = mod.funcs[i];
     if (!in_focus(focus, fn)) {

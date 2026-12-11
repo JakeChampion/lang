@@ -1,0 +1,76 @@
+// spec: RH-79
+// A closure that captures a handle borrows the handle. A value that holds the
+// closure holds that loan, also after it moves into an `own` parameter. A use
+// of the value after the close of the handle is refused in each form below.
+
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+function reader(h: Handle): () => i32 {
+  return () => h.fd;
+}
+
+struct Hooks { fs: (() => i32)[] }
+
+function add(f: () => i32, own hs: Hooks): Hooks {
+  return Hooks { fs: hs.fs.append(f) };
+}
+
+function keep(own hs: Hooks): own Hooks {
+  return hs;
+}
+
+function wrap(f: () => i32): own Hooks {
+  return keep(add(f, Hooks { fs: [] }));
+}
+
+function held(): i32 {
+  let h = Handle { fd: 3 };
+  let r = reader(h);
+  let hs = add(r, Hooks { fs: [] });
+  let n = h.close();
+  return n + hs.fs[0]();
+}
+
+function moved(): i32 {
+  let h = Handle { fd: 3 };
+  let r = reader(h);
+  let hs = keep(add(r, Hooks { fs: [] }));
+  let n = h.close();
+  return n + hs.fs[0]();
+}
+
+function literal(): i32 {
+  let h = Handle { fd: 3 };
+  let r = reader(h);
+  let hs = keep(Hooks { fs: [r] });
+  let n = h.close();
+  return n + hs.fs[0]();
+}
+
+function wrapped(): i32 {
+  let h = Handle { fd: 3 };
+  let r = reader(h);
+  let hs = wrap(r);
+  let n = h.close();
+  return n + hs.fs[0]();
+}
+
+function pair(f: () => i32, g: () => i32): (Hooks, Hooks) {
+  return (Hooks { fs: [f] }, Hooks { fs: [g] });
+}
+
+function in_part(): i32 {
+  let h = Handle { fd: 3 };
+  let r = reader(h);
+  let p = pair(() => 1, r);
+  let n = h.close();
+  return n + p.1.fs[0]();
+}
+
+function main(): i32 {
+  return held() + moved() + literal() + wrapped() + in_part();
+}

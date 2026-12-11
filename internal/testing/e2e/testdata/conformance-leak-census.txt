@@ -232,6 +232,7 @@ call_type_args_user_type                             0
 callback_aggregate_environment_loans                 0
 callback_capture_lifetimes                           0
 callback_fresh_local_last_use                        0
+callback_in_an_owned_value                           0
 callback_reads_a_field_of_an_inner_record            0
 callback_shadowed_bindings                           0
 calls_of_functions_named_like_builtins               0
