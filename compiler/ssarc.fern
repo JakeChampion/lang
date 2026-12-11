@@ -2525,6 +2525,15 @@ function owns_bytes(own r: irtables.LowerState, slot: i32): irtables.LowerState 
 // `s + ""`: a string that owns its bytes is the result, with the count that the append takes or with one
 // more count when s keeps its own. A view is copied, because the result can outlive the source of the
 // view, and a copy releases a receiver that the append takes.
+// v is a slice of a string, through copies and str_as: a view, which never owns its bytes.
+function sliced(defs: ssa.SInst[], v: i32): boolean {
+  let d = ssa.copy_source(defs, v);
+  while (d.kind_tag == ssasem.str_as() && d.args.len() == 1) {
+    d = ssa.copy_source(defs, d.args[0]);
+  }
+  return d.kind_tag == ssasem.slice();
+}
+
 function shared_or_copied(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, kept: boolean): irtables.LowerState {
   let res = r.scratch_start;
   r = reserve(r, res + 1);
@@ -6074,7 +6083,7 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
     r = env_take(r, f, p.defs, ins);
     return emit(r, ir.op_store_local(ins.result));
   }
-  if (ssasem.string_append(f, ins) && !p.literal[ins.args[0]] && p.grows[ins.result] < 0 && ssasem.appends_nothing(p.defs, ins) && !first_of_chain(f, p, ins)) {
+  if (ssasem.string_append(f, ins) && !p.literal[ins.args[0]] && !sliced(p.defs, ins.args[0]) && p.grows[ins.result] < 0 && ssasem.appends_nothing(p.defs, ins) && !first_of_chain(f, p, ins)) {
     r = shared_or_copied(r, f, ins, defer0);
     return emit(r, ir.op_store_local(ins.result));
   }

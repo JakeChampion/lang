@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -306,5 +307,44 @@ func TestSelfHostRuntimeHelpersBorrowUnmarkedOperands(t *testing.T) {
 			}
 			assertBalancedCensus(t, stderr)
 		})
+	}
+}
+
+// A slice never owns its bytes, so `s + ""` of a slice is a plain copy. A
+// share branch would hand on a view that holds no unit, which the certifier
+// cannot prove.
+const sliceToOwnedSrc = `import "std/string";
+
+@noinline
+function body(s: string): string {
+  if (s.len() > 6 && s.starts_with("once ")) {
+    return slice_unchecked(s, 5, s.len()).to_owned();
+  }
+  return "";
+}
+
+function main(): i32 {
+  print(body("once (x)" + ""));
+  return 0;
+}`
+
+func TestSelfHostSliceToOwnedCertifies(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(sliceToOwnedSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=report", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("report compile: exit %d\n%s", code, out)
+	}
+	line := ""
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, "census body ") {
+			line = l
+		}
+	}
+	if line == "" || !strings.Contains(line, " unproved=0 ") {
+		t.Fatalf("the certifier census of body has unproved units: %q", line)
 	}
 }
