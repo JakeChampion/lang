@@ -329,10 +329,7 @@ function index_of(xs: i32[], x: i32): i32 {
 // Finished jobs are found by ticket, so their waiting order is immaterial.
 function remove_finished[T](own xs: T[], at: i32): T[] {
   let last = xs.len() - 1;
-  if (at != last) {
-    xs = xs.with(at, xs[last]);
-  }
-  return xs.truncate(last);
+  return xs.swap(at, last).truncate(last);
 }
 
 // parallel_compress: a job for each `layout.job_size` bytes of the input, each with
