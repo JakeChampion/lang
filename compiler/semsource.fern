@@ -2667,8 +2667,9 @@ function builtin_with(c: ast.ExprCall, recv: i32, s: State): Value {
   return define(v.s, ssasem.with(), [recv, at.id, v.id], 0, "", t);
 }
 
-// `xs.swap(i, j)` reads both elements and then writes each to the slot of the
-// other.
+// `xs.swap(i, j)` exchanges the two elements in place. An element that is not
+// one word reads both elements and then writes each to the slot of the other:
+// such an element carries no count.
 function builtin_swap(c: ast.ExprCall, recv: i32, s: State): Value {
   let t = s.values[recv];
   let elem = typeinfo.array_elem(t);
@@ -2685,6 +2686,9 @@ function builtin_swap(c: ast.ExprCall, recv: i32, s: State): Value {
   }
   if (!semtypes.equal(j.s.values[i.id], typeinfo.t_i32()) || !semtypes.equal(j.s.values[j.id], typeinfo.t_i32())) {
     return refused(j.s, "swap index type");
+  }
+  if (ssasem.word_elem(elem)) {
+    return define(j.s, ssasem.arr_swap(), [recv, i.id, j.id], 0, "", t);
   }
   let x = define(j.s, ssasem.array_get(), [recv, i.id], 0, "", elem);
   let y = define(x.s, ssasem.array_get(), [recv, j.id], 0, "", elem);

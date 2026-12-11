@@ -155,7 +155,7 @@ function allowed_use(ins: ssa.SInst, pos: i32, calls: util.NameIndex): boolean {
   if (pos != 0) {
     return false;
   }
-  return array_read(ins) || k == ssasem.length() || k == ssasem.with() || k == ssasem.append() || k == ssasem.arr_slice();
+  return array_read(ins) || k == ssasem.length() || k == ssasem.with() || k == ssasem.append() || k == ssasem.arr_slice() || k == ssasem.arr_swap();
 }
 
 function allowed_result(ins: ssa.SInst, calls: util.NameIndex): boolean {
@@ -164,7 +164,7 @@ function allowed_result(ins: ssa.SInst, calls: util.NameIndex): boolean {
     return calls.has(ins.str) || ssasem.is_unique_check(ins.str);
   }
   return k == ssa.PHI || k == ssa.COPY || k == ssa.PARAM || k == ssasem.tuple_get() || k == ssasem.array_new() || k == ssasem.array_reserve()
-    || k == ssasem.append() || k == ssasem.with() || k == ssasem.arr_slice() || k == ssasem.arr_concat();
+    || k == ssasem.append() || k == ssasem.with() || k == ssasem.arr_slice() || k == ssasem.arr_concat() || k == ssasem.arr_swap();
 }
 
 function scan_types(own s: Scan, f: ssasem.Func, open: boolean): Scan {
@@ -592,6 +592,54 @@ function read(own b: Body, fl: Flat, ins: ssa.SInst): Body {
   return put(b, ssasem.record_new(), ins.result, parts, 0, "");
 }
 
+// The swap of elements i and j swaps each pair of their slots. The swap of the
+// last slots checks both indices, so the other swaps are in range.
+function swap(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Body {
+  let k = fl.fields.len();
+  let arr = ins.args[0];
+  let i = ins.args[1];
+  let j = ins.args[2];
+  if (k == 1) {
+    return slot_swap(b, fl, arr, i, j, ins.imm, ins.result, words);
+  }
+  b = guarded(b, i, k, k - 1, element_limit(k));
+  let last_i = b.at;
+  b = guarded(b, j, k, k - 1, element_limit(k));
+  let last_j = b.at;
+  b = slot_swap(b, fl, arr, last_i, last_j, ins.imm, -1, words);
+  arr = b.at;
+  b = scaled(b, i, k);
+  let base_i = b.at;
+  b = scaled(b, j, k);
+  let base_j = b.at;
+  for w in 0..k - 1 {
+    b = offset(b, base_i, w);
+    let at_i = b.at;
+    b = offset(b, base_j, w);
+    let at_j = b.at;
+    let result = if (w == k - 2) { ins.result } else { -1 };
+    b = slot_swap(b, fl, arr, at_i, at_j, 1, result, words);
+    arr = b.at;
+  }
+  return b;
+}
+
+// Swaps two slots of `arr` into `result`, or into a new value when `result` is
+// -1. A wide slot is not one word, so it is read twice and written twice: a
+// slot carries no count.
+function slot_swap(own b: Body, fl: Flat, arr: i32, at_i: i32, at_j: i32, imm: i32, result: i32, words: typeinfo.Type): Body {
+  if (ssasem.word_elem(fl.slot)) {
+    return if (result >= 0) { put(b, ssasem.arr_swap(), result, [arr, at_i, at_j], imm, "") } else { def(b, ssasem.arr_swap(), [arr, at_i, at_j], imm, "", words) };
+  }
+  b = def(b, ssasem.array_get(), [arr, at_i], imm, "", fl.slot);
+  let x = b.at;
+  b = def(b, ssasem.array_get(), [arr, at_j], imm, "", fl.slot);
+  let y = b.at;
+  b = def(b, ssasem.with(), [arr, at_i, y], 1, "", words);
+  let first = b.at;
+  return if (result >= 0) { put(b, ssasem.with(), result, [first, at_j, x], 1, "") } else { def(b, ssasem.with(), [first, at_j, x], 1, "", words) };
+}
+
 // The write of element i writes its slots, the last slot first, so that the
 // first write checks the index.
 function write(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Body {
@@ -750,6 +798,9 @@ function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: s
       let words = retype(p, f.values[ins.result]);
       if (k == ssasem.with()) {
         return write(b, fl, ins, words);
+      }
+      if (k == ssasem.arr_swap()) {
+        return swap(b, fl, ins, words);
       }
       if (k == ssasem.append()) {
         return push(b, fl, ins, words);

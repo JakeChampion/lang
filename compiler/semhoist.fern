@@ -43,7 +43,7 @@ function hoist_block(insts: ssa.SInst[], f: ssasem.Func): (ssa.SInst[], i32) {
 // The values that `ins` can consume: the receiver of a write, or each
 // argument of a call.
 function consumed(ins: ssa.SInst): i32[] {
-  if ((ins.kind_tag == ssasem.with() || ins.kind_tag == ssasem.append() || ins.kind_tag == ssasem.truncate()) && ins.args.len() > 0) {
+  if ((ins.kind_tag == ssasem.with() || ins.kind_tag == ssasem.append() || ins.kind_tag == ssasem.truncate() || ins.kind_tag == ssasem.arr_swap()) && ins.args.len() > 0) {
     return [ins.args[0]];
   }
   if (ins.kind_tag == ssasem.call()) {
