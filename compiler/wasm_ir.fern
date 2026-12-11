@@ -7650,6 +7650,8 @@ pub function str_trim_helper(): string {
   o += "      (local.set $end (i32.sub (local.get $end) (i32.const 1)))\n";
   o += "      (br $cb)))\n";
   o += "    (local.set $nl (i32.sub (local.get $end) (local.get $start)))\n";
+  o += "    (if (i32.and (i32.eq (local.get $nl) (local.get $l)) (i32.eq " + str_data_wat("(local.get $s)") + " (i32.add (local.get $s) (i32.const 8))))\n";
+  o += "      (then (return (call $__fern_rc_inc (local.get $s)))))\n";
   o += "    (local.set $p " + str_alloc_wat("(local.get $nl)") + ")\n";
   o += "    " + str_set_len_wat("(local.get $p)", "(local.get $nl)") + "\n";
   o += "    (memory.copy " + str_data_wat("(local.get $p)") + " (i32.add " + str_data_wat("(local.get $s)") + " (local.get $start)) (local.get $nl))\n";

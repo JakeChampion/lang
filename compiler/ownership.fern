@@ -124,8 +124,7 @@ function carry_out(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, fr: F
 
 // The parameter that each value is a part of, through field, element and
 // payload reads with copies and casts between them, or -1.
-function part_roots(f: ssasem.Func): i32[] {
-  let defs = ssa.inst_defs(f.graph);
+function part_roots(f: ssasem.Func, defs: ssa.SInst[]): i32[] {
   let out = util.minus_ones(f.graph.nvals);
   for v in f.params.len()..f.graph.nvals {
     out = out.with(v, part_root(f, defs, v));
@@ -558,7 +557,8 @@ function lends_from(f: ssasem.Func, lent: boolean[]): boolean {
 function carried_values(f: ssasem.Func, name: string, a: ssasem.Analysis, rows: Escapes[], ix: Index, settled: boolean): boolean[] {
   let out = __alloc_bool(f.graph.nvals);
   let me = find(rows, ix, name);
-  let fr = Frame { name: name, me: me, forwards: [], parts: part_roots(f), eager: eager_params(rows, me, f.params.len()), settled: settled };
+  let defs = ssa.inst_defs(f.graph);
+  let fr = Frame { name: name, me: me, forwards: [], parts: part_roots(f, defs), eager: eager_params(rows, me, f.params.len()), settled: settled };
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
     for pos in 0..b.insts.len() {
@@ -568,7 +568,7 @@ function carried_values(f: ssasem.Func, name: string, a: ssasem.Analysis, rows: 
       }
       out = instruction_carried(out, f, a, ins, rows, ix, fr);
       // At the last use of its left operand, a concatenation grows that buffer.
-      if (ssasem.string_append(f, ins) && !ssasem.used_after(a, bi, pos, ins.args[0])) {
+      if (ssasem.string_append(f, ins) && !ssasem.appends_nothing(defs, ins) && !ssasem.used_after(a, bi, pos, ins.args[0])) {
         out = out.with(ins.args[0], true);
       }
     }
