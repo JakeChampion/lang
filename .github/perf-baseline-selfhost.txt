@@ -66,7 +66,7 @@ selfhost/arm64-linux/pvec_with.emit	3685
 selfhost/arm64-linux/record_update.emit	1409
 selfhost/arm64-linux/sort_inplace.emit	1894
 selfhost/arm64-linux/sort_ints.emit	2675
-selfhost/arm64-linux/sort_strings.emit	4416
+selfhost/arm64-linux/sort_strings.emit	4347
 selfhost/arm64-linux/string_build.emit	2517
 selfhost/arm64-linux/string_count_byte.emit	1717
 selfhost/arm64-linux/string_find_byte.emit	2067
@@ -100,7 +100,7 @@ selfhost/wasm32-wasi/pvec_with.emit	2864
 selfhost/wasm32-wasi/record_update.emit	627
 selfhost/wasm32-wasi/sort_inplace.emit	1079
 selfhost/wasm32-wasi/sort_ints.emit	2486
-selfhost/wasm32-wasi/sort_strings.emit	3631
+selfhost/wasm32-wasi/sort_strings.emit	3580
 selfhost/wasm32-wasi/string_build.emit	1270
 selfhost/wasm32-wasi/string_count_byte.emit	492
 selfhost/wasm32-wasi/string_find_byte.emit	1637
@@ -134,7 +134,7 @@ selfhost/x86-64-linux/pvec_with.emit	3440
 selfhost/x86-64-linux/record_update.emit	1189
 selfhost/x86-64-linux/sort_inplace.emit	1737
 selfhost/x86-64-linux/sort_ints.emit	2467
-selfhost/x86-64-linux/sort_strings.emit	4133
+selfhost/x86-64-linux/sort_strings.emit	4072
 selfhost/x86-64-linux/string_build.emit	2187
 selfhost/x86-64-linux/string_count_byte.emit	1491
 selfhost/x86-64-linux/string_find_byte.emit	1779
