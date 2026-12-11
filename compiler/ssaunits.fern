@@ -5386,9 +5386,10 @@ function keep_slots(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, ins: s
     }
   }
   let scalars = false;
+  let fence = release_fence(f, p, idx, b, taken, f.values[donor]);
   for pos in 0..=taken {
     let get = b.insts[pos];
-    let read = rebuilt_read(f, ins, get, donor);
+    let read = pos > fence && rebuilt_read(f, ins, get, donor);
     let counted = read && ssasem.counted(f, f.values[get.result]);
     let kept = false;
     if (read && (!counted || payload_taken(f, p, get) != util.index_of_i32(retained, get.result) >= 0)) {
@@ -5407,7 +5408,7 @@ function keep_slots(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, ins: s
         }
       }
     }
-    if (counted && !kept && payload_taken(f, p, get) && get.imm < freed.len() && slot_reads(b, donor, get.imm, built) == 1) {
+    if (counted && !kept && pos > fence && payload_taken(f, p, get) && get.imm < freed.len() && slot_reads(b, donor, get.imm, built) == 1) {
       moved = moved.append(get.result);
       freed = freed.with(get.imm, true);
       if (first_moved < 0) {
@@ -5597,7 +5598,7 @@ function classified(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, bi: i3
       dying = dying.append(carry_held(carry, b.id, pos));
     }
     for d in dying {
-      let start = first_classified_take(f, p, b, bi, uses, d, pos, links);
+      let start = first_classified_take(f, p, idx, b, bi, uses, d, pos, links);
       if (start >= 0 && util.index_of_i32(out.donors, d) < 0 && util.index_of_i32(pairs.selfs, d) < 0) {
         let moved: i32[] = [];
         let freed: boolean[] = [];
@@ -5770,27 +5771,57 @@ function tested_end(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, d: i32
         break;
       }
     }
-    if (pairs.tokens[pos] == d || carry_held(carry, b.id, pos) == d || util.index_of_i32(step_of(p, idx, b.id, pos, -1).drops, d) >= 0) {
+    let drops = step_of(p, idx, b.id, pos, -1).drops;
+    if (pairs.tokens[pos] == d || carry_held(carry, b.id, pos) == d || util.index_of_i32(drops, d) >= 0 || may_release(f, ins, drops, f.values[d])) {
       break;
     }
   }
   return end;
 }
 
+// The last position before `to` whose instruction can drop a count of a box of type `t` that the plan
+// does not name (-1: none). Such a drop can make a shared donor unique, so a uniqueness read before it
+// can be stale.
+function release_fence(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, to: i32, t: typeinfo.Type): i32 {
+  let pos = to - 1;
+  while (pos >= 0 && !may_release(f, b.insts[pos], step_of(p, idx, b.id, pos, -1).drops, t)) {
+    pos -= 1;
+  }
+  return pos;
+}
+
+function may_release(f: ssasem.Func, ins: ssa.SInst, drops: i32[], t: typeinfo.Type): boolean {
+  let k = ins.kind_tag;
+  if (k == ssasem.call() || k == ssasem.call_value()) {
+    return true;
+  }
+  if ((k == ssasem.cell_set() || k == ssasem.with() || k == ssasem.map_insert() || k == ssasem.map_delete() || k == ssasem.truncate()
+    || k == ssasem.append() || k == ssasem.arr_concat()) && ssasem.may_hold(f, f.values[ins.args[0]], t)) {
+    return true;
+  }
+  for v in drops {
+    if (ssasem.may_hold(f, f.values[v], t)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // `b` is block `bi` of f. Only an instruction that reads d can be a take of
 // d or can refuse the run, so the search reads the uses of d in the block.
-function first_classified_take(f: ssasem.Func, p: Plan, b: ssa.SBlock, bi: i32, uses: ssasem.Uses, d: i32, dies: i32, links: i32[]): i32 {
+function first_classified_take(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, bi: i32, uses: ssasem.Uses, d: i32, dies: i32, links: i32[]): i32 {
   if (d < 0 || d < links.len() && links[d] >= 0 || !ssasem.counted(f, f.values[d]) || ssasem.finalizer_of(f, f.values[d]) != "") {
     return -1;
   }
   let first: i32 = -1;
   let before: i32 = -1;
+  let fence = release_fence(f, p, idx, b, dies, f.values[d]);
   for u in ssasem.first_use_in(uses, d, bi)..uses.start[d + 1] {
     if (uses.block[u] != bi || uses.at[u] > dies) {
       break;
     }
     let pos = uses.at[u];
-    if (pos == before) {
+    if (pos == before || pos <= fence) {
       continue;
     }
     before = pos;

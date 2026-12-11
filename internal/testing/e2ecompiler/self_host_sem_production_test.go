@@ -6542,6 +6542,25 @@ function main(): i32 {
 }
 `
 
+// The read of b comes before the first store, and that store drops the
+// cell's count of the record. The record must give a to the append all the
+// same: 601 allocations when the uniqueness read comes before the store.
+const semGrowPastSiblingReadSource = `
+struct P { a: i32[], b: i32[] }
+function grows(c: Cell[P]): void {
+  let p = c.get();
+  c.set(P { a: [], b: p.b });
+  c.set(P { a: p.a.append(1), b: p.b });
+}
+function main(): i32 {
+  let c = cell_new(P { a: [], b: [2] });
+  for _ in 0..200 {
+    grows(c);
+  }
+  return c.get().a.len() % 7;
+}
+`
+
 const semSpreadTwoWithsSource = `
 struct C { fds: i64[], t: i64[], k: boolean[] }
 
@@ -6701,6 +6720,7 @@ func TestSelfHostSemanticAllocationCounts(t *testing.T) {
 		{"a-field-is-taken-past-a-sibling-read-in-a-later-block", 3, semSpreadTwoWithsSource},
 		{"a-grow-through-two-records-of-a-borrowed-parameter", 208, semNestedFieldGrowSource},
 		{"a-record-field-handed-to-a-callee-that-grows-it", 208, semHandedFieldGrowSource},
+		{"a-field-grows-past-a-live-read-of-another-field", 208, semGrowPastSiblingReadSource},
 	} {
 		t.Run(prog.name, func(t *testing.T) {
 			src := filepath.Join(t.TempDir(), "main.fern")

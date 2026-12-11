@@ -5418,6 +5418,35 @@ function reaches(f: Func, parts: typeinfo.Type[], target: typeinfo.Type, seen: t
   return false;
 }
 
+// A value of type `outer` can hold a count of a box of type `target`. A closure can hold any box.
+pub function may_hold(f: Func, outer: typeinfo.Type, target: typeinfo.Type): boolean {
+  return holds_from(f, [outer], target, []);
+}
+
+function holds_from(f: Func, parts: typeinfo.Type[], target: typeinfo.Type, seen: typeinfo.Type[]): boolean {
+  for p in parts {
+    if (!counted(f, p) || has_type(seen, p)) {
+      continue;
+    }
+    if (semtypes.equal(p, target)) {
+      return true;
+    }
+    if let typeinfo.TypeFunc(_) = p {
+      return true;
+    }
+    let next = copy_parts(f, p);
+    if let typeinfo.TypeStruct(st) = p {
+      if (semrecords.find(f.records, p) < 0) {
+        next = next.concat(st.args);
+      }
+    }
+    if (holds_from(f, next, target, seen.append(p))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function copy_parts(f: Func, t: typeinfo.Type): typeinfo.Type[] {
   if let typeinfo.TypeArray(a) = t {
     return [a.elem];
