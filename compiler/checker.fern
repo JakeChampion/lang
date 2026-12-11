@@ -20253,7 +20253,9 @@ struct OclDef { name: string, value: ast.Expr, spelling: string, binder: boolean
 // lent marks the loan of a local that reads its lender, not a capture.
 struct OclCapture { name: string, type_name: string, result: string, source: string, direct: boolean, wide: boolean, lent: boolean }
 
-struct OclFactories { names: util.NameIndex, funcs: ast.FuncDecl[], rows: OclCapture[][], decls: OwnDecls, containers: OclContainers }
+// `stores` has each function that stores a parameter into a cell parameter.
+// Its row in `store_pairs` holds the pairs (cell parameter, stored parameter).
+struct OclFactories { names: util.NameIndex, funcs: ast.FuncDecl[], rows: OclCapture[][], decls: OwnDecls, containers: OclContainers, stores: util.NameIndex, store_pairs: i32[][] }
 
 struct OclFactoryCache { known: boolean, factories: OclFactories }
 
@@ -21185,7 +21187,8 @@ function ocl_factories(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, proofs:
       rows = rows.append([]);
     }
   }
-  let factories = OclFactories { names: util.name_index(names), funcs: funcs, rows: rows, decls: dx, containers: containers };
+  let no_names: string[] = [];
+  let factories = ocl_store_summaries(mod, env, proofs, OclFactories { names: util.name_index(names), funcs: funcs, rows: rows, decls: dx, containers: containers, stores: util.name_index(no_names), store_pairs: [] });
   let users = ocl_factory_users(funcs, factories.names);
   let stale = __alloc_bool(funcs.len());
   for i in 0..funcs.len() {
@@ -21212,6 +21215,136 @@ function ocl_factories(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, proofs:
     }
   }
   return factories;
+}
+
+// The functions that can store a parameter into a cell parameter, each with
+// the pairs that its body stores, through other such functions too.
+function ocl_store_summaries(mod: parser.Module, env: ModuleEnv, proofs: Cell[OwnDataProofs], own factories: OclFactories): OclFactories {
+  let candidates: ast.FuncDecl[] = [];
+  let cells: string[][] = [];
+  for fn in mod.funcs {
+    let names = ocl_cell_params(fn);
+    if (fn.params.len() > 1 && names.len() > 0) {
+      candidates = candidates.append(fn);
+      cells = cells.append(names);
+    }
+  }
+  // A function stores only through a set, a replace or a call to a function that stores.
+  let storing = __alloc_bool(candidates.len());
+  let stored: string[] = [];
+  let grew = true;
+  while (grew) {
+    grew = false;
+    let index = util.name_index(stored);
+    for i in 0..candidates.len() {
+      if (!storing[i]) {
+        let scan = OclStoreCalls { cells: cells[i], stores: index, found: false };
+        for st in candidates[i].body {
+          scan = astwalk.fold_stmt_nodes(st, scan, ocl_store_calls_stmt, ocl_store_calls_expr, astwalk.descend_all);
+        }
+        if (scan.found) {
+          storing = storing.with(i, true);
+          stored = stored.append(candidates[i].name);
+          grew = true;
+        }
+      }
+    }
+  }
+  let funcs: ast.FuncDecl[] = [];
+  let names: string[] = [];
+  for i in 0..candidates.len() {
+    if (storing[i]) {
+      funcs = funcs.append(lexical.resolve_func(annotate_func(candidates[i], env)).func);
+      names = names.append(candidates[i].name);
+    }
+  }
+  if (funcs.len() == 0) {
+    return factories;
+  }
+  let pairs: i32[][] = [];
+  for fn in funcs {
+    pairs = pairs.append([]);
+  }
+  factories = OclFactories { ...factories, stores: util.name_index(names), store_pairs: pairs };
+  let no_moves: string[] = [];
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for i in 0..funcs.len() {
+      let found = ocl_stored_params(funcs[i], ocl_facts(funcs[i], factories, proofs, true, None, util.name_index(no_moves)));
+      if (found.len() > factories.store_pairs[i].len()) {
+        factories = OclFactories { ...factories, store_pairs: factories.store_pairs.with(i, found) };
+        changed = true;
+      }
+    }
+  }
+  return factories;
+}
+
+// cells has the names of the cell parameters. The declaration has no types
+// yet, so a store is a set or a replace on one of those names. stores has the
+// functions known to store.
+struct OclStoreCalls { cells: string[], stores: util.NameIndex, found: boolean }
+
+function ocl_store_calls_stmt(st: ast.Stmt, own scan: OclStoreCalls): OclStoreCalls {
+  return scan;
+}
+
+function ocl_store_calls_expr(e: ast.Expr, own scan: OclStoreCalls): OclStoreCalls {
+  if (scan.found) {
+    return scan;
+  }
+  let ast.ExprCall(c) = e else {
+    return scan;
+  };
+  if let ast.ExprIdent(callee) = c.callee {
+    if (scan.stores.has(callee.name)) {
+      return OclStoreCalls { ...scan, found: true };
+    }
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if let ast.ExprIdent(recv) = fa.obj {
+      if ((fa.field == "set" || fa.field == "replace") && c.args.len() == 1 && util.has_str(scan.cells, recv.name)) {
+        return OclStoreCalls { ...scan, found: true };
+      }
+    }
+  }
+  return scan;
+}
+
+function ocl_cell_params(fn: ast.FuncDecl): string[] {
+  let names: string[] = [];
+  for param in fn.params {
+    if (param.type_name == "Cell" || param.type_name.starts_with("Cell[")) {
+      names = names.append(param.name);
+    }
+  }
+  return names;
+}
+
+// The pairs (cell parameter, parameter) where the row of the cell holds the
+// parameter after the body runs.
+function ocl_stored_params(fn: ast.FuncDecl, facts: OclFacts): i32[] {
+  let pairs: i32[] = [];
+  for i in 0..fn.params.len() {
+    let cell = fn.params[i];
+    if (!(cell.type_name == "Cell" || cell.type_name.starts_with("Cell[")) || !ocl_unique(facts.names, cell.name)) {
+      continue;
+    }
+    let row = facts.rows[facts.names.find(cell.name)];
+    for j in 0..fn.params.len() {
+      if (j == i) {
+        continue;
+      }
+      for loan in row {
+        if (loan.name == fn.params[j].name) {
+          pairs = pairs.append(i).append(j);
+          break;
+        }
+      }
+    }
+  }
+  return pairs;
 }
 
 // For each factory, the factories whose bodies name it. A row can change only when the row of a named factory changes.
@@ -21499,6 +21632,11 @@ function ocl_facts(fn: ast.FuncDecl, factories: OclFactories, proofs: Cell[OwnDa
   if (summarize) {
     facts = ocl_seed_params(fn, facts);
   }
+  let scan = OclStoreScan { factories: factories, sets: [] };
+  for st in fn.body {
+    scan = astwalk.fold_stmt_nodes(st, scan, ocl_store_stmt, ocl_store_expr, astwalk.descend_all);
+  }
+  let stores = scan.sets;
   let changed = true;
   while (changed) {
     changed = false;
@@ -21513,12 +21651,67 @@ function ocl_facts(fn: ast.FuncDecl, factories: OclFactories, proofs: Cell[OwnDa
         }
       }
     }
+    for set in stores {
+      let at = if (ocl_unique(facts.names, set.cell)) { facts.names.find(set.cell) } else { -1 };
+      if (at >= 0) {
+        let grown = ocl_merge(facts.rows[at], ocl_stored_loans(set.payload, facts));
+        if (grown.len() > facts.rows[at].len()) {
+          facts = OclFacts { ...facts, rows: facts.rows.with(at, grown) };
+          changed = true;
+        }
+      }
+    }
   }
   facts = ocl_assigned_lenders(defs, targets, copies, at_def, OclFacts { ...facts, late: ocl_late_lenders(fn, defs, targets, copies, at_def, facts) });
   if (!summarize) {
     facts = ocl_inline_facts(fn, facts);
   }
   return facts;
+}
+
+struct OclStoreScan { factories: OclFactories, sets: OwCellSet[] }
+
+function ocl_store_stmt(st: ast.Stmt, own scan: OclStoreScan): OclStoreScan {
+  return scan;
+}
+
+// A store into a cell, direct or through a function that stores an argument
+// into a cell argument.
+function ocl_store_expr(e: ast.Expr, own scan: OclStoreScan): OclStoreScan {
+  if let Some(set) = ow_cell_set(e) {
+    return OclStoreScan { ...scan, sets: scan.sets.append(set) };
+  }
+  let ast.ExprCall(c) = e else {
+    return scan;
+  };
+  let ast.ExprIdent(callee) = c.callee else {
+    return scan;
+  };
+  let at = scan.factories.stores.find(callee.name);
+  if (at < 0) {
+    return scan;
+  }
+  let pairs = scan.factories.store_pairs[at];
+  let k = 0;
+  while (k + 1 < pairs.len()) {
+    if (pairs[k] < c.args.len() && pairs[k + 1] < c.args.len()) {
+      if let ast.ExprIdent(cell) = c.args[pairs[k]] {
+        scan = OclStoreScan { ...scan, sets: scan.sets.append(OwCellSet { cell: cell.name, payload: c.args[pairs[k + 1]] }) };
+      }
+    }
+    k += 2;
+  }
+  return scan;
+}
+
+// A store gives the cell the loans of its new content. A copy of plain value
+// data has only the loans of its environment.
+function ocl_stored_loans(payload: ast.Expr, facts: OclFacts): OclCapture[] {
+  let loans = ocl_value(payload, facts);
+  if (!facts.summary && ocl_plain(ast.expr_ty(payload), facts)) {
+    return ocl_environment(loans);
+  }
+  return loans;
 }
 
 // The loans that definition i gives to row at. An update folds a recursive
@@ -35357,7 +35550,7 @@ pub function own_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameIndex
   let out: util.Diag[] = ow_value_diags(s.decls);
   let value_proofs = cell_new(ow_no_data_proofs());
   let empty_names: string[] = [];
-  let factories = OclFactoryState { mod: s.result_mod, env: env, cache: cell_new(OclFactoryCache { known: false, factories: OclFactories { names: util.name_index(empty_names), funcs: [], rows: [], decls: s.decls, containers: OclContainers { names: util.name_index(empty_names), holds: [] } } }) };
+  let factories = OclFactoryState { mod: s.result_mod, env: env, cache: cell_new(OclFactoryCache { known: false, factories: OclFactories { names: util.name_index(empty_names), funcs: [], rows: [], decls: s.decls, containers: OclContainers { names: util.name_index(empty_names), holds: [] }, stores: util.name_index(empty_names), store_pairs: [] } }) };
   for i in 0..mod.funcs.len() {
     let fn = mod.funcs[i];
     if (!in_focus(focus, fn)) {

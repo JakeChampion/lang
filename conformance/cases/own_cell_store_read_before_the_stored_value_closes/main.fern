@@ -1,0 +1,16 @@
+// spec: RH-84
+struct Handle { fd: i32 }
+function (own h: Handle) close(): i32 { return h.fd; }
+function peek(h: Handle): i32 { return h.fd; }
+function keep(slot: Cell[Handle], h: Handle): void {
+  slot.set(h);
+}
+function main(): i32 {
+  let slot = cell_new(Handle { fd: 1 });
+  let h = Handle { fd: 2 };
+  keep(slot, h);
+  print(peek(slot.get()).to_string());
+  let n = h.close();
+  print(n.to_string());
+  return 0;
+}
