@@ -625,12 +625,9 @@ function swap(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Body
 }
 
 // Swaps two slots of `arr` into `result`, or into a new value when `result` is
-// -1. A wide slot is not one word, so it is read twice and written twice: a
-// slot carries no count.
+// -1. A slot carries no count, so two reads and two writes change no count, and
+// later passes can share the reads and the bounds checks with other accesses.
 function slot_swap(own b: Body, fl: Flat, arr: i32, at_i: i32, at_j: i32, imm: i32, result: i32, words: typeinfo.Type): Body {
-  if (ssasem.word_elem(fl.slot)) {
-    return if (result >= 0) { put(b, ssasem.arr_swap(), result, [arr, at_i, at_j], imm, "") } else { def(b, ssasem.arr_swap(), [arr, at_i, at_j], imm, "", words) };
-  }
   b = def(b, ssasem.array_get(), [arr, at_i], imm, "", fl.slot);
   let x = b.at;
   b = def(b, ssasem.array_get(), [arr, at_j], imm, "", fl.slot);

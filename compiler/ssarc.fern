@@ -6781,34 +6781,41 @@ function drop_replaced(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
 // take no count and the writes drop none. A swap of a slot with itself only
 // checks the index.
 function swap_update(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, defer0: boolean, link: Link): irtables.LowerState {
-  let scratch = r.scratch_start;
+  let x = r.scratch_start;
+  let y = x + 1;
+  let base = x + 2;
   let elem = typeinfo.array_elem(f.values[ins.args[0]]);
+  let checked = ins.imm != 1;
   let same = ssaunits.same_index(p.defs, ssa.copy_root(p.defs, ins.args[1]), ssa.copy_root(p.defs, ins.args[2]));
-  if (ins.imm != 1) {
+  let early = !same && !ssasem.counted(f, elem);
+  r = reserve(r, base + 1);
+  if (early) {
+    r = element_word(r, f, elem, ins.args[0], ins.args[1], checked, x);
+    r = element_word(r, f, elem, ins.args[0], ins.args[2], checked, y);
+  } else if (checked) {
     r = index_checked(r, f, elem, ins.args[0], ins.args[1]);
     if (!same) {
       r = index_checked(r, f, elem, ins.args[0], ins.args[2]);
     }
   }
-  r = update_base(r, f, p, ins, defer0, link, -1);
+  r = irtables.LowerState { ...update_base(irtables.LowerState { ...r, scratch_start: base }, f, p, ins, defer0, link, -1), scratch_start: x };
   if (same) {
-    return emit(r, ir.op_load_local(scratch));
+    return emit(r, ir.op_load_local(base));
   }
-  let x = scratch + 1;
-  let y = scratch + 2;
-  r = reserve(r, y + 1);
-  r = moved_elem(r, f, elem, scratch, ins.args[1], x);
-  r = moved_elem(r, f, elem, scratch, ins.args[2], y);
+  if (!early) {
+    r = element_word(r, f, elem, base, ins.args[1], false, x);
+    r = element_word(r, f, elem, base, ins.args[2], false, y);
+  }
   let set = ir.in_bounds(moved_set_op(elem));
-  r = emit(r, ir.op_load_local(scratch));
+  r = emit(r, ir.op_load_local(base));
   r = emit(r, ir.op_load_local(ins.args[1]));
   r = emit(r, ir.op_load_local(y));
   r = emit(r, set);
-  r = emit(r, ir.op_load_local(scratch));
+  r = emit(r, ir.op_load_local(base));
   r = emit(r, ir.op_load_local(ins.args[2]));
   r = emit(r, ir.op_load_local(x));
   r = emit(r, set);
-  return emit(r, ir.op_load_local(scratch));
+  return emit(r, ir.op_load_local(base));
 }
 
 function index_checked(own r: irtables.LowerState, f: ssasem.Func, elem: typeinfo.Type, box: i32, at: i32): irtables.LowerState {
@@ -6818,11 +6825,12 @@ function index_checked(own r: irtables.LowerState, f: ssasem.Func, elem: typeinf
   return emit(r, ir.op_drop());
 }
 
-// The word of element `at` of the box in `box`, read into `into` as it is.
-function moved_elem(own r: irtables.LowerState, f: ssasem.Func, elem: typeinfo.Type, box: i32, at: i32, into: i32): irtables.LowerState {
+// The word of element `at` of the box in `box`, read into `into` as it is. A word with no count can be read
+// before the box is made sole, because a copy of the box holds the same word.
+function element_word(own r: irtables.LowerState, f: ssasem.Func, elem: typeinfo.Type, box: i32, at: i32, checked: boolean, into: i32): irtables.LowerState {
   r = emit(r, ir.op_load_local(box));
   r = emit(r, ir.op_load_local(at));
-  r = emit(r, arr_get_op(elem, true, f));
+  r = emit(r, arr_get_op(elem, !checked, f));
   return emit(r, ir.op_store_local(into));
 }
 
