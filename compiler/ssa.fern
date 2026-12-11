@@ -313,6 +313,8 @@ pub const SEM_ARRAY_ZERO: i32 = -59;
 
 pub const SEM_STORAGE_BYTES: i32 = -60;
 
+pub const SEM_ARR_SWAP: i32 = -61;
+
 function semantic_names_symbol(id: i32): boolean {
   return id == SEM_CALL || id == SEM_VARIANT_NEW || id == SEM_VARIANT_IS || id == SEM_VARIANT_GET
     || id == SEM_VARIANT_UP || id == SEM_VARIANT_AS || id == SEM_CLOSURE_NEW;
@@ -537,6 +539,8 @@ const SEMANTIC_KIND_NAMES: string[] = [
   "checked_present",  // -57
   "checked_value",  // -58
   "array_zero",  // -59
+  "storage_bytes",  // -60
+  "arr_swap",  // -61
 ];
 
 pub function kind_name(id: i32): string {

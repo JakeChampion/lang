@@ -1,0 +1,10 @@
+// A negative constant index of `swap` aborts, also after a read of the slot
+// that the swap would write.
+
+function main(): i32 {
+  let xs = ["a" + "!", "b", "c"];
+  print(xs[0]);
+  xs = xs.swap(-1, 0);
+  print(xs[0]);
+  return 0;
+}
