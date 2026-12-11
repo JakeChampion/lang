@@ -65,8 +65,8 @@ selfhost/arm64-linux/pmap_insert.emit	4392
 selfhost/arm64-linux/pvec_with.emit	3685
 selfhost/arm64-linux/record_update.emit	1409
 selfhost/arm64-linux/sort_inplace.emit	1894
-selfhost/arm64-linux/sort_ints.emit	2675
-selfhost/arm64-linux/sort_strings.emit	4416
+selfhost/arm64-linux/sort_ints.emit	2636
+selfhost/arm64-linux/sort_strings.emit	4292
 selfhost/arm64-linux/string_build.emit	2517
 selfhost/arm64-linux/string_count_byte.emit	1717
 selfhost/arm64-linux/string_find_byte.emit	2067
@@ -133,8 +133,8 @@ selfhost/x86-64-linux/pmap_insert.emit	4088
 selfhost/x86-64-linux/pvec_with.emit	3440
 selfhost/x86-64-linux/record_update.emit	1189
 selfhost/x86-64-linux/sort_inplace.emit	1737
-selfhost/x86-64-linux/sort_ints.emit	2467
-selfhost/x86-64-linux/sort_strings.emit	4133
+selfhost/x86-64-linux/sort_ints.emit	2428
+selfhost/x86-64-linux/sort_strings.emit	4004
 selfhost/x86-64-linux/string_build.emit	2187
 selfhost/x86-64-linux/string_count_byte.emit	1491
 selfhost/x86-64-linux/string_find_byte.emit	1779
