@@ -1,0 +1,14 @@
+// spec: RH-83
+// A type parameter can stand for a type that holds a handle. A copy of an
+// element of an `own` array of a type parameter is not owned, so the array
+// cannot take it: the array would hold one handle two times.
+
+function twice[T](own a: T[]): T[] {
+  a = a.append(a[0]);
+  return a;
+}
+
+function main(): i32 {
+  let a = twice([1, 2]);
+  return a.len();
+}

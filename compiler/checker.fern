@@ -22929,29 +22929,13 @@ function ow_target_update_borrows(a: ast.StmtAssign, ctx: OwnCtx): boolean {
   let ast.ExprFieldAccess(mfa) = c.callee else {
     return false;
   };
-  if (ow_ident_name(mfa.obj) != a.target || ow_elem_is_type_param(check_expr(mfa.obj, ctx.scope))) {
+  if (ow_ident_name(mfa.obj) != a.target) {
     return false;
   }
   let Some(values) = ow_update_values(c, mfa, ctx) else {
     return false;
   };
   return !ow_parts_owned(values, ctx);
-}
-
-// The element type of an array, or the value type of a map, is a type
-// parameter.
-function ow_elem_is_type_param(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeArray(array) = t {
-    if let typeinfo.TypeErased(_) = array.elem {
-      return true;
-    }
-  }
-  if let typeinfo.TypeMap(m) = t {
-    if let typeinfo.TypeErased(_) = m.value {
-      return true;
-    }
-  }
-  return false;
 }
 
 // A read `b.f` in the value that a literal `S { ...b, f: v }` gives f, when v

@@ -54,7 +54,7 @@ The cases themselves are run by `TestFernFixtures` like any other, so
 "pinned" means the behaviour is checked on every backend the case opts
 into, not merely that a file exists.
 
-**213 of 216** claims are pinned by a conformance case. The remaining
+**214 of 217** claims are pinned by a conformance case. The remaining
 **three are freedoms** — see below. There are no gaps left.
 
 ## Freedoms are not gaps
@@ -288,6 +288,7 @@ of them.
 | `RH-80` | `docs/security/HANDLE-AUDIT.md` | A borrowed callback, a lambda, a declared function and an `own` callback can go into a value that passes to an `own` parameter. A use of the value before the close of a captured handle is accepted, and so is a use after the close of a part of a result that does not hold the closure | `callback_in_an_owned_value` |
 | `RH-81` | `docs/security/HANDLE-AUDIT.md` | A cell can hold a handle, so a call result that holds a cell of a borrowed argument borrows from it, and a local that holds it cannot go to an `own` parameter (`E051`) | `diag_e051_call_result_holds_a_borrowed_cell_of_a_handle` |
 | `RH-82` | `docs/security/HANDLE-AUDIT.md` | A call result that holds only a function value or a cell of plain data of a borrowed argument is owned | `a_call_result_with_a_function_value_or_a_data_cell_is_owned` |
+| `RH-83` | `docs/security/HANDLE-AUDIT.md` | A type parameter can stand for a type that holds a handle, so an `own` array of a type parameter cannot take a copy of its own element (`E051`). A generic permutation exchanges two elements with `swap` | `diag_e051_generic_update_puts_one_element_in_two_places` |
 
 | `OR-01` | `docs/OWNED-RESULTS.md` | A checked owned result remains available through generic callbacks, function-valued fields, and nested fields of named locals. `checked_owned_nested_results` covers scalar copies before a field transfer | `checked_owned_results` |
 | `OR-02` | `docs/OWNED-RESULTS.md` | An owned generic result cannot transfer a borrowed parameter without a copy contract (`E051`) | `diag_e051_checked_result_borrows` |
