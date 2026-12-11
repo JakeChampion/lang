@@ -1,0 +1,43 @@
+// The callee puts a cell of data of its borrowed argument in the result. A
+// cell of data holds no handle, so the result is owned. It can be an `own`
+// result, and an argument to an `own` parameter beside a fresh handle.
+
+struct Output { fd: i32, names: string[] }
+
+function (own self: Output) close(): i32 {
+  return self.fd;
+}
+
+struct Model { n: i32, cover: () => i32, covers: (() => i32)[], cell: Cell[i32] }
+
+struct Box { c: Cell[i32], f: () => i32 }
+
+function step(m: Model, out: Output, b: Box): Model {
+  return Model { ...m, cell: b.c };
+}
+
+function run(f: (own Model) => own Model, own m: Model): Model {
+  return f(m);
+}
+
+function program(out: Output, b: Box): Model {
+  return run((own m: Model): own Model => step(m, out, b), Model { n: 1, cover: (): i32 => 4, covers: [], cell: cell_new(1) });
+}
+
+struct Both { out: Output, c: Cell[i32] }
+
+function both(out: Output, b: Box): Both {
+  return Both { out: out, c: b.c };
+}
+
+function consume(own x: Both): i32 {
+  x.c.set(x.c.get() + 10);
+  return x.out.close();
+}
+
+function main(): void {
+  let b = Box { c: cell_new(2), f: (): i32 => 3 };
+  let m = program(Output { fd: 2, names: ["a"] }, b);
+  let fd = consume(both(Output { fd: 7, names: [] }, b));
+  print(m.n + m.cover() + m.cell.get() + fd);
+}

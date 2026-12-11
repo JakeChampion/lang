@@ -25872,8 +25872,8 @@ function ow_arg_keeps_result_owned(c: ast.ExprCall, a: ast.Expr, holds: boolean,
   }
   let shares = ow_result_can_hold(c, a, ctx.scope, ctx.decls, true);
   // The result holds no handle of `a`. It can hold data of `a`, which is a
-  // copy unless the type of `a` has an obligation and no handle.
-  if (!lends && !shares && (!ow_expr_holds_no_handle(a, ctx) || ow_copyable_result(check_expr(a, ctx.scope), ctx))) {
+  // copy unless the type of `a` has an obligation or a function value.
+  if (!lends && !shares && (!ow_expr_holds_no_handle(a, ctx) || ow_copyable_result(check_expr(a, ctx.scope), ctx) || ow_cached_no_state(typeinfo.spelling(check_expr(a, ctx.scope)), ctx.decls, ctx.value_proofs))) {
     return true;
   }
   // A function value lends what its result holds.
@@ -32892,12 +32892,28 @@ function ow_copy_results(typed: ast.FuncDecl[], dx: OwnDecls): util.NameIndex {
   return util.name_index(copyable);
 }
 
-struct OwnDataProofs { types: util.NameIndex, copyable: boolean[] }
+struct OwnDataProofs { types: util.NameIndex, copyable: boolean[], states: util.NameIndex, stateless: boolean[] }
 
 // The declarations stay fixed during this walk. A complete spelling retains
 // generic arguments; an erased or unresolved type has no copy contract.
 function ow_copyable_result(ty: typeinfo.Type, ctx: OwnCtx): boolean {
   return ow_cached_value_data(typeinfo.spelling(ty), ctx.decls, ctx.value_proofs);
+}
+
+function ow_no_data_proofs(): OwnDataProofs {
+  return OwnDataProofs { types: util.name_index([]), copyable: [], states: util.name_index([]), stateless: [] };
+}
+
+function ow_cached_no_state(spelling: string, decls: OwnDecls, cache: Cell[OwnDataProofs]): boolean {
+  let proofs = cache.get();
+  let i = proofs.states.find(spelling);
+  if (i >= 0) {
+    return proofs.stateless[i];
+  }
+  let stateless = ow_holds_no_state(spelling, decls);
+  cache.set(ow_no_data_proofs());
+  cache.set(OwnDataProofs { ...proofs, states: proofs.states.added(spelling), stateless: proofs.stateless.append(stateless) });
+  return stateless;
 }
 
 function ow_cached_value_data(spelling: string, decls: OwnDecls, cache: Cell[OwnDataProofs]): boolean {
@@ -32908,8 +32924,8 @@ function ow_cached_value_data(spelling: string, decls: OwnDecls, cache: Cell[Own
   }
   let copyable = spelling.len() > 0 && ow_value_data(spelling, decls, []);
   // The cell gives up the table, so the arrays of the table grow in place.
-  cache.set(OwnDataProofs { types: util.name_index([]), copyable: [] });
-  cache.set(OwnDataProofs { types: proofs.types.added(spelling), copyable: proofs.copyable.append(copyable) });
+  cache.set(ow_no_data_proofs());
+  cache.set(OwnDataProofs { ...proofs, types: proofs.types.added(spelling), copyable: proofs.copyable.append(copyable) });
   return copyable;
 }
 
@@ -33024,6 +33040,20 @@ function ow_classify_decls(dx: OwnDecls, yes: string[]): OwnDecls {
 // it captures, so it cannot close a handle.
 function ow_holds_no_handle(tn: string, dx: OwnDecls): boolean {
   return ow_no_handle_in(tn, dx, [], [], []);
+}
+
+// A value of type tn holds no handle, no obligation, and no function value or
+// part of an unknown type that can capture one. A cell of data is data.
+function ow_holds_no_state(tn: string, dx: OwnDecls): boolean {
+  if (!ow_holds_no_handle(tn, dx)) {
+    return false;
+  }
+  for kind in ow_shared_parts(tn, dx, [], [], true, OwKinds { kinds: [], visited: [] }).kinds {
+    if (kind == "*" || kind == "fn" || dx.obligations.has(kind)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // The type parameters in free stand for arguments that hold no handle. seen
@@ -33954,7 +33984,7 @@ function ow_callee_gives_nothing(c: ast.ExprCall, i: i32, scope: Scope, lenders:
 function ow_parts_borrow(parts: ast.Expr[], ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: boolean): boolean {
   for part in parts {
     let ty = ow_part_spelling(part, lenders.lenders.decls);
-    if (!lenders.state && ty.len() > 0 && ow_holds_no_handle(ty, lenders.lenders.decls)) {
+    if (ty.len() > 0 && ow_part_is_data(ty, lenders)) {
       continue;
     }
     if (ow_expr_borrows(part, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only)) {
@@ -33962,6 +33992,18 @@ function ow_parts_borrow(parts: ast.Expr[], ofuncs: OwnFuncs, borrowed: string[]
     }
   }
   return false;
+}
+
+// A part of type ty gives no handle, and in the state walk no state either.
+function ow_part_is_data(ty: string, lenders: BorrowContext): boolean {
+  let dx = lenders.lenders.decls;
+  if (!lenders.state) {
+    return ow_holds_no_handle(ty, dx);
+  }
+  if let Some(cache) = lenders.value_proofs {
+    return ow_cached_no_state(ty, dx, cache);
+  }
+  return ow_holds_no_state(ty, dx);
 }
 
 // The type of a part, for the question of handles. The tag of a cell value
@@ -34121,6 +34163,10 @@ function ow_shared_parts(tn: string, dx: OwnDecls, impls: parser.ImplInfo[], ope
   if (at > 0 && tn[n - 1] == b']') {
     name = slice_unchecked(tn, 0, at).to_owned();
     acc = ow_all_shared_parts(parser.split_top_commas(slice_unchecked(tn, at + 1, n - 1).to_owned()), dx, impls, open, gives, acc);
+  }
+  // A cell of data shares no handle, so it is a part only through its element.
+  if (name == "Cell" && at > 0 && ow_no_handle_in(tn, dx, [], open, [])) {
+    return acc;
   }
   if (util.has_str(acc.visited, name)) {
     return acc;
@@ -34604,7 +34650,7 @@ function ow_body_lenders(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.Na
 // parameter. A function with no body can give each parameter to its result.
 function ow_held_rows(mod: parser.Module, ofuncs: OwnFuncs, borrows: util.NameIndex, builtins: util.NameIndex, lenders: OwnLenders): OwnLend[] {
   let rows = lenders.rows;
-  let proofs = cell_new(OwnDataProofs { types: util.name_index([]), copyable: [] });
+  let proofs = cell_new(ow_no_data_proofs());
   let pending: ast.FuncDecl[] = [];
   for fn in mod.funcs {
     if (fn.receiver_name.len() > 0 || !ow_spine_returns(fn.body)) {
@@ -35309,7 +35355,7 @@ function top_func(mod: parser.Module): ast.FuncDecl {
 pub function own_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameIndex, typed: ast.FuncDecl[]): util.Diag[] {
   let s = own_setup(mod, env, typed);
   let out: util.Diag[] = ow_value_diags(s.decls);
-  let value_proofs = cell_new(OwnDataProofs { types: util.name_index([]), copyable: [] });
+  let value_proofs = cell_new(ow_no_data_proofs());
   let empty_names: string[] = [];
   let factories = OclFactoryState { mod: s.result_mod, env: env, cache: cell_new(OclFactoryCache { known: false, factories: OclFactories { names: util.name_index(empty_names), funcs: [], rows: [], decls: s.decls, containers: OclContainers { names: util.name_index(empty_names), holds: [] } } }) };
   for i in 0..mod.funcs.len() {
