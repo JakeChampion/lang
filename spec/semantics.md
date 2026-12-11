@@ -54,7 +54,7 @@ The cases themselves are run by `TestFernFixtures` like any other, so
 "pinned" means the behaviour is checked on every backend the case opts
 into, not merely that a file exists.
 
-**207 of 210** claims are pinned by a conformance case. The remaining
+**209 of 212** claims are pinned by a conformance case. The remaining
 **three are freedoms** — see below. There are no gaps left.
 
 ## Freedoms are not gaps
@@ -282,6 +282,8 @@ of them.
 | `RH-74` | `docs/security/HANDLE-AUDIT.md` | A method call takes its loans from the declared method, so an argument that moves into an `own` parameter lends nothing to the result | `a_method_result_takes_no_loan_of_its_owned_argument` |
 | `RH-75` | `docs/security/HANDLE-AUDIT.md` | A callback whose type gives an `own` result returns a fresh value, so the result borrows from no argument | `an_owned_callback_result_takes_no_loan` |
 | `RH-76` | `docs/security/HANDLE-AUDIT.md` | A consuming method in a module that does not declare the type does not make the type a handle, so an import of that module does not change a verdict of the importer | `a_consuming_method_of_another_module_makes_no_handle` |
+| `RH-77` | `docs/security/HANDLE-AUDIT.md` | An assignment `x = f(x)` that passes x to an `own` parameter cannot move a handle that x does not own: a borrowed parameter, a for-each binding of a borrowed array, or a local set from a borrowed name, a field of one or an element of one (`E051`) | `diag_e051_self_move_of_a_borrowed_handle` |
+| `RH-78` | `docs/security/HANDLE-AUDIT.md` | An assignment `x = f(x)` that passes x to an `own` parameter moves the handle when x owns it: an `own` parameter, a fresh local, a local set from a fresh call or an alias of an `own` parameter, in a loop, on one branch and through `?` | `self_move_of_an_owned_handle` |
 
 | `OR-01` | `docs/OWNED-RESULTS.md` | A checked owned result remains available through generic callbacks, function-valued fields, and nested fields of named locals. `checked_owned_nested_results` covers scalar copies before a field transfer | `checked_owned_results` |
 | `OR-02` | `docs/OWNED-RESULTS.md` | An owned generic result cannot transfer a borrowed parameter without a copy contract (`E051`) | `diag_e051_checked_result_borrows` |

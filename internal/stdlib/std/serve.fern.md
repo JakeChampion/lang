@@ -2301,7 +2301,7 @@ function __h2_turn_with[D: async.Driver, S](drv: D, lent: __Lent, own c: __Conns
   return (flushed.0, st);
 }
 
-function __h2_step_with[S](lent: __Lent, c: __Conns, at: i32, conn: h2.Conn, stream: i32, req: HttpRequest, st: S, handler: (S, HttpRequest, platform.Host) => (S, HttpResponse), opts: Config, stop: __Stop): (__Conns, h2.Conn, S, u8[]) {
+function __h2_step_with[S](lent: __Lent, own c: __Conns, at: i32, conn: h2.Conn, stream: i32, req: HttpRequest, st: S, handler: (S, HttpRequest, platform.Host) => (S, HttpResponse), opts: Config, stop: __Stop): (__Conns, h2.Conn, S, u8[]) {
   c = __serve_started(c, at);
   let stepped: (S, HttpResponse) = (st, http.text(503, ""));
   if (!__serve_not_ready(req, opts, stop)) {
@@ -3367,7 +3367,7 @@ function __stop_signal(fd: i32): i32 {
   return 0;
 }
 
-function __serve_pass_end[D: async.Driver](drv: D, listener: Socket, c: __Conns, opts: Config, stop: __Stop, accepting: boolean, parked: i32): (__Conns, __Stop, boolean, boolean) {
+function __serve_pass_end[D: async.Driver](drv: D, listener: Socket, own c: __Conns, opts: Config, stop: __Stop, accepting: boolean, parked: i32): (__Conns, __Stop, boolean, boolean) {
   let now = monotonic_ns();
   c = __serve_expire(drv, c, opts, now);
   if (!__serve_stopping(stop)) {
@@ -3417,7 +3417,7 @@ function __stop_timeout(stop: __Stop, opts: Config, now: i64, timeout: i32): i32
   return ms as i32;
 }
 
-function __serve_stop_step[D: async.Driver](drv: D, listener: Socket, c: __Conns, opts: Config, stop: __Stop, accepting: boolean, now: i64, parked: i32): (__Conns, __Stop, boolean, boolean) {
+function __serve_stop_step[D: async.Driver](drv: D, listener: Socket, own c: __Conns, opts: Config, stop: __Stop, accepting: boolean, now: i64, parked: i32): (__Conns, __Stop, boolean, boolean) {
   if (!__serve_stopping(stop)) {
     return (c, stop, accepting, false);
   }
@@ -3441,7 +3441,7 @@ function __stop_done(c: __Conns, parked: i32, past_drain: boolean): boolean {
   return c.open == 0 && (parked == 0 || past_drain);
 }
 
-function __stop_sweep[D: async.Driver](drv: D, c: __Conns, stop: __Stop, past_drain: boolean): (__Conns, __Stop) {
+function __stop_sweep[D: async.Driver](drv: D, own c: __Conns, stop: __Stop, past_drain: boolean): (__Conns, __Stop) {
   let i = 0;
   while (i < c.fds.len()) {
     if (c.fds[i] >= 0) {

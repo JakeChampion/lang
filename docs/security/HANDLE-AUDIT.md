@@ -105,6 +105,8 @@ A `Socket` held as a `Socket` is refused the same way.
 | A local read out of a borrowed structure, passed to an `own` parameter at its last use, when its type cannot hold a handle | accepted | `local_read_from_borrowed_struct_moves_at_last_use` |
 | A handle read out of a borrowed structure, passed to an `own` parameter at its last use | `E051` | `diag_e051_handle_local_read_from_borrowed_struct` |
 | A fresh local that an assignment gives a borrowed handle, or an alias of a borrowed parameter, passed to an `own` parameter or consumed by a method | `E051` | `diag_e051_fresh_local_reassigned_from_a_borrow` |
+| An assignment `x = f(x)` that passes a borrowed parameter, a for-each binding of a borrowed array, or a local set from a borrowed name, a field of one or an element of one to an `own` parameter | `E051` | `diag_e051_self_move_of_a_borrowed_handle` |
+| An assignment `x = f(x)` that passes an `own` parameter, a fresh local, a local set from a fresh call or an alias of an `own` parameter to an `own` parameter | accepted | `self_move_of_an_owned_handle` |
 | A record that a function makes from its borrowed `Writer`, used after the close of the `Writer` | `E050` | `diag_e050_handle_kept_by_borrowing_call` |
 | The result of a function that returns its borrowed `Reader`, read after the close of the `Reader` | `E050` | `diag_e050_handle_returned_by_borrowing_call` |
 | A result that holds a handle of another kind than the borrowed argument or receiver, used after the close of the argument | accepted | `handle_lent_only_to_a_result_of_its_kind` |
@@ -194,6 +196,20 @@ That local passes too when its type cannot hold a handle, because the move costs
 A `let`, an assignment and a `return` get the same answer.
 A handle read out of a borrowed structure stays refused in all three.
 The callee can close a handle that the structure still holds.
+
+An assignment `x = f(x)` that passes x to an `own` parameter of f moves the value of x, although a later statement reads x.
+The assignment gives x a new value before that read.
+The move is accepted when the type of x cannot hold a handle, because the move is a copy.
+
+Some values of x do not own their handle, so the move is refused:
+
+- a borrowed parameter.
+- a for-each variable of a borrowed array.
+- a local that a `let` or an assignment gives a borrowed name, a field of one or an element of one.
+
+The move is accepted for an `own` parameter and for each other local.
+This rule does not examine a local that a call result sets (#19939).
+`x = f(x)?` gets the same answer: on the error path the function returns before it reads x again.
 
 ## Admitted locals
 

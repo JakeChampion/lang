@@ -1,0 +1,93 @@
+// spec: RH-78
+// An assignment `x = f(x)` that passes x to an `own` parameter moves the
+// value of x when x owns it: a fresh local, a local set from a fresh call,
+// an alias of an `own` parameter, or an `own` parameter. The move is
+// accepted in a loop, on one branch and through `?`.
+
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+struct Wrap { h: Handle, n: i32 }
+
+function renew(own w: Wrap): Wrap {
+  let fd = w.h.close();
+  return Wrap { h: Handle { fd: fd + 1 }, n: w.n + 1 };
+}
+
+function try_renew(own w: Wrap): Result[Wrap, string] {
+  return Ok(renew(w));
+}
+
+function made(): Wrap {
+  return Wrap { h: Handle { fd: 10 }, n: 0 };
+}
+
+function fresh(): i32 {
+  let r = Wrap { h: Handle { fd: 1 }, n: 0 };
+  r = renew(r);
+  r = renew(r);
+  return r.n + r.h.close();
+}
+
+function looped(k: i32): i32 {
+  let r = Wrap { h: Handle { fd: 1 }, n: 0 };
+  for i in 0..k {
+    r = renew(r);
+  }
+  return r.n + r.h.close();
+}
+
+function tried(): Result[i32, string] {
+  let r = Wrap { h: Handle { fd: 1 }, n: 0 };
+  r = try_renew(r)?;
+  return Ok(r.n + r.h.close());
+}
+
+function from_call(k: i32): i32 {
+  let r = made();
+  while (k > 0) {
+    r = renew(r);
+    k -= 1;
+  }
+  return r.n + r.h.close();
+}
+
+function branch(k: i32): i32 {
+  let r = made();
+  if (k > 0) {
+    r = renew(r);
+  }
+  return r.n + r.h.close();
+}
+
+function own_alias(own w: Wrap): i32 {
+  let r = w;
+  r = renew(r);
+  return r.n + r.h.close();
+}
+
+function own_param(own w: Wrap): i32 {
+  w = renew(w);
+  return w.n + w.h.close();
+}
+
+function main(): void {
+  print(fresh());
+  print(looped(3));
+  match (tried()) {
+    Ok(n) => {
+      print(n);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  print(from_call(2));
+  print(branch(0));
+  print(branch(1));
+  print(own_alias(made()));
+  print(own_param(made()));
+}
