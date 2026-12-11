@@ -100,7 +100,7 @@ selfhost/wasm32-wasi/pvec_with.emit	2864
 selfhost/wasm32-wasi/record_update.emit	627
 selfhost/wasm32-wasi/sort_inplace.emit	1079
 selfhost/wasm32-wasi/sort_ints.emit	2486
-selfhost/wasm32-wasi/sort_strings.emit	3631
+selfhost/wasm32-wasi/sort_strings.emit	3580
 selfhost/wasm32-wasi/string_build.emit	1270
 selfhost/wasm32-wasi/string_count_byte.emit	492
 selfhost/wasm32-wasi/string_find_byte.emit	1637
