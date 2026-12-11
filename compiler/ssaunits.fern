@@ -5393,7 +5393,7 @@ function keep_slots(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, ins: s
     }
   }
   let scalars = false;
-  let fence = release_fence(f, p, idx, b, taken, donor);
+  let fence = reread_fence(f, b, donor, release_fence(f, p, idx, b, taken, donor), taken);
   for pos in 0..=taken {
     let get = b.insts[pos];
     let read = pos > fence && rebuilt_read(f, ins, get, donor);
@@ -5605,7 +5605,7 @@ function classified(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, bi: i3
       dying = dying.append(carry_held(carry, b.id, pos));
     }
     for d in dying {
-      let start = first_classified_take(f, p, idx, b, bi, uses, d, pos, links);
+      let start = first_classified_take(f, p, b, bi, uses, d, pos, links);
       if (start >= 0 && util.index_of_i32(out.donors, d) < 0 && util.index_of_i32(pairs.selfs, d) < 0) {
         let moved: i32[] = [];
         let freed: boolean[] = [];
@@ -5778,40 +5778,101 @@ function tested_end(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, d: i32
         break;
       }
     }
-    let drops = step_of(p, idx, b.id, pos, -1).drops;
-    if (pairs.tokens[pos] == d || carry_held(carry, b.id, pos) == d || util.index_of_i32(drops, d) >= 0 || may_release(f, p, ins, drops, d)) {
+    if (pairs.tokens[pos] == d || carry_held(carry, b.id, pos) == d || util.index_of_i32(step_of(p, idx, b.id, pos, -1).drops, d) >= 0) {
       break;
     }
   }
   return end;
 }
 
-// The last position before `to` whose instruction can drop a count of a box of type `t` that the plan
-// does not name (-1: none). Such a drop can make a shared donor unique, so a uniqueness read before it
-// can be stale.
+// The position of the first instruction before `to` whose one argument is d (`to`: none).
+function first_read(b: ssa.SBlock, to: i32, d: i32): i32 {
+  for pos in 0..to {
+    if (b.insts[pos].args.len() == 1 && b.insts[pos].args[0] == d) {
+      return pos;
+    }
+  }
+  return to;
+}
+
+// The last position before `to`, and after the first read of d, whose instruction can drop a count of a
+// box of the type of d that the plan does not name (-1: none). Such a drop can make a shared d unique, so
+// a uniqueness read before it can be stale.
 function release_fence(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, to: i32, d: i32): i32 {
+  let first = first_read(b, to, d);
   let pos = to - 1;
-  while (pos >= 0 && !may_release(f, p, b.insts[pos], step_of(p, idx, b.id, pos, -1).drops, d)) {
+  while (pos >= first && !may_release(f, p, b.insts[pos], step_of(p, idx, b.id, pos, -1).drops, d)) {
     pos -= 1;
+  }
+  if (pos < first) {
+    return -1;
   }
   return pos;
 }
 
-function may_release(f: ssasem.Func, p: Plan, ins: ssa.SInst, drops: i32[], d: i32): boolean {
-  let k = ins.kind_tag;
-  let reached = drops;
-  if (k == ssasem.call() || k == ssasem.call_value()) {
-    reached = reached.concat(ins.args);
-  } else if (k == ssasem.cell_set() || k == ssasem.with() || k == ssasem.map_insert() || k == ssasem.map_delete() || k == ssasem.truncate()
-    || k == ssasem.append() || k == ssasem.arr_concat()) {
-    reached = reached.append(ins.args[0]);
+// No fence (-1) when a counted read of d before the fence reads the same slot as a read after it. The
+// read before would keep its own count, and the read after could not take the slot.
+function reread_fence(f: ssasem.Func, b: ssa.SBlock, d: i32, fence: i32, to: i32): i32 {
+  for pos in 0..=fence {
+    let ins = b.insts[pos];
+    if (ins.args.len() == 1 && ins.args[0] == d && ssasem.counted(f, f.values[ins.result])) {
+      for later in fence + 1..=to {
+        let o = b.insts[later];
+        if (o.kind_tag == ins.kind_tag && o.args.len() == 1 && o.args[0] == d && o.imm == ins.imm) {
+          return -1;
+        }
+      }
+    }
   }
-  for v in reached {
-    if (ssasem.may_hold(f, f.values[v], f.values[d]) && !part_of(p.defs, v, d)) {
+  return fence;
+}
+
+function may_release(f: ssasem.Func, p: Plan, ins: ssa.SInst, drops: i32[], d: i32): boolean {
+  for v in drops {
+    if (releases(f, p, v, d)) {
       return true;
     }
   }
+  let k = ins.kind_tag;
+  if (k == ssasem.call() || k == ssasem.call_value()) {
+    return call_releases(f, p, ins, d);
+  }
+  if (k == ssasem.cell_set() || k == ssasem.with() || k == ssasem.map_insert() || k == ssasem.map_delete() || k == ssasem.truncate()
+    || k == ssasem.append() || k == ssasem.arr_concat()) {
+    return releases(f, p, ins.args[0], d);
+  }
   return false;
+}
+
+function releases(f: ssasem.Func, p: Plan, v: i32, d: i32): boolean {
+  return ssasem.may_hold(f, f.values[v], f.values[d]) && !part_of(p.defs, v, d);
+}
+
+// A call can release a count that an argument holds when it takes that argument, or when the argument
+// reaches a cell or a closure.
+function call_releases(f: ssasem.Func, p: Plan, ins: ssa.SInst, d: i32): boolean {
+  let taken: boolean[] = [];
+  let known = false;
+  for i in 0..ins.args.len() {
+    let a = ins.args[i];
+    if (releases(f, p, a, d)) {
+      if (!known) {
+        taken = call_supplied_by_kind(f, ins);
+        known = true;
+      }
+      if (i < taken.len() && taken[i] || ssasem.may_reach_cell(f, f.values[a])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function call_supplied_by_kind(f: ssasem.Func, ins: ssa.SInst): boolean[] {
+  if (ins.kind_tag == ssasem.call_value()) {
+    return call_value_supplied(f, ins);
+  }
+  return call_supplied(f, ins);
 }
 
 // A part of d holds d only through a cycle of cells, which this ignores: a
@@ -5833,19 +5894,18 @@ function part_of(defs: ssa.SInst[], v: i32, d: i32): boolean {
 
 // `b` is block `bi` of f. Only an instruction that reads d can be a take of
 // d or can refuse the run, so the search reads the uses of d in the block.
-function first_classified_take(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, bi: i32, uses: ssasem.Uses, d: i32, dies: i32, links: i32[]): i32 {
+function first_classified_take(f: ssasem.Func, p: Plan, b: ssa.SBlock, bi: i32, uses: ssasem.Uses, d: i32, dies: i32, links: i32[]): i32 {
   if (d < 0 || d < links.len() && links[d] >= 0 || !ssasem.counted(f, f.values[d]) || ssasem.finalizer_of(f, f.values[d]) != "") {
     return -1;
   }
   let first: i32 = -1;
   let before: i32 = -1;
-  let fence = release_fence(f, p, idx, b, dies, d);
   for u in ssasem.first_use_in(uses, d, bi)..uses.start[d + 1] {
     if (uses.block[u] != bi || uses.at[u] > dies) {
       break;
     }
     let pos = uses.at[u];
-    if (pos == before || pos <= fence) {
+    if (pos == before) {
       continue;
     }
     before = pos;
