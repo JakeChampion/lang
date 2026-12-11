@@ -32927,7 +32927,7 @@ function ow_cached_no_state(spelling: string, decls: OwnDecls, cache: Cell[OwnDa
     return proofs.stateless[i];
   }
   let stateless = ow_holds_no_state(spelling, decls);
-  cache.set(OwnDataProofs { ...proofs, states: util.name_index([]), stateless: [] });
+  cache.set(ow_no_data_proofs());
   cache.set(OwnDataProofs { ...proofs, states: proofs.states.added(spelling), stateless: proofs.stateless.append(stateless) });
   return stateless;
 }
@@ -32940,7 +32940,7 @@ function ow_cached_value_data(spelling: string, decls: OwnDecls, cache: Cell[Own
   }
   let copyable = spelling.len() > 0 && ow_value_data(spelling, decls, []);
   // The cell gives up the table, so the arrays of the table grow in place.
-  cache.set(OwnDataProofs { ...proofs, types: util.name_index([]), copyable: [] });
+  cache.set(ow_no_data_proofs());
   cache.set(OwnDataProofs { ...proofs, types: proofs.types.added(spelling), copyable: proofs.copyable.append(copyable) });
   return copyable;
 }

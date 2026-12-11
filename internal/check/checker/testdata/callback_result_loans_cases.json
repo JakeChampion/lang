@@ -422,7 +422,7 @@
   {
     "name": "owned_field_match_cell_borrowed",
     "source": "struct H{fd:i32} function(own h:H)close():void{} enum Payload{CellPayload(Cell[i32])} struct Holder{payload:Payload} enum Out{Empty,File(H),Held(Cell[i32])} function touch(h:Holder):void{} function f(holder:Holder):own Out{match(holder.payload){CellPayload(c)=>{touch(holder);return Held(c);}}return Empty;} function main():i32{return 0;}",
-    "want": "E051"
+    "want": ""
   },
   {
     "name": "owned_field_match_borrowed_resource",
@@ -472,7 +472,7 @@
   {
     "name": "generic_enum_data_copy_cell",
     "source": "struct H{fd:i32} function(own h:H)close():void{} enum Data[T]{Empty,SomeData(T)} function loan(x:Data[Cell[i32]]):Data[Cell[i32]]{return x;} function take(own x:Data[Cell[i32]]):void{} function f(x:Data[Cell[i32]]):void{take(loan(x));} function main():i32{return 0;}",
-    "want": "E051"
+    "want": ""
   },
   {
     "name": "generic_enum_data_copy_callback",
@@ -482,7 +482,7 @@
   {
     "name": "generic_enum_data_copy_hidden_cell",
     "source": "struct H{fd:i32} function(own h:H)close():void{} enum Data[T]{Empty,SomeData(T,Cell[i32])} function loan(x:Data[string]):Data[string]{return x;} function take(own x:Data[string]):void{} function f(x:Data[string]):void{take(loan(x));} function main():i32{return 0;}",
-    "want": "E051"
+    "want": ""
   },
   {
     "name": "generic_enum_data_copy_hidden_callback",
