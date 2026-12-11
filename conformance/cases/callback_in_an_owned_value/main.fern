@@ -1,0 +1,86 @@
+// spec: RH-80
+// A borrowed callback, a lambda, a declared function and an `own` callback can
+// each go into a value that passes to an `own` parameter. The value keeps the
+// loans of each closure, so a use before the close of a captured handle is
+// accepted. A part of a result that does not hold the closure is free to use
+// after the close.
+
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+function reader(h: Handle): () => i32 {
+  return () => h.fd;
+}
+
+struct Hooks { fs: (() => i32)[], n: i32 }
+
+struct Hook { f: () => i32 }
+
+function add(f: () => i32, own hs: Hooks): Hooks {
+  return Hooks { fs: hs.fs.append(f), n: hs.n + 1 };
+}
+
+function keep(own hs: Hooks): own Hooks {
+  return hs;
+}
+
+function keep_one(own h: Hook): own Hook {
+  return h;
+}
+
+function seven(): i32 {
+  return 7;
+}
+
+function total(hs: Hooks): i32 {
+  let t = 0;
+  for f in hs.fs {
+    t += f();
+  }
+  return t;
+}
+
+function borrowed(f: () => i32, own hs: Hooks): i32 {
+  let k = keep(add(f, hs));
+  let one = keep_one(Hook { f: f });
+  return total(k) + one.f();
+}
+
+function given(own f: () => i32, own hs: Hooks): i32 {
+  let x = add(f, hs);
+  let k = keep(x);
+  return total(k);
+}
+
+function before_close(): i32 {
+  let h = Handle { fd: 5 };
+  let r = reader(h);
+  let hs = keep(add(r, Hooks { fs: [], n: 0 }));
+  let n = total(hs);
+  return n + h.close();
+}
+
+function pair(f: () => i32, g: () => i32): (Hooks, Hooks) {
+  return (Hooks { fs: [f], n: 1 }, Hooks { fs: [g], n: 1 });
+}
+
+function other_part(): i32 {
+  let h = Handle { fd: 5 };
+  let r = reader(h);
+  let p = pair(r, seven);
+  let first = total(p.0);
+  let n = h.close();
+  return first + n + total(p.1);
+}
+
+function main(): i32 {
+  let base = 10;
+  let a = keep(add(() => 1, Hooks { fs: [], n: 0 }));
+  let b = keep(add(seven, a));
+  let n = total(b) + borrowed(() => base, Hooks { fs: [], n: 0 }) + given(seven, Hooks { fs: [], n: 0 }) + before_close() + other_part();
+  print(n);
+  return 0;
+}
