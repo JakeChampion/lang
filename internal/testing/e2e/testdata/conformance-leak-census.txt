@@ -1481,6 +1481,7 @@ trait_and_impl_items_take_a_receiver_clause          0
 trait_function_on_type_keyword                       0
 trait_method_bound_wins                              0
 treeshake_keeps_method_of_pattern_bound_name         0
+trim_with_nothing_to_trim_shares_the_string         0
 trmc_map                                             0
 try_binding_takes_its_success_payload                0
 try_op_in_closure                                    0

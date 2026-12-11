@@ -1,0 +1,24 @@
+// A trim that removes nothing gives the same string. The source and the
+// result both stay valid after the other one goes out of use.
+
+import "std/string";
+
+function keep(s: string): string {
+  let t = s.trim();
+  return t + s.trim_start() + s.trim_end() + "!";
+}
+
+function main(): void {
+  let words = ["plain", " padded ", "", "tab\t"];
+  let out: string[] = [];
+  for w in words {
+    let t = w.trim();
+    out = out.append("[" + t + "]");
+    out = out.append(keep(w));
+  }
+  let joined = "";
+  for o in out {
+    joined = joined + o;
+  }
+  print(joined);
+}
