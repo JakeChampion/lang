@@ -1,0 +1,64 @@
+// `a.swap(i, j)` exchanges elements of every kind: wide and float scalars,
+// records stored as their fields, and counted elements that the program read
+// before the swap. A swap of a slot with itself leaves the array as it was.
+
+import "std/array";
+
+struct Pair { a: i32, b: i32 }
+
+struct Wide { n: i64, s: string }
+
+struct One { n: i64 }
+
+function sorted_pairs(own xs: Pair[]): Pair[] {
+  for i in 0..xs.len() {
+    for j in 0..xs.len() - 1 - i {
+      if (xs[j].a > xs[j + 1].a) {
+        xs = xs.swap(j, j + 1);
+      }
+    }
+  }
+  return xs;
+}
+
+function main(): i32 {
+  let ps = [Pair { a: 3, b: 30 }, Pair { a: 1, b: 10 }, Pair { a: 2, b: 20 }];
+  let before = ps;
+  ps = sorted_pairs(ps);
+  print(ps[0].b.to_string() + " " + ps[1].b.to_string() + " " + ps[2].b.to_string() + " " + before[0].b.to_string());
+
+  let ws = [Wide { n: 1, s: "one" + "!" }, Wide { n: 2, s: "two" }, Wide { n: 3, s: "three" }];
+  let kept = ws;
+  ws = ws.swap(0, 2);
+  print(ws[0].s + " " + ws[2].s + " " + kept[0].s + " " + ws[0].n.to_string());
+  ws = ws.swap(1, 0);
+  print(ws[0].s + " " + ws[1].s);
+
+  let os = [One { n: 5 }, One { n: 6 }];
+  os = os.swap(0, 1);
+  print(os[0].n.to_string());
+
+  let ls: i64[] = [10, 20, 30];
+  ls = ls.swap(2, 0);
+  print(ls[0].to_string() + " " + ls[2].to_string());
+
+  let fs = [1.5, 2.5];
+  fs = fs.swap(1, 0);
+  print(fs[0].to_string());
+
+  let ss = ["a" + "b", "c" + "d"];
+  let k = 1;
+  ss = ss.swap(0, 0);
+  ss = ss.swap(k, k);
+  ss = ss.swap(1, 0);
+  print(ss.join("-"));
+
+  let bs = [true, false];
+  bs = bs.swap(0, 1);
+  print(bs[0].to_string());
+
+  let nested = [[1, 2], [3]];
+  nested = nested.swap(0, 1);
+  print(nested[0].len().to_string());
+  return 0;
+}

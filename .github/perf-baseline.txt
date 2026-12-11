@@ -85,7 +85,7 @@ x86_64/sort_inplace.text	1737
 x86_64/sort_inplace.ir	32070857
 x86_64/sort_ints.text	2467
 x86_64/sort_ints.ir	21817943
-x86_64/sort_strings.text	4133
+x86_64/sort_strings.text	4072
 x86_64/sort_strings.ir	93478558
 x86_64/string_build.text	2187
 x86_64/string_build.ir	39381528
@@ -164,7 +164,7 @@ aarch64/sort_inplace.text	1894
 aarch64/sort_inplace.ir	31617116
 aarch64/sort_ints.text	2675
 aarch64/sort_ints.ir	20102257
-aarch64/sort_strings.text	4416
+aarch64/sort_strings.text	4347
 aarch64/sort_strings.ir	92062357
 aarch64/string_build.text	2517
 aarch64/string_build.ir	40927780

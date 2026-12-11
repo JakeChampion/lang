@@ -2933,7 +2933,7 @@ function counted_changes(f: ssasem.Func, modes: i32[], at: i32, n: i32): i32[] {
   for b in f.graph.blocks {
     for ins in b.insts {
       let k = ins.kind_tag;
-      if ((k == ssasem.with() || k == ssasem.append() || k == ssasem.truncate()) && ins.args.len() > 0) {
+      if ((k == ssasem.with() || k == ssasem.append() || k == ssasem.truncate() || k == ssasem.arr_swap()) && ins.args.len() > 0) {
         let d = ssa.copy_source(defs, ins.args[0]);
         if (d.kind_tag == ssa.PARAM && d.result >= at && d.result < at + n && d.result < out.len() && !ssasem.is_scalar(f.params[d.result])) {
           out = out.with(d.result, ssasem.counted_mode());
