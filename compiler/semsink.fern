@@ -557,7 +557,7 @@ function updated_by(g: ssa.SFunc, deps: i32[][], first: i32[]): i32[][] {
   for b in g.blocks {
     for ins in b.insts {
       let base = ssasem.update_base(ins);
-      if (ins.kind_tag == ssasem.with() && ins.args.len() == 3) {
+      if ((ins.kind_tag == ssasem.with() || ins.kind_tag == ssasem.arr_swap()) && ins.args.len() == 3) {
         base = ins.args[0];
       }
       if (base >= 0 && base < updated.len()) {
@@ -627,7 +627,7 @@ function spend_phi_inputs(g: ssa.SFunc, pos: i32[], b: ssa.SBlock, spent0: i32[]
 }
 
 function grows(kind: i32): boolean {
-  return kind == ssasem.append() || kind == ssasem.with() || kind == ssasem.arr_concat() || kind == ssasem.truncate();
+  return kind == ssasem.append() || kind == ssasem.with() || kind == ssasem.arr_concat() || kind == ssasem.truncate() || kind == ssasem.arr_swap();
 }
 
 function spend(own spent: i32[][], parent: boolean[], v: i32, bi: i32): i32[][] {

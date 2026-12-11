@@ -1643,10 +1643,15 @@ function load_key(w: Walk, ld: ssa.SInst): i32 {
   return -1;
 }
 
+// Equal constants share a key: a non-negative one below -1, and a negative
+// one above every value.
 function index_key(w: Walk, v: i32): i32 {
   let d = def_in(w, w.root[v]);
   if (d.kind_tag == ssa.CONST_INT && d.imm >= 0) {
     return -2 - d.imm;
+  }
+  if (d.kind_tag == ssa.CONST_INT && d.imm >= w.f.nvals - 2147483647) {
+    return w.f.nvals - 1 - d.imm;
   }
   return w.root[v];
 }

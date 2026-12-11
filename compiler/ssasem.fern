@@ -625,6 +625,19 @@ pub function truncate(): i32 {
   return ssa.SEM_TRUNCATE;
 }
 
+// `xs.swap(i, j)`: the array with elements i and j exchanged. The elements
+// stay in the box, so no count changes. imm 1 says that both indices are in
+// range.
+pub function arr_swap(): i32 {
+  return ssa.SEM_ARR_SWAP;
+}
+
+// An element that a frame local holds as one untyped word on every target.
+// The lowering of arr_swap keeps its two elements in such locals.
+pub function word_elem(t: typeinfo.Type): boolean {
+  return !is_wide(t) && !is_float(t) && !typeinfo.is_lanes(t);
+}
+
 pub function dyn_up(): i32 {
   return ssa.SEM_DYN_UP;
 }
@@ -2029,6 +2042,18 @@ function truncate_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string 
   return "truncate type";
 }
 
+function swap_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
+  if (ins.args.len() != 3) {
+    return "swap arity";
+  }
+  if let typeinfo.TypeArray(a) = result {
+    if (!a.view && word_elem(a.elem) && semtypes.equal(f.values[ins.args[0]], result) && is_i32(f.values[ins.args[1]]) && is_i32(f.values[ins.args[2]])) {
+      return "";
+    }
+  }
+  return "swap type";
+}
+
 function arr_helper_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if (ins.kind_tag == arr_concat()) {
     return arr_concat_error(ins, f, result);
@@ -2108,7 +2133,7 @@ function str_index_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
 
 function is_builtin_op(kind: i32): boolean {
   return kind == storage_bytes() || kind == length() || kind == append() || kind == with() || kind == slice() || kind == str_index()
-    || kind == append_range() || kind == str_bytes() || kind == str_byte_view() || kind == arr_slice() || kind == truncate() || is_arr_helper_op(kind) || is_cell_op(kind) || is_map_op(kind);
+    || kind == append_range() || kind == str_bytes() || kind == str_byte_view() || kind == arr_slice() || kind == truncate() || kind == arr_swap() || is_arr_helper_op(kind) || is_cell_op(kind) || is_map_op(kind);
 }
 
 pub function is_arr_helper_op(kind: i32): boolean {
@@ -2163,6 +2188,9 @@ function builtin_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   }
   if (ins.kind_tag == truncate()) {
     return truncate_error(ins, f, result);
+  }
+  if (ins.kind_tag == arr_swap()) {
+    return swap_error(ins, f, result);
   }
   if (ins.kind_tag == storage_bytes()) {
     if (ins.args.len() != 1 || !typeinfo.is_owned_array(f.values[ins.args[0]]) || !is_i32(result)) {

@@ -167,6 +167,7 @@ array_rotate_right_basic                             0
 array_rotate_wrap_and_negative                       0
 array_sort                                           0
 array_swap                                           0
+array_swap_kinds                                     0
 array_tuple_cmp_traits                               0
 array_tuple_trait_impls                              0
 array_views_see_builtin_writes                       0
@@ -833,6 +834,7 @@ oob_slice_negative_start                             0
 oob_slice_range                                      0
 oob_slice_wrapped_end                                0
 oob_swap_index                                       0
+oob_swap_negative_constant                           0
 oob_view_index_past_view                             0
 # The program stops through exit(134), which does not unwind. The copy that `.with` makes before its bounds check is live.
 oob_write_wrapped_index                              1

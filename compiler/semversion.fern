@@ -636,7 +636,7 @@ function handed_on(f: ssasem.Func, ix: Index, s: Shape, a: i32): boolean {
   for id in s.blocks {
     for ins in f.graph.blocks[ix.at[id]].insts {
       let k = ins.kind_tag;
-      if ((k == ssasem.call() || k == ssasem.with() || k == ssasem.append() || k == ssasem.truncate()) && util.index_of_i32(ins.args, a) >= 0) {
+      if ((k == ssasem.call() || k == ssasem.with() || k == ssasem.append() || k == ssasem.truncate() || k == ssasem.arr_swap()) && util.index_of_i32(ins.args, a) >= 0) {
         return true;
       }
     }

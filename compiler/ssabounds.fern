@@ -1079,7 +1079,7 @@ function no_ret(): RetLen {
 // A call that gives back its first argument, or a copy of it, with the same
 // length.
 function keeps_length(d: ssa.SInst): boolean {
-  return d.kind_tag == ssasem.call() && d.args.len() >= 1 && (ssasem.is_unique_check(d.str) || util.has_str(rtbytecopy.kernel_names(), d.str));
+  return d.kind_tag == ssasem.arr_swap() || d.kind_tag == ssasem.call() && d.args.len() >= 1 && (ssasem.is_unique_check(d.str) || util.has_str(rtbytecopy.kernel_names(), d.str));
 }
 
 function field_len(fields: FieldLen[], ty: typeinfo.Type, slot: i32): i32 {
@@ -2766,7 +2766,7 @@ function elems(g: Graph, v: i32, ty: typeinfo.Type, slot: i32, assume: i32[], st
   if (d.kind_tag == ssasem.append() && d.args.len() == 2) {
     return joined_elems(elems(g, d.args[0], ty, slot, assume, steps - 1, ranged), value_elems(g, at, d.args[1], steps - 1, ranged));
   }
-  if (d.kind_tag == ssasem.call() && d.args.len() >= 1 && (ssasem.is_unique_check(d.str) || d.str.starts_with("__fern_arr_move_"))) {
+  if (d.kind_tag == ssasem.arr_swap() || d.kind_tag == ssasem.call() && d.args.len() >= 1 && (ssasem.is_unique_check(d.str) || d.str.starts_with("__fern_arr_move_"))) {
     return elems(g, d.args[0], ty, slot, assume, steps - 1, ranged);
   }
   if (d.kind_tag == ssasem.call() && d.args.len() == 4 && d.str.starts_with("__fern_arr_fill_")) {
@@ -3094,7 +3094,7 @@ function carries(ins: ssa.SInst, ix: util.NameIndex, bodies: boolean[], shadows:
     || k == ssasem.record_new() || k == ssasem.record_get() || k == ssasem.tuple_new() || k == ssasem.tuple_get()
     || k == ssasem.variant_new() || k == ssasem.variant_get() || k == ssasem.variant_is() || k == ssasem.variant_as() || k == ssasem.variant_up()
     || k == ssasem.array_new() || k == ssasem.bytes_new() || k == ssasem.array_get() || k == ssasem.array_reserve() || k == ssasem.length() || k == ssasem.with()
-    || k == ssasem.append() || k == ssasem.slice() || k == ssasem.arr_slice() || k == ssasem.arr_concat() || k == ssasem.append_range() || k == ssasem.truncate() || k == ssasem.array_lend()
+    || k == ssasem.append() || k == ssasem.slice() || k == ssasem.arr_slice() || k == ssasem.arr_concat() || k == ssasem.append_range() || k == ssasem.truncate() || k == ssasem.arr_swap() || k == ssasem.array_lend()
     || k == ssasem.map_new() || k == ssasem.map_insert() || k == ssasem.map_has() || k == ssasem.map_get() || k == ssasem.map_get_or() || k == ssasem.map_len()
     || k == ssasem.map_keys() || k == ssasem.map_values() || k == ssasem.map_delete() || k == ssasem.map_cleared()
     || k == ssasem.cell_new() || k == ssasem.cell_get() || k == ssasem.cell_set() || k == ssasem.closure_new()
