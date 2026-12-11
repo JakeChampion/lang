@@ -858,6 +858,7 @@ own_arg_redeclared_fresh_local_and_owned_alias       0
 own_array_of_handles_swaps                           0
 own_call_result_after_read_of_plain_field            0
 own_call_result_after_read_of_scalar_element         0
+own_call_result_holds_a_cell_of_data_of_an_argument 0
 own_call_result_reads_a_borrowed_argument            0
 own_cell_gives_its_content_to_replace                0
 own_cell_leaves_the_function_with_owned_content      0

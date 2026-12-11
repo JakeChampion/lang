@@ -1,1 +1,0 @@
-main.fern:23:47: error[E051]: an `own` result must return an owned value
