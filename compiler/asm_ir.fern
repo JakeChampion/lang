@@ -8079,7 +8079,7 @@ function ssa_emit_epilogue(fr: SsaFrame, s: asmcore.EmitState): asmcore.EmitStat
 
 function ssa_restore_bare(fr: SsaFrame, s: asmcore.EmitState): asmcore.EmitState {
   if (fr.pad > 0) {
-    s = ssa_cfi(ssa_lea_rm(s, "%rsp", "%rsp", 8), 3, "", 8 + 8 * fr.saved.len());
+    s = ssa_cfi(ssa_lea(s, 64, "%rsp", lea_at("%rsp", 8)), 3, "", 8 + 8 * fr.saved.len());
   }
   let j = fr.saved.len() - 1;
   while (j >= 0) {
@@ -8105,7 +8105,7 @@ function ssa_emit_exit(fr: SsaFrame, s: asmcore.EmitState, tail: string): asmcor
   } else if (fr.saved.len() == 0) {
     s = ssa_leave(s);
   } else {
-    s = ssa_lea_rm(s, "%rsp", "%rbp", -(8 * fr.saved.len()));
+    s = ssa_lea(s, 64, "%rsp", lea_at("%rbp", -(8 * fr.saved.len())));
     let i = fr.saved.len() - 1;
     while (i >= 0) {
       s = ssa_pop_r(s, ssa_reg(fr.saved[i]));
@@ -8515,15 +8515,25 @@ function ssa_leave(s: asmcore.EmitState): asmcore.EmitState {
   return s.write("    leave\n");
 }
 
-function ssa_lea_rm(s: asmcore.EmitState, dst: string, base: string, disp: i32): asmcore.EmitState {
-  if (s.records()) {
+// An address `disp(base)`, or `(base,index)` when index is not empty.
+struct LeaForm { ok: boolean, base: string, index: string, disp: i64 }
+
+function lea_at(base: string, disp: i32): LeaForm {
+  return LeaForm { ok: true, base: base, index: "", disp: disp as i64 };
+}
+
+function ssa_lea(s: asmcore.EmitState, size: i32, dst: string, f: LeaForm): asmcore.EmitState {
+  if (s.records() && f.disp >= -2147483648i64 && f.disp <= 2147483647i64) {
     let d = ssa_xreg(dst);
-    let b = ssa_xreg(base);
-    if (d >= 0 && b >= 0) {
-      return s.bytes(x86_native.x86_rec_lea_rm(d, b, disp));
+    let b = ssa_xreg(f.base);
+    let x = if (f.index == "") { 0 } else { ssa_xreg(f.index) };
+    if (d >= 0 && b >= 0 && x >= 0 && x != 4) {
+      return s.bytes(x86_native.x86_rec_lea(size, d, b, f.index != "", x, f.disp as i32));
     }
   }
-  return s.write("    leaq " + util.i32_to_string(disp) + "(" + base + "), " + dst + "\n");
+  let sfx = if (size == 32) { "l " } else { "q " };
+  let mem = if (f.index == "") { util.i64_to_string(f.disp) + "(" + f.base + ")" } else { "(" + f.base + "," + f.index + ")" };
+  return s.write("    lea" + sfx + mem + ", " + ssa_wreg(size, dst) + "\n");
 }
 
 function ssa_inc(s: asmcore.EmitState, dst: string): asmcore.EmitState {
@@ -8914,9 +8924,8 @@ function ssa_bin_sized(ins: ssa.SInst, v: i32, size: i32, reg_of: i32[], fr: Ssa
     return ssa_store(reg_of, v, dh, s);
   }
   let lea = ssa_lea_operand(tag, a, b, dh, reg_of, fr);
-  if (lea != "") {
-    s = s.write("    lea" + sfx + lea + ", " + ssa_wreg(size, dh) + "\n");
-    return ssa_store(reg_of, v, dh, s);
+  if (lea.ok) {
+    return ssa_store(reg_of, v, dh, ssa_lea(s, size, dh, lea));
   }
   if (!ssa_in_x(reg_of, a) && s.ssa_x0 == a && dh != "%r11") {
     s = ssa_mov_rr(s, dh, "%r11");
@@ -8964,28 +8973,29 @@ function ssa_alu_ext(tag: i32): i32 {
   };
 }
 
-function ssa_lea_operand(tag: i32, a: i32, b: i32, dh: string, reg_of: i32[], fr: SsaFrame): string {
+function ssa_lea_operand(tag: i32, a: i32, b: i32, dh: string, reg_of: i32[], fr: SsaFrame): LeaForm {
+  let none = LeaForm { ok: false, base: "", index: "", disp: 0i64 };
   if (tag != ir.K_ADD && tag != ir.K_SUB || reg_of[a] < 0) {
-    return "";
+    return none;
   }
   let ra = ssa_reg(reg_of[a]);
   if (ra == dh) {
-    return "";
+    return none;
   }
   if (fr.imm.is_imm[b]) {
     let v = fr.imm.value[b];
     if (tag == ir.K_SUB && v == -2147483648i64) {
-      return "";
+      return none;
     }
     if (tag == ir.K_SUB) {
-      v = 0i64 - v;
+      v = -v;
     }
-    return util.i64_to_string(v) + "(" + ra + ")";
+    return LeaForm { ok: true, base: ra, index: "", disp: v };
   }
   if (tag == ir.K_ADD && reg_of[b] >= 0) {
-    return "(" + ra + "," + ssa_reg(reg_of[b]) + ")";
+    return LeaForm { ok: true, base: ra, index: ssa_reg(reg_of[b]), disp: 0i64 };
   }
-  return "";
+  return none;
 }
 
 function ssa_r32(r: string): string {
