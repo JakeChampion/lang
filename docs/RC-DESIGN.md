@@ -309,6 +309,10 @@ module shadows the name (`ssarc.string_method_site`). The kernel borrows its
 operands, whatever the body with that name does. Thus such a name keeps its
 declared modes (`semsource.kernel_named`).
 
+Emitted code calls a runtime helper with the contract of the operation that
+lowers to it, not with the modes its body would infer. Thus each function of a
+runtime module keeps its declared modes (`semlower.runtime_module_lowering`).
+
 `semsource.with_inferred_modes` rewrites the modes of every produced body and
 every callee contract it carries from the same rows, so definition and call
 site read one answer. What later stages may assume: a parameter's mode is

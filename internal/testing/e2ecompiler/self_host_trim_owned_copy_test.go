@@ -72,6 +72,47 @@ function main(): i32 {
 }`,
 			want: 42, allocs: 2, frees: 2,
 		},
+		{
+			name: "untrimmed_owned_string_is_shared",
+			src: `import "std/string";
+@noinline
+function mk(a: string): string { return a + "abcdefghijklmnopqrstuvwxyz0123456789"; }
+@noinline
+function keep(s: string): string { return s.trim() + ""; }
+function main(): i32 {
+    let s = mk("pad");
+    let t = s.trim();
+    let u = keep(s);
+    if (__rc_underflow_count() != 0) { return 99; }
+    if (t != s || u != s) { return 1; }
+    return t.len() + u.len() - 36;
+}`,
+			want: 42, allocs: 1, frees: 1,
+		},
+		{
+			name: "untrimmed_element_of_a_borrowed_array",
+			src: `import "std/string";
+function mk(a: string): string { return a + "abcdefghijklmnopqrstuvwxyz0123456789"; }
+@noinline
+function first_text(lines: string[]): string {
+    for h in 0..lines.len() {
+        let text = lines[h].trim();
+        if (text.len() > 0) {
+            return text;
+        }
+    }
+    return "";
+}
+function main(): i32 {
+    let lines = [mk("a"), mk("  b")];
+    let x = first_text(lines);
+    let y = first_text(lines);
+    if (__rc_underflow_count() != 0) { return 99; }
+    if (x != lines[0] || y != lines[0]) { return 1; }
+    return x.len() + y.len() - 32;
+}`,
+			want: 42, allocs: 3, frees: 3,
+		},
 	}
 }
 
@@ -161,6 +202,50 @@ func TestSelfHostTrimOwnedCopyIRArm64(t *testing.T) {
 			_ = cmd.Run()
 			if code := cmd.ProcessState.ExitCode(); code != tc.want {
 				t.Errorf("%s exited %d, want %d", tc.name, code, tc.want)
+			}
+		})
+	}
+}
+
+// to_owned is in std/string, which the drivers above do not load, so this
+// test compiles with the CLI.
+const toOwnedSharesSrc = `import "std/string";
+@noinline
+function mk(a: string): string { return a + "abcdefghijklmnopqrstuvwxyz0123456789"; }
+@noinline
+function keep(s: string): string { return s.to_owned(); }
+function main(): i32 {
+    let s = mk("pad");
+    let o = s.to_owned();
+    let k = keep(s);
+    let v = slice_unchecked(s, 1, 9).to_owned();
+    if (__rc_underflow_count() != 0) { return 99; }
+    if (o != s || k != s || v != "adabcdef") { return 1; }
+    return 0;
+}`
+
+// Two allocations: the string of mk, and the copy of the view.
+func TestSelfHostToOwnedSharesAnOwnedString(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	if len(runner) != 0 {
+		t.Skip("the CLI driver takes host filesystem paths as argv")
+	}
+	stdlibRoot, err := filepath.Abs("../../stdlib")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := writeSelfHostAsmProject(t)
+	copySelfHostDriver(t, dir, "fern.fern")
+	fernBin := buildSelfHostBin(t, gcc, dir, "fern.fern", "fern")
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		t.Run(target, func(t *testing.T) {
+			exit, stderr := selfHostCLIRun(t, fernBin, stdlibRoot, toOwnedSharesSrc, target)
+			if exit != 0 {
+				t.Fatalf("exit = %d, want 0 (99 = rc underflow)\n%s", exit, stderr)
+			}
+			allocs, frees, live := parseLeakcheck(t, target, stderr)
+			if allocs != 2 || frees != 2 || live != 0 {
+				t.Fatalf("allocs=%d frees=%d live_bytes=%d, want 2, 2 and 0", allocs, frees, live)
 			}
 		})
 	}
