@@ -2,12 +2,17 @@
 // An assignment `x = f(x)` that passes x to an `own` parameter moves the
 // value of x. A borrowed parameter, a for-each binding of a borrowed array,
 // and a local that takes a borrowed name, a field of one or an element of one
-// do not own the handle that their type holds, so each move is refused.
+// do not own the handle that their type holds, so each move is refused. A
+// method that takes its receiver as `own` is such a call too.
 
 struct Handle { fd: i32 }
 
 function (own h: Handle) close(): i32 {
   return h.fd;
+}
+
+function (own h: Handle) renewed(): Handle {
+  return Handle { fd: h.fd + 1 };
 }
 
 struct Wrap { h: Handle, n: i32 }
@@ -60,8 +65,13 @@ function binding(ws: Wrap[]): i32 {
   return r.n;
 }
 
+function receiver(h: Handle): i32 {
+  h = h.renewed();
+  return h.fd;
+}
+
 function main(): i32 {
   let ws = [Wrap { h: Handle { fd: 1 }, n: 1 }];
   let o = Outer { w: Wrap { h: Handle { fd: 2 }, n: 2 } };
-  return param(ws[0]) + loopvar(ws) + alias(ws[0]) + element(ws) + field(o) + binding(ws);
+  return param(ws[0]) + loopvar(ws) + alias(ws[0]) + element(ws) + field(o) + binding(ws) + receiver(ws[0].h);
 }

@@ -9,7 +9,7 @@ pub function (own s: Acc) emit(x: i32): Acc {
     let ys = s.out.append(x);
     return Acc { out: ys, n: s.n + 1 };
 }
-function emit_two(s: Acc, a: i32, b: i32): Acc {
+function emit_two(own s: Acc, a: i32, b: i32): Acc {
     s = s.emit(a);
     s = s.emit(b);
     return s;
@@ -33,10 +33,8 @@ function churn_threaded(n: i32): i32 {
 function keep_alive(): i32 {
     let s = Acc { out: [7, 8], n: 2 };
     let c = emit_two(s, 1, 2);
-    // s's box must still be owned by THIS frame after the inner frame's
-    // admitted move (the entry-inc materialised the callee's reference).
-    if (s.n != 2 || s.out.len() < 2) { return 5; }
-    if (c.n != 4) { return 6; }
+    if (c.n != 4 || c.out.len() != 4) { return 5; }
+    if (c.out[0] != 7 || c.out[3] != 2) { return 6; }
     return 0;
 }
 function main(): i32 {
