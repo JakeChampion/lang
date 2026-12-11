@@ -71,3 +71,62 @@ func TestSelfHostDominatedReadMerged(t *testing.T) {
 		})
 	}
 }
+
+// Each read of `xs[i - 1]` computes its own `i - 1`. The two subtractions give
+// one value, so the body read is the read of the loop test, and `sum` loads
+// the element once, as it does with no body read.
+const (
+	indexedReadMerged = `@noinline function sum(xs: i32[], from: i32): i32 { let i: i32 = from; let v: i32 = 0; while (i > 0 && xs[i - 1] > 0) { v = v + xs[i - 1]; i = i - 1; } return v; } function main(): i32 { return sum([3, 5, 7, 0, 9], 3); }`
+	indexedReadBare   = `@noinline function sum(xs: i32[], from: i32): i32 { let i: i32 = from; let v: i32 = 0; while (i > 0 && xs[i - 1] > 0) { v = v + 1; i = i - 1; } return v; } function main(): i32 { return sum([3, 5, 7, 0, 9], 3); }`
+)
+
+func TestSelfHostDominatedIndexedReadMerged(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	arm64gcc, qemu := arm64Tooling(t)
+	interpBin := buildLangBinForInterp(t)
+	dir := t.TempDir()
+	copySelfHostDriver(t, dir, "drivers/asm_ir_run.fern")
+	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/asm_ir_run.fern", "driver")
+	loads := map[string]string{"x86-64-linux": "movslq 8(", "arm64-linux": "ldrsw"}
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		t.Run(target, func(t *testing.T) {
+			emit := func(src string) string {
+				asm := string(runCapture(t, gcc, runner, driverBin, []byte(src+"\n"), "-target", target))
+				if len(asm) == 0 {
+					t.Fatalf("driver emitted 0 bytes")
+				}
+				return asm
+			}
+			merged := emit(indexedReadMerged)
+			got, bare := strings.Count(functionAsm(merged, "__fn_sum"), loads[target]), strings.Count(functionAsm(emit(indexedReadBare), "__fn_sum"), loads[target])
+			if got != bare || got == 0 {
+				t.Errorf("sum loads the element %d times, want %d as with no body read", got, bare)
+			}
+			var cmd *exec.Cmd
+			if target == "arm64-linux" {
+				cmd = runArm64Bin(qemu, buildBin(t, arm64gcc, dir, "idxread_arm64", merged))
+			} else {
+				cmd = runX86_64Bin(runner, buildBin(t, gcc, dir, "idxread", merged))
+			}
+			_ = cmd.Run()
+			if got, want := cmd.ProcessState.ExitCode(), interpExit(t, interpBin, indexedReadMerged+"\n"); got != want {
+				t.Errorf("exited %d, want %d (interp oracle)", got, want)
+			}
+		})
+	}
+}
+
+// functionAsm is the text from the label of fn to the label of the next function.
+func functionAsm(asm, fn string) string {
+	start := strings.Index(asm, "\n"+fn+":\n")
+	if start < 0 {
+		return ""
+	}
+	rest := asm[start+len(fn)+3:]
+	for _, line := range strings.SplitAfter(rest, "\n") {
+		if strings.HasPrefix(line, "__fn_") && !strings.HasPrefix(line, fn) {
+			return rest[:strings.Index(rest, line)]
+		}
+	}
+	return rest
+}
