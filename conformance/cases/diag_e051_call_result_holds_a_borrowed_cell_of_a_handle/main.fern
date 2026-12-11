@@ -1,0 +1,42 @@
+// spec: RH-81
+// A cell can hold a handle. A function that gives a cell of a borrowed
+// argument to its result lends it, as a field read of the argument does. A
+// local that holds the result is not owned, so it cannot go to an `own`
+// parameter. A cell parameter is lent in the same way.
+
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+struct Req { c: Cell[Option[Handle]] }
+
+struct Hold { c: Cell[Option[Handle]] }
+
+function step(req: Req): Hold {
+  return Hold { c: req.c };
+}
+
+function consume(own h: Hold): i32 {
+  return 1;
+}
+
+function local_result(req: Req): i32 {
+  let r = step(req);
+  return consume(r);
+}
+
+function wrap(c: Cell[Option[Handle]]): Hold {
+  return Hold { c: c };
+}
+
+function local_cell(c: Cell[Option[Handle]]): i32 {
+  let r = wrap(c);
+  return consume(r);
+}
+
+function main(): i32 {
+  let req = Req { c: cell_new(None) };
+  return local_result(req) + local_cell(req.c);
+}

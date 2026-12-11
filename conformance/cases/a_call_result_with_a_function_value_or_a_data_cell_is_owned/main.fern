@@ -1,0 +1,35 @@
+// spec: RH-82
+// A function value holds no handle, and a cell of plain data holds no
+// handle. A call result that holds only those of a borrowed argument is
+// owned, so it can go to an `own` parameter.
+
+struct Req { f: () => i32, n: Cell[i32] }
+
+struct Fns { f: () => i32 }
+
+struct Counter { n: Cell[i32] }
+
+function wrap(req: Req): Fns {
+  return Fns { f: req.f };
+}
+
+function count(req: Req): Counter {
+  return Counter { n: req.n };
+}
+
+function eat(own fs: Fns): i32 {
+  return fs.f();
+}
+
+function bump(own c: Counter): i32 {
+  c.n.set(c.n.get() + 1);
+  return c.n.get();
+}
+
+function main(): i32 {
+  let req = Req { f: () => 4, n: cell_new(1) };
+  let fs = wrap(req);
+  let c = count(req);
+  print(eat(fs) + bump(c) + req.n.get());
+  return 0;
+}
