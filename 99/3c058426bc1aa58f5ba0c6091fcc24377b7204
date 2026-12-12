@@ -262,3 +262,14 @@ soak/recent.rss_end_kb	680
 soak/recent.rss_growth_kb	0
 soak/recent.allocs	571451292
 soak/recent.live_bytes	0
+
+# lane: bootstrap-arm64-darwin
+bootstrap/arm64-darwin/stage1.wall_s	109
+bootstrap/arm64-darwin/stage1.peak_rss_mb	2933
+bootstrap/arm64-darwin/stage1.size_bytes	24285617
+bootstrap/arm64-darwin/stage2.wall_s	153
+bootstrap/arm64-darwin/stage2.peak_rss_mb	2569
+bootstrap/arm64-darwin/stage2.size_bytes	24269105
+bootstrap/arm64-darwin/stage3.wall_s	154
+bootstrap/arm64-darwin/stage3.peak_rss_mb	2728
+bootstrap/arm64-darwin/stage3.size_bytes	24269105
