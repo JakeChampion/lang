@@ -280,6 +280,11 @@ Main uses 71,105,709,298 guest instructions, and the change uses 69,036,062,484.
 The decrease is 2.91%.
 The output matches byte for byte, and the certify census rows do not change.
 
+A second trial indexed the counted loads of each root, so that `taken_root` reads only the loads of the root of its store.
+The census rows and the output do not change.
+Callgrind counts 71,094,527,393 guest instructions for the same compile, which is 11,181,905 fewer than main.
+The decrease is 0.016%, so the trial is not kept.
+
 ### A program that imports `std/fetch` (2026-11-29)
 
 A program of 10 lines that imports `std/fetch` merges 98 modules and 6,624 functions.
