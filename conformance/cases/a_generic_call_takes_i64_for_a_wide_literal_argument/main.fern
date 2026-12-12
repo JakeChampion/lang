@@ -1,0 +1,33 @@
+// A literal argument of a generic call computes as i32, or as i64 when it
+// does not fit i32. The type argument, and so the impl the call uses,
+// follows that type.
+
+import "std/i64";
+
+trait Width {
+  function (self: Self) width(): string;
+}
+
+impl Width for i32 {
+  function (self: i32) width(): string {
+    return "i32 " + self.to_string();
+  }
+}
+
+impl Width for i64 {
+  function (self: i64) width(): string {
+    return "i64 " + self.to_string();
+  }
+}
+
+function describe[T: Width](x: T): string {
+  return x.width();
+}
+
+function main(): i32 {
+  print(describe(7));
+  print(describe(5000000000));
+  print(describe(0 - 5000000000));
+  print(describe(2147483647 + 1));
+  return 0;
+}

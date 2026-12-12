@@ -395,3 +395,13 @@ func TestMethodCallOnAWideLiteralExpression(t *testing.T) {
 		t.Errorf("a literal past u64: got %v, want a range error", err)
 	}
 }
+
+func TestGenericCallOnAWideLiteralTakesI64(t *testing.T) {
+	src := `trait W { function (self: Self) w(): i32; }
+impl W for i64 { function (self: i64) w(): i32 { return 64; } }
+function f[T: W](x: T): i32 { return x.w(); }
+function main(): i32 { return f(5000000000) + f(0 - 5000000000); }`
+	if err := checkSource(t, src); err != nil {
+		t.Fatalf("rejected, want accepted: %v", err)
+	}
+}

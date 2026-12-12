@@ -9744,6 +9744,7 @@ func (c *checker) checkFunction(fn *ast.FuncDecl) {
 	}
 	c.checkBlock(fn.Body, root)
 	c.settleLitLocals(fn.Body)
+	c.widenOpenGenericCalls(fn.Body)
 	c.finishOpenEnumLocals()
 	c.errOpenTypeArgs(fn.Body)
 	if infer {
@@ -14320,7 +14321,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			if complete {
 				resolveFuncValueHints(n.Args, sub)
-				c.checkTypeArgBounds(genericFn, args, sub, tpSet, n.P)
+				boundArgs, boundSub := c.wideLiteralTypeArgs(genericFn, n.Args, args, sub)
+				c.checkTypeArgBounds(genericFn, boundArgs, boundSub, tpSet, n.P)
 				n.TypeArgs = args
 				return c.resolveProj(substituteType(ft.Result, sub))
 			}
