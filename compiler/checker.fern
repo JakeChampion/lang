@@ -18941,6 +18941,9 @@ function literal_bound_diags(value: ast.Expr, scrut: typeinfo.Type, scope: Scope
   if (!is_unknown(ty) && !is_unknown(scrut) && !settles_to(value, scrut, scope) && !coercible(ty, scrut, scope)) {
     return [dg_at("E035", subject + " of type " + type_label(ty) + " does not match scrutinee type " + type_label(scrut), line, col)];
   }
+  if (is_integer(scrut)) {
+    return int_range_diags(value, type_to_irtag(scrut), false);
+  }
   return [];
 }
 
