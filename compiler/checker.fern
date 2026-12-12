@@ -30941,13 +30941,7 @@ function ow_field_move_fields(target: string, value: ast.Expr, ctx: OwnCtx): str
   }
 }
 
-struct OwnCall { args: ast.Expr[], flags: boolean[], recv: i32 }
-
-const RECV_NONE: i32 = 0;
-
-const RECV_METHOD: i32 = 1;
-
-const RECV_DYN: i32 = 2;
+struct OwnCall { args: ast.Expr[], flags: boolean[] }
 
 function ow_own_call(c: ast.ExprCall, ctx: OwnCtx): OwnCall {
   let key = ow_method_key(c, ctx);
@@ -30957,19 +30951,10 @@ function ow_own_call(c: ast.ExprCall, ctx: OwnCtx): OwnCall {
       for a in c.args {
         args = args.append(a);
       }
-      return OwnCall { args: args, flags: ow_func_flags(ctx.ofuncs, key), recv: ow_recv_kind(key, fa.obj, ctx) };
+      return OwnCall { args: args, flags: ow_func_flags(ctx.ofuncs, key) };
     }
   }
-  return OwnCall { args: c.args, flags: ow_call_arg_flags(c.callee, ctx), recv: RECV_NONE };
-}
-
-function ow_recv_kind(key: string, obj: ast.Expr, ctx: OwnCtx): i32 {
-  if (key.len() >= 4 && key.starts_with("dyn ")) {
-    if let typeinfo.TypeDyn(_) = check_expr(obj, ctx.scope) {
-      return RECV_DYN;
-    }
-  }
-  return RECV_METHOD;
+  return OwnCall { args: c.args, flags: ow_call_arg_flags(c.callee, ctx) };
 }
 
 // Whether `c` calls a value of a `once` function type, which the call consumes.
@@ -31034,7 +31019,7 @@ function ow_guard_call(c: ast.ExprCall, ctx: OwnCtx): util.Diag[] {
   let oc = ow_own_call(c, ctx);
   let i = 0;
   while (i < oc.args.len() && i < oc.flags.len()) {
-    if (oc.flags[i] && oc.recv != RECV_DYN && !ow_is_owned_expr(oc.args[i], ctx) && !ow_dies_after_copies(oc.args, i, ctx)) {
+    if (oc.flags[i] && !ow_is_owned_expr(oc.args[i], ctx) && !ow_dies_after_copies(oc.args, i, ctx)) {
       let aline = ast.expr_line(oc.args[i]);
       let acol = ast.expr_col(oc.args[i]);
       if (aline <= 0) {
