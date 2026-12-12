@@ -22221,7 +22221,7 @@ function ow_declared_before(decls: ast.StmtVar[], name: string, line: i32, col: 
 function lu_keys(ctx: OwnCtx): util.NameIndex {
   let lu = ctx.last_use.get();
   if (!lu.known) {
-    lu = LastUses { ...lu, known: true, keys: util.name_index(lu_last_use_args(lu_resolved(lu.typed_fn), lu.ofuncs, lu.borrows, lu.lenders, lu.builtins, lu.noret, false, false)) };
+    lu = LastUses { ...lu, known: true, keys: util.name_index(lu_last_use_args(lu_resolved(lu.typed_fn), lu.ofuncs, lu.borrows, lu.lenders, lu.builtins, lu.noret, false, false, ctx.value_proofs)) };
     ctx.last_use.set(lu);
   }
   return lu.keys;
@@ -23326,7 +23326,7 @@ function ow_owned_shape(e: ast.Expr, ctx: OwnCtx): boolean {
     return true;
   }
   if let typeinfo.TypeStruct(st) = ty {
-    if (ow_value_decl(st.name, ctx.structs, ctx.snames) && ow_value_data(typeinfo.spelling(ty), ctx.decls, [])) {
+    if (ow_value_decl(st.name, ctx.structs, ctx.snames) && ow_cached_value_data(typeinfo.spelling(ty), ctx.decls, ctx.value_proofs)) {
       return true;
     }
   }
@@ -23466,7 +23466,7 @@ struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns:
 // last use is then a key, and so is a field that a literal based on its owner
 // writes again. A name that the body does not declare, such as a binding of a
 // REPL session, is a key where an assignment replaces it (`x = f(x)`).
-struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, deciding: Cell[string[]], assumed: Cell[string[]], part: Cell[string], flow: LuFlow, body: ast.Stmt[] }
+struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, deciding: Cell[string[]], assumed: Cell[string[]], part: Cell[string], flow: LuFlow, body: ast.Stmt[], proofs: Cell[OwnDataProofs] }
 
 // A match or an if outside every loop, with the occurrences in each arm. One
 // run takes one arm, so an occurrence in one arm is not after one in another.
@@ -24489,7 +24489,7 @@ function lu_fresh_value(fx: LuFn, e: ast.Expr): boolean {
     }
     // The result of a callback value is fresh only when its type says `own`.
     if let ast.ExprIdent(id) = c.callee {
-      if ((util.has_str(fx.params, id.name) || lu_decl_count(fx, id.name) > 0) && c.ty.len() > 0 && !ow_value_data(c.ty, fx.lenders.decls, [])) {
+      if ((util.has_str(fx.params, id.name) || lu_decl_count(fx, id.name) > 0) && c.ty.len() > 0 && !ow_cached_value_data(c.ty, fx.lenders.decls, fx.proofs)) {
         return false;
       }
     }
@@ -30667,18 +30667,18 @@ function lu_direct_callback_loans(body: ast.Stmt[], own facts: LuFacts): LuFacts
   return LuFacts { ...facts, captured: lu_without_names(facts.captured, ended), escaping: lu_without_names(facts.escaping, ended) };
 }
 
-function lu_function(fn: ast.FuncDecl, facts: LuFacts, spans: LuSpan[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, interp: boolean): LuFn {
+function lu_function(fn: ast.FuncDecl, facts: LuFacts, spans: LuSpan[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, interp: boolean, proofs: Cell[OwnDataProofs]): LuFn {
   let decls: string[] = [];
   for v in facts.vars {
     decls = decls.append(v.name);
   }
   let none: string[] = [];
-  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, deciding: cell_new(none), assumed: cell_new(none), part: cell_new(""), flow: lu_flow(fn.body, spans, noret), body: fn.body };
+  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, deciding: cell_new(none), assumed: cell_new(none), part: cell_new(""), flow: lu_flow(fn.body, spans, noret), body: fn.body, proofs: proofs };
 }
 
 // `fn` is resolved with lu_resolved, so each lambda in its body is resolved too.
 // `block` says that `fn` is a value block of the function around it.
-function lu_last_use_args(fn: ast.FuncDecl, ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, interp: boolean, block: boolean): string[] {
+function lu_last_use_args(fn: ast.FuncDecl, ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, interp: boolean, block: boolean, proofs: Cell[OwnDataProofs]): string[] {
   let (facts, spans) = lu_body_facts(fn.body);
   let nested: ast.ExprLambda[] = [];
   for st in fn.body {
@@ -30686,7 +30686,7 @@ function lu_last_use_args(fn: ast.FuncDecl, ofuncs: OwnFuncs, borrows: util.Name
   }
   facts = lu_ended_callback_loans(fn.body, facts);
   facts = lu_direct_callback_loans(fn.body, facts);
-  let fx0 = lu_function(fn, facts, spans, ofuncs, borrows, lenders, builtins, noret, interp);
+  let fx0 = lu_function(fn, facts, spans, ofuncs, borrows, lenders, builtins, noret, interp, proofs);
   let fx = LuFn { ...fx0, fresh: lu_fresh_names(fx0), fresh_known: true };
   let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
   let top = LuScope { frames: [], head: lu_plain_frame(fn.body), framed: true, binders: [], bindings: [], loop_depth: 0, in_loop: false, in_iife: false, in_defer: false };
@@ -30701,7 +30701,7 @@ function lu_last_use_args(fn: ast.FuncDecl, ofuncs: OwnFuncs, borrows: util.Name
       // the receiver of the function is not a parameter of the lambda.
       inner = ast.FuncDecl { ...inner, receiver_name: "", receiver_own: false };
     }
-    out = util.append_all(out, lu_last_use_args(inner, ofuncs, borrows, lenders, builtins, noret, interp, lu_value_block(lm)));
+    out = util.append_all(out, lu_last_use_args(inner, ofuncs, borrows, lenders, builtins, noret, interp, lu_value_block(lm), proofs));
   }
   return out;
 }
@@ -30942,7 +30942,7 @@ function ow_spread_refusal(arg: ast.Expr, ctx: OwnCtx): string {
   let lu = ctx.last_use.get();
   let fn = lu_resolved(lu.typed_fn);
   let (facts, spans) = lu_body_facts(fn.body);
-  let fx = lu_function(fn, facts, spans, lu.ofuncs, lu.borrows, lu.lenders, lu.builtins, lu.noret, false);
+  let fx = lu_function(fn, facts, spans, lu.ofuncs, lu.borrows, lu.lenders, lu.builtins, lu.noret, false, ctx.value_proofs);
   let value = arg;
   if let ast.ExprIdent(id) = arg {
     for occ in facts.occ {
@@ -31994,7 +31994,7 @@ function ow_result_pending_cleanup(value: ast.Expr, ctx: OwnCtx): boolean {
 }
 
 function ow_result_loan(value: ast.Expr, ctx: OwnCtx): boolean {
-  if (ow_value_data(typeinfo.spelling(check_expr(value, ctx.scope)), ctx.decls, [])) {
+  if (ow_cached_value_data(typeinfo.spelling(check_expr(value, ctx.scope)), ctx.decls, ctx.value_proofs)) {
     return false;
   }
   let lu = ctx.last_use.get();
@@ -32075,7 +32075,7 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
     ast.StmtReturn(r) => {
       let actx = ow_superseded_ctx(r.value, true, ctx);
       let rw = ru_expr(r.value, moved, actx);
-      let result_copy = ctx.ret_own && ow_value_data(typeinfo.spelling(check_expr(r.value, ctx.scope)), ctx.decls, []);
+      let result_copy = ctx.ret_own && ow_cached_value_data(typeinfo.spelling(check_expr(r.value, ctx.scope)), ctx.decls, ctx.value_proofs);
       if (ctx.ret_own && !result_copy && !parser.bare_return(r.value) && (!ow_is_owned_expr(r.value, actx) || ow_result_loan(r.value, actx) || ow_result_pending_cleanup(r.value, actx))) {
         // The return of an expression body has no place of its own.
         let at_value = r.line == 0;
@@ -33064,7 +33064,7 @@ function ow_copy_type_at(e: ast.Expr, own types: string[]): string[] {
 
 // Borrow and last-use summaries share immutable certificates for the checked
 // call annotations. Erased generic tags fail the same complete-type proof.
-function ow_copy_results(typed: ast.FuncDecl[], dx: OwnDecls): util.NameIndex {
+function ow_copy_results(typed: ast.FuncDecl[], dx: OwnDecls, proofs: Cell[OwnDataProofs]): util.NameIndex {
   let types: string[] = [];
   for fn in typed {
     for st in fn.body {
@@ -33078,7 +33078,7 @@ function ow_copy_results(typed: ast.FuncDecl[], dx: OwnDecls): util.NameIndex {
       continue;
     }
     met = met.added(spelling);
-    if (ow_value_data(spelling, dx, [])) {
+    if (ow_cached_value_data(spelling, dx, proofs)) {
       copyable = copyable.append(spelling);
     }
   }
@@ -33109,22 +33109,45 @@ function ow_cached_no_state(spelling: string, decls: OwnDecls, cache: Cell[OwnDa
   return stateless;
 }
 
+// A walk that proves spelling also proves each part that it met, so the
+// table keeps all of them.
 function ow_cached_value_data(spelling: string, decls: OwnDecls, cache: Cell[OwnDataProofs]): boolean {
   let proofs = cache.get();
   let i = proofs.types.find(spelling);
   if (i >= 0) {
     return proofs.copyable[i];
   }
-  let copyable = spelling.len() > 0 && ow_value_data(spelling, decls, []);
+  let names = [spelling];
+  let copyable = false;
+  if (spelling.len() > 0) {
+    if let Some(met) = ow_value_parts(spelling, decls, proofs) {
+      names = util.append_all(names, met);
+      copyable = true;
+    }
+  }
   // The cell gives up the table, so the arrays of the table grow in place.
   cache.set(ow_no_data_proofs());
-  cache.set(OwnDataProofs { ...proofs, types: proofs.types.added(spelling), copyable: proofs.copyable.append(copyable) });
+  for name in names {
+    if (proofs.types.find(name) < 0) {
+      proofs = OwnDataProofs { ...proofs, types: proofs.types.added(name), copyable: proofs.copyable.append(copyable) };
+    }
+  }
+  cache.set(proofs);
   return copyable;
 }
 
-// A nominal declaration is checked once per proof. Every instantiation still
-// checks all of its arguments, including when the declaration is recursive.
-function ow_value_data(tn: string, dx: OwnDecls, seen: string[]): boolean {
+function ow_value_data(tn: string, dx: OwnDecls): boolean {
+  if let Some(_) = ow_value_parts(tn, dx, ow_no_data_proofs()) {
+    return true;
+  }
+  return false;
+}
+
+// The parts that the walk met when tn is value data, or None. The walk takes
+// the answer for a part from proofs. A nominal declaration is checked once
+// per proof. Every instantiation still checks all of its arguments,
+// including when the declaration is recursive.
+function ow_value_parts(tn: string, dx: OwnDecls, proofs: OwnDataProofs): Option[string[]] {
   let pending = [tn];
   let checked: string[] = [];
   let arities: i32[] = [];
@@ -33137,9 +33160,16 @@ function ow_value_data(tn: string, dx: OwnDecls, seen: string[]): boolean {
     if (typeinfo.is_scalar_type_name(part) || part == "string" || part == "void" || typeinfo.lanes_width(part) > 0 || met.has(part)) {
       continue;
     }
+    let known = proofs.types.find(part);
+    if (known >= 0) {
+      if (!proofs.copyable[known]) {
+        return None;
+      }
+      continue;
+    }
     met = met.added(part);
     if (!ow_holds_no_handle(part, dx) || part == "str" || part == "fn" || parser.top_arrow_at(part) >= 0 || part.starts_with("[")) {
-      return false;
+      return None;
     }
     if (part.ends_with("[]")) {
       pending = pending.append(slice_unchecked(part, 0, part.len() - 2).to_owned());
@@ -33151,7 +33181,7 @@ function ow_value_data(tn: string, dx: OwnDecls, seen: string[]): boolean {
     }
     let name = util.base_type_name(part);
     if (name == "Cell" || dx.obligations.has(name)) {
-      return false;
+      return None;
     }
     let args: string[] = [];
     let open = util.index_of_sub(part, "[");
@@ -33162,7 +33192,7 @@ function ow_value_data(tn: string, dx: OwnDecls, seen: string[]): boolean {
     let prior = util.index_of_str(checked, name);
     if (prior >= 0) {
       if (arities[prior] != args.len()) {
-        return false;
+        return None;
       }
       continue;
     }
@@ -33177,24 +33207,24 @@ function ow_value_data(tn: string, dx: OwnDecls, seen: string[]): boolean {
         continue;
       }
       if (sd.type_params.len() != args.len() || sd.must_consume) {
-        return false;
+        return None;
       }
       for field in sd.fields {
         pending = pending.append(parser.subst_ty(field.type_name, sd.type_params, args));
       }
     }
   }
-  return true;
+  return Some(met.names);
 }
 
-function ow_value_diags(dx: OwnDecls): util.Diag[] {
+function ow_value_diags(dx: OwnDecls, proofs: Cell[OwnDataProofs]): util.Diag[] {
   let out: util.Diag[] = [];
   for sd in dx.structs {
     if (!sd.value_type) {
       continue;
     }
     for field in sd.fields {
-      if (!ow_value_data(field.type_name, dx, [])) {
+      if (!ow_cached_value_data(field.type_name, dx, proofs)) {
         out = out.append(dg_at("E051", "@value field \"" + field.name + "\" must contain only immutable copyable data", field.line, field.col));
       }
     }
@@ -34002,7 +34032,7 @@ function ow_borrow_value_copy(spelling: string, lenders: BorrowContext): boolean
   if let Some(cache) = lenders.value_proofs {
     return ow_cached_value_data(spelling, lenders.lenders.decls, cache);
   }
-  return ow_value_data(spelling, lenders.lenders.decls, []);
+  return ow_value_data(spelling, lenders.lenders.decls);
 }
 
 function ow_expr_borrows(e: ast.Expr, ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: boolean): boolean {
@@ -34784,7 +34814,7 @@ function ow_result_borrows(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.
 // its function can put it in the result, with a row for each part of a
 // result. The rows start with no lender and grow until no body adds one,
 // because a call in a body reads the rows of its callee.
-function ow_body_lenders(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.NameIndex, borrows: util.NameIndex, lenders: OwnLenders): OwnLenders {
+function ow_body_lenders(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.NameIndex, borrows: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs]): OwnLenders {
   let kind = lenders.rows;
   let rows = kind;
   for k in 0..rows.len() {
@@ -34831,7 +34861,7 @@ function ow_body_lenders(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.Na
       }
     }
   }
-  let held = ow_held_rows(mod, ofuncs, borrows, builtins, lenders);
+  let held = ow_held_rows(mod, ofuncs, borrows, builtins, lenders, proofs);
   for k in 0..rows.len() {
     rows = rows.with(k, OwnLend { ...rows[k], holds: held[k].holds });
   }
@@ -34841,9 +34871,8 @@ function ow_body_lenders(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.Na
 // The rows of `lenders` with `holds` set from the bodies. A call in a body
 // reads the row of its callee, so the rows grow until no body adds a
 // parameter. A function with no body can give each parameter to its result.
-function ow_held_rows(mod: parser.Module, ofuncs: OwnFuncs, borrows: util.NameIndex, builtins: util.NameIndex, lenders: OwnLenders): OwnLend[] {
+function ow_held_rows(mod: parser.Module, ofuncs: OwnFuncs, borrows: util.NameIndex, builtins: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs]): OwnLend[] {
   let rows = lenders.rows;
-  let proofs = cell_new(ow_no_data_proofs());
   let pending: ast.FuncDecl[] = [];
   for fn in mod.funcs {
     if (fn.receiver_name.len() > 0 || !ow_spine_returns(fn.body)) {
@@ -35475,22 +35504,23 @@ function ow_result_call(e: ast.Expr, methods: util.NameIndex, dx: OwnDecls): ast
 }
 
 // The facts of a module that the ownership pass reads in each function.
-struct OwnSetup { ofuncs: OwnFuncs, builtins: util.NameIndex, snames: util.NameIndex, decls: OwnDecls, result_mod: parser.Module, fresh: util.NameIndex, fresh_methods: util.NameIndex, noret: util.NameIndex, fresh_scrut: util.NameIndex, handle_borrows: util.NameIndex, lenders: OwnLenders }
+struct OwnSetup { ofuncs: OwnFuncs, builtins: util.NameIndex, snames: util.NameIndex, decls: OwnDecls, result_mod: parser.Module, fresh: util.NameIndex, fresh_methods: util.NameIndex, noret: util.NameIndex, fresh_scrut: util.NameIndex, handle_borrows: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs] }
 
 function own_setup(mod: parser.Module, env: ModuleEnv, typed: ast.FuncDecl[]): OwnSetup {
   let ofuncs = collect_own_funcs(mod);
   let builtins = util.name_index(ow_fresh_builtins());
   let snames = util.name_index(ow_struct_names(mod.structs));
   let decls = ow_decls(mod, snames);
-  decls = OwnDecls { ...decls, copy_results: ow_copy_results(typed, decls) };
+  let proofs = cell_new(ow_no_data_proofs());
+  decls = OwnDecls { ...decls, copy_results: ow_copy_results(typed, decls, proofs) };
   let result_mod = ow_result_module(mod, env, decls, typed);
   let result_funcs = collect_own_funcs(result_mod);
   let kinds = ow_no_kind_proofs();
   let result_lenders = ow_lenders(result_mod, result_funcs, decls, kinds);
   let borrows = ow_result_borrows(result_mod, result_funcs, builtins, result_lenders);
-  let body_lenders = ow_body_lenders(result_mod, result_funcs, builtins, borrows, result_lenders);
+  let body_lenders = ow_body_lenders(result_mod, result_funcs, builtins, borrows, result_lenders, proofs);
   let fresh_methods = ow_fresh_methods(mod, ofuncs, builtins, borrows);
-  return OwnSetup { ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods } };
+  return OwnSetup { ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods }, proofs: proofs };
 }
 
 // The facts for the last-use keys of the interpreter in mod. mod is
@@ -35518,7 +35548,7 @@ pub function (lu: InterpLastUses) keys_of(i: i32): util.NameIndex {
   let s = lu.setup;
   let fn = lu.funcs[i];
   let keys: string[] = [];
-  for key in lu_last_use_args(lu_resolved(ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) }), s.ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret, true, false) {
+  for key in lu_last_use_args(lu_resolved(ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) }), s.ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret, true, false, s.proofs) {
     if (key.ends_with("^")) {
       keys = keys.append(slice_unchecked(key, 0, key.len() - 1).to_owned());
     } else if (key.ends_with("^~")) {
@@ -35547,8 +35577,7 @@ function top_func(mod: parser.Module): ast.FuncDecl {
 // typed holds the annotated form of the first functions of mod.
 pub function own_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameIndex, typed: ast.FuncDecl[]): util.Diag[] {
   let s = own_setup(mod, env, typed);
-  let out: util.Diag[] = ow_value_diags(s.decls);
-  let value_proofs = cell_new(ow_no_data_proofs());
+  let out: util.Diag[] = ow_value_diags(s.decls, s.proofs);
   let empty_names: string[] = [];
   let factories = OclFactoryState { mod: s.result_mod, env: env, cache: cell_new(OclFactoryCache { known: false, factories: OclFactories { names: util.name_index(empty_names), funcs: [], rows: [], decls: s.decls, containers: OclContainers { names: util.name_index(empty_names), holds: [] }, stores: util.name_index(empty_names), store_pairs: [] } }) };
   for i in 0..mod.funcs.len() {
@@ -35583,7 +35612,7 @@ pub function own_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameIndex
         borrowed = borrowed.append(param.name);
       }
     }
-    let ctx = OwnCtx { factories: factories, result_body: fn.body, ret_own: fn.ret_own, value_proofs: value_proofs, owned: owned, borrowed: borrowed, ofuncs: s.ofuncs, structs: mod.structs, enums: mod.enums, snames: s.snames, decls: s.decls, admit: "", admit_fields: [], fresh: s.fresh, fresh_methods: s.fresh_methods, fresh_scrut: s.fresh_scrut, bound: util.name_index(ow_param_names(fn)), scope: build_func_scope(fn, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs), last_use: lu_pending(fn, lu_fn, s.ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret), returns: cell_new(OwnReturns { synthetic: false, moved: [] }), deferred: ow_fresh_deferred(), in_loop: false, noret: s.noret, loops: [], jumps: ow_fresh_jumps(), replaced: ow_replaced_reads(fn.body), sends: send_params(fn), lends: ow_fresh_lends() };
+    let ctx = OwnCtx { factories: factories, result_body: fn.body, ret_own: fn.ret_own, value_proofs: s.proofs, owned: owned, borrowed: borrowed, ofuncs: s.ofuncs, structs: mod.structs, enums: mod.enums, snames: s.snames, decls: s.decls, admit: "", admit_fields: [], fresh: s.fresh, fresh_methods: s.fresh_methods, fresh_scrut: s.fresh_scrut, bound: util.name_index(ow_param_names(fn)), scope: build_func_scope(fn, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs), last_use: lu_pending(fn, lu_fn, s.ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret), returns: cell_new(OwnReturns { synthetic: false, moved: [] }), deferred: ow_fresh_deferred(), in_loop: false, noret: s.noret, loops: [], jumps: ow_fresh_jumps(), replaced: ow_replaced_reads(fn.body), sends: send_params(fn), lends: ow_fresh_lends() };
     ctx = ow_cell_loan_params(ctx, lu_fn.body, resolved.bindings);
     let nomoved: MovedEntry[] = [];
     let r = ow_stmts(fn.body, nomoved, ctx);
