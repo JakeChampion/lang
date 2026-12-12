@@ -120,7 +120,7 @@ profile/x86-64-linux/closure_call.safe.emit	1145
 profile/x86-64-linux/closure_call.safe.ir	41178167
 profile/x86-64-linux/deflate_decode.diagnostic.bytes	145184
 profile/x86-64-linux/deflate_decode.diagnostic.emit	18444
-profile/x86-64-linux/deflate_decode.diagnostic.ir	42444103
+profile/x86-64-linux/deflate_decode.diagnostic.ir	41490552
 profile/x86-64-linux/deflate_decode.hardened.bytes	69168
 profile/x86-64-linux/deflate_decode.hardened.emit	15197
 profile/x86-64-linux/deflate_decode.hardened.ir	26892529
