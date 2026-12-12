@@ -268,6 +268,18 @@ Each comparison saves 17,277 events, with balanced frees, zero live bytes, and m
 All 67 targeted test and subtest results pass in 275.227 seconds across three targets, with no skips.
 These later controls establish no instruction or timing gain for their source pair.
 
+A cold CPU profile of main `993c058426` compiles `compiler/fern.fern` with 9,852 samples, and it keeps 8,192 of them.
+Semantic substitution accounts for 42.5% of the kept samples, and ownership certification accounts for 20.6%.
+Most of the certification cost was the pruned walk under each value of a tested token.
+The certifier built each such walk again in each pass that seeds the rows.
+The token walks change builds each pruned walk one time for each token value.
+Certification then falls to 17.2% of the samples.
+
+Callgrind counts the cold compile of `compiler/drivers/checker_check_run.fern`.
+Main uses 71,105,709,298 guest instructions, and the change uses 69,036,062,484.
+The decrease is 2.91%.
+The output matches byte for byte, and the certify census rows do not change.
+
 ### A program that imports `std/fetch` (2026-11-29)
 
 A program of 10 lines that imports `std/fetch` merges 98 modules and 6,624 functions.
