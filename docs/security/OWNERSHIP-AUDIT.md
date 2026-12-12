@@ -221,13 +221,11 @@ A value that borrows from an element cannot go back in the array, not at the sam
 A program must take the element out with `swap_at`, change it, and put it back.
 `coreutils/du.fern`, `coreutils/pr.fern` and `coreutils/tail.fern` had the refused form and now use `swap_at`.
 
-One gap stays open.
-An element of a type parameter is exempt from the rule for an `own` binding.
-A generic permutation, such as the sorts of `core/cmp`, stores a copy of an element with `a.with(i, a[j])`.
-Thus a generic function can put one handle in an array two times when its type argument holds a handle.
+An element of a type parameter has the same rule as each other element ([#19905](https://github.com/JakeChampion/lang/issues/19905)).
+A type argument can hold a handle, so `a = a.append(a[0])` on an `own` array of a type parameter is `E051`.
 The builtin `a.swap(i, j)` exchanges two elements and stores no new value.
-The rule permits it on each `own` array.
-The exemption stays until the sorts of `core/cmp` use `swap` ([#19905](https://github.com/JakeChampion/lang/issues/19905)).
+The rule permits it on each `own` array, and the sorts of `core/cmp` use it.
+`std/pvec` builds the result of `to_array` in a local, so the result borrows from the vector.
 
 The same change admits an assignment of a variant whose arguments are owned, such as `held = Some(d)`.
 Before, only a declaration admitted it.

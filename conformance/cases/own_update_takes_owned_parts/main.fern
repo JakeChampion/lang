@@ -1,8 +1,8 @@
 // The result of a built-in update is owned when its receiver and each new
 // value are owned: a new Writer, a local at its last use, an `own` parameter,
 // or an element of an array that a loop takes. A local that gets the result
-// can then go to an `own` parameter. An element of a type parameter is
-// exempt, so a generic permutation can store a copy of an element.
+// can then go to an `own` parameter. A generic permutation exchanges two
+// elements with `swap`.
 
 import "core/map";
 
@@ -78,9 +78,7 @@ function reversed[T](own a: T[]): T[] {
   let i = 0;
   let j = a.len() - 1;
   while (i < j) {
-    let t = a[i];
-    a = a.with(i, a[j]);
-    a = a.with(j, t);
+    a = a.swap(i, j);
     i += 1;
     j -= 1;
   }

@@ -38,7 +38,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<5 function __pv_tail_off(len: i32): i32>>
 
-<<6 function __pv_into[T](node: VNode[T], own acc: T[]): T[]>>
+<<6 function __pv_fold[T, A](node: VNode[T], init: A, f: (A, T) => A): A>>
 
 <<7 pub function (v: PVec[T]) len(): i32>>
 
@@ -236,44 +236,10 @@ function __pv_drop_last[T](xs: VNode[T][]): VNode[T][] {
 }
 ```
 
-### `6 function __pv_into[T](node: VNode[T], own acc: T[]): T[]`
+### `6 function __pv_fold[T, A](node: VNode[T], init: A, f: (A, T) => A): A`
 
 ```fern
-<<6 function __pv_into[T](node: VNode[T], own acc: T[]): T[]>>=
-function __pv_into[T](node: VNode[T], own acc: T[]): T[] {
-  match (node) {
-    Empty => {
-      return acc;
-    },
-    Leaf(xs) => {
-      acc = __pv_into_elems(xs, 0, acc);
-      return acc;
-    },
-    Branch(kids) => {
-      acc = __pv_into_kids(kids, 0, acc);
-      return acc;
-    }
-  }
-}
-
-function __pv_into_elems[T](xs: T[], i: i32, own acc: T[]): T[] {
-  if (i >= xs.len()) {
-    return acc;
-  }
-  acc = acc.append(xs[i]);
-  acc = __pv_into_elems(xs, i + 1, acc);
-  return acc;
-}
-
-function __pv_into_kids[T](kids: VNode[T][], i: i32, own acc: T[]): T[] {
-  if (i >= kids.len()) {
-    return acc;
-  }
-  acc = __pv_into(kids[i], acc);
-  acc = __pv_into_kids(kids, i + 1, acc);
-  return acc;
-}
-
+<<6 function __pv_fold[T, A](node: VNode[T], init: A, f: (A, T) => A): A>>=
 function __pv_fold[T, A](node: VNode[T], init: A, f: (A, T) => A): A {
   match (node) {
     Empty => {
@@ -530,8 +496,33 @@ pub function (v: PVec[T]) iter(): iter.ArrayIter[T] {
 
 pub function (v: PVec[T]) to_array(): T[] {
   let acc: T[] = [];
-  acc = __pv_into(v.root, acc);
-  acc = __pv_into_elems(v.tail, 0, acc);
+  let stack: VNode[T][] = [v.root];
+  while (stack.len() > 0) {
+    let node = stack[stack.len() - 1];
+    stack = stack.truncate(stack.len() - 1);
+    match (node) {
+      Empty => {},
+      Leaf(xs) => {
+        let i = 0;
+        while (i < xs.len()) {
+          acc = acc.append(xs[i]);
+          i += 1;
+        }
+      },
+      Branch(kids) => {
+        let k = kids.len() - 1;
+        while (k >= 0) {
+          stack = stack.append(kids[k]);
+          k -= 1;
+        }
+      }
+    }
+  }
+  let i = 0;
+  while (i < v.tail.len()) {
+    acc = acc.append(v.tail[i]);
+    i += 1;
+  }
   return acc;
 }
 

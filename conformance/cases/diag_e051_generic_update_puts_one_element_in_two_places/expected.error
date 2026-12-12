@@ -1,0 +1,2 @@
+E051
+assignment to owned binding "a" must take an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one
