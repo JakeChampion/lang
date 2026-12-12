@@ -5176,6 +5176,13 @@ function resumes(f: ssa.SFunc): boolean {
 }
 
 function walk_of(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: rcsigs.Table, ops: rcsigs.OpTable, at: i32[], dom: ssadeps.Dom, reach: boolean[], hold: Hold, base: Base): Walk {
+  return walk_finished(walk_started(f, irops, self_abi, abis, sigs, ops, at, dom, reach, hold, base));
+}
+
+// A walk with its roots and origins, and the parts that walk_finished needs.
+struct Started { w: Walk, st: Stores, hold: Hold, base: Base }
+
+function walk_started(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: rcsigs.Table, ops: rcsigs.OpTable, at: i32[], dom: ssadeps.Dom, reach: boolean[], hold: Hold, base: Base): Started {
   let defs = ssa.def_sites_of(f);
   let local = region_values(f, base.on);
   let rt = shared_slot_roots(f, defs, dom, self_abi, roots_over(f, defs, sigs, starting_roots(f, local, base)));
@@ -5197,9 +5204,15 @@ function walk_of(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: 
   let st = stores_of(w);
   let o = inherited_origins(origins(w, st, rg.roots, rg.openers, children, dom), f, defs, base, local);
   w = Walk { ...w, origin: o.origin, why: o.why, opened: o.opened, pair_tag: o.pair_tag, pair_mask: o.pair_mask, pair_words: o.pair_words, regions: rg.roots, openers: rg.openers, children: children };
-  let takes = inherited_takes(takes_of(w, dom), w, base);
+  return Started { w: w, st: st, hold: hold, base: base };
+}
+
+// The walk with its takes, debts and tracked roots.
+function walk_finished(s: Started): Walk {
+  let w = s.w;
+  let takes = inherited_takes(takes_of(w, w.dom), w, s.base);
   let taken = null_takes(w, takes);
-  w = Walk { ...w, takes: takes, debt: debts(w, taken, hold.from), kept: put_backs(w, st, dom), idx: indexes(w, touches(w, taken)) };
+  w = Walk { ...w, takes: takes, debt: debts(w, taken, s.hold.from), kept: put_backs(w, s.st, w.dom), idx: indexes(w, touches(w, taken)) };
   w = Walk { ...w, tokens: token_boxes(w), below: below_params(w) };
   let tracked = 0;
   for k in w.idx {
@@ -5954,21 +5967,30 @@ function without_dropped_preds(w: Walk, b: ssa.SBlock, dropped: i32[], reach: bo
 struct Assumed { ok: boolean, w: Walk, p: Progress, rounds: i32 }
 
 // The token's region under one value of the token. `on` is false where
-// that value cannot reach the token's block.
-struct TokenRegion { on: boolean, w: Walk, at: i32[], reach: boolean[] }
+// that value cannot reach the token's block. `w` has the roots and origins
+// of the region. Where `rest` has a value, `w` has no takes, debts or
+// tracked roots yet, and walk_finished gives them.
+struct TokenRegion { on: boolean, w: Walk, at: i32[], reach: boolean[], rest: Option[Started] }
 
 function pruned_walk(w: Walk, tok: i32, hold: boolean): TokenRegion {
   let pf = prune_token(w, tok, hold);
   let from = w.defs.block[tok];
   if (!ssadeps.reachable_blocks(pf.f)[from]) {
-    return TokenRegion { on: false, w: w, at: [], reach: [] };
+    return TokenRegion { on: false, w: w, at: [], reach: [], rest: None };
   }
   let sub = extracted(pf.f, w.at, from);
   let at = ssa.block_positions(sub);
   let dom = ssadeps.dominates_at(sub, at);
   let reach = ssadeps.reachable_from_dom(dom);
-  let wa = walk_of(sub, w.irops, w.self_abi, w.abis, w.sigs, w.ops, at, dom, reach, pf.hold, base_of(w));
-  return TokenRegion { on: true, w: wa, at: at, reach: reach };
+  let started = walk_started(sub, w.irops, w.self_abi, w.abis, w.sigs, w.ops, at, dom, reach, pf.hold, base_of(w));
+  return TokenRegion { on: true, w: started.w, at: at, reach: reach, rest: Some(started) };
+}
+
+function finished_region(pr: TokenRegion): TokenRegion {
+  return match (pr.rest) {
+    Some(started) => TokenRegion { ...pr, w: walk_finished(started), rest: None },
+    None => pr,
+  };
 }
 
 // The pruned walks of the tested tokens under each value. at[tok] is the
@@ -5984,6 +6006,13 @@ function with_token_walks(own c: TokenWalks, w: Walk, tok: i32): TokenWalks {
     return c;
   }
   return TokenWalks { at: c.at.with(tok, c.held.len()), held: c.held.append(pruned_walk(w, tok, true)), apart: c.apart.append(pruned_walk(w, tok, false)) };
+}
+
+// The walks of `tok` with their takes, debts and tracked roots.
+function with_finished_walks(own c: TokenWalks, w: Walk, tok: i32): TokenWalks {
+  c = with_token_walks(c, w, tok);
+  let k = c.at[tok];
+  return TokenWalks { ...c, held: c.held.with(k, finished_region(c.held[k])), apart: c.apart.with(k, finished_region(c.apart[k])) };
 }
 
 function walk_assuming(w: Walk, lv: Live, p0: Progress, pr: TokenRegion): Assumed {
@@ -6466,7 +6495,7 @@ function certify_graph(f0: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis,
         if (count_true(decides) == 0) {
           continue;
         }
-        walks = with_token_walks(walks, w, tok);
+        walks = with_finished_walks(walks, w, tok);
         let held = walk_assuming(w, lv, seed, walks.held[walks.at[tok]]);
         let null_tok = walk_assuming(w, lv, seed, walks.apart[walks.at[tok]]);
         rounds = most(rounds, most(held.rounds, null_tok.rounds));
