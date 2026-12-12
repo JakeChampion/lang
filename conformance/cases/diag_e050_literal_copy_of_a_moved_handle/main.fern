@@ -1,0 +1,72 @@
+// A literal that holds a handle local borrows from that local. An update
+// that stores the local at its last use moves it into the array, and
+// `close_all` closes it. A later read of the literal is a use after the
+// move, for an array, a tuple and a struct literal. The controls read the
+// literal before the move, or do not read it after the move.
+
+function close_all(own ws: Writer[]): i32 {
+  let n = 0;
+  for w in ws {
+    match (w.close()) {
+      Ok(_) => {
+        n += 1;
+      },
+      Err(_) => {}
+    }
+  }
+  return n;
+}
+
+struct Box { w: Writer }
+
+function array_read_after_close(path: string): Result[i32, IoError] {
+  let ws: Writer[] = [];
+  let w = open_writer(path)?;
+  let seen = [w];
+  ws = ws.append(w);
+  let n = close_all(ws);
+  seen[0].write("late")?;
+  return Ok(n);
+}
+
+function tuple_read_after_close(path: string): Result[i32, IoError] {
+  let ws: Writer[] = [];
+  let w = open_writer(path)?;
+  let seen = (w, 1);
+  ws = ws.append(w);
+  let n = close_all(ws);
+  seen.0.write("late")?;
+  return Ok(n);
+}
+
+function struct_read_after_close(path: string): Result[i32, IoError] {
+  let ws: Writer[] = [];
+  let w = open_writer(path)?;
+  let seen = Box { w: w };
+  ws = ws.append(w);
+  let n = close_all(ws);
+  seen.w.write("late")?;
+  return Ok(n);
+}
+
+function read_before_move(path: string): Result[i32, IoError] {
+  let ws: Writer[] = [];
+  let w = open_writer(path)?;
+  let seen = [w];
+  seen[0].write("early")?;
+  ws = ws.append(w);
+  return Ok(close_all(ws));
+}
+
+function not_read_after_move(path: string): Result[i32, IoError] {
+  let ws: Writer[] = [];
+  let w = open_writer(path)?;
+  let seen = [w];
+  let k = seen.len();
+  ws = ws.append(w);
+  return Ok(close_all(ws) + k);
+}
+
+function main(): i32 {
+  return 0;
+}
