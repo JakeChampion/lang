@@ -32,13 +32,14 @@ function by_len(a: string, b: string): i32 {
   return f(x);
 }
 
-@noinline function map_all[T](own xs: T[], f: (T) => T): T[] {
+@noinline function map_all[T](xs: T[], f: (T) => T): T[] {
+  let out: T[] = [];
   let i: i32 = 0;
   while (i < xs.len()) {
-    xs = xs.with(i, step(xs[i], f));
+    out = out.append(step(xs[i], f));
     i = i + 1;
   }
-  return xs;
+  return out;
 }
 
 @noinline function fold(xs: i32[], i: i32, acc: i32, f: (i32) => i32): i32 {

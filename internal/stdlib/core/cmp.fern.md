@@ -1096,23 +1096,20 @@ function __cmp_min_run(): i32 {
 function __cmp_insertion[T: Ord](own a: T[], lo: i32, hi: i32, desc: boolean): T[] {
   let i = lo + 1;
   while (i < hi) {
-    let v = a[i];
-    let j = i - 1;
-    let moving = j >= lo;
-    while (moving) {
-      let o = a[j].cmp(v);
+    let j = i;
+    let moving = true;
+    while (moving && j > lo) {
+      let o = a[j - 1].cmp(a[j]);
       if (desc) {
         o = 0 - o;
       }
       if (o > 0) {
-        a = a.with(j + 1, a[j]);
+        a = a.swap(j - 1, j);
         j -= 1;
-        moving = j >= lo;
       } else {
         moving = false;
       }
     }
-    a = a.with(j + 1, v);
     i += 1;
   }
   return a;
@@ -1401,19 +1398,16 @@ pub function sort_by[T](arr: T[], order: (T, T) => i32): T[] {
 function __cmp_insertion_by[T](own a: T[], lo: i32, hi: i32, order: (T, T) => i32): T[] {
   let i = lo + 1;
   while (i < hi) {
-    let v = a[i];
-    let j = i - 1;
-    let moving = j >= lo;
-    while (moving) {
-      if (order(a[j], v) > 0) {
-        a = a.with(j + 1, a[j]);
+    let j = i;
+    let moving = true;
+    while (moving && j > lo) {
+      if (order(a[j - 1], a[j]) > 0) {
+        a = a.swap(j - 1, j);
         j -= 1;
-        moving = j >= lo;
       } else {
         moving = false;
       }
     }
-    a = a.with(j + 1, v);
     i += 1;
   }
   return a;
