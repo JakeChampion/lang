@@ -37950,6 +37950,44 @@ function e021_sig_matches(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: parser.I
   return e021_req_spelling(req.ret_type, im, tparams, impls) == impl_fn.ret_type;
 }
 
+function e021_trait_member(req: parser.TraitReq, name: string): boolean {
+  if (name_in(name, req.methods) || name_in(name, req.provided)) {
+    return true;
+  }
+  for d in req.default_sigs {
+    if (d.name == name) {
+      return true;
+    }
+  }
+  for a in req.assoc_sigs {
+    if (a.name == name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// An impl method takes `own` on the same parameters as the trait method.
+function e021_own_diags(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: parser.ImplInfo): util.Diag[] {
+  let owns: boolean[] = [];
+  if (req.params.len() > 0 && req.params[0].recv) {
+    owns = owns.append(impl_fn.receiver_own);
+  }
+  for p in impl_fn.params {
+    owns = owns.append(p.own);
+  }
+  for i in 0..req.params.len() {
+    if (i < owns.len() && req.params[i].own != owns[i]) {
+      let verb = "must take `own` on";
+      if (!req.params[i].own) {
+        verb = "must not take `own` on";
+      }
+      return [dg_at("E021", im.impl_type + "." + req.name + " " + verb + " parameter \"" + req.params[i].name + "\" to match trait " + im.trait_name, im.line, im.col)];
+    }
+  }
+  return [];
+}
+
 function e021_wrong_sig(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: parser.ImplInfo, tparams: string[], impls: parser.ImplInfo[]): util.Diag {
   let want: string[] = [];
   let got: string[] = [];
@@ -38124,7 +38162,14 @@ function e021_diags(mod: parser.Module): util.Diag[] {
               out = util.append_diags(out, kind_dg);
             } else if (!e021_sig_matches(sigs[ri], mod.funcs[midx], im, trait_req.type_params, mod.impls)) {
               out = out.append(e021_wrong_sig(sigs[ri], mod.funcs[midx], im, trait_req.type_params, mod.impls));
+            } else {
+              out = util.append_diags(out, e021_own_diags(sigs[ri], mod.funcs[midx], im));
             }
+          }
+        }
+        for written_name in im.method_names {
+          if (!e021_trait_member(trait_req, written_name)) {
+            out = out.append(dg_at("E021", "method \"" + written_name + "\" is not a member of trait " + im.trait_name, im.line, im.col));
           }
         }
         for ds in trait_req.default_sigs {
@@ -38134,6 +38179,8 @@ function e021_diags(mod: parser.Module): util.Diag[] {
             out = util.append_diags(out, e021_const_kind_diags(ds, mod.funcs[didx], im));
           } else if (written && !e021_sig_matches(ds, mod.funcs[didx], im, trait_req.type_params, mod.impls)) {
             out = out.append(e021_wrong_sig(ds, mod.funcs[didx], im, trait_req.type_params, mod.impls));
+          } else if (written) {
+            out = util.append_diags(out, e021_own_diags(ds, mod.funcs[didx], im));
           } else if (!written && !e021_self_matches(ds, im, trait_req.type_params, mod.impls)) {
             out = out.append(dg_at("E021", im.impl_type + "." + ds.name + " has the wrong signature for trait " + im.trait_name, im.line, im.col));
           }

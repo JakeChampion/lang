@@ -45,7 +45,9 @@ impl Area for Point {
 
 ## Implementing a trait
 
-`impl Trait for Type { … }` provides the bodies:
+`impl Trait for Type { … }` provides the bodies. Each method in the impl is a
+method of the trait, with the signature of the trait. It takes `own` on the
+same parameters as the trait method (E021).
 
 ```fern
 struct Point { x: i32, y: i32 }

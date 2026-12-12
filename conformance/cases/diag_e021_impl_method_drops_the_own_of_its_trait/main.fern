@@ -1,0 +1,17 @@
+// An impl method takes `own` on the same parameters as its trait method.
+trait Consume {
+  function (own s: Self) eat(): i32;
+}
+
+struct Meal { courses: i32[] }
+
+impl Consume for Meal {
+  function (s: Self) eat(): i32 {
+    return s.courses.len();
+  }
+}
+
+function main(): i32 {
+  let m = Meal { courses: [1, 2] };
+  return m.eat();
+}
