@@ -711,7 +711,7 @@ pub function result_word_masks(f: SFunc, ops: ir.Op[]): i32[] {
 }
 
 function inst_is_call(ins: SInst): boolean {
-  if (result_word(ins)) {
+  if (result_word(ins) || inline_flat_op(ins)) {
     return false;
   }
   let k = ins.kind_tag;
@@ -719,6 +719,13 @@ function inst_is_call(ins: SInst): boolean {
     return true;
   }
   return k >= PRINT && k <= WRITE_FILE;
+}
+
+// A flat operation that each native backend writes in registers. Its arm uses
+// only scratch registers that no value holds at a flat operation.
+pub function inline_flat_op(ins: SInst): boolean {
+  let n = ins.str;
+  return ins.kind_tag == FLAT_OP && (n == "area_get" || n == "area_set" || n == "storage_bytes" || n == "arr_rc" || n == "ptr_width");
 }
 
 // A runtime abort exits the process, so no value has to survive it.
@@ -1951,16 +1958,17 @@ pub function regalloc_linear(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, ab
   return regalloc_linear_fixed(f, nregs, nsaved, abi_reg, abi_fixed_by_div, no_home, pref, fl, nf, nfs, ssafixed.none(), [], []);
 }
 
-// The call still runs when its result has no reader. Its result needs no
-// register or spill slot, and cannot prevent another value from taking one.
-function unhomed_call_results(f: SFunc, own no_home: boolean[]): boolean[] {
+// A call or an inline flat operation still runs when its result has no
+// reader. Its result needs no register or spill slot, and cannot prevent
+// another value from taking one.
+function unhomed_effect_results(f: SFunc, own no_home: boolean[]): boolean[] {
   while (no_home.len() < f.nvals) {
     no_home = no_home.append(false);
   }
   let uses = use_counts(f);
   for b in f.blocks {
     for ins in b.insts {
-      if (inst_is_call(ins) && ins.result >= 0 && uses[ins.result] == 0) {
+      if ((inst_is_call(ins) || inline_flat_op(ins)) && ins.result >= 0 && uses[ins.result] == 0) {
         no_home = no_home.with(ins.result, true);
       }
     }
@@ -2025,7 +2033,7 @@ function carry_reads(f: SFunc, no_home: boolean[]): CarryReads {
 }
 
 pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: boolean, no_home: boolean[], pref: i32[], fl: boolean[], nf: i32, nfs: i32, fixed: ssafixed.Table, cold: i32[], crossing: boolean[], crossing_all: boolean[], lens: i32[], costs: SpillCosts): Alloc {
-  no_home = unhomed_call_results(f, no_home);
+  no_home = unhomed_effect_results(f, no_home);
   let reads = carry_reads(f, no_home);
   f = reads.f;
   no_home = reads.no_home;
