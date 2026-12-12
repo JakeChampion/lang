@@ -5455,6 +5455,72 @@ function reaches(f: Func, parts: typeinfo.Type[], target: typeinfo.Type, seen: t
   return false;
 }
 
+// A value of type `outer` can hold a count of a box of type `target`. A closure can hold any box.
+pub function may_hold(f: Func, outer: typeinfo.Type, target: typeinfo.Type): boolean {
+  return holds_type(f, outer, target, false, []).found;
+}
+
+// A value of type outer can reach a cell or a closure, through which code that only borrows the value can
+// change what it holds.
+pub function may_reach_cell(f: Func, outer: typeinfo.Type): boolean {
+  return holds_type(f, outer, outer, true, []).found;
+}
+
+// `seen` holds each type that the walk has entered. A type that the walk entered once does not hold the target.
+struct Holds { found: boolean, seen: typeinfo.Type[] }
+
+// t, or a part of t, is `target` (a cell where `cell` is set) or a closure.
+function holds_type(f: Func, t: typeinfo.Type, target: typeinfo.Type, cell: boolean, own seen: typeinfo.Type[]): Holds {
+  if (!counted(f, t) || has_type(seen, t)) {
+    return Holds { found: false, seen: seen };
+  }
+  let found = cell && typeinfo.is_cell(t) || !cell && semtypes.equal(t, target);
+  if let typeinfo.TypeFunc(_) = t {
+    found = true;
+  }
+  if (found) {
+    return Holds { found: true, seen: seen };
+  }
+  seen = seen.append(t);
+  for p in held_parts(f, t) {
+    let h = holds_type(f, p, target, cell, seen);
+    if (h.found) {
+      return h;
+    }
+    seen = h.seen;
+  }
+  return Holds { found: false, seen: seen };
+}
+
+// The types that a value of type t holds directly.
+function held_parts(f: Func, t: typeinfo.Type): typeinfo.Type[] {
+  if let typeinfo.TypeArray(a) = t {
+    return [a.elem];
+  }
+  if (is_map(t)) {
+    return [map_key(t), map_value(t)];
+  }
+  let parts: typeinfo.Type[] = [];
+  let r = semrecords.find(f.records, t);
+  if (r >= 0) {
+    for fl in f.records.list[r].fields {
+      parts = parts.append(fl.ty);
+    }
+    return parts;
+  }
+  if let typeinfo.TypeTuple(tup) = t {
+    parts = tup.elements;
+  } else if let typeinfo.TypeUnion(_) = t {
+    parts = variant_parts(f, t);
+  } else if (typeinfo.is_dyn(t)) {
+    parts = dyn_view_concretes(f, t);
+  }
+  if let typeinfo.TypeStruct(st) = t {
+    parts = parts.concat(st.args);
+  }
+  return parts;
+}
+
 function copy_parts(f: Func, t: typeinfo.Type): typeinfo.Type[] {
   if let typeinfo.TypeArray(a) = t {
     return [a.elem];

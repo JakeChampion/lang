@@ -5393,9 +5393,10 @@ function keep_slots(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, ins: s
     }
   }
   let scalars = false;
+  let fence = reread_fence(f, b, donor, release_fence(f, p, idx, b, taken, donor), taken);
   for pos in 0..=taken {
     let get = b.insts[pos];
-    let read = rebuilt_read(f, ins, get, donor);
+    let read = pos > fence && rebuilt_read(f, ins, get, donor);
     let counted = read && ssasem.counted(f, f.values[get.result]);
     let kept = false;
     if (read && (!counted || payload_taken(f, p, get) != util.index_of_i32(retained, get.result) >= 0)) {
@@ -5414,7 +5415,7 @@ function keep_slots(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, ins: s
         }
       }
     }
-    if (counted && !kept && payload_taken(f, p, get) && get.imm < freed.len() && slot_reads(b, donor, get.imm, built) == 1) {
+    if (counted && !kept && pos > fence && payload_taken(f, p, get) && get.imm < freed.len() && slot_reads(b, donor, get.imm, built) == 1) {
       moved = moved.append(get.result);
       freed = freed.with(get.imm, true);
       if (first_moved < 0) {
@@ -5782,6 +5783,113 @@ function tested_end(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, d: i32
     }
   }
   return end;
+}
+
+// The position of the first instruction before `to` whose one argument is d (`to`: none).
+function first_read(b: ssa.SBlock, to: i32, d: i32): i32 {
+  for pos in 0..to {
+    if (b.insts[pos].args.len() == 1 && b.insts[pos].args[0] == d) {
+      return pos;
+    }
+  }
+  return to;
+}
+
+// The last position before `to`, and after the first read of d, whose instruction can drop a count of a
+// box of the type of d that the plan does not name (-1: none). Such a drop can make a shared d unique, so
+// a uniqueness read before it can be stale.
+function release_fence(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, to: i32, d: i32): i32 {
+  let first = first_read(b, to, d);
+  let pos = to - 1;
+  while (pos >= first && !may_release(f, p, b.insts[pos], step_of(p, idx, b.id, pos, -1).drops, d)) {
+    pos -= 1;
+  }
+  if (pos < first) {
+    return -1;
+  }
+  return pos;
+}
+
+// No fence (-1) when a counted read of d before the fence reads the same slot as a read after it. The
+// read before would keep its own count, and the read after could not take the slot.
+function reread_fence(f: ssasem.Func, b: ssa.SBlock, d: i32, fence: i32, to: i32): i32 {
+  for pos in 0..=fence {
+    let ins = b.insts[pos];
+    if (ins.args.len() == 1 && ins.args[0] == d && ssasem.counted(f, f.values[ins.result])) {
+      for later in fence + 1..=to {
+        let o = b.insts[later];
+        if (o.kind_tag == ins.kind_tag && o.args.len() == 1 && o.args[0] == d && o.imm == ins.imm) {
+          return -1;
+        }
+      }
+    }
+  }
+  return fence;
+}
+
+function may_release(f: ssasem.Func, p: Plan, ins: ssa.SInst, drops: i32[], d: i32): boolean {
+  for v in drops {
+    if (releases(f, p, v, d)) {
+      return true;
+    }
+  }
+  let k = ins.kind_tag;
+  if (k == ssasem.call() || k == ssasem.call_value()) {
+    return call_releases(f, p, ins, d);
+  }
+  if (k == ssasem.cell_set() || k == ssasem.with() || k == ssasem.map_insert() || k == ssasem.map_delete() || k == ssasem.truncate()
+    || k == ssasem.append() || k == ssasem.arr_concat()) {
+    return releases(f, p, ins.args[0], d);
+  }
+  return false;
+}
+
+function releases(f: ssasem.Func, p: Plan, v: i32, d: i32): boolean {
+  return ssasem.may_hold(f, f.values[v], f.values[d]) && !part_of(p.defs, v, d);
+}
+
+// A call can release a count that an argument holds when it takes that argument, or when the argument
+// reaches a cell or a closure.
+function call_releases(f: ssasem.Func, p: Plan, ins: ssa.SInst, d: i32): boolean {
+  let taken: boolean[] = [];
+  let known = false;
+  for i in 0..ins.args.len() {
+    let a = ins.args[i];
+    if (releases(f, p, a, d)) {
+      if (!known) {
+        taken = call_supplied_by_kind(f, ins);
+        known = true;
+      }
+      if (i < taken.len() && taken[i] || ssasem.may_reach_cell(f, f.values[a])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function call_supplied_by_kind(f: ssasem.Func, ins: ssa.SInst): boolean[] {
+  if (ins.kind_tag == ssasem.call_value()) {
+    return call_value_supplied(f, ins);
+  }
+  return call_supplied(f, ins);
+}
+
+// A part of d holds d only through a cycle of cells, which this ignores: a
+// missed fence costs a copy, not a fault.
+function part_of(defs: ssa.SInst[], v: i32, d: i32): boolean {
+  let r = ssa.copy_root(defs, v);
+  for steps in 0..defs.len() {
+    if (r == d) {
+      return true;
+    }
+    let get = ssa.copy_source(defs, r);
+    if (get.args.len() != 1 || get.kind_tag != ssasem.record_get() && get.kind_tag != ssasem.variant_get()) {
+      return false;
+    }
+    r = ssa.copy_root(defs, get.args[0]);
+  }
+  return false;
 }
 
 // `b` is block `bi` of f. Only an instruction that reads d can be a take of
