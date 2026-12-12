@@ -1,5 +1,5 @@
-// One future cannot be two elements of the array that `gather` takes. An
-// array literal in a `let` cannot carry the obligation of a future.
+// One future cannot be two elements of the array that `gather` takes. The
+// obligation of the future would then go to two places.
 import "std/async";
 
 function work(): i32 {

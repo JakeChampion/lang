@@ -1,0 +1,54 @@
+// An array, a tuple, an `Option` and a `Result` of a @must_consume type
+// carry the obligation. Each of these shapes consumes it on every path.
+
+@must_consume
+struct Ticket { id: i32 }
+
+function redeem(own t: Ticket): i32 {
+    return t.id;
+}
+
+function redeem_all(own ts: Ticket[]): i32 {
+    let total = 0;
+    for t in ts {
+        total += redeem(t);
+    }
+    return total;
+}
+
+function wrapped(n: i32): Result[Ticket, string] {
+    let t: Ticket = Ticket { id: n };
+    if (n < 0) {
+        exit(2);
+    }
+    return Ok(t);
+}
+
+function paired(): (Ticket, i32) {
+    let t: Ticket = Ticket { id: 6 };
+    return (t, 7);
+}
+
+function first(own held: Option[Ticket]): i32 {
+    match (held) {
+        Some(t) => { return redeem(t); },
+        None => { return 0; }
+    }
+}
+
+function main(): i32 {
+    let a: Ticket = Ticket { id: 1 };
+    let b: Ticket = Ticket { id: 2 };
+    print(redeem_all([a, b]).to_string());
+    let ts: Ticket[] = [Ticket { id: 3 }, Ticket { id: 4 }];
+    print(redeem_all(ts).to_string());
+    match (wrapped(5)) {
+        Ok(t) => { print(redeem(t).to_string()); },
+        Err(e) => { print(e); }
+    }
+    let (p, n) = paired();
+    print((redeem(p) + n).to_string());
+    print(first(Some(Ticket { id: 8 })).to_string());
+    print(first(None).to_string());
+    return 0;
+}

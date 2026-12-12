@@ -760,6 +760,7 @@ module_scoped_variant                                0
 multi_file                                           0
 multi_hop_alias                                      0
 multiline_stdin                                      0
+must_consume_carrier_containers                      0
 must_consume_destructure_in_one_arm_moves            0
 must_consume_destructure_of_a_moved_payload          0
 must_consume_if_let_arms                             0

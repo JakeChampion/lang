@@ -1,0 +1,23 @@
+// A `dyn` value does not carry the obligation of a @must_consume value.
+// A coercion to `dyn` loses the obligation, so it is rejected (E067).
+
+@must_consume
+struct Ticket { id: i32 }
+
+trait Named {
+    function (own s: Self) name(): string;
+}
+
+impl Named for Ticket {
+    function (own s: Self) name(): string {
+        match (s) {
+            Ticket { id } => { return "ticket " + id.to_string(); }
+        }
+    }
+}
+
+function main(): i32 {
+    let n: dyn Named = Ticket { id: 5 };
+    print(n.name());
+    return 0;
+}

@@ -1,2 +1,2 @@
 E067
-value of @must_consume type "async.Future" stored into an array literal
+bound to "f" is in two elements of one literal
