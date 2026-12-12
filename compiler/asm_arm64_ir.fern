@@ -6777,9 +6777,9 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmc
     return ssa_store(reg_of, ins.result, d, s);
   }
   if (kind == ir.K_AREA_SET) {
-    let a = ssa_src(reg_of, ins.args[0], "x0");
+    let a = ssa_src(reg_of, ins.args[0], "x4");
     s = ssa_load(reg_of, ins.args[0], a, s);
-    let v = ssa_src(reg_of, ins.args[1], "x1");
+    let v = ssa_src(reg_of, ins.args[1], "x5");
     s = ssa_load(reg_of, ins.args[1], v, s);
     s = ssa_ldst(s, false, v, a, 8 * r.ops[ins.imm].i32_imm);
     return ssa_store(reg_of, ins.result, v, s);

@@ -10,7 +10,9 @@ import (
 
 // A callee writes each word of an area result with one store from the
 // register that holds the word. The stack arm of the store moved the word and
-// the address into scratch registers first.
+// the address into scratch registers first. In wide, a call spills values, so
+// a word or the address loads from its slot into a scratch register that no
+// value holds.
 func TestSelfHostResultAreaStore(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
@@ -36,7 +38,7 @@ func TestSelfHostResultAreaStore(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, fn := range []string{"five", "named"} {
+		for _, fn := range []string{"five", "named", "wide"} {
 			body := condBranchBody(t, string(asm), fn)
 			if m := staged.FindString(body); m != "" {
 				t.Errorf("%s %s: an area store goes through scratch registers:\n%s\n\n%s", target, fn, m, body)
@@ -56,8 +58,32 @@ struct Named { n: i32, name: string, tags: string[], k: i64, ok: boolean }
   return Named { n: i, name: s, tags: t, k: 7i64, ok: i > 2 };
 }
 
+struct Wide { a: i64, b: i64, c: i64, d: i64, e: i64, f: i64 }
+
+@noinline function bump(x: i64): i64 {
+  return x * 3i64 + 1i64;
+}
+
+@noinline function wide(i: i64): Wide {
+  let a = i + 1i64;
+  let b = i * 2i64;
+  let c = i + 3i64;
+  let d = i * 4i64;
+  let e = i + 5i64;
+  let f = i * 6i64;
+  let g = i + 7i64;
+  let h = i * 8i64;
+  let k = i + 9i64;
+  let l = i * 10i64;
+  let m = i + 11i64;
+  let n = i * 12i64;
+  let z = bump(i);
+  return Wide { a: a + g + z, b: b + h + z, c: c + k, d: d + l, e: e + m, f: f + n };
+}
+
 function main(): i32 {
   let t = 0;
+  let w = 0i64;
   let k = 0i64;
   let ok = 0;
   for i in 0..100 {
@@ -69,7 +95,9 @@ function main(): i32 {
     if (m.ok) {
       ok += 1;
     }
+    let x = wide(i as i64);
+    w += x.a + x.b + x.c + x.d + x.e + x.f;
   }
-  return if (t == 15550 && k == 700i64 && ok == 97) { 0 } else { 1 };
+  return if (t == 15550 && k == 700i64 && ok == 97 && w == 271100i64) { 0 } else { 1 };
 }
 `
