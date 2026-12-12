@@ -448,6 +448,10 @@ A copy of a `once` function moves it. Thus `let g = f;` and
 `Holder { k: f }` are legal only at the last use of `f`. A later use of
 `f` is `E051`, because two calls can then run one body two times.
 
+A captured local moves into a `once` lambda when the lambda is its last
+use. A later use of the local is `E051`. A capture of a type that cannot
+hold a handle can always move.
+
 A plain function can go
 where a `once` function is expected, but a `once` function cannot go where
 a plain one is expected (`E003`). `once` marks only a lambda or a function

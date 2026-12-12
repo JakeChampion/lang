@@ -3386,50 +3386,37 @@ function type_implements(s: Scope, t: typeinfo.Type, base: string, module: strin
   return derives_bound(s, tn, base, module);
 }
 
-// impl_bounds_hold says whether the parts of t meet the bounds of the
-// parametric impl imp: impl[T: Eq] Eq for T[] covers i32[][] but not S[] for
-// an S without Eq.
+// impl_bounds_hold says whether the parametric impl imp covers t: its type
+// binds to t, and each bound type parameter meets its bounds. impl Show for
+// Box[i32] does not cover Box[string], and impl[T: Eq] Eq for T[] covers
+// i32[][] but not S[] for an S without Eq. An impl for `string` covers `str`.
 function impl_bounds_hold(s: Scope, imp: parser.ImplInfo, t: typeinfo.Type): boolean {
+  let tn = s.type_names();
   let pattern = parser.parse_type_ref(imp.impl_type);
-  let names = pattern.args;
-  if (pattern.array_depth > 0) {
-    names = [parser.elem_type_ref(pattern)];
+  let (names, types) = gc_bind_param(pattern, t, imp.all_type_params, tn, [], []);
+  if (!type_contains_unknown(t)) {
+    for tp in ref_type_vars(pattern, imp.all_type_params, s, []) {
+      if (!util.has_str(names, tp)) {
+        return false;
+      }
+    }
   }
-  let parts = impl_parts(t);
-  for i in 0..names.len() {
-    let at = util.index_of_str(imp.type_params, names[i].base);
-    let leaf = names[i].args.len() == 0 && names[i].array_depth == 0 && !names[i].is_tuple;
-    if (i < parts.len() && leaf && at >= 0 && at < imp.bounds.len()) {
-      for entry in parser.split_plus_bounds(imp.bounds[at]) {
-        if (!type_implements(s, parts[i], util.base_type_name(entry), imp.module)) {
+  let want = type_from_ref_subst(pattern, names, types, tn);
+  let text = typeinfo.is_text(want) && typeinfo.is_text(t);
+  if (!text && !type_contains_unknown(want) && !type_contains_unknown(t) && !type_eq(want, t)) {
+    return false;
+  }
+  for i in 0..imp.type_params.len() {
+    let at = util.index_of_str(names, imp.type_params[i]);
+    if (at >= 0 && i < imp.bounds.len()) {
+      for entry in parser.split_plus_bounds(imp.bounds[i]) {
+        if (!type_implements(s, types[at], util.base_type_name(entry), imp.module)) {
           return false;
         }
       }
     }
   }
   return true;
-}
-
-// impl_parts gives the parts of t that an impl's type parameters bind: the
-// element of an array, the elements of a tuple, the arguments of a named type.
-function impl_parts(t: typeinfo.Type): typeinfo.Type[] {
-  match (t) {
-    typeinfo.TypeArray(a) => {
-      return [a.elem];
-    },
-    typeinfo.TypeTuple(tup) => {
-      return tup.elements;
-    },
-    typeinfo.TypeUnion(u) => {
-      return u.args;
-    },
-    typeinfo.TypeStruct(st) => {
-      return st.args;
-    },
-    _ => {
-      return [];
-    }
-  }
 }
 
 function impl_receiver(imp: parser.ImplInfo): string {
@@ -3640,6 +3627,31 @@ function (s: Scope) array_receiver_mismatch(obj: ast.Expr, recv: typeinfo.Type, 
     i = s.methods.names.next[i];
   }
   return declared;
+}
+
+// The declared receiver of `m` when it does not take `recv`: a method
+// declared for `Box[i32]` does not take a `Box[string]`.
+function (s: Scope) receiver_mismatch(obj: ast.Expr, recv: typeinfo.Type, m: MethodSig): Option[string] {
+  let rb = receiver_binding(m, [], recv, s);
+  let want = type_from_ref_subst(parser.parse_type_ref(m.receiver_type), rb.names, rb.types, s.type_names());
+  if (is_unknown(want) || bound_arg_accepts(obj, recv, want, s)) {
+    return None;
+  }
+  return Some(m.receiver_type);
+}
+
+// A struct literal receiver checked against the receiver `m` declares, as an
+// argument is checked against its parameter.
+function (s: Scope) receiver_literal_diags(obj: ast.Expr, recv: typeinfo.Type, m: MethodSig): util.Diag[] {
+  let none: util.Diag[] = [];
+  if let ast.ExprStructLit(_) = obj {
+    let rb = receiver_binding(m, [], recv, s);
+    let want = type_from_ref_subst(parser.parse_type_ref(m.receiver_type), rb.names, rb.types, s.type_names());
+    if (!is_unknown(want)) {
+      return dest_call_diags(obj, want, s);
+    }
+  }
+  return none;
 }
 
 function (s: Scope) array_method_ret_type(c: ast.ExprCall, recv_ty: typeinfo.Type, field: string): typeinfo.Type {
@@ -16274,9 +16286,12 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
         out = util.append_diags(out, inherent_tie_diags(mfa, sn.name, -1, s));
         out = util.append_diags(out, finalizer_call_diags(mfa, sn.name, s));
         if let Some(msig) = s.scoped_method(mfa.field, sn.name) {
-          if (c.args.len() != msig.param_types.len()) {
+          if let Some(declared) = s.receiver_mismatch(mfa.obj, recv, msig) {
+            out = out.append(dg_at("E043", "no method \"" + mfa.field + "\" on " + type_label(recv) + " — \"" + mfa.field + "\" is declared for " + declared, mfa.line, mfa.col + 1));
+          } else if (c.args.len() != msig.param_types.len()) {
             out = out.append(dg_at("E004", util.arity_message("method \"" + mfa.field + "\"", msig.param_types.len(), c.args.len(), "argument"), c.line, c.col));
           } else {
+            out = util.append_diags(out, s.receiver_literal_diags(mfa.obj, recv, msig));
             out = util.append_diags(out, method_arg_diags(c, mfa.field, msig, recv, s));
             out = util.append_diags(out, method_type_arg_diags(c, mfa.field, msig, recv, s));
             out = util.append_diags(out, uninferred_method_diags(c, sn.name, mfa.field, msig, s));
@@ -16316,7 +16331,10 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       out = util.append_diags(out, inherent_tie_diags(mfa, un.name, -1, s));
       out = util.append_diags(out, finalizer_call_diags(mfa, un.name, s));
       if let Some(umsig) = s.lookup_method(mfa.field, un.name) {
-        if (c.args.len() == umsig.param_types.len()) {
+        if let Some(declared) = s.receiver_mismatch(mfa.obj, recv, umsig) {
+          out = out.append(dg_at("E043", "no method \"" + mfa.field + "\" on " + type_label(recv) + " — \"" + mfa.field + "\" is declared for " + declared, mfa.line, mfa.col + 1));
+        } else if (c.args.len() == umsig.param_types.len()) {
+          out = util.append_diags(out, s.receiver_literal_diags(mfa.obj, recv, umsig));
           out = util.append_diags(out, method_arg_diags(c, mfa.field, umsig, recv, s));
           out = util.append_diags(out, method_type_arg_diags(c, mfa.field, umsig, recv, s));
           out = util.append_diags(out, uninferred_method_diags(c, un.name, mfa.field, umsig, s));
@@ -23299,6 +23317,12 @@ function ow_nested_ctx(ctx: OwnCtx, lm: ast.ExprLambda, repeatable: boolean): Ow
       }
     }
   }
+  if (lm.once) {
+    for name in ow_once_capture_names(ctx, lm) {
+      names = names.append(name);
+      borrowed = ow_names_del(borrowed, name);
+    }
+  }
   let bound = ctx.bound;
   for p in params {
     if (!bound.has(p.name)) {
@@ -23314,6 +23338,22 @@ function ow_names_del(names: string[], name: string): string[] {
   for nm in names {
     if (nm != name) {
       out = out.append(nm);
+    }
+  }
+  return out;
+}
+
+// A local that a `once` lambda captures is owned in its body when the last-use
+// pass gives it a key for the lambda (lu_once_captures).
+function ow_once_capture_names(ctx: OwnCtx, lm: ast.ExprLambda): string[] {
+  let out: string[] = [];
+  let head = lu_key(lm.line, lm.col) + "@";
+  for key in lu_keys(ctx).names {
+    if (key.starts_with(head)) {
+      let name = slice_unchecked(key, head.len(), key.len()).to_owned();
+      if (ctx.bound.has(name) && !ow_is_owned(ctx, name) && !util.has_str(ctx.borrowed, name) && ow_ownable_type(typeinfo.spelling(ctx.scope.lookup(name)))) {
+        out = out.append(name);
+      }
     }
   }
   return out;
@@ -24943,14 +24983,14 @@ function lu_fresh_value(fx: LuFn, e: ast.Expr): boolean {
   if (ow_scalar_literal(e) || lu_scalar_type(ast.expr_ty(e))) {
     return true;
   }
-  // A lambda makes a new closure. It lends nothing when no capture can hold a
-  // handle.
+  // A lambda makes a new closure. It lends nothing when each capture cannot
+  // hold a handle or moves into the lambda.
   if let ast.ExprLambda(lm) = e {
     if (!lm.captures_known) {
       return false;
     }
     for cap in lm.captures {
-      if (!ow_holds_no_handle(typeinfo.spelling(cap.ty), fx.lenders.decls)) {
+      if (!ow_holds_no_handle(typeinfo.spelling(cap.ty), fx.lenders.decls) && !lu_once_capture_moves(fx, lm, cap.name)) {
         return false;
       }
     }
@@ -30708,6 +30748,9 @@ function lu_expr(e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite,
       ho = true;
     }
   }
+  if let ast.ExprLambda(lm) = e {
+    return lu_once_captures(lm, fx, acc);
+  }
   if (!fx.interp) {
     acc = lu_stored(e, outer, has_outer, site, fx, acc);
   }
@@ -30715,6 +30758,80 @@ function lu_expr(e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite,
     acc = lu_expr(child, o, ho, site, fx, acc);
   }
   return acc;
+}
+
+// A `once` lambda runs its body one time at most. A captured local can move
+// in that body when it moves into the lambda, or when it cannot hold a handle.
+function lu_once_captures(lm: ast.ExprLambda, fx: LuFn, own acc: string[]): string[] {
+  if (!lm.once || !lm.captures_known) {
+    return acc;
+  }
+  for cap in lm.captures {
+    if (lu_is_local(fx, cap.name) && (ow_holds_no_handle(typeinfo.spelling(cap.ty), fx.lenders.decls) || lu_once_capture_moves(fx, lm, cap.name))) {
+      acc = acc.append(lu_once_capture_key(lm, cap.name));
+    }
+  }
+  return acc;
+}
+
+// A capture moves into a `once` lambda when the lambda is its last use: no
+// other part of its statement and no later run reads it, and no loop between
+// its declaration and the lambda makes the lambda again. A local must own its
+// value.
+function lu_once_capture_moves(fx: LuFn, lm: ast.ExprLambda, name: string): boolean {
+  if (!lm.once) {
+    return false;
+  }
+  let (inner, _) = lu_body_facts(lm.body);
+  let inside: i64[] = [];
+  for o in inner.occ {
+    if (o.name == name) {
+      inside = inside.append(lu_place(o.line, o.col));
+    }
+  }
+  if (inside.len() == 0) {
+    return false;
+  }
+  let n = lu_flow_node(fx.flow, inside[0]);
+  if (n < 0 || lu_read_beside_lambda(fx, lm, name, inside, n)) {
+    return false;
+  }
+  let depth = lu_loops_from(fx.flow, n);
+  if (util.has_str(fx.owned, name)) {
+    return depth == 0;
+  }
+  let borrowed: string[] = [];
+  for p in fx.params {
+    if (!util.has_str(fx.owned, p)) {
+      borrowed = borrowed.append(p);
+    }
+  }
+  if (!lu_is_local(fx, name) || lu_decl_count(fx, name) != 1 || ow_lent_alias(fx.facts, name, borrowed, [])) {
+    return false;
+  }
+  let Some(init) = lu_init_of(fx, name) else {
+    return false;
+  };
+  return lu_loops_around(fx, ast.expr_line(init), ast.expr_col(init)) == depth;
+}
+
+// A read of `name` outside the body of the lambda, in statement `n` that
+// holds the lambda or in a run after it.
+function lu_read_beside_lambda(fx: LuFn, lm: ast.ExprLambda, name: string, inside: i64[], n: i32): boolean {
+  for o in fx.facts.occ {
+    let at = lu_place(o.line, o.col);
+    if (o.name != name || lu_place_index(inside, at) >= 0) {
+      continue;
+    }
+    if (lu_holds(fx.flow, n, at) || (o.line > lm.line || o.line == lm.line && o.col > lm.col) && lu_flow_reaches(fx.flow, n, at)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function lu_once_capture_key(lm: ast.ExprLambda, name: string): string {
+  return lu_key(lm.line, lm.col) + "@" + name;
 }
 
 function lu_root(e: ast.Expr, site: LuSite, outer: ast.Expr, has_outer: boolean, fx: LuFn, own acc: string[]): string[] {
@@ -32063,7 +32180,14 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
     ast.ExprLambda(lm) => {
       let lctx = ow_nested_ctx(ctx, lm, !lm.once);
       let inner = ow_stmts(lm.body, ow_nested_moved(moved, lm.params), lctx);
-      return OwnWalk { moved: ow_lambda_moved_out(moved, inner.moved, lm.params), diags: inner.diags };
+      let out = ow_lambda_moved_out(moved, inner.moved, lm.params);
+      if (lm.once) {
+        // The function does not read a captured local after the lambda.
+        for name in ow_once_capture_names(ctx, lm) {
+          out = ow_moved_del_prefix(ow_moved_del(out, name), name);
+        }
+      }
+      return OwnWalk { moved: out, diags: inner.diags };
     },
     _ => {
       return OwnWalk { moved: moved, diags: [] };
@@ -32825,6 +32949,7 @@ function ow_match_stmt(m: ast.StmtMatch, moved: MovedEntry[], ctx: OwnCtx): OwnW
     ow_take_payloads(m.scrutinee, names, rs.moved, ctx);
     let actx = ow_arm_bind_ctx(ctx, arm.pattern);
     actx = ow_arm_ctx(OwnCtx { ...actx, scope: ow_pattern_scope(arm.pattern, ctx.scope, whole) }, arm.pattern, whole, m.scrutinee, taken, scrut_owned);
+    d = util.append_diags(d, ow_at_alias_diags(arm.pattern, actx, arm.line, arm.col));
     let start = ow_moves_without(pending, names);
     if (names.len() == 0) {
       start = ow_restore_tag(pending, moved, m.scrutinee);
@@ -32842,6 +32967,33 @@ function ow_match_stmt(m: ast.StmtMatch, moved: MovedEntry[], ctx: OwnCtx): OwnW
     runs_on = runs_on.append(!ow_block_diverges(arm.body, ctx.noret));
   }
   return OwnWalk { moved: ow_settle(rs.moved, branches, runs_on), diags: d };
+}
+
+// A sub-pattern that binds a value whole, through `@`, and in part gives two
+// names to one handle. The arm could consume both, so the pattern is E050.
+function ow_at_alias_diags(pat: ast.Pattern, ctx: OwnCtx, line: i32, col: i32): util.Diag[] {
+  let out: util.Diag[] = [];
+  let ast.PatVariant(pv) = pat else {
+    return out;
+  };
+  if (pv.at_binding.len() > 0 && ow_consumable_handle(ctx, pv.at_binding)) {
+    for name in astwalk.pattern_binders(pat, []) {
+      if (name != pv.at_binding && name != "_" && out.len() == 0 && ow_consumable_handle(ctx, name)) {
+        out = out.append(dg_at("E050", "\"" + pv.at_binding + "\" and \"" + name + "\" name parts of one value that can hold a handle, so the arm could consume it two times: bind the whole value and match it again, or bind only the parts", line, col));
+      }
+    }
+  }
+  for sub in pv.nested {
+    out = util.append_diags(out, ow_at_alias_diags(sub, ctx, line, col));
+  }
+  for tp in pv.tup_pats {
+    out = util.append_diags(out, ow_at_alias_diags(tp, ctx, line, col));
+  }
+  return out;
+}
+
+function ow_consumable_handle(ctx: OwnCtx, name: string): boolean {
+  return !util.has_str(ctx.borrowed, name) && !ow_holds_no_handle(typeinfo.spelling(ctx.scope.lookup(name)), ctx.decls);
 }
 
 function ow_tuple_scope(pv: ast.PatVariant, scope: Scope, whole: typeinfo.Type): Scope {
@@ -33714,7 +33866,35 @@ function ow_classify_decls(dx: OwnDecls, yes: string[]): OwnDecls {
 // with a method that consumes its receiver. A function cannot consume what
 // it captures, so it cannot close a handle.
 function ow_holds_no_handle(tn: string, dx: OwnDecls): boolean {
-  return ow_no_handle_in(tn, dx, [], [], []);
+  return ow_scalar_spelling(tn) || ow_no_handle_in(tn, dx, [], [], []);
+}
+
+// A type that names only scalars and strings, through arrays, tuples, Option
+// and Result. One scan decides it, where the walk of a deep type splits each
+// level again.
+function ow_scalar_spelling(tn: string): boolean {
+  let start = -1;
+  for i in 0..tn.len() + 1 {
+    let c = if (i < tn.len()) { tn[i] } else { b' ' };
+    let word = c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9' || c == b'_';
+    if (word) {
+      if (start < 0) {
+        start = i;
+      }
+      continue;
+    }
+    if (start >= 0) {
+      let name = slice_unchecked(tn, start, i).to_owned();
+      if (!typeinfo.is_scalar_type_name(name) && name != "string" && name != "str" && name != "Option" && name != "Result") {
+        return false;
+      }
+      start = -1;
+    }
+    if (c != b'[' && c != b']' && c != b'(' && c != b')' && c != b',' && c != b' ') {
+      return false;
+    }
+  }
+  return tn.len() > 0;
 }
 
 // A value of type tn holds no handle, no obligation, and no function value or

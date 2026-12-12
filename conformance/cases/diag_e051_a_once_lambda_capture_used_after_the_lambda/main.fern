@@ -1,0 +1,13 @@
+// A `once` lambda that calls a captured `once` function takes it only at
+// the last use of that function. A call after the lambda is E051.
+
+function step(): once () => i32 {
+    let n = [4];
+    return once (): i32 => n[0];
+}
+
+function main(): i32 {
+    let k = step();
+    let g = once (): i32 => k();
+    return g() + k();
+}

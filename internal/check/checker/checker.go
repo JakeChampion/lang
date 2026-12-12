@@ -7651,12 +7651,13 @@ func (c *checker) implements(t ast.Type, trait string) bool {
 	return ok && c.info.Impls[trait][tn] && c.implBoundsHold(t, trait)
 }
 
-// implBoundsHold reports whether the parts of t meet the bounds of t's impl of
-// trait. It holds for an impl with no bounds.
+// implBoundsHold reports whether t's impl of trait covers t: the impl's type
+// binds to t, and the parts of t meet the bounds of the impl. impl Show for
+// Box[i32] does not cover Box[string]. An impl for str or string covers both.
 func (c *checker) implBoundsHold(t ast.Type, trait string) bool {
 	tn, _ := receiverNamespace(t)
 	impl := c.info.ImplDecls[trait][tn]
-	if impl == nil || len(impl.Bounds) == 0 {
+	if impl == nil {
 		return true
 	}
 	params := make(map[string]bool, len(impl.TypeParams))
@@ -7664,8 +7665,10 @@ func (c *checker) implBoundsHold(t ast.Type, trait string) bool {
 		params[tp] = true
 	}
 	sub := map[string]ast.Type{}
-	if !UnifyImplType(impl.Type, t, params, sub) {
-		return true
+	if !isStringLike(impl.Type) || !isStringLike(t) {
+		if !UnifyImplType(c.normalizeEnumKinds(impl.Type), c.normalizeEnumKinds(t), params, sub) {
+			return false
+		}
 	}
 	for tp, traits := range impl.Bounds {
 		part, bound := sub[tp]
@@ -8321,7 +8324,7 @@ func (c *checker) inStdlibContext() bool {
 
 func (c *checker) implementsAllDynTraits(dt ast.DynTraitType, tn string, src ast.Type) bool {
 	for i, tr := range dt.Traits {
-		if !c.info.Impls[tr][tn] {
+		if !c.info.Impls[tr][tn] || !c.implBoundsHold(src, tr) {
 			return false
 		}
 		if want := dt.ArgsFor(i); len(want) > 0 {
