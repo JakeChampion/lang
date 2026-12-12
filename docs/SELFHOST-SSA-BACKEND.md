@@ -561,7 +561,11 @@ emitted, in the order it was admitted:
   one arm per op the lift has no instruction of its own for, and a refusal
   (`ircore.flat_arm_missing`) for an op that reaches it without one. The
   allocator counts a `flat_op` as a call, so every value live across it is
-  in its frame slot and the arm's registers hold nothing. The one op this
+  in its frame slot and the arm's registers hold nothing. Two kinds of
+  `flat_op` are not calls, and each has a register arm of its own. A
+  `call_word` reads a word of a call's result from its register. An
+  `area_set` or `area_get` (`ssa.area_word`) writes or reads one word of a
+  result area with one store or load (`docs/RESULT-AREA.md`). The one op this
   cannot bridge is `dyn_dispatch`, whose arm reads its arguments from the
   frame slots the lowering spilled them to.
 - **`dyn_dispatch`** (kind 60): the lift carries the values of the argc

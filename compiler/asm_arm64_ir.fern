@@ -6776,6 +6776,14 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmc
     s = ssa_ldst(s, true, d, a, 8 * r.ops[ins.imm].i32_imm);
     return ssa_store(reg_of, ins.result, d, s);
   }
+  if (kind == ir.K_AREA_SET) {
+    let a = ssa_src(reg_of, ins.args[0], "x4");
+    s = ssa_load(reg_of, ins.args[0], a, s);
+    let b = ssa_src(reg_of, ins.args[1], "x5");
+    s = ssa_load(reg_of, ins.args[1], b, s);
+    s = ssa_ldst(s, false, b, a, 8 * r.ops[ins.imm].i32_imm);
+    return ssa_store(reg_of, ins.result, b, s);
+  }
   if (ir.native_word_identity(kind)) {
     if (reg_of[ins.result] == -1) {
       return s;

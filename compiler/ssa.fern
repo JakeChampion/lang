@@ -681,6 +681,11 @@ pub function result_word(ins: SInst): boolean {
   return ins.kind_tag == FLAT_OP && ins.str == "call_word";
 }
 
+// An area_set or area_get writes or reads one word of an area. It calls nothing.
+pub function area_word(ins: SInst): boolean {
+  return ins.kind_tag == FLAT_OP && (ins.str == "area_set" || ins.str == "area_get");
+}
+
 // For each position, bit n is set where a later call_word of the block still
 // reads word n from its register: from the position after the call to that
 // call_word. No other value may hold that register there.
@@ -711,7 +716,7 @@ pub function result_word_masks(f: SFunc, ops: ir.Op[]): i32[] {
 }
 
 function inst_is_call(ins: SInst): boolean {
-  if (result_word(ins)) {
+  if (result_word(ins) || area_word(ins)) {
     return false;
   }
   let k = ins.kind_tag;
@@ -1951,8 +1956,8 @@ pub function regalloc_linear(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, ab
   return regalloc_linear_fixed(f, nregs, nsaved, abi_reg, abi_fixed_by_div, no_home, pref, fl, nf, nfs, ssafixed.none(), [], []);
 }
 
-// The call still runs when its result has no reader. Its result needs no
-// register or spill slot, and cannot prevent another value from taking one.
+// The call or area write still runs when its result has no reader. Its result
+// needs no register or spill slot, and cannot prevent another value from taking one.
 function unhomed_call_results(f: SFunc, own no_home: boolean[]): boolean[] {
   while (no_home.len() < f.nvals) {
     no_home = no_home.append(false);
@@ -1960,7 +1965,7 @@ function unhomed_call_results(f: SFunc, own no_home: boolean[]): boolean[] {
   let uses = use_counts(f);
   for b in f.blocks {
     for ins in b.insts {
-      if (inst_is_call(ins) && ins.result >= 0 && uses[ins.result] == 0) {
+      if ((inst_is_call(ins) || area_word(ins)) && ins.result >= 0 && uses[ins.result] == 0) {
         no_home = no_home.with(ins.result, true);
       }
     }
