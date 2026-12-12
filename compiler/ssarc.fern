@@ -2509,6 +2509,53 @@ function wipe_sole(own r: irtables.LowerState, slot: i32, shift: i32): irtables.
   return emit(r, ir.op_end());
 }
 
+// True when the bytes of the string in `slot` follow its two-word box in the same block: an owned string or a
+// literal. The bytes of a view are in its source.
+function owns_bytes(own r: irtables.LowerState, slot: i32): irtables.LowerState {
+  r = emit(r, ir.op_load_local(slot));
+  r = emit(r, ir.op_str_data());
+  r = emit(r, ir.op_load_local(slot));
+  r = emit(r, ir.op_ptr_width());
+  r = emit(r, ir.op_const_i32(2));
+  r = emit(r, ir.op_bin("mul", 0, false));
+  r = emit(r, ir.op_raw_addr());
+  return emit(r, ir.op_bin("eq", ir.width_ptr(), false));
+}
+
+// `s + ""`: a string that owns its bytes is the result, with the count that the append takes or with one
+// more count when s keeps its own. A view is copied, because the result can outlive the source of the
+// view, and a copy releases a receiver that the append takes.
+// v is a slice of a string, through copies and str_as: a view, which never owns its bytes.
+function sliced(defs: ssa.SInst[], v: i32): boolean {
+  let d = ssa.copy_source(defs, v);
+  while (d.kind_tag == ssasem.str_as() && d.args.len() == 1) {
+    d = ssa.copy_source(defs, d.args[0]);
+  }
+  return d.kind_tag == ssasem.slice();
+}
+
+function shared_or_copied(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, kept: boolean): irtables.LowerState {
+  let res = r.scratch_start;
+  r = reserve(r, res + 1);
+  r = owns_bytes(r, ins.args[0]);
+  r = emit(r, ir.op_if(0));
+  r = emit(r, ir.op_load_local(ins.args[0]));
+  r = emit(r, ir.op_store_local(res));
+  if (kept) {
+    r = helper(r, res, "__fern_rc_inc");
+  }
+  r = emit(r, ir.op_else());
+  r = emit(r, ir.op_load_local(ins.args[0]));
+  r = emit(r, ir.op_load_local(ins.args[1]));
+  r = emit(r, ir.op_str_concat());
+  r = emit(r, ir.op_store_local(res));
+  if (!kept) {
+    r = release(r, ins.args[0], f.values[ins.args[0]], f);
+  }
+  r = emit(r, ir.op_end());
+  return emit(r, ir.op_load_local(res));
+}
+
 // Zeroes the bytes of the string in `slot` when no other value holds it and
 // its bytes follow its two-word box in the same block. A literal is never
 // unique, and the bytes of a view or a mapped file are in another block, so
@@ -2517,14 +2564,7 @@ function wipe_sole_string(own r: irtables.LowerState, slot: i32): irtables.Lower
   r = emit(r, ir.op_load_local(slot));
   r = emit(r, aligned_unique());
   r = emit(r, ir.op_if(0));
-  r = emit(r, ir.op_load_local(slot));
-  r = emit(r, ir.op_str_data());
-  r = emit(r, ir.op_load_local(slot));
-  r = emit(r, ir.op_ptr_width());
-  r = emit(r, ir.op_const_i32(2));
-  r = emit(r, ir.op_bin("mul", 0, false));
-  r = emit(r, ir.op_raw_addr());
-  r = emit(r, ir.op_bin("eq", ir.width_ptr(), false));
+  r = owns_bytes(r, slot);
   r = emit(r, ir.op_if(0));
   r = emit(r, ir.op_load_local(slot));
   r = emit(r, ir.op_str_data());
@@ -6045,6 +6085,10 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
   }
   if (ins.kind_tag == ssasem.call() && ssasem.is_env_take(ins.str)) {
     r = env_take(r, f, p.defs, ins);
+    return emit(r, ir.op_store_local(ins.result));
+  }
+  if (ssasem.string_append(f, ins) && !p.literal[ins.args[0]] && !sliced(p.defs, ins.args[0]) && p.grows[ins.result] < 0 && ssasem.appends_nothing(p.defs, ins) && !first_of_chain(f, p, ins)) {
+    r = shared_or_copied(r, f, ins, defer0);
     return emit(r, ir.op_store_local(ins.result));
   }
   if (ssasem.string_append(f, ins) && !defer0 && !p.literal[ins.args[0]]) {

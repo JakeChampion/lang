@@ -297,7 +297,9 @@ A string box changes in place only where it grows. A concatenation consumes
 its left operand at the last use of that operand, and the lowering then grows
 the buffer in place (`ssarc.grow_or_concat`). Thus the inference counts a
 string only where its unit reaches a growth: a concatenation at its last use,
-a counted slot of a callee, or a phi that one of these consumes.
+a counted slot of a callee, or a phi that one of these consumes. `s + ""`
+does not grow `s` (`ssasem.appends_nothing`). It shares an `s` that owns its
+bytes and copies a view (`ssarc.shared_or_copied`).
 
 A return, a container or a store that keeps a string does not consume it. It
 also does not mark a string that the kept value depends on
