@@ -13843,6 +13843,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.settleNumeric(fa.Target, recvHint)
 				tt = c.postSettleType(fa.Target, tt)
 			}
+			if nt, ok := tt.(ast.NumberType); ok && nt.Polymorphic {
+				if def := c.polymorphicIntDefault(fa.Target); def.Width == 64 {
+					c.settleInt(fa.Target, def)
+					tt = c.postSettleType(fa.Target, def)
+				}
+			}
 			recvFA, recvType = fa, tt
 			if tt == nil {
 				return nil

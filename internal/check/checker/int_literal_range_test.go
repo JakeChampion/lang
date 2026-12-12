@@ -378,3 +378,20 @@ function main(): i32 { let s = S { v: 300u8 }; return 0; }`,
 		}
 	}
 }
+
+func TestMethodCallOnAWideLiteralExpression(t *testing.T) {
+	accepted := []string{
+		`let s: string = (8492507969106070906).to_string();`,
+		`let s: string = (0 - 8492507969106070906).to_string();`,
+		`let s: string = (5000000000 * 4).to_string();`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, `import "std/i64"; function main(): i32 { `+src+` return 0; }`); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	err := checkSource(t, `import "std/i64"; function main(): i32 { let s: string = (99999999999999999999).to_string(); return 0; }`)
+	if err == nil || !strings.Contains(err.Error(), "does not fit") {
+		t.Errorf("a literal past u64: got %v, want a range error", err)
+	}
+}
