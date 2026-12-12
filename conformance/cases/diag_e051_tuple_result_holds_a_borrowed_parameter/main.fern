@@ -1,0 +1,49 @@
+// A tuple literal that a function returns holds each part that it was given.
+// `pair` puts its borrowed parameter in its result. A destructure of the
+// result thus binds a borrow, and `eat` cannot take it. The caller keeps the
+// handle and closes it a second time. The controls take the fresh part
+// beside the borrowed part, and the result of a function that owns its
+// parameter.
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+function eat(own x: Handle): i32 {
+  return x.close();
+}
+
+function pair(h: Handle): (Handle, i32) {
+  return (h, 1);
+}
+
+function bad(): i32 {
+  let h: Handle = Handle { fd: 1 };
+  let (w, n) = pair(h);
+  return eat(w) + n + h.close();
+}
+
+function with_fresh(h: Handle): (Handle, Handle) {
+  return (h, Handle { fd: 3 });
+}
+
+function fresh_part(): i32 {
+  let h: Handle = Handle { fd: 1 };
+  let (w, fresh) = with_fresh(h);
+  return eat(fresh) + w.fd + h.close();
+}
+
+function owned_pair(own h: Handle): (Handle, i32) {
+  return (h, 1);
+}
+
+function owned_result(): i32 {
+  let h: Handle = Handle { fd: 2 };
+  let (w, n) = owned_pair(h);
+  return eat(w) + n;
+}
+
+function main(): i32 {
+  return 0;
+}
