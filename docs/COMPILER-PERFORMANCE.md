@@ -285,6 +285,12 @@ The census rows and the output do not change.
 Callgrind counts 71,094,527,393 guest instructions for the same compile, which is 11,181,905 fewer than main.
 The decrease is 0.016%, so the trial is not kept.
 
+A third trial built only the head of each pruned walk for `token_loads`, up to the origin of each value.
+The loop that seeds the rows finished a walk only when it needed the walk.
+On the checker compile, `token_loads` builds the walks of 767 tokens, and the loop reads walks 337 times.
+Callgrind counts 69,036,062,538 guest instructions on main and 68,912,928,236 with the trial, a decrease of 0.18%.
+The walks that the loop does not read are small, so the trial is not kept.
+
 ### A program that imports `std/fetch` (2026-11-29)
 
 A program of 10 lines that imports `std/fetch` merges 98 modules and 6,624 functions.
