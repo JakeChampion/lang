@@ -82,6 +82,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<module introduction>>=
 // This module implements generic maps.
 
+import "core/cmp";
 import "core/iter";
 ```
 
@@ -1615,7 +1616,7 @@ pub function (m: Map[K, V]) filter(pred: (K, V) => boolean): Map[K, V] {
   return out;
 }
 
-pub function (m: Map[K, V]) contains_value(target: V): boolean {
+pub function (m: Map[K, V: cmp.Eq]) contains_value(target: V): boolean {
   for v in m.values() {
     if (v == target) {
       return true;

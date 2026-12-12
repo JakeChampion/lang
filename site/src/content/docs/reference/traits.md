@@ -486,6 +486,10 @@ generic function that is bounded on one of these traits can use its operator:
 type implements all of the traits. The float types implement all of them
 except `Rem` and the bit traits.
 
+A type parameter without a bound has no operators, `==` included. A function
+value, a `dyn` value and a `Map` have no `==` either, and no module can give
+them `Eq`.
+
 ```fern
 import "core/cmp";
 import "core/ops";

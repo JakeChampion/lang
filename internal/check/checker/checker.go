@@ -4070,6 +4070,9 @@ func cmpHint(t ast.Type, derive, trait string) string {
 	short := strings.TrimPrefix(trait, "cmp.")
 	if parts, ok := cmpParts(t); ok && trait != "cmp.Display" {
 		for _, a := range parts {
+			if noCmpPart(a) {
+				return fmt.Sprintf("%s cannot implement `%s`: its part %s has no `%s`", t, short, a, short)
+			}
 			switch a.(type) {
 			case ast.StructType, ast.EnumType, ast.ArrayType, ast.SliceType, ast.TupleType:
 				return fmt.Sprintf("%s implements `%s` when its parts do: %s", t, short, cmpHint(a, derive, trait))
@@ -4078,13 +4081,24 @@ func cmpHint(t ast.Type, derive, trait string) string {
 		return fmt.Sprintf("%s implements `%s` in core/cmp: add %s", t, short, cmpImport)
 	}
 	tn, _ := methodTypeName(t)
-	if _, ok := cmpParts(t); ok || tn == "" {
+	if _, ok := cmpParts(t); ok || tn == "" || noCmpPart(t) {
 		if trait != "cmp.Display" {
 			return fmt.Sprintf("%s cannot implement `%s`: compare its parts instead", t, short)
 		}
 		return fmt.Sprintf("%s cannot implement `%s`: convert its parts to strings first", t, short)
 	}
 	return deriveHint(tn, derive, trait)
+}
+
+// No module can implement a cmp trait for a function, a dyn value or a Map.
+func noCmpPart(t ast.Type) bool {
+	switch t := t.(type) {
+	case *ast.FuncType, ast.DynTraitType:
+		return true
+	case ast.StructType:
+		return t.Name == "Map" && len(t.Args) == 2
+	}
+	return false
 }
 
 // cmpParts gives the parts of a type that core/cmp compares structurally.
@@ -4295,17 +4309,22 @@ func (dc *deriveConf) conforms(td *ast.TraitDecl, dn, tn string) bool {
 	return required
 }
 
-func (dc *deriveConf) deriveFieldGap(td *ast.TraitDecl, dn string, labels []string, types []ast.Type, typeParams []string) (string, string, bool) {
+// deriveFieldGap finds the first field whose type does not implement dn. The
+// last result says that no module can implement dn for that type.
+func (dc *deriveConf) deriveFieldGap(td *ast.TraitDecl, dn string, labels []string, types []ast.Type, typeParams []string) (string, string, bool, bool) {
 	for i, t := range types {
+		if _, fn := t.(*ast.FuncType); fn {
+			return labels[i], t.String(), true, true
+		}
 		tn, ok := methodTypeName(t)
 		if !ok || slices.Contains(typeParams, tn) {
 			continue
 		}
 		if !dc.conforms(td, dn, tn) {
-			return labels[i], tn, true
+			return labels[i], tn, true, tn == "Map" || tn == "Cell"
 		}
 	}
-	return "", "", false
+	return "", "", false, false
 }
 
 func (c *checker) preCheckDeriveFields(dc *deriveConf, td *ast.TraitDecl, dn, kind, what string, p ast.Position, labels []string, types []ast.Type, typeParams []string) bool {
@@ -4315,9 +4334,14 @@ func (c *checker) preCheckDeriveFields(dc *deriveConf, td *ast.TraitDecl, dn, ki
 	if kind == "Default" {
 		labels, types = nominalFields(labels, types)
 	}
-	label, tn, bad := dc.deriveFieldGap(td, dn, labels, types, typeParams)
+	label, tn, bad, sealed := dc.deriveFieldGap(td, dn, labels, types, typeParams)
 	if !bad {
 		return false
+	}
+	if sealed {
+		c.errfCode(p, "E021", "cannot @derive(%s) for %s: %s of type %s does not implement %s, and no module can implement it for that type — remove the derive",
+			demangle(dn), demangle(what), label, demangle(tn), demangle(dn))
+		return true
 	}
 	c.errfCode(p, "E021", "cannot @derive(%s) for %s: %s of type %s does not implement %s — add `impl %s for %s` (or remove the derive)",
 		demangle(dn), demangle(what), label, demangle(tn), demangle(dn), demangle(dn), demangle(tn))
@@ -6927,6 +6951,21 @@ func (c *checker) paramComparable(lt, rt ast.Type, method string) bool {
 	}
 	_, _, found := c.resolveTraitMethodForParam(pt.Name, method)
 	return found
+}
+
+// noEqualityReason says why `==` cannot compare two values of type t, or "".
+func (c *checker) noEqualityReason(t ast.Type) string {
+	switch tt := t.(type) {
+	case *ast.FuncType:
+		return "a function value has no equality"
+	case ast.DynTraitType:
+		return "a dyn value has no equality; downcast it with `as?` first"
+	case ast.ParamType:
+		if c.typeParamDecl(tt.Name) != nil {
+			return fmt.Sprintf("type parameter %s has no `Eq` bound; add the bound [%s: cmp.Eq]", tt.Name, tt.Name)
+		}
+	}
+	return ""
 }
 
 func (c *checker) buildCheckedLowered(n *ast.Binary, t ast.NumberType, s *scope) ast.Expr {
@@ -14590,6 +14629,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.errfCode(n.P, "E041", "cannot compare %s with %s: both sides of %q must have the same type", lt, rt, n.Op)
 			}
 			if c.paramComparable(lt, rt, "eq") {
+				return ast.BoolType{}
+			}
+			if why := c.noEqualityReason(lt); why != "" && rt != nil && ast.Equal(lt, rt) {
+				c.errfCode(n.P, "E041", "cannot compare values of type %s with %q: %s", lt, n.Op, why)
 				return ast.BoolType{}
 			}
 			if lt != nil && rt != nil && ast.Equal(lt, rt) {
