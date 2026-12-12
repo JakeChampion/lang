@@ -24574,6 +24574,19 @@ function lu_fresh_value(fx: LuFn, e: ast.Expr): boolean {
   if (ow_scalar_literal(e) || lu_scalar_type(ast.expr_ty(e))) {
     return true;
   }
+  // A lambda makes a new closure. It lends nothing when no capture can hold a
+  // handle.
+  if let ast.ExprLambda(lm) = e {
+    if (!lm.captures_known) {
+      return false;
+    }
+    for cap in lm.captures {
+      if (!ow_holds_no_handle(typeinfo.spelling(cap.ty), fx.lenders.decls)) {
+        return false;
+      }
+    }
+    return true;
+  }
   if let ast.ExprCall(c) = e {
     if (lu_checked_result_call(fx, c)) {
       return true;
@@ -31689,6 +31702,24 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
   }
 }
 
+// A copy of a `once` function moves it, so a local is copied only at its last
+// use, as a call of it is.
+function ow_once_copy_diags(e: ast.Expr, ctx: OwnCtx): util.Diag[] {
+  let ast.ExprIdent(id) = e else {
+    return [];
+  };
+  if (id.builtin || !ctx.bound.has(id.name) && !ow_is_owned(ctx, id.name)) {
+    return [];
+  }
+  let typeinfo.TypeFunc(f) = check_expr(e, ctx.scope) else {
+    return [];
+  };
+  if (!f.once || ow_local_last_use(id, ctx) || lu_keys(ctx).has(lu_key(id.line, id.col) + "=")) {
+    return [];
+  }
+  return [dg_at("E051", "a copy of a `once` function moves it: copy \"" + lexical.source_name(id.name) + "\" only at its last use", id.line, id.col)];
+}
+
 // The parts of a literal or of a variant construction move into the value.
 // Each part is read before the value takes one, so the consumes are in flight
 // until the last part.
@@ -31698,6 +31729,7 @@ function ru_parts(parts: ast.Expr[], moved: MovedEntry[], ctx: OwnCtx): OwnWalk 
   let flight = ctx.lends.get().in_flight.len();
   for part in parts {
     let r = ow_store_local(part, ru_expr(part, m, ctx), ctx);
+    r = OwnWalk { ...r, diags: util.append_diags(r.diags, ow_once_copy_diags(part, ctx)) };
     m = r.moved;
     d = util.append_diags(d, r.diags);
     ow_mark_in_flight(moved, m, ctx);
@@ -32144,6 +32176,7 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
   match (st) {
     ast.StmtVar(v) => {
       let rv = ru_expr(v.init, moved, ow_superseded_ctx(v.init, false, ctx));
+      rv = OwnWalk { ...rv, diags: util.append_diags(rv.diags, ow_once_copy_diags(v.init, ctx)) };
       let out = rv.moved;
       for name in lu_var_names(st, []) {
         ow_take(name, v.init, moved, rv.moved, ctx);
@@ -32176,6 +32209,7 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
         actx = OwnCtx { ...actx, admit_fields: ow_field_move_fields(a.target, a.value, ctx) };
       }
       let rv = ru_expr(a.value, ow_retake(a.target, moved, ctx), actx);
+      rv = OwnWalk { ...rv, diags: util.append_diags(rv.diags, ow_once_copy_diags(a.value, ctx)) };
       ow_take_operands(a.target, a.value, rv.moved, ctx);
       if (ow_borrowed_replacement(a, actx)) {
         rv = OwnWalk { ...rv, diags: rv.diags.append(dg_at("E051", "assignment to owned binding \"" + lexical.source_name(a.target) + "\" must take an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one", ast.expr_line(a.value), ast.expr_col(a.value))) };
@@ -33334,7 +33368,8 @@ function ow_holds_no_state(tn: string, dx: OwnDecls): boolean {
 function ow_no_handle_in(tn: string, dx: OwnDecls, free: string[], held: string[], seen: string[]): boolean {
   let n = tn.len();
   if (tn == "fn" || parser.top_arrow_at(tn) >= 0) {
-    return true;
+    // A `once` function is affine: a copy moves it.
+    return !parser.ref_is_once(parser.parse_type_ref(tn));
   }
   if (n > 2 && tn[n - 2] == b'[' && tn[n - 1] == b']') {
     return ow_no_handle_in(slice_unchecked(tn, 0, n - 2).to_owned(), dx, free, held, seen);
