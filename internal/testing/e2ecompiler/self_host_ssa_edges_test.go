@@ -6,7 +6,8 @@ import (
 )
 
 // The helpers of ssa.fern that list the edges of a terminator, on a jump, a
-// branch, a branch with one target, a return and an unreachable end.
+// branch, a branch with one target, two switches, a return and an
+// unreachable end.
 func TestSelfHostSSAEdges(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()
