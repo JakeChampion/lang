@@ -7516,7 +7516,8 @@ func (c *checker) errUnimplementedBound(pos ast.Position, fn *ast.FuncDecl, tp s
 
 func (c *checker) checkTypeArgBounds(genericFn *ast.FuncDecl, args []ast.Type, sub map[string]ast.Type, tpSet map[string]bool, pos ast.Position) {
 	for i, tp := range genericFn.TypeParams {
-		if _, isParam := args[i].(ast.ParamType); isParam {
+		if pt, isParam := args[i].(ast.ParamType); isParam {
+			c.checkParamArgBounds(genericFn, tp, pt, pos)
 			continue
 		}
 		for bi, traitName := range genericFn.Bounds[tp] {
@@ -7557,6 +7558,29 @@ func (c *checker) checkTypeArgBounds(genericFn *ast.FuncDecl, args []ast.Type, s
 						demangle(traitName), traitArgsStr(boundArgs), site)
 				}
 			}
+		}
+	}
+}
+
+// checkParamArgBounds checks a type argument that is a type parameter of the
+// enclosing function: its own bounds must provide each trait that tp requires.
+func (c *checker) checkParamArgBounds(genericFn *ast.FuncDecl, tp string, arg ast.ParamType, pos ast.Position) {
+	decl := c.typeParamDecl(arg.Name)
+	if decl == nil {
+		return
+	}
+	have := map[string]bool{}
+	for _, r := range c.expandTraitRequirements(decl.Bounds[arg.Name], decl.BoundArgs[arg.Name], arg) {
+		have[SimpleTraitName(r.name)] = true
+	}
+	for _, traitName := range genericFn.Bounds[tp] {
+		if _, known := c.info.Traits[traitName]; !known && traitName != SendTrait {
+			continue
+		}
+		if !have[SimpleTraitName(traitName)] {
+			c.errfCode(pos, "E021",
+				"type argument %s = %s does not implement trait %s required by %s: add the bound [%s: %s]",
+				tp, arg.Name, demangle(traitName), boundSite(genericFn), arg.Name, demangle(traitName))
 		}
 	}
 }

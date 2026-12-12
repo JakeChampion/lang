@@ -300,6 +300,19 @@ concrete copy of `max` per type it's called with and resolves each
 method call statically. There's no vtable and no per-call overhead — the
 same dispatch story as the rest of the language.
 
+The checker checks a generic body one time, for all type arguments. A
+call can require a bound of a type parameter. Then a bound of that type
+parameter must be the trait, or must have the trait as a supertrait.
+Otherwise the call is an error (`E021`). This is also true when no caller
+gives the function a type without the trait:
+
+```fern
+function shown[T: cmp.Display](x: T): string { return x.to_string(); }
+
+function bad[T](x: T): string { return shown(x); }                 // E021
+function good[T: cmp.Display](x: T): string { return shown(x); }
+```
+
 This is exactly how the [test runner](../../tutorial/testing/) types its
 assertions — `assert_eq[T: cmp.Eq + cmp.Display]` accepts any comparable,
 printable value.

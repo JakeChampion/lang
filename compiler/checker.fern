@@ -3269,12 +3269,62 @@ function call_bound_diags(tparams: string[], bounds: string[], module: string, s
   let i = 0;
   while (i < tparams.len() && i < bounds.len()) {
     let bi = util.index_of_str(bn, tparams[i]);
-    if (bi >= 0 && !is_unknown(bt[bi]) && !is_type_variable(bt[bi])) {
-      out = util.append_diags(out, tp_bound_diags(tparams[i], bounds[i], module, site, bt[bi], s, ln, cl));
+    if (bi >= 0 && !is_unknown(bt[bi])) {
+      let rigid = tp_receiver(bt[bi], s);
+      if (rigid.len() > 0) {
+        out = util.append_diags(out, rigid_bound_diags(tparams[i], bounds[i], module, site, rigid, s, ln, cl));
+      } else if (!is_type_variable(bt[bi])) {
+        out = util.append_diags(out, tp_bound_diags(tparams[i], bounds[i], module, site, bt[bi], s, ln, cl));
+      }
     }
     i += 1;
   }
   return out;
+}
+
+// The bound of a call whose type argument is a type parameter of the enclosing
+// function: that parameter's own bounds must provide each required trait.
+function rigid_bound_diags(tp: string, bound: string, module: string, site: string, rigid: string, s: Scope, ln: i32, cl: i32): util.Diag[] {
+  let out: util.Diag[] = [];
+  if (parser.is_const_bound(bound)) {
+    return out;
+  }
+  for entry in parser.split_plus_bounds(bound) {
+    let base = util.base_type_name(entry);
+    if (!bound_import_unloaded(base, s.imports.paths, s.trait_reqs) && !tp_bounds_entail(s, rigid, base)) {
+      let display = bound_trait_display(base, module, s.trait_reqs);
+      out = out.append(dg_at("E021", "type argument " + tp + " = " + rigid + " does not implement trait " + display + " required by " + site + ": add the bound [" + rigid + ": " + display + "]", ln, cl));
+    }
+  }
+  return out;
+}
+
+// Whether a bound of the type parameter tp, or a supertrait of one, is the trait base.
+function tp_bounds_entail(s: Scope, tp: string, base: string): boolean {
+  let want = parser.derive_simple_name(util.base_type_name(base));
+  for have in tp_bound_traits(s, tp) {
+    if (trait_entails(s.trait_reqs, have, want, [])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function trait_entails(reqs: parser.TraitReq[], have: string, want: string, seen: string[]): boolean {
+  let simple = parser.derive_simple_name(util.base_type_name(have));
+  if (simple == want) {
+    return true;
+  }
+  let idx = trait_req_idx(have, reqs);
+  if (idx < 0 || util.has_str(seen, simple)) {
+    return false;
+  }
+  for parent in reqs[idx].supertraits {
+    if (trait_entails(reqs, parent, want, seen.append(simple))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function tp_bound_diags(tp: string, bound: string, module: string, site: string, at: typeinfo.Type, s: Scope, ln: i32, cl: i32): util.Diag[] {
