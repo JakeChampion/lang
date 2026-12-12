@@ -64,6 +64,12 @@ function main(): i32 {
   if (!check([body("main", [ir.op_const_struct("&arr", 1, "{&str|7061}")])], mangled, [true, true], "")) { return 14; }
   let mixed = [body("__sem_drop_p", []), body("plain", [])];
   if (!check([body("main", [ir.op_const_struct("&arr", 1, "{&fn:plain}")])], mixed, [true, true], "plain;")) { return 15; }
+  let nested = [body("__sem_drop_p", []), body("__sem_drop_pq", []), body("__sem_drop_r", [])];
+  if (!check([body("main", [ir.op_const_struct("&arr", 1, "{&fn:__sem_drop_pq}")])], nested, [true, true, true], "__sem_drop_p;__sem_drop_pq;")) { return 16; }
+  if (!check([body("main", [ir.op_const_struct("&arr", 1, "{&fn:x,&fn:__sem_drop_r")])], nested, [true, true, true], "__sem_drop_r;")) { return 17; }
+  let short = [body("q", []), body("__sem_drop_p", [])];
+  if (!check([body("main", [ir.op_const_struct("&arr", 1, "{&fn:aqz}")])], short, [true, true], "q;")) { return 18; }
+  if (!check([body("main", [ir.op_const_struct("&arr", 1, "{&fn:a}")])], nested, [true, true, true], "")) { return 19; }
   return 0;
 }`
 	dir := writeSelfHostAsmProject(t)
