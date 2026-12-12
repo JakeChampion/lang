@@ -24570,6 +24570,10 @@ function lu_fresh_projection(fx: LuFn, e: ast.Expr): boolean {
 }
 
 function lu_fresh_value(fx: LuFn, e: ast.Expr): boolean {
+  // A scalar is a copy, also where it initializes a dyn value.
+  if (ow_scalar_literal(e) || lu_scalar_type(ast.expr_ty(e))) {
+    return true;
+  }
   if let ast.ExprCall(c) = e {
     if (lu_checked_result_call(fx, c)) {
       return true;
