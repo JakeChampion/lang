@@ -59,7 +59,7 @@ x86_64/closure_call.text	1145
 x86_64/closure_call.ir	41178167
 x86_64/deflate_decode.ir	26280225
 x86_64/deflate_decode.text	14851
-x86_64/deflate_encode.ir	39049495
+x86_64/deflate_encode.ir	38647581
 x86_64/deflate_encode.text	7627
 x86_64/enum_match.text	1088
 x86_64/enum_match.ir	13275096
@@ -207,9 +207,9 @@ aarch64/perceus_rbtree.ir	20961549
 aarch64/perceus_rbtree_ck.text	3530
 aarch64/perceus_rbtree_ck.ir	26986773
 x86_64/video_qtrle.text 5092
-x86_64/video_qtrle.ir 1327419943
+x86_64/video_qtrle.ir 1300967818
 aarch64/video_qtrle.text 5571
-aarch64/video_qtrle.ir 1103113782
+aarch64/video_qtrle.ir 1084788782
 x86_64/hex_encode.text	1790
 x86_64/hex_encode.ir	53831741
 aarch64/hex_encode.text	1968

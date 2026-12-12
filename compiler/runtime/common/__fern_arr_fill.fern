@@ -31,9 +31,13 @@ function __fern_arr_fill(own a: i32[], at: i32, n: i32, v: i64, shift: i32): i32
       p += 2;
     }
   } else if (shift == 2) {
-    while (p < end) {
+    let w = (v & 4294967295i64) * 4294967297i64;
+    while (end - p >= 8) {
+      __store_i64(p, w);
+      p += 8;
+    }
+    if (p < end) {
       __store_i32(p, v as i32);
-      p += 4;
     }
   } else {
     while (p < end) {

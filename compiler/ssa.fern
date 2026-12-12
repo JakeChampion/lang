@@ -8868,8 +8868,8 @@ pub function hoisted_invariants(f: SFunc): Formed {
     let pre = if (last > h) { loop_entry(blocks, preds, at, h, last) } else { -1 };
     if (pre >= 0) {
       let nvals = f.nvals + made.len();
-      let reloaded = if (loop_calls(blocks, h, last)) { reloaded_values(blocks, def_pos, inner, h, last, nvals) } else { __alloc_bool(nvals) };
-      let inv = invariant_values(blocks, SFunc { ...f, blocks: blocks, nvals: nvals }, defs, def_pos, h, last, reloaded);
+      let reads = if (loop_calls(blocks, h, last)) { loop_reads(blocks, def_pos, inner, h, last, nvals) } else { __alloc_i32(nvals) };
+      let inv = invariant_values(blocks, SFunc { ...f, blocks: blocks, nvals: nvals }, defs, def_pos, h, last, reads);
       let moving: SInst[] = [];
       let originals: i32[] = [];
       let copies: i32[] = [];
@@ -9049,13 +9049,13 @@ function loop_calls(blocks: SBlock[], h: i32, last: i32): boolean {
 // operand that is not a constant: one of constants only gains nothing in front
 // of the loop, and it holds a register across the loop there. A lane value of
 // constants takes more than one instruction to make, so it moves. A lane value
-// that `reloaded` marks stays.
+// with more than one count in `reads` stays.
 //
 // A length that the loop head loads moves when a binary computation that
 // moves reads it, directly or through casts, as the division in the `len()`
 // of a flat array does. A length that only a compare reads stays, where a
 // target can compare with the word in memory.
-function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reloaded: boolean[]): boolean[] {
+function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reads: i32[]): boolean[] {
   let inv = __alloc_bool(f.nvals);
   // The head length that a value waits for, plus one, or 0.
   let waits = __alloc_i32(f.nvals);
@@ -9071,7 +9071,7 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
   }
   for bi in h..=last {
     for ins in blocks[bi].insts {
-      if (!hoistable(ins, defs) || pure_lane(ins) && reloaded[ins.result]) {
+      if (!hoistable(ins, defs) || pure_lane(ins) && reads[ins.result] > 1) {
         continue;
       }
       let ok = true;
@@ -9152,11 +9152,11 @@ function innermost_loops(latch: i32[]): i32[] {
   return out;
 }
 
-// The values of the loop from `h` to `last` that the loop reads more than one
-// time, or in a loop inside the loop of their definition. No register keeps a
-// lane value across a call, so a lane value that moves out of a loop with a
-// call goes to a frame slot, and each read loads it again.
-function reloaded_values(blocks: SBlock[], def_pos: i32[], inner: i32[], h: i32, last: i32, nvals: i32): boolean[] {
+// The number of reads of each value of the loop from `h` to `last`, and 2 for
+// a value that a loop inside the loop of its definition reads. No register
+// keeps a lane value across a call, so a lane value that moves out of a loop
+// with a call goes to a frame slot, and each read loads it again.
+function loop_reads(blocks: SBlock[], def_pos: i32[], inner: i32[], h: i32, last: i32, nvals: i32): i32[] {
   let reads = __alloc_i32(nvals);
   for bi in h..=last {
     for ins in blocks[bi].insts {
@@ -9167,7 +9167,7 @@ function reloaded_values(blocks: SBlock[], def_pos: i32[], inner: i32[], h: i32,
       }
     }
   }
-  return reads.map((n: i32): boolean => n > 1);
+  return reads;
 }
 
 // The position of the one block outside the loop from `h` to `last` that

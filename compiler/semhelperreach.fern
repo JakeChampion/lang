@@ -14,8 +14,60 @@ function mark(own m: Marked, at: i32): Marked {
   return Marked { live: m.live.with(at, true), queue: m.queue.append(at) };
 }
 
-// Each label contains infix, so an op whose string lacks it names no label.
-function references(body: irtables.LowerResult, names: util.NameIndex, labels: string[], infix: string, own m: Marked): Marked {
+// The labels by their first `width` bytes. `width` is the length of the
+// shortest label, so each place where a label starts has its head. `pairs`
+// holds the first two bytes of each head.
+struct Heads { width: i32, pairs: boolean[], index: util.NameIndex }
+
+function heads_of(labels: string[]): Heads {
+  let width = 0;
+  for label in labels {
+    if (label != "" && (width == 0 || label.len() < width)) {
+      width = label.len();
+    }
+  }
+  let pairs = __alloc_bool(65536);
+  let heads: string[] = [];
+  for label in labels {
+    if (label == "") {
+      heads = heads.append("");
+    } else {
+      heads = heads.append(slice_unchecked(label, 0, width).to_owned());
+      pairs = pairs.with(pair_at(label, 0, width), true);
+    }
+  }
+  return Heads { width: width, pairs: pairs, index: util.name_index(heads) };
+}
+
+// The first two bytes at `at`, or one byte where the heads have one.
+function pair_at(s: string, at: i32, width: i32): i32 {
+  if (width < 2) {
+    return s[at] as i32;
+  }
+  return s[at] as i32 << 8 | s[at + 1] as i32;
+}
+
+// Marks each label that `s` contains.
+function mark_contained(own m: Marked, s: string, labels: string[], heads: Heads): Marked {
+  if (heads.width == 0) {
+    return m;
+  }
+  for at in 0..s.len() - heads.width + 1 {
+    if (heads.pairs[pair_at(s, at, heads.width)]) {
+      let head = slice_unchecked(s, at, at + heads.width).to_owned();
+      let i = heads.index.chain(head);
+      while (i >= 0) {
+        if (heads.index.names[i] == head && util.str_eq_at(s, at, labels[i])) {
+          m = mark(m, i);
+        }
+        i = heads.index.next[i];
+      }
+    }
+  }
+  return m;
+}
+
+function references(body: irtables.LowerResult, names: util.NameIndex, labels: string[], heads: Heads, own m: Marked): Marked {
   if (!body.ok || body.superseded) {
     return m;
   }
@@ -28,12 +80,8 @@ function references(body: irtables.LowerResult, names: util.NameIndex, labels: s
       m = mark(m, names.find(ir.const_struct_fn_body(op.str)));
     }
     // Constants can nest function values. Dynamic dispatch stores several names.
-    if ((op.kind_tag == ir.K_CONST_STRUCT || op.kind_tag == ir.K_DYN_DISPATCH) && util.contains(op.str, infix)) {
-      for i in 0..labels.len() {
-        if (!m.live[i] && labels[i] != "" && util.contains(op.str, labels[i])) {
-          m = mark(m, i);
-        }
-      }
+    if (op.kind_tag == ir.K_CONST_STRUCT || op.kind_tag == ir.K_DYN_DISPATCH) {
+      m = mark_contained(m, op.str, labels, heads);
     }
   }
   return m;
@@ -48,12 +96,7 @@ pub function select(declarations: irtables.LowerResult[], extra: irtables.LowerR
     m = Marked { ...m, live: m.live.append(false) };
   }
   let names = util.name_index(labels);
-  let infix = util.NAME_SEP;
-  for label in labels {
-    if (!util.contains(label, infix)) {
-      infix = "";
-    }
-  }
+  let heads = heads_of(labels);
   let i = 0;
   while (i < extra.len()) {
     let typed = false;
@@ -66,12 +109,12 @@ pub function select(declarations: irtables.LowerResult[], extra: irtables.LowerR
     i += 1;
   }
   for body in declarations {
-    m = references(body, names, labels, infix, m);
+    m = references(body, names, labels, heads, m);
   }
   let at = 0;
   while (at < m.queue.len()) {
     let body = extra[m.queue[at]];
-    m = references(body, names, labels, infix, m);
+    m = references(body, names, labels, heads, m);
     at += 1;
   }
   let kept = Kept { bodies: [], indices: [] };

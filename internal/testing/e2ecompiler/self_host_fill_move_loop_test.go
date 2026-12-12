@@ -146,6 +146,29 @@ const fillMoveLoopFunctions = `@noinline function fill8(own a: u8[], at: i32, n:
   for i in at..at + n { a = seti16(a, i, v); }
   return a;
 }
+@noinline function rfill32(own a: i32[], at: i32, n: i32, v: i32): i32[] {
+  for i in at..at + n { a = set32(a, i, v); }
+  return a;
+}
+@noinline function fill64v(own a: i64[], at: i32, n: i32, v: i64): i64[] {
+  for i in at..at + n { a = a.with(i, v); }
+  return a;
+}
+@noinline function set64(own a: i64[], i: i32, v: i64): i64[] { return a.with(i, v); }
+@noinline function rfill64(own a: i64[], at: i32, n: i32, v: i64): i64[] {
+  for i in at..at + n { a = set64(a, i, v); }
+  return a;
+}
+@noinline function seq64(n: i32): i64[] {
+  let a: i64[] = [];
+  for i in 0..n { a = a.append(i as i64 * 1000000007i64 - 5i64); }
+  return a;
+}
+@noinline function same64(a: i64[], b: i64[]): boolean {
+  if (a.len() != b.len()) { return false; }
+  for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
+  return true;
+}
 @noinline function seq16(n: i32): u16[] {
   let a: u16[] = [];
   for i in 0..n { a = a.append((i * 653 + 3) as u16); }
@@ -248,6 +271,12 @@ const fillMoveLoopMain = `function main(): i32 {
       if (!same16(fill16(seq16(64), at, n, 40000 as u16), rfill16(seq16(64), at, n, 40000 as u16))) { return 14; }
       if (!same16(fill16(seq16(64), at, n, 0 as u16), rfill16(seq16(64), at, n, 0 as u16))) { return 15; }
       if (!samei16(filli16(seqi16(64), at, n, (0 - 7) as i16), rfilli16(seqi16(64), at, n, (0 - 7) as i16))) { return 16; }
+      for v32 in [0, 0 - 1, 16843009, 0 - 7, 65535, 16777216] {
+        if (!same32(fill32(seq32(64), at, n, v32), rfill32(seq32(64), at, n, v32))) { return 22; }
+      }
+      for v64 in [0i64, 0i64 - 1i64, 72340172838076673i64, 7i64, 4294967295i64, 0i64 - 4294967296i64] {
+        if (!same64(fill64v(seq64(64), at, n, v64), rfill64(seq64(64), at, n, v64))) { return 23; }
+      }
     }
   }
   let ks: i32[] = [0 - 70000, 0 - 5, 0, 1, 3, 255, 4096, 32767, 32768, 32769, 65535, 65536, 70000];
