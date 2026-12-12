@@ -9,6 +9,10 @@ function branch(t: i32, f: i32): ssa.STerm {
   return ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: 0, target: 0, t: t, f: f, value: 0, targets: [] };
 }
 
+function switch_of(targets: i32[], f: i32): ssa.STerm {
+  return ssa.STerm { kind_tag: ssa.TERM_SWITCH, cond: 0, target: 0, t: 0, f: f, value: 0, targets: targets };
+}
+
 function back(): ssa.STerm {
   return ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
 }
@@ -57,6 +61,8 @@ function main(): i32 {
   failures = agrees(jump(4), [4], [4], "a jump", failures);
   failures = agrees(branch(1, 2), [1, 2], [1, 2], "a branch", failures);
   failures = agrees(branch(3, 3), [3, 3], [3], "a branch with one target", failures);
+  failures = agrees(switch_of([5, 6, 5], 6), [5, 6, 5, 6], [5, 6], "a switch with repeated targets", failures);
+  failures = agrees(switch_of([7, 8], 9), [7, 8, 9], [7, 8, 9], "a switch with distinct targets", failures);
   failures = agrees(back(), [], [], "a return", failures);
   failures = agrees(ssa.t_unreachable(), [], [], "an unreachable end", failures);
   let two = branch(1, 2);
@@ -65,6 +71,8 @@ function main(): i32 {
   let one = branch(3, 3);
   failures = check(ssa.edge_to(one, 3) == 0, "edge_to gives the first of two edges to one block", failures);
   failures = check(ssa.distinct_successor(one, 0) == 3 && ssa.distinct_successor(one, 1) == -1, "the second edge to one block is not distinct", failures);
+  let sw = switch_of([5, 6, 5], 6);
+  failures = check(ssa.distinct_successor(sw, 1) == 6 && ssa.distinct_successor(sw, 2) == -1 && ssa.distinct_successor(sw, 3) == -1, "a later edge to a block of an earlier edge is not distinct", failures);
   failures = check(ssa.edge_to(back(), 0) == -1 && !ssa.branches_to(back(), 0), "a return has no edge to block 0", failures);
   print("failures=" + util.i32_to_string(failures));
   return failures;

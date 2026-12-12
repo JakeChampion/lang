@@ -4046,8 +4046,13 @@ pub function edge_to(t: STerm, id: i32): i32 {
 // The block that edge `which` reaches, or -1 when an earlier edge reaches it.
 pub function distinct_successor(t: STerm, which: i32): i32 {
   let id = successor_id(t, which);
-  if (id < 0 || edge_to(t, id) != which) {
+  if (id < 0) {
     return -1;
+  }
+  for e in 0..which {
+    if (successor_id(t, e) == id) {
+      return -1;
+    }
   }
   return id;
 }
