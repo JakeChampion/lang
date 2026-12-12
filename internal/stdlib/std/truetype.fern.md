@@ -18,7 +18,7 @@ A CFF table can use CIDs, with a font dict for each group of glyphs. The charstr
 
 A code point that the font does not map gives glyph 0. The kerning comes from the pair adjustment lookups of the `kern` feature, both formats. Composite glyphs that join their parts at points, not at offsets, draw their parts with no offset. The hinting instructions of the font have no effect.
 
-`feature_lookups` gives the GSUB lookups of a feature for a script, from the default language system of the script. `substitute` applies one lookup to a `Run` of glyphs. It reads the lookups of the types 1 to 8 in each format. The flags of a lookup can skip glyphs by their GDEF class, their mark attachment class or a mark glyph set. A context applies the lookups of its rule, which can change the count of glyphs, as HarfBuzz does.
+`feature_lookups` gives the GSUB lookups of a feature for a script, from the default language system of the script. As in HarfBuzz, it reads the required feature and the first optional feature with the tag of the feature. `substitute` applies one lookup to a `Run` of glyphs. It reads the lookups of the types 1 to 8 in each format. The flags of a lookup can skip glyphs by their GDEF class, their mark attachment class or a mark glyph set. A context applies the lookups of its rule, which can change the count of glyphs, as HarfBuzz does.
 
 The matching of a lookup skips a default ignorable glyph, such as a ZWJ, when that glyph does not match. As in HarfBuzz, a ZWNJ in the input of a GSUB lookup stops the match. The flags of `substitute` can make a ZWJ stop it too. With `PER_SYLLABLE`, the input matches only in the syllable of its first glyph. An input does not join marks on different parts of an earlier ligature, and a ligature merges the clusters as HarfBuzz merges them. `would_substitute` tells whether the lookups of a feature apply to a sequence of glyphs, as the Indic shaper of HarfBuzz asks it.
 
@@ -83,6 +83,7 @@ The root chunk keeps the order of the declarations.
 ```fern
 <<module introduction>>=
 // This module reads TrueType fonts and draws their glyphs as coverage maps.
+import "core/cmp";
 import "std/array";
 import "std/f64";
 import "std/u64";
@@ -733,17 +734,25 @@ pub function (f: Font) has_position_feature(script: string, feature: string): bo
 // The lookups of the feature `feature` for the script `script` in the GSUB
 // or GPOS table at `t`.
 function layout_lookups(b: [u8], t: i32, script: string, feature: string): i32[] {
-  let out: i32[] = [];
+  let all: i32[] = [];
   for ft in feature_tables(b, t, script, feature) {
     for k in 0..u16_at(b, ft + 2) {
-      out = inserted(out, u16_at(b, ft + 4 + 2 * k));
+      all = all.append(u16_at(b, ft + 4 + 2 * k));
+    }
+  }
+  let out: i32[] = [];
+  for li in cmp.sort(all) {
+    if (out.len() == 0 || out[out.len() - 1] != li) {
+      out = out.append(li);
     }
   }
   return out;
 }
 
 // The offsets of the feature tables of `feature` for the script `script` in
-// the GSUB or GPOS table at `t`.
+// the GSUB or GPOS table at `t`: the required feature, and the first optional
+// feature, when each has the tag `feature`. HarfBuzz also reads only the
+// first optional feature with the tag.
 function feature_tables(b: [u8], t: i32, script: string, feature: string): i32[] {
   let out: i32[] = [];
   let ls = if (t < 0) { -1 } else { lang_sys(b, t + u16_at(b, t + 4), script) };
@@ -759,6 +768,9 @@ function feature_tables(b: [u8], t: i32, script: string, feature: string): i32[]
     let r = features + 2 + 6 * fi;
     if (fi < count && tag_is(b, r, feature)) {
       out = out.append(features + u16_at(b, r + 4));
+      if (k > 0) {
+        return out;
+      }
     }
   }
   return out;
@@ -863,28 +875,6 @@ function seq_matches(b: [u8], s: Seq, gs: i32[], from: i32): boolean {
     }
   }
   return true;
-}
-
-// The sorted `xs` with `v`, when it does not hold `v`.
-function inserted(own xs: i32[], v: i32): i32[] {
-  let n = xs.len();
-  let at = n;
-  while (at > 0 && xs[at - 1] > v) {
-    at -= 1;
-  }
-  if (at > 0 && xs[at - 1] == v) {
-    return xs;
-  }
-  if (at == n) {
-    return xs.append(v);
-  }
-  xs = xs.append(v);
-  let k = n;
-  while (k > at) {
-    xs = xs.with(k, xs[k - 1]);
-    k -= 1;
-  }
-  return xs.with(at, v);
 }
 
 // The lookup `li` of the GSUB or GPOS table at `t`.
