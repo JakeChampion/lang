@@ -5971,8 +5971,22 @@ function pruned_walk(w: Walk, tok: i32, hold: boolean): TokenRegion {
   return TokenRegion { on: true, w: wa, at: at, reach: reach };
 }
 
-function walk_assuming(w: Walk, lv: Live, p0: Progress, tok: i32, hold: boolean): Assumed {
-  let pr = pruned_walk(w, tok, hold);
+// The pruned walks of the tested tokens under each value. at[tok] is the
+// index of the walks of tok, or -1 where they are not built yet.
+struct TokenWalks { at: i32[], held: TokenRegion[], apart: TokenRegion[] }
+
+function no_token_walks(n: i32): TokenWalks {
+  return TokenWalks { at: util.minus_ones(n), held: [], apart: [] };
+}
+
+function with_token_walks(own c: TokenWalks, w: Walk, tok: i32): TokenWalks {
+  if (c.at[tok] >= 0) {
+    return c;
+  }
+  return TokenWalks { at: c.at.with(tok, c.held.len()), held: c.held.append(pruned_walk(w, tok, true)), apart: c.apart.append(pruned_walk(w, tok, false)) };
+}
+
+function walk_assuming(w: Walk, lv: Live, p0: Progress, pr: TokenRegion): Assumed {
   if (!pr.on) {
     return Assumed { ok: true, w: w, p: progress_of(w, lv), rounds: 0 };
   }
@@ -5991,7 +6005,9 @@ function walk_assuming(w: Walk, lv: Live, p0: Progress, tok: i32, hold: boolean)
 // keyed on the token, with the count of its origin under each value. Where
 // a value does not reach the load, that side is absent. The token's block
 // dominates the load, so the token has the value of the current pass.
-function token_loads(w: Walk, reach: boolean[], unproved: boolean[], maybe_at: i32[]): i32[] {
+struct TokenLoads { loads: i32[], walks: TokenWalks }
+
+function token_loads(own walks: TokenWalks, w: Walk, reach: boolean[], unproved: boolean[], maybe_at: i32[]): TokenLoads {
   let out: i32[] = [];
   while (out.len() < w.f.nvals) {
     out = out.append(absent());
@@ -6002,8 +6018,9 @@ function token_loads(w: Walk, reach: boolean[], unproved: boolean[], maybe_at: i
     if (from < 0 || count_true(decided_by(w, tok, unproved, maybe_at)) == 0) {
       continue;
     }
-    let held = pruned_walk(w, tok, true);
-    let null_tok = pruned_walk(w, tok, false);
+    walks = with_token_walks(walks, w, tok);
+    let held = walks.held[walks.at[tok]];
+    let null_tok = walks.apart[walks.at[tok]];
     for bi in 0..w.f.blocks.len() {
       if (!reach[bi] || !ssadeps.dom_holds(w.dom, bi, from)) {
         continue;
@@ -6032,7 +6049,7 @@ function token_loads(w: Walk, reach: boolean[], unproved: boolean[], maybe_at: i
       out = out.with(v, absent());
     }
   }
-  return out;
+  return TokenLoads { loads: out, walks: walks };
 }
 
 // The units the origin of `v` gives it under one value of a token:
@@ -6420,8 +6437,11 @@ function certify_graph(f0: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis,
   }
   // A finding of the walk before the twins is a finding too.
   let first: Finding[] = [];
+  let walks = no_token_walks(f.nvals);
   if (count_true(done.p.unproved) > 0) {
-    let loads = token_loads(w, reach, done.p.unproved, done.p.maybe_at);
+    let tl = token_loads(walks, w, reach, done.p.unproved, done.p.maybe_at);
+    let loads = tl.loads;
+    walks = tl.walks;
     if (any_token_load(loads)) {
       let wt = Walk { ...w, token_loads: loads };
       let again = settle(progress_of(wt, lv), wt, lv, ssa.reverse_postorder(f, at), reach, wt.takes);
@@ -6446,8 +6466,9 @@ function certify_graph(f0: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis,
         if (count_true(decides) == 0) {
           continue;
         }
-        let held = walk_assuming(w, lv, seed, tok, true);
-        let null_tok = walk_assuming(w, lv, seed, tok, false);
+        walks = with_token_walks(walks, w, tok);
+        let held = walk_assuming(w, lv, seed, walks.held[walks.at[tok]]);
+        let null_tok = walk_assuming(w, lv, seed, walks.apart[walks.at[tok]]);
         rounds = most(rounds, most(held.rounds, null_tok.rounds));
         if (held.ok && null_tok.ok) {
           findings = with_findings(findings, held.p.findings);
