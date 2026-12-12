@@ -681,14 +681,29 @@ pub function result_word(ins: SInst): boolean {
   return ins.kind_tag == FLAT_OP && ins.str == "call_word";
 }
 
-// An area_set or area_get writes or reads one word of an area. It calls nothing.
+// A ret_word puts a word of the function's result in its register.
+pub function return_word(ins: SInst): boolean {
+  return ins.kind_tag == FLAT_OP && ins.str == "ret_word";
+}
+
+// An area_set or area_get writes or reads one word of an area.
 pub function area_word(ins: SInst): boolean {
   return ins.kind_tag == FLAT_OP && (ins.str == "area_set" || ins.str == "area_get");
 }
 
-// For each position, bit n is set where a later call_word of the block still
-// reads word n from its register: from the position after the call to that
-// call_word. No other value may hold that register there.
+// A flat op that moves one word. It calls nothing.
+pub function flat_word(ins: SInst): boolean {
+  return result_word(ins) || return_word(ins) || area_word(ins);
+}
+
+function word_bit(slot: i32): i32 {
+  return if (slot >= 0 && slot < 3) { 1 << slot } else { 0 };
+}
+
+// For each position, bit n is set where word n of a result is in its
+// register: from the position after a call to a later call_word of the block
+// that reads it, and from a ret_word that writes it to the end of the block.
+// No other value may hold that register there.
 pub function result_word_masks(f: SFunc, ops: ir.Op[]): i32[] {
   let masks: i32[] = [];
   for blk in f.blocks {
@@ -698,10 +713,7 @@ pub function result_word_masks(f: SFunc, ops: ir.Op[]): i32[] {
     while (k >= 0) {
       let ins = blk.insts[k];
       if (result_word(ins)) {
-        let slot = ops[ins.imm].i32_imm;
-        if (slot >= 0 && slot < 3) {
-          held |= 1 << slot;
-        }
+        held |= word_bit(ops[ins.imm].i32_imm);
         row = row.with(k, held);
       } else if (inst_is_call(ins)) {
         held = 0;
@@ -710,13 +722,21 @@ pub function result_word_masks(f: SFunc, ops: ir.Op[]): i32[] {
       }
       k -= 1;
     }
+    let written = 0;
+    for j in 0..blk.insts.len() {
+      if (return_word(blk.insts[j])) {
+        written |= word_bit(ops[blk.insts[j].imm].i32_imm);
+      }
+      row = row.with(j, row[j] | written);
+    }
+    row = row.with(blk.insts.len(), written);
     masks = util.append_all(masks, row);
   }
   return masks;
 }
 
 function inst_is_call(ins: SInst): boolean {
-  if (result_word(ins) || area_word(ins)) {
+  if (flat_word(ins)) {
     return false;
   }
   let k = ins.kind_tag;
@@ -1956,7 +1976,7 @@ pub function regalloc_linear(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, ab
   return regalloc_linear_fixed(f, nregs, nsaved, abi_reg, abi_fixed_by_div, no_home, pref, fl, nf, nfs, ssafixed.none(), [], []);
 }
 
-// The call or area write still runs when its result has no reader. Its result
+// The call or flat word still runs when its result has no reader. Its result
 // needs no register or spill slot, and cannot prevent another value from taking one.
 function unhomed_call_results(f: SFunc, own no_home: boolean[]): boolean[] {
   while (no_home.len() < f.nvals) {
@@ -1965,7 +1985,7 @@ function unhomed_call_results(f: SFunc, own no_home: boolean[]): boolean[] {
   let uses = use_counts(f);
   for b in f.blocks {
     for ins in b.insts {
-      if ((inst_is_call(ins) || area_word(ins)) && ins.result >= 0 && uses[ins.result] == 0) {
+      if ((inst_is_call(ins) || flat_word(ins)) && ins.result >= 0 && uses[ins.result] == 0) {
         no_home = no_home.with(ins.result, true);
       }
     }
