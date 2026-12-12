@@ -37,3 +37,15 @@ httplint/range.bad	0
 httplint/range.warn	1
 httplint/fresh.bad	0
 httplint/fresh.warn	0
+
+# lane: net-tls-interop
+tls/client/openssl.bulk_mbytes_per_s	578.5
+tls/client/openssl.handshakes_per_s	98.0
+tls/client/go.bulk_mbytes_per_s	453.4
+tls/client/go.handshakes_per_s	97.1
+tls/client/rustls.handshakes_per_s	101.5
+tls/client/bssl.handshakes_per_s	101.0
+tls/server/go.bulk_mbytes_per_s	246.7
+tls/server/curl.bulk_mbytes_per_s	275.7
+tls/server/handshakes_per_s	528.2
+tls/server/resumed_handshakes_per_s	576.7
