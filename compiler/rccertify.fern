@@ -6285,6 +6285,46 @@ function unproved_under(a: Assumed, v: i32): boolean {
   return k >= 0 && a.p.unproved[k];
 }
 
+struct Agreed { p: Progress, changed: boolean }
+
+// A phi input that is `maybe` in the main walk, but that both walks of a token
+// give the same plain count, holds that count under each value of the token.
+// The walks of another token then seed their stub edges with it.
+function agreed_inputs(own seed: Progress, w: Walk, a: Assumed, b: Assumed): Agreed {
+  let changed = false;
+  for v in w.phis {
+    let at = seed.phi_at[v];
+    let bi = w.defs.block[v];
+    if (at < 0 || bi < 0) {
+      continue;
+    }
+    let blk = w.f.blocks[bi];
+    for pi in 0..blk.preds.len() {
+      if (seed.phin[at + pi] != maybe()) {
+        continue;
+      }
+      let c = input_under(a, v, blk.id, blk.preds[pi]);
+      if (c >= 0 && c <= cap() && c == input_under(b, v, blk.id, blk.preds[pi])) {
+        seed = Progress { ...seed, phin: seed.phin.with(at + pi, c) };
+        changed = true;
+      }
+    }
+  }
+  return Agreed { p: seed, changed: changed };
+}
+
+// The state that a walk gives the input of phi `v` from block `pred`, or absent.
+function input_under(x: Assumed, v: i32, block: i32, pred: i32): i32 {
+  if (block >= x.w.at.len() || x.w.at[block] < 0 || v >= x.p.phi_at.len() || x.p.phi_at[v] < 0) {
+    return absent();
+  }
+  let j = util.index_of_i32(x.w.f.blocks[x.w.at[block]].preds, pred);
+  if (j < 0) {
+    return absent();
+  }
+  return x.p.phin[x.p.phi_at[v] + j];
+}
+
 function still_unproved(own flags: boolean[], decides: boolean[], roots: i32[], a: Assumed, b: Assumed): boolean[] {
   let k = 0;
   while (k < flags.len()) {
@@ -6398,18 +6438,28 @@ function certify_graph(f0: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis,
   let rounds = done.rounds;
   if (count_true(unproved) > 0) {
     let roots = slot_roots(w);
-    for tok in tested_tokens(w, reach) {
-      let decides = decided_by(w, tok, unproved, done.p.maybe_at);
-      if (count_true(decides) == 0) {
-        continue;
+    let seed = done.p;
+    for _ in 0..2 {
+      let seeded_more = false;
+      for tok in tested_tokens(w, reach) {
+        let decides = decided_by(w, tok, unproved, done.p.maybe_at);
+        if (count_true(decides) == 0) {
+          continue;
+        }
+        let held = walk_assuming(w, lv, seed, tok, true);
+        let null_tok = walk_assuming(w, lv, seed, tok, false);
+        rounds = most(rounds, most(held.rounds, null_tok.rounds));
+        if (held.ok && null_tok.ok) {
+          findings = with_findings(findings, held.p.findings);
+          findings = with_findings(findings, null_tok.p.findings);
+          unproved = still_unproved(unproved, decides, roots, held, null_tok);
+          let agreed = agreed_inputs(seed, w, held, null_tok);
+          seed = agreed.p;
+          seeded_more = seeded_more || agreed.changed;
+        }
       }
-      let held = walk_assuming(w, lv, done.p, tok, true);
-      let null_tok = walk_assuming(w, lv, done.p, tok, false);
-      rounds = most(rounds, most(held.rounds, null_tok.rounds));
-      if (held.ok && null_tok.ok) {
-        findings = with_findings(findings, held.p.findings);
-        findings = with_findings(findings, null_tok.p.findings);
-        unproved = still_unproved(unproved, decides, roots, held, null_tok);
+      if (!seeded_more || count_true(unproved) == 0) {
+        break;
       }
     }
   }

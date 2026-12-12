@@ -1472,21 +1472,39 @@ function stage_lookups(f: truetype.Font, script: string, features: Feature[], gp
   let lookups: i32[] = [];
   let masks: i32[] = [];
   let opts: i32[] = [];
+  // Each feature gives its lookups sorted, so a merge keeps `lookups` sorted.
   for ft in features {
+    let n = lookups.len();
+    let ls: i32[] = [];
+    let ms: i32[] = [];
+    let os: i32[] = [];
+    let at = 0;
     for li in if (gpos) { f.position_lookups(script, ft.tag) } else { f.feature_lookups(script, ft.tag) } {
-      let at = 0;
-      while (at < lookups.len() && lookups[at] < li) {
+      while (at < n && lookups[at] < li) {
+        ls = ls.append(lookups[at]);
+        ms = ms.append(masks[at]);
+        os = os.append(opts[at]);
         at += 1;
       }
-      if (at < lookups.len() && lookups[at] == li) {
-        masks = masks.with(at, masks[at] | ft.mask);
-        opts = opts.with(at, opts[at] | ft.opts);
-        continue;
+      let mask = ft.mask;
+      let opt = ft.opts;
+      if (at < n && lookups[at] == li) {
+        mask |= masks[at];
+        opt |= opts[at];
+        at += 1;
       }
-      lookups = inserted_at(lookups, at, li);
-      masks = inserted_at(masks, at, ft.mask);
-      opts = inserted_at(opts, at, ft.opts);
+      ls = ls.append(li);
+      ms = ms.append(mask);
+      os = os.append(opt);
     }
+    for k in at..n {
+      ls = ls.append(lookups[k]);
+      ms = ms.append(masks[k]);
+      os = os.append(opts[k]);
+    }
+    lookups = ls;
+    masks = ms;
+    opts = os;
   }
   let prepared: truetype.PreparedLookup[] = [];
   if (prepare) {
@@ -1506,19 +1524,6 @@ function apply_lookups(f: truetype.Font, r: truetype.Run, stage: Stage, gpos: bo
     run = if (gpos) { f.position(run, stage.lookups[k], stage.masks[k], stage.opts[k]) } else { f.substitute(run, stage.lookups[k], stage.masks[k], stage.opts[k]) };
   }
   return run;
-}
-
-function inserted_at(own xs: i32[], at: i32, v: i32): i32[] {
-  let k = xs.len();
-  xs = xs.append(v);
-  if (at == k) {
-    return xs;
-  }
-  while (k > at) {
-    xs = xs.with(k, xs[k - 1]);
-    k -= 1;
-  }
-  return xs.with(at, v);
 }
 ```
 
