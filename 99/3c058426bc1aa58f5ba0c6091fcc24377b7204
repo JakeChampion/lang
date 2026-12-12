@@ -239,3 +239,26 @@ x86_64/utf8_validate.dr	31775988
 x86_64/video_qtrle.text	5046
 x86_64/video_qtrle.ir	1327217818
 x86_64/video_qtrle.dr	241207258
+
+# lane: net-soak
+soak/static.requests	68045091
+soak/static.failed	0
+soak/static.rss_warm_kb	696
+soak/static.rss_end_kb	696
+soak/static.rss_growth_kb	0
+soak/static.allocs	437943
+soak/static.live_bytes	0
+soak/echo.requests	54324629
+soak/echo.failed	0
+soak/echo.rss_warm_kb	760
+soak/echo.rss_end_kb	760
+soak/echo.rss_growth_kb	0
+soak/echo.allocs	2436255984
+soak/echo.live_bytes	0
+soak/recent.requests	41258536
+soak/recent.failed	0
+soak/recent.rss_warm_kb	680
+soak/recent.rss_end_kb	680
+soak/recent.rss_growth_kb	0
+soak/recent.allocs	571451292
+soak/recent.live_bytes	0
