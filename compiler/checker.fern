@@ -1877,20 +1877,16 @@ function cmp_method_receiver(t: typeinfo.Type): string {
 
 // No module can implement a cmp trait for a function, a dyn value or a Map.
 function no_cmp_part(t: typeinfo.Type): boolean {
-  match (t) {
-    typeinfo.TypeFunc(_) => {
-      return true;
-    },
-    typeinfo.TypeDyn(_) => {
-      return true;
-    },
-    typeinfo.TypeMap(_) => {
-      return true;
-    },
-    _ => {
-      return false;
-    }
+  if let typeinfo.TypeFunc(_) = t {
+    return true;
   }
+  if let typeinfo.TypeDyn(_) = t {
+    return true;
+  }
+  if let typeinfo.TypeMap(_) = t {
+    return true;
+  }
+  return false;
 }
 
 // cmp_parts gives the parts of a type that core/cmp compares structurally.
@@ -16042,19 +16038,13 @@ function tvar_operator_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.
 // have no `==`.
 function eq_operand_diags(b: ast.ExprBinary, t: typeinfo.Type, s: Scope): util.Diag[] {
   let why = "";
-  match (t) {
-    typeinfo.TypeFunc(_) => {
-      why = "a function value has no equality";
-    },
-    typeinfo.TypeDyn(_) => {
-      why = "a dyn value has no equality; downcast it with `as?` first";
-    },
-    _ => {
-      let name = unmet_tvar(t, "eq", s);
-      if (name != "") {
-        why = "type parameter " + name + " has no `Eq` bound; add the bound [" + name + ": cmp.Eq]";
-      }
-    }
+  let name = unmet_tvar(t, "eq", s);
+  if let typeinfo.TypeFunc(_) = t {
+    why = "a function value has no equality";
+  } else if let typeinfo.TypeDyn(_) = t {
+    why = "a dyn value has no equality; downcast it with `as?` first";
+  } else if (name != "") {
+    why = "type parameter " + name + " has no `Eq` bound; add the bound [" + name + ": cmp.Eq]";
   }
   if (why == "") {
     return [];
@@ -38277,29 +38267,8 @@ function derivable_trait_list(): string {
 // A field of a function type, a Map or a Cell has no derivable trait, and no
 // module can implement one for it.
 function derive_field_sealed(raw: string): boolean {
-  if (raw.starts_with("Map[") || raw.starts_with("Cell[") || raw.starts_with("fn(")) {
-    return true;
-  }
-  let text = raw;
-  if (text.starts_with("once ")) {
-    text = slice_unchecked(text, 5, text.len()).to_owned();
-  }
-  if (text.len() == 0 || text[0] != b'(') {
-    return false;
-  }
-  let depth = 0;
-  for i in 0..text.len() {
-    if (text[i] == b'(') {
-      depth = depth + 1;
-    } else if (text[i] == b')') {
-      depth = depth - 1;
-      if (depth == 0) {
-        let rest = slice_unchecked(text, i + 1, text.len()).to_owned().trim();
-        return rest.starts_with("=>");
-      }
-    }
-  }
-  return false;
+  let r = parser.parse_type_ref(raw);
+  return r.array_depth == 0 && (r.is_fn || r.base == "Map" || r.base == "Cell");
 }
 
 function e021_derive_one_diag(mod: parser.Module, tr: string, tname: string, labels: string[], ftys: string[], tps: string[], ln: i32, cl: i32): util.Diag[] {
@@ -38393,11 +38362,11 @@ function derive_field_text(field: ast.StructFieldDecl): string {
     return field.type_name;
   }
   let params = "";
-  for i in 0..field.fn_param_types.len() {
-    if (i > 0) {
-      params = params + ", ";
+  for p in field.fn_param_types {
+    if (params != "") {
+      params += ", ";
     }
-    params = params + field.fn_param_types[i];
+    params += p;
   }
   return "(" + params + ") => " + field.fn_ret;
 }
