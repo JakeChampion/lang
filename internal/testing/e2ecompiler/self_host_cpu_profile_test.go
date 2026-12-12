@@ -2,6 +2,7 @@ package e2ecompiler
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -108,6 +109,47 @@ func TestSelfHostCPUProfile(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Each frame of a long chain must name its own function, not a neighbour in
+// the symbol table.
+func TestSelfHostCPUProfileNamesEachFrame(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	const depth = 40
+	var src, chain strings.Builder
+	src.WriteString("import \"std/i64\";\n")
+	chain.WriteString("_start;__fn_main")
+	for i := 0; i < depth; i++ {
+		fmt.Fprintf(&src, "@noinline function link%d(seed: i64): i64 { return link%d(seed + 1) + 1; }\n", i, i+1)
+		fmt.Fprintf(&chain, ";__fn_link%d", i)
+	}
+	fmt.Fprintf(&src, "@noinline function link%d(seed: i64): i64 {\n", depth)
+	src.WriteString(`  let x: i64 = seed;
+  let i: i32 = 0;
+  while (i < 600000000) {
+    x = (x * 1664525 + 1013904223) ^ (i as i64);
+    i = i + 1;
+  }
+  return x;
+}
+function main(): i32 { print(link0(args().len() as i64).to_string()); return 7; }
+`)
+	fmt.Fprintf(&chain, ";__fn_link%d 1", depth)
+	bin := compileCPUProfile(t, cli, src.String(), "x86-64-linux", "cpu")
+	_, stderr := runCPUProfile(t, runX86_64Bin(cli.runner, bin), 7)
+	rows := strings.Split(strings.TrimSpace(stderr), "\n")
+	if len(rows) < 4 {
+		t.Fatalf("too few samples:\n%s", stderr)
+	}
+	hot := 0
+	for _, row := range rows[1:] {
+		if row == chain.String() {
+			hot++
+		}
+	}
+	if hot*4 < (len(rows)-1)*3 {
+		t.Fatalf("only %d/%d rows are the chain %q:\n%s", hot, len(rows)-1, chain.String(), stderr)
 	}
 }
 
