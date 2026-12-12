@@ -18,7 +18,7 @@ pub function sink(f: ssasem.Func): Sunk {
   // Merge twins whose children stay live before a re-read can split them.
   // A spend can justify a merge only after the call modes are inferred.
   let ru = reuse(f, false, facts);
-  let sk = sink_rereads(ru.f, false, facts);
+  let sk = sink_rereads(ru.f, false, facts, ru.reads);
   return Sunk { f: sk.f, reread: ru.reread + sk.reread };
 }
 
@@ -255,14 +255,16 @@ pub function sink_past_lent(f: ssasem.Func, facts: ssadeps.Facts): Sunk {
   if (ru.reread > 0) {
     facts = ssadeps.unchecked();
     // A merge can undo a re-read of `sink`.
-    let again = sink_rereads(ru.f, false, facts);
-    ru = Sunk { f: again.f, reread: ru.reread + again.reread };
+    let again = sink_rereads(ru.f, false, facts, None);
+    ru = Reused { f: again.f, reread: ru.reread + again.reread, reads: None };
   }
   let moved = moves_past_lent(ru.f);
+  let known = ru.reads;
   if (moved.reread > 0) {
     facts = ssadeps.unchecked();
+    known = None;
   }
-  let sk = sink_rereads(moved.f, true, facts);
+  let sk = sink_rereads(moved.f, true, facts, known);
   if (sk.reread > 0) {
     facts = ssadeps.unchecked();
   }
@@ -376,15 +378,18 @@ function moved_down(insts: ssa.SInst[], i: i32, to: i32): ssa.SInst[] {
   return out;
 }
 
-function reuse(f: ssasem.Func, inferred: boolean, facts: ssadeps.Facts): Sunk {
+// `reads` holds the reads of `f` where reuse found them and did not change `f`.
+struct Reused { f: ssasem.Func, reread: i32, reads: Option[Reads] }
+
+function reuse(f: ssasem.Func, inferred: boolean, facts: ssadeps.Facts): Reused {
   let g = f.graph;
   let at = projection_blocks(g, f.values);
   if (at.len() == 0 || !repeated_across(g, f.values, at)) {
-    return Sunk { f: f, reread: 0 };
+    return Reused { f: f, reread: 0, reads: None };
   }
   let rd = reads_of(f, at, inferred, facts);
   if (!rd.flow.ok) {
-    return Sunk { f: f, reread: 0 };
+    return Reused { f: f, reread: 0, reads: Some(rd) };
   }
   let reads = counted_reads(g, f.values);
   let slots = semcse.read_slots(reads);
@@ -399,9 +404,9 @@ function reuse(f: ssasem.Func, inferred: boolean, facts: ssadeps.Facts): Sunk {
     }
   }
   if (n == 0) {
-    return Sunk { f: f, reread: 0 };
+    return Reused { f: f, reread: 0, reads: Some(rd) };
   }
-  return Sunk { f: semcse.replaced(f, same), reread: n };
+  return Reused { f: semcse.replaced(f, same), reread: n, reads: None };
 }
 
 function counted_reads(g: ssa.SFunc, values: typeinfo.Type[]): ssa.SInst[] {
@@ -436,13 +441,17 @@ function field_kept_apart(rd: Reads, r: ssa.SInst, bi: i32): boolean {
   return r.kind_tag == ssasem.record_get() && rd.field[r.args[0]] < 0 && !ssalive.live_out_has(rd.flow, bi, r.result);
 }
 
-function sink_rereads(f: ssasem.Func, lent: boolean, facts: ssadeps.Facts): Sunk {
+// `known` holds the reads of `f` with the same `lent` and `facts`, or none.
+function sink_rereads(f: ssasem.Func, lent: boolean, facts: ssadeps.Facts, known: Option[Reads]): Sunk {
   let g = f.graph;
   let at = crossing_projections(g, f.values);
   if (at.len() == 0) {
     return Sunk { f: f, reread: 0 };
   }
-  let rd = reads_of(f, at, lent, facts);
+  let rd = match (known) {
+    Some(r) => r,
+    None => reads_of(f, at, lent, facts),
+  };
   if (!rd.flow.ok) {
     return Sunk { f: f, reread: 0 };
   }
