@@ -67,6 +67,14 @@ var swapCases = []struct{ name, body string }{
   if (__heap_alloc_count() - before != 0i64) { return 97; }
   let r: i32 = xs[1999].len() * 10 + xs[0].len();
   if (xs[1999] != "d0" || xs[0] != "d1") { return 98; }`},
+	{"loop-to-the-previous-slot", `  let xs: string[] = names(5);
+  let j: i32 = xs.len() - 1;
+  while (j > 0) {
+    xs = xs.swap(j - 1, j);
+    j = j - 1;
+  }
+  let r: i32 = xs.len();
+  if (xs[0] != "d4" || xs[1] != "d0" || xs[4] != "d3") { return 98; }`},
 }
 
 const swapHelpers = `import "core/int";

@@ -134,6 +134,7 @@ A `Socket` held as a `Socket` is refused the same way.
 | A borrowed callback, a lambda, a declared function or an `own` callback in a value passed to an `own` parameter, a use of the value before the close, and a use after the close of a part of a result that does not hold the closure | accepted | `callback_in_an_owned_value` |
 | A local that holds a call result with a cell of a borrowed argument, where the cell can hold a handle, passed to an `own` parameter | `E051` | `diag_e051_call_result_holds_a_borrowed_cell_of_a_handle` |
 | A call result with a function value or a cell of plain data of a borrowed argument, passed to an `own` parameter | accepted | `a_call_result_with_a_function_value_or_a_data_cell_is_owned` |
+| An `own` array of a type parameter that takes a copy of its own element, as in `a = a.append(a[0])` | `E051` | `diag_e051_generic_update_puts_one_element_in_two_places` |
 | A call result with a cell of plain data of a borrowed argument, as an `own` result or a nested argument to an `own` parameter | accepted | `own_call_result_holds_a_cell_of_data_of_an_argument` |
 | The `own` result of a callback, used after the consume of an argument that can hold a handle of its kind | accepted | `an_owned_callback_result_takes_no_loan` |
 | A destructured name, the payload of `?` and the result of a closure, used before the close, and a destructured name of plain data or of another handle used after the close | accepted | `handle_holders_used_before_the_close` |
