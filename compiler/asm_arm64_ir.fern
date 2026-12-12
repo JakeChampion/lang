@@ -1970,32 +1970,13 @@ function ssa_cold_fixed(f: ssa.SFunc, r: irtables.Lowered, cold: i32[], deny: i6
   return ssafixed.with_deny(ssafixed.with_clobbers(ssafixed.table(0, ssa_nregs(), ssa_word_masks(f, r)), 0, ssa_nregs(), masks), deny);
 }
 
-// A ret_word writes word n of the result to x(n+1) at once, so from there to
-// the end of its block no other value may live in that register. A call_word
-// reads word n from x(n+1), which holds it from the call to that call_word.
+// Word n of a result is in x(n+1), which the allocator holds at index 8 + n.
 function ssa_word_masks(f: ssa.SFunc, r: irtables.Lowered): i32[] {
-  let words = ssa.result_word_masks(f, r.ops);
   let masks: i32[] = [];
-  for blk in f.blocks {
-    let held = 0;
-    for ins in blk.insts {
-      masks = masks.append(held | words[masks.len()] << 8);
-      if (ins.kind_tag == ssa.FLAT_OP && r.ops[ins.imm].kind_tag == ir.K_RET_WORD) {
-        held |= ssa_ret_word_mask(r.ops[ins.imm].i32_imm);
-      }
-    }
-    masks = masks.append(held);
+  for w in ssa.result_word_masks(f, r.ops) {
+    masks = masks.append(w << 8);
   }
   return masks;
-}
-
-// The allocator holds x1 to x3 at indices 8 to 10. Word n returns in x(n+1),
-// and a word past x3 is in no register the allocator hands out.
-function ssa_ret_word_mask(n: i32): i32 {
-  if (n < 0 || n > 2) {
-    return 0;
-  }
-  return 1 << 8 + n;
 }
 
 struct ColdSaves { by_pos: i32[], by_val: i32[], any: boolean }
@@ -6775,6 +6756,14 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmc
     s = ssa_load(reg_of, ins.args[0], a, s);
     s = ssa_ldst(s, true, d, a, 8 * r.ops[ins.imm].i32_imm);
     return ssa_store(reg_of, ins.result, d, s);
+  }
+  if (kind == ir.K_AREA_SET) {
+    let a = ssa_src(reg_of, ins.args[0], "x4");
+    s = ssa_load(reg_of, ins.args[0], a, s);
+    let b = ssa_src(reg_of, ins.args[1], "x5");
+    s = ssa_load(reg_of, ins.args[1], b, s);
+    s = ssa_ldst(s, false, b, a, 8 * r.ops[ins.imm].i32_imm);
+    return ssa_store(reg_of, ins.result, b, s);
   }
   if (ir.native_word_identity(kind)) {
     if (reg_of[ins.result] == -1) {
