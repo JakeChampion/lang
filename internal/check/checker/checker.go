@@ -3954,6 +3954,12 @@ func (c *checker) checkDynMethodCall(n *ast.Call, fa *ast.FieldAccess, dt ast.Dy
 			fa.Field, demangle(ownerTrait), dt.String())
 		return nil
 	}
+	if len(tm.TypeParams) > 0 {
+		c.errfCode(fa.FieldPos, "E021",
+			"method %q has its own type parameters, so it cannot be called through a `%s` value: call it on a concrete type",
+			fa.Field, dt.String())
+		return nil
+	}
 	if td := c.info.Traits[ownerTrait]; td != nil && len(td.TypeParams) > 0 {
 		var args []ast.Type
 		for i, tr := range dt.Traits {

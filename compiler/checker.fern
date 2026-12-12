@@ -15121,6 +15121,9 @@ function dyn_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, traits: strin
       if (m.params.len() == 0 || !m.params[0].recv) {
         return [];
       }
+      if (m.all_type_params.len() > 0) {
+        return [dg_at("E021", "method \"" + mfa.field + "\" has its own type parameters, so it cannot be called through a `dyn " + traits + "` value: call it on a concrete type", mfa.line, mfa.col)];
+      }
       let want = m.params.len() - 1;
       if (c.args.len() != want) {
         return [dg_at("E004", util.arity_message("method \"" + mfa.field + "\"", want, c.args.len(), "argument"), c.line, c.col)];

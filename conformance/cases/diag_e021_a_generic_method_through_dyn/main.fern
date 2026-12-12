@@ -1,0 +1,24 @@
+// A trait method with its own type parameters has no slot in the vtable
+// of a `dyn` value, so a call through `dyn` is refused.
+trait Pick {
+  function (self: Self) name(): string;
+  function (self: Self) pick[T](x: T): T {
+    return x;
+  }
+}
+
+struct A {
+  n: i32,
+}
+
+impl Pick for A {
+  function (self: A) name(): string {
+    return "a";
+  }
+}
+
+function main(): void {
+  let d: dyn Pick = A { n: 1 };
+  print(d.name());
+  print(d.pick("s"));
+}
