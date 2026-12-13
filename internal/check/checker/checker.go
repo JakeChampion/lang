@@ -5561,16 +5561,22 @@ func demangle(s string) string {
 }
 
 func (c *checker) checkOpaqueAccess(sd *ast.StructDecl, pos ast.Position, what string) {
+	if c.opaqueElsewhere(sd) {
+		c.errfCode(pos, "E021", "cannot %s opaque type %s outside the module that defines it", what, demangle(sd.Name))
+	}
+}
+
+// opaqueElsewhere reports whether sd is opaque and the current body is outside
+// the module that declares it.
+func (c *checker) opaqueElsewhere(sd *ast.StructDecl) bool {
 	if sd == nil || !sd.Opaque || sd.SourceModule == "" {
-		return
+		return false
 	}
 	cur := ""
 	if c.current != nil {
 		cur = c.current.BodyModule()
 	}
-	if cur != sd.SourceModule {
-		c.errfCode(pos, "E021", "cannot %s opaque type %s outside the module that defines it", what, demangle(sd.Name))
-	}
+	return cur != sd.SourceModule
 }
 
 func containsString(xs []string, s string) bool {
@@ -15195,9 +15201,9 @@ func (c *checker) fieldAccessType(n *ast.FieldAccess, s *scope, tt ast.Type) ast
 		}
 		return nil
 	}
-	c.checkOpaqueAccess(sd, n.P, "access a field of")
 	for _, f := range sd.Fields {
 		if f.Name == n.Field {
+			c.checkOpaqueAccess(sd, n.P, "access a field of")
 			if len(sd.TypeParams) > 0 && len(st.Args) == len(sd.TypeParams) {
 				sub := make(map[string]ast.Type, len(sd.TypeParams))
 				for i, tp := range sd.TypeParams {
@@ -15208,9 +15214,11 @@ func (c *checker) fieldAccessType(n *ast.FieldAccess, s *scope, tt ast.Type) ast
 			return f.Type
 		}
 	}
-	declared := make([]string, 0, len(sd.Fields))
-	for _, df := range sd.Fields {
-		declared = append(declared, df.Name)
+	var declared []string
+	if !c.opaqueElsewhere(sd) {
+		for _, df := range sd.Fields {
+			declared = append(declared, df.Name)
+		}
 	}
 	prefix := st.Name + "."
 	var methodNames []string

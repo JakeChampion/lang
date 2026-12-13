@@ -2623,8 +2623,12 @@ function bind_struct_destr_fields(out: Scope, v: ast.StmtVar, whole: typeinfo.Ty
   return out;
 }
 
+function opaque_elsewhere(sig: StructSig, s: Scope): boolean {
+  return sig.opaque && sig.module != s.fn_module;
+}
+
 function opaque_access_diags(sig: StructSig, s: Scope, what: string, line: i32, col: i32): util.Diag[] {
-  if (!sig.opaque || sig.module == s.fn_module) {
+  if (!opaque_elsewhere(sig, s)) {
     return [];
   }
   return [dg_at("E021", "cannot " + what + " opaque type " + util.demangle(sig.name) + " outside the module that defines it", line, col)];
@@ -16878,8 +16882,9 @@ function call_diags_field_access(fa: ast.ExprFieldAccess, s: Scope, out: util.Di
   match (ot) {
     typeinfo.TypeStruct(sn) => {
       if let Some(fsig) = s.lookup_struct(sn.name) {
-        out = util.append_diags(out, opaque_access_diags(fsig, s, "access a field of", fa.line, fa.col));
-        if (!util.has_str(fsig.field_names, fa.field)) {
+        if (util.has_str(fsig.field_names, fa.field)) {
+          out = util.append_diags(out, opaque_access_diags(fsig, s, "access a field of", fa.line, fa.col));
+        } else {
           out = out.append(s.member_fix(dg_at("E043", "struct " + util.demangle(sn.name) + " has no field or method \"" + fa.field + "\"", fa.line, fa.col), fa, fsig));
         }
       }
@@ -19233,7 +19238,8 @@ function literal_field_fix(d: util.Diag, sl: ast.ExprStructLit, i: i32, fields: 
 }
 
 function (s: Scope) member_fix(d: util.Diag, fa: ast.ExprFieldAccess, st: StructSig): util.Diag {
-  return access_fix(d, fa, util.append_all(st.field_names, s.methods_in_namespace(st.name)));
+  let fields: string[] = if (opaque_elsewhere(st, s)) { [] } else { st.field_names };
+  return access_fix(d, fa, util.append_all(fields, s.methods_in_namespace(st.name)));
 }
 
 function access_fix(d: util.Diag, fa: ast.ExprFieldAccess, members: string[]): util.Diag {
