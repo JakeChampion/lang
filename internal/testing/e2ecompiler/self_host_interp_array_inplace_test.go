@@ -77,15 +77,24 @@ func TestSelfHostInterpArrayInPlace(t *testing.T) {
 	// gives the array to the write with no second holder.
 	for _, shape := range interpArrayFillShapes {
 		t.Run("scale-"+shape.name, func(t *testing.T) {
+			// The best CPU time of three runs. Other tests share the
+			// machine, so one wall time can be twice the usual.
 			fill := func(n int) time.Duration {
-				src := fmt.Sprintf(shape.src, n, n-1)
-				start := time.Now()
-				if got := runDriverExit(t, runner, driverBin, []byte(src)); got != 7 {
-					t.Fatalf("fill of %d elements exited %d, want 7", n, got)
+				src := []byte(fmt.Sprintf(shape.src, n, n-1))
+				best := time.Duration(0)
+				for range 3 {
+					state := runDriverState(t, runner, driverBin, src)
+					if got := state.ExitCode(); got != 7 {
+						t.Fatalf("fill of %d elements exited %d, want 7", n, got)
+					}
+					if took := state.UserTime() + state.SystemTime(); best == 0 || took < best {
+						best = took
+					}
 				}
-				return time.Since(start)
+				return best
 			}
 			small, large := fill(20000), fill(80000)
+			t.Logf("20000 elements: %v, 80000 elements: %v", small, large)
 			if large > 8*small {
 				t.Errorf("a fill of 80000 elements took %v and 20000 took %v: the writes copy the array", large, small)
 			}

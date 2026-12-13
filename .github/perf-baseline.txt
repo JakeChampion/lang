@@ -355,7 +355,7 @@ aarch64/draw_rgba.ir	103235875
 aarch64/draw_rgba.dr	6867517
 aarch64/jpeg_decode.text	17545
 aarch64/jpeg_decode.ir	277981954
-aarch64/jpeg_decode.dr	35382314
+aarch64/jpeg_decode.dr	34687533
 aarch64/draw_image.text	1988
 aarch64/draw_image.ir	13197442
 aarch64/draw_image.dr	2219913
@@ -370,7 +370,7 @@ x86_64/draw_scaled.ir	283269809
 x86_64/draw_scaled.dr	66710656
 x86_64/draw_shapes.text	3373
 x86_64/draw_shapes.ir	91768435
-x86_64/draw_shapes.dr	8658643
+x86_64/draw_shapes.dr	8527722
 aarch64/draw_shapes.text	3225
-aarch64/draw_shapes.ir	67478974
-aarch64/draw_shapes.dr	8734213
+aarch64/draw_shapes.ir	66714886
+aarch64/draw_shapes.dr	8210529

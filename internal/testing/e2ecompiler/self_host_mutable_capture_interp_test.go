@@ -71,6 +71,11 @@ func TestSelfHostMutableScalarCaptureInterp(t *testing.T) {
 
 func runDriverExit(t *testing.T, runner []string, bin string, src []byte) int {
 	t.Helper()
+	return runDriverState(t, runner, bin, src).ExitCode()
+}
+
+func runDriverState(t *testing.T, runner []string, bin string, src []byte) *os.ProcessState {
+	t.Helper()
 	var cmd *exec.Cmd
 	if len(runner) == 0 {
 		cmd = exec.Command(bin)
@@ -82,5 +87,5 @@ func runDriverExit(t *testing.T, runner []string, bin string, src []byte) int {
 	if cmd.ProcessState == nil {
 		t.Fatal("driver did not run")
 	}
-	return cmd.ProcessState.ExitCode()
+	return cmd.ProcessState
 }
