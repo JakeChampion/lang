@@ -43147,7 +43147,95 @@ function vb_literal_dest(body: ast.Stmt[], name: string, dest: string, s: Scope)
 
 // vb_literal_settles is true when the literal e of type t settles to want.
 function vb_literal_settles(e: ast.Expr, t: typeinfo.Type, want: typeinfo.Type, s: Scope): boolean {
-  return settles_to_dest(e, want, s) || struct_lit_yields(e, t, want, s, true);
+  return settles_to_dest(e, want, s) || struct_lit_yields(e, t, want, s, true) || vb_block_settles(e, want, s);
+}
+
+// vb_block_settles is true when e is a value block whose local takes want.
+function vb_block_settles(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  if (!parser.is_value_block(c)) {
+    return false;
+  }
+  let body = parser.vb_body(c);
+  let name = vb_local_name(body);
+  let dest = vb_dest_of(want, s);
+  if (name.len() == 0 || dest.len() == 0) {
+    return false;
+  }
+  return type_eq(vb_literal_dest(body, name, dest, s), want);
+}
+
+// vb_dest_of is the spelling that names want as a value block destination.
+function vb_dest_of(want: typeinfo.Type, s: Scope): string {
+  let tag = vb_local_tag(want);
+  if (tag.len() > 0) {
+    return tag;
+  }
+  return vb_annotation_of(want, s);
+}
+
+// vb_retype_arms gives dest to each value block that an arm of c returns.
+function vb_retype_arms(c: ast.ExprCall, body: ast.Stmt[], dest: string, s: Scope): ast.Expr {
+  let e: ast.Expr = ast.ExprCall(c);
+  if (dest.len() == 0) {
+    return e;
+  }
+  let ast.ExprLambda(lm) = c.callee else {
+    return e;
+  };
+  return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: vb_retype_tails(body, dest, s) }) });
+}
+
+function vb_retype_tails(body: ast.Stmt[], dest: string, s: Scope): ast.Stmt[] {
+  if (body.len() == 0) {
+    return body;
+  }
+  let at = body.len() - 1;
+  let last = body[at];
+  if let ast.StmtReturn(r) = last {
+    return body.with(at, ast.StmtReturn(ast.StmtReturn { ...r, value: vb_retype_dest(r.value, s, dest) }));
+  }
+  if let ast.StmtIf(f) = last {
+    return body.with(at, ast.StmtIf(ast.StmtIf { ...f, then_body: vb_retype_tails(f.then_body, dest, s), else_body: vb_retype_tails(f.else_body, dest, s) }));
+  }
+  if let ast.StmtMatch(m) = last {
+    let arms: ast.MatchArm[] = [];
+    for arm in m.arms {
+      arms = arms.append(ast.MatchArm { ...arm, body: vb_retype_tails(arm.body, dest, s) });
+    }
+    return body.with(at, ast.StmtMatch(ast.StmtMatch { ...m, arms: arms }));
+  }
+  return body;
+}
+
+// vb_retype_stores retypes each value block that the local name stores.
+function vb_retype_stores(stmts: ast.Stmt[], name: string, dest: string, s: Scope): ast.Stmt[] {
+  let out: ast.Stmt[] = [];
+  for st in stmts {
+    out = out.append(vb_retype_store(st, name, dest, s));
+  }
+  return out;
+}
+
+function vb_retype_store(st: ast.Stmt, name: string, dest: string, s: Scope): ast.Stmt {
+  if let ast.StmtAssign(a) = st {
+    if (a.target == name) {
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: vb_retype_dest(a.value, s, dest) });
+    }
+  }
+  if let ast.StmtIf(f) = st {
+    return ast.StmtIf(ast.StmtIf { ...f, then_body: vb_retype_stores(f.then_body, name, dest, s), else_body: vb_retype_stores(f.else_body, name, dest, s) });
+  }
+  if let ast.StmtMatch(m) = st {
+    let arms: ast.MatchArm[] = [];
+    for arm in m.arms {
+      arms = arms.append(ast.MatchArm { ...arm, body: vb_retype_stores(arm.body, name, dest, s) });
+    }
+    return ast.StmtMatch(ast.StmtMatch { ...m, arms: arms });
+  }
+  return st;
 }
 
 // vb_retype_at retypes a value block where a value of type want is expected.
@@ -43167,9 +43255,12 @@ function vb_retype_dest(e: ast.Expr, s: Scope, dest: string): ast.Expr {
       let body = parser.vb_body(c);
       let name = vb_local_name(body);
       if (name.len() == 0) {
-        return e;
+        return vb_retype_arms(c, body, dest, s);
       }
       let want = vb_literal_dest(body, name, dest, s);
+      if (!is_unknown(want)) {
+        body = vb_retype_stores(body, name, dest, s);
+      }
       if (is_unknown(want)) {
         want = vb_store_type(body, name, s);
       }
@@ -45534,6 +45625,18 @@ function lit_link(st: LitInfer, ids: i32[]): LitInfer {
   return out;
 }
 
+// lit_mark_float makes the open group of the literal id k a float group.
+function lit_mark_float(st: LitInfer, k: i32): LitInfer {
+  if (k < 0) {
+    return st;
+  }
+  let root = lit_find(st, k);
+  if (st.width[root] != LIT_OPEN_WIDTH) {
+    return st;
+  }
+  return LitInfer { ...st, width: st.width.with(root, LIT_FLOAT_LITERAL_WIDTH) };
+}
+
 // lit_float_group is true when one of ids is a float group. A copy of a float
 // local joins that group as a float.
 function lit_float_group(st: LitInfer, ids: i32[]): boolean {
@@ -46207,11 +46310,15 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
   // The hidden local of an `if let` holds the value itself, so it takes a
   // declared float type.
   let stored_float = value_local_body(vb.body) && is_float(want) && settled_number(want);
+  let cur = lambda_body_scope(vb, s);
+  let out = st;
+  if (is_float(want) && settled_number(want) && !stored_float) {
+    out = lit_stored_float_tails(vb.body, want, cur, out);
+  }
   if (is_unknown(want) || is_float(want) && !stored_float) {
     want = check_expr(ast.ExprCall(c), lit_typed_scope(s, st));
   }
-  let cur = lambda_body_scope(vb, s).with_block_ret(want);
-  let out = st;
+  cur = cur.with_block_ret(want);
   let last = vb.body.len() - 1;
   for i in 0..last {
     let (ns, nst) = lit_stmt(vb.body[i], cur, out);
@@ -46225,6 +46332,37 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
     return lit_demand(r.value, want, cur, lit_float_demand(r.value, want, cur, out));
   }
   return lit_value_branch(vb.body[last], want, cur, out);
+}
+
+// lit_stored_float_tails gives the float want to each `if let` value that
+// an arm of body gives, because its hidden local holds the value itself.
+function lit_stored_float_tails(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if (body.len() == 0) {
+    return st;
+  }
+  let cur = s;
+  for i in 0..body.len() - 1 {
+    cur = bind_stmt(body[i], cur);
+  }
+  let last = body[body.len() - 1];
+  if let ast.StmtReturn(r) = last {
+    if let ast.ExprCall(c) = r.value {
+      if (parser.is_value_block(c) && value_local_body(parser.vb_body(c))) {
+        return lit_value_block(c, want, cur, st);
+      }
+    }
+    return st;
+  }
+  if let ast.StmtIf(f) = last {
+    return lit_stored_float_tails(f.else_body, want, cur, lit_stored_float_tails(f.then_body, want, cur, st));
+  }
+  if let ast.StmtMatch(m) = last {
+    let whole = check_expr(m.scrutinee, cur);
+    for arm in m.arms {
+      st = lit_stored_float_tails(arm.body, want, annotate_arm_scope(arm, cur, whole), st);
+    }
+  }
+  return st;
 }
 
 function lit_value_branch(stmt: ast.Stmt, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
@@ -47524,14 +47662,11 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       }
       let (seed2, ids2, ast2) = lit_seed(a.value, s, st);
       if (seed2) {
-        let linked = lit_link(lit_call_literals(a.value, s, ast2, tk), lit_not_wide(ids2).append(tk));
+        let marked = lit_call_literals(a.value, s, ast2, tk);
         if (parser.is_value_local_name(a.target) && value_leaf_any(a.value, float_literal_tree)) {
-          let root = lit_find(linked, tk);
-          if (linked.width[root] == LIT_OPEN_WIDTH) {
-            linked = LitInfer { ...linked, width: linked.width.with(root, LIT_FLOAT_LITERAL_WIDTH) };
-          }
+          marked = lit_mark_float(marked, tk);
         }
-        return (s, linked);
+        return (s, lit_link(marked, lit_not_wide(ids2).append(tk)));
       }
       let walked = lit_expr(a.value, s, st);
       if (parser.is_value_local_name(a.target)) {

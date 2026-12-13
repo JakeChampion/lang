@@ -97,6 +97,10 @@ func TestLiteralPartsOfACompositeSettleAtFirstUse(t *testing.T) {
 		{"struct branches in arrays", "struct P[T] { x: T }\nfunction main(): i32 { let n = 3; let a: P[f32][] = if (n > 1) { [P { x: 1 }] } else { [P { x: 0.5 }] }; let q = if (n > 1) { [P { x: 1 }] } else { [P { x: 0.5 }] }; let z: P[f32][] = q; return 0; }\n", ""},
 		{"struct branches in tuples", "struct P[T] { x: T }\nfunction main(): i32 { let n = 3; let t: (P[f32], i32) = if (n > 1) { (P { x: 1 }, 1) } else { (P { x: 0.5 }, 2) }; return 0; }\n", ""},
 		{"struct branches with a wide integer", "struct P[T] { x: T }\nfunction main(): i32 { let n = 3; let q: P[i64][] = if (n > 1) { [P { x: 1 }] } else { [P { x: 3000000000 }] }; return 0; }\n", ""},
+		{"else if let chain of int literals", "function main(): i32 { let o = Some(1); let q: f32 = if let Some(v) = o { 16777217 } else if let None = o { 1 } else { 2 }; return 0; }\n", ""},
+		{"else if let chain of int and float literals", "function main(): i32 { let o = Some(1); let r = if let Some(v) = o { 16777217 } else if let None = o { 0.5 } else { 2 }; let z: f32 = r; return 0; }\n", ""},
+		{"if let value in a match arm", "function main(): i32 { let o = Some(1); let q: f32 = match (o) { None => 1, Some(v) => if let Some(w) = o { 16777217 } else { 2 } }; return 0; }\n", ""},
+		{"else if let chain of a typed binding", "function main(): i32 { let o: Option[i32] = Some(1); let q: f32 = if let None = o { 1 } else if let Some(v) = o { v } else { 3 }; return 0; }\n", "E003"},
 		{"nested generic call", "struct W[T] { v: T }\nfunction h[T](x: T): W[T] { return W { v: x }; }\nfunction main(): i32 { let w = h(h(1)); let z: W[u8] = w; return 0; }\n", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

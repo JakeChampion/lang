@@ -70,4 +70,13 @@ function main(): void {
   print(nw[0].x + 1);
   let lq: f32 = if let Some(v) = o { 16777217 } else { 0.5 };
   print(lq);
+  let ec: f32 = if let Some(v) = o { 16777217 } else if let None = o { 1 } else { 2 };
+  print(ec);
+  let ef = if let Some(v) = o { 16777217 } else if let None = o { 0.5 } else { 2 };
+  let efv: f32 = ef;
+  print(efv);
+  let ew: i64 = if let None = o { 1 } else if let None = o { 2 } else { 3000000001 };
+  print(ew + 1);
+  let ma: f32 = match (o) { None => 1, Some(v) => if let Some(w) = o { 16777217 } else { 2 } };
+  print(ma);
 }
