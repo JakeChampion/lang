@@ -14687,7 +14687,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if lt != nil && rt != nil && ast.Equal(lt, rt) {
 				switch lt.(type) {
 				case ast.StructType, ast.EnumType, ast.ArrayType, ast.SliceType, ast.TupleType:
-					if c.implementsNamed(lt, "Ord") {
+					if n.ParamCmp || c.implementsNamed(lt, "Ord") {
 						cmpCall := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: "cmp"}, Args: []ast.Expr{n.Right}}
 						if rt2 := c.checkExpr(cmpCall, s); rt2 != nil {
 							if nt, isNum := rt2.(ast.NumberType); !isNum || nt.NormalWidth() != 32 {
@@ -14780,6 +14780,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.errfCode(n.P, "E041", "cannot compare %s with %s: both sides of %q must have the same type", lt, rt, n.Op)
 			}
 			if c.paramComparable(lt, rt, "eq") {
+				n.ParamCmp = true
 				return ast.BoolType{}
 			}
 			if why := c.noEqualityReason(lt); why != "" && rt != nil && ast.Equal(lt, rt) {
@@ -14789,7 +14790,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if lt != nil && rt != nil && ast.Equal(lt, rt) {
 				switch lt.(type) {
 				case ast.StructType, ast.EnumType, ast.ArrayType, ast.SliceType, ast.TupleType:
-					if c.implementsNamed(lt, "Eq") {
+					if n.ParamCmp || c.implementsNamed(lt, "Eq") {
 						eqCall := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: "eq"}, Args: []ast.Expr{n.Right}}
 						if rt2 := c.checkExpr(eqCall, s); rt2 != nil {
 							if _, isBool := rt2.(ast.BoolType); !isBool {

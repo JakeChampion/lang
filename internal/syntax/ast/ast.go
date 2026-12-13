@@ -1336,7 +1336,7 @@ type Binary struct {
 	EqCall         *Call
 	EqNegate       bool
 	CmpCall        *Call
-	ParamCmp       bool
+	ParamCmp       bool // on a type parameter: its bound admits a composite instance
 	ArithCall      *Call
 	CheckedLowered Expr
 }
