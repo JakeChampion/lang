@@ -22,7 +22,8 @@ function main(): i32 {
         j = j + 1;
     }
     if (n != 300 * ` + iters + `) { return 201; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -45,11 +46,12 @@ function main(): i32 {
         j = j + 1;
     }
     if (sum != 0) { return 202; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
-func runArrayPushPtrElemChecks(t *testing.T, run func(*testing.T, string) int) {
+func runArrayPushPtrElemChecks(t *testing.T, run func(*testing.T, string) (string, int)) {
 	t.Helper()
 	for _, c := range []struct {
 		name string
@@ -59,11 +61,8 @@ func runArrayPushPtrElemChecks(t *testing.T, run func(*testing.T, string) int) {
 		{"struct", structArrPushSrc},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			small := run(t, c.src("20"))
-			large := run(t, c.src("400"))
-			if small == 201 || small == 202 || large == 201 || large == 202 {
-				t.Fatalf("value-incorrect run: small=%d large=%d", small, large)
-			}
+			small := heapWorkingSet(t, run, c.src("20"))
+			large := heapWorkingSet(t, run, c.src("400"))
 			if small != large {
 				t.Errorf("%s[] self-append must be O(1) heap: iters=20 -> %d, iters=400 -> %d (leak)", c.name, small, large)
 			}
@@ -75,15 +74,13 @@ func runArrayPushPtrElemChecks(t *testing.T, run func(*testing.T, string) int) {
 }
 
 func TestX86_64ArrayPushPtrElemReclaim(t *testing.T) {
-	runArrayPushPtrElemChecks(t, mustRunX86_64FreeOn)
+	runArrayPushPtrElemChecks(t, compileAndRunX86_64FreeOn)
 }
 
 func TestArm64ArrayPushPtrElemReclaim(t *testing.T) {
-	runArrayPushPtrElemChecks(t, mustRunArm64FreeOn)
+	runArrayPushPtrElemChecks(t, compileAndRunArm64FreeOn)
 }
 
 func TestWASMArrayPushPtrElemReclaim(t *testing.T) {
-	runArrayPushPtrElemChecks(t, func(t *testing.T, src string) int {
-		return runWasm(t, src)
-	})
+	runArrayPushPtrElemChecks(t, runWasmOutput)
 }

@@ -1,6 +1,8 @@
 package e2e
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -74,4 +76,29 @@ func mustRunArm64FreeOn(t *testing.T, src string) int {
 	t.Helper()
 	_, code := compileAndRunArm64FreeOn(t, src)
 	return code
+}
+
+// heapWorkingSet runs src, which prints its heap working set in bytes and
+// returns 0. An exit status keeps only 8 bits, so the count goes to stdout.
+func heapWorkingSet(t *testing.T, run func(*testing.T, string) (string, int), src string) int {
+	t.Helper()
+	out, code := run(t, src)
+	if code != 0 {
+		t.Fatalf("exit %d, want 0\n%s", code, out)
+	}
+	fields := strings.Fields(out)
+	if len(fields) == 0 {
+		t.Fatalf("no working set on stdout")
+	}
+	n, err := strconv.Atoi(fields[0])
+	if err != nil {
+		t.Fatalf("working set %q: %v", fields[0], err)
+	}
+	return n
+}
+
+func runWasmOutput(t *testing.T, src string) (string, int) {
+	t.Helper()
+	stdout, _, code := runWasmStdinEnv(t, src, "", nil)
+	return stdout, code
 }
