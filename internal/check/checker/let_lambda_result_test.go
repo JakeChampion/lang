@@ -1,0 +1,35 @@
+package checker
+
+import "testing"
+
+// A lambda with no written result type takes the result of the function type
+// that its `let` annotates, as stamp_lambda_ret of compiler/parser.fern gives it.
+func TestLetFunctionTypeGivesLambdaResult(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+		code string
+	}{
+		{"widened value", `let f: (i32) => i64 = (x: i32) => x;`, ""},
+		{"block body", `let f: (i32) => i64 = (x: i32) => { return x; };`, ""},
+		{"literal", `let f: (i32) => f64 = (x: i32) => 1;`, ""},
+		{"payload", `let f: (i32) => Option[i64] = (x: i32) => Some(5);`, ""},
+		{"void call", `let f: (i32) => void = (x: i32) => print(x.to_string());`, ""},
+		{"once", `let f: once (i32) => i64 = once (x: i32) => x;`, ""},
+		{"refused value", `let f: (i32) => string = (x: i32) => x;`, "E002"},
+		{"narrower result", `let f: (i32) => u8 = (x: i32) => x;`, "E002"},
+		{"void result with a value", `let f: (i32) => void = (x: i32) => x;`, "E002"},
+		{"once refused value", `let f: once (i32) => string = once (x: i32) => x;`, "E002"},
+		{"nested lambda is not stamped", `let f: (i32) => (i32) => i64 = (x: i32) => (y: i32) => y;`, "E002"},
+		{"missing return", `let f: (i32) => i64 = (x: i32) => { print("a"); };`, "E052"},
+		{"written result is kept", `let f: (i32) => i64 = (x: i32): i32 => x;`, "E003"},
+		{"array element is not stamped", `let fs: ((i32) => i64)[] = [(x: i32) => x];`, "E003"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 {\n  "+tc.body+"\n  return 0;\n}\n")
+			if got := firstErrCode(err); got != tc.code {
+				t.Fatalf("want code %q, got %q: %v", tc.code, got, err)
+			}
+		})
+	}
+}

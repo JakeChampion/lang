@@ -1,0 +1,44 @@
+// A lambda with no written result type takes the result of the function type
+// that its `let` annotates. This applies to a `once` function type too.
+
+struct Point { x: i64 }
+
+function main(): i32 {
+  let widen: (i32) => i64 = (x: i32) => x;
+  let a: i64 = widen(-1);
+  print(a.to_string());
+
+  let block: (i32) => i64 = (x: i32) => {
+    if (x > 0) {
+      return 1;
+    }
+    return x;
+  };
+  let b: i64 = block(-9);
+  print(b.to_string());
+
+  let real: (i32) => f64 = (x: i32) => 1;
+  let c: f64 = real(0);
+  print(c.to_string());
+
+  let some: (i32) => Option[i64] = (x: i32) => Some(5);
+  match (some(0)) {
+    Some(v) => {
+      print(v.to_string());
+    },
+    None => {
+      print("none");
+    }
+  }
+
+  let made: (i64) => Point = (x: i64) => Point { x: x };
+  print(made(7).x.to_string());
+
+  let shout: (i32) => void = (x: i32) => print(x.to_string());
+  shout(3);
+
+  let last: once (i32) => i64 = once (x: i32) => x;
+  let d: i64 = last(-4);
+  print(d.to_string());
+  return 0;
+}
