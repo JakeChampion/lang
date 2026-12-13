@@ -1100,9 +1100,11 @@ pub function immediate_dominators(f: SFunc, at: i32[]): i32[] {
     po = po.with(order[i], i);
   }
   idom = idom.with(entry, entry);
+  let first = true;
   let changed = true;
   while (changed) {
     changed = false;
+    let skipped = false;
     let r = order.len() - 1;
     while (r >= 0) {
       let b = order[r];
@@ -1110,29 +1112,46 @@ pub function immediate_dominators(f: SFunc, at: i32[]): i32[] {
       if (b == entry) {
         continue;
       }
-      let pick = meet_preds(f, at, idom, po, b);
+      let pick: i32 = -1;
+      for pid in f.blocks[b].preds {
+        let p = position_of(at, pid);
+        if (p < 0) {
+          continue;
+        }
+        if (idom[p] < 0) {
+          skipped = skipped || po[p] >= 0;
+        } else if (pick < 0) {
+          pick = p;
+        } else {
+          pick = intersect(idom, po, p, pick);
+        }
+      }
       if (pick != idom[b]) {
         idom = idom.with(b, pick);
         changed = true;
       }
     }
+    // The first pass skips only edges from blocks that come later in reverse
+    // postorder. When each such edge enters a block that dominates its source,
+    // it changes no dominator, and the first pass is final.
+    if (first && (!skipped || retreats_dominated(f, at, idom, po, order))) {
+      return idom;
+    }
+    first = false;
   }
   return idom;
 }
 
-function meet_preds(f: SFunc, at: i32[], idom: i32[], po: i32[], b: i32): i32 {
-  let pick: i32 = -1;
-  for pid in f.blocks[b].preds {
-    let p = position_of(at, pid);
-    if (p >= 0 && idom[p] >= 0) {
-      if (pick < 0) {
-        pick = p;
-      } else {
-        pick = intersect(idom, po, p, pick);
+function retreats_dominated(f: SFunc, at: i32[], idom: i32[], po: i32[], order: i32[]): boolean {
+  for b in order {
+    for pid in f.blocks[b].preds {
+      let p = position_of(at, pid);
+      if (p >= 0 && po[p] >= 0 && po[p] <= po[b] && intersect(idom, po, p, b) != b) {
+        return false;
       }
     }
   }
-  return pick;
+  return true;
 }
 
 function intersect(idom: i32[], po: i32[], a: i32, b: i32): i32 {

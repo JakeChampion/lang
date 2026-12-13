@@ -164,6 +164,18 @@ func TestSelfHostSSADependencyVerification(t *testing.T) {
 			t.Fatalf("dominator reuse: %v\n%s", err, output)
 		}
 	})
+	t.Run("dominators", func(t *testing.T) {
+		dir := t.TempDir()
+		copySelfHostDriver(t, dir, "ssadeps.fern")
+		source := "import \"./ssa\";\n" + dominatorChecks + "\nfunction main(): i32 { return dominator_checks(); }\n"
+		if err := os.WriteFile(filepath.Join(dir, "dominators.fern"), []byte(source), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		bin := buildSelfHostBin(t, gcc, dir, "dominators.fern", "dominators")
+		if output, err := runX86_64Bin(runner, bin).CombinedOutput(); err != nil {
+			t.Fatalf("dominators: %v\n%s", err, output)
+		}
+	})
 	for _, tc := range dependencyVerifyCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -205,6 +217,48 @@ func TestSelfHostSSADependencyVerificationOff(t *testing.T) {
 		})
 	}
 }
+
+// dominatorChecks gives immediate_dominators a loop whose edge back to the
+// header enters a block that dominates its source, and an irreducible graph:
+// E branches to A and D, A goes to B, D goes to C, and B and C go to each
+// other. The edge from C to B comes after B in reverse postorder, and A does
+// not dominate B.
+const dominatorChecks = `function edge(target: i32): ssa.STerm {
+  return ssa.STerm { kind_tag: 2, cond: -1, target: target, t: -1, f: -1, value: -1, targets: [] };
+}
+
+function fork(t: i32, f: i32): ssa.STerm {
+  return ssa.STerm { kind_tag: 3, cond: 0, target: -1, t: t, f: f, value: -1, targets: [] };
+}
+
+function block(id: i32, preds: i32[], term: ssa.STerm): ssa.SBlock {
+  let param = ssa.SInst { op: 0, ir_kind: 0, kind_tag: 6, result: 0, args: [], imm: 0, str: "", counted: false };
+  let insts: ssa.SInst[] = if (id == 0) { [param] } else { [] };
+  return ssa.SBlock { id: id, preds: preds, insts: insts, term: term };
+}
+
+function idoms(blocks: ssa.SBlock[]): i32[] {
+  let f = ssa.SFunc { name: "dominators", nparams: 1, nvals: 1, entry: 0, blocks: blocks, takes_env: false };
+  return ssa.immediate_dominators(f, ssa.block_positions(f));
+}
+
+function dominator_checks(): i32 {
+  let ret = ssa.STerm { kind_tag: 1, cond: -1, target: -1, t: -1, f: -1, value: 0, targets: [] };
+  let looped = idoms([block(0, [], edge(1)), block(1, [0, 2], fork(2, 3)), block(2, [1], edge(1)), block(3, [1], ret)]);
+  if (looped[0] != 0 || looped[1] != 0 || looped[2] != 1 || looped[3] != 1) { return 1; }
+  let tangled = idoms([
+    block(0, [], fork(1, 4)),
+    block(1, [0], edge(2)),
+    block(2, [1, 3], edge(3)),
+    block(3, [2, 4], fork(2, 5)),
+    block(4, [0], edge(3)),
+    block(5, [3], ret),
+  ]);
+  if (tangled[0] != 0 || tangled[1] != 0 || tangled[4] != 0 || tangled[5] != 3) { return 2; }
+  if (tangled[2] != 0 || tangled[3] != 0) { return 3; }
+  return 0;
+}
+`
 
 const dominanceReuseChecks = `function dominance_reuse_checks(): i32 {
   let ret = ssa.STerm { kind_tag: 1, cond: -1, target: -1, t: -1, f: -1, value: 0, targets: [] };
