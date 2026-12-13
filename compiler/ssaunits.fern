@@ -621,6 +621,16 @@ function hands_out(kind: i32): boolean {
     || kind == ssasem.hole_fill() || kind == ssasem.truncate() || kind == ssasem.arr_swap();
 }
 
+// The plan with every static box built on the heap instead. A value that is
+// no longer a static box is no longer a literal.
+pub function heap_boxes(f: ssasem.Func, p: Plan): Plan {
+  let none: string[] = [];
+  for c in p.constants {
+    none = none.append("");
+  }
+  return Plan { ...p, constants: none, literal: literals(f, none) };
+}
+
 // A string literal, a static box, or a phi of them: an immortal box that
 // needs no retain.
 function literals(f: ssasem.Func, consts: string[]): boolean[] {
