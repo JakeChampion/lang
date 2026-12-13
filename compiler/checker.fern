@@ -3095,28 +3095,49 @@ function conforms_to_dyn_trait(s: Scope, from: typeinfo.Type, tyname: string, tr
 }
 
 // impl_pins reports whether the implementation gives the trait, for the type
-// `from`, the arguments that the dyn trait `tr` pins.
+// `from`, the arguments and the associated types that the dyn trait `tr` pins.
 function impl_pins(s: Scope, imp: parser.ImplInfo, from: typeinfo.Type, tr: string): boolean {
   let want: parser.TypeRef[] = [];
+  let pins: string[] = [];
   for a in parser.parse_type_ref(tr).args {
-    if (!util.contains(parser.render_type_ref(a), "=")) {
+    let spelled = parser.render_type_ref(a);
+    if (util.contains(spelled, "=")) {
+      pins = pins.append(spelled);
+    } else {
       want = want.append(a);
     }
   }
   let got = parser.parse_type_ref(imp.trait_ref).args;
-  if (want.len() == 0 || got.len() != want.len()) {
-    return true;
-  }
   let tn = s.type_names();
   let (names, types) = gc_bind_param(parser.parse_type_ref(imp.impl_type), from, imp.all_type_params, tn, [], []);
-  for i in 0..want.len() {
-    let w = type_from_ref_subst(want[i], [], [], tn);
-    let g = type_from_ref_subst(got[i], names, types, tn);
-    if (!type_contains_unknown(w) && !type_contains_unknown(g) && !type_eq(g, w)) {
-      return false;
+  if (want.len() > 0 && got.len() == want.len()) {
+    for i in 0..want.len() {
+      if (!same_known_type(type_from_ref_subst(want[i], [], [], tn), type_from_ref_subst(got[i], names, types, tn))) {
+        return false;
+      }
+    }
+  }
+  for pin in pins {
+    let eq = 0;
+    while (pin[eq] != b'=') {
+      eq += 1;
+    }
+    let name = slice_unchecked(pin, 0, eq).trim();
+    for k in 0..imp.assoc_names.len() {
+      if (imp.assoc_names[k] == name) {
+        let w = type_from_ref_subst(parser.parse_type_ref(slice_unchecked(pin, eq + 1, pin.len()).trim().to_owned()), [], [], tn);
+        let g = type_from_ref_subst(parser.parse_type_ref(imp.assoc_values[k]), names, types, tn);
+        if (!same_known_type(w, g)) {
+          return false;
+        }
+      }
     }
   }
   return true;
+}
+
+function same_known_type(w: typeinfo.Type, g: typeinfo.Type): boolean {
+  return type_contains_unknown(w) || type_contains_unknown(g) || type_eq(g, w);
 }
 
 function map_key_type_error(s: Scope, kt: typeinfo.Type): string {
