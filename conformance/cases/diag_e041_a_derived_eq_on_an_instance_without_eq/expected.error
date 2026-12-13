@@ -1,0 +1,2 @@
+main.fern:16:12: error[E041]:
+cannot compare values of type Box[NoEq] with "=="

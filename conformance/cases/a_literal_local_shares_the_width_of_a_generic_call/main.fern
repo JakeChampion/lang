@@ -1,0 +1,40 @@
+function id[T](v: T): T { return v; }
+
+function pick[T](a: T, b: T, first: boolean): T {
+  if (first) {
+    return a;
+  }
+  return b;
+}
+
+function main(): void {
+  let x = 200;
+  let y = id(x);
+  let z: u8 = y;
+  print((z +| 100).to_string());
+  let f = 0.1;
+  let g = id(f);
+  let h: f32 = g;
+  print((h as f64).to_string());
+  let p = 1;
+  let q = id(p);
+  let r: i64 = p;
+  print((q + 3000000000).to_string());
+  print(r.to_string());
+  let m = 0.1;
+  print(id(m).to_string());
+  let n: f32 = m;
+  print((n as f64).to_string());
+  let s = 250;
+  let t = id(s) +| 10;
+  let u: u8 = t;
+  print(u.to_string());
+  let v = pick(id(7), 300, false);
+  let w: i16 = v;
+  print(w.to_string());
+  let c = id(0.2);
+  let d: f32 = c;
+  print((d as f64).to_string());
+  let e = if (u == 255) { pick(1, 2, true) } else { 2.5 };
+  print(e.to_string());
+}

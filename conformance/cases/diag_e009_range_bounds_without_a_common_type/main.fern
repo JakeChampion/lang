@@ -1,0 +1,8 @@
+// No integer type holds each u64 value and each i32 value.
+function main(): void {
+  let low: u64 = 1;
+  let high: i32 = 5;
+  for i in low..high {
+    print(i.to_string());
+  }
+}

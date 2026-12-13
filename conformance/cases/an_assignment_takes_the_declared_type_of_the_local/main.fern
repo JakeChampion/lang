@@ -1,0 +1,15 @@
+function main(): void {
+  let x: f32 = 0.1;
+  x = 0.3;
+  print((x as f64).to_string());
+  let set = () => {
+    x = 0.7;
+  };
+  set();
+  print((x as f64).to_string());
+  let n: i64 = 1;
+  let small: i32 = 2000000000;
+  n = small;
+  n = n + small;
+  print(n.to_string());
+}

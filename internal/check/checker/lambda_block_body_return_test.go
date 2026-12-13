@@ -52,6 +52,14 @@ function main(): i32 {
     run(g, 4);
     return 0;
 }`},
+		{"empty array beside an array of i32", prelude + `
+function main(): i32 {
+    let g = (x: i32) => { if (x > 0) { return []; } return [x]; };
+    let h = (x: i32) => { if (x > 0) { return [x]; } return []; };
+    let a: i32[] = g(0 - 1);
+    let b: i32[] = h(0 - 1);
+    return apply((v: i32) => v + a.len() as i32 + b.len() as i32, 0);
+}`},
 		{"explicit void return type", prelude + `
 function main(): i32 {
     let seen: i32 = 0;

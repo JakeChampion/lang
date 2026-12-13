@@ -1958,10 +1958,8 @@ function map_key_kind_of_expr(e: ast.Expr): i32 {
   }
 }
 
-function parse_map_lit(p: Par): (ast.Expr, Par) {
+function parse_map_lit(p: Par, mline: i32, mcol: i32): (ast.Expr, Par) {
   let want_kk = p.map_kind;
-  let mline = p.peek_line();
-  let mcol = p.peek_col();
   p = p.with_map_kind(-1).advance();
   let mlk: ast.Expr[] = [];
   let mlv: ast.Expr[] = [];
@@ -2605,7 +2603,7 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
       }
       let base = astbuild.e_ident_at(x.name, idline, idcol);
       if (x.name == "Map" && !p.no_struct && p.peek_punct() == "{") {
-        return parse_map_lit(p);
+        return parse_map_lit(p, idline, idcol);
       }
       if (!p.no_struct && p.peek_punct() == "{") {
         let (slr_expr, slr_p) = parse_struct_lit_body(p, x.name, idline, idcol);
@@ -6409,6 +6407,9 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
       }
       return (s_unknown_at(decl_fault(malformed_fn_decl_message()), fr_func.line, fr_func.col), p);
     }
+    if (fr_func.all_type_params.len() > 0) {
+      return (s_unknown_at(decl_fault("nested function \"" + fr_func.name + "\" declares type parameters: declare a generic function at the top level"), fr_func.line, fr_func.col), p);
+    }
     let lam = astbuild.e_lambda_at(fr_func.params, fr_func.ret_type, fr_func.body, ast.ORIGIN_NESTED_FN, fr_func.line, fr_func.col, fr_func.ret_fn_ret, fr_func.ret_fn_param_types, fr_func.ret_own);
     if (p.verbatim) {
       return (astbuild.s_var_at(fr_func.name, "@fndecl", lam, fr_func.line, fr_func.col), p);
@@ -7512,7 +7513,7 @@ function parse_type_param_list(p: Par): (TpList, Par) {
     }
     let tpname = p.peek_ident();
     if (tpname.len() == 0) {
-      p = p.advance();
+      p = Par { ...p, type_errs: p.type_errs.append(s_unknown(p, decl_fault("expected a name, got " + tok_desc(p.peek())))) }.advance();
       continue;
     }
     p = p.advance();
@@ -11633,6 +11634,7 @@ function bc_call(c: ast.ExprCall, ctx: BoundUse): ast.Expr {
 }
 
 pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[], cts: string[], impls: ImplInfo[]): ast.FuncDecl {
+  let (pvars, pvals) = projection_args(tparams, cts, impls);
   let nparams: ast.ParamDecl[] = [];
   for i in 0..fd.params.len() {
     nparams = nparams.append(ast.ParamDecl { ...fd.params[i], type_name: resolve_proj_in_type(subst_ty(fd.params[i].type_name, tparams, cts), impls), fn_ret: subst_ty(fd.params[i].fn_ret, tparams, cts), fn_param_types: subst_ty_each(fd.params[i].fn_param_types, tparams, cts) });
@@ -11650,8 +11652,30 @@ pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[],
     ret_type: resolve_proj_in_type(subst_ty(fd.ret_type, tparams, cts), impls),
     ret_fn_ret: subst_ty(fd.ret_fn_ret, tparams, cts),
     ret_fn_param_types: subst_ty_each(fd.ret_fn_param_types, tparams, cts),
-    body: const_reads(fd, subst_stmts(fd.body, tparams, cts), tparams, cts),
+    body: const_reads(fd, subst_stmts(fd.body, pvars, pvals), tparams, cts),
   };
+}
+
+// The substitutions of a body: each type parameter, then each associated type
+// of its argument. `T::Item` takes what the impl for the argument binds.
+function projection_args(tparams: string[], cts: string[], impls: ImplInfo[]): (string[], string[]) {
+  let vars = tparams;
+  let vals = cts;
+  for i in 0..tparams.len().min(cts.len()) {
+    let bare = util.base_type_name(cts[i]);
+    for im in impls {
+      if (util.base_type_name(im.impl_type) == bare) {
+        for n in im.assoc_names {
+          let bound = assoc_binding_for(impls, cts[i], n);
+          if (bound.len() > 0 && !util.has_str(vars, tparams[i] + "::" + n)) {
+            vars = vars.append(tparams[i] + "::" + n);
+            vals = vals.append(bound);
+          }
+        }
+      }
+    }
+  }
+  return (vars, vals);
 }
 
 pub function const_reads(fd: ast.FuncDecl, body: ast.Stmt[], tparams: string[], cts: string[]): ast.Stmt[] {

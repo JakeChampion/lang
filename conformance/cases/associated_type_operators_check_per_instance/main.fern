@@ -1,0 +1,30 @@
+trait Src {
+    type Item;
+    function (self: Self) get(): Self::Item;
+}
+
+struct Wide { n: i64 }
+impl Src for Wide {
+    type Item = i64;
+    function (self: Wide) get(): i64 { return self.n; }
+}
+
+struct Byte { n: u8 }
+impl Src for Byte {
+    type Item = u8;
+    function (self: Byte) get(): u8 { return self.n; }
+}
+
+function scale[T: Src](a: T): T::Item { return a.get() * (3000000000 + 1); }
+function bump[T: Src](a: T): T::Item { return a.get() + 1; }
+function less[T: Src](a: T, b: T): boolean { return a.get() < b.get(); }
+function neg[T: Src](a: T): T::Item { return -a.get(); }
+
+function main(): void {
+    print(scale(Wide { n: 2 }).to_string());
+    print(bump(Wide { n: 4294967295 }).to_string());
+    print(bump(Byte { n: 255 }).to_string());
+    print(less(Wide { n: 1 }, Wide { n: 2 }).to_string());
+    print(less(Byte { n: 9 }, Byte { n: 3 }).to_string());
+    print(neg(Wide { n: 5 }).to_string());
+}

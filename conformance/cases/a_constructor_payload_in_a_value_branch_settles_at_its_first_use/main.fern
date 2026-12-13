@@ -1,0 +1,15 @@
+// A literal payload of a constructor scrutinee, and the value of an `if let`,
+// take the width of their first use.
+function main(): void {
+  let a = match (Some(200)) { Some(v) => v, None => 2 };
+  let x: u8 = a;
+  print(x);
+  let b = if let Some(v) = Some(60000) { v } else { 1 };
+  let y: u16 = b;
+  print(y);
+  let c = if let Some(v) = Some(5) { 7 } else { 2 };
+  let z: u8 = c;
+  print(z);
+  let d = match (Some(3)) { Some(v) => v + 1, None => 0 };
+  print(d.to_string());
+}

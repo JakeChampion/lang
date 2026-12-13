@@ -1,0 +1,20 @@
+function show(r: Result[i32, string]): string {
+  return match (r) {
+    Ok(v) => v.to_string(),
+    Err(e) => e,
+  };
+}
+
+function main(): void {
+  let n: i32 = 4;
+  let a = Ok(n);
+  let first = show(a);
+  a = Err("bad");
+  print(first);
+  print(show(a));
+  let b = Ok(7);
+  let s: Result[i32, string] = b;
+  b = Err("worse");
+  print(show(s));
+  print(show(b));
+}

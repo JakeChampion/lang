@@ -39,6 +39,7 @@ function main(): i32 { return 0; }`},
 		{"float-narrowing", `function main(): i32 { let x: f32 = 1f64; return 0; }`},
 		{"if-branches", `function main(): i32 { let x = if (true) { 1 } else { "s" }; return 0; }`},
 		{"match-arms", `function main(): i32 { let x = match (true) { true => 1, false => "s" }; return 0; }`},
+		{"enum-match-arms", `function main(): i32 { let r: Result[i32, string] = Ok(1); return match (r) { Ok(v) => v, Err(e) => e }; }`},
 		{"block-value", `function main(): i32 { let x: i32 = { let a: i32 = 1; a + 1; }; return 0; }`},
 		{"dyn-parameter", `trait Bad { function (self: Self) copy(): Self; }
 function f(x: dyn Bad): i32 { return 0; }
@@ -63,6 +64,7 @@ function main(): i32 { use x <- take(); return 0; }`},
 function main(): i32 { use n <- add(1); use m <- add(2); return n + m; }`},
 		{"use-in-lambda", `function add(x: i32, y: i32): i32 { return x + y; }
 function main(): i32 { let f = (): i32 => { use n <- add(1); return n; }; return f(); }`},
+		{"expression-body-return-type", `function main(): i32 { let f = (x: i32): string => x; return 0; }`},
 	}
 	headers := func(t *testing.T, cmd *exec.Cmd) string {
 		t.Helper()

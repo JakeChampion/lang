@@ -1,0 +1,18 @@
+// The impl binds Item to string, so Strs is not a dyn Container[Item = i32].
+trait Container {
+  type Item;
+  function (self: Self) first(): Self::Item;
+}
+
+struct Strs { xs: string[] }
+
+impl Container for Strs {
+  type Item = string;
+  function (self: Self) first(): Self::Item { return self.xs[0]; }
+}
+
+function main(): void {
+  let c: dyn Container[Item = i32] = Strs { xs: ["a"] };
+  let n: i32 = c.first();
+  print(n.to_string());
+}

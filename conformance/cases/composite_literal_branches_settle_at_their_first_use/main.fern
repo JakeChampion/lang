@@ -1,0 +1,50 @@
+// A value if or match whose branches are each a composite literal settles
+// at its first use.
+function main(): void {
+  let n = 3;
+  let a = if (n > 1) { (250, 2) } else { (0.5, 3) };
+  let z: (f32, i32) = a;
+  print(z.0 / 4.0);
+  let b = if (n > 1) { [200, 100] } else { [3] };
+  let u: u8[] = b;
+  print(u[0] + u[1]);
+  let c = match (n) { 3 => Some((255, 7)), _ => None };
+  let w: Option[(u8, i64)] = c;
+  match (w) {
+    Some(t) => {
+      print(t.0 + 1);
+    },
+    None => {
+      print("none");
+    }
+  }
+  let r = if (n > 5) { Err("bad") } else { Ok(250) };
+  let q: Result[u8, string] = r;
+  match (q) {
+    Ok(v) => {
+      print(v + 10);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let f = if (n > 5) { None } else { Some(1.5) };
+  let g: Option[f32] = f;
+  match (g) {
+    Some(x) => {
+      print(x / 3.0);
+    },
+    None => {
+      print("none");
+    }
+  }
+  let m = match (1) {
+    1 => [[250, 1]],
+    _ => [[3]],
+  };
+  let mm: u8[][] = m;
+  print(mm[0][0] + mm[0][1] + 10);
+  let blk = (7, 255);
+  let bt: (i64, u8) = blk;
+  print(bt.1 + 1);
+}

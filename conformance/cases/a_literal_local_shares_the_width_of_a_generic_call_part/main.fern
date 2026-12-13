@@ -1,0 +1,49 @@
+struct Box[T] { v: T }
+
+function boxed[T](v: T): Box[T] {
+  return Box { v: v };
+}
+
+function wrap[T](v: T): Option[T] {
+  return Some(v);
+}
+
+function rep[T](v: T): T[] {
+  return [v, v];
+}
+
+function two[T](v: T): (T, T) {
+  return (v, v);
+}
+
+function main(): void {
+  let x = 300;
+  let b = boxed(x);
+  let z: u16 = b.v;
+  print((z +| 65500).to_string());
+  let y = 200;
+  let c = boxed(y);
+  let d: u8 = y;
+  print((c.v +| 100).to_string());
+  let f = 0.1;
+  let g = boxed(f);
+  let h: f32 = g.v;
+  print((h as f64).to_string());
+  let k = boxed(7);
+  let m: u8 = k.v;
+  print(m.to_string());
+  let n = 250;
+  let o = wrap(n);
+  let q: Option[u8] = o;
+  match (q) {
+    Some(v) => print((v +| 10).to_string()),
+    None => print("none")
+  }
+  let p = 250;
+  let r = rep(p);
+  let s: u8 = r[0];
+  print((r[1] +| 10).to_string());
+  let t = two(0.1);
+  let u: f32 = t.0;
+  print((t.1 as f64).to_string());
+}
