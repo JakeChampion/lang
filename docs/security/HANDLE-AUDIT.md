@@ -354,6 +354,8 @@ A use of a loan after the end of its value is `E050`.
 | A cell read after the move of the value that `cell_new` stored | `E050` | `diag_e050_cell_holds_consumed_value` |
 | A cell read after the close of a value that `set`, `replace` or a call that stores its argument put in the cell | `E050` | `diag_e050_cell_store_used_after_the_stored_value_closes`, `diag_e050_cell_store_through_a_call_used_after_the_value_closes` |
 | A cell read before the close of the value that a call stored in it | accepted | `own_cell_store_read_before_the_stored_value_closes` |
+| An `@` name and a name of a part that can hold a handle, in an arm that takes an owned value | `E050` | `diag_e050_at_binding_and_a_part_take_one_handle` |
+| An `@` name with names of parts that hold no handle, or an `@` name in an arm of a borrowed value | accepted | `an_at_binding_of_an_owned_value_binds_parts_of_data` |
 | A loan of the owner read after an alias of the owner, or a field of the alias, moves | `E050` | `diag_e050_loan_after_alias_consumed`, `diag_e050_loan_after_alias_chain_consumed`, `diag_e050_loan_after_alias_field_consumed` |
 | A callback that captures the owner, called after an alias of the owner moves | `E050` | `diag_e050_callback_after_alias_consumed` |
 | A field of an `own` parameter closed by a call in a match tag whose arms all leave the statement | accepted | `owned_field_moves_in_match_tag` |

@@ -1,0 +1,2 @@
+E050
+"w" and "h" cannot both bind an owned value that can hold a handle: "h" is a part of "w"
