@@ -46308,6 +46308,15 @@ function lit_type_demand(have: typeinfo.Type, want: typeinfo.Type, st: LitInfer)
       st = lit_type_demand(h.elem, w.elem, st);
     }
   }
+  if let typeinfo.TypeUnion(h) = have {
+    if let typeinfo.TypeUnion(w) = want {
+      if (h.name == w.name && h.args.len() == w.args.len()) {
+        for i in 0..h.args.len() {
+          st = lit_type_demand(h.args[i], w.args[i], st);
+        }
+      }
+    }
+  }
   return st;
 }
 
@@ -46335,6 +46344,17 @@ function lit_type_link(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): LitInf
   if let typeinfo.TypeArray(at) = a {
     if let typeinfo.TypeArray(bt) = b {
       st = lit_type_link(at.elem, bt.elem, st);
+    }
+  }
+  if let typeinfo.TypeUnion(au) = a {
+    if let typeinfo.TypeUnion(bu) = b {
+      if (au.name == bu.name && au.args.len() == bu.args.len()) {
+        for i in 0..au.args.len() {
+          if (!unbound_enum_argument(au.args[i]) && !unbound_enum_argument(bu.args[i])) {
+            st = lit_type_link(au.args[i], bu.args[i], st);
+          }
+        }
+      }
     }
   }
   return st;
@@ -46365,6 +46385,12 @@ function lit_free(t: typeinfo.Type): boolean {
 }
 
 function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  if let ast.ExprCall(vc) = e {
+    let (vt, vst, branches) = lit_value_composite(vc, s, st, false);
+    if (branches) {
+      return (vt, vst, true);
+    }
+  }
   let (seed, ids, at) = lit_tree_at(e, s, st);
   if (seed || float_literal_tree(e)) {
     st = at;
@@ -46417,6 +46443,193 @@ function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
     }
   }
   return (check_expr(e, lit_typed_scope(s, st)), st, false);
+}
+
+// lit_value_composite gives the type of a value `if`, `match` or block whose
+// branches each yield a composite literal. The literal parts of the branches
+// are linked, so that the local settles at its first use.
+function lit_value_composite(c: ast.ExprCall, s: Scope, st: LitInfer, open_ok: boolean): (typeinfo.Type, LitInfer, boolean) {
+  let none = t_unknown("not a value branch");
+  let ast.ExprLambda(lm) = c.callee else {
+    return (none, st, false);
+  };
+  let branches = (lm.body.len() == 1 || bound_scrutinee(lm.body)) && (lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR) || lm.origin == ast.ORIGIN_BLOCK;
+  if (c.args.len() > 0 || lm.params.len() > 0 || !branches) {
+    return (none, st, false);
+  }
+  let no_types: typeinfo.Type[] = [];
+  let (types, out, ok) = lit_composite_arms(lm.body, lambda_body_scope(lm, s), no_types, st);
+  if (!ok || types.len() == 0) {
+    return (none, st, false);
+  }
+  let whole = types[0];
+  for i in 1..types.len() {
+    out = lit_type_link(whole, types[i], out);
+    whole = lit_bound_args(whole, types[i]);
+  }
+  if (lit_free(whole) || !open_ok && !lit_args_bound(whole)) {
+    return (none, st, false);
+  }
+  return (whole, out, true);
+}
+
+// literal_only is true for a literal, and for a tuple, an array or a
+// constructor call whose parts are each literal_only.
+function literal_only(e: ast.Expr): boolean {
+  if (int_literal_tree(e) || float_literal_tree(e)) {
+    return true;
+  }
+  if let ast.ExprString(_) = e {
+    return true;
+  }
+  if let ast.ExprBool(_) = e {
+    return true;
+  }
+  if let ast.ExprTuple(t) = e {
+    return all_literal_only(t.elements);
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.len() > 0 && all_literal_only(a.elements);
+  }
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprLambda(_) = c.callee {
+      return false;
+    }
+    return all_literal_only(c.args);
+  }
+  return false;
+}
+
+function all_literal_only(es: ast.Expr[]): boolean {
+  for e in es {
+    if (!literal_only(e)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// lit_bound_args is the enum type a with each unbound argument taken from b.
+// A bare a, such as the type of `None`, takes all of b.
+function lit_bound_args(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
+  let typeinfo.TypeUnion(au) = a else {
+    return a;
+  };
+  let typeinfo.TypeUnion(bu) = b else {
+    return a;
+  };
+  if (au.name != bu.name) {
+    return a;
+  }
+  if (au.args.len() == 0) {
+    return b;
+  }
+  if (au.args.len() != bu.args.len()) {
+    return a;
+  }
+  let args = au.args;
+  for i in 0..args.len() {
+    if (unbound_enum_argument(args[i])) {
+      args = args.with(i, bu.args[i]);
+    }
+  }
+  return typeinfo.TypeUnion(typeinfo.TypeUnion { ...au, args: args });
+}
+
+// lit_args_bound is false for an enum type with an unbound argument.
+function lit_args_bound(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeUnion(u) = t {
+    for arg in u.args {
+      if (unbound_enum_argument(arg)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// lit_composite_arms appends to types the type of the composite literal that
+// each branch of body yields. It is false when a branch yields another value.
+function lit_composite_arms(body: ast.Stmt[], s: Scope, types: typeinfo.Type[], st: LitInfer): (typeinfo.Type[], LitInfer, boolean) {
+  if (!mx_branch_yields(body)) {
+    return (types, st, false);
+  }
+  let cur = s;
+  let out = st;
+  let last = body.len() - 1;
+  for i in 0..last {
+    let (ns, nst) = lit_stmt(body[i], cur, out);
+    cur = ns;
+    out = nst;
+  }
+  if let ast.StmtReturn(r) = body[last] {
+    if let ast.ExprCall(inner) = r.value {
+      if let ast.ExprLambda(ilm) = inner.callee {
+        if (inner.args.len() > 0 || ilm.params.len() > 0) {
+          return (types, st, false);
+        }
+        return lit_composite_arms(ilm.body, lambda_body_scope(ilm, cur), types, out);
+      }
+    }
+    if let ast.ExprIdent(_) = r.value {
+      let unit = check_expr(r.value, cur);
+      let typeinfo.TypeUnion(uu) = unit else {
+        return (types, st, false);
+      };
+      for arg in uu.args {
+        if (!unbound_enum_argument(arg)) {
+          return (types, st, false);
+        }
+      }
+      return (types.append(unit), out, true);
+    }
+    if (!literal_only(r.value)) {
+      return (types, st, false);
+    }
+    if let ast.ExprCall(call) = r.value {
+      if (!lit_composite(r.value)) {
+        let (et, est) = lit_enum_local(call, cur, out);
+        if let typeinfo.TypeUnion(_) = et {
+          return (types.append(et), est, true);
+        }
+        let plain = check_expr(r.value, lit_typed_scope(cur, out));
+        if let typeinfo.TypeUnion(_) = plain {
+          return (types.append(plain), lit_expr(r.value, cur, out), true);
+        }
+        return (types, st, false);
+      }
+    }
+    if (!lit_composite(r.value)) {
+      return (types, st, false);
+    }
+    let (ty, rst, found) = lit_composite_local(r.value, cur, out);
+    return (types.append(ty), rst, found);
+  }
+  if let ast.StmtIf(f) = body[last] {
+    let (a, ast_, aok) = lit_composite_arms(f.then_body, cur, types, lit_expr(f.cond, cur, out));
+    if (!aok) {
+      return (types, st, false);
+    }
+    return lit_composite_arms(f.else_body, cur, a, ast_);
+  }
+  let ast.StmtMatch(m) = body[last] else {
+    return (types, st, false);
+  };
+  let (whole, mst) = lit_scrutinee(m.scrutinee, cur, out);
+  let acc = types;
+  for arm in m.arms {
+    let asc = annotate_arm_scope(arm, cur, whole);
+    if (arm.has_guard) {
+      mst = lit_expr(arm.guard, asc, mst);
+    }
+    let (more, nst, ok) = lit_composite_arms(arm.body, asc, acc, mst);
+    if (!ok) {
+      return (types, st, false);
+    }
+    acc = more;
+    mst = nst;
+  }
+  return (acc, mst, true);
 }
 
 // lit_float_in_int is true when arg is a float literal and elem is an
@@ -46802,6 +47015,13 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
               own_ids = own_ids.append(sst.sids[oi]);
             }
             return (s.bind(v.name, lit_struct_marker(ss, own_ids)), sst);
+          }
+        }
+        if let ast.ExprCall(vc) = v.init {
+          let (vt, vst, branches) = lit_value_composite(vc, s, st, true);
+          if (branches && !lit_args_bound(vt)) {
+            let (marked, open_state) = lit_open_enum_args(v, vt, vst);
+            return (s.bind(v.name, marked), open_state);
           }
         }
         if (!open_composite && (lit_composite(v.init) || float_literal_tree(v.init))) {
@@ -47402,6 +47622,22 @@ function lit_scan_expr(e: ast.Expr, own sc: LitScan): LitScan {
   return sc;
 }
 
+// composite_branch_literal is true for a value `if`, `match` or block with
+// a branch that yields a composite literal that holds a number literal.
+function composite_branch_literal(c: ast.ExprCall): boolean {
+  if let ast.ExprLambda(lm) = c.callee {
+    return c.args.len() == 0 && (lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR || lm.origin == ast.ORIGIN_BLOCK) && body_leaf_any(lm.body, composite_literal_leaf);
+  }
+  return false;
+}
+
+function composite_literal_leaf(e: ast.Expr): boolean {
+  if let ast.ExprCall(c) = e {
+    return !parser.is_value_block(c) && lit_holds_any(c.args);
+  }
+  return lit_composite(e) && lit_holds_int_literal(e);
+}
+
 function widened_array_tag(ea: ast.ExprArray, s: Scope): string {
   let at = check_expr(ast.ExprArray(ea), s);
   if let typeinfo.TypeArray(ta) = at {
@@ -47433,7 +47669,7 @@ function lit_holds_int_literal(e: ast.Expr): boolean {
     return lit_holds_any(sl.field_values);
   }
   if let ast.ExprCall(c) = e {
-    return lit_holds_any(c.args) || unsettled_value_block(c, [], 0, util.name_index([])) || lit_yields_float(e);
+    return lit_holds_any(c.args) || unsettled_value_block(c, [], 0, util.name_index([])) || lit_yields_float(e) || composite_branch_literal(c);
   }
   return false;
 }

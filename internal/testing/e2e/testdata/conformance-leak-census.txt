@@ -306,6 +306,7 @@ cmp_float_traits                                     0
 codec_errors                                         0
 collection_edge_policies                             0
 comparison_float_laws                                0
+composite_literal_branches_settle_at_their_first_use 0
 compound_assign_wider                                0
 concat_of_empties                                    0
 concrete_view_methods                                0

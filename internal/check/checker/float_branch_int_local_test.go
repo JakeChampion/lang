@@ -47,3 +47,26 @@ func TestFloatBranchPartReadsAnIntegerLocalAsAFloat(t *testing.T) {
 		})
 	}
 }
+
+// A value if or match whose branches are each a composite literal settles
+// at its first use.
+func TestCompositeLiteralBranchesSettleAtFirstUse(t *testing.T) {
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"tuple", "function main(): i32 { let j = if (true) { (1.5, 2) } else { (0.5, 3) }; let z: (f32, i32) = j; return 0; }\n", ""},
+		{"array", "function main(): i32 { let a = if (true) { [1, 2] } else { [3] }; let z: u8[] = a; return 0; }\n", ""},
+		{"constructor", "function main(): i32 { let j = if (true) { Some((1, 2)) } else { None }; let z: Option[(u8, i32)] = j; return 0; }\n", ""},
+		{"match on a literal", "function main(): i32 { let a = match (1) { 1 => [[1, 2]], _ => [[3]] }; let z: u8[][] = a; return 0; }\n", ""},
+		{"block", "function main(): i32 { let a = { (1, 2) }; let z: (u8, u8) = a; return 0; }\n", ""},
+		{"first use checks each literal", "function main(): i32 { let a = if (true) { (1, 2) } else { (300, 3) }; let z: (u8, i32) = a; return 0; }\n", "E047"},
+		{"settles once", "function main(): i32 { let j = if (true) { Some(1) } else { None }; let z: Option[u8] = j; let y: Option[u16] = j; return 0; }\n", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
