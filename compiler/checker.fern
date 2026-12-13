@@ -3118,10 +3118,9 @@ function impl_pins(s: Scope, imp: parser.ImplInfo, from: typeinfo.Type, tr: stri
     }
   }
   for pin in pins {
-    let eq = 0;
-    while (pin[eq] != b'=') {
-      eq += 1;
-    }
+    let Some(eq) = pin.index_of("=") else {
+      continue;
+    };
     let name = slice_unchecked(pin, 0, eq).trim();
     for k in 0..imp.assoc_names.len() {
       if (imp.assoc_names[k] == name) {
@@ -38899,7 +38898,7 @@ function e021_sig_matches(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: parser.I
   if (req.ret_own && !impl_fn.ret_own) {
     return false;
   }
-  if ((req.params.len() > 0 && req.params[0].recv) != (impl_fn.receiver_name.len() > 0)) {
+  if ((req.params.len() > 0 && req.params[0].recv) != impl_fn.receiver_name.len() > 0) {
     return false;
   }
   if (tparams.len() > 0 && parser.parse_type_ref(im.trait_ref).args.len() != tparams.len()) {
@@ -44751,8 +44750,7 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
     return st;
   }
   let out = st;
-  let p = 0;
-  while (p < sig.param_type_names.len() && p < c.args.len()) {
+  for p in 0..sig.param_type_names.len().min(c.args.len()) {
     if (sig.param_type_names[p] == sig.ret_type_name) {
       if (int_literal_tree(c.args[p]) || float_literal_tree(c.args[p])) {
         out = LitInfer { ...out, eargs: out.eargs.append(lit_arg_site(c, p)), eids: out.eids.append(k) };
@@ -44760,7 +44758,6 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
         out = lit_call_literals(c.args[p], s, out, k);
       }
     }
-    p += 1;
   }
   return out;
 }
@@ -44779,15 +44776,13 @@ function lit_call_float(e: ast.Expr, s: Scope): boolean {
     return false;
   }
   let found = false;
-  let p = 0;
-  while (p < sig.param_type_names.len() && p < c.args.len()) {
+  for p in 0..sig.param_type_names.len().min(c.args.len()) {
     if (sig.param_type_names[p] == tp) {
       if (!lit_yields_float(c.args[p]) && !lit_call_float(c.args[p], s)) {
         return false;
       }
       found = true;
     }
-    p += 1;
   }
   return found;
 }
@@ -44803,8 +44798,7 @@ function lit_call_tree(c: ast.ExprCall, s: Scope, ids: i32[]): (boolean, i32[]) 
     return (false, ids);
   }
   let out = ids;
-  let k = 0;
-  while (k < sig.param_type_names.len() && k < c.args.len()) {
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
     if (sig.param_type_names[k] == tp) {
       let (seed, aids) = lit_seed_tree(c.args[k], s, out);
       if (!seed) {
@@ -44812,7 +44806,6 @@ function lit_call_tree(c: ast.ExprCall, s: Scope, ids: i32[]): (boolean, i32[]) 
       }
       out = aids;
     }
-    k += 1;
   }
   return (true, out);
 }
