@@ -1,4 +1,5 @@
 import "./ir";
+import "./util";
 
 pub struct Frame { ops: ir.Op[], n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_slots: i32[] }
 
@@ -40,7 +41,7 @@ function scopes(ops: ir.Op[]): Scopes {
         loop_start = loop_start.append(i);
         loop_end = loop_end.append(ops.len());
       }
-      open_loop = pushed(open_loop, nopen, li);
+      open_loop = util.pushed(open_loop, nopen, li);
       nopen += 1;
       parent = parent.append(cur);
       depth = depth.append(depth[cur] + 1);
@@ -58,13 +59,6 @@ function scopes(ops: ir.Op[]): Scopes {
     }
   }
   return Scopes { scope_of: scope_of, parent: parent, depth: depth, loop_start: loop_start, loop_end: loop_end };
-}
-
-function pushed(stack: i32[], n: i32, v: i32): i32[] {
-  if (n < stack.len()) {
-    return stack.with(n, v);
-  }
-  return stack.append(v);
 }
 
 function common_scope(sc: Scopes, a: i32, b: i32): i32 {
