@@ -621,11 +621,13 @@ function hands_out(kind: i32): boolean {
     || kind == ssasem.hole_fill() || kind == ssasem.truncate() || kind == ssasem.arr_swap();
 }
 
-function literals(f: ssasem.Func): boolean[] {
+// A string literal, a static box, or a phi of them: an immortal box that
+// needs no retain.
+function literals(f: ssasem.Func, consts: string[]): boolean[] {
   let out = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssa.CONST_STR || ins.kind_tag == ssa.PHI) {
+      if (ins.kind_tag == ssa.CONST_STR || ins.kind_tag == ssa.PHI || ins.result >= 0 && consts[ins.result] != "") {
         out = out.with(ins.result, true);
       }
     }
@@ -3341,12 +3343,12 @@ pub function plan_held(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, 
       }
     }
   }
-  let literal = literals(f);
+  let consts = constants(f, defs, view);
+  let literal = literals(f, consts);
   why = view_retain_error(f, steps, literal, defs);
   if (why != "") {
     return bad(why);
   }
-  let consts = constants(f, defs, view);
   let receivers = receivers_of(f, steps, consts, no_fresh(), view.loans, defs, owned, kept);
   return Plan { ok: true, why: "", steps: steps, owned: owned, literal: literal, grows: grows, grow_fields: grow_fields, grow_tops: grow_tops, takes: takes, held: units.held, payloads: units.payloads, likely: units.likely, kept: kept, entry_kept: entry_kept, frame_views: frame_views(f, defs), constants: consts, text_lens: text_lens(f), appended: appended_texts(f), analysis: semantic, defs: defs, modes: modes, unit_analysis: analysis, unique_receivers: receivers.unique, linked_receivers: receivers.linked, fresh_seeded: false, checked_writes: checked_writes(f), links: [], chained: [], reuse: no_reuse(), forced: forced };
 }
