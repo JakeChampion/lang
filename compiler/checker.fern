@@ -44790,17 +44790,72 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitInfe
         return (false, [], st);
       }
       let (n, ids, out) = lit_arms(lm.body, lambda_body_scope(lm, s), [], st);
-      if (n > 0) {
+      if (n > 0 && !lit_float_mix(out, e, ids)) {
         return (true, ids, out);
       }
       return (false, [], st);
     }
   }
   let (seed, ids) = lit_seed_tree(e, s, []);
-  if (!seed) {
+  if (!seed || lit_float_mix(st, e, ids)) {
     return (false, ids, st);
   }
   return (true, ids, lit_tree_indices(e, s, st));
+}
+
+// lit_float_mix is true when e holds a float literal beside an integer
+// literal group. An integer local does not become a float.
+function lit_float_mix(st: LitInfer, e: ast.Expr, ids: i32[]): boolean {
+  if (!value_leaf_any(e, float_literal_tree)) {
+    return false;
+  }
+  for k in ids {
+    if (k >= 0 && !is_float(st.width_types[st.width[lit_find(st, k)]])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// value_leaf_any is true when leaf is true for e, or for a part of e that
+// arithmetic or a branch of a value block gives.
+function value_leaf_any(e: ast.Expr, leaf: (ast.Expr) => boolean): boolean {
+  if (leaf(e)) {
+    return true;
+  }
+  if let ast.ExprBinary(b) = e {
+    return value_leaf_any(b.left, leaf) || value_leaf_any(b.right, leaf);
+  }
+  if let ast.ExprUnary(u) = e {
+    return value_leaf_any(u.operand, leaf);
+  }
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprLambda(lm) = c.callee {
+      return c.args.len() == 0 && body_leaf_any(lm.body, leaf);
+    }
+  }
+  return false;
+}
+
+function body_leaf_any(body: ast.Stmt[], leaf: (ast.Expr) => boolean): boolean {
+  if (body.len() == 0) {
+    return false;
+  }
+  let last = body[body.len() - 1];
+  if let ast.StmtReturn(r) = last {
+    return value_leaf_any(r.value, leaf);
+  }
+  if let ast.StmtIf(f) = last {
+    return body_leaf_any(f.then_body, leaf) || body_leaf_any(f.else_body, leaf);
+  }
+  if let ast.StmtMatch(m) = last {
+    for arm in m.arms {
+      if (body_leaf_any(arm.body, leaf)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // bound_scrutinee is true for the body of a value `match` that binds its
@@ -44822,6 +44877,9 @@ function lit_seed_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
   if (float_literal_tree(e)) {
     return (true, ids);
   }
+  if (!holds_float_leaf(e)) {
+    return lit_tree(e, s, ids);
+  }
   if let ast.ExprBinary(b) = e {
     if (int_operand_op(b.op)) {
       let (l, lids) = lit_seed_tree(b.left, s, ids);
@@ -44837,17 +44895,30 @@ function lit_seed_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
   return lit_tree(e, s, ids);
 }
 
-// lit_yields_float is true when e, or a value that a branch of e yields,
-// holds a float literal.
+function holds_float_leaf(e: ast.Expr): boolean {
+  if (float_literal_tree(e)) {
+    return true;
+  }
+  if let ast.ExprBinary(b) = e {
+    return holds_float_leaf(b.left) || holds_float_leaf(b.right);
+  }
+  if let ast.ExprUnary(u) = e {
+    return holds_float_leaf(u.operand);
+  }
+  return false;
+}
+
+// lit_yields_float is true when e, and each value that a branch of e yields,
+// is a float literal tree.
 function lit_yields_float(e: ast.Expr): boolean {
   if (float_literal_tree(e)) {
     return true;
   }
   if let ast.ExprBinary(b) = e {
-    return lit_yields_float(b.left) || lit_yields_float(b.right);
+    return int_operand_op(b.op) && lit_yields_float(b.left) && lit_yields_float(b.right);
   }
   if let ast.ExprUnary(u) = e {
-    return lit_yields_float(u.operand);
+    return (u.op == "-" || u.op == "+") && lit_yields_float(u.operand);
   }
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
@@ -44866,14 +44937,15 @@ function lit_body_yields_float(body: ast.Stmt[]): boolean {
     return lit_yields_float(r.value);
   }
   if let ast.StmtIf(f) = last {
-    return lit_body_yields_float(f.then_body) || lit_body_yields_float(f.else_body);
+    return lit_body_yields_float(f.then_body) && lit_body_yields_float(f.else_body);
   }
   if let ast.StmtMatch(m) = last {
     for arm in m.arms {
-      if (lit_body_yields_float(arm.body)) {
-        return true;
+      if (!lit_body_yields_float(arm.body)) {
+        return false;
       }
     }
+    return m.arms.len() > 0;
   }
   return false;
 }
