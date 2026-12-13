@@ -46373,6 +46373,7 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
     want = check_expr(ast.ExprCall(c), lit_typed_scope(s, st));
   }
   cur = cur.with_block_ret(want);
+  let fwant = lit_branch_float_want(c, vb, want, s, st);
   let last = vb.body.len() - 1;
   for i in 0..last {
     let (ns, nst) = lit_stmt(vb.body[i], cur, out);
@@ -46383,9 +46384,20 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
     return out;
   }
   if let ast.StmtReturn(r) = vb.body[last] {
-    return lit_demand(r.value, want, cur, lit_float_demand(r.value, want, cur, out));
+    return lit_demand(r.value, want, cur, lit_float_demand(r.value, fwant, cur, out));
   }
-  return lit_value_branch(vb.body[last], want, cur, out);
+  return lit_value_branch(vb.body[last], want, fwant, cur, out);
+}
+
+// lit_branch_float_want is the type that the branches of c give an integer
+// literal local to read as a float. A composite place does not make a part a
+// float: only a branch whose own part is a float does.
+function lit_branch_float_want(c: ast.ExprCall, vb: ast.ExprLambda, want: typeinfo.Type, s: Scope, st: LitInfer): typeinfo.Type {
+  if (!is_composite_type(want)) {
+    return want;
+  }
+  let own = ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...vb, ret_type: "" }) });
+  return check_expr(own, lit_typed_scope(s, st));
 }
 
 // lit_stored_float_tails gives the float want to each `if let` value that
@@ -46419,10 +46431,10 @@ function lit_stored_float_tails(body: ast.Stmt[], want: typeinfo.Type, s: Scope,
   return st;
 }
 
-function lit_value_branch(stmt: ast.Stmt, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+function lit_value_branch(stmt: ast.Stmt, want: typeinfo.Type, fwant: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if let ast.StmtIf(f) = stmt {
     st = lit_expr(f.cond, s, st);
-    return lit_value_body(f.else_body, want, s, lit_value_body(f.then_body, want, s, st));
+    return lit_value_body(f.else_body, want, fwant, s, lit_value_body(f.then_body, want, fwant, s, st));
   }
   if let ast.StmtMatch(m) = stmt {
     st = lit_arg(m.scrutinee, s, st);
@@ -46432,7 +46444,7 @@ function lit_value_branch(stmt: ast.Stmt, want: typeinfo.Type, s: Scope, st: Lit
       if (arm.has_guard) {
         st = lit_expr(arm.guard, cur, st);
       }
-      st = lit_value_body(arm.body, want, cur, st);
+      st = lit_value_body(arm.body, want, fwant, cur, st);
     }
     return st;
   }
@@ -46440,7 +46452,7 @@ function lit_value_branch(stmt: ast.Stmt, want: typeinfo.Type, s: Scope, st: Lit
   return out;
 }
 
-function lit_value_body(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+function lit_value_body(body: ast.Stmt[], want: typeinfo.Type, fwant: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   let cur = s;
   let i = 0;
   while (i + 1 < body.len()) {
@@ -46453,9 +46465,9 @@ function lit_value_body(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: Lit
     return st;
   }
   if let ast.StmtReturn(r) = body[i] {
-    return lit_demand(r.value, want, cur, lit_float_demand(r.value, want, cur, st));
+    return lit_demand(r.value, want, cur, lit_float_demand(r.value, fwant, cur, st));
   }
-  return lit_value_branch(body[i], want, cur, st);
+  return lit_value_branch(body[i], want, fwant, cur, st);
 }
 
 function lit_float_needed(have: typeinfo.Type, want: typeinfo.Type): boolean {
@@ -46544,7 +46556,7 @@ function lit_float_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
   }
   if let ast.ExprCall(c) = e {
     if (parser.is_value_block(c)) {
-      return lit_value_body(parser.vb_body(c), want, s, st);
+      return lit_value_body(parser.vb_body(c), want, want, s, st);
     }
     st = lit_float_constructor(c, want, s, st);
   }
