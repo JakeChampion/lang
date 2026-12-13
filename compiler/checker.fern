@@ -13416,10 +13416,19 @@ function variant_payload_count(name: string, structs: StructTable): i32 {
   return c;
 }
 
+function payloadless_variant(name: string, structs: StructTable): boolean {
+  let Some(sd) = find_variant_sig(structs, name) else {
+    return false;
+  };
+  return sd.enum_owner.len() > 0 && sd.field_names.len() == 0;
+}
+
 function payload_arity_diags(pv: ast.PatVariant, variant: string, structs: StructTable, unions: UnionTable, line: i32, col: i32): util.Diag[] {
   let out: util.Diag[] = [];
   let pc = variant_payload_count(variant, structs);
-  if (pc < 0) {}
+  if (pc < 0 && payloadless_variant(variant, structs)) {
+    pc = 0;
+  }
   if (pc >= 0) {
     let nb = pv.extra_bindings.len();
     if (pv.binding.len() > 0) {
