@@ -1,0 +1,33 @@
+// The index of a range takes the common type of its bounds.
+// A literal bound takes the type of the other bound.
+function take(v: i64): i64 {
+  return v;
+}
+
+function main(): void {
+  let low: u8 = 254;
+  let high: i64 = 258;
+  for i in low..high {
+    print(take(i).to_string());
+  }
+  let a: i32 = -1;
+  let b: u32 = 1;
+  for j in a..=b {
+    print(take(j).to_string());
+  }
+  let big: u64 = 18446744073709551614;
+  for k in big..=18446744073709551615 {
+    print(k.to_string());
+  }
+  let m: i64 = 3000000000;
+  let fs: (() => i64)[] = [];
+  for n in m..m + 3 {
+    if (n == 3000000001) {
+      continue;
+    }
+    fs = fs.append(() => n);
+  }
+  for f in fs {
+    print(f().to_string());
+  }
+}

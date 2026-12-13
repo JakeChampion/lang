@@ -1464,9 +1464,10 @@ function is_integer(t: typeinfo.Type): boolean {
 }
 
 function int_operands_agree(lt: typeinfo.Type, rt: typeinfo.Type, le: ast.Expr, re: ast.Expr): boolean {
-  if (int_literal_tree(le) || int_literal_tree(re)) {
-    return true;
-  }
+  return int_literal_tree(le) || int_literal_tree(re) || ints_share_a_type(lt, rt);
+}
+
+function ints_share_a_type(lt: typeinfo.Type, rt: typeinfo.Type): boolean {
   if (is_usize(lt) || is_usize(rt)) {
     return usize_holds(lt) && usize_holds(rt);
   }
@@ -18352,8 +18353,21 @@ function (s: Scope) bound_method_param_types(c: ast.ExprCall, asig: MethodSig, r
 
 function for_iter_diags(fr: ast.StmtFor, s: Scope): util.Diag[] {
   let none: util.Diag[] = [];
-  if (for_iter_is_range(fr.iter)) {
-    return none;
+  if let ast.ExprCall(rc) = fr.iter {
+    if (for_iter_is_range(fr.iter)) {
+      let typed = range_bound_types(fr.iter, s);
+      if (typed.len() == 2 && !ints_share_a_type(typed[0], typed[1])) {
+        return [mixed_int_diag(range_operator(rc), typed[0], typed[1], expr_line(rc.args[0]), expr_col(rc.args[0]))];
+      }
+      let tag = type_to_irtag(range_var_type(fr.iter, s));
+      let out = none;
+      for bound in rc.args {
+        if (int_literal_tree(bound)) {
+          out = util.append_diags(out, int_range_diags(bound, tag, false));
+        }
+      }
+      return out;
+    }
   }
   let it = check_expr(fr.iter, s);
   if (builtin_iterable(it) || is_unknown(it) && tvar_name(it).len() == 0 || iter_subject(it, s).ok) {
@@ -41858,18 +41872,52 @@ function annotate_bound(stmt: ast.Stmt, s: Scope): (ast.Stmt, Scope) {
 
 struct ForBinding { scope: Scope, valid: boolean }
 
+// The index of a range takes the common type of its typed bounds.
 function range_var_type(iter: ast.Expr, s: Scope): typeinfo.Type {
+  let typed = range_bound_types(iter, s);
+  if (typed.len() == 2 && ints_share_a_type(typed[0], typed[1])) {
+    return wider_int(typed[0], typed[1]);
+  }
+  if (typed.len() > 0) {
+    return typed[0];
+  }
+  return typeinfo.t_i32();
+}
+
+function range_operator(c: ast.ExprCall): string {
+  if let ast.ExprIdent(id) = c.callee {
+    if (id.name == "__range_incl") {
+      return "..=";
+    }
+  }
+  return "..";
+}
+
+// A bound of a narrower type than the index converts to the index type.
+function range_bound_at(bound: ast.Expr, rt: typeinfo.Type, s: Scope): ast.Expr {
+  if (int_literal_tree(bound)) {
+    return settle_at(bound, rt, s);
+  }
+  let t = check_expr(bound, s);
+  if (is_integer(t) && is_integer(rt) && !type_eq(t, rt)) {
+    return ast.cast(bound, typeinfo.spelling(rt), false, expr_line(bound), expr_col(bound), type_to_irtag(rt));
+  }
+  return bound;
+}
+
+function range_bound_types(iter: ast.Expr, s: Scope): typeinfo.Type[] {
+  let out: typeinfo.Type[] = [];
   if let ast.ExprCall(c) = iter {
     for bound in c.args {
       if (!int_literal_tree(bound)) {
         let t = check_expr(bound, s);
         if (is_integer(t)) {
-          return t;
+          out = out.append(t);
         }
       }
     }
   }
-  return typeinfo.t_i32();
+  return out;
 }
 
 function range_binding(fr: ast.StmtFor, s: Scope): ForBinding {
@@ -42040,17 +42088,22 @@ function annotate_stmt(st: ast.Stmt, s: Scope, after: Scope): ast.Stmt {
       return annotate_match_stmt(m, s);
     },
     ast.StmtFor(fr) => {
-      let body = s;
-      if (for_iter_is_range(fr.iter)) {
-        body = range_binding(fr, s).scope;
-      } else {
-        let it = check_expr(fr.iter, s);
-        if let Some(lowered) = iterator_lowering(fr, it, s) {
-          return annotate_stmt(lowered, s, after);
+      if let ast.ExprCall(rc) = fr.iter {
+        if (for_iter_is_range(fr.iter)) {
+          let rt = range_var_type(fr.iter, s);
+          let bounds: ast.Expr[] = [];
+          for bound in rc.args {
+            bounds = bounds.append(range_bound_at(annotate_expr(bound, s), rt, s));
+          }
+          let iter = ast.ExprCall(ast.ExprCall { ...rc, args: bounds });
+          return ast.StmtFor(ast.StmtFor { ...fr, iter: iter, body: annotate_block(fr.body, range_binding(fr, s).scope) });
         }
-        body = iterable_binding(fr, it, s).scope;
       }
-      return ast.StmtFor(ast.StmtFor { ...fr, iter: annotate_expr(fr.iter, s), body: annotate_block(fr.body, body) });
+      let it = check_expr(fr.iter, s);
+      if let Some(lowered) = iterator_lowering(fr, it, s) {
+        return annotate_stmt(lowered, s, after);
+      }
+      return ast.StmtFor(ast.StmtFor { ...fr, iter: annotate_expr(fr.iter, s), body: annotate_block(fr.body, iterable_binding(fr, it, s).scope) });
     },
     ast.StmtDefer(d) => {
       return ast.StmtDefer(ast.StmtDefer { action: annotate_stmt(d.action, s, after), on_error: d.on_error, line: d.line });

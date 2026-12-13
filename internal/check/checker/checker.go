@@ -10024,6 +10024,9 @@ func (c *checker) checkBlock(b *ast.Block, parent *scope) {
 		defer func() { c.unsafeDepth-- }()
 	}
 	s := newScope(parent)
+	if b.Sugar != nil && b.Sugar.RangeHigh != nil {
+		c.typeRangeBounds(b, s)
+	}
 	prevMutualRec := c.mutualRecSiblings
 	var localFns []*ast.FuncDecl
 	for _, st := range b.Stmts {
@@ -10052,6 +10055,56 @@ func (c *checker) checkBlock(b *ast.Block, parent *scope) {
 		b.Stmts[i] = c.checkStmtLoweringForEach(st, s)
 	}
 	c.mutualRecSiblings = prevMutualRec
+}
+
+// typeRangeBounds gives the bounds and the index of a desugared range `for`
+// the common type of its typed bounds.
+func (c *checker) typeRangeBounds(b *ast.Block, s *scope) {
+	fe := b.Sugar
+	if len(b.Stmts) < 3 {
+		return
+	}
+	lo, loOk := b.Stmts[0].(*ast.Var)
+	hi, hiOk := b.Stmts[1].(*ast.Var)
+	if !loOk || !hiOk {
+		return
+	}
+	var typed []ast.Type
+	for _, v := range []*ast.Var{lo, hi} {
+		if c.intLiteralTree(v.Init) {
+			continue
+		}
+		if t, ok := c.checkExpr(v.Init, s).(ast.NumberType); ok {
+			typed = append(typed, t)
+		}
+	}
+	if len(typed) == 0 {
+		return
+	}
+	t := typed[0]
+	if len(typed) == 2 {
+		joined, ok := commonIntegerWidth(typed[0], typed[1])
+		if !ok {
+			op := ".."
+			if fe.RangeIncl {
+				op = "..="
+			}
+			c.errfCode(lo.Init.Pos(), "E009", "operator %q requires both operands to share an integer type; got %s and %s — use `as` for explicit conversion", op, typed[0], typed[1])
+			hi.Init = &ast.CastExpr{P: hi.Init.Pos(), Inner: hi.Init, Target: typed[0]}
+			return
+		}
+		t = joined
+	}
+	for _, st := range b.Stmts {
+		if v, ok := st.(*ast.Var); ok && (v == lo || v == hi || v.Name == fe.Var) {
+			v.Type = t
+		}
+		if loop, ok := st.(*ast.For); ok {
+			if v, ok := loop.Init.(*ast.Var); ok && v.Name == fe.Var {
+				v.Type = t
+			}
+		}
+	}
 }
 
 func (c *checker) checkBlockExpr(n *ast.BlockExpr, parent *scope) ast.Type {

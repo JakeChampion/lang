@@ -34,6 +34,12 @@ for i in 0..xs.len() { total = total + xs[i]; }
 for n in 1..=100    { sum = sum + n; }
 ```
 
+The index of a range has the common type of its bounds, as a mixed integer
+operation does. A literal bound takes the type of the other bound. When both
+bounds are literals, the index is an `i32`. Thus `for i in low..high` with a
+`u8` low bound and an `i64` high bound gives an `i64` index. A `u64` bound and
+an `i32` bound have no common type, so that range is an error.
+
 The binder is a pattern — the same irrefutable tuple pattern `let (a, b) =
 e;` takes, nested elements and `_` discards included — so a sequence of
 tuples unpacks in the head rather than on the body's first line:
