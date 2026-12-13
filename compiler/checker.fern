@@ -15227,9 +15227,19 @@ function qual_enum_name(obj: ast.Expr, s: Scope): string {
 
 function qual_variant_exists(en: string, field: string, s: Scope): boolean {
   if let Some(ou) = s.lookup_union(en) {
-    return util.has_str(ou.variants, field);
+    return util.has_str(ou.variants, field) || instance_lists_variant(en, ou.variants, field);
   }
   return parser.builtin_enum_of(field) == en;
+}
+
+// An instance `Right__i64` lists its variant `Pick` as `Pick__i64`.
+function instance_lists_variant(en: string, variants: string[], field: string): boolean {
+  for v in variants {
+    if (v.len() > field.len() + 2 && v.starts_with(field + "__") && en.ends_with(slice_unchecked(v, field.len(), v.len()))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function qual_variant_union(fa: ast.ExprFieldAccess, s: Scope): string {
