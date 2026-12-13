@@ -44653,7 +44653,15 @@ function lit_enum_read(e: ast.Expr, s: Scope): boolean {
 
 function lit_struct_field_class(fa: ast.ExprFieldAccess, s: Scope): i32 {
   if let ast.ExprIdent(oid) = fa.obj {
-    let (name, ids) = lit_struct_of(s.lookup(oid.name));
+    let whole = s.lookup(oid.name);
+    let (name, ids) = lit_struct_of(whole);
+    if let typeinfo.TypeStruct(ts) = whole {
+      name = ts.name;
+      ids = [];
+      for a in ts.args {
+        ids = ids.append(lit_id(a));
+      }
+    }
     if (name.len() == 0) {
       return -1;
     }
@@ -44760,6 +44768,64 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
     }
   }
   return out;
+}
+
+// lit_call_local gives the type of a local that a generic call gives, such
+// as `let b = boxed(x);`, with a literal group in each place of a type
+// parameter that only literal arguments bind. A call that returns its type
+// parameter is a literal tree instead.
+function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  let none = t_unknown("not a literal call local");
+  let ast.ExprIdent(id) = c.callee else {
+    return (none, st, false);
+  };
+  if (c.type_args.len() > 0 || s.defines(id.name)) {
+    return (none, st, false);
+  }
+  let Some(sig) = s.lookup_sig(id.name) else {
+    return (none, st, false);
+  };
+  if (sig.typevars.len() == 0 || util.has_str(sig.typevars, sig.ret_type_name) || c.args.len() != sig.param_types.len()) {
+    return (none, st, false);
+  }
+  let ret = sig_ret_ref(sig);
+  let (bn, bt) = call_type_bindings(sig, c, s);
+  let out = st;
+  let found = false;
+  for tp in sig.typevars {
+    if (type_ref_names_any(ret, [tp]) && lit_bound_typevar(sig, c, tp, s)) {
+      let k = out.parent.len();
+      out = lit_new(out, lit_no_binding());
+      let ids: i32[] = [k];
+      let float = true;
+      for p in 0..sig.param_type_names.len().min(c.args.len()) {
+        if (sig.param_type_names[p] == tp) {
+          let (_, aids) = lit_seed_tree(c.args[p], s, ids);
+          ids = aids;
+          float = float && (lit_yields_float(c.args[p]) || lit_call_float(c.args[p], s));
+          if (int_literal_tree(c.args[p]) || float_literal_tree(c.args[p])) {
+            out = LitInfer { ...out, eargs: out.eargs.append(lit_arg_site(c, p)), eids: out.eids.append(k) };
+          }
+        }
+      }
+      if (float || lit_float_group(out, ids)) {
+        out = LitInfer { ...out, width: out.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
+      }
+      out = lit_link(out, ids);
+      let at = util.index_of_str(bn, tp);
+      if (at < 0) {
+        bn = bn.append(tp);
+        bt = bt.append(lit_marker(k));
+      } else {
+        bt = bt.with(at, lit_marker(k));
+      }
+      found = true;
+    }
+  }
+  if (!found) {
+    return (none, st, false);
+  }
+  return (type_from_ref_subst(ret, bn, bt, s.type_names()), out, true);
 }
 
 // lit_call_float is true for a generic call that returns its type parameter T
@@ -46585,6 +46651,10 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           if (!is_unknown(enum_type)) {
             let (marked, open_state) = lit_open_enum_args(v, enum_type, enum_state);
             return (s.bind(v.name, marked), open_state);
+          }
+          let (ct, cst, found) = lit_call_local(call, s, st);
+          if (found) {
+            return (s.bind(v.name, ct), LitInfer { ...cst, tkeys: cst.tkeys.append(lit_var_site(v)), ttypes: cst.ttypes.append(ct) });
           }
         }
         if let ast.ExprArray(ea) = v.init {

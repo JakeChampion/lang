@@ -53,6 +53,7 @@ a_lambda_question_mark_binds_the_error_type          0
 a_let_function_type_gives_its_result_to_a_lambda     0
 a_literal_handed_to_reactor_wait_is_fresh            0
 a_literal_local_shares_the_width_of_a_generic_call   0
+a_literal_local_shares_the_width_of_a_generic_call_part 0
 a_literal_local_takes_the_type_of_an_index_read      0
 a_local_holds_a_void_value                           0
 a_map_holds_named_functions                          0

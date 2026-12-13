@@ -16300,9 +16300,9 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 			}
 			return
 		}
-		// A float call that returns its literal type parameter takes the
-		// width of its first use.
-		if _, k := c.literalCallArgs(x); k >= 0 && isFloat(x.TypeArgs[k]) {
+		// A float call that only literal arguments bind takes the width of
+		// its first use.
+		if c.openFloatCall(x) {
 			return
 		}
 		c.settleNumeric(x, f64Floats(t))
@@ -16732,7 +16732,9 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	}
 	for i, tp := range fn.TypeParams {
 		want, ok := c.genericResultBinding(declared, hint, tp)
-		if !ok || !isPolymorphicNumeric(call.TypeArgs[i]) && !bareMap(call.TypeArgs[i]) {
+		// A float type argument is stored as f64, so only its arguments
+		// show that it is still open.
+		if !ok || !isPolymorphicNumeric(call.TypeArgs[i]) && !bareMap(call.TypeArgs[i]) && !isFloat(call.TypeArgs[i]) {
 			continue
 		}
 		var bound []ast.Expr

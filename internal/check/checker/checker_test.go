@@ -1039,8 +1039,8 @@ func TestTypedFieldRebindStaysInsideTheLiteral(t *testing.T) {
 			t.Errorf("%s: rejected, want accepted: %v", body, err)
 		}
 	}
-	if err := checkSource(t, decls+"function main(): i32 { let q = Same { a: 1, b: 2 }; let r = q; let z: i64 = r.a; let w: i32 = q.b; return 0; }"); err == nil || !strings.Contains(err.Error(), "already inferred") {
-		t.Errorf("a copy and its source read at two widths: want E003, got %v", err)
+	if err := checkSource(t, decls+"function main(): i32 { let q = Same { a: 1, b: 2 }; let r = q; let z: i64 = r.a; let w: i32 = q.b; return 0; }"); err == nil || !strings.Contains(err.Error(), `variable "w": expected i32, got i64`) {
+		t.Errorf("a copy and its source share one width: want E003, got %v", err)
 	}
 	if err := checkSource(t, decls+"function main(): i32 { let xs = [Same { a: 1, b: 2 }, Same { a: \"x\", b: \"y\" }]; return 0; }"); err == nil || !strings.Contains(err.Error(), "array element:") {
 		t.Errorf("an array of two instantiations no literal reconciles: want E034, got %v", err)

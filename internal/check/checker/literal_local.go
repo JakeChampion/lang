@@ -57,6 +57,84 @@ func (c *checker) beginLitCompositeLocal(decl *ast.Var, args []ast.Type, s *scop
 	if et, ok := decl.Type.(ast.EnumType); ok {
 		c.defaultWideEnumLiterals(decl, et, lls)
 	}
+	c.linkLitCallParts(decl, lls)
+}
+
+// linkLitCallParts links each literal part of a local that a generic call
+// gives, such as the T of `let b = boxed(x);`, with the literal locals among
+// the arguments that bind T.
+func (c *checker) linkLitCallParts(decl *ast.Var, lls []*litLocal) {
+	call, ok := decl.Init.(*ast.Call)
+	if !ok {
+		return
+	}
+	fn := c.genericCallOf(call)
+	if fn == nil || c.shadowedGenericCalls[call] {
+		return
+	}
+	_, rargs, ok := nominalParts(fn.ReturnType)
+	if !ok {
+		return
+	}
+	for i, ll := range lls {
+		if ll == nil || i >= len(rargs) {
+			continue
+		}
+		p, ok := rargs[i].(ast.ParamType)
+		if !ok {
+			continue
+		}
+		args, ok := typeParamArgs(fn, call, p.Name)
+		if !ok {
+			continue
+		}
+		for _, a := range args {
+			if ll.float {
+				locals, _ := c.litFloatTreeLocals(a, nil)
+				for _, other := range locals {
+					c.linkLitFloats(ll, other)
+				}
+				continue
+			}
+			c.linkLitPart(ll, a, decl.P)
+		}
+	}
+}
+
+// openFloatCall reports a generic call with a float type parameter that only
+// open float literal arguments bind.
+func (c *checker) openFloatCall(call *ast.Call) bool {
+	fn := c.genericCallOf(call)
+	if fn == nil || c.shadowedGenericCalls[call] {
+		return false
+	}
+	for k, tp := range fn.TypeParams {
+		if !isFloat(call.TypeArgs[k]) {
+			continue
+		}
+		if args, ok := typeParamArgs(fn, call, tp); ok {
+			if _, open := c.litFloatTreeLocalsAll(args, nil); open {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// typeParamArgs gives the arguments of call whose parameter type is the type
+// parameter tp of fn. It is false when another parameter type nests tp.
+func typeParamArgs(fn *ast.FuncDecl, call *ast.Call, tp string) ([]ast.Expr, bool) {
+	var args []ast.Expr
+	for j, p := range fn.Params {
+		if pt, ok := p.Type.(ast.ParamType); ok && pt.Name == tp {
+			if j < len(call.Args) {
+				args = append(args, call.Args[j])
+			}
+		} else if typeMentionsParam(p.Type, tp) {
+			return nil, false
+		}
+	}
+	return args, true
 }
 
 // beginLitNestedLocal tracks each polymorphic integer or float inside a tuple
@@ -624,6 +702,16 @@ func (c *checker) linkLitNestedParts(r *ast.Var, value ast.Expr, pos ast.Positio
 	if !ok {
 		return
 	}
+	// The parts that one type parameter of the call gives are one group.
+	parts := c.litNestedOf[r]
+	for i, a := range parts {
+		_, ap := c.litCallParam(call, a.path)
+		for _, b := range parts[i+1:] {
+			if _, bp := c.litCallParam(call, b.path); ap != "" && ap == bp {
+				c.linkLitLocals(a, b, pos)
+			}
+		}
+	}
 	step, ok := c.litArraySteps[call]
 	if !ok {
 		return
@@ -1069,8 +1157,12 @@ func (c *checker) fixLitStructArg(ll *litLocal, w ast.NumberType) {
 		ll.scope.set(ll.decl.Name, nt)
 	}
 	sl, ok := ll.decl.Init.(*ast.StructLit)
+	if !ok {
+		c.settleNumeric(ll.decl.Init, nt)
+		return
+	}
 	sd := c.info.Structs[st.Name]
-	if !ok || sd == nil || ll.arg >= len(sd.TypeParams) {
+	if sd == nil || ll.arg >= len(sd.TypeParams) {
 		return
 	}
 	sl.TypeArgs = append([]ast.Type(nil), args...)
@@ -1171,8 +1263,29 @@ func (c *checker) litInitParts(e ast.Expr, path []int) []ast.Expr {
 		if step := c.litArraySteps[x]; step.recv != nil {
 			return append(c.litInitParts(step.recv, path), c.litInitParts(step.arg, path[1:])...)
 		}
+		if fn, tp := c.litCallParam(x, path); fn != nil {
+			args, _ := typeParamArgs(fn, x, tp)
+			return args
+		}
 	}
 	return nil
+}
+
+// litCallParam gives the generic function of call and the type parameter at
+// path in its result type, when only arguments of that parameter type bind it.
+func (c *checker) litCallParam(call *ast.Call, path []int) (*ast.FuncDecl, string) {
+	fn := c.genericCallOf(call)
+	if fn == nil || c.shadowedGenericCalls[call] {
+		return nil, ""
+	}
+	p, ok := typeAt(fn.ReturnType, path).(ast.ParamType)
+	if !ok {
+		return nil, ""
+	}
+	if _, ok := typeParamArgs(fn, call, p.Name); !ok {
+		return nil, ""
+	}
+	return fn, p.Name
 }
 
 func (c *checker) linkLitCompositeCopy(r *ast.Var, q *ast.Var, pos ast.Position) {
@@ -1406,15 +1519,9 @@ func (c *checker) literalCallArgs(call *ast.Call) ([]ast.Expr, int) {
 	if !isFloat && !isPolymorphicNumeric(call.TypeArgs[k]) {
 		return nil, -1
 	}
-	var args []ast.Expr
-	for j, p := range fn.Params {
-		if pt, ok := p.Type.(ast.ParamType); ok && pt.Name == rt.Name {
-			if j < len(call.Args) {
-				args = append(args, call.Args[j])
-			}
-		} else if typeMentionsParam(p.Type, rt.Name) {
-			return nil, -1
-		}
+	args, ok := typeParamArgs(fn, call, rt.Name)
+	if !ok {
+		return nil, -1
 	}
 	// The call stores a float type argument as f64, so only its arguments
 	// show that it is still open.
