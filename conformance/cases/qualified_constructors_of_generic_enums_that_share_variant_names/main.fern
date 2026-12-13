@@ -1,0 +1,51 @@
+enum Left[T, E] { Pick(T), Reject(E), Empty }
+enum Right[T, E] { Pick(T), Reject(E), Empty }
+
+function right_pick(): Right[i64, string] {
+  return Right.Pick(3);
+}
+
+function right_wide(): Right[i64, string] {
+  let o = Right.Pick(2147483647 + 1);
+  return o;
+}
+
+function right_empty(): Right[i64, string] {
+  return Right.Empty;
+}
+
+function left_reject(): Left[i32, string] {
+  return Left.Reject("no");
+}
+
+function describe(r: Right[i64, string]): string {
+  match (r) {
+    Pick(v) => {
+      return f"pick {v}";
+    },
+    Reject(e) => {
+      return f"reject {e}";
+    },
+    Empty => {
+      return "empty";
+    },
+  }
+}
+
+function main(): i32 {
+  print(describe(right_pick()));
+  print(describe(right_wide()));
+  print(describe(right_empty()));
+  match (left_reject()) {
+    Pick(_) => {
+      print("left pick");
+    },
+    Reject(e) => {
+      print(f"left reject {e}");
+    },
+    Empty => {
+      print("left empty");
+    },
+  }
+  return 0;
+}

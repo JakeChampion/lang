@@ -1006,6 +1006,7 @@ prop_url_roundtrip                                   0
 pub_use_reexport                                     0
 pure_collection_aliases                              0
 pure_copy                                            0
+qualified_constructors_of_generic_enums_that_share_variant_names 0
 qualified_struct_patterns                            0
 question_op                                          0
 radix_literals                                       0
