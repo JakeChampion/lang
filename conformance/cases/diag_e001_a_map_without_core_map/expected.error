@@ -1,0 +1,2 @@
+main.fern:3:29: error[E001]:
+Map operations require `import "core/map";`

@@ -1958,10 +1958,8 @@ function map_key_kind_of_expr(e: ast.Expr): i32 {
   }
 }
 
-function parse_map_lit(p: Par): (ast.Expr, Par) {
+function parse_map_lit(p: Par, mline: i32, mcol: i32): (ast.Expr, Par) {
   let want_kk = p.map_kind;
-  let mline = p.peek_line();
-  let mcol = p.peek_col();
   p = p.with_map_kind(-1).advance();
   let mlk: ast.Expr[] = [];
   let mlv: ast.Expr[] = [];
@@ -2605,7 +2603,7 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
       }
       let base = astbuild.e_ident_at(x.name, idline, idcol);
       if (x.name == "Map" && !p.no_struct && p.peek_punct() == "{") {
-        return parse_map_lit(p);
+        return parse_map_lit(p, idline, idcol);
       }
       if (!p.no_struct && p.peek_punct() == "{") {
         let (slr_expr, slr_p) = parse_struct_lit_body(p, x.name, idline, idcol);
