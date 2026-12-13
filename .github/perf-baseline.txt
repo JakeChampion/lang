@@ -96,13 +96,13 @@ x86_64/string_find_byte.ir	43687425
 x86_64/string_rfind_byte.text	1944
 x86_64/string_rfind_byte.ir	43695768
 x86_64/string_scan.text	2431
-x86_64/string_scan.ir	50903521
+x86_64/string_scan.ir	48877521
 x86_64/string_slice.text	1119
 x86_64/string_slice.ir	22500112
 x86_64/struct_drop.text	2800
 x86_64/struct_drop.ir	172700244
-x86_64/tokenize.text	1346
-x86_64/tokenize.ir	30310112
+x86_64/tokenize.text	1273
+x86_64/tokenize.ir	29310112
 x86_64/utf8_ingest_unchecked.text	9757
 x86_64/utf8_ingest_unchecked.ir	1564062
 x86_64/utf8_ingest_validated.text	10536
@@ -180,8 +180,8 @@ aarch64/string_slice.text	1355
 aarch64/string_slice.ir	23340123
 aarch64/struct_drop.text	3088
 aarch64/struct_drop.ir	187140300
-aarch64/tokenize.text	1582
-aarch64/tokenize.ir	31310125
+aarch64/tokenize.text	1510
+aarch64/tokenize.ir	30320123
 aarch64/utf8_ingest_unchecked.text	10032
 aarch64/utf8_ingest_unchecked.ir	1638073
 aarch64/utf8_ingest_validated.text	10850
@@ -206,7 +206,7 @@ aarch64/perceus_rbtree.text	3095
 aarch64/perceus_rbtree.ir	20961549
 aarch64/perceus_rbtree_ck.text	3530
 aarch64/perceus_rbtree_ck.ir	26986773
-x86_64/video_qtrle.text 5092
+x86_64/video_qtrle.text 5037
 x86_64/video_qtrle.ir 1260167818
 aarch64/video_qtrle.text 5571
 aarch64/video_qtrle.ir 1050888782
@@ -275,7 +275,7 @@ aarch64/string_rfind_byte.dr	12340743
 aarch64/string_scan.dr	15509910
 aarch64/string_slice.dr	2580011
 aarch64/struct_drop.dr	39240051
-aarch64/tokenize.dr	5490013
+aarch64/tokenize.dr	5160013
 aarch64/utf8_ingest_unchecked.dr	401682
 aarch64/utf8_ingest_validated.dr	698086
 aarch64/utf8_validate.dr	31626180
@@ -321,7 +321,7 @@ x86_64/string_rfind_byte.dr	6277999
 x86_64/string_scan.dr	16463525
 x86_64/string_slice.dr	2580009
 x86_64/struct_drop.dr	44460036
-x86_64/tokenize.dr	6270008
+x86_64/tokenize.dr	5930008
 x86_64/utf8_ingest_unchecked.dr	420773
 x86_64/utf8_ingest_validated.dr	681973
 x86_64/utf8_validate.dr	31776244
@@ -355,7 +355,7 @@ aarch64/draw_rgba.ir	103235875
 aarch64/draw_rgba.dr	6867517
 aarch64/jpeg_decode.text	17545
 aarch64/jpeg_decode.ir	277981954
-aarch64/jpeg_decode.dr	34687533
+aarch64/jpeg_decode.dr	35129361
 aarch64/draw_image.text	1988
 aarch64/draw_image.ir	13197442
 aarch64/draw_image.dr	2219913
