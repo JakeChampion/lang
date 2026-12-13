@@ -74,11 +74,11 @@ x86_64/map_probe_chain.ir	223421679
 x86_64/map_string.text	9594
 x86_64/map_string.ir	45873963	2
 x86_64/ordmap_insert.text	6510
-x86_64/ordmap_insert.ir	66502789
+x86_64/ordmap_insert.ir	65249569
 x86_64/pmap_insert.text	4088
-x86_64/pmap_insert.ir	48660607
+x86_64/pmap_insert.ir	47377552
 x86_64/pvec_with.text	3440
-x86_64/pvec_with.ir	39803958
+x86_64/pvec_with.ir	38546309
 x86_64/record_update.ir	31137597
 x86_64/record_update.text	1189
 x86_64/sort_inplace.text	1737
@@ -153,11 +153,11 @@ aarch64/map_probe_chain.ir	188953260
 aarch64/map_string.text	9486
 aarch64/map_string.ir	43386206	2
 aarch64/ordmap_insert.text	6894
-aarch64/ordmap_insert.ir	81246537
+aarch64/ordmap_insert.ir	78818651
 aarch64/pmap_insert.text	4392
-aarch64/pmap_insert.ir	53484801
+aarch64/pmap_insert.ir	51972617
 aarch64/pvec_with.text	3685
-aarch64/pvec_with.ir	40695439
+aarch64/pvec_with.ir	38792456
 aarch64/record_update.text	1409
 aarch64/record_update.ir	21309961
 aarch64/sort_inplace.text	1894
@@ -256,14 +256,14 @@ aarch64/int_loop.dr	3
 aarch64/map_int.dr	4406513
 aarch64/map_probe_chain.dr	37272767
 aarch64/map_string.dr	9937632	2
-aarch64/ordmap_insert.dr	18880357
+aarch64/ordmap_insert.dr	18366310
 aarch64/perceus_cfold.dr	10672483
 aarch64/perceus_deriv.dr	14071316
 aarch64/perceus_nqueens.dr	8982606
 aarch64/perceus_rbtree.dr	6196606
 aarch64/perceus_rbtree_ck.dr	7236963
-aarch64/pmap_insert.dr	10520466
-aarch64/pvec_with.dr	10470955
+aarch64/pmap_insert.dr	10011699
+aarch64/pvec_with.dr	9836275
 aarch64/record_update.dr	1639642
 aarch64/sort_inplace.dr	4365027
 aarch64/sort_ints.dr	2459500
@@ -302,14 +302,14 @@ x86_64/int_loop.dr	2
 x86_64/map_int.dr	4609812
 x86_64/map_probe_chain.dr	40997017
 x86_64/map_string.dr	10619587 2
-x86_64/ordmap_insert.dr	17455427
+x86_64/ordmap_insert.dr	17180587
 x86_64/perceus_cfold.dr	9597285
 x86_64/perceus_deriv.dr	14395318
 x86_64/perceus_nqueens.dr	9744208
 x86_64/perceus_rbtree.dr	5775805
 x86_64/perceus_rbtree_ck.dr	7784323
-x86_64/pmap_insert.dr	11537935
-x86_64/pvec_with.dr	10998358
+x86_64/pmap_insert.dr	10920316
+x86_64/pvec_with.dr	10362438
 x86_64/record_update.dr	1246
 x86_64/sort_inplace.dr	5742534
 x86_64/sort_ints.dr	3476671
