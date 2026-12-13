@@ -187,7 +187,7 @@ impl[T: cmp.Display] cmp.Display for OrdSet[T] {
   }
 }
 
-pub function (s: OrdSet[T]) filter(pred: (T) => boolean): OrdSet[T] {
+pub function (s: OrdSet[T: cmp.Ord]) filter(pred: (T) => boolean): OrdSet[T] {
   return OrdSet { root: s.root.filter((k: T, v: i32) => pred(k)) };
 }
 

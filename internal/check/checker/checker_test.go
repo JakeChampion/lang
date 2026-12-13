@@ -1433,7 +1433,6 @@ trait Total: Ord {}
 		`function gt[T: Ord](a: T, b: T): boolean { return a > b && b <= a; }`,
 		`function gt[T: Total](a: T, b: T): boolean { return a >= b; }`,
 		`function same[T: Eq](a: T, b: T): boolean { return a == b || a != b; }`,
-		`function same[T](a: T, b: T): boolean { return a == b; }`,
 	} {
 		if err := checkSource(t, traits+src+"\nfunction main(): i32 { return 0; }"); err != nil {
 			t.Errorf("%s: should type-check, got: %v", src, err)
@@ -1447,6 +1446,10 @@ trait Total: Ord {}
 		if err == nil || !strings.Contains(err.Error(), "requires matching numeric or string operands") {
 			t.Errorf("%s: should be rejected (E009), got: %v", src, err)
 		}
+	}
+	err := checkSource(t, traits+"function same[T](a: T, b: T): boolean { return a == b; }\nfunction main(): i32 { return 0; }")
+	if err == nil || !strings.Contains(err.Error(), "type parameter T has no `Eq` bound") {
+		t.Errorf("== on an unbounded type parameter should be rejected (E041), got: %v", err)
 	}
 }
 

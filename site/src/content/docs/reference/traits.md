@@ -45,7 +45,9 @@ impl Area for Point {
 
 ## Implementing a trait
 
-`impl Trait for Type { … }` provides the bodies:
+`impl Trait for Type { … }` provides the bodies. Each method in the impl is a
+method of the trait, with the signature of the trait. It takes `own` on the
+same parameters as the trait method (E021).
 
 ```fern
 struct Point { x: i32, y: i32 }
@@ -300,6 +302,19 @@ concrete copy of `max` per type it's called with and resolves each
 method call statically. There's no vtable and no per-call overhead — the
 same dispatch story as the rest of the language.
 
+The checker checks a generic body one time, for all type arguments. A
+call can require a bound of a type parameter. Then a bound of that type
+parameter must be the trait, or must have the trait as a supertrait.
+Otherwise the call is an error (`E021`). This is also true when no caller
+gives the function a type without the trait:
+
+```fern
+function shown[T: cmp.Display](x: T): string { return x.to_string(); }
+
+function bad[T](x: T): string { return shown(x); }                 // E021
+function good[T: cmp.Display](x: T): string { return shown(x); }
+```
+
 This is exactly how the [test runner](../../tutorial/testing/) types its
 assertions — `assert_eq[T: cmp.Eq + cmp.Display]` accepts any comparable,
 printable value.
@@ -472,6 +487,10 @@ generic function that is bounded on one of these traits can use its operator:
 `function wrap[T: ops.Rem](a: T, m: T): T { return a % m; }`. Every integer
 type implements all of the traits. The float types implement all of them
 except `Rem` and the bit traits.
+
+A type parameter without a bound has no operators, `==` included. A function
+value, a `dyn` value and a `Map` have no `==` either, and no module can give
+them `Eq`.
 
 ```fern
 import "core/cmp";

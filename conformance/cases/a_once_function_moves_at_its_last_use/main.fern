@@ -1,0 +1,36 @@
+// A `once` function can be copied, stored and returned. Each copy is a move,
+// so the copy is the only value that can make the call.
+
+import "std/i32";
+
+function bump(own xs: i32[]): i32[] { return xs.with(0, xs[0] + 1); }
+function step(own xs: i32[]): once () => i32 { return once (): i32 => bump(xs)[0]; }
+struct Holder { k: once () => i32 }
+function call(own f: once () => i32): i32 { return f(); }
+function run(own h: Holder): i32 { let f = h.k; return f(); }
+function pick(flag: boolean, own a: once () => i32, own b: once () => i32): once () => i32 {
+  if (flag) { return a; }
+  return b;
+}
+
+function main(): i32 {
+  let k = step([5, 6]);
+  let k2 = k;
+  print(k2().to_string());
+  let h = Holder { k: step([1]) };
+  print(run(h).to_string());
+  let j = step([2]);
+  let h2 = Holder { k: j };
+  print(run(h2).to_string());
+  let m = step([3]);
+  print(call(m).to_string());
+  let t = (step([4]), 1);
+  let (f, _) = t;
+  print(f().to_string());
+  let p = pick(true, step([7]), step([8]));
+  print(p().to_string());
+  let g = step([9]);
+  let r = if (true) { g } else { step([10]) };
+  print(r().to_string());
+  return 0;
+}
