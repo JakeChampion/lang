@@ -89,6 +89,15 @@ function scalar_array(t: typeinfo.Type): boolean {
   return false;
 }
 
+// An array whose elements are scalars or counted references. A reservation
+// makes only the empty array, so the count of each element does not change.
+function reservable_array(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeArray(a) = t {
+    return scalar_array(t) || !a.view && ssasem.reference(a.elem);
+  }
+  return false;
+}
+
 function definition(f: ssasem.Func, d: ssa.DefSites, value: i32): Option[ssa.SInst] {
   if (value < 0 || value >= f.graph.nvals || d.block[value] < 0) {
     return None;
@@ -201,7 +210,7 @@ function checked(f: ssasem.Func, d: ssa.DefSites, positions: i32[], hi: i32, phi
   if (p.bound < 0 || p.zero < 0 || !exact_append(f, d, c, phi)) {
     return p;
   }
-  if (!scalar_array(f.values[phi.result])) {
+  if (!reservable_array(f.values[phi.result])) {
     return Plan { ...p, reason: NON_SCALAR };
   }
   return Plan { ...p, reason: body_reason(f, c, phi, index, bad), read: reads_array(f, c, phi) };
