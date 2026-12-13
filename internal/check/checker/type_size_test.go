@@ -112,3 +112,16 @@ func TestTypeDepthLimit(t *testing.T) {
 		})
 	}
 }
+
+// A call of a function value whose type is over the depth limit has no E106.
+// The lambda body that makes the type has it.
+func TestCallOfOverLimitFunctionValueHasNoSecondE106(t *testing.T) {
+	deep := "i32" + strings.Repeat("[]", 63)
+	msg := checkSrc(t, "function g(x: "+deep+"): i32 {\n\tlet k = (v: "+deep+") => [v];\n\tlet z = k(x);\n\treturn 0;\n}\n")
+	if n := strings.Count(msg, "type nests deeper than 64 levels"); n != 1 {
+		t.Fatalf("want one E106, got %d:\n%s", n, msg)
+	}
+	if !strings.Contains(msg, "2:") || strings.Contains(msg, "3:") {
+		t.Errorf("want the E106 on line 2 only, got:\n%s", msg)
+	}
+}

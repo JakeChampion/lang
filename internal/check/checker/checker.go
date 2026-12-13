@@ -3827,6 +3827,18 @@ func (c *checker) walkDeclaredTypes(b *ast.Block, visit func(ast.Type, ast.Posit
 	})
 }
 
+// inferredType reports a type of n that the checker inferred. The expression
+// that makes the type has the diagnostics of the type.
+func inferredType(n ast.Node, t *ast.Type) bool {
+	switch x := n.(type) {
+	case *ast.Var:
+		return !x.WasAnnotated
+	case *ast.Lambda:
+		return t == &x.ReturnType && x.ReturnUnannotated
+	}
+	return false
+}
+
 func forEachDeclaredType(n ast.Node, visit func(t *ast.Type, pos ast.Position)) {
 	switch x := n.(type) {
 	case *ast.Var:
@@ -6584,10 +6596,15 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 		if fn.Body != nil {
 			ast.Walk(fn.Body, func(n ast.Node) bool {
 				forEachDeclaredType(n, func(t *ast.Type, pos ast.Position) {
-					if *t != nil {
-						c.checkTypeKnown(*t, params, pos)
-						c.lanesContained(*t, pos)
+					if *t == nil {
+						return
 					}
+					if inferredType(n, t) {
+						c.checkTypeNames(*t, params, pos)
+					} else {
+						c.checkTypeKnown(*t, params, pos)
+					}
+					c.lanesContained(*t, pos)
 				})
 				return true
 			})
@@ -6701,6 +6718,12 @@ func (c *checker) checkTypeKnown(t ast.Type, params map[string]bool, pos ast.Pos
 		c.errfCode(pos, "E106", "type nests deeper than %d levels", maxTypeDepth)
 		return
 	}
+	c.checkTypeNames(t, params, pos)
+}
+
+// checkTypeNames is checkTypeKnown without the depth limit, for a type that
+// the source does not write.
+func (c *checker) checkTypeNames(t ast.Type, params map[string]bool, pos ast.Position) {
 	switch x := t.(type) {
 	case ast.StructType:
 		if c.isBuiltinVec(x.Name, x.Args) {
@@ -6709,7 +6732,7 @@ func (c *checker) checkTypeKnown(t ast.Type, params map[string]bool, pos ast.Pos
 				return
 			}
 			for _, a := range x.Args {
-				c.checkTypeKnown(a, params, pos)
+				c.checkTypeNames(a, params, pos)
 			}
 			return
 		}
@@ -6718,7 +6741,7 @@ func (c *checker) checkTypeKnown(t ast.Type, params map[string]bool, pos ast.Pos
 			return
 		}
 		for _, a := range x.Args {
-			c.checkTypeKnown(a, params, pos)
+			c.checkTypeNames(a, params, pos)
 		}
 	case ast.EnumType:
 		if !c.knownTypeName(x.Name, params) {
@@ -6726,21 +6749,21 @@ func (c *checker) checkTypeKnown(t ast.Type, params map[string]bool, pos ast.Pos
 			return
 		}
 		for _, a := range x.Args {
-			c.checkTypeKnown(a, params, pos)
+			c.checkTypeNames(a, params, pos)
 		}
 	case ast.ArrayType:
-		c.checkTypeKnown(x.Elem, params, pos)
+		c.checkTypeNames(x.Elem, params, pos)
 	case ast.SliceType:
-		c.checkTypeKnown(x.Elem, params, pos)
+		c.checkTypeNames(x.Elem, params, pos)
 	case ast.TupleType:
 		for _, e := range x.Elems {
-			c.checkTypeKnown(e, params, pos)
+			c.checkTypeNames(e, params, pos)
 		}
 	case *ast.FuncType:
 		for _, p := range x.Params {
-			c.checkTypeKnown(p, params, pos)
+			c.checkTypeNames(p, params, pos)
 		}
-		c.checkTypeKnown(x.Result, params, pos)
+		c.checkTypeNames(x.Result, params, pos)
 	}
 }
 
@@ -14190,6 +14213,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if callee != nil {
 				c.errfCode(n.P, "E038", "calling non-function value of type %s", callee)
 			}
+			return nil
+		}
+		if TypeOverLimit(ft) {
+			c.markOverLimit(n)
 			return nil
 		}
 		c.checkUnsafeCallee(n, s)

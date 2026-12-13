@@ -24,14 +24,15 @@ function main(): i32 {
         sum = sum + d.area();
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
 func TestWASMDynTraitHeapBumpBounded(t *testing.T) {
 	e2eharness.BoxedProbes(t)
-	small := runWasm(t, dynTraitBumpGrowthSrc("50"))
-	large := runWasm(t, dynTraitBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, dynTraitBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, dynTraitBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("dyn-trait bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d (a leak would grow with N)", small, large)
 	}
@@ -87,11 +88,12 @@ function main(): i32 {
         sum = sum + d.a1() + d.b1() + d.b2();
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 	}
-	small := runWasm(t, src("50"))
-	large := runWasm(t, src("5000"))
+	small := heapWorkingSet(t, runWasmOutput, src("50"))
+	large := heapWorkingSet(t, runWasmOutput, src("5000"))
 	if small != large {
 		t.Errorf("multi-trait dyn bump growth should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -139,10 +141,11 @@ function main(): i32 {
         sum = sum + use_it(d);
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;`)
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;`)
 	}
-	small := runWasm(t, bumped("50"))
-	large := runWasm(t, bumped("5000"))
+	small := heapWorkingSet(t, runWasmOutput, bumped("50"))
+	large := heapWorkingSet(t, runWasmOutput, bumped("5000"))
 	if small != large {
 		t.Errorf("borrowed-dyn-param bump growth should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}

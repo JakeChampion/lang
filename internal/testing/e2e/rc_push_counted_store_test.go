@@ -19,21 +19,22 @@ function main(): i32 {
         i = i + 1;
     }
     if (s == 0) { return 1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
 func TestX86_64ArrayPushProjectionSourceReclaims(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, pushProjectionSrc("50"))
-	large := mustRunX86_64FreeOn(t, pushProjectionSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, pushProjectionSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, pushProjectionSrc("5000"))
 	if large > small+4096 {
 		t.Errorf("push-projection bump growth should be bounded (source reclaims): N=50 -> %d, N=5000 -> %d", small, large)
 	}
 }
 
 func TestWasmArrayPushProjectionSourceReclaims(t *testing.T) {
-	small := runWasm(t, pushProjectionSrc("50"))
-	large := runWasm(t, pushProjectionSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, pushProjectionSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, pushProjectionSrc("5000"))
 	perIter := (large - small) / 4950
 	if perIter >= 100 {
 		t.Errorf("push-projection per-iteration growth %dB regressed toward the tainted-source baseline (~128B): N=50 -> %d, N=5000 -> %d", perIter, small, large)

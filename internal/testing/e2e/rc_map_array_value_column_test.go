@@ -50,7 +50,8 @@ function main(): i32 {
         i = i + 1;
     }
     if (acc < 0) { return acc; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -97,8 +98,8 @@ func TestX86_64MapArrayValueColumnReclaim(t *testing.T) {
 	if _, code := compileAndRunX86_64FreeOn(t, mapArrayValueColumnUnderflowSrc); code != 0 {
 		t.Errorf("map string[] value reclaim: code=%d (99=wrong value, >0=over-release)", code)
 	}
-	small := mustRunX86_64FreeOn(t, mapArrayValueColumnBumpSrc("50"))
-	large := mustRunX86_64FreeOn(t, mapArrayValueColumnBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, mapArrayValueColumnBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, mapArrayValueColumnBumpSrc("5000"))
 	if small != large {
 		t.Errorf("map bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -127,16 +128,16 @@ func TestArm64MapArrayValueColumnReclaim(t *testing.T) {
 	if _, code := compileAndRunArm64FreeOn(t, mapArrayValueColumnUnderflowSrc); code != 0 {
 		t.Errorf("map string[] value reclaim: code=%d (99=wrong value, >0=over-release)", code)
 	}
-	small := mustRunArm64FreeOn(t, mapArrayValueColumnBumpSrc("50"))
-	large := mustRunArm64FreeOn(t, mapArrayValueColumnBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, mapArrayValueColumnBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, mapArrayValueColumnBumpSrc("5000"))
 	if small != large {
 		t.Errorf("map bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
 }
 
 func TestWASMMapArrayValueColumnReclaim(t *testing.T) {
-	small := runWasm(t, mapArrayValueColumnBumpSrc("50"))
-	large := runWasm(t, mapArrayValueColumnBumpSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, mapArrayValueColumnBumpSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, mapArrayValueColumnBumpSrc("5000"))
 	if small != large {
 		t.Errorf("map bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}

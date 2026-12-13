@@ -15,7 +15,8 @@ function main(): i32 {
         sum = sum + b.data[0] + b.tag;
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -33,7 +34,8 @@ function main(): i32 {
         }
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -57,8 +59,8 @@ function main(): i32 {
 
 func TestX86_64StructEnumHeapBumpBounded(t *testing.T) {
 	for _, src := range []func(string) string{structFieldBumpSrc, enumPayloadBumpSrc} {
-		small := mustRunX86_64FreeOn(t, src("50"))
-		large := mustRunX86_64FreeOn(t, src("5000"))
+		small := heapWorkingSet(t, compileAndRunX86_64FreeOn, src("50"))
+		large := heapWorkingSet(t, compileAndRunX86_64FreeOn, src("5000"))
 		if small != large {
 			t.Errorf("bump growth should be bounded (deep reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 		}
@@ -73,8 +75,8 @@ func TestX86_64StructEnumHeapBumpBounded(t *testing.T) {
 
 func TestArm64StructEnumHeapBumpBounded(t *testing.T) {
 	for _, src := range []func(string) string{structFieldBumpSrc, enumPayloadBumpSrc} {
-		small := mustRunArm64FreeOn(t, src("50"))
-		large := mustRunArm64FreeOn(t, src("5000"))
+		small := heapWorkingSet(t, compileAndRunArm64FreeOn, src("50"))
+		large := heapWorkingSet(t, compileAndRunArm64FreeOn, src("5000"))
 		if small != large {
 			t.Errorf("bump growth should be bounded (deep reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 		}
@@ -89,8 +91,8 @@ func TestArm64StructEnumHeapBumpBounded(t *testing.T) {
 
 func TestWASMStructEnumHeapBumpBounded(t *testing.T) {
 	for _, src := range []func(string) string{structFieldBumpSrc, enumPayloadBumpSrc} {
-		small := runWasm(t, src("50"))
-		large := runWasm(t, src("5000"))
+		small := heapWorkingSet(t, runWasmOutput, src("50"))
+		large := heapWorkingSet(t, runWasmOutput, src("5000"))
 		if small != large {
 			t.Errorf("bump growth should be bounded (deep reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 		}

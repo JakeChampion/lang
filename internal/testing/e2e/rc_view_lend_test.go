@@ -98,7 +98,8 @@ function main(): i32 {
         i = i + 1;
     }
     if (acc < 0) { return acc; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -138,8 +139,8 @@ func TestArm64ViewLendHeaderReclaim(t *testing.T) {
 }
 
 func TestWASMViewLendHeaderReclaim(t *testing.T) {
-	small := runWasm(t, viewLendBumpSrc("50"))
-	large := runWasm(t, viewLendBumpSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, viewLendBumpSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, viewLendBumpSrc("5000"))
 	if small != large {
 		t.Errorf("view-header bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}

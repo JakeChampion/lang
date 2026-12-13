@@ -24,7 +24,8 @@ function main(): i32 {
     if (acc < 0) { return 121; }
     let g: i32 = (__heap_bump_bytes() as i32) - before;
     if (g > 900) { return 119; }
-    return g / 8;
+    print((g / 8).to_string());
+    return 0;
 }`
 }
 
@@ -41,7 +42,8 @@ function main(): i32 {
     while (i < ` + n + `) { mk(i); i = i + 1; }
     let g: i32 = (__heap_bump_bytes() as i32) - before;
     if (g > 900) { return 119; }
-    return g / 8;
+    print((g / 8).to_string());
+    return 0;
 }`
 }
 
@@ -125,7 +127,7 @@ function main(): i32 {
     return __rc_underflow_count();
 }`
 
-func runMapIntermediateChecks(t *testing.T, run func(*testing.T, string) int) {
+func runMapIntermediateChecks(t *testing.T, run func(*testing.T, string) (string, int)) {
 	t.Helper()
 	for _, tc := range []struct {
 		name string
@@ -134,16 +136,13 @@ func runMapIntermediateChecks(t *testing.T, run func(*testing.T, string) int) {
 		{"bound", mapIntermediateBoundBumpSrc},
 		{"discarded", mapIntermediateDiscardBumpSrc},
 	} {
-		small := run(t, tc.src("50"))
-		large := run(t, tc.src("5000"))
+		small := heapWorkingSet(t, run, tc.src("50"))
+		large := heapWorkingSet(t, run, tc.src("5000"))
 		if small != large {
 			t.Errorf("%s map-intermediate bump should be bounded: N=50 -> %d, N=5000 -> %d", tc.name, small, large)
 		}
 		if small == 0 {
 			t.Errorf("%s: expected a non-zero bounded high-water, got 0", tc.name)
-		}
-		if small >= 119 {
-			t.Errorf("%s: growth guard tripped (%d) — probe scaling needs adjusting", tc.name, small)
 		}
 	}
 	for _, tc := range []struct {
@@ -155,22 +154,20 @@ func runMapIntermediateChecks(t *testing.T, run func(*testing.T, string) int) {
 		{"param-receiver-literal-negative", mapIntermediateParamReceiverLiteralSrc},
 		{"ptr-value-param-negative", mapIntermediatePtrValueParamSrc},
 	} {
-		if code := run(t, tc.src); code != 0 {
+		if _, code := run(t, tc.src); code != 0 {
 			t.Errorf("%s: code=%d (121/120=value mismatch, >0=over-release)", tc.name, code)
 		}
 	}
 }
 
 func TestX86_64MapIntermediateReclaim(t *testing.T) {
-	runMapIntermediateChecks(t, mustRunX86_64FreeOn)
+	runMapIntermediateChecks(t, compileAndRunX86_64FreeOn)
 }
 
 func TestArm64MapIntermediateReclaim(t *testing.T) {
-	runMapIntermediateChecks(t, mustRunArm64FreeOn)
+	runMapIntermediateChecks(t, compileAndRunArm64FreeOn)
 }
 
 func TestWASMMapIntermediateReclaim(t *testing.T) {
-	runMapIntermediateChecks(t, func(t *testing.T, src string) int {
-		return runWasm(t, src)
-	})
+	runMapIntermediateChecks(t, runWasmOutput)
 }
