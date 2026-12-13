@@ -5527,7 +5527,7 @@ function call_result_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
         }
         let vlocal = vb_local_name(lm.body);
         if (lm.params.len() == 0 && vlocal.len() > 0) {
-          return vb_store_type(lm.body, vlocal, s);
+          return vb_local_result_type(lm.body, vlocal, s);
         }
         // A computed scrutinee adds a temporary before the inner value expression.
         if (lm.params.len() == 0 && (lm.origin == ast.ORIGIN_BLOCK
@@ -12458,9 +12458,6 @@ function mx_struct_arm_target(e: ast.Expr, t: typeinfo.Type, targets: typeinfo.T
     if (composite_lit_yields(e, t, targets[i], s) && (i == 0 || composite_lits_fit(e, targets[i], s))) {
       return targets[i];
     }
-    if (i == 0 && !is_unknown(targets[i]) && !type_eq(t, targets[i]) && vb_block_settles(e, targets[i], s)) {
-      return targets[i];
-    }
   }
   return t;
 }
@@ -12851,7 +12848,7 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
 function mx_value_local_arms(body: ast.Stmt[], local: string, want: typeinfo.Type, s: Scope, unions: UnionSig[], enums: parser.EnumDecl[]): util.Diag[] {
   let types: typeinfo.Type[] = [];
   let exprs: ast.Expr[] = [];
-  for store in vb_value_stores(body, local, s) {
+  for store in vb_leaf_stores(body, local, s) {
     types = types.append(store.t);
     exprs = exprs.append(store.e);
   }
@@ -43113,6 +43110,53 @@ function vb_unified(ts: typeinfo.Type[]): typeinfo.Type {
   return first;
 }
 
+// vb_local_result_type is the type of a value block that stores into the
+// local name. When the stores disagree, it is the type of the stores before
+// the first that differs, as for an if value.
+function vb_local_result_type(body: ast.Stmt[], name: string, s: Scope): typeinfo.Type {
+  let t = vb_store_type(body, name, s);
+  if (!is_unknown(t)) {
+    return t;
+  }
+  let types: typeinfo.Type[] = [];
+  let exprs: ast.Expr[] = [];
+  for store in vb_leaf_stores(body, name, s) {
+    types = types.append(store.t);
+    exprs = exprs.append(store.e);
+  }
+  if (types.len() < 2) {
+    return t;
+  }
+  let fold = vb_arms_fold(mx_settle_struct_arms(types, exprs, t_unknown("no destination"), s), exprs, s);
+  if (is_unknown(fold.acc.t)) {
+    return t;
+  }
+  return fold.acc.t;
+}
+
+// vb_leaf_stores gives the values that the local name of a value block
+// stores. A value that is a value block itself, as the else branch of an
+// `if let` chain, gives its own values in its place.
+function vb_leaf_stores(body: ast.Stmt[], name: string, s: Scope): VbStore[] {
+  let out: VbStore[] = [];
+  for store in vb_value_stores(body, name, s) {
+    if let ast.ExprCall(c) = store.e {
+      if (parser.is_value_block(c)) {
+        let inner = parser.vb_body(c);
+        let local = vb_local_name(inner);
+        if (local.len() > 0) {
+          for leaf in vb_leaf_stores(inner, local, s) {
+            out = out.append(leaf);
+          }
+          continue;
+        }
+      }
+    }
+    out = out.append(store);
+  }
+  return out;
+}
+
 function vb_store_type(body: ast.Stmt[], name: string, s: Scope): typeinfo.Type {
   let t = vb_stores_unified(vb_value_stores(body, name, s));
   if (is_unknown(t)) {
@@ -43384,7 +43428,11 @@ function vb_retype_dest(e: ast.Expr, s: Scope, dest: string): ast.Expr {
         body = vb_retype_stores(body, name, dest, s);
       }
       if (is_unknown(want)) {
-        want = vb_store_type(body, name, s);
+        want = vb_local_result_type(body, name, s);
+        let joined = vb_annotation_of(want, s);
+        if (!is_unknown(want) && joined.len() > 0) {
+          body = vb_retype_stores(body, name, joined, s);
+        }
       }
       if (is_unknown(want)) {
         want = vb_union_dest(body, name, dest, s);
