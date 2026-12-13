@@ -12342,9 +12342,13 @@ function vb_arms_fold(types: typeinfo.Type[], exprs: ast.Expr[], s: Scope): MxFo
   return mx_fold_arms(types, exprs, s.unions.unions, no_enums, false, true);
 }
 
-function mx_e031(types: typeinfo.Type[], exprs: ast.Expr[], unions: UnionSig[], enums: parser.EnumDecl[], if_form: boolean, assigns: boolean, line: i32, col: i32): util.Diag[] {
+function mx_e031(types: typeinfo.Type[], exprs: ast.Expr[], unions: UnionSig[], enums: parser.EnumDecl[], if_form: boolean, assigns: boolean): util.Diag[] {
   let f = mx_fold_arms(types, exprs, unions, enums, if_form, assigns);
-  return mx_fold_diags(f, line, col, if_form);
+  if (f.ok) {
+    return [];
+  }
+  let bad = exprs[f.bad_index];
+  return mx_fold_diags(f, expr_line(bad), expr_col(bad), if_form);
 }
 
 // mx_arm_types gives each arm the type the destination or a sibling arm
@@ -12655,7 +12659,7 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
         if let typeinfo.TypeUnion(_) = whole {
           enum_match = true;
         }
-        out = util.append_diags(out, mx_e031(mx_arm_types(mts, arms, want, s), arms, unions, enums, false, !enum_match, expr_line(m.scrutinee), expr_col(m.scrutinee)));
+        out = util.append_diags(out, mx_e031(mx_arm_types(mts, arms, want, s), arms, unions, enums, false, !enum_match));
         out = util.append_diags(out, vb_pinned_ranges(mts, arms));
       },
       ast.StmtIf(f) => {
