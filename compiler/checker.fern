@@ -48199,6 +48199,16 @@ function lit_enum_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
   return lit_checked_enum(c, s, st, check_expr(ast.ExprCall(c), s), none);
 }
 
+// A payload that is a constructor call of literals, as the inner call of
+// `Full(Full(1))`. Its literal parts stay open with the parts of the outer
+// constructor.
+function lit_ctor_payload(e: ast.Expr): boolean {
+  if let ast.ExprCall(c) = e {
+    return !parser.is_value_block(c) && !lit_array_rooted(e) && c.args.len() > 0 && literal_only(e);
+  }
+  return false;
+}
+
 function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typeinfo.Type, fallback: typeinfo.Type): (typeinfo.Type, LitInfer) {
   if let typeinfo.TypeUnion(u) = whole {
     let qualified = false;
@@ -48224,7 +48234,7 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
       }
       let (seed, ids, at) = lit_tree_at(c.args[p], s, out);
       out = at;
-      if (!seed && lit_composite(c.args[p])) {
+      if (!seed && (lit_composite(c.args[p]) || lit_ctor_payload(c.args[p]))) {
         let (shape, next) = lit_payload_shape(c, p, u.name, s, out);
         if (shape.slot >= 0 && shape.slot < args.len()) {
           args = args.with(shape.slot, shape.param);
