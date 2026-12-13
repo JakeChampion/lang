@@ -13429,7 +13429,11 @@ function variant_payload_count(name: string, structs: StructTable): i32 {
   return c;
 }
 
+// A bare builtin variant name, such as `Ok`, can name the builtin variant.
 function payloadless_variant(name: string, structs: StructTable): boolean {
+  if (variant_pattern_owner(name).len() == 0 && parser.builtin_enum_of(name).len() > 0) {
+    return false;
+  }
   let Some(sd) = find_variant_sig(structs, name) else {
     return false;
   };
