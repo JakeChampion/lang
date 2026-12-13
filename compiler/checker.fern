@@ -38684,6 +38684,9 @@ function e021_sig_matches(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: parser.I
   if (req.ret_own && !impl_fn.ret_own) {
     return false;
   }
+  if ((req.params.len() > 0 && req.params[0].recv) != (impl_fn.receiver_name.len() > 0)) {
+    return false;
+  }
   if (tparams.len() > 0 && parser.parse_type_ref(im.trait_ref).args.len() != tparams.len()) {
     return true;
   }
@@ -38759,7 +38762,7 @@ function e021_wrong_sig(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: parser.Imp
       want = want.append(e021_req_spelling(p.type_name, im, tparams, impls));
     }
   }
-  if (req.params.len() > 0 && req.params[0].recv) {
+  if (impl_fn.receiver_name.len() > 0) {
     got = got.append(impl_fn.receiver_type);
   }
   for p in impl_fn.params {
