@@ -124,6 +124,8 @@ func TestLiteralPartsOfACompositeSettleAtFirstUse(t *testing.T) {
 		{"else if let chain of int literals", "function main(): i32 { let o = Some(1); let q: f32 = if let Some(v) = o { 16777217 } else if let None = o { 1 } else { 2 }; return 0; }\n", ""},
 		{"else if let chain of int and float literals", "function main(): i32 { let o = Some(1); let r = if let Some(v) = o { 16777217 } else if let None = o { 0.5 } else { 2 }; let z: f32 = r; return 0; }\n", ""},
 		{"if let value in a match arm", "function main(): i32 { let o = Some(1); let q: f32 = match (o) { None => 1, Some(v) => if let Some(w) = o { 16777217 } else { 2 } }; return 0; }\n", ""},
+		{"else if let chain of struct literals", "struct P[T] { x: T }\nfunction main(): i32 { let o = Some(1); let q: P[i64] = if let Some(v) = o { P { x: 1 } } else if let None = o { P { x: 3000000000 } } else { P { x: 3 } }; let r: P[f32] = if let Some(v) = o { P { x: 1 } } else if let None = o { P { x: 2 } } else { P { x: 3 } }; return 0; }\n", ""},
+		{"else if let chain of struct literals checks a field", "struct P[T] { x: T }\nfunction main(): i32 { let o = Some(1); let q: P[i32] = if let Some(v) = o { P { x: 1 } } else if let None = o { P { x: 3000000000 } } else { P { x: 3 } }; return 0; }\n", "E047"},
 		{"else if let chain of a typed binding", "function main(): i32 { let o: Option[i32] = Some(1); let q: f32 = if let None = o { 1 } else if let Some(v) = o { v } else { 3 }; return 0; }\n", "E003"},
 		{"nested generic call", "struct W[T] { v: T }\nfunction h[T](x: T): W[T] { return W { v: x }; }\nfunction main(): i32 { let w = h(h(1)); let z: W[u8] = w; return 0; }\n", "E003"},
 	} {

@@ -79,4 +79,10 @@ function main(): void {
   print(ew + 1);
   let ma: f32 = match (o) { None => 1, Some(v) => if let Some(w) = o { 16777217 } else { 2 } };
   print(ma);
+  let sc: P[i64] = if let Some(v) = o { P { x: 1 } } else if let None = o { P { x: 3000000002 } } else { P { x: 3 } };
+  print(sc.x + 3000000000);
+  let sf: P[f32] = if let Some(v) = o { P { x: 16777217 } } else if let None = o { P { x: 0.5 } } else { P { x: 2 } };
+  print(sf.x);
+  let sm: P[i64] = match (o) { None => P { x: 1 }, Some(v) => if let None = o { P { x: 3000000002 } } else { P { x: 3 } } };
+  print(sm.x + 3000000000);
 }

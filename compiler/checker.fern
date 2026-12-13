@@ -12393,6 +12393,9 @@ function mx_struct_arm_target(e: ast.Expr, t: typeinfo.Type, targets: typeinfo.T
     if (composite_lit_yields(e, t, targets[i], s) && (i == 0 || composite_lits_fit(e, targets[i], s))) {
       return targets[i];
     }
+    if (i == 0 && !is_unknown(targets[i]) && !type_eq(t, targets[i]) && vb_block_settles(e, targets[i], s)) {
+      return targets[i];
+    }
   }
   return t;
 }
@@ -43189,7 +43192,7 @@ function vb_literal_dest(body: ast.Stmt[], name: string, dest: string, s: Scope)
     return none;
   }
   for st in stores {
-    if (is_unknown(st.t) || !type_eq(st.t, want) && !vb_literal_settles(st.e, st.t, want, s)) {
+    if (!vb_block_settles(st.e, want, s) && (is_unknown(st.t) || !type_eq(st.t, want) && !vb_literal_settles(st.e, st.t, want, s))) {
       return none;
     }
   }
