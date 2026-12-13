@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -70,6 +71,11 @@ function main(): i32 {
     if (__str_hash("hello, world", 0 - 1) != 1691401939) { return 15; }
     if (__str_hash("__fn_ssa_lift__lift_impl", 208357) != 1848727984) { return 16; }
     if (__str_hash(bytes, 0 - 123456) != 0 - 730865203) { return 17; }
+    let seeds: i32[] = [0, 1, 0 - 1, 208357, 0 - 123456];
+    for seed in seeds {
+        if (__str_hash("hello, world", seed) != ref("hello, world", seed)) { return 18; }
+        if (__str_hash(bytes, seed) != ref(bytes, seed)) { return 19; }
+    }
     return 42;
 }
 `
@@ -175,5 +181,75 @@ func TestSelfHostStrHashBesideStringMapWasm(t *testing.T) {
 	}
 	if got := cmd.ProcessState.ExitCode(); got != 42 {
 		t.Errorf("exit %d, want 42\n%s", got, out)
+	}
+}
+
+// A constant seed is folded into the start value of the hash, so the kernel
+// reads no seed register. A seed that is not constant still goes through a
+// register.
+func TestSelfHostStrHashFoldsConstantSeed(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "hashseed.fern")
+	prog := `@noinline function zero(s: string): i32 { return __str_hash(s, 0); }
+@noinline function seven(s: string): i32 { return __str_hash(s, 7); }
+@noinline function seeded(s: string, seed: i32): i32 { return __str_hash(s, seed); }
+function main(): i32 {
+    if (zero("hello") != seeded("hello", 0)) { return 1; }
+    if (seven("hello, world") != seeded("hello, world", 7)) { return 2; }
+    if (seven("hello, world") != 0 - 517647510) { return 3; }
+    if (zero("") != 0 - 1164367578) { return 4; }
+    if (zero("abcdefghi") != 0 - 989501627) { return 5; }
+    if (seeded("hello, world", 0 - 1) != 1691401939) { return 6; }
+    return 42;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const basis int64 = -3750763034362895579
+	shapes := map[string]struct {
+		start        func(seed int64) string
+		seedRegister string
+	}{
+		"x86-64-linux": {func(seed int64) string {
+			return "movabsq $" + strconv.FormatInt(basis^seed, 10) + ", %rdx\n    xorq %r8, %rdx\n"
+		}, "movslq %ecx, %rcx\n"},
+		"arm64-linux": {func(seed int64) string {
+			return "eor x2, x2, x3\n"
+		}, "sxtw x1, w1\n"},
+	}
+	for _, tg := range h.targets {
+		shape, ok := shapes[tg.target]
+		if !ok {
+			continue
+		}
+		asmPath := filepath.Join(dir, "hashseed-"+tg.target+".s")
+		h.compileWith(t, tg, src, asmPath, "-backend", "ssa", "-emit", "asm")
+		asm, err := os.ReadFile(asmPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, seed := range map[string]int64{"__fn_zero": 0, "__fn_seven": 7} {
+			fn := functionListing(string(asm), name)
+			if fn == "" {
+				t.Fatalf("%s: no %s in the listing:\n%s", tg.target, name, asm)
+			}
+			if strings.Contains(fn, shape.seedRegister) {
+				t.Errorf("%s: %s reads its constant seed from a register:\n%s", tg.target, name, fn)
+			}
+			if !strings.Contains(fn, shape.start(seed)) {
+				t.Errorf("%s: %s does not start the hash from the folded seed %d:\n%s", tg.target, name, seed, fn)
+			}
+		}
+		fn := functionListing(string(asm), "__fn_seeded")
+		if !strings.Contains(fn, shape.seedRegister) {
+			t.Errorf("%s: seeded does not read its seed from a register:\n%s", tg.target, fn)
+		}
+		bin := filepath.Join(dir, "hashseed-"+tg.target)
+		h.compileWith(t, tg, src, bin, "-backend", "ssa")
+		if _, code := h.runProduced(t, tg, bin); code != 42 {
+			t.Errorf("%s: exit = %d, want 42 (see the program for what each code means)", tg.target, code)
+		}
 	}
 }

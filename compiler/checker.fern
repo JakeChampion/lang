@@ -2644,8 +2644,12 @@ function bind_struct_destr_fields(out: Scope, v: ast.StmtVar, whole: typeinfo.Ty
   return out;
 }
 
+function opaque_elsewhere(sig: StructSig, s: Scope): boolean {
+  return sig.opaque && sig.module != s.fn_module;
+}
+
 function opaque_access_diags(sig: StructSig, s: Scope, what: string, line: i32, col: i32): util.Diag[] {
-  if (!sig.opaque || sig.module == s.fn_module) {
+  if (!opaque_elsewhere(sig, s)) {
     return [];
   }
   return [dg_at("E021", "cannot " + what + " opaque type " + util.demangle(sig.name) + " outside the module that defines it", line, col)];
@@ -20098,6 +20102,9 @@ function literal_field_fix(d: util.Diag, sl: ast.ExprStructLit, i: i32, fields: 
 }
 
 function (s: Scope) member_fix(d: util.Diag, fa: ast.ExprFieldAccess, st: StructSig): util.Diag {
+  if (opaque_elsewhere(st, s)) {
+    return access_fix(d, fa, s.methods_in_namespace(st.name));
+  }
   return access_fix(d, fa, util.append_all(st.field_names, s.methods_in_namespace(st.name)));
 }
 

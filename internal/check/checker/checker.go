@@ -5628,16 +5628,22 @@ func demangle(s string) string {
 }
 
 func (c *checker) checkOpaqueAccess(sd *ast.StructDecl, pos ast.Position, what string) {
+	if c.opaqueElsewhere(sd) {
+		c.errfCode(pos, "E021", "cannot %s opaque type %s outside the module that defines it", what, demangle(sd.Name))
+	}
+}
+
+// opaqueElsewhere reports whether sd is opaque and the current body is outside
+// the module that declares it.
+func (c *checker) opaqueElsewhere(sd *ast.StructDecl) bool {
 	if sd == nil || !sd.Opaque || sd.SourceModule == "" {
-		return
+		return false
 	}
 	cur := ""
 	if c.current != nil {
 		cur = c.current.BodyModule()
 	}
-	if cur != sd.SourceModule {
-		c.errfCode(pos, "E021", "cannot %s opaque type %s outside the module that defines it", what, demangle(sd.Name))
-	}
+	return cur != sd.SourceModule
 }
 
 func containsString(xs []string, s string) bool {
@@ -6396,6 +6402,22 @@ func (c *checker) stmtExits(s ast.Stmt) bool {
 		return !loopCanBreak(x.Body, x.Label)
 	}
 	return false
+}
+
+// stampLambdaResult gives a lambda with no written result type the result of
+// the function type that its `let` annotates.
+func stampLambdaResult(init ast.Expr, declared ast.Type) {
+	lam, ok := init.(*ast.Lambda)
+	if !ok || !lam.ReturnUnannotated {
+		return
+	}
+	ft, ok := declared.(*ast.FuncType)
+	if !ok || ft.Result == nil {
+		return
+	}
+	lam.ReturnType = ft.Result
+	lam.ReturnOwn = ft.ResultOwn
+	lam.ReturnUnannotated = false
 }
 
 func isVoidReturn(t ast.Type) bool {
@@ -15625,9 +15647,11 @@ func (c *checker) fieldAccessType(n *ast.FieldAccess, s *scope, tt ast.Type) ast
 			return f.Type
 		}
 	}
-	declared := make([]string, 0, len(sd.Fields))
-	for _, df := range sd.Fields {
-		declared = append(declared, df.Name)
+	var declared []string
+	if !c.opaqueElsewhere(sd) {
+		for _, df := range sd.Fields {
+			declared = append(declared, df.Name)
+		}
 	}
 	prefix := st.Name + "."
 	var methodNames []string

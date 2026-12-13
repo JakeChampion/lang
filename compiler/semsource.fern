@@ -8,6 +8,8 @@ import "./lexer";
 import "./lenelide";
 import "./lexical";
 import "./checker";
+import "./ircore";
+import "./norc";
 import "./typeinfo";
 import "./semtypes";
 import "./semrecords";
@@ -110,6 +112,7 @@ struct State {
   word_reads: WordRead[],
   tested: Tested[],
   range_proofs: boolean,
+  carried: Cell[CarriedMemo],
 }
 
 // Value `id` is the bits at `shift` of `word`, a shared word of a variant.
@@ -815,7 +818,21 @@ function union_layout(s: State, name: string): i32 {
 // the tag of the box.
 struct CarriedStructs { variants: string[], structs: string[] }
 
+// The carried structs of each union of the module that a body asked about.
+struct CarriedMemo { owners: util.NameIndex, rows: CarriedStructs[] }
+
 function carried(s: State, owner: string): CarriedStructs {
+  let memo = s.carried.get();
+  let at = memo.owners.find(owner);
+  if (at >= 0) {
+    return memo.rows[at];
+  }
+  let c = carried_structs(s, owner);
+  s.carried.set(CarriedMemo { owners: memo.owners.added(owner), rows: memo.rows.append(c) });
+  return c;
+}
+
+function carried_structs(s: State, owner: string): CarriedStructs {
   let none = CarriedStructs { variants: [], structs: [] };
   let Some(sig) = checker.union_sig(s.scope, owner) else {
     return none;
@@ -3262,11 +3279,9 @@ function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Stat
   }
   let params: typeinfo.Type[] = [receiver];
   let modes: i32[] = [ssaunits.borrow_mode()];
-  let i = 1;
-  while (i < shape.params.len()) {
+  for i in 1..shape.params.len() {
     params = params.append(shape.params[i]);
     modes = modes.append(shape.modes[i]);
-    i += 1;
   }
   let contract = ssasem.Contract { name: ssasem.dyn_call_name(fa.field, traits, arms), params: params, modes: modes, result: shape.result };
   let ids: i32[] = [recv];
@@ -6426,7 +6441,7 @@ function refuse(why: string): Produced {
 }
 
 // What a body takes from the options of the build and from the module.
-struct Layout { debug_lines: boolean, packs: boolean, finalized: string[], range_proofs: boolean, implemented: util.NameIndex }
+struct Layout { debug_lines: boolean, packs: boolean, finalized: string[], range_proofs: boolean, implemented: util.NameIndex, carried: Cell[CarriedMemo] }
 
 function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], impls: parser.ImplInfo[]): Layout {
   let finalized: string[] = [];
@@ -6437,7 +6452,9 @@ function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], impls: parse
   for imp in impls {
     implemented = implemented.append(parser.receiver_base(imp.impl_type));
   }
-  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs, implemented: util.name_index(implemented) };
+  let none: string[] = [];
+  let carried = cell_new(CarriedMemo { owners: util.name_index(none), rows: [] });
+  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs, implemented: util.name_index(implemented), carried: carried };
 }
 
 function initial(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Contracts, binding: ssasem.Binding, name: string, handers: Handers, shadows: string[], views: string[], funcs: ast.FuncDecl[], impls: parser.ImplInfo[], layout: Layout): State {
@@ -6447,7 +6464,7 @@ function initial(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Contr
     names: [], by_name: util.no_last_index(), vals: [], scope: scope, result: result_type(fd, scope, binding, contracts.list), loops: [], contracts: contracts, calls: [],
     template: generic_decl(fd), binding: binding, requests: [], foreign: [], handers: handers, shadows: shadows, views: views,
     name: name, modes: [], funcs: funcs, impls: impls, implemented: layout.implemented, try_cleanup: deferlower.try_cleanup(fd.body), replaying: false, armed: 0, escaping: escaping_bindings(fd.body), learned: [], learned_types: [],
-    narrowings: [], debug_lines: layout.debug_lines, dbg_vals: [], dbg_names: [], packs: layout.packs, finalized: layout.finalized, word_reads: [], tested: [], range_proofs: layout.range_proofs,
+    narrowings: [], debug_lines: layout.debug_lines, dbg_vals: [], dbg_names: [], packs: layout.packs, finalized: layout.finalized, word_reads: [], tested: [], range_proofs: layout.range_proofs, carried: layout.carried,
   };
 }
 
@@ -8322,20 +8339,132 @@ function handers(mod: parser.Module): Handers {
     statics: util.name_index(statics), static_names: util.name_index(none), static_masks: [], static_stores: [],
     method_names: util.name_index(methods), closure_fields: util.name_index(closure_fields(mod)), variants: util.name_index(enum_variant_names(mod)),
   };
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for body in bodies {
-      let have = found.mask(body.key);
-      let stored = found.stored(body.key);
-      let k = hands_back(body, found);
-      if ((have | k.handed) != have || (stored | k.stored) != stored) {
-        found = handers_with(found, body.key, k);
-        changed = true;
+  let calls = call_graph(bodies);
+  let dirty = __alloc_bool(bodies.len());
+  for i in 0..bodies.len() {
+    dirty = dirty.with(i, true);
+  }
+  let moved = true;
+  while (moved) {
+    moved = false;
+    for i in calls.order {
+      if (dirty[i]) {
+        dirty = dirty.with(i, false);
+        let r = handed(found, bodies[i]);
+        found = r.found;
+        if (r.changed) {
+          moved = true;
+          for c in calls.callers[i] {
+            dirty = dirty.with(c, true);
+          }
+        }
       }
     }
   }
+  // A full round finds what the names of the calls do not show.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for i in calls.order {
+      let r = handed(found, bodies[i]);
+      found = r.found;
+      changed = changed || r.changed;
+    }
+  }
   return found;
+}
+
+struct HandRound { found: Handers, changed: boolean }
+
+// `found` with what `body` hands back and stores.
+function handed(own found: Handers, body: FlowBody): HandRound {
+  let have = found.mask(body.key);
+  let stored = found.stored(body.key);
+  let k = hands_back(body, found);
+  if ((have | k.handed) == have && (stored | k.stored) == stored) {
+    return HandRound { found: found, changed: false };
+  }
+  return HandRound { found: handers_with(found, body.key, k), changed: true };
+}
+
+// The calls between bodies, as far as the names of the calls show them.
+// `order` holds each callee before its callers, and `callers[i]` holds the
+// bodies that call body i.
+struct CallGraph { order: i32[], callers: i32[][] }
+
+function call_graph(bodies: FlowBody[]): CallGraph {
+  let shorts: string[] = [];
+  for b in bodies {
+    let m = method_name_of(b.key);
+    shorts = shorts.append(if (m.len() > 0) { m } else { b.key });
+  }
+  let ix = util.name_index(shorts);
+  let callees: i32[][] = [];
+  let callers: i32[][] = [];
+  for i in 0..bodies.len() {
+    callers = callers.append([]);
+  }
+  for b in 0..bodies.len() {
+    let out: i32[] = [];
+    for call in bodies[b].calls {
+      let name = callee_name(call);
+      let j = ix.chain(name);
+      while (j >= 0) {
+        if (shorts[j] == name) {
+          out = out.append(j);
+          callers = callers.with(j, callers[j].append(b));
+        }
+        j = ix.next[j];
+      }
+    }
+    callees = callees.append(out);
+  }
+  return CallGraph { order: callee_first(callees), callers: callers };
+}
+
+// The indices of a graph, each callee before its callers outside a cycle.
+function callee_first(callees: i32[][]): i32[] {
+  let order: i32[] = [];
+  let seen = __alloc_bool(callees.len());
+  let stack: i32[] = [];
+  let edge: i32[] = [];
+  for root in 0..callees.len() {
+    if (seen[root]) {
+      continue;
+    }
+    seen = seen.with(root, true);
+    stack = util.pushed(stack, 0, root);
+    edge = util.pushed(edge, 0, 0);
+    let sp = 1;
+    while (sp > 0) {
+      let b = stack[sp - 1];
+      let e = edge[sp - 1];
+      if (e >= callees[b].len()) {
+        order = order.append(b);
+        sp -= 1;
+        continue;
+      }
+      edge = edge.with(sp - 1, e + 1);
+      let j = callees[b][e];
+      if (!seen[j]) {
+        seen = seen.with(j, true);
+        stack = util.pushed(stack, sp, j);
+        edge = util.pushed(edge, sp, 0);
+        sp += 1;
+      }
+    }
+  }
+  return order;
+}
+
+function callee_name(call: ast.ExprCall): string {
+  if let ast.ExprIdent(id) = call.callee {
+    return id.name;
+  }
+  if let ast.ExprFieldAccess(fa) = call.callee {
+    return fa.field;
+  }
+  return "";
 }
 
 function contracts(mod: parser.Module, scopes: checker.Scope[]): ssasem.Contracts {
@@ -8791,15 +8920,9 @@ function lane_param_mode(name: string, at: i32): i32 {
 }
 
 function c_call_contracts(): ssasem.Contract[] {
-  let names: string[] = [
-    "__c_call0", "__c_call0_f32", "__c_call0_f64", "__c_call1", "__c_call1_f32", "__c_call1_f64",
-    "__c_call2", "__c_call2_f32", "__c_call2_f64", "__c_call3", "__c_call3_f32", "__c_call3_f64",
-    "__c_call4", "__c_call4_f32", "__c_call4_f64", "__c_call5", "__c_call5_f32", "__c_call5_f64",
-    "__c_call6", "__c_call6_f32", "__c_call6_f64", "__c_callv",
-  ];
   let out: ssasem.Contract[] = [];
-  for name in names {
-    if let typeinfo.TypeFunc(sig) = checker.builtin_sig(name) {
+  for name in ircore.c_call_shims() {
+    if let typeinfo.TypeFunc(sig) = checker.builtin_sig(ircore.locked_c_call(name)) {
       let modes: i32[] = [];
       for _ in sig.param_types {
         modes = modes.append(ssaunits.value_mode());
@@ -8808,6 +8931,39 @@ function c_call_contracts(): ssasem.Contract[] {
     }
   }
   return out;
+}
+
+// The body that the build gave a direct C import calls C through the shim
+// that gives no lock back.
+function unlocked_c_calls(p: Produced): Produced {
+  let blocks: ssa.SBlock[] = [];
+  for b in p.func.graph.blocks {
+    let insts: ssa.SInst[] = [];
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.SEM_CALL) {
+        insts = insts.append(ssa.SInst { ...ins, str: ircore.unlocked_c_call(ins.str) });
+      } else {
+        insts = insts.append(ins);
+      }
+    }
+    blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
+  }
+  let calls: ssasem.Contract[] = [];
+  for c in p.func.calls {
+    calls = calls.append(ssasem.Contract { ...c, name: ircore.unlocked_c_call(c.name) });
+  }
+  return Produced { ...p, func: ssasem.Func { ...p.func, graph: ssa.SFunc { ...p.func.graph, blocks: blocks }, calls: calls }, analysis: None };
+}
+
+// The names of the bodies that the build gave direct C imports.
+function direct_c_imports(mod: parser.Module): util.NameIndex {
+  let out: string[] = [];
+  for m in mod.marks {
+    if (m.attr == norc.DIRECT_C_IMPORT) {
+      out = out.append(m.func_name);
+    }
+  }
+  return util.name_index(out);
 }
 
 // The rewrites that a proof of an index range permits: one check for a group
@@ -9919,13 +10075,14 @@ function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): B
   let names: string[] = [];
   let pending = Queue { pending: [], names: util.name_index([]) };
   let memo = no_memo();
+  let direct = direct_c_imports(mod);
   let i = 0;
   while (i < mod.funcs.len()) {
     let fd = mod.funcs[i];
     let p = template_entry(parser.decl_key(fd), false, "uninstantiated generic", true);
     if (!generic_decl(fd)) {
       let made = build(fd, scopes[i], table, ssasem.unbound(), fd.name, handed_back, shadows, views, mod.funcs, impls, finalizers, memo, layout, envs);
-      p = made.p;
+      p = if (direct.has(fd.name)) { unlocked_c_calls(made.p) } else { made.p };
       memo = made.memo;
     }
     pending = queue(pending, p.requests);

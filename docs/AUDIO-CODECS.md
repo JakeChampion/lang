@@ -460,7 +460,11 @@ See [the notice](../licenses/aac/NOTICE.txt) for attribution, source revision, a
 ## MP4 and M4A
 
 `std/audio/mp4.inspect` indexes self-contained AAC tracks from a complete byte view.
-The index retains configuration, packet ranges, packet times, and edit lists. It retains no encoded file bytes.
+The index retains configuration, packet ranges, packet times, and edit lists. It retains no encoded media bytes.
+
+`Track.specific_configs` keeps the unchanged AudioSpecificConfig bytes of each sample description, in the order of `configurations`.
+A platform decoder can use these bytes as its codec-specific data. They keep extensions, such as an SBR sync extension.
+
 Use the same immutable file bytes when calling `decode_track` with a retained index.
 Track numbers select entries in the audio-track array. Track identifiers preserve the container identifiers.
 
@@ -1201,6 +1205,19 @@ These measurements do not establish the best speed, memory use, or perceptual qu
 The performance goal requires improvements against measured reference implementations.
 Quality comparisons also require speech and music corpora, listening tests, and equal bitrate and latency settings.
 Android qualification requires device measurements of decode time, allocations, battery use, and underruns.
+
+`tests/android/audio/emulator_check.py` runs the Android playback harness and writes `run.json`.
+For each stream, the record has the device format, the device ID, timestamps and underruns.
+For a `Stream` or a `Music` stream, it also has the frames that the stream did not play yet.
+For each Buffered stream, it also has the calls of the data callback and the largest frames of one call.
+It also has the largest time between two calls, which the callback measures with `CLOCK_MONOTONIC`.
+The last Buffered stream plays QOA blocks that the app decodes on the device.
+
+For this stream, the record has the decode time of each block as a count, p50, p95 and maximum.
+It also has the allocations of the first decode and the largest count of one later decode.
+QOA frame decode does not promise zero allocations, so the check records this count and does not judge it.
+
+The check requires each field in the correct form. It does not judge the values, because emulator time measurements are not device evidence.
 
 The [2026-11-18 report](benchmarks/audio-decode-2026-11-18/README.md) records fresh measurements after compact arrays and compiler ownership fixes.
 MP2 workspace reuse reduces frame allocations by 31–34% on the tested streams.

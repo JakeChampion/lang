@@ -12,17 +12,43 @@ const MOVE: i32 = 2;
 
 const CANCEL: i32 = 3;
 
+const POINTER_DOWN: i32 = 5;
+
+const POINTER_UP: i32 = 6;
+
+// What the fingers on the window do. With FREE no finger has an effect.
+// With PENDING one finger is down and the primary button is not pressed
+// yet. With PRESS one finger holds the primary button down. With TWO two
+// fingers scroll or tap. With REST the fingers of a two-finger touch lift
+// and the last one has no effect.
+const FREE: i32 = 0;
+
+const PENDING: i32 = 1;
+
+const PRESS: i32 = 2;
+
+const TWO: i32 = 3;
+
+const REST: i32 = 4;
+
+// A finger that moves this many window pixels or less stays a tap. It is
+// about Android's touch slop of 8 dp on a phone screen.
+const SLOP: f32 = 16.0f32;
+
 // The usage page of a keyboard.
 const KEYBOARD: i32 = 0x00070000;
 
-// `pressed` tells that a finger holds the primary button down. `modifiers`
-// has the bits of the HID modifier byte for the modifier keys that are
-// down. `typed` tells that the last key press went to the host as a key,
-// so the character of the same press must not go as text.
-pub struct Pad { pressed: boolean, modifiers: u8, typed: boolean }
+// `hold` is FREE, PENDING, PRESS, TWO or REST. With PENDING, `x` and `y`
+// are the position where the finger went down. With TWO, they are the
+// position of the first finger at the last scroll, and `scrolled` tells
+// that the fingers scrolled. `modifiers` has the bits of the HID modifier
+// byte for the modifier keys that are down. `typed` tells that the last key
+// press went to the host as a key, so the character of the same press must
+// not go as text.
+pub struct Pad { hold: i32, x: f32, y: f32, scrolled: boolean, modifiers: u8, typed: boolean }
 
 pub function pad(): Pad {
-  return Pad { pressed: false, modifiers: 0u8, typed: false };
+  return Pad { hold: FREE, x: 0.0f32, y: 0.0f32, scrolled: false, modifiers: 0u8, typed: false };
 }
 
 function scale(at: f32, start: i32, size: i32): u16 {
@@ -43,23 +69,114 @@ function inside(place: screen.Place, x: f32, y: f32): boolean {
   return x >= place.x as f32 && x < (place.x + place.width) as f32 && y >= place.y as f32 && y < (place.y + place.height) as f32;
 }
 
-function pointer(kind: u8, place: screen.Place, x: f32, y: f32): u8[] {
-  return protocol.encode(protocol.Pointer(protocol.PointerInfo { kind: kind, button: 0, x: scale(x, place.x, place.width), y: scale(y, place.y, place.height), dx: 0, dy: 0 }));
+function pointer(kind: u8, button: i32, place: screen.Place, x: f32, y: f32): u8[] {
+  return protocol.encode(protocol.Pointer(protocol.PointerInfo { kind: kind, button: button, x: scale(x, place.x, place.width), y: scale(y, place.y, place.height), dx: 0, dy: 0 }));
+}
+
+function distance(change: f32): i32 {
+  let d = change as i32;
+  if (d < -32768) {
+    return -32768;
+  }
+  if (d > 32767) {
+    return 32767;
+  }
+  return d;
+}
+
+// Two fingers that move scroll the content with them, as on a touch screen.
+// The distance is in pixels of the window.
+function scroll(p: Pad, place: screen.Place, x: f32, y: f32): (Pad, u8[][]) {
+  let dx = distance(x - p.x);
+  let dy = distance(y - p.y);
+  if (dx == 0 && dy == 0) {
+    return (p, []);
+  }
+  let info = protocol.PointerInfo { kind: protocol.POINTER_SCROLL, button: 0, x: scale(x, place.x, place.width), y: scale(y, place.y, place.height), dx: dx, dy: dy };
+  return (Pad { ...p, x: p.x + dx as f32, y: p.y + dy as f32, scrolled: true }, [protocol.encode(protocol.Pointer(info))]);
+}
+
+// A tap of two fingers clicks the secondary button.
+function click(place: screen.Place, x: f32, y: f32): u8[][] {
+  return [pointer(protocol.POINTER_MOVE, 0, place, x, y), pointer(protocol.POINTER_DOWN, 1, place, x, y), pointer(protocol.POINTER_UP, 1, place, x, y)];
+}
+
+// A finger that is down with no press yet. A move past the slop presses
+// the primary button where the finger went down and starts a drag. A lift
+// is a tap. A second finger starts a two-finger touch with no press.
+function pending(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
+  let dx = x - p.x;
+  let dy = y - p.y;
+  if (action == MOVE && dx * dx + dy * dy > SLOP * SLOP) {
+    return (Pad { ...p, hold: PRESS }, [pointer(protocol.POINTER_DOWN, 0, place, p.x, p.y), pointer(protocol.POINTER_MOVE, 0, place, x, y)]);
+  }
+  if (action == UP) {
+    return (Pad { ...p, hold: FREE }, [pointer(protocol.POINTER_DOWN, 0, place, p.x, p.y), pointer(protocol.POINTER_UP, 0, place, p.x, p.y)]);
+  }
+  if (action == CANCEL) {
+    return (Pad { ...p, hold: FREE }, []);
+  }
+  if (action == POINTER_DOWN) {
+    return (Pad { ...p, hold: TWO, x: x, y: y, scrolled: false }, []);
+  }
+  return (p, []);
+}
+
+// A finger that holds the primary button down. A second finger releases
+// the button and starts a two-finger touch.
+function press(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
+  if (action == MOVE) {
+    return (p, [pointer(protocol.POINTER_MOVE, 0, place, x, y)]);
+  }
+  if (action == POINTER_DOWN) {
+    return (Pad { ...p, hold: TWO, x: x, y: y, scrolled: false }, [pointer(protocol.POINTER_MOVE, 0, place, x, y), pointer(protocol.POINTER_UP, 0, place, x, y)]);
+  }
+  if (action == UP || action == CANCEL) {
+    return (Pad { ...p, hold: FREE }, [pointer(protocol.POINTER_MOVE, 0, place, x, y), pointer(protocol.POINTER_UP, 0, place, x, y)]);
+  }
+  return (p, []);
+}
+
+// Two fingers that scroll, or that tap to click the secondary button.
+function two(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
+  if (action == MOVE) {
+    return scroll(p, place, x, y);
+  }
+  if (action == POINTER_UP || action == UP) {
+    let next = Pad { ...p, hold: if (action == UP) { FREE } else { REST } };
+    if (p.scrolled) {
+      return (next, []);
+    }
+    return (next, click(place, x, y));
+  }
+  if (action == CANCEL) {
+    return (Pad { ...p, hold: FREE }, []);
+  }
+  return (p, []);
 }
 
 // The messages for one touch on the window. `place` is the box of the
-// picture in the window. A finger that goes down on the picture moves the
-// pointer of the host there and presses the primary button. A finger that
-// moves off the picture keeps the pointer at the edge.
+// picture in the window, and `x` and `y` are the position of the first
+// finger. A finger that goes down on the picture moves the pointer of the
+// host there. A tap clicks the primary button, and a move past the slop
+// drags with it. A finger that moves off the picture keeps the pointer at
+// the edge. Two fingers scroll, or a tap of two fingers clicks the
+// secondary button.
 pub function (p: Pad) touch(place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
-  if (action == DOWN && !p.pressed && inside(place, x, y)) {
-    return (Pad { ...p, pressed: true }, [pointer(protocol.POINTER_MOVE, place, x, y), pointer(protocol.POINTER_DOWN, place, x, y)]);
+  if (action == DOWN && p.hold == FREE && inside(place, x, y)) {
+    return (Pad { ...p, hold: PENDING, x: x, y: y }, [pointer(protocol.POINTER_MOVE, 0, place, x, y)]);
   }
-  if (action == MOVE && p.pressed) {
-    return (p, [pointer(protocol.POINTER_MOVE, place, x, y)]);
+  if (p.hold == PENDING) {
+    return pending(p, place, action, x, y);
   }
-  if ((action == UP || action == CANCEL) && p.pressed) {
-    return (Pad { ...p, pressed: false }, [pointer(protocol.POINTER_MOVE, place, x, y), pointer(protocol.POINTER_UP, place, x, y)]);
+  if (p.hold == PRESS) {
+    return press(p, place, action, x, y);
+  }
+  if (p.hold == TWO) {
+    return two(p, place, action, x, y);
+  }
+  if (p.hold == REST && (action == UP || action == CANCEL)) {
+    return (Pad { ...p, hold: FREE }, []);
   }
   return (p, []);
 }

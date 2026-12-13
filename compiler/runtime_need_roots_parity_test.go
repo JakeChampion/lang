@@ -40,7 +40,7 @@ func allRuntimeNeedRootsBody(t *testing.T) string {
 	return body
 }
 
-// byteCopyKernels is the list that rtbytecopy.kernel_names returns.
+// byteCopyKernels is the list that rtbytecopy.KERNEL_NAMES holds.
 // asmcore.need_array_helper marks each name as a need through a variable,
 // which marksNeed cannot see.
 func byteCopyKernels(t *testing.T) []string {
@@ -49,18 +49,18 @@ func byteCopyKernels(t *testing.T) []string {
 	if err != nil {
 		t.Fatalf("read rtbytecopy.fern: %v", err)
 	}
-	const decl = "pub function kernel_names(): string[] {"
+	const decl = "pub const KERNEL_NAMES: string[] = ["
 	i := strings.Index(string(src), decl)
 	if i < 0 {
-		t.Fatal("rtbytecopy.fern: kernel_names not found — did it move or get renamed?")
+		t.Fatal("rtbytecopy.fern: KERNEL_NAMES not found — did it move or get renamed?")
 	}
-	body, _, _ := strings.Cut(string(src)[i:], "\n}")
+	body, _, _ := strings.Cut(string(src)[i:], "];")
 	var out []string
 	for _, m := range regexp.MustCompile(`"([a-z0-9_]+)"`).FindAllStringSubmatch(body, -1) {
 		out = append(out, m[1])
 	}
 	if len(out) == 0 {
-		t.Fatal("kernel_names parsed as empty — the extraction is broken, not the list")
+		t.Fatal("KERNEL_NAMES parsed as empty — the extraction is broken, not the list")
 	}
 	return out
 }
@@ -75,7 +75,7 @@ func TestAllRuntimeNeedRootsCoversEveryLiteralNeed(t *testing.T) {
 		listed[m[1]] = true
 	}
 	kernels := byteCopyKernels(t)
-	if strings.Contains(body, "rtbytecopy.kernel_names()") {
+	if strings.Contains(body, "rtbytecopy.KERNEL_NAMES") {
 		for _, name := range kernels {
 			listed[name] = true
 		}
@@ -84,8 +84,8 @@ func TestAllRuntimeNeedRootsCoversEveryLiteralNeed(t *testing.T) {
 		t.Fatal("all_runtime_need_roots parsed as empty — the extraction is broken, not the list")
 	}
 	// asmcore marks each byte-copy kernel by its name, which no literal shows.
-	if !strings.Contains(allRuntimeNeedRootsBody(t), "rtbytecopy.kernel_names()") {
-		t.Error("all_runtime_need_roots does not list rtbytecopy.kernel_names(), so a per-module build that calls a kernel has no definition of it")
+	if !strings.Contains(allRuntimeNeedRootsBody(t), "rtbytecopy.KERNEL_NAMES") {
+		t.Error("all_runtime_need_roots does not list rtbytecopy.KERNEL_NAMES, so a per-module build that calls a kernel has no definition of it")
 	}
 
 	ignored := map[string]bool{

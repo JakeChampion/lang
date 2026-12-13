@@ -1839,7 +1839,7 @@ function statfsoff_darwin(name: string): string {
 }
 
 pub function (s: EmitState) need_array_helper(name: string): EmitState {
-  if (util.has_str(rtbytecopy.kernel_names(), name)) {
+  if (util.has_str(rtbytecopy.KERNEL_NAMES, name)) {
     return s.need(name);
   }
   return match (name) {
@@ -1856,13 +1856,13 @@ pub function (s: EmitState) need_array_helper(name: string): EmitState {
 }
 
 function array_helper_need(name: string): boolean {
-  return util.has_str(rtbytecopy.kernel_names(), name) || name == "arr_str_join" || name == "arr_concat" || name == "bytes_owned" || name == "bytes_range" || name == "bytes_into" || name == "byte_append" || name == "byte_write" || name == "byte_back";
+  return util.has_str(rtbytecopy.KERNEL_NAMES, name) || name == "arr_str_join" || name == "arr_concat" || name == "bytes_owned" || name == "bytes_range" || name == "bytes_into" || name == "byte_append" || name == "byte_write" || name == "byte_back";
 }
 
 // The empty string means the module calls no byte-copy helper.
 pub function (s: EmitState) byte_copy_roots(): string {
   let roots = "";
-  for name in rtbytecopy.kernel_names() {
+  for name in rtbytecopy.KERNEL_NAMES {
     if (s.has_need(name)) {
       roots += " " + name;
     }

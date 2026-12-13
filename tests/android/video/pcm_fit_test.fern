@@ -1,0 +1,93 @@
+import "./pcm_fit";
+import "std/audio/mp4/presentation";
+import "std/video/frame";
+import "std/test";
+
+const FRAMES: i32 = 4096;
+
+const PRIMING: i32 = 1024;
+
+function noise(count: i32, seed: i64): i32[] {
+  let state = seed;
+  let out: i32[] = [];
+  for _ in 0..count {
+    state = (state * 1103515245i64 + 12345i64) % 2147483648i64;
+    out = out.append((state % 4001i64) as i32 - 2000);
+  }
+  return out;
+}
+
+function single(start: i32, frames: i32): presentation.Plan {
+  return presentation.Plan { frames: frames, spans: [presentation.Span { start: start as i64, end: (start + frames) as i64, output: 0 }] };
+}
+
+// Stereo PCM with `lead` frames before the reference, `error` added to
+// alternate samples, and `tail` frames after it.
+function decoded(reference: [i32], lead: i32, error: i32, tail: i32): i32[] {
+  let out = noise(2 * lead, 7i64);
+  for i in 0..reference.len() {
+    out = out.append(reference[i] + (if (i % 2 == 0) { error } else { -error }));
+  }
+  for value in noise(2 * tail, 11i64) {
+    out = out.append(value);
+  }
+  return out;
+}
+
+function aligned(): test.TestOutcome {
+  let reference = noise(2 * FRAMES, 3i64);
+  let Ok(value) = pcm_fit.fit(decoded(reference, PRIMING, 1, 512), reference, single(PRIMING, FRAMES), 2) else {
+    return test.fail("aligned fit");
+  };
+  return test.assert_true(value.lag == 0 && value.peak == 1 && value.rms_milli == 1000i64);
+}
+
+function shifted(): test.TestOutcome {
+  let reference = noise(2 * FRAMES, 5i64);
+  for lead in [PRIMING + 37, PRIMING - 5, PRIMING + pcm_fit.MAX_LAG, 0] {
+    let Ok(value) = pcm_fit.fit(decoded(reference, lead, 0, 0), reference, single(PRIMING, FRAMES), 2) else {
+      return test.fail("shifted fit");
+    };
+    if (value.lag != lead - PRIMING || value.peak != 0) {
+      return test.fail("lag " + (lead - PRIMING).to_string());
+    }
+  }
+  let Ok(far) = pcm_fit.fit(decoded(reference, PRIMING + pcm_fit.MAX_LAG + 1, 0, 0), reference, single(PRIMING, FRAMES), 2) else {
+    return test.fail("lag beyond the search range");
+  };
+  return test.assert_true(far.peak > 2);
+}
+
+function spans(): test.TestOutcome {
+  let reference = noise(2 * 300, 9i64);
+  let plan = presentation.Plan { frames: 300, spans: [presentation.Span { start: 1024i64, end: 1124i64, output: 0 }, presentation.Span { start: 2000i64, end: 2200i64, output: 200 }] };
+  let source = noise(2 * 2400, 13i64);
+  for i in 0..200 {
+    source = source.with(2048 + i, reference[i]);
+  }
+  for i in 0..400 {
+    source = source.with(4000 + i, reference[200 + i]);
+  }
+  let Ok(value) = pcm_fit.fit(source, reference, plan, 2) else {
+    return test.fail("two-span fit");
+  };
+  return test.assert_true(value.lag == 0 && value.peak == 0);
+}
+
+function truncated(): test.TestOutcome {
+  let reference = noise(2 * FRAMES, 15i64);
+  let short = decoded(reference, 0, 0, 0);
+  let Err(error) = pcm_fit.fit(short.take(2 * (FRAMES - 1)), reference, single(PRIMING + pcm_fit.MAX_LAG + 1, FRAMES), 2) else {
+    return test.fail("decode shorter than the presentation accepted");
+  };
+  return test.assert_true(error == frame.Truncated);
+}
+
+function main(): i32 {
+  let runner = test.new("MediaCodec PCM comparison");
+  runner = runner.it("aligned PCM within one sample unit", aligned);
+  runner = runner.it("positive, negative, and edge lags", shifted);
+  runner = runner.it("each presentation span maps to its own media range", spans);
+  runner = runner.it("too few decoded frames for every lag", truncated);
+  return runner.finish();
+}
