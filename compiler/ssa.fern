@@ -197,6 +197,39 @@ pub function t_switch(cond: i32, targets: i32[], other: i32): STerm {
   return STerm { kind_tag: TERM_SWITCH, cond: cond, target: 0, t: 0, f: other, value: 0, targets: targets };
 }
 
+// The entries of a switch of at most 64 entries and two targets: bit k is
+// set when entry k goes to the target that is not the default. Zero for any
+// other switch.
+pub function switch_bits(t: STerm): i64 {
+  if (t.kind_tag != TERM_SWITCH || t.targets.len() > 64) {
+    return 0i64;
+  }
+  let bits = 0i64;
+  let other = -1;
+  for k in 0..t.targets.len() {
+    let to = t.targets[k];
+    if (to == t.f) {
+      continue;
+    }
+    if (other >= 0 && to != other) {
+      return 0i64;
+    }
+    other = to;
+    bits |= 1i64 << k as i64;
+  }
+  return bits;
+}
+
+// The first entry of a switch that goes to a target that is not the default, or -1.
+pub function switch_hit(t: STerm): i32 {
+  for k in 0..t.targets.len() {
+    if (t.targets[k] != t.f) {
+      return k;
+    }
+  }
+  return -1;
+}
+
 // The terminator reads cond: a two-way branch or a jump through a table.
 pub function tests(t: STerm): boolean {
   return t.kind_tag == TERM_BRIF || t.kind_tag == TERM_SWITCH;
@@ -4371,8 +4404,7 @@ function read_sites(f: SFunc, at: i32[], blk_start: i32[]): ReadSites {
   let succ_at: i32[] = [0];
   let succ: i32[] = [];
   let phi_end: i32[] = [];
-  let bi = 0;
-  while (bi < f.blocks.len()) {
+  for bi in 0..f.blocks.len() {
     let t = f.blocks[bi].term;
     for e in 0..edge_count(t) {
       let s = distinct_successor_position(at, t, e);
@@ -4382,15 +4414,12 @@ function read_sites(f: SFunc, at: i32[], blk_start: i32[]): ReadSites {
     }
     succ_at = succ_at.append(succ.len());
     let end = 0;
-    let k = 0;
-    while (k < f.blocks[bi].insts.len()) {
+    for k in 0..f.blocks[bi].insts.len() {
       if (f.blocks[bi].insts[k].kind_tag == PHI) {
         end = k + 1;
       }
-      k += 1;
     }
     phi_end = phi_end.append(blk_start[bi] + end);
-    bi += 1;
   }
   let pass = 0;
   let start: i32[] = [];
@@ -6135,6 +6164,215 @@ pub function thread_forwarding(f: SFunc): Threading {
   return Threading { f: SFunc { ...out, blocks: refreshed_preds(out) }, changed: copying || dropping };
 }
 
+// A chain of four tests or more of one i32 value against constants, where
+// each match goes to one block, becomes a jump through a table. The table is
+// on the value less the least constant, and holds at most 64 entries.
+pub function switch_or_chains(f: SFunc): Threading {
+  if (!has_or_tests(f)) {
+    return Threading { f: f, changed: false };
+  }
+  let defs = inst_defs(f);
+  let uses = use_counts(f);
+  let at = block_positions(f);
+  let gone = __alloc_bool(f.blocks.len());
+  let chains: OrChain[] = [];
+  for i in 0..f.blocks.len() {
+    if (gone[i] || continues_or_test(f, at, defs, uses, i)) {
+      continue;
+    }
+    let c = or_chain(f, at, defs, uses, i);
+    if (switchable(f, at, c)) {
+      for m in 1..c.members.len() {
+        gone = gone.with(c.members[m], true);
+      }
+      chains = chains.append(c);
+    }
+  }
+  if (chains.len() == 0) {
+    return Threading { f: f, changed: false };
+  }
+  let nvals = f.nvals;
+  let blocks = f.blocks;
+  for c in chains {
+    let head = blocks[c.members[0]];
+    let low = c.low;
+    let insts = head.insts;
+    let index = c.value;
+    if (low != 0) {
+      insts = insts.append(SInst { op: 0, ir_kind: 0, kind_tag: CONST_INT, result: nvals, args: [], imm: low, str: "", counted: false });
+      insts = insts.append(binary_inst(nvals + 1, [c.value, nvals], 0, ir.K_SUB));
+      index = nvals + 1;
+      nvals += 2;
+    }
+    let targets: i32[] = [];
+    for k in 0..c.high - low + 1 {
+      targets = targets.append(if (util.has_i32(c.constants, low + k)) { c.hit } else { c.miss });
+    }
+    blocks = blocks.with(c.members[0], SBlock { ...head, insts: insts, term: t_switch(index, targets, c.miss) });
+    let last = f.blocks[c.members[c.members.len() - 1]].id;
+    let mp = at[c.miss];
+    blocks = blocks.with(mp, SBlock { ...blocks[mp], preds: renamed_pred(blocks[mp].preds, last, head.id) });
+  }
+  let kept: SBlock[] = [];
+  for i in 0..blocks.len() {
+    if (!gone[i]) {
+      kept = kept.append(blocks[i]);
+    }
+  }
+  let g = SFunc { ...f, blocks: kept, nvals: nvals };
+  return Threading { f: prune_dead(SFunc { ...g, blocks: refreshed_preds(g) }), changed: true };
+}
+
+// The blocks of an or chain, by position, with the constant each one tests.
+struct OrChain { members: i32[], constants: i32[], low: i32, high: i32, value: i32, hit: i32, miss: i32 }
+
+// The value and the constant of a branch on `value == constant` or on
+// `value != constant`, or value -1. `hit` is the block that the branch goes to
+// when the value is the constant, and `next` is the other block.
+struct OrTest { value: i32, constant: i32, hit: i32, next: i32 }
+
+// Whether four blocks end in a branch on an i32 equality or inequality, so
+// that a chain can exist.
+function has_or_tests(f: SFunc): boolean {
+  let n = 0;
+  for blk in f.blocks {
+    if (blk.term.kind_tag != TERM_BRIF) {
+      continue;
+    }
+    for ins in blk.insts {
+      if (ins.result == blk.term.cond && ins.kind_tag == BINARY && (ins.ir_kind == ir.K_EQ || ins.ir_kind == ir.K_NE) && ins.imm == 0) {
+        n += 1;
+        break;
+      }
+    }
+  }
+  return n >= 4;
+}
+
+function or_test(defs: SInst[], uses: i32[], b: SBlock): OrTest {
+  let none = OrTest { value: -1, constant: 0, hit: -1, next: -1 };
+  let t = b.term;
+  if (t.kind_tag != TERM_BRIF || t.t == t.f || t.cond < 0 || t.cond >= defs.len() || uses[t.cond] != 1) {
+    return none;
+  }
+  let c = defs[t.cond];
+  if (c.kind_tag != BINARY || c.ir_kind != ir.K_EQ && c.ir_kind != ir.K_NE || c.imm != 0 || c.args.len() != 2) {
+    return none;
+  }
+  let hit = if (c.ir_kind == ir.K_EQ) { t.t } else { t.f };
+  let next = if (c.ir_kind == ir.K_EQ) { t.f } else { t.t };
+  let l = def_of(defs, c.args[0]);
+  let r = def_of(defs, c.args[1]);
+  if (r.kind_tag == CONST_INT && l.kind_tag != CONST_INT) {
+    return OrTest { value: c.args[0], constant: r.imm, hit: hit, next: next };
+  }
+  if (l.kind_tag == CONST_INT && r.kind_tag != CONST_INT) {
+    return OrTest { value: c.args[1], constant: l.imm, hit: hit, next: next };
+  }
+  return none;
+}
+
+// Whether block `b` holds only its test: the comparison and the constants that
+// only the comparison reads.
+function only_or_test(defs: SInst[], uses: i32[], b: SBlock): boolean {
+  if (b.preds.len() != 1) {
+    return false;
+  }
+  let args = defs[b.term.cond].args;
+  for ins in b.insts {
+    if (ins.result != b.term.cond && (ins.kind_tag != CONST_INT || ins.result < 0 || uses[ins.result] != 1 || !util.has_i32(args, ins.result))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Whether the block at position `p` extends a chain on `first.value` whose
+// last test is `prev`.
+function extends_or_test(f: SFunc, defs: SInst[], uses: i32[], first: OrTest, prev: OrTest, p: i32): boolean {
+  let b = f.blocks[p];
+  if (prev.next != b.id || b.preds.len() != 1) {
+    return false;
+  }
+  let o = or_test(defs, uses, b);
+  return o.value == first.value && o.hit == first.hit && only_or_test(defs, uses, b);
+}
+
+// Whether the block at position `i` extends the chain of its one predecessor,
+// so that it is not the head of a chain.
+function continues_or_test(f: SFunc, at: i32[], defs: SInst[], uses: i32[], i: i32): boolean {
+  let b = f.blocks[i];
+  if (b.preds.len() != 1) {
+    return false;
+  }
+  let p = position_of(at, b.preds[0]);
+  if (p < 0 || p == i) {
+    return false;
+  }
+  let first = or_test(defs, uses, f.blocks[p]);
+  return first.value >= 0 && extends_or_test(f, defs, uses, first, first, i);
+}
+
+function or_chain(f: SFunc, at: i32[], defs: SInst[], uses: i32[], head: i32): OrChain {
+  let b = f.blocks[head];
+  let first = or_test(defs, uses, b);
+  if (first.value < 0) {
+    return OrChain { members: [], constants: [], low: 0, high: 0, value: -1, hit: -1, miss: -1 };
+  }
+  let members: i32[] = [head];
+  let constants: i32[] = [first.constant];
+  let low = first.constant;
+  let high = first.constant;
+  let last = first;
+  for _ in 0..f.blocks.len() {
+    let p = position_of(at, last.next);
+    if (p < 0 || util.has_i32(members, p) || !extends_or_test(f, defs, uses, first, last, p)) {
+      break;
+    }
+    last = or_test(defs, uses, f.blocks[p]);
+    let n = last.constant;
+    members = members.append(p);
+    constants = constants.append(n);
+    low = if (n < low) { n } else { low };
+    high = if (n > high) { n } else { high };
+  }
+  return OrChain { members: members, constants: constants, low: low, high: high, value: first.value, hit: first.hit, miss: last.next };
+}
+
+// A chain of four tests or more becomes a table of at most 64 entries. Each
+// phi of the true block takes one value on every edge of the chain.
+function switchable(f: SFunc, at: i32[], c: OrChain): boolean {
+  if (c.members.len() < 4) {
+    return false;
+  }
+  let span = c.high as i64 - c.low as i64;
+  let hp = position_of(at, c.hit);
+  let mp = position_of(at, c.miss);
+  if (span >= 64i64 || hp < 0 || mp < 0 || util.has_i32(c.members, hp) || util.has_i32(c.members, mp)) {
+    return false;
+  }
+  let hit = f.blocks[hp];
+  let ids: i32[] = [];
+  for m in c.members {
+    ids = ids.append(f.blocks[m].id);
+  }
+  for ins in hit.insts {
+    if (ins.kind_tag != PHI) {
+      continue;
+    }
+    let seen = -1;
+    for k in 0..hit.preds.len() {
+      if (k < ins.args.len() && util.has_i32(ids, hit.preds[k])) {
+        if (seen >= 0 && ins.args[k] != seen) {
+          return false;
+        }
+        seen = ins.args[k];
+      }
+    }
+  }
+  return true;
+}
+
 // A branch whose two targets meet in a block with no phi is a jump.
 function forwarded_branch(f: SFunc, at: i32[], t: STerm): STerm {
   let tt = forwarded(f, at, t.t);
@@ -7575,6 +7813,7 @@ pub function form(f: SFunc): Formed {
     g = pruned.f;
     trimmed = pruned.repl;
   }
+  g = switch_or_chains(g).f;
   let dominated = merge_duplicates(g, true);
   // An unsigned group check reads only the low half of its first index.
   let grouped = drop_low_wraps(zero_extended_indices(unsigned_group_checks(drop_inert_counts(dominated.f))));

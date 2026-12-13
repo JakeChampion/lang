@@ -71,6 +71,13 @@ lowered function it:
    reads to that branch's targets, on the arm's own comparison or to the side
    its constant picks (`ssa.thread_bool_joins`: a predicate spliced into its
    caller brings its `&&` or `||` as such a phi), and prunes again; then
+   turns a chain of four tests or more of one i32 value against constants
+   (`==` joined by `||`, or `!=` joined by `&&`) into a switch on the value
+   less the least constant, when each match goes to one block and the
+   constants span at most 64 values (`ssa.switch_or_chains`). Each native
+   backend emits a switch of two targets and at most 64 entries as one test
+   of a bit in a 64-bit mask (x86-64 `bt`, arm64 `lsr` and `tst`), not as a
+   jump through a table; then
    maps a multiply, divide or remainder onto the same operation in a block
    that dominates it (`ssa.merge_duplicates` with `across`). A cheaper
    operation stays, because it costs less to compute again than to keep live
