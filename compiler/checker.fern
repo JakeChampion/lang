@@ -43985,6 +43985,8 @@ const PENDING_STRUCT: i32 = 1;
 
 const PENDING_OPEN: i32 = 2;
 
+const PENDING_OPEN_ARG: i32 = 3;
+
 const LIT_WIDE: i32 = 0;
 
 // Each inference group holds an index into the module's literal width table.
@@ -44126,6 +44128,46 @@ function lit_open_marker(k: i32): typeinfo.Type {
 
 function lit_open_id(t: typeinfo.Type): i32 {
   return pending_id(t, PENDING_OPEN);
+}
+
+function lit_open_arg_marker(k: i32): typeinfo.Type {
+  return pending(PENDING_OPEN_ARG, k, "", []);
+}
+
+function lit_open_arg_id(t: typeinfo.Type): i32 {
+  return pending_id(t, PENDING_OPEN_ARG);
+}
+
+// lit_open_enum_args gives a literal enum local whose constructor leaves an
+// argument open, such as `let r = Ok(1);`, an open entry. Each open argument
+// holds the entry, so the first use at a known type settles the whole local.
+function lit_open_enum_args(v: ast.StmtVar, t: typeinfo.Type, st: LitInfer): (typeinfo.Type, LitInfer) {
+  let typeinfo.TypeUnion(u) = t else {
+    return (t, st);
+  };
+  let k = st.okeys.len();
+  let args: typeinfo.Type[] = [];
+  let holes: typeinfo.Type[] = [];
+  let open = false;
+  for a in u.args {
+    if (unbound_enum_argument(a)) {
+      args = args.append(lit_open_arg_marker(k));
+      holes = holes.append(a);
+      open = true;
+    } else if (lit_free(a)) {
+      args = args.append(a);
+      holes = holes.append(a);
+    } else {
+      args = args.append(a);
+      holes = holes.append(t_unbound("literal"));
+    }
+  }
+  if (!open) {
+    return (t, st);
+  }
+  let marked = typeinfo.TypeUnion(typeinfo.TypeUnion { name: u.name, args: args });
+  let hole = typeinfo.TypeUnion(typeinfo.TypeUnion { name: u.name, args: holes });
+  return (marked, LitInfer { ...st, okeys: st.okeys.append(lit_var_site(v)), otypes: st.otypes.append(hole), ofills: st.ofills.append(t_unknown("open")) });
 }
 
 function holds_open_enum(t: typeinfo.Type, s: Scope): boolean {
@@ -44351,6 +44393,9 @@ pub function unknown_reason(t: typeinfo.Type): string {
 function pending_reason(p: typeinfo.TypePending): string {
   if (p.kind == PENDING_OPEN) {
     return "open enum local #" + util.i32_to_string(p.id);
+  }
+  if (p.kind == PENDING_OPEN_ARG) {
+    return "open argument of enum local #" + util.i32_to_string(p.id);
   }
   if (p.kind == PENDING_LOCAL) {
     return "literal local #" + util.i32_to_string(p.id);
@@ -44841,6 +44886,12 @@ function lit_union_demand(e: ast.Expr, wu: typeinfo.TypeUnion, s: Scope, st: Lit
   if let typeinfo.TypeUnion(have) = check_expr(e, s) {
     if (have.name == wu.name && have.args.len() == wu.args.len()) {
       let out = st;
+      for a in have.args {
+        let o = lit_open_arg_id(a);
+        if (o >= 0) {
+          out = lit_open_fill(out, o, typeinfo.TypeUnion(wu));
+        }
+      }
       for j in 0..have.args.len() {
         out = lit_type_demand(have.args[j], wu.args[j], out);
       }
@@ -46040,7 +46091,8 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         if let ast.ExprCall(call) = v.init {
           let (enum_type, enum_state) = lit_enum_local(call, s, st);
           if (!is_unknown(enum_type)) {
-            return (s.bind(v.name, enum_type), enum_state);
+            let (marked, open_state) = lit_open_enum_args(v, enum_type, enum_state);
+            return (s.bind(v.name, marked), open_state);
           }
         }
         if let ast.ExprArray(ea) = v.init {
@@ -46736,6 +46788,9 @@ function names_unit_variant(e: ast.Expr): boolean {
       return variant_shaped(id.name);
     },
     ast.ExprCall(c) => {
+      if (variant_shaped_callee(c.callee)) {
+        return true;
+      }
       for a in c.args {
         if let ast.ExprIdent(id) = a {
           if (variant_shaped(id.name)) {
@@ -46758,6 +46813,19 @@ function names_unit_variant(e: ast.Expr): boolean {
       return false;
     }
   }
+}
+
+// A constructor can leave an argument of its enum open, as `Ok(n)` does.
+function variant_shaped_callee(e: ast.Expr): boolean {
+  if let ast.ExprIdent(id) = e {
+    return variant_shaped(id.name);
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    if let ast.ExprIdent(_) = fa.obj {
+      return variant_shaped(fa.field);
+    }
+  }
+  return false;
 }
 
 function any_names_unit_variant(es: ast.Expr[]): boolean {
