@@ -15108,6 +15108,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				n.Lowered = lowered
 				return n.Type
 			}
+			if _, toDyn := retRes.(ast.DynTraitType); !toDyn && (containsParamType(srcRes) || containsParamType(retRes)) {
+				// The monomorph re-check converts the residual of each instance.
+				return n.Type
+			}
 			c.errfCode(n.P, "E042", "%s", c.tryResidualMsg(srcEnum, srcRes, retRes))
 			return nil
 		}

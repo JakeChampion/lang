@@ -6347,6 +6347,53 @@ function eval_unary_try(ov: Value, owners: VariantOwner[]): Value {
 
 // 0 for the success variant and 1 for the failure variant. A `@try` enum
 // declares its success variant first.
+// `?` gives the error to the error type of the function result through its `from`.
+function converted_residual(r: Value, env: Env): Value {
+  let VTry(t) = r else {
+    return r;
+  };
+  let VStruct(sv) = t.box else {
+    return r;
+  };
+  if (sv.type_name != "Err" || sv.field_values.len() != 1) {
+    return r;
+  }
+  let ret = run_time_ref(env.funcs, bound_type_spelling(env.ret, env));
+  if (ret.base != "Result" || ret.args.len() != 2) {
+    return r;
+  }
+  let target = parser.render_type_ref(ret.args[1]);
+  let e = sv.field_values[0];
+  let source = value_base_name(e);
+  let to = checker.receiver_namespace(util.base_type_name(target));
+  if (checker.receiver_namespace(source) == to) {
+    return r;
+  }
+  let at = env.funcs.first_named("from");
+  while (at >= 0) {
+    let fd = env.funcs.decls[at];
+    if (fd.receiver_name.len() == 0 && fd.params.len() == 1 && checker.receiver_namespace(util.base_type_name(fd.receiver_type)) == to && util.base_type_name(bound_type_spelling(fd.params[0].type_name, env)) == source) {
+      let converted = call_assoc_at(env.heap, at, target, "from", [e], [], target, env.funcs, env.owners, env.type_decls);
+      if (is_err(converted)) {
+        return converted;
+      }
+      return VTry(VTry { box: v_variant_in(env.heap, sv.owner, "Err", [converted]) });
+    }
+    at = env.funcs.after_named("from", at);
+  }
+  return r;
+}
+
+// The nominal type of `v`: the enum for a variant, the struct or scalar otherwise.
+function value_base_name(v: Value): string {
+  if let VStruct(sv) = v {
+    if (sv.owner.len() > 0) {
+      return util.base_type_name(sv.owner);
+    }
+  }
+  return util.base_type_name(value_type_name(v));
+}
+
 function try_variant_index(sv: VStruct, owners: VariantOwner[]): i32 {
   let owner = util.base_type_name(sv.owner);
   for a in owners {
@@ -6898,7 +6945,7 @@ function eval_unary_expr(u: ast.ExprUnary, own env: Env): ExprResult {
     }
   }
   if (u.op == "try_") {
-    return with_env(eval_unary_try(ov, env.owners), env);
+    return with_env(converted_residual(eval_unary_try(ov, env.owners), env), env);
   }
   // Negate the wide magnitude before conversion to the checked result width.
   let (uty, _) = binary_scalar(u.ty, ast.scalar_code(u.ty), env);
@@ -8038,6 +8085,10 @@ function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args
   if (ai < 0) {
     return v_err("undefined associated function `" + name + "` on `" + type_name + "`");
   }
+  return call_assoc_at(heap, ai, type_name, name, args, type_args, expect, funcs, owners, type_decls);
+}
+
+function call_assoc_at(heap: interpheap.Heap, ai: i32, type_name: string, name: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
   let fd = funcs.decls[ai];
   if (args.len() != fd.params.len()) {
     return v_err("arity mismatch calling `" + type_name + "." + name + "`");
