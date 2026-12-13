@@ -41722,6 +41722,22 @@ function settle_at(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
   return settle_struct_lit_wide(e, t, s);
 }
 
+// settle_float_part gives a literal part the float type of its place. An
+// integer literal takes f64 when the place leaves the width open.
+function settle_float_part(e: ast.Expr, t: typeinfo.Type): ast.Expr {
+  if (int_literal_tree(e)) {
+    let width = "f64";
+    if (settled_number(t)) {
+      width = typeinfo.spelling(t);
+    }
+    return lit_float_scalar(e, width);
+  }
+  if (float_literal_tree(e) && settled_number(t)) {
+    return lit_float_scalar(e, typeinfo.spelling(t));
+  }
+  return e;
+}
+
 // Each branch of a value block takes the type of its place, as settle_at does.
 function settle_branches_at(body: ast.Stmt[], t: typeinfo.Type, s: Scope): ast.Stmt[] {
   if (body.len() == 0) {
@@ -41849,6 +41865,9 @@ function settle_array_struct_literals(a: ast.ExprArray, s: Scope): ast.Expr {
 }
 
 function settle_struct_lit_wide(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  if (is_float(t)) {
+    return settle_float_part(e, t);
+  }
   if let ast.ExprArray(a) = e {
     if let typeinfo.TypeArray(at) = t {
       let elements: ast.Expr[] = [];
@@ -41904,13 +41923,6 @@ function settle_struct_lit_wide(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
         if (fi >= 0 && fi < sig.field_type_names.len()) {
           let ft = type_from_ref_subst(parser.parse_type_ref(sig.field_type_names[fi]), sig.type_params, ts.args, s.type_names());
           v = settle_struct_lit_wide(settle_wide_literals(v, ft), ft, s);
-          if (is_float(ft) && int_literal_tree(v)) {
-            let width = "f64";
-            if (settled_number(ft)) {
-              width = typeinfo.spelling(ft);
-            }
-            v = lit_float_scalar(v, width);
-          }
         }
         nv = nv.append(v);
       }
