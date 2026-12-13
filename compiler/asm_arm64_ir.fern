@@ -5568,16 +5568,24 @@ function ssa_switch(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], 
     s = s.write("    cmp " + r + ", w17\n");
   }
   s = ssa_bcond(s, 2, labs[n]);
-  let pad = "";
-  let shift = "2";
-  if (s.harden) {
-    pad = "    bti j\n";
-    shift = "3";
-  }
-  let tl = asmcore.fresh_label(s);
-  s = tl.state.write("    adr x16, " + tl.name + "\n    add x16, x16, " + r + ", uxtw #" + shift + "\n    br x16\n" + tl.name + ":\n");
-  for k in 0..n {
-    s = ssa_b(s.write(pad), labs[k]);
+  let bits = ssa.switch_bits(t);
+  if (bits != 0i64) {
+    // lsr takes the shift modulo 64, so the high half of the index is not read.
+    s = ssa_mov_imm(s, "x17", util.i64_to_string(bits));
+    s = s.write("    lsr x17, x17, " + ssa_src(reg_of, t.cond, "x4") + "\n    tst x17, #1\n");
+    s = ssa_b(ssa_bcond(s, 1, labs[ssa.switch_hit(t)]), labs[n]);
+  } else {
+    let pad = "";
+    let shift = "2";
+    if (s.harden) {
+      pad = "    bti j\n";
+      shift = "3";
+    }
+    let tl = asmcore.fresh_label(s);
+    s = tl.state.write("    adr x16, " + tl.name + "\n    add x16, x16, " + r + ", uxtw #" + shift + "\n    br x16\n" + tl.name + ":\n");
+    for k in 0..n {
+      s = ssa_b(s.write(pad), labs[k]);
+    }
   }
   s = asmcore.ssa_x0_forget(s);
   for k in stubs {

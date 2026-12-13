@@ -12720,12 +12720,21 @@ function ssa_switch(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], 
   }
   s = s.write("    cmpl $" + util.i32_to_string(n) + ", " + r + "\n");
   s = ssa_branch(s, J_JAE, labs[n]);
-  let tl = asmcore.fresh_label(s);
-  s = tl.state.write("    movl " + r + ", %r11d\n");
-  s = ssa_lea_sym(s, tl.name, "%rdx");
-  s = s.write("    leaq (%rdx,%r11,8), %rdx\n    jmp *%rdx\n    .p2align 3\n" + tl.name + ":\n");
-  for k in 0..n {
-    s = ssa_branch(s.write("    .p2align 3\n"), J_JMP, labs[k]);
+  let bits = ssa.switch_bits(t);
+  if (bits != 0i64) {
+    // bt takes the index modulo 64, so the high half of the index is not read.
+    let src = ssa_src(reg_of, t.cond, "%r11");
+    let mask = if (src == "%rdx") { "%r11" } else { "%rdx" };
+    s = s.write("    movabsq $" + util.i64_to_string(bits) + ", " + mask + "\n    btq " + src + ", " + mask + "\n");
+    s = ssa_branch(ssa_branch(s, J_JB, labs[ssa.switch_hit(t)]), J_JMP, labs[n]);
+  } else {
+    let tl = asmcore.fresh_label(s);
+    s = tl.state.write("    movl " + r + ", %r11d\n");
+    s = ssa_lea_sym(s, tl.name, "%rdx");
+    s = s.write("    leaq (%rdx,%r11,8), %rdx\n    jmp *%rdx\n    .p2align 3\n" + tl.name + ":\n");
+    for k in 0..n {
+      s = ssa_branch(s.write("    .p2align 3\n"), J_JMP, labs[k]);
+    }
   }
   s = asmcore.ssa_x0_forget(s);
   for k in stubs {
