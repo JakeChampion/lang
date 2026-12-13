@@ -764,3 +764,15 @@ wasm32/checker.unproved	31
 x86_64/checker.refuted	5851
 x86_64/checker.weakened	286
 x86_64/checker.missed	262
+
+# lane: net-tls-interop
+tls/client/openssl.bulk_mbytes_per_s	559.2
+tls/client/openssl.handshakes_per_s	93.9
+tls/client/go.bulk_mbytes_per_s	299.6
+tls/client/go.handshakes_per_s	93.9
+tls/client/rustls.handshakes_per_s	97.6
+tls/client/bssl.handshakes_per_s	97.1
+tls/server/go.bulk_mbytes_per_s	202.1
+tls/server/curl.bulk_mbytes_per_s	269.5
+tls/server/handshakes_per_s	575.0
+tls/server/resumed_handshakes_per_s	591.0
