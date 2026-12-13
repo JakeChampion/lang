@@ -226,3 +226,24 @@ func TestStructLiteralLocalStaysAnIntegerStruct(t *testing.T) {
 		})
 	}
 }
+
+// A struct literal branch follows the width that the struct literal local of
+// the other branch settles to, and so does the local that the value fills.
+func TestStructLiteralBranchFollowsItsLinkedLocal(t *testing.T) {
+	const p = "struct P[T] { x: T }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"if", "let c = true; let p = P { x: 5 }; let q = if (c) { P { x: 3 } } else { p }; let r: P[u8] = p; let s: P[u8] = q;", ""},
+		{"match", "let o = Some(1); let p = P { x: 5 }; let q = match (o) { Some(v) => P { x: 3 }, None => p }; let r: P[u8] = p; let s: P[u8] = q;", ""},
+		{"literal does not fit", "let c = true; let p = P { x: 5 }; let q = if (c) { P { x: 300 } } else { p }; let r: P[u8] = p;", "E047"},
+		{"value settles first", "let c = true; let p = P { x: 5 }; let q = if (c) { P { x: 3 } } else { p }; let r: P[i64] = q; let s: P[u8] = p;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

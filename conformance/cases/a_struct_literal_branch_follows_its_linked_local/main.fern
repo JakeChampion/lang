@@ -1,0 +1,21 @@
+struct P[T] {
+  x: T,
+}
+
+function main(): void {
+  let c = true;
+  let o = Some(1);
+  let p = P { x: 5 };
+  let q = if (c) { P { x: 200 } } else { p };
+  let r: P[u8] = p;
+  print(q.x + 50);
+  print(r.x);
+  let s = P { x: 6 };
+  let t = match (o) {
+    Some(v) => P { x: 3000000 },
+    None => s,
+  };
+  let u: P[i64] = s;
+  print(t.x * 1000000);
+  print(u.x);
+}

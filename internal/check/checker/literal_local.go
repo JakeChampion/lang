@@ -58,6 +58,7 @@ func (c *checker) beginLitCompositeLocal(decl *ast.Var, args []ast.Type, s *scop
 		c.defaultWideEnumLiterals(decl, et, lls)
 	}
 	c.linkLitCallParts(decl, lls)
+	c.linkLitBranchParts(decl, lls)
 }
 
 // linkLitCallParts links each literal part of a local that a generic call
@@ -97,6 +98,37 @@ func (c *checker) linkLitCallParts(decl *ast.Var, lls []*litLocal) {
 				continue
 			}
 			c.linkLitPart(ll, a, decl.P)
+		}
+	}
+}
+
+// linkLitBranchParts links each part of the struct literal local decl with the
+// same part of a struct literal local that a branch of its value yields. The
+// literal branches then follow the width that either local settles to.
+func (c *checker) linkLitBranchParts(decl *ast.Var, lls []*litLocal) {
+	switch decl.Init.(type) {
+	case *ast.IfExpr, *ast.MatchExpr:
+	default:
+		return
+	}
+	st, ok := decl.Type.(ast.StructType)
+	if !ok {
+		return
+	}
+	for _, leaf := range valueLeaves(decl.Init) {
+		id, ok := leaf.(*ast.Ident)
+		if !ok || c.litCompositeReads[id] == nil {
+			continue
+		}
+		src := c.litCompositeReads[id]
+		if ss, ok := src.Type.(ast.StructType); !ok || ss.Name != st.Name {
+			continue
+		}
+		parts := c.litCompositeOf[src]
+		for i, ll := range lls {
+			if ll != nil && i < len(parts) && parts[i] != nil {
+				c.linkLitLocals(ll, parts[i], decl.P)
+			}
 		}
 	}
 }
