@@ -15133,6 +15133,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if result == nil {
 			result = et
 		}
+		result = c.floatArmsType(result, n.Then, n.Else)
 		if isFloat(result) {
 			n.IsFloat = true
 		}
@@ -15142,6 +15143,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		want := c.expectedType
 		c.expectedType = nil
 		result := c.checkMatchExpr(n, s, want)
+		var bodies []ast.Expr
+		for _, arm := range n.Arms {
+			if arm != nil {
+				bodies = append(bodies, arm.Body)
+			}
+		}
+		result = c.floatArmsType(result, bodies...)
 		c.settleNumeric(n, result)
 		return result
 	case *ast.TryOp:
@@ -15770,12 +15778,12 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	if isInteger(hint) || isFloat(hint) {
 		switch n := e.(type) {
 		case *ast.IfExpr:
-			c.settleNumeric(n.Then, hint)
-			c.settleNumeric(n.Else, hint)
+			c.settleArm(n.Then, hint)
+			c.settleArm(n.Else, hint)
 		case *ast.MatchExpr:
 			for _, arm := range n.Arms {
 				if arm != nil {
-					c.settleNumeric(arm.Body, hint)
+					c.settleArm(arm.Body, hint)
 				}
 			}
 		}
@@ -16175,17 +16183,17 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 		}
 	case *ast.IfExpr:
 		if x.Then != nil {
-			c.settleFloat(x.Then, hf)
+			c.settleFloatArm(x.Then, hf)
 		}
 		if x.Else != nil {
-			c.settleFloat(x.Else, hf)
+			c.settleFloatArm(x.Else, hf)
 		}
 	case *ast.MatchExpr:
 		for _, arm := range x.Arms {
 			if arm == nil {
 				continue
 			}
-			c.settleFloat(arm.Body, hf)
+			c.settleFloatArm(arm.Body, hf)
 		}
 	case *ast.BlockExpr:
 		if x.Tail != nil {

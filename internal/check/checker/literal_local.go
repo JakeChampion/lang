@@ -1613,3 +1613,74 @@ func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, pr
 	}
 	return ll
 }
+
+// floatArmsType is the type of a value if or match whose type t is a float.
+// A branch that reads an integer literal local makes it an f64.
+func (c *checker) floatArmsType(t ast.Type, arms ...ast.Expr) ast.Type {
+	ft, ok := t.(ast.FloatType)
+	if !ok || !ft.Polymorphic {
+		return t
+	}
+	for _, arm := range arms {
+		if locals, ok := c.litTreeLocals(arm, nil); ok && len(locals) > 0 {
+			return ast.FloatType{Width: 64}
+		}
+	}
+	return t
+}
+
+// settleFloatArm settles a branch of a float if or match. The branch reads an
+// integer literal local as a float, and the local stays an integer.
+func (c *checker) settleFloatArm(e ast.Expr, hf ast.FloatType) {
+	switch x := e.(type) {
+	case *ast.Ident:
+		if ll := c.litIdents[x]; ll != nil {
+			c.readLitLocalAsFloat(x, ll, hf)
+			return
+		}
+	case *ast.Unary:
+		if x.Op == "-" || x.Op == "+" {
+			c.settleFloatArm(x.Operand, hf)
+			x.CheckedType = c.postSettleType(x.Operand, x.CheckedType)
+			return
+		}
+	case *ast.Binary:
+		switch x.Op {
+		case "+", "-", "*", "/":
+			if x.FloatWidth == 0 && x.IntWidth == 0 && !x.IsStringConcat {
+				c.settleFloatArm(x.Left, hf)
+				c.settleFloatArm(x.Right, hf)
+				x.FloatWidth = hf.NormalWidth()
+				return
+			}
+		}
+	case *ast.BlockExpr:
+		if x.Tail != nil {
+			c.settleFloatArm(x.Tail, hf)
+		}
+		return
+	}
+	c.settleNumeric(e, hf)
+}
+
+// settleArm settles a branch of a value if or match to hint.
+func (c *checker) settleArm(e ast.Expr, hint ast.Type) {
+	if hf, ok := hint.(ast.FloatType); ok && !hf.Polymorphic {
+		c.settleFloatArm(e, hf)
+		return
+	}
+	c.settleNumeric(e, hint)
+}
+
+func (c *checker) readLitLocalAsFloat(id *ast.Ident, ll *litLocal, hf ast.FloatType) {
+	if c.numericCasts == nil {
+		c.numericCasts = make(map[ast.Expr]*ast.CastExpr)
+	}
+	cast := &ast.CastExpr{P: id.P, Inner: id, Target: ast.FloatType{Width: hf.NormalWidth()}, InnerType: ast.NumberType{Width: 32, Signed: true}}
+	c.numericCasts[id] = cast
+	if ll.fixed {
+		cast.InnerType = ll.width
+		return
+	}
+	ll.onFix = append(ll.onFix, func(w ast.NumberType) { cast.InnerType = w })
+}
