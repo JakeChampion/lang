@@ -8,9 +8,9 @@ import (
 func TestImplMethodReceiverMustBeTheImplType(t *testing.T) {
 	const prelude = "struct P { x: i32 }\nstruct Q { y: i32 }\nstruct B[T] { v: T }\ntrait T { function (self: Self) get(): i32; }\n"
 	for _, tc := range []struct{ name, src, want string }{
-		{"another-struct", `impl T for P { function (self: Q) get(): i32 { return 0; } }`, "receiver of type Q, but the impl is for P"},
-		{"another-instance", `impl T for B[i32] { function (self: B[i64]) get(): i32 { return 0; } }`, "receiver of type B[i64], but the impl is for B[i32]"},
-		{"another-type-parameter", `impl[U] T for B[U] { function (self: B[i32]) get(): i32 { return 0; } }`, "receiver of type B[i32], but the impl is for B[U]"},
+		{"another-struct", `impl T for P { function (self: Q) get(): i32 { return 0; } }`, "receiver of type Q, not P"},
+		{"another-instance", `impl T for B[i32] { function (self: B[i64]) get(): i32 { return 0; } }`, "receiver of type B[i64], not B[i32]"},
+		{"another-type-parameter", `impl[U] T for B[U] { function (self: B[i32]) get(): i32 { return 0; } }`, "receiver of type B[i32], not B[U]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := Parse(prelude + tc.src)

@@ -15090,7 +15090,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
     if (m.params.len() > 0 && m.params[0].recv && m.params[0].type_name.len() > 0) {
       let got = subst_self(m.params[0].type_name, impl_type);
       if (got != impl_type) {
-        impl_bad = impl_bad.append(s_unknown_at(decl_fault("impl method \"" + m.name + "\" takes a receiver of type " + got + ", but the impl is for " + impl_type + ": write `Self` or " + impl_type), m.params[0].line, m.params[0].col));
+        impl_bad = impl_bad.append(s_unknown_at(decl_fault("impl method \"" + m.name + "\" takes a receiver of type " + got + ", not " + impl_type + ": write `Self` or " + impl_type), m.params[0].line, m.params[0].col));
       }
     }
     if (p.verbatim) {
