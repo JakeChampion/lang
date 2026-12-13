@@ -17416,8 +17416,9 @@ function call_diags_field_access(fa: ast.ExprFieldAccess, s: Scope, out: util.Di
   match (ot) {
     typeinfo.TypeStruct(sn) => {
       if let Some(fsig) = s.lookup_struct(sn.name) {
-        out = util.append_diags(out, opaque_access_diags(fsig, s, "access a field of", fa.line, fa.col));
-        if (!util.has_str(fsig.field_names, fa.field)) {
+        if (util.has_str(fsig.field_names, fa.field)) {
+          out = util.append_diags(out, opaque_access_diags(fsig, s, "access a field of", fa.line, fa.col));
+        } else {
           out = out.append(s.member_fix(dg_at("E043", "struct " + util.demangle(sn.name) + " has no field or method \"" + fa.field + "\"", fa.line, fa.col), fa, fsig));
         }
       }

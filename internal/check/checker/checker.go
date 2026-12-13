@@ -15321,9 +15321,9 @@ func (c *checker) fieldAccessType(n *ast.FieldAccess, s *scope, tt ast.Type) ast
 		}
 		return nil
 	}
-	c.checkOpaqueAccess(sd, n.P, "access a field of")
 	for _, f := range sd.Fields {
 		if f.Name == n.Field {
+			c.checkOpaqueAccess(sd, n.P, "access a field of")
 			if len(sd.TypeParams) > 0 && len(st.Args) == len(sd.TypeParams) {
 				sub := make(map[string]ast.Type, len(sd.TypeParams))
 				for i, tp := range sd.TypeParams {
