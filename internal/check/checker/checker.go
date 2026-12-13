@@ -10619,6 +10619,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			}
 		}
 		unannotated := n.Type == nil
+		stampLambdaResult(n.Init, n.Type)
 		c.setElemHintFor(n.Init, n.Type)
 		c.expectedType = n.Type
 		if call, ok := n.Init.(*ast.Call); ok && unannotated {
@@ -13064,6 +13065,18 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 		fn.Captures = append(fn.Captures, ast.Param{Name: name, Type: captured[name]})
 	}
 	c.restampLitCaptures(fn.Captures, outer)
+}
+
+// stampLambdaResult gives a lambda with no written result type the result of
+// the function type that its `let` annotates, as the self-host parser does.
+func stampLambdaResult(init ast.Expr, t ast.Type) {
+	lam, ok := init.(*ast.Lambda)
+	ft, fn := t.(*ast.FuncType)
+	if !ok || !fn || !lam.ReturnUnannotated || ft.Result == nil {
+		return
+	}
+	lam.ReturnType = ft.Result
+	lam.ReturnUnannotated = false
 }
 
 // checkConsts type-checks every const initializer, folded or not. It reports

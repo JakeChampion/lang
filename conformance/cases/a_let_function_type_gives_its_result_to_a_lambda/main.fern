@@ -1,0 +1,14 @@
+// A lambda with no written result type takes the result of the function type
+// that its `let` annotates. The body then widens to that result.
+function main(): i32 {
+  let f: (i32) => i64 = (x: i32) => x;
+  print(f(-1).to_string());
+  let g: (i32) => Option[i64] = (x: i32) => Some(x);
+  match (g(-2)) {
+    Some(w) => {
+      print(w.to_string());
+    },
+    None => {}
+  }
+  return 0;
+}
