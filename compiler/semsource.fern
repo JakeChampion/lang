@@ -6279,7 +6279,8 @@ function result_type(fd: ast.FuncDecl, scope: checker.Scope, b: ssasem.Binding, 
     if (!literal_adapts(returned, declared)) {
       let body = inferred_result(fd, scope, b, contracts);
       // `Ok(x)` infers `never` for the error, which the declaration completes.
-      if (semtypes.concrete(body, true) && !typeinfo.is_void(body) && !completes_enum(body, declared)) {
+      // A written result that the body widens to stays, as for a named function.
+      if (semtypes.concrete(body, true) && !typeinfo.is_void(body) && !completes_enum(body, declared) && !typeinfo.lossless_widen(body, declared)) {
         return body;
       }
       if (calls_synthesised(returned)) {
