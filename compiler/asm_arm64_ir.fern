@@ -3859,37 +3859,71 @@ function ssa_str_call(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
 }
 
 function ssa_str_eq(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, s: asmcore.EmitState): asmcore.EmitState {
+  let n = util.i32_to_string(ins.result);
+  let nn = asmcore.lab_new(s, lp + "streqn" + n);
+  let dn = asmcore.lab_new(nn.state, lp + "streqd" + n);
+  let c = ssa_str_eq_test(ins, reg_of, fr, nn.lab, false, dn.state);
+  s = c.s;
+  if (!c.called) {
+    s = ssa_mov_imm(s, "x0", "1");
+  }
+  s = ssa_b(s, dn.lab).lab_def(nn.lab);
+  s = ssa_mov_imm(s, "x0", "0").lab_def(dn.lab);
+  return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
+}
+
+// The string equality that a branch reads: Z is set at `join` when the
+// strings are equal.
+function ssa_str_eq_flags(ins: ssa.SInst, reg_of: i32[], join: string, fr: SsaFrame, s: asmcore.EmitState): asmcore.EmitState {
+  let jn = asmcore.lab_new(s, join);
+  let c = ssa_str_eq_test(ins, reg_of, fr, jn.lab, true, jn.state);
+  s = c.s;
+  if (c.called) {
+    s = ssa_cmp_imm(s, "x0", 1);
+  }
+  return asmcore.ssa_x0_forget(s.lab_def(jn.lab));
+}
+
+// `called` says that the test calls the runtime, which leaves the result in
+// x0. When it does not, Z is set at the end when the strings are equal.
+struct StrEqTest { s: asmcore.EmitState, called: boolean }
+
+// Each early mismatch of the test is a branch to `ne`.
+function ssa_str_eq_test(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, ne: asmcore.Lab, flags: boolean, s: asmcore.EmitState): StrEqTest {
   s = asmcore.ssa_x0_forget(s);
   s = ssa_read(reg_of, ins.args[0], "x4", s);
   let a = ssa_src(reg_of, ins.args[0], "x4");
   s = ssa_read(reg_of, ins.args[1], "x5", s);
   let b = ssa_src(reg_of, ins.args[1], "x5");
-  let n = util.i32_to_string(ins.result);
-  let nn = asmcore.lab_new(s, lp + "streqn" + n);
-  let dn = asmcore.lab_new(nn.state, lp + "streqd" + n);
-  s = dn.state;
-  let neq = nn.lab;
-  let done = dn.lab;
   let lit = ssa.eq_literal(fr.lits, ins);
-  if (lit.other < 0 || lit.text.len() >= 4096 && !lit.sized) {
+  // An empty literal keeps its length test, which then sets the flags.
+  let sized = lit.sized && lit.text.len() > 0;
+  if (lit.other < 0 || lit.text.len() >= 4096 && !sized) {
     s = ssa_ldst(s, true, "x6", a, 8);
     s = ssa_ldst(s, true, "x7", b, 8);
     s = ssa_cmp_rr(s, "x6", "x7");
-    s = ssa_bcond(s, CC_NE, neq);
+    s = ssa_bcond(s, CC_NE, ne);
   }
   if (lit.other >= 0) {
     let other = if (lit.other == 0) { a } else { b };
-    if (lit.text.len() < 4096 && !lit.sized) {
+    let nbytes = ssa.inline_eq_bytes(lit.text);
+    let chunks = ssa.eq_chunks(lit.text, nbytes, 8, false);
+    // With `flags`, the last compare of an inline test needs no branch: the
+    // test ends at `ne`.
+    let last = if (flags && nbytes == lit.text.len()) { chunks.len() - 1 } else { chunks.len() };
+    if (lit.text.len() < 4096 && !sized) {
       s = ssa_ldst(s, true, "x6", other, 8);
       s = ssa_cmp_imm(s, "x6", lit.text.len());
-      s = ssa_bcond(s, CC_NE, neq);
+      if (last >= 0) {
+        s = ssa_bcond(s, CC_NE, ne);
+      }
     }
-    let nbytes = ssa.inline_eq_bytes(lit.text);
     if (nbytes > 0) {
       s = ssa_ldst0(s, true, "x6", other);
     }
     // Each load zero-extends into x7, so x7 holds the bytes of one compare.
-    for c in ssa.eq_chunks(lit.text, nbytes, 8, false) {
+    for k in 0..chunks.len() {
+      let c = chunks[k];
       if (c.width == 1) {
         s = if (c.at == 0) { ssa_ldrb0(s, "w7", "x6") } else { ssa_ldrb(s, "w7", "x6", c.at) };
       } else {
@@ -3900,25 +3934,17 @@ function ssa_str_eq(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, s: 
       } else {
         s = ssa_cmp_rr(ssa_mov_imm(s, "x17", util.i64_to_string(c.value)), "x7", "x17");
       }
-      s = ssa_bcond(s, CC_NE, neq);
+      if (k != last) {
+        s = ssa_bcond(s, CC_NE, ne);
+      }
     }
     if (nbytes == lit.text.len()) {
-      s = ssa_mov_imm(s, "x0", "1");
-      s = ssa_b(s, done);
-      s = s.lab_def(neq);
-      s = ssa_mov_imm(s, "x0", "0");
-      s = s.lab_def(done);
-      return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
+      return StrEqTest { s: s, called: false };
     }
   }
   s = s.need("str_eq");
   s = ssa_parallel_moves([reg_of[ins.args[0]], reg_of[ins.args[1]]], [0, 1], s);
-  s = ssa_bl_sym(s, "__fn___fern_str_eq.r");
-  s = ssa_b(s, done);
-  s = s.lab_def(neq);
-  s = ssa_mov_imm(s, "x0", "0");
-  s = s.lab_def(done);
-  return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
+  return StrEqTest { s: asmcore.ssa_x0_forget(ssa_bl_sym(s, "__fn___fern_str_eq.r")), called: true };
 }
 
 function ssa_str_marks(op: string, s: asmcore.EmitState): asmcore.EmitState {
@@ -4515,8 +4541,9 @@ function ssa_frame_box(ins: ssa.SInst, reg_of: i32[], base_off: i32, s: asmcore.
 struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], carry: i32[], nsave: i32, saved: i32[], imm: ssa.Imms, lits: ssa.Literals, lbase: i32, leaf: boolean, fmask: string, lanes: boolean[], cold: ColdSaves, cold_base: i32, canary: i32, frameless: boolean, compact: i32, emit_at: i32[], loop_weight: i32[] }
 
 // `shape` names the shape whose tag `b` is, when the fused test covers the
-// instruction that makes `b`.
-struct SsaFuse { n: i32, tag: i32, inverted: boolean, a: i32, b: i32, unique: boolean, aligned: boolean, narrow: boolean, shape: string, sign: boolean }
+// instruction that makes `b`. `eq` is the index in the block of a string
+// equality that the test makes, or -1.
+struct SsaFuse { n: i32, tag: i32, inverted: boolean, a: i32, b: i32, unique: boolean, aligned: boolean, narrow: boolean, shape: string, sign: boolean, eq: i32 }
 
 // What deciding a fusion reads: the use counts and the immediates. The
 // allocator decides with it before a frame exists.
@@ -4527,7 +4554,7 @@ function ssa_fuse_view(fr: SsaFrame): FuseView {
 }
 
 function ssa_no_fuse(): SsaFuse {
-  return SsaFuse { n: 0, tag: 0, inverted: false, a: 0, b: 0, unique: false, aligned: false, narrow: false, shape: "", sign: false };
+  return SsaFuse { n: 0, tag: 0, inverted: false, a: 0, b: 0, unique: false, aligned: false, narrow: false, shape: "", sign: false, eq: -1 };
 }
 
 function ssa_retain_fusion(rows: ssaprepare.Fusion[], fu: SsaFuse, retain: boolean): ssaprepare.Fusion[] {
@@ -4550,7 +4577,7 @@ function ssa_fuse(fv: FuseView, blk: ssa.SBlock): SsaFuse {
   let n = 1;
   let inverted = false;
   if (last.kind_tag == ssa.UNARY && last.ir_kind == ir.K_NOT) {
-    let value_test = SsaFuse { n: 1, tag: 0, inverted: true, a: last.args[0], b: 0, unique: false, aligned: false, narrow: false, shape: "", sign: false };
+    let value_test = SsaFuse { n: 1, tag: 0, inverted: true, a: last.args[0], b: 0, unique: false, aligned: false, narrow: false, shape: "", sign: false, eq: -1 };
     if (blk.insts.len() < 2) {
       return value_test;
     }
@@ -4558,25 +4585,28 @@ function ssa_fuse(fv: FuseView, blk: ssa.SBlock): SsaFuse {
     if (cmp.result != last.args[0] || fv.uses[cmp.result] != 1) {
       return value_test;
     }
-    if (!ssa.unique_test(cmp) && !ssa_fusable_cmp(cmp)) {
+    if (!ssa.unique_test(cmp) && !ssa.text_eq(cmp) && !ssa_fusable_cmp(cmp)) {
       return value_test;
     }
     n = 2;
     inverted = true;
   }
   if (ssa.unique_test(cmp)) {
-    return SsaFuse { n: n, tag: ir.K_EQ, inverted: inverted, a: cmp.args[0], b: 0, unique: true, aligned: ssa.aligned_count(cmp), narrow: false, shape: "", sign: false };
+    return SsaFuse { n: n, tag: ir.K_EQ, inverted: inverted, a: cmp.args[0], b: 0, unique: true, aligned: ssa.aligned_count(cmp), narrow: false, shape: "", sign: false, eq: -1 };
+  }
+  if (ssa.text_eq(cmp)) {
+    return SsaFuse { n: n, tag: ir.K_EQ, inverted: inverted, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, narrow: false, shape: "", sign: false, eq: blk.insts.len() - n };
   }
   if (!ssa_fusable_cmp(cmp)) {
     return ssa_no_fuse();
   }
   if (ssa.float_cmp(cmp.ir_kind)) {
-    return SsaFuse { n: n, tag: cmp.ir_kind, inverted: inverted, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, narrow: false, shape: "", sign: false };
+    return SsaFuse { n: n, tag: cmp.ir_kind, inverted: inverted, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, narrow: false, shape: "", sign: false, eq: -1 };
   }
   if (fv.imm.is_imm[cmp.args[0]]) {
-    return ssa_narrow_fuse(fv, blk, cmp, SsaFuse { n: n, tag: ircore.flip_int_cmp_kind(cmp.ir_kind), inverted: inverted, a: cmp.args[1], b: cmp.args[0], unique: false, aligned: false, narrow: false, shape: "", sign: false });
+    return ssa_narrow_fuse(fv, blk, cmp, SsaFuse { n: n, tag: ircore.flip_int_cmp_kind(cmp.ir_kind), inverted: inverted, a: cmp.args[1], b: cmp.args[0], unique: false, aligned: false, narrow: false, shape: "", sign: false, eq: -1 });
   }
-  return ssa_narrow_fuse(fv, blk, cmp, SsaFuse { n: n, tag: cmp.ir_kind, inverted: inverted, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, narrow: false, shape: "", sign: false });
+  return ssa_narrow_fuse(fv, blk, cmp, SsaFuse { n: n, tag: cmp.ir_kind, inverted: inverted, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, narrow: false, shape: "", sign: false, eq: -1 });
 }
 
 function ssa_narrow_fuse(fv: FuseView, blk: ssa.SBlock, cmp: ssa.SInst, fu: SsaFuse): SsaFuse {
@@ -4824,9 +4854,9 @@ function ssa_shape_feeds_select(fr: SsaFrame, blk: ssa.SBlock, ii: i32): boolean
 
 function ssa_cmp_flags(fv: FuseView, cmp: ssa.SInst): SsaFuse {
   if (!ssa.float_cmp(cmp.ir_kind) && fv.imm.is_imm[cmp.args[0]]) {
-    return SsaFuse { n: 1, tag: ircore.flip_int_cmp_kind(cmp.ir_kind), inverted: false, a: cmp.args[1], b: cmp.args[0], unique: false, aligned: false, narrow: false, shape: "", sign: false };
+    return SsaFuse { n: 1, tag: ircore.flip_int_cmp_kind(cmp.ir_kind), inverted: false, a: cmp.args[1], b: cmp.args[0], unique: false, aligned: false, narrow: false, shape: "", sign: false, eq: -1 };
   }
-  return SsaFuse { n: 1, tag: cmp.ir_kind, inverted: false, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, narrow: false, shape: "", sign: false };
+  return SsaFuse { n: 1, tag: cmp.ir_kind, inverted: false, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, narrow: false, shape: "", sign: false, eq: -1 };
 }
 
 function ssa_select(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, sc: SelectCond, s: asmcore.EmitState): asmcore.EmitState {
@@ -5625,7 +5655,7 @@ function ssa_branch_to_true(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], blk: ssa.
 // Whether the fused test of a branch compares an integer with zero for
 // equality. The branch tests the register, so the test sets no flags.
 function ssa_fuse_zero(fr: SsaFrame, fu: SsaFuse): boolean {
-  return fu.n > 0 && (fu.tag == ir.K_EQ || fu.tag == ir.K_NE) && !fu.unique && fu.shape == "" && fu.b >= 0
+  return fu.n > 0 && (fu.tag == ir.K_EQ || fu.tag == ir.K_NE) && !fu.unique && fu.eq < 0 && fu.shape == "" && fu.b >= 0
     && !fr.imm.is_imm[fu.a] && fr.imm.is_imm[fu.b] && fr.imm.sym_at[fu.b] == 0 && fr.imm.value[fu.b] == 0i64;
 }
 
@@ -5687,6 +5717,9 @@ function ssa_fuse_branch(s: asmcore.EmitState, fr: SsaFrame, fu: SsaFuse, a: str
 }
 
 function ssa_fused_test(fr: SsaFrame, reg_of: i32[], fu: SsaFuse, join: string, s: asmcore.EmitState): asmcore.EmitState {
+  if (fu.eq >= 0) {
+    return s;
+  }
   if (ssa_fuse_zero(fr, fu) || fu.sign) {
     return ssa_read(reg_of, fu.a, "x4", s);
   }
@@ -5811,7 +5844,11 @@ function ssa_rotates(f: ssa.SFunc, fr: SsaFrame, from: i32, to: i32): boolean {
 // The head has no instruction before its fused test but phis, immediates,
 // and constants that the latch loads again (ssa_latch_constants).
 function ssa_only_test(fr: SsaFrame, h: ssa.SBlock): boolean {
-  let tail = h.insts.len() - ssa_fuse(ssa_fuse_view(fr), h).n;
+  let fu = ssa_fuse(ssa_fuse_view(fr), h);
+  if (fu.eq >= 0) {
+    return false;
+  }
+  let tail = h.insts.len() - fu.n;
   for k in 0..tail {
     let ins = h.insts[k];
     if (ins.kind_tag != ssa.PHI && !(asmcore.immediate_inst(ins) && fr.imm.is_imm[ins.result]) && !ssa_latch_constant(fr, ins)) {
@@ -6329,6 +6366,12 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     }
     s = asmcore.dbg_labels(s, dbg, fn_label, pos + ii, pos + blk.insts.len());
     s = asmcore.ssa_fused_loc(prepared.source, blk, ii, tailed, s);
+    if (fu.eq >= 0) {
+      let around = cold.by_pos[pos + fu.eq];
+      s = ssa_cold_save(s, around, fr.cold_base, false);
+      s = ssa_str_eq_flags(blk.insts[fu.eq], reg_of, asmcore.ssa_join(lp, blk.id), fr, s);
+      s = ssa_cold_save(s, around, fr.cold_base, true);
+    }
     s = ssa_fused_test(fr, reg_of, fu, asmcore.ssa_join(lp, blk.id), s);
     s = asmcore.dbg_label(s, dbg, fn_label, pos + blk.insts.len());
     if (!tailed) {

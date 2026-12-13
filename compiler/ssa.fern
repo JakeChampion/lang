@@ -5105,7 +5105,7 @@ function sized_eqs(f: SFunc, len: i32[]): boolean[] {
       continue;
     }
     for ins in blk.insts {
-      if (ins.kind_tag != STR_CALL || ins.str != "str_eq" || ins.args.len() != 2) {
+      if (!text_eq(ins)) {
         continue;
       }
       let lit = if (len[ins.args[1]] >= 0) { 1 } else if (len[ins.args[0]] >= 0) { 0 } else { -1 };
@@ -12881,6 +12881,11 @@ pub function view_count(views: i32[]): i32 {
     }
   }
   return n;
+}
+
+// A string equality, which the emitters compare inline or call the runtime for.
+pub function text_eq(ins: SInst): boolean {
+  return ins.kind_tag == STR_CALL && ins.str == "str_eq" && ins.args.len() == 2;
 }
 
 pub function unique_test(ins: SInst): boolean {
