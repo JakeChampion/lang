@@ -9023,6 +9023,14 @@ function const_value_diags(fd: ast.FuncDecl, s: Scope, ty: typeinfo.Type, unions
   return [];
 }
 
+// The return of an expression body has no place of its own, so it reports at its value.
+function return_place(r: ast.StmtReturn): (i32, i32) {
+  if (r.line == 0) {
+    return (ast.expr_line(r.value), ast.expr_col(r.value));
+  }
+  return (r.line, r.col);
+}
+
 function ret_diags(stmts: ast.Stmt[], s: Scope, ret_ty: typeinfo.Type, unions: UnionSig[]): util.Diag[] {
   let out: util.Diag[] = [];
   if (is_unknown(ret_ty)) {
@@ -9045,7 +9053,8 @@ function ret_diags(stmts: ast.Stmt[], s: Scope, ret_ty: typeinfo.Type, unions: U
         if (bare) {
           out = out.append(dg_at("E012", "return without value in function returning " + type_label(ret_ty), r.line, r.col));
         } else {
-          out = util.append_diags(out, value_dest_diags(r.value, cur, ret_ty, unions, "return value", r.line, r.col));
+          let (line, col) = return_place(r);
+          out = util.append_diags(out, value_dest_diags(r.value, cur, ret_ty, unions, "return value", line, col));
         }
       },
       ast.StmtIf(f) => {
@@ -32892,10 +32901,7 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
       let rw = ru_expr(r.value, moved, actx);
       let result_copy = ctx.ret_own && ow_value_data(typeinfo.spelling(check_expr(r.value, ctx.scope)), ctx.decls, []);
       if (ctx.ret_own && !result_copy && !parser.bare_return(r.value) && (!ow_is_owned_expr(r.value, actx) || ow_result_loan(r.value, actx) || ow_result_pending_cleanup(r.value, actx))) {
-        // The return of an expression body has no place of its own.
-        let at_value = r.line == 0;
-        let line = if (at_value) { ast.expr_line(r.value) } else { r.line };
-        let col = if (at_value) { ast.expr_col(r.value) } else { r.col };
+        let (line, col) = return_place(r);
         rw = OwnWalk { ...rw, diags: rw.diags.append(dg_at("E051", "an `own` result must return an owned value", line, col)) };
       }
       return ow_record_return(rw, r.line, ctx);

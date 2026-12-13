@@ -63,6 +63,7 @@ function main(): i32 { use x <- take(); return 0; }`},
 function main(): i32 { use n <- add(1); use m <- add(2); return n + m; }`},
 		{"use-in-lambda", `function add(x: i32, y: i32): i32 { return x + y; }
 function main(): i32 { let f = (): i32 => { use n <- add(1); return n; }; return f(); }`},
+		{"expression-body-return-type", `function main(): i32 { let f = (x: i32): string => x; return 0; }`},
 	}
 	headers := func(t *testing.T, cmd *exec.Cmd) string {
 		t.Helper()

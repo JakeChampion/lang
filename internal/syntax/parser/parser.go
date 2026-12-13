@@ -3019,7 +3019,7 @@ func (p *parser) parseArrowBody(pos ast.Position, statementBranches bool) (*ast.
 	if err != nil {
 		return nil, err
 	}
-	return &ast.Block{P: pos, Stmts: []ast.Stmt{&ast.Return{P: pos, Value: e}}}, nil
+	return &ast.Block{P: pos, Stmts: []ast.Stmt{&ast.Return{P: e.Pos(), Value: e}}}, nil
 }
 
 func (p *parser) parseIfExpr() (ast.Expr, error) {
