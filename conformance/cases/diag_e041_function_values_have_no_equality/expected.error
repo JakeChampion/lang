@@ -1,0 +1,1 @@
+cannot compare values of type () => i32 with "==": a function value has no equality

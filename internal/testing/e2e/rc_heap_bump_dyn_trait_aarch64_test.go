@@ -22,13 +22,14 @@ function main(): i32 {
         sum = sum + d.area();
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
 func TestArm64DynTraitHeapBumpBounded(t *testing.T) {
-	small := mustRunArm64FreeOn(t, dynTraitBumpGrowthSrcArm64("50"))
-	large := mustRunArm64FreeOn(t, dynTraitBumpGrowthSrcArm64("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, dynTraitBumpGrowthSrcArm64("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, dynTraitBumpGrowthSrcArm64("5000"))
 	if small != large {
 		t.Errorf("dyn-trait bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d (a leak would grow with N)", small, large)
 	}
@@ -78,11 +79,12 @@ function main(): i32 {
         sum = sum + d.a1() + d.b1() + d.b2();
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 	}
-	small := mustRunArm64FreeOn(t, src("50"))
-	large := mustRunArm64FreeOn(t, src("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, src("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, src("5000"))
 	if small != large {
 		t.Errorf("multi-trait dyn bump growth should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -126,10 +128,11 @@ function main(): i32 {
         sum = sum + use_it(d);
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;`)
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;`)
 	}
-	small := mustRunArm64FreeOn(t, bumped("50"))
-	large := mustRunArm64FreeOn(t, bumped("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, bumped("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, bumped("5000"))
 	if small != large {
 		t.Errorf("borrowed-dyn-param bump growth should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}

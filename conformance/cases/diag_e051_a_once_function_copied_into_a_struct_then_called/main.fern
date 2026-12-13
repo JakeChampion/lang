@@ -1,0 +1,17 @@
+// A struct field that takes a `once` function takes it by a move. A later
+// call of the local would run the same call a second time.
+
+function step(own xs: i32[]): once () => i32 {
+  return once (): i32 => xs[0];
+}
+
+struct Holder { k: once () => i32 }
+
+function main(): i32 {
+  let k = step([5, 6]);
+  let h = Holder { k: k };
+  print(k());
+  let p = h.k;
+  print(p());
+  return 0;
+}

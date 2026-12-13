@@ -22,7 +22,8 @@ function main(): i32 {
         }
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -50,8 +51,8 @@ function main(): i32 {
 }
 
 func TestX86_64DynEnumPayloadHeapBumpBounded(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, dynEnumPayloadSrc("50"))
-	large := mustRunX86_64FreeOn(t, dynEnumPayloadSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynEnumPayloadSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynEnumPayloadSrc("5000"))
 	if small != large {
 		t.Errorf("enum-of-dyn bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d (a leak would grow with N)", small, large)
 	}
@@ -64,8 +65,8 @@ func TestX86_64DynEnumPayloadNoUnderflow(t *testing.T) {
 }
 
 func TestArm64DynEnumPayloadHeapBumpBounded(t *testing.T) {
-	small := mustRunArm64FreeOn(t, dynEnumPayloadSrc("50"))
-	large := mustRunArm64FreeOn(t, dynEnumPayloadSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, dynEnumPayloadSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, dynEnumPayloadSrc("5000"))
 	if small != large {
 		t.Errorf("enum-of-dyn bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d (a leak would grow with N)", small, large)
 	}

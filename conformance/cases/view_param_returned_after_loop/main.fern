@@ -1,5 +1,7 @@
 // A view parameter that reaches a return through a loop is lent to the
 // caller, as one returned at once is.
+import "core/cmp";
+
 function after_loop(x: str): str {
   loop {
     break;
@@ -15,7 +17,7 @@ function after_while(x: str, n: i32): str {
   return x;
 }
 
-function identity[T](x: T): T {
+function identity[T: cmp.Eq](x: T): T {
   loop {
     if (x == x) {
       break;

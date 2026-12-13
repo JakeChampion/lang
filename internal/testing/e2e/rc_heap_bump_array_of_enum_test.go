@@ -18,7 +18,8 @@ function main(): i32 {
         }
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -38,8 +39,8 @@ function main(): i32 {
 }`
 
 func TestX86_64ArrayOfEnumReclaim(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, arrOfEnumBumpSrc("50"))
-	large := mustRunX86_64FreeOn(t, arrOfEnumBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, arrOfEnumBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, arrOfEnumBumpSrc("5000"))
 	if small != large {
 		t.Errorf("E[] bump should be bounded (element reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -49,8 +50,8 @@ func TestX86_64ArrayOfEnumReclaim(t *testing.T) {
 }
 
 func TestArm64ArrayOfEnumReclaim(t *testing.T) {
-	small := mustRunArm64FreeOn(t, arrOfEnumBumpSrc("50"))
-	large := mustRunArm64FreeOn(t, arrOfEnumBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, arrOfEnumBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, arrOfEnumBumpSrc("5000"))
 	if small != large {
 		t.Errorf("E[] bump should be bounded (element reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -60,8 +61,8 @@ func TestArm64ArrayOfEnumReclaim(t *testing.T) {
 }
 
 func TestWASMArrayOfEnumReclaim(t *testing.T) {
-	small := runWasm(t, arrOfEnumBumpSrc("50"))
-	large := runWasm(t, arrOfEnumBumpSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, arrOfEnumBumpSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, arrOfEnumBumpSrc("5000"))
 	if small != large {
 		t.Errorf("E[] bump should be bounded (element reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}

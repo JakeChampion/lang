@@ -25,7 +25,8 @@ function main(): i32 {
         sum = sum + shapes[0].area() + shapes[1].area();
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -54,8 +55,8 @@ function main(): i32 {
 }
 
 func TestX86_64DynShapeArrayHeapBumpBounded(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, dynShapeArraySrc("50"))
-	large := mustRunX86_64FreeOn(t, dynShapeArraySrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynShapeArraySrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynShapeArraySrc("5000"))
 	if small != large {
 		t.Errorf("dyn Shape[] bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d (a leak would grow with N)", small, large)
 	}
@@ -68,8 +69,8 @@ func TestX86_64DynShapeArrayNoUnderflow(t *testing.T) {
 }
 
 func TestArm64DynShapeArrayHeapBumpBounded(t *testing.T) {
-	small := mustRunArm64FreeOn(t, dynShapeArraySrc("50"))
-	large := mustRunArm64FreeOn(t, dynShapeArraySrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, dynShapeArraySrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, dynShapeArraySrc("5000"))
 	if small != large {
 		t.Errorf("dyn Shape[] bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d (a leak would grow with N)", small, large)
 	}
@@ -103,29 +104,30 @@ function main(): i32 {
         sum = sum + xs[0].a1() + xs[1].b2();
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
 func TestX86_64DynMultiTraitArrayHeapBumpBounded(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, dynMultiTraitArraySrc("50"))
-	large := mustRunX86_64FreeOn(t, dynMultiTraitArraySrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynMultiTraitArraySrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynMultiTraitArraySrc("5000"))
 	if small != large {
 		t.Errorf("dyn A + B[] bump growth should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
 }
 
 func TestArm64DynMultiTraitArrayHeapBumpBounded(t *testing.T) {
-	small := mustRunArm64FreeOn(t, dynMultiTraitArraySrc("50"))
-	large := mustRunArm64FreeOn(t, dynMultiTraitArraySrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, dynMultiTraitArraySrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, dynMultiTraitArraySrc("5000"))
 	if small != large {
 		t.Errorf("dyn A + B[] bump growth should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
 }
 
 func TestWASMDynShapeArrayHeapBumpBounded(t *testing.T) {
-	small := runWasm(t, dynShapeArraySrc("50"))
-	large := runWasm(t, dynShapeArraySrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, dynShapeArraySrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, dynShapeArraySrc("5000"))
 	if small != large {
 		t.Errorf("dyn Shape[] bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d (a leak would grow with N)", small, large)
 	}
@@ -141,8 +143,8 @@ func TestWASMDynShapeArrayNoUnderflow(t *testing.T) {
 }
 
 func TestWASMDynMultiTraitArrayHeapBumpBounded(t *testing.T) {
-	small := runWasm(t, dynMultiTraitArraySrc("50"))
-	large := runWasm(t, dynMultiTraitArraySrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, dynMultiTraitArraySrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, dynMultiTraitArraySrc("5000"))
 	if small != large {
 		t.Errorf("dyn A + B[] bump growth should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -181,18 +183,19 @@ function main(): i32 {
         sum = sum + build(i);
         i = i + 1;
     }
-    return ` + tail + `;
+    print((` + tail + `).to_string());
+    return 0;
 }`
 }
 
 func TestWASMDynShapeArrayExitBounded(t *testing.T) {
 	bump := "(__heap_bump_bytes() as i32) - before"
-	small := runWasm(t, dynShapeArrayExitSrc("50", bump))
-	large := runWasm(t, dynShapeArrayExitSrc("5000", bump))
+	small := heapWorkingSet(t, runWasmOutput, dynShapeArrayExitSrc("50", bump))
+	large := heapWorkingSet(t, runWasmOutput, dynShapeArrayExitSrc("5000", bump))
 	if small != large {
 		t.Errorf("function-local dyn Shape[] bump growth should be bounded: N=50 -> %d, N=5000 -> %d (a leak would grow with N)", small, large)
 	}
-	if got := runWasm(t, dynShapeArrayExitSrc("200", "__rc_underflow_count()")); got != 0 {
+	if got := heapWorkingSet(t, runWasmOutput, dynShapeArrayExitSrc("200", "__rc_underflow_count()")); got != 0 {
 		t.Errorf("function-local dyn Shape[] over-releases = %d, want 0", got)
 	}
 }

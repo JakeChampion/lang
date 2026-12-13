@@ -48,29 +48,30 @@ function main():i32{
     let i:i32=0; let s:i32=0;
     while(i<` + n + `){ s=s+sx(P{x:i,y:1}); i=i+1; }
     if(s<0){return 1;}
-    return (__heap_bump_bytes() as i32)-before;
+    print(((__heap_bump_bytes() as i32)-before).to_string());
+    return 0;
 }`
 }
 
 func TestX86_64OwnedByDefaultStructBounded(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, obdStructBoundedSrc("50"))
-	large := mustRunX86_64FreeOn(t, obdStructBoundedSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, obdStructBoundedSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, obdStructBoundedSrc("5000"))
 	if small != large {
 		t.Errorf("owned struct arg should be reclaimed (bounded): N=50 -> %d, N=5000 -> %d", small, large)
 	}
 }
 
 func TestArm64OwnedByDefaultStructBounded(t *testing.T) {
-	small := mustRunArm64FreeOn(t, obdStructBoundedSrc("50"))
-	large := mustRunArm64FreeOn(t, obdStructBoundedSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, obdStructBoundedSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, obdStructBoundedSrc("5000"))
 	if small != large {
 		t.Errorf("owned struct arg should be reclaimed (bounded): N=50 -> %d, N=5000 -> %d", small, large)
 	}
 }
 
 func TestWASMOwnedByDefaultStructBounded(t *testing.T) {
-	small := runWasm(t, obdStructBoundedSrc("50"))
-	large := runWasm(t, obdStructBoundedSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, obdStructBoundedSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, obdStructBoundedSrc("5000"))
 	if small != large {
 		t.Errorf("owned struct arg should be reclaimed (bounded): N=50 -> %d, N=5000 -> %d", small, large)
 	}
