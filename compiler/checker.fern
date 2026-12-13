@@ -47782,6 +47782,9 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
   }
   let walked = lit_expr(a.value, s, st);
   if (parser.is_value_local_name(a.target)) {
+    if (is_composite_type(s.ret_type)) {
+      walked = lit_demand(a.value, s.ret_type, s, walked);
+    }
     return lit_fix_arm(walked, tk, check_expr(a.value, s));
   }
   return lit_fix(walked, [tk], check_expr(a.value, s));
