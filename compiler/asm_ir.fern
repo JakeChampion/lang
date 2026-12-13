@@ -8313,6 +8313,9 @@ function ssa_alu_text(ext: i32, size: i32): string {
   if (size == 8) {
     return base + "b";
   }
+  if (size == 16) {
+    return base + "w";
+  }
   if (size == 32) {
     return base + "l";
   }
@@ -10720,9 +10723,10 @@ function ssa_str_eq(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, s: 
     if (nbytes > 0) {
       s = ssa_mov_rm0(s, 64, true, "%rdx", other);
     }
-    for k in 0..nbytes {
-      let byte = lit.text[k] as i32;
-      s = ssa_branch(if (k == 0) { ssa_alu_im0(s, 7, 8, byte, "%rdx") } else { ssa_alu_im(s, 7, 8, byte, "%rdx", k) }, J_JNE, nn.lab);
+    for c in ssa.eq_chunks(lit.text, nbytes, 4, true) {
+      let bits = c.width * 8;
+      let imm = c.value as i32;
+      s = ssa_branch(if (c.at == 0) { ssa_alu_im0(s, 7, bits, imm, "%rdx") } else { ssa_alu_im(s, 7, bits, imm, "%rdx", c.at) }, J_JNE, nn.lab);
     }
     if (nbytes == lit.text.len()) {
       s = ssa_branch(ssa_mov_ir(s, 32, 1i64, "1", "%rax"), J_JMP, dn.lab);

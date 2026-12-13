@@ -5049,15 +5049,51 @@ pub function eq_literal(l: Literals, a: i32, b: i32): EqLiteral {
 }
 
 // A literal of up to this many bytes is compared inline, with no call.
-pub const INLINE_EQ_MAX: i32 = 8;
+pub const INLINE_EQ_MAX: i32 = 16;
 
 // How many bytes of a literal a compare tests inline: all of a short literal,
-// and the first byte of a longer one before the call.
+// and the first eight bytes of a longer one before the call.
 pub function inline_eq_bytes(text: string): i32 {
   if (text.len() <= INLINE_EQ_MAX) {
     return text.len();
   }
-  return 1;
+  return 8;
+}
+
+// One compare of a literal test: `width` bytes at `at`, which hold `value`
+// with the first byte lowest.
+pub struct EqChunk { at: i32, width: i32, value: i64 }
+
+// The compares that test the first `n` bytes of `text`, each of at most
+// `widest` bytes. A width is a power of two, and 2 only when `halves` is
+// set. The last compare overlaps the one before it when the widths do not
+// fill `n` exactly.
+pub function eq_chunks(text: string, n: i32, widest: i32, halves: boolean): EqChunk[] {
+  let w = widest;
+  while (w > n && w > 1) {
+    w /= 2;
+  }
+  if (w == 2 && !halves) {
+    w = 1;
+  }
+  let out: EqChunk[] = [];
+  let at = 0;
+  while (at + w <= n) {
+    out = out.append(eq_chunk(text, at, w));
+    at += w;
+  }
+  if (at < n) {
+    out = out.append(eq_chunk(text, n - w, w));
+  }
+  return out;
+}
+
+function eq_chunk(text: string, at: i32, w: i32): EqChunk {
+  let v = 0i64;
+  for k in 0..w {
+    v |= text[at + k] as i64 << (8 * k) as i64;
+  }
+  return EqChunk { at: at, width: w, value: v };
 }
 
 pub function use_counts(f: SFunc): i32[] {

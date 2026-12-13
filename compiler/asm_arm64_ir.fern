@@ -3889,9 +3889,18 @@ function ssa_str_eq(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, s: 
     if (nbytes > 0) {
       s = ssa_ldst0(s, true, "x6", other);
     }
-    for k in 0..nbytes {
-      s = if (k == 0) { ssa_ldrb0(s, "w7", "x6") } else { ssa_ldrb(s, "w7", "x6", k) };
-      s = ssa_cmp_imm(s, "w7", lit.text[k] as i32);
+    // Each load zero-extends into x7, so x7 holds the bytes of one compare.
+    for c in ssa.eq_chunks(lit.text, nbytes, 8, false) {
+      if (c.width == 1) {
+        s = if (c.at == 0) { ssa_ldrb0(s, "w7", "x6") } else { ssa_ldrb(s, "w7", "x6", c.at) };
+      } else {
+        s = ssa_ldst(s, true, if (c.width == 8) { "x7" } else { "w7" }, "x6", c.at);
+      }
+      if (c.value >= 0i64 && c.value <= 4095i64) {
+        s = ssa_cmp_imm(s, "x7", c.value as i32);
+      } else {
+        s = ssa_cmp_rr(ssa_mov_imm(s, "x17", util.i64_to_string(c.value)), "x7", "x17");
+      }
       s = ssa_bcond(s, CC_NE, neq);
     }
     if (nbytes == lit.text.len()) {

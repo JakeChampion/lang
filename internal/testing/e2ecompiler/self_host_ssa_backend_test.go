@@ -1523,11 +1523,12 @@ func TestSelfHostSSAStrEqTestsShortLiteralsInline(t *testing.T) {
     if (s == t) { return 6; }
     if (s == "abcdefgh") { return 7; }
     if (s == "abcdefghi") { return 8; }
+    if (s == "abcdefghijklmnopq") { return 9; }
     return 0;
 }
 function main(): i32 {
-    let hits = ["add", "\n\t", "é", "xor", "", "abcdefgh", "abcdefghi"];
-    let misses = ["adz", "\n ", "è", "xo", "abcdefgX", "abcdefghX", "zbcdefghi"];
+    let hits = ["add", "\n\t", "é", "xor", "", "abcdefgh", "abcdefghi", "abcdefghijklmnopq"];
+    let misses = ["adz", "\n ", "è", "xo", "abcdefgX", "abcdefghX", "zbcdefghi", "abcdefgXi", "abcdefghijklmnopX", "abcdefgXijklmnopq"];
     let r = 0;
     for s in hits {
         r = r * 10 + code(s, "q");
@@ -1535,7 +1536,7 @@ function main(): i32 {
     for s in misses {
         r = r + code(s, "q") * 100000000;
     }
-    if (r != 1234578) { return 1; }
+    if (r != 12345789) { return 1; }
     return code("sum", "sum") * 10 + code("sum", "q");
 }
 `
@@ -1549,9 +1550,10 @@ function main(): i32 {
 		"x86-64-linux": {x86LiteralSites, "call __fn___fern_str_eq.r\n"},
 		"arm64-linux":  {arm64LiteralSites, "bl __fn___fern_str_eq.r\n"},
 	}
-	// Each literal of up to 8 bytes is a length immediate and each of its
-	// bytes. The 9-byte literal tests its length and first byte, then calls.
-	wantSites := []string{"0:", "2:10,9", "2:195,169", "3:97,100,100", "3:120,111,114", "8:97,98,99,100,101,102,103,104", "9:97"}
+	// Each literal of up to 16 bytes is a length immediate and compares that
+	// read each of its bytes. The 17-byte literal tests its length and first
+	// eight bytes, then calls.
+	wantSites := []string{"0:", "2:10,9", "2:195,169", "3:97,100,100", "3:120,111,114", "8:97,98,99,100,101,102,103,104", "9:97,98,99,100,101,102,103,104,105", "17:97,98,99,100,101,102,103,104"}
 	sort.Strings(wantSites)
 	want := strings.Join(wantSites, " ")
 	for _, tg := range h.targets {
@@ -1575,7 +1577,7 @@ function main(): i32 {
 			t.Errorf("%s: code's inline literal compares are %q, want %q:\n%s", tg.target, g, want, fn)
 		}
 		if n := strings.Count(fn, shape.entry); n != 2 {
-			t.Errorf("%s: code calls the helper's register entry %d times, want 2 (s == t and the 9-byte literal):\n%s", tg.target, n, fn)
+			t.Errorf("%s: code calls the helper's register entry %d times, want 2 (s == t and the 17-byte literal):\n%s", tg.target, n, fn)
 		}
 		bin := filepath.Join(dir, "streqlit-"+tg.target)
 		h.compileWith(t, tg, src, bin, "-backend", "ssa")
@@ -1585,36 +1587,56 @@ function main(): i32 {
 	}
 }
 
-// literalSite renders a length immediate and the bytes compared after it.
-func literalSite(n string, bytes []string) string {
-	return n + ":" + strings.Join(bytes, ",")
+// literalSite renders a length immediate and the bytes that the compares
+// after it read, from byte 0 up to the first byte that no compare reads.
+func literalSite(n string, bytes map[int]uint8) string {
+	var out []string
+	for k := 0; ; k++ {
+		b, ok := bytes[k]
+		if !ok {
+			break
+		}
+		out = append(out, strconv.Itoa(int(b)))
+	}
+	return n + ":" + strings.Join(out, ",")
 }
 
-// x86LiteralSites finds `cmpq $N, 8(R)` and the `cmpb $B, K(%rdx)` run that
-// reads the buffer of R. A run that reads any other register is not counted.
+// putBytes records the width bytes of value at offset at, lowest first.
+func putBytes(bytes map[int]uint8, at, width int, value uint64) {
+	for k := 0; k < width; k++ {
+		bytes[at+k] = uint8(value >> (8 * k))
+	}
+}
+
+// x86LiteralSites finds `cmpq $N, 8(R)` and the run of `cmpb`, `cmpw` and
+// `cmpl` compares at offsets of %rdx that reads the buffer of R. A run that
+// reads any other register is not counted.
 func x86LiteralSites(fn string) []string {
 	lines := listingLines(fn)
 	var (
 		length = regexp.MustCompile(`^cmpq \$(\d+), 8\((%\w+)\)$`)
 		load   = regexp.MustCompile(`^movq \((%\w+)\), %rdx$`)
-		cmpb   = regexp.MustCompile(`^cmpb \$(\d+), (\d*)\(%rdx\)$`)
+		cmp    = regexp.MustCompile(`^cmp([bwl]) \$(-?\d+), (\d*)\(%rdx\)$`)
 	)
+	widths := map[string]int{"b": 1, "w": 2, "l": 4}
 	var out []string
 	for i := 0; i+1 < len(lines); i++ {
 		m := length.FindStringSubmatch(lines[i])
 		if m == nil || !strings.HasPrefix(lines[i+1], "jne .Lssa_code_streqn") {
 			continue
 		}
-		var bytes []string
+		bytes := map[int]uint8{}
 		j := i + 2
 		if j < len(lines) {
 			if r := load.FindStringSubmatch(lines[j]); r != nil && r[1] == m[2] {
 				for j++; j+1 < len(lines); j += 2 {
-					b := cmpb.FindStringSubmatch(lines[j])
-					if b == nil || b[2] != offsetText(len(bytes), "") {
+					c := cmp.FindStringSubmatch(lines[j])
+					if c == nil || !strings.HasPrefix(lines[j+1], "jne .Lssa_code_streqn") {
 						break
 					}
-					bytes = append(bytes, b[1])
+					v, _ := strconv.ParseInt(c[2], 10, 64)
+					at, _ := strconv.Atoi(c[3])
+					putBytes(bytes, at, widths[c[1]], uint64(v))
 				}
 			}
 		}
@@ -1624,16 +1646,20 @@ func x86LiteralSites(fn string) []string {
 }
 
 // arm64LiteralSites is x86LiteralSites for `ldr x6, [R, #8]` and `cmp x6, #N`,
-// then `ldrb w7, [x6, #K]` and `cmp w7, #B` for each byte.
+// then for each compare a load into x7 at an offset of x6 and a compare of
+// x7 with an immediate or with the value that x17 is given.
 func arm64LiteralSites(fn string) []string {
 	lines := listingLines(fn)
 	var (
 		lenLoad = regexp.MustCompile(`^ldr x6, \[(x\d+), #8\]$`)
 		length  = regexp.MustCompile(`^cmp x6, #(\d+)$`)
 		load    = regexp.MustCompile(`^ldr x6, \[(x\d+)\]$`)
-		ldrb    = regexp.MustCompile(`^ldrb w7, \[x6(, #\d+)?\]$`)
-		cmp     = regexp.MustCompile(`^cmp w7, #(\d+)$`)
+		part    = regexp.MustCompile(`^(ldrb w7|ldr w7|ldr x7), \[x6(?:, #(\d+))?\]$`)
+		cmpImm  = regexp.MustCompile(`^cmp x7, #(\d+)$`)
+		movz    = regexp.MustCompile(`^(?:movz|mov) x17, #(-?\d+)$`)
+		movk    = regexp.MustCompile(`^movk x17, #(\d+), lsl #(\d+)$`)
 	)
+	widths := map[string]int{"ldrb w7": 1, "ldr w7": 4, "ldr x7": 8}
 	var out []string
 	for i := 0; i+2 < len(lines); i++ {
 		r := lenLoad.FindStringSubmatch(lines[i])
@@ -1641,31 +1667,42 @@ func arm64LiteralSites(fn string) []string {
 		if r == nil || m == nil || !strings.HasPrefix(lines[i+2], "b.ne .Lssa_code_streqn") {
 			continue
 		}
-		var bytes []string
+		bytes := map[int]uint8{}
 		j := i + 3
 		if j < len(lines) {
 			if l := load.FindStringSubmatch(lines[j]); l != nil && l[1] == r[1] {
-				for j++; j+2 < len(lines); j += 3 {
-					b := ldrb.FindStringSubmatch(lines[j])
-					c := cmp.FindStringSubmatch(lines[j+1])
-					if b == nil || c == nil || b[1] != offsetText(len(bytes), ", #") {
+				for j++; j < len(lines); j++ {
+					p := part.FindStringSubmatch(lines[j])
+					if p == nil {
 						break
 					}
-					bytes = append(bytes, c[1])
+					at, _ := strconv.Atoi(p[2])
+					var v uint64
+					for j++; j < len(lines); j++ {
+						if c := cmpImm.FindStringSubmatch(lines[j]); c != nil {
+							n, _ := strconv.ParseUint(c[1], 10, 64)
+							v = n
+						} else if z := movz.FindStringSubmatch(lines[j]); z != nil {
+							n, _ := strconv.ParseInt(z[1], 10, 64)
+							v = uint64(n)
+						} else if k := movk.FindStringSubmatch(lines[j]); k != nil {
+							n, _ := strconv.ParseUint(k[1], 10, 64)
+							sh, _ := strconv.Atoi(k[2])
+							v |= n << sh
+						} else if lines[j] != "cmp x7, x17" {
+							break
+						}
+					}
+					if !strings.HasPrefix(lines[j], "b.ne .Lssa_code_streqn") {
+						break
+					}
+					putBytes(bytes, at, widths[p[1]], v)
 				}
 			}
 		}
 		out = append(out, literalSite(m[1], bytes))
 	}
 	return out
-}
-
-// offsetText is how a listing writes byte offset k: nothing for 0.
-func offsetText(k int, prefix string) string {
-	if k == 0 {
-		return ""
-	}
-	return prefix + strconv.Itoa(k)
 }
 
 func listingLines(fn string) []string {
