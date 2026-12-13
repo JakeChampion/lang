@@ -7900,8 +7900,38 @@ function method_arg_diags(c: ast.ExprCall, method: string, msig: MethodSig, recv
     out = util.append_diags(out, array_elem_check(array_elem_type_of(msig.param_types[mi]), c.args[mi], s));
     mi += 1;
   }
+  out = util.append_diags(out, derived_receiver_diags(recv, msig, method, s, c.line, c.col));
   let (bn, bt) = bounds_bindings(msig.type_params, msig.type_bounds, msig.module, s, rmb.names, rmb.types);
   return util.append_diags(out, call_bound_diags(msig.type_params, msig.type_bounds, msig.module, method_site(recv, msig.receiver_type, method), bn, bt, s, c.line, c.col));
+}
+
+// A method derived on a generic type takes only the instances whose type
+// arguments have the derived trait: Box[i32[]] has no derived to_debug.
+function derived_receiver_diags(recv: typeinfo.Type, msig: MethodSig, method: string, s: Scope, ln: i32, cl: i32): util.Diag[] {
+  let out: util.Diag[] = [];
+  if (msig.impl_trait.len() == 0 || !s.bare_generic_receiver(msig.receiver_type)) {
+    return out;
+  }
+  let tps = struct_type_params(s, msig.receiver_type);
+  if (tps.len() == 0) {
+    tps = union_type_params(s, msig.receiver_type);
+  }
+  let args = applied_type_args(recv);
+  for sd in s.structs.structs {
+    if (sd.name == msig.receiver_type || sd.enum_owner == msig.receiver_type) {
+      for derive in sd.derives {
+        if (parser.derive_simple_name(derive) == msig.impl_trait) {
+          for i in 0..args.len() {
+            if (i < tps.len() && !is_unknown(args[i]) && !is_type_variable(args[i])) {
+              out = util.append_diags(out, tp_bound_diags(tps[i], derive, sd.module, util.demangle(msig.receiver_type) + "." + method, args[i], s, ln, cl));
+            }
+          }
+          return out;
+        }
+      }
+    }
+  }
+  return out;
 }
 
 function method_site(recv: typeinfo.Type, owner: string, method: string): string {
