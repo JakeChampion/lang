@@ -45941,7 +45941,7 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   if let ast.ExprFieldAccess(fa) = e {
     st = lit_tuple_field_demand(fa, want, s, st);
   }
-  if ((is_integer(want) || is_float(want)) && open_tree(e, s)) {
+  if ((is_integer(want) || is_float(want)) && open_tree(e, s) || is_float(want) && float_open_tree(e, s)) {
     return demand_open(e, want, s, st);
   }
   match (want) {
@@ -46187,6 +46187,21 @@ function open_tree(e: ast.Expr, s: Scope): boolean {
   return false;
 }
 
+// float_open_tree is open_tree that also takes a float literal as a leaf. A
+// float place gives its type to such a tree, for example to `q * 3.0`.
+function float_open_tree(e: ast.Expr, s: Scope): boolean {
+  if (float_literal_tree(e) || open_tree(e, s)) {
+    return true;
+  }
+  if let ast.ExprUnary(u) = e {
+    return (u.op == "-" || u.op == "+") && float_open_tree(u.operand, s);
+  }
+  if let ast.ExprBinary(b) = e {
+    return int_operand_op(b.op) && float_open_tree(b.left, s) && float_open_tree(b.right, s);
+  }
+  return false;
+}
+
 function demand_open(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   let (seed, ids, at) = lit_tree_at(e, s, st);
   if (seed) {
@@ -46426,7 +46441,7 @@ function variant_payload_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
 // settle from the parameter type.
 function lit_arg_reads(arg: ast.Expr, s: Scope): boolean {
   let (seed, ids) = lit_tree(arg, s, []);
-  return seed && ids.len() > 0 || lit_composite(arg) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_marked_read(arg, s);
+  return seed && ids.len() > 0 || lit_composite(arg) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_marked_read(arg, s);
 }
 
 // lit_open_receiver gives an open local the type arguments that a method call

@@ -61,3 +61,27 @@ func TestIntegerLiteralTakesAFloatLiteralLocal(t *testing.T) {
 		})
 	}
 }
+
+// print and a method call are not typed places, so an arithmetic value of a
+// float literal local that they take leaves the local open.
+func TestPrintOfAFloatLiteralTreeLeavesTheLocalOpen(t *testing.T) {
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"product", "function main(): void { let q = 2.5; print(q * 2.0); let t: f32 = q; }\n", ""},
+		{"negation", "function main(): void { let q = 2.5; print(-q); let t: f32 = q; }\n", ""},
+		{"integer literal", "function main(): void { let q = 2.5; print(q + 1); let t: f32 = q; }\n", ""},
+		{"two locals", "function main(): void { let q = 2.5; let r = 1.5; print(q * r); let t: f32 = q; let u: f32 = r; }\n", ""},
+		{"method receiver", "function main(): void { let q = 2.5; let s = (q * 2.0).to_string(); let t: f32 = q; }\n", ""},
+		{"field", "struct Box[T] { v: T }\nfunction main(): void { let s = Box { v: 2.5 }; print(s.v * 2.0); let t: Box[f32] = s; }\n", ""},
+		{"integer local", "function main(): void { let n = 5; print(n + 1); let t: i64 = n; }\n", ""},
+		{"typed place settles it", "function main(): void { let q = 2.5; let p: f64 = q * 2.0; let t: f32 = q; }\n", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

@@ -999,6 +999,7 @@ primitive_display_in_imported_defaults               0
 primitive_display_without_imports                    0
 primitive_protocols_and_unsigned_num                 0
 print                                                0
+print_of_a_float_literal_tree_leaves_the_local_open  0
 prop_codec_roundtrip                                 0
 prop_sort_i32                                        0
 prop_sort_strings                                    0

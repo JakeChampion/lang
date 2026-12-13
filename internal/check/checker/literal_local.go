@@ -1448,7 +1448,7 @@ func (c *checker) litFloatTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, 
 	case *ast.FloatLit:
 		return acc, x.Width == 0
 	case *ast.NumberLit:
-		return acc, x.Width == 0 && !x.IsFloat
+		return acc, x.Width == 0 && x.FloatWidth == 0
 	case *ast.Ident:
 		if ll := c.litFloatIdents[x]; ll != nil {
 			return append(acc, ll), true
@@ -1705,20 +1705,26 @@ func (c *checker) litReceiverLocal(recv ast.Expr, t ast.Type) *litLocal {
 		}
 		return c.litIdents[id]
 	}
-	call, ok := recv.(*ast.Call)
-	if !ok {
-		return nil
-	}
-	if _, k := c.literalCallArgs(call); k < 0 {
+	switch x := recv.(type) {
+	case *ast.Call:
+		if _, k := c.literalCallArgs(x); k < 0 {
+			return nil
+		}
+	case *ast.Binary, *ast.Unary:
+	default:
 		return nil
 	}
 	var locals []*litLocal
+	open := false
 	if isFloat {
-		locals, _ = c.litFloatTreeLocals(call, nil)
+		locals, open = c.litFloatTreeLocals(recv, nil)
 	} else {
-		locals, _ = c.litTreeLocals(call, nil)
+		locals, open = c.litTreeLocals(recv, nil)
 	}
 	if len(locals) == 0 {
+		return nil
+	}
+	if _, isCall := recv.(*ast.Call); !isCall && !open {
 		return nil
 	}
 	return locals[0]
@@ -1764,6 +1770,12 @@ func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, pr
 			return
 		}
 		call.Method.Receiver = w
+		if _, tree := recv.(*ast.Call); !tree {
+			_, tree = recv.(*ast.Ident)
+			if !tree {
+				c.settleNumeric(recv, w)
+			}
+		}
 		ft := c.info.FuncSigs[callee.Name]
 		for _, i := range c.litRecvCalls[call] {
 			if ft != nil && i < len(ft.Params) {
