@@ -1,0 +1,20 @@
+function parse(r: Result[i32, string]): string {
+  let g = () => {
+    let v = r?;
+    return Ok(v + 1);
+  };
+  match (g()) {
+    Ok(v) => {
+      return v.to_string();
+    },
+    Err(e) => {
+      return "err " + e;
+    }
+  }
+}
+
+function main(): i32 {
+  print(parse(Ok(41)));
+  print(parse(Err("boom")));
+  return 0;
+}

@@ -28,14 +28,20 @@ function range_call_name(iter: ast.Expr): string {
   return "";
 }
 
+// An empty type leaves each `let` to take the type of its bound.
 function range_bound_type(bounds: ast.Expr[]): string {
+  let literal = true;
   for bound in bounds {
     let t = literal_suffix_of(bound);
     if (t.len() > 0) {
       return t;
     }
+    literal = literal && ast.int_literal_tree(bound);
   }
-  return "i32";
+  if (literal) {
+    return "i32";
+  }
+  return "";
 }
 
 function literal_suffix_of(e: ast.Expr): string {

@@ -1,0 +1,13 @@
+// A literal pattern must fit the type of the scrutinee. A u8 holds no -1,
+// so this arm could only match a value that the type cannot hold.
+function classify(b: u8): string {
+  return match (b) {
+    0 => "zero",
+    -1 => "minus one",
+    _ => "other",
+  };
+}
+
+function main(): void {
+  print(classify(255));
+}

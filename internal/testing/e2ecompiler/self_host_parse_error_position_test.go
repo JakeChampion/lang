@@ -68,6 +68,8 @@ var parseErrPosCases = []struct {
 	name string
 	src  string
 }{
+	{"type-parameter-not-a-name", "function f[i32](x: i32): i32 {\n  return x;\n}\n"},
+	{"nested-generic-function", "function main(): i32 {\n  function inner[T](y: T): T { return y; }\n  return 0;\n}\n"},
 	{"missing-init-expression", "function main(): i32 {\n  let x: i32 = ;\n  return 0;\n}\n"},
 	{"if-without-paren", "function main(): i32 {\n  if x > 1) { return 1; }\n  return 0;\n}\n"},
 	{"nested-bad-punct", "function main(): i32 {\n  while (true) {\n    let y: i32 = @;\n  }\n  return 0;\n}\n"},

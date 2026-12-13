@@ -27,8 +27,12 @@ func Run(prog *ast.Program, info *checker.Info) error {
 	structInsts := map[instKey][]ast.Type{}
 
 	var boundErrs []error
-	instantiate := func(id *ast.Ident, gen *ast.FuncDecl, typeArgs []ast.Type, pos ast.Position) bool {
+	instantiate := func(id *ast.Ident, gen *ast.FuncDecl, typeArgs []ast.Type, args []ast.Expr, pos ast.Position) bool {
 		if hasParamType(typeArgs) {
+			return false
+		}
+		if errs := checker.InstanceLimitErrors(info, gen, typeArgs, args, pos); len(errs) > 0 {
+			boundErrs = append(boundErrs, errs...)
 			return false
 		}
 		boundErrs = append(boundErrs, checker.BoundErrors(info, gen, typeArgs, pos)...)
@@ -54,10 +58,16 @@ func Run(prog *ast.Program, info *checker.Info) error {
 					return true
 				}
 				gen, isGen := info.GenericFuncs[id.Name]
-				if !isGen || len(x.TypeArgs) != len(gen.TypeParams) {
+				if !isGen {
 					return true
 				}
-				if !instantiate(id, gen, x.TypeArgs, x.P) {
+				if len(x.TypeArgs) != len(gen.TypeParams) {
+					if len(id.TypeArgs) == len(gen.TypeParams) && instantiate(id, gen, id.TypeArgs, x.Args, x.P) {
+						id.TypeArgs = nil
+					}
+					return true
+				}
+				if !instantiate(id, gen, x.TypeArgs, x.Args, x.P) {
 					return true
 				}
 				sub := make(map[string]ast.Type, len(gen.TypeParams))
@@ -73,7 +83,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 				if !isGen || len(x.TypeArgs) != len(gen.TypeParams) {
 					return true
 				}
-				if instantiate(x, gen, x.TypeArgs, x.P) {
+				if instantiate(x, gen, x.TypeArgs, nil, x.P) {
 					x.TypeArgs = nil
 				}
 			}
@@ -128,7 +138,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 		for i, tp := range gen.TypeParams {
 			sub[tp] = args[i]
 		}
-		c := instantiateFunc(gen, k.mang, sub)
+		c := instantiateFunc(info, gen, k.mang, sub)
 		before := len(instantiations)
 		for mk, margs := range boundImplMethods(prog, info, gen, args) {
 			if _, seen := instantiations[mk]; !seen {
@@ -432,9 +442,14 @@ func Run(prog *ast.Program, info *checker.Info) error {
 			for i, tp := range gen.TypeParams {
 				sub[tp] = margs[i]
 			}
-			mc := instantiateFunc(gen, mk.mang, sub)
+			mc := instantiateFunc(info, gen, mk.mang, sub)
 			mc.MethodRecv = methodRecv[mk]
 			mc.MethodSimpleName = methodSimple[mk]
+			for bk, bargs := range boundImplMethods(prog, info, gen, margs) {
+				if _, seen := instantiations[bk]; !seen {
+					instantiations[bk] = bargs
+				}
+			}
 			collectCalls(mc.Body)
 			mangleBodyStructLits(mc.Body)
 			prog.Funcs = append(prog.Funcs, mc)
@@ -456,7 +471,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 			for i, tp := range gen.TypeParams {
 				sub[tp] = args[i]
 			}
-			fc := instantiateFunc(gen, fk.mang, sub)
+			fc := instantiateFunc(info, gen, fk.mang, sub)
 			collectCalls(fc.Body)
 			mangleBodyStructLits(fc.Body)
 			prog.Funcs = append(prog.Funcs, fc)
@@ -476,7 +491,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 					if src == nil || existingFunc(name) {
 						continue
 					}
-					mc := instantiateFunc(src, name, nil)
+					mc := instantiateFunc(info, src, name, nil)
 					mc.MethodRecv = inst.Name
 					mc.MethodSimpleName = mn
 					collectCalls(mc.Body)
@@ -975,6 +990,11 @@ func substituteType(t ast.Type, sub map[string]ast.Type) ast.Type {
 		}
 		return out
 	case ast.ProjType:
+		if p, ok := x.Base.(ast.ParamType); ok {
+			if v, ok := sub[p.Name+"::"+x.Name]; ok {
+				return v
+			}
+		}
 		return ast.ProjType{Base: substituteType(x.Base, sub), Name: x.Name}
 	case ast.DynTraitType:
 		return x.MapArgs(func(a ast.Type) ast.Type { return substituteType(a, sub) })
@@ -1047,7 +1067,8 @@ func substituteNode(n ast.Node, sub map[string]ast.Type) {
 
 // instantiateFunc is a copy of gen named name, with sub put in for its type
 // parameters and its const parameters.
-func instantiateFunc(gen *ast.FuncDecl, name string, sub map[string]ast.Type) *ast.FuncDecl {
+func instantiateFunc(info *checker.Info, gen *ast.FuncDecl, name string, sub map[string]ast.Type) *ast.FuncDecl {
+	sub = withProjections(info, sub)
 	c := cloneFuncDecl(gen)
 	c.Name = name
 	c.TypeParams = nil
@@ -1071,6 +1092,23 @@ func instantiateFunc(gen *ast.FuncDecl, name string, sub map[string]ast.Type) *a
 	substituteBlock(c.Body, sub)
 	substituteConstParams(c, sub)
 	return c
+}
+
+// withProjections adds to sub each associated type of an argument: T::Item
+// maps to what the impl for the argument of T binds Item to.
+func withProjections(info *checker.Info, sub map[string]ast.Type) map[string]ast.Type {
+	out := make(map[string]ast.Type, len(sub))
+	for tp, arg := range sub {
+		out[tp] = arg
+		tn, ok := ast.ReceiverTypeName(arg)
+		if !ok {
+			continue
+		}
+		for assoc := range info.AssocBindings[tn] {
+			out[tp+"::"+assoc] = checker.ResolveProjections(info, ast.ProjType{Base: arg, Name: assoc})
+		}
+	}
+	return out
 }
 
 func substituteConstParams(fn *ast.FuncDecl, sub map[string]ast.Type) {
@@ -1246,6 +1284,8 @@ func containsParamType(t ast.Type) bool {
 		return containsParamType(x.Elem)
 	case ast.TupleType:
 		return hasParamType(x.Elems)
+	case ast.ProjType:
+		return containsParamType(x.Base)
 	case *ast.FuncType:
 		if containsParamType(x.Result) {
 			return true
@@ -1262,6 +1302,13 @@ func cloneFuncDecl(fn *ast.FuncDecl) *ast.FuncDecl {
 	c.TypeParams = nil
 	c.Params = append([]ast.Param(nil), fn.Params...)
 	c.Body = ast.CloneBlock(fn.Body)
+	// The instance re-check settles each integer width for its own types.
+	ast.Walk(c.Body, func(n ast.Node) bool {
+		if b, ok := n.(*ast.Binary); ok {
+			b.IntWidth, b.IsUnsigned = 0, false
+		}
+		return true
+	})
 	return &c
 }
 

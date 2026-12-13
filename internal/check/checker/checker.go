@@ -706,6 +706,9 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	c.consts = map[string]*ast.ConstDecl{}
 	c.constTypes = map[string]ast.Type{}
 	c.constBusy = map[string]bool{}
+	for _, cd := range prog.FoldedConsts {
+		c.consts[cd.Name] = cd
+	}
 	for _, cd := range prog.Consts {
 		c.consts[cd.Name] = cd
 	}
@@ -2607,8 +2610,12 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 					c.errAmbiguousDecl(typeName, fn.Name,
 						[]methodCand{{Trait: fn.ImplTrait, Pos: fn.P, Module: fn.BodyModule()}, other})
 				}
-				hoistReceiver(fn)
-				continue
+				// A trait method beside an inherent one keeps a name of its own,
+				// so the impl still conforms and the E074 stands alone.
+				if kind == declDup || fn.ImplTrait == "" {
+					hoistReceiver(fn)
+					continue
+				}
 			}
 			simpleName := methodName
 			mangled := c.mangleMethodName("__method_", typeName, fn.Name, fn.ImplTrait) + suffix
@@ -2878,6 +2885,11 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			declared := map[string]bool{}
 			for _, at := range td2.AssocTypes {
 				declared[at] = true
+			}
+			for _, name := range impl.AssocTypeRebound {
+				c.errfCode(impl.P, "E021", "impl of %s for %s binds associated type %q more than once",
+					demangle(impl.Trait), demangle(typeName), name)
+				conforms = false
 			}
 			for name := range impl.AssocTypeBindings {
 				if !declared[name] {
@@ -3954,6 +3966,12 @@ func (c *checker) checkDynMethodCall(n *ast.Call, fa *ast.FieldAccess, dt ast.Dy
 			fa.Field, demangle(ownerTrait), dt.String())
 		return nil
 	}
+	if len(tm.TypeParams) > 0 {
+		c.errfCode(fa.FieldPos, "E021",
+			"method %q has its own type parameters, so it cannot be called through a `%s` value: call it on a concrete type",
+			fa.Field, dt.String())
+		return nil
+	}
 	if td := c.info.Traits[ownerTrait]; td != nil && len(td.TypeParams) > 0 {
 		var args []ast.Type
 		for i, tr := range dt.Traits {
@@ -4451,7 +4469,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			prog.Impls = append(prog.Impls, &ast.ImplDecl{
 				P: sd.P, Trait: dn, TraitPos: sd.P, Type: recvType, TypePos: sd.P,
 				MethodNames: []string{method.Name}, SourceModule: sd.SourceModule,
-				TypeParams: implTypeParams,
+				TypeParams: implTypeParams, Bounds: deriveBounds(implTypeParams, dn),
 			})
 		}
 	}
@@ -4529,7 +4547,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			prog.Impls = append(prog.Impls, &ast.ImplDecl{
 				P: ed.P, Trait: dn, TraitPos: ed.P, Type: recvType, TypePos: ed.P,
 				MethodNames: []string{method.Name}, SourceModule: ed.SourceModule,
-				TypeParams: implTypeParams,
+				TypeParams: implTypeParams, Bounds: deriveBounds(implTypeParams, dn),
 			})
 		}
 	}
@@ -4888,10 +4906,20 @@ func bindDeriveTypeParams(method *ast.FuncDecl, typeParams []string, trait strin
 		return
 	}
 	method.TypeParams = typeParams
-	method.Bounds = make(map[string][]string, len(typeParams))
-	for _, tp := range typeParams {
-		method.Bounds[tp] = []string{trait}
+	method.Bounds = deriveBounds(typeParams, trait)
+}
+
+// deriveBounds bounds each type parameter of a derived impl by the derived
+// trait: Box[T] derives Eq only where T has Eq.
+func deriveBounds(typeParams []string, trait string) map[string][]string {
+	if len(typeParams) == 0 {
+		return nil
 	}
+	bounds := make(map[string][]string, len(typeParams))
+	for _, tp := range typeParams {
+		bounds[tp] = []string{trait}
+	}
+	return bounds
 }
 
 func synthEnumEq(ed *ast.EnumDecl, recv ast.EnumType) *ast.FuncDecl {
@@ -5677,6 +5705,38 @@ func (c *checker) resolveTraitMethodForParam(paramName, field string) (ast.Trait
 		return ast.TraitMethod{}, "", false
 	}
 	return c.traitMethodIn(c.expandTraitRequirements(decl.Bounds[paramName], decl.BoundArgs[paramName], ast.ParamType{Name: paramName}), field)
+}
+
+// paramMethodOwners lists each trait in the bounds of paramName, supertraits
+// included, that declares a method named field.
+func (c *checker) paramMethodOwners(paramName, field string) []string {
+	decl := c.typeParamDecl(paramName)
+	if decl == nil {
+		return nil
+	}
+	var owners []string
+	for _, requirement := range c.expandTraitRequirements(decl.Bounds[paramName], decl.BoundArgs[paramName], ast.ParamType{Name: paramName}) {
+		td, ok := c.info.Traits[requirement.name]
+		if !ok || slices.Contains(owners, requirement.name) {
+			continue
+		}
+		if slices.ContainsFunc(td.Methods, func(m ast.TraitMethod) bool { return m.Name == field }) {
+			owners = append(owners, requirement.name)
+		}
+	}
+	return owners
+}
+
+// traitList writes "trait A and trait B", or "trait A, trait B and trait C".
+func traitList(traits []string) string {
+	parts := make([]string, len(traits))
+	for i, t := range traits {
+		parts[i] = "trait " + demangle(t)
+	}
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }
 
 // traitMethodIn finds field among the methods that requirements provide.
@@ -7651,12 +7711,13 @@ func (c *checker) implements(t ast.Type, trait string) bool {
 	return ok && c.info.Impls[trait][tn] && c.implBoundsHold(t, trait)
 }
 
-// implBoundsHold reports whether the parts of t meet the bounds of t's impl of
-// trait. It holds for an impl with no bounds.
+// implBoundsHold reports whether t's impl of trait covers t: the impl's type
+// binds to t, and the parts of t meet the bounds of the impl. impl Show for
+// Box[i32] does not cover Box[string]. An impl for str or string covers both.
 func (c *checker) implBoundsHold(t ast.Type, trait string) bool {
 	tn, _ := receiverNamespace(t)
 	impl := c.info.ImplDecls[trait][tn]
-	if impl == nil || len(impl.Bounds) == 0 {
+	if impl == nil {
 		return true
 	}
 	params := make(map[string]bool, len(impl.TypeParams))
@@ -7664,8 +7725,10 @@ func (c *checker) implBoundsHold(t ast.Type, trait string) bool {
 		params[tp] = true
 	}
 	sub := map[string]ast.Type{}
-	if !UnifyImplType(impl.Type, t, params, sub) {
-		return true
+	if !isStringLike(impl.Type) || !isStringLike(t) {
+		if !UnifyImplType(c.normalizeEnumKinds(impl.Type), c.normalizeEnumKinds(t), params, sub) {
+			return false
+		}
 	}
 	for tp, traits := range impl.Bounds {
 		part, bound := sub[tp]
@@ -7973,11 +8036,21 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 					}
 				}
 			}
+			// An integer literal binds a type parameter only where no other argument does.
 			if en, ok := existing.(ast.NumberType); ok && en.Polymorphic && !c.seededParams[p.Name] {
-				if an, ok := actual.(ast.NumberType); ok {
-					if !an.Polymorphic {
+				switch a := actual.(type) {
+				case ast.NumberType:
+					if !a.Polymorphic {
 						sub[p.Name] = actual
 					}
+					return true
+				case ast.FloatType:
+					sub[p.Name] = actual
+					return true
+				}
+			}
+			if _, ok := existing.(ast.FloatType); ok {
+				if an, ok := actual.(ast.NumberType); ok && an.Polymorphic {
 					return true
 				}
 			}
@@ -8321,7 +8394,7 @@ func (c *checker) inStdlibContext() bool {
 
 func (c *checker) implementsAllDynTraits(dt ast.DynTraitType, tn string, src ast.Type) bool {
 	for i, tr := range dt.Traits {
-		if !c.info.Impls[tr][tn] {
+		if !c.info.Impls[tr][tn] || !c.implBoundsHold(src, tr) {
 			return false
 		}
 		if want := dt.ArgsFor(i); len(want) > 0 {
@@ -9925,6 +9998,17 @@ func unifyReturnType(a, b ast.Type) (ast.Type, bool) {
 	if aok && bok && ea.Name == eb.Name {
 		return mergeEnumInference(ea, eb)
 	}
+	// An empty array literal has no element type of its own.
+	if aa, ok := a.(ast.ArrayType); ok {
+		if ab, ok := b.(ast.ArrayType); ok {
+			if aa.Elem == nil {
+				return b, true
+			}
+			if ab.Elem == nil {
+				return a, true
+			}
+		}
+	}
 	return a, false
 }
 
@@ -9969,6 +10053,9 @@ func (c *checker) checkBlock(b *ast.Block, parent *scope) {
 		defer func() { c.unsafeDepth-- }()
 	}
 	s := newScope(parent)
+	if b.Sugar != nil && b.Sugar.RangeHigh != nil {
+		c.typeRangeBounds(b, s)
+	}
 	prevMutualRec := c.mutualRecSiblings
 	var localFns []*ast.FuncDecl
 	for _, st := range b.Stmts {
@@ -9997,6 +10084,60 @@ func (c *checker) checkBlock(b *ast.Block, parent *scope) {
 		b.Stmts[i] = c.checkStmtLoweringForEach(st, s)
 	}
 	c.mutualRecSiblings = prevMutualRec
+}
+
+// typeRangeBounds gives the bounds and the index of a desugared range `for`
+// the common type of its typed bounds.
+func (c *checker) typeRangeBounds(b *ast.Block, s *scope) {
+	fe := b.Sugar
+	if len(b.Stmts) < 3 {
+		return
+	}
+	lo, loOk := b.Stmts[0].(*ast.Var)
+	hi, hiOk := b.Stmts[1].(*ast.Var)
+	if !loOk || !hiOk {
+		return
+	}
+	var typed []ast.Type
+	for _, v := range []*ast.Var{lo, hi} {
+		if c.intLiteralTree(v.Init) {
+			continue
+		}
+		got := c.checkExpr(v.Init, s)
+		if t, ok := got.(ast.NumberType); ok {
+			typed = append(typed, t)
+		} else if got != nil {
+			c.errfCode(v.Init.Pos(), "E009", "a range bound needs an integer type, got %s", got)
+			v.Init = &ast.NumberLit{P: v.Init.Pos()}
+		}
+	}
+	if len(typed) == 0 {
+		return
+	}
+	t := typed[0]
+	if len(typed) == 2 {
+		joined, ok := commonIntegerWidth(typed[0], typed[1])
+		if !ok {
+			op := ".."
+			if fe.RangeIncl {
+				op = "..="
+			}
+			c.errfCode(lo.Init.Pos(), "E009", "operator %q requires both operands to share an integer type; got %s and %s — use `as` for explicit conversion", op, typed[0], typed[1])
+			hi.Init = &ast.CastExpr{P: hi.Init.Pos(), Inner: hi.Init, Target: typed[0]}
+			return
+		}
+		t = joined
+	}
+	for _, st := range b.Stmts {
+		if v, ok := st.(*ast.Var); ok && (v == lo || v == hi || v.Name == fe.Var) {
+			v.Type = t
+		}
+		if loop, ok := st.(*ast.For); ok {
+			if v, ok := loop.Init.(*ast.Var); ok && v.Name == fe.Var {
+				v.Type = t
+			}
+		}
+	}
 }
 
 func (c *checker) checkBlockExpr(n *ast.BlockExpr, parent *scope) ast.Type {
@@ -10478,6 +10619,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			}
 		}
 		unannotated := n.Type == nil
+		stampLambdaResult(n.Init, n.Type)
 		c.setElemHintFor(n.Init, n.Type)
 		c.expectedType = n.Type
 		if call, ok := n.Init.(*ast.Call); ok && unannotated {
@@ -12793,6 +12935,26 @@ func boundParams(sub map[string]ast.Type) map[string]bool {
 	return out
 }
 
+// isOpenProj reports an associated type of a type parameter, such as T::Item.
+// The monomorph re-check judges an operator on it for each instance.
+func isOpenProj(t ast.Type) bool {
+	p, ok := t.(ast.ProjType)
+	return ok && (containsParamType(p.Base) || isOpenProj(p.Base))
+}
+
+// openProjOperator gives the type of an operator with an open associated-type
+// operand: bool for an order, open (nil) for arithmetic, bitwise and shift operators.
+func openProjOperator(op string) (ast.Type, bool) {
+	switch op {
+	case "<", ">", "<=", ">=":
+		return ast.BoolType{}, true
+	case "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>",
+		"+|", "-|", "*|", "<<|", "+?", "-?", "*?", "/?", "%?", "<<?", ">>?":
+		return nil, true
+	}
+	return nil, false
+}
+
 func containsParamType(t ast.Type) bool {
 	_, found := paramTypeNotIn(t, nil)
 	return found
@@ -12905,9 +13067,24 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 	c.restampLitCaptures(fn.Captures, outer)
 }
 
-// checkConsts type-checks the initializers constfold left in prog.Consts,
-// reporting the folder's E093 for one only when it is well-typed.
+// stampLambdaResult gives a lambda with no written result type the result of
+// the function type that its `let` annotates, as the self-host parser does.
+func stampLambdaResult(init ast.Expr, t ast.Type) {
+	lam, ok := init.(*ast.Lambda)
+	ft, fn := t.(*ast.FuncType)
+	if !ok || !fn || !lam.ReturnUnannotated || ft.Result == nil {
+		return
+	}
+	lam.ReturnType = ft.Result
+	lam.ReturnUnannotated = false
+}
+
+// checkConsts type-checks every const initializer, folded or not. It reports
+// the folder's E093 for a const left in prog.Consts only when it is well-typed.
 func (c *checker) checkConsts(prog *ast.Program) {
+	for _, cd := range prog.FoldedConsts {
+		c.constType(cd)
+	}
 	for _, cd := range prog.Consts {
 		before := len(c.errors)
 		c.constType(cd)
@@ -13063,7 +13240,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		// The type tag of a trait object names the declaration, not its type arguments.
 		if !hasName || !(isStruct || isEnum) || len(st.Args) > 0 || len(et.Args) > 0 {
 			c.errfCode(n.P, "E060", "'as?' downcast target must be a concrete struct or enum type (slice 1), got %s", n.Target)
-			return ast.EnumType{Name: "Option", Args: []ast.Type{n.Target}}
+			return nil
 		}
 		if !c.implementsAllDynTraits(dt, tn, n.Target) {
 			c.errfCode(n.P, "E060", "%s does not implement %s, so a '%s' cannot downcast to it", n.Target, c.missingDynTraits(dt, n.Target), dt.String())
@@ -13893,6 +14070,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						fa.Field, pt.Name, pt.Name)
 					return nil
 				}
+				if !isVec {
+					if owners := c.paramMethodOwners(pt.Name, fa.Field); len(owners) > 1 {
+						c.errfCode(n.P, "E074", "ambiguous method %q on type parameter %s: provided by %s", fa.Field, pt.Name, traitList(owners))
+						return nil
+					}
+				}
 				if tm.Assoc {
 					c.errfCode(n.P, "E021",
 						"%q is an associated function of trait %s, not a method; call it as %s.%s(...)",
@@ -14373,6 +14556,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				lt = c.postSettleType(n.Left, lt)
 			}
 		}
+		if isOpenProj(lt) || isOpenProj(rt) {
+			if t, open := openProjOperator(n.Op); open {
+				return t
+			}
+		}
 		switch n.Op {
 		case "+":
 			if isStringLike(lt) && isStringLike(rt) {
@@ -14544,7 +14732,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if lt != nil && rt != nil && ast.Equal(lt, rt) {
 				switch lt.(type) {
 				case ast.StructType, ast.EnumType, ast.ArrayType, ast.SliceType, ast.TupleType:
-					if c.implementsNamed(lt, "Ord") {
+					if n.ParamCmp || c.implementsNamed(lt, "Ord") {
 						cmpCall := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: "cmp"}, Args: []ast.Expr{n.Right}}
 						if rt2 := c.checkExpr(cmpCall, s); rt2 != nil {
 							if nt, isNum := rt2.(ast.NumberType); !isNum || nt.NormalWidth() != 32 {
@@ -14637,6 +14825,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.errfCode(n.P, "E041", "cannot compare %s with %s: both sides of %q must have the same type", lt, rt, n.Op)
 			}
 			if c.paramComparable(lt, rt, "eq") {
+				n.ParamCmp = true
 				return ast.BoolType{}
 			}
 			if why := c.noEqualityReason(lt); why != "" && rt != nil && ast.Equal(lt, rt) {
@@ -14646,7 +14835,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if lt != nil && rt != nil && ast.Equal(lt, rt) {
 				switch lt.(type) {
 				case ast.StructType, ast.EnumType, ast.ArrayType, ast.SliceType, ast.TupleType:
-					if c.implementsNamed(lt, "Eq") {
+					if n.ParamCmp || c.implementsNamed(lt, "Eq") {
 						eqCall := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: "eq"}, Args: []ast.Expr{n.Right}}
 						if rt2 := c.checkExpr(eqCall, s); rt2 != nil {
 							if _, isBool := rt2.(ast.BoolType); !isBool {
@@ -14687,6 +14876,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.markLiteralSign(n, false)
 		t := c.checkExpr(n.Operand, s)
 		n.CheckedType = t
+		if t == nil || isOpenProj(t) {
+			return nil
+		}
 		switch n.Op {
 		case "-":
 			if ft, ok := t.(ast.FloatType); ok {
@@ -14939,6 +15131,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.errfCode(n.P, "E042", "malformed %s type %s", demangle(srcEnum.Name), inner)
 			return nil
 		}
+		if unboundEnumArg(srcOkT) {
+			c.errfCode(n.P, "E042", "`?` on %s has no success type: its operand does not give one, so return the operand instead", demangle(srcEnum.Name))
+			return nil
+		}
 		n.SrcEnum = srcEnum
 		n.Type = srcOkT
 		if srcShape.Residual == nil {
@@ -14959,6 +15155,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			if lowered, ok := c.tryConvertErrViaFrom(n, srcEnum, retEnum, s); ok {
 				n.Lowered = lowered
+				return n.Type
+			}
+			if _, toDyn := retRes.(ast.DynTraitType); !toDyn && (containsParamType(srcRes) || containsParamType(retRes)) {
+				// The monomorph re-check converts the residual of each instance.
 				return n.Type
 			}
 			c.errfCode(n.P, "E042", "%s", c.tryResidualMsg(srcEnum, srcRes, retRes))
@@ -15270,9 +15470,9 @@ func (c *checker) fieldAccessType(n *ast.FieldAccess, s *scope, tt ast.Type) ast
 		}
 		return nil
 	}
-	c.checkOpaqueAccess(sd, n.P, "access a field of")
 	for _, f := range sd.Fields {
 		if f.Name == n.Field {
+			c.checkOpaqueAccess(sd, n.P, "access a field of")
 			if len(sd.TypeParams) > 0 && len(st.Args) == len(sd.TypeParams) {
 				sub := make(map[string]ast.Type, len(sd.TypeParams))
 				for i, tp := range sd.TypeParams {

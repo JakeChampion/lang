@@ -1,0 +1,29 @@
+import "core/cmp";
+struct Box[T] { v: T }
+impl[T: cmp.Eq] cmp.Eq for Box[T] {
+  function (self: Box[T]) eq(o: Box[T]): boolean { return self.v == o.v; }
+}
+@derive(cmp.Eq, cmp.Ord)
+struct P { x: i32 }
+function same[T: cmp.Eq](a: T, b: T): boolean { return a == b; }
+function differ[T: cmp.Eq](a: T, b: T): boolean { return a != b; }
+function lt[T: cmp.Ord](a: T, b: T): boolean { return a < b; }
+function ge[T: cmp.Ord](a: T, b: T): boolean { return a >= b; }
+function outer[U: cmp.Ord + cmp.Eq](a: U, b: U): boolean { return lt(a, b) && same(a, a); }
+function main(): void {
+  print(same(1, 1).to_string());
+  print(differ(1.5, 2.5).to_string());
+  print(same("a", "b").to_string());
+  print(same((1, "x"), (1, "x")).to_string());
+  print(same(Box { v: [1, 2] }, Box { v: [1, 2] }).to_string());
+  print(differ(Box { v: [1, 2] }, Box { v: [1, 3] }).to_string());
+  print(same(P { x: 1 }, P { x: 1 }).to_string());
+  print(lt(P { x: 1 }, P { x: 2 }).to_string());
+  print(lt([1, 2], [1, 3]).to_string());
+  print(ge((2, 1), (1, 9)).to_string());
+  print(lt(Some(3), Some(2)).to_string());
+  print(same(Some([1]), Some([1])).to_string());
+  print(ge('b', 'a').to_string());
+  print(outer(3, 4).to_string());
+  print(outer([3], [2]).to_string());
+}

@@ -25,6 +25,8 @@ trait Tc[T] { function (self: Self) tc(d: T): T; }
 struct B { v: i32 }
 impl P for B { type Item = i32; function (self: Self) get(): Self::Item { return self.v; } function (self: Self) opt(): Option[Self::Item] { return Some(self.v); } }
 impl Tc[i32] for B { function (self: Self) tc(d: i32): i32 { return self.v + d; } }
+struct Sx { s: string }
+impl P for Sx { type Item = string; function (self: Self) get(): Self::Item { return self.s; } function (self: Self) opt(): Option[Self::Item] { return Some(self.s); } }
 `
 	cases := []struct {
 		name, body string
@@ -37,6 +39,10 @@ impl Tc[i32] for B { function (self: Self) tc(d: i32): i32 { return self.v + d; 
 		{"trait argument at the wrong type", "function f(d: dyn Tc[i32]): i32 { let s: string = d.tc(3); return s.len(); }", false},
 		{"argument at the trait argument", "function f(d: dyn Tc[i32]): i32 { let x: i32 = 3; return d.tc(x); }", true},
 		{"argument against the trait argument", "function f(d: dyn Tc[i32]): i32 { return d.tc(\"three\"); }", false},
+		{"value with the pinned type", "function f(d: dyn P[Item = i32]): i32 { let e: dyn P[Item = i32] = B { v: 1 }; return d.get() + e.get(); }", true},
+		{"let with another pinned type", "function f(d: dyn P[Item = i32]): i32 { let e: dyn P[Item = i32] = Sx { s: \"a\" }; return d.get() + e.get(); }", false},
+		{"argument with another pinned type", "function f(d: dyn P[Item = i32]): i32 { return d.get(); }\nfunction g(): i32 { return f(Sx { s: \"a\" }); }", false},
+		{"array element with another pinned type", "function f(d: dyn P[Item = i32]): i32 { let es: dyn P[Item = i32][] = [B { v: 1 }, Sx { s: \"a\" }]; return d.get() + es.len(); }", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

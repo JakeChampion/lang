@@ -1,0 +1,2 @@
+E043
+no method "next" on Box[string] — "next" is declared for Box[i64]

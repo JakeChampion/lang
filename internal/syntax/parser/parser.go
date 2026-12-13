@@ -1067,6 +1067,10 @@ func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
 			if id.AssocTypeBindings == nil {
 				id.AssocTypeBindings = map[string]ast.Type{}
 			}
+			if _, bound := id.AssocTypeBindings[atName.Text]; bound {
+				id.AssocTypeRebound = append(id.AssocTypeRebound, atName.Text)
+				continue
+			}
 			id.AssocTypeBindings[atName.Text] = ast.SubstSelf(atType, implType)
 			continue
 		}
@@ -1130,6 +1134,12 @@ func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
 			written.Params = append(written.Params, prm.Type)
 		}
 		fn.ImplWritten = written
+		if !assoc && fn.Params[0].Type != nil {
+			if got := ast.SubstSelf(fn.Params[0].Type, implType); got.String() != implType.String() {
+				return nil, nil, p.errorfCode(fn.Params[0].NamePos, "P001",
+					"impl method %q takes a receiver of type %s, not %s: write `Self` or %s", fn.Name, got.String(), implType.String(), implType.String())
+			}
+		}
 		for i := range fn.Params {
 			fn.Params[i].Type = ast.SubstSelf(fn.Params[i].Type, implType)
 		}
@@ -1965,6 +1975,10 @@ func (p *parser) parseLocalFunction() (ast.Stmt, error) {
 	if fn.Body == nil {
 		p.errors = append(p.errors, p.errorf(fn.P,
 			"function %q has no body (only @import functions may omit a body)", fn.Name))
+	}
+	if len(fn.TypeParams) > 0 {
+		p.errors = append(p.errors, p.errorfCode(fn.P, "P001",
+			"nested function %q declares type parameters: declare a generic function at the top level", fn.Name))
 	}
 	fn.IsLocal = true
 	return fn, nil
@@ -3005,7 +3019,7 @@ func (p *parser) parseArrowBody(pos ast.Position, statementBranches bool) (*ast.
 	if err != nil {
 		return nil, err
 	}
-	return &ast.Block{P: pos, Stmts: []ast.Stmt{&ast.Return{P: pos, Value: e}}}, nil
+	return &ast.Block{P: pos, Stmts: []ast.Stmt{&ast.Return{P: e.Pos(), Value: e}}}, nil
 }
 
 func (p *parser) parseIfExpr() (ast.Expr, error) {

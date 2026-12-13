@@ -1,0 +1,2 @@
+E074
+ambiguous method "scale" on type parameter T: provided by trait Meters and trait Label

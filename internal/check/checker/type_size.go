@@ -1,6 +1,10 @@
 package checker
 
-import "github.com/jakechampion/lang/internal/syntax/ast"
+import (
+	"fmt"
+
+	"github.com/jakechampion/lang/internal/syntax/ast"
+)
 
 // maxTypeNodes is the limit of the types in the type of a call or of a tuple.
 // A generic call that holds its argument two times doubles the type at each
@@ -46,6 +50,57 @@ func (c *checker) boundedType(e ast.Expr, t ast.Type) ast.Type {
 	}
 	c.overLimit[e] = true
 	return nil
+}
+
+// InstanceLimitErrors is the E106 of a call that makes an instance of fn
+// whose type arguments are over a limit, on the argument whose type is over
+// it. An argument that is not a call, a tuple or an array literal, with a type
+// argument at MaxInstanceDepth, gets the E107 of the instance chain instead.
+func InstanceLimitErrors(info *Info, fn *ast.FuncDecl, typeArgs []ast.Type, args []ast.Expr, pos ast.Position) []error {
+	sub := make(map[string]ast.Type, len(fn.TypeParams))
+	chainLimit := false
+	for i, t := range typeArgs {
+		chainLimit = chainLimit || TypeArgsDepth(t) >= MaxInstanceDepth
+		if i < len(fn.TypeParams) {
+			sub[fn.TypeParams[i]] = t
+		}
+	}
+	types := typeArgs
+	var operands []ast.Expr
+	if len(args) == len(fn.Params) {
+		operands = args
+		types = make([]ast.Type, len(args))
+		for i, p := range fn.Params {
+			types[i] = substituteType(p.Type, sub)
+		}
+	}
+	c := &checker{info: info}
+	for i, t := range types {
+		var msg string
+		switch {
+		case typeDepth(t, maxTypeDepth) > maxTypeDepth:
+			msg = fmt.Sprintf("type nests deeper than %d levels", maxTypeDepth)
+		case typeNodes(t, maxTypeNodes) > maxTypeNodes:
+			msg = fmt.Sprintf("type has more than %d parts", maxTypeNodes)
+		default:
+			continue
+		}
+		at := pos
+		bounded := false
+		if operands != nil {
+			at = operands[i].Pos()
+			switch operands[i].(type) {
+			case *ast.Call, *ast.TupleLit, *ast.ArrayLit:
+				bounded = true
+			}
+		}
+		if chainLimit && !bounded {
+			return nil
+		}
+		c.errfCode(at, "E106", "%s", msg)
+		break
+	}
+	return c.errors
 }
 
 // typeDepth is the levels of nesting in t: `i32` has one and `Option[i32][]`
@@ -105,6 +160,13 @@ func TypeArgsDepth(t ast.Type) int {
 
 // InstanceDepthError is the E107 of a generic function with an instance at
 // the limit.
+// ResolveProjections puts the binding of each impl in for a projection on a
+// concrete base, such as Byte::Item.
+func ResolveProjections(info *Info, t ast.Type) ast.Type {
+	c := &checker{info: info}
+	return c.resolveProj(t)
+}
+
 func InstanceDepthError(info *Info, fn *ast.FuncDecl) error {
 	c := &checker{info: info}
 	c.errfCode(fn.P, "E107", "generic function %q has an instance with %d levels of type arguments: a call in its body gives it a larger type each time", boundSite(fn), MaxInstanceDepth)

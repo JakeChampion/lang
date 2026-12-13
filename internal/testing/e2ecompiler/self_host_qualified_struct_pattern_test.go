@@ -58,15 +58,19 @@ func testQualifiedOpaquePatterns(t *testing.T, cli *selfHostCLI, oracle string) 
 	if err := os.WriteFile(filepath.Join(dir, "shapes.fern"), shapes, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ name, source string }{
-		{"let", `function main(): i32 { let shapes.Secret { n } = shapes.secret(); return n; }`},
+	const destructure = "error[E021]: cannot destructure opaque type shapes.Secret outside the module that defines it"
+	const destructureField = "error[E021]: cannot destructure a field of opaque type shapes.Secret outside the module that defines it"
+	for _, tc := range []struct{ name, source, want string }{
+		{"let", `function main(): i32 { let shapes.Secret { n } = shapes.secret(); return n; }`, destructureField},
 		{"parameter", `function f(shapes.Secret { n }: shapes.Secret): i32 { return n; }
-function main(): i32 { return f(shapes.secret()); }`},
-		{"for", `function main(): i32 { for shapes.Secret { n } in [shapes.secret()] { return n; } return 0; }`},
-		{"match", `function main(): i32 { match (shapes.secret()) { shapes.Secret { n } => { return n; } } }`},
-		{"match-expression", `function main(): i32 { return match (shapes.secret()) { shapes.Secret { n } => n }; }`},
-		{"if-let", `function main(): i32 { if let shapes.Secret { n } = shapes.secret() { return n; } return 0; }`},
-		{"discard-field", `function main(): i32 { match (shapes.secret()) { shapes.Secret { n: _ } => { return 0; } } }`},
+function main(): i32 { return f(shapes.secret()); }`, destructureField},
+		{"for", `function main(): i32 { for shapes.Secret { n } in [shapes.secret()] { return n; } return 0; }`, destructureField},
+		{"match", `function main(): i32 { match (shapes.secret()) { shapes.Secret { n } => { return n; } } }`, destructure},
+		{"match-expression", `function main(): i32 { return match (shapes.secret()) { shapes.Secret { n } => n }; }`, destructure},
+		{"if-let", `function main(): i32 { if let shapes.Secret { n } = shapes.secret() { return n; } return 0; }`, destructure},
+		{"discard-field", `function main(): i32 { match (shapes.secret()) { shapes.Secret { n: _ } => { return 0; } } }`, destructure},
+		{"field", `function main(): i32 { return shapes.secret().n; }`, "error[E021]: cannot access a field of opaque type shapes.Secret outside the module that defines it"},
+		{"unknown-field", `function main(): i32 { return shapes.secret().m; }`, "error[E043]: struct shapes.Secret has no field or method \"m\""},
 	} {
 		t.Run("opaque/"+tc.name, func(t *testing.T) {
 			path := filepath.Join(dir, tc.name+".fern")
@@ -80,12 +84,8 @@ function main(): i32 { return f(shapes.secret()); }`},
 				t.Run(name, func(t *testing.T) {
 					out, err := cmd.CombinedOutput()
 					text := string(out)
-					access := "destructure"
-					if tc.name == "let" || tc.name == "parameter" || tc.name == "for" {
-						access = "destructure a field of"
-					}
-					if err == nil || strings.Count(text, "error[") != 1 || !strings.Contains(text, "error[E021]: cannot "+access+" opaque type shapes.Secret outside the module that defines it") {
-						t.Fatalf("want one opaque-pattern E021, got %v\n%s", err, out)
+					if err == nil || strings.Count(text, "error[") != 1 || !strings.Contains(text, tc.want) {
+						t.Fatalf("want the one error %q, got %v\n%s", tc.want, err, out)
 					}
 				})
 			}

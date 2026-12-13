@@ -5004,6 +5004,26 @@ function main(): i32 {
 	}
 }
 
+func TestAssociatedTypeOperatorsAreOpenAtTheDefinition(t *testing.T) {
+	src := `trait Src { type Item; function (self: Self) get(): Self::Item; }
+struct S { n: i32 }
+impl Src for S { type Item = i32; function (self: S) get(): i32 { return self.n; } }
+function less[T: Src](a: T, b: T): boolean { return a.get() < b.get(); }
+function neg[T: Src](a: T): T::Item { return -a.get(); }
+function add[T: Src](a: T): i32 { return a.get() + 1; }
+function mask[T: Src](a: T): T::Item { return a.get() & a.get(); }
+function main(): i32 { return 0; }`
+	if err := checkSource(t, src); err != nil {
+		t.Errorf("an operator on an associated type should pass at the definition: %v", err)
+	}
+	err := checkSource(t, `trait Src { type Item; function (self: Self) get(): Self::Item; }
+function f[T: Src](a: T): i32 { return a.get(); }
+function main(): i32 { return 0; }`)
+	if err == nil || !strings.Contains(err.Error(), "expected i32, got T::Item") {
+		t.Errorf("a bare associated type still needs its declared type, got: %v", err)
+	}
+}
+
 func TestAssociatedTypesGenericImplBinding(t *testing.T) {
 	cases := []struct {
 		name string
@@ -5283,6 +5303,10 @@ function main(): i32 { return 0; }`, "must bind associated type"},
 struct B { v: i32 }
 impl It for B { type Item = i32; type Extra = i32; function (self: Self) next(): Self::Item { return self.v; } }
 function main(): i32 { return 0; }`, "does not declare"},
+		{`trait It { type Item; function (self: Self) next(): Self::Item; }
+struct B { v: i32 }
+impl It for B { type Item = i32; type Item = i32; function (self: Self) next(): Self::Item { return self.v; } }
+function main(): i32 { return 0; }`, `binds associated type "Item" more than once`},
 		{`trait It { type Item; function (self: Self) next(): Self::Item; }
 struct B { v: i32 }
 impl It for B { type Item = i32; function (self: Self) next(): Self::Item { return self.v; } }
