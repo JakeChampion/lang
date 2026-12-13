@@ -13195,7 +13195,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		// The type tag of a trait object names the declaration, not its type arguments.
 		if !hasName || !(isStruct || isEnum) || len(st.Args) > 0 || len(et.Args) > 0 {
 			c.errfCode(n.P, "E060", "'as?' downcast target must be a concrete struct or enum type (slice 1), got %s", n.Target)
-			return ast.EnumType{Name: "Option", Args: []ast.Type{n.Target}}
+			return nil
 		}
 		if !c.implementsAllDynTraits(dt, tn, n.Target) {
 			c.errfCode(n.P, "E060", "%s does not implement %s, so a '%s' cannot downcast to it", n.Target, c.missingDynTraits(dt, n.Target), dt.String())
