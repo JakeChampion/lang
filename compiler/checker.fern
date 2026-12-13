@@ -248,9 +248,30 @@ function join_result_types(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
     }
   }
   if (type_eq(a, b)) {
+    if let typeinfo.TypeStruct(sa) = a {
+      if let typeinfo.TypeStruct(sb) = b {
+        if (sa.args.len() == sb.args.len()) {
+          return t_struct_g(sa.name, join_open_struct_args(sa.args, sb.args));
+        }
+      }
+    }
     return a;
   }
   return t_unknown("result types disagree");
+}
+
+// join_open_struct_args gives an open argument of one struct the argument of
+// the other. A struct local of literals reads with its open arguments open.
+function join_open_struct_args(a: typeinfo.Type[], b: typeinfo.Type[]): typeinfo.Type[] {
+  let out: typeinfo.Type[] = [];
+  for i in 0..a.len() {
+    if (unknown_with_reason(a[i], OPEN_STRUCT_ARGUMENT)) {
+      out = out.append(b[i]);
+    } else {
+      out = out.append(a[i]);
+    }
+  }
+  return out;
 }
 
 pub function unbound_enum_argument(t: typeinfo.Type): boolean {
@@ -45338,7 +45359,7 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitInfe
       if (c.args.len() > 0 || lm.params.len() > 0 || !branches && lm.origin != ast.ORIGIN_BLOCK) {
         return (false, [], st);
       }
-      if (value_local_body(lm.body) && body_leaf_any(lm.body, composite_literal)) {
+      if (value_local_body(lm.body) && (body_leaf_any(lm.body, composite_literal) || lit_composite_stores(lm, lit_typed_scope(s, st)))) {
         return (false, [], st);
       }
       let (n, ids, out) = lit_arms(lm.body, lambda_body_scope(lm, s), [], st);
@@ -46471,6 +46492,17 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
   return lit_value_branch(vb.body[last], want, fwant, cur, out);
 }
 
+// lit_composite_stores is true when a store of the `if let` value vb is a
+// tuple, a struct, an enum or an array. Its hidden local then holds no literal.
+function lit_composite_stores(vb: ast.ExprLambda, s: Scope): boolean {
+  for store in vb_value_stores(vb.body, vb_local_name(vb.body), lambda_body_scope(vb, s)) {
+    if (is_composite_type(store.t)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // lit_branch_float_want is the type that the branches of c give an integer
 // literal local to read as a float. A composite place does not make a part a
 // float: only a branch whose own part is a float does.
@@ -46739,6 +46771,10 @@ function lit_typed_scope(s: Scope, st: LitInfer): Scope {
   let lits = s.lit_locals;
   for i in 0..types.len() {
     let original = types[i];
+    if (lit_struct_of(original).0.len() > 0) {
+      types = types.with(i, lit_struct_scope_type(original, s, st));
+      continue;
+    }
     if (lit_free(original)) {
       continue;
     }
@@ -46756,6 +46792,28 @@ function lit_typed_scope(s: Scope, st: LitInfer): Scope {
     }
   }
   return Scope { ...s, types: types, lit_locals: lits };
+}
+
+const OPEN_STRUCT_ARGUMENT: string = "open struct argument";
+
+// lit_struct_scope_type is the type of the struct local of literals t as the
+// literal pass checks a read of it. A type argument that is still open is
+// unknown, so a sibling branch can give it a type.
+function lit_struct_scope_type(t: typeinfo.Type, s: Scope, st: LitInfer): typeinfo.Type {
+  let (name, ids) = lit_struct_of(t);
+  let typeinfo.TypeStruct(ts) = lit_struct_local_type(name, ids, s, st) else {
+    return t;
+  };
+  let args: typeinfo.Type[] = [];
+  for a in ts.args {
+    let k = lit_id(a);
+    if (k >= 0 && st.width[lit_find(st, k)] == LIT_OPEN_WIDTH) {
+      args = args.append(t_unknown(OPEN_STRUCT_ARGUMENT));
+    } else {
+      args = args.append(lit_typed_type(a, st, false));
+    }
+  }
+  return t_struct_g(name, args);
 }
 
 function lit_typed_type(t: typeinfo.Type, st: LitInfer, poly: boolean): typeinfo.Type {
