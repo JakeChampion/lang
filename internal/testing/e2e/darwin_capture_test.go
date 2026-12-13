@@ -119,6 +119,15 @@ func TestArm64DarwinRemoteHost(t *testing.T) {
 		if m == nil || m[1] != port || m[2] != key {
 			t.Fatalf("the invite %q does not have the port %s and the key %s", invite, port, key)
 		}
+		// The host opens its beacon after it shows the invite, and the
+		// finder asks one time only.
+		announced := false
+		for !announced && lines.Scan() {
+			announced = strings.HasPrefix(lines.Text(), "announced ")
+		}
+		if !announced {
+			t.Fatalf("the host did not announce itself: %s", hostErr.String())
+		}
 		findOut, err := exec.Command(findBin, "1500", loopback).CombinedOutput()
 		t.Logf("remote_find: %v\n%s", err, findOut)
 		if err != nil || !regexp.MustCompile(`(?m)^found .+ 127\.0\.0\.1 `+port+" "+key+"$").Match(findOut) {
