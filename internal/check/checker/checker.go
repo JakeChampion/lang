@@ -15243,6 +15243,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if c.readsIntArrayMadeFloat(n.Then, result) || c.readsIntArrayMadeFloat(n.Else, result) {
 			c.errfCode(n.P, "E031", "if-expression branches differ: %s vs %s", tt, et)
+		} else if own := c.structArgsKeptIntegers(result, n.Then, n.Else); own != nil {
+			c.errfCode(n.P, "E031", "if-expression branches differ: %s vs %s", c.armTypeAfterKeep(n.Then, tt), c.armTypeAfterKeep(n.Else, et))
+			result = own
 		}
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
@@ -15262,6 +15265,16 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if arm != nil && c.readsIntArrayMadeFloat(arm.Body, result) {
 				c.errfCode(arm.P, "E031", "match arms have incompatible types: %s vs %s", result, c.armOwnType(arm.Body))
 			}
+		}
+		if own := c.structArgsKeptIntegers(result, bodies...); own != nil {
+			first := c.armTypeAfterKeep(bodies[0], result)
+			for _, body := range bodies[1:] {
+				if bt := c.armTypeAfterKeep(body, result); !ast.Equal(bt, first) {
+					c.errfCode(body.Pos(), "E031", "match-expression arms differ: %s vs %s", first, bt)
+					break
+				}
+			}
+			result = own
 		}
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
@@ -15955,6 +15968,96 @@ func (c *checker) readsIntArrayMadeFloat(arm ast.Expr, join ast.Type) bool {
 		}
 	}
 	return false
+}
+
+// structArgsKeptIntegers gives each open integer type argument of a struct
+// literal local that an arm yields its default width when only the join makes
+// it a float. A place does not make a part of a struct local a float. It
+// returns the type of the first such local, or nil.
+func (c *checker) structArgsKeptIntegers(join ast.Type, arms ...ast.Expr) ast.Type {
+	js, ok := join.(ast.StructType)
+	if !ok {
+		return nil
+	}
+	var own ast.Type
+	for _, arm := range arms {
+		for _, leaf := range valueLeaves(arm) {
+			id, ok := leaf.(*ast.Ident)
+			if !ok || c.litCompositeReads[id] == nil {
+				continue
+			}
+			decl := c.litCompositeReads[id]
+			if st, ok := decl.Type.(ast.StructType); !ok || st.Name != js.Name {
+				continue
+			}
+			kept := false
+			for i, ll := range c.litCompositeOf[decl] {
+				if ll != nil && !ll.float && !ll.fixed && i < len(js.Args) && isFloat(js.Args[i]) {
+					c.fixLitLocal(ll, ast.NumberType{Width: c.keptStructArgWidth(js.Name, i, arms), Signed: true}, id.P)
+					kept = true
+				}
+			}
+			if kept && own == nil {
+				own = decl.Type
+			}
+		}
+	}
+	return own
+}
+
+// keptStructArgWidth is 64 when a struct literal arm of the struct name gives
+// type argument i an integer literal that does not fit i32, and 32 otherwise.
+// Such an arm is linked to the struct literal local that the other arm reads.
+func (c *checker) keptStructArgWidth(name string, i int, arms []ast.Expr) int {
+	sd := c.info.Structs[name]
+	if sd == nil || i >= len(sd.TypeParams) {
+		return 32
+	}
+	for _, arm := range arms {
+		for _, leaf := range valueLeaves(arm) {
+			if sl, ok := leaf.(*ast.StructLit); ok && sl.TypeName == name {
+				for _, e := range c.structParamExprs(sd, sd.TypeParams[i], []ast.Expr{sl}) {
+					if wideIntegerText(e, false) {
+						return 64
+					}
+				}
+			}
+		}
+	}
+	return 32
+}
+
+// wideIntegerText reports an integer literal tree, written without a float
+// form, that holds a literal outside i32. A float place may already have
+// given the literal a float type.
+func wideIntegerText(e ast.Expr, negated bool) bool {
+	switch x := e.(type) {
+	case *ast.NumberLit:
+		if strings.ContainsAny(x.Raw, ".eEpP") && !strings.HasPrefix(x.Raw, "0x") {
+			return false
+		}
+		limit := int64(math.MaxInt32)
+		if negated {
+			limit++
+		}
+		return x.ExceedsI64 || x.Value > limit || x.Value < math.MinInt32
+	case *ast.Unary:
+		return (x.Op == "-" || x.Op == "+") && wideIntegerText(x.Operand, negated != (x.Op == "-"))
+	case *ast.Binary:
+		return wideIntegerText(x.Left, false) || wideIntegerText(x.Right, false)
+	}
+	return false
+}
+
+// armTypeAfterKeep is the type of the struct literal local that arm yields,
+// or t when arm yields no such local.
+func (c *checker) armTypeAfterKeep(arm ast.Expr, t ast.Type) ast.Type {
+	if own := c.armOwnType(arm); own != nil {
+		if _, ok := own.(ast.StructType); ok {
+			return own
+		}
+	}
+	return t
 }
 
 // armOwnType is the declared type of the literal local that arm yields.

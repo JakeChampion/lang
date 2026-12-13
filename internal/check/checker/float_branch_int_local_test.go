@@ -202,3 +202,27 @@ func TestLiteralPartsOfACompositeSettleAtFirstUse(t *testing.T) {
 		})
 	}
 }
+
+// A place does not make a type argument of a struct literal local a float.
+// The local keeps its integer type, so the branches differ.
+func TestStructLiteralLocalStaysAnIntegerStruct(t *testing.T) {
+	const p = "struct P[T] { x: T }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"match", "let o = Some(1); let p = P { x: 2 }; let q: P[f32] = match (o) { Some(v) => p, None => P { x: 3 } };", "E031,E003"},
+		{"if", "let c = true; let p = P { x: 2 }; let q: P[f32] = if (c) { p } else { P { x: 3 } };", "E031,E003"},
+		{"literal first", "let c = true; let p = P { x: 2 }; let q: P[f32] = if (c) { P { x: 3 } } else { p };", "E031,E003"},
+		{"float literal branch", "let c = true; let p = P { x: 2 }; let q = if (c) { p } else { P { x: 0.5 } };", "E031"},
+		{"wide literal branch", "let c = true; let p = P { x: 5 }; let q: P[f32] = if (c) { p } else { P { x: 3000000000 } }; let r: P[i64] = p;", "E031,E003"},
+		{"float local", "let c = true; let p = P { x: 2.5 }; let q: P[f32] = if (c) { P { x: 3 } } else { p }; let r: P[f32] = p;", ""},
+		{"integer place", "let c = true; let p = P { x: 2 }; let q: P[i64] = if (c) { P { x: 3 } } else { p }; let r: P[u8] = p;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
