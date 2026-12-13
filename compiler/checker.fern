@@ -44338,6 +44338,60 @@ function pending_reason(p: typeinfo.TypePending): string {
   return out;
 }
 
+// A struct or tuple literal around an open enum settles at its first use, as
+// the enum alone does.
+function open_composite_init(e: ast.Expr, s: Scope): boolean {
+  let composite = lit_composite(e);
+  if let ast.ExprStructLit(_) = e {
+    composite = true;
+  }
+  return composite && holds_open_enum(check_expr(e, s), s);
+}
+
+// literal_holes unbinds each part of `t` that a literal of `e` gives, so the
+// first use that fills the open local also gives the literal its type.
+function literal_holes(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Type {
+  if (int_literal_tree(e) || float_literal_tree(e)) {
+    return t_unbound("literal");
+  }
+  if let ast.ExprTuple(te) = e {
+    if let typeinfo.TypeTuple(tt) = t {
+      if (te.elements.len() == tt.elements.len()) {
+        let elems: typeinfo.Type[] = [];
+        for i in 0..te.elements.len() {
+          elems = elems.append(literal_holes(te.elements[i], tt.elements[i], s));
+        }
+        return t_tuple(elems);
+      }
+    }
+  }
+  if let ast.ExprStructLit(sl) = e {
+    if let typeinfo.TypeStruct(ts) = t {
+      let Some(sig) = s.lookup_struct(sl.type_name) else {
+        return t;
+      };
+      if (sig.type_params.len() != ts.args.len()) {
+        return t;
+      }
+      let args: typeinfo.Type[] = [];
+      for ti in 0..ts.args.len() {
+        let es = struct_param_exprs(sig, sig.type_params[ti], [e], s);
+        let all = es.len() > 0;
+        for x in es {
+          all = all && (int_literal_tree(x) || float_literal_tree(x));
+        }
+        if (all) {
+          args = args.append(t_unbound("literal"));
+        } else {
+          args = args.append(ts.args[ti]);
+        }
+      }
+      return typeinfo.TypeStruct(typeinfo.TypeStruct { name: ts.name, args: args });
+    }
+  }
+  return t;
+}
+
 function lit_open_fill(st: LitInfer, k: i32, want: typeinfo.Type): LitInfer {
   if (!is_unknown(st.ofills[k])) {
     return st;
@@ -45954,6 +46008,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         return (s.bind(v.name, t), demanded);
       }
       let (seed, ids, sst) = lit_seed(v.init, s, st);
+      let open_composite = open_composite_init(v.init, s);
       if (!seed) {
         if let ast.ExprCall(call) = v.init {
           let (enum_type, enum_state) = lit_enum_local(call, s, st);
@@ -45970,7 +46025,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         }
         if let ast.ExprStructLit(sl) = v.init {
           let (ss, sst) = lit_struct_local(v, sl, s, lit_expr(v.init, s, st));
-          if (ss.len() > 0) {
+          if (ss.len() > 0 && !open_composite) {
             let own_ids: i32[] = [];
             for oi in sst.sfirst[sst.sfirst.len() - 1]..sst.sids.len() {
               own_ids = own_ids.append(sst.sids[oi]);
@@ -45978,7 +46033,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
             return (s.bind(v.name, lit_struct_marker(ss, own_ids)), sst);
           }
         }
-        if (lit_composite(v.init) || float_literal_tree(v.init)) {
+        if (!open_composite && (lit_composite(v.init) || float_literal_tree(v.init))) {
           let (ct, cs, found) = lit_composite_local(v.init, s, st);
           if (found) {
             return (s.bind(v.name, ct), LitInfer { ...cs, tkeys: cs.tkeys.append(lit_var_site(v)), ttypes: cs.ttypes.append(ct) });
@@ -45992,7 +46047,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         if (open_call || holds_open_enum(open_type, s)) {
           let ost = lit_expr(v.init, s, st);
           let k = ost.okeys.len();
-          return (s.bind(v.name, lit_open_marker(k)), LitInfer { ...ost, okeys: ost.okeys.append(lit_var_site(v)), otypes: ost.otypes.append(open_type), ofills: ost.ofills.append(t_unknown("open")) });
+          return (s.bind(v.name, lit_open_marker(k)), LitInfer { ...ost, okeys: ost.okeys.append(lit_var_site(v)), otypes: ost.otypes.append(literal_holes(v.init, open_type, s)), ofills: ost.ofills.append(t_unknown("open")) });
         }
         let inferred = lit_expr(v.init, s, st);
         if (ast.var_binds_itself(v)) {
@@ -46668,6 +46723,9 @@ function names_unit_variant(e: ast.Expr): boolean {
     },
     ast.ExprTuple(t) => {
       return any_names_unit_variant(t.elements);
+    },
+    ast.ExprStructLit(sl) => {
+      return any_names_unit_variant(sl.field_values);
     },
     _ => {
       return false;
