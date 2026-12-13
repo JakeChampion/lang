@@ -79,6 +79,16 @@ pub function find_enum(enums: Enum[], ty: typeinfo.Type): i32 {
 
 @inline
 function find_struct(records: Records, name: string, ty: typeinfo.Type): i32 {
+  if let typeinfo.TypeStruct(s) = ty {
+    let i = records.names.chain(name);
+    while (i >= 0) {
+      if (records.names.names[i] == name && semtypes.equal_struct(records.list[i].ty, s)) {
+        return i;
+      }
+      i = records.names.next[i];
+    }
+    return -1;
+  }
   let i = records.names.chain(name);
   while (i >= 0) {
     if (records.names.names[i] == name && semtypes.equal(records.list[i].ty, ty)) {
