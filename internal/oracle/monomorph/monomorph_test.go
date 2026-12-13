@@ -715,6 +715,40 @@ function main(): i32 { return f(1, 3); }`
 // A recursive call that wraps its argument in an array, a tuple or a call
 // makes a type that grows without end. The pass stops with E106 on that
 // argument, as the self-host does when it checks the last instance.
+// A generic function whose instance returns a type over the limit has the
+// E106 on its call, as the self-host checker gives it.
+func TestRunReportsAWrapperResultThatGrowsWithoutEnd(t *testing.T) {
+	for _, tc := range []struct{ name, result, body string }{
+		{"struct", "Box[T]", "Box { v: x }"},
+		{"enum", "Wrap[T]", "Wrap.W(x)"},
+		{"array", "T[]", "[x]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "function f[T](x: T, n: i32): i32 {\n  if (n == 0) { return 0; }\n  return f(w(x), n - 1);\n}\n" +
+				"struct Box[T] { v: T }\nenum Wrap[T] { W(T) }\n" +
+				"function w[T](x: T): " + tc.result + " { return " + tc.body + "; }\n" +
+				"function main(): i32 { return f(1, 3); }"
+			prog, err := parser.Parse(src)
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatalf("check: %v", err)
+			}
+			err = monomorph.Run(prog, info)
+			errs, ok := err.(diag.Errors)
+			if !ok || len(errs) != 1 {
+				t.Fatalf("want one E106, got: %v", err)
+			}
+			coded, ok := errs[0].(diag.Coded)
+			if !ok || coded.Code() != "E106" || !strings.Contains(err.Error(), "3:13") {
+				t.Errorf("want E106 on the call of w at 3:13, got: %v", err)
+			}
+		})
+	}
+}
+
 func TestRunReportsAnArgumentThatGrowsWithoutEnd(t *testing.T) {
 	for _, tc := range []struct{ name, wrap, msg, at string }{
 		{"array", "[x]", "type nests deeper than 64 levels", "3:12"},

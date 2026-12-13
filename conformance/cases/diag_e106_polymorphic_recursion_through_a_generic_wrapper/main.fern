@@ -1,0 +1,20 @@
+// Each call wraps the argument in one more Box through w, so the result of
+// the last instance of w is too deep.
+struct Box[T] {
+  v: T
+}
+
+function w[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+function f[T](x: T, n: i32): i32 {
+  if (n == 0) {
+    return 0;
+  }
+  return f(w(x), n - 1);
+}
+
+function main(): void {
+  print(f(1, 3).to_string());
+}

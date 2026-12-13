@@ -29,6 +29,9 @@ func Run(prog *ast.Program, info *checker.Info) error {
 	structInsts := map[instKey][]ast.Type{}
 
 	var boundErrs []error
+	// limitErrs holds each call whose instance gives a result type over a type
+	// limit. The instance types of the program hide the depth from a re-check.
+	var limitErrs []error
 	// refused holds each generic function with a call that has no instance,
 	// because a type argument of the call is over a type limit. The re-check
 	// reports the expression that makes the type.
@@ -39,6 +42,10 @@ func Run(prog *ast.Program, info *checker.Info) error {
 		}
 		if overTypeLimit(typeArgs) {
 			refused[id.Name] = true
+			return false
+		}
+		if err := instanceLimitError(info, gen, typeArgs, pos); err != nil {
+			limitErrs = append(limitErrs, err)
 			return false
 		}
 		boundErrs = append(boundErrs, checker.BoundErrors(info, gen, typeArgs, pos)...)
@@ -175,6 +182,9 @@ func Run(prog *ast.Program, info *checker.Info) error {
 		cloned = append(cloned, c)
 	}
 
+	if len(limitErrs) > 0 {
+		return diag.Errors(dedupeErrors(limitErrs))
+	}
 	if len(boundErrs) > 0 {
 		return diag.Errors(dedupeErrors(boundErrs))
 	}
@@ -622,6 +632,21 @@ func Run(prog *ast.Program, info *checker.Info) error {
 	*info = *newInfo
 	info.StatefulHandler = info.StatefulHandler || stateful
 	return nil
+}
+
+// instanceLimitError is the E106 of a call at pos of the generic function gen
+// at typeArgs, when the result type of that instance is over a type limit.
+func instanceLimitError(info *checker.Info, gen *ast.FuncDecl, typeArgs []ast.Type, pos ast.Position) error {
+	if gen.ReturnType == nil {
+		return nil
+	}
+	sub := make(map[string]ast.Type, len(gen.TypeParams))
+	for i, tp := range gen.TypeParams {
+		if i < len(typeArgs) {
+			sub[tp] = typeArgs[i]
+		}
+	}
+	return checker.TypeLimitError(info, pos, substituteType(gen.ReturnType, sub))
 }
 
 // overTypeLimit reports type arguments that have no instance: one over a type
