@@ -75,7 +75,7 @@ const fieldLenShortProg = `struct W { head: u16[] }
 function main(): i32 {
   let long = W { head: __alloc_u16(32768) };
   let short = W { head: __alloc_u16(16) };
-  print((step(long, 40000) + pick(__alloc_i32(256), 3) + pick(__alloc_i32(100), 3) + sized(5)).to_string());
+  print((step(long, 40000) + pick(__alloc_i32(256), 300) + pick(__alloc_i32(100), 3) + sized(64)).to_string());
   print(step(short, 1000).to_string());
   return 0;
 }
