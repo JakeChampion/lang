@@ -76,7 +76,7 @@ function measured(r: decoded.Report): boolean {
   let h = r.decode;
   return h.count == 25 && h.rank(500) <= h.rank(950) && h.rank(950) <= h.max && h.max > 0i64
     && r.first_allocations >= 0i64 && r.steady_allocations >= 0i64
-    && r.callbacks.calls >= 23i64 && r.callbacks.largest_frames == 1000;
+    && r.callbacks.calls >= 23i64 && r.callbacks.largest_frames == 1000 && r.callbacks.largest_gap_ns > 0i64;
 }
 
 // A frame that does not decode ends the decode. The frames before it play.
@@ -94,7 +94,7 @@ function reports_a_stalled_device(input: [u8]): boolean {
   let pauses = cell_new(0);
   let r = decoded.play(m, input, (): void => pauses.set(pauses.get() + 1));
   m.close();
-  return !r.played && r.blocks < 25 && pauses.get() == decoded.PAUSES && r.callbacks.calls == 0i64;
+  return !r.played && r.blocks < 25 && pauses.get() == decoded.PAUSES && r.callbacks.calls == 0i64 && r.callbacks.largest_gap_ns == -1i64;
 }
 
 function reports_a_stream_that_did_not_open(input: [u8]): boolean {

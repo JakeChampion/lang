@@ -1210,12 +1210,12 @@ Android qualification requires device measurements of decode time, allocations, 
 For each stream, the record has the device format, the device ID, timestamps and underruns.
 For a `Stream` or a `Music` stream, it also has the frames that the stream did not play yet.
 For each Buffered stream, it also has the calls of the data callback and the largest frames of one call.
+It also has the largest time between two calls, which the callback measures with `CLOCK_MONOTONIC`.
 The last Buffered stream plays QOA blocks that the app decodes on the device.
 
 For this stream, the record has the decode time of each block as a count, p50, p95 and maximum.
 It also has the allocations of the first decode and the largest count of one later decode.
 QOA frame decode does not promise zero allocations, so the check records this count and does not judge it.
-The record does not have the time between two callback calls until [#20073](https://github.com/JakeChampion/lang/issues/20073) lets the callback read a clock.
 
 The check requires each field in the correct form. It does not judge the values, because emulator time measurements are not device evidence.
 

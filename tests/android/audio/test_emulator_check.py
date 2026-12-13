@@ -458,10 +458,12 @@ class TimestampDiagnostics(unittest.TestCase):
 
 DECODED_LOG = "\n".join("W/fern (123): audiotest: " + line for line in (
     "buffered callbacks 52 largest frames 1102",
+    "buffered callback gap ns 25120000",
     "decoded underruns 0",
     "decoded decode ns count 25 p50 40959 p95 73727 max 90112",
     "decoded allocations first 3 steady max 0",
     "decoded callbacks 48 largest frames 960",
+    "decoded callback gap ns 21004133",
     "decoded rate 48000, channels 2, blocks 25, wrote 44100 samples, played true",
 )) + "\n"
 
@@ -469,12 +471,14 @@ DECODED_LOG = "\n".join("W/fern (123): audiotest: " + line for line in (
 class DecodeMetrics(unittest.TestCase):
     def test_readings_keep_each_field(self):
         readings = audio.stream_readings(DECODED_LOG, audio.READINGS)
-        self.assertEqual(readings["buffered"], {"callbacks": {"calls": 52, "largest_frames": 1102}})
+        self.assertEqual(readings["buffered"], {"callbacks": {"calls": 52, "largest_frames": 1102},
+                                                 "callback_gap_ns": 25120000})
         self.assertEqual(readings["decoded"], {
             "underruns": 0,
             "decode_ns": {"count": 25, "p50": 40959, "p95": 73727, "max": 90112},
             "allocations": {"first": 3, "steady_max": 0},
             "callbacks": {"calls": 48, "largest_frames": 960},
+            "callback_gap_ns": 21004133,
         })
         self.assertEqual(audio.stream_readings(DECODED_LOG, audio.CONFIGURATIONS)["decoded"], {"rate_hz": 48000})
         self.assertEqual(audio.metric_failures(readings), [])
@@ -491,6 +495,8 @@ class DecodeMetrics(unittest.TestCase):
             ("first 3 steady", "first 3"), ("steady max 0", "steady max -1"),
             ("decoded callbacks 48", "decoded callbacks 0"), ("largest frames 960", "largest frames 0"),
             ("buffered callbacks 52", "buffered callbacks 0"), ("decoded underruns 0", "decoded underruns 0 stale"),
+            ("gap ns 21004133", "gap ns -1"), ("gap ns 21004133", "gap ns unavailable"), ("gap ns 21004133", "gap ns"),
+            ("gap ns 25120000", "gap ns 25120000 late"),
         ):
             with self.subTest(new=new):
                 log = DECODED_LOG.replace(old, new)
@@ -511,7 +517,8 @@ class DecodeMetrics(unittest.TestCase):
 
     def test_allocations_and_timing_are_recorded_not_judged(self):
         readings = audio.stream_readings(DECODED_LOG.replace("steady max 0", "steady max 12")
-                                         .replace("max 90112", "max 900000000000"), audio.READINGS)
+                                         .replace("max 90112", "max 900000000000")
+                                         .replace("gap ns 21004133", "gap ns 900000000000"), audio.READINGS)
         self.assertEqual(readings["decoded"]["allocations"]["steady_max"], 12)
         self.assertEqual(audio.metric_failures(readings), [])
 

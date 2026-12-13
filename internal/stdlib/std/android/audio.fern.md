@@ -28,7 +28,7 @@ The callback is a `@norc` function: it touches no heap and takes no lock, so it 
 
 The ring keeps the last samples that the device played: `recent` gives them, for a picture of the sound that plays now. After a flush, `recent` gives only the samples that the device played after it. `queued` gives the frames that the device did not play yet. Thus a player can show the time of the sound that plays now.
 
-The callback also counts its calls and keeps the largest number of frames that one call asked for. `callbacks` gives the two values.
+The callback also counts its calls and keeps the largest number of frames that one call asked for. At each call it reads `CLOCK_MONOTONIC` and keeps the largest time between two calls. `callbacks` gives the three values. Before the second call, the largest time is -1.
 
 ## Contracts
 
@@ -192,6 +192,9 @@ function c_set_data_callback(builder: usize, callback: usize, user: usize): void
 
 @import("libaaudio.so", "AAudioStream_getBufferSizeInFrames")
 function c_buffer_size(stream: usize): i32;
+
+@import("libc.so", "clock_gettime")
+function c_clock_gettime(clock: i32, time: usize): i32;
 ```
 
 ### `streams`
@@ -547,7 +550,7 @@ pub function (m: Music) write(samples: [i32], timeout_ms: i32): i32 {
 
 ### `buffered`
 
-A `Buffered` stream has the fields of a `Music` stream and the address of its ring. The ring has eight words, then the samples. The two positions count samples from the start of the stream, so they only grow. The place of a sample in the ring is its position modulo the capacity.
+A `Buffered` stream has the fields of a `Music` stream and the address of its ring. The ring has twelve words, then the samples. The two positions count samples from the start of the stream, so they only grow. The place of a sample in the ring is its position modulo the capacity.
 
 ```fern
 <<buffered>>=
@@ -573,7 +576,7 @@ pub function (m: Buffered) timestamp(): Option[Timestamp] {
   return read_timestamp(m.ptr);
 }
 
-// The ring: eight words, then the samples as 16-bit values. WRITE_AT and
+// The ring: twelve words, then the samples as 16-bit values. WRITE_AT and
 // READ_AT count samples from the start of the stream. Only the app writes
 // WRITE_AT and FLUSH_AT, and only the callback writes READ_AT and
 // HEARD_FROM_AT: the position of the first sample after the last flush.
@@ -589,15 +592,23 @@ const CHANNELS_AT: i32 = 32;
 
 const HEARD_FROM_AT: i32 = 40;
 
-// Only the callback writes these two words: its calls, and the largest
-// `frames` of one call.
+// Only the callback writes these words: its calls, the largest `frames` of
+// one call, the monotonic time of the last call, the largest time between
+// two calls, and the timespec that clock_gettime fills.
 const CALLS_AT: i32 = 48;
 
 const LARGEST_AT: i32 = 56;
 
-const DATA_AT: i32 = 64;
+const LAST_NS_AT: i32 = 64;
 
-pub struct Callbacks { calls: i64, largest_frames: i32 }
+const GAP_NS_AT: i32 = 72;
+
+const TIMESPEC_AT: i32 = 80;
+
+const DATA_AT: i32 = 96;
+
+// `largest_gap_ns` is -1 before the second call.
+pub struct Callbacks { calls: i64, largest_frames: i32, largest_gap_ns: i64 }
 
 // The frames of the samples that the device played, which the ring keeps
 // for `recent`.
@@ -650,6 +661,15 @@ function music_data(stream: usize, ring: usize, data: usize, frames: i32): i32 {
     if (frames as i64 > __load_i64(ring + LARGEST_AT as usize)) {
       __atomic_store_release(ring + LARGEST_AT as usize, frames as i64);
     }
+    let time: usize = ring + TIMESPEC_AT as usize;
+    if (c_clock_gettime(1, time) == 0) {
+      let now: i64 = __load_i64(time) * 1000000000i64 + __load_i64(time + 8 as usize);
+      let last: i64 = __load_i64(ring + LAST_NS_AT as usize);
+      if (__load_i64(ring + CALLS_AT as usize) > 0i64 && now - last > __load_i64(ring + GAP_NS_AT as usize)) {
+        __atomic_store_release(ring + GAP_NS_AT as usize, now - last);
+      }
+      __store_i64(ring + LAST_NS_AT as usize, now);
+    }
     __atomic_store_release(ring + CALLS_AT as usize, __load_i64(ring + CALLS_AT as usize) + 1i64);
     return 0;
   }
@@ -660,9 +680,10 @@ function music_data(stream: usize, ring: usize, data: usize, frames: i32): i32 {
 function new_ring(samples: i32, channels: i32): usize {
   unsafe {
     let ring: usize = __alloc(DATA_AT + 2 * samples);
-    for at in [WRITE_AT, READ_AT, FLUSH_AT, HEARD_FROM_AT, CALLS_AT, LARGEST_AT] {
+    for at in [WRITE_AT, READ_AT, FLUSH_AT, HEARD_FROM_AT, CALLS_AT, LARGEST_AT, LAST_NS_AT] {
       __store_i64(ring + at as usize, 0i64);
     }
+    __store_i64(ring + GAP_NS_AT as usize, -1i64);
     __store_i64(ring + CAPACITY_AT as usize, samples as i64);
     __store_i64(ring + CHANNELS_AT as usize, channels as i64);
     return ring;
@@ -817,14 +838,15 @@ pub function (m: Buffered) queued(): i32 {
   }
 }
 
-// The calls of the data callback since the stream opened, and the largest
-// number of frames that one call asked for.
+// The calls of the data callback since the stream opened, the largest
+// number of frames that one call asked for, and the largest time between two
+// calls.
 pub function (m: Buffered) callbacks(): Callbacks {
   if (m.ring == 0 as usize) {
-    return Callbacks { calls: 0i64, largest_frames: 0 };
+    return Callbacks { calls: 0i64, largest_frames: 0, largest_gap_ns: -1i64 };
   }
   unsafe {
-    return Callbacks { calls: __atomic_load_acquire(m.ring + CALLS_AT as usize), largest_frames: __atomic_load_acquire(m.ring + LARGEST_AT as usize) as i32 };
+    return Callbacks { calls: __atomic_load_acquire(m.ring + CALLS_AT as usize), largest_frames: __atomic_load_acquire(m.ring + LARGEST_AT as usize) as i32, largest_gap_ns: __atomic_load_acquire(m.ring + GAP_NS_AT as usize) };
   }
 }
 

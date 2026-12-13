@@ -156,6 +156,8 @@ function log_timestamp(name: string, stamp: Option[audio.Timestamp]): void {
 
 function log_callbacks(name: string, c: audio.Callbacks): void {
   log.warn("audiotest: " + name + " callbacks " + c.calls.to_string() + " largest frames " + c.largest_frames.to_string());
+  let gap = if (c.largest_gap_ns < 0i64) { "unavailable" } else { c.largest_gap_ns.to_string() };
+  log.warn("audiotest: " + name + " callback gap ns " + gap);
 }
 
 function log_underruns(name: string, count: Option[i32]): void {

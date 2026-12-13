@@ -5,6 +5,7 @@ import "std/android/audio";
 import "std/audio/pcm";
 import "std/option";
 import "std/bench";
+import "std/clock";
 
 @import("libaaudio.so", "mock_pull")
 function pull(frames: i32): i32;
@@ -172,7 +173,7 @@ pub function main(): i32 {
   if (buffer_size() != 2400) {
     return 12;
   }
-  if (calls(m) != "0 0") {
+  if (calls(m) != "0 0" || m.callbacks().largest_gap_ns != -1i64) {
     return 39;
   }
   // The device takes the samples on its own thread, in order.
@@ -182,9 +183,19 @@ pub function main(): i32 {
   if (pull(2) != 0 || pulled(4) != "1,2,3,4") {
     return 3;
   }
+  // One call gives no time between calls. The callback reads the clock, so
+  // the second call comes at least 20 ms after the first.
+  if (m.callbacks().largest_gap_ns != -1i64) {
+    return 42;
+  }
+  clock.sleep_millis(20i64);
   // The ring holds too few: silence follows the last samples.
   if (pull(4) != 0 || pulled(8) != "5,6,7,8,0,0,0,0" || m.queued() != 2400) {
     return 4;
+  }
+  let gap = m.callbacks().largest_gap_ns;
+  if (gap < 20000000i64 || gap > 10000000000i64) {
+    return 43;
   }
   if (joined(m.recent(4)) != "5,6,7,8" || joined(m.recent(100)) != "1,2,3,4,5,6,7,8") {
     return 5;
@@ -216,7 +227,7 @@ pub function main(): i32 {
     return 10;
   }
   // Five calls of the callback, the largest for four frames.
-  if (calls(m) != "5 4") {
+  if (calls(m) != "5 4" || m.callbacks().largest_gap_ns < gap) {
     return 40;
   }
   if (m.device_id() != Some(73)) {
@@ -231,7 +242,8 @@ pub function main(): i32 {
   if (audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }.stream_format().is_some()) {
     return 15;
   }
-  if (calls(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }) != "0 0") {
+  let none = audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize };
+  if (calls(none) != "0 0" || none.callbacks().largest_gap_ns != -1i64) {
     return 41;
   }
   m.close();

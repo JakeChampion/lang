@@ -14,7 +14,8 @@ stream. A buffered stream has no pending frame count. It fails on a crash.
 OUT_DIR gets logcat, run.json with the device build, APK identity, negotiated
 stream configurations and per-stream playback readings, and before/after
 battery and thermal service dumps. The readings of the buffered streams
-include the calls of the data callback and the largest frames of one call.
+include the calls of the data callback, the largest frames of one call, and
+the largest time between two calls, which the callback measures.
 The decoded stream adds the decode time of each block as a count, p50, p95
 and maximum in nanoseconds, and the allocations of the first decode and the
 most of one later decode. The check requires these fields to be well formed.
@@ -43,6 +44,12 @@ BUFFERED_UNDERRUNS = re.compile(r"audiotest: buffered underruns (?:unavailable|(
 BUFFERED = re.compile(r"audiotest: buffered rate ([1-9]\d*), channels 2, wrote 44100 samples, 4 before the flush, played true, "
                       r"last 8000,0,8000,0, kept 0, 4 after the flush, played true, last 100,100,200,200$", re.MULTILINE)
 BUFFERED_CALLBACKS = re.compile(r"audiotest: buffered callbacks (?P<calls>[1-9]\d*) largest frames (?P<largest_frames>[1-9]\d*)$", re.MULTILINE)
+
+
+def gap_pattern(name):
+    return re.compile(rf"audiotest: {name} callback gap ns (?P<value>\d+)$", re.MULTILINE)
+
+
 DECODED_BLOCKS = 25
 DECODED = re.compile(rf"audiotest: decoded rate ([1-9]\d*), channels 2, blocks {DECODED_BLOCKS}, wrote 44100 samples, played true$", re.MULTILINE)
 DECODED_READINGS = {
@@ -50,13 +57,15 @@ DECODED_READINGS = {
     "decode_ns": re.compile(r"audiotest: decoded decode ns count (?P<count>\d+) p50 (?P<p50>\d+) p95 (?P<p95>\d+) max (?P<max>\d+)$", re.MULTILINE),
     "allocations": re.compile(r"audiotest: decoded allocations first (?P<first>\d+) steady max (?P<steady_max>\d+)$", re.MULTILINE),
     "callbacks": re.compile(r"audiotest: decoded callbacks (?P<calls>[1-9]\d*) largest frames (?P<largest_frames>[1-9]\d*)$", re.MULTILINE),
+    "callback_gap_ns": gap_pattern("decoded"),
 }
 READINGS = {
     "playback": {"timestamp": TIMESTAMP, "underruns": PLAYBACK_UNDERRUNS,
                  "pending_frames": re.compile(r"audiotest: playback pending frames (?:unavailable|(?P<value>\d+))$", re.MULTILINE)},
     "music": {"timestamp": MUSIC_TIMESTAMP, "underruns": MUSIC_UNDERRUNS,
               "pending_frames": re.compile(r"audiotest: music pending frames (?:unavailable|(?P<value>\d+))$", re.MULTILINE)},
-    "buffered": {"timestamp": BUFFERED_TIMESTAMP, "underruns": BUFFERED_UNDERRUNS, "callbacks": BUFFERED_CALLBACKS},
+    "buffered": {"timestamp": BUFFERED_TIMESTAMP, "underruns": BUFFERED_UNDERRUNS, "callbacks": BUFFERED_CALLBACKS,
+                 "callback_gap_ns": gap_pattern("buffered")},
     "decoded": DECODED_READINGS,
 }
 STREAM_CHANNELS = {"capture": 1, "playback": 1, "music": 2, "buffered": 2}
