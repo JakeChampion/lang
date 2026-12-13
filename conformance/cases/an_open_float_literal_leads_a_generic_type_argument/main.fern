@@ -1,0 +1,27 @@
+function g[T](a: T, b: T): T {
+  return b;
+}
+
+function first[T](a: T, b: T): T {
+  return a;
+}
+
+function main(): void {
+  let q = 0.1;
+  print(first(q, 1.5));
+  let s: f32 = q;
+  let t: f64 = s;
+  print(t);
+  let p = 0.1;
+  let w = 0.2;
+  print(g(p, w));
+  let u: f32 = p;
+  let v: f32 = w;
+  let x: f64 = u + v;
+  print(x);
+  let m = 0.1;
+  let n = 0.2;
+  print(first(m, n));
+  let y: f64 = m + n;
+  print(y);
+}

@@ -135,3 +135,23 @@ func TestTypedArgumentDecidesAGenericTypeArgument(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenFloatLiteralArgumentLeadsAGenericTypeArgument(t *testing.T) {
+	const g = "function g[T](a: T, b: T): T { return b; }\nfunction first[T](a: T, b: T): T { return a; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"leader settles later", "let q = 2.5; print(first(q, 1.5)); let s: f32 = q;", ""},
+		{"both locals settle later", "let q = 2.5; let p = 1.5; print(g(q, p)); let r: f32 = q; let s: f32 = p;", ""},
+		{"other local keeps f64", "let q = 2.5; let p = 1.5; print(g(q, p)); let r: f32 = q;", "E038"},
+		{"result local links the locals", "let q = 2.5; let p = 1.5; let r = g(q, p); let s: f32 = q; let u: f32 = r;", ""},
+		{"no later use", "let q = 2.5; let p = 1.5; print(g(q, p)); let r: f64 = q;", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, g+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

@@ -1211,13 +1211,17 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 		c.propagateLitLocals(body)
 		var open *litLocal
 		for _, ll := range c.litLocals {
-			if !ll.fixed && !ll.float {
+			if !ll.fixed && (!ll.float || len(ll.onFloatFix) > 0) {
 				open = ll
 				break
 			}
 		}
 		if open == nil {
 			break
+		}
+		if open.float {
+			c.fixLitFloat(open, ast.FloatType{Width: 64})
+			continue
 		}
 		c.fixLitLocal(open, ast.NumberType{Width: 32, Signed: true}, open.decl.P)
 	}
@@ -1232,6 +1236,7 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 	c.litFields = nil
 	c.litCompositeReads = nil
 	c.litRecvCalls = nil
+	c.litFollowCalls = nil
 	c.litArraySteps = nil
 }
 
@@ -1602,7 +1607,7 @@ func (c *checker) literalArg(e ast.Expr) bool {
 // the width of a fixed literal local among its arguments.
 func (c *checker) settleLitCall(call *ast.Call) {
 	_, k := c.literalCallArgs(call)
-	if k < 0 {
+	if k < 0 || c.litFollowCalls[call] {
 		return
 	}
 	if _, isFloat := call.TypeArgs[k].(ast.FloatType); isFloat {
@@ -1826,9 +1831,10 @@ func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, pr
 // followLiteralTypeArgs gives a type argument of n that stays an open number
 // the type that the first open literal argument of that type parameter
 // settles to. Each other argument of the parameter must then fit that type.
-func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.FuncType, argTypes []ast.Type, recvIsArg0 bool) {
+func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.FuncType, argTypes []ast.Type, recvIsArg0 bool, sub map[string]ast.Type) {
+	decided := make([]bool, len(fn.TypeParams))
 	for k, tp := range fn.TypeParams {
-		if k >= len(n.TypeArgs) || !isPolymorphicNumeric(n.TypeArgs[k]) {
+		if k >= len(n.TypeArgs) || !isPolymorphicNumeric(sub[tp]) {
 			continue
 		}
 		var idx []int
@@ -1850,6 +1856,11 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 		if leader < 0 {
 			continue
 		}
+		n.TypeArgs[k] = sub[tp]
+		if c.litFollowCalls == nil {
+			c.litFollowCalls = map[*ast.Call]bool{}
+		}
+		c.litFollowCalls[n] = true
 		k := k
 		fits := func(j int) {
 			want := n.TypeArgs[k]
@@ -1869,11 +1880,12 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 			i := i
 			follow := func(w ast.Type) {
 				if i != leader {
-					if !isPolymorphicNumeric(n.TypeArgs[k]) {
+					if decided[k] {
 						fits(i)
 					}
 					return
 				}
+				decided[k] = true
 				n.TypeArgs[k] = w
 				for _, j := range idx {
 					if j != leader && (open[j] == nil || open[j].fixed) {

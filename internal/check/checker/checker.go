@@ -6037,7 +6037,10 @@ type checker struct {
 	litLocalOf    map[*ast.Var]*litLocal
 	// litRecvCalls maps a method call on an open literal receiver to the
 	// numeric arguments that wait for the method of the settled width.
-	litRecvCalls      map[*ast.Call][]int
+	litRecvCalls map[*ast.Call][]int
+	// litFollowCalls holds the generic calls whose type argument follows
+	// the first open literal argument that settles.
+	litFollowCalls    map[*ast.Call]bool
 	litArraySteps     map[*ast.Call]litArrayStep
 	litIdents         map[*ast.Ident]*litLocal
 	litFloatIdents    map[*ast.Ident]*litLocal
@@ -14648,7 +14651,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				boundArgs, boundSub := c.wideLiteralTypeArgs(genericFn, n.Args, args, sub)
 				c.checkTypeArgBounds(genericFn, boundArgs, boundSub, tpSet, n.P)
 				n.TypeArgs = args
-				c.followLiteralTypeArgs(n, genericFn, ft, argTypes, recvIsArg0)
+				c.followLiteralTypeArgs(n, genericFn, ft, argTypes, recvIsArg0, sub)
 				return c.resolveProj(substituteType(ft.Result, sub))
 			}
 			if !recvRefused {
