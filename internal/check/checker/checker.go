@@ -15131,6 +15131,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.errfCode(n.P, "E042", "malformed %s type %s", demangle(srcEnum.Name), inner)
 			return nil
 		}
+		if unboundEnumArg(srcOkT) {
+			c.errfCode(n.P, "E042", "`?` on %s has no success type: its operand does not give one, so return the operand instead", demangle(srcEnum.Name))
+			return nil
+		}
 		n.SrcEnum = srcEnum
 		n.Type = srcOkT
 		if srcShape.Residual == nil {
