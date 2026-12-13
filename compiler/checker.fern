@@ -19113,14 +19113,20 @@ function literal_bound_diags(value: ast.Expr, scrut: typeinfo.Type, scope: Scope
 function scalar_literal_diags(pattern: ast.PatLiteral, scrut: typeinfo.Type, scope: Scope, line: i32, col: i32): util.Diag[] {
   let out = literal_bound_diags(pattern.lit, scrut, scope, "literal pattern", line, col);
   if (pattern.has_range) {
-    if (!is_integer(scrut) && !is_float(scrut)) {
-      out = out.append(dg_at("E035", "range patterns require a numeric scrutinee, got " + type_label(scrut), line, col));
-    } else if (int_is_unsigned(scrut)) {
-      out = out.append(dg_at("E035", "range patterns are not yet supported on an unsigned scrutinee (" + type_label(scrut) + ")", line, col));
-    }
+    out = util.append_diags(out, range_scrutinee_diags(scrut, line, col));
     out = util.append_diags(out, literal_bound_diags(pattern.range_hi, scrut, scope, "range pattern bound", line, col));
   }
   return out;
+}
+
+function range_scrutinee_diags(scrut: typeinfo.Type, line: i32, col: i32): util.Diag[] {
+  if (!is_integer(scrut) && !is_float(scrut)) {
+    return [dg_at("E035", "range patterns require a numeric scrutinee, got " + type_label(scrut), line, col)];
+  }
+  if (int_is_unsigned(scrut)) {
+    return [dg_at("E035", "range patterns are not yet supported on an unsigned scrutinee (" + type_label(scrut) + ")", line, col)];
+  }
+  return [];
 }
 
 function literal_comparison_diags(cond: ast.Expr, arm: ast.LitArm, scope: Scope): util.Diag[] {
@@ -19175,6 +19181,9 @@ function literal_test_diags(pattern: ast.Expr, arm: ast.LitArm, scope: Scope): u
   let out: util.Diag[] = [];
   if (arm.has_range) {
     if let ast.ExprBinary(bounds) = pattern {
+      if let ast.ExprBinary(low) = bounds.left {
+        out = range_scrutinee_diags(check_expr(low.left, scope), arm.line, arm.col);
+      }
       out = util.append_diags(out, literal_comparison_diags(bounds.left, arm, scope));
       return util.append_diags(out, literal_comparison_diags(bounds.right, arm, scope));
     }
