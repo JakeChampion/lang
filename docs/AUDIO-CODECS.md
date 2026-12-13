@@ -460,7 +460,11 @@ See [the notice](../licenses/aac/NOTICE.txt) for attribution, source revision, a
 ## MP4 and M4A
 
 `std/audio/mp4.inspect` indexes self-contained AAC tracks from a complete byte view.
-The index retains configuration, packet ranges, packet times, and edit lists. It retains no encoded file bytes.
+The index retains configuration, packet ranges, packet times, and edit lists. It retains no encoded media bytes.
+
+`Track.specific_configs` keeps the unchanged AudioSpecificConfig bytes of each sample description, in the order of `configurations`.
+A platform decoder can use these bytes as its codec-specific data. They keep extensions, such as an SBR sync extension.
+
 Use the same immutable file bytes when calling `decode_track` with a retained index.
 Track numbers select entries in the audio-track array. Track identifiers preserve the container identifiers.
 

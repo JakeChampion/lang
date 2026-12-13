@@ -212,6 +212,27 @@ function unsupported(): test.TestOutcome {
   return test.pass();
 }
 
+// FFmpeg writes an AAC-LC AudioSpecificConfig with a sync extension that declares no SBR.
+function specific_configs(): test.TestOutcome {
+  for (name, expected) in [("stereo-faststart", [[17u8, 144u8, 86u8, 229u8, 0u8]]), ("two-audio-tracks", [[18u8, 8u8, 86u8, 229u8, 0u8], [17u8, 144u8, 86u8, 229u8, 0u8]])] {
+    let Ok(bytes) = fixture(name) else {
+      return test.fail("reference");
+    };
+    let Ok(index) = mp4.inspect(bytes, mp4.default_limits()) else {
+      return test.fail(name + " index");
+    };
+    if (index.tracks.len() != expected.len()) {
+      return test.fail(name + " track count");
+    }
+    for i in 0..expected.len() {
+      if (index.tracks[i].specific_configs != [expected[i]]) {
+        return test.fail(name + " AudioSpecificConfig bytes");
+      }
+    }
+  }
+  return test.pass();
+}
+
 // The box at `path` under the `number`th top-level `moof` box.
 function fragment_box(input: [u8], number: i32, path: [string]): Result[boxes.Box, pcm.AudioError] {
   let (budget, top) = boxes.children(input, 0, input.len(), boxes.Budget { boxes: 0, maximum: 1024 })?;
@@ -373,6 +394,7 @@ function main(): i32 {
   runner = runner.it("64-bit chunks and packet ranges beyond eight GiB", wide_offsets);
   runner = runner.it("independent audio track selection and PCM", selection);
   runner = runner.it("encrypted media, external media and 960-sample frames with 1024-tick packet times return explicit errors", unsupported);
+  runner = runner.it("each sample description keeps its unchanged AudioSpecificConfig bytes", specific_configs);
   runner = runner.it("fragment defaults, sequence, decode time, runs, and budgets", fragments);
   runner = runner.it("empty and repeated edits retain the cumulative movie clock", edit_rounding);
   return runner.finish();
