@@ -22,7 +22,7 @@ func TestSelfHostRoutesEveryNativeBuiltin(t *testing.T) {
 		t.Fatalf("check probe: %v", err)
 	}
 	routed := map[string]bool{}
-	for _, f := range []string{"semlower.fern", "semsource.fern", "ssarc.fern", "constfold.fern"} {
+	for _, f := range []string{"semlower.fern", "semsource.fern", "ssarc.fern", "constfold.fern", "ircore.fern"} {
 		b, err := os.ReadFile(filepath.Join("..", "..", "..", "compiler", f))
 		if err != nil {
 			t.Fatalf("read %s: %v", f, err)
