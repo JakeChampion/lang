@@ -170,6 +170,7 @@ function kind_facts(): KindFacts {
     "struct_make", "arr_make", "tuple_make", "opt_make", "str_slice",
     "raw_load_ptr", "raw_store_ptr", "raw_load8", "raw_store8", "const_struct", "call_indirect",
     "dir_entries", "dir_stat", "dir_unlink", "dir_open_file", "read_link", "ct_mark", "open_file", "open_reader_with", "open_writer_with",
+    "signal_catch", "signal_catch_interrupting",
   ];
   let two: string[] = ["str_concat", "str_eq", "str_cmp", "arr_push", "arr_push_owned", "arr_push_i64", "arr_push_f64", "arr_push_owned_i64", "arr_push_owned_f64"];
   let one: string[] = [
@@ -596,6 +597,12 @@ function lift_prod_mem(kt: KindTable, tag: i32, k: string, op: ir.Op, nvals: i32
   if (tag == ir.K_OPEN_READER_WITH || tag == ir.K_OPEN_WRITER_WITH) {
     let write = if (tag == ir.K_OPEN_WRITER_WITH) { 1 } else { 0 };
     return lift_pop_push(lift_pop_push(lv, 0, ssa.CONST_INT, write, ""), 3, ssa.STR_CALL, counted_bit(op), "open_with");
+  }
+  if (tag == ir.K_SIGNAL_CATCH || tag == ir.K_SIGNAL_CATCH_INTERRUPTING) {
+    // The helper takes the signal, the catcher, the return stub and the restart flag.
+    let restart = if (tag == ir.K_SIGNAL_CATCH) { 1 } else { 0 };
+    let stubs = lift_pop_push(lift_pop_push(lv, 0, ssa.SYM_ADDR, 0, "__fern_sig_catcher"), 0, ssa.SYM_ADDR, 0, "__fern_sig_return");
+    return lift_pop_push(lift_pop_push(stubs, 0, ssa.CONST_INT, restart, ""), 4, ssa.STR_CALL, counted_bit(op), "signal_catch");
   }
   if let Some(made) = lift_prod_make(k, op, lv) {
     return made;
