@@ -1,0 +1,40 @@
+// Two traits give one type a method of one name. Each impl conforms to
+// its own trait. A call through a bound runs the method of the trait of
+// that bound, also when a supertrait of the bound declares the method.
+trait Base { function (self: Self) scale(): i32; }
+trait Other { function (self: Self) scale(): string; }
+trait Sized: Base { function (self: Self) size(): i32; }
+
+struct P { x: i32 }
+struct Q { x: i32 }
+
+impl Other for P { function (self: P) scale(): string { return "p" + self.x.to_string(); } }
+impl Base for P { function (self: P) scale(): i32 { return self.x; } }
+impl Sized for P { function (self: P) size(): i32 { return 1; } }
+impl Base for Q { function (self: Q) scale(): i32 { return self.x * 2; } }
+impl Other for Q { function (self: Q) scale(): string { return "q" + self.x.to_string(); } }
+
+function through_supertrait[T: Sized](t: T): i32 {
+  return t.scale() + t.size();
+}
+
+function through_elements[T: Base](ts: T[]): i32 {
+  let n = 0;
+  for t in ts {
+    n += t.scale();
+  }
+  return n + ts[0].scale();
+}
+
+function through_other[T: Other](t: T): string {
+  return t.scale();
+}
+
+function main(): i32 {
+  print(through_supertrait(P { x: 3 }));
+  print(through_elements([P { x: 3 }, P { x: 4 }]));
+  print(through_elements([Q { x: 3 }]));
+  print(through_other(P { x: 3 }));
+  print(through_other(Q { x: 3 }));
+  return 0;
+}

@@ -1671,10 +1671,14 @@ func (c *checker) settleIndexOperand(e ast.Expr, t ast.Type) ast.Type {
 // litReceiverLocal is the literal local that a receiver of type t reads: the
 // local itself, or a local that a generic call such as `id(x)` returns.
 func (c *checker) litReceiverLocal(recv ast.Expr, t ast.Type) *litLocal {
+	_, isFloat := t.(ast.FloatType)
+	_, isInt := t.(ast.NumberType)
+	if ll := c.litPartLocal(recv); ll != nil && (isInt || isFloat) && ll.float == isFloat {
+		return ll
+	}
 	if !isPolymorphicNumeric(t) {
 		return nil
 	}
-	_, isFloat := t.(ast.FloatType)
 	if id, ok := recv.(*ast.Ident); ok {
 		if isFloat {
 			return c.litFloatIdents[id]
@@ -1698,6 +1702,24 @@ func (c *checker) litReceiverLocal(recv ast.Expr, t ast.Type) *litLocal {
 		return nil
 	}
 	return locals[0]
+}
+
+// litPartLocal is the literal part of a composite local that recv reads,
+// such as `t.0`, `p.x` or `xs[0]`.
+func (c *checker) litPartLocal(recv ast.Expr) *litLocal {
+	if fa, ok := recv.(*ast.FieldAccess); ok {
+		if ll := c.litFields[fa]; ll != nil {
+			return ll
+		}
+		if ll := c.litFloatFields[fa]; ll != nil {
+			return ll
+		}
+	}
+	id, path := c.litPlacePath(recv)
+	if id == nil || len(path) == 0 {
+		return nil
+	}
+	return c.litNestedPart(c.litCompositeReads[id], path)
 }
 
 func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, prefer []string) *litLocal {
