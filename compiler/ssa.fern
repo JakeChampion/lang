@@ -154,6 +154,11 @@ pub const BOUND: i32 = 64;
 // The address of an area of imm words in the frame.
 pub const FRAME_AREA: i32 = 65;
 
+// A string equality with a literal of at most INLINE_EQ_MAX bytes. args[0]
+// is the other string and str is the text of the literal. The emitters test
+// it inline, with no call (literal_eqs).
+pub const LIT_EQ: i32 = 66;
+
 pub function frame_cell(result: i32, cell: i32, offset: i32): SInst {
   return SInst { op: 0, ir_kind: 0, kind_tag: FRAME_CELL, result: result, args: [], imm: cell * 4096 + offset, str: "", counted: false };
 }
@@ -376,7 +381,7 @@ function carries_imm(kind: i32): boolean {
 }
 
 function carries_str(kind: i32): boolean {
-  return kind == BINARY || kind == UNARY || kind == CALL || semantic_names_symbol(kind);
+  return kind == BINARY || kind == UNARY || kind == CALL || kind == LIT_EQ || semantic_names_symbol(kind);
 }
 
 function shows_imm(ins: SInst): boolean {
@@ -508,6 +513,7 @@ const KIND_NAMES: string[] = [
   "frame_cell",  // 63
   "bound",  // 64
   "frame_area",  // 65
+  "lit_eq",  // 66
 ];
 
 // The name of each semantic kind. Semantic ids run from -1 downward, so the
@@ -5080,6 +5086,11 @@ function imm_use(ins: SInst, a: i32, konst: boolean[], c: i64, right: i32[], lef
 pub struct Literals { text: string[], len: i32[], sized: boolean[] }
 
 pub function literals(f: SFunc): Literals {
+  let l = literal_texts(f);
+  return Literals { ...l, sized: sized_eqs(f, l.len) };
+}
+
+function literal_texts(f: SFunc): Literals {
   let text: string[] = [];
   for _ in 0..f.nvals {
     text = text.append("");
@@ -5093,7 +5104,50 @@ pub function literals(f: SFunc): Literals {
       }
     }
   }
-  return Literals { text: text, len: len, sized: sized_eqs(f, len) };
+  return Literals { text: text, len: len, sized: [] };
+}
+
+// Each string equality with a literal of at most INLINE_EQ_MAX bytes becomes
+// a LIT_EQ. It reads only the other string, so the literal has no reader
+// when the compare was its only one, and it is no call.
+pub function literal_eqs(f: SFunc): SFunc {
+  if (!has_call_eq(f)) {
+    return f;
+  }
+  let l = literal_texts(f);
+  let blocks = f.blocks;
+  let changed = false;
+  for bi in 0..blocks.len() {
+    let insts = blocks[bi].insts;
+    let here = false;
+    for k in 0..insts.len() {
+      let ins = insts[k];
+      if (!call_eq(ins)) {
+        continue;
+      }
+      let lit = literal_side(l.len, ins);
+      if (lit >= 0 && l.len[ins.args[lit]] <= INLINE_EQ_MAX) {
+        insts = insts.with(k, SInst { ...ins, kind_tag: LIT_EQ, args: [ins.args[1 - lit]], str: l.text[ins.args[lit]] });
+        here = true;
+      }
+    }
+    if (here) {
+      blocks = blocks.with(bi, SBlock { ...blocks[bi], insts: insts });
+      changed = true;
+    }
+  }
+  return if (changed) { prune_dead(SFunc { ...f, blocks: blocks }) } else { f };
+}
+
+function has_call_eq(f: SFunc): boolean {
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if (call_eq(ins)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // A compare is sized when its block has one predecessor, and that predecessor
@@ -5111,7 +5165,7 @@ function sized_eqs(f: SFunc, len: i32[]): boolean[] {
       if (!text_eq(ins)) {
         continue;
       }
-      let lit = if (len[ins.args[1]] >= 0) { 1 } else if (len[ins.args[0]] >= 0) { 0 } else { -1 };
+      let lit = literal_side(len, ins);
       if (lit < 0) {
         continue;
       }
@@ -5120,12 +5174,23 @@ function sized_eqs(f: SFunc, len: i32[]): boolean[] {
         defs = inst_defs(f);
       }
       let p = position_of(at, blk.preds[0]);
-      if (p >= 0 && length_guard(defs, f.blocks[p].term, blk.id, ins.args[1 - lit], len[ins.args[lit]])) {
+      let n = if (ins.kind_tag == LIT_EQ) { ins.str.len() } else { len[ins.args[lit]] };
+      if (p >= 0 && length_guard(defs, f.blocks[p].term, blk.id, ins.args[1 - lit], n)) {
         sized = sized.with(ins.result, true);
       }
     }
   }
   return sized;
+}
+
+// The position of the literal operand of a string equality, or -1 when
+// neither operand is a literal. The literal of a LIT_EQ is past its one
+// operand.
+function literal_side(len: i32[], ins: SInst): i32 {
+  if (ins.kind_tag == LIT_EQ) {
+    return 1;
+  }
+  return if (len[ins.args[1]] >= 0) { 1 } else if (len[ins.args[0]] >= 0) { 0 } else { -1 };
 }
 
 // Whether `t` reaches block `id` only when `str_len(x) == n`.
@@ -5157,6 +5222,9 @@ pub struct EqLiteral { other: i32, text: string, sized: boolean }
 
 pub function eq_literal(l: Literals, ins: SInst): EqLiteral {
   let sized = l.sized[ins.result];
+  if (ins.kind_tag == LIT_EQ) {
+    return EqLiteral { other: 0, text: ins.str, sized: sized };
+  }
   if (l.len[ins.args[1]] >= 0) {
     return EqLiteral { other: 0, text: l.text[ins.args[1]], sized: sized };
   }
@@ -12508,7 +12576,7 @@ function inst_has_effect(k: i32): boolean {
   if (k < PRINT) {
     return k == PARAM || k == CALL || k == CALL_INDIRECT || k == ALLOC || k == STORE_ELEM || k == CONCAT;
   }
-  return k != SELECT && k != CARRY && k != LD_AT && k != FN_ADDR && k != SHAPE_ADDR && k != STR_LIT && k != LD_IDX && k != LD_SUM && k != AGG_LIT && k != SYM_ADDR && k != TERNARY && k != FRAME_CELL;
+  return k != SELECT && k != CARRY && k != LD_AT && k != FN_ADDR && k != SHAPE_ADDR && k != STR_LIT && k != LD_IDX && k != LD_SUM && k != AGG_LIT && k != SYM_ADDR && k != TERNARY && k != FRAME_CELL && k != LIT_EQ;
 }
 
 function prune_roots(f: SFunc): i32[] {
@@ -12888,6 +12956,10 @@ pub function view_count(views: i32[]): i32 {
 
 // A string equality, which the emitters compare inline or call the runtime for.
 pub function text_eq(ins: SInst): boolean {
+  return ins.kind_tag == LIT_EQ || call_eq(ins);
+}
+
+function call_eq(ins: SInst): boolean {
   return ins.kind_tag == STR_CALL && ins.str == "str_eq" && ins.args.len() == 2;
 }
 

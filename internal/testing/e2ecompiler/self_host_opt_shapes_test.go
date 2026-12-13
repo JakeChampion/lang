@@ -407,7 +407,7 @@ function main(): i32 { return pick(true, 7) + pick(false, 9); }
 enum Ty { Named(string), Other(i32) }
 @noinline function is_stream(t: Ty): boolean {
     if let Ty.Named(s) = t {
-        return s == "Reader" || s == "Writer";
+        return s == "ReaderOfManyStreams" || s == "Writer";
     }
     return false;
 }
