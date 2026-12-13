@@ -16,20 +16,22 @@ func heapBumpGrowthSrc(n string) string {
         sum = sum + row[0];
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
 const heapBumpZeroSrc = `function main(): i32 {
-    return (__heap_bump_bytes() as i32);
+    print((__heap_bump_bytes() as i32).to_string());
+    return 0;
 }`
 
 func TestX86_64HeapBumpBounded(t *testing.T) {
-	if _, code := compileAndRunX86_64FreeOn(t, heapBumpZeroSrc); code != 0 {
-		t.Errorf("no-alloc program should report 0 bump bytes, got %d", code)
+	if got := heapWorkingSet(t, compileAndRunX86_64FreeOn, heapBumpZeroSrc); got != 0 {
+		t.Errorf("no-alloc program should report 0 bump bytes, got %d", got)
 	}
-	small := mustRunX86_64FreeOn(t, heapBumpGrowthSrc("50"))
-	large := mustRunX86_64FreeOn(t, heapBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, heapBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, heapBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d (a leak would grow with N)", small, large)
 	}
@@ -39,11 +41,11 @@ func TestX86_64HeapBumpBounded(t *testing.T) {
 }
 
 func TestArm64HeapBumpBounded(t *testing.T) {
-	if _, code := compileAndRunArm64FreeOn(t, heapBumpZeroSrc); code != 0 {
-		t.Errorf("no-alloc program should report 0 bump bytes, got %d", code)
+	if got := heapWorkingSet(t, compileAndRunArm64FreeOn, heapBumpZeroSrc); got != 0 {
+		t.Errorf("no-alloc program should report 0 bump bytes, got %d", got)
 	}
-	small := mustRunArm64FreeOn(t, heapBumpGrowthSrc("50"))
-	large := mustRunArm64FreeOn(t, heapBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, heapBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, heapBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -53,11 +55,11 @@ func TestArm64HeapBumpBounded(t *testing.T) {
 }
 
 func TestWASMHeapBumpBounded(t *testing.T) {
-	if got := runWasm(t, heapBumpZeroSrc); got != 0 {
+	if got := heapWorkingSet(t, runWasmOutput, heapBumpZeroSrc); got != 0 {
 		t.Errorf("no-alloc program should report 0 bump bytes, got %d", got)
 	}
-	small := runWasm(t, heapBumpGrowthSrc("50"))
-	large := runWasm(t, heapBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, heapBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, heapBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}

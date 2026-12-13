@@ -42,7 +42,8 @@ function main(): i32 {
         i = i + 1;
     }
     if (t < 0) { return t; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -81,8 +82,8 @@ func TestX86_64NestedEnumScrutineeReclaim(t *testing.T) {
 	if _, code := compileAndRunX86_64FreeOn(t, nestedEnumScrutineeUnderflowSrc); code != 0 {
 		t.Errorf("nested enum scrutinee reclaim: code=%d (99=wrong value, >0=over-release)", code)
 	}
-	small := mustRunX86_64FreeOn(t, nestedEnumScrutineeBumpSrc("50"))
-	large := mustRunX86_64FreeOn(t, nestedEnumScrutineeBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, nestedEnumScrutineeBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, nestedEnumScrutineeBumpSrc("5000"))
 	if small != large {
 		t.Errorf("nested scrutinee bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -103,16 +104,16 @@ func TestArm64NestedEnumScrutineeReclaim(t *testing.T) {
 	if _, code := compileAndRunArm64FreeOn(t, nestedEnumScrutineeUnderflowSrc); code != 0 {
 		t.Errorf("nested enum scrutinee reclaim: code=%d (99=wrong value, >0=over-release)", code)
 	}
-	small := mustRunArm64FreeOn(t, nestedEnumScrutineeBumpSrc("50"))
-	large := mustRunArm64FreeOn(t, nestedEnumScrutineeBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, nestedEnumScrutineeBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, nestedEnumScrutineeBumpSrc("5000"))
 	if small != large {
 		t.Errorf("nested scrutinee bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
 }
 
 func TestWASMNestedEnumScrutineeReclaim(t *testing.T) {
-	small := runWasm(t, nestedEnumScrutineeBumpSrc("50"))
-	large := runWasm(t, nestedEnumScrutineeBumpSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, nestedEnumScrutineeBumpSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, nestedEnumScrutineeBumpSrc("5000"))
 	if small != large {
 		t.Errorf("nested scrutinee bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}

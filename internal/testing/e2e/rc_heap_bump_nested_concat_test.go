@@ -15,7 +15,8 @@ func nestedConcatBumpSrc(n string) string {
         acc = acc + (a + b + a + b).len();
         i = i + 1;
     }
-    return ((__heap_bump_bytes() as i32) - before) + (acc - acc);
+    print((((__heap_bump_bytes() as i32) - before) + (acc - acc)).to_string());
+    return 0;
 }`
 }
 
@@ -37,8 +38,8 @@ const nestedConcatUnderflowSrc = `function main(): i32 {
 }`
 
 func TestX86_64NestedConcatReclaim(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, nestedConcatBumpSrc("5000"))
-	large := mustRunX86_64FreeOn(t, nestedConcatBumpSrc("50000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, nestedConcatBumpSrc("5000"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, nestedConcatBumpSrc("50000"))
 	if small != large {
 		t.Errorf("nested-concat bump should be bounded: N=5000 -> %d, N=50000 -> %d", small, large)
 	}
@@ -48,8 +49,8 @@ func TestX86_64NestedConcatReclaim(t *testing.T) {
 }
 
 func TestArm64NestedConcatReclaim(t *testing.T) {
-	small := mustRunArm64FreeOn(t, nestedConcatBumpSrc("5000"))
-	large := mustRunArm64FreeOn(t, nestedConcatBumpSrc("50000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, nestedConcatBumpSrc("5000"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, nestedConcatBumpSrc("50000"))
 	if small != large {
 		t.Errorf("nested-concat bump should be bounded: N=5000 -> %d, N=50000 -> %d", small, large)
 	}
@@ -59,8 +60,8 @@ func TestArm64NestedConcatReclaim(t *testing.T) {
 }
 
 func TestWASMNestedConcatReclaim(t *testing.T) {
-	small := runWasm(t, nestedConcatBumpSrc("5000"))
-	large := runWasm(t, nestedConcatBumpSrc("50000"))
+	small := heapWorkingSet(t, runWasmOutput, nestedConcatBumpSrc("5000"))
+	large := heapWorkingSet(t, runWasmOutput, nestedConcatBumpSrc("50000"))
 	if small != large {
 		t.Errorf("nested-concat bump should be bounded: N=5000 -> %d, N=50000 -> %d", small, large)
 	}

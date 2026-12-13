@@ -14,7 +14,8 @@ function main(): i32 {
     let i: i32 = 0;
     while (i < ` + n + `) { s = s.emit(i); i = i + 1; }
     if (s.cur.insts.len() != ` + n + `) { return 999; }
-    return ((__heap_bump_bytes() as i32) - before) / 64;
+    print((((__heap_bump_bytes() as i32) - before) / 64).to_string());
+    return 0;
 }`
 }
 
@@ -52,7 +53,8 @@ function main(): i32 {
     while (i < ` + n + `) { a = a.step(i); i = i + 1; }
     if (a.xs.len() != ` + n + `) { return 999; }
     if (a.tag.len() != 8) { return 998; }
-    return ((__heap_bump_bytes() as i32) - before) / 64;
+    print((((__heap_bump_bytes() as i32) - before) / 64).to_string());
+    return 0;
 }`
 }
 
@@ -91,8 +93,8 @@ func TestX86_64SelfReassignFieldSound(t *testing.T) {
 }
 
 func TestX86_64SelfReassignStringFieldBounded(t *testing.T) {
-	_, n1 := compileAndRunX86_64FreeOn(t, selfReassignStringFieldBumpSrc("200"))
-	_, n2 := compileAndRunX86_64FreeOn(t, selfReassignStringFieldBumpSrc("400"))
+	n1 := heapWorkingSet(t, compileAndRunX86_64FreeOn, selfReassignStringFieldBumpSrc("200"))
+	n2 := heapWorkingSet(t, compileAndRunX86_64FreeOn, selfReassignStringFieldBumpSrc("400"))
 	assertSubQuadratic(t, "x86-64-linux", n1, n2)
 }
 
@@ -106,14 +108,14 @@ func TestArm64SelfReassignFieldSound(t *testing.T) {
 }
 
 func TestArm64SelfReassignStringFieldBounded(t *testing.T) {
-	_, n1 := compileAndRunArm64FreeOn(t, selfReassignStringFieldBumpSrc("200"))
-	_, n2 := compileAndRunArm64FreeOn(t, selfReassignStringFieldBumpSrc("400"))
+	n1 := heapWorkingSet(t, compileAndRunArm64FreeOn, selfReassignStringFieldBumpSrc("200"))
+	n2 := heapWorkingSet(t, compileAndRunArm64FreeOn, selfReassignStringFieldBumpSrc("400"))
 	assertSubQuadratic(t, "arm64-linux", n1, n2)
 }
 
 func TestWASMSelfReassignFieldBounded(t *testing.T) {
-	n1 := runWasm(t, selfReassignFieldBumpSrc("200"))
-	n2 := runWasm(t, selfReassignFieldBumpSrc("400"))
+	n1 := heapWorkingSet(t, runWasmOutput, selfReassignFieldBumpSrc("200"))
+	n2 := heapWorkingSet(t, runWasmOutput, selfReassignFieldBumpSrc("400"))
 	assertSubQuadratic(t, "wasm32-wasi", n1, n2)
 	if got := runWasm(t, selfReassignFieldSoundSrc); got != 0 {
 		t.Errorf("string-free accumulator: got %d, want 0", got)
@@ -121,8 +123,8 @@ func TestWASMSelfReassignFieldBounded(t *testing.T) {
 	if got := runWasm(t, selfReassignStringFieldSoundSrc); got != 0 {
 		t.Errorf("string-field accumulator: got %d, want 0 (UAF regression guard)", got)
 	}
-	sn1 := runWasm(t, selfReassignStringFieldBumpSrc("200"))
-	sn2 := runWasm(t, selfReassignStringFieldBumpSrc("400"))
+	sn1 := heapWorkingSet(t, runWasmOutput, selfReassignStringFieldBumpSrc("200"))
+	sn2 := heapWorkingSet(t, runWasmOutput, selfReassignStringFieldBumpSrc("400"))
 	assertSubQuadratic(t, "wasm string-field", sn1, sn2)
 	if got := runWasm(t, ssaAccumSoundSrc); got != 0 {
 		t.Errorf("threaded-param accumulator: got %d, want 0 (over-release)", got)
