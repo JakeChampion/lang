@@ -14687,6 +14687,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				lt = c.postSettleType(n.Left, lt)
 			}
 		}
+		if c.readsFloatLitLocal(n.Left, lt) && c.i32LiteralOperand(n.Right, rt) {
+			c.settleFloat(n.Right, lt.(ast.FloatType))
+			rt = lt
+		}
+		if c.readsFloatLitLocal(n.Right, rt) && c.i32LiteralOperand(n.Left, lt) {
+			c.settleFloat(n.Left, rt.(ast.FloatType))
+			lt = rt
+		}
 		if isOpenProj(lt) || isOpenProj(rt) {
 			if t, open := openProjOperator(n.Op); open {
 				return t
@@ -15230,6 +15238,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if isFloat(result) {
 			n.IsFloat = true
 		}
+		if c.readsIntArrayMadeFloat(n.Then, result) || c.readsIntArrayMadeFloat(n.Else, result) {
+			c.errfCode(n.P, "E031", "if-expression branches differ: %s vs %s", tt, et)
+		}
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
 		return result
@@ -15244,6 +15255,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		result = c.floatArmsType(result, bodies...)
+		for _, arm := range n.Arms {
+			if arm != nil && c.readsIntArrayMadeFloat(arm.Body, result) {
+				c.errfCode(arm.P, "E031", "match arms have incompatible types: %s vs %s", result, c.armOwnType(arm.Body))
+			}
+		}
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
 		return result
@@ -15919,6 +15935,46 @@ func (c *checker) settleCompositeArm(e, arm ast.Expr, hint ast.Type) {
 	}
 }
 
+// readsIntArrayMadeFloat reports whether arm yields an integer literal local
+// with an integer part inside an array that join makes a float. A branch can
+// rebuild a tuple, but a stored array keeps its element type.
+func (c *checker) readsIntArrayMadeFloat(arm ast.Expr, join ast.Type) bool {
+	for _, leaf := range valueLeaves(arm) {
+		id, ok := leaf.(*ast.Ident)
+		if !ok || c.litCompositeReads[id] == nil {
+			continue
+		}
+		decl := c.litCompositeReads[id]
+		for _, ll := range c.litNestedOf[decl] {
+			if !ll.float && pathCrossesArray(decl.Type, ll.path) && isFloat(typeAt(join, ll.path)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// armOwnType is the declared type of the literal local that arm yields.
+func (c *checker) armOwnType(arm ast.Expr) ast.Type {
+	for _, leaf := range valueLeaves(arm) {
+		if id, ok := leaf.(*ast.Ident); ok && c.litCompositeReads[id] != nil {
+			return c.litCompositeReads[id].Type
+		}
+	}
+	return nil
+}
+
+// pathCrossesArray reports whether path goes through an array of t.
+func pathCrossesArray(t ast.Type, path []int) bool {
+	for i := range path {
+		if _, ok := t.(ast.ArrayType); ok {
+			return true
+		}
+		t = typeAt(t, path[i:i+1])
+	}
+	return false
+}
+
 // valueLeaves is the values that e yields: a block yields its tail, and a
 // value if or match yields the values of its branches.
 func valueLeaves(e ast.Expr) []ast.Expr {
@@ -15993,6 +16049,12 @@ func floatPartsOf(hint, join ast.Type) ast.Type {
 			elems[i] = floatPartsOf(h.Elems[i], j.Elems[i])
 		}
 		return ast.TupleType{Elems: elems}
+	case ast.ArrayType:
+		j, ok := join.(ast.ArrayType)
+		if !ok {
+			return hint
+		}
+		return ast.ArrayType{Elem: floatPartsOf(h.Elem, j.Elem)}
 	case ast.EnumType:
 		j, ok := join.(ast.EnumType)
 		if !ok || j.Name != h.Name || len(j.Args) != len(h.Args) {
@@ -16092,17 +16154,17 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 			c.settleGenericCallByHint(call, hint)
 		} else if ie, ok := e.(*ast.IfExpr); ok {
 			if ie.Then != nil {
-				c.settleNumeric(ie.Then, hint)
+				c.settleCompositeArm(ie, ie.Then, hint)
 			}
 			if ie.Else != nil {
-				c.settleNumeric(ie.Else, hint)
+				c.settleCompositeArm(ie, ie.Else, hint)
 			}
 		} else if me, ok := e.(*ast.MatchExpr); ok {
 			for _, arm := range me.Arms {
 				if arm == nil {
 					continue
 				}
-				c.settleNumeric(arm.Body, hint)
+				c.settleCompositeArm(me, arm.Body, hint)
 			}
 		}
 	case ast.SliceType:
@@ -17310,6 +17372,24 @@ func commonIntegerWidth(lt, rt ast.Type) (ast.NumberType, bool) {
 	}
 	return rn, true
 }
+
+// readsFloatLitLocal reports whether e, of type t, is an open float tree that
+// reads a float literal local. An integer literal beside it takes its type.
+func (c *checker) readsFloatLitLocal(e ast.Expr, t ast.Type) bool {
+	if ft, ok := t.(ast.FloatType); !ok || !ft.Polymorphic {
+		return false
+	}
+	locals, open := c.litFloatTreeLocals(e, nil)
+	return open && len(locals) > 0
+}
+
+// i32LiteralOperand reports whether e, of type t, is an integer literal tree
+// that fits i32 and reads no literal local.
+func (c *checker) i32LiteralOperand(e ast.Expr, t ast.Type) bool {
+	n, ok := t.(ast.NumberType)
+	return ok && n.Polymorphic && c.intLiteralTree(e) && c.polymorphicIntDefault(e).Width == 32
+}
+
 func (c *checker) requireFloat(p ast.Position, t ast.Type, op string) {
 	if t == nil {
 		return

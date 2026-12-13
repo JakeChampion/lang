@@ -34,3 +34,30 @@ func TestFloatLiteralLocalSettlesAtItsFirstUse(t *testing.T) {
 		})
 	}
 }
+
+// An integer literal beside an operand that reads a float literal local takes
+// the float type of that local, as it does beside a declared float.
+func TestIntegerLiteralTakesAFloatLiteralLocal(t *testing.T) {
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"right operand", "function main(): i32 { let x = 2.5; let y = x / 2; let z: f32 = y; return 0; }\n", ""},
+		{"left operand", "function main(): i32 { let x = 2.5; let b = 3 > x; let w: f32 = x; return 0; }\n", ""},
+		{"tree operand", "function main(): i32 { let x = 0.5; let y = (x + 1.0) * -(2 + 1); let z: f32 = y; return 0; }\n", ""},
+		{"tuple part", "function main(): i32 { let t = (2.5, 1); let y = t.0 / 2; let z: f32 = t.0; return 0; }\n", ""},
+		{"array element", "function main(): i32 { let a = [2.5]; let y = a[0] / 2; return 0; }\n", ""},
+		{"payload", "function main(): i32 { let o = Some(2.5); let y = match (o) { Some(v) => v / 2, None => 0.0 }; return 0; }\n", ""},
+		{"call operand", "function id[T](x: T): T { return x; }\nfunction main(): i32 { let y = id(2.5) / 2; return 0; }\n", "E009"},
+		{"copy settles the local", "function main(): i32 { let x = 0.1; let y = x / 2; let z: f64 = y; let w: f32 = x; return 0; }\n", "E003"},
+		{"integer literal local", "function main(): i32 { let x = 2.5; let n = 2; let y = x / n; return 0; }\n", "E009"},
+		{"wide literal", "function main(): i32 { let x = 2.5; let y = x / 3000000000; return 0; }\n", "E009"},
+		{"two literals", "function main(): i32 { let y = 2.5 / 2; return 0; }\n", "E009"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

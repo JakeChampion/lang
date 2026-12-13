@@ -1457,6 +1457,13 @@ func (c *checker) litFloatTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, 
 		if ll := c.litFloatFields[x]; ll != nil {
 			return append(acc, ll), true
 		}
+		if ll := c.litFloatPlaceLocal(x); ll != nil {
+			return append(acc, ll), true
+		}
+	case *ast.Index:
+		if ll := c.litFloatPlaceLocal(x); ll != nil {
+			return append(acc, ll), true
+		}
 	case *ast.Unary:
 		if x.Op == "-" || x.Op == "+" {
 			return c.litFloatTreeLocals(x.Operand, acc)
@@ -1598,6 +1605,19 @@ func (c *checker) litPlaceLocal(e ast.Expr) *litLocal {
 		return nil
 	}
 	if ll := c.litNestedPart(c.litCompositeReads[id], path); ll != nil && !ll.float {
+		return ll
+	}
+	return nil
+}
+
+// litFloatPlaceLocal is the float part of a literal tuple or array local that
+// e reads, such as `t.0` or `a[0]`.
+func (c *checker) litFloatPlaceLocal(e ast.Expr) *litLocal {
+	id, path := c.litPlacePath(e)
+	if id == nil || len(path) == 0 {
+		return nil
+	}
+	if ll := c.litNestedPart(c.litCompositeReads[id], path); ll != nil && ll.float {
 		return ll
 	}
 	return nil

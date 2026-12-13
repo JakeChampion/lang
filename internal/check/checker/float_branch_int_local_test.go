@@ -77,6 +77,30 @@ func TestNestedValueIsABranchOfItsValue(t *testing.T) {
 	}
 }
 
+// A stored array keeps its element type, so a float branch or a float place
+// does not make an integer literal array local a float array.
+func TestIntegerArrayLocalStaysAnIntegerArray(t *testing.T) {
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"float array place", "function main(): i32 { let c = false; let p = [5]; let q: f32[] = if (c) { [3] } else { p }; return 0; }\n", "E003"},
+		{"wide literal branch", "function main(): i32 { let c = false; let p = [5]; let q: f32[] = if (c) { [3000000000] } else { p }; return 0; }\n", "E003"},
+		{"float branch", "function main(): i32 { let c = false; let p = [5]; let q = if (c) { [3.5] } else { p }; return 0; }\n", "E031"},
+		{"float branch at a float place", "function main(): i32 { let c = false; let p = [5]; let q: f64[] = if (c) { [3.5] } else { p }; return 0; }\n", "E031"},
+		{"float match arm", "function main(): i32 { let c = false; let p = [5]; let q = match (c) { true => [2.5], false => p }; return 0; }\n", "E031"},
+		{"nested array", "function main(): i32 { let c = false; let p = [[5]]; let q = if (c) { [[3.5]] } else { p }; return 0; }\n", "E031"},
+		{"integer branch settles the local", "function main(): i32 { let c = false; let p = [5]; let q = if (c) { [3000000000] } else { p }; let r: i64[] = p; return 0; }\n", ""},
+		{"float literal branches", "function main(): i32 { let c = false; let q: f32[] = if (c) { [3.5] } else { [2] }; return 0; }\n", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
 // A float part of a tuple or enum branch that reads an integer literal local
 // is an f64.
 func TestFloatBranchPartReadsAnIntegerLocalAsAFloat(t *testing.T) {
