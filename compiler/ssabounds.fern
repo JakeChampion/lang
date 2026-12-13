@@ -672,7 +672,21 @@ function learn(g: Graph, cond: i32, truth: boolean, hops: i32): Graph {
   if (c.op == ast.OP_EQ && truth || c.op == ast.OP_NE && !truth) {
     return fact(fact(g, x, y, true, false), y, x, true, false);
   }
+  if (c.op != ast.OP_NE && c.op != ast.OP_EQ) {
+    return g;
+  }
+  // A length that is not 0 is above 0.
+  if (zero_and_length(g, y, x)) {
+    return fact(g, y, x, true, true);
+  }
+  if (zero_and_length(g, x, y)) {
+    return fact(g, x, y, true, true);
+  }
   return g;
+}
+
+function zero_and_length(g: Graph, zero: i32, len: i32): boolean {
+  return is_const(g, zero) && const_value(g, zero) == 0 && is_length(g, len);
 }
 
 // A strict unsigned guard against a valid length also rejects signed negatives.
@@ -1120,6 +1134,14 @@ function below(g: Graph, b: i32, x: i32, base: i32, assume: i32[], steps: i32): 
   if (binary(d, ast.OP_ADD) && plus_fits(g, b, d, base, 0)) {
     return true;
   }
+  // y & m is at most m when m is not negative.
+  if (binary(d, ast.OP_AND)) {
+    for m in d.args {
+      if (nonneg(g, b, m, [], steps - 1) && below(g, b, m, base, assume, steps - 1)) {
+        return true;
+      }
+    }
+  }
   // Each phi in `assume` is assumed below or at most the length.
   let hi = midpoint_hi(g, b, x, [], depth() + 1);
   if (hi >= 0 && (assumed(assume, ssa.copy_root(g.defs, hi)) || is_length_of(g, hi, base) || phi_at_most_length(g, hi, base, assume, steps - 1) || below(g, b, hi, base, assume, steps - 1))) {
@@ -1274,6 +1296,9 @@ function nonneg(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): boolean {
     }
   }
   if (binary(d, ast.OP_SUB) && is_const(g, d.args[1]) && const_value(g, d.args[1]) > 0 && phi_at_least(g, d.args[0], const_value(g, d.args[1]), assume, steps - 1)) {
+    return true;
+  }
+  if (binary(d, ast.OP_AND) && (nonneg(g, b, d.args[0], assume, steps - 1) || nonneg(g, b, d.args[1], assume, steps - 1))) {
     return true;
   }
   if (d.kind_tag == ssa.PHI && g.i32s[x]) {
