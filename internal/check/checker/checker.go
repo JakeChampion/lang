@@ -4461,7 +4461,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			prog.Impls = append(prog.Impls, &ast.ImplDecl{
 				P: sd.P, Trait: dn, TraitPos: sd.P, Type: recvType, TypePos: sd.P,
 				MethodNames: []string{method.Name}, SourceModule: sd.SourceModule,
-				TypeParams: implTypeParams,
+				TypeParams: implTypeParams, Bounds: deriveBounds(implTypeParams, dn),
 			})
 		}
 	}
@@ -4539,7 +4539,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			prog.Impls = append(prog.Impls, &ast.ImplDecl{
 				P: ed.P, Trait: dn, TraitPos: ed.P, Type: recvType, TypePos: ed.P,
 				MethodNames: []string{method.Name}, SourceModule: ed.SourceModule,
-				TypeParams: implTypeParams,
+				TypeParams: implTypeParams, Bounds: deriveBounds(implTypeParams, dn),
 			})
 		}
 	}
@@ -4898,10 +4898,20 @@ func bindDeriveTypeParams(method *ast.FuncDecl, typeParams []string, trait strin
 		return
 	}
 	method.TypeParams = typeParams
-	method.Bounds = make(map[string][]string, len(typeParams))
-	for _, tp := range typeParams {
-		method.Bounds[tp] = []string{trait}
+	method.Bounds = deriveBounds(typeParams, trait)
+}
+
+// deriveBounds bounds each type parameter of a derived impl by the derived
+// trait: Box[T] derives Eq only where T has Eq.
+func deriveBounds(typeParams []string, trait string) map[string][]string {
+	if len(typeParams) == 0 {
+		return nil
 	}
+	bounds := make(map[string][]string, len(typeParams))
+	for _, tp := range typeParams {
+		bounds[tp] = []string{trait}
+	}
+	return bounds
 }
 
 func synthEnumEq(ed *ast.EnumDecl, recv ast.EnumType) *ast.FuncDecl {

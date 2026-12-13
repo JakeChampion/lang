@@ -360,6 +360,7 @@ derive_from_json_import_alias                        0
 derive_from_json_shapes                              0
 derive_json                                          0
 derive_multi_payload                                 0
+derived_traits_on_generic_instances                  0
 destructure_repeated_discards                        0
 destructure_repeated_discards_in_param               0
 destructure_tuple_and_struct_forms                   0

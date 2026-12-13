@@ -2012,7 +2012,7 @@ function (s: Scope) trait_holds(t: typeinfo.Type, tr: string): boolean {
     }
   }
   let recv = cmp_method_receiver(t);
-  return recv.len() > 0 && derives_trait(s, recv, tr);
+  return recv.len() > 0 && derives_instance(s, t, recv, tr);
 }
 
 // operator_trait_hint is the E009 advice for an operator on a nominal type
@@ -3064,6 +3064,21 @@ function derives_trait(s: Scope, tyname: string, tr: string): boolean {
   return false;
 }
 
+// derives_instance says whether the type tyname derives tr and t, an
+// instance of it, has tr in each type argument.
+function derives_instance(s: Scope, t: typeinfo.Type, tyname: string, tr: string): boolean {
+  for sd in s.structs.structs {
+    if (sd.name == tyname || sd.enum_owner == tyname) {
+      for derive in sd.derives {
+        if (parser.derive_simple_name(derive) == tr) {
+          return derived_args_hold(s, t, derive, sd.module);
+        }
+      }
+    }
+  }
+  return false;
+}
+
 function conforms_to_dyn_trait(s: Scope, from: typeinfo.Type, tyname: string, tr: string): boolean {
   let key = util.base_type_name(tr);
   let implemented = false;
@@ -3075,7 +3090,7 @@ function conforms_to_dyn_trait(s: Scope, from: typeinfo.Type, tyname: string, tr
       implemented = true;
     }
   }
-  return !implemented && derives_trait(s, tyname, parser.derive_simple_name(key));
+  return !implemented && derives_instance(s, from, tyname, parser.derive_simple_name(key));
 }
 
 // impl_pins reports whether the implementation gives the trait, for the type
@@ -3383,7 +3398,7 @@ function type_implements(s: Scope, t: typeinfo.Type, base: string, module: strin
       return impl_bounds_hold(s, imp, t);
     }
   }
-  return derives_bound(s, tn, base, module);
+  return derives_bound(s, t, tn, base, module);
 }
 
 // impl_bounds_hold says whether the parametric impl imp covers t: its type
@@ -3446,18 +3461,40 @@ function impl_type_name(t: typeinfo.Type): string {
   return receiver_namespace(util.base_type_name(type_label(t)));
 }
 
-function derives_bound(s: Scope, tyname: string, base: string, module: string): boolean {
+// A derive on a generic type covers an instance only when each type
+// argument has the derived trait too: Box[T] derives Eq, Box[Cell[i32]] has
+// no Eq.
+function derives_bound(s: Scope, t: typeinfo.Type, tyname: string, base: string, module: string): boolean {
   for sd in s.structs.structs {
     if (sd.name == tyname || sd.enum_owner == tyname) {
       for derive in sd.derives {
         let name = parser.derive_simple_name(derive);
         if (bound_names_trait(base, module, name, spelling_qualifier(derive, name))) {
-          return true;
+          return derived_args_hold(s, t, base, module);
         }
       }
     }
   }
   return false;
+}
+
+function derived_args_hold(s: Scope, t: typeinfo.Type, base: string, module: string): boolean {
+  for arg in applied_type_args(t) {
+    if (!type_implements(s, arg, base, module)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function applied_type_args(t: typeinfo.Type): typeinfo.Type[] {
+  if let typeinfo.TypeStruct(st) = t {
+    return st.args;
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    return u.args;
+  }
+  return [];
 }
 
 function spelling_qualifier(spelling: string, name: string): string {
@@ -3632,6 +3669,9 @@ function (s: Scope) array_receiver_mismatch(obj: ast.Expr, recv: typeinfo.Type, 
 // The declared receiver of `m` when it does not take `recv`: a method
 // declared for `Box[i32]` does not take a `Box[string]`.
 function (s: Scope) receiver_mismatch(obj: ast.Expr, recv: typeinfo.Type, m: MethodSig): Option[string] {
+  if (s.bare_generic_receiver(m.receiver_type)) {
+    return None;
+  }
   let rb = receiver_binding(m, [], recv, s);
   let want = type_from_ref_subst(parser.parse_type_ref(m.receiver_type), rb.names, rb.types, s.type_names());
   if (is_unknown(want) || bound_arg_accepts(obj, recv, want, s)) {
@@ -3640,10 +3680,22 @@ function (s: Scope) receiver_mismatch(obj: ast.Expr, recv: typeinfo.Type, m: Met
   return Some(m.receiver_type);
 }
 
+// A receiver spelled `Box` for a generic `Box[T]` takes every instance, as a
+// derived method does.
+function (s: Scope) bare_generic_receiver(spelling: string): boolean {
+  if (util.base_type_name(spelling) != spelling) {
+    return false;
+  }
+  return struct_type_params(s, spelling).len() > 0 || union_type_params(s, spelling).len() > 0;
+}
+
 // A struct literal receiver checked against the receiver `m` declares, as an
 // argument is checked against its parameter.
 function (s: Scope) receiver_literal_diags(obj: ast.Expr, recv: typeinfo.Type, m: MethodSig): util.Diag[] {
   let none: util.Diag[] = [];
+  if (s.bare_generic_receiver(m.receiver_type)) {
+    return none;
+  }
   if let ast.ExprStructLit(_) = obj {
     let rb = receiver_binding(m, [], recv, s);
     let want = type_from_ref_subst(parser.parse_type_ref(m.receiver_type), rb.names, rb.types, s.type_names());
