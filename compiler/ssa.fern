@@ -4024,8 +4024,8 @@ pub function positions_of(blocks: SBlock[]): i32[] {
 }
 
 // The number of edges that leave a terminator. Two edges can reach one block.
-// `edge_count` and `successor_id` are the only functions that read the
-// targets of a terminator.
+// `edge_count`, `successor_id` and `distinct_successor` are the only
+// functions that read the targets of a terminator.
 pub function edge_count(t: STerm): i32 {
   if (t.kind_tag == TERM_BR) {
     return 1;
@@ -4070,6 +4070,15 @@ pub function edge_to(t: STerm, id: i32): i32 {
 
 // The block that edge `which` reaches, or -1 when an earlier edge reaches it.
 pub function distinct_successor(t: STerm, which: i32): i32 {
+  if (t.kind_tag == TERM_BR) {
+    return if (which == 0) { t.target } else { -1 };
+  }
+  if (t.kind_tag == TERM_BRIF) {
+    if (which == 0) {
+      return t.t;
+    }
+    return if (which == 1 && t.f != t.t) { t.f } else { -1 };
+  }
   let id = successor_id(t, which);
   if (id < 0) {
     return -1;
