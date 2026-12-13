@@ -133,6 +133,9 @@ func TestLiteralPartsOfACompositeSettleAtFirstUse(t *testing.T) {
 		{"composite locals in an if let", "struct P[T] { x: T }\nfunction main(): i32 { let o = Some(1); let p = P { x: 5 }; let q: P[i64] = if let Some(v) = o { p } else { P { x: 3 } }; let t = (5, 6); let u: (i64, u8) = if let Some(v) = o { t } else { (1, 2) }; let a = [5]; let b: i64[] = if let Some(v) = o { a } else if let None = o { [1] } else { [2] }; return 0; }\n", ""},
 		{"a composite local in an if let settles once", "struct P[T] { x: T }\nfunction main(): i32 { let o = Some(1); let p = P { x: 5 }; let q: P[i64] = if let Some(v) = o { p } else { P { x: 3 } }; let r: P[i32] = p; return 0; }\n", "E003"},
 		{"else if let chain of a typed binding", "function main(): i32 { let o: Option[i32] = Some(1); let q: f32 = if let None = o { 1 } else if let Some(v) = o { v } else { 3 }; return 0; }\n", "E003"},
+		{"constructor branches with a wide literal", "function main(): i32 { let c = true; let q = if (c) { Some(5) } else { Some(3000000000) }; let r = if (c) { Some(3000000000) } else { None }; let k = if (c) { Ok(3000000000) } else { Err(\"e\") }; return 0; }\n", ""},
+		{"constructors in an array with a wide literal", "function main(): i32 { let a = [Some(5), Some(3000000000)]; return 0; }\n", ""},
+		{"a declared instance checks a wide constructor branch", "function main(): i32 { let c = true; let q: Option[i32] = if (c) { Some(5) } else { Some(3000000000) }; return 0; }\n", "E047"},
 		{"nested generic call", "struct W[T] { v: T }\nfunction h[T](x: T): W[T] { return W { v: x }; }\nfunction main(): i32 { let w = h(h(1)); let z: W[u8] = w; return 0; }\n", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -16761,6 +16761,25 @@ func (c *checker) widenCompositeByLiterals(t ast.Type, es ...ast.Expr) ast.Type 
 		if changed {
 			return ast.StructType{Name: tt.Name, Args: args}
 		}
+	case ast.EnumType:
+		ed := c.info.Enums[tt.Name]
+		if ed == nil || len(ed.TypeParams) != len(tt.Args) {
+			return nil
+		}
+		args := append([]ast.Type(nil), tt.Args...)
+		changed := false
+		for i, tp := range ed.TypeParams {
+			var parts []ast.Expr
+			for _, e := range valueExprs(es) {
+				parts = append(parts, c.payloadsOfParam(e, ed, tp)...)
+			}
+			if w := c.widenCompositeByLiterals(args[i], parts...); w != nil {
+				args[i], changed = w, true
+			}
+		}
+		if changed {
+			return ast.EnumType{Name: tt.Name, Args: args}
+		}
 	}
 	return nil
 }
