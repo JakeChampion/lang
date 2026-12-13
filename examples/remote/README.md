@@ -74,6 +74,10 @@ bin/fern -o /tmp/remote_find examples/remote/remote_find.fern
 # found Desk 192.168.1.20 47611 HEX
 ```
 
+Each of the three programs takes the index of a network interface as its
+last argument. Give it on a computer with more than one network, or when
+the system cannot select the interface for the group.
+
 The last word is the public key that the host claims. Discovery is not
 authentication: a client connects to the address, and the handshake checks
 the key against the invite or against the key that the client kept.

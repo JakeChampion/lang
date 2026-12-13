@@ -68,6 +68,9 @@ func TestArm64DarwinRemoteHost(t *testing.T) {
 		return
 	}
 	const store = "fern-remote-e2e"
+	// The index of lo0. The runner has no default route for the multicast
+	// group, so the kernel cannot select the interface.
+	const loopback = "1"
 	forget := func() {
 		if out, err := exec.Command(hostBin, "forget", store).CombinedOutput(); err != nil {
 			t.Errorf("forget: %v\n%s", err, out)
@@ -81,7 +84,7 @@ func TestArm64DarwinRemoteHost(t *testing.T) {
 	// gives the public key of the host. `other` makes the last two words
 	// of the client: the mode, and the secret or the host key.
 	session := func(pictures int, other func(key, secret string) (string, string)) (string, bool) {
-		host := exec.Command(hostBin, "127.0.0.1", "0", store, "1")
+		host := exec.Command(hostBin, "127.0.0.1", "0", store, "1", loopback)
 		out, err := host.StdoutPipe()
 		if err != nil {
 			t.Fatal(err)
@@ -116,7 +119,7 @@ func TestArm64DarwinRemoteHost(t *testing.T) {
 		if m == nil || m[1] != port || m[2] != key {
 			t.Fatalf("the invite %q does not have the port %s and the key %s", invite, port, key)
 		}
-		findOut, err := exec.Command(findBin, "1500").CombinedOutput()
+		findOut, err := exec.Command(findBin, "1500", loopback).CombinedOutput()
 		t.Logf("remote_find: %v\n%s", err, findOut)
 		if err != nil || !regexp.MustCompile(`(?m)^found .+ 127\.0\.0\.1 `+port+" "+key+"$").Match(findOut) {
 			t.Fatalf("remote_find did not show the host at port %s with the key %s: %v\n%s%s", port, key, err, findOut, hostErr.String())

@@ -77,11 +77,12 @@ pub function found(s: mdns.Sighting, from: net.IpAddr): Option[Found] {
 // The socket that answers for the service of a host.
 pub struct Beacon { sock: Socket, service: mdns.Service, group: net.SocketAddr }
 
-// Opens the beacon of `s` on the IPv4 group. The kernel selects the
-// interface.
-pub function open(s: mdns.Service): Result[Beacon, string] {
+// Opens the beacon of `s` on the IPv4 group, on the interface with the
+// index `iface`. When `iface` is 0, the kernel selects the interface. A
+// computer with no default route for the group refuses 0.
+pub function open(s: mdns.Service, iface: i32): Result[Beacon, string] {
   let group = mdns.group_v4();
-  match (mdns.open(group, 0)) {
+  match (mdns.open(group, iface)) {
     Ok(sock) => {
       return Ok(Beacon { sock: sock, service: s, group: group });
     },
@@ -148,11 +149,21 @@ pub function heard(sock: Socket, millis: i64): Found[] {
 }
 
 // Asks the IPv4 group one time and gives the hosts that answer in `millis`.
-pub function browse(millis: i64): Result[Found[], string] {
+// The query leaves on the interface with the index `iface`, or on the
+// interface that the kernel selects when `iface` is 0.
+pub function browse(millis: i64, iface: i32): Result[Found[], string] {
   let Ok(sock) = net.udp_socket(net.socket_addr(net.ipv4_unspecified(), 0)) else {
     return Err("no socket");
   };
-  if (net.set_nonblocking(sock, true).is_err() || !ask(sock, mdns.group_v4())) {
+  let ready = net.set_nonblocking(sock, true).is_ok();
+  if (ready && iface != 0) {
+    ready = net.set_multicast_loop(sock, true).is_ok() && net.set_multicast_interface(sock, iface).is_ok();
+  }
+  if (!ready) {
+    let closed = net.close(sock);
+    return Err("the socket refused an option");
+  }
+  if (!ask(sock, mdns.group_v4())) {
     let closed = net.close(sock);
     return Err("the query did not leave");
   }
