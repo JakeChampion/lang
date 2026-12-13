@@ -12374,12 +12374,99 @@ function mx_settle_struct_arms(types: typeinfo.Type[], exprs: ast.Expr[], want: 
 }
 
 function mx_struct_arm_target(e: ast.Expr, t: typeinfo.Type, targets: typeinfo.Type[], s: Scope): typeinfo.Type {
-  for target in targets {
-    if (struct_lit_yields(e, t, target, s, true)) {
-      return target;
+  for i in 0..targets.len() {
+    if (composite_lit_yields(e, t, targets[i], s) && (i == 0 || composite_lits_fit(e, targets[i], s))) {
+      return targets[i];
     }
   }
   return t;
+}
+
+// composite_lits_fit is false when an integer literal field of a struct
+// literal in e does not fit the integer type that `to` gives the field.
+function composite_lits_fit(e: ast.Expr, to: typeinfo.Type, s: Scope): boolean {
+  if let ast.ExprArray(a) = e {
+    if let typeinfo.TypeArray(ta) = to {
+      for el in a.elements {
+        if (!composite_lits_fit(el, ta.elem, s)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+  if let ast.ExprTuple(t) = e {
+    if let typeinfo.TypeTuple(tt) = to {
+      if (t.elements.len() == tt.elements.len()) {
+        for i in 0..t.elements.len() {
+          if (!composite_lits_fit(t.elements[i], tt.elements[i], s)) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+  let ast.ExprStructLit(sl) = e else {
+    return true;
+  };
+  let typeinfo.TypeStruct(ts) = to else {
+    return true;
+  };
+  let Some(sig) = s.lookup_struct(sl.type_name) else {
+    return true;
+  };
+  if (sig.type_params.len() != ts.args.len()) {
+    return true;
+  }
+  for k in 0..ts.args.len() {
+    if (is_integer(ts.args[k])) {
+      for pe in struct_param_exprs(sig, sig.type_params[k], [e], s) {
+        if (int_literal_tree(pe) && int_range_diags(pe, type_to_irtag(ts.args[k]), false).len() > 0) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+// composite_lit_yields is true when the struct literals in e, an array or a
+// tuple of them, settle to `to`, and at least one of them differs from it.
+function composite_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean {
+  if let ast.ExprArray(a) = e {
+    if let typeinfo.TypeArray(ta) = to {
+      let (ok, differs) = composite_parts_yield(a.elements, [], [ta.elem], s);
+      return ok && differs;
+    }
+  }
+  if let ast.ExprTuple(t) = e {
+    if let typeinfo.TypeTuple(tt) = to {
+      if (t.elements.len() == tt.elements.len()) {
+        let (ok, differs) = composite_parts_yield(t.elements, tt.elements, [], s);
+        return ok && differs;
+      }
+    }
+  }
+  return struct_lit_yields(e, from, to, s, true);
+}
+
+// composite_parts_yield applies composite_lit_yields to each part of es. A
+// part goes to the type at its index in each, or else to the type in all.
+// The second result is true when a part differs from its type.
+function composite_parts_yield(es: ast.Expr[], each: typeinfo.Type[], all: typeinfo.Type[], s: Scope): (boolean, boolean) {
+  let differs = false;
+  for i in 0..es.len() {
+    let want = if (each.len() > 0) { each[i] } else { all[0] };
+    let have = check_expr(es[i], s);
+    if (!type_eq(have, want)) {
+      if (!composite_lit_yields(es[i], have, want, s)) {
+        return (false, false);
+      }
+      differs = true;
+    }
+  }
+  return (es.len() > 0, differs);
 }
 
 function mx_fold_diags(f: MxFold, line: i32, col: i32, if_form: boolean): util.Diag[] {
@@ -46114,27 +46201,30 @@ function lit_call(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 }
 
 function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  if (is_unknown(want) || is_float(want)) {
+  let ast.ExprLambda(vb) = c.callee else {
+    return st;
+  };
+  // The hidden local of an `if let` holds the value itself, so it takes a
+  // declared float type.
+  let stored_float = value_local_body(vb.body) && is_float(want) && settled_number(want);
+  if (is_unknown(want) || is_float(want) && !stored_float) {
     want = check_expr(ast.ExprCall(c), lit_typed_scope(s, st));
   }
-  if let ast.ExprLambda(vb) = c.callee {
-    let cur = lambda_body_scope(vb, s).with_block_ret(want);
-    let out = st;
-    let last = vb.body.len() - 1;
-    for i in 0..last {
-      let (ns, nst) = lit_stmt(vb.body[i], cur, out);
-      cur = ns;
-      out = nst;
-    }
-    if (last < 0) {
-      return out;
-    }
-    if let ast.StmtReturn(r) = vb.body[last] {
-      return lit_demand(r.value, want, cur, lit_float_demand(r.value, want, cur, out));
-    }
-    return lit_value_branch(vb.body[last], want, cur, out);
+  let cur = lambda_body_scope(vb, s).with_block_ret(want);
+  let out = st;
+  let last = vb.body.len() - 1;
+  for i in 0..last {
+    let (ns, nst) = lit_stmt(vb.body[i], cur, out);
+    cur = ns;
+    out = nst;
   }
-  return st;
+  if (last < 0) {
+    return out;
+  }
+  if let ast.StmtReturn(r) = vb.body[last] {
+    return lit_demand(r.value, want, cur, lit_float_demand(r.value, want, cur, out));
+  }
+  return lit_value_branch(vb.body[last], want, cur, out);
 }
 
 function lit_value_branch(stmt: ast.Stmt, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
@@ -46698,6 +46788,9 @@ function lit_value_composite(c: ast.ExprCall, s: Scope, st: LitInfer, open_ok: b
   }
   let whole = types[0];
   for i in 1..types.len() {
+    if (!lit_parts_agree(whole, types[i])) {
+      return (none, st, false);
+    }
     out = lit_type_link(whole, types[i], out);
     whole = lit_bound_args(whole, types[i]);
   }

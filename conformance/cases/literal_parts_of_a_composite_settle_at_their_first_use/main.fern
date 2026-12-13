@@ -61,4 +61,13 @@ function main(): void {
       print("none");
     }
   }
+  let na: P[f32][] = if (n > 1) { [P { x: 16777217 }] } else { [P { x: 0.5 }] };
+  print(na[0].x);
+  let nt = if (n > 1) { (P { x: 16777217 }, 1) } else { (P { x: 0.5 }, 2) };
+  let ntv: (P[f32], u8) = nt;
+  print(ntv.0.x);
+  let nw: P[i64][] = if (n > 1) { [P { x: 3000000000 }] } else { [P { x: 1 }] };
+  print(nw[0].x + 1);
+  let lq: f32 = if let Some(v) = o { 16777217 } else { 0.5 };
+  print(lq);
 }

@@ -94,6 +94,9 @@ func TestLiteralPartsOfACompositeSettleAtFirstUse(t *testing.T) {
 		{"if let of struct branches", "struct P[T] { x: T }\nfunction main(): i32 { let o = Some(1); let p = if let Some(v) = o { P { x: 1 } } else { P { x: 0.5 } }; let w: P[f32] = p; return 0; }\n", ""},
 		{"if let of tuple branches", "function main(): i32 { let o = Some(1); let t = if let Some(v) = o { (1, 1) } else { (0.5, 2) }; let y: (f32, u8) = t; return 0; }\n", ""},
 		{"if let of array branches", "function main(): i32 { let o = Some(1); let a = if let Some(v) = o { [255] } else { [1, 2] }; let z: u8[] = a; return 0; }\n", ""},
+		{"struct branches in arrays", "struct P[T] { x: T }\nfunction main(): i32 { let n = 3; let a: P[f32][] = if (n > 1) { [P { x: 1 }] } else { [P { x: 0.5 }] }; let q = if (n > 1) { [P { x: 1 }] } else { [P { x: 0.5 }] }; let z: P[f32][] = q; return 0; }\n", ""},
+		{"struct branches in tuples", "struct P[T] { x: T }\nfunction main(): i32 { let n = 3; let t: (P[f32], i32) = if (n > 1) { (P { x: 1 }, 1) } else { (P { x: 0.5 }, 2) }; return 0; }\n", ""},
+		{"struct branches with a wide integer", "struct P[T] { x: T }\nfunction main(): i32 { let n = 3; let q: P[i64][] = if (n > 1) { [P { x: 1 }] } else { [P { x: 3000000000 }] }; return 0; }\n", ""},
 		{"nested generic call", "struct W[T] { v: T }\nfunction h[T](x: T): W[T] { return W { v: x }; }\nfunction main(): i32 { let w = h(h(1)); let z: W[u8] = w; return 0; }\n", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
