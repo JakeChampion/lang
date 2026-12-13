@@ -13199,18 +13199,6 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 	c.restampLitCaptures(fn.Captures, outer)
 }
 
-// stampLambdaResult gives a lambda with no written result type the result of
-// the function type that its `let` annotates, as the self-host parser does.
-func stampLambdaResult(init ast.Expr, t ast.Type) {
-	lam, ok := init.(*ast.Lambda)
-	ft, fn := t.(*ast.FuncType)
-	if !ok || !fn || !lam.ReturnUnannotated || ft.Result == nil {
-		return
-	}
-	lam.ReturnType = ft.Result
-	lam.ReturnUnannotated = false
-}
-
 // checkConsts type-checks every const initializer, folded or not. It reports
 // the folder's E093 for a const left in prog.Consts only when it is well-typed.
 func (c *checker) checkConsts(prog *ast.Program) {
