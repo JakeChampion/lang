@@ -5728,6 +5728,9 @@ function identity_repl(n: i32): i32[] {
 // counts as the same operand. One multiply can then make both halves, and the
 // second literal is dead.
 function share_product_operands(f: SFunc): SFunc {
+  if (!has_binary(f, ir.K_MULHI_U) && !has_binary(f, ir.K_MULHI_S)) {
+    return f;
+  }
   let defs = inst_defs(f);
   let changed = false;
   let blocks: SBlock[] = [];
@@ -6054,6 +6057,9 @@ pub function lane_wraps(f: SFunc): SFunc {
 }
 
 pub function fold_and_identities(f: SFunc): SFunc {
+  if (!has_binary(f, ir.K_AND)) {
+    return f;
+  }
   let defs = inst_defs(f);
   let flat = identity_repl(f.nvals);
   let changed = false;
@@ -6950,8 +6956,14 @@ function no_token_split(): TokenSplit {
 
 function token_split_at(f: SFunc): TokenSplit {
   let at = block_positions(f);
-  let defs = inst_defs(f);
+  let defs: SInst[] = [];
   for p in 0..f.blocks.len() {
+    if (token_entry_meet(f, at, p) < 0) {
+      continue;
+    }
+    if (defs.len() == 0) {
+      defs = inst_defs(f);
+    }
     let found = token_entry(f, at, defs, p);
     if (found.p >= 0) {
       let chain = token_chain(f, at, defs, found);
@@ -6990,24 +7002,32 @@ function op_indexed(b: SBlock): boolean {
 // both jump to a block whose one phi takes the box and that zero.
 function token_entry(f: SFunc, at: i32[], defs: SInst[], p: i32): TokenSplit {
   let none = no_token_split();
-  let term = f.blocks[p].term;
-  if (term.kind_tag != TERM_BRIF || term.t == term.f) {
-    return none;
-  }
-  let t = position_of(at, term.t);
-  let fb = position_of(at, term.f);
-  if (t < 0 || fb < 0 || !token_arm(f.blocks[t], f.blocks[p].id, 0) || !token_arm(f.blocks[fb], f.blocks[p].id, 1)) {
-    return none;
-  }
-  let m = token_meet(f, at, p, t, fb);
+  let m = token_entry_meet(f, at, p);
   if (m < 0) {
     return none;
   }
+  let t = position_of(at, f.blocks[p].term.t);
+  let fb = position_of(at, f.blocks[p].term.f);
   let box = token_box(f.blocks[m], f.blocks[t], f.blocks[fb], defs);
   if (box < 0) {
     return none;
   }
   return TokenSplit { ...none, p: p, t: t, f: fb, m: m, tok: f.blocks[m].insts[0].result, box: box };
+}
+
+// The position of the block that holds the token phi of a test that ends the
+// block at p, or -1 when its arms or that block have another shape.
+function token_entry_meet(f: SFunc, at: i32[], p: i32): i32 {
+  let term = f.blocks[p].term;
+  if (term.kind_tag != TERM_BRIF || term.t == term.f) {
+    return -1;
+  }
+  let t = position_of(at, term.t);
+  let fb = position_of(at, term.f);
+  if (t < 0 || fb < 0 || !token_arm(f.blocks[t], f.blocks[p].id, 0) || !token_arm(f.blocks[fb], f.blocks[p].id, 1)) {
+    return -1;
+  }
+  return token_meet(f, at, p, t, fb);
 }
 
 // The position of the block both arms jump to, when it starts with the one phi. -1 for another shape.
@@ -8936,6 +8956,17 @@ pub function has_kind(f: SFunc, k: i32): boolean {
   for blk in f.blocks {
     for ins in blk.insts {
       if (ins.kind_tag == k) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+pub function has_binary(f: SFunc, op: i32): boolean {
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if (ins.kind_tag == BINARY && ins.ir_kind == op) {
         return true;
       }
     }
@@ -11447,6 +11478,9 @@ pub function fuse_carries(f: SFunc): SFunc {
 // and x when it is even. A SELECT on `c & 1` gives the same value with a
 // conditional move, which takes the same time for each value of c.
 pub function fuse_mask_selects(f: SFunc): SFunc {
+  if (!has_and_xor(f)) {
+    return f;
+  }
   let t = rewrite_insts(f, inst_defs(f), mask_select_of);
   if (!t.changed) {
     return f;
