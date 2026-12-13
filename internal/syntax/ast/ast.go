@@ -2280,6 +2280,7 @@ type Program struct {
 	Impls             []*ImplDecl
 	Enums             []*EnumDecl
 	Consts            []*ConstDecl
+	FoldedConsts      []*ConstDecl // the consts constfold folded, as written, for the checker to type
 	Imports           []*Import
 	PubUses           []*PubUse
 	ModuleImports     map[string]map[string]bool

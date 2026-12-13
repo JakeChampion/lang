@@ -706,6 +706,9 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	c.consts = map[string]*ast.ConstDecl{}
 	c.constTypes = map[string]ast.Type{}
 	c.constBusy = map[string]bool{}
+	for _, cd := range prog.FoldedConsts {
+		c.consts[cd.Name] = cd
+	}
 	for _, cd := range prog.Consts {
 		c.consts[cd.Name] = cd
 	}
@@ -13063,9 +13066,12 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 	c.restampLitCaptures(fn.Captures, outer)
 }
 
-// checkConsts type-checks the initializers constfold left in prog.Consts,
-// reporting the folder's E093 for one only when it is well-typed.
+// checkConsts type-checks every const initializer, folded or not. It reports
+// the folder's E093 for a const left in prog.Consts only when it is well-typed.
 func (c *checker) checkConsts(prog *ast.Program) {
+	for _, cd := range prog.FoldedConsts {
+		c.constType(cd)
+	}
 	for _, cd := range prog.Consts {
 		before := len(c.errors)
 		c.constType(cd)
