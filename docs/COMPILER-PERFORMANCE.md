@@ -358,6 +358,11 @@ The predicates got faster, but the compiler spliced more bodies into the program
 The three largest functions are 14% of the assembly: `x509.parse`, `handshake.__client_message` and `fetch.__decoded`.
 `docs/SHARED-CLEANUP-TAILS.md` has the cause, a design, and the measurement that stopped the design.
 
+Ownership certification keeps a memo of each block in its rounds.
+It copied the inputs of each block in each round and compared them with the memo.
+A mark on each block whose inputs change now replaces the copy and the compare.
+The fixed checker compile went from 62,567,352,552 to 62,053,642,023 instructions (-0.82%) at main `8979d4f8cf`.
+
 ## Priorities
 
 1. Remove repeated graph analysis and allocation in ownership certification.

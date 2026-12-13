@@ -439,6 +439,11 @@ unsigned type.
 3000000000u32 as? i32 == None
 ```
 
+`x as? char` is the checked conversion from each integer type to `char`:
+`Some` when `x` is a Unicode scalar value, and `None` when `x` is
+negative, a surrogate (`0xD800..0xDFFF`), or above `0x10FFFF`. The
+source is not narrowed first, so `4294967361i64 as? char` is `None`.
+
 ## Testing
 
 The cross-backend differential harness

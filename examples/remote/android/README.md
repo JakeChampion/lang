@@ -4,7 +4,7 @@ The Android client of the remote desktop of #19780. It runs in
 `android.app.NativeActivity`, so the app has no Java source. Its sockets,
 its handshake and its video decoder are Fern code.
 
-- `app.fern` is the app. It reads the host from the Intent that starts it,
+- `app.fern` is the app. It reads the host or an invite from the Intent that starts it,
   pairs with the host, and draws each picture on the window. The picture
   keeps its shape. The back key closes the app.
 - `screen.fern` puts the picture in the window.
@@ -31,6 +31,19 @@ adb shell am start -n dev.fern.remote/android.app.NativeActivity \
     -e host 10.0.2.2 -e port 47611 -e secret $SECRET
 adb logcat -s fern
 ```
+
+The app also takes one extra, `invite`, with the text of the invite that a
+host shows (`fern-remote:1?host=...`, in the README of `examples/remote`).
+The app then ends a session with a host that does not have the key of the
+invite. The shell of the device reads the command, so put the text in
+quotes:
+
+```sh
+adb shell am start -n dev.fern.remote/android.app.NativeActivity \
+    -e invite "'fern-remote:1?host=10.0.2.2&port=47611&key=$HOST_PUBLIC&secret=$SECRET'"
+```
+
+The app does not read a QR code: a person copies the text of the invite.
 
 For a phone, give the host the address of the computer on the local
 network in place of 127.0.0.1, and give the app the same address. These
