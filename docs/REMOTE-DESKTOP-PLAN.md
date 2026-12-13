@@ -300,8 +300,9 @@ Mac comes first, because CI can test it today.
 9. **Discovery and pairing by QR code** (M6): #19786, #19787, #19789. The
    host for macOS keeps its key and the keys of its clients in the
    Keychain, and prints an invite as text and as a QR code
-   (`examples/remote/invite.fern`). The client does not read an invite, and
-   mDNS discovery is not done.
+   (`examples/remote/invite.fern`). The client takes the text of an invite
+   and checks the key of the host. It does not read the QR code. `std/mdns` is
+   there, and the host and the client do not use it yet.
 10. **Measurement and extraction of modules** (M7).
 
 Each acceptance criterion of #19780 needs an Apple Silicon Mac and an

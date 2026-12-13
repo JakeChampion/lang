@@ -223,3 +223,39 @@ func TestCharCastFromRuntimeValueUnchecked(t *testing.T) {
 		t.Fatalf("a runtime cast must stay unchecked, got: %v", err)
 	}
 }
+
+func TestCheckedCharCast(t *testing.T) {
+	for _, tc := range []struct{ name, src string }{
+		{"i32", `function f(n: i32): Option[char] { return n as? char; } function main(): i32 { return 0; }`},
+		{"u8", `function f(n: u8): Option[char] { return n as? char; } function main(): i32 { return 0; }`},
+		{"u64", `function f(n: u64): Option[char] { return n as? char; } function main(): i32 { return 0; }`},
+		{"usize", `function f(n: usize): Option[char] { return n as? char; } function main(): i32 { return 0; }`},
+		{"literal that is not a scalar value", `function main(): i32 { let c: Option[char] = 55296 as? char; return 0; }`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse(tc.src)
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			if _, err := Check(prog); err != nil {
+				t.Fatalf("check: %v", err)
+			}
+		})
+	}
+	for _, tc := range []struct{ name, src, code string }{
+		{"result is an Option", `function main(): i32 { let n: i32 = 65; let c: char = n as? char; return 0; }`, "E003"},
+		{"integer to string", `function main(): i32 { let n: i32 = 65; let c = n as? string; return 0; }`, "E060"},
+		{"float source", `function main(): i32 { let n: f64 = 65.0; let c = n as? char; return 0; }`, "E059"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse(tc.src)
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			_, err = Check(prog)
+			if err == nil || !hasCode(err, tc.code) {
+				t.Fatalf("expected %s, got: %v", tc.code, err)
+			}
+		})
+	}
+}

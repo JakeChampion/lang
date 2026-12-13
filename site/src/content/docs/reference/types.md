@@ -103,6 +103,11 @@ function main(): i32 {
   byte-indexed form that gives a `str` directly and aborts instead.
 - `char` is a Unicode scalar value. `s.chars()` (in `std/string`) splits
   a string into them, and `c as i32` gives the code point.
+  `n as? char` is the checked conversion from an integer: it gives
+  `None` for a negative value, a surrogate, or a value above `0x10FFFF`.
+  `n as char` does not examine a value that is not a literal, and the
+  result keeps that value. Use it only when the program proves that
+  `n` is a scalar value. A literal that is not a scalar value is `E071`.
   Two characters compare with `<`, `<=`, `>` and `>=` by scalar value.
   A comparison between a character and an integer requires an explicit cast.
 - Strings compare with `==` and order with `<` / `>` byte-wise; `+`
