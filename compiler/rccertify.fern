@@ -1901,7 +1901,7 @@ function escape_paths(w: Walk, ld: ssa.SInst, lb: i32, lp: i32, mode: i32, boxed
           if (w.splits.returns[si]) {
             return Paths { escapes: true, edge: edge };
           }
-          stack = pushed(stack, top, si);
+          stack = util.pushed(stack, top, si);
           top += 1;
         }
       }
@@ -2141,7 +2141,7 @@ function between(w: Walk, dom: ssadeps.Dom, ld: ssa.SInst, lb: i32, lp: i32, sb:
       } else if (si >= 0 && !seen[si]) {
         seen = seen.with(si, true);
         if (!(marks[si] && event_in(w, ld, si, 0, w.f.blocks[si].insts.len()))) {
-          stack = pushed(stack, top, si);
+          stack = util.pushed(stack, top, si);
           top += 1;
         }
       }
@@ -5153,13 +5153,6 @@ function root_at(w: Walk, k: i32): i32 {
   return -1;
 }
 
-function pushed(own stack: i32[], sp: i32, v: i32): i32[] {
-  if (sp < stack.len()) {
-    return stack.with(sp, v);
-  }
-  return stack.append(v);
-}
-
 function round_limit(): i32 {
   return 64;
 }
@@ -5915,7 +5908,7 @@ function reached_over(w: Walk, terms: ssa.STerm[]): boolean[] {
       let sid = ssa.successor_id(terms[bi], e);
       if (sid >= 0 && w.at[sid] >= 0 && !out[w.at[sid]]) {
         out = out.with(w.at[sid], true);
-        stack = pushed(stack, sp, w.at[sid]);
+        stack = util.pushed(stack, sp, w.at[sid]);
         sp += 1;
       }
     }
