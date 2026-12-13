@@ -1921,13 +1921,11 @@ function read_after_direct(a: ssasem.Analysis, direct: ssalive.Flow, bi: i32, po
   if (ssalive.live_out_has(direct, bi, v) || ssasem.read_after(a.uses, bi, pos, v)) {
     return true;
   }
-  let k = a.anchored.start[v];
-  while (k < a.anchored.start[v + 1]) {
+  for k in a.anchored.start[v]..a.anchored.start[v + 1] {
     let w = a.anchored.at[k];
     if (util.has_i32(a.parents[w], v) && ssasem.read_after(a.uses, bi, pos, w)) {
       return true;
     }
-    k += 1;
   }
   return false;
 }
@@ -2583,7 +2581,7 @@ function needed_past_slot(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[],
             return true;
           }
         }
-      } else if (!other_slot_get(later, take)) {
+      } else if (!other_slot_get(later, take) && !lent_past_slot(f, a, later, a.uses.slot[u], take)) {
         let through = kept_store_back(a, defs, b, bi, later, a.uses.slot[u], take, 0);
         if (through.len() == 0) {
           return true;
@@ -2613,6 +2611,16 @@ function needed_past_slot(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[],
     k += 1;
   }
   return false;
+}
+
+// A call that borrows the record at argument k and reads none of its slot
+// `take.imm` can see the record while that slot is taken.
+function lent_past_slot(f: ssasem.Func, a: ssasem.Analysis, later: ssa.SInst, k: i32, take: ssa.SInst): boolean {
+  if (take.kind_tag != ssasem.record_get()) {
+    return false;
+  }
+  let slots = ssasem.lent_slots(f, a.lends, later, k);
+  return !util.has_i32(slots, -1) && !util.has_i32(slots, take.imm);
 }
 
 function kept_store_back(a: ssasem.Analysis, defs: ssa.SInst[], b: ssa.SBlock, bi: i32, update: ssa.SInst, k: i32, take: ssa.SInst, depth: i32): i32[] {
@@ -3230,7 +3238,7 @@ pub function plan_held(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, 
   if (!semantic.ok) {
     return bad(semantic.why);
   }
-  let analysis = semantic;
+  let analysis = ssasem.Analysis { ...semantic, lends: ssasem.Lends { rows: view.loans.rows, reads: view.loans.reads } };
   let why = contract_error(f, modes, view);
   if (why != "") {
     return bad(why);
@@ -3674,12 +3682,14 @@ function linkable_values(f: ssasem.Func, owned: boolean[]): boolean[] {
 
 // LoanRows has one row for each function of the module, with one flag for
 // each parameter. A flag is false only when the function keeps no reference
-// to that array parameter after it returns.
-pub struct LoanRows { rows: util.NameIndex, keeps: boolean[][] }
+// to that array parameter after it returns. `reads` has, for each parameter,
+// the record slots that the function reads through it, or -1 when it can
+// read any slot or keep the record.
+pub struct LoanRows { rows: util.NameIndex, keeps: boolean[][], reads: i32[][][] }
 
 pub function no_loans(): LoanRows {
   let none: string[] = [];
-  return LoanRows { rows: util.name_index(none), keeps: [] };
+  return LoanRows { rows: util.name_index(none), keeps: [], reads: [] };
 }
 
 // Whether a call of `name` can keep a reference to its argument at `i`. A
@@ -3708,7 +3718,7 @@ pub function loan_rows(keys: string[], funcs: ssasem.Func[], bodies: boolean[]):
       pending = queue_write(pending, i);
     }
   }
-  let t = LoanRows { rows: index, keeps: keeps };
+  let t = LoanRows { rows: index, keeps: keeps, reads: lend_read_rows(index, funcs, bodies, callers) };
   let cursor = 0;
   while (cursor < pending.jobs.len()) {
     let i = pending.jobs[cursor];
@@ -3723,6 +3733,150 @@ pub function loan_rows(keys: string[], funcs: ssasem.Func[], bodies: boolean[]):
     }
   }
   return t;
+}
+
+// What a function does with a record parameter: the slots that it reads,
+// the calls that borrow it (by callee and argument), or `any` for a use that
+// can read any slot or keep the record.
+struct ParamUse { slots: i32[], callees: i32[], args: i32[], any: boolean }
+
+// lend_read_rows is a least fixpoint. Each row starts with no slot, and a pass
+// adds the slots of the calls that borrow the parameter. A function with no
+// body can read any slot.
+function lend_read_rows(index: util.NameIndex, funcs: ssasem.Func[], bodies: boolean[], callers: i32[][]): i32[][][] {
+  let uses: ParamUse[][] = [];
+  let reads: i32[][][] = [];
+  let pending = WriteQueue { jobs: [], queued: __alloc_bool(funcs.len()) };
+  for i in 0..funcs.len() {
+    let row = param_uses(funcs[i], index, bodies[i]);
+    uses = uses.append(row);
+    reads = reads.append(own_reads(row));
+    if (bodies[i]) {
+      pending = queue_write(pending, i);
+    }
+  }
+  let cursor = 0;
+  while (cursor < pending.jobs.len()) {
+    let i = pending.jobs[cursor];
+    cursor += 1;
+    pending = WriteQueue { ...pending, queued: pending.queued.with(i, false) };
+    let row = lent_reads(uses[i], reads);
+    if (!same_rows(row, reads[i])) {
+      reads = reads.with(i, row);
+      for caller in callers[i] {
+        pending = queue_write(pending, caller);
+      }
+    }
+  }
+  return reads;
+}
+
+function own_reads(uses: ParamUse[]): i32[][] {
+  let out: i32[][] = [];
+  for u in uses {
+    out = out.append(if (u.any) { [-1] } else { u.slots });
+  }
+  return out;
+}
+
+function lent_reads(uses: ParamUse[], reads: i32[][][]): i32[][] {
+  let out: i32[][] = [];
+  for u in uses {
+    let slots = if (u.any) { [-1] } else { u.slots };
+    for c in 0..u.callees.len() {
+      let callee = u.callees[c];
+      let k = u.args[c];
+      let got: i32[] = if (k < reads[callee].len()) { reads[callee][k] } else { [-1] };
+      for slot in got {
+        slots = with_slot(slots, slot);
+      }
+    }
+    out = out.append(slots);
+  }
+  return out;
+}
+
+// One pass over f for each record parameter. A parameter that is not a
+// record, and each parameter of a function with no body, can read any slot.
+function param_uses(f: ssasem.Func, index: util.NameIndex, body: boolean): ParamUse[] {
+  let any = ParamUse { slots: [], callees: [], args: [], any: true };
+  let out: ParamUse[] = [];
+  while (out.len() < f.graph.nparams) {
+    out = out.append(any);
+  }
+  if (!body || !has_record(f.params)) {
+    return out;
+  }
+  let param = util.minus_ones(f.graph.nvals);
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.PARAM && ins.imm >= 0 && ins.imm < out.len() && ins.result >= 0 && is_record(f.values[ins.result])) {
+        param = param.with(ins.result, ins.imm);
+        out = out.with(ins.imm, ParamUse { ...any, any: false });
+      }
+    }
+  }
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      for k in 0..ins.args.len() {
+        let v = ins.args[k];
+        let p = if (v >= 0 && v < param.len()) { param[v] } else { -1 };
+        if (p >= 0 && !out[p].any) {
+          out = out.with(p, param_use(f, index, out[p], ins, k));
+        }
+      }
+    }
+    let t = ssa.term_operand(b.term);
+    if (t >= 0 && t < param.len() && param[t] >= 0) {
+      out = out.with(param[t], any);
+    }
+  }
+  return out;
+}
+
+function param_use(f: ssasem.Func, index: util.NameIndex, u: ParamUse, ins: ssa.SInst, k: i32): ParamUse {
+  if (ins.kind_tag == ssasem.record_get() && k == 0) {
+    return ParamUse { ...u, slots: with_slot(u.slots, ins.imm) };
+  }
+  if (ins.kind_tag == ssasem.call()) {
+    let modes = ssasem.callee_modes(f, ins);
+    let callee = index.find(ins.str);
+    if (callee >= 0 && k < modes.len() && modes[k] == borrow_mode()) {
+      return ParamUse { ...u, callees: u.callees.append(callee), args: u.args.append(k) };
+    }
+  }
+  return ParamUse { slots: [], callees: [], args: [], any: true };
+}
+
+function with_slot(slots: i32[], slot: i32): i32[] {
+  if (slot < 0) {
+    return [-1];
+  }
+  if (util.has_i32(slots, -1) || util.has_i32(slots, slot)) {
+    return slots;
+  }
+  return slots.append(slot);
+}
+
+function same_rows(a: i32[][], b: i32[][]): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  for i in 0..a.len() {
+    if (!util.same_i32s(a[i], b[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function has_record(ts: typeinfo.Type[]): boolean {
+  for t in ts {
+    if (is_record(t)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // A parameter that is not an array keeps its flag, because no sole box
@@ -3802,7 +3956,7 @@ pub function loan_rows_agree(a: LoanRows, b: LoanRows, callees: string[]): boole
   for callee in callees {
     let left = loan_row(a, callee);
     let right = loan_row(b, callee);
-    if (left.len() != right.len()) {
+    if (left.len() != right.len() || !same_rows(read_rows(a, callee), read_rows(b, callee))) {
       return false;
     }
     for i in 0..left.len() {
@@ -3812,6 +3966,14 @@ pub function loan_rows_agree(a: LoanRows, b: LoanRows, callees: string[]): boole
     }
   }
   return true;
+}
+
+function read_rows(t: LoanRows, name: string): i32[][] {
+  let i = t.rows.find(name);
+  if (i < 0 || i >= t.reads.len()) {
+    return [];
+  }
+  return t.reads[i];
 }
 
 function loan_row(t: LoanRows, name: string): boolean[] {
@@ -4416,7 +4578,7 @@ function verify_analyzed(f: ssasem.Func, modes: i32[], p: Plan, semantic: ssasem
   if (!p.ok || p.why != "") {
     return "missing successful unit plan";
   }
-  let analysis = semantic;
+  let analysis = ssasem.Analysis { ...semantic, lends: p.analysis.lends };
   if (!analysis.ok) {
     return analysis.why;
   }

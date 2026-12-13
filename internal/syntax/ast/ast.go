@@ -1336,7 +1336,7 @@ type Binary struct {
 	EqCall         *Call
 	EqNegate       bool
 	CmpCall        *Call
-	ParamCmp       bool
+	ParamCmp       bool // on a type parameter: its bound admits a composite instance
 	ArithCall      *Call
 	CheckedLowered Expr
 }
@@ -2258,6 +2258,7 @@ type ImplDecl struct {
 	Bounds            map[string][]string
 	BoundArgs         map[string][][]Type
 	AssocTypeBindings map[string]Type
+	AssocTypeRebound  []string // each associated type that the impl binds again
 	SourceModule      string
 	Methods           []*FuncDecl
 }
@@ -2279,6 +2280,7 @@ type Program struct {
 	Impls             []*ImplDecl
 	Enums             []*EnumDecl
 	Consts            []*ConstDecl
+	FoldedConsts      []*ConstDecl // the consts constfold folded, as written, for the checker to type
 	Imports           []*Import
 	PubUses           []*PubUse
 	ModuleImports     map[string]map[string]bool

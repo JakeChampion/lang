@@ -706,6 +706,9 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	c.consts = map[string]*ast.ConstDecl{}
 	c.constTypes = map[string]ast.Type{}
 	c.constBusy = map[string]bool{}
+	for _, cd := range prog.FoldedConsts {
+		c.consts[cd.Name] = cd
+	}
 	for _, cd := range prog.Consts {
 		c.consts[cd.Name] = cd
 	}
@@ -2607,8 +2610,12 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 					c.errAmbiguousDecl(typeName, fn.Name,
 						[]methodCand{{Trait: fn.ImplTrait, Pos: fn.P, Module: fn.BodyModule()}, other})
 				}
-				hoistReceiver(fn)
-				continue
+				// A trait method beside an inherent one keeps a name of its own,
+				// so the impl still conforms and the E074 stands alone.
+				if kind == declDup || fn.ImplTrait == "" {
+					hoistReceiver(fn)
+					continue
+				}
 			}
 			simpleName := methodName
 			mangled := c.mangleMethodName("__method_", typeName, fn.Name, fn.ImplTrait) + suffix
@@ -2878,6 +2885,11 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			declared := map[string]bool{}
 			for _, at := range td2.AssocTypes {
 				declared[at] = true
+			}
+			for _, name := range impl.AssocTypeRebound {
+				c.errfCode(impl.P, "E021", "impl of %s for %s binds associated type %q more than once",
+					demangle(impl.Trait), demangle(typeName), name)
+				conforms = false
 			}
 			for name := range impl.AssocTypeBindings {
 				if !declared[name] {
@@ -3152,6 +3164,9 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	ast.RewriteProgramExprs(prog, func(e ast.Expr) ast.Expr {
 		if cast := c.numericCasts[e]; cast != nil {
 			return cast
+		}
+		if r := c.armRewrites[e]; r != nil {
+			return r
 		}
 		return e
 	})
@@ -3966,6 +3981,12 @@ func (c *checker) checkDynMethodCall(n *ast.Call, fa *ast.FieldAccess, dt ast.Dy
 			fa.Field, demangle(ownerTrait), dt.String())
 		return nil
 	}
+	if len(tm.TypeParams) > 0 {
+		c.errfCode(fa.FieldPos, "E021",
+			"method %q has its own type parameters, so it cannot be called through a `%s` value: call it on a concrete type",
+			fa.Field, dt.String())
+		return nil
+	}
 	if td := c.info.Traits[ownerTrait]; td != nil && len(td.TypeParams) > 0 {
 		var args []ast.Type
 		for i, tr := range dt.Traits {
@@ -4463,7 +4484,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			prog.Impls = append(prog.Impls, &ast.ImplDecl{
 				P: sd.P, Trait: dn, TraitPos: sd.P, Type: recvType, TypePos: sd.P,
 				MethodNames: []string{method.Name}, SourceModule: sd.SourceModule,
-				TypeParams: implTypeParams,
+				TypeParams: implTypeParams, Bounds: deriveBounds(implTypeParams, dn),
 			})
 		}
 	}
@@ -4541,7 +4562,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			prog.Impls = append(prog.Impls, &ast.ImplDecl{
 				P: ed.P, Trait: dn, TraitPos: ed.P, Type: recvType, TypePos: ed.P,
 				MethodNames: []string{method.Name}, SourceModule: ed.SourceModule,
-				TypeParams: implTypeParams,
+				TypeParams: implTypeParams, Bounds: deriveBounds(implTypeParams, dn),
 			})
 		}
 	}
@@ -4900,10 +4921,20 @@ func bindDeriveTypeParams(method *ast.FuncDecl, typeParams []string, trait strin
 		return
 	}
 	method.TypeParams = typeParams
-	method.Bounds = make(map[string][]string, len(typeParams))
-	for _, tp := range typeParams {
-		method.Bounds[tp] = []string{trait}
+	method.Bounds = deriveBounds(typeParams, trait)
+}
+
+// deriveBounds bounds each type parameter of a derived impl by the derived
+// trait: Box[T] derives Eq only where T has Eq.
+func deriveBounds(typeParams []string, trait string) map[string][]string {
+	if len(typeParams) == 0 {
+		return nil
 	}
+	bounds := make(map[string][]string, len(typeParams))
+	for _, tp := range typeParams {
+		bounds[tp] = []string{trait}
+	}
+	return bounds
 }
 
 func synthEnumEq(ed *ast.EnumDecl, recv ast.EnumType) *ast.FuncDecl {
@@ -5597,16 +5628,22 @@ func demangle(s string) string {
 }
 
 func (c *checker) checkOpaqueAccess(sd *ast.StructDecl, pos ast.Position, what string) {
+	if c.opaqueElsewhere(sd) {
+		c.errfCode(pos, "E021", "cannot %s opaque type %s outside the module that defines it", what, demangle(sd.Name))
+	}
+}
+
+// opaqueElsewhere reports whether sd is opaque and the current body is outside
+// the module that declares it.
+func (c *checker) opaqueElsewhere(sd *ast.StructDecl) bool {
 	if sd == nil || !sd.Opaque || sd.SourceModule == "" {
-		return
+		return false
 	}
 	cur := ""
 	if c.current != nil {
 		cur = c.current.BodyModule()
 	}
-	if cur != sd.SourceModule {
-		c.errfCode(pos, "E021", "cannot %s opaque type %s outside the module that defines it", what, demangle(sd.Name))
-	}
+	return cur != sd.SourceModule
 }
 
 func containsString(xs []string, s string) bool {
@@ -5689,6 +5726,38 @@ func (c *checker) resolveTraitMethodForParam(paramName, field string) (ast.Trait
 		return ast.TraitMethod{}, "", false
 	}
 	return c.traitMethodIn(c.expandTraitRequirements(decl.Bounds[paramName], decl.BoundArgs[paramName], ast.ParamType{Name: paramName}), field)
+}
+
+// paramMethodOwners lists each trait in the bounds of paramName, supertraits
+// included, that declares a method named field.
+func (c *checker) paramMethodOwners(paramName, field string) []string {
+	decl := c.typeParamDecl(paramName)
+	if decl == nil {
+		return nil
+	}
+	var owners []string
+	for _, requirement := range c.expandTraitRequirements(decl.Bounds[paramName], decl.BoundArgs[paramName], ast.ParamType{Name: paramName}) {
+		td, ok := c.info.Traits[requirement.name]
+		if !ok || slices.Contains(owners, requirement.name) {
+			continue
+		}
+		if slices.ContainsFunc(td.Methods, func(m ast.TraitMethod) bool { return m.Name == field }) {
+			owners = append(owners, requirement.name)
+		}
+	}
+	return owners
+}
+
+// traitList writes "trait A and trait B", or "trait A, trait B and trait C".
+func traitList(traits []string) string {
+	parts := make([]string, len(traits))
+	for i, t := range traits {
+		parts[i] = "trait " + demangle(t)
+	}
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }
 
 // traitMethodIn finds field among the methods that requirements provide.
@@ -5932,6 +6001,10 @@ type checker struct {
 	// Apply the casts after checking so every consumer sees the same AST.
 	numericTypes map[ast.Expr]ast.Type
 	numericCasts map[ast.Expr]*ast.CastExpr
+	// armRewrites replaces a branch of a value if or match.
+	armRewrites map[ast.Expr]ast.Expr
+	// armJoins is the type that the branches of a value if or match agree on.
+	armJoins map[ast.Expr]ast.Type
 	// overLimit holds each call, tuple and array literal that has an E106, or that holds one.
 	overLimit      map[ast.Expr]bool
 	noRCIdentTypes map[*ast.Ident]ast.Type
@@ -5967,6 +6040,8 @@ type checker struct {
 	litRecvCalls      map[*ast.Call][]int
 	litArraySteps     map[*ast.Call]litArrayStep
 	litIdents         map[*ast.Ident]*litLocal
+	litFloatIdents    map[*ast.Ident]*litLocal
+	litFloatFields    map[*ast.FieldAccess]*litLocal
 	litCompositeOf    map[*ast.Var][]*litLocal
 	litNestedOf       map[*ast.Var][]*litLocal
 	litFields         map[*ast.FieldAccess]*litLocal
@@ -7718,12 +7793,13 @@ func (c *checker) implements(t ast.Type, trait string) bool {
 	return ok && c.info.Impls[trait][tn] && c.implBoundsHold(t, trait)
 }
 
-// implBoundsHold reports whether the parts of t meet the bounds of t's impl of
-// trait. It holds for an impl with no bounds.
+// implBoundsHold reports whether t's impl of trait covers t: the impl's type
+// binds to t, and the parts of t meet the bounds of the impl. impl Show for
+// Box[i32] does not cover Box[string]. An impl for str or string covers both.
 func (c *checker) implBoundsHold(t ast.Type, trait string) bool {
 	tn, _ := receiverNamespace(t)
 	impl := c.info.ImplDecls[trait][tn]
-	if impl == nil || len(impl.Bounds) == 0 {
+	if impl == nil {
 		return true
 	}
 	params := make(map[string]bool, len(impl.TypeParams))
@@ -7731,8 +7807,10 @@ func (c *checker) implBoundsHold(t ast.Type, trait string) bool {
 		params[tp] = true
 	}
 	sub := map[string]ast.Type{}
-	if !UnifyImplType(impl.Type, t, params, sub) {
-		return true
+	if !isStringLike(impl.Type) || !isStringLike(t) {
+		if !UnifyImplType(c.normalizeEnumKinds(impl.Type), c.normalizeEnumKinds(t), params, sub) {
+			return false
+		}
 	}
 	for tp, traits := range impl.Bounds {
 		part, bound := sub[tp]
@@ -8040,11 +8118,21 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 					}
 				}
 			}
+			// An integer literal binds a type parameter only where no other argument does.
 			if en, ok := existing.(ast.NumberType); ok && en.Polymorphic && !c.seededParams[p.Name] {
-				if an, ok := actual.(ast.NumberType); ok {
-					if !an.Polymorphic {
+				switch a := actual.(type) {
+				case ast.NumberType:
+					if !a.Polymorphic {
 						sub[p.Name] = actual
 					}
+					return true
+				case ast.FloatType:
+					sub[p.Name] = actual
+					return true
+				}
+			}
+			if _, ok := existing.(ast.FloatType); ok {
+				if an, ok := actual.(ast.NumberType); ok && an.Polymorphic {
 					return true
 				}
 			}
@@ -8388,7 +8476,7 @@ func (c *checker) inStdlibContext() bool {
 
 func (c *checker) implementsAllDynTraits(dt ast.DynTraitType, tn string, src ast.Type) bool {
 	for i, tr := range dt.Traits {
-		if !c.info.Impls[tr][tn] {
+		if !c.info.Impls[tr][tn] || !c.implBoundsHold(src, tr) {
 			return false
 		}
 		if want := dt.ArgsFor(i); len(want) > 0 {
@@ -9992,6 +10080,17 @@ func unifyReturnType(a, b ast.Type) (ast.Type, bool) {
 	if aok && bok && ea.Name == eb.Name {
 		return mergeEnumInference(ea, eb)
 	}
+	// An empty array literal has no element type of its own.
+	if aa, ok := a.(ast.ArrayType); ok {
+		if ab, ok := b.(ast.ArrayType); ok {
+			if aa.Elem == nil {
+				return b, true
+			}
+			if ab.Elem == nil {
+				return a, true
+			}
+		}
+	}
 	return a, false
 }
 
@@ -10036,6 +10135,9 @@ func (c *checker) checkBlock(b *ast.Block, parent *scope) {
 		defer func() { c.unsafeDepth-- }()
 	}
 	s := newScope(parent)
+	if b.Sugar != nil && b.Sugar.RangeHigh != nil {
+		c.typeRangeBounds(b, s)
+	}
 	prevMutualRec := c.mutualRecSiblings
 	var localFns []*ast.FuncDecl
 	for _, st := range b.Stmts {
@@ -10064,6 +10166,60 @@ func (c *checker) checkBlock(b *ast.Block, parent *scope) {
 		b.Stmts[i] = c.checkStmtLoweringForEach(st, s)
 	}
 	c.mutualRecSiblings = prevMutualRec
+}
+
+// typeRangeBounds gives the bounds and the index of a desugared range `for`
+// the common type of its typed bounds.
+func (c *checker) typeRangeBounds(b *ast.Block, s *scope) {
+	fe := b.Sugar
+	if len(b.Stmts) < 3 {
+		return
+	}
+	lo, loOk := b.Stmts[0].(*ast.Var)
+	hi, hiOk := b.Stmts[1].(*ast.Var)
+	if !loOk || !hiOk {
+		return
+	}
+	var typed []ast.Type
+	for _, v := range []*ast.Var{lo, hi} {
+		if c.intLiteralTree(v.Init) {
+			continue
+		}
+		got := c.checkExpr(v.Init, s)
+		if t, ok := got.(ast.NumberType); ok {
+			typed = append(typed, t)
+		} else if got != nil {
+			c.errfCode(v.Init.Pos(), "E009", "a range bound needs an integer type, got %s", got)
+			v.Init = &ast.NumberLit{P: v.Init.Pos()}
+		}
+	}
+	if len(typed) == 0 {
+		return
+	}
+	t := typed[0]
+	if len(typed) == 2 {
+		joined, ok := commonIntegerWidth(typed[0], typed[1])
+		if !ok {
+			op := ".."
+			if fe.RangeIncl {
+				op = "..="
+			}
+			c.errfCode(lo.Init.Pos(), "E009", "operator %q requires both operands to share an integer type; got %s and %s — use `as` for explicit conversion", op, typed[0], typed[1])
+			hi.Init = &ast.CastExpr{P: hi.Init.Pos(), Inner: hi.Init, Target: typed[0]}
+			return
+		}
+		t = joined
+	}
+	for _, st := range b.Stmts {
+		if v, ok := st.(*ast.Var); ok && (v == lo || v == hi || v.Name == fe.Var) {
+			v.Type = t
+		}
+		if loop, ok := st.(*ast.For); ok {
+			if v, ok := loop.Init.(*ast.Var); ok && v.Name == fe.Var {
+				v.Type = t
+			}
+		}
+	}
 }
 
 func (c *checker) checkBlockExpr(n *ast.BlockExpr, parent *scope) ast.Type {
@@ -10577,6 +10733,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				}
 			}
 			litLocal := false
+			floatLocal := false
 			if gn, ok := got.(ast.NumberType); ok && gn.Polymorphic {
 				if def := c.polymorphicIntDefault(n.Init); def.Width == 64 {
 					c.settleInt(n.Init, def)
@@ -10586,6 +10743,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				}
 			} else if holdsUntypedFloat(got) {
 				c.promoteIntLiterals(n.Init, got)
+				_, floatLocal = got.(ast.FloatType)
 			} else if widened := c.widenCompositeByLiterals(got, n.Init); widened != nil {
 				c.settleNumeric(n.Init, widened)
 				got = widened
@@ -10594,11 +10752,17 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			if emptyMapLit(n.Init) {
 				n.Type = ast.StructType{Name: "Map"}
 			}
-			if litLocal {
+			if litLocal || floatLocal {
 				s.bindVar(n.Name, n.Type, n)
 				c.info.VarTypes[n] = n.Type
 				c.info.Locals[c.current] = append(c.info.Locals[c.current], n)
 				c.beginLitLocal(n, s)
+				c.litLocalOf[n].float = floatLocal
+				if floatLocal {
+					c.linkLitFloatTree(c.litLocalOf[n], n.Init)
+				} else {
+					c.linkLitPart(c.litLocalOf[n], n.Init, n.P)
+				}
 				return
 			}
 		} else if got != nil {
@@ -10666,6 +10830,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			v := &ast.Var{P: n.P, Name: name, Type: elemT}
 			s.set(name, elemT)
 			c.info.VarTypes[v] = elemT
+			c.bindDestructuredPart(n.Init, i, v, s)
 			c.info.Locals[c.current] = append(c.info.Locals[c.current], v)
 		}
 		for i := range n.Nested {
@@ -11632,6 +11797,9 @@ func (c *checker) settlePolymorphicScrutinee(tag ast.Expr, tagT ast.Type, pats [
 		return tagT
 	}
 	def := c.polymorphicIntDefault(append([]ast.Expr{tag}, pats...)...)
+	if def.Width != 64 && c.openLitScrutinee(tag, tagT) != nil {
+		return tagT
+	}
 	c.settleInt(tag, def)
 	return def
 }
@@ -11686,13 +11854,63 @@ func literalMatchPatternError(tagT ast.Type) string {
 	return fmt.Sprintf("match on non-enum value `%s` only accepts %s", tagT, expected)
 }
 
-func (c *checker) scalarPatternScope(s *scope, name, atBinding string, tagT ast.Type) *scope {
+func (c *checker) scalarPatternScope(s *scope, tag ast.Expr, name, atBinding string, tagT ast.Type) *scope {
 	armScope := newScope(s)
-	armScope.set(name, tagT)
+	c.bindScrutinee(armScope, tag, name, tagT)
 	if atBinding != "" {
-		armScope.set(atBinding, tagT)
+		c.bindScrutinee(armScope, tag, atBinding, tagT)
 	}
 	return armScope
+}
+
+// openLitScrutinee is the open integer literal local that tag reads, or nil.
+func (c *checker) openLitScrutinee(tag ast.Expr, tagT ast.Type) *litLocal {
+	id, ok := tag.(*ast.Ident)
+	if nt, isNum := tagT.(ast.NumberType); !ok || !isNum || !nt.Polymorphic {
+		return nil
+	}
+	if ll := c.litIdents[id]; ll != nil && !ll.fixed && !ll.float {
+		return ll
+	}
+	return nil
+}
+
+// bindScrutinee binds name to the value of the scrutinee tag. A binding of an
+// open literal local takes the width that the local gets.
+func (c *checker) bindScrutinee(sc *scope, tag ast.Expr, name string, tagT ast.Type) {
+	ll := c.openLitScrutinee(tag, tagT)
+	if ll == nil {
+		sc.set(name, tagT)
+		return
+	}
+	c.bindLitPart(ll, &ast.Var{Name: name, Type: tagT, P: tag.Pos()}, sc, func(w ast.Type) { sc.set(name, w) })
+}
+
+// settlePattern settles the literal pattern e to the type of the scrutinee
+// tag. A pattern on an open literal local takes the width that the local gets.
+func (c *checker) settlePattern(tag, e ast.Expr, tagT ast.Type) {
+	if ll := c.openLitScrutinee(tag, tagT); ll != nil {
+		c.afterLitFix(ll, func() { c.settleInt(e, ll.width) })
+		return
+	}
+	c.settleNumeric(e, tagT)
+}
+
+// checkRangeScrutinee reports a range pattern at p on a scrutinee that is not
+// a signed number or a float.
+func (c *checker) checkRangeScrutinee(tag ast.Expr, tagT ast.Type, p ast.Position) {
+	tagNum, tagIsNum := tagT.(ast.NumberType)
+	_, tagIsFloat := tagT.(ast.FloatType)
+	switch {
+	case !tagIsNum && !tagIsFloat:
+		c.errfCode(p, "E035", "range patterns require a numeric scrutinee, got %s", tagT)
+	case !tagIsNum:
+	case c.openLitScrutinee(tag, tagT) != nil:
+		ll := c.openLitScrutinee(tag, tagT)
+		c.afterLitFix(ll, func() { c.checkRangeScrutinee(tag, ll.width, p) })
+	case !tagNum.IsSigned():
+		c.errfCode(p, "E035", "range patterns are not yet supported on an unsigned scrutinee (%s)", tagT)
+	}
 }
 
 func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
@@ -11702,7 +11920,7 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 	for i, arm := range n.Arms {
 		if c.scalarPatternBinding(arm.BareName, arm.VariantName, tagT) {
 			arm.ScalarBinding = arm.VariantName
-			armScope := c.scalarPatternScope(s, arm.ScalarBinding, arm.AtBinding, tagT)
+			armScope := c.scalarPatternScope(s, n.Tag, arm.ScalarBinding, arm.AtBinding, tagT)
 			if arm.Guard == nil {
 				sawWildcard = true
 				if i != len(n.Arms)-1 {
@@ -11741,23 +11959,17 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 		}
 		litT := c.checkExpr(arm.Literal, s)
 		if litT != nil {
-			c.settleNumeric(arm.Literal, tagT)
+			c.settlePattern(n.Tag, arm.Literal, tagT)
 			litT = c.postSettleType(arm.Literal, litT)
 			if !c.assignable(litT, tagT) {
 				c.errfCode(arm.P, "E035", "literal pattern of type %s does not match scrutinee type %s", litT, tagT)
 			}
 		}
 		if arm.RangeHi != nil {
-			tagNum, tagIsNum := tagT.(ast.NumberType)
-			_, tagIsFloat := tagT.(ast.FloatType)
-			if !tagIsNum && !tagIsFloat {
-				c.errfCode(arm.P, "E035", "range patterns require a numeric scrutinee, got %s", tagT)
-			} else if tagIsNum && !tagNum.IsSigned() {
-				c.errfCode(arm.P, "E035", "range patterns are not yet supported on an unsigned scrutinee (%s)", tagT)
-			}
+			c.checkRangeScrutinee(n.Tag, tagT, arm.P)
 			hiT := c.checkExpr(arm.RangeHi, s)
 			if hiT != nil {
-				c.settleNumeric(arm.RangeHi, tagT)
+				c.settlePattern(n.Tag, arm.RangeHi, tagT)
 				hiT = c.postSettleType(arm.RangeHi, hiT)
 				if !c.assignable(hiT, tagT) {
 					c.errfCode(arm.P, "E035", "range pattern bound of type %s does not match scrutinee type %s", hiT, tagT)
@@ -11766,7 +11978,7 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 		}
 		armScope := newScope(s)
 		if arm.AtBinding != "" {
-			armScope.set(arm.AtBinding, tagT)
+			c.bindScrutinee(armScope, n.Tag, arm.AtBinding, tagT)
 		}
 		if arm.Guard != nil {
 			gt := c.checkExpr(arm.Guard, armScope)
@@ -11853,6 +12065,7 @@ func (c *checker) checkTupleMatch(n *ast.Match, tup ast.TupleType, s *scope) {
 				irrefutable = false
 			}
 		}
+		c.bindTupleLiteralParts(n.Tag, arm.TupleElems, arm.BindingTypes, armScope)
 		tupleArms = append(tupleArms, tupleArmPat(arm.TupleElems, arm.Guard != nil, tup))
 		if arm.Guard != nil {
 			irrefutable = false
@@ -12025,7 +12238,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 	for i, arm := range n.Arms {
 		if c.scalarPatternBinding(arm.BareName, arm.VariantName, tagT) {
 			arm.ScalarBinding = arm.VariantName
-			armScope := c.scalarPatternScope(s, arm.ScalarBinding, arm.AtBinding, tagT)
+			armScope := c.scalarPatternScope(s, n.Tag, arm.ScalarBinding, arm.AtBinding, tagT)
 			if arm.Guard == nil {
 				sawWildcard = true
 				if i != len(n.Arms)-1 {
@@ -12063,23 +12276,17 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 		}
 		litT := c.checkExpr(arm.Literal, s)
 		if litT != nil {
-			c.settleNumeric(arm.Literal, tagT)
+			c.settlePattern(n.Tag, arm.Literal, tagT)
 			litT = c.postSettleType(arm.Literal, litT)
 			if !c.assignable(litT, tagT) {
 				c.errfCode(arm.P, "E035", "literal pattern of type %s does not match scrutinee type %s", litT, tagT)
 			}
 		}
 		if arm.RangeHi != nil {
-			tagNum, tagIsNum := tagT.(ast.NumberType)
-			_, tagIsFloat := tagT.(ast.FloatType)
-			if !tagIsNum && !tagIsFloat {
-				c.errfCode(arm.P, "E035", "range patterns require a numeric scrutinee, got %s", tagT)
-			} else if tagIsNum && !tagNum.IsSigned() {
-				c.errfCode(arm.P, "E035", "range patterns are not yet supported on an unsigned scrutinee (%s)", tagT)
-			}
+			c.checkRangeScrutinee(n.Tag, tagT, arm.P)
 			hiT := c.checkExpr(arm.RangeHi, s)
 			if hiT != nil {
-				c.settleNumeric(arm.RangeHi, tagT)
+				c.settlePattern(n.Tag, arm.RangeHi, tagT)
 				hiT = c.postSettleType(arm.RangeHi, hiT)
 				if !c.assignable(hiT, tagT) {
 					c.errfCode(arm.P, "E035", "range pattern bound of type %s does not match scrutinee type %s", hiT, tagT)
@@ -12088,7 +12295,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 		}
 		armScope := newScope(s)
 		if arm.AtBinding != "" {
-			armScope.set(arm.AtBinding, tagT)
+			c.bindScrutinee(armScope, n.Tag, arm.AtBinding, tagT)
 		}
 		if arm.Guard != nil {
 			gt := c.checkExpr(arm.Guard, armScope)
@@ -12177,6 +12384,7 @@ func (c *checker) checkTupleMatchExpr(n *ast.MatchExpr, tup ast.TupleType, s *sc
 				irrefutable = false
 			}
 		}
+		c.bindTupleLiteralParts(n.Tag, arm.TupleElems, arm.BindingTypes, armScope)
 		tupleArms = append(tupleArms, tupleArmPat(arm.TupleElems, arm.Guard != nil, tup))
 		if arm.Guard != nil {
 			irrefutable = false
@@ -12861,6 +13069,26 @@ func boundParams(sub map[string]ast.Type) map[string]bool {
 	return out
 }
 
+// isOpenProj reports an associated type of a type parameter, such as T::Item.
+// The monomorph re-check judges an operator on it for each instance.
+func isOpenProj(t ast.Type) bool {
+	p, ok := t.(ast.ProjType)
+	return ok && (containsParamType(p.Base) || isOpenProj(p.Base))
+}
+
+// openProjOperator gives the type of an operator with an open associated-type
+// operand: bool for an order, open (nil) for arithmetic, bitwise and shift operators.
+func openProjOperator(op string) (ast.Type, bool) {
+	switch op {
+	case "<", ">", "<=", ">=":
+		return ast.BoolType{}, true
+	case "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>",
+		"+|", "-|", "*|", "<<|", "+?", "-?", "*?", "/?", "%?", "<<?", ">>?":
+		return nil, true
+	}
+	return nil, false
+}
+
 func containsParamType(t ast.Type) bool {
 	_, found := paramTypeNotIn(t, nil)
 	return found
@@ -12973,9 +13201,12 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 	c.restampLitCaptures(fn.Captures, outer)
 }
 
-// checkConsts type-checks the initializers constfold left in prog.Consts,
-// reporting the folder's E093 for one only when it is well-typed.
+// checkConsts type-checks every const initializer, folded or not. It reports
+// the folder's E093 for a const left in prog.Consts only when it is well-typed.
 func (c *checker) checkConsts(prog *ast.Program) {
+	for _, cd := range prog.FoldedConsts {
+		c.constType(cd)
+	}
 	for _, cd := range prog.Consts {
 		before := len(c.errors)
 		c.constType(cd)
@@ -13087,7 +13318,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.wideLits = append(c.wideLits, wideLit{lit: n, path: c.currentModule()})
 		}
 		if n.IsFloat {
-			return ast.FloatType{Width: n.FloatWidth}
+			return ast.FloatType{Width: n.FloatWidth, Polymorphic: n.FloatWidth == 0}
 		}
 		if n.Width != 0 {
 			t := ast.NumberType{Width: n.Width, Signed: !n.IsUnsigned}
@@ -13136,7 +13367,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		// The type tag of a trait object names the declaration, not its type arguments.
 		if !hasName || !(isStruct || isEnum) || len(st.Args) > 0 || len(et.Args) > 0 {
 			c.errfCode(n.P, "E060", "'as?' downcast target must be a concrete struct or enum type (slice 1), got %s", n.Target)
-			return ast.EnumType{Name: "Option", Args: []ast.Type{n.Target}}
+			return nil
 		}
 		if !c.implementsAllDynTraits(dt, tn, n.Target) {
 			c.errfCode(n.P, "E060", "%s does not implement %s, so a '%s' cannot downcast to it", n.Target, c.missingDynTraits(dt, n.Target), dt.String())
@@ -13966,6 +14197,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						fa.Field, pt.Name, pt.Name)
 					return nil
 				}
+				if !isVec {
+					if owners := c.paramMethodOwners(pt.Name, fa.Field); len(owners) > 1 {
+						c.errfCode(n.P, "E074", "ambiguous method %q on type parameter %s: provided by %s", fa.Field, pt.Name, traitList(owners))
+						return nil
+					}
+				}
 				if tm.Assoc {
 					c.errfCode(n.P, "E021",
 						"%q is an associated function of trait %s, not a method; call it as %s.%s(...)",
@@ -14450,6 +14687,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				lt = c.postSettleType(n.Left, lt)
 			}
 		}
+		if isOpenProj(lt) || isOpenProj(rt) {
+			if t, open := openProjOperator(n.Op); open {
+				return t
+			}
+		}
 		switch n.Op {
 		case "+":
 			if isStringLike(lt) && isStringLike(rt) {
@@ -14621,7 +14863,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if lt != nil && rt != nil && ast.Equal(lt, rt) {
 				switch lt.(type) {
 				case ast.StructType, ast.EnumType, ast.ArrayType, ast.SliceType, ast.TupleType:
-					if c.implementsNamed(lt, "Ord") {
+					if n.ParamCmp || c.implementsNamed(lt, "Ord") {
 						cmpCall := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: "cmp"}, Args: []ast.Expr{n.Right}}
 						if rt2 := c.checkExpr(cmpCall, s); rt2 != nil {
 							if nt, isNum := rt2.(ast.NumberType); !isNum || nt.NormalWidth() != 32 {
@@ -14714,6 +14956,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.errfCode(n.P, "E041", "cannot compare %s with %s: both sides of %q must have the same type", lt, rt, n.Op)
 			}
 			if c.paramComparable(lt, rt, "eq") {
+				n.ParamCmp = true
 				return ast.BoolType{}
 			}
 			if why := c.noEqualityReason(lt); why != "" && rt != nil && ast.Equal(lt, rt) {
@@ -14723,7 +14966,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if lt != nil && rt != nil && ast.Equal(lt, rt) {
 				switch lt.(type) {
 				case ast.StructType, ast.EnumType, ast.ArrayType, ast.SliceType, ast.TupleType:
-					if c.implementsNamed(lt, "Eq") {
+					if n.ParamCmp || c.implementsNamed(lt, "Eq") {
 						eqCall := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: "eq"}, Args: []ast.Expr{n.Right}}
 						if rt2 := c.checkExpr(eqCall, s); rt2 != nil {
 							if _, isBool := rt2.(ast.BoolType); !isBool {
@@ -14764,6 +15007,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.markLiteralSign(n, false)
 		t := c.checkExpr(n.Operand, s)
 		n.CheckedType = t
+		if t == nil || isOpenProj(t) {
+			return nil
+		}
 		switch n.Op {
 		case "-":
 			if ft, ok := t.(ast.FloatType); ok {
@@ -14830,6 +15076,17 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if rn, ok := rt.(ast.NumberType); ok && !rn.Polymorphic {
 				c.fixLitLocal(c.litIdents[id], rn, n.P)
 				lt = c.litIdents[id].width
+			}
+		}
+		if id, ok := n.Target.(*ast.Ident); ok && c.litFloatIdents[id] != nil {
+			ll := c.litFloatIdents[id]
+			if rf, ok := rt.(ast.FloatType); ok && !rf.Polymorphic {
+				c.fixLitFloat(ll, rf)
+				lt, _ = s.lookup(id.Name)
+			} else if !ll.fixed {
+				// The value takes the width that a later use gives the local.
+				value := n.Value
+				ll.onFloatFix = append(ll.onFloatFix, func(w ast.FloatType) { c.settleNumeric(value, w) })
 			}
 		}
 		if lt != nil {
@@ -14969,15 +15226,25 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if result == nil {
 			result = et
 		}
+		result = c.floatArmsType(result, n.Then, n.Else)
 		if isFloat(result) {
 			n.IsFloat = true
 		}
+		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
 		return result
 	case *ast.MatchExpr:
 		want := c.expectedType
 		c.expectedType = nil
 		result := c.checkMatchExpr(n, s, want)
+		var bodies []ast.Expr
+		for _, arm := range n.Arms {
+			if arm != nil {
+				bodies = append(bodies, arm.Body)
+			}
+		}
+		result = c.floatArmsType(result, bodies...)
+		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
 		return result
 	case *ast.TryOp:
@@ -15016,6 +15283,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.errfCode(n.P, "E042", "malformed %s type %s", demangle(srcEnum.Name), inner)
 			return nil
 		}
+		if unboundEnumArg(srcOkT) {
+			c.errfCode(n.P, "E042", "`?` on %s has no success type: its operand does not give one, so return the operand instead", demangle(srcEnum.Name))
+			return nil
+		}
 		n.SrcEnum = srcEnum
 		n.Type = srcOkT
 		if srcShape.Residual == nil {
@@ -15036,6 +15307,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			if lowered, ok := c.tryConvertErrViaFrom(n, srcEnum, retEnum, s); ok {
 				n.Lowered = lowered
+				return n.Type
+			}
+			if _, toDyn := retRes.(ast.DynTraitType); !toDyn && (containsParamType(srcRes) || containsParamType(retRes)) {
+				// The monomorph re-check converts the residual of each instance.
 				return n.Type
 			}
 			c.errfCode(n.P, "E042", "%s", c.tryResidualMsg(srcEnum, srcRes, retRes))
@@ -15347,9 +15622,9 @@ func (c *checker) fieldAccessType(n *ast.FieldAccess, s *scope, tt ast.Type) ast
 		}
 		return nil
 	}
-	c.checkOpaqueAccess(sd, n.P, "access a field of")
 	for _, f := range sd.Fields {
 		if f.Name == n.Field {
+			c.checkOpaqueAccess(sd, n.P, "access a field of")
 			if len(sd.TypeParams) > 0 && len(st.Args) == len(sd.TypeParams) {
 				sub := make(map[string]ast.Type, len(sd.TypeParams))
 				for i, tp := range sd.TypeParams {
@@ -15360,9 +15635,11 @@ func (c *checker) fieldAccessType(n *ast.FieldAccess, s *scope, tt ast.Type) ast
 			return f.Type
 		}
 	}
-	declared := make([]string, 0, len(sd.Fields))
-	for _, df := range sd.Fields {
-		declared = append(declared, df.Name)
+	var declared []string
+	if !c.opaqueElsewhere(sd) {
+		for _, df := range sd.Fields {
+			declared = append(declared, df.Name)
+		}
 	}
 	prefix := st.Name + "."
 	var methodNames []string
@@ -15583,6 +15860,153 @@ func betterRefinement(existing, candidate ast.Type) bool {
 	return false
 }
 
+// armReadsIntLitLocal reports whether an arm of the value if or match e
+// reads an integer literal local.
+// settleScalarBranch settles arm, a branch of a value if or match. Past the
+// place rule, a float hint comes from the branches, so a value nested in arm
+// is a branch too, and a literal local there reads as a float.
+func (c *checker) settleScalarBranch(arm ast.Expr, hint ast.Type) {
+	if !isFloat(hint) {
+		c.settleArm(arm, hint)
+		return
+	}
+	for _, leaf := range valueLeaves(arm) {
+		c.settleArm(leaf, hint)
+	}
+}
+
+func (c *checker) armReadsIntLitLocal(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.IfExpr:
+		return c.readsIntLitLocal(x.Then) || c.readsIntLitLocal(x.Else)
+	case *ast.MatchExpr:
+		for _, arm := range x.Arms {
+			if arm != nil && c.readsIntLitLocal(arm.Body) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (c *checker) readsIntLitLocal(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return c.litIdents[x] != nil
+	case *ast.Unary:
+		return c.readsIntLitLocal(x.Operand)
+	case *ast.Binary:
+		return c.readsIntLitLocal(x.Left) || c.readsIntLitLocal(x.Right)
+	case *ast.BlockExpr:
+		return x.Tail != nil && c.readsIntLitLocal(x.Tail)
+	}
+	return c.armReadsIntLitLocal(e)
+}
+
+func (c *checker) recordArmJoin(e ast.Expr, join ast.Type) {
+	if c.armJoins == nil {
+		c.armJoins = map[ast.Expr]ast.Type{}
+	}
+	c.armJoins[e] = join
+}
+
+// settleCompositeArm settles arm, a branch of the value if or match e, to
+// hint. A composite place does not make a part of a literal local a float:
+// only a part that the branches agree is a float reads as one.
+func (c *checker) settleCompositeArm(e, arm ast.Expr, hint ast.Type) {
+	for _, leaf := range valueLeaves(arm) {
+		c.settleCompositeLeaf(e, leaf, hint)
+	}
+}
+
+// valueLeaves is the values that e yields: a block yields its tail, and a
+// value if or match yields the values of its branches.
+func valueLeaves(e ast.Expr) []ast.Expr {
+	switch x := e.(type) {
+	case *ast.BlockExpr:
+		if x.Tail != nil {
+			return valueLeaves(x.Tail)
+		}
+	case *ast.IfExpr:
+		if x.Else == nil {
+			return valueLeaves(x.Then)
+		}
+		return append(valueLeaves(x.Then), valueLeaves(x.Else)...)
+	case *ast.MatchExpr:
+		var out []ast.Expr
+		for _, arm := range x.Arms {
+			if arm != nil {
+				out = append(out, valueLeaves(arm.Body)...)
+			}
+		}
+		return out
+	}
+	return []ast.Expr{e}
+}
+
+func (c *checker) settleCompositeLeaf(e, arm ast.Expr, hint ast.Type) {
+	if id, ok := arm.(*ast.Ident); ok && c.litCompositeReads[id] != nil {
+		decl := c.litCompositeReads[id]
+		kept := floatPartsOf(hint, c.armJoins[e])
+		for _, ll := range c.litNestedOf[decl] {
+			c.keepLitPartAnInteger(ll, typeAt(hint, ll.path), typeAt(kept, ll.path), id.P)
+		}
+		he, _ := hint.(ast.EnumType)
+		ke, _ := kept.(ast.EnumType)
+		for i, ll := range c.litCompositeOf[decl] {
+			if ll != nil && i < len(he.Args) && i < len(ke.Args) {
+				c.keepLitPartAnInteger(ll, he.Args[i], ke.Args[i], id.P)
+			}
+		}
+		hint = kept
+	}
+	c.settleArm(arm, hint)
+}
+
+// keepLitPartAnInteger gives the integer literal part ll its default width
+// when only the place, and no branch, makes it a float.
+func (c *checker) keepLitPartAnInteger(ll *litLocal, place, kept ast.Type, pos ast.Position) {
+	if _, float := place.(ast.FloatType); float && !ll.fixed && !ll.float && !isFloat(kept) {
+		c.fixLitLocal(ll, ast.NumberType{Width: 32, Signed: true}, pos)
+	}
+}
+
+// floatPartsOf is hint with each float part that join does not hold as a
+// float replaced by the part of join.
+func floatPartsOf(hint, join ast.Type) ast.Type {
+	if join == nil {
+		return hint
+	}
+	switch h := hint.(type) {
+	case ast.FloatType:
+		if isFloat(join) {
+			return hint
+		}
+		return join
+	case ast.TupleType:
+		j, ok := join.(ast.TupleType)
+		if !ok || len(j.Elems) != len(h.Elems) {
+			return hint
+		}
+		elems := make([]ast.Type, len(h.Elems))
+		for i := range h.Elems {
+			elems[i] = floatPartsOf(h.Elems[i], j.Elems[i])
+		}
+		return ast.TupleType{Elems: elems}
+	case ast.EnumType:
+		j, ok := join.(ast.EnumType)
+		if !ok || j.Name != h.Name || len(j.Args) != len(h.Args) {
+			return hint
+		}
+		args := make([]ast.Type, len(h.Args))
+		for i := range h.Args {
+			args[i] = floatPartsOf(h.Args[i], j.Args[i])
+		}
+		return ast.EnumType{Name: h.Name, Args: args}
+	}
+	return hint
+}
+
 func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	from := c.numericTypes[e]
 	if isPolymorphicNumeric(from) {
@@ -15595,15 +16019,20 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		c.numericCasts[e] = &ast.CastExpr{P: e.Pos(), Inner: e, Target: hint, InnerType: from}
 		return
 	}
+	if _, ints := from.(ast.NumberType); ints && isFloat(hint) && c.armReadsIntLitLocal(e) {
+		// A float place does not make a value if of integers a float.
+		c.settleInt(e, c.polymorphicIntDefault(e))
+		return
+	}
 	if isInteger(hint) || isFloat(hint) {
 		switch n := e.(type) {
 		case *ast.IfExpr:
-			c.settleNumeric(n.Then, hint)
-			c.settleNumeric(n.Else, hint)
+			c.settleScalarBranch(n.Then, hint)
+			c.settleScalarBranch(n.Else, hint)
 		case *ast.MatchExpr:
 			for _, arm := range n.Arms {
 				if arm != nil {
-					c.settleNumeric(arm.Body, hint)
+					c.settleScalarBranch(arm.Body, hint)
 				}
 			}
 		}
@@ -15628,6 +16057,11 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		if hn, ok := hint.(ast.NumberType); ok && !hn.Polymorphic {
 			if ll := c.litFields[fa]; ll != nil {
 				c.fixLitLocal(ll, hn, fa.P)
+			}
+		}
+		if hf, ok := hint.(ast.FloatType); ok && !hf.Polymorphic {
+			if ll := c.litFloatFields[fa]; ll != nil {
+				c.fixLitFloat(ll, hf)
 			}
 		}
 		c.settleLitPlace(fa, hint)
@@ -15696,22 +16130,22 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		case *ast.TupleLit:
 			if len(tl.Elems) == len(hn.Elems) {
 				for i, el := range tl.Elems {
-					c.settleNumeric(el, hn.Elems[i])
+					c.settleArm(el, hn.Elems[i])
 				}
 			}
 		case *ast.Call:
 			c.settleGenericCallByHint(tl, hint)
 		case *ast.IfExpr:
-			c.settleNumeric(tl.Then, hint)
+			c.settleCompositeArm(tl, tl.Then, hint)
 			if tl.Else != nil {
-				c.settleNumeric(tl.Else, hint)
+				c.settleCompositeArm(tl, tl.Else, hint)
 			}
 		case *ast.MatchExpr:
 			for _, arm := range tl.Arms {
 				if arm == nil {
 					continue
 				}
-				c.settleNumeric(arm.Body, hint)
+				c.settleCompositeArm(tl, arm.Body, hint)
 			}
 		}
 	case ast.StructType:
@@ -15759,10 +16193,10 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	case ast.EnumType:
 		if ie, ok := e.(*ast.IfExpr); ok {
 			if ie.Then != nil {
-				c.settleNumeric(ie.Then, hint)
+				c.settleCompositeArm(ie, ie.Then, hint)
 			}
 			if ie.Else != nil {
-				c.settleNumeric(ie.Else, hint)
+				c.settleCompositeArm(ie, ie.Else, hint)
 			}
 			return
 		}
@@ -15771,7 +16205,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 				if arm == nil {
 					continue
 				}
-				c.settleNumeric(arm.Body, hint)
+				c.settleCompositeArm(me, arm.Body, hint)
 			}
 			return
 		}
@@ -15786,7 +16220,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		}
 		for i, a := range call.Args {
 			if i < len(construction.Payloads) {
-				c.settleNumeric(a, construction.Payloads[i])
+				c.settleArm(a, construction.Payloads[i])
 			}
 		}
 	}
@@ -15858,7 +16292,12 @@ func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
 		if ll := c.litFields[x]; ll != nil {
 			c.fixLitLocal(ll, hn, x.P)
 		}
+		c.settleLitPlace(x, hn)
 		c.settleGenericCallByHint(x, hn)
+	case *ast.Index:
+		if !x.IsString && !x.IsSlice {
+			c.settleLitPlace(x, hn)
+		}
 	}
 }
 
@@ -15961,17 +16400,23 @@ func floatResultParam(fn *ast.FuncDecl, typeArgs []ast.Type) bool {
 func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 	width := hf.NormalWidth()
 	switch x := e.(type) {
+	case *ast.Ident:
+		if ll := c.litFloatIdents[x]; ll != nil {
+			c.fixLitFloat(ll, hf)
+		}
 	case *ast.FloatLit:
 		if x.Width == 0 {
 			x.Width = width
 		}
 	case *ast.NumberLit:
-		if x.Width == 0 && !x.IsFloat {
-			if x.ExceedsU64 {
+		if x.Width == 0 && x.FloatWidth == 0 {
+			if !x.IsFloat && x.ExceedsU64 {
 				c.errfCode(x.P, "E047", "literal %s does not fit in any integer type; write it as a float for %s", x.Raw, hf)
 			}
 			x.IsFloat = true
-			x.FloatWidth = width
+			if !hf.Polymorphic {
+				x.FloatWidth = width
+			}
 		}
 	case *ast.Unary:
 		if x.Op == "-" || x.Op == "+" {
@@ -15987,19 +16432,9 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 				x.FloatWidth = width
 			}
 		}
-	case *ast.IfExpr:
-		if x.Then != nil {
-			c.settleFloat(x.Then, hf)
-		}
-		if x.Else != nil {
-			c.settleFloat(x.Else, hf)
-		}
-	case *ast.MatchExpr:
-		for _, arm := range x.Arms {
-			if arm == nil {
-				continue
-			}
-			c.settleFloat(arm.Body, hf)
+	case *ast.IfExpr, *ast.MatchExpr:
+		for _, leaf := range valueLeaves(x) {
+			c.settleFloatArm(leaf, hf)
 		}
 	case *ast.BlockExpr:
 		if x.Tail != nil {
@@ -16020,6 +16455,9 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 			}
 		}
 	case *ast.FieldAccess:
+		if ll := c.litFloatFields[x]; ll != nil {
+			c.fixLitFloat(ll, hf)
+		}
 		c.settleGenericCallByHint(x, hf)
 	}
 }
@@ -16094,8 +16532,20 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 	}
 	switch x := e.(type) {
 	case *ast.NumberLit:
-		c.settleFloat(x, ast.FloatType{Width: 64})
+		c.settleFloat(x, ast.FloatType{Polymorphic: true})
 	case *ast.Call:
+		// A float payload of an enum local takes the width of its first use.
+		if construction, ok := c.info.EnumConstructions[x]; ok && len(construction.Payloads) == len(x.Args) {
+			for i, a := range x.Args {
+				c.promoteIntLiterals(a, construction.Payloads[i])
+			}
+			return
+		}
+		// A float call that only literal arguments bind takes the width of
+		// its first use.
+		if c.openFloatCall(x) {
+			return
+		}
 		c.settleNumeric(x, f64Floats(t))
 	case *ast.Binary:
 		switch x.Op {
@@ -16163,6 +16613,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		if ll := c.litIdents[x]; ll != nil && ll.fixed {
 			return ll.width
 		}
+		if ll := c.litFloatIdents[x]; ll != nil && ll.fixed && ll.arg < 0 {
+			return ll.fwidth
+		}
 		if t := c.litCompositeType(x); t != nil {
 			return t
 		}
@@ -16170,9 +16623,12 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		if ll := c.litFields[x]; ll != nil && ll.fixed {
 			return ll.width
 		}
+		if ll := c.litFloatFields[x]; ll != nil && ll.fixed {
+			return ll.fwidth
+		}
 	case *ast.NumberLit:
 		if x.IsFloat {
-			return ast.FloatType{Width: x.FloatWidth}
+			return ast.FloatType{Width: x.FloatWidth, Polymorphic: x.FloatWidth == 0}
 		}
 		if x.Width != 0 {
 			return ast.NumberType{Width: x.Width, Signed: !x.IsUnsigned}
@@ -16351,6 +16807,25 @@ func (c *checker) widenCompositeByLiterals(t ast.Type, es ...ast.Expr) ast.Type 
 		if changed {
 			return ast.StructType{Name: tt.Name, Args: args}
 		}
+	case ast.EnumType:
+		ed := c.info.Enums[tt.Name]
+		if ed == nil || len(ed.TypeParams) != len(tt.Args) {
+			return nil
+		}
+		args := append([]ast.Type(nil), tt.Args...)
+		changed := false
+		for i, tp := range ed.TypeParams {
+			var parts []ast.Expr
+			for _, e := range valueExprs(es) {
+				parts = append(parts, c.payloadsOfParam(e, ed, tp)...)
+			}
+			if w := c.widenCompositeByLiterals(args[i], parts...); w != nil {
+				args[i], changed = w, true
+			}
+		}
+		if changed {
+			return ast.EnumType{Name: tt.Name, Args: args}
+		}
 	}
 	return nil
 }
@@ -16517,7 +16992,9 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	}
 	for i, tp := range fn.TypeParams {
 		want, ok := c.genericResultBinding(declared, hint, tp)
-		if !ok || !isPolymorphicNumeric(call.TypeArgs[i]) && !bareMap(call.TypeArgs[i]) {
+		// A float type argument is stored as f64, so only its arguments
+		// show that it is still open.
+		if !ok || !isPolymorphicNumeric(call.TypeArgs[i]) && !bareMap(call.TypeArgs[i]) && !isFloat(call.TypeArgs[i]) {
 			continue
 		}
 		var bound []ast.Expr
@@ -16527,7 +17004,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 				break
 			}
 			if pt, ok := p.Type.(ast.ParamType); ok && pt.Name == tp {
-				if !unsettledNumericShape(call.Args[j]) && !emptyMapLit(call.Args[j]) && !c.openGenericCall(call.Args[j]) {
+				if !unsettledNumericShape(call.Args[j]) && !emptyMapLit(call.Args[j]) && !c.openGenericCall(call.Args[j]) && !c.literalArg(call.Args[j]) {
 					pinned = true
 				}
 				bound = append(bound, call.Args[j])

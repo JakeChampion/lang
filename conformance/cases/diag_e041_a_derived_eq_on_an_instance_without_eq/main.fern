@@ -1,0 +1,17 @@
+// Box derives Eq, so Box[T] has Eq only where T has Eq. NoEq has no Eq, so
+// Box[NoEq] cannot use `==`.
+import "core/cmp";
+
+@derive(cmp.Eq)
+struct Box[T] {
+  v: T,
+}
+
+struct NoEq {
+  n: i32,
+}
+
+function main(): void {
+  let a = Box { v: NoEq { n: 1 } };
+  print((a == a).to_string());
+}

@@ -154,6 +154,14 @@ wait 5 seconds for the heartbeats. The other phone connects again each
 second while it has no connection. `control_test.fern` tests the frames, and
 a connection on the loopback address.
 
+## `direct.fern`
+
+The rules of Wi-Fi Direct, with no I/O. A Group event gives the role of the
+phone: the group owner leads, and the other phone follows. A group with a
+different owner or role closes the old control stream first. The module also
+gives the pages of the peer list and the peer that an invitation goes to.
+`app.fern` makes the calls to Android. `direct_test.fern` tests each rule.
+
 ## `protocol.fern`
 
 The control messages of the protocol, and their byte form.

@@ -1,6 +1,7 @@
 package checker
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -87,4 +88,34 @@ func addLaneBuiltins(t *testing.T, src string, out map[string]bool) {
 	for _, name := range selfHostLaneBuiltins(t) {
 		out[name] = true
 	}
+}
+
+// addCCallShims adds the `__c_callN` built-ins to out when src reads their
+// list. ircore.c_call_shims builds the names, so no section quotes them.
+func addCCallShims(t *testing.T, src string, out map[string]bool) {
+	t.Helper()
+	if !strings.Contains(src, "ircore.c_call_shims()") {
+		return
+	}
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "compiler", "ircore.fern"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const head = "pub function c_call_shims(): string[] {\n"
+	at := strings.Index(string(raw), head)
+	if at < 0 {
+		t.Fatal("compiler/ircore.fern has no c_call_shims")
+	}
+	body := string(raw)[at+len(head):]
+	body = body[:strings.Index(body, "\n}\n")]
+	for _, part := range []string{`for arity in 0..=6 {`, `"__c_call" + util.i32_to_string(arity)`, `base + "_f32"`, `base + "_f64"`, `"__c_callv"`} {
+		if !strings.Contains(body, part) {
+			t.Fatalf("c_call_shims no longer has %q: change addCCallShims to build the same names", part)
+		}
+	}
+	for arity := 0; arity <= 6; arity++ {
+		base := fmt.Sprintf("__c_call%d", arity)
+		out[base], out[base+"_f32"], out[base+"_f64"] = true, true, true
+	}
+	out["__c_callv"] = true
 }

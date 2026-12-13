@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jakechampion/lang/internal/syntax/diag"
 	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
@@ -84,5 +85,40 @@ function main(): i32 { let total: i32 = it.of([1, 2, 3]).sum(); return total; }`
 	}
 	if got := err.Error(); !strings.Contains(got, `struct iter.ArrayIter has no field or method "sum"`) || strings.Contains(got, "__") {
 		t.Errorf("error = %s", got)
+	}
+}
+
+func TestUnknownMemberOfOpaqueTypeElsewhere(t *testing.T) {
+	lib := `pub opaque struct Acct { ident: i32 }
+pub function open(): Acct { return Acct { ident: 1 }; }
+pub function (a: Acct) label(): i32 { return a.ident; }
+function (a: Acct) peek(): i32 { return a.ident; }
+`
+	for _, c := range []struct{ name, expr, fix string }{
+		{"near a field", "lib.open().idemt", ""},
+		{"private method", "lib.open().peek()", ""},
+		{"near a pub method", "lib.open().labek()", "label"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			err, _ := checkFiles(t, map[string]string{
+				"lib.fern":  lib,
+				"main.fern": "import \"./lib\";\nfunction main(): i32 { return " + c.expr + "; }\n",
+			}, "main.fern")
+			es, ok := err.(diag.Errors)
+			if !ok || len(es) != 1 {
+				t.Fatalf("want one E043, got %v", err)
+			}
+			ce, ok := es[0].(*Error)
+			if !ok || ce.Code() != "E043" {
+				t.Fatalf("want E043, got %v", es[0])
+			}
+			got := ""
+			if ce.Fix != nil {
+				got = ce.Fix.Replacement
+			}
+			if got != c.fix {
+				t.Errorf("fix replacement = %q, want %q", got, c.fix)
+			}
+		})
 	}
 }

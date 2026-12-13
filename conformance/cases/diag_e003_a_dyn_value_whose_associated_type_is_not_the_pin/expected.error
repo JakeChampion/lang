@@ -1,0 +1,2 @@
+main.fern:15:3: error[E003]:
+variable "c": expected dyn Container[Item = i32], got Strs

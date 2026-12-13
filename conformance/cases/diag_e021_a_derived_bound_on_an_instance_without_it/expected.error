@@ -1,0 +1,2 @@
+main.fern:16:12: error[E021]:
+type argument T = Box[Cell[i32]] does not implement trait cmp.Eq required by eqs

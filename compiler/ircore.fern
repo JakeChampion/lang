@@ -159,8 +159,46 @@ pub function is_c_call(name: string): boolean {
   if (name[8] < b'0' || name[8] > b'6') {
     return false;
   }
-  let rest = slice_unchecked(name, 9, name.len());
+  let builtin = locked_c_call(name);
+  let rest = slice_unchecked(builtin, 9, builtin.len());
   return rest == "" || rest == "_f32" || rest == "_f64";
+}
+
+// The suffix of a `__c_callN` shim that does not give the busy lock of a
+// shared object back for the call. A `@norc` function does not hold that
+// lock, so its direct C imports call C through this shim.
+pub const UNLOCKED_C_CALL: string = "_unlocked";
+
+// The builtin that a shim implements: `name` without UNLOCKED_C_CALL.
+pub function locked_c_call(name: string): string {
+  if (name.ends_with(UNLOCKED_C_CALL)) {
+    return slice_unchecked(name, 0, name.len() - UNLOCKED_C_CALL.len()).to_owned();
+  }
+  return name;
+}
+
+// The shim of the C call `name` that gives no lock back. Any other name
+// stays as it is.
+pub function unlocked_c_call(name: string): string {
+  if (is_c_call(name) && name != "__c_callv" && !name.ends_with(UNLOCKED_C_CALL)) {
+    return name + UNLOCKED_C_CALL;
+  }
+  return name;
+}
+
+// Each `__c_callN` shim, then each one with UNLOCKED_C_CALL, then `__c_callv`.
+pub function c_call_shims(): string[] {
+  let plain = [
+    "__c_call0", "__c_call0_f32", "__c_call0_f64", "__c_call1", "__c_call1_f32", "__c_call1_f64",
+    "__c_call2", "__c_call2_f32", "__c_call2_f64", "__c_call3", "__c_call3_f32", "__c_call3_f64",
+    "__c_call4", "__c_call4_f32", "__c_call4_f64", "__c_call5", "__c_call5_f32", "__c_call5_f64",
+    "__c_call6", "__c_call6_f32", "__c_call6_f64",
+  ];
+  let out = plain;
+  for name in plain {
+    out = out.append(name + UNLOCKED_C_CALL);
+  }
+  return out.append("__c_callv");
 }
 
 pub function ir_helper_symbol(name: string): string {
@@ -376,7 +414,7 @@ function with_builtin_enums(lifted: parser.Module): parser.Module {
 
 // The fill and move kernels are needs by their own names (asmcore.need_array_helper).
 pub function all_runtime_need_roots(): string[] {
-  return util.append_all(rtbytecopy.kernel_names(), [
+  return util.append_all(rtbytecopy.KERNEL_NAMES, [
     "alloc_u8", "alloc_bytes_uninit", "raw_alloc", "args", "set_args", "arr_push", "arr_push_owned", "arr_slice",
     "arr_str_join", "arr_concat", "bytes_owned", "bytes_range", "bytes_into", "byte_append", "byte_write", "byte_back", "arr_inc_elems", "arr_own_elems", "str_own", "str_borrow", "str_grow", "account", "env", "eprint", "heap", "heap_adopt", "box_free", "drop_state",
     "i32_to_string", "u32_to_string", "monotonic_ns", "now_ns", "now_unix_ms",

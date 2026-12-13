@@ -1,0 +1,39 @@
+function place_settles(c: boolean, o: Option[i32]): void {
+  let p = (200, 1);
+  let r: (u8, i32) = if (c) { (3, 2) } else { if (c) { p } else { p } };
+  print(r.0 + 100);
+  let t = (250, 7);
+  let s: (u8, i64) = match (o) { Some(v) => (3, 2), _ => match (o) { None => t, _ => t } };
+  print(s.0 + 10);
+  print(s.1 + 3000000000);
+  let y = 5;
+  let z = { if (c) { y } else { y } };
+  let w: u8 = z;
+  print(w);
+}
+
+function float_branch(c: boolean, o: Option[i32]): void {
+  let p = 5;
+  let q = if (c) { 0.5 } else if (!c) { p } else { p };
+  print(q / 2);
+  let f = (5, 1);
+  let g = if (c) { (0.5, 2) } else { if (!c) { f } else { f } };
+  print(g.0 / 2);
+  let n = 7;
+  let h: f64 = match (o) { Some(v) => 0.5, _ => match (o) { None => n, _ => n } };
+  print(h / 2);
+}
+
+function read_stays_open(c: boolean): void {
+  let p = 5;
+  let q = if (c) { 0.5 } else { if (!c) { p } else { p } };
+  let r: u8 = p;
+  print(q);
+  print(r + 250);
+}
+
+function main(): void {
+  place_settles(false, None);
+  float_branch(false, None);
+  read_stays_open(false);
+}

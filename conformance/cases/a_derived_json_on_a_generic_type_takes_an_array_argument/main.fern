@@ -1,0 +1,12 @@
+import "std/json";
+@derive(json.Json)
+struct Box[T] { v: T }
+function main(): void {
+  print(Box { v: [1, 2] }.to_json());
+  print(Box { v: [[1], [2, 3]] }.to_json());
+  let xs: i32[] = [4, 5];
+  print(xs.to_json());
+  let os: Option[i32][] = [Some(1), None];
+  print(os.to_json());
+  print(Box { v: Some([true]) }.to_json());
+}

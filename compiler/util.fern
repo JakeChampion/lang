@@ -103,6 +103,14 @@ pub function minus_ones(n: i32): i32[] {
   return out;
 }
 
+// `stack` with `v` at `sp`, for a stack whose depth is `sp`.
+pub function pushed(own stack: i32[], sp: i32, v: i32): i32[] {
+  if (sp < stack.len()) {
+    return stack.with(sp, v);
+  }
+  return stack.append(v);
+}
+
 pub struct NameIndex { names: string[], head: i32[], next: i32[] }
 
 pub function name_bucket(s: string, mask: i32): i32 {

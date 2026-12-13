@@ -428,6 +428,14 @@ class TimestampDiagnostics(unittest.TestCase):
             with self.subTest(new=new):
                 self.assertNotRegex(full.replace(old, new), audio.BUFFERED)
 
+    def test_decoded_playback(self):
+        full = 'audiotest: decoded rate 48000, channels 2, blocks 25, wrote 44100 samples, played true'
+        self.assertRegex(full, audio.DECODED)
+        for old, new in (('blocks 25', 'blocks 24'), ('wrote 44100', 'wrote 42336'), ('played true', 'played false'),
+                         ('channels 2', 'channels 1'), ('played true', 'played true (late)')):
+            with self.subTest(new=new):
+                self.assertNotRegex(full.replace(old, new), audio.DECODED)
+
     def test_available(self):
         for pattern, name in PATTERNS:
             for values in ('0 monotonic_ns 0', '48000 monotonic_ns 123456789',
@@ -446,6 +454,97 @@ class TimestampDiagnostics(unittest.TestCase):
                          'frames 1', 'available', 'unavailable extra', 'frames 1 monotonic_ns 2 extra'):
                 with self.subTest(name=name, text=text):
                     self.assertIsNone(pattern.search('audiotest: ' + name + ' ' + text + '\n'))
+
+
+DECODED_LOG = "\n".join("W/fern (123): audiotest: " + line for line in (
+    "buffered callbacks 52 largest frames 1102",
+    "buffered callback gap ns 25120000",
+    "decoded underruns 0",
+    "decoded decode ns count 25 p50 40959 p95 73727 max 90112",
+    "decoded allocations first 3 steady max 0",
+    "decoded callbacks 48 largest frames 960",
+    "decoded callback gap ns 21004133",
+    "decoded rate 48000, channels 2, blocks 25, wrote 44100 samples, played true",
+)) + "\n"
+
+
+class DecodeMetrics(unittest.TestCase):
+    def test_readings_keep_each_field(self):
+        readings = audio.stream_readings(DECODED_LOG, audio.READINGS)
+        self.assertEqual(readings["buffered"], {"callbacks": {"calls": 52, "largest_frames": 1102},
+                                                 "callback_gap_ns": 25120000})
+        self.assertEqual(readings["decoded"], {
+            "underruns": 0,
+            "decode_ns": {"count": 25, "p50": 40959, "p95": 73727, "max": 90112},
+            "allocations": {"first": 3, "steady_max": 0},
+            "callbacks": {"calls": 48, "largest_frames": 960},
+            "callback_gap_ns": 21004133,
+        })
+        self.assertEqual(audio.stream_readings(DECODED_LOG, audio.CONFIGURATIONS)["decoded"], {"rate_hz": 48000})
+        self.assertEqual(audio.metric_failures(readings), [])
+
+    def test_unavailable_underruns(self):
+        log = DECODED_LOG.replace("underruns 0", "underruns unavailable")
+        decoded = audio.stream_readings(log, audio.READINGS)["decoded"]
+        self.assertIsNone(decoded["underruns"])
+        self.assertTrue(all(p.search(log) for p in audio.DECODED_READINGS.values()))
+
+    def test_malformed_lines_are_missing(self):
+        for old, new in (
+            ("count 25 p50", "count -25 p50"), ("p95 73727", "p95 "), ("max 90112", "max 90112 ns"),
+            ("first 3 steady", "first 3"), ("steady max 0", "steady max -1"),
+            ("decoded callbacks 48", "decoded callbacks 0"), ("largest frames 960", "largest frames 0"),
+            ("buffered callbacks 52", "buffered callbacks 0"), ("decoded underruns 0", "decoded underruns 0 stale"),
+            ("gap ns 21004133", "gap ns -1"), ("gap ns 21004133", "gap ns unavailable"), ("gap ns 21004133", "gap ns"),
+            ("gap ns 25120000", "gap ns 25120000 late"),
+        ):
+            with self.subTest(new=new):
+                log = DECODED_LOG.replace(old, new)
+                self.assertFalse(all(p.search(log) for p in audio.LINES if p.search(DECODED_LOG)))
+
+    def test_decode_summary_must_be_well_formed(self):
+        readings = audio.stream_readings(DECODED_LOG, audio.READINGS)
+        for change, message in (
+            ({"count": 24}, "decode time count 24, not 25"),
+            ({"p50": 73728}, "decode time p50 73728, p95 73727 and max 90112 are not in order"),
+            ({"max": 70000}, "decode time p50 40959, p95 73727 and max 70000 are not in order"),
+        ):
+            with self.subTest(change=change):
+                broken = json.loads(json.dumps(readings))
+                broken["decoded"]["decode_ns"].update(change)
+                self.assertEqual(audio.metric_failures(broken), [message])
+        self.assertEqual(audio.metric_failures({}), [])
+
+    def test_allocations_and_timing_are_recorded_not_judged(self):
+        readings = audio.stream_readings(DECODED_LOG.replace("steady max 0", "steady max 12")
+                                         .replace("max 90112", "max 900000000000")
+                                         .replace("gap ns 21004133", "gap ns 900000000000"), audio.READINGS)
+        self.assertEqual(readings["decoded"]["allocations"]["steady_max"], 12)
+        self.assertEqual(audio.metric_failures(readings), [])
+
+    def test_run_json_records_metrics_and_fails_on_bad_summary(self):
+        for summary, failed in (("count 25 p50 40959 p95 73727", False), ("count 24 p50 40959 p95 73727", True)):
+            log = DECODED_LOG.replace("count 25 p50 40959 p95 73727", summary)
+            with self.subTest(summary=summary), tempfile.TemporaryDirectory() as tmp:
+                directory = Path(tmp)
+                apk = directory / "audio.apk"
+                apk.write_bytes(b"audio test apk")
+
+                def fake_adb(*args, **kwargs):
+                    return log if args[:2] == ("logcat", "-d") else "ok"
+
+                lines = tuple(p for p in audio.LINES if p.search(DECODED_LOG))
+                with patch.object(audio, "adb", fake_adb), patch.object(audio, "LINES", lines), \
+                        patch("sys.stdout"):
+                    if failed:
+                        with self.assertRaises(SystemExit):
+                            audio.main(apk, directory)
+                    else:
+                        audio.main(apk, directory)
+                report = json.loads((directory / "run.json").read_text())
+                self.assertEqual(report["playback"]["decoded"]["allocations"], {"first": 3, "steady_max": 0})
+                self.assertEqual(report["playback"]["decoded"]["decode_ns"]["count"], 24 if failed else 25)
+                self.assertEqual(report["stream_configurations"]["decoded"], {"rate_hz": 48000})
 
 
 if __name__ == '__main__':

@@ -11,7 +11,8 @@
 // the host and the public keys of its clients, for example `fern-remote`.
 // The first run makes the key. Each run makes a new pairing secret and
 // prints it as text and as a QR code. The host accepts one pairing with the
-// secret. With SESSIONS, it stops after that number of sessions. `forget`
+// secret. It announces itself with the name of the computer, and
+// `remote_find` shows it. With SESSIONS, it stops after that number of sessions. `forget`
 // removes the keys of STORE.
 import "std/i32";
 import "std/net";
@@ -92,7 +93,7 @@ function main(): i32 {
   }
   let format = c.size();
   let down = 0;
-  let settings = serve.Settings { address: address, port: port, key: key, secret: secret, pins: pins, sessions: sessions };
+  let settings = serve.Settings { address: address, port: port, key: key, secret: secret, pins: pins, sessions: sessions, name: hostname() };
   let code = serve.run(settings, "remote_host", format, (tick: i32): Option[u32[]] => capture.newest(c), (event: host.Input): void => {
     if (control) {
       down = input.give(format, down, event);

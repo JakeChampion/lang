@@ -1039,8 +1039,8 @@ func TestTypedFieldRebindStaysInsideTheLiteral(t *testing.T) {
 			t.Errorf("%s: rejected, want accepted: %v", body, err)
 		}
 	}
-	if err := checkSource(t, decls+"function main(): i32 { let q = Same { a: 1, b: 2 }; let r = q; let z: i64 = r.a; let w: i32 = q.b; return 0; }"); err == nil || !strings.Contains(err.Error(), "already inferred") {
-		t.Errorf("a copy and its source read at two widths: want E003, got %v", err)
+	if err := checkSource(t, decls+"function main(): i32 { let q = Same { a: 1, b: 2 }; let r = q; let z: i64 = r.a; let w: i32 = q.b; return 0; }"); err == nil || !strings.Contains(err.Error(), `variable "w": expected i32, got i64`) {
+		t.Errorf("a copy and its source share one width: want E003, got %v", err)
 	}
 	if err := checkSource(t, decls+"function main(): i32 { let xs = [Same { a: 1, b: 2 }, Same { a: \"x\", b: \"y\" }]; return 0; }"); err == nil || !strings.Contains(err.Error(), "array element:") {
 		t.Errorf("an array of two instantiations no literal reconciles: want E034, got %v", err)
@@ -5004,6 +5004,26 @@ function main(): i32 {
 	}
 }
 
+func TestAssociatedTypeOperatorsAreOpenAtTheDefinition(t *testing.T) {
+	src := `trait Src { type Item; function (self: Self) get(): Self::Item; }
+struct S { n: i32 }
+impl Src for S { type Item = i32; function (self: S) get(): i32 { return self.n; } }
+function less[T: Src](a: T, b: T): boolean { return a.get() < b.get(); }
+function neg[T: Src](a: T): T::Item { return -a.get(); }
+function add[T: Src](a: T): i32 { return a.get() + 1; }
+function mask[T: Src](a: T): T::Item { return a.get() & a.get(); }
+function main(): i32 { return 0; }`
+	if err := checkSource(t, src); err != nil {
+		t.Errorf("an operator on an associated type should pass at the definition: %v", err)
+	}
+	err := checkSource(t, `trait Src { type Item; function (self: Self) get(): Self::Item; }
+function f[T: Src](a: T): i32 { return a.get(); }
+function main(): i32 { return 0; }`)
+	if err == nil || !strings.Contains(err.Error(), "expected i32, got T::Item") {
+		t.Errorf("a bare associated type still needs its declared type, got: %v", err)
+	}
+}
+
 func TestAssociatedTypesGenericImplBinding(t *testing.T) {
 	cases := []struct {
 		name string
@@ -5283,6 +5303,10 @@ function main(): i32 { return 0; }`, "must bind associated type"},
 struct B { v: i32 }
 impl It for B { type Item = i32; type Extra = i32; function (self: Self) next(): Self::Item { return self.v; } }
 function main(): i32 { return 0; }`, "does not declare"},
+		{`trait It { type Item; function (self: Self) next(): Self::Item; }
+struct B { v: i32 }
+impl It for B { type Item = i32; type Item = i32; function (self: Self) next(): Self::Item { return self.v; } }
+function main(): i32 { return 0; }`, `binds associated type "Item" more than once`},
 		{`trait It { type Item; function (self: Self) next(): Self::Item; }
 struct B { v: i32 }
 impl It for B { type Item = i32; function (self: Self) next(): Self::Item { return self.v; } }

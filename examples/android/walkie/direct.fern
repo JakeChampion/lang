@@ -1,0 +1,142 @@
+// The decisions of Wi-Fi Direct: the group, the role of the phone in it, the
+// pages of the peer list and the invitations. The app does the calls to
+// Android, and the host tests the rules here.
+import "std/android/p2p";
+import "std/net";
+import "./lan";
+import "./screen";
+import "./ui";
+
+// The status of a peer that has an invitation from this phone.
+const INVITED: i32 = 1;
+
+// The role, the owner and the broadcast address of the subnet of a group.
+pub struct Membership { role: i32, owner: Option[net.IpAddr], broadcast: Option[net.IpAddr] }
+
+// What a Group event does to the group state of the phone.
+pub enum Change {
+  // There is no group: close the group state.
+  Left,
+  // The same group: no change.
+  Same,
+  // The same group, and the owner has no listening socket: open it again.
+  Relisten,
+  // A new group, or a new role or owner: close the old state and take this one.
+  Joined(Membership),
+}
+
+// True when the app takes a list of peers or a group: not while Wi-Fi Direct
+// is off.
+pub function enabled(d: ui.DirectDiscovery): boolean {
+  if let ui.Disabled = d {
+    return false;
+  }
+  return true;
+}
+
+// The state of the search after a request to discover peers.
+pub function discovery(started: boolean): ui.DirectDiscovery {
+  return if (started) { ui.Searching } else { ui.RequestFailed };
+}
+
+// True when the app asks again for peers because the last request failed.
+pub function retries(d: ui.DirectDiscovery): boolean {
+  if let ui.RequestFailed = d {
+    return true;
+  }
+  return false;
+}
+
+// The broadcast address of the group's subnet, a.b.c.255 for the owner
+// a.b.c.d. The beacons go there as well, so that the two phones find each
+// other on the group.
+pub function subnet_broadcast(owner: string): Option[net.IpAddr] {
+  match (net.ip_parse(owner)) {
+    Ok(net.V4(b)) => {
+      if (b.len() == 4) {
+        return Some(net.V4([b[0], b[1], b[2], 255u8]));
+      }
+      return None;
+    },
+    _ => {
+      return None;
+    }
+  }
+}
+
+pub function same_owner(previous: Option[net.IpAddr], current: Option[net.IpAddr]): boolean {
+  let Some(before) = previous else {
+    return current.is_none();
+  };
+  let Some(after) = current else {
+    return false;
+  };
+  return before.eq(after);
+}
+
+// The membership of the phone in the formed group `g`: the owner leads.
+pub function membership(g: p2p.Group): Membership {
+  let role = if (g.owner) { lan.ROLE_LEAD } else { lan.ROLE_FOLLOW };
+  return Membership { role: role, owner: net.ip_parse(g.owner_address).ok(), broadcast: subnet_broadcast(g.owner_address) };
+}
+
+// The change that the group `g` makes to a phone with `role` in the group of
+// `owner`, which has a listening socket when `listening`.
+pub function change(role: i32, owner: Option[net.IpAddr], listening: boolean, g: p2p.Group): Change {
+  if (!g.formed) {
+    return Left;
+  }
+  let m = membership(g);
+  if (role != m.role || !same_owner(owner, m.owner)) {
+    return Joined(m);
+  }
+  if (g.owner && !listening) {
+    return Relisten;
+  }
+  return Same;
+}
+
+// True when the phone has a group state to close: a role, a control stream
+// or a listening socket.
+pub function has_group(role: i32, streaming: boolean, listening: boolean): boolean {
+  return role != lan.ROLE_ANY || streaming || listening;
+}
+
+// The first peer of the page that shows when a new list of `count` peers
+// comes. A list that fits on one page, or that ends before the page,
+// shows from the first peer.
+pub function kept_start(start: i32, count: i32): i32 {
+  if (count <= screen.PEER_ROWS || start >= count) {
+    return 0;
+  }
+  return start;
+}
+
+// True when the list has more than one page, so that its last row turns
+// the page.
+pub function paged(count: i32): boolean {
+  return count > screen.PEER_ROWS;
+}
+
+// The peers on the page that starts at `start`.
+pub function page(peers: p2p.Peer[], start: i32): p2p.Peer[] {
+  let out: p2p.Peer[] = [];
+  for k in start..screen.peer_page_end(start, peers.len()) {
+    out = out.append(peers[k]);
+  }
+  return out;
+}
+
+// The peer `k` that an invitation goes to, or None when the list does not
+// have it.
+pub function invitee(peers: p2p.Peer[], k: i32): Option[p2p.Peer] {
+  if (k < 0 || k >= peers.len()) {
+    return None;
+  }
+  return Some(peers[k]);
+}
+
+// True when this phone invited the peer `p` and the peer did not answer.
+pub function invited(p: p2p.Peer): boolean {
+  return p.status == INVITED;
+}

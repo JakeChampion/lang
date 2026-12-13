@@ -111,10 +111,9 @@ function main(): i32 {
 `
 }
 
-// A @norc function calls a C import that passes at most six integers. An
-// import with an argument block is refused, because the block is on the
-// heap. In a shared object each import is refused, because the call to C
-// gives the busy lock back.
+// A @norc function calls a C import that passes at most six integers, also
+// in a shared object, where its call gives no lock back. An import with an
+// argument block is refused, because the block is on the heap.
 func TestNoRCCallsCImports(t *testing.T) {
 	const dylib, so = "/usr/lib/libSystem.B.dylib", "libc.so.6"
 	for _, tc := range []struct {
@@ -124,7 +123,9 @@ func TestNoRCCallsCImports(t *testing.T) {
 		{"direct", norcImportSrc(dylib, "(a: usize, b: i32): i64", "let r = c_f(at, 1)"), "", []string{"-target", "arm64-darwin"}},
 		{"float", norcImportSrc(dylib, "(a: f64): f64", "let r = c_f(1.0)"), "C imports of at most six integers and the raw memory intrinsics, not \"c_f\"", []string{"-target", "arm64-darwin"}},
 		{"seven", norcImportSrc(dylib, "(a: usize, b: usize, c: usize, d: usize, e: usize, f: usize, g: usize): void", "c_f(at, at, at, at, at, at, at)"), "not \"c_f\"", []string{"-target", "arm64-darwin"}},
-		{"shared", norcImportSrc(so, "(a: usize): void", "c_f(at)"), "may not call the C import \"c_f\" in a shared object", []string{"-target", "x86-64-linux", "-shared", "-export", "main"}},
+		{"shared", norcImportSrc(so, "(a: usize): void", "c_f(at)"), "", []string{"-target", "x86-64-linux", "-shared", "-export", "main"}},
+		{"shared-float", norcImportSrc(so, "(a: f64): f64", "let r = c_f(1.0)"), "C imports of at most six integers and the raw memory intrinsics, not \"c_f\"", []string{"-target", "x86-64-linux", "-shared", "-export", "main"}},
+		{"shared-fern", strings.Replace(norcImportSrc(so, "(a: usize): void", "c_f(at); helper()"), "@norc", "function helper(): void {}\n\n@norc", 1), "not \"helper\"", []string{"-target", "x86-64-linux", "-shared", "-export", "main"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

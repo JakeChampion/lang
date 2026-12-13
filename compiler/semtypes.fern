@@ -110,6 +110,14 @@ pub function is_never(t: typeinfo.Type): boolean {
   return false;
 }
 
+// equal(t, b) for the struct type b, without a match on b.
+pub function equal_struct(t: typeinfo.Type, b: typeinfo.TypeStruct): boolean {
+  if let typeinfo.TypeStruct(a) = t {
+    return named_args_equal(a.name, a.args, b.name, b.args);
+  }
+  return false;
+}
+
 function named_args_equal(a: string, aa: typeinfo.Type[], b: string, ba: typeinfo.Type[]): boolean {
   return a == b && equal_list(aa, ba);
 }
@@ -183,7 +191,7 @@ function callable_equal(a: typeinfo.TypeFunc, b: typeinfo.TypeFunc): boolean {
     && own_masks_equal(a, b) && equal(a.ret_type, b.ret_type);
 }
 
-function equal_list(a: typeinfo.Type[], b: typeinfo.Type[]): boolean {
+pub function equal_list(a: typeinfo.Type[], b: typeinfo.Type[]): boolean {
   if (a.len() != b.len()) {
     return false;
   }

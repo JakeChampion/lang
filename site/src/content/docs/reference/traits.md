@@ -31,7 +31,8 @@ trait Default {
 ```
 
 An impl item writes the receiver the same way. The name of the receiver
-is free.
+is free. Its type must be `Self` or the type of the impl. In
+`impl Area for Square`, a receiver of type `Circle` is a parse error.
 
 ```fern
 trait Area {
@@ -596,6 +597,11 @@ function main(): i32 {
     return 0;
 }
 ```
+
+A method that has its own type parameters, such as `pick[T](x: T): T`,
+has no entry in the method table. A call of it through a `dyn` value is
+`E021`. Call it on a concrete type. The other methods of the trait stay
+available through `dyn`.
 
 As a downcast, `as?` applies only to a `dyn` value; its other use is the
 checked conversion of an integer, and any other operand is `E059`. Bounded generics stay the better choice when the type IS

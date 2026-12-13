@@ -1,0 +1,33 @@
+// Both bounds of T give a method named scale, so t.scale() could run
+// either one. The order of the bounds must not choose.
+trait Meters {
+  function (self: Self) scale(): i32;
+}
+
+trait Label {
+  function (self: Self) scale(): string;
+}
+
+struct P {
+  x: i32,
+}
+
+impl Meters for P {
+  function (self: P) scale(): i32 {
+    return self.x;
+  }
+}
+
+impl Label for P {
+  function (self: P) scale(): string {
+    return "p";
+  }
+}
+
+function both[T: Meters + Label](t: T): string {
+  return t.scale().to_string();
+}
+
+function main(): void {
+  print(both(P { x: 3 }));
+}

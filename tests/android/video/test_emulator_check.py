@@ -171,6 +171,49 @@ class NativeAvDiagnosticsTests(unittest.TestCase):
             self.assertEqual(start[-3:], ('--es', 'av_path', '/data/user/0/dev.fern.videotest/files/native-av.mp4'))
 
 
+class AudioCodecDiagnosticsTests(unittest.TestCase):
+    @staticmethod
+    def log(implementation="Software", second="frames=20480 packets=20 lag=0 peak=2"):
+        return ("W/fern: videotest: audio codec name=c2.android.aac.decoder "
+                f"implementation={implementation} attempts=0\n"
+                "W/fern: videotest: audio codec format rate=48000 channels=2 encoding=2\n"
+                "W/fern: videotest: audio codec pass=1 frames=20480 packets=20 lag=0 peak=1 rms_milli=412\n"
+                f"W/fern: videotest: audio codec pass=2 {second} rms_milli=412\n")
+
+    def test_both_passes_match_the_native_decode(self):
+        metrics = check.audio_codec_metrics(self.log())
+        self.assertEqual(metrics["decoder"], "c2.android.aac.decoder")
+        self.assertEqual([row["frames"] for row in metrics["passes"]], [20480, 20480])
+        self.assertEqual([row["peak"] for row in metrics["passes"]], [1, 2])
+
+    def test_any_implementation_class_is_recorded(self):
+        for implementation in ("Software", "Hardware", "Unknown"):
+            with self.subTest(implementation=implementation):
+                self.assertEqual(check.audio_codec_metrics(self.log(implementation))["implementation"], implementation)
+
+    def test_missing_or_duplicate_lines_fail(self):
+        valid = self.log()
+        lines = valid.splitlines(keepends=True)
+        for changed in [*(valid.replace(line, "") for line in lines), valid + lines[0], valid + lines[1], valid + lines[3],
+                        valid.replace("implementation=Software", "implementation=Fast")]:
+            with self.subTest(log=changed), self.assertRaises(AssertionError):
+                check.audio_codec_metrics(changed)
+
+    def test_wrong_format_or_count_fails(self):
+        for before, after in [("rate=48000", "rate=44100"), ("channels=2", "channels=1"), ("encoding=2", "encoding=4"),
+                              ("pass=2 frames=20480", "pass=2 frames=19456"),
+                              ("frames=20480 packets=20 lag=0 peak=1", "frames=20480 packets=19 lag=0 peak=1"),
+                              ("frames=20480 packets=20 lag=0 peak=1", "frames=18432 packets=18 lag=0 peak=1")]:
+            with self.subTest(before=before, after=after), self.assertRaises(AssertionError):
+                check.audio_codec_metrics(self.log().replace(before, after))
+
+    def test_pcm_mismatch_or_misalignment_fails(self):
+        for second in ["frames=20480 packets=20 lag=0 peak=3", "frames=20480 packets=20 lag=1 peak=0",
+                       "frames=20480 packets=20 lag=-1024 peak=0", "frames=20480 packets=20 lag=0 peak=-1"]:
+            with self.subTest(second=second), self.assertRaises(AssertionError):
+                check.audio_codec_metrics(self.log(second=second))
+
+
 class NativeContentDiagnosticsTests(unittest.TestCase):
     data = b'native content bytes\x00\xff'
 

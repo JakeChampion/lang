@@ -1,0 +1,23 @@
+// A tuple element or a payload of a float branch reads an integer literal
+// local as a float. The local stays an integer.
+function main(): void {
+  let n = 2;
+  let p = if (n > 0) { (n, 1) } else { (2.5, 2) };
+  print(p.0 / 4.0);
+  let t = (3, 4);
+  let j = if (n > 0) { t } else { (3.5, 4) };
+  print(j.0 / 2.0);
+  let a: u8 = t.0;
+  print(a);
+  let v = 5;
+  let o = if (n > 0) { Some(v) } else { Some(0.5) };
+  match (o) {
+    Some(x) => print(x / 2.0),
+    None => print("none"),
+  }
+  let u = ((1, 2), 3);
+  let w = match (n) { 2 => u, _ => ((0.5, 4), 5) };
+  print((w.0).0 / 8.0);
+  let m: i64 = n;
+  print(m);
+}

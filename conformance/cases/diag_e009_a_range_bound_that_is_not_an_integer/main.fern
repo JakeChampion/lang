@@ -1,0 +1,7 @@
+// A range counts in integer steps, so a float bound is an error.
+function main(): void {
+  let low: f64 = 1.5;
+  for x in low..4 {
+    print(x.to_string());
+  }
+}

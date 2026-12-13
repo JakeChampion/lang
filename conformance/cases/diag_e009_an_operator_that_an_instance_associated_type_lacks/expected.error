@@ -1,0 +1,2 @@
+main.fern:4:55: error[E009]:
+operator "+" requires an integer type, got boolean

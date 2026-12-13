@@ -1,0 +1,2 @@
+main.fern:17:13: error[P001]:
+the receiver of impl method "show" has type Q, not the type P of its impl block: write the receiver type as Self

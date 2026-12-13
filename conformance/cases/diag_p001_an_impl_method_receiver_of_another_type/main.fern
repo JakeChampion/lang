@@ -1,0 +1,24 @@
+// The receiver of a method in `impl Show for P` must be `Self` or P. A
+// receiver written as another type is refused, so the written type cannot
+// silently mean P.
+trait Show {
+  function (self: Self) show(): string;
+}
+
+struct P {
+  x: i32,
+}
+
+struct Q {
+  y: string,
+}
+
+impl Show for P {
+  function (self: Q) show(): string {
+    return "q";
+  }
+}
+
+function main(): void {
+  print(P { x: 1 }.show());
+}
