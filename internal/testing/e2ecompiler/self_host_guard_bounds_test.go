@@ -143,6 +143,12 @@ function main(): i32 { let xs: u8[] = [0, 0, 0, 0, 0, 0, 0, 0]; let ys: u8[] = p
 function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5, 6]; return le16(xs, 3, 2) - 5 - 6 * 256; }`},
 	{"grouped_base_read_again", `@noinline function word(bs: u8[], at: i32): i32 { let v = bs[at] as i32 | (bs[at + 1] as i32) << 8; return v + at * 1000 + bs[at + 2] as i32; }
 function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5, 6]; return word(xs, 1) - 2 - 3 * 256 - 1000 - 4; }`},
+	{"masked_by_length", `struct Ix { head: i32[] }
+function chain(ix: Ix, h: i32): i32 {
+    if (ix.head.len() == 0) { return 0 - 1; }
+    return ix.head[h & (ix.head.len() - 1)];
+}
+function main(): i32 { let ix: Ix = Ix { head: [5, 6, 7, 8] }; return chain(ix, 6) + chain(ix, 0 - 3) * 2 + chain(Ix { head: [] }, 3) + chain(Ix { head: [4, 9, 2] }, 7) * 3; }`},
 }
 
 var guardBoundsTwins = []struct{ name, proven, unproven string }{
@@ -163,7 +169,7 @@ var guardBoundsTwins = []struct{ name, proven, unproven string }{
 		`@noinline function look(k: i32): i32 { let c: i32[] = [2, 3, 5, 7]; return c[k % 4]; } function main(): i32 { return look(5); }`},
 	{"masked_by_constant_expression",
 		`const M: i32 = 4; @noinline function look(k: i32): i32 { let c: i32[] = [2, 3, 5, 7]; return c[k & M - 1]; } function main(): i32 { return look(4); }`,
-		`const M: i32 = 4; @noinline function look(k: i32): i32 { let c: i32[] = [2, 3, 5, 7]; return c[k & M]; } function main(): i32 { return look(3); }`},
+		`const M: i32 = 4; @noinline function look(k: i32): i32 { let c: i32[] = [2, 3, 5, 7]; return c[k & M]; } function main(): i32 { return look(3) + look(8) * 0; }`},
 	{"constant_into_literal",
 		`@noinline function coef(k: i32): i32 { let c: i32[] = [2, 3, 5, 7]; return c[3] * k; } function main(): i32 { return coef(2); }`,
 		`@noinline function coef(k: i32): i32 { let c: i32[] = [2, 3, 5, 7]; return c[k + 1] * k; } function main(): i32 { return coef(2) + coef(0 - 1) * 0; }`},
@@ -206,6 +212,12 @@ var guardBoundsTwins = []struct{ name, proven, unproven string }{
 	{"lane_read_back",
 		`@noinline function back(own out: u8[], d: i32): u8[] { let k: i32 = d & 15; let n: i32 = 16; let room: i32 = out.len() - 48; while (n <= room) { if (k > n) { return out; } let v = __u8x16_load(out, n - k + 16); out = __u8x16_with(out, n, v); n = n + 16; } return out; } function main(): i32 { let xs: u8[] = __alloc_u8(96); xs = xs.with(30, 9u8); return back(xs, 5)[73] as i32; }`,
 		`@noinline function back(own out: u8[], d: i32): u8[] { let k: i32 = d & 15; let n: i32 = 16; let room: i32 = out.len() - 48; while (n <= room) { let v = __u8x16_load(out, n - k + 16); out = __u8x16_with(out, n, v); n = n + 16; } return out; } function main(): i32 { let xs: u8[] = __alloc_u8(96); xs = xs.with(30, 9u8); return back(xs, 5)[73] as i32; }`},
+	{"masked_by_length",
+		`@noinline function pick(xs: i32[], h: i32): i32 { if (xs.len() == 0) { return 9; } return xs[h & (xs.len() - 1)]; } function main(): i32 { return pick([3, 3, 3, 3, 3], 6); }`,
+		`@noinline function pick(xs: i32[], h: i32): i32 { if (xs.len() == 0) { return 9; } return xs[h & xs.len()]; } function main(): i32 { return pick([3, 3, 3, 3, 3], 6); }`},
+	{"nonzero_length",
+		`@noinline function last(xs: i32[]): i32 { if (xs.len() != 0) { return xs[xs.len() - 1]; } return 9; } function main(): i32 { return last([1, 2, 3]); }`,
+		`@noinline function last(xs: i32[]): i32 { if (xs.len() != 1) { return xs[xs.len() - 1]; } return 9; } function main(): i32 { return last([1, 2, 3]); }`},
 }
 
 var guardBoundsUnsafe = []struct{ name, src string }{
@@ -318,6 +330,12 @@ function main(): i32 { let xs: u8[] = __alloc_u8(96); return back(xs, 30)[0] as 
 function main(): i32 { let xs: u8[] = [0, 0, 0, 0]; return put(xs)[0] as i32; }`},
 	{"written_param_replaced", `function put(own out: u8[]): u8[] { let n: i32 = 0; let room: i32 = out.len() - 1; while (n <= room) { out = out.with(n, 2u8); if (n == 0) { out = [1u8]; } n = n + 1; } return out; }
 function main(): i32 { let xs: u8[] = [0, 0, 0, 0]; return put(xs).len(); }`},
+	{"mask_by_length_of_empty", `function pick(xs: i32[], h: i32): i32 { return xs[h & (xs.len() - 1)]; }
+function main(): i32 { let e: i32[] = []; return pick(e, 3); }`},
+	{"mask_by_another_length", `function pick(xs: i32[], ys: i32[], h: i32): i32 { if (ys.len() == 0) { return 0; } return xs[h & (ys.len() - 1)]; }
+function main(): i32 { return pick([1], [1, 2, 3, 4], 3); }`},
+	{"nonzero_other_length", `function last(xs: i32[], ys: i32[]): i32 { if (ys.len() != 0) { return xs[xs.len() - 1]; } return 0; }
+function main(): i32 { let e: i32[] = []; return last(e, [1]); }`},
 }
 
 func TestSelfHostGuardBoundsX86_64(t *testing.T) {

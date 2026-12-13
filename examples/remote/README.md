@@ -34,6 +34,7 @@ from end to end.
 | `viewer.fern` | The client side of a session: the picture on the screen, and a key frame request when a frame is lost. |
 | `invite.fern` | The text that a host shows for a pairing: its address, its port, its public key and the pairing secret. |
 | `source.fern` | A capture source with no display behind it. |
+| `discovery.fern` | The announcement of a host with multicast DNS, and the query of a client for the hosts of the local link. |
 | `serve.fern` | The host program: the arguments, one client at a time, and the pictures of a capture source that its caller gives. Its caller gets the input events. |
 
 ## Programs
@@ -57,6 +58,30 @@ The host prints its port and its public key. The host accepts one pairing
 with the secret. After the pairing, the client connects with `known` and
 the public key of the host in place of `pair` and the secret. These keys
 are examples: a key or a secret must come from a random source.
+
+## Discovery
+
+A host with a name announces the service `_fern-remote._tcp` with multicast
+DNS (`std/mdns`) while it waits for a client. The host for macOS uses the
+name of the computer. `remote_host.fern` takes the name as its last
+argument. `remote_find.fern` asks the local link one time and prints one
+line for each host that answers:
+
+```sh
+/tmp/remote_host 0.0.0.0 47611 $KEY $SECRET 0 "Desk" &
+bin/fern -o /tmp/remote_find examples/remote/remote_find.fern
+/tmp/remote_find
+# found Desk 192.168.1.20 47611 HEX
+```
+
+The last word is the public key that the host claims. Discovery is not
+authentication: a client connects to the address, and the handshake checks
+the key against the invite or against the key that the client kept.
+
+A host that cannot open the multicast socket says so and accepts the clients that
+know its address. The host does not answer queries during a session. The
+client for Android does not ask for hosts: it takes the address from the
+invite.
 
 ## Invite
 

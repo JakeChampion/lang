@@ -1,0 +1,2 @@
+E021
+type argument T = Box[string] does not implement trait Show required by render

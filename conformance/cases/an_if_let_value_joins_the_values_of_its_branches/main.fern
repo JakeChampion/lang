@@ -1,0 +1,16 @@
+struct P[T] { x: T }
+
+function main(): void {
+  let o = Some(1);
+  let n: Option[i32] = None;
+  let p: P[i64] = P { x: 3000000000 };
+  let w = if let Some(v) = n { p } else { P { x: 3 } };
+  print(w.x + 3000000000);
+  let t: (u8, i64) = (1, 3000000000);
+  let u = if let None = o { t } else if let Some(v) = n { (2, 3) } else { (4, 5) };
+  print(u.1 + 3000000000);
+  let q: (u8, f32) = if let None = o { (1, 2) } else if let Some(v) = n { (3, 4) } else { (5, 6) };
+  print(q.1);
+  let r: P[i64] = if let None = o { P { x: 1 } } else if let Some(v) = n { P { x: 2 } } else { P { x: 3000000005 } };
+  print(r.x);
+}

@@ -94,7 +94,7 @@ func FoldWith(prog *ast.Program, in Inputs) error {
 	values := map[string]ast.Expr{}
 	earlier := map[string]bool{}
 	sizes := map[string]int{}
-	var deferred []*ast.ConstDecl
+	var deferred, folded []*ast.ConstDecl
 	var errs []error
 
 	for _, cd := range foldOrder(prog.Consts) {
@@ -132,6 +132,7 @@ func FoldWith(prog *ast.Program, in Inputs) error {
 		default:
 			values[cd.Name] = val
 			sizes[cd.Name] = size
+			folded = append(folded, cd)
 		}
 		earlier[cd.Name] = true
 	}
@@ -176,6 +177,7 @@ func FoldWith(prog *ast.Program, in Inputs) error {
 		w.WalkExpr(&cd.Value)
 	}
 	prog.Consts = deferred
+	prog.FoldedConsts = append(prog.FoldedConsts, folded...)
 	if len(sub.errs) > 0 {
 		return diag.Errors(sub.errs)
 	}

@@ -712,6 +712,75 @@ function main(): i32 { return f(1, 3); }`
 	}
 }
 
+// A recursive call that wraps its argument in an array, a tuple or a call
+// makes a type that grows without end. The pass stops with E106 on that
+// argument, as the self-host does when it checks the last instance.
+// A generic function whose instance returns a type over the limit has the
+// E106 on its call, as the self-host checker gives it.
+func TestRunReportsAWrapperResultThatGrowsWithoutEnd(t *testing.T) {
+	for _, tc := range []struct{ name, result, body string }{
+		{"struct", "Box[T]", "Box { v: x }"},
+		{"enum", "Wrap[T]", "Wrap.W(x)"},
+		{"array", "T[]", "[x]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "function f[T](x: T, n: i32): i32 {\n  if (n == 0) { return 0; }\n  return f(w(x), n - 1);\n}\n" +
+				"struct Box[T] { v: T }\nenum Wrap[T] { W(T) }\n" +
+				"function w[T](x: T): " + tc.result + " { return " + tc.body + "; }\n" +
+				"function main(): i32 { return f(1, 3); }"
+			prog, err := parser.Parse(src)
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatalf("check: %v", err)
+			}
+			err = monomorph.Run(prog, info)
+			errs, ok := err.(diag.Errors)
+			if !ok || len(errs) != 1 {
+				t.Fatalf("want one E106, got: %v", err)
+			}
+			coded, ok := errs[0].(diag.Coded)
+			if !ok || coded.Code() != "E106" || !strings.Contains(err.Error(), "3:13") {
+				t.Errorf("want E106 on the call of w at 3:13, got: %v", err)
+			}
+		})
+	}
+}
+
+func TestRunReportsAnArgumentThatGrowsWithoutEnd(t *testing.T) {
+	for _, tc := range []struct{ name, wrap, msg, at string }{
+		{"array", "[x]", "type nests deeper than 64 levels", "3:12"},
+		{"tuple", "(x, x)", "type has more than 4096 parts", "3:12"},
+		{"call", "Some(x)", "type nests deeper than 64 levels", "3:16"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "function f[T](x: T, n: i32): i32 {\n  if (n == 0) { return 0; }\n  return f(" + tc.wrap + ", n - 1);\n}\nfunction main(): i32 { return f(1, 3); }"
+			prog, err := parser.Parse(src)
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatalf("check: %v", err)
+			}
+			err = monomorph.Run(prog, info)
+			errs, ok := err.(diag.Errors)
+			if !ok || len(errs) != 1 {
+				t.Fatalf("want one E106, got: %v", err)
+			}
+			coded, ok := errs[0].(diag.Coded)
+			if !ok || coded.Code() != "E106" || !strings.Contains(err.Error(), tc.msg) {
+				t.Errorf("want E106 %q, got: %v", tc.msg, err)
+			}
+			if !strings.Contains(err.Error(), tc.at) {
+				t.Errorf("want the diagnostic on the argument at %s, got: %v", tc.at, err)
+			}
+		})
+	}
+}
+
 // A chain of generic calls that keeps its type has an end, and a deep type
 // below the limit is an ordinary instance.
 func TestRunAcceptsDeepTypesBelowTheLimit(t *testing.T) {
@@ -1302,4 +1371,35 @@ func TestRunAcceptsAnIntegerLiteralInAFloatInstance(t *testing.T) {
 			t.Errorf("%s: %v", body, err)
 		}
 	}
+}
+
+// An instance puts the binding of the impl in for a projection on its type
+// parameter, in its signature and in its body.
+func TestRunResolvesAProjectionInAnInstance(t *testing.T) {
+	src := `trait Src { type Item; function (self: Self) get(): Self::Item; }
+struct Byte { n: u8 }
+impl Src for Byte { type Item = u8; function (self: Byte) get(): u8 { return self.n; } }
+struct Wrap[T] { v: T }
+function wrapped[T: Src](a: T): Wrap[T::Item] { let y: T::Item = a.get(); return Wrap { v: y }; }
+function main(): i32 { return wrapped(Byte { n: 7 }).v as i32; }`
+	prog, err := parser.Parse(src)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	info, err := checker.Check(prog)
+	if err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	if err := monomorph.Run(prog, info); err != nil {
+		t.Fatalf("monomorph: %v", err)
+	}
+	for _, fn := range prog.Funcs {
+		if strings.HasPrefix(fn.Name, "wrapped") {
+			if got := fn.ReturnType.String(); got != "Wrap__u8" {
+				t.Errorf("instance %s returns %s, want Wrap__u8", fn.Name, got)
+			}
+			return
+		}
+	}
+	t.Fatal("no instance of wrapped")
 }

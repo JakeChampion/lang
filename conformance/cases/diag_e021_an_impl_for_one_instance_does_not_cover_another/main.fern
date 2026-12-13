@@ -1,0 +1,26 @@
+// An impl for `Box[i32]` does not cover `Box[string]`. The bound of
+// `render` refuses the call, and the body never runs the i32 method on
+// a string.
+
+trait Show {
+  function (self: Self) show(): string;
+}
+
+struct Box[T] {
+  v: T,
+}
+
+impl Show for Box[i32] {
+  function (self: Box[i32]) show(): string {
+    return self.v.to_string();
+  }
+}
+
+function render[T: Show](x: T): string {
+  return x.show();
+}
+
+function main(): i32 {
+  print(render(Box { v: "text" }));
+  return 0;
+}

@@ -1005,6 +1005,20 @@ Both rounds must report the cursor path and a maximum pending block of at most 2
 Unavailable timestamps remain distinct from valid anchors. They preserve the controller's existing timeline.
 A short grace after queue completion does not measure acoustic output or establish physical drain accuracy.
 
+Before playback, the private-file round also decodes the fixture AAC track with `std/android/audio/codec`.
+The app demuxes the packets with `std/audio/mp4`. Its `csd-0` is the AudioSpecificConfig in `Track.specific_configs`.
+It requests signed 16-bit PCM from `open_preferred` and decodes to EOS two times, with a flush between the passes.
+The app applies the edit list of the track to the platform PCM and compares it with the native decode.
+A lag search over 2,048 frames in each direction reports any offset between the two decoders.
+
+The runner requires 48 kHz stereo output and 1,024 frames for each packet.
+Both passes must give the same count, and the lag must be zero.
+Each presented sample must differ from the native decode by at most two signed 16-bit units.
+This is the peak limit of ISO/IEC 14496-26 for a 16-bit decoder. The runner records the RMS difference but does not limit it.
+
+The runner records the decoder name and implementation class. It accepts hardware and unknown codecs.
+`tests/android/video/pcm_fit_test.fern` checks the lag search on the host.
+
 `scripts/check-android-native-av` checks native sanitizer and real-WASI PCM against an independent FFmpeg decode.
 Every quantized sample must differ by at most one signed 16-bit sample unit.
 Cursor output also matches the existing whole-track API exactly, including the seek suffix.

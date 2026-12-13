@@ -66,6 +66,12 @@ function first[I: Iterator](it: I): I::Item {
   argument BEFORE the one whose type projects on it. A projection the call
   cannot pin stays unresolved, exactly as before — `X::Residual` alone does not
   determine X.
+- An **operator** on an unresolved projection is checked on each instance.
+  In `less[T: Src](a: T, b: T)`, `a.get() < b.get()` has the type `boolean`
+  at the definition. An arithmetic, bitwise or shift result stays open
+  until the instance. The instance with `Item = boolean` then gets E009 for
+  `+`. The instance with `Item = i64` settles each literal operand at 64
+  bits.
 - **Object safety**: a trait with associated types is usable as a trait
   object only when the `dyn` type PINS every one —
   `dyn Holder[Item = i32]`. A `dyn` value erases the concrete type, so an

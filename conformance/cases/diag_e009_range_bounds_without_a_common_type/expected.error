@@ -1,0 +1,2 @@
+main.fern:5:12: error[E009]:
+operator ".." requires both operands to share an integer type; got u64 and i32

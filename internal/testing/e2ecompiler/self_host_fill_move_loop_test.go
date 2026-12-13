@@ -267,7 +267,7 @@ const fillMoveLoopMain = `function main(): i32 {
   let none = move8(fill8(seq8(4), 0 - 2147483647, 0 - 1, 3u8), 2147483647, 0 - 2147483647, 0);
   if (!same8(none, seq8(4))) { return 11; }
   for at in [0, 1, 3] {
-    for n in [0, 1, 2, 3, 4, 5, 7, 9, 33, 60] {
+    for n in [0, 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 32, 33, 60] {
       if (!same16(fill16(seq16(64), at, n, 40000 as u16), rfill16(seq16(64), at, n, 40000 as u16))) { return 14; }
       if (!same16(fill16(seq16(64), at, n, 0 as u16), rfill16(seq16(64), at, n, 0 as u16))) { return 15; }
       if (!samei16(filli16(seqi16(64), at, n, (0 - 7) as i16), rfilli16(seqi16(64), at, n, (0 - 7) as i16))) { return 16; }

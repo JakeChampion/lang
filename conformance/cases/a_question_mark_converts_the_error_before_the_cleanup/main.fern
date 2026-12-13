@@ -1,0 +1,21 @@
+import "core/convert";
+struct IoErr { code: i32 }
+struct AppErr { code: i32 }
+impl convert.From[IoErr] for AppErr {
+    function from(value: IoErr): Self { print("from"); return AppErr { code: value.code + 100 }; }
+}
+function read(ok: boolean): Result[i32, IoErr] {
+    if (ok) { return Ok(8); }
+    return Err(IoErr { code: 42 });
+}
+function run(ok: boolean): Result[i32, AppErr] {
+    defer print("defer");
+    errdefer print("errdefer");
+    let v: i32 = read(ok)?;
+    print("after");
+    return Ok(v);
+}
+function main(): void {
+    print(match (run(true)) { Ok(v) => v.to_string(), Err(e) => "err " + e.code.to_string() });
+    print(match (run(false)) { Ok(v) => v.to_string(), Err(e) => "err " + e.code.to_string() });
+}

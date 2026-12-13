@@ -1,0 +1,63 @@
+// An enum local in a float branch reads each integer literal payload as a
+// float. The local stays an integer.
+enum Two[A, B] {
+  Both(A, B),
+  Left(A),
+  Neither,
+}
+
+function main(): void {
+  let n = 2;
+  let o = Some(3);
+  let j = if (n > 0) { o } else { Some(0.5) };
+  match (j) {
+    Some(x) => {
+      print(x / 2.0);
+    },
+    None => {
+      print("none");
+    }
+  }
+  let k: u8 = match (o) {
+    Some(v) => v,
+    None => 0,
+  };
+  print(k);
+  let r = Ok(5);
+  let q = if (n > 5) { Ok(0.5) } else { r };
+  match (q) {
+    Ok(x) => {
+      print(x / 4.0);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let t = Some((1, 2));
+  let u = if (n > 0) { t } else { Some((0.5, 3)) };
+  match (u) {
+    Some(p) => {
+      print(p.0 / 8.0);
+    },
+    None => {
+      print("none");
+    }
+  }
+  let p = Two.Both(7, 4);
+  let w = match (n) {
+    1 => Two.Left(0.5),
+    2 => p,
+    _ => Two.Neither,
+  };
+  match (w) {
+    Both(a, b) => {
+      print(a / 2.0 + 0.25);
+    },
+    Left(a) => {
+      print(a);
+    },
+    Neither => {
+      print("neither");
+    }
+  }
+}

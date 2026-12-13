@@ -1,0 +1,33 @@
+// A `once` lambda owns what it captures. Its body can move a captured
+// local into an `own` parameter, or call a captured `once` function.
+
+struct Box { data: i32[] }
+
+function eat(own xs: i32[]): i32 {
+    return xs[0];
+}
+
+function weigh(own b: Box): i32 {
+    return b.data.len() as i32;
+}
+
+function step(): once () => i32 {
+    let n = [4];
+    return once (): i32 => n[0];
+}
+
+function main(): i32 {
+    let xs = [1, 2];
+    let g = once (): i32 => eat(xs);
+    print(g().to_string());
+    let k = step();
+    let h = once (): i32 => k();
+    print(h().to_string());
+    let b = Box { data: [5, 6, 7] };
+    let w = once (): i32 => weigh(b);
+    print(w().to_string());
+    let ys = [8, 9];
+    let e = once (): i32 => eat(ys);
+    print((e() + ys[1]).to_string());
+    return 0;
+}

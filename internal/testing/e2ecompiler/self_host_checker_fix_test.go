@@ -13,10 +13,12 @@ import (
 func TestSelfHostCheckerPrintsFixes(t *testing.T) {
 	cli := e2eharness.SelfHostCLI(t)
 	root := e2eharness.SelfHostStdlibRoot(t)
+	lib := "pub opaque struct Acct { ident: i32 }\npub function open(): Acct { return Acct { ident: 1 }; }\npub function (a: Acct) label(): i32 { return a.ident; }\n"
 	for _, c := range []struct {
 		name, src string
 		help      []string
 	}{
+		{"opaque-member-elsewhere", "import \"./lib\";\nfunction main(): i32 {\n  return lib.open().idemt + lib.open().labek();\n}\n", []string{"replace `labek` with `label`"}},
 		{"read", "function main(): i32 { let count = 1; return kount; }\n", []string{"replace `kount` with `count`"}},
 		{"call", "function helper(n: i32): i32 { return n; }\nfunction main(): i32 { return halper(1); }\n", []string{"replace `halper` with `helper`"}},
 		{"assign", "function main(): i32 {\n  let count: i32 = 1;\n  kount = 2;\n  return count;\n}\n", []string{"replace `kount` with `count`"}},
@@ -33,7 +35,7 @@ func TestSelfHostCheckerPrintsFixes(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "main.fern")
-			writeTree(t, dir, map[string]string{"main.fern": c.src})
+			writeTree(t, dir, map[string]string{"main.fern": c.src, "lib.fern": lib})
 			out, ok := checkVerdict(exec.Command(cli, "-check", path, root))
 			if ok {
 				t.Fatalf("-check accepted the program:\n%s", out)

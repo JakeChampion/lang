@@ -1,0 +1,45 @@
+// Two traits can give one type a method of the same name. A call through a
+// bound of one trait runs the method of that trait.
+trait Meters {
+  function (self: Self) scale(): i32;
+}
+
+trait Label {
+  function (self: Self) scale(): string;
+}
+
+struct P {
+  x: i32,
+}
+
+impl Meters for P {
+  function (self: P) scale(): i32 {
+    return self.x;
+  }
+}
+
+impl Label for P {
+  function (self: P) scale(): string {
+    return "p" + self.x.to_string();
+  }
+}
+
+function meters[T: Meters](t: T): i32 {
+  return t.scale();
+}
+
+function label[T: Label](t: T): string {
+  return t.scale();
+}
+
+function label_later[T: Label](t: T): string {
+  let f = () => t.scale() + "!";
+  return f();
+}
+
+function main(): void {
+  let p = P { x: 3 };
+  print(meters(p).to_string());
+  print(label(p));
+  print(label_later(p));
+}

@@ -1,0 +1,2 @@
+ambiguous method "scale" on P: provided by trait Label
+ambiguous method "scale" on Q: provided by an inherent method

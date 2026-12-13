@@ -10,7 +10,7 @@ import (
 )
 
 func TestSelfHostExampleRemoteUnit(t *testing.T) {
-	for _, name := range []string{"protocol", "record", "queue", "session", "invite", "pipeline", "android/screen", "android/input", "mac/keys"} {
+	for _, name := range []string{"protocol", "record", "queue", "session", "invite", "discovery", "pipeline", "android/screen", "android/input", "mac/keys"} {
 		t.Run(name, func(t *testing.T) {
 			path, err := filepath.Abs("../../../examples/remote/" + name + "_test.fern")
 			if err != nil {
@@ -33,6 +33,83 @@ func TestSelfHostExampleRemoteLink(t *testing.T) {
 			}
 			testCensusTargets(t, path, true)
 		})
+	}
+}
+
+// TestSelfHostExampleRemoteBeacon runs the beacon of a host and a browser
+// in one process, with the multicast group on the loopback interface. WASI
+// has no multicast group.
+func TestSelfHostExampleRemoteBeacon(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	path, err := filepath.Abs("../../../examples/remote/discovery_net_test.fern")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		t.Run(target, func(t *testing.T) {
+			stderr, code := cli.exitOfFile(t, path, target, nil, "FERN_SANITIZE=1", "FERN_LEAKCHECK=1")
+			if code != 0 {
+				t.Fatalf("exit %d: %s", code, stderr)
+			}
+			assertBalancedCensus(t, stderr)
+		})
+	}
+}
+
+// TestSelfHostExampleRemoteDiscovery runs a host that announces itself and
+// the program that asks the multicast DNS group for hosts. The two
+// processes use the group of the system, at port 5353.
+func TestSelfHostExampleRemoteDiscovery(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	binary := func(name string) string {
+		path, err := filepath.Abs("../../../examples/remote/" + name + ".fern")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cli.x86Binary(t, path, "FERN_SANITIZE=1")
+	}
+	hostBin, findBin := binary("remote_host"), binary("remote_find")
+	name := "Fern Discovery Test"
+	host := runX86_64Bin(cli.runner, hostBin, "0.0.0.0", "0", strings.Repeat("02", 32), strings.Repeat("ab", 32), "0", name)
+	out, err := host.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hostErr bytes.Buffer
+	host.Stderr = &hostErr
+	if err := host.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = host.Process.Kill()
+		_ = host.Wait()
+	})
+	lines := bufio.NewScanner(out)
+	field := func(name string) string {
+		if !lines.Scan() || !strings.HasPrefix(lines.Text(), name+" ") {
+			t.Fatalf("the host did not print %q: %q %s", name, lines.Text(), hostErr.String())
+		}
+		return strings.TrimPrefix(lines.Text(), name+" ")
+	}
+	port, hostPublic := field("listening"), field("key")
+	if announced := field("announced"); announced != name {
+		t.Fatalf("the host announced %q", announced)
+	}
+
+	find := runX86_64Bin(cli.runner, findBin, "1500")
+	var stdout, stderr bytes.Buffer
+	find.Stdout, find.Stderr = &stdout, &stderr
+	if err := find.Run(); err != nil {
+		t.Fatalf("remote_find: %v\n%s%s", err, stdout.String(), stderr.String())
+	}
+	var found []string
+	for _, line := range strings.Split(stdout.String(), "\n") {
+		if strings.HasPrefix(line, "found "+name+" ") {
+			found = append(found, line)
+		}
+	}
+	if len(found) != 1 || !strings.HasSuffix(found[0], " "+port+" "+hostPublic) {
+		t.Fatalf("remote_find did not show the host at port %s with the key %s:\n%s%s", port, hostPublic, stdout.String(), stderr.String())
 	}
 }
 

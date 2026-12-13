@@ -1,0 +1,29 @@
+// `w` and `s` name one socket. The arm could close it through each name,
+// so the pattern is E050.
+
+function take(own s: Socket): i32 {
+  return tcp_close(s);
+}
+
+function take_opt(own o: Option[Socket]): i32 {
+  match (o) {
+    Some(s) => {
+      return tcp_close(s);
+    },
+    None => {
+      return 0;
+    }
+  }
+}
+
+function main(): i32 {
+  let o: Option[Socket] = Some(tcp_listen(0));
+  match (o) {
+    w @ Some(s) => {
+      return take(s) + take_opt(w);
+    },
+    None => {
+      return 0;
+    }
+  }
+}

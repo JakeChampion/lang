@@ -1,0 +1,186 @@
+// Decoded playback through a Buffered stream. The thread of the app decodes
+// QOA blocks of the stereo tone while the audio thread of the device takes
+// the samples from the ring. The player measures the time and the
+// allocations of each decode, and the calls of the data callback.
+import "std/android/audio";
+import "std/audio/pcm";
+import "std/audio/qoa";
+import "std/bench";
+import "std/clock";
+
+pub const BLOCK: i32 = 882;
+
+pub const BLOCKS: i32 = 25;
+
+// The player decodes the next block when the ring holds fewer frames than
+// this: a tenth of a second at 44100 Hz.
+const AHEAD: i32 = 4410;
+
+// The player calls `pause` this many times at most.
+pub const PAUSES: i32 = 3000;
+
+// The QOA frames of half a second of the stereo tone at 44100 Hz: BLOCKS
+// frames of BLOCK frames each, with sound on the left channel only.
+pub function encode_tone(): Result[u8[], pcm.AudioError] {
+  let enc = qoa.encoder(pcm.Format { sample_rate: 44100, channels: 2, bits_per_sample: 16 })?;
+  let out: u8[] = [];
+  for k in 0..BLOCKS {
+    let samples: i32[] = [];
+    for i in k * BLOCK..(k + 1) * BLOCK {
+      samples = samples.append(if (i % 100 < 50) { 8000 } else { -8000 }).append(0);
+    }
+    let frame = qoa.encode_frame(enc, samples, pcm.default_limits())?;
+    enc = frame.encoder;
+    out = out.concat(frame.bytes);
+  }
+  return Ok(out);
+}
+
+// Nanoseconds in a fixed number of buckets: one for each value below 8,
+// then eight for each power of two. A value of 2^40 or more goes in the last
+// bucket.
+pub struct Histogram { counts: i32[], count: i32, max: i64 }
+
+const BUCKETS: i32 = 304;
+
+pub function histogram(): Histogram {
+  return Histogram { counts: pcm.zeros(BUCKETS), count: 0, max: 0i64 };
+}
+
+function bucket(v: i64): i32 {
+  if (v < 8i64) {
+    return v.max(0i64) as i32;
+  }
+  let e = 3;
+  while (e < 39 && v >> (e + 1) as i64 != 0i64) {
+    e += 1;
+  }
+  if (v >> (e + 1) as i64 != 0i64) {
+    return BUCKETS - 1;
+  }
+  return 8 * (e - 2) + (v >> (e - 3) as i64 & 7i64) as i32;
+}
+
+// The largest value of bucket `b`.
+function upper(b: i32): i64 {
+  if (b < 8) {
+    return b as i64;
+  }
+  let e = b / 8 + 2;
+  return ((9 + b % 8) as i64 << (e - 3) as i64) - 1i64;
+}
+
+pub function (h: Histogram) add(v: i64): Histogram {
+  let b = bucket(v);
+  return Histogram { counts: h.counts.with(b, h.counts[b] + 1), count: h.count + 1, max: h.max.max(v) };
+}
+
+// The value of nearest rank `per_mille` thousandths, rounded up to the top
+// of its bucket and limited to the maximum. 0 for an empty histogram.
+pub function (h: Histogram) rank(per_mille: i32): i64 {
+  let want = (h.count as i64 * (per_mille as i64) + 999i64) / 1000i64;
+  let seen = 0i64;
+  for b in 0..BUCKETS - 1 {
+    seen += h.counts[b] as i64;
+    if (seen >= want && seen > 0i64) {
+      return upper(b).min(h.max);
+    }
+  }
+  return h.max;
+}
+
+pub struct Report {
+  started: boolean,
+  blocks: i32,
+  wrote: i32,
+  played: boolean,
+  decode: Histogram,
+  first_allocations: i64,
+  steady_allocations: i64,
+  callbacks: audio.Callbacks,
+}
+
+// The state of the player between blocks.
+struct Run { pauses: i32, blocks: i32, wrote: i32, decode: Histogram, first: i64, steady: i64 }
+
+function wait(own r: Run, pause: () => void): Run {
+  pause();
+  return Run { ...r, pauses: r.pauses + 1 };
+}
+
+// Puts `samples` in the ring, and waits while the ring is full.
+function feed(own r: Run, m: audio.Buffered, samples: [i32], pause: () => void): Run {
+  let put = 0;
+  while (r.pauses < PAUSES) {
+    put += m.write(samples[put:]);
+    if (put == samples.len()) {
+      break;
+    }
+    r = wait(r, pause);
+  }
+  return Run { ...r, wrote: r.wrote + put };
+}
+
+// Waits while the ring holds more than AHEAD frames.
+function ahead(own r: Run, m: audio.Buffered, idle: i32, pause: () => void): Run {
+  while (m.queued() - idle > AHEAD && r.pauses < PAUSES) {
+    r = wait(r, pause);
+  }
+  return r;
+}
+
+// Adds one decode: its time, and its allocations to the first or the steady count.
+function counted(own r: Run, elapsed: i64, allocations: i64): Run {
+  let first = if (r.blocks == 0) { allocations } else { r.first };
+  let steady = if (r.blocks == 0) { r.steady } else { r.steady.max(allocations) };
+  return Run { ...r, blocks: r.blocks + 1, decode: r.decode.add(elapsed), first: first, steady: steady };
+}
+
+function report(r: Run, m: audio.Buffered, idle: i32): Report {
+  return Report { started: true, blocks: r.blocks, wrote: r.wrote, played: m.queued() <= idle, decode: r.decode, first_allocations: r.first, steady_allocations: r.steady, callbacks: m.callbacks() };
+}
+
+// Decodes each frame of `input` into one reusable buffer and plays it. The
+// player calls `pause` when the ring holds enough or is full, and stops at a
+// frame that does not decode. `steady_allocations` is the largest count of
+// one decode after the first.
+pub function play(m: audio.Buffered, input: [u8], pause: () => void): Report {
+  let idle = m.queued();
+  if (!m.start()) {
+    return Report { started: false, blocks: 0, wrote: 0, played: false, decode: histogram(), first_allocations: 0i64, steady_allocations: 0i64, callbacks: m.callbacks() };
+  }
+  let r = Run { pauses: 0, blocks: 0, wrote: 0, decode: histogram(), first: 0i64, steady: 0i64 };
+  let out = pcm.zeros(BLOCK * 2);
+  let at = 0;
+  while (at < input.len() && r.pauses < PAUSES) {
+    r = ahead(r, m, idle, pause);
+    if (r.pauses >= PAUSES) {
+      break;
+    }
+    let before = bench.alloc_count();
+    let started = clock.monotonic_nanos();
+    let decoded = qoa.decode_frame_into(input, at, out, pcm.default_limits());
+    let elapsed = clock.monotonic_nanos() - started;
+    let allocations = bench.allocs_after(before);
+    let Ok(frame) = decoded else {
+      break;
+    };
+    out = frame.samples;
+    r = counted(r, elapsed, allocations);
+    r = feed(r, m, out[0:frame.frames * frame.format.channels], pause);
+    at += frame.bytes_read;
+  }
+  while (m.queued() > idle && r.pauses < PAUSES) {
+    r = wait(r, pause);
+  }
+  return report(r, m, idle);
+}
+
+pub function (r: Report) line(): string {
+  return "blocks " + r.blocks.to_string() + ", wrote " + r.wrote.to_string() + " samples, played " + r.played.to_string();
+}
+
+pub function (r: Report) decode_line(): string {
+  let h = r.decode;
+  return "count " + h.count.to_string() + " p50 " + h.rank(500).to_string() + " p95 " + h.rank(950).to_string() + " max " + h.max.to_string();
+}

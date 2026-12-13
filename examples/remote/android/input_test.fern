@@ -3,12 +3,22 @@ import "../protocol";
 import "./input";
 import "./screen";
 
+// A pointer message is its kind, a button other than the primary one and
+// its position. A scroll is its distance.
+function pointer_name(p: protocol.PointerInfo): string {
+  if (p.kind == protocol.POINTER_SCROLL) {
+    return "s" + p.dx.to_string() + "," + p.dy.to_string();
+  }
+  let button = if (p.button == 0) { "" } else { "b" + p.button.to_string() };
+  return "p" + p.kind.to_string() + button + "@" + p.x.to_string() + "," + p.y.to_string();
+}
+
 // A short text for each message.
 function names(messages: [u8[]]): string {
   let out = "";
   for m in messages {
     out += match (protocol.decode(m)) {
-      Ok(protocol.Pointer(p)) => "p" + p.kind.to_string() + "@" + p.x.to_string() + "," + p.y.to_string(),
+      Ok(protocol.Pointer(p)) => pointer_name(p),
       Ok(protocol.Key(k)) => "k" + (k.usage & 0xFFFF as u32).to_string() + (if (k.down) { "d" } else { "u" }) + k.modifiers.to_string(),
       Ok(protocol.Text(t)) => "t" + t[0].to_string(),
       _ => "?",
@@ -23,19 +33,99 @@ function place(): screen.Place {
   return screen.Place { x: 10, y: 20, width: 100, height: 50 };
 }
 
+// The pointer goes to the finger, and the lift clicks the primary button
+// where the finger went down. After the tap a move gives no message.
 function test_a_tap(): test.TestOutcome {
   let (p1, down) = input.pad().touch(place(), 0, 10.0f32, 20.0f32);
-  let (p2, up) = p1.touch(place(), 1, 109.0f32, 69.0f32);
-  return test.assert_eq(names(down) + "| " + names(up) + "| " + p1.pressed.to_string() + " " + p2.pressed.to_string(), "p1@0,0 p2@0,0 | p1@65535,65535 p3@65535,65535 | true false");
+  let (p2, up) = p1.touch(place(), 1, 12.0f32, 21.0f32);
+  let (_, after) = p2.touch(place(), 2, 60.0f32, 45.0f32);
+  return test.assert_eq(names(down) + "| " + names(up) + "| " + names(after), "p1@0,0 | p2@0,0 p3@0,0 | ");
+}
+
+// A move of 16 pixels or less gives no message, and the lift is a tap.
+function test_a_move_inside_the_slop(): test.TestOutcome {
+  let (p1, _) = input.pad().touch(place(), 0, 60.0f32, 45.0f32);
+  let (p2, small) = p1.touch(place(), 2, 70.0f32, 50.0f32);
+  let (p3, edge) = p2.touch(place(), 2, 76.0f32, 45.0f32);
+  let (_, up) = p3.touch(place(), 1, 76.0f32, 45.0f32);
+  return test.assert_eq(names(small) + names(edge) + "| " + names(up), "| p2@33098,33436 p3@33098,33436 ");
+}
+
+// A move past the slop presses the primary button where the finger went
+// down, then moves the pointer. A second finger during the drag releases
+// the button.
+function test_a_drag_past_the_slop(): test.TestOutcome {
+  let (p1, _) = input.pad().touch(place(), 0, 60.0f32, 45.0f32);
+  let (p2, drag) = p1.touch(place(), 2, 77.0f32, 45.0f32);
+  let (p3, moved) = p2.touch(place(), 2, 60.0f32, 45.0f32);
+  let (_, second) = p3.touch(place(), 5, 60.0f32, 45.0f32);
+  return test.assert_eq(names(drag) + "| " + names(moved) + "| " + names(second), "p2@33098,33436 p1@44351,33436 | p1@33098,33436 | p1@33098,33436 p3@33098,33436 ");
 }
 
 // A finger that moves off the picture keeps the pointer at the edge. A
-// cancelled touch releases the button.
+// cancelled drag releases the button. A cancelled tap gives no message.
 function test_a_drag_off_the_picture(): test.TestOutcome {
   let (p1, _) = input.pad().touch(place(), 0, 60.0f32, 45.0f32);
   let (p2, moved) = p1.touch(place(), 2, 500.0f32, 0.0f32);
   let (p3, ended) = p2.touch(place(), 3, 0.0f32, 45.0f32);
-  return test.assert_eq(names(moved) + "| " + names(ended) + p3.pressed.to_string(), "p1@65535,0 | p1@0,33436 p3@0,33436 false");
+  let (p4, after) = p3.touch(place(), 2, 60.0f32, 45.0f32);
+  let (p5, _) = p4.touch(place(), 0, 60.0f32, 45.0f32);
+  let (_, cancelled) = p5.touch(place(), 3, 60.0f32, 45.0f32);
+  return test.assert_eq(names(moved) + "| " + names(ended) + "| " + names(after) + names(cancelled), "p2@33098,33436 p1@65535,0 | p1@0,33436 p3@0,33436 | ");
+}
+
+// A second finger before a press gives no message. The scroll distance is
+// the move of the first finger in whole pixels, and a part of a pixel stays
+// for the next move. Fingers that move up give a negative distance, so the
+// content of the host moves up with them, as on a touch screen. A distance
+// stays in the range of the protocol. After the lift a finger that goes
+// down moves the pointer again.
+function test_two_fingers_scroll(): test.TestOutcome {
+  let (p1, _) = input.pad().touch(place(), 0, 60.0f32, 45.0f32);
+  let (p2, second) = p1.touch(place(), 5, 60.0f32, 45.0f32);
+  let (p3, up) = p2.touch(place(), 2, 60.5f32, 30.5f32);
+  let (p4, more) = p3.touch(place(), 2, 62.0f32, 30.0f32);
+  let (p5, far) = p4.touch(place(), 2, 62.0f32, 40031.0f32);
+  let (p6, lifted) = p5.touch(place(), 6, 62.0f32, 40031.0f32);
+  let (p7, last) = p6.touch(place(), 1, 62.0f32, 40031.0f32);
+  let (_, tap) = p7.touch(place(), 0, 10.0f32, 20.0f32);
+  let got = names(second) + "| " + names(up) + names(more) + names(far) + "| " + names(lifted) + names(last) + "| " + names(tap);
+  return test.assert_eq(got, "| s0,-14 s2,-1 s0,32767 | | p1@0,0 ");
+}
+
+// A tap of two fingers clicks only the secondary button, where the first
+// finger is. A move of less than one pixel is not a scroll.
+function test_a_two_finger_tap(): test.TestOutcome {
+  let (p1, down) = input.pad().touch(place(), 0, 60.0f32, 45.0f32);
+  let (p2, second) = p1.touch(place(), 5, 60.0f32, 45.0f32);
+  let (p3, still) = p2.touch(place(), 2, 60.6f32, 44.4f32);
+  let (p4, click) = p3.touch(place(), 6, 60.0f32, 45.0f32);
+  let (p5, moved) = p4.touch(place(), 2, 70.0f32, 45.0f32);
+  let (p6, last) = p5.touch(place(), 1, 70.0f32, 45.0f32);
+  let (_, after) = p6.touch(place(), 2, 70.0f32, 45.0f32);
+  let got = names(down) + "| " + names(second) + names(still) + "| " + names(click) + "| " + names(moved) + names(last) + names(after);
+  return test.assert_eq(got, "p1@33098,33436 | | p1@33098,33436 p2b1@33098,33436 p3b1@33098,33436 | ");
+}
+
+// When the first finger lifts first, the position that follows is the
+// position of the second finger. It does not scroll. A last lift with no
+// lift of a second finger also clicks the secondary button, and a
+// cancelled two-finger touch gives no message.
+function test_two_fingers_that_lift_in_other_orders(): test.TestOutcome {
+  let (p1, _) = input.pad().touch(place(), 0, 60.0f32, 45.0f32);
+  let (p2, _) = p1.touch(place(), 5, 60.0f32, 45.0f32);
+  let (p3, first) = p2.touch(place(), 6, 60.0f32, 45.0f32);
+  let (p4, jump) = p3.touch(place(), 2, 100.0f32, 60.0f32);
+  let (p5, _) = p4.touch(place(), 1, 100.0f32, 60.0f32);
+  let (p6, _) = p5.touch(place(), 0, 10.0f32, 20.0f32);
+  let (p7, _) = p6.touch(place(), 5, 10.0f32, 20.0f32);
+  let (p8, only) = p7.touch(place(), 1, 10.0f32, 20.0f32);
+  let (p9, _) = p8.touch(place(), 0, 10.0f32, 20.0f32);
+  let (p10, _) = p9.touch(place(), 5, 10.0f32, 20.0f32);
+  let (p11, cancelled) = p10.touch(place(), 3, 10.0f32, 20.0f32);
+  let (_, tap) = p11.touch(place(), 0, 109.0f32, 69.0f32);
+  let got = names(first) + "| " + names(jump) + "| " + names(only) + "| " + names(cancelled) + "| " + names(tap);
+  return test.assert_eq(got, "p1@33098,33436 p2b1@33098,33436 p3b1@33098,33436 | | p1@0,0 p2b1@0,0 p3b1@0,0 | | p1@65535,65535 ");
 }
 
 // A touch that starts off the picture, and a move or a release with no
@@ -82,9 +172,14 @@ function test_characters(): test.TestOutcome {
 
 function main(): i32 {
   let r = test.new("remote android input");
-  r = r.it("a tap moves the pointer and presses the button", test_a_tap);
+  r = r.it("a tap moves the pointer and clicks the button", test_a_tap);
+  r = r.it("a move inside the slop stays a tap", test_a_move_inside_the_slop);
+  r = r.it("a move past the slop drags", test_a_drag_past_the_slop);
   r = r.it("a drag off the picture stays at the edge", test_a_drag_off_the_picture);
   r = r.it("touches with no effect", test_touches_with_no_effect);
+  r = r.it("two fingers scroll", test_two_fingers_scroll);
+  r = r.it("a tap of two fingers clicks only the secondary button", test_a_two_finger_tap);
+  r = r.it("two fingers that lift in other orders", test_two_fingers_that_lift_in_other_orders);
   r = r.it("key codes have HID usages", test_usages);
   r = r.it("modifier keys set the modifier bits", test_modifiers);
   r = r.it("characters go as text when the key has no usage", test_characters);

@@ -40,7 +40,9 @@ function emit_ir_map_hash_seed(s: asmcore.EmitState): asmcore.EmitState {
   return s;
 }
 
-function emit_ccall_shim1(s: asmcore.EmitState, variant: string, n: i32): asmcore.EmitState {
+function emit_ccall_shim1(s: asmcore.EmitState, variant: string): asmcore.EmitState {
+  let n = (variant[8] - b'0') as i32;
+  let locked = s.shared && !variant.ends_with(ircore.UNLOCKED_C_CALL);
   s = s.write("\n__fn_" + variant + ":\n");
   s = s.write("    pushq %rbp\n    movq %rsp, %rbp\n");
   s = s.write("    movq 16(%rbp), %r11\n");
@@ -49,18 +51,18 @@ function emit_ccall_shim1(s: asmcore.EmitState, variant: string, n: i32): asmcor
     s = s.write("    movq " + util.i32_to_string(24 + 8 * i) + "(%rbp), " + regs[i] + "\n");
   }
   s = s.write("    andq $-16, %rsp\n");
-  if (s.shared) {
+  if (locked) {
     s = s.write(busy_give_x86());
   }
   s = s.write("    xorl %eax, %eax\n");
   s = s.write("    call *%r11\n");
-  if (s.shared) {
+  if (locked) {
     s = s.write(busy_take_x86());
   }
-  if (variant.ends_with("_f32")) {
+  if (variant.contains("_f32")) {
     s = s.write("    cvtss2sd %xmm0, %xmm0\n");
   }
-  if (variant.ends_with("_f32") || variant.ends_with("_f64")) {
+  if (variant.contains("_f32") || variant.contains("_f64")) {
     s = s.write("    movq %xmm0, %rax\n");
   }
   s = s.write("    movq %rbp, %rsp\n    popq %rbp\n    ret\n");
@@ -165,38 +167,21 @@ function emit_busy_lock_x86(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 function emit_ccall_shims(s: asmcore.EmitState): asmcore.EmitState {
-  for arity in 0..=6 {
-    let base = "__c_call" + util.i32_to_string(arity);
-    if (s.has_need("ccall:" + base)) {
-      s = emit_ccall_shim1(s, base, arity);
+  for name in ircore.c_call_shims() {
+    if (s.has_need("ccall:" + name)) {
+      s = if (name == "__c_callv") { emit_ccallv_shim(s) } else { emit_ccall_shim1(s, name) };
     }
-    if (s.has_need("ccall:" + base + "_f32")) {
-      s = emit_ccall_shim1(s, base + "_f32", arity);
-    }
-    if (s.has_need("ccall:" + base + "_f64")) {
-      s = emit_ccall_shim1(s, base + "_f64", arity);
-    }
-  }
-  if (s.has_need("ccall:__c_callv")) {
-    s = emit_ccallv_shim(s);
   }
   return s;
 }
 
 function any_ccall_need(s: asmcore.EmitState): boolean {
-  for arity in 0..=6 {
-    let base = "__c_call" + util.i32_to_string(arity);
-    if (s.has_need("ccall:" + base)) {
-      return true;
-    }
-    if (s.has_need("ccall:" + base + "_f32")) {
-      return true;
-    }
-    if (s.has_need("ccall:" + base + "_f64")) {
+  for name in ircore.c_call_shims() {
+    if (s.has_need("ccall:" + name)) {
       return true;
     }
   }
-  return s.has_need("ccall:__c_callv");
+  return false;
 }
 
 function fused_marker(): i32 {
@@ -7193,53 +7178,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     return s.write(scan_set_operands(o) + "    call __fern_scan_masks\n    pushq %rcx\n").need("scan_masks");
   }
   if (o.kind_tag == ir.K_STR_HASH) {
-    let hlo = asmcore.fresh_label(s);
-    let h_loop = hlo.name;
-    let hlo2 = asmcore.fresh_label(hlo.state);
-    let h_tail = hlo2.name;
-    let hlo3 = asmcore.fresh_label(hlo2.state);
-    let h_short = hlo3.name;
-    let hlo4 = asmcore.fresh_label(hlo3.state);
-    let h_tiny = hlo4.name;
-    let hlo5 = asmcore.fresh_label(hlo4.state);
-    let h_fin = hlo5.name;
-    let hlo6 = asmcore.fresh_label(hlo5.state);
-    let h_mix = hlo6.name;
-    s = hlo6.state;
-    s = s.write("    popq %rcx\n    popq %rax\n");
-    s = s.write("    movq 8(%rax), %r8\n    movq (%rax), %rax\n");
-    s = s.write("    movslq %ecx, %rcx\n");
-    s = s.write("    movabsq $-3750763034362895579, %rdx\n    xorq %rcx, %rdx\n    xorq %r8, %rdx\n");
-    s = s.write("    movabsq $1099511628211, %r9\n    xorq %r10, %r10\n");
-    s = s.write("    cmpq $8, %r8\n    jb " + h_short + "\n");
-    s = s.write("    leaq -8(%r8), %r11\n");
-    s = s.write(h_loop + ":\n");
-    s = s.write("    cmpq %r11, %r10\n    ja " + h_tail + "\n");
-    s = s.write("    xorq (%rax,%r10), %rdx\n    imulq %r9, %rdx\n");
-    s = s.write("    addq $8, %r10\n    jmp " + h_loop + "\n");
-    s = s.write(h_tail + ":\n");
-    s = s.write("    cmpq %r8, %r10\n    je " + h_fin + "\n");
-    s = s.write("    xorq (%rax,%r11), %rdx\n    imulq %r9, %rdx\n    jmp " + h_fin + "\n");
-    s = s.write(h_short + ":\n");
-    s = s.write("    testq %r8, %r8\n    jz " + h_fin + "\n");
-    s = s.write("    cmpq $4, %r8\n    jb " + h_tiny + "\n");
-    s = s.write("    movl (%rax), %r11d\n    movl -4(%rax,%r8), %r10d\n");
-    s = s.write("    leaq -32(,%r8,8), %rcx\n    shlq %cl, %r10\n    orq %r10, %r11\n    jmp " + h_mix + "\n");
-    s = s.write(h_tiny + ":\n");
-    s = s.write("    movzbq (%rax), %r11\n    movzbq -1(%rax,%r8), %r10\n");
-    s = s.write("    leaq -8(,%r8,8), %rcx\n    shlq %cl, %r10\n    orq %r10, %r11\n");
-    s = s.write("    movq %r8, %rcx\n    shrq $1, %rcx\n    movzbq (%rax,%rcx), %r10\n");
-    s = s.write("    shlq $3, %rcx\n    shlq %cl, %r10\n    orq %r10, %r11\n");
-    s = s.write(h_mix + ":\n");
-    s = s.write("    xorq %r11, %rdx\n    imulq %r9, %rdx\n");
-    s = s.write(h_fin + ":\n");
-    s = s.write("    movq %rdx, %rcx\n    shrq $33, %rcx\n    xorq %rcx, %rdx\n");
-    s = s.write("    movabsq $-49064778989728563, %rcx\n    imulq %rcx, %rdx\n");
-    s = s.write("    movq %rdx, %rcx\n    shrq $33, %rcx\n    xorq %rcx, %rdx\n");
-    s = s.write("    movabsq $-4265267296055464877, %rcx\n    imulq %rcx, %rdx\n");
-    s = s.write("    movq %rdx, %rcx\n    shrq $33, %rcx\n    xorq %rcx, %rdx\n");
-    s = s.write("    movslq %edx, %rdx\n    pushq %rdx\n");
-    return s;
+    return str_hash_kernel(s.write("    popq %rcx\n    popq %rax\n"), 0i64, false).write("    pushq %rdx\n");
   }
   if (o.kind_tag == ir.K_BSD_SUM || o.kind_tag == ir.K_BSD_SUM_BYTES) {
     let blo = asmcore.fresh_label(s);
@@ -8312,6 +8251,9 @@ function ssa_alu_text(ext: i32, size: i32): string {
   }
   if (size == 8) {
     return base + "b";
+  }
+  if (size == 16) {
+    return base + "w";
   }
   if (size == 32) {
     return base + "l";
@@ -10701,33 +10643,72 @@ function ssa_str_call(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
 }
 
 function ssa_str_eq(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, s: asmcore.EmitState): asmcore.EmitState {
+  let n = util.i32_to_string(ins.result);
+  let nn = asmcore.lab_new(s, lp + "streqn" + n);
+  let dn = asmcore.lab_new(nn.state, lp + "streqd" + n);
+  let c = ssa_str_eq_test(ins, reg_of, fr, nn.lab, false, dn.state);
+  s = c.s;
+  if (!c.called) {
+    s = ssa_mov_ir(s, 32, 1i64, "1", "%rax");
+  }
+  s = ssa_zero(ssa_branch(s, J_JMP, dn.lab).lab_def(nn.lab), "%rax").lab_def(dn.lab);
+  return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
+}
+
+// The string equality that a branch reads: ZF is set at `join` when the
+// strings are equal.
+function ssa_str_eq_flags(ins: ssa.SInst, reg_of: i32[], join: string, fr: SsaFrame, s: asmcore.EmitState): asmcore.EmitState {
+  let jn = asmcore.lab_new(s, join);
+  let c = ssa_str_eq_test(ins, reg_of, fr, jn.lab, true, jn.state);
+  s = c.s;
+  if (c.called) {
+    s = ssa_alu_ir(s, 7, 32, 1i64, "%rax");
+  }
+  return asmcore.ssa_x0_forget(s.lab_def(jn.lab));
+}
+
+// `called` says that the test calls the runtime, which leaves the result in
+// %rax. When it does not, ZF is set at the end when the strings are equal.
+struct StrEqTest { s: asmcore.EmitState, called: boolean }
+
+// Each early mismatch of the test is a jump to `ne`.
+function ssa_str_eq_test(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, ne: asmcore.Lab, flags: boolean, s: asmcore.EmitState): StrEqTest {
   s = asmcore.ssa_x0_forget(s);
   s = ssa_read(reg_of, ins.args[0], "%r11", s);
   let a = ssa_src(reg_of, ins.args[0], "%r11");
   s = ssa_read(reg_of, ins.args[1], "%rcx", s);
   let b = ssa_src(reg_of, ins.args[1], "%rcx");
-  let n = util.i32_to_string(ins.result);
-  let nn = asmcore.lab_new(s, lp + "streqn" + n);
-  let dn = asmcore.lab_new(nn.state, lp + "streqd" + n);
-  s = dn.state;
-  let lit = ssa.eq_literal(fr.lits, ins.args[0], ins.args[1]);
+  let lit = ssa.eq_literal(fr.lits, ins);
   if (lit.other < 0) {
-    s = ssa_branch(ssa_alu_rm(ssa_mov_rm(s, 64, true, "%rdx", a, 8), 7, 64, true, "%rdx", b, 8), J_JNE, nn.lab);
+    s = ssa_branch(ssa_alu_rm(ssa_mov_rm(s, 64, true, "%rdx", a, 8), 7, 64, true, "%rdx", b, 8), J_JNE, ne);
   } else {
     let other = if (lit.other == 0) { a } else { b };
-    s = ssa_branch(ssa_alu_im(s, 7, 64, lit.text.len(), other, 8), J_JNE, nn.lab);
+    // An empty literal keeps its length test, which then sets the flags.
     let nbytes = ssa.inline_eq_bytes(lit.text);
+    let chunks = ssa.eq_chunks(lit.text, nbytes, 4, true);
+    // With `flags`, the last compare of an inline test needs no branch: the
+    // test ends at `ne`.
+    let last = if (flags && nbytes == lit.text.len()) { chunks.len() - 1 } else { chunks.len() };
+    if (!lit.sized || lit.text.len() == 0) {
+      s = ssa_alu_im(s, 7, 64, lit.text.len(), other, 8);
+      if (last >= 0) {
+        s = ssa_branch(s, J_JNE, ne);
+      }
+    }
     if (nbytes > 0) {
       s = ssa_mov_rm0(s, 64, true, "%rdx", other);
     }
-    for k in 0..nbytes {
-      let byte = lit.text[k] as i32;
-      s = ssa_branch(if (k == 0) { ssa_alu_im0(s, 7, 8, byte, "%rdx") } else { ssa_alu_im(s, 7, 8, byte, "%rdx", k) }, J_JNE, nn.lab);
+    for k in 0..chunks.len() {
+      let c = chunks[k];
+      let bits = c.width * 8;
+      let imm = c.value as i32;
+      s = if (c.at == 0) { ssa_alu_im0(s, 7, bits, imm, "%rdx") } else { ssa_alu_im(s, 7, bits, imm, "%rdx", c.at) };
+      if (k != last) {
+        s = ssa_branch(s, J_JNE, ne);
+      }
     }
     if (nbytes == lit.text.len()) {
-      s = ssa_branch(ssa_mov_ir(s, 32, 1i64, "1", "%rax"), J_JMP, dn.lab);
-      s = ssa_zero(s.lab_def(nn.lab), "%rax").lab_def(dn.lab);
-      return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
+      return StrEqTest { s: s, called: false };
     }
   }
   s = s.need("str_eq");
@@ -10743,9 +10724,7 @@ function ssa_str_eq(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, s: 
   if (y != "%rsi") {
     s = ssa_mov_rr(s, "%rsi", y);
   }
-  s = ssa_branch(ssa_call_sym(s, "__fn___fern_str_eq.r"), J_JMP, dn.lab);
-  s = ssa_zero(s.lab_def(nn.lab), "%rax").lab_def(dn.lab);
-  return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
+  return StrEqTest { s: asmcore.ssa_x0_forget(ssa_call_sym(s, "__fn___fern_str_eq.r")), called: true };
 }
 
 function ssa_str_marks(op: string, s: asmcore.EmitState): asmcore.EmitState {
@@ -11097,8 +11076,71 @@ function ssa_dyn_dispatch(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): 
   return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
 }
 
-function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmcore.EmitState): asmcore.EmitState {
+// The hash of the string at %rax, in %rdx. A `constant` seed is folded into
+// the start value. Otherwise %rcx holds the seed.
+function str_hash_kernel(s: asmcore.EmitState, seed: i64, constant: boolean): asmcore.EmitState {
+  let hlo = asmcore.fresh_label(s);
+  let h_loop = hlo.name;
+  let hlo2 = asmcore.fresh_label(hlo.state);
+  let h_tail = hlo2.name;
+  let hlo3 = asmcore.fresh_label(hlo2.state);
+  let h_short = hlo3.name;
+  let hlo4 = asmcore.fresh_label(hlo3.state);
+  let h_tiny = hlo4.name;
+  let hlo5 = asmcore.fresh_label(hlo4.state);
+  let h_fin = hlo5.name;
+  let hlo6 = asmcore.fresh_label(hlo5.state);
+  let h_mix = hlo6.name;
+  s = hlo6.state;
+  s = s.write("    movq 8(%rax), %r8\n    movq (%rax), %rax\n");
+  if (constant) {
+    s = s.write("    movabsq $" + util.i64_to_string(str_hash_basis() ^ seed) + ", %rdx\n    xorq %r8, %rdx\n");
+  } else {
+    s = s.write("    movslq %ecx, %rcx\n");
+    s = s.write("    movabsq $" + util.i64_to_string(str_hash_basis()) + ", %rdx\n    xorq %rcx, %rdx\n    xorq %r8, %rdx\n");
+  }
+  s = s.write("    movabsq $1099511628211, %r9\n");
+  s = s.write("    cmpq $8, %r8\n    jb " + h_short + "\n");
+  s = s.write("    xorq %r10, %r10\n    leaq -8(%r8), %r11\n");
+  s = s.write(h_loop + ":\n");
+  s = s.write("    xorq (%rax,%r10), %rdx\n    imulq %r9, %rdx\n");
+  s = s.write("    addq $8, %r10\n    cmpq %r11, %r10\n    jbe " + h_loop + "\n");
+  s = s.write(h_tail + ":\n");
+  s = s.write("    cmpq %r8, %r10\n    je " + h_fin + "\n");
+  s = s.write("    xorq (%rax,%r11), %rdx\n    imulq %r9, %rdx\n    jmp " + h_fin + "\n");
+  s = s.write(h_short + ":\n");
+  s = s.write("    testq %r8, %r8\n    jz " + h_fin + "\n");
+  s = s.write("    cmpq $4, %r8\n    jb " + h_tiny + "\n");
+  s = s.write("    movl (%rax), %r11d\n    movl -4(%rax,%r8), %r10d\n");
+  s = s.write("    leaq -32(,%r8,8), %rcx\n    shlq %cl, %r10\n    orq %r10, %r11\n    jmp " + h_mix + "\n");
+  s = s.write(h_tiny + ":\n");
+  s = s.write("    movzbq (%rax), %r11\n    movzbq -1(%rax,%r8), %r10\n");
+  s = s.write("    leaq -8(,%r8,8), %rcx\n    shlq %cl, %r10\n    orq %r10, %r11\n");
+  s = s.write("    movq %r8, %rcx\n    shrq $1, %rcx\n    movzbq (%rax,%rcx), %r10\n");
+  s = s.write("    shlq $3, %rcx\n    shlq %cl, %r10\n    orq %r10, %r11\n");
+  s = s.write(h_mix + ":\n");
+  s = s.write("    xorq %r11, %rdx\n    imulq %r9, %rdx\n");
+  s = s.write(h_fin + ":\n");
+  s = s.write("    movq %rdx, %rcx\n    shrq $33, %rcx\n    xorq %rcx, %rdx\n");
+  s = s.write("    movabsq $-49064778989728563, %rcx\n    imulq %rcx, %rdx\n");
+  s = s.write("    movq %rdx, %rcx\n    shrq $33, %rcx\n    xorq %rcx, %rdx\n");
+  s = s.write("    movabsq $-4265267296055464877, %rcx\n    imulq %rcx, %rdx\n");
+  s = s.write("    movq %rdx, %rcx\n    shrq $33, %rcx\n    xorq %rcx, %rdx\n");
+  return s.write("    movslq %edx, %rdx\n");
+}
+
+// The start value of the string hash, before the seed and the length.
+function str_hash_basis(): i64 {
+  return -3750763034362895579i64;
+}
+
+function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
   let kind = r.ops[ins.imm].kind_tag;
+  if (kind == ir.K_STR_HASH && imm.is_imm[ins.args[1]]) {
+    s = ssa_load(reg_of, ins.args[0], "%rax", asmcore.ssa_x0_forget(s));
+    s = str_hash_kernel(s, imm.value[ins.args[1]], true);
+    return ssa_store(reg_of, ins.result, "%rdx", asmcore.ssa_x0_forget(s));
+  }
   if (kind == ir.K_RET_WORD || kind == ir.K_CALL_WORD) {
     let reg = result_word_reg(r.ops[ins.imm].i32_imm);
     s = asmcore.ssa_x0_forget(s);
@@ -11611,8 +11653,9 @@ struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], local_
 // load_bits is not 0 when the compare reads one operand from memory, with a
 // load of that many bits at offset load_at. The base of the load is then in
 // `b` when load_right is set, and in `a` when it is not. `narrow` says the
-// compare reads the low 32 bits of each operand.
-struct SsaFuse { n: i32, tag: i32, inverted: boolean, a: i32, b: i32, unique: boolean, aligned: boolean, test: boolean, load_bits: i32, load_at: i32, load_right: boolean, narrow: boolean }
+// compare reads the low 32 bits of each operand. `eq` is the index in the block
+// of a string equality that the test makes, or -1.
+struct SsaFuse { n: i32, tag: i32, inverted: boolean, a: i32, b: i32, unique: boolean, aligned: boolean, test: boolean, load_bits: i32, load_at: i32, load_right: boolean, narrow: boolean, eq: i32 }
 
 // What deciding a fusion reads: the use counts and the immediates. The
 // allocator decides with it before a frame exists.
@@ -11623,7 +11666,7 @@ function ssa_fuse_view(fr: SsaFrame): FuseView {
 }
 
 function ssa_no_fuse(): SsaFuse {
-  return SsaFuse { n: 0, tag: 0, inverted: false, a: 0, b: 0, unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false };
+  return SsaFuse { n: 0, tag: 0, inverted: false, a: 0, b: 0, unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: -1 };
 }
 
 function ssa_retain_fusion(rows: ssaprepare.Fusion[], fu: SsaFuse, retain: boolean): ssaprepare.Fusion[] {
@@ -11646,7 +11689,7 @@ function ssa_fuse(fv: FuseView, blk: ssa.SBlock): SsaFuse {
   let n = 1;
   let inverted = false;
   if (last.kind_tag == ssa.UNARY && last.ir_kind == ir.K_NOT) {
-    let value_test = SsaFuse { n: 1, tag: 0, inverted: true, a: last.args[0], b: 0, unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false };
+    let value_test = SsaFuse { n: 1, tag: 0, inverted: true, a: last.args[0], b: 0, unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: -1 };
     if (blk.insts.len() < 2) {
       return value_test;
     }
@@ -11654,14 +11697,17 @@ function ssa_fuse(fv: FuseView, blk: ssa.SBlock): SsaFuse {
     if (cmp.result != last.args[0] || fv.uses[cmp.result] != 1) {
       return value_test;
     }
-    if (!ssa.unique_test(cmp) && !ssa_fusable_cmp(cmp)) {
+    if (!ssa.unique_test(cmp) && !ssa.text_eq(cmp) && !ssa_fusable_cmp(cmp)) {
       return value_test;
     }
     n = 2;
     inverted = true;
   }
   if (ssa.unique_test(cmp)) {
-    return SsaFuse { n: n, tag: ir.K_EQ, inverted: inverted, a: cmp.args[0], b: 0, unique: true, aligned: ssa.aligned_count(cmp), test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false };
+    return SsaFuse { n: n, tag: ir.K_EQ, inverted: inverted, a: cmp.args[0], b: 0, unique: true, aligned: ssa.aligned_count(cmp), test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: -1 };
+  }
+  if (ssa.text_eq(cmp)) {
+    return SsaFuse { n: n, tag: ir.K_EQ, inverted: inverted, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: blk.insts.len() - n };
   }
   if (!ssa_fusable_cmp(cmp)) {
     return ssa_no_fuse();
@@ -11670,9 +11716,9 @@ function ssa_fuse(fv: FuseView, blk: ssa.SBlock): SsaFuse {
     return SsaFuse { ...ssa_float_flags(cmp), n: n, inverted: inverted };
   }
   if (fv.imm.is_imm[cmp.args[0]]) {
-    return ssa_int_fuse(fv, blk, cmp, SsaFuse { n: n, tag: ircore.flip_int_cmp_kind(cmp.ir_kind), inverted: inverted, a: cmp.args[1], b: cmp.args[0], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false });
+    return ssa_int_fuse(fv, blk, cmp, SsaFuse { n: n, tag: ircore.flip_int_cmp_kind(cmp.ir_kind), inverted: inverted, a: cmp.args[1], b: cmp.args[0], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: -1 });
   }
-  return ssa_int_fuse(fv, blk, cmp, SsaFuse { n: n, tag: cmp.ir_kind, inverted: inverted, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false });
+  return ssa_int_fuse(fv, blk, cmp, SsaFuse { n: n, tag: cmp.ir_kind, inverted: inverted, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: -1 });
 }
 
 function ssa_int_fuse(fv: FuseView, blk: ssa.SBlock, cmp: ssa.SInst, fu: SsaFuse): SsaFuse {
@@ -12003,16 +12049,16 @@ function ssa_float_flags(cmp: ssa.SInst): SsaFuse {
   let tag = cmp.ir_kind;
   if (tag == ir.K_FLT || tag == ir.K_FLE) {
     let flipped = if (tag == ir.K_FLT) { ir.K_FGT } else { ir.K_FGE };
-    return SsaFuse { n: 1, tag: flipped, inverted: false, a: cmp.args[1], b: cmp.args[0], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false };
+    return SsaFuse { n: 1, tag: flipped, inverted: false, a: cmp.args[1], b: cmp.args[0], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: -1 };
   }
-  return SsaFuse { n: 1, tag: tag, inverted: false, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false };
+  return SsaFuse { n: 1, tag: tag, inverted: false, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: -1 };
 }
 
 function ssa_cmp_flags(fv: FuseView, cmp: ssa.SInst): SsaFuse {
   if (fv.imm.is_imm[cmp.args[0]]) {
-    return SsaFuse { n: 1, tag: ircore.flip_int_cmp_kind(cmp.ir_kind), inverted: false, a: cmp.args[1], b: cmp.args[0], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false };
+    return SsaFuse { n: 1, tag: ircore.flip_int_cmp_kind(cmp.ir_kind), inverted: false, a: cmp.args[1], b: cmp.args[0], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: -1 };
   }
-  return SsaFuse { n: 1, tag: cmp.ir_kind, inverted: false, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false };
+  return SsaFuse { n: 1, tag: cmp.ir_kind, inverted: false, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: -1 };
 }
 
 function ssa_select(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, sc: SelectCond, s: asmcore.EmitState): asmcore.EmitState {
@@ -12317,7 +12363,7 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, r: ir
     return ssa_call(ins, reg_of, lp, s);
   }
   if (k == ssa.FLAT_OP) {
-    return ssa_flat_op(ins, reg_of, r, s);
+    return ssa_flat_op(ins, reg_of, r, fr.imm, s);
   }
   if (k == ssa.DYN_DISPATCH) {
     return ssa_dyn_dispatch(ins, reg_of, s);
@@ -12720,12 +12766,21 @@ function ssa_switch(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], 
   }
   s = s.write("    cmpl $" + util.i32_to_string(n) + ", " + r + "\n");
   s = ssa_branch(s, J_JAE, labs[n]);
-  let tl = asmcore.fresh_label(s);
-  s = tl.state.write("    movl " + r + ", %r11d\n");
-  s = ssa_lea_sym(s, tl.name, "%rdx");
-  s = s.write("    leaq (%rdx,%r11,8), %rdx\n    jmp *%rdx\n    .p2align 3\n" + tl.name + ":\n");
-  for k in 0..n {
-    s = ssa_branch(s.write("    .p2align 3\n"), J_JMP, labs[k]);
+  let bits = ssa.switch_bits(t);
+  if (bits != 0i64) {
+    // bt takes the index modulo 64, so the high half of the index is not read.
+    let src = ssa_src(reg_of, t.cond, "%r11");
+    let mask = if (src == "%rdx") { "%r11" } else { "%rdx" };
+    s = s.write("    movabsq $" + util.i64_to_string(bits) + ", " + mask + "\n    btq " + src + ", " + mask + "\n");
+    s = ssa_branch(ssa_branch(s, J_JB, labs[ssa.switch_hit(t)]), J_JMP, labs[n]);
+  } else {
+    let tl = asmcore.fresh_label(s);
+    s = tl.state.write("    movl " + r + ", %r11d\n");
+    s = ssa_lea_sym(s, tl.name, "%rdx");
+    s = s.write("    leaq (%rdx,%r11,8), %rdx\n    jmp *%rdx\n    .p2align 3\n" + tl.name + ":\n");
+    for k in 0..n {
+      s = ssa_branch(s.write("    .p2align 3\n"), J_JMP, labs[k]);
+    }
   }
   s = asmcore.ssa_x0_forget(s);
   for k in stubs {
@@ -12754,6 +12809,9 @@ function ssa_fused_test(fr: SsaFrame, reg_of: i32[], fu: SsaFuse, join: string, 
   if (fu.test) {
     s = ssa_read(reg_of, fu.a, "%r11", s);
     return ssa_test_imm(s, fr.imm.value[fu.b] as i32, ssa_src(reg_of, fu.a, "%r11"));
+  }
+  if (fu.eq >= 0) {
+    return s;
   }
   if (!s.retain_sites || !fu.unique) {
     return ssa_fused_test_emit(fr, reg_of, fu, join, s);
@@ -12866,7 +12924,11 @@ function ssa_rotates(f: ssa.SFunc, fr: SsaFrame, from: i32, to: i32): boolean {
   if (ssa.has_phis(f, fr.blk_pos, h.term.t) || ssa.has_phis(f, fr.blk_pos, h.term.f)) {
     return false;
   }
-  let tail = h.insts.len() - ssa_fuse(ssa_fuse_view(fr), h).n;
+  let fu = ssa_fuse(ssa_fuse_view(fr), h);
+  if (fu.eq >= 0) {
+    return false;
+  }
+  let tail = h.insts.len() - fu.n;
   for k in 0..tail {
     let ins = h.insts[k];
     let imm = asmcore.immediate_inst(ins) && fr.imm.is_imm[ins.result];
@@ -13318,6 +13380,12 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
     }
     s = asmcore.dbg_labels(s, dbg, fn_label, pos + ii, pos + blk.insts.len());
     s = asmcore.ssa_fused_loc(prepared.source, blk, ii, tailed, s);
+    if (fu.eq >= 0) {
+      let mask = cold.by_pos[pos + fu.eq];
+      s = ssa_cold_save(s, mask, fr.cold_base, save, false);
+      s = ssa_str_eq_flags(blk.insts[fu.eq], reg_of, asmcore.ssa_join(lp, blk.id), fr, s);
+      s = ssa_cold_save(s, mask, fr.cold_base, save, true);
+    }
     s = ssa_fused_test(fr, reg_of, fu, asmcore.ssa_join(lp, blk.id), s);
     s = asmcore.dbg_label(s, dbg, fn_label, pos + blk.insts.len());
     if (!tailed) {

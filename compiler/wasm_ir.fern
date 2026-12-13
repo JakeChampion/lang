@@ -1439,7 +1439,7 @@ function array_helper_needs(calls: Map[string, boolean], own out: string[]): str
   if (calls.contains("__fern_bytes_append_back")) {
     out = out.append("@uses_byte_back");
   }
-  for name in rtbytecopy.kernel_names() {
+  for name in rtbytecopy.KERNEL_NAMES {
     if (calls.contains(name)) {
       out = out.append("@uses" + name);
     }
@@ -1480,7 +1480,7 @@ function array_helper_parts(needs: string[], mod: parser.Module, own parts: stri
   let write = byte_copy_need(needs, "@uses_byte_write", "__fern_bytes_write_range", mod);
   let back = byte_copy_need(needs, "@uses_byte_back", "__fern_bytes_append_back", mod);
   let kernels: string[] = [];
-  for name in rtbytecopy.kernel_names() {
+  for name in rtbytecopy.KERNEL_NAMES {
     if (byte_copy_need(needs, "@uses" + name, name, mod)) {
       kernels = kernels.append(name);
     }
