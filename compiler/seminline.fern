@@ -2640,7 +2640,7 @@ function part(built: ssa.SInst, read: ssa.SInst): Part {
 
 struct Head { block: i32, ins: ssa.SInst, of: i32, read: ssa.SInst }
 
-struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], kept: boolean[], chained: boolean[] }
+struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], kept: boolean[], chained: boolean[], crowded: boolean[] }
 
 function value_type(e: Edits, v: i32): typeinfo.Type {
   return e.added[v - e.base];
@@ -2660,20 +2660,24 @@ pub function split_records(f: ssasem.Func, modes: i32[]): ssasem.Func {
   return split_constructions(f, modes).f;
 }
 
+// The splits change no block, so they share one Cycles. It is empty when no
+// phi carries a record.
 function split_constructions(f0: ssasem.Func, modes: i32[]): Rewrite {
-  let plain = split_settled(f0, modes);
-  let webs = carried_records(plain.f);
+  let cy = if (carries_record(f0)) { cycles_of(f0.graph) } else { Cycles { on: [], exits: [] } };
+  let crowded = crowded_blocks(cy);
+  let plain = split_settled(f0, modes, crowded);
+  let webs = carried_records(plain.f, cy, crowded);
   if (!webs.any) {
     return plain;
   }
-  let r = semdead.prune(split_settled(rebuilt_whole(plain.f, webs), modes).f).f;
+  let r = semdead.prune(split_settled(rebuilt_whole(plain.f, webs), modes, crowded).f).f;
   if (!webs_gone(r.graph, webs)) {
     return plain;
   }
   return Rewrite { f: r, changed: true };
 }
 
-function split_settled(f0: ssasem.Func, modes: i32[]): Rewrite {
+function split_settled(f0: ssasem.Func, modes: i32[], crowded: boolean[]): Rewrite {
   if (!reads_parts(f0.graph)) {
     return Rewrite { f: f0, changed: false };
   }
@@ -2682,7 +2686,7 @@ function split_settled(f0: ssasem.Func, modes: i32[]): Rewrite {
   let changed = true;
   let rewritten = false;
   while (changed && round < 8) {
-    let split = split_round(f, modes);
+    let split = split_round(f, modes, crowded);
     let swept = drop_unread(split.f);
     changed = split.changed || swept.changed;
     f = swept.f;
@@ -2706,7 +2710,7 @@ function split_settled(f0: ssasem.Func, modes: i32[]): Rewrite {
 // loop then tests no count of the record.
 struct Webs { any: boolean, root: i32[], ok: boolean[], built: boolean[] }
 
-function carried_records(f: ssasem.Func): Webs {
+function carried_records(f: ssasem.Func, cy: Cycles, crowded: boolean[]): Webs {
   let g = f.graph;
   let root = util.minus_ones(g.nvals);
   let phied = __alloc_bool(g.nvals);
@@ -2724,8 +2728,7 @@ function carried_records(f: ssasem.Func): Webs {
   if (!any_marked(phied)) {
     return none;
   }
-  let cyclic = cyclic_blocks(g);
-  if (!any_marked(cyclic)) {
+  if (!any_marked(cy.on)) {
     return none;
   }
   let ok = __alloc_bool(g.nvals);
@@ -2741,10 +2744,13 @@ function carried_records(f: ssasem.Func): Webs {
   for bi in 0..g.blocks.len() {
     let b = g.blocks[bi];
     for ins in b.insts {
+      if (ins.kind_tag == ssa.PHI && ins.result >= 0 && ins.result < g.nvals && root[ins.result] >= 0 && crowded[bi] && !scalar_record(f, f.values[ins.result])) {
+        ok = ok.with(root[ins.result], false);
+      }
       if (ins.result >= 0 && ins.result < g.nvals && root[ins.result] >= 0 && ins.kind_tag != ssa.PHI) {
         let r = root[ins.result];
         if (ins.kind_tag == ssasem.record_new()) {
-          built = built.with(r, built[r] || cyclic[bi]);
+          built = built.with(r, built[r] || cy.on[bi]);
         } else if (ins.kind_tag != ssasem.param() && ins.kind_tag != ssasem.zero()) {
           ok = ok.with(r, false);
         }
@@ -2753,7 +2759,7 @@ function carried_records(f: ssasem.Func): Webs {
         for a in ins.args {
           if (a >= 0 && a < g.nvals && root[a] >= 0) {
             used = used.with(root[a], true);
-            ok = ok.with(root[a], ok[root[a]] && !cyclic[bi]);
+            ok = ok.with(root[a], ok[root[a]] && !cy.on[bi]);
           }
         }
       }
@@ -2761,7 +2767,7 @@ function carried_records(f: ssasem.Func): Webs {
     for v in term_values(b.term) {
       if (v >= 0 && v < g.nvals && root[v] >= 0) {
         used = used.with(root[v], true);
-        ok = ok.with(root[v], ok[root[v]] && !cyclic[bi]);
+        ok = ok.with(root[v], ok[root[v]] && !cy.on[bi]);
       }
     }
   }
@@ -2786,7 +2792,7 @@ function counted_record(f: ssasem.Func, t: typeinfo.Type): boolean {
     return false;
   }
   for field in f.records.list[at].fields {
-    if (!ssasem.is_scalar(field.ty) && !ssasem.reference(field.ty)) {
+    if (!ssasem.reference(field.ty) && !ssasem.is_scalar(field.ty)) {
       return false;
     }
   }
@@ -2846,14 +2852,17 @@ function term_values(t: ssa.STerm): i32[] {
   return [];
 }
 
-// Whether each block, by position, lies on a cycle. A block does when its
+// For each block, by position: whether it lies on a cycle, and how many edges
+// leave its strongly connected component. A block lies on a cycle when its
 // component holds two blocks or more, or when it jumps to itself.
-function cyclic_blocks(g: ssa.SFunc): boolean[] {
+struct Cycles { on: boolean[], exits: i32[] }
+
+function cycles_of(g: ssa.SFunc): Cycles {
   let at = ssa.block_positions(g);
   let n = g.blocks.len();
   let succ: i32[][] = [];
   let all: i32[] = [];
-  let cyclic = none_of(n);
+  let on = none_of(n);
   for bi in 0..n {
     let out: i32[] = [];
     let t = g.blocks[bi].term;
@@ -2861,7 +2870,7 @@ function cyclic_blocks(g: ssa.SFunc): boolean[] {
       let id = ssa.successor_id(t, e);
       let p = if (id >= 0 && id < at.len()) { at[id] } else { -1 };
       if (p == bi) {
-        cyclic = cyclic.with(bi, true);
+        on = on.with(bi, true);
       } else if (p >= 0) {
         out = out.append(p);
       }
@@ -2869,14 +2878,67 @@ function cyclic_blocks(g: ssa.SFunc): boolean[] {
     succ = succ.append(out);
     all = all.append(bi);
   }
-  for group in region_sccs(all, all_of(n), succ, n).members {
+  let sccs = region_sccs(all, all_of(n), succ, n);
+  for group in sccs.members {
     if (group.len() > 1) {
       for b in group {
-        cyclic = cyclic.with(b, true);
+        on = on.with(b, true);
       }
     }
   }
-  return cyclic;
+  let leaving = __alloc_i32(sccs.members.len());
+  for bi in 0..n {
+    for p in succ[bi] {
+      let c = sccs.comp[bi];
+      if (sccs.comp[p] != c) {
+        leaving = leaving.with(c, leaving[c] + 1);
+      }
+    }
+  }
+  let exits = __alloc_i32(n);
+  for bi in 0..n {
+    exits = exits.with(bi, leaving[sccs.comp[bi]]);
+  }
+  return Cycles { on: on, exits: exits };
+}
+
+// A loop with more exits than this keeps a record with counted fields whole.
+// Each exit releases each field of a split record, and that code outweighs
+// what the split saves in a loop with many exits.
+const COUNTED_SPLIT_EXITS: i32 = 2;
+
+// For each block, by position: whether it lies in a loop with more exits than
+// COUNTED_SPLIT_EXITS.
+function crowded_blocks(cy: Cycles): boolean[] {
+  let out = none_of(cy.on.len());
+  for bi in 0..cy.on.len() {
+    if (cy.on[bi] && cy.exits[bi] > COUNTED_SPLIT_EXITS) {
+      out = out.with(bi, true);
+    }
+  }
+  return out;
+}
+
+function carries_record(f: ssasem.Func): boolean {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.PHI && ins.result >= 0 && ins.result < f.graph.nvals && carried_record(f, f.values[ins.result])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Whether a phi of the web sits in a loop with many exits.
+function crowded_web(e: Edits, phis: i32[]): boolean {
+  for x in phis {
+    let b = e.defs.blocks[x];
+    if (b >= 0 && b < e.crowded.len() && e.crowded[b]) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Whether an argument of the instruction is in a web.
@@ -2959,14 +3021,14 @@ function webs_gone(g: ssa.SFunc, w: Webs): boolean {
   return true;
 }
 
-function split_round(f: ssasem.Func, modes: i32[]): Rewrite {
+function split_round(f: ssasem.Func, modes: i32[], crowded: boolean[]): Rewrite {
   let defs = defs_of(f.graph);
   let swap: i32[] = [];
   for v in 0..f.graph.nvals {
     swap = swap.append(-1);
   }
   let chained = chained_rebuilds(f, defs, modes);
-  let e = Edits { defs: defs, base: f.values.len(), added: [], swap: swap, entry: [], heads: [], kept: kept_values(f.graph), chained: chained };
+  let e = Edits { defs: defs, base: f.values.len(), added: [], swap: swap, entry: [], heads: [], kept: kept_values(f.graph), chained: chained, crowded: crowded };
   let any = false;
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -3090,7 +3152,7 @@ function resolvable(f: ssasem.Func, e: Edits, read: ssa.SInst, v: i32, depth: i3
     return (part(d, read).ok, phis);
   }
   if (d.kind_tag != ssa.PHI || util.index_of_i32(phis, x) >= 0) {
-    return (d.kind_tag == ssa.PHI || d.kind_tag == ssasem.zero() || param_field(f, d, read), phis);
+    return (d.kind_tag == ssa.PHI || d.kind_tag == ssasem.zero() || param_field(f, d, read) && (scalar_field(read, f.values[read.result]) || !crowded_web(e, phis)), phis);
   }
   let seen = phis.append(x);
   for a in d.args {

@@ -14,7 +14,8 @@ import (
 // loop, and the exit puts the fields back into the same box. So the inner
 // loop tests no count, and a sole record makes no allocation. A shared record
 // and a shared array are copied, not written. A loop that gives the record
-// whole to a call keeps the box.
+// whole to a call keeps the box. So does a loop with many exits, because each
+// exit would release each field of the split record.
 func TestSelfHostCarriedCountedRecord(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
@@ -50,6 +51,9 @@ func TestSelfHostCarriedCountedRecord(t *testing.T) {
 	}
 	if loop, ok := innerLoopOf(condBranchBody(t, string(asm), "seen")); !ok || !strings.Contains(loop, "_uq") {
 		t.Errorf("the inner loop of seen gives the record to total, so it must keep the box and test its count:\n%s", loop)
+	}
+	if body := condBranchBody(t, string(asm), "guarded"); strings.Count(body, "call __fn___fern_box_dec") > 4 {
+		t.Errorf("the loop of guarded has four exits, so it must keep the record whole and not release each field at each exit:\n%s", body)
 	}
 }
 
@@ -121,6 +125,22 @@ struct Names { all: string[], tag: string, count: i32 }
   return g;
 }
 
+@noinline function guarded(own g: Grid, n: i32): i32 {
+  for k in 0..n {
+    if (g.b[0] == k) {
+      return -1;
+    }
+    if (g.c[0] == k) {
+      return -2;
+    }
+    if (g.d[0] == k) {
+      return -3;
+    }
+    g = Grid { ...g, a: g.a.with(k, k + 1) };
+  }
+  return g.a[0] + g.a[n - 1];
+}
+
 function grid(n: i32): Grid {
   return Grid { a: __alloc_i32(n), b: [1], c: [2], d: [3], e: [4], n: 5 };
 }
@@ -167,6 +187,12 @@ function main(): i32 {
   }
   let w = seen(grid(3), 3);
   if (w.a[0] != 5 || w.a[1] != 15 || w.a[2] != 25) {
+    return 1;
+  }
+  let b2 = Grid { ...grid(8), b: [100] };
+  let c3 = Grid { ...grid(8), b: [100], c: [200] };
+  let far = Grid { ...grid(8), b: [100], c: [200], d: [300] };
+  if (guarded(grid(8), 8) != -1 || guarded(b2, 8) != -2 || guarded(c3, 8) != -3 || guarded(grid(8), 1) != 2 || guarded(far, 8) != 9) {
     return 1;
   }
   print("ok\n");
