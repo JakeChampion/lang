@@ -5135,19 +5135,25 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope): (typeinf
   let bound = false;
   let empty = rt;
   let has_empty = false;
-  for k in 0..sig.param_type_names.len() {
-    if (sig.param_type_names[k] == sig.ret_type_name && k < c.args.len()) {
-      let kt = check_expr(c.args[k], s);
-      if (elemless_array(kt)) {
-        if (!has_empty) {
-          empty = kt;
-          has_empty = true;
+  // As in bind_from_args, an integer literal binds only where no other argument does.
+  for literals in [false, true] {
+    if (bound) {
+      break;
+    }
+    for k in 0..sig.param_type_names.len() {
+      if (sig.param_type_names[k] == sig.ret_type_name && k < c.args.len() && int_literal_tree(c.args[k]) == literals) {
+        let kt = check_expr(c.args[k], s);
+        if (elemless_array(kt)) {
+          if (!has_empty) {
+            empty = kt;
+            has_empty = true;
+          }
+        } else if (bound) {
+          rt = joined_return_argument(rt, kt);
+        } else {
+          rt = kt;
+          bound = true;
         }
-      } else if (bound) {
-        rt = joined_return_argument(rt, kt);
-      } else {
-        rt = kt;
-        bound = true;
       }
     }
   }

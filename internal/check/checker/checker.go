@@ -8028,11 +8028,21 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 					}
 				}
 			}
+			// An integer literal binds a type parameter only where no other argument does.
 			if en, ok := existing.(ast.NumberType); ok && en.Polymorphic && !c.seededParams[p.Name] {
-				if an, ok := actual.(ast.NumberType); ok {
-					if !an.Polymorphic {
+				switch a := actual.(type) {
+				case ast.NumberType:
+					if !a.Polymorphic {
 						sub[p.Name] = actual
 					}
+					return true
+				case ast.FloatType:
+					sub[p.Name] = actual
+					return true
+				}
+			}
+			if _, ok := existing.(ast.FloatType); ok {
+				if an, ok := actual.(ast.NumberType); ok && an.Polymorphic {
 					return true
 				}
 			}
