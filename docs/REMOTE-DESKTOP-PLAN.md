@@ -277,9 +277,9 @@ Mac comes first, because CI can test it today.
    for a connection with no secret, are not done.
 3. **Android input** (M4 client half). `examples/remote/android/input.fern`
    maps a touch to the pointer and the primary button, and a key to its
-   USB HID usage. Host tests and the emulator lane check it. A secondary
-   button, scroll, the keyboard of the phone and the tests with
-   `std/android/ui/sim` are not done.
+   USB HID usage. Two fingers scroll or click the secondary button. Host
+   tests and the emulator lane check it. The keyboard of the phone and the
+   tests with `std/android/ui/sim` are not done.
 4. **Darwin foreign interface** (#19781, #19782, #19783). Compiler work, in
    that order. The `macos-15` lane tests each step.
 5. **`std/objc`** (#19784), then one captured frame from ScreenCaptureKit

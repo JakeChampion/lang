@@ -11,6 +11,9 @@ The whole-track API retains interleaved float PCM within explicit cumulative lim
 The complete view accepts fragmented files: each `moof` box adds packets to its track.
 Encrypted entries and external references are unsupported.
 
+`Track.specific_configs` holds the AudioSpecificConfig bytes of each sample description, in the order of `configurations`.
+Give these bytes to a platform decoder as its codec-specific data. They keep extensions such as an SBR sync extension.
+
 ```fern
 <<*>>=
 // Index and decode the AAC tracks of a complete MP4 or M4A byte view.
@@ -28,7 +31,7 @@ import "std/audio/mp4/time";
 import "std/audio/pcm";
 pub use "std/audio/mp4/index".{Limits};
 
-pub struct Track { id: u32, enabled: boolean, clock: time.Clock, configurations: aac_config.Config[], packets: tables.Packet[], edits: time.Edit[] }
+pub struct Track { id: u32, enabled: boolean, clock: time.Clock, configurations: aac_config.Config[], specific_configs: u8[][], packets: tables.Packet[], edits: time.Edit[] }
 
 pub struct Index { movie: time.Clock, tracks: Track[], bytes: i64 }
 
@@ -51,12 +54,14 @@ function configured(input: [u8], raw: container.Index, limits: container.Limits)
   let tracks: Track[] = [];
   for value in raw.tracks {
     let configurations: aac_config.Config[] = [];
+    let specific_configs: u8[][] = [];
     for entry in value.configurations {
-      let (next, configuration) = config.sample_entry(input, entry, budget, limits.audio)?;
+      let (next, configuration, specific) = config.sample_entry(input, entry, budget, limits.audio)?;
       budget = next;
       configurations = configurations.append(configuration);
+      specific_configs = specific_configs.append(specific);
     }
-    tracks = tracks.append(Track { id: value.id, enabled: value.enabled, clock: value.clock, configurations: configurations, packets: value.packets, edits: value.edits });
+    tracks = tracks.append(Track { id: value.id, enabled: value.enabled, clock: value.clock, configurations: configurations, specific_configs: specific_configs, packets: value.packets, edits: value.edits });
   }
   return Ok(Index { movie: raw.movie, tracks: tracks, bytes: raw.bytes });
 }

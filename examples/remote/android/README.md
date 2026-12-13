@@ -9,9 +9,11 @@ its handshake and its video decoder are Fern code.
   keeps its shape. The back key closes the app.
 - `screen.fern` puts the picture in the window.
 - `input.fern` makes input messages. A finger on the picture moves the
-  pointer of the host there and holds its primary button down. A key of a
-  keyboard goes to the host as its USB HID usage. The character of a key
-  with no usage goes as text.
+  pointer of the host there. A tap clicks the primary button, and a move of
+  more than 16 pixels holds it down. Two fingers that move scroll, and a tap
+  of two fingers clicks the secondary button. A key of a keyboard goes to
+  the host as its USB HID usage. The character of a key with no usage goes
+  as text.
 - `settings.fern` reads the settings of the connection and starts the
   pairing.
 
@@ -53,8 +55,9 @@ keys are examples: a key or a secret must come from a random source.
 
 - The app makes a new key at each start, so each start is a pairing. The
   host accepts one pairing for each secret.
-- One finger is the primary button. The app has no secondary button, no
-  scroll and no pointer that moves with no press.
+- The app has no middle button. One finger that moves more than 16
+  pixels always holds the primary button down, so the pointer cannot move
+  with no button down.
 - The app does not show the keyboard of the phone. Keys come from a
   keyboard that is connected to the phone.
 - The app steps the session each 4 milliseconds. It does not wait on the

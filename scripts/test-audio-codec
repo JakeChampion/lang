@@ -14,6 +14,8 @@ esac
 cc -shared -fPIC -Wall -Wextra -Werror -DFERN_AUDIO_CODEC_MOCK -o build/audio-codec/libmediandk.so scripts/audio-reference/mediacodec-mock.c scripts/video-reference/codec-jni-mock.c
 python3 scripts/libandroid-stubs > build/audio-codec/stubs.c
 cc -shared -fPIC -Wall -Wextra -Werror -o build/audio-codec/libandroid.so build/audio-codec/stubs.c
+# Bionic names its C library libc.so. The host linker script is not an ELF file.
+ln -sf "$(cc -print-file-name=libc.so.6)" build/audio-codec/libc.so
 for variant in normal sanitize; do
   flags=()
   if [ "$variant" = sanitize ]; then flags=(-sanitize); fi

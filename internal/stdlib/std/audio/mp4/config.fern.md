@@ -3,6 +3,8 @@
 This module reads self-contained `mp4a` sample descriptions and their AAC configuration.
 Descriptor lengths use bounded base-128 fields.
 Each decoder-specific configuration must fit within its enclosing descriptor.
+A sample description gives its parsed AAC configuration and the unchanged AudioSpecificConfig bytes.
+The bytes keep extensions that the parsed configuration does not record, such as an SBR sync extension.
 
 External data references, encryption, and unknown audio descriptions are unsupported.
 The AAC configuration reader identifies unsupported AAC profiles explicitly.
@@ -15,7 +17,6 @@ import "std/audio/aac/config" as aac;
 import "std/audio/mp4/boxes";
 import "std/audio/mp4/entries";
 import "std/audio/pcm";
-import "std/audio/wire";
 
 struct Descriptor { tag: i32, data: i32, end: i32 }
 
@@ -69,7 +70,7 @@ function stream_start(input: [u8], d: Descriptor): Result[i32, pcm.AudioError] {
 
 // Check the decoder descriptor and each nested configuration boundary together.
 // fern-lint: allow cyclomatic-complexity
-function decoder_config(input: [u8], d: Descriptor, limits: pcm.Limits): Result[aac.Config, pcm.AudioError] {
+function decoder_config(input: [u8], d: Descriptor, limits: pcm.Limits): Result[(aac.Config, u8[]), pcm.AudioError] {
   if (d.end - d.data < 13) {
     return Err(pcm.Truncated);
   }
@@ -81,14 +82,18 @@ function decoder_config(input: [u8], d: Descriptor, limits: pcm.Limits): Result[
     return Err(pcm.Unsupported);
   }
   let at = d.data + 13;
-  let found: Option[aac.Config] = None;
+  let found: Option[(aac.Config, u8[])] = None;
   while (at < d.end) {
     let child = descriptor(input, at, d.end)?;
     if (child.tag == 5) {
       if let Some(_) = found {
         return Err(pcm.Header);
       }
-      found = Some(aac.inspect(input[child.data:child.end], limits)?);
+      let specific: u8[] = [];
+      for b in input[child.data:child.end] {
+        specific = specific.append(b);
+      }
+      found = Some((aac.inspect(specific, limits)?, specific));
     }
     at = child.end;
   }
@@ -97,7 +102,7 @@ function decoder_config(input: [u8], d: Descriptor, limits: pcm.Limits): Result[
 
 // Follow the bounded elementary-stream descriptor hierarchy without recursion.
 // fern-lint: allow cyclomatic-complexity
-function esds(input: [u8], box: boxes.Box, limits: pcm.Limits): Result[aac.Config, pcm.AudioError] {
+function esds(input: [u8], box: boxes.Box, limits: pcm.Limits): Result[(aac.Config, u8[]), pcm.AudioError] {
   if (boxes.full(input, box, 4)? != 0) {
     return Err(pcm.Unsupported);
   }
@@ -106,7 +111,7 @@ function esds(input: [u8], box: boxes.Box, limits: pcm.Limits): Result[aac.Confi
     return Err(pcm.Header);
   }
   let at = stream_start(input, root)?;
-  let found: Option[aac.Config] = None;
+  let found: Option[(aac.Config, u8[])] = None;
   while (at < root.end) {
     let child = descriptor(input, at, root.end)?;
     if (child.tag == 4) {
@@ -122,41 +127,18 @@ function esds(input: [u8], box: boxes.Box, limits: pcm.Limits): Result[aac.Confi
 
 // Accept the two audio-entry headers and their direct or wave-wrapped descriptor.
 // fern-lint: allow cyclomatic-complexity
-pub function sample_entry(input: [u8], entry: boxes.Box, budget: boxes.Budget, limits: pcm.Limits): Result[(boxes.Budget, aac.Config), pcm.AudioError] {
+pub function sample_entry(input: [u8], entry: boxes.Box, budget: boxes.Budget, limits: pcm.Limits): Result[(boxes.Budget, aac.Config, u8[]), pcm.AudioError] {
   let child_start = entries.header(input, entry, boxes.tag("mp4a"))?;
   let (next, children) = boxes.children(input, child_start, entry.end, budget)?;
   if let Some(descriptor) = boxes.one(children, "esds")? {
-    return Ok((next, esds(input, descriptor, limits)?));
+    let (configuration, specific) = esds(input, descriptor, limits)?;
+    return Ok((next, configuration, specific));
   }
   let wave = boxes.required(children, "wave")?;
   let (after, nested) = boxes.children(input, wave.data, wave.end, next)?;
   let descriptor = boxes.required(nested, "esds")?;
-  return Ok((after, esds(input, descriptor, limits)?));
-}
-
-pub function descriptions(input: [u8], box: boxes.Box, budget: boxes.Budget, maximum: i32, limits: pcm.Limits): Result[(boxes.Budget, aac.Config[]), pcm.AudioError] {
-  if (boxes.full(input, box, 8)? != 0) {
-    return Err(pcm.Unsupported);
-  }
-  let count = wire.be(input, box.data + 4, 4);
-  if (count == 0u64) {
-    return Err(pcm.Header);
-  }
-  if (maximum < 0 || count > maximum as u64) {
-    return Err(pcm.Limit);
-  }
-  let (next, entries) = boxes.children(input, box.data + 8, box.end, budget)?;
-  if (entries.len() as u64 != count) {
-    return Err(pcm.Header);
-  }
-  budget = next;
-  let out: aac.Config[] = [];
-  for entry in entries {
-    let (after, config) = sample_entry(input, entry, budget, limits)?;
-    budget = after;
-    out = out.append(config);
-  }
-  return Ok((budget, out));
+  let (configuration, specific) = esds(input, descriptor, limits)?;
+  return Ok((after, configuration, specific));
 }
 
 pub use "std/audio/mp4/entries".{data_reference};
