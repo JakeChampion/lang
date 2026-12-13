@@ -1,0 +1,1 @@
+Meal.eat must take `own` on parameter "s" to match trait Consume

@@ -1,0 +1,7 @@
+buf! buf!:5
+shape dots:4
+shape line:3
+i32 i32:42
+i64 i64:15000000000
+f64 f64:2.5
+boolean yes

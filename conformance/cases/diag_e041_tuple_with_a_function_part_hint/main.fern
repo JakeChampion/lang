@@ -1,0 +1,9 @@
+// A tuple with a function part has no equality, and an import cannot give it one.
+import "core/cmp";
+
+function main(): i32 {
+  let f = (): i32 => 1;
+  let t = (1, f);
+  print((t == t).to_string());
+  return 0;
+}

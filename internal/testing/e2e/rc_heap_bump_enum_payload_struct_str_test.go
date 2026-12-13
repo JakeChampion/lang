@@ -19,7 +19,8 @@ function main(): i32 {
     }
     if (acc < 0) { return -1; }
     if (__rc_underflow_count() != 0) { return -2; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -38,7 +39,8 @@ function main(): i32 {
     }
     if (acc < 0) { return -1; }
     if (__rc_underflow_count() != 0) { return -2; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -107,8 +109,8 @@ func checkEnumPayloadStructStrSafe(t *testing.T, run func(*testing.T, string) (s
 
 func TestX86_64EnumPayloadStructStrReclaim(t *testing.T) {
 	for _, mk := range []func(string) string{enumPayloadStructStrLitBumpSrc, enumPayloadStructStrConcatBumpSrc} {
-		small := mustRunX86_64FreeOn(t, mk("50"))
-		large := mustRunX86_64FreeOn(t, mk("5000"))
+		small := heapWorkingSet(t, compileAndRunX86_64FreeOn, mk("50"))
+		large := heapWorkingSet(t, compileAndRunX86_64FreeOn, mk("5000"))
 		if small != large {
 			t.Errorf("enum-payload-struct string bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 		}
@@ -118,8 +120,8 @@ func TestX86_64EnumPayloadStructStrReclaim(t *testing.T) {
 
 func TestArm64EnumPayloadStructStrReclaim(t *testing.T) {
 	for _, mk := range []func(string) string{enumPayloadStructStrLitBumpSrc, enumPayloadStructStrConcatBumpSrc} {
-		small := mustRunArm64FreeOn(t, mk("50"))
-		large := mustRunArm64FreeOn(t, mk("5000"))
+		small := heapWorkingSet(t, compileAndRunArm64FreeOn, mk("50"))
+		large := heapWorkingSet(t, compileAndRunArm64FreeOn, mk("5000"))
 		if small != large {
 			t.Errorf("enum-payload-struct string bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 		}
@@ -143,8 +145,8 @@ function main(): i32 {
 }`
 
 func TestWASMEnumPayloadStructStrReclaim(t *testing.T) {
-	small := runWasm(t, enumPayloadStructStrLitBumpSrc("50"))
-	large := runWasm(t, enumPayloadStructStrLitBumpSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, enumPayloadStructStrLitBumpSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, enumPayloadStructStrLitBumpSrc("5000"))
 	if small != large {
 		t.Errorf("enum-payload-struct string bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}

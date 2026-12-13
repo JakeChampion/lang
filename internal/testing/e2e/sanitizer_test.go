@@ -104,7 +104,8 @@ const sanQuarantineSrc = `function main(): i32 {
         i = i + row[0] * 0 + 1;
     }
     let b: i64 = __heap_bump_bytes();
-    return (b / 1024) as i32;
+    print(((b / 1024) as i32).to_string());
+    return 0;
 }`
 
 const sanStaleTouchSrc = `function main(): i32 {
@@ -185,8 +186,16 @@ func TestX86_64SanitizeUseAfterFreeReported(t *testing.T) {
 }
 
 func TestX86_64SanitizeQuarantinesFreedBlocks(t *testing.T) {
-	_, sanErr, sanKiB := runSanitizeX86_64(t, sanQuarantineSrc)
-	_, _, plainKiB := runPlain(t, e2eharness.TargetX86_64Linux, sanQuarantineSrc)
+	var sanErr string
+	sanKiB := heapWorkingSet(t, func(t *testing.T, src string) (string, int) {
+		out, stderr, code := runSanitizeX86_64(t, src)
+		sanErr = stderr
+		return out, code
+	}, sanQuarantineSrc)
+	plainKiB := heapWorkingSet(t, func(t *testing.T, src string) (string, int) {
+		out, _, code := runPlain(t, e2eharness.TargetX86_64Linux, src)
+		return out, code
+	}, sanQuarantineSrc)
 
 	if sanKiB < 4 {
 		t.Errorf("sanitized bump high-water = %d KiB, want >= 4 (freed blocks must not be recycled)", sanKiB)
@@ -231,8 +240,16 @@ func TestArm64SanitizeLeakVerdict(t *testing.T) {
 }
 
 func TestArm64SanitizeQuarantinesFreedBlocks(t *testing.T) {
-	_, sanErr, sanKiB := runSanitizeArm64(t, sanQuarantineSrc)
-	_, _, plainKiB := runPlain(t, e2eharness.TargetArm64Linux, sanQuarantineSrc)
+	var sanErr string
+	sanKiB := heapWorkingSet(t, func(t *testing.T, src string) (string, int) {
+		out, stderr, code := runSanitizeArm64(t, src)
+		sanErr = stderr
+		return out, code
+	}, sanQuarantineSrc)
+	plainKiB := heapWorkingSet(t, func(t *testing.T, src string) (string, int) {
+		out, _, code := runPlain(t, e2eharness.TargetArm64Linux, src)
+		return out, code
+	}, sanQuarantineSrc)
 
 	if sanKiB < 4 {
 		t.Errorf("sanitized bump high-water = %d KiB, want >= 4 (freed blocks must not be recycled)", sanKiB)

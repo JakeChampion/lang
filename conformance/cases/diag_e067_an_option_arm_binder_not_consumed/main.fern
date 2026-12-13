@@ -1,0 +1,24 @@
+// An `Option` of a @must_consume type carries the obligation. The
+// binding of a `Some` arm then holds the value, and each path must
+// consume it (E067).
+
+@must_consume
+struct Ticket { id: i32 }
+
+function redeem(own t: Ticket): i32 {
+    return t.id;
+}
+
+function first(own held: Option[Ticket]): i32 {
+    match (held) {
+        Some(t) => {
+            print("held");
+            return 1;
+        },
+        None => { return 0; }
+    }
+}
+
+function main(): i32 {
+    return first(Some(Ticket { id: 3 }));
+}

@@ -25,10 +25,8 @@ function main(): i32 {
     let w2: i32 = churn(%d);
     let b1: i64 = __heap_bump_bytes();
     if (w1 != %d || w2 != %d) { return 201; }
-    let d: i64 = b1 - b0;
-    if (d <= 0) { return 0; }
-    if (d > 200) { return 200; }
-    return (d as i32);
+    print(((b1 - b0) as i32).to_string());
+    return 0;
 }`, pre, mid, post, pushEarlyExitN, pushEarlyExitN,
 		pushEarlyExitN*(pushEarlyExitN+1)/2, pushEarlyExitN*(pushEarlyExitN+1)/2)
 }
@@ -45,15 +43,11 @@ var pushEarlyExitCases = []struct {
 	{"break after the push", "", "", "        if (i == 9999) { break; }\n"},
 }
 
-func runPushEarlyExitChecks(t *testing.T, run func(*testing.T, string) int) {
+func runPushEarlyExitChecks(t *testing.T, run func(*testing.T, string) (string, int)) {
 	t.Helper()
 	for _, c := range pushEarlyExitCases {
 		t.Run(c.name, func(t *testing.T) {
-			got := run(t, pushEarlyExitSrc(c.pre, c.mid, c.post))
-			if got == 201 {
-				t.Fatalf("churn returned the wrong total — the probe is not measuring " +
-					"the work it thinks it is")
-			}
+			got := heapWorkingSet(t, run, pushEarlyExitSrc(c.pre, c.mid, c.post))
 			if got != 0 {
 				t.Errorf("the second churn handed out %d fresh bytes the first did not "+
 					"give back: the pushed element is being copied and leaked once per "+
@@ -65,15 +59,13 @@ func runPushEarlyExitChecks(t *testing.T, run func(*testing.T, string) int) {
 }
 
 func TestX86_64ArrayPushEarlyExitReclaim(t *testing.T) {
-	runPushEarlyExitChecks(t, mustRunX86_64FreeOn)
+	runPushEarlyExitChecks(t, compileAndRunX86_64FreeOn)
 }
 
 func TestArm64ArrayPushEarlyExitReclaim(t *testing.T) {
-	runPushEarlyExitChecks(t, mustRunArm64FreeOn)
+	runPushEarlyExitChecks(t, compileAndRunArm64FreeOn)
 }
 
 func TestWASMArrayPushEarlyExitReclaim(t *testing.T) {
-	runPushEarlyExitChecks(t, func(t *testing.T, src string) int {
-		return runWasm(t, src)
-	})
+	runPushEarlyExitChecks(t, runWasmOutput)
 }

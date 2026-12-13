@@ -21,7 +21,8 @@ function main(): i32 {
         sum = (sum + go(41)) % 251;
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -42,7 +43,8 @@ function main(): i32 {
         sum = (sum + go(3)) % 251;
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -73,16 +75,16 @@ function main(): i32 {
 }`
 
 func TestWASMDynTraitPrimHeapBumpBounded(t *testing.T) {
-	small := runWasm(t, dynPrimBumpGrowthSrc("50"))
-	large := runWasm(t, dynPrimBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, dynPrimBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, dynPrimBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("dyn prim value-cell growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d (a leak would grow with N)", small, large)
 	}
 }
 
 func TestWASMDynTraitPrimStringHeapBumpBounded(t *testing.T) {
-	small := runWasm(t, dynPrimStringBumpGrowthSrc("50"))
-	large := runWasm(t, dynPrimStringBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, dynPrimStringBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, dynPrimStringBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("dyn string-payload value-cell growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -95,16 +97,16 @@ func TestWASMDynTraitLocalReturnMove(t *testing.T) {
 }
 
 func TestX86_64DynTraitPrimHeapBumpBounded(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, dynPrimBumpGrowthSrc("50"))
-	large := mustRunX86_64FreeOn(t, dynPrimBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynPrimBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynPrimBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("dyn prim value-cell growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
 }
 
 func TestX86_64DynTraitPrimStringHeapBumpBounded(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, dynPrimStringBumpGrowthSrc("50"))
-	large := mustRunX86_64FreeOn(t, dynPrimStringBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynPrimStringBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynPrimStringBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("dyn string-payload value-cell growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -134,21 +136,22 @@ function main(): i32 {
         sum = (sum + go(3)) % 251;
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
 func TestWASMDynTraitEnumPayloadHeapBumpBounded(t *testing.T) {
-	small := runWasm(t, dynEnumPayloadBumpGrowthSrc("50"))
-	large := runWasm(t, dynEnumPayloadBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, dynEnumPayloadBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, dynEnumPayloadBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("dyn enum-payload growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
 }
 
 func TestX86_64DynTraitEnumPayloadHeapBumpBounded(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, dynEnumPayloadBumpGrowthSrc("50"))
-	large := mustRunX86_64FreeOn(t, dynEnumPayloadBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynEnumPayloadBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynEnumPayloadBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("dyn enum-payload growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -172,29 +175,30 @@ function main(): i32 {
         sum = (sum + go(3)) % 251;
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
 func TestWASMDynTraitStructFnExitHeapBumpBounded(t *testing.T) {
-	small := runWasm(t, dynStructFnExitBumpGrowthSrc("50"))
-	large := runWasm(t, dynStructFnExitBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, dynStructFnExitBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, dynStructFnExitBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("fn-exit dyn struct growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
 }
 
 func TestX86_64DynTraitStructFnExitHeapBumpBounded(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, dynStructFnExitBumpGrowthSrc("50"))
-	large := mustRunX86_64FreeOn(t, dynStructFnExitBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynStructFnExitBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynStructFnExitBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("fn-exit dyn struct growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
 }
 
 func TestArm64DynTraitEnumPayloadHeapBumpBounded(t *testing.T) {
-	small := mustRunArm64FreeOn(t, dynEnumPayloadBumpGrowthSrc("50"))
-	large := mustRunArm64FreeOn(t, dynEnumPayloadBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, dynEnumPayloadBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, dynEnumPayloadBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("dyn enum-payload growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -221,7 +225,8 @@ function main(): i32 {
         sum = (sum + go(3)) % 251;
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -254,24 +259,24 @@ function main(): i32 {
 }
 
 func TestX86_64DynTraitArrFnExitHeapBumpBounded(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, dynArrFnExitBumpGrowthSrc("50"))
-	large := mustRunX86_64FreeOn(t, dynArrFnExitBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynArrFnExitBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, dynArrFnExitBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("function-exit dyn array growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
 }
 
 func TestArm64DynTraitArrFnExitHeapBumpBounded(t *testing.T) {
-	small := mustRunArm64FreeOn(t, dynArrFnExitBumpGrowthSrc("50"))
-	large := mustRunArm64FreeOn(t, dynArrFnExitBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, dynArrFnExitBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, dynArrFnExitBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("function-exit dyn array growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
 }
 
 func TestArm64DynTraitPrimHeapBumpBounded(t *testing.T) {
-	small := mustRunArm64FreeOn(t, dynPrimBumpGrowthSrc("50"))
-	large := mustRunArm64FreeOn(t, dynPrimBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, dynPrimBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, dynPrimBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("dyn prim value-cell growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
