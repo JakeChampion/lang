@@ -57,11 +57,12 @@ function main(): i32 {
         let unused: i32 = sum(map_inc(build(8)));
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 	}
-	small := runWasm(t, bump("2000"))
-	large := runWasm(t, bump("20000"))
+	small := heapWorkingSet(t, runWasmOutput, bump("2000"))
+	large := heapWorkingSet(t, runWasmOutput, bump("20000"))
 	if small != large {
 		t.Errorf("consuming map should be bounded (cells recycled): N=2000 -> %d, N=20000 -> %d", small, large)
 	}

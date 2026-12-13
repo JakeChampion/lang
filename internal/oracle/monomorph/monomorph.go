@@ -3,6 +3,7 @@ package monomorph
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -23,12 +24,21 @@ func Run(prog *ast.Program, info *checker.Info) error {
 		return nil
 	}
 
+	generics := maps.Clone(info.GenericFuncs)
 	instantiations := map[instKey][]ast.Type{}
 	structInsts := map[instKey][]ast.Type{}
 
 	var boundErrs []error
+	// refused holds each generic function with a call that has no instance,
+	// because a type argument of the call is over a type limit. The re-check
+	// reports the expression that makes the type.
+	refused := map[string]bool{}
 	instantiate := func(id *ast.Ident, gen *ast.FuncDecl, typeArgs []ast.Type, pos ast.Position) bool {
 		if hasParamType(typeArgs) {
+			return false
+		}
+		if overTypeLimit(typeArgs) {
+			refused[id.Name] = true
 			return false
 		}
 		boundErrs = append(boundErrs, checker.BoundErrors(info, gen, typeArgs, pos)...)
@@ -193,6 +203,11 @@ func Run(prog *ast.Program, info *checker.Info) error {
 				keptEnumMethods[name] = true
 			}
 		}
+	}
+	// A refused call names the generic function, so that the re-check reads
+	// its arguments.
+	for name := range refused {
+		keptEnumMethods[name] = true
 	}
 	keptGenerics := genericsReachedFrom(prog, info, keptEnumMethods)
 	keep := prog.Funcs[:0]
@@ -583,6 +598,15 @@ func Run(prog *ast.Program, info *checker.Info) error {
 	info.GenericFuncs = map[string]*ast.FuncDecl{}
 	info.GenericStructs = map[string]*ast.StructDecl{}
 	newInfo, err := checker.CheckTarget(prog, info.Target)
+	if len(refused) > 0 {
+		// The generic functions of the refused calls are not instances, so
+		// only the type limit diagnostics of this re-check are true.
+		if limit := typeLimitErrors(err); len(limit) > 0 {
+			return limit
+		}
+		name := slices.Sorted(maps.Keys(refused))[0]
+		return diag.Errors{checker.InstanceDepthError(info, generics[name])}
+	}
 	if err != nil {
 		if hasDiagnosticCode(err) {
 			return err
@@ -593,6 +617,20 @@ func Run(prog *ast.Program, info *checker.Info) error {
 	*info = *newInfo
 	info.StatefulHandler = info.StatefulHandler || stateful
 	return nil
+}
+
+// overTypeLimit reports type arguments that have no instance. An argument at
+// the limit of the levels of type arguments keeps its instance, and that
+// instance is the E107.
+func overTypeLimit(typeArgs []ast.Type) bool {
+	over := false
+	for _, t := range typeArgs {
+		if checker.TypeArgsDepth(t) >= checker.MaxInstanceDepth {
+			return false
+		}
+		over = over || checker.TypeOverLimit(t)
+	}
+	return over
 }
 
 func boundImplMethods(prog *ast.Program, info *checker.Info, gen *ast.FuncDecl, args []ast.Type) map[instKey][]ast.Type {
@@ -765,6 +803,22 @@ func hasDiagnosticCode(err error) bool {
 		return one.ErrCode != ""
 	}
 	return hasDiagnosticCode(errors.Unwrap(err))
+}
+
+// typeLimitErrors is the E106 diagnostics of err.
+func typeLimitErrors(err error) diag.Errors {
+	var out diag.Errors
+	switch e := err.(type) {
+	case *checker.Error:
+		if e.ErrCode == "E106" {
+			out = append(out, e)
+		}
+	case diag.Errors:
+		for _, one := range e {
+			out = append(out, typeLimitErrors(one)...)
+		}
+	}
+	return out
 }
 
 func dedupeErrors(errs []error) []error {

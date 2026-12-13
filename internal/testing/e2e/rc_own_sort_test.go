@@ -51,10 +51,11 @@ function main(): i32 {
         let u: i32 = a[0];
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 	}
-	if small, large := runWasm(t, bump("500")), runWasm(t, bump("5000")); small != large {
+	if small, large := heapWorkingSet(t, runWasmOutput, bump("500")), heapWorkingSet(t, runWasmOutput, bump("5000")); small != large {
 		t.Errorf("in-place sort should be bounded: N=500 -> %d, N=5000 -> %d", small, large)
 	}
 }

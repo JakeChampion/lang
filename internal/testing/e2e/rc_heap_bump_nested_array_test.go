@@ -14,7 +14,8 @@ func nestedArrBumpSrc(n string) string {
         acc = acc + g[0][1] + g[1][0];
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -32,8 +33,8 @@ const nestedArrUnderflowSrc = `function main(): i32 {
 }`
 
 func TestX86_64NestedArrayReclaim(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, nestedArrBumpSrc("50"))
-	large := mustRunX86_64FreeOn(t, nestedArrBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, nestedArrBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, nestedArrBumpSrc("5000"))
 	if small != large {
 		t.Errorf("nested-array bump should be bounded (inner reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -46,8 +47,8 @@ func TestX86_64NestedArrayReclaim(t *testing.T) {
 }
 
 func TestArm64NestedArrayReclaim(t *testing.T) {
-	small := mustRunArm64FreeOn(t, nestedArrBumpSrc("50"))
-	large := mustRunArm64FreeOn(t, nestedArrBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, nestedArrBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, nestedArrBumpSrc("5000"))
 	if small != large {
 		t.Errorf("nested-array bump should be bounded (inner reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -60,8 +61,8 @@ func TestArm64NestedArrayReclaim(t *testing.T) {
 }
 
 func TestWASMNestedArrayReclaim(t *testing.T) {
-	small := runWasm(t, nestedArrBumpSrc("50"))
-	large := runWasm(t, nestedArrBumpSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, nestedArrBumpSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, nestedArrBumpSrc("5000"))
 	if small != large {
 		t.Errorf("nested-array bump should be bounded (inner reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}

@@ -17,7 +17,8 @@ func genEnumArrBumpSrc(n string) string {
         }
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -37,8 +38,8 @@ const genEnumArrUnderflowSrc = `function main(): i32 {
 }`
 
 func TestX86_64GenericEnumArrayReclaim(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, genEnumArrBumpSrc("50"))
-	large := mustRunX86_64FreeOn(t, genEnumArrBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, genEnumArrBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, genEnumArrBumpSrc("5000"))
 	if small != large {
 		t.Errorf("Option[T][] bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -48,8 +49,8 @@ func TestX86_64GenericEnumArrayReclaim(t *testing.T) {
 }
 
 func TestArm64GenericEnumArrayReclaim(t *testing.T) {
-	small := mustRunArm64FreeOn(t, genEnumArrBumpSrc("50"))
-	large := mustRunArm64FreeOn(t, genEnumArrBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, genEnumArrBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, genEnumArrBumpSrc("5000"))
 	if small != large {
 		t.Errorf("Option[T][] bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -59,8 +60,8 @@ func TestArm64GenericEnumArrayReclaim(t *testing.T) {
 }
 
 func TestWASMGenericEnumArrayReclaim(t *testing.T) {
-	small := runWasm(t, genEnumArrBumpSrc("50"))
-	large := runWasm(t, genEnumArrBumpSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, genEnumArrBumpSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, genEnumArrBumpSrc("5000"))
 	if small != large {
 		t.Errorf("Option[T][] bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}

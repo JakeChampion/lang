@@ -22,7 +22,8 @@ function main(): i32 {
     let b: string[] = ` + l + `; let sb: i32 = b[0].len();
     let c: string[] = ` + l + `; let sc: i32 = c[0].len();
     let d: string[] = ` + l + `; let sd: i32 = d[0].len();
-    return (__heap_bump_bytes() as i32) + sa + sb + sc + sd;
+    print(((__heap_bump_bytes() as i32) + sa + sb + sc + sd).to_string());
+    return 0;
 }`
 }
 
@@ -34,7 +35,8 @@ function main(): i32 {
     let b: string[] = ` + l + `;
     let c: string[] = ` + l + `;
     let d: string[] = ` + l + `;
-    return (__heap_bump_bytes() as i32) + a[0].len() + b[0].len() + c[0].len() + d[0].len();
+    print(((__heap_bump_bytes() as i32) + a[0].len() + b[0].len() + c[0].len() + d[0].len()).to_string());
+    return 0;
 }`
 }
 
@@ -55,8 +57,8 @@ function main(): i32 {
 }`
 
 func TestWASMStringArrayPreciseDrop(t *testing.T) {
-	dead := runWasm(t, strArrDead4Src())
-	live := runWasm(t, strArrLive4Src())
+	dead := heapWorkingSet(t, runWasmOutput, strArrDead4Src())
+	live := heapWorkingSet(t, runWasmOutput, strArrLive4Src())
 	if dead >= live {
 		t.Errorf("precise drops should reclaim sequentially-dead string[]: dead4 %d should be < live4 %d", dead, live)
 	}
