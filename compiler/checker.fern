@@ -3589,7 +3589,8 @@ function (s: Scope) named_receiver_mismatch(obj: ast.Expr, recv: typeinfo.Type, 
   while (i >= 0) {
     let method = s.methods.methods[i];
     if (method.name == field && s.methods.bases[i] == ns && s.method_visible(method)) {
-      if (s.receiver_accepted(method, obj, recv)) {
+      // A receiver spelled without type arguments takes each instance.
+      if (parser.parse_type_ref(method.receiver_type).args.len() == 0 || s.receiver_accepted(method, obj, recv)) {
         return None;
       }
       if (declared.is_none()) {
