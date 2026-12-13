@@ -15087,6 +15087,12 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
       p = skip_body_item(p);
     }
     let m = fr_func;
+    if (m.params.len() > 0 && m.params[0].recv && m.params[0].type_name.len() > 0) {
+      let written = subst_self(m.params[0].type_name, impl_type);
+      if (written != impl_type) {
+        impl_bad = impl_bad.append(s_unknown_at(decl_fault("the receiver of impl method \"" + m.name + "\" has type " + written + ", not the type " + impl_type + " of its impl block: write the receiver type as Self"), m.params[0].line, m.params[0].col));
+      }
+    }
     if (p.verbatim) {
       out = out.append(m);
     } else {
