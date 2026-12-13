@@ -154,6 +154,9 @@ var parseErrPosCases = []struct {
 	{"empty-tuple-variant-payload", "function main(): i32 {\n  let r: Result[i32, string] = Ok(5);\n  match (r) {\n    Ok(()) => { return 1; },\n    Err(e) => { return 0; },\n  }\n}\n"},
 	{"trait-item-receiver-default", "trait T {\n  function (self: Self = 1) m(): i32;\n}\nfunction main(): i32 {\n  return 0;\n}\n"},
 	{"impl-item-receiver-default", "trait T {\n  function (self: Self) m(): i32;\n}\nstruct S { x: i32 }\nimpl T for S {\n  function (self: Self = 1) m(): i32 { return 1; }\n}\nfunction main(): i32 {\n  return 0;\n}\n"},
+	{"impl-receiver-another-type", "trait Show {\n  function (self: Self) show(): string;\n}\nstruct P { x: i32 }\nstruct Q { y: string }\nimpl Show for P {\n  function (self: Q) show(): string { return \"q\"; }\n}\nfunction main(): i32 {\n  return 0;\n}\n"},
+	{"impl-receiver-another-instance", "trait Size {\n  function (self: Self) size(): i32;\n}\nstruct Box[T] { v: T }\nimpl[T] Size for Box[T] {\n  function (own b: Box[i32]) size(): i32 { return 1; }\n}\nfunction main(): i32 {\n  return 0;\n}\n"},
+	{"impl-receiver-array-of-self", "trait Size {\n  function (self: Self) size(): i32;\n}\nstruct P { x: i32 }\nimpl Size for P {\n  function (self: Self[]) size(): i32 { return 1; }\n}\nfunction main(): i32 {\n  return 0;\n}\n"},
 }
 
 func TestSelfHostParseErrorPositions(t *testing.T) {

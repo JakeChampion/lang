@@ -7134,6 +7134,34 @@ func (c *checker) buildCheckedCast(n *ast.DowncastExpr, src, dst ast.NumberType,
 	return block
 }
 
+// buildCheckedCharCast gives Some for a Unicode scalar value, and None for each other integer.
+func (c *checker) buildCheckedCharCast(n *ast.DowncastExpr, src ast.NumberType, s *scope) ast.Expr {
+	c.checkedN++
+	p := n.P
+	vN := fmt.Sprintf("__cvt_v_%d", c.checkedN)
+	wN := fmt.Sprintf("__cvt_w_%d", c.checkedN)
+	id := func(name string) ast.Expr { return &ast.Ident{P: p, Name: name} }
+	bin := func(op string, l, r ast.Expr) ast.Expr { return &ast.Binary{P: p, Op: op, Left: l, Right: r} }
+	lit := func(v int64) ast.Expr { return &ast.NumberLit{P: p, Value: v} }
+	wide := ast.NumberType{Width: 64, Signed: src.IsSigned()}
+	scalar := bin("&&", bin("<=", id(wN), lit(0x10FFFF)),
+		bin("||", bin("<", id(wN), lit(0xD800)), bin(">", id(wN), lit(0xDFFF))))
+	if src.IsSigned() {
+		scalar = bin("&&", bin(">=", id(wN), lit(0)), scalar)
+	}
+	block := &ast.BlockExpr{P: p, Stmts: []ast.Stmt{
+		&ast.Var{P: p, Name: vN, Type: src, Init: n.Inner},
+		&ast.Var{P: p, Name: wN, Type: wide, Init: &ast.CastExpr{P: p, Inner: id(vN), Target: wide}},
+	}, Tail: &ast.IfExpr{P: p, Cond: scalar,
+		Then: &ast.Call{P: p, Callee: id("Some"), Args: []ast.Expr{&ast.CastExpr{P: p, Inner: id(wN), Target: ast.CharType{}}}},
+		Else: id("None"),
+	}}
+	if c.checkExpr(block, s) == nil {
+		return nil
+	}
+	return block
+}
+
 func (c *checker) tryConvertErrToDyn(n *ast.TryOp, srcEnum, retEnum ast.EnumType, s *scope) (ast.Expr, bool) {
 	dt, ok := retEnum.Args[1].(ast.DynTraitType)
 	if !ok {
@@ -13099,13 +13127,18 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if src, ok := inner.(ast.NumberType); ok {
 			dst, ok := n.Target.(ast.NumberType)
-			if !ok {
-				c.errfCode(n.P, "E060", "'as?' from %s converts only to an integer type, got %s", inner, n.Target)
+			_, toChar := n.Target.(ast.CharType)
+			if !ok && !toChar {
+				c.errfCode(n.P, "E060", "'as?' from %s converts only to an integer type or `char`, got %s", inner, n.Target)
 				return ast.EnumType{Name: "Option", Args: []ast.Type{n.Target}}
 			}
 			if src.Polymorphic {
 				src = ast.NumberType{Width: 64, Signed: true}
 				c.settleNumeric(n.Inner, src)
+			}
+			if toChar {
+				n.Lowered = c.buildCheckedCharCast(n, src, s)
+				return ast.EnumType{Name: "Option", Args: []ast.Type{n.Target}}
 			}
 			n.Lowered = c.buildCheckedCast(n, src, dst, s)
 			return ast.EnumType{Name: "Option", Args: []ast.Type{dst}}
@@ -13170,7 +13203,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if _, tgtIsChar := n.Target.(ast.CharType); tgtIsChar && innerIsNum {
 			if lit, ok := n.Inner.(*ast.NumberLit); ok && !validScalarValue(lit.Value) {
-				c.errfCode(n.P, "E071", "%d is not a Unicode scalar value, so it cannot be cast to `char`: the range is 0..0x10FFFF excluding the surrogates 0xD800..0xDFFF%s — use `utf8.char_from_i32` for a value that is only known at run time", lit.Value, surrogateHint(lit.Value))
+				c.errfCode(n.P, "E071", "%d is not a Unicode scalar value, so it cannot be cast to `char`: the range is 0..0x10FFFF excluding the surrogates 0xD800..0xDFFF%s — use `as? char` for a value that is only known at run time", lit.Value, surrogateHint(lit.Value))
 			}
 			return n.Target
 		}

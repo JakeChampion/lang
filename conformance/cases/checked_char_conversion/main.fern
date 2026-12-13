@@ -1,0 +1,31 @@
+function show(o: Option[char]): string {
+  match (o) {
+    Some(c) => { return (c as i32).to_string(); },
+    None => { return "none"; }
+  }
+}
+
+function from_i32(n: i32): string { return show(n as? char); }
+function from_i64(n: i64): string { return show(n as? char); }
+function from_u64(n: u64): string { return show(n as? char); }
+function from_u32(n: u32): string { return show(n as? char); }
+
+function main(): i32 {
+  print(from_i32(-1) + " " + from_i32(0) + " " + from_i32(65));
+  print(from_i32(55295) + " " + from_i32(55296) + " " + from_i32(57343) + " " + from_i32(57344));
+  print(from_i32(1114111) + " " + from_i32(1114112) + " " + from_i32(-2147483648));
+  print(from_i64(4294967361) + " " + from_i64(-55296) + " " + from_i64(128512));
+  print(from_u64(18446744073709551615) + " " + from_u64(9223372036854775808) + " " + from_u64(233));
+  print(from_u32(4294967295) + " " + from_u32(56000) + " " + from_u32(8364));
+  let b: u8 = 255;
+  let i: usize = 1114112;
+  let h: i16 = -1;
+  let w: u16 = 55296;
+  print(show(b as? char) + " " + show(i as? char) + " " + show(h as? char) + " " + show(w as? char));
+  print(show(97 as? char) + " " + show(1114112 as? char) + " " + show(55296 as? char));
+  match (8364 as? char) {
+    Some(c) => { print(c.to_string()); },
+    None => { print("none"); }
+  }
+  return 0;
+}

@@ -91,7 +91,7 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
   let done = splice_rounds(funcs0, rewrite, modes, sp);
   let rounds = unrolled_all(done.out, rewrite, sp);
   sp = grown_leaves(rounds, done.sp, all_of(rounds.funcs.len()));
-  let ctors = constructor_leaves(rounds.funcs, sp);
+  let ctors = constructor_leaves(rounds.funcs, sp, constructor_bodies(rounds.funcs, sp, all_of(rounds.funcs.len()), none_of(rounds.funcs.len())));
   let scalars = scalar_all(rounds, names, rewrite, uncalled, modes);
   let laid = fields_all(scalars.out, names, rewrite);
   // Layout analysis needs the result of a trusted ndarray call as a record.
@@ -310,17 +310,42 @@ function grown_forced(sofar: Inlined, sp: Spliceable, own once: boolean[]): bool
 // call that made the value can return it in words (sempair). It joins only
 // once no callee of its own is still to be spliced into it. A copy made
 // sooner can keep those calls whole in its callers.
-function grown_unpackers(sofar: Inlined, sp: Spliceable, ctors: boolean[], own once: boolean[]): boolean[] {
+function grown_unpackers(sofar: Inlined, sp: Spliceable, ctors: boolean[], unpacks: boolean[], own once: boolean[]): boolean[] {
   if (sp.size) {
     return once;
   }
   for i in 0..sofar.funcs.len() {
-    if (!once[i] && sp.inlinable[i] && sp.unnamed[i] && !sp.leaves[i] && sp.cycle[i] < 0 && unpacker(sofar.funcs[i])
+    if (!once[i] && sp.inlinable[i] && sp.unnamed[i] && !sp.leaves[i] && sp.cycle[i] < 0 && unpacks[i]
       && !calls_spliceable(sofar.funcs[i], sp, ctors, once, i)) {
       once = once.with(i, true);
     }
   }
   return once;
+}
+
+// `constructor_body` for each candidate that `fresh` marks. A function that
+// did not change keeps its earlier answer.
+function constructor_bodies(funcs: ssasem.Func[], sp: Spliceable, fresh: boolean[], own was: boolean[]): boolean[] {
+  for i in 0..funcs.len() {
+    if (fresh[i] && sp.inlinable[i] && !sp.leaves[i]) {
+      was = was.with(i, constructor_body(funcs[i]));
+    }
+  }
+  return was;
+}
+
+// `unpacker` for each candidate that `fresh` marks. A function that did not
+// change keeps its earlier answer.
+function unpackers_of(sofar: Inlined, sp: Spliceable, fresh: boolean[], own was: boolean[]): boolean[] {
+  if (sp.size) {
+    return was;
+  }
+  for i in 0..sofar.funcs.len() {
+    if (fresh[i] && sp.inlinable[i] && sp.unnamed[i] && !sp.leaves[i] && sp.cycle[i] < 0) {
+      was = was.with(i, unpacker(sofar.funcs[i]));
+    }
+  }
+  return was;
 }
 
 // A body no larger than the call to it is spliced into each caller. This
@@ -1172,15 +1197,19 @@ function splice_rounds(funcs0: ssasem.Func[], rewrite: boolean[], modes: i32[][]
   let more = true;
   let s = sp;
   let fresh = all_of(funcs0.len());
+  let unpacks = none_of(funcs0.len());
+  let bodies = none_of(funcs0.len());
   while (more && round < 32) {
     s = grown_leaves(out, s, fresh);
+    unpacks = unpackers_of(out, s, fresh, unpacks);
+    bodies = constructor_bodies(out.funcs, s, fresh, bodies);
     if (folded) {
       s = grown_shared(out, s);
       once = s.once;
     }
-    let ctors = constructor_leaves(out.funcs, s);
+    let ctors = constructor_leaves(out.funcs, s, bodies);
     s = Spliceable { ...s, once: kept_out(out.funcs, callees, s.calls, s.shared, s.once) };
-    once = kept_out(out.funcs, callees, s.calls, s.shared, grown_unpackers(out, s, ctors, grown_forced(out, s, once)));
+    once = kept_out(out.funcs, callees, s.calls, s.shared, grown_unpackers(out, s, ctors, unpacks, grown_forced(out, s, once)));
     let ready: boolean[] = [];
     let j = 0;
     while (j < out.funcs.len()) {
@@ -1997,11 +2026,13 @@ function record_param(f: ssasem.Func, v: i32): boolean {
   return false;
 }
 
-function constructor_leaves(funcs: ssasem.Func[], sp: Spliceable): boolean[] {
+// `bodies[i]` is `constructor_body` of function i, for each function that
+// is inlinable and not a leaf.
+function constructor_leaves(funcs: ssasem.Func[], sp: Spliceable, bodies: boolean[]): boolean[] {
   let out: boolean[] = [];
   let i = 0;
   while (i < funcs.len()) {
-    out = out.append(sp.inlinable[i] && !sp.leaves[i] && (!sp.once[i] || sp.shared[i]) && constructor_body(funcs[i]));
+    out = out.append(sp.inlinable[i] && !sp.leaves[i] && (!sp.once[i] || sp.shared[i]) && bodies[i]);
     i += 1;
   }
   let changed = true;
@@ -3346,14 +3377,27 @@ function sizes_of(funcs: ssasem.Func[]): i32[] {
 // The steps of a field of a shared word, and a constant that only such a
 // step reads, do not count: the read of the field counts once.
 function count_insts(g: ssa.SFunc): i32 {
-  let read = read_outside_steps(g);
-  let stepped = read_by_steps(g);
   let n = 0;
+  let steps = false;
   for b in g.blocks {
     for ins in b.insts {
-      let step_constant = ins.kind_tag == ssa.CONST_INT && ins.result >= 0 && ins.result < read.len() && stepped[ins.result] && !read[ins.result];
-      if (!line_mark(ins.kind_tag) && !ssasem.is_field_step(ins) && !step_constant) {
+      if (ssasem.is_field_step(ins)) {
+        steps = true;
+      } else if (!line_mark(ins.kind_tag)) {
         n += 1;
+      }
+    }
+  }
+  if (!steps) {
+    return n;
+  }
+  // A constant that only field steps read is not counted.
+  let read = read_outside_steps(g);
+  let stepped = read_by_steps(g);
+  for b in g.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.CONST_INT && ins.result >= 0 && ins.result < read.len() && stepped[ins.result] && !read[ins.result]) {
+        n -= 1;
       }
     }
   }

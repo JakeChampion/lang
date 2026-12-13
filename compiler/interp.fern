@@ -6433,6 +6433,14 @@ function eval_cast(target: string, ov: Value): Value {
 }
 
 function eval_checked_cast(target: string, ov: Value): Value {
+  if (target == "char" && is_int_like(ov)) {
+    let n = vint_as_i64(ov);
+    if (n < 0 || n > 1114111 || n >= 55296 && n <= 57343) {
+      let not_scalar: Value[] = [];
+      return v_variant("None", not_scalar);
+    }
+    return v_variant("Some", [char_value(ov)]);
+  }
   if (util.has_str(["u8", "u16", "i16", "i32", "u32", "i64", "u64", "usize"], target) && is_int_like(ov)) {
     return eval_unary_as_checked(target, ov);
   }

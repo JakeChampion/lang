@@ -2430,6 +2430,9 @@ function downcast(e: ast.Expr, u: ast.ExprUnary, s: State): Value {
 function checked_int_cast(u: ast.ExprUnary, v: Value, s: State): Value {
   let source = s.values[v.id];
   let target = resolved(s.scope.resolve_type(u.cast), s.template, s.binding, s.scope);
+  if (ssasem.is_char(target)) {
+    return checked_char_cast(v, target, s);
+  }
   if (!ssasem.is_integer(target)) {
     return refused(s, "checked conversion to " + typeinfo.spelling(target));
   }
@@ -2476,6 +2479,38 @@ function checked_int_cast(u: ast.ExprUnary, v: Value, s: State): Value {
   let hit_end = yes.s.cur.id;
   s = terminate(yes.s, ssa.t_br(join));
   let no = define(open(s, miss, miss_preds), ssasem.variant_new(), [], 0, names[1], whole);
+  let miss_end = no.s.cur.id;
+  s = terminate(no.s, ssa.t_br(join));
+  return define(open(s, join, [hit_end, miss_end]), 8, [yes.id, no.id], 0, "", whole);
+}
+
+// Some for a Unicode scalar value. The source widens to u64, so a negative
+// value is above the range, and `w ^ 0xD800` is below 0x800 only for a surrogate.
+function checked_char_cast(v: Value, target: typeinfo.Type, s: State): Value {
+  let wide = typeinfo.t_u64();
+  let whole = ssasem.option_of(target);
+  let names = variant_names(s, whole, semrecords.layout_option());
+  let w = define(s, ssasem.cast(), [v.id], 0, "", wide);
+  let top = define(w.s, 1, [], 0, "1114111", wide);
+  let below = define_binary(top.s, [w.id, top.id], 0, ast.OP_LE, typeinfo.t_bool());
+  s = below.s;
+  let pred = s.cur.id;
+  let rest = s.next_block;
+  let hit = rest + 1;
+  let miss = rest + 2;
+  let join = rest + 3;
+  s = terminate(State { ...s, next_block: join + 1 }, ssa.t_brif(below.id, rest, miss));
+  let base = define(open(s, rest, [pred]), 1, [], 0, "55296", wide);
+  let folded = define_binary(base.s, [w.id, base.id], 0, ast.OP_XOR, wide);
+  let span = define(folded.s, 1, [], 0, "2048", wide);
+  let scalar = define_binary(span.s, [folded.id, span.id], 0, ast.OP_GE, typeinfo.t_bool());
+  let rest_end = scalar.s.cur.id;
+  s = terminate(scalar.s, ssa.t_brif(scalar.id, hit, miss));
+  let c = define(open(s, hit, [rest_end]), ssasem.cast(), [w.id], 0, "", target);
+  let yes = define(c.s, ssasem.variant_new(), [c.id], 0, names[0], whole);
+  let hit_end = yes.s.cur.id;
+  s = terminate(yes.s, ssa.t_br(join));
+  let no = define(open(s, miss, [pred, rest_end]), ssasem.variant_new(), [], 0, names[1], whole);
   let miss_end = no.s.cur.id;
   s = terminate(no.s, ssa.t_br(join));
   return define(open(s, join, [hit_end, miss_end]), 8, [yes.id, no.id], 0, "", whole);
