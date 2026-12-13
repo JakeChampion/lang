@@ -69,7 +69,8 @@ fern-remote:1?host=192.168.1.20&port=47611&key=HEX&secret=HEX
 
 The number after the colon is the protocol version. `key` is the public key
 of the host and `secret` is the pairing secret, each as 64 hexadecimal
-digits. The client for Android does not read an invite yet.
+digits. The client for Android takes the text in the `invite` extra of its
+Intent. It does not read the QR code.
 
 ## Wire format
 
