@@ -1277,6 +1277,13 @@ func cloneFuncDecl(fn *ast.FuncDecl) *ast.FuncDecl {
 	c.TypeParams = nil
 	c.Params = append([]ast.Param(nil), fn.Params...)
 	c.Body = ast.CloneBlock(fn.Body)
+	// The instance re-check settles each integer width for its own types.
+	ast.Walk(c.Body, func(n ast.Node) bool {
+		if b, ok := n.(*ast.Binary); ok {
+			b.IntWidth, b.IsUnsigned = 0, false
+		}
+		return true
+	})
 	return &c
 }
 

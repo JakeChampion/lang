@@ -12905,6 +12905,26 @@ func boundParams(sub map[string]ast.Type) map[string]bool {
 	return out
 }
 
+// isOpenProj reports an associated type of a type parameter, such as T::Item.
+// The monomorph re-check judges an operator on it for each instance.
+func isOpenProj(t ast.Type) bool {
+	p, ok := t.(ast.ProjType)
+	return ok && (containsParamType(p.Base) || isOpenProj(p.Base))
+}
+
+// openProjOperator gives the type of an operator with an open associated-type
+// operand: bool for an order, open (nil) for arithmetic, bitwise and shift operators.
+func openProjOperator(op string) (ast.Type, bool) {
+	switch op {
+	case "<", ">", "<=", ">=":
+		return ast.BoolType{}, true
+	case "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>",
+		"+|", "-|", "*|", "<<|", "+?", "-?", "*?", "/?", "%?", "<<?", ">>?":
+		return nil, true
+	}
+	return nil, false
+}
+
 func containsParamType(t ast.Type) bool {
 	_, found := paramTypeNotIn(t, nil)
 	return found
@@ -14491,6 +14511,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				lt = c.postSettleType(n.Left, lt)
 			}
 		}
+		if isOpenProj(lt) || isOpenProj(rt) {
+			if t, open := openProjOperator(n.Op); open {
+				return t
+			}
+		}
 		switch n.Op {
 		case "+":
 			if isStringLike(lt) && isStringLike(rt) {
@@ -14805,6 +14830,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.markLiteralSign(n, false)
 		t := c.checkExpr(n.Operand, s)
 		n.CheckedType = t
+		if t == nil || isOpenProj(t) {
+			return nil
+		}
 		switch n.Op {
 		case "-":
 			if ft, ok := t.(ast.FloatType); ok {
