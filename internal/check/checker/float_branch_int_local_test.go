@@ -1,6 +1,10 @@
 package checker
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jakechampion/lang/internal/syntax/parser"
+)
 
 // A float if or match with a branch that reads an integer literal local is an
 // f64. The local stays an integer.
@@ -66,6 +70,46 @@ func TestCompositeLiteralBranchesSettleAtFirstUse(t *testing.T) {
 			err := checkSource(t, test.src)
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+// A second check of the same tree is what monomorph does for a generic
+// program, so each program is checked twice.
+func TestLiteralPartsOfACompositeSettleAtFirstUse(t *testing.T) {
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"int and float branches", "struct Q[T] { x: T }\nfunction main(): i32 { let p = if (true) { 1 } else { 2.5 }; let z: f32 = p; return 0; }\n", ""},
+		{"int and float arms", "struct Q[T] { x: T }\nfunction main(): i32 { let p = match (2) { 1 => 1, _ => 2.5 }; let z: f32 = p; return 0; }\n", ""},
+		{"constructors in an array", "function main(): i32 { let a = [Some(1), None]; let z: Option[u8][] = a; return 0; }\n", ""},
+		{"constructor in a tuple", "function main(): i32 { let t = (Some(1), 2); let z: (Option[u8], i64) = t; return 0; }\n", ""},
+		{"struct literals in an array", "struct P[T] { x: T }\nfunction main(): i32 { let a = [P { x: 1 }, P { x: 2 }]; let z: P[u8][] = a; return 0; }\n", ""},
+		{"int and float struct branches", "struct P[T] { x: T }\nfunction main(): i32 { let p = if (true) { P { x: 1 } } else { P { x: 0.5 } }; let z: P[f32] = p; return 0; }\n", ""},
+		{"int and float struct literals in an array", "struct P[T] { x: T }\nfunction main(): i32 { let a = [P { x: 1 }, P { x: 0.5 }]; let z: P[f32][] = a; return 0; }\n", ""},
+		{"first use checks a struct field", "struct P[T] { x: T }\nfunction main(): i32 { let a = [P { x: 300 }, P { x: 2 }]; let z: P[u8][] = a; return 0; }\n", "E047"},
+		{"constructors settle once", "function main(): i32 { let a = [Some(1), None]; let z: Option[u8][] = a; let y: Option[u16][] = a; return 0; }\n", "E003"},
+		{"if let of int and float branches", "function main(): i32 { let o = Some(1); let q = if let Some(v) = o { 1 } else { 0.5 }; let z: f32 = q; return 0; }\n", ""},
+		{"if let of struct branches", "struct P[T] { x: T }\nfunction main(): i32 { let o = Some(1); let p = if let Some(v) = o { P { x: 1 } } else { P { x: 0.5 } }; let w: P[f32] = p; return 0; }\n", ""},
+		{"if let of tuple branches", "function main(): i32 { let o = Some(1); let t = if let Some(v) = o { (1, 1) } else { (0.5, 2) }; let y: (f32, u8) = t; return 0; }\n", ""},
+		{"if let of array branches", "function main(): i32 { let o = Some(1); let a = if let Some(v) = o { [255] } else { [1, 2] }; let z: u8[] = a; return 0; }\n", ""},
+		{"nested generic call", "struct W[T] { v: T }\nfunction h[T](x: T): W[T] { return W { v: x }; }\nfunction main(): i32 { let w = h(h(1)); let z: W[u8] = w; return 0; }\n", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			prog, err := parser.Parse(test.src)
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			_, err = Check(prog)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+			if err != nil {
+				return
+			}
+			if _, err := Check(prog); err != nil {
+				t.Fatalf("second check: %v", err)
 			}
 		})
 	}

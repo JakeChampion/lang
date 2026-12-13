@@ -13278,7 +13278,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.wideLits = append(c.wideLits, wideLit{lit: n, path: c.currentModule()})
 		}
 		if n.IsFloat {
-			return ast.FloatType{Width: n.FloatWidth}
+			return ast.FloatType{Width: n.FloatWidth, Polymorphic: n.FloatWidth == 0}
 		}
 		if n.Width != 0 {
 			t := ast.NumberType{Width: n.Width, Signed: !n.IsUnsigned}
@@ -16208,12 +16208,14 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 			x.Width = width
 		}
 	case *ast.NumberLit:
-		if x.Width == 0 && !x.IsFloat {
-			if x.ExceedsU64 {
+		if x.Width == 0 && x.FloatWidth == 0 {
+			if !x.IsFloat && x.ExceedsU64 {
 				c.errfCode(x.P, "E047", "literal %s does not fit in any integer type; write it as a float for %s", x.Raw, hf)
 			}
 			x.IsFloat = true
-			x.FloatWidth = width
+			if !hf.Polymorphic {
+				x.FloatWidth = width
+			}
 		}
 	case *ast.Unary:
 		if x.Op == "-" || x.Op == "+" {
@@ -16339,7 +16341,7 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 	}
 	switch x := e.(type) {
 	case *ast.NumberLit:
-		c.settleFloat(x, ast.FloatType{Width: 64})
+		c.settleFloat(x, ast.FloatType{Polymorphic: true})
 	case *ast.Call:
 		// A float payload of an enum local takes the width of its first use.
 		if construction, ok := c.info.EnumConstructions[x]; ok && len(construction.Payloads) == len(x.Args) {
@@ -16435,7 +16437,7 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		}
 	case *ast.NumberLit:
 		if x.IsFloat {
-			return ast.FloatType{Width: x.FloatWidth}
+			return ast.FloatType{Width: x.FloatWidth, Polymorphic: x.FloatWidth == 0}
 		}
 		if x.Width != 0 {
 			return ast.NumberType{Width: x.Width, Signed: !x.IsUnsigned}
