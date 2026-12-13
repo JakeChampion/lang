@@ -1579,6 +1579,10 @@ function main(): i32 {
 		if n := strings.Count(fn, shape.entry); n != 2 {
 			t.Errorf("%s: code calls the helper's register entry %d times, want 2 (s == t and the 17-byte literal):\n%s", tg.target, n, fn)
 		}
+		// A compare with "" is a test of the length alone, with no str_eq.
+		if n := len(streqDone.FindAllString(fn, -1)); n != 8 {
+			t.Errorf("%s: code has %d string compares, want 8 (all but s == \"\"):\n%s", tg.target, n, fn)
+		}
 		bin := filepath.Join(dir, "streqlit-"+tg.target)
 		h.compileWith(t, tg, src, bin, "-backend", "ssa")
 		if _, code := h.runProduced(t, tg, bin); code != 60 {
@@ -1586,6 +1590,9 @@ function main(): i32 {
 		}
 	}
 }
+
+// streqDone matches the label that ends the code of one string compare.
+var streqDone = regexp.MustCompile(`(?m)^\s*\.Lssa_code_streqd\d+:$`)
 
 // literalSite renders a length immediate and the bytes that the compares
 // after it read, from byte 0 up to the first byte that no compare reads.
