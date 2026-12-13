@@ -1,0 +1,36 @@
+package checker
+
+import "testing"
+
+// A float literal local, or a float literal inside an enum, struct, tuple or
+// array local, takes the width of its first use.
+func TestFloatLiteralLocalSettlesAtItsFirstUse(t *testing.T) {
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"scalar", "function main(): i32 { let x = 0.1; let z: f64 = x; let y: f32 = x; return 0; }\n", "E003"},
+		{"scalar widens", "function main(): i32 { let x = 1.5; let y: f32 = x; let z: f64 = x; return 0; }\n", ""},
+		{"scalar copy", "function main(): i32 { let a = 1.5; let y = a; let z: f64 = y; let d: f32 = a; return 0; }\n", "E003"},
+		{"enum payload", "function main(): i32 { let o = Some(1.5); let c: Option[f32] = o; let d: Option[f64] = o; return 0; }\n", "E003"},
+		{"enum payload beside an error type", "function main(): i32 { let r = Ok(1.5); let c: Result[f32, string] = r; let d: Result[f64, string] = r; return 0; }\n", "E003"},
+		{"enum payload array", "function main(): i32 { let o = Some([1.5]); let c: Option[f32[]] = o; let d: Option[f64[]] = o; return 0; }\n", "E003"},
+		{"enum payload name", "function main(): i32 { let o = Some(1.5); let x: f32 = 2.0; let y = match (o) { Some(v) => v + x, None => x }; let d: Option[f64] = o; return 0; }\n", "E003"},
+		{"struct field", "struct Box[T] { v: T }\nfunction main(): i32 { let b = Box { v: 1.5 }; let c: Box[f32] = b; let d: Box[f64] = b; return 0; }\n", "E003"},
+		{"struct field read", "struct Box[T] { v: T }\nfunction main(): i32 { let b = Box { v: 1.5 }; let x: f32 = 2.0; let y = b.v + x; let d: Box[f64] = b; return 0; }\n", "E003"},
+		{"tuple part", "function main(): i32 { let t = (1.5, 2); let c: (f32, i32) = t; let d: (f64, i32) = t; return 0; }\n", "E003"},
+		{"array element", "function main(): i32 { let a = [1.5]; let x: f32 = 2.0; let y = a[0] + x; let d: f64[] = a; return 0; }\n", "E003"},
+		{"to_string leaves it open", "function main(): i32 { let x = 0.1; print(x.to_string()); let y: f32 = x; return 0; }\n", ""},
+		{"f-string leaves it open", "function main(): i32 { let x = 0.1; let s = f\"{x}\"; let y: f32 = x; print(s); return 0; }\n", ""},
+		{"value if arm", "function main(): i32 { let x = 0.1; let y = if (true) { x } else { 0.2 }; let z: f64 = y; let w: f32 = x; return 0; }\n", "E003"},
+		{"arithmetic copy", "function main(): i32 { let x = 0.1; let y = x * 2.0; let z: f64 = y; let w: f32 = x; return 0; }\n", "E003"},
+		{"array append", "function main(): i32 { let a = [0.1, 0.2]; let b = a.append(0.3); let c: f32[] = b; let d: f64[] = a; return 0; }\n", "E003"},
+		{"unused payload stays f64", "function main(): i32 { let o = Some(0.1); let d: Option[f64] = o; return 0; }\n", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

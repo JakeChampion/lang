@@ -15,10 +15,11 @@ type litLocal struct {
 	fixed bool
 	width ast.NumberType
 	onFix []func(ast.NumberType)
-	// float marks a nested float literal; its width is fwidth, and an
-	// unfixed one stays polymorphic.
-	float  bool
-	fwidth ast.FloatType
+	// float marks a float literal; its width is fwidth, and an unfixed one
+	// stays polymorphic.
+	float      bool
+	fwidth     ast.FloatType
+	onFloatFix []func(ast.FloatType)
 }
 
 func (c *checker) beginLitLocal(decl *ast.Var, s *scope) {
@@ -34,11 +35,13 @@ func (c *checker) beginLitLocal(decl *ast.Var, s *scope) {
 func (c *checker) beginLitCompositeLocal(decl *ast.Var, args []ast.Type, s *scope) {
 	var lls []*litLocal
 	for i, a := range args {
-		if nt, ok := a.(ast.NumberType); ok && nt.Polymorphic {
+		nt, isInt := a.(ast.NumberType)
+		ft, isFloat := a.(ast.FloatType)
+		if isInt && nt.Polymorphic || isFloat && ft.Polymorphic {
 			if lls == nil {
 				lls = make([]*litLocal, len(args))
 			}
-			lls[i] = &litLocal{decl: decl, scope: s, arg: i}
+			lls[i] = &litLocal{decl: decl, scope: s, arg: i, float: isFloat}
 			c.litLocals = append(c.litLocals, lls[i])
 		}
 	}
@@ -169,7 +172,7 @@ func (c *checker) defaultWideEnumLiterals(decl *ast.Var, et ast.EnumType, lls []
 			continue
 		}
 		for i, name := range ed.TypeParams {
-			if name == param.Name && i < len(lls) && lls[i] != nil {
+			if name == param.Name && i < len(lls) && lls[i] != nil && !lls[i].float {
 				if width := c.polymorphicIntDefault(call.Args[p]); width.Width == 64 {
 					c.fixLitLocal(lls[i], width, decl.P)
 				}
@@ -182,7 +185,9 @@ func (c *checker) noteLitField(fa *ast.FieldAccess, t ast.Type, s *scope) {
 	if c.litCompositeOf == nil {
 		return
 	}
-	if nt, ok := t.(ast.NumberType); !ok || !nt.Polymorphic {
+	nt, isInt := t.(ast.NumberType)
+	ft, isFloat := t.(ast.FloatType)
+	if !(isInt && nt.Polymorphic) && !(isFloat && ft.Polymorphic) {
 		return
 	}
 	id, ok := fa.Target.(*ast.Ident)
@@ -205,7 +210,14 @@ func (c *checker) noteLitField(fa *ast.FieldAccess, t ast.Type, s *scope) {
 			continue
 		}
 		for i, tp := range sd.TypeParams {
-			if tp == pt.Name && i < len(lls) && lls[i] != nil {
+			switch {
+			case tp != pt.Name || i >= len(lls) || lls[i] == nil || lls[i].float != isFloat:
+			case isFloat:
+				if c.litFloatFields == nil {
+					c.litFloatFields = map[*ast.FieldAccess]*litLocal{}
+				}
+				c.litFloatFields[fa] = lls[i]
+			default:
 				c.litFields[fa] = lls[i]
 			}
 		}
@@ -244,8 +256,11 @@ func (c *checker) settleLitCompositeLocal(id *ast.Ident, hint ast.Type) {
 		if ll == nil || ll.fixed || i >= len(args) {
 			continue
 		}
-		if nt, ok := args[i].(ast.NumberType); ok && !nt.Polymorphic {
+		if nt, ok := args[i].(ast.NumberType); ok && !nt.Polymorphic && !ll.float {
 			c.fixLitLocal(ll, nt, id.P)
+		}
+		if ft, ok := args[i].(ast.FloatType); ok && !ft.Polymorphic && ll.float {
+			c.fixLitFloat(ll, ft)
 		}
 	}
 }
@@ -563,7 +578,9 @@ type litArrayStep struct {
 // them gets is the width of the other.
 func (c *checker) linkLitLocals(a, b *litLocal, pos ast.Position) {
 	switch {
-	case a == b || a.float || b.float:
+	case a == b || a.float != b.float:
+	case a.float:
+		c.linkLitFloats(a, b)
 	case a.fixed:
 		c.fixLitLocal(b, a.width, pos)
 	case b.fixed:
@@ -571,6 +588,18 @@ func (c *checker) linkLitLocals(a, b *litLocal, pos ast.Position) {
 	default:
 		a.onFix = append(a.onFix, func(w ast.NumberType) { c.fixLitLocal(b, w, pos) })
 		b.onFix = append(b.onFix, func(w ast.NumberType) { c.fixLitLocal(a, w, pos) })
+	}
+}
+
+func (c *checker) linkLitFloats(a, b *litLocal) {
+	switch {
+	case a.fixed:
+		c.fixLitFloat(b, a.fwidth)
+	case b.fixed:
+		c.fixLitFloat(a, b.fwidth)
+	default:
+		a.onFloatFix = append(a.onFloatFix, func(w ast.FloatType) { c.fixLitFloat(b, w) })
+		b.onFloatFix = append(b.onFloatFix, func(w ast.FloatType) { c.fixLitFloat(a, w) })
 	}
 }
 
@@ -699,26 +728,97 @@ func (c *checker) bindEnumLiteralPayloads(tag ast.Expr, ed *ast.EnumDecl, varian
 			if name != param.Name || i >= len(lls) || lls[i] == nil {
 				continue
 			}
-			ll := lls[i]
 			decl := &ast.Var{Name: bindings[p], Type: types[p], P: tag.Pos()}
-			armScope.bindVar(decl.Name, decl.Type, decl)
-			if c.litLocalOf == nil {
-				c.litLocalOf = map[*ast.Var]*litLocal{}
-				c.litIdents = map[*ast.Ident]*litLocal{}
-			}
-			c.litLocalOf[decl] = ll
-			set := func(w ast.NumberType) {
+			c.bindLitPart(lls[i], decl, armScope, func(w ast.Type) {
 				decl.Type = w
 				types[p] = w
 				armScope.set(decl.Name, w)
-			}
-			if ll.fixed {
-				set(ll.width)
-			} else {
-				ll.onFix = append(ll.onFix, set)
-			}
+			})
 		}
 	}
+}
+
+// bindTupleLiteralParts binds each name of a tuple pattern on a literal tuple
+// local to its part of that local.
+func (c *checker) bindTupleLiteralParts(tag ast.Expr, elems []ast.TuplePatElem, types []ast.Type, armScope *scope) {
+	id, path := c.litPlacePath(tag)
+	if id == nil {
+		return
+	}
+	c.bindLitPatternParts(c.litCompositeReads[id], path, elems, types, armScope, tag.Pos())
+}
+
+func (c *checker) bindLitPatternParts(owner *ast.Var, path []int, elems []ast.TuplePatElem, types []ast.Type, armScope *scope, pos ast.Position) {
+	for k := range elems {
+		el := &elems[k]
+		at := append(slices.Clone(path), k)
+		if el.Nested != nil {
+			c.bindLitPatternParts(owner, at, el.Nested, el.NestedTypes, armScope, pos)
+			continue
+		}
+		ll := c.litNestedPart(owner, at)
+		if ll == nil || el.Name == "" || el.IsWildcard || el.VariantName != "" || el.Literal != nil || k >= len(types) {
+			continue
+		}
+		decl := &ast.Var{Name: el.Name, Type: types[k], P: pos}
+		c.bindLitPart(ll, decl, armScope, func(w ast.Type) {
+			decl.Type = w
+			types[k] = w
+			armScope.set(decl.Name, w)
+		})
+	}
+}
+
+// bindDestructuredPart binds v, the name at index i of a tuple destructure of
+// a literal tuple local, to its part of that local.
+func (c *checker) bindDestructuredPart(init ast.Expr, i int, v *ast.Var, s *scope) {
+	id, path := c.litPlacePath(init)
+	if id == nil {
+		return
+	}
+	ll := c.litNestedPart(c.litCompositeReads[id], append(slices.Clone(path), i))
+	if ll == nil {
+		return
+	}
+	c.bindLitPart(ll, v, s, func(w ast.Type) {
+		v.Type = w
+		c.info.VarTypes[v] = w
+		s.set(v.Name, w)
+	})
+}
+
+// bindLitPart binds decl to the part ll of a literal local. The binding takes
+// the width that the part gets, through set.
+func (c *checker) bindLitPart(ll *litLocal, decl *ast.Var, s *scope, set func(ast.Type)) {
+	s.bindVar(decl.Name, decl.Type, decl)
+	if c.litLocalOf == nil {
+		c.litLocalOf = map[*ast.Var]*litLocal{}
+		c.litIdents = map[*ast.Ident]*litLocal{}
+	}
+	c.litLocalOf[decl] = ll
+	if ll.float {
+		if ll.fixed {
+			set(ll.fwidth)
+		} else {
+			ll.onFloatFix = append(ll.onFloatFix, func(w ast.FloatType) { set(w) })
+		}
+		return
+	}
+	if ll.fixed {
+		set(ll.width)
+	} else {
+		ll.onFix = append(ll.onFix, func(w ast.NumberType) { set(w) })
+	}
+}
+
+// litNestedPart is the literal part of the tuple or array local owner at path.
+func (c *checker) litNestedPart(owner *ast.Var, path []int) *litLocal {
+	for _, ll := range c.litNestedOf[owner] {
+		if slices.Equal(ll.path, path) {
+			return ll
+		}
+	}
+	return nil
 }
 
 func (c *checker) enumLiteralLocals(tag ast.Expr, et ast.EnumType, s *scope) []*litLocal {
@@ -748,6 +848,15 @@ func (c *checker) noteLitIdent(id *ast.Ident, t ast.Type, decl *ast.Var) {
 		c.litCompositeReads[id] = decl
 		return
 	}
+	if ft, ok := t.(ast.FloatType); ok && ft.Polymorphic {
+		if ll := c.litLocalOf[decl]; ll != nil && ll.float {
+			if c.litFloatIdents == nil {
+				c.litFloatIdents = map[*ast.Ident]*litLocal{}
+			}
+			c.litFloatIdents[id] = ll
+		}
+		return
+	}
 	if nt, ok := t.(ast.NumberType); !ok || !nt.Polymorphic {
 		return
 	}
@@ -763,6 +872,17 @@ func (c *checker) restampLitCaptures(caps []ast.Param, s *scope) {
 	for i := range caps {
 		if _, args := literalNominalArgs(caps[i].Type); args != nil {
 			c.restampLitCompositeCapture(&caps[i], args, c.lookupLitDecl(caps[i].Name, s))
+			continue
+		}
+		if ft, ok := caps[i].Type.(ast.FloatType); ok && ft.Polymorphic {
+			ll := c.litLocalOf[c.lookupLitDecl(caps[i].Name, s)]
+			switch {
+			case ll == nil || !ll.float:
+			case ll.fixed:
+				caps[i].Type = ll.fwidth
+			default:
+				ll.onFloatFix = append(ll.onFloatFix, func(w ast.FloatType) { caps[i].Type = w })
+			}
 			continue
 		}
 		if nt, ok := caps[i].Type.(ast.NumberType); !ok || !nt.Polymorphic {
@@ -785,7 +905,7 @@ func (c *checker) restampLitCompositeCapture(cp *ast.Param, originalArgs []ast.T
 			continue
 		}
 		k := k
-		set := func(w ast.NumberType) {
+		set := func(w ast.Type) {
 			name, current := literalNominalArgs(cp.Type)
 			if name == "" || k >= len(current) {
 				return
@@ -798,10 +918,15 @@ func (c *checker) restampLitCompositeCapture(cp *ast.Param, originalArgs []ast.T
 				cp.Type = ast.StructType{Name: name, Args: args}
 			}
 		}
-		if ll.fixed {
+		switch {
+		case ll.float && ll.fixed:
+			set(ll.fwidth)
+		case ll.float:
+			ll.onFloatFix = append(ll.onFloatFix, func(w ast.FloatType) { set(w) })
+		case ll.fixed:
 			set(ll.width)
-		} else {
-			ll.onFix = append(ll.onFix, set)
+		default:
+			ll.onFix = append(ll.onFix, func(w ast.NumberType) { set(w) })
 		}
 	}
 }
@@ -856,11 +981,70 @@ func (c *checker) fixLitLocal(ll *litLocal, w ast.NumberType, pos ast.Position) 
 	ll.onFix = nil
 }
 
+// fixLitFloat gives a float literal local, or a float argument of a literal
+// enum local, the width of its first use.
+func (c *checker) fixLitFloat(ll *litLocal, w ast.FloatType) {
+	if ll.fixed {
+		return
+	}
+	if ll.path != nil {
+		c.fixLitFloatLocal(ll, w)
+		return
+	}
+	ll.fixed = true
+	ll.fwidth = ast.FloatType{Width: w.Width}
+	var nt ast.Type = ll.fwidth
+	if ll.arg >= 0 {
+		name, current := literalNominalArgs(ll.decl.Type)
+		args := append([]ast.Type(nil), current...)
+		args[ll.arg] = ll.fwidth
+		if _, ok := ll.decl.Type.(ast.EnumType); ok {
+			nt = ast.EnumType{Name: name, Args: args}
+		} else {
+			nt = ast.StructType{Name: name, Args: args}
+			c.stampLitStructFloat(ll, args)
+		}
+	}
+	ll.decl.Type = nt
+	c.info.VarTypes[ll.decl] = nt
+	if ll.scope.vars[ll.decl.Name] == ll.decl {
+		ll.scope.set(ll.decl.Name, nt)
+	}
+	c.settleNumeric(ll.decl.Init, nt)
+	for _, f := range ll.onFloatFix {
+		f(ll.fwidth)
+	}
+	ll.onFloatFix = nil
+}
+
+// stampLitStructFloat gives a struct literal the type arguments of its local
+// once a float argument is fixed.
+func (c *checker) stampLitStructFloat(ll *litLocal, args []ast.Type) {
+	sl, ok := ll.decl.Init.(*ast.StructLit)
+	sd := c.info.Structs[literalName(ll.decl.Type)]
+	if !ok || sd == nil || ll.arg >= len(sd.TypeParams) {
+		return
+	}
+	sl.TypeArgs = append([]ast.Type(nil), args...)
+	for _, e := range c.structParamExprs(sd, sd.TypeParams[ll.arg], []ast.Expr{sl}) {
+		c.settleFloat(e, ll.fwidth)
+	}
+}
+
+func literalName(t ast.Type) string {
+	name, _ := literalNominalArgs(t)
+	return name
+}
+
 // fixLitFloatLocal gives a nested float literal of a local the width w.
 func (c *checker) fixLitFloatLocal(ll *litLocal, w ast.FloatType) {
 	ll.fixed = true
 	ll.fwidth = ast.FloatType{Width: w.Width}
 	c.retypeLitPath(ll, ll.fwidth)
+	for _, f := range ll.onFloatFix {
+		f(ll.fwidth)
+	}
+	ll.onFloatFix = nil
 }
 
 // retypeLitPath sets the part at ll.path of the local's type to w.
@@ -917,6 +1101,8 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 	c.litLocals = nil
 	c.litLocalOf = nil
 	c.litIdents = nil
+	c.litFloatIdents = nil
+	c.litFloatFields = nil
 	c.litCompositeOf = nil
 	c.litNestedOf = nil
 	c.litFields = nil
@@ -931,7 +1117,7 @@ func (c *checker) propagateLitLocals(body *ast.Block) {
 		ast.Walk(body, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.Var:
-				if ll := c.litLocalOf[x]; ll != nil {
+				if ll := c.litLocalOf[x]; ll != nil && !ll.float {
 					c.settleLitGroup(ll, x.Init)
 				}
 				if id, ok := x.Init.(*ast.Ident); ok {
@@ -1078,6 +1264,13 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 		if ll := c.litFields[x]; ll != nil {
 			return append(acc, ll), true
 		}
+		if ll := c.litPlaceLocal(x); ll != nil {
+			return append(acc, ll), true
+		}
+	case *ast.Index:
+		if ll := c.litPlaceLocal(x); ll != nil {
+			return append(acc, ll), true
+		}
 	case *ast.Unary:
 		if x.Op == "-" || x.Op == "+" {
 			return c.litTreeLocals(x.Operand, acc)
@@ -1109,6 +1302,19 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 		}
 	}
 	return acc, false
+}
+
+// litPlaceLocal is the integer part of a literal tuple or array local that e
+// reads, such as `t.0` or `a[0]`.
+func (c *checker) litPlaceLocal(e ast.Expr) *litLocal {
+	id, path := c.litPlacePath(e)
+	if id == nil || len(path) == 0 {
+		return nil
+	}
+	if ll := c.litNestedPart(c.litCompositeReads[id], path); ll != nil && !ll.float {
+		return ll
+	}
+	return nil
 }
 
 func (c *checker) holdsPendingLitLocal(e ast.Expr) bool {
@@ -1181,8 +1387,18 @@ func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, pr
 	if !ok {
 		return nil
 	}
-	ll := c.litIdents[id]
-	if nt, isNum := t.(ast.NumberType); ll == nil || ll.fixed || !isNum || !nt.Polymorphic {
+	var ll *litLocal
+	switch nt := t.(type) {
+	case ast.NumberType:
+		if nt.Polymorphic {
+			ll = c.litIdents[id]
+		}
+	case ast.FloatType:
+		if nt.Polymorphic {
+			ll = c.litFloatIdents[id]
+		}
+	}
+	if ll == nil || ll.fixed {
 		return nil
 	}
 	if c.litRecvCalls == nil {
@@ -1190,7 +1406,7 @@ func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, pr
 	}
 	c.litRecvCalls[call] = nil
 	field := call.Method.Field
-	ll.onFix = append(ll.onFix, func(w ast.NumberType) {
+	retarget := func(w ast.Type) {
 		name, _ := methodTypeName(w)
 		callee := call.Callee.(*ast.Ident)
 		if mangled, owner, _, found := c.resolveMethodFrom(name, field, prefer); found {
@@ -1208,6 +1424,11 @@ func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, pr
 				c.settleNumeric(call.Args[i], ft.Params[i])
 			}
 		}
-	})
+	}
+	if ll.float {
+		ll.onFloatFix = append(ll.onFloatFix, func(w ast.FloatType) { retarget(w) })
+	} else {
+		ll.onFix = append(ll.onFix, func(w ast.NumberType) { retarget(w) })
+	}
 	return ll
 }

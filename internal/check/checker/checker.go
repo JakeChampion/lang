@@ -6027,6 +6027,8 @@ type checker struct {
 	litRecvCalls      map[*ast.Call][]int
 	litArraySteps     map[*ast.Call]litArrayStep
 	litIdents         map[*ast.Ident]*litLocal
+	litFloatIdents    map[*ast.Ident]*litLocal
+	litFloatFields    map[*ast.FieldAccess]*litLocal
 	litCompositeOf    map[*ast.Var][]*litLocal
 	litNestedOf       map[*ast.Var][]*litLocal
 	litFields         map[*ast.FieldAccess]*litLocal
@@ -10674,6 +10676,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				}
 			}
 			litLocal := false
+			floatLocal := false
 			if gn, ok := got.(ast.NumberType); ok && gn.Polymorphic {
 				if def := c.polymorphicIntDefault(n.Init); def.Width == 64 {
 					c.settleInt(n.Init, def)
@@ -10683,6 +10686,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				}
 			} else if holdsUntypedFloat(got) {
 				c.promoteIntLiterals(n.Init, got)
+				_, floatLocal = got.(ast.FloatType)
 			} else if widened := c.widenCompositeByLiterals(got, n.Init); widened != nil {
 				c.settleNumeric(n.Init, widened)
 				got = widened
@@ -10691,11 +10695,12 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			if emptyMapLit(n.Init) {
 				n.Type = ast.StructType{Name: "Map"}
 			}
-			if litLocal {
+			if litLocal || floatLocal {
 				s.bindVar(n.Name, n.Type, n)
 				c.info.VarTypes[n] = n.Type
 				c.info.Locals[c.current] = append(c.info.Locals[c.current], n)
 				c.beginLitLocal(n, s)
+				c.litLocalOf[n].float = floatLocal
 				return
 			}
 		} else if got != nil {
@@ -10763,6 +10768,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			v := &ast.Var{P: n.P, Name: name, Type: elemT}
 			s.set(name, elemT)
 			c.info.VarTypes[v] = elemT
+			c.bindDestructuredPart(n.Init, i, v, s)
 			c.info.Locals[c.current] = append(c.info.Locals[c.current], v)
 		}
 		for i := range n.Nested {
@@ -11950,6 +11956,7 @@ func (c *checker) checkTupleMatch(n *ast.Match, tup ast.TupleType, s *scope) {
 				irrefutable = false
 			}
 		}
+		c.bindTupleLiteralParts(n.Tag, arm.TupleElems, arm.BindingTypes, armScope)
 		tupleArms = append(tupleArms, tupleArmPat(arm.TupleElems, arm.Guard != nil, tup))
 		if arm.Guard != nil {
 			irrefutable = false
@@ -12274,6 +12281,7 @@ func (c *checker) checkTupleMatchExpr(n *ast.MatchExpr, tup ast.TupleType, s *sc
 				irrefutable = false
 			}
 		}
+		c.bindTupleLiteralParts(n.Tag, arm.TupleElems, arm.BindingTypes, armScope)
 		tupleArms = append(tupleArms, tupleArmPat(arm.TupleElems, arm.Guard != nil, tup))
 		if arm.Guard != nil {
 			irrefutable = false
@@ -14974,6 +14982,17 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				lt = c.litIdents[id].width
 			}
 		}
+		if id, ok := n.Target.(*ast.Ident); ok && c.litFloatIdents[id] != nil {
+			ll := c.litFloatIdents[id]
+			if rf, ok := rt.(ast.FloatType); ok && !rf.Polymorphic {
+				c.fixLitFloat(ll, rf)
+				lt, _ = s.lookup(id.Name)
+			} else if !ll.fixed {
+				// The value takes the width that a later use gives the local.
+				value := n.Value
+				ll.onFloatFix = append(ll.onFloatFix, func(w ast.FloatType) { c.settleNumeric(value, w) })
+			}
+		}
 		if lt != nil {
 			c.settleNumeric(n.Value, lt)
 			rt = c.postSettleType(n.Value, rt)
@@ -15780,6 +15799,11 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 				c.fixLitLocal(ll, hn, fa.P)
 			}
 		}
+		if hf, ok := hint.(ast.FloatType); ok && !hf.Polymorphic {
+			if ll := c.litFloatFields[fa]; ll != nil {
+				c.fixLitFloat(ll, hf)
+			}
+		}
 		c.settleLitPlace(fa, hint)
 		c.settleGenericCallByHint(fa, hint)
 		return
@@ -16008,7 +16032,12 @@ func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
 		if ll := c.litFields[x]; ll != nil {
 			c.fixLitLocal(ll, hn, x.P)
 		}
+		c.settleLitPlace(x, hn)
 		c.settleGenericCallByHint(x, hn)
+	case *ast.Index:
+		if !x.IsString && !x.IsSlice {
+			c.settleLitPlace(x, hn)
+		}
 	}
 }
 
@@ -16111,6 +16140,10 @@ func floatResultParam(fn *ast.FuncDecl, typeArgs []ast.Type) bool {
 func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 	width := hf.NormalWidth()
 	switch x := e.(type) {
+	case *ast.Ident:
+		if ll := c.litFloatIdents[x]; ll != nil {
+			c.fixLitFloat(ll, hf)
+		}
 	case *ast.FloatLit:
 		if x.Width == 0 {
 			x.Width = width
@@ -16170,6 +16203,9 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 			}
 		}
 	case *ast.FieldAccess:
+		if ll := c.litFloatFields[x]; ll != nil {
+			c.fixLitFloat(ll, hf)
+		}
 		c.settleGenericCallByHint(x, hf)
 	}
 }
@@ -16246,6 +16282,13 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 	case *ast.NumberLit:
 		c.settleFloat(x, ast.FloatType{Width: 64})
 	case *ast.Call:
+		// A float payload of an enum local takes the width of its first use.
+		if construction, ok := c.info.EnumConstructions[x]; ok && len(construction.Payloads) == len(x.Args) {
+			for i, a := range x.Args {
+				c.promoteIntLiterals(a, construction.Payloads[i])
+			}
+			return
+		}
 		c.settleNumeric(x, f64Floats(t))
 	case *ast.Binary:
 		switch x.Op {
@@ -16313,12 +16356,18 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		if ll := c.litIdents[x]; ll != nil && ll.fixed {
 			return ll.width
 		}
+		if ll := c.litFloatIdents[x]; ll != nil && ll.fixed && ll.arg < 0 {
+			return ll.fwidth
+		}
 		if t := c.litCompositeType(x); t != nil {
 			return t
 		}
 	case *ast.FieldAccess:
 		if ll := c.litFields[x]; ll != nil && ll.fixed {
 			return ll.width
+		}
+		if ll := c.litFloatFields[x]; ll != nil && ll.fixed {
+			return ll.fwidth
 		}
 	case *ast.NumberLit:
 		if x.IsFloat {
