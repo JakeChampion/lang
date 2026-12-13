@@ -1842,7 +1842,15 @@ function dyn_narrowing_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): st
       return "";
     }
   }
+  if (dyn_scalar(result) && typeinfo.spelling(result) == ins.str) {
+    return "";
+  }
   return "dyn narrowing type";
+}
+
+// A scalar in a dyn box: dyn_as reads it from the box.
+pub function dyn_scalar(t: typeinfo.Type): boolean {
+  return is_integer(t) || is_bool(t) || is_float(t);
 }
 
 function dyn_box_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {

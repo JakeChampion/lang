@@ -1,0 +1,56 @@
+// A type parameter satisfies a bound when one of its own bounds is that trait
+// or has it as a supertrait.
+
+trait Show {
+  function (s: Self) show(): string;
+}
+
+trait Loud: Show {
+  function (s: Self) loud(): string;
+}
+
+struct Bell { n: i32 }
+
+impl Show for Bell {
+  function (s: Self) show(): string {
+    return "bell";
+  }
+}
+
+impl Loud for Bell {
+  function (s: Self) loud(): string {
+    return "BELL";
+  }
+}
+
+struct Box[T] { v: T }
+
+function shown[T: Show](x: T): string {
+  return x.show();
+}
+
+function through_supertrait[T: Loud](x: T): string {
+  return shown(x) + " " + x.loud();
+}
+
+function through_sum[T: Loud + Show](x: T): string {
+  return shown(x);
+}
+
+function in_closure[T: Show](x: T): string {
+  let f = (): string => shown(x);
+  return f();
+}
+
+function (b: Box[T: Show]) inner(): string {
+  return shown(b.v);
+}
+
+function main(): i32 {
+  let b = Bell { n: 1 };
+  print(through_supertrait(b));
+  print(through_sum(b));
+  print(in_closure(b));
+  print(Box { v: b }.inner());
+  return 0;
+}

@@ -1,0 +1,11 @@
+// No module can implement Eq for a function, so a struct with a function field cannot derive it.
+import "core/cmp";
+
+@derive(cmp.Eq)
+struct Handler { name: string, run: (i32) => i32 }
+
+function main(): i32 {
+  let h = Handler { name: "inc", run: (n: i32): i32 => n + 1 };
+  print(h.run(1).to_string());
+  return 0;
+}

@@ -1,0 +1,23 @@
+// A `?` returns from the function when the operand is an error. A
+// @must_consume value that a later call takes is then not consumed on
+// that path (E067).
+
+@must_consume
+struct Ticket { id: i32 }
+
+function redeem(own t: Ticket): i32 {
+    return t.id;
+}
+
+function seat_of(seat: Result[i32, string]): Result[i32, string] {
+    let t: Ticket = Ticket { id: 7 };
+    let n = seat?;
+    return Ok(redeem(t) + n);
+}
+
+function main(): i32 {
+    match (seat_of(Ok(1))) {
+        Ok(n) => { return n; },
+        Err(_) => { return 1; }
+    }
+}

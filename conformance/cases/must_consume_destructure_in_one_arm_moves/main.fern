@@ -33,9 +33,13 @@ function step(own h: Holder, e: Ev): Holder {
     }
 }
 
+function value(own r: Res): i32 {
+    return r.v;
+}
+
 function close(own h: Holder): i32 {
     if let Some(r) = h.job {
-        return r.v * 10 + h.n;
+        return value(r) * 10 + h.n;
     }
     return h.n;
 }

@@ -82,17 +82,23 @@ function f(): i32 {
 		{"for_binding_consumed", ticketDecl + `function f(ts: Ticket[]): void {
     for t in ts { spend(t); }
 }`},
+		{"returned_in_a_tuple", ticketDecl + `function f(): (Ticket, i32) {
+    let t: Ticket = Ticket { id: 1 };
+    return (t, 3);
+}`},
 		{"returned", ticketDecl + `function f(): Ticket {
     let t: Ticket = Ticket { id: 1 };
     return t;
 }`},
-		{"consumed_inside_match_tag", ticketDecl + `function f(): i32 {
+		{"consumed_inside_match_tag", ticketDecl + `function redeem(own t: Ticket): i32 { return t.id; }
+function f(): i32 {
     let t: Ticket = Ticket { id: 1 };
-    match (sink(t).id) { 1 => { return 1; }, _ => { return 0; } }
+    match (redeem(t)) { 1 => { return 1; }, _ => { return 0; } }
 }`},
-		{"consumed_inside_if_condition", ticketDecl + `function f(): i32 {
+		{"consumed_inside_if_condition", ticketDecl + `function redeem(own t: Ticket): i32 { return t.id; }
+function f(): i32 {
     let t: Ticket = Ticket { id: 1 };
-    if (sink(t).id > 0) { return 1; }
+    if (redeem(t) > 0) { return 1; }
     return 0;
 }`},
 		{"consumed_by_method_receiver", ticketDecl + `function (own t: Ticket) redeem(): i32 { return t.id; }
@@ -217,19 +223,24 @@ func TestSelfHostMustConsumeLeaksX86_64(t *testing.T) {
         n = n - 1;
     }
 }`, scopeMsg},
-		{"laundered_into_array", ticketDecl + `function f(): void {
+		{"field_read_of_a_returned_value_drops_it", ticketDecl + `function f(): i32 {
+    let t: Ticket = Ticket { id: 1 };
+    if (sink(t).id > 0) { return 1; }
+    return 0;
+}`, "dropped after the read of its field"},
+		{"array_that_holds_one_leaks", ticketDecl + `function f(): void {
     let t: Ticket = Ticket { id: 1 };
     let arr: Ticket[] = [t];
-}`, "stored into an array literal"},
+}`, `bound to "arr"`},
 		{"laundered_into_unmarked_struct", ticketDecl + `struct Box { inner: Ticket }
 function f(): void {
     let t: Ticket = Ticket { id: 1 };
     let b: Box = Box { inner: t };
 }`, "stored into unmarked struct"},
-		{"laundered_into_tuple", ticketDecl + `function f(): (Ticket, i32) {
+		{"tuple_that_holds_one_leaks", ticketDecl + `function f(): void {
     let t: Ticket = Ticket { id: 1 };
-    return (t, 3);
-}`, "stored into a tuple"},
+    let p: (Ticket, i32) = (t, 3);
+}`, `bound to "p"`},
 		{"captured_by_closure", ticketDecl + `function f(): void {
     let t: Ticket = Ticket { id: 1 };
     let g = () => t.id;
