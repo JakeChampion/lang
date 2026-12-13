@@ -3,12 +3,16 @@
 import "std/hex";
 import "std/i32";
 import "std/net";
+import "std/option";
 import "../endpoint";
+import "../invite";
 import "../link";
 import "../peer";
 import "../session";
 
-pub struct Settings { address: net.IpAddr, port: i32, secret: u8[] }
+// `host_key` is the public key that the host must have, or empty when the
+// settings do not name a key.
+pub struct Settings { address: net.IpAddr, port: i32, secret: u8[], host_key: u8[] }
 
 // The settings from their texts: an IP address, a port from 1 to 65535,
 // and the pairing secret as 64 hexadecimal digits. The error tells which
@@ -29,7 +33,34 @@ pub function parse(address: string, port: string, secret: string): Result[Settin
   if (bytes.len() != session.KEY_LEN) {
     return Err("the pairing secret is not valid");
   }
-  return Ok(Settings { address: ip, port: number, secret: bytes });
+  return Ok(Settings { address: ip, port: number, secret: bytes, host_key: [] });
+}
+
+// The settings from the text of an invite that a host shows.
+pub function from_invite(text: string): Result[Settings, string] {
+  let Some(v) = invite.parse(text) else {
+    return Err("the invite is not valid");
+  };
+  let Ok(ip) = net.ip_parse(v.address) else {
+    return Err("the address of the host is not valid");
+  };
+  return Ok(Settings { address: ip, port: v.port, secret: v.secret, host_key: v.key });
+}
+
+// True when a host with the public key `key` is the host of the settings.
+pub function (s: Settings) expects(key: [u8]): boolean {
+  if (s.host_key.len() == 0) {
+    return true;
+  }
+  if (key.len() != s.host_key.len()) {
+    return false;
+  }
+  for n in 0..key.len() {
+    if (key[n] != s.host_key[n]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // Starts a pairing with the host. `key` is the private key of this client.

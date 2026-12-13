@@ -1,7 +1,10 @@
 // The Android client of the remote desktop, with no Java code.
 // NativeActivity loads this library. The Intent that starts the activity
-// gives the host in three string extras: `host` is an IP address, `port`
-// is a port, and `secret` is the pairing secret as 64 hexadecimal digits.
+// gives the host in one string extra, `invite`, with the text of the invite
+// that the host shows. It can also give three string extras: `host` is an
+// IP address, `port` is a port, and `secret` is the pairing secret as 64
+// hexadecimal digits. With an invite, the app ends a session with a host
+// that does not have the key of the invite.
 // The app pairs with the host and shows its pictures. A touch on the
 // picture moves the pointer of the host and presses its primary button,
 // and the keys of a keyboard go to the host. The back key closes the app.
@@ -24,7 +27,7 @@ const STEP_MS: i32 = 4;
 // The app logs one picture of this number.
 const LOG_EACH: i64 = 30i64;
 
-struct App { ctx: usize, window: usize, end: endpoint.ClientEnd, pad: input.Pad, drawn: i64, open: boolean, streams: boolean, over: boolean }
+struct App { ctx: usize, window: usize, wanted: settings.Settings, end: endpoint.ClientEnd, pad: input.Pad, drawn: i64, open: boolean, streams: boolean, over: boolean }
 
 // The state of an app that has no session: it shows `why`.
 struct Idle { ctx: usize, window: usize, why: string }
@@ -36,17 +39,26 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 @callback("app_main")
 function app_main_entry(): usize;
 
-function start(ctx: usize): Result[endpoint.ClientEnd, string] {
-  let wanted = settings.parse(android.intent_extra(ctx, "host"), android.intent_extra(ctx, "port"), android.intent_extra(ctx, "secret"))?;
-  return settings.pair(wanted, rand.bytes(session.KEY_LEN));
+function wanted(ctx: usize): Result[settings.Settings, string] {
+  let text = android.intent_extra(ctx, "invite");
+  if (text != "") {
+    return settings.from_invite(text);
+  }
+  return settings.parse(android.intent_extra(ctx, "host"), android.intent_extra(ctx, "port"), android.intent_extra(ctx, "secret"));
+}
+
+function start(ctx: usize): Result[(settings.Settings, endpoint.ClientEnd), string] {
+  let w = wanted(ctx)?;
+  let end = settings.pair(w, rand.bytes(session.KEY_LEN))?;
+  return Ok((w, end));
 }
 
 function app_main(ctx: usize): usize {
   match (start(ctx)) {
-    Ok(end) => {
+    Ok((wanted, end)) => {
       log.info("remote: connecting");
       android.keep_screen_on(ctx, true);
-      let first = App { ctx: ctx, window: 0 as usize, end: end, pad: input.pad(), drawn: 0i64, open: false, streams: false, over: false };
+      let first = App { ctx: ctx, window: 0 as usize, wanted: wanted, end: end, pad: input.pad(), drawn: 0i64, open: false, streams: false, over: false };
       let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => timeout(s));
       log.info("remote: destroyed after " + last.end.viewer.shown.to_string() + " pictures");
       last.end.close();
@@ -173,7 +185,7 @@ function send(own s: App, messages: [u8[]]): App {
   if (messages.len() == 0 || s.over) {
     return s;
   }
-  return App { ctx: s.ctx, window: s.window, end: deliver(s.end, messages), pad: s.pad, drawn: s.drawn, open: s.open, streams: s.streams, over: false };
+  return App { ctx: s.ctx, window: s.window, wanted: s.wanted, end: deliver(s.end, messages), pad: s.pad, drawn: s.drawn, open: s.open, streams: s.streams, over: false };
 }
 
 // Steps the session, writes its changes to logcat, and draws a new
@@ -188,8 +200,14 @@ function poll(own s: App): App {
   let drawn = s.drawn;
   let open = s.open;
   let streams = s.streams;
+  let wanted = s.wanted;
   let end = s.end.step();
   if (!open && end.peer.open()) {
+    if (!wanted.expects(end.peer.remote_key())) {
+      log.info("remote: the host does not have the key of the invite");
+      android.keep_screen_on(ctx, false);
+      return App { ctx: ctx, window: window, wanted: wanted, end: end, pad: pad, drawn: drawn, open: false, streams: streams, over: true };
+    }
     log.info("remote: session with host " + hex.encode(end.peer.remote_key()));
     open = true;
   }
@@ -202,7 +220,7 @@ function poll(own s: App): App {
     log.info("remote: ended with error " + end.viewer.error.to_string());
     android.keep_screen_on(ctx, false);
   }
-  let next = App { ctx: ctx, window: window, end: end, pad: pad, drawn: drawn, open: open, streams: streams, over: over };
+  let next = App { ctx: ctx, window: window, wanted: wanted, end: end, pad: pad, drawn: drawn, open: open, streams: streams, over: over };
   if (next.end.viewer.shown == drawn && !over) {
     return next;
   }
