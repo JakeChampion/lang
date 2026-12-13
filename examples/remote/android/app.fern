@@ -5,19 +5,25 @@
 // IP address, `port` is a port, and `secret` is the pairing secret as 64
 // hexadecimal digits. With an invite, the app ends a session with a host
 // that does not have the key of the invite.
-// The app pairs with the host and shows its pictures. A touch on the
-// picture moves the pointer of the host and presses its primary button,
-// and the keys of a keyboard go to the host. The back key closes the app.
+// The app keeps its key and the hosts that it paired with, sealed with a
+// key of the Android Keystore. It connects to a kept host with no secret,
+// and pairs with another host. It shows the pictures of the host. A touch
+// on the picture moves the pointer of the host and presses its primary
+// button, and the keys of a keyboard go to the host. The back key closes the app.
 // Each change of the session writes a line to logcat.
 import "std/android";
 import "std/android/draw";
+import "std/android/keystore";
 import "std/android/launch";
+import "std/crypto";
 import "std/hex";
+import "std/kv";
 import "std/log";
 import "std/rand";
 import "../endpoint";
 import "../session";
 import "./input";
+import "./kept";
 import "./screen";
 import "./settings";
 
@@ -27,7 +33,16 @@ const STEP_MS: i32 = 4;
 // The app logs one picture of this number.
 const LOG_EACH: i64 = 30i64;
 
-struct App { ctx: usize, window: usize, wanted: settings.Settings, end: endpoint.ClientEnd, pad: input.Pad, drawn: i64, open: boolean, streams: boolean, over: boolean }
+// The Keystore key that seals the kept keys, the label of the sealed
+// record, and the file of the record in the directory with no backup.
+const KEPT_ALIAS: string = "dev.fern.remote.kept.v1";
+
+const KEPT_LABEL: string = "fern-remote kept keys";
+
+const KEPT_FILE: string = "/remote-kept";
+
+// `why` tells why the session is over.
+struct App { ctx: usize, window: usize, wanted: settings.Settings, keys: kept.Kept, plan: settings.Plan, end: endpoint.ClientEnd, pad: input.Pad, drawn: i64, open: boolean, streams: boolean, over: boolean, why: string }
 
 // The state of an app that has no session: it shows `why`.
 struct Idle { ctx: usize, window: usize, why: string }
@@ -47,18 +62,102 @@ function wanted(ctx: usize): Result[settings.Settings, string] {
   return settings.parse(android.intent_extra(ctx, "host"), android.intent_extra(ctx, "port"), android.intent_extra(ctx, "secret"));
 }
 
-function start(ctx: usize): Result[(settings.Settings, endpoint.ClientEnd), string] {
+// The kept keys, or a new key when the app has no record that it can
+// read. Each failure writes a line to logcat, with no key in it.
+function load(ctx: usize): kept.Kept {
+  let fresh = kept.fresh(rand.bytes(session.KEY_LEN));
+  let dir = android.no_backup_dir(ctx);
+  if (dir == "") {
+    log.info("remote: no directory for the kept keys");
+    return fresh;
+  }
+  let store = match (kv.open(dir + KEPT_FILE)) {
+    Ok(s) => s,
+    Err(e) => {
+      log.info("remote: the file of the kept keys is damaged: " + e.message());
+      return fresh;
+    },
+  };
+  let Some(text) = store.get("sealed") else {
+    log.info("remote: no kept keys");
+    return fresh;
+  };
+  let Ok(sealed) = hex.decode(text) else {
+    log.info("remote: the file of the kept keys is damaged");
+    return fresh;
+  };
+  let clear = match (keystore.open_with_context(android.env(ctx), KEPT_ALIAS, sealed, KEPT_LABEL.bytes())) {
+    Ok(c) => c,
+    Err(e) => {
+      log.info("remote: the kept keys do not open: " + e.message());
+      return fresh;
+    },
+  };
+  let record = kept.decode(clear);
+  crypto.erase(clear);
+  return match (record) {
+    Ok(k) => k,
+    Err(why) => {
+      log.info("remote: " + why);
+      fresh
+    },
+  };
+}
+
+// Seals the record and writes its file. A failure writes a line to logcat.
+function save(ctx: usize, k: kept.Kept): void {
+  let dir = android.no_backup_dir(ctx);
+  let e = android.env(ctx);
+  if (dir == "") {
+    log.info("remote: no directory for the kept keys");
+    return;
+  }
+  if let Err(err) = keystore.ensure_key(e, KEPT_ALIAS) {
+    log.info("remote: the keys are not kept: " + err.message());
+    return;
+  }
+  let clear = k.encode();
+  let sealed = keystore.seal_with_context(e, KEPT_ALIAS, clear, KEPT_LABEL.bytes());
+  crypto.erase(clear);
+  match (sealed) {
+    Ok(bytes) => {
+      if let Err(err) = kv.empty(dir + KEPT_FILE).set("sealed", hex.encode(bytes)).save() {
+        log.info("remote: the keys are not kept: " + err.message());
+        return;
+      }
+      log.info("remote: kept " + k.hosts.len().to_string() + " hosts");
+    },
+    Err(err) => {
+      log.info("remote: the keys are not kept: " + err.message());
+    }
+  }
+}
+
+function connect(w: settings.Settings, k: kept.Kept, p: settings.Plan): Result[endpoint.ClientEnd, string] {
+  match (p) {
+    settings.Pair => {
+      log.info("remote: pairing");
+    },
+    settings.Known(_) => {
+      log.info("remote: connecting to a kept host");
+    }
+  }
+  return settings.connect(w, k.key, p);
+}
+
+function start(ctx: usize): Result[(settings.Settings, kept.Kept, settings.Plan, endpoint.ClientEnd), string] {
   let w = wanted(ctx)?;
-  let end = settings.pair(w, rand.bytes(session.KEY_LEN))?;
-  return Ok((w, end));
+  let k = load(ctx);
+  let p = k.plan(w)?;
+  let end = connect(w, k, p)?;
+  return Ok((w, k, p, end));
 }
 
 function app_main(ctx: usize): usize {
   match (start(ctx)) {
-    Ok((wanted, end)) => {
-      log.info("remote: connecting");
+    Ok((wanted, keys, plan, end)) => {
       android.keep_screen_on(ctx, true);
-      let first = App { ctx: ctx, window: 0 as usize, wanted: wanted, end: end, pad: input.pad(), drawn: 0i64, open: false, streams: false, over: false };
+      let first = App { ctx: ctx, window: 0 as usize, wanted: wanted, keys: keys, plan: plan, end: end, pad: input.pad(), drawn: 0i64, open: false, streams: false, over: false, why: "" };
       let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => timeout(s));
       log.info("remote: destroyed after " + last.end.viewer.shown.to_string() + " pictures");
       last.end.close();
@@ -185,7 +284,51 @@ function send(own s: App, messages: [u8[]]): App {
   if (messages.len() == 0 || s.over) {
     return s;
   }
-  return App { ctx: s.ctx, window: s.window, wanted: s.wanted, end: deliver(s.end, messages), pad: s.pad, drawn: s.drawn, open: s.open, streams: s.streams, over: false };
+  return App { ctx: s.ctx, window: s.window, wanted: s.wanted, keys: s.keys, plan: s.plan, end: deliver(s.end, messages), pad: s.pad, drawn: s.drawn, open: s.open, streams: s.streams, over: false, why: "" };
+}
+
+// The record when the session opens, with the host in it, or None when
+// the host does not have the key of the invite. The app then ends the
+// session at once.
+function check(ctx: usize, wanted: settings.Settings, keys: kept.Kept, remote: [u8]): Option[kept.Kept] {
+  match (keys.opened(wanted, remote)) {
+    kept.Wrong => {
+      log.info("remote: the host does not have the key of the invite");
+      android.keep_screen_on(ctx, false);
+      return None;
+    },
+    kept.Keep(next) => {
+      save(ctx, next);
+      log.info("remote: session with host " + hex.encode(remote));
+      return Some(next);
+    },
+    kept.Same => {
+      log.info("remote: session with host " + hex.encode(remote));
+      return Some(keys);
+    }
+  }
+}
+
+// A new pairing in place of a session that ended before it opened, when
+// the plan permits one. Else the same session.
+function retry(own end: endpoint.ClientEnd, open: boolean, wanted: settings.Settings, keys: kept.Kept, plan: settings.Plan): (endpoint.ClientEnd, settings.Plan) {
+  if (open || !end.over()) {
+    return (end, plan);
+  }
+  let Some(next) = wanted.retry(plan) else {
+    return (end, plan);
+  };
+  log.info("remote: no session with the kept key");
+  return match (connect(wanted, keys, next)) {
+    Ok(again) => {
+      end.close();
+      (again, next)
+    },
+    Err(why) => {
+      log.info("remote: " + why);
+      (end, plan)
+    },
+  };
 }
 
 // Steps the session, writes its changes to logcat, and draws a new
@@ -201,16 +344,20 @@ function poll(own s: App): App {
   let open = s.open;
   let streams = s.streams;
   let wanted = s.wanted;
+  let keys = s.keys;
+  let plan = s.plan;
   let end = s.end.step();
   if (!open && end.peer.open()) {
-    if (!wanted.expects(end.peer.remote_key())) {
-      log.info("remote: the host does not have the key of the invite");
-      android.keep_screen_on(ctx, false);
-      return App { ctx: ctx, window: window, wanted: wanted, end: end, pad: pad, drawn: drawn, open: false, streams: streams, over: true };
-    }
-    log.info("remote: session with host " + hex.encode(end.peer.remote_key()));
+    let Some(checked) = check(ctx, wanted, keys, end.peer.remote_key()) else {
+      let why = "The host does not have the key of the invite";
+      return draw(App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end.stop(), pad: pad, drawn: drawn, open: false, streams: streams, over: true, why: why });
+    };
+    keys = checked;
     open = true;
   }
+  let (again, tried) = retry(end, open, wanted, keys, plan);
+  end = again;
+  plan = tried;
   if (!streams && end.viewer.greeted) {
     log.info("remote: stream " + end.viewer.format.width.to_string() + "x" + end.viewer.format.height.to_string());
     streams = true;
@@ -220,7 +367,7 @@ function poll(own s: App): App {
     log.info("remote: ended with error " + end.viewer.error.to_string());
     android.keep_screen_on(ctx, false);
   }
-  let next = App { ctx: ctx, window: window, wanted: wanted, end: end, pad: pad, drawn: drawn, open: open, streams: streams, over: over };
+  let next = App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end, pad: pad, drawn: drawn, open: open, streams: streams, over: over, why: "The session ended" };
   if (next.end.viewer.shown == drawn && !over) {
     return next;
   }
@@ -233,7 +380,7 @@ function draw(own s: App): App {
   }
   let v = s.end.viewer;
   if (s.over || v.pixels.len() == 0) {
-    message(s.window, if (s.over) { "The session ended" } else { "Connecting" });
+    message(s.window, if (s.over) { s.why } else { "Connecting" });
     return s;
   }
   let w = android.Window { ptr: s.window };

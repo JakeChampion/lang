@@ -273,8 +273,14 @@ Mac comes first, because CI can test it today.
 2. **Android client, view only** (M1 client half, M2). `examples/remote/android`
    is an APK that connects, pairs, decodes QTRLE frames and shows them on
    the window. The emulator lane runs it against a Linux host process with
-   the synthetic source. The app makes a new key at each start. Kept keys,
-   for a connection with no secret, are not done.
+   the synthetic source. The app keeps its key and the hosts that it
+   paired with in one record, sealed with `std/android/keystore`
+   (`examples/remote/android/kept.fern`). A later start connects to a kept
+   host with no secret. When the host refuses the kept key, the app pairs
+   again if it has a secret. When the host does not have the key of the
+   invite, the app ends the connection before the pairing is complete.
+   The emulator lane checks the three starts. No run on a phone is on
+   record.
 3. **Android input** (M4 client half). `examples/remote/android/input.fern`
    maps a touch to the pointer and the primary button, and a key to its
    USB HID usage. Two fingers scroll or click the secondary button. Host

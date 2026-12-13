@@ -62,6 +62,13 @@ class PictureTest(unittest.TestCase):
                 check.check_input(log)
                 self.assertEqual(len(failures), want, log)
 
+    def test_the_sessions_of_the_host(self):
+        log = "listening 1\nkey 02\npaired 01\nended 1 3 pictures\nended 2 9 pictures\n"
+        for (pairings, sessions), want in (((1, 2), 0), ((0, 2), 1), ((1, 1), 1), ((2, 3), 2)):
+            with patch.object(check, "failures", []) as failures, patch.object(check, "fail", lambda message, failures=failures: failures.append(message)):
+                check.check_sessions(log, pairings, sessions)
+                self.assertEqual(len(failures), want, (pairings, sessions))
+
     def test_rising(self):
         self.assertEqual(check.rising([5, 6, 7, 3, 4, 9, 10, 11, 2]), 5)
         self.assertEqual(check.rising([]), 0)

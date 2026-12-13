@@ -159,6 +159,64 @@ function test_a_picture_of_the_wrong_size(): test.TestOutcome {
   return test.assert_eq(got, "false true 1 true");
 }
 
+// A client end that stops is over at once, and the host end reads the
+// end of the session before the client closes its socket.
+function test_a_client_that_stops(): test.TestOutcome {
+  let e = ends(false);
+  let r = pump(e.client, e.host, 0i64, 0);
+  let open = r.client.peer.open();
+  let (c, sent) = r.client.stop().send(key_down(4));
+  let h = r.host;
+  for _ in 0..2000 {
+    let (next, _) = h.step();
+    h = next;
+    if (h.over()) {
+      break;
+    }
+    clock.sleep_millis(2i64);
+  }
+  let c1 = c.step();
+  let got = open.to_string() + " " + sent.to_string() + " " + c1.over().to_string() + " " + h.over().to_string();
+  c1.close();
+  h.close();
+  let closed = net.close(e.listener);
+  return test.assert_eq(got, "true false true true");
+}
+
+// A client that stops in the step that opens its session does not send
+// the last message of the handshake. The host then ends with no pairing.
+function test_a_client_that_stops_when_it_opens(): test.TestOutcome {
+  let e = ends(false);
+  let c = e.client;
+  let h = e.host;
+  for _ in 0..2000 {
+    c = c.step();
+    if (c.peer.open()) {
+      break;
+    }
+    let (h1, _) = h.step();
+    h = h1;
+    clock.sleep_millis(2i64);
+  }
+  let open = c.peer.open();
+  let stopped = c.stop();
+  let paired = false;
+  for _ in 0..2000 {
+    let (next, _) = h.step();
+    h = next;
+    paired = paired || h.peer.open();
+    if (h.over()) {
+      break;
+    }
+    clock.sleep_millis(2i64);
+  }
+  let got = open.to_string() + " " + paired.to_string() + " " + h.over().to_string();
+  stopped.close();
+  h.close();
+  let closed = net.close(e.listener);
+  return test.assert_eq(got, "true false true");
+}
+
 function main(): i32 {
   let r = test.new("remote endpoint");
   r = r.it("pictures come to the client after the greeting", test_pictures);
@@ -166,5 +224,7 @@ function main(): i32 {
   r = r.it("a view-only session takes no input", test_a_view_only_session);
   r = r.it("no input before the greeting", test_no_input_before_the_greeting);
   r = r.it("a picture of the wrong size is refused", test_a_picture_of_the_wrong_size);
+  r = r.it("a client that stops", test_a_client_that_stops);
+  r = r.it("a client that stops when it opens", test_a_client_that_stops_when_it_opens);
   return r.finish();
 }

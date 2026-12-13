@@ -12,7 +12,7 @@ function why(address: string, port: string, secret: string): string {
 }
 
 function test_settings(): test.TestOutcome {
-  return test.assert_eq(why("10.0.2.2", "47611", SECRET), "ok 47611 32");
+  return test.assert_eq(why("10.0.2.2", "47611", SECRET) + " | " + why("10.0.2.2", "47611", ""), "ok 47611 32 | ok 47611 0");
 }
 
 function test_settings_that_are_not_valid(): test.TestOutcome {
@@ -22,21 +22,52 @@ function test_settings_that_are_not_valid(): test.TestOutcome {
   return test.assert_eq(got, "the address of the host is not valid | " + port + " | " + port + " | " + port + " | " + secret + " | " + secret);
 }
 
-// A pairing starts with no wait. The session is not open before a step.
-function test_a_pairing_starts(): test.TestOutcome {
-  let Ok(s) = settings.parse("127.0.0.1", "9", SECRET) else {
-    return test.fail("settings");
-  };
-  let bad = match (settings.pair(s, [1u8, 2u8])) {
-    Ok(_) => "ok",
-    Err(e) => e,
-  };
-  let Ok(end) = settings.pair(s, loopback.fill(1)) else {
-    return test.fail("no pairing");
+function started(s: settings.Settings, key: [u8], p: settings.Plan): string {
+  let end = match (settings.connect(s, key, p)) {
+    Ok(e) => e,
+    Err(why) => {
+      return why;
+    },
   };
   let open = end.peer.open();
   end.close();
-  return test.assert_eq(bad + " " + open.to_string(), "the key of this client is not valid false");
+  return "open " + open.to_string();
+}
+
+// A pairing and a connection to a kept host start with no wait. The
+// session is not open before a step.
+function test_a_session_starts(): test.TestOutcome {
+  let Ok(s) = settings.parse("127.0.0.1", "9", SECRET) else {
+    return test.fail("settings");
+  };
+  let Ok(no_secret) = settings.parse("127.0.0.1", "9", "") else {
+    return test.fail("settings with no secret");
+  };
+  let host = loopback.id(2).public_key;
+  let got = started(s, [1u8, 2u8], settings.Pair) + " | " + started(s, loopback.fill(1), settings.Pair) + " | " + started(no_secret, loopback.fill(1), settings.Known(host)) + " | " + started(no_secret, loopback.fill(1), settings.Pair) + " | " + started(no_secret, loopback.fill(1), settings.Known([1u8]));
+  return test.assert_eq(got, "the key of this client is not valid | open false | open false | the pairing secret is not valid | the kept key of the host is not valid");
+}
+
+function plan(p: Option[settings.Plan]): string {
+  return match (p) {
+    Some(settings.Pair) => "pair",
+    Some(settings.Known(_)) => "known",
+    None => "none",
+  };
+}
+
+// A kept host that refuses the client gets a new pairing when the
+// settings have a secret. A failed pairing is not tried again.
+function test_the_plan_after_a_failure(): test.TestOutcome {
+  let Ok(s) = settings.parse("10.0.2.2", "47611", SECRET) else {
+    return test.fail("settings");
+  };
+  let Ok(no_secret) = settings.parse("10.0.2.2", "47611", "") else {
+    return test.fail("settings with no secret");
+  };
+  let key = s.secret;
+  let got = plan(s.retry(settings.Known(key))) + " " + plan(s.retry(settings.Pair)) + " " + plan(no_secret.retry(settings.Known(key)));
+  return test.assert_eq(got, "pair none none");
 }
 
 const INVITE: string = "fern-remote:1?host=10.0.2.2&port=47611&key=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f&secret=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
@@ -70,7 +101,8 @@ function main(): i32 {
   let r = test.new("remote android settings");
   r = r.it("settings from their texts", test_settings);
   r = r.it("settings that are not valid", test_settings_that_are_not_valid);
-  r = r.it("a pairing starts with no wait", test_a_pairing_starts);
+  r = r.it("a session starts with no wait", test_a_session_starts);
+  r = r.it("the plan after a failure", test_the_plan_after_a_failure);
   r = r.it("settings from an invite", test_settings_from_an_invite);
   r = r.it("the key of the invite", test_the_key_of_the_invite);
   return r.finish();

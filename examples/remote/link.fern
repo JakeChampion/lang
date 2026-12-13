@@ -118,6 +118,13 @@ pub function (own l: Link) step(): (Link, u8[][]) {
   return receive(Link { ...l, connected: true, pending: rest });
 }
 
+// Ends the connection at once, and the peer reads the end. The socket
+// stays open until `close`.
+pub function (own l: Link) stop(): Link {
+  let ended = net.shutdown(l.sock, net.Both);
+  return Link { ...l, pending: [], lost: true };
+}
+
 pub function (own l: Link) close(): void {
   let closed = net.close(l.sock);
 }
