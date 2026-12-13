@@ -17,7 +17,10 @@ its handshake and its video decoder are Fern code.
 - `settings.fern` reads the settings of the connection and starts the
   pairing.
 
-The three modules have no Android code, and their tests run on the host.
+- `kept.fern` is the record that the client keeps after a pairing: its
+  private key, and the public key and the address of the host.
+
+The four modules have no Android code, and their tests run on the host.
 
 Build the APK and start it against a host on the computer that runs the
 emulator. The emulator reaches the 127.0.0.1 of that computer at 10.0.2.2:
@@ -46,6 +49,19 @@ adb shell am start -n dev.fern.remote/android.app.NativeActivity \
 ```
 
 The app does not read a QR code: a person copies the text of the invite.
+
+After a pairing, the app keeps its private key, and the public key and the
+address of the host. Android Keystore seals the file, and Android does not
+copy the file to a backup. A start with no extras is a session with the
+kept host, and it is not a pairing:
+
+```sh
+adb shell am start -n dev.fern.remote/android.app.NativeActivity
+```
+
+A start with an invite makes a new key and replaces the kept host. The app
+does not look for the host on the local link: when the address of the host
+changes, the client needs a new invite.
 
 For a phone, give the host the address of the computer on the local
 network in place of 127.0.0.1, and give the app the same address. These

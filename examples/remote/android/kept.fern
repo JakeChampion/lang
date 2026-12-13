@@ -1,0 +1,58 @@
+// What the client keeps after a pairing: its private key, and the public
+// key and the address of its host. With these, a later session is not a
+// pairing. This module has no Android code, so its tests run on the host.
+import "std/hex";
+import "std/i32";
+import "std/net";
+import "std/option";
+import "std/utf8";
+import "../session";
+import "./settings";
+
+const MARK: string = "fern-remote-kept:1";
+
+// `key` is the private key of the client.
+pub struct Kept { key: u8[], host_key: u8[], address: net.IpAddr, port: i32 }
+
+// The bytes of `k` for a file: one line of text. The text has the private
+// key, so the file must be sealed.
+pub function (k: Kept) bytes(): u8[] {
+  let empty: u8[] = [];
+  let text = MARK + " " + k.address.to_string() + " " + k.port.to_string() + " " + hex.encode(k.host_key) + " " + hex.encode(k.key);
+  return empty.concat(text.as_bytes());
+}
+
+function key_of(text: string): Option[u8[]] {
+  let Ok(key) = hex.decode(text) else {
+    return None;
+  };
+  if (key.len() != session.KEY_LEN) {
+    return None;
+  }
+  return Some(key);
+}
+
+// The record that `bytes` holds, or None when they are not a valid record.
+pub function parse(bytes: [u8]): Option[Kept] {
+  let words = utf8.from_bytes_lossy(bytes).split(" ");
+  if (words.len() != 5 || words[0] != MARK) {
+    return None;
+  }
+  let Ok(address) = net.ip_parse(words[1]) else {
+    return None;
+  };
+  let Ok(port) = i32.parse_i32(words[2]) else {
+    return None;
+  };
+  if (port < 1 || port > 65535) {
+    return None;
+  }
+  let host_key = key_of(words[3])?;
+  let key = key_of(words[4])?;
+  return Some(Kept { key: key, host_key: host_key, address: address, port: port });
+}
+
+// The settings of a session with the kept host.
+pub function (k: Kept) settings(): settings.Settings {
+  return settings.Settings { address: k.address, port: k.port, secret: [], host_key: k.host_key };
+}

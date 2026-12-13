@@ -76,3 +76,18 @@ pub function pair(s: Settings, key: [u8]): Result[endpoint.ClientEnd, string] {
   };
   return Ok(endpoint.client_end(peer.client(l, session.PAIR, opening)));
 }
+
+// Starts a session with the host whose public key the settings have. `key`
+// is the private key of this client, which the host knows from a pairing.
+pub function known(s: Settings, key: [u8]): Result[endpoint.ClientEnd, string] {
+  let Ok(id) = session.identity(key) else {
+    return Err("the key of this client is not valid");
+  };
+  let Ok(opening) = session.client_known(id, s.host_key) else {
+    return Err("the key of the host is not valid");
+  };
+  let Some(l) = link.dial(s.address, s.port) else {
+    return Err("no connection to the host");
+  };
+  return Ok(endpoint.client_end(peer.client(l, session.KNOWN, opening)));
+}

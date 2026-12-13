@@ -7,17 +7,19 @@ Usage: emulator_check.py APK HOST OUT_DIR
 HOST is the program of examples/remote/remote_host.fern, built for this
 computer. The emulator reaches the 127.0.0.1 of this computer at 10.0.2.2.
 
-The check starts the host for one session and starts the app with an
+The check starts the host for two sessions and starts the app with an
 invite: the address, the port, the public key and the pairing secret of
 the host. It requires the
-session line of the app with the public key of the host, the stream line,
-and 30 pictures. It requires the picture of the capture source on the
+session line of the app with the public key of the host, the line that
+says the app kept the host, the stream line, and 30 pictures. It requires the picture of the capture source on the
 screen: a column of grey that gets lighter from top to bottom, and the
 white bar. It taps the middle of the picture and presses the key A. Then
-the back key closes the app, and the check requires that the host recorded
-the pairing, the press and the release of the primary button near the
-middle of its display, and the key, and that the host stopped. It fails on
-a crash in logcat.
+the back key closes the app. The check starts the app again with no
+extras. It requires a session with the kept host and 30 pictures, and the
+back key closes the app again. The check requires that the host recorded
+one pairing, two sessions, the press and the release of the primary button
+near the middle of its display, and the key, and that the host stopped. It
+fails on a crash in logcat.
 OUT_DIR gets the frames, logcat and the output of the host.
 """
 
@@ -100,9 +102,33 @@ def check_input(log):
         fail("the host did not get the key A")
 
 
+def watch(public):
+    """Records a failure when the app does not open a session with the host
+    that has the key `public`, or does not show 30 pictures."""
+    if not wait_for(r"remote: window \d+x\d+"):
+        fail("no window line from the app in logcat")
+    m = wait_for(r"remote: session with host ([0-9a-f]{64})")
+    if not m:
+        fail("the app did not open a session")
+    elif m.group(1) != public:
+        fail("the app has a different host key from the key of the host")
+    if not wait_for(r"remote: stream 320x200"):
+        fail("the app did not get the stream of the host")
+    if not wait_for(r"remote: picture \d+ shown (3\d|[4-9]\d|\d{3,}) at", timeout=60):
+        fail("the app did not show 30 pictures")
+
+
+def close():
+    """Closes the app with the back key."""
+    adb("shell", "input", "keyevent", "4")
+    if not wait_for(r"remote: destroyed after \d+ pictures"):
+        fail("the back key did not close the app")
+
+
 def main(apk, host_bin, out):
     subprocess.run(["mkdir", "-p", out], check=True)
-    host = subprocess.Popen([host_bin, "127.0.0.1", "0", HOST_KEY, SECRET, "1"], stdout=subprocess.PIPE, text=True)
+    first = ""
+    host = subprocess.Popen([host_bin, "127.0.0.1", "0", HOST_KEY, SECRET, "2"], stdout=subprocess.PIPE, text=True)
     try:
         port = line(host, "listening")
         public = line(host, "key")
@@ -113,17 +139,9 @@ def main(apk, host_bin, out):
         adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity",
             "-e", "invite", shlex.quote(invite))
 
-        if not wait_for(r"remote: window \d+x\d+"):
-            fail("no window line from the app in logcat")
-        m = wait_for(r"remote: session with host ([0-9a-f]{64})")
-        if not m:
-            fail("the app did not open a session")
-        elif m.group(1) != public:
-            fail("the app has a different host key from the key of the host")
-        if not wait_for(r"remote: stream 320x200"):
-            fail("the app did not get the stream of the host")
-        if not wait_for(r"remote: picture \d+ shown (3\d|[4-9]\d|\d{3,}) at", timeout=60):
-            fail("the app did not show 30 pictures")
+        watch(public)
+        if not wait_for(r"remote: kept the host"):
+            fail("the app did not keep the host")
 
         width, height, bar, greys = picture(out, "picture")
         if bar < MIN_ROWS:
@@ -135,18 +153,24 @@ def main(apk, host_bin, out):
         adb("shell", "input", "keyevent", "KEYCODE_A")
         time.sleep(2)
 
-        adb("shell", "input", "keyevent", "4")
-        if not wait_for(r"remote: destroyed after \d+ pictures"):
-            fail("the back key did not close the app")
+        close()
+        first = logcat()
+        adb("logcat", "-c")
+
+        adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
+        if not wait_for(r"remote: the kept host"):
+            fail("the app did not start a session with the kept host")
+        watch(public)
+        close()
         try:
             rest, _ = host.communicate(timeout=20)
         except subprocess.TimeoutExpired:
-            fail("the host did not stop after the session")
+            fail("the host did not stop after the two sessions")
             host.kill()
             rest, _ = host.communicate()
         Path(out, "host.txt").write_text(rest)
-        if "paired " not in rest or "ended " not in rest:
-            fail("the host did not record the pairing and the end of the session")
+        if rest.count("paired ") != 1 or rest.count("ended ") != 2:
+            fail("the host did not record one pairing and two sessions")
         elif host.returncode != 0:
             fail(f"the host stopped with status {host.returncode}")
         check_input(rest)
@@ -154,7 +178,7 @@ def main(apk, host_bin, out):
         if host.poll() is None:
             host.kill()
 
-    log = logcat()
+    log = first + logcat()
     with open(f"{out}/logcat.txt", "w") as f:
         f.write(log)
     for found in crashes(log):

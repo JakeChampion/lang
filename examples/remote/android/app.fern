@@ -5,12 +5,16 @@
 // IP address, `port` is a port, and `secret` is the pairing secret as 64
 // hexadecimal digits. With an invite, the app ends a session with a host
 // that does not have the key of the invite.
+// After a pairing, the app keeps its key and the key and the address of the
+// host in a file that Android Keystore seals. A start with no extras is a
+// session with the kept host, and it is not a pairing.
 // The app pairs with the host and shows its pictures. A touch on the
 // picture moves the pointer of the host and presses its primary button,
 // and the keys of a keyboard go to the host. The back key closes the app.
 // Each change of the session writes a line to logcat.
 import "std/android";
 import "std/android/draw";
+import "std/android/keystore";
 import "std/android/launch";
 import "std/hex";
 import "std/log";
@@ -18,6 +22,7 @@ import "std/rand";
 import "../endpoint";
 import "../session";
 import "./input";
+import "./kept";
 import "./screen";
 import "./settings";
 
@@ -27,7 +32,12 @@ const STEP_MS: i32 = 4;
 // The app logs one picture of this number.
 const LOG_EACH: i64 = 30i64;
 
-struct App { ctx: usize, window: usize, wanted: settings.Settings, end: endpoint.ClientEnd, pad: input.Pad, drawn: i64, open: boolean, streams: boolean, over: boolean }
+// The alias of the key in Android Keystore that seals the kept host.
+const ALIAS: string = "fern-remote";
+
+// `key` is the private key of the client. With `pairs`, the session is a
+// pairing, and the app keeps the host when the session opens.
+struct App { ctx: usize, window: usize, wanted: settings.Settings, key: u8[], pairs: boolean, end: endpoint.ClientEnd, pad: input.Pad, drawn: i64, open: boolean, streams: boolean, over: boolean }
 
 // The state of an app that has no session: it shows `why`.
 struct Idle { ctx: usize, window: usize, why: string }
@@ -47,18 +57,69 @@ function wanted(ctx: usize): Result[settings.Settings, string] {
   return settings.parse(android.intent_extra(ctx, "host"), android.intent_extra(ctx, "port"), android.intent_extra(ctx, "secret"));
 }
 
-function start(ctx: usize): Result[(settings.Settings, endpoint.ClientEnd), string] {
-  let w = wanted(ctx)?;
-  let end = settings.pair(w, rand.bytes(session.KEY_LEN))?;
-  return Ok((w, end));
+// The file of the kept host, or "" when the app has no directory for it.
+function kept_path(ctx: usize): string {
+  let dir = android.no_backup_dir(ctx);
+  if (dir == "") {
+    return "";
+  }
+  return dir + "/host";
+}
+
+function kept_host(ctx: usize): Option[kept.Kept] {
+  let Ok(sealed) = read_file_bytes(kept_path(ctx)) else {
+    return None;
+  };
+  let Ok(bytes) = keystore.open(android.env(ctx), ALIAS, sealed) else {
+    return None;
+  };
+  return kept.parse(bytes);
+}
+
+function keep(ctx: usize, k: kept.Kept): Result[void, string] {
+  let e = android.env(ctx);
+  if let Err(err) = keystore.ensure_key(e, ALIAS) {
+    return Err(err.text);
+  }
+  let sealed = match (keystore.seal(e, ALIAS, k.bytes())) {
+    Ok(sealed) => sealed,
+    Err(err) => {
+      return Err(err.text);
+    },
+  };
+  if (write_file_bytes(kept_path(ctx), sealed).is_err()) {
+    return Err("the file was not written");
+  }
+  return Ok(());
+}
+
+// The session that the Intent asks for. With no extras, the session is
+// with the kept host.
+function start(ctx: usize): Result[App, string] {
+  let asked = android.intent_extra(ctx, "invite") != "" || android.intent_extra(ctx, "host") != "";
+  if (asked) {
+    let w = wanted(ctx)?;
+    let key = rand.bytes(session.KEY_LEN);
+    let end = settings.pair(w, key)?;
+    return Ok(app(ctx, w, key, true, end));
+  }
+  let Some(k) = kept_host(ctx) else {
+    return Err("no invite and no kept host");
+  };
+  log.info("remote: the kept host");
+  let end = settings.known(k.settings(), k.key)?;
+  return Ok(app(ctx, k.settings(), k.key, false, end));
+}
+
+function app(ctx: usize, wanted: settings.Settings, key: u8[], pairs: boolean, own end: endpoint.ClientEnd): App {
+  return App { ctx: ctx, window: 0 as usize, wanted: wanted, key: key, pairs: pairs, end: end, pad: input.pad(), drawn: 0i64, open: false, streams: false, over: false };
 }
 
 function app_main(ctx: usize): usize {
   match (start(ctx)) {
-    Ok((wanted, end)) => {
+    Ok(first) => {
       log.info("remote: connecting");
       android.keep_screen_on(ctx, true);
-      let first = App { ctx: ctx, window: 0 as usize, wanted: wanted, end: end, pad: input.pad(), drawn: 0i64, open: false, streams: false, over: false };
       let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => timeout(s));
       log.info("remote: destroyed after " + last.end.viewer.shown.to_string() + " pictures");
       last.end.close();
@@ -185,7 +246,7 @@ function send(own s: App, messages: [u8[]]): App {
   if (messages.len() == 0 || s.over) {
     return s;
   }
-  return App { ctx: s.ctx, window: s.window, wanted: s.wanted, end: deliver(s.end, messages), pad: s.pad, drawn: s.drawn, open: s.open, streams: s.streams, over: false };
+  return App { ctx: s.ctx, window: s.window, wanted: s.wanted, key: s.key, pairs: s.pairs, end: deliver(s.end, messages), pad: s.pad, drawn: s.drawn, open: s.open, streams: s.streams, over: false };
 }
 
 // Steps the session, writes its changes to logcat, and draws a new
@@ -201,15 +262,27 @@ function poll(own s: App): App {
   let open = s.open;
   let streams = s.streams;
   let wanted = s.wanted;
+  let key = s.key;
+  let pairs = s.pairs;
   let end = s.end.step();
   if (!open && end.peer.open()) {
     if (!wanted.expects(end.peer.remote_key())) {
-      log.info("remote: the host does not have the key of the invite");
+      log.info("remote: the host does not have the expected key");
       android.keep_screen_on(ctx, false);
-      return App { ctx: ctx, window: window, wanted: wanted, end: end, pad: pad, drawn: drawn, open: false, streams: streams, over: true };
+      return App { ctx: ctx, window: window, wanted: wanted, key: key, pairs: pairs, end: end, pad: pad, drawn: drawn, open: false, streams: streams, over: true };
     }
     log.info("remote: session with host " + hex.encode(end.peer.remote_key()));
     open = true;
+    if (pairs) {
+      match (keep(ctx, kept.Kept { key: key, host_key: end.peer.remote_key(), address: wanted.address, port: wanted.port })) {
+        Ok(_) => {
+          log.info("remote: kept the host");
+        },
+        Err(why) => {
+          log.info("remote: did not keep the host: " + why);
+        }
+      }
+    }
   }
   if (!streams && end.viewer.greeted) {
     log.info("remote: stream " + end.viewer.format.width.to_string() + "x" + end.viewer.format.height.to_string());
@@ -220,7 +293,7 @@ function poll(own s: App): App {
     log.info("remote: ended with error " + end.viewer.error.to_string());
     android.keep_screen_on(ctx, false);
   }
-  let next = App { ctx: ctx, window: window, wanted: wanted, end: end, pad: pad, drawn: drawn, open: open, streams: streams, over: over };
+  let next = App { ctx: ctx, window: window, wanted: wanted, key: key, pairs: pairs, end: end, pad: pad, drawn: drawn, open: open, streams: streams, over: over };
   if (next.end.viewer.shown == drawn && !over) {
     return next;
   }

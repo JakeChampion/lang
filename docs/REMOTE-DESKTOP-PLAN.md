@@ -304,7 +304,9 @@ Mac comes first, because CI can test it today.
    and checks the key of the host. It does not read the QR code. The host
    announces itself with `std/mdns` (`examples/remote/discovery.fern`), and
    `remote_find.fern` shows the hosts of the local link. The client for
-   Android does not ask for hosts.
+   Android does not ask for hosts. It keeps its key and its host in a file
+   that Android Keystore seals (`examples/remote/android/kept.fern`), so a
+   later start is not a pairing.
 10. **Measurement and extraction of modules** (M7).
 
 Each acceptance criterion of #19780 needs an Apple Silicon Mac and an

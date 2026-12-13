@@ -1,0 +1,42 @@
+import "std/net";
+import "std/option";
+import "std/test";
+import "std/utf8";
+import "../loopback";
+import "./kept";
+
+const TEXT: string = "fern-remote-kept:1 192.168.43.20 47611 02030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20";
+
+function record(): kept.Kept {
+  return kept.Kept { key: loopback.fill(1), host_key: loopback.fill(2), address: net.ipv4(192, 168, 43, 20), port: 47611 };
+}
+
+function test_bytes(): test.TestOutcome {
+  return test.assert_eq(utf8.from_bytes_lossy(record().bytes()), TEXT);
+}
+
+function test_round_trip(): test.TestOutcome {
+  let Some(k) = kept.parse(record().bytes()) else {
+    return test.fail("the record is not valid");
+  };
+  let s = k.settings();
+  let got = s.address.to_string() + " " + s.port.to_string() + " " + s.secret.len().to_string() + " " + (s.host_key == loopback.fill(2)).to_string() + " " + (k.key == loopback.fill(1)).to_string();
+  return test.assert_eq(got, "192.168.43.20 47611 0 true true");
+}
+
+function valid(text: string): boolean {
+  return kept.parse(text.as_bytes()).is_some();
+}
+
+function test_records_that_are_not_valid(): test.TestOutcome {
+  let refused = !valid("") && !valid(TEXT.replace("kept:1", "kept:2")) && !valid(TEXT.replace("192.168.43.20", "host.example")) && !valid(TEXT.replace(" 47611 ", " 0 ")) && !valid(TEXT.replace(" 47611 ", " 70000 ")) && !valid(TEXT.replace(" 0203", " 03")) && !valid(TEXT + "01") && !valid(TEXT + " more");
+  return test.assert_eq(valid(TEXT) && refused, true);
+}
+
+function main(): i32 {
+  let r = test.new("examples/remote/android/kept");
+  r = r.it("bytes", test_bytes);
+  r = r.it("round trip", test_round_trip);
+  r = r.it("records that are not valid", test_records_that_are_not_valid);
+  return r.finish();
+}
