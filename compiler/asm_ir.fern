@@ -10692,7 +10692,7 @@ function ssa_str_eq_test(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, ne: asmcor
     let other = if (lit.other == 0) { a } else { b };
     // An empty literal keeps its length test, which then sets the flags.
     let nbytes = ssa.inline_eq_bytes(lit.text);
-    let chunks = ssa.eq_chunks(lit.text, nbytes, 4, true);
+    let chunks = ssa.eq_chunks(lit.text, nbytes, 4);
     // With `flags`, the last compare of an inline test needs no branch: the
     // test ends at `ne`.
     let last = if (flags && nbytes == lit.text.len()) { chunks.len() - 1 } else { chunks.len() };
