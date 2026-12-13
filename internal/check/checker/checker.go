@@ -6293,6 +6293,22 @@ func (c *checker) stmtExits(s ast.Stmt) bool {
 	return false
 }
 
+// stampLambdaResult gives a lambda with no written result type the result of
+// the function type that its `let` annotates.
+func stampLambdaResult(init ast.Expr, declared ast.Type) {
+	lam, ok := init.(*ast.Lambda)
+	if !ok || !lam.ReturnUnannotated {
+		return
+	}
+	ft, ok := declared.(*ast.FuncType)
+	if !ok || ft.Result == nil {
+		return
+	}
+	lam.ReturnType = ft.Result
+	lam.ReturnOwn = ft.ResultOwn
+	lam.ReturnUnannotated = false
+}
+
 func isVoidReturn(t ast.Type) bool {
 	if t == nil {
 		return true
@@ -10414,6 +10430,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			}
 		}
 		unannotated := n.Type == nil
+		stampLambdaResult(n.Init, n.Type)
 		c.setElemHintFor(n.Init, n.Type)
 		c.expectedType = n.Type
 		if call, ok := n.Init.(*ast.Call); ok && unannotated {

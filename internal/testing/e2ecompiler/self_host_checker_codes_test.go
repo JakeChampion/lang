@@ -3185,6 +3185,17 @@ function main(): i32 { return 0; }
 		{"e109-new-cell-of-an-own-parameter-ok", "function f(own w: Writer): Cell[Writer] { return cell_new(w); }\nfunction main(): i32 { return 0; }\n", nil},
 		{"e109-cell-that-stays-in-the-function-ok", "function f(w: Writer): i32 { let c = cell_new(w); return c.get().fd; }\nfunction main(): i32 { return 0; }\n", nil},
 		{"e109-cell-of-data-ok", "function peek(c: Cell[i32]): i32 { return c.get(); }\nfunction f(n: i32): i32 { let c = cell_new(n); return peek(c); }\nfunction main(): i32 { return 0; }\n", nil},
+		{"let-fn-type-gives-lambda-result", "function main(): i32 { let f: (i32) => i64 = (x: i32) => x; return 0; }\n", nil},
+		{"let-fn-type-gives-lambda-result-block-body", "function main(): i32 { let f: (i32) => i64 = (x: i32) => { return x; }; return 0; }\n", nil},
+		{"let-fn-type-gives-lambda-result-refused-value", "function main(): i32 { let f: (i32) => string = (x: i32) => x; return 0; }\n", []string{"E002"}},
+		{"let-fn-type-gives-lambda-result-void", "function main(): i32 { let f: (i32) => void = (x: i32) => x; return 0; }\n", []string{"E002"}},
+		{"let-fn-type-gives-lambda-result-not-nested", "function main(): i32 { let f: (i32) => (i32) => i64 = (x: i32) => (y: i32) => y; return 0; }\n", []string{"E002"}},
+		{"let-fn-type-gives-lambda-result-missing-return", "function main(): i32 { let f: (i32) => i64 = (x: i32) => { print(\"a\"); }; return 0; }\n", []string{"E052"}},
+		{"let-fn-type-keeps-written-lambda-result", "function main(): i32 { let f: (i32) => i64 = (x: i32): i32 => x; return 0; }\n", []string{"E003"}},
+		{"let-fn-type-array-element-keeps-own-result", "function main(): i32 { let fs: ((i32) => i64)[] = [(x: i32) => x]; return 0; }\n", []string{"E003"}},
+		{"let-once-fn-type-gives-lambda-result", "function main(): i32 { let f: once (i32) => i64 = once (x: i32) => x; return 0; }\n", nil},
+		{"let-once-fn-type-gives-lambda-result-refused-value", "function main(): i32 { let f: once (i32) => string = once (x: i32) => x; return 0; }\n", []string{"E002"}},
+		{"let-once-fn-type-gives-lambda-result-void", "function main(): i32 { let f: once (i32) => void = once (x: i32) => x; return 0; }\n", []string{"E002"}},
 	}
 	// The symbol of each generic builtin method (#15210).
 	for _, name := range []string{"Array_len", "Array_push", "Array_set", "Array_swap", "Array_truncate", "Cell_get", "Cell_replace", "Cell_set", "Map_clear", "Map_contains", "Map_get", "Map_get_or", "Map_keys", "Map_len", "Map_remove", "Map_set", "Map_values", "slice_len"} {

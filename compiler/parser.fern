@@ -5911,7 +5911,7 @@ function parse_let_value(p: Par, name: string, vline: i32, vcol: i32): (ast.Stmt
   }
   p = p.end_of(init_expr);
   if (!p.verbatim) {
-    init_expr = stamp_lambda_ret(init_expr, v_fn_ret);
+    init_expr = stamp_lambda_ret(init_expr, let_fn_result(type_name, v_fn_ret));
     init_expr = stamp_value_block_ret(init_expr, type_name);
   }
   let id = p.decl_count + 1;
@@ -13311,6 +13311,14 @@ function irt_param_type(params: ast.ParamDecl[], name: string): string {
     }
   }
   return "";
+}
+
+// A `once` function type keeps its whole spelling and carries no fn_ret.
+function let_fn_result(type_name: string, fn_ret: string): string {
+  if (fn_ret.len() > 0 || once_fn_body(type_name).len() == 0) {
+    return fn_ret;
+  }
+  return render_type_ref(ref_fn_result(parse_type_ref(type_name)));
 }
 
 function stamp_lambda_ret(e: ast.Expr, fn_ret: string): ast.Expr {
