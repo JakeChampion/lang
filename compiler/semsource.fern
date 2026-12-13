@@ -3218,6 +3218,11 @@ function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Stat
   if (typeinfo.is_void(shape.result) && !statement) {
     return refused(s, "unsupported void call");
   }
+  for arm in arms {
+    if (counts_an_operand(s.contracts.list[ssasem.find_contract(s.contracts, arm)])) {
+      return consuming_dyn_call(c, recv, arms, shape, s);
+    }
+  }
   let params: typeinfo.Type[] = [receiver];
   let modes: i32[] = [ssaunits.borrow_mode()];
   let i = 1;
@@ -3251,17 +3256,92 @@ function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Stat
   return define(s, ssasem.call(), run, 0, contract.name, contract.result);
 }
 
+function counts_an_operand(c: ssasem.Contract): boolean {
+  for m in c.modes {
+    if (m == ssaunits.counted_mode()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A dyn call to a method that takes an operand tests the concrete type and
+// calls its arm directly, so each operand moves as in a static call.
+function consuming_dyn_call(c: ast.ExprCall, recv: i32, arms: string[], shape: ssasem.Contract, s: State): Value {
+  let args: i32[] = [];
+  for i in 0..c.args.len() {
+    let v = expr(c.args[i], s, shape.params[i + 1]);
+    s = v.s;
+    if (!s.ok) {
+      return v;
+    }
+    if (!semtypes.equal(s.values[v.id], shape.params[i + 1])) {
+      return refused(s, "call argument type");
+    }
+    args = args.append(v.id);
+  }
+  let join = s.next_block;
+  s = State { ...s, next_block: join + 1 };
+  let froms: i32[] = [];
+  let results: i32[] = [];
+  for arm in arms {
+    let contract = s.contracts.list[ssasem.find_contract(s.contracts, arm)];
+    let name = dyn_shape(s, contract.params[0]);
+    if (name == "") {
+      return refused(s, "dyn method implementation consumes an operand of a type with no shape: " + arm);
+    }
+    let pred = s.cur.id;
+    let hit = s.next_block;
+    s = State { ...s, next_block: hit + 2 };
+    let test = define(s, ssasem.dyn_is(), [recv], 0, name, typeinfo.t_bool());
+    s = terminate(test.s, ssa.t_brif(test.id, hit, hit + 1));
+    let narrowed = define(open(s, hit, [pred]), ssasem.dyn_as(), [recv], 0, name, contract.params[0]);
+    s = narrowed.s;
+    if (ssasem.find_contract_in(s.calls, contract.name) < 0) {
+      s = State { ...s, calls: s.calls.append(contract) };
+    }
+    let ids: i32[] = [narrowed.id];
+    for i in 0..args.len() {
+      let lent = lend(Value { s: s, id: args[i] }, contract.params[i + 1], contract.modes[i + 1], keeps(s, contract, i + 1));
+      s = lent.s;
+      ids = ids.append(lent.id);
+    }
+    let r = define(s, ssasem.call(), ids, 0, contract.name, contract.result);
+    froms = froms.append(r.s.cur.id);
+    results = results.append(r.id);
+    s = open(terminate(r.s, ssa.t_br(join)), hit + 1, [pred]);
+  }
+  s = open(terminate(s, ssa.t_unreachable()), join, froms);
+  if (typeinfo.is_void(shape.result)) {
+    return unit_value(s);
+  }
+  return define(s, ssa.PHI, results, 0, "", shape.result);
+}
+
+// The name that dyn_is and dyn_as test for a concrete type, or "" when its
+// box carries no shape.
+function dyn_shape(s: State, t: typeinfo.Type): string {
+  if let typeinfo.TypeStruct(r) = t {
+    if (r.args.len() == 0) {
+      return r.name;
+    }
+  }
+  let u = typeinfo.union_name(t);
+  if (u != "" && union_layout(s, u) == semrecords.layout_variant()) {
+    return u;
+  }
+  if (ssasem.dyn_scalar(t)) {
+    return typeinfo.spelling(t);
+  }
+  return "";
+}
+
 function dyn_arm_error(c: ssasem.Contract, first: ssasem.Contract): string {
   if (ssasem.contract_variables(c).len() > 0) {
     return "dyn method implementation is generic";
   }
   if (c.params.len() == 0) {
     return "dyn method implementation takes no receiver";
-  }
-  for m in c.modes {
-    if (m == ssaunits.counted_mode()) {
-      return "dyn method implementation consumes an operand";
-    }
   }
   if (first.name == "") {
     return "";

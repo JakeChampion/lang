@@ -62,7 +62,7 @@ function main(): i32 { print(inner(A { v: 1 })); return 0; }`},
 struct A { v: i32 }
 impl Named for A { function (self: Self) name(): string { return "a"; } }
 function inner[U: Named](x: U): string { return x.name(); }
-function outer[T](x: T): string { return inner(x); }
+function outer[T: Named](x: T): string { return inner(x); }
 function main(): i32 { print(outer(A { v: 1 })); return 0; }`},
 		{"an unbounded generic is not asked to satisfy anything", `function id[T](x: T): T { return x; }
 struct S { v: i32 }
@@ -89,11 +89,11 @@ function main(): i32 { print(outer(B { v: 1 })); print(outer(B { v: 2 })); print
 		t.Fatal("accepted; want diagnostics")
 	}
 	msg := err.Error()
-	if n := strings.Count(msg, "U = B does not implement"); n != 1 {
-		t.Errorf("the B violation is reported %d times, want 1:\n%s", n, msg)
+	if n := strings.Count(msg, "U = T does not implement"); n != 1 {
+		t.Errorf("the violation in outer is reported %d times, want 1:\n%s", n, msg)
 	}
-	if !strings.Contains(msg, "U = C does not implement") {
-		t.Errorf("the C violation is missing:\n%s", msg)
+	if strings.Contains(msg, "U = B") || strings.Contains(msg, "U = C") {
+		t.Errorf("an instance of outer reports the violation again:\n%s", msg)
 	}
 }
 

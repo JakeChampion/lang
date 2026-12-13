@@ -14,7 +14,7 @@ function take(own r: Res): Option[Res] {
 
 function keep(own h: Holder): i32 {
   if let Some(r) = h.job {
-    return r.v;
+    return value(r);
   }
   return 0;
 }
@@ -36,4 +36,8 @@ function run(own h: Holder, e: Ev): i32 {
 
 function main(): i32 {
   return run(Holder { job: Some(Res { v: 3 }), n: 1 }, Go);
+}
+
+function value(own r: Res): i32 {
+  return r.v;
 }

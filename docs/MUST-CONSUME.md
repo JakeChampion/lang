@@ -56,9 +56,17 @@ allow-list in `parseAttribute`). A checked binding of a marked type requires
 Intra-procedural, conservative, no false negatives on the shapes
 it claims:
 
-1. Walk each function. For each local binding / parameter whose
-   type is marked: require every path from the binding site to
-   function exit to contain ≥1 consuming use of the binding.
+1. Walk each function. For each local binding whose type carries an
+   obligation, and each parameter whose type is marked: require every
+   path from the binding site to function exit to contain ≥1 consuming
+   use of the binding.
+   A marked type carries an obligation. An array, a tuple, an `Option`
+   or a `Result` with a part that carries one carries it also.
+   A binding of a destructuring `let` is a binding of this kind. A
+   binding of a match on an array, a tuple, an `Option` or a `Result` is
+   one also. A `?` that can return before a call takes the binding is
+   an exit, and so is a `return` in a loop body. A call to a function
+   that never returns, such as `exit`, ends the path.
    Implemented as the same style of conservative divergence-aware
    walk as `slc_walk` in `compiler/checker.fern` — if/match arms
    each checked, loops treated conservatively (a consuming use
@@ -82,12 +90,16 @@ it claims:
    A derived method that reads a value of the type cannot consume it,
    so `@must_consume` with such a derive is `P001`. `cmp.Default` and
    `json.FromJson` make a value and read none, so they can apply.
-3. Storing into an UNMARKED container is reported as a violation
-   at the store site ("obligation laundered into unmarked type") —
-   this keeps slice 1 sound without inter-type obligation flow.
-   One array literal is not a store: an array literal that is an
-   argument of a call goes to the callee with the obligation of
-   each element, as in `async.gather([a, b])`.
+3. A store of a marked binding into an UNMARKED struct or enum is
+   reported as a violation at the store site ("obligation laundered
+   into unmarked type"). An array, a tuple, an `Option` and a `Result`
+   are not unmarked containers: they carry the obligation (rule 1), so
+   `let fs: Future[i32][] = [a, b];` makes a binding that each path
+   must consume. One binding in two elements of one literal is a
+   violation. A value that no binding holds is a violation where a
+   statement or a field read drops it. A value with an obligation that
+   goes into a `dyn` value is a violation too: the `dyn` value cannot
+   carry it.
 4. Closures capturing a marked value: violation in slice 1
    (capture semantics for obligations need design; forbid first).
    One closure carries its captures: a closure that is a payload of
@@ -154,8 +166,16 @@ only the results threaded back through the value
 - Inter-procedural obligation summaries ("this callee consumes
   arg 2") — every call transfers in slice 1, which matches RC
   ownership-transfer semantics anyway.
-- Obligation-carrying containers (marked-inside-unmarked) —
-  rule 3 rejects instead of tracking.
+- Obligation-carrying user types (marked-inside-unmarked struct or
+  enum) — rule 3 rejects a marked binding instead of tracking. A
+  container binding, or a value that no binding holds, goes into an
+  unmarked struct or enum without a check. Applications keep a `Worker`
+  in a state struct for a long time, and each reader of that struct
+  borrows it. Marking the struct needs a borrow that does not consume,
+  which slice 1 does not have.
+- Parameters of a container type, such as `fs: Future[T][]`. A function
+  that spreads the elements over index ranges, as `std/async` does, is
+  correct only by a reason that slice 1 cannot follow.
 - `defer`-based discharge (`defer x.close();` as a consuming use)
   in the E067 obligation walk — requires modelling defer's exit-edge
   semantics there. The `own`-parameter rule (E050/E051) already

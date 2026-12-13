@@ -1,0 +1,1 @@
+cannot @derive(cmp.Eq) for Handler: field run of type (i32) => i32 does not implement cmp.Eq, and no module can implement it for that type

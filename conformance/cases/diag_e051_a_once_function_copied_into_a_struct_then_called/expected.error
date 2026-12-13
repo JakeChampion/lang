@@ -1,0 +1,2 @@
+E051
+a copy of a `once` function moves it: copy "k" only at its last use

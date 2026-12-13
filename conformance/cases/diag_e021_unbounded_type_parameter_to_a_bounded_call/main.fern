@@ -1,0 +1,19 @@
+// A generic body is checked once, for every type argument. A type parameter
+// without the bound cannot go where the bound is required, even though no
+// call of `describe` gives it a type that lacks the trait.
+
+trait Show {
+  function (s: Self) show(): string;
+}
+
+function shown[T: Show](x: T): string {
+  return x.show();
+}
+
+function describe[T](x: T): string {
+  return shown(x);
+}
+
+function main(): i32 {
+  return 0;
+}

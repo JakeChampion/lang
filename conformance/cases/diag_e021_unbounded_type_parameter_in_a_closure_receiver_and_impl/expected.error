@@ -1,0 +1,1 @@
+type argument T = T does not implement trait Show required by shown: add the bound [T: Show]
