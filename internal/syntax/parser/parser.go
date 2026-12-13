@@ -1972,6 +1972,10 @@ func (p *parser) parseLocalFunction() (ast.Stmt, error) {
 		p.errors = append(p.errors, p.errorf(fn.P,
 			"function %q has no body (only @import functions may omit a body)", fn.Name))
 	}
+	if len(fn.TypeParams) > 0 {
+		p.errors = append(p.errors, p.errorfCode(fn.P, "P001",
+			"nested function %q declares type parameters: declare a generic function at the top level", fn.Name))
+	}
 	fn.IsLocal = true
 	return fn, nil
 }

@@ -3952,6 +3952,16 @@ func TestTraitDefaultOwnTypeParams(t *testing.T) {
 	}
 }
 
+func TestNestedFunctionDeclaresNoTypeParameters(t *testing.T) {
+	_, err := Parse(`function outer(): i32 { function inner[T](y: T): T { return y; } return inner(1); }`)
+	if err == nil || !strings.Contains(err.Error(), `nested function "inner" declares type parameters`) {
+		t.Errorf("nested generic function: got %v", err)
+	}
+	if _, err := Parse(`function outer(): i32 { function inner(y: i32): i32 { return y; } return inner(1); }`); err != nil {
+		t.Errorf("nested function: %v", err)
+	}
+}
+
 func TestLaneTypeKeywords(t *testing.T) {
 	prog, err := Parse(`function f(a: f64x2, c: u8x16, d: i8x16, e: u16x8, g: i16x8, h: u32x4, k: i32x4, m: u64x2, n: i64x2): f32x4 { let b: f32x4 = __f32x4_splat(1.0); return b; }`)
 	if err != nil {

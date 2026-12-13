@@ -6407,6 +6407,9 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
       }
       return (s_unknown_at(decl_fault(malformed_fn_decl_message()), fr_func.line, fr_func.col), p);
     }
+    if (fr_func.all_type_params.len() > 0) {
+      return (s_unknown_at(decl_fault("nested function \"" + fr_func.name + "\" declares type parameters: declare a generic function at the top level"), fr_func.line, fr_func.col), p);
+    }
     let lam = astbuild.e_lambda_at(fr_func.params, fr_func.ret_type, fr_func.body, ast.ORIGIN_NESTED_FN, fr_func.line, fr_func.col, fr_func.ret_fn_ret, fr_func.ret_fn_param_types, fr_func.ret_own);
     if (p.verbatim) {
       return (astbuild.s_var_at(fr_func.name, "@fndecl", lam, fr_func.line, fr_func.col), p);
@@ -7510,7 +7513,7 @@ function parse_type_param_list(p: Par): (TpList, Par) {
     }
     let tpname = p.peek_ident();
     if (tpname.len() == 0) {
-      p = p.advance();
+      p = Par { ...p, type_errs: p.type_errs.append(s_unknown(p, decl_fault("expected a name, got " + tok_desc(p.peek())))) }.advance();
       continue;
     }
     p = p.advance();
