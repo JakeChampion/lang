@@ -146,13 +146,13 @@ profile/x86-64-linux/http_hello.diagnostic.bytes	197928
 profile/x86-64-linux/http_hello.diagnostic.emit	23071
 profile/x86-64-linux/http_hello.diagnostic.ir	71310056
 profile/x86-64-linux/http_hello.hardened.bytes	89472
-profile/x86-64-linux/http_hello.hardened.emit	19716
+profile/x86-64-linux/http_hello.hardened.emit	19498
 profile/x86-64-linux/http_hello.hardened.ir	28598567
 profile/x86-64-linux/http_hello.minimal.bytes	63216
 profile/x86-64-linux/http_hello.minimal.emit	15032
 profile/x86-64-linux/http_hello.minimal.ir	23380344
 profile/x86-64-linux/http_hello.safe.bytes	84736
-profile/x86-64-linux/http_hello.safe.emit	19293
+profile/x86-64-linux/http_hello.safe.emit	19074
 profile/x86-64-linux/http_hello.safe.ir	21396352
 profile/x86-64-linux/int_loop.diagnostic.bytes	9168
 profile/x86-64-linux/int_loop.diagnostic.emit	853
