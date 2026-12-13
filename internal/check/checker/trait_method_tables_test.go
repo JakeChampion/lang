@@ -203,6 +203,20 @@ function main(): i32 { let p = P { x: 1 }; return p.go(); }`,
 	}
 }
 
+func TestTwoBoundsThatGiveOneAssociatedFunctionAreAmbiguous(t *testing.T) {
+	err := checkSource(t, `trait A { function make(): Self; }
+trait B { function make(): Self; }
+function f[T: A + B](): T { return T.make(); }
+function main(): i32 { return 0; }`)
+	var errs diag.Errors
+	if !errors.As(err, &errs) || len(errs) != 1 {
+		t.Fatalf("want one E074, got %v", err)
+	}
+	if want := `ambiguous associated function "make" on type parameter T: provided by trait A and trait B`; !strings.Contains(errs[0].Error(), want) {
+		t.Errorf("E074 text is missing %q:\n%v", want, errs[0])
+	}
+}
+
 func TestAmbiguousCallSiteNamesBothTraitsAndPositions(t *testing.T) {
 	err := checkSource(t, `struct P { x: i32 }
 trait A { function (self: Self) go(): i32; }

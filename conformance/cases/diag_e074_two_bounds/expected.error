@@ -1,0 +1,2 @@
+ambiguous method "scale" on type parameter T: provided by trait Meters and trait Label
+ambiguous associated function "make" on type parameter T: provided by trait Small and trait Large
