@@ -3990,7 +3990,7 @@ function scalar_binding_name(pattern: ast.PatVariant, whole: typeinfo.Type, s: S
   if (pattern.scalar_binding) {
     return pattern.type_name;
   }
-  if (!pattern.bare_name || !is_primitive_type(whole) || s.has_struct(pattern.type_name) || s.has_union(pattern.type_name) || parser.builtin_enum_of(pattern.type_name).len() > 0) {
+  if (!pattern.bare_name || !is_primitive_type(whole) && lit_id(whole) < 0 || s.has_struct(pattern.type_name) || s.has_union(pattern.type_name) || parser.builtin_enum_of(pattern.type_name).len() > 0) {
     return "";
   }
   if let Some(_) = s.lookup_variant(pattern.type_name) {

@@ -1407,6 +1407,14 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 		acc, t := c.litTreeLocals(x.Then, acc)
 		acc, f := c.litTreeLocals(x.Else, acc)
 		return acc, t && f
+	case *ast.MatchExpr:
+		all := len(x.Arms) > 0
+		for _, arm := range x.Arms {
+			var open bool
+			acc, open = c.litTreeLocals(arm.Body, acc)
+			all = all && open
+		}
+		return acc, all
 	case *ast.BlockExpr:
 		if x.Tail != nil {
 			return c.litTreeLocals(x.Tail, acc)
@@ -1470,6 +1478,14 @@ func (c *checker) litFloatTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, 
 		acc, t := c.litFloatTreeLocals(x.Then, acc)
 		acc, f := c.litFloatTreeLocals(x.Else, acc)
 		return acc, t && f
+	case *ast.MatchExpr:
+		all := len(x.Arms) > 0
+		for _, arm := range x.Arms {
+			var open bool
+			acc, open = c.litFloatTreeLocals(arm.Body, acc)
+			all = all && open
+		}
+		return acc, all
 	case *ast.BlockExpr:
 		if x.Tail != nil {
 			return c.litFloatTreeLocals(x.Tail, acc)

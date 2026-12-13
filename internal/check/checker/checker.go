@@ -10703,6 +10703,8 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				c.litLocalOf[n].float = floatLocal
 				if floatLocal {
 					c.linkLitFloatTree(c.litLocalOf[n], n.Init)
+				} else {
+					c.linkLitPart(c.litLocalOf[n], n.Init, n.P)
 				}
 				return
 			}
@@ -11738,6 +11740,9 @@ func (c *checker) settlePolymorphicScrutinee(tag ast.Expr, tagT ast.Type, pats [
 		return tagT
 	}
 	def := c.polymorphicIntDefault(append([]ast.Expr{tag}, pats...)...)
+	if def.Width != 64 && c.openLitScrutinee(tag, tagT) != nil {
+		return tagT
+	}
 	c.settleInt(tag, def)
 	return def
 }
@@ -11792,13 +11797,63 @@ func literalMatchPatternError(tagT ast.Type) string {
 	return fmt.Sprintf("match on non-enum value `%s` only accepts %s", tagT, expected)
 }
 
-func (c *checker) scalarPatternScope(s *scope, name, atBinding string, tagT ast.Type) *scope {
+func (c *checker) scalarPatternScope(s *scope, tag ast.Expr, name, atBinding string, tagT ast.Type) *scope {
 	armScope := newScope(s)
-	armScope.set(name, tagT)
+	c.bindScrutinee(armScope, tag, name, tagT)
 	if atBinding != "" {
-		armScope.set(atBinding, tagT)
+		c.bindScrutinee(armScope, tag, atBinding, tagT)
 	}
 	return armScope
+}
+
+// openLitScrutinee is the open integer literal local that tag reads, or nil.
+func (c *checker) openLitScrutinee(tag ast.Expr, tagT ast.Type) *litLocal {
+	id, ok := tag.(*ast.Ident)
+	if nt, isNum := tagT.(ast.NumberType); !ok || !isNum || !nt.Polymorphic {
+		return nil
+	}
+	if ll := c.litIdents[id]; ll != nil && !ll.fixed && !ll.float {
+		return ll
+	}
+	return nil
+}
+
+// bindScrutinee binds name to the value of the scrutinee tag. A binding of an
+// open literal local takes the width that the local gets.
+func (c *checker) bindScrutinee(sc *scope, tag ast.Expr, name string, tagT ast.Type) {
+	ll := c.openLitScrutinee(tag, tagT)
+	if ll == nil {
+		sc.set(name, tagT)
+		return
+	}
+	c.bindLitPart(ll, &ast.Var{Name: name, Type: tagT, P: tag.Pos()}, sc, func(w ast.Type) { sc.set(name, w) })
+}
+
+// settlePattern settles the literal pattern e to the type of the scrutinee
+// tag. A pattern on an open literal local takes the width that the local gets.
+func (c *checker) settlePattern(tag, e ast.Expr, tagT ast.Type) {
+	if ll := c.openLitScrutinee(tag, tagT); ll != nil {
+		c.afterLitFix(ll, func() { c.settleInt(e, ll.width) })
+		return
+	}
+	c.settleNumeric(e, tagT)
+}
+
+// checkRangeScrutinee reports a range pattern at p on a scrutinee that is not
+// a signed number or a float.
+func (c *checker) checkRangeScrutinee(tag ast.Expr, tagT ast.Type, p ast.Position) {
+	tagNum, tagIsNum := tagT.(ast.NumberType)
+	_, tagIsFloat := tagT.(ast.FloatType)
+	switch {
+	case !tagIsNum && !tagIsFloat:
+		c.errfCode(p, "E035", "range patterns require a numeric scrutinee, got %s", tagT)
+	case !tagIsNum:
+	case c.openLitScrutinee(tag, tagT) != nil:
+		ll := c.openLitScrutinee(tag, tagT)
+		c.afterLitFix(ll, func() { c.checkRangeScrutinee(tag, ll.width, p) })
+	case !tagNum.IsSigned():
+		c.errfCode(p, "E035", "range patterns are not yet supported on an unsigned scrutinee (%s)", tagT)
+	}
 }
 
 func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
@@ -11808,7 +11863,7 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 	for i, arm := range n.Arms {
 		if c.scalarPatternBinding(arm.BareName, arm.VariantName, tagT) {
 			arm.ScalarBinding = arm.VariantName
-			armScope := c.scalarPatternScope(s, arm.ScalarBinding, arm.AtBinding, tagT)
+			armScope := c.scalarPatternScope(s, n.Tag, arm.ScalarBinding, arm.AtBinding, tagT)
 			if arm.Guard == nil {
 				sawWildcard = true
 				if i != len(n.Arms)-1 {
@@ -11847,23 +11902,17 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 		}
 		litT := c.checkExpr(arm.Literal, s)
 		if litT != nil {
-			c.settleNumeric(arm.Literal, tagT)
+			c.settlePattern(n.Tag, arm.Literal, tagT)
 			litT = c.postSettleType(arm.Literal, litT)
 			if !c.assignable(litT, tagT) {
 				c.errfCode(arm.P, "E035", "literal pattern of type %s does not match scrutinee type %s", litT, tagT)
 			}
 		}
 		if arm.RangeHi != nil {
-			tagNum, tagIsNum := tagT.(ast.NumberType)
-			_, tagIsFloat := tagT.(ast.FloatType)
-			if !tagIsNum && !tagIsFloat {
-				c.errfCode(arm.P, "E035", "range patterns require a numeric scrutinee, got %s", tagT)
-			} else if tagIsNum && !tagNum.IsSigned() {
-				c.errfCode(arm.P, "E035", "range patterns are not yet supported on an unsigned scrutinee (%s)", tagT)
-			}
+			c.checkRangeScrutinee(n.Tag, tagT, arm.P)
 			hiT := c.checkExpr(arm.RangeHi, s)
 			if hiT != nil {
-				c.settleNumeric(arm.RangeHi, tagT)
+				c.settlePattern(n.Tag, arm.RangeHi, tagT)
 				hiT = c.postSettleType(arm.RangeHi, hiT)
 				if !c.assignable(hiT, tagT) {
 					c.errfCode(arm.P, "E035", "range pattern bound of type %s does not match scrutinee type %s", hiT, tagT)
@@ -11872,7 +11921,7 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 		}
 		armScope := newScope(s)
 		if arm.AtBinding != "" {
-			armScope.set(arm.AtBinding, tagT)
+			c.bindScrutinee(armScope, n.Tag, arm.AtBinding, tagT)
 		}
 		if arm.Guard != nil {
 			gt := c.checkExpr(arm.Guard, armScope)
@@ -12132,7 +12181,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 	for i, arm := range n.Arms {
 		if c.scalarPatternBinding(arm.BareName, arm.VariantName, tagT) {
 			arm.ScalarBinding = arm.VariantName
-			armScope := c.scalarPatternScope(s, arm.ScalarBinding, arm.AtBinding, tagT)
+			armScope := c.scalarPatternScope(s, n.Tag, arm.ScalarBinding, arm.AtBinding, tagT)
 			if arm.Guard == nil {
 				sawWildcard = true
 				if i != len(n.Arms)-1 {
@@ -12170,23 +12219,17 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 		}
 		litT := c.checkExpr(arm.Literal, s)
 		if litT != nil {
-			c.settleNumeric(arm.Literal, tagT)
+			c.settlePattern(n.Tag, arm.Literal, tagT)
 			litT = c.postSettleType(arm.Literal, litT)
 			if !c.assignable(litT, tagT) {
 				c.errfCode(arm.P, "E035", "literal pattern of type %s does not match scrutinee type %s", litT, tagT)
 			}
 		}
 		if arm.RangeHi != nil {
-			tagNum, tagIsNum := tagT.(ast.NumberType)
-			_, tagIsFloat := tagT.(ast.FloatType)
-			if !tagIsNum && !tagIsFloat {
-				c.errfCode(arm.P, "E035", "range patterns require a numeric scrutinee, got %s", tagT)
-			} else if tagIsNum && !tagNum.IsSigned() {
-				c.errfCode(arm.P, "E035", "range patterns are not yet supported on an unsigned scrutinee (%s)", tagT)
-			}
+			c.checkRangeScrutinee(n.Tag, tagT, arm.P)
 			hiT := c.checkExpr(arm.RangeHi, s)
 			if hiT != nil {
-				c.settleNumeric(arm.RangeHi, tagT)
+				c.settlePattern(n.Tag, arm.RangeHi, tagT)
 				hiT = c.postSettleType(arm.RangeHi, hiT)
 				if !c.assignable(hiT, tagT) {
 					c.errfCode(arm.P, "E035", "range pattern bound of type %s does not match scrutinee type %s", hiT, tagT)
@@ -12195,7 +12238,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 		}
 		armScope := newScope(s)
 		if arm.AtBinding != "" {
-			armScope.set(arm.AtBinding, tagT)
+			c.bindScrutinee(armScope, n.Tag, arm.AtBinding, tagT)
 		}
 		if arm.Guard != nil {
 			gt := c.checkExpr(arm.Guard, armScope)
