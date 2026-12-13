@@ -10500,13 +10500,26 @@ function ssa_release_entry(entry: ssaprepare.ReleaseEntry, lp: string, s: asmcor
 
 // A load of a word, of a tag, of a byte, or of 32 bits with the sign.
 function ssa_load_at(ins: ssa.SInst, a: string, d: string, s: asmcore.EmitState): asmcore.EmitState {
+  if (ins.str == "u8" || ins.str == "i32") {
+    return ssa_narrow_load(ins, a, d, s);
+  }
+  return ssa_mov_rm(s, if (ins.str == "u32") { 32 } else { 64 }, true, d, a, ins.imm);
+}
+
+function ssa_narrow_load(ins: ssa.SInst, a: string, d: string, s: asmcore.EmitState): asmcore.EmitState {
+  let rd = ssa_xreg(d);
+  let ra = ssa_xreg(a);
+  let records = s.records() && rd >= 0 && ra >= 0;
+  if (ins.str == "u8" && records) {
+    return s.bytes(x86_native.x86_rec_movzb_m(rd, ra, ins.imm));
+  }
   if (ins.str == "u8") {
     return s.write("    movzbl " + ssa_mem(a, ins.imm, false) + ", " + ssa_r32(d) + "\n");
   }
-  if (ins.str == "i32") {
-    return s.write("    movslq " + ssa_mem(a, ins.imm, false) + ", " + d + "\n");
+  if (records) {
+    return s.bytes(x86_native.x86_rec_movslq_rm(rd, ra, ins.imm));
   }
-  return ssa_mov_rm(s, if (ins.str == "u32") { 32 } else { 64 }, true, d, a, ins.imm);
+  return s.write("    movslq " + ssa_mem(a, ins.imm, false) + ", " + d + "\n");
 }
 
 function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {

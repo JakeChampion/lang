@@ -1134,12 +1134,6 @@ func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
 			written.Params = append(written.Params, prm.Type)
 		}
 		fn.ImplWritten = written
-		if !assoc && fn.Params[0].Type != nil {
-			if got := ast.SubstSelf(fn.Params[0].Type, implType); got.String() != implType.String() {
-				return nil, nil, p.errorfCode(fn.Params[0].NamePos, "P001",
-					"impl method %q takes a receiver of type %s, not %s: write `Self` or %s", fn.Name, got.String(), implType.String(), implType.String())
-			}
-		}
 		for i := range fn.Params {
 			fn.Params[i].Type = ast.SubstSelf(fn.Params[i].Type, implType)
 		}
@@ -1153,6 +1147,10 @@ func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
 			}
 		} else {
 			recv := fn.Params[0]
+			if recv.Type.String() != implType.String() {
+				return nil, nil, p.errorfCode(recv.NamePos, "P001",
+					"the receiver of impl method %q has type %s, not the type %s of its impl block: write the receiver type as Self", fn.Name, recv.Type, implType)
+			}
 			recv.Type = implType
 			fn.Receiver = &recv
 			fn.Params = fn.Params[1:]
