@@ -9,10 +9,13 @@
 // key of the Android Keystore. It connects to a kept host with no secret,
 // and pairs with another host. It shows the pictures of the host. A touch
 // on the picture moves the pointer of the host and presses its primary
-// button, and the keys of a keyboard go to the host. The back key closes the app.
+// button, and the keys of a keyboard go to the host. A tap of three fingers
+// shows the keyboard of the phone, and its text goes to the host. The back
+// key closes the app.
 // Each change of the session writes a line to logcat.
 import "std/android";
 import "std/android/draw";
+import "std/android/keyboard";
 import "std/android/keystore";
 import "std/android/launch";
 import "std/crypto";
@@ -239,8 +242,24 @@ function step(own s: App, e: android.Event): App {
     android.WindowDestroyed(_) => {
       return App { ...s, window: 0 as usize };
     },
+    android.Tick => {
+      return poll(s);
+    },
+    _ => {
+      return input_step(s, e);
+    }
+  }
+}
+
+// Gives the input messages of a touch, a key, or the keyboard of the phone
+// to the session. A tap of three fingers shows the keyboard of the phone.
+function input_step(own s: App, e: android.Event): App {
+  match (e) {
     android.Touch(action, x, y) => {
       let (pad, messages) = s.pad.touch(place(s), action, x, y);
+      if (pad.asks_keyboard()) {
+        keyboard.show(s.ctx, "", android.INPUT_TEXT, android.ACTION_GO);
+      }
       return send(App { ...s, pad: pad }, messages);
     },
     android.Key(code, action) => {
@@ -252,8 +271,14 @@ function step(own s: App, e: android.Event): App {
       let (pad, messages) = s.pad.char(c);
       return send(App { ...s, pad: pad }, messages);
     },
-    android.Tick => {
-      return poll(s);
+    android.Text(text) => {
+      let (pad, messages) = s.pad.edit(text);
+      return send(App { ...s, pad: pad }, messages);
+    },
+    android.TextAction(_) => {
+      keyboard.set_text(s.ctx, "");
+      let (pad, messages) = s.pad.action();
+      return send(App { ...s, pad: pad }, messages);
     },
     _ => {
       return s;

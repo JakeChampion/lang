@@ -85,7 +85,7 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Window pixels, EGL and GLES, vsync | Present | `Window.lock` and `Window.post` in `std/android`, `std/android/gl`. Example: `examples/android/fluid`. |
 | Touch, with each pointer | Present | `Touch` and `touch_pointers` in `std/android`. |
 | Hardware keys and characters | Present | `Key` and `Char` events in `std/android`. |
-| On-screen keyboard | Partial | `std/android/keyboard` gives the text of a hidden field, not key presses. The client must compare the text with its last value to make key events. |
+| On-screen keyboard | Present | `std/android/keyboard` gives the text of a hidden field, not key presses. `edit` in `examples/remote/android/input.fern` compares the text with its last value to make key and text messages. |
 | Lifecycle, orientation, insets, saved state | Present | `std/android`, `std/android/ui`. |
 | H.264 decode to a surface | Present | `std/android/video`: `open`, `input`, `submit`, `output`, `release`, `set_output_surface`, `flush`. `std/video/nal` converts Annex B and makes the codec configuration. |
 | Low-latency decode | Partial, #19788 | `std/android/video`: `Config` sets `low-latency`, `priority`, `operating-rate` and vendor keys. `open_preferred` prefers a codec with `FEATURE_LowLatency`. `tests/android/video/latency.fern` counts the access units before the first output on the emulator. No run on a physical device is on record. |
@@ -283,9 +283,12 @@ Mac comes first, because CI can test it today.
    record.
 3. **Android input** (M4 client half). `examples/remote/android/input.fern`
    maps a touch to the pointer and the primary button, and a key to its
-   USB HID usage. Two fingers scroll or click the secondary button. Host
-   tests and the emulator lane check it. The keyboard of the phone and the
-   tests with `std/android/ui/sim` are not done.
+   USB HID usage. Two fingers scroll or click the secondary button. A tap
+   of three fingers shows the keyboard of the phone. Each change of its
+   text goes to the host as Backspace keys and text. Host tests and the
+   emulator lane check it. The emulator lane does not type with the
+   keyboard of the phone. The tests with `std/android/ui/sim` are not
+   done.
 4. **Darwin foreign interface** (#19781, #19782, #19783). Compiler work, in
    that order. The `macos-15` lane tests each step.
 5. **`std/objc`** (#19784), then one captured frame from ScreenCaptureKit

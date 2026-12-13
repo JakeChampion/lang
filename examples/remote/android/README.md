@@ -6,14 +6,19 @@ its handshake and its video decoder are Fern code.
 
 - `app.fern` is the app. It reads the host or an invite from the Intent
   that starts it, connects to the host, and draws each picture on the
-  window. The picture keeps its shape. The back key closes the app.
+  window. The picture keeps its shape. A tap of three fingers shows the
+  keyboard of the phone, and the back key hides it. When the keyboard does
+  not show, the back key closes the app.
 - `screen.fern` puts the picture in the window.
 - `input.fern` makes input messages. A finger on the picture moves the
   pointer of the host there. A tap clicks the primary button, and a move of
   more than 16 pixels holds it down. Two fingers that move scroll, and a tap
   of two fingers clicks the secondary button. A key of a keyboard goes to
   the host as its USB HID usage. The character of a key with no usage goes
-  as text.
+  as text. When the text of the keyboard of the phone changes, Backspace
+  removes each character after the common start of the old and the new
+  text. Then the rest of the new text goes as text. A new line goes as
+  Enter, and the action key of the keyboard is Enter.
 - `settings.fern` reads the settings of the connection and starts the
   session: a pairing, or a connection to a kept host.
 - `kept.fern` holds the record of the kept keys, and chooses between a
@@ -84,8 +89,12 @@ it.
 - The app has no middle button. One finger that moves more than 16
   pixels always holds the primary button down, so the pointer cannot move
   with no button down.
-- The app does not show the keyboard of the phone. Keys come from a
-  keyboard that is connected to the phone.
+- The keyboard of the phone sends one Backspace for each Unicode scalar
+  value that it removes. On the host, one Backspace can remove an emoji of
+  more than one scalar value, such as a flag.
+- A change in the middle of the text of the keyboard of the phone removes
+  the text after the change on the host and types it again.
+- The keyboard of the phone can cover a part of the picture.
 - The app steps the session each 4 milliseconds. It does not wait on the
   socket.
 - The app scales the picture on the CPU.
@@ -99,4 +108,7 @@ the two Android ABIs. `emulator_check.py` drives the APK on the emulator of
 `.github/workflows/android.yml` against a host process on the runner, and
 `test_emulator_check.py` tests the assertions of that check. The check
 starts the app three times: with the wrong key of a host, with a pairing,
-and with the kept key.
+and with the kept key. The check does not type with the keyboard of the
+phone: `adb shell input` cannot tap with three fingers, and
+`adb shell input text` sends key events, which the app gets before the
+field of the keyboard.
