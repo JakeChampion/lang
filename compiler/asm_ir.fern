@@ -7214,9 +7214,8 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    cmpq $8, %r8\n    jb " + h_short + "\n");
     s = s.write("    leaq -8(%r8), %r11\n");
     s = s.write(h_loop + ":\n");
-    s = s.write("    cmpq %r11, %r10\n    ja " + h_tail + "\n");
     s = s.write("    xorq (%rax,%r10), %rdx\n    imulq %r9, %rdx\n");
-    s = s.write("    addq $8, %r10\n    jmp " + h_loop + "\n");
+    s = s.write("    addq $8, %r10\n    cmpq %r11, %r10\n    jbe " + h_loop + "\n");
     s = s.write(h_tail + ":\n");
     s = s.write("    cmpq %r8, %r10\n    je " + h_fin + "\n");
     s = s.write("    xorq (%rax,%r11), %rdx\n    imulq %r9, %rdx\n    jmp " + h_fin + "\n");
