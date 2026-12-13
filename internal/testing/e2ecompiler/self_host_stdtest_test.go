@@ -624,6 +624,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"video_audio_clock", langSrcAbs(t, "tests/stdlib/video_audio_clock_test.fern"), ""},
 		{"android_video_source", langSrcAbs(t, "tests/stdlib/android_video_source_test.fern"), ""},
 		{"android_content_read", langSrcAbs(t, "tests/android/video/content_read_test.fern"), ""},
+		{"android_pcm_fit", langSrcAbs(t, "tests/android/video/pcm_fit_test.fern"), ""},
 		{"mp3", langSrcAbs(t, "tests/stdlib/mp3_test.fern"), ""},
 		{"mp3_bits", langSrcAbs(t, "tests/stdlib/mp3_bits_test.fern"), ""},
 		{"mp3_encoder", langSrcAbs(t, "tests/stdlib/mp3_encoder_test.fern"), ""},

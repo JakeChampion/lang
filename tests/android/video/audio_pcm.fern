@@ -12,15 +12,18 @@ pub const MAX_INPUT: i32 = 2097152;
 
 pub const MAX_SAMPLES: i32 = 48000;
 
-function error(value: pcm.AudioError): frame.VideoError {
+pub function error(value: pcm.AudioError): frame.VideoError {
   return match (value) { pcm.Limit => frame.Limit, pcm.Unsupported => frame.Unsupported, pcm.Truncated => frame.Truncated, _ => frame.Header };
 }
 
-pub function decode(input: [u8]): Result[pcm.Block, frame.VideoError] {
+pub function limits(): mp4.Limits {
   let base = mp4.default_limits();
-  let budget = pcm.Limits { max_input_bytes: MAX_INPUT, max_samples: MAX_SAMPLES };
-  let limits = mp4.Limits { ...base, audio: budget, max_tracks: 2, max_packets: 128, max_descriptions: 1, max_edits: 4 };
-  let audio = match (mp4.decode(input, limits)) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
+  return mp4.Limits { ...base, audio: pcm.Limits { max_input_bytes: MAX_INPUT, max_samples: MAX_SAMPLES }, max_tracks: 2, max_packets: 128, max_descriptions: 1, max_edits: 4 };
+}
+
+pub function decode(input: [u8]): Result[pcm.Block, frame.VideoError] {
+  let budget = limits().audio;
+  let audio = match (mp4.decode(input, limits())) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
   if (audio.sample_rate != 48000 || audio.channels != 2 || audio.frames <= 0i64) {
     return Err(frame.Unsupported);
   }
@@ -28,22 +31,26 @@ pub function decode(input: [u8]): Result[pcm.Block, frame.VideoError] {
 }
 
 pub function read(path: string): Result[pcm.Block, frame.VideoError] {
+  return decode(load(path)?);
+}
+
+pub function load(path: string): Result[u8[], frame.VideoError] {
   let Ok(reader) = open_reader(path) else {
     return Err(frame.Platform);
   };
-  let result = read_from(reader);
+  let result = load_from(reader);
   let _ = reader.close();
   return result;
 }
 
-function read_from(reader: Reader): Result[pcm.Block, frame.VideoError] {
+function load_from(reader: Reader): Result[u8[], frame.VideoError] {
   let bytes: u8[] = [];
   while (true) {
     let Ok(chunk) = reader.read_chunk_bytes(4096) else {
       return Err(frame.Platform);
     };
     if (chunk.len() == 0) {
-      return decode(bytes);
+      return Ok(bytes);
     }
     if (chunk.len() > MAX_INPUT - bytes.len()) {
       return Err(frame.Limit);
@@ -52,7 +59,6 @@ function read_from(reader: Reader): Result[pcm.Block, frame.VideoError] {
       bytes = bytes.append(byte);
     }
   }
-  return Err(frame.Truncated);
 }
 
 pub struct Stream { decoder: cursor.Cursor, samples: f32[], first: i32, info: cursor.Info }
@@ -65,8 +71,7 @@ function read_error(value: source.ReadError): frame.VideoError {
 
 function file_limits(): file.Limits {
   let base = file.default_limits();
-  let index = mp4.Limits { ...base.index, audio: pcm.Limits { max_input_bytes: MAX_INPUT, max_samples: MAX_SAMPLES }, max_tracks: 2, max_packets: 128, max_descriptions: 1, max_edits: 4 };
-  return file.Limits { ...base, index: index, input: source.Limits { chunk_size: 4096, max_buffer_bytes: MAX_INPUT }, max_file_bytes: MAX_INPUT as i64, max_metadata_bytes: MAX_INPUT };
+  return file.Limits { ...base, index: limits(), input: source.Limits { chunk_size: 4096, max_buffer_bytes: MAX_INPUT }, max_file_bytes: MAX_INPUT as i64, max_metadata_bytes: MAX_INPUT };
 }
 
 function selected(index: mp4.Index): Result[i32, frame.VideoError] {

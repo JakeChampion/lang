@@ -115,6 +115,34 @@ def native_av_metrics(log):
             'submissions': [{'frames': int(n), 'origin_us': int(at)} for n, at in submissions]}
 
 
+# ISO/IEC 14496-26 permits a 16-bit AAC decoder a peak error of 2^-14 of full scale: two sample units.
+AUDIO_CODEC_PEAK = 2
+
+
+def audio_codec_metrics(log):
+    """MediaCodec decodes the fixture AAC twice, with a flush between, and matches the native PCM."""
+    names = re.findall(r"videotest: audio codec name=(\S+) implementation=(Hardware|Software|Unknown) "
+                       r"attempts=([0-9]+)$", log, re.MULTILINE)
+    require(len(names) == 1, f"audio codec rows: {names}")
+    formats = re.findall(r"videotest: audio codec format rate=([0-9]+) channels=([0-9]+) encoding=([0-9]+)$",
+                         log, re.MULTILINE)
+    require(formats == [("48000", "2", "2")], f"audio codec format: {formats}")
+    passes = re.findall(r"videotest: audio codec pass=([0-9]+) frames=([0-9]+) packets=([0-9]+) lag=(-?[0-9]+) "
+                        r"peak=([0-9]+) rms_milli=([0-9]+)$", log, re.MULTILINE)
+    require([row[0] for row in passes] == ["1", "2"], f"audio codec passes: {passes}")
+    rows = [{"frames": int(row[1]), "packets": int(row[2]), "lag": int(row[3]), "peak": int(row[4]),
+             "rms_milli": int(row[5])} for row in passes]
+    for row in rows:
+        require(row["frames"] == 1024 * row["packets"] and row["frames"] >= fixture.FRAMES, f"audio codec frames: {row}")
+        require(row["lag"] == 0, f"audio codec output is not aligned with the edit list: {row}")
+        require(row["peak"] <= AUDIO_CODEC_PEAK, f"audio codec PCM differs from the native decode: {row}")
+    require(rows[0]["frames"] == rows[1]["frames"] and rows[0]["packets"] == rows[1]["packets"],
+            f"audio codec flush changed the frame count: {rows}")
+    name, implementation, attempts = names[0]
+    return {"decoder": name, "implementation": implementation, "attempts": int(attempts),
+            "format": {"rate": 48000, "channels": 2, "encoding": 2}, "passes": rows}
+
+
 def native_content_metrics(log, expected):
     require(0 < len(expected) <= 2097152, len(expected))
     values = re.findall(r"videotest: native content bytes=([0-9]+) sha256=([0-9a-f]{64})$", log, re.MULTILINE)
@@ -182,6 +210,7 @@ def main(apk, out_dir, content_uri=None, av_path=None, av_uri=None):
             metrics['latency'] = latency_metrics(log)
         if av_path is not None:
             metrics['native_av'] = native_av_metrics(log)
+            metrics['audio_codec'] = audio_codec_metrics(log)
         if content_uri is not None:
             expected = adb('exec-out', 'content', 'read', '--uri', content_uri, binary=True)
             metrics['native_content'] = native_content_metrics(log, expected)
