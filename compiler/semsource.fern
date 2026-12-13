@@ -110,6 +110,7 @@ struct State {
   word_reads: WordRead[],
   tested: Tested[],
   range_proofs: boolean,
+  carried: Cell[CarriedMemo],
 }
 
 // Value `id` is the bits at `shift` of `word`, a shared word of a variant.
@@ -815,7 +816,21 @@ function union_layout(s: State, name: string): i32 {
 // the tag of the box.
 struct CarriedStructs { variants: string[], structs: string[] }
 
+// The carried structs of each union of the module that a body asked about.
+struct CarriedMemo { owners: util.NameIndex, rows: CarriedStructs[] }
+
 function carried(s: State, owner: string): CarriedStructs {
+  let memo = s.carried.get();
+  let at = memo.owners.find(owner);
+  if (at >= 0) {
+    return memo.rows[at];
+  }
+  let c = carried_structs(s, owner);
+  s.carried.set(CarriedMemo { owners: memo.owners.added(owner), rows: memo.rows.append(c) });
+  return c;
+}
+
+function carried_structs(s: State, owner: string): CarriedStructs {
   let none = CarriedStructs { variants: [], structs: [] };
   let Some(sig) = checker.union_sig(s.scope, owner) else {
     return none;
@@ -6388,7 +6403,7 @@ function refuse(why: string): Produced {
 }
 
 // What a body takes from the options of the build and from the module.
-struct Layout { debug_lines: boolean, packs: boolean, finalized: string[], range_proofs: boolean, implemented: util.NameIndex }
+struct Layout { debug_lines: boolean, packs: boolean, finalized: string[], range_proofs: boolean, implemented: util.NameIndex, carried: Cell[CarriedMemo] }
 
 function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], impls: parser.ImplInfo[]): Layout {
   let finalized: string[] = [];
@@ -6399,7 +6414,9 @@ function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], impls: parse
   for imp in impls {
     implemented = implemented.append(parser.receiver_base(imp.impl_type));
   }
-  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs, implemented: util.name_index(implemented) };
+  let none: string[] = [];
+  let carried = cell_new(CarriedMemo { owners: util.name_index(none), rows: [] });
+  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs, implemented: util.name_index(implemented), carried: carried };
 }
 
 function initial(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Contracts, binding: ssasem.Binding, name: string, handers: Handers, shadows: string[], views: string[], funcs: ast.FuncDecl[], impls: parser.ImplInfo[], layout: Layout): State {
@@ -6409,7 +6426,7 @@ function initial(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Contr
     names: [], by_name: util.no_last_index(), vals: [], scope: scope, result: result_type(fd, scope, binding, contracts.list), loops: [], contracts: contracts, calls: [],
     template: generic_decl(fd), binding: binding, requests: [], foreign: [], handers: handers, shadows: shadows, views: views,
     name: name, modes: [], funcs: funcs, impls: impls, implemented: layout.implemented, try_cleanup: deferlower.try_cleanup(fd.body), replaying: false, armed: 0, escaping: escaping_bindings(fd.body), learned: [], learned_types: [],
-    narrowings: [], debug_lines: layout.debug_lines, dbg_vals: [], dbg_names: [], packs: layout.packs, finalized: layout.finalized, word_reads: [], tested: [], range_proofs: layout.range_proofs,
+    narrowings: [], debug_lines: layout.debug_lines, dbg_vals: [], dbg_names: [], packs: layout.packs, finalized: layout.finalized, word_reads: [], tested: [], range_proofs: layout.range_proofs, carried: layout.carried,
   };
 }
 
