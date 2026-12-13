@@ -2607,8 +2607,12 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 					c.errAmbiguousDecl(typeName, fn.Name,
 						[]methodCand{{Trait: fn.ImplTrait, Pos: fn.P, Module: fn.BodyModule()}, other})
 				}
-				hoistReceiver(fn)
-				continue
+				// A trait method beside an inherent one keeps a name of its own,
+				// so the impl still conforms and the E074 stands alone.
+				if kind == declDup || fn.ImplTrait == "" {
+					hoistReceiver(fn)
+					continue
+				}
 			}
 			simpleName := methodName
 			mangled := c.mangleMethodName("__method_", typeName, fn.Name, fn.ImplTrait) + suffix
@@ -5683,6 +5687,38 @@ func (c *checker) resolveTraitMethodForParam(paramName, field string) (ast.Trait
 		return ast.TraitMethod{}, "", false
 	}
 	return c.traitMethodIn(c.expandTraitRequirements(decl.Bounds[paramName], decl.BoundArgs[paramName], ast.ParamType{Name: paramName}), field)
+}
+
+// paramMethodOwners lists each trait in the bounds of paramName, supertraits
+// included, that declares a method named field.
+func (c *checker) paramMethodOwners(paramName, field string) []string {
+	decl := c.typeParamDecl(paramName)
+	if decl == nil {
+		return nil
+	}
+	var owners []string
+	for _, requirement := range c.expandTraitRequirements(decl.Bounds[paramName], decl.BoundArgs[paramName], ast.ParamType{Name: paramName}) {
+		td, ok := c.info.Traits[requirement.name]
+		if !ok || slices.Contains(owners, requirement.name) {
+			continue
+		}
+		if slices.ContainsFunc(td.Methods, func(m ast.TraitMethod) bool { return m.Name == field }) {
+			owners = append(owners, requirement.name)
+		}
+	}
+	return owners
+}
+
+// traitList writes "trait A and trait B", or "trait A, trait B and trait C".
+func traitList(traits []string) string {
+	parts := make([]string, len(traits))
+	for i, t := range traits {
+		parts[i] = "trait " + demangle(t)
+	}
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }
 
 // traitMethodIn finds field among the methods that requirements provide.
@@ -13901,6 +13937,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						"no method %q on type parameter %s; add a trait bound such as [%s: SomeTrait] that provides it",
 						fa.Field, pt.Name, pt.Name)
 					return nil
+				}
+				if !isVec {
+					if owners := c.paramMethodOwners(pt.Name, fa.Field); len(owners) > 1 {
+						c.errfCode(n.P, "E074", "ambiguous method %q on type parameter %s: provided by %s", fa.Field, pt.Name, traitList(owners))
+						return nil
+					}
 				}
 				if tm.Assoc {
 					c.errfCode(n.P, "E021",

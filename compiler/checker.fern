@@ -15193,6 +15193,62 @@ function bound_method(s: Scope, tname: string, field: string): Option[MethodSig]
   return None;
 }
 
+// Each trait in the bounds of tname, supertraits included, that declares a
+// method named field.
+function bound_method_owners(s: Scope, tname: string, field: string): string[] {
+  let out: string[] = [];
+  let k = util.index_of_str(s.tparams, tname);
+  if (tname.len() == 0 || k < 0 || k >= s.tbounds.len()) {
+    return out;
+  }
+  for bound in parser.split_plus_bounds(s.tbounds[k]) {
+    out = trait_method_owners(s, bound, field, out);
+  }
+  return out;
+}
+
+function trait_method_owners(s: Scope, bound: string, field: string, acc: string[]): string[] {
+  let idx = trait_req_idx(parser.parse_type_ref(bound).base, s.trait_reqs);
+  if (idx < 0) {
+    return acc;
+  }
+  let req = s.trait_reqs[idx];
+  let key = req.module + "." + req.trait_name;
+  if (util.has_str(acc, key)) {
+    return acc;
+  }
+  let out = acc;
+  for m in util.append_all(req.req_sigs, req.default_sigs) {
+    if (m.name == field && m.params.len() > 0 && m.params[0].recv && !util.has_str(out, key)) {
+      out = out.append(key);
+    }
+  }
+  for parent in req.supertraits {
+    out = trait_method_owners(s, parent, field, out);
+  }
+  return out;
+}
+
+// "trait A and trait B", or "trait A, trait B and trait C".
+function trait_list(keys: string[]): string {
+  let out = "";
+  for i in 0..keys.len() {
+    if (i > 0) {
+      out += if (i == keys.len() - 1) { " and " } else { ", " };
+    }
+    out += "trait " + util.demangle(trait_key_name(keys[i]));
+  }
+  return out;
+}
+
+function trait_key_name(key: string): string {
+  let cut = key.len();
+  while (cut > 0 && key[cut - 1] != b'.') {
+    cut -= 1;
+  }
+  return slice_unchecked(key, cut, key.len()).to_owned();
+}
+
 function trait_bound_method(s: Scope, bound: string, self: string, field: string, seen: string[]): Option[MethodSig] {
   let ref = parser.parse_type_ref(bound);
   let idx = trait_req_idx(ref.base, s.trait_reqs);
@@ -16370,6 +16426,8 @@ function type_param_method_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv
       out = out.append(dg_at("E021", "no method \"" + mfa.field + "\" on " + tpn + ": no trait that every lane type it can be implements provides it", c.line, c.col));
     } else if (!tp_bound_provides(s, tpn, mfa.field)) {
       out = out.append(dg_at("E021", "no method \"" + mfa.field + "\" on type parameter " + tpn + "; add a trait bound such as [" + tpn + ": SomeTrait] that provides it", c.line, c.col));
+    } else if (bound_method_owners(s, tpn, mfa.field).len() > 1) {
+      out = out.append(dg_at("E074", "ambiguous method \"" + mfa.field + "\" on type parameter " + tpn + ": provided by " + trait_list(bound_method_owners(s, tpn, mfa.field)), c.line, c.col));
     } else {
       match (bound_method(s, tpn, mfa.field)) {
         Some(msig) => {
@@ -38499,14 +38557,22 @@ function e021_const_kind_diags(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: par
   return [dg_at("E021", im.impl_type + "." + req.name + " is an associated function of trait " + im.trait_name + "; provide it with `function`, not a const", im.line, im.col)];
 }
 
-function e021_recv_method_idx(mod: parser.Module, ty: string, m: string): i32 {
+// The method m on ty, preferring the one that an impl of trait tr declares.
+// The parser renames the method of a second trait to `tr.m`.
+function e021_recv_method_idx(mod: parser.Module, ty: string, m: string, tr: string): i32 {
+  let any = -1;
   for i in 0..mod.funcs.len() {
     let f = mod.funcs[i];
-    if (f.receiver_type.len() > 0 && f.name == m && util.base_type_name(f.receiver_type) == ty) {
-      return i;
+    if (f.receiver_type.len() > 0 && util.base_type_name(f.receiver_type) == ty) {
+      if (tr.len() > 0 && f.impl_trait == tr && (f.name == m || f.name == tr + "." + m)) {
+        return i;
+      }
+      if (any < 0 && f.name == m) {
+        any = i;
+      }
     }
   }
-  return -1;
+  return any;
 }
 
 function e021_sig_matches(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: parser.ImplInfo, tparams: string[], impls: parser.ImplInfo[]): boolean {
@@ -38739,7 +38805,7 @@ function e021_diags(mod: parser.Module): util.Diag[] {
         let reqs = trait_req.methods;
         let sigs = trait_req.req_sigs;
         for ri in 0..reqs.len() {
-          let midx = e021_recv_method_idx(mod, im.impl_type, reqs[ri]);
+          let midx = e021_recv_method_idx(mod, im.impl_type, reqs[ri], im.trait_name);
           if (!name_in(reqs[ri], im.method_names) && midx < 0) {
             if (ri < sigs.len() && sigs[ri].is_const) {
               out = out.append(dg_at("E021", im.impl_type + " does not implement " + im.trait_name + ": missing associated constant \"" + reqs[ri] + "\"", im.line, im.col));
@@ -38763,7 +38829,7 @@ function e021_diags(mod: parser.Module): util.Diag[] {
           }
         }
         for ds in trait_req.default_sigs {
-          let didx = e021_recv_method_idx(mod, im.impl_type, ds.name);
+          let didx = e021_recv_method_idx(mod, im.impl_type, ds.name, im.trait_name);
           let written = name_in(ds.name, im.method_names) && didx >= 0;
           if (written && e021_const_kind_diags(ds, mod.funcs[didx], im).len() > 0) {
             out = util.append_diags(out, e021_const_kind_diags(ds, mod.funcs[didx], im));
@@ -38815,7 +38881,7 @@ function e021_derive_conforms(mod: parser.Module, tr: string, treq_idx: i32, fty
     return false;
   }
   for req in reqs {
-    if (e021_recv_method_idx(mod, fty, req) < 0) {
+    if (e021_recv_method_idx(mod, fty, req, "") < 0) {
       return false;
     }
   }
