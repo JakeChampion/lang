@@ -9,6 +9,7 @@ import "std/log";
 import "./roundtrip";
 import "./latency";
 import "./audio_pcm";
+import "./audio_codec";
 import "./audio_path";
 import "./content_read";
 import "./audio_content";
@@ -112,6 +113,12 @@ pub function start_sound(own s: App, own stream: audio_pcm.Stream, own reader: R
 }
 
 function start_av(own s: App, window: android.Window, path: string): App {
+  match (audio_codec.check(android.env(s.ctx), android.sdk_version(s.ctx), path)) {
+    Err(e) => {
+      return fail(s, e);
+    },
+    _ => {}
+  }
   let (stream, reader) = match (audio_pcm.open(path, 0i64)) { Ok(value) => value, Err(error) => { return fail(s, error); } };
   let frames = stream.info().frames;
   let opened = start_file(s, window, path);

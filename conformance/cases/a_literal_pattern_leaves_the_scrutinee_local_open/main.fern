@@ -1,0 +1,21 @@
+// A literal pattern does not fix the width of a literal local scrutinee.
+function main(): void {
+  let k = 250;
+  match (k) { 250 => print("hit"), _ => print("miss") }
+  let a: u8 = k;
+  print(a - 10);
+  let m = 7;
+  let r = match (m) { 0 => 0, n when n > 5 => n * 2, n => n };
+  let b: u16 = m;
+  print(b);
+  print(r);
+  let q = 3;
+  match (q) { 1 | 2 => print("low"), n => { let c: u64 = n; print(c); } }
+  print(q.to_string());
+  let s = 40;
+  let t = s + 1;
+  let d: u8 = s;
+  let e: u16 = t;
+  print(d);
+  print(e);
+}

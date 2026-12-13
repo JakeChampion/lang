@@ -2383,6 +2383,10 @@ function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: boo
   while (changed) {
     changed = false;
     for j in 0..funcs.len() {
+      // Each step below only clears a mark, so a function with none is done.
+      if (!util.any_true(split[j])) {
+        continue;
+      }
       let f = funcs[j];
       // A record with a counted part and as many fields as the result keeps
       // its box for the result, unless a caller takes the result apart. The

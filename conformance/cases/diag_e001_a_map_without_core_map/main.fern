@@ -1,0 +1,5 @@
+// A program that makes a Map must import core/map.
+function main(): void {
+  let m: Map[string, i32] = Map {};
+  print(m.len().to_string());
+}

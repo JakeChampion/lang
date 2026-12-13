@@ -72,13 +72,23 @@ pub function name_of(t: typeinfo.Type): string {
 
 pub function find_enum(enums: Enum[], ty: typeinfo.Type): i32 {
   if let typeinfo.TypeUnion(u) = ty {
-    return find_union(enums, u.name, ty);
+    return find_union(enums, u);
   }
   return -1;
 }
 
 @inline
 function find_struct(records: Records, name: string, ty: typeinfo.Type): i32 {
+  if let typeinfo.TypeStruct(s) = ty {
+    let i = records.names.chain(name);
+    while (i >= 0) {
+      if (records.names.names[i] == name && semtypes.equal_struct(records.list[i].ty, s)) {
+        return i;
+      }
+      i = records.names.next[i];
+    }
+    return -1;
+  }
   let i = records.names.chain(name);
   while (i >= 0) {
     if (records.names.names[i] == name && semtypes.equal(records.list[i].ty, ty)) {
@@ -89,10 +99,10 @@ function find_struct(records: Records, name: string, ty: typeinfo.Type): i32 {
   return -1;
 }
 
-function find_union(enums: Enum[], name: string, ty: typeinfo.Type): i32 {
+function find_union(enums: Enum[], u: typeinfo.TypeUnion): i32 {
   for i in 0..enums.len() {
     if let typeinfo.TypeUnion(e) = enums[i].ty {
-      if (e.name == name && semtypes.equal(enums[i].ty, ty)) {
+      if (e.name == u.name && semtypes.equal_list(e.args, u.args)) {
         return i;
       }
     }

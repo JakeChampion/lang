@@ -8,10 +8,19 @@ logcat: the permission seen through JNI from the loop thread, a capture
 stream that read samples, a playback stream that wrote them, a stereo
 stream of music that took whole frames before and after a flush, a
 buffered stream whose data callback played each frame before and after a
-flush, and a timestamp, pending frame count and underrun diagnostics for
-each playback stream. A buffered stream has no pending frame count. It fails on a crash. OUT_DIR gets logcat, run.json with the device
-build, APK identity, negotiated stream configurations and per-stream playback readings,
-and before/after battery and thermal service dumps.
+flush, a buffered stream that played QOA blocks decoded on the device, and a
+timestamp, pending frame count and underrun diagnostics for each playback
+stream. A buffered stream has no pending frame count. It fails on a crash.
+OUT_DIR gets logcat, run.json with the device build, APK identity, negotiated
+stream configurations and per-stream playback readings, and before/after
+battery and thermal service dumps. The readings of the buffered streams
+include the calls of the data callback, the largest frames of one call, and
+the largest time between two calls, which the callback measures.
+The decoded stream adds the decode time of each block as a count, p50, p95
+and maximum in nanoseconds, and the allocations of the first decode and the
+most of one later decode. The check requires these fields to be well formed.
+It does not judge their values, because an emulator does not give device
+timing.
 These snapshots record what the selected device reports during this check.
 """
 
@@ -34,12 +43,30 @@ BUFFERED_TIMESTAMP = re.compile(r"audiotest: buffered timestamp (?:unavailable|f
 BUFFERED_UNDERRUNS = re.compile(r"audiotest: buffered underruns (?:unavailable|(?P<value>\d+))$", re.MULTILINE)
 BUFFERED = re.compile(r"audiotest: buffered rate ([1-9]\d*), channels 2, wrote 44100 samples, 4 before the flush, played true, "
                       r"last 8000,0,8000,0, kept 0, 4 after the flush, played true, last 100,100,200,200$", re.MULTILINE)
+BUFFERED_CALLBACKS = re.compile(r"audiotest: buffered callbacks (?P<calls>[1-9]\d*) largest frames (?P<largest_frames>[1-9]\d*)$", re.MULTILINE)
+
+
+def gap_pattern(name):
+    return re.compile(rf"audiotest: {name} callback gap ns (?P<value>\d+)$", re.MULTILINE)
+
+
+DECODED_BLOCKS = 25
+DECODED = re.compile(rf"audiotest: decoded rate ([1-9]\d*), channels 2, blocks {DECODED_BLOCKS}, wrote 44100 samples, played true$", re.MULTILINE)
+DECODED_READINGS = {
+    "underruns": re.compile(r"audiotest: decoded underruns (?:unavailable|(?P<value>\d+))$", re.MULTILINE),
+    "decode_ns": re.compile(r"audiotest: decoded decode ns count (?P<count>\d+) p50 (?P<p50>\d+) p95 (?P<p95>\d+) max (?P<max>\d+)$", re.MULTILINE),
+    "allocations": re.compile(r"audiotest: decoded allocations first (?P<first>\d+) steady max (?P<steady_max>\d+)$", re.MULTILINE),
+    "callbacks": re.compile(r"audiotest: decoded callbacks (?P<calls>[1-9]\d*) largest frames (?P<largest_frames>[1-9]\d*)$", re.MULTILINE),
+    "callback_gap_ns": gap_pattern("decoded"),
+}
 READINGS = {
     "playback": {"timestamp": TIMESTAMP, "underruns": PLAYBACK_UNDERRUNS,
                  "pending_frames": re.compile(r"audiotest: playback pending frames (?:unavailable|(?P<value>\d+))$", re.MULTILINE)},
     "music": {"timestamp": MUSIC_TIMESTAMP, "underruns": MUSIC_UNDERRUNS,
               "pending_frames": re.compile(r"audiotest: music pending frames (?:unavailable|(?P<value>\d+))$", re.MULTILINE)},
-    "buffered": {"timestamp": BUFFERED_TIMESTAMP, "underruns": BUFFERED_UNDERRUNS},
+    "buffered": {"timestamp": BUFFERED_TIMESTAMP, "underruns": BUFFERED_UNDERRUNS, "callbacks": BUFFERED_CALLBACKS,
+                 "callback_gap_ns": gap_pattern("buffered")},
+    "decoded": DECODED_READINGS,
 }
 STREAM_CHANNELS = {"capture": 1, "playback": 1, "music": 2, "buffered": 2}
 
@@ -57,6 +84,7 @@ CONFIGURATIONS = {
     for name in STREAM_CHANNELS
 }
 CONFIGURATIONS["music"]["device_id_after_flush"] = device_id_pattern("music after flush")
+CONFIGURATIONS["decoded"] = {"rate_hz": re.compile(r"audiotest: decoded rate (?P<value>[1-9]\d*), ")}
 LINES = (
     re.compile(r"audiotest: sdk (\d+), record permission true$", re.MULTILINE),
     re.compile(r"audiotest: capture rate ([1-9]\d*), read ([1-9]\d*) samples$", re.MULTILINE),
@@ -68,6 +96,7 @@ LINES = (
     CONFIGURATIONS["music"]["device_id_after_flush"],
     *(pattern for stream in READINGS.values() for pattern in stream.values()),
     BUFFERED,
+    DECODED,
 )
 CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|fern: ")
 
@@ -89,6 +118,19 @@ def stream_readings(log, streams):
         if values:
             readings[stream] = values
     return readings
+
+
+def metric_failures(playback):
+    """Gives a message for each decode time summary that is not well formed."""
+    decode = playback.get("decoded", {}).get("decode_ns")
+    if not isinstance(decode, dict):
+        return []
+    failures = []
+    if decode["count"] != DECODED_BLOCKS:
+        failures.append(f"decode time count {decode['count']}, not {DECODED_BLOCKS}")
+    if not decode["p50"] <= decode["p95"] <= decode["max"]:
+        failures.append(f"decode time p50 {decode['p50']}, p95 {decode['p95']} and max {decode['max']} are not in order")
+    return failures
 
 
 def capture_device_state(directory, phase):
@@ -211,6 +253,7 @@ def main(apk, out):
             (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
     print("\n".join(line for line in log.splitlines() if "audiotest" in line), flush=True)
     failures = [f"no line matching {p.pattern!r}" for p in LINES if not p.search(log)]
+    failures += metric_failures(record["playback"])
     failures += ["logcat: " + line for line in log.splitlines() if CRASH.search(line)]
     for f in failures:
         print("FAIL " + f, flush=True)

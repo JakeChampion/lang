@@ -4911,6 +4911,12 @@ function text_eq_by_length(own r: irtables.LowerState, f: ssasem.Func, p: ssauni
   let scratch_start = r.scratch_start;
   let lit = literal_text_eq(f, p, ins);
   let other = ins.args[1 - lit];
+  if (p.text_lens[ins.args[lit]] == 0) {
+    r = emit(r, ir.op_load_local(other));
+    r = emit(r, ir.op_str_len());
+    r = emit(r, ir.op_const_i32(0));
+    return emit(r, ir.op_bin(if (ins.op == ast.OP_NE) { "ne" } else { "eq" }, 0, false));
+  }
   let res = scratch_start;
   r = reserve(r, res + 1);
   r = emit(r, ir.op_const_i32(0));
@@ -6813,12 +6819,12 @@ function unless_unique(own r: irtables.LowerState, unique: i32, value: i32, fn: 
   return emit(r, ir.op_end());
 }
 
-function drop_replaced(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, scratch: i32, elem: typeinfo.Type): irtables.LowerState {
+function drop_replaced(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, scratch: i32, elem: typeinfo.Type, proven: boolean): irtables.LowerState {
   let old = scratch + 1;
   r = reserve(r, old + 1);
   r = emit(r, ir.op_load_local(scratch));
   r = emit(r, ir.op_load_local(ins.args[1]));
-  r = got_elem(r, arr_get_op(elem, false, f), elem);
+  r = got_elem(r, arr_get_op(elem, proven, f), elem);
   r = emit(r, ir.op_store_local(old));
   return drop_value(r, old, elem, old + 1, f);
 }
@@ -6977,13 +6983,16 @@ function copied_base(own r: irtables.LowerState, elem: typeinfo.Type, base: i32,
 
 function with_write(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, scratch: i32): irtables.LowerState {
   let elem = typeinfo.array_elem(f.values[ins.args[0]]);
-  if (ssasem.counted(f, elem)) {
-    r = drop_replaced(r, f, ins, scratch, elem);
+  let counted = ssasem.counted(f, elem);
+  if (counted) {
+    r = drop_replaced(r, f, ins, scratch, elem, proven_write(p, ins));
   }
   r = emit(r, ir.op_load_local(scratch));
   r = emit(r, ir.op_load_local(ins.args[1]));
   r = emit(r, ir.op_load_local(ins.args[2]));
-  r = put_elem(r, with_set_op(f, p, ins, elem), f.values[ins.args[2]]);
+  // The read of the replaced element checked the index on this box.
+  let set = with_set_op(f, p, ins, elem);
+  r = put_elem(r, if (counted) { ir.in_bounds(set) } else { set }, f.values[ins.args[2]]);
   return emit(r, ir.op_load_local(scratch));
 }
 
@@ -7019,10 +7028,14 @@ function with_set_op(f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, elem: typ
     let op = ir.Op { ...ir.op_lane("vset", l.width), unsigned: ins.str == "lane_bytes" };
     return if (ins.imm == ssasem.lane_span_proven()) { ir.in_bounds(op) } else { op };
   }
-  if (ins.imm == 1 || p.checked_writes[ins.result]) {
+  if (proven_write(p, ins)) {
     return ir.in_bounds(arr_set_op(elem));
   }
   return arr_set_op(elem);
+}
+
+function proven_write(p: ssaunits.Plan, ins: ssa.SInst): boolean {
+  return ins.imm == 1 || p.checked_writes[ins.result];
 }
 
 function in_place_maps(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, idx: i32[][], links: i32[], pure: util.NameIndex, no_reuse: boolean): boolean[] {

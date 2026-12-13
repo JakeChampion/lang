@@ -2,12 +2,13 @@
 // one client at a time and prints the input events that a system host
 // gives to the operating system.
 //
-//   remote_host ADDRESS PORT KEY SECRET [SESSIONS]
+//   remote_host ADDRESS PORT KEY SECRET [SESSIONS [NAME]]
 //
 // KEY is the private key of the host and SECRET is the pairing secret, each
 // as 64 hexadecimal digits. The host accepts one pairing with the secret.
 // It keeps the keys of its clients in memory. With SESSIONS, it stops
-// after that number of sessions.
+// after that number of sessions, and 0 is no limit. With NAME, it announces
+// itself with that name, and `remote_find` shows it.
 import "std/hex";
 import "std/i32";
 import "std/net";
@@ -21,7 +22,7 @@ const WIDTH: i32 = 320;
 const HEIGHT: i32 = 200;
 
 function usage(): i32 {
-  eprint("usage: remote_host ADDRESS PORT KEY SECRET [SESSIONS]");
+  eprint("usage: remote_host ADDRESS PORT KEY SECRET [SESSIONS [NAME]]");
   return 2;
 }
 
@@ -49,7 +50,11 @@ function main(): i32 {
     };
     sessions = n;
   }
+  let name = "";
+  if (argv.len() > 6) {
+    name = argv[6];
+  }
   let format = frame.Format { width: WIDTH, height: HEIGHT };
-  let s = serve.Settings { address: address, port: port, key: key, secret: secret, pins: [], sessions: sessions };
+  let s = serve.Settings { address: address, port: port, key: key, secret: secret, pins: [], sessions: sessions, name: name };
   return serve.run(s, "remote_host", format, (tick: i32): Option[u32[]] => Some(source.picture(format, tick)), (input: host.Input): void => { print(serve.describe(input)); }, (port: i32, public_key: u8[]): void => {}, (client: u8[]): void => {});
 }

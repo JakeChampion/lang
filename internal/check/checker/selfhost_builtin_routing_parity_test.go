@@ -22,7 +22,7 @@ func TestSelfHostRoutesEveryNativeBuiltin(t *testing.T) {
 		t.Fatalf("check probe: %v", err)
 	}
 	routed := map[string]bool{}
-	for _, f := range []string{"semlower.fern", "semsource.fern", "ssarc.fern", "constfold.fern"} {
+	for _, f := range []string{"semlower.fern", "semsource.fern", "ssarc.fern", "constfold.fern", "ircore.fern"} {
 		b, err := os.ReadFile(filepath.Join("..", "..", "..", "compiler", f))
 		if err != nil {
 			t.Fatalf("read %s: %v", f, err)
@@ -32,6 +32,7 @@ func TestSelfHostRoutesEveryNativeBuiltin(t *testing.T) {
 			routed[m[1]] = true
 		}
 		addLaneBuiltins(t, src, routed)
+		addCCallShims(t, src, routed)
 	}
 	// Default display builtins route to ordinary private runtime functions.
 	// Parse their actual bodies so a missing definition fails this gate.

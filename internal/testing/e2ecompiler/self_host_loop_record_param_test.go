@@ -11,9 +11,9 @@ import (
 // as its fields. The callee builds the record again at the entry for the
 // loop's phi, and the result takes that record apart, so neither side makes
 // a box: also not when the caller holds the record whole in an array. A
-// record with a counted field stays whole, so its loop keeps updating the
-// caller's box in place. A record that returns in an enum payload stays
-// whole too: the pair words carry it as a box.
+// record with a counted field travels whole. Its loop carries the fields, and
+// the exit puts them back into the caller's box. A record that returns in an
+// enum payload stays whole too: the pair words carry it as a box.
 const loopRecordParamLib = `pub struct Cursor { at: i32, bit: i32 }
 
 pub struct Named { name: string, at: i32 }

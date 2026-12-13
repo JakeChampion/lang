@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"debug/elf"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,8 +49,29 @@ function tally(p: usize, n: i64): i64 {
   }
 }
 
+@import("LIBC", "clock_gettime")
+function c_clock_gettime(clock: i32, ts: usize): i32;
+
+// Its call to C gives back no turn, because it holds none.
+@norc
+function stamp(ts: usize): i32 {
+  return c_clock_gettime(1, ts);
+}
+
+// Its call to C gives the turn back and takes it again.
+function stamp_locked(ts: usize): i32 {
+  return c_clock_gettime(1, ts);
+}
+
 function main(): i32 { return 0; }
 `
+
+var sharedBusyExports = []string{"spin", "build", "call_back", "tally", "stamp", "stamp_locked"}
+
+// sharedBusyLib is sharedBusySrc with the C library that has clock_gettime.
+func sharedBusyLib(libc string) string {
+	return strings.Replace(sharedBusySrc, "LIBC", libc, 1)
+}
 
 const sharedBusyLoader = `#include <dlfcn.h>
 #include <pthread.h>
@@ -61,6 +83,7 @@ static int (*spin)(int);
 static int (*build)(int);
 static int (*call_back)(long, long);
 static long (*tally)(long *, long);
+static int (*stamp)(struct timespec *);
 static volatile int started;
 static volatile int long_done;
 static volatile int bad;
@@ -99,7 +122,8 @@ int main(int c, char **v) {
   build = (int (*)(int))dlsym(h, "build");
   call_back = (int (*)(long, long))dlsym(h, "call_back");
   tally = (long (*)(long *, long))dlsym(h, "tally");
-  if (!spin || !build || !call_back || !tally) return 101;
+  stamp = (int (*)(struct timespec *))dlsym(h, "stamp");
+  if (!spin || !build || !call_back || !tally || !stamp) return 101;
   pthread_t a, b, many[6];
   if (strcmp(v[2], "overlap") == 0) {
     pthread_create(&a, 0, run_long, 0);
@@ -116,10 +140,12 @@ int main(int c, char **v) {
     usleep(20000);
     long first = tally(&counter, 2);
     long second = tally(&counter, 3);
+    struct timespec ts = {0, 0};
+    int rc = stamp(&ts);
     int early = !long_done;
     pthread_join(a, 0);
-    fprintf(stderr, "norc: %ld %ld %ld, before the long call ended: %d\n", first, second, counter, early);
-    return first == 5 && second == 7 && counter == 10 && early && got[0] == expect(30000000) ? 42 : 6;
+    fprintf(stderr, "norc: %ld %ld %ld, clock %d at %ld s, before the long call ended: %d\n", first, second, counter, rc, (long)ts.tv_sec, early);
+    return first == 5 && second == 7 && counter == 10 && rc == 0 && ts.tv_sec + ts.tv_nsec > 0 && early && got[0] == expect(30000000) ? 42 : 6;
   }
   if (strcmp(v[2], "contend") == 0) {
     for (int i = 0; i < 6; i++) pthread_create(&many[i], 0, run_many, 0);
@@ -161,7 +187,8 @@ int main(int c, char **v) {
 // back for the call, so a C callback on the same thread still runs.
 // The turn is fair: a thread that waits gets the next turn, also when the
 // thread that had it asks for it again at once. A `@norc` export takes no
-// turn, so it returns while another thread runs Fern code.
+// turn, so it returns while another thread runs Fern code, also when it calls
+// a C import.
 func TestSharedLibBusyLock(t *testing.T) {
 	type leg struct {
 		target, cc, runner string
@@ -189,8 +216,9 @@ func TestSharedLibBusyLock(t *testing.T) {
 			}
 			dir := t.TempDir()
 			ld := buildSharedLoader(t, l.cc, dir, sharedBusyLoader)
-			plain := writeSharedObject(t, dir, "libfern.so", selfHostShared(t, l.target, sharedBusySrc, "spin", "build", "call_back", "tally"))
-			sanitized := writeSharedObject(t, dir, "libfern-san.so", selfHostSharedEnv(t, l.target, sharedBusySrc, []string{"FERN_SANITIZE=1"}, "spin", "build", "call_back", "tally"))
+			src := sharedBusyLib("libc.so.6")
+			plain := writeSharedObject(t, dir, "libfern.so", selfHostShared(t, l.target, src, sharedBusyExports...))
+			sanitized := writeSharedObject(t, dir, "libfern-san.so", selfHostSharedEnv(t, l.target, src, []string{"FERN_SANITIZE=1"}, sharedBusyExports...))
 			for _, mode := range []string{"overlap", "contend", "serial", "reenter", "fair", "norc"} {
 				t.Run(mode, func(t *testing.T) {
 					out, code := runSharedLoader(l.runner, l.env, ld, plain, mode)
@@ -211,6 +239,65 @@ func TestSharedLibBusyLock(t *testing.T) {
 					}
 				})
 			}
+		})
+	}
+}
+
+// In a shared object the call of a `@norc` function to a C import goes
+// through the shim that gives no turn back, and the call of other code goes
+// through the shim that does. The object builds for both Android ABIs too.
+func TestSharedLibNoRCCallsCDirectly(t *testing.T) {
+	for _, tc := range []struct{ target, libc string }{
+		{"x86-64-linux", "libc.so.6"}, {"arm64-linux", "libc.so.6"},
+		{"x86-64-android", "libc.so"}, {"arm64-android", "libc.so"},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			src := sharedBusyLib(tc.libc)
+			dir := t.TempDir()
+			srcPath := filepath.Join(dir, "main.fern")
+			if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			asmPath := filepath.Join(dir, "main.s")
+			cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", tc.target, "-shared", "-export", strings.Join(sharedBusyExports, ","),
+				"-emit", "asm", "-o", asmPath, srcPath, e2eharness.SelfHostStdlibRoot(t))
+			cmd.Env = e2eharness.ChildEnv()
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("self-host -shared -emit asm: %v\n%s", err, out)
+			}
+			raw, err := os.ReadFile(asmPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			asm := string(raw)
+			for _, c := range []struct {
+				label, end string
+				busy       bool
+				unlocked   bool
+			}{
+				{"__fn___c_call2:", "    ret\n", true, false},
+				{"__fn___c_call2_unlocked:", "    ret\n", false, false},
+				{"__fn_stamp:", ".cfi_endproc", false, true},
+				{"__fn_stamp_locked:", ".cfi_endproc", false, false},
+			} {
+				at := strings.Index(asm, "\n"+c.label+"\n")
+				if at < 0 {
+					t.Fatalf("no %s in the assembly", c.label)
+				}
+				body := asm[at+len(c.label)+1:]
+				if end := strings.Index(body, c.end); end >= 0 {
+					body = body[:end]
+				}
+				busy, unlocked := strings.Contains(body, "__fern_busy_give"), strings.Contains(body, "_unlocked")
+				if busy != c.busy || unlocked != c.unlocked {
+					t.Errorf("%s: busy step %v and unlocked call %v, want %v and %v:\n%s", c.label, busy, unlocked, c.busy, c.unlocked, body)
+				}
+			}
+			machine := elf.EM_X86_64
+			if strings.HasPrefix(tc.target, "arm64") {
+				machine = elf.EM_AARCH64
+			}
+			sharedImageCheck(t, selfHostShared(t, tc.target, src, sharedBusyExports...), machine)
 		})
 	}
 }

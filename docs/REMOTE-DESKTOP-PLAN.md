@@ -277,9 +277,9 @@ Mac comes first, because CI can test it today.
    for a connection with no secret, are not done.
 3. **Android input** (M4 client half). `examples/remote/android/input.fern`
    maps a touch to the pointer and the primary button, and a key to its
-   USB HID usage. Host tests and the emulator lane check it. A secondary
-   button, scroll, the keyboard of the phone and the tests with
-   `std/android/ui/sim` are not done.
+   USB HID usage. Two fingers scroll or click the secondary button. Host
+   tests and the emulator lane check it. The keyboard of the phone and the
+   tests with `std/android/ui/sim` are not done.
 4. **Darwin foreign interface** (#19781, #19782, #19783). Compiler work, in
    that order. The `macos-15` lane tests each step.
 5. **`std/objc`** (#19784), then one captured frame from ScreenCaptureKit
@@ -301,8 +301,10 @@ Mac comes first, because CI can test it today.
    host for macOS keeps its key and the keys of its clients in the
    Keychain, and prints an invite as text and as a QR code
    (`examples/remote/invite.fern`). The client takes the text of an invite
-   and checks the key of the host. It does not read the QR code. `std/mdns` is
-   there, and the host and the client do not use it yet.
+   and checks the key of the host. It does not read the QR code. The host
+   announces itself with `std/mdns` (`examples/remote/discovery.fern`), and
+   `remote_find.fern` shows the hosts of the local link. The client for
+   Android does not ask for hosts.
 10. **Measurement and extraction of modules** (M7).
 
 Each acceptance criterion of #19780 needs an Apple Silicon Mac and an

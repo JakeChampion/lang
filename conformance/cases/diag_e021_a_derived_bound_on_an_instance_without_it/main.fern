@@ -1,0 +1,17 @@
+// A bound `T: cmp.Eq` holds for Box[U] only where U has Eq. A Cell has no
+// Eq, so Box[Cell[i32]] does not meet the bound.
+import "core/cmp";
+
+@derive(cmp.Eq)
+struct Box[T] {
+  v: T,
+}
+
+function eqs[T: cmp.Eq](a: T, b: T): boolean {
+  return a == b;
+}
+
+function main(): void {
+  let a = Box { v: cell_new(1) };
+  print(eqs(a, a).to_string());
+}

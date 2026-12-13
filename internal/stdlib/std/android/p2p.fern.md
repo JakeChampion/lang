@@ -14,7 +14,7 @@ A `Peer` has the status of `WifiP2pDevice`: 0 connected, 1 invited, 2 failed, 3 
 
 ## Contracts
 
-The app gives each `Posted` event to `event`: a list of peers and a group come in memory that `event` frees. Call each function except `received` on the loop thread, and call `stop` before Destroy.
+The app gives each `Posted` event to `event`: a list of peers and a group come in memory that `event` frees. The text in that memory is the lines of `peer_line` or the text of `group_line`, and `peers_of` and `group_of` read it. Call each function except `received` on the loop thread, and call `stop` before Destroy.
 
 ## Module assembly
 
@@ -310,13 +310,17 @@ function flag(on: boolean): string {
   return "0";
 }
 
-// The status, the address and the name of the device `d`, separated by
-// tabs. Encode the name so its tabs and newlines survive transport.
+// The status, the address and the name of the peer `p`, separated by tabs.
+// Encode the name so its tabs and newlines survive transport.
+pub function peer_line(p: Peer): string {
+  return p.status.to_string() + "\t" + p.address + "\t" + url.encode(p.name) + "\n";
+}
+
 function device_line(e: usize, c: bindings.Classes, d: bindings.WifiP2pDevice): Result[string, jni.JavaError] {
   let status = c.wifi_p2p_device.status(e, d)?;
   let address = c.wifi_p2p_device.device_address(e, d)?;
   let name = c.wifi_p2p_device.device_name(e, d)?;
-  return Ok(status.to_string() + "\t" + address + "\t" + url.encode(name) + "\n");
+  return Ok(peer_line(Peer { name: name, address: address, status: status }));
 }
 
 // One line for each device of the WifiP2pDeviceList `list`.
@@ -335,10 +339,14 @@ function peers_text(e: usize, c: bindings.Classes, list: bindings.WifiP2pDeviceL
   return Ok(out);
 }
 
-// The WifiP2pInfo `info`: formed, owner and the owner address.
+// The group `g`: formed, owner and the owner address, separated by tabs.
+pub function group_line(g: Group): string {
+  return flag(g.formed) + "\t" + flag(g.owner) + "\t" + g.owner_address;
+}
+
 function group_text(e: usize, c: bindings.Classes, info: bindings.WifiP2pInfo): Result[string, jni.JavaError] {
   if (info.is_null()) {
-    return Ok("0\t0\t");
+    return Ok(group_line(Group { formed: false, owner: false, owner_address: "" }));
   }
   let address = c.wifi_p2p_info.group_owner_address(e, info)?;
   let host = "";
@@ -347,7 +355,7 @@ function group_text(e: usize, c: bindings.Classes, info: bindings.WifiP2pInfo): 
   }
   let formed = c.wifi_p2p_info.group_formed(e, info)?;
   let owner = c.wifi_p2p_info.is_group_owner(e, info)?;
-  return Ok(flag(formed) + "\t" + flag(owner) + "\t" + host);
+  return Ok(group_line(Group { formed: formed, owner: owner, owner_address: host }));
 }
 
 function digit_of(s: string): i32 {
@@ -357,7 +365,9 @@ function digit_of(s: string): i32 {
   return 4;
 }
 
-function peers_of(text: string): Peer[] {
+// The peers in the lines of `peer_line`. A status that is not one digit is
+// 4, unavailable.
+pub function peers_of(text: string): Peer[] {
   let out: Peer[] = [];
   for line in text.split("\n") {
     let f: string[] = line.split("\t");
@@ -368,7 +378,8 @@ function peers_of(text: string): Peer[] {
   return out;
 }
 
-function group_of(text: string): Group {
+// The group in the text of `group_line`, or no group.
+pub function group_of(text: string): Group {
   let f: string[] = text.split("\t");
   if (f.len() < 3) {
     return Group { formed: false, owner: false, owner_address: "" };

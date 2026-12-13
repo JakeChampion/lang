@@ -1,0 +1,15 @@
+// A lambda with a written result type keeps it when its body has a narrower
+// type. The return widens the value, as in a named function, so a method on
+// the call result sees the written type.
+function apply(g: (i32) => i64, v: i32): i64 {
+  return g(v);
+}
+
+function main(): i32 {
+  let h = (x: i32): i64 => x;
+  print(h(-5).to_string());
+  let big = (x: i32): i64 => x * 1000;
+  print(big(-7).to_string());
+  print(apply((x: i32): i64 => x, -1).to_string());
+  return 0;
+}

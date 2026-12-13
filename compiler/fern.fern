@@ -1171,25 +1171,93 @@ pub function native_imports(m: parser.Module, target: string, shared: boolean): 
   if (!is_native_target(target) || !(shared || target == "arm64-darwin") || !has_c_imports(m)) {
     return m;
   }
+  let called = norc_callees(m);
   let funcs: ast.FuncDecl[] = [];
   let marks = m.marks;
+  let from: string[] = [];
+  let to: string[] = [];
   for k in 0..m.funcs.len() {
     let f = m.funcs[k];
     if (!parser.is_c_library(f.import_iface)) {
       funcs = funcs.append(f);
     } else {
-      if (norc.direct_c_import(f)) {
-        let attr = if (shared) { norc.LOCKED_C_IMPORT } else { norc.DIRECT_C_IMPORT };
-        marks = marks.append(parser.FuncMark { attr: attr, arg: "", func_name: f.name, line: f.line, col: f.col });
-      }
       let gen = parser.parse_module(lexer.tokenize(c_import_body(f, k, m.structs, target)));
-      let body = gen.funcs[0];
+      let body = ast.FuncDecl { ...f, body: gen.funcs[0].body, import_iface: "", import_wit: "", import_weak: false };
       let stub = gen.funcs[1];
-      funcs = funcs.append(ast.FuncDecl { ...f, body: body.body, import_iface: "", import_wit: "", import_weak: false });
+      funcs = funcs.append(body);
       funcs = funcs.append(ast.FuncDecl { ...stub, module: f.module, stdlib: f.stdlib, line: f.line, col: f.col });
+      let direct = "";
+      if (norc.direct_c_import(f) && !shared) {
+        direct = f.name;
+      } else if (norc.direct_c_import(f) && util.has_str(called, f.name)) {
+        // In a shared object the body gives the busy lock back around the
+        // call to C. A `@norc` caller does not hold that lock, so it calls
+        // a second body that does not.
+        direct = unlocked_import(k);
+        funcs = funcs.append(ast.FuncDecl { ...body, name: direct });
+        from = from.append(f.name);
+        to = to.append(direct);
+      }
+      if (direct.len() > 0) {
+        marks = marks.append(parser.FuncMark { attr: norc.DIRECT_C_IMPORT, arg: "", func_name: direct, line: f.line, col: f.col });
+      }
     }
   }
-  return parser.Module { ...m, funcs: funcs, marks: marks };
+  return parser.Module { ...m, funcs: norc_redirected(m, funcs, from, to), marks: marks };
+}
+
+function unlocked_import(k: i32): string {
+  return "__fern_unlocked_import_" + util.i32_to_string(k);
+}
+
+// The functions that the `@norc` functions of `m` call by name.
+function norc_callees(m: parser.Module): string[] {
+  let sites: astwalk.CallSite[] = [];
+  let all: string[] = [];
+  for f in m.funcs {
+    all = all.append(f.name);
+  }
+  let want = util.name_index(all);
+  for fd in m.funcs {
+    if (norc.marked(m, fd)) {
+      for st in fd.body {
+        sites = astwalk.collect_calls_stmt(st, want, sites);
+      }
+    }
+  }
+  let out: string[] = [];
+  for c in sites {
+    out = out.append(c.name);
+  }
+  return out;
+}
+
+// Each call that a `@norc` function makes to the name `from[i]` calls
+// `to[i]` instead.
+function norc_redirected(m: parser.Module, funcs: ast.FuncDecl[], from: string[], to: string[]): ast.FuncDecl[] {
+  if (from.len() == 0) {
+    return funcs;
+  }
+  function redirect(e: ast.Expr): ast.Expr {
+    if let ast.ExprCall(c) = e {
+      if let ast.ExprIdent(id) = c.callee {
+        let i = util.index_of_str(from, id.name);
+        if (i >= 0) {
+          return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprIdent(ast.ExprIdent { ...id, name: to[i] }) });
+        }
+      }
+    }
+    return e;
+  }
+  let out: ast.FuncDecl[] = [];
+  for fd in funcs {
+    if (norc.marked(m, fd)) {
+      out = out.append(ast.FuncDecl { ...fd, body: astwalk.map_stmts(fd.body, redirect) });
+    } else {
+      out = out.append(fd);
+    }
+  }
+  return out;
 }
 
 // A JNI method from @jni(class, declaration). The declaration is Java:

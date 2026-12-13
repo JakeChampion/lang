@@ -1,0 +1,13 @@
+function main(): void {
+  let b = 3;
+  print((if (b > 0) { b / 2 } else { 2.5 }).to_string());
+  let q = 2;
+  let x = if (q == 2) { q } else { 2.5 };
+  print(x.to_string());
+  let m = match (q > 0) { true => -q, false => 0.5 };
+  print(m.to_string());
+  let w: i64 = q;
+  print((w + 3000000000).to_string());
+  let v = if (q == 2) { ({ let k = 7; k * 2 }) } else { 0.5 };
+  print((v / 4.0).to_string());
+}

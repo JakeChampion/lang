@@ -302,6 +302,18 @@ func ownHandbackReturnCases() []ownParamReleaseCase {
 			want: 53,
 		},
 		{
+			name: "local_handed_back_through_a_cycle",
+			src: ownHandbackReturnHead + ownHandbackBuild("hop1(xs, i % 3)") + `@noinline
+function hop1(own xs: string[], d: i32): string[] {
+    if (d > 0) { return hop2(xs, d - 1); }
+    return pass(xs);
+}
+@noinline
+function hop2(own xs: string[], d: i32): string[] { return hop1(xs, d); }
+` + ownParamReleaseMain(ownHandbackReturnMain),
+			want: 53,
+		},
+		{
 			name: "local_replaced",
 			src:  ownHandbackReturnHead + ownHandbackBuild("swap(xs, i)") + ownParamReleaseMain(ownHandbackReturnMain),
 			want: 3,

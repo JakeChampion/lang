@@ -23,6 +23,7 @@ import "std/net";
 import "std/rand";
 import "std/tls/verify";
 import "./control";
+import "./direct";
 import "./internet";
 import "./identity_store";
 import "./identity_error";
@@ -425,14 +426,13 @@ function direct_event(own s: App, e: android.Event): App {
       return ungrouped(App { ...s, discovery: ui.Disabled, peers: [], peer_start: 0, drawn: "" });
     },
     p2p.Peers(list) => {
-      if let ui.Disabled = s.discovery {
+      if (!direct.enabled(s.discovery)) {
         return s;
       }
-      let start = if (list.len() <= screen.PEER_ROWS || s.peer_start >= list.len()) { 0 } else { s.peer_start };
-      return App { ...s, peers: list, peer_start: start, drawn: "" };
+      return App { ...s, peers: list, peer_start: direct.kept_start(s.peer_start, list.len()), drawn: "" };
     },
     p2p.Group(g) => {
-      if let ui.Disabled = s.discovery {
+      if (!direct.enabled(s.discovery)) {
         return s;
       }
       return grouped(s, g);
@@ -444,30 +444,13 @@ function discover(own s: App): App {
   if let Some(p) = s.p2p {
     let started: boolean = p2p.discover(s.ctx, p);
     log.info("walkie: looking for Wi-Fi Direct peers " + started.to_string());
-    return App { ...s, discovery: if (started) { ui.Searching } else { ui.RequestFailed } };
+    return App { ...s, discovery: direct.discovery(started) };
   }
   return s;
 }
 
-// The broadcast address of the group's subnet, a.b.c.255 for the owner
-// a.b.c.d. The beacons go there as well, so that the two phones find each
-// other on the group.
-function subnet_broadcast(owner: string): Option[net.IpAddr] {
-  match (net.ip_parse(owner)) {
-    Ok(net.V4(b)) => {
-      if (b.len() == 4) {
-        return Some(net.V4([b[0], b[1], b[2], 255u8]));
-      }
-      return None;
-    },
-    _ => {
-      return None;
-    }
-  }
-}
-
 function ungrouped(own s: App): App {
-  if (s.group_role == lan.ROLE_ANY && s.stream.is_none() && s.listener.is_none()) {
+  if (!direct.has_group(s.group_role, s.stream.is_some(), s.listener.is_some())) {
     return s;
   }
   let n = s.node;
@@ -477,34 +460,26 @@ function ungrouped(own s: App): App {
   return App { ...s, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None, group_broadcast: None, group_role: lan.ROLE_ANY, node: node.with_role(n, lan.ROLE_ANY, node_id()), drawn: "" };
 }
 
-function same_owner(previous: Option[net.IpAddr], current: Option[net.IpAddr]): boolean {
-  let Some(before) = previous else {
-    return current.is_none();
-  };
-  let Some(after) = current else {
-    return false;
-  };
-  return before.eq(after);
-}
-
 function grouped(own s: App, g: p2p.Group): App {
-  if (!g.formed) {
-    log.info("walkie: no Wi-Fi Direct group");
-    return ungrouped(s);
-  }
-  let role = if (g.owner) { lan.ROLE_LEAD } else { lan.ROLE_FOLLOW };
-  let owner = net.ip_parse(g.owner_address).ok();
-  if (s.group_role == role && same_owner(s.owner_ip, owner)) {
-    if (g.owner && s.listener.is_none()) {
+  match (direct.change(s.group_role, s.owner_ip, s.listener.is_some(), g)) {
+    direct.Left => {
+      log.info("walkie: no Wi-Fi Direct group");
+      return ungrouped(s);
+    },
+    direct.Same => {
+      return s;
+    },
+    direct.Relisten => {
       return App { ...s, listener: control.listen(lan.PORT) };
+    },
+    direct.Joined(m) => {
+      let t = ungrouped(s);
+      log.info("walkie: Wi-Fi Direct group, owner " + g.owner_address + ", this phone owns it " + g.owner.to_string());
+      let n = node.with_role(node.noticed(t.node, ""), m.role, node_id());
+      let listener = if (g.owner) { control.listen(lan.PORT) } else { None };
+      return App { ...t, group_broadcast: m.broadcast, group_role: m.role, node: n, listener: listener, owner_ip: m.owner, dial_at: 0i64, drawn: "" };
     }
-    return s;
   }
-  let t = ungrouped(s);
-  log.info("walkie: Wi-Fi Direct group, owner " + g.owner_address + ", this phone owns it " + g.owner.to_string());
-  let n = node.with_role(node.noticed(t.node, ""), role, node_id());
-  let listener = if (g.owner) { control.listen(lan.PORT) } else { None };
-  return App { ...t, group_broadcast: subnet_broadcast(g.owner_address), group_role: role, node: n, listener: listener, owner_ip: owner, dial_at: 0i64, drawn: "" };
 }
 
 function request_missing(ctx: usize, mode: modes.Mode, need_mic: boolean): void {
@@ -526,7 +501,7 @@ function request_missing(ctx: usize, mode: modes.Mode, need_mic: boolean): void 
 // mode uses it.
 function start_direct(own s: App): App {
   if (s.p2p.is_some()) {
-    if let ui.RequestFailed = s.discovery {
+    if (direct.retries(s.discovery)) {
       return discover(s);
     }
     return s;
@@ -550,9 +525,9 @@ function start_direct(own s: App): App {
 
 // The peer whose row is at (x, y), or -1.
 function peer_at(s: App, w: i32, h: i32, x: f32, y: f32): i32 {
-  for k in s.peer_start..screen.peer_page_end(s.peer_start, s.peers.len()) {
-    if (screen.contains(screen.peer_row(w, h, k - s.peer_start), x, y)) {
-      return k;
+  for k in 0..direct.page(s.peers, s.peer_start).len() {
+    if (screen.contains(screen.peer_row(w, h, k), x, y)) {
+      return s.peer_start + k;
     }
   }
   return -1;
@@ -563,7 +538,9 @@ function invite(own s: App, k: i32): App {
   let Some(p) = s.p2p else {
     return s;
   };
-  let peer: p2p.Peer = s.peers[k];
+  let Some(peer) = direct.invitee(s.peers, k) else {
+    return s;
+  };
   let requested: boolean = p2p.connect(s.ctx, p, peer.address);
   let notice = ui.invitation_notice(peer.name, requested);
   log.info("walkie: " + notice);
@@ -690,7 +667,7 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
       return verify_touch(s, w, h, x, y, down);
     },
     lan.Searching => {
-      if (down && s.peers.len() > screen.PEER_ROWS && screen.contains(screen.peer_row(w, h, screen.PEER_ROWS - 1), x, y)) {
+      if (down && direct.paged(s.peers.len()) && screen.contains(screen.peer_row(w, h, screen.PEER_ROWS - 1), x, y)) {
         return App { ...s, peer_start: screen.next_peer_page(s.peer_start, s.peers.len()), drawn: "" };
       }
       let k: i32 = peer_at(s, w, h, x, y);
@@ -1227,8 +1204,7 @@ function beacon(sock: Socket, data: u8[], to: [net.IpAddr]): void {
 // The peers as they show, so that a change draws the screen again.
 function peer_key(s: App): string {
   let out = "";
-  for i in s.peer_start..screen.peer_page_end(s.peer_start, s.peers.len()) {
-    let p = s.peers[i];
+  for p in direct.page(s.peers, s.peer_start) {
     out = out + p.name + p.status.to_string() + ";";
   }
   return out;
@@ -1249,11 +1225,10 @@ function view(s: App, label: string): ui.View {
     _ => {}
   }
   let peers: ui.Peer[] = [];
-  for i in s.peer_start..screen.peer_page_end(s.peer_start, s.peers.len()) {
-    let p = s.peers[i];
-    peers = peers.append(ui.Peer { name: p.name, invited: p.status == 1 });
+  for p in direct.page(s.peers, s.peer_start) {
+    peers = peers.append(ui.Peer { name: p.name, invited: direct.invited(p) });
   }
-  return ui.View { title: title(s), status: status_text(s), notice: n.notice, label: label, code: code, searching: searching, peers: peers, more_peers: s.peers.len() > screen.PEER_ROWS, room_buttons: room_buttons(s), typing: s.entering, mode_label: mode_label(s), menu: menu_of(s), available: available_modes(s), server: server_label(s), editing: s.host_edit, known: s.node.pins.len() > 0 };
+  return ui.View { title: title(s), status: status_text(s), notice: n.notice, label: label, code: code, searching: searching, peers: peers, more_peers: direct.paged(s.peers.len()), room_buttons: room_buttons(s), typing: s.entering, mode_label: mode_label(s), menu: menu_of(s), available: available_modes(s), server: server_label(s), editing: s.host_edit, known: s.node.pins.len() > 0 };
 }
 
 function mode_label(s: App): string {

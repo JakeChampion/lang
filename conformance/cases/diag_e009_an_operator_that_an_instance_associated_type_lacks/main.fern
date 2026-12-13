@@ -1,0 +1,5 @@
+trait Src { type Item; function (self: Self) get(): Self::Item; }
+struct B { v: boolean }
+impl Src for B { type Item = boolean; function (self: B) get(): boolean { return self.v; } }
+function bump[T: Src](a: T): T::Item { return a.get() + a.get(); }
+function main(): void { print(bump(B { v: true }).to_string()); }

@@ -1,0 +1,45 @@
+struct Box[T] {
+  v: T
+}
+
+function narrow(x: f32): f32 {
+  return x;
+}
+
+function main(): void {
+  let o = Some(0.1);
+  let c: Option[f32] = o;
+  let d = match (o) { Some(v) => v as f64, None => 0.0 };
+  print(d.to_string());
+  let b = Box { v: 0.1 };
+  let e: Box[f32] = b;
+  print((b.v as f64).to_string());
+  let t = (0.1, 2);
+  let y = t.0;
+  let z: f32 = y;
+  print((t.0 as f64).to_string());
+  let a = [0.1];
+  let w = narrow(a[0]);
+  print((a[0] as f64).to_string());
+  let n = (200, 2);
+  let x: u8 = 100;
+  print((n.0 + x).to_string());
+  let s = (200, 7);
+  let (m, q) = s;
+  let u: u8 = m;
+  print((m + u).to_string());
+  let g = 0.25;
+  let h = g;
+  print((h + 1.0).to_string());
+  let k = 0.1;
+  k = 0.3;
+  let kk: f32 = k;
+  print((k as f64).to_string());
+  let p = 0.1;
+  let pq = if (n.0 > x) { p } else { 0.2 };
+  let pr: f32 = pq;
+  print((p as f64).to_string());
+  let vy = if (q > 3) { 0.1 } else { 0.2 };
+  let vz: f32 = vy;
+  print((vy as f64).to_string());
+}

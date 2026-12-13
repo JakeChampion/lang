@@ -1,0 +1,69 @@
+// A literal payload of a constructor takes the float type that the declared
+// instance gives it, also inside a tuple and a nested constructor.
+function main(): void {
+  let o = Some(1);
+  let a: Option[f32] = Some(16777217);
+  match (a) {
+    Some(z) => {
+      print(z);
+    },
+    None => {
+      print(0);
+    }
+  }
+  let b: Result[f32, string] = Ok(16777217);
+  match (b) {
+    Ok(z) => {
+      print(z);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let c: Option[f32] = Some(-16777217 + 0);
+  match (c) {
+    Some(z) => {
+      print(z);
+    },
+    None => {
+      print(0);
+    }
+  }
+  let d: Option[f32] = Some(0.1);
+  match (d) {
+    Some(z) => {
+      let w: f64 = z;
+      print(w);
+    },
+    None => {
+      print(0);
+    }
+  }
+  let t: Option[(f32, i32)] = Some((16777217, 1));
+  match (t) {
+    Some(z) => {
+      print(z.0);
+    },
+    None => {
+      print(0);
+    }
+  }
+  let n: Option[Option[f32]] = Some(Some(16777217));
+  match (n) {
+    Some(Some(z)) => {
+      print(z);
+    },
+    _ => {
+      print(0);
+    }
+  }
+  let v: Option[f32] = if let Some(k) = o { Some(16777217) } else { None };
+  match (v) {
+    Some(z) => {
+      print(z);
+    },
+    None => {
+      print(0);
+    }
+  }
+}

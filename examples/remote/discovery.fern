@@ -1,0 +1,162 @@
+// How a client finds a host on the local link: the host announces the
+// service `_fern-remote._tcp` with multicast DNS, and a client asks for it.
+// The announcement has the public key of the host, so a client with a kept
+// key knows its host. Discovery is not authentication: the handshake of the
+// session checks the key.
+import "std/clock";
+import "std/hex";
+import "std/mdns";
+import "std/net";
+import "std/option";
+import "std/result";
+import "std/time";
+import "std/utf8";
+import "./session";
+
+pub const KIND: string = "_fern-remote._tcp";
+
+const KEY: string = "key";
+
+// A host that answered. `key` is the public key that it claims.
+pub struct Found { name: string, address: net.IpAddr, port: i32, key: u8[] }
+
+pub function (f: Found) text(): string {
+  return f.name + " " + f.address.to_string() + " " + f.port.to_string() + " " + hex.encode(f.key);
+}
+
+// The letters, digits and hyphens of `name`, as one label of a host name.
+function label(name: string): string {
+  let out: u8[] = [];
+  for b in name.as_bytes() {
+    let letter = b >= 0x61u8 && b <= 0x7Au8 || b >= 0x41u8 && b <= 0x5Au8;
+    if (letter || b >= 0x30u8 && b <= 0x39u8) {
+      out = out.append(b);
+    } else if (out.len() > 0 && out[out.len() - 1] != 0x2Du8) {
+      out = out.append(0x2Du8);
+    }
+  }
+  if (out.len() == 0) {
+    return "fern-remote";
+  }
+  return utf8.from_bytes_lossy(out);
+}
+
+// The service of the host `name` that listens on `port` and has the public
+// key `key`. With no address in `addrs`, a client uses the address that the
+// response came from.
+pub function service(name: string, port: i32, key: u8[], addrs: net.IpAddr[]): mdns.Service {
+  let entry: u8[] = [];
+  return mdns.Service {
+    instance: name, kind: KIND, host: label(name) + ".local", port: port,
+    txt: [entry.concat((KEY + "=" + hex.encode(key)).as_bytes())], addrs: addrs,
+  };
+}
+
+// The host that the sighting `s` from the address `from` names. None for a
+// host that stopped, and for a sighting with no port or no valid key.
+pub function found(s: mdns.Sighting, from: net.IpAddr): Option[Found] {
+  if (s.ttl == 0 || s.service.port <= 0) {
+    return None;
+  }
+  let Some(text) = mdns.txt_value(s.service.txt, KEY) else {
+    return None;
+  };
+  let Ok(key) = hex.decode(utf8.from_bytes_lossy(text)) else {
+    return None;
+  };
+  if (key.len() != session.KEY_LEN) {
+    return None;
+  }
+  let address = from;
+  if (s.service.addrs.len() > 0) {
+    address = s.service.addrs[0];
+  }
+  return Some(Found { name: s.service.instance, address: address, port: s.service.port, key: key });
+}
+
+// The socket that answers for the service of a host.
+pub struct Beacon { sock: Socket, service: mdns.Service, group: net.SocketAddr }
+
+// Opens the beacon of `s` on the IPv4 group. The kernel selects the
+// interface.
+pub function open(s: mdns.Service): Result[Beacon, string] {
+  let group = mdns.group_v4();
+  match (mdns.open(group, 0)) {
+    Ok(sock) => {
+      return Ok(Beacon { sock: sock, service: s, group: group });
+    },
+    Err(e) => {
+      return Err(e.to_string());
+    }
+  }
+}
+
+// Tells the group about the service.
+pub function (b: Beacon) announce(): boolean {
+  return mdns.announce(b.sock, b.service, b.group).is_ok();
+}
+
+// Answers one query that waits. False when no query for the service waits.
+// The call does not block.
+pub function (b: Beacon) answer(): boolean {
+  return mdns.answer_next(b.sock, b.service, b.group, time.duration_millis(0i64)).unwrap_or(false);
+}
+
+// Tells the group that the service stopped, and closes the socket.
+pub function close(own b: Beacon): void {
+  let told = mdns.withdraw(b.sock, b.service, b.group);
+  let closed = net.close(b.sock);
+}
+
+// Asks `group` for the hosts.
+pub function ask(sock: Socket, group: net.SocketAddr): boolean {
+  return mdns.send(sock, mdns.browse_query(KIND), group).is_ok();
+}
+
+function noted(seen: Found[], next: Found): Found[] {
+  for i in 0..seen.len() {
+    if (seen[i].key == next.key) {
+      return seen.with(i, next);
+    }
+  }
+  return seen.append(next);
+}
+
+// The hosts whose responses come to `sock` in `millis`. A host is in the
+// result one time: the last response with its key.
+pub function heard(sock: Socket, millis: i64): Found[] {
+  let end = clock.monotonic_nanos() + millis * 1000000i64;
+  let seen: Found[] = [];
+  while (true) {
+    let left = (end - clock.monotonic_nanos()) / 1000000i64;
+    if (left <= 0i64) {
+      break;
+    }
+    let Ok(next) = mdns.receive(sock, time.duration_millis(left)) else {
+      break;
+    };
+    let Some(got) = next else {
+      break;
+    };
+    for s in mdns.sightings(got.message, KIND) {
+      if let Some(f) = found(s, got.from.ip) {
+        seen = noted(seen, f);
+      }
+    }
+  }
+  return seen;
+}
+
+// Asks the IPv4 group one time and gives the hosts that answer in `millis`.
+pub function browse(millis: i64): Result[Found[], string] {
+  let Ok(sock) = net.udp_socket(net.socket_addr(net.ipv4_unspecified(), 0)) else {
+    return Err("no socket");
+  };
+  if (net.set_nonblocking(sock, true).is_err() || !ask(sock, mdns.group_v4())) {
+    let closed = net.close(sock);
+    return Err("the query did not leave");
+  }
+  let seen = heard(sock, millis);
+  let closed = net.close(sock);
+  return Ok(seen);
+}

@@ -11,7 +11,7 @@ Short reads are permitted. Each seek and read counts against the operation budge
 I/O failures remain distinct from codec errors. File offsets and length use signed 64-bit counts.
 
 The nested encoded-input limit applies to the movie metadata and to each packet.
-The returned index retains scalar configurations and packet metadata, without encoded media or PCM.
+The returned index retains configurations, their AudioSpecificConfig bytes, and packet metadata, without encoded media or PCM.
 Use `inspect_alac` and `read_alac_packet_into` to read ALAC packets into reusable integer PCM storage from that same Reader.
 For edited presentation time, build an index with `alac_seek_index`, then call `read_alac_range_into` with a frame position, frame count and caller-owned buffer. Index construction reads up to seven bytes from ordinary ALAC packets. Packets starting with a fill or data element use the full bounded window so the decoder can locate the first audio header. Packet byte limits still apply to the declared packet size. Each range read shares its operation budget across all selected packets.
 Skipped physical payload bytes still require validation during packet reads.

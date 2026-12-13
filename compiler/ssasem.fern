@@ -191,6 +191,30 @@ pub struct Analysis {
   uses: Uses,
   anchored: Anchored,
   facts: ssadeps.Facts,
+  lends: Lends,
+}
+
+// For each function of the module, by name, the slots of each record
+// parameter that it reads, or -1 when it can read any slot or keep the record.
+pub struct Lends { rows: util.NameIndex, reads: i32[][][] }
+
+pub function no_lends(): Lends {
+  let none: string[] = [];
+  return Lends { rows: util.name_index(none), reads: [] };
+}
+
+// The slots that the call `ins` of f reads through its argument k. An
+// argument that it does not borrow, or a call with no row, can read any slot.
+pub function lent_slots(f: Func, l: Lends, ins: ssa.SInst, k: i32): i32[] {
+  if (ins.kind_tag != call()) {
+    return [-1];
+  }
+  let callee = l.rows.find(ins.str);
+  let modes = callee_modes(f, ins);
+  if (callee < 0 || callee >= l.reads.len() || k >= modes.len() || modes[k] != borrow_mode() || k >= l.reads[callee].len()) {
+    return [-1];
+  }
+  return l.reads[callee][k];
 }
 
 pub struct Anchored { start: i32[], at: i32[] }
@@ -692,7 +716,7 @@ pub function refused_analysis(why: string): Analysis {
 }
 
 function failed(why: string): Analysis {
-  return Analysis { ok: false, why: why, parents: [], dependencies: [], flow: ssalive.Flow { ok: false, why: why, words: 0, live_in: [], live_out: [], slot: [], slot_value: [], at: [], none: [] }, uses: Uses { start: [0], kinds: [], block: [], at: [], slot: [] }, anchored: Anchored { start: [0], at: [] }, facts: ssadeps.unchecked() };
+  return Analysis { ok: false, why: why, parents: [], dependencies: [], flow: ssalive.Flow { ok: false, why: why, words: 0, live_in: [], live_out: [], slot: [], slot_value: [], at: [], none: [] }, uses: Uses { start: [0], kinds: [], block: [], at: [], slot: [] }, anchored: Anchored { start: [0], at: [] }, facts: ssadeps.unchecked(), lends: no_lends() };
 }
 
 pub function is_i32(t: typeinfo.Type): boolean {
@@ -4874,7 +4898,7 @@ function analyze_parents(f: Func, parents: i32[][], g: ssadeps.Facts): Analysis 
   if (!flow.ok) {
     return failed(flow.why);
   }
-  return Analysis { ok: true, why: "", parents: parents, dependencies: c.dependencies, flow: flow, uses: uses_of(f), anchored: anchored_of(c.dependencies, f.graph.nvals), facts: g };
+  return Analysis { ok: true, why: "", parents: parents, dependencies: c.dependencies, flow: flow, uses: uses_of(f), anchored: anchored_of(c.dependencies, f.graph.nvals), facts: g, lends: no_lends() };
 }
 
 pub function called_names(f: Func): string[] {

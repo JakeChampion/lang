@@ -1,0 +1,64 @@
+enum Sh { Circle(i32), Rect(i32, i32), Nil }
+struct Pt { x: i32, y: i32 }
+function f(o: Option[(i32, i32)]): i32 {
+  return if let Some((a, 1)) = o { a * 10 } else if let Some((a, b)) = o { a + b } else { -1 };
+}
+function g(s: Sh): string {
+  return if let Sh.Rect(w, 2) | Sh.Rect(2, w) = s { "two:" + w.to_string() } else if let Sh.Circle(r @ 1..5) = s { "small" } else { "other" };
+}
+function h(n: i32): i32 {
+  let v = if let 1 | 2 = n { 100 } else if let 3..10 = n { 200 } else { 300 };
+  return v;
+}
+function k(t: (i32, string)): string {
+  let r = if let (0, s) = t { s } else if let (n, "x") = t { "x" + n.to_string() } else { "none" };
+  return r;
+}
+function m(o: Option[Option[i32]]): i32 {
+  return if let Some(Some(x)) = o { x } else if let Some(None()) = o { 0 } else { -9 };
+}
+function q(p: Pt): i32 {
+  return if let Pt { x: 0, y } = p { y } else { p.x };
+}
+function z(o: Option[i32]): i32 {
+  let base = 5;
+  let r = if let Some(v) = o {
+    if (v > 3) { return 77; }
+    v + base
+  } else { base };
+  return r;
+}
+function nested_in_arm(o: Option[i32]): i64 {
+  let t: (u8, i64) = (1, 3000000000);
+  let w = match (o) { None => t, _ => if (true) { (2, 3) } else { (4, 5) } };
+  return w.1;
+}
+function nested_in_branch(c: boolean): i64 {
+  let t: (u8, i64) = (1, 3000000000);
+  let w = if (c) { t } else { if (true) { (2, 3) } else { (4, 5) } };
+  return w.1;
+}
+function float_branch(o: Option[i32]): f64 {
+  let p = (5, 1);
+  let q = if let Some(v) = o { (0.5, 2) } else { p };
+  return q.0;
+}
+function float_chain(o: Option[i32]): f32 {
+  let y: f32 = 7;
+  let p = 5;
+  let q: f32 = if let Some(v) = o { p } else if let None = o { y } else { y };
+  return q;
+}
+function main(): void {
+  print(f(Some((4, 1)))); print(f(Some((4, 2)))); print(f(None));
+  print(g(Sh.Rect(7, 2))); print(g(Sh.Rect(2, 9))); print(g(Sh.Circle(3))); print(g(Sh.Nil));
+  print(h(2)); print(h(5)); print(h(11));
+  print(k((0, "a"))); print(k((3, "x"))); print(k((3, "y")));
+  print(m(Some(Some(4)))); print(m(Some(None))); print(m(None));
+  print(q(Pt { x: 0, y: 6 })); print(q(Pt { x: 2, y: 6 }));
+  print(z(Some(2))); print(z(Some(9))); print(z(None));
+  print(nested_in_arm(None)); print(nested_in_arm(Some(1)));
+  print(nested_in_branch(true)); print(nested_in_branch(false));
+  print(float_branch(Some(1))); print(float_branch(None));
+  print(float_chain(Some(1))); print(float_chain(None));
+}

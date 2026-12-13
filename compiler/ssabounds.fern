@@ -672,7 +672,21 @@ function learn(g: Graph, cond: i32, truth: boolean, hops: i32): Graph {
   if (c.op == ast.OP_EQ && truth || c.op == ast.OP_NE && !truth) {
     return fact(fact(g, x, y, true, false), y, x, true, false);
   }
+  if (c.op != ast.OP_NE && c.op != ast.OP_EQ) {
+    return g;
+  }
+  // A length that is not 0 is above 0.
+  if (zero_and_length(g, y, x)) {
+    return fact(g, y, x, true, true);
+  }
+  if (zero_and_length(g, x, y)) {
+    return fact(g, x, y, true, true);
+  }
   return g;
+}
+
+function zero_and_length(g: Graph, zero: i32, len: i32): boolean {
+  return is_const(g, zero) && const_value(g, zero) == 0 && is_length(g, len);
 }
 
 // A strict unsigned guard against a valid length also rejects signed negatives.
@@ -1079,7 +1093,7 @@ function no_ret(): RetLen {
 // A call that gives back its first argument, or a copy of it, with the same
 // length.
 function keeps_length(d: ssa.SInst): boolean {
-  return d.kind_tag == ssasem.arr_swap() || d.kind_tag == ssasem.call() && d.args.len() >= 1 && (ssasem.is_unique_check(d.str) || util.has_str(rtbytecopy.kernel_names(), d.str));
+  return d.kind_tag == ssasem.arr_swap() || d.kind_tag == ssasem.call() && d.args.len() >= 1 && (ssasem.is_unique_check(d.str) || util.has_str(rtbytecopy.KERNEL_NAMES, d.str));
 }
 
 function field_len(fields: FieldLen[], ty: typeinfo.Type, slot: i32): i32 {
@@ -1119,6 +1133,14 @@ function below(g: Graph, b: i32, x: i32, base: i32, assume: i32[], steps: i32): 
   }
   if (binary(d, ast.OP_ADD) && plus_fits(g, b, d, base, 0)) {
     return true;
+  }
+  // y & m is at most m when m is not negative.
+  if (binary(d, ast.OP_AND)) {
+    for m in d.args {
+      if (nonneg(g, b, m, [], steps - 1) && below(g, b, m, base, assume, steps - 1)) {
+        return true;
+      }
+    }
   }
   // Each phi in `assume` is assumed below or at most the length.
   let hi = midpoint_hi(g, b, x, [], depth() + 1);
@@ -1274,6 +1296,9 @@ function nonneg(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): boolean {
     }
   }
   if (binary(d, ast.OP_SUB) && is_const(g, d.args[1]) && const_value(g, d.args[1]) > 0 && phi_at_least(g, d.args[0], const_value(g, d.args[1]), assume, steps - 1)) {
+    return true;
+  }
+  if (binary(d, ast.OP_AND) && (nonneg(g, b, d.args[0], assume, steps - 1) || nonneg(g, b, d.args[1], assume, steps - 1))) {
     return true;
   }
   if (d.kind_tag == ssa.PHI && g.i32s[x]) {
@@ -3123,17 +3148,26 @@ function record_names(t: typeinfo.Type, acc: string[], steps: i32): string[] {
 pub function caller_facts(funcs: ssasem.Func[], direct: boolean[], known: Known): ParamFacts[] {
   let ix = known.ix;
   let facts = funcs.map((f: ssasem.Func): ParamFacts => ParamFacts { ...no_facts(), known: known });
+  let prior = facts;
+  let graphs = funcs.map((f: ssasem.Func): Option[Graph] => None);
   for round in 0..3 {
-    let next = round_facts(funcs, ix, direct, facts, known);
-    if (same_facts(next, facts)) {
-      return next;
+    let next = round_facts(funcs, ix, direct, facts, prior, graphs, known);
+    if (same_facts(next.facts, facts)) {
+      return next.facts;
     }
-    facts = next;
+    prior = facts;
+    graphs = next.graphs;
+    facts = next.facts;
   }
   return facts;
 }
 
-function round_facts(funcs: ssasem.Func[], ix: util.NameIndex, direct: boolean[], facts: ParamFacts[], known: Known): ParamFacts[] {
+// The facts of a round, and the graph that the round built for each function.
+struct FactRound { facts: ParamFacts[], graphs: Option[Graph][] }
+
+// graphs[c], where it is set, is the graph of function c with the facts prior[c].
+function round_facts(funcs: ssasem.Func[], ix: util.NameIndex, direct: boolean[], facts: ParamFacts[], prior: ParamFacts[], graphs: Option[Graph][], known: Known): FactRound {
+  let built = graphs;
   let seen = __alloc_bool(funcs.len());
   let nonneg_at: boolean[][] = [];
   let max_at: i64[][] = [];
@@ -3152,7 +3186,11 @@ function round_facts(funcs: ssasem.Func[], ix: util.NameIndex, direct: boolean[]
     if (!calls_direct(f, ix, direct)) {
       continue;
     }
-    let g = graph_with(f, facts[c]);
+    let g = match (graphs[c]) {
+      Some(h) => if (same_fact(prior[c], facts[c])) { h } else { graph_with(f, facts[c]) },
+      None => graph_with(f, facts[c]),
+    };
+    built = built.with(c, Some(g));
     for b in 0..f.graph.blocks.len() {
       for ins in f.graph.blocks[b].insts {
         let j = if (ins.kind_tag == ssasem.call() && !util.has_str(f.shadows, ins.str)) { ix.find(ins.str) } else { -1 };
@@ -3184,7 +3222,7 @@ function round_facts(funcs: ssasem.Func[], ix: util.NameIndex, direct: boolean[]
       out = out.append(ParamFacts { ...no_facts(), known: known });
     }
   }
-  return out;
+  return FactRound { facts: out, graphs: built };
 }
 
 // A parameter that no call has given a fact of `below` yet.
@@ -3268,34 +3306,41 @@ function calls_direct(f: ssasem.Func, ix: util.NameIndex, direct: boolean[]): bo
 
 function same_facts(a: ParamFacts[], b: ParamFacts[]): boolean {
   for i in 0..a.len() {
-    if (a[i].nonneg.len() != b[i].nonneg.len()) {
+    if (!same_fact(a[i], b[i])) {
       return false;
     }
-    for k in 0..a[i].nonneg.len() {
-      if (a[i].nonneg[k] != b[i].nonneg[k] || a[i].max[k] != b[i].max[k]) {
-        return false;
-      }
-    }
-    if (a[i].below.len() != b[i].below.len()) {
+  }
+  return true;
+}
+
+function same_fact(a: ParamFacts, b: ParamFacts): boolean {
+  if (a.nonneg.len() != b.nonneg.len()) {
+    return false;
+  }
+  for k in 0..a.nonneg.len() {
+    if (a.nonneg[k] != b.nonneg[k] || a.max[k] != b.max[k]) {
       return false;
     }
-    for k in 0..a[i].below.len() {
-      if (a[i].below[k] != b[i].below[k]) {
-        return false;
-      }
-    }
-    if (a[i].lens.len() != b[i].lens.len() || a[i].elems.len() != b[i].elems.len()) {
+  }
+  if (a.below.len() != b.below.len()) {
+    return false;
+  }
+  for k in 0..a.below.len() {
+    if (a.below[k] != b.below[k]) {
       return false;
     }
-    for k in 0..a[i].elems.len() {
-      if (a[i].elems[k] != b[i].elems[k]) {
-        return false;
-      }
+  }
+  if (a.lens.len() != b.lens.len() || a.elems.len() != b.elems.len()) {
+    return false;
+  }
+  for k in 0..a.elems.len() {
+    if (a.elems[k] != b.elems[k]) {
+      return false;
     }
-    for k in 0..a[i].lens.len() {
-      if (a[i].lens[k] != b[i].lens[k]) {
-        return false;
-      }
+  }
+  for k in 0..a.lens.len() {
+    if (a.lens[k] != b.lens[k]) {
+      return false;
     }
   }
   return true;

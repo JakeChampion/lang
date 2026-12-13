@@ -66,7 +66,7 @@ func TestSelfHostSentinelBounds(t *testing.T) {
 func TestSelfHostSentinelBoundsShape(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "sentinel.fern")
-	source := sentinelBoundsFunctions + `function main(): i32 { return filtered(1)+unfiltered(1)+oversized(1)+empty(-1)+wrapped(1); }`
+	source := sentinelBoundsFunctions + `function main(): i32 { return filtered(1)+unfiltered(1)+oversized(1)+oversized(32)+empty(-1)+wrapped(1); }`
 	if err := os.WriteFile(src, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}

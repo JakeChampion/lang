@@ -1,0 +1,136 @@
+// The decoded playback of the audio test player against a stand-in for
+// libaaudio.so (scripts/audio-reference/aaudio-buffered-mock.c). main gives
+// 0, or the number of the first check that fails.
+import "std/android/audio";
+import "std/audio/pcm";
+import "std/audio/qoa";
+import "./decoded";
+
+@import("libaaudio.so", "mock_pull")
+function pull(frames: i32): i32;
+
+@import("libaaudio.so", "mock_sample")
+function sample(i: i32): i32;
+
+// The interleaved samples of each frame of `input`, from the frame decoder.
+function reference(input: [u8]): i32[] {
+  let out: i32[] = [];
+  let at = 0;
+  while (at < input.len()) {
+    let Ok(frame) = qoa.decode_frame(input, at, pcm.default_limits()) else {
+      return [];
+    };
+    out = out.concat(frame.samples);
+    at += frame.bytes_read;
+  }
+  return out;
+}
+
+// The device takes 1000 frames, and `heard` counts those with sound. A
+// frame of silence is a frame that the ring did not hold. `wrong` counts the
+// frames that differ from `want`.
+function take(want: [i32], heard: Cell[i32], wrong: Cell[i32]): void {
+  if (pull(1000) != 0) {
+    wrong.set(wrong.get() + 1);
+    return;
+  }
+  for i in 0..1000 {
+    let left = sample(2 * i);
+    let right = sample(2 * i + 1);
+    if (left != 0 || right != 0) {
+      let at = 2 * heard.get();
+      if (at + 1 >= want.len() || left != want[at] || right != want[at + 1]) {
+        wrong.set(wrong.get() + 1);
+      }
+      heard.set(heard.get() + 1);
+    }
+  }
+}
+
+function silent_frames(samples: [i32]): i32 {
+  let n = 0;
+  for i in 0..samples.len() / 2 {
+    if (samples[2 * i] == 0 && samples[2 * i + 1] == 0) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+function plays_each_decoded_frame(input: [u8]): boolean {
+  let want = reference(input);
+  if (want.len() != 44100 || silent_frames(want) != 0) {
+    return false;
+  }
+  let m = audio.buffered(44100, 2);
+  let heard = cell_new(0);
+  let wrong = cell_new(0);
+  let r = decoded.play(m, input, (): void => take(want, heard, wrong));
+  m.close();
+  return r.started && r.line() == "blocks 25, wrote 44100 samples, played true" && wrong.get() == 0 && heard.get() == 22050 && measured(r);
+}
+
+// The decode times are in order, and the device took at least 23 pulls of
+// 1000 frames. The allocations are recorded, not judged.
+function measured(r: decoded.Report): boolean {
+  let h = r.decode;
+  return h.count == 25 && h.rank(500) <= h.rank(950) && h.rank(950) <= h.max && h.max > 0i64
+    && r.first_allocations >= 0i64 && r.steady_allocations >= 0i64
+    && r.callbacks.calls >= 23i64 && r.callbacks.largest_frames == 1000 && r.callbacks.largest_gap_ns > 0i64;
+}
+
+// A frame that does not decode ends the decode. The frames before it play.
+function stops_at_a_truncated_frame(input: [u8]): boolean {
+  let m = audio.buffered(44100, 2);
+  let r = decoded.play(m, input[0:input.len() - 1], (): void => { let _ = pull(1000); });
+  m.close();
+  return r.line() == "blocks 24, wrote 42336 samples, played true" && r.decode.count == 24;
+}
+
+// A device that takes no sample: the player reports it and stops after
+// PAUSES pauses.
+function reports_a_stalled_device(input: [u8]): boolean {
+  let m = audio.buffered(44100, 2);
+  let pauses = cell_new(0);
+  let r = decoded.play(m, input, (): void => pauses.set(pauses.get() + 1));
+  m.close();
+  return !r.played && r.blocks < 25 && pauses.get() == decoded.PAUSES && r.callbacks.calls == 0i64 && r.callbacks.largest_gap_ns == -1i64;
+}
+
+function reports_a_stream_that_did_not_open(input: [u8]): boolean {
+  let r = decoded.play(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }, input, (): void => {});
+  return !r.started && r.blocks == 0 && r.decode.count == 0 && r.decode.rank(500) == 0i64;
+}
+
+// The rank is the top of the bucket of the value, limited to the maximum.
+function ranks_values(): boolean {
+  let h = decoded.histogram();
+  for v in [3i64, 1000i64, 1001i64, 1002i64, 5000i64] {
+    h = h.add(v);
+  }
+  let big = decoded.histogram().add(1099511627776i64).add(7i64);
+  return h.count == 5 && h.rank(1) == 3i64 && h.rank(500) == 1023i64 && h.rank(800) == 1023i64 && h.rank(1000) == 5000i64 && h.max == 5000i64
+    && big.rank(500) == 7i64 && big.rank(1000) == 1099511627776i64;
+}
+
+pub function main(): i32 {
+  let Ok(input) = decoded.encode_tone() else {
+    return 1;
+  };
+  if (!plays_each_decoded_frame(input)) {
+    return 2;
+  }
+  if (!stops_at_a_truncated_frame(input)) {
+    return 3;
+  }
+  if (!reports_a_stalled_device(input)) {
+    return 4;
+  }
+  if (!reports_a_stream_that_did_not_open(input)) {
+    return 5;
+  }
+  if (!ranks_values()) {
+    return 6;
+  }
+  return 0;
+}

@@ -994,7 +994,7 @@ function kernel_contract(f: ssasem.Func, l: Loop): ssasem.Contract {
     return ssasem.Contract { name: rtbytecopy.fill_name(l.shift), params: [t, i, i, f.values[l.value]], modes: modes, result: t };
   }
   if (l.kind == SLIDE) {
-    return ssasem.Contract { name: rtbytecopy.slide_name(), params: [t, i, i, f.values[l.value]], modes: modes, result: t };
+    return ssasem.Contract { name: rtbytecopy.SLIDE_NAME, params: [t, i, i, f.values[l.value]], modes: modes, result: t };
   }
   return ssasem.Contract { name: rtbytecopy.move_name(l.shift), params: [t, i, i, i], modes: modes, result: t };
 }

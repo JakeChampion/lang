@@ -1,8 +1,31 @@
 import "std/audio/mp4";
+import "std/audio/aac/config" as aac_config;
 import "std/f64";
 import "std/test";
 import "aac_kernel_check" as ref;
 import "mp4_vectors";
+
+// Each retained AudioSpecificConfig parses to the configuration of its sample description.
+function specific_configs(v: mp4_vectors.Vector): Result[void, string] {
+  let name = v.name;
+  let limits = mp4.default_limits();
+  let index = match (mp4.inspect(ref.unpack(v.bytes)?, limits)) { Ok(value) => value, Err(e) => { return Err(name + " index: " + e.message()); } };
+  for track in index.tracks {
+    if (track.specific_configs.len() != track.configurations.len()) {
+      return Err(name + " AudioSpecificConfig count");
+    }
+    for i in 0..track.specific_configs.len() {
+      if let Ok(parsed) = aac_config.inspect(track.specific_configs[i], limits.audio) {
+        if (parsed != track.configurations[i]) {
+          return Err(name + " AudioSpecificConfig bytes");
+        }
+      } else {
+        return Err(name + " AudioSpecificConfig parse");
+      }
+    }
+  }
+  return Ok(());
+}
 
 function reference(v: mp4_vectors.Vector): Result[void, string] {
   let input = ref.unpack(v.bytes)?;
@@ -29,6 +52,15 @@ function reference(v: mp4_vectors.Vector): Result[void, string] {
 function complete(): test.TestOutcome {
   for v in mp4_vectors.vectors() {
     if let Err(message) = reference(v) {
+      return test.fail(message);
+    }
+  }
+  return test.pass();
+}
+
+function specific_bytes(): test.TestOutcome {
+  for v in mp4_vectors.vectors() {
+    if let Err(message) = specific_configs(v) {
       return test.fail(message);
     }
   }
@@ -84,6 +116,7 @@ function mutations(): test.TestOutcome {
 function main(): i32 {
   let runner = test.new("MP4 and M4A independent AAC playback");
   runner = runner.it("packet tables, track clocks, and trimmed PCM against FFmpeg", complete);
+  runner = runner.it("AudioSpecificConfig bytes parse to the configuration of each sample description", specific_bytes);
   runner = runner.it("seeded bit mutations keep each packet in the file", mutations);
   return runner.finish();
 }
