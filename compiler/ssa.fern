@@ -7575,8 +7575,9 @@ pub function form(f: SFunc): Formed {
 
 // A byte or a half of a loaded word is a narrow load. A variant keeps its
 // narrow fields in one word, and the code takes a field out with a shift and
-// a mask. The narrow load is next to the load of the word, so it reads the
-// same memory. Each target stores a word with its low byte first.
+// a mask. A record keeps an i32 field in a word, and the code extends the low
+// half with the sign. The narrow load is next to the load of the word, so it
+// reads the same memory. Each target stores a word with its low byte first.
 function narrow_field_loads(f: SFunc): SFunc {
   let defs = inst_defs(f);
   let n = narrow_parts(f, defs);
@@ -7585,6 +7586,10 @@ function narrow_field_loads(f: SFunc): SFunc {
   }
   let blocks: SBlock[] = [];
   for blk in f.blocks {
+    if (!narrows_in(n, blk)) {
+      blocks = blocks.append(blk);
+      continue;
+    }
     let insts: SInst[] = [];
     for ins in blk.insts {
       if (ins.result >= 0 && n.gone[ins.result]) {
@@ -7597,27 +7602,51 @@ function narrow_field_loads(f: SFunc): SFunc {
     }
     blocks = blocks.append(SBlock { ...blk, insts: insts });
   }
-  return rejoined_words(SFunc { ...f, blocks: blocks }, defs, n.parts);
+  let g = SFunc { ...f, blocks: blocks };
+  return if (n.joins) { rejoined_words(g, defs, n.parts) } else { g };
+}
+
+function narrows_in(n: Narrowed, blk: SBlock): boolean {
+  for ins in blk.insts {
+    if (ins.result >= 0 && (n.gone[ins.result] || ins.kind_tag == LD_AT && n.after[ins.result].len() > 0)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // `after[w]` has the narrow loads that follow the load of word w. `gone[v]`
-// says a narrow load gives value v in place of its instruction.
-struct Narrowed { after: SInst[][], gone: boolean[], parts: Parts, found: boolean }
+// says a narrow load gives value v in place of its instruction. `joins` says
+// a part is one that a constructor can join again.
+struct Narrowed { after: SInst[][], gone: boolean[], parts: Parts, found: boolean, joins: boolean }
 
 function narrow_parts(f: SFunc, defs: SInst[]): Narrowed {
-  let n = Narrowed { after: [], gone: [], parts: no_parts(0), found: false };
+  let n = Narrowed { after: [], gone: [], parts: no_parts(0), found: false, joins: false };
+  let uses: i32[] = [];
   for blk in f.blocks {
     for ins in blk.insts {
       let part = narrow_part(defs, ins);
+      if (part.kind_tag != LD_AT && ins.kind_tag == UNARY && signed_extension(ins)) {
+        // The load of the low half replaces the load of the word only when
+        // nothing else reads the word.
+        part = part_of(def_of(defs, ins.args[0]), 0, "i32");
+        if (part.kind_tag == LD_AT && uses.len() == 0) {
+          uses = use_counts(f);
+        }
+        if (part.kind_tag == LD_AT && uses[part.result] != 1) {
+          part = no_inst();
+        }
+      }
       if (part.kind_tag != LD_AT) {
         continue;
       }
       if (!n.found) {
-        n = Narrowed { after: no_insts(f.nvals), gone: __alloc_bool(f.nvals), parts: no_parts(f.nvals), found: true };
+        n = Narrowed { after: no_insts(f.nvals), gone: __alloc_bool(f.nvals), parts: no_parts(f.nvals), found: true, joins: false };
       }
       let word = part.result;
       n = Narrowed {
         ...n,
+        joins: n.joins || part.str != "i32" || part.imm != def_of(defs, word).imm,
         after: n.after.with(word, n.after[word].append(SInst { ...part, result: ins.result })),
         gone: n.gone.with(ins.result, true),
         parts: with_part(n.parts, ins.result, part, def_of(defs, word)),
@@ -7641,7 +7670,7 @@ function no_parts(n: i32): Parts {
 function with_part(own p: Parts, v: i32, part: SInst, word: SInst): Parts {
   let at = part.imm - word.imm;
   if (part.str == "i32") {
-    return Parts { ...p, half: p.half.with(v, word.result) };
+    return if (at == 4) { Parts { ...p, half: p.half.with(v, word.result) } } else { p };
   }
   p = Parts { ...p, raw: p.raw.with(v, word.result), shift: p.shift.with(v, at * 8), low: p.low.with(v, 255i64) };
   return if (at == 0) { with_placed(p, v, word.result, 255i64) } else { p };

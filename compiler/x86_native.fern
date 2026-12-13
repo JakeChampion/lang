@@ -3088,6 +3088,14 @@ pub function x86_rec_movzb_mi(w: i32, dst: i32, base: i32, index: i32, disp: i32
   return x86_movzb_mem([], w, dst, base, true, index, 1, disp);
 }
 
+pub function x86_rec_movzb_m(dst: i32, base: i32, disp: i32): i32[] {
+  return x86_movzb_mem([], 0, dst, base, false, 0, 1, disp);
+}
+
+pub function x86_rec_movslq_rm(dst: i32, base: i32, disp: i32): i32[] {
+  return x86_mem_op_bytes([], 64, false, 99, dst, x86_mem_at(base, disp), false);
+}
+
 pub function x86_rec_mov_ir(size: i32, imm: i32, dst: i32): i32[] {
   if (size == 64) {
     return x86_mov_r64_imm32([], dst, imm);

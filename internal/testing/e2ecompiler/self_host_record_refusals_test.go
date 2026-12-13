@@ -143,6 +143,11 @@ function main(): i32 {
     rec_vs_text("x86_mov_rmi_load", x86_native.x86_rec_mov_rmi(64, true, 12, 13, 1, 8, 8), "movq 8(%r13,%rcx,8), %r12");
     rec_vs_text("x86_movzb_mi", x86_native.x86_rec_movzb_mi(0, 2, 0, 1, 8), "movzbl 8(%rax,%rcx), %edx");
     rec_vs_text("x86_movzb_mi0", x86_native.x86_rec_movzb_mi(0, 9, 2, 1, 0), "movzbl (%rdx,%rcx), %r9d");
+    rec_vs_text("x86_movzb_m", x86_native.x86_rec_movzb_m(2, 0, 8), "movzbl 8(%rax), %edx");
+    rec_vs_text("x86_movzb_m_hi", x86_native.x86_rec_movzb_m(9, 12, 0), "movzbl 0(%r12), %r9d");
+    rec_vs_text("x86_movslq_rm", x86_native.x86_rec_movslq_rm(0, 8, 24), "movslq 24(%r8), %rax");
+    rec_vs_text("x86_movslq_rm_rbp", x86_native.x86_rec_movslq_rm(13, 5, 0 - 4), "movslq -4(%rbp), %r13");
+    rec_vs_text("x86_movslq_rm_r13", x86_native.x86_rec_movslq_rm(1, 13, 0), "movslq 0(%r13), %rcx");
     rec_vs_text("x86_mov_ir32", x86_native.x86_rec_mov_ir(32, 0 - 1, 1), "movl $4294967295, %ecx");
     rec_vs_text("x86_mov_ir32_r9", x86_native.x86_rec_mov_ir(32, 7, 9), "movl $7, %r9d");
     rec_vs_text("x86_mov_ir64", x86_native.x86_rec_mov_ir(64, 0 - 1, 9), "movq $-1, %r9");
@@ -279,6 +284,11 @@ func TestSelfHostRecordRefusals(t *testing.T) {
 		"\nx86_mov_rmi_load -1 0\n",
 		"\nx86_movzb_mi -1 0\n",
 		"\nx86_movzb_mi0 -1 0\n",
+		"\nx86_movzb_m -1 0\n",
+		"\nx86_movzb_m_hi -1 0\n",
+		"\nx86_movslq_rm -1 0\n",
+		"\nx86_movslq_rm_rbp -1 0\n",
+		"\nx86_movslq_rm_r13 -1 0\n",
 		"\nx86_mov_ir32 -1 0\n",
 		"\nx86_mov_ir32_r9 -1 0\n",
 		"\nx86_mov_ir64 -1 0\n",
