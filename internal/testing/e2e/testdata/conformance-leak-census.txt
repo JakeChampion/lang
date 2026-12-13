@@ -26,7 +26,9 @@ a_builtin_method_does_not_see_the_programs_variants  0
 a_call_result_with_a_function_value_or_a_data_cell_is_owned 0
 a_closure_in_a_generic_function_captures_a_function_of_its_type_parameter 0
 a_cast_of_a_literal_expression_computes_at_its_own_type 0
+a_composite_local_takes_the_type_of_a_typed_branch 0
 a_const_in_a_tuple_or_payload_pattern_matches_its_value 0
+a_constructor_branch_takes_the_width_of_a_wide_literal 0
 a_constructor_payload_in_a_value_branch_settles_at_its_first_use 0
 a_constructor_payload_takes_the_float_width_of_its_instance 0
 a_consuming_method_of_another_module_makes_no_handle 0
@@ -70,6 +72,7 @@ a_method_result_takes_no_loan_of_its_owned_argument  0
 a_module_calls_methods_its_imports_reach             0
 a_module_does_not_see_a_sibling_imports_variants     0
 a_module_names_variants_its_imports_reach            0
+a_nested_value_is_a_branch_of_its_value              0
 a_once_capture_beside_a_borrow                       0
 a_once_closure_owns_its_captures                     0
 a_once_continuation_resumed_in_a_loop                0
@@ -80,6 +83,7 @@ a_once_payload_of_an_owned_payload                   0
 a_once_lambda_may_move_its_capture_in_its_body       0
 a_once_payload_of_an_owned_generic_value_is_called   0
 a_partly_open_enum_local_settles_at_its_first_use    0
+a_printed_literal_part_takes_its_later_width 0
 a_projection_in_a_generic_body_takes_the_binding_of_the_instance 0
 a_question_mark_converts_the_error_before_the_cleanup 0
 a_question_mark_converts_the_error_of_each_instance_through_from 0
@@ -88,6 +92,7 @@ a_returned_value_match_returns_from_each_arm         0
 a_specialised_callee_keeps_its_record_update_donor                      0
 a_struct_literal_from_a_module_takes_its_type_arguments_from_its_fields 0
 a_struct_literal_takes_its_type_argument_from_a_returned_function 0
+a_struct_local_takes_the_width_of_a_wider_branch 0
 a_struct_or_tuple_around_none_settles_at_its_first_use 0
 a_struct_pattern_matches_an_instance_of_a_generic_struct 0
 a_three_trait_bound_in_an_imported_module            0
@@ -130,6 +135,8 @@ an_empty_map_arm_takes_the_type_of_the_other_arm     0
 an_empty_map_takes_the_type_of_its_first_use         0
 an_enum_local_reads_as_a_float_in_a_float_branch     0
 an_enum_of_structs_holds_each_struct_in_its_own_box  0
+an_if_let_value_joins_the_values_of_its_branches 0
+an_if_let_value_lowers_as_a_match_value 0
 an_impl_for_one_instance_of_a_generic_struct         0
 an_impl_pattern_covers_the_instances_it_binds        0
 an_import_named_like_a_scalar_type                   0
@@ -1546,6 +1553,7 @@ tuple_return_union                                   0
 tuple_variant_payload_subpattern                     0
 two_i64_literals                                     0
 two_nones_share_sentinel                             0
+two_traits_give_one_type_a_method_of_one_name        0
 two_traits_can_give_one_type_a_method_of_one_name    0
 type_args_trailing_comma                             0
 type_param_name_collision                            0

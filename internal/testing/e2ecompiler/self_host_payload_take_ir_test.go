@@ -13,6 +13,38 @@ var payloadTakeIRCases = []struct {
 	src       string
 	maxAllocs int64
 }{
+	{"field-take-past-a-lend-of-other-slots", `struct A { pads: i32[], n: i32, s1: string, s2: string, s3: string, s4: string, s5: string, s6: string, s7: string, s8: string, s9: string, x1: i32[], x2: i32[], x3: i32[], x4: i32[] }
+@noinline
+function inner(a: A): i32 { return a.n + a.x1.len(); }
+@noinline
+function count(a: A): i32 { return inner(a) + a.s1.len(); }
+@noinline
+function step(own a: A, x: i32): A {
+    return A { ...a, pads: a.pads.append(x).append(count(a)) };
+}
+function main(): i32 {
+    let a = A { pads: [], n: 2, s1: "ab", s2: "", s3: "", s4: "", s5: "", s6: "", s7: "", s8: "", s9: "", x1: [7], x2: [], x3: [], x4: [] };
+    let i: i32 = 0;
+    while (i < 500) { a = step(a, i); i = i + 1; }
+    if (a.pads.len() != 1000 || a.pads[1] != 5 || a.pads[998] != 499) { return 1; }
+    if (__rc_underflow_count() != 0) { return 99; }
+    return 0;
+}`, 20},
+	{"field-lend-that-reads-the-slot-sees-the-old-field", `struct A { pads: i32[], n: i32, s1: string, s2: string, s3: string, s4: string, s5: string, s6: string, s7: string, s8: string, s9: string, x1: i32[], x2: i32[], x3: i32[], x4: i32[] }
+@noinline
+function count(a: A): i32 { return a.pads.len(); }
+@noinline
+function step(own a: A, x: i32): A {
+    return A { ...a, pads: a.pads.append(x).append(count(a)) };
+}
+function main(): i32 {
+    let a = A { pads: [], n: 2, s1: "ab", s2: "", s3: "", s4: "", s5: "", s6: "", s7: "", s8: "", s9: "", x1: [7], x2: [], x3: [], x4: [] };
+    let i: i32 = 0;
+    while (i < 50) { a = step(a, i); i = i + 1; }
+    if (a.pads.len() != 100 || a.pads[1] != 0 || a.pads[3] != 2 || a.pads[99] != 98) { return 1; }
+    if (__rc_underflow_count() != 0) { return 99; }
+    return 0;
+}`, 1000},
 	{"element-take-survives-a-keeping-update", `import "std/array";
 struct Send { buf: u8[], fin: boolean }
 struct St { id: i64, send: Send }

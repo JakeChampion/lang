@@ -1,0 +1,29 @@
+struct P[T] { x: T }
+struct Q[T, U] { a: T, b: U }
+
+function main(): void {
+  let c = false;
+  let o: Option[i64] = Some(3000000000);
+  let n: Option[i64] = None;
+  let l = P { x: 7 };
+  let w = if let Some(v) = o { P { x: v } } else { l };
+  print(w.x);
+  let l2 = P { x: 8 };
+  let w2 = if let Some(v) = n { P { x: v } } else { l2 };
+  print(w2.x + 3000000000);
+  let k = P { x: 9 };
+  let y: i64 = 3000000001;
+  let z = if (c) { k } else { P { x: y } };
+  print(z.x);
+  print(k.x + 3000000000);
+  let k2 = P { x: 12 };
+  let z2 = match (c) { true => k2, false => P { x: y + 1 } };
+  print(z2.x);
+  let t = (10, 1);
+  let tw = if let Some(v) = n { (v, 2) } else { t };
+  print(tw.0 + 3000000000);
+  let q = Q { a: 11, b: "q" };
+  let qw = match (n) { Some(v) => Q { a: v, b: "v" }, None => q };
+  print(qw.a + 3000000000);
+  print(qw.b);
+}
