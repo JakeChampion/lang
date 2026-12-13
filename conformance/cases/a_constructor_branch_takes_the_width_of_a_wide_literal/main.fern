@@ -1,0 +1,41 @@
+// A constructor call takes the width of a wide literal payload beside
+// another branch or array element.
+function main(): void {
+  let c = true;
+  let q = if (c) { Some(5) } else { Some(3000000000) };
+  match (q) {
+    Some(x) => {
+      print(x + 3000000000);
+    },
+    None => {
+      print(0);
+    }
+  }
+  let a = [Some(1), Some(3000000000)];
+  match (a[1]) {
+    Some(x) => {
+      print(x + 1);
+    },
+    None => {
+      print(0);
+    }
+  }
+  let r = if (c) { Some(3000000000) } else { None };
+  match (r) {
+    Some(x) => {
+      print(x + 2);
+    },
+    None => {
+      print(0);
+    }
+  }
+  let k = if (c) { Ok(3000000000) } else { Err("none") };
+  match (k) {
+    Ok(x) => {
+      print(x + 3);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+}

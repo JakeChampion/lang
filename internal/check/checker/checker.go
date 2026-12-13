@@ -6003,6 +6003,8 @@ type checker struct {
 	numericCasts map[ast.Expr]*ast.CastExpr
 	// armRewrites replaces a branch of a value if or match.
 	armRewrites map[ast.Expr]ast.Expr
+	// armJoins is the type that the branches of a value if or match agree on.
+	armJoins map[ast.Expr]ast.Type
 	// overLimit holds each call, tuple and array literal that has an E106, or that holds one.
 	overLimit      map[ast.Expr]bool
 	noRCIdentTypes map[*ast.Ident]ast.Type
@@ -15228,6 +15230,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if isFloat(result) {
 			n.IsFloat = true
 		}
+		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
 		return result
 	case *ast.MatchExpr:
@@ -15241,6 +15244,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		result = c.floatArmsType(result, bodies...)
+		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
 		return result
 	case *ast.TryOp:
@@ -15858,6 +15862,19 @@ func betterRefinement(existing, candidate ast.Type) bool {
 
 // armReadsIntLitLocal reports whether an arm of the value if or match e
 // reads an integer literal local.
+// settleScalarBranch settles arm, a branch of a value if or match. Past the
+// place rule, a float hint comes from the branches, so a value nested in arm
+// is a branch too, and a literal local there reads as a float.
+func (c *checker) settleScalarBranch(arm ast.Expr, hint ast.Type) {
+	if !isFloat(hint) {
+		c.settleArm(arm, hint)
+		return
+	}
+	for _, leaf := range valueLeaves(arm) {
+		c.settleArm(leaf, hint)
+	}
+}
+
 func (c *checker) armReadsIntLitLocal(e ast.Expr) bool {
 	switch x := e.(type) {
 	case *ast.IfExpr:
@@ -15886,6 +15903,110 @@ func (c *checker) readsIntLitLocal(e ast.Expr) bool {
 	return c.armReadsIntLitLocal(e)
 }
 
+func (c *checker) recordArmJoin(e ast.Expr, join ast.Type) {
+	if c.armJoins == nil {
+		c.armJoins = map[ast.Expr]ast.Type{}
+	}
+	c.armJoins[e] = join
+}
+
+// settleCompositeArm settles arm, a branch of the value if or match e, to
+// hint. A composite place does not make a part of a literal local a float:
+// only a part that the branches agree is a float reads as one.
+func (c *checker) settleCompositeArm(e, arm ast.Expr, hint ast.Type) {
+	for _, leaf := range valueLeaves(arm) {
+		c.settleCompositeLeaf(e, leaf, hint)
+	}
+}
+
+// valueLeaves is the values that e yields: a block yields its tail, and a
+// value if or match yields the values of its branches.
+func valueLeaves(e ast.Expr) []ast.Expr {
+	switch x := e.(type) {
+	case *ast.BlockExpr:
+		if x.Tail != nil {
+			return valueLeaves(x.Tail)
+		}
+	case *ast.IfExpr:
+		if x.Else == nil {
+			return valueLeaves(x.Then)
+		}
+		return append(valueLeaves(x.Then), valueLeaves(x.Else)...)
+	case *ast.MatchExpr:
+		var out []ast.Expr
+		for _, arm := range x.Arms {
+			if arm != nil {
+				out = append(out, valueLeaves(arm.Body)...)
+			}
+		}
+		return out
+	}
+	return []ast.Expr{e}
+}
+
+func (c *checker) settleCompositeLeaf(e, arm ast.Expr, hint ast.Type) {
+	if id, ok := arm.(*ast.Ident); ok && c.litCompositeReads[id] != nil {
+		decl := c.litCompositeReads[id]
+		kept := floatPartsOf(hint, c.armJoins[e])
+		for _, ll := range c.litNestedOf[decl] {
+			c.keepLitPartAnInteger(ll, typeAt(hint, ll.path), typeAt(kept, ll.path), id.P)
+		}
+		he, _ := hint.(ast.EnumType)
+		ke, _ := kept.(ast.EnumType)
+		for i, ll := range c.litCompositeOf[decl] {
+			if ll != nil && i < len(he.Args) && i < len(ke.Args) {
+				c.keepLitPartAnInteger(ll, he.Args[i], ke.Args[i], id.P)
+			}
+		}
+		hint = kept
+	}
+	c.settleArm(arm, hint)
+}
+
+// keepLitPartAnInteger gives the integer literal part ll its default width
+// when only the place, and no branch, makes it a float.
+func (c *checker) keepLitPartAnInteger(ll *litLocal, place, kept ast.Type, pos ast.Position) {
+	if _, float := place.(ast.FloatType); float && !ll.fixed && !ll.float && !isFloat(kept) {
+		c.fixLitLocal(ll, ast.NumberType{Width: 32, Signed: true}, pos)
+	}
+}
+
+// floatPartsOf is hint with each float part that join does not hold as a
+// float replaced by the part of join.
+func floatPartsOf(hint, join ast.Type) ast.Type {
+	if join == nil {
+		return hint
+	}
+	switch h := hint.(type) {
+	case ast.FloatType:
+		if isFloat(join) {
+			return hint
+		}
+		return join
+	case ast.TupleType:
+		j, ok := join.(ast.TupleType)
+		if !ok || len(j.Elems) != len(h.Elems) {
+			return hint
+		}
+		elems := make([]ast.Type, len(h.Elems))
+		for i := range h.Elems {
+			elems[i] = floatPartsOf(h.Elems[i], j.Elems[i])
+		}
+		return ast.TupleType{Elems: elems}
+	case ast.EnumType:
+		j, ok := join.(ast.EnumType)
+		if !ok || j.Name != h.Name || len(j.Args) != len(h.Args) {
+			return hint
+		}
+		args := make([]ast.Type, len(h.Args))
+		for i := range h.Args {
+			args[i] = floatPartsOf(h.Args[i], j.Args[i])
+		}
+		return ast.EnumType{Name: h.Name, Args: args}
+	}
+	return hint
+}
+
 func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	from := c.numericTypes[e]
 	if isPolymorphicNumeric(from) {
@@ -15906,12 +16027,12 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	if isInteger(hint) || isFloat(hint) {
 		switch n := e.(type) {
 		case *ast.IfExpr:
-			c.settleArm(n.Then, hint)
-			c.settleArm(n.Else, hint)
+			c.settleScalarBranch(n.Then, hint)
+			c.settleScalarBranch(n.Else, hint)
 		case *ast.MatchExpr:
 			for _, arm := range n.Arms {
 				if arm != nil {
-					c.settleArm(arm.Body, hint)
+					c.settleScalarBranch(arm.Body, hint)
 				}
 			}
 		}
@@ -16015,16 +16136,16 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		case *ast.Call:
 			c.settleGenericCallByHint(tl, hint)
 		case *ast.IfExpr:
-			c.settleArm(tl.Then, hint)
+			c.settleCompositeArm(tl, tl.Then, hint)
 			if tl.Else != nil {
-				c.settleArm(tl.Else, hint)
+				c.settleCompositeArm(tl, tl.Else, hint)
 			}
 		case *ast.MatchExpr:
 			for _, arm := range tl.Arms {
 				if arm == nil {
 					continue
 				}
-				c.settleArm(arm.Body, hint)
+				c.settleCompositeArm(tl, arm.Body, hint)
 			}
 		}
 	case ast.StructType:
@@ -16072,10 +16193,10 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	case ast.EnumType:
 		if ie, ok := e.(*ast.IfExpr); ok {
 			if ie.Then != nil {
-				c.settleArm(ie.Then, hint)
+				c.settleCompositeArm(ie, ie.Then, hint)
 			}
 			if ie.Else != nil {
-				c.settleArm(ie.Else, hint)
+				c.settleCompositeArm(ie, ie.Else, hint)
 			}
 			return
 		}
@@ -16084,7 +16205,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 				if arm == nil {
 					continue
 				}
-				c.settleArm(arm.Body, hint)
+				c.settleCompositeArm(me, arm.Body, hint)
 			}
 			return
 		}
@@ -16311,19 +16432,9 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 				x.FloatWidth = width
 			}
 		}
-	case *ast.IfExpr:
-		if x.Then != nil {
-			c.settleFloatArm(x.Then, hf)
-		}
-		if x.Else != nil {
-			c.settleFloatArm(x.Else, hf)
-		}
-	case *ast.MatchExpr:
-		for _, arm := range x.Arms {
-			if arm == nil {
-				continue
-			}
-			c.settleFloatArm(arm.Body, hf)
+	case *ast.IfExpr, *ast.MatchExpr:
+		for _, leaf := range valueLeaves(x) {
+			c.settleFloatArm(leaf, hf)
 		}
 	case *ast.BlockExpr:
 		if x.Tail != nil {
@@ -16695,6 +16806,25 @@ func (c *checker) widenCompositeByLiterals(t ast.Type, es ...ast.Expr) ast.Type 
 		}
 		if changed {
 			return ast.StructType{Name: tt.Name, Args: args}
+		}
+	case ast.EnumType:
+		ed := c.info.Enums[tt.Name]
+		if ed == nil || len(ed.TypeParams) != len(tt.Args) {
+			return nil
+		}
+		args := append([]ast.Type(nil), tt.Args...)
+		changed := false
+		for i, tp := range ed.TypeParams {
+			var parts []ast.Expr
+			for _, e := range valueExprs(es) {
+				parts = append(parts, c.payloadsOfParam(e, ed, tp)...)
+			}
+			if w := c.widenCompositeByLiterals(args[i], parts...); w != nil {
+				args[i], changed = w, true
+			}
+		}
+		if changed {
+			return ast.EnumType{Name: tt.Name, Args: args}
 		}
 	}
 	return nil
