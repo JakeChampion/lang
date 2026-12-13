@@ -621,8 +621,9 @@ types.
 - `char` = a Unicode scalar value (0..0x10FFFF minus surrogates),
   stored in an i32 slot, distinct in the checker — **LANDED** (#5629).
   The domain is enforced on construction: `<lit> as char` outside the
-  range, or naming a surrogate, is **E071**, and `utf8.char_from_i32`
-  returns `Option[char]` for an integer only known at run time. A cast
+  range, or naming a surrogate, is **E071**, and `n as? char` gives
+  `Option[char]` for an integer of any type only known at run time
+  (`utf8.char_from_i32` is the same test for an `i32`). A cast
   of a NON-literal stays unchecked on purpose — it is the reinterpret
   hatch `std/unicode` uses on values its tables have already proven are
   scalars, and `utf8_encode` keeps its own sanitiser as the last line of

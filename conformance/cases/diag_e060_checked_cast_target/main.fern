@@ -1,0 +1,5 @@
+function main(): i32 {
+  let n: i32 = 65;
+  let s = n as? string;
+  return 0;
+}

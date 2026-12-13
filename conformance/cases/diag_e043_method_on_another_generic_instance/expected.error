@@ -1,0 +1,2 @@
+error[E043]: no method "get" on Box[string] — "get" is declared for Box[i32]
+error[E043]: no method "get" on Opt2[string] — "get" is declared for Opt2[i32]
