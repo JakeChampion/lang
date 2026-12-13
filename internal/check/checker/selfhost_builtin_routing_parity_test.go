@@ -1,7 +1,6 @@
 package checker
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,7 +22,7 @@ func TestSelfHostRoutesEveryNativeBuiltin(t *testing.T) {
 		t.Fatalf("check probe: %v", err)
 	}
 	routed := map[string]bool{}
-	for _, f := range []string{"semlower.fern", "semsource.fern", "ssarc.fern", "constfold.fern"} {
+	for _, f := range []string{"semlower.fern", "semsource.fern", "ssarc.fern", "constfold.fern", "ircore.fern"} {
 		b, err := os.ReadFile(filepath.Join("..", "..", "..", "compiler", f))
 		if err != nil {
 			t.Fatalf("read %s: %v", f, err)
@@ -33,7 +32,7 @@ func TestSelfHostRoutesEveryNativeBuiltin(t *testing.T) {
 			routed[m[1]] = true
 		}
 		addLaneBuiltins(t, src, routed)
-		addCCallShims(src, routed)
+		addCCallShims(t, src, routed)
 	}
 	// Default display builtins route to ordinary private runtime functions.
 	// Parse their actual bodies so a missing definition fails this gate.
@@ -76,19 +75,6 @@ func TestSelfHostRoutesEveryNativeBuiltin(t *testing.T) {
 		t.Errorf("nativeOnlyBuiltins lists %s, which the self-host now routes: remove the row(s)",
 			strings.Join(nowRouted, ", "))
 	}
-}
-
-// addCCallShims marks each `__c_callN` shim as routed when src lowers the
-// list of ircore.c_call_shims, which makes the names and has no literal.
-func addCCallShims(src string, out map[string]bool) {
-	if !strings.Contains(src, "ircore.c_call_shims()") {
-		return
-	}
-	for arity := 0; arity <= 6; arity++ {
-		base := fmt.Sprintf("__c_call%d", arity)
-		out[base], out[base+"_f32"], out[base+"_f64"] = true, true, true
-	}
-	out["__c_callv"] = true
 }
 
 var nativeOnlyBuiltins = map[string]string{

@@ -1,0 +1,23 @@
+struct P[T] { x: T }
+function main(): void {
+  let p = P { x: 5 };
+  print(p.x);
+  let r: P[i64] = p;
+  print(r.x + 3000000000);
+  let t = (6, 1);
+  let s = t.0.to_string();
+  print(s);
+  let q: (i64, i32) = t;
+  print(q.0 + 3000000000);
+  let xs = [7, 8];
+  print(xs[0]);
+  let ys: i64[] = xs;
+  print(ys[1] + 3000000000);
+  let f = (1.5, 2);
+  print(f.0);
+  let g: (f32, i32) = f;
+  print(g.0);
+  let u = (9, 1);
+  print(u.0);
+  print(u.0 + 1);
+}

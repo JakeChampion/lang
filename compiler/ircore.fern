@@ -188,11 +188,12 @@ pub function unlocked_c_call(name: string): string {
 
 // Each `__c_callN` shim, then each one with UNLOCKED_C_CALL, then `__c_callv`.
 pub function c_call_shims(): string[] {
-  let plain: string[] = [];
-  for arity in 0..=6 {
-    let base = "__c_call" + util.i32_to_string(arity);
-    plain = plain.append(base).append(base + "_f32").append(base + "_f64");
-  }
+  let plain = [
+    "__c_call0", "__c_call0_f32", "__c_call0_f64", "__c_call1", "__c_call1_f32", "__c_call1_f64",
+    "__c_call2", "__c_call2_f32", "__c_call2_f64", "__c_call3", "__c_call3_f32", "__c_call3_f64",
+    "__c_call4", "__c_call4_f32", "__c_call4_f64", "__c_call5", "__c_call5_f32", "__c_call5_f64",
+    "__c_call6", "__c_call6_f32", "__c_call6_f64",
+  ];
   let out = plain;
   for name in plain {
     out = out.append(name + UNLOCKED_C_CALL);

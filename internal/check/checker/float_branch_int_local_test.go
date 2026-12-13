@@ -38,9 +38,35 @@ func TestFloatPlaceKeepsAnIntegerBranchAnInteger(t *testing.T) {
 		{"payload binding", "function main(): i32 { let o = Some(2); let f: f32 = match (o) { Some(v) => v, None => 0 }; return 0; }\n", "E003"},
 		{"if let binding", "function main(): i32 { let o = Some(2); let f: f32 = if let Some(v) = o { v } else { 0 }; return 0; }\n", "E003"},
 		{"assignment", "function main(): i32 { let n = 2; let f: f32 = 0.5; f = if (true) { n } else { 0 }; return 0; }\n", "E003"},
+		{"tuple local in an if", "function main(): i32 { let p = (1, 2); let q: (u8, f32) = if (true) { p } else { (3, 4) }; return 0; }\n", "E003"},
+		{"tuple local in a match", "function main(): i32 { let o = Some(1); let p = (1, 2); let q: (u8, f32) = match (o) { Some(v) => p, None => (3, 4) }; return 0; }\n", "E003"},
+		{"enum local in an if", "function main(): i32 { let p = Some(2); let q: Option[f32] = if (true) { p } else { Some(3) }; return 0; }\n", "E003"},
+		{"tuple local beside a float literal part", "function main(): i32 { let o = Some(1); let p = (1, 2); let q: (u8, f32) = match (o) { Some(v) => p, None => (3, 0.5) }; return 0; }\n", "E003"},
 		{"integer literals", "function main(): i32 { let f: f32 = if (true) { 1 } else { 0 }; return 0; }\n", ""},
 		{"integer place", "function main(): i32 { let o = Some(200); let x: u8 = match (o) { Some(v) => v, None => 0 }; return 0; }\n", ""},
 		{"float sibling", "function main(): i32 { let o = Some(2); let f = match (o) { Some(v) => v, None => 0.5 }; let g: f64 = f; return 0; }\n", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+// A value nested in a branch of a value if or match is a branch of that value
+// too, so a float in a sibling branch reaches it.
+func TestNestedValueIsABranchOfItsValue(t *testing.T) {
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"else if chain", "function main(): i32 { let p = 5; let q = if (true) { 0.5 } else if (false) { p } else { p }; let r: u8 = p; return 0; }\n", ""},
+		{"nested if", "function main(): i32 { let p = 5; let q = if (true) { 0.5 } else { if (false) { p } else { p } }; let r: u8 = p; return 0; }\n", ""},
+		{"nested match", "function main(): i32 { let o = Some(1); let p = 5; let q = match (o) { Some(v) => 0.5, _ => match (o) { None => p, _ => p } }; let r: u8 = p; return 0; }\n", ""},
+		{"declared float", "function main(): i32 { let p = 5; let q: f64 = if (true) { 0.5 } else { if (false) { p } else { p } }; let r: i64 = p; return 0; }\n", ""},
+		{"tuple part", "function main(): i32 { let p = (5, 1); let q = if (true) { (0.5, 2) } else if (false) { p } else { p }; let r: f64 = q.0; return 0; }\n", ""},
+		{"place alone", "function main(): i32 { let n = 2; let f: f32 = if (true) { 0 } else { if (true) { n } else { n } }; return 0; }\n", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, test.src)
@@ -124,7 +150,14 @@ func TestLiteralPartsOfACompositeSettleAtFirstUse(t *testing.T) {
 		{"else if let chain of int literals", "function main(): i32 { let o = Some(1); let q: f32 = if let Some(v) = o { 16777217 } else if let None = o { 1 } else { 2 }; return 0; }\n", ""},
 		{"else if let chain of int and float literals", "function main(): i32 { let o = Some(1); let r = if let Some(v) = o { 16777217 } else if let None = o { 0.5 } else { 2 }; let z: f32 = r; return 0; }\n", ""},
 		{"if let value in a match arm", "function main(): i32 { let o = Some(1); let q: f32 = match (o) { None => 1, Some(v) => if let Some(w) = o { 16777217 } else { 2 } }; return 0; }\n", ""},
+		{"else if let chain of struct literals", "struct P[T] { x: T }\nfunction main(): i32 { let o = Some(1); let q: P[i64] = if let Some(v) = o { P { x: 1 } } else if let None = o { P { x: 3000000000 } } else { P { x: 3 } }; let r: P[f32] = if let Some(v) = o { P { x: 1 } } else if let None = o { P { x: 2 } } else { P { x: 3 } }; return 0; }\n", ""},
+		{"else if let chain of struct literals checks a field", "struct P[T] { x: T }\nfunction main(): i32 { let o = Some(1); let q: P[i32] = if let Some(v) = o { P { x: 1 } } else if let None = o { P { x: 3000000000 } } else { P { x: 3 } }; return 0; }\n", "E047"},
+		{"composite locals in an if let", "struct P[T] { x: T }\nfunction main(): i32 { let o = Some(1); let p = P { x: 5 }; let q: P[i64] = if let Some(v) = o { p } else { P { x: 3 } }; let t = (5, 6); let u: (i64, u8) = if let Some(v) = o { t } else { (1, 2) }; let a = [5]; let b: i64[] = if let Some(v) = o { a } else if let None = o { [1] } else { [2] }; return 0; }\n", ""},
+		{"a composite local in an if let settles once", "struct P[T] { x: T }\nfunction main(): i32 { let o = Some(1); let p = P { x: 5 }; let q: P[i64] = if let Some(v) = o { p } else { P { x: 3 } }; let r: P[i32] = p; return 0; }\n", "E003"},
 		{"else if let chain of a typed binding", "function main(): i32 { let o: Option[i32] = Some(1); let q: f32 = if let None = o { 1 } else if let Some(v) = o { v } else { 3 }; return 0; }\n", "E003"},
+		{"constructor branches with a wide literal", "function main(): i32 { let c = true; let q = if (c) { Some(5) } else { Some(3000000000) }; let r = if (c) { Some(3000000000) } else { None }; let k = if (c) { Ok(3000000000) } else { Err(\"e\") }; return 0; }\n", ""},
+		{"constructors in an array with a wide literal", "function main(): i32 { let a = [Some(5), Some(3000000000)]; return 0; }\n", ""},
+		{"a declared instance checks a wide constructor branch", "function main(): i32 { let c = true; let q: Option[i32] = if (c) { Some(5) } else { Some(3000000000) }; return 0; }\n", "E047"},
 		{"nested generic call", "struct W[T] { v: T }\nfunction h[T](x: T): W[T] { return W { v: x }; }\nfunction main(): i32 { let w = h(h(1)); let z: W[u8] = w; return 0; }\n", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

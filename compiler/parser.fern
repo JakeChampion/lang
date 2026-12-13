@@ -2826,6 +2826,16 @@ function parse_expr(p: Par): (ast.Expr, Par) {
 
 pub struct IfChain { par: Par, stmt: ast.Stmt, rt: string, needs_default_return: boolean, value_local: string, scrut_bind: ast.Stmt[] }
 
+// arms_value_bodies stores the value of each arm in the local val. A value
+// match that lowers to a flag chain or that nests a tuple pattern needs one.
+function arms_value_bodies(arms: ast.MatchArm[], val: string): ast.MatchArm[] {
+  let out: ast.MatchArm[] = [];
+  for arm in arms {
+    out = out.append(ast.MatchArm { ...arm, body: value_arm_body(arm.body, val) });
+  }
+  return out;
+}
+
 function value_arm_body(body: ast.Stmt[], val: string): ast.Stmt[] {
   if (body.len() == 0) {
     return body;
@@ -4305,21 +4315,11 @@ function parse_match_expr_arms(p: Par, sr_expr: ast.Expr, mkline: i32, mkcol: i3
   }
   if (arms_have_tuple_subpattern(arms)) {
     let ntval = "__nt" + dl_itoa(mkline) + "_" + dl_itoa(mkcol) + "_r";
-    let ntarms: ast.MatchArm[] = [];
-    for nti in 0..arms.len() {
-      let nta = arms[nti];
-      ntarms = ntarms.append(ast.MatchArm { ...nta, body: value_arm_body(nta.body, ntval) });
-    }
-    return IfChain { par: p, stmt: astbuild.s_match_sugared(sr_expr, desugar_nested_arms(ntarms, 0, ""), esugar, mkline, mkcol), rt: rt, needs_default_return: false, value_local: ntval, scrut_bind: [] };
+    return IfChain { par: p, stmt: astbuild.s_match_sugared(sr_expr, desugar_nested_arms(arms_value_bodies(arms, ntval), 0, ""), esugar, mkline, mkcol), rt: rt, needs_default_return: false, value_local: ntval, scrut_bind: [] };
   }
   if (arms_take_flag_chain(arms)) {
     let naval = "__na" + dl_itoa(mkline) + "_" + dl_itoa(mkcol) + "_r";
-    let naarms: ast.MatchArm[] = [];
-    for nai in 0..arms.len() {
-      let naa = arms[nai];
-      naarms = naarms.append(ast.MatchArm { ...naa, body: value_arm_body(naa.body, naval) });
-    }
-    return IfChain { par: p, stmt: build_nested_arm_match(sr_expr, naarms, ewritten, mkline, mkcol), rt: rt, needs_default_return: false, value_local: naval, scrut_bind: [] };
+    return IfChain { par: p, stmt: build_nested_arm_match(sr_expr, arms_value_bodies(arms, naval), ewritten, mkline, mkcol), rt: rt, needs_default_return: false, value_local: naval, scrut_bind: [] };
   }
   arms = desugar_nested_arms(arms, 0, "");
   return IfChain { par: p, stmt: astbuild.s_match_sugared(sr_expr, arms, esugar, mkline, mkcol), rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
@@ -5996,7 +5996,7 @@ function parse_let_stmt(p: Par): (ast.Stmt, Par) {
 
 struct PatternIfBranches { par: Par, yes: ast.Stmt[], no: ast.Stmt[], rt: string, else_chained: boolean }
 
-function parse_pattern_if_branches(p: Par, value_form: boolean, value_local: string): PatternIfBranches {
+function parse_pattern_if_branches(p: Par, value_form: boolean): PatternIfBranches {
   if (!value_form) {
     let (yes, next) = parse_branch_block(p);
     p = next;
@@ -6028,15 +6028,11 @@ function parse_pattern_if_branches(p: Par, value_form: boolean, value_local: str
     no_rt = rt;
     p = after;
   }
-  return PatternIfBranches { par: p, yes: value_arm_body(yes, value_local), no: value_arm_body(no, value_local), rt: wider_rt(yes_rt, no_rt), else_chained: chained };
+  return PatternIfBranches { par: p, yes: yes, no: no, rt: wider_rt(yes_rt, no_rt), else_chained: chained };
 }
 
-function pattern_if_chain(stmt: ast.Stmt, p: Par, rt: string, value_form: boolean, value_local: string): IfChain {
-  let local = "";
-  if (value_form) {
-    local = value_local;
-  }
-  return IfChain { par: p, stmt: stmt, rt: rt, needs_default_return: false, value_local: local, scrut_bind: [] };
+function pattern_if_chain(stmt: ast.Stmt, p: Par, rt: string, value_local: string): IfChain {
+  return IfChain { par: p, stmt: stmt, rt: rt, needs_default_return: false, value_local: value_local, scrut_bind: [] };
 }
 
 // parse_pattern_if shares pattern and branch rules between the two if-let forms.
@@ -6124,17 +6120,25 @@ function parse_pattern_if(p: Par, value_form: boolean): IfChain {
     let ilt = parse_tuple_alternatives(p);
     p = ilt.par;
     if (!ilt.ok) {
-      return pattern_if_chain(s_unknown(p, parse_fault("expected a tuple pattern")), p, rt, value_form, value_local);
+      return pattern_if_chain(s_unknown(p, parse_fault("expected a tuple pattern")), p, rt, "");
     }
     p = p.expect("=");
     let ilt_saved = p.no_struct;
     let (ilt_scrut, ilt_sp) = parse_expr(p.with_no_struct(true));
     p = ilt_sp.with_no_struct(ilt_saved);
-    let branches = parse_pattern_if_branches(p, value_form, value_local);
+    let branches = parse_pattern_if_branches(p, value_form);
     p = branches.par;
     rt = branches.rt;
-    let ilt_arms = tuple_alternative_arms(ilt, branches.yes, branches.no, ilt_line, ilt_col);
-    return pattern_if_chain(with_sugar_origin(build_tuple_match(ilt_scrut, ilt_arms, ilt_line, ilt_col), "if_let", branches.else_chained), p, rt, value_form, value_local);
+    let ilt_local = "";
+    let ilt_yes = branches.yes;
+    let ilt_no = branches.no;
+    if (value_form) {
+      ilt_local = value_local;
+      ilt_yes = value_arm_body(ilt_yes, value_local);
+      ilt_no = value_arm_body(ilt_no, value_local);
+    }
+    let ilt_arms = tuple_alternative_arms(ilt, ilt_yes, ilt_no, ilt_line, ilt_col);
+    return pattern_if_chain(with_sugar_origin(build_tuple_match(ilt_scrut, ilt_arms, ilt_line, ilt_col), "if_let", branches.else_chained), p, rt, ilt_local);
   }
   // Literal and range patterns share the literal match builder.
   if (p.peek_is_pat_literal() || p.peek_at_literal()) {
@@ -6148,7 +6152,7 @@ function parse_pattern_if(p: Par, value_form: boolean): IfChain {
     let ill_saved = p.no_struct;
     let (ill_scrut, ill_sp) = parse_expr(p.with_no_struct(true));
     p = ill_sp.with_no_struct(ill_saved);
-    let branches = parse_pattern_if_branches(p, value_form, value_local);
+    let branches = parse_pattern_if_branches(p, value_form);
     p = branches.par;
     rt = branches.rt;
     let ill_then = branches.yes;
@@ -6158,8 +6162,15 @@ function parse_pattern_if(p: Par, value_form: boolean): IfChain {
       ill_arms = ill_arms.append(ast.LitArm { is_wild: false, lit: ill_lits[ill_i], guard: astbuild.e_bool(true), has_guard: false, body: ill_then, line: ill_line, col: ill_col, range_hi: ill_his[ill_i], has_range: ill_hrs[ill_i], range_inclusive: ill_incs[ill_i], alt_cont: ill_i > 0, at_binding: ill_at });
     }
     ill_arms = ill_arms.append(ast.LitArm { is_wild: true, lit: astbuild.e_bool(true), guard: astbuild.e_bool(true), has_guard: false, body: ill_else, line: ill_line, col: ill_col, range_hi: astbuild.e_bool(true), has_range: false, range_inclusive: false, alt_cont: false, at_binding: "" });
-
-    return pattern_if_chain(with_sugar_origin(build_literal_match(ill_scrut, ill_arms, ill_line, ill_col), "if_let", branches.else_chained), p, rt, value_form, value_local);
+    if let ast.ExprIdent(_) = ill_scrut {} else if (value_form) {
+      let lm = literal_scrut_local(ill_line, ill_col);
+      let lchain = build_literal_match(astbuild.e_ident(lm), ill_arms, ill_line, ill_col);
+      if let ast.StmtIf(_) = lchain {
+        let bound = with_sugar_origin(with_written_scrut(lchain, ill_scrut), "if_let", branches.else_chained);
+        return IfChain { par: p, stmt: bound, rt: rt, needs_default_return: false, value_local: "", scrut_bind: [astbuild.s_var_at(lm, "", ill_scrut, ill_line, ill_col)] };
+      }
+    }
+    return pattern_if_chain(with_sugar_origin(build_literal_match(ill_scrut, ill_arms, ill_line, ill_col), "if_let", branches.else_chained), p, rt, "");
   }
   let il_line = p.peek_line();
   let il_col = p.peek_col();
@@ -6176,7 +6187,7 @@ function parse_pattern_if(p: Par, value_form: boolean): IfChain {
   let il_saved = p.no_struct;
   let (ilscrut_expr, ilscrut_p) = parse_expr(p.with_no_struct(true));
   p = ilscrut_p.with_no_struct(il_saved);
-  let branches = parse_pattern_if_branches(p, value_form, value_local);
+  let branches = parse_pattern_if_branches(p, value_form);
   p = branches.par;
   rt = branches.rt;
   let ilthen_body = branches.yes;
@@ -6191,15 +6202,21 @@ function parse_pattern_if(p: Par, value_form: boolean): IfChain {
   let ilwild = ast.MatchArm { pattern: astbuild.p_wildcard(), body: ilelse, line: il_line, col: il_col, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false };
   ilarms = ilarms.append(ilwild);
   ilwritten = ilwritten.append(ilwild);
+  let il_local = "";
+  if (value_form && (arms_take_flag_chain(ilarms) || arms_have_tuple_subpattern(ilarms))) {
+    il_local = value_local;
+    ilarms = arms_value_bodies(ilarms, value_local);
+    ilwritten = arms_value_bodies(ilwritten, value_local);
+  }
   if (arms_take_flag_chain(ilarms)) {
-    return pattern_if_chain(with_sugar_origin(build_nested_arm_match(ilscrut_expr, ilarms, ilwritten, il_line, il_col), "if_let", branches.else_chained), p, rt, value_form, value_local);
+    return pattern_if_chain(with_sugar_origin(build_nested_arm_match(ilscrut_expr, ilarms, ilwritten, il_line, il_col), "if_let", branches.else_chained), p, rt, il_local);
   }
   ilarms = desugar_nested_arms(ilarms, 0, "");
   let ilsugar: ast.MatchArm[] = [];
   if (arms_have_written_form(ilwritten)) {
     ilsugar = ilwritten;
   }
-  return pattern_if_chain(with_sugar_origin(astbuild.s_match_sugared(ilscrut_expr, ilarms, ilsugar, il_line, il_col), "if_let", branches.else_chained), p, rt, value_form, value_local);
+  return pattern_if_chain(with_sugar_origin(astbuild.s_match_sugared(ilscrut_expr, ilarms, ilsugar, il_line, il_col), "if_let", branches.else_chained), p, rt, il_local);
 }
 
 function parse_if_stmt(p: Par): (ast.Stmt, Par) {
