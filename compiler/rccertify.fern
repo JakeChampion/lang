@@ -1674,10 +1674,9 @@ function slot_keys(insts: ssa.SInst[], root: i32[], sigs: rcsigs.Table, nvals: i
       step = offset_step(insts, sigs, base);
     }
     base = root[base];
-    let d = no_inst_at(insts, base);
     let key = base;
-    if (d.kind_tag == ssa.CONST_INT) {
-      let c = d.imm + off;
+    if (kind_at(insts, base) == ssa.CONST_INT) {
+      let c = insts[base].imm + off;
       key = v;
       if (c >= 0) {
         key = -2 - c;
@@ -1709,39 +1708,40 @@ struct OffsetStep { base: i32, offset: i32 }
 // The value that v copies, returns from an identity call, or adds a constant
 // to, and that constant.
 function offset_step(insts: ssa.SInst[], sigs: rcsigs.Table, v: i32): OffsetStep {
-  let d = no_inst_at(insts, v);
-  if (d.kind_tag == ssa.COPY && d.args.len() == 1) {
-    return OffsetStep { base: d.args[0], offset: 0 };
+  let kind = kind_at(insts, v);
+  if (kind == ssa.COPY && insts[v].args.len() == 1) {
+    return OffsetStep { base: insts[v].args[0], offset: 0 };
   }
-  if (d.kind_tag == ssa.CALL && d.args.len() > 0) {
-    let sg = sigs.lookup(d.str);
-    if (sg.known && sg.result == rcsigs.result_operand() && sg.arg >= 0 && sg.arg < d.args.len()) {
-      return OffsetStep { base: d.args[sg.arg], offset: 0 };
+  if (kind == ssa.CALL && insts[v].args.len() > 0) {
+    let sg = sigs.lookup(insts[v].str);
+    if (sg.known && sg.result == rcsigs.result_operand() && sg.arg >= 0 && sg.arg < insts[v].args.len()) {
+      return OffsetStep { base: insts[v].args[sg.arg], offset: 0 };
     }
     return OffsetStep { base: -1, offset: 0 };
   }
-  if (d.kind_tag != ssa.BINARY || d.args.len() != 2 || d.ir_kind != ir.K_ADD && d.ir_kind != ir.K_SUB) {
+  if (kind != ssa.BINARY || insts[v].args.len() != 2 || insts[v].ir_kind != ir.K_ADD && insts[v].ir_kind != ir.K_SUB) {
     return OffsetStep { base: -1, offset: 0 };
   }
-  let right = no_inst_at(insts, d.args[1]);
-  if (right.kind_tag == ssa.CONST_INT) {
-    if (d.ir_kind == ir.K_SUB) {
-      return OffsetStep { base: d.args[0], offset: -right.imm };
+  let left = insts[v].args[0];
+  let right = insts[v].args[1];
+  if (kind_at(insts, right) == ssa.CONST_INT) {
+    if (insts[v].ir_kind == ir.K_SUB) {
+      return OffsetStep { base: left, offset: -insts[right].imm };
     }
-    return OffsetStep { base: d.args[0], offset: right.imm };
+    return OffsetStep { base: left, offset: insts[right].imm };
   }
-  let left = no_inst_at(insts, d.args[0]);
-  if (d.ir_kind == ir.K_ADD && left.kind_tag == ssa.CONST_INT) {
-    return OffsetStep { base: d.args[1], offset: left.imm };
+  if (insts[v].ir_kind == ir.K_ADD && kind_at(insts, left) == ssa.CONST_INT) {
+    return OffsetStep { base: right, offset: insts[left].imm };
   }
   return OffsetStep { base: -1, offset: 0 };
 }
 
-function no_inst_at(insts: ssa.SInst[], v: i32): ssa.SInst {
+// The kind of the instruction that defines v, or NONE.
+function kind_at(insts: ssa.SInst[], v: i32): i32 {
   if (v < 0 || v >= insts.len()) {
-    return ssa.no_inst();
+    return ssa.NONE;
   }
-  return insts[v];
+  return insts[v].kind_tag;
 }
 
 function same_slot(w: Walk, st: Stores, k: i32, ld: ssa.SInst): boolean {
