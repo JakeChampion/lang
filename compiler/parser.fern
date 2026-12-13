@@ -11631,6 +11631,7 @@ function bc_call(c: ast.ExprCall, ctx: BoundUse): ast.Expr {
 }
 
 pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[], cts: string[], impls: ImplInfo[]): ast.FuncDecl {
+  let (pvars, pvals) = projection_args(tparams, cts, impls);
   let nparams: ast.ParamDecl[] = [];
   for i in 0..fd.params.len() {
     nparams = nparams.append(ast.ParamDecl { ...fd.params[i], type_name: resolve_proj_in_type(subst_ty(fd.params[i].type_name, tparams, cts), impls), fn_ret: subst_ty(fd.params[i].fn_ret, tparams, cts), fn_param_types: subst_ty_each(fd.params[i].fn_param_types, tparams, cts) });
@@ -11648,8 +11649,30 @@ pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[],
     ret_type: resolve_proj_in_type(subst_ty(fd.ret_type, tparams, cts), impls),
     ret_fn_ret: subst_ty(fd.ret_fn_ret, tparams, cts),
     ret_fn_param_types: subst_ty_each(fd.ret_fn_param_types, tparams, cts),
-    body: const_reads(fd, subst_stmts(fd.body, tparams, cts), tparams, cts),
+    body: const_reads(fd, subst_stmts(fd.body, pvars, pvals), tparams, cts),
   };
+}
+
+// The substitutions of a body: each type parameter, then each associated type
+// of its argument. `T::Item` takes what the impl for the argument binds.
+function projection_args(tparams: string[], cts: string[], impls: ImplInfo[]): (string[], string[]) {
+  let vars = tparams;
+  let vals = cts;
+  for i in 0..tparams.len().min(cts.len()) {
+    let bare = util.base_type_name(cts[i]);
+    for im in impls {
+      if (util.base_type_name(im.impl_type) == bare) {
+        for n in im.assoc_names {
+          let bound = assoc_binding_for(impls, cts[i], n);
+          if (bound.len() > 0 && !util.has_str(vars, tparams[i] + "::" + n)) {
+            vars = vars.append(tparams[i] + "::" + n);
+            vals = vals.append(bound);
+          }
+        }
+      }
+    }
+  }
+  return (vars, vals);
 }
 
 pub function const_reads(fd: ast.FuncDecl, body: ast.Stmt[], tparams: string[], cts: string[]): ast.Stmt[] {

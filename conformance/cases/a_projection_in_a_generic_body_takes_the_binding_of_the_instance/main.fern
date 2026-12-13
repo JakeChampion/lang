@@ -1,0 +1,30 @@
+trait Src {
+    type Item;
+    function (self: Self) get(): Self::Item;
+}
+
+struct Byte { n: u8 }
+impl Src for Byte {
+    type Item = u8;
+    function (self: Byte) get(): u8 { return self.n; }
+}
+
+struct Wrap[T] { v: T }
+
+function via_let[T: Src](a: T): T::Item {
+    let y: T::Item = a.get() + 1;
+    return y;
+}
+
+function plain[T: Src](a: T): T::Item { return a.get(); }
+
+function triple[T: Src](a: T): T::Item { return a.get() * 3; }
+
+function wrapped[T: Src](a: T): Wrap[T::Item] { return Wrap { v: a.get() + 1 }; }
+
+function main(): void {
+    print(via_let(Byte { n: 255 }).to_string());
+    print(plain(Byte { n: 255 }).to_string());
+    print(triple(Byte { n: 100 }).to_string());
+    print(wrapped(Byte { n: 255 }).v.to_string());
+}

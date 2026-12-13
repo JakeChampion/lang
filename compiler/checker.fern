@@ -41178,6 +41178,23 @@ function type_to_irtag(t: typeinfo.Type): string {
   }
 }
 
+// The tag of an operator result. A result that only an instance can type,
+// such as `a.get() + 1` on a `T::Item`, takes the spelling of that operand.
+function result_tag(t: typeinfo.Type, operands: typeinfo.Type[]): string {
+  let tag = type_to_irtag(t);
+  if (tag.len() > 0 || !operand_open(t)) {
+    return tag;
+  }
+  for o in [t].concat(operands) {
+    if let typeinfo.TypeErased(e) = o {
+      if (util.contains(e.name, "::")) {
+        return e.name;
+      }
+    }
+  }
+  return "";
+}
+
 function type_to_arrtag(t: typeinfo.Type): string {
   match (t) {
     typeinfo.TypeArray(a) => {
@@ -41546,12 +41563,13 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       if (b.op != "__named_arg") {
         bt = binary_result_type(b, lt, rt, s);
       }
-      return Typed { e: ast.binary(b.op, left, right, b.line, b.col, type_to_irtag(bt)), ty: bt, known: true };
+      return Typed { e: ast.binary(b.op, left, right, b.line, b.col, result_tag(bt, [lt, rt])), ty: bt, known: true };
     },
     ast.ExprUnary(u) => {
       let oa = annotate_typed(u.operand, s);
-      let ut = unary_result_type(u, typed_type(oa, u.operand, s), s);
-      return Typed { e: ast.ExprUnary(ast.rebuild_unary(u, oa.e, u.line, u.col, type_to_irtag(ut))), ty: ut, known: true };
+      let ot = typed_type(oa, u.operand, s);
+      let ut = unary_result_type(u, ot, s);
+      return Typed { e: ast.ExprUnary(ast.rebuild_unary(u, oa.e, u.line, u.col, result_tag(ut, [ot]))), ty: ut, known: true };
     },
     ast.ExprCall(c) => {
       let nargs: ast.Expr[] = [];

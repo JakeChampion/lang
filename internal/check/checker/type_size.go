@@ -160,6 +160,13 @@ func TypeArgsDepth(t ast.Type) int {
 
 // InstanceDepthError is the E107 of a generic function with an instance at
 // the limit.
+// ResolveProjections puts the binding of each impl in for a projection on a
+// concrete base, such as Byte::Item.
+func ResolveProjections(info *Info, t ast.Type) ast.Type {
+	c := &checker{info: info}
+	return c.resolveProj(t)
+}
+
 func InstanceDepthError(info *Info, fn *ast.FuncDecl) error {
 	c := &checker{info: info}
 	c.errfCode(fn.P, "E107", "generic function %q has an instance with %d levels of type arguments: a call in its body gives it a larger type each time", boundSite(fn), MaxInstanceDepth)

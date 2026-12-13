@@ -1338,3 +1338,34 @@ func TestRunAcceptsAnIntegerLiteralInAFloatInstance(t *testing.T) {
 		}
 	}
 }
+
+// An instance puts the binding of the impl in for a projection on its type
+// parameter, in its signature and in its body.
+func TestRunResolvesAProjectionInAnInstance(t *testing.T) {
+	src := `trait Src { type Item; function (self: Self) get(): Self::Item; }
+struct Byte { n: u8 }
+impl Src for Byte { type Item = u8; function (self: Byte) get(): u8 { return self.n; } }
+struct Wrap[T] { v: T }
+function wrapped[T: Src](a: T): Wrap[T::Item] { let y: T::Item = a.get(); return Wrap { v: y }; }
+function main(): i32 { return wrapped(Byte { n: 7 }).v as i32; }`
+	prog, err := parser.Parse(src)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	info, err := checker.Check(prog)
+	if err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	if err := monomorph.Run(prog, info); err != nil {
+		t.Fatalf("monomorph: %v", err)
+	}
+	for _, fn := range prog.Funcs {
+		if strings.HasPrefix(fn.Name, "wrapped") {
+			if got := fn.ReturnType.String(); got != "Wrap__u8" {
+				t.Errorf("instance %s returns %s, want Wrap__u8", fn.Name, got)
+			}
+			return
+		}
+	}
+	t.Fatal("no instance of wrapped")
+}
