@@ -121,6 +121,17 @@ struct Tag { name: string, n: i32 }
   for i in 0..n { out = out.append(item(i)); }
   return out;
 }
+@noinline function extended(n: i32): i32[] {
+  let out: i32[] = [];
+  for i in 0..n { out = out.append(i); }
+  return out.append(-1);
+}
+@noinline function merged(n: i32): i32[] {
+  let out: i32[] = [];
+  for i in 0..n { out = out.append(i); }
+  let tail = if (n > 4) { out } else { [7] };
+  return tail.append(-2);
+}
 @noinline function held_empty(n: i32): i32 {
   let out: i32[] = [];
   let held = out;
@@ -181,6 +192,8 @@ function main(): i32 {
     if (prefix[i] != i || closed[i] != i * 2 + 1) { return 12; }
   }
   if (chosen.len() != 10) { return 13; }
+  let ext = extended(20); let mer = merged(20);
+  if (ext.len() != 21 || ext[19] != 19 || ext[20] != -1 || mer.len() != 21 || mer[20] != -2) { return 21; }
   for i in 0..10 { if (chosen[i] != i * 2) { return 14; } }
   print("counted append controls passed");
   return 0;
@@ -237,6 +250,12 @@ func TestSelfHostCountedAppendReserveReport(t *testing.T) {
 		at := slices.Index(lines, name+": counted append capacity")
 		if at < 0 || at+1 >= len(lines) || !strings.Contains(lines[at+1], "reason=reserved") {
 			t.Errorf("%s is not reserved:\n%s", name, text)
+		}
+	}
+	for _, name := range []string{"extended", "merged"} {
+		at := slices.Index(lines, name+": counted append capacity")
+		if at < 0 || at+1 >= len(lines) || !strings.Contains(lines[at+1], "reason=appended-after") {
+			t.Errorf("%s appends after its loop, so it must not be reserved:\n%s", name, text)
 		}
 	}
 }
