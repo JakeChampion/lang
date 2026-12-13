@@ -75,8 +75,7 @@ func compileAndRunArm64FreeOnArgs(t *testing.T, src string, args ...string) (str
 	binPath, qemu := compileArm64FreeOn(t, src)
 	cmd := runArm64Bin(qemu, binPath, args...)
 	out, _ := cmd.CombinedOutput()
-	_ = out
-	return "", cmd.ProcessState.ExitCode()
+	return string(out), cmd.ProcessState.ExitCode()
 }
 
 func compileArm64FreeOn(t *testing.T, src string) (string, string) {

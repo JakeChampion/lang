@@ -17,7 +17,8 @@ function main(): i32 {
         acc = acc + m.get_or(i, 0);
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -37,8 +38,8 @@ function main(): i32 {
 }`
 
 func TestX86_64MapReinitReclaim(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, mapReinitBumpSrc("50"))
-	large := mustRunX86_64FreeOn(t, mapReinitBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, mapReinitBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, mapReinitBumpSrc("5000"))
 	if small != large {
 		t.Errorf("map loop-let bump should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -51,8 +52,8 @@ func TestX86_64MapReinitReclaim(t *testing.T) {
 }
 
 func TestArm64MapReinitReclaim(t *testing.T) {
-	small := mustRunArm64FreeOn(t, mapReinitBumpSrc("50"))
-	large := mustRunArm64FreeOn(t, mapReinitBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, mapReinitBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, mapReinitBumpSrc("5000"))
 	if small != large {
 		t.Errorf("map loop-let bump should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -65,8 +66,8 @@ func TestArm64MapReinitReclaim(t *testing.T) {
 }
 
 func TestWASMMapReinitReclaim(t *testing.T) {
-	small := runWasm(t, mapReinitBumpSrc("50"))
-	large := runWasm(t, mapReinitBumpSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, mapReinitBumpSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, mapReinitBumpSrc("5000"))
 	if small != large {
 		t.Errorf("map loop-let bump should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}

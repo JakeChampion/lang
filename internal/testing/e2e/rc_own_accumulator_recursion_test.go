@@ -84,7 +84,8 @@ func ownAccBumpSrc(body string, rounds int) string {
     let sum: i32 = 0;
     while (r < ` + strconv.Itoa(rounds) + `) { sum = sum + round(r); r = r + 1; }
     if (sum == 0) { return 201; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -97,11 +98,8 @@ func TestWASMOwnAccumulatorRecursionBounded(t *testing.T) {
 		{"own_acc_index_recursion", ownAccIndexBody},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			small := runWasm(t, ownAccBumpSrc(tc.body, 20))
-			large := runWasm(t, ownAccBumpSrc(tc.body, 200))
-			if small == 201 || large == 201 {
-				t.Fatalf("value-incorrect run: small=%d large=%d", small, large)
-			}
+			small := heapWorkingSet(t, runWasmOutput, ownAccBumpSrc(tc.body, 20))
+			large := heapWorkingSet(t, runWasmOutput, ownAccBumpSrc(tc.body, 200))
 			if small != large {
 				t.Errorf("own accumulator recursion must be O(1) heap, got rounds=20 -> %d, rounds=200 -> %d (leak)", small, large)
 			}
