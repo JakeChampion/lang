@@ -8107,6 +8107,16 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 	}
 	if p, ok := expected.(ast.ParamType); ok {
 		if existing, bound := sub[p.Name]; bound {
+			// A typed argument decides a type parameter that an open literal bound.
+			if isPolymorphicNumeric(existing) && !isPolymorphicNumeric(actual) && !c.seededParams[p.Name] {
+				_, eFloat := existing.(ast.FloatType)
+				_, aFloat := actual.(ast.FloatType)
+				_, aInt := actual.(ast.NumberType)
+				if eFloat && aFloat || !eFloat && aInt {
+					sub[p.Name] = actual
+					return true
+				}
+			}
 			if ast.Equal(existing, actual) {
 				return true
 			}
@@ -8131,10 +8141,8 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 					return true
 				}
 			}
-			if _, ok := existing.(ast.FloatType); ok {
-				if an, ok := actual.(ast.NumberType); ok && an.Polymorphic {
-					return true
-				}
+			if _, ok := existing.(ast.FloatType); ok && isPolymorphicNumeric(actual) {
+				return true
 			}
 			en, ea, eok := namedTypeArity(existing)
 			an, aa, aok := namedTypeArity(actual)

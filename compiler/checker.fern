@@ -5240,13 +5240,13 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope): (typeinf
   let bound = false;
   let empty = rt;
   let has_empty = false;
-  // As in bind_from_args, an integer literal binds only where no other argument does.
-  for literals in [false, true] {
+  // As in bind_from_args, a numeric literal binds only where no other argument does.
+  for tier in [0, 1, 2] {
     if (bound) {
       break;
     }
     for k in 0..sig.param_type_names.len() {
-      if (sig.param_type_names[k] == sig.ret_type_name && k < c.args.len() && int_literal_tree(c.args[k]) == literals) {
+      if (sig.param_type_names[k] == sig.ret_type_name && k < c.args.len() && literal_tier(c.args[k]) == tier) {
         let kt = check_expr(c.args[k], s);
         if (elemless_array(kt)) {
           if (!has_empty) {
@@ -5838,11 +5838,19 @@ function arg_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): (string[], typei
 }
 
 function bind_from_args(sig: FuncSig, c: ast.ExprCall, s: Scope, literals: boolean, names: string[], types: typeinfo.Type[]): (string[], typeinfo.Type[]) {
+  if (literals) {
+    let (fn2, ft2) = bind_tier_args(sig, c, s, 1, names, types);
+    return bind_tier_args(sig, c, s, 2, fn2, ft2);
+  }
+  return bind_tier_args(sig, c, s, 0, names, types);
+}
+
+function bind_tier_args(sig: FuncSig, c: ast.ExprCall, s: Scope, tier: i32, names: string[], types: typeinfo.Type[]): (string[], typeinfo.Type[]) {
   let bn = names;
   let bt = types;
   let i = 0;
   while (i < sig.param_type_names.len() && i < c.args.len()) {
-    if (int_literal_tree(c.args[i]) == literals && !binds_nothing(c.args[i], s)) {
+    if (literal_tier(c.args[i]) == tier && !binds_nothing(c.args[i], s)) {
       let (bn2, bt2) = gc_bind_param(sig_param_ref(sig, i), check_expr(c.args[i], s), sig.type_params, s.type_names(), bn, bt);
       bn = bn2;
       bt = bt2;
@@ -14608,6 +14616,18 @@ function numeric_literal_kind(e: ast.Expr): i32 {
 
 function float_literal_tree(e: ast.Expr): boolean {
   return ast.float_literal_tree(e);
+}
+
+// literal_tier orders the arguments that bind a type parameter: a typed
+// argument, then a float literal, then an integer literal.
+function literal_tier(e: ast.Expr): i32 {
+  if (int_literal_tree(e)) {
+    return 2;
+  }
+  if (float_literal_tree(e)) {
+    return 1;
+  }
+  return 0;
 }
 
 // element_literal_kind is numeric_literal_kind for an array element. When gives is true, an integer literal that a float destination reads stays an integer literal.
@@ -46612,20 +46632,64 @@ function lit_call(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
     reads = reads || lit_arg_reads(arg, s);
   }
   let pts: typeinfo.Type[] = [];
+  let gwants: typeinfo.Type[] = [];
   if (reads) {
     pts = s.call_param_types(c);
     if (pts.len() == 0) {
       pts = variant_payload_types(c, s);
     }
+    gwants = gcall_arg_wants(c, s, out);
   }
   for i in 0..c.args.len() {
-    if (i < pts.len()) {
+    if (i < gwants.len() && settled_number(gwants[i])) {
+      out = lit_demand(c.args[i], gwants[i], s, out);
+    } else if (i < pts.len()) {
       out = lit_demand(c.args[i], pts[i], s, out);
     } else {
       out = lit_arg(c.args[i], s, out);
     }
   }
   return out;
+}
+
+// gcall_arg_wants is the type that each argument of a generic call takes from
+// its type parameter. A written type argument or the first typed argument of
+// the parameter decides it. Without one, the argument takes no type here.
+function gcall_arg_wants(c: ast.ExprCall, s: Scope, st: LitInfer): typeinfo.Type[] {
+  let Some(sig) = gcall_sig(c, s) else {
+    return [];
+  };
+  if (sig.typevars.len() == 0) {
+    return [];
+  }
+  let ts = lit_typed_scope(s, st);
+  let (wn, wt) = written_type_bindings(sig, c, s);
+  let out: typeinfo.Type[] = [];
+  for k in 0..c.args.len() {
+    let want = t_unknown("no typed argument");
+    if (k < sig.param_type_names.len() && util.has_str(sig.typevars, sig.param_type_names[k])) {
+      let wi = util.index_of_str(wn, sig.param_type_names[k]);
+      if (wi >= 0) {
+        want = wt[wi];
+      } else {
+        want = gcall_typed_arg(c, sig, sig.param_type_names[k], s, ts);
+      }
+    }
+    out = out.append(want);
+  }
+  return out;
+}
+
+function gcall_typed_arg(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, ts: Scope): typeinfo.Type {
+  for k in 0..c.args.len() {
+    if (k < sig.param_type_names.len() && sig.param_type_names[k] == tp && !gcall_open(c.args[k], s)) {
+      let at = check_expr(c.args[k], ts);
+      if (settled_number(at)) {
+        return at;
+      }
+    }
+  }
+  return t_unknown("no typed argument binds " + tp);
 }
 
 function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {

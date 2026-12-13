@@ -94,12 +94,38 @@ func TestGenericCallFollowsALiteralArgument(t *testing.T) {
 		name, body, codes string
 	}{
 		{"widens the other argument", "let a = 5; let y: i32 = 1; let r = g(a, y); let b: i64 = a;", ""},
-		{"narrower other argument", "let a = 5; let y: i32 = 1; let r = g(a, y); let b: u8 = a;", "E038"},
-		{"tuple part", "let p = (5, 1); let y: i32 = 1; let r = g(p.0, y); let q: (i64, i32) = p;", ""},
+		{"narrower other argument", "let a = 5; let y: i32 = 1; let r = g(a, y); let b: u8 = a;", "E003"},
+		{"tuple part", "let p = (5, 1); let y: i32 = 1; let r = g(p.0, y); let q: (i32, i32) = p;", ""},
+		{"wider tuple part", "let p = (5, 1); let y: i32 = 1; let r = g(p.0, y); let q: (i64, i32) = p;", "E003"},
 		{"tree", "let a = 5; let y: i32 = 1; let r = g(a + 1, y); let b: i64 = a;", ""},
 		{"second literal fits", "let a = 5; let b = 6; print(g(a, b)); let c: i64 = a; let d: u8 = b;", ""},
 		{"second literal does not fit", "let a = 5; let b = 6; print(g(a, b)); let c: i32 = a; let d: i64 = b;", "E038"},
 		{"result local links the literals", "let a = 5; let b = 6; let r = g(a, b); let c: i64 = a; let d: u8 = b;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, g+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+func TestTypedArgumentDecidesAGenericTypeArgument(t *testing.T) {
+	const g = "function g[T](a: T, b: T): T { return b; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"typed argument first", "let a = 5; let y: i32 = 1; print(g(y, a)); let b: i64 = a;", ""},
+		{"typed argument first, narrower use", "let a = 5; let y: i32 = 1; print(g(y, a)); let b: u8 = a;", "E003"},
+		{"wider typed argument first", "let a = 5; let y: i64 = 1; print(g(y, a)); let b: i32 = a;", "E003"},
+		{"typed result place", "let a = 5; let y: i32 = 1; let r: i32 = g(y, a); let b: i64 = a;", ""},
+		{"typed argument second", "let a = 5; let y: i32 = 1; let r: i32 = g(a, y); let b: i64 = a;", ""},
+		{"result follows the typed argument", "let a = 5; let y: i32 = 1; let r = g(a, y); let b: i16 = r;", "E003"},
+		{"typed float first", "let q = 2.5; let x: f32 = 1.5; let r: f32 = g(x, q); let t: f64 = q;", ""},
+		{"typed float second", "let q = 2.5; let x: f32 = 1.5; let r: f32 = g(q, x); let t: f64 = q;", ""},
+		{"typed float decides the local", "let q = 2.5; let x: f32 = 1.5; print(g(x, q)); let t: f32 = q;", ""},
+		{"float literal beside a typed float", "let x: f32 = 1.5; let r: f32 = g(2.5, x);", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, g+"function main(): void { "+test.body+" }\n")

@@ -14,8 +14,8 @@ function main(): void {
   print(b + 3000000000);
   let p = (7, 1);
   print(first(p.0, y));
-  let q: (i64, i32) = p;
-  print(q.0 * 1000000000);
+  let q: (i32, i32) = p;
+  print(q.0 * 1000);
   let c = 9;
   print(first(c + 1, y));
   let d: i64 = c;
