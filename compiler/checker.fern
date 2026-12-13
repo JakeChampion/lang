@@ -7330,7 +7330,7 @@ function check_lambda_expr(lm: ast.ExprLambda, s: Scope): typeinfo.Type {
   if (lm.ret_type.len() == 0 && is_unknown(rt)) {
     let (returned, at) = first_returned(lm.body, body_scope);
     if (!parser.bare_return(returned)) {
-      let inferred = check_expr(returned, at);
+      let inferred = lambda_exit_type(lm, body_scope, returned, at);
       if (!is_unknown(inferred)) {
         rt = inferred;
       }
@@ -7339,6 +7339,19 @@ function check_lambda_expr(lm: ast.ExprLambda, s: Scope): typeinfo.Type {
     }
   }
   return once_if(t_func_result(pts, lambda_owns(lm), rt, lm.ret_own), lm.once);
+}
+
+// Every exit of a written lambda folds, so the residual of a `?` binds the
+// error type that its first `return` leaves open. The body is visited once, so
+// nested lambdas check in linear time.
+function lambda_exit_type(lm: ast.ExprLambda, body_scope: Scope, returned: ast.Expr, at: Scope): typeinfo.Type {
+  if (!parser.is_value_block_origin(lm.origin)) {
+    let folded = exit_result(lm.body, body_scope);
+    if (!is_unknown(folded)) {
+      return folded;
+    }
+  }
+  return check_expr(returned, at);
 }
 
 pub struct CheckResult { scope: Scope, ty: typeinfo.Type }
@@ -41864,7 +41877,7 @@ function inferred_lambda_result(lm: ast.ExprLambda, body_scope: Scope, need_whol
   }
   let t = block;
   if (is_unknown(t)) {
-    t = check_expr(returned, at);
+    t = lambda_exit_type(lm, body_scope, returned, at);
   }
   if (need_whole && !names_whole_type(t, at)) {
     return lm;

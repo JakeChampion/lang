@@ -9990,6 +9990,17 @@ func unifyReturnType(a, b ast.Type) (ast.Type, bool) {
 	if aok && bok && ea.Name == eb.Name {
 		return mergeEnumInference(ea, eb)
 	}
+	// An empty array literal has no element type of its own.
+	if aa, ok := a.(ast.ArrayType); ok {
+		if ab, ok := b.(ast.ArrayType); ok {
+			if aa.Elem == nil {
+				return b, true
+			}
+			if ab.Elem == nil {
+				return a, true
+			}
+		}
+	}
 	return a, false
 }
 
