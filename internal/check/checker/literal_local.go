@@ -1791,6 +1791,80 @@ func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, pr
 	return ll
 }
 
+// followLiteralTypeArgs gives a type argument of n that stays an open number
+// the type that the first open literal argument of that type parameter
+// settles to. Each other argument of the parameter must then fit that type.
+func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.FuncType, argTypes []ast.Type, recvIsArg0 bool) {
+	for k, tp := range fn.TypeParams {
+		if k >= len(n.TypeArgs) || !isPolymorphicNumeric(n.TypeArgs[k]) {
+			continue
+		}
+		var idx []int
+		for i := range n.Args {
+			if pt, ok := paramAt(ft, i).(ast.ParamType); ok && pt.Name == tp && argTypes[i] != nil {
+				idx = append(idx, i)
+			}
+		}
+		open := map[int]*litLocal{}
+		leader := -1
+		for _, i := range idx {
+			if ll := c.litReceiverLocal(n.Args[i], argTypes[i]); ll != nil && !ll.fixed {
+				open[i] = ll
+				if leader < 0 {
+					leader = i
+				}
+			}
+		}
+		if leader < 0 {
+			continue
+		}
+		k := k
+		fits := func(j int) {
+			want := n.TypeArgs[k]
+			if open[j] == nil {
+				c.settleNumeric(n.Args[j], want)
+			}
+			got := c.postSettleType(n.Args[j], argTypes[j])
+			if !ast.Equal(want, got) && !losslessNumericWiden(got, want) && !c.argAssignable(want, got, false) {
+				c.errArgMismatch(n, j, recvIsArg0, want, got)
+			}
+		}
+		for _, i := range idx {
+			ll := open[i]
+			if ll == nil {
+				continue
+			}
+			i := i
+			follow := func(w ast.Type) {
+				if i != leader {
+					if !isPolymorphicNumeric(n.TypeArgs[k]) {
+						fits(i)
+					}
+					return
+				}
+				n.TypeArgs[k] = w
+				for _, j := range idx {
+					if j != leader && (open[j] == nil || open[j].fixed) {
+						fits(j)
+					}
+				}
+			}
+			if ll.float {
+				ll.onFloatFix = append(ll.onFloatFix, func(w ast.FloatType) { follow(w) })
+			} else {
+				ll.onFix = append(ll.onFix, func(w ast.NumberType) { follow(w) })
+			}
+		}
+	}
+}
+
+func paramAt(ft *ast.FuncType, i int) ast.Type {
+	if i < len(ft.Params) {
+		return ft.Params[i]
+	}
+	return nil
+}
+
 // floatArmsType is the type t of a value if or match. A float part of t that
 // a branch fills with an integer literal local is an f64. A part is t itself,
 // a tuple element or an enum payload.

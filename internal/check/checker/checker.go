@@ -14475,6 +14475,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if !calleeIsValue {
 			c.markSendLambdas(n.Args, calleeName)
 		}
+		argTypes := make([]ast.Type, len(n.Args))
 		for i := range n.Args {
 			if i < len(ft.Params) {
 				hp := c.argHint(ft.Params[i], genericFn, hintSub)
@@ -14508,6 +14509,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.expectedType = nil
 			}
 			c.elemHint = nil
+			argTypes[i] = at
 			if i < len(ft.Params) && at != nil {
 				expected := ft.Params[i]
 				if sub != nil {
@@ -14638,6 +14640,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				boundArgs, boundSub := c.wideLiteralTypeArgs(genericFn, n.Args, args, sub)
 				c.checkTypeArgBounds(genericFn, boundArgs, boundSub, tpSet, n.P)
 				n.TypeArgs = args
+				c.followLiteralTypeArgs(n, genericFn, ft, argTypes, recvIsArg0)
 				return c.resolveProj(substituteType(ft.Result, sub))
 			}
 			if !recvRefused {

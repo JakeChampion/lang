@@ -1,0 +1,30 @@
+function g[T](a: T, b: T): T {
+  return b;
+}
+
+function first[T](a: T, b: T): T {
+  return a;
+}
+
+function main(): void {
+  let a = 5;
+  let y: i32 = -1;
+  print(g(a, y));
+  let b: i64 = a;
+  print(b + 3000000000);
+  let p = (7, 1);
+  print(first(p.0, y));
+  let q: (i64, i32) = p;
+  print(q.0 * 1000000000);
+  let c = 9;
+  print(first(c + 1, y));
+  let d: i64 = c;
+  print(d);
+  let e = 2;
+  let f = 3;
+  print(first(e, f));
+  let h: i64 = e;
+  let k: u8 = f;
+  print(h + 4000000000);
+  print(k);
+}

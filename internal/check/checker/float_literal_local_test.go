@@ -85,3 +85,27 @@ func TestPrintOfAFloatLiteralTreeLeavesTheLocalOpen(t *testing.T) {
 		})
 	}
 }
+
+// The instance of a generic call follows the first open literal argument of
+// a type parameter. Each other argument of the parameter must fit it.
+func TestGenericCallFollowsALiteralArgument(t *testing.T) {
+	const g = "function g[T](a: T, b: T): T { return b; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"widens the other argument", "let a = 5; let y: i32 = 1; let r = g(a, y); let b: i64 = a;", ""},
+		{"narrower other argument", "let a = 5; let y: i32 = 1; let r = g(a, y); let b: u8 = a;", "E038"},
+		{"tuple part", "let p = (5, 1); let y: i32 = 1; let r = g(p.0, y); let q: (i64, i32) = p;", ""},
+		{"tree", "let a = 5; let y: i32 = 1; let r = g(a + 1, y); let b: i64 = a;", ""},
+		{"second literal fits", "let a = 5; let b = 6; print(g(a, b)); let c: i64 = a; let d: u8 = b;", ""},
+		{"second literal does not fit", "let a = 5; let b = 6; print(g(a, b)); let c: i32 = a; let d: i64 = b;", "E038"},
+		{"result local links the literals", "let a = 5; let b = 6; let r = g(a, b); let c: i64 = a; let d: u8 = b;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, g+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
