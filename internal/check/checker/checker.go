@@ -10074,8 +10074,12 @@ func (c *checker) typeRangeBounds(b *ast.Block, s *scope) {
 		if c.intLiteralTree(v.Init) {
 			continue
 		}
-		if t, ok := c.checkExpr(v.Init, s).(ast.NumberType); ok {
+		got := c.checkExpr(v.Init, s)
+		if t, ok := got.(ast.NumberType); ok {
 			typed = append(typed, t)
+		} else if got != nil {
+			c.errfCode(v.Init.Pos(), "E009", "a range bound needs an integer type, got %s", got)
+			v.Init = &ast.NumberLit{P: v.Init.Pos()}
 		}
 	}
 	if len(typed) == 0 {
