@@ -1,24 +1,20 @@
 import "./util";
 
 pub function is_helper(name: string): boolean {
-  return name == "__fern_bytes_append_range" || name == "__fern_bytes_write_range" || name == "__fern_bytes_append_back" || util.has_str(kernel_names(), name);
+  return name == "__fern_bytes_append_range" || name == "__fern_bytes_write_range" || name == "__fern_bytes_append_back" || util.has_str(KERNEL_NAMES, name);
 }
+
+pub const SLIDE_NAME: string = "__fern_arr_slide_u16";
 
 // The fill and move kernels for elements of 1, 2, 4 and 8 bytes, the write
 // kernels for elements of 2, 4 and 8 bytes, and the slide of u16 elements. A
 // shift is the log2 of the bytes of an element.
-pub function kernel_names(): string[] {
-  return ["__fern_arr_fill_u8", "__fern_arr_fill_u16", "__fern_arr_fill_u32", "__fern_arr_fill_u64", "__fern_arr_move_u8", "__fern_arr_move_u16", "__fern_arr_move_u32", "__fern_arr_move_u64", "__fern_arr_write_u16", "__fern_arr_write_u32", "__fern_arr_write_u64", slide_name()];
-}
+pub const KERNEL_NAMES: string[] = ["__fern_arr_fill_u8", "__fern_arr_fill_u16", "__fern_arr_fill_u32", "__fern_arr_fill_u64", "__fern_arr_move_u8", "__fern_arr_move_u16", "__fern_arr_move_u32", "__fern_arr_move_u64", "__fern_arr_write_u16", "__fern_arr_write_u32", "__fern_arr_write_u64", SLIDE_NAME];
 
 // A write kernel takes a source and two offsets. Each other kernel takes one
 // argument less.
 pub function is_write(name: string): boolean {
   return name.starts_with("__fern_arr_write_");
-}
-
-pub function slide_name(): string {
-  return "__fern_arr_slide_u16";
 }
 
 pub function fill_name(shift: i32): string {
@@ -52,7 +48,7 @@ function kernel_shift(name: string): i32 {
   return 3;
 }
 
-// `kernels` are the names from kernel_names() that the module calls.
+// `kernels` are the names from KERNEL_NAMES that the module calls.
 // `src_view` sets $p and $sn to the first element and the length of the
 // array or view in $src.
 pub function wasm_source(append: boolean, write: boolean, back: boolean, kernels: string[], src_view: string): string {
@@ -68,7 +64,7 @@ pub function wasm_source(append: boolean, write: boolean, back: boolean, kernels
     if (name.starts_with("__fern_arr_fill")) {
       out += wasm_fill(name);
       fill = true;
-    } else if (name == slide_name()) {
+    } else if (name == SLIDE_NAME) {
       out += wasm_slide();
     } else if (is_write(name)) {
       out += "  (func $" + name + " (param $n i32) (param $from i32) (param $src i32) (param $at i32) (param $a i32) (result i32)\n"
@@ -164,7 +160,7 @@ function wasm_fill(name: string): string {
 // Eight lanes at a time when k is from 1 to 65535: i16x8.sub_sat_u is
 // a[i] - k, or 0 when a[i] < k.
 function wasm_slide(): string {
-  return "  (func $" + slide_name() + " (param $k i32) (param $n i32) (param $at i32) (param $a i32) (result i32)\n"
+  return "  (func $" + SLIDE_NAME + " (param $k i32) (param $n i32) (param $at i32) (param $a i32) (result i32)\n"
     + "    (local $r i32) (local $p i32) (local $end i32) (local $lanes v128) (local $m i32)\n"
     + "    (if (i32.le_s (local.get $n) (i32.const 0)) (then (return (local.get $a))))\n"
     + "    (call $__fern_bytes_copy_bounds (local.get $a) (local.get $at) (local.get $n))\n"

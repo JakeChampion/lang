@@ -1079,7 +1079,7 @@ function no_ret(): RetLen {
 // A call that gives back its first argument, or a copy of it, with the same
 // length.
 function keeps_length(d: ssa.SInst): boolean {
-  return d.kind_tag == ssasem.arr_swap() || d.kind_tag == ssasem.call() && d.args.len() >= 1 && (ssasem.is_unique_check(d.str) || util.has_str(rtbytecopy.kernel_names(), d.str));
+  return d.kind_tag == ssasem.arr_swap() || d.kind_tag == ssasem.call() && d.args.len() >= 1 && (ssasem.is_unique_check(d.str) || util.has_str(rtbytecopy.KERNEL_NAMES, d.str));
 }
 
 function field_len(fields: FieldLen[], ty: typeinfo.Type, slot: i32): i32 {
