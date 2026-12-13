@@ -1,0 +1,22 @@
+struct Box[T] { v: T }
+
+enum Opt2[T] { Some2(T), None2 }
+
+function (b: Box[i32]) get(): i32 {
+  return b.v;
+}
+
+function (o: Opt2[i32]) get(): i32 {
+  match (o) {
+    Some2(v) => { return v; },
+    None2 => { return 0; }
+  }
+}
+
+function main(): i32 {
+  let b = Box { v: "s" };
+  let o: Opt2[string] = Some2("s");
+  let good = Box { v: 1 };
+  let some: Opt2[i32] = Some2(2);
+  return b.get() + o.get() + good.get() + some.get();
+}
