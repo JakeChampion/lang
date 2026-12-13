@@ -1737,19 +1737,95 @@ func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, pr
 	return ll
 }
 
-// floatArmsType is the type of a value if or match whose type t is a float.
-// A branch that reads an integer literal local makes it an f64.
+// floatArmsType is the type t of a value if or match. A float part of t that
+// a branch fills with an integer literal local is an f64. A part is t itself,
+// a tuple element or an enum payload.
 func (c *checker) floatArmsType(t ast.Type, arms ...ast.Expr) ast.Type {
-	ft, ok := t.(ast.FloatType)
-	if !ok || !ft.Polymorphic {
-		return t
-	}
-	for _, arm := range arms {
-		if locals, ok := c.litTreeLocals(arm, nil); ok && len(locals) > 0 {
-			return ast.FloatType{Width: 64}
+	switch tt := t.(type) {
+	case ast.FloatType:
+		if !tt.Polymorphic {
+			return t
 		}
+		for _, arm := range arms {
+			if locals, ok := c.litTreeLocals(arm, nil); ok && len(locals) > 0 {
+				return ast.FloatType{Width: 64}
+			}
+		}
+	case ast.TupleType:
+		elems := make([]ast.Type, len(tt.Elems))
+		for i, el := range tt.Elems {
+			elems[i] = c.floatArmsType(el, c.armParts(arms, func(e ast.Expr) []ast.Expr {
+				if tl, ok := e.(*ast.TupleLit); ok && len(tl.Elems) == len(tt.Elems) {
+					return []ast.Expr{tl.Elems[i]}
+				}
+				if id, _ := c.litPlacePath(e); id != nil {
+					return []ast.Expr{&ast.FieldAccess{P: e.Pos(), Target: e, Field: strconv.Itoa(i)}}
+				}
+				return nil
+			})...)
+		}
+		return ast.TupleType{Elems: elems}
+	case ast.EnumType:
+		ed := c.info.Enums[tt.Name]
+		if ed == nil || len(ed.TypeParams) != len(tt.Args) {
+			return t
+		}
+		args := make([]ast.Type, len(tt.Args))
+		for i, a := range tt.Args {
+			args[i] = c.floatArmsType(a, c.armParts(arms, func(e ast.Expr) []ast.Expr {
+				return c.payloadsOfParam(e, ed, ed.TypeParams[i])
+			})...)
+		}
+		return ast.EnumType{Name: tt.Name, Args: args}
 	}
 	return t
+}
+
+// armParts gives the parts that part takes from each branch in arms. It looks
+// through a block tail and the branches of a nested if or match.
+func (c *checker) armParts(arms []ast.Expr, part func(ast.Expr) []ast.Expr) []ast.Expr {
+	var out []ast.Expr
+	for _, arm := range arms {
+		switch x := arm.(type) {
+		case *ast.BlockExpr:
+			if x.Tail != nil {
+				out = append(out, c.armParts([]ast.Expr{x.Tail}, part)...)
+			}
+		case *ast.IfExpr:
+			if x.Then != nil && x.Else != nil {
+				out = append(out, c.armParts([]ast.Expr{x.Then, x.Else}, part)...)
+			}
+		case *ast.MatchExpr:
+			for _, a := range x.Arms {
+				if a != nil {
+					out = append(out, c.armParts([]ast.Expr{a.Body}, part)...)
+				}
+			}
+		default:
+			out = append(out, part(arm)...)
+		}
+	}
+	return out
+}
+
+// payloadsOfParam gives the payloads of the enum construction e whose
+// declared type is the type parameter param of ed.
+func (c *checker) payloadsOfParam(e ast.Expr, ed *ast.EnumDecl, param string) []ast.Expr {
+	call, ok := e.(*ast.Call)
+	if !ok {
+		return nil
+	}
+	construction, ok := c.info.EnumConstructions[e]
+	if !ok || construction.Type.Name != ed.Name || construction.VariantIndex >= len(ed.Variants) {
+		return nil
+	}
+	var out []ast.Expr
+	for j, pt := range ed.Variants[construction.VariantIndex].Payloads {
+		if p, ok := pt.(ast.ParamType); ok && p.Name == param && j < len(call.Args) {
+			out = append(out, call.Args[j])
+		}
+	}
+	return out
 }
 
 // settleFloatArm settles a branch of a float if or match. The branch reads an
@@ -1792,7 +1868,65 @@ func (c *checker) settleArm(e ast.Expr, hint ast.Type) {
 		c.settleFloatArm(e, hf)
 		return
 	}
+	if block, ok := e.(*ast.BlockExpr); ok {
+		if block.Tail != nil {
+			c.settleArm(block.Tail, hint)
+		}
+		return
+	}
+	if ht, ok := hint.(ast.TupleType); ok {
+		if id, ok := e.(*ast.Ident); ok {
+			copied := *id
+			if lit := c.tupleLocalAsFloat(id, nil, &copied, ht); lit != nil {
+				if c.armRewrites == nil {
+					c.armRewrites = map[ast.Expr]ast.Expr{}
+				}
+				c.armRewrites[e] = lit
+				return
+			}
+		}
+	}
 	c.settleNumeric(e, hint)
+}
+
+// tupleLocalAsFloat is the tuple literal that reads the part at path of the
+// tuple local id through place, with each integer literal part that ht makes
+// a float read as a float. It is nil when no part changes.
+func (c *checker) tupleLocalAsFloat(id *ast.Ident, path []int, place ast.Expr, ht ast.TupleType) ast.Expr {
+	elems := make([]ast.Expr, len(ht.Elems))
+	changed := false
+	for i, want := range ht.Elems {
+		at := append(slices.Clone(path), i)
+		part := &ast.FieldAccess{P: id.P, Target: place, Field: strconv.Itoa(i)}
+		elems[i] = part
+		switch w := want.(type) {
+		case ast.FloatType:
+			if ll := c.litNestedPart(c.litCompositeReads[id], at); ll != nil && !ll.float && !w.Polymorphic {
+				elems[i] = c.litPartAsFloat(part, ll, w)
+				changed = true
+			}
+		case ast.TupleType:
+			if lit := c.tupleLocalAsFloat(id, at, part, w); lit != nil {
+				elems[i] = lit
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return &ast.TupleLit{P: id.P, Elems: elems}
+}
+
+// litPartAsFloat reads the integer literal part ll at part as a float.
+func (c *checker) litPartAsFloat(part ast.Expr, ll *litLocal, hf ast.FloatType) *ast.CastExpr {
+	cast := &ast.CastExpr{P: part.Pos(), Inner: part, Target: ast.FloatType{Width: hf.NormalWidth()}, InnerType: ast.NumberType{Width: 32, Signed: true}}
+	if ll.fixed {
+		cast.InnerType = ll.width
+	} else {
+		ll.onFix = append(ll.onFix, func(w ast.NumberType) { cast.InnerType = w })
+	}
+	return cast
 }
 
 func (c *checker) readLitLocalAsFloat(id *ast.Ident, ll *litLocal, hf ast.FloatType) {

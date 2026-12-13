@@ -3165,6 +3165,9 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		if cast := c.numericCasts[e]; cast != nil {
 			return cast
 		}
+		if r := c.armRewrites[e]; r != nil {
+			return r
+		}
 		return e
 	})
 	return c.info, nil
@@ -5992,6 +5995,8 @@ type checker struct {
 	// Apply the casts after checking so every consumer sees the same AST.
 	numericTypes map[ast.Expr]ast.Type
 	numericCasts map[ast.Expr]*ast.CastExpr
+	// armRewrites replaces a branch of a value if or match.
+	armRewrites map[ast.Expr]ast.Expr
 	// overLimit holds each call, tuple and array literal that has an E106, or that holds one.
 	overLimit      map[ast.Expr]bool
 	noRCIdentTypes map[*ast.Ident]ast.Type
@@ -15924,22 +15929,22 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		case *ast.TupleLit:
 			if len(tl.Elems) == len(hn.Elems) {
 				for i, el := range tl.Elems {
-					c.settleNumeric(el, hn.Elems[i])
+					c.settleArm(el, hn.Elems[i])
 				}
 			}
 		case *ast.Call:
 			c.settleGenericCallByHint(tl, hint)
 		case *ast.IfExpr:
-			c.settleNumeric(tl.Then, hint)
+			c.settleArm(tl.Then, hint)
 			if tl.Else != nil {
-				c.settleNumeric(tl.Else, hint)
+				c.settleArm(tl.Else, hint)
 			}
 		case *ast.MatchExpr:
 			for _, arm := range tl.Arms {
 				if arm == nil {
 					continue
 				}
-				c.settleNumeric(arm.Body, hint)
+				c.settleArm(arm.Body, hint)
 			}
 		}
 	case ast.StructType:
@@ -15987,10 +15992,10 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	case ast.EnumType:
 		if ie, ok := e.(*ast.IfExpr); ok {
 			if ie.Then != nil {
-				c.settleNumeric(ie.Then, hint)
+				c.settleArm(ie.Then, hint)
 			}
 			if ie.Else != nil {
-				c.settleNumeric(ie.Else, hint)
+				c.settleArm(ie.Else, hint)
 			}
 			return
 		}
@@ -15999,7 +16004,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 				if arm == nil {
 					continue
 				}
-				c.settleNumeric(arm.Body, hint)
+				c.settleArm(arm.Body, hint)
 			}
 			return
 		}
@@ -16014,7 +16019,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		}
 		for i, a := range call.Args {
 			if i < len(construction.Payloads) {
-				c.settleNumeric(a, construction.Payloads[i])
+				c.settleArm(a, construction.Payloads[i])
 			}
 		}
 	}
