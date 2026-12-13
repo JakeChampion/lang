@@ -4911,6 +4911,12 @@ function text_eq_by_length(own r: irtables.LowerState, f: ssasem.Func, p: ssauni
   let scratch_start = r.scratch_start;
   let lit = literal_text_eq(f, p, ins);
   let other = ins.args[1 - lit];
+  if (p.text_lens[ins.args[lit]] == 0) {
+    r = emit(r, ir.op_load_local(other));
+    r = emit(r, ir.op_str_len());
+    r = emit(r, ir.op_const_i32(0));
+    return emit(r, ir.op_bin(if (ins.op == ast.OP_NE) { "ne" } else { "eq" }, 0, false));
+  }
   let res = scratch_start;
   r = reserve(r, res + 1);
   r = emit(r, ir.op_const_i32(0));
