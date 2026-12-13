@@ -183,7 +183,7 @@ function callable_equal(a: typeinfo.TypeFunc, b: typeinfo.TypeFunc): boolean {
     && own_masks_equal(a, b) && equal(a.ret_type, b.ret_type);
 }
 
-function equal_list(a: typeinfo.Type[], b: typeinfo.Type[]): boolean {
+pub function equal_list(a: typeinfo.Type[], b: typeinfo.Type[]): boolean {
   if (a.len() != b.len()) {
     return false;
   }
