@@ -5,11 +5,13 @@ import "testing"
 const jsonArrayPrelude = `trait Json { function (self: Self) to_json(): string; }
 impl Json for i32 { function (self: Self) to_json(): string { return self.to_string(); } }
 impl Json for string { function (self: Self) to_json(): string { return "\"" + self + "\""; } }
-pub function (xs: (T: Json)[]) to_json(): string {
-    let out: string = "[";
-    let i: i32 = 0;
-    while (i < xs.len()) { if (i > 0) { out = out + ","; } out = out + xs[i].to_json(); i = i + 1; }
-    return out + "]";
+impl[T: Json] Json for T[] {
+    function (self: T[]) to_json(): string {
+        let out: string = "[";
+        let i: i32 = 0;
+        while (i < self.len()) { if (i > 0) { out = out + ","; } out = out + self[i].to_json(); i = i + 1; }
+        return out + "]";
+    }
 }
 `
 
