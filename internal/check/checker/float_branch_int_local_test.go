@@ -34,6 +34,10 @@ func TestFloatBranchPartReadsAnIntegerLocalAsAFloat(t *testing.T) {
 		{"payload", "function main(): i32 { let v = 2; let o = if (true) { Some(v) } else { Some(2.5) }; let z: Option[f32] = o; return 0; }\n", "E003"},
 		{"local stays an integer", "function main(): i32 { let t = (1, 2); let j = if (true) { t } else { (3.5, 4) }; let a: u8 = t.0; let z: f64 = j.0; return 0; }\n", ""},
 		{"float literal parts stay open", "function main(): i32 { let p = if (true) { (0.5, 1) } else { (2.5, 2) }; let z: f32 = p.0; return 0; }\n", ""},
+		{"enum local payload", "function main(): i32 { let o = Some(2); let j = if (true) { o } else { Some(2.5) }; let z: Option[f32] = j; return 0; }\n", "E003"},
+		{"enum local tuple payload", "function main(): i32 { let o = Some((1, 2)); let j = if (true) { o } else { Some((0.5, 3)) }; let z: Option[(f32, i32)] = j; return 0; }\n", "E003"},
+		{"user enum local payload", "enum Two[A, B] { Both(A, B), Neither }\nfunction main(): i32 { let p = Two.Both(3, 4); let j = match (2) { 1 => Two.Both(0.5, 1), _ => p }; let z: Two[f32, i32] = j; return 0; }\n", "E003"},
+		{"enum local stays an integer", "function main(): i32 { let o = Some((1, 2)); let j = if (true) { o } else { Some((0.5, 3)) }; let a: u8 = match (o) { Some(t) => t.0, None => 0 }; let z: Option[(f64, i32)] = j; return 0; }\n", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, test.src)

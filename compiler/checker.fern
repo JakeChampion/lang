@@ -44133,9 +44133,9 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
   return -1;
 }
 
-struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[] }
+struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], xkeys: LitExprSite[], xexprs: ast.Expr[] }
 
-struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[] }
+struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[] }
 
 const PENDING_LOCAL: i32 = 0;
 
@@ -46065,6 +46065,17 @@ function lit_float_needed(have: typeinfo.Type, want: typeinfo.Type): boolean {
       }
     }
   }
+  if let typeinfo.TypeUnion(h) = have {
+    if let typeinfo.TypeUnion(w) = want {
+      if (h.name == w.name && h.args.len() == w.args.len()) {
+        for i in 0..h.args.len() {
+          if (lit_float_needed(h.args[i], w.args[i])) {
+            return true;
+          }
+        }
+      }
+    }
+  }
   return false;
 }
 
@@ -46131,9 +46142,83 @@ function lit_float_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
   }
   let have = mx_arm_result_type(e, lit_typed_scope(s, st));
   if (lit_float_needed(have, want) && !int_literal_tree(e)) {
+    if let Some(rebuilt) = lit_float_enum(e, have, want, s) {
+      return LitInfer { ...st, xkeys: st.xkeys.append(lit_float_site(e)), xexprs: st.xexprs.append(rebuilt) };
+    }
     return LitInfer { ...st, fkeys: st.fkeys.append(lit_float_site(e)), ftags: st.ftags.append(typeinfo.spelling(want)) };
   }
   return st;
+}
+
+// lit_float_enum rebuilds the enum value e, whose type have holds an integer
+// literal payload, as a value of type want: each such payload that want
+// makes a float reads as a float. It is None for a type that is not an enum.
+function lit_float_enum(e: ast.Expr, have: typeinfo.Type, want: typeinfo.Type, s: Scope): Option[ast.Expr] {
+  let typeinfo.TypeUnion(h) = have else {
+    return None;
+  };
+  let typeinfo.TypeUnion(w) = want else {
+    return None;
+  };
+  let (names, counts) = lit_enum_variants(s, w.name);
+  if (names.len() == 0 || h.args.len() != w.args.len()) {
+    return None;
+  }
+  let builtin = w.name == "Option" || w.name == "Result";
+  let arms: ast.MatchArm[] = [];
+  for i in 0..names.len() {
+    let args: ast.Expr[] = [];
+    for p in 0..counts[i] {
+      let part = astbuild.e_ident("__lfp" + util.i32_to_string(p));
+      let slot = ctor_payload_slot(s, w.name, names[i], p);
+      if (slot >= 0 && lit_float_needed(h.args[slot], w.args[slot])) {
+        part = lit_float_read(part, parser.parse_type_ref(typeinfo.spelling(w.args[slot])));
+      }
+      args = args.append(part);
+    }
+    let callee = astbuild.e_ident(names[i]);
+    if (!builtin) {
+      callee = astbuild.e_field_access(astbuild.e_ident(w.name), names[i]);
+    }
+    let value = if (counts[i] == 0 && builtin) { callee } else { astbuild.e_call(callee, args) };
+    arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant_n(names[i], "__lfp", counts[i]), body: [astbuild.s_return(value)], line: expr_line(e), col: expr_col(e), guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+  }
+  let body = [astbuild.s_match_at(e, arms, expr_line(e), expr_col(e))];
+  let no_params: ast.ParamDecl[] = [];
+  let no_args: ast.Expr[] = [];
+  return Some(astbuild.e_call(astbuild.e_lambda_origin(no_params, typeinfo.spelling(want), body, parser.ORIGIN_MATCH_EXPR), no_args));
+}
+
+// lit_enum_variants gives the variant names of the enum owner and the number
+// of payloads of each. It gives no names for a variant with named fields.
+function lit_enum_variants(s: Scope, owner: string): (string[], i32[]) {
+  if (owner == "Option") {
+    return (["Some", "None"], [1, 0]);
+  }
+  if (owner == "Result") {
+    return (["Ok", "Err"], [1, 1]);
+  }
+  let none: string[] = [];
+  let no_counts: i32[] = [];
+  let Some(us) = s.lookup_union(owner) else {
+    return (none, no_counts);
+  };
+  let names: string[] = [];
+  let counts: i32[] = [];
+  for vn in us.variants {
+    let n = 0;
+    if let Some(sig) = variant_shape_sig(s, vn, owner) {
+      for f in sig.field_names {
+        if (!f.starts_with(parser.VARIANT_PAYLOAD_PREFIX)) {
+          return (none, no_counts);
+        }
+      }
+      n = sig.field_names.len();
+    }
+    names = names.append(util.mangled_base(vn));
+    counts = counts.append(n);
+  }
+  return (names, counts);
 }
 
 function lit_float_constructor(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
@@ -46189,6 +46274,13 @@ function lit_typed_type(t: typeinfo.Type, st: LitInfer, poly: boolean): typeinfo
   }
   if let typeinfo.TypeArray(a) = t {
     return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: lit_typed_type(a.elem, st, poly) });
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    let args: typeinfo.Type[] = [];
+    for arg in u.args {
+      args = args.append(lit_typed_type(arg, st, poly));
+    }
+    return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: args });
   }
   return t;
 }
@@ -46256,6 +46348,14 @@ function lit_free(t: typeinfo.Type): boolean {
   if let typeinfo.TypeTuple(tt) = t {
     for element in tt.elements {
       if (!lit_free(element)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    for arg in u.args {
+      if (!lit_free(arg)) {
         return false;
       }
     }
@@ -47061,9 +47161,9 @@ function lit_rewrites(st: LitInfer): LitRewrite {
     ot = ot.append(st.wtags[wi]);
   }
   let bindings = lit_binding_index(ok);
-  if (st.cargs.len() == 0 && st.eargs.len() == 0 && st.pargs.len() == 0 && st.fkeys.len() == 0) {
+  if (st.cargs.len() == 0 && st.eargs.len() == 0 && st.pargs.len() == 0 && st.fkeys.len() == 0 && st.xkeys.len() == 0) {
     let empty = LitExprIndex { sites: st.cargs, heads: [], next: [] };
-    return LitRewrite { has_exprs: false, keys: bindings, tags: ot, cargs: empty, ctags: st.ctags, fkeys: empty, ftags: st.ftags, pargs: empty, ptypes: st.ptypes };
+    return LitRewrite { has_exprs: false, keys: bindings, tags: ot, cargs: empty, ctags: st.ctags, fkeys: empty, ftags: st.ftags, pargs: empty, ptypes: st.ptypes, xkeys: empty, xexprs: st.xexprs };
   }
   let call_keys = st.cargs;
   let call_tags = st.ctags;
@@ -47080,7 +47180,7 @@ function lit_rewrites(st: LitInfer): LitRewrite {
   for pt in st.ptypes {
     ptypes = ptypes.append(lit_typed_type(pt, st, false));
   }
-  return LitRewrite { has_exprs: ck.sites.len() > 0 || fk.sites.len() > 0 || st.pargs.len() > 0, keys: bindings, tags: ot, cargs: ck, ctags: ct, fkeys: fk, ftags: ft, pargs: lit_expr_index(st.pargs), ptypes: ptypes };
+  return LitRewrite { has_exprs: ck.sites.len() > 0 || fk.sites.len() > 0 || st.pargs.len() > 0 || st.xkeys.len() > 0, keys: bindings, tags: ot, cargs: ck, ctags: ct, fkeys: fk, ftags: ft, pargs: lit_expr_index(st.pargs), ptypes: ptypes, xkeys: lit_expr_index(st.xkeys), xexprs: st.xexprs };
 }
 
 // The first occurrence owns the tag. Conflicting demands suppress the site.
@@ -47165,6 +47265,13 @@ function lit_rewrite_stmt(st: ast.Stmt, rw: LitRewrite): (ast.Stmt, LitRewrite, 
 function lit_rewrite_expr(e: ast.Expr, rw: LitRewrite): (ast.Expr, LitRewrite, boolean) {
   if (!rw.has_exprs) {
     return (e, rw, false);
+  }
+  if (rw.xkeys.sites.len() > 0) {
+    let key = lit_float_site(e);
+    let at = rw.xkeys.find_from(key, rw.xkeys.first(key.position));
+    if (at >= 0) {
+      return (rw.xexprs[at], rw, true);
+    }
   }
   if (rw.fkeys.sites.len() > 0) {
     let key = lit_float_site(e);
@@ -47471,7 +47578,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 }
 
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_resolve_pending(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [] }));
+  let st = lit_resolve_pending(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], xkeys: [], xexprs: [] }));
   let rw = lit_rewrites(st);
   if (rw.keys.sites.len() == 0 && !rw.has_exprs) {
     return (stmts, st.width_types);

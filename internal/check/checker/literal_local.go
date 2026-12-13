@@ -1775,8 +1775,38 @@ func (c *checker) floatArmsType(t ast.Type, arms ...ast.Expr) ast.Type {
 			args[i] = c.floatArmsType(a, c.armParts(arms, func(e ast.Expr) []ast.Expr {
 				return c.payloadsOfParam(e, ed, ed.TypeParams[i])
 			})...)
+			for _, arm := range c.armParts(arms, func(e ast.Expr) []ast.Expr { return []ast.Expr{e} }) {
+				if id, ok := arm.(*ast.Ident); ok {
+					args[i] = c.floatLitParts(args[i], c.litCompositeReads[id], []int{i})
+				}
+			}
 		}
 		return ast.EnumType{Name: tt.Name, Args: args}
+	}
+	return t
+}
+
+// floatLitParts is t, the part at path of the type of the enum local decl,
+// with each open float part that holds an integer literal of decl an f64.
+func (c *checker) floatLitParts(t ast.Type, decl *ast.Var, path []int) ast.Type {
+	if decl == nil {
+		return t
+	}
+	switch tt := t.(type) {
+	case ast.FloatType:
+		ll := c.litNestedPart(decl, path)
+		if parts := c.litCompositeOf[decl]; ll == nil && len(path) == 1 && path[0] < len(parts) {
+			ll = parts[path[0]]
+		}
+		if tt.Polymorphic && ll != nil && !ll.float {
+			return ast.FloatType{Width: 64}
+		}
+	case ast.TupleType:
+		elems := make([]ast.Type, len(tt.Elems))
+		for i, el := range tt.Elems {
+			elems[i] = c.floatLitParts(el, decl, append(slices.Clone(path), i))
+		}
+		return ast.TupleType{Elems: elems}
 	}
 	return t
 }
@@ -1874,19 +1904,74 @@ func (c *checker) settleArm(e ast.Expr, hint ast.Type) {
 		}
 		return
 	}
-	if ht, ok := hint.(ast.TupleType); ok {
-		if id, ok := e.(*ast.Ident); ok {
-			copied := *id
-			if lit := c.tupleLocalAsFloat(id, nil, &copied, ht); lit != nil {
-				if c.armRewrites == nil {
-					c.armRewrites = map[ast.Expr]ast.Expr{}
-				}
-				c.armRewrites[e] = lit
-				return
+	if id, ok := e.(*ast.Ident); ok {
+		copied := *id
+		var lit ast.Expr
+		switch h := hint.(type) {
+		case ast.TupleType:
+			lit = c.tupleLocalAsFloat(id, nil, &copied, h)
+		case ast.EnumType:
+			lit = c.enumLocalAsFloat(id, &copied, h)
+		}
+		if lit != nil {
+			if c.armRewrites == nil {
+				c.armRewrites = map[ast.Expr]ast.Expr{}
 			}
+			c.armRewrites[e] = lit
+			return
 		}
 	}
 	c.settleNumeric(e, hint)
+}
+
+// enumLocalAsFloat is a match on place that rebuilds the enum local id
+// variant by variant. Each integer literal payload that he makes a float
+// reads as a float. It is nil when no payload changes, and for an enum with
+// a variant that has named fields.
+func (c *checker) enumLocalAsFloat(id *ast.Ident, place ast.Expr, he ast.EnumType) ast.Expr {
+	decl := c.litCompositeReads[id]
+	ed := c.info.Enums[he.Name]
+	if decl == nil || ed == nil || len(ed.TypeParams) != len(he.Args) {
+		return nil
+	}
+	parts := c.litCompositeOf[decl]
+	arms := make([]*ast.MatchExprArm, len(ed.Variants))
+	changed := false
+	for k, v := range ed.Variants {
+		if len(v.FieldNames) > 0 {
+			return nil
+		}
+		bindings := make([]string, len(v.Payloads))
+		args := make([]ast.Expr, len(v.Payloads))
+		for j, pt := range v.Payloads {
+			bindings[j] = "__lfp" + strconv.Itoa(j)
+			binder := &ast.Ident{P: id.P, Name: bindings[j]}
+			args[j] = binder
+			p, ok := pt.(ast.ParamType)
+			a := slices.Index(ed.TypeParams, p.Name)
+			if !ok || a < 0 {
+				continue
+			}
+			switch w := he.Args[a].(type) {
+			case ast.FloatType:
+				if a < len(parts) && parts[a] != nil && !parts[a].float && !w.Polymorphic {
+					args[j] = c.litPartAsFloat(binder, parts[a], w)
+					changed = true
+				}
+			case ast.TupleType:
+				if lit := c.tupleLocalAsFloat(id, []int{a}, binder, w); lit != nil {
+					args[j] = lit
+					changed = true
+				}
+			}
+		}
+		ctor := &ast.Call{P: id.P, Callee: &ast.Ident{P: id.P, Name: v.Name, EnumName: ed.Name}, Args: args, IsVariantCall: true}
+		arms[k] = &ast.MatchExprArm{P: id.P, VariantName: v.Name, Bindings: bindings, EnumName: ed.Name, VariantIndex: k, Body: ctor}
+	}
+	if !changed {
+		return nil
+	}
+	return &ast.MatchExpr{P: id.P, Tag: place, Arms: arms}
 }
 
 // tupleLocalAsFloat is the tuple literal that reads the part at path of the
