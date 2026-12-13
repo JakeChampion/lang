@@ -39,10 +39,39 @@ function test_a_pairing_starts(): test.TestOutcome {
   return test.assert_eq(bad + " " + open.to_string(), "the key of this client is not valid false");
 }
 
+const INVITE: string = "fern-remote:1?host=10.0.2.2&port=47611&key=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f&secret=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+
+function from(text: string): string {
+  return match (settings.from_invite(text)) {
+    Ok(s) => "ok " + s.port.to_string() + " " + s.secret.len().to_string() + " " + s.host_key.len().to_string(),
+    Err(e) => e,
+  };
+}
+
+function test_settings_from_an_invite(): test.TestOutcome {
+  let got = from(INVITE) + " | " + from("fern-remote:2?x") + " | " + from(INVITE.replace("10.0.2.2", "host.example"));
+  return test.assert_eq(got, "ok 47611 32 32 | the invite is not valid | the address of the host is not valid");
+}
+
+function test_the_key_of_the_invite(): test.TestOutcome {
+  let Ok(invited) = settings.from_invite(INVITE) else {
+    return test.fail("invite");
+  };
+  let Ok(plain) = settings.parse("10.0.2.2", "47611", SECRET) else {
+    return test.fail("settings");
+  };
+  let key = invited.host_key;
+  let other = key.with(31, 0u8);
+  let got = invited.expects(key).to_string() + " " + invited.expects(other).to_string() + " " + invited.expects([1u8]).to_string() + " " + plain.expects(other).to_string();
+  return test.assert_eq(got, "true false false true");
+}
+
 function main(): i32 {
   let r = test.new("remote android settings");
   r = r.it("settings from their texts", test_settings);
   r = r.it("settings that are not valid", test_settings_that_are_not_valid);
   r = r.it("a pairing starts with no wait", test_a_pairing_starts);
+  r = r.it("settings from an invite", test_settings_from_an_invite);
+  r = r.it("the key of the invite", test_the_key_of_the_invite);
   return r.finish();
 }

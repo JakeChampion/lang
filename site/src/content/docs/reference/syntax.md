@@ -131,7 +131,9 @@ counterparts — see [Integer arithmetic](../types/#integer-arithmetic).
 `e as? T` gives `Option[T]`. From a `dyn Trait` value it is the checked
 downcast to a concrete type — see [Traits](../traits/#runtime-dispatch--dyn-trait).
 From an integer it is the checked conversion to another integer type:
-`Some` when the value fits `T`, so `300 as? u8` is `None`.
+`Some` when the value fits `T`, so `300 as? u8` is `None`. From an
+integer to `char` it is `Some` only for a Unicode scalar value, so
+`55296 as? char` is `None`.
 
 ## Control headers
 

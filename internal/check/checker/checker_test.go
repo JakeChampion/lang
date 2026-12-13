@@ -6143,7 +6143,7 @@ function main(): i32 { return 0; }`)
 			"requires a 'dyn Trait' value or an integer on the left"},
 		{"integer to a non-integer",
 			prelude + `function main(): i32 { let c: i32 = 1; let d: Option[Circle] = c as? Circle; return 0; }`,
-			"'as?' from i32 converts only to an integer type, got Circle"},
+			"'as?' from i32 converts only to an integer type or `char`, got Circle"},
 		{"target does not implement trait",
 			prelude + `struct NoShape { z: i32 }
 function describe(s: dyn Shape): i32 { let c: Option[NoShape] = s as? NoShape; return 0; }

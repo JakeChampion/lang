@@ -7,8 +7,9 @@ Usage: emulator_check.py APK HOST OUT_DIR
 HOST is the program of examples/remote/remote_host.fern, built for this
 computer. The emulator reaches the 127.0.0.1 of this computer at 10.0.2.2.
 
-The check starts the host for one session and starts the app with the
-address, the port and the pairing secret of the host. It requires the
+The check starts the host for one session and starts the app with an
+invite: the address, the port, the public key and the pairing secret of
+the host. It requires the
 session line of the app with the public key of the host, the stream line,
 and 30 pictures. It requires the picture of the capture source on the
 screen: a column of grey that gets lighter from top to bottom, and the
@@ -22,6 +23,7 @@ OUT_DIR gets the frames, logcat and the output of the host.
 
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -106,8 +108,10 @@ def main(apk, host_bin, out):
         public = line(host, "key")
         adb("install", "-r", apk)
         adb("logcat", "-c")
+        invite = f"fern-remote:1?host=10.0.2.2&port={port}&key={public}&secret={SECRET}"
+        # The shell of the device reads the command, so the text has quotes.
         adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity",
-            "-e", "host", "10.0.2.2", "-e", "port", port, "-e", "secret", SECRET)
+            "-e", "invite", shlex.quote(invite))
 
         if not wait_for(r"remote: window \d+x\d+"):
             fail("no window line from the app in logcat")

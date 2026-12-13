@@ -67,7 +67,7 @@ function lit_scalar_msg(text: string): string {
   if (v >= 55296 && v <= 57343) {
     hint = " (this is a surrogate)";
   }
-  return util.i32_to_string(v) + " is not a Unicode scalar value, so it cannot be cast to `char`: the range is 0..0x10FFFF excluding the surrogates 0xD800..0xDFFF" + hint + " — use `utf8.char_from_i32` for a value that is only known at run time";
+  return util.i32_to_string(v) + " is not a Unicode scalar value, so it cannot be cast to `char`: the range is 0..0x10FFFF excluding the surrogates 0xD800..0xDFFF" + hint + " — use `as? char` for a value that is only known at run time";
 }
 
 function int_label(t: typeinfo.TypeI32): string {
@@ -16938,8 +16938,9 @@ function unary_operator_diags(u: ast.ExprUnary, ot: typeinfo.Type, s: Scope, out
       return util.append_diags(out, target_errors);
     }
     if (is_integer(ot)) {
-      if (!is_integer(s.resolve_type(target))) {
-        out = out.append(dg_at("E060", "'as?' from " + type_label(ot) + " converts only to an integer type, got " + target, u.line, u.col));
+      let tt = s.resolve_type(target);
+      if (!is_integer(tt) && !type_eq(tt, typeinfo.t_char())) {
+        out = out.append(dg_at("E060", "'as?' from " + type_label(ot) + " converts only to an integer type or `char`, got " + target, u.line, u.col));
       }
     } else if (!downcast_operand_ok(ot)) {
       out = out.append(dg_at("E059", "'as?' requires a 'dyn Trait' value or an integer on the left, got " + type_label(ot), u.line, u.col));
