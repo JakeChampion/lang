@@ -27,8 +27,12 @@ func Run(prog *ast.Program, info *checker.Info) error {
 	structInsts := map[instKey][]ast.Type{}
 
 	var boundErrs []error
-	instantiate := func(id *ast.Ident, gen *ast.FuncDecl, typeArgs []ast.Type, pos ast.Position) bool {
+	instantiate := func(id *ast.Ident, gen *ast.FuncDecl, typeArgs []ast.Type, args []ast.Expr, pos ast.Position) bool {
 		if hasParamType(typeArgs) {
+			return false
+		}
+		if errs := checker.InstanceLimitErrors(info, gen, typeArgs, args, pos); len(errs) > 0 {
+			boundErrs = append(boundErrs, errs...)
 			return false
 		}
 		boundErrs = append(boundErrs, checker.BoundErrors(info, gen, typeArgs, pos)...)
@@ -54,10 +58,16 @@ func Run(prog *ast.Program, info *checker.Info) error {
 					return true
 				}
 				gen, isGen := info.GenericFuncs[id.Name]
-				if !isGen || len(x.TypeArgs) != len(gen.TypeParams) {
+				if !isGen {
 					return true
 				}
-				if !instantiate(id, gen, x.TypeArgs, x.P) {
+				if len(x.TypeArgs) != len(gen.TypeParams) {
+					if len(id.TypeArgs) == len(gen.TypeParams) && instantiate(id, gen, id.TypeArgs, x.Args, x.P) {
+						id.TypeArgs = nil
+					}
+					return true
+				}
+				if !instantiate(id, gen, x.TypeArgs, x.Args, x.P) {
 					return true
 				}
 				sub := make(map[string]ast.Type, len(gen.TypeParams))
@@ -73,7 +83,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 				if !isGen || len(x.TypeArgs) != len(gen.TypeParams) {
 					return true
 				}
-				if instantiate(x, gen, x.TypeArgs, x.P) {
+				if instantiate(x, gen, x.TypeArgs, nil, x.P) {
 					x.TypeArgs = nil
 				}
 			}
