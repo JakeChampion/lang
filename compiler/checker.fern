@@ -14824,7 +14824,7 @@ function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
       return mlit_is_desugared(e) && mlit_entries_settle(e, wm, s);
     },
     typeinfo.TypeFloat(_) => {
-      return unsettled_int_literal(e) || is_poly_float(check_expr(e, s));
+      return int_literal_tree(e) || is_poly_float(check_expr(e, s));
     },
     typeinfo.TypeI32(wi) => {
       if (wi.is_char) {
@@ -42105,7 +42105,7 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
     },
     ast.ExprCall(c) => {
       let nargs: ast.Expr[] = [];
-      for arg in c.args {
+      for arg in settle_float_array_args(c, s) {
         nargs = nargs.append(annotate_expr(arg, s));
       }
       if (args_need_param_types(nargs)) {
@@ -42634,6 +42634,9 @@ function annotate_var_init(v: ast.StmtVar, s: Scope): Typed {
   if let ast.ExprLambda(lm) = v.init {
     return unsettled(annotate_lambda_expr(lm, s, rec_local_name(v), t_unknown("")));
   }
+  if (v.type_name.len() > 0) {
+    return annotate_typed(settle_float_array_branches(v.init, var_bind_type(v, s), s), s);
+  }
   return annotate_typed(v.init, s);
 }
 
@@ -42658,7 +42661,7 @@ function annotate_stmt(st: ast.Stmt, s: Scope, after: Scope): ast.Stmt {
       return annotate_var(v, annotate_var_init(v, s).e, s, after.lookup(v.name));
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn(ast.StmtReturn { value: settle_at(annotate_expr(r.value, s), s.ret_type, s), line: r.line, col: r.col });
+      return ast.StmtReturn(ast.StmtReturn { value: settle_at(annotate_expr(settle_float_array_branches(r.value, s.ret_type, s), s), s.ret_type, s), line: r.line, col: r.col });
     },
     ast.StmtExpr(x) => {
       return ast.StmtExpr(ast.StmtExpr { ...x, value: annotate_expr(x.value, s) });
@@ -42670,7 +42673,8 @@ function annotate_stmt(st: ast.Stmt, s: Scope, after: Scope): ast.Stmt {
       return ast.StmtWhile(ast.StmtWhile { cond: annotate_expr(w.cond, s), body: annotate_block(w.body, s), label: w.label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtAssign(a) => {
-      return ast.StmtAssign(ast.StmtAssign { ...a, value: settle_at(annotate_expr(a.value, s), s.lookup(a.target), s) });
+      let at = s.lookup(a.target);
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: settle_at(annotate_expr(settle_float_array_branches(a.value, at, s), s), at, s) });
     },
     ast.StmtMatch(m) => {
       return annotate_match_stmt(m, s);
@@ -42700,6 +42704,51 @@ function annotate_stmt(st: ast.Stmt, s: Scope, after: Scope): ast.Stmt {
       return st;
     }
   }
+}
+
+// settle_float_array_branches gives the array literals that a value block
+// yields the float elements of the place t before annotation. Annotation
+// otherwise gives a wide literal element the suffix i64.
+function settle_float_array_branches(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  if (!float_array_type(t)) {
+    return e;
+  }
+  if let ast.ExprCall(c) = e {
+    if (parser.is_value_block(c)) {
+      return settle_at(e, t, s);
+    }
+  }
+  return e;
+}
+
+// settle_float_array_args is the arguments of c, each value block given the
+// float array type of its parameter with settle_float_array_branches.
+function settle_float_array_args(c: ast.ExprCall, s: Scope): ast.Expr[] {
+  let blocks = false;
+  for arg in c.args {
+    if let ast.ExprCall(ac) = arg {
+      blocks = blocks || parser.is_value_block(ac);
+    }
+  }
+  if (!blocks) {
+    return c.args;
+  }
+  let params = call_param_types(c, s);
+  if (params.len() != c.args.len()) {
+    return c.args;
+  }
+  let out: ast.Expr[] = [];
+  for i in 0..c.args.len() {
+    out = out.append(settle_float_array_branches(c.args[i], params[i], s));
+  }
+  return out;
+}
+
+function float_array_type(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeArray(a) = t {
+    return is_float(a.elem) || float_array_type(a.elem);
+  }
+  return false;
 }
 
 function annotate_func(fd: ast.FuncDecl, env: ModuleEnv): ast.FuncDecl {
