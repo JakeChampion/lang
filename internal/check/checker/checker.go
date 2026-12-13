@@ -15862,6 +15862,19 @@ func betterRefinement(existing, candidate ast.Type) bool {
 
 // armReadsIntLitLocal reports whether an arm of the value if or match e
 // reads an integer literal local.
+// settleScalarBranch settles arm, a branch of a value if or match. Past the
+// place rule, a float hint comes from the branches, so a value nested in arm
+// is a branch too, and a literal local there reads as a float.
+func (c *checker) settleScalarBranch(arm ast.Expr, hint ast.Type) {
+	if !isFloat(hint) {
+		c.settleArm(arm, hint)
+		return
+	}
+	for _, leaf := range valueLeaves(arm) {
+		c.settleArm(leaf, hint)
+	}
+}
+
 func (c *checker) armReadsIntLitLocal(e ast.Expr) bool {
 	switch x := e.(type) {
 	case *ast.IfExpr:
@@ -15901,6 +15914,37 @@ func (c *checker) recordArmJoin(e ast.Expr, join ast.Type) {
 // hint. A composite place does not make a part of a literal local a float:
 // only a part that the branches agree is a float reads as one.
 func (c *checker) settleCompositeArm(e, arm ast.Expr, hint ast.Type) {
+	for _, leaf := range valueLeaves(arm) {
+		c.settleCompositeLeaf(e, leaf, hint)
+	}
+}
+
+// valueLeaves is the values that e yields: a block yields its tail, and a
+// value if or match yields the values of its branches.
+func valueLeaves(e ast.Expr) []ast.Expr {
+	switch x := e.(type) {
+	case *ast.BlockExpr:
+		if x.Tail != nil {
+			return valueLeaves(x.Tail)
+		}
+	case *ast.IfExpr:
+		if x.Else == nil {
+			return valueLeaves(x.Then)
+		}
+		return append(valueLeaves(x.Then), valueLeaves(x.Else)...)
+	case *ast.MatchExpr:
+		var out []ast.Expr
+		for _, arm := range x.Arms {
+			if arm != nil {
+				out = append(out, valueLeaves(arm.Body)...)
+			}
+		}
+		return out
+	}
+	return []ast.Expr{e}
+}
+
+func (c *checker) settleCompositeLeaf(e, arm ast.Expr, hint ast.Type) {
 	if id, ok := arm.(*ast.Ident); ok && c.litCompositeReads[id] != nil {
 		decl := c.litCompositeReads[id]
 		kept := floatPartsOf(hint, c.armJoins[e])
@@ -15983,12 +16027,12 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	if isInteger(hint) || isFloat(hint) {
 		switch n := e.(type) {
 		case *ast.IfExpr:
-			c.settleArm(n.Then, hint)
-			c.settleArm(n.Else, hint)
+			c.settleScalarBranch(n.Then, hint)
+			c.settleScalarBranch(n.Else, hint)
 		case *ast.MatchExpr:
 			for _, arm := range n.Arms {
 				if arm != nil {
-					c.settleArm(arm.Body, hint)
+					c.settleScalarBranch(arm.Body, hint)
 				}
 			}
 		}
@@ -16388,19 +16432,9 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 				x.FloatWidth = width
 			}
 		}
-	case *ast.IfExpr:
-		if x.Then != nil {
-			c.settleFloatArm(x.Then, hf)
-		}
-		if x.Else != nil {
-			c.settleFloatArm(x.Else, hf)
-		}
-	case *ast.MatchExpr:
-		for _, arm := range x.Arms {
-			if arm == nil {
-				continue
-			}
-			c.settleFloatArm(arm.Body, hf)
+	case *ast.IfExpr, *ast.MatchExpr:
+		for _, leaf := range valueLeaves(x) {
+			c.settleFloatArm(leaf, hf)
 		}
 	case *ast.BlockExpr:
 		if x.Tail != nil {

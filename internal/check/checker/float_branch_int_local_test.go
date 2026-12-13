@@ -55,6 +55,28 @@ func TestFloatPlaceKeepsAnIntegerBranchAnInteger(t *testing.T) {
 	}
 }
 
+// A value nested in a branch of a value if or match is a branch of that value
+// too, so a float in a sibling branch reaches it.
+func TestNestedValueIsABranchOfItsValue(t *testing.T) {
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"else if chain", "function main(): i32 { let p = 5; let q = if (true) { 0.5 } else if (false) { p } else { p }; let r: u8 = p; return 0; }\n", ""},
+		{"nested if", "function main(): i32 { let p = 5; let q = if (true) { 0.5 } else { if (false) { p } else { p } }; let r: u8 = p; return 0; }\n", ""},
+		{"nested match", "function main(): i32 { let o = Some(1); let p = 5; let q = match (o) { Some(v) => 0.5, _ => match (o) { None => p, _ => p } }; let r: u8 = p; return 0; }\n", ""},
+		{"declared float", "function main(): i32 { let p = 5; let q: f64 = if (true) { 0.5 } else { if (false) { p } else { p } }; let r: i64 = p; return 0; }\n", ""},
+		{"tuple part", "function main(): i32 { let p = (5, 1); let q = if (true) { (0.5, 2) } else if (false) { p } else { p }; let r: f64 = q.0; return 0; }\n", ""},
+		{"place alone", "function main(): i32 { let n = 2; let f: f32 = if (true) { 0 } else { if (true) { n } else { n } }; return 0; }\n", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
 // A float part of a tuple or enum branch that reads an integer literal local
 // is an f64.
 func TestFloatBranchPartReadsAnIntegerLocalAsAFloat(t *testing.T) {
