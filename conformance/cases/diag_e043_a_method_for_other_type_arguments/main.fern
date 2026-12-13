@@ -1,0 +1,14 @@
+// A method declared for `Box[i64]` does not take a `Box[string]`. The
+// call is E043, and the lowering never sees a string where it wants an i64.
+
+struct Box[T] { v: T }
+
+function (b: Box[i64]) next(): i64 {
+    return b.v + 1;
+}
+
+function main(): i32 {
+    let b = Box { v: "hello" };
+    print(b.next().to_string());
+    return 0;
+}

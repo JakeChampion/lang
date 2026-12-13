@@ -1,6 +1,7 @@
 package e2eharness
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"net"
@@ -57,18 +58,20 @@ sub vcl_deliver {
 	}
 
 	origin := startOrigin(fmt.Sprintf("%d", originPort))
+	originOut := vclCaptureOutput(origin)
 	if err := origin.Start(); err != nil {
 		t.Fatalf("start origin: %v", err)
 	}
 	defer func() { _ = origin.Process.Kill(); _ = origin.Wait() }()
-	vclWaitForPort(t, originPort, "origin")
+	vclWaitForPort(t, originPort, "origin", origin, originOut)
 
 	proxy := startProxy(policyPath, fmt.Sprintf("%d", proxyPort))
+	proxyOut := vclCaptureOutput(proxy)
 	if err := proxy.Start(); err != nil {
 		t.Fatalf("start proxy: %v", err)
 	}
 	defer func() { _ = proxy.Process.Kill(); _ = proxy.Wait() }()
-	vclWaitForPort(t, proxyPort, "proxy")
+	vclWaitForPort(t, proxyPort, "proxy", proxy, proxyOut)
 
 	base := fmt.Sprintf("http://127.0.0.1:%d", proxyPort)
 
@@ -151,7 +154,14 @@ func vclFreePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-func vclWaitForPort(t *testing.T, port int, what string) {
+func vclCaptureOutput(cmd *exec.Cmd) *bytes.Buffer {
+	out := &bytes.Buffer{}
+	cmd.Stdout = out
+	cmd.Stderr = out
+	return out
+}
+
+func vclWaitForPort(t *testing.T, port int, what string, cmd *exec.Cmd, out *bytes.Buffer) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
@@ -162,7 +172,10 @@ func vclWaitForPort(t *testing.T, port int, what string) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	t.Fatalf("%s never came up on port %d", what, port)
+	// The output is safe to read only after the process has ended.
+	_ = cmd.Process.Kill()
+	state := cmd.Wait()
+	t.Fatalf("%s never came up on port %d (%v); its output:\n%s", what, port, state, out.String())
 }
 
 func vclGet(t *testing.T, url string) (string, http.Header) {

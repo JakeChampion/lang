@@ -1,0 +1,81 @@
+import "std/dns";
+import "std/mdns";
+import "std/net";
+import "std/option";
+import "std/test";
+import "./discovery";
+
+function host_key(): u8[] {
+  let key: u8[] = [];
+  for i in 0..32 {
+    key = key.append((i + 1) as u8);
+  }
+  return key;
+}
+
+function office(addrs: net.IpAddr[]): mdns.Service {
+  return discovery.service("Front Office (2)", 7000, host_key(), addrs);
+}
+
+// The response to a browse query, as a browser reads it from the wire.
+function sighting(s: mdns.Service): Option[mdns.Sighting] {
+  let Some(reply) = mdns.response_to(s, mdns.browse_query(discovery.KIND)) else {
+    return None;
+  };
+  let Ok(wire) = dns.encode(reply) else {
+    return None;
+  };
+  let Ok(read) = dns.decode_mdns(wire) else {
+    return None;
+  };
+  let seen = mdns.sightings(read, discovery.KIND);
+  if (seen.len() != 1) {
+    return None;
+  }
+  return Some(seen[0]);
+}
+
+function test_service_round_trip(): test.TestOutcome {
+  let s = office([net.ipv4(192, 168, 43, 20)]);
+  if (s.host != "Front-Office-2-.local") {
+    return test.fail("host name " + s.host);
+  }
+  let Some(seen) = sighting(s) else {
+    return test.fail("no sighting");
+  };
+  let Some(f) = discovery.found(seen, net.ipv4(10, 0, 0, 9)) else {
+    return test.fail("the sighting is not a host");
+  };
+  return test.assert_eq(f.text(), "Front Office (2) 192.168.43.20 7000 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20");
+}
+
+function test_address_of_the_sender(): test.TestOutcome {
+  let Some(seen) = sighting(office([])) else {
+    return test.fail("no sighting");
+  };
+  let Some(f) = discovery.found(seen, net.ipv4(10, 0, 0, 9)) else {
+    return test.fail("the sighting is not a host");
+  };
+  return test.assert_eq(f.address.to_string(), "10.0.0.9");
+}
+
+function test_refused_sightings(): test.TestOutcome {
+  let Some(seen) = sighting(office([])) else {
+    return test.fail("no sighting");
+  };
+  let from = net.ipv4(10, 0, 0, 9);
+  let stopped = mdns.Sighting { service: seen.service, ttl: 0 };
+  let short = mdns.Sighting { service: discovery.service("Short", 7000, [1u8, 2u8], []), ttl: 120 };
+  let bare = mdns.Sighting { service: mdns.Service { ...seen.service, txt: [] }, ttl: 120 };
+  let portless = mdns.Sighting { service: mdns.Service { ...seen.service, port: 0 }, ttl: 120 };
+  let refused = discovery.found(stopped, from).is_none() && discovery.found(short, from).is_none() && discovery.found(bare, from).is_none() && discovery.found(portless, from).is_none();
+  return test.assert_eq(refused, true);
+}
+
+function main(): i32 {
+  let r = test.new("examples/remote/discovery");
+  r = r.it("service round trip", test_service_round_trip);
+  r = r.it("address of the sender", test_address_of_the_sender);
+  r = r.it("refused sightings", test_refused_sightings);
+  return r.finish();
+}

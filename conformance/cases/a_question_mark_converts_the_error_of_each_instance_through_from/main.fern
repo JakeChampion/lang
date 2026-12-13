@@ -1,0 +1,38 @@
+import "core/convert";
+
+enum A { X, Wrapped(i32) }
+enum B { Y }
+impl convert.From[B] for A { function from(b: B): A { return A.Wrapped(7); } }
+
+struct IoErr { code: i32 }
+struct AppErr { code: i32 }
+impl convert.From[IoErr] for AppErr {
+    function from(value: IoErr): Self { return AppErr { code: value.code + 100 }; }
+}
+
+function g[E](r: Result[i32, E]): Result[i32, A] { let v = r?; return Ok(v + 1); }
+
+function read(ok: boolean): Result[i32, IoErr] {
+    if (ok) { return Ok(8); }
+    return Err(IoErr { code: 42 });
+}
+
+function run(ok: boolean): Result[i32, AppErr] {
+    let v: i32 = read(ok)?;
+    return Ok(v);
+}
+
+function show(r: Result[i32, A]): string {
+    return match (r) { Ok(v) => v.to_string(), Err(A.X) => "X", Err(A.Wrapped(n)) => "W" + n.to_string() };
+}
+
+function main(): void {
+    let ra: Result[i32, A] = Err(A.X);
+    print(show(g(ra)));
+    let rb: Result[i32, B] = Err(B.Y);
+    print(show(g(rb)));
+    let ok: Result[i32, B] = Ok(4);
+    print(show(g(ok)));
+    print(match (run(true)) { Ok(v) => v.to_string(), Err(e) => "err " + e.code.to_string() });
+    print(match (run(false)) { Ok(v) => v.to_string(), Err(e) => "err " + e.code.to_string() });
+}

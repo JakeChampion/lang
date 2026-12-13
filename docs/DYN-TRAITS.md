@@ -238,9 +238,12 @@ both compilers (#7398). Reach it through a concrete type instead. Settled in
 #7264, which is also where the self-host stopped rejecting the trait; note
 `Zero` above is still object-unsafe, by rule 2, for returning `Self`.
 
-Object safety is decided per rule 1 and rule 2 only. A GENERIC trait method
-is separately rejected by the self-host (a vtable slot cannot carry an
-un-monomorphised body) and accepted by native; that divergence is open.
+Object safety is decided per rule 1 and rule 2 only. A trait method with
+its own type parameters, such as `pick[T](x: T): T`, has no vtable slot.
+One slot cannot hold a body for each type argument. A trait with
+such a method can be a `dyn` object, as with an associated function. A call
+of the method through a `dyn` value is E021 in both checkers. Call it on a
+concrete type.
 
 A `dyn Trait` whose trait violates these is an error at the use site:
 

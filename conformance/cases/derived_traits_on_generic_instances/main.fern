@@ -1,0 +1,31 @@
+// A derive on a generic type covers each instance whose type arguments have
+// the trait. A derived method can be called on an instance directly.
+import "core/cmp";
+import "std/json";
+
+@derive(cmp.Eq, cmp.Ord, cmp.Hash, cmp.Debug, json.Json)
+struct Box[T] {
+  v: T,
+}
+
+@derive(cmp.Eq)
+enum Opt[T] {
+  Has(T),
+  Nope,
+}
+
+function eqs[T: cmp.Eq](a: T, b: T): boolean {
+  return a == b;
+}
+
+function main(): void {
+  let a = Box { v: 1 };
+  let xs = Box { v: [1, 2] };
+  let nested = Box { v: Box { v: "s" } };
+  let o: Opt[i64] = Opt.Has(3);
+  print((a == a).to_string() + " " + (xs == xs).to_string() + " " + (nested == nested).to_string() + " " + (o == Opt.Nope).to_string());
+  print(eqs(a, Box { v: 2 }).to_string() + " " + (a < Box { v: 2 }).to_string() + " " + (xs.cmp(Box { v: [1] }) > 0).to_string());
+  print((a.hash() == Box { v: 1 }.hash()).to_string());
+  print(a.to_debug());
+  print(a.to_json());
+}

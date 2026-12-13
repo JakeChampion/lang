@@ -1,0 +1,82 @@
+// A literal part of a composite literal, or a literal branch of a value if,
+// takes its type at the first use.
+struct P[T] {
+  x: T,
+}
+
+function main(): void {
+  let n = 3;
+  let p = if (n > 1) { 16777217 } else { 0.5 };
+  let z: f32 = p;
+  print(z);
+  let a = [Some(250), None];
+  let u: Option[u8][] = a;
+  match (u[0]) {
+    Some(v) => {
+      print(v + 5);
+    },
+    None => {
+      print("none");
+    }
+  }
+  let t = (Some(255), 3000000000);
+  let w: (Option[u8], i64) = t;
+  match (w.0) {
+    Some(v) => {
+      print(v + 1);
+    },
+    None => {
+      print("none");
+    }
+  }
+  print(w.1);
+  let s = [P { x: 200 }, P { x: 50 }];
+  let sv: P[u8][] = s;
+  print(sv[0].x + sv[1].x + 6);
+  let q = if (n > 1) { P { x: 16777217 } } else { P { x: 0.5 } };
+  let qv: P[f32] = q;
+  print(qv.x);
+  let r = [P { x: 3 }, P { x: 0.5 }];
+  let rv: P[f32][] = r;
+  print(rv[0].x / 4.0 + rv[1].x);
+  let o = Some(1);
+  let lp = if let Some(v) = o { 16777217 } else { 0.5 };
+  let lz: f32 = lp;
+  print(lz);
+  let ls = if let Some(v) = o { P { x: 16777217 } } else { P { x: 0.5 } };
+  let lsv: P[f32] = ls;
+  print(lsv.x);
+  let lt = if let Some(v) = o { (16777217, 255) } else { (0.5, 2) };
+  let ltv: (f32, u8) = lt;
+  print(ltv.0);
+  print(ltv.1 + 1);
+  let ct: (P[f32], i32) = (P { x: 16777217 }, 1);
+  print(ct.0.x);
+  let co: Option[P[f32]] = if (n > 1) { Some(P { x: 16777217 }) } else { None };
+  match (co) {
+    Some(cp) => {
+      print(cp.x);
+    },
+    None => {
+      print("none");
+    }
+  }
+  let na: P[f32][] = if (n > 1) { [P { x: 16777217 }] } else { [P { x: 0.5 }] };
+  print(na[0].x);
+  let nt = if (n > 1) { (P { x: 16777217 }, 1) } else { (P { x: 0.5 }, 2) };
+  let ntv: (P[f32], u8) = nt;
+  print(ntv.0.x);
+  let nw: P[i64][] = if (n > 1) { [P { x: 3000000000 }] } else { [P { x: 1 }] };
+  print(nw[0].x + 1);
+  let lq: f32 = if let Some(v) = o { 16777217 } else { 0.5 };
+  print(lq);
+  let ec: f32 = if let Some(v) = o { 16777217 } else if let None = o { 1 } else { 2 };
+  print(ec);
+  let ef = if let Some(v) = o { 16777217 } else if let None = o { 0.5 } else { 2 };
+  let efv: f32 = ef;
+  print(efv);
+  let ew: i64 = if let None = o { 1 } else if let None = o { 2 } else { 3000000001 };
+  print(ew + 1);
+  let ma: f32 = match (o) { None => 1, Some(v) => if let Some(w) = o { 16777217 } else { 2 } };
+  print(ma);
+}

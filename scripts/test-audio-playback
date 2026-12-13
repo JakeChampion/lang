@@ -14,6 +14,8 @@ case "$(uname -sm)" in
 esac
 cc -shared -fPIC -Wall -Wextra -Werror -DFERN_AUDIO_CODEC_MOCK -o "$out/libmediandk.so" scripts/audio-reference/mediacodec-mock.c scripts/video-reference/codec-jni-mock.c
 cc -shared -fPIC -Wall -Wextra -Werror -pthread -o "$out/libaaudio.so" scripts/audio-reference/aaudio-playback-mock.c -L"$out" -lmediandk -Wl,-rpath,'$ORIGIN'
+# Bionic names its C library libc.so. The host linker script is not an ELF file.
+ln -sf "$(cc -print-file-name=libc.so.6)" "$out/libc.so"
 python3 scripts/libandroid-stubs > "$out/stubs.c"
 cc -shared -fPIC -Wall -Wextra -Werror -o "$out/libandroid.so" "$out/stubs.c"
 for variant in normal sanitize; do

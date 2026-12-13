@@ -1,0 +1,69 @@
+// An impl covers each type its pattern binds to, and each bound type
+// parameter meets its bounds.
+
+trait Show {
+  function (self: Self) show(): string;
+}
+
+struct Box[T] { v: T }
+
+impl[T: Show] Show for Box[T] {
+  function (self: Box[T]) show(): string {
+    return "box(" + self.v.show() + ")";
+  }
+}
+
+impl Show for i32 {
+  function (self: i32) show(): string {
+    return self.to_string();
+  }
+}
+
+impl[T: Show] Show for T[] {
+  function (self: T[]) show(): string {
+    return "arr";
+  }
+}
+
+impl[A: Show, B: Show] Show for (A, B) {
+  function (self: (A, B)) show(): string {
+    return "(" + self.0.show() + "," + self.1.show() + ")";
+  }
+}
+
+struct Pair[A, B] { a: A, b: B }
+
+impl[A: Show] Show for Pair[A, i32] {
+  function (self: Pair[A, i32]) show(): string {
+    return "pair";
+  }
+}
+
+impl[T: Show] Show for Box2[Box[T]] {
+  function (self: Box2[Box[T]]) show(): string {
+    return "b2";
+  }
+}
+
+struct Box2[T] { v: T }
+
+function render[T: Show](x: T): string {
+  return x.show();
+}
+
+function wrap[T: Show](x: T): string {
+  return render(Box { v: x });
+}
+
+function main(): i32 {
+  print(render(Box { v: 3 }));
+  print(render(Box { v: Box { v: 4 } }));
+  print(render([1, 2]));
+  print(render((1, Box { v: 2 })));
+  print(render(Pair { a: 1, b: 2 }));
+  print(render(Box2 { v: Box { v: 1 } }));
+  print(wrap(7));
+  let d: dyn Show = Box { v: 5 };
+  print(d.show());
+  return 0;
+}

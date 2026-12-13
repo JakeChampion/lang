@@ -32,6 +32,9 @@ if [ -n "$android_target" ]; then
   scripts/libandroid-stubs scripts/video-reference/mediandk-mock.c scripts/video-reference/codec-jni-mock.c > build/video/stubs.c
   cc -shared -fPIC -Wall -Wextra -Werror -o build/video/libmediandk.so scripts/video-reference/mediandk-mock.c scripts/video-reference/codec-jni-mock.c build/video/stubs.c
   ln -sf libmediandk.so build/video/libandroid.so
+  # Bionic names its C library libc.so. The host linker script is not an ELF file.
+  ln -sf "$(cc -print-file-name=libc.so.6)" build/video/libc.so
+  ln -sf ../libc.so build/video/audio/libc.so
   "$fern_video_compiler" -target "$android_target" -shared -export main -o build/video/android-mock.so tests/stdlib/android_video_mock_test.fern internal/stdlib
   "$fern_video_compiler" -target "$android_target" -shared -sanitize -export main -o build/video/android-sanitize-mock.so tests/stdlib/android_video_mock_test.fern internal/stdlib
   "$fern_video_compiler" -target "$android_target" -shared -export main -o build/video/hardware-mock.so tests/stdlib/android_video_hardware_mock_test.fern internal/stdlib
@@ -76,6 +79,7 @@ python3 -m unittest discover -s tests/android/audio -p test_emulator_check.py
 if [ -n "$android_target" ]; then
   mkdir -p build/video/buffered
   cc -shared -fPIC -Wall -Wextra -Werror -pthread -o build/video/buffered/libaaudio.so scripts/audio-reference/aaudio-buffered-mock.c
+  ln -sf ../libc.so build/video/buffered/libc.so
   "$fern_video_compiler" -target "$android_target" -shared -export main -o build/video/buffered/normal.so tests/stdlib/android_audio_buffered_mock_test.fern internal/stdlib
   "$fern_video_compiler" -target "$android_target" -shared -sanitize -export main -o build/video/buffered/sanitize.so tests/stdlib/android_audio_buffered_mock_test.fern internal/stdlib
   LD_LIBRARY_PATH="$PWD/build/video/buffered${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" python3 - <<'PYTHON'
@@ -87,12 +91,18 @@ for variant in ('normal', 'sanitize'):
 print('Android buffered stream, audio-thread callback, flush, history and clipping checks passed')
 PYTHON
   "$fern_video_compiler" -target "$android_target" -shared -export main -o build/video/buffered/player.so tests/android/audio/ring_test.fern internal/stdlib
+  "$fern_video_compiler" -target "$android_target" -shared -export main -o build/video/buffered/decoded.so tests/android/audio/decoded_test.fern internal/stdlib
+  "$fern_video_compiler" -target "$android_target" -shared -sanitize -export main -o build/video/buffered/decoded-sanitize.so tests/android/audio/decoded_test.fern internal/stdlib
   LD_LIBRARY_PATH="$PWD/build/video/buffered${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" python3 - <<'PYTHON'
 import ctypes
 result = ctypes.CDLL('./build/video/buffered/player.so').main()
 if result != 0:
     raise SystemExit(f'Android audio test player buffered check {result} failed')
-print('Android audio test player buffered playback, flush and stalled-device checks passed')
+for variant in ('decoded', 'decoded-sanitize'):
+    result = ctypes.CDLL(f'./build/video/buffered/{variant}.so').main()
+    if result != 0:
+        raise SystemExit(f'Android audio test player {variant} check {result} failed')
+print('Android audio test player buffered playback, decoded playback, flush and stalled-device checks passed')
 PYTHON
 fi
 

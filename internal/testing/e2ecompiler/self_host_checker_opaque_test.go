@@ -15,6 +15,7 @@ pub struct Open { addr: string, n: i32 }
 pub function make(a: string): Email { return Email { addr: a, n: 1 }; }
 pub function open(a: string): Open { return Open { addr: a, n: 1 }; }
 pub function (e: Email) domain(): string { return e.addr; }
+function (e: Email) secret(): i32 { return e.n; }
 pub function inside(e: Email): i32 {
     let Email { n, .. } = e;
     let e2: Email = Email { ...e, n: 4 };
@@ -43,7 +44,10 @@ pub trait Greet {
 		{"field-read-twice", "import \"./email\";\nfunction main(): i32 { let e: email.Email = email.make(\"x\"); return e.n + e.n; }\n", e021},
 		{"field-read-in-a-lambda", "import \"./email\";\nfunction main(): i32 { let f = (e: email.Email): i32 => e.n; return f(email.make(\"x\")); }\n", e021},
 		{"field-read-generic-instance", "import \"./gbox\";\nfunction main(): i32 { let b: gbox.Box[i32] = gbox.mk(3); return b.v; }\n", e021},
-		{"field-read-unknown-field", "import \"./email\";\nfunction main(): i32 { let e: email.Email = email.make(\"x\"); return e.zzz; }\n", []string{"E021", "E043"}},
+		{"field-read-unknown-field", "import \"./email\";\nfunction main(): i32 { let e: email.Email = email.make(\"x\"); return e.zzz; }\n", []string{"E043"}},
+		{"unknown-member-of-a-call-result", "import \"./email\";\nfunction main(): i32 { return email.make(\"x\").zzz; }\n", []string{"E043"}},
+		{"private-method-call", "import \"./email\";\nfunction main(): i32 { return email.make(\"x\").secret(); }\n", []string{"E043"}},
+		{"unknown-method-call", "import \"./email\";\nfunction main(): i32 { return email.make(\"x\").zzz(); }\n", []string{"E043"}},
 		{"field-read-in-a-receiver-declared-elsewhere", "import \"./email\";\nfunction (e: email.Email) peek(): i32 { return e.n; }\nfunction main(): i32 { return email.make(\"x\").peek(); }\n", e021},
 		{"field-read-in-an-impl-method-declared-elsewhere", "import \"./greet\";\nstruct R { n: i32 }\nimpl greet.Greet for R { function (self: Self) tag(): i32 { let t: greet.Token = greet.mk(); return t.id; } }\nfunction main(): i32 { let r: R = R { n: 1 }; return r.greet(); }\n", e021},
 		{"field-assign", "import \"./email\";\nfunction main(): i32 { let e: email.Email = email.make(\"x\"); e.n = 3; return 0; }\n", []string{"E021", "E048"}},

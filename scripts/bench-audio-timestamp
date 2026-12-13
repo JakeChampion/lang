@@ -18,6 +18,8 @@ cc -shared -fPIC -Wall -Wextra -Werror -o build/audio-timestamp/libaaudio.so scr
 cc -shared -fPIC -Wall -Wextra -Werror -o build/audio-timestamp/libmediandk.so scripts/video-reference/mediandk-mock.c scripts/video-reference/codec-jni-mock.c
 scripts/libandroid-stubs scripts/video-reference/mediandk-mock.c scripts/video-reference/codec-jni-mock.c > build/audio-timestamp/stubs.c
 cc -shared -fPIC -Wall -Wextra -Werror -o build/audio-timestamp/libandroid.so build/audio-timestamp/stubs.c
+# Bionic names its C library libc.so. The host linker script is not an ELF file.
+ln -sf "$(cc -print-file-name=libc.so.6)" build/audio-timestamp/libc.so
 "$fern_timestamp_compiler" -O -stdlib internal/stdlib -target "$target" -shared -export main -o build/audio-timestamp/bench.so bench/audio/android_timestamp.fern
 LD_LIBRARY_PATH="$PWD/build/audio-timestamp${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" python3 scripts/audio-reference/bench-timestamp.py \
   "$fern_timestamp_base" "$PWD/build/audio-timestamp/bench.so" "$fern_timestamp_report"

@@ -1,0 +1,10 @@
+function pick[T](a: T, b: T): T { return a; }
+function second[T](a: T, b: T): T { return b; }
+function main(): void {
+  let a = pick(7, 2.5); let k: f64 = a; print((k / 2.0).to_string());
+  let b = second(7, 2.5); let j: f64 = b; print(j.to_string());
+  let c = pick(2.5, 1); let m: f64 = c; print(m.to_string());
+  let y: i64 = 5; let d = pick(1, y); let n: i64 = d; print(n.to_string());
+  let e = pick(1, 3000000000); print(e.to_string());
+  let f: f32 = 1.5f32; let g = second(f, 2); print(g.to_string());
+}

@@ -122,7 +122,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<46 pub trait Json>>
 
-<<47 pub function (xs: (T: Json)[]) to_json(): string>>
+<<47 impl[T: Json] Json for T[]>>
 
 <<Optional JSON values>>
 
@@ -2156,30 +2156,32 @@ impl Json for string {
 }
 ```
 
-### `47 pub function (xs: (T: Json)[]) to_json(): string`
+### `47 impl[T: Json] Json for T[]`
 
 ```fern
-<<47 pub function (xs: (T: Json)[]) to_json(): string>>=
-pub function (xs: (T: Json)[]) to_json(): string {
-  let out: u8[] = [];
-  out = out.append(91 as u8);
-  let i = 0;
-  while (i < xs.len()) {
-    if (i > 0) {
-      out = out.append(44 as u8);
+<<47 impl[T: Json] Json for T[]>>=
+impl[T: Json] Json for T[] {
+  function (self: T[]) to_json(): string {
+    let out: u8[] = [];
+    out = out.append(91 as u8);
+    let i = 0;
+    while (i < self.len()) {
+      if (i > 0) {
+        out = out.append(44 as u8);
+      }
+      let e = self[i].to_json();
+      let el = e.len();
+      let k = 0;
+      while (k < el) {
+        out = out.append(e[k] as u8);
+        k += 1;
+      }
+      i += 1;
     }
-    let e = xs[i].to_json();
-    let el = e.len();
-    let k = 0;
-    while (k < el) {
-      out = out.append(e[k] as u8);
-      k += 1;
+    out = out.append(93 as u8);
+    unsafe {
+      return string_from_bytes_unchecked(out);
     }
-    i += 1;
-  }
-  out = out.append(93 as u8);
-  unsafe {
-    return string_from_bytes_unchecked(out);
   }
 }
 ```

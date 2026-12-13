@@ -56,7 +56,7 @@ pub struct VTuple { elements: Value[], key: i64 }
 
 // A named function value keeps its declaration's per-statement capture plan
 // in `captures`. The captured bindings themselves are in `captured_values`.
-pub struct VFunc { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_values: Value[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: boolean, captures: string[][], try_cleanup: ast.Stmt[], tynames: boolean, moves: interpheap.MoveKeys }
+pub struct VFunc { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_values: Value[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: boolean, captures: string[][], try_cleanup: ast.Stmt[], tynames: boolean, moves: interpheap.MoveKeys, bound_tps: string[], bound_traits: string[] }
 
 pub struct VMap { keys: Value[], values: Value[], key: i64 }
 
@@ -1268,7 +1268,7 @@ function interp_char_boundary(s: string, i: i32): boolean {
 }
 
 // `base` is the index of the first parameter in the first scope of a call.
-pub struct Env { outer: Option[Env], depth: i32, base: i32, names: string[], values: Value[], types: string[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls, ret: string, try_cleanup: ast.Stmt[], heap: interpheap.Heap, cells: boolean, tynames: boolean, moves: interpheap.MoveKeys, take: ElemTake }
+pub struct Env { outer: Option[Env], depth: i32, base: i32, names: string[], values: Value[], types: string[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls, ret: string, try_cleanup: ast.Stmt[], heap: interpheap.Heap, cells: boolean, tynames: boolean, moves: interpheap.MoveKeys, take: ElemTake, bound_tps: string[], bound_traits: string[] }
 
 // The element that eval_with_take took out of an array for the read at `at`,
 // or `at` -1. `index` is the index of the `with` that stores it back.
@@ -1293,7 +1293,7 @@ pub struct CallParams { names: string[], types: string[], codes: i32[], result_c
 // `method_results` holds each result of method_ret_type, `field_types` each
 // result of field_type_of, and `parsed` each spelling that a run parses
 // because `types` does not hold it.
-pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs], trait_named: util.NameIndex }
+pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs], impls: parser.ImplInfo[] }
 
 // The last-use keys of declaration i, computed at the first request.
 function (f: Funcs) moves_of(i: i32): interpheap.MoveKeys {
@@ -1639,7 +1639,7 @@ function param_layout(fd: ast.FuncDecl): CallParams {
   return CallParams { names: names, types: types, codes: codes, result_code: ast.scalar_code(fd.ret_type) };
 }
 
-function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], structs: ast.StructDecl[]): Funcs {
+function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], structs: ast.StructDecl[], impls: parser.ImplInfo[]): Funcs {
   let moves: Cell[Option[interpheap.MoveKeys]][] = [];
   let bodies: Cell[Option[ast.Stmt[]]][] = [];
   let params: CallParams[] = [];
@@ -1652,7 +1652,6 @@ function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], s
   let captures: string[][][] = [];
   let plain: boolean[] = [];
   let qualifiers = util.name_index([]);
-  let trait_named = util.name_index([]);
   let spellings = Spellings { index: util.name_index([]), calls: [], seeds: util.name_index([]), generic: false };
   for fd in decls {
     params = params.append(param_layout(fd));
@@ -1664,12 +1663,6 @@ function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], s
     }
     let receiver = runtime_receiver_name(fd.receiver_type);
     let name = fd.name;
-    if (fd.receiver_name.len() > 0 && fd.impl_trait.len() > 0 && qualifier.len() > 0) {
-      let simple = parser.derive_simple_name(name);
-      if (!trait_named.has(simple)) {
-        trait_named = trait_named.added(simple);
-      }
-    }
     if (name == "__iterator") {
       iterator_decls = iterator_decls.append(names.len());
       if (receiver == "Map") {
@@ -1698,7 +1691,7 @@ function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], s
   for fd in decls {
     no_results = no_results.append([]);
   }
-  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, uses: uses, moves: moves, bodies: bodies, types: type_table(index, runtime_names), ret_instances: no_results, method_results: cell_new(no_spellings()), field_types: cell_new(no_spellings()), parsed: cell_new(ParsedRefs { index: util.name_index([]), refs: [] }), trait_named: trait_named };
+  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, uses: uses, moves: moves, bodies: bodies, types: type_table(index, runtime_names), ret_instances: no_results, method_results: cell_new(no_spellings()), field_types: cell_new(no_spellings()), parsed: cell_new(ParsedRefs { index: util.name_index([]), refs: [] }), impls: impls };
   return derived_types(Funcs { ...funcs, ret_instances: ret_instances_of(funcs, spellings.calls) }, spellings.seeds, structs);
 }
 
@@ -1801,14 +1794,14 @@ pub function new_env(heap: interpheap.Heap): Env {
   let fs: ast.FuncDecl[] = [];
   let al: VariantOwner[] = [];
   let no_structs: ast.StructDecl[] = [];
-  return Env { outer: None, depth: 0, base: 0, names: ns, values: vs, types: ts, funcs: funcs_of(fs, None, no_structs), owners: al, type_decls: module_type_decls(no_structs), ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false, moves: interpheap.no_moves(), take: no_take() };
+  return Env { outer: None, depth: 0, base: 0, names: ns, values: vs, types: ts, funcs: funcs_of(fs, None, no_structs, []), owners: al, type_decls: module_type_decls(no_structs), ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false, moves: interpheap.no_moves(), take: no_take(), bound_tps: [], bound_traits: [] };
 }
 
 function new_module_env(heap: interpheap.Heap, fs: Funcs, al: VariantOwner[], vd: TypeDecls): Env {
   let ns: string[] = [];
   let vs: Value[] = [];
   let ts: string[] = [];
-  return Env { outer: None, depth: 0, base: 0, names: ns, values: vs, types: ts, funcs: fs, owners: al, type_decls: vd, ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false, moves: interpheap.no_moves(), take: no_take() };
+  return Env { outer: None, depth: 0, base: 0, names: ns, values: vs, types: ts, funcs: fs, owners: al, type_decls: vd, ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false, moves: interpheap.no_moves(), take: no_take(), bound_tps: [], bound_traits: [] };
 }
 
 function (e: Env) bind(name: string, v: Value): Env {
@@ -1820,9 +1813,10 @@ function (e: Env) bind_type(name: string, v: Value): Env {
   return Env { ...e.bind(name, v), tynames: true };
 }
 
-// Binds a type parameter to its argument. Its declared type is its bounds.
-function (e: Env) bind_bounded_type(name: string, v: Value, bounds: string): Env {
-  return Env { ...e, names: e.names.append(name), values: e.values.append(v), types: e.types.append(bounds), tynames: true };
+// The bounds written for the type parameter tp of the running function.
+function (e: Env) bounds_of(tp: string): string {
+  let at = util.index_of_str(e.bound_tps, tp);
+  return if (at >= 0) { e.bound_traits[at] } else { "" };
 }
 
 function (e: Env) bind_decl(name: string, v: Value, decl_ty: string): Env {
@@ -2532,7 +2526,7 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
         if (!captured.ok) {
           return (false, edges);
         }
-        let code = interpheap.ClosureCode { params: f.params, ret_type: f.ret_type, body: f.body, captured_names: f.captured_names, captured_types: f.captured_types, generic_name: f.generic_name, self_name: f.self_name, peers: f.peers, cells: f.cells, captures: f.captures, try_cleanup: f.try_cleanup, tynames: f.tynames, moves: f.moves };
+        let code = interpheap.ClosureCode { params: f.params, ret_type: f.ret_type, body: f.body, captured_names: f.captured_names, captured_types: f.captured_types, generic_name: f.generic_name, self_name: f.self_name, peers: f.peers, cells: f.cells, captures: f.captures, try_cleanup: f.try_cleanup, tynames: f.tynames, moves: f.moves, bound_tps: f.bound_tps, bound_traits: f.bound_traits };
         let root = interpheap.allocate_closure(heap, code, captured.text, captured.edges);
         cell_bits_text(h, 70, edges.len() as i64);
         return (true, edges.append(root));
@@ -2790,7 +2784,7 @@ function cell_leaf_value(s: string, at: Cell[i32], edges: interpheap.Root[], hea
     let payload = interpheap.get(root);
     if let Some(code) = payload.closure {
       let captured = cell_parts_value(payload.text, cell_new(0), interpheap.children(root), heap, []);
-      return VFunc(VFunc { params: code.params, ret_type: code.ret_type, body: code.body, captured_names: code.captured_names, captured_values: captured.values, captured_types: code.captured_types, generic_name: code.generic_name, self_name: code.self_name, peers: code.peers, cells: code.cells, captures: code.captures, try_cleanup: code.try_cleanup, tynames: code.tynames, moves: code.moves });
+      return VFunc(VFunc { params: code.params, ret_type: code.ret_type, body: code.body, captured_names: code.captured_names, captured_values: captured.values, captured_types: code.captured_types, generic_name: code.generic_name, self_name: code.self_name, peers: code.peers, cells: code.cells, captures: code.captures, try_cleanup: code.try_cleanup, tynames: code.tynames, moves: code.moves, bound_tps: code.bound_tps, bound_traits: code.bound_traits });
     }
     return v_err("function binding has no code");
   }
@@ -5220,6 +5214,14 @@ function (e: Env) slot_at(depth: i32, i: i32): Value {
   return match (e.outer) { Some(parent) => parent.slot_at(depth - 1, i), None => v_err("no scope at depth") };
 }
 
+// The declared type of slot i of the scope `depth` out from e, or "".
+function (e: Env) type_at(depth: i32, i: i32): string {
+  if (depth == 0) {
+    return if (i < e.types.len()) { e.types[i] } else { "" };
+  }
+  return match (e.outer) { Some(parent) => parent.type_at(depth - 1, i), None => "" };
+}
+
 // Puts v in slot i of the scope `depth` out from e.
 function (own e: Env) write_slot(depth: i32, i: i32, v: Value): Env {
   if (depth == 0) {
@@ -6353,6 +6355,53 @@ function eval_unary_try(ov: Value, owners: VariantOwner[]): Value {
 
 // 0 for the success variant and 1 for the failure variant. A `@try` enum
 // declares its success variant first.
+// `?` gives the error to the error type of the function result through its `from`.
+function converted_residual(r: Value, env: Env): Value {
+  let VTry(t) = r else {
+    return r;
+  };
+  let VStruct(sv) = t.box else {
+    return r;
+  };
+  if (sv.type_name != "Err" || sv.field_values.len() != 1) {
+    return r;
+  }
+  let ret = run_time_ref(env.funcs, bound_type_spelling(env.ret, env));
+  if (ret.base != "Result" || ret.args.len() != 2) {
+    return r;
+  }
+  let target = parser.render_type_ref(ret.args[1]);
+  let e = sv.field_values[0];
+  let source = value_base_name(e);
+  let to = checker.receiver_namespace(util.base_type_name(target));
+  if (checker.receiver_namespace(source) == to) {
+    return r;
+  }
+  let at = env.funcs.first_named("from");
+  while (at >= 0) {
+    let fd = env.funcs.decls[at];
+    if (fd.receiver_name.len() == 0 && fd.params.len() == 1 && checker.receiver_namespace(util.base_type_name(fd.receiver_type)) == to && util.base_type_name(bound_type_spelling(fd.params[0].type_name, env)) == source) {
+      let converted = call_assoc_at(env.heap, at, target, "from", [e], [], target, env.funcs, env.owners, env.type_decls);
+      if (is_err(converted)) {
+        return converted;
+      }
+      return VTry(VTry { box: v_variant_in(env.heap, sv.owner, "Err", [converted]) });
+    }
+    at = env.funcs.after_named("from", at);
+  }
+  return r;
+}
+
+// The nominal type of `v`: the enum for a variant, the struct or scalar otherwise.
+function value_base_name(v: Value): string {
+  if let VStruct(sv) = v {
+    if (sv.owner.len() > 0) {
+      return util.base_type_name(sv.owner);
+    }
+  }
+  return util.base_type_name(value_type_name(v));
+}
+
 function try_variant_index(sv: VStruct, owners: VariantOwner[]): i32 {
   let owner = util.base_type_name(sv.owner);
   for a in owners {
@@ -6664,6 +6713,8 @@ function resolve_ident_value(name: string, env: Env): Value {
           try_cleanup: env.funcs.cleanups[vfi],
           tynames: false,
           moves: env.funcs.moves_of(vfi),
+          bound_tps: [],
+          bound_traits: [],
         });
       }
       vfi = env.funcs.after_named(name, vfi);
@@ -6702,8 +6753,9 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
   if (is_err(rv)) {
     return with_env(rv, env);
   }
+  let (bty, bsc) = binary_scalar(b.ty, b.sc, env);
   if (both_i32(lv, rv) && !ast.is_checked_code(b.code)) {
-    return with_env(eval_typed_binary(b.code, lv, rv, b.ty, b.sc), env);
+    return with_env(eval_typed_binary(b.code, lv, rv, bty, bsc), env);
   }
   if (float_width(rv).len() > 0 && ast.is_unsettled_int_literal(b.left)) {
     let lv_r = eval_expr(float_operand(b.left, b.right, rv), env);
@@ -6733,7 +6785,19 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
     }
     return with_env(eval_binary(b.code, c, v_int(0)), env);
   }
-  return with_env(eval_typed_binary(b.code, lv, rv, b.ty, b.sc), env);
+  return with_env(eval_typed_binary(b.code, lv, rv, bty, bsc), env);
+}
+
+// The type of an operator result and its scalar code. An associated type of a
+// type parameter, such as `T::Item`, takes its binding in the impl for `T`.
+function binary_scalar(ty: string, sc: i32, env: Env): (string, i32) {
+  if (sc != ast.SC_OTHER || !util.contains(ty, "::")) {
+    return (ty, sc);
+  }
+  let sep = util.index_of_sub(ty, "::");
+  let base = bound_type_spelling(slice_unchecked(ty, 0, sep).to_owned(), env);
+  let bound = parser.resolve_proj_in_type(base + slice_unchecked(ty, sep, ty.len()), env.funcs.impls);
+  return (bound, ast.scalar_code(bound));
 }
 
 // Two `VInt` operands have no float width and no operator method.
@@ -6897,10 +6961,11 @@ function eval_unary_expr(u: ast.ExprUnary, own env: Env): ExprResult {
     }
   }
   if (u.op == "try_") {
-    return with_env(eval_unary_try(ov, env.owners), env);
+    return with_env(converted_residual(eval_unary_try(ov, env.owners), env), env);
   }
   // Negate the wide magnitude before conversion to the checked result width.
-  return with_env(coerce_int_width(eval_unary(u.op, u.cast, ov), u.ty), env);
+  let (uty, _) = binary_scalar(u.ty, ast.scalar_code(u.ty), env);
+  return with_env(coerce_int_width(eval_unary(u.op, u.cast, ov), uty), env);
 }
 
 function eval_tuple_expr(t: ast.ExprTuple, own env: Env): ExprResult {
@@ -6957,6 +7022,8 @@ function closure_of(lm: ast.ExprLambda, captured: Env, self_name: string): Value
     try_cleanup: deferlower.try_cleanup(lm.body),
     tynames: captured.tynames,
     moves: captured.moves,
+    bound_tps: captured.bound_tps,
+    bound_traits: captured.bound_traits,
   });
 }
 
@@ -7076,8 +7143,12 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
               }
             }
             let written = env.static_type_of(fa.obj);
+            let bounds = env.bounds_of(written);
+            if (bounds.len() > 0) {
+              name = parser.dyn_provider_name(env.funcs.decls, dispatch_type_name(recv), parser.split_plus_bounds(bounds), name);
+            }
             recv_static = bound_type_spelling(written, env);
-            name = bound_method_name(dyn_method_name(name, recv_static, recv, env.funcs), written, recv, env);
+            name = dyn_method_name(name, recv_static, recv, env.funcs);
           }
         }
       }
@@ -7947,7 +8018,7 @@ function call_block(heap: interpheap.Heap, body: ast.Stmt[], own env: Env, captu
 }
 
 function call_closure(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
-  let fv = VFunc { params: [], ret_type: "", body: [], captured_names: [], captured_values: [], captured_types: [], generic_name: "", self_name: "", peers: 0, cells: true, captures: [], try_cleanup: [], tynames: false, moves: interpheap.no_moves() };
+  let fv = VFunc { params: [], ret_type: "", body: [], captured_names: [], captured_values: [], captured_types: [], generic_name: "", self_name: "", peers: 0, cells: true, captures: [], try_cleanup: [], tynames: false, moves: interpheap.no_moves(), bound_tps: [], bound_traits: [] };
   match (cv) {
     VFunc(v) => {
       fv = v;
@@ -7962,7 +8033,7 @@ function call_closure(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Fu
   if (args.len() != fv.params.len()) {
     return v_err("arity mismatch calling closure");
   }
-  let env = Env { outer: None, depth: 0, base: fv.captured_names.len(), names: fv.captured_names, values: fv.captured_values, types: fv.captured_types, funcs: funcs, owners: owners, type_decls: type_decls, ret: "", try_cleanup: fv.try_cleanup, heap: heap, cells: fv.cells, tynames: fv.tynames, moves: fv.moves, take: no_take() };
+  let env = Env { outer: None, depth: 0, base: fv.captured_names.len(), names: fv.captured_names, values: fv.captured_values, types: fv.captured_types, funcs: funcs, owners: owners, type_decls: type_decls, ret: "", try_cleanup: fv.try_cleanup, heap: heap, cells: fv.cells, tynames: fv.tynames, moves: fv.moves, take: no_take(), bound_tps: fv.bound_tps, bound_traits: fv.bound_traits };
   for j in 0..fv.params.len() {
     env = env.bind_decl(fv.params[j].name, args[j], fv.params[j].type_name);
   }
@@ -8030,6 +8101,10 @@ function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args
   if (ai < 0) {
     return v_err("undefined associated function `" + name + "` on `" + type_name + "`");
   }
+  return call_assoc_at(heap, ai, type_name, name, args, type_args, expect, funcs, owners, type_decls);
+}
+
+function call_assoc_at(heap: interpheap.Heap, ai: i32, type_name: string, name: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
   let fd = funcs.decls[ai];
   if (args.len() != fd.params.len()) {
     return v_err("arity mismatch calling `" + type_name + "." + name + "`");
@@ -8167,7 +8242,7 @@ function match_call_spelling(funcs: Funcs, decl: string, tp: string, actual: str
 }
 
 function bind_tyargs(env: Env, fd: ast.FuncDecl, has_recv: boolean, recv: Value, args: Value[], type_args: string[], expect: string): Env {
-  let e = env;
+  let e = Env { ...env, bound_tps: fd.type_params, bound_traits: fd.bound_traits };
   let t = 0;
   while (t < fd.type_params.len()) {
     let tp = fd.type_params[t];
@@ -8200,7 +8275,7 @@ function bind_tyargs(env: Env, fd: ast.FuncDecl, has_recv: boolean, recv: Value,
     if (parser.is_const_arg(concrete)) {
       e = e.bind_type(tp, v_int(util.digits_to_i32(concrete)));
     } else if (concrete.len() > 0 && !util.has_str(fd.type_params, concrete)) {
-      e = e.bind_bounded_type(tp, v_type(concrete), if (t < fd.bound_traits.len()) { fd.bound_traits[t] } else { "" });
+      e = e.bind_type(tp, v_type(concrete));
     }
     t += 1;
   }
@@ -8342,20 +8417,6 @@ function dyn_method_name(name: string, decl_ty: string, recv: Value, funcs: Func
     return name;
   }
   return parser.dyn_provider_name(funcs.decls, dispatch_type_name(recv), traits, name);
-}
-
-// The method that a call of `name` runs on a receiver whose written type is
-// the type parameter `written`: the method of a trait of its bounds, where
-// two traits give the type of `recv` a method of that name.
-function bound_method_name(name: string, written: string, recv: Value, env: Env): string {
-  if (written.len() == 0 || !env.funcs.trait_named.has(name)) {
-    return name;
-  }
-  let bounds = env.decl_type(written);
-  if (bounds.len() == 0) {
-    return name;
-  }
-  return parser.dyn_provider_name(env.funcs.decls, dispatch_type_name(recv), parser.split_plus_bounds(bounds), name);
 }
 
 function dispatch_type_name(v: Value): string {
@@ -12130,6 +12191,8 @@ function eval_assign_stmt(a: ast.StmtAssign, own env: Env): StepResult {
   if (i < 0) {
     return step_stop(env, v_err("assign to undefined `" + a.target + "`"));
   }
+  let ty = env.type_at(depth, i);
+  av = coerce_declared(av, ast.scalar_code(ty), ty, env.funcs);
   if (cell && cell_slot_set(env.slot_at(depth, i), av)) {
     return step_none(env);
   }
@@ -12395,7 +12458,7 @@ pub function eval_module_argv(raw_mod: parser.Module, argv: string[]): Value {
   let (mod, uses) = lowered(raw_mod);
   let all_variants = module_type_decls(mod.structs);
   let all_owners = variant_owners(all_variants.decls, mod.enums);
-  let funcs = funcs_of(mod.funcs, uses, all_variants.decls);
+  let funcs = funcs_of(mod.funcs, uses, all_variants.decls, mod.impls);
   if (funcs.first_named("main") >= 0) {
     let empty_args: Value[] = [];
     return call_func(heap, "main", empty_args, funcs, all_owners, all_variants);
@@ -12421,7 +12484,7 @@ pub struct Session { decls: parser.Module, env: Env }
 pub function new_session(): Session {
   let heap = interpheap.create();
   set_args(["-"]);
-  return Session { decls: parser.parse_module(lexer.tokenize("")), env: new_module_env(heap, funcs_of([], None, []), [], module_type_decls([])) };
+  return Session { decls: parser.parse_module(lexer.tokenize("")), env: new_module_env(heap, funcs_of([], None, [], []), [], module_type_decls([])) };
 }
 
 // The module that the interpreter runs, and the facts for the last-use keys
@@ -12539,7 +12602,7 @@ pub function (s: Session) declare(m: parser.Module): Session {
   let decls = parser.Module { ...s.decls, funcs: funcs, structs: structs };
   let (mod, uses) = lowered(decls);
   let types = module_type_decls(mod.structs);
-  return Session { decls: decls, env: Env { ...s.env, funcs: funcs_of(mod.funcs, uses, types.decls), owners: variant_owners(types.decls, mod.enums), type_decls: types } };
+  return Session { decls: decls, env: Env { ...s.env, funcs: funcs_of(mod.funcs, uses, types.decls, mod.impls), owners: variant_owners(types.decls, mod.enums), type_decls: types } };
 }
 
 function declares_func(m: parser.Module, name: string): boolean {

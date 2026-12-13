@@ -1,0 +1,29 @@
+struct Box[T] { v: T }
+
+struct Two[A, B] { a: A, v: B }
+
+function show(b: Box[Option[string]]): string {
+  match (b.v) {
+    Some(s) => {
+      return s;
+    },
+    None => {
+      return "none";
+    }
+  }
+}
+
+function main(): i32 {
+  let b = Box { v: None };
+  print(show(b));
+  let t = (None, 3000000000);
+  let wide: (Option[string], i64) = t;
+  print(wide.1.to_string());
+  let p = Two { a: 7, v: None };
+  let q: Two[u8, Option[i32]] = p;
+  print((q.a + 250).to_string());
+  let n = (None, 1.5);
+  let f: (Option[boolean], f32) = n;
+  print((f.1 * 2.0).to_string());
+  return 0;
+}

@@ -1,0 +1,2 @@
+main.fern:11:29: error[E051]: a call of a `once` function consumes it
+main.fern:12:12: error[E051]: a call of a `once` function consumes it

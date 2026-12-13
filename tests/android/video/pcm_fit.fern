@@ -1,0 +1,73 @@
+// Align decoded PCM with a reference presentation and measure the difference.
+import "std/audio/mp4/presentation";
+import "std/video/frame";
+
+pub const MAX_LAG: i32 = 2048;
+
+pub const NO_MATCH: i32 = 2147483647;
+
+pub struct Fit { lag: i32, peak: i32, rms_milli: i64 }
+
+function difference(a: i32, b: i32): i32 {
+  return if (a > b) { a - b } else { b - a };
+}
+
+// The peak difference when decoded frame `span.start + lag` holds the first
+// presented frame of each span. The scan stops when the peak exceeds `bound`.
+function peak_at(decoded: [i32], reference: [i32], plan: presentation.Plan, channels: i32, lag: i32, bound: i32): i32 {
+  let peak = 0;
+  for span in plan.spans {
+    let from = (span.start as i32 + lag) * channels;
+    let count = (span.end - span.start) as i32 * channels;
+    if (from < 0 || count > decoded.len() - from) {
+      return NO_MATCH;
+    }
+    for i in 0..count {
+      let value = difference(decoded[from + i], reference[span.output + i]);
+      if (value > peak) {
+        peak = value;
+        if (peak > bound) {
+          return peak;
+        }
+      }
+    }
+  }
+  return peak;
+}
+
+function rms_milli(decoded: [i32], reference: [i32], plan: presentation.Plan, channels: i32, lag: i32): i64 {
+  let squares = 0i64;
+  let count = 0i64;
+  for span in plan.spans {
+    let from = (span.start as i32 + lag) * channels;
+    for i in 0..(span.end - span.start) as i32 * channels {
+      let value = (decoded[from + i] - reference[span.output + i]) as i64;
+      squares += value * value;
+      count += 1i64;
+    }
+  }
+  if (count == 0i64) {
+    return 0i64;
+  }
+  return ((squares as f64 / (count as f64)).sqrt() * 1000.0).round() as i64;
+}
+
+// Map the presentation spans onto the decoded PCM, then find the lag in
+// [-MAX_LAG, MAX_LAG] frames with the smallest peak difference.
+pub function fit(decoded: [i32], reference: [i32], plan: presentation.Plan, channels: i32): Result[Fit, frame.VideoError] {
+  let best = peak_at(decoded, reference, plan, channels, 0, NO_MATCH - 1);
+  let lag = 0;
+  for candidate in -MAX_LAG..MAX_LAG + 1 {
+    if (candidate != 0 && best > 0) {
+      let peak = peak_at(decoded, reference, plan, channels, candidate, best - 1);
+      if (peak < best) {
+        best = peak;
+        lag = candidate;
+      }
+    }
+  }
+  if (best == NO_MATCH) {
+    return Err(frame.Truncated);
+  }
+  return Ok(Fit { lag: lag, peak: best, rms_milli: rms_milli(decoded, reference, plan, channels, lag) });
+}

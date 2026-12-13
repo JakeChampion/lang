@@ -100,6 +100,12 @@ func TestWalkieModes(t *testing.T) {
 	runWalkieTest(t, "modes_test.fern")
 }
 
+// The rules of Wi-Fi Direct: the group, the role in it, the pages of the
+// peer list and the invitations.
+func TestWalkieDirect(t *testing.T) {
+	runWalkieTest(t, "direct_test.fern")
+}
+
 func TestWalkieKeyMigration(t *testing.T) {
 	runWalkieTest(t, "key_files_test.fern")
 }

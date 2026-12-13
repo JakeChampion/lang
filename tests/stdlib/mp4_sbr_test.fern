@@ -66,6 +66,18 @@ function drain(own initial: cursor.Cursor, input: memory.Source, want: mp4.Decod
   return Err("cursor did not finish");
 }
 
+// The complete view and the file index both keep the unchanged AudioSpecificConfig.
+function specific_configs(encoded: string, specific: u8[]): Result[void, string] {
+  let bytes = ref.unpack(encoded)?;
+  let index = match (mp4.inspect(bytes, file.default_limits().index)) { Ok(v) => v, Err(e) => { return Err(e.message()); } };
+  let source = memory.memory([memory.Segment { at: 0i64, bytes: bytes }], [], 0);
+  let indexed = match (file.inspect_with(bytes.len() as i64, source.seek, source.read, file.default_limits())) { Ok(v) => v, Err(e) => { return Err(e.message()); } };
+  if (index.tracks[0].specific_configs != [specific] || indexed.tracks[0].specific_configs != [specific]) {
+    return Err("AudioSpecificConfig bytes");
+  }
+  return Ok(());
+}
+
 function movie(encoded: string, skip: i32, frames: i32): Result[void, string] {
   let bytes = ref.unpack(encoded)?;
   let base = file.default_limits();
@@ -99,11 +111,17 @@ function explicit(): test.TestOutcome {
   if let Err(message) = movie(mp4_sbr_vectors.EXPLICIT, 0, 8192) {
     return test.fail(message);
   }
+  if let Err(message) = specific_configs(mp4_sbr_vectors.EXPLICIT, [43u8, 17u8, 136u8, 0u8]) {
+    return test.fail(message);
+  }
   return test.pass();
 }
 
 function trimmed(): test.TestOutcome {
   if let Err(message) = movie(mp4_sbr_vectors.SYNC_EXTENSION, 510, 7332) {
+    return test.fail(message);
+  }
+  if let Err(message) = specific_configs(mp4_sbr_vectors.SYNC_EXTENSION, [19u8, 16u8, 86u8, 229u8, 152u8]) {
     return test.fail(message);
   }
   return test.pass();
@@ -151,8 +169,8 @@ function implicit(): test.TestOutcome {
 
 function main(): i32 {
   let runner = test.new("M4A HE-AAC v1 playback and seeking");
-  runner = runner.it("explicit SBR, full PCM and packet-boundary seeks", explicit);
-  runner = runner.it("sync extension SBR with both ends trimmed in output frames", trimmed);
+  runner = runner.it("explicit SBR, its AudioSpecificConfig bytes, full PCM and packet-boundary seeks", explicit);
+  runner = runner.it("sync extension SBR, its AudioSpecificConfig bytes, and both ends trimmed in output frames", trimmed);
   runner = runner.it("reject undeclared SBR before emitting samples", implicit);
   return runner.finish();
 }

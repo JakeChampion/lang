@@ -1,6 +1,10 @@
 package checker
 
-import "github.com/jakechampion/lang/internal/syntax/ast"
+import (
+	"fmt"
+
+	"github.com/jakechampion/lang/internal/syntax/ast"
+)
 
 // maxTypeNodes is the limit of the types in the type of a call or of a tuple.
 // A generic call that holds its argument two times doubles the type at each
@@ -38,16 +42,36 @@ func (c *checker) boundedType(e ast.Expr, t ast.Type) ast.Type {
 			return nil
 		}
 	}
-	switch {
-	case typeDepth(t, maxTypeDepth) > maxTypeDepth:
-		c.errfCode(e.Pos(), "E106", "type nests deeper than %d levels", maxTypeDepth)
-	case typeNodes(t, maxTypeNodes) > maxTypeNodes:
-		c.errfCode(e.Pos(), "E106", "type has more than %d parts", maxTypeNodes)
-	default:
+	msg := typeLimitMessage(t)
+	if msg == "" {
 		return t
 	}
+	c.errfCode(e.Pos(), "E106", "%s", msg)
 	c.markOverLimit(e)
 	return nil
+}
+
+// typeLimitMessage is the E106 message for a type over a limit, or "".
+func typeLimitMessage(t ast.Type) string {
+	switch {
+	case typeDepth(t, maxTypeDepth) > maxTypeDepth:
+		return fmt.Sprintf("type nests deeper than %d levels", maxTypeDepth)
+	case typeNodes(t, maxTypeNodes) > maxTypeNodes:
+		return fmt.Sprintf("type has more than %d parts", maxTypeNodes)
+	}
+	return ""
+}
+
+// TypeLimitError is the E106 of a call at pos whose type t is over a limit, or
+// nil.
+func TypeLimitError(info *Info, pos ast.Position, t ast.Type) error {
+	msg := typeLimitMessage(t)
+	if msg == "" {
+		return nil
+	}
+	c := &checker{info: info}
+	c.errfCode(pos, "E106", "%s", msg)
+	return c.errors[0]
 }
 
 func (c *checker) markOverLimit(e ast.Expr) {
@@ -115,6 +139,13 @@ func TypeArgsDepth(t ast.Type) int {
 		}
 	}
 	return most
+}
+
+// ResolveProjections puts the binding of each impl in for a projection on a
+// concrete base, such as Byte::Item.
+func ResolveProjections(info *Info, t ast.Type) ast.Type {
+	c := &checker{info: info}
+	return c.resolveProj(t)
 }
 
 // InstanceDepthError is the E107 of a generic function with an instance at

@@ -1,0 +1,98 @@
+import "std/clock";
+import "std/mdns";
+import "std/net";
+import "std/option";
+import "std/result";
+import "std/test";
+import "./discovery";
+
+function office(): mdns.Service {
+  let key: u8[] = [];
+  for i in 0..32 {
+    key = key.append((i + 1) as u8);
+  }
+  return discovery.service("Front Office (2)", 7000, key, []);
+}
+
+// A responder on the loopback interface (index 1 on Linux and on Darwin),
+// at a port that the kernel selects.
+function responder(): Option[Socket] {
+  let Ok(rx) = net.udp_socket_with(net.socket_addr(net.ipv4_unspecified(), 0), true) else {
+    return None;
+  };
+  if (net.set_nonblocking(rx, true).is_err() || net.join_group(rx, mdns.group_v4().ip, 1).is_err()) {
+    let c = net.close(rx);
+    return None;
+  }
+  return Some(rx);
+}
+
+// A querier that sends through the loopback interface.
+function querier(): Option[Socket] {
+  let local = net.ipv4_unspecified();
+  if (target_os() != "darwin") {
+    local = net.ipv4(127, 0, 0, 1);
+  }
+  let Ok(tx) = net.udp_socket(net.socket_addr(local, 0)) else {
+    return None;
+  };
+  let ready = net.set_nonblocking(tx, true).is_ok() && net.set_multicast_loop(tx, true).is_ok();
+  if (ready && target_os() == "darwin") {
+    ready = net.set_multicast_interface(tx, 1).is_ok();
+  }
+  if (!ready) {
+    let c = net.close(tx);
+    return None;
+  }
+  return Some(tx);
+}
+
+function exchange(rx: Socket, tx: Socket): string {
+  let Ok(local) = net.local_addr(rx) else {
+    return "the responder has no port";
+  };
+  let group = net.socket_addr(mdns.group_v4().ip, local.port);
+  let beacon = discovery.Beacon { sock: rx, service: office(), group: group };
+  if (beacon.answer()) {
+    return "an answer with no query";
+  }
+  if (!discovery.ask(tx, group)) {
+    return "the query did not leave";
+  }
+  let answered = false;
+  for attempt in 0..200 {
+    if (beacon.answer()) {
+      answered = true;
+      break;
+    }
+    clock.sleep_millis(10i64);
+  }
+  if (!answered) {
+    return "the beacon received no query";
+  }
+  let out: string[] = [];
+  for f in discovery.heard(tx, 300i64) {
+    out = out.append(f.text());
+  }
+  return out.join("; ");
+}
+
+function test_beacon_answers_a_browser(): test.TestOutcome {
+  let Some(rx) = responder() else {
+    return test.fail("no responder socket");
+  };
+  let Some(tx) = querier() else {
+    let c = net.close(rx);
+    return test.fail("no querier socket");
+  };
+  let got = exchange(rx, tx);
+  let cr = net.close(rx);
+  let ct = net.close(tx);
+  return test.assert_eq(got, "Front Office (2) 127.0.0.1 7000 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20");
+}
+
+function main(): i32 {
+  let r = test.new("examples/remote/discovery_net");
+  r = r.it("beacon answers a browser", test_beacon_answers_a_browser);
+  return r.finish();
+}
