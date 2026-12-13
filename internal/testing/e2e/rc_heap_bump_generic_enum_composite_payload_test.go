@@ -20,7 +20,8 @@ function main(): i32 {
         i = i + 1;
     }
     if (acc < 0) { return acc; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -42,8 +43,8 @@ function main(): i32 {
 }`
 
 func TestX86_64GenericEnumCompositePayloadReclaim(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, genEnumCompositeBumpSrc("50"))
-	large := mustRunX86_64FreeOn(t, genEnumCompositeBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, genEnumCompositeBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, genEnumCompositeBumpSrc("5000"))
 	if small != large {
 		t.Errorf("Wrap[string] bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -53,8 +54,8 @@ func TestX86_64GenericEnumCompositePayloadReclaim(t *testing.T) {
 }
 
 func TestArm64GenericEnumCompositePayloadReclaim(t *testing.T) {
-	small := mustRunArm64FreeOn(t, genEnumCompositeBumpSrc("50"))
-	large := mustRunArm64FreeOn(t, genEnumCompositeBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, genEnumCompositeBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, genEnumCompositeBumpSrc("5000"))
 	if small != large {
 		t.Errorf("Wrap[string] bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -64,8 +65,8 @@ func TestArm64GenericEnumCompositePayloadReclaim(t *testing.T) {
 }
 
 func TestWASMGenericEnumCompositePayloadReclaim(t *testing.T) {
-	small := runWasm(t, genEnumCompositeBumpSrc("5000"))
-	large := runWasm(t, genEnumCompositeBumpSrc("50000"))
+	small := heapWorkingSet(t, runWasmOutput, genEnumCompositeBumpSrc("5000"))
+	large := heapWorkingSet(t, runWasmOutput, genEnumCompositeBumpSrc("50000"))
 	if small != large {
 		t.Errorf("Wrap[string] bump should be bounded: N=5000 -> %d, N=50000 -> %d", small, large)
 	}

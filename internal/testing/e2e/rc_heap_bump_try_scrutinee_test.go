@@ -16,7 +16,8 @@ function main(): i32 {
         i = i + 1;
     }
     if (acc < 0) { return -1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -32,7 +33,8 @@ function main(): i32 {
         i = i + 1;
     }
     if (acc < 0) { return -1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -48,7 +50,8 @@ function main(): i32 {
         i = i + 1;
     }
     if (acc < 0) { return -1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -64,7 +67,8 @@ function main(): i32 {
         i = i + 1;
     }
     if (acc < 0) { return -1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -83,7 +87,8 @@ function main(): i32 {
         i = i + 1;
     }
     if (acc < 0) { return -1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -158,8 +163,8 @@ func checkTryScrutSafe(t *testing.T, run func(*testing.T, string) (string, int))
 
 func TestX86_64TryScrutineeReclaim(t *testing.T) {
 	for _, mk := range []func(string) string{tryScrutScalarBumpSrc, tryScrutOptionBumpSrc, tryScrutStringBumpSrc, tryScrutLiteralBumpSrc} {
-		small := mustRunX86_64FreeOn(t, mk("50"))
-		large := mustRunX86_64FreeOn(t, mk("5000"))
+		small := heapWorkingSet(t, compileAndRunX86_64FreeOn, mk("50"))
+		large := heapWorkingSet(t, compileAndRunX86_64FreeOn, mk("5000"))
 		if small != large {
 			t.Errorf("try-scrutinee bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 		}
@@ -169,8 +174,8 @@ func TestX86_64TryScrutineeReclaim(t *testing.T) {
 
 func TestArm64TryScrutineeReclaim(t *testing.T) {
 	for _, mk := range []func(string) string{tryScrutScalarBumpSrc, tryScrutOptionBumpSrc, tryScrutStringBumpSrc, tryScrutLiteralBumpSrc} {
-		small := mustRunArm64FreeOn(t, mk("50"))
-		large := mustRunArm64FreeOn(t, mk("5000"))
+		small := heapWorkingSet(t, compileAndRunArm64FreeOn, mk("50"))
+		large := heapWorkingSet(t, compileAndRunArm64FreeOn, mk("5000"))
 		if small != large {
 			t.Errorf("try-scrutinee bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 		}
@@ -180,8 +185,8 @@ func TestArm64TryScrutineeReclaim(t *testing.T) {
 
 func TestWASMTryScrutineeReclaim(t *testing.T) {
 	for _, mk := range []func(string) string{tryScrutScalarBumpSrc, tryScrutOptionBumpSrc, tryScrutStrLitBumpSrc, tryScrutLiteralBumpSrc} {
-		small := runWasm(t, mk("50"))
-		large := runWasm(t, mk("5000"))
+		small := heapWorkingSet(t, runWasmOutput, mk("50"))
+		large := heapWorkingSet(t, runWasmOutput, mk("5000"))
 		if small != large {
 			t.Errorf("try-scrutinee bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 		}

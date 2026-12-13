@@ -24,16 +24,14 @@ function main(): i32 {
         j = j + 1;
     }
     if (sum != 0) { return 201; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
 func TestX86_64ArraySelfReassignReclaim(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, arrSelfReassignSrc("20"))
-	large := mustRunX86_64FreeOn(t, arrSelfReassignSrc("400"))
-	if small == 201 || large == 201 {
-		t.Fatalf("value-incorrect run (a[0] != 0): small=%d large=%d", small, large)
-	}
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, arrSelfReassignSrc("20"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, arrSelfReassignSrc("400"))
 	if small != large {
 		t.Errorf("array self-reassign push-grow must be O(1) heap, got iters=20 -> %d, iters=400 -> %d (leak)", small, large)
 	}

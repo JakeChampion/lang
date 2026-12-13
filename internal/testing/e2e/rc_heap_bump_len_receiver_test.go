@@ -16,7 +16,8 @@ func lenRecvBumpSrc(n string) string {
         i = i + 1;
     }
     if (acc < 0) { return -1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -46,8 +47,8 @@ func TestArm64LenReceiverReclaim(t *testing.T) {
 }
 
 func TestWASMLenReceiverReclaim(t *testing.T) {
-	small := runWasm(t, lenRecvBumpSrc("5000"))
-	large := runWasm(t, lenRecvBumpSrc("50000"))
+	small := heapWorkingSet(t, runWasmOutput, lenRecvBumpSrc("5000"))
+	large := heapWorkingSet(t, runWasmOutput, lenRecvBumpSrc("50000"))
 	if small != large {
 		t.Errorf("len-receiver bump should be bounded: N=5000 -> %d, N=50000 -> %d", small, large)
 	}
@@ -60,9 +61,11 @@ func TestWASMLenReceiverReclaim(t *testing.T) {
 }
 
 const lenCallRecvNativeTail = `    if (g > 900) { return 119; }
-    return g / 8;
+    print((g / 8).to_string());
+    return 0;
 }`
-const lenCallRecvRawTail = `    return g;
+const lenCallRecvRawTail = `    print(g.to_string());
+    return 0;
 }`
 
 func lenCallRecvStrBumpSrc(n, tail string) string {
@@ -120,7 +123,7 @@ function main(): i32 {
     return __rc_underflow_count();
 }`
 
-func runLenCallReceiverChecks(t *testing.T, run func(*testing.T, string) int, nSmall, nLarge, tail string) {
+func runLenCallReceiverChecks(t *testing.T, run func(*testing.T, string) (string, int), nSmall, nLarge, tail string) {
 	t.Helper()
 	for _, tc := range []struct {
 		name string
@@ -129,36 +132,31 @@ func runLenCallReceiverChecks(t *testing.T, run func(*testing.T, string) int, nS
 		{"str-chain", lenCallRecvStrBumpSrc},
 		{"arr", lenCallRecvArrBumpSrc},
 	} {
-		small := run(t, tc.src(nSmall, tail))
-		large := run(t, tc.src(nLarge, tail))
+		small := heapWorkingSet(t, run, tc.src(nSmall, tail))
+		large := heapWorkingSet(t, run, tc.src(nLarge, tail))
 		if small != large {
 			t.Errorf("%s call-receiver bump should be bounded: N=%s -> %d, N=%s -> %d", tc.name, nSmall, small, nLarge, large)
 		}
 		if small == 0 {
 			t.Errorf("%s: expected a non-zero bounded high-water, got 0", tc.name)
 		}
-		if tail == lenCallRecvNativeTail && small >= 119 {
-			t.Errorf("%s: growth guard tripped (%d) — the call receiver is leaking again", tc.name, small)
-		}
 	}
-	if code := run(t, lenCallRecvAliasSrc); code != 0 {
+	if _, code := run(t, lenCallRecvAliasSrc); code != 0 {
 		t.Errorf("alias-negative: code=%d (121-123=value corruption, >0=over-release)", code)
 	}
-	if code := run(t, lenCallRecvBuiltinSrc); code != 0 {
+	if _, code := run(t, lenCallRecvBuiltinSrc); code != 0 {
 		t.Errorf("builtin-negative: code=%d (121=value mismatch, >0=over-release; a crash here means a builtin's headerless buffer was freed through the rc gate)", code)
 	}
 }
 
 func TestX86_64LenCallReceiverReclaim(t *testing.T) {
-	runLenCallReceiverChecks(t, mustRunX86_64FreeOn, "50", "5000", lenCallRecvNativeTail)
+	runLenCallReceiverChecks(t, compileAndRunX86_64FreeOn, "50", "5000", lenCallRecvNativeTail)
 }
 
 func TestArm64LenCallReceiverReclaim(t *testing.T) {
-	runLenCallReceiverChecks(t, mustRunArm64FreeOn, "50", "5000", lenCallRecvNativeTail)
+	runLenCallReceiverChecks(t, compileAndRunArm64FreeOn, "50", "5000", lenCallRecvNativeTail)
 }
 
 func TestWASMLenCallReceiverReclaim(t *testing.T) {
-	runLenCallReceiverChecks(t, func(t *testing.T, src string) int {
-		return runWasm(t, src)
-	}, "5000", "50000", lenCallRecvRawTail)
+	runLenCallReceiverChecks(t, runWasmOutput, "5000", "50000", lenCallRecvRawTail)
 }
