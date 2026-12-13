@@ -15,18 +15,19 @@ function main(): i32 {
     let i: i32 = 0;
     while (i < ` + n + `) { acc = step(acc, i); i = i + 1; }
     if (acc.len() != ` + n + `) { return 255; }
-    return ((__heap_bump_bytes() as i32) - before) / 256;
+    print((((__heap_bump_bytes() as i32) - before) / 256).to_string());
+    return 0;
 }`
 }
 
 func TestX86_64AppendReturnPosBounded(t *testing.T) {
-	_, n1 := compileAndRunX86_64FreeOn(t, appendReturnPosBumpSrc("60"))
-	_, n2 := compileAndRunX86_64FreeOn(t, appendReturnPosBumpSrc("120"))
+	n1 := heapWorkingSet(t, compileAndRunX86_64FreeOn, appendReturnPosBumpSrc("60"))
+	n2 := heapWorkingSet(t, compileAndRunX86_64FreeOn, appendReturnPosBumpSrc("120"))
 	assertSubQuadratic(t, "x86-64-linux", n1, n2)
 }
 
 func TestWASMAppendReturnPosBounded(t *testing.T) {
-	n1 := runWasm(t, appendReturnPosBumpSrc("60"))
-	n2 := runWasm(t, appendReturnPosBumpSrc("120"))
+	n1 := heapWorkingSet(t, runWasmOutput, appendReturnPosBumpSrc("60"))
+	n2 := heapWorkingSet(t, runWasmOutput, appendReturnPosBumpSrc("120"))
 	assertSubQuadratic(t, "wasm32-wasi", n1, n2)
 }

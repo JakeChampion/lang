@@ -15,7 +15,8 @@ func matchExprBumpSrc(n string) string {
         i = i + 1;
     }
     if (acc < 0) { return -1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -62,8 +63,8 @@ func TestArm64MatchExprReclaim(t *testing.T) {
 }
 
 func TestWASMMatchExprReclaim(t *testing.T) {
-	small := runWasm(t, matchExprBumpSrc("5000"))
-	large := runWasm(t, matchExprBumpSrc("50000"))
+	small := heapWorkingSet(t, runWasmOutput, matchExprBumpSrc("5000"))
+	large := heapWorkingSet(t, runWasmOutput, matchExprBumpSrc("50000"))
 	if small != large {
 		t.Errorf("match-expr bump should be bounded: N=5000 -> %d, N=50000 -> %d", small, large)
 	}

@@ -162,7 +162,8 @@ function main(): i32 {
     while (j < 50) { p = outer(p, j); j = j + 1; }
     if (__rc_underflow_count() != 0) { return 253; }
     let b: i64 = __heap_bump_bytes();
-    return (b / 1000) as i32;
+    print(((b / 1000) as i32).to_string());
+    return 0;
 }`, outer)
 	}
 	mixed := `function outer(own p: P, k: i32): P {
@@ -173,11 +174,8 @@ function main(): i32 {
     if (k > 100) { return inner(p, 20); }
     return p;
 }`
-	_, gotMixed := compileAndRunX86_64FreeOn(t, body(mixed))
-	_, gotNever := compileAndRunX86_64FreeOn(t, body(never))
-	if gotMixed == 253 || gotNever == 253 {
-		t.Fatalf("rc over-release (mixed=%d never=%d)", gotMixed, gotNever)
-	}
+	gotMixed := heapWorkingSet(t, compileAndRunX86_64FreeOn, body(mixed))
+	gotNever := heapWorkingSet(t, compileAndRunX86_64FreeOn, body(never))
 	if gotMixed > gotNever+8 {
 		t.Errorf("bump high-water = %d KB with one transferring path vs %d KB with none — "+
 			"a return that did not transfer is skipping its sweep, leaking per call",

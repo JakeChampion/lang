@@ -14,8 +14,13 @@ const maxTypeDepth = 64
 
 // boundedType is t, or nil with an E106 when e is a call, a tuple or an array
 // literal and t is over a limit. A nil type stops the growth. A value that
-// holds e is over the limit too, and gets no diagnostic for it.
+// holds e is over the limit too, and gets no diagnostic for it. A call of a
+// function value whose type is over a limit gets none: the type of the callee
+// has the diagnostic.
 func (c *checker) boundedType(e ast.Expr, t ast.Type) ast.Type {
+	if c.overLimit[e] {
+		return nil
+	}
 	var operands []ast.Expr
 	switch x := e.(type) {
 	case *ast.Call:
@@ -29,7 +34,7 @@ func (c *checker) boundedType(e ast.Expr, t ast.Type) ast.Type {
 	}
 	for _, operand := range operands {
 		if c.overLimit[operand] {
-			c.overLimit[e] = true
+			c.markOverLimit(e)
 			return nil
 		}
 	}
@@ -41,11 +46,20 @@ func (c *checker) boundedType(e ast.Expr, t ast.Type) ast.Type {
 	default:
 		return t
 	}
+	c.markOverLimit(e)
+	return nil
+}
+
+func (c *checker) markOverLimit(e ast.Expr) {
 	if c.overLimit == nil {
 		c.overLimit = map[ast.Expr]bool{}
 	}
 	c.overLimit[e] = true
-	return nil
+}
+
+// TypeOverLimit reports a type that is over the depth limit or the size limit.
+func TypeOverLimit(t ast.Type) bool {
+	return typeDepth(t, maxTypeDepth) > maxTypeDepth || typeNodes(t, maxTypeNodes) > maxTypeNodes
 }
 
 // typeDepth is the levels of nesting in t: `i32` has one and `Option[i32][]`

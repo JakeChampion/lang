@@ -14,7 +14,8 @@ function main(): i32 {
     let i: i32 = 0; let acc: i32 = 0;
     while (i < ` + n + `) { acc = acc + take(mk(i)); i = i + 1; }
     if (acc < 0) { return -1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -26,7 +27,8 @@ function main(): i32 {
     let i: i32 = 0; let acc: i32 = 0;
     while (i < ` + n + `) { acc = acc + outer(inner(i)); i = i + 1; }
     if (acc < 0) { return -1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -65,8 +67,8 @@ func TestWASMCallResultArgReclaim(t *testing.T) {
 		{"struct-result", callResultArgStructBump},
 		{"array-result", callResultArgArrBump},
 	} {
-		small := runWasm(t, c.src("50"))
-		large := runWasm(t, c.src("5000"))
+		small := heapWorkingSet(t, runWasmOutput, c.src("50"))
+		large := heapWorkingSet(t, runWasmOutput, c.src("5000"))
 		if small != large {
 			t.Errorf("%s call-result-arg bump should be bounded: N=50 -> %d, N=5000 -> %d", c.name, small, large)
 		}

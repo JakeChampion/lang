@@ -72,11 +72,12 @@ function main(): i32 {
         let unused: i32 = consume([i, i + 1, i + 2, i + 3]);
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 	}
-	small := runWasm(t, bumpSrc("5000"))
-	large := runWasm(t, bumpSrc("50000"))
+	small := heapWorkingSet(t, runWasmOutput, bumpSrc("5000"))
+	large := heapWorkingSet(t, runWasmOutput, bumpSrc("50000"))
 	if small != large {
 		t.Errorf("own-transfer should free the arg each turn (bounded): N=5000 -> %d, N=50000 -> %d", small, large)
 	}

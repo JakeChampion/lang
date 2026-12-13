@@ -14,7 +14,8 @@ func stringConcatBumpSrc(n string) string {
         let s: string = a + b;
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -44,7 +45,8 @@ function main(): i32 {
         let s: string = "a-fairly-long-heap-string-prefix-" + tag(i);
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -73,8 +75,8 @@ func TestX86_64LongStringReinitBounded(t *testing.T) {
 }
 
 func TestArm64LongStringReinitBounded(t *testing.T) {
-	small := mustRunArm64FreeOn(t, longStringReinitBumpSrc("5000"))
-	large := mustRunArm64FreeOn(t, longStringReinitBumpSrc("50000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, longStringReinitBumpSrc("5000"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, longStringReinitBumpSrc("50000"))
 	if small != large {
 		t.Errorf("arm64 long-string reinit bump should be bounded (slice 5g follow-up): N=5000 -> %d, N=50000 -> %d", small, large)
 	}
@@ -84,8 +86,8 @@ func TestArm64LongStringReinitBounded(t *testing.T) {
 }
 
 func TestWASMLongStringReinitBounded(t *testing.T) {
-	small := runWasm(t, longStringReinitBumpSrc("5000"))
-	large := runWasm(t, longStringReinitBumpSrc("50000"))
+	small := heapWorkingSet(t, runWasmOutput, longStringReinitBumpSrc("5000"))
+	large := heapWorkingSet(t, runWasmOutput, longStringReinitBumpSrc("50000"))
 	if small != large {
 		t.Errorf("long-string reinit bump should be bounded: N=5000 -> %d, N=50000 -> %d", small, large)
 	}
@@ -95,8 +97,8 @@ func TestWASMLongStringReinitBounded(t *testing.T) {
 }
 
 func TestX86_64StringConcatBounded(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, stringConcatBumpSrc("5000"))
-	large := mustRunX86_64FreeOn(t, stringConcatBumpSrc("50000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, stringConcatBumpSrc("5000"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, stringConcatBumpSrc("50000"))
 	if small != large {
 		t.Errorf("string-concat bump should be bounded: N=5000 -> %d, N=50000 -> %d", small, large)
 	}
@@ -106,8 +108,8 @@ func TestX86_64StringConcatBounded(t *testing.T) {
 }
 
 func TestArm64StringConcatBounded(t *testing.T) {
-	small := mustRunArm64FreeOn(t, stringConcatBumpSrc("5000"))
-	large := mustRunArm64FreeOn(t, stringConcatBumpSrc("50000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, stringConcatBumpSrc("5000"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, stringConcatBumpSrc("50000"))
 	if small != large {
 		t.Errorf("string-concat bump should be bounded: N=5000 -> %d, N=50000 -> %d", small, large)
 	}
@@ -117,8 +119,8 @@ func TestArm64StringConcatBounded(t *testing.T) {
 }
 
 func TestWASMStringConcatBounded(t *testing.T) {
-	small := runWasm(t, stringConcatBumpSrc("5000"))
-	large := runWasm(t, stringConcatBumpSrc("50000"))
+	small := heapWorkingSet(t, runWasmOutput, stringConcatBumpSrc("5000"))
+	large := heapWorkingSet(t, runWasmOutput, stringConcatBumpSrc("50000"))
 	if small != large {
 		t.Errorf("string-concat bump should be bounded: N=5000 -> %d, N=50000 -> %d", small, large)
 	}

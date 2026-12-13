@@ -313,7 +313,7 @@ function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, boolean) {
       let (tb, ts) = body(f.then_body, cs);
       let (eb, es) = body(f.else_body, leave(ts, cs));
       let out = leave(es, s);
-      return (ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: tb, else_body: eb, sugar: written_literals(f.sugar, out) }), out, true);
+      return (ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: tb, else_body: eb, sugar: written_sugar(f.sugar, out) }), out, true);
     },
     ast.StmtWhile(w) => {
       let (cond, cs) = expr(w.cond, s);
@@ -359,9 +359,13 @@ function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, boolean) {
 
 // The arms of a match on literals as written, which the sugar of its if chain
 // keeps. The chain holds the bindings of the function, so the bindings of
-// these copies are not kept.
-function written_literals(sugar: ast.MatchSugar, s: Scope): ast.MatchSugar {
+// these copies are not kept. A match on a struct pattern keeps its scrutinee.
+function written_sugar(sugar: ast.MatchSugar, s: Scope): ast.MatchSugar {
   if (sugar.lits.len() == 0) {
+    if (sugar.strct.len() > 0) {
+      let (scrut, _) = expr(sugar.scrut, s);
+      return ast.MatchSugar { ...sugar, scrut: scrut };
+    }
     return sugar;
   }
   let (scrut, cur) = expr(sugar.scrut, s);

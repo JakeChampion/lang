@@ -14,7 +14,8 @@ function main(): i32 {
         p = Box{ items: [i, i + 1, i + 2, i + 3], n: i };
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -70,8 +71,8 @@ function main(): i32 {
 }`
 
 func TestX86_64ReplacedFieldReclaim(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, replacedFieldBumpSrc("50"))
-	large := mustRunX86_64FreeOn(t, replacedFieldBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, replacedFieldBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, replacedFieldBumpSrc("5000"))
 	if small != large {
 		t.Errorf("replaced-field bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -85,8 +86,8 @@ func TestX86_64ReplacedFieldReclaim(t *testing.T) {
 }
 
 func TestArm64ReplacedFieldReclaim(t *testing.T) {
-	small := mustRunArm64FreeOn(t, replacedFieldBumpSrc("50"))
-	large := mustRunArm64FreeOn(t, replacedFieldBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, replacedFieldBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, replacedFieldBumpSrc("5000"))
 	if small != large {
 		t.Errorf("replaced-field bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -100,8 +101,8 @@ func TestArm64ReplacedFieldReclaim(t *testing.T) {
 }
 
 func TestWASMReplacedFieldReclaim(t *testing.T) {
-	small := runWasm(t, replacedFieldBumpSrc("50"))
-	large := runWasm(t, replacedFieldBumpSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, replacedFieldBumpSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, replacedFieldBumpSrc("5000"))
 	if small != large {
 		t.Errorf("replaced-field bump should be bounded (old buffer reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}

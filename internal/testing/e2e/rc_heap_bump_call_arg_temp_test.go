@@ -18,7 +18,8 @@ func callArgTempBumpSrc(n string) string {
         i = i + 1;
     }
     if (acc < 0) { return -1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -59,13 +60,14 @@ func callArgTempStrBumpSrc(n string) string {
         i = i + 1;
     }
     if (acc < 0) { return -1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
 func TestX86_64CallArgTempReclaim(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, callArgTempBumpSrc("50"))
-	large := mustRunX86_64FreeOn(t, callArgTempBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, callArgTempBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, callArgTempBumpSrc("5000"))
 	if small != large {
 		t.Errorf("call-arg-temp bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -81,8 +83,8 @@ func TestX86_64CallArgTempReclaim(t *testing.T) {
 }
 
 func TestArm64CallArgTempReclaim(t *testing.T) {
-	small := mustRunArm64FreeOn(t, callArgTempBumpSrc("50"))
-	large := mustRunArm64FreeOn(t, callArgTempBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, callArgTempBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, callArgTempBumpSrc("5000"))
 	if small != large {
 		t.Errorf("call-arg-temp bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -98,16 +100,16 @@ func TestArm64CallArgTempReclaim(t *testing.T) {
 }
 
 func TestWASMCallArgTempReclaim(t *testing.T) {
-	small := runWasm(t, callArgTempBumpSrc("50"))
-	large := runWasm(t, callArgTempBumpSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, callArgTempBumpSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, callArgTempBumpSrc("5000"))
 	if small != large {
 		t.Errorf("call-arg-temp bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
 	if small == 0 {
 		t.Errorf("expected a non-zero bounded high-water, got 0")
 	}
-	sSmall := runWasm(t, callArgTempStrBumpSrc("5000"))
-	sLarge := runWasm(t, callArgTempStrBumpSrc("50000"))
+	sSmall := heapWorkingSet(t, runWasmOutput, callArgTempStrBumpSrc("5000"))
+	sLarge := heapWorkingSet(t, runWasmOutput, callArgTempStrBumpSrc("50000"))
 	if sSmall != sLarge {
 		t.Errorf("call-arg string-temp bump should be bounded: N=5000 -> %d, N=50000 -> %d", sSmall, sLarge)
 	}
