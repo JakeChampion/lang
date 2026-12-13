@@ -31,7 +31,8 @@ trait Default {
 ```
 
 An impl item writes the receiver the same way. The name of the receiver
-is free.
+is free. Its type must be `Self` or the type of the impl. In
+`impl Area for Square`, a receiver of type `Circle` is a parse error.
 
 ```fern
 trait Area {
