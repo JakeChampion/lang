@@ -10701,6 +10701,9 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				c.info.Locals[c.current] = append(c.info.Locals[c.current], n)
 				c.beginLitLocal(n, s)
 				c.litLocalOf[n].float = floatLocal
+				if floatLocal {
+					c.linkLitFloatTree(c.litLocalOf[n], n.Init)
+				}
 				return
 			}
 		} else if got != nil {
@@ -16289,6 +16292,11 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 			}
 			return
 		}
+		// A float call that returns its literal type parameter takes the
+		// width of its first use.
+		if _, k := c.literalCallArgs(x); k >= 0 && isFloat(x.TypeArgs[k]) {
+			return
+		}
 		c.settleNumeric(x, f64Floats(t))
 	case *ast.Binary:
 		switch x.Op {
@@ -16726,7 +16734,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 				break
 			}
 			if pt, ok := p.Type.(ast.ParamType); ok && pt.Name == tp {
-				if !unsettledNumericShape(call.Args[j]) && !emptyMapLit(call.Args[j]) && !c.openGenericCall(call.Args[j]) {
+				if !unsettledNumericShape(call.Args[j]) && !emptyMapLit(call.Args[j]) && !c.openGenericCall(call.Args[j]) && !c.literalArg(call.Args[j]) {
 					pinned = true
 				}
 				bound = append(bound, call.Args[j])

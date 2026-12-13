@@ -44731,6 +44731,92 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
   }
 }
 
+// lit_call_literals ties each literal argument of a call that lit_call_tree
+// takes to the group k, so that the argument takes the width of the group.
+function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfer {
+  if let ast.ExprBinary(b) = e {
+    return lit_call_literals(b.right, s, lit_call_literals(b.left, s, st, k), k);
+  }
+  if let ast.ExprUnary(u) = e {
+    return lit_call_literals(u.operand, s, st, k);
+  }
+  let ast.ExprCall(c) = e else {
+    return st;
+  };
+  let (seed, _) = lit_call_tree(c, s, []);
+  let Some(sig) = gcall_sig(c, s) else {
+    return st;
+  };
+  if (!seed) {
+    return st;
+  }
+  let out = st;
+  let p = 0;
+  while (p < sig.param_type_names.len() && p < c.args.len()) {
+    if (sig.param_type_names[p] == sig.ret_type_name) {
+      if (int_literal_tree(c.args[p]) || float_literal_tree(c.args[p])) {
+        out = LitInfer { ...out, eargs: out.eargs.append(lit_arg_site(c, p)), eids: out.eids.append(k) };
+      } else {
+        out = lit_call_literals(c.args[p], s, out, k);
+      }
+    }
+    p += 1;
+  }
+  return out;
+}
+
+// lit_call_float is true for a generic call that returns its type parameter T
+// when each argument that binds T is a float literal tree.
+function lit_call_float(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let Some(sig) = gcall_sig(c, s) else {
+    return false;
+  };
+  let tp = sig.ret_type_name;
+  if (!util.has_str(sig.typevars, tp)) {
+    return false;
+  }
+  let found = false;
+  let p = 0;
+  while (p < sig.param_type_names.len() && p < c.args.len()) {
+    if (sig.param_type_names[p] == tp) {
+      if (!lit_yields_float(c.args[p]) && !lit_call_float(c.args[p], s)) {
+        return false;
+      }
+      found = true;
+    }
+    p += 1;
+  }
+  return found;
+}
+
+// lit_call_tree is lit_seed_tree for a generic call that returns its type
+// parameter T when only literal arguments bind T, such as `id(x)`.
+function lit_call_tree(c: ast.ExprCall, s: Scope, ids: i32[]): (boolean, i32[]) {
+  let Some(sig) = gcall_sig(c, s) else {
+    return (false, ids);
+  };
+  let tp = sig.ret_type_name;
+  if (!util.has_str(sig.typevars, tp) || !lit_bound_typevar(sig, c, tp, s)) {
+    return (false, ids);
+  }
+  let out = ids;
+  let k = 0;
+  while (k < sig.param_type_names.len() && k < c.args.len()) {
+    if (sig.param_type_names[k] == tp) {
+      let (seed, aids) = lit_seed_tree(c.args[k], s, out);
+      if (!seed) {
+        return (false, ids);
+      }
+      out = aids;
+    }
+    k += 1;
+  }
+  return (true, out);
+}
+
 // lit_element_id is the literal id of a tuple part or an element of a literal
 // local, such as `t.0` or `a[0]`.
 function lit_element_id(e: ast.Expr, s: Scope): i32 {
@@ -44804,15 +44890,29 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitInfe
 }
 
 // lit_float_mix is true when e holds a float literal beside an integer
-// literal group. An integer local does not become a float.
+// literal group or a call. An integer local does not become a float, and a
+// call takes a float only from the demand of its value.
 function lit_float_mix(st: LitInfer, e: ast.Expr, ids: i32[]): boolean {
   if (!value_leaf_any(e, float_literal_tree)) {
     return false;
+  }
+  if (value_leaf_any(e, plain_call)) {
+    return true;
   }
   for k in ids {
     if (k >= 0 && !is_float(st.width_types[st.width[lit_find(st, k)]])) {
       return true;
     }
+  }
+  return false;
+}
+
+function plain_call(e: ast.Expr): boolean {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprLambda(_) = c.callee {
+      return false;
+    }
+    return true;
   }
   return false;
 }
@@ -44872,12 +44972,16 @@ function bound_scrutinee(body: ast.Stmt[]): boolean {
   return false;
 }
 
-// lit_seed_tree is lit_tree that also takes a float literal as a leaf.
+// lit_seed_tree is lit_tree that also takes a float literal as a leaf, and a
+// generic call that returns the type of its literal arguments.
 function lit_seed_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
   if (float_literal_tree(e)) {
     return (true, ids);
   }
-  if (!holds_float_leaf(e)) {
+  if let ast.ExprCall(c) = e {
+    return lit_call_tree(c, s, ids);
+  }
+  if (!holds_seed_leaf(e)) {
     return lit_tree(e, s, ids);
   }
   if let ast.ExprBinary(b) = e {
@@ -44906,6 +45010,21 @@ function holds_float_leaf(e: ast.Expr): boolean {
     return holds_float_leaf(u.operand);
   }
   return false;
+}
+
+// holds_seed_leaf is true when e holds a leaf that lit_seed_tree takes and
+// lit_tree does not: a float literal or a call.
+function holds_seed_leaf(e: ast.Expr): boolean {
+  if let ast.ExprCall(_) = e {
+    return true;
+  }
+  if let ast.ExprBinary(b) = e {
+    return float_literal_tree(e) || holds_seed_leaf(b.left) || holds_seed_leaf(b.right);
+  }
+  if let ast.ExprUnary(u) = e {
+    return float_literal_tree(e) || holds_seed_leaf(u.operand);
+  }
+  return float_literal_tree(e);
 }
 
 // lit_yields_float is true when e, and each value that a branch of e yields,
@@ -45534,7 +45653,7 @@ function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope):
   while (k < sig.param_type_names.len() && k < c.args.len()) {
     if (sig.param_type_names[k] == tp) {
       let (seed, ids) = lit_tree(c.args[k], s, []);
-      if (!seed && !int_literal_tree(c.args[k]) && !gcall_open(c.args[k], s)) {
+      if (!seed && !int_literal_tree(c.args[k]) && !float_literal_tree(c.args[k]) && !gcall_open(c.args[k], s)) {
         return false;
       }
       found = true;
@@ -46516,9 +46635,10 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       }
       let k = sst.parent.len();
       let nst = lit_new(sst, lit_var_site(v));
-      if (lit_float_group(nst, ids) || lit_yields_float(v.init)) {
+      if (lit_float_group(nst, ids) || lit_yields_float(v.init) || lit_call_float(v.init, s)) {
         nst = LitInfer { ...nst, width: nst.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
       }
+      nst = lit_call_literals(v.init, s, nst, k);
       return (s.bind(v.name, lit_marker(k)), lit_link(nst, ids.append(k)));
     },
     ast.StmtAssign(a) => {
@@ -46529,7 +46649,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       }
       let (seed2, ids2, ast2) = lit_seed(a.value, s, st);
       if (seed2) {
-        return (s, lit_link(ast2, lit_not_wide(ids2).append(tk)));
+        return (s, lit_link(lit_call_literals(a.value, s, ast2, tk), lit_not_wide(ids2).append(tk)));
       }
       let walked = lit_expr(a.value, s, st);
       if (parser.is_value_local_name(a.target)) {

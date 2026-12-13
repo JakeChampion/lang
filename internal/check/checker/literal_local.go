@@ -1131,6 +1131,8 @@ func (c *checker) propagateLitLocals(body *ast.Block) {
 				}
 			case *ast.Binary:
 				c.settleLitBinary(x)
+			case *ast.Call:
+				c.settleLitCall(x)
 			case *ast.CastExpr:
 				if nt, ok := x.InnerType.(ast.NumberType); ok && nt.Polymorphic {
 					if w, ok := c.litGroupWidth(nil, x.Inner); ok {
@@ -1300,8 +1302,169 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 		if _, open := c.litRecvCalls[x]; open {
 			return c.litTreeLocals(x.Args[0], acc)
 		}
+		if args, k := c.literalCallArgs(x); k >= 0 {
+			if _, isInt := x.TypeArgs[k].(ast.NumberType); isInt {
+				return c.litTreeLocalsAll(args, acc)
+			}
+		}
 	}
 	return acc, false
+}
+
+func (c *checker) litTreeLocalsAll(es []ast.Expr, acc []*litLocal) ([]*litLocal, bool) {
+	open := len(es) > 0
+	for _, e := range es {
+		var ok bool
+		acc, ok = c.litTreeLocals(e, acc)
+		open = open && ok
+	}
+	return acc, open
+}
+
+// litFloatTreeLocals is litTreeLocals for a float literal tree.
+func (c *checker) litFloatTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool) {
+	switch x := e.(type) {
+	case *ast.FloatLit:
+		return acc, x.Width == 0
+	case *ast.NumberLit:
+		return acc, x.Width == 0 && !x.IsFloat
+	case *ast.Ident:
+		if ll := c.litFloatIdents[x]; ll != nil {
+			return append(acc, ll), true
+		}
+	case *ast.FieldAccess:
+		if ll := c.litFloatFields[x]; ll != nil {
+			return append(acc, ll), true
+		}
+	case *ast.Unary:
+		if x.Op == "-" || x.Op == "+" {
+			return c.litFloatTreeLocals(x.Operand, acc)
+		}
+	case *ast.Binary:
+		if x.FloatWidth != 0 || x.IsStringConcat {
+			return acc, false
+		}
+		switch x.Op {
+		case "+", "-", "*", "/":
+			acc, l := c.litFloatTreeLocals(x.Left, acc)
+			acc, r := c.litFloatTreeLocals(x.Right, acc)
+			return acc, l && r
+		}
+	case *ast.IfExpr:
+		if x.Then == nil || x.Else == nil {
+			return acc, false
+		}
+		acc, t := c.litFloatTreeLocals(x.Then, acc)
+		acc, f := c.litFloatTreeLocals(x.Else, acc)
+		return acc, t && f
+	case *ast.BlockExpr:
+		if x.Tail != nil {
+			return c.litFloatTreeLocals(x.Tail, acc)
+		}
+	case *ast.Call:
+		if args, k := c.literalCallArgs(x); k >= 0 {
+			if _, isFloat := x.TypeArgs[k].(ast.FloatType); isFloat {
+				return c.litFloatTreeLocalsAll(args, acc)
+			}
+		}
+	}
+	return acc, false
+}
+
+func (c *checker) litFloatTreeLocalsAll(es []ast.Expr, acc []*litLocal) ([]*litLocal, bool) {
+	open := len(es) > 0
+	for _, e := range es {
+		var ok bool
+		acc, ok = c.litFloatTreeLocals(e, acc)
+		open = open && ok
+	}
+	return acc, open
+}
+
+// literalCallArgs gives the arguments that bind the type parameter T of a
+// generic call that returns T, such as the x of `id(x)`, while T is an
+// unsettled literal type. The index is that of T, or -1 when the call is not
+// of this shape or a parameter type nests T.
+func (c *checker) literalCallArgs(call *ast.Call) ([]ast.Expr, int) {
+	id, ok := call.Callee.(*ast.Ident)
+	if !ok || c.shadowedGenericCalls[call] {
+		return nil, -1
+	}
+	fn, isGen := c.info.GenericFuncs[id.Name]
+	if !isGen || len(call.TypeArgs) != len(fn.TypeParams) {
+		return nil, -1
+	}
+	rt, ok := fn.ReturnType.(ast.ParamType)
+	if !ok {
+		return nil, -1
+	}
+	k := slices.Index(fn.TypeParams, rt.Name)
+	if k < 0 {
+		return nil, -1
+	}
+	_, isFloat := call.TypeArgs[k].(ast.FloatType)
+	if !isFloat && !isPolymorphicNumeric(call.TypeArgs[k]) {
+		return nil, -1
+	}
+	var args []ast.Expr
+	for j, p := range fn.Params {
+		if pt, ok := p.Type.(ast.ParamType); ok && pt.Name == rt.Name {
+			if j < len(call.Args) {
+				args = append(args, call.Args[j])
+			}
+		} else if typeMentionsParam(p.Type, rt.Name) {
+			return nil, -1
+		}
+	}
+	// The call stores a float type argument as f64, so only its arguments
+	// show that it is still open.
+	if isFloat {
+		if _, open := c.litFloatTreeLocalsAll(args, nil); !open {
+			return nil, -1
+		}
+	}
+	return args, k
+}
+
+// literalArg reports an argument that is a literal tree, so a generic call
+// can give it the width of its type parameter.
+func (c *checker) literalArg(e ast.Expr) bool {
+	if _, ok := c.litTreeLocals(e, nil); ok {
+		return true
+	}
+	locals, ok := c.litFloatTreeLocals(e, nil)
+	return ok && len(locals) > 0
+}
+
+// settleLitCall gives a generic call that returns its literal type parameter
+// the width of a fixed literal local among its arguments.
+func (c *checker) settleLitCall(call *ast.Call) {
+	_, k := c.literalCallArgs(call)
+	if k < 0 {
+		return
+	}
+	if _, isFloat := call.TypeArgs[k].(ast.FloatType); isFloat {
+		locals, _ := c.litFloatTreeLocals(call, nil)
+		for _, ll := range locals {
+			if ll.fixed {
+				c.settleFloat(call, ll.fwidth)
+				return
+			}
+		}
+		return
+	}
+	if w, ok := c.litGroupWidth(nil, call); ok {
+		c.settleInt(call, w)
+	}
+}
+
+// linkLitFloatTree links the float literal local ll with the float literal
+// locals that e reads.
+func (c *checker) linkLitFloatTree(ll *litLocal, e ast.Expr) {
+	locals, _ := c.litFloatTreeLocals(e, nil)
+	for _, other := range locals {
+		c.linkLitFloats(ll, other)
+	}
 }
 
 // litPlaceLocal is the integer part of a literal tuple or array local that e
@@ -1382,22 +1545,40 @@ func (c *checker) settleIndexOperand(e ast.Expr, t ast.Type) ast.Type {
 
 // deferLitReceiver keeps an open literal receiver open: the method takes
 // the width the receiver settles to, from any use in the function.
-func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, prefer []string) *litLocal {
-	id, ok := recv.(*ast.Ident)
+// litReceiverLocal is the literal local that a receiver of type t reads: the
+// local itself, or a local that a generic call such as `id(x)` returns.
+func (c *checker) litReceiverLocal(recv ast.Expr, t ast.Type) *litLocal {
+	if !isPolymorphicNumeric(t) {
+		return nil
+	}
+	_, isFloat := t.(ast.FloatType)
+	if id, ok := recv.(*ast.Ident); ok {
+		if isFloat {
+			return c.litFloatIdents[id]
+		}
+		return c.litIdents[id]
+	}
+	call, ok := recv.(*ast.Call)
 	if !ok {
 		return nil
 	}
-	var ll *litLocal
-	switch nt := t.(type) {
-	case ast.NumberType:
-		if nt.Polymorphic {
-			ll = c.litIdents[id]
-		}
-	case ast.FloatType:
-		if nt.Polymorphic {
-			ll = c.litFloatIdents[id]
-		}
+	if _, k := c.literalCallArgs(call); k < 0 {
+		return nil
 	}
+	var locals []*litLocal
+	if isFloat {
+		locals, _ = c.litFloatTreeLocals(call, nil)
+	} else {
+		locals, _ = c.litTreeLocals(call, nil)
+	}
+	if len(locals) == 0 {
+		return nil
+	}
+	return locals[0]
+}
+
+func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, prefer []string) *litLocal {
+	ll := c.litReceiverLocal(recv, t)
 	if ll == nil || ll.fixed {
 		return nil
 	}
