@@ -1580,7 +1580,7 @@ function main(): i32 {
 			t.Errorf("%s: code calls the helper's register entry %d times, want 2 (s == t and the 17-byte literal):\n%s", tg.target, n, fn)
 		}
 		// A compare with "" is a test of the length alone, with no str_eq.
-		if n := len(streqDone.FindAllString(fn, -1)); n != 8 {
+		if n := len(streqEnd.FindAllString(fn, -1)); n != 8 {
 			t.Errorf("%s: code has %d string compares, want 8 (all but s == \"\"):\n%s", tg.target, n, fn)
 		}
 		bin := filepath.Join(dir, "streqlit-"+tg.target)
@@ -1591,8 +1591,118 @@ function main(): i32 {
 	}
 }
 
-// streqDone matches the label that ends the code of one string compare.
-var streqDone = regexp.MustCompile(`(?m)^\s*\.Lssa_code_streqd\d+:$`)
+func TestSelfHostSSAStrEqBranchReadsFlags(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "streqflags.fern")
+	prog := `@noinline function same(a: string, b: string): i32 {
+    if (a == b) { return 1; }
+    return 0;
+}
+@noinline function differ(a: string, b: string): i32 {
+    if (a != b) { return 1; }
+    return 0;
+}
+@noinline function lit(s: string): i32 {
+    if (s == "abc") { return 1; }
+    return 0;
+}
+@noinline function long(s: string): i32 {
+    if (s == "abcdefghijklmnopq") { return 1; }
+    return 0;
+}
+@noinline function value(a: string, b: string): boolean {
+    return a == b;
+}
+@noinline function has(xs: string[], s: string): boolean {
+    for x in xs {
+        if (x == s) { return true; }
+    }
+    return false;
+}
+function main(): i32 {
+    let r = 0;
+    if (same("ab", "ab") == 1) { r += 1; }
+    if (same("ab", "ac") == 0) { r += 1; }
+    if (same("ab", "abc") == 0) { r += 1; }
+    if (differ("ab", "ab") == 0) { r += 1; }
+    if (differ("ab", "ac") == 1) { r += 1; }
+    if (differ("a", "ab") == 1) { r += 1; }
+    if (lit("abc") == 1 && lit("abd") == 0 && lit("ab") == 0) { r += 1; }
+    if (long("abcdefghijklmnopq") == 1) { r += 1; }
+    if (long("abcdefghijklmnopX") == 0 && long("abcdefgXijklmnopq") == 0) { r += 1; }
+    if (value("x", "x") && !value("x", "y")) { r += 1; }
+    if (has(["a", "bb", "cc"], "cc") && !has(["a", "bb"], "b")) { r += 1; }
+    return r;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A branch on a string compare reads the flags of the compare: the
+	// result of a call is compared with 1, and an inline test ends at the
+	// join with the flags of its last compare.
+	shapes := map[string]struct{ called, skip string }{
+		"x86-64-linux": {"call __fn___fern_str_eq.r\n    cmpl $1, %eax\n", `(?m)^\s+jne (\.L\w+)\n\s*(\.L\w+):$`},
+		"arm64-linux":  {"bl __fn___fern_str_eq.r\n    cmp x0, #1\n", `(?m)^\s+b\.ne (\.L\w+)\n\s*(\.L\w+):$`},
+	}
+	for _, tg := range h.targets {
+		shape, ok := shapes[tg.target]
+		if !ok {
+			continue
+		}
+		asmPath := filepath.Join(dir, "streqflags-"+tg.target+".s")
+		h.compileWith(t, tg, src, asmPath, "-backend", "ssa", "-emit", "asm")
+		asm, err := os.ReadFile(asmPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		listing := func(name string) string {
+			fn := functionListing(string(asm), name)
+			if fn == "" {
+				t.Fatalf("%s: no %s in the listing:\n%s", tg.target, name, asm)
+			}
+			return fn
+		}
+		for _, name := range []string{"__fn_same", "__fn_differ", "__fn_long", "__fn_has"} {
+			fn := listing(name)
+			if !strings.Contains(fn, shape.called) {
+				t.Errorf("%s: %s does not compare the result of the call with 1:\n%s", tg.target, name, fn)
+			}
+			if strings.Contains(fn, "streqd") {
+				t.Errorf("%s: %s makes a value of a compare that only a branch reads:\n%s", tg.target, name, fn)
+			}
+		}
+		fn := listing("__fn_lit")
+		if strings.Contains(fn, "streq") || strings.Contains(fn, "str_eq") {
+			t.Errorf("%s: lit does not test its literal inline into the branch:\n%s", tg.target, fn)
+		}
+		for _, m := range regexp.MustCompile(shape.skip).FindAllStringSubmatch(fn, -1) {
+			if m[1] == m[2] {
+				t.Errorf("%s: lit branches to the next line:\n%s", tg.target, fn)
+			}
+		}
+		if fn := listing("__fn_value"); !strings.Contains(fn, "streqd") {
+			t.Errorf("%s: value does not make the value of its compare:\n%s", tg.target, fn)
+		}
+		bin := filepath.Join(dir, "streqflags-"+tg.target)
+		h.compileWith(t, tg, src, bin, "-backend", "ssa")
+		if _, code := h.runProduced(t, tg, bin); code != 11 {
+			t.Errorf("%s: exit = %d, want 11: each of the 11 checks holds", tg.target, code)
+		}
+	}
+}
+
+// streqEnd matches the label that ends the code of one string compare: the
+// end of a compare that gives a value, or the join of one that a branch reads.
+var streqEnd = regexp.MustCompile(`(?m)^\s*\.Lssa_code_(?:streqd|uq)\d+:$`)
+
+// streqMiss matches the branch of a literal compare that rejects the string.
+var streqMiss = regexp.MustCompile(`^(?:jne|b\.ne) \.Lssa_code_(?:streqn|uq)\d+$`)
+
+// streqJoin matches the join of a compare that a branch reads. The last
+// compare of such a test has no branch: it falls into the join.
+var streqJoin = regexp.MustCompile(`^\.Lssa_code_uq\d+:$`)
 
 // literalSite renders a length immediate and the bytes that the compares
 // after it read, from byte 0 up to the first byte that no compare reads.
@@ -1617,7 +1727,8 @@ func putBytes(bytes map[int]uint8, at, width int, value uint64) {
 
 // x86LiteralSites finds each `cmpq $N, 8(R)` and its `jne`, and then the run
 // of `cmpb`, `cmpw` and `cmpl` compares at offsets of %rdx that reads the
-// buffer of R. A run that reads any other register is not counted. A length
+// buffer of R. Each compare of the run branches on a mismatch, or ends the run
+// at the join of a test that a branch reads. A run that reads any other register is not counted. A length
 // that is tested twice gives a second site with no bytes.
 func x86LiteralSites(fn string) []string {
 	lines := listingLines(fn)
@@ -1639,12 +1750,15 @@ func x86LiteralSites(fn string) []string {
 			if r := load.FindStringSubmatch(lines[j]); r != nil && r[1] == m[2] {
 				for j++; j+1 < len(lines); j += 2 {
 					c := cmp.FindStringSubmatch(lines[j])
-					if c == nil || !strings.HasPrefix(lines[j+1], "jne .Lssa_code_streqn") {
+					if c == nil || !streqMiss.MatchString(lines[j+1]) && !streqJoin.MatchString(lines[j+1]) {
 						break
 					}
 					v, _ := strconv.ParseInt(c[2], 10, 64)
 					at, _ := strconv.Atoi(c[3])
 					putBytes(bytes, at, widths[c[1]], uint64(v))
+					if streqJoin.MatchString(lines[j+1]) {
+						break
+					}
 				}
 			}
 		}
@@ -1709,10 +1823,13 @@ func arm64LiteralSites(fn string) []string {
 							break
 						}
 					}
-					if !strings.HasPrefix(lines[j], "b.ne .Lssa_code_streqn") {
+					if !streqMiss.MatchString(lines[j]) && !streqJoin.MatchString(lines[j]) {
 						break
 					}
 					putBytes(bytes, at, widths[p[1]], v)
+					if streqJoin.MatchString(lines[j]) {
+						break
+					}
 				}
 			}
 		}
