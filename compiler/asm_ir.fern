@@ -7178,52 +7178,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     return s.write(scan_set_operands(o) + "    call __fern_scan_masks\n    pushq %rcx\n").need("scan_masks");
   }
   if (o.kind_tag == ir.K_STR_HASH) {
-    let hlo = asmcore.fresh_label(s);
-    let h_loop = hlo.name;
-    let hlo2 = asmcore.fresh_label(hlo.state);
-    let h_tail = hlo2.name;
-    let hlo3 = asmcore.fresh_label(hlo2.state);
-    let h_short = hlo3.name;
-    let hlo4 = asmcore.fresh_label(hlo3.state);
-    let h_tiny = hlo4.name;
-    let hlo5 = asmcore.fresh_label(hlo4.state);
-    let h_fin = hlo5.name;
-    let hlo6 = asmcore.fresh_label(hlo5.state);
-    let h_mix = hlo6.name;
-    s = hlo6.state;
-    s = s.write("    popq %rcx\n    popq %rax\n");
-    s = s.write("    movq 8(%rax), %r8\n    movq (%rax), %rax\n");
-    s = s.write("    movslq %ecx, %rcx\n");
-    s = s.write("    movabsq $-3750763034362895579, %rdx\n    xorq %rcx, %rdx\n    xorq %r8, %rdx\n");
-    s = s.write("    movabsq $1099511628211, %r9\n    xorq %r10, %r10\n");
-    s = s.write("    cmpq $8, %r8\n    jb " + h_short + "\n");
-    s = s.write("    leaq -8(%r8), %r11\n");
-    s = s.write(h_loop + ":\n");
-    s = s.write("    xorq (%rax,%r10), %rdx\n    imulq %r9, %rdx\n");
-    s = s.write("    addq $8, %r10\n    cmpq %r11, %r10\n    jbe " + h_loop + "\n");
-    s = s.write(h_tail + ":\n");
-    s = s.write("    cmpq %r8, %r10\n    je " + h_fin + "\n");
-    s = s.write("    xorq (%rax,%r11), %rdx\n    imulq %r9, %rdx\n    jmp " + h_fin + "\n");
-    s = s.write(h_short + ":\n");
-    s = s.write("    testq %r8, %r8\n    jz " + h_fin + "\n");
-    s = s.write("    cmpq $4, %r8\n    jb " + h_tiny + "\n");
-    s = s.write("    movl (%rax), %r11d\n    movl -4(%rax,%r8), %r10d\n");
-    s = s.write("    leaq -32(,%r8,8), %rcx\n    shlq %cl, %r10\n    orq %r10, %r11\n    jmp " + h_mix + "\n");
-    s = s.write(h_tiny + ":\n");
-    s = s.write("    movzbq (%rax), %r11\n    movzbq -1(%rax,%r8), %r10\n");
-    s = s.write("    leaq -8(,%r8,8), %rcx\n    shlq %cl, %r10\n    orq %r10, %r11\n");
-    s = s.write("    movq %r8, %rcx\n    shrq $1, %rcx\n    movzbq (%rax,%rcx), %r10\n");
-    s = s.write("    shlq $3, %rcx\n    shlq %cl, %r10\n    orq %r10, %r11\n");
-    s = s.write(h_mix + ":\n");
-    s = s.write("    xorq %r11, %rdx\n    imulq %r9, %rdx\n");
-    s = s.write(h_fin + ":\n");
-    s = s.write("    movq %rdx, %rcx\n    shrq $33, %rcx\n    xorq %rcx, %rdx\n");
-    s = s.write("    movabsq $-49064778989728563, %rcx\n    imulq %rcx, %rdx\n");
-    s = s.write("    movq %rdx, %rcx\n    shrq $33, %rcx\n    xorq %rcx, %rdx\n");
-    s = s.write("    movabsq $-4265267296055464877, %rcx\n    imulq %rcx, %rdx\n");
-    s = s.write("    movq %rdx, %rcx\n    shrq $33, %rcx\n    xorq %rcx, %rdx\n");
-    s = s.write("    movslq %edx, %rdx\n    pushq %rdx\n");
-    return s;
+    return str_hash_kernel(s.write("    popq %rcx\n    popq %rax\n"), 0i64, false).write("    pushq %rdx\n");
   }
   if (o.kind_tag == ir.K_BSD_SUM || o.kind_tag == ir.K_BSD_SUM_BYTES) {
     let blo = asmcore.fresh_label(s);
@@ -11121,8 +11076,71 @@ function ssa_dyn_dispatch(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): 
   return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
 }
 
-function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmcore.EmitState): asmcore.EmitState {
+// The hash of the string at %rax, in %rdx. A `constant` seed is folded into
+// the start value. Otherwise %rcx holds the seed.
+function str_hash_kernel(s: asmcore.EmitState, seed: i64, constant: boolean): asmcore.EmitState {
+  let hlo = asmcore.fresh_label(s);
+  let h_loop = hlo.name;
+  let hlo2 = asmcore.fresh_label(hlo.state);
+  let h_tail = hlo2.name;
+  let hlo3 = asmcore.fresh_label(hlo2.state);
+  let h_short = hlo3.name;
+  let hlo4 = asmcore.fresh_label(hlo3.state);
+  let h_tiny = hlo4.name;
+  let hlo5 = asmcore.fresh_label(hlo4.state);
+  let h_fin = hlo5.name;
+  let hlo6 = asmcore.fresh_label(hlo5.state);
+  let h_mix = hlo6.name;
+  s = hlo6.state;
+  s = s.write("    movq 8(%rax), %r8\n    movq (%rax), %rax\n");
+  if (constant) {
+    s = s.write("    movabsq $" + util.i64_to_string(str_hash_basis() ^ seed) + ", %rdx\n    xorq %r8, %rdx\n");
+  } else {
+    s = s.write("    movslq %ecx, %rcx\n");
+    s = s.write("    movabsq $" + util.i64_to_string(str_hash_basis()) + ", %rdx\n    xorq %rcx, %rdx\n    xorq %r8, %rdx\n");
+  }
+  s = s.write("    movabsq $1099511628211, %r9\n");
+  s = s.write("    cmpq $8, %r8\n    jb " + h_short + "\n");
+  s = s.write("    xorq %r10, %r10\n    leaq -8(%r8), %r11\n");
+  s = s.write(h_loop + ":\n");
+  s = s.write("    xorq (%rax,%r10), %rdx\n    imulq %r9, %rdx\n");
+  s = s.write("    addq $8, %r10\n    cmpq %r11, %r10\n    jbe " + h_loop + "\n");
+  s = s.write(h_tail + ":\n");
+  s = s.write("    cmpq %r8, %r10\n    je " + h_fin + "\n");
+  s = s.write("    xorq (%rax,%r11), %rdx\n    imulq %r9, %rdx\n    jmp " + h_fin + "\n");
+  s = s.write(h_short + ":\n");
+  s = s.write("    testq %r8, %r8\n    jz " + h_fin + "\n");
+  s = s.write("    cmpq $4, %r8\n    jb " + h_tiny + "\n");
+  s = s.write("    movl (%rax), %r11d\n    movl -4(%rax,%r8), %r10d\n");
+  s = s.write("    leaq -32(,%r8,8), %rcx\n    shlq %cl, %r10\n    orq %r10, %r11\n    jmp " + h_mix + "\n");
+  s = s.write(h_tiny + ":\n");
+  s = s.write("    movzbq (%rax), %r11\n    movzbq -1(%rax,%r8), %r10\n");
+  s = s.write("    leaq -8(,%r8,8), %rcx\n    shlq %cl, %r10\n    orq %r10, %r11\n");
+  s = s.write("    movq %r8, %rcx\n    shrq $1, %rcx\n    movzbq (%rax,%rcx), %r10\n");
+  s = s.write("    shlq $3, %rcx\n    shlq %cl, %r10\n    orq %r10, %r11\n");
+  s = s.write(h_mix + ":\n");
+  s = s.write("    xorq %r11, %rdx\n    imulq %r9, %rdx\n");
+  s = s.write(h_fin + ":\n");
+  s = s.write("    movq %rdx, %rcx\n    shrq $33, %rcx\n    xorq %rcx, %rdx\n");
+  s = s.write("    movabsq $-49064778989728563, %rcx\n    imulq %rcx, %rdx\n");
+  s = s.write("    movq %rdx, %rcx\n    shrq $33, %rcx\n    xorq %rcx, %rdx\n");
+  s = s.write("    movabsq $-4265267296055464877, %rcx\n    imulq %rcx, %rdx\n");
+  s = s.write("    movq %rdx, %rcx\n    shrq $33, %rcx\n    xorq %rcx, %rdx\n");
+  return s.write("    movslq %edx, %rdx\n");
+}
+
+// The start value of the string hash, before the seed and the length.
+function str_hash_basis(): i64 {
+  return -3750763034362895579i64;
+}
+
+function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
   let kind = r.ops[ins.imm].kind_tag;
+  if (kind == ir.K_STR_HASH && imm.is_imm[ins.args[1]]) {
+    s = ssa_load(reg_of, ins.args[0], "%rax", asmcore.ssa_x0_forget(s));
+    s = str_hash_kernel(s, imm.value[ins.args[1]], true);
+    return ssa_store(reg_of, ins.result, "%rdx", asmcore.ssa_x0_forget(s));
+  }
   if (kind == ir.K_RET_WORD || kind == ir.K_CALL_WORD) {
     let reg = result_word_reg(r.ops[ins.imm].i32_imm);
     s = asmcore.ssa_x0_forget(s);
@@ -12345,7 +12363,7 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, r: ir
     return ssa_call(ins, reg_of, lp, s);
   }
   if (k == ssa.FLAT_OP) {
-    return ssa_flat_op(ins, reg_of, r, s);
+    return ssa_flat_op(ins, reg_of, r, fr.imm, s);
   }
   if (k == ssa.DYN_DISPATCH) {
     return ssa_dyn_dispatch(ins, reg_of, s);
