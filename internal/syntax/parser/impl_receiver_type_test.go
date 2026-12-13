@@ -11,15 +11,15 @@ func TestImplMethodReceiverOfAnotherTypeRejected(t *testing.T) {
 struct P { x: i32 }
 struct Q { y: string }
 impl Show for P { function (self: Q) show(): string { return "q"; } }`,
-			`4:29: the receiver of impl method "show" has type Q, but the impl is for P: write the receiver type as Self`},
+			`4:29: the receiver of impl method "show" has type Q, not the type P of its impl block: write the receiver type as Self`},
 		{"another-instance", `trait Size { function (self: Self) size(): i32; }
 struct Box[T] { v: T }
 impl[T] Size for Box[T] { function (own b: Box[i32]) size(): i32 { return 1; } }`,
-			`the receiver of impl method "size" has type Box[i32], but the impl is for Box[T]: write the receiver type as Self`},
+			`the receiver of impl method "size" has type Box[i32], not the type Box[T] of its impl block: write the receiver type as Self`},
 		{"array-of-self", `trait Size { function (self: Self) size(): i32; }
 struct P { x: i32 }
 impl Size for P { function (self: Self[]) size(): i32 { return 1; } }`,
-			`the receiver of impl method "size" has type P[], but the impl is for P: write the receiver type as Self`},
+			`the receiver of impl method "size" has type P[], not the type P of its impl block: write the receiver type as Self`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

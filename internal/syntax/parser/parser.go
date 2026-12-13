@@ -1145,7 +1145,7 @@ func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
 			recv := fn.Params[0]
 			if recv.Type.String() != implType.String() {
 				return nil, nil, p.errorfCode(recv.NamePos, "P001",
-					"the receiver of impl method %q has type %s, but the impl is for %s: write the receiver type as Self", fn.Name, recv.Type, implType)
+					"the receiver of impl method %q has type %s, not the type %s of its impl block: write the receiver type as Self", fn.Name, recv.Type, implType)
 			}
 			recv.Type = implType
 			fn.Receiver = &recv
