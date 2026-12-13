@@ -6,6 +6,7 @@ import "std/hex";
 import "std/net";
 import "std/option";
 import "std/video/frame";
+import "./discovery";
 import "./endpoint";
 import "./host";
 import "./link";
@@ -69,8 +70,34 @@ function serve(own p: peer.Peer, number: i32, format: frame.Format, picture: (i3
 // host. `secret` is the pairing secret, or empty for a host that accepts
 // no pairing. `pins` has the public keys of the clients that the host
 // keeps. With `sessions` above 0, the host stops after that number of
-// sessions.
-pub struct Settings { address: net.IpAddr, port: i32, key: u8[], secret: u8[], pins: u8[][], sessions: i32 }
+// sessions. With a `name` that is not empty, the host announces itself with
+// that name while it waits for a client (`discovery.fern`).
+pub struct Settings { address: net.IpAddr, port: i32, key: u8[], secret: u8[], pins: u8[][], sessions: i32, name: string }
+
+// The beacon of the host, or None when the host has no name or the group
+// refuses the socket. A host with no beacon accepts clients that know its
+// address.
+function beacon(s: Settings, name: string, port: i32, public_key: u8[]): Option[discovery.Beacon] {
+  if (s.name.len() == 0) {
+    return None;
+  }
+  let addrs: net.IpAddr[] = [];
+  if (!s.address.is_unspecified()) {
+    addrs = [s.address];
+  }
+  match (discovery.open(discovery.service(s.name, port, public_key, addrs))) {
+    Ok(b) => {
+      if (b.announce()) {
+        print("announced " + s.name);
+      }
+      return Some(b);
+    },
+    Err(why) => {
+      eprint(name + ": no announcement: " + why);
+      return None;
+    }
+  }
+}
 
 // Runs the host program `name`. `picture` gives the picture for a tick of
 // the picture clock, or None when the display did not change: then the host
@@ -100,12 +127,16 @@ pub function run(s: Settings, name: string, format: frame.Format, picture: (i32)
   print("listening " + bound.to_string());
   print("key " + hex.encode(id.public_key));
   ready(bound, id.public_key);
+  let found = beacon(s, name, bound, id.public_key);
   let pins = s.pins;
   let latest: u32[] = [];
   let done = 0;
   while (sessions == 0 || done < sessions) {
     let Some(l) = link.accept(listener) else {
       latest = picture(0).unwrap_or(latest);
+      if let Some(b) = found {
+        while (b.answer()) {}
+      }
       clock.sleep_millis(5i64);
       continue;
     };
@@ -118,6 +149,9 @@ pub function run(s: Settings, name: string, format: frame.Format, picture: (i32)
       print("paired " + hex.encode(pin));
       paired(pin);
     }
+  }
+  if let Some(b) = found {
+    discovery.close(b);
   }
   let closed = net.close(listener);
   return 0;

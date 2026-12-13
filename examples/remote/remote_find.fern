@@ -1,0 +1,37 @@
+// Shows the hosts that announce themselves on the local link.
+//
+//   remote_find [MILLISECONDS]
+//
+// It asks one time and waits 1000 milliseconds for the responses, or the
+// time that the argument gives. It prints one line for each host:
+//
+//   found NAME ADDRESS PORT KEY
+//
+// KEY is the public key that the host claims. A session with that host
+// checks the key.
+import "std/i32";
+import "./discovery";
+
+function main(): i32 {
+  let argv = args();
+  let millis = 1000;
+  if (argv.len() > 1) {
+    let Ok(n) = i32.parse_i32(argv[1]) else {
+      eprint("usage: remote_find [MILLISECONDS]");
+      return 2;
+    };
+    millis = n;
+  }
+  match (discovery.browse(millis as i64)) {
+    Ok(hosts) => {
+      for h in hosts {
+        print("found " + h.text());
+      }
+      return 0;
+    },
+    Err(why) => {
+      eprint("remote_find: " + why);
+      return 1;
+    }
+  }
+}
