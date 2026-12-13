@@ -28,6 +28,8 @@ The callback is a `@norc` function: it touches no heap and takes no lock, so it 
 
 The ring keeps the last samples that the device played: `recent` gives them, for a picture of the sound that plays now. After a flush, `recent` gives only the samples that the device played after it. `queued` gives the frames that the device did not play yet. Thus a player can show the time of the sound that plays now.
 
+The callback also counts its calls and keeps the largest number of frames that one call asked for. `callbacks` gives the two values.
+
 ## Contracts
 
 `Buffered.write_f32` converts normalized float PCM directly into the playback ring.
@@ -545,7 +547,7 @@ pub function (m: Music) write(samples: [i32], timeout_ms: i32): i32 {
 
 ### `buffered`
 
-A `Buffered` stream has the fields of a `Music` stream and the address of its ring. The ring has six words, then the samples. The two positions count samples from the start of the stream, so they only grow. The place of a sample in the ring is its position modulo the capacity.
+A `Buffered` stream has the fields of a `Music` stream and the address of its ring. The ring has eight words, then the samples. The two positions count samples from the start of the stream, so they only grow. The place of a sample in the ring is its position modulo the capacity.
 
 ```fern
 <<buffered>>=
@@ -571,7 +573,7 @@ pub function (m: Buffered) timestamp(): Option[Timestamp] {
   return read_timestamp(m.ptr);
 }
 
-// The ring: six words, then the samples as 16-bit values. WRITE_AT and
+// The ring: eight words, then the samples as 16-bit values. WRITE_AT and
 // READ_AT count samples from the start of the stream. Only the app writes
 // WRITE_AT and FLUSH_AT, and only the callback writes READ_AT and
 // HEARD_FROM_AT: the position of the first sample after the last flush.
@@ -587,7 +589,15 @@ const CHANNELS_AT: i32 = 32;
 
 const HEARD_FROM_AT: i32 = 40;
 
-const DATA_AT: i32 = 48;
+// Only the callback writes these two words: its calls, and the largest
+// `frames` of one call.
+const CALLS_AT: i32 = 48;
+
+const LARGEST_AT: i32 = 56;
+
+const DATA_AT: i32 = 64;
+
+pub struct Callbacks { calls: i64, largest_frames: i32 }
 
 // The frames of the samples that the device played, which the ring keeps
 // for `recent`.
@@ -637,6 +647,10 @@ function music_data(stream: usize, ring: usize, data: usize, frames: i32): i32 {
       k += 1i64;
     }
     __atomic_store_release(ring + READ_AT as usize, read + n);
+    if (frames as i64 > __load_i64(ring + LARGEST_AT as usize)) {
+      __atomic_store_release(ring + LARGEST_AT as usize, frames as i64);
+    }
+    __atomic_store_release(ring + CALLS_AT as usize, __load_i64(ring + CALLS_AT as usize) + 1i64);
     return 0;
   }
 }
@@ -646,7 +660,7 @@ function music_data(stream: usize, ring: usize, data: usize, frames: i32): i32 {
 function new_ring(samples: i32, channels: i32): usize {
   unsafe {
     let ring: usize = __alloc(DATA_AT + 2 * samples);
-    for at in [WRITE_AT, READ_AT, FLUSH_AT, HEARD_FROM_AT] {
+    for at in [WRITE_AT, READ_AT, FLUSH_AT, HEARD_FROM_AT, CALLS_AT, LARGEST_AT] {
       __store_i64(ring + at as usize, 0i64);
     }
     __store_i64(ring + CAPACITY_AT as usize, samples as i64);
@@ -800,6 +814,17 @@ pub function (m: Buffered) queued(): i32 {
   unsafe {
     let held = (__load_i64(m.ring + WRITE_AT as usize) - ring_next(m.ring)).max(0i64) as i32 / m.channels;
     return held + c_buffer_size(m.ptr).max(0);
+  }
+}
+
+// The calls of the data callback since the stream opened, and the largest
+// number of frames that one call asked for.
+pub function (m: Buffered) callbacks(): Callbacks {
+  if (m.ring == 0 as usize) {
+    return Callbacks { calls: 0i64, largest_frames: 0 };
+  }
+  unsafe {
+    return Callbacks { calls: __atomic_load_acquire(m.ring + CALLS_AT as usize), largest_frames: __atomic_load_acquire(m.ring + LARGEST_AT as usize) as i32 };
   }
 }
 

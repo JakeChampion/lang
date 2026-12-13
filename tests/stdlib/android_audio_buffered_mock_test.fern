@@ -30,6 +30,12 @@ function pulled(n: i32): string {
   return out.join(",");
 }
 
+// The calls of the callback and the largest frames of one call.
+function calls(m: audio.Buffered): string {
+  let c = m.callbacks();
+  return c.calls.to_string() + " " + c.largest_frames.to_string();
+}
+
 function joined(xs: i32[]): string {
   return xs.map((x: i32): string => x.to_string()).join(",");
 }
@@ -166,6 +172,9 @@ pub function main(): i32 {
   if (buffer_size() != 2400) {
     return 12;
   }
+  if (calls(m) != "0 0") {
+    return 39;
+  }
   // The device takes the samples on its own thread, in order.
   if (m.write([1, 2, 3, 4, 5, 6, 7, 8]) != 8 || m.queued() != 4 + 2400) {
     return 2;
@@ -206,6 +215,10 @@ pub function main(): i32 {
   if (pull(3) != 0 || pulled(6) != "100,101,102,103,104,105" || m.write([1, 2, 3, 4, 5, 6, 7, 8]) != 6) {
     return 10;
   }
+  // Five calls of the callback, the largest for four frames.
+  if (calls(m) != "5 4") {
+    return 40;
+  }
   if (m.device_id() != Some(73)) {
     return 16;
   }
@@ -217,6 +230,9 @@ pub function main(): i32 {
   }
   if (audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }.stream_format().is_some()) {
     return 15;
+  }
+  if (calls(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }) != "0 0") {
+    return 41;
   }
   m.close();
   if (closed() != 1) {
