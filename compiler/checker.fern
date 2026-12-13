@@ -178,27 +178,23 @@ function settled_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Typ
 // literals and arithmetic. An open float type there comes from a float literal
 // local, and an integer literal beside it takes that type.
 function float_place_tree(e: ast.Expr): boolean {
-  match (e) {
-    ast.ExprIdent(_) => {
-      return true;
-    },
-    ast.ExprFieldAccess(fa) => {
-      return float_place_tree(fa.obj);
-    },
-    ast.ExprIndex(ix) => {
-      return float_place_tree(ix.array);
-    },
-    ast.ExprUnary(u) => {
-      return (u.op == "-" || u.op == "+") && float_place_tree(u.operand);
-    },
-    ast.ExprBinary(b) => {
-      let arith = b.op == "+" || b.op == "-" || b.op == "*" || b.op == "/";
-      return arith && (float_place_tree(b.left) && (float_place_tree(b.right) || float_literal_tree(b.right)) || float_literal_tree(b.left) && float_place_tree(b.right));
-    },
-    _ => {
-      return false;
-    }
+  if let ast.ExprIdent(_) = e {
+    return true;
   }
+  if let ast.ExprFieldAccess(fa) = e {
+    return float_place_tree(fa.obj);
+  }
+  if let ast.ExprIndex(ix) = e {
+    return float_place_tree(ix.array);
+  }
+  if let ast.ExprUnary(u) = e {
+    return (u.op == "-" || u.op == "+") && float_place_tree(u.operand);
+  }
+  if let ast.ExprBinary(b) = e {
+    let arith = b.op == "+" || b.op == "-" || b.op == "*" || b.op == "/";
+    return arith && (float_place_tree(b.left) && (float_place_tree(b.right) || float_literal_tree(b.right)) || float_literal_tree(b.left) && float_place_tree(b.right));
+  }
+  return false;
 }
 
 function float_result(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
