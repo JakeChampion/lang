@@ -2304,10 +2304,7 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   s = terminate(test.s, ssa.t_brif(test.id, good, leave));
 
   let entry = s;
-  let gone = stmts(armed_cleanup(s), open(State { ...s, replaying: true }, leave, [pred]));
-  if (!gone.ok) {
-    return Value { s: gone, id: 0 };
-  }
+  let gone = open(s, leave, [pred]);
   let args: i32[] = [];
   if (gone_shape.types.len() == 1) {
     let carried = try_payload(gone, v.id, fnames[1], gone_shape.types[0], flayout);
@@ -2325,6 +2322,11 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
       return refused(gone, "try failure does not match the body's result");
     }
     args = [carried.id];
+  }
+  // The conversion is part of the returned value, so it runs before the cleanup.
+  gone = stmts(armed_cleanup(s), State { ...gone, replaying: true });
+  if (!gone.ok) {
+    return Value { s: gone, id: 0 };
   }
   let out = define(gone, if (rlayout == semrecords.layout_member()) { ssasem.variant_up() } else { ssasem.variant_new() }, args, 0, rnames[1], s.result);
   s = terminate(out.s, ssa.t_ret(out.id));
