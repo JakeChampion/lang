@@ -32,6 +32,7 @@ func TestSelfHostRoutesEveryNativeBuiltin(t *testing.T) {
 			routed[m[1]] = true
 		}
 		addLaneBuiltins(t, src, routed)
+		addCCallShims(t, src, routed)
 	}
 	// Default display builtins route to ordinary private runtime functions.
 	// Parse their actual bodies so a missing definition fails this gate.
