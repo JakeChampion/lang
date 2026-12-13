@@ -12413,6 +12413,11 @@ function composite_lits_fit(e: ast.Expr, to: typeinfo.Type, s: Scope): boolean {
   let typeinfo.TypeStruct(ts) = to else {
     return true;
   };
+  return struct_lit_fits(sl, ts, s);
+}
+
+function struct_lit_fits(sl: ast.ExprStructLit, ts: typeinfo.TypeStruct, s: Scope): boolean {
+  let e: ast.Expr = ast.ExprStructLit(sl);
   let Some(sig) = s.lookup_struct(sl.type_name) else {
     return true;
   };
@@ -46848,46 +46853,11 @@ function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
     return (lit_marker(k), lit_link(st, ids.append(k)), true);
   }
   if let ast.ExprTuple(t) = e {
-    if (mixed_literal_parts(t.elements)) {
-      return (check_expr(e, lit_typed_scope(s, st)), st, false);
-    }
-    let elems: typeinfo.Type[] = [];
-    let any = false;
-    for el in t.elements {
-      let (ty, next, found) = lit_composite_local(el, s, st);
-      st = next;
-      any = any || found;
-      elems = elems.append(ty);
-    }
-    return (t_tuple(elems), st, any);
+    return lit_composite_tuple(t, s, st);
   }
   if let ast.ExprArray(a) = e {
-    let joined = array_elem_type_of(check_expr(ast.ExprArray(a), s));
     if (a.elements.len() > 0 && !mixed_literal_parts(a.elements)) {
-      let st0 = st;
-      let (elem, next, any) = lit_composite_local(a.elements[0], s, st);
-      st = next;
-      for i in 1..a.elements.len() {
-        let (ty, more, found) = lit_composite_local(a.elements[i], s, st);
-        st = more;
-        if (unit_union(ty) || unit_union(elem)) {
-          any = any || found;
-          st = lit_type_link(elem, ty, st);
-          elem = lit_bound_args(elem, ty);
-          continue;
-        }
-        if (!lit_parts_agree(elem, ty)) {
-          return (check_expr(e, lit_typed_scope(s, st0)), st0, false);
-        }
-        if (lit_free(ty) && !type_contains_unknown(joined)) {
-          ty = joined;
-        }
-        st = lit_type_link(elem, ty, st);
-      }
-      if (!lit_args_bound(elem)) {
-        return (check_expr(e, lit_typed_scope(s, st)), st, false);
-      }
-      return (t_array(elem), st, any);
+      return lit_composite_array(a, s, st);
     }
   }
   if let ast.ExprCall(c) = e {
@@ -46895,16 +46865,66 @@ function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
     if (step && lit_array_rooted(recv)) {
       let (whole, next, any) = lit_composite_local(recv, s, lit_step_index(c, s, st));
       if let typeinfo.TypeArray(ra) = whole {
-        if (lit_float_in_int(ra.elem, arg, next)) {
-          return (whole, next, any);
-        }
-        let (part, more, found) = lit_composite_local(arg, s, next);
-        let linked = lit_type_link(ra.elem, part, more);
-        return (whole, LitInfer { ...linked, pargs: linked.pargs.append(lit_arg_site(c, LIT_STEP_RECV)), ptypes: linked.ptypes.append(whole) }, any || found);
+        return lit_composite_step(c, whole, ra.elem, arg, s, next, any);
       }
     }
   }
   return (check_expr(e, lit_typed_scope(s, st)), st, false);
+}
+
+function lit_composite_tuple(t: ast.ExprTuple, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  if (mixed_literal_parts(t.elements)) {
+    return (check_expr(ast.ExprTuple(t), lit_typed_scope(s, st)), st, false);
+  }
+  let elems: typeinfo.Type[] = [];
+  let any = false;
+  for el in t.elements {
+    let (ty, next, found) = lit_composite_local(el, s, st);
+    st = next;
+    any = any || found;
+    elems = elems.append(ty);
+  }
+  return (t_tuple(elems), st, any);
+}
+
+function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  let e: ast.Expr = ast.ExprArray(a);
+  let joined = array_elem_type_of(check_expr(e, s));
+  let st0 = st;
+  let (elem, next, any) = lit_composite_local(a.elements[0], s, st);
+  st = next;
+  for i in 1..a.elements.len() {
+    let (ty, more, found) = lit_composite_local(a.elements[i], s, st);
+    st = more;
+    if (unit_union(ty) || unit_union(elem)) {
+      any = any || found;
+      st = lit_type_link(elem, ty, st);
+      elem = lit_bound_args(elem, ty);
+      continue;
+    }
+    if (!lit_parts_agree(elem, ty)) {
+      return (check_expr(e, lit_typed_scope(s, st0)), st0, false);
+    }
+    if (lit_free(ty) && !type_contains_unknown(joined)) {
+      ty = joined;
+    }
+    st = lit_type_link(elem, ty, st);
+  }
+  if (!lit_args_bound(elem)) {
+    return (check_expr(e, lit_typed_scope(s, st)), st, false);
+  }
+  return (t_array(elem), st, any);
+}
+
+// lit_composite_step links the part that an append or a with call adds to
+// the element type of the literal array it steps.
+function lit_composite_step(c: ast.ExprCall, whole: typeinfo.Type, elem: typeinfo.Type, arg: ast.Expr, s: Scope, st: LitInfer, any: boolean): (typeinfo.Type, LitInfer, boolean) {
+  if (lit_float_in_int(elem, arg, st)) {
+    return (whole, st, any);
+  }
+  let (part, more, found) = lit_composite_local(arg, s, st);
+  let linked = lit_type_link(elem, part, more);
+  return (whole, LitInfer { ...linked, pargs: linked.pargs.append(lit_arg_site(c, LIT_STEP_RECV)), ptypes: linked.ptypes.append(whole) }, any || found);
 }
 
 // lit_value_composite gives the type of a value `if`, `match` or block whose
@@ -47655,24 +47675,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       return (s.bind(v.name, lit_marker(k)), lit_link(nst, ids.append(k)));
     },
     ast.StmtAssign(a) => {
-      let target_type = s.lookup(a.target);
-      let tk = lit_id(target_type);
-      if (tk < 0) {
-        return (s, lit_demand(a.value, target_type, s, st));
-      }
-      let (seed2, ids2, ast2) = lit_seed(a.value, s, st);
-      if (seed2) {
-        let marked = lit_call_literals(a.value, s, ast2, tk);
-        if (parser.is_value_local_name(a.target) && value_leaf_any(a.value, float_literal_tree)) {
-          marked = lit_mark_float(marked, tk);
-        }
-        return (s, lit_link(marked, lit_not_wide(ids2).append(tk)));
-      }
-      let walked = lit_expr(a.value, s, st);
-      if (parser.is_value_local_name(a.target)) {
-        return (s, lit_fix_arm(walked, tk, check_expr(a.value, s)));
-      }
-      return (s, lit_fix(walked, [tk], check_expr(a.value, s)));
+      return (s, lit_assign(a, s, st));
     },
     ast.StmtReturn(r) => {
       return (s, lit_demand(r.value, s.ret_type, s, st));
@@ -47712,6 +47715,27 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       return (s, st);
     }
   }
+}
+
+function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
+  let target_type = s.lookup(a.target);
+  let tk = lit_id(target_type);
+  if (tk < 0) {
+    return lit_demand(a.value, target_type, s, st);
+  }
+  let (seed, ids, seeded) = lit_seed(a.value, s, st);
+  if (seed) {
+    let marked = lit_call_literals(a.value, s, seeded, tk);
+    if (parser.is_value_local_name(a.target) && value_leaf_any(a.value, float_literal_tree)) {
+      marked = lit_mark_float(marked, tk);
+    }
+    return lit_link(marked, lit_not_wide(ids).append(tk));
+  }
+  let walked = lit_expr(a.value, s, st);
+  if (parser.is_value_local_name(a.target)) {
+    return lit_fix_arm(walked, tk, check_expr(a.value, s));
+  }
+  return lit_fix(walked, [tk], check_expr(a.value, s));
 }
 
 function lit_enum_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer) {
