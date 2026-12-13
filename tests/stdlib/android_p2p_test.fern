@@ -1,0 +1,80 @@
+import "std/android/p2p";
+import "std/test";
+
+function peer(name: string, address: string, status: i32): p2p.Peer {
+  return p2p.Peer { name: name, address: address, status: status };
+}
+
+function shown(list: p2p.Peer[]): string {
+  let out: string[] = [];
+  for p in list {
+    out = out.append(p.status.to_string() + "|" + p.address + "|" + p.name);
+  }
+  return out.join(" ; ");
+}
+
+function round_trip(list: p2p.Peer[]): p2p.Peer[] {
+  let text = "";
+  for p in list {
+    text += p2p.peer_line(p);
+  }
+  return p2p.peers_of(text);
+}
+
+// Each peer comes back with its status, its address and its name.
+function test_peers_round_trip(): test.TestOutcome {
+  let list = [peer("Pixel 8", "02:00:00:00:00:01", 3), peer("Galaxy", "02:00:00:00:00:02", 1), peer("", "02:00:00:00:00:03", 0)];
+  return test.assert_eq(shown(round_trip(list)), shown(list));
+}
+
+// A tab or a newline in a name does not split the record.
+function test_a_name_with_a_tab_or_a_newline(): test.TestOutcome {
+  let list = [peer("a\tb", "02:00:00:00:00:01", 3), peer("line 1\nline 2", "02:00:00:00:00:02", 3), peer("\t\n", "02:00:00:00:00:03", 4)];
+  let back = round_trip(list);
+  if (back.len() != 3) {
+    return test.fail("a name split the record into " + back.len().to_string() + " peers");
+  }
+  return test.assert_eq(back[0].name + "|" + back[1].name + "|" + back[2].name + "|" + back[2].address, "a\tb|line 1\nline 2|\t\n|02:00:00:00:00:03");
+}
+
+// Percent signs, plus signs and UTF-8 in a name come back as they were.
+function test_a_name_with_escapes_and_utf8(): test.TestOutcome {
+  let list = [peer("100%AB", "x", 3), peer("a+b c", "y", 3), peer("Café ☕", "z", 3)];
+  return test.assert_eq(shown(round_trip(list)), shown(list));
+}
+
+// The text of no peers gives no peers, and a short line or a status that
+// is not one digit does not stop the parse.
+function test_peers_of_bad_text(): test.TestOutcome {
+  let got = shown(p2p.peers_of("")) + " / " + shown(p2p.peers_of("3\tonly\n\n12\t02:00:00:00:00:01\tbig\n-1\t02:00:00:00:00:02\tneg\n2\t02:00:00:00:00:03\tok"));
+  return test.assert_eq(got, " / 4|02:00:00:00:00:01|big ; 4|02:00:00:00:00:02|neg ; 2|02:00:00:00:00:03|ok");
+}
+
+function group_shown(g: p2p.Group): string {
+  return g.formed.to_string() + " " + g.owner.to_string() + " " + g.owner_address;
+}
+
+// A group comes back with its state and the address of its owner.
+function test_group_round_trip(): test.TestOutcome {
+  let got: string[] = [];
+  for g in [p2p.Group { formed: true, owner: true, owner_address: "192.168.49.1" }, p2p.Group { formed: true, owner: false, owner_address: "192.168.49.1" }, p2p.Group { formed: false, owner: false, owner_address: "" }] {
+    got = got.append(group_shown(p2p.group_of(p2p.group_line(g))));
+  }
+  return test.assert_eq(got.join(" | "), "true true 192.168.49.1 | true false 192.168.49.1 | false false ");
+}
+
+// Text with too few fields is no group.
+function test_group_of_bad_text(): test.TestOutcome {
+  return test.assert_eq(group_shown(p2p.group_of("")) + "|" + group_shown(p2p.group_of("1\t1")), "false false |false false ");
+}
+
+function main(): i32 {
+  let suite = test.new("Android Wi-Fi Direct records");
+  suite = suite.it("peers come back from their lines", test_peers_round_trip);
+  suite = suite.it("a name with a tab or a newline", test_a_name_with_a_tab_or_a_newline);
+  suite = suite.it("a name with escapes and UTF-8", test_a_name_with_escapes_and_utf8);
+  suite = suite.it("bad peer text", test_peers_of_bad_text);
+  suite = suite.it("a group comes back from its text", test_group_round_trip);
+  suite = suite.it("bad group text", test_group_of_bad_text);
+  return suite.finish();
+}
