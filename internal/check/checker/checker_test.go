@@ -5305,6 +5305,10 @@ impl It for B { type Item = i32; type Extra = i32; function (self: Self) next():
 function main(): i32 { return 0; }`, "does not declare"},
 		{`trait It { type Item; function (self: Self) next(): Self::Item; }
 struct B { v: i32 }
+impl It for B { type Item = i32; type Item = i32; function (self: Self) next(): Self::Item { return self.v; } }
+function main(): i32 { return 0; }`, `binds associated type "Item" more than once`},
+		{`trait It { type Item; function (self: Self) next(): Self::Item; }
+struct B { v: i32 }
 impl It for B { type Item = i32; function (self: Self) next(): Self::Item { return self.v; } }
 function take(x: dyn It): i32 { return 0; }
 function main(): i32 { return 0; }`, "is not pinned"},

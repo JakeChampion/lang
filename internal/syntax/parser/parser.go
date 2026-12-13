@@ -1067,6 +1067,10 @@ func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
 			if id.AssocTypeBindings == nil {
 				id.AssocTypeBindings = map[string]ast.Type{}
 			}
+			if _, bound := id.AssocTypeBindings[atName.Text]; bound {
+				id.AssocTypeRebound = append(id.AssocTypeRebound, atName.Text)
+				continue
+			}
 			id.AssocTypeBindings[atName.Text] = ast.SubstSelf(atType, implType)
 			continue
 		}

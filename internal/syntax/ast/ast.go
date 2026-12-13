@@ -2258,6 +2258,7 @@ type ImplDecl struct {
 	Bounds            map[string][]string
 	BoundArgs         map[string][][]Type
 	AssocTypeBindings map[string]Type
+	AssocTypeRebound  []string // each associated type that the impl binds again
 	SourceModule      string
 	Methods           []*FuncDecl
 }

@@ -38942,6 +38942,11 @@ function e021_diags(mod: parser.Module): util.Diag[] {
             out = out.append(dg_at("E021", "impl of " + im.trait_name + " for " + im_base + " must bind associated type \"" + at_req + "\" (`type " + at_req + " = …;`)", im.line, im.col));
           }
         }
+        for ai in 0..im.assoc_names.len() {
+          if (util.index_of_str(im.assoc_names, im.assoc_names[ai]) < ai) {
+            out = out.append(dg_at("E021", "impl of " + im.trait_name + " for " + im_base + " binds associated type \"" + im.assoc_names[ai] + "\" more than once", im.line, im.col));
+          }
+        }
         for at_bound in im.assoc_names {
           if (!name_in(at_bound, trait_req.assoc_types)) {
             out = out.append(dg_at("E021", "impl of " + im.trait_name + " for " + im_base + " binds associated type \"" + at_bound + "\" which the trait does not declare", im.line, im.col));

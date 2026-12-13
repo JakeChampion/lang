@@ -2883,6 +2883,11 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			for _, at := range td2.AssocTypes {
 				declared[at] = true
 			}
+			for _, name := range impl.AssocTypeRebound {
+				c.errfCode(impl.P, "E021", "impl of %s for %s binds associated type %q more than once",
+					demangle(impl.Trait), demangle(typeName), name)
+				conforms = false
+			}
 			for name := range impl.AssocTypeBindings {
 				if !declared[name] {
 					c.errfCode(impl.P, "E021", "impl of %s for %s binds associated type %q which the trait does not declare",
