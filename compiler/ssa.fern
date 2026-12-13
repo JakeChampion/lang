@@ -1030,7 +1030,7 @@ function cold_blocks_with_dominators(f: SFunc, at: i32[], idom: i32[]): boolean[
   }
   for bi in 0..n {
     for which in 0..edge_count(f.blocks[bi].term) {
-      let tgt = distinct_successor_position(at, f.blocks[bi].term, which);
+      let tgt = position_of(at, successor_id(f.blocks[bi].term, which));
       if (tgt >= 0 && tgt <= bi) {
         for k in tgt..=bi {
           if (bi - tgt < span[k]) {
@@ -1128,7 +1128,7 @@ function postorder(f: SFunc, at: i32[], entry: i32): i32[] {
     let which = next[top];
     if (which < edge_count(f.blocks[b].term)) {
       next = next.with(top, which + 1);
-      let s = distinct_successor_position(at, f.blocks[b].term, which);
+      let s = position_of(at, successor_id(f.blocks[b].term, which));
       if (s >= 0 && !seen[s]) {
         seen = seen.with(s, true);
         stack = stack.with(depth, s);
@@ -1638,7 +1638,7 @@ function furthest_latches(f: SFunc, at: i32[]): i32[] {
   let latch = util.minus_ones(f.blocks.len());
   for bi in 0..f.blocks.len() {
     for which in 0..edge_count(f.blocks[bi].term) {
-      let tgt = distinct_successor_position(at, f.blocks[bi].term, which);
+      let tgt = position_of(at, successor_id(f.blocks[bi].term, which));
       if (tgt >= 0 && tgt <= bi && bi > latch[tgt]) {
         latch = latch.with(tgt, bi);
       }
@@ -6175,7 +6175,7 @@ pub function refreshed_preds(f: SFunc): SBlock[] {
   i = 0;
   while (i < f.blocks.len()) {
     for which in 0..edge_count(f.blocks[i].term) {
-      let s = distinct_successor_position(at, f.blocks[i].term, which);
+      let s = position_of(at, successor_id(f.blocks[i].term, which));
       if (s >= 0 && !has_pred(preds[s], f.blocks[i].id)) {
         preds = preds.with(s, preds[s].append(f.blocks[i].id));
       }
