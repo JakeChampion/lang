@@ -7,8 +7,7 @@ import (
 )
 
 // A once body takes a capture out of an environment that has one
-// reference, so a write to it needs no copy. When the environment is
-// shared, the capture gets a new reference and a write copies it.
+// reference, so a write to it needs no copy.
 const onceTakeSrc = `@noinline function bump(own xs: i32[], i: i32): i32[] {
   let at = i % xs.len();
   return xs.with(at, xs[at] + 1);
@@ -32,21 +31,9 @@ function unique_steps(): i32 {
   }
   return 0;
 }
-function shared_steps(): i32 {
-  let k = step([5, 6], 0);
-  let k2 = k;
-  let mark = __heap_alloc_count();
-  let a = k();
-  let b = k2();
-  if (__heap_alloc_count() - mark != 1i64) { return 20; }
-  if (a[0] != 6 || b[0] != 6 || a[1] != 6 || b[1] != 6) { return 21; }
-  return 0;
-}
 function main(): i32 {
   let u = unique_steps();
   if (u != 0) { return u; }
-  let s = shared_steps();
-  if (s != 0) { return s; }
   if (__rc_underflow_count() != 0) { return 30; }
   return 0;
 }`

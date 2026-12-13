@@ -15,7 +15,8 @@ function main(): i32 {
         acc = acc + g[0][0].x;
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -29,7 +30,8 @@ func arrOf3DBumpSrc(n string) string {
         acc = acc + g[0][0][1];
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -48,10 +50,10 @@ function main(): i32 {
     return __rc_underflow_count();
 }`
 
-func runArrOfRc(t *testing.T, run func(*testing.T, string) int, requireNonZero bool) {
+func runArrOfRc(t *testing.T, run func(*testing.T, string) (string, int), requireNonZero bool) {
 	for name, src := range map[string]func(string) string{"struct[][]": arrOfStructBumpSrc, "i32[][][]": arrOf3DBumpSrc} {
-		small := run(t, src("50"))
-		large := run(t, src("5000"))
+		small := heapWorkingSet(t, run, src("50"))
+		large := heapWorkingSet(t, run, src("5000"))
 		if small != large {
 			t.Errorf("%s bump should be bounded (inner reclaim): N=50 -> %d, N=5000 -> %d", name, small, large)
 		}
@@ -62,21 +64,21 @@ func runArrOfRc(t *testing.T, run func(*testing.T, string) int, requireNonZero b
 }
 
 func TestX86_64ArrayOfRcReclaim(t *testing.T) {
-	runArrOfRc(t, mustRunX86_64FreeOn, false)
+	runArrOfRc(t, compileAndRunX86_64FreeOn, false)
 	if _, code := compileAndRunX86_64FreeOn(t, arrOfRcUnderflowSrc); code != 0 {
 		t.Errorf("array-of-rc reclaim: code=%d (999=value mismatch, >0=over-release)", code)
 	}
 }
 
 func TestArm64ArrayOfRcReclaim(t *testing.T) {
-	runArrOfRc(t, mustRunArm64FreeOn, false)
+	runArrOfRc(t, compileAndRunArm64FreeOn, false)
 	if _, code := compileAndRunArm64FreeOn(t, arrOfRcUnderflowSrc); code != 0 {
 		t.Errorf("array-of-rc reclaim: code=%d", code)
 	}
 }
 
 func TestWASMArrayOfRcReclaim(t *testing.T) {
-	runArrOfRc(t, runWasm, true)
+	runArrOfRc(t, runWasmOutput, true)
 	if got := runWasm(t, arrOfRcUnderflowSrc); got != 0 {
 		t.Errorf("array-of-rc reclaim: got %d", got)
 	}

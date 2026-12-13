@@ -171,3 +171,48 @@ func settledBranchJoin(a, b ast.Type) ast.Type {
 	}
 	return scalarNumericJoin(a, b)
 }
+
+// widenOpenGenericCalls gives i64 to each type argument that nothing in the
+// function settled, when a literal bound to it does not fit i32.
+func (c *checker) widenOpenGenericCalls(body *ast.Block) {
+	if body == nil {
+		return
+	}
+	ast.Walk(body, func(n ast.Node) bool {
+		if call, ok := n.(*ast.Call); ok {
+			c.widenGenericCallByLiterals(call)
+		}
+		return true
+	})
+}
+
+// wideLiteralTypeArgs gives i64 to each open integer type argument that an
+// argument too wide for i32 binds. The bounds of the call are checked at the
+// type that literal computes at.
+func (c *checker) wideLiteralTypeArgs(fn *ast.FuncDecl, callArgs []ast.Expr, args []ast.Type, sub map[string]ast.Type) ([]ast.Type, map[string]ast.Type) {
+	out, outSub := args, sub
+	for i, tp := range fn.TypeParams {
+		if i >= len(args) || !isPolymorphicNumeric(args[i]) {
+			continue
+		}
+		wide := false
+		for j, p := range fn.Params {
+			if pt, ok := p.Type.(ast.ParamType); ok && pt.Name == tp && j < len(callArgs) {
+				wide = wide || c.unsettledIntLitExceeds(callArgs[j], false, i32Type)
+			}
+		}
+		if !wide {
+			continue
+		}
+		if &out[0] == &args[0] {
+			out = append([]ast.Type(nil), args...)
+			outSub = make(map[string]ast.Type, len(sub))
+			for k, v := range sub {
+				outSub[k] = v
+			}
+		}
+		out[i] = i64Type
+		outSub[tp] = i64Type
+	}
+	return out, outSub
+}

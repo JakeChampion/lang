@@ -47,7 +47,8 @@ func threadedStringAccumulatorBumpSrc(n string) string {
     let acc: i32 = 0;
     while (r < ` + n + `) { acc = acc + round_put() + round_fresh() + round_take(); r = r + 1; }
     if (acc != 0) { return 99; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -63,8 +64,8 @@ func TestX86_64ThreadedStringAccumulatorReclaim(t *testing.T) {
 	if allocs != frees || live != 0 {
 		t.Errorf("threaded string accumulator leaks: allocs=%d frees=%d live_bytes=%d, want balanced / 0", allocs, frees, live)
 	}
-	small := mustRunX86_64FreeOn(t, threadedStringAccumulatorBumpSrc("20"))
-	large := mustRunX86_64FreeOn(t, threadedStringAccumulatorBumpSrc("400"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, threadedStringAccumulatorBumpSrc("20"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, threadedStringAccumulatorBumpSrc("400"))
 	if small != large {
 		t.Errorf("accumulator bump should be flat in rounds: 20 -> %d, 400 -> %d", small, large)
 	}
@@ -82,16 +83,16 @@ func TestArm64ThreadedStringAccumulatorReclaim(t *testing.T) {
 	if allocs != frees || live != 0 {
 		t.Errorf("threaded string accumulator leaks: allocs=%d frees=%d live_bytes=%d, want balanced / 0", allocs, frees, live)
 	}
-	small := mustRunArm64FreeOn(t, threadedStringAccumulatorBumpSrc("20"))
-	large := mustRunArm64FreeOn(t, threadedStringAccumulatorBumpSrc("400"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, threadedStringAccumulatorBumpSrc("20"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, threadedStringAccumulatorBumpSrc("400"))
 	if small != large {
 		t.Errorf("accumulator bump should be flat in rounds: 20 -> %d, 400 -> %d", small, large)
 	}
 }
 
 func TestWASMThreadedStringAccumulatorReclaim(t *testing.T) {
-	small := runWasm(t, threadedStringAccumulatorBumpSrc("20"))
-	large := runWasm(t, threadedStringAccumulatorBumpSrc("400"))
+	small := heapWorkingSet(t, runWasmOutput, threadedStringAccumulatorBumpSrc("20"))
+	large := heapWorkingSet(t, runWasmOutput, threadedStringAccumulatorBumpSrc("400"))
 	if small != large {
 		t.Errorf("accumulator bump should be flat in rounds: 20 -> %d, 400 -> %d", small, large)
 	}

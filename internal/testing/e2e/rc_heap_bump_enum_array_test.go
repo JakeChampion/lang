@@ -17,7 +17,8 @@ function main(): i32 {
         i = i + 1;
     }
     if (acc < 0) { return -1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -88,8 +89,8 @@ func TestArm64EnumArrayReclaim(t *testing.T) {
 }
 
 func TestWASMEnumArrayReclaim(t *testing.T) {
-	small := runWasm(t, enumArrBumpSrc("50"))
-	large := runWasm(t, enumArrBumpSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, enumArrBumpSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, enumArrBumpSrc("5000"))
 	if small != large {
 		t.Errorf("enum-array bump should be bounded (payload reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}

@@ -17,24 +17,25 @@ func literalAllocBumpSrc(n string) string {
         i = i + 1;
     }
     if (acc < 0) { return -1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
 func TestX86_64LiteralAllocReclaim(t *testing.T) {
-	if s, l := mustRunX86_64FreeOn(t, literalAllocBumpSrc("5000")), mustRunX86_64FreeOn(t, literalAllocBumpSrc("50000")); s != l {
+	if s, l := heapWorkingSet(t, compileAndRunX86_64FreeOn, literalAllocBumpSrc("5000")), heapWorkingSet(t, compileAndRunX86_64FreeOn, literalAllocBumpSrc("50000")); s != l {
 		t.Errorf("literal-sized temp bump should be bounded: N=5000 -> %d, N=50000 -> %d", s, l)
 	}
 }
 
 func TestArm64LiteralAllocReclaim(t *testing.T) {
-	if s, l := mustRunArm64FreeOn(t, literalAllocBumpSrc("5000")), mustRunArm64FreeOn(t, literalAllocBumpSrc("50000")); s != l {
+	if s, l := heapWorkingSet(t, compileAndRunArm64FreeOn, literalAllocBumpSrc("5000")), heapWorkingSet(t, compileAndRunArm64FreeOn, literalAllocBumpSrc("50000")); s != l {
 		t.Errorf("literal-sized temp bump should be bounded: N=5000 -> %d, N=50000 -> %d", s, l)
 	}
 }
 
 func TestWASMLiteralAllocReclaim(t *testing.T) {
-	s, l := runWasm(t, literalAllocBumpSrc("5000")), runWasm(t, literalAllocBumpSrc("50000"))
+	s, l := heapWorkingSet(t, runWasmOutput, literalAllocBumpSrc("5000")), heapWorkingSet(t, runWasmOutput, literalAllocBumpSrc("50000"))
 	if s != l {
 		t.Errorf("literal-sized temp bump should be bounded: N=5000 -> %d, N=50000 -> %d", s, l)
 	}

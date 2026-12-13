@@ -68,26 +68,21 @@ function main(): i32 {
     if (sn.n != 1000 || sf.n != 1000) { return 254; }
     let extra: i32 = ((b1 - b0) - (b2 - b1)) / 64;
     if (extra < 0) { extra = 0; }
-    if (extra > 250) { extra = 250; }
-    return extra;
+    print(extra.to_string());
+    return 0;
 }`
 
-func assertNestedFieldArgFlat(t *testing.T, backend string, out string, code int) {
+func assertNestedFieldArgFlat(t *testing.T, backend string, extra int) {
 	t.Helper()
-	if code == 254 {
-		t.Fatalf("%s: value check failed: %s", backend, out)
-	}
-	if code > 4 {
-		t.Errorf("%s: two-level field-read argument leaks %d extra 64-byte units over 1000 iterations (want <= 4): %s", backend, code, out)
+	if extra > 4 {
+		t.Errorf("%s: two-level field-read argument leaks %d extra 64-byte units over 1000 iterations (want <= 4)", backend, extra)
 	}
 }
 
 func TestX86_64NestedFieldArgBindingReclaim(t *testing.T) {
-	out, code := compileAndRunX86_64FreeOn(t, nestedFieldArgSrc)
-	assertNestedFieldArgFlat(t, "x86-64-linux", out, code)
+	assertNestedFieldArgFlat(t, "x86-64-linux", heapWorkingSet(t, compileAndRunX86_64FreeOn, nestedFieldArgSrc))
 }
 
 func TestArm64NestedFieldArgBindingReclaim(t *testing.T) {
-	out, code := compileAndRunArm64FreeOn(t, nestedFieldArgSrc)
-	assertNestedFieldArgFlat(t, "arm64-linux", out, code)
+	assertNestedFieldArgFlat(t, "arm64-linux", heapWorkingSet(t, compileAndRunArm64FreeOn, nestedFieldArgSrc))
 }

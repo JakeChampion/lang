@@ -54,11 +54,12 @@ function main(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     while (i < ` + n + `) { let u: i32 = total(inc(build(5))); i = i + 1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 	}
-	small := runWasm(t, bump("1000"))
-	large := runWasm(t, bump("10000"))
+	small := heapWorkingSet(t, runWasmOutput, bump("1000"))
+	large := heapWorkingSet(t, runWasmOutput, bump("10000"))
 	if small != large {
 		t.Errorf("consuming tree traversal should be bounded: N=1000 -> %d, N=10000 -> %d", small, large)
 	}

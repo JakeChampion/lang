@@ -14,13 +14,14 @@ func heapBumpStrLiteralAccumSrc(n string) string {
         s = p + "!";
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
 func TestWASMHeapBumpStrLiteralAccumBounded(t *testing.T) {
-	small := runWasm(t, heapBumpStrLiteralAccumSrc("20000"))
-	large := runWasm(t, heapBumpStrLiteralAccumSrc("80000"))
+	small := heapWorkingSet(t, runWasmOutput, heapBumpStrLiteralAccumSrc("20000"))
+	large := heapWorkingSet(t, runWasmOutput, heapBumpStrLiteralAccumSrc("80000"))
 	if small != large {
 		t.Errorf("literal-init string accumulator should reclaim (bounded bump): N=20000 -> %d, N=80000 -> %d (a leak grows ~4x with N)", small, large)
 	}

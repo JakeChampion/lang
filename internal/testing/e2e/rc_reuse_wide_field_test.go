@@ -60,11 +60,12 @@ function main(): i32 {
         i = i + 1;
     }
     if (p.n < 1) { return 0 - 1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 	}
-	small := runWasm(t, bump("2000"))
-	large := runWasm(t, bump("20000"))
+	small := heapWorkingSet(t, runWasmOutput, bump("2000"))
+	large := heapWorkingSet(t, runWasmOutput, bump("20000"))
 	if small != large {
 		t.Errorf("wide-field self-overwrite should be in-place (bounded): N=2000 -> %d, N=20000 -> %d", small, large)
 	}

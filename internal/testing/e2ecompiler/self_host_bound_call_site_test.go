@@ -60,8 +60,11 @@ var boundCallSiteCases = []struct {
 		"trait Shout { function (self: Self) shout(): string; }\nimpl Shout for string { function (self: Self) shout(): string { return self + \"!\"; } }\nfunction loud[T: Shout](x: T): string { return x.shout(); }\nfunction main(): i32 { let o: string = \"ab\" + \"cd\"; let s: str = slice_unchecked(o, 1, 3); return loud(s).len() + loud(o).len(); }\n",
 		nil},
 	{"generic-into-generic-ok",
-		"import \"core/cmp\";\nfunction need[T: cmp.Eq](a: T): i32 { return 1; }\nfunction outer[U](x: U): i32 { return need(x); }\nfunction main(): i32 { return 0; }\n",
+		"import \"core/cmp\";\nfunction need[T: cmp.Eq](a: T): i32 { return 1; }\nfunction outer[U: cmp.Eq](x: U): i32 { return need(x); }\nfunction main(): i32 { return 0; }\n",
 		nil},
+	{"generic-into-generic-without-the-bound",
+		"import \"core/cmp\";\nfunction need[T: cmp.Eq](a: T): i32 { return 1; }\nfunction outer[U](x: U): i32 { return need(x); }\nfunction main(): i32 { return 0; }\n",
+		[]string{"3:43 type argument T = U does not implement trait cmp.Eq required by need: add the bound [U: cmp.Eq]"}},
 	{"unknown-trait-in-bound",
 		"function need[T: Bogus](a: T): i32 { return 1; }\nfunction need2[T: zz.Bogus](a: T): i32 { return 1; }\nfunction main(): i32 { return need(3) + need2(4); }\n",
 		[]string{

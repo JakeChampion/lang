@@ -1,0 +1,70 @@
+// A dyn call to a method with `own` operands gives each operand to the
+// implementation of the concrete type, as a static call does.
+import "std/i32";
+import "std/i64";
+import "std/f64";
+
+struct Buf { name: string, xs: i32[] }
+enum Shape { Dot(string), Line(i32[]) }
+
+trait Sink {
+  function (own s: Self) drain(own extra: i32[]): string;
+  function (s: Self) peek(): string;
+}
+
+impl Sink for Buf {
+  function (own s: Self) drain(own extra: i32[]): string {
+    return s.name + ":" + (s.xs.len() + extra.len()).to_string();
+  }
+  function (s: Self) peek(): string { return s.name; }
+}
+
+impl Sink for Shape {
+  function (own s: Self) drain(own extra: i32[]): string {
+    match (s) {
+      Dot(n) => { return n + ":" + extra.len().to_string(); },
+      Line(xs) => { return "line:" + (xs.len() + extra.len()).to_string(); }
+    }
+  }
+  function (s: Self) peek(): string { return "shape"; }
+}
+
+impl Sink for i32 {
+  function (own s: Self) drain(own extra: i32[]): string { return "i32:" + (s + extra.len()).to_string(); }
+  function (s: Self) peek(): string { return "i32"; }
+}
+
+impl Sink for i64 {
+  function (own s: Self) drain(own extra: i32[]): string { return "i64:" + (s * 3).to_string(); }
+  function (s: Self) peek(): string { return "i64"; }
+}
+
+impl Sink for f64 {
+  function (own s: Self) drain(own extra: i32[]): string { return "f64:" + (s * 2.0).to_string(); }
+  function (s: Self) peek(): string { return "f64"; }
+}
+
+impl Sink for boolean {
+  function (own s: Self) drain(own extra: i32[]): string { return if (s) { "yes" } else { "no" }; }
+  function (s: Self) peek(): string { return "boolean"; }
+}
+
+function run(own d: dyn Sink, n: i32): string {
+  let p = d.peek();
+  let extra: i32[] = [];
+  for i in 0..n {
+    extra = extra.append(i);
+  }
+  return p + " " + d.drain(extra);
+}
+
+function main(): i32 {
+  print(run(Buf { name: "buf" + "!", xs: [1, 2, 3] }, 2));
+  print(run(Dot("dot" + "s"), 4));
+  print(run(Line([9, 9]), 1));
+  print(run(40, 2));
+  print(run(5000000000 as i64, 0));
+  print(run(1.25, 0));
+  print(run(true, 0));
+  return 0;
+}

@@ -1,0 +1,16 @@
+// An impl block holds only the methods of its trait.
+trait Show {
+  function (s: Self) show(): string;
+}
+
+struct P { x: i32 }
+
+impl Show for P {
+  function (s: Self) show(): string { return "p"; }
+  function (s: Self) extra(): i32 { return s.x; }
+}
+
+function main(): i32 {
+  print(P { x: 1 }.show());
+  return 0;
+}

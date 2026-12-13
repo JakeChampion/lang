@@ -32,7 +32,8 @@ function main(): i32 {
         i = i + 1;
     }
     if (m.len() != 4) { return 99; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -75,8 +76,8 @@ func TestX86_64MapOverwriteKeyReclaim(t *testing.T) {
 	if _, code := compileAndRunX86_64FreeOn(t, mapOverwriteAliasedKeyUnderflowSrc); code != 0 {
 		t.Errorf("aliased-key overwrite: code=%d (99=wrong value, >0=over-release)", code)
 	}
-	small := mustRunX86_64FreeOn(t, mapOverwriteFreshKeyBumpSrc("50"))
-	large := mustRunX86_64FreeOn(t, mapOverwriteFreshKeyBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, mapOverwriteFreshKeyBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, mapOverwriteFreshKeyBumpSrc("5000"))
 	if small != large {
 		t.Errorf("overwrite bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -97,16 +98,16 @@ func TestArm64MapOverwriteKeyReclaim(t *testing.T) {
 	if _, code := compileAndRunArm64FreeOn(t, mapOverwriteAliasedKeyUnderflowSrc); code != 0 {
 		t.Errorf("aliased-key overwrite: code=%d (99=wrong value, >0=over-release)", code)
 	}
-	small := mustRunArm64FreeOn(t, mapOverwriteFreshKeyBumpSrc("50"))
-	large := mustRunArm64FreeOn(t, mapOverwriteFreshKeyBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, mapOverwriteFreshKeyBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, mapOverwriteFreshKeyBumpSrc("5000"))
 	if small != large {
 		t.Errorf("overwrite bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
 }
 
 func TestWASMMapOverwriteKeyReclaim(t *testing.T) {
-	small := runWasm(t, mapOverwriteFreshKeyBumpSrc("50"))
-	large := runWasm(t, mapOverwriteFreshKeyBumpSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, mapOverwriteFreshKeyBumpSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, mapOverwriteFreshKeyBumpSrc("5000"))
 	if small != large {
 		t.Errorf("overwrite bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}

@@ -15,7 +15,8 @@ func scalarCapClosureArrSrc(n string) string {
         acc = acc + fs[0]() + fs[1]();
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -30,7 +31,8 @@ func ptrCapClosureArrSrc(n string) string {
         acc = acc + fs[0]() + fs[1]();
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -65,13 +67,13 @@ const sharedElemClosureArrSrc = `function main(): i32 {
 }`
 
 func TestX86_64ClosureArrayReclaim(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, scalarCapClosureArrSrc("5000"))
-	large := mustRunX86_64FreeOn(t, scalarCapClosureArrSrc("50000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, scalarCapClosureArrSrc("5000"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, scalarCapClosureArrSrc("50000"))
 	if small != large {
 		t.Errorf("closure[] bump should be bounded: N=5000 -> %d, N=50000 -> %d", small, large)
 	}
-	ps := mustRunX86_64FreeOn(t, ptrCapClosureArrSrc("5000"))
-	pl := mustRunX86_64FreeOn(t, ptrCapClosureArrSrc("50000"))
+	ps := heapWorkingSet(t, compileAndRunX86_64FreeOn, ptrCapClosureArrSrc("5000"))
+	pl := heapWorkingSet(t, compileAndRunX86_64FreeOn, ptrCapClosureArrSrc("50000"))
 	if ps != pl {
 		t.Errorf("ptr-capture closure[] bump should be bounded: N=5000 -> %d, N=50000 -> %d", ps, pl)
 	}
@@ -84,13 +86,13 @@ func TestX86_64ClosureArrayReclaim(t *testing.T) {
 }
 
 func TestArm64ClosureArrayReclaim(t *testing.T) {
-	small := mustRunArm64FreeOn(t, scalarCapClosureArrSrc("5000"))
-	large := mustRunArm64FreeOn(t, scalarCapClosureArrSrc("50000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, scalarCapClosureArrSrc("5000"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, scalarCapClosureArrSrc("50000"))
 	if small != large {
 		t.Errorf("closure[] bump should be bounded: N=5000 -> %d, N=50000 -> %d", small, large)
 	}
-	ps := mustRunArm64FreeOn(t, ptrCapClosureArrSrc("5000"))
-	pl := mustRunArm64FreeOn(t, ptrCapClosureArrSrc("50000"))
+	ps := heapWorkingSet(t, compileAndRunArm64FreeOn, ptrCapClosureArrSrc("5000"))
+	pl := heapWorkingSet(t, compileAndRunArm64FreeOn, ptrCapClosureArrSrc("50000"))
 	if ps != pl {
 		t.Errorf("ptr-capture closure[] bump should be bounded: N=5000 -> %d, N=50000 -> %d", ps, pl)
 	}
@@ -103,16 +105,16 @@ func TestArm64ClosureArrayReclaim(t *testing.T) {
 }
 
 func TestWASMClosureArrayReclaim(t *testing.T) {
-	small := runWasm(t, scalarCapClosureArrSrc("5000"))
-	large := runWasm(t, scalarCapClosureArrSrc("50000"))
+	small := heapWorkingSet(t, runWasmOutput, scalarCapClosureArrSrc("5000"))
+	large := heapWorkingSet(t, runWasmOutput, scalarCapClosureArrSrc("50000"))
 	if small != large {
 		t.Errorf("closure[] bump should be bounded (env reclaim): N=5000 -> %d, N=50000 -> %d", small, large)
 	}
 	if small == 0 {
 		t.Errorf("wasm heap-allocates closure pairs; expected a non-zero bounded high-water, got 0")
 	}
-	ps := runWasm(t, ptrCapClosureArrSrc("5000"))
-	pl := runWasm(t, ptrCapClosureArrSrc("50000"))
+	ps := heapWorkingSet(t, runWasmOutput, ptrCapClosureArrSrc("5000"))
+	pl := heapWorkingSet(t, runWasmOutput, ptrCapClosureArrSrc("50000"))
 	if ps != pl {
 		t.Errorf("ptr-capture closure[] bump should be bounded: N=5000 -> %d, N=50000 -> %d", ps, pl)
 	}
