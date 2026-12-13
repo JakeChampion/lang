@@ -3628,9 +3628,39 @@ function (s: Scope) array_receiver_mismatch(obj: ast.Expr, recv: typeinfo.Type, 
   while (i >= 0) {
     let method = s.methods.methods[i];
     if (method.name == field && array_receiver_matches(method.receiver_type, view) && s.method_visible(method)) {
-      let rb = receiver_binding(method, [], recv, s);
-      let want = type_from_ref_subst(parser.parse_type_ref(method.receiver_type), rb.names, rb.types, s.type_names());
-      if (is_unknown(want) || bound_arg_accepts(obj, recv, want, s)) {
+      if (s.receiver_accepted(method, obj, recv)) {
+        return None;
+      }
+      if (declared.is_none()) {
+        declared = Some(method.receiver_type);
+      }
+    }
+    i = s.methods.names.next[i];
+  }
+  return declared;
+}
+
+// The declared receiver type of `method`, with its type variables bound from `recv`.
+function (s: Scope) receiver_want(method: MethodSig, recv: typeinfo.Type): typeinfo.Type {
+  let rb = receiver_binding(method, [], recv, s);
+  return type_from_ref_subst(parser.parse_type_ref(method.receiver_type), rb.names, rb.types, s.type_names());
+}
+
+function (s: Scope) receiver_accepted(method: MethodSig, obj: ast.Expr, recv: typeinfo.Type): boolean {
+  let want = s.receiver_want(method, recv);
+  return is_unknown(want) || bound_arg_accepts(obj, recv, want, s);
+}
+
+// The declared receiver of method `field` when no visible method of that name
+// on the struct or enum `ns` takes `recv`. None when one takes it, or none exists.
+function (s: Scope) named_receiver_mismatch(obj: ast.Expr, recv: typeinfo.Type, field: string, ns: string): Option[string] {
+  let declared: Option[string] = None;
+  let i = s.methods.names.chain(field);
+  while (i >= 0) {
+    let method = s.methods.methods[i];
+    if (method.name == field && s.methods.bases[i] == ns && s.method_visible(method)) {
+      // A receiver spelled without type arguments takes each instance.
+      if (parser.parse_type_ref(method.receiver_type).args.len() == 0 || s.receiver_accepted(method, obj, recv)) {
         return None;
       }
       if (declared.is_none()) {
@@ -16273,7 +16303,9 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
         out = util.append_diags(out, ambiguous_call_diags(mfa, sn.name, s));
         out = util.append_diags(out, inherent_tie_diags(mfa, sn.name, -1, s));
         out = util.append_diags(out, finalizer_call_diags(mfa, sn.name, s));
-        if let Some(msig) = s.scoped_method(mfa.field, sn.name) {
+        if let Some(declared) = s.named_receiver_mismatch(mfa.obj, recv, mfa.field, sn.name) {
+          out = out.append(dg_at("E043", "no method \"" + mfa.field + "\" on " + type_label(recv) + " — \"" + mfa.field + "\" is declared for " + declared, mfa.line, mfa.col + 1));
+        } else if let Some(msig) = s.scoped_method(mfa.field, sn.name) {
           if (c.args.len() != msig.param_types.len()) {
             out = out.append(dg_at("E004", util.arity_message("method \"" + mfa.field + "\"", msig.param_types.len(), c.args.len(), "argument"), c.line, c.col));
           } else {
@@ -16315,7 +16347,9 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       out = util.append_diags(out, ambiguous_call_diags(mfa, un.name, s));
       out = util.append_diags(out, inherent_tie_diags(mfa, un.name, -1, s));
       out = util.append_diags(out, finalizer_call_diags(mfa, un.name, s));
-      if let Some(umsig) = s.lookup_method(mfa.field, un.name) {
+      if let Some(declared) = s.named_receiver_mismatch(mfa.obj, recv, mfa.field, un.name) {
+        out = out.append(dg_at("E043", "no method \"" + mfa.field + "\" on " + type_label(recv) + " — \"" + mfa.field + "\" is declared for " + declared, mfa.line, mfa.col + 1));
+      } else if let Some(umsig) = s.lookup_method(mfa.field, un.name) {
         if (c.args.len() == umsig.param_types.len()) {
           out = util.append_diags(out, method_arg_diags(c, mfa.field, umsig, recv, s));
           out = util.append_diags(out, method_type_arg_diags(c, mfa.field, umsig, recv, s));
@@ -17990,9 +18024,16 @@ function mentions_foreign_type_variable(t: typeinfo.Type, s: Scope): boolean {
 // The type that a call in receiver position must have for its method to
 // give `dest`: the result type of the method binds its type variables, and
 // they give the receiver type. A receiver with no type of its own has the
-// method of the struct that `dest` is.
+// method of the struct that `dest` is. A struct literal in receiver position
+// must have the receiver type that its method declares.
 function receiver_dest(mfa: ast.ExprFieldAccess, receiver: typeinfo.Type, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   let none = t_unknown("no destination");
+  if let ast.ExprStructLit(sl) = mfa.obj {
+    let Some(lsig) = s.scoped_method(mfa.field, sl.type_name) else {
+      return none;
+    };
+    return s.receiver_want(lsig, receiver);
+  }
   if (is_unknown(dest)) {
     return none;
   }
