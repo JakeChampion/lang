@@ -3225,11 +3225,9 @@ function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Stat
   }
   let params: typeinfo.Type[] = [receiver];
   let modes: i32[] = [ssaunits.borrow_mode()];
-  let i = 1;
-  while (i < shape.params.len()) {
+  for i in 1..shape.params.len() {
     params = params.append(shape.params[i]);
     modes = modes.append(shape.modes[i]);
-    i += 1;
   }
   let contract = ssasem.Contract { name: ssasem.dyn_call_name(fa.field, traits, arms), params: params, modes: modes, result: shape.result };
   let ids: i32[] = [recv];
