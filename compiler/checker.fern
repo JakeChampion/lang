@@ -12389,6 +12389,9 @@ function mx_settle_struct_arms(types: typeinfo.Type[], exprs: ast.Expr[], want: 
 }
 
 function mx_struct_arm_target(e: ast.Expr, t: typeinfo.Type, targets: typeinfo.Type[], s: Scope): typeinfo.Type {
+  if (!is_unknown(targets[0]) && type_eq(t, targets[0])) {
+    return t;
+  }
   for i in 0..targets.len() {
     if (composite_lit_yields(e, t, targets[i], s) && (i == 0 || composite_lits_fit(e, targets[i], s))) {
       return targets[i];
