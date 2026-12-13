@@ -81,6 +81,7 @@ a_once_payload_of_an_owned_payload                   0
 a_once_lambda_may_move_its_capture_in_its_body       0
 a_once_payload_of_an_owned_generic_value_is_called   0
 a_partly_open_enum_local_settles_at_its_first_use    0
+a_printed_literal_part_takes_its_later_width 0
 a_projection_in_a_generic_body_takes_the_binding_of_the_instance 0
 a_question_mark_converts_the_error_before_the_cleanup 0
 a_question_mark_converts_the_error_of_each_instance_through_from 0
