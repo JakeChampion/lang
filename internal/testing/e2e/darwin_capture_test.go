@@ -56,11 +56,13 @@ func TestArm64DarwinScreenCapture(t *testing.T) {
 // The host for macOS sends the pictures of the display to a client with no
 // screen, as two processes. The first run is a pairing with the secret of
 // the invite. The second run of the host has the same key and accepts the
-// client with no secret: the Keychain kept the two keys. A Mac with no
+// client with no secret: the Keychain kept the two keys. Before each
+// session, a third process finds the host by its announcement. A Mac with no
 // Screen Recording permission for the test gives the refusal of the system.
 func TestArm64DarwinRemoteHost(t *testing.T) {
 	hostBin := buildRemoteForDarwin(t, "mac", "remote_host.fern")
 	viewBin := buildRemoteForDarwin(t, "remote_view.fern")
+	findBin := buildRemoteForDarwin(t, "remote_find.fern")
 	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
 		t.Logf("build check only: %s/%s cannot run an arm64 Mach-O", runtime.GOOS, runtime.GOARCH)
 		return
@@ -113,6 +115,11 @@ func TestArm64DarwinRemoteHost(t *testing.T) {
 		m := regexp.MustCompile(`^fern-remote:1\?host=127\.0\.0\.1&port=(\d+)&key=([0-9a-f]{64})&secret=([0-9a-f]{64})$`).FindStringSubmatch(invite)
 		if m == nil || m[1] != port || m[2] != key {
 			t.Fatalf("the invite %q does not have the port %s and the key %s", invite, port, key)
+		}
+		findOut, err := exec.Command(findBin, "1500").CombinedOutput()
+		t.Logf("remote_find: %v\n%s", err, findOut)
+		if err != nil || !regexp.MustCompile(`(?m)^found .+ 127\.0\.0\.1 `+port+" "+key+"$").Match(findOut) {
+			t.Fatalf("remote_find did not show the host at port %s with the key %s: %v\n%s%s", port, key, err, findOut, hostErr.String())
 		}
 		mode, word := other(key, m[3])
 		viewOut, err := exec.Command(viewBin, "127.0.0.1", port, clientKey, mode, word, strconv.Itoa(pictures), "screen").CombinedOutput()
