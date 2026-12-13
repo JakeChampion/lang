@@ -1,4 +1,5 @@
 enum Left[T, E] { Pick(T), Reject(E), Empty }
+
 enum Right[T, E] { Pick(T), Reject(E), Empty }
 
 function right_pick(): Right[i64, string] {
@@ -28,7 +29,7 @@ function describe(r: Right[i64, string]): string {
     },
     Empty => {
       return "empty";
-    },
+    }
   }
 }
 
@@ -45,7 +46,7 @@ function main(): i32 {
     },
     Empty => {
       print("left empty");
-    },
+    }
   }
   return 0;
 }

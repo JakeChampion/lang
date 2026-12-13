@@ -44766,6 +44766,14 @@ function lit_marked(t: typeinfo.Type): boolean {
       }
       return false;
     },
+    typeinfo.TypeUnion(u) => {
+      for arg in u.args {
+        if (lit_marked(arg)) {
+          return true;
+        }
+      }
+      return false;
+    },
     _ => {
       return false;
     }
@@ -45172,11 +45180,7 @@ function lit_open_read(e: ast.Expr, s: Scope): boolean {
 
 function lit_enum_read(e: ast.Expr, s: Scope): boolean {
   if let typeinfo.TypeUnion(u) = check_expr(e, s) {
-    for arg in u.args {
-      if (lit_id(arg) >= 0) {
-        return true;
-      }
-    }
+    return lit_marked(typeinfo.TypeUnion(u));
   }
   return false;
 }
@@ -48275,6 +48279,15 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
         }
         args = args.with(slot, lit_marker(k));
         out = LitInfer { ...out, eargs: out.eargs.append(lit_arg_site(c, p)), eids: out.eids.append(k) };
+      } else if (slot >= 0 && slot < args.len() && !lit_composite(c.args[p])) {
+        // A nested constructor, as in `Full(Some(1))`, links its own literals.
+        if let ast.ExprCall(inner) = c.args[p] {
+          let (it, ist) = lit_enum_local(inner, s, out);
+          if let typeinfo.TypeUnion(_) = it {
+            out = ist;
+            args = args.with(slot, it);
+          }
+        }
       }
     }
     if (out.eids.len() > st.eids.len() || out.pargs.len() > st.pargs.len()) {
