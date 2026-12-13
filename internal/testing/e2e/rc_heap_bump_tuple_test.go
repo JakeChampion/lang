@@ -23,23 +23,24 @@ function main(): i32 {
     let per: i64 = (__heap_bump_bytes() - before) / 200;
     if (warm != again) { return 98; }
     if (warm <= 0) { return 97; }
-    return (per as i32);
+    print((per as i32).to_string());
+    return 0;
 }`
 
 func TestX86_64TupleStringElemReclaimed(t *testing.T) {
-	if _, code := compileAndRunX86_64FreeOn(t, tupleStrElemChurnSrc); code != 0 {
-		t.Errorf("tuple string-element churn leaked %d bytes/round on x86-64, want 0", code)
+	if got := heapWorkingSet(t, compileAndRunX86_64FreeOn, tupleStrElemChurnSrc); got != 0 {
+		t.Errorf("tuple string-element churn leaked %d bytes/round on x86-64, want 0", got)
 	}
 }
 
 func TestArm64TupleStringElemReclaimed(t *testing.T) {
-	if _, code := compileAndRunArm64FreeOn(t, tupleStrElemChurnSrc); code != 0 {
-		t.Errorf("tuple string-element churn leaked %d bytes/round on arm64, want 0", code)
+	if got := heapWorkingSet(t, compileAndRunArm64FreeOn, tupleStrElemChurnSrc); got != 0 {
+		t.Errorf("tuple string-element churn leaked %d bytes/round on arm64, want 0", got)
 	}
 }
 
 func TestWASMTupleStringElemReclaimed(t *testing.T) {
-	if got := runWasm(t, tupleStrElemChurnSrc); got != 0 {
+	if got := heapWorkingSet(t, runWasmOutput, tupleStrElemChurnSrc); got != 0 {
 		t.Errorf("tuple string-element churn leaked %d bytes/round on wasm, want 0", got)
 	}
 }

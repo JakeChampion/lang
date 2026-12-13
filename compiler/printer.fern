@@ -343,7 +343,7 @@ function print_params_with(params: ast.ParamDecl[], pats: string[], defaults: bo
     if (pi < pats.len() && pats[pi].len() > 0) {
       out += pats[pi];
     } else {
-      out += written_name(params[pi].name);
+      out += parser.written_name(params[pi].name);
     }
     if (params[pi].type_name.len() > 0) {
       out = out + ": " + params[pi].type_name;
@@ -2314,7 +2314,7 @@ function as_use(e: ast.Expr): Option[UseSugar] {
 }
 
 function print_use(us: UseSugar, line: i32, depth: i32, f: Fmt): (string, Fmt) {
-  let out = "use " + written_name(us.name);
+  let out = "use " + parser.written_name(us.name);
   if (us.type_name.len() > 0) {
     out = out + ": " + us.type_name;
   }
@@ -2627,13 +2627,6 @@ function stmt_last_line(st: ast.Stmt, ln: i32, spans: parser.BlockSpans): i32 {
   }
 }
 
-function written_name(name: string): string {
-  if (name.starts_with("__discard_")) {
-    return "_";
-  }
-  return name;
-}
-
 // The binds of a tuple pattern as the source writes them: `a, (b, c)`.
 function tuple_pattern_text(d: ast.Destr): string {
   let out = "";
@@ -2644,7 +2637,7 @@ function tuple_pattern_text(d: ast.Destr): string {
     if (d.binds[i].nested.len() > 0) {
       out += "(" + tuple_pattern_text(d.binds[i].nested[0]) + ")";
     } else {
-      out += written_name(d.binds[i].name);
+      out += parser.written_name(d.binds[i].name);
     }
   }
   return out;
@@ -2671,7 +2664,7 @@ function struct_destr_pattern(v: ast.StmtVar): string {
     }
     out += fields[i];
     if (i < v.destr.binds.len() && v.destr.binds[i].name != fields[i]) {
-      out = out + ": " + written_name(v.destr.binds[i].name);
+      out += ": " + parser.written_name(v.destr.binds[i].name);
     }
   }
   out += rest_suffix(v.destr.rest_written, fields.len());
@@ -2813,7 +2806,7 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
         ann = ": " + v.type_name;
       }
       let (ti, tf) = print_expr_c(v.init, prec_lowest(), depth, f);
-      return ("let " + written_name(v.name) + ann + " = " + ti + ";", tf);
+      return ("let " + parser.written_name(v.name) + ann + " = " + ti + ";", tf);
     },
     ast.StmtReturn(r) => {
       if (expr_is_missing(r.value)) {
@@ -3049,7 +3042,7 @@ function print_func_decl(fd: ast.FuncDecl, has_inline_hint: boolean, inline_neve
     if (i < dpats.len() && dpats[i].len() > 0) {
       out += dpats[i];
     } else {
-      out += written_name(fd.params[i].name);
+      out += parser.written_name(fd.params[i].name);
     }
     if (fd.params[i].type_name.len() > 0) {
       out = out + ": " + fd.params[i].type_name;
@@ -3365,7 +3358,7 @@ function print_impl_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
     if (m.params[i].own) {
       out += "own ";
     }
-    out += written_name(m.params[i].name);
+    out += parser.written_name(m.params[i].name);
     if (m.params[i].type_name.len() > 0) {
       out = out + ": " + m.params[i].type_name;
     }
@@ -3447,7 +3440,7 @@ function print_trait_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
     if (m.params[i].own) {
       out += "own ";
     }
-    out += written_name(m.params[i].name);
+    out += parser.written_name(m.params[i].name);
     if (m.params[i].type_name.len() > 0) {
       out = out + ": " + m.params[i].type_name;
     }

@@ -5685,6 +5685,9 @@ function marked_load(op: ir.Op, t: typeinfo.Type, f: ssasem.Func): ir.Op {
 }
 
 function variant(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, structs: irtables.StructTab): irtables.LowerState {
+  if (ins.kind_tag == ssasem.dyn_as() && ssasem.dyn_scalar(f.values[ins.result])) {
+    return field_get(r, f, ssa.SInst { ...ins, imm: 0 });
+  }
   if (identity_op(ins.kind_tag)) {
     return r;
   }

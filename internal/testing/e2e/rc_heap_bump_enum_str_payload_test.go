@@ -27,7 +27,8 @@ function main(): i32 {
     if (warm != again) { return 98; }
     if (warm <= 0) { return 97; }
     if (__rc_underflow_count() != 0) { return 96; }
-    return (per as i32);
+    print((per as i32).to_string());
+    return 0;
 }`
 
 const uniformEnumStrPayloadChurnSrc = `import "std/i32";
@@ -53,7 +54,8 @@ function main(): i32 {
     if (warm != again) { return 98; }
     if (warm <= 0) { return 97; }
     if (__rc_underflow_count() != 0) { return 96; }
-    return (per as i32);
+    print((per as i32).to_string());
+    return 0;
 }`
 
 const enumStrPayloadAliasSrc = `import "std/i32";
@@ -77,11 +79,11 @@ function main(): i32 {
 }`
 
 func TestX86_64EnumStringPayloadReclaimed(t *testing.T) {
-	if _, code := compileAndRunX86_64FreeOn(t, enumStrPayloadChurnSrc); code != 0 {
-		t.Errorf("enum string-payload churn leaked %d bytes/round on x86-64, want 0", code)
+	if got := heapWorkingSet(t, compileAndRunX86_64FreeOn, enumStrPayloadChurnSrc); got != 0 {
+		t.Errorf("enum string-payload churn leaked %d bytes/round on x86-64, want 0", got)
 	}
-	if _, code := compileAndRunX86_64FreeOn(t, uniformEnumStrPayloadChurnSrc); code != 0 {
-		t.Errorf("uniform-enum string-payload churn leaked %d bytes/round on x86-64, want 0", code)
+	if got := heapWorkingSet(t, compileAndRunX86_64FreeOn, uniformEnumStrPayloadChurnSrc); got != 0 {
+		t.Errorf("uniform-enum string-payload churn leaked %d bytes/round on x86-64, want 0", got)
 	}
 	if _, code := compileAndRunX86_64FreeOn(t, enumStrPayloadAliasSrc); code != 0 {
 		t.Errorf("aliased enum string payload: want 0, got %d on x86-64", code)
@@ -89,11 +91,11 @@ func TestX86_64EnumStringPayloadReclaimed(t *testing.T) {
 }
 
 func TestArm64EnumStringPayloadReclaimed(t *testing.T) {
-	if _, code := compileAndRunArm64FreeOn(t, enumStrPayloadChurnSrc); code != 0 {
-		t.Errorf("enum string-payload churn leaked %d bytes/round on arm64, want 0", code)
+	if got := heapWorkingSet(t, compileAndRunArm64FreeOn, enumStrPayloadChurnSrc); got != 0 {
+		t.Errorf("enum string-payload churn leaked %d bytes/round on arm64, want 0", got)
 	}
-	if _, code := compileAndRunArm64FreeOn(t, uniformEnumStrPayloadChurnSrc); code != 0 {
-		t.Errorf("uniform-enum string-payload churn leaked %d bytes/round on arm64, want 0", code)
+	if got := heapWorkingSet(t, compileAndRunArm64FreeOn, uniformEnumStrPayloadChurnSrc); got != 0 {
+		t.Errorf("uniform-enum string-payload churn leaked %d bytes/round on arm64, want 0", got)
 	}
 	if _, code := compileAndRunArm64FreeOn(t, enumStrPayloadAliasSrc); code != 0 {
 		t.Errorf("aliased enum string payload: want 0, got %d on arm64", code)
@@ -101,10 +103,10 @@ func TestArm64EnumStringPayloadReclaimed(t *testing.T) {
 }
 
 func TestWASMEnumStringPayloadReclaimed(t *testing.T) {
-	if got := runWasm(t, enumStrPayloadChurnSrc); got != 0 {
+	if got := heapWorkingSet(t, runWasmOutput, enumStrPayloadChurnSrc); got != 0 {
 		t.Errorf("enum string-payload churn leaked %d bytes/round on wasm, want 0", got)
 	}
-	if got := runWasm(t, uniformEnumStrPayloadChurnSrc); got != 0 {
+	if got := heapWorkingSet(t, runWasmOutput, uniformEnumStrPayloadChurnSrc); got != 0 {
 		t.Errorf("uniform-enum string-payload churn leaked %d bytes/round on wasm, want 0", got)
 	}
 	if got := runWasm(t, enumStrPayloadAliasSrc); got != 0 {

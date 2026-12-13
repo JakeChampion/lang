@@ -16,7 +16,8 @@ function main(): i32 {
         sum = sum + b.data[0] + b.tag;
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -34,8 +35,8 @@ function main(): i32 {
 }`
 
 func TestX86_64StructReassignReclaim(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, reassignReplacedFieldSrc("50"))
-	large := mustRunX86_64FreeOn(t, reassignReplacedFieldSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, reassignReplacedFieldSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, reassignReplacedFieldSrc("5000"))
 	if small != large {
 		t.Errorf("replaced-field reassignment should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -48,8 +49,8 @@ func TestX86_64StructReassignReclaim(t *testing.T) {
 }
 
 func TestArm64StructReassignReclaim(t *testing.T) {
-	small := mustRunArm64FreeOn(t, reassignReplacedFieldSrc("50"))
-	large := mustRunArm64FreeOn(t, reassignReplacedFieldSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, reassignReplacedFieldSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, reassignReplacedFieldSrc("5000"))
 	if small != large {
 		t.Errorf("replaced-field reassignment should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -62,8 +63,8 @@ func TestArm64StructReassignReclaim(t *testing.T) {
 }
 
 func TestWASMStructReassignReclaim(t *testing.T) {
-	small := runWasm(t, reassignReplacedFieldSrc("50"))
-	large := runWasm(t, reassignReplacedFieldSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, reassignReplacedFieldSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, reassignReplacedFieldSrc("5000"))
 	if small != large {
 		t.Errorf("replaced-field reassignment should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}

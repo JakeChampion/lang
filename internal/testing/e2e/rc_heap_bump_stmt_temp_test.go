@@ -12,7 +12,8 @@ func stmtTempArrBumpSrc(n string) string {
         [i, i + 1, i + 2];
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -47,8 +48,8 @@ const stmtTempStrUnderflowSrc = `function main(): i32 {
 }`
 
 func TestX86_64StmtTempReclaim(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, stmtTempArrBumpSrc("50"))
-	large := mustRunX86_64FreeOn(t, stmtTempArrBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, stmtTempArrBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, stmtTempArrBumpSrc("5000"))
 	if small != large {
 		t.Errorf("discarded-temp bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -64,8 +65,8 @@ func TestX86_64StmtTempReclaim(t *testing.T) {
 }
 
 func TestArm64StmtTempReclaim(t *testing.T) {
-	small := mustRunArm64FreeOn(t, stmtTempArrBumpSrc("50"))
-	large := mustRunArm64FreeOn(t, stmtTempArrBumpSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, stmtTempArrBumpSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, stmtTempArrBumpSrc("5000"))
 	if small != large {
 		t.Errorf("discarded-temp bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -81,8 +82,8 @@ func TestArm64StmtTempReclaim(t *testing.T) {
 }
 
 func TestWASMStmtTempReclaim(t *testing.T) {
-	small := runWasm(t, stmtTempArrBumpSrc("50"))
-	large := runWasm(t, stmtTempArrBumpSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, stmtTempArrBumpSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, stmtTempArrBumpSrc("5000"))
 	if small != large {
 		t.Errorf("discarded-temp bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
 	}

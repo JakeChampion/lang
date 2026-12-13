@@ -1,0 +1,13 @@
+// A field read of a @must_consume value that no binding holds drops the
+// value after the read (E067).
+
+@must_consume
+struct Ticket { id: i32 }
+
+function issue(): Ticket {
+    return Ticket { id: 4 };
+}
+
+function main(): i32 {
+    return issue().id;
+}

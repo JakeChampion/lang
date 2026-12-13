@@ -15,7 +15,8 @@ func destructureBumpGrowthSrc(n string) string {
         sum = sum + a[0] + b;
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -32,8 +33,8 @@ const destructureUnderflowSrc = `function main(): i32 {
 }`
 
 func TestX86_64DestructureHeapBumpBounded(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, destructureBumpGrowthSrc("50"))
-	large := mustRunX86_64FreeOn(t, destructureBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, destructureBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, destructureBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("destructure bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d (a leak would grow with N)", small, large)
 	}
@@ -46,8 +47,8 @@ func TestX86_64DestructureHeapBumpBounded(t *testing.T) {
 }
 
 func TestArm64DestructureHeapBumpBounded(t *testing.T) {
-	small := mustRunArm64FreeOn(t, destructureBumpGrowthSrc("50"))
-	large := mustRunArm64FreeOn(t, destructureBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, destructureBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, destructureBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("destructure bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -60,8 +61,8 @@ func TestArm64DestructureHeapBumpBounded(t *testing.T) {
 }
 
 func TestWASMDestructureHeapBumpBounded(t *testing.T) {
-	small := runWasm(t, destructureBumpGrowthSrc("50"))
-	large := runWasm(t, destructureBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, destructureBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, destructureBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("destructure bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -84,7 +85,8 @@ func nestedDestructureBumpGrowthSrc(n string) string {
         sum = sum + x + a[0] + b;
         i = i + 1;
     }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -101,8 +103,8 @@ const nestedDestructureUnderflowSrc = `function main(): i32 {
 }`
 
 func TestX86_64NestedDestructureHeapBumpBounded(t *testing.T) {
-	small := mustRunX86_64FreeOn(t, nestedDestructureBumpGrowthSrc("50"))
-	large := mustRunX86_64FreeOn(t, nestedDestructureBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, nestedDestructureBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, nestedDestructureBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("nested destructure bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d (a leaked inner box would grow with N)", small, large)
 	}
@@ -115,8 +117,8 @@ func TestX86_64NestedDestructureHeapBumpBounded(t *testing.T) {
 }
 
 func TestArm64NestedDestructureHeapBumpBounded(t *testing.T) {
-	small := mustRunArm64FreeOn(t, nestedDestructureBumpGrowthSrc("50"))
-	large := mustRunArm64FreeOn(t, nestedDestructureBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, compileAndRunArm64FreeOn, nestedDestructureBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, compileAndRunArm64FreeOn, nestedDestructureBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("nested destructure bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}
@@ -129,8 +131,8 @@ func TestArm64NestedDestructureHeapBumpBounded(t *testing.T) {
 }
 
 func TestWASMNestedDestructureHeapBumpBounded(t *testing.T) {
-	small := runWasm(t, nestedDestructureBumpGrowthSrc("50"))
-	large := runWasm(t, nestedDestructureBumpGrowthSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, nestedDestructureBumpGrowthSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, nestedDestructureBumpGrowthSrc("5000"))
 	if small != large {
 		t.Errorf("nested destructure bump growth should be bounded (reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}

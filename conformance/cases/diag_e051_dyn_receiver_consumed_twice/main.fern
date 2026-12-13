@@ -1,0 +1,20 @@
+// A method with an `own` receiver consumes its receiver through a `dyn` value
+// too, so the first of two calls is given a value that the second still reads.
+
+struct Conn { fd: i32 }
+
+trait Closer {
+  function (own s: Self) shut(): i32;
+}
+
+impl Closer for Conn {
+  function (own s: Self) shut(): i32 {
+    return s.fd;
+  }
+}
+
+function main(): i32 {
+  let d: dyn Closer = Conn { fd: 3 };
+  let a = d.shut();
+  return a + d.shut();
+}

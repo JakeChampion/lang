@@ -11,7 +11,8 @@ function main(): i32 {
     let i: i32 = 0; let acc: i32 = 0;
     while (i < ` + n + `) { let v: i32 = mk(i)[1]; acc = acc + v; i = i + 1; }
     if (acc < 0) { return -1; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -51,8 +52,8 @@ func TestArm64IndexOfFreshReclaim(t *testing.T) {
 }
 
 func TestWASMIndexOfFreshReclaim(t *testing.T) {
-	small := runWasm(t, indexFreshBumpSrc("5000"))
-	large := runWasm(t, indexFreshBumpSrc("50000"))
+	small := heapWorkingSet(t, runWasmOutput, indexFreshBumpSrc("5000"))
+	large := heapWorkingSet(t, runWasmOutput, indexFreshBumpSrc("50000"))
 	if small != large {
 		t.Errorf("index-of-fresh bump should be bounded: N=5000 -> %d, N=50000 -> %d", small, large)
 	}

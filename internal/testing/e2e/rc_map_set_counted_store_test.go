@@ -87,7 +87,8 @@ function main(): i32 {
     let acc: i32 = 0;
     while (i < ` + n + `) { acc = acc + work(i); i = i + 1; }
     if (acc != ` + n + ` * 18) { return 99; }
-    return (__heap_bump_bytes() as i32) - before;
+    print(((__heap_bump_bytes() as i32) - before).to_string());
+    return 0;
 }`
 }
 
@@ -219,8 +220,8 @@ func TestArm64MapSetCountedStoreBalanced(t *testing.T) {
 }
 
 func TestWasmMapSetCountedStoreBalanced(t *testing.T) {
-	small := runWasm(t, mapSetCountedBumpSrc("50"))
-	large := runWasm(t, mapSetCountedBumpSrc("5000"))
+	small := heapWorkingSet(t, runWasmOutput, mapSetCountedBumpSrc("50"))
+	large := heapWorkingSet(t, runWasmOutput, mapSetCountedBumpSrc("5000"))
 	if small != large {
 		t.Errorf("map store bump should be bounded (sources reclaim): N=50 -> %d, N=5000 -> %d", small, large)
 	}

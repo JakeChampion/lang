@@ -1,0 +1,7 @@
+// A function value has no equality, so `==` on two of them is refused.
+function main(): i32 {
+  let f = (): i32 => 1;
+  let g = f;
+  print((f == g).to_string());
+  return 0;
+}

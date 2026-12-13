@@ -1,0 +1,1 @@
+cannot compare values of type T with "==": type parameter T has no `Eq` bound; add the bound [T: cmp.Eq]

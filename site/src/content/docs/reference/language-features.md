@@ -442,7 +442,13 @@ function run(own k: once () => i32[]): i32[] {
 
 A call of a `once` function must give an owned value: an `own` parameter,
 or a local at its last use. A second call is a use after the move
-(`E050`), and a call of a borrowed one is `E051`. A plain function can go
+(`E050`), and a call of a borrowed one is `E051`.
+
+A copy of a `once` function moves it. Thus `let g = f;` and
+`Holder { k: f }` are legal only at the last use of `f`. A later use of
+`f` is `E051`, because two calls can then run one body two times.
+
+A plain function can go
 where a `once` function is expected, but a `once` function cannot go where
 a plain one is expected (`E003`). `once` marks only a lambda or a function
 type, so it is still a valid name everywhere else.

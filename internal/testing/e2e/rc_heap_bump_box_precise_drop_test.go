@@ -23,7 +23,8 @@ function main(): i32 {
     let b: Box = Box { data: id(` + l + `), n: 2 }; let sb: i32 = b.data[0] + b.n;
     let c: Box = Box { data: id(` + l + `), n: 3 }; let sc: i32 = c.data[0] + c.n;
     let d: Box = Box { data: id(` + l + `), n: 4 }; let sd: i32 = d.data[0] + d.n;
-    return (__heap_bump_bytes() as i32) + sa + sb + sc + sd;
+    print(((__heap_bump_bytes() as i32) + sa + sb + sc + sd).to_string());
+    return 0;
 }`
 }
 
@@ -36,7 +37,8 @@ function main(): i32 {
     let b: Box = Box { data: id(` + l + `), n: 2 };
     let c: Box = Box { data: id(` + l + `), n: 3 };
     let d: Box = Box { data: id(` + l + `), n: 4 };
-    return (__heap_bump_bytes() as i32) + a.n + b.n + c.n + d.n;
+    print(((__heap_bump_bytes() as i32) + a.n + b.n + c.n + d.n).to_string());
+    return 0;
 }`
 }
 
@@ -65,16 +67,17 @@ function main(): i32 {
     let b: E = Wrap(id(` + l + `)); let sb: i32 = match (b) { Wrap(x) => x[0], Two(p, q) => p + q };
     let c: E = Wrap(id(` + l + `)); let sc: i32 = match (c) { Wrap(x) => x[0], Two(p, q) => p + q };
     let d: E = Wrap(id(` + l + `)); let sd: i32 = match (d) { Wrap(x) => x[0], Two(p, q) => p + q };
-    return (__heap_bump_bytes() as i32) + sa + sb + sc + sd;
+    print(((__heap_bump_bytes() as i32) + sa + sb + sc + sd).to_string());
+    return 0;
 }`
 }
 
 func TestWASMBoxPreciseDrop(t *testing.T) {
 	e2eharness.BoxedProbes(t)
-	if dead, live := runWasm(t, boxDead4Src()), runWasm(t, boxLive4Src()); dead >= live {
+	if dead, live := heapWorkingSet(t, runWasmOutput, boxDead4Src()), heapWorkingSet(t, runWasmOutput, boxLive4Src()); dead >= live {
 		t.Errorf("precise drops should reclaim sequentially-dead struct boxes: dead4 %d should be < live4 %d", dead, live)
 	}
-	if got := runWasm(t, boxEnumDead4Src()); got == 0 {
+	if got := heapWorkingSet(t, runWasmOutput, boxEnumDead4Src()); got == 0 {
 		t.Errorf("enum-of-array program should produce a non-zero high-water, got 0")
 	}
 	if got := runWasm(t, boxAliasSrc); got != 0 {
