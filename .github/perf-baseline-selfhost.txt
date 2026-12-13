@@ -74,7 +74,7 @@ selfhost/arm64-linux/string_rfind_byte.emit	2201
 selfhost/arm64-linux/string_scan.emit	2733
 selfhost/arm64-linux/string_slice.emit	1355
 selfhost/arm64-linux/struct_drop.emit	3088
-selfhost/arm64-linux/tokenize.emit	1582
+selfhost/arm64-linux/tokenize.emit	1510
 selfhost/arm64-linux/utf8_ingest_unchecked.emit	10032
 selfhost/arm64-linux/utf8_ingest_validated.emit	10850
 selfhost/wasm32-wasi/array_append.emit	526
@@ -142,7 +142,7 @@ selfhost/x86-64-linux/string_rfind_byte.emit	1944
 selfhost/x86-64-linux/string_scan.emit	2431
 selfhost/x86-64-linux/string_slice.emit	1119
 selfhost/x86-64-linux/struct_drop.emit	2800
-selfhost/x86-64-linux/tokenize.emit	1346
+selfhost/x86-64-linux/tokenize.emit	1273
 selfhost/x86-64-linux/utf8_ingest_unchecked.emit	9757
 selfhost/x86-64-linux/utf8_ingest_validated.emit	10536
 selfhost/x86-64-linux/perceus_cfold.emit	2344
@@ -160,7 +160,7 @@ selfhost/wasm32-wasi/perceus_rbtree.emit	3786
 selfhost/x86-64-linux/perceus_rbtree_ck.emit	3154
 selfhost/arm64-linux/perceus_rbtree_ck.emit	3530
 selfhost/wasm32-wasi/perceus_rbtree_ck.emit	4423
-selfhost/x86-64-linux/video_qtrle.emit 5093
+selfhost/x86-64-linux/video_qtrle.emit 5037
 selfhost/arm64-linux/video_qtrle.emit 5571
 selfhost/wasm32-wasi/video_qtrle.emit 5740
 selfhost/x86-64-linux/hex_encode.emit	1790
