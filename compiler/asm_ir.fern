@@ -10713,12 +10713,14 @@ function ssa_str_eq(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, s: 
   let nn = asmcore.lab_new(s, lp + "streqn" + n);
   let dn = asmcore.lab_new(nn.state, lp + "streqd" + n);
   s = dn.state;
-  let lit = ssa.eq_literal(fr.lits, ins.args[0], ins.args[1]);
+  let lit = ssa.eq_literal(fr.lits, ins);
   if (lit.other < 0) {
     s = ssa_branch(ssa_alu_rm(ssa_mov_rm(s, 64, true, "%rdx", a, 8), 7, 64, true, "%rdx", b, 8), J_JNE, nn.lab);
   } else {
     let other = if (lit.other == 0) { a } else { b };
-    s = ssa_branch(ssa_alu_im(s, 7, 64, lit.text.len(), other, 8), J_JNE, nn.lab);
+    if (!lit.sized) {
+      s = ssa_branch(ssa_alu_im(s, 7, 64, lit.text.len(), other, 8), J_JNE, nn.lab);
+    }
     let nbytes = ssa.inline_eq_bytes(lit.text);
     if (nbytes > 0) {
       s = ssa_mov_rm0(s, 64, true, "%rdx", other);

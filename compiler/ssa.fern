@@ -5015,7 +5015,9 @@ function imm_use(ins: SInst, a: i32, konst: boolean[], c: i64, right: i32[], lef
 
 // The text of each value that is the address of a string literal. `len` is
 // -1 for a value that is no literal.
-pub struct Literals { text: string[], len: i32[] }
+// `sized` marks each string compare whose operands a branch found to be of
+// equal length.
+pub struct Literals { text: string[], len: i32[], sized: boolean[] }
 
 pub function literals(f: SFunc): Literals {
   let text: string[] = [];
@@ -5031,21 +5033,77 @@ pub function literals(f: SFunc): Literals {
       }
     }
   }
-  return Literals { text: text, len: len };
+  return Literals { text: text, len: len, sized: sized_eqs(f, len) };
+}
+
+// A compare is sized when its block has one predecessor, and that predecessor
+// enters it only when `str_len(x) == n` holds, with x the operand that is no
+// literal and n the length of the literal.
+function sized_eqs(f: SFunc, len: i32[]): boolean[] {
+  let sized = __alloc_bool(f.nvals);
+  let at: i32[] = [];
+  let defs: SInst[] = [];
+  for blk in f.blocks {
+    if (blk.preds.len() != 1) {
+      continue;
+    }
+    for ins in blk.insts {
+      if (ins.kind_tag != STR_CALL || ins.str != "str_eq" || ins.args.len() != 2) {
+        continue;
+      }
+      let lit = if (len[ins.args[1]] >= 0) { 1 } else if (len[ins.args[0]] >= 0) { 0 } else { -1 };
+      if (lit < 0) {
+        continue;
+      }
+      if (at.len() == 0) {
+        at = block_positions(f);
+        defs = inst_defs(f);
+      }
+      let p = position_of(at, blk.preds[0]);
+      if (p >= 0 && length_guard(defs, f.blocks[p].term, blk.id, ins.args[1 - lit], len[ins.args[lit]])) {
+        sized = sized.with(ins.result, true);
+      }
+    }
+  }
+  return sized;
+}
+
+// Whether `t` reaches block `id` only when `str_len(x) == n`.
+function length_guard(defs: SInst[], t: STerm, id: i32, x: i32, n: i32): boolean {
+  if (t.kind_tag != TERM_BRIF || t.t == t.f) {
+    return false;
+  }
+  let c = copy_source(defs, t.cond);
+  if (c.kind_tag != BINARY || c.imm != 0 || c.args.len() != 2) {
+    return false;
+  }
+  let on = if (c.ir_kind == ir.K_EQ) { t.t } else if (c.ir_kind == ir.K_NE) { t.f } else { -1 };
+  if (on != id) {
+    return false;
+  }
+  let wanted = n as i64;
+  return is_len_of(defs, c.args[0], x) && is_const(defs, c.args[1], wanted) || is_len_of(defs, c.args[1], x) && is_const(defs, c.args[0], wanted);
+}
+
+function is_len_of(defs: SInst[], v: i32, x: i32): boolean {
+  let d = copy_source(defs, v);
+  return d.kind_tag == LD_AT && d.imm == 8 && d.args.len() == 1 && copy_root(defs, d.args[0]) == copy_root(defs, x);
 }
 
 // A string compare with a literal operand. `other` is the position (0 or 1)
 // of the operand that is no literal, or -1 when neither operand is one.
-pub struct EqLiteral { other: i32, text: string }
+// `sized` is set when a branch has already tested the length of `other`.
+pub struct EqLiteral { other: i32, text: string, sized: boolean }
 
-pub function eq_literal(l: Literals, a: i32, b: i32): EqLiteral {
-  if (l.len[b] >= 0) {
-    return EqLiteral { other: 0, text: l.text[b] };
+pub function eq_literal(l: Literals, ins: SInst): EqLiteral {
+  let sized = l.sized[ins.result];
+  if (l.len[ins.args[1]] >= 0) {
+    return EqLiteral { other: 0, text: l.text[ins.args[1]], sized: sized };
   }
-  if (l.len[a] >= 0) {
-    return EqLiteral { other: 1, text: l.text[a] };
+  if (l.len[ins.args[0]] >= 0) {
+    return EqLiteral { other: 1, text: l.text[ins.args[0]], sized: sized };
   }
-  return EqLiteral { other: -1, text: "" };
+  return EqLiteral { other: -1, text: "", sized: false };
 }
 
 // A literal of up to this many bytes is compared inline, with no call.

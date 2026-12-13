@@ -1550,9 +1550,9 @@ function main(): i32 {
 		"x86-64-linux": {x86LiteralSites, "call __fn___fern_str_eq.r\n"},
 		"arm64-linux":  {arm64LiteralSites, "bl __fn___fern_str_eq.r\n"},
 	}
-	// Each literal of up to 16 bytes is a length immediate and compares that
-	// read each of its bytes. The 17-byte literal tests its length and first
-	// eight bytes, then calls.
+	// Each literal of up to 16 bytes is one test of a length immediate and
+	// compares that read each of its bytes. The 17-byte literal tests its
+	// length and first eight bytes, then calls.
 	wantSites := []string{"0:", "2:10,9", "2:195,169", "3:97,100,100", "3:120,111,114", "8:97,98,99,100,101,102,103,104", "9:97,98,99,100,101,102,103,104,105", "17:97,98,99,100,101,102,103,104"}
 	sort.Strings(wantSites)
 	want := strings.Join(wantSites, " ")
@@ -1608,9 +1608,10 @@ func putBytes(bytes map[int]uint8, at, width int, value uint64) {
 	}
 }
 
-// x86LiteralSites finds `cmpq $N, 8(R)` and the run of `cmpb`, `cmpw` and
-// `cmpl` compares at offsets of %rdx that reads the buffer of R. A run that
-// reads any other register is not counted.
+// x86LiteralSites finds each `cmpq $N, 8(R)` and its `jne`, and then the run
+// of `cmpb`, `cmpw` and `cmpl` compares at offsets of %rdx that reads the
+// buffer of R. A run that reads any other register is not counted. A length
+// that is tested twice gives a second site with no bytes.
 func x86LiteralSites(fn string) []string {
 	lines := listingLines(fn)
 	var (
@@ -1622,11 +1623,11 @@ func x86LiteralSites(fn string) []string {
 	var out []string
 	for i := 0; i+1 < len(lines); i++ {
 		m := length.FindStringSubmatch(lines[i])
-		if m == nil || !strings.HasPrefix(lines[i+1], "jne .Lssa_code_streqn") {
+		if m == nil || !strings.HasPrefix(lines[i+1], "jne ") {
 			continue
 		}
 		bytes := map[int]uint8{}
-		j := i + 2
+		j := pastLabels(lines, i+2)
 		if j < len(lines) {
 			if r := load.FindStringSubmatch(lines[j]); r != nil && r[1] == m[2] {
 				for j++; j+1 < len(lines); j += 2 {
@@ -1645,14 +1646,14 @@ func x86LiteralSites(fn string) []string {
 	return out
 }
 
-// arm64LiteralSites is x86LiteralSites for `ldr x6, [R, #8]` and `cmp x6, #N`,
-// then for each compare a load into x7 at an offset of x6 and a compare of
+// arm64LiteralSites is x86LiteralSites for `ldr X, [R, #8]` and `cmp X, #N`
+// or, for N of 0, `cbnz X`, then for each compare a load into x7 at an offset of x6 and a compare of
 // x7 with an immediate or with the value that x17 is given.
 func arm64LiteralSites(fn string) []string {
 	lines := listingLines(fn)
 	var (
-		lenLoad = regexp.MustCompile(`^ldr x6, \[(x\d+), #8\]$`)
-		length  = regexp.MustCompile(`^cmp x6, #(\d+)$`)
+		lenLoad = regexp.MustCompile(`^ldr (x\d+), \[(x\d+), #8\]$`)
+		length  = regexp.MustCompile(`^cmp (x\d+), #(\d+)$`)
 		load    = regexp.MustCompile(`^ldr x6, \[(x\d+)\]$`)
 		part    = regexp.MustCompile(`^(ldrb w7|ldr w7|ldr x7), \[x6(?:, #(\d+))?\]$`)
 		cmpImm  = regexp.MustCompile(`^cmp x7, #(\d+)$`)
@@ -1663,14 +1664,22 @@ func arm64LiteralSites(fn string) []string {
 	var out []string
 	for i := 0; i+2 < len(lines); i++ {
 		r := lenLoad.FindStringSubmatch(lines[i])
-		m := length.FindStringSubmatch(lines[i+1])
-		if r == nil || m == nil || !strings.HasPrefix(lines[i+2], "b.ne .Lssa_code_streqn") {
+		if r == nil {
+			continue
+		}
+		var n string
+		j := i + 2
+		if m := length.FindStringSubmatch(lines[i+1]); m != nil && m[1] == r[1] && strings.HasPrefix(lines[i+2], "b.ne ") {
+			n, j = m[2], i+3
+		} else if strings.HasPrefix(lines[i+1], "cbnz "+r[1]+", ") {
+			n = "0"
+		} else {
 			continue
 		}
 		bytes := map[int]uint8{}
-		j := i + 3
+		j = pastLabels(lines, j)
 		if j < len(lines) {
-			if l := load.FindStringSubmatch(lines[j]); l != nil && l[1] == r[1] {
+			if l := load.FindStringSubmatch(lines[j]); l != nil && l[1] == r[2] {
 				for j++; j < len(lines); j++ {
 					p := part.FindStringSubmatch(lines[j])
 					if p == nil {
@@ -1700,9 +1709,17 @@ func arm64LiteralSites(fn string) []string {
 				}
 			}
 		}
-		out = append(out, literalSite(m[1], bytes))
+		out = append(out, literalSite(n, bytes))
 	}
 	return out
+}
+
+// pastLabels gives the first line at or after i that is no label.
+func pastLabels(lines []string, i int) int {
+	for i < len(lines) && strings.HasSuffix(lines[i], ":") {
+		i++
+	}
+	return i
 }
 
 func listingLines(fn string) []string {

@@ -3871,8 +3871,8 @@ function ssa_str_eq(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, s: 
   s = dn.state;
   let neq = nn.lab;
   let done = dn.lab;
-  let lit = ssa.eq_literal(fr.lits, ins.args[0], ins.args[1]);
-  if (lit.other < 0 || lit.text.len() >= 4096) {
+  let lit = ssa.eq_literal(fr.lits, ins);
+  if (lit.other < 0 || lit.text.len() >= 4096 && !lit.sized) {
     s = ssa_ldst(s, true, "x6", a, 8);
     s = ssa_ldst(s, true, "x7", b, 8);
     s = ssa_cmp_rr(s, "x6", "x7");
@@ -3880,7 +3880,7 @@ function ssa_str_eq(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, s: 
   }
   if (lit.other >= 0) {
     let other = if (lit.other == 0) { a } else { b };
-    if (lit.text.len() < 4096) {
+    if (lit.text.len() < 4096 && !lit.sized) {
       s = ssa_ldst(s, true, "x6", other, 8);
       s = ssa_cmp_imm(s, "x6", lit.text.len());
       s = ssa_bcond(s, CC_NE, neq);
