@@ -1,0 +1,85 @@
+// spec: RH-85
+// An arm that takes an owned value gives each handle to one name. An `@`
+// name binds the whole value, so a name of a part that can hold a handle
+// cannot bind with it. Without the rule, each name could close the handle.
+struct Handle { fd: i32 }
+function (own h: Handle) close(): i32 { return h.fd; }
+struct Conn { h: Handle, id: i32 }
+enum Slot { Full(Handle), Empty }
+
+function shut(own s: Slot): i32 {
+  match (s) {
+    Full(h) => { return h.close(); },
+    Empty => { return 0; },
+  }
+}
+function shut_pair(own p: (Handle, i32)): i32 {
+  let (h, n) = p;
+  return h.close() + n;
+}
+function shut_conn(own c: Conn): i32 { return c.h.close(); }
+
+function variant(own s: Slot): i32 {
+  match (s) {
+    w @ Full(h) => { return h.close() + shut(w); },
+    Empty => { return 0; },
+  }
+}
+
+function tuple(own p: (Handle, i32)): i32 {
+  match (p) {
+    w @ (h, n) => { return h.close() + shut_pair(w) + n; },
+  }
+}
+
+function record(own c: Conn): i32 {
+  match (c) {
+    w @ Conn { h, id } => { return h.close() + shut_conn(w) + id; },
+  }
+}
+
+function nested(own o: Option[Slot]): i32 {
+  match (o) {
+    Some(w @ Full(h)) => { return h.close() + shut(w); },
+    _ => { return 0; },
+  }
+}
+
+function local(): i32 {
+  let s = Full(Handle { fd: 3 });
+  match (s) {
+    w @ Full(h) => { return h.close() + shut(w); },
+    Empty => { return 0; },
+  }
+}
+
+function if_let(own s: Slot): i32 {
+  if let w @ Full(h) = s {
+    return h.close() + shut(w);
+  }
+  return 0;
+}
+
+function let_else(own s: Slot): i32 {
+  let w @ Full(h) = s else {
+    return 0;
+  };
+  return h.close() + shut(w);
+}
+
+function value(own s: Slot): i32 {
+  return match (s) {
+    w @ Full(h) => h.close() + shut(w),
+    Empty => 0,
+  };
+}
+
+// The `@` name is not read, and the rule still applies.
+function unread(own s: Slot): i32 {
+  match (s) {
+    w @ Full(h) => { return h.close(); },
+    Empty => { return 0; },
+  }
+}
+
+function main(): i32 { return 0; }
