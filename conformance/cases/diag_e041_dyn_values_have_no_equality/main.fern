@@ -1,0 +1,10 @@
+// A dyn value has no equality. Downcast it with `as?` to compare it.
+import "core/cmp";
+import "std/i32";
+
+function main(): i32 {
+  let a: dyn cmp.Display = 1;
+  let b: dyn cmp.Display = 1;
+  print((a != b).to_string());
+  return 0;
+}

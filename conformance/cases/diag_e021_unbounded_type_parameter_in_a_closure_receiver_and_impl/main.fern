@@ -1,0 +1,36 @@
+// The bound of a call is checked against the type parameters in scope: those
+// of an enclosing function seen from a closure, of a method receiver, and of
+// an impl. Each one here lacks the bound.
+
+trait Show {
+  function (s: Self) show(): string;
+}
+
+trait Wrap {
+  function (s: Self) wrapped(): string;
+}
+
+struct Box[T] { v: T }
+
+function shown[T: Show](x: T): string {
+  return x.show();
+}
+
+function later[T](x: T): string {
+  let f = (): string => shown(x);
+  return f();
+}
+
+function (b: Box[T]) inner(): string {
+  return shown(b.v);
+}
+
+impl[T] Wrap for Box[T] {
+  function (s: Self) wrapped(): string {
+    return shown(s.v);
+  }
+}
+
+function main(): i32 {
+  return 0;
+}

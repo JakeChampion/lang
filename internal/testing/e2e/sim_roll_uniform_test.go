@@ -29,7 +29,12 @@ function tie3(seed: i64): i32 {
         (): i32 => arrive(d, at, first, 1),
         (): i32 => arrive(d, at, first, 2)
     ];
-    let st: async.TaskStatus[i32][] = sim.run_tasks(d, entries, [None, None, None]);
+    for st in sim.run_tasks(d, entries, [None, None, None]) {
+        match (st) {
+            Done(_) => {},
+            Suspended(_) => {}
+        }
+    }
     return first.get();
 }
 

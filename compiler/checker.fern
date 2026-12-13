@@ -1852,6 +1852,9 @@ function is_composite_type(t: typeinfo.Type): boolean {
     typeinfo.TypeTuple(_) => {
       return true;
     },
+    typeinfo.TypeMap(_) => {
+      return true;
+    },
     _ => {
       return false;
     }
@@ -1870,6 +1873,20 @@ function cmp_method_receiver(t: typeinfo.Type): string {
       return "";
     }
   }
+}
+
+// No module can implement a cmp trait for a function, a dyn value or a Map.
+function no_cmp_part(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeFunc(_) = t {
+    return true;
+  }
+  if let typeinfo.TypeDyn(_) = t {
+    return true;
+  }
+  if let typeinfo.TypeMap(_) = t {
+    return true;
+  }
+  return false;
 }
 
 // cmp_parts gives the parts of a type that core/cmp compares structurally.
@@ -1916,6 +1933,9 @@ function cmp_hint(t: typeinfo.Type, trait_name: string): string {
   if (trait_name != "cmp.Display") {
     if let Some(ps) = parts {
       for a in ps {
+        if (no_cmp_part(a)) {
+          return label + " cannot implement `" + short + "`: its part " + util.demangle(type_label(a)) + " has no `" + short + "`";
+        }
         if (cmp_method_receiver(a) != "" || cmp_parts(a).is_some()) {
           return label + " implements `" + short + "` when its parts do: " + cmp_hint(a, trait_name);
         }
@@ -3273,12 +3293,62 @@ function call_bound_diags(tparams: string[], bounds: string[], module: string, s
   let i = 0;
   while (i < tparams.len() && i < bounds.len()) {
     let bi = util.index_of_str(bn, tparams[i]);
-    if (bi >= 0 && !is_unknown(bt[bi]) && !is_type_variable(bt[bi])) {
-      out = util.append_diags(out, tp_bound_diags(tparams[i], bounds[i], module, site, bt[bi], s, ln, cl));
+    if (bi >= 0 && !is_unknown(bt[bi])) {
+      let rigid = tp_receiver(bt[bi], s);
+      if (rigid.len() > 0) {
+        out = util.append_diags(out, rigid_bound_diags(tparams[i], bounds[i], module, site, rigid, s, ln, cl));
+      } else if (!is_type_variable(bt[bi])) {
+        out = util.append_diags(out, tp_bound_diags(tparams[i], bounds[i], module, site, bt[bi], s, ln, cl));
+      }
     }
     i += 1;
   }
   return out;
+}
+
+// The bound of a call whose type argument is a type parameter of the enclosing
+// function: that parameter's own bounds must provide each required trait.
+function rigid_bound_diags(tp: string, bound: string, module: string, site: string, rigid: string, s: Scope, ln: i32, cl: i32): util.Diag[] {
+  let out: util.Diag[] = [];
+  if (parser.is_const_bound(bound)) {
+    return out;
+  }
+  for entry in parser.split_plus_bounds(bound) {
+    let base = util.base_type_name(entry);
+    if (!bound_import_unloaded(base, s.imports.paths, s.trait_reqs) && !tp_bounds_entail(s, rigid, base)) {
+      let display = bound_trait_display(base, module, s.trait_reqs);
+      out = out.append(dg_at("E021", "type argument " + tp + " = " + rigid + " does not implement trait " + display + " required by " + site + ": add the bound [" + rigid + ": " + display + "]", ln, cl));
+    }
+  }
+  return out;
+}
+
+// Whether a bound of the type parameter tp, or a supertrait of one, is the trait base.
+function tp_bounds_entail(s: Scope, tp: string, base: string): boolean {
+  let want = parser.derive_simple_name(util.base_type_name(base));
+  for have in tp_bound_traits(s, tp) {
+    if (trait_entails(s.trait_reqs, have, want, [])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function trait_entails(reqs: parser.TraitReq[], have: string, want: string, seen: string[]): boolean {
+  let simple = parser.derive_simple_name(util.base_type_name(have));
+  if (simple == want) {
+    return true;
+  }
+  let idx = trait_req_idx(have, reqs);
+  if (idx < 0 || util.has_str(seen, simple)) {
+    return false;
+  }
+  for parent in reqs[idx].supertraits {
+    if (trait_entails(reqs, parent, want, seen.append(simple))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function tp_bound_diags(tp: string, bound: string, module: string, site: string, at: typeinfo.Type, s: Scope, ln: i32, cl: i32): util.Diag[] {
@@ -10122,6 +10192,128 @@ function mc_marked_type_name(written: string, structs: ast.StructDecl[], enums: 
   return "";
 }
 
+// The name of the marked type that a value of the type `written` holds, or
+// "". An array, a tuple, an Option or a Result carries the obligation of a
+// part. A struct or an enum carries one only when it is marked.
+function mc_carrier(written: string, structs: ast.StructDecl[], enums: parser.EnumDecl[]): string {
+  return mc_ref_carrier(parser.parse_type_ref(written), structs, enums);
+}
+
+function mc_ref_carrier(ty: parser.TypeRef, structs: ast.StructDecl[], enums: parser.EnumDecl[]): string {
+  if (ty.is_fn || ty.is_view) {
+    return "";
+  }
+  if (ty.array_depth > 0) {
+    return mc_ref_carrier(parser.TypeRef { ...ty, array_depth: 0 }, structs, enums);
+  }
+  if (ty.is_tuple || mc_builtin_carrier(ty.base)) {
+    for arg in ty.args {
+      let held = mc_ref_carrier(arg, structs, enums);
+      if (held.len() > 0) {
+        return held;
+      }
+    }
+    return "";
+  }
+  if (mc_struct_marked(ty.base, structs) || mc_enum_marked(ty.base, enums)) {
+    return ty.base;
+  }
+  return "";
+}
+
+// The binding of the type `tname` is a marked value, not a container of one.
+// An unmarked struct or enum can hold a container: the checker does not
+// track it after the store.
+function mc_exact(tname: string, structs: ast.StructDecl[], enums: parser.EnumDecl[]): boolean {
+  return mc_marked_type_name(tname, structs, enums).len() > 0;
+}
+
+function mc_builtin_carrier(name: string): boolean {
+  return name == "Option" || name == "Result";
+}
+
+function mc_builtin_subject(t: typeinfo.Type): boolean {
+  let ty = parser.parse_type_ref(typeinfo.spelling(t));
+  return ty.array_depth > 0 || ty.is_tuple || mc_builtin_carrier(ty.base);
+}
+
+// `e` reads a value that a binding holds.
+function mc_held(e: ast.Expr): boolean {
+  if let ast.ExprIdent(_) = e {
+    return true;
+  }
+  if let ast.ExprIndex(ix) = e {
+    return mc_held(ix.array);
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    return mc_held(fa.obj);
+  }
+  return false;
+}
+
+// A `dyn` value of the type `written` cannot carry the obligation of what it
+// holds.
+function mc_erases(written: string, structs: ast.StructDecl[], enums: parser.EnumDecl[]): boolean {
+  return util.index_of_sub(written, "dyn ") >= 0 && mc_carrier(written, structs, enums).len() == 0;
+}
+
+function mc_erased_at(e: ast.Expr, into: string, cur: Scope, structs: ast.StructDecl[], enums: parser.EnumDecl[]): util.Diag[] {
+  if (!mc_erases(into, structs, enums)) {
+    return [];
+  }
+  let tn = mc_type_carrier(check_expr(e, cur), structs, enums);
+  if (tn.len() == 0) {
+    return [];
+  }
+  return [dg_at("E067", "value of @must_consume type \"" + tn + "\" goes into a value of type \"" + into + "\", which cannot carry the consumption obligation — consume the value first", ast.expr_line(e), ast.expr_col(e))];
+}
+
+// E067 for a value with an obligation that goes into a `dyn` value: the
+// initializer of a typed `let`, an argument of a call, or a returned value.
+function mc_erased_diags(st: ast.Stmt, cur: Scope, ret: string, structs: ast.StructDecl[], enums: parser.EnumDecl[]): util.Diag[] {
+  let out: util.Diag[] = [];
+  if let ast.StmtVar(v) = st {
+    if (v.type_name.len() > 0) {
+      out = mc_erased_at(v.init, v.type_name, cur, structs, enums);
+    }
+  } else if let ast.StmtReturn(r) = st {
+    out = mc_erased_at(r.value, ret, cur, structs, enums);
+  }
+  function args(n: ast.Expr, own acc: util.Diag[]): util.Diag[] {
+    let ast.ExprCall(c) = n else {
+      return acc;
+    };
+    let ast.ExprIdent(_) = c.callee else {
+      return acc;
+    };
+    let typeinfo.TypeFunc(f) = check_expr(c.callee, cur) else {
+      return acc;
+    };
+    if (!f.params_known || f.param_types.len() != c.args.len()) {
+      return acc;
+    }
+    for i in 0..c.args.len() {
+      acc = util.append_diags(acc, mc_erased_at(c.args[i], typeinfo.spelling(f.param_types[i]), cur, structs, enums));
+    }
+    return acc;
+  }
+  function keep(n: ast.Stmt, own acc: util.Diag[]): util.Diag[] {
+    return acc;
+  }
+  return astwalk.fold_expr_nodes(mc_stmt_expr(st), out, keep, args, mc_not_nested);
+}
+
+function mc_not_nested(e: ast.Expr): boolean {
+  if let ast.ExprLambda(_) = e {
+    return false;
+  }
+  return true;
+}
+
+function mc_type_carrier(t: typeinfo.Type, structs: ast.StructDecl[], enums: parser.EnumDecl[]): string {
+  return mc_carrier(typeinfo.spelling(t), structs, enums);
+}
+
 function mc_is_binding(e: ast.Expr, name: string): boolean {
   match (e) {
     ast.ExprIdent(id) => {
@@ -10195,24 +10387,24 @@ function mc_call_consumes(c: ast.ExprCall, name: string, tname: string, report: 
       return (true, none);
     }
   }
-  if (mc_array_arg_holds(c.args, name) || owner.len() > 0 && mc_enum_marked(owner, enums) && mc_closure_arg_holds(c.args, name)) {
+  if (owner.len() > 0 && mc_enum_marked(owner, enums) && mc_closure_arg_holds(c.args, name)) {
     return (true, none);
   }
   for arg in c.args {
     if (mc_is_binding(arg, name)) {
-      if (owner.len() == 0 || mc_enum_marked(owner, enums)) {
+      if (owner.len() == 0 || mc_enum_marked(owner, enums) || mc_builtin_carrier(owner) || !mc_exact(tname, structs, enums)) {
         return (true, none);
       }
       let d: util.Diag[] = [];
       if (report) {
-        d = d.append(dg_at("E067", "value of @must_consume type \"" + tname + "\" stored into unmarked enum \"" + owner + "\" — the consumption obligation is lost; mark \"" + owner + "\" @must_consume or consume the value directly", c.line, c.col));
+        d = d.append(dg_at("E067", "value of @must_consume type \"" + mc_carrier(tname, structs, enums) + "\" stored into unmarked enum \"" + owner + "\" — the consumption obligation is lost; mark \"" + owner + "\" @must_consume or consume the value directly", c.line, c.col));
       }
       return (true, d);
     }
   }
   match (c.callee) {
     ast.ExprLambda(ilm) => {
-      let (bc, bdv, bd) = mc_seq(ilm.body, 0, name, tname, structs, enums);
+      let (bc, bdv, bd) = mc_seq(ilm.body, 0, name, tname, structs, enums, util.name_index([]), false);
       if (report) {
         return (bc, bd);
       }
@@ -10225,21 +10417,6 @@ function mc_call_consumes(c: ast.ExprCall, name: string, tname: string, report: 
     return (true, kd);
   }
   return mc_list_consumes(c.args, name, tname, report, structs, enums);
-}
-
-// An array literal that is an argument of a call goes to the callee with the
-// obligation of each element.
-function mc_array_arg_holds(args: ast.Expr[], name: string): boolean {
-  for arg in args {
-    if let ast.ExprArray(ar) = arg {
-      for element in ar.elements {
-        if (mc_is_binding(element, name)) {
-          return true;
-        }
-      }
-    }
-  }
-  return false;
 }
 
 // A closure that is a payload of a marked variant carries the obligation of
@@ -10261,17 +10438,7 @@ function mc_discarded_diags(st: ast.StmtExpr, cur: Scope, structs: ast.StructDec
   let ast.ExprCall(c) = st.value else {
     return [];
   };
-  let tn = "";
-  match (check_expr(st.value, cur)) {
-    typeinfo.TypeStruct(ts) => {
-      tn = ts.name;
-    },
-    typeinfo.TypeUnion(tu) => {
-      tn = tu.name;
-    },
-    _ => {}
-  }
-  let marked = mc_marked_type_name(tn, structs, enums);
+  let marked = mc_type_carrier(check_expr(st.value, cur), structs, enums);
   if (marked.len() == 0) {
     return [];
   }
@@ -10282,12 +10449,12 @@ function mc_structlit_consumes(sl: ast.ExprStructLit, name: string, tname: strin
   let none: util.Diag[] = [];
   for field_value in sl.field_values {
     if (mc_is_binding(field_value, name)) {
-      if (mc_struct_marked(sl.type_name, structs)) {
+      if (mc_struct_marked(sl.type_name, structs) || !mc_exact(tname, structs, enums)) {
         return (true, none);
       }
       let d: util.Diag[] = [];
       if (report) {
-        d = d.append(dg_at("E067", "value of @must_consume type \"" + tname + "\" stored into unmarked struct \"" + sl.type_name + "\" — the consumption obligation is lost; mark \"" + sl.type_name + "\" @must_consume or consume the value directly", sl.line, sl.col));
+        d = d.append(dg_at("E067", "value of @must_consume type \"" + mc_carrier(tname, structs, enums) + "\" stored into unmarked struct \"" + sl.type_name + "\" — the consumption obligation is lost; mark \"" + sl.type_name + "\" @must_consume or consume the value directly", sl.line, sl.col));
       }
       return (true, d);
     }
@@ -10301,6 +10468,27 @@ function mc_structlit_consumes(sl: ast.ExprStructLit, name: string, tname: strin
   return mc_list_consumes(sl.field_values, name, tname, report, structs, enums);
 }
 
+// An array or a tuple carries the obligation of each element. One value in
+// two elements gives the obligation to two places.
+function mc_elements_consume(elements: ast.Expr[], line: i32, col: i32, name: string, tname: string, report: boolean, structs: ast.StructDecl[], enums: parser.EnumDecl[]): (boolean, util.Diag[]) {
+  let seen = false;
+  let twice = false;
+  for element in elements {
+    if (mc_is_binding(element, name)) {
+      twice = twice || seen;
+      seen = true;
+    }
+  }
+  if (!seen) {
+    return mc_list_consumes(elements, name, tname, report, structs, enums);
+  }
+  let d: util.Diag[] = [];
+  if (twice && report) {
+    d = d.append(dg_at("E067", "value of @must_consume type \"" + mc_carrier(tname, structs, enums) + "\" bound to \"" + lexical.source_name(parser.written_name(name)) + "\" is in two elements of one literal — put each value in one element only", line, col));
+  }
+  return (true, d);
+}
+
 function mc_expr_consumes(e: ast.Expr, name: string, tname: string, report: boolean, structs: ast.StructDecl[], enums: parser.EnumDecl[]): (boolean, util.Diag[]) {
   let none: util.Diag[] = [];
   match (e) {
@@ -10311,34 +10499,16 @@ function mc_expr_consumes(e: ast.Expr, name: string, tname: string, report: bool
       return mc_structlit_consumes(sl, name, tname, report, structs, enums);
     },
     ast.ExprArray(ar) => {
-      for element in ar.elements {
-        if (mc_is_binding(element, name)) {
-          let d: util.Diag[] = [];
-          if (report) {
-            d = d.append(dg_at("E067", "value of @must_consume type \"" + tname + "\" stored into an array literal — arrays cannot carry consumption obligations; consume the value directly", ar.line, ar.col));
-          }
-          return (true, d);
-        }
-      }
-      return mc_list_consumes(ar.elements, name, tname, report, structs, enums);
+      return mc_elements_consume(ar.elements, ar.line, ar.col, name, tname, report, structs, enums);
     },
     ast.ExprTuple(tp) => {
-      for element in tp.elements {
-        if (mc_is_binding(element, name)) {
-          let d2: util.Diag[] = [];
-          if (report) {
-            d2 = d2.append(dg_at("E067", "value of @must_consume type \"" + tname + "\" stored into a tuple — tuples cannot carry consumption obligations; consume the value directly", tp.line, tp.col));
-          }
-          return (true, d2);
-        }
-      }
-      return mc_list_consumes(tp.elements, name, tname, report, structs, enums);
+      return mc_elements_consume(tp.elements, tp.line, tp.col, name, tname, report, structs, enums);
     },
     ast.ExprLambda(lm) => {
       if (mc_mentions_stmts(lm.body, name)) {
         let d3: util.Diag[] = [];
         if (report) {
-          d3 = d3.append(dg_at("E067", "value of @must_consume type \"" + tname + "\" captured by a closure — obligations cannot flow into closures; consume the value directly", lm.line, lm.col));
+          d3 = d3.append(dg_at("E067", "value of @must_consume type \"" + mc_carrier(tname, structs, enums) + "\" captured by a closure — obligations cannot flow into closures; consume the value directly", lm.line, lm.col));
         }
         return (true, d3);
       }
@@ -10415,6 +10585,12 @@ function mc_stmt_consumes(st: ast.Stmt, name: string, tname: string, report: boo
     ast.StmtIf(f) => {
       return mc_expr_consumes(f.cond, name, tname, report, structs, enums);
     },
+    ast.StmtFor(fr) => {
+      if (mc_is_binding(fr.iter, name)) {
+        return (true, none);
+      }
+      return mc_expr_consumes(fr.iter, name, tname, report, structs, enums);
+    },
     _ => {
       return (false, none);
     }
@@ -10440,32 +10616,269 @@ function mc_always_runs(w: ast.StmtWhile): boolean {
   return false;
 }
 
-function mc_seq(stmts: ast.Stmt[], from: i32, name: string, tname: string, structs: ast.StructDecl[], enums: parser.EnumDecl[]): (boolean, boolean, util.Diag[]) {
+// The walk of `e` for a `?` that can leave the function while `name` holds
+// its obligation. `live` says that no part before `e` took `name`. The result
+// is (leaks, done, held): done says that a call in `e` took `name`, and held
+// says that the value of `e` holds `name` for the construct around it.
+function mc_try_walk(e: ast.Expr, name: string, live: boolean, enums: parser.EnumDecl[]): (boolean, boolean, boolean) {
+  if let ast.ExprIdent(id) = e {
+    return (false, false, id.name == name);
+  }
+  if let ast.ExprUnary(u) = e {
+    let (l, d, h) = mc_try_walk(u.operand, name, live, enums);
+    if (u.op == "try_") {
+      return (l || live && !d && !h, d, h);
+    }
+    return (l, d, h);
+  }
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprLambda(_) = c.callee {
+      return (false, false, false);
+    }
+    let parts: ast.Expr[] = [c.callee];
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      parts = [fa.obj];
+    }
+    let (l, d, h) = mc_try_seq(util.append_all(parts, c.args), name, live, enums);
+    if (mc_call_enum_owner(c.callee, enums).len() > 0) {
+      return (l, d, h);
+    }
+    return (l, d || h, false);
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    if (mc_is_binding(fa.obj, name)) {
+      return (false, false, false);
+    }
+    return mc_try_walk(fa.obj, name, live, enums);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    let fields = sl.field_values;
+    if (sl.has_base) {
+      fields = fields.append(sl.base);
+    }
+    return mc_try_seq(fields, name, live, enums);
+  }
+  if let ast.ExprArray(ar) = e {
+    return mc_try_seq(ar.elements, name, live, enums);
+  }
+  if let ast.ExprTuple(tp) = e {
+    return mc_try_seq(tp.elements, name, live, enums);
+  }
+  if let ast.ExprBinary(b) = e {
+    return mc_try_seq([b.left, b.right], name, live, enums);
+  }
+  if let ast.ExprIndex(ix) = e {
+    return mc_try_seq([ix.array, ix.index], name, live, enums);
+  }
+  if let ast.ExprSlice(sx) = e {
+    return mc_try_seq([sx.array, sx.start, sx.end], name, live, enums);
+  }
+  if let ast.ExprFString(fs) = e {
+    return mc_try_seq(fs.exprs, name, live, enums);
+  }
+  if let ast.ExprMapLit(ml) = e {
+    return mc_try_seq(util.append_all(ml.keys, ml.vals), name, live, enums);
+  }
+  return (false, false, false);
+}
+
+function mc_try_seq(parts: ast.Expr[], name: string, live: boolean, enums: parser.EnumDecl[]): (boolean, boolean, boolean) {
+  let leaks = false;
+  let done = false;
+  let held = false;
+  let still = live;
+  for part in parts {
+    let (l, d, h) = mc_try_walk(part, name, still, enums);
+    leaks = leaks || l;
+    done = done || d;
+    held = held || h;
+    still = still && !d;
+  }
+  return (leaks, done, held);
+}
+
+// The expression of `st` that runs before the bodies of `st`.
+function mc_stmt_expr(st: ast.Stmt): ast.Expr {
+  if let ast.StmtExpr(es) = st {
+    return es.value;
+  } else if let ast.StmtVar(v) = st {
+    return v.init;
+  } else if let ast.StmtReturn(r) = st {
+    return r.value;
+  } else if let ast.StmtAssign(a) = st {
+    return a.value;
+  } else if let ast.StmtMatch(m) = st {
+    return m.scrutinee;
+  } else if let ast.StmtIf(f) = st {
+    return f.cond;
+  } else if let ast.StmtWhile(w) = st {
+    return w.cond;
+  } else if let ast.StmtFor(fr) = st {
+    return fr.iter;
+  }
+  return ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
+}
+
+// A `?` in the expression of `st` can leave the function before a call takes
+// `name`.
+function mc_stmt_try_leaks(st: ast.Stmt, name: string, enums: parser.EnumDecl[]): boolean {
+  let (leaks, _, _) = mc_try_walk(mc_stmt_expr(st), name, true, enums);
+  return leaks;
+}
+
+// The marked type that `e`, a value that no binding holds, carries, or "".
+function mc_fresh_marked(e: ast.Expr, cur: Scope, structs: ast.StructDecl[], enums: parser.EnumDecl[]): string {
+  if (mc_held(e)) {
+    return "";
+  }
+  return mc_type_carrier(check_expr(e, cur), structs, enums);
+}
+
+function mc_fresh_list(list: ast.Expr[], cur: Scope, structs: ast.StructDecl[], enums: parser.EnumDecl[]): util.Diag[] {
+  let out: util.Diag[] = [];
+  for entry in list {
+    out = util.append_diags(out, mc_fresh_diags(entry, cur, structs, enums));
+  }
+  return out;
+}
+
+// E067 for a value that no binding holds and that a field read drops.
+function mc_fresh_diags(e: ast.Expr, cur: Scope, structs: ast.StructDecl[], enums: parser.EnumDecl[]): util.Diag[] {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprLambda(_) = c.callee {
+      return [];
+    }
+    let out: util.Diag[] = [];
+    for arg in c.args {
+      // An array literal that is an argument goes to the callee with the
+      // obligation of each element.
+      if let ast.ExprArray(ar) = arg {
+        out = util.append_diags(out, mc_fresh_list(ar.elements, cur, structs, enums));
+      } else {
+        out = util.append_diags(out, mc_fresh_diags(arg, cur, structs, enums));
+      }
+    }
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      return util.append_diags(out, mc_fresh_diags(fa.obj, cur, structs, enums));
+    }
+    return util.append_diags(out, mc_fresh_diags(c.callee, cur, structs, enums));
+  }
+  if let ast.ExprStructLit(sl) = e {
+    let out: util.Diag[] = [];
+    if (sl.has_base) {
+      out = util.append_diags(out, mc_fresh_diags(sl.base, cur, structs, enums));
+    }
+    return util.append_diags(out, mc_fresh_list(sl.field_values, cur, structs, enums));
+  }
+  if let ast.ExprArray(ar) = e {
+    return mc_fresh_list(ar.elements, cur, structs, enums);
+  }
+  if let ast.ExprTuple(tp) = e {
+    return mc_fresh_list(tp.elements, cur, structs, enums);
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    let out: util.Diag[] = [];
+    let tn = mc_fresh_marked(fa.obj, cur, structs, enums);
+    if (tn.len() > 0) {
+      out = [dg_at("E067", "value of @must_consume type \"" + tn + "\" is dropped after the read of its field \"" + fa.field + "\" — bind it, read the field, and consume it", fa.line, fa.col)];
+    }
+    return util.append_diags(out, mc_fresh_diags(fa.obj, cur, structs, enums));
+  }
+  if let ast.ExprUnary(u) = e {
+    return mc_fresh_diags(u.operand, cur, structs, enums);
+  }
+  if let ast.ExprBinary(b) = e {
+    return mc_fresh_list([b.left, b.right], cur, structs, enums);
+  }
+  if let ast.ExprIndex(ix) = e {
+    return mc_fresh_list([ix.array, ix.index], cur, structs, enums);
+  }
+  if let ast.ExprSlice(sx) = e {
+    return mc_fresh_list([sx.array, sx.start, sx.end], cur, structs, enums);
+  }
+  if let ast.ExprFString(fs) = e {
+    return mc_fresh_list(fs.exprs, cur, structs, enums);
+  }
+  if let ast.ExprMapLit(ml) = e {
+    return mc_fresh_list(util.append_all(ml.keys, ml.vals), cur, structs, enums);
+  }
+  return [];
+}
+
+// E067 for each value of `st` that no binding holds and that it drops.
+function mc_fresh_stmt_diags(st: ast.Stmt, cur: Scope, structs: ast.StructDecl[], enums: parser.EnumDecl[]): util.Diag[] {
+  if let ast.StmtExpr(es) = st {
+    let out = mc_discarded_diags(es, cur, structs, enums);
+    if let ast.ExprCall(_) = es.value {} else {
+      let tn = mc_fresh_marked(es.value, cur, structs, enums);
+      if (tn.len() > 0) {
+        out = out.append(dg_at("E067", "value of @must_consume type \"" + tn + "\" is not used — bind it and consume it", ast.expr_line(es.value), ast.expr_col(es.value)));
+      }
+    }
+    return util.append_diags(out, mc_fresh_diags(es.value, cur, structs, enums));
+  }
+  if let ast.StmtVar(v) = st {
+    return mc_fresh_diags(v.init, cur, structs, enums);
+  }
+  if let ast.StmtReturn(r) = st {
+    return mc_fresh_diags(r.value, cur, structs, enums);
+  }
+  if let ast.StmtAssign(a) = st {
+    return mc_fresh_diags(a.value, cur, structs, enums);
+  }
+  if let ast.StmtMatch(m) = st {
+    return mc_fresh_diags(m.scrutinee, cur, structs, enums);
+  }
+  if let ast.StmtIf(f) = st {
+    return mc_fresh_diags(f.cond, cur, structs, enums);
+  }
+  if let ast.StmtWhile(w) = st {
+    return mc_fresh_diags(w.cond, cur, structs, enums);
+  }
+  if let ast.StmtFor(fr) = st {
+    return mc_fresh_diags(fr.iter, cur, structs, enums);
+  }
+  return [];
+}
+
+// `in_loop` says that a loop inside the scope of `name` holds `stmts`, so a
+// `break` or a `continue` does not leave that scope. The caller then reads
+// only the second result: a path that leaves the function with `name`.
+function mc_seq(stmts: ast.Stmt[], from: i32, name: string, tname: string, structs: ast.StructDecl[], enums: parser.EnumDecl[], noret: util.NameIndex, in_loop: boolean): (boolean, boolean, util.Diag[]) {
   let out: util.Diag[] = [];
   for i in from..stmts.len() {
     let st = stmts[i];
     let (con, cd) = mc_stmt_consumes(st, name, tname, true, structs, enums);
     out = util.append_diags(out, cd);
+    if (mc_stmt_try_leaks(st, name, enums)) {
+      return (false, true, out);
+    }
     if (con) {
       return (true, false, out);
     }
     match (st) {
+      ast.StmtExpr(x) => {
+        // The process ends, so no path leaves the scope.
+        if (lu_call_never_returns(x.value, noret, false)) {
+          return (true, false, out);
+        }
+      },
       ast.StmtReturn(_) => {
         return (false, true, out);
       },
       ast.StmtBreak(_) => {
-        return (false, true, out);
+        return (false, !in_loop, out);
       },
       ast.StmtContinue(_) => {
-        return (false, true, out);
+        return (false, !in_loop, out);
       },
       ast.StmtIf(f) => {
-        let (tc, tv, td) = mc_seq(f.then_body, 0, name, tname, structs, enums);
+        let (tc, tv, td) = mc_seq(f.then_body, 0, name, tname, structs, enums, noret, in_loop);
         out = util.append_diags(out, td);
         let ec = false;
         let ev = false;
         if (f.else_body.len() > 0) {
-          let (ec2, ev2, ed) = mc_seq(f.else_body, 0, name, tname, structs, enums);
+          let (ec2, ev2, ed) = mc_seq(f.else_body, 0, name, tname, structs, enums, noret, in_loop);
           out = util.append_diags(out, ed);
           ec = ec2;
           ev = ev2;
@@ -10480,19 +10893,32 @@ function mc_seq(stmts: ast.Stmt[], from: i32, name: string, tname: string, struc
       ast.StmtWhile(w) => {
         // `loop` and a loop with the condition `true` run the body once or
         // more.
-        if (mc_always_runs(w)) {
-          let (wc, wv, wd) = mc_seq(w.body, 0, name, tname, structs, enums);
+        if (mc_always_runs(w) && !in_loop) {
+          let (wc, wv, wd) = mc_seq(w.body, 0, name, tname, structs, enums, noret, false);
           out = util.append_diags(out, wd);
           if (wc || wv) {
             return (wc, wv, out);
           }
+        } else {
+          let (_, lv, ld) = mc_seq(w.body, 0, name, tname, structs, enums, noret, true);
+          out = util.append_diags(out, ld);
+          if (lv) {
+            return (false, true, out);
+          }
+        }
+      },
+      ast.StmtFor(fr) => {
+        let (_, fv, fd) = mc_seq(fr.body, 0, name, tname, structs, enums, noret, true);
+        out = util.append_diags(out, fd);
+        if (fv) {
+          return (false, true, out);
         }
       },
       ast.StmtMatch(m) => {
         if (mc_reads_arms(m.origin)) {
           let all = m.arms.len() > 0;
           for arm in m.arms {
-            let (ac, av, ad) = mc_seq(arm.body, 0, name, tname, structs, enums);
+            let (ac, av, ad) = mc_seq(arm.body, 0, name, tname, structs, enums, noret, in_loop);
             out = util.append_diags(out, ad);
             if (av) {
               return (false, true, out);
@@ -10518,10 +10944,11 @@ function mc_reads_arms(origin: string): boolean {
   return ordinary_match_origin(origin) || origin == "if_let" || origin == "let_else";
 }
 
-function mc_check_binding(stmts: ast.Stmt[], from: i32, name: string, tname: string, bline: i32, bcol: i32, structs: ast.StructDecl[], enums: parser.EnumDecl[]): util.Diag[] {
-  let (con, div, out) = mc_seq(stmts, from, name, tname, structs, enums);
+// `tname` is the type of the binding: a marked type, or a type that holds one.
+function mc_check_binding(stmts: ast.Stmt[], from: i32, name: string, tname: string, bline: i32, bcol: i32, structs: ast.StructDecl[], enums: parser.EnumDecl[], noret: util.NameIndex): util.Diag[] {
+  let (con, div, out) = mc_seq(stmts, from, name, tname, structs, enums, noret, false);
   if (!con || div) {
-    out = out.append(dg_at("E067", "value of @must_consume type \"" + tname + "\" bound to \"" + name + "\" may go out of scope without being consumed — pass it, return it, match on it, or store it into another @must_consume type on every path", bline, bcol));
+    out = out.append(dg_at("E067", "value of @must_consume type \"" + mc_carrier(tname, structs, enums) + "\" bound to \"" + lexical.source_name(parser.written_name(name)) + "\" may go out of scope without being consumed — pass it, return it, match on it, or store it into another @must_consume type on every path", bline, bcol));
     return out;
   }
   for i in from..stmts.len() {
@@ -10532,7 +10959,7 @@ function mc_check_binding(stmts: ast.Stmt[], from: i32, name: string, tname: str
     match (stmts[i]) {
       ast.StmtAssign(a) => {
         if (a.target == name) {
-          out = out.append(dg_at("E067", "overwriting \"" + name + "\" while it still holds an unconsumed @must_consume \"" + tname + "\" value — consume the old value first", a.line, a.col));
+          out = out.append(dg_at("E067", "overwriting \"" + name + "\" while it still holds an unconsumed @must_consume \"" + mc_carrier(tname, structs, enums) + "\" value — consume the old value first", a.line, a.col));
           return out;
         }
       },
@@ -10542,25 +10969,21 @@ function mc_check_binding(stmts: ast.Stmt[], from: i32, name: string, tname: str
   return out;
 }
 
+// The type of the binding of `v` when it carries an obligation, or "".
 function mc_var_type_name(v: ast.StmtVar, cur: Scope, structs: ast.StructDecl[], enums: parser.EnumDecl[]): string {
-  let tn = v.type_name;
-  if (tn.len() == 0) {
-    match (check_expr(v.init, cur)) {
-      typeinfo.TypeStruct(ts) => {
-        tn = ts.name;
-      },
-      typeinfo.TypeUnion(tu) => {
-        tn = tu.name;
-      },
-      _ => {
-        return "";
-      }
-    }
-  }
-  return mc_marked_type_name(tn, structs, enums);
+  let tn = if (v.type_name.len() > 0) { v.type_name } else { typeinfo.spelling(check_expr(v.init, cur)) };
+  return mc_carrying(tn, structs, enums);
 }
 
-function mc_walk_body(stmts: ast.Stmt[], s: Scope, structs: ast.StructDecl[], enums: parser.EnumDecl[]): util.Diag[] {
+function mc_carrying(written: string, structs: ast.StructDecl[], enums: parser.EnumDecl[]): string {
+  if (mc_carrier(written, structs, enums).len() == 0) {
+    return "";
+  }
+  return written;
+}
+
+// `ret` is the return type of the function.
+function mc_walk_body(stmts: ast.Stmt[], s: Scope, ret: string, structs: ast.StructDecl[], enums: parser.EnumDecl[], noret: util.NameIndex): util.Diag[] {
   let out: util.Diag[] = [];
   let cur = s;
   for i in 0..stmts.len() {
@@ -10570,34 +10993,50 @@ function mc_walk_body(stmts: ast.Stmt[], s: Scope, structs: ast.StructDecl[], en
         // A match on a struct pattern consumes its subject. The local that
         // holds the subject, and the destructure of its fields, are not
         // bindings of the program.
-        let tn = if (parser.is_struct_match_subject(v.name) || v.destr.struct_match) { "" } else { mc_var_type_name(v, cur, structs, enums) };
+        let tn = if (v.name.len() == 0 || parser.is_struct_match_subject(v.name)) { "" } else { mc_var_type_name(v, cur, structs, enums) };
         if (tn.len() > 0) {
-          out = util.append_diags(out, mc_check_binding(stmts, i + 1, v.name, tn, v.line, v.col, structs, enums));
+          out = util.append_diags(out, mc_check_binding(stmts, i + 1, v.name, tn, v.line, v.col, structs, enums, noret));
+        }
+        let after = bind_stmt(st, cur);
+        for name in pattern_declared_names([], v.destr) {
+          let bt = mc_carrying(typeinfo.spelling(after.lookup(name)), structs, enums);
+          if (bt.len() > 0) {
+            out = util.append_diags(out, mc_check_binding(stmts, i + 1, name, bt, v.line, v.col, structs, enums, noret));
+          }
         }
       },
       ast.StmtIf(f) => {
-        out = util.append_diags(out, mc_walk_body(f.then_body, cur, structs, enums));
-        out = util.append_diags(out, mc_walk_body(f.else_body, cur, structs, enums));
+        out = util.append_diags(out, mc_walk_body(f.then_body, cur, ret, structs, enums, noret));
+        out = util.append_diags(out, mc_walk_body(f.else_body, cur, ret, structs, enums, noret));
       },
       ast.StmtWhile(w) => {
-        out = util.append_diags(out, mc_walk_body(w.body, cur, structs, enums));
+        out = util.append_diags(out, mc_walk_body(w.body, cur, ret, structs, enums, noret));
       },
       ast.StmtFor(fr) => {
         let body = for_body_scope(fr, cur);
-        out = util.append_diags(out, mc_for_bindings(fr, body, structs, enums));
-        out = util.append_diags(out, mc_walk_body(fr.body, body, structs, enums));
+        out = util.append_diags(out, mc_for_bindings(fr, body, structs, enums, noret));
+        out = util.append_diags(out, mc_walk_body(fr.body, body, ret, structs, enums, noret));
       },
       ast.StmtMatch(m) => {
         let whole = check_expr(m.scrutinee, cur);
         for arm in m.arms {
-          out = util.append_diags(out, mc_walk_body(arm.body, annotate_arm_scope(arm, cur, whole), structs, enums));
+          let inner = annotate_arm_scope(arm, cur, whole);
+          // A match on a marked value resolves it. A match on an array, a
+          // tuple, an Option or a Result gives each part to its binding.
+          let names = if (mc_builtin_subject(whole)) { astwalk.pattern_binders(arm.pattern, []) } else { [] };
+          for name in names {
+            let bt = mc_carrying(typeinfo.spelling(inner.lookup(name)), structs, enums);
+            if (bt.len() > 0) {
+              out = util.append_diags(out, mc_check_binding(arm.body, 0, name, bt, arm.line, arm.col, structs, enums, noret));
+            }
+          }
+          out = util.append_diags(out, mc_walk_body(arm.body, inner, ret, structs, enums, noret));
         }
-      },
-      ast.StmtExpr(e) => {
-        out = util.append_diags(out, mc_discarded_diags(e, cur, structs, enums));
       },
       _ => {}
     }
+    out = util.append_diags(out, mc_fresh_stmt_diags(st, cur, structs, enums));
+    out = util.append_diags(out, mc_erased_diags(st, cur, ret, structs, enums));
     cur = bind_stmt(st, cur);
   }
   return out;
@@ -10618,34 +11057,34 @@ function for_top_names(fr: ast.StmtFor): string[] {
 }
 
 // A for loop binds each element over its body, as a let does.
-function mc_for_bindings(fr: ast.StmtFor, body: Scope, structs: ast.StructDecl[], enums: parser.EnumDecl[]): util.Diag[] {
+function mc_for_bindings(fr: ast.StmtFor, body: Scope, structs: ast.StructDecl[], enums: parser.EnumDecl[], noret: util.NameIndex): util.Diag[] {
   let out: util.Diag[] = [];
   for name in for_top_names(fr) {
-    let tn = mc_marked_type_name(typeinfo.spelling(body.lookup(name)), structs, enums);
+    let tn = mc_carrying(typeinfo.spelling(body.lookup(name)), structs, enums);
     if (tn.len() > 0) {
-      out = util.append_diags(out, mc_check_binding(fr.body, 0, name, tn, fr.line, fr.col, structs, enums));
+      out = util.append_diags(out, mc_check_binding(fr.body, 0, name, tn, fr.line, fr.col, structs, enums, noret));
     }
   }
   return out;
 }
 
-function must_consume_diags(fn: ast.FuncDecl, s: Scope, structs: ast.StructDecl[], enums: parser.EnumDecl[]): util.Diag[] {
+function must_consume_diags(fn: ast.FuncDecl, s: Scope, structs: ast.StructDecl[], enums: parser.EnumDecl[], noret: util.NameIndex): util.Diag[] {
   let out: util.Diag[] = [];
   if (fn.receiver_name.len() > 0 && !fn.receiver_own) {
     let rn = mc_marked_type_name(fn.receiver_type, structs, enums);
     if (rn.len() > 0) {
-      out = util.append_diags(out, mc_check_binding(fn.body, 0, fn.receiver_name, rn, fn.line, fn.col, structs, enums));
+      out = util.append_diags(out, mc_check_binding(fn.body, 0, fn.receiver_name, rn, fn.line, fn.col, structs, enums, noret));
     }
   }
   for p in fn.params {
     if (!p.own) {
       let tn = mc_marked_type_name(p.type_name, structs, enums);
       if (tn.len() > 0) {
-        out = util.append_diags(out, mc_check_binding(fn.body, 0, p.name, tn, fn.line, fn.col, structs, enums));
+        out = util.append_diags(out, mc_check_binding(fn.body, 0, p.name, tn, fn.line, fn.col, structs, enums, noret));
       }
     }
   }
-  out = util.append_diags(out, mc_walk_body(fn.body, s, structs, enums));
+  out = util.append_diags(out, mc_walk_body(fn.body, s, fn.ret_type, structs, enums, noret));
   return out;
 }
 
@@ -15968,6 +16407,24 @@ function tvar_operator_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.
   return [];
 }
 
+// A function value, a dyn value and a type parameter without an Eq bound
+// have no `==`.
+function eq_operand_diags(b: ast.ExprBinary, t: typeinfo.Type, s: Scope): util.Diag[] {
+  let why = "";
+  let name = unmet_tvar(t, "eq", s);
+  if let typeinfo.TypeFunc(_) = t {
+    why = "a function value has no equality";
+  } else if let typeinfo.TypeDyn(_) = t {
+    why = "a dyn value has no equality; downcast it with `as?` first";
+  } else if (name != "") {
+    why = "type parameter " + name + " has no `Eq` bound; add the bound [" + name + ": cmp.Eq]";
+  }
+  if (why == "") {
+    return [];
+  }
+  return [dg_at("E041", "cannot compare values of type " + util.demangle(type_label(t)) + " with \"" + b.op + "\": " + why, b.line, b.col)];
+}
+
 function tvar_operator_method(op: string): string {
   if (op == "<" || op == "<=" || op == ">" || op == ">=") {
     return "cmp";
@@ -16114,6 +16571,8 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
       out = out.append(dg_at("E041", "cannot compare " + type_label(blt) + " with " + type_label(brt) + ": both sides of \"" + b.op + "\" must have the same type", b.line, b.col));
     } else if (!is_unknown(blt) && eq_widths && is_composite_type(blt) && !s.has_cmp_method("eq", blt)) {
       out = out.append(dg_at("E041", "cannot compare values of type " + util.demangle(type_label(blt)) + " with \"" + b.op + "\": type does not implement `Eq` — " + cmp_hint(blt, "cmp.Eq") + ", so `==` can use structural equality", b.line, b.col));
+    } else if (eq_widths) {
+      out = util.append_diags(out, eq_operand_diags(b, blt, s));
     }
   }
   if (b.op == "+") {
@@ -24486,6 +24945,23 @@ function lu_fresh_projection(fx: LuFn, e: ast.Expr): boolean {
 }
 
 function lu_fresh_value(fx: LuFn, e: ast.Expr): boolean {
+  // A scalar is a copy, also where it initializes a dyn value.
+  if (ow_scalar_literal(e) || lu_scalar_type(ast.expr_ty(e))) {
+    return true;
+  }
+  // A lambda makes a new closure. It lends nothing when no capture can hold a
+  // handle.
+  if let ast.ExprLambda(lm) = e {
+    if (!lm.captures_known) {
+      return false;
+    }
+    for cap in lm.captures {
+      if (!ow_holds_no_handle(typeinfo.spelling(cap.ty), fx.lenders.decls)) {
+        return false;
+      }
+    }
+    return true;
+  }
   if let ast.ExprCall(c) = e {
     if (lu_checked_result_call(fx, c)) {
       return true;
@@ -30897,13 +31373,7 @@ function ow_field_move_fields(target: string, value: ast.Expr, ctx: OwnCtx): str
   }
 }
 
-struct OwnCall { args: ast.Expr[], flags: boolean[], recv: i32 }
-
-const RECV_NONE: i32 = 0;
-
-const RECV_METHOD: i32 = 1;
-
-const RECV_DYN: i32 = 2;
+struct OwnCall { args: ast.Expr[], flags: boolean[] }
 
 function ow_own_call(c: ast.ExprCall, ctx: OwnCtx): OwnCall {
   let key = ow_method_key(c, ctx);
@@ -30913,19 +31383,10 @@ function ow_own_call(c: ast.ExprCall, ctx: OwnCtx): OwnCall {
       for a in c.args {
         args = args.append(a);
       }
-      return OwnCall { args: args, flags: ow_func_flags(ctx.ofuncs, key), recv: ow_recv_kind(key, fa.obj, ctx) };
+      return OwnCall { args: args, flags: ow_func_flags(ctx.ofuncs, key) };
     }
   }
-  return OwnCall { args: c.args, flags: ow_call_arg_flags(c.callee, ctx), recv: RECV_NONE };
-}
-
-function ow_recv_kind(key: string, obj: ast.Expr, ctx: OwnCtx): i32 {
-  if (key.len() >= 4 && key.starts_with("dyn ")) {
-    if let typeinfo.TypeDyn(_) = check_expr(obj, ctx.scope) {
-      return RECV_DYN;
-    }
-  }
-  return RECV_METHOD;
+  return OwnCall { args: c.args, flags: ow_call_arg_flags(c.callee, ctx) };
 }
 
 // Whether `c` calls a value of a `once` function type, which the call consumes.
@@ -30990,7 +31451,7 @@ function ow_guard_call(c: ast.ExprCall, ctx: OwnCtx): util.Diag[] {
   let oc = ow_own_call(c, ctx);
   let i = 0;
   while (i < oc.args.len() && i < oc.flags.len()) {
-    if (oc.flags[i] && oc.recv != RECV_DYN && !ow_is_owned_expr(oc.args[i], ctx) && !ow_dies_after_copies(oc.args, i, ctx)) {
+    if (oc.flags[i] && !ow_is_owned_expr(oc.args[i], ctx) && !ow_dies_after_copies(oc.args, i, ctx)) {
       let aline = ast.expr_line(oc.args[i]);
       let acol = ast.expr_col(oc.args[i]);
       if (aline <= 0) {
@@ -31616,6 +32077,24 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
   }
 }
 
+// A copy of a `once` function moves it, so a local is copied only at its last
+// use, as a call of it is.
+function ow_once_copy_diags(e: ast.Expr, ctx: OwnCtx): util.Diag[] {
+  let ast.ExprIdent(id) = e else {
+    return [];
+  };
+  if (id.builtin || !ctx.bound.has(id.name) && !ow_is_owned(ctx, id.name)) {
+    return [];
+  }
+  let typeinfo.TypeFunc(f) = check_expr(e, ctx.scope) else {
+    return [];
+  };
+  if (!f.once || ow_local_last_use(id, ctx) || lu_keys(ctx).has(lu_key(id.line, id.col) + "=")) {
+    return [];
+  }
+  return [dg_at("E051", "a copy of a `once` function moves it: copy \"" + lexical.source_name(id.name) + "\" only at its last use", id.line, id.col)];
+}
+
 // The parts of a literal or of a variant construction move into the value.
 // Each part is read before the value takes one, so the consumes are in flight
 // until the last part.
@@ -31625,6 +32104,7 @@ function ru_parts(parts: ast.Expr[], moved: MovedEntry[], ctx: OwnCtx): OwnWalk 
   let flight = ctx.lends.get().in_flight.len();
   for part in parts {
     let r = ow_store_local(part, ru_expr(part, m, ctx), ctx);
+    r = OwnWalk { ...r, diags: util.append_diags(r.diags, ow_once_copy_diags(part, ctx)) };
     m = r.moved;
     d = util.append_diags(d, r.diags);
     ow_mark_in_flight(moved, m, ctx);
@@ -32071,6 +32551,7 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
   match (st) {
     ast.StmtVar(v) => {
       let rv = ru_expr(v.init, moved, ow_superseded_ctx(v.init, false, ctx));
+      rv = OwnWalk { ...rv, diags: util.append_diags(rv.diags, ow_once_copy_diags(v.init, ctx)) };
       let out = rv.moved;
       for name in lu_var_names(st, []) {
         ow_take(name, v.init, moved, rv.moved, ctx);
@@ -32103,6 +32584,7 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
         actx = OwnCtx { ...actx, admit_fields: ow_field_move_fields(a.target, a.value, ctx) };
       }
       let rv = ru_expr(a.value, ow_retake(a.target, moved, ctx), actx);
+      rv = OwnWalk { ...rv, diags: util.append_diags(rv.diags, ow_once_copy_diags(a.value, ctx)) };
       ow_take_operands(a.target, a.value, rv.moved, ctx);
       if (ow_borrowed_replacement(a, actx)) {
         rv = OwnWalk { ...rv, diags: rv.diags.append(dg_at("E051", "assignment to owned binding \"" + lexical.source_name(a.target) + "\" must take an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one", ast.expr_line(a.value), ast.expr_col(a.value))) };
@@ -33418,7 +33900,8 @@ function ow_holds_no_state(tn: string, dx: OwnDecls): boolean {
 function ow_no_handle_in(tn: string, dx: OwnDecls, free: string[], held: string[], seen: string[]): boolean {
   let n = tn.len();
   if (tn == "fn" || parser.top_arrow_at(tn) >= 0) {
-    return true;
+    // A `once` function is affine: a copy moves it.
+    return !parser.ref_is_once(parser.parse_type_ref(tn));
   }
   if (n > 2 && tn[n - 2] == b'[' && tn[n - 1] == b']') {
     return ow_no_handle_in(slice_unchecked(tn, 0, n - 2).to_owned(), dx, free, held, seen);
@@ -38033,6 +38516,44 @@ function e021_sig_matches(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: parser.I
   return e021_req_spelling(req.ret_type, im, tparams, impls) == impl_fn.ret_type;
 }
 
+function e021_trait_member(req: parser.TraitReq, name: string): boolean {
+  if (name_in(name, req.methods) || name_in(name, req.provided)) {
+    return true;
+  }
+  for d in req.default_sigs {
+    if (d.name == name) {
+      return true;
+    }
+  }
+  for a in req.assoc_sigs {
+    if (a.name == name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// An impl method takes `own` on the same parameters as the trait method.
+function e021_own_diags(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: parser.ImplInfo): util.Diag[] {
+  let owns: boolean[] = [];
+  if (req.params.len() > 0 && req.params[0].recv) {
+    owns = owns.append(impl_fn.receiver_own);
+  }
+  for p in impl_fn.params {
+    owns = owns.append(p.own);
+  }
+  for i in 0..req.params.len() {
+    if (i < owns.len() && req.params[i].own != owns[i]) {
+      let verb = "must take `own` on";
+      if (!req.params[i].own) {
+        verb = "must not take `own` on";
+      }
+      return [dg_at("E021", im.impl_type + "." + req.name + " " + verb + " parameter \"" + req.params[i].name + "\" to match trait " + im.trait_name, im.line, im.col)];
+    }
+  }
+  return [];
+}
+
 function e021_wrong_sig(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: parser.ImplInfo, tparams: string[], impls: parser.ImplInfo[]): util.Diag {
   let want: string[] = [];
   let got: string[] = [];
@@ -38207,7 +38728,14 @@ function e021_diags(mod: parser.Module): util.Diag[] {
               out = util.append_diags(out, kind_dg);
             } else if (!e021_sig_matches(sigs[ri], mod.funcs[midx], im, trait_req.type_params, mod.impls)) {
               out = out.append(e021_wrong_sig(sigs[ri], mod.funcs[midx], im, trait_req.type_params, mod.impls));
+            } else {
+              out = util.append_diags(out, e021_own_diags(sigs[ri], mod.funcs[midx], im));
             }
+          }
+        }
+        for written_name in im.method_names {
+          if (!e021_trait_member(trait_req, written_name)) {
+            out = out.append(dg_at("E021", "method \"" + written_name + "\" is not a member of trait " + im.trait_name, im.line, im.col));
           }
         }
         for ds in trait_req.default_sigs {
@@ -38217,6 +38745,8 @@ function e021_diags(mod: parser.Module): util.Diag[] {
             out = util.append_diags(out, e021_const_kind_diags(ds, mod.funcs[didx], im));
           } else if (written && !e021_sig_matches(ds, mod.funcs[didx], im, trait_req.type_params, mod.impls)) {
             out = out.append(e021_wrong_sig(ds, mod.funcs[didx], im, trait_req.type_params, mod.impls));
+          } else if (written) {
+            out = util.append_diags(out, e021_own_diags(ds, mod.funcs[didx], im));
           } else if (!written && !e021_self_matches(ds, im, trait_req.type_params, mod.impls)) {
             out = out.append(dg_at("E021", im.impl_type + "." + ds.name + " has the wrong signature for trait " + im.trait_name, im.line, im.col));
           }
@@ -38351,6 +38881,13 @@ function derivable_trait_list(): string {
   return out + "and " + names[last];
 }
 
+// A field of a function type, a Map or a Cell has no derivable trait, and no
+// module can implement one for it.
+function derive_field_sealed(raw: string): boolean {
+  let r = parser.parse_type_ref(raw);
+  return r.array_depth == 0 && (r.is_fn || r.base == "Map" || r.base == "Cell");
+}
+
 function e021_derive_one_diag(mod: parser.Module, tr: string, tname: string, labels: string[], ftys: string[], tps: string[], ln: i32, cl: i32): util.Diag[] {
   let kind = parser.derive_simple_name(tr);
   let tidx = derive_trait_idx(tr, mod.trait_reqs);
@@ -38382,6 +38919,15 @@ function e021_derive_one_diag(mod: parser.Module, tr: string, tname: string, lab
   }
   for fi in 0..ctys.len() {
     let fty = receiver_namespace(ctys[fi]);
+    if (kind != "Default" && derive_field_sealed(ctys[fi])) {
+      let shown = ctys[fi];
+      if let Some(open_at) = shown.index_of("[") {
+        if (!shown.starts_with("(")) {
+          shown = slice_unchecked(shown, 0, open_at).to_owned();
+        }
+      }
+      return [dg_at("E021", "cannot @derive(" + tr + ") for " + tname + ": " + labels[fi] + " of type " + shown + " does not implement " + tr + ", and no module can implement it for that type — remove the derive", ln, cl)];
+    }
     let checked = kind != "Default" || !e021_derive_scalar(fty);
     if (checked && !name_in(fty, tps) && e021_derive_field_known(mod, fty)) {
       if (!e021_derive_conforms(mod, tr, tidx, fty)) {
@@ -38428,6 +38974,20 @@ function derive_body_suppressed(fn: ast.FuncDecl, keys: string[]): boolean {
   return name_in(fn.receiver_type + "." + fn.name, keys);
 }
 
+function derive_field_text(field: ast.StructFieldDecl): string {
+  if (field.type_name != "fn") {
+    return field.type_name;
+  }
+  let params = "";
+  for p in field.fn_param_types {
+    if (params != "") {
+      params += ", ";
+    }
+    params += p;
+  }
+  return "(" + params + ") => " + field.fn_ret;
+}
+
 function e021_derive_field_diags(mod: parser.Module): (util.Diag[], string[]) {
   let out: util.Diag[] = [];
   let keys: string[] = [];
@@ -38437,7 +38997,7 @@ function e021_derive_field_diags(mod: parser.Module): (util.Diag[], string[]) {
       let ftys: string[] = [];
       for field in sd.fields {
         labels = labels.append("field " + field.name);
-        ftys = ftys.append(field.type_name);
+        ftys = ftys.append(derive_field_text(field));
       }
       for derive in sd.derives {
         let sdd = e021_derive_one_diag(mod, derive, sd.name, labels, ftys, sd.type_params, sd.line, sd.col);
@@ -38462,7 +39022,7 @@ function e021_derive_field_diags(mod: parser.Module): (util.Diag[], string[]) {
         }
         for field in vs.fields {
           elabels = elabels.append("variant " + vs.name + " payload");
-          eftys = eftys.append(field.type_name);
+          eftys = eftys.append(derive_field_text(field));
         }
       }
     }
@@ -39529,6 +40089,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
   let body_diags: util.Diag[] = [];
   let ambig = ambiguous_variants(ut);
   let mc_on = mc_any_marked(mod.structs, mod.enums);
+  let mc_noret = if (mc_on) { lu_no_return_funcs(mod) } else { util.name_index([]) };
   let (derive_diags, derive_keys) = e021_derive_field_diags(mod);
   let call_impls = env.impls;
   let slc_functions: SlcFunction[] = [];
@@ -39626,7 +40187,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
       function_diags = util.append_diags(function_diags, slice_escape_diags(mod.funcs[i], slc_functions[i], slc_sums, slc_ix));
     }
     if (mc_on) {
-      function_diags = util.append_diags(function_diags, must_consume_diags(mod.funcs[i], fsc, mod.structs, mod.enums));
+      function_diags = util.append_diags(function_diags, must_consume_diags(mod.funcs[i], fsc, mod.structs, mod.enums, mc_noret));
     }
     function_diags = util.append_diags(function_diags, lret_stmts(dbody, fsc, unions));
     function_diags = util.append_diags(function_diags, mx_stmts(dbody, fsc, unions, mod.enums));

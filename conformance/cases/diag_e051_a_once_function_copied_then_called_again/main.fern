@@ -1,0 +1,18 @@
+// A copy of a `once` function moves it. Here "k" is copied and then called
+// again, so the one call could run two times.
+
+function bump(own xs: i32[]): i32[] {
+  return xs.with(0, xs[0] + 1);
+}
+
+function step(own xs: i32[]): once () => i32 {
+  return once (): i32 => bump(xs)[0];
+}
+
+function main(): i32 {
+  let k = step([5, 6]);
+  let k2 = k;
+  print(k());
+  print(k2());
+  return 0;
+}

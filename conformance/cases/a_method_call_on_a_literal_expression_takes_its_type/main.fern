@@ -1,0 +1,15 @@
+// A method call on a literal expression uses the type of the expression.
+// The type is i32, or i64 when a literal does not fit i32.
+
+import "std/i32";
+import "std/i64";
+
+function main(): i32 {
+  print((8492507969106070906).to_string());
+  print((0 - 8492507969106070906).to_string());
+  print((-8492507969106070906 + 1).to_string());
+  print((5000000000 * 4).to_string());
+  print((65536 * 65536).to_string());
+  print((2147483647 + 1).to_string());
+  return 0;
+}
