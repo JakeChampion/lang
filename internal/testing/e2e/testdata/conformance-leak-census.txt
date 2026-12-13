@@ -118,6 +118,7 @@ alloc_flat_writer_accumulator                        0
 alloc_grows_when_retained                            0
 alloc_size_wrapped_product_stops                     0
 an_array_of_generic_struct_literals_takes_the_float_instance 0
+an_assignment_takes_the_declared_type_of_the_local   0
 an_at_binding_binds_its_own_alternative              0
 an_at_binding_of_an_owned_value_binds_parts_of_data  0
 an_empty_map_arm_takes_the_type_of_the_other_arm     0

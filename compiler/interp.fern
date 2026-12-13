@@ -5214,6 +5214,14 @@ function (e: Env) slot_at(depth: i32, i: i32): Value {
   return match (e.outer) { Some(parent) => parent.slot_at(depth - 1, i), None => v_err("no scope at depth") };
 }
 
+// The declared type of slot i of the scope `depth` out from e, or "".
+function (e: Env) type_at(depth: i32, i: i32): string {
+  if (depth == 0) {
+    return if (i < e.types.len()) { e.types[i] } else { "" };
+  }
+  return match (e.outer) { Some(parent) => parent.type_at(depth - 1, i), None => "" };
+}
+
 // Puts v in slot i of the scope `depth` out from e.
 function (own e: Env) write_slot(depth: i32, i: i32, v: Value): Env {
   if (depth == 0) {
@@ -12175,6 +12183,8 @@ function eval_assign_stmt(a: ast.StmtAssign, own env: Env): StepResult {
   if (i < 0) {
     return step_stop(env, v_err("assign to undefined `" + a.target + "`"));
   }
+  let ty = env.type_at(depth, i);
+  av = coerce_declared(av, ast.scalar_code(ty), ty, env.funcs);
   if (cell && cell_slot_set(env.slot_at(depth, i), av)) {
     return step_none(env);
   }
