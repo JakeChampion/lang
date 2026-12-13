@@ -11123,10 +11123,10 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmc
   if (kind == ir.K_AREA_SET) {
     let a = ssa_src(reg_of, ins.args[0], "%r11");
     s = ssa_load(reg_of, ins.args[0], a, s);
-    let v = ssa_src(reg_of, ins.args[1], "%rcx");
-    s = ssa_load(reg_of, ins.args[1], v, s);
-    s = ssa_mov_rm(s, 64, false, v, a, 8 * r.ops[ins.imm].i32_imm);
-    return ssa_store(reg_of, ins.result, v, s);
+    let b = ssa_src(reg_of, ins.args[1], "%rcx");
+    s = ssa_load(reg_of, ins.args[1], b, s);
+    s = ssa_mov_rm(s, 64, false, b, a, 8 * r.ops[ins.imm].i32_imm);
+    return ssa_store(reg_of, ins.result, b, s);
   }
   if (ir.native_word_identity(kind)) {
     if (reg_of[ins.result] == -1) {
