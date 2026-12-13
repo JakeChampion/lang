@@ -96,7 +96,7 @@ selfhost/wasm32-wasi/map_probe_chain.emit	14291
 selfhost/wasm32-wasi/map_string.emit	15098
 selfhost/wasm32-wasi/ordmap_insert.emit	7904
 selfhost/wasm32-wasi/pmap_insert.emit	4259
-selfhost/wasm32-wasi/pvec_with.emit	2864
+selfhost/wasm32-wasi/pvec_with.emit	2830
 selfhost/wasm32-wasi/record_update.emit	627
 selfhost/wasm32-wasi/sort_inplace.emit	1079
 selfhost/wasm32-wasi/sort_ints.emit	2486

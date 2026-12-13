@@ -293,6 +293,41 @@ function main(): i32 {
 		}
 	})
 
+	// A write to an array of records reads the old element to release it. That
+	// read checks the index, so the write needs no second check.
+	update := func(elem, value, read string, offset int) string {
+		return `struct P { n: i32, s: string }
+function put(own xs: ` + elem + `[], i: i32, x: ` + elem + `): ` + elem + `[] { return xs.with(i, x); }
+function main(): i32 {
+    let xs: ` + elem + `[] = [` + value + `(1), ` + value + `(2), ` + value + `(3)];
+    xs = put(xs, args().len() + ` + strconv.Itoa(offset) + `, ` + value + `(40));
+    let s = 0;
+    for x in xs { s = s + ` + read + `; }
+    return s;
+}
+function rec(n: i32): P { return P { n: n, s: "v" }; }
+function word(n: i32): i32 { return n; }
+`
+	}
+	t.Run("counted_with_checks_once", func(t *testing.T) {
+		records := update("P", "rec", "x.n", 0)
+		words := update("i32", "word", "x", 0)
+		got := strings.Count(emit(records), "jae __fern_oob_abort")
+		base := strings.Count(emit(words), "jae __fern_oob_abort")
+		if got != base {
+			t.Fatalf("a write to an array of records emitted %d checks, against %d for an array of words", got, base)
+		}
+		for name, prog := range map[string]string{"records": records, "words": words} {
+			want := interpExit(t, interpBin, prog)
+			if code := runExit(t, buildBin(t, gcc, dir, "belide_counted_"+name, emit(prog))); code != want {
+				t.Errorf("%s exited %d, want %d (interp oracle)", name, code, want)
+			}
+		}
+		if code := runExit(t, buildBin(t, gcc, dir, "belide_counted_past_end", emit(update("P", "rec", "x.n", 5)))); code != 134 {
+			t.Errorf("a write past the end exited %d, want 134 (bounds check must remain)", code)
+		}
+	})
+
 	t.Run("read_after_increment_stays_checked", func(t *testing.T) {
 		src := `function main(): i32 { let xs: i32[] = [1, 2, 3]; let s: i32 = 0; let i: i32 = 0; while (i < xs.len()) { i = i + 1; s = s + xs[i]; } return s; }`
 		bin := buildBin(t, gcc, dir, "belide_after_incr", emit(src))
