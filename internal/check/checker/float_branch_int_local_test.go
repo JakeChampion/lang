@@ -27,6 +27,30 @@ func TestFloatBranchReadsAnIntegerLocalAsAFloat(t *testing.T) {
 	}
 }
 
+// A float place does not make an if or match of integers a float. A branch
+// that reads an integer literal local stays an integer there.
+func TestFloatPlaceKeepsAnIntegerBranchAnInteger(t *testing.T) {
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"if", "function main(): i32 { let n = 2; let f: f32 = if (true) { n } else { 0 }; return 0; }\n", "E003"},
+		{"match", "function main(): i32 { let n = 2; let f: f32 = match (1) { 1 => n + 1, _ => 0 }; return 0; }\n", "E003"},
+		{"payload binding", "function main(): i32 { let o = Some(2); let f: f32 = match (o) { Some(v) => v, None => 0 }; return 0; }\n", "E003"},
+		{"if let binding", "function main(): i32 { let o = Some(2); let f: f32 = if let Some(v) = o { v } else { 0 }; return 0; }\n", "E003"},
+		{"assignment", "function main(): i32 { let n = 2; let f: f32 = 0.5; f = if (true) { n } else { 0 }; return 0; }\n", "E003"},
+		{"integer literals", "function main(): i32 { let f: f32 = if (true) { 1 } else { 0 }; return 0; }\n", ""},
+		{"integer place", "function main(): i32 { let o = Some(200); let x: u8 = match (o) { Some(v) => v, None => 0 }; return 0; }\n", ""},
+		{"float sibling", "function main(): i32 { let o = Some(2); let f = match (o) { Some(v) => v, None => 0.5 }; let g: f64 = f; return 0; }\n", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
 // A float part of a tuple or enum branch that reads an integer literal local
 // is an f64.
 func TestFloatBranchPartReadsAnIntegerLocalAsAFloat(t *testing.T) {

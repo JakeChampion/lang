@@ -42879,9 +42879,21 @@ function vb_empty_arrays_fit(e: ast.Expr, want: typeinfo.Type): boolean {
   return false;
 }
 
+function int_beside_float_read_int(a: VbStore, b: VbStore): boolean {
+  return is_poly_int(a.t) && !int_literal_tree(a.e) && !ast.is_unknown(a.e) && float_read_int_tree(b.e);
+}
+
 function vb_join(a: VbStore, b: VbStore): VbStore {
   if (owned_beside_view(a.t, b.t)) {
     return VbStore { t: t_unknown("owned beside a view"), e: ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }) };
+  }
+  // An integer literal local does not read as a float beside an integer
+  // literal that only its place made a float.
+  if (int_beside_float_read_int(a, b)) {
+    return a;
+  }
+  if (int_beside_float_read_int(b, a)) {
+    return b;
   }
   let scalar = scalar_numeric_join(a.t, b.t);
   if (scalar_vb_joinable(a, b, scalar)) {

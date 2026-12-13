@@ -15844,6 +15844,36 @@ func betterRefinement(existing, candidate ast.Type) bool {
 	return false
 }
 
+// armReadsIntLitLocal reports whether an arm of the value if or match e
+// reads an integer literal local.
+func (c *checker) armReadsIntLitLocal(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.IfExpr:
+		return c.readsIntLitLocal(x.Then) || c.readsIntLitLocal(x.Else)
+	case *ast.MatchExpr:
+		for _, arm := range x.Arms {
+			if arm != nil && c.readsIntLitLocal(arm.Body) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (c *checker) readsIntLitLocal(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return c.litIdents[x] != nil
+	case *ast.Unary:
+		return c.readsIntLitLocal(x.Operand)
+	case *ast.Binary:
+		return c.readsIntLitLocal(x.Left) || c.readsIntLitLocal(x.Right)
+	case *ast.BlockExpr:
+		return x.Tail != nil && c.readsIntLitLocal(x.Tail)
+	}
+	return c.armReadsIntLitLocal(e)
+}
+
 func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	from := c.numericTypes[e]
 	if isPolymorphicNumeric(from) {
@@ -15854,6 +15884,11 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 			c.numericCasts = make(map[ast.Expr]*ast.CastExpr)
 		}
 		c.numericCasts[e] = &ast.CastExpr{P: e.Pos(), Inner: e, Target: hint, InnerType: from}
+		return
+	}
+	if _, ints := from.(ast.NumberType); ints && isFloat(hint) && c.armReadsIntLitLocal(e) {
+		// A float place does not make a value if of integers a float.
+		c.settleInt(e, c.polymorphicIntDefault(e))
 		return
 	}
 	if isInteger(hint) || isFloat(hint) {
