@@ -2990,7 +2990,7 @@ function live_of(w: Walk, takes: Takes): Live {
   return live_edges(w, live_rows(w, fl, takes));
 }
 
-struct Progress { out: i32[], done: boolean[], dead: boolean[], phi_at: i32[], phin: i32[], state: i32[], findings: Finding[], opaque: string[], unproved: boolean[], maybe_at: i32[], ulog: i32[], mlog: i32[], keyed: boolean[], condkey: boolean[] }
+struct Progress { out: i32[], done: boolean[], dead: boolean[], phi_at: i32[], phin: i32[], dirty: boolean[], state: i32[], findings: Finding[], opaque: string[], unproved: boolean[], maybe_at: i32[], ulog: i32[], mlog: i32[], keyed: boolean[], condkey: boolean[] }
 
 function filled(n: i32, v: i32): i32[] {
   let out = __alloc_i32(n);
@@ -4803,9 +4803,27 @@ function feed(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
     }
     let fed = token_fed(p, w, ins, ins.args[pi]);
     p = fed.p;
-    p = Progress { ...p, phin: p.phin.with(p.phi_at[ins.result] + pi, fed.input) };
+    let at = p.phi_at[ins.result] + pi;
+    p = with_phi_input(p, si, at, fed.input);
   }
   return p;
+}
+
+// The inputs of the block changed, so `settle` runs it again and does not
+// replay its memo.
+function dirtied(own p: Progress, w: Walk, sid: i32): Progress {
+  let si = w.at[sid];
+  if (si < 0) {
+    return p;
+  }
+  return Progress { ...p, dirty: p.dirty.with(si, true) };
+}
+
+function with_phi_input(own p: Progress, si: i32, at: i32, v: i32): Progress {
+  if (p.phin[at] == v) {
+    return p;
+  }
+  return Progress { ...p, phin: p.phin.with(at, v), dirty: p.dirty.with(si, true) };
 }
 
 struct RoundResult { p: Progress, changed: boolean }
@@ -4863,6 +4881,7 @@ function hand_edges(own p: Progress, w: Walk, lv: Live, bi: i32): RoundResult {
       }
       if (p.dead[w.edge_at[bi] + e]) {
         p = Progress { ...p, dead: p.dead.with(w.edge_at[bi] + e, false) };
+        p = dirtied(p, w, ssa.successor_id(t, e));
         changed = true;
       }
       let r = hand_edge(p, w, lv, bi, e);
@@ -5031,6 +5050,9 @@ function kill_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundRe
   if (si < 0) {
     return RoundResult { p: p, changed: changed };
   }
+  if (changed) {
+    p = Progress { ...p, dirty: p.dirty.with(si, true) };
+  }
   let s = w.f.blocks[si];
   let pi = util.index_of_i32(s.preds, w.f.blocks[bi].id);
   if (pi < 0) {
@@ -5041,7 +5063,7 @@ function kill_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundRe
       let at = p.phi_at[ins.result] + pi;
       if (p.phin[at] != absent()) {
         changed = true;
-        p = Progress { ...p, phin: p.phin.with(at, absent()) };
+        p = with_phi_input(p, si, at, absent());
       }
     }
   }
@@ -5060,7 +5082,7 @@ function hand_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundRe
     let v = p.state[lv.slots[lv.in_at[si] + j]];
     if (p.out[base + j] != v) {
       changed = true;
-      p = Progress { ...p, out: p.out.with(base + j, v) };
+      p = Progress { ...p, out: p.out.with(base + j, v), dirty: p.dirty.with(si, true) };
     }
     j += 1;
   }
@@ -5116,6 +5138,9 @@ function block_round(own p: Progress, w: Walk, lv: Live, bi: i32, takes: Takes):
   if (!p.done[bi]) {
     changed = true;
     p = Progress { ...p, done: p.done.with(bi, true) };
+    for e in 0..ssa.edge_count(b.term) {
+      p = dirtied(p, w, ssa.successor_id(b.term, e));
+    }
   }
   return RoundResult { p: p, changed: changed };
 }
@@ -5422,7 +5447,7 @@ function progress_of(w: Walk, lv: Live): Progress {
       }
     }
   }
-  return Progress { out: filled(lv.nout, absent()), done: __alloc_bool(f.blocks.len()), dead: __alloc_bool(w.edge_at[f.blocks.len()]), phi_at: phi_at, phin: filled(nphin, absent()), state: filled(w.tracked, absent()), findings: [], opaque: [], unproved: __alloc_bool(w.tracked), maybe_at: util.minus_ones(w.tracked), ulog: [], mlog: [], keyed: __alloc_bool(f.nvals), condkey: __alloc_bool(f.nvals) };
+  return Progress { out: filled(lv.nout, absent()), done: __alloc_bool(f.blocks.len()), dead: __alloc_bool(w.edge_at[f.blocks.len()]), phi_at: phi_at, phin: filled(nphin, absent()), dirty: __alloc_bool(f.blocks.len()), state: filled(w.tracked, absent()), findings: [], opaque: [], unproved: __alloc_bool(w.tracked), maybe_at: util.minus_ones(w.tracked), ulog: [], mlog: [], keyed: __alloc_bool(f.nvals), condkey: __alloc_bool(f.nvals) };
 }
 
 struct Settled { p: Progress, changed: boolean, rounds: i32 }
@@ -5436,13 +5461,10 @@ function settle(own p: Progress, w: Walk, lv: Live, order: i32[], reach: boolean
     changed = false;
     p = Progress { ...p, findings: [], opaque: [], unproved: __alloc_bool(w.tracked), maybe_at: util.minus_ones(w.tracked) };
     for bi in order {
-      if (reach[bi] && !once && memos[bi].ran && inputs_match(p, w, lv, bi, memos[bi].inputs)) {
+      if (reach[bi] && !once && memos[bi].ran && !p.dirty[bi]) {
         p = replayed(p, memos[bi], bi);
       } else if (reach[bi]) {
-        let inputs: i32[] = [];
-        if (!once) {
-          inputs = block_inputs(p, w, lv, bi);
-        }
+        p = Progress { ...p, dirty: p.dirty.with(bi, false) };
         let f0 = p.findings.len();
         let o0 = p.opaque.len();
         p = Progress { ...p, ulog: [], mlog: [] };
@@ -5452,7 +5474,7 @@ function settle(own p: Progress, w: Walk, lv: Live, order: i32[], reach: boolean
           changed = true;
         }
         if (!once) {
-          memos = memos.with(bi, Memo { ran: true, inputs: inputs, findings: findings_from(p.findings, f0), opaque: strings_from(p.opaque, o0), unproved: p.ulog, maybe: p.mlog });
+          memos = memos.with(bi, Memo { ran: true, findings: findings_from(p.findings, f0), opaque: strings_from(p.opaque, o0), unproved: p.ulog, maybe: p.mlog });
         }
       }
     }
@@ -5464,7 +5486,7 @@ function settle(own p: Progress, w: Walk, lv: Live, order: i32[], reach: boolean
   return Settled { p: p, changed: changed, rounds: rounds };
 }
 
-struct Memo { ran: boolean, inputs: i32[], findings: Finding[], opaque: string[], unproved: i32[], maybe: i32[] }
+struct Memo { ran: boolean, findings: Finding[], opaque: string[], unproved: i32[], maybe: i32[] }
 
 function memo_count(n: i32, once: boolean): i32 {
   if (once) {
@@ -5476,35 +5498,7 @@ function memo_count(n: i32, once: boolean): i32 {
 function no_memos(n: i32): Memo[] {
   let out: Memo[] = [];
   for i in 0..n {
-    out = out.append(Memo { ran: false, inputs: [], findings: [], opaque: [], unproved: [], maybe: [] });
-  }
-  return out;
-}
-
-function block_inputs(p: Progress, w: Walk, lv: Live, bi: i32): i32[] {
-  let b = w.f.blocks[bi];
-  let out: i32[] = [];
-  for pid in b.preds {
-    let pb = w.at[pid];
-    if (edge_live(p, w, pb, b.id)) {
-      out = out.append(1);
-      let base = edge_base(w, lv, pb, b.id);
-      let j = 0;
-      while (j < lv.in_n[bi]) {
-        out = out.append(p.out[base + j]);
-        j += 1;
-      }
-    } else {
-      out = out.append(0);
-    }
-  }
-  for ins in b.insts {
-    if (ins.kind_tag == ssa.PHI && ins.result >= 0 && w.idx[ins.result] >= 0) {
-      let at = p.phi_at[ins.result];
-      for i in 0..b.preds.len() {
-        out = out.append(p.phin[at + i]);
-      }
-    }
+    out = out.append(Memo { ran: false, findings: [], opaque: [], unproved: [], maybe: [] });
   }
   return out;
 }
@@ -5541,42 +5535,6 @@ function strings_from(xs: string[], at: i32): string[] {
     out = out.append(xs[i]);
   }
   return out;
-}
-
-function inputs_match(p: Progress, w: Walk, lv: Live, bi: i32, old: i32[]): boolean {
-  let b = w.f.blocks[bi];
-  let at = 0;
-  for pid in b.preds {
-    let pb = w.at[pid];
-    let ran = edge_live(p, w, pb, b.id);
-    if (at >= old.len() || old[at] == 1 != ran) {
-      return false;
-    }
-    at += 1;
-    if (ran) {
-      let base = edge_base(w, lv, pb, b.id);
-      let j = 0;
-      while (j < lv.in_n[bi]) {
-        if (at >= old.len() || old[at] != p.out[base + j]) {
-          return false;
-        }
-        at += 1;
-        j += 1;
-      }
-    }
-  }
-  for ins in b.insts {
-    if (ins.kind_tag == ssa.PHI && ins.result >= 0 && w.idx[ins.result] >= 0) {
-      let ph = p.phi_at[ins.result];
-      for i in 0..b.preds.len() {
-        if (at >= old.len() || old[at] != p.phin[ph + i]) {
-          return false;
-        }
-        at += 1;
-      }
-    }
-  }
-  return at == old.len();
 }
 
 function acyclic(w: Walk, order: i32[]): boolean {
