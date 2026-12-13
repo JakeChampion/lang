@@ -8301,24 +8301,26 @@ pub function emit_runtime_module(m: parser.Module, lowered: physicalbody.Lowered
   return asmcore.EmitState { ...s, reg_entries: previous_regs, leaves: previous_leaves, float_abi: previous_float.names, float_abi_masks: previous_float.masks };
 }
 
-function emit_ccall_shim1_arm64(s: asmcore.EmitState, variant: string, n: i32): asmcore.EmitState {
+function emit_ccall_shim1_arm64(s: asmcore.EmitState, variant: string): asmcore.EmitState {
+  let n = (variant[8] - b'0') as i32;
+  let locked = s.shared && !variant.ends_with(ircore.UNLOCKED_C_CALL);
   s = s.write("\n__fn_" + variant + ":\n");
   s = s.write(rt_frame(s) + "    mov x29, sp\n");
   s = s.write("    ldr x9, [x29, #16]\n");
   for i in 0..n {
     s = s.write("    ldr x" + util.i32_to_string(i) + ", [x29, #" + util.i32_to_string(32 + 16 * i) + "]\n");
   }
-  if (s.shared) {
+  if (locked) {
     s = s.write(busy_give_arm64());
   }
   s = s.write("    blr x9\n");
-  if (s.shared) {
+  if (locked) {
     s = s.write(busy_take_arm64());
   }
-  if (variant.ends_with("_f32")) {
+  if (variant.contains("_f32")) {
     s = s.write("    fcvt d0, s0\n");
   }
-  if (variant.ends_with("_f32") || variant.ends_with("_f64")) {
+  if (variant.contains("_f32") || variant.contains("_f64")) {
     s = s.write("    fmov x0, d0\n");
   }
   s = s.write(rt_unframe(s) + "    ret\n");
@@ -8413,20 +8415,10 @@ function emit_busy_lock_arm64(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 function emit_ccall_shims_arm64(s: asmcore.EmitState): asmcore.EmitState {
-  for ca in 0..=6 {
-    let cbase = "__c_call" + util.i32_to_string(ca);
-    if (s.has_need("ccall:" + cbase)) {
-      s = emit_ccall_shim1_arm64(s, cbase, ca);
+  for name in ircore.c_call_shims() {
+    if (s.has_need("ccall:" + name)) {
+      s = if (name == "__c_callv") { emit_ccallv_shim_arm64(s) } else { emit_ccall_shim1_arm64(s, name) };
     }
-    if (s.has_need("ccall:" + cbase + "_f32")) {
-      s = emit_ccall_shim1_arm64(s, cbase + "_f32", ca);
-    }
-    if (s.has_need("ccall:" + cbase + "_f64")) {
-      s = emit_ccall_shim1_arm64(s, cbase + "_f64", ca);
-    }
-  }
-  if (s.has_need("ccall:__c_callv")) {
-    s = emit_ccallv_shim_arm64(s);
   }
   return s;
 }

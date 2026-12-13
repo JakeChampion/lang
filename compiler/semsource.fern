@@ -8,6 +8,8 @@ import "./lexer";
 import "./lenelide";
 import "./lexical";
 import "./checker";
+import "./ircore";
+import "./norc";
 import "./typeinfo";
 import "./semtypes";
 import "./semrecords";
@@ -8753,15 +8755,9 @@ function lane_param_mode(name: string, at: i32): i32 {
 }
 
 function c_call_contracts(): ssasem.Contract[] {
-  let names: string[] = [
-    "__c_call0", "__c_call0_f32", "__c_call0_f64", "__c_call1", "__c_call1_f32", "__c_call1_f64",
-    "__c_call2", "__c_call2_f32", "__c_call2_f64", "__c_call3", "__c_call3_f32", "__c_call3_f64",
-    "__c_call4", "__c_call4_f32", "__c_call4_f64", "__c_call5", "__c_call5_f32", "__c_call5_f64",
-    "__c_call6", "__c_call6_f32", "__c_call6_f64", "__c_callv",
-  ];
   let out: ssasem.Contract[] = [];
-  for name in names {
-    if let typeinfo.TypeFunc(sig) = checker.builtin_sig(name) {
+  for name in ircore.c_call_shims() {
+    if let typeinfo.TypeFunc(sig) = checker.builtin_sig(ircore.locked_c_call(name)) {
       let modes: i32[] = [];
       for _ in sig.param_types {
         modes = modes.append(ssaunits.value_mode());
@@ -8770,6 +8766,39 @@ function c_call_contracts(): ssasem.Contract[] {
     }
   }
   return out;
+}
+
+// The body that the build gave a direct C import calls C through the shim
+// that gives no lock back.
+function unlocked_c_calls(p: Produced): Produced {
+  let blocks: ssa.SBlock[] = [];
+  for b in p.func.graph.blocks {
+    let insts: ssa.SInst[] = [];
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.SEM_CALL) {
+        insts = insts.append(ssa.SInst { ...ins, str: ircore.unlocked_c_call(ins.str) });
+      } else {
+        insts = insts.append(ins);
+      }
+    }
+    blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
+  }
+  let calls: ssasem.Contract[] = [];
+  for c in p.func.calls {
+    calls = calls.append(ssasem.Contract { ...c, name: ircore.unlocked_c_call(c.name) });
+  }
+  return Produced { ...p, func: ssasem.Func { ...p.func, graph: ssa.SFunc { ...p.func.graph, blocks: blocks }, calls: calls }, analysis: None };
+}
+
+// The names of the bodies that the build gave direct C imports.
+function direct_c_imports(mod: parser.Module): util.NameIndex {
+  let out: string[] = [];
+  for m in mod.marks {
+    if (m.attr == norc.DIRECT_C_IMPORT) {
+      out = out.append(m.func_name);
+    }
+  }
+  return util.name_index(out);
 }
 
 // The rewrites that a proof of an index range permits: one check for a group
@@ -9881,13 +9910,14 @@ function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): B
   let names: string[] = [];
   let pending = Queue { pending: [], names: util.name_index([]) };
   let memo = no_memo();
+  let direct = direct_c_imports(mod);
   let i = 0;
   while (i < mod.funcs.len()) {
     let fd = mod.funcs[i];
     let p = template_entry(parser.decl_key(fd), false, "uninstantiated generic", true);
     if (!generic_decl(fd)) {
       let made = build(fd, scopes[i], table, ssasem.unbound(), fd.name, handed_back, shadows, views, mod.funcs, impls, finalizers, memo, layout, envs);
-      p = made.p;
+      p = if (direct.has(fd.name)) { unlocked_c_calls(made.p) } else { made.p };
       memo = made.memo;
     }
     pending = queue(pending, p.requests);
