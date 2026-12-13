@@ -4838,6 +4838,13 @@ function dyn_conforms(from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean
 
 function ctor_payload_diags(e: ast.Expr, to: typeinfo.Type, s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
+  let parts = ctor_payload_parts(e, to);
+  if (parts.len() > 0) {
+    for part in parts {
+      out = util.append_diags(out, ctor_payload_diags(part.e, part.t, s));
+    }
+    return out;
+  }
   let args: typeinfo.Type[] = [];
   let owner = "";
   if let typeinfo.TypeUnion(u) = to {
@@ -4862,6 +4869,36 @@ function ctor_payload_diags(e: ast.Expr, to: typeinfo.Type, s: Scope): util.Diag
           if (!is_unknown(at) && !dyn_conforms(at, pt, s)) {
             out = out.append(dg_at("E033", "cannot cast " + type_label(at) + " to " + type_label(pt) + ": `as` converts only between numeric types", expr_line(c.args[k]), expr_col(c.args[k])));
           }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// ctor_payload_parts gives each value that e, a value block, an array or a
+// tuple, holds, with the type of its place in to.
+function ctor_payload_parts(e: ast.Expr, to: typeinfo.Type): VbStore[] {
+  let out: VbStore[] = [];
+  if let ast.ExprCall(c) = e {
+    if (parser.is_value_block(c)) {
+      for value in mx_body_result_exprs(parser.vb_body(c)) {
+        out = out.append(VbStore { e: value, t: to });
+      }
+    }
+  }
+  if let ast.ExprArray(a) = e {
+    if let typeinfo.TypeArray(ta) = to {
+      for element in a.elements {
+        out = out.append(VbStore { e: element, t: ta.elem });
+      }
+    }
+  }
+  if let ast.ExprTuple(t) = e {
+    if let typeinfo.TypeTuple(tt) = to {
+      if (t.elements.len() == tt.elements.len()) {
+        for i in 0..t.elements.len() {
+          out = out.append(VbStore { e: t.elements[i], t: tt.elements[i] });
         }
       }
     }
