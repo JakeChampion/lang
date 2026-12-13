@@ -203,6 +203,48 @@ function main(): i32 { let p = P { x: 1 }; return p.go(); }`,
 	}
 }
 
+func TestInherentAndTraitMethodCollisionIsTheOnlyDiagnostic(t *testing.T) {
+	err := checkSource(t, `struct P { x: i32 }
+function (p: P) go(): i32 { return 2; }
+trait A { function (self: Self) go(): string; }
+impl A for P { function (self: Self) go(): string { return "a"; } }
+function main(): i32 { return 0; }`)
+	var errs diag.Errors
+	if !errors.As(err, &errs) || len(errs) != 1 || !strings.Contains(errs[0].Error(), "ambiguous method") {
+		t.Fatalf("want one E074, got %v", err)
+	}
+}
+
+func TestTwoBoundsThatGiveOneMethodNameAreAmbiguous(t *testing.T) {
+	const traits = `trait A { function (self: Self) go(): i32; function make(): Self; }
+trait B { function (self: Self) go(): string; function make(): Self; }
+`
+	for name, body := range map[string]string{
+		"method":              `function f[T: A + B](t: T): i32 { return t.go(); }`,
+		"associated function": `function f[T: A + B](): T { return T.make(); }`,
+	} {
+		err := checkSource(t, traits+body+"\nfunction main(): i32 { return 0; }")
+		if err == nil {
+			t.Fatalf("%s: expected E074, got none", name)
+		}
+		for _, want := range []string{"ambiguous method", "on T: provided by trait A (declared at 1:", "and trait B (declared at 2:"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: E074 text is missing %q:\n%v", name, want, err)
+			}
+		}
+	}
+}
+
+func TestTwoBoundsWithOneSupertraitMethodResolve(t *testing.T) {
+	if err := checkSource(t, `trait Base { function (self: Self) go(): i32; }
+trait A: Base { function (self: Self) a(): i32; }
+trait B: Base { function (self: Self) b(): i32; }
+function f[T: A + B](t: T): i32 { return t.go() + t.a() + t.b(); }
+function main(): i32 { return 0; }`); err != nil {
+		t.Fatalf("a method of one shared supertrait has one provider: %v", err)
+	}
+}
+
 func TestAmbiguousCallSiteNamesBothTraitsAndPositions(t *testing.T) {
 	err := checkSource(t, `struct P { x: i32 }
 trait A { function (self: Self) go(): i32; }

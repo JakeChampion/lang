@@ -1,0 +1,2 @@
+ambiguous method "scale" on T: provided by trait Label
+ambiguous method "make" on T: provided by trait Large

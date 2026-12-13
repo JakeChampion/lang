@@ -1293,7 +1293,7 @@ pub struct CallParams { names: string[], types: string[], codes: i32[], result_c
 // `method_results` holds each result of method_ret_type, `field_types` each
 // result of field_type_of, and `parsed` each spelling that a run parses
 // because `types` does not hold it.
-pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs] }
+pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs], trait_named: util.NameIndex }
 
 // The last-use keys of declaration i, computed at the first request.
 function (f: Funcs) moves_of(i: i32): interpheap.MoveKeys {
@@ -1652,6 +1652,7 @@ function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], s
   let captures: string[][][] = [];
   let plain: boolean[] = [];
   let qualifiers = util.name_index([]);
+  let trait_named = util.name_index([]);
   let spellings = Spellings { index: util.name_index([]), calls: [], seeds: util.name_index([]), generic: false };
   for fd in decls {
     params = params.append(param_layout(fd));
@@ -1663,6 +1664,12 @@ function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], s
     }
     let receiver = runtime_receiver_name(fd.receiver_type);
     let name = fd.name;
+    if (fd.receiver_name.len() > 0 && fd.impl_trait.len() > 0 && qualifier.len() > 0) {
+      let simple = parser.derive_simple_name(name);
+      if (!trait_named.has(simple)) {
+        trait_named = trait_named.added(simple);
+      }
+    }
     if (name == "__iterator") {
       iterator_decls = iterator_decls.append(names.len());
       if (receiver == "Map") {
@@ -1691,7 +1698,7 @@ function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], s
   for fd in decls {
     no_results = no_results.append([]);
   }
-  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, uses: uses, moves: moves, bodies: bodies, types: type_table(index, runtime_names), ret_instances: no_results, method_results: cell_new(no_spellings()), field_types: cell_new(no_spellings()), parsed: cell_new(ParsedRefs { index: util.name_index([]), refs: [] }) };
+  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, uses: uses, moves: moves, bodies: bodies, types: type_table(index, runtime_names), ret_instances: no_results, method_results: cell_new(no_spellings()), field_types: cell_new(no_spellings()), parsed: cell_new(ParsedRefs { index: util.name_index([]), refs: [] }), trait_named: trait_named };
   return derived_types(Funcs { ...funcs, ret_instances: ret_instances_of(funcs, spellings.calls) }, spellings.seeds, structs);
 }
 
@@ -1811,6 +1818,11 @@ function (e: Env) bind(name: string, v: Value): Env {
 // Binds a type parameter or a const parameter to its argument.
 function (e: Env) bind_type(name: string, v: Value): Env {
   return Env { ...e.bind(name, v), tynames: true };
+}
+
+// Binds a type parameter to its argument. Its declared type is its bounds.
+function (e: Env) bind_bounded_type(name: string, v: Value, bounds: string): Env {
+  return Env { ...e, names: e.names.append(name), values: e.values.append(v), types: e.types.append(bounds), tynames: true };
 }
 
 function (e: Env) bind_decl(name: string, v: Value, decl_ty: string): Env {
@@ -7055,8 +7067,9 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
                 return with_env(recv, env);
               }
             }
-            recv_static = bound_type_spelling(env.static_type_of(fa.obj), env);
-            name = dyn_method_name(name, recv_static, recv, env.funcs);
+            let written = env.static_type_of(fa.obj);
+            recv_static = bound_type_spelling(written, env);
+            name = bound_method_name(dyn_method_name(name, recv_static, recv, env.funcs), written, recv, env);
           }
         }
       }
@@ -8179,7 +8192,7 @@ function bind_tyargs(env: Env, fd: ast.FuncDecl, has_recv: boolean, recv: Value,
     if (parser.is_const_arg(concrete)) {
       e = e.bind_type(tp, v_int(util.digits_to_i32(concrete)));
     } else if (concrete.len() > 0 && !util.has_str(fd.type_params, concrete)) {
-      e = e.bind_type(tp, v_type(concrete));
+      e = e.bind_bounded_type(tp, v_type(concrete), if (t < fd.bound_traits.len()) { fd.bound_traits[t] } else { "" });
     }
     t += 1;
   }
@@ -8321,6 +8334,20 @@ function dyn_method_name(name: string, decl_ty: string, recv: Value, funcs: Func
     return name;
   }
   return parser.dyn_provider_name(funcs.decls, dispatch_type_name(recv), traits, name);
+}
+
+// The method that a call of `name` runs on a receiver whose written type is
+// the type parameter `written`: the method of a trait of its bounds, where
+// two traits give the type of `recv` a method of that name.
+function bound_method_name(name: string, written: string, recv: Value, env: Env): string {
+  if (written.len() == 0 || !env.funcs.trait_named.has(name)) {
+    return name;
+  }
+  let bounds = env.decl_type(written);
+  if (bounds.len() == 0) {
+    return name;
+  }
+  return parser.dyn_provider_name(env.funcs.decls, dispatch_type_name(recv), parser.split_plus_bounds(bounds), name);
 }
 
 function dispatch_type_name(v: Value): string {

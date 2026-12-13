@@ -1,0 +1,16 @@
+// An inherent method and a trait method of one name have different
+// result types. The diagnostic is the ambiguity only. The impl is not
+// compared with the inherent method.
+trait Label { function (self: Self) scale(): string; }
+
+struct P { x: i32 }
+function (self: P) scale(): i32 { return self.x; }
+impl Label for P { function (self: P) scale(): string { return "p"; } }
+
+struct Q { x: i32 }
+impl Label for Q { function (self: Q) scale(): string { return "q"; } }
+function (self: Q) scale(): i32 { return self.x; }
+
+function main(): i32 {
+  return 0;
+}

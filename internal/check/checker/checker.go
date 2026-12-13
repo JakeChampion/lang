@@ -2542,6 +2542,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	// about methods.
 	declaredFunctions := make(map[string]bool, len(prog.Funcs))
 	c.consumingTypes = map[string]bool{}
+	c.ambiguousDecls = map[string]bool{}
 	for _, fn := range prog.Funcs {
 		if declaredName(fn) == "main" && fn.Receiver == nil && fn.AssocType == "" && fn.Body != nil {
 			c.checkMainSignature(fn)
@@ -2555,6 +2556,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			case declAmbiguous:
 				c.errAmbiguousDecl(typeName, fn.Name,
 					[]methodCand{{Trait: fn.ImplTrait, Pos: fn.P, Module: fn.BodyModule()}, other})
+				c.ambiguousDecls[typeName+"."+fn.Name] = true
 				continue
 			}
 			simpleName := fn.Name
@@ -2606,6 +2608,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 				} else {
 					c.errAmbiguousDecl(typeName, fn.Name,
 						[]methodCand{{Trait: fn.ImplTrait, Pos: fn.P, Module: fn.BodyModule()}, other})
+					c.ambiguousDecls[typeName+"."+methodName] = true
 				}
 				hoistReceiver(fn)
 				continue
@@ -2777,6 +2780,9 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 				prefix = "__assoc_"
 			}
 			mangled := prefix + typeName + "_" + m.Name
+			if c.ambiguousDecls[typeName+"."+m.Name] {
+				continue
+			}
 			if got, _, found := c.resolveMethod(typeName, m.Name, []string{impl.Trait}); found && strings.HasPrefix(got, prefix) {
 				mangled = got
 			}
@@ -5655,6 +5661,34 @@ func (c *checker) resolveTraitMethodForParam(paramName, field string) (ast.Trait
 	return c.traitMethodIn(c.expandTraitRequirements(decl.Bounds[paramName], decl.BoundArgs[paramName], ast.ParamType{Name: paramName}), field)
 }
 
+// boundMethodTie returns the candidates when the bounds of paramName give
+// field through more than one trait.
+func (c *checker) boundMethodTie(paramName, field string) []methodCand {
+	decl := c.typeParamDecl(paramName)
+	if decl == nil {
+		return nil
+	}
+	var cands []methodCand
+	seen := map[string]bool{}
+	for _, requirement := range c.expandTraitRequirements(decl.Bounds[paramName], decl.BoundArgs[paramName], ast.ParamType{Name: paramName}) {
+		td, ok := c.info.Traits[requirement.name]
+		if !ok || seen[requirement.name] {
+			continue
+		}
+		seen[requirement.name] = true
+		for _, m := range td.Methods {
+			if m.Name == field {
+				cands = append(cands, methodCand{Trait: requirement.name, Pos: m.P, Module: td.SourceModule})
+			}
+		}
+	}
+	if len(cands) < 2 {
+		return nil
+	}
+	slices.SortFunc(cands, func(a, b methodCand) int { return strings.Compare(a.Trait, b.Trait) })
+	return cands
+}
+
 // traitMethodIn finds field among the methods that requirements provide.
 func (c *checker) traitMethodIn(requirements []traitRequirement, field string) (ast.TraitMethod, string, bool) {
 	for _, requirement := range requirements {
@@ -5962,6 +5996,9 @@ type checker struct {
 	sendFuncs       map[string][]bool
 	sendParamNames  map[string][]string
 	handleFreeTypes map[handleTypeKey]bool
+	// ambiguousDecls names the Type.method pairs with an E074 at a
+	// declaration, whose trait conformance is not checked.
+	ambiguousDecls map[string]bool
 	// consumingTypes names the types with a method that consumes its
 	// receiver. Such a type is a user-defined handle.
 	consumingTypes map[string]bool
@@ -13550,6 +13587,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				if _, shadowed := c.identValueBinding(tid.Name, s); !shadowed {
 					if c.typeParamDecl(tid.Name) != nil {
+						if tied := c.boundMethodTie(tid.Name, fa.Field); tied != nil {
+							c.errAmbiguousMethod(n.P, tid.Name, fa.Field, tied)
+							for _, arg := range n.Args {
+								c.checkExpr(arg, s)
+							}
+							return nil
+						}
 						tm, boundTrait, found := c.resolveTraitMethodForParam(tid.Name, fa.Field)
 						if n.AssocConst && !(found && tm.Assoc) {
 							c.errfCode(n.P, "E043", "%s has no associated constant %q", demangle(tid.Name), fa.Field)
@@ -13807,6 +13851,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				if isVec {
 					name = tt.String()
 					tm, boundTrait, found = c.resolveTraitMethodForVec(vlanes, tt, fa.Field)
+				} else if tied := c.boundMethodTie(pt.Name, fa.Field); tied != nil {
+					c.errAmbiguousMethod(n.P, pt.Name, fa.Field, tied)
+					for _, arg := range n.Args {
+						c.checkExpr(arg, s)
+					}
+					return nil
 				} else {
 					tm, boundTrait, found = c.resolveTraitMethodForParam(pt.Name, fa.Field)
 				}

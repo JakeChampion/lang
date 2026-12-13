@@ -530,6 +530,11 @@ declaration. Inside a trait's default method, the trait's own method
 outranks another trait's. `fern -explain E074` has the details and the
 ways out.
 
+Inside a generic function, a call through a type parameter runs the
+method of the trait that bounds the parameter. When two traits in the
+bounds declare the method, the call is `E074`. The order of the bounds
+does not select one.
+
 ## Coherence (the orphan rule)
 
 An `impl Trait for Type` is only legal in the module that defines the
