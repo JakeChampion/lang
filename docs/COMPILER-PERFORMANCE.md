@@ -348,6 +348,13 @@ The checker computes the type of each expression 8.3 times on average, in its di
 `check_expr` is 3.8% of the compile with each of those calls, so a table of types can save 3% at most.
 The splice rounds of the inliner already skip a function whose callees did not change.
 
+The leaf rule of the inliner rejects a function that narrows a struct-union to a member, such as `ssasem.is_i32`.
+So `ssasem.is_integer` makes eight calls, and `ssasem.is_scalar` makes up to ten.
+A trial counted the narrowing as a record source, and the inliner then spliced these predicates.
+The fixed checker compile went from 62,566,173,517 to 62,578,493,688 instructions (+0.02%) at main `a9aff83040`.
+The compiler binary grew by 43,696 bytes (+0.14%), and no bench changed.
+The predicates got faster, but the compiler spliced more bodies into the program that it compiled, and that work cancelled the gain.
+
 The three largest functions are 14% of the assembly: `x509.parse`, `handshake.__client_message` and `fetch.__decoded`.
 `docs/SHARED-CLEANUP-TAILS.md` has the cause, a design, and the measurement that stopped the design.
 

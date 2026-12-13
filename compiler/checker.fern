@@ -32596,6 +32596,9 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
         return ow_stmts(f.then_body, moved, ctx);
       }
       let rc = ru_expr(f.cond, moved, ctx);
+      if (f.sugar.strct.len() > 0 && f.sugar.origin != parser.ORIGIN_PATTERN_PROBE) {
+        rc = OwnWalk { ...rc, diags: util.append_diags(rc.diags, ow_match_at_diags(f.sugar.scrut, [], f.sugar.strct, ctx)) };
+      }
       let rt = ow_stmts(f.then_body, rc.moved, ctx);
       let re = ow_stmts(f.else_body, rc.moved, ctx);
       let then_on = !ow_block_diverges(f.then_body, ctx.noret);
@@ -32802,9 +32805,133 @@ function ow_take_payloads(tag: ast.Expr, binders: string[], moved: MovedEntry[],
   }
 }
 
+// The arms of a match bind the parts of an owned value: an owned scrutinee,
+// or a local that the match takes at its last use.
+function ow_match_takes_value(scrut: ast.Expr, ctx: OwnCtx): boolean {
+  if (ow_takes_scrutinee(scrut, ctx) || ow_is_owned_scrutinee(scrut, ctx)) {
+    return true;
+  }
+  if let ast.ExprIdent(id) = scrut {
+    return lu_keys(ctx).has(lu_key(id.line, id.col) + "=");
+  }
+  return false;
+}
+
+function ow_binds_handle(name: string, scope: Scope, ctx: OwnCtx): boolean {
+  return name.len() > 0 && name != "_" && !ow_holds_no_handle(typeinfo.spelling(scope.lookup(name)), ctx.decls);
+}
+
+// An `@` name binds the whole of a value and each name in `parts` binds a
+// part of it. An arm that takes the value cannot give one handle to two names.
+function ow_at_part_diags(at: string, parts: string[], scope: Scope, line: i32, col: i32, ctx: OwnCtx): util.Diag[] {
+  if (!ow_binds_handle(at, scope, ctx)) {
+    return [];
+  }
+  for part in parts {
+    if (part != at && ow_binds_handle(part, scope, ctx)) {
+      return [dg_at("E050", "\"" + at + "\" and \"" + part + "\" cannot both bind an owned value that can hold a handle: \"" + part + "\" is a part of \"" + at + "\"", line, col)];
+    }
+  }
+  return [];
+}
+
+function ow_pattern_at_diags(pat: ast.Pattern, scope: Scope, line: i32, col: i32, ctx: OwnCtx): util.Diag[] {
+  let ast.PatVariant(pv) = pat else {
+    return [];
+  };
+  let d = ow_at_part_diags(pv.at_binding, astwalk.pattern_binders(pat, []), scope, line, col, ctx);
+  for sub in pv.nested {
+    d = util.append_diags(d, ow_pattern_at_diags(sub, scope, line, col, ctx));
+  }
+  for sub in pv.tup_pats {
+    d = util.append_diags(d, ow_pattern_at_diags(sub, scope, line, col, ctx));
+  }
+  return d;
+}
+
+function ow_pattern_has_at(pat: ast.Pattern): boolean {
+  let ast.PatVariant(pv) = pat else {
+    return false;
+  };
+  if (pv.at_binding.len() > 0) {
+    return true;
+  }
+  for sub in pv.nested {
+    if (ow_pattern_has_at(sub)) {
+      return true;
+    }
+  }
+  for sub in pv.tup_pats {
+    if (ow_pattern_has_at(sub)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function ow_arms_have_at(arms: ast.MatchArm[], strct: ast.StructArm[]): boolean {
+  for arm in arms {
+    if (ow_pattern_has_at(arm.pattern)) {
+      return true;
+    }
+  }
+  for arm in strct {
+    if (arm.at_binding.len() > 0) {
+      return true;
+    }
+    for sub in arm.field_pats {
+      if (ow_pattern_has_at(sub)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function ow_struct_arm_at_diags(arm: ast.StructArm, scrut: ast.Expr, whole: typeinfo.Type, ctx: OwnCtx): util.Diag[] {
+  let scope = ctx.scope;
+  let parts: string[] = [];
+  let d: util.Diag[] = [];
+  for i in 0..arm.fields.len() {
+    let field = check_expr(astbuild.e_field_access_at(scrut, arm.fields[i], arm.line, arm.col), ctx.scope);
+    if (i < arm.field_kinds.len() && arm.field_kinds[i] == 3 && i < arm.field_pats.len()) {
+      scope = ow_pattern_scope(arm.field_pats[i], scope, field);
+      parts = astwalk.pattern_binders(arm.field_pats[i], parts);
+      d = util.append_diags(d, ow_pattern_at_diags(arm.field_pats[i], scope, arm.line, arm.col, ctx));
+    } else if (i < arm.binds.len() && arm.binds[i].len() > 0) {
+      scope = scope.bind(arm.binds[i], field);
+      parts = parts.append(arm.binds[i]);
+    }
+  }
+  if (arm.at_binding.len() > 0) {
+    scope = scope.bind(arm.at_binding, whole);
+  }
+  return util.append_diags(ow_at_part_diags(arm.at_binding, parts, scope, arm.line, arm.col, ctx), d);
+}
+
+// The E050s for the arms of a match when the arms take the value. A match on
+// a struct pattern keeps its arms as written in `strct`.
+function ow_match_at_diags(scrut: ast.Expr, arms: ast.MatchArm[], strct: ast.StructArm[], ctx: OwnCtx): util.Diag[] {
+  let d: util.Diag[] = [];
+  if (!ow_arms_have_at(arms, strct) || !ow_match_takes_value(scrut, ctx)) {
+    return d;
+  }
+  let whole = check_expr(scrut, ctx.scope);
+  for arm in arms {
+    d = util.append_diags(d, ow_pattern_at_diags(arm.pattern, ow_pattern_scope(arm.pattern, ctx.scope, whole), arm.line, arm.col, ctx));
+  }
+  for arm in strct {
+    d = util.append_diags(d, ow_struct_arm_at_diags(arm, scrut, whole, ctx));
+  }
+  return d;
+}
+
 function ow_match_stmt(m: ast.StmtMatch, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
   let scrut_owned = ow_is_owned_scrutinee(m.scrutinee, ctx);
   let rs = ru_expr(m.scrutinee, moved, ctx);
+  if (m.origin != parser.ORIGIN_PATTERN_PROBE) {
+    rs = OwnWalk { ...rs, diags: util.append_diags(rs.diags, ow_match_at_diags(m.scrutinee, m.arms, [], ctx)) };
+  }
   let whole = check_expr(m.scrutinee, ctx.scope);
   if let ast.ExprIdent(sid) = m.scrutinee {
     let takes = false;

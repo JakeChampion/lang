@@ -6657,15 +6657,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = emit_arm64_op_heap_adopt(o, s);
   } else if (o.kind_tag == ir.K_VG_REQUEST) {
     s = s.write("    ldr x4, [sp], #16\n    mov x3, #0\n    ror x12, x12, #3\n    ror x12, x12, #13\n    ror x12, x12, #51\n    ror x12, x12, #61\n    orr x10, x10, x10\n    str x3, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_SIGNAL_CATCH || o.kind_tag == ir.K_SIGNAL_CATCH_INTERRUPTING) {
-    let restart = "1";
-    if (o.kind_tag == ir.K_SIGNAL_CATCH_INTERRUPTING) {
-      restart = "0";
-    }
-    s = s.write("    ldr x0, [sp], #16\n    mov x1, #" + restart + "\n    str x1, [sp, #-16]!\n    adrp x1, __fern_sig_return\n    add x1, x1, :lo12:__fern_sig_return\n    str x1, [sp, #-16]!\n");
-    s = s.write("    adrp x1, __fern_sig_catcher\n    add x1, x1, :lo12:__fern_sig_catcher\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
-    s = s.write("    bl __fn___fern_signal_catch\n    add sp, sp, #64\n    str x0, [sp, #-16]!\n");
-    s = s.need("signal_catch");
   } else if (o.kind_tag == ir.K_SIGNAL_TAKEN) {
     s = s.write("    ldr x0, [sp], #16\n    bl __fern_signal_taken\n    str x0, [sp, #-16]!\n");
     s = s.need("signal_taken");
