@@ -2730,9 +2730,6 @@ function ms_var_ty(ann: string, init: ast.Expr, ninit: ast.Expr, env: parser.MEn
     },
     _ => {}
   }
-  if (parser.number_literal_tree(init)) {
-    return "";
-  }
   let t = parser.mono_infer(ninit, env, funcs);
   if (t.len() == 0) {
     if let ast.ExprCall(sc) = ninit {
