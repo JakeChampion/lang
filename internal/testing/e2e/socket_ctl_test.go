@@ -51,6 +51,18 @@ func TestSocketCtlInterp(t *testing.T) {
 	}
 }
 
+// udp_bind_shared binds a port that a socket with only SO_REUSEADDR holds,
+// and udp_bind_with does not (#20243).
+func TestUdpSharedInterp(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the probe tests the port sharing of Linux")
+	}
+	e2eharness.HoldReuseAddrPort(t)
+	if out, got := runInterpExitCode(t, e2eharness.UdpSharedProbe()); got != 42 {
+		t.Fatalf("interp got %d, want 42; first failing check: %s", got, out)
+	}
+}
+
 func TestSocketCtlX86_64(t *testing.T) {
 	for _, p := range append(append([]struct {
 		name string

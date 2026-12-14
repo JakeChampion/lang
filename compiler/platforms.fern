@@ -282,6 +282,7 @@ pub function gated_builtins(): Gate[] {
     Gate { builtin: "ring_send_zc", capability: "uring" },
     Gate { builtin: "tcp_ktls", capability: "ktls" },
     Gate { builtin: "udp_multicast", capability: "multicast" },
+    Gate { builtin: "udp_bind_shared", capability: "multicast" },
     Gate { builtin: "read_file", capability: "fs" },
     Gate { builtin: "read_file_bytes", capability: "fs" },
     Gate { builtin: "write_file", capability: "fs" },

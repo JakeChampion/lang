@@ -29,6 +29,25 @@ func TestSelfHostArm64DarwinSocketCtl(t *testing.T) {
 	checkSelfHostSocketCtl(t, []string{"arm64-darwin"})
 }
 
+// udp_bind_shared binds a port that a socket with only SO_REUSEADDR holds,
+// and udp_bind_with does not (#20243).
+func TestSelfHostUdpShared(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the probe tests the port sharing of Linux")
+	}
+	driver := selfHostCLIForHost(t).cli
+	stdlib, err := filepath.Abs("../../stdlib")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		t.Run(target, func(t *testing.T) {
+			e2eharness.HoldReuseAddrPort(t)
+			checkSelfHostSocketProbe(t, driver, stdlib, target, e2eharness.UdpSharedProbe())
+		})
+	}
+}
+
 func checkSelfHostSocketCtl(t *testing.T, targets []string) {
 	t.Helper()
 	driver := selfHostCLIForHost(t).cli

@@ -544,3 +544,4 @@ br_table=594
 variant_index=595
 udp_multicast=596
 int_to_f32=597
+udp_bind_shared=598

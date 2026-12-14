@@ -4201,7 +4201,7 @@ function kernel_argument(v: Value, want: typeinfo.Type): Value {
 
 // The kernels in the list return the descriptor number of a new socket.
 function kernel_result(result: Value, name: string): Value {
-  if (util.has_str(["tcp_listen", "tcp_listen_with", "tcp_accept", "tcp_accept_with", "tcp_connect_with", "udp_bind", "udp_bind_with", "unix_listen", "unix_connect", "vsock_connect"], name)) {
+  if (util.has_str(["tcp_listen", "tcp_listen_with", "tcp_accept", "tcp_accept_with", "tcp_connect_with", "udp_bind", "udp_bind_with", "udp_bind_shared", "unix_listen", "unix_connect", "vsock_connect"], name)) {
     return socket_of(result);
   }
   return result;
@@ -8676,6 +8676,7 @@ function os_floor_contracts(done: typeinfo.Type, strs: typeinfo.Type): ssasem.Co
     ssasem.Contract { name: "tcp_send_buf", params: [typeinfo.t_i32(), typeinfo.t_usize(), typeinfo.t_i32()], modes: [v, v, v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "udp_bind", params: [bytes, typeinfo.t_i32()], modes: [b, v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "udp_bind_with", params: [bytes, typeinfo.t_i32(), typeinfo.t_bool()], modes: [b, v, v], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "udp_bind_shared", params: [bytes, typeinfo.t_i32()], modes: [b, v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "udp_connect", params: [typeinfo.t_i32(), bytes, typeinfo.t_i32()], modes: [v, b, v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "udp_sendto", params: [typeinfo.t_i32(), bytes, typeinfo.t_i32(), typeinfo.t_string()], modes: [v, b, v, b], result: typeinfo.t_i32() },
     ssasem.Contract { name: "udp_sendto_bytes", params: [typeinfo.t_i32(), bytes, typeinfo.t_i32(), bytes], modes: [v, b, v, b], result: typeinfo.t_i32() },

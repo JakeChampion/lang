@@ -1362,6 +1362,10 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		Params: []ast.Type{u8s, ast.NumberType{}, ast.BoolType{}},
 		Result: sock,
 	}
+	c.info.FuncSigs["udp_bind_shared"] = &ast.FuncType{
+		Params: []ast.Type{u8s, ast.NumberType{}},
+		Result: sock,
+	}
 	c.info.FuncSigs["udp_connect"] = &ast.FuncType{
 		Params: []ast.Type{sock, u8s, ast.NumberType{}},
 		Result: ast.NumberType{},
