@@ -1,6 +1,10 @@
 import "./util";
 
+// Each helper name starts with "__fern_", so most names fail the first test.
 pub function is_helper(name: string): boolean {
+  if (!name.starts_with("__fern_")) {
+    return false;
+  }
   return name == "__fern_bytes_append_range" || name == "__fern_bytes_write_range" || name == "__fern_bytes_append_back" || util.has_str(KERNEL_NAMES, name);
 }
 

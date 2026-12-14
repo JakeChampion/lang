@@ -407,7 +407,7 @@ function main(): i32 { return pick(true, 7) + pick(false, 9); }
 enum Ty { Named(string), Other(i32) }
 @noinline function is_stream(t: Ty): boolean {
     if let Ty.Named(s) = t {
-        return s == "Reader" || s == "Writer";
+        return s == "ReaderOfManyStreams" || s == "Writer";
     }
     return false;
 }
@@ -571,6 +571,29 @@ function main(): i32 { return area(Line(7)) + area(Tri(4)); }
 	{name: "float_less_equal_value_is_one_set", fn: "le", exit: 16, src: floatCompareSrc,
 		want:   map[string][]string{"x86-64-linux": {`\bsetae %`}},
 		forbid: map[string][]string{"x86-64-linux": {`\bsetn?p\b`, `\bsetbe? %`}}},
+	// The second and third tests of kind_tag go: the path into each of them
+	// has already tested kind_tag against 59. In pick, k == 5 is false on
+	// the path where k == 4 held, and it stays on the path where k != 4.
+	{name: "known_test_threaded", fn: "flat", exit: 71, src: `
+struct I { kind_tag: i32, str: string }
+@noinline function flat(ins: I): boolean {
+    return ins.kind_tag == 59 && ins.str == "call_word" || ins.kind_tag == 59 && ins.str == "ret_word" || ins.kind_tag == 59 && (ins.str == "area_set" || ins.str == "area_get");
+}
+@noinline function pick(k: i32, s: string): i32 {
+    if (k == 4 && s == "four" || k == 5 && s == "five") { return 1; }
+    return 0;
+}
+function main(): i32 {
+    let n = 0;
+    if (flat(I { kind_tag: 59, str: "ret_word" })) { n = n + 1; }
+    if (flat(I { kind_tag: 59, str: "area_get" })) { n = n + 10; }
+    if (flat(I { kind_tag: 3, str: "ret_word" })) { n = n + 100; }
+    if (flat(I { kind_tag: 59, str: "other" })) { n = n + 1000; }
+    return n + pick(5, "five") * 20 + pick(4, "four") * 40 + pick(4, "five") * 80 + pick(6, "five") * 100;
+}
+`,
+		want:   map[string][]string{"x86-64-linux": {`cmpq \$59, `}, "arm64-linux": {`cmp x\d+, #59\b`}},
+		forbid: map[string][]string{"x86-64-linux": {`(?s)cmpq \$59, .*cmpq \$59, `}, "arm64-linux": {`(?s)cmp x\d+, #59\b.*cmp x\d+, #59\b`}}},
 }
 
 func TestSelfHostOptimisationShapes(t *testing.T) {

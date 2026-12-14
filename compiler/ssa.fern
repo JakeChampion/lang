@@ -154,6 +154,11 @@ pub const BOUND: i32 = 64;
 // The address of an area of imm words in the frame.
 pub const FRAME_AREA: i32 = 65;
 
+// A string equality with a literal of at most INLINE_EQ_MAX bytes. args[0]
+// is the other string and str is the text of the literal. The emitters test
+// it inline, with no call (literal_eqs).
+pub const LIT_EQ: i32 = 66;
+
 pub function frame_cell(result: i32, cell: i32, offset: i32): SInst {
   return SInst { op: 0, ir_kind: 0, kind_tag: FRAME_CELL, result: result, args: [], imm: cell * 4096 + offset, str: "", counted: false };
 }
@@ -376,7 +381,7 @@ function carries_imm(kind: i32): boolean {
 }
 
 function carries_str(kind: i32): boolean {
-  return kind == BINARY || kind == UNARY || kind == CALL || semantic_names_symbol(kind);
+  return kind == BINARY || kind == UNARY || kind == CALL || kind == LIT_EQ || semantic_names_symbol(kind);
 }
 
 function shows_imm(ins: SInst): boolean {
@@ -508,6 +513,7 @@ const KIND_NAMES: string[] = [
   "frame_cell",  // 63
   "bound",  // 64
   "frame_area",  // 65
+  "lit_eq",  // 66
 ];
 
 // The name of each semantic kind. Semantic ids run from -1 downward, so the
@@ -5080,6 +5086,11 @@ function imm_use(ins: SInst, a: i32, konst: boolean[], c: i64, right: i32[], lef
 pub struct Literals { text: string[], len: i32[], sized: boolean[] }
 
 pub function literals(f: SFunc): Literals {
+  let l = literal_texts(f);
+  return Literals { ...l, sized: sized_eqs(f, l.len) };
+}
+
+function literal_texts(f: SFunc): Literals {
   let text: string[] = [];
   for _ in 0..f.nvals {
     text = text.append("");
@@ -5093,7 +5104,50 @@ pub function literals(f: SFunc): Literals {
       }
     }
   }
-  return Literals { text: text, len: len, sized: sized_eqs(f, len) };
+  return Literals { text: text, len: len, sized: [] };
+}
+
+// Each string equality with a literal of at most INLINE_EQ_MAX bytes becomes
+// a LIT_EQ. It reads only the other string, so the literal has no reader
+// when the compare was its only one, and it is no call.
+pub function literal_eqs(f: SFunc): SFunc {
+  if (!has_call_eq(f)) {
+    return f;
+  }
+  let l = literal_texts(f);
+  let blocks = f.blocks;
+  let changed = false;
+  for bi in 0..blocks.len() {
+    let insts = blocks[bi].insts;
+    let here = false;
+    for k in 0..insts.len() {
+      let ins = insts[k];
+      if (!call_eq(ins)) {
+        continue;
+      }
+      let lit = literal_side(l.len, ins);
+      if (lit >= 0 && l.len[ins.args[lit]] <= INLINE_EQ_MAX) {
+        insts = insts.with(k, SInst { ...ins, kind_tag: LIT_EQ, args: [ins.args[1 - lit]], str: l.text[ins.args[lit]] });
+        here = true;
+      }
+    }
+    if (here) {
+      blocks = blocks.with(bi, SBlock { ...blocks[bi], insts: insts });
+      changed = true;
+    }
+  }
+  return if (changed) { prune_dead(SFunc { ...f, blocks: blocks }) } else { f };
+}
+
+function has_call_eq(f: SFunc): boolean {
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if (call_eq(ins)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // A compare is sized when its block has one predecessor, and that predecessor
@@ -5111,7 +5165,7 @@ function sized_eqs(f: SFunc, len: i32[]): boolean[] {
       if (!text_eq(ins)) {
         continue;
       }
-      let lit = if (len[ins.args[1]] >= 0) { 1 } else if (len[ins.args[0]] >= 0) { 0 } else { -1 };
+      let lit = literal_side(len, ins);
       if (lit < 0) {
         continue;
       }
@@ -5120,12 +5174,23 @@ function sized_eqs(f: SFunc, len: i32[]): boolean[] {
         defs = inst_defs(f);
       }
       let p = position_of(at, blk.preds[0]);
-      if (p >= 0 && length_guard(defs, f.blocks[p].term, blk.id, ins.args[1 - lit], len[ins.args[lit]])) {
+      let n = if (ins.kind_tag == LIT_EQ) { ins.str.len() } else { len[ins.args[lit]] };
+      if (p >= 0 && length_guard(defs, f.blocks[p].term, blk.id, ins.args[1 - lit], n)) {
         sized = sized.with(ins.result, true);
       }
     }
   }
   return sized;
+}
+
+// The position of the literal operand of a string equality, or -1 when
+// neither operand is a literal. The literal of a LIT_EQ is past its one
+// operand.
+function literal_side(len: i32[], ins: SInst): i32 {
+  if (ins.kind_tag == LIT_EQ) {
+    return 1;
+  }
+  return if (len[ins.args[1]] >= 0) { 1 } else if (len[ins.args[0]] >= 0) { 0 } else { -1 };
 }
 
 // Whether `t` reaches block `id` only when `str_len(x) == n`.
@@ -5157,6 +5222,9 @@ pub struct EqLiteral { other: i32, text: string, sized: boolean }
 
 pub function eq_literal(l: Literals, ins: SInst): EqLiteral {
   let sized = l.sized[ins.result];
+  if (ins.kind_tag == LIT_EQ) {
+    return EqLiteral { other: 0, text: ins.str, sized: sized };
+  }
   if (l.len[ins.args[1]] >= 0) {
     return EqLiteral { other: 0, text: l.text[ins.args[1]], sized: sized };
   }
@@ -6244,6 +6312,12 @@ pub function thread_forwarding(f: SFunc): Threading {
   if (copying) {
     g = SFunc { ...f, blocks: nblocks };
   }
+  return reachable_part(g, at, copying);
+}
+
+// `g` without the blocks that its entry does not reach, with fresh
+// predecessors. `at` holds the positions of the blocks of g.
+function reachable_part(g: SFunc, at: i32[], changed: boolean): Threading {
   let live = __alloc_bool(g.blocks.len());
   let work: i32[] = [position_of(at, g.entry)];
   let next = 0;
@@ -6277,7 +6351,248 @@ pub function thread_forwarding(f: SFunc): Threading {
   if (dropping) {
     out = SFunc { ...g, blocks: kept };
   }
-  return Threading { f: SFunc { ...out, blocks: refreshed_preds(out) }, changed: copying || dropping };
+  return Threading { f: SFunc { ...out, blocks: refreshed_preds(out) }, changed: changed || dropping };
+}
+
+// A test of one value against a constant: `value == k` when `eq` is set,
+// and `value != k` when it is not. `value` is -1 for any other condition.
+struct KnownTest { value: i32, k: i64, eq: boolean, width: i32 }
+
+// What the paths along one edge say about a value: `holds` is 1 when
+// `value == k` is true there, 0 when it is false, and -1 when the paths say
+// nothing. `path` holds the positions of the blocks that the walk read, and
+// `left` is how many more blocks it can read.
+struct EdgeFact { holds: i32, k: i64, path: i32[], left: i32 }
+
+function no_known_test(): KnownTest {
+  return KnownTest { value: -1, k: 0i64, eq: false, width: 0 };
+}
+
+function plain_const(defs: SInst[], v: i32): boolean {
+  return v >= 0 && v < defs.len() && (defs[v].kind_tag == CONST_INT && defs[v].str == "" || defs[v].kind_tag == CONST_I64);
+}
+
+function plain_const_value(defs: SInst[], v: i32): i64 {
+  return if (defs[v].kind_tag == CONST_I64) { util.lit_to_i64(defs[v].str) } else { defs[v].imm as i64 };
+}
+
+function known_test(defs: SInst[], t: STerm): KnownTest {
+  if (t.kind_tag != TERM_BRIF || t.t == t.f || t.cond < 0 || t.cond >= defs.len()) {
+    return no_known_test();
+  }
+  let c = defs[t.cond];
+  if (c.kind_tag != BINARY || c.args.len() != 2 || c.ir_kind != ir.K_EQ && c.ir_kind != ir.K_NE) {
+    return no_known_test();
+  }
+  let side = if (plain_const(defs, c.args[1])) { 1 } else if (plain_const(defs, c.args[0])) { 0 } else { -1 };
+  if (side < 0 || plain_const(defs, c.args[1 - side])) {
+    return no_known_test();
+  }
+  // A compare under 64 bits reads the low 32 bits of each operand.
+  let k = plain_const_value(defs, c.args[side]);
+  let at_width = if (c.imm == 64) { k } else { (k as i32) as i64 };
+  return KnownTest { value: copy_root(defs, c.args[1 - side]), k: at_width, eq: c.ir_kind == ir.K_EQ, width: c.imm };
+}
+
+// Whether block `b` holds nothing but its test and the constants that only
+// the test reads, so that an edge can go past it.
+function only_known_test(b: SBlock, defs: SInst[], uses: i32[]): boolean {
+  if (b.term.kind_tag != TERM_BRIF || b.term.cond < 0 || uses[b.term.cond] != 1) {
+    return false;
+  }
+  for ins in b.insts {
+    let used_by_test = ins.result >= 0 && uses[ins.result] == 1 && defs[b.term.cond].args.contains(ins.result);
+    if (ins.result != b.term.cond && !(plain_const(defs, ins.result) && used_by_test)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The fact on the edge from the block at `cur` to block `child`. The walk
+// goes up to the first branch that tests the value of `x` on each path. A
+// block with more predecessors gives a fact only when each of them gives the
+// same fact. A loop runs the walk out of blocks, so it gives no fact.
+function edge_fact(f: SFunc, at: i32[], defs: SInst[], cur: i32, child: i32, x: KnownTest, left: i32, path: i32[]): EdgeFact {
+  path = path.append(cur);
+  let b = f.blocks[cur];
+  let bt = known_test(defs, b.term);
+  if (left > 0 && bt.value == x.value && bt.width == x.width) {
+    let took_true = child == b.term.t;
+    return EdgeFact { holds: if (took_true == bt.eq) { 1 } else { 0 }, k: bt.k, path: path, left: left - 1 };
+  }
+  let out = EdgeFact { holds: -1, k: 0i64, path: path, left: left - 1 };
+  if (left <= 0 || b.preds.len() == 0) {
+    return out;
+  }
+  for k in 0..b.preds.len() {
+    let q = position_of(at, b.preds[k]);
+    if (q < 0) {
+      return EdgeFact { ...out, holds: -1 };
+    }
+    let r = edge_fact(f, at, defs, q, b.id, x, out.left, out.path);
+    if (r.holds < 0 || k > 0 && (r.holds != out.holds || r.k != out.k)) {
+      return EdgeFact { ...r, holds: -1 };
+    }
+    out = r;
+  }
+  return out;
+}
+
+// The target that the test `st` of block `s` takes on an edge with `fact`,
+// or -1 when the fact does not decide the test.
+function known_target(s: SBlock, st: KnownTest, fact: EdgeFact): i32 {
+  if (fact.holds < 0 || fact.holds == 0 && fact.k != st.k) {
+    return -1;
+  }
+  let equal = fact.holds == 1 && fact.k == st.k;
+  return if (equal == st.eq) { s.term.t } else { s.term.f };
+}
+
+function retargeted(t: STerm, from: i32, to: i32): STerm {
+  if (t.kind_tag == TERM_BR) {
+    return STerm { ...t, target: to };
+  }
+  return STerm { ...t, t: if (t.t == from) { to } else { t.t }, f: if (t.f == from) { to } else { t.f } };
+}
+
+// A block that holds only a test of x against a constant is passed over on
+// each edge where a test of x above it decides the branch. For example, in
+// `k == 59 && a || k == 59 && b`, the second test of k goes when the first
+// one is false. The edge then goes to the target that the test picks. That
+// target has no phi, and the edge comes from a jump or a branch.
+pub function thread_known_tests(f: SFunc): Threading {
+  let g = f;
+  let changed = false;
+  let jumps: i32[] = [];
+  for _ in 0..8 {
+    let r = known_test_round(g);
+    if (!r.changed) {
+      break;
+    }
+    g = r.f;
+    jumps = util.append_all(jumps, r.jumps);
+    changed = true;
+  }
+  return Threading { f: joined_jumps(g, jumps), changed: changed };
+}
+
+// A threaded jump can leave its target with one predecessor. The target
+// then joins the block that jumps to it, so that a test which split_tokens
+// reads keeps one block on each side.
+function joined_jumps(f: SFunc, targets: i32[]): SFunc {
+  let g = f;
+  for id in targets {
+    let at = block_positions(g);
+    let t = position_of(at, id);
+    if (t < 0 || id == g.entry || g.blocks[t].preds.len() != 1 || has_phi(g.blocks[t])) {
+      continue;
+    }
+    let p = position_of(at, g.blocks[t].preds[0]);
+    if (p < 0 || p == t || g.blocks[p].term.kind_tag != TERM_BR || g.blocks[p].term.target != id) {
+      continue;
+    }
+    let tb = g.blocks[t];
+    let pid = g.blocks[p].id;
+    let blocks = g.blocks.with(p, SBlock { ...g.blocks[p], insts: util.append_all(g.blocks[p].insts, tb.insts), term: tb.term });
+    for sid in successors(tb.term) {
+      let s = position_of(at, sid);
+      if (s >= 0) {
+        blocks = blocks.with(s, SBlock { ...blocks[s], preds: renamed_pred(blocks[s].preds, id, pid) });
+      }
+    }
+    let kept: SBlock[] = [];
+    for k in 0..blocks.len() {
+      if (k != t) {
+        kept = kept.append(blocks[k]);
+      }
+    }
+    g = SFunc { ...g, blocks: kept };
+  }
+  return g;
+}
+
+// The function after one round, and the targets of the jumps it moved.
+struct KnownRound { f: SFunc, changed: boolean, jumps: i32[] }
+
+// A join that lost a predecessor can be left with one value on every edge.
+pub function known_tests_threaded(f: SFunc): SFunc {
+  let t = thread_known_tests(f);
+  if (!t.changed) {
+    return f;
+  }
+  return prune_trivial_phis(prune_dead(t.f)).f;
+}
+
+// A decision reads the predecessors of the blocks on its path. It is not
+// made when a block on that path got a new predecessor in the same round.
+function known_test_round(f: SFunc): KnownRound {
+  let at = block_positions(f);
+  let jumps: i32[] = [];
+  let defs: SInst[] = [];
+  let uses: i32[] = [];
+  let blocks = f.blocks;
+  let gained = __alloc_bool(f.blocks.len());
+  let changed = false;
+  for si in 0..f.blocks.len() {
+    let s = f.blocks[si];
+    if (!test_shaped(s)) {
+      continue;
+    }
+    if (defs.len() == 0) {
+      defs = inst_defs(f);
+      uses = use_counts(f);
+    }
+    let st = known_test(defs, s.term);
+    if (st.value < 0 || !only_known_test(s, defs, uses)) {
+      continue;
+    }
+    for pid in s.preds {
+      let p = position_of(at, pid);
+      if (p < 0 || p == si || blocks[p].term.kind_tag != TERM_BR && blocks[p].term.kind_tag != TERM_BRIF) {
+        continue;
+      }
+      let fact = edge_fact(f, at, defs, p, s.id, st, 32, []);
+      let to = known_target(s, st, fact);
+      let tp = position_of(at, to);
+      if (tp < 0 || to == s.id || has_phi(f.blocks[tp]) || any_marked(gained, fact.path)) {
+        continue;
+      }
+      if (blocks[p].term.kind_tag == TERM_BR) {
+        jumps = jumps.append(to);
+      }
+      blocks = blocks.with(p, SBlock { ...blocks[p], term: retargeted(blocks[p].term, s.id, to) });
+      gained = gained.with(tp, true);
+      changed = true;
+    }
+  }
+  if (!changed) {
+    return KnownRound { f: f, changed: false, jumps: [] };
+  }
+  return KnownRound { f: reachable_part(SFunc { ...f, blocks: blocks }, at, true).f, changed: true, jumps: jumps };
+}
+
+// A branch with a predecessor, in a block that holds only constants and the
+// compare that the branch reads. It costs no array.
+function test_shaped(b: SBlock): boolean {
+  if (b.term.kind_tag != TERM_BRIF || b.preds.len() == 0) {
+    return false;
+  }
+  for ins in b.insts {
+    if (ins.kind_tag != CONST_INT && ins.kind_tag != CONST_I64 && !(ins.kind_tag == BINARY && ins.result == b.term.cond)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function any_marked(marks: boolean[], positions: i32[]): boolean {
+  for p in positions {
+    if (marks[p]) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // A chain of four tests or more of one i32 value against constants, where
@@ -7933,7 +8248,7 @@ pub function form(f: SFunc): Formed {
   let dominated = merge_duplicates(g, true);
   // An unsigned group check reads only the low half of its first index.
   let grouped = drop_low_wraps(zero_extended_indices(unsigned_group_checks(drop_inert_counts(dominated.f))));
-  let hoisted = hoisted_invariants(sink_loads(combine_byte_stores(grouped.f)));
+  let hoisted = hoisted_invariants(known_tests_threaded(sink_loads(combine_byte_stores(grouped.f))));
   return Formed { f: hoisted.f, repl: compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(folded.repl, merged.repl), plain.repl), shared.repl), unwrapped.repl), extended.repl), bytes.repl), trimmed), dominated.repl), grouped.repl), hoisted.repl) };
 }
 
@@ -12508,7 +12823,7 @@ function inst_has_effect(k: i32): boolean {
   if (k < PRINT) {
     return k == PARAM || k == CALL || k == CALL_INDIRECT || k == ALLOC || k == STORE_ELEM || k == CONCAT;
   }
-  return k != SELECT && k != CARRY && k != LD_AT && k != FN_ADDR && k != SHAPE_ADDR && k != STR_LIT && k != LD_IDX && k != LD_SUM && k != AGG_LIT && k != SYM_ADDR && k != TERNARY && k != FRAME_CELL;
+  return k != SELECT && k != CARRY && k != LD_AT && k != FN_ADDR && k != SHAPE_ADDR && k != STR_LIT && k != LD_IDX && k != LD_SUM && k != AGG_LIT && k != SYM_ADDR && k != TERNARY && k != FRAME_CELL && k != LIT_EQ;
 }
 
 function prune_roots(f: SFunc): i32[] {
@@ -12888,6 +13203,10 @@ pub function view_count(views: i32[]): i32 {
 
 // A string equality, which the emitters compare inline or call the runtime for.
 pub function text_eq(ins: SInst): boolean {
+  return ins.kind_tag == LIT_EQ || call_eq(ins);
+}
+
+function call_eq(ins: SInst): boolean {
   return ins.kind_tag == STR_CALL && ins.str == "str_eq" && ins.args.len() == 2;
 }
 

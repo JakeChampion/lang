@@ -65,6 +65,24 @@ func byteCopyKernels(t *testing.T) []string {
 	return out
 }
 
+// rtbytecopy.is_helper answers false at once for a name that does not start
+// with "__fern_", so each helper name must start with it.
+func TestByteCopyHelpersHaveRuntimePrefix(t *testing.T) {
+	src, err := os.ReadFile("rtbytecopy.fern")
+	if err != nil {
+		t.Fatalf("read rtbytecopy.fern: %v", err)
+	}
+	names := regexp.MustCompile(`"(__[a-z0-9_]+)"`).FindAllStringSubmatch(string(src), -1)
+	if len(names) == 0 {
+		t.Fatal("rtbytecopy.fern parsed with no helper name — the extraction is broken, not the file")
+	}
+	for _, m := range names {
+		if !strings.HasPrefix(m[1], "__fern_") {
+			t.Errorf("helper name %q does not start with __fern_, so rtbytecopy.is_helper does not find it", m[1])
+		}
+	}
+}
+
 func TestAllRuntimeNeedRootsCoversEveryLiteralNeed(t *testing.T) {
 	listed := map[string]bool{}
 	body := allRuntimeNeedRootsBody(t)
