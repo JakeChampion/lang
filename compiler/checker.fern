@@ -47483,6 +47483,12 @@ function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
     }
     return (lit_marker(k), lit_link(st, ids.append(k)), true);
   }
+  if let ast.ExprIdent(id) = e {
+    let marked = lit_marked_local_type(s.lookup(id.name), s, st);
+    if (!lit_free(marked)) {
+      return (marked, st, true);
+    }
+  }
   if let ast.ExprTuple(t) = e {
     return lit_composite_tuple(t, s, st);
   }
@@ -47501,6 +47507,16 @@ function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
     }
   }
   return (check_expr(e, lit_typed_scope(s, st)), st, false);
+}
+
+// lit_marked_local_type is the type of a local of literals with a marker for
+// each open part, so that a composite that holds the local shares its parts.
+function lit_marked_local_type(t: typeinfo.Type, s: Scope, st: LitInfer): typeinfo.Type {
+  let (name, ids) = lit_struct_of(t);
+  if (name.len() > 0) {
+    return lit_struct_local_type(name, ids, s, st);
+  }
+  return t;
 }
 
 // lit_part_at is lit_tree_at for a part of a composite literal. A part may

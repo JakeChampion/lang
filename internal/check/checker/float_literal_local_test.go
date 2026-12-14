@@ -201,6 +201,31 @@ func TestCompositePartFollowsTheLiteralLocalItReads(t *testing.T) {
 	}
 }
 
+func TestNestedPartFollowsTheCompositeItReads(t *testing.T) {
+	const p = "struct P[T] { a: T }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"tuple holds a struct local", "let n = 1; let p = P { a: n }; let t = (p, 1); let y: u8 = n; let z: (P[u8], i32) = t;", ""},
+		{"tuple holds a struct local at a wider place", "let n = 1; let p = P { a: n }; let t = (p, 1); let y: u8 = n; let z: (P[i64], i32) = t;", "E003"},
+		{"struct holds a tuple literal", "let n = 1; let p = P { a: (n, 2) }; let y: u8 = n; let z: P[(u8, i32)] = p;", ""},
+		{"struct holds a tuple literal at a wider place", "let n = 1; let p = P { a: (n, 2) }; let z: P[(i64, i32)] = p; let y: u8 = n;", "E003"},
+		{"struct holds a tuple local", "let n = 1; let t = (n, 2); let p = P { a: t }; let y: u8 = n; let z: P[(u8, i32)] = p;", ""},
+		{"enum holds a tuple literal", "let n = 1; let o = Some((n, 2)); let y: u8 = n; let z: Option[(i64, i32)] = o;", "E003"},
+		{"tuple holds a float tuple local", "let x = 0.1; let p = (x, 2); let t = (p, 1); let y: f32 = x; let z: ((f64, i32), i32) = t;", "E003"},
+		{"branch follows the local", "let x = 0.1; let p = (x, 2); let t = if (true) { p } else { (0.2, 3) }; let y: f32 = x; let z: (f32, i32) = t;", ""},
+		{"branch follows the local at a wider place", "let x = 0.1; let p = (x, 2); let t = if (true) { p } else { (0.2, 3) }; let y: f32 = x; let z: (f64, i32) = t;", "E003"},
+		{"nested branch follows the local", "let x = 0.1; let p = (x, 2); let t = if (true) { (p, 1) } else { ((0.2, 3), 4) }; let y: f32 = x; let z: ((f32, i32), i32) = t;", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
 func TestOpenFloatLiteralArgumentLeadsAGenericTypeArgument(t *testing.T) {
 	const g = "function g[T](a: T, b: T): T { return b; }\nfunction first[T](a: T, b: T): T { return a; }\n"
 	for _, test := range []struct {

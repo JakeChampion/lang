@@ -768,9 +768,17 @@ func (c *checker) linkLitPart(ll *litLocal, e ast.Expr, pos ast.Position) {
 // with call on a literal array local, the parts are those of that local.
 func (c *checker) linkLitNestedParts(r *ast.Var, value ast.Expr, pos ast.Position) {
 	for _, ll := range c.litNestedOf[r] {
-		for _, e := range c.litInitParts(value, ll.path) {
-			c.linkLitPart(ll, e, pos)
-		}
+		c.walkLitInitParts(value, ll.path, func(e ast.Expr, rest []int) {
+			if len(rest) == 0 {
+				c.linkLitPart(ll, e, pos)
+				return
+			}
+			if id, ok := e.(*ast.Ident); ok {
+				if other := c.litPartAt(c.litCompositeReads[id], rest); other != nil {
+					c.linkLitLocals(ll, other, pos)
+				}
+			}
+		})
 	}
 	call, ok := value.(*ast.Call)
 	if !ok {
@@ -1321,31 +1329,99 @@ func (c *checker) propagateLitLocals(body *ast.Block) {
 }
 
 // litInitParts is the expressions inside an array or tuple literal that give
-// the part of its type at path. An append or a with call on an array literal
-// gives the parts of the literal and of the stored argument.
+// the part of its type at path.
 func (c *checker) litInitParts(e ast.Expr, path []int) []ast.Expr {
+	var out []ast.Expr
+	c.walkLitInitParts(e, path, func(x ast.Expr, rest []int) {
+		if len(rest) == 0 {
+			out = append(out, x)
+		}
+	})
+	return out
+}
+
+// walkLitInitParts calls visit with each expression inside e that gives the
+// part of its type at path, and with the rest of path inside that expression.
+// The rest is not empty when the expression is not a literal, such as a local.
+// It looks through a block tail and the branches of an if or a match. An append or a with call on an array literal gives the parts of the literal
+// and of the stored argument.
+func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, []int)) {
 	if len(path) == 0 {
-		return []ast.Expr{e}
+		visit(e, nil)
+		return
 	}
 	switch x := e.(type) {
-	case *ast.ArrayLit:
-		var out []ast.Expr
-		for _, el := range x.Elems {
-			out = append(out, c.litInitParts(el, path[1:])...)
+	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
+		for _, leaf := range valueLeaves(e) {
+			if leaf != e {
+				c.walkLitInitParts(leaf, path, visit)
+			}
 		}
-		return out
+		return
+	case *ast.ArrayLit:
+		for _, el := range x.Elems {
+			c.walkLitInitParts(el, path[1:], visit)
+		}
+		return
 	case *ast.TupleLit:
 		if path[0] < len(x.Elems) {
-			return c.litInitParts(x.Elems[path[0]], path[1:])
+			c.walkLitInitParts(x.Elems[path[0]], path[1:], visit)
 		}
+		return
+	case *ast.StructLit:
+		if sd := c.info.Structs[x.TypeName]; sd != nil && path[0] < len(sd.TypeParams) {
+			for _, part := range c.structParamExprs(sd, sd.TypeParams[path[0]], []ast.Expr{x}) {
+				c.walkLitInitParts(part, path[1:], visit)
+			}
+		}
+		return
 	case *ast.Call:
+		if construction, ok := c.info.EnumConstructions[x]; ok {
+			c.walkLitPayloadParts(x, construction, path, visit)
+			return
+		}
 		if step := c.litArraySteps[x]; step.recv != nil {
-			return append(c.litInitParts(step.recv, path), c.litInitParts(step.arg, path[1:])...)
+			c.walkLitInitParts(step.recv, path, visit)
+			c.walkLitInitParts(step.arg, path[1:], visit)
+			return
 		}
 		if fn, tp := c.litCallParam(x, path); fn != nil {
 			args, _ := typeParamArgs(fn, x, tp)
-			return args
+			for _, a := range args {
+				visit(a, nil)
+			}
+			return
 		}
+	}
+	visit(e, path)
+}
+
+// walkLitPayloadParts is walkLitInitParts for the payloads of an enum
+// construction. The first step of path is a type argument of the enum.
+func (c *checker) walkLitPayloadParts(call *ast.Call, construction EnumConstruction, path []int, visit func(ast.Expr, []int)) {
+	ed := c.info.Enums[construction.Type.Name]
+	if ed == nil || path[0] >= len(ed.TypeParams) {
+		return
+	}
+	for p, t := range ed.Variants[construction.VariantIndex].Payloads {
+		if p < len(call.Args) {
+			for _, part := range c.paramExprs(t, ed.TypeParams[path[0]], []ast.Expr{call.Args[p]}) {
+				c.walkLitInitParts(part, path[1:], visit)
+			}
+		}
+	}
+}
+
+// litPartAt is the literal part of the composite local decl at path.
+func (c *checker) litPartAt(decl *ast.Var, path []int) *litLocal {
+	if decl == nil {
+		return nil
+	}
+	if ll := c.litNestedPart(decl, path); ll != nil {
+		return ll
+	}
+	if parts := c.litCompositeOf[decl]; len(path) == 1 && path[0] < len(parts) {
+		return parts[path[0]]
 	}
 	return nil
 }
@@ -2008,10 +2084,7 @@ func (c *checker) floatLitParts(t ast.Type, decl *ast.Var, path []int) ast.Type 
 	}
 	switch tt := t.(type) {
 	case ast.FloatType:
-		ll := c.litNestedPart(decl, path)
-		if parts := c.litCompositeOf[decl]; ll == nil && len(path) == 1 && path[0] < len(parts) {
-			ll = parts[path[0]]
-		}
+		ll := c.litPartAt(decl, path)
 		if tt.Polymorphic && ll != nil && !ll.float {
 			return ast.FloatType{Width: 64}
 		}
