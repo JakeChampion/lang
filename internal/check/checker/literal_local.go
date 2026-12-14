@@ -911,9 +911,13 @@ func literalNominalArgs(t ast.Type) (string, []ast.Type) {
 	return "", nil
 }
 
-func (c *checker) bindEnumLiteralPayloads(tag ast.Expr, ed *ast.EnumDecl, variant *ast.EnumVariant, bindings []string, types []ast.Type, armScope *scope, lls []*litLocal) {
+func (c *checker) bindEnumLiteralPayloads(tag ast.Expr, ed *ast.EnumDecl, variant *ast.EnumVariant, bindings []string, types []ast.Type, patterns []*ast.TuplePatElem, armScope *scope, lls []*litLocal) {
 	for p, payload := range variant.Payloads {
 		param, ok := payload.(ast.ParamType)
+		if ok && p < len(patterns) && patterns[p] != nil && patterns[p].Nested != nil {
+			c.bindLitPayloadPattern(tag, ed, param.Name, patterns[p], armScope)
+			continue
+		}
 		if !ok || p >= len(bindings) || p >= len(types) || bindings[p] == "" || bindings[p] == "_" {
 			continue
 		}
@@ -936,6 +940,18 @@ func (c *checker) bindEnumLiteralPayloads(tag ast.Expr, ed *ast.EnumDecl, varian
 
 // bindTupleLiteralParts binds each name of a tuple pattern on a literal tuple
 // local to its part of that local.
+// bindLitPayloadPattern binds each name of a tuple pattern of a payload,
+// such as `Some((x, y))`, to the literal part of the enum local tag at its
+// place under the type argument param.
+func (c *checker) bindLitPayloadPattern(tag ast.Expr, ed *ast.EnumDecl, param string, pat *ast.TuplePatElem, armScope *scope) {
+	id, ok := tag.(*ast.Ident)
+	arg := slices.Index(ed.TypeParams, param)
+	if !ok || arg < 0 {
+		return
+	}
+	c.bindLitPatternParts(c.litCompositeReads[id], []int{arg}, pat.Nested, pat.NestedTypes, armScope, tag.Pos())
+}
+
 // bindLitPayloadParts gives the binding name of a composite payload the
 // literal parts that the enum local tag holds under its type argument arg.
 // Each part of the binding links with the part of the local.

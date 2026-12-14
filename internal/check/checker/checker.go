@@ -11772,7 +11772,7 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 			armScope.set(arm.AtBinding, et)
 		}
 		c.bindArmPayloads(arm.P, arm.Bindings, arm.BindingTypes, arm.Payloads, s, armScope)
-		c.bindEnumLiteralPayloads(n.Tag, ed, variant, arm.Bindings, arm.BindingTypes, armScope, literalLocals)
+		c.bindEnumLiteralPayloads(n.Tag, ed, variant, arm.Bindings, arm.BindingTypes, arm.Payloads, armScope, literalLocals)
 		if arm.Guard == nil && !armPayloadsRefutable(arm.Payloads) {
 			covered[arm.VariantName] = true
 		}
@@ -12690,7 +12690,7 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 			armScope.set(arm.AtBinding, et)
 		}
 		c.bindArmPayloads(arm.P, arm.Bindings, arm.BindingTypes, arm.Payloads, s, armScope)
-		c.bindEnumLiteralPayloads(n.Tag, ed, variant, arm.Bindings, arm.BindingTypes, armScope, literalLocals)
+		c.bindEnumLiteralPayloads(n.Tag, ed, variant, arm.Bindings, arm.BindingTypes, arm.Payloads, armScope, literalLocals)
 		if arm.Guard == nil && !armPayloadsRefutable(arm.Payloads) {
 			covered[arm.VariantName] = true
 		}

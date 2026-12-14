@@ -188,3 +188,25 @@ func TestCompositeFieldSettlesItsStructLocalInRecheck(t *testing.T) {
 		})
 	}
 }
+
+func TestTuplePartOfAPayloadOrBranchFollowsItsLocalInRecheck(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"payload pattern", "let o = Some((2, 1)); match (o) { Some((x, y)) => { let z: u8 = x; print(z); }, None => {} }"},
+		{"if let pattern", "let o = Some((0.5, 1)); if let Some((x, _)) = o { let z: f32 = x; print(z); }"},
+		{"value branch", "let t = (2, 1); let w = if (true) { t } else { (0, 0) }; let z: (u8, i32) = w; print(z.0);"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse("function main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

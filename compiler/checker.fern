@@ -47662,18 +47662,12 @@ function lit_value_composite(c: ast.ExprCall, s: Scope, st: LitInfer, open_ok: b
 }
 
 // lit_local_kind_mixed is true when the link of the branches puts a float
-// group and an integer group together, and one of them holds a struct local
-// that the branches read. A local id is below first.
+// group and an integer group together, and one of them holds a local that
+// the branches read. A local id is below first.
 function lit_local_kind_mixed(types: typeinfo.Type[], first: i32, before: LitInfer, after: LitInfer): boolean {
   let ids: i32[] = [];
   for t in types {
-    if let typeinfo.TypeStruct(ts) = t {
-      for a in ts.args {
-        if (lit_id(a) >= 0) {
-          ids = ids.append(lit_id(a));
-        }
-      }
-    }
+    ids = lit_type_ids(t, ids);
   }
   for l in ids {
     if (l >= first) {
@@ -47686,6 +47680,35 @@ function lit_local_kind_mixed(types: typeinfo.Type[], first: i32, before: LitInf
     }
   }
   return false;
+}
+
+// lit_type_ids appends to ids the literal marker of each part of t.
+function lit_type_ids(t: typeinfo.Type, ids: i32[]): i32[] {
+  if (lit_id(t) >= 0) {
+    return ids.append(lit_id(t));
+  }
+  match (t) {
+    typeinfo.TypeArray(a) => {
+      return lit_type_ids(a.elem, ids);
+    },
+    typeinfo.TypeTuple(tt) => {
+      for el in tt.elements {
+        ids = lit_type_ids(el, ids);
+      }
+    },
+    typeinfo.TypeStruct(ts) => {
+      for a in ts.args {
+        ids = lit_type_ids(a, ids);
+      }
+    },
+    typeinfo.TypeUnion(u) => {
+      for a in u.args {
+        ids = lit_type_ids(a, ids);
+      }
+    },
+    _ => {}
+  }
+  return ids;
 }
 
 // mixed_literal_parts is true when es holds a constructor call or a struct
@@ -48008,6 +48031,10 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
         return (types, st, false);
       }
       return (types.append(marked), out, true);
+    }
+    let local = cur.lookup(sid.name);
+    if (!is_unknown(local) && !lit_free(local) && !union_type(local)) {
+      return (types.append(local), out, true);
     }
     let unit = check_expr(v, cur);
     let typeinfo.TypeUnion(uu) = unit else {

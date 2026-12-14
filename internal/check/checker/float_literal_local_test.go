@@ -444,3 +444,40 @@ func TestCompositeFieldSettlesItsStructLocal(t *testing.T) {
 		})
 	}
 }
+
+func TestTuplePayloadPatternFollowsItsEnumLocal(t *testing.T) {
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"match", "let o = Some((2, 1)); match (o) { Some((x, y)) => { let z: u8 = x; }, None => {} }", ""},
+		{"if let", "let o = Some((2, 1)); if let Some((x, y)) = o { let z: u8 = x; }", ""},
+		{"nested tuple", "let o = Some(((2, 3), 1)); match (o) { Some(((a, b), c)) => { let z: u8 = b; }, None => {} }", ""},
+		{"float part", "let o = Some((0.5, 1)); match (o) { Some((x, _)) => { let z: f32 = x; }, None => {} }", ""},
+		{"pattern settles the local", "let o = Some((2, 1)); match (o) { Some((x, y)) => { let z: u8 = x; }, None => {} } let k: Option[(i64, i32)] = o;", "E003"},
+		{"pattern out of range", "let o = Some((300, 1)); match (o) { Some((x, y)) => { let z: u8 = x; }, None => {} }", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+func TestValueBranchOfATupleLocalFollowsIt(t *testing.T) {
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"if", "let t = (2, 1); let w = if (true) { t } else { (0, 0) }; let z: (u8, i32) = w;", ""},
+		{"match on a payload", "let o = Some((2, 1)); let w = match (o) { Some(p) => p, None => (0, 0) }; let z: (u8, i32) = w;", ""},
+		{"branch settles the local", "let t = (2, 1); let w = if (true) { t } else { (0, 0) }; let z: (u8, i32) = w; let k: (i64, i32) = t;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
