@@ -110,7 +110,8 @@ const LIT_FLOAT: i32 = 8;
 const LIT_OPERAND: i32 = 16;
 
 pub function binary(op: string, left: Expr, right: Expr, line: i32, col: i32, ty: string): Expr {
-  return ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(op, lit_class(left) & lit_class(right)), code: binary_code(op), sc: scalar_code(ty) });
+  let code = binary_code(op);
+  return ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(code, lit_class(left) & lit_class(right)), code: code, sc: scalar_code(ty) });
 }
 
 // The codes of the binary operators. Each group is a range, so a test for a
@@ -176,12 +177,53 @@ pub const OP_CHECKED_SHR: i32 = 29;
 const BINARY_OPS: string[] = ["", "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "<", "<=", ">", ">=", "==", "!=", "&&", "||", "+|", "-|", "*|", "<<|", "+?", "-?", "*?", "/?", "%?", "<<?", ">>?"];
 
 pub function binary_code(op: string): i32 {
-  for i in 1..BINARY_OPS.len() {
-    if (BINARY_OPS[i] == op) {
-      return i;
+  let n = op.len();
+  if (n == 1) {
+    let c = op[0];
+    return if (c == b'<') { OP_LT } else if (c == b'>') { OP_GT } else { byte_rank("+-*/%&|^", c, OP_ADD) };
+  }
+  if (n == 2) {
+    return pair_code(op[0], op[1]);
+  }
+  if (n == 3 && op[0] == op[1]) {
+    return shift_suffix_code(op[0], op[2]);
+  }
+  return 0;
+}
+
+// first + i, where i is the index of c in bytes, or 0 when bytes does not
+// hold c.
+function byte_rank(bytes: string, c: u8, first: i32): i32 {
+  for i in 0..bytes.len() {
+    if (bytes[i] == c) {
+      return first + i;
     }
   }
   return 0;
+}
+
+function pair_code(a: u8, b: u8): i32 {
+  if (b == b'|') {
+    return if (a == b'|') { OP_LOR } else { byte_rank("+-*", a, OP_SAT_ADD) };
+  }
+  if (b == b'?') {
+    return byte_rank("+-*/%", a, OP_CHECKED_ADD);
+  }
+  if (b == b'=') {
+    return if (a == b'<') { OP_LE } else if (a == b'>') { OP_GE } else if (a == b'=') { OP_EQ } else if (a == b'!') { OP_NE } else { 0 };
+  }
+  if (a != b) {
+    return 0;
+  }
+  return if (a == b'<') { OP_SHL } else if (a == b'>') { OP_SHR } else if (a == b'&') { OP_LAND } else { 0 };
+}
+
+// The code of `<<|`, `<<?` or `>>?`, from its first and its last byte.
+function shift_suffix_code(a: u8, c: u8): i32 {
+  if (a == b'<') {
+    return if (c == b'|') { OP_SAT_SHL } else if (c == b'?') { OP_CHECKED_SHL } else { 0 };
+  }
+  return if (a == b'>' && c == b'?') { OP_CHECKED_SHR } else { 0 };
 }
 
 // The spelling of the operator with the code `code`.
@@ -340,26 +382,25 @@ function unary_class(op: string, operand: Expr): i32 {
 }
 
 // both holds the bits that the two operands share.
-function binary_class(op: string, both: i32): i32 {
+function binary_class(code: i32, both: i32): i32 {
   if (both == 0) {
     return 0;
   }
-  if (op == "+" || op == "-" || op == "*") {
+  if (code >= OP_ADD && code <= OP_MUL) {
     return both;
   }
-  if (op == "/") {
+  if (code == OP_DIV) {
     return both & (LIT_INT | LIT_I32 | LIT_ARITH | LIT_FLOAT);
   }
-  if (int_literal_op(op)) {
+  if (int_literal_code(code)) {
     return both & LIT_INT;
   }
   return 0;
 }
 
-pub function int_literal_op(op: string): boolean {
-  return op == "+" || op == "-" || op == "*" || op == "/" || op == "%"
-    || op == "&" || op == "|" || op == "^" || op == "<<" || op == ">>"
-    || op == "+|" || op == "-|" || op == "*|" || op == "<<|";
+// The arithmetic, bitwise, shift and saturating operators.
+pub function int_literal_code(code: i32): boolean {
+  return code >= OP_ADD && code <= OP_SHR || code >= OP_SAT_ADD && code <= OP_SAT_SHL;
 }
 
 pub function int_literal_tree(e: Expr): boolean {
