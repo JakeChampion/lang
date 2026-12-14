@@ -517,10 +517,7 @@ function graph_on(f: ssasem.Func, facts: ParamFacts, at: i32[], dom: ssadeps.Dom
       lens = lens.with(params[k], facts.lens[k]);
     }
   }
-  let elem_max = __alloc_i64(n);
-  for v in 0..n {
-    elem_max = elem_max.with(v, -1i64);
-  }
+  let elem_max = util.minus_ones(n).map((m: i32): i64 => m as i64);
   for k in 0..facts.elems.len() {
     if (k < params.len() && params[k] >= 0 && facts.elems[k] >= 0i64) {
       elem_max = elem_max.with(params[k], facts.elems[k]);
