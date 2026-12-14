@@ -58,8 +58,10 @@ func TestUdpSharedInterp(t *testing.T) {
 		t.Skip("the probe tests the port sharing of Linux")
 	}
 	e2eharness.HoldReuseAddrPort(t)
-	if out, got := runInterpExitCode(t, e2eharness.UdpSharedProbe()); got != 42 {
-		t.Fatalf("interp got %d, want 42; first failing check: %s", got, out)
+	for _, src := range []string{e2eharness.UdpSharedProbe(), e2eharness.MdnsSharedProbe()} {
+		if out, got := runInterpExitCode(t, src); got != 42 {
+			t.Fatalf("interp got %d, want 42; first failing check: %s", got, out)
+		}
 	}
 }
 

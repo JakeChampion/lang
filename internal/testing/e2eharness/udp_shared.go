@@ -73,3 +73,49 @@ function main(): i32 {
 }
 `
 }
+
+// MdnsSharedProbe needs HoldReuseAddrPort. net.udp_socket_with does not share
+// the held port, and net.udp_socket_shared and mdns.open do. qemu-user refuses
+// IP_MULTICAST_IF with ENOPROTOOPT after the bind, so mdns.open may end so.
+func MdnsSharedProbe() string {
+	return `import "std/errno";
+import "std/mdns";
+import "std/net";
+import "std/option";
+import "std/result";
+
+function fail(n: i32): i32 {
+    print(n.to_string());
+    return n;
+}
+
+function main(): i32 {
+    let held: string = env("` + HeldPortEnv + `").unwrap_or("");
+    let port: i32 = 0;
+    for b in held.as_bytes() {
+        if (b < 48u8 || b > 57u8) { return fail(1); }
+        port = port * 10 + (b - 48u8) as i32;
+    }
+    if (port <= 0) { return fail(1); }
+    let addr = net.socket_addr(net.ipv4_unspecified(), port);
+    if (net.udp_socket_with(addr, true).is_ok()) { return fail(2); }
+    let Ok(a) = net.udp_socket_shared(addr) else { return fail(3); };
+    let Ok(local) = net.local_addr(a) else { return fail(4); };
+    if (local.port != port) { return fail(5); }
+    if (net.close(a).is_err()) { return fail(6); }
+    match (mdns.open(net.socket_addr(mdns.group_v4().ip, port), 1)) {
+        Ok(sock) => {
+            if (net.close(sock).is_err()) { return fail(7); }
+        },
+        Err(e) => {
+            if (e.errno() != errno.ENOPROTOOPT) {
+                print(e.to_string());
+                return 8;
+            }
+        }
+    }
+    print("ok");
+    return 42;
+}
+`
+}

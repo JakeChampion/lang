@@ -44,6 +44,7 @@ func TestSelfHostUdpShared(t *testing.T) {
 		t.Run(target, func(t *testing.T) {
 			e2eharness.HoldReuseAddrPort(t)
 			checkSelfHostSocketProbe(t, driver, stdlib, target, e2eharness.UdpSharedProbe())
+			checkSelfHostSocketProbe(t, driver, stdlib, target, e2eharness.MdnsSharedProbe())
 		})
 	}
 }
