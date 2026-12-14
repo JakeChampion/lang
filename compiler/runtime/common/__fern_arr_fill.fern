@@ -26,14 +26,19 @@ function __fern_arr_fill(own a: i32[], at: i32, n: i32, v: i64, shift: i32): i32
     } else if (shift == 2) {
       w = (v & 4294967295i64) * 4294967297i64;
     }
-    while (end - p >= 32) {
-      __store_i64(p, w);
-      __store_i64(p + 8, w);
-      __store_i64(p + 16, w);
-      __store_i64(p + 24, w);
-      p += 32;
+    let lanes = __i64x2_splat(w);
+    while (end - p >= 64) {
+      __i64x2_store(p, lanes);
+      __i64x2_store(p + 16, lanes);
+      __i64x2_store(p + 32, lanes);
+      __i64x2_store(p + 48, lanes);
+      p += 64;
     }
-    while (end - p >= 8) {
+    while (end - p >= 16) {
+      __i64x2_store(p, lanes);
+      p += 16;
+    }
+    if (end - p >= 8) {
       __store_i64(p, w);
       p += 8;
     }
