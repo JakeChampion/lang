@@ -80,7 +80,13 @@ function index(f: ssasem.Func): Index {
 
 function literal(ix: Index, v: i32, n: i32): boolean {
   let d = ix.defs[v];
-  return d.kind_tag == ssa.CONST_INT && d.imm == n;
+  return d.kind_tag == ssa.CONST_INT && constant_bits(d) == n as i64;
+}
+
+// The value of an integer constant. A constant with a spelling, such as an
+// i64 literal, holds its value in str and not in imm.
+function constant_bits(d: ssa.SInst): i64 {
+  return if (d.str == "") { d.imm as i64 } else { util.lit_to_i64(d.str) };
 }
 
 // A value defined outside the loop. A parameter has no home.
@@ -447,7 +453,7 @@ function counter_offset(ix: Index, v: i32, counter: i32): Offset {
     return Offset { ok: false, c: 0 };
   }
   let k = if (d.args[0] == counter) { d.args[1] } else if (d.args[1] == counter) { d.args[0] } else { -1 };
-  if (k < 0 || ix.defs[k].kind_tag != ssa.CONST_INT) {
+  if (k < 0 || ix.defs[k].kind_tag != ssa.CONST_INT || ix.defs[k].str != "") {
     return Offset { ok: false, c: 0 };
   }
   return Offset { ok: true, c: ix.defs[k].imm };
@@ -486,7 +492,7 @@ function group_probe(ix: Index, probe: ssa.SInst, counter: i32, w: i32, r: i32):
     return none;
   }
   let span = ix.defs[top.args[1]];
-  if (span.kind_tag != ssa.CONST_INT || !literal(ix, sign.args[1], 31)) {
+  if (span.kind_tag != ssa.CONST_INT || span.str != "" || !literal(ix, sign.args[1], 31)) {
     return none;
   }
   let lo = top.args[0];
@@ -606,7 +612,8 @@ function widened(f: ssasem.Func, ix: Index, v: i32): i32 {
 
 function same_value(ix: Index, a: i32, b: i32): boolean {
   let da = ix.defs[a];
-  return a == b || da.kind_tag == ssa.CONST_INT && literal(ix, b, da.imm);
+  let db = ix.defs[b];
+  return a == b || da.kind_tag == ssa.CONST_INT && db.kind_tag == ssa.CONST_INT && constant_bits(da) == constant_bits(db);
 }
 
 // for i in lo..hi { a = a.with(i, if (a[i] >= k) { (a[i] - k) as u16 } else { 0 }) }

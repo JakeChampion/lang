@@ -15,11 +15,11 @@ pub function reach(funcs: ssasem.Func[], names: string[], usable: boolean[], blo
   let ix = util.name_index(names);
   let u = universe(funcs, usable);
   let op = opaque_types(funcs, ix, usable, roots, u);
-  let ctx = Ctx { funcs: funcs, ix: ix, usable: usable, u: u, callers: callers_of(funcs, ix, usable), freaders: readers_of(funcs, usable, u), vtesters: testers_of(funcs, usable, u), keys: keys_of(funcs, ix, usable, u), records: records_of(funcs, usable, u), names: names_of(funcs, ix, usable), counters: counters_of(funcs, usable, u) };
+  let ctx = Ctx { funcs: funcs, ix: ix, usable: usable, u: u, callers: callers_of(funcs, ix, usable), freaders: readers_of(funcs, usable, u), vtesters: testers_of(funcs, usable, u), keys: keys_of(funcs, ix, usable, u), records: records_of(funcs, usable, u), users: users_of(funcs, usable), names: names_of(funcs, ix, usable), counters: counters_of(funcs, usable, u) };
   let w = start(ctx, roots, op, zeroed(funcs, usable));
   let walks: Walk[] = [];
   while (walks.len() < funcs.len()) {
-    walks = walks.append(Walk { vals: [], exec: [], edges: [], edge_at: [], stale: [], keys: [], records: [], cut: [], waits: [], changed: false });
+    walks = walks.append(Walk { vals: [], exec: [], edges: [], edge_at: [], stale: [], keys: [], records: [], cut: [], waits: [], touched: [], entered: [] });
   }
   while (w.next < w.queue.len()) {
     let i = w.queue[w.next];
@@ -311,7 +311,7 @@ function zeroed(funcs: ssasem.Func[], usable: boolean[]): typeinfo.Type[] {
   return out;
 }
 
-struct Ctx { funcs: ssasem.Func[], ix: util.NameIndex, usable: boolean[], u: Universe, callers: i32[][], freaders: i32[][], vtesters: i32[][], keys: i32[][], records: i32[][], names: Names[], counters: i32[][] }
+struct Ctx { funcs: ssasem.Func[], ix: util.NameIndex, usable: boolean[], u: Universe, callers: i32[][], freaders: i32[][], vtesters: i32[][], keys: i32[][], records: i32[][], users: Users[], names: Names[], counters: i32[][] }
 
 function noted(own xs: i32[][], at: i32, i: i32): i32[][] {
   let l = xs[at];
@@ -437,6 +437,69 @@ function keys_of(funcs: ssasem.Func[], ix: util.NameIndex, usable: boolean[], u:
 }
 
 // The record type of each argument of a call, or -1.
+// The blocks that must walk again when a value changes, value by value:
+// blocks[first[v]] to blocks[first[v + 1] - 1] for value v. A block that
+// defines a value reads it again only in a phi, because its other uses come
+// after the definition.
+struct Users { first: i32[], blocks: i32[] }
+
+function users_of(funcs: ssasem.Func[], usable: boolean[]): Users[] {
+  let out: Users[] = [];
+  for i in 0..funcs.len() {
+    let u = Users { first: [], blocks: [] };
+    if (usable[i]) {
+      u = readers(funcs[i].graph);
+    }
+    out = out.append(u);
+  }
+  return out;
+}
+
+function readers(g: ssa.SFunc): Users {
+  let home = util.minus_ones(g.nvals);
+  for pos in 0..g.blocks.len() {
+    for ins in g.blocks[pos].insts {
+      if (ins.result >= 0 && ins.result < g.nvals) {
+        home = home.with(ins.result, pos);
+      }
+    }
+  }
+  let last = util.minus_ones(g.nvals);
+  let vs: i32[] = [];
+  let bs: i32[] = [];
+  for pos in 0..g.blocks.len() {
+    let b = g.blocks[pos];
+    for ins in b.insts {
+      for v in ins.args {
+        if (v >= 0 && v < g.nvals && last[v] != pos && (home[v] != pos || ins.kind_tag == ssa.PHI)) {
+          last = last.with(v, pos);
+          vs = vs.append(v);
+          bs = bs.append(pos);
+        }
+      }
+    }
+    let c = b.term.cond;
+    if (ssa.tests(b.term) && c >= 0 && c < g.nvals && last[c] != pos && home[c] != pos) {
+      vs = vs.append(c);
+      bs = bs.append(pos);
+    }
+  }
+  let first = __alloc_i32(g.nvals + 1);
+  for v in vs {
+    first = first.with(v + 1, first[v + 1] + 1);
+  }
+  for v in 0..g.nvals {
+    first = first.with(v + 1, first[v + 1] + first[v]);
+  }
+  let fill = first;
+  let blocks = __alloc_i32(vs.len());
+  for k in 0..vs.len() {
+    blocks = blocks.with(fill[vs[k]], bs[k]);
+    fill = fill.with(vs[k], fill[vs[k]] + 1);
+  }
+  return Users { first: first, blocks: blocks };
+}
+
 function records_of(funcs: ssasem.Func[], usable: boolean[], u: Universe): i32[][] {
   let out: i32[][] = [];
   for i in 0..funcs.len() {
@@ -643,20 +706,43 @@ function reached(w: World, i: i32): World {
 // the block at pos start at edge_at[pos], and edge_at[pos + 1] ends them.
 // cut[pos] is how many instructions of the block run, or -1 when all of them do.
 // waits are the record types whose absence cut a call.
-struct Walk { vals: i64[], exec: boolean[], edges: boolean[], edge_at: i32[], stale: boolean[], keys: i32[], records: i32[], cut: i32[], waits: i32[], changed: boolean }
+// touched holds the values whose cell changed, and entered the blocks whose
+// exec, edges or stale flag changed, since walk last read them.
+struct Walk { vals: i64[], exec: boolean[], edges: boolean[], edge_at: i32[], stale: boolean[], keys: i32[], records: i32[], cut: i32[], waits: i32[], touched: i32[], entered: i32[] }
 
 function walk(ctx: Ctx, w: World, i: i32): Walk {
   let f = ctx.funcs[i];
   let g = f.graph;
   let at = ssa.block_positions(g);
   let edge_at = edge_starts(g);
-  let wk = Walk { vals: entry_values(g), exec: __alloc_bool(g.blocks.len()).with(at[g.entry], true), edges: __alloc_bool(edge_at[g.blocks.len()]), edge_at: edge_at, stale: __alloc_bool(g.blocks.len()), keys: ctx.keys[i], records: ctx.records[i], cut: util.minus_ones(g.blocks.len()), waits: [], changed: true };
-  while (wk.changed) {
-    wk = Walk { ...wk, changed: false };
+  let wk = Walk { vals: entry_values(g), exec: __alloc_bool(g.blocks.len()).with(at[g.entry], true), edges: __alloc_bool(edge_at[g.blocks.len()]), edge_at: edge_at, stale: __alloc_bool(g.blocks.len()), keys: ctx.keys[i], records: ctx.records[i], cut: util.minus_ones(g.blocks.len()), waits: [], touched: [], entered: [] };
+  let users = ctx.users[i];
+  let dirty = __alloc_bool(g.blocks.len()).with(at[g.entry], true);
+  // A pass reaches a dirty block after pos itself, so only a block at or
+  // before pos needs one more pass.
+  let busy = true;
+  while (busy) {
+    busy = false;
     for pos in 0..g.blocks.len() {
-      if (wk.exec[pos]) {
-        wk = walked_block(ctx, w, f, at, wk, pos);
+      if (!dirty[pos]) {
+        continue;
       }
+      dirty = dirty.with(pos, false);
+      if (!wk.exec[pos]) {
+        continue;
+      }
+      wk = walked_block(ctx, w, f, at, wk, pos);
+      for v in wk.touched {
+        for k in users.first[v]..users.first[v + 1] {
+          dirty = dirty.with(users.blocks[k], true);
+          busy = busy || users.blocks[k] <= pos;
+        }
+      }
+      for b in wk.entered {
+        dirty = dirty.with(b, true);
+        busy = busy || b <= pos;
+      }
+      wk = Walk { ...wk, touched: wk.touched.truncate(0), entered: wk.entered.truncate(0) };
     }
   }
   return wk;
@@ -693,7 +779,7 @@ function valued(ctx: Ctx, w: World, f: ssasem.Func, wk: Walk, pos: i32, ins: ssa
   if (next == wk.vals[ins.result]) {
     return wk;
   }
-  return Walk { ...wk, vals: wk.vals.with(ins.result, next), changed: true };
+  return Walk { ...wk, vals: wk.vals.with(ins.result, next), touched: wk.touched.append(ins.result) };
 }
 
 // Where the block ends at call `ins`: 0 before it, when an argument holds no
@@ -727,7 +813,7 @@ function walked_block(ctx: Ctx, w: World, f: ssasem.Func, at: i32[], wk: Walk, p
     }
   }
   if (wk.cut[pos] >= 0) {
-    wk = Walk { ...wk, cut: wk.cut.with(pos, -1), changed: true };
+    wk = Walk { ...wk, cut: wk.cut.with(pos, -1) };
   }
   return followed(g, at, wk, pos, b);
 }
@@ -779,7 +865,7 @@ function followed(g: ssa.SFunc, at: i32[], wk: Walk, pos: i32, b: ssa.SBlock): W
 function entered(g: ssa.SFunc, at: i32[], wk: Walk, from: i32, to: i32): Walk {
   let tp = at[to];
   if (!wk.exec[tp]) {
-    wk = Walk { ...wk, exec: wk.exec.with(tp, true), changed: true };
+    wk = Walk { ...wk, exec: wk.exec.with(tp, true), entered: wk.entered.append(tp) };
   }
   let preds = g.blocks[tp].preds;
   let j = 0;
@@ -788,13 +874,13 @@ function entered(g: ssa.SFunc, at: i32[], wk: Walk, from: i32, to: i32): Walk {
   }
   if (j == preds.len()) {
     if (!wk.stale[tp]) {
-      return Walk { ...wk, stale: wk.stale.with(tp, true), changed: true };
+      return Walk { ...wk, stale: wk.stale.with(tp, true), entered: wk.entered.append(tp) };
     }
     return wk;
   }
   let e = wk.edge_at[tp] + j;
   if (!wk.edges[e]) {
-    return Walk { ...wk, edges: wk.edges.with(e, true), changed: true };
+    return Walk { ...wk, edges: wk.edges.with(e, true), entered: wk.entered.append(tp) };
   }
   return wk;
 }
