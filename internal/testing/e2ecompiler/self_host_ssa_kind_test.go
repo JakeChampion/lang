@@ -14,8 +14,8 @@ func TestSelfHostSSAKindRegistry(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/ssa_kind_run.fern")
 	bin := buildSelfHostBin(t, gcc, dir, "drivers/ssa_kind_run.fern", "ssa_kind_run")
 
-	const want = "kind_count=65\n" +
-		"bijection_ok=60\n" +
+	const want = "kind_count=66\n" +
+		"bijection_ok=61\n" +
 		"bijection_failures=0\n" +
 		"retired=5\n" +
 		"unknown_id=0\n" +
@@ -37,6 +37,7 @@ func TestSelfHostSSAKindRegistry(t *testing.T) {
 		"buffer_kind=buf_free\n" +
 		"bound_kind=bound\n" +
 		"frame_area=65/frame_area\n" +
+		"lit_eq=66/lit_eq\n" +
 		"term_count=5\n" +
 		"term_bijection_ok=5\n" +
 		"term_bijection_failures=0\n" +
