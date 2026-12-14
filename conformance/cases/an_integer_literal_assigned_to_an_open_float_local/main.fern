@@ -1,0 +1,17 @@
+// An integer literal assigned to an open float local is a float. The local
+// keeps the width that a later use gives it.
+function main(): void {
+  let x = 1.5;
+  x = 2;
+  print(x / 4);
+  let y = 0.1;
+  y = (2 + 3) * 4;
+  print(y + 0.1);
+  let z = 0.1;
+  z = -3;
+  let w: f32 = z;
+  print(w / 10);
+  let v = 0.5;
+  v = 3000000000;
+  print(v * 2);
+}

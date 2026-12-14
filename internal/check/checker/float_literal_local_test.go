@@ -136,6 +136,28 @@ func TestTypedArgumentDecidesAGenericTypeArgument(t *testing.T) {
 	}
 }
 
+func TestIntegerLiteralAssignedToAnOpenFloatLocal(t *testing.T) {
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"bare literal", "let x = 1.5; x = 2; print(x);", ""},
+		{"literal tree", "let x = 1.5; x = (2 + 3) * 4; print(x);", ""},
+		{"negative literal takes a later f32", "let x = 1.5; x = -2; let y: f32 = x;", ""},
+		{"wide literal", "let x = 1.5; x = 3000000000; print(x);", ""},
+		{"float after the literal", "let x = 1.5; x = 2; x = 2.5; print(x);", ""},
+		{"integer literal local", "let n = 1; let x = 1.5; x = n; print(x);", "E003"},
+		{"tree that reads an integer literal local", "let n = 1; let x = 1.5; x = n + 1; print(x);", "E003"},
+		{"typed integer", "let n: i32 = 2; let x = 1.5; x = n; print(x);", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
 func TestOpenFloatLiteralArgumentLeadsAGenericTypeArgument(t *testing.T) {
 	const g = "function g[T](a: T, b: T): T { return b; }\nfunction first[T](a: T, b: T): T { return a; }\n"
 	for _, test := range []struct {

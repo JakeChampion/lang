@@ -15107,6 +15107,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				lt, _ = s.lookup(id.Name)
 			} else if !ll.fixed {
 				// The value takes the width that a later use gives the local.
+				if rn, ok := rt.(ast.NumberType); ok && rn.Polymorphic && c.intLiteralTree(n.Value) {
+					c.promoteIntLiterals(n.Value, lt)
+					rt = lt
+				}
 				value := n.Value
 				ll.onFloatFix = append(ll.onFloatFix, func(w ast.FloatType) { c.settleNumeric(value, w) })
 			}

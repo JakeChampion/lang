@@ -149,6 +149,7 @@ an_imported_variant_keeps_a_lent_view                0
 an_index_read_gives_a_literal_array_its_element_type 0
 an_integer_array_local_keeps_its_element_type        0
 an_integer_literal_array_takes_the_element_type_of_append 0
+an_integer_literal_assigned_to_an_open_float_local   0
 an_integer_literal_binds_a_type_parameter_last       0
 an_integer_literal_local_reads_as_a_float_in_a_float_branch 0
 an_integer_literal_takes_a_float_literal_local       0
