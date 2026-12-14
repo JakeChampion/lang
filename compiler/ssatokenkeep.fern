@@ -549,18 +549,28 @@ function no_move(): Move {
 }
 
 function find_move(f: ssa.SFunc): Move {
-  let at = ssa.block_positions(f);
-  let defs = ssa.inst_defs(f);
-  let def_at = def_blocks(f);
   let tested = unique_tested(f);
+  let loads: ssa.SInst[] = [];
+  let homes: i32[] = [];
   for bi in 0..f.blocks.len() {
     for ins in f.blocks[bi].insts {
       if (ins.kind_tag == ssa.LD_AT && ins.str == "" && !ins.counted && ins.args.len() == 1 && tested[ins.args[0]]) {
-        let move = load_move(f, at, defs, def_at, ins);
-        if (movable(f, at, def_at, move, bi, ins.args[0])) {
-          return move;
-        }
+        loads = loads.append(ins);
+        homes = homes.append(bi);
       }
+    }
+  }
+  if (loads.len() == 0) {
+    return no_move();
+  }
+  let at = ssa.block_positions(f);
+  let defs = ssa.inst_defs(f);
+  let def_at = def_blocks(f);
+  let uses = load_uses(f, loads);
+  for c in 0..loads.len() {
+    let move = load_move(f, at, defs, def_at, loads[c], uses, c);
+    if (movable(f, at, def_at, move, homes[c], loads[c].args[0])) {
+      return move;
     }
   }
   return no_move();
@@ -590,27 +600,69 @@ function unique_tested(f: ssa.SFunc): boolean[] {
 
 // The move of the load, when each use of it is on a shared side of its box.
 // A move with load -1 when one use is not.
-function load_move(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], load: ssa.SInst): Move {
+function load_move(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], load: ssa.SInst, uses: LoadUses, c: i32): Move {
   let move = Move { ...no_move(), load: load.result };
-  for bi in 0..f.blocks.len() {
-    let b = f.blocks[bi];
-    if (term_reads(b.term, load.result)) {
+  for e in 0..uses.loads.len() {
+    if (uses.loads[e] != c) {
+      continue;
+    }
+    let k = uses.insts[e];
+    if (k < 0) {
       return no_move();
     }
-    for ins in b.insts {
-      if (util.index_of_i32(ins.args, load.result) >= 0) {
-        move = with_use(f, at, defs, def_at, move, load.args[0], bi, ins);
-        if (move.load < 0) {
-          return move;
-        }
-      }
+    let bi = uses.blocks[e];
+    move = with_use(f, at, defs, def_at, move, load.args[0], bi, f.blocks[bi].insts[k]);
+    if (move.load < 0) {
+      return move;
     }
   }
   return move;
 }
 
-function term_reads(t: ssa.STerm, v: i32): boolean {
-  return t.kind_tag == ssa.TERM_RET && t.value == v || t.kind_tag == ssa.TERM_BRIF && t.cond == v;
+// The uses of the loads, in block order. Use e is in the block at blocks[e]
+// and reads load loads[e]. insts[e] is the index of the instruction that
+// reads the load, or -1 for the branch or the return of the block.
+struct LoadUses { loads: i32[], blocks: i32[], insts: i32[] }
+
+function load_uses(f: ssa.SFunc, loads: ssa.SInst[]): LoadUses {
+  // The load that defines each value, plus one. Zero for a value that no load defines.
+  let load_of = __alloc_i32(f.nvals);
+  for c in 0..loads.len() {
+    load_of = load_of.with(loads[c].result, c + 1);
+  }
+  let out = LoadUses { loads: [], blocks: [], insts: [] };
+  for bi in 0..f.blocks.len() {
+    let b = f.blocks[bi];
+    let t = term_read(b.term);
+    if (t >= 0 && t < f.nvals && load_of[t] > 0) {
+      out = with_load_use(out, load_of[t] - 1, bi, -1);
+    }
+    for k in 0..b.insts.len() {
+      let args = b.insts[k].args;
+      for j in 0..args.len() {
+        let a = args[j];
+        if (a >= 0 && a < f.nvals && load_of[a] > 0 && util.index_of_i32(args, a) == j) {
+          out = with_load_use(out, load_of[a] - 1, bi, k);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function with_load_use(own u: LoadUses, c: i32, bi: i32, k: i32): LoadUses {
+  return LoadUses { loads: u.loads.append(c), blocks: u.blocks.append(bi), insts: u.insts.append(k) };
+}
+
+// The value that the branch or the return of the block reads, or -1.
+function term_read(t: ssa.STerm): i32 {
+  if (t.kind_tag == ssa.TERM_RET) {
+    return t.value;
+  }
+  if (t.kind_tag == ssa.TERM_BRIF) {
+    return t.cond;
+  }
+  return -1;
 }
 
 // The move with the use ins of the block at bi. The use is in a shared arm
