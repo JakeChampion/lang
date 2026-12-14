@@ -77,3 +77,48 @@ func TestRepeatedLiteralReadSettlesEachPartInRecheck(t *testing.T) {
 		})
 	}
 }
+
+func TestNestedStructLiteralFollowsItsLocalInRecheck(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"nested literal", "let q = Q { p: P { a: 2 } }; let z: Q[u8] = q; print(z.p.a);"},
+		{"nested read", "let n = 2; let q = Q { p: P { a: n } }; let z: Q[u8] = q; let y: u8 = n; print(y);"},
+		{"nested read settled first", "let n = 2; let q = Q { p: P { a: n } }; let y: u8 = n; print(q.p.a);"},
+		{"two levels", "let r = R { q: Q { p: P { a: 2 } } }; let z: R[u8] = r; print(z.q.p.a);"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse("struct P[T] { a: T }\nstruct Q[T] { p: P[T] }\nstruct R[T] { q: Q[T] }\nfunction main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestStructPayloadFollowsItsEnumLocalInRecheck(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"literal payload", "let o = Some(P { a: 2 }); let z: Option[P[u8]] = o; print(0);"},
+		{"read payload", "let n = 2; let o = Some(P { a: n }); let y: u8 = n; print(y);"},
+		{"float payload", "let x = 0.1; let o = Some(P { a: x }); let z: Option[P[f32]] = o; print(0);"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse("struct P[T] { a: T }\nfunction main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

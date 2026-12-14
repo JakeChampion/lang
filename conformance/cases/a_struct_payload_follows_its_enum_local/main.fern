@@ -1,0 +1,34 @@
+struct P[T] {
+  a: T,
+}
+
+function main(): void {
+  let o = Some(P { a: 2 });
+  let z: Option[P[u8]] = o;
+  match (z) {
+    Some(p) => {
+      print(p.a + 254);
+    },
+    None => {}
+  }
+  let n = 3;
+  let q = Some(P { a: n });
+  let y: u8 = n;
+  match (q) {
+    Some(p) => {
+      print(p.a + 253);
+    },
+    None => {}
+  }
+  let r = Ok(P { a: 0.1 });
+  let w: Result[P[f32], string] = r;
+  match (w) {
+    Ok(p) => {
+      print(p.a);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  print(y);
+}

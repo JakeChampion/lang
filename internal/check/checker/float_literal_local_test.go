@@ -334,3 +334,45 @@ func TestStructUpdateFollowsItsBase(t *testing.T) {
 		})
 	}
 }
+
+func TestNestedStructLiteralFollowsItsLocal(t *testing.T) {
+	const p = "struct P[T] { a: T }\nstruct Q[T] { p: P[T] }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"nested literal at a narrow place", "let q = Q { p: P { a: 2 } }; let z: Q[u8] = q;", ""},
+		{"nested read at a narrow place", "let n = 2; let q = Q { p: P { a: n } }; let z: Q[u8] = q; let y: u8 = n;", ""},
+		{"nested read settled first", "let n = 2; let q = Q { p: P { a: n } }; let y: u8 = n; let z: Q[i32] = q;", "E003"},
+		{"nested literal out of range", "let n = 300; let q = Q { p: P { a: n } }; let z: Q[u8] = q;", "E047"},
+		{"nested read in a tuple", "let n = 2; let t = (Q { p: P { a: n } }, 1); let y: u8 = n; let z: (Q[i32], i32) = t;", "E003"},
+		{"nested literal in a tuple out of range", "let n = 300; let t = (Q { p: P { a: n } }, 1); let z: (Q[u8], i32) = t;", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+func TestStructPayloadFollowsItsEnumLocal(t *testing.T) {
+	const p = "struct P[T] { a: T }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"literal payload at a narrow place", "let o = Some(P { a: 2 }); let z: Option[P[u8]] = o;", ""},
+		{"literal payload of a result", "let o = Ok(P { a: 2 }); let z: Result[P[u8], string] = o;", ""},
+		{"read payload settles its local", "let n = 2; let o = Some(P { a: n }); let y: u8 = n;", ""},
+		{"read payload at a wider place", "let n = 2; let o = Some(P { a: n }); let y: u8 = n; let z: Option[P[i32]] = o;", "E003"},
+		{"read payload out of range", "let n = 300; let o = Some(P { a: n }); let z: Option[P[u8]] = o;", "E047"},
+		{"float payload at a wider place", "let x = 0.1; let o = Some(P { a: x }); let y: f32 = x; let z: Option[P[f64]] = o;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

@@ -132,11 +132,11 @@ func (c *checker) beginLitNestedLocal(decl *ast.Var, s *scope) {
 			walk(x.Elem, append(path, 0), true)
 		case ast.EnumType:
 			for i, a := range x.Args {
-				walk(a, append(path, i), nested)
+				walk(a, append(path, i), nested || path != nil)
 			}
 		case ast.StructType:
 			for i, a := range x.Args {
-				walk(a, append(path, i), nested)
+				walk(a, append(path, i), nested || path != nil)
 			}
 		}
 	}
@@ -1178,6 +1178,22 @@ func (c *checker) fixLitStructArg(ll *litLocal, w ast.NumberType) {
 	sl.TypeArgs = append([]ast.Type(nil), args...)
 	for _, e := range c.structParamExprs(sd, sd.TypeParams[ll.arg], []ast.Expr{sl}) {
 		c.settleInt(e, w)
+	}
+	c.stampInnerStructLits(sl, nt)
+}
+
+// stampInnerStructLits gives each struct literal in a field of sl the type
+// arguments that t, the type of sl, gives to that field.
+func (c *checker) stampInnerStructLits(sl *ast.StructLit, t ast.StructType) {
+	fieldT := c.instanceFieldTypes(sl, t)
+	for _, f := range sl.Fields {
+		inner, ok := f.Value.(*ast.StructLit)
+		ft, isStruct := fieldT[f.Name].(ast.StructType)
+		if !ok || !isStruct || inner.TypeArgsWritten || inner.TypeName != ft.Name {
+			continue
+		}
+		inner.TypeArgs = keepSettledArgs(inner.TypeArgs, ft.Args)
+		c.stampInnerStructLits(inner, ft)
 	}
 }
 

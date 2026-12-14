@@ -47675,6 +47675,18 @@ function mixed_literal_parts(es: ast.Expr[], s: Scope): boolean {
   return false;
 }
 
+// struct_payload is true when a payload of the constructor call c is a
+// struct literal of literals. The local then spells its settled type, so
+// that the struct literal takes it.
+function struct_payload(c: ast.ExprCall, s: Scope): boolean {
+  for a in c.args {
+    if (lit_struct_of_literal_reads(a, s)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // lit_struct_of_literal_reads is true for a struct literal whose fields are
 // each literal_only or a read of a local of literals.
 function lit_struct_of_literal_reads(e: ast.Expr, s: Scope): boolean {
@@ -47770,11 +47782,11 @@ function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typein
   return (typeinfo.TypeStruct(typeinfo.TypeStruct { ...ts, args: args }), out, true);
 }
 
-// struct_fields_of_literals is true when each field of sl is literal_only or
-// a read of a local of literals.
+// struct_fields_of_literals is true when each field of sl is literal_only, a
+// read of a local of literals, or a struct literal of such fields.
 function struct_fields_of_literals(sl: ast.ExprStructLit, s: Scope): boolean {
   for v in sl.field_values {
-    if (!literal_only(v) && !lit_local_read(v, s)) {
+    if (!literal_only(v) && !lit_local_read(v, s) && !lit_struct_of_literal_reads(v, s)) {
       return false;
     }
   }
@@ -48361,6 +48373,9 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           let (enum_type, enum_state) = lit_enum_local(call, s, st);
           if (!is_unknown(enum_type)) {
             let (marked, open_state) = lit_open_enum_args(v, enum_type, enum_state);
+            if (open_state.okeys.len() == enum_state.okeys.len() && struct_payload(call, s)) {
+              open_state = LitInfer { ...open_state, tkeys: open_state.tkeys.append(lit_var_site(v)), ttypes: open_state.ttypes.append(marked) };
+            }
             return (s.bind(v.name, marked), open_state);
           }
           let (ct, cst, found) = lit_call_local(call, s, st);
@@ -48522,7 +48537,7 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
       }
       let (seed, ids, at) = lit_tree_at(c.args[p], s, out);
       out = at;
-      if (!seed && lit_composite(c.args[p])) {
+      if (!seed && (lit_composite(c.args[p]) || lit_struct_of_literal_reads(c.args[p], s))) {
         let (shape, next) = lit_payload_shape(c, p, u.name, s, out);
         if (shape.slot >= 0 && shape.slot < args.len()) {
           args = args.with(shape.slot, shape.param);
