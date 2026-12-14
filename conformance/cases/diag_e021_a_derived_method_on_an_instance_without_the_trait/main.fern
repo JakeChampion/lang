@@ -1,0 +1,14 @@
+// A derived method on a generic type takes only the instances whose type
+// arguments have the trait. An array has no Debug, so Box[i32[]] has no
+// to_debug.
+import "core/cmp";
+
+@derive(cmp.Debug)
+struct Box[T] {
+  v: T,
+}
+
+function main(): void {
+  let xs = Box { v: [1, 2] };
+  print(xs.to_debug());
+}
