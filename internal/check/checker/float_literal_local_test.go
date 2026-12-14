@@ -842,3 +842,28 @@ func TestValueBranchOfLiteralsFollowsAGenericCall(t *testing.T) {
 		})
 	}
 }
+
+func TestLambdaLiteralResultFollowsACompositeResult(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\nfunction make[T](f: () => T): Box[T] { return Box { v: f() }; }\nfunction pair[T](f: () => T): (T, i32) { return (f(), 1); }\nfunction opt[T](f: () => T): Option[T] { return Some(f()); }\nfunction wrap[T](f: () => T): () => T { return f; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"struct result", "let b: Box[u8] = make(() => 3); print(b.v);", ""},
+		{"tuple result", "let p: (u8, i32) = pair(() => 3); print(p.0);", ""},
+		{"enum result", "let o: Option[u8] = opt(() => 3); if let Some(v) = o { print(v); }", ""},
+		{"captured local", "let n = 3; let b: Box[u8] = make(() => n); let k: i64 = n; print(b.v);", ""},
+		{"untyped struct result keeps the default", "let b = make(() => 3); let d: Box[u8] = b; print(d.v);", "E003"},
+		{"struct result out of range", "let b: Box[u8] = make(() => 300); print(b.v);", "E047"},
+		{"tuple result out of range", "let p: (u8, i32) = pair(() => 300); print(p.0);", "E047"},
+		{"enum result out of range", "let o: Option[u8] = opt(() => 300); if let Some(v) = o { print(v); }", "E047"},
+		{"captured local out of range", "let n = 300; let b: Box[u8] = make(() => n); print(b.v);", "E047"},
+		{"function result settles", "let h = wrap(() => 300); let y: u8 = h(); print(y);", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

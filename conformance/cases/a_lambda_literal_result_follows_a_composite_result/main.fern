@@ -1,0 +1,28 @@
+struct Box[T] {
+  v: T,
+}
+
+function make[T](f: () => T): Box[T] {
+  return Box { v: f() };
+}
+
+function pair[T](f: () => T): (T, i32) {
+  return (f(), 1);
+}
+
+function opt[T](f: () => T): Option[T] {
+  return Some(f());
+}
+
+function main(): void {
+  let b: Box[u8] = make(() => 255);
+  print(b.v + 1);
+  let p: (u8, i32) = pair(() => 250);
+  print(p.0 + 10);
+  let o: Option[i64] = opt(() => 5000000000);
+  if let Some(v) = o {
+    print(v + 3);
+  }
+  let d = make(() => 2147483647);
+  print(d.v + 1);
+}

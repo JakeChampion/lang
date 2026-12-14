@@ -2372,15 +2372,18 @@ func (c *checker) keepLitFuncValue(e ast.Expr) {
 }
 
 // funcParamAt is true when the parameter i of the function that the call n
-// names has a function type, and the result of the function is a type
-// parameter or names none.
+// names has a function type, and the result of the function names no type
+// parameter inside a function type.
 func (c *checker) funcParamAt(n *ast.Call, s *scope, i int) bool {
 	id, ok := n.Callee.(*ast.Ident)
 	if !ok {
 		return false
 	}
 	if gen := c.info.GenericFuncs[id.Name]; gen != nil {
-		if _, direct := gen.ReturnType.(ast.ParamType); !direct && slices.ContainsFunc(gen.TypeParams, func(tp string) bool { return typeMentionsParam(gen.ReturnType, tp) }) {
+		if slices.ContainsFunc(gen.TypeParams, func(tp string) bool { return paramInFuncType(gen.ReturnType, tp) }) {
+			return false
+		}
+		if _, direct := gen.ReturnType.(ast.ParamType); !direct && !c.hintBindsResult(gen) {
 			return false
 		}
 	}
@@ -2393,6 +2396,43 @@ func (c *checker) funcParamAt(n *ast.Call, s *scope, i int) bool {
 	}
 	_, isFunc := ft.Params[i].(*ast.FuncType)
 	return isFunc
+}
+
+// hintBindsResult reports whether the destination hint of the call binds
+// each type parameter that the composite result of gen names.
+func (c *checker) hintBindsResult(gen *ast.FuncDecl) bool {
+	for _, tp := range gen.TypeParams {
+		if !typeMentionsParam(gen.ReturnType, tp) {
+			continue
+		}
+		if c.expectedType == nil {
+			return false
+		}
+		if _, ok := c.genericResultBinding(gen.ReturnType, c.expectedType, tp); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// paramInFuncType reports whether t names the type parameter tp inside a
+// function type, such as the result `() => T`.
+func paramInFuncType(t ast.Type, tp string) bool {
+	switch x := t.(type) {
+	case *ast.FuncType:
+		return typeMentionsParam(x, tp)
+	case ast.TupleType:
+		return slices.ContainsFunc(x.Elems, func(e ast.Type) bool { return paramInFuncType(e, tp) })
+	case ast.ArrayType:
+		return paramInFuncType(x.Elem, tp)
+	case ast.SliceType:
+		return paramInFuncType(x.Elem, tp)
+	case ast.StructType:
+		return slices.ContainsFunc(x.Args, func(e ast.Type) bool { return paramInFuncType(e, tp) })
+	case ast.EnumType:
+		return slices.ContainsFunc(x.Args, func(e ast.Type) bool { return paramInFuncType(e, tp) })
+	}
+	return false
 }
 
 // noteLitFuncArg records a, an argument at a parameter of function type.
