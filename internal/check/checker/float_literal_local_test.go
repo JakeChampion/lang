@@ -1123,3 +1123,27 @@ func TestMethodCallOnALiteralStructLocalFollowsItsUse(t *testing.T) {
 		})
 	}
 }
+
+func TestMethodCallOnALiteralEnumLocalFollowsItsUse(t *testing.T) {
+	const pre = "enum Opt[T] { Some(T), None }\n" +
+		"function (self: Opt[T]) or_else(d: T): T { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return d; } } }\n" +
+		"function (self: Opt[Opt[T]]) flat(): Opt[T] { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return Opt.None; } } }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"typed destination", "let o = Opt.Some(250); let x: u8 = o.or_else(1); print(x);", ""},
+		{"payload out of range", "let o = Opt.Some(300); let x: u8 = o.or_else(1); print(x);", "E047"},
+		{"argument out of range", "let o = Opt.Some(250); let x: u8 = o.or_else(300); print(x);", "E047"},
+		{"float payload", "let o = Opt.Some(2.5); let x: f32 = o.or_else(1.5); print(x);", ""},
+		{"untyped local", "let o = Opt.Some(250); let y = o.or_else(1); let x: u8 = y; print(x);", ""},
+		{"payload settles first", "let o: Opt[i64] = Opt.Some(250); let x: u8 = o.or_else(1); print(x);", "E003"},
+		{"receiver argument that is not a type parameter", "let o: Opt[Opt[i32]] = Opt.Some(Opt.Some(5)); let x: i32 = o.flat().or_else(1); print(x);", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

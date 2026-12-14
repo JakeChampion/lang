@@ -284,6 +284,7 @@ func TestLambdaFollowsItsLiteralLocalInRecheck(t *testing.T) {
 		{"for loop over a literal array local", "function id[T](x: T): T { return x; }\nfunction main(): void { let arr = [250, 1]; for a in arr { let x: u8 = a; print(id(x) + 10); } }\n"},
 		{"method call on a literal struct local", "struct Box[T] { v: T }\nfunction (self: Box[T]) get(): T { return self.v; }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let b = Box { v: 250 }; let x: u8 = b.get(); print(id(x) + 10); }\n"},
 		{"method call on a float struct local", "struct Box[T] { v: T }\nfunction (self: Box[T]) get(): T { return self.v; }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let b = Box { v: 2.5 }; let x: f32 = b.get(); print(id(x)); }\n"},
+		{"method call on a literal enum local", "enum Opt[T] { Some(T), None }\nfunction (self: Opt[T]) or_else(d: T): T { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return d; } } }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let o = Opt.Some(250); let x: u8 = o.or_else(1); print(id(x) + 10); }\n"},
 		{"for loop over tuple literals", "function id[T](x: T): T { return x; }\nfunction main(): void { for (a, b) in [(250, 1)] { let x: u8 = a; print(id(x) + 10); print(b); } }\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

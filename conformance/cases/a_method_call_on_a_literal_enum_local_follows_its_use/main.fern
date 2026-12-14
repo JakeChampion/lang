@@ -1,0 +1,34 @@
+enum Opt[T] {
+  Some(T),
+  None
+}
+
+function (self: Opt[T]) or_else(d: T): T {
+  match (self) {
+    Opt.Some(v) => {
+      return v;
+    },
+    Opt.None => {
+      return d;
+    }
+  }
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): void {
+  let o = Opt.Some(250);
+  let x: u8 = o.or_else(1);
+  print(id(x) + 10);
+  let f = Opt.Some(2.5);
+  let y: f32 = f.or_else(1.5);
+  print(y);
+  let g = Opt.Some(250);
+  let z = g.or_else(3);
+  let w: u8 = z;
+  print(w + 255);
+  let q = Opt.Some(5000000000);
+  print(q.or_else(1));
+}

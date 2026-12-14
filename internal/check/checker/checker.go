@@ -9251,6 +9251,24 @@ func (c *checker) receiverArgsCapture(name string, typeArgs []ast.Type) bool {
 	return false
 }
 
+// bareEnumReceiver reports a generic method whose receiver is an enum type
+// with only type parameters as its arguments, such as `(self: Opt[T])`.
+func bareEnumReceiver(fn *ast.FuncDecl) bool {
+	if fn == nil || len(fn.Params) == 0 {
+		return false
+	}
+	et, ok := fn.Params[0].Type.(ast.EnumType)
+	if !ok {
+		return false
+	}
+	for _, a := range et.Args {
+		if _, ok := a.(ast.ParamType); !ok {
+			return false
+		}
+	}
+	return true
+}
+
 func receiverArgParam(fn *ast.FuncDecl, i int) (string, bool) {
 	if len(fn.Params) == 0 {
 		return "", false
@@ -9258,6 +9276,10 @@ func receiverArgParam(fn *ast.FuncDecl, i int) (string, bool) {
 	var arg ast.Type
 	switch r := fn.Params[0].Type.(type) {
 	case ast.StructType:
+		if i < len(r.Args) {
+			arg = r.Args[i]
+		}
+	case ast.EnumType:
 		if i < len(r.Args) {
 			arg = r.Args[i]
 		}
@@ -14483,6 +14505,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if st, ok := tt.(ast.StructType); ok && len(st.Args) > 0 {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = st.Args, true
+					}
+					if et, ok := tt.(ast.EnumType); ok && len(et.Args) > 0 && bareEnumReceiver(c.info.GenericFuncs[mangled]) {
+						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
+						n.TypeArgs, recvTypeArgs = et.Args, true
 					}
 					nested := c.nestedListReceiver(mangled)
 					if at, ok := tt.(ast.ArrayType); ok && !nested {
