@@ -1017,3 +1017,28 @@ func TestDestructuredLiteralPartFollowsItsUse(t *testing.T) {
 		})
 	}
 }
+
+func TestStructDestructuredLiteralFieldFollowsItsUse(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\nstruct Two[T, U] { a: T, b: U }\nfunction mk[T](x: T): Box[T] { return Box { v: x }; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"struct literal", "let Box { v } = Box { v: 250 }; let x: u8 = v; print(x + 10);", ""},
+		{"struct literal out of range", "let Box { v } = Box { v: 300 }; let x: u8 = v; print(x);", "E047"},
+		{"generic call", "let Box { v } = mk(250); let x: u8 = v; print(x + 10);", ""},
+		{"generic call out of range", "let Box { v } = mk(300); let x: u8 = v; print(x);", "E047"},
+		{"two fields", "let Two { a, b } = Two { a: 250, b: 2.5 }; let x: u8 = a; let y: f32 = b; print(x + 10); print(y);", ""},
+		{"float field", "let Box { v } = Box { v: 2.5 }; let y: f32 = v; print(y);", ""},
+		{"wide field", "let Box { v } = Box { v: 5000000000 }; print(v);", ""},
+		{"struct local", "let t = Box { v: 250 }; let Box { v } = t; let x: u8 = v; print(x + 10);", ""},
+		{"struct local out of range", "let t = Box { v: 300 }; let Box { v } = t; let x: u8 = v; print(x);", "E047"},
+		{"tuple field", "let Box { v } = Box { v: (250, 1) }; let (a, b) = v; let x: u8 = a; print(x + 10); print(b);", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

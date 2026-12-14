@@ -1057,38 +1057,36 @@ func (c *checker) bindLitPatternParts(owner *ast.Var, path []int, elems []ast.Tu
 	}
 }
 
-// bindDestructuredPart binds v, the name at index i of a tuple destructure, to
-// its literal part: a part of the holder of a literal init, or a part of the
-// literal tuple local that init reads.
-func (c *checker) bindDestructuredPart(holder *ast.Var, init ast.Expr, i int, v *ast.Var, s *scope) {
-	ll := c.litNestedPart(holder, []int{i})
-	if ll == nil {
-		id, path := c.litPlacePath(init)
-		if id == nil {
-			return
-		}
-		ll = c.litNestedPart(c.litCompositeReads[id], append(slices.Clone(path), i))
-	}
-	if ll == nil {
+// bindDestructuredPart binds v, the name that a destructure takes from field
+// of its holder, to the literal part of the holder that the field reads. A
+// composite name reads its part of the holder as a literal local of its own.
+func (c *checker) bindDestructuredPart(holder *ast.Var, field string, v *ast.Var, s *scope) {
+	if c.litNestedOf[holder] == nil && c.litCompositeOf[holder] == nil {
 		return
 	}
-	c.bindLitPart(ll, v, s, func(w ast.Type) {
-		v.Type = w
-		c.info.VarTypes[v] = w
-		s.set(v.Name, w)
-	})
-}
-
-// beginDestructuredView tracks the literal parts of v, the composite name at
-// index i of a tuple destructure, as a read of that part of the holder.
-func (c *checker) beginDestructuredView(holder *ast.Var, i int, v *ast.Var, s *scope) {
-	if c.litNestedOf[holder] == nil || !isCompositeType(v.Type) {
+	id := &ast.Ident{P: v.P, Name: holder.Name}
+	c.noteLitIdent(id, holder.Type, holder)
+	read := &ast.FieldAccess{P: v.P, Target: id, Field: field}
+	if ll := c.litReadPart(read, nil); ll != nil {
+		c.bindLitPart(ll, v, s, func(w ast.Type) {
+			v.Type = w
+			c.info.VarTypes[v] = w
+			s.set(v.Name, w)
+		})
 		return
 	}
-	read := &ast.FieldAccess{P: v.P, Target: &ast.Ident{P: v.P, Name: holder.Name}, Field: strconv.Itoa(i)}
+	if !isCompositeType(v.Type) {
+		return
+	}
 	c.checkExpr(read, s)
 	v.Init = read
 	s.bindVar(v.Name, v.Type, v)
+	switch t := v.Type.(type) {
+	case ast.StructType:
+		c.beginLitCompositeLocal(v, t.Args, s)
+	case ast.EnumType:
+		c.beginLitCompositeLocal(v, t.Args, s)
+	}
 	c.beginLitNestedLocal(v, s)
 }
 

@@ -277,6 +277,8 @@ func TestLambdaFollowsItsLiteralLocalInRecheck(t *testing.T) {
 		{"destructured part of a generic call", "function pair[T, U](a: T, b: U): (T, U) { return (a, b); }\nfunction main(): void { let (a, b) = pair(250, 1); let x: u8 = a; print(x + 10); print(b); }\n"},
 		{"nested destructure beside a generic function", "function id[T](x: T): T { return x; }\nfunction main(): void { let (a, b) = (250, (1, 2)); let (c, d) = b; let y: u16 = d; print(y); print(c); print(id(a)); }\n"},
 		{"destructure of a tuple local beside a generic function", "function id[T](x: T): T { return x; }\nfunction main(): void { let t = (1, 2); let (c, d) = t; let y: u16 = d; print(y); print(id(c)); }\n"},
+		{"struct destructure of a generic call", "struct Box[T] { v: T }\nfunction mk[T](x: T): Box[T] { return Box { v: x }; }\nfunction main(): void { let Box { v } = mk(250); let x: u8 = v; print(x + 10); }\n"},
+		{"struct destructure of a struct local beside a generic function", "struct Box[T] { v: T }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let t = Box { v: 250 }; let Box { v } = t; let x: u8 = v; print(id(x)); }\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prog, err := parser.Parse(tc.src)

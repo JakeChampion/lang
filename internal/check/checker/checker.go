@@ -10936,10 +10936,6 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			defer s.markHeaders(n)
 		}
 		got := c.checkExpr(n.Init, s)
-		if n.Fields != nil {
-			c.checkStructDestructure(n, got, s)
-			return
-		}
 		if call, ok := n.Init.(*ast.Call); ok {
 			if widened := c.widenGenericCallByLiterals(call); widened != nil {
 				got = widened
@@ -10948,6 +10944,10 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		if widened := c.widenCompositeByLiterals(got, n.Init); widened != nil {
 			c.settleNumeric(n.Init, widened)
 			got = widened
+		}
+		if n.Fields != nil {
+			c.checkStructDestructure(n, got, s)
+			return
 		}
 		tup, ok := got.(ast.TupleType)
 		if !ok {
@@ -10977,9 +10977,8 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			v := &ast.Var{P: n.P, Name: name, Type: elemT}
 			s.set(name, elemT)
 			c.info.VarTypes[v] = elemT
-			c.bindDestructuredPart(tempVar, n.Init, i, v, s)
 			c.info.Locals[c.current] = append(c.info.Locals[c.current], v)
-			c.beginDestructuredView(tempVar, i, v, s)
+			c.bindDestructuredPart(tempVar, strconv.Itoa(i), v, s)
 		}
 		for i := range n.Nested {
 			if n.Nested[i] != nil {
@@ -11070,10 +11069,12 @@ func (c *checker) checkStructDestructure(n *ast.Destructure, got ast.Type, s *sc
 		}
 	}
 	tempName := c.destructHolderName(n, s)
-	tempVar := &ast.Var{P: n.P, Name: tempName, Type: st}
-	s.set(tempName, st)
+	tempVar := &ast.Var{P: n.P, Name: tempName, Type: st, Init: n.Init}
+	s.bindVar(tempName, st, tempVar)
 	c.info.VarTypes[tempVar] = st
 	c.info.Locals[c.current] = append(c.info.Locals[c.current], tempVar)
+	c.beginLitCompositeLocal(tempVar, st.Args, s)
+	c.beginLitNestedLocal(tempVar, s)
 	for i, name := range n.Names {
 		field := n.Fields[i]
 		var ft ast.Type
@@ -11105,6 +11106,7 @@ func (c *checker) checkStructDestructure(n *ast.Destructure, got ast.Type, s *sc
 		s.set(name, ft)
 		c.info.VarTypes[v] = ft
 		c.info.Locals[c.current] = append(c.info.Locals[c.current], v)
+		c.bindDestructuredPart(tempVar, field, v, s)
 	}
 }
 

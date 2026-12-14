@@ -121,6 +121,7 @@ a_range_or_comparison_links_its_open_locals          0
 a_receiver_method_lifts_a_closure_that_captures_its_receiver 0
 a_returned_value_match_returns_from_each_arm         0
 a_specialised_callee_keeps_its_record_update_donor                      0
+a_struct_destructured_literal_field_follows_its_use  0
 a_struct_literal_branch_follows_its_linked_local     0
 a_struct_literal_from_a_module_takes_its_type_arguments_from_its_fields 0
 a_struct_literal_takes_its_type_argument_from_a_returned_function 0
