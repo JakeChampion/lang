@@ -29,9 +29,15 @@ pub function sink(f: ssasem.Func): Sunk {
 // the one path that uses it. It runs after the merge of equal reads, so
 // that a read does not move away from its twin.
 pub function sink_to_uses(f: ssasem.Func): Sunk {
+  if (!any_sinkable(f)) {
+    return Sunk { f: f, reread: 0 };
+  }
+  // A round moves reads and keeps each block, so one tree serves each round.
+  let pos = ssa.block_positions(f.graph);
+  let dom = ssadeps.dominates_at(f.graph, pos);
   let n = 0;
   for round in 0..4 {
-    let s = sink_to_uses_once(f);
+    let s = sink_to_uses_once(f, pos, dom);
     if (s.reread == 0) {
       return Sunk { f: f, reread: n };
     }
@@ -41,10 +47,24 @@ pub function sink_to_uses(f: ssasem.Func): Sunk {
   return Sunk { f: f, reread: n };
 }
 
-function sink_to_uses_once(f: ssasem.Func): Sunk {
+// A counted record or tuple field read, which sink_to_uses can move.
+function sinkable(ins: ssa.SInst, values: typeinfo.Type[]): boolean {
+  return (ins.kind_tag == ssasem.record_get() || ins.kind_tag == ssasem.tuple_get()) && counted_projection(ins, values);
+}
+
+function any_sinkable(f: ssasem.Func): boolean {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (sinkable(ins, f.values)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function sink_to_uses_once(f: ssasem.Func, pos: i32[], dom: ssadeps.Dom): Sunk {
   let g = f.graph;
-  let pos = ssa.block_positions(g);
-  let dom = ssadeps.dominates_at(g, pos);
   let uses = use_blocks(g, pos, f.values.len());
   let def = util.minus_ones(f.values.len());
   for bi in 0..g.blocks.len() {
@@ -70,7 +90,7 @@ function sink_to_uses_once(f: ssasem.Func): Sunk {
       for j in 0..insts.len() {
         let i = insts.len() - 1 - j;
         let ins = insts[i];
-        if ((ins.kind_tag == ssasem.record_get() || ins.kind_tag == ssasem.tuple_get()) && counted_projection(ins, f.values)) {
+        if (sinkable(ins, f.values)) {
           let t = common_dominator(dom, uses[ins.result]);
           if (t >= 0 && t != bi && single_chain(g, pos, dom, bi, t) && !spent_on_way(g, pos, dom, insts, kept, i, bi, t, ancestors(g, def, ins.args[0]))) {
             kept = kept.with(i, false);
