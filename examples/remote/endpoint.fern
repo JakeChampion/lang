@@ -111,6 +111,14 @@ pub function (e: ClientEnd) over(): boolean {
   return e.peer.ended() || e.viewer.closed;
 }
 
+// Ends the session at once, and the host reads the end. The socket stays
+// open until `close`.
+pub function (own e: ClientEnd) stop(): ClientEnd {
+  let v = e.viewer;
+  let hello_sent = e.hello_sent;
+  return ClientEnd { peer: e.peer.stop(), viewer: v, hello_sent: hello_sent };
+}
+
 pub function (own e: ClientEnd) close(): void {
   e.peer.close();
 }

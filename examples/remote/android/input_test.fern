@@ -13,6 +13,15 @@ function pointer_name(p: protocol.PointerInfo): string {
   return "p" + p.kind.to_string() + button + "@" + p.x.to_string() + "," + p.y.to_string();
 }
 
+// The scalars of a text message, with a comma between two.
+function text_name(t: [u32]): string {
+  let out = "t";
+  for k in 0..t.len() {
+    out += (if (k > 0) { "," } else { "" }) + t[k].to_string();
+  }
+  return out;
+}
+
 // A short text for each message.
 function names(messages: [u8[]]): string {
   let out = "";
@@ -20,7 +29,7 @@ function names(messages: [u8[]]): string {
     out += match (protocol.decode(m)) {
       Ok(protocol.Pointer(p)) => pointer_name(p),
       Ok(protocol.Key(k)) => "k" + (k.usage & 0xFFFF as u32).to_string() + (if (k.down) { "d" } else { "u" }) + k.modifiers.to_string(),
-      Ok(protocol.Text(t)) => "t" + t[0].to_string(),
+      Ok(protocol.Text(t)) => text_name(t),
       _ => "?",
     }
       + " ";
@@ -170,6 +179,102 @@ function test_characters(): test.TestOutcome {
   return test.assert_eq(names(key) + names(same) + names(none) + names(text) + names(soft) + names(control) + names(surrogate), "k4d0 t8364 t128512 ");
 }
 
+// The messages for each text of the field, from an empty field.
+function edits(texts: [string]): string {
+  let p = input.pad();
+  let got = "";
+  for text in texts {
+    let (next, messages) = p.edit(text);
+    got += names(messages) + "| ";
+    p = next;
+  }
+  return got;
+}
+
+// Each scalar that the keyboard adds at the end goes as text, and a text
+// that does not change gives no message.
+function test_typing_at_the_end(): test.TestOutcome {
+  return test.assert_eq(edits(["h", "hi", "hi", "hi!"]), "t104 | t105 | | t33 | ");
+}
+
+// Each scalar that the keyboard removes at the end gives a Backspace. An
+// empty field after an empty field gives no message.
+function test_removing_at_the_end(): test.TestOutcome {
+  return test.assert_eq(edits(["abc", "a", "", ""]), "t97,98,99 | k42d0 k42u0 k42d0 k42u0 | k42d0 k42u0 | | ");
+}
+
+// A change in the middle of the field removes the text after the change
+// and types it again, so the cursor of the host stays at the end.
+function test_a_change_in_the_middle(): test.TestOutcome {
+  return test.assert_eq(edits(["abc", "aXbc", "abc"]), "t97,98,99 | k42d0 k42u0 k42d0 k42u0 t88,98,99 | k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 t98,99 | ");
+}
+
+// A word that the keyboard corrects, or the text of the field that it
+// replaces, goes as Backspaces and the new text.
+function test_a_corrected_word(): test.TestOutcome {
+  return test.assert_eq(edits(["teh ", "the ", "xyz"]), "t116,101,104,32 | k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 t104,101,32 | k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 t120,121,122 | ");
+}
+
+// A scalar out of the basic plane is one scalar of a text, and its removal
+// is one Backspace. Two emoji with the same first UTF-16 unit are different
+// scalars.
+function test_emoji(): test.TestOutcome {
+  return test.assert_eq(edits(["a😀", "a😀b", "a😀", "a😁", "a"]), "t97,128512 | t98 | k42d0 k42u0 | k42d0 k42u0 t128513 | k42d0 k42u0 | ");
+}
+
+// A new line goes as Enter and a tab as Tab, between the text messages.
+// Another control character does not go, so its removal gives no Backspace.
+function test_control_characters(): test.TestOutcome {
+  return test.assert_eq(edits(["a\nb\tc\x01", ""]), "t97 k40d0 k40u0 t98 k43d0 k43u0 t99 | k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 | ");
+}
+
+// A long text goes in text messages of at most MAX_TEXT scalars, and each
+// one decodes.
+function test_a_long_text(): test.TestOutcome {
+  let (_, messages) = input.pad().edit("ab".repeat(300));
+  let got = "";
+  for m in messages {
+    got += match (protocol.decode(m)) {
+      Ok(protocol.Text(t)) => t.len().to_string() + " ",
+      _ => "? ",
+    };
+  }
+  return test.assert_eq(got, "256 256 88 ");
+}
+
+// The action key presses and releases Enter, with the modifier keys that
+// are down. The field is empty after it, so the next text goes whole.
+function test_the_action_key(): test.TestOutcome {
+  let (p1, _) = input.pad().edit("ls");
+  let (p2, shift) = p1.key(59, 0);
+  let (p3, enter) = p2.action();
+  let (p4, up) = p3.key(59, 1);
+  let (_, next) = p4.edit("x");
+  return test.assert_eq(names(shift) + "| " + names(enter) + "| " + names(up) + "| " + names(next), "k225d2 | k40d2 k40u2 | k225u0 | t120 ");
+}
+
+// The touches of three fingers, and what `asks_keyboard` tells after each.
+function three(p: input.Pad, actions: [i32], moves: [f32]): (input.Pad, string) {
+  let got = "";
+  for k in 0..actions.len() {
+    let (next, messages) = p.touch(place(), actions[k], 60.0f32 + moves[k], 45.0f32);
+    got += names(messages) + (if (next.asks_keyboard()) { "ask " } else { "" }) + "| ";
+    p = next;
+  }
+  return (p, got);
+}
+
+// A tap of three fingers asks for the keyboard once, at the first lift,
+// and clicks no button. The field is then empty, so a text that follows
+// goes whole. Three fingers that move past the slop do not ask.
+function test_a_three_finger_tap(): test.TestOutcome {
+  let (p1, _) = input.pad().edit("abc");
+  let (p2, tap) = three(p1, [0, 5, 5, 2, 6, 6, 1], [0.0f32, 0.0f32, 0.0f32, 3.0f32, 0.0f32, 0.0f32, 0.0f32]);
+  let (p3, typed) = p2.edit("x");
+  let (_, moved) = three(p3, [0, 5, 5, 2, 6, 6, 1], [0.0f32, 0.0f32, 0.0f32, 30.0f32, 30.0f32, 30.0f32, 30.0f32]);
+  return test.assert_eq(tap + "/ " + names(typed) + "/ " + moved, "p1@33098,33436 | | | | ask | | | / t120 / p1@33098,33436 | | | | | | | ");
+}
+
 function main(): i32 {
   let r = test.new("remote android input");
   r = r.it("a tap moves the pointer and clicks the button", test_a_tap);
@@ -183,5 +288,14 @@ function main(): i32 {
   r = r.it("key codes have HID usages", test_usages);
   r = r.it("modifier keys set the modifier bits", test_modifiers);
   r = r.it("characters go as text when the key has no usage", test_characters);
+  r = r.it("the keyboard of the phone types at the end", test_typing_at_the_end);
+  r = r.it("the keyboard of the phone removes at the end", test_removing_at_the_end);
+  r = r.it("a change in the middle of the field", test_a_change_in_the_middle);
+  r = r.it("a word that the keyboard corrects", test_a_corrected_word);
+  r = r.it("emoji are one scalar each", test_emoji);
+  r = r.it("control characters of the field", test_control_characters);
+  r = r.it("a long text goes in more than one message", test_a_long_text);
+  r = r.it("the action key presses Enter", test_the_action_key);
+  r = r.it("a tap of three fingers asks for the keyboard", test_a_three_finger_tap);
   return r.finish();
 }

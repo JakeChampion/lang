@@ -1,0 +1,134 @@
+import "std/hex";
+import "std/test";
+import "../loopback";
+import "./kept";
+import "./settings";
+
+const SECRET: string = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+
+const HOST: string = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+
+const INVITE: string = "fern-remote:1?host=10.0.2.2&port=47611&key=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f&secret=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+
+function host_key(): u8[] {
+  return hex.decode(HOST).unwrap_or([]);
+}
+
+function hosts(k: kept.Kept): string {
+  let out = "";
+  for h in k.hosts {
+    out += h.address + ":" + h.port.to_string() + ":" + h.key[0].to_string() + " ";
+  }
+  return out;
+}
+
+function read(bytes: [u8]): string {
+  return match (kept.decode(bytes)) {
+    Ok(k) => "ok " + k.key[0].to_string() + " " + hosts(k),
+    Err(e) => e,
+  };
+}
+
+// A record comes back from its bytes with its key and its hosts in order.
+function test_a_record_comes_back(): test.TestOutcome {
+  let k = kept.fresh(loopback.fill(7)).with_host("10.0.2.2", 47611, host_key()).with_host("fe80::1", 9, loopback.fill(3));
+  return test.assert_eq(read(k.encode()) + "| " + read(kept.fresh(loopback.fill(9)).encode()), "ok 7 fe80::1:9:3 10.0.2.2:47611:0 | ok 9 ");
+}
+
+// A damaged record is an error, and the error does not hold the key.
+function test_a_damaged_record(): test.TestOutcome {
+  let good = kept.fresh(loopback.fill(7)).with_host("10.0.2.2", 47611, host_key()).encode();
+  let text = unsafe { string_from_bytes_unchecked(good) };
+  let damaged = [
+    [255u8, 0u8],
+    "x".bytes(),
+    text.replace("fern-kv 1", "fern-kv 2").bytes(),
+    text.replace("key\t0708", "key\t08").bytes(),
+    text.replace("key\t07", "key\tzz").bytes(),
+    text.replace("hosts\t1", "hosts\t2").bytes(),
+    text.replace("hosts\t1", "hosts\t17").bytes(),
+    text.replace("hosts\t1", "hosts\t-1").bytes(),
+    text.replace(" 47611 ", " 0 ").bytes(),
+    text.replace(" 47611 ", " ").bytes(),
+    text.replace(HOST, "0001").bytes(),
+  ];
+  let got = "";
+  for d in damaged {
+    got += read(d) + "|";
+  }
+  let want = "";
+  for _ in 0..damaged.len() {
+    want += "the kept keys are damaged|";
+  }
+  return test.assert_eq(got, want);
+}
+
+// A new host comes first. It replaces the entry with its address and its
+// port, and the entry with its key. The oldest host goes at MAX_HOSTS.
+function test_hosts_of_the_record(): test.TestOutcome {
+  let k = kept.fresh(loopback.fill(7)).with_host("10.0.0.1", 1, loopback.fill(1)).with_host("10.0.0.2", 2, loopback.fill(2));
+  let moved = k.with_host("10.0.0.3", 3, loopback.fill(1));
+  let changed = k.with_host("10.0.0.1", 1, loopback.fill(4));
+  let full = k;
+  for n in 0..kept.MAX_HOSTS {
+    full = full.with_host("10.0.1." + n.to_string(), 100 + n, loopback.fill(10 + n));
+  }
+  let got = hosts(moved) + "| " + hosts(changed) + "| " + full.hosts.len().to_string() + " " + full.hosts[0].port.to_string() + " " + full.hosts[kept.MAX_HOSTS - 1].port.to_string();
+  return test.assert_eq(got, "10.0.0.3:3:1 10.0.0.2:2:2 | 10.0.0.1:1:4 10.0.0.2:2:2 | 16 115 100");
+}
+
+function plan(k: kept.Kept, s: Result[settings.Settings, string]): string {
+  let Ok(w) = s else {
+    return "settings";
+  };
+  return match (k.plan(w)) {
+    Ok(settings.Pair) => "pair",
+    Ok(settings.Known(key)) => "known " + key[0].to_string(),
+    Err(e) => e,
+  };
+}
+
+// The client connects with no secret to a host that it keeps: by the key
+// of an invite, else by the address and the port. Else it pairs.
+function test_the_choice_of_a_pairing(): test.TestOutcome {
+  let none = kept.fresh(loopback.fill(7));
+  let k = none.with_host("10.0.2.9", 5, host_key());
+  let invite = settings.from_invite(INVITE);
+  let got = plan(none, invite) + " | " + plan(k, invite) + " | " + plan(k, settings.parse("10.0.2.9", "5", "")) + " | " + plan(k, settings.parse("10.0.2.9", "6", SECRET)) + " | " + plan(k, settings.parse("10.0.2.9", "6", ""));
+  return test.assert_eq(got, "pair | known 0 | known 0 | pair | the app does not know the host, and has no pairing secret");
+}
+
+function decision(o: kept.Opened): string {
+  return match (o) {
+    kept.Wrong => "wrong",
+    kept.Keep(k) => "keep " + hosts(k),
+    kept.Same => "same",
+  };
+}
+
+// The client keeps a host when the session opens, and ends the session
+// with a host that does not have the key of the invite. It keeps no host
+// then.
+function test_the_decision_when_a_session_opens(): test.TestOutcome {
+  let Ok(invite) = settings.from_invite(INVITE) else {
+    return test.fail("invite");
+  };
+  let Ok(plain) = settings.parse("10.0.2.2", "47611", SECRET) else {
+    return test.fail("settings");
+  };
+  let none = kept.fresh(loopback.fill(7));
+  let k = none.with_host("10.0.2.2", 47611, host_key());
+  let other = loopback.fill(5);
+  let got = decision(none.opened(invite, host_key())) + "| " + decision(none.opened(invite, other)) + " | " + decision(k.opened(invite, host_key())) + " | " + decision(k.opened(plain, other));
+  return test.assert_eq(got, "keep 10.0.2.2:47611:0 | wrong | same | keep 10.0.2.2:47611:5 ");
+}
+
+function main(): i32 {
+  let r = test.new("remote android kept keys");
+  r = r.it("a record comes back from its bytes", test_a_record_comes_back);
+  r = r.it("a damaged record", test_a_damaged_record);
+  r = r.it("hosts of the record", test_hosts_of_the_record);
+  r = r.it("the choice of a pairing", test_the_choice_of_a_pairing);
+  r = r.it("the decision when a session opens", test_the_decision_when_a_session_opens);
+  return r.finish();
+}
