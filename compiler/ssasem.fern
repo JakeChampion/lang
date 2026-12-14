@@ -4305,8 +4305,9 @@ function map_read_sources(d: ssa.SInst): i32[] {
   return [];
 }
 
+// A reserved array holds no element, so it holds no view.
 function settled_viewless(d: ssa.SInst): boolean {
-  return d.kind_tag == dyn_as() && d.str == "";
+  return d.kind_tag == dyn_as() && d.str == "" || d.kind_tag == array_reserve();
 }
 
 function union_into(own out: i32[], more: i32[]): i32[] {
