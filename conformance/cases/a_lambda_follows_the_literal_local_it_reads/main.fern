@@ -1,0 +1,31 @@
+function apply[T](g: () => T): T {
+  return g();
+}
+
+function main(): void {
+  let x = 0.1;
+  let f = () => x;
+  let y: f32 = x;
+  print(f());
+  let n = 250;
+  let g = () => n;
+  let a: u8 = g();
+  print(a + 10);
+  let k: i64 = n;
+  print(k + 1);
+  let m = 7;
+  let b: u8 = apply(() => m);
+  print(b);
+  let p: u8 = 1;
+  let h = () => {
+    if (p > 0) {
+      return p;
+    }
+    return 3;
+  };
+  print(h() + 255);
+  let q = () => 5000000000;
+  print(q());
+  let fs = [() => n];
+  print(fs[0]() + 1);
+}

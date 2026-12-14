@@ -6038,6 +6038,19 @@ type checker struct {
 	// litRecvCalls maps a method call on an open literal receiver to the
 	// numeric arguments that wait for the method of the settled width.
 	litRecvCalls map[*ast.Call][]int
+	// litCalls holds the literal group that a call of a lambda with an open
+	// literal result reads.
+	litCalls         map[*ast.Call]*litLocal
+	litLambdaResults map[*ast.FuncType]*litLocal
+	// litFuncValues holds the literal group of the result of a lambda value:
+	// the lambda, or a name that holds it.
+	litFuncValues map[ast.Expr]*litLocal
+	// litFuncKeep holds the lambda values whose open literal result a let,
+	// a call or an argument follows. Any other use settles the result.
+	litFuncKeep map[ast.Expr]bool
+	// litFuncFollowed holds the arguments whose open literal result a type
+	// argument follows.
+	litFuncFollowed map[ast.Expr]bool
 	// litFollowCalls holds the generic calls whose type argument follows
 	// the first open literal argument that settles.
 	litFollowCalls    map[*ast.Call]bool
@@ -10034,6 +10047,25 @@ func (c *checker) inferReturnType(fn *ast.FuncDecl, rets []ast.Type) {
 	if sig != nil {
 		sig.Result = unified
 	}
+	switch unified.(type) {
+	case ast.NumberType, ast.FloatType:
+	default:
+		return
+	}
+	if isPolymorphicNumeric(unified) {
+		return
+	}
+	ast.Walk(fn.Body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.Lambda, *ast.FuncDecl:
+			return false
+		case *ast.Return:
+			if x.Value != nil {
+				c.settleNumeric(x.Value, unified)
+			}
+		}
+		return true
+	})
 }
 
 func typeMentionsSig(t ast.Type, sig *ast.FuncType) bool {
@@ -10086,6 +10118,12 @@ func unifyReturnType(a, b ast.Type) (ast.Type, bool) {
 	if _, ok := b.(ast.NeverType); ok {
 		return a, true
 	}
+	if t, ok := settledBesideLiteral(a, b); ok {
+		return t, true
+	}
+	if t, ok := settledBesideLiteral(b, a); ok {
+		return t, true
+	}
 	ea, aok := a.(ast.EnumType)
 	eb, bok := b.(ast.EnumType)
 	if aok && bok && ea.Name == eb.Name {
@@ -10103,6 +10141,59 @@ func unifyReturnType(a, b ast.Type) (ast.Type, bool) {
 		}
 	}
 	return a, false
+}
+
+// settleLiteralResult gives the open literal result of the lambda fn its
+// default type: i32, or i64 for a literal that needs it, or f64.
+func (c *checker) settleLiteralResult(fn *ast.FuncDecl) {
+	var w ast.Type
+	switch rt := fn.ReturnType.(type) {
+	case ast.NumberType:
+		if !rt.Polymorphic {
+			return
+		}
+		w = ast.NumberType{Width: 32, Signed: true}
+	case ast.FloatType:
+		if !rt.Polymorphic {
+			return
+		}
+		w = ast.FloatType{Width: 64}
+	default:
+		return
+	}
+	var vals []ast.Expr
+	ast.Walk(fn.Body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.Lambda, *ast.FuncDecl:
+			return false
+		case *ast.Return:
+			if x.Value != nil {
+				vals = append(vals, x.Value)
+				if _, isInt := w.(ast.NumberType); isInt && c.polymorphicIntDefault(x.Value).Width == 64 {
+					w = ast.NumberType{Width: 64, Signed: true}
+				}
+			}
+		}
+		return true
+	})
+	for _, v := range vals {
+		c.settleNumeric(v, w)
+	}
+	fn.ReturnType = w
+}
+
+// settledBesideLiteral gives the settled number type a when b is an open
+// literal of the same kind.
+func settledBesideLiteral(a, b ast.Type) (ast.Type, bool) {
+	switch at := a.(type) {
+	case ast.NumberType:
+		bt, ok := b.(ast.NumberType)
+		return a, ok && bt.Polymorphic && !at.Polymorphic
+	case ast.FloatType:
+		bt, ok := b.(ast.FloatType)
+		return a, ok && bt.Polymorphic && !at.Polymorphic
+	}
+	return nil, false
 }
 
 // callNeverReturns reports a call that never returns: one that resolved to
@@ -10720,6 +10811,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		if call, ok := n.Init.(*ast.Call); ok && unannotated {
 			c.openCallLet = call
 		}
+		c.keepLitFuncValue(n.Init)
 		got := c.checkExpr(n.Init, s)
 		c.openCallLet = nil
 		c.expectedType = nil
@@ -13534,6 +13626,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			n.Local = true
 			n.ConstParam = s.binder(n.Name).consts[n.Name]
 			c.noteLitIdent(n, t, s.lookupVarDecl(n.Name))
+			c.noteLitFuncValue(n, t)
 			return t
 		}
 		if len(c.captureChain) > 0 && !n.Builtin {
@@ -13553,6 +13646,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if decl := ent.scope.lookupVarDecl(n.Name); decl != nil {
 						c.noteLitIdent(n, t, decl)
 					}
+					c.noteLitFuncValue(n, t)
 					return t
 				}
 			}
@@ -13814,6 +13908,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		return nil
 	case *ast.Call:
+		c.keepLitFuncValue(n.Callee)
+		for i, a := range n.Args {
+			if c.funcParamAt(n, s, i) {
+				c.keepLitFuncValue(a)
+			}
+		}
+		defer c.settleLitFuncArgs(n)
 		c.markAddressArgs(n, s)
 		c.laneIndexArg(n)
 		c.sysregNameArg(n)
@@ -14683,6 +14784,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if openRecv != nil && len(ft.Params) > 0 && ast.Equal(ft.Result, ft.Params[0]) {
 			return recvType
 		}
+		c.noteLitCall(n, ft)
 		return ft.Result
 	case *ast.Binary:
 		lt := c.checkExpr(n.Left, s)
@@ -15226,9 +15328,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.captureOuter = prevOuter
 		c.loopDepth = prevLoop
 		c.inferReturns = prevInfer
+		var openResult *litLocal
+		var openVals []ast.Expr
 		if n.ReturnUnannotated {
 			c.inferReturnType(synth, lamRets)
-			c.settleLitReturns(synth)
+			if openResult, openVals = c.openLitReturn(synth); openResult == nil {
+				c.settleLitReturns(synth)
+				c.settleLiteralResult(synth)
+			}
 			n.ReturnType = synth.ReturnType
 		}
 		if n.Body != nil && !isVoidReturn(n.ReturnType) && !c.funcBodyExits(n.Body) {
@@ -15245,6 +15352,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		sig := paramSig(n.Params, n.ReturnType, n.ReturnOwn)
 		sig.Once = n.Once
+		if openResult != nil {
+			c.followLitReturn(openResult, openVals, sig, func(w ast.Type) {
+				synth.ReturnType = w
+				n.ReturnType = w
+			})
+			c.noteLitFuncValue(n, sig)
+		}
 		return sig
 	case *ast.BlockExpr:
 		return c.checkBlockExpr(n, s)
@@ -16303,6 +16417,8 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 			return
 		}
 		c.settleFloat(e, hn)
+	case *ast.FuncType:
+		c.settleLitFuncValue(e, hn)
 	case ast.ArrayType:
 		if al, ok := e.(*ast.ArrayLit); ok {
 			c.settleArrayLiteral(al, hn.Elem)
@@ -16505,6 +16621,9 @@ func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
 		if _, open := c.litRecvCalls[x]; open {
 			c.settleInt(x.Args[0], hn)
 		}
+		if ll := c.litCalls[x]; ll != nil && !ll.float && !ll.fixed {
+			c.fixLitLocal(ll, hn, x.P)
+		}
 		c.settleGenericCallByHint(x, hn)
 	case *ast.FieldAccess:
 		if ll := c.litFields[x]; ll != nil {
@@ -16669,6 +16788,9 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 			c.settleFloat(x.Tail, hf)
 		}
 	case *ast.Call:
+		if ll := c.litCalls[x]; ll != nil && ll.float {
+			c.fixLitFloat(ll, hf)
+		}
 		if id, ok := x.Callee.(*ast.Ident); ok && !c.shadowedGenericCalls[x] {
 			if fn, isGen := c.info.GenericFuncs[id.Name]; isGen && floatResultParam(fn, x.TypeArgs) {
 				for i, p := range fn.Params {
@@ -16771,7 +16893,7 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 		}
 		// A float call that only literal arguments bind takes the width of
 		// its first use.
-		if c.openFloatCall(x) {
+		if c.openFloatCall(x) || c.litCalls[x] != nil {
 			return
 		}
 		c.settleNumeric(x, f64Floats(t))
@@ -16927,6 +17049,12 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 	case *ast.Call:
 		if isCellNew(x) && len(x.TypeArgs) == 1 {
 			return ast.StructType{Name: "Cell", Args: []ast.Type{x.TypeArgs[0]}}
+		}
+		if ll := c.litCalls[x]; ll != nil && ll.fixed {
+			if ll.float {
+				return ll.fwidth
+			}
+			return ll.width
 		}
 		if et, ok := prior.(ast.EnumType); ok && len(et.Args) > 0 && isVariantCall(x) {
 			if id, ok := x.Callee.(*ast.Ident); ok {

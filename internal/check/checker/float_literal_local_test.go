@@ -523,3 +523,73 @@ func TestComparisonLinksItsOpenOperands(t *testing.T) {
 		})
 	}
 }
+
+func TestLambdaFollowsItsLiteralLocal(t *testing.T) {
+	const apply = "function apply[T](g: () => T): T { return g(); }\n"
+	const keep = "function keep[T](x: T): T { return x; }\n"
+	const wrap = "function wrap[T](g: () => T): () => T { return g; }\n"
+	for _, test := range []struct {
+		name, pre, body, codes string
+	}{
+		{"float local settles first", "", "let x = 0.1; let f = () => x; let y: f32 = x; print(f());", ""},
+		{"float call settles the local", "", "let x = 0.5; let f = () => x; let y: f32 = f(); print(y);", ""},
+		{"integer local settles first", "", "let n = 1; let f = () => n; let y: u8 = n; print(f());", ""},
+		{"call settles the local", "", "let n = 1; let f = () => n; let y: u8 = f(); let k: i64 = n; print(y);", ""},
+		{"argument of a function parameter", apply, "let n = 1; let y: u8 = apply(() => n); let k: i64 = n; print(y);", ""},
+		{"argument of a typed parameter", "", "let run = (g: () => i64): i64 => g(); let n = 1; print(run(() => n)); let k: i64 = n;", ""},
+		{"local settles before the call", "", "let n = 1; let f = () => n; let k: i64 = n; let y: u8 = f();", "E003"},
+		{"local out of range", "", "let n = 300; let f = () => n; let y: u8 = f();", "E047"},
+		{"lambda in an array", "", "let n = 1; let fs = [() => n]; let y: u8 = fs[0]();", "E003"},
+		{"two lambdas in an array", "", "let n = 1; let m = 300; let fs = [() => n, () => m]; let y: u8 = fs[1]();", "E003"},
+		{"float lambda in an array", "", "let n = 0.5; let fs = [() => n]; let z: f32 = n;", "E003"},
+		{"assigned lambda", "", "let n = 1; let m = 300; let f = () => n; f = () => m; let y: u8 = f();", "E003"},
+		{"lambda local in a tuple", "", "let n = 1; let f = () => n; let t = (f, 2); let y: u8 = n;", "E003"},
+		{"argument of a type parameter", keep, "let n = 1; let g = keep(() => n); let y: u8 = g();", "E003"},
+		{"argument of a wrapping call", wrap, "let n = 1; let h = wrap(() => n); let y: u8 = h();", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+func TestLambdaMixesATypedAndALiteralReturn(t *testing.T) {
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"literal takes the typed width", "let m: u8 = 1; let f = () => { if (m > 0) { return m; } return 3; }; let y: u8 = f(); print(y);", ""},
+		{"float literal takes the typed width", "let m: f32 = 0.5; let f = () => { if (m > 0.0) { return m; } return 0.25; }; let y: f32 = f(); print(y);", ""},
+		{"wide literal beside an i64", "let m: i64 = 1; let f = () => { if (m > 0) { return 5000000000; } return m; }; print(f());", ""},
+		{"literal out of range after", "let m: u8 = 1; let f = () => { if (m > 0) { return m; } return 300; }; print(f());", "E047"},
+		{"literal out of range before", "let m: u8 = 1; let f = () => { if (m > 0) { return 300; } return m; }; print(f());", "E047"},
+		{"literal beside a literal local", "let n = 1; let f = () => { if (n > 0) { return n; } return 300; }; let y: u8 = f(); print(y);", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+func TestLambdaLiteralResultSettles(t *testing.T) {
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"integer result is i32", "let h = () => 300; let y: u8 = h(); print(y);", "E003"},
+		{"float result is f64", "let h = () => 0.5; let y: f32 = h(); print(y);", "E003"},
+		{"wide result is i64", "let h = () => 5000000000; let y: i64 = h(); print(y);", ""},
+		{"i32 result widens", "let h = () => 7; let y: i64 = h(); let z = h() + 1; print(y + z);", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

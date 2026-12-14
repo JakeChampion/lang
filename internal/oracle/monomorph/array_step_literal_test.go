@@ -232,3 +232,28 @@ func TestRangeAndComparisonFollowTheirOpenLocalsInRecheck(t *testing.T) {
 		})
 	}
 }
+
+func TestLambdaFollowsItsLiteralLocalInRecheck(t *testing.T) {
+	const apply = "function apply[T](g: () => T): T { return g(); }\n"
+	for _, tc := range []struct{ name, src string }{
+		{"float local", "function main(): void { let x = 0.1; let f = () => x; let y: f32 = x; print(f()); }\n"},
+		{"call settles the local", "function main(): void { let n = 1; let f = () => n; let y: u8 = f(); let k: i64 = n; print(y); print(k); }\n"},
+		{"function argument", apply + "function main(): void { let n = 1; let y: u8 = apply(() => n); let k: i64 = n; print(y); print(k); }\n"},
+		{"mixed return", "function main(): void { let m: u8 = 1; let f = () => { if (m > 0) { return m; } return 3; }; let y: u8 = f(); print(y); }\n"},
+		{"literal result", "function main(): void { let h = () => 7; let y: i64 = h(); print(y); }\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse(tc.src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
