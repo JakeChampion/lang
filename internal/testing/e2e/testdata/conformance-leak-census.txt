@@ -36,6 +36,7 @@ a_composite_lambda_result_settles_its_parts          0
 a_composite_local_takes_the_type_of_a_typed_branch 0
 a_composite_part_follows_the_float_local_it_reads    0
 a_composite_payload_binding_follows_its_enum_local   0
+a_concrete_receiver_fits_its_own_instance            0
 a_const_in_a_tuple_or_payload_pattern_matches_its_value 0
 a_constructor_branch_takes_the_width_of_a_wide_literal 0
 a_constructor_payload_in_a_value_branch_settles_at_its_first_use 0

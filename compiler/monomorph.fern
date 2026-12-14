@@ -2974,10 +2974,14 @@ function nested_receiver_binds(recv: string, base: string, cts: string[], funcs:
 
 // nested_receiver_fits is false for a method whose receiver nests its type
 // variables, such as `Opt[Opt[T]]`, when the instance of the type with the
-// type arguments cts does not match that receiver, such as `Opt[i32]`.
+// type arguments cts does not match that receiver, such as `Opt[i32]`. A
+// receiver with no type variables, such as `Box[i32]`, fits its own instance.
 function nested_receiver_fits(recv: string, base: string, type_params: string[], const_params: string[], cts: string[], funcs: parser.MFns): boolean {
   if (parser.first_bracket(recv) <= 0 || receiver_param_names(recv, type_params, const_params).len() == cts.len()) {
     return true;
+  }
+  if (parser.type_str_vars(recv, []).len() == 0) {
+    return parser.sanitize_plain_key(recv) == parser.sanitize_plain_key(base + "[" + cts.join(", ") + "]");
   }
   let (vars, bound) = nested_receiver_binds(recv, base, cts, funcs);
   for b in bound {

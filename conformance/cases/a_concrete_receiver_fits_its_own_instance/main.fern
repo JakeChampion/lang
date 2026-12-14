@@ -1,0 +1,21 @@
+struct Box[X] {
+  x: X
+}
+
+function (self: Box[i32]) total(): i32 {
+  return self.x + 1;
+}
+
+function (self: Box[Box[i32]]) deep(): i32 {
+  return self.x.x + 2;
+}
+
+function main(): void {
+  let b = Box[i32] { x: 41 };
+  print(b.total());
+  let s = Box { x: "s" };
+  print(s.x);
+  let d: Box[Box[i32]] = Box { x: Box { x: 5 } };
+  print(d.deep());
+  print(d.x.total());
+}
