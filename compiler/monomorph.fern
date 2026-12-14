@@ -1080,12 +1080,17 @@ function instance_impls(impls: parser.ImplInfo[], base: string, cts: string[], m
   return out;
 }
 
+// The type arguments that the key of an instance of fd spells.
+function key_type_args(fd: ast.FuncDecl, key: string): string[] {
+  if (fd.type_params.len() == 1) {
+    return [key];
+  }
+  return util.split_char(key, b';');
+}
+
 function clone_bg(fd: ast.FuncDecl, key: string, impls: parser.ImplInfo[], reqs: parser.TraitReq[], funcs: parser.MFns): ast.FuncDecl {
   let tparams = fd.type_params;
-  let cts: string[] = [key];
-  if (tparams.len() != 1) {
-    cts = util.split_char(key, b';');
-  }
+  let cts = key_type_args(fd, key);
   let (btp, bct) = bound_substitutions(fd, tparams, cts, impls);
   let rewritten = ast.FuncDecl { ...fd, body: bound_rewritten(fd, cts, reqs, funcs) };
   return parser.instantiate_func(rewritten, parser.instance_name(parser.template_name(fd), key), btp, bct, impls);
@@ -1753,10 +1758,10 @@ function erased_vars_bindable(params: ast.ParamDecl[], vars: string[]): boolean 
 // The limit of the levels of type arguments in an instance of a generic
 // function. A function that calls itself with a larger type has no last
 // instance. The checker reports E107 at the limit.
-pub const MAX_INSTANCE_DEPTH: i32 = 64;
+const MAX_INSTANCE_DEPTH: i32 = 64;
 
 // The levels of `[` in the spelling of the type arguments of an instance.
-pub function type_args_depth(key: string): i32 {
+function type_args_depth(key: string): i32 {
   let depth = 0;
   let most = 0;
   for i in 0..key.len() {
@@ -1768,6 +1773,21 @@ pub function type_args_depth(key: string): i32 {
     }
   }
   return most;
+}
+
+// A type argument that has no instance: it is over the depth limit or the
+// size limit of a type, or it is at the limit of the levels of type arguments.
+pub function over_type_limit(cts: string[]): boolean {
+  for ct in cts {
+    if (type_args_depth(ct) >= MAX_INSTANCE_DEPTH) {
+      return true;
+    }
+    let tr = parser.parse_type_ref(ct);
+    if (parser.type_ref_depth(tr, typeinfo.MAX_TYPE_DEPTH) > typeinfo.MAX_TYPE_DEPTH || parser.type_ref_nodes(tr) > typeinfo.MAX_TYPE_NODES) {
+      return true;
+    }
+  }
+  return false;
 }
 
 pub function monomorphize_all(mod: parser.Module): parser.Module {
@@ -1900,7 +1920,7 @@ function monomorphize_module(mod: parser.Module, erased: string[]): parser.Modul
     let gi = parser.bg_find(fns, nm);
     if (gi >= 0) {
       let cl = clone_bg(funcs[gi], ct, mod.impls, mod.trait_reqs, fns);
-      if (type_args_depth(ct) > MAX_INSTANCE_DEPTH) {
+      if (over_type_limit(key_type_args(funcs[gi], ct))) {
         // The body of this instance asks for a larger one. A body that
         // does not return ends the chain.
         rewritten = rewritten.append(ast.FuncDecl { ...cl, receiver_name: "", receiver_type: "", body: [astbuild.s_while(astbuild.e_bool(true), [])] });

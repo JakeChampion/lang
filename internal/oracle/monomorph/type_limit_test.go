@@ -3,6 +3,7 @@ package monomorph
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // A generic function that gives itself a larger type on each call has one
@@ -80,5 +81,83 @@ function main(): i32 { return f(1, 3); }
 `)
 	if got := codesOf(err); len(got) != 1 || got[0] != "E107" {
 		t.Fatalf("want one E107, got %v:\n%v", got, err)
+	}
+}
+
+// A recursive call that writes the larger type has an E106 on each place
+// that has the type: the written type of the let, the empty array literal,
+// and the written type argument.
+func TestPolymorphicRecursionThroughAWrittenTypeHasE106(t *testing.T) {
+	err := runMonomorph(t, `function f[T](x: T, n: i32): i32 {
+  if (n == 0) { return 0; }
+  let y: T[] = [];
+  return f[T[]](y, n - 1);
+}
+function main(): i32 { return f(1, 3); }
+`)
+	if got := codesOf(err); len(got) != 3 || got[0] != "E106" || got[1] != "E106" || got[2] != "E106" {
+		t.Fatalf("want three E106, got %v:\n%v", got, err)
+	}
+	for _, at := range []string{"3:3:", "3:16:", "4:11:"} {
+		if !strings.Contains(err.Error(), at+" type nests deeper than 64 levels") {
+			t.Errorf("want an E106 at %s got:\n%s", at, err)
+		}
+	}
+}
+
+// The name of a struct instance has no type arguments, but the limits count
+// the type arguments of the instance.
+func TestWrittenStructTypeInAnInstanceKeepsItsDepth(t *testing.T) {
+	err := runMonomorph(t, `struct Box[T] { v: T }
+function f[T](x: T, n: i32): i32 {
+  if (n == 0) { return 0; }
+  let y: Box[Box[T]] = Box[Box[T]] { v: Box[T] { v: x } };
+  return f[Box[Box[T]]](y, n - 1);
+}
+function main(): i32 { return f(1, 3); }
+`)
+	if got := codesOf(err); len(got) == 0 || got[0] != "E106" {
+		t.Fatalf("want E106, got %v:\n%v", got, err)
+	}
+	if !strings.Contains(err.Error(), "4:3: type nests deeper than 64 levels") {
+		t.Errorf("want the diagnostic on the written type of the let, got:\n%s", err)
+	}
+}
+
+// A function that calls itself two times with two larger types has too many
+// instances to make. The first refused call stops the chain.
+func TestBranchingPolymorphicRecursionStops(t *testing.T) {
+	start := time.Now()
+	err := runMonomorph(t, `struct A[T] { v: T }
+struct B[T] { v: T }
+function f[T](x: T, n: i32): i32 {
+  if (n == 0) { return 0; }
+  return f(A[T] { v: x }, n - 1) + f(B[T] { v: x }, n - 1);
+}
+function main(): i32 { return f(1, 3); }
+`)
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("took %v", took)
+	}
+	if got := codesOf(err); len(got) != 1 || got[0] != "E107" {
+		t.Fatalf("want one E107, got %v:\n%v", got, err)
+	}
+}
+
+// Two generic functions that call each other through a struct have the E107.
+func TestMutualStructInstanceChainHasE107(t *testing.T) {
+	err := runMonomorph(t, `struct P[A, B] { a: A, b: B }
+function f[T](x: T, n: i32): i32 {
+  if (n == 0) { return 0; }
+  return g(P[T, T] { a: x, b: x }, n - 1);
+}
+function g[T](x: T, n: i32): i32 { return f(x, n); }
+function main(): i32 { return g(1, 3); }
+`)
+	if got := codesOf(err); len(got) != 1 || got[0] != "E107" {
+		t.Fatalf("want one E107, got %v:\n%v", got, err)
+	}
+	if !strings.Contains(err.Error(), `generic function "g" has an instance with a type argument over a type limit`) {
+		t.Errorf("want the E107 of g, got:\n%s", err)
 	}
 }

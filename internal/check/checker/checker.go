@@ -6767,7 +6767,7 @@ func (c *checker) checkMapKeyTypes(t ast.Type, mod string, pos ast.Position) {
 }
 
 func (c *checker) checkTypeKnown(t ast.Type, params map[string]bool, pos ast.Position) {
-	if typeDepth(t, maxTypeDepth) > maxTypeDepth {
+	if typeDepth(t, maxTypeDepth, c.typeParts) > maxTypeDepth {
 		c.errfCode(pos, "E106", "type nests deeper than %d levels", maxTypeDepth)
 		return
 	}
@@ -13791,6 +13791,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if n.ElemType != nil {
 				return ast.ArrayType{Elem: n.ElemType}
 			}
+			if dest := (ast.ArrayType{Elem: elemExpected}); elemExpected != nil && c.typeLimitMessage(dest) != "" {
+				// The literal has the E106 of its destination type.
+				return dest
+			}
 			return ast.ArrayType{Elem: nil}
 		}
 		if eu, ok := hint.(ast.EnumType); ok {
@@ -14509,7 +14513,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			return nil
 		}
-		if TypeOverLimit(ft) {
+		if c.typeLimitMessage(ft) != "" {
 			c.markOverLimit(n)
 			return nil
 		}

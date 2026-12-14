@@ -125,3 +125,18 @@ func TestCallOfOverLimitFunctionValueHasNoSecondE106(t *testing.T) {
 		t.Errorf("want the E106 on line 2 only, got:\n%s", msg)
 	}
 }
+
+// An empty array literal has the type of its destination, so it has an E106
+// when the written type of the destination is over the depth limit.
+func TestEmptyArrayLiteralHasTheE106OfItsDestination(t *testing.T) {
+	src := func(levels int) string {
+		return "function main(): i32 {\n\tlet x: i32" + strings.Repeat("[]", levels) + " = [];\n\treturn 0;\n}\n"
+	}
+	if msg := checkSrc(t, src(63)); msg != "" {
+		t.Fatalf("63 levels: %s", msg)
+	}
+	msg := checkSrc(t, src(64))
+	if n := strings.Count(msg, "type nests deeper than 64 levels"); n != 2 {
+		t.Errorf("want an E106 on the written type and on the literal, got %d:\n%s", n, msg)
+	}
+}
