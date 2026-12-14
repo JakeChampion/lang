@@ -4871,7 +4871,8 @@ function retire(own p: Progress, w: Walk, lv: Live, at: i32, n: i32, block: i32,
 
 function hand_edges(own p: Progress, w: Walk, lv: Live, bi: i32): RoundResult {
   let t = w.f.blocks[bi].term;
-  let saved = row_values(p, lv, bi);
+  // Only a second edge reads the row as the block left it.
+  let saved: i32[] = if (ssa.edge_count(t) > 1) { row_values(p, lv, bi) } else { [] };
   let changed = false;
   for e in 0..ssa.edge_count(t) {
     if (lv.out_at[w.edge_at[bi] + e] >= 0 && ssa.distinct_successor(t, e) >= 0) {
@@ -5087,9 +5088,12 @@ function hand_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundRe
     let v = p.state[lv.slots[lv.in_at[si] + j]];
     if (p.out[base + j] != v) {
       changed = true;
-      p = Progress { ...p, out: p.out.with(base + j, v), dirty: p.dirty.with(si, true) };
+      p = Progress { ...p, out: p.out.with(base + j, v) };
     }
     j += 1;
+  }
+  if (changed) {
+    p = Progress { ...p, dirty: p.dirty.with(si, true) };
   }
   return RoundResult { p: p, changed: changed };
 }
@@ -5107,7 +5111,10 @@ function row_values(p: Progress, lv: Live, bi: i32): i32[] {
 function restore_row(own p: Progress, lv: Live, bi: i32, saved: i32[]): Progress {
   let j = 0;
   while (j < lv.row_n[bi]) {
-    p = Progress { ...p, state: p.state.with(lv.slots[lv.row_at[bi] + j], saved[j]) };
+    let k = lv.slots[lv.row_at[bi] + j];
+    if (p.state[k] != saved[j]) {
+      p = Progress { ...p, state: p.state.with(k, saved[j]) };
+    }
     j += 1;
   }
   return p;
@@ -5116,7 +5123,10 @@ function restore_row(own p: Progress, lv: Live, bi: i32, saved: i32[]): Progress
 function clear_row(own p: Progress, lv: Live, bi: i32): Progress {
   let j = 0;
   while (j < lv.row_n[bi]) {
-    p = Progress { ...p, state: p.state.with(lv.slots[lv.row_at[bi] + j], absent()) };
+    let k = lv.slots[lv.row_at[bi] + j];
+    if (p.state[k] != absent()) {
+      p = Progress { ...p, state: p.state.with(k, absent()) };
+    }
     j += 1;
   }
   return p;
