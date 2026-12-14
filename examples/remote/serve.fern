@@ -89,8 +89,13 @@ function beacon(s: Settings, name: string, port: i32, public_key: u8[]): Option[
   }
   match (discovery.open(discovery.service(s.name, port, public_key, addrs), s.iface)) {
     Ok(b) => {
-      if (b.announce()) {
-        print("announced " + s.name);
+      match (b.announce()) {
+        Ok(_) => {
+          print("announced " + s.name);
+        },
+        Err(why) => {
+          eprint(name + ": the announcement did not leave: " + why);
+        }
       }
       return Some(b);
     },

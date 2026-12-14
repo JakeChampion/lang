@@ -17,6 +17,9 @@ pub const KIND: string = "_fern-remote._tcp";
 
 const KEY: string = "key";
 
+// The number of bytes that one DNS label can have.
+const LABEL_MAX: i32 = 63;
+
 // A host that answered. `key` is the public key that it claims.
 pub struct Found { name: string, address: net.IpAddr, port: i32, key: u8[] }
 
@@ -38,6 +41,24 @@ function label(name: string): string {
   if (out.len() == 0) {
     return "fern-remote";
   }
+  return short(utf8.from_bytes_lossy(out));
+}
+
+// The longest prefix of `name` that is one DNS label: 63 bytes at most, and
+// whole characters only.
+function short(name: string): string {
+  let bytes = name.as_bytes();
+  if (bytes.len() <= LABEL_MAX) {
+    return name;
+  }
+  let end = LABEL_MAX;
+  while (end > 0 && bytes[end] >= 0x80u8 && bytes[end] < 0xC0u8) {
+    end -= 1;
+  }
+  let out: u8[] = [];
+  for i in 0..end {
+    out = out.append(bytes[i]);
+  }
   return utf8.from_bytes_lossy(out);
 }
 
@@ -47,7 +68,7 @@ function label(name: string): string {
 pub function service(name: string, port: i32, key: u8[], addrs: net.IpAddr[]): mdns.Service {
   let entry: u8[] = [];
   return mdns.Service {
-    instance: name, kind: KIND, host: label(name) + ".local", port: port,
+    instance: short(name), kind: KIND, host: label(name) + ".local", port: port,
     txt: [entry.concat((KEY + "=" + hex.encode(key)).as_bytes())], addrs: addrs,
   };
 }
@@ -92,9 +113,17 @@ pub function open(s: mdns.Service, iface: i32): Result[Beacon, string] {
   }
 }
 
-// Tells the group about the service.
-pub function (b: Beacon) announce(): boolean {
-  return mdns.announce(b.sock, b.service, b.group).is_ok();
+// Tells the group about the service. The error is the reason of the system
+// or of the encoder.
+pub function (b: Beacon) announce(): Result[void, string] {
+  match (mdns.announce(b.sock, b.service, b.group)) {
+    Ok(_) => {
+      return Ok(());
+    },
+    Err(e) => {
+      return Err(e.to_string());
+    }
+  }
 }
 
 // Answers one query that waits. False when no query for the service waits.

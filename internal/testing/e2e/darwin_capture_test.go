@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
@@ -121,12 +122,23 @@ func TestArm64DarwinRemoteHost(t *testing.T) {
 		}
 		// The host opens its beacon after it shows the invite, and the
 		// finder asks one time only.
-		announced := false
-		for !announced && lines.Scan() {
-			announced = strings.HasPrefix(lines.Text(), "announced ")
-		}
-		if !announced {
-			t.Fatalf("the host did not announce itself: %s", hostErr.String())
+		announced := make(chan bool, 1)
+		go func() {
+			for lines.Scan() {
+				if strings.HasPrefix(lines.Text(), "announced ") {
+					announced <- true
+					return
+				}
+			}
+			announced <- false
+		}()
+		select {
+		case ok := <-announced:
+			if !ok {
+				t.Fatalf("the host stopped before it announced itself: %s", hostErr.String())
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("the host did not announce itself in 10 seconds: %s", hostErr.String())
 		}
 		findOut, err := exec.Command(findBin, "1500", loopback).CombinedOutput()
 		t.Logf("remote_find: %v\n%s", err, findOut)
