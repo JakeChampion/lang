@@ -58,7 +58,8 @@ func TestSelfHostExampleRemoteBeacon(t *testing.T) {
 
 // TestSelfHostExampleRemoteDiscovery runs a host that announces itself and
 // the program that asks the multicast DNS group for hosts. The two
-// processes use the group of the system, at port 5353.
+// processes use the group at port 5353 on the loopback interface, which
+// has the index 1.
 func TestSelfHostExampleRemoteDiscovery(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	binary := func(name string) string {
@@ -70,7 +71,7 @@ func TestSelfHostExampleRemoteDiscovery(t *testing.T) {
 	}
 	hostBin, findBin := binary("remote_host"), binary("remote_find")
 	name := "Fern Discovery Test"
-	host := runX86_64Bin(cli.runner, hostBin, "0.0.0.0", "0", strings.Repeat("02", 32), strings.Repeat("ab", 32), "0", name)
+	host := runX86_64Bin(cli.runner, hostBin, "127.0.0.1", "0", strings.Repeat("02", 32), strings.Repeat("ab", 32), "0", name, "1")
 	out, err := host.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +97,7 @@ func TestSelfHostExampleRemoteDiscovery(t *testing.T) {
 		t.Fatalf("the host announced %q", announced)
 	}
 
-	find := runX86_64Bin(cli.runner, findBin, "1500")
+	find := runX86_64Bin(cli.runner, findBin, "1500", "1")
 	var stdout, stderr bytes.Buffer
 	find.Stdout, find.Stderr = &stdout, &stderr
 	if err := find.Run(); err != nil {

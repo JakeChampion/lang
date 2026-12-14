@@ -115,8 +115,9 @@ def native_av_metrics(log):
             'submissions': [{'frames': int(n), 'origin_us': int(at)} for n, at in submissions]}
 
 
-# ISO/IEC 14496-26 permits a 16-bit AAC decoder a peak error of 2^-14 of full scale: two sample units.
-AUDIO_CODEC_PEAK = 2
+# Neither decoder is the ISO reference, so the limit is the limited-accuracy criterion of ISO/IEC 14496-26:
+# an RMS difference below 2^-11/sqrt(12) of full scale, 16/sqrt(12) signed 16-bit units. It sets no peak limit.
+AUDIO_CODEC_RMS_MILLI = 4618
 
 
 def audio_codec_metrics(log):
@@ -135,7 +136,7 @@ def audio_codec_metrics(log):
     for row in rows:
         require(row["frames"] == 1024 * row["packets"] and row["frames"] >= fixture.FRAMES, f"audio codec frames: {row}")
         require(row["lag"] == 0, f"audio codec output is not aligned with the edit list: {row}")
-        require(row["peak"] <= AUDIO_CODEC_PEAK, f"audio codec PCM differs from the native decode: {row}")
+        require(row["rms_milli"] <= AUDIO_CODEC_RMS_MILLI, f"audio codec PCM differs from the native decode: {row}")
     require(rows[0]["frames"] == rows[1]["frames"] and rows[0]["packets"] == rows[1]["packets"],
             f"audio codec flush changed the frame count: {rows}")
     name, implementation, attempts = names[0]

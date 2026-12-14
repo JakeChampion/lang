@@ -72,10 +72,28 @@ function test_refused_sightings(): test.TestOutcome {
   return test.assert_eq(refused, true);
 }
 
+// A computer can have a name that is longer than one DNS label.
+function test_long_name(): test.TestOutcome {
+  let name = "sjc20-cw937-a1b2c3d4-a1b2c3d4-a1b2c3d4-a1b2c3d4-a1b2c3d4-a1b2c3d4-5E7C.local";
+  let s = discovery.service(name, 7000, host_key(), []);
+  if (s.instance.len() != 63 || s.host.len() != 63 + 6) {
+    return test.fail("lengths " + s.instance.len().to_string() + " " + s.host.len().to_string());
+  }
+  let accented = discovery.service("ééééééééééééééééééééééééééééééééé", 7000, host_key(), []);
+  if (accented.instance.len() != 62) {
+    return test.fail("a character was cut: " + accented.instance.len().to_string());
+  }
+  let Some(seen) = sighting(s) else {
+    return test.fail("no sighting");
+  };
+  return test.assert_eq(seen.service.instance, s.instance);
+}
+
 function main(): i32 {
   let r = test.new("examples/remote/discovery");
   r = r.it("service round trip", test_service_round_trip);
   r = r.it("address of the sender", test_address_of_the_sender);
   r = r.it("refused sightings", test_refused_sightings);
+  r = r.it("long name", test_long_name);
   return r.finish();
 }

@@ -1,0 +1,60 @@
+enum Bx[T] { Full(T), Empty }
+
+function wide(b: Bx[Option[i64]]): i64 {
+  match (b) {
+    Full(o) => {
+      match (o) {
+        Some(v) => {
+          return v;
+        },
+        None => {
+          return 0i64;
+        }
+      }
+    },
+    Empty => {
+      return -1i64;
+    }
+  }
+}
+
+function deep(b: Bx[Bx[Bx[f64]]]): f64 {
+  match (b) {
+    Full(x) => {
+      match (x) {
+        Full(y) => {
+          match (y) {
+            Full(v) => {
+              return v;
+            },
+            Empty => {}
+          }
+        },
+        Empty => {}
+      }
+    },
+    Empty => {}
+  }
+  return 0.0;
+}
+
+function main(): i32 {
+  let c: boolean = true;
+  let floats = if (c) { Full(Some(1)) } else { Full(Some(2.5)) };
+  match (floats) {
+    Full(o) => {
+      match (o) {
+        Some(v) => {
+          print(v / 2.0);
+        },
+        None => {}
+      }
+    },
+    Empty => {}
+  }
+  let later = if (c) { Full(Some(3)) } else { Full(Some(4)) };
+  print(wide(later));
+  let nested = if (!c) { Full(Full(Full(7))) } else { Full(Full(Full(0.25))) };
+  print(deep(nested));
+  return 0;
+}
