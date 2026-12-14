@@ -867,3 +867,30 @@ func TestLambdaLiteralResultFollowsACompositeResult(t *testing.T) {
 		})
 	}
 }
+
+func TestGenericCallInAPartFollowsTheDestination(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\nenum Opt[T] { Has(T), Nope }\nfunction id[T](x: T): T { return x; }\nfunction apply[T](f: () => T): T { return f(); }\nfunction take(o: Option[u8]): void { if let Some(v) = o { print(v); } }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"option payload", "let o: Option[u8] = Some(id(3)); if let Some(v) = o { print(v); }", ""},
+		{"struct field", "let b: Box[u8] = Box { v: id(3) }; print(b.v);", ""},
+		{"lambda call in a payload", "let o: Option[u8] = Some(apply(() => 3)); if let Some(v) = o { print(v); }", ""},
+		{"qualified variant", "let o: Opt[u8] = Opt.Has(id(3)); if let Opt.Has(v) = o { print(v); }", ""},
+		{"result payload", "let o: Result[u8, string] = Ok(id(3)); if let Ok(v) = o { print(v); }", ""},
+		{"nested payload", "let o: Option[Option[u8]] = Some(Some(id(3))); print(1);", ""},
+		{"struct in a payload", "let o: Option[Box[u8]] = Some(Box { v: id(3) }); print(1);", ""},
+		{"payload at an argument", "take(Some(id(3)));", ""},
+		{"payload out of range", "let o: Option[u8] = Some(id(300)); print(1);", "E047"},
+		{"struct field out of range", "let b: Box[u8] = Box { v: id(300) }; print(b.v);", "E047"},
+		{"nested payload out of range", "let o: Option[Option[u8]] = Some(Some(id(300))); print(1);", "E047"},
+		{"payload at an argument out of range", "take(Some(id(300)));", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

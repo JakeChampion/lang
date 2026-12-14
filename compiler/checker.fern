@@ -46666,8 +46666,64 @@ function lit_other_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
     if (parser.is_value_block(c)) {
       return lit_value_block(c, want, s, st);
     }
+    let payload = lit_dest_payload(c, want, s);
+    if (payload.len() > 0) {
+      return lit_call_payload(c, payload, s, st);
+    }
+  }
+  if let ast.ExprStructLit(sl) = e {
+    if let typeinfo.TypeStruct(ws) = want {
+      if (ws.name == sl.type_name && !sl.has_base && !any_unknown(ws.args)) {
+        return lit_struct_lit_dest(sl, ws.args, s, st);
+      }
+    }
   }
   return lit_expr(e, s, gcall_demand(e, want, s, st));
+}
+
+// lit_dest_payload is the payload types that the destination type want
+// gives the variant constructor call c, or none when want does not give all
+// of them.
+function lit_dest_payload(c: ast.ExprCall, want: typeinfo.Type, s: Scope): typeinfo.Type[] {
+  let none: typeinfo.Type[] = [];
+  let typeinfo.TypeUnion(wu) = want else {
+    return none;
+  };
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    let ast.ExprIdent(owner) = fa.obj else {
+      return none;
+    };
+    if (owner.name != wu.name) {
+      return none;
+    }
+  } else if (ctor_name_taken(c, s)) {
+    return none;
+  }
+  let name = ctor_variant_name(c);
+  let bi = builtin_payload_index(name, want);
+  if (bi >= 0 && bi < wu.args.len() && c.args.len() == 1 && !type_contains_unknown(wu.args[bi])) {
+    return [wu.args[bi]];
+  }
+  let Some(sig) = s.lookup_owned_struct(name, wu.name) else {
+    return none;
+  };
+  if (sig.enum_owner != wu.name) {
+    return none;
+  }
+  let ft = instantiated_variant(sig, s, want).field_types;
+  if (any_unknown(ft)) {
+    return none;
+  }
+  return ft;
+}
+
+function any_unknown(ts: typeinfo.Type[]): boolean {
+  for t in ts {
+    if (type_contains_unknown(t)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function lit_union_demand(e: ast.Expr, wu: typeinfo.TypeUnion, s: Scope, st: LitInfer): LitInfer {
@@ -47325,7 +47381,59 @@ function variant_payload_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
 // settle from the parameter type.
 function lit_arg_reads(arg: ast.Expr, s: Scope): boolean {
   let (seed, ids) = lit_tree(arg, s, []);
-  return seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0;
+  return seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s);
+}
+
+// lit_ctor_reads is true for a variant constructor call or a struct literal
+// with a part that the destination type must settle, such as `Some(id(3))`.
+function lit_ctor_reads(e: ast.Expr, s: Scope): boolean {
+  let parts: ast.Expr[] = [];
+  if let ast.ExprCall(c) = e {
+    if (!lit_variant_ctor(c, s)) {
+      return false;
+    }
+    parts = c.args;
+  } else if let ast.ExprStructLit(sl) = e {
+    if (sl.has_base) {
+      return false;
+    }
+    parts = sl.field_values;
+  } else {
+    return false;
+  }
+  for p in parts {
+    if (gcall_open(p, s) || lit_ctor_reads(p, s)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// lit_variant_ctor is true when c calls a variant constructor.
+function lit_variant_ctor(c: ast.ExprCall, s: Scope): boolean {
+  let name = ctor_variant_name(c);
+  if (name.len() == 0 || ctor_name_taken(c, s)) {
+    return false;
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    let ast.ExprIdent(owner) = fa.obj else {
+      return false;
+    };
+    if (owner.name == "Option" && name == "Some" || owner.name == "Result" && (name == "Ok" || name == "Err")) {
+      return true;
+    }
+    if let Some(sig) = s.lookup_owned_struct(name, owner.name) {
+      return sig.enum_owner == owner.name;
+    }
+    return false;
+  }
+  if (name == "Some" || name == "Ok" || name == "Err") {
+    return true;
+  }
+  if let Some(sig) = s.lookup_variant(name) {
+    return sig.enum_owner.len() > 0;
+  }
+  return false;
 }
 
 // lit_open_receiver gives an open local the type arguments that a method call
@@ -47442,6 +47550,12 @@ function lit_call(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   if (parser.is_value_block(c)) {
     return lit_value_block(c, t_unknown("value block"), s, st);
   }
+  return lit_call_payload(c, [], s, st);
+}
+
+// lit_call_payload is lit_call, where payload, when it is not empty, gives
+// the payload types of a variant constructor call.
+function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, st: LitInfer): LitInfer {
   let out = lit_init(c.callee, s, lit_array_receiver(c, s, lit_open_receiver(c, s, st)));
   out = lit_seed_lambda_args(ast.ExprCall(c), s, out);
   let reads = false;
@@ -47452,8 +47566,11 @@ function lit_call(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   out = lit_typed_lambda_results(c, ks, out);
   let pts: typeinfo.Type[] = [];
   let gwants: typeinfo.Type[] = [];
-  if (reads) {
+  if (reads || payload.len() > 0) {
     pts = s.call_param_types(c);
+    if (pts.len() == 0) {
+      pts = payload;
+    }
     if (pts.len() == 0) {
       pts = variant_payload_types(c, s);
     }
@@ -49014,11 +49131,20 @@ function lit_field_want(value: ast.Expr, sig: StructSig, j: i32, largs: typeinfo
 }
 
 function lit_struct_lit(sl: ast.ExprStructLit, s: Scope, st: LitInfer): LitInfer {
+  return lit_struct_lit_dest(sl, [], s, st);
+}
+
+// lit_struct_lit_dest is lit_struct_lit, where dest, when it is not empty,
+// gives the type arguments of the struct literal.
+function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], s: Scope, st: LitInfer): LitInfer {
   let out = st;
   let found = s.lookup_struct(sl.type_name);
   let largs: typeinfo.Type[] = [];
   if let Some(sig) = found {
-    if (sig.type_params.len() > 0) {
+    if (sig.type_params.len() > 0 && dest.len() == sig.type_params.len()) {
+      largs = dest;
+    } else if (sig.type_params.len() > 0) {
+      dest = [];
       largs = spread_struct_args(sl, sig, struct_lit_args(sl, sig, s), s);
     }
   }
@@ -49029,7 +49155,9 @@ function lit_struct_lit(sl: ast.ExprStructLit, s: Scope, st: LitInfer): LitInfer
         for j in 0..sig.field_names.len() {
           if (sig.field_names[j] == sl.field_names[i] && j < sig.field_types.len()) {
             want = sig.field_types[j];
-            if (sig.type_params.len() > 0 && j < sig.field_type_names.len()) {
+            if (dest.len() > 0 && j < sig.field_type_names.len()) {
+              want = type_from_ref_subst(parser.parse_type_ref(sig.field_type_names[j]), sig.type_params, dest, s.type_names());
+            } else if (sig.type_params.len() > 0 && j < sig.field_type_names.len()) {
               want = lit_field_want(sl.field_values[i], sig, j, largs, s);
             }
           }

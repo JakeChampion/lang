@@ -263,6 +263,8 @@ func TestLambdaFollowsItsLiteralLocalInRecheck(t *testing.T) {
 		{"value branch beside a typed argument", "function pick[T](a: T, b: T): T { return b; }\nfunction main(): void { let c = true; let x: u8 = 1; let y = pick(x, if (c) { 3 } else { 4 }); print(y); }\n"},
 		{"literal lambda of a struct result", "struct Box[T] { v: T }\nfunction make[T](f: () => T): Box[T] { return Box { v: f() }; }\nfunction main(): void { let b: Box[u8] = make(() => 3); print(b.v); }\n"},
 		{"captured local of a tuple result", "function pair[T](f: () => T): (T, i32) { return (f(), 1); }\nfunction main(): void { let n = 3; let p: (u8, i32) = pair(() => n); let k: i64 = n; print(p.0); }\n"},
+		{"generic call in a payload", "function id[T](x: T): T { return x; }\nfunction main(): void { let o: Option[u8] = Some(id(3)); if let Some(v) = o { print(v); } }\n"},
+		{"generic call in a struct field in a payload", "struct Box[T] { v: T }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let o: Option[Box[u8]] = Some(Box { v: id(3) }); if let Some(b) = o { print(b.v); } }\n"},
 		{"typed argument before a struct literal", "struct Box[T] { v: T }\nfunction pick[T](a: T, b: T): T { return b; }\nfunction main(): void { let t: Box[i64] = Box { v: 1 }; let c = pick(t, Box { v: 2 }); print(c.v); }\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
