@@ -1,0 +1,2 @@
+main.fern:13:20: error[E021]:
+type argument T = i32[] does not implement trait cmp.Debug required by Box.to_debug

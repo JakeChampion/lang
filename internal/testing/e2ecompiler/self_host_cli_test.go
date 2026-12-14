@@ -1783,8 +1783,15 @@ function nested(box: Box, n: i32): i32 {
   return t + u;
 }
 
+function literal(n: i32): i32 {
+  let a: i32 = if let 3 = n { 2 } else { 0 };
+  let b: i32 = if (n > 5) { 1 } else if let 3 = n + 1 { 2 } else { 0 };
+  let c: i32 = if (n > 5) { 1 } else if let 1 | 2 = n { 2 } else if (n > 3) { 4 } else { 0 };
+  return a + b + c;
+}
+
 function main(): i32 {
-  return chain(Half(3), 1) + nested(Empty, 0);
+  return chain(Half(3), 1) + nested(Empty, 0) + literal(2);
 }
 `
 		if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
