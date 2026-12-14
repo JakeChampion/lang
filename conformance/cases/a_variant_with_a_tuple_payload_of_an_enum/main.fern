@@ -1,0 +1,57 @@
+enum Bx[T] {
+  Full(T),
+  Empty,
+}
+
+enum Op[T] {
+  Has(T),
+  No,
+}
+
+function main(): void {
+  let p: Bx[(Op[i32], string)] = Full((Op.Has(2), "s"));
+  match (p) {
+    Full((Op.Has(v), s)) => {
+      print(v);
+      print(s);
+    },
+    _ => {
+      print("none");
+    },
+  }
+  let q = Full((Op.Has(3), [Op.Has("a")]));
+  match (q) {
+    Full((Op.Has(v), xs)) => {
+      print(v);
+      print(xs.len());
+    },
+    _ => {
+      print("none");
+    },
+  }
+  let r = Full((Op.Has(4), (Op.Has(5), 1.5)));
+  match (r) {
+    Full((Op.Has(v), (Op.Has(w), f))) => {
+      print(v + w);
+      print(f);
+    },
+    _ => {
+      print("none");
+    },
+  }
+  match (p) {
+    Full(t) => {
+      match (t.0) {
+        Op.Has(v) => {
+          print(v);
+        },
+        Op.No => {
+          print("no");
+        },
+      }
+    },
+    Empty => {
+      print("empty");
+    },
+  }
+}

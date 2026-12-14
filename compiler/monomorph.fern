@@ -3663,7 +3663,7 @@ function ge_targ_mangle(arg: string, enums: parser.EnumDecl[]): string {
     return elem + "_arr";
   }
   if (arg[0] == b'(') {
-    return ge_tuple_mangle(arg);
+    return ge_tuple_mangle(arg, enums);
   }
   let lb = parser.first_bracket(arg);
   if (lb < 0) {
@@ -3705,7 +3705,7 @@ function keyed_by_mangle(t: string): boolean {
   return t.len() > 0 && (t[0] == b'(' || parser.type_ends_arr(t) || parser.first_bracket(t) > 0);
 }
 
-function ge_tuple_mangle(arg: string): string {
+function ge_tuple_mangle(arg: string, enums: parser.EnumDecl[]): string {
   if (arg.len() < 2 || arg[0] != b'(' || arg[arg.len() - 1] != b')') {
     return "";
   }
@@ -3715,7 +3715,7 @@ function ge_tuple_mangle(arg: string): string {
   }
   let out = "tup";
   for p in parts {
-    let m = ge_tuple_elem_mangle(p);
+    let m = ge_tuple_elem_mangle(p, enums);
     if (m.len() == 0) {
       return "";
     }
@@ -3724,16 +3724,19 @@ function ge_tuple_mangle(arg: string): string {
   return out;
 }
 
-function ge_tuple_elem_mangle(e: string): string {
+function ge_tuple_elem_mangle(e: string, enums: parser.EnumDecl[]): string {
   if (parser.type_ends_arr(e)) {
-    let m = ge_tuple_elem_mangle(slice_unchecked(e, 0, e.len() - 2).to_owned());
+    let m = ge_tuple_elem_mangle(slice_unchecked(e, 0, e.len() - 2).to_owned(), enums);
     if (m.len() == 0) {
       return "";
     }
     return m + "_arr";
   }
   if (e.len() > 0 && e[0] == b'(') {
-    return ge_tuple_mangle(e);
+    return ge_tuple_mangle(e, enums);
+  }
+  if (parser.first_bracket(e) > 0) {
+    return ge_targ_mangle(e, enums);
   }
   if (e.len() == 0 || parser.first_bracket(e) >= 0 || util.contains(e, " ")) {
     return "";
