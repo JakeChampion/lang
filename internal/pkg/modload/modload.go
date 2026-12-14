@@ -1309,12 +1309,13 @@ func didYouMean(name string, candidates []string) string {
 	return fmt.Sprintf(" (did you mean %q?)", best)
 }
 
+// closest gives the candidate nearest to name. The edit distance may be a
+// third of the shorter name, plus one.
 func closest(name string, candidates []string) string {
 	best, bestD := "", 0
-	max := len(name)/3 + 1
 	for _, c := range candidates {
 		d := editDistance(name, c)
-		if d <= max && (best == "" || d < bestD) {
+		if d <= min(len(name), len(c))/3+1 && (best == "" || d < bestD) {
 			best, bestD = c, d
 		}
 	}

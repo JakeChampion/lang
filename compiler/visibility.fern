@@ -265,17 +265,26 @@ function member_quote(value: string): string {
   return "\"" + value + "\"";
 }
 
+// member_closest gives the candidate nearest to name. The edit distance may
+// be a third of the shorter name, plus one.
 function member_closest(name: string, candidates: string[]): string {
   let best = "";
-  let distance = name.len() / 3 + 1;
+  let distance = 0;
   for candidate in util.sorted_by(candidates, member_name_after) {
     let d = util.levenshtein(name, candidate);
-    if (d <= distance && (best.len() == 0 || d < distance)) {
+    if (d <= shorter_len(name, candidate) / 3 + 1 && (best.len() == 0 || d < distance)) {
       best = candidate;
       distance = d;
     }
   }
   return best;
+}
+
+function shorter_len(a: string, b: string): i32 {
+  if (a.len() < b.len()) {
+    return a.len();
+  }
+  return b.len();
 }
 
 function enum_exported(mod: parser.Module, name: string): boolean {
