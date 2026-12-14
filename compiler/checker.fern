@@ -12040,7 +12040,7 @@ function unsettled_tree(e: ast.Expr, lits: util.NameIndex): boolean {
       return (u.op == "-" || u.op == "+") && unsettled_tree(u.operand, lits);
     },
     ast.ExprBinary(b) => {
-      return ast.int_literal_op(b.op) && unsettled_tree(b.left, lits) && unsettled_tree(b.right, lits);
+      return ast.int_literal_code(b.code) && unsettled_tree(b.left, lits) && unsettled_tree(b.right, lits);
     },
     ast.ExprCall(c) => {
       return unsettled_value_block(c, [], 0, lits);
@@ -14654,7 +14654,7 @@ function float_read_int_tree(e: ast.Expr): boolean {
     return (u.op == "-" || u.op == "+") && float_read_int_tree(u.operand);
   }
   if let ast.ExprBinary(b) = e {
-    return ast.int_literal_op(b.op) && float_read_int_tree(b.left) && float_read_int_tree(b.right);
+    return ast.int_literal_code(b.code) && float_read_int_tree(b.left) && float_read_int_tree(b.right);
   }
   return false;
 }
