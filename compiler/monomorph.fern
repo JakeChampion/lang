@@ -398,6 +398,9 @@ function me_receiver_subst(fd: ast.FuncDecl, rty: string, ty: string, funcs: par
   if (vars.len() == 0) {
     vars = struct_receiver_typevars(fd.receiver_type);
   }
+  if (vars.len() == 0) {
+    vars = parser.type_str_vars(fd.receiver_type, []);
+  }
   let binds = parser.bind_unify(fd.receiver_type, rty, vars, parser.MEnv { mnames: [], mtypes: [] }, funcs);
   let tps: string[] = [];
   let cts: string[] = [];
@@ -1290,6 +1293,17 @@ function receiver_param_names(recv: string, type_params: string[], const_params:
   return out;
 }
 
+// method_receiver_vars is the type variables of a method receiver type, in
+// order: each type argument of `Box[T]`, or each variable that a receiver
+// such as `Box[Box[T]]` or `Pair[T, i32]` names.
+function method_receiver_vars(recv: string): string[] {
+  let vars = struct_receiver_typevars(recv);
+  if (vars.len() == 0 && parser.first_bracket(recv) > 0) {
+    return parser.type_str_vars(recv, []);
+  }
+  return vars;
+}
+
 pub function struct_receiver_typevars(recv: string): string[] {
   let none: string[] = [];
   let lb = parser.first_bracket(recv);
@@ -1333,21 +1347,20 @@ function is_generic_method_own_tps(fd: ast.FuncDecl, structs: ast.StructDecl[], 
   if (fd.receiver_name.len() == 0) {
     return false;
   }
-  let recv_vars = struct_receiver_typevars(fd.receiver_type);
+  let recv_vars = method_receiver_vars(fd.receiver_type);
   if (recv_vars.len() == 0) {
     return is_plain_method_tps(fd, structs, enums);
   }
   let base = parser.strip_struct_base(fd.receiver_type);
-  let si = 0;
+  let arity = parser.parse_type_ref(fd.receiver_type).args.len();
   let found = false;
-  while (si < structs.len()) {
-    if (structs[si].name == base && structs[si].type_params.len() == recv_vars.len()) {
+  for sd in structs {
+    if (sd.name == base && sd.type_params.len() == arity) {
       found = true;
     }
-    si += 1;
   }
-  for ei in 0..enums.len() {
-    if (enums[ei].name == base && enums[ei].type_params.len() == recv_vars.len()) {
+  for ed in enums {
+    if (ed.name == base && ed.type_params.len() == arity) {
       found = true;
     }
   }
@@ -1444,7 +1457,7 @@ pub function register_struct_method_generics(mod: parser.Module): parser.Module 
   for i in 0..mod.funcs.len() {
     let fd = mod.funcs[i];
     if (is_generic_method_own_tps(fd, mod.structs, mod.enums)) {
-      let recv_vars = struct_receiver_typevars(fd.receiver_type);
+      let recv_vars = method_receiver_vars(fd.receiver_type);
       let tps = recv_vars;
       let bnames: string[] = [];
       for bi2 in 0..recv_vars.len() {
@@ -2946,6 +2959,35 @@ function ms_func(fn: ast.FuncDecl, gstructs: ast.StructDecl[], funcs: parser.MFn
   };
 }
 
+// nested_receiver_binds binds the type variables of a receiver type that
+// nests them, such as `Box[Box[T]]`, against the instance of the struct with
+// the type arguments cts.
+function nested_receiver_binds(recv: string, base: string, cts: string[], funcs: parser.MFns): (string[], string[]) {
+  let vars = parser.type_str_vars(recv, []);
+  let binds = parser.bind_unify(recv, base + "[" + cts.join(", ") + "]", vars, parser.MEnv { mnames: [], mtypes: [] }, funcs);
+  let out: string[] = [];
+  for v in vars {
+    out = out.append(binds.elook(v));
+  }
+  return (vars, out);
+}
+
+// nested_receiver_fits is false for a method whose receiver nests its type
+// variables, such as `Opt[Opt[T]]`, when the instance of the type with the
+// type arguments cts does not match that receiver, such as `Opt[i32]`.
+function nested_receiver_fits(recv: string, base: string, type_params: string[], const_params: string[], cts: string[], funcs: parser.MFns): boolean {
+  if (parser.first_bracket(recv) <= 0 || receiver_param_names(recv, type_params, const_params).len() == cts.len()) {
+    return true;
+  }
+  let (vars, bound) = nested_receiver_binds(recv, base, cts, funcs);
+  for b in bound {
+    if (b.len() == 0) {
+      return false;
+    }
+  }
+  return vars.len() > 0;
+}
+
 function clone_struct_method(m: ast.FuncDecl, base: string, key: string, gstructs: ast.StructDecl[], mod: parser.Module, funcs: parser.MFns, ins: parser.Insts): FRes {
   let gsi = parser.gstruct_index(gstructs, base);
   let tparams = m.type_params;
@@ -2960,6 +3002,10 @@ function clone_struct_method(m: ast.FuncDecl, base: string, key: string, gstruct
   let spelled = receiver_param_names(m.receiver_type, tparams, consts);
   if (spelled.len() == cts.len()) {
     tparams = spelled;
+  } else if (parser.first_bracket(m.receiver_type) > 0) {
+    let (rvars, rcts) = nested_receiver_binds(m.receiver_type, parser.strip_struct_base(m.receiver_type), cts, funcs);
+    tparams = rvars;
+    cts = rcts;
   }
   let mang = parser.instance_name(base, key);
   let bsegs = parser.split_dunder(base);
@@ -3205,7 +3251,12 @@ function ms_clone_methods(fns: ast.FuncDecl[], mod: parser.Module, base: string,
   }
   for mm in mod.funcs {
     if (mm.receiver_type.len() > 0 && parser.strip_struct_base(mm.receiver_type) == base && util.index_of_str(sfns.on_call, base + "." + mm.name) < 0) {
-      if (!derive_covers(mm, base, parser.split_key(key, gstruct_arity(base, gstructs), mod.structs, mod.enums), mod, impls)) {
+      let cts = parser.split_key(key, gstruct_arity(base, gstructs), mod.structs, mod.enums);
+      if (!derive_covers(mm, base, cts, mod, impls)) {
+        continue;
+      }
+      let gsi = parser.gstruct_index(gstructs, base);
+      if (gsi >= 0 && !nested_receiver_fits(mm.receiver_type, base, gstructs[gsi].type_params, gstructs[gsi].const_params, cts, sfns)) {
         continue;
       }
       let cm = ms_clone_method(mm, key, gstructs, mod, sfns, out.ins);
@@ -4426,7 +4477,12 @@ function me_rewrite_params(params: ast.ParamDecl[], enums: parser.EnumDecl[]): a
 
 function clone_enum_method(m: ast.FuncDecl, ed: parser.EnumDecl, cts: string[], mname: string, mod: parser.Module, efns: parser.MFns, ins: parser.Insts): FRes {
   let tps = receiver_param_names(m.receiver_type, ed.type_params, ed.const_params);
-  if (tps.len() != cts.len()) {
+  let scts = cts;
+  if (tps.len() != cts.len() && parser.first_bracket(m.receiver_type) > 0) {
+    let (rvars, rcts) = nested_receiver_binds(m.receiver_type, ed.name, cts, efns);
+    tps = rvars;
+    scts = rcts;
+  } else if (tps.len() != cts.len()) {
     tps = ed.type_params;
   }
   let recv = ed.name + "[";
@@ -4441,16 +4497,16 @@ function clone_enum_method(m: ast.FuncDecl, ed: parser.EnumDecl, cts: string[], 
   let nparams: ast.ParamDecl[] = [];
   for i in 0..m.params.len() {
     let p = m.params[i];
-    let pt = enum_self_ty(parser.subst_ty(p.type_name, tps, cts), ed.name, recv);
-    let pr = enum_self_ty(parser.subst_ty(p.fn_ret, tps, cts), ed.name, recv);
-    let pps = parser.subst_ty_each(p.fn_param_types, tps, cts);
+    let pt = enum_self_ty(parser.subst_ty(p.type_name, tps, scts), ed.name, recv);
+    let pr = enum_self_ty(parser.subst_ty(p.fn_ret, tps, scts), ed.name, recv);
+    let pps = parser.subst_ty_each(p.fn_param_types, tps, scts);
     cur = me_collect_slot(pt, pr, pps, mod.enums, cur);
     nparams = nparams.append(ast.ParamDecl { ...p, type_name: pt, fn_ret: pr, fn_param_types: pps });
   }
-  let rt = enum_self_ty(parser.subst_ty(m.ret_type, tps, cts), ed.name, recv);
+  let rt = enum_self_ty(parser.subst_ty(m.ret_type, tps, scts), ed.name, recv);
   cur = me_collect_anno(rt, mod.enums, cur);
-  let rfr = enum_self_ty(parser.subst_ty(m.ret_fn_ret, tps, cts), ed.name, recv);
-  let rfps = parser.subst_ty_each(m.ret_fn_param_types, tps, cts);
+  let rfr = enum_self_ty(parser.subst_ty(m.ret_fn_ret, tps, scts), ed.name, recv);
+  let rfps = parser.subst_ty_each(m.ret_fn_param_types, tps, scts);
   cur = me_collect_slot("", rfr, rfps, mod.enums, cur);
   let env = parser.me_env_from_params(nparams);
   if (m.receiver_name.len() > 0) {
@@ -4460,7 +4516,7 @@ function clone_enum_method(m: ast.FuncDecl, ed: parser.EnumDecl, cts: string[], 
   if (m.receiver_name.len() > 0) {
     menv = menv.ebind(m.receiver_name, recv);
   }
-  let mb = mono_stmts(parser.const_reads(m, parser.subst_stmts(method_bound_rewritten(m, tps, cts, mod.trait_reqs, efns), tps, cts), tps, cts), menv, efns, cur, parser.fn_tag_spelling(rt, rfr, rfps));
+  let mb = mono_stmts(parser.const_reads(m, parser.subst_stmts(method_bound_rewritten(m, tps, scts, mod.trait_reqs, efns), tps, scts), tps, scts), menv, efns, cur, parser.fn_tag_spelling(rt, rfr, rfps));
   let rb = me_stmts(mb.rstmts, env, rt, mod.enums, mod.structs, efns, mb.rins3);
   let notp: string[] = [];
   let fn = ast.FuncDecl {
@@ -4827,7 +4883,8 @@ pub function monomorphize_enums(mod: parser.Module): parser.Module {
       cl_enums = cl_enums.append(parser.EnumDecl { name: mname, variant_names: nvn, type_params: [], const_params: [], line: ed.line, col: ed.col, must_consume: ed.must_consume, try_marker: ed.try_marker, is_pub: true, is_package: false, module: ed.module, instance: ed.name + "[" + parser.subst_ty_join(cts, ",", [], []) + "]", visible_from: ed.visible_from });
       for mi in 0..mod.funcs.len() {
         let mm = mod.funcs[mi];
-        if (mm.receiver_type.len() > 0 && parser.strip_struct_base(mm.receiver_type) == base && derive_covers(mm, base, cts, mod, eimpls)) {
+        if (mm.receiver_type.len() > 0 && parser.strip_struct_base(mm.receiver_type) == base && derive_covers(mm, base, cts, mod, eimpls)
+          && nested_receiver_fits(mm.receiver_type, ed.name, ed.type_params, ed.const_params, cts, efns)) {
           let cm = clone_enum_method(mm, ed, cts, mname, mmod, efns, ins);
           ins = cm.fins;
           nfuncs = nfuncs.append(cm.ffn);

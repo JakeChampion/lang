@@ -100,3 +100,32 @@ func TestMethodReceiverNamesACallerTypeParameter(t *testing.T) {
 		})
 	}
 }
+
+func TestMethodReceiverNestsATypeParameter(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\n" +
+		"function (self: Box[T]) get(): T { return self.v; }\n" +
+		"function (self: Box[Box[T]]) inner(): Box[T] { return self.v; }\n" +
+		"enum Opt[T] { Some(T), None }\n" +
+		"function (self: Opt[T]) or_else(d: T): T { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return d; } } }\n" +
+		"function (self: Opt[Opt[T]]) flat(): Opt[T] { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return Opt.None; } } }\n" +
+		"struct Pair[A, B] { a: A, b: B }\n" +
+		"function (self: Pair[T, i32]) first(): T { return self.a; }\n" +
+		"function (self: Pair[T, i32]) with_first[U](u: U): Pair[U, i32] { return Pair { a: u, b: self.b }; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"struct receiver of a struct", "let b: Box[Box[i32]] = Box { v: Box { v: 5 } }; let x: i32 = b.inner().get();", ""},
+		{"enum receiver of an enum", "let o: Opt[Opt[i32]] = Opt.Some(Opt.Some(5)); let x: i32 = o.flat().or_else(1);", ""},
+		{"receiver with a written argument", "let p: Pair[string, i32] = Pair { a: \"x\", b: 1 }; let s: string = p.first();", ""},
+		{"own type parameter beside a written argument", "let p: Pair[string, i32] = Pair { a: \"x\", b: 1 }; let q = p.with_first(true); let f: boolean = q.first();", ""},
+		{"result of the wrong type", "let b: Box[Box[i32]] = Box { v: Box { v: 5 } }; let g: Box[Box[i32]] = b.inner();", "E003"},
+		{"receiver that does not fit", "let b: Box[i32] = Box { v: 5 }; let g = b.inner();", "E043"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

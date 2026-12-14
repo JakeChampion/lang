@@ -9251,22 +9251,27 @@ func (c *checker) receiverArgsCapture(name string, typeArgs []ast.Type) bool {
 	return false
 }
 
-// bareEnumReceiver reports a generic method whose receiver is an enum type
-// with only type parameters as its arguments, such as `(self: Opt[T])`.
-func bareEnumReceiver(fn *ast.FuncDecl) bool {
+// receiverNestsArgs reports a generic method whose struct or enum receiver
+// has a type argument that is not a type parameter, such as
+// `(self: Box[Box[T]])`. The type arguments of the receiver at a call are
+// then not those of the method.
+func receiverNestsArgs(fn *ast.FuncDecl) bool {
 	if fn == nil || len(fn.Params) == 0 {
 		return false
 	}
-	et, ok := fn.Params[0].Type.(ast.EnumType)
-	if !ok {
-		return false
+	var args []ast.Type
+	switch r := fn.Params[0].Type.(type) {
+	case ast.StructType:
+		args = r.Args
+	case ast.EnumType:
+		args = r.Args
 	}
-	for _, a := range et.Args {
+	for _, a := range args {
 		if _, ok := a.(ast.ParamType); !ok {
-			return false
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 func receiverArgParam(fn *ast.FuncDecl, i int) (string, bool) {
@@ -14502,12 +14507,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					n.Args = append([]ast.Expr{fa.Target}, n.Args...)
 					recvIsArg0 = true
 					openRecv = c.deferLitReceiver(n, fa.Target, tt, prefer)
-					if st, ok := tt.(ast.StructType); ok && len(st.Args) > 0 {
+					if st, ok := tt.(ast.StructType); ok && len(st.Args) > 0 && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = st.Args, true
 						c.followLitReceiver(n, fa.Target)
 					}
-					if et, ok := tt.(ast.EnumType); ok && len(et.Args) > 0 && bareEnumReceiver(c.info.GenericFuncs[mangled]) {
+					if et, ok := tt.(ast.EnumType); ok && len(et.Args) > 0 && c.info.GenericFuncs[mangled] != nil && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = et.Args, true
 						c.followLitReceiver(n, fa.Target)
@@ -14855,7 +14860,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.errArgMismatch(n, d.i, recvIsArg0, want, ast.ArrayType{})
 				}
 			}
-			if c.openCallLet == n {
+			if c.openCallLet == n && !recvRefused {
 				if result, open := c.openGenericResult(n, genericFn, ft, sub, opened); open {
 					return result
 				}

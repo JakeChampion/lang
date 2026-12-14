@@ -34,3 +34,35 @@ function main(): i32 {
 		t.Fatalf("nested generic receiver lost its bound: %v", err)
 	}
 }
+
+func TestReceiverThatNestsATypeParameterSurvivesRecheck(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\n" +
+		"function (self: Box[T]) get(): T { return self.v; }\n" +
+		"function (self: Box[Box[T]]) inner(): Box[T] { return self.v; }\n" +
+		"enum Opt[T] { Some(T), None }\n" +
+		"function (self: Opt[T]) or_else(d: T): T { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return d; } } }\n" +
+		"function (self: Opt[Opt[T]]) flat(): Opt[T] { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return Opt.None; } } }\n" +
+		"struct Pair[A, B] { a: A, b: B }\n" +
+		"function (self: Pair[T, i32]) first(): T { return self.a; }\n" +
+		"function (self: Pair[T, i32]) with_first[U](u: U): Pair[U, i32] { return Pair { a: u, b: self.b }; }\n"
+	for _, tc := range []struct{ name, body string }{
+		{"struct receiver of a struct", "let b: Box[Box[i32]] = Box { v: Box { v: 5 } }; print(b.inner().get());"},
+		{"enum receiver of an enum", "let o: Opt[Opt[i32]] = Opt.Some(Opt.Some(5)); print(o.flat().or_else(1));"},
+		{"receiver with a written argument", "let p: Pair[string, i32] = Pair { a: \"x\", b: 1 }; print(p.first());"},
+		{"own type parameter beside a written argument", "let p: Pair[string, i32] = Pair { a: \"x\", b: 1 }; print(p.with_first(true).first());"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse(pre + "function main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
