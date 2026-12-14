@@ -3195,18 +3195,151 @@ function const_args_known(base: string, key: string, gstructs: ast.StructDecl[],
   return true;
 }
 
-function ms_clone_methods(fns: ast.FuncDecl[], mod: parser.Module, base: string, key: string, gstructs: ast.StructDecl[], sfns: parser.MFns, ins: parser.Insts): MsClones {
+function ms_clone_methods(fns: ast.FuncDecl[], mod: parser.Module, base: string, key: string, gstructs: ast.StructDecl[], sfns: parser.MFns, impls: parser.ImplInfo[], ins: parser.Insts): MsClones {
   let out = MsClones { fns: fns, ins: ins };
   if (!const_args_known(base, key, gstructs, mod)) {
     return out;
   }
   for mm in mod.funcs {
     if (mm.receiver_type.len() > 0 && parser.strip_struct_base(mm.receiver_type) == base && util.index_of_str(sfns.on_call, base + "." + mm.name) < 0) {
+      if (!derive_covers(mm, base, parser.split_key(key, gstruct_arity(base, gstructs), mod.structs, mod.enums), mod, impls)) {
+        continue;
+      }
       let cm = ms_clone_method(mm, key, gstructs, mod, sfns, out.ins);
       out = MsClones { fns: out.fns.append(cm.ffn), ins: cm.fins };
     }
   }
   return out;
+}
+
+function gstruct_arity(base: string, gstructs: ast.StructDecl[]): i32 {
+  let gsi = parser.gstruct_index(gstructs, base);
+  if (gsi < 0) {
+    return 1;
+  }
+  return gstructs[gsi].type_params.len();
+}
+
+// derive_covers says whether mm belongs to the instance of the generic type
+// base with type arguments cts. A method derived for trait K covers an
+// instance only when each type argument has K, as the checker's
+// derives_instance says.
+function derive_covers(mm: ast.FuncDecl, base: string, cts: string[], mod: parser.Module, impls: parser.ImplInfo[]): boolean {
+  if (mm.impl_trait.len() == 0 || !generic_derive(impls, base, mm.impl_trait)) {
+    return true;
+  }
+  let g = generic_types(mod);
+  for ct in cts {
+    if (!has_trait(ct, mm.impl_trait, g, impls, 0)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// base is a generic type, so a derive on it is an impl that names it bare.
+function generic_derive(impls: parser.ImplInfo[], base: string, tr: string): boolean {
+  for im in impls {
+    if (im.trait_name == tr && im.impl_type == base && im.type_params.len() == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A derive on a generic type gives an impl that names the bare type and binds
+// none of its type parameters.
+function derived_generic(im: parser.ImplInfo, g: Generics): boolean {
+  if (im.type_params.len() > 0 || util.base_type_name(im.impl_type) != im.impl_type || im.impl_type.ends_with("]")) {
+    return false;
+  }
+  return im.all_type_params.len() > 0 || util.has_str(g.names, im.impl_type);
+}
+
+// The generic structs and enums, by name, with their type parameter counts.
+struct Generics { names: string[], arity: i32[] }
+
+function generic_types(mod: parser.Module): Generics {
+  let g = Generics { names: [], arity: [] };
+  for sd in mod.structs {
+    if (sd.type_params.len() > 0) {
+      g = Generics { names: g.names.append(sd.name), arity: g.arity.append(sd.type_params.len()) };
+    }
+  }
+  for ed in mod.enums {
+    if (ed.type_params.len() > 0) {
+      g = Generics { names: g.names.append(ed.name), arity: g.arity.append(ed.type_params.len()) };
+    }
+  }
+  return g;
+}
+
+// An instance of a generic type that t names by its mangled name, as a
+// reference with the type arguments of the instance.
+function instance_ref(t: string, g: Generics): parser.TypeRef {
+  let tref = parser.parse_type_ref(t);
+  if (tref.args.len() > 0 || tref.array_depth > 0) {
+    return tref;
+  }
+  for i in 0..g.names.len() {
+    if (util.has_mangled_head(t, g.names[i])) {
+      let args: parser.TypeRef[] = [];
+      for piece in parser.split_key(slice_unchecked(t, g.names[i].len() + 2, t.len()).to_owned(), g.arity[i], [], []) {
+        args = args.append(parser.parse_type_ref(piece));
+      }
+      return parser.TypeRef { ...tref, base: g.names[i], args: args };
+    }
+  }
+  return tref;
+}
+
+// has_trait says whether the concrete type t has the trait tr: an impl that
+// t matches and whose bounds its arguments meet, or a derive whose type
+// arguments have tr. A type variable has every trait, as in the checker.
+function has_trait(t: string, tr: string, g: Generics, impls: parser.ImplInfo[], depth: i32): boolean {
+  if (depth > 32 || parser.looks_type_var(t)) {
+    return true;
+  }
+  let tref = instance_ref(t, g);
+  for im in impls {
+    if (im.trait_name != tr) {
+      continue;
+    }
+    if (derived_generic(im, g)) {
+      if (im.impl_type != tref.base || tref.array_depth > 0) {
+        continue;
+      }
+      for a in tref.args {
+        if (!has_trait(parser.render_type_ref(a), tr, g, impls, depth + 1)) {
+          return false;
+        }
+      }
+      return true;
+    }
+    // `impl Eq for T[]` takes i32[][] with T = i32[].
+    let pattern = parser.parse_type_ref(im.impl_type);
+    let subject = tref;
+    if (pattern.array_depth > 0 && subject.array_depth >= pattern.array_depth) {
+      subject = parser.TypeRef { ...subject, array_depth: subject.array_depth - pattern.array_depth };
+      pattern = parser.TypeRef { ...pattern, array_depth: 0 };
+    }
+    let (ns, ts) = parser.ref_bind(pattern, subject, util.append_all(im.all_type_params, im.type_params), [], []);
+    if (parser.render_type_ref(parser.parse_type_ref(parser.subst_ty(parser.render_type_ref(pattern), ns, ts))) != parser.render_type_ref(subject)) {
+      continue;
+    }
+    for i in 0..im.type_params.len() {
+      let at = util.index_of_str(ns, im.type_params[i]);
+      if (at >= 0 && i < im.bounds.len()) {
+        for entry in parser.split_plus_bounds(im.bounds[i]) {
+          if (!has_trait(ts[at], parser.derive_simple_name(util.base_type_name(entry)), g, impls, depth + 1)) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+  return false;
 }
 
 function ms_module(mod: parser.Module): parser.Module {
@@ -3225,6 +3358,7 @@ function ms_module(mod: parser.Module): parser.Module {
 
   let ins = parser.Insts { inames: [], itypes: [], iargs: [] };
   let sfns = parser.MFns { ...parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls), on_call: wrapping_methods(mod.funcs, gstructs) };
+  let impls = parser.impls_with_derives(mod);
 
   let nstructs: ast.StructDecl[] = [];
   for si in 0..mod.structs.len() {
@@ -3309,7 +3443,7 @@ function ms_module(mod: parser.Module): parser.Module {
         cf = cf.append(ast.StructFieldDecl { ...gd.fields[cfi], type_name: ft2.ty, fn_ret: gfr.ty, fn_param_types: gfl.tys });
       }
       nstructs = nstructs.append(ast.StructDecl { name: mang, fields: cf, type_params: [], const_params: [], derives: gd.derives, line: gd.line, col: gd.col, enum_owner: gd.enum_owner, must_consume: gd.must_consume, secret: gd.secret, value_type: gd.value_type, variant_field_names: gd.variant_field_names, is_pub: true, is_package: false, opaque: gd.opaque, module: gd.module });
-      let cms = ms_clone_methods(nfuncs, mod, base, key, gstructs, sfns, ins);
+      let cms = ms_clone_methods(nfuncs, mod, base, key, gstructs, sfns, impls, ins);
       ins = cms.ins;
       nfuncs = cms.fns;
       nimpls = util.append_all(nimpls, instance_impls(mod.impls, base, cts, mang));
@@ -3706,7 +3840,7 @@ function variant_ctor_spelling(callee: ast.Expr, args: ast.Expr[], env: parser.M
   if (vname.len() == 0) {
     return "";
   }
-  let owner = parser.genum_owner_of_variant(funcs.enums, vname);
+  let owner = parser.genum_owner_of_ctor(funcs.enums, callee, vname);
   if (owner < 0) {
     return "";
   }
@@ -3826,7 +3960,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
       let vname = parser.ctor_variant_name(c.callee, enums, env, funcs);
       let owner: i32 = -1;
       if (vname.len() > 0) {
-        owner = parser.genum_owner_of_variant(enums, vname);
+        owner = parser.genum_owner_of_ctor(enums, c.callee, vname);
       }
       let key = "";
       let carg = "";
@@ -3948,7 +4082,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
       match (fa.obj) {
         ast.ExprIdent(oid) => {
           if (!util.has_str(env.mnames, oid.name) && parser.genum_index(enums, oid.name) >= 0) {
-            let owner = parser.genum_owner_of_variant(enums, fa.field);
+            let owner = parser.genum_owner_of_ctor(enums, e, fa.field);
             if (owner >= 0) {
               let key = genum_key_from_anno(expected, enums[owner].name, enums);
               if (key.len() > 0) {
@@ -4028,7 +4162,7 @@ function me_scrutinee_type(e: ast.Expr, env: parser.MEnv, enums: parser.EnumDecl
       let vgn = parser.ctor_variant_name(c.callee, enums, env, funcs);
       let vgo: i32 = -1;
       if (vgn.len() > 0) {
-        vgo = parser.genum_owner_of_variant(enums, vgn);
+        vgo = parser.genum_owner_of_ctor(enums, c.callee, vgn);
       }
       if (vgo >= 0 && me_infer_variant_key(enums[vgo], vgn, c.args, "", env, enums, structs, funcs).len() > 0) {
         return parser.bound_spelling(enums[vgo].name, enums[vgo].type_params, parser.me_variant_binds(enums[vgo], vgn, c.args, env, structs, funcs));
@@ -4581,6 +4715,7 @@ function me_mono_enums(mod: parser.Module): parser.EnumDecl[] {
 
 pub function monomorphize_enums(mod: parser.Module): parser.Module {
   let menums = me_mono_enums(mod);
+  let eimpls = parser.impls_with_derives(mod);
   let any = false;
   for ei in 0..menums.len() {
     if (menums[ei].type_params.len() > 0) {
@@ -4689,7 +4824,7 @@ pub function monomorphize_enums(mod: parser.Module): parser.Module {
       cl_enums = cl_enums.append(parser.EnumDecl { name: mname, variant_names: nvn, type_params: [], const_params: [], line: ed.line, col: ed.col, must_consume: ed.must_consume, try_marker: ed.try_marker, is_pub: true, is_package: false, module: ed.module, instance: ed.name + "[" + parser.subst_ty_join(cts, ",", [], []) + "]", visible_from: ed.visible_from });
       for mi in 0..mod.funcs.len() {
         let mm = mod.funcs[mi];
-        if (mm.receiver_type.len() > 0 && parser.strip_struct_base(mm.receiver_type) == base) {
+        if (mm.receiver_type.len() > 0 && parser.strip_struct_base(mm.receiver_type) == base && derive_covers(mm, base, cts, mod, eimpls)) {
           let cm = clone_enum_method(mm, ed, cts, mname, mmod, efns, ins);
           ins = cm.fins;
           nfuncs = nfuncs.append(cm.ffn);

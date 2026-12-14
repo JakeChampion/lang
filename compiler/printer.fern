@@ -584,8 +584,10 @@ function print_expr_iife(c: ast.ExprCall, parent_prec: i32, depth: i32, f: Fmt):
       }
       if (lm.origin == parser.ORIGIN_IF_EXPR && lm.body.len() == 1) {
         if let ast.StmtIf(ifs) = lm.body[0] {
-          let (text, g) = print_if_value(ifs, depth, f);
-          return (if_value_parens(text, parent_prec), g);
+          if (ifs.sugar.lits.len() == 0) {
+            let (text, g) = print_if_value(ifs, depth, f);
+            return (if_value_parens(text, parent_prec), g);
+          }
         }
       }
       if (lm.body.len() == 3) {
