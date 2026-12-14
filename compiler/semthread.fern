@@ -684,7 +684,7 @@ function first_forwardable(g: ssa.SFunc, at: i32[], stack_phi_joins: boolean, ow
         continue;
       }
       if (dom.pre.len() == 0) {
-        dom = ssadeps.dominates(g);
+        dom = ssadeps.dominates_at(g, at);
       }
       if (!ssadeps.dom_holds(dom, yi, at[y.term.target])) {
         return Forwardable { at: yi, dom: dom };
@@ -1033,7 +1033,7 @@ function split_round(f: ssasem.Func): Joined {
     let c = constant_join(g, at, uses, defs, ji);
     if (c.ok) {
       if (dom.pre.len() == 0) {
-        dom = ssadeps.dominates(g);
+        dom = ssadeps.dominates_at(g, at);
       }
       if (dominance_allows(g, at, dom, c)) {
         return Joined { f: split_join(f, at, dom, c), changed: 1 };

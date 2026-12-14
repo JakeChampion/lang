@@ -453,6 +453,13 @@ function graph_of(f: ssasem.Func): Graph {
 
 // The graph of `f`, whose parameters keep what each caller gives them.
 function graph_with(f: ssasem.Func, facts: ParamFacts): Graph {
+  let at = ssa.block_positions(f.graph);
+  return graph_on(f, facts, at, ssadeps.dominates_at(f.graph, at));
+}
+
+// graph_with, from the block positions `at` and the dominator tree `dom` of
+// f.graph.
+function graph_on(f: ssasem.Func, facts: ParamFacts, at: i32[], dom: ssadeps.Dom): Graph {
   let n = f.values.len();
   let none = ssa.no_inst();
   let defs: ssa.SInst[] = [];
@@ -526,8 +533,6 @@ function graph_with(f: ssasem.Func, facts: ParamFacts): Graph {
       under = under.with(params[k], params[j]);
     }
   }
-  let at = ssa.block_positions(f.graph);
-  let dom = ssadeps.dominates_at(f.graph, at);
   let g = Graph { defs: defs, values: f.values, shadows: f.shadows, home: home, i32s: i32s, i64s: i64s, unsigned_max: unsigned_max, sure: sure, under: under, lens: lens, elem_max: elem_max, known: facts.known, widens: widens, rels: [], first: [], count: [], up: [], above: [], preds: pred_positions(f.graph, at), dom: dom };
   for b in 0..nb {
     let before = g.rels.len();
@@ -3190,7 +3195,7 @@ function round_facts(funcs: ssasem.Func[], ix: util.NameIndex, direct: boolean[]
       continue;
     }
     let g = match (graphs[c]) {
-      Some(h) => if (same_fact(prior[c], facts[c])) { h } else { graph_with(f, facts[c]) },
+      Some(h) => if (same_fact(prior[c], facts[c])) { h } else { graph_on(f, facts[c], ssa.block_positions(f.graph), h.dom) },
       None => graph_with(f, facts[c]),
     };
     built = built.with(c, Some(g));
