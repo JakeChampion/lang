@@ -151,6 +151,7 @@ a_variant_pattern_names_the_scrutinees_enum          0
 # The blocks are the pool of the task runtime (asmcore.rt_src_task).
 a_view_survives_a_park_when_the_task_frame_moves     4
 a_wide_literal_branch_takes_a_float_place            0
+a_written_tuple_type_argument_names_a_type_parameter 0
 ackermann                                            0
 add_sub_pair                                         0
 aead_in_place_refuses_overlapping_additional_data    0

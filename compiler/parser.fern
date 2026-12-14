@@ -14341,6 +14341,9 @@ function tv_obj_expr(e: ast.Expr, sc: TvScope): (ast.Expr, TvScope, boolean) {
       if let ast.ExprIdent(_) = ix.index {
         return (ast.ExprIndex(ast.ExprIndex { ...ix, array: tv_obj_in(ix.array, sc), index: tv_obj_ident(ix.index, sc) }), sc, true);
       }
+      if let ast.ExprTuple(_) = ix.index {
+        return (ast.ExprIndex(ast.ExprIndex { ...ix, array: tv_obj_in(ix.array, sc), index: tv_obj_tuple(ix.index, sc) }), sc, true);
+      }
       return (e, sc, false);
     },
     ast.ExprLambda(lm) => {
@@ -14354,6 +14357,22 @@ function tv_obj_expr(e: ast.Expr, sc: TvScope): (ast.Expr, TvScope, boolean) {
       return (e, sc, false);
     }
   }
+}
+
+// A tuple in a bracket can be a written tuple type: `f[(T, U)](x)`. Each name
+// in it can be a type variable.
+function tv_obj_tuple(e: ast.Expr, sc: TvScope): ast.Expr {
+  if let ast.ExprIdent(_) = e {
+    return tv_obj_ident(e, sc);
+  }
+  if let ast.ExprTuple(tl) = e {
+    let parts: ast.Expr[] = [];
+    for el in tl.elements {
+      parts = parts.append(tv_obj_tuple(el, sc));
+    }
+    return ast.ExprTuple(ast.ExprTuple { ...tl, elements: parts });
+  }
+  return tv_obj_in(e, sc);
 }
 
 function tv_obj_stmt(st: ast.Stmt, sc: TvScope): (ast.Stmt, TvScope, boolean) {
