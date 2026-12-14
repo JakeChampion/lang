@@ -1,0 +1,27 @@
+function apply[T](f: () => T): T {
+  return f();
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): void {
+  let c = true;
+  let a: u8 = apply(() => if (c) { id(250) } else { 1 });
+  print(a + 10);
+  let b = apply(() => if (c) { id(250) } else { 1 });
+  let bw: u8 = b;
+  print(bw + 10);
+  let d = apply(() => if (c) { id(250) } else { id(1) });
+  let dw: u8 = d;
+  print(dw + 10);
+  let e = apply(() => if (c) { 0.1 } else { id(1.0) });
+  let ew: f32 = e;
+  let tenth: f32 = 0.1;
+  print(ew == tenth);
+  let g: i64 = apply(() => match (1) { 1 => id(5000000000), _ => 1 });
+  print(g);
+  let h = apply(() => if (c) { id(7) } else { 1 });
+  print(h);
+}

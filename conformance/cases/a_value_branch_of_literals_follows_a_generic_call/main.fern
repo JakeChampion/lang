@@ -1,0 +1,40 @@
+function apply[T](f: () => T): T {
+  return f();
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function pick[T](a: T, b: T): T {
+  return b;
+}
+
+function take(x: u8): u8 {
+  return x;
+}
+
+function main(): void {
+  let c = true;
+  let y: u8 = id(if (c) { 250 } else { 4 });
+  print(y + 5);
+  let m: u8 = id(match (1) {
+    1 => 254,
+    _ => 4,
+  });
+  print(m + 1);
+  let z = id(if (c) { 3 } else { 4 });
+  let w: i64 = z;
+  print(w + 5000000000);
+  print(take(id(if (c) { 7 } else { 4 })));
+  let x: u8 = 1;
+  let p = pick(x, if (c) { 254 } else { 4 });
+  print(p + 1);
+  let n = 250;
+  let q: u8 = id(if (c) { n } else { 4 });
+  print(q + 5);
+  let r: u8 = id((if (c) { 250 } else { 4 }) + 4);
+  print(r + 1);
+  let l: u8 = apply(() => if (c) { 254 } else { 4 });
+  print(l + 1);
+}

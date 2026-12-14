@@ -2730,9 +2730,6 @@ function ms_var_ty(ann: string, init: ast.Expr, ninit: ast.Expr, env: parser.MEn
     },
     _ => {}
   }
-  if (parser.number_literal_tree(init)) {
-    return "";
-  }
   let t = parser.mono_infer(ninit, env, funcs);
   if (t.len() == 0) {
     if let ast.ExprCall(sc) = ninit {
@@ -2805,10 +2802,12 @@ function ms_elem_ty(t: string, gstructs: ast.StructDecl[], funcs: parser.MFns): 
   return "";
 }
 
-// The record of a pattern on a generic struct is the name of its clone.
+// The record of a pattern on a generic struct is the name of its clone: the
+// clone of the type that the literal pass gives the value, or else of the
+// type of the initializer.
 function mg_var_record(v: ast.StmtVar, env: parser.MEnv, gstructs: ast.StructDecl[], funcs: parser.MFns, ins: parser.Insts): parser.TyIns {
   let head = v.destr.record;
-  let init = parser.mono_infer(v.init, env, funcs);
+  let init = if (v.type_name.len() > 0) { v.type_name } else { parser.mono_infer(v.init, env, funcs) };
   if (mg_clone_of(ins, head, init)) {
     return parser.TyIns { ty: init, mins: ins };
   }
@@ -2835,7 +2834,8 @@ function ms_stmt(st: ast.Stmt, env: parser.MEnv, gstructs: ast.StructDecl[], fun
       let destr = v.destr;
       if (ast.record_destr(destr)) {
         let clone = mg_var_record(v, env, gstructs, funcs, ins);
-        ta = parser.TyIns { ty: v.type_name, mins: clone.mins };
+        let declared = if (v.type_name.len() > 0) { clone.ty } else { v.type_name };
+        ta = parser.TyIns { ty: declared, mins: clone.mins };
         destr = ast.Destr { ...destr, record: clone.ty };
       }
       let iv = ms_expr_to(v.init, ta.ty, env, gstructs, funcs, ta.mins);

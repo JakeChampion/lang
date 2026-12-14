@@ -1,0 +1,40 @@
+struct Box[T] {
+  v: T,
+}
+
+enum Opt[T] {
+  Has(T),
+  Nope,
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function apply[T](f: () => T): T {
+  return f();
+}
+
+function take(o: Option[u8]): void {
+  if let Some(v) = o {
+    print(v + 10);
+  }
+}
+
+function main(): void {
+  let a: Option[u8] = Some(id(255));
+  if let Some(v) = a {
+    print(v + 1);
+  }
+  let b: Box[u8] = Box { v: id(250) };
+  print(b.v + 10);
+  let c: Opt[u8] = Opt.Has(apply(() => 254));
+  if let Opt.Has(v) = c {
+    print(v + 3);
+  }
+  let d: Option[Box[i64]] = Some(Box { v: id(5000000000) });
+  if let Some(x) = d {
+    print(x.v + 3);
+  }
+  take(Some(id(250)));
+}

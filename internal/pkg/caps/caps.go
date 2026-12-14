@@ -15,6 +15,7 @@ var BuiltinCaps = map[string]string{
 	"tcp_pollable":          "net",
 	"udp_bind":              "net",
 	"udp_bind_with":         "net",
+	"udp_bind_shared":       "net",
 	"udp_connect":           "net",
 	"udp_sendto":            "net",
 	"udp_sendto_bytes":      "net",

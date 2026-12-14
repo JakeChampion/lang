@@ -1,0 +1,36 @@
+function apply[T](f: () => T): T {
+  return f();
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): void {
+  let tenth: f32 = 0.1;
+  let a: f32 = id(0.05) * 2.0;
+  print(a == tenth * 1.0);
+  let b: f32 = 1.0 + id(2.5);
+  print(b);
+  let c = -id(1.5);
+  let cw: f32 = c;
+  print(cw);
+  let d = id(0.05) + 0.05;
+  let dw: f32 = d;
+  print(dw == tenth);
+  let e = apply(() => id(2.5) * 2.0);
+  let ew: f32 = e;
+  print(ew);
+  let f: f32 = apply(() => 1.0 + id(2.5));
+  print(f);
+  let g = if (a > 0.0) { id(2.5) * 2.0 } else { 1.0 };
+  let gw: f32 = g;
+  print(gw);
+  let h: f32 = if (a > 0.0) { id(2.5) * 2.0 } else { 1.0 };
+  print(h);
+  let k = if (a > 0.0) { id(0.1) } else { id(1.0) };
+  let kw: f32 = k;
+  print(kw == tenth);
+  let m = id(0.05) * 2.0;
+  print(m);
+}

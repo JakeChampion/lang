@@ -215,6 +215,13 @@ a held port is refused as `udp_bind` refuses it. On wasm `reuse_port` is
 not read, as for `tcp_listen_with`: wasi:sockets has neither control, and
 a port is one socket's.
 
+`udp_bind_shared(addr, port)` is `udp_bind_with(addr, port, true)` with
+`SO_REUSEADDR` also set before the bind. On Linux, a socket with only
+`SO_REUSEPORT` cannot bind a port that a socket with only `SO_REUSEADDR`
+holds. Android and Avahi hold the mDNS port 5353 in that way, so
+`mdns.open` uses this bind. A server port must not use it: any user can
+then bind the same port.
+
 `tcp_connect_with(addr, port, nonblocking)` is a connect to addr:port, or
 with `nonblocking` a non-blocking socket whose connect is only started: the
 descriptor comes back while the connect is under way (-errno only when it
@@ -322,6 +329,7 @@ of these at check time there.
 | `tcp_send_buf` | Fern body, one `sendto(2)` of the builder's bytes from `from` | Fern body | the builder's bytes written to the output stream in place, as `tcp_send_bytes` writes an array: all of them on a blocking socket, what `check-write` permits on a non-blocking one | E066 | one socket write of the builder's bytes |
 | `udp_bind`, `udp_connect`, `udp_sendto`, `udp_recvfrom` (byte address) | Fern body | Fern body; `EISCONN` for a named address on a connected socket | wasi:sockets/udp bodies (`wasm_ir.fern`); `recvfrom` blocks on the incoming pollable | E066 | raw descriptors, the kernel's errnos |
 | `udp_bind_with` | Fern body | Fern body, Darwin's option numbers | `udp_bind`; `reuse_port` not read | E066 | raw descriptor, the options set before the bind |
+| `udp_bind_shared` | Fern body | Fern body, Darwin's option numbers | E066: no `multicast` | E066 | raw descriptor, both options set before the bind |
 | `udp_sendmmsg(sock, addrs, data, lens)` | Fern body: one `sendmmsg(2)` over every message, `lens` holding three words per message; a message whose segment size is set carries a `UDP_SEGMENT` control message, so the kernel splits it into datagrams, and one whose TOS byte is set carries `IP_TOS` for an IPv4 or v4-mapped peer and `IPV6_TCLASS` otherwise | E066: no `mmsg` | E066: no `mmsg` | E066 | one `Sendto` per message, or per segment of a message whose segment size is set, a TOS byte through `Sendmsg` |
 | `udp_recvmmsg(sock, buf, froms, lens)` | Fern body: one `recvmmsg(2)` with `MSG_WAITFORONE` over as many message slots as `lens` has records of three words, each slot an even share of `buf`; a message the kernel coalesced under `UDP_GRO` reports its segment size, and the TOS byte arrives when socket op 11 or 12 asked for it | E066: no `mmsg` | E066: no `mmsg` | E066 | one `Recvmsg` per slot, the first in the socket's own mode and the rest without waiting |
 | `unix_listen`, `unix_connect` | Fern body | Fern body, `sun_len` head | E066: no `unix` | E066 | net package |

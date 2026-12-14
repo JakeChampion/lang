@@ -1,0 +1,23 @@
+struct P[T] {
+  a: T,
+}
+
+function main(): void {
+  let n = 2;
+  let t = (P { a: n }, 1);
+  let y: u8 = n;
+  print(t.0.a + 254);
+  let m = 3;
+  let r = [P { a: m }, P { a: 4 }];
+  let k: u8 = m;
+  print(r[1].a + 253);
+  let x = 0.1;
+  let s = [(P { a: x }, 2)];
+  let f: f32 = x;
+  print(s[0].0.a);
+  let c = 2;
+  let u = (P { a: c }, P { a: c });
+  let v: (P[u8], P[u8]) = u;
+  print(v.1.a + 254);
+  print(y + k);
+}

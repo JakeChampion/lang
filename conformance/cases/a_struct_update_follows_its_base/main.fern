@@ -1,0 +1,21 @@
+struct P[T] {
+  a: T,
+  b: T,
+}
+
+function main(): void {
+  let n = 2;
+  let p = P { a: n, b: 4 };
+  let q = P { ...p, a: 3 };
+  let y: u8 = n;
+  print(q.a + 250);
+  print(q.b + 250);
+  let x = 0.1;
+  let r = P { a: x, b: 0.5 };
+  let u = P { ...r };
+  let z: P[f32] = u;
+  print(z.a);
+  let w: f64 = x;
+  print(w);
+  print(y);
+}

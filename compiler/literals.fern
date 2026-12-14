@@ -14,6 +14,9 @@ pub function settle_int_tree(e: ast.Expr, tag: string): ast.Expr {
     ast.ExprBinary(b) => {
       return ast.binary(b.op, settle_int_tree(b.left, tag), settle_int_tree(b.right, tag), b.line, b.col, tag);
     },
+    ast.ExprCall(_) => {
+      return settle_int_branches(e, tag);
+    },
     _ => {
       return e;
     }
@@ -233,4 +236,87 @@ function settle_value_body(lm: ast.ExprLambda): ast.Stmt[] {
     _ => {}
   }
   return lm.body;
+}
+
+// branch_leaves gives the values that the value block e yields, such as the
+// 3 and the 4 of `if (c) { 3 } else { 4 }`. It is false when e is not a
+// value block, or when a branch does not end in a value.
+pub function branch_leaves(e: ast.Expr, own out: ast.Expr[]): (ast.Expr[], boolean) {
+  let ast.ExprCall(c) = e else {
+    return (out, false);
+  };
+  let ast.ExprLambda(lm) = c.callee else {
+    return (out, false);
+  };
+  if (c.args.len() > 0 || lm.params.len() > 0) {
+    return (out, false);
+  }
+  return body_leaves(lm.body, out);
+}
+
+function body_leaves(body: ast.Stmt[], own out: ast.Expr[]): (ast.Expr[], boolean) {
+  if (body.len() == 0) {
+    return (out, false);
+  }
+  let last = body[body.len() - 1];
+  if let ast.StmtReturn(r) = last {
+    let (nested, ok) = branch_leaves(r.value, out);
+    if (ok) {
+      return (nested, true);
+    }
+    return (nested.append(r.value), true);
+  }
+  if let ast.StmtIf(f) = last {
+    let (then_out, then_ok) = body_leaves(f.then_body, out);
+    if (!then_ok) {
+      return (then_out, false);
+    }
+    return body_leaves(f.else_body, then_out);
+  }
+  if let ast.StmtMatch(m) = last {
+    let ok = m.arms.len() > 0;
+    for arm in m.arms {
+      let (arm_out, arm_ok) = body_leaves(arm.body, out);
+      out = arm_out;
+      ok = ok && arm_ok;
+    }
+    return (out, ok);
+  }
+  return (out, false);
+}
+
+// settle_int_branches gives the tag to each value that the value block e
+// yields, in the shapes that branch_leaves reads.
+function settle_int_branches(e: ast.Expr, tag: string): ast.Expr {
+  let ast.ExprCall(c) = e else {
+    return e;
+  };
+  let ast.ExprLambda(lm) = c.callee else {
+    return e;
+  };
+  let (_, ok) = branch_leaves(e, []);
+  if (!ok) {
+    return e;
+  }
+  let nlam = ast.ExprLambda(ast.ExprLambda { ...lm, body: settle_body_leaves(lm.body, tag) });
+  return ast.ExprCall(ast.ExprCall { ...c, callee: nlam });
+}
+
+function settle_body_leaves(body: ast.Stmt[], tag: string): ast.Stmt[] {
+  let at = body.len() - 1;
+  let last = body[at];
+  if let ast.StmtReturn(r) = last {
+    return body.with(at, ast.StmtReturn(ast.StmtReturn { ...r, value: settle_int_tree(r.value, tag) }));
+  }
+  if let ast.StmtIf(f) = last {
+    return body.with(at, ast.StmtIf(ast.StmtIf { ...f, then_body: settle_body_leaves(f.then_body, tag), else_body: settle_body_leaves(f.else_body, tag) }));
+  }
+  if let ast.StmtMatch(m) = last {
+    let arms: ast.MatchArm[] = [];
+    for arm in m.arms {
+      arms = arms.append(ast.MatchArm { ...arm, body: settle_body_leaves(arm.body, tag) });
+    }
+    return body.with(at, ast.StmtMatch(ast.StmtMatch { ...m, arms: arms }));
+  }
+  return body;
 }

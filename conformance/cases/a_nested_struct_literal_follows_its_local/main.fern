@@ -1,0 +1,30 @@
+struct P[T] {
+  a: T,
+}
+
+struct Q[T] {
+  p: P[T],
+}
+
+struct R[T] {
+  q: Q[T],
+}
+
+function main(): void {
+  let q = Q { p: P { a: 2 } };
+  let z: Q[u8] = q;
+  print(z.p.a + 254);
+  let n = 3;
+  let w = Q { p: P { a: n } };
+  let v: Q[u8] = w;
+  let y: u8 = n;
+  print(v.p.a + 253);
+  let m = 4;
+  let t = (Q { p: P { a: m } }, 1);
+  let k: u8 = m;
+  print(t.0.p.a + 252);
+  let r = R { q: Q { p: P { a: 0.1 } } };
+  let s: R[f32] = r;
+  print(s.q.p.a);
+  print(y + k);
+}

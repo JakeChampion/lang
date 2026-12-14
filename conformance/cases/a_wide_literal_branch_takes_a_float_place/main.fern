@@ -1,0 +1,33 @@
+function g(c: boolean): f64[] {
+  return if (c) { [3000000000] } else { [7] };
+}
+
+function h(xs: f64[]): f64 {
+  return xs[0];
+}
+
+function main(): void {
+  let c = false;
+  let d = true;
+  let q: f64[] = if (c) { [3000000000] } else { [7] };
+  print(q[0] / 2.0);
+  let r: f64[] = if (d) { [-3000000000, 1] } else { [7] };
+  print(r[0] / 2.0);
+  let m: f64[][] = match (d) { true => [[3000000000]], false => [[7]] };
+  print(m[0][0] * 2.0);
+  let n: f32[] = if (d) { [3000000000] } else { [1] };
+  print(n[0]);
+  let o: Option[f64] = if (d) { Some(3000000000) } else { None };
+  if let Some(v) = o {
+    print(v / 4.0);
+  }
+  let p: Option[f64] = Some(3000000001);
+  if let Some(v) = p {
+    print(v);
+  }
+  let s: f64[] = [1.0];
+  s = if (d) { [3000000000] } else { [7] };
+  print(s[0]);
+  print(g(true)[0]);
+  print(h(if (d) { [3000000000] } else { [7] }));
+}

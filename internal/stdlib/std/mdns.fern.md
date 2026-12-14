@@ -518,13 +518,14 @@ const MAX_MESSAGE: i32 = 9000;
 
 // Opens a socket that is a member of the group `group`, on the interface
 // with the index `iface`. When `iface` is 0, the kernel selects the
-// interface.
+// interface. The socket shares its port with the other responders of the
+// computer (`net.udp_socket_shared`).
 pub function open(group: net.SocketAddr, iface: i32): Result[Socket, net.NetError] {
   let any = net.ipv4_unspecified();
   if (group.ip.is_v6()) {
     any = net.ipv6_unspecified();
   }
-  let sock = net.udp_socket_with(net.socket_addr(any, group.port), true)?;
+  let sock = net.udp_socket_shared(net.socket_addr(any, group.port))?;
   match (configure(sock, group.ip, iface)) {
     Ok(_) => {
       return Ok(sock);

@@ -1,0 +1,26 @@
+function apply[T](f: () => T): T {
+  return f();
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function run(f: () => u8): u8 {
+  return f();
+}
+
+function main(): void {
+  let y: u8 = apply(() => apply(() => 250));
+  print(y + 5);
+  let z = apply(() => apply(() => 3));
+  let w: i64 = z;
+  print(w + 5000000000);
+  let a: u8 = apply(() => id(254));
+  print(a + 1);
+  let b: u8 = id(apply(() => 253));
+  print(b + 2);
+  let c: u8 = apply(() => id(3) + 251);
+  print(c + 1);
+  print(run(() => id(7)));
+}

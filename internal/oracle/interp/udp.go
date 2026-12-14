@@ -86,7 +86,7 @@ func builtinUdpBind(i *Interp, args []Value) (Value, error) {
 	if len(args) != 2 {
 		return nil, fmt.Errorf("udp_bind: expected 2 args, got %d", len(args))
 	}
-	return i.udpBind("udp_bind", args[0], args[1], false, false)
+	return i.udpBind("udp_bind", args[0], args[1], false, reuseNone)
 }
 
 func builtinUdpBindWith(i *Interp, args []Value) (Value, error) {
@@ -97,10 +97,32 @@ func builtinUdpBindWith(i *Interp, args []Value) (Value, error) {
 	if !ok {
 		return nil, fmt.Errorf("udp_bind_with: expected boolean reuse_port arg, got %T", args[2])
 	}
-	return i.udpBind("udp_bind_with", args[0], args[1], true, bool(reuse))
+	mode := reuseNone
+	if reuse {
+		mode = reusePort
+	}
+	return i.udpBind("udp_bind_with", args[0], args[1], true, mode)
 }
 
-func (i *Interp) udpBind(name string, addr, port Value, dual, reuse bool) (Value, error) {
+func builtinUdpBindShared(i *Interp, args []Value) (Value, error) {
+	if len(args) != 2 {
+		return nil, fmt.Errorf("udp_bind_shared: expected 2 args, got %d", len(args))
+	}
+	return i.udpBind("udp_bind_shared", args[0], args[1], true, reuseShared)
+}
+
+// How a datagram socket shares its port with other sockets.
+type reuseMode int
+
+const (
+	reuseNone reuseMode = iota
+	// SO_REUSEPORT: sockets of the same user that set it share the port.
+	reusePort
+	// SO_REUSEADDR and SO_REUSEPORT: a socket of any user shares the port.
+	reuseShared
+)
+
+func (i *Interp) udpBind(name string, addr, port Value, dual bool, reuse reuseMode) (Value, error) {
 	n, err := numberArgs(name, []Value{port}, 1)
 	if err != nil {
 		return nil, err
@@ -123,7 +145,10 @@ func (i *Interp) udpBind(name string, addr, port Value, dual, reuse bool) (Value
 	if dual && family == syscall.AF_INET6 {
 		err = syscall.SetsockoptInt(fd, ipprotoIPv6, ipv6V6only, 0)
 	}
-	if err == nil && reuse {
+	if err == nil && reuse == reuseShared {
+		err = syscall.SetsockoptInt(fd, solSocket, syscall.SO_REUSEADDR, 1)
+	}
+	if err == nil && reuse != reuseNone {
 		err = syscall.SetsockoptInt(fd, solSocket, soReusePort, 1)
 	}
 	if err == nil {

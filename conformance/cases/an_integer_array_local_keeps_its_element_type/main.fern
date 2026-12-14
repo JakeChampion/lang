@@ -1,0 +1,23 @@
+// A branch settles an integer literal array local to a wider integer type.
+// A float branch or a float place does not make it a float array.
+
+function wide(c: boolean): i64 {
+  let p = [5];
+  let q = if (c) { [3000000000] } else { p };
+  return q[0] * 2 + p[0];
+}
+
+function floats(c: boolean): f32 {
+  let q: f32[] = if (c) { [3.5] } else { [2] };
+  return q[0];
+}
+
+function main(): void {
+  print(wide(true));
+  print(wide(false));
+  print(floats(true));
+  print(floats(false));
+  let p = [5];
+  let r: i64[] = match (p.len()) { 1 => p, _ => [3000000000] };
+  print(r[0] * 1000000000);
+}

@@ -1,0 +1,22 @@
+function apply[T](f: () => T): T {
+  return f();
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): void {
+  let a: f32 = apply(() => id(0.1));
+  let b: f32 = 0.1;
+  print(a == b);
+  let c = apply(() => id(2.5));
+  let d: f32 = c;
+  print(d);
+  let e: f32 = apply(() => -id(1.5));
+  print(e);
+  let g: f32 = apply(() => 1.0 + id(2.5));
+  print(g);
+  let h = apply(() => id(0.1));
+  print(h);
+}
