@@ -197,10 +197,12 @@ into a container or box, stored into a cell or map, handed to a callee's
 counted slot, or used as the base of a record update, which reuses its box)
 is counted, and the caller hands over a unit the callee releases. A parameter
 the frame only reads stays borrowed, because a retain and a release on a value
-that cannot outlive the call would cancel. A value that the frame takes apart
-is consumed too when the frame can build a variant of the same type after
-it (`ownership.reusable`): its box can then supply the construction, and a box
-that the frame does not own cannot. A construction that only runs before the
+that cannot outlive the call would cancel. The frame also consumes a value that it
+takes apart when it can build a record or a variant of that type later
+(`ownership.reusable`). Its box can then supply the construction, and a box
+that the frame does not own cannot. Thus a method
+that rebuilds its receiver with one field changed updates the box in place
+for a caller that gives the receiver away (`TestSelfHostOwnsARecordItCanReuse`). A construction that only runs before the
 value is taken apart, or on another path, is no reason to consume it. A part
 that leaves the frame consumes the parameter it was read from only while
 that slot is eager (below). A part is a field, an element or a payload read,

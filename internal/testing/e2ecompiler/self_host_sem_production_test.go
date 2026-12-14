@@ -6490,8 +6490,9 @@ function main(): i32 {
 }
 `
 
-// Each call of bound makes the two records and no copy of heads: 2 for each
-// of the 101 calls, and the 6 of main and of the first append.
+// The call in other keeps its record, so that call copies it. Each call of
+// the loop gives its record away. There the two boxes supply the two new
+// records, and heads is not copied.
 const semNestedFieldGrowSource = `
 struct Ix { heads: i32[], count: i32 }
 struct L { names: i32[], by: Ix }
@@ -6513,7 +6514,9 @@ function main(): i32 {
 }
 `
 
-// As semNestedFieldGrowSource, but a callee that is not spliced does the write.
+// As semNestedFieldGrowSource, but a method of the inner record does the
+// write. The loop supplies the outer record from its box and copies the inner
+// record.
 const semHandedFieldGrowSource = `
 struct Ix { heads: i32[], count: i32 }
 struct L { names: i32[], by: Ix }
@@ -6718,8 +6721,8 @@ func TestSelfHostSemanticAllocationCounts(t *testing.T) {
 		{"a-tuple-element-is-taken-past-a-later-sibling-read", 2, semTupleElementTakeSource},
 		{"a-destructured-element-is-taken-past-a-later-sibling-read", 2, semTupleDestructureTakeSource},
 		{"a-field-is-taken-past-a-sibling-read-in-a-later-block", 3, semSpreadTwoWithsSource},
-		{"a-grow-through-two-records-of-a-borrowed-parameter", 208, semNestedFieldGrowSource},
-		{"a-record-field-handed-to-a-callee-that-grows-it", 208, semHandedFieldGrowSource},
+		{"a-grow-through-two-records-of-a-borrowed-parameter", 10, semNestedFieldGrowSource},
+		{"a-record-field-handed-to-a-callee-that-grows-it", 109, semHandedFieldGrowSource},
 		{"a-field-grows-past-a-live-read-of-another-field", 208, semGrowPastSiblingReadSource},
 	} {
 		t.Run(prog.name, func(t *testing.T) {

@@ -580,13 +580,14 @@ function carried_values(f: ssasem.Func, name: string, a: ssasem.Analysis, rows: 
 }
 
 // A value that the function takes apart is carried when the function can
-// build a variant of the same type after it: the box of the value can then
-// supply the construction, and a box that the frame does not own cannot.
+// build a record or a variant of the same type after it: the box of the value
+// can then supply the construction, and a box that the frame does not own
+// cannot.
 function reusable(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, fr: Frame): boolean[] {
   let built: typeinfo.Type[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssasem.variant_new() && ins.args.len() > 0 && ins.result >= 0 && !type_listed(built, f.values[ins.result])) {
+      if (constructs(ins) && ins.result >= 0 && !type_listed(built, f.values[ins.result])) {
         built = built.append(f.values[ins.result]);
       }
     }
@@ -594,18 +595,38 @@ function reusable(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, fr: Fr
   if (built.len() == 0) {
     return out;
   }
+  // The built type of each value that is taken apart and not carried yet:
+  // -1 before the value is seen, and -2 for a type that nothing builds.
+  let taken = util.minus_ones(f.graph.nvals);
+  let wanted = __alloc_bool(built.len());
+  let any = false;
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (takes_apart(ins) && !out[ins.args[0]] && taken[ins.args[0]] < 0) {
+        let k = type_index(built, f.values[ins.args[0]]);
+        taken = taken.with(ins.args[0], if (k >= 0) { k } else { -2 });
+        if (k >= 0) {
+          wanted = wanted.with(k, true);
+          any = true;
+        }
+      }
+    }
+  }
+  if (!any) {
+    return out;
+  }
   let pos = ssa.block_positions(f.graph);
   let preds = block_preds(f.graph, pos);
   let before: boolean[][] = [];
-  for t in built {
-    before = before.append(reaches_build(f, pos, preds, t));
+  for k in 0..built.len() {
+    before = before.append(if (wanted[k]) { reaches_build(f, pos, preds, built[k]) } else { [] });
   }
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
     for at in 0..b.insts.len() {
       let ins = b.insts[at];
-      if (ins.kind_tag == ssasem.variant_get() && ins.args.len() == 1 && !out[ins.args[0]]) {
-        let k = type_index(built, f.values[ins.args[0]]);
+      if (takes_apart(ins) && !out[ins.args[0]]) {
+        let k = taken[ins.args[0]];
         if (k >= 0 && builds_after(f, pos, before[k], built[k], bi, at)) {
           out = carry_out(out, f, a, fr, ins.args[0], false);
         }
@@ -628,8 +649,16 @@ function type_listed(ts: typeinfo.Type[], t: typeinfo.Type): boolean {
   return type_index(ts, t) >= 0;
 }
 
+function constructs(ins: ssa.SInst): boolean {
+  return (ins.kind_tag == ssasem.variant_new() || ins.kind_tag == ssasem.record_new()) && ins.args.len() > 0;
+}
+
+function takes_apart(ins: ssa.SInst): boolean {
+  return (ins.kind_tag == ssasem.variant_get() || ins.kind_tag == ssasem.record_get()) && ins.args.len() == 1;
+}
+
 function builds(ins: ssa.SInst, f: ssasem.Func, t: typeinfo.Type): boolean {
-  return ins.kind_tag == ssasem.variant_new() && ins.args.len() > 0 && ins.result >= 0 && semtypes.equal(f.values[ins.result], t);
+  return constructs(ins) && ins.result >= 0 && semtypes.equal(f.values[ins.result], t);
 }
 
 // The predecessors of each block, by block index.
