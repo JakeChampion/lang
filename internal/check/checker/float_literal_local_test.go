@@ -759,3 +759,33 @@ func TestLambdaResultFollowsAGenericCall(t *testing.T) {
 		})
 	}
 }
+
+func TestLambdaLiteralResultFollowsTheCall(t *testing.T) {
+	const pre = "function apply[T](f: () => T): T { return f(); }\nfunction pick[T](a: T, f: () => T): T { return f(); }\nfunction take(x: u8): u8 { return x; }\nfunction run(f: () => u8): u8 { return f(); }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"typed destination", "let y: u8 = apply(() => 3); print(y);", ""},
+		{"untyped local", "let z = apply(() => 3); let y: u8 = z; print(y);", ""},
+		{"parameter", "print(take(apply(() => 4)));", ""},
+		{"function-typed parameter", "print(run(() => 3));", ""},
+		{"block body", "let y: u8 = apply(() => { return 3; }); print(y);", ""},
+		{"two returns", "let y: u8 = apply(() => { if (true) { return 3; } return 4; }); print(y);", ""},
+		{"beside a typed argument", "let x: u8 = 1; let y = pick(x, () => 3); print(y);", ""},
+		{"float literal", "let y: f32 = apply(() => 2.5); print(y);", ""},
+		{"wide literal", "let y: i64 = apply(() => 5000000000); print(y);", ""},
+		{"untyped wide literal", "let y = apply(() => 5000000000); print(y);", ""},
+		{"wide sum", "let y: i64 = apply(() => 3 + 5000000000); print(y);", ""},
+		{"out of range", "let y: u8 = apply(() => 300); print(y);", "E047"},
+		{"function-typed parameter out of range", "print(run(() => 300));", "E047"},
+		{"beside a typed argument out of range", "let x: u8 = 1; let y = pick(x, () => 300); print(y);", "E047"},
+		{"lambda value that no call takes", "let f = () => 3; let y: u8 = f(); print(y);", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

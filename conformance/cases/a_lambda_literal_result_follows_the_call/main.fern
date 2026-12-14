@@ -1,0 +1,36 @@
+function apply[T](f: () => T): T {
+  return f();
+}
+
+function pick[T](a: T, f: () => T): T {
+  return f();
+}
+
+function take(x: u8): u8 {
+  return x;
+}
+
+function run(f: () => u8): u8 {
+  return f();
+}
+
+function main(): void {
+  let y: u8 = apply(() => 250);
+  print(y + 5);
+  let z = apply(() => 3);
+  let w: i64 = z;
+  print(w + 5000000000);
+  print(take(apply(() => 4)));
+  let r = run(() => {
+    if (y > 100) {
+      return 254;
+    }
+    return 1;
+  });
+  print(r + 1);
+  let x: u8 = 1;
+  let a = pick(x, () => 254);
+  print(a + 1);
+  let f: f32 = apply(() => 2.5);
+  print(f);
+}

@@ -42223,6 +42223,10 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       let common = binary_numeric_join(b, lt, rt);
       left = widen_binary_operand(left, lt, common, b.line, b.col);
       right = widen_binary_operand(right, rt, common, b.line, b.col);
+      if (int_literal_tree(b.left) && int_literal_tree(b.right)) {
+        left = widen_literal_operand(left, lt, common);
+        right = widen_literal_operand(right, rt, common);
+      }
       let bt = rt;
       if (b.op != "__named_arg") {
         bt = binary_result_type(b, lt, rt, s);
@@ -44725,6 +44729,9 @@ const LIT_GENERATED_LOCAL: i32 = 2;
 
 const LIT_RANGE_SITE: i32 = 3;
 
+// The literal result of a lambda argument, at the position of the lambda.
+const LIT_LAMBDA_RESULT: i32 = 4;
+
 struct LitBindingSite { name: string, kind: i32, position: i64, range_line: i32 }
 
 struct LitBindingIndex { sites: LitBindingSite[], heads: i32[], next: i32[] }
@@ -45534,7 +45541,7 @@ function lit_lambda_type(e: ast.Expr, t: typeinfo.Type, s: Scope, keys: LitBindi
   if (lm.ret_type.len() > 0) {
     return t;
   }
-  let ids = lit_return_ids(lm.body, lambda_body_scope(lm, s), keys, []);
+  let ids = lit_lambda_ids(lm, s, keys);
   if (ids.len() == 0) {
     return t;
   }
@@ -45838,7 +45845,7 @@ function lit_func_group(e: ast.Expr, s: Scope): i32 {
   if (lm.ret_type.len() > 0) {
     return -1;
   }
-  let ids = lit_return_ids(lm.body, lambda_body_scope(lm, s), s.lit_keys, []);
+  let ids = lit_lambda_ids(lm, s, s.lit_keys);
   if (ids.len() == 0) {
     return -1;
   }
@@ -45857,12 +45864,92 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     return st;
   };
   let out = st;
+  let pts: typeinfo.Type[] = [];
   for a in c.args {
-    if let ast.ExprLambda(lm) = a {
+    if let ast.ExprLambda(_) = a {
+      pts = s.call_param_types(c);
+    }
+  }
+  for k in 0..c.args.len() {
+    if let ast.ExprLambda(lm) = c.args[k] {
       out = lit_lambda_open(lm, s, out);
+      if (k < pts.len() && is_func_type(pts[k])) {
+        out = lit_lambda_literal_result(lm, s, out);
+      }
     }
   }
   return out;
+}
+
+function lit_lambda_site(lm: ast.ExprLambda): LitBindingSite {
+  return LitBindingSite { name: "", kind: LIT_LAMBDA_RESULT, position: source_position(lm.line, lm.col), range_line: 0 };
+}
+
+// lit_lambda_literal_result gives a group of its own to the result of the
+// lambda argument lm when each of its returns is a literal tree. The result
+// then follows the type the call settles, and the rewrite writes it as the
+// result type of lm.
+function lit_lambda_literal_result(lm: ast.ExprLambda, s: Scope, st: LitInfer): LitInfer {
+  if (lm.ret_type.len() > 0 || lit_lambda_ids(lm, s, st.keys).len() > 0 || !lit_literal_returns(lm.body)) {
+    return st;
+  }
+  let k = st.parent.len();
+  st = lit_new(st, lit_lambda_site(lm));
+  if (body_leaf_any(lm.body, float_literal_tree)) {
+    st = LitInfer { ...st, width: st.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
+  }
+  return st;
+}
+
+// lit_literal_returns is true when stmts return a value and each value they
+// return is an integer or a float literal tree that is not wide.
+function lit_literal_returns(stmts: ast.Stmt[]): boolean {
+  let values = lit_returned_values(stmts, []);
+  for v in values {
+    if (!int_literal_tree(v) && !float_literal_tree(v) || wide_int_tree(v)) {
+      return false;
+    }
+  }
+  return values.len() > 0;
+}
+
+// lit_returned_values is the values that stmts return, in the statements
+// that lit_return_ids reads.
+function lit_returned_values(stmts: ast.Stmt[], own out: ast.Expr[]): ast.Expr[] {
+  for stmt in stmts {
+    if let ast.StmtReturn(r) = stmt {
+      out = out.append(r.value);
+    } else if let ast.StmtIf(f) = stmt {
+      out = lit_returned_values(f.else_body, lit_returned_values(f.then_body, out));
+    } else if let ast.StmtWhile(w) = stmt {
+      out = lit_returned_values(w.body, out);
+    } else if let ast.StmtFor(fr) = stmt {
+      out = lit_returned_values(fr.body, out);
+    } else if let ast.StmtMatch(m) = stmt {
+      for arm in m.arms {
+        out = lit_returned_values(arm.body, out);
+      }
+    }
+  }
+  return out;
+}
+
+// lit_lambda_ids is the literal groups of the result of lm: the groups its
+// returns read, or the group of its literal result.
+function lit_lambda_ids(lm: ast.ExprLambda, s: Scope, keys: LitBindingSite[]): i32[] {
+  let ids = lit_return_ids(lm.body, lambda_body_scope(lm, s), keys, []);
+  if (ids.len() > 0) {
+    return ids;
+  }
+  let site = lit_lambda_site(lm);
+  let k = keys.len() - 1;
+  while (k >= 0) {
+    if (lit_site_eq(keys[k], site)) {
+      return [k];
+    }
+    k -= 1;
+  }
+  return ids;
 }
 
 // lit_element_id is the literal id of a tuple part or an element of a literal
@@ -49025,7 +49112,7 @@ function lit_lambda(lm: ast.ExprLambda, s: Scope, st: LitInfer): LitInfer {
   if (lm.ret_type.len() > 0) {
     return out;
   }
-  return lit_settle_ids(out, lit_return_ids(lm.body, lambda_body_scope(lm, s), out.keys, []));
+  return lit_settle_ids(out, lit_lambda_ids(lm, s, out.keys));
 }
 
 // lit_settle_ids gives the open literal group of ids its default width.
@@ -49698,9 +49785,13 @@ function lit_rewrites(st: LitInfer): LitRewrite {
     ot = ot.append(st.wtags[wi]);
   }
   let bindings = lit_binding_index(ok);
+  let lambdas = false;
+  for site in ok {
+    lambdas = lambdas || site.kind == LIT_LAMBDA_RESULT;
+  }
   if (st.cargs.len() == 0 && st.eargs.len() == 0 && st.pargs.len() == 0 && st.fkeys.len() == 0 && st.xkeys.len() == 0) {
     let empty = LitExprIndex { sites: st.cargs, heads: [], next: [] };
-    return LitRewrite { has_exprs: false, keys: bindings, tags: ot, cargs: empty, ctags: st.ctags, fkeys: empty, ftags: st.ftags, pargs: empty, ptypes: st.ptypes, xkeys: empty, xexprs: st.xexprs };
+    return LitRewrite { has_exprs: lambdas, keys: bindings, tags: ot, cargs: empty, ctags: st.ctags, fkeys: empty, ftags: st.ftags, pargs: empty, ptypes: st.ptypes, xkeys: empty, xexprs: st.xexprs };
   }
   let call_keys = st.cargs;
   let call_tags = st.ctags;
@@ -49717,7 +49808,7 @@ function lit_rewrites(st: LitInfer): LitRewrite {
   for pt in st.ptypes {
     ptypes = ptypes.append(lit_typed_type(pt, st, false));
   }
-  return LitRewrite { has_exprs: ck.sites.len() > 0 || fk.sites.len() > 0 || st.pargs.len() > 0 || st.xkeys.len() > 0, keys: bindings, tags: ot, cargs: ck, ctags: ct, fkeys: fk, ftags: ft, pargs: lit_expr_index(st.pargs), ptypes: ptypes, xkeys: lit_expr_index(st.xkeys), xexprs: st.xexprs };
+  return LitRewrite { has_exprs: lambdas || ck.sites.len() > 0 || fk.sites.len() > 0 || st.pargs.len() > 0 || st.xkeys.len() > 0, keys: bindings, tags: ot, cargs: ck, ctags: ct, fkeys: fk, ftags: ft, pargs: lit_expr_index(st.pargs), ptypes: ptypes, xkeys: lit_expr_index(st.xkeys), xexprs: st.xexprs };
 }
 
 // The first occurrence owns the tag. Conflicting demands suppress the site.
@@ -49815,6 +49906,13 @@ function lit_rewrite_expr(e: ast.Expr, rw: LitRewrite): (ast.Expr, LitRewrite, b
     let at = rw.fkeys.find_from(key, rw.fkeys.first(key.position));
     if (at >= 0) {
       return (lit_float_read(e, parser.parse_type_ref(rw.ftags[at])), rw, true);
+    }
+  }
+  if let ast.ExprLambda(lm) = e {
+    let at = if (lm.ret_type.len() == 0) { rw.keys.find(lit_lambda_site(lm)) } else { -1 };
+    if (at >= 0) {
+      let (body, ba) = astwalk.map_stmts_where(lm.body, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
+      return (ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: rw.tags[at], body: body }), rw, true);
     }
   }
   if (rw.cargs.sites.len() == 0 && rw.pargs.sites.len() == 0) {
@@ -49932,11 +50030,24 @@ function lit_scan_expr(e: ast.Expr, own sc: LitScan): LitScan {
         return LitScan { ...sc, found: true };
       }
     }
-    if (lit_array_rooted(e) || empty_array_rooted(e)) {
+    if (lit_array_rooted(e) || empty_array_rooted(e) || lit_any_literal_lambda(c.args)) {
       return LitScan { ...sc, found: true };
     }
   }
   return sc;
+}
+
+// lit_any_literal_lambda is true when an argument is a lambda with no
+// written result type whose returns are all literal trees.
+function lit_any_literal_lambda(args: ast.Expr[]): boolean {
+  for a in args {
+    if let ast.ExprLambda(lm) = a {
+      if (lm.ret_type.len() == 0 && lit_literal_returns(lm.body)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // literal_branch is true for a value `if`, `match` or block with a branch
@@ -50249,6 +50360,15 @@ function binary_numeric_join(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.
     return int_result(lt, rt, b.left, b.right);
   }
   return scalar_numeric_join(lt, rt);
+}
+
+// widen_literal_operand writes the type to on the literal tree e, an operand
+// beside another literal that the join widens, as in `3 + 5000000000`.
+function widen_literal_operand(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type): ast.Expr {
+  if (is_integer(to) && !type_eq(from, to) && typeinfo.lossless_widen(from, to)) {
+    return literals.settle_int_tree(e, type_to_irtag(to));
+  }
+  return e;
 }
 
 function widen_binary_operand(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, line: i32, col: i32): ast.Expr {

@@ -255,6 +255,8 @@ func TestLambdaFollowsItsLiteralLocalInRecheck(t *testing.T) {
 		{"typed argument after a tuple literal", "function pick[T](a: T, b: T): T { return b; }\nfunction main(): void { let t: (i64, u8) = (1, 2); let c = pick((2, 3), t); print(c.0); }\n"},
 		{"lambda body local of a generic call", "function apply[T](f: () => T): T { return f(); }\nfunction main(): void { let z = apply(() => { let m = 3; return m; }); let y: u8 = z; print(y); }\n"},
 		{"lambda beside a typed argument", "function pick[T](a: T, f: () => T): T { return f(); }\nfunction main(): void { let x: u8 = 1; let m = 3; let y = pick(x, () => m); print(y); }\n"},
+		{"literal lambda result of a generic call", "function apply[T](f: () => T): T { return f(); }\nfunction main(): void { let z = apply(() => 3); let y: u8 = z; print(y); }\n"},
+		{"literal lambda beside a typed argument", "function pick[T](a: T, f: () => T): T { return f(); }\nfunction main(): void { let x: u8 = 1; let y = pick(x, () => 3); print(y); }\n"},
 		{"typed argument before a struct literal", "struct Box[T] { v: T }\nfunction pick[T](a: T, b: T): T { return b; }\nfunction main(): void { let t: Box[i64] = Box { v: 1 }; let c = pick(t, Box { v: 2 }); print(c.v); }\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

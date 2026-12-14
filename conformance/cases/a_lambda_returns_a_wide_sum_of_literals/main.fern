@@ -1,0 +1,16 @@
+function apply[T](f: () => T): T {
+  return f();
+}
+
+function run(f: () => i64): i64 {
+  return f();
+}
+
+function main(): void {
+  print(run(() => 3 + 5000000000));
+  let y = apply(() => 3 + 5000000000);
+  print(y);
+  let f = () => 2 * 5000000000 - 1;
+  let g = f;
+  print(g());
+}

@@ -1232,14 +1232,15 @@ func (c *checker) lookupLitDecl(name string, s *scope) *ast.Var {
 func (c *checker) fixLitLocal(ll *litLocal, w ast.NumberType, pos ast.Position) {
 	w = ast.NumberType{Width: w.Width, Signed: w.Signed}
 	if ll.fixed {
-		if !ast.Equal(ll.width, w) {
+		if !ast.Equal(ll.width, w) && ll.decl != nil {
 			c.errfCode(pos, "E003", "cannot use %q as %s: its type was already inferred as %s", ll.decl.Name, w, ll.width)
 		}
 		return
 	}
 	ll.fixed = true
 	ll.width = w
-	if ll.path != nil {
+	if ll.decl == nil {
+	} else if ll.path != nil {
 		c.retypeLitPath(ll, w)
 	} else if ll.arg >= 0 {
 		if et, ok := ll.decl.Type.(ast.EnumType); ok {
@@ -1282,6 +1283,13 @@ func (c *checker) fixLitFloat(ll *litLocal, w ast.FloatType) {
 	ll.fixed = true
 	ll.fwidth = ast.FloatType{Width: w.Width}
 	var nt ast.Type = ll.fwidth
+	if ll.decl == nil {
+		for _, f := range ll.onFloatFix {
+			f(ll.fwidth)
+		}
+		ll.onFloatFix = nil
+		return
+	}
 	if ll.arg >= 0 {
 		name, current := literalNominalArgs(ll.decl.Type)
 		args := append([]ast.Type(nil), current...)
@@ -2273,6 +2281,47 @@ func (c *checker) openLitReturn(fn *ast.FuncDecl) (*litLocal, []ast.Expr) {
 	return locals[0], vals
 }
 
+// openLiteralReturn gives a group of its own to the literal result of the
+// lambda n, an argument at a parameter of function type, when each of its
+// returns is a literal tree that is not wide. The result then follows the
+// type the call settles.
+func (c *checker) openLiteralReturn(n *ast.Lambda, fn *ast.FuncDecl) (*litLocal, []ast.Expr) {
+	nt, isInt := fn.ReturnType.(ast.NumberType)
+	ft, isFloat := fn.ReturnType.(ast.FloatType)
+	if !c.litFuncArgs[n] || !(isInt && nt.Polymorphic || isFloat && ft.Polymorphic) {
+		return nil, nil
+	}
+	var vals []ast.Expr
+	literal := true
+	ast.Walk(fn.Body, func(nd ast.Node) bool {
+		switch x := nd.(type) {
+		case *ast.Lambda, *ast.FuncDecl:
+			return false
+		case *ast.Return:
+			if x.Value == nil {
+				return true
+			}
+			var locals []*litLocal
+			var ok bool
+			if isFloat {
+				locals, ok = c.litFloatTreeLocals(x.Value, nil)
+			} else {
+				locals, ok = c.litTreeLocals(x.Value, nil)
+			}
+			if ok && len(locals) == 0 && (isFloat || c.polymorphicIntDefault(x.Value).Width != 64) {
+				vals = append(vals, x.Value)
+			} else {
+				literal = false
+			}
+		}
+		return true
+	})
+	if !literal || len(vals) == 0 {
+		return nil, nil
+	}
+	return &litLocal{arg: -1, float: isFloat}, vals
+}
+
 // followLitReturn gives the lambda signature sig, and the returned values,
 // the width that the group ll gets. A call of the lambda reads the group.
 func (c *checker) followLitReturn(ll *litLocal, vals []ast.Expr, sig *ast.FuncType, set func(ast.Type)) {
@@ -2344,6 +2393,14 @@ func (c *checker) funcParamAt(n *ast.Call, s *scope, i int) bool {
 	}
 	_, isFunc := ft.Params[i].(*ast.FuncType)
 	return isFunc
+}
+
+// noteLitFuncArg records a, an argument at a parameter of function type.
+func (c *checker) noteLitFuncArg(a ast.Expr) {
+	if c.litFuncArgs == nil {
+		c.litFuncArgs = map[ast.Expr]bool{}
+	}
+	c.litFuncArgs[a] = true
 }
 
 // keepLitFuncValueFor keeps the lambda value e open when its destination

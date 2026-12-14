@@ -6045,6 +6045,8 @@ type checker struct {
 	// litFuncValues holds the literal group of the result of a lambda value:
 	// the lambda, or a name that holds it.
 	litFuncValues map[ast.Expr]*litLocal
+	// litFuncArgs holds the arguments at parameters of function type.
+	litFuncArgs map[ast.Expr]bool
 	// litFuncKeep holds the lambda values whose open literal result a let,
 	// a call or an argument follows. Any other use settles the result.
 	litFuncKeep map[ast.Expr]bool
@@ -13935,6 +13937,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		for i, a := range n.Args {
 			if c.funcParamAt(n, s, i) {
 				c.keepLitFuncValue(a)
+				c.noteLitFuncArg(a)
 			}
 		}
 		defer c.settleLitFuncArgs(n)
@@ -15356,6 +15359,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if n.ReturnUnannotated {
 			c.inferReturnType(synth, lamRets)
 			if openResult, openVals = c.openLitReturn(synth); openResult == nil {
+				openResult, openVals = c.openLiteralReturn(n, synth)
+			}
+			if openResult == nil {
 				c.settleLitReturns(synth)
 				c.settleLiteralResult(synth)
 			}
