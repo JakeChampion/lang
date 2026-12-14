@@ -548,6 +548,10 @@ func TestLambdaFollowsItsLiteralLocal(t *testing.T) {
 		{"argument of a wrapping call", wrap, "let n = 1; let h = wrap(() => n); let y: u8 = h();", "E003"},
 		{"float tree follows the local", "", "let n = 0.5; let f = () => n * 2.0; let y: f32 = f(); let k: f64 = n; print(y);", ""},
 		{"float tree after the local settles", "", "let n = 0.5; let f = () => -n + 1.0; let k: f64 = n; let y: f32 = f();", "E003"},
+		{"lambda local of the body", "", "let n = 1; let g = () => { let f = () => n; return f(); }; let y: u8 = g(); print(y);", ""},
+		{"computed local of the body", "", "let n = 1; let g = () => { let m = n + 1; return m * 2; }; let y: u8 = g(); print(y);", ""},
+		{"literal local of the body", "", "let g = () => { let m = 3; return m; }; let y: u8 = g(); print(y);", ""},
+		{"literal local of the body out of range", "", "let g = () => { let m = 300; return m; }; let y: u8 = g(); print(y);", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, test.pre+"function main(): void { "+test.body+" }\n")
