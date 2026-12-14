@@ -4,6 +4,7 @@ import "std/hex";
 import "std/i32";
 import "std/net";
 import "std/option";
+import "std/result";
 import "../endpoint";
 import "../invite";
 import "../link";
@@ -15,8 +16,9 @@ import "../session";
 pub struct Settings { address: net.IpAddr, port: i32, secret: u8[], host_key: u8[] }
 
 // The settings from their texts: an IP address, a port from 1 to 65535,
-// and the pairing secret as 64 hexadecimal digits. The error tells which
-// text is not valid.
+// and the pairing secret as 64 hexadecimal digits. An empty secret gives
+// settings with no secret, for a host that the client keeps. The error
+// tells which text is not valid.
 pub function parse(address: string, port: string, secret: string): Result[Settings, string] {
   let Ok(ip) = net.ip_parse(address) else {
     return Err("the address of the host is not valid");
@@ -30,7 +32,7 @@ pub function parse(address: string, port: string, secret: string): Result[Settin
   let Ok(bytes) = hex.decode(secret) else {
     return Err("the pairing secret is not valid");
   };
-  if (bytes.len() != session.KEY_LEN) {
+  if (bytes.len() != session.KEY_LEN && secret != "") {
     return Err("the pairing secret is not valid");
   }
   return Ok(Settings { address: ip, port: number, secret: bytes, host_key: [] });
@@ -63,16 +65,43 @@ pub function (s: Settings) expects(key: [u8]): boolean {
   return true;
 }
 
-// Starts a pairing with the host. `key` is the private key of this client.
-pub function pair(s: Settings, key: [u8]): Result[endpoint.ClientEnd, string] {
+// How the client connects to the host.
+pub enum Plan {
+  // A pairing with the secret of the settings.
+  Pair,
+  // A connection with no secret to a host that has this public key.
+  Known(u8[]),
+}
+
+// The plan to try when a session of the plan `p` ended before it opened,
+// or None. A host that does not keep the key of the client refuses it, so
+// the client pairs again when it has a secret.
+pub function (s: Settings) retry(p: Plan): Option[Plan] {
+  return match (p) {
+    Known(_) => if (s.secret.len() > 0) { Some(Pair) } else { None },
+    Pair => None,
+  };
+}
+
+function opening(id: session.Identity, s: Settings, p: Plan): Result[session.Opening, string] {
+  return match (p) {
+    Pair => session.client_pair(id, s.secret).map_err((e: session.SessionError): string => "the pairing secret is not valid"),
+    Known(host) => session.client_known(id, host).map_err((e: session.SessionError): string => "the kept key of the host is not valid"),
+  };
+}
+
+// Starts a session with the host. `key` is the private key of this client.
+pub function connect(s: Settings, key: [u8], p: Plan): Result[endpoint.ClientEnd, string] {
   let Ok(id) = session.identity(key) else {
     return Err("the key of this client is not valid");
   };
-  let Ok(opening) = session.client_pair(id, s.secret) else {
-    return Err("the pairing secret is not valid");
+  let o = opening(id, s, p)?;
+  let kind = match (p) {
+    Pair => session.PAIR,
+    Known(_) => session.KNOWN,
   };
   let Some(l) = link.dial(s.address, s.port) else {
     return Err("no connection to the host");
   };
-  return Ok(endpoint.client_end(peer.client(l, session.PAIR, opening)));
+  return Ok(endpoint.client_end(peer.client(l, kind, o)));
 }

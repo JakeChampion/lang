@@ -183,6 +183,13 @@ pub function (own p: Peer) send(message: [u8]): (Peer, boolean) {
   return (Peer { link: sent, stage: Open(next), kind: kind, error: error }, ok);
 }
 
+// Ends the session at once. The link stays open until `close`.
+pub function (own p: Peer) stop(): Peer {
+  let kind = p.kind;
+  let error = p.error;
+  return Peer { link: p.link.stop(), stage: Ended, kind: kind, error: error };
+}
+
 pub function (own p: Peer) close(): void {
   p.link.close();
 }
