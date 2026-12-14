@@ -1807,6 +1807,7 @@ func New() *Interp {
 	i.Builtins["udp_multicast"] = &Builtin{Fn: builtinUdpMulticast}
 	i.Builtins["udp_bind"] = &Builtin{Fn: builtinUdpBind}
 	i.Builtins["udp_bind_with"] = &Builtin{Fn: builtinUdpBindWith}
+	i.Builtins["udp_bind_shared"] = &Builtin{Fn: builtinUdpBindShared}
 	i.Builtins["udp_connect"] = &Builtin{Fn: builtinUdpConnect}
 	i.Builtins["udp_sendto"] = &Builtin{Fn: builtinUdpSendto}
 	i.Builtins["udp_sendto_bytes"] = &Builtin{Fn: builtinUdpSendtoBytes}

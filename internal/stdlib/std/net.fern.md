@@ -1740,6 +1740,16 @@ pub function udp_socket_with(addr: SocketAddr, reuse_port: boolean): Result[Sock
   return __socket_open(udp_bind_with(addr.ip.bytes(), addr.port, reuse_port));
 }
 
+// Opens a UDP socket like udp_socket_with with `reuse_port`, and also sets
+// SO_REUSEADDR. Then a socket of another user, or one with only SO_REUSEADDR,
+// can also bind the port. Use it for a multicast group that other programs
+// also receive, such as mDNS on port 5353. Each socket on the port gets each
+// multicast datagram. Do not use it for a server port: on Linux a process of
+// any user can then bind the port and receive a part of its unicast datagrams.
+pub function udp_socket_shared(addr: SocketAddr): Result[Socket, NetError] {
+  return __socket_open(udp_bind_shared(addr.ip.bytes(), addr.port));
+}
+
 pub function set_peer(sock: Socket, peer: SocketAddr): Result[void, NetError] {
   return __socket_result(udp_connect(sock, peer.ip.bytes(), peer.port));
 }
