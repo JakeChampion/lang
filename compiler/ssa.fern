@@ -5251,16 +5251,12 @@ pub function inline_eq_bytes(text: string): i32 {
 pub struct EqChunk { at: i32, width: i32, value: i64 }
 
 // The compares that test the first `n` bytes of `text`, each of at most
-// `widest` bytes. A width is a power of two, and 2 only when `halves` is
-// set. The last compare overlaps the one before it when the widths do not
-// fill `n` exactly.
-pub function eq_chunks(text: string, n: i32, widest: i32, halves: boolean): EqChunk[] {
+// `widest` bytes. A width is a power of two. The last compare overlaps the
+// one before it when the widths do not fill `n` exactly.
+pub function eq_chunks(text: string, n: i32, widest: i32): EqChunk[] {
   let w = widest;
   while (w > n && w > 1) {
     w /= 2;
-  }
-  if (w == 2 && !halves) {
-    w = 1;
   }
   let out: EqChunk[] = [];
   let at = 0;

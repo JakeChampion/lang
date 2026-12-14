@@ -3747,6 +3747,11 @@ function ssa_half(s: asmcore.EmitState, op: string, reg: string, base: string, o
   if (off >= 0 && off % 2 == 0 && off / 2 <= 4095) {
     return s.write("    " + op + " " + reg + ", [" + base + ", #" + util.i32_to_string(off) + "]\n");
   }
+  // The unscaled form takes an odd or a negative offset from -256 to 255.
+  if (off >= -256 && off <= 255) {
+    let unscaled = if (op == "ldrh") { "ldurh" } else if (op == "ldrsh") { "ldursh" } else { "sturh" };
+    return s.write("    " + unscaled + " " + reg + ", [" + base + ", #" + util.i32_to_string(off) + "]\n");
+  }
   let scratch = if (reg == "x17" || reg == "w17" || base == "x17") { "x16" } else { "x17" };
   s = s.write("    movz " + scratch + ", #" + util.i32_to_string(off & 65535) + "\n");
   if (off >> 16 != 0) {
@@ -3865,7 +3870,7 @@ function ssa_str_eq_test(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, ne: asmcor
   if (lit.other >= 0) {
     let other = if (lit.other == 0) { a } else { b };
     let nbytes = ssa.inline_eq_bytes(lit.text);
-    let chunks = ssa.eq_chunks(lit.text, nbytes, 8, false);
+    let chunks = ssa.eq_chunks(lit.text, nbytes, 8);
     // With `flags`, the last compare of an inline test needs no branch: the
     // test ends at `ne`.
     let last = if (flags && nbytes == lit.text.len()) { chunks.len() - 1 } else { chunks.len() };
@@ -3884,6 +3889,8 @@ function ssa_str_eq_test(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, ne: asmcor
       let c = chunks[k];
       if (c.width == 1) {
         s = if (c.at == 0) { ssa_ldrb0(s, "w7", "x6") } else { ssa_ldrb(s, "w7", "x6", c.at) };
+      } else if (c.width == 2) {
+        s = ssa_load16(s, false, "x7", "x6", c.at);
       } else {
         s = ssa_ldst(s, true, if (c.width == 8) { "x7" } else { "w7" }, "x6", c.at);
       }
