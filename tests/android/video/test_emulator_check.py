@@ -173,18 +173,25 @@ class NativeAvDiagnosticsTests(unittest.TestCase):
 
 class AudioCodecDiagnosticsTests(unittest.TestCase):
     @staticmethod
-    def log(implementation="Software", second="frames=20480 packets=20 lag=0 peak=2"):
+    def log(implementation="Software", second="frames=20480 packets=20 lag=0 peak=6 rms_milli=367"):
         return ("W/fern: videotest: audio codec name=c2.android.aac.decoder "
                 f"implementation={implementation} attempts=0\n"
                 "W/fern: videotest: audio codec format rate=48000 channels=2 encoding=2\n"
                 "W/fern: videotest: audio codec pass=1 frames=20480 packets=20 lag=0 peak=1 rms_milli=412\n"
-                f"W/fern: videotest: audio codec pass=2 {second} rms_milli=412\n")
+                f"W/fern: videotest: audio codec pass=2 {second}\n")
 
     def test_both_passes_match_the_native_decode(self):
         metrics = check.audio_codec_metrics(self.log())
         self.assertEqual(metrics["decoder"], "c2.android.aac.decoder")
         self.assertEqual([row["frames"] for row in metrics["passes"]], [20480, 20480])
-        self.assertEqual([row["peak"] for row in metrics["passes"]], [1, 2])
+        self.assertEqual([row["peak"] for row in metrics["passes"]], [1, 6])
+        self.assertEqual([row["rms_milli"] for row in metrics["passes"]], [412, 367])
+
+    def test_the_rms_limit_is_inclusive_and_the_peak_has_no_limit(self):
+        for second in ["frames=20480 packets=20 lag=0 peak=6 rms_milli=4618",
+                       "frames=20480 packets=20 lag=0 peak=200 rms_milli=367"]:
+            with self.subTest(second=second):
+                check.audio_codec_metrics(self.log(second=second))
 
     def test_any_implementation_class_is_recorded(self):
         for implementation in ("Software", "Hardware", "Unknown"):
@@ -208,8 +215,10 @@ class AudioCodecDiagnosticsTests(unittest.TestCase):
                 check.audio_codec_metrics(self.log().replace(before, after))
 
     def test_pcm_mismatch_or_misalignment_fails(self):
-        for second in ["frames=20480 packets=20 lag=0 peak=3", "frames=20480 packets=20 lag=1 peak=0",
-                       "frames=20480 packets=20 lag=-1024 peak=0", "frames=20480 packets=20 lag=0 peak=-1"]:
+        for second in ["frames=20480 packets=20 lag=0 peak=6 rms_milli=4619",
+                       "frames=20480 packets=20 lag=1 peak=0 rms_milli=0",
+                       "frames=20480 packets=20 lag=-1024 peak=0 rms_milli=0",
+                       "frames=20480 packets=20 lag=0 peak=-1 rms_milli=0"]:
             with self.subTest(second=second), self.assertRaises(AssertionError):
                 check.audio_codec_metrics(self.log(second=second))
 

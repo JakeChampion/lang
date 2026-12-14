@@ -1,0 +1,4 @@
+Box { v: Has(3) }
+Has(Box { v: "s" })
+true true true true
+false false
