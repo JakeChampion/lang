@@ -22,9 +22,13 @@ its handshake and its video decoder are Fern code.
 - `settings.fern` reads the settings of the connection and starts the
   session: a pairing, or a connection to a kept host.
 - `kept.fern` holds the record of the kept keys, and chooses between a
-  pairing and a connection with no secret.
+  pairing and a connection with no secret. It also finds a kept host among
+  the hosts that answer on the local network.
+- `beacon.fern` is a part of the emulator check. It announces a host for
+  the app.
 
-The four modules have no Android code, and their tests run on the host.
+`screen.fern`, `input.fern`, `settings.fern` and `kept.fern` have no Android
+code, and their tests run on the host.
 
 Build the APK and start it against a host on the computer that runs the
 emulator. The emulator reaches the 127.0.0.1 of that computer at 10.0.2.2:
@@ -53,6 +57,25 @@ adb shell am start -n dev.fern.remote/android.app.NativeActivity \
 ```
 
 The app does not read a QR code: a person copies the text of the invite.
+
+## Hosts on the local network
+
+With no `invite` and no `host` extra, the app asks the local network for
+hosts with multicast DNS (`../discovery.fern`). It holds a multicast lock
+for 1.5 seconds while it waits for the answers, so it needs the
+`CHANGE_WIFI_MULTICAST_STATE` permission. It connects with no secret to
+the newest kept host that answers, at the address and the port that the
+host announces now. Thus a host that moves to a new address on the local
+network stays a kept host. The app then keeps the new address.
+
+The app does not pair with a host that it finds: only an invite has the
+secret. When no kept host answers, the app shows the cause. Discovery is
+not authentication: the session checks the kept key of the host.
+
+```sh
+/tmp/remote_host 0.0.0.0 47611 $KEY $SECRET 0 "Office"
+adb shell am start -n dev.fern.remote/android.app.NativeActivity
+```
 
 For a phone, give the host the address of the computer on the local
 network in place of 127.0.0.1, and give the app the same address. These
@@ -107,8 +130,11 @@ it.
 the two Android ABIs. `emulator_check.py` drives the APK on the emulator of
 `.github/workflows/android.yml` against a host process on the runner, and
 `test_emulator_check.py` tests the assertions of that check. The check
-starts the app three times: with the wrong key of a host, with a pairing,
-and with the kept key. The check does not type with the keyboard of the
+starts the app four times: with the wrong key of a host, with a pairing,
+with the kept key, and with no host. For the last start, the check runs
+`beacon.fern` in the emulator, because multicast does not cross the link
+from the emulator to the runner. The beacon announces the host of the
+runner at 10.0.2.2. The check does not type with the keyboard of the
 phone: `adb shell input` cannot tap with three fingers, and
 `adb shell input text` sends key events, which the app gets before the
 field of the keyboard.
