@@ -1540,6 +1540,16 @@ function scalar_allocation_error(ins: ssa.SInst, f: Func, result: typeinfo.Type)
   return "scalar array allocation requires owned scalar elements";
 }
 
+// A reservation makes an empty array, so its elements can also be counted references.
+function reserve_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
+  if let typeinfo.TypeArray(a) = result {
+    if (!a.view && reference(a.elem)) {
+      return if (ins.args.len() == 1 && is_i32(f.values[ins.args[0]])) { "" } else { "scalar array allocation count type" };
+    }
+  }
+  return scalar_allocation_error(ins, f, result);
+}
+
 function tuple_construction_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if let typeinfo.TypeTuple(tup) = result {
     if (ins.args.len() != tup.elements.len()) {
@@ -3328,7 +3338,10 @@ function aggregate_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
   if (kind == bytes_new()) {
     return bytes_construction_error(ins, result);
   }
-  if (kind == array_reserve() || kind == array_zero()) {
+  if (kind == array_reserve()) {
+    return reserve_error(ins, f, result);
+  }
+  if (kind == array_zero()) {
     return scalar_allocation_error(ins, f, result);
   }
   if (kind == array_new()) {
@@ -4293,8 +4306,9 @@ function map_read_sources(d: ssa.SInst): i32[] {
   return [];
 }
 
+// A reserved array holds no element, so it holds no view.
 function settled_viewless(d: ssa.SInst): boolean {
-  return d.kind_tag == dyn_as() && d.str == "";
+  return d.kind_tag == dyn_as() && d.str == "" || d.kind_tag == array_reserve();
 }
 
 function union_into(own out: i32[], more: i32[]): i32[] {
