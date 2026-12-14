@@ -1166,33 +1166,39 @@ function intersect(idom: i32[], po: i32[], a: i32, b: i32): i32 {
   return a;
 }
 
+// `ends[d]` holds the edge count of the block at depth d of the stack.
 function postorder(f: SFunc, at: i32[], entry: i32): i32[] {
-  let seen = __alloc_bool(f.blocks.len());
-  let out: i32[] = [];
-  let stack = __alloc_i32(f.blocks.len());
-  let next = __alloc_i32(f.blocks.len());
+  let n = f.blocks.len();
+  let seen = __alloc_bool(n);
+  let out = __alloc_i32(n);
+  let count = 0;
+  let stack = __alloc_i32(n);
+  let next = __alloc_i32(n);
+  let ends = __alloc_i32(n);
   stack = stack.with(0, entry);
+  ends = ends.with(0, edge_count(f.blocks[entry].term));
   let depth = 1;
   seen = seen.with(entry, true);
   while (depth > 0) {
     let top = depth - 1;
-    let b = stack[top];
     let which = next[top];
-    if (which < edge_count(f.blocks[b].term)) {
+    if (which < ends[top]) {
       next = next.with(top, which + 1);
-      let s = position_of(at, successor_id(f.blocks[b].term, which));
+      let s = position_of(at, successor_id(f.blocks[stack[top]].term, which));
       if (s >= 0 && !seen[s]) {
         seen = seen.with(s, true);
         stack = stack.with(depth, s);
         next = next.with(depth, 0);
+        ends = ends.with(depth, edge_count(f.blocks[s].term));
         depth += 1;
       }
     } else {
-      out = out.append(b);
+      out = out.with(count, stack[top]);
+      count += 1;
       depth -= 1;
     }
   }
-  return out;
+  return out.truncate(count);
 }
 
 // The block positions the entry reaches, in reverse postorder.
