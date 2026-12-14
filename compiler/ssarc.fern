@@ -4476,7 +4476,7 @@ function types_error(f: ssasem.Func, view: ssaunits.SchemaView): string {
 
 function validate(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: irtables.StructTab, view: ssaunits.SchemaView): string {
   let why = "";
-  if (util.verify_on()) {
+  if (ssadeps.verifying(p.analysis.facts)) {
     why = ssaunits.verify_planned(f, modes, p);
     if (why != "") {
       return why;
@@ -9621,10 +9621,10 @@ function place_views(own r: irtables.LowerState): irtables.LowerState {
   return irtables.LowerState { ...r, ops: ops, n_locals: next };
 }
 
-function build_lower(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set): irtables.LowerState {
+function build_lower(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set, sw: ssaunits.ReuseSwitches): irtables.LowerState {
   let steps = ssaunits.step_index(p);
   let dom = ssasem.dominators(f, p.analysis);
-  p = ssaunits.with_reuse(f, p, steps, dom);
+  p = ssaunits.with_reuse_by(f, p, steps, dom, sw);
   let why = validate(f, modes, p, structs, view);
   if (why != "") {
     return empty(why);
@@ -9701,6 +9701,6 @@ function located_return(r: irtables.LowerState, block: i32): ir.Op {
   return ir.Op { ...ir.op_return(), source: pos.line as i64 << 32 | util.digits_to_i32(pos.col) as i64 };
 }
 
-pub function lower(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set): Result[Option[irtables.Lowered], irtables.LowerState] {
-  return irtables.lower_outcome(build_lower(f, modes, p, structs, grows, pure, view, susp));
+pub function lower(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set, sw: ssaunits.ReuseSwitches): Result[Option[irtables.Lowered], irtables.LowerState] {
+  return irtables.lower_outcome(build_lower(f, modes, p, structs, grows, pure, view, susp, sw));
 }
