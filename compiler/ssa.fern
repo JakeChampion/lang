@@ -5609,6 +5609,92 @@ function leaf_index(leaves: Leaves, name: string, argc: i32): i32 {
   return -1;
 }
 
+// A phi that takes the same constant on each edge is that constant. It
+// becomes a copy of the constant after the phis of its block.
+// merge_duplicates sees the copies of a constant as one value, but not a phi
+// of them.
+function constant_phis(f: SFunc): SFunc {
+  if (!any_phi(f)) {
+    return f;
+  }
+  // konst[v] is the place in consts of the constant that v is, or -1.
+  let konst = util.minus_ones(f.nvals);
+  let consts: SInst[] = [];
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if (is_constant(ins, f.nvals)) {
+        konst = konst.with(ins.result, consts.len());
+        consts = consts.append(ins);
+      }
+    }
+  }
+  if (consts.len() == 0) {
+    return f;
+  }
+  let first = consts.len();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for blk in f.blocks {
+      for ins in blk.insts {
+        if (ins.kind_tag == PHI && konst[ins.result] < 0) {
+          let c = phi_constant(ins, konst, consts);
+          if (c >= 0) {
+            konst = konst.with(ins.result, consts.len());
+            consts = consts.append(SInst { ...consts[c], result: ins.result });
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+  if (consts.len() == first) {
+    return f;
+  }
+  let nblocks: SBlock[] = [];
+  for blk in f.blocks {
+    let moved: SInst[] = [];
+    let kept: SInst[] = [];
+    for ins in blk.insts {
+      if (ins.kind_tag == PHI && konst[ins.result] >= first) {
+        moved = moved.append(consts[konst[ins.result]]);
+      } else {
+        kept = kept.append(ins);
+      }
+    }
+    nblocks = nblocks.append(if (moved.len() == 0) { blk } else { SBlock { ...blk, insts: after_phis(kept, moved) } });
+  }
+  return SFunc { ...f, blocks: nblocks };
+}
+
+function any_phi(f: SFunc): boolean {
+  for blk in f.blocks {
+    if (has_phi(blk)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The place in consts of the constant that each input of `ins` other than
+// itself is, or -1.
+function phi_constant(ins: SInst, konst: i32[], consts: SInst[]): i32 {
+  let c = -1;
+  for a in ins.args {
+    if (a != ins.result) {
+      if (a < 0 || a >= konst.len() || konst[a] < 0) {
+        return -1;
+      }
+      if (c < 0) {
+        c = konst[a];
+      } else if (!same_operation(consts[c], consts[konst[a]], [])) {
+        return -1;
+      }
+    }
+  }
+  return c;
+}
+
 pub function prune_trivial_phis(f: SFunc): Formed {
   let repl = trivial_phi_repl(f);
   let any = false;
@@ -8360,7 +8446,7 @@ function compose_repl(a: i32[], b: i32[]): i32[] {
 
 pub function form(f: SFunc): Formed {
   let folded = prune_trivial_phis(slot_calls(without_lines(f)));
-  let merged = merge_duplicates(folded.f, false);
+  let merged = merge_duplicates(constant_phis(folded.f), false);
   let plain = fold_identities(share_product_operands(fold_constant_operations(fold_f32_round_trips(merged.f))));
   let shared = share_shape_loads(plain.f);
   let unwrapped = drop_low_wraps(prune_dead(fold_offsets(fuse_rotates(fold_lane_identities(narrow_field_loads(shared.f))))));
