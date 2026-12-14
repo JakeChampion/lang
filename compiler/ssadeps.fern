@@ -162,7 +162,7 @@ pub function analyze(f: ssa.SFunc, dependencies: i32[][]): ssalive.Flow {
 
 pub function analyze_checked(f: ssa.SFunc, dependencies: i32[][], g: Facts): ssalive.Flow {
   let why = limits_error(f);
-  let verify_enabled = why == "" && util.verify_on();
+  let verify_enabled = why == "" && verifying(g);
   if (verify_enabled) {
     if (g.checked) {
       why = dependencies_error(f, dependencies, g);
@@ -177,6 +177,11 @@ pub function analyze_checked(f: ssa.SFunc, dependencies: i32[][], g: Facts): ssa
     return ssalive.compute_checked_with_sites(f, dependencies, g.at, g.defs, g.positions);
   }
   return ssalive.compute_checked(f, dependencies);
+}
+
+// Checked facts come only from an analysis that verifies, so they need no read of the switch.
+pub function verifying(g: Facts): boolean {
+  return g.checked || util.verify_on();
 }
 
 pub function limits_error(f: ssa.SFunc): string {

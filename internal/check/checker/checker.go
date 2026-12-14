@@ -13923,6 +13923,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							c.errfCode(n.P, "E043", "%s has no associated constant %q", demangle(tid.Name), fa.Field)
 							return nil
 						}
+						if owners := c.paramMethodOwners(tid.Name, fa.Field); found && tm.Assoc && len(owners) > 1 {
+							c.errfCode(n.P, "E074", "ambiguous associated function %q on type parameter %s: provided by %s", fa.Field, tid.Name, traitList(owners))
+							for _, arg := range n.Args {
+								c.checkExpr(arg, s)
+							}
+							return nil
+						}
 						if found && tm.Assoc {
 							if !c.assocConstReadOK(n, tid.Name, fa.Field, tm.Const) {
 								return nil

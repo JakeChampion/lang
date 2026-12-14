@@ -31,6 +31,8 @@ const BUDGET: i32 = 6;
 
 const ZERO_FILLED: i32 = 7;
 
+const APPENDED_AFTER: i32 = 8;
+
 pub function candidate(f: ssasem.Func): boolean {
   let header = false;
   let append = false;
@@ -75,7 +77,7 @@ pub function reserve(f: ssasem.Func, index: util.NameIndex, bad: boolean[], enab
 }
 
 pub function render(sites: semarrayreport.Site[]): string {
-  return semarrayreport.render_kind("counted append capacity", ["reserved", "shape-unsupported", "non-scalar", "array-observed", "effect-boundary", "disabled", "budget", "zero-filled"], sites);
+  return semarrayreport.render_kind("counted append capacity", ["reserved", "shape-unsupported", "non-scalar", "array-observed", "effect-boundary", "disabled", "budget", "zero-filled", "appended-after"], sites);
 }
 
 function site(name: string, p: Plan, reason: i32): semarrayreport.Site {
@@ -85,6 +87,15 @@ function site(name: string, p: Plan, reason: i32): semarrayreport.Site {
 function scalar_array(t: typeinfo.Type): boolean {
   if let typeinfo.TypeArray(a) = t {
     return !a.view && (ssasem.is_integer(a.elem) || ssasem.is_float(a.elem) || ssasem.is_bool(a.elem) || ssasem.is_char(a.elem));
+  }
+  return false;
+}
+
+// An array whose elements are scalars or counted references. A reservation
+// makes only the empty array, so the count of each element does not change.
+function reservable_array(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeArray(a) = t {
+    return scalar_array(t) || !a.view && ssasem.reference(a.elem);
   }
   return false;
 }
@@ -201,8 +212,11 @@ function checked(f: ssasem.Func, d: ssa.DefSites, positions: i32[], hi: i32, phi
   if (p.bound < 0 || p.zero < 0 || !exact_append(f, d, c, phi)) {
     return p;
   }
-  if (!scalar_array(f.values[phi.result])) {
+  if (!reservable_array(f.values[phi.result])) {
     return Plan { ...p, reason: NON_SCALAR };
+  }
+  if (appended_after(f, c, phi)) {
+    return Plan { ...p, reason: APPENDED_AFTER };
   }
   return Plan { ...p, reason: body_reason(f, c, phi, index, bad), read: reads_array(f, c, phi) };
 }
@@ -249,6 +263,46 @@ function header_length(f: ssasem.Func, d: ssa.DefSites, c: semunroll.Counted, be
     }
   }
   return None;
+}
+
+// A capacity of the loop count is the whole array only when nothing appends to
+// the array after the loop. A later append grows it and copies it again.
+function appended_after(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst): boolean {
+  let inside = util.append_all(c.heads, c.bodies);
+  let built = [phi.result];
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for bi in 0..f.graph.blocks.len() {
+      if (util.index_of_i32(inside, bi) < 0) {
+        for ins in f.graph.blocks[bi].insts {
+          if (ins.kind_tag == ssa.PHI && util.index_of_i32(built, ins.result) < 0 && takes_any(ins, built)) {
+            built = built.append(ins.result);
+            grew = true;
+          }
+        }
+      }
+    }
+  }
+  for bi in 0..f.graph.blocks.len() {
+    if (util.index_of_i32(inside, bi) < 0) {
+      for ins in f.graph.blocks[bi].insts {
+        if (ins.kind_tag == ssasem.append() && ins.args.len() > 0 && util.index_of_i32(built, ins.args[0]) >= 0) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function takes_any(ins: ssa.SInst, values: i32[]): boolean {
+  for a in ins.args {
+    if (util.index_of_i32(values, a) >= 0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function exact_append(f: ssasem.Func, d: ssa.DefSites, c: semunroll.Counted, phi: ssa.SInst): boolean {

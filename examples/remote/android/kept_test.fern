@@ -1,5 +1,7 @@
 import "std/hex";
+import "std/net";
 import "std/test";
+import "../discovery";
 import "../loopback";
 import "./kept";
 import "./settings";
@@ -98,6 +100,39 @@ function test_the_choice_of_a_pairing(): test.TestOutcome {
   return test.assert_eq(got, "pair | known 0 | known 0 | pair | the app does not know the host, and has no pairing secret");
 }
 
+function sighting(name: string, address: string, port: i32, key: u8[]): discovery.Found {
+  return discovery.Found { name: name, address: net.ip_parse(address).unwrap_or(net.ipv4_unspecified()), port: port, key: key };
+}
+
+function found(k: kept.Kept, hosts: [discovery.Found]): string {
+  let Some(s) = k.find(hosts) else {
+    return "none";
+  };
+  return s.address.to_string() + ":" + s.port.to_string() + ":" + s.host_key[0].to_string() + " " + plan(k, Ok(s));
+}
+
+// Discovery finds the newest kept host that announces itself, at the
+// address that it announces now. A host that the app does not keep is not
+// a choice, because the app has no secret for it.
+function test_a_kept_host_that_announces_itself(): test.TestOutcome {
+  let k = kept.fresh(loopback.fill(7)).with_host("10.0.0.1", 1, loopback.fill(1)).with_host("10.0.0.2", 2, loopback.fill(2));
+  let older = sighting("Office", "192.168.43.5", 7000, loopback.fill(1));
+  let newer = sighting("Den", "192.168.43.6", 7001, loopback.fill(2));
+  let stranger = sighting("Lab", "192.168.43.7", 7002, loopback.fill(9));
+  let got = found(k, [older, stranger, newer]) + " | " + found(k, [stranger, older]) + " | " + found(k, [stranger]) + " | " + found(k, []);
+  return test.assert_eq(got, "192.168.43.6:7001:2 known 2 | 192.168.43.5:7000:1 known 1 | none | none");
+}
+
+// When a kept host opens a session at a new address, the record moves it
+// there. A host with a different key is the wrong host.
+function test_a_found_host_at_a_new_address(): test.TestOutcome {
+  let k = kept.fresh(loopback.fill(7)).with_host("10.0.0.1", 1, loopback.fill(1));
+  let Some(s) = k.find([sighting("Office", "192.168.43.5", 7000, loopback.fill(1))]) else {
+    return test.fail("no kept host found");
+  };
+  return test.assert_eq(decision(k.opened(s, loopback.fill(1))) + "| " + decision(k.opened(s, loopback.fill(3))), "keep 192.168.43.5:7000:1 | wrong");
+}
+
 function decision(o: kept.Opened): string {
   return match (o) {
     kept.Wrong => "wrong",
@@ -130,5 +165,7 @@ function main(): i32 {
   r = r.it("hosts of the record", test_hosts_of_the_record);
   r = r.it("the choice of a pairing", test_the_choice_of_a_pairing);
   r = r.it("the decision when a session opens", test_the_decision_when_a_session_opens);
+  r = r.it("a kept host that announces itself", test_a_kept_host_that_announces_itself);
+  r = r.it("a found host at a new address", test_a_found_host_at_a_new_address);
   return r.finish();
 }

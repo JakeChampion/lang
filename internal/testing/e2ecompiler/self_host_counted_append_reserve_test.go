@@ -37,6 +37,17 @@ const countedAppendProgram = `
   for i in 0..n { out = out.append(be16(t, i % 8)); }
   return out;
 }
+@noinline function shared_rows(row: i32[], n: i32): i32[][] {
+  let out: i32[][] = [];
+  for i in 0..n { out = out.append(row); }
+  return out;
+}
+struct Tag { name: string, n: i32 }
+@noinline function tags(tag: Tag, n: i32): Tag[] {
+  let out: Tag[] = [];
+  for i in 0..n { out = out.append(tag); }
+  return out;
+}
 @noinline function copied(xs: i32[]): i32[] {
   let out: i32[] = [];
   for x in xs { out = out.append(x + 1); }
@@ -110,6 +121,17 @@ const countedAppendProgram = `
   for i in 0..n { out = out.append(item(i)); }
   return out;
 }
+@noinline function extended(n: i32): i32[] {
+  let out: i32[] = [];
+  for i in 0..n { out = out.append(i); }
+  return out.append(-1);
+}
+@noinline function merged(n: i32): i32[] {
+  let out: i32[] = [];
+  for i in 0..n { out = out.append(i); }
+  let tail = if (n > 4) { out } else { [7] };
+  return tail.append(-2);
+}
 @noinline function held_empty(n: i32): i32 {
   let out: i32[] = [];
   let held = out;
@@ -136,6 +158,13 @@ function main(): i32 {
   let words_before = __heap_alloc_count();
   let ws = words("abcdefghij", 96000);
   print(__heap_alloc_count() - words_before);
+  let row = [4, 5, 6];
+  let rows_before = __heap_alloc_count();
+  let rows = shared_rows(row, 96000);
+  print(__heap_alloc_count() - rows_before);
+  if (rows.len() != 96000 || rows[0][0] != 4 || rows[95999][2] != 6) { return 19; }
+  let ts = tags(Tag { name: "t", n: 7 }, 20);
+  if (ts.len() != 20 || ts[19].name != "t" || ts[19].n != 7) { return 20; }
   for i in 0..96000 {
     let odd = i > 0 && (i % 2 == 1 || i % 7 == 0);
     if (br[i] != if (odd) { i * 2 } else { i }) { return 16; }
@@ -163,6 +192,8 @@ function main(): i32 {
     if (prefix[i] != i || closed[i] != i * 2 + 1) { return 12; }
   }
   if (chosen.len() != 10) { return 13; }
+  let ext = extended(20); let mer = merged(20);
+  if (ext.len() != 21 || ext[19] != 19 || ext[20] != -1 || mer.len() != 21 || mer[20] != -2) { return 21; }
   for i in 0..10 { if (chosen[i] != i * 2) { return 14; } }
   print("counted append controls passed");
   return 0;
@@ -181,7 +212,7 @@ func TestSelfHostCountedAppendReserve(t *testing.T) {
 						t.Fatalf("counted append: %v\n%s", err, out)
 					}
 					lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-					for _, line := range lines[:5] {
+					for _, line := range lines[:6] {
 						count, err := strconv.Atoi(line)
 						if err != nil || disabled == "0" && count != 1 || disabled == "1" && count < 10 {
 							t.Errorf("construction allocations %q with disabled=%s", line, disabled)
@@ -209,16 +240,22 @@ func TestSelfHostCountedAppendReserveReport(t *testing.T) {
 		t.Fatalf("report: %v\n%s", err, out)
 	}
 	text := string(out)
-	for _, want := range []string{"counted append capacity decisions:", "build_i32: counted append capacity", "copied: counted append capacity", "reason=reserved storage=reserved", "reason=array-observed", "reason=effect-boundary", "reason=shape-unsupported", "reason=non-scalar"} {
+	for _, want := range []string{"counted append capacity decisions:", "build_i32: counted append capacity", "copied: counted append capacity", "reason=reserved storage=reserved", "reason=array-observed", "reason=effect-boundary", "reason=shape-unsupported"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("report lacks %q:\n%s", want, text)
 		}
 	}
 	lines := strings.Split(text, "\n")
-	for _, name := range []string{"branched", "running", "words"} {
+	for _, name := range []string{"branched", "running", "words", "shared_rows", "tags"} {
 		at := slices.Index(lines, name+": counted append capacity")
 		if at < 0 || at+1 >= len(lines) || !strings.Contains(lines[at+1], "reason=reserved") {
 			t.Errorf("%s is not reserved:\n%s", name, text)
+		}
+	}
+	for _, name := range []string{"extended", "merged"} {
+		at := slices.Index(lines, name+": counted append capacity")
+		if at < 0 || at+1 >= len(lines) || !strings.Contains(lines[at+1], "reason=appended-after") {
+			t.Errorf("%s appends after its loop, so it must not be reserved:\n%s", name, text)
 		}
 	}
 }

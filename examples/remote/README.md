@@ -84,8 +84,10 @@ the key against the invite or against the key that the client kept.
 
 A host that cannot open the multicast socket says so and accepts the clients that
 know its address. The host does not answer queries during a session. The
-client for Android does not ask for hosts: it takes the address from the
-invite.
+client for Android asks for hosts when it starts with no invite and no
+address. It connects to the newest kept host that answers, at the address
+that the host announces. It cannot pair with a host that it finds, because
+only an invite has the secret.
 
 ## Invite
 
