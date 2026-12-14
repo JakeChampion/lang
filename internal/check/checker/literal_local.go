@@ -51,6 +51,8 @@ func (c *checker) beginLitCompositeLocal(decl *ast.Var, args []ast.Type, s *scop
 	if c.litCompositeOf == nil {
 		c.litCompositeOf = map[*ast.Var][]*litLocal{}
 		c.litFields = map[*ast.FieldAccess]*litLocal{}
+	}
+	if c.litCompositeReads == nil {
 		c.litCompositeReads = map[*ast.Ident]*ast.Var{}
 	}
 	c.litCompositeOf[decl] = lls
@@ -1299,6 +1301,9 @@ func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, 
 			for _, part := range c.structParamExprs(sd, sd.TypeParams[path[0]], []ast.Expr{x}) {
 				c.walkLitInitParts(part, path[1:], visit)
 			}
+		}
+		if x.Base != nil {
+			c.walkLitInitParts(x.Base, path, visit)
 		}
 		return
 	case *ast.Call:

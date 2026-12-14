@@ -31,3 +31,27 @@ func TestArrayStepFollowsItsLiteralLocalInRecheck(t *testing.T) {
 		})
 	}
 }
+
+func TestStructUpdateFollowsItsBaseInRecheck(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"integer base", "let n = 2; let p = P { a: n }; let q = P { ...p, a: 3 }; let y: u8 = n; print(q.a);"},
+		{"float base", "let x = 0.1; let p = P { a: x }; let q = P { ...p, a: 0.2 }; let y: f32 = x; print(q.a);"},
+		{"base alone", "let n = 2; let p = P { a: n }; let q = P { ...p }; let y: u8 = n; print(q.a);"},
+		{"destination of the update", "let x = 0.1; let p = P { a: x }; let q = P { ...p }; let z: P[f32] = q; let y: f64 = x; print(y);"},
+		{"base in a tuple local", "let n = 2; let t = (P { a: n }, 1); let q = P { ...t.0, a: 3 }; let y: u8 = n; print(q.a);"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse("struct P[T] { a: T }\nfunction main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

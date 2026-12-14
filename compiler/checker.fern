@@ -48576,8 +48576,16 @@ function lit_struct_local(v: ast.StmtVar, sl: ast.ExprStructLit, s: Scope, st: L
   let Some(sig) = s.lookup_struct(sl.type_name) else {
     return ("", st);
   };
-  if (sig.type_params.len() == 0 || sl.has_base || util.index_of_sub(sl.type_name, "[") >= 0) {
+  if (sig.type_params.len() == 0 || util.index_of_sub(sl.type_name, "[") >= 0) {
     return ("", st);
+  }
+  let base_ids: i32[] = [];
+  if (sl.has_base) {
+    let (base_name, ids_of_base) = lit_struct_of(lit_place_type(sl.base, s));
+    if (base_name != sl.type_name || ids_of_base.len() != sig.type_params.len()) {
+      return ("", st);
+    }
+    base_ids = ids_of_base;
   }
   let args = struct_lit_args(sl, sig, s);
   let out = st;
@@ -48611,6 +48619,18 @@ function lit_struct_local(v: ast.StmtVar, sl: ast.ExprStructLit, s: Scope, st: L
           lits = true;
           int_reads = int_reads.concat(rids);
         }
+      }
+    }
+    if (base_ids.len() > 0) {
+      let b = base_ids[ti];
+      if (b < 0) {
+        typed = true;
+      } else if (lit_float_group(out, [b])) {
+        floats = true;
+        float_reads = float_reads.append(b);
+      } else {
+        lits = true;
+        int_reads = int_reads.append(b);
       }
     }
     if (lits && !floats && !typed) {

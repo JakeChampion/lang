@@ -315,3 +315,22 @@ func TestCastFollowsItsFloatLiteralLocal(t *testing.T) {
 		})
 	}
 }
+
+func TestStructUpdateFollowsItsBase(t *testing.T) {
+	const p = "struct P[T] { a: T }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"update out of range", "let n = 2; let p = P { a: n }; let q = P { ...p, a: 300 }; let y: u8 = n;", "E047"},
+		{"destination of the update out of range", "let n = 2; let p = P { a: n }; let q = P { ...p, a: 300 }; let z: P[u8] = q;", "E047"},
+		{"base at a wider place", "let n = 2; let p = P { a: n }; let q = P { ...p, a: 3 }; let z: P[u8] = q; let w: P[i64] = p;", "E003"},
+		{"typed base stays", "let v: f64 = 0.5; let p = P { a: v }; let q = P { ...p, a: 0.2 }; let z: P[f32] = q;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

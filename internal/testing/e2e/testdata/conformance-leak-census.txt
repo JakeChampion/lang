@@ -103,6 +103,7 @@ a_struct_literal_takes_its_type_argument_from_a_returned_function 0
 a_struct_local_takes_the_width_of_a_wider_branch 0
 a_struct_or_tuple_around_none_settles_at_its_first_use 0
 a_struct_pattern_matches_an_instance_of_a_generic_struct 0
+a_struct_update_follows_its_base                     0
 a_three_trait_bound_in_an_imported_module            0
 a_trailing_statement_is_not_a_value                  0
 a_two_parameter_enum_takes_generic_instances_as_arguments 0
