@@ -176,6 +176,31 @@ func TestLiteralPatternOnAnOpenFloatLocal(t *testing.T) {
 	}
 }
 
+func TestCompositePartFollowsTheLiteralLocalItReads(t *testing.T) {
+	const p = "struct P[T] { a: T }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"enum payload integer", "let n = 1; let v = Some(n); let y: u8 = n; let z: Option[i64] = v;", "E003"},
+		{"enum payload float", "let x = 0.1; let v = Some(x); let y: f32 = x; let z: Option[f64] = v;", "E003"},
+		{"struct field float", "let x = 0.1; let v = P { a: x }; let y: f32 = x; let z: P[f64] = v;", "E003"},
+		{"struct field integer", "let n = 1; let v = P { a: n }; let y: u8 = n; let z: P[i64] = v;", "E003"},
+		{"struct field float tree", "let x = 0.1; let v = P { a: x * 2.0 }; let y: f32 = x; let z: P[f64] = v;", "E003"},
+		{"local follows the struct field", "let n = 1; let v = P { a: n }; let y: u8 = v.a; let z: i64 = n;", ""},
+		{"tuple part float", "let x = 0.1; let v = (x, 1); let y: f32 = x; let z: (f64, i32) = v;", "E003"},
+		{"tuple part float tree", "let x = 0.1; let v = (x + 0.0, 1); let y: f32 = x; let z: (f64, i32) = v;", "E003"},
+		{"array of tuples float tree", "let x = 0.1; let v = [(x * 2.0, 1)]; let y: f32 = x; let z: (f64, i32)[] = v;", "E003"},
+		{"local follows the composite", "let x = 0.1; let v = Some(x); let z: Option[f32] = v; let y: f32 = x;", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
 func TestOpenFloatLiteralArgumentLeadsAGenericTypeArgument(t *testing.T) {
 	const g = "function g[T](a: T, b: T): T { return b; }\nfunction first[T](a: T, b: T): T { return a; }\n"
 	for _, test := range []struct {

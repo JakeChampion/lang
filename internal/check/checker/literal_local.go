@@ -58,7 +58,52 @@ func (c *checker) beginLitCompositeLocal(decl *ast.Var, args []ast.Type, s *scop
 		c.defaultWideEnumLiterals(decl, et, lls)
 	}
 	c.linkLitCallParts(decl, lls)
+	c.linkLitLiteralParts(decl, lls)
 	c.linkLitBranchParts(decl, lls)
+}
+
+// linkLitLiteralParts links each literal part of a local that a struct
+// literal or an enum construction gives, such as the T of `P { a: x }` or of
+// `Some(x)`, with the literal locals that the fields or payloads of T read.
+func (c *checker) linkLitLiteralParts(decl *ast.Var, lls []*litLocal) {
+	var tps []string
+	var parts func(tp string) []ast.Expr
+	switch x := decl.Init.(type) {
+	case *ast.StructLit:
+		sd := c.info.Structs[x.TypeName]
+		if sd == nil {
+			return
+		}
+		tps = sd.TypeParams
+		parts = func(tp string) []ast.Expr { return c.structParamExprs(sd, tp, []ast.Expr{x}) }
+	case *ast.Call:
+		construction, ok := c.info.EnumConstructions[x]
+		ed := c.info.Enums[construction.Type.Name]
+		if !ok || ed == nil {
+			return
+		}
+		tps = ed.TypeParams
+		declared := ed.Variants[construction.VariantIndex].Payloads
+		parts = func(tp string) []ast.Expr {
+			var out []ast.Expr
+			for p, t := range declared {
+				if p < len(x.Args) {
+					out = append(out, c.paramExprs(t, tp, []ast.Expr{x.Args[p]})...)
+				}
+			}
+			return out
+		}
+	default:
+		return
+	}
+	for i, ll := range lls {
+		if ll == nil || i >= len(tps) {
+			continue
+		}
+		for _, e := range parts(tps[i]) {
+			c.linkLitPart(ll, e, decl.P)
+		}
+	}
 }
 
 // linkLitCallParts links each literal part of a local that a generic call
@@ -90,13 +135,6 @@ func (c *checker) linkLitCallParts(decl *ast.Var, lls []*litLocal) {
 			continue
 		}
 		for _, a := range args {
-			if ll.float {
-				locals, _ := c.litFloatTreeLocals(a, nil)
-				for _, other := range locals {
-					c.linkLitFloats(ll, other)
-				}
-				continue
-			}
 			c.linkLitPart(ll, a, decl.P)
 		}
 	}
@@ -715,6 +753,10 @@ func (c *checker) linkLitFloats(a, b *litLocal) {
 
 // linkLitPart links ll with the literal locals that e reads.
 func (c *checker) linkLitPart(ll *litLocal, e ast.Expr, pos ast.Position) {
+	if ll.float {
+		c.linkLitFloatTree(ll, e)
+		return
+	}
 	locals, _ := c.litTreeLocals(e, nil)
 	for _, other := range locals {
 		c.linkLitLocals(ll, other, pos)

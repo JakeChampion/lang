@@ -45173,7 +45173,49 @@ function open_composite_init(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprStructLit(_) = e {
     composite = true;
   }
-  return composite && holds_open_enum(check_expr(e, s), s);
+  return composite && holds_open_enum(literal_read_args(e, check_expr(e, s), s), s);
+}
+
+// literal_read_args removes from `t` each struct type argument that only
+// literals and literal locals give. Such an argument is not an open enum.
+function literal_read_args(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Type {
+  if let ast.ExprTuple(te) = e {
+    if let typeinfo.TypeTuple(tt) = t {
+      if (te.elements.len() == tt.elements.len()) {
+        let elems: typeinfo.Type[] = [];
+        for i in 0..te.elements.len() {
+          elems = elems.append(literal_read_args(te.elements[i], tt.elements[i], s));
+        }
+        return t_tuple(elems);
+      }
+    }
+  }
+  let ast.ExprStructLit(sl) = e else {
+    return t;
+  };
+  let typeinfo.TypeStruct(ts) = t else {
+    return t;
+  };
+  let Some(sig) = s.lookup_struct(sl.type_name) else {
+    return t;
+  };
+  if (sig.type_params.len() != ts.args.len()) {
+    return t;
+  }
+  let args: typeinfo.Type[] = [];
+  for ti in 0..ts.args.len() {
+    let es = struct_param_exprs(sig, sig.type_params[ti], [e], s);
+    let reads = unbound_enum_argument(ts.args[ti]) && es.len() > 0;
+    for x in es {
+      reads = reads && float_open_tree(x, s);
+    }
+    if (reads) {
+      args = args.append(t_unknown("literal type argument"));
+    } else {
+      args = args.append(ts.args[ti]);
+    }
+  }
+  return typeinfo.TypeStruct(typeinfo.TypeStruct { name: ts.name, args: args });
 }
 
 // literal_holes unbinds each part of `t` that a literal of `e` gives, so the
@@ -47431,7 +47473,7 @@ function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
       return (pt, pst, true);
     }
   }
-  let (seed, ids, at) = lit_tree_at(e, s, st);
+  let (seed, ids, at) = lit_part_at(e, s, st);
   if (seed || float_literal_tree(e)) {
     st = at;
     let k = st.parent.len();
@@ -47459,6 +47501,15 @@ function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
     }
   }
   return (check_expr(e, lit_typed_scope(s, st)), st, false);
+}
+
+// lit_part_at is lit_tree_at for a part of a composite literal. A part may
+// also hold float literals beside a float local, as a `let` value may.
+function lit_part_at(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitInfer) {
+  if (!holds_float_leaf(e)) {
+    return lit_tree_at(e, s, st);
+  }
+  return lit_seed(e, s, st);
 }
 
 function lit_composite_tuple(t: ast.ExprTuple, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
@@ -48489,6 +48540,8 @@ function lit_struct_local(v: ast.StmtVar, sl: ast.ExprStructLit, s: Scope, st: L
     let floats = false;
     let typed = false;
     let wide = false;
+    let int_reads: i32[] = [];
+    let float_reads: i32[] = [];
     for e in struct_param_exprs(sig, sig.type_params[ti], lit, s) {
       if (int_literal_tree(e)) {
         lits = true;
@@ -48496,7 +48549,18 @@ function lit_struct_local(v: ast.StmtVar, sl: ast.ExprStructLit, s: Scope, st: L
       } else if (float_literal_tree(e)) {
         floats = true;
       } else {
-        typed = true;
+        let (seed, rids, at) = lit_part_at(e, s, out);
+        if (!seed || rids.len() == 0) {
+          typed = true;
+        } else if (lit_float_group(at, rids)) {
+          out = at;
+          floats = true;
+          float_reads = float_reads.concat(rids);
+        } else {
+          out = at;
+          lits = true;
+          int_reads = int_reads.concat(rids);
+        }
       }
     }
     if (lits && !floats && !typed) {
@@ -48505,12 +48569,18 @@ function lit_struct_local(v: ast.StmtVar, sl: ast.ExprStructLit, s: Scope, st: L
       if (wide) {
         out = lit_fix(out, [k], typeinfo.t_i64());
       }
+      if (int_reads.len() > 0) {
+        out = lit_link(out, int_reads.append(k));
+      }
       ids = ids.append(k);
       any = true;
-    } else if (floats && !typed) {
+    } else if (floats && !typed && int_reads.len() == 0) {
       let k = out.parent.len();
       out = lit_new(out, lit_no_binding());
       out = LitInfer { ...out, width: out.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
+      if (float_reads.len() > 0) {
+        out = lit_link(out, float_reads.append(k));
+      }
       ids = ids.append(k);
       any = true;
     } else {
