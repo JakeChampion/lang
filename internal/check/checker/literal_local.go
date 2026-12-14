@@ -2689,29 +2689,41 @@ func (c *checker) litPartLocal(recv ast.Expr) *litLocal {
 
 // followLitReceiver gives the method call the type arguments of its array,
 // struct or enum receiver, a literal local, once a use settles a part of
-// them. An append or a with step follows its result instead.
+// that receiver. An append or a with step follows its result instead.
 func (c *checker) followLitReceiver(call *ast.Call, recv ast.Expr) {
-	id, base := c.litPlacePath(recv)
+	id, base, tmpl, owner := c.litPlace(recv)
 	if id == nil {
 		return
 	}
 	decl := c.litCompositeReads[id]
+	if decl == nil {
+		return
+	}
 	retarget := func() {
-		switch t := typeAt(decl.Type, base).(type) {
+		t := typeAt(decl.Type, base)
+		if tmpl != nil {
+			_, args := literalNominalArgs(t)
+			if len(args) != len(owner) {
+				return
+			}
+			sub := map[string]ast.Type{}
+			for k, tp := range owner {
+				sub[tp] = args[k]
+			}
+			t = substituteType(tmpl, sub)
+		}
+		switch t := t.(type) {
 		case ast.ArrayType:
-			call.TypeArgs = []ast.Type{t.Elem}
-			call.Method.Receiver = t
+			c.retargetReceiver(call, t, []ast.Type{t.Elem})
 		case ast.StructType:
-			call.TypeArgs = t.Args
-			call.Method.Receiver = t
+			c.retargetReceiver(call, t, t.Args)
 		case ast.EnumType:
-			call.TypeArgs = t.Args
-			call.Method.Receiver = t
+			c.retargetReceiver(call, t, t.Args)
 		}
 	}
-	for _, ll := range c.litNestedOf[decl] {
-		if ll.fixed || len(ll.path) <= len(base) || !slices.Equal(ll.path[:len(base)], base) {
-			continue
+	follow := func(ll *litLocal, path []int) {
+		if ll == nil || ll.fixed || len(path) <= len(base) || !slices.Equal(path[:len(base)], base) {
+			return
 		}
 		if ll.float {
 			ll.onFloatFix = append(ll.onFloatFix, func(ast.FloatType) { retarget() })
@@ -2719,6 +2731,36 @@ func (c *checker) followLitReceiver(call *ast.Call, recv ast.Expr) {
 			ll.onFix = append(ll.onFix, func(ast.NumberType) { retarget() })
 		}
 	}
+	for i, ll := range c.litCompositeOf[decl] {
+		follow(ll, []int{i})
+	}
+	for _, ll := range c.litNestedOf[decl] {
+		follow(ll, ll.path)
+	}
+}
+
+// retargetReceiver gives the method call recv as its receiver. Each argument
+// of recv goes to the type parameter that the receiver names. A type
+// parameter of the method itself keeps its type argument.
+func (c *checker) retargetReceiver(call *ast.Call, recv ast.Type, args []ast.Type) {
+	call.Method.Receiver = recv
+	var fn *ast.FuncDecl
+	if id, ok := call.Callee.(*ast.Ident); ok {
+		fn = c.info.GenericFuncs[id.Name]
+	}
+	if fn == nil || len(call.TypeArgs) != len(fn.TypeParams) {
+		call.TypeArgs = args
+		return
+	}
+	typeArgs := slices.Clone(call.TypeArgs)
+	for i, a := range args {
+		if tp, ok := receiverArgParam(fn, i); ok {
+			if k := slices.Index(fn.TypeParams, tp); k >= 0 {
+				typeArgs[k] = a
+			}
+		}
+	}
+	call.TypeArgs = typeArgs
 }
 
 func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, prefer []string) *litLocal {

@@ -41933,17 +41933,19 @@ function settle_struct_literals(e: ast.Expr, t: typeinfo.Type): ast.Expr {
 }
 
 // settle_struct_literal_args writes the type arguments of ts on a struct
-// literal that has none written, when each of them is settled.
+// literal that has none written, when each of them is settled and has a
+// spelling. A type parameter of the caller has none.
 function settle_struct_literal_args(sl: ast.ExprStructLit, ts: typeinfo.TypeStruct): ast.Expr {
   if (sl.written.len() > 0 || sl.has_base || ts.args.len() == 0 || util.index_of_sub(sl.type_name, "[") >= 0) {
     return ast.ExprStructLit(sl);
   }
   let spelled: string[] = [];
   for a in ts.args {
-    if (!settled_type(a)) {
+    let spelling = typeinfo.spelling(a);
+    if (!settled_type(a) || spelling.len() == 0) {
       return ast.ExprStructLit(sl);
     }
-    spelled = spelled.append(typeinfo.spelling(a));
+    spelled = spelled.append(spelling);
   }
   return ast.ExprStructLit(ast.ExprStructLit { ...sl, written: sl.type_name + "[" + spelled.join(", ") + "]" });
 }

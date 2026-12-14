@@ -306,3 +306,34 @@ func TestLambdaFollowsItsLiteralLocalInRecheck(t *testing.T) {
 		})
 	}
 }
+
+func TestMethodCallOnALiteralReceiverKeepsItsOwnTypeArgumentsInRecheck(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\n" +
+		"function (self: Box[T]) has(): boolean { return true; }\n" +
+		"function (self: Box[T]) pick[U](u: U): U { return u; }\n" +
+		"enum Opt[T] { Some(T), None }\n" +
+		"function (self: Opt[T]) pick[U](u: U): U { return u; }\n" +
+		"function (xs: T[]) mapped[U](f: (T) => U): U[] { let out: U[] = []; for x in xs { out = out.append(f(x)); } return out; }\n" +
+		"struct W[T] { b: Box[T] }\n"
+	for _, tc := range []struct{ name, body string }{
+		{"array method with its own type parameter", "let xs = [400, 500]; let ys = xs.mapped((a: i32): boolean => a > 450); print(ys.len());"},
+		{"struct method that does not name T", "let b = Box { v: 250 }; let p = b.has(); let x: u8 = b.v; print(p); print(x);"},
+		{"struct method with its own type parameter", "let b = Box { v: 250 }; let p = b.pick(true); let x: u8 = b.v; print(p); print(x);"},
+		{"struct method on a field", "let w = W { b: Box { v: 250 } }; let p = w.b.pick(true); let x: u8 = w.b.v; print(p); print(x);"},
+		{"enum method with its own type parameter", "let o = Opt.Some(2.5); let p = o.pick(true); match (o) { Opt.Some(v) => { let y: f32 = v; print(y); }, Opt.None => { } } print(p);"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse(pre + "function main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
