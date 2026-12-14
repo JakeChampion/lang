@@ -17,6 +17,9 @@ function __fern_arr_slice(a: i32[], start: i32, end: i32): i32[] {
     __fern_slice_abort();
   }
   let m = end - start;
+  if (m == 0) {
+    return [];
+  }
   let p = __raw_arr_box(m);
   let dst = p + 8;
   let src = __raw_arr_ptr(a) + 8;
