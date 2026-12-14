@@ -9705,6 +9705,16 @@ function reserve_words(o: ir.Op): string {
   return "    add x0, x0, #" + util.i32_to_string((1 << shift) - 1) + "\n    lsr x0, x0, #" + util.i32_to_string(shift) + "\n";
 }
 
+// Zeroes the `count` words from x2, 64 bytes in each pass where it can, and
+// leaves x2 after them. It changes `count`. The labels start with `l`.
+function zero_words(l: string, count: string): string {
+  let less = "    subs " + count + ", " + count + ", #8\n";
+  return less + "    b.lo " + l + "_few\n" + l + "_eight:\n"
+    + "    stp xzr, xzr, [x2]\n    stp xzr, xzr, [x2, #16]\n    stp xzr, xzr, [x2, #32]\n    stp xzr, xzr, [x2, #48]\n    add x2, x2, #64\n"
+    + less + "    b.hs " + l + "_eight\n" + l + "_few:\n    adds " + count + ", " + count + ", #8\n    b.eq " + l + "_zeroed\n"
+    + l + "_one:\n    str xzr, [x2], #8\n    subs " + count + ", " + count + ", #1\n    b.ne " + l + "_one\n" + l + "_zeroed:\n";
+}
+
 // A zeroed array of w0 elements, 2^shift to a word, named __fern_alloc_<sfx>.
 function emit_alloc_packed(s: asmcore.EmitState, sfx: string, shift: i32): asmcore.EmitState {
   let l = ".Lfern_alloc_" + sfx;
@@ -9717,8 +9727,7 @@ function emit_alloc_packed(s: asmcore.EmitState, sfx: string, shift: i32): asmco
   s = s.write("    sxtw x19, w0\n    add x0, x19, #" + util.i32_to_string((1 << shift) - 1) + "\n    lsr x0, x0, #" + util.i32_to_string(shift) + "\n    mov x20, x0\n");
   s = s.write("    bl __fern_arr_box\n");
   s = s.write("    str x19, [x0]\n    add x2, x0, #8\n");
-  s = s.write(l + "_zero:\n    cbz x20, " + l + "_done\n    str xzr, [x2], #8\n    sub x20, x20, #1\n    b " + l + "_zero\n");
-  s = s.write(l + "_done:\n");
+  s = s.write(zero_words(l, "x20"));
   s = s.write("    ldp x19, x20, [sp], #16\n" + rt_unframe(s) + "    ret\n");
   s = s.write(l + "_empty:\n    adrp x0, " + empty + "\n    add x0, x0, :lo12:" + empty + "\n    ret\n");
   if (!s.has_need("alloc_" + sfx + "_uninit")) {
@@ -12665,12 +12674,7 @@ function emit_rt_net(s: asmcore.EmitState, darwin: boolean): asmcore.EmitState {
   s = s.write("    bl __fern_arr_box\n");
   s = s.write("    add x2, x0, #8\n");
   s = s.write("    mov w1, w19\n");
-  s = s.write(".Lfern_alloc_u8_zero:\n");
-  s = s.write("    cbz x1, .Lfern_alloc_u8_done\n");
-  s = s.write("    str xzr, [x2], #8\n");
-  s = s.write("    sub x1, x1, #1\n");
-  s = s.write("    b .Lfern_alloc_u8_zero\n");
-  s = s.write(".Lfern_alloc_u8_done:\n");
+  s = s.write(zero_words(".Lfern_alloc_u8", "x1"));
   s = s.write("    ldp x19, x20, [sp], #16\n");
   s = s.write(rt_unframe(s));
   s = s.write("    ret\n");
