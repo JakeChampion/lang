@@ -3699,8 +3699,10 @@ function ge_applied_key(arg: string, lb: i32, enums: parser.EnumDecl[]): string 
   return key;
 }
 
+// keyed_by_mangle is true for a type argument whose key is a mangle of its
+// spelling: a tuple, an array, or an applied type such as Opt[u8].
 function keyed_by_mangle(t: string): boolean {
-  return t.len() > 0 && (t[0] == b'(' || parser.type_ends_arr(t));
+  return t.len() > 0 && (t[0] == b'(' || parser.type_ends_arr(t) || parser.first_bracket(t) > 0);
 }
 
 function ge_tuple_mangle(arg: string): string {

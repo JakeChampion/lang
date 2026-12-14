@@ -211,6 +211,7 @@ an_io_error_pattern_beside_std_net                   0
 an_open_float_literal_leads_a_generic_type_argument  0
 an_own_parameter_takes_back_a_moved_field            0
 an_owned_callback_result_takes_no_loan                0
+an_unannotated_enum_local_with_an_enum_payload       0
 an_unannotated_unit_variant_takes_the_type_of_its_use 0
 an_unannotated_variant_takes_an_array_of_its_enum    0
 append_on_a_literal_array_local_takes_the_width_of_its_destination 0

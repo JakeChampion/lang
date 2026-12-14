@@ -10741,6 +10741,12 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
           }
           match (cfa.obj) {
             ast.ExprIdent(oid) => {
+              if (ctor_variant_name(c.callee, funcs.enums, env, funcs).len() > 0) {
+                let vrt = variant_call_type(c, cfa.field, env, funcs);
+                if (vrt.len() > 0) {
+                  return vrt;
+                }
+              }
               let qrt = call_ret_type(funcs, oid.name + "." + cfa.field, c.args, env);
               if (qrt.len() > 0) {
                 return qrt;

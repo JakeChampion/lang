@@ -1,0 +1,86 @@
+enum Bx[T] {
+  Full(T),
+  Empty,
+}
+
+enum Op[T] {
+  Has(T),
+  No,
+}
+
+function take(b: Bx[Option[i64]]): i64 {
+  match (b) {
+    Full(Some(v)) => {
+      return v;
+    },
+    _ => {
+      return 0;
+    },
+  }
+}
+
+function flat[T](b: Bx[Bx[T]]): Bx[T] {
+  match (b) {
+    Full(inner) => {
+      return inner;
+    },
+    Empty => {
+      return Empty;
+    },
+  }
+}
+
+function (self: Op[Op[T]]) joined(): Op[T] {
+  match (self) {
+    Op.Has(inner) => {
+      return inner;
+    },
+    Op.No => {
+      return Op.No;
+    },
+  }
+}
+
+function main(): void {
+  let n = Full(Some(8i64));
+  print(take(n));
+  let m = Full(Op.Has(9i64));
+  let k: Bx[Op[i64]] = m;
+  match (k) {
+    Full(Op.Has(v)) => {
+      print(v);
+    },
+    _ => {
+      print("none");
+    },
+  }
+  let o = Op.Has(Op.Has(250));
+  match (o) {
+    Op.Has(Op.Has(v)) => {
+      print(v);
+    },
+    _ => {
+      print("none");
+    },
+  }
+  let b = Full(Full(250));
+  let f: Bx[u8] = flat(b);
+  match (f) {
+    Full(v) => {
+      print(v + 10);
+    },
+    Empty => {
+      print("none");
+    },
+  }
+  let j = Op.Has(Op.Has(251));
+  let g: Op[u8] = j.joined();
+  match (g) {
+    Op.Has(v) => {
+      print(v + 10);
+    },
+    Op.No => {
+      print("none");
+    },
+  }
+}
