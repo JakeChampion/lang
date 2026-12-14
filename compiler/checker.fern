@@ -5540,6 +5540,7 @@ function call_result_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
   }
   let name = "";
   let is_method = false;
+  let ident_callee = false;
   let recv_type_name = "";
   let recv_ty = t_unknown("");
   match (c.callee) {
@@ -5548,6 +5549,7 @@ function call_result_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
         return call_through_fn_value(c, s);
       }
       name = id.name;
+      ident_callee = true;
     },
     ast.ExprFieldAccess(fa) => {
       let qhandled = false;
@@ -5730,10 +5732,8 @@ function call_result_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
       return t_unknown("undefined method `" + name + "` on `" + recv_type_name + "`");
     }
   }
-  let bound_at = s.binding_index(name);
-  if let ast.ExprIdent(cid) = c.callee {
-    bound_at = s.ident_binding(cid);
-  }
+  // An identifier callee that names a binding returned above.
+  let bound_at = if (ident_callee) { -1 } else { s.binding_index(name) };
   if (bound_at >= 0) {
     if let typeinfo.TypeFunc(tf) = s.types[bound_at] {
       if (!tf.params_known) {
