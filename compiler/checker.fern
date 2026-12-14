@@ -46048,11 +46048,11 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   if let ast.ExprIdent(id) = e {
     st = lit_type_demand(s.lookup(id.name), want, st);
   }
-  if let ast.ExprIndex(ix) = e {
-    st = lit_index_demand(ix, want, s, st);
+  if let ast.ExprIndex(_) = e {
+    st = lit_place_demand(e, want, s, st);
   }
-  if let ast.ExprFieldAccess(fa) = e {
-    st = lit_tuple_field_demand(fa, want, s, st);
+  if let ast.ExprFieldAccess(_) = e {
+    st = lit_place_demand(e, want, s, st);
   }
   if ((is_integer(want) || is_float(want)) && open_tree(e, s) || is_float(want) && float_open_tree(e, s)) {
     return demand_open(e, want, s, st);
@@ -46098,37 +46098,14 @@ function lit_place_type(e: ast.Expr, s: Scope): typeinfo.Type {
   return t_unknown("not a literal place");
 }
 
-// lit_index_demand gives a literal array local the type of a typed
-// destination of one of its elements, such as `let m: u8 = z[0];`.
-function lit_index_demand(ix: ast.ExprIndex, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  let typeinfo.TypeArray(a) = lit_place_type(ix.array, s) else {
-    return st;
-  };
-  let k = lit_id(a.elem);
-  if (k < 0 || !settled_number(want)) {
+// lit_place_demand gives a literal local the type of a typed destination of
+// an element or a tuple part of it, such as `let m: u8 = z[0];` or
+// `let b: f32[] = t.0;`.
+function lit_place_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if ((is_integer(want) || is_float(want)) && !settled_number(want)) {
     return st;
   }
-  return lit_fix(st, [k], want);
-}
-
-// lit_tuple_field_demand gives a literal tuple local the type of a typed
-// destination of one of its elements, such as `let y: u8 = t.0;`.
-function lit_tuple_field_demand(fa: ast.ExprFieldAccess, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  let typeinfo.TypeTuple(t) = lit_place_type(fa.obj, s) else {
-    return st;
-  };
-  if (!util.is_all_digits(fa.field) || !settled_number(want)) {
-    return st;
-  }
-  let i = digit_string_to_i32(fa.field);
-  if (i < 0 || i >= t.elements.len()) {
-    return st;
-  }
-  let k = lit_id(t.elements[i]);
-  if (k < 0) {
-    return st;
-  }
-  return lit_fix(st, [k], want);
+  return lit_type_demand(lit_place_type(e, s), want, st);
 }
 
 // settled_number is true for an integer or float type that is not polymorphic.
@@ -46220,9 +46197,7 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
       let out = lit_demand(arg, wa.elem, s, lit_array_demand(recv, wa, s, lit_step_index(c, s, st)));
       return LitInfer { ...out, pargs: out.pargs.append(lit_arg_site(c, LIT_STEP_RECV)), ptypes: out.ptypes.append(typeinfo.TypeArray(wa)) };
     }
-    if let ast.ExprIdent(id) = array_step_root(e) {
-      st = lit_type_demand(s.lookup(id.name), typeinfo.TypeArray(wa), st);
-    }
+    st = lit_type_demand(lit_place_type(array_step_root(e), s), typeinfo.TypeArray(wa), st);
   }
   return lit_other_demand(e, typeinfo.TypeArray(wa), s, st);
 }
@@ -46622,15 +46597,12 @@ function lit_method_receiver(c: ast.ExprCall, method: string, name: string, have
   return args;
 }
 
-// lit_array_receiver gives a literal array local the element type of a typed
-// argument to `append` or `with`, as a literal takes the type of the other
+// lit_array_receiver gives a literal array local, or an array part of a literal
+// local, the element type of a typed argument to `append` or `with`, as a literal takes the type of the other
 // operand of a binary operator.
 function lit_array_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let (recv, arg, step) = array_step(c);
-  let ast.ExprIdent(id) = array_step_root(recv) else {
-    return st;
-  };
-  let typeinfo.TypeArray(a) = s.lookup(id.name) else {
+  let typeinfo.TypeArray(a) = lit_place_type(array_step_root(recv), s) else {
     return st;
   };
   if (!step || !lit_marked(a.elem)) {

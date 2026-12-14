@@ -17183,6 +17183,7 @@ func isCellNew(call *ast.Call) bool {
 func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	call, fn, declared := c.genericCallProjection(e)
 	if call == nil {
+		c.settleLitArrayStepCall(e, hint)
 		return
 	}
 	for i, tp := range fn.TypeParams {
@@ -17208,7 +17209,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 					pinned = true
 				}
 				bound = append(bound, call.Args[j])
-			} else if typeMentionsParam(p.Type, tp) {
+			} else if typeMentionsParam(p.Type, tp) && !c.openParamParts(p.Type, tp, call.Args[j]) {
 				pinned = true
 			}
 		}

@@ -269,3 +269,30 @@ func TestGenericCallFollowsItsCompositeArgument(t *testing.T) {
 		})
 	}
 }
+
+func TestArrayStepFollowsItsLiteralLocal(t *testing.T) {
+	const p = "struct P[T] { a: T }\nfunction id[T](a: T): T { return a; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"append float", "let x = 0.1; let a = [x]; let b = a.append(0.2); let y: f32 = x; print(b[1]);", ""},
+		{"append integer", "let n = 200; let a = [n]; let b = a.append(100); let y: u8 = n; print(b[1] + 100);", ""},
+		{"with float", "let x = 0.1; let a = [x]; let b = a.with(0, 0.2); let y: f32 = x; print(b[0]);", ""},
+		{"append at a wider place", "let x = 0.1; let a = [x]; let b = a.append(0.2); let y: f32 = x; let z: f64[] = b;", "E003"},
+		{"append out of range", "let n = 1; let a = [n]; let b = a.append(300); let y: u8 = n;", "E047"},
+		{"append on a tuple part", "let x = 0.1; let t = ([x], 2); let b = t.0.append(0.2); let y: f32 = x; print(b[1]);", ""},
+		{"append on a tuple part at a wider place", "let x = 0.1; let t = ([x], 2); let b = t.0.append(0.2); let y: f32 = x; let z: f64[] = b;", "E003"},
+		{"append on a tuple part out of range", "let n = 1; let t = ([n], 1); let b = t.0.append(300); let y: u8 = n;", "E047"},
+		{"with on an array element", "let x = 0.1; let r = [[x]]; let b = r[0].with(0, 0.2); let y: f32 = x; print(b[0]);", ""},
+		{"typed destination of a tuple part", "let x = 0.1; let t = ([x], 2); let b: f32[] = t.0; let z: f64[] = t.0;", "E003"},
+		{"typed destination of an array element out of range", "let n = 300; let r = [[n]]; let b: u8[] = r[0];", "E047"},
+		{"typed destination of an append on a tuple part", "let n = 1; let t = ([n], 1); let b: u8[] = t.0.append(2); let c: i64 = n; print(b[1]);", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

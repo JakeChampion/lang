@@ -329,25 +329,29 @@ func (c *checker) settleLitArrayByCall(call *ast.Call, fa *ast.FieldAccess, hint
 		c.litArraySteps[call] = litArrayStep{recv: fa.Target, arg: call.Args[at]}
 		return c.settleLitArrayStepByHint(call, hint, s)
 	}
-	id, decl := c.litStepRootLocal(fa.Target, s)
+	id, decl, base := c.litStepRootLocal(fa.Target, s)
 	if decl == nil {
 		return nil
 	}
 	c.litCompositeReads[id] = decl
-	c.litArraySteps[call] = litArrayStep{from: decl}
+	c.litArraySteps[call] = litArrayStep{from: decl, base: base}
 	if want, ok := hint.(ast.ArrayType); ok {
-		c.settleLitCompositeLocal(id, want)
+		c.settleLitCompositeLocal(id, withTypeAt(decl.Type, base, want))
 	}
 	if t := c.litStepArgType(call.Args[at], s); t != nil {
-		c.settleLitCompositeLocal(id, ast.ArrayType{Elem: t})
+		c.settleLitCompositeLocal(id, withTypeAt(decl.Type, base, ast.ArrayType{Elem: t}))
 		return nil
 	}
-	if elem, ok := decl.Type.(ast.ArrayType).Elem.(ast.FloatType); ok && elem.Polymorphic && c.intLiteralTree(call.Args[at]) {
+	if elem, ok := typeAt(decl.Type, base).(ast.ArrayType).Elem.(ast.FloatType); ok && elem.Polymorphic && c.intLiteralTree(call.Args[at]) {
 		c.settleNumeric(call.Args[at], ast.FloatType{Width: 64})
 		return nil
 	}
+	elem := append(slices.Clone(base), 0)
 	for _, ll := range c.litNestedOf[decl] {
-		for _, e := range c.litInitParts(call.Args[at], ll.path[1:]) {
+		if !slices.Equal(ll.path[:min(len(elem), len(ll.path))], elem) {
+			continue
+		}
+		for _, e := range c.litInitParts(call.Args[at], ll.path[len(elem):]) {
 			c.linkLitPart(ll, e, call.P)
 		}
 	}
@@ -553,30 +557,33 @@ func (c *checker) afterLitFix(ll *litLocal, f func()) {
 	ll.onFix = append(ll.onFix, func(ast.NumberType) { f() })
 }
 
-// litStepRootLocal is the literal array local that a chain of append and
-// with calls starts from, and the identifier that reads it.
-func (c *checker) litStepRootLocal(e ast.Expr, s *scope) (*ast.Ident, *ast.Var) {
+// litStepRootLocal is the literal composite local that a chain of append and
+// with calls starts from, the identifier that reads it, and the path of the
+// array in the local, such as [0] for `t.0.append(x)`.
+func (c *checker) litStepRootLocal(e ast.Expr, s *scope) (*ast.Ident, *ast.Var, []int) {
 	for {
-		switch x := e.(type) {
-		case *ast.Ident:
-			decl := s.lookupVarDecl(x.Name)
-			if decl == nil || c.litNestedOf[decl] == nil {
-				return nil, nil
-			}
-			if _, array := decl.Type.(ast.ArrayType); !array {
-				return nil, nil
-			}
-			return x, decl
-		case *ast.Call:
-			fa, ok := x.Callee.(*ast.FieldAccess)
-			if !ok || litArrayStepArg(x, fa) < 0 {
-				return nil, nil
-			}
-			e = fa.Target
-		default:
-			return nil, nil
+		call, ok := e.(*ast.Call)
+		if !ok {
+			break
 		}
+		fa, ok := call.Callee.(*ast.FieldAccess)
+		if !ok || litArrayStepArg(call, fa) < 0 {
+			return nil, nil, nil
+		}
+		e = fa.Target
 	}
+	id, base := c.litPlacePath(e)
+	if id == nil {
+		return nil, nil, nil
+	}
+	decl := s.lookupVarDecl(id.Name)
+	if decl == nil || c.litNestedOf[decl] == nil || !pathIn(decl.Type, base) {
+		return nil, nil, nil
+	}
+	if _, array := typeAt(decl.Type, base).(ast.ArrayType); !array {
+		return nil, nil, nil
+	}
+	return id, decl, base
 }
 
 // litStepOnLocal is true for a chain of append and with calls on a literal
@@ -585,7 +592,7 @@ func (c *checker) litStepOnLocal(e ast.Expr, s *scope) bool {
 	if _, call := e.(*ast.Call); !call {
 		return false
 	}
-	_, decl := c.litStepRootLocal(e, s)
+	_, decl, _ := c.litStepRootLocal(e, s)
 	return decl != nil
 }
 
@@ -618,6 +625,7 @@ func litArrayStepArg(call *ast.Call, fa *ast.FieldAccess) int {
 // or on the array literal or the step recv with the stored argument arg.
 type litArrayStep struct {
 	from *ast.Var
+	base []int
 	recv ast.Expr
 	arg  ast.Expr
 }
@@ -714,8 +722,11 @@ func (c *checker) linkLitNestedParts(r *ast.Var, value ast.Expr, pos ast.Positio
 		return
 	}
 	for _, b := range c.litNestedOf[step.from] {
+		if !slices.Equal(b.path[:min(len(step.base), len(b.path))], step.base) {
+			continue
+		}
 		for _, a := range c.litNestedOf[r] {
-			if slices.Equal(a.path, b.path) {
+			if slices.Equal(a.path, b.path[len(step.base):]) {
 				c.linkLitLocals(a, b, pos)
 			}
 		}
@@ -724,9 +735,9 @@ func (c *checker) linkLitNestedParts(r *ast.Var, value ast.Expr, pos ast.Positio
 
 // settleLitPlace gives a literal composite local the type of a typed
 // destination of one of its parts, such as `let m: u8 = z[0];`,
-// `let y: u8 = t.0;` or `let k: u8 = rows[0][0];`.
+// `let y: u8 = t.0;`, `let k: u8 = rows[0][0];` or `let b: u8[] = rows[0];`.
 func (c *checker) settleLitPlace(e ast.Expr, hint ast.Type) {
-	if !settledNumeric(hint) {
+	if !settledNumeric(hint) && !isCompositeType(hint) {
 		return
 	}
 	id, path := c.litPlacePath(e)
@@ -1687,6 +1698,82 @@ func (c *checker) settleCompositeTypeArg(fn *ast.FuncDecl, call *ast.Call, tp st
 	}
 }
 
+// settleLitArrayStepCall gives an append or a with call on a literal array
+// local the element type of hint, once each part that hint changes is a fixed
+// literal part of that local. The stored element, the last argument, takes the
+// type too.
+func (c *checker) settleLitArrayStepCall(e ast.Expr, hint ast.Type) {
+	call, ok := e.(*ast.Call)
+	want, isArray := hint.(ast.ArrayType)
+	if !ok || !isArray || len(call.TypeArgs) != 1 || len(call.Args) < 2 {
+		return
+	}
+	if _, step := c.litArraySteps[call]; !step {
+		return
+	}
+	paths, ok := numberPartPaths(call.TypeArgs[0], want.Elem, nil)
+	if !ok {
+		return
+	}
+	for _, path := range paths {
+		part := c.litReadPart(call.Args[0], append([]int{0}, path...))
+		if part == nil || !part.fixed {
+			return
+		}
+	}
+	c.settleNumeric(call.Args[len(call.Args)-1], want.Elem)
+	call.TypeArgs[0] = want.Elem
+}
+
+// openParamParts reports an argument arg of the parameter type t whose parts
+// at each place of the type parameter tp are open parts of a composite literal
+// local, such as the receiver `a` of `a.append(0.2)` after `let a = [x];`.
+func (c *checker) openParamParts(t ast.Type, tp string, arg ast.Expr) bool {
+	paths, ok := paramPaths(t, tp, nil)
+	if !ok || len(paths) == 0 {
+		return false
+	}
+	for _, path := range paths {
+		if c.litReadPart(arg, path) == nil {
+			return false
+		}
+	}
+	return true
+}
+
+// paramPaths gives the paths at which the type parameter tp stands in t. It is
+// false when tp stands inside a type that has no path, such as a function type.
+func paramPaths(t ast.Type, tp string, path []int) ([][]int, bool) {
+	switch x := t.(type) {
+	case ast.ParamType:
+		if x.Name == tp {
+			return [][]int{slices.Clone(path)}, true
+		}
+		return nil, true
+	case ast.ArrayType:
+		return paramPaths(x.Elem, tp, append(slices.Clone(path), 0))
+	case ast.TupleType:
+		return paramPathsAll(x.Elems, tp, path)
+	case ast.StructType:
+		return paramPathsAll(x.Args, tp, path)
+	case ast.EnumType:
+		return paramPathsAll(x.Args, tp, path)
+	}
+	return nil, !typeMentionsParam(t, tp)
+}
+
+func paramPathsAll(ts []ast.Type, tp string, path []int) ([][]int, bool) {
+	var out [][]int
+	for i, t := range ts {
+		ps, ok := paramPaths(t, tp, append(slices.Clone(path), i))
+		if !ok {
+			return nil, false
+		}
+		out = append(out, ps...)
+	}
+	return out, true
+}
+
 func isCompositeType(t ast.Type) bool {
 	switch t.(type) {
 	case ast.TupleType, ast.ArrayType, ast.StructType, ast.EnumType:
@@ -1695,10 +1782,11 @@ func isCompositeType(t ast.Type) bool {
 	return false
 }
 
-// numberPartPaths gives the paths at which have and want differ. It is false
-// when they differ in a part that is not a number, or in their shape.
+// numberPartPaths gives the paths at which have and want differ, or at which
+// have holds an open number. It is false when they differ in a part that is
+// not a number, or in their shape.
 func numberPartPaths(have, want ast.Type, path []int) ([][]int, bool) {
-	if ast.Equal(have, want) {
+	if ast.Equal(have, want) && !holdsPolymorphicNumeric(have) {
 		return nil, true
 	}
 	switch h := have.(type) {

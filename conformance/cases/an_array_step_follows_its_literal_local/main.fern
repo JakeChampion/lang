@@ -1,0 +1,31 @@
+struct P[T] { a: T }
+
+function id[T](a: T): T {
+  return a;
+}
+
+function main(): void {
+  let x = 0.1;
+  let a = [x];
+  let b = a.append(0.2);
+  let y: f32 = x;
+  print(b[1]);
+  let n = 200;
+  let c = [n];
+  let d = c.append(100);
+  let m: u8 = n;
+  print(d[1] + 100);
+  let z = 0.1;
+  let t = ([z], 2);
+  let e = t.0.append(0.2);
+  let w: f32 = z;
+  print(e[1]);
+  let k = 1;
+  let u = ([k], 1);
+  let f: u8[] = u.0.append(250);
+  print(f[1] + 5);
+  let r = [[k]];
+  let g: u8[] = r[0].with(0, 7);
+  print(g[0]);
+  print(id(P { a: y }).a);
+}
