@@ -46732,6 +46732,11 @@ function gcall_settle(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Typ
         out = LitInfer { ...out, cargs: out.cargs.append(lit_arg_site(c, k)), ctags: out.ctags.append(tag) };
       }
       out = gcall_demand(c.args[k], w, s, out);
+    } else if (lit_func_param(sig, k, tp)) {
+      let g = lit_func_group(c.args[k], s);
+      if (g >= 0) {
+        out = lit_fix(out, [g], w);
+      }
     }
     k += 1;
   }

@@ -528,6 +528,7 @@ func TestLambdaFollowsItsLiteralLocal(t *testing.T) {
 	const apply = "function apply[T](g: () => T): T { return g(); }\n"
 	const keep = "function keep[T](x: T): T { return x; }\n"
 	const wrap = "function wrap[T](g: () => T): () => T { return g; }\n"
+	const pick = "function pick[T](a: T, b: () => T): T { return b(); }\n"
 	for _, test := range []struct {
 		name, pre, body, codes string
 	}{
@@ -552,6 +553,8 @@ func TestLambdaFollowsItsLiteralLocal(t *testing.T) {
 		{"computed local of the body", "", "let n = 1; let g = () => { let m = n + 1; return m * 2; }; let y: u8 = g(); print(y);", ""},
 		{"literal local of the body", "", "let g = () => { let m = 3; return m; }; let y: u8 = g(); print(y);", ""},
 		{"literal local of the body out of range", "", "let g = () => { let m = 300; return m; }; let y: u8 = g(); print(y);", "E047"},
+		{"lambda argument beside a local", pick, "let n = 1; let m = 3; let y: u8 = pick(n, () => m); let k: i64 = m; print(y);", ""},
+		{"lambda argument beside a local out of range", pick, "let n = 1; let m = 300; let y: u8 = pick(n, () => m); print(y);", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, test.pre+"function main(): void { "+test.body+" }\n")
