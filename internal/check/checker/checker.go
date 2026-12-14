@@ -17382,6 +17382,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			continue
 		}
 		var bound []ast.Expr
+		var nested []int
 		pinned := false
 		for j, p := range fn.Params {
 			if j >= len(call.Args) {
@@ -17392,8 +17393,11 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 					pinned = true
 				}
 				bound = append(bound, call.Args[j])
-			} else if typeMentionsParam(p.Type, tp) && !c.openParamParts(p.Type, tp, call.Args[j]) {
-				pinned = true
+			} else if typeMentionsParam(p.Type, tp) {
+				if !c.openParamParts(p.Type, tp, call.Args[j]) {
+					pinned = true
+				}
+				nested = append(nested, j)
 			}
 		}
 		if pinned {
@@ -17401,6 +17405,9 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		}
 		for _, a := range bound {
 			c.settleNumeric(a, want)
+		}
+		for _, j := range nested {
+			c.settleParamParts(fn, call, j, tp, want)
 		}
 		call.TypeArgs[i] = want
 	}

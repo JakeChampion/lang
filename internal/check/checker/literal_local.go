@@ -109,6 +109,34 @@ func typeParamArgs(fn *ast.FuncDecl, call *ast.Call, tp string) ([]ast.Expr, boo
 	return args, true
 }
 
+// argPart is an argument of a call with the path of a type parameter in the
+// type of its parameter. The path is empty when the parameter type is the
+// type parameter itself.
+type argPart struct {
+	arg  ast.Expr
+	path []int
+}
+
+// typeParamArgParts gives each argument of call whose parameter type names
+// the type parameter tp of fn, once for each place of tp in that type. It is
+// false when a parameter type names tp in a part that is not a tuple element,
+// an array element or a type argument.
+func typeParamArgParts(fn *ast.FuncDecl, call *ast.Call, tp string) ([]argPart, bool) {
+	var parts []argPart
+	for j, p := range fn.Params {
+		paths, ok := paramPaths(p.Type, tp, nil)
+		if !ok {
+			return nil, false
+		}
+		if j < len(call.Args) {
+			for _, path := range paths {
+				parts = append(parts, argPart{arg: call.Args[j], path: path})
+			}
+		}
+	}
+	return parts, true
+}
+
 // beginLitNestedLocal tracks each polymorphic integer or float inside a tuple
 // or an array of an unannotated local's type, by its path through that type.
 func (c *checker) beginLitNestedLocal(decl *ast.Var, s *scope) {
@@ -1503,9 +1531,9 @@ func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, 
 			return
 		}
 		if fn, tp, k := c.litCallParamAt(x, path); fn != nil {
-			args, _ := typeParamArgs(fn, x, tp)
-			for _, a := range args {
-				c.walkLitInitParts(a, path[k:], visit)
+			parts, _ := typeParamArgParts(fn, x, tp)
+			for _, a := range parts {
+				c.walkLitInitParts(a.arg, append(slices.Clone(a.path), path[k:]...), visit)
 			}
 			return
 		}
@@ -1565,7 +1593,7 @@ func (c *checker) litCallParam(call *ast.Call, path []int) (*ast.FuncDecl, strin
 	if !ok {
 		return nil, ""
 	}
-	if _, ok := typeParamArgs(fn, call, p.Name); !ok {
+	if _, ok := typeParamArgParts(fn, call, p.Name); !ok {
 		return nil, ""
 	}
 	return fn, p.Name
@@ -1709,23 +1737,13 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 		if _, open := c.litRecvCalls[x]; open {
 			return c.litTreeLocals(x.Args[0], acc)
 		}
-		if args, k := c.literalCallArgs(x); k >= 0 {
+		if parts, k := c.literalCallArgs(x); k >= 0 {
 			if _, isInt := x.TypeArgs[k].(ast.NumberType); isInt {
-				return c.litTreeLocalsAll(args, acc)
+				return c.litPartLocalsAll(parts, acc, false)
 			}
 		}
 	}
 	return acc, false
-}
-
-func (c *checker) litTreeLocalsAll(es []ast.Expr, acc []*litLocal) ([]*litLocal, bool) {
-	open := len(es) > 0
-	for _, e := range es {
-		var ok bool
-		acc, ok = c.litTreeLocals(e, acc)
-		open = open && ok
-	}
-	return acc, open
 }
 
 // litFloatTreeLocals is litTreeLocals for a float literal tree.
@@ -1787,9 +1805,9 @@ func (c *checker) litFloatTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, 
 		if ll := c.litCalls[x]; ll != nil && ll.float {
 			return append(acc, ll), true
 		}
-		if args, k := c.literalCallArgs(x); k >= 0 {
+		if parts, k := c.literalCallArgs(x); k >= 0 {
 			if _, isFloat := x.TypeArgs[k].(ast.FloatType); isFloat {
-				return c.litFloatTreeLocalsAll(args, acc)
+				return c.litPartLocalsAll(parts, acc, true)
 			}
 		}
 	}
@@ -1806,11 +1824,12 @@ func (c *checker) litFloatTreeLocalsAll(es []ast.Expr, acc []*litLocal) ([]*litL
 	return acc, open
 }
 
-// literalCallArgs gives the arguments that bind the type parameter T of a
-// generic call that returns T, such as the x of `id(x)`, while T is an
-// unsettled literal type. The index is that of T, or -1 when the call is not
-// of this shape or a parameter type nests T.
-func (c *checker) literalCallArgs(call *ast.Call) ([]ast.Expr, int) {
+// literalCallArgs gives the argument parts that bind the type parameter T of
+// a generic call that returns T, such as the x of `id(x)` or the `n` of
+// `first((n, 2))`, while T is an unsettled literal type. The index is that of
+// T, or -1 when the call is not of this shape or a parameter type names T
+// inside a function type.
+func (c *checker) literalCallArgs(call *ast.Call) ([]argPart, int) {
 	id, ok := call.Callee.(*ast.Ident)
 	if !ok || c.shadowedGenericCalls[call] {
 		return nil, -1
@@ -1831,18 +1850,47 @@ func (c *checker) literalCallArgs(call *ast.Call) ([]ast.Expr, int) {
 	if !isFloat && !isPolymorphicNumeric(call.TypeArgs[k]) {
 		return nil, -1
 	}
-	args, ok := typeParamArgs(fn, call, rt.Name)
+	parts, ok := typeParamArgParts(fn, call, rt.Name)
 	if !ok {
 		return nil, -1
 	}
 	// The call stores a float type argument as f64, so only its arguments
 	// show that it is still open.
 	if isFloat {
-		if _, open := c.litFloatTreeLocalsAll(args, nil); !open {
+		if _, open := c.litPartLocalsAll(parts, nil, true); !open {
 			return nil, -1
 		}
 	}
-	return args, k
+	return parts, k
+}
+
+// litPartLocalsAll is litTreeLocals, or litFloatTreeLocals when float holds,
+// for each argument part of a call. A part inside an argument is a
+// literal tree of a tuple, array or struct literal, or a literal part of a
+// composite local, such as the `n` of `b` after `let b = (n, 2);`.
+func (c *checker) litPartLocalsAll(parts []argPart, acc []*litLocal, float bool) ([]*litLocal, bool) {
+	open := len(parts) > 0
+	for _, p := range parts {
+		c.walkLitInitParts(p.arg, p.path, func(e ast.Expr, rest []int) {
+			if len(rest) > 0 {
+				ll := c.litReadPart(e, rest)
+				if ll == nil || ll.float != float {
+					open = false
+					return
+				}
+				acc = append(acc, ll)
+				return
+			}
+			var ok bool
+			if float {
+				acc, ok = c.litFloatTreeLocals(e, acc)
+			} else {
+				acc, ok = c.litTreeLocals(e, acc)
+			}
+			open = open && ok
+		})
+	}
+	return acc, open
 }
 
 // literalArg reports an argument that is a literal tree, so a generic call
@@ -1923,19 +1971,40 @@ func (c *checker) settleLitArrayStepCall(e ast.Expr, hint ast.Type) {
 }
 
 // openParamParts reports an argument arg of the parameter type t whose parts
-// at each place of the type parameter tp are open parts of a composite literal
-// local, such as the receiver `a` of `a.append(0.2)` after `let a = [x];`.
+// at each place of the type parameter tp are open. Such a part is a literal
+// tree of a tuple, array or struct literal, or an open part of a composite
+// literal local, such as the receiver `a` of `a.append(0.2)` after
+// `let a = [x];`.
 func (c *checker) openParamParts(t ast.Type, tp string, arg ast.Expr) bool {
 	paths, ok := paramPaths(t, tp, nil)
 	if !ok || len(paths) == 0 {
 		return false
 	}
+	open := true
 	for _, path := range paths {
-		if c.litReadPart(arg, path) == nil {
-			return false
+		c.walkLitInitParts(arg, path, func(e ast.Expr, rest []int) {
+			if len(rest) == 0 {
+				open = open && (unsettledNumericShape(e) || c.literalArg(e))
+				return
+			}
+			open = open && c.litReadPart(e, rest) != nil
+		})
+	}
+	return open
+}
+
+// settleParamParts gives argument j of call the type of its parameter, with
+// want for the type parameter tp and the type arguments of call for the
+// others.
+func (c *checker) settleParamParts(fn *ast.FuncDecl, call *ast.Call, j int, tp string, want ast.Type) {
+	sub := map[string]ast.Type{}
+	for k, p := range fn.TypeParams {
+		if k < len(call.TypeArgs) {
+			sub[p] = call.TypeArgs[k]
 		}
 	}
-	return true
+	sub[tp] = want
+	c.settleNumeric(call.Args[j], substituteType(fn.Params[j].Type, sub))
 }
 
 // paramPaths gives the paths at which the type parameter tp stands in t. It is

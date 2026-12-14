@@ -627,3 +627,44 @@ func TestLambdaCompositeResultSettles(t *testing.T) {
 		})
 	}
 }
+
+func TestGenericCallFollowsAPartOfALiteralLocal(t *testing.T) {
+	const box = "struct Box[T] { v: T }\nfunction get[T](b: Box[T]): T { return b.v; }\n"
+	const tup = "function get[T](b: (T, i32)): T { return b.0; }\n"
+	const arr = "function get[T](b: T[]): T { return b[0]; }\n"
+	const first = "function first[T](b: (T, T)): T { return b.0; }\n"
+	const pick = "struct Box[T] { v: T }\nfunction pick[T](a: T, b: Box[T]): T { return b.v; }\n"
+	const wrap = "struct Box[T] { v: T }\nfunction wrap[T](b: Box[T]): Box[T] { return b; }\n"
+	for _, test := range []struct {
+		name, pre, body, codes string
+	}{
+		{"struct local", box, "let n = 1; let b = Box { v: n }; let y: u8 = get(b); let k: i64 = n; print(y);", ""},
+		{"tuple local", tup, "let n = 1; let b = (n, 2); let y: u8 = get(b); let k: i64 = n; print(y);", ""},
+		{"array local", arr, "let n = 1; let b = [n, 2]; let y: u8 = get(b); let k: i64 = n; print(y);", ""},
+		{"float tuple local", tup, "let n = 0.5; let b = (n, 2); let y: f32 = get(b); let k: f64 = n; print(y);", ""},
+		{"struct local out of range", box, "let n = 1; let b = Box { v: n }; let y: u8 = get(b); n = 300; print(y);", "E047"},
+		{"tuple local out of range", tup, "let n = 300; let b = (n, 2); let y: u8 = get(b); print(y);", "E047"},
+		{"local settles before the call", tup, "let n = 1; let b = (n, 2); let k: i64 = n; let y: u8 = get(b); print(y);", "E003"},
+		{"untyped struct call", box, "let n = 1; let b = Box { v: n }; let z = get(b); let y: u8 = z; let k: i64 = n; print(y);", ""},
+		{"untyped tuple call", tup, "let n = 1; let b = (n, 2); let z = get(b); let y: u8 = z; print(y);", ""},
+		{"untyped tuple call out of range", tup, "let n = 300; let b = (n, 2); let z = get(b); let y: u8 = z; print(y);", "E047"},
+		{"untyped call tree", arr, "let n = 1; let b = [n, 2]; let z = get(b) * 3; let y: u8 = z; let k: i64 = n; print(y);", ""},
+		{"untyped float call", tup, "let n = 0.5; let b = (n, 2); let z = get(b); let y: f32 = z; let k: f64 = n; print(y);", ""},
+		{"untyped composite result", wrap, "let n = 1; let b = Box { v: n }; let c = wrap(b); let d: Box[u8] = c; print(d.v);", ""},
+		{"two parts", first, "let n = 1; let m = 2; let b = (n, m); let y: u8 = first(b); let k: i64 = m; print(y);", ""},
+		{"two parts out of range", first, "let n = 1; let m = 300; let b = (n, m); let y: u8 = first(b); print(y);", "E047"},
+		{"part beside a direct argument", pick, "let n = 1; let b = Box { v: n }; let y: u8 = pick(2, b); let k: i64 = n; print(y);", ""},
+		{"direct argument out of range", pick, "let n = 1; let m = 300; let b = Box { v: n }; let y: u8 = pick(m, b); print(y);", "E047"},
+		{"tuple literal argument", tup, "let n = 1; let y: u8 = get((n, 2)); let k: i64 = n; print(y);", ""},
+		{"struct literal argument", box, "let n = 1; let y: u8 = get(Box { v: n }); let k: i64 = n; print(y);", ""},
+		{"array literal argument", arr, "let n = 1; let y: u8 = get([n, 2]); let k: i64 = n; print(y);", ""},
+		{"untyped tuple literal argument", tup, "let n = 1; let z = get((n, 2)); let y: u8 = z; let k: i64 = n; print(y);", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

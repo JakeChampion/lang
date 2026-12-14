@@ -245,6 +245,10 @@ func TestLambdaFollowsItsLiteralLocalInRecheck(t *testing.T) {
 		{"float tree result", "function main(): void { let n = 0.5; let f = () => n * 2.0; let y: f32 = f(); print(y); }\n"},
 		{"function field", "struct S { f: () => u8 }\nfunction main(): void { let n = 1; let s = S { f: () => n }; print(s.f()); }\n"},
 		{"function return", "function mk(): () => u8 { let n = 1; return () => n; }\nfunction main(): void { print(mk()()); }\n"},
+		{"untyped call of a struct part", "struct Box[T] { v: T }\nfunction get[T](b: Box[T]): T { return b.v; }\nfunction main(): void { let n = 1; let b = Box { v: n }; let z = get(b); let y: u8 = z; print(y); }\n"},
+		{"untyped call of a tuple part", "function get[T](b: (T, i32)): T { return b.0; }\nfunction main(): void { let n = 1; let b = (n, 2); let z = get(b); print(z); let k: i64 = n; print(k); }\n"},
+		{"untyped call of a tuple literal", "function get[T](b: (T, i32)): T { return b.0; }\nfunction main(): void { let n = 1; let z = get((n, 2)); let y: u8 = z; print(y); }\n"},
+		{"untyped composite result of a part", "struct Box[T] { v: T }\nfunction wrap[T](b: Box[T]): Box[T] { return b; }\nfunction main(): void { let n = 1; let b = Box { v: n }; let c = wrap(b); let d: Box[u8] = c; print(d.v); }\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prog, err := parser.Parse(tc.src)
