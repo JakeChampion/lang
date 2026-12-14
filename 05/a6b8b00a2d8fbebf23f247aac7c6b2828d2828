@@ -716,3 +716,26 @@ httplint/range.bad	0
 httplint/range.warn	1
 httplint/fresh.bad	0
 httplint/fresh.warn	0
+
+# lane: net-soak
+soak/static.requests	40377114
+soak/static.failed	0
+soak/static.rss_warm_kb	692
+soak/static.rss_end_kb	692
+soak/static.rss_growth_kb	0
+soak/static.allocs	261262
+soak/static.live_bytes	0
+soak/echo.requests	32229509
+soak/echo.failed	0
+soak/echo.rss_warm_kb	752
+soak/echo.rss_end_kb	752
+soak/echo.rss_growth_kb	0
+soak/echo.allocs	1444994476
+soak/echo.live_bytes	0
+soak/recent.requests	25111285
+soak/recent.failed	0
+soak/recent.rss_warm_kb	680
+soak/recent.rss_end_kb	680
+soak/recent.rss_growth_kb	0
+soak/recent.allocs	348262346
+soak/recent.live_bytes	0
