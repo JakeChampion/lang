@@ -14663,7 +14663,7 @@ function float_literal_tree(e: ast.Expr): boolean {
 // argument, then a float literal, then an integer literal or a composite
 // literal of number literals.
 function literal_tier(e: ast.Expr): i32 {
-  if (int_literal_tree(e) || number_composite_literal(e)) {
+  if (lit_arg_literal(e) || number_composite_literal(e)) {
     return 2;
   }
   if (float_literal_tree(e)) {
@@ -42024,7 +42024,7 @@ function args_need_param_types(args: ast.Expr[]): boolean {
     if let ast.ExprStructLit(_) = arg {
       return true;
     }
-    if (int_literal_tree(arg)) {
+    if (lit_arg_literal(arg)) {
       return true;
     }
   }
@@ -45510,6 +45510,9 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
       return (l && r, rids);
     },
     ast.ExprCall(c) => {
+      if (parser.is_value_block(c)) {
+        return lit_branch_tree(e, s, ids);
+      }
       let ck = lit_call_result_id(c, s);
       if (ck >= 0) {
         return (true, ids.append(ck));
@@ -45527,6 +45530,24 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
       return (false, ids);
     }
   }
+}
+
+// lit_branch_tree is lit_tree for a value block: each value it yields is a
+// literal tree.
+function lit_branch_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
+  let (leaves, ok) = literals.branch_leaves(e, []);
+  if (!ok) {
+    return (false, ids);
+  }
+  let out = ids;
+  for v in leaves {
+    let (seed, vids) = lit_tree(v, s, out);
+    if (!seed) {
+      return (false, ids);
+    }
+    out = vids;
+  }
+  return (true, out);
 }
 
 // lit_lambda_type gives the type t of an unannotated lambda e the literal
@@ -45582,7 +45603,7 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
   let out = st;
   for p in 0..sig.param_type_names.len().min(c.args.len()) {
     if (sig.param_type_names[p] == sig.ret_type_name) {
-      if (int_literal_tree(c.args[p]) || float_literal_tree(c.args[p])) {
+      if (lit_arg_literal(c.args[p]) || float_literal_tree(c.args[p])) {
         out = LitInfer { ...out, eargs: out.eargs.append(lit_arg_site(c, p)), eids: out.eids.append(k) };
       } else {
         out = lit_call_literals(c.args[p], s, out, k);
@@ -45633,7 +45654,7 @@ function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
           let (_, aids) = lit_seed_tree(c.args[p], s, ids);
           ids = aids;
           float = float && (lit_yields_float(c.args[p]) || lit_call_float(c.args[p], s));
-          if (int_literal_tree(c.args[p]) || float_literal_tree(c.args[p])) {
+          if (lit_arg_literal(c.args[p]) || float_literal_tree(c.args[p])) {
             out = LitInfer { ...out, eargs: out.eargs.append(lit_arg_site(c, p)), eids: out.eids.append(k) };
           }
         } else {
@@ -45917,11 +45938,12 @@ function lit_lambda_literal_result(lm: ast.ExprLambda, s: Scope, st: LitInfer): 
 }
 
 // lit_literal_returns is true when stmts return a value and each value they
-// return is an integer or a float literal tree that is not wide.
+// return is an integer or a float literal tree that is not wide, or a value
+// block of integer literal trees.
 function lit_literal_returns(stmts: ast.Stmt[]): boolean {
   let values = lit_returned_values(stmts, []);
   for v in values {
-    if (!int_literal_tree(v) && !float_literal_tree(v) || wide_int_tree(v)) {
+    if (!lit_arg_literal(v) && !float_literal_tree(v) || wide_int_tree(v)) {
       return false;
     }
   }
@@ -45949,7 +45971,7 @@ function lit_literal_value(v: ast.Expr, s: Scope): boolean {
   }
   if let ast.ExprCall(c) = v {
     if (parser.is_value_block(c)) {
-      return false;
+      return int_literal_branch(v);
     }
     for a in c.args {
       if (!lit_literal_value(a, s) && !float_literal_tree(a)) {
@@ -46202,7 +46224,7 @@ function value_local_body(body: ast.Stmt[]): boolean {
 // lit_seed_tree is lit_tree that also takes a float literal as a leaf, and a
 // generic call that returns the type of its literal arguments.
 function lit_seed_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
-  if (float_literal_tree(e)) {
+  if (float_literal_tree(e) || !int_literal_tree(e) && lit_arg_literal(e)) {
     return (true, ids);
   }
   if let ast.ExprCall(c) = e {
@@ -46940,7 +46962,7 @@ function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope):
   while (k < sig.param_type_names.len() && k < c.args.len()) {
     if (sig.param_type_names[k] == tp) {
       let (seed, ids) = lit_tree(c.args[k], s, []);
-      if (!seed && !int_literal_tree(c.args[k]) && !float_literal_tree(c.args[k]) && !(gcall_open(c.args[k], s) && gcall_yields_typevar(c.args[k], s))) {
+      if (!seed && !lit_arg_literal(c.args[k]) && !float_literal_tree(c.args[k]) && !(gcall_open(c.args[k], s) && gcall_yields_typevar(c.args[k], s))) {
         return false;
       }
       found = true;
@@ -47252,7 +47274,7 @@ function gcall_settle(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Typ
     if (sig.param_type_names[k] == tp) {
       let (seed, ids, at) = lit_tree_at(c.args[k], s, out);
       out = lit_fix(at, ids, w);
-      if (int_literal_tree(c.args[k]) && (tag == "i32" || is_float(w) || lit_suffix_spelled(tag))) {
+      if (lit_arg_literal(c.args[k]) && (tag == "i32" || is_float(w) || lit_suffix_spelled(tag))) {
         out = LitInfer { ...out, cargs: out.cargs.append(lit_arg_site(c, k)), ctags: out.ctags.append(tag) };
       }
       out = gcall_demand(c.args[k], w, s, out);
@@ -50162,11 +50184,39 @@ function lit_holds_any(es: ast.Expr[]): boolean {
   return false;
 }
 
+// lit_arg_literal is true for an integer literal tree whose leaves can also
+// be value blocks that yield one, such as `if (c) { 3 } else { 4 }`.
+function lit_arg_literal(e: ast.Expr): boolean {
+  if (int_literal_tree(e)) {
+    return true;
+  }
+  if let ast.ExprUnary(u) = e {
+    return (u.op == "-" || u.op == "+") && lit_arg_literal(u.operand);
+  }
+  if let ast.ExprBinary(b) = e {
+    return int_operand_op(b.op) && lit_arg_literal(b.left) && lit_arg_literal(b.right);
+  }
+  return int_literal_branch(e);
+}
+
+function int_literal_branch(e: ast.Expr): boolean {
+  let (leaves, ok) = literals.branch_leaves(e, []);
+  if (!ok) {
+    return false;
+  }
+  for v in leaves {
+    if (!lit_arg_literal(v) || wide_int_tree(v)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // lit_any_literal_arg is true when an argument is an integer literal tree or
 // a composite literal of literals, such as `(2, 3)`.
 function lit_any_literal_arg(args: ast.Expr[]): boolean {
   for a in args {
-    if (int_literal_tree(a) || composite_literal(a)) {
+    if (lit_arg_literal(a) || composite_literal(a)) {
       return true;
     }
   }

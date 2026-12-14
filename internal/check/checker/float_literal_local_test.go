@@ -814,3 +814,31 @@ func TestLambdaLiteralResultFollowsANestedCall(t *testing.T) {
 		})
 	}
 }
+
+func TestValueBranchOfLiteralsFollowsAGenericCall(t *testing.T) {
+	const pre = "function apply[T](f: () => T): T { return f(); }\nfunction id[T](x: T): T { return x; }\nfunction pick[T](a: T, b: T): T { return b; }\nfunction take(x: u8): u8 { return x; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"if at a typed destination", "let y: u8 = id(if (c) { 3 } else { 4 }); print(y);", ""},
+		{"match at a typed destination", "let y: u8 = id(match (1) { 1 => 3, _ => 4 }); print(y);", ""},
+		{"chained if", "let y: u8 = id(if (c) { 3 } else if (!c) { 4 } else { 5 }); print(y);", ""},
+		{"untyped local", "let z = id(if (c) { 3 } else { 4 }); let y: u8 = z; print(y);", ""},
+		{"parameter", "print(take(id(if (c) { 3 } else { 4 })));", ""},
+		{"beside a typed argument", "let x: u8 = 1; let y: u8 = pick(x, if (c) { 3 } else { 4 }); print(y);", ""},
+		{"branch reads a literal local", "let n = 3; let y: u8 = id(if (c) { n } else { 4 }); print(y);", ""},
+		{"value block in a sum", "let y: u8 = id((if (c) { 3 } else { 4 }) + 1); print(y);", ""},
+		{"lambda result", "let y: u8 = apply(() => if (c) { 3 } else { 4 }); print(y);", ""},
+		{"if out of range", "let y: u8 = id(if (c) { 300 } else { 4 }); print(y);", "E047"},
+		{"match out of range", "let y: u8 = id(match (1) { 1 => 3, _ => 300 }); print(y);", "E047"},
+		{"beside a typed argument out of range", "let x: u8 = 1; let y = pick(x, if (c) { 300 } else { 4 }); print(y);", "E047"},
+		{"lambda result out of range", "let y: u8 = apply(() => if (c) { 3 } else { 300 }); print(y);", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { let c = true; "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
