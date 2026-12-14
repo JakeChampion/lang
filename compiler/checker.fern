@@ -45980,7 +45980,7 @@ function lit_lambda_literal_result(lm: ast.ExprLambda, s: Scope, st: LitInfer): 
   st = lit_new(st, lit_lambda_site(lm));
   let float = false;
   for v in lit_returned_values(lm.body, []) {
-    float = float || lit_float_tree(v, s);
+    float = float || value_leaf_any(v, (x: ast.Expr) => lit_float_tree(x, s));
     st = lit_call_literals(v, s, st, k);
   }
   if (float) {
@@ -46023,7 +46023,13 @@ function lit_literal_value(v: ast.Expr, s: Scope): boolean {
   }
   if let ast.ExprCall(c) = v {
     if (parser.is_value_block(c)) {
-      return int_literal_branch(v);
+      if (int_literal_branch(v)) {
+        return true;
+      }
+      let ast.ExprLambda(vb) = c.callee else {
+        return false;
+      };
+      return lit_literal_returns_in(vb.body, lambda_body_scope(vb, s));
     }
     for a in c.args {
       if (!lit_literal_value(a, s) && !float_literal_tree(a)) {
@@ -47383,7 +47389,7 @@ function gcall_settle(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Typ
     if (sig.param_type_names[k] == tp) {
       let (seed, ids, at) = lit_tree_at(c.args[k], s, out);
       out = lit_fix(at, ids, w);
-      if ((lit_arg_literal(c.args[k]) || float_literal_tree(c.args[k])) && (tag == "i32" || is_float(w) && !is_poly_float(w) || lit_suffix_spelled(tag))) {
+      if ((lit_arg_literal(c.args[k]) || float_literal_tree(c.args[k])) && (tag == "i32" && !is_poly_int(w) || is_float(w) && !is_poly_float(w) || lit_suffix_spelled(tag))) {
         out = LitInfer { ...out, cargs: out.cargs.append(lit_arg_site(c, k)), ctags: out.ctags.append(tag) };
       }
       out = gcall_demand(c.args[k], w, s, out);
@@ -47796,7 +47802,12 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
     out = lit_float_call_tails(vb.body, want, cur, lit_stored_float_tails(vb.body, want, cur, out));
   }
   if (is_unknown(want) || is_float(want) && !stored_float) {
-    want = check_expr(ast.ExprCall(c), lit_typed_scope(s, st));
+    let checked = check_expr(ast.ExprCall(c), lit_typed_scope(s, st));
+    // An open place gives an integer block no type, so a generic call in a
+    // branch stays open.
+    if (!is_unknown(want) || !is_integer(checked)) {
+      want = checked;
+    }
   }
   cur = cur.with_block_ret(want);
   let fwant = lit_branch_float_want(c, vb, want, s, st);
