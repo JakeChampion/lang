@@ -5976,7 +5976,7 @@ function walk_assuming(w: Walk, lv: Live, p0: Progress, pr: TokenRegion): Assume
     return Assumed { ok: false, w: wa, p: progress_of(wa, lva), rounds: 0 };
   }
   let pa = seeded(progress_of(wa, lva), wa, lva, pr.reach, w, lv, p0);
-  let done = settle(pa, wa, lva, ssa.reverse_postorder(wa.f, pr.at), pr.reach, wa.takes);
+  let done = settle(pa, wa, lva, ssadeps.reverse_postorder(wa.dom), pr.reach, wa.takes);
   return Assumed { ok: !done.changed, w: wa, p: done.p, rounds: done.rounds };
 }
 
@@ -6407,7 +6407,8 @@ function certify_graph(f0: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis,
   if (!lv.ok) {
     return failed("liveness: " + lv.why);
   }
-  let done = settle(progress_of(w, lv), w, lv, ssa.reverse_postorder(f, at), reach, w.takes);
+  let order = ssadeps.reverse_postorder(dom);
+  let done = settle(progress_of(w, lv), w, lv, order, reach, w.takes);
   if (done.changed) {
     return failed("did not settle in " + util.i32_to_string(round_limit()) + " rounds");
   }
@@ -6424,7 +6425,7 @@ function certify_graph(f0: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis,
     walks = tl.walks;
     if (any_token_load(loads)) {
       let wt = Walk { ...w, token_loads: loads };
-      let again = settle(progress_of(wt, lv), wt, lv, ssa.reverse_postorder(f, at), reach, wt.takes);
+      let again = settle(progress_of(wt, lv), wt, lv, order, reach, wt.takes);
       if (again.changed) {
         return failed("did not settle in " + util.i32_to_string(round_limit()) + " rounds");
       }

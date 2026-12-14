@@ -1084,6 +1084,14 @@ function cold_blocks_with_dominators(f: SFunc, at: i32[], idom: i32[]): boolean[
 // The immediate dominator of each block position, the entry its own, or -1
 // for a block the entry does not reach.
 pub function immediate_dominators(f: SFunc, at: i32[]): i32[] {
+  return dominance(f, at).idom;
+}
+
+// `idom` as immediate_dominators gives it, and the block positions that the
+// entry reaches, in postorder.
+pub struct Dominance { idom: i32[], postorder: i32[] }
+
+pub function dominance(f: SFunc, at: i32[]): Dominance {
   let n = f.blocks.len();
   let entry = position_of(at, f.entry);
   let idom = __alloc_i32(n);
@@ -1093,7 +1101,7 @@ pub function immediate_dominators(f: SFunc, at: i32[]): i32[] {
     po = po.with(i, -1);
   }
   if (entry < 0) {
-    return idom;
+    return Dominance { idom: idom, postorder: [] };
   }
   let order = postorder(f, at, entry);
   for i in 0..order.len() {
@@ -1135,11 +1143,11 @@ pub function immediate_dominators(f: SFunc, at: i32[]): i32[] {
     // postorder. When each such edge enters a block that dominates its source,
     // it changes no dominator, and the first pass is final.
     if (first && (!skipped || retreats_dominated(f, at, idom, po, order))) {
-      return idom;
+      return Dominance { idom: idom, postorder: order };
     }
     first = false;
   }
-  return idom;
+  return Dominance { idom: idom, postorder: order };
 }
 
 function retreats_dominated(f: SFunc, at: i32[], idom: i32[], po: i32[], order: i32[]): boolean {
