@@ -732,18 +732,9 @@ function fact(g: Graph, lo: i32, hi: i32, held: boolean, strict: boolean): Graph
 
 function with_dominators(g: Graph, nb: i32): Graph {
   let d = g.dom;
-  let up: i32[] = [];
-  let above: i32[] = [];
-  let b = 0;
-  while (b < nb) {
-    up = up.append(-1);
-    above = above.append(-1);
-    b += 1;
-  }
-  let order: i32[] = [];
-  while (order.len() < 2 * nb) {
-    order = order.append(-1);
-  }
+  let up = util.minus_ones(nb);
+  let above = util.minus_ones(nb);
+  let order = util.minus_ones(2 * nb);
   for b in 0..nb {
     if (d.pre[b] >= 0 && d.pre[b] < 2 * nb) {
       order = order.with(d.pre[b], b);
