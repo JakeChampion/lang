@@ -5,7 +5,7 @@ let shape: typeinfo.Type = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Shape"
 let dot = semrecords.Variant { name: "Dot", fields: [] };
 let full = semrecords.Variant { name: "Full", fields: [semrecords.Field { name: "__ev", ty: ia }] };
 let line = semrecords.Variant { name: "Line", fields: [semrecords.Field { name: "__ev", ty: i32t }] };
-let shapeEnum = semrecords.Enum { views: false, nests_func: false, ty: shape, variants: [dot, full, line], layout: semrecords.layout_variant() };
+let shapeEnum = semrecords.Enum { views: false, nests_func: false, ty: shape, variants: [dot, full, line], layout: semrecords.layout_variant(), checked: false };
 enums = [shapeEnum];
 params = [shape]; types = [shape, bt, ia, i32t, i32t, i32t, shape]; result = i32t;
 graph = ssa.SFunc { name: "measure", nparams: 1, nvals: 7, entry: 7, takes_env: false, blocks: [
@@ -89,12 +89,14 @@ func semanticEnumCases() []struct{ name, change, want string } {
 		{"enum-construction-nonunion", "types = types.with(6, ia);", "missing variant schema"},
 		{"enum-duplicate-schema", "enums = [shapeEnum, shapeEnum];", "duplicate enum schema"},
 		{"enum-duplicate-variant", `enums = [semrecords.Enum { ...shapeEnum, variants: [dot, dot] }];`, "duplicate variant name"},
+		{"enum-own-checked-keeps-a-fault", `enums = [semrecords.own_checked_enum(semrecords.Enum { ...shapeEnum, variants: [dot, dot] })];`, "duplicate variant name"},
+		{"enum-own-checked-duplicate-schema", "enums = [semrecords.own_checked_enum(shapeEnum), semrecords.own_checked_enum(shapeEnum)];", "duplicate enum schema"},
 		{"enum-nests-function", `enums = [semrecords.Enum { ...shapeEnum, nests_func: true }];`, "function value is not a field"},
 		{"enum-empty-variant-name", `enums = [semrecords.Enum { ...shapeEnum, variants: [semrecords.Variant { ...dot, name: "" }] }];`, "empty variant name"},
 		{"enum-nonunion-identity", `enums = [semrecords.Enum { ...shapeEnum, ty: ia }];`, "non-union enum identity"},
 		{"enum-unresolved-identity", `enums = [semrecords.Enum { ...shapeEnum, ty: typeinfo.unchecked() }];`, "unresolved enum identity"},
 		{"enum-variant-field-missing-schema", `enums = [semrecords.Enum { ...shapeEnum, variants: [semrecords.Variant { name: "Boxed", fields: [semrecords.Field { name: "__ev", ty: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [] }) }] }] }];`, "missing nested record schema"},
-		{"enum-record-field-missing-enum", `records = [semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Holder", args: [] }), fields: [semrecords.Field { name: "s", ty: shape }] }]; enums = [];`, "missing nested record schema"},
+		{"enum-record-field-missing-enum", `records = [semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Holder", args: [] }), fields: [semrecords.Field { name: "s", ty: shape }], checked: false }]; enums = [];`, "missing nested record schema"},
 	}
 	for i := range cases {
 		cases[i].change = semanticEnum + cases[i].change
