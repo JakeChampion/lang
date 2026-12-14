@@ -101,8 +101,8 @@ x86_64/string_slice.text	1119
 x86_64/string_slice.ir	22500112
 x86_64/struct_drop.text	2800
 x86_64/struct_drop.ir	172700244
-x86_64/tokenize.text	1273
-x86_64/tokenize.ir	29310112
+x86_64/tokenize.text	1215
+x86_64/tokenize.ir	27500112
 x86_64/utf8_ingest_unchecked.text	9757
 x86_64/utf8_ingest_unchecked.ir	1564062
 x86_64/utf8_ingest_validated.text	10536
@@ -142,7 +142,7 @@ aarch64/deflate_encode.ir	37987532
 aarch64/deflate_encode.text	7980
 aarch64/enum_match.text	1332
 aarch64/enum_match.ir	11250110
-aarch64/http_hello.text	20207
+aarch64/http_hello.text	20001
 aarch64/http_hello.ir	23000520
 aarch64/int_loop.text	385
 aarch64/int_loop.ir	12000103
@@ -180,8 +180,8 @@ aarch64/string_slice.text	1355
 aarch64/string_slice.ir	23340123
 aarch64/struct_drop.text	3088
 aarch64/struct_drop.ir	187140300
-aarch64/tokenize.text	1510
-aarch64/tokenize.ir	30320123
+aarch64/tokenize.text	1479
+aarch64/tokenize.ir	27840123
 aarch64/utf8_ingest_unchecked.text	10032
 aarch64/utf8_ingest_unchecked.ir	1638073
 aarch64/utf8_ingest_validated.text	10850
@@ -321,7 +321,7 @@ x86_64/string_rfind_byte.dr	6277999
 x86_64/string_scan.dr	16463525
 x86_64/string_slice.dr	2580009
 x86_64/struct_drop.dr	44460036
-x86_64/tokenize.dr	5930008
+x86_64/tokenize.dr	5590008
 x86_64/utf8_ingest_unchecked.dr	420773
 x86_64/utf8_ingest_validated.dr	681973
 x86_64/utf8_validate.dr	31776244
