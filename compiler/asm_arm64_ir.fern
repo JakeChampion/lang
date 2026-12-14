@@ -4261,6 +4261,9 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
   } else if (ins.str == "alloc_uninit_u8" || ins.str == "alloc_uninit") {
     s = s.need("alloc_bytes_uninit");
     sym = "__fern_alloc_bytes_uninit";
+  } else if (ins.str == "alloc_uninit_u32") {
+    s = s.need("alloc_u32_uninit");
+    sym = "__fern_alloc_u32_uninit";
   } else if (ins.str == "alloc_u8_u16" || ins.str == "alloc_u8_u32") {
     let w = slice_unchecked(ins.str, 9, ins.str.len()).to_owned();
     s = s.need("alloc_" + w);
@@ -9091,14 +9094,15 @@ function emit_raw_alloc(s: asmcore.EmitState): asmcore.EmitState {
   return s.write(".Lraw_alloc_done:\n" + rt_unframe_of(s, 32) + "    ret\n");
 }
 
-// The same fill for the elements of a byte array that `__alloc_u8_uninit`
-// makes. x0 is the box and x19 the count of bytes. It uses x19 and x20.
-function san_uninit_fill(s: asmcore.EmitState): string {
+// The same fill for the elements of an array that an uninitialized
+// allocation makes. x0 is the box and x19 the count of bytes. It uses x19 and
+// x20, and its labels start with `l`.
+function san_uninit_fill(s: asmcore.EmitState, l: string): string {
   if (!s.sanitize) {
     return "";
   }
   return "    add x19, x19, #7\n    lsr x19, x19, #3\n" + rc_poison_into("w20") + "    orr x20, x20, x20, lsl #32\n"
-    + ".Lfern_uninit_fill:\n    cbz x19, .Lfern_uninit_filled\n    str x20, [x0, x19, lsl #3]\n    sub x19, x19, #1\n    b .Lfern_uninit_fill\n.Lfern_uninit_filled:\n";
+    + l + "_fill:\n    cbz x19, " + l + "_filled\n    str x20, [x0, x19, lsl #3]\n    sub x19, x19, #1\n    b " + l + "_fill\n" + l + "_filled:\n";
 }
 
 // Under -sanitize each block carries a redzone: the two words after the end
@@ -9650,15 +9654,6 @@ function arr_push_fast_packed(slow: string, on: boolean, shift: i32): string {
     + ok + ":\n" + packed_store("w1", "x3", "x0", "x2", shift) + "    add x2, x2, #1\n    str x2, [x0]\n    ret\n";
 }
 
-function emit_alloc_bytes(s: asmcore.EmitState): asmcore.EmitState {
-  s = emit_alloc_packed(s, "bytes", 3);
-  if (s.has_need("alloc_bytes_uninit")) {
-    s = s.write("__fern_alloc_bytes_uninit:\n    tbz w0, #31, .Lfern_uninit_sized\n    b __fern_alloc_size_abort_leaf\n.Lfern_uninit_sized:\n    cbz w0, .Lfern_alloc_bytes_empty\n");
-    s = s.write(rt_frame(s) + "    mov x29, sp\n    stp x19, x20, [sp, #-16]!\n    sxtw x19, w0\n    add x0, x19, #7\n    lsr x0, x0, #3\n    bl __fern_arr_box\n    str x19, [x0]\n" + san_uninit_fill(s) + "    ldp x19, x20, [sp], #16\n" + rt_unframe(s) + "    ret\n");
-  }
-  return s;
-}
-
 // The first append to the shared empty array takes a box of 4 words, from the
 // free list of that size when it has one. Any other receiver goes to `frame`.
 // `nonempty` branches to `frame` when the receiver holds an element or room.
@@ -9730,7 +9725,15 @@ function emit_alloc_packed(s: asmcore.EmitState, sfx: string, shift: i32): asmco
   s = s.write(l + "_zero:\n    cbz x20, " + l + "_done\n    str xzr, [x2], #8\n    sub x20, x20, #1\n    b " + l + "_zero\n");
   s = s.write(l + "_done:\n");
   s = s.write("    ldp x19, x20, [sp], #16\n" + rt_unframe(s) + "    ret\n");
-  return s.write(l + "_empty:\n    adrp x0, " + empty + "\n    add x0, x0, :lo12:" + empty + "\n    ret\n");
+  s = s.write(l + "_empty:\n    adrp x0, " + empty + "\n    add x0, x0, :lo12:" + empty + "\n    ret\n");
+  if (!s.has_need("alloc_" + sfx + "_uninit")) {
+    return s;
+  }
+  let bytes = if (s.sanitize && shift < 3) { "    lsl x19, x19, #" + util.i32_to_string(3 - shift) + "\n" } else { "" };
+  s = s.write("__fern_alloc_" + sfx + "_uninit:\n    tbz w0, #31, " + l + "_uninit_sized\n    b __fern_alloc_size_abort_leaf\n" + l + "_uninit_sized:\n    cbz w0, " + l + "_empty\n");
+  s = s.write(rt_frame(s) + "    mov x29, sp\n    stp x19, x20, [sp, #-16]!\n");
+  s = s.write("    sxtw x19, w0\n    add x0, x19, #" + util.i32_to_string((1 << shift) - 1) + "\n    lsr x0, x0, #" + util.i32_to_string(shift) + "\n    bl __fern_arr_box\n    str x19, [x0]\n");
+  return s.write(bytes + san_uninit_fill(s, l + "_uninit") + "    ldp x19, x20, [sp], #16\n" + rt_unframe(s) + "    ret\n");
 }
 
 // The appends and allocations of the arrays that pack bytes, 2-byte or
@@ -9753,12 +9756,12 @@ function emit_packed_arrays(s: asmcore.EmitState): asmcore.EmitState {
     s = emit_arr_push_packed(s, "u32", 1, ".Lapow");
   }
   if (s.has_need("alloc_bytes") || s.has_need("alloc_bytes_uninit")) {
-    s = emit_alloc_bytes(s);
+    s = emit_alloc_packed(s, "bytes", 3);
   }
   if (s.has_need("alloc_u16")) {
     s = emit_alloc_packed(s, "u16", 2);
   }
-  if (s.has_need("alloc_u32")) {
+  if (s.has_need("alloc_u32") || s.has_need("alloc_u32_uninit")) {
     s = emit_alloc_packed(s, "u32", 1);
   }
   return s;

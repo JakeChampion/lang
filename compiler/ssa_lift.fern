@@ -461,7 +461,7 @@ function packed_suffix(op: ir.Op): string {
     return "_u8";
   }
   let t = op.kind_tag;
-  if (t == ir.K_ARR_PUSH || t == ir.K_ARR_PUSH_OWNED || t == ir.K_ALLOC_U8 || t == ir.K_ARR_SLICE) {
+  if (t == ir.K_ARR_PUSH || t == ir.K_ARR_PUSH_OWNED || t == ir.K_ALLOC_U8 || t == ir.K_ALLOC_UNINIT || t == ir.K_ARR_SLICE) {
     return ir.shift_suffix(ir.elem_shift(op));
   }
   return "";

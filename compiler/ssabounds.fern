@@ -2812,6 +2812,9 @@ function elems(g: Graph, v: i32, ty: typeinfo.Type, slot: i32, assume: i32[], st
     return e;
   }
   if (d.kind_tag == ssasem.call() && ssasem.sized_alloc(d.str)) {
+    if (d.str == ssasem.ALLOC_I32_UNINIT) {
+      return ElemMax { max: ELEMS_NONE, k: -1 };
+    }
     return if (d.str == "__alloc_u8_uninit") { no_elems() } else { ElemMax { max: 0i64, k: -1 } };
   }
   if (d.kind_tag == ssasem.call()) {

@@ -895,6 +895,9 @@ function replace(f: ssasem.Func, ix: Index, l: Loop, contracts: ssasem.Contract[
     contract = kernel_contract(f, l);
   }
   let zeroed = l.kind == FILL && refills_zeros(ix, l, receiver, zero, sp.count);
+  if (l.kind == FILL && !zeroed && fills_fresh_i32s(f.graph, ix, l, receiver, zero, sp.count)) {
+    f = uninit_alloc(f, ix, receiver);
+  }
   let copied = values.len();
   if (!zeroed) {
     values = values.append(f.values[l.array.result]);
@@ -953,6 +956,44 @@ function refills_zeros(ix: Index, l: Loop, receiver: i32, start: i32, count: i32
   let made = ix.defs[receiver];
   return made.kind_tag == ssasem.call() && util.has_str(ZEROED_ALLOCS, made.str) && made.args.len() == 1 && made.args[0] == count
     && l.at < 0 && literal(ix, start, 0) && literal(ix, l.value, 0);
+}
+
+// A fill of each element of a new i32 array that is the sole use of the array.
+// The allocation does not need to set each element to zero first.
+function fills_fresh_i32s(g: ssa.SFunc, ix: Index, l: Loop, receiver: i32, start: i32, count: i32): boolean {
+  let made = ix.defs[receiver];
+  return made.kind_tag == ssasem.call() && made.str == "__alloc_i32" && made.args.len() == 1 && made.args[0] == count
+    && l.at < 0 && literal(ix, start, 0) && read_once(g, receiver);
+}
+
+function read_once(g: ssa.SFunc, v: i32): boolean {
+  let reads = 0;
+  for b in g.blocks {
+    for ins in b.insts {
+      for a in ins.args {
+        reads += if (a == v) { 1 } else { 0 };
+      }
+    }
+    reads += if (b.term.cond == v) { 1 } else { 0 };
+    reads += if (b.term.value == v) { 1 } else { 0 };
+  }
+  return reads == 1;
+}
+
+// `f` with the allocation of `receiver` changed to ssasem.ALLOC_I32_UNINIT.
+function uninit_alloc(f: ssasem.Func, ix: Index, receiver: i32): ssasem.Func {
+  let home = ix.blocks[ix.homes[receiver]];
+  let b = f.graph.blocks[home];
+  let insts: ssa.SInst[] = [];
+  for ins in b.insts {
+    insts = insts.append(if (ins.result == receiver) { ssa.SInst { ...ins, str: ssasem.ALLOC_I32_UNINIT } } else { ins });
+  }
+  let calls = f.calls;
+  let at = ssasem.find_contract_in(calls, "__alloc_i32");
+  if (at >= 0 && ssasem.find_contract_in(calls, ssasem.ALLOC_I32_UNINIT) < 0) {
+    calls = calls.append(ssasem.Contract { ...calls[at], name: ssasem.ALLOC_I32_UNINIT });
+  }
+  return ssasem.Func { ...f, calls: calls, graph: ssa.SFunc { ...f.graph, blocks: f.graph.blocks.with(home, ssa.SBlock { ...b, insts: insts }) } };
 }
 
 // A byte helper call, or a range concat with the same operands.
