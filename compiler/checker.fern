@@ -45825,7 +45825,7 @@ function lit_whole_arg(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typein
       return lit_call_local(ac, s, st);
     }
   }
-  if (!lit_whole_literal(a)) {
+  if (!lit_whole_literal(a) && !lit_ctor_literal(a, s)) {
     return (none, st, false);
   }
   let (at, next, ok) = lit_composite_local(a, s, st);
@@ -45845,6 +45845,36 @@ function lit_float_tree(e: ast.Expr, s: Scope): boolean {
     return lit_float_tree(b.left, s) || lit_float_tree(b.right, s);
   }
   return float_literal_tree(e) || lit_call_float(e, s);
+}
+
+// lit_ctor_dest_literals gives each literal payload of the constructor call e
+// the payload type that the destination want gives it, such as `u8` for 250
+// in `Some(250)` at `Option[u8]`.
+function lit_ctor_dest_literals(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  let ast.ExprCall(c) = e else {
+    return st;
+  };
+  let payload = lit_dest_payload(c, want, s);
+  for i in 0..payload.len().min(c.args.len()) {
+    let tag = typeinfo.spelling(payload[i]);
+    if (lit_ctor_literal(c.args[i], s)) {
+      st = lit_ctor_dest_literals(c.args[i], payload[i], s, st);
+    } else if ((lit_arg_literal(c.args[i]) || float_literal_tree(c.args[i])) && (tag == "i32" || is_float(payload[i]) && !is_poly_float(payload[i]) || lit_suffix_spelled(tag))) {
+      st = LitInfer { ...st, cargs: st.cargs.append(lit_arg_site(c, i)), ctags: st.ctags.append(tag) };
+    } else {
+      st = lit_demand(c.args[i], payload[i], s, st);
+    }
+  }
+  return st;
+}
+
+// lit_ctor_literal is true for a variant constructor call of literals, such
+// as `Some(250)`.
+function lit_ctor_literal(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  return c.args.len() > 0 && lit_variant_ctor(c, s) && literal_only(e);
 }
 
 // lit_call_float is true for a generic call that returns its type parameter T
@@ -47415,14 +47445,21 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
 }
 
 // gcall_demand_whole gives w to each composite literal argument of c that
-// binds tp as a whole, such as `(2, 3)` in `id((2, 3))`, and to each generic
-// call argument that binds tp, such as `mk(250)` in `mk(mk(250))`.
+// binds tp as a whole, such as `(2, 3)` in `id((2, 3))`, and demands w of
+// each other argument that binds tp, such as `mk(250)` in `mk(mk(250))`.
+// A typed argument that binds tp gives its own type in place of w.
 function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  let typed = gcall_typed_arg(c, sig, tp, s, lit_typed_scope(s, st));
+  if (!is_unknown(typed)) {
+    w = typed;
+  }
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
     if (sig.param_type_names[k] == tp && lit_whole_literal(c.args[k])) {
       st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(w) };
+    } else if (sig.param_type_names[k] == tp && lit_ctor_literal(c.args[k], s)) {
+      st = lit_ctor_dest_literals(c.args[k], w, s, st);
     } else if (sig.param_type_names[k] == tp) {
-      st = gcall_demand(c.args[k], w, s, st);
+      st = lit_demand(c.args[k], w, s, st);
     }
   }
   return st;
