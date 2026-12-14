@@ -4036,7 +4036,8 @@ function phi_mates(f: SFunc, at: i32[], def_pos: i32[], hi: i32[], no_home: bool
 
 // live_masks gives, for each position of `at` in ascending order, the
 // registers below `nregs` that hold a value live across it. The mask at
-// `at[k]` leaves out the value `skip[k]`.
+// `at[k]` leaves out the register of the value `skip[k]`: the instruction
+// writes that register, so no other value in it lives across.
 pub function live_masks(alloc: Alloc, nregs: i32, at: i32[], skip: i32[]): i32[] {
   let masks = __alloc_i32(at.len());
   if (at.len() == 0) {
@@ -4064,12 +4065,14 @@ pub function live_masks(alloc: Alloc, nregs: i32, at: i32[], skip: i32[]): i32[]
       if (alloc.hi[v] > p) {
         active = active.with(kept, v);
         kept += 1;
-        if (v != skip[k]) {
-          mask |= 1 << alloc.reg_of[v];
-        }
+        mask |= 1 << alloc.reg_of[v];
       }
     }
     na = kept;
+    let written = if (skip[k] >= 0 && skip[k] < alloc.reg_of.len()) { alloc.reg_of[skip[k]] } else { -1 };
+    if (written >= 0 && written < nregs) {
+      mask -= mask & 1 << written;
+    }
     masks = masks.with(k, mask);
   }
   return masks;
