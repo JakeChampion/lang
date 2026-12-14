@@ -15,7 +15,7 @@ struct Rel { lo: i32, hi: i32, strict: boolean, nonnegative: boolean }
 // the parameter v a value below, or -1.
 // `lens[v]` is the fewest elements that each caller gives the parameter v,
 // or -1.
-struct Graph { defs: ssa.SInst[], values: typeinfo.Type[], shadows: string[], home: i32[], i32s: boolean[], i64s: boolean[], unsigned_max: i64[], sure: boolean[], under: i32[], lens: i32[], elem_max: i64[], known: Known, widens: i32[], rels: Rel[], first: i32[], count: i32[], up: i32[], above: i32[], preds: i32[][] }
+struct Graph { defs: ssa.SInst[], values: typeinfo.Type[], shadows: string[], home: i32[], i32s: boolean[], i64s: boolean[], unsigned_max: i64[], sure: boolean[], under: i32[], lens: i32[], elem_max: i64[], known: Known, widens: i32[], rels: Rel[], first: i32[], count: i32[], up: i32[], above: i32[], preds: i32[][], dom: ssadeps.Dom }
 
 pub struct SignTested { func: ssasem.Func, changed: boolean }
 
@@ -92,7 +92,6 @@ pub function proven_indices_with(f: ssasem.Func, facts: ParamFacts): ssasem.Func
   }
   let g = graph_with(f, facts);
   let seen = accesses(f, g);
-  let dom = ssadeps.dominates(f.graph);
   let blocks: ssa.SBlock[] = [];
   let changed = false;
   for b in 0..f.graph.blocks.len() {
@@ -102,7 +101,7 @@ pub function proven_indices_with(f: ssasem.Func, facts: ParamFacts): ssasem.Func
     for k in 0..blk.insts.len() {
       let ins = blk.insts[k];
       let proof = proof_of(g, b, ins);
-      if (proof == PROOF_NONE && checked_write(ins) && accessed_before(g, seen, dom, b, k, ins)) {
+      if (proof == PROOF_NONE && checked_write(ins) && accessed_before(g, seen, b, k, ins)) {
         proof = PROOF_UNCHECKED;
       }
       if (proof == PROOF_UNCHECKED) {
@@ -257,11 +256,11 @@ function array_root(g: Graph, v: i32): i32 {
 
 // An access of the same index of the same array ran before the access at
 // position k of block b: earlier in b, or in a block that dominates b.
-function accessed_before(g: Graph, s: Seen, dom: ssadeps.Dom, b: i32, k: i32, ins: ssa.SInst): boolean {
+function accessed_before(g: Graph, s: Seen, b: i32, k: i32, ins: ssa.SInst): boolean {
   let arr = array_root(g, ins.args[0]);
   let e = s.head[s.keys[ins.args[1]]];
   while (e >= 0) {
-    if (s.arr[e] == arr && (s.block[e] == b && s.pos[e] < k || s.block[e] != b && ssadeps.dom_holds(dom, b, s.block[e]))) {
+    if (s.arr[e] == arr && (s.block[e] == b && s.pos[e] < k || s.block[e] != b && ssadeps.dom_holds(g.dom, b, s.block[e]))) {
       return true;
     }
     e = s.next[e];
@@ -511,7 +510,10 @@ function graph_with(f: ssasem.Func, facts: ParamFacts): Graph {
       lens = lens.with(params[k], facts.lens[k]);
     }
   }
-  let elem_max = util.minus_ones(n).map((m: i32): i64 => m as i64);
+  let elem_max = __alloc_i64(n);
+  for v in 0..n {
+    elem_max = elem_max.with(v, -1i64);
+  }
   for k in 0..facts.elems.len() {
     if (k < params.len() && params[k] >= 0 && facts.elems[k] >= 0i64) {
       elem_max = elem_max.with(params[k], facts.elems[k]);
@@ -525,8 +527,8 @@ function graph_with(f: ssasem.Func, facts: ParamFacts): Graph {
     }
   }
   let at = ssa.block_positions(f.graph);
-  let g = Graph { defs: defs, values: f.values, shadows: f.shadows, home: home, i32s: i32s, i64s: i64s, unsigned_max: unsigned_max, sure: sure, under: under, lens: lens, elem_max: elem_max, known: facts.known, widens: widens, rels: [], first: [], count: [], up: [], above: [], preds: pred_positions(f.graph, at) };
-  let dom = ssadeps.dominates(f.graph);
+  let dom = ssadeps.dominates_at(f.graph, at);
+  let g = Graph { defs: defs, values: f.values, shadows: f.shadows, home: home, i32s: i32s, i64s: i64s, unsigned_max: unsigned_max, sure: sure, under: under, lens: lens, elem_max: elem_max, known: facts.known, widens: widens, rels: [], first: [], count: [], up: [], above: [], preds: pred_positions(f.graph, at), dom: dom };
   for b in 0..nb {
     let before = g.rels.len();
     let p = entry_branch(f.graph, at, b);
@@ -537,7 +539,7 @@ function graph_with(f: ssasem.Func, facts: ParamFacts): Graph {
     }
     g = Graph { ...g, first: g.first.append(before), count: g.count.append(g.rels.len() - before) };
   }
-  return with_dominators(g, dom, nb);
+  return with_dominators(g, nb);
 }
 
 // The position of the block whose two-way branch is the only way into block
@@ -723,7 +725,8 @@ function fact(g: Graph, lo: i32, hi: i32, held: boolean, strict: boolean): Graph
   return Graph { ...g, rels: g.rels.append(Rel { lo: hi, hi: lo, strict: !strict, nonnegative: false }) };
 }
 
-function with_dominators(g: Graph, d: ssadeps.Dom, nb: i32): Graph {
+function with_dominators(g: Graph, nb: i32): Graph {
+  let d = g.dom;
   let up: i32[] = [];
   let above: i32[] = [];
   let b = 0;
@@ -1809,7 +1812,7 @@ pub function grouped_accesses(f: ssasem.Func): ssasem.Func {
   }
   let defs = ssa.inst_defs(f.graph);
   let g = graph_of(f);
-  let before = Before { g: g, seen: accesses(f, g), dom: ssadeps.dominates(f.graph) };
+  let before = Before { g: g, seen: accesses(f, g) };
   let values = f.values;
   let blocks: ssa.SBlock[] = [];
   let changed = false;
@@ -1893,7 +1896,7 @@ function any_pair(f: ssasem.Func): boolean {
   return false;
 }
 
-struct Before { g: Graph, seen: Seen, dom: ssadeps.Dom }
+struct Before { g: Graph, seen: Seen }
 
 function probes_of(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], before: Before, b: i32): Probes {
   let out = Probes { at: [], x: [], lo: [], span: [], unchecked: __alloc_bool(insts.len()), any: false };
@@ -1913,7 +1916,7 @@ function probes_in_run(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], st
   let reads: i32[] = [];
   for k in start..end {
     let ins = insts[k];
-    let read = checked_index(ins) && element(f, ins.result) && !accessed_before(before.g, before.seen, before.dom, b, k, ins);
+    let read = checked_index(ins) && element(f, ins.result) && !accessed_before(before.g, before.seen, b, k, ins);
     if ((read || scalar_write(f, ins) && ins.imm == 0) && ssasem.is_i32(f.values[ins.args[1]])) {
       reads = reads.append(k);
     }
@@ -3083,7 +3086,7 @@ function defs_graph(f: ssasem.Func, known: Known): Graph {
       }
     }
   }
-  return Graph { defs: defs, values: f.values, shadows: f.shadows, home: [], i32s: f.values.map((t: typeinfo.Type): boolean => ssasem.is_i32(t)), i64s: [], unsigned_max: [], sure: [], under: [], lens: [], elem_max: [], known: known, widens: [], rels: [], first: [], count: [], up: [], above: [], preds: [] };
+  return Graph { defs: defs, values: f.values, shadows: f.shadows, home: [], i32s: f.values.map((t: typeinfo.Type): boolean => ssasem.is_i32(t)), i64s: [], unsigned_max: [], sure: [], under: [], lens: [], elem_max: [], known: known, widens: [], rels: [], first: [], count: [], up: [], above: [], preds: [], dom: ssadeps.no_dom() };
 }
 
 function has_value(f: ssasem.Func, v: i32): boolean {

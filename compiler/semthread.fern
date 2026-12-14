@@ -645,7 +645,7 @@ struct Forwarded { g: ssa.SFunc, changed: i32 }
 function forward_empty_joins(g0: ssa.SFunc, stack_phi_joins: boolean): Forwarded {
   let g = g0;
   let changed = 0;
-  let dom = ssadeps.Dom { pre: [], post: [], idom: [], by_clock: [] };
+  let dom = ssadeps.no_dom();
   let at = ssa.block_positions(g);
   for round in 0..64 {
     let found = first_forwardable(g, at, stack_phi_joins, dom);
@@ -1025,7 +1025,7 @@ function split_round(f: ssasem.Func): Joined {
   let at = ssa.block_positions(g);
   let uses = ssa.use_counts(g);
   let defs = ssa.inst_defs(g);
-  let dom = ssadeps.Dom { pre: [], post: [], idom: [], by_clock: [] };
+  let dom = ssadeps.no_dom();
   for ji in 0..g.blocks.len() {
     if (!has_phi(g.blocks[ji])) {
       continue;

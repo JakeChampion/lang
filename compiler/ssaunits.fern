@@ -4637,7 +4637,7 @@ function verify_analyzed(f: ssasem.Func, modes: i32[], p: Plan, semantic: ssasem
 pub struct Reuse { pairs: ReusePairs[], keeps: Keeps[], carry: Carry, reads: VariantReads, verdicts: Verdicts, disabled: boolean }
 
 pub function no_reuse(): Reuse {
-  return Reuse { pairs: [], keeps: [], carry: no_carry(), reads: VariantReads { at: [], dom: ssadeps.Dom { pre: [], post: [], idom: [], by_clock: [] }, sites: [], names: [], shared: [], empty: [] }, verdicts: no_verdicts(), disabled: false };
+  return Reuse { pairs: [], keeps: [], carry: no_carry(), reads: VariantReads { at: [], dom: ssadeps.no_dom(), sites: [], names: [], shared: [], empty: [] }, verdicts: no_verdicts(), disabled: false };
 }
 
 pub function reuse_layer_disabled(name: string): boolean {

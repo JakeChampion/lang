@@ -36,6 +36,11 @@ pub function reachable_blocks(f: ssa.SFunc): boolean[] {
 
 pub struct Dom { pre: i32[], post: i32[], idom: i32[], by_clock: i32[] }
 
+// The tree of a graph with no blocks.
+pub function no_dom(): Dom {
+  return Dom { pre: [], post: [], idom: [], by_clock: [] };
+}
+
 pub function dom_holds(d: Dom, bi: i32, di: i32): boolean {
   if (d.pre[bi] < 0 || d.pre[di] < 0) {
     return false;
@@ -175,7 +180,7 @@ pub function limits_error(f: ssa.SFunc): string {
 pub struct Facts { checked: boolean, why: string, at: i32[], defs: i32[], positions: i32[], reachable: boolean[], dom: Dom }
 
 pub function unchecked(): Facts {
-  return Facts { checked: false, why: "", at: [], defs: [], positions: [], reachable: [], dom: Dom { pre: [], post: [], idom: [], by_clock: [] } };
+  return Facts { checked: false, why: "", at: [], defs: [], positions: [], reachable: [], dom: no_dom() };
 }
 
 function refused(why: string): Facts {

@@ -3990,7 +3990,8 @@ function guards_of(f: Func, facts: ssadeps.Facts): Guards {
   if (facts.checked) {
     return Guards { dom: facts.dom, at: facts.at, defs: defs, tests: tests, same: twins(defs) };
   }
-  return Guards { dom: ssadeps.dominates(f.graph), at: ssa.block_positions(f.graph), defs: defs, tests: tests, same: twins(defs) };
+  let at = ssa.block_positions(f.graph);
+  return Guards { dom: ssadeps.dominates_at(f.graph, at), at: at, defs: defs, tests: tests, same: twins(defs) };
 }
 
 function has_guarded_projection(f: Func): boolean {
@@ -5601,7 +5602,8 @@ pub function merge_copies(f: Func): MergePlan {
   }
   let none = __alloc_bool(f.values.len());
   let defs = ssa.inst_defs(f.graph);
-  let m = MergeScan { at: ssa.block_positions(f.graph), dom: ssadeps.dominates(f.graph), home: ssa.def_sites_of(f.graph).block, none: none };
+  let at = ssa.block_positions(f.graph);
+  let m = MergeScan { at: at, dom: ssadeps.dominates_at(f.graph, at), home: ssa.def_sites_of(f.graph).block, none: none };
   for bi in 0..f.graph.blocks.len() {
     for ins in f.graph.blocks[bi].insts {
       if (ins.kind_tag == ssa.PHI && holds_view(f, f.values[ins.result])) {
