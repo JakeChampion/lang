@@ -4014,9 +4014,10 @@ function parse_if_chain(p: Par): IfChain {
   let else_dead = false;
   let chained = p.peek_keyword() == "if" && else_written;
   if (chained) {
+    let nested_pattern = p.advance().peek_keyword() == "let";
     let nested = parse_if_chain(p);
     else_body = [nested.stmt];
-    if (nested.value_local.len() > 0) {
+    if (nested_pattern) {
       else_body = [astbuild.s_return(value_chain_expr(nested, ORIGIN_IF_EXPR, p.peek_line(), p.peek_col()))];
     }
     p = nested.par;
