@@ -51,3 +51,39 @@ function main(): i32 {
 		t.Logf("--- kernels.s ---\n%s", text)
 	}
 }
+
+// A legacy SSE instruction that runs while the upper halves of the YMM
+// registers hold data costs a state transition on each call of the kernel.
+func TestSelfHostX86KernelsHaveNoSSEAfterAVX(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	for _, tool := range []string{"base64", "base32", "tr", "wc", "cksum", "sort"} {
+		out := filepath.Join(dir, tool+".s")
+		src := filepath.Join("..", "..", "..", "coreutils", tool+".fern")
+		cmd := exec.Command(h.cli, "-target", "x86-64-linux", "-emit", "asm", "-o", out, src, h.stdlib)
+		if report, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v\n%s", tool, err, report)
+		}
+		asm, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(asm), "%ymm") {
+			t.Fatalf("%s: the x86-64 text has no YMM instruction", tool)
+		}
+		function, upperSet := "", false
+		for n, line := range strings.Split(string(asm), "\n") {
+			ins := strings.TrimSpace(line)
+			switch {
+			case strings.HasSuffix(ins, ":") && !strings.HasPrefix(ins, ".L"):
+				function, upperSet = strings.TrimSuffix(ins, ":"), false
+			case strings.HasPrefix(ins, "vzeroupper"):
+				upperSet = false
+			case strings.Contains(ins, "%ymm"):
+				upperSet = true
+			case upperSet && strings.Contains(ins, "%xmm") && !strings.HasPrefix(ins, "v"):
+				t.Errorf("%s.s:%d: %s has the legacy SSE instruction %q after a YMM instruction and before vzeroupper", tool, n+1, function, ins)
+			}
+		}
+	}
+}
