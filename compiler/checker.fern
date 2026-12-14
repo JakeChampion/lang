@@ -5569,6 +5569,9 @@ function call_result_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
           return variant_ctor_type(s, cqu, fa.field, c);
         }
       }
+      if (!qhandled && tparam_assoc_owners(fa.obj, fa.field, s).len() > 1) {
+        return t_unknown("ambiguous bound associated function");
+      }
       if (!qhandled) {
         let ah = assoc_call_req(fa.obj, fa.field, s, fa.const_read);
         if (ah.found) {
@@ -5597,6 +5600,9 @@ function call_result_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
         if (recv_type_name.len() == 0) {
           if let typeinfo.TypeDyn(d) = recv_ty {
             return dyn_method_type(d.traits, name, s);
+          }
+          if (bound_method_owners(s, tp_receiver(recv_ty, s), name, true).len() > 1) {
+            return t_unknown("ambiguous bound method");
           }
           match (bound_method(s, tp_receiver(recv_ty, s), name)) {
             Some(msig) => {
@@ -15548,19 +15554,32 @@ function bound_method(s: Scope, tname: string, field: string): Option[MethodSig]
 
 // Each trait in the bounds of tname, supertraits included, that declares a
 // method named field.
-function bound_method_owners(s: Scope, tname: string, field: string): string[] {
+// The owners of the associated function `field` when `obj` names a type
+// parameter, for a call `T.field(...)`.
+function tparam_assoc_owners(obj: ast.Expr, field: string, s: Scope): string[] {
+  if let ast.ExprIdent(tid) = obj {
+    if (!s.known(tid.name)) {
+      return bound_method_owners(s, tid.name, field, false);
+    }
+  }
+  return [];
+}
+
+// Each trait in the bounds of tname, supertraits included, that declares
+// `field`: a method when `receiver`, else an associated function.
+function bound_method_owners(s: Scope, tname: string, field: string, receiver: boolean): string[] {
   let out: string[] = [];
   let k = util.index_of_str(s.tparams, tname);
   if (tname.len() == 0 || k < 0 || k >= s.tbounds.len()) {
     return out;
   }
   for bound in parser.split_plus_bounds(s.tbounds[k]) {
-    out = trait_method_owners(s, bound, field, out);
+    out = trait_method_owners(s, bound, field, receiver, out);
   }
   return out;
 }
 
-function trait_method_owners(s: Scope, bound: string, field: string, acc: string[]): string[] {
+function trait_method_owners(s: Scope, bound: string, field: string, receiver: boolean, acc: string[]): string[] {
   let idx = trait_req_idx(parser.parse_type_ref(bound).base, s.trait_reqs);
   if (idx < 0) {
     return acc;
@@ -15571,13 +15590,14 @@ function trait_method_owners(s: Scope, bound: string, field: string, acc: string
     return acc;
   }
   let out = acc;
-  for m in util.append_all(req.req_sigs, req.default_sigs) {
-    if (m.name == field && m.params.len() > 0 && m.params[0].recv && !util.has_str(out, key)) {
+  for m in util.append_all(util.append_all(req.req_sigs, req.default_sigs), req.assoc_sigs) {
+    let has_recv = m.params.len() > 0 && m.params[0].recv;
+    if (m.name == field && has_recv == receiver && !util.has_str(out, key)) {
       out = out.append(key);
     }
   }
   for parent in req.supertraits {
-    out = trait_method_owners(s, parent, field, out);
+    out = trait_method_owners(s, parent, field, receiver, out);
   }
   return out;
 }
@@ -16362,6 +16382,14 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
   match (c.callee) {
     ast.ExprFieldAccess(mfa) => {
       let ah = assoc_call_req(mfa.obj, mfa.field, s, mfa.const_read);
+      let assoc_owners = tparam_assoc_owners(mfa.obj, mfa.field, s);
+      if (assoc_owners.len() > 1) {
+        out = out.append(dg_at("E074", "ambiguous associated function \"" + mfa.field + "\" on type parameter " + assoc_base_name(mfa.obj) + ": provided by " + trait_list(assoc_owners), c.line, c.col));
+        for arg in c.args {
+          out = util.append_diags(out, call_diags(arg, s));
+        }
+        return out;
+      }
       if (ah.found) {
         let acr = assoc_const_read_diags(ah, c, mfa);
         if (acr.len() > 0) {
@@ -16779,8 +16807,8 @@ function type_param_method_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv
       out = out.append(dg_at("E021", "no method \"" + mfa.field + "\" on " + tpn + ": no trait that every lane type it can be implements provides it", c.line, c.col));
     } else if (!tp_bound_provides(s, tpn, mfa.field)) {
       out = out.append(dg_at("E021", "no method \"" + mfa.field + "\" on type parameter " + tpn + "; add a trait bound such as [" + tpn + ": SomeTrait] that provides it", c.line, c.col));
-    } else if (bound_method_owners(s, tpn, mfa.field).len() > 1) {
-      out = out.append(dg_at("E074", "ambiguous method \"" + mfa.field + "\" on type parameter " + tpn + ": provided by " + trait_list(bound_method_owners(s, tpn, mfa.field)), c.line, c.col));
+    } else if (bound_method_owners(s, tpn, mfa.field, true).len() > 1) {
+      out = out.append(dg_at("E074", "ambiguous method \"" + mfa.field + "\" on type parameter " + tpn + ": provided by " + trait_list(bound_method_owners(s, tpn, mfa.field, true)), c.line, c.col));
     } else {
       match (bound_method(s, tpn, mfa.field)) {
         Some(msig) => {

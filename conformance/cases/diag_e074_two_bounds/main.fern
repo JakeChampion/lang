@@ -1,0 +1,26 @@
+// The bounds of a type parameter give a method, or an associated function,
+// of one name through two traits. The E074 is the only diagnostic of each call. A
+// method that the two bounds share through one supertrait has one provider.
+trait Meters { function (self: Self) scale(): i32; }
+trait Label { function (self: Self) scale(): string; }
+trait Small { function make(): Self; }
+trait Large { function make(): Self; }
+trait Named { function (self: Self) name(): string; }
+trait Left: Named { function (self: Self) left(): i32; }
+trait Right: Named { function (self: Self) right(): i32; }
+
+function both[T: Meters + Label](t: T): string {
+  return t.scale();
+}
+
+function made[T: Small + Large](): T {
+  return T.make();
+}
+
+function shared[T: Left + Right](t: T): string {
+  return t.name();
+}
+
+function main(): i32 {
+  return 0;
+}
