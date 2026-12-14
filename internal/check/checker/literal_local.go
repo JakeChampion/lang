@@ -2619,6 +2619,33 @@ func (c *checker) litPartLocal(recv ast.Expr) *litLocal {
 	return c.litNestedPart(c.litCompositeReads[id], path)
 }
 
+// followLitArrayReceiver gives the method call the element type of its array
+// receiver, a literal local, once a use settles a part of that element. An
+// append or a with step follows its result instead.
+func (c *checker) followLitArrayReceiver(call *ast.Call, recv ast.Expr) {
+	id, base := c.litPlacePath(recv)
+	if id == nil {
+		return
+	}
+	decl := c.litCompositeReads[id]
+	retarget := func() {
+		if at, ok := typeAt(decl.Type, base).(ast.ArrayType); ok {
+			call.TypeArgs = []ast.Type{at.Elem}
+			call.Method.Receiver = at
+		}
+	}
+	for _, ll := range c.litNestedOf[decl] {
+		if ll.fixed || len(ll.path) <= len(base) || !slices.Equal(ll.path[:len(base)], base) {
+			continue
+		}
+		if ll.float {
+			ll.onFloatFix = append(ll.onFloatFix, func(ast.FloatType) { retarget() })
+		} else {
+			ll.onFix = append(ll.onFix, func(ast.NumberType) { retarget() })
+		}
+	}
+}
+
 func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, prefer []string) *litLocal {
 	ll := c.litReceiverLocal(recv, t)
 	if ll == nil || ll.fixed {

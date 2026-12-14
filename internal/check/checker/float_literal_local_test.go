@@ -1067,3 +1067,26 @@ func TestTuplePatternOnALiteralScrutineeFollowsItsUse(t *testing.T) {
 		})
 	}
 }
+
+func TestForLoopVariableOverLiteralsFollowsItsUse(t *testing.T) {
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"array local", "let arr = [250, 1]; for a in arr { let x: u8 = a; print(x + 10); }", ""},
+		{"array literal", "for a in [250, 1] { let x: u8 = a; print(x + 10); }", ""},
+		{"array literal out of range", "for a in [300] { let x: u8 = a; print(x); }", "E047"},
+		{"tuple elements", "for (a, b) in [(250, 1)] { let x: u8 = a; print(x + 10); print(b); }", ""},
+		{"tuple elements out of range", "for (a, b) in [(300, 1)] { let x: u8 = a; print(x); }", "E047"},
+		{"float elements", "for a in [2.5, 1.5] { let x: f32 = a; print(x); }", ""},
+		{"wide elements", "for a in [5000000000, 1] { print(a); }", ""},
+		{"len before the element settles", "let arr = [250, 1]; let n = arr.len(); let x: u8 = arr[0]; print(x + 10); print(n);", ""},
+		{"append on a struct field follows its result", "let p = P { a: [2] }; let b = p.a.append(3); let z: u8[] = b; print(z[1]);", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, "struct P[T] { a: T }\nfunction main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

@@ -280,6 +280,9 @@ func TestLambdaFollowsItsLiteralLocalInRecheck(t *testing.T) {
 		{"struct destructure of a generic call", "struct Box[T] { v: T }\nfunction mk[T](x: T): Box[T] { return Box { v: x }; }\nfunction main(): void { let Box { v } = mk(250); let x: u8 = v; print(x + 10); }\n"},
 		{"struct destructure of a struct local beside a generic function", "struct Box[T] { v: T }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let t = Box { v: 250 }; let Box { v } = t; let x: u8 = v; print(id(x)); }\n"},
 		{"tuple pattern on a literal scrutinee beside a generic function", "function id[T](x: T): T { return x; }\nfunction main(): void { match (250, 1) { (a, b) => { let x: u8 = a; print(id(x) + 10); print(b); } } }\n"},
+		{"len of a literal array local before its element settles", "function id[T](x: T): T { return x; }\nfunction main(): void { let arr = [250, 1]; let n = arr.len(); let x: u8 = arr[0]; print(id(x) + 10); print(n); }\n"},
+		{"for loop over a literal array local", "function id[T](x: T): T { return x; }\nfunction main(): void { let arr = [250, 1]; for a in arr { let x: u8 = a; print(id(x) + 10); } }\n"},
+		{"for loop over tuple literals", "function id[T](x: T): T { return x; }\nfunction main(): void { for (a, b) in [(250, 1)] { let x: u8 = a; print(id(x) + 10); print(b); } }\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prog, err := parser.Parse(tc.src)

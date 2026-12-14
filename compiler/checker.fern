@@ -49863,7 +49863,8 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       if (for_iter_is_range(fr.iter)) {
         return (s, lit_range(fr, s, st));
       }
-      return (s, lit_stmts(fr.body, for_body_scope(fr, s), lit_expr(fr.iter, s, st)));
+      let (it, ist) = lit_for_iterable(fr, s, st);
+      return (s, lit_stmts(fr.body, iterable_binding(fr, it, s).scope, ist));
     },
     ast.StmtMatch(m) => {
       let (whole, out) = lit_scrutinee(m.scrutinee, s, st);
@@ -49935,6 +49936,59 @@ function lit_destructure_site(v: ast.StmtVar, whole: typeinfo.Type, wst: LitInfe
     return (whole, st, false);
   }
   return (whole, LitInfer { ...wst, tkeys: wst.tkeys.append(lit_var_site(v)), ttypes: wst.ttypes.append(whole) }, true);
+}
+
+// lit_for_iterable is the type of the iterable of the for loop fr. An array
+// literal of literals gets its marked type, so that the loop variable
+// follows its first use, and the state records the site of fr.
+function lit_for_iterable(fr: ast.StmtFor, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer) {
+  if let ast.ExprArray(_) = fr.iter {
+    let (ct, cst, found) = lit_composite_local(fr.iter, s, st);
+    if (found) {
+      return (ct, LitInfer { ...cst, tkeys: cst.tkeys.append(lit_for_site(fr)), ttypes: cst.ttypes.append(ct) });
+    }
+  }
+  return (check_expr(fr.iter, s), lit_expr(fr.iter, s, st));
+}
+
+function lit_for_site(fr: ast.StmtFor): LitBindingSite {
+  if (fr.decl_id > 0 && fr.line != 0) {
+    return lit_parsed_site(fr.var_name, fr.line, fr.decl_id);
+  }
+  return LitBindingSite { name: fr.var_name, kind: LIT_RANGE_SITE, position: source_position(ast.expr_line(fr.iter), ast.expr_col(fr.iter)), range_line: fr.line };
+}
+
+// lit_settle_to_ref gives each literal leaf of the array or tuple literal e
+// the scalar type that want gives its place.
+function lit_settle_to_ref(e: ast.Expr, want: parser.TypeRef): ast.Expr {
+  if let ast.ExprArray(a) = e {
+    if (want.array_depth == 0) {
+      return e;
+    }
+    let elem = parser.elem_type_ref(want);
+    let elems: ast.Expr[] = [];
+    for el in a.elements {
+      elems = elems.append(lit_settle_to_ref(el, elem));
+    }
+    return ast.ExprArray(ast.ExprArray { ...a, elements: elems });
+  }
+  if (want.array_depth > 0) {
+    return e;
+  }
+  if let ast.ExprTuple(t) = e {
+    if (!want.is_tuple || want.args.len() != t.elements.len()) {
+      return e;
+    }
+    let elems: ast.Expr[] = [];
+    for i in 0..t.elements.len() {
+      elems = elems.append(lit_settle_to_ref(t.elements[i], want.args[i]));
+    }
+    return ast.ExprTuple(ast.ExprTuple { ...t, elements: elems });
+  }
+  if (!want.is_tuple && (int_literal_tree(e) || float_literal_tree(e))) {
+    return literals.settle_int_tree(e, want.base);
+  }
+  return e;
 }
 
 function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
@@ -50370,7 +50424,12 @@ function lit_rewrite_stmt(st: ast.Stmt, rw: LitRewrite): (ast.Stmt, LitRewrite, 
     },
     ast.StmtFor(fr) => {
       if (!for_iter_is_range(fr.iter)) {
-        return (st, rw, false);
+        let at = rw.keys.find(lit_for_site(fr));
+        if (at < 0) {
+          return (st, rw, false);
+        }
+        let (body, ba) = astwalk.map_stmts_where(fr.body, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
+        return (ast.StmtFor(ast.StmtFor { ...fr, iter: lit_settle_to_ref(fr.iter, parser.parse_type_ref(rw.tags[at])), body: body }), rw, true);
       }
       let at2 = rw.keys.find(lit_range_site(fr));
       if (at2 < 0 || !lit_suffix_spelled(rw.tags[at2])) {
@@ -50726,7 +50785,7 @@ function lit_candidate_at(st: ast.Stmt): boolean {
     },
     ast.StmtFor(fr) => {
       if (!for_iter_is_range(fr.iter)) {
-        return false;
+        return lit_holds_int_literal(fr.iter);
       }
       let bounds = lit_range_bounds(fr.iter);
       return int_literal_tree(bounds[0]) || int_literal_tree(bounds[1]);

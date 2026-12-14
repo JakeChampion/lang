@@ -14438,6 +14438,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.errfCode(fa.FieldPos, "E073",
 							"`drop` is a finalizer, not a method to call: the runtime runs %s's `drop` when the value's last reference goes away, so calling it here runs the body a second time on a value that will still be finalized", typeName)
 					}
+					step := litArrayStepArg(n, fa) >= 0
 					n.Method = &ast.MethodCallSite{
 						Field:      fa.Field,
 						FieldPos:   fa.FieldPos,
@@ -14457,6 +14458,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if at, ok := tt.(ast.ArrayType); ok && !nested {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = []ast.Type{at.Elem}, true
+						if !step {
+							c.followLitArrayReceiver(n, fa.Target)
+						}
 					}
 					if sl, ok := tt.(ast.SliceType); ok && !nested {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)

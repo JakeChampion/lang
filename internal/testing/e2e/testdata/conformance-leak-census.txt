@@ -51,6 +51,7 @@ a_float_call_tree_follows_its_use                    0
 a_float_literal_array_takes_the_width_of_its_first_use 0
 a_float_literal_local_settles_at_its_first_use       0
 a_float_literal_pattern_takes_the_width_of_its_scrutinee 0
+a_for_loop_variable_over_literals_follows_its_use    0
 a_function_body_ends_in_its_value                    0
 a_function_named_like_a_safe_intrinsic_shadows_it    0
 a_function_named_like_an_intrinsic_is_a_plain_call   0
