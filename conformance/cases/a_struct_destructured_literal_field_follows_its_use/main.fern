@@ -1,0 +1,33 @@
+struct Box[T] {
+  v: T
+}
+
+struct Two[T, U] {
+  a: T,
+  b: U
+}
+
+function mk[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+function main(): void {
+  let Box { v } = Box { v: 250 };
+  let x: u8 = v;
+  print(x + 10);
+  let Box { v: w } = mk(250);
+  let y: u8 = w;
+  print(y + 10);
+  let tenth: f32 = 0.1;
+  let Two { a, b } = Two { a: 250, b: 0.1 };
+  let p: u8 = a;
+  let q: f32 = b;
+  print(p + 10);
+  print(q == tenth);
+  let Box { v: g } = Box { v: 5000000000 };
+  print(g);
+  let t = Box { v: 250 };
+  let Box { v: r } = t;
+  let z: u8 = r;
+  print(z + 10);
+}

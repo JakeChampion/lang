@@ -77,6 +77,30 @@ func TestNestedValueIsABranchOfItsValue(t *testing.T) {
 	}
 }
 
+// A stored array keeps its element type, so a float branch or a float place
+// does not make an integer literal array local a float array.
+func TestIntegerArrayLocalStaysAnIntegerArray(t *testing.T) {
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"float array place", "function main(): i32 { let c = false; let p = [5]; let q: f32[] = if (c) { [3] } else { p }; return 0; }\n", "E003"},
+		{"wide literal branch", "function main(): i32 { let c = false; let p = [5]; let q: f32[] = if (c) { [3000000000] } else { p }; return 0; }\n", "E003"},
+		{"float branch", "function main(): i32 { let c = false; let p = [5]; let q = if (c) { [3.5] } else { p }; return 0; }\n", "E031"},
+		{"float branch at a float place", "function main(): i32 { let c = false; let p = [5]; let q: f64[] = if (c) { [3.5] } else { p }; return 0; }\n", "E031"},
+		{"float match arm", "function main(): i32 { let c = false; let p = [5]; let q = match (c) { true => [2.5], false => p }; return 0; }\n", "E031"},
+		{"nested array", "function main(): i32 { let c = false; let p = [[5]]; let q = if (c) { [[3.5]] } else { p }; return 0; }\n", "E031"},
+		{"integer branch settles the local", "function main(): i32 { let c = false; let p = [5]; let q = if (c) { [3000000000] } else { p }; let r: i64[] = p; return 0; }\n", ""},
+		{"float literal branches", "function main(): i32 { let c = false; let q: f32[] = if (c) { [3.5] } else { [2] }; return 0; }\n", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
 // A float part of a tuple or enum branch that reads an integer literal local
 // is an f64.
 func TestFloatBranchPartReadsAnIntegerLocalAsAFloat(t *testing.T) {
@@ -174,6 +198,51 @@ func TestLiteralPartsOfACompositeSettleAtFirstUse(t *testing.T) {
 			}
 			if _, err := Check(prog); err != nil {
 				t.Fatalf("second check: %v", err)
+			}
+		})
+	}
+}
+
+// A place does not make a type argument of a struct literal local a float.
+// The local keeps its integer type, so the branches differ.
+func TestStructLiteralLocalStaysAnIntegerStruct(t *testing.T) {
+	const p = "struct P[T] { x: T }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"match", "let o = Some(1); let p = P { x: 2 }; let q: P[f32] = match (o) { Some(v) => p, None => P { x: 3 } };", "E031,E003"},
+		{"if", "let c = true; let p = P { x: 2 }; let q: P[f32] = if (c) { p } else { P { x: 3 } };", "E031,E003"},
+		{"literal first", "let c = true; let p = P { x: 2 }; let q: P[f32] = if (c) { P { x: 3 } } else { p };", "E031,E003"},
+		{"float literal branch", "let c = true; let p = P { x: 2 }; let q = if (c) { p } else { P { x: 0.5 } };", "E031"},
+		{"wide literal branch", "let c = true; let p = P { x: 5 }; let q: P[f32] = if (c) { p } else { P { x: 3000000000 } }; let r: P[i64] = p;", "E031,E003"},
+		{"float local", "let c = true; let p = P { x: 2.5 }; let q: P[f32] = if (c) { P { x: 3 } } else { p }; let r: P[f32] = p;", ""},
+		{"integer place", "let c = true; let p = P { x: 2 }; let q: P[i64] = if (c) { P { x: 3 } } else { p }; let r: P[u8] = p;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+// A struct literal branch follows the width that the struct literal local of
+// the other branch settles to, and so does the local that the value fills.
+func TestStructLiteralBranchFollowsItsLinkedLocal(t *testing.T) {
+	const p = "struct P[T] { x: T }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"if", "let c = true; let p = P { x: 5 }; let q = if (c) { P { x: 3 } } else { p }; let r: P[u8] = p; let s: P[u8] = q;", ""},
+		{"match", "let o = Some(1); let p = P { x: 5 }; let q = match (o) { Some(v) => P { x: 3 }, None => p }; let r: P[u8] = p; let s: P[u8] = q;", ""},
+		{"literal does not fit", "let c = true; let p = P { x: 5 }; let q = if (c) { P { x: 300 } } else { p }; let r: P[u8] = p;", "E047"},
+		{"value settles first", "let c = true; let p = P { x: 5 }; let q = if (c) { P { x: 3 } } else { p }; let r: P[i64] = q; let s: P[u8] = p;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
 		})
 	}

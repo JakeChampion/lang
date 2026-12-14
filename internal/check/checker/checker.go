@@ -6037,7 +6037,25 @@ type checker struct {
 	litLocalOf    map[*ast.Var]*litLocal
 	// litRecvCalls maps a method call on an open literal receiver to the
 	// numeric arguments that wait for the method of the settled width.
-	litRecvCalls      map[*ast.Call][]int
+	litRecvCalls map[*ast.Call][]int
+	// litCalls holds the literal group that a call of a lambda with an open
+	// literal result reads.
+	litCalls         map[*ast.Call]*litLocal
+	litLambdaResults map[*ast.FuncType]*litLocal
+	// litFuncValues holds the literal group of the result of a lambda value:
+	// the lambda, or a name that holds it.
+	litFuncValues map[ast.Expr]*litLocal
+	// litFuncArgs holds the arguments at parameters of function type.
+	litFuncArgs map[ast.Expr]bool
+	// litFuncKeep holds the lambda values whose open literal result a let,
+	// a call or an argument follows. Any other use settles the result.
+	litFuncKeep map[ast.Expr]bool
+	// litFuncFollowed holds the arguments whose open literal result a type
+	// argument follows.
+	litFuncFollowed map[ast.Expr]bool
+	// litFollowCalls holds the generic calls whose type argument follows
+	// the first open literal argument that settles.
+	litFollowCalls    map[*ast.Call]bool
 	litArraySteps     map[*ast.Call]litArrayStep
 	litIdents         map[*ast.Ident]*litLocal
 	litFloatIdents    map[*ast.Ident]*litLocal
@@ -8107,7 +8125,22 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 	}
 	if p, ok := expected.(ast.ParamType); ok {
 		if existing, bound := sub[p.Name]; bound {
+			// A typed argument decides a type parameter that an open literal bound.
+			if isPolymorphicNumeric(existing) && !isPolymorphicNumeric(actual) && !c.seededParams[p.Name] {
+				_, eFloat := existing.(ast.FloatType)
+				_, aFloat := actual.(ast.FloatType)
+				_, aInt := actual.(ast.NumberType)
+				if eFloat && aFloat || !eFloat && aInt {
+					sub[p.Name] = actual
+					return true
+				}
+			}
 			if ast.Equal(existing, actual) {
+				return true
+			}
+			// A typed argument decides the open number parts that a composite literal bound.
+			if !c.seededParams[p.Name] && holdsPolymorphicNumeric(existing) && openPartsTake(existing, actual) {
+				sub[p.Name] = actual
 				return true
 			}
 			if e, ok := existing.(ast.EnumType); ok {
@@ -8131,10 +8164,8 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 					return true
 				}
 			}
-			if _, ok := existing.(ast.FloatType); ok {
-				if an, ok := actual.(ast.NumberType); ok && an.Polymorphic {
-					return true
-				}
+			if _, ok := existing.(ast.FloatType); ok && isPolymorphicNumeric(actual) {
+				return true
 			}
 			en, ea, eok := namedTypeArity(existing)
 			an, aa, aok := namedTypeArity(actual)
@@ -10023,6 +10054,25 @@ func (c *checker) inferReturnType(fn *ast.FuncDecl, rets []ast.Type) {
 	if sig != nil {
 		sig.Result = unified
 	}
+	switch unified.(type) {
+	case ast.NumberType, ast.FloatType:
+	default:
+		return
+	}
+	if isPolymorphicNumeric(unified) {
+		return
+	}
+	ast.Walk(fn.Body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.Lambda, *ast.FuncDecl:
+			return false
+		case *ast.Return:
+			if x.Value != nil {
+				c.settleNumeric(x.Value, unified)
+			}
+		}
+		return true
+	})
 }
 
 func typeMentionsSig(t ast.Type, sig *ast.FuncType) bool {
@@ -10075,6 +10125,12 @@ func unifyReturnType(a, b ast.Type) (ast.Type, bool) {
 	if _, ok := b.(ast.NeverType); ok {
 		return a, true
 	}
+	if t, ok := settledBesideLiteral(a, b); ok {
+		return t, true
+	}
+	if t, ok := settledBesideLiteral(b, a); ok {
+		return t, true
+	}
 	ea, aok := a.(ast.EnumType)
 	eb, bok := b.(ast.EnumType)
 	if aok && bok && ea.Name == eb.Name {
@@ -10092,6 +10148,76 @@ func unifyReturnType(a, b ast.Type) (ast.Type, bool) {
 		}
 	}
 	return a, false
+}
+
+// settleLiteralResult gives the open literal parts of the result of the
+// lambda fn their default types: i32, or i64 for a literal that needs it, or
+// f64.
+func (c *checker) settleLiteralResult(fn *ast.FuncDecl) {
+	if !holdsPolymorphicNumeric(fn.ReturnType) {
+		return
+	}
+	var vals []ast.Expr
+	ast.Walk(fn.Body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.Lambda, *ast.FuncDecl:
+			return false
+		case *ast.Return:
+			if x.Value != nil {
+				vals = append(vals, x.Value)
+			}
+		}
+		return true
+	})
+	w := fn.ReturnType
+	if wide := c.widenCompositeByLiterals(w, vals...); wide != nil {
+		w = wide
+	}
+	w = defaultLiteralParts(w)
+	for _, v := range vals {
+		c.settleNumeric(v, w)
+	}
+	fn.ReturnType = w
+}
+
+// defaultLiteralParts gives each open number in t its default type.
+func defaultLiteralParts(t ast.Type) ast.Type {
+	parts := func(ts []ast.Type) []ast.Type {
+		out := make([]ast.Type, len(ts))
+		for i, p := range ts {
+			out[i] = defaultLiteralParts(p)
+		}
+		return out
+	}
+	switch tt := t.(type) {
+	case ast.TupleType:
+		return ast.TupleType{Elems: parts(tt.Elems)}
+	case ast.ArrayType:
+		return ast.ArrayType{Elem: defaultLiteralParts(tt.Elem)}
+	case ast.SliceType:
+		return ast.SliceType{Elem: defaultLiteralParts(tt.Elem)}
+	case ast.StructType:
+		tt.Args = parts(tt.Args)
+		return tt
+	case ast.EnumType:
+		tt.Args = parts(tt.Args)
+		return tt
+	}
+	return settledLiteralType(t)
+}
+
+// settledBesideLiteral gives the settled number type a when b is an open
+// literal of the same kind.
+func settledBesideLiteral(a, b ast.Type) (ast.Type, bool) {
+	switch at := a.(type) {
+	case ast.NumberType:
+		bt, ok := b.(ast.NumberType)
+		return a, ok && bt.Polymorphic && !at.Polymorphic
+	case ast.FloatType:
+		bt, ok := b.(ast.FloatType)
+		return a, ok && bt.Polymorphic && !at.Polymorphic
+	}
+	return nil, false
 }
 
 // callNeverReturns reports a call that never returns: one that resolved to
@@ -10186,7 +10312,9 @@ func (c *checker) typeRangeBounds(b *ast.Block, s *scope) {
 			continue
 		}
 		got := c.checkExpr(v.Init, s)
-		if t, ok := got.(ast.NumberType); ok {
+		if t, ok := got.(ast.NumberType); ok && t.Polymorphic {
+			continue
+		} else if ok {
 			typed = append(typed, t)
 		} else if got != nil {
 			c.errfCode(v.Init.Pos(), "E009", "a range bound needs an integer type, got %s", got)
@@ -10643,6 +10771,13 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			}
 			got := c.checkExpr(n.Value, s)
 			got = c.postSettleType(n.Value, got)
+			if isFloat(got) && !isPolymorphicNumeric(got) {
+				// A float type argument is stored as f64, so a tree of open
+				// float calls reads as an open float literal here.
+				if locals, open := c.litFloatTreeLocals(n.Value, nil); open && len(locals) == 0 {
+					got = ast.FloatType{Polymorphic: true}
+				}
+			}
 			*c.inferReturns = append(*c.inferReturns, got)
 			return
 		}
@@ -10654,6 +10789,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 		c.setElemHintFor(n.Value, want)
 		c.expectedType = want
+		c.keepLitFuncValueFor(n.Value, want)
 		got := c.checkExpr(n.Value, s)
 		c.expectedType = nil
 		c.elemHint = nil
@@ -10707,6 +10843,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		if call, ok := n.Init.(*ast.Call); ok && unannotated {
 			c.openCallLet = call
 		}
+		c.keepLitFuncValue(n.Init)
 		got := c.checkExpr(n.Init, s)
 		c.openCallLet = nil
 		c.expectedType = nil
@@ -10799,6 +10936,15 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			defer s.markHeaders(n)
 		}
 		got := c.checkExpr(n.Init, s)
+		if call, ok := n.Init.(*ast.Call); ok {
+			if widened := c.widenGenericCallByLiterals(call); widened != nil {
+				got = widened
+			}
+		}
+		if widened := c.widenCompositeByLiterals(got, n.Init); widened != nil {
+			c.settleNumeric(n.Init, widened)
+			got = widened
+		}
 		if n.Fields != nil {
 			c.checkStructDestructure(n, got, s)
 			return
@@ -10817,10 +10963,11 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			return
 		}
 		tempName := c.destructHolderName(n, s)
-		tempVar := &ast.Var{P: n.P, Name: tempName, Type: tup}
-		s.set(tempName, tup)
+		tempVar := &ast.Var{P: n.P, Name: tempName, Type: tup, Init: n.Init}
+		s.bindVar(tempName, tup, tempVar)
 		c.info.VarTypes[tempVar] = tup
 		c.info.Locals[c.current] = append(c.info.Locals[c.current], tempVar)
+		c.beginLitNestedLocal(tempVar, s)
 		for i, name := range n.Names {
 			if s.declaredHere(name, n.Header) {
 				c.errfCode(n.P, "E013", "variable %q already declared in this scope", name)
@@ -10830,8 +10977,8 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			v := &ast.Var{P: n.P, Name: name, Type: elemT}
 			s.set(name, elemT)
 			c.info.VarTypes[v] = elemT
-			c.bindDestructuredPart(n.Init, i, v, s)
 			c.info.Locals[c.current] = append(c.info.Locals[c.current], v)
+			c.bindDestructuredPart(tempVar, strconv.Itoa(i), v, s)
 		}
 		for i := range n.Nested {
 			if n.Nested[i] != nil {
@@ -10922,10 +11069,12 @@ func (c *checker) checkStructDestructure(n *ast.Destructure, got ast.Type, s *sc
 		}
 	}
 	tempName := c.destructHolderName(n, s)
-	tempVar := &ast.Var{P: n.P, Name: tempName, Type: st}
-	s.set(tempName, st)
+	tempVar := &ast.Var{P: n.P, Name: tempName, Type: st, Init: n.Init}
+	s.bindVar(tempName, st, tempVar)
 	c.info.VarTypes[tempVar] = st
 	c.info.Locals[c.current] = append(c.info.Locals[c.current], tempVar)
+	c.beginLitCompositeLocal(tempVar, st.Args, s)
+	c.beginLitNestedLocal(tempVar, s)
 	for i, name := range n.Names {
 		field := n.Fields[i]
 		var ft ast.Type
@@ -10957,6 +11106,7 @@ func (c *checker) checkStructDestructure(n *ast.Destructure, got ast.Type, s *sc
 		s.set(name, ft)
 		c.info.VarTypes[v] = ft
 		c.info.Locals[c.current] = append(c.info.Locals[c.current], v)
+		c.bindDestructuredPart(tempVar, field, v, s)
 	}
 }
 
@@ -11340,6 +11490,7 @@ func (c *checker) checkTuplePatElem(pos ast.Position, elems []ast.TuplePatElem, 
 	if el.Literal != nil {
 		litT := c.checkExpr(el.Literal, s)
 		if litT != nil {
+			c.promoteIntLiterals(el.Literal, elT)
 			c.settleNumeric(el.Literal, elT)
 			litT = c.postSettleType(el.Literal, litT)
 			if !c.assignable(litT, elT) {
@@ -11666,6 +11817,11 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 		return
 	}
 	tagT = c.widenGenericScrutinee(n.Tag, tagT)
+	c.followFloatScrutinee(n.Tag, tagT, s, func(t ast.Type) {
+		for _, arm := range n.Arms {
+			c.settleFloatPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
+		}
+	})
 	et, ok := tagT.(ast.EnumType)
 	if !ok {
 		if n.Origin != "" && bindsVariantPattern(n) {
@@ -11755,7 +11911,7 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 			armScope.set(arm.AtBinding, et)
 		}
 		c.bindArmPayloads(arm.P, arm.Bindings, arm.BindingTypes, arm.Payloads, s, armScope)
-		c.bindEnumLiteralPayloads(n.Tag, ed, variant, arm.Bindings, arm.BindingTypes, armScope, literalLocals)
+		c.bindEnumLiteralPayloads(n.Tag, ed, variant, arm.Bindings, arm.BindingTypes, arm.Payloads, armScope, literalLocals)
 		if arm.Guard == nil && !armPayloadsRefutable(arm.Payloads) {
 			covered[arm.VariantName] = true
 		}
@@ -11893,6 +12049,7 @@ func (c *checker) settlePattern(tag, e ast.Expr, tagT ast.Type) {
 		c.afterLitFix(ll, func() { c.settleInt(e, ll.width) })
 		return
 	}
+	c.promoteIntLiterals(e, tagT)
 	c.settleNumeric(e, tagT)
 }
 
@@ -12024,6 +12181,7 @@ func literalMatchNotExhaustive(tagT ast.Type) string {
 }
 
 func (c *checker) checkTupleMatch(n *ast.Match, tup ast.TupleType, s *scope) {
+	holder, tup := c.literalScrutinee(n.Tag, tup, s)
 	sawIrrefutable := false
 	var tupleArms []structArmPat
 	for i, arm := range n.Arms {
@@ -12065,7 +12223,7 @@ func (c *checker) checkTupleMatch(n *ast.Match, tup ast.TupleType, s *scope) {
 				irrefutable = false
 			}
 		}
-		c.bindTupleLiteralParts(n.Tag, arm.TupleElems, arm.BindingTypes, armScope)
+		c.bindTupleLiteralParts(n.Tag, holder, arm.TupleElems, arm.BindingTypes, armScope)
 		tupleArms = append(tupleArms, tupleArmPat(arm.TupleElems, arm.Guard != nil, tup))
 		if arm.Guard != nil {
 			irrefutable = false
@@ -12312,6 +12470,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 }
 
 func (c *checker) checkTupleMatchExpr(n *ast.MatchExpr, tup ast.TupleType, s *scope, want ast.Type) ast.Type {
+	holder, tup := c.literalScrutinee(n.Tag, tup, s)
 	sawIrrefutable := false
 	var tupleArms []structArmPat
 	var result ast.Type
@@ -12384,7 +12543,7 @@ func (c *checker) checkTupleMatchExpr(n *ast.MatchExpr, tup ast.TupleType, s *sc
 				irrefutable = false
 			}
 		}
-		c.bindTupleLiteralParts(n.Tag, arm.TupleElems, arm.BindingTypes, armScope)
+		c.bindTupleLiteralParts(n.Tag, holder, arm.TupleElems, arm.BindingTypes, armScope)
 		tupleArms = append(tupleArms, tupleArmPat(arm.TupleElems, arm.Guard != nil, tup))
 		if arm.Guard != nil {
 			irrefutable = false
@@ -12568,6 +12727,11 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 		return nil
 	}
 	tagT = c.widenGenericScrutinee(n.Tag, tagT)
+	c.followFloatScrutinee(n.Tag, tagT, s, func(t ast.Type) {
+		for _, arm := range n.Arms {
+			c.settleFloatPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
+		}
+	})
 	et, ok := tagT.(ast.EnumType)
 	if !ok {
 		if tup, isTup := tagT.(ast.TupleType); isTup {
@@ -12667,7 +12831,7 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 			armScope.set(arm.AtBinding, et)
 		}
 		c.bindArmPayloads(arm.P, arm.Bindings, arm.BindingTypes, arm.Payloads, s, armScope)
-		c.bindEnumLiteralPayloads(n.Tag, ed, variant, arm.Bindings, arm.BindingTypes, armScope, literalLocals)
+		c.bindEnumLiteralPayloads(n.Tag, ed, variant, arm.Bindings, arm.BindingTypes, arm.Payloads, armScope, literalLocals)
 		if arm.Guard == nil && !armPayloadsRefutable(arm.Payloads) {
 			covered[arm.VariantName] = true
 		}
@@ -13383,6 +13547,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		if c.holdsPendingLitLocal(n.Inner) {
+		} else if c.followLitFloatCast(n) {
 		} else if ft, innerIsFloat := inner.(ast.FloatType); innerIsFloat {
 			if _, tgtIsInt := n.Target.(ast.NumberType); tgtIsInt || !ft.Polymorphic {
 				floatHint := ast.FloatType(ft)
@@ -13508,6 +13673,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			n.Local = true
 			n.ConstParam = s.binder(n.Name).consts[n.Name]
 			c.noteLitIdent(n, t, s.lookupVarDecl(n.Name))
+			c.noteLitFuncValue(n, t)
 			return t
 		}
 		if len(c.captureChain) > 0 && !n.Builtin {
@@ -13527,6 +13693,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if decl := ent.scope.lookupVarDecl(n.Name); decl != nil {
 						c.noteLitIdent(n, t, decl)
 					}
+					c.noteLitFuncValue(n, t)
 					return t
 				}
 			}
@@ -13788,6 +13955,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		return nil
 	case *ast.Call:
+		c.keepLitFuncValue(n.Callee)
+		for i, a := range n.Args {
+			if c.funcParamAt(n, s, i) {
+				c.keepLitFuncValue(a)
+				c.noteLitFuncArg(a)
+			}
+		}
+		defer c.settleLitFuncArgs(n)
 		c.markAddressArgs(n, s)
 		c.laneIndexArg(n)
 		c.sysregNameArg(n)
@@ -14270,6 +14445,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.errfCode(fa.FieldPos, "E073",
 							"`drop` is a finalizer, not a method to call: the runtime runs %s's `drop` when the value's last reference goes away, so calling it here runs the body a second time on a value that will still be finalized", typeName)
 					}
+					step := litArrayStepArg(n, fa) >= 0
 					n.Method = &ast.MethodCallSite{
 						Field:      fa.Field,
 						FieldPos:   fa.FieldPos,
@@ -14289,6 +14465,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if at, ok := tt.(ast.ArrayType); ok && !nested {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = []ast.Type{at.Elem}, true
+						if !step {
+							c.followLitArrayReceiver(n, fa.Target)
+						}
 					}
 					if sl, ok := tt.(ast.SliceType); ok && !nested {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
@@ -14482,6 +14661,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if !calleeIsValue {
 			c.markSendLambdas(n.Args, calleeName)
 		}
+		argTypes := make([]ast.Type, len(n.Args))
 		for i := range n.Args {
 			if i < len(ft.Params) {
 				hp := c.argHint(ft.Params[i], genericFn, hintSub)
@@ -14515,6 +14695,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.expectedType = nil
 			}
 			c.elemHint = nil
+			argTypes[i] = at
 			if i < len(ft.Params) && at != nil {
 				expected := ft.Params[i]
 				if sub != nil {
@@ -14645,6 +14826,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				boundArgs, boundSub := c.wideLiteralTypeArgs(genericFn, n.Args, args, sub)
 				c.checkTypeArgBounds(genericFn, boundArgs, boundSub, tpSet, n.P)
 				n.TypeArgs = args
+				c.followLiteralTypeArgs(n, genericFn, ft, argTypes, recvIsArg0, sub)
 				return c.resolveProj(substituteType(ft.Result, sub))
 			}
 			if !recvRefused {
@@ -14661,6 +14843,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if openRecv != nil && len(ft.Params) > 0 && ast.Equal(ft.Result, ft.Params[0]) {
 			return recvType
 		}
+		c.noteLitCall(n, ft)
 		return ft.Result
 	case *ast.Binary:
 		lt := c.checkExpr(n.Left, s)
@@ -14693,6 +14876,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.settleNumeric(n.Left, ft)
 				lt = c.postSettleType(n.Left, lt)
 			}
+		}
+		if c.readsFloatLitLocal(n.Left, lt) && c.i32LiteralOperand(n.Right, rt) {
+			c.settleFloat(n.Right, lt.(ast.FloatType))
+			rt = lt
+		}
+		if c.readsFloatLitLocal(n.Right, rt) && c.i32LiteralOperand(n.Left, lt) {
+			c.settleFloat(n.Left, rt.(ast.FloatType))
+			lt = rt
 		}
 		if isOpenProj(lt) || isOpenProj(rt) {
 			if t, open := openProjOperator(n.Op); open {
@@ -14918,6 +15109,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if common.Polymorphic {
 				if def := c.polymorphicIntDefault(n.Left, n.Right); def.Width == 64 {
 					common = def
+				} else {
+					c.linkLitOperands(n.Left, n.Right, n.P)
 				}
 			}
 			c.settleNumeric(n.Left, common)
@@ -14950,6 +15143,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.settleNumeric(n.Right, common)
 					lt = c.postSettleType(n.Left, lt)
 					rt = c.postSettleType(n.Right, rt)
+				} else {
+					c.linkLitOperands(n.Left, n.Right, n.P)
 				}
 			} else if common, common_ok := commonFloatWidth(lt, rt); common_ok && !common.Polymorphic {
 				c.settleNumeric(n.Left, common)
@@ -15092,6 +15287,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				lt, _ = s.lookup(id.Name)
 			} else if !ll.fixed {
 				// The value takes the width that a later use gives the local.
+				if rn, ok := rt.(ast.NumberType); ok && rn.Polymorphic && c.intLiteralTree(n.Value) {
+					c.promoteIntLiterals(n.Value, lt)
+					rt = lt
+				}
 				value := n.Value
 				ll.onFloatFix = append(ll.onFloatFix, func(w ast.FloatType) { c.settleNumeric(value, w) })
 			}
@@ -15188,9 +15387,17 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.captureOuter = prevOuter
 		c.loopDepth = prevLoop
 		c.inferReturns = prevInfer
+		var openResult *litLocal
+		var openVals []ast.Expr
 		if n.ReturnUnannotated {
 			c.inferReturnType(synth, lamRets)
-			c.settleLitReturns(synth)
+			if openResult, openVals = c.openLitReturn(synth); openResult == nil {
+				openResult, openVals = c.openLiteralReturn(n, synth)
+			}
+			if openResult == nil {
+				c.settleLitReturns(synth)
+				c.settleLiteralResult(synth)
+			}
 			n.ReturnType = synth.ReturnType
 		}
 		if n.Body != nil && !isVoidReturn(n.ReturnType) && !c.funcBodyExits(n.Body) {
@@ -15207,6 +15414,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		sig := paramSig(n.Params, n.ReturnType, n.ReturnOwn)
 		sig.Once = n.Once
+		if openResult != nil {
+			c.followLitReturn(openResult, openVals, sig, func(w ast.Type) {
+				synth.ReturnType = w
+				n.ReturnType = w
+			})
+			c.noteLitFuncValue(n, sig)
+		}
 		return sig
 	case *ast.BlockExpr:
 		return c.checkBlockExpr(n, s)
@@ -15237,6 +15451,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if isFloat(result) {
 			n.IsFloat = true
 		}
+		if c.readsIntArrayMadeFloat(n.Then, result) || c.readsIntArrayMadeFloat(n.Else, result) {
+			c.errfCode(n.P, "E031", "if-expression branches differ: %s vs %s", tt, et)
+		} else if own := c.structArgsKeptIntegers(result, n.Then, n.Else); own != nil {
+			c.errfCode(n.P, "E031", "if-expression branches differ: %s vs %s", c.armTypeAfterKeep(n.Then, tt), c.armTypeAfterKeep(n.Else, et))
+			result = own
+		}
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
 		return result
@@ -15251,6 +15471,21 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		result = c.floatArmsType(result, bodies...)
+		for _, arm := range n.Arms {
+			if arm != nil && c.readsIntArrayMadeFloat(arm.Body, result) {
+				c.errfCode(arm.P, "E031", "match arms have incompatible types: %s vs %s", result, c.armOwnType(arm.Body))
+			}
+		}
+		if own := c.structArgsKeptIntegers(result, bodies...); own != nil {
+			first := c.armTypeAfterKeep(bodies[0], result)
+			for _, body := range bodies[1:] {
+				if bt := c.armTypeAfterKeep(body, result); !ast.Equal(bt, first) {
+					c.errfCode(body.Pos(), "E031", "match-expression arms differ: %s vs %s", first, bt)
+					break
+				}
+			}
+			result = own
+		}
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
 		return result
@@ -15416,6 +15651,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.expectedType = nil
 				}
 			}
+			c.keepLitFuncValueFor(f.Value, fieldExpected)
 			vt := c.checkExpr(f.Value, s)
 			c.expectedType = savedExpected
 			if vt == nil {
@@ -15926,6 +16162,136 @@ func (c *checker) settleCompositeArm(e, arm ast.Expr, hint ast.Type) {
 	}
 }
 
+// readsIntArrayMadeFloat reports whether arm yields an integer literal local
+// with an integer part inside an array that join makes a float. A branch can
+// rebuild a tuple, but a stored array keeps its element type.
+func (c *checker) readsIntArrayMadeFloat(arm ast.Expr, join ast.Type) bool {
+	for _, leaf := range valueLeaves(arm) {
+		id, ok := leaf.(*ast.Ident)
+		if !ok || c.litCompositeReads[id] == nil {
+			continue
+		}
+		decl := c.litCompositeReads[id]
+		for _, ll := range c.litNestedOf[decl] {
+			if !ll.float && pathCrossesArray(decl.Type, ll.path) && isFloat(typeAt(join, ll.path)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// structArgsKeptIntegers gives each open integer type argument of a struct
+// literal local that an arm yields its default width when only the join makes
+// it a float. A place does not make a part of a struct local a float. It
+// returns the type of the first such local, or nil.
+func (c *checker) structArgsKeptIntegers(join ast.Type, arms ...ast.Expr) ast.Type {
+	js, ok := join.(ast.StructType)
+	if !ok {
+		return nil
+	}
+	var own ast.Type
+	for _, arm := range arms {
+		for _, leaf := range valueLeaves(arm) {
+			id, ok := leaf.(*ast.Ident)
+			if !ok || c.litCompositeReads[id] == nil {
+				continue
+			}
+			decl := c.litCompositeReads[id]
+			if st, ok := decl.Type.(ast.StructType); !ok || st.Name != js.Name {
+				continue
+			}
+			kept := false
+			for i, ll := range c.litCompositeOf[decl] {
+				if ll != nil && !ll.float && !ll.fixed && i < len(js.Args) && isFloat(js.Args[i]) {
+					c.fixLitLocal(ll, ast.NumberType{Width: c.keptStructArgWidth(js.Name, i, arms), Signed: true}, id.P)
+					kept = true
+				}
+			}
+			if kept && own == nil {
+				own = decl.Type
+			}
+		}
+	}
+	return own
+}
+
+// keptStructArgWidth is 64 when a struct literal arm of the struct name gives
+// type argument i an integer literal that does not fit i32, and 32 otherwise.
+// Such an arm is linked to the struct literal local that the other arm reads.
+func (c *checker) keptStructArgWidth(name string, i int, arms []ast.Expr) int {
+	sd := c.info.Structs[name]
+	if sd == nil || i >= len(sd.TypeParams) {
+		return 32
+	}
+	for _, arm := range arms {
+		for _, leaf := range valueLeaves(arm) {
+			if sl, ok := leaf.(*ast.StructLit); ok && sl.TypeName == name {
+				for _, e := range c.structParamExprs(sd, sd.TypeParams[i], []ast.Expr{sl}) {
+					if wideIntegerText(e, false) {
+						return 64
+					}
+				}
+			}
+		}
+	}
+	return 32
+}
+
+// wideIntegerText reports an integer literal tree, written without a float
+// form, that holds a literal outside i32. A float place may already have
+// given the literal a float type.
+func wideIntegerText(e ast.Expr, negated bool) bool {
+	switch x := e.(type) {
+	case *ast.NumberLit:
+		if strings.ContainsAny(x.Raw, ".eEpP") && !strings.HasPrefix(x.Raw, "0x") {
+			return false
+		}
+		limit := int64(math.MaxInt32)
+		if negated {
+			limit++
+		}
+		return x.ExceedsI64 || x.Value > limit || x.Value < math.MinInt32
+	case *ast.Unary:
+		return (x.Op == "-" || x.Op == "+") && wideIntegerText(x.Operand, negated != (x.Op == "-"))
+	case *ast.Binary:
+		return wideIntegerText(x.Left, false) || wideIntegerText(x.Right, false)
+	}
+	return false
+}
+
+// armTypeAfterKeep is the type of the struct literal local that arm yields,
+// or t when arm yields no such local.
+func (c *checker) armTypeAfterKeep(arm ast.Expr, t ast.Type) ast.Type {
+	if own := c.armOwnType(arm); own != nil {
+		if _, ok := own.(ast.StructType); ok {
+			return own
+		}
+	}
+	return t
+}
+
+// armOwnType is the declared type of the literal local that arm yields.
+func (c *checker) armOwnType(arm ast.Expr) ast.Type {
+	for _, leaf := range valueLeaves(arm) {
+		if id, ok := leaf.(*ast.Ident); ok && c.litCompositeReads[id] != nil {
+			return c.litCompositeReads[id].Type
+		}
+	}
+	return nil
+}
+
+// pathCrossesArray reports whether path goes through an array of t.
+func pathCrossesArray(t ast.Type, path []int) bool {
+	for i := range path {
+		if _, ok := t.(ast.ArrayType); ok {
+			return true
+		}
+		t = typeAt(t, path[i:i+1])
+	}
+	return false
+}
+
 // valueLeaves is the values that e yields: a block yields its tail, and a
 // value if or match yields the values of its branches.
 func valueLeaves(e ast.Expr) []ast.Expr {
@@ -16000,6 +16366,12 @@ func floatPartsOf(hint, join ast.Type) ast.Type {
 			elems[i] = floatPartsOf(h.Elems[i], j.Elems[i])
 		}
 		return ast.TupleType{Elems: elems}
+	case ast.ArrayType:
+		j, ok := join.(ast.ArrayType)
+		if !ok {
+			return hint
+		}
+		return ast.ArrayType{Elem: floatPartsOf(h.Elem, j.Elem)}
 	case ast.EnumType:
 		j, ok := join.(ast.EnumType)
 		if !ok || j.Name != h.Name || len(j.Args) != len(h.Args) {
@@ -16012,6 +16384,22 @@ func floatPartsOf(hint, join ast.Type) ast.Type {
 		return ast.EnumType{Name: h.Name, Args: args}
 	}
 	return hint
+}
+
+// keepSettledArgs is the type arguments of hint, less each polymorphic
+// number of hint whose argument in have is settled. A field settle can fix
+// a literal local whose link settles the same literal again.
+func keepSettledArgs(have, hint []ast.Type) []ast.Type {
+	args := append([]ast.Type{}, hint...)
+	if len(have) != len(args) {
+		return args
+	}
+	for i, a := range args {
+		if isPolymorphicNumeric(a) && have[i] != nil && !isPolymorphicNumeric(have[i]) {
+			args[i] = have[i]
+		}
+	}
+	return args
 }
 
 func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
@@ -16092,6 +16480,8 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 			return
 		}
 		c.settleFloat(e, hn)
+	case *ast.FuncType:
+		c.settleLitFuncValue(e, hn)
 	case ast.ArrayType:
 		if al, ok := e.(*ast.ArrayLit); ok {
 			c.settleArrayLiteral(al, hn.Elem)
@@ -16099,17 +16489,17 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 			c.settleGenericCallByHint(call, hint)
 		} else if ie, ok := e.(*ast.IfExpr); ok {
 			if ie.Then != nil {
-				c.settleNumeric(ie.Then, hint)
+				c.settleCompositeArm(ie, ie.Then, hint)
 			}
 			if ie.Else != nil {
-				c.settleNumeric(ie.Else, hint)
+				c.settleCompositeArm(ie, ie.Else, hint)
 			}
 		} else if me, ok := e.(*ast.MatchExpr); ok {
 			for _, arm := range me.Arms {
 				if arm == nil {
 					continue
 				}
-				c.settleNumeric(arm.Body, hint)
+				c.settleCompositeArm(me, arm.Body, hint)
 			}
 		}
 	case ast.SliceType:
@@ -16172,7 +16562,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 						c.settleNumeric(f.Value, expected)
 					}
 				}
-				sl.TypeArgs = append([]ast.Type{}, hn.Args...)
+				sl.TypeArgs = keepSettledArgs(sl.TypeArgs, hn.Args)
 			}
 		} else if call, ok := e.(*ast.Call); ok && isCellNew(call) {
 			if hn.Name == "Cell" && len(hn.Args) == 1 && len(call.Args) == 1 && len(call.TypeArgs) == 1 &&
@@ -16294,6 +16684,9 @@ func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
 		if _, open := c.litRecvCalls[x]; open {
 			c.settleInt(x.Args[0], hn)
 		}
+		if ll := c.litCalls[x]; ll != nil && !ll.float && !ll.fixed {
+			c.fixLitLocal(ll, hn, x.P)
+		}
 		c.settleGenericCallByHint(x, hn)
 	case *ast.FieldAccess:
 		if ll := c.litFields[x]; ll != nil {
@@ -16346,6 +16739,16 @@ func (c *checker) elemSettleable(have, want ast.Type) bool {
 	}
 	if h, ok := have.(ast.StructType); ok {
 		if w, ok := want.(ast.StructType); ok && h.Name == w.Name && len(h.Args) == len(w.Args) && len(h.Args) > 0 {
+			for i := range h.Args {
+				if !c.elemSettleable(h.Args[i], w.Args[i]) {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	if h, ok := have.(ast.EnumType); ok {
+		if w, ok := want.(ast.EnumType); ok && h.Name == w.Name && len(h.Args) == len(w.Args) && len(h.Args) > 0 {
 			for i := range h.Args {
 				if !c.elemSettleable(h.Args[i], w.Args[i]) {
 					return false
@@ -16448,6 +16851,9 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 			c.settleFloat(x.Tail, hf)
 		}
 	case *ast.Call:
+		if ll := c.litCalls[x]; ll != nil && ll.float {
+			c.fixLitFloat(ll, hf)
+		}
 		if id, ok := x.Callee.(*ast.Ident); ok && !c.shadowedGenericCalls[x] {
 			if fn, isGen := c.info.GenericFuncs[id.Name]; isGen && floatResultParam(fn, x.TypeArgs) {
 				for i, p := range fn.Params {
@@ -16550,7 +16956,7 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 		}
 		// A float call that only literal arguments bind takes the width of
 		// its first use.
-		if c.openFloatCall(x) {
+		if c.openFloatCall(x) || c.litCalls[x] != nil {
 			return
 		}
 		c.settleNumeric(x, f64Floats(t))
@@ -16633,6 +17039,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		if ll := c.litFloatFields[x]; ll != nil && ll.fixed {
 			return ll.fwidth
 		}
+		if t := c.litStructFieldType(x); t != nil {
+			return t
+		}
 	case *ast.NumberLit:
 		if x.IsFloat {
 			return ast.FloatType{Width: x.FloatWidth, Polymorphic: x.FloatWidth == 0}
@@ -16703,6 +17112,12 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 	case *ast.Call:
 		if isCellNew(x) && len(x.TypeArgs) == 1 {
 			return ast.StructType{Name: "Cell", Args: []ast.Type{x.TypeArgs[0]}}
+		}
+		if ll := c.litCalls[x]; ll != nil && ll.fixed {
+			if ll.float {
+				return ll.fwidth
+			}
+			return ll.width
 		}
 		if et, ok := prior.(ast.EnumType); ok && len(et.Args) > 0 && isVariantCall(x) {
 			if id, ok := x.Callee.(*ast.Ident); ok {
@@ -16995,9 +17410,15 @@ func isCellNew(call *ast.Call) bool {
 func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	call, fn, declared := c.genericCallProjection(e)
 	if call == nil {
+		c.settleLitArrayStepCall(e, hint)
 		return
 	}
 	for i, tp := range fn.TypeParams {
+		if whole, ok := c.compositeResultBinding(declared, hint, tp); ok && c.openCompositeTypeArg(fn, call, tp, call.TypeArgs[i], whole) {
+			c.settleCompositeTypeArg(fn, call, tp, whole)
+			call.TypeArgs[i] = whole
+			continue
+		}
 		want, ok := c.genericResultBinding(declared, hint, tp)
 		// A float type argument is stored as f64, so only its arguments
 		// show that it is still open.
@@ -17005,18 +17426,22 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			continue
 		}
 		var bound []ast.Expr
+		var nested []int
 		pinned := false
 		for j, p := range fn.Params {
 			if j >= len(call.Args) {
 				break
 			}
 			if pt, ok := p.Type.(ast.ParamType); ok && pt.Name == tp {
-				if !unsettledNumericShape(call.Args[j]) && !emptyMapLit(call.Args[j]) && !c.openGenericCall(call.Args[j]) && !c.literalArg(call.Args[j]) {
+				if !emptyMapLit(call.Args[j]) && !c.openNumericArg(call.Args[j]) {
 					pinned = true
 				}
 				bound = append(bound, call.Args[j])
 			} else if typeMentionsParam(p.Type, tp) {
-				pinned = true
+				if !c.openParamParts(p.Type, tp, call.Args[j]) {
+					pinned = true
+				}
+				nested = append(nested, j)
 			}
 		}
 		if pinned {
@@ -17025,8 +17450,32 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		for _, a := range bound {
 			c.settleNumeric(a, want)
 		}
+		for _, j := range nested {
+			c.settleParamParts(fn, call, j, tp, want)
+		}
 		call.TypeArgs[i] = want
 	}
+}
+
+// openNumericArg reports an argument whose type is still open: a literal
+// tree, an open generic call, or arithmetic over them, such as `-id(2.5)`.
+func (c *checker) openNumericArg(e ast.Expr) bool {
+	if unsettledNumericShape(e) || c.openGenericCall(e) || c.literalArg(e) {
+		return true
+	}
+	switch x := e.(type) {
+	case *ast.Unary:
+		return (x.Op == "-" || x.Op == "+") && c.openNumericArg(x.Operand)
+	case *ast.Binary:
+		if x.IntWidth != 0 || x.FloatWidth != 0 || x.IsStringConcat {
+			return false
+		}
+		switch x.Op {
+		case "+", "-", "*", "/":
+			return c.openNumericArg(x.Left) && c.openNumericArg(x.Right)
+		}
+	}
+	return false
 }
 
 func (c *checker) openGenericCall(e ast.Expr) bool {
@@ -17039,7 +17488,7 @@ func (c *checker) openGenericCall(e ast.Expr) bool {
 			return true
 		}
 	}
-	return false
+	return c.openFloatCall(call)
 }
 
 func (c *checker) genericCallProjection(e ast.Expr) (*ast.Call, *ast.FuncDecl, ast.Type) {
@@ -17105,6 +17554,59 @@ func (c *checker) settledProjectionType(e ast.Expr) ast.Type {
 	return c.resolveProj(substituteType(declared, sub))
 }
 
+// openPartsTake reports a type that differs from want only in open number
+// parts, where want has a settled number of the same kind.
+func openPartsTake(have, want ast.Type) bool {
+	switch h := have.(type) {
+	case ast.NumberType:
+		if !h.Polymorphic {
+			return ast.Equal(have, want)
+		}
+		switch w := want.(type) {
+		case ast.NumberType:
+			return !w.Polymorphic
+		case ast.FloatType:
+			return !w.Polymorphic
+		}
+		return false
+	case ast.FloatType:
+		if !h.Polymorphic {
+			return ast.Equal(have, want)
+		}
+		w, ok := want.(ast.FloatType)
+		return ok && !w.Polymorphic
+	case ast.TupleType:
+		w, ok := want.(ast.TupleType)
+		if !ok || len(w.Elems) != len(h.Elems) {
+			return false
+		}
+		for i := range h.Elems {
+			if !openPartsTake(h.Elems[i], w.Elems[i]) {
+				return false
+			}
+		}
+		return true
+	case ast.ArrayType:
+		w, ok := want.(ast.ArrayType)
+		return ok && openPartsTake(h.Elem, w.Elem)
+	case ast.SliceType:
+		w, ok := want.(ast.SliceType)
+		return ok && openPartsTake(h.Elem, w.Elem)
+	case ast.StructType:
+		w, ok := want.(ast.StructType)
+		if !ok || w.Name != h.Name || len(w.Args) != len(h.Args) {
+			return false
+		}
+		for i := range h.Args {
+			if !openPartsTake(h.Args[i], w.Args[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	return ast.Equal(have, want)
+}
+
 func holdsPolymorphicNumeric(t ast.Type) bool {
 	switch tt := t.(type) {
 	case ast.TupleType:
@@ -17123,6 +17625,17 @@ func holdsPolymorphicNumeric(t ast.Type) bool {
 
 func typeMentionsParam(t ast.Type, tp string) bool {
 	return !ast.Equal(substituteType(t, map[string]ast.Type{tp: ast.BoolType{}}), t)
+}
+
+// compositeResultBinding is the composite type that hint gives the type
+// parameter tp of the result type declared.
+func (c *checker) compositeResultBinding(declared ast.Type, hint ast.Type, tp string) (ast.Type, bool) {
+	sub := map[string]ast.Type{}
+	if !c.unifyType(declared, hint, sub) {
+		return nil, false
+	}
+	want, ok := sub[tp]
+	return want, ok && isCompositeType(want)
 }
 
 func (c *checker) genericResultBinding(declared ast.Type, hint ast.Type, tp string) (ast.Type, bool) {
@@ -17317,6 +17830,24 @@ func commonIntegerWidth(lt, rt ast.Type) (ast.NumberType, bool) {
 	}
 	return rn, true
 }
+
+// readsFloatLitLocal reports whether e, of type t, is an open float tree that
+// reads a float literal local. An integer literal beside it takes its type.
+func (c *checker) readsFloatLitLocal(e ast.Expr, t ast.Type) bool {
+	if ft, ok := t.(ast.FloatType); !ok || !ft.Polymorphic {
+		return false
+	}
+	locals, open := c.litFloatTreeLocals(e, nil)
+	return open && len(locals) > 0
+}
+
+// i32LiteralOperand reports whether e, of type t, is an integer literal tree
+// that fits i32 and reads no literal local.
+func (c *checker) i32LiteralOperand(e ast.Expr, t ast.Type) bool {
+	n, ok := t.(ast.NumberType)
+	return ok && n.Polymorphic && c.intLiteralTree(e) && c.polymorphicIntDefault(e).Width == 32
+}
+
 func (c *checker) requireFloat(p ast.Position, t ast.Type, op string) {
 	if t == nil {
 		return

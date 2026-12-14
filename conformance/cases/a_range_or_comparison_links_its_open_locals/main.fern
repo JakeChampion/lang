@@ -1,0 +1,25 @@
+function main(): void {
+  let n = 3;
+  n = n * 100;
+  let turns = 0;
+  for i in 0..n {
+    let z: u8 = i;
+    turns += 1;
+  }
+  print(turns);
+  let x = 2;
+  let j = 0;
+  let b = j < x;
+  let w: u8 = j;
+  let k: i64 = x;
+  print(b);
+  print(k + 1);
+  let y = 255;
+  let m = 0;
+  if (m != y) {
+    let v: u8 = m;
+    print(v);
+  }
+  let big: i64 = y;
+  print(big);
+}

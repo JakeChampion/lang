@@ -1,0 +1,26 @@
+struct Box[T] { v: T }
+
+function pick[T](a: T, b: T): T {
+  return b;
+}
+
+function main(): void {
+  let t: (i64, u8) = (1, 2);
+  let c = pick((3, 250), t);
+  print(c.0 + 5000000000);
+  let b: Box[i64] = Box { v: 1 };
+  let d = pick(Box { v: 4 }, b);
+  print(d.v + 5000000000);
+  let e = pick(b, Box { v: 5 });
+  print(e.v + 5000000000);
+  let x: i32 = 6;
+  let f = pick(b, Box { v: x });
+  print(f.v + 5000000000);
+  let g = pick([b], [Box { v: 7 }]);
+  print(g[0].v + 5000000000);
+  let h: (f64, u8) = (1.5, 2);
+  let k = pick(h, (2, 3));
+  print(k.0);
+  let m = pick(b, Box { v: 8i32 });
+  print(m.v + 5000000000);
+}

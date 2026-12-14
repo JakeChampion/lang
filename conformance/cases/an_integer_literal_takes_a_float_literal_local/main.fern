@@ -1,0 +1,29 @@
+// An integer literal beside a float literal local, or a part of one, takes the
+// float type of the local, as it does beside a declared float.
+
+struct Box[T] { v: T }
+
+function main(): void {
+  let q = 2.5;
+  print(q / 2);
+  print(3 > q);
+  print((q + 1.0) * -(2 + 1));
+  let c = false;
+  let r = if (c) { 2.5 } else { 3 };
+  print(r / 2);
+  let h = 0.5;
+  let s = h * 3;
+  let n: f32 = s;
+  print(n);
+  let b = Box { v: 2.5 };
+  print(b.v / 2);
+  let t = (2.5, 1);
+  print(t.0 * 4);
+  let a = [0.5];
+  print(a[0] + 1);
+  let o = Some(2.5);
+  match (o) {
+    Some(v) => print(v / 2),
+    None => print(0),
+  }
+}

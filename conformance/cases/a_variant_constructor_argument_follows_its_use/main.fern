@@ -1,0 +1,48 @@
+struct Box[T] {
+  v: T
+}
+
+enum Opt[T] {
+  Has(T),
+  Nope,
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function mk[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+function main(): void {
+  let v = mk(Some(250));
+  let w: Box[Option[u8]] = v;
+  if let Some(x) = w.v {
+    print(x + 10);
+  }
+  let a: Option[u8] = id(Some(250));
+  if let Some(x) = a {
+    print(x + 10);
+  }
+  let b: Box[Opt[u8]] = mk(Opt.Has(250));
+  if let Opt.Has(x) = b.v {
+    print(x + 10);
+  }
+  let tenth: f32 = 0.1;
+  let c = mk(Some(0.1));
+  let d: Box[Option[f32]] = c;
+  if let Some(x) = d.v {
+    print(x == tenth);
+  }
+  let e = mk(Some(Some(250)));
+  let f: Box[Option[Option[u8]]] = e;
+  if let Some(Some(y)) = f.v {
+    print(y + 10);
+  }
+  let g = mk(Some(5000000000));
+  let h: Box[Option[i64]] = g;
+  if let Some(x) = h.v {
+    print(x);
+  }
+}

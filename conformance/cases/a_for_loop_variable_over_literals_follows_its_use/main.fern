@@ -1,0 +1,26 @@
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): void {
+  let arr = [250, 1];
+  for a in arr {
+    let x: u8 = a;
+    print(x + 10);
+  }
+  print(arr.len());
+  for b in [250, 2] {
+    let y: u8 = b;
+    print(id(y) + 10);
+  }
+  let tenth: f32 = 0.1;
+  for (c, d) in [(250, 0.1)] {
+    let z: u8 = c;
+    let w: f32 = d;
+    print(z + 10);
+    print(w == tenth);
+  }
+  for e in [5000000000] {
+    print(e);
+  }
+}

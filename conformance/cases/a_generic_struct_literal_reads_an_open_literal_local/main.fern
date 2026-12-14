@@ -1,0 +1,22 @@
+struct P[T] { a: T }
+struct R[T] { a: T, b: T }
+
+function main(): void {
+  let n = 5;
+  let p = P { a: n };
+  print(p.a);
+  let m = n * 1000;
+  print(m);
+  let r = R { a: n, b: 7 };
+  print(r.a + r.b);
+  let q = P { a: P { a: n } };
+  print(q.a.a);
+  let ps = [P { a: n }, P { a: 2 }];
+  print(ps[1].a);
+  let w = 3000000000;
+  let pw = P { a: w };
+  print(pw.a);
+  let x = 0.5;
+  let px = P { a: x * 2.0 };
+  print(px.a);
+}

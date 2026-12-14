@@ -1,0 +1,44 @@
+struct P[T] { a: T }
+
+function main(): void {
+  let x = 0.1;
+  let p = (x, 2);
+  let t = if (true) { p } else { (0.2, 3) };
+  let y: f32 = x;
+  print(t.0);
+
+  let a = 0.1;
+  let pa = P { a: a };
+  let ta = (pa, 1);
+  let ya: f32 = a;
+  print(ta.0.a);
+
+  let b = 0.1;
+  let pb = (b, 2);
+  let tb = (pb, 1);
+  let yb: f32 = b;
+  print(tb.0.0);
+
+  let c = 0.1;
+  let pc = (c, 2);
+  let tc = if (true) { (pc, 1) } else { ((0.2, 3), 4) };
+  let yc: f32 = c;
+  print(tc.0.0);
+
+  let n = 200;
+  let pn = P { a: n };
+  let tn = (pn, 1);
+  let yn: u8 = n;
+  print(tn.0.a + 100);
+
+  let m = 200;
+  let tm = (m, 2);
+  let pm = P { a: tm };
+  let ym: u8 = m;
+  print(pm.a.0 + 100);
+
+  let k = 200;
+  let pk = P { a: (k, 2) };
+  let yk: u8 = k;
+  print(pk.a.0 + 100);
+}

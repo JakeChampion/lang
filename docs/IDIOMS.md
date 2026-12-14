@@ -269,6 +269,19 @@ Keep the annotation in these cases:
 Keep every type on a function signature. Lambda parameters also need their
 types.
 
+A lambda result needs no annotation. A lambda that returns a literal local
+has the type of that local. A call of the lambda is a use of the local:
+after `let n = 1; let f = () => n;`, the line `let y: u8 = f();` makes `n`
+a `u8`. This rule applies to a lambda that a `let` binds. It also applies to
+a lambda argument for a parameter of a function type.
+
+In an array, a tuple, a struct, an assignment or a value branch, the
+lambda result settles to `i32`, or to `f64` for a float. A lambda that
+returns only literals has the result `i32`, `i64` for a literal that needs
+it, or `f64`. A literal that a lambda returns beside a typed value takes the
+type of that value. A tuple, an array, a struct or an enum value that a
+lambda returns gives each literal part its default type.
+
 ## Data and errors
 
 ### Return `Option` or `Result` in place of a sentinel

@@ -1,0 +1,27 @@
+function first[T](a: T, b: T): T {
+  return a;
+}
+
+function main(): void {
+  let a = 2000000000;
+  let y: i32 = 1;
+  print(first(y, a));
+  let b: i64 = a;
+  print(b + b);
+  let c = 7;
+  let r: i32 = first(c, y);
+  let d: i64 = c;
+  print(r);
+  print(d * 1000000000);
+  let q = 0.1;
+  let x: f32 = 1.5;
+  print(first(x, q));
+  let t: f64 = q;
+  print(t);
+  let p = 0.1;
+  let s: f32 = first(p, x);
+  print(s);
+  let u: f64 = p;
+  print(u);
+  print(first(0.25, x));
+}

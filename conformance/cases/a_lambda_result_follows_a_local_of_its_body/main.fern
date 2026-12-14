@@ -1,0 +1,20 @@
+function main(): void {
+  let n = 250;
+  let g = () => {
+    let f = () => n;
+    return f();
+  };
+  let y: u8 = g();
+  print(y + 10);
+  let h = () => {
+    let m = n + 1;
+    return m * 2;
+  };
+  print(h());
+  let c = () => {
+    let m = 3;
+    return m;
+  };
+  let w: u8 = c();
+  print(w + 254);
+}
