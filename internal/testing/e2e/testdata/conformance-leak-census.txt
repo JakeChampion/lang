@@ -29,6 +29,7 @@ a_cast_follows_its_float_literal_local               0
 a_closure_in_a_generic_function_captures_a_function_of_its_type_parameter 0
 a_cast_of_a_literal_expression_computes_at_its_own_type 0
 a_composite_argument_follows_its_literal_local       0
+a_composite_argument_of_a_composite_call_follows_the_local 0
 a_composite_field_settles_its_struct_local           0
 a_composite_in_a_struct_or_payload_follows_its_local 0
 a_composite_lambda_result_settles_its_parts          0

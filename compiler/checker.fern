@@ -45684,6 +45684,20 @@ function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
   let out = st;
   let found = false;
   for tp in sig.all_type_params {
+    if (type_ref_names_any(ret, [tp]) && !lit_bound_typevar(sig, c, tp, s)) {
+      let (wt, wst, whole) = lit_whole_bind(c, sig, tp, s, out);
+      if (whole) {
+        out = wst;
+        let wat = util.index_of_str(bn, tp);
+        if (wat < 0) {
+          bn = bn.append(tp);
+          bt = bt.append(wt);
+        } else {
+          bt = bt.with(wat, wt);
+        }
+        found = true;
+      }
+    }
     if (type_ref_names_any(ret, [tp]) && lit_bound_typevar(sig, c, tp, s)) {
       let k = out.parent.len();
       out = lit_new(out, lit_no_binding());
@@ -45734,6 +45748,45 @@ function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
   return (type_from_ref_subst(ret, bn, bt, s.type_names()), out, true);
 }
 
+// lit_whole_bind is the marked type of the arguments of c that bind tp as a
+// whole, when each is a composite literal or a generic call that
+// lit_call_local takes, such as `mk(250)` in `mk(mk(250))`.
+function lit_whole_bind(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  let none = t_unknown("not a whole binding");
+  let whole = none;
+  let found = false;
+  let out = st;
+  for p in 0..sig.param_type_names.len().min(c.args.len()) {
+    if (sig.param_type_names[p] == tp) {
+      let (at, next, ok) = lit_whole_part(c, p, s, out);
+      if (!ok) {
+        return (none, st, false);
+      }
+      out = next;
+      if (found) {
+        out = lit_type_link(whole, at, out);
+      } else {
+        whole = at;
+        found = true;
+      }
+    } else if (type_ref_names_any(sig_param_ref(sig, p), [tp])) {
+      return (none, st, false);
+    }
+  }
+  return (whole, out, found);
+}
+
+// lit_whole_part is lit_whole_arg that also takes a generic call with a
+// composite result, such as `mk(250)`.
+function lit_whole_part(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  if let ast.ExprCall(ac) = c.args[p] {
+    if (!lit_variant_ctor(ac, s) && !parser.is_value_block(ac)) {
+      return lit_call_local(ac, s, st);
+    }
+  }
+  return lit_whole_arg(c, p, s, st);
+}
+
 // lit_call_whole gives the marked type of the composite literals that bind
 // the result type parameter of c as a whole, such as `id((2, 3))`.
 function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
@@ -45782,8 +45835,6 @@ function lit_whole_arg(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typein
   return (at, LitInfer { ...next, pargs: next.pargs.append(lit_arg_site(c, p)), ptypes: next.ptypes.append(at) }, true);
 }
 
-// lit_call_float is true for a generic call that returns its type parameter T
-// when each argument that binds T is a float literal tree.
 // lit_float_tree is true when the literal tree e holds a float literal or a
 // generic call that only float literals bind, such as `-id(2.5)`.
 function lit_float_tree(e: ast.Expr, s: Scope): boolean {
@@ -45796,6 +45847,8 @@ function lit_float_tree(e: ast.Expr, s: Scope): boolean {
   return float_literal_tree(e) || lit_call_float(e, s);
 }
 
+// lit_call_float is true for a generic call that returns its type parameter T
+// when each argument that binds T is a float literal tree.
 function lit_call_float(e: ast.Expr, s: Scope): boolean {
   let ast.ExprCall(c) = e else {
     return false;
@@ -47362,12 +47415,13 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
 }
 
 // gcall_demand_whole gives w to each composite literal argument of c that
-// binds tp as a whole, such as `(2, 3)` in `id((2, 3))`.
+// binds tp as a whole, such as `(2, 3)` in `id((2, 3))`, and to each generic
+// call argument that binds tp, such as `mk(250)` in `mk(mk(250))`.
 function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
     if (sig.param_type_names[k] == tp && lit_whole_literal(c.args[k])) {
       st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(w) };
-    } else if (sig.param_type_names[k] == tp && lit_whole_read(c.args[k], s)) {
+    } else if (sig.param_type_names[k] == tp) {
       st = gcall_demand(c.args[k], w, s, st);
     }
   }
