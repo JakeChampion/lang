@@ -1,0 +1,40 @@
+struct Box[T] {
+  v: T
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function pair[T, U](a: T, b: U): (T, U) {
+  return (a, b);
+}
+
+function mk[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+function main(): void {
+  let a = mk(id(250));
+  let aw: Box[u8] = a;
+  print(aw.v + 10);
+  let tenth: f32 = 0.1;
+  let b = mk(id(0.1));
+  let bw: Box[f32] = b;
+  print(bw.v == tenth);
+  let c = mk(-id(2.5));
+  let cw: Box[f32] = c;
+  print(cw.v);
+  let d = mk(id(250) + 5);
+  let dw: Box[u8] = d;
+  print(dw.v + 1);
+  let e = pair(id(250), id(0.1));
+  let ew: (u8, f32) = e;
+  print(ew.0 + 10);
+  print(ew.1 == tenth);
+  let g = mk(id(0.05) * 2.0);
+  let gy: f32 = g.v;
+  print(gy == tenth);
+  let h = mk(id(0.1));
+  print(h.v);
+}

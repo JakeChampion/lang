@@ -45693,9 +45693,11 @@ function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
         if (sig.param_type_names[p] == tp) {
           let (_, aids) = lit_seed_tree(c.args[p], s, ids);
           ids = aids;
-          float = float && (lit_yields_float(c.args[p]) || lit_call_float(c.args[p], s));
+          float = float && (lit_yields_float(c.args[p]) || lit_float_tree(c.args[p], s));
           if (lit_arg_literal(c.args[p]) || float_literal_tree(c.args[p])) {
             out = LitInfer { ...out, eargs: out.eargs.append(lit_arg_site(c, p)), eids: out.eids.append(k) };
+          } else {
+            out = lit_call_literals(c.args[p], s, out, k);
           }
         } else {
           let g = lit_part_group(sig, p, tp, c.args[p], s);
@@ -47076,8 +47078,7 @@ function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope):
   let k = 0;
   while (k < sig.param_type_names.len() && k < c.args.len()) {
     if (sig.param_type_names[k] == tp) {
-      let (seed, ids) = lit_tree(c.args[k], s, []);
-      if (!seed && !lit_arg_literal(c.args[k]) && !float_literal_tree(c.args[k]) && !(gcall_open(c.args[k], s) && gcall_yields_typevar(c.args[k], s))) {
+      if (!lit_open_arg(c.args[k], s)) {
         return false;
       }
       found = true;
@@ -47091,6 +47092,22 @@ function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope):
     k += 1;
   }
   return found;
+}
+
+// lit_open_arg is true for an argument whose type is still open: a literal
+// tree, a generic call that literals bind, or arithmetic over them.
+function lit_open_arg(e: ast.Expr, s: Scope): boolean {
+  let (seed, ids) = lit_tree(e, s, []);
+  if (seed || lit_arg_literal(e) || float_literal_tree(e) || gcall_open(e, s) && gcall_yields_typevar(e, s)) {
+    return true;
+  }
+  if let ast.ExprUnary(u) = e {
+    return (u.op == "-" || u.op == "+") && lit_open_arg(u.operand, s);
+  }
+  if let ast.ExprBinary(b) = e {
+    return int_operand_op(b.op) && lit_open_arg(b.left, s) && lit_open_arg(b.right, s);
+  }
+  return false;
 }
 
 // lit_part_typevar is true when tp is a type parameter of sig that a

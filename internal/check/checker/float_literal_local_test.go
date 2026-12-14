@@ -963,3 +963,28 @@ func TestLambdaFloatCallResultFollowsTheCall(t *testing.T) {
 		})
 	}
 }
+
+func TestCallArgumentOfACompositeCallFollowsTheLocal(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\nfunction id[T](x: T): T { return x; }\nfunction pair[T, U](a: T, b: U): (T, U) { return (a, b); }\nfunction mk[T](x: T): Box[T] { return Box { v: x }; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"integer call", "let v = mk(id(250)); let w: Box[u8] = v; print(w.v);", ""},
+		{"float call", "let v = mk(id(2.5)); let w: Box[f32] = v; print(w.v);", ""},
+		{"float call read by a field", "let v = mk(id(2.5)); let y: f32 = v.v; print(y);", ""},
+		{"negated float call", "let v = mk(-id(2.5)); let w: Box[f32] = v; print(w.v);", ""},
+		{"float call tree", "let v = mk(id(2.5) * 2.0); let w: Box[f32] = v; print(w.v);", ""},
+		{"integer call tree", "let v = mk(id(250) + 5); let w: Box[u8] = v; print(w.v);", ""},
+		{"tuple of a float call", "let t = pair(id(250), id(2.5)); let w: (u8, f32) = t; print(w.0);", ""},
+		{"float default", "let v = mk(id(2.5)); let w: Box[f64] = v; print(w.v);", ""},
+		{"out of range", "let v = mk(id(300)); let w: Box[u8] = v; print(w.v);", "E047"},
+		{"float into an integer place", "let v = mk(-id(2.5)); let w: Box[u8] = v; print(w.v);", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

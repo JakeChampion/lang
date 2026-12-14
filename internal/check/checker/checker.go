@@ -17407,7 +17407,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 				break
 			}
 			if pt, ok := p.Type.(ast.ParamType); ok && pt.Name == tp {
-				if !unsettledNumericShape(call.Args[j]) && !emptyMapLit(call.Args[j]) && !c.openGenericCall(call.Args[j]) && !c.literalArg(call.Args[j]) {
+				if !emptyMapLit(call.Args[j]) && !c.openNumericArg(call.Args[j]) {
 					pinned = true
 				}
 				bound = append(bound, call.Args[j])
@@ -17431,6 +17431,27 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	}
 }
 
+// openNumericArg reports an argument whose type is still open: a literal
+// tree, an open generic call, or arithmetic over them, such as `-id(2.5)`.
+func (c *checker) openNumericArg(e ast.Expr) bool {
+	if unsettledNumericShape(e) || c.openGenericCall(e) || c.literalArg(e) {
+		return true
+	}
+	switch x := e.(type) {
+	case *ast.Unary:
+		return (x.Op == "-" || x.Op == "+") && c.openNumericArg(x.Operand)
+	case *ast.Binary:
+		if x.IntWidth != 0 || x.FloatWidth != 0 || x.IsStringConcat {
+			return false
+		}
+		switch x.Op {
+		case "+", "-", "*", "/":
+			return c.openNumericArg(x.Left) && c.openNumericArg(x.Right)
+		}
+	}
+	return false
+}
+
 func (c *checker) openGenericCall(e ast.Expr) bool {
 	call, _, _ := c.genericCallProjection(e)
 	if call == nil {
@@ -17441,7 +17462,7 @@ func (c *checker) openGenericCall(e ast.Expr) bool {
 			return true
 		}
 	}
-	return false
+	return c.openFloatCall(call)
 }
 
 func (c *checker) genericCallProjection(e ast.Expr) (*ast.Call, *ast.FuncDecl, ast.Type) {
