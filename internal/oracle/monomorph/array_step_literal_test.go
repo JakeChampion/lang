@@ -210,3 +210,25 @@ func TestTuplePartOfAPayloadOrBranchFollowsItsLocalInRecheck(t *testing.T) {
 		})
 	}
 }
+
+func TestRangeAndComparisonFollowTheirOpenLocalsInRecheck(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"range index", "let n = 3; for i in 0..n { let z: u8 = i; print(z); } let k: u8 = n; print(k);"},
+		{"comparison", "let x = 2; let i = 0; let b = i < x; let z: u8 = i; let k: i64 = x; print(b);"},
+		{"while bound", "let n = 3; let i = 0; while (i < n) { let z: u8 = i; i += 1; } let k: i64 = n; print(k);"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse("function main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

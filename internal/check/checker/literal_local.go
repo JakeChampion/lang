@@ -673,6 +673,16 @@ func (c *checker) linkLitPart(ll *litLocal, e ast.Expr, pos ast.Position) {
 	}
 }
 
+// linkLitOperands makes the literal locals that the two open operands of a
+// comparison read one group.
+func (c *checker) linkLitOperands(l, r ast.Expr, pos ast.Position) {
+	locals, _ := c.litTreeLocals(l, nil)
+	locals, _ = c.litTreeLocals(r, locals)
+	for _, other := range locals[min(1, len(locals)):] {
+		c.linkLitLocals(locals[0], other, pos)
+	}
+}
+
 // linkLitInitParts links ll with what value gives for the part at path: the
 // literal locals that a part reads, and the part of a composite local that a
 // part reads.

@@ -481,3 +481,45 @@ func TestValueBranchOfATupleLocalFollowsIt(t *testing.T) {
 		})
 	}
 }
+
+func TestRangeIndexFollowsItsOpenBound(t *testing.T) {
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"index settles the bound", "let n = 3; for i in 0..n { let z: u8 = i; } let k: u8 = n;", ""},
+		{"bound out of range", "let n = 300; for i in 0..n { let z: u8 = i; print(z); }", "E047"},
+		{"low bound out of range", "let m = 300; let n = 2; for i in m..n { let z: u8 = i; }", "E047"},
+		{"inclusive bound", "let n = 300; for i in 0..=n { let z: u8 = i; }", "E047"},
+		{"bound settles the index", "let n = 3; let k: i64 = n; for i in 0..n { let z: u8 = i; }", "E003"},
+		{"typed bound", "let n: i64 = 3; for i in 0..n { let z: u8 = i; }", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+func TestComparisonLinksItsOpenOperands(t *testing.T) {
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"less than", "let x = 2; let i = 0; let b = i < x; let z: u8 = i; let k: i64 = x; print(b);", ""},
+		{"equal", "let x = 2; let i = 0; let b = i == x; let z: u8 = i; let k: i64 = x; print(b);", ""},
+		{"not equal", "let x = 2; let i = 0; let b = x != i; let z: u8 = i; let k: i64 = x; print(b);", ""},
+		{"compound operands", "let x = 2; let i = 0; let b = i + 1 < x * 2; let z: u8 = i; let k: i64 = x; print(b);", ""},
+		{"if condition", "let x = 2; let i = 0; if (i < x) { let z: u8 = i; } let k: i64 = x; print(k);", ""},
+		{"range bound", "let n = 3; for i in 0..n { let z: u8 = i; } let k: i64 = n; print(k);", ""},
+		{"first use settles both", "let x = 2; let i = 0; let b = i < x; let k: i64 = x; let z: u8 = i; print(b);", "E003"},
+		{"linked literal out of range", "let x = 300; let i = 0; let b = i == x; let z: u8 = i; print(b);", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

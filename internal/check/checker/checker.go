@@ -10197,7 +10197,9 @@ func (c *checker) typeRangeBounds(b *ast.Block, s *scope) {
 			continue
 		}
 		got := c.checkExpr(v.Init, s)
-		if t, ok := got.(ast.NumberType); ok {
+		if t, ok := got.(ast.NumberType); ok && t.Polymorphic {
+			continue
+		} else if ok {
 			typed = append(typed, t)
 		} else if got != nil {
 			c.errfCode(v.Init.Pos(), "E009", "a range bound needs an integer type, got %s", got)
@@ -14946,6 +14948,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if common.Polymorphic {
 				if def := c.polymorphicIntDefault(n.Left, n.Right); def.Width == 64 {
 					common = def
+				} else {
+					c.linkLitOperands(n.Left, n.Right, n.P)
 				}
 			}
 			c.settleNumeric(n.Left, common)
@@ -14978,6 +14982,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.settleNumeric(n.Right, common)
 					lt = c.postSettleType(n.Left, lt)
 					rt = c.postSettleType(n.Right, rt)
+				} else {
+					c.linkLitOperands(n.Left, n.Right, n.P)
 				}
 			} else if common, common_ok := commonFloatWidth(lt, rt); common_ok && !common.Polymorphic {
 				c.settleNumeric(n.Left, common)
