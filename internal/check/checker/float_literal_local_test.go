@@ -1042,3 +1042,28 @@ func TestStructDestructuredLiteralFieldFollowsItsUse(t *testing.T) {
 		})
 	}
 }
+
+func TestTuplePatternOnALiteralScrutineeFollowsItsUse(t *testing.T) {
+	const pre = "function id[T](x: T): T { return x; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"tuple literal", "match (250, 1) { (a, b) => { let x: u8 = a; print(x + 10); print(b); } }", ""},
+		{"tuple literal out of range", "match (300, 1) { (a, b) => { let x: u8 = a; print(x); } }", "E047"},
+		{"wildcard part", "match (300, 1) { (a, _) => { let x: u8 = a; print(x); } }", "E047"},
+		{"generic call", "match id((250, 1)) { (a, b) => { let x: u8 = a; print(x + 10); } }", ""},
+		{"generic call out of range", "match id((300, 1)) { (a, b) => { let x: u8 = a; print(x); } }", "E047"},
+		{"nested pattern out of range", "match ((300, 1), 2) { ((a, b), c) => { let x: u8 = a; print(x); } }", "E047"},
+		{"float part", "match (250, 2.5) { (a, b) => { let x: u8 = a; let y: f32 = b; print(x + 10); print(y); } }", ""},
+		{"wide part", "match (5000000000, 1) { (a, b) => { let y: u8 = b; print(a); print(y); } }", ""},
+		{"match expression out of range", "let y = match (300, 1) { (a, b) => { let x: u8 = a; x } }; print(y);", "E047"},
+		{"two arms", "match (250, 1) { (1, b) => { print(b); }, (a, b) => { let x: u8 = a; print(x + 10); } }", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

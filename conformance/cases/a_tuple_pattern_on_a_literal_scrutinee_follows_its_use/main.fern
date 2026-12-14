@@ -1,0 +1,30 @@
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): void {
+  match (250, 1) {
+    (a, b) => {
+      let x: u8 = a;
+      print(x + 10);
+      print(b);
+    }
+  }
+  match id((250, 0.1)) {
+    (c, d) => {
+      let tenth: f32 = 0.1;
+      let y: u8 = c;
+      let z: f32 = d;
+      print(y + 10);
+      print(z == tenth);
+    }
+  }
+  match (5000000000, (250, 2)) {
+    (e, (f, g)) => {
+      let w: u8 = f;
+      print(e);
+      print(w + 10);
+      print(g);
+    }
+  }
+}

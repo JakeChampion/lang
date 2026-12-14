@@ -1028,12 +1028,39 @@ func (c *checker) bindLitPayloadParts(tag ast.Expr, arg int, name string, t *ast
 	c.litLocals = append(c.litLocals, parts...)
 }
 
-func (c *checker) bindTupleLiteralParts(tag ast.Expr, elems []ast.TuplePatElem, types []ast.Type, armScope *scope) {
+// bindTupleLiteralParts binds each name of a tuple pattern to its literal
+// part of the scrutinee tag: a part of the literal local that tag reads, or
+// a part of holder, the hidden local of a literal scrutinee.
+func (c *checker) bindTupleLiteralParts(tag ast.Expr, holder *ast.Var, elems []ast.TuplePatElem, types []ast.Type, armScope *scope) {
+	if holder != nil {
+		c.bindLitPatternParts(holder, nil, elems, types, armScope, tag.Pos())
+		return
+	}
 	id, path := c.litPlacePath(tag)
 	if id == nil {
 		return
 	}
 	c.bindLitPatternParts(c.litCompositeReads[id], path, elems, types, armScope, tag.Pos())
+}
+
+// literalScrutinee is a hidden literal tuple local that holds tag, a tuple
+// scrutinee that is not a place, so that the names of a tuple pattern follow
+// their first use. It is nil when tag is a place or holds no literal part.
+// A wide literal widens its part of tup, the same as in a `let`.
+func (c *checker) literalScrutinee(tag ast.Expr, tup ast.TupleType, s *scope) (*ast.Var, ast.TupleType) {
+	if id, _ := c.litPlacePath(tag); id != nil {
+		return nil, tup
+	}
+	if widened, ok := c.widenCompositeByLiterals(tup, tag).(ast.TupleType); ok {
+		c.settleNumeric(tag, widened)
+		tup = widened
+	}
+	holder := &ast.Var{P: tag.Pos(), Type: tup, Init: tag}
+	c.beginLitNestedLocal(holder, s)
+	if c.litNestedOf[holder] == nil {
+		return nil, tup
+	}
+	return holder, tup
 }
 
 func (c *checker) bindLitPatternParts(owner *ast.Var, path []int, elems []ast.TuplePatElem, types []ast.Type, armScope *scope, pos ast.Position) {

@@ -12181,6 +12181,7 @@ func literalMatchNotExhaustive(tagT ast.Type) string {
 }
 
 func (c *checker) checkTupleMatch(n *ast.Match, tup ast.TupleType, s *scope) {
+	holder, tup := c.literalScrutinee(n.Tag, tup, s)
 	sawIrrefutable := false
 	var tupleArms []structArmPat
 	for i, arm := range n.Arms {
@@ -12222,7 +12223,7 @@ func (c *checker) checkTupleMatch(n *ast.Match, tup ast.TupleType, s *scope) {
 				irrefutable = false
 			}
 		}
-		c.bindTupleLiteralParts(n.Tag, arm.TupleElems, arm.BindingTypes, armScope)
+		c.bindTupleLiteralParts(n.Tag, holder, arm.TupleElems, arm.BindingTypes, armScope)
 		tupleArms = append(tupleArms, tupleArmPat(arm.TupleElems, arm.Guard != nil, tup))
 		if arm.Guard != nil {
 			irrefutable = false
@@ -12469,6 +12470,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 }
 
 func (c *checker) checkTupleMatchExpr(n *ast.MatchExpr, tup ast.TupleType, s *scope, want ast.Type) ast.Type {
+	holder, tup := c.literalScrutinee(n.Tag, tup, s)
 	sawIrrefutable := false
 	var tupleArms []structArmPat
 	var result ast.Type
@@ -12541,7 +12543,7 @@ func (c *checker) checkTupleMatchExpr(n *ast.MatchExpr, tup ast.TupleType, s *sc
 				irrefutable = false
 			}
 		}
-		c.bindTupleLiteralParts(n.Tag, arm.TupleElems, arm.BindingTypes, armScope)
+		c.bindTupleLiteralParts(n.Tag, holder, arm.TupleElems, arm.BindingTypes, armScope)
 		tupleArms = append(tupleArms, tupleArmPat(arm.TupleElems, arm.Guard != nil, tup))
 		if arm.Guard != nil {
 			irrefutable = false
