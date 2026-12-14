@@ -81,7 +81,12 @@ lowered function it:
    maps a multiply, divide or remainder onto the same operation in a block
    that dominates it (`ssa.merge_duplicates` with `across`). A cheaper
    operation stays, because it costs less to compute again than to keep live
-   across blocks. Then it
+   across blocks. Then it sends an edge past a block that only tests a value
+   against a constant when the tests above that edge decide it
+   (`ssa.known_tests_threaded`). A block that the edge then enters from one
+   jump alone joins that jump's block. Thus the chain of tests of a reuse
+   token keeps one block on each side of each test, as `ssa.split_tokens`
+   needs, and the certifier walks fewer paths. Then it
    moves each pure integer computation in a loop whose operands do not
    change in the loop to the one block that enters the loop
    (`ssa.hoisted_invariants`). A computation of constants only stays. A
