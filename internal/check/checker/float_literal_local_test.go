@@ -704,3 +704,32 @@ func TestGenericCallTakesAWholeCompositeLiteral(t *testing.T) {
 		})
 	}
 }
+
+func TestTypedArgumentDecidesACompositeLiteral(t *testing.T) {
+	const pick = "struct Box[T] { v: T }\nfunction pick[T](a: T, b: T): T { return b; }\nfunction take(p: Box[i64]): i64 { return p.v; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"tuple before", "let t: (i64, u8) = (1, 2); let c = pick((2, 3), t); print(c.0);", ""},
+		{"tuple after", "let t: (i64, u8) = (1, 2); let c = pick(t, (2, 3)); print(c.0);", ""},
+		{"struct before", "let t: Box[i64] = Box { v: 1 }; let c = pick(Box { v: 2 }, t); print(c.v);", ""},
+		{"struct after", "let t: Box[i64] = Box { v: 1 }; let c = pick(t, Box { v: 2 }); print(c.v);", ""},
+		{"array before", "let t: i64[] = [1]; let c = pick([2, 3], t); print(c[0]);", ""},
+		{"float part", "let t: (f64, u8) = (1.5, 2); let c = pick((2, 3), t); print(c.0);", ""},
+		{"out of range before", "let t: (i64, u8) = (1, 2); let c = pick((2, 300), t); print(c.0);", "E047"},
+		{"out of range struct", "let t: Box[u8] = Box { v: 1 }; let c = pick(Box { v: 300 }, t); print(c.v);", "E047"},
+		{"other shape", "let t: (i64, u8) = (1, 2); let c = pick((2, 3, 4), t); print(c.0);", "E038"},
+		{"float literal at an integer", "let t: (i64, u8) = (1, 2); let c = pick((2.5, 3), t); print(c.0);", "E038"},
+		{"written type arguments", "let t: Box[i64] = Box { v: 1 }; let c = pick(t, Box[i32] { v: 2 }); print(c.v);", "E038"},
+		{"written type arguments before", "let t: Box[i64] = Box { v: 1 }; let c = pick(Box[i32] { v: 2 }, t); print(c.v);", "E038"},
+		{"written type arguments at a parameter", "print(take(Box[i32] { v: 2 }));", "E038"},
+		{"written type arguments at a local", "let b: Box[i64] = Box[i32] { v: 2 }; print(b.v);", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pick+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

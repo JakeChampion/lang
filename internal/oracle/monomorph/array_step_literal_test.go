@@ -252,6 +252,8 @@ func TestLambdaFollowsItsLiteralLocalInRecheck(t *testing.T) {
 		{"untyped literal struct part", "struct Box[T] { v: T }\nfunction wrap[T](b: Box[T]): Box[T] { return b; }\nfunction main(): void { let c = wrap(Box { v: 2 }); let d: Box[i64] = c; print(d.v); }\n"},
 		{"untyped whole tuple literal", "function id[T](b: T): T { return b; }\nfunction main(): void { let c = id((2, 3)); let d: (i64, u8) = c; print(d.0); }\n"},
 		{"untyped whole struct literal", "struct Box[T] { v: T }\nfunction id[T](b: T): T { return b; }\nfunction main(): void { let c = id(Box { v: 2 }); let d: Box[i64] = c; print(d.v); }\n"},
+		{"typed argument after a tuple literal", "function pick[T](a: T, b: T): T { return b; }\nfunction main(): void { let t: (i64, u8) = (1, 2); let c = pick((2, 3), t); print(c.0); }\n"},
+		{"typed argument before a struct literal", "struct Box[T] { v: T }\nfunction pick[T](a: T, b: T): T { return b; }\nfunction main(): void { let t: Box[i64] = Box { v: 1 }; let c = pick(t, Box { v: 2 }); print(c.v); }\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prog, err := parser.Parse(tc.src)

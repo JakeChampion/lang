@@ -14659,15 +14659,43 @@ function float_literal_tree(e: ast.Expr): boolean {
 }
 
 // literal_tier orders the arguments that bind a type parameter: a typed
-// argument, then a float literal, then an integer literal.
+// argument, then a float literal, then an integer literal or a composite
+// literal of number literals.
 function literal_tier(e: ast.Expr): i32 {
-  if (int_literal_tree(e)) {
+  if (int_literal_tree(e) || number_composite_literal(e)) {
     return 2;
   }
   if (float_literal_tree(e)) {
     return 1;
   }
   return 0;
+}
+
+// number_composite_literal is true for a tuple, array or struct literal of
+// literals that holds a number literal.
+function number_composite_literal(e: ast.Expr): boolean {
+  if (!literal_only(e)) {
+    return false;
+  }
+  if let ast.ExprTuple(t) = e {
+    return any_number_part(t.elements);
+  }
+  if let ast.ExprArray(a) = e {
+    return any_number_part(a.elements);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return sl.written.len() == 0 && any_number_part(sl.field_values);
+  }
+  return false;
+}
+
+function any_number_part(es: ast.Expr[]): boolean {
+  for e in es {
+    if (int_literal_tree(e) || float_literal_tree(e) || number_composite_literal(e)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // element_literal_kind is numeric_literal_kind for an array element. When gives is true, an integer literal that a float destination reads stays an integer literal.
@@ -15197,7 +15225,7 @@ function struct_lit_settles(e: ast.Expr, want: typeinfo.TypeStruct, s: Scope): b
     return false;
   }
   if let ast.ExprStructLit(sl) = e {
-    if (sl.has_base || sl.type_name != want.name) {
+    if (sl.has_base || sl.type_name != want.name || sl.written.len() > 0) {
       return false;
     }
     return struct_type_params(s, sl.type_name).len() == want.args.len();
@@ -41825,15 +41853,46 @@ function settle_wide_literals(e: ast.Expr, t: typeinfo.Type): ast.Expr {
   return e;
 }
 
+// settle_struct_literals writes the type arguments of t on each struct literal
+// of e, in a tuple or an array literal too.
+function settle_struct_literals(e: ast.Expr, t: typeinfo.Type): ast.Expr {
+  if let ast.ExprStructLit(sl) = e {
+    if let typeinfo.TypeStruct(ts) = t {
+      return settle_struct_literal_args(sl, ts);
+    }
+  }
+  if let ast.ExprTuple(et) = e {
+    if let typeinfo.TypeTuple(tt) = t {
+      if (et.elements.len() == tt.elements.len()) {
+        let ne: ast.Expr[] = [];
+        for k in 0..et.elements.len() {
+          ne = ne.append(settle_struct_literals(et.elements[k], tt.elements[k]));
+        }
+        return ast.ExprTuple(ast.ExprTuple { ...et, elements: ne });
+      }
+    }
+  }
+  if let ast.ExprArray(ea) = e {
+    if let typeinfo.TypeArray(at) = t {
+      let ne: ast.Expr[] = [];
+      for el in ea.elements {
+        ne = ne.append(settle_struct_literals(el, at.elem));
+      }
+      return ast.ExprArray(ast.ExprArray { ...ea, elements: ne });
+    }
+  }
+  return e;
+}
+
 // settle_struct_literal_args writes the type arguments of ts on a struct
-// literal that has none written, when each of them is a settled number.
+// literal that has none written, when each of them is settled.
 function settle_struct_literal_args(sl: ast.ExprStructLit, ts: typeinfo.TypeStruct): ast.Expr {
   if (sl.written.len() > 0 || sl.has_base || ts.args.len() == 0 || util.index_of_sub(sl.type_name, "[") >= 0) {
     return ast.ExprStructLit(sl);
   }
   let spelled: string[] = [];
   for a in ts.args {
-    if (!settled_number(a)) {
+    if (!settled_type(a)) {
       return ast.ExprStructLit(sl);
     }
     spelled = spelled.append(typeinfo.spelling(a));
@@ -47230,6 +47289,7 @@ function lit_call(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
     }
     gwants = gcall_arg_wants(c, s, out);
   }
+  out = lit_settled_whole_args(c, s, out);
   for i in 0..c.args.len() {
     if (i < gwants.len() && settled_number(gwants[i])) {
       out = lit_demand(c.args[i], gwants[i], s, out);
@@ -47268,6 +47328,83 @@ function gcall_arg_wants(c: ast.ExprCall, s: Scope, st: LitInfer): typeinfo.Type
     out = out.append(want);
   }
   return out;
+}
+
+// lit_settled_whole_args gives each composite literal argument of a generic
+// call the parameter type that the typed arguments settle, such as
+// `Box[i64]` for `Box { v: 2 }` in `pick(t, Box { v: 2 })`.
+function lit_settled_whole_args(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
+  let Some(sig) = gcall_sig(c, s) else {
+    return st;
+  };
+  if (sig.typevars.len() == 0 || c.args.len() != sig.param_types.len()) {
+    return st;
+  }
+  let ts = lit_typed_scope(s, st);
+  let (bn, bt) = call_type_bindings(sig, c, ts);
+  for k in 0..c.args.len() {
+    if ((number_composite_literal(c.args[k]) || bare_struct_literal_tree(c.args[k])) && type_ref_names_any(sig_param_ref(sig, k), sig.all_type_params)) {
+      let want = type_from_ref_subst(sig_param_ref(sig, k), bn, bt, s.type_names());
+      if (settled_type(want)) {
+        st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
+      }
+    }
+  }
+  return st;
+}
+
+// bare_struct_literal_tree is true for a struct literal with no type
+// arguments written, and for a tuple or an array literal that holds one.
+function bare_struct_literal_tree(e: ast.Expr): boolean {
+  if let ast.ExprStructLit(sl) = e {
+    return !sl.has_base && sl.written.len() == 0;
+  }
+  let parts: ast.Expr[] = [];
+  if let ast.ExprTuple(t) = e {
+    parts = t.elements;
+  }
+  if let ast.ExprArray(a) = e {
+    parts = a.elements;
+  }
+  for p in parts {
+    if (bare_struct_literal_tree(p)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// settled_type is true for a type with no open part: each number in it has
+// its own type.
+function settled_type(t: typeinfo.Type): boolean {
+  if (type_contains_unknown(t) || !lit_free(t)) {
+    return false;
+  }
+  if (is_integer(t) || is_float(t)) {
+    return settled_number(t);
+  }
+  if let typeinfo.TypeTuple(tt) = t {
+    return all_settled_types(tt.elements);
+  }
+  if let typeinfo.TypeArray(a) = t {
+    return settled_type(a.elem);
+  }
+  if let typeinfo.TypeStruct(ts) = t {
+    return all_settled_types(ts.args);
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    return all_settled_types(u.args);
+  }
+  return true;
+}
+
+function all_settled_types(ts: typeinfo.Type[]): boolean {
+  for t in ts {
+    if (!settled_type(t)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function gcall_typed_arg(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, ts: Scope): typeinfo.Type {
@@ -49703,12 +49840,7 @@ function lit_rewrite_call(c: ast.ExprCall, rw: LitRewrite, scalar: i32, composit
     }
     let pt = rw.pargs.find_from(site, composite);
     if (pt >= 0) {
-      a = settle_wide_literals(a, rw.ptypes[pt]);
-      if let ast.ExprStructLit(sl) = a {
-        if let typeinfo.TypeStruct(ts) = rw.ptypes[pt] {
-          a = settle_struct_literal_args(sl, ts);
-        }
-      }
+      a = settle_struct_literals(settle_float_literals(settle_wide_literals(a, rw.ptypes[pt]), rw.ptypes[pt]), rw.ptypes[pt]);
     }
     let (ae, aa, ah) = astwalk.map_expr_where(a, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
     args = args.append(ae);

@@ -8136,6 +8136,11 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 			if ast.Equal(existing, actual) {
 				return true
 			}
+			// A typed argument decides the open number parts that a composite literal bound.
+			if !c.seededParams[p.Name] && holdsPolymorphicNumeric(existing) && openPartsTake(existing, actual) {
+				sub[p.Name] = actual
+				return true
+			}
 			if e, ok := existing.(ast.EnumType); ok {
 				if a, ok := actual.(ast.EnumType); ok {
 					if merged, ok := mergeEnumInference(e, a); ok {
@@ -17487,6 +17492,59 @@ func (c *checker) settledProjectionType(e ast.Expr) ast.Type {
 		sub[tp] = call.TypeArgs[i]
 	}
 	return c.resolveProj(substituteType(declared, sub))
+}
+
+// openPartsTake reports a type that differs from want only in open number
+// parts, where want has a settled number of the same kind.
+func openPartsTake(have, want ast.Type) bool {
+	switch h := have.(type) {
+	case ast.NumberType:
+		if !h.Polymorphic {
+			return ast.Equal(have, want)
+		}
+		switch w := want.(type) {
+		case ast.NumberType:
+			return !w.Polymorphic
+		case ast.FloatType:
+			return !w.Polymorphic
+		}
+		return false
+	case ast.FloatType:
+		if !h.Polymorphic {
+			return ast.Equal(have, want)
+		}
+		w, ok := want.(ast.FloatType)
+		return ok && !w.Polymorphic
+	case ast.TupleType:
+		w, ok := want.(ast.TupleType)
+		if !ok || len(w.Elems) != len(h.Elems) {
+			return false
+		}
+		for i := range h.Elems {
+			if !openPartsTake(h.Elems[i], w.Elems[i]) {
+				return false
+			}
+		}
+		return true
+	case ast.ArrayType:
+		w, ok := want.(ast.ArrayType)
+		return ok && openPartsTake(h.Elem, w.Elem)
+	case ast.SliceType:
+		w, ok := want.(ast.SliceType)
+		return ok && openPartsTake(h.Elem, w.Elem)
+	case ast.StructType:
+		w, ok := want.(ast.StructType)
+		if !ok || w.Name != h.Name || len(w.Args) != len(h.Args) {
+			return false
+		}
+		for i := range h.Args {
+			if !openPartsTake(h.Args[i], w.Args[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	return ast.Equal(have, want)
 }
 
 func holdsPolymorphicNumeric(t ast.Type) bool {
