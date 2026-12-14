@@ -124,7 +124,7 @@ profile/x86-64-linux/deflate_decode.diagnostic.ir	41490552
 profile/x86-64-linux/deflate_decode.hardened.bytes	69168
 profile/x86-64-linux/deflate_decode.hardened.emit	15197
 profile/x86-64-linux/deflate_decode.hardened.ir	26470134
-profile/x86-64-linux/deflate_decode.minimal.bytes	47632
+profile/x86-64-linux/deflate_decode.minimal.bytes	48144
 profile/x86-64-linux/deflate_decode.minimal.emit	11414
 profile/x86-64-linux/deflate_decode.minimal.ir	28904127
 profile/x86-64-linux/deflate_decode.safe.bytes	66512

@@ -84,3 +84,52 @@ func TestSelfHostOwnsABoxItCanReuse(t *testing.T) {
 		}
 	}
 }
+
+const ownReusableRecordProgram = `struct Walker { names: string[], marks: i32[], at: i32, depth: i32, seen: boolean[], kinds: i32[], label: string, lines: i32[], cols: i32[], open: boolean, close: i32, next: i32, prev: i32, tail: i32[], head: i32 }
+
+// The function takes its walker apart and builds a walker. So the box of the
+// walker can supply the construction, though one caller keeps its walker.
+@noinline function with_depth(w: Walker, d: i32): Walker {
+    return Walker { names: w.names, marks: w.marks, at: w.at, depth: d, seen: w.seen, kinds: w.kinds, label: w.label, lines: w.lines, cols: w.cols, open: w.open, close: w.close, next: w.next, prev: w.prev, tail: w.tail, head: w.head };
+}
+
+@noinline function start(n: i32): Walker {
+    let marks: i32[] = [];
+    for i in 0..n { marks = marks.append(i); }
+    return Walker { names: ["a", "b"], marks: marks, at: 0, depth: 0, seen: [], kinds: [], label: "w", lines: [], cols: [], open: false, close: 0, next: 0, prev: 0, tail: [], head: 0 };
+}
+
+function main(): i32 {
+    let kept = start(4);
+    let shared = with_depth(kept, 3);
+    let w = start(5);
+    let before: i64 = __heap_alloc_count();
+    for i in 0..100 {
+        w = with_depth(w, i);
+    }
+    let made = __heap_alloc_count() - before;
+    if (kept.depth != 0 || shared.depth != 3 || shared.marks.len() != 4 || w.depth != 99 || w.marks.len() != 5) {
+        return 101;
+    }
+    return made as i32;
+}
+`
+
+// A function owns a record that it takes apart when it also builds a record
+// of the same type. A caller that keeps its record gives it a count, and a
+// caller that gives its record away lets the box supply the construction.
+func TestSelfHostOwnsARecordItCanReuse(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "own_record.fern")
+	if err := os.WriteFile(src, []byte(ownReusableRecordProgram), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tg := range h.targets {
+		bin := filepath.Join(dir, "own-record-"+tg.target)
+		h.compileWith(t, tg, src, bin)
+		if _, code := h.runProduced(t, tg, bin); code != 0 {
+			t.Errorf("%s: exit = %d, want 0 (101 for a wrong walker, else the allocations of 100 updates of a walker that the loop gives away)", tg.target, code)
+		}
+	}
+}

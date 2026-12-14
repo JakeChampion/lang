@@ -197,10 +197,12 @@ into a container or box, stored into a cell or map, handed to a callee's
 counted slot, or used as the base of a record update, which reuses its box)
 is counted, and the caller hands over a unit the callee releases. A parameter
 the frame only reads stays borrowed, because a retain and a release on a value
-that cannot outlive the call would cancel. A value that the frame takes apart
-is consumed too when the frame can build a variant of the same type after
-it (`ownership.reusable`): its box can then supply the construction, and a box
-that the frame does not own cannot. A construction that only runs before the
+that cannot outlive the call would cancel. The frame also consumes a value that it
+takes apart when it can build a record or a variant of that type later
+(`ownership.reusable`). Its box can then supply the construction, and a box
+that the frame does not own cannot. Thus a method
+that rebuilds its receiver with one field changed updates the box in place
+for a caller that gives the receiver away (`TestSelfHostOwnsARecordItCanReuse`). A construction that only runs before the
 value is taken apart, or on another path, is no reason to consume it. A part
 that leaves the frame consumes the parameter it was read from only while
 that slot is eager (below). A part is a field, an element or a payload read,
@@ -724,6 +726,9 @@ push (`arr_push`) also grows its array in place or returns a new box. A push
 onto a box, or onto a value that a test found to be that box, gives a twin
 of that box. A store of null can clear the slot that the box was read from.
 Then the unit of the slot goes to the value that is the box on that path. A
+load that the shell release of its box takes already holds the unit of its
+slot. Thus a store of null into that slot hands it no second unit
+(`shell_child`, `TestSelfHostRcCertifyVerdictDeathTakesOneUnit`). A
 load and a store name one array slot when their indices have one base and
 one constant offset, or are two constants that are equal (`index_key`). A
 copy and an add or subtract of a constant lead to the base, so `j - 1` and

@@ -3647,7 +3647,7 @@ function block_takes(own out: Takes, w: Walk, dom: ssadeps.Dom, sb: i32): Takes 
       }
       let r = taken_root(w, dom, after, sb, si, st);
       let rs: i32[] = [];
-      if (r >= 0) {
+      if (r >= 0 && !shell_child(w, r)) {
         rs = rs.append(r);
       }
       let first = out.first;
@@ -3658,6 +3658,12 @@ function block_takes(own out: Takes, w: Walk, dom: ssadeps.Dom, sb: i32): Takes 
     }
   }
   return out;
+}
+
+// A load that the shell release of its box takes holds the unit of its slot
+// from the load on. A store of null into that slot hands it no second unit.
+function shell_child(w: Walk, r: i32): boolean {
+  return r < w.why.len() && w.origin[r] == org_child() && w.why[r] == 3;
 }
 
 function taken_at(t: Takes, block: i32, at: i32): i32[] {
