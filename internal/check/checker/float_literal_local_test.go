@@ -941,3 +941,25 @@ func TestGenericCallInACompositeLocalStaysOpen(t *testing.T) {
 		})
 	}
 }
+
+func TestLambdaFloatCallResultFollowsTheCall(t *testing.T) {
+	const pre = "function apply[T](f: () => T): T { return f(); }\nfunction id[T](x: T): T { return x; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"float call", "let y: f32 = apply(() => id(2.5)); print(y);", ""},
+		{"untyped result follows", "let y = apply(() => id(2.5)); let z: f32 = y; print(z);", ""},
+		{"negated call", "let y: f32 = apply(() => -id(2.5)); print(y);", ""},
+		{"sum with a literal", "let y: f32 = apply(() => 1.0 + id(2.5)); print(y);", ""},
+		{"default", "let y: f64 = apply(() => id(2.5)); print(y);", ""},
+		{"lambda local keeps its default", "let f = () => id(2.5); let y: f32 = f(); print(y);", "E003"},
+		{"integer place", "let y: u8 = apply(() => id(2.5)); print(y);", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

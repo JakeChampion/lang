@@ -45751,6 +45751,18 @@ function lit_whole_arg(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typein
 
 // lit_call_float is true for a generic call that returns its type parameter T
 // when each argument that binds T is a float literal tree.
+// lit_float_tree is true when the literal tree e holds a float literal or a
+// generic call that only float literals bind, such as `-id(2.5)`.
+function lit_float_tree(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprUnary(u) = e {
+    return lit_float_tree(u.operand, s);
+  }
+  if let ast.ExprBinary(b) = e {
+    return lit_float_tree(b.left, s) || lit_float_tree(b.right, s);
+  }
+  return float_literal_tree(e) || lit_call_float(e, s);
+}
+
 function lit_call_float(e: ast.Expr, s: Scope): boolean {
   let ast.ExprCall(c) = e else {
     return false;
@@ -45937,7 +45949,7 @@ function lit_lambda_literal_result(lm: ast.ExprLambda, s: Scope, st: LitInfer): 
   st = lit_new(st, lit_lambda_site(lm));
   let float = false;
   for v in lit_returned_values(lm.body, []) {
-    float = float || float_literal_tree(v) || lit_call_float(v, s);
+    float = float || lit_float_tree(v, s);
     st = lit_call_literals(v, s, st, k);
   }
   if (float) {
@@ -48482,7 +48494,7 @@ function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
     st = at;
     let k = st.parent.len();
     st = lit_new(st, lit_no_binding());
-    if (float_literal_tree(e) || lit_call_float(e, s)) {
+    if (lit_float_tree(e, s)) {
       st = LitInfer { ...st, width: st.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
     }
     st = lit_call_literals(e, s, st, k);
@@ -49613,7 +49625,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       }
       let k = sst.parent.len();
       let nst = lit_new(sst, lit_var_site(v));
-      if (lit_float_group(nst, ids) || value_leaf_any(v.init, float_literal_tree) || lit_call_float(v.init, s)) {
+      if (lit_float_group(nst, ids) || value_leaf_any(v.init, float_literal_tree) || lit_float_tree(v.init, s)) {
         nst = LitInfer { ...nst, width: nst.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
       }
       nst = lit_call_literals(v.init, s, nst, k);
@@ -50263,7 +50275,7 @@ function lit_scan_expr(e: ast.Expr, own sc: LitScan): LitScan {
         return LitScan { ...sc, found: true };
       }
     }
-    if (lit_array_rooted(e) || empty_array_rooted(e) || lit_any_literal_lambda(c.args)) {
+    if (lit_array_rooted(e) || empty_array_rooted(e) || lit_any_literal_lambda(c.args, sc.generics)) {
       return LitScan { ...sc, found: true };
     }
   }
@@ -50272,15 +50284,54 @@ function lit_scan_expr(e: ast.Expr, own sc: LitScan): LitScan {
 
 // lit_any_literal_lambda is true when an argument is a lambda with no
 // written result type whose returns are all literal trees.
-function lit_any_literal_lambda(args: ast.Expr[]): boolean {
+function lit_any_literal_lambda(args: ast.Expr[], generics: string[]): boolean {
   for a in args {
     if let ast.ExprLambda(lm) = a {
-      if (lm.ret_type.len() == 0 && lit_literal_returns(lm.body)) {
+      if (lm.ret_type.len() == 0 && lit_scan_returns(lm.body, generics)) {
         return true;
       }
     }
   }
   return false;
+}
+
+// lit_scan_returns is lit_literal_returns that also takes a call of one of
+// generics with literal arguments, such as `id(2.5)`.
+function lit_scan_returns(stmts: ast.Stmt[], generics: string[]): boolean {
+  let values = lit_returned_values(stmts, []);
+  for v in values {
+    if (!lit_scan_literal(v, generics) || wide_int_tree(v)) {
+      return false;
+    }
+  }
+  return values.len() > 0;
+}
+
+function lit_scan_literal(v: ast.Expr, generics: string[]): boolean {
+  if (lit_arg_literal(v) || float_literal_tree(v)) {
+    return true;
+  }
+  if let ast.ExprUnary(u) = v {
+    return (u.op == "-" || u.op == "+") && lit_scan_literal(u.operand, generics);
+  }
+  if let ast.ExprBinary(b) = v {
+    return int_operand_op(b.op) && lit_scan_literal(b.left, generics) && lit_scan_literal(b.right, generics);
+  }
+  let ast.ExprCall(c) = v else {
+    return false;
+  };
+  let ast.ExprIdent(id) = c.callee else {
+    return false;
+  };
+  if (!util.has_str(generics, id.name) || c.args.len() == 0) {
+    return false;
+  }
+  for a in c.args {
+    if (!lit_scan_literal(a, generics)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // literal_branch is true for a value `if`, `match` or block with a branch

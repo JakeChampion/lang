@@ -10771,6 +10771,13 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			}
 			got := c.checkExpr(n.Value, s)
 			got = c.postSettleType(n.Value, got)
+			if isFloat(got) && !isPolymorphicNumeric(got) {
+				// A float type argument is stored as f64, so a tree of open
+				// float calls reads as an open float literal here.
+				if locals, open := c.litFloatTreeLocals(n.Value, nil); open && len(locals) == 0 {
+					got = ast.FloatType{Polymorphic: true}
+				}
+			}
 			*c.inferReturns = append(*c.inferReturns, got)
 			return
 		}

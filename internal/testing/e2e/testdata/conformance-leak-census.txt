@@ -67,6 +67,7 @@ a_generic_struct_literal_reads_an_open_literal_local 0
 a_generic_struct_literal_takes_the_float_field_of_its_declared_type 0
 # The blocks are the pool of the task runtime (asmcore.rt_src_task).
 a_handler_fans_out_on_its_scheduler                  2
+a_lambda_float_call_result_follows_the_call          0
 a_lambda_follows_the_literal_local_it_reads          0
 a_lambda_keeps_a_written_result_that_its_body_widens_to 0
 a_lambda_literal_result_follows_a_composite_result   0
